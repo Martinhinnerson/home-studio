@@ -249,7 +249,7 @@
          "screen",
          "speaker",
          "running",
-          "slide",
+         "slide",
          "heat",
          "fridge",
          "meter",
@@ -321,6 +321,34 @@
     "lift": {
      "type": "number",
      "description": "how high the viewer's camera looks at"
+    },
+    "rain": {
+     "type": "object",
+     "description": "where rain stops in the viewer, by hand (a gable): needed when the roof is a model of its own; else worked out from the main roof",
+     "properties": {
+      "axis": {
+       "enum": [
+        "x",
+        "y"
+       ]
+      },
+      "ridge": {
+       "type": "number"
+      },
+      "half": {
+       "type": "number"
+      },
+      "eave": {
+       "type": "number"
+      },
+      "slope": {
+       "type": "number"
+      },
+      "low": {
+       "type": "number"
+      }
+     },
+     "additionalProperties": false
     }
    }
   },

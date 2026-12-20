@@ -3,7 +3,8 @@
 // object's uid). Generic: the mapping holds the house's own choices; this code knows no house.
 //
 // Decisions (`as:`):
-//   model    its mesh into models/<slug>.glb at the origin, and an item {type: box, model, at, size, rot, z}
+//   model    its mesh into models/<slug>.glb in its own frame (its origin and turn, as in the old model), and an
+//            item {type: box, model, at, size, rot, z} that puts it where it is today
 //            that puts it where it is today (the default for every object the mapping doesn't name)
 //   item     a built-in type: `entry:` {type, materials, ...} over the computed {id, name, at, size, rot, z}
 //   roof     `roof:` {...} into site.roofs
@@ -70,7 +71,9 @@ export interface DebakeResult {
   objects: InventoryObject[];
 }
 
-const SKIP_EXTRAS = new Set(['src', 'role', 'shell', 'movable', 'ceiling']);
+const SKIP_EXTRAS = new Set(['src', 'role', 'shell', 'movable', 'ceiling', 'upper', 'stretch']);
+// what an object is to the viewer, kept when it keeps its own model (stairs, a window, a part above the cut ...)
+const VIEWER_EXTRAS = ['role', 'upper', 'shell', 'ceiling', 'stretch'];
 
 /** Every imported object, with place/drop applied. */
 export async function inventoryHouse(raw: any, readFile: (p: string) => Promise<Uint8Array>): Promise<{ objects: InventoryObject[]; gltf: Map<string, Gltf> }> {
@@ -148,6 +151,11 @@ export async function debake(text: string, map: DebakeMap, readFile: (p: string)
     if (out.entity && !out.kind) { out.lamp = out.entity; delete out.entity; }
     return out;
   };
+  const viewer = (o: InventoryObject): Record<string, any> => {
+    const out: Record<string, any> = {};
+    for (const k of VIEWER_EXTRAS) if (o.extras[k] !== undefined && o.extras[k] !== null) out[k] = o.extras[k];
+    return out;
+  };
   const pushItem = (o: InventoryObject, d: Decision, item: Record<string, any>) => {
     if (d.to === 'outdoor') {
       const z = round(Number(item.z ?? 0) + (floorZ.get(o.import.section) ?? 0) - grade, 3);
@@ -182,12 +190,15 @@ export async function debake(text: string, map: DebakeMap, readFile: (p: string)
     switch (kind) {
       case 'model': {
         const s = d.slug ?? slugFor(o, part);
-        const pose = poseFor(o, prims, d);
-        const local = atOrigin({ ...o, prims, pose });
+        const pose = poseFor(o, prims, { ...d, anchor: 'box' });
+        // the file keeps the object's own frame (its origin and turn): the builder puts the object's origin
+        // where the file's is, so what the viewer draws from the model's own coordinates (patterns) stays put
+        const frame: Pose = { ...pose, at: [o.origin[0], o.origin[1]], z: o.origin[2] };
+        const local = atOrigin({ ...o, prims, pose: frame });
         const extras: Record<string, unknown> = { ...o.extras, uid: id };
         models.set(`models/${s}.glb`, writeObjectGlb(gltf.get(o.file)!, name, local, extras));
         const item = { type: 'box', name, id, model: `models/${s}.glb`, facing: 'n', keep_materials: true,
-                       at: pose.at, size: pose.size, rot: pose.rot || undefined, z: pose.z, ...bindings(o), ...resolve(o, d.entry ?? {}) };
+                       at: pose.at, size: pose.size, rot: pose.rot || undefined, z: pose.z, ...viewer(o), ...bindings(o), ...resolve(o, d.entry ?? {}) };
         const where = pushItem(o, d, clean(item, comment));
         return `${where}: models/${s}.glb`;
       }
@@ -200,7 +211,7 @@ export async function debake(text: string, map: DebakeMap, readFile: (p: string)
       }
       case 'parts': {
         const ps = boxesOf(prims).map((b) => ({ box: b.box.map((v) => round(v, 4)), material: matId(o, materialName(o, b.material)) }));
-        const item = { type: 'parts', name, id, parts: ps, ...resolve(o, d.entry ?? {}) };
+        const item = { type: 'parts', name, id, parts: ps, ...viewer(o), ...resolve(o, d.entry ?? {}) };
         return `${pushItem(o, d, clean(item, comment))}: parts (${ps.length} boxes)`;
       }
       case 'roof': {

@@ -55,6 +55,7 @@ export interface Loaded {
   own: Mesh;                      // the same unit box with the file's own materials (keep_materials)
   roles: Map<Material, string>;
   ext: V3;                        // its natural size (x, y, z), metres
+  lo: V3;                         // its bounding box's low corner in the file (where the file's origin is)
   info: ModelInfo | null;
 }
 
@@ -139,7 +140,7 @@ export function prepare(m: Model, info: ModelInfo | null = null, what = 'model')
   const own = new Mesh(), movedOwn = new Mesh();
   movedOwn.add(joinedOwn, [-bb.min[0], -bb.min[1], -bb.min[2]]);
   own.add(movedOwn, [0, 0, 0], 0, k);
-  return { unit, own, roles, ext, info };
+  return { unit, own, roles, ext, lo: [bb.min[0], bb.min[1], bb.min[2]], info };
 }
 
 export async function naturalSize(model: string, readFile: ReadFile): Promise<V3> {
@@ -169,9 +170,10 @@ function shadeOnce(m: Material): Material {
 
 /** Add a model to the mesh `out`, stretched to the box (item coordinates). paint: {role: material
  *  id or "#rrggbb"}; missing roles use the model's default_materials, then ROLE_DEFAULT.
- *  keep: draw the file's own materials (a house's own model made for it: the item's `keep_materials`). */
+ *  keep: draw the file's own materials (a house's own model made for it: the item's `keep_materials`).
+ *  Returns where the file's origin lands, in the box's coordinates. */
 export function place(out: Mesh, l: Loaded, model: string, box: [number, number, number, number, number, number],
-  paint: Record<string, string>, facing: string | undefined, M: Materials, keep = false): void {
+  paint: Record<string, string>, facing: string | undefined, M: Materials, keep = false, snap = false): V3 {
   const [x0, y0, x1, y1, z0, z1] = box;
   const own = pathOf(model).own;
   const face = facing ?? l.info?.facing ?? 's';
@@ -187,16 +189,29 @@ export function place(out: Mesh, l: Loaded, model: string, box: [number, number,
     return m;
   };
   const quarter = ((turn % 180) + 180) % 180 === 90;
-  const [sx, sy] = quarter ? [y1 - y0, x1 - x0] : [x1 - x0, y1 - y0];
+  let [sx, sy] = quarter ? [y1 - y0, x1 - x0] : [x1 - x0, y1 - y0];
+  let sz = z1 - z0;
+  // snap: a size within half a millimetre of the model's own (a size rounded to the millimetre) is its own size,
+  // so the model is not stretched (and a file origin far from the model stays where it is)
+  if (snap) {
+    if (Math.abs(sx - l.ext[0]) < 6e-4) sx = l.ext[0];
+    if (Math.abs(sy - l.ext[1]) < 6e-4) sy = l.ext[1];
+    if (Math.abs(sz - l.ext[2]) < 6e-4) sz = l.ext[2];
+  }
   const cx = (x0 + x1) / 2, cy = (y0 + y1) / 2;
   // unit cube (0..1) -> centred -> stretched -> turned about its centre -> the box
   const centred = new Mesh();
   centred.add(l.unit, [-0.5, -0.5, 0]);
+  // the file's origin, through the same steps
+  const u = [(-l.lo[0] / (l.ext[0] || 1) - 0.5) * sx, (-l.lo[1] / (l.ext[1] || 1) - 0.5) * sy, (-l.lo[2] / (l.ext[2] || 1)) * sz];
+  const c = Math.cos((turn * Math.PI) / 180), s = Math.sin((turn * Math.PI) / 180);
+  const origin: V3 = [u[0] * c - u[1] * s + cx, u[0] * s + u[1] * c + cy, u[2] + z0];
   if (keep) {
     const c2 = new Mesh();
     c2.add(l.own, [-0.5, -0.5, 0]);
-    out.add(c2, [cx, cy, z0], turn, [sx, sy, z1 - z0]);
-    return;
+    out.add(c2, [cx, cy, z0], turn, [sx, sy, sz]);
+    return origin;
   }
-  out.add(centred, [cx, cy, z0], turn, [sx, sy, z1 - z0], (p) => mat(l.roles.get(p) ?? 'frame'));
+  out.add(centred, [cx, cy, z0], turn, [sx, sy, sz], (p) => mat(l.roles.get(p) ?? 'frame'));
+  return origin;
 }

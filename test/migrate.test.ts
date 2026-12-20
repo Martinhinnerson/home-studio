@@ -131,7 +131,7 @@ describe('debake', () => {
     });
   };
 
-  test('default: every object its own model, at the origin, placed where it was', async () => {
+  test('default: every object its own model, in its own frame, placed where it was', async () => {
     const res = await run({});
     expect(res.rows.length).toBe(5);
     expect(res.rows.find((r) => r.name === 'Junk')!.decision).toBe('dropped');
@@ -142,10 +142,11 @@ describe('debake', () => {
     expect(sofa.id).toBe('ground:import:import/sofa');
     expect(sofa.model).toBe('models/sofa.glb');
     expect(sofa.at).toEqual([3.5, 1.5]);
+    // the file keeps the object's own frame: its node's origin (moved 0.5 m east with it by place:) is the file's
     const m = readGlb(res.models.get('models/sofa.glb')!);
     const b = m.nodes[0].mesh.bounds()!;
-    expect(b.min[0]).toBeCloseTo(-1, 4);
-    expect(b.max[1]).toBeCloseTo(0.5, 4);
+    expect(b.min[0]).toBeCloseTo(2, 4);
+    expect(b.max[1]).toBeCloseTo(2, 4);
     expect(b.min[2]).toBeCloseTo(0, 4);
     expect(m.materials[0].name).toBe('Fabric');
     // the lamp's fitting keeps its glow material and is no device

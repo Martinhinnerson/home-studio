@@ -400,7 +400,8 @@ const tree: Shape = (b, it) => {
   }
 };
 
-/** `shape`: clump (default), ball, grass (an ornamental grass tuft) or column (a slim evergreen). */
+/** `shape`: clump (default), ball, grass (an ornamental grass tuft) or column (a slim evergreen). A clump's
+ *  `greens` [big ball, small balls in turn] paint it in several greens; `seed` varies it. */
 const bush: Shape = (b, it) => {
   const r = num(it.r, 0.5);
   const shape = (it.shape as string | undefined) ?? 'clump';
@@ -417,11 +418,14 @@ const bush: Shape = (b, it) => {
   const m = mat(b, it, 'hedge');
   if (shape === 'ball') { b.ball(0, 0, r * 0.7, r, m, 0.8); return; }
   const rnd = rng(it), alt = get(b, it, 'alt', 'leaves_light');
-  b.ball(0, 0, r * 0.68, r, m, 0.82, 2);
+  // greens: [the big ball's, then the small ones' in turn] (the clump in several greens), instead of material and alt
+  const greens = Array.isArray(it.greens) && it.greens.length ? (it.greens as unknown[]).map((g) => b.M.get(String(g))) : null;
+  b.ball(0, 0, r * 0.68, r, greens ? greens[0] : m, 0.82, 2);
   for (let i = 0; i < 3; i++) {
     const a = (120 * i + rnd.uniform(0, 60)) * Math.PI / 180;
     const rr = r * rnd.uniform(0.55, 0.72);
-    b.ball(Math.cos(a) * r * 0.62, Math.sin(a) * r * 0.62, rr * 0.7, rr, i === 1 ? alt : m, 0.85, 2);
+    const g = greens ? greens[greens.length > 1 ? 1 + (i % (greens.length - 1)) : 0] : i === 1 ? alt : m;
+    b.ball(Math.cos(a) * r * 0.62, Math.sin(a) * r * 0.62, rr * 0.7, rr, g, 0.85, 2);
   }
 };
 

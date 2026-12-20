@@ -168,6 +168,9 @@ export interface Site {
   center?: P2;
   outdoor_center?: P2;
   lift?: number;
+  /** where rain stops in the viewer, given by hand: {axis, ridge, half, eave, slope, low} (a gable). Else it is
+   *  worked out from the main roof in `roofs`; needed when the roof is a model of its own. */
+  rain?: Record<string, number | string>;
 }
 
 export interface House {

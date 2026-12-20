@@ -86,7 +86,7 @@ export async function build(house: House, opts: BuildOptions): Promise<BuildResu
   const id = buildId(house);
   const at = (opts.now ?? new Date()).toISOString().replace(/\.\d+Z$/, 'Z');
   // the rain roof for the viewer is worked out from site.roofs in twin.ts (the main roof, `low` from the others)
-  const twin = makeTwin(house, floors, { build: { id, at } });
+  const twin = makeTwin(house, floors, { build: { id, at }, ...(house.site.rain ? { rain: house.site.rain } : {}) });
   const building = makeBuilding(house, floors);
   const shown = opts.floors ? floors.filter((f) => opts.floors!.includes(f.key)) : floors;
   const nodes = floorRoots(shown);

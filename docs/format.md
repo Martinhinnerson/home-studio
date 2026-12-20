@@ -44,7 +44,7 @@ site:
   outdoor: [...]               # trees, paving, hedges ... (see Furniture; `at` in house coordinates)
 ```
 
-Optional, for the viewer: `center` (`[x, y]`, the middle of the house it turns round), `outdoor_center` (`[x, y]`, the same for the garden view) and `lift` (how high it looks at, metres).
+Optional, for the viewer: `center` (`[x, y]`, the middle of the house it turns round), `outdoor_center` (`[x, y]`, the same for the garden view) and `lift` (how high it looks at, metres). `rain` (`{axis, ridge, half, eave, slope, low}`, a gable) says by hand where rain stops; without it, it is worked out from the main roof in `roofs`. It is needed when the roof is a model of its own.
 
 ### Roofs
 
@@ -284,7 +284,7 @@ Every wall, door, room, stair and movable thing in the built model knows where i
 
 - `format: 1` at the top (optional; a file without it is format 1).
 - `site.roofs: [...]`: several roofs, each over its own rectangle and floor, and the `shed` type, `rect`, `floor`, `eave`, `gutters`, `low` and `name` keys. The old single `site.roof` is read as a one-roof list.
-- `site.card` is not read any more: home-studio works out the site values the viewer needs itself (or takes `site.center`, `site.outdoor_center` and `site.lift`). A file that still has it loads, with a warning.
+- `site.card` is not read any more: home-studio works out the site values the viewer needs itself (or takes `site.center`, `site.outdoor_center`, `site.lift` and `site.rain`; `convert` moves `site.card.roof` to `site.rain`). A file that still has it loads, with a warning.
 - The top-level `twin:` is passed through to the viewer as it was.
 - A thing's `model:` can be `lib:<id>`, a model from home-studio's model library.
 - `type: import` entries still load, until the converter has turned them into proper entries.

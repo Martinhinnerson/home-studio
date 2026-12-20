@@ -1,0 +1,11 @@
+# house-match — complete, awaiting review
+- Goal: the de-baked owner's house built by home-studio keeps today's measurements and look in the card; no odd artifacts, nothing invented. (Owner, later: exact pixel match not needed.)
+- Owner: src/geom/furniture.ts, furniture-library.ts, furniture-shapes.ts (bush only), src/migrate/debake.ts, test/furniture.test.ts, test/migrate.test.ts; the house's mapping and output in the owner's repo (studio folder).
+- Done:
+  - Items pass viewer keys `role`, `upper`, `shell`, `ceiling`, `stretch`; devices also `lift`, `slide`, `dir`, `charging`; an own-model fitting with `lamp:` gets that light's entity (tap target). Debake copies these from the old objects.
+  - Own .glb model: the object's origin is the file's (the card maps patterns from local coords); a size within 0.5 mm of the model's own is not stretched. Debake writes each model in its old frame.
+  - bush `greens: [big, small…]`.
+  - Mapping: roofs, porch, garage roof, conservatory roof, basement garage, bathroom glass wall, lamp fittings, pond stay models; parts above the cut are their own models; trees at script positions; birches = round tree + white trunk; east-bed bushes with seed and greens.
+- Verified: bun test 882 pass, typecheck clean. Per-view diffs (max channel > 24): 12.8/8.8/8.9/7.1 % -> 0.04/0.84/0.60/0.30 % (round r4).
+- Risks: site.roofs is empty, so twin.json has no rain roof; format.md/schema don't list the new item keys (core's files); `lamp` is also a paint role name.
+- Next: report to the coordinator; then the owner's open questions (rain roof, glass wall, garage walls, lamp lights, kitchen tiles).

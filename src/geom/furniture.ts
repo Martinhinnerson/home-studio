@@ -54,7 +54,13 @@ export const LIB: Record<string, [Pick, V3 | null, string, Record<string, string
 
 /** Keys a device passes on to the viewer (extra data some kinds use). */
 export const DEVICE_KEYS = ['presence', 'lock', 'navigate', 'tap', 'boost', 'hot_water', 'supply', 'label', 'activity', 'location', 'tilt',
-  'alert', 'alert_text', 'steam', 'remaining', 'status'];
+  'alert', 'alert_text', 'steam', 'remaining', 'status', 'lift', 'slide', 'dir', 'charging'];
+
+/** Keys that say what a thing is to the viewer, passed on as they are: `role` (stairs, window, walls ...),
+ *  `upper` (1: a part above the cut, shown with the walls at full height; 2: one that never fades),
+ *  `shell` (part of the floor's outside, shown from outside), `ceiling`, `stretch` (a door leaf's height in the
+ *  views with walls at full height, as a factor). */
+export const VIEWER_KEYS = ['role', 'upper', 'shell', 'ceiling', 'stretch'];
 
 const PAINT_KEYS = ['frame', 'fabric', 'soft', 'metal', 'dark', 'glass', 'plant', 'soft_metal', 'lamp'];
 
@@ -62,8 +68,9 @@ export function capitalize(s: string): string {
   return s ? s[0].toUpperCase() + s.slice(1).toLowerCase() : s;
 }
 
-/** Draw the item with a model (from LIB or its own `model`) into `mesh`; false when it has none. */
-async function library(mesh: Mesh, it: Item, t: string, ctx: ThingContext): Promise<boolean> {
+/** Draw the item with a model (from LIB or its own `model`) into `mesh`; false when it has none. For a
+ *  house's own model file: where the file's origin is, in the item's coordinates (else null). */
+async function library(mesh: Mesh, it: Item, t: string, ctx: ThingContext): Promise<false | V3 | null> {
   const entry = LIB[t];
   let model: Pick | undefined = (it.model as string | undefined) || entry?.[0];
   if (!model) return false;
@@ -87,8 +94,9 @@ async function library(mesh: Mesh, it: Item, t: string, ctx: ThingContext): Prom
   for (const r of PAINT_KEYS) if (it[r] !== undefined) paint[r] = String(it[r]);   // e.g. frame: walnut, fabric: "#556677"
   if (it.bedding !== undefined) paint.soft = String(it.bedding);
   if (it.legs !== undefined) paint.frame = paint.metal = String(it.legs);          // a chair's or sofa's legs, wood or metal
-  place(mesh, l, model, [-w / 2, -d / 2, w / 2, d / 2, 0, h], paint, it.facing as string | undefined, ctx.mats, it.keep_materials === true);
-  return true;
+  const ownFile = /\.(glb|gltf)$/i.test(model) && !model.startsWith('lib:');
+  const origin = place(mesh, l, model, [-w / 2, -d / 2, w / 2, d / 2, 0, h], paint, it.facing as string | undefined, ctx.mats, it.keep_materials === true, ownFile);
+  return ownFile ? origin : null;
 }
 
 /** One furniture, device or garden item. Pergolas (and items with `exterior: true`) go to the
@@ -110,20 +118,35 @@ export async function buildThing(item: Item, ctx: ThingContext): Promise<{ nodes
   const mesh = new Mesh();
   const style = (it.style as string | undefined) ?? ctx.house.defaults?.furniture ?? 'library';
   const useLib = Boolean(it.model) || (style === 'library' && t in LIB);
-  if (!(useLib && (await library(mesh, it, t, ctx)))) TYPES[t](new B(mesh, ctx.mats), it);
+  const drawn = useLib ? await library(mesh, it, t, ctx) : false;
+  if (drawn === false) TYPES[t](new B(mesh, ctx.mats), it);
   const at = (it.at ?? [0, 0]) as number[];
+  // a house's own model file: the object's origin is the file's (the mesh in the file's own coordinates,
+  // so what the viewer draws from them, a floor's or a roof's pattern, lies as it does in the file)
+  let shift: V3 = [0, 0, 0];
+  let body = mesh;
+  if (drawn && Math.hypot(drawn[0], drawn[1], drawn[2]) > 1e-9) {
+    body = new Mesh();
+    body.add(mesh, [-drawn[0], -drawn[1], -drawn[2]]);
+    const r = (Number(it.rot ?? 0) * Math.PI) / 180;
+    shift = [drawn[0] * Math.cos(r) - drawn[1] * Math.sin(r), drawn[0] * Math.sin(r) + drawn[1] * Math.cos(r), drawn[2]];
+  }
   const extras: Record<string, unknown> = {};
   if (item.src) extras.src = item.src;
   extras.role = ctx.ground || GROUND_TYPES.has(t) ? 'ground_item' : 'furniture';
   if (it.uid) extras.uid = it.uid;
+  // what it is to the viewer, when it is more than a thing (a model of stairs or of a window, a part above the cut)
+  for (const k of VIEWER_KEYS) if (it[k] !== undefined && it[k] !== null && it[k] !== false) extras[k] = it[k];
+  // a lamp's fitting of its own (`lamp: light.x`, no device): tapped, it is that light
+  if (!it.entity && typeof it.lamp === 'string' && it.lamp.includes('.') && it.keep_materials === true) extras.entity_id = it.lamp;
   if (it.entity) {
     extras.entity_id = it.entity;
     extras.kind = it.kind ?? 'running';
     for (const k of DEVICE_KEYS) if (it[k] !== undefined && it[k] !== null) extras[k] = it[k];
   }
   const node: SceneNode = {
-    name, mesh,
-    loc: [Number(at[0]), Number(at[1]), ctx.z + ctx.zBase + Number(it.z ?? 0)],
+    name, mesh: body,
+    loc: [Number(at[0]) + shift[0], Number(at[1]) + shift[1], ctx.z + ctx.zBase + Number(it.z ?? 0) + shift[2]],
     rot: Number(it.rot ?? 0),
     extras,
   };

@@ -540,6 +540,13 @@ export function normalize(raw: unknown, opts: NormalizeOptions = {}): House {
   delete (site as any).card;
   for (const k of ['center', 'outdoor_center'] as const) if (has(site0, k)) site[k] = pt(site0[k], `site.${k}`) as P2;
   for (const k of ['latitude', 'longitude', 'lift'] as const) if (has(site0, k)) site[k] = num(site0[k], `site.${k}`);
+  if (has(site0, 'rain')) {
+    const r = site0.rain;
+    if (!isObj(r)) throw new HouseError('site.rain must be a mapping {axis, ridge, half, eave, slope, low}');
+    const out: Record<string, number | string> = {};
+    for (const [k, v] of Object.entries(r)) out[k] = k === 'axis' ? String(v) : num(v, `site.rain.${k}`);
+    site.rain = out;
+  }
 
   const mats: Record<string, MaterialSpec> = {};
   if (house.materials !== undefined && house.materials !== null && !isObj(house.materials)) throw new HouseError('materials must be a mapping of id to {color ...}');

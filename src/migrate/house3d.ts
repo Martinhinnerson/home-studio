@@ -4,8 +4,8 @@
 // - `format: 1` goes first;
 // - `site.roof` (one roof) becomes `site.roofs: [roof]`;
 // - `site.card` (the card's site values, set by hand) goes: `center`, `outdoor_center`, `lift` and
-//   `plot` move up into `site` (unless it gives them already); `footprint` and `roof` (the roof for
-//   rain) are worked out by home-studio from the walls and the roofs, so they go, with a note;
+//   `plot` move up into `site` (unless it gives them already); `roof` (the roof for rain, set by hand)
+//   becomes `site.rain`; `footprint` is worked out by home-studio from the walls, so it goes, with a note;
 // - the schema comment points at home-studio's schema.
 // Everything else (walls, rooms, furniture, imports, lamps, `twin:` ...) carries over as it is.
 // convertDocument() works on a YAML document and keeps its comments and order.
@@ -72,7 +72,8 @@ export function convertDocument(doc: Document): string[] {
           } else if (k === 'footprint') {
             notes.push(`site.card.footprint (${JSON.stringify((p.value as any)?.toJSON?.() ?? p.value)}) dropped: home-studio works the footprint out from the outer walls`);
           } else if (k === 'roof') {
-            notes.push(`site.card.roof (the roof for rain) dropped: home-studio works it out from site.roofs`);
+            if (site.has('rain')) notes.push('site.card.roof dropped: site.rain is given already');
+            else { p.key = new Scalar('rain'); moved.push(p); }
           } else {
             notes.push(`site.card.${k} dropped: not a site value home-studio reads`);
           }

@@ -9,4 +9,4 @@
 - B04 implemented. Browser checked two same-named drafts and restore in a fresh tab, layer toggles and furniture versus room picks. Native folder relinking remains untested. Concurrent restores of the same draft use the same key.
 - Next prioritize P06 wall and opening hit testing directly from plan geometry, P07 dimensions and B07 touch checks. Check paint against the drawn surfaces. Recheck Q01 before declaring P0 complete.
 - Remaining backlog in docs/editor-tasks.md. Check actual acceptance tests before closing rows. No release gate has been declared complete.
-- Claude worker active: house-match (de-baked house vs published look). Owns src/geom/furniture*.ts, src/migrate/debake.ts, tools/debake/, test/furniture.test.ts, test/migrate.test.ts. Note: docs/handoffs/house-match.md.
+- Claude house-match done and committed (viewer keys on items, own models keep their file frame, bush greens, site.rain). Open owner questions in docs/handoffs/house-match.md.

@@ -22,6 +22,13 @@ function frontModel(): Uint8Array {
   return writeGlb([{ name: 'Thing', mesh: m }]);
 }
 
+/** A model whose file origin lies away from it (an object cut out of a bigger model, in its old frame). */
+function offsetModel(): Uint8Array {
+  const m = new Mesh();
+  m.box(6, 2, 6.8, 2.041, 0.1, 0.86, mat('wood'));
+  return writeGlb([{ name: 'Far', mesh: m }]);
+}
+
 function importModel(): Uint8Array {
   const a = new Mesh(); a.box(0, 0, 1, 1, 0, 1, mat('sofa_fabric'));
   const b = new Mesh(); b.box(0, 0, 0.5, 0.5, 0, 0.5, mat('oak'));
@@ -31,6 +38,7 @@ function importModel(): Uint8Array {
 
 const files: Record<string, Uint8Array> = {
   'own/front.glb': frontModel(),
+  'own/far.glb': offsetModel(),
   'library:models/test-cabinet/model.glb': frontModel(),
   'library:models/test-cabinet/model.json': new TextEncoder().encode(JSON.stringify({ id: 'test-cabinet', size: [1.2, 0.5, 0.8], facing: 's', roles: { glass: 'fabric' }, default_materials: { frame: '#3355aa' } })),
   'things.glb': importModel(),
@@ -92,6 +100,38 @@ describe('models of the house and the library', () => {
     const { nodes: n2 } = await buildThing(item({ model: 'own/front.glb', size: [2, 1, 0.5], facing: 'n' }), ctx({ z: 0 }));
     const g2 = [...n2[0].mesh!.groups.values()].find((g) => g.material.key === 'glass')!;
     expect(Math.max(...g2.pos.filter((_, i) => i % 3 === 1))).toBeLessThan(-0.3);
+  });
+
+  test("an own .glb: the object's origin is the file's, its size rounded to the millimetre is its own", async () => {
+    // the model's box is x 6..6.8, y 2..2.041, z 0.1..0.86 in the file; the house file has it rounded
+    const { nodes } = await buildThing(item({ model: 'own/far.glb', facing: 'n', keep_materials: true, at: [6.4, 2.0205], size: [0.8, 0.041, 0.76], z: 0.1 }), ctx({ z: 0 }));
+    const n = nodes[0];
+    expect(n.loc![0]).toBeCloseTo(0, 3);                    // the file's origin, where it was
+    expect(n.loc![1]).toBeCloseTo(0, 3);
+    expect(n.loc![2]).toBeCloseTo(0, 3);
+    const bb = n.mesh!.bounds()!;                              // the mesh in the file's own coordinates
+    expect(bb.min[0]).toBeCloseTo(6, 3);
+    expect(bb.min[1]).toBeCloseTo(2, 3);
+    expect(bb.max[1]).toBeCloseTo(2.041, 4);
+    expect(bb.min[2]).toBeCloseTo(0.1, 3);
+    // turned: the origin turns with it
+    const { nodes: t } = await buildThing(item({ model: 'own/far.glb', facing: 'n', keep_materials: true, at: [0, 0], size: [0.8, 0.041, 0.76], rot: 90 }), ctx({ z: 0 }));
+    expect(t[0].loc![0]).toBeCloseTo(2.0205, 3);
+    expect(t[0].loc![1]).toBeCloseTo(-6.4, 3);
+  });
+
+  test('viewer keys (role, upper, shell, ceiling) go into the object as they are', async () => {
+    const { nodes } = await buildThing(item({ model: 'own/front.glb', role: 'stairs', upper: 2, shell: 1, stretch: 1.9 }), ctx({ z: 0 }));
+    expect(nodes[0].extras).toMatchObject({ role: 'stairs', upper: 2, shell: 1, stretch: 1.9 });
+    // a lamp's own fitting answers for its light; a sliding door keeps its slide
+    const { nodes: f } = await buildThing(item({ model: 'own/front.glb', keep_materials: true, lamp: 'light.hall' }), ctx({ z: 0 }));
+    expect(f[0].extras!.entity_id).toBe('light.hall');
+    expect(f[0].extras!.kind).toBeUndefined();
+    const { nodes: d } = await buildThing(item({ model: 'own/front.glb', entity: 'binary_sensor.door', kind: 'slide', slide: -0.9 }), ctx({ z: 0 }));
+    expect(d[0].extras).toMatchObject({ kind: 'slide', slide: -0.9 });
+    const { nodes: n2 } = await buildThing(item({ type: 'table' }), ctx({ z: 0 }));
+    expect(n2[0].extras!.role).toBe('furniture');
+    expect(n2[0].extras!.upper).toBeUndefined();
   });
 
   test('lib:<id> takes model.json size, roles and default materials', async () => {
