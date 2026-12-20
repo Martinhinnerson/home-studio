@@ -12,7 +12,7 @@
     "check": "bun src/cli/main.ts check",
     "dev": "bun --hot src/app/server.ts",
     "test": "bun test",
-    "typecheck": "tsc --noEmit"
+    "typecheck": "bun --bun tsc --noEmit"
   },
   "dependencies": {
     "three": "0.170.0",
