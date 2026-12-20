@@ -1,0 +1,72 @@
+// CONTRACT. What the builder makes: a tree of nodes in house coordinates (z up). The GLB writer
+// (src/export/glb.ts) turns it y-up for glTF: (x, y, z) -> (x, z, -y), a turn about z -> about y.
+// The editor turns the same tree into three.js objects (src/app/three-scene.ts).
+
+import type { Mesh, V3 } from './mesh.ts';
+
+export interface SceneNode {
+  name: string;
+  mesh?: Mesh;                          // in the node's own coordinates
+  loc?: V3;                             // where its origin is (absolute for children of a floor root, which sits at 0)
+  rot?: number;                         // degrees counter-clockwise about z, seen from above
+  scale?: V3;
+  extras?: Record<string, unknown>;     // glTF extras: role, upper, shell, src, uid, entity_id, kind, room, element ...
+  children?: SceneNode[];
+}
+
+/** What building one floor gives (src/geom/floor.ts and the parts that add to a floor). */
+export interface FloorBuild {
+  key: string;
+  z: number;
+  objects: SceneNode[];                 // under the floor's root node
+  exterior: SceneNode[];                // only the outside view shows these (roofs, gables)
+  bim: BimFloor;                        // building data: plan drawings, the viewer's elements
+  twin: {                               // viewer data
+    rooms: Record<string, unknown>[];
+    motion: Record<string, unknown>[];
+    leaks: Record<string, unknown>[];
+    lamps: Record<string, unknown>[];
+    power: Record<string, unknown>[];
+  };
+  boxOut?: [number, number, number, number];   // the outer walls' bounding box
+  knee?: number | null;                        // an attic's knee height
+  ceil?: ((x: number, y: number) => number) | null;   // a sloping ceiling's height
+}
+
+export interface BimWall {
+  rect: [number, number, number, number];
+  horiz: boolean;
+  mat: string;                          // material name
+  kind: 'wall' | 'skin';                // skin: an outer wall's façade layer
+  ops: [number, number, string][];
+  src: string;
+  line?: [[number, number], [number, number], number];
+  finish?: Record<string, string>;
+  side?: string;                        // skin: which side
+  z0?: number; z1?: number; plinth?: string; open_top?: number;
+  angle?: number; origin?: [number, number]; length?: number; thickness?: number;
+}
+
+export interface BimFloor {
+  z: number;
+  name?: string;
+  ceiling: number;
+  sloped: boolean;
+  sill: number;
+  head: number;
+  door_h: number;
+  walls: BimWall[];
+  doors: { name: string; object: string; hinge: [number, number]; width: number; height: number; closed: number; dir: number;
+           outer: boolean; entity?: string | null; src: string }[];
+  rooms: { key: string; area?: string | null; label: string; rects: [number, number, number, number][]; points?: [number, number][]; src: string; area_190?: number }[];
+  stairs?: unknown[];
+  headroom?: unknown;
+}
+
+/** The whole build: what src/build.ts returns. */
+export interface BuildResult {
+  nodes: SceneNode[];                   // one root per floor: extras {floor, floor_z}; its exterior under it: extras {exterior}
+  twin: Record<string, unknown>;        // twin.json for the Home Assistant card
+  building: Record<string, unknown>;    // building.json: per-floor BimFloor, for drawings
+  stats: { triangles: number; objects: number };
+}

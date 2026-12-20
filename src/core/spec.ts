@@ -1,0 +1,184 @@
+// CONTRACT. The normalized house: what normalize() (src/core/normalize.ts) makes of a house file,
+// with every default filled in, and what the builder (src/geom/*) builds from. Coordinates: metres,
+// x east, y north, z up; heights inside a floor are relative to the floor's level (z).
+// Change this file only by agreement: every part of the system reads it.
+
+export type Side = 'n' | 's' | 'e' | 'w';
+export type Rect = [number, number, number, number];     // x0, y0, x1, y1 (x0 <= x1, y0 <= y1)
+export type P2 = [number, number];
+export type P3 = [number, number, number];
+
+export interface Defaults {
+  wall: number;            // inner wall thickness (0.12)
+  outer_wall: number;      // 0.3
+  sill: number;            // 0.9
+  head: number;            // 2.1: top of windows and doors
+  door_height: number;     // 2.05
+  door_width: number;      // 0.9
+  window_width: number;    // 1.2
+  height: number;          // ceiling height (2.5)
+  cut: number;             // plan views cut walls here (1.25)
+  furniture: 'library' | 'simple';
+}
+
+export interface Opening {
+  a: number;               // from, along the wall's axis (x on an east-west wall, y on a north-south one; local u on an angled wall)
+  b: number;               // to (a < b)
+  kind: 'window' | 'door' | 'open';
+  sill?: number;
+  head?: number;
+  frame?: boolean;         // false: only the hole
+}
+
+export interface Wall {
+  rect: Rect;              // its footprint (an angled wall: the bounding box)
+  horiz: boolean;          // runs east-west
+  ops: Opening[];          // sorted by a
+  outer: boolean;
+  material: string;        // inside faces
+  facade?: string | null;  // this wall's own façade material
+  plinth?: string | null;  // an outer wall's plinth material
+  top?: number | null;     // an outer wall's own top (a bay under a lower roof)
+  finish?: Partial<Record<Side, string>>;   // each face's material/colour: a property of the wall, never a part of its own
+  out?: Side;              // which side is outside, when given
+  line?: [P2, P2, number]; // the centre line from the house file and the thickness (straight walls)
+  // an angled wall, built along its own axis and turned into place:
+  angle?: number;          // degrees counter-clockwise from east
+  origin?: P2;             // its `from` point
+  length?: number;
+  thickness?: number;
+  src: string;             // where in the house file: "ground.walls[3]"
+}
+
+export interface Door {
+  name: string;
+  hinge: P2;
+  free: P2;                // the leaf's free end when closed
+  width: number;
+  height: number;
+  opens: Side;             // the side it swings to (an angled wall: see opens_vec)
+  opens_vec?: P2;
+  swing: number;           // degrees it opens to (80)
+  open: number;            // drawn open at this angle without a sensor
+  outer: boolean;
+  material: string;
+  glass?: [number, number] | null;   // a glass strip, metres from the hinge
+  entity?: string | null;  // pass-through for Home Assistant
+  src: string;
+}
+
+export interface Room {
+  key: string;
+  name: string;
+  rects: Rect[];           // with points: its bounding box
+  points?: P2[];           // an outline, counter-clockwise
+  floor?: string | null;   // floor material; null: none
+  area?: string | null;    // pass-through (HA area)
+  temperature?: string | null;
+  humidity?: string | null;
+  src: string;
+}
+
+export interface Stair {
+  rect: Rect;
+  up: Side;
+  rise?: number;
+  steps?: number;
+  material?: string;
+  src: string;
+}
+
+/** A movable thing: furniture, a device, a lamp or a garden thing. The builder reads the keys it
+ *  knows (type, at, rect, size, rot, z, material, model, name ...); everything else (entity, kind,
+ *  alert ...) passes through to the viewer. */
+export interface Item {
+  uid: string;             // stable id: its `id`, else <section>:<type>:<slug of name>
+  src: string;             // "ground.furniture[4]"
+  type: string;
+  name?: string;
+  at?: number[];
+  rect?: Rect;
+  size?: number[];
+  rot?: number;
+  z?: number;
+  material?: string;
+  model?: string;          // a library model ("lib:<id>"), a kit model name, or a .glb path relative to the house file
+  [key: string]: unknown;
+}
+
+export interface Ceiling {           // a floor under the roof
+  knee?: number;
+  slope?: number;
+  across?: 'x' | 'y';
+  from?: number;
+  to?: number;
+  flat?: Rect[];
+}
+
+export interface Floor {
+  id: string;
+  name: string;
+  z: number;
+  height: number;
+  cut: number;
+  sill: number;
+  head: number;
+  door_height: number;
+  ceiling?: Ceiling | number | null;
+  facade: string | false;  // the outer walls' outside skin
+  facade_from?: number | null;
+  walls: Wall[];
+  doors: Door[];
+  rooms: Room[];
+  stairs: Stair[];
+  furniture: Item[];
+  devices: Item[];
+  lamps: Item[];
+  motion: { entity: string; room: string }[];
+  leaks: { entity: string; at: number[] }[];
+  power: { sensor: string; label?: string; kind?: string; at: number[] }[];
+}
+
+export interface Roof {
+  name: string;
+  type: 'gable' | 'hip' | 'flat' | 'shed';
+  rect?: Rect | null;      // the walls it covers; default: the outer walls of `floor`
+  floor?: string | null;   // the floor it sits on (default: the top floor)
+  eave?: number | null;    // height of the eaves above that floor (default: its height, or an attic's knee)
+  ridge?: 'x' | 'y';       // the ridge's direction (default: along the long side)
+  pitch: number;           // degrees
+  overhang: number;
+  material: string;
+  gables?: string | null;  // gable triangles' material (default: the floor's façade)
+  gutters?: string | null;
+  low?: Side;              // a shed roof: its low side
+  chimney?: { at: P2; size?: P2; material?: string } | null;
+  src: string;
+}
+
+export interface Site {
+  grade: number;           // the garden's level relative to z = 0
+  plot: Rect;
+  footprint: Rect;         // the house's outer walls (lowest floor at or above ground)
+  ground: string | false;
+  roofs: Roof[];
+  outdoor: Item[];
+  latitude?: number;
+  longitude?: number;
+  center?: P2;
+  outdoor_center?: P2;
+  lift?: number;
+}
+
+export interface House {
+  format: 1;
+  name: string;
+  language: string;        // 'en' | 'sv': names and element ids
+  defaults: Defaults;
+  site: Site;
+  materials: Record<string, import('../geom/materials.ts').MaterialSpec>;
+  floors: Floor[];         // bottom up
+  grid?: Record<string, unknown> | null;     // pass-through: the fuse box (HA)
+  car?: Record<string, unknown> | null;      // pass-through
+  extra?: Record<string, unknown> | null;    // pass-through card data (old `twin:`)
+}

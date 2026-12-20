@@ -1,0 +1,26 @@
+{
+  "name": "home-studio",
+  "version": "0.1.0",
+  "description": "3D modelling for houses: walls, openings, rooms, roofs and furniture from one house file, in the browser or headless",
+  "license": "MIT",
+  "type": "module",
+  "bin": {
+    "home-studio": "src/cli/main.ts"
+  },
+  "scripts": {
+    "build": "bun src/cli/main.ts build",
+    "check": "bun src/cli/main.ts check",
+    "dev": "bun --hot src/app/server.ts",
+    "test": "bun test",
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "three": "0.170.0",
+    "yaml": "^2.9.1"
+  },
+  "devDependencies": {
+    "@types/three": "0.170.0",
+    "bun-types": "^1.5.0",
+    "typescript": "^7.1.2"
+  }
+}
