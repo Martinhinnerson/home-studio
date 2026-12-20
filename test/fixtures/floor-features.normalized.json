@@ -1,0 +1,964 @@
+{
+ "name": "Floor features",
+ "defaults": {
+  "wall": 0.12,
+  "outer_wall": 0.3,
+  "sill": 0.9,
+  "head": 2.1,
+  "door_height": 2.05,
+  "cut": 1.25,
+  "height": 2.5,
+  "door_width": 0.9,
+  "window_width": 1.2,
+  "furniture": "library"
+ },
+ "site": {
+  "grade": -0.8,
+  "plot": [
+   -5,
+   -5,
+   13,
+   11
+  ],
+  "ground": "lawn",
+  "roof": {
+   "type": "gable",
+   "ridge": "x",
+   "pitch": 40,
+   "overhang": 0.4,
+   "material": "roof_tiles"
+  },
+  "footprint": [
+   -0.15,
+   -0.15,
+   8.15,
+   6.15
+  ]
+ },
+ "materials": {},
+ "floors": [
+  {
+   "id": "basement",
+   "name": "Basement",
+   "z": -2.4,
+   "height": 2.3,
+   "cut": 1.25,
+   "sill": 0.9,
+   "head": 2.1,
+   "door_height": 2.05,
+   "ceiling": null,
+   "facade": "render",
+   "facade_from": 1,
+   "walls": [
+    {
+     "rect": [
+      -0.15,
+      -0.15,
+      8.15,
+      0.15
+     ],
+     "horiz": true,
+     "ops": [
+      [
+       1,
+       2,
+       "window",
+       {
+        "sill": 1.6,
+        "head": 2.1
+       }
+      ]
+     ],
+     "outer": true,
+     "material": "wall",
+     "facade": null,
+     "plinth": null,
+     "top": null,
+     "src": "basement.walls[0]",
+     "line": [
+      [
+       0,
+       0
+      ],
+      [
+       8,
+       0
+      ],
+      0.3
+     ]
+    },
+    {
+     "rect": [
+      7.85,
+      -0.15,
+      8.15,
+      6.15
+     ],
+     "horiz": false,
+     "ops": [],
+     "outer": true,
+     "material": "wall",
+     "facade": null,
+     "plinth": null,
+     "top": null,
+     "src": "basement.walls[1]",
+     "line": [
+      [
+       8,
+       0
+      ],
+      [
+       8,
+       6
+      ],
+      0.3
+     ]
+    },
+    {
+     "rect": [
+      -0.15,
+      5.85,
+      8.15,
+      6.15
+     ],
+     "horiz": true,
+     "ops": [
+      [
+       5.2,
+       6,
+       "window",
+       {
+        "sill": 1.5,
+        "head": 2
+       }
+      ]
+     ],
+     "outer": true,
+     "material": "wall",
+     "facade": null,
+     "plinth": null,
+     "top": null,
+     "src": "basement.walls[2]",
+     "line": [
+      [
+       8,
+       6
+      ],
+      [
+       0,
+       6
+      ],
+      0.3
+     ]
+    },
+    {
+     "rect": [
+      -0.15,
+      -0.15,
+      0.15,
+      6.15
+     ],
+     "horiz": false,
+     "ops": [],
+     "outer": true,
+     "material": "wall",
+     "facade": null,
+     "plinth": null,
+     "top": null,
+     "src": "basement.walls[3]",
+     "line": [
+      [
+       0,
+       6
+      ],
+      [
+       0,
+       0
+      ],
+      0.3
+     ]
+    },
+    {
+     "rect": [
+      3.94,
+      -0.06,
+      4.06,
+      6.06
+     ],
+     "horiz": false,
+     "ops": [
+      [
+       2,
+       2.9,
+       "door"
+      ]
+     ],
+     "outer": false,
+     "material": "wall",
+     "facade": null,
+     "plinth": null,
+     "top": null,
+     "src": "basement.walls[4]",
+     "line": [
+      [
+       4,
+       0
+      ],
+      [
+       4,
+       6
+      ],
+      0.12
+     ]
+    }
+   ],
+   "doors": [
+    {
+     "name": "Cellar door",
+     "hinge": [
+      4,
+      2.9
+     ],
+     "free": [
+      4,
+      2
+     ],
+     "width": 0.9,
+     "opens": "e",
+     "entity": null,
+     "swing": 80,
+     "outer": false,
+     "material": "door_inner",
+     "glass": null,
+     "height": 2.05,
+     "open": 45,
+     "src": "basement.walls[4].openings[0]"
+    }
+   ],
+   "rooms": [
+    {
+     "key": "cellar",
+     "name": "Cellar",
+     "rects": [
+      [
+       0,
+       0,
+       4,
+       6
+      ]
+     ],
+     "floor": "concrete",
+     "src": "basement.rooms[0]"
+    },
+    {
+     "key": "crawl",
+     "name": "Crawl space",
+     "rects": [
+      [
+       4,
+       0,
+       8,
+       6
+      ]
+     ],
+     "floor": null,
+     "src": "basement.rooms[1]"
+    }
+   ],
+   "stairs": [
+    {
+     "rect": [
+      0.3,
+      4,
+      3.3,
+      4.9
+     ],
+     "up": "e",
+     "rise": 2.4,
+     "steps": 13
+    }
+   ],
+   "furniture": [],
+   "lamps": [],
+   "motion": [],
+   "leaks": [],
+   "devices": [],
+   "power": []
+  },
+  {
+   "id": "ground",
+   "name": "Ground floor",
+   "z": 0,
+   "height": 2.5,
+   "cut": 1.25,
+   "sill": 0.9,
+   "head": 2.1,
+   "door_height": 2.05,
+   "ceiling": null,
+   "facade": "brick",
+   "facade_from": null,
+   "walls": [
+    {
+     "rect": [
+      -0.15,
+      -0.15,
+      6.65,
+      0.15
+     ],
+     "horiz": true,
+     "ops": [
+      [
+       0.8,
+       2.2,
+       "window"
+      ],
+      [
+       3,
+       4,
+       "door"
+      ],
+      [
+       4.8,
+       5.6,
+       "window",
+       {
+        "frame": false
+       }
+      ]
+     ],
+     "outer": true,
+     "material": "wall",
+     "facade": null,
+     "plinth": "#333333",
+     "top": null,
+     "src": "ground.walls[0]",
+     "line": [
+      [
+       0,
+       0
+      ],
+      [
+       6.5,
+       0
+      ],
+      0.3
+     ],
+     "finish": {
+      "s": "#aa3333",
+      "n": "#c8d6e5"
+     }
+    },
+    {
+     "rect": [
+      6.3939,
+      -0.1061,
+      8.1061,
+      1.6061
+     ],
+     "horiz": true,
+     "ops": [
+      [
+       0.4,
+       1.2,
+       "door"
+      ],
+      [
+       1.4,
+       1.9,
+       "window",
+       {
+        "sill": 1
+       }
+      ]
+     ],
+     "outer": true,
+     "material": "wall",
+     "facade": null,
+     "plinth": null,
+     "top": null,
+     "src": "ground.walls[1]",
+     "angle": 45,
+     "origin": [
+      6.5,
+      0
+     ],
+     "length": 2.1213,
+     "thickness": 0.3
+    },
+    {
+     "rect": [
+      7.85,
+      1.35,
+      8.15,
+      6.15
+     ],
+     "horiz": false,
+     "ops": [
+      [
+       3,
+       4.8,
+       "open"
+      ]
+     ],
+     "outer": true,
+     "material": "wall",
+     "facade": "boards",
+     "plinth": null,
+     "top": 2.6,
+     "src": "ground.walls[2]",
+     "line": [
+      [
+       8,
+       1.5
+      ],
+      [
+       8,
+       6
+      ],
+      0.3
+     ]
+    },
+    {
+     "rect": [
+      -0.15,
+      5.85,
+      8.15,
+      6.15
+     ],
+     "horiz": true,
+     "ops": [
+      [
+       5.8,
+       7,
+       "window",
+       {
+        "sill": 0.5,
+        "head": 2.3
+       }
+      ]
+     ],
+     "outer": true,
+     "material": "wall",
+     "facade": null,
+     "plinth": null,
+     "top": null,
+     "src": "ground.walls[3]",
+     "line": [
+      [
+       8,
+       6
+      ],
+      [
+       0,
+       6
+      ],
+      0.3
+     ]
+    },
+    {
+     "rect": [
+      -0.15,
+      -0.15,
+      0.15,
+      6.15
+     ],
+     "horiz": false,
+     "ops": [],
+     "outer": true,
+     "material": "wall",
+     "facade": null,
+     "plinth": null,
+     "top": null,
+     "src": "ground.walls[4]",
+     "line": [
+      [
+       0,
+       6
+      ],
+      [
+       0,
+       0
+      ],
+      0.3
+     ],
+     "finish": {
+      "e": "wall_tiles"
+     }
+    },
+    {
+     "rect": [
+      3.94,
+      -0.06,
+      4.06,
+      6.06
+     ],
+     "horiz": false,
+     "ops": [
+      [
+       1,
+       2.2,
+       "open"
+      ],
+      [
+       3.5,
+       4.3,
+       "door"
+      ]
+     ],
+     "outer": false,
+     "material": "wall",
+     "facade": null,
+     "plinth": null,
+     "top": null,
+     "src": "ground.walls[5]",
+     "line": [
+      [
+       4,
+       0
+      ],
+      [
+       4,
+       6
+      ],
+      0.12
+     ],
+     "finish": {
+      "w": "#d0e0d0",
+      "e": "floor_tiles"
+     }
+    }
+   ],
+   "doors": [
+    {
+     "name": "Front door",
+     "hinge": [
+      3,
+      0
+     ],
+     "free": [
+      4,
+      0
+     ],
+     "width": 1,
+     "opens": "s",
+     "entity": "binary_sensor.front_door",
+     "swing": 95,
+     "outer": true,
+     "material": "door",
+     "glass": [
+      0.1,
+      0.3
+     ],
+     "height": 2.05,
+     "open": 0,
+     "src": "ground.walls[0].openings[1]"
+    },
+    {
+     "name": "Corner door",
+     "hinge": [
+      6.7828,
+      0.2828
+     ],
+     "free": [
+      7.3485,
+      0.8485
+     ],
+     "width": 0.8,
+     "opens_vec": [
+      0.7071067811865476,
+      -0.7071067811865476
+     ],
+     "opens": "n",
+     "entity": null,
+     "swing": 80,
+     "outer": true,
+     "material": "door",
+     "glass": null,
+     "height": 2.05,
+     "open": 0,
+     "src": "ground.walls[1].openings[0]"
+    },
+    {
+     "name": "Kitchen door",
+     "hinge": [
+      4,
+      3.5
+     ],
+     "free": [
+      4,
+      4.3
+     ],
+     "width": 0.8,
+     "opens": "w",
+     "entity": null,
+     "swing": 80,
+     "outer": false,
+     "material": "door_dark",
+     "glass": null,
+     "height": 2.3,
+     "open": 0,
+     "src": "ground.walls[5].openings[0]"
+    }
+   ],
+   "rooms": [
+    {
+     "key": "living",
+     "name": "Living room",
+     "rects": [
+      [
+       0,
+       0,
+       4,
+       6
+      ]
+     ],
+     "floor": "wood_floor",
+     "temperature": "sensor.t",
+     "humidity": "sensor.h",
+     "src": "ground.rooms[0]"
+    },
+    {
+     "key": "kitchen",
+     "name": "Kitchen",
+     "points": [
+      [
+       4,
+       0
+      ],
+      [
+       6.5,
+       0
+      ],
+      [
+       8,
+       1.5
+      ],
+      [
+       8,
+       6
+      ],
+      [
+       4,
+       6
+      ]
+     ],
+     "floor": "floor_tiles",
+     "rects": [
+      [
+       4,
+       0,
+       8,
+       6
+      ]
+     ],
+     "src": "ground.rooms[1]"
+    }
+   ],
+   "stairs": [
+    {
+     "rect": [
+      0.3,
+      4,
+      3.3,
+      4.9
+     ],
+     "up": "e",
+     "steps": 15
+    }
+   ],
+   "furniture": [],
+   "lamps": [],
+   "motion": [
+    {
+     "entity": "binary_sensor.m",
+     "room": "living"
+    }
+   ],
+   "leaks": [
+    {
+     "entity": "binary_sensor.leak",
+     "at": [
+      5,
+      5
+     ]
+    }
+   ],
+   "devices": [],
+   "power": [
+    {
+     "sensor": "sensor.p",
+     "at": [
+      5,
+      1
+     ]
+    },
+    {
+     "sensor": "sensor.q",
+     "label": "Oven",
+     "kind": "heat",
+     "at": [
+      6,
+      5,
+      0.9
+     ]
+    }
+   ]
+  },
+  {
+   "id": "attic",
+   "name": "Attic",
+   "z": 2.7,
+   "height": 2.4,
+   "cut": 1.25,
+   "sill": 0.9,
+   "head": 2.1,
+   "door_height": 2.05,
+   "ceiling": {
+    "knee": 0.9
+   },
+   "facade": "boards_black",
+   "facade_from": null,
+   "walls": [
+    {
+     "rect": [
+      -0.15,
+      -0.15,
+      8.15,
+      0.15
+     ],
+     "horiz": true,
+     "ops": [
+      [
+       1,
+       2,
+       "window",
+       {
+        "sill": 0.4,
+        "head": 1.4
+       }
+      ],
+      [
+       5,
+       6,
+       "window"
+      ]
+     ],
+     "outer": true,
+     "material": "wall",
+     "facade": null,
+     "plinth": null,
+     "top": null,
+     "src": "attic.walls[0]",
+     "line": [
+      [
+       0,
+       0
+      ],
+      [
+       8,
+       0
+      ],
+      0.3
+     ]
+    },
+    {
+     "rect": [
+      7.85,
+      -0.15,
+      8.15,
+      6.15
+     ],
+     "horiz": false,
+     "ops": [
+      [
+       2.4,
+       3.6,
+       "window",
+       {
+        "sill": 0.8,
+        "head": 2
+       }
+      ]
+     ],
+     "outer": true,
+     "material": "wall",
+     "facade": null,
+     "plinth": null,
+     "top": null,
+     "src": "attic.walls[1]",
+     "line": [
+      [
+       8,
+       0
+      ],
+      [
+       8,
+       6
+      ],
+      0.3
+     ]
+    },
+    {
+     "rect": [
+      -0.15,
+      5.85,
+      8.15,
+      6.15
+     ],
+     "horiz": true,
+     "ops": [],
+     "outer": true,
+     "material": "wall",
+     "facade": null,
+     "plinth": null,
+     "top": null,
+     "src": "attic.walls[2]",
+     "line": [
+      [
+       8,
+       6
+      ],
+      [
+       0,
+       6
+      ],
+      0.3
+     ]
+    },
+    {
+     "rect": [
+      -0.15,
+      -0.15,
+      0.15,
+      6.15
+     ],
+     "horiz": false,
+     "ops": [
+      [
+       4.6,
+       5.4,
+       "window",
+       {
+        "sill": 0.9,
+        "head": 1.9
+       }
+      ]
+     ],
+     "outer": true,
+     "material": "wall",
+     "facade": null,
+     "plinth": null,
+     "top": null,
+     "src": "attic.walls[3]",
+     "line": [
+      [
+       0,
+       6
+      ],
+      [
+       0,
+       0
+      ],
+      0.3
+     ]
+    },
+    {
+     "rect": [
+      3.94,
+      -0.06,
+      4.06,
+      6.06
+     ],
+     "horiz": false,
+     "ops": [
+      [
+       2.5,
+       3.3,
+       "door"
+      ]
+     ],
+     "outer": false,
+     "material": "wall",
+     "facade": null,
+     "plinth": null,
+     "top": null,
+     "src": "attic.walls[4]",
+     "line": [
+      [
+       4,
+       0
+      ],
+      [
+       4,
+       6
+      ],
+      0.12
+     ]
+    }
+   ],
+   "doors": [
+    {
+     "name": "Attic door",
+     "hinge": [
+      4,
+      2.5
+     ],
+     "free": [
+      4,
+      3.3
+     ],
+     "width": 0.8,
+     "opens": "e",
+     "entity": null,
+     "swing": 80,
+     "outer": false,
+     "material": "door_inner",
+     "glass": null,
+     "height": 2.05,
+     "open": 0,
+     "src": "attic.walls[4].openings[0]"
+    }
+   ],
+   "rooms": [
+    {
+     "key": "loft",
+     "name": "Loft",
+     "rects": [
+      [
+       0,
+       0,
+       4,
+       6
+      ]
+     ],
+     "src": "attic.rooms[0]"
+    },
+    {
+     "key": "store",
+     "name": "Store",
+     "rects": [
+      [
+       4,
+       0,
+       8,
+       6
+      ]
+     ],
+     "floor": "carpet",
+     "src": "attic.rooms[1]"
+    }
+   ],
+   "stairs": [],
+   "furniture": [],
+   "lamps": [],
+   "motion": [],
+   "leaks": [],
+   "devices": [],
+   "power": []
+  }
+ ],
+ "grid": null,
+ "car": null,
+ "twin": null,
+ "language": "en"
+}

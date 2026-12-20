@@ -1,0 +1,98 @@
+# A made-up test house for the floor builder (test/floor-features.test.ts): every path of
+# floor.py the two examples don't take. A basement with the façade from 1 m up and high windows,
+# a ground floor with finishes, a corner at an angle with a door and a window in it, a frameless
+# window, an open passage in an outer wall, a wall with its own top and plinth, and an attic under
+# a gable roof (sloping ceiling, windows cut down or left out).
+house: Floor features
+site:
+  grade: -0.8
+  plot: [-5, -5, 13, 11]
+  ground: lawn
+  roof: {type: gable, ridge: x, pitch: 40, overhang: 0.4, material: roof_tiles}
+floors:
+  - id: basement
+    name: Basement
+    z: -2.4
+    height: 2.3
+    facade: render
+    facade_from: 1.0
+    walls:
+      - from: [0, 0]
+        to: [8, 0]
+        outer: true
+        openings:
+          - {type: window, offset: 1.0, width: 1.0, sill: 1.6, head: 2.1}
+      - {from: [8, 0], to: [8, 6], outer: true}
+      - {from: [8, 6], to: [0, 6], outer: true, openings: [{type: window, offset: 2.0, width: 0.8, sill: 1.5, head: 2.0}]}
+      - {from: [0, 6], to: [0, 0], outer: true}
+      - from: [4, 0]
+        to: [4, 6]
+        openings:
+          - {type: door, offset: 2.0, width: 0.9, door: {name: Cellar door, hinge: end, opens: e, open: 45}}
+    rooms:
+      - {key: cellar, name: Cellar, rects: [[0, 0, 4, 6]], floor: concrete}
+      - {key: crawl, name: Crawl space, rects: [[4, 0, 8, 6]], floor: null}
+    stairs:
+      - {rect: [0.3, 4.0, 3.3, 4.9], up: e, rise: 2.4, steps: 13}
+  - id: ground
+    name: Ground floor
+    z: 0
+    height: 2.5
+    facade: brick
+    walls:
+      - from: [0, 0]
+        to: [6.5, 0]
+        outer: true
+        finish: {s: "#aa3333", n: "#c8d6e5"}
+        plinth: "#333333"
+        openings:
+          - {type: window, offset: 0.8, width: 1.4}
+          - {type: door, offset: 3.0, width: 1.0, door: {name: Front door, entity: binary_sensor.front_door, hinge: start, opens: s, glass: [0.1, 0.3], swing: 95}}
+          - {type: window, offset: 4.8, width: 0.8, frame: false}
+      - from: [6.5, 0]
+        to: [8, 1.5]
+        outer: true
+        openings:
+          - {type: door, offset: 0.4, width: 0.8, door: {name: Corner door, hinge: start, opens: right}}
+          - {type: window, offset: 1.4, width: 0.5, sill: 1.0}
+      - from: [8, 1.5]
+        to: [8, 6]
+        outer: true
+        facade: boards
+        top: 2.6
+        openings:
+          - {type: open, offset: 1.5, width: 1.8}
+      - {from: [8, 6], to: [0, 6], outer: true, openings: [{type: window, offset: 1.0, width: 1.2, sill: 0.5, head: 2.3}]}
+      - {from: [0, 6], to: [0, 0], outer: true, finish: {e: wall_tiles}}
+      - from: [4, 0]
+        to: [4, 6]
+        finish: {w: "#d0e0d0", e: floor_tiles}
+        openings:
+          - {type: door, offset: 3.5, width: 0.8, door: {name: Kitchen door, hinge: start, opens: w, height: 2.3, material: door_dark}}
+          - {type: open, offset: 1.0, width: 1.2}
+    rooms:
+      - {key: living, name: Living room, rects: [[0, 0, 4, 6]], floor: wood_floor, temperature: sensor.t, humidity: sensor.h}
+      - {key: kitchen, name: Kitchen, points: [[4, 0], [6.5, 0], [8, 1.5], [8, 6], [4, 6]], floor: floor_tiles}
+    stairs:
+      - {rect: [0.3, 4.0, 3.3, 4.9], up: e, steps: 15}
+    motion: [{entity: binary_sensor.m, room: living}]
+    leaks: [{entity: binary_sensor.leak, at: [5, 5]}]
+    power: [{sensor: sensor.p, at: [5, 1]}, {sensor: sensor.q, label: Oven, kind: heat, at: [6, 5, 0.9]}]
+  - id: attic
+    name: Attic
+    z: 2.7
+    height: 2.4
+    ceiling: {knee: 0.9}
+    facade: boards_black
+    walls:
+      - {from: [0, 0], to: [8, 0], outer: true, openings: [{type: window, offset: 1.0, width: 1.0, sill: 0.4, head: 1.4}, {type: window, offset: 5.0, width: 1.0}]}
+      - {from: [8, 0], to: [8, 6], outer: true, openings: [{type: window, offset: 2.4, width: 1.2, sill: 0.8, head: 2.0}]}
+      - {from: [8, 6], to: [0, 6], outer: true}
+      - {from: [0, 6], to: [0, 0], outer: true, openings: [{type: window, offset: 0.6, width: 0.8, sill: 0.9, head: 1.9}]}
+      - from: [4, 0]
+        to: [4, 6]
+        openings:
+          - {type: door, offset: 2.5, width: 0.8, door: {name: Attic door, hinge: start, opens: e}}
+    rooms:
+      - {key: loft, name: Loft, rects: [[0, 0, 4, 6]]}
+      - {key: store, name: Store, rects: [[4, 0, 8, 6]], floor: carpet}

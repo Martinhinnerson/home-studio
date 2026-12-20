@@ -1,0 +1,4417 @@
+{
+ "objects": [
+  {
+   "name": "Door Boiler room door",
+   "floor": "basement",
+   "extras": {
+    "src": "basement.walls[6].openings[1]",
+    "role": "door",
+    "stretch": 1.64,
+    "element": "door:boiler-room-door"
+   },
+   "min": [
+    6.978,
+    6.6,
+    -2.6
+   ],
+   "max": [
+    7.022,
+    7.5,
+    -1.35
+   ],
+   "tris": 188,
+   "mats": {
+    "Inner door": 188
+   }
+  },
+  {
+   "name": "Door Laundry door",
+   "floor": "basement",
+   "extras": {
+    "src": "basement.walls[5].openings[0]",
+    "role": "door",
+    "stretch": 1.64,
+    "element": "door:laundry-door"
+   },
+   "min": [
+    4.478,
+    7,
+    -2.6
+   ],
+   "max": [
+    4.522,
+    7.9,
+    -1.35
+   ],
+   "tris": 188,
+   "mats": {
+    "Inner door": 188
+   }
+  },
+  {
+   "name": "Door Storage door",
+   "floor": "basement",
+   "extras": {
+    "src": "basement.walls[6].openings[0]",
+    "role": "door",
+    "stretch": 1.64,
+    "element": "door:storage-door"
+   },
+   "min": [
+    6.978,
+    2,
+    -2.6
+   ],
+   "max": [
+    7.022,
+    2.9,
+    -1.35
+   ],
+   "tris": 188,
+   "mats": {
+    "Inner door": 188
+   }
+  },
+  {
+   "name": "Floor Boiler room",
+   "floor": "basement",
+   "extras": {
+    "src": "basement.rooms[4]",
+    "role": "floor"
+   },
+   "min": [
+    7,
+    5.5,
+    -2.64
+   ],
+   "max": [
+    12,
+    9,
+    -2.6
+   ],
+   "tris": 12,
+   "mats": {
+    "Concrete": 12
+   }
+  },
+  {
+   "name": "Floor Hobby room",
+   "floor": "basement",
+   "extras": {
+    "src": "basement.rooms[0]",
+    "role": "floor"
+   },
+   "min": [
+    0,
+    0,
+    -2.64
+   ],
+   "max": [
+    7,
+    5.5,
+    -2.6
+   ],
+   "tris": 12,
+   "mats": {
+    "Wood floor": 12
+   }
+  },
+  {
+   "name": "Floor Laundry",
+   "floor": "basement",
+   "extras": {
+    "src": "basement.rooms[2]",
+    "role": "floor"
+   },
+   "min": [
+    0,
+    5.5,
+    -2.64
+   ],
+   "max": [
+    4.5,
+    9,
+    -2.6
+   ],
+   "tris": 12,
+   "mats": {
+    "Floor tiles": 12
+   }
+  },
+  {
+   "name": "Floor Stair hall",
+   "floor": "basement",
+   "extras": {
+    "src": "basement.rooms[3]",
+    "role": "floor"
+   },
+   "min": [
+    4.5,
+    5.5,
+    -2.64
+   ],
+   "max": [
+    7,
+    9,
+    -2.6
+   ],
+   "tris": 12,
+   "mats": {
+    "Concrete": 12
+   }
+  },
+  {
+   "name": "Floor Storage",
+   "floor": "basement",
+   "extras": {
+    "src": "basement.rooms[1]",
+    "role": "floor"
+   },
+   "min": [
+    7,
+    0,
+    -2.64
+   ],
+   "max": [
+    12,
+    5.5,
+    -2.6
+   ],
+   "tris": 16,
+   "mats": {
+    "Concrete": 16
+   }
+  },
+  {
+   "name": "Room boiler",
+   "floor": "basement",
+   "extras": {
+    "src": "basement.rooms[4]",
+    "room": "boiler"
+   },
+   "min": [
+    7,
+    5.5,
+    -2.592
+   ],
+   "max": [
+    12,
+    9,
+    -2.588
+   ],
+   "tris": 12,
+   "mats": {
+    "Room glow": 12
+   }
+  },
+  {
+   "name": "Room hobby",
+   "floor": "basement",
+   "extras": {
+    "src": "basement.rooms[0]",
+    "room": "hobby"
+   },
+   "min": [
+    0,
+    0,
+    -2.592
+   ],
+   "max": [
+    7,
+    5.5,
+    -2.588
+   ],
+   "tris": 12,
+   "mats": {
+    "Room glow": 12
+   }
+  },
+  {
+   "name": "Room laundry",
+   "floor": "basement",
+   "extras": {
+    "src": "basement.rooms[2]",
+    "room": "laundry"
+   },
+   "min": [
+    0,
+    5.5,
+    -2.592
+   ],
+   "max": [
+    4.5,
+    9,
+    -2.588
+   ],
+   "tris": 12,
+   "mats": {
+    "Room glow": 12
+   }
+  },
+  {
+   "name": "Room stairhall",
+   "floor": "basement",
+   "extras": {
+    "src": "basement.rooms[3]",
+    "room": "stairhall"
+   },
+   "min": [
+    4.5,
+    5.5,
+    -2.592
+   ],
+   "max": [
+    7,
+    9,
+    -2.588
+   ],
+   "tris": 12,
+   "mats": {
+    "Room glow": 12
+   }
+  },
+  {
+   "name": "Room storage",
+   "floor": "basement",
+   "extras": {
+    "src": "basement.rooms[1]",
+    "room": "storage"
+   },
+   "min": [
+    7,
+    0,
+    -2.592
+   ],
+   "max": [
+    12,
+    5.5,
+    -2.588
+   ],
+   "tris": 16,
+   "mats": {
+    "Room glow": 16
+   }
+  },
+  {
+   "name": "Stairs 1",
+   "floor": "basement",
+   "extras": {
+    "src": "basement.stairs[0]",
+    "role": "stairs"
+   },
+   "min": [
+    5.55,
+    5.7,
+    -2.46429
+   ],
+   "max": [
+    6.45,
+    8.7,
+    0
+   ],
+   "tris": 168,
+   "mats": {
+    "Oak": 168
+   }
+  },
+  {
+   "name": "Wall upper",
+   "floor": "basement",
+   "extras": {
+    "upper": 1,
+    "role": "wall_upper"
+   },
+   "min": [
+    4.428,
+    5.44,
+    -1.353
+   ],
+   "max": [
+    4.572,
+    9.06,
+    -0.2
+   ],
+   "tris": 140,
+   "mats": {
+    "Trim": 108,
+    "Wall": 32
+   }
+  },
+  {
+   "name": "Wall upper outside",
+   "floor": "basement",
+   "extras": {
+    "upper": 1,
+    "role": "wall_upper",
+    "shell": 1
+   },
+   "min": [
+    -0.19,
+    -0.19,
+    -1.353
+   ],
+   "max": [
+    10.0787,
+    0.162,
+    0
+   ],
+   "tris": 302,
+   "mats": {
+    "Trim": 144,
+    "Plinth": 84,
+    "Wall": 74
+   }
+  },
+  {
+   "name": "Wall upper outside",
+   "floor": "basement",
+   "extras": {
+    "upper": 1,
+    "role": "wall_upper",
+    "shell": 1
+   },
+   "min": [
+    9.78787,
+    -0.2687,
+    -1.353
+   ],
+   "max": [
+    12.26868,
+    2.21211,
+    0
+   ],
+   "tris": 22,
+   "mats": {
+    "Plinth": 12,
+    "Wall": 10
+   }
+  },
+  {
+   "name": "Wall upper outside",
+   "floor": "basement",
+   "extras": {
+    "upper": 1,
+    "role": "wall_upper",
+    "shell": 1
+   },
+   "min": [
+    11.838,
+    1.9213,
+    -1.353
+   ],
+   "max": [
+    12.19,
+    9.19,
+    0
+   ],
+   "tris": 302,
+   "mats": {
+    "Trim": 144,
+    "Plinth": 84,
+    "Wall": 74
+   }
+  },
+  {
+   "name": "Wall upper outside",
+   "floor": "basement",
+   "extras": {
+    "upper": 1,
+    "role": "wall_upper",
+    "shell": 1
+   },
+   "min": [
+    -0.19,
+    8.838,
+    -1.353
+   ],
+   "max": [
+    12.19,
+    9.19,
+    0
+   ],
+   "tris": 302,
+   "mats": {
+    "Trim": 144,
+    "Plinth": 84,
+    "Wall": 74
+   }
+  },
+  {
+   "name": "Wall upper outside",
+   "floor": "basement",
+   "extras": {
+    "upper": 1,
+    "role": "wall_upper",
+    "shell": 1
+   },
+   "min": [
+    -0.19,
+    -0.19,
+    -1.353
+   ],
+   "max": [
+    0.162,
+    9.19,
+    0
+   ],
+   "tris": 302,
+   "mats": {
+    "Trim": 144,
+    "Plinth": 84,
+    "Wall": 74
+   }
+  },
+  {
+   "name": "Wall upper",
+   "floor": "basement",
+   "extras": {
+    "upper": 1,
+    "role": "wall_upper"
+   },
+   "min": [
+    6.928,
+    -0.06,
+    -1.353
+   ],
+   "max": [
+    7.072,
+    9.06,
+    -0.2
+   ],
+   "tris": 270,
+   "mats": {
+    "Trim": 216,
+    "Wall": 54
+   }
+  },
+  {
+   "name": "Wall upper",
+   "floor": "basement",
+   "extras": {
+    "upper": 1,
+    "role": "wall_upper"
+   },
+   "min": [
+    -0.06,
+    5.44,
+    -1.353
+   ],
+   "max": [
+    7.06,
+    5.56,
+    -0.2
+   ],
+   "tris": 20,
+   "mats": {
+    "Wall": 20
+   }
+  },
+  {
+   "name": "Wall upper",
+   "floor": "basement",
+   "extras": {
+    "upper": 1,
+    "role": "wall_upper"
+   },
+   "min": [
+    6.94,
+    5.44,
+    -1.353
+   ],
+   "max": [
+    12.06,
+    5.56,
+    -0.2
+   ],
+   "tris": 10,
+   "mats": {
+    "Wall": 10
+   }
+  },
+  {
+   "name": "Walls",
+   "floor": "basement",
+   "extras": {
+    "role": "walls"
+   },
+   "min": [
+    -0.06,
+    -0.06,
+    -2.6
+   ],
+   "max": [
+    12.06,
+    9.06,
+    -1.35
+   ],
+   "tris": 504,
+   "mats": {
+    "Trim": 408,
+    "Wall": 80,
+    "Wall cut": 16
+   }
+  },
+  {
+   "name": "Walls outside",
+   "floor": "basement",
+   "extras": {
+    "role": "walls",
+    "shell": 1
+   },
+   "min": [
+    9.77938,
+    -0.2687,
+    -2.6
+   ],
+   "max": [
+    12.26868,
+    2.2206,
+    -1.35
+   ],
+   "tris": 48,
+   "mats": {
+    "Trim": 24,
+    "Wall": 10,
+    "Wall cut": 4,
+    "Plinth": 10
+   }
+  },
+  {
+   "name": "Walls outside",
+   "floor": "basement",
+   "extras": {
+    "role": "walls",
+    "shell": 1
+   },
+   "min": [
+    -0.19,
+    -0.19,
+    -2.6
+   ],
+   "max": [
+    12.19,
+    9.19,
+    -1.35
+   ],
+   "tris": 576,
+   "mats": {
+    "Trim": 96,
+    "Wall": 200,
+    "Wall cut": 80,
+    "Plinth": 200
+   }
+  },
+  {
+   "name": "Window frames",
+   "floor": "basement",
+   "extras": {
+    "role": "window",
+    "shell": 1
+   },
+   "min": [
+    null,
+    null,
+    null
+   ],
+   "max": [
+    null,
+    null,
+    null
+   ],
+   "tris": 0,
+   "mats": {}
+  },
+  {
+   "name": "Window frames upper",
+   "floor": "basement",
+   "extras": {
+    "upper": 2,
+    "role": "window",
+    "shell": 1
+   },
+   "min": [
+    -0.175,
+    -0.175,
+    -0.98
+   ],
+   "max": [
+    12.175,
+    9.175,
+    -0.45
+   ],
+   "tris": 480,
+   "mats": {
+    "Window frame": 480
+   }
+  },
+  {
+   "name": "Window glass",
+   "floor": "basement",
+   "extras": {
+    "role": "window",
+    "shell": 1
+   },
+   "min": [
+    null,
+    null,
+    null
+   ],
+   "max": [
+    null,
+    null,
+    null
+   ],
+   "tris": 0,
+   "mats": {}
+  },
+  {
+   "name": "Window glass upper",
+   "floor": "basement",
+   "extras": {
+    "upper": 2,
+    "role": "window",
+    "shell": 1
+   },
+   "min": [
+    -0.015,
+    -0.015,
+    -0.95
+   ],
+   "max": [
+    12.015,
+    9.015,
+    -0.45
+   ],
+   "tris": 96,
+   "mats": {
+    "Glass": 96
+   }
+  },
+  {
+   "name": "Door Bathroom door",
+   "floor": "ground",
+   "extras": {
+    "src": "ground.walls[5].openings[1]",
+    "role": "door",
+    "stretch": 1.64,
+    "element": "door:bathroom-door",
+    "entity_id": "binary_sensor.bathroom_door",
+    "kind": "door",
+    "swing": 80
+   },
+   "min": [
+    4.478,
+    4.2,
+    0
+   ],
+   "max": [
+    4.522,
+    5,
+    1.25
+   ],
+   "tris": 188,
+   "mats": {
+    "Inner door": 188
+   }
+  },
+  {
+   "name": "Door Bedroom door",
+   "floor": "ground",
+   "extras": {
+    "src": "ground.walls[5].openings[2]",
+    "role": "door",
+    "stretch": 1.64,
+    "element": "door:bedroom-door"
+   },
+   "min": [
+    4.478,
+    6.2,
+    0
+   ],
+   "max": [
+    4.522,
+    7.1,
+    1.25
+   ],
+   "tris": 188,
+   "mats": {
+    "Inner door": 188
+   }
+  },
+  {
+   "name": "Door Front door",
+   "floor": "ground",
+   "extras": {
+    "src": "ground.walls[3].openings[1]",
+    "role": "door",
+    "stretch": 1.64,
+    "element": "door:front-door",
+    "shell": 1,
+    "entity_id": "binary_sensor.front_door",
+    "kind": "door",
+    "swing": -80
+   },
+   "min": [
+    5.1,
+    8.974,
+    0
+   ],
+   "max": [
+    6.1,
+    9.026,
+    1.25
+   ],
+   "tris": 376,
+   "mats": {
+    "Door dark": 188,
+    "Door glass": 188
+   }
+  },
+  {
+   "name": "Door Small bedroom door",
+   "floor": "ground",
+   "extras": {
+    "src": "ground.walls[5].openings[0]",
+    "role": "door",
+    "stretch": 1.64,
+    "element": "door:small-bedroom-door"
+   },
+   "min": [
+    4.478,
+    2.4,
+    0
+   ],
+   "max": [
+    4.522,
+    3.3,
+    1.25
+   ],
+   "tris": 188,
+   "mats": {
+    "Inner door": 188
+   }
+  },
+  {
+   "name": "Door Terrace door",
+   "floor": "ground",
+   "extras": {
+    "src": "ground.walls[0].openings[1]",
+    "role": "door",
+    "stretch": 1.64,
+    "element": "door:terrace-door",
+    "shell": 1,
+    "entity_id": "binary_sensor.terrace_door",
+    "kind": "door",
+    "swing": 80
+   },
+   "min": [
+    5.5,
+    -0.026,
+    0
+   ],
+   "max": [
+    6.5,
+    0.026,
+    1.25
+   ],
+   "tris": 376,
+   "mats": {
+    "Outer door": 188,
+    "Door glass": 188
+   }
+  },
+  {
+   "name": "Floor Bathroom",
+   "floor": "ground",
+   "extras": {
+    "src": "ground.rooms[4]",
+    "role": "floor"
+   },
+   "min": [
+    0,
+    3.5,
+    -0.04
+   ],
+   "max": [
+    4.5,
+    5.5,
+    0
+   ],
+   "tris": 12,
+   "mats": {
+    "Floor tiles": 12
+   }
+  },
+  {
+   "name": "Floor Bedroom",
+   "floor": "ground",
+   "extras": {
+    "src": "ground.rooms[3]",
+    "role": "floor"
+   },
+   "min": [
+    0,
+    5.5,
+    -0.04
+   ],
+   "max": [
+    4.5,
+    9,
+    0
+   ],
+   "tris": 12,
+   "mats": {
+    "Wood floor": 12
+   }
+  },
+  {
+   "name": "Floor Hall",
+   "floor": "ground",
+   "extras": {
+    "src": "ground.rooms[2]",
+    "role": "floor"
+   },
+   "min": [
+    4.5,
+    5.5,
+    -0.04
+   ],
+   "max": [
+    7,
+    9,
+    0
+   ],
+   "tris": 12,
+   "mats": {
+    "Stone tiles": 12
+   }
+  },
+  {
+   "name": "Floor Kitchen",
+   "floor": "ground",
+   "extras": {
+    "src": "ground.rooms[1]",
+    "role": "floor"
+   },
+   "min": [
+    7,
+    5.5,
+    -0.04
+   ],
+   "max": [
+    12,
+    9,
+    0
+   ],
+   "tris": 12,
+   "mats": {
+    "Floor tiles": 12
+   }
+  },
+  {
+   "name": "Floor Living room",
+   "floor": "ground",
+   "extras": {
+    "src": "ground.rooms[0]",
+    "role": "floor"
+   },
+   "min": [
+    4.5,
+    0,
+    -0.04
+   ],
+   "max": [
+    12,
+    5.5,
+    0
+   ],
+   "tris": 16,
+   "mats": {
+    "Herringbone": 16
+   }
+  },
+  {
+   "name": "Floor Small bedroom",
+   "floor": "ground",
+   "extras": {
+    "src": "ground.rooms[5]",
+    "role": "floor"
+   },
+   "min": [
+    0,
+    0,
+    -0.04
+   ],
+   "max": [
+    4.5,
+    3.5,
+    0
+   ],
+   "tris": 12,
+   "mats": {
+    "Wood floor": 12
+   }
+  },
+  {
+   "name": "Room bathroom",
+   "floor": "ground",
+   "extras": {
+    "src": "ground.rooms[4]",
+    "room": "bathroom"
+   },
+   "min": [
+    0,
+    3.5,
+    0.008
+   ],
+   "max": [
+    4.5,
+    5.5,
+    0.012
+   ],
+   "tris": 12,
+   "mats": {
+    "Room glow": 12
+   }
+  },
+  {
+   "name": "Room bedroom",
+   "floor": "ground",
+   "extras": {
+    "src": "ground.rooms[3]",
+    "room": "bedroom"
+   },
+   "min": [
+    0,
+    5.5,
+    0.008
+   ],
+   "max": [
+    4.5,
+    9,
+    0.012
+   ],
+   "tris": 12,
+   "mats": {
+    "Room glow": 12
+   }
+  },
+  {
+   "name": "Room hall",
+   "floor": "ground",
+   "extras": {
+    "src": "ground.rooms[2]",
+    "room": "hall"
+   },
+   "min": [
+    4.5,
+    5.5,
+    0.008
+   ],
+   "max": [
+    7,
+    9,
+    0.012
+   ],
+   "tris": 12,
+   "mats": {
+    "Room glow": 12
+   }
+  },
+  {
+   "name": "Room kitchen",
+   "floor": "ground",
+   "extras": {
+    "src": "ground.rooms[1]",
+    "room": "kitchen"
+   },
+   "min": [
+    7,
+    5.5,
+    0.008
+   ],
+   "max": [
+    12,
+    9,
+    0.012
+   ],
+   "tris": 12,
+   "mats": {
+    "Room glow": 12
+   }
+  },
+  {
+   "name": "Room living",
+   "floor": "ground",
+   "extras": {
+    "src": "ground.rooms[0]",
+    "room": "living"
+   },
+   "min": [
+    4.5,
+    0,
+    0.008
+   ],
+   "max": [
+    12,
+    5.5,
+    0.012
+   ],
+   "tris": 16,
+   "mats": {
+    "Room glow": 16
+   }
+  },
+  {
+   "name": "Room small_bedroom",
+   "floor": "ground",
+   "extras": {
+    "src": "ground.rooms[5]",
+    "room": "small_bedroom"
+   },
+   "min": [
+    0,
+    0,
+    0.008
+   ],
+   "max": [
+    4.5,
+    3.5,
+    0.012
+   ],
+   "tris": 12,
+   "mats": {
+    "Room glow": 12
+   }
+  },
+  {
+   "name": "Wall upper outside",
+   "floor": "ground",
+   "extras": {
+    "upper": 1,
+    "role": "wall_upper",
+    "shell": 1
+   },
+   "min": [
+    -0.19,
+    -0.19,
+    1.247
+   ],
+   "max": [
+    10.0787,
+    0.162,
+    2.5
+   ],
+   "tris": 412,
+   "mats": {
+    "Trim": 252,
+    "Render": 84,
+    "Wall": 76
+   }
+  },
+  {
+   "name": "Wall upper outside",
+   "floor": "ground",
+   "extras": {
+    "upper": 1,
+    "role": "wall_upper",
+    "shell": 1
+   },
+   "min": [
+    9.78787,
+    -0.2687,
+    1.247
+   ],
+   "max": [
+    12.26868,
+    2.21211,
+    2.5
+   ],
+   "tris": 140,
+   "mats": {
+    "Trim": 72,
+    "Render": 36,
+    "Wall": 32
+   }
+  },
+  {
+   "name": "Wall upper outside",
+   "floor": "ground",
+   "extras": {
+    "upper": 1,
+    "role": "wall_upper",
+    "shell": 1
+   },
+   "min": [
+    11.838,
+    1.9213,
+    1.247
+   ],
+   "max": [
+    12.19,
+    9.19,
+    2.5
+   ],
+   "tris": 258,
+   "mats": {
+    "Trim": 144,
+    "Render": 60,
+    "Wall": 54
+   }
+  },
+  {
+   "name": "Wall upper outside",
+   "floor": "ground",
+   "extras": {
+    "upper": 1,
+    "role": "wall_upper",
+    "shell": 1
+   },
+   "min": [
+    -0.19,
+    8.838,
+    1.247
+   ],
+   "max": [
+    12.19,
+    9.19,
+    2.5
+   ],
+   "tris": 412,
+   "mats": {
+    "Trim": 252,
+    "Render": 84,
+    "Wall": 76
+   }
+  },
+  {
+   "name": "Wall upper outside",
+   "floor": "ground",
+   "extras": {
+    "upper": 1,
+    "role": "wall_upper",
+    "shell": 1
+   },
+   "min": [
+    -0.19,
+    -0.19,
+    1.247
+   ],
+   "max": [
+    0.162,
+    9.19,
+    2.5
+   ],
+   "tris": 398,
+   "mats": {
+    "Trim": 216,
+    "Render": 96,
+    "Wall": 86
+   }
+  },
+  {
+   "name": "Wall upper",
+   "floor": "ground",
+   "extras": {
+    "upper": 1,
+    "role": "wall_upper"
+   },
+   "min": [
+    4.428,
+    -0.06,
+    1.247
+   ],
+   "max": [
+    4.572,
+    9.06,
+    2.5
+   ],
+   "tris": 400,
+   "mats": {
+    "Trim": 324,
+    "Wall": 76
+   }
+  },
+  {
+   "name": "Wall upper",
+   "floor": "ground",
+   "extras": {
+    "upper": 1,
+    "role": "wall_upper"
+   },
+   "min": [
+    -0.06,
+    3.44,
+    1.247
+   ],
+   "max": [
+    4.56,
+    3.56,
+    2.5
+   ],
+   "tris": 10,
+   "mats": {
+    "Wall": 10
+   }
+  },
+  {
+   "name": "Wall upper",
+   "floor": "ground",
+   "extras": {
+    "upper": 1,
+    "role": "wall_upper"
+   },
+   "min": [
+    -0.06,
+    5.44,
+    1.247
+   ],
+   "max": [
+    4.56,
+    5.56,
+    2.5
+   ],
+   "tris": 10,
+   "mats": {
+    "Wall": 10
+   }
+  },
+  {
+   "name": "Wall upper",
+   "floor": "ground",
+   "extras": {
+    "upper": 1,
+    "role": "wall_upper"
+   },
+   "min": [
+    4.44,
+    5.44,
+    1.247
+   ],
+   "max": [
+    12.06,
+    5.56,
+    2.5
+   ],
+   "tris": 30,
+   "mats": {
+    "Wall": 30
+   }
+  },
+  {
+   "name": "Wall upper",
+   "floor": "ground",
+   "extras": {
+    "upper": 1,
+    "role": "wall_upper"
+   },
+   "min": [
+    6.94,
+    5.44,
+    1.247
+   ],
+   "max": [
+    7.06,
+    9.06,
+    2.5
+   ],
+   "tris": 20,
+   "mats": {
+    "Wall": 20
+   }
+  },
+  {
+   "name": "Walls outside",
+   "floor": "ground",
+   "extras": {
+    "role": "walls",
+    "shell": 1
+   },
+   "min": [
+    9.77938,
+    -0.2687,
+    0
+   ],
+   "max": [
+    12.26868,
+    2.2206,
+    1.25
+   ],
+   "tris": 144,
+   "mats": {
+    "Trim": 72,
+    "Wall": 32,
+    "Wall cut": 8,
+    "Render": 32
+   }
+  },
+  {
+   "name": "Walls outside",
+   "floor": "ground",
+   "extras": {
+    "role": "walls",
+    "shell": 1
+   },
+   "min": [
+    -0.19,
+    -0.19,
+    0
+   ],
+   "max": [
+    12.19,
+    9.19,
+    1.25
+   ],
+   "tris": 1248,
+   "mats": {
+    "Trim": 672,
+    "Wall": 256,
+    "Wall cut": 64,
+    "Render": 256
+   }
+  },
+  {
+   "name": "Walls",
+   "floor": "ground",
+   "extras": {
+    "role": "walls"
+   },
+   "min": [
+    -0.06,
+    -0.06,
+    0
+   ],
+   "max": [
+    12.06,
+    9.06,
+    1.25
+   ],
+   "tris": 612,
+   "mats": {
+    "Trim": 480,
+    "Wall": 110,
+    "Wall cut": 22
+   }
+  },
+  {
+   "name": "Window frames upper",
+   "floor": "ground",
+   "extras": {
+    "upper": 2,
+    "role": "window",
+    "shell": 1
+   },
+   "min": [
+    10.35355,
+    0.35355,
+    1.25
+   ],
+   "max": [
+    11.62635,
+    1.62635,
+    2.1
+   ],
+   "tris": 36,
+   "mats": {
+    "Window frame": 36
+   }
+  },
+  {
+   "name": "Window frames upper",
+   "floor": "ground",
+   "extras": {
+    "upper": 2,
+    "role": "window",
+    "shell": 1
+   },
+   "min": [
+    -0.175,
+    -0.05,
+    1.25
+   ],
+   "max": [
+    12.05,
+    9.05,
+    2.1
+   ],
+   "tris": 348,
+   "mats": {
+    "Window frame": 348
+   }
+  },
+  {
+   "name": "Window frames walls[1]",
+   "floor": "ground",
+   "extras": {
+    "role": "window",
+    "shell": 1
+   },
+   "min": [
+    10.24395,
+    0.24395,
+    0.37
+   ],
+   "max": [
+    11.73595,
+    1.73595,
+    1.25
+   ],
+   "tris": 48,
+   "mats": {
+    "Window frame": 48
+   }
+  },
+  {
+   "name": "Window frames",
+   "floor": "ground",
+   "extras": {
+    "role": "window",
+    "shell": 1
+   },
+   "min": [
+    -0.175,
+    -0.175,
+    0.27
+   ],
+   "max": [
+    12.175,
+    9.175,
+    1.25
+   ],
+   "tris": 384,
+   "mats": {
+    "Window frame": 384
+   }
+  },
+  {
+   "name": "Window glass upper",
+   "floor": "ground",
+   "extras": {
+    "upper": 2,
+    "role": "window",
+    "shell": 1
+   },
+   "min": [
+    10.42073,
+    0.42073,
+    1.25
+   ],
+   "max": [
+    11.55917,
+    1.55917,
+    2.1
+   ],
+   "tris": 10,
+   "mats": {
+    "Glass": 10
+   }
+  },
+  {
+   "name": "Window glass upper",
+   "floor": "ground",
+   "extras": {
+    "upper": 2,
+    "role": "window",
+    "shell": 1
+   },
+   "min": [
+    -0.015,
+    -0.015,
+    1.25
+   ],
+   "max": [
+    12.015,
+    9.015,
+    2.1
+   ],
+   "tris": 92,
+   "mats": {
+    "Glass": 92
+   }
+  },
+  {
+   "name": "Window glass walls[1]",
+   "floor": "ground",
+   "extras": {
+    "role": "window",
+    "shell": 1
+   },
+   "min": [
+    10.42073,
+    0.42073,
+    0.4
+   ],
+   "max": [
+    11.55917,
+    1.55917,
+    1.25
+   ],
+   "tris": 10,
+   "mats": {
+    "Glass": 10
+   }
+  },
+  {
+   "name": "Window glass",
+   "floor": "ground",
+   "extras": {
+    "role": "window",
+    "shell": 1
+   },
+   "min": [
+    -0.015,
+    -0.015,
+    0.3
+   ],
+   "max": [
+    12.015,
+    9.015,
+    1.25
+   ],
+   "tris": 80,
+   "mats": {
+    "Glass": 80
+   }
+  }
+ ],
+ "building": {
+  "basement": {
+   "z": -2.6,
+   "ceiling": 2.4,
+   "sloped": false,
+   "sill": 1.65,
+   "head": 2.15,
+   "door_h": 2.05,
+   "walls": [
+    {
+     "rect": [
+      -0.15,
+      -0.15,
+      10.0787,
+      0.15
+     ],
+     "horiz": true,
+     "mat": "Wall",
+     "kind": "wall",
+     "ops": [
+      [
+       1.8,
+       2.8,
+       "window"
+      ],
+      [
+       5,
+       6,
+       "window"
+      ]
+     ],
+     "src": "basement.walls[0]",
+     "line": [
+      [
+       0,
+       0
+      ],
+      [
+       10,
+       0
+      ],
+      0.3
+     ]
+    },
+    {
+     "rect": [
+      -0.19,
+      -0.19,
+      10.0787,
+      -0.15
+     ],
+     "horiz": true,
+     "mat": "Plinth",
+     "kind": "skin",
+     "side": "s",
+     "ops": [
+      [
+       1.8,
+       2.8,
+       "window"
+      ],
+      [
+       5,
+       6,
+       "window"
+      ]
+     ],
+     "z0": 0,
+     "z1": 2.6,
+     "plinth": "Plinth",
+     "open_top": 2.15,
+     "src": "basement.walls[0]"
+    },
+    {
+     "rect": [
+      9.7596,
+      -0.2404,
+      12.2404,
+      2.2404
+     ],
+     "horiz": true,
+     "mat": "Wall",
+     "kind": "wall",
+     "angle": 45,
+     "origin": [
+      10,
+      0
+     ],
+     "length": 2.8284,
+     "thickness": 0.3,
+     "ops": [],
+     "src": "basement.walls[1]"
+    },
+    {
+     "rect": [
+      11.85,
+      1.9213,
+      12.15,
+      9.15
+     ],
+     "horiz": false,
+     "mat": "Wall",
+     "kind": "wall",
+     "ops": [
+      [
+       3,
+       4,
+       "window"
+      ],
+      [
+       6.6,
+       7.4,
+       "window"
+      ]
+     ],
+     "src": "basement.walls[2]",
+     "line": [
+      [
+       12,
+       2
+      ],
+      [
+       12,
+       9
+      ],
+      0.3
+     ]
+    },
+    {
+     "rect": [
+      12.15,
+      1.9213,
+      12.19,
+      9.19
+     ],
+     "horiz": false,
+     "mat": "Plinth",
+     "kind": "skin",
+     "side": "e",
+     "ops": [
+      [
+       3,
+       4,
+       "window"
+      ],
+      [
+       6.6,
+       7.4,
+       "window"
+      ]
+     ],
+     "z0": 0,
+     "z1": 2.6,
+     "plinth": "Plinth",
+     "open_top": 2.15,
+     "src": "basement.walls[2]"
+    },
+    {
+     "rect": [
+      -0.15,
+      8.85,
+      12.15,
+      9.15
+     ],
+     "horiz": true,
+     "mat": "Wall",
+     "kind": "wall",
+     "ops": [
+      [
+       1.6,
+       2.4,
+       "window"
+      ],
+      [
+       9.4,
+       10.2,
+       "window"
+      ]
+     ],
+     "src": "basement.walls[3]",
+     "line": [
+      [
+       12,
+       9
+      ],
+      [
+       0,
+       9
+      ],
+      0.3
+     ]
+    },
+    {
+     "rect": [
+      -0.19,
+      9.15,
+      12.19,
+      9.19
+     ],
+     "horiz": true,
+     "mat": "Plinth",
+     "kind": "skin",
+     "side": "n",
+     "ops": [
+      [
+       1.6,
+       2.4,
+       "window"
+      ],
+      [
+       9.4,
+       10.2,
+       "window"
+      ]
+     ],
+     "z0": 0,
+     "z1": 2.6,
+     "plinth": "Plinth",
+     "open_top": 2.15,
+     "src": "basement.walls[3]"
+    },
+    {
+     "rect": [
+      -0.15,
+      -0.15,
+      0.15,
+      9.15
+     ],
+     "horiz": false,
+     "mat": "Wall",
+     "kind": "wall",
+     "ops": [
+      [
+       2.2,
+       3.2,
+       "window"
+      ],
+      [
+       6.4,
+       7.2,
+       "window"
+      ]
+     ],
+     "src": "basement.walls[4]",
+     "line": [
+      [
+       0,
+       9
+      ],
+      [
+       0,
+       0
+      ],
+      0.3
+     ]
+    },
+    {
+     "rect": [
+      -0.19,
+      -0.19,
+      -0.15,
+      9.19
+     ],
+     "horiz": false,
+     "mat": "Plinth",
+     "kind": "skin",
+     "side": "w",
+     "ops": [
+      [
+       2.2,
+       3.2,
+       "window"
+      ],
+      [
+       6.4,
+       7.2,
+       "window"
+      ]
+     ],
+     "z0": 0,
+     "z1": 2.6,
+     "plinth": "Plinth",
+     "open_top": 2.15,
+     "src": "basement.walls[4]"
+    },
+    {
+     "rect": [
+      4.44,
+      5.44,
+      4.56,
+      9.06
+     ],
+     "horiz": false,
+     "mat": "Wall",
+     "kind": "wall",
+     "ops": [
+      [
+       7,
+       7.9,
+       "door"
+      ]
+     ],
+     "src": "basement.walls[5]",
+     "line": [
+      [
+       4.5,
+       5.5
+      ],
+      [
+       4.5,
+       9
+      ],
+      0.12
+     ]
+    },
+    {
+     "rect": [
+      6.94,
+      -0.06,
+      7.06,
+      9.06
+     ],
+     "horiz": false,
+     "mat": "Wall",
+     "kind": "wall",
+     "ops": [
+      [
+       2,
+       2.9,
+       "door"
+      ],
+      [
+       6.6,
+       7.5,
+       "door"
+      ]
+     ],
+     "src": "basement.walls[6]",
+     "line": [
+      [
+       7,
+       0
+      ],
+      [
+       7,
+       9
+      ],
+      0.12
+     ]
+    },
+    {
+     "rect": [
+      -0.06,
+      5.44,
+      7.06,
+      5.56
+     ],
+     "horiz": true,
+     "mat": "Wall",
+     "kind": "wall",
+     "ops": [
+      [
+       4.8,
+       6.4,
+       "open"
+      ]
+     ],
+     "src": "basement.walls[7]",
+     "line": [
+      [
+       0,
+       5.5
+      ],
+      [
+       7,
+       5.5
+      ],
+      0.12
+     ]
+    },
+    {
+     "rect": [
+      6.94,
+      5.44,
+      12.06,
+      5.56
+     ],
+     "horiz": true,
+     "mat": "Wall",
+     "kind": "wall",
+     "ops": [],
+     "src": "basement.walls[8]",
+     "line": [
+      [
+       7,
+       5.5
+      ],
+      [
+       12,
+       5.5
+      ],
+      0.12
+     ]
+    }
+   ],
+   "doors": [
+    {
+     "name": "Laundry door",
+     "object": "Door Laundry door",
+     "hinge": [
+      4.5,
+      7
+     ],
+     "width": 0.9,
+     "height": 2.05,
+     "closed": 90,
+     "dir": 1,
+     "dir_guess": false,
+     "outer": false,
+     "entity": null,
+     "src": "basement.walls[5].openings[0]"
+    },
+    {
+     "name": "Storage door",
+     "object": "Door Storage door",
+     "hinge": [
+      7,
+      2
+     ],
+     "width": 0.9,
+     "height": 2.05,
+     "closed": 90,
+     "dir": -1,
+     "dir_guess": false,
+     "outer": false,
+     "entity": null,
+     "src": "basement.walls[6].openings[0]"
+    },
+    {
+     "name": "Boiler room door",
+     "object": "Door Boiler room door",
+     "hinge": [
+      7,
+      6.6
+     ],
+     "width": 0.9,
+     "height": 2.05,
+     "closed": 90,
+     "dir": -1,
+     "dir_guess": false,
+     "outer": false,
+     "entity": null,
+     "src": "basement.walls[6].openings[1]"
+    }
+   ],
+   "rooms": [
+    {
+     "key": "hobby",
+     "area": "hobby_room",
+     "label": "Hobby room",
+     "rects": [
+      [
+       0,
+       0,
+       7,
+       5.5
+      ]
+     ],
+     "src": "basement.rooms[0]"
+    },
+    {
+     "key": "storage",
+     "area": "storage",
+     "label": "Storage",
+     "rects": [
+      [
+       7,
+       0,
+       12,
+       5.5
+      ]
+     ],
+     "src": "basement.rooms[1]",
+     "points": [
+      [
+       7,
+       0
+      ],
+      [
+       10,
+       0
+      ],
+      [
+       12,
+       2
+      ],
+      [
+       12,
+       5.5
+      ],
+      [
+       7,
+       5.5
+      ]
+     ]
+    },
+    {
+     "key": "laundry",
+     "area": "laundry",
+     "label": "Laundry",
+     "rects": [
+      [
+       0,
+       5.5,
+       4.5,
+       9
+      ]
+     ],
+     "src": "basement.rooms[2]"
+    },
+    {
+     "key": "stairhall",
+     "area": "basement_hall",
+     "label": "Stair hall",
+     "rects": [
+      [
+       4.5,
+       5.5,
+       7,
+       9
+      ]
+     ],
+     "src": "basement.rooms[3]"
+    },
+    {
+     "key": "boiler",
+     "area": "boiler_room",
+     "label": "Boiler room",
+     "rects": [
+      [
+       7,
+       5.5,
+       12,
+       9
+      ]
+     ],
+     "src": "basement.rooms[4]"
+    }
+   ],
+   "name": "Basement",
+   "stairs": [
+    {
+     "name": "Stairs 1",
+     "treads": [
+      {
+       "z": 0.186,
+       "pts": [
+        [
+         6.45,
+         8.7
+        ],
+        [
+         5.55,
+         8.7
+        ],
+        [
+         5.55,
+         8.4857
+        ],
+        [
+         6.45,
+         8.4857
+        ]
+       ]
+      },
+      {
+       "z": 0.371,
+       "pts": [
+        [
+         6.45,
+         8.4857
+        ],
+        [
+         5.55,
+         8.4857
+        ],
+        [
+         5.55,
+         8.2714
+        ],
+        [
+         6.45,
+         8.2714
+        ]
+       ]
+      },
+      {
+       "z": 0.557,
+       "pts": [
+        [
+         6.45,
+         8.2714
+        ],
+        [
+         5.55,
+         8.2714
+        ],
+        [
+         5.55,
+         8.0571
+        ],
+        [
+         6.45,
+         8.0571
+        ]
+       ]
+      },
+      {
+       "z": 0.743,
+       "pts": [
+        [
+         6.45,
+         8.0571
+        ],
+        [
+         5.55,
+         8.0571
+        ],
+        [
+         5.55,
+         7.8429
+        ],
+        [
+         6.45,
+         7.8429
+        ]
+       ]
+      },
+      {
+       "z": 0.929,
+       "pts": [
+        [
+         6.45,
+         7.8429
+        ],
+        [
+         5.55,
+         7.8429
+        ],
+        [
+         5.55,
+         7.6286
+        ],
+        [
+         6.45,
+         7.6286
+        ]
+       ]
+      },
+      {
+       "z": 1.114,
+       "pts": [
+        [
+         6.45,
+         7.6286
+        ],
+        [
+         5.55,
+         7.6286
+        ],
+        [
+         5.55,
+         7.4143
+        ],
+        [
+         6.45,
+         7.4143
+        ]
+       ]
+      },
+      {
+       "z": 1.3,
+       "pts": [
+        [
+         6.45,
+         7.4143
+        ],
+        [
+         5.55,
+         7.4143
+        ],
+        [
+         5.55,
+         7.2
+        ],
+        [
+         6.45,
+         7.2
+        ]
+       ]
+      },
+      {
+       "z": 1.486,
+       "pts": [
+        [
+         6.45,
+         7.2
+        ],
+        [
+         5.55,
+         7.2
+        ],
+        [
+         5.55,
+         6.9857
+        ],
+        [
+         6.45,
+         6.9857
+        ]
+       ]
+      },
+      {
+       "z": 1.671,
+       "pts": [
+        [
+         6.45,
+         6.9857
+        ],
+        [
+         5.55,
+         6.9857
+        ],
+        [
+         5.55,
+         6.7714
+        ],
+        [
+         6.45,
+         6.7714
+        ]
+       ]
+      },
+      {
+       "z": 1.857,
+       "pts": [
+        [
+         6.45,
+         6.7714
+        ],
+        [
+         5.55,
+         6.7714
+        ],
+        [
+         5.55,
+         6.5571
+        ],
+        [
+         6.45,
+         6.5571
+        ]
+       ]
+      },
+      {
+       "z": 2.043,
+       "pts": [
+        [
+         6.45,
+         6.5571
+        ],
+        [
+         5.55,
+         6.5571
+        ],
+        [
+         5.55,
+         6.3429
+        ],
+        [
+         6.45,
+         6.3429
+        ]
+       ]
+      },
+      {
+       "z": 2.229,
+       "pts": [
+        [
+         6.45,
+         6.3429
+        ],
+        [
+         5.55,
+         6.3429
+        ],
+        [
+         5.55,
+         6.1286
+        ],
+        [
+         6.45,
+         6.1286
+        ]
+       ]
+      },
+      {
+       "z": 2.414,
+       "pts": [
+        [
+         6.45,
+         6.1286
+        ],
+        [
+         5.55,
+         6.1286
+        ],
+        [
+         5.55,
+         5.9143
+        ],
+        [
+         6.45,
+         5.9143
+        ]
+       ]
+      },
+      {
+       "z": 2.6,
+       "pts": [
+        [
+         6.45,
+         5.9143
+        ],
+        [
+         5.55,
+         5.9143
+        ],
+        [
+         5.55,
+         5.7
+        ],
+        [
+         6.45,
+         5.7
+        ]
+       ]
+      }
+     ],
+     "mesh": {
+      "v": [
+       [
+        5.55,
+        8.4857,
+        0.1357
+       ],
+       [
+        5.55,
+        8.4857,
+        0.1857
+       ],
+       [
+        5.55,
+        8.7,
+        0.1357
+       ],
+       [
+        5.55,
+        8.7,
+        0.1857
+       ],
+       [
+        6.45,
+        8.4857,
+        0.1357
+       ],
+       [
+        6.45,
+        8.4857,
+        0.1857
+       ],
+       [
+        6.45,
+        8.7,
+        0.1357
+       ],
+       [
+        6.45,
+        8.7,
+        0.1857
+       ],
+       [
+        5.55,
+        8.2714,
+        0.3214
+       ],
+       [
+        5.55,
+        8.2714,
+        0.3714
+       ],
+       [
+        5.55,
+        8.4857,
+        0.3214
+       ],
+       [
+        5.55,
+        8.4857,
+        0.3714
+       ],
+       [
+        6.45,
+        8.2714,
+        0.3214
+       ],
+       [
+        6.45,
+        8.2714,
+        0.3714
+       ],
+       [
+        6.45,
+        8.4857,
+        0.3214
+       ],
+       [
+        6.45,
+        8.4857,
+        0.3714
+       ],
+       [
+        5.55,
+        8.0571,
+        0.5071
+       ],
+       [
+        5.55,
+        8.0571,
+        0.5571
+       ],
+       [
+        5.55,
+        8.2714,
+        0.5071
+       ],
+       [
+        5.55,
+        8.2714,
+        0.5571
+       ],
+       [
+        6.45,
+        8.0571,
+        0.5071
+       ],
+       [
+        6.45,
+        8.0571,
+        0.5571
+       ],
+       [
+        6.45,
+        8.2714,
+        0.5071
+       ],
+       [
+        6.45,
+        8.2714,
+        0.5571
+       ],
+       [
+        5.55,
+        7.8429,
+        0.6929
+       ],
+       [
+        5.55,
+        7.8429,
+        0.7429
+       ],
+       [
+        5.55,
+        8.0571,
+        0.6929
+       ],
+       [
+        5.55,
+        8.0571,
+        0.7429
+       ],
+       [
+        6.45,
+        7.8429,
+        0.6929
+       ],
+       [
+        6.45,
+        7.8429,
+        0.7429
+       ],
+       [
+        6.45,
+        8.0571,
+        0.6929
+       ],
+       [
+        6.45,
+        8.0571,
+        0.7429
+       ],
+       [
+        5.55,
+        7.6286,
+        0.8786
+       ],
+       [
+        5.55,
+        7.6286,
+        0.9286
+       ],
+       [
+        5.55,
+        7.8429,
+        0.8786
+       ],
+       [
+        5.55,
+        7.8429,
+        0.9286
+       ],
+       [
+        6.45,
+        7.6286,
+        0.8786
+       ],
+       [
+        6.45,
+        7.6286,
+        0.9286
+       ],
+       [
+        6.45,
+        7.8429,
+        0.8786
+       ],
+       [
+        6.45,
+        7.8429,
+        0.9286
+       ],
+       [
+        5.55,
+        7.4143,
+        1.0643
+       ],
+       [
+        5.55,
+        7.4143,
+        1.1143
+       ],
+       [
+        5.55,
+        7.6286,
+        1.0643
+       ],
+       [
+        5.55,
+        7.6286,
+        1.1143
+       ],
+       [
+        6.45,
+        7.4143,
+        1.0643
+       ],
+       [
+        6.45,
+        7.4143,
+        1.1143
+       ],
+       [
+        6.45,
+        7.6286,
+        1.0643
+       ],
+       [
+        6.45,
+        7.6286,
+        1.1143
+       ],
+       [
+        5.55,
+        7.2,
+        1.25
+       ],
+       [
+        5.55,
+        7.2,
+        1.3
+       ],
+       [
+        5.55,
+        7.4143,
+        1.25
+       ],
+       [
+        5.55,
+        7.4143,
+        1.3
+       ],
+       [
+        6.45,
+        7.2,
+        1.25
+       ],
+       [
+        6.45,
+        7.2,
+        1.3
+       ],
+       [
+        6.45,
+        7.4143,
+        1.25
+       ],
+       [
+        6.45,
+        7.4143,
+        1.3
+       ],
+       [
+        5.55,
+        6.9857,
+        1.4357
+       ],
+       [
+        5.55,
+        6.9857,
+        1.4857
+       ],
+       [
+        5.55,
+        7.2,
+        1.4357
+       ],
+       [
+        5.55,
+        7.2,
+        1.4857
+       ],
+       [
+        6.45,
+        6.9857,
+        1.4357
+       ],
+       [
+        6.45,
+        6.9857,
+        1.4857
+       ],
+       [
+        6.45,
+        7.2,
+        1.4357
+       ],
+       [
+        6.45,
+        7.2,
+        1.4857
+       ],
+       [
+        5.55,
+        6.7714,
+        1.6214
+       ],
+       [
+        5.55,
+        6.7714,
+        1.6714
+       ],
+       [
+        5.55,
+        6.9857,
+        1.6214
+       ],
+       [
+        5.55,
+        6.9857,
+        1.6714
+       ],
+       [
+        6.45,
+        6.7714,
+        1.6214
+       ],
+       [
+        6.45,
+        6.7714,
+        1.6714
+       ],
+       [
+        6.45,
+        6.9857,
+        1.6214
+       ],
+       [
+        6.45,
+        6.9857,
+        1.6714
+       ],
+       [
+        5.55,
+        6.5571,
+        1.8071
+       ],
+       [
+        5.55,
+        6.5571,
+        1.8571
+       ],
+       [
+        5.55,
+        6.7714,
+        1.8071
+       ],
+       [
+        5.55,
+        6.7714,
+        1.8571
+       ],
+       [
+        6.45,
+        6.5571,
+        1.8071
+       ],
+       [
+        6.45,
+        6.5571,
+        1.8571
+       ],
+       [
+        6.45,
+        6.7714,
+        1.8071
+       ],
+       [
+        6.45,
+        6.7714,
+        1.8571
+       ],
+       [
+        5.55,
+        6.3429,
+        1.9929
+       ],
+       [
+        5.55,
+        6.3429,
+        2.0429
+       ],
+       [
+        5.55,
+        6.5571,
+        1.9929
+       ],
+       [
+        5.55,
+        6.5571,
+        2.0429
+       ],
+       [
+        6.45,
+        6.3429,
+        1.9929
+       ],
+       [
+        6.45,
+        6.3429,
+        2.0429
+       ],
+       [
+        6.45,
+        6.5571,
+        1.9929
+       ],
+       [
+        6.45,
+        6.5571,
+        2.0429
+       ],
+       [
+        5.55,
+        6.1286,
+        2.1786
+       ],
+       [
+        5.55,
+        6.1286,
+        2.2286
+       ],
+       [
+        5.55,
+        6.3429,
+        2.1786
+       ],
+       [
+        5.55,
+        6.3429,
+        2.2286
+       ],
+       [
+        6.45,
+        6.1286,
+        2.1786
+       ],
+       [
+        6.45,
+        6.1286,
+        2.2286
+       ],
+       [
+        6.45,
+        6.3429,
+        2.1786
+       ],
+       [
+        6.45,
+        6.3429,
+        2.2286
+       ],
+       [
+        5.55,
+        5.9143,
+        2.3643
+       ],
+       [
+        5.55,
+        5.9143,
+        2.4143
+       ],
+       [
+        5.55,
+        6.1286,
+        2.3643
+       ],
+       [
+        5.55,
+        6.1286,
+        2.4143
+       ],
+       [
+        6.45,
+        5.9143,
+        2.3643
+       ],
+       [
+        6.45,
+        5.9143,
+        2.4143
+       ],
+       [
+        6.45,
+        6.1286,
+        2.3643
+       ],
+       [
+        6.45,
+        6.1286,
+        2.4143
+       ],
+       [
+        5.55,
+        5.7,
+        2.55
+       ],
+       [
+        5.55,
+        5.7,
+        2.6
+       ],
+       [
+        5.55,
+        5.9143,
+        2.55
+       ],
+       [
+        5.55,
+        5.9143,
+        2.6
+       ],
+       [
+        6.45,
+        5.7,
+        2.55
+       ],
+       [
+        6.45,
+        5.7,
+        2.6
+       ],
+       [
+        6.45,
+        5.9143,
+        2.55
+       ],
+       [
+        6.45,
+        5.9143,
+        2.6
+       ]
+      ],
+      "f": [
+       [
+        0,
+        1,
+        3,
+        2
+       ],
+       [
+        2,
+        3,
+        7,
+        6
+       ],
+       [
+        6,
+        7,
+        5,
+        4
+       ],
+       [
+        4,
+        5,
+        1,
+        0
+       ],
+       [
+        2,
+        6,
+        4,
+        0
+       ],
+       [
+        7,
+        3,
+        1,
+        5
+       ],
+       [
+        8,
+        9,
+        11,
+        10
+       ],
+       [
+        10,
+        11,
+        15,
+        14
+       ],
+       [
+        14,
+        15,
+        13,
+        12
+       ],
+       [
+        12,
+        13,
+        9,
+        8
+       ],
+       [
+        10,
+        14,
+        12,
+        8
+       ],
+       [
+        15,
+        11,
+        9,
+        13
+       ],
+       [
+        16,
+        17,
+        19,
+        18
+       ],
+       [
+        18,
+        19,
+        23,
+        22
+       ],
+       [
+        22,
+        23,
+        21,
+        20
+       ],
+       [
+        20,
+        21,
+        17,
+        16
+       ],
+       [
+        18,
+        22,
+        20,
+        16
+       ],
+       [
+        23,
+        19,
+        17,
+        21
+       ],
+       [
+        24,
+        25,
+        27,
+        26
+       ],
+       [
+        26,
+        27,
+        31,
+        30
+       ],
+       [
+        30,
+        31,
+        29,
+        28
+       ],
+       [
+        28,
+        29,
+        25,
+        24
+       ],
+       [
+        26,
+        30,
+        28,
+        24
+       ],
+       [
+        31,
+        27,
+        25,
+        29
+       ],
+       [
+        32,
+        33,
+        35,
+        34
+       ],
+       [
+        34,
+        35,
+        39,
+        38
+       ],
+       [
+        38,
+        39,
+        37,
+        36
+       ],
+       [
+        36,
+        37,
+        33,
+        32
+       ],
+       [
+        34,
+        38,
+        36,
+        32
+       ],
+       [
+        39,
+        35,
+        33,
+        37
+       ],
+       [
+        40,
+        41,
+        43,
+        42
+       ],
+       [
+        42,
+        43,
+        47,
+        46
+       ],
+       [
+        46,
+        47,
+        45,
+        44
+       ],
+       [
+        44,
+        45,
+        41,
+        40
+       ],
+       [
+        42,
+        46,
+        44,
+        40
+       ],
+       [
+        47,
+        43,
+        41,
+        45
+       ],
+       [
+        48,
+        49,
+        51,
+        50
+       ],
+       [
+        50,
+        51,
+        55,
+        54
+       ],
+       [
+        54,
+        55,
+        53,
+        52
+       ],
+       [
+        52,
+        53,
+        49,
+        48
+       ],
+       [
+        50,
+        54,
+        52,
+        48
+       ],
+       [
+        55,
+        51,
+        49,
+        53
+       ],
+       [
+        56,
+        57,
+        59,
+        58
+       ],
+       [
+        58,
+        59,
+        63,
+        62
+       ],
+       [
+        62,
+        63,
+        61,
+        60
+       ],
+       [
+        60,
+        61,
+        57,
+        56
+       ],
+       [
+        58,
+        62,
+        60,
+        56
+       ],
+       [
+        63,
+        59,
+        57,
+        61
+       ],
+       [
+        64,
+        65,
+        67,
+        66
+       ],
+       [
+        66,
+        67,
+        71,
+        70
+       ],
+       [
+        70,
+        71,
+        69,
+        68
+       ],
+       [
+        68,
+        69,
+        65,
+        64
+       ],
+       [
+        66,
+        70,
+        68,
+        64
+       ],
+       [
+        71,
+        67,
+        65,
+        69
+       ],
+       [
+        72,
+        73,
+        75,
+        74
+       ],
+       [
+        74,
+        75,
+        79,
+        78
+       ],
+       [
+        78,
+        79,
+        77,
+        76
+       ],
+       [
+        76,
+        77,
+        73,
+        72
+       ],
+       [
+        74,
+        78,
+        76,
+        72
+       ],
+       [
+        79,
+        75,
+        73,
+        77
+       ],
+       [
+        80,
+        81,
+        83,
+        82
+       ],
+       [
+        82,
+        83,
+        87,
+        86
+       ],
+       [
+        86,
+        87,
+        85,
+        84
+       ],
+       [
+        84,
+        85,
+        81,
+        80
+       ],
+       [
+        82,
+        86,
+        84,
+        80
+       ],
+       [
+        87,
+        83,
+        81,
+        85
+       ],
+       [
+        88,
+        89,
+        91,
+        90
+       ],
+       [
+        90,
+        91,
+        95,
+        94
+       ],
+       [
+        94,
+        95,
+        93,
+        92
+       ],
+       [
+        92,
+        93,
+        89,
+        88
+       ],
+       [
+        90,
+        94,
+        92,
+        88
+       ],
+       [
+        95,
+        91,
+        89,
+        93
+       ],
+       [
+        96,
+        97,
+        99,
+        98
+       ],
+       [
+        98,
+        99,
+        103,
+        102
+       ],
+       [
+        102,
+        103,
+        101,
+        100
+       ],
+       [
+        100,
+        101,
+        97,
+        96
+       ],
+       [
+        98,
+        102,
+        100,
+        96
+       ],
+       [
+        103,
+        99,
+        97,
+        101
+       ],
+       [
+        104,
+        105,
+        107,
+        106
+       ],
+       [
+        106,
+        107,
+        111,
+        110
+       ],
+       [
+        110,
+        111,
+        109,
+        108
+       ],
+       [
+        108,
+        109,
+        105,
+        104
+       ],
+       [
+        106,
+        110,
+        108,
+        104
+       ],
+       [
+        111,
+        107,
+        105,
+        109
+       ]
+      ]
+     }
+    }
+   ]
+  },
+  "ground": {
+   "z": 0,
+   "ceiling": 2.5,
+   "sloped": false,
+   "sill": 0.9,
+   "head": 2.1,
+   "door_h": 2.05,
+   "walls": [
+    {
+     "rect": [
+      -0.15,
+      -0.15,
+      10.0787,
+      0.15
+     ],
+     "horiz": true,
+     "mat": "Wall",
+     "kind": "wall",
+     "ops": [
+      [
+       1.2,
+       2.6,
+       "window"
+      ],
+      [
+       5.5,
+       6.5,
+       "door"
+      ],
+      [
+       6.9,
+       9.3,
+       "window"
+      ]
+     ],
+     "src": "ground.walls[0]",
+     "line": [
+      [
+       0,
+       0
+      ],
+      [
+       10,
+       0
+      ],
+      0.3
+     ]
+    },
+    {
+     "rect": [
+      -0.19,
+      -0.19,
+      10.0787,
+      -0.15
+     ],
+     "horiz": true,
+     "mat": "Render",
+     "kind": "skin",
+     "side": "s",
+     "ops": [
+      [
+       1.2,
+       2.6,
+       "window"
+      ],
+      [
+       5.5,
+       6.5,
+       "door"
+      ],
+      [
+       6.9,
+       9.3,
+       "window"
+      ]
+     ],
+     "z0": 0,
+     "z1": 2.5,
+     "plinth": "Plinth",
+     "open_top": 2.1,
+     "src": "ground.walls[0]"
+    },
+    {
+     "rect": [
+      9.7596,
+      -0.2404,
+      12.2404,
+      2.2404
+     ],
+     "horiz": true,
+     "mat": "Wall",
+     "kind": "wall",
+     "angle": 45,
+     "origin": [
+      10,
+      0
+     ],
+     "length": 2.8284,
+     "thickness": 0.3,
+     "ops": [
+      [
+       0.55,
+       2.25,
+       "window"
+      ]
+     ],
+     "src": "ground.walls[1]"
+    },
+    {
+     "rect": [
+      11.85,
+      1.9213,
+      12.15,
+      9.15
+     ],
+     "horiz": false,
+     "mat": "Wall",
+     "kind": "wall",
+     "ops": [
+      [
+       3,
+       4.6,
+       "window"
+      ],
+      [
+       6.6,
+       8,
+       "window"
+      ]
+     ],
+     "src": "ground.walls[2]",
+     "line": [
+      [
+       12,
+       2
+      ],
+      [
+       12,
+       9
+      ],
+      0.3
+     ]
+    },
+    {
+     "rect": [
+      12.15,
+      1.9213,
+      12.19,
+      9.19
+     ],
+     "horiz": false,
+     "mat": "Render",
+     "kind": "skin",
+     "side": "e",
+     "ops": [
+      [
+       3,
+       4.6,
+       "window"
+      ],
+      [
+       6.6,
+       8,
+       "window"
+      ]
+     ],
+     "z0": 0,
+     "z1": 2.5,
+     "plinth": "Plinth",
+     "open_top": 2.1,
+     "src": "ground.walls[2]"
+    },
+    {
+     "rect": [
+      -0.15,
+      8.85,
+      12.15,
+      9.15
+     ],
+     "horiz": true,
+     "mat": "Wall",
+     "kind": "wall",
+     "ops": [
+      [
+       2,
+       3.4,
+       "window"
+      ],
+      [
+       5.1,
+       6.1,
+       "door"
+      ],
+      [
+       9.6,
+       11,
+       "window"
+      ]
+     ],
+     "src": "ground.walls[3]",
+     "line": [
+      [
+       12,
+       9
+      ],
+      [
+       0,
+       9
+      ],
+      0.3
+     ]
+    },
+    {
+     "rect": [
+      -0.19,
+      9.15,
+      12.19,
+      9.19
+     ],
+     "horiz": true,
+     "mat": "Render",
+     "kind": "skin",
+     "side": "n",
+     "ops": [
+      [
+       2,
+       3.4,
+       "window"
+      ],
+      [
+       5.1,
+       6.1,
+       "door"
+      ],
+      [
+       9.6,
+       11,
+       "window"
+      ]
+     ],
+     "z0": 0,
+     "z1": 2.5,
+     "plinth": "Plinth",
+     "open_top": 2.1,
+     "src": "ground.walls[3]"
+    },
+    {
+     "rect": [
+      -0.15,
+      -0.15,
+      0.15,
+      9.15
+     ],
+     "horiz": false,
+     "mat": "Wall",
+     "kind": "wall",
+     "ops": [
+      [
+       1.3,
+       2.5,
+       "window"
+      ],
+      [
+       4.4,
+       5,
+       "window"
+      ],
+      [
+       6.3,
+       7.5,
+       "window"
+      ]
+     ],
+     "src": "ground.walls[4]",
+     "line": [
+      [
+       0,
+       9
+      ],
+      [
+       0,
+       0
+      ],
+      0.3
+     ]
+    },
+    {
+     "rect": [
+      -0.19,
+      -0.19,
+      -0.15,
+      9.19
+     ],
+     "horiz": false,
+     "mat": "Render",
+     "kind": "skin",
+     "side": "w",
+     "ops": [
+      [
+       1.3,
+       2.5,
+       "window"
+      ],
+      [
+       4.4,
+       5,
+       "window"
+      ],
+      [
+       6.3,
+       7.5,
+       "window"
+      ]
+     ],
+     "z0": 0,
+     "z1": 2.5,
+     "plinth": "Plinth",
+     "open_top": 2.1,
+     "src": "ground.walls[4]"
+    },
+    {
+     "rect": [
+      4.44,
+      -0.06,
+      4.56,
+      9.06
+     ],
+     "horiz": false,
+     "mat": "Wall",
+     "kind": "wall",
+     "ops": [
+      [
+       2.4,
+       3.3,
+       "door"
+      ],
+      [
+       4.2,
+       5,
+       "door"
+      ],
+      [
+       6.2,
+       7.1,
+       "door"
+      ]
+     ],
+     "src": "ground.walls[5]",
+     "line": [
+      [
+       4.5,
+       0
+      ],
+      [
+       4.5,
+       9
+      ],
+      0.12
+     ]
+    },
+    {
+     "rect": [
+      -0.06,
+      3.44,
+      4.56,
+      3.56
+     ],
+     "horiz": true,
+     "mat": "Wall",
+     "kind": "wall",
+     "ops": [],
+     "src": "ground.walls[6]",
+     "line": [
+      [
+       0,
+       3.5
+      ],
+      [
+       4.5,
+       3.5
+      ],
+      0.12
+     ]
+    },
+    {
+     "rect": [
+      -0.06,
+      5.44,
+      4.56,
+      5.56
+     ],
+     "horiz": true,
+     "mat": "Wall",
+     "kind": "wall",
+     "ops": [],
+     "src": "ground.walls[7]",
+     "line": [
+      [
+       0,
+       5.5
+      ],
+      [
+       4.5,
+       5.5
+      ],
+      0.12
+     ]
+    },
+    {
+     "rect": [
+      4.44,
+      5.44,
+      12.06,
+      5.56
+     ],
+     "horiz": true,
+     "mat": "Wall",
+     "kind": "wall",
+     "ops": [
+      [
+       5.1,
+       6.5,
+       "open"
+      ],
+      [
+       8,
+       11,
+       "open"
+      ]
+     ],
+     "src": "ground.walls[8]",
+     "line": [
+      [
+       4.5,
+       5.5
+      ],
+      [
+       12,
+       5.5
+      ],
+      0.12
+     ]
+    },
+    {
+     "rect": [
+      6.94,
+      5.44,
+      7.06,
+      9.06
+     ],
+     "horiz": false,
+     "mat": "Wall",
+     "kind": "wall",
+     "ops": [
+      [
+       6.7,
+       7.7,
+       "open"
+      ]
+     ],
+     "src": "ground.walls[9]",
+     "line": [
+      [
+       7,
+       5.5
+      ],
+      [
+       7,
+       9
+      ],
+      0.12
+     ]
+    }
+   ],
+   "doors": [
+    {
+     "name": "Terrace door",
+     "object": "Door Terrace door",
+     "hinge": [
+      6.5,
+      0
+     ],
+     "width": 1,
+     "height": 2.05,
+     "closed": 180,
+     "dir": 1,
+     "dir_guess": false,
+     "outer": true,
+     "entity": "binary_sensor.terrace_door",
+     "src": "ground.walls[0].openings[1]"
+    },
+    {
+     "name": "Front door",
+     "object": "Door Front door",
+     "hinge": [
+      6.1,
+      9
+     ],
+     "width": 1,
+     "height": 2.05,
+     "closed": 180,
+     "dir": -1,
+     "dir_guess": false,
+     "outer": true,
+     "entity": "binary_sensor.front_door",
+     "src": "ground.walls[3].openings[1]"
+    },
+    {
+     "name": "Small bedroom door",
+     "object": "Door Small bedroom door",
+     "hinge": [
+      4.5,
+      2.4
+     ],
+     "width": 0.9,
+     "height": 2.05,
+     "closed": 90,
+     "dir": 1,
+     "dir_guess": false,
+     "outer": false,
+     "entity": null,
+     "src": "ground.walls[5].openings[0]"
+    },
+    {
+     "name": "Bathroom door",
+     "object": "Door Bathroom door",
+     "hinge": [
+      4.5,
+      4.2
+     ],
+     "width": 0.8,
+     "height": 2.05,
+     "closed": 90,
+     "dir": 1,
+     "dir_guess": false,
+     "outer": false,
+     "entity": "binary_sensor.bathroom_door",
+     "src": "ground.walls[5].openings[1]"
+    },
+    {
+     "name": "Bedroom door",
+     "object": "Door Bedroom door",
+     "hinge": [
+      4.5,
+      7.1
+     ],
+     "width": 0.9,
+     "height": 2.05,
+     "closed": -90,
+     "dir": -1,
+     "dir_guess": false,
+     "outer": false,
+     "entity": null,
+     "src": "ground.walls[5].openings[2]"
+    }
+   ],
+   "rooms": [
+    {
+     "key": "living",
+     "area": "living_room",
+     "label": "Living room",
+     "rects": [
+      [
+       4.5,
+       0,
+       12,
+       5.5
+      ]
+     ],
+     "src": "ground.rooms[0]",
+     "points": [
+      [
+       4.5,
+       0
+      ],
+      [
+       10,
+       0
+      ],
+      [
+       12,
+       2
+      ],
+      [
+       12,
+       5.5
+      ],
+      [
+       4.5,
+       5.5
+      ]
+     ]
+    },
+    {
+     "key": "kitchen",
+     "area": "kitchen",
+     "label": "Kitchen",
+     "rects": [
+      [
+       7,
+       5.5,
+       12,
+       9
+      ]
+     ],
+     "src": "ground.rooms[1]"
+    },
+    {
+     "key": "hall",
+     "area": "hallway",
+     "label": "Hall",
+     "rects": [
+      [
+       4.5,
+       5.5,
+       7,
+       9
+      ]
+     ],
+     "src": "ground.rooms[2]"
+    },
+    {
+     "key": "bedroom",
+     "area": "bedroom",
+     "label": "Bedroom",
+     "rects": [
+      [
+       0,
+       5.5,
+       4.5,
+       9
+      ]
+     ],
+     "src": "ground.rooms[3]"
+    },
+    {
+     "key": "bathroom",
+     "area": "bathroom",
+     "label": "Bathroom",
+     "rects": [
+      [
+       0,
+       3.5,
+       4.5,
+       5.5
+      ]
+     ],
+     "src": "ground.rooms[4]"
+    },
+    {
+     "key": "small_bedroom",
+     "area": "small_bedroom",
+     "label": "Small bedroom",
+     "rects": [
+      [
+       0,
+       0,
+       4.5,
+       3.5
+      ]
+     ],
+     "src": "ground.rooms[5]"
+    }
+   ],
+   "name": "Ground floor",
+   "stairs": []
+  }
+ },
+ "twin": {
+  "rooms": [
+   {
+    "key": "hobby",
+    "area": "hobby_room",
+    "label": "Hobby room",
+    "center": [
+     3.5,
+     2.75,
+     -2.6
+    ],
+    "temperature": null,
+    "humidity": null,
+    "floor": "basement"
+   },
+   {
+    "key": "storage",
+    "area": "storage",
+    "label": "Storage",
+    "center": [
+     9.5,
+     2.75,
+     -2.6
+    ],
+    "temperature": null,
+    "humidity": null,
+    "floor": "basement"
+   },
+   {
+    "key": "laundry",
+    "area": "laundry",
+    "label": "Laundry",
+    "center": [
+     2.25,
+     7.25,
+     -2.6
+    ],
+    "temperature": null,
+    "humidity": null,
+    "floor": "basement"
+   },
+   {
+    "key": "stairhall",
+    "area": "basement_hall",
+    "label": "Stair hall",
+    "center": [
+     5.75,
+     7.25,
+     -2.6
+    ],
+    "temperature": null,
+    "humidity": null,
+    "floor": "basement"
+   },
+   {
+    "key": "boiler",
+    "area": "boiler_room",
+    "label": "Boiler room",
+    "center": [
+     9.5,
+     7.25,
+     -2.6
+    ],
+    "temperature": null,
+    "humidity": null,
+    "floor": "basement"
+   },
+   {
+    "key": "living",
+    "area": "living_room",
+    "label": "Living room",
+    "center": [
+     8.25,
+     2.75,
+     0
+    ],
+    "temperature": "sensor.living_room_temperature",
+    "humidity": null,
+    "floor": "ground"
+   },
+   {
+    "key": "kitchen",
+    "area": "kitchen",
+    "label": "Kitchen",
+    "center": [
+     9.5,
+     7.25,
+     0
+    ],
+    "temperature": null,
+    "humidity": null,
+    "floor": "ground"
+   },
+   {
+    "key": "hall",
+    "area": "hallway",
+    "label": "Hall",
+    "center": [
+     5.75,
+     7.25,
+     0
+    ],
+    "temperature": null,
+    "humidity": null,
+    "floor": "ground"
+   },
+   {
+    "key": "bedroom",
+    "area": "bedroom",
+    "label": "Bedroom",
+    "center": [
+     2.25,
+     7.25,
+     0
+    ],
+    "temperature": "sensor.bedroom_temperature",
+    "humidity": null,
+    "floor": "ground"
+   },
+   {
+    "key": "bathroom",
+    "area": "bathroom",
+    "label": "Bathroom",
+    "center": [
+     2.25,
+     4.5,
+     0
+    ],
+    "temperature": null,
+    "humidity": null,
+    "floor": "ground"
+   },
+   {
+    "key": "small_bedroom",
+    "area": "small_bedroom",
+    "label": "Small bedroom",
+    "center": [
+     2.25,
+     1.75,
+     0
+    ],
+    "temperature": null,
+    "humidity": null,
+    "floor": "ground"
+   }
+  ],
+  "motion": [
+   {
+    "entity": "binary_sensor.basement_hall_motion",
+    "room": "stairhall",
+    "floor": "basement"
+   },
+   {
+    "entity": "binary_sensor.hallway_motion",
+    "room": "hall",
+    "floor": "ground"
+   },
+   {
+    "entity": "binary_sensor.living_room_motion",
+    "room": "living",
+    "floor": "ground"
+   }
+  ],
+  "leaks": [
+   {
+    "entity": "binary_sensor.laundry_leak",
+    "point": [
+     1.5,
+     8,
+     -2.58
+    ],
+    "floor": "basement"
+   },
+   {
+    "entity": "binary_sensor.boiler_room_leak",
+    "point": [
+     11,
+     6.5,
+     -2.58
+    ],
+    "floor": "basement"
+   },
+   {
+    "entity": "binary_sensor.kitchen_sink_leak",
+    "point": [
+     11.2,
+     8.2,
+     0.02
+    ],
+    "floor": "ground"
+   }
+  ],
+  "power": [
+   {
+    "sensor": "sensor.washer_power",
+    "label": "Washer",
+    "kind": "appliance",
+    "point": [
+     1.5,
+     8.6,
+     -1.7
+    ],
+    "floor": "basement"
+   },
+   {
+    "sensor": "sensor.heat_pump_power",
+    "label": "Heat pump",
+    "kind": "heat",
+    "point": [
+     11.4,
+     7.4,
+     -1.4
+    ],
+    "floor": "basement"
+   },
+   {
+    "sensor": "sensor.car_charger_power",
+    "label": "Car charger",
+    "kind": "car",
+    "point": [
+     12,
+     6,
+     -1
+    ],
+    "floor": "basement"
+   },
+   {
+    "sensor": "sensor.oven_power",
+    "label": "Oven",
+    "kind": "heat",
+    "point": [
+     11.5,
+     7,
+     0.9
+    ],
+    "floor": "ground"
+   },
+   {
+    "sensor": "sensor.fridge_power",
+    "label": "Fridge",
+    "kind": "cold",
+    "point": [
+     7.6,
+     8.55,
+     1
+    ],
+    "floor": "ground"
+   }
+  ]
+ }
+}
