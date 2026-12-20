@@ -3,8 +3,12 @@
 - Committed through 740e5ed. Done earlier (per the Codex lead note): B01–B04, B09–B11, C01–C03 (move/turn), F03, A01–A05, P02, P04, R01, R02, R06/F01/F02/F04/F05/F06 subsets, adaptive grid, T01/T02. Recheck rows before closing.
 - Active workers, one note each in this folder:
   - trust.md DONE (B05–B08, Q01 committed 7a34137). preview.md DONE (A06, A07, 4a84c14). tasks.md DONE (313c9b1).
-  - pure.md (C06, W01, W03, R07): new pure modules src/core/units.ts, src/geom/wall-graph.ts, src/geom/openings.ts, src/geom/enclosure.ts and their tests only.
+  - pure.md DONE (C06, W01, W03, R07, 3b088bf).
   - model.md (roofs, finish bands, shaped openings, stairs levels): src/geom/{floor,floor-mesh,roof,site,stairs*}.ts, src/core/{spec,normalize}.ts, schema/, docs/format.md, examples under test/fixtures/model/.
   - plan-edit.md (P05–P07, G06, then task #7): owns src/app/main.ts, tools.ts, viewport.ts, plan*.ts, overlay.ts, panel.ts, test/browser/editor.ts.
+  - commands.md (C03/C05, W02/W04/W05, R03, A10 commands + CLI): owns src/app/commands.ts, edits.ts, src/cli/edit.ts, src/core/references.ts.
+  - tasks-run.md (sonnet; tasks #17, #11, #16, #14, #9): tasks-panel.ts, src/cli/library.ts, small main.ts/core/index.ts edits, ha-house3d studio_library.py.
+  - query.md (sonnet; F08, A09): src/geom/clearance.ts, src/cli/query.ts.
+- Browser tools for walls, openings and rooms wait for plan-edit.md (main.ts/tools.ts) and commands.md.
 - Task list: tasks/ (bun run task list). Owner questions are needs-owner; loose ends agent-ready.
 - Next: W02/W04/W05 wall and opening tools on W01/W03, R03–R05 room tools, F07 direct manipulation, G03–G05 snapping.
