@@ -1,0 +1,7 @@
+{
+  "hooks": {
+    "PreCompact": [
+      { "hooks": [{ "type": "command", "command": "bun \"$CLAUDE_PROJECT_DIR/tools/handoff.ts\" --snapshot", "timeout": 5 }] }
+    ]
+  }
+}

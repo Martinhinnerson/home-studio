@@ -120,10 +120,12 @@ export function snapAxis(a: P, p: P, deg = 8): P {
 }
 
 /** An item of footprint w × d (turned by rot degrees) centred near c: if one of its sides comes
- *  within tol of a wall face, push it flush against that face (axis-aligned walls and turns of 90°). */
+ *  within tol of a wall face, push it flush against that face (axis-aligned walls and arbitrary rotations). */
 export function snapToWalls(c: P, size: [number, number], rot: number, walls: WallLine[], tol = 0.2): P {
-  const quarter = ((Math.round(rot / 90) % 4) + 4) % 4;
-  const [hw, hd] = quarter % 2 ? [size[1] / 2, size[0] / 2] : [size[0] / 2, size[1] / 2];
+  const radians = rot * Math.PI / 180;
+  const cos = Math.abs(Math.cos(radians)), sin = Math.abs(Math.sin(radians));
+  const hw = (size[0] * cos + size[1] * sin) / 2;
+  const hd = (size[1] * cos + size[0] * sin) / 2;
   let [x, y] = c;
   let bestX = tol, bestY = tol;
   let nx: number | null = null, ny: number | null = null;
@@ -134,16 +136,16 @@ export function snapToWalls(c: P, size: [number, number], rot: number, walls: Wa
       const lo = Math.min(w.from[0], w.to[0]) - h, hi = Math.max(w.from[0], w.to[0]) + h;
       if (x + hw < lo || x - hw > hi) continue;
       const wy = w.from[1];
-      for (const [face, cand] of [[wy + h, wy + h + hd], [wy - h, wy - h - hd]]) {
-        const e = Math.min(Math.abs(y - hd - face), Math.abs(y + hd - face));
+      for (const cand of [wy + h + hd, wy - h - hd]) {
+        const e = Math.abs(y - cand);
         if (e < bestY) { bestY = e; ny = cand; }
       }
     } else if (vert) {
       const lo = Math.min(w.from[1], w.to[1]) - h, hi = Math.max(w.from[1], w.to[1]) + h;
       if (y + hd < lo || y - hd > hi) continue;
       const wx = w.from[0];
-      for (const [face, cand] of [[wx + h, wx + h + hw], [wx - h, wx - h - hw]]) {
-        const e = Math.min(Math.abs(x - hw - face), Math.abs(x + hw - face));
+      for (const cand of [wx + h + hw, wx - h - hw]) {
+        const e = Math.abs(x - cand);
         if (e < bestX) { bestX = e; nx = cand; }
       }
     }

@@ -1,0 +1,87 @@
+import type { Editor } from './editor.ts';
+import { Tool } from './tools.ts';
+import { CATALOGUE, footprint, insertFurniture } from './catalogue.ts';
+import { snapGrid, snapToWalls, r3, type P } from './snap.ts';
+import { prismEdges, polyline, DRAW } from './overlay.ts';
+
+export class PlaceTool extends Tool {
+  readonly name = 'place';
+  readonly hint = 'Click to place · R rotates · Shift disables snapping · Esc cancels';
+  private item = CATALOGUE[0];
+  private rotation = 0;
+  private z = 0;
+  private pointer: PointerEvent | null = null;
+  private repeat = false;
+
+  constructor(ed: Editor, private finish: () => void) { super(ed); }
+
+  choose(type: string): void {
+    this.item = CATALOGUE.find(x => x.type === type) ?? CATALOGUE[0];
+    this.pointer = null;
+    this.rotation = this.z = 0;
+    this.repeat = false;
+  }
+
+  deactivate(): void { this.pointer = null; super.deactivate(); }
+
+  options(el: HTMLElement): void {
+    el.innerHTML = '<strong></strong><button>Rotate</button><label>Base (m) <input type="number" step="0.01"></label><label><input type="checkbox"> Repeat</label><button>Cancel</button>';
+    el.querySelector('strong')!.textContent = this.item.name;
+    const [rotate, cancel] = el.querySelectorAll('button');
+    rotate.onclick = () => this.rotate(90);
+    cancel.onclick = () => this.finish();
+    const [base, repeat] = el.querySelectorAll('input');
+    base.value = String(this.z);
+    repeat.checked = this.repeat;
+    repeat.onchange = () => { this.repeat = repeat.checked; repeat.blur(); };
+    base.onchange = () => {
+      if (Number.isFinite(base.valueAsNumber)) this.z = r3(base.valueAsNumber);
+      base.value = String(this.z);
+      if (this.pointer) this.hover(this.pointer);
+    };
+  }
+
+  private rotate(by: number): void {
+    this.rotation = (this.rotation + by + 360) % 360;
+    if (this.pointer) this.hover(this.pointer);
+  }
+
+  key(ev: KeyboardEvent): boolean {
+    if (ev.key === 'Escape') this.finish();
+    else if (ev.key.toLowerCase() === 'r') this.rotate(ev.shiftKey ? -90 : 90);
+    else return false;
+    return true;
+  }
+
+  private point(ev: PointerEvent): P | null {
+    const p = this.vp.floorPoint(ev, this.fz + this.z);
+    if (!p) return null;
+    let at = snapGrid(p, ev.shiftKey ? 0 : this.ed.gridStep);
+    const [w,d] = this.item.size;
+    if (!ev.shiftKey && !ev.altKey) at = snapToWalls(at, [w,d], this.rotation, this.walls, this.tol(14));
+    return [r3(at[0]),r3(at[1])];
+  }
+
+  hover(ev: PointerEvent): void {
+    this.pointer = ev;
+    const p = this.point(ev);
+    if (!p) return this.ed.overlay.clearTool();
+    const z = this.fz + this.z;
+    const poly = footprint(p, this.item.size, this.rotation);
+    const top = z + this.item.size[2];
+    const ghost = prismEdges(poly, z, top, DRAW);
+    // The front of a built-in piece faces local +Y.
+    ghost.add(polyline([poly[2],poly[3]].map(([x,y]) => [x,y,top])));
+    this.ed.overlay.set('tool-place', ghost);
+    this.ed.overlay.label('tool-pos', this.item.name + ' · ' + this.rotation + '° · ' + p.join(', ') + ' m', [p[0],p[1],top]);
+  }
+
+  click(ev: PointerEvent): void {
+    const p = this.point(ev);
+    if (!p) return;
+    let uid = '';
+    if (!this.ed.edit(d => { uid = insertFurniture(d, this.vp.floor, this.item.type, p, this.rotation, this.z); })) return;
+    this.ed.select(this.ed.selectionFrom({ uid }));
+    if (!this.repeat) this.finish();
+  }
+}

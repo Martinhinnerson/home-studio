@@ -63,3 +63,8 @@ test('wallUnder: at a junction the wall that runs past the point wins', () => {
   expect(wallUnder([6.65, 3.25], [long, stub])?.wall.src).toBe('b');
   expect(wallUnder([8, 3], [long, stub])).toBeNull();
 });
+
+test('snap does not jump through walls and uses true rotated extents', () => {
+  expect(snapToWalls([2, 0.3], [2, 0.9], 0, walls, 0.1)).toEqual([2, 0.3]);
+  expect(snapToWalls([2, 1.18], [2, 1], 45, walls, 0.1)).toEqual([2, 1.211]);
+});

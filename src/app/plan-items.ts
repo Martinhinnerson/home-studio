@@ -1,0 +1,84 @@
+// SVG plan symbols in the house XY plane. Rotation is about the item's centre.
+// Each glyph uses local coordinates from (0,0) at its back left to (w,d).
+import type { Floor, Item, Stair } from '../core/spec.ts';
+import { pyRound } from '../geom/floor.ts';
+import { CATALOGUE } from './catalogue.ts';
+
+function attr(value: string) {
+  return String(value).replaceAll('&', '&amp;').replaceAll('"', '&quot;').replaceAll('<', '&lt;').replaceAll('>', '&gt;');
+}
+const n = (v: number) => Number(v.toFixed(5));
+function symbol(type: string, w: number, d: number) {
+  const x = (u: number) => n(u*w), y = (v: number) => n(v*d);
+  const rect = (u=0, v=0, a=1, b=1, fill='#faf9f5', radius=.025) =>
+    `<rect x="${x(u)}" y="${y(v)}" width="${x(a)}" height="${y(b)}" rx="${radius}" fill="${fill}"/>`;
+  const oval = (u=.5, v=.5, a=.5, b=.5, fill='#faf9f5') =>
+    `<ellipse cx="${x(u)}" cy="${y(v)}" rx="${x(a)}" ry="${y(b)}" fill="${fill}"/>`;
+  const line = (u:number,v:number,a:number,b:number) => `<path d="M${x(u)} ${y(v)}L${x(a)} ${y(b)}" fill="none"/>`;
+  const wood = '#eadfcc', fabric = '#d9e3dd', porcelain = '#e5eeee';
+  switch (type) {
+    case 'sofa': case 'armchair': {
+      const seats = Math.min(12, Math.max(1,Math.round((w-.36)/.7)));
+      const arm = Math.min(.2,.18/w), step = (1-2*arm)/seats;
+      return rect(0,0,1,1,fabric,.075) + rect(arm,.03,1-2*arm,.22,fabric,.055) +
+        Array.from({length:seats},(_,i) => rect(arm+i*step,.25,step,.73,'#edf1ee',.06)).join('');
+    }
+    case 'bed':
+      return rect(0,0,1,1,wood) + rect(.025,.025,.95,.95) +
+        (w >= 1.2 ? rect(.08,.05,.38,.16) + rect(.54,.05,.38,.16) : rect(.15,.05,.7,.16)) +
+        rect(.025,.265,.95,.71,fabric) + line(.025,.34,.975,.34);
+    case 'chair': return rect(0,0,1,1,fabric,.065) + rect(0,0,1,.16,wood);
+    case 'table': case 'desk': return rect(0,0,1,1,wood,.04) + rect(.035,.055,.93,.89,'none');
+    case 'round_table': return oval(.5,.5,.5,.5,wood) + oval(.5,.5,.45,.45,'none');
+    case 'cylinder': return oval();
+    case 'toilet': return oval(.5,.62,.48,.38) + oval(.5,.62,.32,.27,porcelain) + rect(0,0,1,.27);
+    case 'washbasin': return rect() + oval(.5,.56,.4,.32,porcelain) + rect(.46,.06,.08,.28);
+    case 'bathtub': return rect() + rect(.045,.1,.91,.8,porcelain,.19) + oval(.16,.5,.02,.045);
+    case 'shower': return rect() + line(0,0,1,1) + line(0,1,1,0) + oval(.5,.5,.05,.05);
+    case 'wardrobe': case 'bookcase': case 'sideboard':
+      return rect(0,0,1,1,wood) + line(.5,0,.5,1) + line(0,.9,1,.9);
+    case 'plant': return oval(.5,.5,.5,.5,'#c9d9c2') + oval(.5,.5,.26,.26,'#aac1a5');
+    case 'rug': return rect(0,0,1,1,'#eee8df') + rect(.035,.05,.93,.9,'none');
+    default: return rect();
+  }
+}
+
+function furniture(it: Item) {
+  const entry = CATALOGUE.find(e => e.type === it.type);
+  const r = !it.at && it.rect;
+  if (!r && !it.at) return '';
+  const [x,y] = r ? [(r[0]+r[2])/2,(r[1]+r[3])/2] : it.at!;
+  let w = r ? Math.abs(r[2]-r[0]) : Number(it.size?.[0] ?? entry?.size[0]);
+  let d = r ? Math.abs(r[3]-r[1]) : Number(it.size?.[1] ?? entry?.size[1]);
+  if (it.type === 'cylinder') w = d = Number(it.r ?? .3)*2;
+  if (it.type === 'plant' && !it.size) w = d = Number(it.r ?? .16)*2.4;
+  if (it.type === 'round_table') d = w;
+  const rot = Number(it.rot ?? 0);
+  if (![w,d,x,y,rot].every(Number.isFinite) || w <= 0 || d <= 0) return '';
+  const proxy = it.model || !entry ? ' data-proxy="true" stroke-dasharray=".055 .035"' : '';
+  return `<g data-uid="${attr(it.uid)}" transform="translate(${x} ${y}) rotate(${rot})"${proxy}>` +
+    `<g transform="translate(${-w/2} ${-d/2})">${symbol(it.type,w,d)}</g></g>`;
+}
+
+function stair(s: Stair, height: number) {
+  const [a,b,c,d] = s.rect;
+  const rot = { n:0, e:-90, s:180, w:90 }[s.up] ?? 0;
+  const [width,run] = Math.abs(rot) === 90 ? [d-b,c-a] : [c-a,d-b];
+  if (![a,b,c,d].every(Number.isFinite) || width <= 0 || run <= 0) return '';
+  const steps = Math.min(500,Math.trunc(s.steps ?? Math.max(3,pyRound((s.rise ?? height+.2)/.18))));
+  const left = -width/2, bottom = -run/2, tip = run*.37, wing = Math.min(width*.16,run*.1);
+  let lines = '';
+  for (let i=1;i<steps;i++) lines += `M${left} ${n(bottom+i*run/steps)}h${width}`;
+  return `<g data-src="${attr(s.src)}" transform="translate(${(a+c)/2} ${(b+d)/2}) rotate(${rot})">
+    <rect x="${left}" y="${bottom}" width="${width}" height="${run}" fill="#f3ede3"/>
+    <path d="${lines}" stroke="#988c7c"/>
+    <path d="M0 ${-tip}V${tip}m${-wing} ${-wing}l${wing} ${wing}l${wing} ${-wing}" fill="none" stroke="#30483f" stroke-width=".035"/>
+  </g>`;
+}
+
+export function itemSvg(f: Floor): string {
+  const items = [...f.furniture,...f.devices].sort((a,b) =>
+    Number(a.z ?? 0)-Number(b.z ?? 0) || Number(b.type==='rug')-Number(a.type==='rug'));
+  return '<g stroke="#656d68" stroke-width=".016" stroke-linejoin="round" fill="none">' +
+    f.stairs.map(s => stair(s,f.height)).join('') + items.map(furniture).join('') + '</g>';
+}

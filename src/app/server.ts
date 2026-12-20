@@ -75,14 +75,12 @@ async function workerScript(): Promise<string> {
   return r.outputs[0].text();
 }
 
-if (import.meta.main) {
-  const extra = [...(process.env.HOME_STUDIO_HOUSES ?? '').split(delimiter), ...process.argv.slice(2)].filter(Boolean);
-  const houses = () => houseFolders(EXAMPLES, extra);
-  for (const e of extra) if (!hasHouse(resolve(e))) console.warn(`no house.yaml in ${e}: left out`);
-  const dev = process.env.NODE_ENV !== 'production';
+/** Local, isolated editor for tests and previews. Only serve explicitly selected examples. */
+export function serveEditor(houses: () => Map<string, string>, port = 0, dev = false) {
   let worker: Promise<string> | null = null;
-  const server = Bun.serve({
-    port: PORT,
+  return Bun.serve({
+    hostname: process.env.HOME_STUDIO_HOST ?? '127.0.0.1',
+    port,
     development: dev,
     routes: {
       '/': index,
@@ -100,6 +98,14 @@ if (import.meta.main) {
       '/examples/*': (req) => serveFile(houseFile(new URL(req.url).pathname.slice('/examples/'.length), houses()), req),
     },
   });
+}
+
+if (import.meta.main) {
+  const extra = [...(process.env.HOME_STUDIO_HOUSES ?? '').split(delimiter), ...process.argv.slice(2)].filter(Boolean);
+  const houses = () => houseFolders(EXAMPLES, extra);
+  for (const e of extra) if (!hasHouse(resolve(e))) console.warn(`no house.yaml in ${e}: left out`);
+  const dev = process.env.NODE_ENV !== 'production';
+  const server = serveEditor(houses, PORT, dev);
   console.log(`home-studio editor: ${server.url}`);
   for (const [n, d] of houses()) console.log(`  ${server.url}?example=${encodeURIComponent(n)}   ${d}`);
 }

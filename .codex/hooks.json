@@ -1,0 +1,7 @@
+{
+  "hooks": {
+    "PreCompact": [
+      { "hooks": [{ "type": "command", "command": "bun \"$(git rev-parse --show-toplevel)/tools/handoff.ts\" --snapshot", "timeout": 5 }] }
+    ]
+  }
+}

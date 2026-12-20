@@ -231,21 +231,35 @@ export class HouseDocument {
     const found = this.findItem(uid);
     if (!found) throw new HouseError(`there is no furniture, device, lamp or garden thing with the id '${uid}'`);
     const { path, item } = found;
+    if (![2, 3].includes(at.length) || !at.every(Number.isFinite) || (rot !== undefined && !Number.isFinite(rot))) {
+      throw new HouseError('expected finite coordinates and rotation');
+    }
+    if (!Array.isArray(item.at) && at.length !== 2) throw new HouseError('this placement only supports XY moves');
     const before = this.text;
     try {
-      if (Array.isArray(item.rect) && !Array.isArray(item.at) && item.rect.length === 4) {
+      if (Array.isArray(item.rect) && !Array.isArray(item.at) && item.rect.length === 4 && item.rect.every(Number.isFinite)) {
         const [x0, y0, x1, y1] = item.rect.map(Number);
         const dx = at[0] - (x0 + x1) / 2;
         const dy = at[1] - (y0 + y1) / 2;
         this.assign([...path, 'rect'], roundMm([x0 + dx, y0 + dy, x1 + dx, y1 + dy]));
       } else if (Array.isArray(item.points) && !Array.isArray(item.at) && item.points.length) {
+        if (rot !== undefined || !item.points.every((p: unknown) =>
+          Array.isArray(p) && Number.isFinite(p[0]) && Number.isFinite(p[1]))) {
+          throw new HouseError('point groups require valid XY points and translation only');
+        }
         const n = item.points.length;
         const cx = item.points.reduce((s: number, p: number[]) => s + Number(p[0]), 0) / n;
         const cy = item.points.reduce((s: number, p: number[]) => s + Number(p[1]), 0) / n;
-        const pts = item.points.map((p: number[]) => [Number(p[0]) + at[0] - cx, Number(p[1]) + at[1] - cy, ...p.slice(2)]);
-        this.assign([...path, 'points'], roundMm(pts));
+        // Replace individual components so YAML serialization cannot round untouched elevations.
+        item.points.forEach((p: number[], i: number) => {
+          this.assign([...path, 'points', i, 0], roundMm(p[0] + at[0] - cx));
+          this.assign([...path, 'points', i, 1], roundMm(p[1] + at[1] - cy));
+        });
+      } else if (Array.isArray(item.at) && item.at.length >= 2) {
+        if (at.length > item.at.length) this.assign([...path, 'at'], roundMm(at));
+        else at.forEach((v, i) => this.assign([...path, 'at', i], roundMm(v)));
       } else {
-        this.assign([...path, 'at'], roundMm(at));
+        throw new HouseError(`unsupported placement for '${uid}'`);
       }
       if (rot !== undefined) this.assign([...path, 'rot'], roundMm(((rot % 360) + 360) % 360));
     } catch (e) {

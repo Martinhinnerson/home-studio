@@ -2,10 +2,14 @@
 // (down returns true: the camera stays put), hovering, and keys. They change the house only through
 // editor.edit() and the edits in edits.ts.
 
+import { CATALOGUE } from './catalogue.ts';
+import { roomOutline } from '../geom/room-geometry.ts';
+import { applyCommands } from './commands.ts';
+import { swatchColor } from './panel.ts';
 import * as THREE from 'three';
 import type { Editor } from './editor.ts';
 import {
-  addOpening, addRoom, addWall, floorSetting, floorWalls, itemPlace, itemSize, moveItem, moveOpening, moveWall, moveWallEnd,
+  addOpening, addRoom, addWall, floorSetting, floorWalls, itemPlace, itemSize, moveOpening, moveWall, moveWallEnd,
   openingAt, setFinish, setItemMaterial, setRoomFloor,
 } from './edits.ts';
 import { ACCENT, DRAW, marker, polyline, prismEdges, wallPoly } from './overlay.ts';
@@ -79,7 +83,10 @@ export class MoveTool extends Tool {
     const p = this.vp.floorPoint(ev, z);
     if (!p) return false;
     const objs = this.vp.objectsWhere((x) => x.uid === sel.uid || String(x.uid ?? '').startsWith(sel.uid + '/')).map((o) => ({ o, x: o.position.x, y: o.position.y }));
-    this.drag0 = { uid: sel.uid, at: place.at, rot: place.rot, size: itemSize(hit.item), grab: [place.at[0] - p[0], place.at[1] - p[1]], z, objs, to: place.at };
+    const nominal = CATALOGUE.find(item => item.type === hit.item.type)?.size;
+    const size: P = nominal && !hit.item.rect && !hit.item.size && hit.item.r === undefined
+      ? [nominal[0], nominal[1]] : itemSize(hit.item);
+    this.drag0 = { uid: sel.uid, at: place.at, rot: place.rot, size, grab: [place.at[0] - p[0], place.at[1] - p[1]], z, objs, to: place.at };
     return true;
   }
 
@@ -94,18 +101,33 @@ export class MoveTool extends Tool {
       if (!ev.altKey) at = snapToWalls(at, d.size, d.rot, this.walls, this.tol(14));
     }
     d.to = at;
+    this.vp.moveSymbol(d.uid, at[0] - d.at[0], at[1] - d.at[1]);
     for (const { o, x, y } of d.objs) o.position.set(x + at[0] - d.at[0], y + at[1] - d.at[1], o.position.z);
     this.ed.drawSelection();
     this.ed.overlay.label('tool-pos', `${at[0].toFixed(2)}, ${at[1].toFixed(2)}`, [at[0], at[1], d.z + 0.3]);
     this.vp.requestRender();
   }
 
+  private restorePreview(): void {
+    if (this.drag0) this.vp.moveSymbol(this.drag0.uid, 0, 0);
+    for (const { o, x, y } of this.drag0?.objs ?? []) o.position.set(x, y, o.position.z);
+    this.drag0 = null;
+    this.ed.drawSelection();
+    this.vp.requestRender();
+  }
+
+  deactivate(): void {
+    if (this.drag0) this.restorePreview();
+    super.deactivate();
+  }
+
   up(_ev: PointerEvent, moved: boolean): void {
     const d = this.drag0;
-    this.drag0 = null;
     this.ed.overlay.label('tool-pos', null);
-    if (!d || !moved || dist(d.to, d.at) < 1e-4) return;
-    this.ed.edit((doc) => moveItem(doc, d.uid, d.to));
+    if (!d) return;
+    if (!moved || dist(d.to, d.at) < 1e-4 || !this.ed.edit(doc => applyCommands(doc, [{ op: 'move', id: d.uid, at: d.to }]))) {
+      this.restorePreview();
+    } else this.drag0 = null;
   }
 
   click(ev: PointerEvent): void {
@@ -133,7 +155,7 @@ export class WallTool extends Tool {
     t.onchange = () => { this.thickness = t.value; };
   }
 
-  deactivate(): void { this.finish(); super.deactivate(); }
+  deactivate(): void { this.grab = null; this.finish(); super.deactivate(); }
 
   private finish(): void {
     this.chain = [];
@@ -260,7 +282,7 @@ export class WallTool extends Tool {
 /** The wall under the pointer and how far along it (t, metres from `from`). */
 function wallHit(ed: Editor, ev: PointerEvent | MouseEvent, walls: WallLine[]): { wall: WallLine; t: number } | null {
   // the walls' objects hold every wall of the floor: the wall is the one where the pointer hit them
-  const hit = ed.vp.pick(ev, (x) => !!x.wallPart && x.role !== 'window');
+  const hit = ed.ready && ed.vp.pick(ev, (x) => !!x.wallPart && x.role !== 'window');
   if (hit) {
     const w = ed.wallAtPoint(String(hit.extras.floor), hit.point);
     const own = w && walls.find((x) => x.src === w.wall.src);
@@ -288,6 +310,8 @@ export class OpeningTool extends Tool {
     k.onchange = () => { this.kind = k.value as any; };
     w.onchange = () => { this.width = w.value; };
   }
+
+  deactivate(): void { this.slide = null; super.deactivate(); }
 
   private widthFor(): number {
     const w = parseFloat(this.width);
@@ -367,7 +391,7 @@ export class OpeningTool extends Tool {
 
 export class RoomTool extends Tool {
   readonly name = 'rooms';
-  readonly hint = 'Rectangle: drag a room. Outline: click its corners, then click the first one or press Enter. Snaps to wall faces.';
+  readonly hint = 'Rectangle: drag a room. Outline: click corners, Backspace removes the last, Enter closes, Escape cancels.';
   private mode: 'rect' | 'outline' = 'rect';
   private material = 'wood_floor';
   private start: P | null = null;
@@ -401,7 +425,15 @@ export class RoomTool extends Tool {
     const s = this.snap(ev);
     this.showSnap(s);
     if (s && this.mode === 'outline' && this.pts.length) {
-      this.ed.overlay.set('tool-room', polyline([...this.pts, s.p].map((p) => this.at3(p)), DRAW));
+      const pts = [...this.pts, s.p];
+      let color = DRAW;
+      let text: string | null = null;
+      if (pts.length >= 3) {
+        try { text = roomOutline(pts).area.toFixed(2) + ' m²'; }
+        catch { color = '#b3261e'; }
+      }
+      this.ed.overlay.set('tool-room', polyline(pts.map(p => this.at3(p)), color, pts.length >= 3));
+      this.ed.overlay.label('tool-dim', text, this.at3(s.p));
     }
   }
 
@@ -440,16 +472,17 @@ export class RoomTool extends Tool {
     const s = this.snap(ev);
     if (!s) return;
     if (this.pts.length >= 3 && dist(this.pts[0], s.p) < this.tol()) return this.close();
+    if (this.pts.length && dist(this.pts.at(-1)!, s.p) < 0.001) return;
     this.pts.push(s.p);
     this.ed.overlay.set('tool-room', polyline(this.pts.map((p) => this.at3(p)), DRAW));
   }
 
   private close(): void {
     const pts = this.pts;
-    this.reset();
-    if (pts.length < 3) return;
+    if (pts.length < 3) return this.ed.toast('Choose at least three corners.');
     let src = '';
     if (this.ed.edit((doc) => { src = addRoom(doc, this.vp.floor, { points: pts }, { floor: this.material }); })) {
+      this.reset();
       const sel = this.ed.selectionFrom({ src });
       if (sel) this.ed.select(sel);
     }
@@ -458,6 +491,12 @@ export class RoomTool extends Tool {
   dblclick(): void { if (this.mode === 'outline') this.close(); }
 
   key(e: KeyboardEvent): boolean {
+    if (e.key === 'Backspace' && this.pts.length) {
+      this.pts.pop();
+      this.ed.overlay.set('tool-room', this.pts.length ? polyline(this.pts.map(p => this.at3(p)), DRAW) : null);
+      this.ed.overlay.label('tool-dim', null);
+      return true;
+    }
     if (e.key === 'Enter' && this.pts.length) { this.close(); return true; }
     if (e.key === 'Escape' && (this.pts.length || this.start)) { this.reset(); return true; }
     return false;
@@ -473,10 +512,43 @@ export class PaintTool extends Tool {
   onPick: ((m: string) => void) | null = null;
 
   options(el: HTMLElement): void {
-    el.innerHTML = `<input id="paint-mat" list="material-list" size="12" title="A material id or #rrggbb">
-      <input type="color" id="paint-color" title="A colour">`;
+    el.innerHTML = `<h3>Paint</h3>
+      <p>Choose a colour, then click a wall face, floor or item. Alt-click to sample.</p>
+      <div class="palettes"></div>
+      <label for="paint-mat">Material or hex colour</label>
+      <div class="paint-input"><input id="paint-mat" list="material-list" size="12" title="A material id or #rrggbb">
+      <input type="color" id="paint-color" title="Custom colour"></div>`;
     const m = el.querySelector<HTMLInputElement>('#paint-mat')!, c = el.querySelector<HTMLInputElement>('#paint-color')!;
-    const sync = () => { m.value = this.material; if (/^#[0-9a-f]{6}$/i.test(this.material)) c.value = this.material; };
+    const buttons = new Map<string, HTMLButtonElement>();
+    for (const [name, colours] of Object.entries({
+      Linen: ['#f6f3eb', '#e9dfce', '#d2bd9f', '#b09a80', '#665649'],
+      Jewel: ['#f3e5c7', '#166560', '#ae394b', '#eab342', '#263e48'],
+      Grove: ['#e9eadb', '#bbc7af', '#758568', '#485b47', '#293d36'],
+      Clay: ['#faede0', '#e7b599', '#c57353', '#994c38', '#603f38'],
+      Mist: ['#eef1f0', '#c8d6e5', '#96b3bc', '#597782', '#323f50'],
+      Graphite: ['#fafafa', '#dadad7', '#a5a39e', '#636562', '#2a2c2b'],
+    })) {
+      const row = document.createElement('fieldset');
+      const legend = document.createElement('legend');
+      legend.textContent = name;
+      row.append(legend);
+      for (const colour of colours) {
+        const button = document.createElement('button');
+        button.title = name + ' ' + colour;
+        button.setAttribute('aria-label', button.title);
+        button.style.background = colour;
+        button.onclick = () => this.take(colour);
+        buttons.set(colour, button);
+        row.append(button);
+      }
+      el.querySelector('.palettes')!.append(row);
+    }
+    const sync = () => {
+      m.value = this.material;
+      const colour = swatchColor(this.ed, this.material);
+      c.value = /^#[0-9a-f]{6}$/i.test(colour) ? colour : '#000000';
+      for (const [hex, button] of buttons) button.setAttribute('aria-pressed', String(hex === this.material.toLowerCase()));
+    };
     sync();
     m.onchange = () => { this.material = m.value.trim() || this.material; sync(); };
     c.oninput = () => { this.material = c.value; sync(); };
@@ -484,6 +556,7 @@ export class PaintTool extends Tool {
   }
 
   click(ev: PointerEvent): void {
+    if (!this.ed.ready) return;
     const hit = this.vp.pick(ev);
     if (!hit) return;
     const doc = this.ed.doc!;

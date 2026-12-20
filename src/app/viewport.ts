@@ -4,6 +4,7 @@
 // cuts the walls at each floor's `cut` (the parts above it carry extras upper), so the floor views
 // only hide those parts (updateVisibility). Renders on demand.
 
+import { gridLayout } from './grid.ts';
 import * as THREE from 'three';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import { MaterialCache, dispose, floorOf, pickInfo, toThree } from './three-scene.ts';
@@ -11,7 +12,7 @@ import type { WireNode, WireRoot } from './wire.ts';
 
 export type ViewMode = 'floor' | 'plan' | 'outside';
 const HOUSE_ROLES = new Set(['walls', 'wall_upper', 'floor', 'stairs']);
-export interface FloorInfo { id: string; name: string; z: number; cut: number; height: number }
+export interface FloorInfo { id: string; name: string; z: number; cut: number; height: number; siteLamps?: Set<string> }
 
 export class Viewport {
   readonly renderer: THREE.WebGLRenderer;
@@ -24,8 +25,33 @@ export class Viewport {
   mode: ViewMode = 'floor';
   floors: FloorInfo[] = [];
   floor = 0;
+  showContext = false;
   wholeWalls = false;
   showGrid = false;
+  drawing = true;
+  private paper = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+  get drafting() { return this.mode === 'plan' && this.drawing; }
+
+  setDrawing(markup: string): void {
+    this.paper.innerHTML = markup;
+    this.requestRender();
+  }
+
+  planHit(ev: {clientX: number; clientY: number}) {
+    // The transparent canvas owns gestures. Query the vector layers beneath it in paint order.
+    return document.elementsFromPoint(ev.clientX, ev.clientY).find(el => this.paper.contains(el) && el !== this.paper);
+  }
+
+  moveSymbol(uid: string, dx: number, dy: number): void {
+    for (const el of this.paper.querySelectorAll<SVGElement>('[data-uid]')) {
+      if (el.dataset.uid !== uid) continue;
+      el.dataset.origin ??= el.getAttribute('transform') ?? '';
+      el.setAttribute('transform', 'translate(' + dx + ' ' + dy + ') ' + el.dataset.origin);
+    }
+  }
+  gridOverride: boolean | null = null;
+  private gridKey = '';
+  onGrid: ((spacing: number | null) => void) | null = null;
   private model = new THREE.Group();
   private roots = new Map<string, { obj: THREE.Object3D; hash: string }>();
   private mats = new MaterialCache();
@@ -34,20 +60,24 @@ export class Viewport {
   private dirty = true;
   private raycaster = new THREE.Raycaster();
   private framed = false;
+  private views = new Map<ViewMode, { target: THREE.Vector3; position: THREE.Vector3; floorZ: number; fov: number }>();
   onRender: (() => void) | null = null;
 
   constructor(readonly el: HTMLElement) {
-    this.renderer = new THREE.WebGLRenderer({ antialias: true, preserveDrawingBuffer: true });
+    this.renderer = new THREE.WebGLRenderer({ alpha: true, antialias: true, preserveDrawingBuffer: true });
     this.renderer.setPixelRatio(Math.min(2, window.devicePixelRatio || 1));
     this.renderer.shadowMap.enabled = true;
     this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+    this.paper.id = 'plan-paper';
+    this.paper.setAttribute('preserveAspectRatio', 'none');
+    el.prepend(this.paper);
     el.appendChild(this.renderer.domElement);
-    this.scene.background = new THREE.Color('#e9edf1');
+    this.scene.background = new THREE.Color('#e9e9e4');
     this.root.rotation.x = -Math.PI / 2;
     this.root.add(this.model, this.overlay);
     this.scene.add(this.root);
-    this.scene.add(new THREE.HemisphereLight('#ffffff', '#8d8a80', 1.6));
-    const sun = new THREE.DirectionalLight('#ffffff', 1.6);
+    this.scene.add(new THREE.HemisphereLight('#ffffff', '#b7aba0', 1.85));
+    const sun = new THREE.DirectionalLight('#fff6ea', 1.45);
     sun.position.set(-12, 25, 18);
     sun.castShadow = true;
     sun.shadow.mapSize.set(2048, 2048);
@@ -68,7 +98,18 @@ export class Viewport {
       requestAnimationFrame(loop);
       if (!this.dirty) return;
       this.dirty = false;
-      this.renderer.render(this.scene, this.camera);
+      this.updateGrid();
+      const background = this.scene.background;
+      this.paper.style.display = this.drafting ? 'block' : 'none';
+      if (this.drafting) {
+        const m = this.metresPerPixel();
+        const w = m * this.el.clientWidth, h = m * this.el.clientHeight;
+        this.paper.setAttribute('viewBox', [this.ortho.position.x - w/2, this.ortho.position.z - h/2, w, h].join(' '));
+        this.scene.background = null;
+        this.model.visible = false;
+      }
+      try { this.renderer.render(this.scene, this.camera); }
+      finally { this.model.visible = true; this.scene.background = background; }
       this.onRender?.();
     };
     loop();
@@ -81,12 +122,14 @@ export class Viewport {
   private makeControls(): OrbitControls {
     const c = new OrbitControls(this.mode === 'plan' ? this.ortho : this.persp, this.renderer.domElement);
     c.enableDamping = false;
+    c.zoomToCursor = true;
     c.screenSpacePanning = true;
     if (this.mode === 'plan') {
       c.enableRotate = false;
-      c.mouseButtons = { LEFT: THREE.MOUSE.PAN, MIDDLE: THREE.MOUSE.DOLLY, RIGHT: THREE.MOUSE.PAN };
+      c.mouseButtons = { LEFT: THREE.MOUSE.PAN, MIDDLE: THREE.MOUSE.PAN, RIGHT: THREE.MOUSE.PAN };
       c.touches = { ONE: THREE.TOUCH.PAN, TWO: THREE.TOUCH.DOLLY_PAN };
     } else {
+      c.mouseButtons.MIDDLE = THREE.MOUSE.PAN;
       c.maxPolarAngle = Math.PI * 0.495;
     }
     c.addEventListener('change', () => this.requestRender());
@@ -156,6 +199,7 @@ export class Viewport {
 
   /** Frame the next model shown (a newly opened house). */
   reframe(): void {
+    this.views.clear();
     this.framed = false;
   }
 
@@ -186,18 +230,42 @@ export class Viewport {
 
   setMode(mode: ViewMode): void {
     if (mode === this.mode) return;
-    const target = this.controls.target.clone();
+    if (this.framed) this.views.set(this.mode, {
+      target: this.controls.target.clone(), position: this.camera.position.clone(),
+      floorZ: this.floorZ(), fov: this.persp.fov,
+    });
     this.controls.dispose();
     this.mode = mode;
+    this.renderer.shadowMap.enabled = mode !== 'plan';
     this.controls = this.makeControls();
-    this.controls.target.copy(target);
-    if (mode === 'plan') {
-      this.ortho.position.set(target.x, this.floorZ() + 100, target.z);
-      this.ortho.lookAt(target.x, this.floorZ(), target.z);
+    this.updateVisibility();
+    const saved = this.views.get(mode);
+    if (!saved) {
+      if (this.framed) this.frame();
+      return;
+    }
+    const dy = mode === 'outside' ? 0 : this.floorZ() - saved.floorZ;
+    this.controls.target.copy(saved.target);
+    this.controls.target.y += dy;
+    this.camera.position.copy(saved.position);
+    this.camera.position.y += dy;
+    if (mode !== 'plan') {
+      this.persp.fov = saved.fov;
+      this.persp.updateProjectionMatrix();
     }
     this.controls.update();
+  }
+
+  changeFloor(index: number): void {
+    const z = this.floorZ();
+    this.floor = index;
+    if (this.mode !== 'outside') {
+      const dy = this.floorZ() - z;
+      this.camera.position.y += dy;
+      this.controls.target.y += dy;
+      this.controls.update();
+    }
     this.updateVisibility();
-    if (this.framed) this.frame();
   }
 
   floorZ(): number {
@@ -211,13 +279,14 @@ export class Viewport {
   updateVisibility(): void {
     const outside = this.mode === 'outside';
     const index = new Map(this.floors.map((x, i) => [x.id, i]));
+    const isolated = !outside && (this.drafting || !this.showContext) && this.floors.length > 0;
     const below = this.floorZ() >= -0.01;
     for (const root of this.model.children) {
       const fid = root.userData.floor;
       const i = fid !== undefined ? index.get(String(fid)) ?? -1 : -1;
       const own = i === this.floor;
-      root.visible = outside || i <= this.floor;
-      const whole = !outside && this.wholeWalls && own;
+      root.visible = isolated ? own : outside || i <= this.floor;
+      const whole = this.mode === 'floor' && this.wholeWalls && own;
       const walk = (o: THREE.Object3D, ext: boolean) => {
         const x = o.userData;
         if (x.exterior !== undefined) {
@@ -228,40 +297,58 @@ export class Viewport {
         if (!ext) {
           if (x.upper) o.visible = outside ? !!x.shell : whole && !x.ceiling;
           else if (x.room !== undefined) o.visible = !outside;
-          else if (x.role === 'ground_item' || x.role === 'ground') o.visible = outside || below;   // not over a basement
+          // Garden lights belong to a floor in the twin, even when the site is hidden.
+          else if (x.role === 'lamp') o.visible = !isolated || !this.floors[i]?.siteLamps?.has(x.src);
+          else if (x.role === 'ground_item' || x.role === 'ground') o.visible = outside || (!isolated && below);   // not over a basement
         }
         if (x.stretch) o.scale.z = outside || whole ? Number(x.stretch) : 1;
         for (const c of o.children) walk(c, ext);
       };
       for (const c of root.children) walk(c, false);
     }
-    this.updateGrid();
     this.requestRender();
   }
 
   private updateGrid(): void {
-    const show = this.mode === 'plan' || this.showGrid;
+    const plan = this.mode === 'plan';
+    const show = this.gridOverride ?? (plan || this.showGrid);
+    const target = this.controls.target;
+    const g = gridLayout(target.x, -target.z, this.el.clientWidth, this.el.clientHeight, this.metresPerPixel() * (plan ? 1 : 2));
+    const { left, right, bottom, top, step } = g;
+    const z = this.floorZ() + 0.012;
+    const key = show ? [plan, left, right, bottom, top, step, z].join('/') : 'off';
+    if (key === this.gridKey) return;
+    this.gridKey = key;
+    this.onGrid?.(show ? step : null);
     if (this.grid) {
       this.root.remove(this.grid);
-      this.grid.traverse((o) => (o as THREE.LineSegments).geometry?.dispose());
+      for (const line of this.grid.children as THREE.LineSegments<THREE.BufferGeometry, THREE.LineBasicMaterial>[]) {
+        line.geometry.dispose();
+        line.material.dispose();
+      }
       this.grid = null;
     }
     if (!show) return;
-    const box = this.modelBox();
-    const x0 = Math.floor(box.min.x) - 2, x1 = Math.ceil(box.max.x) + 2, y0 = Math.floor(box.min.y) - 2, y1 = Math.ceil(box.max.y) + 2;
     const fine: number[] = [], bold: number[] = [];
-    const z = this.floorZ() + 0.012;
-    for (let x = x0; x <= x1; x++) (x % 5 === 0 ? bold : fine).push(x, y0, z, x, y1, z);
-    for (let y = y0; y <= y1; y++) (y % 5 === 0 ? bold : fine).push(x0, y, z, x1, y, z);
-    const g = new THREE.Group();
-    for (const [pts, color, opacity] of [[fine, '#7a8794', 0.35], [bold, '#4d5a66', 0.6]] as [number[], string, number][]) {
+    // Count from zero so even very large absolute coordinates cannot stall the loop.
+    for (let n = 0; n <= right - left; n++) {
+      const x = left + n;
+      (x % 5 === 0 ? bold : fine).push(x * step, bottom * step, z, x * step, top * step, z);
+    }
+    for (let n = 0; n <= top - bottom; n++) {
+      const y = bottom + n;
+      (y % 5 === 0 ? bold : fine).push(left * step, y * step, z, right * step, y * step, z);
+    }
+    this.grid = new THREE.Group();
+    for (const [pts, opacity] of [[fine, 0.11], [bold, 0.25]] as const) {
       const geo = new THREE.BufferGeometry();
       geo.setAttribute('position', new THREE.Float32BufferAttribute(pts, 3));
-      g.add(new THREE.LineSegments(geo, new THREE.LineBasicMaterial({ color, transparent: true, opacity, depthWrite: false })));
+      const mat = new THREE.LineBasicMaterial({ color: '#334f48', transparent: true, opacity, depthTest: !plan, depthWrite: false });
+      const lines = new THREE.LineSegments(geo, mat);
+      lines.renderOrder = 1;
+      this.grid.add(lines);
     }
-    g.renderOrder = 1;
-    this.grid = g;
-    this.root.add(g);
+    this.root.add(this.grid);
   }
 
   /** The bounding box of the house (its walls and floors, not the garden, roofs or things outside), in house coordinates. */
@@ -281,9 +368,21 @@ export class Viewport {
     return box;
   }
 
+  /** Tight framing for a requested visible item, with a little surrounding context. */
+  focusItem(uid: string): boolean {
+    const box = new THREE.Box3();
+    this.root.updateMatrixWorld(true);
+    for (const obj of this.objectsWhere(x => x.uid === uid || String(x.uid ?? '').startsWith(uid + '/'))) {
+      if (visible(obj)) box.expandByObject(obj);
+    }
+    if (box.isEmpty()) return false;
+    this.frame(box.applyMatrix4(this.root.matrixWorld.clone().invert()).expandByScalar(0.35));
+    return true;
+  }
+
   /** Look at the whole house. */
-  frame(): void {
-    const b = this.modelBox();
+  frame(focus?: THREE.Box3): void {
+    const b = focus ?? this.modelBox();
     const c = b.getCenter(new THREE.Vector3());
     const size = b.getSize(new THREE.Vector3());
     const r = Math.max(size.x, size.y, 4);
@@ -291,14 +390,34 @@ export class Viewport {
     this.controls.target.copy(target);
     if (this.mode === 'plan') {
       const w = this.el.clientWidth || 1, h = this.el.clientHeight || 1;
-      const half = Math.max(size.y / 2, ((size.x / 2) * h) / w) * 1.15 + 1;
+      const half = Math.max(size.y / 2, ((size.x / 2) * h) / w) * 1.22 + 1;
       this.ortho.top = half; this.ortho.bottom = -half;
       this.ortho.zoom = 1;
       this.fitOrtho();
       this.ortho.position.set(target.x, target.y + 100, target.z);
     } else {
-      const d = r * (this.mode === 'outside' ? 2.3 : 1.5);
-      this.persp.position.set(target.x - d * 0.25, target.y + d * 0.95, target.z + d * 0.75);
+      const outside = this.mode === 'outside';
+      this.persp.fov = outside ? 45 : 24;
+      this.persp.updateProjectionMatrix();
+      if (outside) {
+        this.persp.position.set(target.x - r * 0.575, target.y + r * 2.185, target.z + r * 1.725);
+      } else {
+        const floor = this.floors[this.floor];
+        const height = focus ? size.z : (this.wholeWalls ? floor?.height : floor?.cut) ?? 1.2;
+        this.controls.target.y = focus ? c.z : this.floorZ() + height / 2;
+        const back = new THREE.Vector3(-0.32, 1.36, 1).normalize();
+        const right = new THREE.Vector3().crossVectors(this.persp.up, back).normalize();
+        const up = new THREE.Vector3().crossVectors(back, right);
+        // Fit all eight corners, including their depth towards the camera.
+        const tan = Math.tan(THREE.MathUtils.degToRad(this.persp.fov / 2));
+        let distance = 4;
+        for (const x of [-1, 1]) for (const y of [-1, 1]) for (const z of [-1, 1]) {
+          const p = new THREE.Vector3(x * size.x, y * height, z * size.y).multiplyScalar(0.5);
+          const span = Math.max(Math.abs(p.dot(right)) / this.persp.aspect, Math.abs(p.dot(up)));
+          distance = Math.max(distance, p.dot(back) + 1.18 * span / tan);
+        }
+        this.persp.position.copy(this.controls.target).addScaledVector(back, distance);
+      }
     }
     this.controls.update();
     this.requestRender();
@@ -330,6 +449,7 @@ export class Viewport {
       if (!visible(h.object)) continue;
       const info = pickInfo(h.object);
       if (!info) continue;
+      if (this.drafting && (info.extras.role === 'lamp' || (info.extras.uid && this.el.classList.contains('hide-items')))) continue;
       if (this.mode !== 'outside' && info.extras.role !== 'ground_item' && floorOf(info.obj) !== fid) continue;
       if (filter && !filter(info.extras)) continue;
       return { ...info, point: [h.point.x, -h.point.z, h.point.y] };

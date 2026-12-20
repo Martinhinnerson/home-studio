@@ -25,7 +25,11 @@ export class Overlay {
     const old = this.layers.get(name);
     if (old) {
       this.vp.overlay.remove(old);
-      old.traverse((o) => (o as THREE.Mesh).geometry?.dispose());
+      old.traverse(o => {
+        const mesh = o as THREE.Mesh;
+        mesh.geometry?.dispose();
+        for (const mat of Array.isArray(mesh.material) ? mesh.material : [mesh.material]) mat?.dispose();
+      });
       this.layers.delete(name);
     }
     if (obj) {
@@ -45,7 +49,7 @@ export class Overlay {
     }
     if (!l) {
       const el = document.createElement('div');
-      el.className = 'label';
+      el.className = name.startsWith('room:') ? 'label room-tag' : 'label';
       this.labelBox.appendChild(el);
       l = { el, at };
       this.labels.set(name, l);
@@ -60,9 +64,22 @@ export class Overlay {
     for (const k of [...this.labels.keys()]) if (k.startsWith('tool')) this.label(k, null);
   }
 
+  clearRoomLabels(): void {
+    for (const k of [...this.labels.keys()]) if (k.startsWith('room:')) this.label(k, null);
+  }
+
   private placeLabels(): void {
+    const placed: {x: number; y: number; w: number}[] = [];
     for (const { el, at } of this.labels.values()) {
       const [x, y] = this.vp.toScreen(at);
+      if (el.classList.contains('room-tag')) {
+        const w = el.offsetWidth;
+        const overlaps = placed.some(p => Math.abs(x - p.x) < (w + p.w) / 2 + 4 && Math.abs(y - p.y) < 46);
+        el.style.visibility = overlaps ? 'hidden' : 'visible';
+        if (!overlaps) placed.push({ x, y, w });
+        el.style.transform = `translate(${x}px, ${y}px) translate(-50%, -50%)`;
+        continue;
+      }
       el.style.transform = `translate(${x}px, ${y}px) translate(-50%, -130%)`;
     }
   }

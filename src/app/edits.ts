@@ -2,6 +2,7 @@
 // survive. Each takes the document and works on the house file's own keys (a wall's from/to and
 // openings[].offset, a room's rects or points, an item's at/rot). Tested in test/app-edits.test.ts.
 
+import { roomOutline } from '../geom/room-geometry.ts';
 import type { Path } from './document.ts';
 import { project, r3, type P, type WallLine } from './snap.ts';
 
@@ -227,27 +228,16 @@ export function addRoom(doc: Doc, fi: number, shape: { rect: [number, number, nu
   if ('rect' in shape) {
     const [x0, y0, x1, y1] = shape.rect;
     const r = [Math.min(x0, x1), Math.min(y0, y1), Math.max(x0, x1), Math.max(y0, y1)].map(r3);
-    if (r[2] - r[0] < 0.05 || r[3] - r[1] < 0.05) throw new Error('the room is too small');
+    if (!r.every(Number.isFinite)) throw new Error('invalid room coordinate');
+    if (r3(r[2] - r[0]) < 0.05 || r3(r[3] - r[1]) < 0.05) throw new Error('the room is too small');
     entry.rects = [r];
   } else {
-    if (shape.points.length < 3) throw new Error('a room outline needs three points');
-    let pts = shape.points.map(rp);
-    if (signedArea(pts) < 0) pts = pts.reverse();     // counter-clockwise
-    entry.points = pts;
+    entry.points = roomOutline(shape.points.map(rp)).points;
   }
   entry.floor = opts.floor ?? 'wood_floor';
   const n = (raw?.floors?.[fi]?.rooms ?? []).length;
   doc.insert(['floors', fi, 'rooms'], n, entry);
   return `${floorId(raw, fi)}.rooms[${n}]`;
-}
-
-function signedArea(p: P[]): number {
-  let a = 0;
-  for (let i = 0; i < p.length; i++) {
-    const [x0, y0] = p[i], [x1, y1] = p[(i + 1) % p.length];
-    a += x0 * y1 - x1 * y0;
-  }
-  return a / 2;
 }
 
 /** Paint one face of a wall: its `finish:` for that side (the wall's own property). */

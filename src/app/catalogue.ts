@@ -1,0 +1,54 @@
+import { LIB } from '../geom/furniture.ts';
+import { uids } from '../core/normalize.ts';
+import type { P2, P3 } from '../core/spec.ts';
+import type { Doc } from './edits.ts';
+import { r3 } from './snap.ts';
+
+// Nominal placement envelopes for built-ins without a fixed kit size.
+const builtIn: Record<string, P3> = {
+  box: [1, .5, .8], cylinder: [.6, .6, .8], plant: [.384, .384, .736],
+  kitchen: [2.4, .62, 2.2], island: [1.8, .9, .91], shower: [.9, .9, 2],
+  round_table: [1.1, 1.1, .74], rug: [2, 1.4, .012], piano: [1.4, .4, .95],
+  tv: [1.2, .06, .675], speaker: [.12, .12, .18], radiator: [1, .1, .6],
+  bookcase: [.9, .35, 2],
+};
+const groups = {
+  Living: ['sofa', 'armchair', 'rug', 'sideboard', 'bookcase', 'piano', 'plant', 'tv', 'speaker'],
+  Dining: ['table', 'round_table', 'chair'],
+  Office: ['desk'],
+  Bedroom: ['bed', 'wardrobe'],
+  Kitchen: ['kitchen', 'island', 'fridge'],
+  Bathroom: ['toilet', 'washbasin', 'bathtub', 'shower', 'washer'],
+  Basics: ['box', 'cylinder', 'radiator'],
+};
+
+export const CATALOGUE = Object.entries(groups).flatMap(([category, types]) => types.map(type => ({
+  type, category, name: type === 'tv' ? 'TV' : type[0].toUpperCase() + type.slice(1).replaceAll('_', ' '),
+  size: LIB[type]?.[1] ?? builtIn[type], kit: !!LIB[type],
+})));
+
+export function searchCatalogue(query: string) {
+  const words = query.toLowerCase().trim().split(/\s+/);
+  return CATALOGUE.filter(({ type, category, size }) =>
+    words.every(word => (type + ' ' + category.toLowerCase() + ' ' + size.join(' ')).includes(word)));
+}
+
+export function footprint(at: P2, [w,d]: P3, rot: number): P2[] {
+  const a = rot * Math.PI / 180, c = Math.cos(a), s = Math.sin(a);
+  return [[-w,-d],[w,-d],[w,d],[-w,d]].map(([x,y]) =>
+    [at[0] + (x*c-y*s)/2, at[1] + (x*s+y*c)/2]);
+}
+
+export function insertFurniture(doc: Doc, fi: number, type: string, at: P2, rot: number, z: number) {
+  const raw = doc.raw(), floor = raw.floors[fi];
+  const entry = CATALOGUE.find(item => item.type === type);
+  if (!entry || !floor || ![...at,rot,z].every(Number.isFinite)) throw new Error('Invalid furniture placement');
+  const existing = new Set(uids(raw).values());
+  const names = new Set((floor.furniture ?? []).map((item: any) => item.name));
+  let n = 1;
+  while (existing.has(type + '-' + n) || names.has(entry.name + ' ' + n)) n++;
+  const id = type + '-' + n;
+  doc.insert(['floors', fi, 'furniture'], floor.furniture?.length ?? 0,
+    { type, id, name: entry.name + ' ' + n, at: at.map(r3), rot, z: r3(z) });
+  return id;
+}

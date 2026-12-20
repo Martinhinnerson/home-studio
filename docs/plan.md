@@ -11,7 +11,11 @@ Runtime: Bun (TypeScript, tests, bundling, the dev server). Geometry: our own ke
 - **No hard-coded house.** Nothing in the code knows one particular house: no names (Swedish or English), coordinates or numbers from it. What a house needs, its house file says.
 - **Contracts:** `src/core/spec.ts`, `src/geom/scene.ts`, `src/geom/mesh.ts`, `src/geom/materials.ts`, `src/io/contracts.ts` and `src/build.ts` are shared. A task that needs one changed says so in its report and does not change it itself.
 
-## Phase 1 (in parallel)
+## Current priority — dependable editing for people and agents
+
+Start with the [editor plan](editor-plan.md) and dispatch one row at a time from the [task list](editor-tasks.md). Protect edits first. Build the measured 2D plan and the compact agent interface on the same house operations. Prove a complete draw, furnish, revise and reopen workflow before further rendering polish or a Home Assistant cutover. The Phase 2 comparison checks below still apply. The new backlog supersedes its suggested implementation order.
+
+## Phase 1 (original ownership map)
 
 | Task | What | Owns |
 |---|---|---|
@@ -23,12 +27,31 @@ Runtime: Bun (TypeScript, tests, bundling, the dev server). Geometry: our own ke
 | F. Editor | The browser app: `bun --hot src/app/server.ts`. A viewport (three.js) on the built scene, floors, an orthographic 2D plan, select, move and turn things, draw and drag walls with snapping, add and change openings, a properties panel, undo and redo, open and save the house file (File System Access, download as fallback) and autosave (IndexedDB). Builds in the browser through `src/build.ts`. | `src/app/*`, `test/app.*` |
 | G. The owner's house | A converter from the ha-house3d house file (`src/migrate/house3d.ts`), and the de-baking of the owner's house: every object in its nine imported `.glb` models (about 200: furniture, roofs, stairs, lamp fittings, garden, window glass) becomes a proper entry: a built-in type with its real size and place where one fits, a roof in `site.roofs`, or its own model file at the origin (a library candidate). Uses the original scripts in the backup for the real dimensions, and the `place:`/`drop:` patches. No `site.card`. | `src/migrate/*`, `tools/debake/*`, the new house in `~/Projects/home/tools/floorplan/studio/` |
 
-## Phase 2 (after phase 1)
+## Phase 2 (integration and visual quality)
 
-1. **Integration:** wire `src/build.ts`; the CLI (`check`, `build`, `convert`, `serve`); build both ha-house3d example houses and compare them with Blender's build in the HA card's preview, screenshot by screenshot.
-2. **The owner's house** built by home-studio and compared with today's in every view; then published to Home Assistant.
-3. **The editor** on the full builder; editing the owner's house.
-4. **ha-house3d** uses home-studio for building; the Blender builder is removed; the card's name-based fallbacks (Swedish object and material names) go once no house needs them.
+The builder and editor now run together. Keep the Phase 1 table as a map of ownership. Work through these gates before switching the Home Assistant builder.
+
+### 1. Establish two independent baselines
+
+- Run `bun run typecheck` and `bun test`. Build bungalow and small-villa from the sibling ha-house3d examples. Record the input revision and build commands. Keep personal files, entity IDs and screenshots of the owner's home out of committed fixtures.
+- **Card compatibility** — load each GLB with its matching twin in the ha-house3d preview. Compare against the Blender build from the same YAML. Ignore timestamps and generated build IDs across runs, but verify the pair belongs together. Check floor roots, transforms, units, material roles, entity targets and missing or duplicate IDs before comparing pixels.
+- **Editor appearance** — run `bun run dev` and open `/?example=bungalow&tool=paint` and `/?example=small-villa&tool=paint`. Capture at 1280×800 and a narrow portrait size after the worker finishes and a frame renders. Keep browser, pixel ratio and camera fixed. Review changes in framing, seams, shadows and control overlap separately from card parity.
+
+### 2. Make the cutaway easy to read and edit
+
+Use the [reference thumbnail](https://i.ytimg.com/vi/bhfZ-GUJEI4/maxresdefault.jpg) for the high oblique view, warm neutral background, compact view controls and grouped colour samples. Preserve the owner's finishes. Rendering preferences stay in the editor.
+
+- **Implemented first pass** — 3D isolates the active floor. Context restores the site and lower floors. Plan keeps its metre grid and Outside shows the shell. Paint offers six palettes. Choosing a sample sets the brush. Only applying it edits YAML.
+- **Next rendering pass** — fit the shadow camera to the building bounds, including houses away from the origin. Compare contact shadows under furniture and skirting with ambient lighting alone. Check dark finishes, glass and bright walls for lost detail. Measure frame times during orbit and wall dragging before adding ambient occlusion. Preserve on-demand rendering and dispose of replaced GPU resources.
+- **Next interaction pass** — make the inspector collapsible on small screens. Keep the plan and floor switcher reachable with the keyboard open. Add a browser regression test for selecting a swatch, painting one wall face, undoing, redoing, saving and reopening. Assert the opposite face, comments, IDs and unrelated materials survive. Check that hidden site objects cannot be picked and return with Context.
+- **Review matrix** — bungalow basement and ground floor, villa stairs and upper floor, both exteriors. Check cut caps, openings, roof visibility, garden lights, selection alignment and framing. Include a synthetic long, off-origin floor to catch camera assumptions.
+
+### 3. Prove a safe Home Assistant handover
+
+1. In the card preview exercise a lamp, door, room occupancy and a sensor. Check floor changes, rain roof and exterior states. Record mismatches against the baseline with the smallest reproducible public fixture.
+2. Build the owner's house into a staging directory. Review each floor and the exterior against the current installation. Confirm imported furniture dimensions, pivots, materials and entity bindings. Rebuild after an edit and verify stable identities.
+3. Before publishing, keep the last working GLB and twin together and test restoring them. Publish only with owner approval. Verify the running card loads the matching pair and reacts to entity changes.
+4. Switch the ha-house3d builder after both examples and the owner's house pass. Retire Blender and legacy name fallbacks separately, once fixtures prove that supported houses resolve by metadata alone.
 
 ## Phase 3
 

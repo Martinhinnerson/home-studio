@@ -1,8 +1,14 @@
 // home-studio's editor in the browser: the toolbar, the viewport, the panel and the keys.
 
+import { planDrawing } from './plan.ts';
+import { PlaceTool } from './place.ts';
+import { CATALOGUE } from './catalogue.ts';
+import { spacingLabel } from './grid.ts';
+import { roomGeometry } from '../geom/room-geometry.ts';
 import { LIBRARY } from '../geom/materials.ts';
 import { Editor } from './editor.ts';
-import { removeAt, turnItem } from './edits.ts';
+import { applyCommands } from './commands.ts';
+import { removeAt } from './edits.ts';
 import * as files from './files.ts';
 import { Panel, h } from './panel.ts';
 import { makeTools, type Tool } from './tools.ts';
@@ -14,33 +20,97 @@ const vpEl = $('#viewport');
 const vp = new Viewport(vpEl);
 const ed = new Editor(vp);
 const tools = makeTools(ed);
+const place = new PlaceTool(ed, () => setTool('select'));
+tools.place = place;
 let tool: Tool = tools.select;
-const panel = new Panel($('#panel'), ed, { remove: removeSelection });
+const panel = new Panel($('#properties'), ed, {
+  remove: removeSelection,
+  place: type => {
+    if (vp.drafting && vp.el.classList.contains('hide-items')) items.click();
+    place.choose(type);
+    setTool('place');
+  },
+});
 (window as any).studio = { ed, vp, tools };     // for debugging and headless checks
 
 // --- the material list (library ids and the house's own) and item types ----------------------
 const matList = h('datalist', { id: 'material-list' });
 const typeList = h('datalist', { id: 'type-list' });
 document.body.append(matList, typeList);
-for (const t of ['box', 'cylinder', 'sofa', 'armchair', 'rug', 'sideboard', 'bookcase', 'piano', 'plant', 'tv', 'speaker', 'table', 'round_table', 'chair', 'desk',
-  'wardrobe', 'bed', 'kitchen', 'island', 'fridge', 'toilet', 'washbasin', 'bathtub', 'shower', 'washer', 'radiator'])
-  typeList.append(h('option', { value: t }));
+for (const { type } of CATALOGUE) typeList.append(h('option', { value: type }));
 function updateMaterialList(): void {
   matList.innerHTML = '';
   for (const id of [...new Set([...Object.keys(ed.raw?.materials ?? {}), ...Object.keys(LIBRARY)])]) matList.append(h('option', { value: id }));
+}
+
+let labelsOn = true;
+const labelToggle = $('#room-labels');
+const gridToggle = $('#grid-visible');
+vp.onGrid = step => {
+  gridToggle.textContent = step ? 'Grid · ' + spacingLabel(step) : 'Grid off';
+  gridToggle.classList.toggle('on', !!step);
+  gridToggle.setAttribute('aria-pressed', String(!!step));
+};
+gridToggle.onclick = () => {
+  vp.gridOverride = gridToggle.getAttribute('aria-pressed') !== 'true';
+  vp.requestRender();
+};
+labelToggle.onclick = () => {
+  labelsOn = !labelsOn;
+  labelToggle.classList.toggle('on', labelsOn);
+  labelToggle.setAttribute('aria-pressed', String(labelsOn));
+  showRooms();
+};
+const items = $('#plan-items');
+items.onclick = () => {
+  const hide = vp.el.classList.toggle('hide-items');
+  items.setAttribute('aria-pressed', String(!hide));
+  items.classList.toggle('on', !hide);
+  if (hide && ed.selection?.uid) ed.select(null);
+};
+const drawing = $('#drawing');
+drawing.onclick = () => {
+  cancelPointer();
+  vp.drawing = !vp.drawing;
+  drawing.setAttribute('aria-pressed', String(vp.drawing));
+  drawing.classList.toggle('on', vp.drawing);
+  ed.select(null);
+  vp.updateVisibility();
+  showRooms();
+};
+function showRooms(): void {
+  drawing.hidden = vp.mode !== 'plan';
+  items.hidden = !vp.drafting;
+  $('#site').hidden = vp.mode === 'outside' || vp.drafting;
+  const floor = ed.house?.floors[vp.floor];
+  vp.setDrawing(floor && vp.drafting ? planDrawing(floor) : '');
+  labelToggle.hidden = vp.mode !== 'plan';
+  ed.overlay.clearRoomLabels();
+  if (!labelsOn || vp.mode !== 'plan' || !ed.doc) return;
+  const rooms = ed.house?.floors[vp.floor]?.rooms ?? [];
+  for (const room of rooms) {
+    try {
+      const { label, area } = roomGeometry(room);
+      ed.overlay.label('room:' + room.src, (room.name || room.key) + '\n' + area.toFixed(2) + ' m²', [label[0], label[1], vp.floorZ()]);
+    } catch { /* Invalid drafts have a repair message in the inspector. */ }
+  }
 }
 
 // --- tools ----------------------------------------------------------------------------------
 function setTool(name: string): void {
   const next = tools[name];
   if (!next) return;
+  cancelPointer();
   tool.deactivate();
   tool = next;
   tool.activate();
   for (const b of document.querySelectorAll<HTMLButtonElement>('#tools [data-tool]')) b.classList.toggle('on', b.dataset.tool === name);
   const opts = $('#tool-options');
   opts.innerHTML = '';
-  tool.options(opts);
+  const paint = $('#paint-options');
+  paint.replaceChildren();
+  tool.options(name === 'paint' ? paint : opts);
+  if (name === 'paint') $('#panel').scrollTop = 0;
   vp.showGrid = ['walls', 'rooms', 'measure', 'openings'].includes(name);
   vp.updateVisibility();
   status();
@@ -56,18 +126,39 @@ function removeSelection(): void {
 
 // --- views and floors ---------------------------------------------------------------------------
 function setView(mode: ViewMode): void {
+  if (!['floor', 'outside', 'plan'].includes(mode)) return;
+  cancelPointer();
+  if (vp.mode !== mode) {
+    tool.deactivate();
+    tool.activate();
+    if (mode === 'outside' || vp.mode === 'outside') ed.select(null);
+  }
   vp.setMode(mode);
+  status();
+  showRooms();
+  $('#whole').hidden = mode !== 'floor';
+
   for (const b of document.querySelectorAll<HTMLButtonElement>('#views [data-view]')) b.classList.toggle('on', b.dataset.view === mode);
   ed.drawSelection();
 }
 for (const b of document.querySelectorAll<HTMLButtonElement>('#views [data-view]')) b.onclick = () => setView(b.dataset.view as ViewMode);
 $('#whole').onclick = () => { vp.wholeWalls = !vp.wholeWalls; $('#whole').classList.toggle('on', vp.wholeWalls); vp.updateVisibility(); ed.drawSelection(); };
+$('#site').onclick = () => {
+  cancelPointer();
+  vp.showContext = !vp.showContext;
+  if (!vp.showContext) ed.select(null);
+  $('#site').classList.toggle('on', vp.showContext);
+  $('#site').setAttribute('aria-pressed', String(vp.showContext));
+  vp.updateVisibility();
+};
 $('#frame').onclick = () => vp.frame();
 
 function setFloor(i: number): void {
   if (i < 0 || i >= vp.floors.length) return;
-  vp.floor = i;
-  vp.updateVisibility();
+  cancelPointer();
+  vp.changeFloor(i);
+  showRooms();
+  ed.select(null);
   tool.deactivate();
   tool.activate();
   renderFloors();
@@ -88,7 +179,9 @@ function renderFloors(): void {
 
 // --- status ---------------------------------------------------------------------------------------
 function status(): void {
-  $('#hint').textContent = tool.hint;
+  $('#hint').textContent = vp.mode === 'plan' && tool.name === 'select'
+    ? 'Click to select. Drag to pan. Zoom at the pointer with the wheel. F fits the plan.'
+    : tool.hint;
   const eng = $('#engine');
   eng.textContent = ed.engine;
   eng.className = ed.engine.includes('(page)') ? 'warn' : '';
@@ -102,46 +195,70 @@ function status(): void {
   $('#empty').classList.toggle('hidden', !!ed.doc);
 }
 ed.on((what) => {
-  if (what === 'model') renderFloors();
-  if (what === 'doc') updateMaterialList();
+  if (what === 'model') { renderFloors(); showRooms(); }
+  if (what === 'doc') { updateMaterialList(); if (!ed.house) showRooms(); }
   status();
 });
 
 // --- pointer: tools take taps and the drags they want; the camera gets the rest -----------------
-let downAt: { x: number; y: number; id: number; taken: boolean } | null = null;
+const canvas = vp.renderer.domElement;
+let downAt: { x: number; y: number; id: number; owner: Tool; taken: boolean; moved: boolean } | null = null;
 const MOVE_PX = 5;
+function cancelPointer(): void {
+  const d = downAt;
+  if (!d) return;
+  downAt = null;
+  vp.controls.enabled = true;
+  if (d.taken) {
+    d.owner.deactivate();
+    d.owner.activate();
+    if (canvas.hasPointerCapture(d.id)) canvas.releasePointerCapture(d.id);
+  }
+}
+function moved(d: NonNullable<typeof downAt>, ev: PointerEvent): boolean {
+  return d.moved ||= Math.hypot(ev.clientX - d.x, ev.clientY - d.y) > MOVE_PX;
+}
 vpEl.addEventListener('pointerdown', (ev) => {
-  if (ev.target !== vp.renderer.domElement || !ed.doc) return;
-  if (ev.button !== 0) return;
-  if (downAt) return;   // a second finger: let the camera pinch
+  if (ev.target !== canvas || !ed.doc || ed.error) return;
+  if (downAt && ev.pointerType === 'touch') { cancelPointer(); return; }
+  if (ev.button !== 0 || downAt || !ev.isPrimary) return;
   const taken = tool.down(ev);
-  downAt = { x: ev.clientX, y: ev.clientY, id: ev.pointerId, taken };
+  downAt = { x: ev.clientX, y: ev.clientY, id: ev.pointerId, owner: tool, taken, moved: false };
   if (taken) {
     vp.controls.enabled = false;
-    vp.renderer.domElement.setPointerCapture(ev.pointerId);
+    canvas.setPointerCapture(ev.pointerId);
   }
 }, true);
 vpEl.addEventListener('pointermove', (ev) => {
-  if (!ed.doc) return;
+  if (!ed.doc || ed.error || ev.target !== canvas) return;
   const p = vp.floorPoint(ev);
-  $('#coords').textContent = p ? `x ${p[0].toFixed(2)}  y ${p[1].toFixed(2)}` : '';
+  $('#coords').textContent = p ? `x ${p[0].toFixed(3)}  y ${p[1].toFixed(3)} m` : '';
   if (downAt && ev.pointerId === downAt.id) {
-    if (downAt.taken && Math.hypot(ev.clientX - downAt.x, ev.clientY - downAt.y) > MOVE_PX / 2) tool.drag(ev);
-  } else if (ev.pointerType === 'mouse') tool.hover(ev);
+    if (moved(downAt, ev) && downAt.taken) downAt.owner.drag(ev);
+  } else if (ev.pointerType === 'mouse' && !ev.buttons) tool.hover(ev);
 }, true);
-function endPointer(ev: PointerEvent, cancelled = false): void {
-  if (!downAt || ev.pointerId !== downAt.id) return;
-  const moved = Math.hypot(ev.clientX - downAt.x, ev.clientY - downAt.y) > MOVE_PX;
-  const taken = downAt.taken;
+vpEl.addEventListener('pointerup', (ev) => {
+  const d = downAt;
+  if (!d || ev.pointerId !== d.id) return;
   downAt = null;
   vp.controls.enabled = true;
-  if (cancelled) { if (taken) tool.up(ev, false); return; }
-  if (taken) tool.up(ev, moved);
-  else if (!moved) tool.click(ev);
+  const dragged = moved(d, ev);
+  if (d.taken) {
+    // Returning to the original pixel must not quantize an off-grid object.
+    if (dragged && Math.hypot(ev.clientX - d.x, ev.clientY - d.y) <= MOVE_PX) {
+      d.owner.deactivate();
+      d.owner.activate();
+      return;
+    }
+    if (dragged) d.owner.drag(ev);
+    d.owner.up(ev, dragged);
+  } else if (!dragged) d.owner.click(ev);
+}, true);
+for (const event of ['pointercancel', 'lostpointercapture'] as const) {
+  canvas.addEventListener(event, ev => { if (downAt?.id === ev.pointerId) cancelPointer(); });
 }
-vpEl.addEventListener('pointerup', (ev) => endPointer(ev), true);
-vpEl.addEventListener('pointercancel', (ev) => endPointer(ev, true), true);
-vpEl.addEventListener('dblclick', (ev) => tool.dblclick(ev));
+window.addEventListener('blur', cancelPointer);
+canvas.addEventListener('dblclick', ev => { if (!ed.error) tool.dblclick(ev); });
 vpEl.addEventListener('contextmenu', (ev) => ev.preventDefault());
 
 // --- keys -------------------------------------------------------------------------------------------
@@ -150,7 +267,11 @@ window.addEventListener('keydown', (e) => {
   const typing = (e.target as HTMLElement)?.closest?.('input, select, textarea');
   const mod = e.ctrlKey || e.metaKey;
   const k = e.key.toLowerCase();
-  if (mod && k === 's') { e.preventDefault(); void (e.shiftKey ? saveAs() : save()); return; }
+  if (downAt && !typing) {
+    if (e.key === 'Escape') { e.preventDefault(); cancelPointer(); return; }
+    if (mod || e.key === 'Delete' || e.key === 'Backspace' || k === 'r') cancelPointer();
+  }
+  if (mod && k === 's') { e.preventDefault(); void save(e.shiftKey); return; }
   if (mod && k === 'o') { e.preventDefault(); void openFile(); return; }
   if (typing) return;
   if (mod && k === 'z') { e.preventDefault(); e.shiftKey ? ed.redo() : ed.undo(); return; }
@@ -163,14 +284,14 @@ window.addEventListener('keydown', (e) => {
   if (e.key === 'PageDown') { setFloor(vp.floor - 1); return; }
   if (k === 'r') {
     const s = ed.selection;
-    if (s?.kind === 'item' && s.uid) ed.edit((d) => turnItem(d, s.uid!, e.shiftKey ? -90 : 90));
+    if (s?.kind === 'item' && s.uid) ed.edit((d) => applyCommands(d, [{op: 'turn', id: s.uid!, deg: e.shiftKey ? -90 : 90}]));
     return;
   }
   if (TOOL_KEYS[k]) return setTool(TOOL_KEYS[k]);
   if (k === '2') return setView('plan');
   if (k === '3') return setView('floor');
   if (k === 'e') return setView('outside');
-  if (k === 'h') return $('#whole').click();
+  if (k === 'h' && vp.mode === 'floor') return $('#whole').click();
   if (k === 'f') return vp.frame();
 });
 
@@ -179,22 +300,29 @@ function confirmDiscard(): boolean {
   return !ed.dirty || confirm('Discard the changes to this house?');
 }
 
-function loadText(text: string, source: files.Source): void {
+function loadText(text: string, source: files.Source): boolean {
   try {
+    cancelPointer();
+    tool.deactivate();
+    tool.activate();
     ed.load(text, source);
-    void files.autosave.write({ text, name: source.name, label: source.label, time: Date.now() });
+    // Merely opening an example must not overwrite an existing recovery draft.
+    $('#restore').classList.add('hidden');
     setFloorDefault();
     panel.render();
+    return true;
   } catch (e) {
     ed.toast(`Could not read ${source.name}: ${(e as Error).message}`);
+    return false;
   }
 }
 
 function setFloorDefault(): void {
   // start on the lowest floor at or above ground
   const floors = ed.raw?.floors ?? [];
-  const i = floors.findIndex((f: any) => (f?.z ?? 0) >= -0.01);
-  vp.floor = Math.max(0, i);
+  const levels = floors.map((f: any, i: number) => ({ z: Number(f.z ?? 0), i }));
+  levels.sort((a: any, b: any) => a.z - b.z);
+  vp.floor = (levels.find((f: any) => f.z >= -0.01) ?? levels.at(-1))?.i ?? 0;
 }
 
 async function openFile(): Promise<void> {
@@ -215,29 +343,51 @@ $('#open-folder').onclick = async () => {
 };
 if (!files.canPickDir) $('#open-folder').classList.add('hidden');
 
-async function save(): Promise<void> {
-  if (!ed.doc || !ed.source) return saveAs();
+async function save(as = false, overwriteVersion?: string): Promise<void> {
+  const source = ed.source;
+  const doc = ed.doc;
   try {
-    if (await files.save(ed.source, ed.doc.toString())) {
-      ed.dirty = false;
-      ed.toast(`Saved ${ed.source.name}`);
-      status();
-    } else await saveAs();
-  } catch (e) { ed.toast((e as Error).message); }
-}
-
-async function saveAs(): Promise<void> {
-  if (!ed.doc) return;
-  try {
-    const name = ed.source?.name ?? 'house.yaml';
-    const handle = await files.saveAs(name, ed.doc.toString());
-    if (handle && ed.source) ed.source = { ...ed.source, handle, name: handle.name, label: handle.name };
-    ed.dirty = false;
-    status();
-  } catch (e) { ed.toast((e as Error).message); }
+    const outcome = await ed.save(as, overwriteVersion === undefined ? undefined :
+      (s, text) => files.save(s, text, false, { download: files.download, overwriteVersion }));
+    if (outcome === 'written') ed.toast(ed.dirty ? 'Saved snapshot. Newer edits are unsaved.' : `Saved ${ed.source!.name}`);
+    if (outcome === 'downloaded') ed.toast('Download requested. Check your downloads before closing.');
+    if (outcome === 'busy') ed.toast('Save already in progress. Try again when it finishes.');
+  } catch (e) {
+    if (source !== ed.source || doc !== ed.doc) return;
+    if (!(e instanceof files.DiskConflict) || !source?.handle) return ed.toast((e as Error).message);
+    const dialog = document.createElement('dialog');
+    dialog.setAttribute('aria-label', 'File changed on disk');
+    dialog.append(h('h3', {}, source.name), h('p', {}, e.message),
+      h('p', {}, 'Reload discards local edits. Overwrite replaces the changed file.'));
+    const action = (label: string, run: () => void) => {
+      const button = h('button', {}, label);
+      button.onclick = () => {
+        dialog.close();
+        if (source === ed.source && doc === ed.doc) run();
+      };
+      dialog.append(button);
+    };
+    action('Cancel', () => {});
+    action('Save a copy', () => void save(true));
+    action('Reload from disk', () => {
+      const before = doc?.toString();
+      void files.readHouse(source.handle!, text => {
+        if (source !== ed.source || doc !== ed.doc) return false;
+        if (before !== doc?.toString()) {
+          ed.toast('Reload cancelled because local edits changed.');
+          return false;
+        }
+        return loadText(text, source);
+      }).catch(err => ed.toast(err.message));
+    });
+    action('Overwrite', () => void save(false, e.diskText));
+    dialog.onclose = () => dialog.remove();
+    document.body.append(dialog);
+    dialog.showModal();
+  }
 }
 $('#save').onclick = () => void save();
-$('#save-as').onclick = () => void saveAs();
+$('#save-as').onclick = () => void save(true);
 $('#undo').onclick = () => ed.undo();
 $('#redo').onclick = () => ed.redo();
 ($('#grid-step') as HTMLSelectElement).onchange = (e) => { ed.gridStep = parseFloat((e.target as HTMLSelectElement).value); };
@@ -275,6 +425,8 @@ floors:
 `;
 $('#new-house').onclick = () => loadText(NEW_HOUSE, { name: 'house.yaml', label: 'new house', handle: null, readFile: async (p) => { throw new Error(`no file ${p}`); } });
 
+window.addEventListener('pagehide', () => void ed.drafts.flush());
+document.addEventListener('visibilitychange', () => { if (document.hidden) void ed.drafts.flush(); });
 window.addEventListener('beforeunload', (e) => { if (ed.dirty) e.preventDefault(); });
 
 // --- start: ?example=<name>, else offer the autosaved working copy -------------------------------
@@ -288,25 +440,59 @@ if (startExample) {
   files.openExample(startExample).then((r) => {
     loadText(r.text, r.source);
     const fl = params.get('floor');
-    if (fl) setTimeout(() => setFloor(Number(fl)), 50);
+    if (fl) {
+      const index = ed.raw.floors.findIndex((f: any) => f.id === fl);
+      const n = index >= 0 ? index : Number(fl);
+      if (Number.isInteger(n) && n >= 0 && n < ed.raw.floors.length) vp.floor = n;
+      panel.render();
+    }
     const t = params.get('tool');
     if (t) setTool(t);
   }).catch((e) => ed.toast((e as Error).message));
 } else {
-  void files.autosave.read().then((a) => {
-    if (!a) return;
+  void showDrafts();
+}
+
+async function showDrafts(): Promise<void> {
+  try {
+    const drafts = await files.autosave.list();
+    if (ed.doc || !drafts.length) return;
     const el = $('#restore');
-    el.innerHTML = '';
-    el.append(`Restore your working copy of ${a.label || a.name} (${new Date(a.time).toLocaleString()})? `);
-    const yes = h('button', {}, 'Restore'), no = h('button', {}, 'Discard');
-    yes.onclick = () => {
-      el.classList.add('hidden');
-      ed.load(a.text, { name: a.name, label: `${a.label || a.name} (restored)`, handle: null, readFile: async (p) => { throw new Error(`no folder to read ${p} from`); } }, { dirty: true });
-      setFloorDefault();
-      panel.render();
+    el.replaceChildren();
+    el.style.cssText = 'width:max-content;max-width:95%;flex-wrap:wrap';
+    const list = document.createElement('select');
+    list.setAttribute('aria-label', 'Unsaved drafts');
+    list.style.maxWidth = '100%';
+    drafts.forEach((a,i) => list.add(new Option(`${i + 1}. ${a.label || a.name} · ${new Date(a.time).toLocaleString()}`, a.id)));
+    const restore = async (relink: boolean) => {
+      const a = drafts[list.selectedIndex];
+      try {
+        const readFile = relink ? await files.relinkFolder() : async (p: string) => { throw new Error(`Missing model ${p}. Restore with folder to link assets.`); };
+        if (!readFile || ed.doc) return;
+        ed.load(a.text, { name: a.name, label: a.label || a.name, handle: null, readFile }, { dirty: true, draftId: a.id });
+        el.classList.add('hidden');
+        setFloorDefault();
+        panel.render();
+      } catch (e) { ed.toast(String(e)); }
     };
-    no.onclick = () => { el.classList.add('hidden'); void files.autosave.clear(); };
-    el.append(yes, no);
+    const yes = h('button', {}, 'Restore'), no = h('button', {}, 'Discard');
+    yes.onclick = () => void restore(false);
+    el.append('Unsaved drafts', list, yes);
+    if (files.canPickDir) {
+      const folder = h('button', {}, 'Restore with folder');
+      folder.onclick = () => void restore(true);
+      el.append(folder);
+    }
+    no.onclick = async () => {
+      const a = drafts[list.selectedIndex];
+      if (!confirm(`Discard the unsaved draft of ${a.label || a.name}?`)) return;
+      try {
+        await files.autosave.clear(a.id);
+        el.classList.add('hidden');
+        await showDrafts();
+      } catch (e) { ed.toast(String(e)); }
+    };
+    el.append(no);
     el.classList.remove('hidden');
-  });
+  } catch (e) { ed.toast(`Local recovery unavailable: ${String(e)}`); }
 }

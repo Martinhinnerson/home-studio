@@ -8,10 +8,12 @@
     "home-studio": "src/cli/main.ts"
   },
   "scripts": {
+    "handoff": "bun tools/handoff.ts",
     "build": "bun src/cli/main.ts build",
     "check": "bun src/cli/main.ts check",
     "dev": "bun --hot src/app/server.ts",
     "test": "bun test",
+    "test:browser": "bun test/browser/editor.ts",
     "typecheck": "bun --bun tsc --noEmit"
   },
   "dependencies": {
@@ -21,6 +23,7 @@
   "devDependencies": {
     "@types/three": "0.170.0",
     "bun-types": "^1.5.0",
+    "playwright-core": "^1.66.1",
     "typescript": "^7.1.2"
   }
 }

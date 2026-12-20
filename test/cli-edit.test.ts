@@ -1,0 +1,78 @@
+import { beforeEach, afterEach, expect, test } from 'bun:test';
+import { join } from 'node:path';
+import { tmpdir } from 'node:os';
+import { mkdtempSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync, chmodSync } from 'node:fs';
+import { inspect } from '../src/cli/inspect.ts';
+import { commitHouse } from '../src/cli/commit.ts';
+import { stageCommands, type EditCommand } from '../src/app/commands.ts';
+
+const source = readFileSync(join(import.meta.dir,'fixtures/editor/house.yaml'),'utf8');
+const batch: EditCommand[] = [
+  {op:'move',id:'cabinet',at:[2.1,3],as:'desk'},
+  {op:'turn',id:'@desk',deg:90},
+];
+let dir: string, file: string, revision: string;
+beforeEach(async () => {
+  dir = mkdtempSync(join(tmpdir(),'studio-edit-'));
+  file = join(dir,'house.yaml');
+  writeFileSync(file,source);
+  revision = (await inspect([file])).revision;
+});
+afterEach(() => rmSync(dir,{recursive:true,force:true}));
+
+function run(commands: unknown, ...args: string[]) {
+  const cmd = join(import.meta.dir,'../src/cli/main.ts');
+  const p = Bun.spawnSync([process.execPath,cmd,'edit',file,...args],{stdin:Buffer.from(JSON.stringify(commands))});
+  expect(p.stderr.toString()).toBe('');
+  return {status:p.exitCode,...JSON.parse(p.stdout.toString())};
+}
+
+test('dry run is default, aliases collapse changes, failure at operation two cannot commit', () => {
+  const result = run(batch);
+  expect(result).toMatchObject({status:0, revision, dryRun:true, changes:[{id:'cabinet', fields:{at:[2.1,3],rot:90}}]});
+  expect(JSON.stringify(result).length).toBeLessThan(1024);
+  expect(run([batch[0],{op:'turn',id:'missing',deg:90}],'--write','--expect',revision)).toMatchObject({status:2,error:{index:1,target:'missing'}});
+  for (const commands of [[],[{op:'erase',id:'cabinet'}],[{...batch[0],at:[1]}],Array(101).fill(batch[0])]) {
+    expect(run(commands).status).toBe(2);
+  }
+  expect(run(batch,'--write').status).toBe(2);
+  expect(run(batch,'--dry-run','--write','--expect',revision).status).toBe(2);
+  expect(readFileSync(file,'utf8')).toBe(source);
+});
+
+test('write matches staged text, preserves mode and rejects stale replay', async () => {
+  chmodSync(file,0o640);
+  const args = ['--write','--expect',revision];
+  const result = run(batch,...args);
+  expect(result).toMatchObject({status:0,dryRun:false,revision:(await inspect([file])).revision});
+  expect(result.revision).not.toBe(revision);
+  expect(run(batch,...args).status).toBe(3);
+  const text = readFileSync(file,'utf8');
+  expect(text).toBe(stageCommands(source,batch).document.toString());
+  expect(text).toContain('# preserve');
+  expect(statSync(file).mode & 0o777).toBe(0o640);
+  expect(readdirSync(dir)).toEqual(['house.yaml']);
+});
+
+test('two competing writers cannot both commit the same revision', async () => {
+  const changes = ['# first\n','# second\n'].map(s => source+s);
+  const results = await Promise.allSettled(changes.map(text => commitHouse(file,Buffer.from(source),text)));
+  expect(results.filter(x => x.status === 'fulfilled')).toHaveLength(1);
+  expect(changes).toContain(readFileSync(file,'utf8'));
+  expect(readdirSync(dir)).toEqual(['house.yaml']);
+});
+
+test('existing lock left after an interrupted writer blocks replacement', () => {
+  const lock = file + '.home-studio.lock';
+  writeFileSync(lock,'old');
+  expect(run(batch,'--write','--expect',revision).status).toBe(3);
+  expect(readFileSync(file,'utf8')).toBe(source);
+  expect(readFileSync(lock,'utf8')).toBe('old');
+});
+
+test('read-only source is preserved', async () => {
+  chmodSync(file,0o400);
+  await expect(commitHouse(file,Buffer.from(source),source + '# changed')).rejects.toThrow();
+  expect(readFileSync(file,'utf8')).toBe(source);
+  expect(readdirSync(dir)).toEqual(['house.yaml']);
+});

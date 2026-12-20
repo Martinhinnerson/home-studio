@@ -2,11 +2,15 @@
 // lists of numbers, materials as a picker of library ids and colours, true/false, text). With
 // nothing selected: the current floor's settings, adding an item or a floor.
 
+import { elevationInspector } from './elevation.ts';
+import { applyCommands } from './commands.ts';
+import { searchCatalogue } from './catalogue.ts';
+import { roomSummary } from './room-list.ts';
 import YAML from 'yaml';
 import { LIBRARY } from '../geom/materials.ts';
 import type { Path } from './document.ts';
 import type { Editor, Selection } from './editor.ts';
-import { itemPlace, turnItem, wallLine } from './edits.ts';
+import { itemPlace, wallLine } from './edits.ts';
 
 const MATERIAL_KEYS = new Set(['material', 'floor', 'facade', 'plinth', 'frame', 'fabric', 'soft', 'metal', 'legs', 'bedding', 'gables', 'gutters', 'ground', 'roof']);
 const TEXT_KEYS = new Set(['name', 'key', 'id', 'entity', 'area', 'label', 'type', 'kind', 'model', 'house', 'sensor', 'hinge', 'opens', 'up', 'ridge', 'low', 'out']);
@@ -25,7 +29,7 @@ export function swatchColor(ed: Editor, ref: string): string {
 }
 
 export class Panel {
-  constructor(private el: HTMLElement, private ed: Editor, private actions: { remove: () => void }) {
+  constructor(private el: HTMLElement, private ed: Editor, private actions: { remove: () => void; place: (type: string) => void }) {
     ed.on((what) => { if (what !== 'status' && what !== 'model') this.render(); });
   }
 
@@ -37,14 +41,24 @@ export class Panel {
     if (!s) return this.renderFloor();
     const value = ed.doc.get(s.path);
     const head = h('div');
-    head.append(h('h3', {}, s.label), h('div', { class: 'sub' }, s.path.join(' › ')));
+    const room = s.kind === 'room' ? roomSummary(value as any) : null;
+    if (room) head.append(btn('← All rooms', () => ed.select(null)));
+    head.append(h('h3', {}, room?.name ?? s.label), h('div', { class: 'sub' }, s.path.join(' › ')));
     this.el.append(head);
+    if (room) {
+      head.append(h('div', { class: 'room-details' },
+        h('strong', {}, room.measured),
+        h('span', {}, 'Home Assistant area · ' + (room.haArea || 'Unassigned'))));
+      if (room.error) head.append(h('div', { class: 'err' }, room.error));
+    }
     if (s.kind === 'wall') this.wallInfo(value);
-    if (value && typeof value === 'object' && !Array.isArray(value)) this.fields(this.el, s.path, value as Record<string, unknown>, s);
+    const elevation = elevationInspector(ed, s);
+    if (elevation) this.el.append(elevation);
+    if (value && typeof value === 'object' && !Array.isArray(value)) this.fields(this.el, s.path, elevation ? Object.fromEntries(Object.entries(value).filter(([k]) => k !== 'z')) : value as Record<string, unknown>, s);
     else this.field(this.el, s.path, s.kind === 'wall' ? 'line' : String(s.path[s.path.length - 1]), value);
     const act = h('div', { class: 'actions' });
     if (s.kind === 'item' && s.uid && itemPlace(value)) {
-      act.append(btn('Turn 90°', () => ed.edit((d) => turnItem(d, s.uid!, 90))), btn('Turn −90°', () => ed.edit((d) => turnItem(d, s.uid!, -90))));
+      act.append(btn('Turn 90°', () => ed.edit((d) => applyCommands(d, [{op:'turn',id:s.uid!,deg:90}]))), btn('Turn −90°', () => ed.edit((d) => applyCommands(d, [{op:'turn',id:s.uid!,deg:-90}]))));
     }
     if (s.kind === 'opening') act.append(btn('Select wall', () => ed.select(ed.selectionFrom({ src: s.wall }))));
     act.append(btn('Delete', () => this.actions.remove()));
@@ -79,7 +93,7 @@ export class Panel {
 
   private field(parent: HTMLElement, path: Path, key: string, v: unknown): void {
     const row = h('div', { class: 'row' });
-    const label = h('label', { title: path.join('.') }, key);
+    const label = h('label', { title: path.join('.') }, key === 'area' && path.at(-3) === 'rooms' ? 'HA area ID' : key);
     const vals = h('div', { class: 'vals' });
     row.append(label, vals);
     const inFinish = path[path.length - 2] === 'finish';
@@ -163,26 +177,46 @@ export class Panel {
     this.el.append(h('h3', {}, String(ed.raw?.house ?? 'House')));
     if (ed.error) this.el.append(h('div', { class: 'err' }, ed.error));
     if (!f) return;
-    this.el.append(h('div', { class: 'sub' }, `Floor: ${f.name ?? f.id} — nothing selected. Click something to select it.`));
+    this.el.append(h('div', { class: 'sub' }, String(f.name ?? f.id)));
+    const rooms = Array.isArray(f.rooms) ? f.rooms : [];
+    const list = h('section', { class: 'room-list', 'aria-label': 'Rooms' });
+    list.append(h('h4', {}, 'Rooms · ' + rooms.length));
+    if (!rooms.length) list.append(h('div', { class: 'sub' }, 'Use Rooms (G) to draw the first room.'));
+    for (const [i, raw] of rooms.entries()) {
+      const room = roomSummary(raw);
+      const src = String(f.id ?? 'floor' + fi) + '.rooms[' + i + ']';
+      const b = btn('', () => ed.select(ed.selectionFrom({ src })));
+      b.title = room.error ?? room.key;
+      b.append(h('span', {}, room.name), h('span', { class: room.error ? 'err' : '' }, room.measured));
+      list.append(b);
+    }
+    this.el.append(list);
+    const add = h('section', { class: 'catalogue' });
+    const search = h('input', { type: 'search', placeholder: 'Search furniture, category or size', 'aria-label': 'Search furniture' }) as HTMLInputElement;
+    const results = h('div', { class: 'catalogue-results' });
+    const update = () => {
+      results.replaceChildren();
+      for (const item of searchCatalogue(search.value)) {
+        const b = btn('', () => { search.blur(); this.actions.place(item.type); });
+        b.dataset.place = item.type;
+        b.title = item.category + ' · ' + (item.kit ? 'Kit or simple' : 'Built-in') + ' · ' + item.size.join(' × ') + ' m';
+        b.append(h('strong', {}, item.name), h('small', {}, item.size.slice(0,2).join(' × ') + ' m'));
+        results.append(b);
+      }
+      if (!results.childElementCount) results.append('No matching items');
+      results.scrollTop = 0;
+    };
+    search.oninput = update;
+    search.onkeydown = e => {
+      if (e.key === 'Enter' && !e.isComposing) { e.preventDefault(); results.querySelector('button')?.click(); }
+    };
+    update();
+    add.append(h('h4', {}, 'Place furniture'), search, results);
+    this.el.append(add);
     const fs = h('fieldset');
     fs.append(h('legend', {}, 'floor'));
     for (const [k, v] of Object.entries(f)) if (v === null || typeof v !== 'object') this.field(fs, ['floors', fi, k], k, v);
     this.el.append(fs);
-    // add an item at the middle of the floor
-    const add = h('fieldset');
-    add.append(h('legend', {}, 'add an item'));
-    const type = h('input', { type: 'text', placeholder: 'type (sofa, table, box …)', list: 'type-list' }) as HTMLInputElement;
-    const box = ed.vp.modelBox();
-    const at: [number, number] = [Math.round(((box.min.x + box.max.x) / 2) * 100) / 100, Math.round(((box.min.y + box.max.y) / 2) * 100) / 100];
-    add.append(h('div', { class: 'vals' }, type, btn('Add', () => {
-      const t = type.value.trim() || 'box';
-      const n = (f.furniture ?? []).length;
-      if (ed.edit((d) => d.insert(['floors', fi, 'furniture'], n, { type: t, at, name: `${t[0].toUpperCase()}${t.slice(1).replace(/_/g, ' ')} ${n + 1}` }))) {
-        const sel = ed.doc!.get(['floors', fi, 'furniture', n]) as any;
-        if (sel) ed.select({ kind: 'item', path: ['floors', fi, 'furniture', n], label: sel.name, uid: findUid(ed, ['floors', fi, 'furniture', n]) });
-      }
-    })));
-    this.el.append(add);
     const act = h('div', { class: 'actions' });
     act.append(btn('Add a floor above', () => {
       const floors = ed.raw?.floors ?? [];
@@ -195,16 +229,6 @@ export class Panel {
     }));
     this.el.append(act);
   }
-}
-
-function findUid(ed: Editor, path: Path): string | undefined {
-  // the uid normalize() gives the entry at path
-  const p = path.join('/');
-  const f = ed.doc!.house();
-  for (const fl of f.floors) for (const it of [...fl.furniture, ...fl.devices, ...fl.lamps]) {
-    try { if (ed.doc!.pathOf(it.src).join('/') === p) return it.uid; } catch { /* */ }
-  }
-  return undefined;
 }
 
 function parseScalar(s: string): unknown {

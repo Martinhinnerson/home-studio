@@ -5,9 +5,9 @@ import type { ReadFile } from '../io/contracts.ts';
 import type { House } from '../core/spec.ts';
 import { HouseDocument, type Path } from './document.ts';
 import { floorId, floorWalls, openingAt, wallLine } from './edits.ts';
-import { autosave, type Source } from './files.ts';
+import { DraftQueue, save as writeSource, type Source } from './files.ts';
 import { History } from './history.ts';
-import { ModelBuilder, type Built } from './model.ts';
+import { ModelBuilder } from './model.ts';
 import { ACCENT, Overlay, outlineOf, prismEdges, wallPoly } from './overlay.ts';
 import { project, wallUnder, type WallLine } from './snap.ts';
 import type { Viewport } from './viewport.ts';
@@ -24,24 +24,71 @@ export interface Selection {
   index?: number;         // an opening: its index in the wall's openings
 }
 
+// A positional src can silently change meaning when a list is reordered. Keep
+// only the containing list and floor identity, never a second house document.
+interface SelectionAnchor {
+  floor: unknown;
+  explicit: boolean;
+  lists: { index: number; values: string[] }[];
+}
+
+function anchor(doc: HouseDocument, s: Selection): SelectionAnchor {
+  const floor = s.path[0] === 'floors' ? doc.get(['floors', s.path[1], 'id']) : null;
+  const explicit = !!s.uid && doc.get([...s.path, 'id']) === s.uid;
+  const lists: SelectionAnchor['lists'] = [];
+  if (!explicit) s.path.forEach((index, i) => {
+    if (typeof index !== 'number' || (i === 1 && s.path[0] === 'floors')) return;
+    const path = s.path.slice(0, i);
+    const list = doc.get(path);
+    if (Array.isArray(list)) lists.push({ index, values: list.map(v => JSON.stringify(v)) });
+  });
+  return { floor, explicit, lists };
+}
+
+function samePosition(before: SelectionAnchor, after: SelectionAnchor): boolean {
+  if (before.floor !== after.floor || before.explicit !== after.explicit || before.lists.length !== after.lists.length) return false;
+  return before.lists.every(({ index, values }, i) => {
+    const next = after.lists[i];
+    if (index !== next.index || values.length !== next.values.length) return false;
+    const old = values[index], current = next.values[index];
+    if (old === current) return true;
+    // Keep ordinary field edits and connected wall drags, but reject transfers
+    // of either value to or from another slot (including duplicate names).
+    return !next.values.includes(old) && !values.includes(current);
+  });
+}
+
 export class Editor {
   doc: HouseDocument | null = null;
   house: House | null = null;
   source: Source | null = null;
   selection: Selection | null = null;
+  private selectionAnchor: SelectionAnchor | null = null;
   history = new History();
   builder = new ModelBuilder();
   overlay: Overlay;
   gridStep = 0.05;
-  dirty = false;                       // changed since opened or saved
+  private savedText: string | null = null;
+  private generation = 0;
+  private saving = false;
+
+  get dirty(): boolean {
+    return !!this.doc && this.doc.toString() !== this.savedText;
+  }
   error: string | null = null;         // the house file doesn't normalize
   engine = '';
-  lastBuild: { ms: number; total: number; show: number; changed: string[]; engine: string } | null = null;
+  private buildRevision = 0;
+  get revision(): number { return this.buildRevision; }
+  /** Geometry matches this exact document. Wait for the next render before capturing pixels. */
+  get ready(): boolean { return !this.error && this.lastBuild?.revision === this.revision; }
+  lastBuild: { revision: number; generation: number; ms: number; total: number; show: number; changed: string[]; engine: string } | null = null;
   private listeners = new Set<(what: 'doc' | 'selection' | 'model' | 'status') => void>();
   private rebuildTimer: ReturnType<typeof setTimeout> | null = null;
   private building = false;
   private again = false;
-  private autosaveTimer: ReturnType<typeof setTimeout> | null = null;
+  readonly drafts = new DraftQueue(undefined, e => {
+    if (typeof document !== 'undefined') this.toast(`Local recovery unavailable: ${String(e)}`);
+  });
 
   constructor(readonly vp: Viewport) {
     this.overlay = new Overlay(vp);
@@ -68,21 +115,52 @@ export class Editor {
   }
 
   /** Load a house file's text (a new document: history starts over unless keepHistory). */
-  load(text: string, source: Source | null, opts: { keepHistory?: boolean; dirty?: boolean } = {}): void {
+  load(text: string, source: Source | null, opts: { keepHistory?: boolean; dirty?: boolean; draftId?: string } = {}): void {
     const doc = HouseDocument.parse(text);
+    if (!opts.keepHistory) this.drafts.open(opts.draftId);
     this.doc = doc;
-    if (source) this.source = source;
+    if (source || !opts.keepHistory) this.source = source;
+    this.generation++;
     if (!opts.keepHistory) {
       this.history.clear();
       this.builder.reset();
       this.vp.clearModel();
+      if (this.house) this.vp.setFloors([]);
+      this.house = null;
+      this.lastBuild = null;
       this.selection = null;
+      this.selectionAnchor = null;
       this.vp.reframe();
     }
-    this.dirty = !!opts.dirty;
+    this.savedText = opts.dirty ? null : doc.toString();
+    this.rebuild(true);
     this.emit('doc');
     this.validateSelection();
-    this.rebuild(true);
+  }
+
+  /** A write may finish after edits, undo, or even opening a different house. */
+  async save(as = false, write = writeSource) {
+    if (!this.doc || !this.source) return 'unavailable';
+    if (this.saving) return 'busy';
+    const generation = this.generation;
+    const source = this.source;
+    const text = this.doc.toString();
+    this.saving = true;
+    try {
+      const result = await write(source, text, as);
+      if (this.generation !== generation) return 'obsolete';
+      if (result.kind === 'written') {
+        this.savedText = text;
+        const { handle } = result;
+        if (handle !== source.handle) this.source = { ...source, handle, name: handle.name, label: handle.name };
+        this.drafts.update(this.dirty ? this.doc.toString() : null, this.source);
+        void this.drafts.flush();
+        this.emit('status');
+      }
+      return result.kind;
+    } finally {
+      this.saving = false;
+    }
   }
 
   /** Make one edit; it becomes one step of undo. False (and nothing changed) when it failed. */
@@ -120,18 +198,18 @@ export class Editor {
   }
 
   private changed(): void {
-    this.dirty = true;
+    this.rebuild();
     this.validateSelection();
     this.emit('doc');
-    this.rebuild();
-    if (this.autosaveTimer) clearTimeout(this.autosaveTimer);
-    this.autosaveTimer = setTimeout(() => {
-      if (this.doc) void autosave.write({ text: this.doc.toString(), name: this.source?.name ?? 'house.yaml', label: this.source?.label ?? '', time: Date.now() });
-    }, 600);
+    this.drafts.update(this.dirty ? this.doc!.toString() : null, this.source);
   }
 
   /** Rebuild the model (debounced; one build at a time). */
   rebuild(now = false): void {
+    this.buildRevision++;
+    this.again = false;
+    this.error = null;
+    this.engine = this.lastBuild ? 'Updating · previous model' : 'Building…';
     if (this.rebuildTimer) clearTimeout(this.rebuildTimer);
     this.rebuildTimer = setTimeout(() => void this.runBuild(), now ? 0 : 80);
   }
@@ -140,18 +218,10 @@ export class Editor {
     if (!this.doc) return;
     if (this.building) { this.again = true; return; }
     this.building = true;
+    const generation = this.generation, revision = this.revision;
+    const obsolete = () => generation !== this.generation || revision !== this.revision;
     try {
-      let house: House;
-      try {
-        house = this.doc.house({ dir: '.' });
-        this.error = null;
-      } catch (e) {
-        this.error = (e as Error).message;
-        this.emit('status');
-        return;
-      }
-      this.house = house;
-      this.vp.setFloors(house.floors.map((f) => ({ id: f.id, name: f.name, z: f.z, cut: f.cut, height: f.height })));
+      const house = this.doc.house({ dir: '.' });
       const own: ReadFile = this.source?.readFile ?? (async (p) => { throw new Error(`no file ${p}`); });
       // "library:<path>" is home-studio's model library, served next to the app
       const readFile: ReadFile = async (p) => {
@@ -161,15 +231,16 @@ export class Editor {
         return new Uint8Array(await r.arrayBuffer());
       };
       const t0 = performance.now();
-      let built: Built;
-      try {
-        built = await this.builder.build(house, readFile);
-      } catch (e) {
-        // the house file reads but doesn't build: keep showing the last model
-        this.error = `the model can't be built: ${(e as Error).message}`;
-        this.emit('status');
+      const built = await this.builder.build(house, readFile);
+      if (obsolete()) {
+        // The worker now assumes its last hashes were installed, but we skipped them.
+        this.builder.reset();
         return;
       }
+      this.house = house;
+      this.vp.setFloors(house.floors.map((f) => ({ id: f.id, name: f.name, z: f.z, cut: f.cut, height: f.height,
+        siteLamps: new Set(f.lamps.filter(l => l.kind === 'bollard' || l.kind === 'lantern').map(l => l.src)),
+      })));
       const t1 = performance.now();
       if (!this.vp.applyRoots(built.roots)) {
         // the view lost track of what the builder sent: ask for every floor again
@@ -179,9 +250,15 @@ export class Editor {
       }
       const changed = built.roots.filter((r) => r.node).length;
       this.engine = `build${built.engine === 'worker' ? '' : ' (page)'} · ${Math.round(built.ms)} ms · ${changed}/${built.roots.length} floors · ${Math.round(performance.now() - t1)} ms`;
-      this.lastBuild = { ms: built.ms, total: performance.now() - t0, show: performance.now() - t1, changed: built.roots.filter((r) => r.node).map((r) => r.key), engine: built.engine };
+      this.lastBuild = { revision, generation, ms: built.ms, total: performance.now() - t0, show: performance.now() - t1, changed: built.roots.filter((r) => r.node).map((r) => r.key), engine: built.engine };
       this.drawSelection();
       this.emit('model');
+      this.emit('status');
+    } catch (e) {
+      this.builder.reset();
+      if (obsolete()) return;
+      this.error = (e as Error).message || String(e);
+      this.engine = this.lastBuild ? 'Outdated model · fix or undo' : 'Build failed · check file';
       this.emit('status');
     } finally {
       this.building = false;
@@ -193,6 +270,7 @@ export class Editor {
 
   select(sel: Selection | null): void {
     this.selection = sel;
+    this.selectionAnchor = sel && this.doc ? anchor(this.doc, sel) : null;
     this.drawSelection();
     this.emit('selection');
   }
@@ -200,11 +278,25 @@ export class Editor {
   private validateSelection(): void {
     const s = this.selection;
     if (!s || !this.doc) return;
-    if (s.uid) {
-      const hit = this.doc.findItem(s.uid);
-      if (!hit) this.selection = null;
-      else s.path = hit.path;
-    } else if (this.doc.get(s.path) === undefined) this.selection = null;
+    const previous = this.selectionAnchor;
+    try {
+      if (!previous) return this.select(null);
+      if (s.uid) {
+        const hit = this.doc.findItem(s.uid);
+        if (!hit || hit.path.slice(0, -1).join('/') !== s.path.slice(0, -1).join('/')) return this.select(null);
+        s.path = hit.path;
+      }
+      const value = this.doc.get(s.path) as any;
+      if (value === undefined) return this.select(null);
+      const next = anchor(this.doc, s);
+      if (!samePosition(previous, next)) return this.select(null);
+      this.selectionAnchor = next;
+      if (s.kind === 'room') s.label = `Room ${value?.name ?? value?.key ?? ''}`;
+      if (s.kind === 'item') s.label = String(value?.name ?? value?.type ?? value?.entity ?? 'Item');
+    } catch {
+      // Invalid or duplicate IDs cannot safely identify an edit target.
+      return this.select(null);
+    }
     this.drawSelection();
     this.emit('selection');
   }
@@ -318,6 +410,18 @@ export class Editor {
 
   /** The selection from a pointer event over the viewport. */
   pickSelection(ev: { clientX: number; clientY: number }): Selection | null {
+    if (!this.ready) return null;
+    if (this.vp.drafting) {
+      const hit = this.vp.planHit(ev);
+      const symbol = hit?.closest<SVGElement>('[data-uid],[data-src]');
+      if (symbol) return this.selectionFrom({ ...symbol.dataset });
+      const room = hit?.getAttribute('data-room-index');
+      if (room != null) {
+        const src = this.house?.floors[this.floorIndex]?.rooms[Number(room)]?.src;
+        if (src) return this.selectionFrom({ src });
+      }
+      if (!hit) return null;
+    }
     const hit = this.vp.pick(ev);
     if (!hit) return null;
     return this.selectionFrom(hit.extras, hit.point);
