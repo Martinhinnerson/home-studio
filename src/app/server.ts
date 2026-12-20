@@ -1,55 +1,105 @@
-// The editor's development server: `bun --hot src/app/server.ts`. Serves the app (Bun bundles
-// index.html and its TypeScript) and, in development, the example houses from ha-house3d:
-// GET /api/examples lists them; /examples/<name>/<file> serves a house file and its models.
-// The app itself needs no server once bundled.
+// The editor's development server: `bun --hot src/app/server.ts [house folder ...]`. Serves the app
+// (Bun bundles index.html and its TypeScript), the build worker (build-worker.ts, bundled on request:
+// Bun's HTML bundler doesn't bundle workers) and, in development, houses to open read-only: the
+// example houses from ha-house3d and any other house folders named on the command line or in
+// HOME_STUDIO_HOUSES (folders with a house.yaml, separated by the path delimiter, ":" on macOS).
+// GET /api/examples lists them; /examples/<name>/<file> serves a house file and its models;
+// /library/<file> the model library ("library:" paths). The app itself needs no server once bundled.
 
 import { readdirSync, statSync } from 'node:fs';
 import { homedir } from 'node:os';
-import { join, normalize, resolve, sep } from 'node:path';
+import { basename, delimiter, dirname, join, normalize, resolve, sep } from 'node:path';
 import index from './index.html';
 
 const LIBRARY = resolve(import.meta.dir, '../../library');
 const EXAMPLES = resolve(process.env.HOME_STUDIO_EXAMPLES ?? join(homedir(), 'Projects', 'ha-house3d', 'examples'));
 const PORT = Number(process.env.PORT ?? 5173);
 
+const hasHouse = (dir: string): boolean => {
+  try { return statSync(join(dir, 'house.yaml')).isFile(); } catch { return false; }
+};
+
 export function listExamples(dir = EXAMPLES): string[] {
   try {
-    return readdirSync(dir).filter((n) => {
-      try { return statSync(join(dir, n, 'house.yaml')).isFile(); } catch { return false; }
-    }).sort();
+    return readdirSync(dir).filter((n) => hasHouse(join(dir, n))).sort();
   } catch {
     return [];
   }
 }
 
-/** A file under the examples folder, or null when the path leaves it. */
+/** The houses to offer, by name: the examples' folders, then the extra folders (named by their folder,
+ *  with its parent's name when that is taken). Extra folders without a house.yaml are left out. */
+export function houseFolders(examples = EXAMPLES, extra: string[] = []): Map<string, string> {
+  const out = new Map<string, string>();
+  for (const n of listExamples(examples)) out.set(n, join(examples, n));
+  for (const e of extra) {
+    if (!e) continue;
+    const dir = resolve(e);
+    if (!hasHouse(dir) || [...out.values()].includes(dir)) continue;
+    let name = basename(dir);
+    if (out.has(name)) name = `${basename(dirname(dir))}-${name}`;
+    for (let i = 2; out.has(name); i++) name = `${basename(dir)}-${i}`;
+    out.set(name, dir);
+  }
+  return out;
+}
+
+/** A file under a folder, or null when the path leaves it. */
 export function exampleFile(rel: string, dir = EXAMPLES): string | null {
-  const p = normalize(join(dir, decodeURIComponent(rel)));
+  let p: string;
+  try { p = normalize(join(dir, decodeURIComponent(rel))); } catch { return null; }
   return p.startsWith(dir + sep) ? p : null;
 }
 
+/** <name>/<file> against the houses: the file's path, or null. */
+export function houseFile(rel: string, houses: Map<string, string>): string | null {
+  const i = rel.indexOf('/');
+  if (i <= 0) return null;
+  let name: string;
+  try { name = decodeURIComponent(rel.slice(0, i)); } catch { return null; }
+  const dir = houses.get(name);
+  return dir ? exampleFile(rel.slice(i + 1), dir) : null;
+}
+
+async function serveFile(p: string | null, req: Request): Promise<Response> {
+  if (req.method !== 'GET' && req.method !== 'HEAD') return new Response('read only', { status: 405 });
+  if (!p) return new Response('not found', { status: 404 });
+  const f = Bun.file(p);
+  return (await f.exists()) ? new Response(f) : new Response('not found', { status: 404 });
+}
+
+/** The build worker as one script for the browser. */
+async function workerScript(): Promise<string> {
+  const r = await Bun.build({ entrypoints: [join(import.meta.dir, 'build-worker.ts')], target: 'browser', format: 'esm' });
+  if (!r.success || !r.outputs[0]) throw new Error(r.logs.map(String).join('\n'));
+  return r.outputs[0].text();
+}
+
 if (import.meta.main) {
+  const extra = [...(process.env.HOME_STUDIO_HOUSES ?? '').split(delimiter), ...process.argv.slice(2)].filter(Boolean);
+  const houses = () => houseFolders(EXAMPLES, extra);
+  for (const e of extra) if (!hasHouse(resolve(e))) console.warn(`no house.yaml in ${e}: left out`);
+  const dev = process.env.NODE_ENV !== 'production';
+  let worker: Promise<string> | null = null;
   const server = Bun.serve({
     port: PORT,
-    development: process.env.NODE_ENV !== 'production',
+    development: dev,
     routes: {
       '/': index,
-      '/api/examples': () => Response.json(listExamples()),
-      '/library/*': async (req) => {          // the model library (furniture kit, own models)
-        const rel = new URL(req.url).pathname.slice('/library/'.length);
-        const p = exampleFile(rel, LIBRARY);
-        if (!p) return new Response('not found', { status: 404 });
-        const f = Bun.file(p);
-        return (await f.exists()) ? new Response(f) : new Response('not found', { status: 404 });
+      '/api/examples': () => Response.json([...houses().keys()]),
+      '/build-worker.js': async () => {
+        if (dev || !worker) worker = workerScript();
+        try {
+          return new Response(await worker, { headers: { 'content-type': 'text/javascript' } });
+        } catch (e) {
+          worker = null;
+          return new Response(String(e), { status: 500 });
+        }
       },
-      '/examples/*': async (req) => {
-        const rel = new URL(req.url).pathname.slice('/examples/'.length);
-        const p = exampleFile(rel);
-        if (!p) return new Response('not found', { status: 404 });
-        const f = Bun.file(p);
-        return (await f.exists()) ? new Response(f) : new Response('not found', { status: 404 });
-      },
+      '/library/*': (req) => serveFile(exampleFile(new URL(req.url).pathname.slice('/library/'.length), LIBRARY), req),
+      '/examples/*': (req) => serveFile(houseFile(new URL(req.url).pathname.slice('/examples/'.length), houses()), req),
     },
   });
   console.log(`home-studio editor: ${server.url}`);
+  for (const [n, d] of houses()) console.log(`  ${server.url}?example=${encodeURIComponent(n)}   ${d}`);
 }

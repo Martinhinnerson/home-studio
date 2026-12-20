@@ -91,8 +91,8 @@ function status(): void {
   $('#hint').textContent = tool.hint;
   const eng = $('#engine');
   eng.textContent = ed.engine;
-  eng.className = ed.engine.startsWith('preview') ? 'warn' : '';
-  eng.title = ed.engine.startsWith('preview') ? 'build() is not available yet: showing the editor\'s provisional model' : '';
+  eng.className = ed.engine.includes('(page)') ? 'warn' : '';
+  eng.title = ed.engine.includes('(page)') ? 'no build worker: building on the page, which pauses it while a house builds' : 'the build (ms), the floors that changed, showing them (ms)';
   const file = $('#file');
   file.textContent = ed.source ? `${ed.source.label}${ed.dirty ? ' •' : ''}` : '';
   if (ed.error) { $('#hint').textContent = `House file: ${ed.error}`; $('#hint').className = 'error'; } else $('#hint').className = '';

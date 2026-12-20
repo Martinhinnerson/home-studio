@@ -7,9 +7,9 @@ import { HouseDocument, type Path } from './document.ts';
 import { floorId, floorWalls, openingAt, wallLine } from './edits.ts';
 import { autosave, type Source } from './files.ts';
 import { History } from './history.ts';
-import { ModelBuilder } from './model.ts';
+import { ModelBuilder, type Built } from './model.ts';
 import { ACCENT, Overlay, outlineOf, prismEdges, wallPoly } from './overlay.ts';
-import { project } from './snap.ts';
+import { project, wallUnder, type WallLine } from './snap.ts';
 import type { Viewport } from './viewport.ts';
 
 export type SelKind = 'wall' | 'opening' | 'room' | 'item' | 'stair' | 'roof' | 'entry';
@@ -36,6 +36,7 @@ export class Editor {
   dirty = false;                       // changed since opened or saved
   error: string | null = null;         // the house file doesn't normalize
   engine = '';
+  lastBuild: { ms: number; total: number; show: number; changed: string[]; engine: string } | null = null;
   private listeners = new Set<(what: 'doc' | 'selection' | 'model' | 'status') => void>();
   private rebuildTimer: ReturnType<typeof setTimeout> | null = null;
   private building = false;
@@ -74,6 +75,7 @@ export class Editor {
     if (!opts.keepHistory) {
       this.history.clear();
       this.builder.reset();
+      this.vp.clearModel();
       this.selection = null;
       this.vp.reframe();
     }
@@ -149,6 +151,7 @@ export class Editor {
         return;
       }
       this.house = house;
+      this.vp.setFloors(house.floors.map((f) => ({ id: f.id, name: f.name, z: f.z, cut: f.cut, height: f.height })));
       const own: ReadFile = this.source?.readFile ?? (async (p) => { throw new Error(`no file ${p}`); });
       // "library:<path>" is home-studio's model library, served next to the app
       const readFile: ReadFile = async (p) => {
@@ -157,11 +160,26 @@ export class Editor {
         if (!r.ok) throw new Error(`no library file ${p}`);
         return new Uint8Array(await r.arrayBuffer());
       };
-      const built = await this.builder.build(house, readFile);
-      this.vp.setFloors(house.floors.map((f) => ({ id: f.id, name: f.name, z: f.z, cut: f.cut, height: f.height })));
-      if (built.changed && built.engine === 'preview') this.vp.replaceFloors(built.nodes, built.changed);
-      else this.vp.setModel(built.nodes);
-      this.engine = `${built.engine === 'build' ? 'build' : 'preview model'} · ${Math.round(built.ms)} ms`;
+      const t0 = performance.now();
+      let built: Built;
+      try {
+        built = await this.builder.build(house, readFile);
+      } catch (e) {
+        // the house file reads but doesn't build: keep showing the last model
+        this.error = `the model can't be built: ${(e as Error).message}`;
+        this.emit('status');
+        return;
+      }
+      const t1 = performance.now();
+      if (!this.vp.applyRoots(built.roots)) {
+        // the view lost track of what the builder sent: ask for every floor again
+        this.builder.reset();
+        this.again = true;
+        return;
+      }
+      const changed = built.roots.filter((r) => r.node).length;
+      this.engine = `build${built.engine === 'worker' ? '' : ' (page)'} · ${Math.round(built.ms)} ms · ${changed}/${built.roots.length} floors · ${Math.round(performance.now() - t1)} ms`;
+      this.lastBuild = { ms: built.ms, total: performance.now() - t0, show: performance.now() - t1, changed: built.roots.filter((r) => r.node).map((r) => r.key), engine: built.engine };
       this.drawSelection();
       this.emit('model');
       this.emit('status');
@@ -199,6 +217,7 @@ export class Editor {
       const hit = this.doc.findItem(uid) ?? (uid.includes('/') ? this.doc.findItem(uid.split('/')[0]) : null);
       if (hit) return { kind: 'item', path: hit.path, uid: this.doc.findItem(uid) ? uid : uid.split('/')[0], label: String(hit.item?.name ?? hit.item?.type ?? hit.item?.entity ?? 'Item') };
     }
+    if (extras.wallPart) return point ? this.wallSelAt(String(extras.floor), point) : null;
     if (!extras.src) return null;
     const src = String(extras.src);
     let path: Path;
@@ -222,6 +241,24 @@ export class Editor {
     if (/\.stairs\[\d+\]$/.test(src)) return { kind: 'stair', path, src, label: 'Stairs' };
     if (/^site\.roofs?/.test(src)) return { kind: 'roof', path, src, label: 'Roof' };
     return { kind: 'entry', path, src, label: src };
+  }
+
+  /** The wall (or its opening) of a floor at a point of the model: for the walls' shared objects,
+   *  which hold every wall of a floor (house coordinates; the point is on or in the wall). */
+  wallSelAt(floor: string, point: [number, number, number]): Selection | null {
+    const hit = this.wallAtPoint(floor, point);
+    if (!hit) return null;
+    const src = hit.wall.src;
+    const op = this.openingAtPoint(src, this.doc!.get(this.doc!.pathOf(src)), point);
+    if (op >= 0) return this.openingSel(src, op);
+    return { kind: 'wall', path: this.doc!.pathOf(src), src, label: `Wall ${src}` };
+  }
+
+  /** The wall of a floor (by id) nearest a point of the model, and how far along it the point is. */
+  wallAtPoint(floor: string, point: [number, number, number]): { wall: WallLine; t: number } | null {
+    const fi = (this.raw.floors ?? []).findIndex((f: any) => String(f?.id) === floor);
+    if (fi < 0) return null;
+    return wallUnder([point[0], point[1]], floorWalls(this.raw, fi));
   }
 
   openingSel(wallSrc: string, index: number): Selection {
@@ -274,7 +311,7 @@ export class Editor {
       const fi = this.floorOfSrc(s.src);
       const wl = floorWalls(this.raw, fi).find((w) => w.src === s.src);
       const f = this.house?.floors[fi];
-      if (wl && f) return this.overlay.set('selection', prismEdges(wallPoly(wl.from, wl.to, wl.thickness), f.z, f.z + f.height));
+      if (wl && f) return this.overlay.set('selection', prismEdges(wallPoly(wl.from, wl.to, wl.thickness), f.z, f.z + (this.vp.mode === 'outside' || this.vp.wholeWalls ? f.height : Math.min(f.cut, f.height))));
     }
     this.overlay.set('selection', null);
   }

@@ -6,7 +6,7 @@ import * as THREE from 'three';
 import type { Editor } from './editor.ts';
 import {
   addOpening, addRoom, addWall, floorSetting, floorWalls, itemPlace, itemSize, moveItem, moveOpening, moveWall, moveWallEnd,
-  openingAt, setFinish, setItemMaterial, setRoomFloor, wallLine,
+  openingAt, setFinish, setItemMaterial, setRoomFloor,
 } from './edits.ts';
 import { ACCENT, DRAW, marker, polyline, prismEdges, wallPoly } from './overlay.ts';
 import { dist, faceSide, project, r3, snapAxis, snapGrid, snapPoint, snapToWalls, wallAt, type P, type Snapped, type WallLine } from './snap.ts';
@@ -259,10 +259,12 @@ export class WallTool extends Tool {
 
 /** The wall under the pointer and how far along it (t, metres from `from`). */
 function wallHit(ed: Editor, ev: PointerEvent | MouseEvent, walls: WallLine[]): { wall: WallLine; t: number } | null {
-  const hit = ed.vp.pick(ev, (x) => typeof x.src === 'string' && /\.walls\[\d+\]$/.test(x.src));
+  // the walls' objects hold every wall of the floor: the wall is the one where the pointer hit them
+  const hit = ed.vp.pick(ev, (x) => !!x.wallPart && x.role !== 'window');
   if (hit) {
-    const w = walls.find((x) => x.src === hit.extras.src);
-    if (w) return { wall: w, t: project([hit.point[0], hit.point[1]], w).t };
+    const w = ed.wallAtPoint(String(hit.extras.floor), hit.point);
+    const own = w && walls.find((x) => x.src === w.wall.src);
+    if (own) return { wall: own, t: project([hit.point[0], hit.point[1]], own).t };
   }
   const p = ed.vp.floorPoint(ev);
   if (!p) return null;
@@ -484,18 +486,22 @@ export class PaintTool extends Tool {
   click(ev: PointerEvent): void {
     const hit = this.vp.pick(ev);
     if (!hit) return;
+    const doc = this.ed.doc!;
+    // a wall's face (its objects, or a window in it: the wall round the window)
+    if (hit.extras.wallPart) {
+      const w = this.ed.wallAtPoint(String(hit.extras.floor), hit.point);
+      if (!w) return;
+      const raw = doc.get(doc.pathOf(w.wall.src));
+      const side = faceSide([hit.point[0], hit.point[1]], w.wall);
+      if (ev.altKey) return this.take((raw as any)?.finish?.[side] ?? (raw as any)?.material ?? 'wall');
+      this.ed.edit((d) => setFinish(d, w.wall.src, side, this.material));
+      this.ed.select(this.ed.selectionFrom({ src: w.wall.src }));
+      this.ed.toast(`${w.wall.src}: finish ${side} = ${this.material}`);
+      return;
+    }
     const sel = this.ed.selectionFrom(hit.extras);
     if (!sel) return;
-    const doc = this.ed.doc!;
-    if (sel.kind === 'wall' && sel.src) {
-      const raw = doc.get(sel.path);
-      const line = wallLine(raw);
-      if (!line) return;
-      const side = faceSide([hit.point[0], hit.point[1]], { from: line[0], to: line[1] });
-      if (ev.altKey) return this.take((raw as any)?.finish?.[side] ?? (raw as any)?.material ?? 'wall');
-      this.ed.edit((d) => setFinish(d, sel.src!, side, this.material));
-      this.ed.toast(`${sel.src}: finish ${side} = ${this.material}`);
-    } else if (sel.kind === 'room' && sel.src) {
+    if (sel.kind === 'room' && sel.src) {
       if (ev.altKey) return this.take(String((doc.get(sel.path) as any)?.floor ?? 'wood_floor'));
       this.ed.edit((d) => setRoomFloor(d, sel.src!, this.material));
     } else if (sel.kind === 'item' && sel.uid) {

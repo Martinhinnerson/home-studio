@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test';
-import { faceSide, project, snapAxis, snapGrid, snapPoint, snapToWalls, wallAt, type WallLine } from '../src/app/snap.ts';
+import { faceSide, project, snapAxis, snapGrid, snapPoint, snapToWalls, wallAt, wallUnder, type WallLine } from '../src/app/snap.ts';
 
 const walls: WallLine[] = [
   { src: 'g.walls[0]', index: 0, from: [0, 0], to: [10, 0], thickness: 0.3, outer: true },
@@ -54,4 +54,12 @@ describe('snapping', () => {
     expect(faceSide([3.9, 2], walls[2])).toBe('w');
     expect(faceSide([1, 0.5], { from: [0, 0], to: [2, 2] })).toBe('right');
   });
+});
+
+test('wallUnder: at a junction the wall that runs past the point wins', () => {
+  const long = { src: 'a', index: 0, from: [6.5, 2.1] as [number, number], to: [6.5, 4.2] as [number, number], thickness: 0.1, outer: false };
+  const stub = { src: 'b', index: 1, from: [6.6, 3.2] as [number, number], to: [6.7, 3.2] as [number, number], thickness: 0.1, outer: false };
+  expect(wallUnder([6.5500001, 3.17], [long, stub])?.wall.src).toBe('a');
+  expect(wallUnder([6.65, 3.25], [long, stub])?.wall.src).toBe('b');
+  expect(wallUnder([8, 3], [long, stub])).toBeNull();
 });

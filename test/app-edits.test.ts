@@ -2,7 +2,6 @@ import { describe, expect, test } from 'bun:test';
 import { HouseDocument } from '../src/app/document.ts';
 import { addOpening, addRoom, addWall, floorWalls, moveOpening, moveWall, moveWallEnd, openingAt, setFinish, setRoomFloor, turnItem, moveItem } from '../src/app/edits.ts';
 import { History } from '../src/app/history.ts';
-import { previewBuild } from '../src/app/preview-build.ts';
 
 const TEXT = `# a test house
 house: Test
@@ -112,19 +111,5 @@ describe('edits', () => {
     expect(h.undo(after)).toBe(before);
     expect(h.redo(before)).toBe(after);
     expect(h.canRedo).toBe(false);
-  });
-  test('the preview model rebuilds only changed floors', () => {
-    const d = doc();
-    const cache = new Map();
-    const a = previewBuild(d.house(), cache);
-    expect(a[0].extras).toMatchObject({ floor: 'ground' });
-    const walls = a[0].children!.filter((c) => c.extras?.role === 'walls');
-    expect(walls.length).toBe(3);
-    expect(a[0].children!.some((c) => c.extras?.role === 'wall_upper' && c.extras?.upper === 1)).toBe(true);
-    const b = previewBuild(d.house(), cache);
-    expect(b[0]).toBe(a[0]);
-    setFinish(d, 'ground.walls[0]', 'n', '#112233');
-    const c = previewBuild(d.house(), cache);
-    expect(c[0]).not.toBe(a[0]);
   });
 });

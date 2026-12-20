@@ -1,18 +1,17 @@
 // The editor's viewport: a three.js renderer with an orbit camera (the floor view and the outside
 // view) and an orthographic camera from above (the plan, with a metre grid). The model sits under
-// a root turned -90° about x, so everything under it is in house coordinates (z up). Walls are cut
-// at the floor's `cut` height like a plan: objects above the cut (extras upper) are hidden and a
-// clipping plane cuts wall objects the builder didn't split. Renders on demand.
+// a root turned -90° about x, so everything under it is in house coordinates (z up). The builder
+// cuts the walls at each floor's `cut` (the parts above it carry extras upper), so the floor views
+// only hide those parts (updateVisibility). Renders on demand.
 
 import * as THREE from 'three';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
-import type { SceneNode } from '../geom/scene.ts';
-import { MaterialCache, dispose, pickInfo, toThree } from './three-scene.ts';
+import { MaterialCache, dispose, floorOf, pickInfo, toThree } from './three-scene.ts';
+import type { WireNode, WireRoot } from './wire.ts';
 
 export type ViewMode = 'floor' | 'plan' | 'outside';
+const HOUSE_ROLES = new Set(['walls', 'wall_upper', 'floor', 'stairs']);
 export interface FloorInfo { id: string; name: string; z: number; cut: number; height: number }
-
-const WALL_ROLES = new Set(['walls', 'wall_upper', 'facade', 'window', 'door', 'trim']);
 
 export class Viewport {
   readonly renderer: THREE.WebGLRenderer;
@@ -28,9 +27,9 @@ export class Viewport {
   wholeWalls = false;
   showGrid = false;
   private model = new THREE.Group();
+  private roots = new Map<string, { obj: THREE.Object3D; hash: string }>();
   private mats = new MaterialCache();
-  private wallMats = new MaterialCache();
-  private clip = new THREE.Plane(new THREE.Vector3(0, -1, 0), 1e6);
+  private plate = new THREE.MeshBasicMaterial({ visible: false });
   private grid: THREE.Group | null = null;
   private dirty = true;
   private raycaster = new THREE.Raycaster();
@@ -40,7 +39,6 @@ export class Viewport {
   constructor(readonly el: HTMLElement) {
     this.renderer = new THREE.WebGLRenderer({ antialias: true, preserveDrawingBuffer: true });
     this.renderer.setPixelRatio(Math.min(2, window.devicePixelRatio || 1));
-    this.renderer.localClippingEnabled = true;
     this.renderer.shadowMap.enabled = true;
     this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
     el.appendChild(this.renderer.domElement);
@@ -118,41 +116,42 @@ export class Viewport {
     this.ortho.updateProjectionMatrix();
   }
 
-  /** Show a newly built model (one root per floor plus the site). */
-  setModel(nodes: SceneNode[]): void {
-    for (const c of [...this.model.children]) {
-      this.model.remove(c);
-      dispose(c);
+  /** Show a build: each floor root that came with its model replaces the one shown; the others stay.
+   *  False when a root came without its model and the one shown isn't the same build (the caller then
+   *  asks for every root again). */
+  applyRoots(roots: WireRoot[]): boolean {
+    for (const r of roots) if (!r.node && this.roots.get(r.key)?.hash !== r.hash) return false;
+    const next = new Map(roots.map((r) => [r.key, r]));
+    for (const [k, v] of [...this.roots]) {
+      if (next.get(k) && !next.get(k)!.node) continue;
+      this.model.remove(v.obj);
+      dispose(v.obj);
+      this.roots.delete(k);
     }
-    for (const n of nodes) this.model.add(this.convert(n));
+    for (const r of roots) {
+      if (!r.node) continue;
+      const obj = this.convert(r.node);
+      this.roots.set(r.key, { obj, hash: r.hash });
+      this.model.add(obj);
+    }
+    this.mats.prune(this.model.children);
     this.updateVisibility();
     if (!this.framed) {
       this.framed = true;
       this.frame();
     }
+    return true;
   }
 
-  /** Replace the roots of some floors only (the floors that changed). */
-  replaceFloors(nodes: SceneNode[], changed: Set<string>): void {
-    const keep = new Map<string, THREE.Object3D>();
-    for (const c of this.model.children) {
-      const key = c.userData.floor !== undefined ? String(c.userData.floor) : 'site';
-      if (!changed.has(key)) keep.set(key, c);
+  /** Take every floor root away (a new house is opened). */
+  clearModel(): void {
+    for (const v of this.roots.values()) {
+      this.model.remove(v.obj);
+      dispose(v.obj);
     }
-    for (const c of [...this.model.children]) {
-      this.model.remove(c);
-      const key = c.userData.floor !== undefined ? String(c.userData.floor) : 'site';
-      if (!keep.has(key)) dispose(c);
-    }
-    for (const n of nodes) {
-      const key = n.extras?.floor !== undefined ? String(n.extras.floor) : 'site';
-      this.model.add(keep.get(key) ?? this.convert(n));
-    }
-    this.updateVisibility();
-    if (!this.framed) {
-      this.framed = true;
-      this.frame();
-    }
+    this.roots.clear();
+    this.mats.prune([]);
+    this.requestRender();
   }
 
   /** Frame the next model shown (a newly opened house). */
@@ -160,28 +159,23 @@ export class Viewport {
     this.framed = false;
   }
 
-  private convert(n: SceneNode): THREE.Object3D {
-    const obj = toThree(n, this.mats);
-    // wall objects get their own materials, which carry the cut's clipping plane
-    obj.traverse((o) => {
-      const m = o as THREE.Mesh;
-      if (!m.isMesh || !WALL_ROLES.has(String(o.userData.role))) return;
-      const list = (Array.isArray(m.material) ? m.material : [m.material]).map((x) => this.clipped(x as THREE.MeshStandardMaterial));
-      m.material = Array.isArray(m.material) ? list : list[0];
-    });
-    return obj;
+  /** The geometries and materials held (for checking that rebuilds don't leak). */
+  memory(): { geometries: number; materials: number; roots: number } {
+    let geometries = 0;
+    this.model.traverse((o) => { if ((o as THREE.Mesh).isMesh) geometries++; });
+    return { geometries, materials: this.mats.size, roots: this.roots.size };
   }
 
-  private clipCache = new Map<THREE.Material, THREE.MeshStandardMaterial>();
-  private clipped(m: THREE.MeshStandardMaterial): THREE.MeshStandardMaterial {
-    let c = this.clipCache.get(m);
-    if (!c) {
-      c = m.clone();
-      c.clippingPlanes = [this.clip];
-      c.userData = m.userData;
-      this.clipCache.set(m, c);
-    }
-    return c;
+  private convert(n: WireNode): THREE.Object3D {
+    const obj = toThree(n, this.mats);
+    // a room's plate (the card lights it while someone is in the room): not drawn, but it picks the room
+    obj.traverse((o) => {
+      if (o.userData.room === undefined || !(o as THREE.Mesh).isMesh) return;
+      const m = o as THREE.Mesh;
+      m.material = this.plate;
+      m.castShadow = m.receiveShadow = false;
+    });
+    return obj;
   }
 
   setFloors(floors: FloorInfo[]): void {
@@ -210,24 +204,36 @@ export class Viewport {
     return this.floors[this.floor]?.z ?? 0;
   }
 
-  /** The cut, whole walls, which floors show, the grid. */
+  /** What shows, as the Home Assistant card shows it. The builder has split the walls at the cut:
+   *  the parts above it (extras upper) are hidden in the floor views and shown with whole walls; the
+   *  floors above the one looked at are hidden; a floor's exterior (roofs, gables) and the outer
+   *  walls' upper parts (shell) show only from outside, where outer doors stand at full height (stretch). */
   updateVisibility(): void {
-    const f = this.floors[this.floor];
     const outside = this.mode === 'outside';
-    const whole = this.wholeWalls || outside;
-    this.clip.constant = whole || !f ? 1e6 : f.z + f.cut + 0.003;   // just above the cap, which the builder puts at the cut
     const index = new Map(this.floors.map((x, i) => [x.id, i]));
+    const below = this.floorZ() >= -0.01;
     for (const root of this.model.children) {
       const fid = root.userData.floor;
-      const i = fid !== undefined ? index.get(String(fid)) ?? 0 : -1;
-      root.visible = outside || fid === undefined || i <= this.floor;
-      root.traverse((o) => {
-        if (o === root) return;
+      const i = fid !== undefined ? index.get(String(fid)) ?? -1 : -1;
+      const own = i === this.floor;
+      root.visible = outside || i <= this.floor;
+      const whole = !outside && this.wholeWalls && own;
+      const walk = (o: THREE.Object3D, ext: boolean) => {
         const x = o.userData;
-        if (x.exterior) o.visible = outside;
-        else if (x.upper) o.visible = whole || (x.upper === 2);
-        else if (x.role === 'ground_item' || x.role === 'ground') o.visible = outside || this.floorZ() >= -0.01;   // not over a basement
-      });
+        if (x.exterior !== undefined) {
+          o.visible = outside;
+          for (const c of o.children) walk(c, true);
+          return;
+        }
+        if (!ext) {
+          if (x.upper) o.visible = outside ? !!x.shell : whole && !x.ceiling;
+          else if (x.room !== undefined) o.visible = !outside;
+          else if (x.role === 'ground_item' || x.role === 'ground') o.visible = outside || below;   // not over a basement
+        }
+        if (x.stretch) o.scale.z = outside || whole ? Number(x.stretch) : 1;
+        for (const c of o.children) walk(c, ext);
+      };
+      for (const c of root.children) walk(c, false);
     }
     this.updateGrid();
     this.requestRender();
@@ -258,21 +264,19 @@ export class Viewport {
     this.root.add(g);
   }
 
-  /** The bounding box of the house (floors, not the garden), in house coordinates. */
+  /** The bounding box of the house (its walls and floors, not the garden, roofs or things outside), in house coordinates. */
   modelBox(): THREE.Box3 {
     const box = new THREE.Box3();
     this.root.updateMatrixWorld(true);
     const inv = new THREE.Matrix4().copy(this.root.matrixWorld).invert();
-    for (const r of this.model.children) {
-      if (r.userData.floor === undefined) continue;
-      r.traverse((o) => {
-        const m = o as THREE.Mesh;
-        if (!m.isMesh || o.userData.exterior) return;
-        m.geometry.computeBoundingBox();
-        const b = m.geometry.boundingBox!.clone().applyMatrix4(m.matrixWorld).applyMatrix4(inv);
-        box.union(b);
-      });
-    }
+    const add = (m: THREE.Mesh) => {
+      if (!m.geometry.boundingBox) m.geometry.computeBoundingBox();
+      box.union(m.geometry.boundingBox!.clone().applyMatrix4(m.matrixWorld).applyMatrix4(inv));
+    };
+    const meshes: THREE.Mesh[] = [];
+    for (const r of this.model.children) if (r.userData.floor !== undefined) r.traverse((o) => { if ((o as THREE.Mesh).isMesh) meshes.push(o as THREE.Mesh); });
+    for (const m of meshes) if (HOUSE_ROLES.has(String(m.userData.role)) || m.userData.room !== undefined) add(m);
+    if (box.isEmpty()) for (const m of meshes) if (m.userData.role !== 'ground' && m.userData.role !== 'ground_item') add(m);
     if (box.isEmpty()) box.set(new THREE.Vector3(-5, -5, 0), new THREE.Vector3(5, 5, 3));
     return box;
   }
@@ -315,16 +319,19 @@ export class Viewport {
     return hit ? [hit.x, -hit.z] : null;
   }
 
-  /** The nearest visible object under the pointer that has src or uid, with the hit point (house coordinates). */
+  /** The nearest visible object under the pointer that tells what it is (src or uid, or a wall's or
+   *  window's shared object: extras.wallPart), with the hit point (house coordinates). In the floor
+   *  views only the floor looked at (and the garden) can be picked. */
   pick(ev: { clientX: number; clientY: number }, filter?: (x: Record<string, any>) => boolean): { obj: THREE.Object3D; extras: Record<string, any>; point: [number, number, number] } | null {
     this.raycaster.setFromCamera(this.ndc(ev), this.camera);
     const hits = this.raycaster.intersectObjects(this.model.children, true);
-    const clipY = this.clip.constant;
+    const fid = this.floors[this.floor]?.id;
     for (const h of hits) {
       if (!visible(h.object)) continue;
-      if (WALL_ROLES.has(String(h.object.userData.role)) && h.point.y > clipY + 1e-3) continue;
       const info = pickInfo(h.object);
-      if (!info || (filter && !filter(info.extras))) continue;
+      if (!info) continue;
+      if (this.mode !== 'outside' && info.extras.role !== 'ground_item' && floorOf(info.obj) !== fid) continue;
+      if (filter && !filter(info.extras)) continue;
       return { ...info, point: [h.point.x, -h.point.z, h.point.y] };
     }
     return null;

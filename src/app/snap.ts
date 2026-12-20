@@ -54,6 +54,26 @@ export function wallAt(p: P, walls: WallLine[], tol = 0.15): { wall: WallLine; t
   return best;
 }
 
+/** The wall a point of the model lies on or in (a hit on the walls' shared objects): the one whose
+ *  body is nearest, counting how far the point is outside it across and along the wall, so that at
+ *  a junction the wall that runs on past the point wins over one that ends there. */
+export function wallUnder(p: P, walls: WallLine[], tol = 0.2): { wall: WallLine; t: number } | null {
+  let best: { wall: WallLine; t: number } | null = null;
+  let bestErr = Infinity;
+  for (const w of walls) {
+    const { t, d, len } = project(p, w);
+    const across = Math.max(0, Math.abs(d) - w.thickness / 2);
+    const along = Math.max(0, -t, t - len);
+    if (across > tol || along > w.thickness / 2 + tol) continue;
+    const err = across + along;
+    if (err < bestErr - 1e-9) {
+      bestErr = err;
+      best = { wall: w, t };
+    }
+  }
+  return best;
+}
+
 /** Snap a point for drawing walls and rooms: wall ends first, then wall faces and centre lines,
  *  then the grid. `exclude` leaves out the wall being dragged. */
 export function snapPoint(p: P, walls: WallLine[], opts: { grid: number; tol: number; exclude?: string }): Snapped {
