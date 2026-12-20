@@ -77,12 +77,14 @@ async function workerScript(): Promise<string> {
 }
 
 /** Local, isolated editor for tests and previews. Only serve explicitly selected examples. */
-export function serveEditor(houses: () => Map<string, string>, port = 0, dev = false, tasksDir?: string) {
+/** dev: development features (the task list, fresh bundles). hmr: push reloads to open pages when source
+ *  files change; off for a server people work in while agents edit the code (`bun run studio`). */
+export function serveEditor(houses: () => Map<string, string>, port = 0, dev = false, tasksDir?: string, hmr = dev) {
   let worker: Promise<string> | null = null;
   return Bun.serve({
     hostname: process.env.HOME_STUDIO_HOST ?? '127.0.0.1',
     port,
-    development: dev,
+    development: dev ? { hmr } : false,
     routes: {
       '/': index,
       '/api/examples': () => Response.json([...houses().keys()]),
@@ -109,7 +111,9 @@ if (import.meta.main) {
   const houses = () => houseFolders(EXAMPLES, extra);
   for (const e of extra) if (!hasHouse(resolve(e))) console.warn(`no house.yaml in ${e}: left out`);
   const dev = process.env.NODE_ENV !== 'production';
-  const server = serveEditor(houses, PORT, dev);
+  const hmr = process.env.HOME_STUDIO_HMR !== '0';
+  const server = serveEditor(houses, PORT, dev, undefined, hmr);
+  if (dev && !hmr) console.log('live reload off: reload the page yourself to see code changes');
   console.log(`home-studio editor: ${server.url}`);
   for (const [n, d] of houses()) console.log(`  ${server.url}?example=${encodeURIComponent(n)}   ${d}`);
 }

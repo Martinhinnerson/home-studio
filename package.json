@@ -13,6 +13,7 @@
     "build": "bun src/cli/main.ts build",
     "check": "bun src/cli/main.ts check",
     "dev": "bun --hot src/app/server.ts",
+    "studio": "HOME_STUDIO_HMR=0 PORT=${PORT:-5180} bun src/app/server.ts",
     "test": "bun test",
     "test:browser": "bun test/browser/editor.ts",
     "typecheck": "bun --bun tsc --noEmit"

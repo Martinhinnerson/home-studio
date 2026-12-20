@@ -27,6 +27,13 @@ try {
     await page.fill('#task-title', `Wall drag snaps wrong (${view})`);
     await page.fill('#task-body', 'Dragging the south wall jumps 5 cm.');
     await page.click('#tasks-drawer .chip:text("bug")');
+    // a reload in the middle of writing (the dev server reloads on source changes) keeps the draft
+    await page.reload();
+    await page.waitForFunction(() => (window as any).studio?.ed.ready);
+    await page.waitForSelector('#tasks-drawer:not(.hidden)');
+    assert.equal(await page.inputValue('#task-title'), `Wall drag snaps wrong (${view})`);
+    assert.equal(await page.inputValue('#task-body'), 'Dragging the south wall jumps 5 cm.');
+    assert.equal(await page.getAttribute('#tasks-drawer .chip:text("bug")', 'aria-pressed'), 'true');
     assert.equal(await page.isChecked('#task-shot'), true);
     assert.equal(await page.isChecked('#task-ctx'), true);
     await page.focus('#task-title');

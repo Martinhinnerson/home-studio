@@ -157,7 +157,7 @@ async function mount(): Promise<void> {
         title: title.value, body: body.value, labels: chips.filter((c) => c.classList.contains('on')).map((c) => c.textContent),
         ...(ctxBox.checked ? { context: captureContext() } : {}), ...(screenshot ? { screenshot } : {}),
       } });
-      title.value = ''; body.value = ''; say(`Added #${created.id}.`);
+      title.value = ''; body.value = ''; clearDraft(); say(`Added #${created.id}.`);
       await refresh();
     } catch (e) { say((e as Error).message, true); }
     finally { add.disabled = false; title.focus(); }
@@ -170,8 +170,39 @@ async function mount(): Promise<void> {
   };
   button.onclick = () => setOpen(drawer.classList.contains('hidden'));
   close.onclick = () => setOpen(false);
+
+  // The draft survives a page reload (the dev server reloads when source files change): title, details,
+  // labels and whether the drawer was open are kept in localStorage until the task is added.
+  const DRAFT = 'home-studio:task-draft';
+  const saveDraft = () => {
+    const d = { title: title.value, body: body.value, labels: chips.filter((c) => c.classList.contains('on')).map((c) => c.textContent),
+                open: !drawer.classList.contains('hidden') };
+    try {
+      if (d.title || d.body || d.labels.length || d.open) localStorage.setItem(DRAFT, JSON.stringify(d));
+      else localStorage.removeItem(DRAFT);
+    } catch { /* storage unavailable: nothing kept */ }
+  };
+  const clearDraft = () => { try { localStorage.removeItem(DRAFT); } catch { /* ignore */ } saveDraft(); };
+  title.addEventListener('input', saveDraft);
+  body.addEventListener('input', saveDraft);
+  for (const c of chips) c.addEventListener('click', saveDraft);
+  button.addEventListener('click', saveDraft);
+  close.addEventListener('click', saveDraft);
+  window.addEventListener('pagehide', saveDraft);
+  try {
+    const d = JSON.parse(localStorage.getItem(DRAFT) ?? 'null') as { title?: string; body?: string; labels?: string[]; open?: boolean } | null;
+    if (d) {
+      title.value = d.title ?? ''; body.value = d.body ?? '';
+      for (const c of chips) if (d.labels?.includes(c.textContent ?? '')) { c.classList.add('on'); c.setAttribute('aria-pressed', 'true'); }
+      if (d.open || d.title || d.body) {
+        setOpen(true);
+        title.value = d.title ?? ''; body.value = d.body ?? '';
+        if (d.title || d.body) say('Draft restored after a reload.');
+      }
+    }
+  } catch { /* a broken draft is ignored */ }
   filter.onchange = refresh;
-  document.addEventListener('keydown', (ev) => { if (ev.key === 'Escape' && !drawer.classList.contains('hidden')) { ev.stopPropagation(); setOpen(false); button.focus(); } }, true);
+  document.addEventListener('keydown', (ev) => { if (ev.key === 'Escape' && !drawer.classList.contains('hidden')) { ev.stopPropagation(); setOpen(false); saveDraft(); button.focus(); } }, true);
   // Typing in the drawer must not trigger the editor's single-key shortcuts.
   drawer.addEventListener('keydown', (ev) => { if (ev.key !== 'Escape') ev.stopPropagation(); });
 }
