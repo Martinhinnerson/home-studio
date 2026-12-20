@@ -1,0 +1,181 @@
+// Furniture from model files (a port of ha-house3d builder/house3d_builder/blender/library.py): the
+// Kenney Furniture Kit (CC0, library/kenney/), the model library (library/models/<id>/, `model:
+// lib:<id>`) or a house's own .glb files.
+//
+// A model is read once and its parts are joined; every face keeps a *role* from its material's name:
+// frame (wood), fabric (upholstery), soft (sheets, porcelain), metal, dark (dark metal), glass, plant
+// or lamp. Placing a model stretches it to the item's box (width × depth × height, centred on the
+// item, base at 0) and paints each role with a material of the house, so a Kenney sofa takes the
+// sofa's `material`, its legs the item's `frame`, and so on.
+//
+// At rot 0 a model's front faces north (+y), like the built-in shapes. Kenney models face -y as
+// read, so they are turned half round; a model of one's own says which way it faces with `facing:
+// n|s|e|w` (default s, the glTF convention).
+//
+// Where models are read from: through the build's ReadFile. Paths that start with "library:" are the
+// program's own library folder (library/kenney/<name>.glb, library/models/<id>/model.glb); every
+// other path is relative to the house file.
+
+import { Mesh, type V3 } from './mesh.ts';
+import type { Material, Materials } from './materials.ts';
+import type { Model, ReadFile } from '../io/contracts.ts';
+import { readGlb } from '../io/glb-read.ts';
+
+export const LIBRARY = 'library:';
+
+/** Kenney's material names -> roles */
+export const ROLE: Record<string, string> = {
+  wood: 'frame', woodDark: 'frame_dark',
+  carpet: 'fabric', carpetBlue: 'fabric', carpetDarker: 'fabric_dark', fur: 'fabric',
+  carpetWhite: 'soft', _defaultMat: 'soft',
+  metal: 'metal', metalLight: 'soft_metal', metalMedium: 'dark', metalDark: 'dark',
+  glass: 'glass', plant: 'plant', lamp: 'lamp',
+};
+
+/** what each role is painted with unless the item says otherwise */
+export const ROLE_DEFAULT: Record<string, string> = {
+  frame: 'oak', fabric: 'fabric', soft: 'bedding', metal: 'steel', soft_metal: 'white',
+  dark: 'black', glass: 'glass', plant: 'plant', lamp: 'porcelain',
+};
+
+/** A model library entry's metadata (library/models/<id>/model.json). */
+export interface ModelInfo {
+  id?: string;
+  name?: string;
+  size?: [number, number, number];
+  facing?: 'n' | 's' | 'e' | 'w';
+  roles?: Record<string, string>;              // material name -> role
+  default_materials?: Record<string, string>;  // role -> material
+  [k: string]: unknown;
+}
+
+/** A model as the builder uses it: its parts per role in a unit box (0..1 on every axis). */
+export interface Loaded {
+  unit: Mesh;                     // groups keyed by placeholder materials, one per role
+  roles: Map<Material, string>;
+  ext: V3;                        // its natural size (x, y, z), metres
+  info: ModelInfo | null;
+}
+
+/** Where a model is: a kit model by name, `lib:<id>`, or a .glb / .gltf path (relative to the house file). */
+export function pathOf(model: string): { glb: string; json: string | null; own: boolean } {
+  if (model.startsWith('lib:')) {
+    const id = model.slice(4);
+    return { glb: `${LIBRARY}models/${id}/model.glb`, json: `${LIBRARY}models/${id}/model.json`, own: true };
+  }
+  if (/\.(glb|gltf)$/i.test(model)) return { glb: model, json: null, own: true };
+  return { glb: `${LIBRARY}kenney/${model}.glb`, json: null, own: false };
+}
+
+const cache = new WeakMap<ReadFile, Map<string, Promise<Loaded>>>();
+
+export function roleOf(materialName: string, info: ModelInfo | null): string {
+  const name = materialName.split('.')[0] || '_defaultMat';
+  const own = info?.roles?.[materialName] ?? info?.roles?.[name];
+  if (own) return own;
+  return ROLE[name] ?? (name in ROLE_DEFAULT ? name : 'frame');
+}
+
+/** Read (once per ReadFile) and prepare a model. */
+export function load(model: string, readFile: ReadFile): Promise<Loaded> {
+  let per = cache.get(readFile);
+  if (!per) cache.set(readFile, (per = new Map()));
+  const hit = per.get(model);
+  if (hit) return hit;
+  const p = loadNow(model, readFile);
+  per.set(model, p);
+  p.catch(() => per!.delete(model));
+  return p;
+}
+
+async function loadNow(model: string, readFile: ReadFile): Promise<Loaded> {
+  const where = pathOf(model);
+  let bytes: Uint8Array;
+  try {
+    bytes = await readFile(where.glb);
+  } catch (e) {
+    throw new Error(`model file not found: ${where.glb} (${(e as Error).message ?? e})`);
+  }
+  let info: ModelInfo | null = null;
+  if (where.json) {
+    try {
+      info = JSON.parse(new TextDecoder().decode(await readFile(where.json))) as ModelInfo;
+    } catch {
+      info = null;                                    // model.json is optional
+    }
+  }
+  const m: Model = await readGlb(bytes, { name: where.glb });
+  return prepare(m, info, where.glb);
+}
+
+/** A read model -> its unit-box form (exported for tests and for models read some other way). */
+export function prepare(m: Model, info: ModelInfo | null = null, what = 'model'): Loaded {
+  const joined = new Mesh();
+  const roleMat = new Map<string, Material>();
+  const roles = new Map<Material, string>();
+  const placeholder = (role: string): Material => {
+    let p = roleMat.get(role);
+    if (!p) {
+      p = { key: 'role:' + role, name: role, color: '#ffffff', rough: 1, metal: 0, alpha: 1, extras: {} };
+      roleMat.set(role, p);
+      roles.set(p, role);
+    }
+    return p;
+  };
+  for (const n of m.nodes) joined.add(n.mesh, [0, 0, 0], 0, [1, 1, 1], (mat) => placeholder(roleOf(mat.name, info)));
+  const bb = joined.bounds();
+  if (!bb) throw new Error(`no mesh in model file ${what}`);
+  const ext: V3 = [bb.max[0] - bb.min[0], bb.max[1] - bb.min[1], bb.max[2] - bb.min[2]];
+  const unit = new Mesh();
+  // (v - lo) / ext: first move lo to the origin, then scale
+  const moved = new Mesh();
+  moved.add(joined, [-bb.min[0], -bb.min[1], -bb.min[2]]);
+  unit.add(moved, [0, 0, 0], 0, [1 / (ext[0] || 1), 1 / (ext[1] || 1), 1 / (ext[2] || 1)]);
+  return { unit, roles, ext, info };
+}
+
+export async function naturalSize(model: string, readFile: ReadFile): Promise<V3> {
+  const l = await load(model, readFile);
+  return l.info?.size ? (l.info.size.map(Number) as V3) : l.ext;
+}
+
+/** A darker (f < 1) copy of a material, for the second wood or fabric tone. */
+export function shade(m: Material, f: number): Material {
+  const c = m.color.replace('#', '');
+  const ch = (i: number) => Math.round(Math.min(255, parseInt(c.slice(i, i + 2), 16) * f)).toString(16).padStart(2, '0');
+  return { ...m, key: m.key + ' shade', name: m.name + ' shade', color: '#' + ch(0) + ch(2) + ch(4), extras: { ...m.extras } };
+}
+
+const shades = new WeakMap<Material, Material>();
+function shadeOnce(m: Material): Material {
+  let s = shades.get(m);
+  if (!s) shades.set(m, (s = shade(m, 0.72)));
+  return s;
+}
+
+/** Add a model to the mesh `out`, stretched to the box (item coordinates). paint: {role: material
+ *  id or "#rrggbb"}; missing roles use the model's default_materials, then ROLE_DEFAULT. */
+export function place(out: Mesh, l: Loaded, model: string, box: [number, number, number, number, number, number],
+  paint: Record<string, string>, facing: string | undefined, M: Materials): void {
+  const [x0, y0, x1, y1, z0, z1] = box;
+  const own = pathOf(model).own;
+  const face = facing ?? l.info?.facing ?? 's';
+  const turn = own ? ({ s: 180, n: 0, e: 90, w: -90 } as Record<string, number>)[face] ?? 180 : 180;
+  const mats = new Map<string, Material>();
+  const mat = (role: string): Material => {
+    let m = mats.get(role);
+    if (!m) {
+      if (role === 'frame_dark' || role === 'fabric_dark') m = shadeOnce(mat(role.slice(0, -5)));
+      else m = M.get(paint[role] ?? l.info?.default_materials?.[role] ?? ROLE_DEFAULT[role] ?? 'white');
+      mats.set(role, m);
+    }
+    return m;
+  };
+  const quarter = ((turn % 180) + 180) % 180 === 90;
+  const [sx, sy] = quarter ? [y1 - y0, x1 - x0] : [x1 - x0, y1 - y0];
+  const cx = (x0 + x1) / 2, cy = (y0 + y1) / 2;
+  // unit cube (0..1) -> centred -> stretched -> turned about its centre -> the box
+  const centred = new Mesh();
+  centred.add(l.unit, [-0.5, -0.5, 0]);
+  out.add(centred, [cx, cy, z0], turn, [sx, sy, z1 - z0], (p) => mat(l.roles.get(p) ?? 'frame'));
+}

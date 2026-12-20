@@ -1,0 +1,162 @@
+// Furniture from models: the Kenney kit, the model library (lib:<id> with model.json), a house's own
+// .glb (facing), `type: import` with place and drop, and the built-in shapes.
+
+import { describe, expect, test } from 'bun:test';
+import { existsSync } from 'node:fs';
+import { join } from 'node:path';
+import { Mesh } from '../src/geom/mesh.ts';
+import { Materials, type Material } from '../src/geom/materials.ts';
+import { buildThing, LIB, TYPES, type ThingContext } from '../src/geom/furniture.ts';
+import { roleOf } from '../src/geom/furniture-library.ts';
+import { writeGlb } from '../src/export/glb.ts';
+import type { House, Item } from '../src/core/spec.ts';
+import { boundsOf, ROOT } from './site-ref.ts';
+
+const mat = (name: string, color = '#808080'): Material => ({ key: 'm:' + name, name, color, rough: 0.5, metal: 0, alpha: 1, extras: {} });
+
+/** A model 2 × 1 × 0.5 m whose front (a thin "glass" plate) faces -y, the glTF way. */
+function frontModel(): Uint8Array {
+  const m = new Mesh();
+  m.box(-1, -0.5, 1, 0.5, 0, 0.5, mat('wood'));
+  m.box(-0.5, -0.6, 0.5, -0.5, 0.1, 0.4, mat('glass'));
+  return writeGlb([{ name: 'Thing', mesh: m }]);
+}
+
+function importModel(): Uint8Array {
+  const a = new Mesh(); a.box(0, 0, 1, 1, 0, 1, mat('sofa_fabric'));
+  const b = new Mesh(); b.box(0, 0, 0.5, 0.5, 0, 0.5, mat('oak'));
+  const c = new Mesh(); c.box(0, 0, 0.2, 0.2, 0, 0.2, mat('oak'));
+  return writeGlb([{ name: 'Sofa', mesh: a, loc: [2, 3, 0] }, { name: 'Table', mesh: b, loc: [5, 5, 0] }, { name: 'Speaker', mesh: c, loc: [0, 0, 1] }]);
+}
+
+const files: Record<string, Uint8Array> = {
+  'own/front.glb': frontModel(),
+  'library:models/test-cabinet/model.glb': frontModel(),
+  'library:models/test-cabinet/model.json': new TextEncoder().encode(JSON.stringify({ id: 'test-cabinet', size: [1.2, 0.5, 0.8], facing: 's', roles: { glass: 'fabric' }, default_materials: { frame: '#3355aa' } })),
+  'things.glb': importModel(),
+};
+const readFile = async (p: string) => {
+  if (files[p]) return files[p];
+  if (p.startsWith('library:')) return new Uint8Array(await Bun.file(join(ROOT, 'library', p.slice(8))).arrayBuffer());
+  throw new Error('no file ' + p);
+};
+
+const house = { defaults: { furniture: 'library' }, site: { grade: -0.3, roofs: [], outdoor: [] }, floors: [], materials: {} } as unknown as House;
+const ctx = (over: Partial<ThingContext> = {}): ThingContext => ({ house, floor: null, z: 2.7, zBase: 0, ground: false, mats: new Materials(), readFile, ...over });
+const item = (x: Partial<Item>): Item => ({ uid: 'ground:box:x', src: 'ground.furniture[0]', type: 'box', ...x });
+
+describe('the Kenney kit', () => {
+  test('is in library/kenney with its licence, one model per LIB type', () => {
+    expect(existsSync(join(ROOT, 'library/kenney/License.txt'))).toBe(true);
+    for (const [, [model]] of Object.entries(LIB)) {
+      const names = typeof model === 'string' ? [model] : [model(1.6, 2), model(0.9, 2)];
+      for (const n of names) expect(existsSync(join(ROOT, `library/kenney/${n}.glb`))).toBe(true);
+    }
+  });
+
+  test('a sofa is stretched to its size and painted by role', async () => {
+    const { nodes } = await buildThing(item({ type: 'sofa', at: [1, 2], size: [2.4, 0.95], material: '#112233', rot: 90 }), ctx());
+    const n = nodes[0];
+    expect(n.name).toBe('Sofa');
+    expect(n.extras).toEqual({ src: 'ground.furniture[0]', role: 'furniture', uid: 'ground:box:x' });
+    const bb = n.mesh!.bounds()!;
+    expect(bb.max[0] - bb.min[0]).toBeCloseTo(2.4, 5);
+    expect(bb.max[1] - bb.min[1]).toBeCloseTo(0.95, 5);
+    expect(bb.max[2] - bb.min[2]).toBeCloseTo(0.8, 5);
+    expect([...n.mesh!.groups.keys()].map((m) => m.key)).toContain('#112233');
+    const w = boundsOf(n);                                 // turned a quarter: the width runs north-south
+    expect(w.max[1] - w.min[1]).toBeCloseTo(2.4, 5);
+    expect(w.min[2]).toBeCloseTo(2.7, 5);
+  });
+
+  test('style simple keeps the built-in shape', async () => {
+    const { nodes } = await buildThing(item({ type: 'sofa', style: 'simple' }), ctx());
+    expect([...nodes[0].mesh!.groups.keys()].map((m) => m.key)).toContain('cushion');
+  });
+
+  test('material names give roles', () => {
+    expect(roleOf('carpet.001', null)).toBe('fabric');
+    expect(roleOf('woodDark', null)).toBe('frame_dark');
+    expect(roleOf('plant', null)).toBe('plant');
+    expect(roleOf('whatever', null)).toBe('frame');
+    expect(roleOf('glass', { roles: { glass: 'fabric' } })).toBe('fabric');
+  });
+});
+
+describe('models of the house and the library', () => {
+  test('an own .glb: facing s is turned so its front faces north', async () => {
+    const { nodes } = await buildThing(item({ model: 'own/front.glb', size: [2, 1, 0.5] }), ctx({ z: 0 }));
+    const glass = [...nodes[0].mesh!.groups.values()].find((g) => g.material.key === 'glass')!;
+    const ys = glass.pos.filter((_, i) => i % 3 === 1);
+    expect(Math.min(...ys)).toBeGreaterThan(0.3);          // the front plate is on the north side now
+    const { nodes: n2 } = await buildThing(item({ model: 'own/front.glb', size: [2, 1, 0.5], facing: 'n' }), ctx({ z: 0 }));
+    const g2 = [...n2[0].mesh!.groups.values()].find((g) => g.material.key === 'glass')!;
+    expect(Math.max(...g2.pos.filter((_, i) => i % 3 === 1))).toBeLessThan(-0.3);
+  });
+
+  test('lib:<id> takes model.json size, roles and default materials', async () => {
+    const { nodes } = await buildThing(item({ model: 'lib:test-cabinet', fabric: '#aa0000' }), ctx({ z: 0 }));
+    const bb = nodes[0].mesh!.bounds()!;
+    expect([bb.max[0] - bb.min[0], bb.max[1] - bb.min[1], bb.max[2] - bb.min[2]].map((v) => +v.toFixed(5))).toEqual([1.2, 0.5, 0.8]);
+    const keys = [...nodes[0].mesh!.groups.keys()].map((m) => m.key).sort();
+    expect(keys).toEqual(['#3355aa', '#aa0000']);          // wood -> frame (the model's default), glass -> fabric (the item's)
+  });
+
+  test('a missing model file says which', async () => {
+    await expect(buildThing(item({ model: 'nope.glb' }), ctx())).rejects.toThrow('nope.glb');
+  });
+
+  test('an unknown type says which', async () => {
+    await expect(buildThing(item({ type: 'spaceship' }), ctx())).rejects.toThrow("unknown furniture type 'spaceship'");
+  });
+});
+
+describe('type: import', () => {
+  test('every object as it is, with uids and src, place and drop', async () => {
+    const it = item({ uid: 'imp', src: 'ground.furniture[3]', type: 'import', model: 'things.glb', drop: ['Table'],
+      place: { Sofa: { move: [1, 0], rot: 90, entity: 'media_player.tv', kind: 'tv' } } });
+    const { nodes, exterior } = await buildThing(it, ctx({ z: 2.7 }));
+    expect(exterior).toBeUndefined();
+    expect(nodes.map((n) => n.name).sort()).toEqual(['Sofa', 'Speaker']);
+    const sofa = nodes.find((n) => n.name === 'Sofa')!;
+    expect(sofa.extras).toMatchObject({ src: 'ground.furniture[3] "Sofa"', uid: 'imp/sofa', entity_id: 'media_player.tv', kind: 'tv' });
+    const bb = boundsOf(sofa);
+    // the 1 × 1 box at (2..3, 3..4) turned about its middle (2.5, 3.5) and moved 1 m east
+    expect(bb.min.map((v) => +v.toFixed(5))).toEqual([3, 3, 2.7]);
+    expect(bb.max.map((v) => +v.toFixed(5))).toEqual([4, 4, 3.7]);
+    const sp = boundsOf(nodes.find((n) => n.name === 'Speaker')!);
+    expect(sp.min[2]).toBeCloseTo(3.7, 5);
+  });
+
+  test('a name that is not in the model is an error', async () => {
+    await expect(buildThing(item({ type: 'import', model: 'things.glb', drop: ['Bed'] }), ctx())).rejects.toThrow('no object "Bed"');
+  });
+
+  test('exterior: true goes to the outside view', async () => {
+    const r = await buildThing(item({ type: 'import', model: 'things.glb', exterior: true }), ctx());
+    expect(r.nodes).toEqual([]);
+    expect(r.exterior!.length).toBe(3);
+  });
+});
+
+describe('built-in shapes', () => {
+  test.each(Object.keys(TYPES))('%s builds', async (t) => {
+    const extra: Partial<Item> = t === 'parts' ? { parts: [{ box: [0, 0, 1, 1, 0, 1] }, { cyl: [0, 0, 0.2, 0, 1] }, { ball: [0, 0, 1, 0.3] }] }
+      : t === 'stones' ? { points: [[0, 0], [1, 1]] } : {};
+    const r = await buildThing(item({ type: t, style: 'simple', at: [1, 1], ...extra }), ctx({ ground: true }));
+    const n = [...r.nodes, ...(r.exterior ?? [])][0];
+    expect(n.mesh!.empty).toBe(false);
+    expect(n.extras!.role).toBe('ground_item');
+    for (const g of n.mesh!.groups.values()) for (const v of g.pos) expect(Number.isFinite(v)).toBe(true);
+  });
+
+  test('pergolas go to the outside view unless exterior: false', async () => {
+    expect((await buildThing(item({ type: 'pergola' }), ctx())).exterior!.length).toBe(1);
+    expect((await buildThing(item({ type: 'pergola', exterior: false }), ctx())).nodes.length).toBe(1);
+  });
+
+  test('a device passes its entity and data on', async () => {
+    const { nodes } = await buildThing(item({ type: 'washer', entity: 'binary_sensor.washer', remaining: 'sensor.left', other: 1 }), ctx());
+    expect(nodes[0].extras).toEqual({ src: 'ground.furniture[0]', role: 'furniture', uid: 'ground:box:x', entity_id: 'binary_sensor.washer', kind: 'running', remaining: 'sensor.left' });
+  });
+});

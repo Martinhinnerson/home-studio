@@ -1,0 +1,1803 @@
+{
+ "about": "The Kenney Furniture Kit (CC0) for the card's edit mode; written by scripts/furniture_catalog.py",
+ "groups": [
+  "Living room",
+  "Dining",
+  "Kitchen",
+  "Bedroom",
+  "Bathroom",
+  "Laundry",
+  "Office",
+  "Hall",
+  "Lighting",
+  "Decor"
+ ],
+ "roles": {
+  "frame": {
+   "name": "Oak",
+   "color": "#d2a878",
+   "rough": 0.6,
+   "metal": 0.0
+  },
+  "fabric": {
+   "name": "Fabric",
+   "color": "#7d8fa3",
+   "rough": 0.95,
+   "metal": 0.0
+  },
+  "soft": {
+   "name": "Bedding",
+   "color": "#f4f1ea",
+   "rough": 1.0,
+   "metal": 0.0
+  },
+  "metal": {
+   "name": "Steel",
+   "color": "#aab0b5",
+   "rough": 0.3,
+   "metal": 0.6
+  },
+  "soft_metal": {
+   "name": "White",
+   "color": "#f7f6f3",
+   "rough": 0.5,
+   "metal": 0.0
+  },
+  "dark": {
+   "name": "Black",
+   "color": "#1d1e21",
+   "rough": 0.4,
+   "metal": 0.0
+  },
+  "glass": {
+   "name": "Glass",
+   "color": "#bfe3f2",
+   "rough": 0.1,
+   "metal": 0.0,
+   "alpha": 0.3
+  },
+  "plant": {
+   "name": "Plant",
+   "color": "#5e9a5a",
+   "rough": 0.9,
+   "metal": 0.0
+  },
+  "lamp": {
+   "name": "Porcelain",
+   "color": "#fbfbfa",
+   "rough": 0.2,
+   "metal": 0.0
+  }
+ },
+ "kenney": {
+  "wood": "frame",
+  "woodDark": "frame_dark",
+  "carpet": "fabric",
+  "carpetBlue": "fabric",
+  "carpetDarker": "fabric_dark",
+  "fur": "fabric",
+  "carpetWhite": "soft",
+  "_defaultMat": "soft",
+  "metal": "metal",
+  "metalLight": "soft_metal",
+  "metalMedium": "dark",
+  "metalDark": "dark",
+  "glass": "glass",
+  "plant": "plant",
+  "lamp": "lamp"
+ },
+ "models": [
+  {
+   "name": "kenney:loungeSofa",
+   "label": "Sofa",
+   "group": "Living room",
+   "size": [
+    1.96,
+    0.82,
+    0.92
+   ],
+   "thumb": "thumbs/loungeSofa.webp",
+   "main": "fabric"
+  },
+  {
+   "name": "kenney:loungeSofaLong",
+   "label": "Sofa with chaise",
+   "group": "Living room",
+   "size": [
+    1.96,
+    1.64,
+    0.92
+   ],
+   "thumb": "thumbs/loungeSofaLong.webp",
+   "main": "fabric"
+  },
+  {
+   "name": "kenney:loungeSofaCorner",
+   "label": "Corner sofa",
+   "group": "Living room",
+   "size": [
+    1.96,
+    1.96,
+    0.92
+   ],
+   "thumb": "thumbs/loungeSofaCorner.webp",
+   "main": "fabric"
+  },
+  {
+   "name": "kenney:loungeSofaOttoman",
+   "label": "Footstool",
+   "group": "Living room",
+   "size": [
+    0.88,
+    0.9,
+    0.46
+   ],
+   "thumb": "thumbs/loungeSofaOttoman.webp",
+   "main": "fabric"
+  },
+  {
+   "name": "kenney:loungeDesignSofa",
+   "label": "Modern sofa",
+   "group": "Living room",
+   "size": [
+    2.2,
+    0.9,
+    0.8
+   ],
+   "thumb": "thumbs/loungeDesignSofa.webp",
+   "main": "fabric",
+   "paint": {
+    "fabric": {
+     "name": "Fabric",
+     "color": "#7d8fa3",
+     "rough": 0.95,
+     "metal": 0.0
+    },
+    "metal": {
+     "name": "Black",
+     "color": "#1d1e21",
+     "rough": 0.4,
+     "metal": 0.0
+    }
+   }
+  },
+  {
+   "name": "kenney:loungeDesignSofaCorner",
+   "label": "Modern corner sofa",
+   "group": "Living room",
+   "size": [
+    2.7,
+    2.7,
+    0.8
+   ],
+   "thumb": "thumbs/loungeDesignSofaCorner.webp",
+   "main": "fabric"
+  },
+  {
+   "name": "kenney:loungeDesignChair",
+   "label": "Modern armchair",
+   "group": "Living room",
+   "size": [
+    0.85,
+    0.85,
+    0.8
+   ],
+   "thumb": "thumbs/loungeDesignChair.webp",
+   "main": "fabric",
+   "paint": {
+    "fabric": {
+     "name": "Fabric warm",
+     "color": "#dfa94b",
+     "rough": 0.95,
+     "metal": 0.0
+    },
+    "metal": {
+     "name": "Black",
+     "color": "#1d1e21",
+     "rough": 0.4,
+     "metal": 0.0
+    }
+   }
+  },
+  {
+   "name": "kenney:loungeChair",
+   "label": "Armchair",
+   "group": "Living room",
+   "size": [
+    0.98,
+    0.82,
+    0.92
+   ],
+   "thumb": "thumbs/loungeChair.webp",
+   "main": "fabric"
+  },
+  {
+   "name": "kenney:loungeChairRelax",
+   "label": "Recliner",
+   "group": "Living room",
+   "size": [
+    0.98,
+    1.35,
+    1.26
+   ],
+   "thumb": "thumbs/loungeChairRelax.webp",
+   "main": "fabric"
+  },
+  {
+   "name": "kenney:tableCoffee",
+   "label": "Coffee table",
+   "group": "Living room",
+   "size": [
+    1.32,
+    0.8,
+    0.46
+   ],
+   "thumb": "thumbs/tableCoffee.webp",
+   "main": "frame"
+  },
+  {
+   "name": "kenney:tableCoffeeSquare",
+   "label": "Square coffee table",
+   "group": "Living room",
+   "size": [
+    0.8,
+    0.8,
+    0.46
+   ],
+   "thumb": "thumbs/tableCoffeeSquare.webp",
+   "main": "frame"
+  },
+  {
+   "name": "kenney:tableCoffeeGlass",
+   "label": "Glass coffee table",
+   "group": "Living room",
+   "size": [
+    1.32,
+    0.8,
+    0.46
+   ],
+   "thumb": "thumbs/tableCoffeeGlass.webp",
+   "main": "metal"
+  },
+  {
+   "name": "kenney:tableCoffeeGlassSquare",
+   "label": "Square glass coffee table",
+   "group": "Living room",
+   "size": [
+    0.8,
+    0.8,
+    0.46
+   ],
+   "thumb": "thumbs/tableCoffeeGlassSquare.webp",
+   "main": "metal"
+  },
+  {
+   "name": "kenney:sideTable",
+   "label": "Side table",
+   "group": "Living room",
+   "size": [
+    0.6,
+    0.45,
+    0.55
+   ],
+   "thumb": "thumbs/sideTable.webp",
+   "main": "frame"
+  },
+  {
+   "name": "kenney:sideTableDrawers",
+   "label": "Side table with drawers",
+   "group": "Living room",
+   "size": [
+    0.6,
+    0.45,
+    0.55
+   ],
+   "thumb": "thumbs/sideTableDrawers.webp",
+   "main": "frame"
+  },
+  {
+   "name": "kenney:cabinetTelevision",
+   "label": "TV bench",
+   "group": "Living room",
+   "size": [
+    1.6,
+    0.5,
+    0.62
+   ],
+   "thumb": "thumbs/cabinetTelevision.webp",
+   "main": "frame"
+  },
+  {
+   "name": "kenney:cabinetTelevisionDoors",
+   "label": "TV bench with doors",
+   "group": "Living room",
+   "size": [
+    1.6,
+    0.45,
+    0.6
+   ],
+   "thumb": "thumbs/cabinetTelevisionDoors.webp",
+   "main": "frame",
+   "paint": {
+    "frame": {
+     "name": "White",
+     "color": "#f7f6f3",
+     "rough": 0.5,
+     "metal": 0.0
+    },
+    "metal": {
+     "name": "Steel",
+     "color": "#aab0b5",
+     "rough": 0.3,
+     "metal": 0.6
+    }
+   }
+  },
+  {
+   "name": "kenney:televisionModern",
+   "label": "TV",
+   "group": "Living room",
+   "size": [
+    1.37,
+    0.26,
+    0.91
+   ],
+   "thumb": "thumbs/televisionModern.webp",
+   "main": "metal"
+  },
+  {
+   "name": "kenney:televisionVintage",
+   "label": "Old TV",
+   "group": "Living room",
+   "size": [
+    0.62,
+    0.4,
+    0.4
+   ],
+   "thumb": "thumbs/televisionVintage.webp",
+   "main": "frame"
+  },
+  {
+   "name": "kenney:televisionAntenna",
+   "label": "TV antenna",
+   "group": "Living room",
+   "size": [
+    0.4,
+    0.12,
+    0.15
+   ],
+   "thumb": "thumbs/televisionAntenna.webp",
+   "main": "frame",
+   "z": 0.6
+  },
+  {
+   "name": "kenney:speaker",
+   "label": "Floor speaker",
+   "group": "Living room",
+   "size": [
+    0.24,
+    0.24,
+    1.02
+   ],
+   "thumb": "thumbs/speaker.webp",
+   "main": "frame"
+  },
+  {
+   "name": "kenney:speakerSmall",
+   "label": "Speaker",
+   "group": "Living room",
+   "size": [
+    0.18,
+    0.16,
+    0.36
+   ],
+   "thumb": "thumbs/speakerSmall.webp",
+   "main": "frame"
+  },
+  {
+   "name": "kenney:radio",
+   "label": "Radio",
+   "group": "Living room",
+   "size": [
+    0.41,
+    0.13,
+    0.3
+   ],
+   "thumb": "thumbs/radio.webp",
+   "main": "frame",
+   "z": 0.74
+  },
+  {
+   "name": "kenney:bookcaseOpen",
+   "label": "Bookcase",
+   "group": "Living room",
+   "size": [
+    0.8,
+    0.5,
+    1.76
+   ],
+   "thumb": "thumbs/bookcaseOpen.webp",
+   "main": "frame"
+  },
+  {
+   "name": "kenney:bookcaseOpenLow",
+   "label": "Low bookcase",
+   "group": "Living room",
+   "size": [
+    0.8,
+    0.5,
+    0.8
+   ],
+   "thumb": "thumbs/bookcaseOpenLow.webp",
+   "main": "frame"
+  },
+  {
+   "name": "kenney:bookcaseClosed",
+   "label": "Cabinet",
+   "group": "Living room",
+   "size": [
+    0.8,
+    0.5,
+    1.7
+   ],
+   "thumb": "thumbs/bookcaseClosed.webp",
+   "main": "frame"
+  },
+  {
+   "name": "kenney:bookcaseClosedWide",
+   "label": "Wide cabinet",
+   "group": "Living room",
+   "size": [
+    1.6,
+    0.5,
+    1.58
+   ],
+   "thumb": "thumbs/bookcaseClosedWide.webp",
+   "main": "frame"
+  },
+  {
+   "name": "kenney:table",
+   "label": "Dining table",
+   "group": "Dining",
+   "size": [
+    1.6,
+    0.9,
+    0.74
+   ],
+   "thumb": "thumbs/table.webp",
+   "main": "frame",
+   "paint": {
+    "frame": {
+     "name": "Oak",
+     "color": "#d2a878",
+     "rough": 0.6,
+     "metal": 0.0
+    }
+   }
+  },
+  {
+   "name": "kenney:tableCloth",
+   "label": "Table with tablecloth",
+   "group": "Dining",
+   "size": [
+    1.6,
+    0.9,
+    0.74
+   ],
+   "thumb": "thumbs/tableCloth.webp",
+   "main": "fabric"
+  },
+  {
+   "name": "kenney:tableCross",
+   "label": "Trestle table",
+   "group": "Dining",
+   "size": [
+    1.6,
+    0.85,
+    0.74
+   ],
+   "thumb": "thumbs/tableCross.webp",
+   "main": "frame"
+  },
+  {
+   "name": "kenney:tableCrossCloth",
+   "label": "Trestle table with tablecloth",
+   "group": "Dining",
+   "size": [
+    1.6,
+    0.85,
+    0.74
+   ],
+   "thumb": "thumbs/tableCrossCloth.webp",
+   "main": "fabric"
+  },
+  {
+   "name": "kenney:tableGlass",
+   "label": "Glass table",
+   "group": "Dining",
+   "size": [
+    1.6,
+    0.9,
+    0.74
+   ],
+   "thumb": "thumbs/tableGlass.webp",
+   "main": "metal"
+  },
+  {
+   "name": "kenney:tableRound",
+   "label": "Round table",
+   "group": "Dining",
+   "size": [
+    1.2,
+    1.38,
+    0.74
+   ],
+   "thumb": "thumbs/tableRound.webp",
+   "main": "frame"
+  },
+  {
+   "name": "kenney:chair",
+   "label": "Chair",
+   "group": "Dining",
+   "size": [
+    0.4,
+    0.4,
+    0.94
+   ],
+   "thumb": "thumbs/chair.webp",
+   "main": "frame"
+  },
+  {
+   "name": "kenney:chairCushion",
+   "label": "Chair with cushion",
+   "group": "Dining",
+   "size": [
+    0.4,
+    0.4,
+    0.92
+   ],
+   "thumb": "thumbs/chairCushion.webp",
+   "main": "fabric"
+  },
+  {
+   "name": "kenney:chairRounded",
+   "label": "Round-back chair",
+   "group": "Dining",
+   "size": [
+    0.4,
+    0.4,
+    0.91
+   ],
+   "thumb": "thumbs/chairRounded.webp",
+   "main": "frame"
+  },
+  {
+   "name": "kenney:chairModernCushion",
+   "label": "Modern chair",
+   "group": "Dining",
+   "size": [
+    0.44,
+    0.46,
+    0.88
+   ],
+   "thumb": "thumbs/chairModernCushion.webp",
+   "main": "fabric",
+   "paint": {
+    "fabric": {
+     "name": "Grey",
+     "color": "#8a8f94",
+     "rough": 0.6,
+     "metal": 0.0
+    },
+    "metal": {
+     "name": "Black",
+     "color": "#1d1e21",
+     "rough": 0.4,
+     "metal": 0.0
+    }
+   }
+  },
+  {
+   "name": "kenney:chairModernFrameCushion",
+   "label": "Modern frame chair",
+   "group": "Dining",
+   "size": [
+    0.4,
+    0.4,
+    0.92
+   ],
+   "thumb": "thumbs/chairModernFrameCushion.webp",
+   "main": "fabric"
+  },
+  {
+   "name": "kenney:bench",
+   "label": "Bench",
+   "group": "Dining",
+   "size": [
+    0.8,
+    0.4,
+    0.94
+   ],
+   "thumb": "thumbs/bench.webp",
+   "main": "frame"
+  },
+  {
+   "name": "kenney:benchCushion",
+   "label": "Bench with cushion",
+   "group": "Dining",
+   "size": [
+    0.8,
+    0.4,
+    0.92
+   ],
+   "thumb": "thumbs/benchCushion.webp",
+   "main": "fabric"
+  },
+  {
+   "name": "kenney:stoolBar",
+   "label": "Bar stool",
+   "group": "Dining",
+   "size": [
+    0.4,
+    0.38,
+    0.72
+   ],
+   "thumb": "thumbs/stoolBar.webp",
+   "main": "fabric"
+  },
+  {
+   "name": "kenney:stoolBarSquare",
+   "label": "Square bar stool",
+   "group": "Dining",
+   "size": [
+    0.36,
+    0.35,
+    0.72
+   ],
+   "thumb": "thumbs/stoolBarSquare.webp",
+   "main": "fabric"
+  },
+  {
+   "name": "kenney:kitchenCabinet",
+   "label": "Base cabinet",
+   "group": "Kitchen",
+   "size": [
+    0.6,
+    0.6,
+    0.9
+   ],
+   "thumb": "thumbs/kitchenCabinet.webp",
+   "main": "frame"
+  },
+  {
+   "name": "kenney:kitchenCabinetDrawer",
+   "label": "Drawer cabinet",
+   "group": "Kitchen",
+   "size": [
+    0.6,
+    0.6,
+    0.9
+   ],
+   "thumb": "thumbs/kitchenCabinetDrawer.webp",
+   "main": "frame"
+  },
+  {
+   "name": "kenney:kitchenCabinetCornerInner",
+   "label": "Corner cabinet",
+   "group": "Kitchen",
+   "size": [
+    0.64,
+    0.61,
+    0.9
+   ],
+   "thumb": "thumbs/kitchenCabinetCornerInner.webp",
+   "main": "frame"
+  },
+  {
+   "name": "kenney:kitchenCabinetCornerRound",
+   "label": "Round corner cabinet",
+   "group": "Kitchen",
+   "size": [
+    0.63,
+    0.6,
+    0.9
+   ],
+   "thumb": "thumbs/kitchenCabinetCornerRound.webp",
+   "main": "frame"
+  },
+  {
+   "name": "kenney:kitchenSink",
+   "label": "Kitchen sink",
+   "group": "Kitchen",
+   "size": [
+    0.6,
+    0.6,
+    0.98
+   ],
+   "thumb": "thumbs/kitchenSink.webp",
+   "main": "frame"
+  },
+  {
+   "name": "kenney:kitchenStove",
+   "label": "Stove",
+   "group": "Kitchen",
+   "size": [
+    0.6,
+    0.6,
+    0.9
+   ],
+   "thumb": "thumbs/kitchenStove.webp",
+   "main": "frame"
+  },
+  {
+   "name": "kenney:kitchenStoveElectric",
+   "label": "Electric stove",
+   "group": "Kitchen",
+   "size": [
+    0.6,
+    0.6,
+    0.9
+   ],
+   "thumb": "thumbs/kitchenStoveElectric.webp",
+   "main": "frame"
+  },
+  {
+   "name": "kenney:kitchenBar",
+   "label": "Kitchen bar",
+   "group": "Kitchen",
+   "size": [
+    0.6,
+    0.28,
+    0.84
+   ],
+   "thumb": "thumbs/kitchenBar.webp",
+   "main": "frame"
+  },
+  {
+   "name": "kenney:kitchenBarEnd",
+   "label": "Kitchen bar end",
+   "group": "Kitchen",
+   "size": [
+    0.14,
+    0.28,
+    0.84
+   ],
+   "thumb": "thumbs/kitchenBarEnd.webp",
+   "main": "frame"
+  },
+  {
+   "name": "kenney:kitchenCabinetUpper",
+   "label": "Wall cabinet",
+   "group": "Kitchen",
+   "size": [
+    0.6,
+    0.29,
+    0.78
+   ],
+   "thumb": "thumbs/kitchenCabinetUpper.webp",
+   "main": "frame",
+   "z": 1.45
+  },
+  {
+   "name": "kenney:kitchenCabinetUpperDouble",
+   "label": "Double wall cabinet",
+   "group": "Kitchen",
+   "size": [
+    0.6,
+    0.29,
+    0.78
+   ],
+   "thumb": "thumbs/kitchenCabinetUpperDouble.webp",
+   "main": "frame",
+   "z": 1.45
+  },
+  {
+   "name": "kenney:kitchenCabinetUpperLow",
+   "label": "Low wall cabinet",
+   "group": "Kitchen",
+   "size": [
+    0.6,
+    0.29,
+    0.39
+   ],
+   "thumb": "thumbs/kitchenCabinetUpperLow.webp",
+   "main": "frame",
+   "z": 1.85
+  },
+  {
+   "name": "kenney:kitchenCabinetUpperCorner",
+   "label": "Corner wall cabinet",
+   "group": "Kitchen",
+   "size": [
+    0.3,
+    0.28,
+    0.78
+   ],
+   "thumb": "thumbs/kitchenCabinetUpperCorner.webp",
+   "main": "frame",
+   "z": 1.45
+  },
+  {
+   "name": "kenney:hoodModern",
+   "label": "Cooker hood",
+   "group": "Kitchen",
+   "size": [
+    0.6,
+    0.38,
+    0.8
+   ],
+   "thumb": "thumbs/hoodModern.webp",
+   "main": "soft",
+   "z": 1.5
+  },
+  {
+   "name": "kenney:hoodLarge",
+   "label": "Large cooker hood",
+   "group": "Kitchen",
+   "size": [
+    0.6,
+    0.38,
+    0.74
+   ],
+   "thumb": "thumbs/hoodLarge.webp",
+   "main": "soft",
+   "z": 1.5
+  },
+  {
+   "name": "kenney:kitchenFridge",
+   "label": "Fridge",
+   "group": "Kitchen",
+   "size": [
+    0.6,
+    0.62,
+    1.85
+   ],
+   "thumb": "thumbs/kitchenFridge.webp",
+   "main": "soft_metal"
+  },
+  {
+   "name": "kenney:kitchenFridgeLarge",
+   "label": "Large fridge",
+   "group": "Kitchen",
+   "size": [
+    0.6,
+    0.62,
+    1.85
+   ],
+   "thumb": "thumbs/kitchenFridgeLarge.webp",
+   "main": "soft_metal",
+   "paint": {
+    "soft_metal": {
+     "name": "White",
+     "color": "#f7f6f3",
+     "rough": 0.5,
+     "metal": 0.0
+    },
+    "dark": {
+     "name": "Grey",
+     "color": "#8a8f94",
+     "rough": 0.6,
+     "metal": 0.0
+    }
+   }
+  },
+  {
+   "name": "kenney:kitchenFridgeSmall",
+   "label": "Small fridge",
+   "group": "Kitchen",
+   "size": [
+    0.6,
+    0.6,
+    1.2
+   ],
+   "thumb": "thumbs/kitchenFridgeSmall.webp",
+   "main": "soft_metal"
+  },
+  {
+   "name": "kenney:kitchenFridgeBuiltIn",
+   "label": "Built-in fridge",
+   "group": "Kitchen",
+   "size": [
+    0.6,
+    0.62,
+    1.75
+   ],
+   "thumb": "thumbs/kitchenFridgeBuiltIn.webp",
+   "main": "frame"
+  },
+  {
+   "name": "kenney:kitchenMicrowave",
+   "label": "Microwave",
+   "group": "Kitchen",
+   "size": [
+    0.49,
+    0.39,
+    0.31
+   ],
+   "thumb": "thumbs/kitchenMicrowave.webp",
+   "main": "soft",
+   "z": 0.9
+  },
+  {
+   "name": "kenney:kitchenCoffeeMachine",
+   "label": "Coffee machine",
+   "group": "Kitchen",
+   "size": [
+    0.28,
+    0.36,
+    0.27
+   ],
+   "thumb": "thumbs/kitchenCoffeeMachine.webp",
+   "main": "soft",
+   "z": 0.9
+  },
+  {
+   "name": "kenney:kitchenBlender",
+   "label": "Blender",
+   "group": "Kitchen",
+   "size": [
+    0.2,
+    0.16,
+    0.34
+   ],
+   "thumb": "thumbs/kitchenBlender.webp",
+   "main": "metal",
+   "z": 0.9
+  },
+  {
+   "name": "kenney:toaster",
+   "label": "Toaster",
+   "group": "Kitchen",
+   "size": [
+    0.28,
+    0.15,
+    0.19
+   ],
+   "thumb": "thumbs/toaster.webp",
+   "main": "metal",
+   "z": 0.9
+  },
+  {
+   "name": "kenney:trashcan",
+   "label": "Bin",
+   "group": "Kitchen",
+   "size": [
+    0.33,
+    0.37,
+    0.68
+   ],
+   "thumb": "thumbs/trashcan.webp",
+   "main": "metal"
+  },
+  {
+   "name": "kenney:bedDouble",
+   "label": "Double bed",
+   "group": "Bedroom",
+   "size": [
+    1.6,
+    2.05,
+    0.75
+   ],
+   "thumb": "thumbs/bedDouble.webp",
+   "main": "frame",
+   "paint": {
+    "frame": {
+     "name": "Oak",
+     "color": "#d2a878",
+     "rough": 0.6,
+     "metal": 0.0
+    },
+    "fabric": {
+     "name": "Fabric light",
+     "color": "#e9dfcd",
+     "rough": 1.0,
+     "metal": 0.0
+    },
+    "soft": {
+     "name": "Bedding",
+     "color": "#f4f1ea",
+     "rough": 1.0,
+     "metal": 0.0
+    },
+    "metal": {
+     "name": "Steel",
+     "color": "#aab0b5",
+     "rough": 0.3,
+     "metal": 0.6
+    }
+   }
+  },
+  {
+   "name": "kenney:bedSingle",
+   "label": "Single bed",
+   "group": "Bedroom",
+   "size": [
+    0.9,
+    2.05,
+    0.75
+   ],
+   "thumb": "thumbs/bedSingle.webp",
+   "main": "frame",
+   "paint": {
+    "frame": {
+     "name": "Oak",
+     "color": "#d2a878",
+     "rough": 0.6,
+     "metal": 0.0
+    },
+    "fabric": {
+     "name": "Fabric light",
+     "color": "#e9dfcd",
+     "rough": 1.0,
+     "metal": 0.0
+    },
+    "soft": {
+     "name": "Bedding",
+     "color": "#f4f1ea",
+     "rough": 1.0,
+     "metal": 0.0
+    },
+    "metal": {
+     "name": "Steel",
+     "color": "#aab0b5",
+     "rough": 0.3,
+     "metal": 0.6
+    }
+   }
+  },
+  {
+   "name": "kenney:bedBunk",
+   "label": "Bunk bed",
+   "group": "Bedroom",
+   "size": [
+    0.9,
+    2.0,
+    1.6
+   ],
+   "thumb": "thumbs/bedBunk.webp",
+   "main": "fabric"
+  },
+  {
+   "name": "kenney:cabinetBed",
+   "label": "Bedside cabinet",
+   "group": "Bedroom",
+   "size": [
+    0.53,
+    0.43,
+    0.47
+   ],
+   "thumb": "thumbs/cabinetBed.webp",
+   "main": "frame"
+  },
+  {
+   "name": "kenney:cabinetBedDrawer",
+   "label": "Bedside drawers",
+   "group": "Bedroom",
+   "size": [
+    0.53,
+    0.43,
+    0.53
+   ],
+   "thumb": "thumbs/cabinetBedDrawer.webp",
+   "main": "frame"
+  },
+  {
+   "name": "kenney:cabinetBedDrawerTable",
+   "label": "Bedside table",
+   "group": "Bedroom",
+   "size": [
+    0.53,
+    0.43,
+    0.53
+   ],
+   "thumb": "thumbs/cabinetBedDrawerTable.webp",
+   "main": "frame"
+  },
+  {
+   "name": "kenney:bookcaseClosedDoors",
+   "label": "Wardrobe",
+   "group": "Bedroom",
+   "size": [
+    1.2,
+    0.6,
+    2.2
+   ],
+   "thumb": "thumbs/bookcaseClosedDoors.webp",
+   "main": "frame",
+   "paint": {
+    "frame": {
+     "name": "White",
+     "color": "#f7f6f3",
+     "rough": 0.5,
+     "metal": 0.0
+    },
+    "metal": {
+     "name": "Steel",
+     "color": "#aab0b5",
+     "rough": 0.3,
+     "metal": 0.6
+    }
+   }
+  },
+  {
+   "name": "kenney:bathtub",
+   "label": "Bathtub",
+   "group": "Bathroom",
+   "size": [
+    1.7,
+    0.75,
+    0.55
+   ],
+   "thumb": "thumbs/bathtub.webp",
+   "main": "soft",
+   "paint": {
+    "soft": {
+     "name": "Porcelain",
+     "color": "#fbfbfa",
+     "rough": 0.2,
+     "metal": 0.0
+    },
+    "soft_metal": {
+     "name": "Porcelain",
+     "color": "#fbfbfa",
+     "rough": 0.2,
+     "metal": 0.0
+    },
+    "dark": {
+     "name": "Steel",
+     "color": "#aab0b5",
+     "rough": 0.3,
+     "metal": 0.6
+    }
+   }
+  },
+  {
+   "name": "kenney:shower",
+   "label": "Shower",
+   "group": "Bathroom",
+   "size": [
+    0.9,
+    0.9,
+    2.1
+   ],
+   "thumb": "thumbs/shower.webp",
+   "main": "soft"
+  },
+  {
+   "name": "kenney:showerRound",
+   "label": "Round shower",
+   "group": "Bathroom",
+   "size": [
+    0.9,
+    0.9,
+    2.1
+   ],
+   "thumb": "thumbs/showerRound.webp",
+   "main": "soft"
+  },
+  {
+   "name": "kenney:toilet",
+   "label": "Toilet",
+   "group": "Bathroom",
+   "size": [
+    0.38,
+    0.62,
+    0.8
+   ],
+   "thumb": "thumbs/toilet.webp",
+   "main": "soft",
+   "paint": {
+    "soft": {
+     "name": "Porcelain",
+     "color": "#fbfbfa",
+     "rough": 0.2,
+     "metal": 0.0
+    },
+    "soft_metal": {
+     "name": "Porcelain",
+     "color": "#fbfbfa",
+     "rough": 0.2,
+     "metal": 0.0
+    },
+    "dark": {
+     "name": "Steel",
+     "color": "#aab0b5",
+     "rough": 0.3,
+     "metal": 0.6
+    }
+   }
+  },
+  {
+   "name": "kenney:toiletSquare",
+   "label": "Square toilet",
+   "group": "Bathroom",
+   "size": [
+    0.38,
+    0.52,
+    0.8
+   ],
+   "thumb": "thumbs/toiletSquare.webp",
+   "main": "soft"
+  },
+  {
+   "name": "kenney:bathroomSink",
+   "label": "Washbasin",
+   "group": "Bathroom",
+   "size": [
+    0.6,
+    0.45,
+    0.9
+   ],
+   "thumb": "thumbs/bathroomSink.webp",
+   "main": "soft",
+   "paint": {
+    "soft": {
+     "name": "Porcelain",
+     "color": "#fbfbfa",
+     "rough": 0.2,
+     "metal": 0.0
+    },
+    "soft_metal": {
+     "name": "Porcelain",
+     "color": "#fbfbfa",
+     "rough": 0.2,
+     "metal": 0.0
+    }
+   }
+  },
+  {
+   "name": "kenney:bathroomSinkSquare",
+   "label": "Square washbasin",
+   "group": "Bathroom",
+   "size": [
+    0.55,
+    0.42,
+    0.9
+   ],
+   "thumb": "thumbs/bathroomSinkSquare.webp",
+   "main": "soft"
+  },
+  {
+   "name": "kenney:bathroomCabinetDrawer",
+   "label": "Washbasin with drawers",
+   "group": "Bathroom",
+   "size": [
+    0.65,
+    0.48,
+    0.71
+   ],
+   "thumb": "thumbs/bathroomCabinetDrawer.webp",
+   "main": "frame"
+  },
+  {
+   "name": "kenney:bathroomCabinet",
+   "label": "Mirror cabinet",
+   "group": "Bathroom",
+   "size": [
+    0.46,
+    0.26,
+    0.78
+   ],
+   "thumb": "thumbs/bathroomCabinet.webp",
+   "main": "frame",
+   "z": 1.3
+  },
+  {
+   "name": "kenney:bathroomMirror",
+   "label": "Mirror with shelf",
+   "group": "Bathroom",
+   "size": [
+    0.6,
+    0.29,
+    0.87
+   ],
+   "thumb": "thumbs/bathroomMirror.webp",
+   "main": "frame",
+   "z": 1.15
+  },
+  {
+   "name": "kenney:washer",
+   "label": "Washing machine",
+   "group": "Laundry",
+   "size": [
+    0.6,
+    0.6,
+    0.85
+   ],
+   "thumb": "thumbs/washer.webp",
+   "main": "soft_metal",
+   "paint": {
+    "soft_metal": {
+     "name": "White",
+     "color": "#f7f6f3",
+     "rough": 0.5,
+     "metal": 0.0
+    },
+    "soft": {
+     "name": "White",
+     "color": "#f7f6f3",
+     "rough": 0.5,
+     "metal": 0.0
+    },
+    "metal": {
+     "name": "Steel",
+     "color": "#aab0b5",
+     "rough": 0.3,
+     "metal": 0.6
+    }
+   }
+  },
+  {
+   "name": "kenney:dryer",
+   "label": "Dryer",
+   "group": "Laundry",
+   "size": [
+    0.6,
+    0.6,
+    0.85
+   ],
+   "thumb": "thumbs/dryer.webp",
+   "main": "soft_metal"
+  },
+  {
+   "name": "kenney:washerDryerStacked",
+   "label": "Washer and dryer",
+   "group": "Laundry",
+   "size": [
+    0.6,
+    0.6,
+    1.7
+   ],
+   "thumb": "thumbs/washerDryerStacked.webp",
+   "main": "soft"
+  },
+  {
+   "name": "kenney:desk",
+   "label": "Desk",
+   "group": "Office",
+   "size": [
+    1.4,
+    0.7,
+    0.74
+   ],
+   "thumb": "thumbs/desk.webp",
+   "main": "frame",
+   "paint": {
+    "frame": {
+     "name": "White",
+     "color": "#f7f6f3",
+     "rough": 0.5,
+     "metal": 0.0
+    },
+    "metal": {
+     "name": "Black",
+     "color": "#1d1e21",
+     "rough": 0.4,
+     "metal": 0.0
+    }
+   }
+  },
+  {
+   "name": "kenney:deskCorner",
+   "label": "Corner desk",
+   "group": "Office",
+   "size": [
+    1.6,
+    1.6,
+    0.74
+   ],
+   "thumb": "thumbs/deskCorner.webp",
+   "main": "frame"
+  },
+  {
+   "name": "kenney:chairDesk",
+   "label": "Office chair",
+   "group": "Office",
+   "size": [
+    0.57,
+    0.53,
+    1.03
+   ],
+   "thumb": "thumbs/chairDesk.webp",
+   "main": "fabric"
+  },
+  {
+   "name": "kenney:computerScreen",
+   "label": "Computer screen",
+   "group": "Office",
+   "size": [
+    0.59,
+    0.16,
+    0.44
+   ],
+   "thumb": "thumbs/computerScreen.webp",
+   "main": "metal",
+   "z": 0.74
+  },
+  {
+   "name": "kenney:computerKeyboard",
+   "label": "Keyboard",
+   "group": "Office",
+   "size": [
+    0.42,
+    0.18,
+    0.04
+   ],
+   "thumb": "thumbs/computerKeyboard.webp",
+   "main": "frame",
+   "z": 0.74
+  },
+  {
+   "name": "kenney:computerMouse",
+   "label": "Computer mouse",
+   "group": "Office",
+   "size": [
+    0.06,
+    0.11,
+    0.03
+   ],
+   "thumb": "thumbs/computerMouse.webp",
+   "main": "frame",
+   "z": 0.74
+  },
+  {
+   "name": "kenney:laptop",
+   "label": "Laptop",
+   "group": "Office",
+   "size": [
+    0.34,
+    0.31,
+    0.21
+   ],
+   "thumb": "thumbs/laptop.webp",
+   "main": "metal",
+   "z": 0.74
+  },
+  {
+   "name": "kenney:coatRack",
+   "label": "Hat shelf with hooks",
+   "group": "Hall",
+   "size": [
+    0.9,
+    0.27,
+    0.56
+   ],
+   "thumb": "thumbs/coatRack.webp",
+   "main": "frame",
+   "z": 1.6
+  },
+  {
+   "name": "kenney:coatRackStanding",
+   "label": "Coat stand",
+   "group": "Hall",
+   "size": [
+    0.55,
+    0.55,
+    1.75
+   ],
+   "thumb": "thumbs/coatRackStanding.webp",
+   "main": "frame"
+  },
+  {
+   "name": "kenney:benchCushionLow",
+   "label": "Low bench",
+   "group": "Hall",
+   "size": [
+    0.84,
+    0.44,
+    0.4
+   ],
+   "thumb": "thumbs/benchCushionLow.webp",
+   "main": "fabric"
+  },
+  {
+   "name": "kenney:rugDoormat",
+   "label": "Doormat",
+   "group": "Hall",
+   "size": [
+    0.64,
+    0.36,
+    0.01
+   ],
+   "thumb": "thumbs/rugDoormat.webp",
+   "main": "frame"
+  },
+  {
+   "name": "kenney:cardboardBoxClosed",
+   "label": "Box",
+   "group": "Hall",
+   "size": [
+    0.32,
+    0.32,
+    0.42
+   ],
+   "thumb": "thumbs/cardboardBoxClosed.webp",
+   "main": "frame"
+  },
+  {
+   "name": "kenney:cardboardBoxOpen",
+   "label": "Open box",
+   "group": "Hall",
+   "size": [
+    0.56,
+    0.32,
+    0.42
+   ],
+   "thumb": "thumbs/cardboardBoxOpen.webp",
+   "main": "frame"
+  },
+  {
+   "name": "kenney:lampRoundFloor",
+   "label": "Floor lamp",
+   "group": "Lighting",
+   "size": [
+    0.3,
+    0.35,
+    1.72
+   ],
+   "thumb": "thumbs/lampRoundFloor.webp",
+   "main": "metal"
+  },
+  {
+   "name": "kenney:lampSquareFloor",
+   "label": "Square floor lamp",
+   "group": "Lighting",
+   "size": [
+    0.24,
+    0.24,
+    1.72
+   ],
+   "thumb": "thumbs/lampSquareFloor.webp",
+   "main": "metal"
+  },
+  {
+   "name": "kenney:lampRoundTable",
+   "label": "Table lamp",
+   "group": "Lighting",
+   "size": [
+    0.24,
+    0.28,
+    0.5
+   ],
+   "thumb": "thumbs/lampRoundTable.webp",
+   "main": "metal",
+   "z": 0.74
+  },
+  {
+   "name": "kenney:lampSquareTable",
+   "label": "Square table lamp",
+   "group": "Lighting",
+   "size": [
+    0.19,
+    0.19,
+    0.46
+   ],
+   "thumb": "thumbs/lampSquareTable.webp",
+   "main": "metal",
+   "z": 0.74
+  },
+  {
+   "name": "kenney:lampSquareCeiling",
+   "label": "Ceiling lamp",
+   "group": "Lighting",
+   "size": [
+    0.24,
+    0.24,
+    0.46
+   ],
+   "thumb": "thumbs/lampSquareCeiling.webp",
+   "main": "metal",
+   "z": 1.9
+  },
+  {
+   "name": "kenney:lampWall",
+   "label": "Wall lamp",
+   "group": "Lighting",
+   "size": [
+    0.45,
+    0.3,
+    0.19
+   ],
+   "thumb": "thumbs/lampWall.webp",
+   "main": "metal",
+   "z": 1.6
+  },
+  {
+   "name": "kenney:ceilingFan",
+   "label": "Ceiling fan",
+   "group": "Lighting",
+   "size": [
+    1.14,
+    1.31,
+    0.33
+   ],
+   "thumb": "thumbs/ceilingFan.webp",
+   "main": "frame",
+   "z": 2.1
+  },
+  {
+   "name": "kenney:pottedPlant",
+   "label": "Potted plant",
+   "group": "Decor",
+   "size": [
+    0.38,
+    0.38,
+    0.74
+   ],
+   "thumb": "thumbs/pottedPlant.webp",
+   "main": "plant",
+   "paint": {
+    "plant": {
+     "name": "Plant",
+     "color": "#5e9a5a",
+     "rough": 0.9,
+     "metal": 0.0
+    },
+    "frame": {
+     "name": "Pot",
+     "color": "#c9805a",
+     "rough": 0.9,
+     "metal": 0.0
+    }
+   }
+  },
+  {
+   "name": "kenney:plantSmall1",
+   "label": "Small plant",
+   "group": "Decor",
+   "size": [
+    0.19,
+    0.19,
+    0.28
+   ],
+   "thumb": "thumbs/plantSmall1.webp",
+   "main": "frame"
+  },
+  {
+   "name": "kenney:plantSmall2",
+   "label": "Small cactus",
+   "group": "Decor",
+   "size": [
+    0.19,
+    0.19,
+    0.28
+   ],
+   "thumb": "thumbs/plantSmall2.webp",
+   "main": "frame"
+  },
+  {
+   "name": "kenney:plantSmall3",
+   "label": "Round cactus",
+   "group": "Decor",
+   "size": [
+    0.2,
+    0.17,
+    0.29
+   ],
+   "thumb": "thumbs/plantSmall3.webp",
+   "main": "frame"
+  },
+  {
+   "name": "kenney:rugRectangle",
+   "label": "Rug",
+   "group": "Decor",
+   "size": [
+    2.35,
+    1.38,
+    0.01
+   ],
+   "thumb": "thumbs/rugRectangle.webp",
+   "main": "fabric"
+  },
+  {
+   "name": "kenney:rugRounded",
+   "label": "Rounded rug",
+   "group": "Decor",
+   "size": [
+    2.35,
+    1.38,
+    0.01
+   ],
+   "thumb": "thumbs/rugRounded.webp",
+   "main": "fabric"
+  },
+  {
+   "name": "kenney:rugRound",
+   "label": "Round rug",
+   "group": "Decor",
+   "size": [
+    1.38,
+    1.38,
+    0.01
+   ],
+   "thumb": "thumbs/rugRound.webp",
+   "main": "fabric"
+  },
+  {
+   "name": "kenney:rugSquare",
+   "label": "Square rug",
+   "group": "Decor",
+   "size": [
+    1.36,
+    1.38,
+    0.01
+   ],
+   "thumb": "thumbs/rugSquare.webp",
+   "main": "fabric"
+  },
+  {
+   "name": "kenney:books",
+   "label": "Books",
+   "group": "Decor",
+   "size": [
+    0.3,
+    0.19,
+    0.21
+   ],
+   "thumb": "thumbs/books.webp",
+   "main": "soft",
+   "z": 0.74
+  },
+  {
+   "name": "kenney:pillow",
+   "label": "Pillow",
+   "group": "Decor",
+   "size": [
+    0.46,
+    0.18,
+    0.44
+   ],
+   "thumb": "thumbs/pillow.webp",
+   "main": "fabric"
+  },
+  {
+   "name": "kenney:pillowLong",
+   "label": "Long pillow",
+   "group": "Decor",
+   "size": [
+    0.77,
+    0.18,
+    0.44
+   ],
+   "thumb": "thumbs/pillowLong.webp",
+   "main": "fabric"
+  },
+  {
+   "name": "kenney:pillowBlue",
+   "label": "Cushion",
+   "group": "Decor",
+   "size": [
+    0.46,
+    0.13,
+    0.26
+   ],
+   "thumb": "thumbs/pillowBlue.webp",
+   "main": "fabric"
+  },
+  {
+   "name": "kenney:pillowBlueLong",
+   "label": "Long cushion",
+   "group": "Decor",
+   "size": [
+    1.03,
+    0.18,
+    0.44
+   ],
+   "thumb": "thumbs/pillowBlueLong.webp",
+   "main": "fabric"
+  },
+  {
+   "name": "kenney:bear",
+   "label": "Bear trophy",
+   "group": "Decor",
+   "size": [
+    0.47,
+    0.3,
+    0.54
+   ],
+   "thumb": "thumbs/bear.webp",
+   "main": "fabric",
+   "z": 1.5
+  }
+ ]
+}

@@ -1,0 +1,2554 @@
+{
+ "objects": [
+  {
+   "name": "Basement sofa",
+   "floor": "basement",
+   "exterior": false,
+   "extras": {
+    "src": "basement.furniture[1]",
+    "role": "furniture",
+    "uid": "basement:sofa:basement-sofa"
+   },
+   "min": [
+    2.1,
+    4.45,
+    -2.6
+   ],
+   "max": [
+    4.3,
+    5.35,
+    -1.8
+   ]
+  },
+  {
+   "name": "Bookcase",
+   "floor": "basement",
+   "exterior": false,
+   "extras": {
+    "src": "basement.furniture[2]",
+    "role": "furniture",
+    "uid": "basement:bookcase:bookcase"
+   },
+   "min": [
+    0.125,
+    0.7,
+    -2.6
+   ],
+   "max": [
+    0.475,
+    2.3,
+    -0.7
+   ]
+  },
+  {
+   "name": "Dryer",
+   "floor": "basement",
+   "exterior": false,
+   "extras": {
+    "src": "basement.devices[1]",
+    "role": "furniture",
+    "uid": "basement:washer:dryer",
+    "entity_id": "binary_sensor.dryer_running",
+    "kind": "running"
+   },
+   "min": [
+    1.9,
+    8.3,
+    -2.6
+   ],
+   "max": [
+    2.5,
+    8.9,
+    -1.75
+   ]
+  },
+  {
+   "name": "Fuse box",
+   "floor": "basement",
+   "exterior": false,
+   "extras": {
+    "src": "basement.devices[3]",
+    "role": "furniture",
+    "uid": "basement:box:fuse-box",
+    "entity_id": "sensor.house_power",
+    "kind": "meter"
+   },
+   "min": [
+    11.75,
+    8.2,
+    -1.6
+   ],
+   "max": [
+    11.85,
+    8.8,
+    -0.8
+   ]
+  },
+  {
+   "name": "Heat pump",
+   "floor": "basement",
+   "exterior": false,
+   "extras": {
+    "src": "basement.devices[2]",
+    "role": "furniture",
+    "uid": "basement:box:heat-pump",
+    "entity_id": "binary_sensor.heat_pump_heating",
+    "kind": "heatpump"
+   },
+   "min": [
+    11.1,
+    7.05,
+    -2.6
+   ],
+   "max": [
+    11.7,
+    7.75,
+    -0.8
+   ]
+  },
+  {
+   "name": "Lamp Basement hall",
+   "floor": "basement",
+   "exterior": false,
+   "extras": {
+    "src": "basement.lamps[2]",
+    "entity_id": "light.basement_hall",
+    "role": "lamp",
+    "uid": "basement:lamp:basement-hall"
+   },
+   "min": [
+    4.8,
+    7,
+    -0.28
+   ],
+   "max": [
+    5.2,
+    7.4,
+    -0.2
+   ]
+  },
+  {
+   "name": "Lamp Boiler room",
+   "floor": "basement",
+   "exterior": false,
+   "extras": {
+    "src": "basement.lamps[4]",
+    "entity_id": "light.boiler_room",
+    "role": "lamp",
+    "uid": "basement:lamp:boiler-room"
+   },
+   "min": [
+    9.3,
+    7,
+    -0.28
+   ],
+   "max": [
+    9.7,
+    7.4,
+    -0.2
+   ]
+  },
+  {
+   "name": "Lamp Hobby room",
+   "floor": "basement",
+   "exterior": false,
+   "extras": {
+    "src": "basement.lamps[0]",
+    "entity_id": "light.hobby_room",
+    "role": "lamp",
+    "uid": "basement:lamp:hobby-room"
+   },
+   "min": [
+    3.3,
+    2.5,
+    -0.28
+   ],
+   "max": [
+    3.7,
+    2.9,
+    -0.2
+   ]
+  },
+  {
+   "name": "Lamp Laundry",
+   "floor": "basement",
+   "exterior": false,
+   "extras": {
+    "src": "basement.lamps[1]",
+    "entity_id": "light.laundry",
+    "role": "lamp",
+    "uid": "basement:lamp:laundry"
+   },
+   "min": [
+    2,
+    7,
+    -0.28
+   ],
+   "max": [
+    2.4,
+    7.4,
+    -0.2
+   ]
+  },
+  {
+   "name": "Lamp Storage",
+   "floor": "basement",
+   "exterior": false,
+   "extras": {
+    "src": "basement.lamps[3]",
+    "entity_id": "light.storage",
+    "role": "lamp",
+    "uid": "basement:lamp:storage"
+   },
+   "min": [
+    9.2,
+    2.4,
+    -0.28
+   ],
+   "max": [
+    9.6,
+    2.8,
+    -0.2
+   ]
+  },
+  {
+   "name": "Laundry bench",
+   "floor": "basement",
+   "exterior": false,
+   "extras": {
+    "src": "basement.furniture[7]",
+    "role": "furniture",
+    "uid": "basement:box:laundry-bench"
+   },
+   "min": [
+    2.2,
+    8.3,
+    -2.6
+   ],
+   "max": [
+    3.8,
+    8.9,
+    -1.7
+   ]
+  },
+  {
+   "name": "Laundry sink",
+   "floor": "basement",
+   "exterior": false,
+   "extras": {
+    "src": "basement.furniture[6]",
+    "role": "furniture",
+    "uid": "basement:washbasin:laundry-sink"
+   },
+   "min": [
+    0.2,
+    8.375,
+    -2.6
+   ],
+   "max": [
+    0.8,
+    8.825,
+    -1.7
+   ]
+  },
+  {
+   "name": "Shelves 1",
+   "floor": "basement",
+   "exterior": false,
+   "extras": {
+    "src": "basement.furniture[3]",
+    "role": "furniture",
+    "uid": "basement:bookcase:shelves-1"
+   },
+   "min": [
+    7.1,
+    0.15,
+    -2.6
+   ],
+   "max": [
+    8.9,
+    0.55,
+    -0.6
+   ]
+  },
+  {
+   "name": "Shelves 2",
+   "floor": "basement",
+   "exterior": false,
+   "extras": {
+    "src": "basement.furniture[4]",
+    "role": "furniture",
+    "uid": "basement:bookcase:shelves-2"
+   },
+   "min": [
+    8.8,
+    5,
+    -2.6
+   ],
+   "max": [
+    10.4,
+    5.4,
+    -0.6
+   ]
+  },
+  {
+   "name": "Storage boxes",
+   "floor": "basement",
+   "exterior": false,
+   "extras": {
+    "src": "basement.furniture[5]",
+    "role": "furniture",
+    "uid": "basement:box:storage-boxes"
+   },
+   "min": [
+    9.1,
+    3.2,
+    -2.6
+   ],
+   "max": [
+    9.9,
+    3.8,
+    -2.1
+   ]
+  },
+  {
+   "name": "Table tennis",
+   "floor": "basement",
+   "exterior": false,
+   "extras": {
+    "src": "basement.furniture[0]",
+    "role": "furniture",
+    "uid": "basement:table:table-tennis"
+   },
+   "min": [
+    1.83,
+    1.84,
+    -2.6
+   ],
+   "max": [
+    4.57,
+    3.36,
+    -1.84
+   ]
+  },
+  {
+   "name": "Washer",
+   "floor": "basement",
+   "exterior": false,
+   "extras": {
+    "src": "basement.devices[0]",
+    "role": "furniture",
+    "uid": "basement:washer:washer",
+    "entity_id": "binary_sensor.washer_running",
+    "kind": "running"
+   },
+   "min": [
+    1.2,
+    8.3,
+    -2.6
+   ],
+   "max": [
+    1.8,
+    8.9,
+    -1.75
+   ]
+  },
+  {
+   "name": "Apple tree",
+   "floor": "ground",
+   "exterior": false,
+   "extras": {
+    "src": "site.outdoor[30]",
+    "role": "ground_item",
+    "uid": "site:tree:apple-tree"
+   },
+   "min": [
+    13.93344,
+    -8.45081,
+    -1
+   ],
+   "max": [
+    19.03714,
+    -3.31683,
+    4.22
+   ]
+  },
+  {
+   "name": "Armchair",
+   "floor": "ground",
+   "exterior": false,
+   "extras": {
+    "src": "ground.furniture[4]",
+    "role": "furniture",
+    "uid": "ground:armchair:armchair"
+   },
+   "min": [
+    8.32828,
+    1.09896,
+    0
+   ],
+   "max": [
+    9.50104,
+    2.27172,
+    0.8
+   ]
+  },
+  {
+   "name": "Bathtub",
+   "floor": "ground",
+   "exterior": false,
+   "extras": {
+    "src": "ground.furniture[26]",
+    "role": "furniture",
+    "uid": "ground:bathtub:bathtub"
+   },
+   "min": [
+    3.025,
+    3.65,
+    0
+   ],
+   "max": [
+    3.775,
+    5.35,
+    0.55
+   ]
+  },
+  {
+   "name": "Bed by the bedroom",
+   "floor": "ground",
+   "exterior": false,
+   "extras": {
+    "src": "site.outdoor[12]",
+    "role": "ground_item",
+    "uid": "site:flowerbed:bed-by-the-bedroom"
+   },
+   "min": [
+    0,
+    9.2,
+    -1
+   ],
+   "max": [
+    4.5,
+    10.6,
+    -0.6451
+   ]
+  },
+  {
+   "name": "Bed by the kitchen",
+   "floor": "ground",
+   "exterior": false,
+   "extras": {
+    "src": "site.outdoor[13]",
+    "role": "ground_item",
+    "uid": "site:flowerbed:bed-by-the-kitchen"
+   },
+   "min": [
+    6.7,
+    9.2,
+    -1
+   ],
+   "max": [
+    12,
+    10.6,
+    -0.65433
+   ]
+  },
+  {
+   "name": "Birch",
+   "floor": "ground",
+   "exterior": false,
+   "extras": {
+    "src": "site.outdoor[31]",
+    "role": "ground_item",
+    "uid": "site:tree:birch"
+   },
+   "min": [
+    -5.6493,
+    -5.1816,
+    -1
+   ],
+   "max": [
+    -3.3507,
+    -2.8184,
+    2.926
+   ]
+  },
+  {
+   "name": "Bookcase.001",
+   "floor": "ground",
+   "exterior": false,
+   "extras": {
+    "src": "ground.furniture[11]",
+    "role": "furniture",
+    "uid": "ground:bookcase:bookcase"
+   },
+   "min": [
+    4.575,
+    3.4,
+    0
+   ],
+   "max": [
+    4.925,
+    5,
+    2
+   ]
+  },
+  {
+   "name": "Border south",
+   "floor": "ground",
+   "exterior": false,
+   "extras": {
+    "src": "site.outdoor[37]",
+    "role": "ground_item",
+    "uid": "site:flowerbed:border-south"
+   },
+   "min": [
+    -11.4,
+    -13.4,
+    -1
+   ],
+   "max": [
+    25.4,
+    -12.2,
+    -0.64178
+   ]
+  },
+  {
+   "name": "Bush",
+   "floor": "ground",
+   "exterior": false,
+   "extras": {
+    "src": "site.outdoor[14]",
+    "role": "ground_item",
+    "uid": "site:bush:bush"
+   },
+   "min": [
+    0.38425,
+    9.17234,
+    -1.07
+   ],
+   "max": [
+    1.49461,
+    10.3,
+    -0.25
+   ]
+  },
+  {
+   "name": "Bush.001",
+   "floor": "ground",
+   "exterior": false,
+   "extras": {
+    "src": "site.outdoor[15]",
+    "role": "ground_item",
+    "uid": "site:bush:bush-2"
+   },
+   "min": [
+    2.27863,
+    9.59918,
+    -1
+   ],
+   "max": [
+    2.90754,
+    10.20245,
+    -0.24265
+   ]
+  },
+  {
+   "name": "Bush.002",
+   "floor": "ground",
+   "exterior": false,
+   "extras": {
+    "src": "site.outdoor[16]",
+    "role": "ground_item",
+    "uid": "site:bush:bush-3"
+   },
+   "min": [
+    7.01468,
+    9.5,
+    -1.128
+   ],
+   "max": [
+    7.58532,
+    10.1,
+    0.552
+   ]
+  },
+  {
+   "name": "Bush.003",
+   "floor": "ground",
+   "exterior": false,
+   "extras": {
+    "src": "site.outdoor[17]",
+    "role": "ground_item",
+    "uid": "site:bush:bush-4"
+   },
+   "min": [
+    10.19399,
+    9.26164,
+    -1.077
+   ],
+   "max": [
+    11.45465,
+    10.45,
+    -0.175
+   ]
+  },
+  {
+   "name": "Car",
+   "floor": "ground",
+   "exterior": false,
+   "extras": {
+    "src": "site.outdoor[4]",
+    "role": "ground_item",
+    "uid": "site:car:car",
+    "entity_id": "sensor.car_battery",
+    "kind": "car",
+    "presence": "device_tracker.car"
+   },
+   "min": [
+    13.575,
+    3.095,
+    -1
+   ],
+   "max": [
+    15.625,
+    7.705,
+    0.5
+   ]
+  },
+  {
+   "name": "Coat stand",
+   "floor": "ground",
+   "exterior": false,
+   "extras": {
+    "src": "ground.furniture[17]",
+    "role": "furniture",
+    "uid": "ground:box:coat-stand"
+   },
+   "min": [
+    4.625,
+    8.375,
+    0
+   ],
+   "max": [
+    5.075,
+    8.825,
+    1.75
+   ]
+  },
+  {
+   "name": "Coffee table",
+   "floor": "ground",
+   "exterior": false,
+   "extras": {
+    "src": "ground.furniture[2]",
+    "role": "furniture",
+    "uid": "ground:table:coffee-table"
+   },
+   "min": [
+    8.45,
+    3.3,
+    0
+   ],
+   "max": [
+    9.55,
+    3.9,
+    0.4
+   ]
+  },
+  {
+   "name": "Corner sofa",
+   "floor": "ground",
+   "exterior": false,
+   "extras": {
+    "src": "ground.furniture[1]",
+    "role": "furniture",
+    "uid": "ground:sofa:corner-sofa"
+   },
+   "min": [
+    9.45,
+    2.75,
+    0
+   ],
+   "max": [
+    11.75,
+    5.05,
+    0.8
+   ]
+  },
+  {
+   "name": "Desk",
+   "floor": "ground",
+   "exterior": false,
+   "extras": {
+    "src": "ground.furniture[22]",
+    "role": "furniture",
+    "uid": "ground:desk:desk"
+   },
+   "min": [
+    3,
+    0.2,
+    0
+   ],
+   "max": [
+    4.2,
+    0.8,
+    0.74
+   ]
+  },
+  {
+   "name": "Desk chair",
+   "floor": "ground",
+   "exterior": false,
+   "extras": {
+    "src": "ground.furniture[23]",
+    "role": "furniture",
+    "uid": "ground:chair:desk-chair"
+   },
+   "min": [
+    3.3,
+    0.8,
+    0
+   ],
+   "max": [
+    3.9,
+    1.4,
+    1
+   ]
+  },
+  {
+   "name": "Dining chair 1",
+   "floor": "ground",
+   "exterior": false,
+   "extras": {
+    "src": "ground.furniture[6]",
+    "role": "furniture",
+    "uid": "ground:chair:dining-chair-1"
+   },
+   "min": [
+    5.63,
+    0.52,
+    0
+   ],
+   "max": [
+    6.07,
+    0.98,
+    0.88
+   ]
+  },
+  {
+   "name": "Dining chair 2",
+   "floor": "ground",
+   "exterior": false,
+   "extras": {
+    "src": "ground.furniture[7]",
+    "role": "furniture",
+    "uid": "ground:chair:dining-chair-2"
+   },
+   "min": [
+    6.53,
+    0.52,
+    0
+   ],
+   "max": [
+    6.97,
+    0.98,
+    0.88
+   ]
+  },
+  {
+   "name": "Dining chair 3",
+   "floor": "ground",
+   "exterior": false,
+   "extras": {
+    "src": "ground.furniture[8]",
+    "role": "furniture",
+    "uid": "ground:chair:dining-chair-3"
+   },
+   "min": [
+    5.63,
+    1.82,
+    0
+   ],
+   "max": [
+    6.07,
+    2.28,
+    0.88
+   ]
+  },
+  {
+   "name": "Dining chair 4",
+   "floor": "ground",
+   "exterior": false,
+   "extras": {
+    "src": "ground.furniture[9]",
+    "role": "furniture",
+    "uid": "ground:chair:dining-chair-4"
+   },
+   "min": [
+    6.53,
+    1.82,
+    0
+   ],
+   "max": [
+    6.97,
+    2.28,
+    0.88
+   ]
+  },
+  {
+   "name": "Dining table",
+   "floor": "ground",
+   "exterior": false,
+   "extras": {
+    "src": "ground.furniture[5]",
+    "role": "furniture",
+    "uid": "ground:table:dining-table"
+   },
+   "min": [
+    5.4,
+    0.925,
+    0
+   ],
+   "max": [
+    7.2,
+    1.875,
+    0.74
+   ]
+  },
+  {
+   "name": "Doormat",
+   "floor": "ground",
+   "exterior": false,
+   "extras": {
+    "src": "ground.furniture[18]",
+    "role": "furniture",
+    "uid": "ground:rug:doormat"
+   },
+   "min": [
+    5.125,
+    8.375,
+    0
+   ],
+   "max": [
+    6.075,
+    8.925,
+    0.01
+   ]
+  },
+  {
+   "name": "Double bed",
+   "floor": "ground",
+   "exterior": false,
+   "extras": {
+    "src": "ground.furniture[19]",
+    "role": "furniture",
+    "uid": "ground:bed:double-bed"
+   },
+   "min": [
+    1.45,
+    6.5,
+    0
+   ],
+   "max": [
+    3.05,
+    8.5,
+    0.75
+   ]
+  },
+  {
+   "name": "Drive",
+   "floor": "ground",
+   "exterior": false,
+   "extras": {
+    "src": "site.outdoor[2]",
+    "role": "ground_item",
+    "uid": "site:paving:drive"
+   },
+   "min": [
+    12.8,
+    2.6,
+    -1
+   ],
+   "max": [
+    16.4,
+    19,
+    -0.97
+   ]
+  },
+  {
+   "name": "Carport",
+   "floor": "ground",
+   "exterior": true,
+   "extras": {
+    "src": "site.outdoor[3]",
+    "role": "ground_item",
+    "uid": "site:pergola:carport"
+   },
+   "min": [
+    12.7,
+    2.5,
+    -1
+   ],
+   "max": [
+    16.5,
+    8.9,
+    1.9
+   ]
+  },
+  {
+   "name": "Chimney",
+   "floor": "ground",
+   "exterior": true,
+   "extras": {
+    "role": "roof",
+    "upper": 1
+   },
+   "min": [
+    8.3,
+    6.9,
+    2.5
+   ],
+   "max": [
+    8.9,
+    7.5,
+    5.44833
+   ]
+  },
+  {
+   "name": "Roof",
+   "floor": "ground",
+   "exterior": true,
+   "extras": {
+    "role": "roof",
+    "upper": 1
+   },
+   "min": [
+    -0.89,
+    -0.89,
+    -0.85
+   ],
+   "max": [
+    12.89,
+    9.89,
+    4.78833
+   ]
+  },
+  {
+   "name": "Fence south",
+   "floor": "ground",
+   "exterior": false,
+   "extras": {
+    "src": "site.outdoor[38]",
+    "role": "ground_item",
+    "uid": "site:fence:fence-south"
+   },
+   "min": [
+    -12,
+    -13.73,
+    -1
+   ],
+   "max": [
+    26,
+    -13.67,
+    0.4
+   ]
+  },
+  {
+   "name": "Fridge",
+   "floor": "ground",
+   "exterior": false,
+   "extras": {
+    "src": "ground.devices[3]",
+    "role": "furniture",
+    "uid": "ground:fridge:fridge",
+    "entity_id": "binary_sensor.fridge_door",
+    "kind": "fridge"
+   },
+   "min": [
+    7.3,
+    8.24,
+    0
+   ],
+   "max": [
+    7.9,
+    8.86,
+    1.85
+   ]
+  },
+  {
+   "name": "Front landing",
+   "floor": "ground",
+   "exterior": false,
+   "extras": {
+    "src": "site.outdoor[5]",
+    "role": "ground_item",
+    "uid": "site:paving:front-landing"
+   },
+   "min": [
+    4.8,
+    9.15,
+    -1
+   ],
+   "max": [
+    6.4,
+    10.2,
+    0
+   ]
+  },
+  {
+   "name": "Front step 1",
+   "floor": "ground",
+   "exterior": false,
+   "extras": {
+    "src": "site.outdoor[7]",
+    "role": "ground_item",
+    "uid": "site:paving:front-step-1"
+   },
+   "min": [
+    4.8,
+    10.5,
+    -1
+   ],
+   "max": [
+    6.4,
+    10.8,
+    -0.67
+   ]
+  },
+  {
+   "name": "Front step 2",
+   "floor": "ground",
+   "exterior": false,
+   "extras": {
+    "src": "site.outdoor[6]",
+    "role": "ground_item",
+    "uid": "site:paving:front-step-2"
+   },
+   "min": [
+    4.8,
+    10.2,
+    -1
+   ],
+   "max": [
+    6.4,
+    10.5,
+    -0.33
+   ]
+  },
+  {
+   "name": "Ground",
+   "floor": "ground",
+   "exterior": false,
+   "extras": {
+    "role": "ground"
+   },
+   "min": [
+    -12,
+    -14,
+    -1.2
+   ],
+   "max": [
+    26,
+    26,
+    -1
+   ]
+  },
+  {
+   "name": "Hedge north",
+   "floor": "ground",
+   "exterior": false,
+   "extras": {
+    "src": "site.outdoor[10]",
+    "role": "ground_item",
+    "uid": "site:hedge:hedge-north"
+   },
+   "min": [
+    -12.11663,
+    18,
+    -1
+   ],
+   "max": [
+    8.95816,
+    18.8,
+    0.21106
+   ]
+  },
+  {
+   "name": "Hedge north east",
+   "floor": "ground",
+   "exterior": false,
+   "extras": {
+    "src": "site.outdoor[11]",
+    "role": "ground_item",
+    "uid": "site:hedge:hedge-north-east"
+   },
+   "min": [
+    16.34477,
+    18,
+    -1
+   ],
+   "max": [
+    24.85791,
+    18.8,
+    0.21099
+   ]
+  },
+  {
+   "name": "Kitchen chair 1",
+   "floor": "ground",
+   "exterior": false,
+   "extras": {
+    "src": "ground.furniture[15]",
+    "role": "furniture",
+    "uid": "ground:chair:kitchen-chair-1"
+   },
+   "min": [
+    7.62,
+    6.38,
+    0
+   ],
+   "max": [
+    8.08,
+    6.82,
+    0.88
+   ]
+  },
+  {
+   "name": "Kitchen chair 2",
+   "floor": "ground",
+   "exterior": false,
+   "extras": {
+    "src": "ground.furniture[16]",
+    "role": "furniture",
+    "uid": "ground:chair:kitchen-chair-2"
+   },
+   "min": [
+    8.72,
+    6.38,
+    0
+   ],
+   "max": [
+    9.18,
+    6.82,
+    0.88
+   ]
+  },
+  {
+   "name": "Kitchen east",
+   "floor": "ground",
+   "exterior": false,
+   "extras": {
+    "src": "ground.furniture[12]",
+    "role": "furniture",
+    "uid": "ground:kitchen:kitchen-east"
+   },
+   "min": [
+    11.24,
+    5.6,
+    0
+   ],
+   "max": [
+    11.86,
+    8.8,
+    2.2
+   ]
+  },
+  {
+   "name": "Kitchen north",
+   "floor": "ground",
+   "exterior": false,
+   "extras": {
+    "src": "ground.furniture[13]",
+    "role": "furniture",
+    "uid": "ground:kitchen:kitchen-north"
+   },
+   "min": [
+    8.3,
+    8.24,
+    0
+   ],
+   "max": [
+    10.9,
+    8.86,
+    2.2
+   ]
+  },
+  {
+   "name": "Kitchen table",
+   "floor": "ground",
+   "exterior": false,
+   "extras": {
+    "src": "ground.furniture[14]",
+    "role": "furniture",
+    "uid": "ground:round-table:kitchen-table"
+   },
+   "min": [
+    7.9,
+    6.1,
+    0
+   ],
+   "max": [
+    8.9,
+    7.1,
+    0.74
+   ]
+  },
+  {
+   "name": "Lamp Bathroom",
+   "floor": "ground",
+   "exterior": false,
+   "extras": {
+    "src": "ground.lamps[8]",
+    "entity_id": "light.bathroom",
+    "role": "lamp",
+    "uid": "ground:lamp:bathroom"
+   },
+   "min": [
+    2.05,
+    4.3,
+    2.42
+   ],
+   "max": [
+    2.45,
+    4.7,
+    2.5
+   ]
+  },
+  {
+   "name": "Lamp Bedroom",
+   "floor": "ground",
+   "exterior": false,
+   "extras": {
+    "src": "ground.lamps[5]",
+    "entity_id": "light.bedroom",
+    "role": "lamp",
+    "uid": "ground:lamp:bedroom"
+   },
+   "min": [
+    2.05,
+    7,
+    2.42
+   ],
+   "max": [
+    2.45,
+    7.4,
+    2.5
+   ]
+  },
+  {
+   "name": "Lamp Bedside",
+   "floor": "ground",
+   "exterior": false,
+   "extras": {
+    "src": "ground.lamps[6]",
+    "entity_id": "light.bedside",
+    "role": "lamp",
+    "uid": "ground:lamp:bedside"
+   },
+   "min": [
+    0.82,
+    8.42,
+    0.5
+   ],
+   "max": [
+    1.08,
+    8.68,
+    0.708
+   ]
+  },
+  {
+   "name": "Lamp Dining pendant",
+   "floor": "ground",
+   "exterior": false,
+   "extras": {
+    "src": "ground.lamps[1]",
+    "entity_id": "light.dining_pendant",
+    "role": "lamp",
+    "uid": "ground:lamp:dining-pendant"
+   },
+   "min": [
+    6.13,
+    1.23,
+    1.6
+   ],
+   "max": [
+    6.47,
+    1.57,
+    2.5
+   ]
+  },
+  {
+   "name": "Lamp Front door lantern",
+   "floor": "ground",
+   "exterior": false,
+   "extras": {
+    "src": "ground.lamps[9]",
+    "entity_id": "light.front_door_lantern",
+    "role": "lamp",
+    "uid": "ground:lamp:front-door-lantern"
+   },
+   "min": [
+    6.285,
+    9.11,
+    1.83
+   ],
+   "max": [
+    6.415,
+    9.325,
+    2.09
+   ]
+  },
+  {
+   "name": "Lamp Garden path",
+   "floor": "ground",
+   "exterior": false,
+   "extras": {
+    "src": "ground.lamps[11]",
+    "entity_id": "light.garden_path",
+    "role": "lamp",
+    "uid": "ground:lamp:garden-path"
+   },
+   "min": [
+    4.515,
+    11.915,
+    -1
+   ],
+   "max": [
+    12.585,
+    17.585,
+    -0.04
+   ]
+  },
+  {
+   "name": "Lamp Hallway",
+   "floor": "ground",
+   "exterior": false,
+   "extras": {
+    "src": "ground.lamps[4]",
+    "entity_id": "light.hallway",
+    "role": "lamp",
+    "uid": "ground:lamp:hallway"
+   },
+   "min": [
+    4.8,
+    7.4,
+    2.42
+   ],
+   "max": [
+    5.2,
+    7.8,
+    2.5
+   ]
+  },
+  {
+   "name": "Lamp Kitchen spots",
+   "floor": "ground",
+   "exterior": false,
+   "extras": {
+    "src": "ground.lamps[3]",
+    "entity_id": "light.kitchen_spots",
+    "role": "lamp",
+    "uid": "ground:lamp:kitchen-spots"
+   },
+   "min": [
+    8.135,
+    6.135,
+    2.43
+   ],
+   "max": [
+    11.265,
+    8.365,
+    2.5
+   ]
+  },
+  {
+   "name": "Lamp Living room ceiling",
+   "floor": "ground",
+   "exterior": false,
+   "extras": {
+    "src": "ground.lamps[0]",
+    "entity_id": "light.living_room_ceiling",
+    "role": "lamp",
+    "uid": "ground:lamp:living-room-ceiling"
+   },
+   "min": [
+    8.8,
+    3.2,
+    2.42
+   ],
+   "max": [
+    9.2,
+    3.6,
+    2.5
+   ]
+  },
+  {
+   "name": "Lamp Reading lamp",
+   "floor": "ground",
+   "exterior": false,
+   "extras": {
+    "src": "ground.lamps[2]",
+    "entity_id": "light.reading_lamp",
+    "role": "lamp",
+    "uid": "ground:lamp:reading-lamp"
+   },
+   "min": [
+    9.35,
+    1.05,
+    0
+   ],
+   "max": [
+    9.65,
+    1.35,
+    1.62
+   ]
+  },
+  {
+   "name": "Lamp Small bedroom",
+   "floor": "ground",
+   "exterior": false,
+   "extras": {
+    "src": "ground.lamps[7]",
+    "entity_id": "light.small_bedroom",
+    "role": "lamp",
+    "uid": "ground:lamp:small-bedroom"
+   },
+   "min": [
+    2.05,
+    1.55,
+    2.42
+   ],
+   "max": [
+    2.45,
+    1.95,
+    2.5
+   ]
+  },
+  {
+   "name": "Lamp Terrace wall",
+   "floor": "ground",
+   "exterior": false,
+   "extras": {
+    "src": "ground.lamps[10]",
+    "entity_id": "light.terrace_wall",
+    "role": "lamp",
+    "uid": "ground:lamp:terrace-wall"
+   },
+   "min": [
+    8.31,
+    -0.25,
+    1.9
+   ],
+   "max": [
+    8.49,
+    -0.17,
+    2.1
+   ]
+  },
+  {
+   "name": "Mailbox",
+   "floor": "ground",
+   "exterior": false,
+   "extras": {
+    "src": "site.outdoor[9]",
+    "role": "ground_item",
+    "uid": "site:mailbox:mailbox"
+   },
+   "min": [
+    6.63,
+    18.38,
+    -1
+   ],
+   "max": [
+    6.97,
+    18.82,
+    0.37
+   ]
+  },
+  {
+   "name": "Maple",
+   "floor": "ground",
+   "exterior": false,
+   "extras": {
+    "src": "site.outdoor[18]",
+    "role": "ground_item",
+    "uid": "site:tree:maple"
+   },
+   "min": [
+    -8.09991,
+    11.99479,
+    -1
+   ],
+   "max": [
+    -3.92416,
+    16.19532,
+    3.68
+   ]
+  },
+  {
+   "name": "Parasol",
+   "floor": "ground",
+   "exterior": false,
+   "extras": {
+    "src": "site.outdoor[28]",
+    "role": "ground_item",
+    "uid": "site:parasol:parasol"
+   },
+   "min": [
+    7.5,
+    -3.5,
+    -0.05
+   ],
+   "max": [
+    10.1,
+    -0.9,
+    2.47
+   ]
+  },
+  {
+   "name": "Path",
+   "floor": "ground",
+   "exterior": false,
+   "extras": {
+    "src": "site.outdoor[8]",
+    "role": "ground_item",
+    "uid": "site:paving:path"
+   },
+   "min": [
+    5,
+    10.8,
+    -1
+   ],
+   "max": [
+    6.2,
+    19,
+    -0.97
+   ]
+  },
+  {
+   "name": "Pavement",
+   "floor": "ground",
+   "exterior": false,
+   "extras": {
+    "src": "site.outdoor[1]",
+    "role": "ground_item",
+    "uid": "site:paving:pavement"
+   },
+   "min": [
+    -12,
+    19,
+    -1
+   ],
+   "max": [
+    26,
+    20.5,
+    -0.9
+   ]
+  },
+  {
+   "name": "Plant",
+   "floor": "ground",
+   "exterior": false,
+   "extras": {
+    "src": "ground.furniture[10]",
+    "role": "furniture",
+    "uid": "ground:plant:plant"
+   },
+   "min": [
+    10.7,
+    0.6,
+    0
+   ],
+   "max": [
+    11.3,
+    1.2,
+    1.15
+   ]
+  },
+  {
+   "name": "Plant.001",
+   "floor": "ground",
+   "exterior": false,
+   "extras": {
+    "src": "site.outdoor[29]",
+    "role": "ground_item",
+    "uid": "site:plant:plant"
+   },
+   "min": [
+    9.5,
+    -0.8,
+    -0.05
+   ],
+   "max": [
+    10.1,
+    -0.2,
+    1.1
+   ]
+  },
+  {
+   "name": "Pond",
+   "floor": "ground",
+   "exterior": false,
+   "extras": {
+    "src": "site.outdoor[36]",
+    "role": "ground_item",
+    "uid": "site:water:pond"
+   },
+   "min": [
+    10.27903,
+    -10.1807,
+    -1.07858
+   ],
+   "max": [
+    13.69234,
+    -7.80732,
+    -0.88142
+   ]
+  },
+  {
+   "name": "Radiator",
+   "floor": "ground",
+   "exterior": false,
+   "extras": {
+    "src": "ground.devices[2]",
+    "role": "furniture",
+    "uid": "ground:radiator:radiator",
+    "entity_id": "climate.living_room",
+    "kind": "heat"
+   },
+   "min": [
+    7.6,
+    0.25,
+    0.15
+   ],
+   "max": [
+    8.59,
+    0.35,
+    0.75
+   ]
+  },
+  {
+   "name": "Rug",
+   "floor": "ground",
+   "exterior": false,
+   "extras": {
+    "src": "ground.furniture[0]",
+    "role": "furniture",
+    "uid": "ground:rug:rug"
+   },
+   "min": [
+    7.6,
+    2.6,
+    0
+   ],
+   "max": [
+    10.4,
+    4.6,
+    0.012
+   ]
+  },
+  {
+   "name": "Shed",
+   "floor": "ground",
+   "exterior": false,
+   "extras": {
+    "src": "site.outdoor[33]",
+    "role": "ground_item",
+    "uid": "site:shed:shed"
+   },
+   "min": [
+    -9.15,
+    -11.85,
+    -1
+   ],
+   "max": [
+    -5.85,
+    -9.15,
+    1.87524
+   ]
+  },
+  {
+   "name": "Single bed",
+   "floor": "ground",
+   "exterior": false,
+   "extras": {
+    "src": "ground.furniture[21]",
+    "role": "furniture",
+    "uid": "ground:bed:single-bed"
+   },
+   "min": [
+    0,
+    0.95,
+    0
+   ],
+   "max": [
+    2,
+    1.85,
+    0.75
+   ]
+  },
+  {
+   "name": "Speaker",
+   "floor": "ground",
+   "exterior": false,
+   "extras": {
+    "src": "ground.devices[1]",
+    "role": "furniture",
+    "uid": "ground:speaker:speaker",
+    "entity_id": "media_player.kitchen_speaker",
+    "kind": "speaker"
+   },
+   "min": [
+    11.51,
+    5.81,
+    0.91
+   ],
+   "max": [
+    11.69,
+    5.99,
+    1.16
+   ]
+  },
+  {
+   "name": "Spruce",
+   "floor": "ground",
+   "exterior": false,
+   "extras": {
+    "src": "site.outdoor[32]",
+    "role": "ground_item",
+    "uid": "site:tree:spruce"
+   },
+   "min": [
+    -10.66991,
+    6.8,
+    -1
+   ],
+   "max": [
+    -8.33009,
+    9.2,
+    3.968
+   ]
+  },
+  {
+   "name": "Street",
+   "floor": "ground",
+   "exterior": false,
+   "extras": {
+    "src": "site.outdoor[0]",
+    "role": "ground_item",
+    "uid": "site:paving:street"
+   },
+   "min": [
+    -12,
+    20.5,
+    -1
+   ],
+   "max": [
+    26,
+    26,
+    -0.97
+   ]
+  },
+  {
+   "name": "Terrace",
+   "floor": "ground",
+   "exterior": false,
+   "extras": {
+    "src": "site.outdoor[19]",
+    "role": "ground_item",
+    "uid": "site:paving:terrace"
+   },
+   "min": [
+    4.6,
+    -3.6,
+    -1
+   ],
+   "max": [
+    10.2,
+    -0.15,
+    -0.05
+   ]
+  },
+  {
+   "name": "Terrace chair 1",
+   "floor": "ground",
+   "exterior": false,
+   "extras": {
+    "src": "site.outdoor[24]",
+    "role": "ground_item",
+    "uid": "site:chair:terrace-chair-1"
+   },
+   "min": [
+    5.22,
+    -1.6,
+    -0.05
+   ],
+   "max": [
+    5.68,
+    -1.1,
+    0.85
+   ]
+  },
+  {
+   "name": "Terrace chair 2",
+   "floor": "ground",
+   "exterior": false,
+   "extras": {
+    "src": "site.outdoor[25]",
+    "role": "ground_item",
+    "uid": "site:chair:terrace-chair-2"
+   },
+   "min": [
+    6.12,
+    -1.6,
+    -0.05
+   ],
+   "max": [
+    6.58,
+    -1.1,
+    0.85
+   ]
+  },
+  {
+   "name": "Terrace chair 3",
+   "floor": "ground",
+   "exterior": false,
+   "extras": {
+    "src": "site.outdoor[26]",
+    "role": "ground_item",
+    "uid": "site:chair:terrace-chair-3"
+   },
+   "min": [
+    5.22,
+    -2.9,
+    -0.05
+   ],
+   "max": [
+    5.68,
+    -2.4,
+    0.85
+   ]
+  },
+  {
+   "name": "Terrace chair 4",
+   "floor": "ground",
+   "exterior": false,
+   "extras": {
+    "src": "site.outdoor[27]",
+    "role": "ground_item",
+    "uid": "site:chair:terrace-chair-4"
+   },
+   "min": [
+    6.12,
+    -2.9,
+    -0.05
+   ],
+   "max": [
+    6.58,
+    -2.4,
+    0.85
+   ]
+  },
+  {
+   "name": "Terrace rail west",
+   "floor": "ground",
+   "exterior": false,
+   "extras": {
+    "src": "site.outdoor[22]",
+    "role": "ground_item",
+    "uid": "site:fence:terrace-rail-west"
+   },
+   "min": [
+    4.57,
+    -3.6,
+    -0.05
+   ],
+   "max": [
+    4.63,
+    -0.2,
+    0.85
+   ]
+  },
+  {
+   "name": "Terrace step 1",
+   "floor": "ground",
+   "exterior": false,
+   "extras": {
+    "src": "site.outdoor[21]",
+    "role": "ground_item",
+    "uid": "site:paving:terrace-step-1"
+   },
+   "min": [
+    6.4,
+    -4.8,
+    -1
+   ],
+   "max": [
+    8.6,
+    -4.2,
+    -0.69
+   ]
+  },
+  {
+   "name": "Terrace step 2",
+   "floor": "ground",
+   "exterior": false,
+   "extras": {
+    "src": "site.outdoor[20]",
+    "role": "ground_item",
+    "uid": "site:paving:terrace-step-2"
+   },
+   "min": [
+    6.4,
+    -4.2,
+    -1
+   ],
+   "max": [
+    8.6,
+    -3.6,
+    -0.37
+   ]
+  },
+  {
+   "name": "Terrace table",
+   "floor": "ground",
+   "exterior": false,
+   "extras": {
+    "src": "site.outdoor[23]",
+    "role": "ground_item",
+    "uid": "site:table:terrace-table"
+   },
+   "min": [
+    5.1,
+    -2.45,
+    -0.05
+   ],
+   "max": [
+    6.7,
+    -1.55,
+    0.69
+   ]
+  },
+  {
+   "name": "Toilet",
+   "floor": "ground",
+   "exterior": false,
+   "extras": {
+    "src": "ground.furniture[24]",
+    "role": "furniture",
+    "uid": "ground:toilet:toilet"
+   },
+   "min": [
+    0.14,
+    3.81,
+    0
+   ],
+   "max": [
+    0.76,
+    4.19,
+    0.8
+   ]
+  },
+  {
+   "name": "Tv",
+   "floor": "ground",
+   "exterior": false,
+   "extras": {
+    "src": "ground.devices[0]",
+    "role": "furniture",
+    "uid": "ground:tv:tv",
+    "entity_id": "media_player.living_room_tv",
+    "kind": "screen"
+   },
+   "min": [
+    7.22,
+    2.95,
+    0.52
+   ],
+   "max": [
+    7.283,
+    4.25,
+    1.25125
+   ]
+  },
+  {
+   "name": "TV bench",
+   "floor": "ground",
+   "exterior": false,
+   "extras": {
+    "src": "ground.furniture[3]",
+    "role": "furniture",
+    "uid": "ground:sideboard:tv-bench"
+   },
+   "min": [
+    7.19,
+    2.7,
+    0
+   ],
+   "max": [
+    7.61,
+    4.5,
+    0.5
+   ]
+  },
+  {
+   "name": "Vegetable bed 1",
+   "floor": "ground",
+   "exterior": false,
+   "extras": {
+    "src": "site.outdoor[34]",
+    "role": "ground_item",
+    "uid": "site:planter:vegetable-bed-1"
+   },
+   "min": [
+    0.8,
+    -9.45,
+    -1
+   ],
+   "max": [
+    3.2,
+    -8.55,
+    -0.46235
+   ]
+  },
+  {
+   "name": "Vegetable bed 2",
+   "floor": "ground",
+   "exterior": false,
+   "extras": {
+    "src": "site.outdoor[35]",
+    "role": "ground_item",
+    "uid": "site:planter:vegetable-bed-2"
+   },
+   "min": [
+    0.8,
+    -10.95,
+    -1
+   ],
+   "max": [
+    3.2,
+    -10.05,
+    -0.46134
+   ]
+  },
+  {
+   "name": "Wardrobe",
+   "floor": "ground",
+   "exterior": false,
+   "extras": {
+    "src": "ground.furniture[20]",
+    "role": "furniture",
+    "uid": "ground:wardrobe:wardrobe"
+   },
+   "min": [
+    0.05,
+    5.6,
+    0
+   ],
+   "max": [
+    0.65,
+    6.8,
+    2.1
+   ]
+  },
+  {
+   "name": "Washbasin",
+   "floor": "ground",
+   "exterior": false,
+   "extras": {
+    "src": "ground.furniture[25]",
+    "role": "furniture",
+    "uid": "ground:washbasin:washbasin"
+   },
+   "min": [
+    1.1,
+    5.025,
+    0
+   ],
+   "max": [
+    1.7,
+    5.475,
+    0.9
+   ]
+  }
+ ],
+ "lamps": [
+  {
+   "entity": "light.hobby_room",
+   "floor": "basement",
+   "uid": "basement:lamp:hobby-room",
+   "kind": "POINT",
+   "watts": 140,
+   "color": [
+    1,
+    0.78,
+    0.52
+   ],
+   "points": [
+    [
+     3.5,
+     2.7,
+     -0.41
+    ]
+   ]
+  },
+  {
+   "entity": "light.laundry",
+   "floor": "basement",
+   "uid": "basement:lamp:laundry",
+   "kind": "POINT",
+   "watts": 140,
+   "color": [
+    1,
+    0.78,
+    0.52
+   ],
+   "points": [
+    [
+     2.2,
+     7.2,
+     -0.41
+    ]
+   ]
+  },
+  {
+   "entity": "light.basement_hall",
+   "floor": "basement",
+   "uid": "basement:lamp:basement-hall",
+   "kind": "POINT",
+   "watts": 140,
+   "color": [
+    1,
+    0.78,
+    0.52
+   ],
+   "points": [
+    [
+     5,
+     7.2,
+     -0.41
+    ]
+   ]
+  },
+  {
+   "entity": "light.storage",
+   "floor": "basement",
+   "uid": "basement:lamp:storage",
+   "kind": "POINT",
+   "watts": 140,
+   "color": [
+    1,
+    0.78,
+    0.52
+   ],
+   "points": [
+    [
+     9.4,
+     2.6,
+     -0.41
+    ]
+   ]
+  },
+  {
+   "entity": "light.boiler_room",
+   "floor": "basement",
+   "uid": "basement:lamp:boiler-room",
+   "kind": "POINT",
+   "watts": 140,
+   "color": [
+    1,
+    0.78,
+    0.52
+   ],
+   "points": [
+    [
+     9.5,
+     7.2,
+     -0.41
+    ]
+   ]
+  },
+  {
+   "entity": "light.living_room_ceiling",
+   "floor": "ground",
+   "uid": "ground:lamp:living-room-ceiling",
+   "kind": "POINT",
+   "watts": 140,
+   "color": [
+    1,
+    0.78,
+    0.52
+   ],
+   "points": [
+    [
+     9,
+     3.4,
+     2.29
+    ]
+   ]
+  },
+  {
+   "entity": "light.dining_pendant",
+   "floor": "ground",
+   "uid": "ground:lamp:dining-pendant",
+   "kind": "POINT",
+   "watts": 90,
+   "color": [
+    1,
+    0.78,
+    0.52
+   ],
+   "points": [
+    [
+     6.3,
+     1.4,
+     1.53
+    ]
+   ]
+  },
+  {
+   "entity": "light.reading_lamp",
+   "floor": "ground",
+   "uid": "ground:lamp:reading-lamp",
+   "kind": "POINT",
+   "watts": 60,
+   "color": [
+    1,
+    0.78,
+    0.52
+   ],
+   "points": [
+    [
+     9.5,
+     1.2,
+     1.5
+    ]
+   ]
+  },
+  {
+   "entity": "light.kitchen_spots",
+   "floor": "ground",
+   "uid": "ground:lamp:kitchen-spots",
+   "kind": "SPOT",
+   "watts": 35,
+   "color": [
+    1,
+    0.78,
+    0.52
+   ],
+   "points": [
+    [
+     11.2,
+     6.2,
+     2.39
+    ],
+    [
+     11.2,
+     7.6,
+     2.39
+    ],
+    [
+     9.6,
+     8.3,
+     2.39
+    ],
+    [
+     8.2,
+     8.3,
+     2.39
+    ]
+   ]
+  },
+  {
+   "entity": "light.hallway",
+   "floor": "ground",
+   "uid": "ground:lamp:hallway",
+   "kind": "POINT",
+   "watts": 140,
+   "color": [
+    1,
+    0.78,
+    0.52
+   ],
+   "points": [
+    [
+     5,
+     7.6,
+     2.29
+    ]
+   ]
+  },
+  {
+   "entity": "light.bedroom",
+   "floor": "ground",
+   "uid": "ground:lamp:bedroom",
+   "kind": "POINT",
+   "watts": 140,
+   "color": [
+    1,
+    0.78,
+    0.52
+   ],
+   "points": [
+    [
+     2.25,
+     7.2,
+     2.29
+    ]
+   ]
+  },
+  {
+   "entity": "light.bedside",
+   "floor": "ground",
+   "uid": "ground:lamp:bedside",
+   "kind": "POINT",
+   "watts": 35,
+   "color": [
+    1,
+    0.78,
+    0.52
+   ],
+   "points": [
+    [
+     0.95,
+     8.55,
+     0.838
+    ]
+   ]
+  },
+  {
+   "entity": "light.small_bedroom",
+   "floor": "ground",
+   "uid": "ground:lamp:small-bedroom",
+   "kind": "POINT",
+   "watts": 140,
+   "color": [
+    1,
+    0.78,
+    0.52
+   ],
+   "points": [
+    [
+     2.25,
+     1.75,
+     2.29
+    ]
+   ]
+  },
+  {
+   "entity": "light.bathroom",
+   "floor": "ground",
+   "uid": "ground:lamp:bathroom",
+   "kind": "POINT",
+   "watts": 140,
+   "color": [
+    1,
+    0.78,
+    0.52
+   ],
+   "points": [
+    [
+     2.25,
+     4.5,
+     2.29
+    ]
+   ]
+  },
+  {
+   "entity": "light.front_door_lantern",
+   "floor": "ground",
+   "uid": "ground:lamp:front-door-lantern",
+   "kind": "POINT",
+   "watts": 40,
+   "color": [
+    1,
+    0.78,
+    0.52
+   ],
+   "points": [
+    [
+     6.35,
+     9.57,
+     1.95
+    ]
+   ],
+   "halo": [
+    [
+     6.35,
+     9.26,
+     1.95
+    ]
+   ],
+   "halo_size": 0.8
+  },
+  {
+   "entity": "light.terrace_wall",
+   "floor": "ground",
+   "uid": "ground:lamp:terrace-wall",
+   "kind": "POINT",
+   "watts": 35,
+   "color": [
+    1,
+    0.78,
+    0.52
+   ],
+   "points": [
+    [
+     8.4,
+     -0.42,
+     2
+    ]
+   ]
+  },
+  {
+   "entity": "light.garden_path",
+   "floor": "ground",
+   "uid": "ground:lamp:garden-path",
+   "kind": "POINT",
+   "watts": 12,
+   "color": [
+    1,
+    0.78,
+    0.52
+   ],
+   "points": [
+    [
+     4.6,
+     12.5,
+     -0.17
+    ],
+    [
+     6.6,
+     15,
+     -0.17
+    ],
+    [
+     4.6,
+     17.5,
+     -0.17
+    ],
+    [
+     12.5,
+     12,
+     -0.17
+    ]
+   ],
+   "halo": [
+    [
+     4.6,
+     12.5,
+     -0.17
+    ],
+    [
+     6.6,
+     15,
+     -0.17
+    ],
+    [
+     4.6,
+     17.5,
+     -0.17
+    ],
+    [
+     12.5,
+     12,
+     -0.17
+    ]
+   ],
+   "halo_size": 0.7
+  }
+ ],
+ "roof": {
+  "axis": "x",
+  "ridge": 4.5,
+  "half": 5.25,
+  "eave": 2.22,
+  "slope": 0.466,
+  "type": "hip"
+ },
+ "devices": [
+  {
+   "entity": "binary_sensor.washer_running",
+   "kind": "running",
+   "floor": "basement",
+   "object": "Washer",
+   "uid": "basement:washer:washer"
+  },
+  {
+   "entity": "binary_sensor.dryer_running",
+   "kind": "running",
+   "floor": "basement",
+   "object": "Dryer",
+   "uid": "basement:washer:dryer"
+  },
+  {
+   "entity": "binary_sensor.heat_pump_heating",
+   "kind": "heatpump",
+   "floor": "basement",
+   "object": "Heat pump",
+   "uid": "basement:box:heat-pump"
+  },
+  {
+   "entity": "sensor.house_power",
+   "kind": "meter",
+   "floor": "basement",
+   "object": "Fuse box",
+   "uid": "basement:box:fuse-box"
+  },
+  {
+   "entity": "binary_sensor.terrace_door",
+   "kind": "door",
+   "floor": "ground",
+   "object": "Door Terrace door"
+  },
+  {
+   "entity": "binary_sensor.front_door",
+   "kind": "door",
+   "floor": "ground",
+   "object": "Door Front door"
+  },
+  {
+   "entity": "binary_sensor.bathroom_door",
+   "kind": "door",
+   "floor": "ground",
+   "object": "Door Bathroom door"
+  },
+  {
+   "entity": "media_player.living_room_tv",
+   "kind": "screen",
+   "floor": "ground",
+   "object": "Tv",
+   "uid": "ground:tv:tv"
+  },
+  {
+   "entity": "media_player.kitchen_speaker",
+   "kind": "speaker",
+   "floor": "ground",
+   "object": "Speaker",
+   "uid": "ground:speaker:speaker"
+  },
+  {
+   "entity": "climate.living_room",
+   "kind": "heat",
+   "floor": "ground",
+   "object": "Radiator",
+   "uid": "ground:radiator:radiator"
+  },
+  {
+   "entity": "binary_sensor.fridge_door",
+   "kind": "fridge",
+   "floor": "ground",
+   "object": "Fridge",
+   "uid": "ground:fridge:fridge"
+  },
+  {
+   "entity": "sensor.car_battery",
+   "kind": "car",
+   "floor": "ground",
+   "object": "Car",
+   "uid": "site:car:car",
+   "presence": "device_tracker.car"
+  }
+ ]
+}

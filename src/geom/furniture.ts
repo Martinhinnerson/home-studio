@@ -1,0 +1,212 @@
+// Furniture, devices and garden things (a port of ha-house3d builder/house3d_builder/blender/
+// furniture.py). Each item is {type, at: [x, y], rot (degrees, counter-clockwise), size: [width,
+// depth(, height)], material, name, z (its base above the floor)}. At rot 0 a piece's width runs
+// east-west and its front faces north (+y); `at` is its centre. Things that follow Home Assistant (a
+// TV that glows while playing, a washing machine that runs) are the same items with an `entity` and
+// a `kind`.
+//
+// Many types are drawn with a model from the Kenney Furniture Kit (LIB below), painted with the
+// item's materials. `style: simple` (or `defaults: {furniture: simple}`) keeps the plain built-in
+// shapes. `model:` places a kit model by name, a library model (`lib:<id>`) or a .glb file of the
+// house's own, stretched to the item's size. `type: import` brings in every object of a .glb as it
+// is (see importModel).
+
+import { Mesh, type V3 } from './mesh.ts';
+import type { Materials } from './materials.ts';
+import type { SceneNode } from './scene.ts';
+import type { Floor, House, Item } from '../core/spec.ts';
+import type { ReadFile } from '../io/contracts.ts';
+import { readGlb } from '../io/glb-read.ts';
+import { B, GROUND_TYPES, TYPES, sz } from './furniture-shapes.ts';
+import { load, place } from './furniture-library.ts';
+
+export { TYPES, GROUND_TYPES } from './furniture-shapes.ts';
+
+export interface ThingContext {
+  house: House;
+  floor: Floor | null;   // the floor it stands on (the garden: the base floor, or null)
+  z: number;             // that floor's level
+  zBase: number;         // where the item's base is, relative to the floor (the garden: grade - floor z)
+  ground: boolean;       // in the garden (site.outdoor): the viewer treats it as the garden whatever its type
+  mats: Materials;
+  readFile: ReadFile;
+}
+
+type Pick = string | ((w: number, d: number) => string);
+
+/** type: [kit model (or a choice by width and depth), default size, the role `material` paints, default materials per role] */
+export const LIB: Record<string, [Pick, V3 | null, string, Record<string, string>]> = {
+  sofa: ['loungeDesignSofa', [2.2, 0.9, 0.8], 'fabric', { fabric: 'fabric', metal: 'black' }],
+  armchair: ['loungeDesignChair', [0.85, 0.85, 0.8], 'fabric', { fabric: 'fabric_warm', metal: 'black' }],
+  bed: [(w) => (w >= 1.2 ? 'bedDouble' : 'bedSingle'), [1.6, 2.05, 0.75], 'frame', { frame: 'oak', fabric: 'fabric_light', soft: 'bedding', metal: 'steel' }],
+  table: ['table', [1.6, 0.9, 0.74], 'frame', { frame: 'oak' }],
+  chair: ['chairModernCushion', [0.44, 0.46, 0.88], 'fabric', { fabric: 'grey', metal: 'black' }],
+  desk: ['desk', [1.4, 0.7, 0.74], 'frame', { frame: 'white', metal: 'black' }],
+  wardrobe: ['bookcaseClosedDoors', [1.2, 0.6, 2.2], 'frame', { frame: 'white', metal: 'steel' }],
+  sideboard: ['cabinetTelevisionDoors', [1.6, 0.45, 0.6], 'frame', { frame: 'white', metal: 'steel' }],
+  fridge: ['kitchenFridgeLarge', [0.6, 0.62, 1.85], 'soft_metal', { soft_metal: 'white', dark: 'grey' }],
+  washer: ['washer', [0.6, 0.6, 0.85], 'soft_metal', { soft_metal: 'white', soft: 'white', metal: 'steel' }],
+  toilet: ['toilet', [0.38, 0.62, 0.8], 'soft', { soft: 'porcelain', soft_metal: 'porcelain', dark: 'steel' }],
+  washbasin: ['bathroomSink', [0.6, 0.45, 0.9], 'soft', { soft: 'porcelain', soft_metal: 'porcelain' }],
+  bathtub: ['bathtub', [1.7, 0.75, 0.55], 'soft', { soft: 'porcelain', soft_metal: 'porcelain', dark: 'steel' }],
+  plant: ['pottedPlant', null, 'plant', { plant: 'plant', frame: 'pot' }],
+};
+
+/** Keys a device passes on to the viewer (extra data some kinds use). */
+export const DEVICE_KEYS = ['presence', 'lock', 'navigate', 'tap', 'boost', 'hot_water', 'supply', 'label', 'activity', 'location', 'tilt',
+  'alert', 'alert_text', 'steam', 'remaining', 'status'];
+
+const PAINT_KEYS = ['frame', 'fabric', 'soft', 'metal', 'dark', 'glass', 'plant', 'soft_metal', 'lamp'];
+
+export function capitalize(s: string): string {
+  return s ? s[0].toUpperCase() + s.slice(1).toLowerCase() : s;
+}
+
+/** Draw the item with a model (from LIB or its own `model`) into `mesh`; false when it has none. */
+async function library(mesh: Mesh, it: Item, t: string, ctx: ThingContext): Promise<boolean> {
+  const entry = LIB[t];
+  let model: Pick | undefined = (it.model as string | undefined) || entry?.[0];
+  if (!model) return false;
+  let size: V3 | null = entry?.[1] ?? null;
+  const role = entry?.[2] ?? 'frame';
+  if (t === 'plant' && !it.size) {
+    const r = Number(it.r ?? 0.16);
+    size = [r * 2.4, r * 2.4, r * 4.6];
+  }
+  if (typeof model === 'string' && model.startsWith('lib:') && !it.size) {
+    const info = (await load(model, ctx.readFile)).info;
+    if (info?.size) size = info.size.map(Number) as V3;          // a library model's real size
+  }
+  size = size ?? [1.0, 0.5, 0.8];
+  const [w, d, h0] = sz(it, size[0], size[1], size[2]);
+  if (typeof model === 'function') model = model(w, d);
+  const l = await load(model, ctx.readFile);
+  const h = h0 ?? (w / (l.ext[0] || 1)) * l.ext[2];              // keep the model's proportions
+  const paint: Record<string, string> = { ...(entry?.[3] ?? {}) };
+  if (it.material !== undefined) paint[role] = String(it.material);
+  for (const r of PAINT_KEYS) if (it[r] !== undefined) paint[r] = String(it[r]);   // e.g. frame: walnut, fabric: "#556677"
+  if (it.bedding !== undefined) paint.soft = String(it.bedding);
+  if (it.legs !== undefined) paint.frame = paint.metal = String(it.legs);          // a chair's or sofa's legs, wood or metal
+  place(mesh, l, model, [-w / 2, -d / 2, w / 2, d / 2, 0, h], paint, it.facing as string | undefined, ctx.mats);
+  return true;
+}
+
+/** One furniture, device or garden item. Pergolas (and items with `exterior: true`) go to the
+ *  outside view only. */
+export async function buildThing(item: Item, ctx: ThingContext): Promise<{ nodes: SceneNode[]; exterior?: SceneNode[] }> {
+  const t = item.type || 'box';
+  if (t === 'import') return importModel(item, ctx);
+  if (!(t in TYPES) && !item.model) {
+    throw new Error(`${item.src}: unknown furniture type '${t}' (one of ${Object.keys(TYPES).sort().join(', ')})`);
+  }
+  const it: Item = { ...item };
+  if (it.rect && !it.at) {                              // paving, rugs ...: a rectangle instead of at + size
+    const [x0, y0, x1, y1] = it.rect.map(Number);
+    it.at = [(x0 + x1) / 2, (y0 + y1) / 2];
+    it.size = [Math.abs(x1 - x0), Math.abs(y1 - y0), ...((it.size as number[] | undefined) ?? []).slice(2)];
+  }
+  const name = (it.name as string | undefined) || capitalize(t.replace(/_/g, ' '));
+  const exterior = Boolean(it.exterior ?? t === 'pergola');
+  const mesh = new Mesh();
+  const style = (it.style as string | undefined) ?? ctx.house.defaults?.furniture ?? 'library';
+  const useLib = Boolean(it.model) || (style === 'library' && t in LIB);
+  if (!(useLib && (await library(mesh, it, t, ctx)))) TYPES[t](new B(mesh, ctx.mats), it);
+  const at = (it.at ?? [0, 0]) as number[];
+  const extras: Record<string, unknown> = {};
+  if (item.src) extras.src = item.src;
+  extras.role = ctx.ground || GROUND_TYPES.has(t) ? 'ground_item' : 'furniture';
+  if (it.uid) extras.uid = it.uid;
+  if (it.entity) {
+    extras.entity_id = it.entity;
+    extras.kind = it.kind ?? 'running';
+    for (const k of DEVICE_KEYS) if (it[k] !== undefined && it[k] !== null) extras[k] = it[k];
+  }
+  const node: SceneNode = {
+    name, mesh,
+    loc: [Number(at[0]), Number(at[1]), ctx.z + ctx.zBase + Number(it.z ?? 0)],
+    rot: Number(it.rot ?? 0),
+    extras,
+  };
+  return exterior ? { nodes: [], exterior: [node] } : { nodes: [node] };
+}
+
+/** An object's name as in its model file ("Sofa.001" is "Sofa" again). */
+export function baseName(n: string): string {
+  const i = n.lastIndexOf('.');
+  return i > 0 && /^\d+$/.test(n.slice(i + 1)) ? n.slice(0, i) : n;
+}
+
+export function slug(s: string): string {
+  let out = String(s).toLowerCase();
+  for (const [a, b] of [['å', 'a'], ['ä', 'a'], ['ö', 'o'], ['é', 'e'], ['ü', 'u'], ['ø', 'o'], ['æ', 'ae']]) out = out.split(a).join(b);
+  return out.replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '');
+}
+
+interface Place { move?: number[]; rot?: number; pivot?: number[]; entity?: string; kind?: string; steam?: boolean;
+  remaining?: string; status?: string; alert?: string; alert_text?: string }
+
+/** `{type: import, model: things.glb, exterior: false}`: every object in a .glb as it is, with its
+ *  own materials, names and extras, at the floor's level (the file's z 0 is the floor). `place` and
+ *  `drop` change single objects in it: `place: {name: {move: [dx, dy(, dz)], rot, pivot: [x, y],
+ *  entity, kind ...}}` moves an object and turns it counter-clockwise about pivot (default: the
+ *  middle of its footprint); `drop: [name ...]` leaves objects out. */
+async function importModel(it: Item, ctx: ThingContext): Promise<{ nodes: SceneNode[]; exterior?: SceneNode[] }> {
+  const path = String(it.model ?? '');
+  let bytes: Uint8Array;
+  try {
+    bytes = await ctx.readFile(path);
+  } catch {
+    throw new Error(`${it.src}: model file not found: ${path}`);
+  }
+  const model = await readGlb(bytes, { name: path });
+  const placeAll = (it.place ?? {}) as Record<string, Place>;
+  const drop = new Set((it.drop ?? []) as string[]);
+  const names = new Set(model.nodes.map((n) => baseName(n.name)));
+  const missing = [...Object.keys(placeAll), ...drop].filter((n) => !names.has(n)).sort();
+  if (missing.length) throw new Error(`${it.src}: no object ${missing.map((n) => `"${n}"`).join(', ')} in ${path.split('/').pop()}`);
+  const out: SceneNode[] = [];
+  for (const n of model.nodes) {
+    const base = baseName(n.name);
+    if (drop.has(base)) continue;
+    const extras: Record<string, unknown> = { ...n.extras, src: `${it.src} "${base}"` };
+    if (it.uid) extras.uid = `${it.uid}/${slug(base)}`;
+    let mesh = n.mesh;
+    const o = n.origin;
+    let origin: V3 = [o[0], o[1], o[2]];
+    const p = placeAll[base];
+    if (p) {
+      const mv = [...(p.move ?? []).map(Number), 0, 0, 0].slice(0, 3);
+      const rot = Number(p.rot ?? 0);
+      const moved = new Mesh();
+      if (rot) {
+        let px: number, py: number;
+        if (p.pivot) [px, py] = p.pivot.map(Number);
+        else {
+          const bb = mesh.bounds();
+          px = bb ? (bb.min[0] + bb.max[0]) / 2 : origin[0];
+          py = bb ? (bb.min[1] + bb.max[1]) / 2 : origin[1];
+        }
+        const shifted = new Mesh();
+        shifted.add(mesh, [-px, -py, 0]);
+        moved.add(shifted, [px + mv[0], py + mv[1], mv[2]], rot);
+        const c = Math.cos((rot * Math.PI) / 180), s = Math.sin((rot * Math.PI) / 180);
+        const dx = origin[0] - px, dy = origin[1] - py;
+        origin = [px + dx * c - dy * s + mv[0], py + dx * s + dy * c + mv[1], origin[2] + mv[2]];
+      } else {
+        moved.add(mesh, [mv[0], mv[1], mv[2]]);
+        origin = [origin[0] + mv[0], origin[1] + mv[1], origin[2] + mv[2]];
+      }
+      mesh = moved;
+      if (p.entity) { extras.entity_id = p.entity; extras.kind = p.kind ?? 'running'; }
+      if (p.steam) extras.steam = true;
+      if (p.remaining) extras.remaining = p.remaining;
+      if (p.status) extras.status = p.status;
+      if (p.alert) { extras.alert = p.alert; if (p.alert_text) extras.alert_text = p.alert_text; }
+    }
+    // the node at its origin, its mesh relative to it
+    const local = new Mesh();
+    local.add(mesh, [-origin[0], -origin[1], -origin[2]]);
+    out.push({ name: n.name, mesh: local, loc: [origin[0], origin[1], origin[2] + ctx.z], extras });
+  }
+  return it.exterior ? { nodes: [], exterior: out } : { nodes: out };
+}

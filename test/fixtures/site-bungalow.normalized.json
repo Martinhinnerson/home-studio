@@ -1,0 +1,2608 @@
+{
+ "name": "Bungalow",
+ "defaults": {
+  "wall": 0.12,
+  "outer_wall": 0.3,
+  "sill": 0.9,
+  "head": 2.1,
+  "door_height": 2.05,
+  "cut": 1.25,
+  "height": 2.5,
+  "door_width": 0.9,
+  "window_width": 1.2,
+  "furniture": "library"
+ },
+ "site": {
+  "grade": -1,
+  "plot": [
+   -12,
+   -14,
+   26,
+   26
+  ],
+  "ground": "lawn",
+  "roof": {
+   "type": "hip",
+   "ridge": "x",
+   "pitch": 25,
+   "overhang": 0.6,
+   "material": "roof_tiles",
+   "chimney": {
+    "at": [
+     8.6,
+     7.2
+    ],
+    "size": [
+     0.5,
+     0.5
+    ],
+    "material": "render"
+   }
+  },
+  "outdoor": [
+   {
+    "type": "paving",
+    "rect": [
+     -12,
+     20.5,
+     26,
+     26
+    ],
+    "material": "asphalt",
+    "name": "Street",
+    "uid": "site:paving:street"
+   },
+   {
+    "type": "paving",
+    "rect": [
+     -12,
+     19,
+     26,
+     20.5
+    ],
+    "material": "slabs",
+    "name": "Pavement",
+    "h": 0.1,
+    "uid": "site:paving:pavement"
+   },
+   {
+    "type": "paving",
+    "rect": [
+     12.8,
+     2.6,
+     16.4,
+     19
+    ],
+    "material": "pavers",
+    "name": "Drive",
+    "uid": "site:paving:drive"
+   },
+   {
+    "type": "pergola",
+    "rect": [
+     12.8,
+     2.6,
+     16.4,
+     8.8
+    ],
+    "h": 2.5,
+    "roof": "solid",
+    "open": "w",
+    "material": "carport_black",
+    "name": "Carport",
+    "uid": "site:pergola:carport"
+   },
+   {
+    "type": "car",
+    "at": [
+     14.6,
+     5.4
+    ],
+    "rot": 0,
+    "material": "#7d1f24",
+    "name": "Car",
+    "entity": "sensor.car_battery",
+    "kind": "car",
+    "presence": "device_tracker.car",
+    "uid": "site:car:car"
+   },
+   {
+    "type": "paving",
+    "rect": [
+     4.8,
+     9.15,
+     6.4,
+     10.2
+    ],
+    "material": "stone_tiles",
+    "name": "Front landing",
+    "h": 1,
+    "uid": "site:paving:front-landing"
+   },
+   {
+    "type": "paving",
+    "rect": [
+     4.8,
+     10.2,
+     6.4,
+     10.5
+    ],
+    "material": "stone_tiles",
+    "name": "Front step 2",
+    "h": 0.67,
+    "uid": "site:paving:front-step-2"
+   },
+   {
+    "type": "paving",
+    "rect": [
+     4.8,
+     10.5,
+     6.4,
+     10.8
+    ],
+    "material": "stone_tiles",
+    "name": "Front step 1",
+    "h": 0.33,
+    "uid": "site:paving:front-step-1"
+   },
+   {
+    "type": "paving",
+    "rect": [
+     5,
+     10.8,
+     6.2,
+     19
+    ],
+    "material": "slabs",
+    "name": "Path",
+    "uid": "site:paving:path"
+   },
+   {
+    "type": "mailbox",
+    "at": [
+     6.8,
+     18.6
+    ],
+    "rot": 180,
+    "material": "#2b2e31",
+    "uid": "site:mailbox:mailbox"
+   },
+   {
+    "type": "hedge",
+    "at": [
+     -1.6,
+     18.4
+    ],
+    "size": [
+     20.8,
+     0.8,
+     1.2
+    ],
+    "name": "Hedge north",
+    "uid": "site:hedge:hedge-north"
+   },
+   {
+    "type": "hedge",
+    "at": [
+     20.6,
+     18.4
+    ],
+    "size": [
+     8.4,
+     0.8,
+     1.2
+    ],
+    "name": "Hedge north east",
+    "uid": "site:hedge:hedge-north-east"
+   },
+   {
+    "type": "flowerbed",
+    "rect": [
+     0,
+     9.2,
+     4.5,
+     10.6
+    ],
+    "material": "bark_mulch",
+    "density": 3,
+    "colors": [
+     "#f2c14e",
+     "#f7f4ee"
+    ],
+    "name": "Bed by the bedroom",
+    "uid": "site:flowerbed:bed-by-the-bedroom"
+   },
+   {
+    "type": "flowerbed",
+    "rect": [
+     6.7,
+     9.2,
+     12,
+     10.6
+    ],
+    "material": "bark_mulch",
+    "density": 3,
+    "colors": [
+     "#e2577a",
+     "#f7f4ee"
+    ],
+    "name": "Bed by the kitchen",
+    "uid": "site:flowerbed:bed-by-the-kitchen"
+   },
+   {
+    "type": "bush",
+    "at": [
+     1,
+     9.8
+    ],
+    "r": 0.5,
+    "material": "shrub_dark",
+    "uid": "site:bush:bush"
+   },
+   {
+    "type": "bush",
+    "shape": "grass",
+    "at": [
+     2.6,
+     9.9
+    ],
+    "r": 0.35,
+    "uid": "site:bush:bush-2"
+   },
+   {
+    "type": "bush",
+    "shape": "column",
+    "at": [
+     7.3,
+     9.8
+    ],
+    "r": 0.3,
+    "h": 1.6,
+    "uid": "site:bush:bush-3"
+   },
+   {
+    "type": "bush",
+    "at": [
+     10.8,
+     9.9
+    ],
+    "r": 0.55,
+    "uid": "site:bush:bush-4"
+   },
+   {
+    "type": "tree",
+    "at": [
+     -6,
+     14
+    ],
+    "r": 1.8,
+    "trunk": 1.8,
+    "name": "Maple",
+    "uid": "site:tree:maple"
+   },
+   {
+    "type": "paving",
+    "rect": [
+     4.6,
+     -3.6,
+     10.2,
+     -0.15
+    ],
+    "material": "decking_grey",
+    "name": "Terrace",
+    "h": 0.95,
+    "uid": "site:paving:terrace"
+   },
+   {
+    "type": "paving",
+    "rect": [
+     6.4,
+     -4.2,
+     8.6,
+     -3.6
+    ],
+    "material": "decking_grey",
+    "name": "Terrace step 2",
+    "h": 0.63,
+    "uid": "site:paving:terrace-step-2"
+   },
+   {
+    "type": "paving",
+    "rect": [
+     6.4,
+     -4.8,
+     8.6,
+     -4.2
+    ],
+    "material": "decking_grey",
+    "name": "Terrace step 1",
+    "h": 0.31,
+    "uid": "site:paving:terrace-step-1"
+   },
+   {
+    "type": "fence",
+    "at": [
+     4.6,
+     -1.9
+    ],
+    "rot": 90,
+    "size": [
+     3.4,
+     0.05,
+     0.9
+    ],
+    "z": 0.95,
+    "material": "white",
+    "name": "Terrace rail west",
+    "uid": "site:fence:terrace-rail-west"
+   },
+   {
+    "type": "table",
+    "at": [
+     5.9,
+     -2
+    ],
+    "size": [
+     1.6,
+     0.9,
+     0.74
+    ],
+    "z": 0.95,
+    "frame": "outdoor_teak",
+    "material": "outdoor_teak",
+    "name": "Terrace table",
+    "uid": "site:table:terrace-table"
+   },
+   {
+    "type": "chair",
+    "model": "chair",
+    "at": [
+     5.45,
+     -1.35
+    ],
+    "rot": 180,
+    "z": 0.95,
+    "size": [
+     0.46,
+     0.5,
+     0.9
+    ],
+    "frame": "outdoor_teak",
+    "name": "Terrace chair 1",
+    "uid": "site:chair:terrace-chair-1"
+   },
+   {
+    "type": "chair",
+    "model": "chair",
+    "at": [
+     6.35,
+     -1.35
+    ],
+    "rot": 180,
+    "z": 0.95,
+    "size": [
+     0.46,
+     0.5,
+     0.9
+    ],
+    "frame": "outdoor_teak",
+    "name": "Terrace chair 2",
+    "uid": "site:chair:terrace-chair-2"
+   },
+   {
+    "type": "chair",
+    "model": "chair",
+    "at": [
+     5.45,
+     -2.65
+    ],
+    "z": 0.95,
+    "size": [
+     0.46,
+     0.5,
+     0.9
+    ],
+    "frame": "outdoor_teak",
+    "name": "Terrace chair 3",
+    "uid": "site:chair:terrace-chair-3"
+   },
+   {
+    "type": "chair",
+    "model": "chair",
+    "at": [
+     6.35,
+     -2.65
+    ],
+    "z": 0.95,
+    "size": [
+     0.46,
+     0.5,
+     0.9
+    ],
+    "frame": "outdoor_teak",
+    "name": "Terrace chair 4",
+    "uid": "site:chair:terrace-chair-4"
+   },
+   {
+    "type": "parasol",
+    "at": [
+     8.8,
+     -2.2
+    ],
+    "z": 0.95,
+    "r": 1.3,
+    "material": "#e8e1d2",
+    "uid": "site:parasol:parasol"
+   },
+   {
+    "type": "plant",
+    "at": [
+     9.8,
+     -0.5
+    ],
+    "z": 0.95,
+    "r": 0.25,
+    "uid": "site:plant:plant"
+   },
+   {
+    "type": "tree",
+    "shape": "round",
+    "at": [
+     16.5,
+     -6
+    ],
+    "r": 2.2,
+    "trunk": 1.7,
+    "name": "Apple tree",
+    "uid": "site:tree:apple-tree"
+   },
+   {
+    "type": "tree",
+    "shape": "birch",
+    "at": [
+     -4.5,
+     -4
+    ],
+    "r": 1.2,
+    "name": "Birch",
+    "uid": "site:tree:birch"
+   },
+   {
+    "type": "tree",
+    "shape": "conifer",
+    "at": [
+     -9.5,
+     8
+    ],
+    "r": 1.2,
+    "name": "Spruce",
+    "uid": "site:tree:spruce"
+   },
+   {
+    "type": "shed",
+    "at": [
+     -7.5,
+     -10.5
+    ],
+    "size": [
+     2.8,
+     2.2,
+     2.1
+    ],
+    "material": "boards",
+    "roof": "roof_tiles",
+    "name": "Shed",
+    "uid": "site:shed:shed"
+   },
+   {
+    "type": "planter",
+    "at": [
+     2,
+     -9
+    ],
+    "size": [
+     2.4,
+     0.9
+    ],
+    "name": "Vegetable bed 1",
+    "uid": "site:planter:vegetable-bed-1"
+   },
+   {
+    "type": "planter",
+    "at": [
+     2,
+     -10.5
+    ],
+    "size": [
+     2.4,
+     0.9
+    ],
+    "name": "Vegetable bed 2",
+    "uid": "site:planter:vegetable-bed-2"
+   },
+   {
+    "type": "water",
+    "at": [
+     12,
+     -9
+    ],
+    "size": [
+     3,
+     2
+    ],
+    "name": "Pond",
+    "uid": "site:water:pond"
+   },
+   {
+    "type": "flowerbed",
+    "rect": [
+     -11.4,
+     -13.4,
+     25.4,
+     -12.2
+    ],
+    "material": "bark_mulch",
+    "density": 1.2,
+    "name": "Border south",
+    "uid": "site:flowerbed:border-south"
+   },
+   {
+    "type": "fence",
+    "at": [
+     7,
+     -13.7
+    ],
+    "size": [
+     38,
+     0.05,
+     1.4
+    ],
+    "material": "boards",
+    "name": "Fence south",
+    "uid": "site:fence:fence-south"
+   }
+  ],
+  "footprint": [
+   -0.15,
+   -0.15,
+   12.15,
+   9.15
+  ]
+ },
+ "materials": {
+  "render": {
+   "color": "#e9dfcf"
+  },
+  "roof_tiles": {
+   "color": "#a5533a"
+  },
+  "frame": {
+   "color": "#f4f2ee",
+   "name": "Window frame"
+  },
+  "sofa_green": {
+   "color": "#5f7363",
+   "name": "Sofa fabric"
+  },
+  "rug_warm": {
+   "color": "#d9c6a8",
+   "name": "Rug"
+  },
+  "cabinet_green": {
+   "color": "#6d7f6a",
+   "name": "Kitchen fronts"
+  },
+  "outdoor_teak": {
+   "color": "#a07850",
+   "name": "Teak"
+  },
+  "carport_black": {
+   "color": "#2f3236",
+   "name": "Carport"
+  }
+ },
+ "floors": [
+  {
+   "id": "basement",
+   "name": "Basement",
+   "z": -2.6,
+   "height": 2.4,
+   "cut": 1.25,
+   "sill": 1.65,
+   "head": 2.15,
+   "door_height": 2.05,
+   "ceiling": null,
+   "facade": "plinth",
+   "facade_from": null,
+   "walls": [
+    {
+     "rect": [
+      -0.15,
+      -0.15,
+      10.15,
+      0.15
+     ],
+     "horiz": true,
+     "ops": [
+      [
+       1.8,
+       2.8,
+       "window"
+      ],
+      [
+       5,
+       6,
+       "window"
+      ]
+     ],
+     "outer": true,
+     "material": "wall",
+     "facade": null,
+     "plinth": null,
+     "top": null,
+     "src": "basement.walls[0]",
+     "line": [
+      [
+       0,
+       0
+      ],
+      [
+       10,
+       0
+      ],
+      0.3
+     ]
+    },
+    {
+     "rect": [
+      9.8939,
+      -0.1061,
+      12.1061,
+      2.1061
+     ],
+     "horiz": true,
+     "ops": [],
+     "outer": true,
+     "material": "wall",
+     "facade": null,
+     "plinth": null,
+     "top": null,
+     "src": "basement.walls[1]",
+     "angle": 45,
+     "origin": [
+      10,
+      0
+     ],
+     "length": 2.8284,
+     "thickness": 0.3
+    },
+    {
+     "rect": [
+      11.85,
+      1.85,
+      12.15,
+      9.15
+     ],
+     "horiz": false,
+     "ops": [
+      [
+       3,
+       4,
+       "window"
+      ],
+      [
+       6.6,
+       7.4,
+       "window"
+      ]
+     ],
+     "outer": true,
+     "material": "wall",
+     "facade": null,
+     "plinth": null,
+     "top": null,
+     "src": "basement.walls[2]",
+     "line": [
+      [
+       12,
+       2
+      ],
+      [
+       12,
+       9
+      ],
+      0.3
+     ]
+    },
+    {
+     "rect": [
+      -0.15,
+      8.85,
+      12.15,
+      9.15
+     ],
+     "horiz": true,
+     "ops": [
+      [
+       1.6,
+       2.4,
+       "window"
+      ],
+      [
+       9.4,
+       10.2,
+       "window"
+      ]
+     ],
+     "outer": true,
+     "material": "wall",
+     "facade": null,
+     "plinth": null,
+     "top": null,
+     "src": "basement.walls[3]",
+     "line": [
+      [
+       12,
+       9
+      ],
+      [
+       0,
+       9
+      ],
+      0.3
+     ]
+    },
+    {
+     "rect": [
+      -0.15,
+      -0.15,
+      0.15,
+      9.15
+     ],
+     "horiz": false,
+     "ops": [
+      [
+       2.2,
+       3.2,
+       "window"
+      ],
+      [
+       6.4,
+       7.2,
+       "window"
+      ]
+     ],
+     "outer": true,
+     "material": "wall",
+     "facade": null,
+     "plinth": null,
+     "top": null,
+     "src": "basement.walls[4]",
+     "line": [
+      [
+       0,
+       9
+      ],
+      [
+       0,
+       0
+      ],
+      0.3
+     ]
+    },
+    {
+     "rect": [
+      4.44,
+      5.44,
+      4.56,
+      9.06
+     ],
+     "horiz": false,
+     "ops": [
+      [
+       7,
+       7.9,
+       "door"
+      ]
+     ],
+     "outer": false,
+     "material": "wall",
+     "facade": null,
+     "plinth": null,
+     "top": null,
+     "src": "basement.walls[5]",
+     "line": [
+      [
+       4.5,
+       5.5
+      ],
+      [
+       4.5,
+       9
+      ],
+      0.12
+     ]
+    },
+    {
+     "rect": [
+      6.94,
+      -0.06,
+      7.06,
+      9.06
+     ],
+     "horiz": false,
+     "ops": [
+      [
+       2,
+       2.9,
+       "door"
+      ],
+      [
+       6.6,
+       7.5,
+       "door"
+      ]
+     ],
+     "outer": false,
+     "material": "wall",
+     "facade": null,
+     "plinth": null,
+     "top": null,
+     "src": "basement.walls[6]",
+     "line": [
+      [
+       7,
+       0
+      ],
+      [
+       7,
+       9
+      ],
+      0.12
+     ]
+    },
+    {
+     "rect": [
+      -0.06,
+      5.44,
+      7.06,
+      5.56
+     ],
+     "horiz": true,
+     "ops": [
+      [
+       4.8,
+       6.4,
+       "open"
+      ]
+     ],
+     "outer": false,
+     "material": "wall",
+     "facade": null,
+     "plinth": null,
+     "top": null,
+     "src": "basement.walls[7]",
+     "line": [
+      [
+       0,
+       5.5
+      ],
+      [
+       7,
+       5.5
+      ],
+      0.12
+     ]
+    },
+    {
+     "rect": [
+      6.94,
+      5.44,
+      12.06,
+      5.56
+     ],
+     "horiz": true,
+     "ops": [],
+     "outer": false,
+     "material": "wall",
+     "facade": null,
+     "plinth": null,
+     "top": null,
+     "src": "basement.walls[8]",
+     "line": [
+      [
+       7,
+       5.5
+      ],
+      [
+       12,
+       5.5
+      ],
+      0.12
+     ]
+    }
+   ],
+   "doors": [
+    {
+     "name": "Laundry door",
+     "hinge": [
+      4.5,
+      7
+     ],
+     "free": [
+      4.5,
+      7.9
+     ],
+     "width": 0.9,
+     "opens": "w",
+     "entity": null,
+     "swing": 80,
+     "outer": false,
+     "material": "door_inner",
+     "glass": null,
+     "height": 2.05,
+     "open": 0,
+     "src": "basement.walls[5].openings[0]"
+    },
+    {
+     "name": "Storage door",
+     "hinge": [
+      7,
+      2
+     ],
+     "free": [
+      7,
+      2.9
+     ],
+     "width": 0.9,
+     "opens": "e",
+     "entity": null,
+     "swing": 80,
+     "outer": false,
+     "material": "door_inner",
+     "glass": null,
+     "height": 2.05,
+     "open": 0,
+     "src": "basement.walls[6].openings[0]"
+    },
+    {
+     "name": "Boiler room door",
+     "hinge": [
+      7,
+      6.6
+     ],
+     "free": [
+      7,
+      7.5
+     ],
+     "width": 0.9,
+     "opens": "e",
+     "entity": null,
+     "swing": 80,
+     "outer": false,
+     "material": "door_inner",
+     "glass": null,
+     "height": 2.05,
+     "open": 0,
+     "src": "basement.walls[6].openings[1]"
+    }
+   ],
+   "rooms": [
+    {
+     "key": "hobby",
+     "name": "Hobby room",
+     "area": "hobby_room",
+     "rects": [
+      [
+       0,
+       0,
+       7,
+       5.5
+      ]
+     ],
+     "floor": "wood_floor",
+     "src": "basement.rooms[0]"
+    },
+    {
+     "key": "storage",
+     "name": "Storage",
+     "area": "storage",
+     "points": [
+      [
+       7,
+       0
+      ],
+      [
+       10,
+       0
+      ],
+      [
+       12,
+       2
+      ],
+      [
+       12,
+       5.5
+      ],
+      [
+       7,
+       5.5
+      ]
+     ],
+     "floor": "concrete",
+     "rects": [
+      [
+       7,
+       0,
+       12,
+       5.5
+      ]
+     ],
+     "src": "basement.rooms[1]"
+    },
+    {
+     "key": "laundry",
+     "name": "Laundry",
+     "area": "laundry",
+     "rects": [
+      [
+       0,
+       5.5,
+       4.5,
+       9
+      ]
+     ],
+     "floor": "floor_tiles",
+     "src": "basement.rooms[2]"
+    },
+    {
+     "key": "stairhall",
+     "name": "Stair hall",
+     "area": "basement_hall",
+     "rects": [
+      [
+       4.5,
+       5.5,
+       7,
+       9
+      ]
+     ],
+     "floor": "concrete",
+     "src": "basement.rooms[3]"
+    },
+    {
+     "key": "boiler",
+     "name": "Boiler room",
+     "area": "boiler_room",
+     "rects": [
+      [
+       7,
+       5.5,
+       12,
+       9
+      ]
+     ],
+     "floor": "concrete",
+     "src": "basement.rooms[4]"
+    }
+   ],
+   "stairs": [
+    {
+     "rect": [
+      5.55,
+      5.7,
+      6.45,
+      8.7
+     ],
+     "up": "s",
+     "rise": 2.6,
+     "material": "oak"
+    }
+   ],
+   "furniture": [
+    {
+     "type": "table",
+     "at": [
+      3.2,
+      2.6
+     ],
+     "size": [
+      2.74,
+      1.52,
+      0.76
+     ],
+     "material": "#1f5f8b",
+     "name": "Table tennis",
+     "uid": "basement:table:table-tennis"
+    },
+    {
+     "type": "sofa",
+     "at": [
+      3.2,
+      4.9
+     ],
+     "rot": 180,
+     "size": [
+      2.2,
+      0.9
+     ],
+     "material": "fabric",
+     "name": "Basement sofa",
+     "uid": "basement:sofa:basement-sofa"
+    },
+    {
+     "type": "bookcase",
+     "at": [
+      0.3,
+      1.5
+     ],
+     "rot": -90,
+     "size": [
+      1.6,
+      0.35,
+      1.9
+     ],
+     "uid": "basement:bookcase:bookcase"
+    },
+    {
+     "type": "bookcase",
+     "at": [
+      8,
+      0.35
+     ],
+     "size": [
+      1.8,
+      0.4,
+      2
+     ],
+     "material": "steel",
+     "name": "Shelves 1",
+     "uid": "basement:bookcase:shelves-1"
+    },
+    {
+     "type": "bookcase",
+     "at": [
+      9.6,
+      5.2
+     ],
+     "rot": 180,
+     "size": [
+      1.6,
+      0.4,
+      2
+     ],
+     "material": "steel",
+     "name": "Shelves 2",
+     "uid": "basement:bookcase:shelves-2"
+    },
+    {
+     "type": "box",
+     "at": [
+      9.5,
+      3.5
+     ],
+     "size": [
+      0.8,
+      0.6,
+      0.5
+     ],
+     "material": "#3f6fa5",
+     "name": "Storage boxes",
+     "uid": "basement:box:storage-boxes"
+    },
+    {
+     "type": "washbasin",
+     "at": [
+      0.5,
+      8.6
+     ],
+     "rot": 180,
+     "name": "Laundry sink",
+     "uid": "basement:washbasin:laundry-sink"
+    },
+    {
+     "type": "box",
+     "at": [
+      3,
+      8.6
+     ],
+     "size": [
+      1.6,
+      0.6,
+      0.9
+     ],
+     "material": "white",
+     "name": "Laundry bench",
+     "uid": "basement:box:laundry-bench"
+    }
+   ],
+   "lamps": [
+    {
+     "entity": "light.hobby_room",
+     "kind": "ceiling",
+     "at": [
+      3.5,
+      2.7
+     ],
+     "uid": "basement:lamp:hobby-room"
+    },
+    {
+     "entity": "light.laundry",
+     "kind": "ceiling",
+     "at": [
+      2.2,
+      7.2
+     ],
+     "uid": "basement:lamp:laundry"
+    },
+    {
+     "entity": "light.basement_hall",
+     "kind": "ceiling",
+     "at": [
+      5,
+      7.2
+     ],
+     "uid": "basement:lamp:basement-hall"
+    },
+    {
+     "entity": "light.storage",
+     "kind": "ceiling",
+     "at": [
+      9.4,
+      2.6
+     ],
+     "uid": "basement:lamp:storage"
+    },
+    {
+     "entity": "light.boiler_room",
+     "kind": "ceiling",
+     "at": [
+      9.5,
+      7.2
+     ],
+     "uid": "basement:lamp:boiler-room"
+    }
+   ],
+   "motion": [
+    {
+     "entity": "binary_sensor.basement_hall_motion",
+     "room": "stairhall"
+    }
+   ],
+   "leaks": [
+    {
+     "entity": "binary_sensor.laundry_leak",
+     "at": [
+      1.5,
+      8
+     ]
+    },
+    {
+     "entity": "binary_sensor.boiler_room_leak",
+     "at": [
+      11,
+      6.5
+     ]
+    }
+   ],
+   "devices": [
+    {
+     "type": "washer",
+     "entity": "binary_sensor.washer_running",
+     "kind": "running",
+     "at": [
+      1.5,
+      8.6
+     ],
+     "rot": 180,
+     "uid": "basement:washer:washer"
+    },
+    {
+     "type": "washer",
+     "model": "dryer",
+     "entity": "binary_sensor.dryer_running",
+     "kind": "running",
+     "at": [
+      2.2,
+      8.6
+     ],
+     "rot": 180,
+     "name": "Dryer",
+     "uid": "basement:washer:dryer"
+    },
+    {
+     "type": "box",
+     "entity": "binary_sensor.heat_pump_heating",
+     "kind": "heatpump",
+     "at": [
+      11.4,
+      7.4
+     ],
+     "size": [
+      0.6,
+      0.7,
+      1.8
+     ],
+     "material": "white",
+     "name": "Heat pump",
+     "uid": "basement:box:heat-pump"
+    },
+    {
+     "type": "box",
+     "entity": "sensor.house_power",
+     "kind": "meter",
+     "at": [
+      11.8,
+      8.5
+     ],
+     "z": 1,
+     "size": [
+      0.1,
+      0.6,
+      0.8
+     ],
+     "material": "grey",
+     "name": "Fuse box",
+     "uid": "basement:box:fuse-box"
+    }
+   ],
+   "power": [
+    {
+     "sensor": "sensor.washer_power",
+     "label": "Washer",
+     "kind": "appliance",
+     "at": [
+      1.5,
+      8.6,
+      0.9
+     ]
+    },
+    {
+     "sensor": "sensor.heat_pump_power",
+     "label": "Heat pump",
+     "kind": "heat",
+     "at": [
+      11.4,
+      7.4,
+      1.2
+     ]
+    },
+    {
+     "sensor": "sensor.car_charger_power",
+     "label": "Car charger",
+     "kind": "car",
+     "at": [
+      12,
+      6,
+      1.6
+     ]
+    }
+   ]
+  },
+  {
+   "id": "ground",
+   "name": "Ground floor",
+   "z": 0,
+   "height": 2.5,
+   "cut": 1.25,
+   "sill": 0.9,
+   "head": 2.1,
+   "door_height": 2.05,
+   "ceiling": null,
+   "facade": "render",
+   "facade_from": null,
+   "walls": [
+    {
+     "rect": [
+      -0.15,
+      -0.15,
+      10.15,
+      0.15
+     ],
+     "horiz": true,
+     "ops": [
+      [
+       1.2,
+       2.6,
+       "window"
+      ],
+      [
+       5.5,
+       6.5,
+       "door"
+      ],
+      [
+       6.9,
+       9.3,
+       "window",
+       {
+        "sill": 0.3
+       }
+      ]
+     ],
+     "outer": true,
+     "material": "wall",
+     "facade": null,
+     "plinth": null,
+     "top": null,
+     "src": "ground.walls[0]",
+     "line": [
+      [
+       0,
+       0
+      ],
+      [
+       10,
+       0
+      ],
+      0.3
+     ]
+    },
+    {
+     "rect": [
+      9.8939,
+      -0.1061,
+      12.1061,
+      2.1061
+     ],
+     "horiz": true,
+     "ops": [
+      [
+       0.55,
+       2.25,
+       "window",
+       {
+        "sill": 0.4
+       }
+      ]
+     ],
+     "outer": true,
+     "material": "wall",
+     "facade": null,
+     "plinth": null,
+     "top": null,
+     "src": "ground.walls[1]",
+     "angle": 45,
+     "origin": [
+      10,
+      0
+     ],
+     "length": 2.8284,
+     "thickness": 0.3
+    },
+    {
+     "rect": [
+      11.85,
+      1.85,
+      12.15,
+      9.15
+     ],
+     "horiz": false,
+     "ops": [
+      [
+       3,
+       4.6,
+       "window"
+      ],
+      [
+       6.6,
+       8,
+       "window",
+       {
+        "sill": 1
+       }
+      ]
+     ],
+     "outer": true,
+     "material": "wall",
+     "facade": null,
+     "plinth": null,
+     "top": null,
+     "src": "ground.walls[2]",
+     "line": [
+      [
+       12,
+       2
+      ],
+      [
+       12,
+       9
+      ],
+      0.3
+     ]
+    },
+    {
+     "rect": [
+      -0.15,
+      8.85,
+      12.15,
+      9.15
+     ],
+     "horiz": true,
+     "ops": [
+      [
+       2,
+       3.4,
+       "window"
+      ],
+      [
+       5.1,
+       6.1,
+       "door"
+      ],
+      [
+       9.6,
+       11,
+       "window",
+       {
+        "sill": 1
+       }
+      ]
+     ],
+     "outer": true,
+     "material": "wall",
+     "facade": null,
+     "plinth": null,
+     "top": null,
+     "src": "ground.walls[3]",
+     "line": [
+      [
+       12,
+       9
+      ],
+      [
+       0,
+       9
+      ],
+      0.3
+     ]
+    },
+    {
+     "rect": [
+      -0.15,
+      -0.15,
+      0.15,
+      9.15
+     ],
+     "horiz": false,
+     "ops": [
+      [
+       1.3,
+       2.5,
+       "window"
+      ],
+      [
+       4.4,
+       5,
+       "window",
+       {
+        "sill": 1.4
+       }
+      ],
+      [
+       6.3,
+       7.5,
+       "window"
+      ]
+     ],
+     "outer": true,
+     "material": "wall",
+     "facade": null,
+     "plinth": null,
+     "top": null,
+     "src": "ground.walls[4]",
+     "line": [
+      [
+       0,
+       9
+      ],
+      [
+       0,
+       0
+      ],
+      0.3
+     ]
+    },
+    {
+     "rect": [
+      4.44,
+      -0.06,
+      4.56,
+      9.06
+     ],
+     "horiz": false,
+     "ops": [
+      [
+       2.4,
+       3.3,
+       "door"
+      ],
+      [
+       4.2,
+       5,
+       "door"
+      ],
+      [
+       6.2,
+       7.1,
+       "door"
+      ]
+     ],
+     "outer": false,
+     "material": "wall",
+     "facade": null,
+     "plinth": null,
+     "top": null,
+     "src": "ground.walls[5]",
+     "line": [
+      [
+       4.5,
+       0
+      ],
+      [
+       4.5,
+       9
+      ],
+      0.12
+     ]
+    },
+    {
+     "rect": [
+      -0.06,
+      3.44,
+      4.56,
+      3.56
+     ],
+     "horiz": true,
+     "ops": [],
+     "outer": false,
+     "material": "wall",
+     "facade": null,
+     "plinth": null,
+     "top": null,
+     "src": "ground.walls[6]",
+     "line": [
+      [
+       0,
+       3.5
+      ],
+      [
+       4.5,
+       3.5
+      ],
+      0.12
+     ]
+    },
+    {
+     "rect": [
+      -0.06,
+      5.44,
+      4.56,
+      5.56
+     ],
+     "horiz": true,
+     "ops": [],
+     "outer": false,
+     "material": "wall",
+     "facade": null,
+     "plinth": null,
+     "top": null,
+     "src": "ground.walls[7]",
+     "line": [
+      [
+       0,
+       5.5
+      ],
+      [
+       4.5,
+       5.5
+      ],
+      0.12
+     ]
+    },
+    {
+     "rect": [
+      4.44,
+      5.44,
+      12.06,
+      5.56
+     ],
+     "horiz": true,
+     "ops": [
+      [
+       5.1,
+       6.5,
+       "open"
+      ],
+      [
+       8,
+       11,
+       "open"
+      ]
+     ],
+     "outer": false,
+     "material": "wall",
+     "facade": null,
+     "plinth": null,
+     "top": null,
+     "src": "ground.walls[8]",
+     "line": [
+      [
+       4.5,
+       5.5
+      ],
+      [
+       12,
+       5.5
+      ],
+      0.12
+     ]
+    },
+    {
+     "rect": [
+      6.94,
+      5.44,
+      7.06,
+      9.06
+     ],
+     "horiz": false,
+     "ops": [
+      [
+       6.7,
+       7.7,
+       "open"
+      ]
+     ],
+     "outer": false,
+     "material": "wall",
+     "facade": null,
+     "plinth": null,
+     "top": null,
+     "src": "ground.walls[9]",
+     "line": [
+      [
+       7,
+       5.5
+      ],
+      [
+       7,
+       9
+      ],
+      0.12
+     ]
+    }
+   ],
+   "doors": [
+    {
+     "name": "Terrace door",
+     "hinge": [
+      6.5,
+      0
+     ],
+     "free": [
+      5.5,
+      0
+     ],
+     "width": 1,
+     "opens": "s",
+     "entity": "binary_sensor.terrace_door",
+     "swing": 80,
+     "outer": true,
+     "material": "door",
+     "glass": [
+      0.12,
+      0.88
+     ],
+     "height": 2.05,
+     "open": 0,
+     "src": "ground.walls[0].openings[1]"
+    },
+    {
+     "name": "Front door",
+     "hinge": [
+      6.1,
+      9
+     ],
+     "free": [
+      5.1,
+      9
+     ],
+     "width": 1,
+     "opens": "n",
+     "entity": "binary_sensor.front_door",
+     "swing": 80,
+     "outer": true,
+     "material": "door_dark",
+     "glass": [
+      0.7,
+      0.86
+     ],
+     "height": 2.05,
+     "open": 0,
+     "src": "ground.walls[3].openings[1]"
+    },
+    {
+     "name": "Small bedroom door",
+     "hinge": [
+      4.5,
+      2.4
+     ],
+     "free": [
+      4.5,
+      3.3
+     ],
+     "width": 0.9,
+     "opens": "w",
+     "entity": null,
+     "swing": 80,
+     "outer": false,
+     "material": "door_inner",
+     "glass": null,
+     "height": 2.05,
+     "open": 0,
+     "src": "ground.walls[5].openings[0]"
+    },
+    {
+     "name": "Bathroom door",
+     "hinge": [
+      4.5,
+      4.2
+     ],
+     "free": [
+      4.5,
+      5
+     ],
+     "width": 0.8,
+     "opens": "w",
+     "entity": "binary_sensor.bathroom_door",
+     "swing": 80,
+     "outer": false,
+     "material": "door_inner",
+     "glass": null,
+     "height": 2.05,
+     "open": 0,
+     "src": "ground.walls[5].openings[1]"
+    },
+    {
+     "name": "Bedroom door",
+     "hinge": [
+      4.5,
+      7.1000000000000005
+     ],
+     "free": [
+      4.5,
+      6.2
+     ],
+     "width": 0.9,
+     "opens": "w",
+     "entity": null,
+     "swing": 80,
+     "outer": false,
+     "material": "door_inner",
+     "glass": null,
+     "height": 2.05,
+     "open": 0,
+     "src": "ground.walls[5].openings[2]"
+    }
+   ],
+   "rooms": [
+    {
+     "key": "living",
+     "name": "Living room",
+     "area": "living_room",
+     "temperature": "sensor.living_room_temperature",
+     "points": [
+      [
+       4.5,
+       0
+      ],
+      [
+       10,
+       0
+      ],
+      [
+       12,
+       2
+      ],
+      [
+       12,
+       5.5
+      ],
+      [
+       4.5,
+       5.5
+      ]
+     ],
+     "floor": "herringbone",
+     "rects": [
+      [
+       4.5,
+       0,
+       12,
+       5.5
+      ]
+     ],
+     "src": "ground.rooms[0]"
+    },
+    {
+     "key": "kitchen",
+     "name": "Kitchen",
+     "area": "kitchen",
+     "rects": [
+      [
+       7,
+       5.5,
+       12,
+       9
+      ]
+     ],
+     "floor": "floor_tiles",
+     "src": "ground.rooms[1]"
+    },
+    {
+     "key": "hall",
+     "name": "Hall",
+     "area": "hallway",
+     "rects": [
+      [
+       4.5,
+       5.5,
+       7,
+       9
+      ]
+     ],
+     "floor": "stone_tiles",
+     "src": "ground.rooms[2]"
+    },
+    {
+     "key": "bedroom",
+     "name": "Bedroom",
+     "area": "bedroom",
+     "temperature": "sensor.bedroom_temperature",
+     "rects": [
+      [
+       0,
+       5.5,
+       4.5,
+       9
+      ]
+     ],
+     "floor": "wood_floor",
+     "src": "ground.rooms[3]"
+    },
+    {
+     "key": "bathroom",
+     "name": "Bathroom",
+     "area": "bathroom",
+     "rects": [
+      [
+       0,
+       3.5,
+       4.5,
+       5.5
+      ]
+     ],
+     "floor": "floor_tiles",
+     "src": "ground.rooms[4]"
+    },
+    {
+     "key": "small_bedroom",
+     "name": "Small bedroom",
+     "area": "small_bedroom",
+     "rects": [
+      [
+       0,
+       0,
+       4.5,
+       3.5
+      ]
+     ],
+     "floor": "wood_floor",
+     "src": "ground.rooms[5]"
+    }
+   ],
+   "stairs": [],
+   "furniture": [
+    {
+     "type": "rug",
+     "at": [
+      9,
+      3.6
+     ],
+     "size": [
+      2.8,
+      2
+     ],
+     "material": "rug_warm",
+     "uid": "ground:rug:rug"
+    },
+    {
+     "type": "sofa",
+     "model": "loungeSofaCorner",
+     "at": [
+      10.6,
+      3.9
+     ],
+     "rot": 90,
+     "size": [
+      2.3,
+      2.3,
+      0.8
+     ],
+     "fabric": "sofa_green",
+     "soft": "sofa_green",
+     "name": "Corner sofa",
+     "uid": "ground:sofa:corner-sofa"
+    },
+    {
+     "type": "table",
+     "model": "tableCoffee",
+     "at": [
+      9,
+      3.6
+     ],
+     "size": [
+      1.1,
+      0.6,
+      0.4
+     ],
+     "name": "Coffee table",
+     "uid": "ground:table:coffee-table"
+    },
+    {
+     "type": "sideboard",
+     "at": [
+      7.4,
+      3.6
+     ],
+     "rot": -90,
+     "size": [
+      1.8,
+      0.42,
+      0.5
+     ],
+     "material": "oak",
+     "name": "TV bench",
+     "uid": "ground:sideboard:tv-bench"
+    },
+    {
+     "type": "armchair",
+     "at": [
+      8.9,
+      1.7
+     ],
+     "rot": 45,
+     "material": "fabric_warm",
+     "name": "Armchair",
+     "uid": "ground:armchair:armchair"
+    },
+    {
+     "type": "table",
+     "at": [
+      6.3,
+      1.4
+     ],
+     "size": [
+      1.8,
+      0.95
+     ],
+     "material": "oak",
+     "name": "Dining table",
+     "uid": "ground:table:dining-table"
+    },
+    {
+     "type": "chair",
+     "at": [
+      5.85,
+      0.75
+     ],
+     "name": "Dining chair 1",
+     "uid": "ground:chair:dining-chair-1"
+    },
+    {
+     "type": "chair",
+     "at": [
+      6.75,
+      0.75
+     ],
+     "name": "Dining chair 2",
+     "uid": "ground:chair:dining-chair-2"
+    },
+    {
+     "type": "chair",
+     "at": [
+      5.85,
+      2.05
+     ],
+     "rot": 180,
+     "name": "Dining chair 3",
+     "uid": "ground:chair:dining-chair-3"
+    },
+    {
+     "type": "chair",
+     "at": [
+      6.75,
+      2.05
+     ],
+     "rot": 180,
+     "name": "Dining chair 4",
+     "uid": "ground:chair:dining-chair-4"
+    },
+    {
+     "type": "plant",
+     "at": [
+      11,
+      0.9
+     ],
+     "r": 0.25,
+     "uid": "ground:plant:plant"
+    },
+    {
+     "type": "bookcase",
+     "at": [
+      4.75,
+      4.2
+     ],
+     "rot": 90,
+     "size": [
+      1.6,
+      0.35,
+      2
+     ],
+     "uid": "ground:bookcase:bookcase"
+    },
+    {
+     "type": "kitchen",
+     "at": [
+      11.55,
+      7.2
+     ],
+     "rot": 90,
+     "size": [
+      3.2,
+      0.62
+     ],
+     "material": "cabinet_green",
+     "name": "Kitchen east",
+     "uid": "ground:kitchen:kitchen-east"
+    },
+    {
+     "type": "kitchen",
+     "at": [
+      9.6,
+      8.55
+     ],
+     "rot": 180,
+     "size": [
+      2.6,
+      0.62
+     ],
+     "material": "cabinet_green",
+     "name": "Kitchen north",
+     "hob": false,
+     "uid": "ground:kitchen:kitchen-north"
+    },
+    {
+     "type": "round_table",
+     "at": [
+      8.4,
+      6.6
+     ],
+     "size": [
+      1,
+      1
+     ],
+     "material": "oak",
+     "name": "Kitchen table",
+     "uid": "ground:round-table:kitchen-table"
+    },
+    {
+     "type": "chair",
+     "at": [
+      7.85,
+      6.6
+     ],
+     "rot": -90,
+     "name": "Kitchen chair 1",
+     "uid": "ground:chair:kitchen-chair-1"
+    },
+    {
+     "type": "chair",
+     "at": [
+      8.95,
+      6.6
+     ],
+     "rot": 90,
+     "name": "Kitchen chair 2",
+     "uid": "ground:chair:kitchen-chair-2"
+    },
+    {
+     "type": "box",
+     "model": "coatRackStanding",
+     "at": [
+      4.85,
+      8.6
+     ],
+     "size": [
+      0.45,
+      0.45,
+      1.75
+     ],
+     "name": "Coat stand",
+     "uid": "ground:box:coat-stand"
+    },
+    {
+     "type": "rug",
+     "model": "rugDoormat",
+     "at": [
+      5.6,
+      8.65
+     ],
+     "size": [
+      0.95,
+      0.55,
+      0.01
+     ],
+     "frame": "#6b5a48",
+     "fabric": "#6b5a48",
+     "soft": "#6b5a48",
+     "name": "Doormat",
+     "uid": "ground:rug:doormat"
+    },
+    {
+     "type": "bed",
+     "at": [
+      2.25,
+      7.5
+     ],
+     "rot": 180,
+     "size": [
+      1.6,
+      2
+     ],
+     "name": "Double bed",
+     "uid": "ground:bed:double-bed"
+    },
+    {
+     "type": "wardrobe",
+     "at": [
+      0.35,
+      6.2
+     ],
+     "rot": -90,
+     "size": [
+      1.2,
+      0.6,
+      2.1
+     ],
+     "uid": "ground:wardrobe:wardrobe"
+    },
+    {
+     "type": "bed",
+     "at": [
+      1,
+      1.4
+     ],
+     "rot": 90,
+     "size": [
+      0.9,
+      2
+     ],
+     "bedding": "#c8d7e6",
+     "name": "Single bed",
+     "uid": "ground:bed:single-bed"
+    },
+    {
+     "type": "desk",
+     "at": [
+      3.6,
+      0.5
+     ],
+     "size": [
+      1.2,
+      0.6
+     ],
+     "material": "white",
+     "uid": "ground:desk:desk"
+    },
+    {
+     "type": "chair",
+     "model": "chairDesk",
+     "at": [
+      3.6,
+      1.1
+     ],
+     "rot": 180,
+     "size": [
+      0.6,
+      0.6,
+      1
+     ],
+     "name": "Desk chair",
+     "uid": "ground:chair:desk-chair"
+    },
+    {
+     "type": "toilet",
+     "at": [
+      0.45,
+      4
+     ],
+     "rot": -90,
+     "uid": "ground:toilet:toilet"
+    },
+    {
+     "type": "washbasin",
+     "at": [
+      1.4,
+      5.25
+     ],
+     "rot": 180,
+     "uid": "ground:washbasin:washbasin"
+    },
+    {
+     "type": "bathtub",
+     "at": [
+      3.4,
+      4.5
+     ],
+     "rot": 90,
+     "size": [
+      1.7,
+      0.75
+     ],
+     "uid": "ground:bathtub:bathtub"
+    }
+   ],
+   "lamps": [
+    {
+     "entity": "light.living_room_ceiling",
+     "kind": "ceiling",
+     "at": [
+      9,
+      3.4
+     ],
+     "uid": "ground:lamp:living-room-ceiling"
+    },
+    {
+     "entity": "light.dining_pendant",
+     "kind": "pendant",
+     "at": [
+      6.3,
+      1.4
+     ],
+     "uid": "ground:lamp:dining-pendant"
+    },
+    {
+     "entity": "light.reading_lamp",
+     "kind": "floor",
+     "at": [
+      9.5,
+      1.2
+     ],
+     "uid": "ground:lamp:reading-lamp"
+    },
+    {
+     "entity": "light.kitchen_spots",
+     "kind": "spots",
+     "points": [
+      [
+       11.2,
+       6.2
+      ],
+      [
+       11.2,
+       7.6
+      ],
+      [
+       9.6,
+       8.3
+      ],
+      [
+       8.2,
+       8.3
+      ]
+     ],
+     "uid": "ground:lamp:kitchen-spots"
+    },
+    {
+     "entity": "light.hallway",
+     "kind": "ceiling",
+     "at": [
+      5,
+      7.6
+     ],
+     "uid": "ground:lamp:hallway"
+    },
+    {
+     "entity": "light.bedroom",
+     "kind": "ceiling",
+     "at": [
+      2.25,
+      7.2
+     ],
+     "uid": "ground:lamp:bedroom"
+    },
+    {
+     "entity": "light.bedside",
+     "kind": "table",
+     "at": [
+      0.95,
+      8.55
+     ],
+     "z": 0.5,
+     "uid": "ground:lamp:bedside"
+    },
+    {
+     "entity": "light.small_bedroom",
+     "kind": "ceiling",
+     "at": [
+      2.25,
+      1.75
+     ],
+     "uid": "ground:lamp:small-bedroom"
+    },
+    {
+     "entity": "light.bathroom",
+     "kind": "ceiling",
+     "at": [
+      2.25,
+      4.5
+     ],
+     "uid": "ground:lamp:bathroom"
+    },
+    {
+     "entity": "light.front_door_lantern",
+     "kind": "lantern",
+     "at": [
+      6.35,
+      9.17
+     ],
+     "out": "n",
+     "uid": "ground:lamp:front-door-lantern"
+    },
+    {
+     "entity": "light.terrace_wall",
+     "kind": "wall",
+     "at": [
+      8.4,
+      -0.17
+     ],
+     "z": 2,
+     "out": "s",
+     "uid": "ground:lamp:terrace-wall"
+    },
+    {
+     "entity": "light.garden_path",
+     "kind": "bollard",
+     "points": [
+      [
+       4.6,
+       12.5
+      ],
+      [
+       6.6,
+       15
+      ],
+      [
+       4.6,
+       17.5
+      ],
+      [
+       12.5,
+       12
+      ]
+     ],
+     "uid": "ground:lamp:garden-path"
+    }
+   ],
+   "motion": [
+    {
+     "entity": "binary_sensor.hallway_motion",
+     "room": "hall"
+    },
+    {
+     "entity": "binary_sensor.living_room_motion",
+     "room": "living"
+    }
+   ],
+   "leaks": [
+    {
+     "entity": "binary_sensor.kitchen_sink_leak",
+     "at": [
+      11.2,
+      8.2
+     ]
+    }
+   ],
+   "devices": [
+    {
+     "type": "tv",
+     "entity": "media_player.living_room_tv",
+     "kind": "screen",
+     "at": [
+      7.25,
+      3.6
+     ],
+     "rot": -90,
+     "z": 0.52,
+     "size": [
+      1.3
+     ],
+     "uid": "ground:tv:tv"
+    },
+    {
+     "type": "speaker",
+     "model": "speaker",
+     "entity": "media_player.kitchen_speaker",
+     "kind": "speaker",
+     "at": [
+      11.6,
+      5.9
+     ],
+     "z": 0.91,
+     "size": [
+      0.18,
+      0.18,
+      0.25
+     ],
+     "uid": "ground:speaker:speaker"
+    },
+    {
+     "type": "radiator",
+     "entity": "climate.living_room",
+     "kind": "heat",
+     "at": [
+      8.1,
+      0.3
+     ],
+     "uid": "ground:radiator:radiator"
+    },
+    {
+     "type": "fridge",
+     "entity": "binary_sensor.fridge_door",
+     "kind": "fridge",
+     "at": [
+      7.6,
+      8.55
+     ],
+     "rot": 180,
+     "uid": "ground:fridge:fridge"
+    }
+   ],
+   "power": [
+    {
+     "sensor": "sensor.oven_power",
+     "label": "Oven",
+     "kind": "heat",
+     "at": [
+      11.5,
+      7,
+      0.9
+     ]
+    },
+    {
+     "sensor": "sensor.fridge_power",
+     "label": "Fridge",
+     "kind": "cold",
+     "at": [
+      7.6,
+      8.55,
+      1
+     ]
+    }
+   ]
+  }
+ ],
+ "grid": {
+  "sensor": "sensor.house_power",
+  "at": [
+   11.5,
+   8.5,
+   1.4
+  ],
+  "floor": "basement"
+ },
+ "car": null,
+ "twin": null,
+ "language": "en"
+}
