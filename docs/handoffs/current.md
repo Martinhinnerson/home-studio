@@ -1,12 +1,10 @@
-# Editor reliability — second batch verified, ready for next assignment
-- User priorities are dependable manual house editing, compact agent tools, live preview and Claude/Codex transfer. Rendering polish is deferred. Do not deploy or edit a private house.
-- Shared workspace on main, changes uncommitted. No workers active. Preserve unrelated earlier changes in src/geom/furniture*.ts, src/migrate/debake.ts, test/furniture.test.ts and test/migrate.test.ts. Worker notes in this directory describe earlier checkpoints. Lead integration below supersedes outstanding wiring notes.
-- Integrated save outcomes, disk conflicts, saved baselines, build revision guards, selection protection, pointer cancellation and floor switching. See save.md. Browser file dialogs use simulated tests. External writers can still race a final check.
-- Integrated room validation, measured labels, list, draft repair, adaptive grid, view retention, placement catalogue and height controls. See rooms.md. Furniture ghosts are nominal. Plan defaults to vector drawing with rendered fallback. See src/app/plan*.ts. Vector item/room picking and drag previews use the SVG, walls and paint still rely on mesh hits.
-- CLI inspect, edit (move/turn with optional guarded write) and PNG preview are live. Browser move/turn uses the same operations. See identity.md for lock and metadata limits. Use preview <file> --view plan --out <new.svg> without Chrome. PNG plan uses the rendered view. General creation commands are pending.
-- Verified bun run typecheck, git diff --check, bun test (882 pass) and bun run test:browser at DPR 1 and 2, including placement, undo, top elevation, outline repair and drag cancellation. Full comparison suite needs uv cache access. Both project hook commands tested manually, not through an actual host compaction.
-- Restart bun run dev if needed and open http://127.0.0.1:5173/?example=small-villa&view=plan. Use test/fixtures/editor/house.yaml for standalone checks.
-- B04 implemented. Browser checked two same-named drafts and restore in a fresh tab, layer toggles and furniture versus room picks. Native folder relinking remains untested. Concurrent restores of the same draft use the same key.
-- Next prioritize P06 wall and opening hit testing directly from plan geometry, P07 dimensions and B07 touch checks. Check paint against the drawn surfaces. Recheck Q01 before declaring P0 complete.
-- Remaining backlog in docs/editor-tasks.md. Check actual acceptance tests before closing rows. No release gate has been declared complete.
-- Claude house-match done and committed (viewer keys on items, own models keep their file frame, bush greens, site.rain). Open owner questions in docs/handoffs/house-match.md.
+# Lead (Claude) — round 3: modelling and editor, four workers
+- Owner direction: make home-studio a really good modelling program and editor. The owner's house is good enough for now; don't polish or match it. Never deploy, publish or edit a private house.
+- Committed through 740e5ed. Done earlier (per the Codex lead note): B01–B04, B09–B11, C01–C03 (move/turn), F03, A01–A05, P02, P04, R01, R02, R06/F01/F02/F04/F05/F06 subsets, adaptive grid, T01/T02. Recheck rows before closing.
+- Active workers, one note each in this folder:
+  - trust.md (B05–B08, then Q01): owns src/app/main.ts, tools.ts, place.ts, test/browser/*.
+  - pure.md (C06, W01, W03, R07): new pure modules src/core/units.ts, src/geom/wall-graph.ts, src/geom/openings.ts, src/geom/enclosure.ts and their tests only.
+  - model.md (roofs, finish bands, shaped openings, stairs levels): src/geom/{floor,floor-mesh,roof,site,stairs*}.ts, src/core/{spec,normalize}.ts, schema/, docs/format.md, examples under test/fixtures/model/.
+  - preview.md (A06, A07): src/cli/preview.ts, src/cli/inspect.ts, new src/cli/render*.ts, their tests.
+- Integration of pure modules into tools/panel waits for trust.md to finish (single writer of main.ts/tools.ts).
+- Next after this round: P05–P07 plan editing, W02/W04/W05 wall and opening tools on W01/W03, R03–R05 room tools, F07 direct manipulation, G03–G05 snapping.
