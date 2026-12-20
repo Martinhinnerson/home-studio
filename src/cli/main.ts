@@ -1,0 +1,89 @@
+#!/usr/bin/env bun
+// home-studio on the command line.
+//   check   <house.yaml>                          load, validate and normalize; print a summary
+//   build   <house.yaml> [--out DIR] [--register register.json]
+//                                                 house.glb, twin.json and building.json (no Blender)
+//   convert <house3d.yaml> [--out house.yaml]     an ha-house3d house file -> format 1
+
+import { mkdir, readFile, writeFile } from 'node:fs/promises';
+import { dirname, join, resolve } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { HouseDocument, loadHouse, problemText } from '../core/index.ts';
+import { build } from '../build.ts';
+import { writeGlb } from '../export/glb.ts';
+import { stringify } from 'yaml';
+
+const USAGE = `usage:
+  home-studio check   <house.yaml>
+  home-studio build   <house.yaml> [--out DIR] [--register register.json]
+  home-studio convert <house3d.yaml> [--out house.yaml]`;
+
+function args(argv: string[]) {
+  const pos: string[] = [], opt: Record<string, string> = {};
+  for (let i = 0; i < argv.length; i++) {
+    if (argv[i].startsWith('--')) opt[argv[i].slice(2)] = argv[++i] ?? '';
+    else pos.push(argv[i]);
+  }
+  return { pos, opt };
+}
+
+const LIBRARY = resolve(dirname(fileURLToPath(import.meta.url)), '../../library');
+
+/** Models: relative to the house file, or "library:<path>" in home-studio's library/. */
+export function fileReader(dir: string) {
+  return async (p: string) => new Uint8Array(await readFile(p.startsWith('library:') ? join(LIBRARY, p.slice(8)) : resolve(dir, p)));
+}
+
+async function load(path: string) {
+  const loaded = loadHouse(await readFile(path, 'utf8'), { dir: dirname(path), lenient: true });
+  if (loaded.problems.length) { console.error(`${path}: ${problemText(loaded.problems)}`); process.exit(2); }
+  for (const w of loaded.warnings) console.warn(`${path}: ${w}`);
+  return loaded;
+}
+
+async function main() {
+  const [cmd, ...rest] = process.argv.slice(2);
+  const { pos, opt } = args(rest);
+  if (!cmd || !pos[0]) { console.log(USAGE); process.exit(cmd ? 1 : 0); }
+  const file = resolve(pos[0]);
+
+  if (cmd === 'check') {
+    const { house } = await load(file);
+    for (const f of house.floors) {
+      console.log(`${f.id.padEnd(10)} ${f.name.padEnd(16)} z ${f.z.toFixed(2).padStart(6)}  ${f.walls.length} walls, ${f.doors.length} doors, ` +
+        `${f.rooms.length} rooms, ${f.furniture.length + f.devices.length} things, ${f.lamps.length} lamps`);
+    }
+    console.log(`site: ${house.site.roofs.length} roof(s), ${house.site.outdoor.length} outdoor things; ok`);
+    return;
+  }
+
+  if (cmd === 'build') {
+    const { house } = await load(file);
+    const out = resolve(opt.out ?? join(dirname(file), 'out'));
+    const register = opt.register ? JSON.parse(await readFile(opt.register, 'utf8')) : null;
+    const base = dirname(file);
+    const t0 = performance.now();
+    const r = await build(house, { readFile: fileReader(base), register });
+    await mkdir(out, { recursive: true });
+    const glb = writeGlb(r.nodes, { generator: 'home-studio' });
+    await writeFile(join(out, 'house.glb'), glb);
+    await writeFile(join(out, 'twin.json'), JSON.stringify(r.twin, null, 1));
+    await writeFile(join(out, 'building.json'), JSON.stringify(r.building, null, 1));
+    console.log(`built ${house.floors.length} floors, ${r.stats.objects} objects, ${r.stats.triangles} triangles, ` +
+      `${Math.round(glb.byteLength / 1024)} kB in ${Math.round(performance.now() - t0)} ms -> ${out}`);
+    return;
+  }
+
+  if (cmd === 'convert') {
+    const { convertHouse3d } = await import('../migrate/house3d.ts');
+    const raw = HouseDocument.parse(await readFile(file, 'utf8')).raw();
+    const text = stringify(convertHouse3d(raw), { lineWidth: 140, flowCollectionPadding: false });
+    if (opt.out) { await writeFile(opt.out, text); console.log(`wrote ${opt.out}`); } else process.stdout.write(text);
+    return;
+  }
+
+  console.log(USAGE);
+  process.exit(1);
+}
+
+main().catch((e) => { console.error(e instanceof Error ? e.message : e); process.exit(1); });

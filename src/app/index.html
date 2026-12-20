@@ -1,0 +1,70 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, user-scalable=no">
+  <title>home-studio</title>
+  <link rel="stylesheet" href="./style.css">
+</head>
+<body>
+  <header id="toolbar">
+    <div class="group">
+      <span class="brand">home-studio</span>
+      <button id="open" title="Open a house file (Ctrl+O)">Open</button>
+      <button id="open-folder" title="Open the house's folder (the house file and its models)">Folder</button>
+      <select id="examples" title="Open an example house"><option value="">Examples…</option></select>
+      <button id="save" title="Save (Ctrl+S)">Save</button>
+      <button id="save-as" title="Save as / download (Ctrl+Shift+S)">Save as</button>
+    </div>
+    <div class="group">
+      <button id="undo" title="Undo (Ctrl+Z)">↶</button>
+      <button id="redo" title="Redo (Ctrl+Shift+Z)">↷</button>
+    </div>
+    <div class="group tools" id="tools">
+      <button data-tool="select" title="Select (V)">Select</button>
+      <button data-tool="move" title="Move and turn items (M; R turns 90°)">Move</button>
+      <button data-tool="walls" title="Draw and drag walls (W)">Walls</button>
+      <button data-tool="openings" title="Add and slide windows, doors, openings (O)">Openings</button>
+      <button data-tool="rooms" title="Draw rooms (G)">Rooms</button>
+      <button data-tool="paint" title="Paint a wall face or a room's floor (P; Alt-click picks)">Paint</button>
+      <button data-tool="measure" title="Measure (T)">Measure</button>
+      <button id="delete" title="Delete the selection (Del)">Delete</button>
+    </div>
+    <div class="group" id="tool-options"></div>
+    <div class="spacer"></div>
+    <div class="group">
+      <label title="Grid step for snapping">Snap <select id="grid-step">
+        <option value="0">off</option><option value="0.01">1 cm</option><option value="0.05" selected>5 cm</option>
+        <option value="0.1">10 cm</option><option value="0.25">25 cm</option><option value="0.5">50 cm</option></select></label>
+    </div>
+  </header>
+  <main>
+    <section id="viewport">
+      <div id="floors" class="float bottom-left"></div>
+      <div id="views" class="float top-left">
+        <button data-view="floor" title="3D view of the floor, walls cut (3)">3D</button>
+        <button data-view="plan" title="2D plan from above (2)">Plan</button>
+        <button data-view="outside" title="The whole house from outside (E)">Outside</button>
+        <button id="whole" title="Whole walls (H)">Whole walls</button>
+        <button id="frame" title="Show the whole house (F)">⤢</button>
+      </div>
+      <div id="restore" class="float top-center hidden"></div>
+      <div id="empty" class="float center hidden">
+        <h2>home-studio</h2>
+        <p>Open a house file, the house's folder or an example, or start a new house.</p>
+        <button id="new-house">New house</button>
+      </div>
+    </section>
+    <aside id="panel"></aside>
+  </main>
+  <footer id="status">
+    <span id="hint"></span>
+    <span class="spacer"></span>
+    <span id="coords"></span>
+    <span id="engine"></span>
+    <span id="file"></span>
+  </footer>
+  <div id="toast" class="hidden"></div>
+  <script type="module" src="./main.ts"></script>
+</body>
+</html>

@@ -1,17 +1,117 @@
-// CONTRACT (entry point). House file text -> normalized house -> scene, viewer data and building data.
-// Owned by the integrator; the parts it calls are src/core/normalize.ts (task A), src/geom/floor.ts
-// (task C), src/geom/{site,roof,furniture,lamps}.ts (task D) and src/export/twin.ts (task E).
+// CONTRACT (entry point). A normalized house -> scene, viewer data and building data.
+// Calls src/geom/floor.ts, src/geom/{site,roof,furniture,lamps}.ts and src/export/twin.ts.
 
 import type { House } from './core/spec.ts';
-import type { BuildResult } from './geom/scene.ts';
+import type { BuildResult, FloorBuild, SceneNode } from './geom/scene.ts';
 import type { ReadFile } from './io/contracts.ts';
+import { Materials } from './geom/materials.ts';
+import { buildFloor, floorOptions } from './geom/floor.ts';
+import { buildGround, ceilingOf } from './geom/site.ts';
+import { buildRoofs } from './geom/roof.ts';
+import { buildThing, type ThingContext } from './geom/furniture.ts';
+import { buildLamp } from './geom/lamps.ts';
+import { buildId, floorRoots, makeBuilding, makeTwin } from './export/twin.ts';
 
 export interface BuildOptions {
-  readFile: ReadFile;                       // for .glb models and library files
+  /** Reads a model: a path relative to the house file, or "library:<path>" in home-studio's library/. */
+  readFile: ReadFile;
   register?: Record<string, unknown> | null; // sizes people entered in the viewer win over the house file
   now?: Date;
+  floors?: string[];                         // only these floors' nodes (the editor, after an edit)
 }
 
-export async function build(_house: House, _opts: BuildOptions): Promise<BuildResult> {
-  throw new Error('build(): not wired up yet (integration step)');
+/** Door sizes people entered in the viewer's register (mm), by element id, in metres. */
+function registerSizes(reg: Record<string, unknown> | null | undefined): Record<string, { width?: number; height?: number }> {
+  const out: Record<string, { width?: number; height?: number }> = {};
+  const items = (reg && (reg as { items?: Record<string, { size?: Record<string, unknown> }> }).items) || {};
+  for (const [k, it] of Object.entries(items)) {
+    const sz = (it && it.size) || {};
+    const w = sz.width ?? sz.bredd, h = sz.height ?? sz['höjd'];
+    const e: { width?: number; height?: number } = {};
+    if (typeof w === 'number' && w > 0) e.width = w / 1000;
+    if (typeof h === 'number' && h > 0) e.height = h / 1000;
+    if (e.width || e.height) out[k] = e;
+  }
+  return out;
+}
+
+export async function build(house: House, opts: BuildOptions): Promise<BuildResult> {
+  const mats = new Materials(house.materials);
+  const sizes = registerSizes(opts.register);
+
+  const floors: FloorBuild[] = [];
+  for (let i = 0; i < house.floors.length; i++) {
+    const fs = house.floors[i];
+    const sl = ceilingOf(fs, house);
+    const fb = buildFloor(fs, house, mats, {
+      ...floorOptions(house, i),
+      ceil: sl?.ceil ?? null,
+      ceilKinks: sl?.kinks,
+      knee: sl?.knee ?? null,
+      registerSizes: sizes,
+    });
+    const ctx: ThingContext = { house, floor: fs, z: fs.z, zBase: 0, ground: false, mats, readFile: opts.readFile };
+    for (const it of [...fs.furniture, ...fs.devices]) {
+      const r = await buildThing(it, ctx);
+      fb.objects.push(...r.nodes);
+      if (r.exterior) fb.exterior.push(...r.exterior);
+    }
+    for (const lp of fs.lamps) {
+      const r = buildLamp(lp, ctx);
+      fb.objects.push(...r.nodes);
+      if (r.exterior) fb.exterior.push(...r.exterior);
+      fb.twin.lamps.push(...r.twinLamps);
+    }
+    floors.push(fb);
+  }
+
+  // the site belongs to the base floor (the lowest at or above ground)
+  const zs = house.floors.map((f) => f.z);
+  const above = zs.filter((z) => z >= -1e-6);
+  const baseZ = Math.min(...(above.length ? above : zs));
+  const bi = Math.max(0, floors.findIndex((f) => Math.abs(f.z - baseZ) < 1e-6));
+  const base = floors[bi];
+  const below = house.floors.filter((f) => f.z < base.z - 1e-6);
+  const ground = buildGround(house, base, below, mats);
+  if (ground) base.objects.push(ground);
+  const gctx: ThingContext = { house, floor: house.floors[bi], z: base.z, zBase: house.site.grade - base.z, ground: true, mats, readFile: opts.readFile };
+  for (const it of house.site.outdoor) {
+    const r = await buildThing(it, gctx);
+    base.objects.push(...r.nodes);
+    if (r.exterior) base.exterior.push(...r.exterior);
+  }
+  const roofs = buildRoofs(house, floors, mats);
+  base.exterior.push(...roofs.nodes);
+
+  const id = buildId(house);
+  const at = (opts.now ?? new Date()).toISOString().replace(/\.\d+Z$/, 'Z');
+  // the rain roof for the viewer is worked out from site.roofs in twin.ts (the main roof, `low` from the others)
+  const twin = makeTwin(house, floors, { build: { id, at } });
+  const building = makeBuilding(house, floors);
+  const shown = opts.floors ? floors.filter((f) => opts.floors!.includes(f.key)) : floors;
+  const nodes = floorRoots(shown);
+
+  // unique object names across the scene, numbered the way Blender numbered them ("Wall upper.001")
+  const seen = new Map<string, number>();
+  const unique = (n: SceneNode) => {
+    const k = seen.get(n.name) ?? 0;
+    seen.set(n.name, k + 1);
+    if (k) {
+      let i = k, name: string;
+      do name = `${n.name}.${String(i++).padStart(3, '0')}`; while (seen.has(name));
+      seen.set(name, 1);
+      n.name = name;
+    }
+    for (const c of n.children ?? []) unique(c);
+  };
+  nodes.forEach(unique);
+
+  let triangles = 0, objects = 0;
+  const walk = (n: SceneNode) => {
+    objects++;
+    if (n.mesh) triangles += n.mesh.triangles();
+    for (const c of n.children ?? []) walk(c);
+  };
+  nodes.forEach(walk);
+  return { nodes, twin, building, stats: { triangles, objects } };
 }
