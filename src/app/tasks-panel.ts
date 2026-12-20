@@ -80,7 +80,7 @@ export async function captureViewport(): Promise<string | null> {
 }
 
 async function mount(): Promise<void> {
-  try { const probe = await fetch('/api/tasks?status=none'); if (!probe.ok || !Array.isArray(await probe.json())) return; } catch { return; }
+  try { const probe = await fetch('/api/features'); if (!probe.ok || (await probe.json()).tasks !== true) return; } catch { return; }
   const button = document.getElementById('tasks-button') as HTMLButtonElement | null;
   if (!button) return;
   button.hidden = false;
@@ -133,10 +133,18 @@ async function mount(): Promise<void> {
       ev.preventDefault(); ev.stopPropagation();
       await api('/' + id, { method: 'PATCH', body: { note: note.value } }); await open(id);
     };
+    const mine = new Set(t.labels);
+    const labelChips = [...new Set([...LABELS, ...t.labels])].map((l) => el('button', { type: 'button', class: 'chip' + (mine.has(l) ? ' on' : ''), textContent: l, ariaPressed: String(mine.has(l)) }));
+    for (const c of labelChips) c.onclick = async () => {
+      const l = c.textContent ?? '';
+      if (mine.has(l)) mine.delete(l); else mine.add(l);
+      await api('/' + id, { method: 'PATCH', body: { labels: [...mine] } }); await open(id); await refresh();
+    };
     const back = el('button', { type: 'button', textContent: '← List' });
     back.onclick = () => { detail.classList.add('hidden'); list.classList.remove('hidden'); form.classList.remove('hidden'); };
     detail.replaceChildren(back, el('h3', { textContent: `#${t.id} ${t.title}` }),
-      el('div', { class: 'task-meta', textContent: `${fmt(t.created)} by ${t.by}${t.labels.length ? ' · ' + t.labels.join(', ') : ''}` }),
+      el('div', { class: 'task-meta', textContent: `${fmt(t.created)} by ${t.by}` }),
+      el('div', { class: 'chips task-labels' }, ...labelChips),
       el('label', {}, 'Status ', status),
       ...(t.body ? [el('p', { class: 'task-text', textContent: t.body })] : []),
       ...(t.context ? [el('pre', { class: 'task-context', textContent: JSON.stringify(t.context) })] : []),

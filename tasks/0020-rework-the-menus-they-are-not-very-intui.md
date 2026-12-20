@@ -1,0 +1,31 @@
+---
+id: 20
+title: Rework the menus, they are not very intuitive
+status: taken
+labels:
+  - idea
+created: 2026-12-20T22:04:46.375Z
+by: owner
+taken_by: claude-ui
+taken_at: 2026-12-20T22:06:04.707Z
+context:
+  house: Bungalow
+  view: floor
+  floor: ground
+  camera:
+    position:
+      - -6.229
+      - 18.165
+      - 19.55
+    target:
+      - 4.744
+      - 1.161
+      - -4.803
+---
+
+For example the top one have many different things that don't really relate next to each other. Also look through other menus
+
+## Log
+
+- 2026-12-20T22:04:46.381Z owner: screenshot: files/20-1.png
+- 2026-12-20T22:06:04.707Z claude-ui: taken

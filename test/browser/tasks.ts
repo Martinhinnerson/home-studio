@@ -66,6 +66,13 @@ try {
     await page.waitForSelector('#tasks-drawer .task-detail:not(.hidden)');
     await page.selectOption('.task-detail select', 'done');
     await page.waitForFunction((id) => document.querySelector('.task-detail h3')?.textContent?.startsWith('#' + id) && document.body.textContent?.includes('status: done'), n);
+    // Labels of an existing task can be changed from the detail view.
+    await page.click('.task-detail .task-labels .chip:text("idea")');
+    await page.waitForFunction(() => document.querySelector('.task-detail .task-labels .chip.on:not(:empty)')?.textContent !== undefined && [...document.querySelectorAll('.task-detail .task-labels .chip.on')].some(c => c.textContent === 'idea'));
+    assert.match(readFileSync(join(tasks, md.at(-1)!), 'utf8'), /labels:\n\s+- bug\n\s+- idea/);
+    await page.click('.task-detail .task-labels .chip:text("bug")');
+    await page.waitForFunction(() => ![...document.querySelectorAll('.task-detail .task-labels .chip.on')].some(c => c.textContent === 'bug'));
+    assert.doesNotMatch(readFileSync(join(tasks, md.at(-1)!), 'utf8'), /- bug/);
     await page.fill('.task-detail input[type=text]', 'checked in browser');
     await page.keyboard.press('Enter');
     await page.waitForFunction(() => document.querySelector('.task-detail')?.textContent?.includes('checked in browser'));

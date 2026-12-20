@@ -12,10 +12,12 @@
     "handoff": "bun tools/handoff.ts",
     "build": "bun src/cli/main.ts build",
     "check": "bun src/cli/main.ts check",
+    "build:app": "bun build src/app/index.html src/app/build-worker.ts --outdir out/app --target browser --entry-naming '[name].[ext]'",
     "dev": "bun --hot src/app/server.ts",
     "studio": "HOME_STUDIO_HMR=0 PORT=${PORT:-5180} bun src/app/server.ts",
     "test": "bun test",
     "test:browser": "bun test/browser/editor.ts",
+    "test:static": "bun test/browser/static.ts",
     "typecheck": "bun --bun tsc --noEmit"
   },
   "dependencies": {

@@ -97,6 +97,8 @@ export function serveEditor(houses: () => Map<string, string>, port = 0, dev = f
           return new Response(String(e), { status: 500 });
         }
       },
+      // Features of this server, so the page can ask without provoking a failed request.
+      '/api/features': () => Response.json({ tasks: dev }),
       // The task list is a development tool: no routes in a production run.
       '/api/tasks': (req: Request) => dev ? handleTasks(req, tasksDir) : new Response('not found', { status: 404 }),
       '/api/tasks/*': (req: Request) => dev ? handleTasks(req, tasksDir) : new Response('not found', { status: 404 }),

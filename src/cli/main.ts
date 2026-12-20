@@ -1,6 +1,6 @@
 #!/usr/bin/env bun
 // home-studio on the command line.
-//   check   <house.yaml>                          load, validate and normalize; print a summary
+//   check   <house.yaml> [--strict]   load, validate and normalize; print a summary
 //   build   <house.yaml> [--out DIR] [--register register.json]
 //                                                 house.glb, twin.json and building.json (no Blender)
 //   convert <house3d.yaml> [--out house.yaml]     an ha-house3d house file -> format 1
@@ -18,14 +18,16 @@ const USAGE = `usage:
   home-studio preview <house.yaml> --out view.png [--floor ID] [--focus UID] [--view iso|plan] [--fast]
   home-studio inspect <house.yaml> [filters]  (inspect --help for examples)
   home-studio task    <list|show|add|take|note|done|drop|next> ...  (task --help)
-  home-studio check   <house.yaml>
-  home-studio build   <house.yaml> [--out DIR] [--register register.json]
+  home-studio check   <house.yaml> [--strict]
+  home-studio build   <house.yaml> [--out DIR] [--register register.json] [--strict]
+  home-studio library [--json]   (materials and furniture types, for ha-house3d)
   home-studio convert <house3d.yaml> [--out house.yaml]`;
 
 function args(argv: string[]) {
   const pos: string[] = [], opt: Record<string, string> = {};
   for (let i = 0; i < argv.length; i++) {
-    if (argv[i].startsWith('--')) opt[argv[i].slice(2)] = argv[++i] ?? '';
+    if (argv[i] === '--strict') opt.strict = '';
+    else if (argv[i].startsWith('--')) opt[argv[i].slice(2)] = argv[++i] ?? '';
     else pos.push(argv[i]);
   }
   return { pos, opt };
@@ -38,10 +40,16 @@ export function fileReader(dir: string) {
   return async (p: string) => new Uint8Array(await readFile(p.startsWith('library:') ? join(LIBRARY, p.slice(8)) : resolve(dir, p)));
 }
 
-async function load(path: string) {
-  const loaded = loadHouse(await readFile(path, 'utf8'), { dir: dirname(path), lenient: true });
+/** Strict (--strict): schema problems fail before anything is normalized, and so do warnings (keys read no more).
+ *  Otherwise the load is lenient, so normalize's own errors are not hidden behind schema problems. */
+async function load(path: string, strict = false) {
+  const text = await readFile(path, 'utf8');
+  let loaded;
+  try { loaded = loadHouse(text, { dir: dirname(path), lenient: !strict }); }
+  catch (e) { console.error(`${path}: ${e instanceof Error ? e.message : e}`); process.exit(2); }
   if (loaded.problems.length) { console.error(`${path}: ${problemText(loaded.problems)}`); process.exit(2); }
   for (const w of loaded.warnings) console.warn(`${path}: ${w}`);
+  if (strict && loaded.warnings.length) { console.error(`${path}: --strict: ${loaded.warnings.length} warning(s)`); process.exit(2); }
   return loaded;
 }
 
@@ -50,6 +58,7 @@ async function main() {
   if (cmd === 'edit') return (await import('./edit.ts')).runEdit(rest);
   if (cmd === 'preview') return (await import('./preview.ts')).runPreview(rest);
   if (cmd === 'task') return (await import('./task.ts')).runTaskCli(rest);
+  if (cmd === 'library') return (await import('./library.ts')).runLibrary(rest);
   if (cmd === 'inspect') return (await import('./inspect.ts')).runInspect(rest);
   if (cmd === '--help') return console.log(USAGE);
   const { pos, opt } = args(rest);
@@ -57,7 +66,7 @@ async function main() {
   const file = resolve(pos[0]);
 
   if (cmd === 'check') {
-    const { house } = await load(file);
+    const { house } = await load(file, 'strict' in opt);
     for (const f of house.floors) {
       console.log(`${f.id.padEnd(10)} ${f.name.padEnd(16)} z ${f.z.toFixed(2).padStart(6)}  ${f.walls.length} walls, ${f.doors.length} doors, ` +
         `${f.rooms.length} rooms, ${f.furniture.length + f.devices.length} things, ${f.lamps.length} lamps`);
@@ -67,7 +76,7 @@ async function main() {
   }
 
   if (cmd === 'build') {
-    const { house } = await load(file);
+    const { house } = await load(file, 'strict' in opt);
     const out = resolve(opt.out ?? join(dirname(file), 'out'));
     const register = opt.register ? JSON.parse(await readFile(opt.register, 'utf8')) : null;
     const base = dirname(file);
