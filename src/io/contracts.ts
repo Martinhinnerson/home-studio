@@ -10,7 +10,7 @@ export interface ModelNode {
   name: string;
   extras: Record<string, unknown>;
   mesh: Mesh;
-  /** the node's own origin (world, house coordinates) and turn about z, when it had a simple transform */
+  /** the node's own origin: its world translation, in house coordinates */
   origin: [number, number, number];
 }
 
