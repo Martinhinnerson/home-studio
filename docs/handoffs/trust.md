@@ -1,0 +1,12 @@
+# Worker: trust (B05–B08, then Q01) — finished, awaiting lead review/commit
+- Owner: Claude worker. Files: src/app/main.ts, tools.ts, new src/app/gesture.ts, test/browser/editor.ts, test/app-gesture.test.ts. place.ts unchanged.
+- Concurrent: src/app/tasks-panel.ts probes /api/tasks (404 outside dev); browser test ignores only that path and reports other failed loads by path.
+- Done, tested:
+  - B05 gesture.ts (max-travel threshold; tap/drop/abort/none), Tool.cancel() hook; cancel on Escape, blur, lost capture, pointercancel, second touch, tool/view/floor change; a lost mouse release self-heals on the next press or a buttonless move.
+  - B06 MoveTool restores x,y,z of the outermost item objects (no double move of nested parts); rejected edit and out-and-back restore; drop commits once at [4,2].
+  - B07 Space-drag pans in plan and 3D and never draws; middle drag pans; dblclick only after two real taps; a second finger cancels the draft and replays the first finger so the pinch zooms (CDP touch).
+  - B08 floor switch mid-draft clears the chain and tool overlays; Paint/R on the upper floor leave the lower floor; Delete disabled with no selection.
+  - Q01 recovery() browser exercise: cancelled Save As, held write finishing after a newer edit (still dirty), undo to the written text (clean), redo, pointercancel mid-drag, failed build (stale view unpickable, undo repairs), build worker stopped mid-edit (page build, edits continue).
+- Verification run: `bun run test:browser` passes (DPR 1, touch, recovery, DPR 2); `bun test` 1011 pass; typecheck clean except test/openings.test.ts (pure worker, in progress).
+- Checked the new checks discriminate: old main.ts fails dblclick-after-drag; no touch replay fails pinch; no Space gate fails 3D space-pan.
+- Risks: trackpad pinch (ctrl+wheel) not exercised separately; Space held across a view change leaves new controls' left button at its default; tasks-panel 404 probe should be fixed by its owner.

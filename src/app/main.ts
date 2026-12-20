@@ -13,6 +13,8 @@ import * as files from './files.ts';
 import { Panel, h } from './panel.ts';
 import { makeTools, type Tool } from './tools.ts';
 import { Viewport, type ViewMode } from './viewport.ts';
+import { Gesture } from './gesture.ts';
+import * as THREE from 'three';
 
 const $ = <T extends HTMLElement = HTMLElement>(sel: string) => document.querySelector(sel) as T;
 
@@ -180,8 +182,8 @@ function renderFloors(): void {
 // --- status ---------------------------------------------------------------------------------------
 function status(): void {
   $('#hint').textContent = vp.mode === 'plan' && tool.name === 'select'
-    ? 'Click to select. Drag to pan. Zoom at the pointer with the wheel. F fits the plan.'
-    : tool.hint;
+    ? 'Click to select. Drag, Space-drag or middle-drag to pan. Zoom at the pointer with the wheel. F fits the plan.'
+    : tool.hint + ' Space-drag pans.';
   const eng = $('#engine');
   eng.textContent = ed.engine;
   eng.className = ed.engine.includes('(page)') ? 'warn' : '';
@@ -189,6 +191,7 @@ function status(): void {
   const file = $('#file');
   file.textContent = ed.source ? `${ed.source.label}${ed.dirty ? ' •' : ''}` : '';
   if (ed.error) { $('#hint').textContent = `House file: ${ed.error}`; $('#hint').className = 'error'; } else $('#hint').className = '';
+  ($('#delete') as HTMLButtonElement).disabled = !ed.selection;
   ($('#undo') as HTMLButtonElement).disabled = !ed.history.canUndo;
   ($('#redo') as HTMLButtonElement).disabled = !ed.history.canRedo;
   document.title = `${ed.dirty ? '• ' : ''}${ed.raw?.house ?? 'home-studio'} — home-studio`;
@@ -201,29 +204,60 @@ ed.on((what) => {
 });
 
 // --- pointer: tools take taps and the drags they want; the camera gets the rest -----------------
+// One gesture at a time, owned by the tool that was active at the press. Escape, blur, lost capture,
+// pointercancel, a second touch, a tool, view or floor change all cancel it: no click, no edit.
 const canvas = vp.renderer.domElement;
-let downAt: { x: number; y: number; id: number; owner: Tool; taken: boolean; moved: boolean } | null = null;
-const MOVE_PX = 5;
+let downAt: Gesture<Tool> | null = null;
+let taps = 0;            // consecutive taps routed to the tool: a double click needs two
+let spaceHeld = false;   // Space-drag pans in every view and tool
+let spaceLeft: { controls: typeof vp.controls; left: number } | null = null;
+let replaying = false;
+
 function cancelPointer(): void {
   const d = downAt;
+  taps = 0;
   if (!d) return;
   downAt = null;
   vp.controls.enabled = true;
   if (d.taken) {
-    d.owner.deactivate();
-    d.owner.activate();
+    d.owner.cancel();
     if (canvas.hasPointerCapture(d.id)) canvas.releasePointerCapture(d.id);
   }
 }
-function moved(d: NonNullable<typeof downAt>, ev: PointerEvent): boolean {
-  return d.moved ||= Math.hypot(ev.clientX - d.x, ev.clientY - d.y) > MOVE_PX;
+
+function holdSpace(on: boolean): void {
+  if (on === spaceHeld) return;
+  spaceHeld = on;
+  vpEl.style.cursor = on ? 'grab' : '';
+  if (on) {
+    spaceLeft = { controls: vp.controls, left: vp.controls.mouseButtons.LEFT ?? THREE.MOUSE.ROTATE };
+    vp.controls.mouseButtons.LEFT = THREE.MOUSE.PAN;
+  } else if (spaceLeft) {
+    // Controls rebuilt by a view change since have their own defaults.
+    if (spaceLeft.controls === vp.controls) vp.controls.mouseButtons.LEFT = spaceLeft.left as THREE.MOUSE;
+    spaceLeft = null;
+  }
 }
+
 vpEl.addEventListener('pointerdown', (ev) => {
-  if (ev.target !== canvas || !ed.doc || ed.error) return;
-  if (downAt && ev.pointerType === 'touch') { cancelPointer(); return; }
-  if (ev.button !== 0 || downAt || !ev.isPrimary) return;
+  if (replaying || ev.target !== canvas || !ed.doc || ed.error) return;
+  const d = downAt;
+  if (d && ev.pointerType === 'touch' && ev.pointerId !== d.id) {
+    // A second finger: drop the draft, then let the camera pinch with both fingers.
+    cancelPointer();
+    if (d.taken && d.touch) {
+      replaying = true;
+      try {
+        canvas.dispatchEvent(new PointerEvent('pointerdown', { pointerId: d.id, pointerType: 'touch', isPrimary: true, clientX: d.x, clientY: d.y, button: 0, buttons: 1, bubbles: true }));
+      } finally { replaying = false; }
+    }
+    return;
+  }
+  // A press with a gesture still open means its release was lost (outside the window, a dialog).
+  if (d && ev.pointerType !== 'touch') cancelPointer();
+  if (downAt || ev.button !== 0 || !ev.isPrimary || spaceHeld) return;
   const taken = tool.down(ev);
-  downAt = { x: ev.clientX, y: ev.clientY, id: ev.pointerId, owner: tool, taken, moved: false };
+  downAt = new Gesture(tool, ev.pointerId, ev.clientX, ev.clientY, taken, ev.pointerType === 'touch');
   if (taken) {
     vp.controls.enabled = false;
     canvas.setPointerCapture(ev.pointerId);
@@ -233,36 +267,43 @@ vpEl.addEventListener('pointermove', (ev) => {
   if (!ed.doc || ed.error || ev.target !== canvas) return;
   const p = vp.floorPoint(ev);
   $('#coords').textContent = p ? `x ${p[0].toFixed(3)}  y ${p[1].toFixed(3)} m` : '';
-  if (downAt && ev.pointerId === downAt.id) {
-    if (moved(downAt, ev) && downAt.taken) downAt.owner.drag(ev);
-  } else if (ev.pointerType === 'mouse' && !ev.buttons) tool.hover(ev);
+  const d = downAt;
+  if (d && ev.pointerId === d.id) {
+    if (ev.pointerType === 'mouse' && !(ev.buttons & 1)) return cancelPointer();     // released unseen
+    if (d.move(ev.clientX, ev.clientY) && d.taken) d.owner.drag(ev);
+  } else if (!d && ev.pointerType === 'mouse' && !ev.buttons && !spaceHeld) tool.hover(ev);
 }, true);
 vpEl.addEventListener('pointerup', (ev) => {
   const d = downAt;
   if (!d || ev.pointerId !== d.id) return;
   downAt = null;
   vp.controls.enabled = true;
-  const dragged = moved(d, ev);
-  if (d.taken) {
-    // Returning to the original pixel must not quantize an off-grid object.
-    if (dragged && Math.hypot(ev.clientX - d.x, ev.clientY - d.y) <= MOVE_PX) {
-      d.owner.deactivate();
-      d.owner.activate();
-      return;
-    }
-    if (dragged) d.owner.drag(ev);
-    d.owner.up(ev, dragged);
-  } else if (!dragged) d.owner.click(ev);
+  const release = d.release(ev.clientX, ev.clientY);
+  taps = release === 'tap' && d.owner === tool ? taps + 1 : 0;
+  if (release === 'abort') return d.owner.cancel();     // back where it started: nothing changes
+  if (!d.taken) { if (release === 'tap') d.owner.click(ev); return; }
+  if (release === 'drop') d.owner.drag(ev);
+  d.owner.up(ev, release === 'drop');
 }, true);
 for (const event of ['pointercancel', 'lostpointercapture'] as const) {
   canvas.addEventListener(event, ev => { if (downAt?.id === ev.pointerId) cancelPointer(); });
 }
-window.addEventListener('blur', cancelPointer);
-canvas.addEventListener('dblclick', ev => { if (!ed.error) tool.dblclick(ev); });
+window.addEventListener('blur', () => { cancelPointer(); holdSpace(false); });
+canvas.addEventListener('dblclick', ev => {
+  // Only a double tap the tool saw as two taps ends a chain; never after a drag or a cancel.
+  const two = taps >= 2;
+  taps = 0;
+  if (two && !ed.error) tool.dblclick(ev);
+});
 vpEl.addEventListener('contextmenu', (ev) => ev.preventDefault());
 
 // --- keys -------------------------------------------------------------------------------------------
 const TOOL_KEYS: Record<string, string> = { v: 'select', m: 'move', w: 'walls', o: 'openings', g: 'rooms', p: 'paint', t: 'measure' };
+window.addEventListener('keyup', (e) => {
+  if (e.code !== 'Space') return;
+  if (spaceHeld) e.preventDefault();
+  holdSpace(false);
+});
 window.addEventListener('keydown', (e) => {
   const typing = (e.target as HTMLElement)?.closest?.('input, select, textarea');
   const mod = e.ctrlKey || e.metaKey;
@@ -270,6 +311,12 @@ window.addEventListener('keydown', (e) => {
   if (downAt && !typing) {
     if (e.key === 'Escape') { e.preventDefault(); cancelPointer(); return; }
     if (mod || e.key === 'Delete' || e.key === 'Backspace' || k === 'r') cancelPointer();
+  }
+  if (e.code === 'Space' && !typing && !mod) {
+    // Hold Space and drag to pan, in every view and tool; it never draws (or presses a focused button).
+    e.preventDefault();
+    if (!e.repeat) holdSpace(true);
+    return;
   }
   if (mod && k === 's') { e.preventDefault(); void save(e.shiftKey); return; }
   if (mod && k === 'o') { e.preventDefault(); void openFile(); return; }

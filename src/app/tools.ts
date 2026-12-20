@@ -23,6 +23,9 @@ export abstract class Tool {
   down(_ev: PointerEvent): boolean { return false; }
   drag(_ev: PointerEvent): void {}
   up(_ev: PointerEvent, _moved: boolean): void {}
+  /** Abandon the drag this tool took (Escape, blur, lost pointer, out-and-back): put any preview
+   *  back, change nothing, and keep drafts that are not part of the drag (a wall chain, an outline). */
+  cancel(): void {}
   click(_ev: PointerEvent): void {}
   dblclick(_ev: MouseEvent): void {}
   hover(_ev: PointerEvent): void {}
@@ -69,7 +72,7 @@ export class SelectTool extends Tool {
 export class MoveTool extends Tool {
   readonly name = 'move';
   readonly hint = 'Drag an item to move it (snaps to the grid and against walls; Shift: free, Alt: not to walls). R turns it 90°.';
-  private drag0: { uid: string; at: P; rot: number; size: [number, number]; grab: P; z: number; objs: { o: THREE.Object3D; x: number; y: number }[]; to: P } | null = null;
+  private drag0: { uid: string; at: P; rot: number; size: [number, number]; grab: P; z: number; objs: { o: THREE.Object3D; x: number; y: number; z: number }[]; to: P } | null = null;
 
   down(ev: PointerEvent): boolean {
     const sel = this.ed.pickSelection(ev);
@@ -82,7 +85,10 @@ export class MoveTool extends Tool {
     const z = outdoor ? (this.ed.house?.site.grade ?? 0) : this.fz;
     const p = this.vp.floorPoint(ev, z);
     if (!p) return false;
-    const objs = this.vp.objectsWhere((x) => x.uid === sel.uid || String(x.uid ?? '').startsWith(sel.uid + '/')).map((o) => ({ o, x: o.position.x, y: o.position.y }));
+    const own = new Set(this.vp.objectsWhere((x) => x.uid === sel.uid || String(x.uid ?? '').startsWith(sel.uid + '/')));
+    // Move only the outermost of the item's objects: a part inside another moves with it.
+    const outer = [...own].filter(o => { for (let p = o.parent; p; p = p.parent) if (own.has(p)) return false; return true; });
+    const objs = outer.map((o) => ({ o, x: o.position.x, y: o.position.y, z: o.position.z }));
     const nominal = CATALOGUE.find(item => item.type === hit.item.type)?.size;
     const size: P = nominal && !hit.item.rect && !hit.item.size && hit.item.r === undefined
       ? [nominal[0], nominal[1]] : itemSize(hit.item);
@@ -102,7 +108,7 @@ export class MoveTool extends Tool {
     }
     d.to = at;
     this.vp.moveSymbol(d.uid, at[0] - d.at[0], at[1] - d.at[1]);
-    for (const { o, x, y } of d.objs) o.position.set(x + at[0] - d.at[0], y + at[1] - d.at[1], o.position.z);
+    for (const { o, x, y, z } of d.objs) o.position.set(x + at[0] - d.at[0], y + at[1] - d.at[1], z);
     this.ed.drawSelection();
     this.ed.overlay.label('tool-pos', `${at[0].toFixed(2)}, ${at[1].toFixed(2)}`, [at[0], at[1], d.z + 0.3]);
     this.vp.requestRender();
@@ -110,14 +116,19 @@ export class MoveTool extends Tool {
 
   private restorePreview(): void {
     if (this.drag0) this.vp.moveSymbol(this.drag0.uid, 0, 0);
-    for (const { o, x, y } of this.drag0?.objs ?? []) o.position.set(x, y, o.position.z);
+    for (const { o, x, y, z } of this.drag0?.objs ?? []) o.position.set(x, y, z);
     this.drag0 = null;
     this.ed.drawSelection();
     this.vp.requestRender();
   }
 
-  deactivate(): void {
+  cancel(): void {
+    this.ed.overlay.label('tool-pos', null);
     if (this.drag0) this.restorePreview();
+  }
+
+  deactivate(): void {
+    this.cancel();
     super.deactivate();
   }
 
@@ -156,6 +167,12 @@ export class WallTool extends Tool {
   }
 
   deactivate(): void { this.grab = null; this.finish(); super.deactivate(); }
+
+  cancel(): void {
+    this.grab = null;
+    for (const k of ['tool-line', 'tool-snap']) this.ed.overlay.set(k, null);
+    this.ed.overlay.label('tool-len', null);
+  }
 
   private finish(): void {
     this.chain = [];
@@ -313,6 +330,12 @@ export class OpeningTool extends Tool {
 
   deactivate(): void { this.slide = null; super.deactivate(); }
 
+  cancel(): void {
+    this.slide = null;
+    this.ed.overlay.set('tool-ghost', null);
+    this.ed.overlay.label('tool-off', null);
+  }
+
   private widthFor(): number {
     const w = parseFloat(this.width);
     if (w > 0) return w;
@@ -409,6 +432,8 @@ export class RoomTool extends Tool {
   }
 
   deactivate(): void { this.reset(); super.deactivate(); }
+
+  cancel(): void { if (this.start) this.reset(); }
 
   private reset(): void {
     this.start = this.end = null;

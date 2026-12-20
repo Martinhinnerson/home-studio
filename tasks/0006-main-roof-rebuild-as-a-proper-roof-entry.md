@@ -1,0 +1,15 @@
+---
+id: 6
+title: "Main roof: rebuild as a proper roof entry once roof features land"
+status: open
+labels:
+  - house
+  - idea
+created: 2026-12-20T21:55:51.989Z
+by: claude
+---
+
+The roof is a baked model because the format lacked eave/gable overhangs, barge boards and dormers. The model worker is adding them; then the house roof can become an editable entry (and site.rain can go).
+
+## Log
+

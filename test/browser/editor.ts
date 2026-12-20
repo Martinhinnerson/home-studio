@@ -5,6 +5,175 @@ import { tmpdir } from 'node:os';
 import { chromium } from 'playwright-core';
 import { serveEditor } from '../../src/app/server.ts';
 
+// B07: a second finger cancels the draft (a move in progress) before the camera pinches.
+async function touch(browser: import('playwright-core').Browser, errors: string[]): Promise<void> {
+  const context = await browser.newContext({ viewport: { width: 1280, height: 800 }, hasTouch: true });
+  const page = await context.newPage();
+  page.on('pageerror', e => errors.push(e.message));
+  try {
+    await page.goto(server.url + '?example=workshop&view=plan&tool=move');
+    await page.waitForFunction(() => (window as any).studio?.ed.ready);
+    const look = () => page.evaluate(() => {
+      const { ed, vp } = (window as any).studio;
+      return { file: ed.doc.toString(), zoom: vp.camera.zoom, enabled: vp.controls.enabled,
+        position: vp.objectsWhere((o: any) => o.uid === 'cabinet').map((o: any) => o.position.toArray()) };
+    });
+    const [x, y] = await page.evaluate(() => {
+      const { vp } = (window as any).studio;
+      const r = vp.el.getBoundingClientRect(), [u, v] = vp.toScreen([3, 2, 0]);
+      return [u + r.left, v + r.top];
+    });
+    const initial = await look();
+    const cdp = await context.newCDPSession(page);
+    const t = (type: 'touchStart' | 'touchMove' | 'touchEnd', touchPoints: { x: number; y: number; id: number }[]) => cdp.send('Input.dispatchTouchEvent', { type, touchPoints });
+    await t('touchStart', [{ x, y, id: 0 }]);
+    for (let i = 1; i <= 4; i++) await t('touchMove', [{ x: x + 15 * i, y, id: 0 }]);
+    const moving = await look();
+    assert.notDeepEqual(moving.position, initial.position, 'touch drag previews');
+    await t('touchStart', [{ x: x + 60, y, id: 0 }, { x: x + 160, y, id: 1 }]);
+    const pinched = await look();
+    assert.deepEqual(pinched.position, initial.position, 'second finger restores');
+    assert(pinched.enabled);
+    for (let i = 1; i <= 5; i++) await t('touchMove', [{ x: x + 60 - 20 * i, y, id: 0 }, { x: x + 160 + 20 * i, y, id: 1 }]);
+    await t('touchEnd', []);
+    const after = await look();
+    assert.equal(after.file, initial.file);
+    assert.deepEqual(after.position, initial.position);
+    assert.notEqual(after.zoom, initial.zoom, 'pinch zooms');
+    assert.deepEqual(errors, []);
+    console.log('Touch interactions passed');
+  } finally { await context.close(); }
+}
+
+// Q01: the recovery exercise. A cancelled Save As, a write that finishes after newer edits, pointer
+// loss mid-drag, a failed build and a failed build worker: no lost change, no unintended edit, no
+// stale selection and no false clean state.
+async function recovery(browser: import('playwright-core').Browser, errors: string[]): Promise<void> {
+  const context = await browser.newContext({ viewport: { width: 1280, height: 800 } });
+  const page = await context.newPage();
+  page.on('pageerror', e => errors.push(e.message));
+  try {
+    await page.goto(server.url + '?example=workshop&view=plan&tool=move');
+    const ready = () => page.waitForFunction(() => (window as any).studio.ed.ready);
+    await ready();
+    const look = () => page.evaluate(() => {
+      const { ed, vp } = (window as any).studio, w = window as any;
+      return { file: ed.doc.toString(), dirty: ed.dirty, label: document.querySelector('#file')!.textContent,
+        title: document.title, error: ed.error, uid: ed.selection?.uid ?? null, disk: w.disk.text, engine: ed.engine,
+        position: vp.objectsWhere((o: any) => o.uid === 'cabinet').map((o: any) => o.position.toArray()) };
+    });
+    const pt = async (x: number, y: number) => page.evaluate(([x, y]) => {
+      const { vp } = (window as any).studio;
+      const r = vp.el.getBoundingClientRect(), [u, v] = vp.toScreen([x, y, 0]);
+      return { x: u + r.left, y: v + r.top };
+    }, [x, y]);
+    const drag = async (from: [number, number], to: [number, number], wait = true) => {
+      const a = await pt(...from), b = await pt(...to);
+      await page.mouse.move(a.x, a.y);
+      await page.mouse.down();
+      await page.mouse.move(b.x, b.y, { steps: 4 });
+      await page.mouse.up();
+      if (wait) await ready();
+    };
+    // A file the page can write to, whose picker can be cancelled and whose write can be held.
+    await page.evaluate(() => {
+      const w = window as any;
+      w.disk = { text: null, cancel: true, hold: null };
+      const handle: any = {
+        name: 'saved.yaml', kind: 'file',
+        isSameEntry: async (h: unknown) => h === handle,
+        getFile: async () => new Blob([w.disk.text ?? '']),
+        createWritable: async () => {
+          let buffer = '';
+          return { write: async (t: string) => { buffer = t; }, close: async () => { if (w.disk.hold) await w.disk.hold; w.disk.text = buffer; } };
+        },
+      };
+      w.showSaveFilePicker = async () => {
+        if (w.disk.cancel) throw new DOMException('The user aborted a request.', 'AbortError');
+        return handle;
+      };
+    });
+    const initial = await look();
+    assert.equal(initial.dirty, false);
+    await drag([3, 2], [4, 2]);
+    const moved = await look();
+    assert.notEqual(moved.file, initial.file);
+    assert(moved.dirty && moved.label!.endsWith('•') && moved.title.startsWith('•'));
+    // Pointer loss in the middle of a drag: nothing changes, the preview goes back.
+    const c = await pt(4, 2), far = await pt(5, 3);
+    await page.mouse.move(c.x, c.y);
+    await page.mouse.down();
+    await page.mouse.move(far.x, far.y, { steps: 3 });
+    await page.evaluate(() => document.querySelector('canvas')!.dispatchEvent(new PointerEvent('pointercancel', { pointerId: 1, bubbles: true })));
+    await page.mouse.up();
+    assert.equal((await look()).file, moved.file);
+    assert.deepEqual((await look()).position, moved.position);
+    // Cancelled Save As keeps the edits and the dirty state.
+    await page.click('#save-as');
+    await page.waitForTimeout(50);
+    let now = await look();
+    assert.equal(now.file, moved.file);
+    assert(now.dirty && now.disk === null);
+    // A write that finishes after a newer edit saves the snapshot only: still dirty.
+    await page.evaluate(() => { const w = window as any; w.disk.cancel = false; w.disk.hold = new Promise(r => { w.release = r; }); });
+    await page.click('#save');
+    await drag([4, 2], [5, 2]);
+    const newer = await look();
+    await page.evaluate(() => (window as any).release());
+    await page.waitForFunction(() => (window as any).disk.text !== null);
+    await page.waitForFunction(() => !document.querySelector('#toast')!.classList.contains('hidden'));
+    now = await look();
+    assert.equal(now.disk, moved.file);
+    assert.equal(now.file, newer.file);
+    assert(now.dirty && now.label === 'saved.yaml •', now.label!);
+    // Undo to exactly what was written: clean. Undo past it: dirty again. Redo: clean.
+    await page.click('#undo');
+    await ready();
+    now = await look();
+    assert(now.file === moved.file && !now.dirty && now.label === 'saved.yaml' && !now.title.startsWith('•'));
+    await page.click('#undo');
+    await ready();
+    assert.equal((await look()).dirty, true);
+    await page.click('#redo');
+    await ready();
+    assert.equal((await look()).dirty, false);
+    // A failed build: the last good view stays but cannot be picked; undo repairs it.
+    const cab = await pt(4, 2);
+    await page.mouse.click(cab.x, cab.y);
+    assert.equal((await look()).uid, 'cabinet');
+    await page.evaluate(() => (window as any).studio.ed.edit((d: any) => d.set(['floors', 0, 'walls', 0, 'to'], 'nowhere')));
+    await page.waitForFunction(() => (window as any).studio.ed.error);
+    const broken = await look();
+    assert(broken.dirty);
+    await page.keyboard.press('v');
+    await page.mouse.click(cab.x + 200, cab.y + 100);
+    assert.equal((await look()).uid, 'cabinet', 'clicks on the stale view are ignored');
+    await page.keyboard.press('m');
+    await drag([4, 2], [2, 1], false);
+    assert.equal((await look()).file, broken.file, 'no edit by picking the stale view');
+    await page.click('#undo');
+    await ready();
+    now = await look();
+    assert(now.file === moved.file && !now.dirty && now.error === null);
+    assert(now.uid === null || now.uid === 'cabinet');
+    // The build worker dies while building: the edit is kept and the page builds it instead.
+    await page.evaluate(() => {
+      const { ed } = (window as any).studio;
+      ed.edit((d: any) => d.set(['house'], 'After worker failure'));
+      ed.builder.stopWorker(new Error('simulated worker failure'));
+    });
+    await ready();
+    now = await look();
+    assert.equal(await page.evaluate(() => (window as any).studio.ed.raw.house), 'After worker failure');
+    assert(now.dirty && now.error === null);
+    assert.equal(now.file.includes('# preserve'), true);
+    await drag([4, 2], [3, 2]);
+    assert.notEqual((await look()).file, now.file, 'edits continue after the worker failed');
+    assert.deepEqual(errors, []);
+    console.log('Recovery exercise passed');
+  } finally { await context.close(); }
+}
+
 const server = serveEditor(() => new Map([['workshop', join(import.meta.dir, '../fixtures/editor')]]));
 const errors: string[] = [];
 const browser = await chromium.launch({
@@ -16,7 +185,13 @@ try {
     const context = await browser.newContext({ viewport: { width: 1280, height: 800 }, deviceScaleFactor: scale });
     const page = await context.newPage();
     page.on('pageerror', e => errors.push(e.message));
-    page.on('console', m => { if (m.type() === 'error') errors.push(m.text()); });
+    // Failed loads are reported with their path by the response listener below.
+    page.on('console', m => { if (m.type() === 'error' && !m.text().startsWith('Failed to load resource')) errors.push(m.text()); });
+    page.on('response', r => {
+      const path = new URL(r.url()).pathname;
+      // The development task panel probes /api/tasks; outside development it is expected to be absent.
+      if (r.status() >= 400 && !path.startsWith('/api/tasks')) errors.push(r.status() + ' ' + path);
+    });
     try {
       await page.goto(server.url + '?example=workshop&view=plan&tool=move');
       await page.waitForFunction(() => (window as any).studio?.ed.ready || (window as any).studio?.ed.error);
@@ -32,8 +207,10 @@ try {
         const { ed, vp, tools } = (window as any).studio;
         return { file: ed.doc.toString(), error: ed.error, uid: ed.selection?.uid ?? null,
           position: vp.objectsWhere((o: any) => o.uid === 'cabinet').map((o: any) => o.position.toArray()),
-          chain: tools.walls.chain.length, enabled: vp.controls.enabled };
+          chain: tools.walls.chain.length, enabled: vp.controls.enabled, undo: ed.history.undoStack.length,
+          overlays: [...ed.overlay.layers.keys(), ...ed.overlay.labels.keys()].filter((k: string) => k.startsWith('tool')) };
       });
+      const canvasCall = (js: string) => page.evaluate(js);
       assert.match(await page.locator('.room-tag').innerText(), /24.00 m²/);
       await page.locator('.room-list button').first().click();
       assert.match(await page.locator('.room-details').innerText(), /24.00 m²/);
@@ -62,6 +239,42 @@ try {
         assert.deepEqual(after.position, initial.position, action);
         assert(after.enabled);
       }
+      // B05: tool change and lost capture mid-drag release the gesture: no edit, preview restored.
+      for (const action of ['tool', 'capture']) {
+        await page.mouse.move(p.x, p.y);
+        await page.mouse.down();
+        await page.mouse.move(p.x + 60, p.y);
+        if (action === 'tool') await page.keyboard.press('v');
+        else await canvasCall(`document.querySelector('canvas').releasePointerCapture(1)`);
+        await page.mouse.move(p.x + 80, p.y);
+        await page.mouse.up();
+        const after = await state();
+        assert.equal(after.file, initial.file, action);
+        assert.deepEqual(after.position, initial.position, action);
+        assert(after.enabled, action);
+        assert.deepEqual(after.overlays, [], action);
+        await page.keyboard.press('m');
+      }
+      // B06: a rejected edit restores the preview; a release at a new place commits once, exactly there.
+      await page.evaluate(() => { const { ed } = (window as any).studio; ed._edit = ed.edit; ed.edit = () => false; });
+      await page.mouse.move(p.x, p.y);
+      await page.mouse.down();
+      await page.mouse.move(p.x + 60, p.y, { steps: 3 });
+      await page.mouse.up();
+      await page.evaluate(() => { const { ed } = (window as any).studio; ed.edit = ed._edit; delete ed._edit; });
+      assert.deepEqual((await state()).position, initial.position, 'rejected');
+      const dest = await point(4, 2);
+      await page.mouse.move(p.x, p.y);
+      await page.mouse.down();
+      await page.mouse.move((p.x + dest.x) / 2, p.y, { steps: 3 });
+      await page.mouse.move(dest.x, dest.y, { steps: 2 });
+      await page.mouse.up();
+      const dropped = await state();
+      assert.equal(dropped.undo, initial.undo + 1);
+      assert.deepEqual(await page.evaluate(() => (window as any).studio.ed.raw.floors[0].furniture[0].at), [4, 2]);
+      await page.click('#undo');
+      await page.waitForFunction(() => (window as any).studio.ed.ready);
+      assert.equal((await state()).file, initial.file);
       await page.mouse.click(p.x, p.y);
       await page.fill('#elevation-top', '1.2');
       await page.keyboard.press('Enter');
@@ -81,6 +294,90 @@ try {
       await page.evaluate(() => document.querySelector('canvas')!.dispatchEvent(new PointerEvent('pointercancel', {pointerId: 1, bubbles: true})));
       await page.mouse.up();
       assert.equal((await state()).chain, 0);
+      // B05: Escape on a grabbed wall end releases it; the next click starts a chain, it does not add a wall.
+      await page.mouse.move(corner.x, corner.y);
+      await page.mouse.down();
+      await page.mouse.move(corner.x + 60, corner.y + 30, { steps: 3 });
+      await page.keyboard.press('Escape');
+      await page.mouse.up();
+      assert.equal((await state()).file, initial.file);
+      assert.deepEqual((await state()).overlays.filter((k: string) => k !== 'tool-snap'), []);
+      const a1 = await point(1, 1), a2 = await point(2, 1), a3 = await point(2, 2);
+      await page.mouse.click(a1.x, a1.y);
+      assert.equal((await state()).chain, 1);
+      assert.equal((await state()).file, initial.file);
+      // B07: Space-drag and middle drag pan and never draw.
+      const camera = () => page.evaluate(() => (window as any).studio.vp.camera.position.toArray().join());
+      let before = await camera();
+      await page.keyboard.down('Space');
+      await page.mouse.move(a2.x, a2.y);
+      await page.mouse.down();
+      await page.mouse.move(a2.x + 50, a2.y + 20, { steps: 3 });
+      await page.mouse.up();
+      await page.keyboard.up('Space');
+      assert.notEqual(await camera(), before, 'space pans');
+      assert.equal((await state()).file, initial.file);
+      assert.equal((await state()).chain, 1);
+      before = await camera();
+      const m = await point(2, 1);
+      await page.mouse.move(m.x, m.y);
+      await page.mouse.down({ button: 'middle' });
+      await page.mouse.move(m.x - 50, m.y - 20, { steps: 3 });
+      await page.mouse.up({ button: 'middle' });
+      assert.notEqual(await camera(), before, 'middle pans');
+      assert.equal((await state()).file, initial.file);
+      // In 3D, Space-drag over a wall pans instead of grabbing the wall.
+      await page.keyboard.press('Escape');
+      await page.keyboard.press('3');
+      await frame();
+      const side = await point(3, 0);
+      before = await camera();
+      await page.keyboard.down('Space');
+      await page.mouse.move(side.x, side.y);
+      await page.mouse.down();
+      await page.mouse.move(side.x + 40, side.y + 40, { steps: 3 });
+      await page.mouse.up();
+      await page.keyboard.up('Space');
+      assert.notEqual(await camera(), before, 'space pans in 3D');
+      assert.equal((await state()).file, initial.file);
+      await page.keyboard.press('2');
+      await frame();
+      await page.mouse.click(a1.x, a1.y);
+      assert.equal((await state()).chain, 1);
+      // A double click after a drag does not end the chain; a real double click ends it once.
+      await canvasCall(`document.querySelector('canvas').dispatchEvent(new MouseEvent('dblclick', {bubbles: true}))`);
+      assert.equal((await state()).chain, 1);
+      const b2 = await point(2, 1), b3 = await point(2, 2);
+      await page.mouse.click(b2.x, b2.y);
+      await page.mouse.dblclick(b3.x, b3.y);
+      const chained = await page.evaluate(() => (window as any).studio.ed.raw.floors[0].walls.length);
+      assert.equal(chained, 6);
+      assert.equal((await state()).chain, 0);
+      assert.equal((await state()).undo, initial.undo + 2);
+      await page.keyboard.press('Enter');
+      assert.equal((await state()).undo, initial.undo + 2);
+      await page.click('#undo');
+      await page.click('#undo');
+      await page.waitForFunction(() => (window as any).studio.ed.ready);
+      assert.equal((await state()).file, initial.file);
+      void a3;
+      // B08: switching floors mid-draft drops the draft and its overlays.
+      await page.mouse.click(a1.x, a1.y);
+      await page.mouse.move(a2.x, a2.y);
+      assert.equal((await state()).chain, 1);
+      await page.keyboard.press('PageUp');
+      assert.equal((await state()).chain, 0);
+      assert.deepEqual((await state()).overlays, []);
+      // Paint and R on the upper floor never reach the floor below.
+      await page.keyboard.press('p');
+      const wall = await point(6, 2), item = await point(3, 2);
+      await page.mouse.click(wall.x, wall.y);
+      await page.mouse.click(item.x, item.y);
+      await page.keyboard.press('r');
+      assert.equal((await state()).file, initial.file);
+      assert.equal(await page.locator('#delete').isDisabled(), true);
+      await page.keyboard.press('PageDown');
+      await page.keyboard.press('w');
       await page.keyboard.press('g');
       await page.selectOption('#room-mode', 'outline');
       for (const [x,y] of [[1,1],[2,2],[1,2],[2,1]]) {
@@ -143,6 +440,7 @@ try {
       }
       assert.deepEqual(errors, []);
       console.log('Editor interactions passed at DPR', scale);
+      if (scale === 1) { await touch(browser, errors); await recovery(browser, errors); }
     } catch (e) {
       const path = join(tmpdir(), 'editor-failure-' + process.pid + '.png');
       await page.screenshot({path});
