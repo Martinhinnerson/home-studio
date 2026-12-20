@@ -52,6 +52,7 @@ export interface ModelInfo {
 /** A model as the builder uses it: its parts per role in a unit box (0..1 on every axis). */
 export interface Loaded {
   unit: Mesh;                     // groups keyed by placeholder materials, one per role
+  own: Mesh;                      // the same unit box with the file's own materials (keep_materials)
   roles: Map<Material, string>;
   ext: V3;                        // its natural size (x, y, z), metres
   info: ModelInfo | null;
@@ -110,7 +111,7 @@ async function loadNow(model: string, readFile: ReadFile): Promise<Loaded> {
 
 /** A read model -> its unit-box form (exported for tests and for models read some other way). */
 export function prepare(m: Model, info: ModelInfo | null = null, what = 'model'): Loaded {
-  const joined = new Mesh();
+  const joined = new Mesh(), joinedOwn = new Mesh();
   const roleMat = new Map<string, Material>();
   const roles = new Map<Material, string>();
   const placeholder = (role: string): Material => {
@@ -122,7 +123,10 @@ export function prepare(m: Model, info: ModelInfo | null = null, what = 'model')
     }
     return p;
   };
-  for (const n of m.nodes) joined.add(n.mesh, [0, 0, 0], 0, [1, 1, 1], (mat) => placeholder(roleOf(mat.name, info)));
+  for (const n of m.nodes) {
+    joined.add(n.mesh, [0, 0, 0], 0, [1, 1, 1], (mat) => placeholder(roleOf(mat.name, info)));
+    joinedOwn.add(n.mesh);
+  }
   const bb = joined.bounds();
   if (!bb) throw new Error(`no mesh in model file ${what}`);
   const ext: V3 = [bb.max[0] - bb.min[0], bb.max[1] - bb.min[1], bb.max[2] - bb.min[2]];
@@ -130,8 +134,12 @@ export function prepare(m: Model, info: ModelInfo | null = null, what = 'model')
   // (v - lo) / ext: first move lo to the origin, then scale
   const moved = new Mesh();
   moved.add(joined, [-bb.min[0], -bb.min[1], -bb.min[2]]);
-  unit.add(moved, [0, 0, 0], 0, [1 / (ext[0] || 1), 1 / (ext[1] || 1), 1 / (ext[2] || 1)]);
-  return { unit, roles, ext, info };
+  const k: V3 = [1 / (ext[0] || 1), 1 / (ext[1] || 1), 1 / (ext[2] || 1)];
+  unit.add(moved, [0, 0, 0], 0, k);
+  const own = new Mesh(), movedOwn = new Mesh();
+  movedOwn.add(joinedOwn, [-bb.min[0], -bb.min[1], -bb.min[2]]);
+  own.add(movedOwn, [0, 0, 0], 0, k);
+  return { unit, own, roles, ext, info };
 }
 
 export async function naturalSize(model: string, readFile: ReadFile): Promise<V3> {
@@ -139,10 +147,16 @@ export async function naturalSize(model: string, readFile: ReadFile): Promise<V3
   return l.info?.size ? (l.info.size.map(Number) as V3) : l.ext;
 }
 
-/** A darker (f < 1) copy of a material, for the second wood or fabric tone. */
+/** A darker (f < 1) copy of a material, for the second wood or fabric tone: its linear colour times f,
+ *  as Blender's shading multiplied the base colour. */
 export function shade(m: Material, f: number): Material {
   const c = m.color.replace('#', '');
-  const ch = (i: number) => Math.round(Math.min(255, parseInt(c.slice(i, i + 2), 16) * f)).toString(16).padStart(2, '0');
+  const lin = (v: number) => (v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4);
+  const srgb = (v: number) => (v <= 0.0031308 ? v * 12.92 : 1.055 * v ** (1 / 2.4) - 0.055);
+  const ch = (i: number) => {
+    const v = srgb(Math.min(1, lin(parseInt(c.slice(i, i + 2), 16) / 255) * f));
+    return Math.round(Math.max(0, Math.min(1, v)) * 255).toString(16).padStart(2, '0');
+  };
   return { ...m, key: m.key + ' shade', name: m.name + ' shade', color: '#' + ch(0) + ch(2) + ch(4), extras: { ...m.extras } };
 }
 
@@ -154,9 +168,10 @@ function shadeOnce(m: Material): Material {
 }
 
 /** Add a model to the mesh `out`, stretched to the box (item coordinates). paint: {role: material
- *  id or "#rrggbb"}; missing roles use the model's default_materials, then ROLE_DEFAULT. */
+ *  id or "#rrggbb"}; missing roles use the model's default_materials, then ROLE_DEFAULT.
+ *  keep: draw the file's own materials (a house's own model made for it: the item's `keep_materials`). */
 export function place(out: Mesh, l: Loaded, model: string, box: [number, number, number, number, number, number],
-  paint: Record<string, string>, facing: string | undefined, M: Materials): void {
+  paint: Record<string, string>, facing: string | undefined, M: Materials, keep = false): void {
   const [x0, y0, x1, y1, z0, z1] = box;
   const own = pathOf(model).own;
   const face = facing ?? l.info?.facing ?? 's';
@@ -177,5 +192,11 @@ export function place(out: Mesh, l: Loaded, model: string, box: [number, number,
   // unit cube (0..1) -> centred -> stretched -> turned about its centre -> the box
   const centred = new Mesh();
   centred.add(l.unit, [-0.5, -0.5, 0]);
+  if (keep) {
+    const c2 = new Mesh();
+    c2.add(l.own, [-0.5, -0.5, 0]);
+    out.add(c2, [cx, cy, z0], turn, [sx, sy, z1 - z0]);
+    return;
+  }
   out.add(centred, [cx, cy, z0], turn, [sx, sy, z1 - z0], (p) => mat(l.roles.get(p) ?? 'frame'));
 }

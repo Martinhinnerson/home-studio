@@ -87,7 +87,7 @@ async function library(mesh: Mesh, it: Item, t: string, ctx: ThingContext): Prom
   for (const r of PAINT_KEYS) if (it[r] !== undefined) paint[r] = String(it[r]);   // e.g. frame: walnut, fabric: "#556677"
   if (it.bedding !== undefined) paint.soft = String(it.bedding);
   if (it.legs !== undefined) paint.frame = paint.metal = String(it.legs);          // a chair's or sofa's legs, wood or metal
-  place(mesh, l, model, [-w / 2, -d / 2, w / 2, d / 2, 0, h], paint, it.facing as string | undefined, ctx.mats);
+  place(mesh, l, model, [-w / 2, -d / 2, w / 2, d / 2, 0, h], paint, it.facing as string | undefined, ctx.mats, it.keep_materials === true);
   return true;
 }
 
