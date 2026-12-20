@@ -1,0 +1,176 @@
+// Headless plan preview: SVG layers in house coordinates (shared with the browser plan: planBounds,
+// itemSvg, wallSvg) and a PNG rasterised without Chrome by resvg's WebAssembly build.
+import { existsSync } from 'node:fs';
+import { readFile } from 'node:fs/promises';
+import { createRequire } from 'node:module';
+import type { Floor, Item, Rect } from '../core/spec.ts';
+import { roomGeometry } from '../geom/room-geometry.ts';
+import { planBounds } from '../app/plan.ts';
+import { itemSvg } from '../app/plan-items.ts';
+import { wallSvg } from '../app/plan-walls.ts';
+
+export type Layer = 'rooms' | 'walls' | 'furniture' | 'labels' | 'ids';
+export const LAYERS: Layer[] = ['rooms', 'walls', 'furniture', 'labels', 'ids'];
+export const DEFAULT_LAYERS: Layer[] = ['rooms', 'walls', 'furniture', 'labels'];
+
+export interface PlanOptions {
+  layers?: Layer[];
+  pixels?: number;          // pixel budget (width x height); default 400 000
+  focus?: string;           // item id / uid, room key or wall src: crop to it
+  margin?: number;          // metres around the plan or focus (default .6; .. 1.5 for a focus)
+  font?: boolean;           // false: the caller has no font for text, so text layers are dropped
+}
+export interface Note { kind: string; id: string; reason: string }
+export interface Group { reason: string; count: number; ids: string[] }   // ids: the first few
+export interface PlanResult {
+  svg: string; width: number; height: number; pxPerMetre: number;
+  extent: Rect;             // metres, x east / y north: the area drawn
+  layers: Layer[]; omitted: Group[]; approximate: Group[];
+}
+
+const esc = (s: string) => s.replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;');
+const SYMBOLS = new Set(['sofa','armchair','bed','chair','table','desk','round_table','cylinder','toilet','washbasin','bathtub',
+  'shower','wardrobe','bookcase','sideboard','plant','rug']);
+
+function things(f: Floor): Item[] { return [...f.furniture, ...f.devices]; }
+
+/** Metres box of an item as the plan draws it, or undefined when the plan cannot place it. */
+export function itemRect(it: Item): Rect | undefined {
+  if (it.rect) return it.rect;
+  if (!it.at) return;
+  const [x, y] = it.at.map(Number);
+  const r = it.type === 'cylinder' ? Number(it.r ?? .3) : undefined;
+  const w = r ? r * 2 : Number(it.size?.[0] ?? 1), d = r ? r * 2 : Number(it.size?.[1] ?? 1);
+  const rad = Number(it.rot ?? 0) * Math.PI / 180, c = Math.abs(Math.cos(rad)), s = Math.abs(Math.sin(rad));
+  const dx = (w * c + d * s) / 2, dy = (w * s + d * c) / 2;
+  return [x - dx, y - dy, x + dx, y + dy];
+}
+
+/** The box a focus names on this floor: an item (id or uid), a room (key) or a wall (src). */
+export function focusRect(f: Floor, focus: string): Rect | undefined {
+  const it = things(f).find(i => i.uid === focus || i.id === focus || i.src === focus);
+  if (it) return itemRect(it);
+  const room = f.rooms.find(r => r.key === focus);
+  if (room) return union(room.rects);
+  return f.walls.find(w => w.src === focus)?.rect;
+}
+export function floorHasFocus(f: Floor, focus: string) { return focusRect(f, focus) !== undefined; }
+
+function union(rs: Rect[]): Rect | undefined {
+  return rs.length ? [Math.min(...rs.map(r => r[0])), Math.min(...rs.map(r => r[1])),
+    Math.max(...rs.map(r => r[2])), Math.max(...rs.map(r => r[3]))] : undefined;
+}
+
+function audit(f: Floor, layers: Layer[]) {
+  const omitted: Note[] = [], approximate: Note[] = [];
+  if (layers.includes('furniture')) {
+    for (const it of things(f)) {
+      const id = it.uid, r = itemRect(it);
+      const w = it.rect ? Math.abs(it.rect[2]-it.rect[0]) : Number(it.size?.[0] ?? 1);
+      if (!r || !Number.isFinite(r[0] + r[1] + r[2] + r[3]) || w <= 0) omitted.push({ kind: 'item', id, reason: 'no position or size' });
+      else if (it.model) approximate.push({ kind: 'item', id, reason: 'drawn as a dashed footprint, not the model' });
+      else if (!SYMBOLS.has(it.type)) approximate.push({ kind: 'item', id, reason: `no plan symbol for type '${it.type}': plain box` });
+    }
+    if (f.lamps.length) omitted.push({ kind: 'lamps', id: `${f.lamps.length} lamps`, reason: 'lamps have no plan symbol' });
+  }
+  if (f.walls.some(w => w.angle != null)) approximate.push({ kind: 'walls', id: f.walls.filter(w => w.angle != null).map(w => w.src).join(','), reason: 'angled wall joins are mitred approximately' });
+  if (f.rooms.some(r => r.points)) approximate.push({ kind: 'rooms', id: f.rooms.filter(r => r.points).map(r => r.key).join(','), reason: 'polygon rooms drawn by their outline' });
+  return { omitted: group(omitted), approximate: group(approximate) };
+}
+
+function group(notes: Note[]): Group[] {
+  const by = new Map<string, Group>();
+  for (const n of notes) {
+    const g = by.get(n.reason) ?? by.set(n.reason, { reason: n.reason, count: 0, ids: [] }).get(n.reason)!;
+    g.count++;
+    if (g.ids.length < 6) g.ids.push(n.id);
+  }
+  return [...by.values()];
+}
+
+/** Same markup as the browser's planDrawing(f, true) when every layer is on, so coordinates agree. */
+export function planLayers(f: Floor, layers: Layer[]): string {
+  const rooms: string[] = [], names: string[] = [];
+  const has = (l: Layer) => layers.includes(l);
+  for (const [index, room] of f.rooms.entries()) {
+    if (has('rooms')) {
+      const path = room.points ? 'M' + room.points.join(' L') + 'Z' :
+        room.rects.map(([x,y,u,v]) => 'M'+x+' '+y+'H'+u+'V'+v+'H'+x+'Z').join(' ');
+      rooms.push(`<path data-room-index="${index}" d="${path}" fill="${room.floor === null ? '#f0f3f1' : '#fffdf8'}"/>`);
+    }
+    if (has('labels')) {
+      const {label:[x,y], area} = roomGeometry(room);
+      names.push(`<text transform="translate(${x} ${y}) scale(1 -1)" text-anchor="middle" font-family="sans-serif" font-size=".18" stroke="white" stroke-width=".06" paint-order="stroke" fill="#243d35">${esc(room.name || room.key)}<tspan x="0" dy=".23">${area.toFixed(2)} m²</tspan></text>`);
+    }
+  }
+  if (has('ids')) {
+    for (const it of things(f)) {
+      const r = itemRect(it);
+      if (!r || !it.uid) continue;
+      names.push(`<text transform="translate(${(r[0]+r[2])/2} ${(r[1]+r[3])/2}) scale(1 -1)" text-anchor="middle" font-family="sans-serif" font-size=".1" stroke="white" stroke-width=".04" paint-order="stroke" fill="#7a2a1e">${esc(it.uid)}</text>`);
+    }
+  }
+  const furniture = has('furniture') ? itemSvg(f) : '';
+  const walls = has('walls') ? wallSvg(f) : '';
+  return `<g transform="scale(1 -1)">${rooms.join('')}${furniture}${walls}${names.join('')}</g>`;
+}
+
+export function planPreview(f: Floor, opt: PlanOptions = {}): PlanResult {
+  let layers = opt.layers ?? DEFAULT_LAYERS;
+  const notes = audit(f, layers);
+  const extra: Note[] = [];
+  if (opt.font === false) {
+    const dropped = layers.filter(l => l === 'labels' || l === 'ids');
+    layers = layers.filter(l => l !== 'labels' && l !== 'ids');
+    for (const l of dropped) extra.push({ kind: 'layer', id: l, reason: 'no font available for PNG text (set HOME_STUDIO_FONT)' });
+    notes.omitted.push(...group(extra));
+  }
+  let box = planBounds(f), margin = opt.margin ?? .6;
+  if (opt.focus) {
+    const r = focusRect(f, opt.focus);
+    if (!r) throw Error(`No item, room or wall '${opt.focus}' on floor ${f.id}`);
+    margin = opt.margin ?? 1.5;
+    const cx = (r[0]+r[2])/2, cy = (r[1]+r[3])/2, hw = Math.max((r[2]-r[0])/2, 1), hh = Math.max((r[3]-r[1])/2, 1);
+    box = [cx-hw, cy-hh, cx+hw, cy+hh];
+  }
+  const [x, y, u, v] = [box[0]-margin, box[1]-margin, box[2]+margin, box[3]+margin];
+  const w = u - x, h = v - y;
+  const budget = Math.max(2500, opt.pixels ?? 400_000);
+  const k = Math.sqrt(budget / (w * h));              // pixels per metre
+  const width = Math.max(1, Math.floor(w * k)), height = Math.max(1, Math.floor(h * k));
+  const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="${x} ${-v} ${w} ${h}" width="${width}" height="${height}">` +
+    `<rect x="${x}" y="${-v}" width="${w}" height="${h}" fill="#eff2ee"/>${planLayers(f, layers)}</svg>`;
+  return { svg, width, height, pxPerMetre: Number(k.toFixed(2)), extent: [x, y, u, v].map(n => Number(n.toFixed(3))) as Rect,
+    layers, ...notes };
+}
+
+// --- raster -----------------------------------------------------------------------------------
+
+const FONTS: [string, string][] = [
+  ['/System/Library/Fonts/Supplemental/Arial.ttf', 'Arial'],
+  ['/System/Library/Fonts/Helvetica.ttc', 'Helvetica'],
+  ['/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf', 'DejaVu Sans'],
+  ['/usr/share/fonts/dejavu/DejaVuSans.ttf', 'DejaVu Sans'],
+  ['/usr/share/fonts/TTF/DejaVuSans.ttf', 'DejaVu Sans'],
+  ['/usr/share/fonts/truetype/liberation/LiberationSans-Regular.ttf', 'Liberation Sans'],
+];
+/** The font PNG text uses: HOME_STUDIO_FONT=<file>[,<family>] or a common system sans. */
+export function findFont(): { file: string; family: string } | undefined {
+  const env = process.env.HOME_STUDIO_FONT;
+  if (env) { const [file, family] = env.split(','); return existsSync(file) ? { file, family: family || 'sans-serif' } : undefined; }
+  const hit = FONTS.find(([f]) => existsSync(f));
+  return hit && { file: hit[0], family: hit[1] };
+}
+
+let ready: Promise<unknown> | undefined;
+export async function rasterise(svg: string, width: number, font = findFont()): Promise<Uint8Array> {
+  const { initWasm, Resvg } = await import('@resvg/resvg-wasm');
+  ready ??= readFile(createRequire(import.meta.url).resolve('@resvg/resvg-wasm/index_bg.wasm')).then(b => initWasm(b));
+  await ready;
+  const fontBuffers = font ? [new Uint8Array(await readFile(font.file))] : [];
+  const r = new Resvg(svg, { fitTo: { mode: 'width', value: width },
+    font: { fontBuffers, defaultFontFamily: font?.family, sansSerifFamily: font?.family, loadSystemFonts: false } });
+  const out = r.render().asPng();
+  r.free();
+  return out;
+}

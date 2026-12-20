@@ -1,33 +1,84 @@
 import { parseArgs } from 'node:util';
-import { dirname, resolve, sep } from 'node:path';
-import { realpath, readFile, writeFile } from 'node:fs/promises';
+import { dirname, join, resolve, sep } from 'node:path';
+import { realpath, readFile, writeFile, access } from 'node:fs/promises';
+import { fileURLToPath } from 'node:url';
 
-import { planSvg } from '../app/plan.ts';
+import { planBounds } from '../app/plan.ts';
 import { loadHouse } from '../core/index.ts';
+import { pathOf } from '../geom/furniture-library.ts';
+import { DEFAULT_LAYERS, LAYERS, findFont, floorHasFocus, focusRect, itemRect, planPreview, rasterise, type Layer } from './render-plan.ts';
 
-const help = 'home-studio preview house.yaml --out view.png (or --view plan --out floor.svg) [--floor ID] [--focus UID] [--view iso|plan] [--fast]';
+const LIBRARY = resolve(dirname(fileURLToPath(import.meta.url)), '../../library');
+const help = `home-studio preview house.yaml --out FILE [--floor ID] [--focus ID] [--view iso|plan] [--fast] [--pixels N] [--layers LIST]
+  iso (default): one floor from the built scene in a fixed camera, no shadows, no app chrome; FILE is .png (needs Chrome).
+  plan: FILE is .svg or .png (PNG is rasterised headless by resvg-wasm; no Chrome).
+  --focus  an item id/uid (plan also: room key, wall src); picks its floor and frames it
+  --pixels plan pixel budget, width x height (default 400000)   --width  iso width in px (default 1280, --fast 720)
+  --layers rooms,walls,furniture,labels,ids (plan; default ${DEFAULT_LAYERS.join(',')}; ids = item uids on the plan)
+Prints one JSON line: size, extent/bounds in metres, and items omitted or drawn approximately (plan) or missing models (iso).`;
+
+async function exists(p: string) { try { await access(p); return true; } catch { return false; } }
 
 export async function runPreview(args: string[]) {
   const { values, positionals } = parseArgs({ args, allowPositionals: true, options: {
     view: { type: 'string', default: 'iso' }, floor: { type: 'string' }, focus: { type: 'string' },
     out: { type: 'string' }, fast: { type: 'boolean' }, help: { type: 'boolean' },
+    pixels: { type: 'string' }, layers: { type: 'string' }, width: { type: 'string' },
   } });
   if (values.help) return console.log(help);
-  const svg = values.view === 'plan' && !values.focus && values.out?.toLowerCase().endsWith('.svg');
-  if (!values.out || (!svg && !values.out.toLowerCase().endsWith('.png')) || positionals.length !== 1 || !['iso','plan'].includes(values.view!)) throw Error(help);
+  const out = values.out?.toLowerCase() ?? '';
+  const plan = values.view === 'plan';
+  if (!values.out || !['iso','plan'].includes(values.view!) || positionals.length !== 1 ||
+      !(out.endsWith('.png') || plan && out.endsWith('.svg'))) throw Error(help);
+  const layers = (values.layers?.split(',').filter(Boolean) ?? DEFAULT_LAYERS) as Layer[];
+  const bad = layers.find(l => !LAYERS.includes(l));
+  if (bad) throw Error(`Unknown layer '${bad}'. Layers: ${LAYERS.join(', ')}`);
+  const num = (v: string | undefined, name: string) => {
+    if (v === undefined) return undefined;
+    if (!(Number(v) > 0)) throw Error(`--${name} must be a positive number`);
+    return Number(v);
+  };
+  const pixels = num(values.pixels, 'pixels'), widthArg = num(values.width, 'width');
+  const t0 = performance.now();
   const input = await realpath(positionals[0]);
   const text = await readFile(input, 'utf8');
   const { house, warnings } = loadHouse(text, { dir: dirname(input), lenient: true });
   const floors = [...house.floors].sort((a,b) => a.z - b.z);
-  const floor = values.floor ?? (floors.find(f => f.z >= 0) ?? floors.at(-1))?.id;
-  if (!floor || !floors.some(f => f.id === floor)) throw Error('Choose a floor from: ' + floors.map(f => f.id).join(', '));
-  if (svg) {
-    await writeFile(values.out, planSvg(floors.find(f => f.id === floor)!), {flag: 'wx'});
-    return console.log(JSON.stringify({ file: values.out, floor, view: 'plan', warnings: warnings.slice(0,3) }));
+  const floorList = 'Choose a floor from: ' + floors.map(f => f.id).join(', ');
+  let floor = values.floor ?? (values.focus ? floors.find(f => floorHasFocus(f, values.focus!))?.id : undefined) ??
+    (floors.find(f => f.z >= 0) ?? floors.at(-1))?.id;
+  if (!floor || !floors.some(f => f.id === floor)) throw Error(floorList);
+  const f = floors.find(x => x.id === floor)!;
+  if (values.focus && !floorHasFocus(f, values.focus)) throw Error(`No item, room or wall '${values.focus}' on floor ${floor}`);
+  if (plan) {
+    const font = findFont();
+    const r = planPreview(f, { layers, pixels, focus: values.focus, font: out.endsWith('.svg') || !!font });
+    let bytes: number;
+    if (out.endsWith('.svg')) { await writeFile(values.out, r.svg, { flag: 'wx' }); bytes = Buffer.byteLength(r.svg); }
+    else {
+      const png = await rasterise(r.svg, r.width, font);
+      await writeFile(values.out, png, { flag: 'wx' });
+      bytes = png.byteLength;
+    }
+    return console.log(JSON.stringify({ file: values.out, bytes, width: r.width, height: r.height, pxPerMetre: r.pxPerMetre,
+      floor, view: 'plan', focus: values.focus, extentMetres: r.extent, layers: r.layers,
+      omitted: r.omitted, approximate: r.approximate, ms: Math.round(performance.now() - t0), warnings: warnings.slice(0,3) }));
   }
+  // The viewer wants an item's uid; accept its id too.
+  const item = values.focus ? [...f.furniture, ...f.devices, ...f.lamps].find(i => i.uid === values.focus || i.id === values.focus) : undefined;
+  const focusUid = item?.uid ?? values.focus;
+  // A model file that is not there would fail the whole build: name them first.
+  const missingModels: string[] = [];
+  for (const i of [...f.furniture, ...f.devices]) {
+    if (!i.model) continue;
+    const g = pathOf(i.model).glb;
+    const file = g.startsWith('library:') ? join(LIBRARY, g.slice(8)) : resolve(dirname(input), g);
+    if (!await exists(file)) missingModels.push(`${i.uid}: ${i.model}`);
+  }
+  if (missingModels.length) throw Error('Missing models (the scene cannot be built): ' + missingModels.join('; '));
   const { chromium } = await import('playwright-core');
   const { serveEditor } = await import('../app/server.ts');
-  const width = values.fast ? 720 : 1280, height = width * 0.75;
+  const width = Math.round(widthArg ?? (values.fast ? 720 : 1280)), height = Math.round(width * 0.75);
   // Only serve editor code. Supply the document and local models privately to this tab.
   const server = serveEditor(() => new Map());
   try {
@@ -50,7 +101,7 @@ export async function runPreview(args: string[]) {
       await page.evaluate(({ text, floor, fast }) => {
         const { ed, vp } = (window as any).studio;
         vp.drawing = false;
-        vp.renderer.shadowMap.enabled = !fast && vp.mode !== 'plan';
+        vp.renderer.shadowMap.enabled = false;   // previews are shadowless: faster, and the same every time
         vp.gridOverride = false;
         vp.resize();
         ed.load(text, { name: 'preview', label: 'preview', handle: null, readFile: async (name: string) => {
@@ -72,11 +123,16 @@ export async function runPreview(args: string[]) {
         const r = vp.el.getBoundingClientRect();
         return [[r.left,r.top], [r.right,r.top], [r.right,r.bottom], [r.left,r.bottom]].map(([clientX,clientY]) =>
           vp.floorPoint({clientX,clientY})?.map((v: number) => Number(v.toFixed(3))) ?? null);
-      }, values.focus);
+      }, focusUid);
       const png = await page.locator('#viewport canvas').screenshot({ type: 'png' });
       await writeFile(values.out, png, { flag: 'wx' });
-      console.log(JSON.stringify({ file: values.out, width, height, floor, view: values.view, focus: values.focus,
-        floorCornersMetres: bounds, warnings: warnings.slice(0, 3) }));
+      const fb = planBounds(f), fr = values.focus ? focusRect(f, values.focus) ?? (item && itemRect(item)) : undefined;
+      const m = (n: number) => Number(n.toFixed(3));
+      console.log(JSON.stringify({ file: values.out, bytes: png.byteLength, width, height, floor, view: 'iso', focus: values.focus,
+        dimensionsMetres: { floorWidth: m(fb[2]-fb[0]), floorDepth: m(fb[3]-fb[1]), height: f.height, z: f.z,
+          ...(fr ? { focusWidth: m(fr[2]-fr[0]), focusDepth: m(fr[3]-fr[1]) } : {}) },
+        floorBoundsMetres: fb.map(m), focusBoundsMetres: fr?.map(m), viewCornersOnFloorMetres: bounds,
+        missingModels, shadows: false, ms: Math.round(performance.now() - t0), warnings: warnings.slice(0, 3) }));
     } finally { await browser.close(); }
   } finally { server.stop(true); }
 }
