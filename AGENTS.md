@@ -20,3 +20,13 @@ On automatic compaction, recover from the last checkpoint and any local snapshot
 - Run relevant `bun test test/<file>.test.ts`, `bun run typecheck`, then `bun test`. For UI changes run `bun run test:browser` with installed Chrome or CHROME_PATH. Separate any environmental failure from product bugs.
 - Prefer compact `bun src/cli/main.ts inspect <file>`, then --fields or --id. Use `preview <file> --fast --out <new.png>` for visual checks. Use edit --help and dry runs before writes. Do not change the owner's house or publish to HA without authorization.
 - Preserve YAML comments, identities, units, HA bindings and export compatibility. No house-specific constants. Protect edits before adding features. Keep request-specific changes isolated.
+
+## Task list
+
+- The owner's tasks, issues and ideas are Markdown files in `tasks/` (see tasks/README.md); the dev editor's Tasks button adds them.
+- Find work with `bun run task next --by <name>` (takes the oldest open `agent-ready` task) or `bun run task take <id> --by <name>`. `bun run task list` shows the rest.
+- Never take a task labelled `needs-owner`. Unattended runs take only `agent-ready` tasks.
+- A taken task is yours alone; exit code 3 means someone else has it.
+- When you stop, write what you did or learned with `task note <id> "..." --by <name>`.
+- When finished, `task done <id> --by <name> --commit <sha>` (or name the changed files in `--note`). Unwanted: `task drop <id> --by <name> --note "why"`.
+- Questions for the owner are new tasks: `task add "..." -l needs-owner -l question --by <name>`.

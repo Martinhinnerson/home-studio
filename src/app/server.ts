@@ -10,6 +10,7 @@ import { readdirSync, statSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { basename, delimiter, dirname, join, normalize, resolve, sep } from 'node:path';
 import index from './index.html';
+import { handleTasks } from './tasks-api.ts';
 
 const LIBRARY = resolve(import.meta.dir, '../../library');
 const EXAMPLES = resolve(process.env.HOME_STUDIO_EXAMPLES ?? join(homedir(), 'Projects', 'ha-house3d', 'examples'));
@@ -76,7 +77,7 @@ async function workerScript(): Promise<string> {
 }
 
 /** Local, isolated editor for tests and previews. Only serve explicitly selected examples. */
-export function serveEditor(houses: () => Map<string, string>, port = 0, dev = false) {
+export function serveEditor(houses: () => Map<string, string>, port = 0, dev = false, tasksDir?: string) {
   let worker: Promise<string> | null = null;
   return Bun.serve({
     hostname: process.env.HOME_STUDIO_HOST ?? '127.0.0.1',
@@ -94,6 +95,9 @@ export function serveEditor(houses: () => Map<string, string>, port = 0, dev = f
           return new Response(String(e), { status: 500 });
         }
       },
+      // The task list is a development tool: no routes in a production run.
+      '/api/tasks': (req: Request) => dev ? handleTasks(req, tasksDir) : new Response('not found', { status: 404 }),
+      '/api/tasks/*': (req: Request) => dev ? handleTasks(req, tasksDir) : new Response('not found', { status: 404 }),
       '/library/*': (req) => serveFile(exampleFile(new URL(req.url).pathname.slice('/library/'.length), LIBRARY), req),
       '/examples/*': (req) => serveFile(houseFile(new URL(req.url).pathname.slice('/examples/'.length), houses()), req),
     },

@@ -8,6 +8,7 @@
     "home-studio": "src/cli/main.ts"
   },
   "scripts": {
+    "task": "bun src/cli/main.ts task",
     "handoff": "bun tools/handoff.ts",
     "build": "bun src/cli/main.ts build",
     "check": "bun src/cli/main.ts check",

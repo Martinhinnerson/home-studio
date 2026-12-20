@@ -4,3 +4,8 @@ out/
 .DS_Store
 
 .handoff/
+
+# task list bookkeeping (ids claimed, locks)
+tasks/.ids/
+tasks/.locks/
+tasks/*.tmp

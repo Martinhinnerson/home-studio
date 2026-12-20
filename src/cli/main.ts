@@ -17,6 +17,7 @@ const USAGE = `usage:
   home-studio edit    <house.yaml> [--expect REV] [--dry-run | --write] < batch.json
   home-studio preview <house.yaml> --out view.png [--floor ID] [--focus UID] [--view iso|plan] [--fast]
   home-studio inspect <house.yaml> [filters]  (inspect --help for examples)
+  home-studio task    <list|show|add|take|note|done|drop|next> ...  (task --help)
   home-studio check   <house.yaml>
   home-studio build   <house.yaml> [--out DIR] [--register register.json]
   home-studio convert <house3d.yaml> [--out house.yaml]`;
@@ -48,6 +49,7 @@ async function main() {
   const [cmd, ...rest] = process.argv.slice(2);
   if (cmd === 'edit') return (await import('./edit.ts')).runEdit(rest);
   if (cmd === 'preview') return (await import('./preview.ts')).runPreview(rest);
+  if (cmd === 'task') return (await import('./task.ts')).runTaskCli(rest);
   if (cmd === 'inspect') return (await import('./inspect.ts')).runInspect(rest);
   if (cmd === '--help') return console.log(USAGE);
   const { pos, opt } = args(rest);

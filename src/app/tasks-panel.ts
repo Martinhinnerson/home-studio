@@ -1,0 +1,179 @@
+// The editor's task drawer (development server only): quick-add form, the task list and a task's log.
+// Mounted from index.html on its own, so it needs nothing from main.ts except what window.studio already
+// exposes (ed, vp). Tasks live in tasks/*.md, written by the dev server (tasks-api.ts) and the `task` CLI.
+// TODO(main.ts hook, optional): none needed; selection and camera come from window.studio.
+
+interface TaskView {
+  id: number; title: string; status: string; labels: string[]; created: string; by: string; taken_by?: string;
+  body: string; log: { time: string; author: string; text: string }[]; attachments: string[];
+  context?: Record<string, unknown>;
+}
+
+const LABELS = ['bug', 'idea', 'question', 'agent-ready', 'needs-owner'];
+const STATUSES = ['open', 'taken', 'done', 'dropped'];
+const MAX_SHOT_WIDTH = 1600;
+
+const el = <K extends keyof HTMLElementTagNameMap>(tag: K, props: Partial<HTMLElementTagNameMap[K]> & { class?: string } = {}, ...kids: (Node | string)[]) => {
+  const e = document.createElement(tag);
+  const { class: cls, ...rest } = props as any;
+  if (cls) e.className = cls;
+  Object.assign(e, rest);
+  e.append(...kids);
+  return e;
+};
+
+async function api<T>(path: string, init?: { method?: string; body?: unknown }): Promise<T> {
+  const r = await fetch('/api/tasks' + path, {
+    method: init?.method ?? 'GET',
+    headers: init?.body ? { 'content-type': 'application/json' } : undefined,
+    body: init?.body ? JSON.stringify(init.body) : undefined,
+  });
+  const data = await r.json().catch(() => ({}));
+  if (!r.ok) throw new Error((data as any).error ?? `HTTP ${r.status}`);
+  return data as T;
+}
+
+/** The URL parameters, plus the selection and camera when the editor exposes them. */
+export function captureContext(): Record<string, unknown> {
+  const q = new URLSearchParams(location.search), studio = (window as any).studio;
+  const ctx: Record<string, unknown> = {};
+  const house = q.get('example') ?? q.get('house') ?? studio?.ed?.raw?.house;
+  if (house) ctx.house = house;
+  const view = q.get('view') ?? studio?.vp?.mode;
+  if (view) ctx.view = view;
+  let floor: unknown = q.get('floor');
+  try { floor = studio?.ed?.floorId ?? floor; } catch { /* no house loaded */ }
+  if (floor) ctx.floor = floor;
+  const sel = studio?.ed?.selection;
+  if (sel) ctx.selection = sel.uid ?? (Array.isArray(sel.path) ? sel.path.join('.') : undefined);
+  const cam = studio?.vp?.camera, target = studio?.vp?.controls?.target;
+  if (cam?.position && target) ctx.camera = { position: cam.position.toArray(), target: target.toArray() };
+  return ctx;
+}
+
+const frame = () => new Promise<void>((r) => requestAnimationFrame(() => requestAnimationFrame(() => r())));
+
+/** A PNG data URL of the viewport: the 3D canvas (kept after each render), under the plan drawing in plan view. */
+export async function captureViewport(): Promise<string | null> {
+  const studio = (window as any).studio, canvas: HTMLCanvasElement | undefined = studio?.vp?.renderer?.domElement;
+  if (!canvas || !canvas.width || !canvas.height) return null;
+  await frame();                                   // let the viewport render its latest state
+  const scale = Math.min(1, MAX_SHOT_WIDTH / canvas.width);
+  const out = document.createElement('canvas');
+  out.width = Math.round(canvas.width * scale); out.height = Math.round(canvas.height * scale);
+  const g = out.getContext('2d')!;
+  g.fillStyle = '#edf0ec'; g.fillRect(0, 0, out.width, out.height);
+  const paper = document.getElementById('plan-paper') as unknown as SVGSVGElement | null;
+  if (paper && getComputedStyle(paper).display !== 'none' && studio.vp.mode === 'plan') {
+    try {
+      const svg = paper.cloneNode(true) as SVGSVGElement;
+      svg.setAttribute('xmlns', 'http://www.w3.org/2000/svg');
+      svg.setAttribute('width', String(out.width)); svg.setAttribute('height', String(out.height));
+      const img = new Image();
+      const url = URL.createObjectURL(new Blob([new XMLSerializer().serializeToString(svg)], { type: 'image/svg+xml' }));
+      await new Promise<void>((ok, bad) => { img.onload = () => ok(); img.onerror = () => bad(new Error('svg')); img.src = url; });
+      g.drawImage(img, 0, 0, out.width, out.height); URL.revokeObjectURL(url);
+    } catch { /* the canvas alone */ }
+  }
+  g.drawImage(canvas, 0, 0, out.width, out.height);
+  return out.toDataURL('image/png');
+}
+
+async function mount(): Promise<void> {
+  try { const probe = await fetch('/api/tasks?status=none'); if (!probe.ok || !Array.isArray(await probe.json())) return; } catch { return; }
+  const button = document.getElementById('tasks-button') as HTMLButtonElement | null;
+  if (!button) return;
+  button.hidden = false;
+
+  const title = el('input', { type: 'text', placeholder: 'Task, issue or idea…', id: 'task-title', maxLength: 200 });
+  const body = el('textarea', { placeholder: 'Details (optional)', id: 'task-body', rows: 3 });
+  const chips = LABELS.map((l) => el('button', { type: 'button', class: 'chip', textContent: l, ariaPressed: 'false' }));
+  for (const c of chips) c.onclick = () => { const on = c.getAttribute('aria-pressed') !== 'true'; c.setAttribute('aria-pressed', String(on)); c.classList.toggle('on', on); };
+  const shot = el('input', { type: 'checkbox', checked: true, id: 'task-shot' });
+  const ctxBox = el('input', { type: 'checkbox', checked: true, id: 'task-ctx' });
+  const add = el('button', { type: 'submit', textContent: 'Add task', class: 'on' });
+  const message = el('div', { class: 'task-message' });
+  const form = el('form', { class: 'task-form' }, title, body, el('div', { class: 'chips' }, ...chips),
+    el('label', {}, shot, ' attach screenshot of the view'), el('label', {}, ctxBox, ' attach context'), add, message);
+
+  const filter = el('select', { id: 'task-filter' }, el('option', { value: '', textContent: 'all' }),
+    ...STATUSES.map((s) => el('option', { value: s, textContent: s })));
+  filter.value = 'open';
+  const list = el('div', { class: 'task-list' });
+  const detail = el('div', { class: 'task-detail hidden' });
+  const close = el('button', { type: 'button', textContent: '✕', title: 'Close (Esc)', class: 'task-close' });
+  const drawer = el('aside', { id: 'tasks-drawer', class: 'hidden' },
+    el('div', { class: 'task-head' }, el('strong', { textContent: 'Tasks' }), close),
+    form, el('div', { class: 'task-filter' }, 'Show ', filter), list, detail);
+  document.body.append(drawer);
+
+  const say = (t: string, bad = false) => { message.textContent = t; message.classList.toggle('bad', bad); };
+  const fmt = (iso: string) => iso.replace('T', ' ').slice(0, 16);
+
+  async function refresh() {
+    try {
+      const tasks = await api<TaskView[]>(filter.value ? `?status=${filter.value}` : '');
+      list.replaceChildren(...(tasks.length ? tasks.reverse().map((t) => {
+        const b = el('button', { type: 'button', class: 'task-row' },
+          el('span', { class: 'task-id', textContent: '#' + t.id }), el('span', { class: 'task-title', textContent: t.title }),
+          el('small', { textContent: [t.status + (t.taken_by ? ' ' + t.taken_by : ''), ...t.labels].join(' · ') }));
+        b.onclick = () => open(t.id);
+        return b;
+      }) : [el('p', { class: 'muted', textContent: 'No tasks.' })]));
+    } catch (e) { list.textContent = String((e as Error).message); }
+  }
+
+  async function open(id: number) {
+    const t = await api<TaskView>('/' + id);
+    const status = el('select', {}, ...STATUSES.map((s) => el('option', { value: s, textContent: s, selected: s === t.status })));
+    status.onchange = async () => { await api('/' + id, { method: 'PATCH', body: { status: status.value } }); await open(id); await refresh(); };
+    const note = el('input', { type: 'text', placeholder: 'Add a note, Enter to save' });
+    note.onkeydown = async (ev) => {
+      if (ev.key !== 'Enter' || !note.value.trim()) return;
+      ev.preventDefault(); ev.stopPropagation();
+      await api('/' + id, { method: 'PATCH', body: { note: note.value } }); await open(id);
+    };
+    const back = el('button', { type: 'button', textContent: '← List' });
+    back.onclick = () => { detail.classList.add('hidden'); list.classList.remove('hidden'); form.classList.remove('hidden'); };
+    detail.replaceChildren(back, el('h3', { textContent: `#${t.id} ${t.title}` }),
+      el('div', { class: 'task-meta', textContent: `${fmt(t.created)} by ${t.by}${t.labels.length ? ' · ' + t.labels.join(', ') : ''}` }),
+      el('label', {}, 'Status ', status),
+      ...(t.body ? [el('p', { class: 'task-text', textContent: t.body })] : []),
+      ...(t.context ? [el('pre', { class: 'task-context', textContent: JSON.stringify(t.context) })] : []),
+      ...t.attachments.map((a) => el('a', { href: '/api/tasks/' + a, target: '_blank' }, el('img', { src: '/api/tasks/' + a, alt: 'screenshot', class: 'task-shot' }))),
+      el('h4', { textContent: 'Log' }),
+      ...t.log.map((e) => el('div', { class: 'task-log' }, el('small', { textContent: `${fmt(e.time)} ${e.author}` }), el('div', { textContent: e.text }))),
+      note);
+    detail.classList.remove('hidden'); list.classList.add('hidden'); form.classList.add('hidden');
+  }
+
+  form.onsubmit = async (ev) => {
+    ev.preventDefault();
+    if (!title.value.trim()) { say('A title is needed.', true); return; }
+    add.disabled = true; say('Saving…');
+    try {
+      const screenshot = shot.checked ? await captureViewport().catch(() => null) : null;
+      const created = await api<TaskView>('', { method: 'POST', body: {
+        title: title.value, body: body.value, labels: chips.filter((c) => c.classList.contains('on')).map((c) => c.textContent),
+        ...(ctxBox.checked ? { context: captureContext() } : {}), ...(screenshot ? { screenshot } : {}),
+      } });
+      title.value = ''; body.value = ''; say(`Added #${created.id}.`);
+      await refresh();
+    } catch (e) { say((e as Error).message, true); }
+    finally { add.disabled = false; title.focus(); }
+  };
+
+  const setOpen = (on: boolean) => {
+    drawer.classList.toggle('hidden', !on);
+    button.classList.toggle('on', on);
+    if (on) { detail.classList.add('hidden'); list.classList.remove('hidden'); form.classList.remove('hidden'); say(''); refresh(); title.focus(); }
+  };
+  button.onclick = () => setOpen(drawer.classList.contains('hidden'));
+  close.onclick = () => setOpen(false);
+  filter.onchange = refresh;
+  document.addEventListener('keydown', (ev) => { if (ev.key === 'Escape' && !drawer.classList.contains('hidden')) { ev.stopPropagation(); setOpen(false); button.focus(); } }, true);
+  // Typing in the drawer must not trigger the editor's single-key shortcuts.
+  drawer.addEventListener('keydown', (ev) => { if (ev.key !== 'Escape') ev.stopPropagation(); });
+}
+
+if (typeof document !== 'undefined') void mount();

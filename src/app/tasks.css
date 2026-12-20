@@ -1,0 +1,21 @@
+/* The task drawer (tasks-panel.ts). */
+#tasks-button[hidden] { display: none; }
+#tasks-drawer { position: fixed; top: 44px; right: 0; bottom: 26px; width: 340px; max-width: 92vw; z-index: 20; display: flex; flex-direction: column; gap: 8px;
+  padding: 10px; overflow-y: auto; background: var(--panel); border-left: 1px solid var(--line); box-shadow: -2px 0 12px #253c3018; }
+#tasks-drawer.hidden, #tasks-drawer .hidden { display: none; }
+#tasks-drawer .task-head { display: flex; justify-content: space-between; align-items: center; }
+#tasks-drawer .task-form { display: grid; gap: 6px; }
+#tasks-drawer textarea { width: 100%; resize: vertical; font: inherit; padding: 5px 6px; border: 1px solid var(--line); border-radius: 5px; }
+#tasks-drawer input[type=text] { width: 100%; padding: 6px; }
+#tasks-drawer .chips { display: flex; flex-wrap: wrap; gap: 4px; }
+#tasks-drawer .chip { padding: 2px 8px; border-radius: 12px; font-size: 12px; }
+#tasks-drawer .task-message.bad { color: #b3261e; }
+#tasks-drawer .task-list { display: grid; gap: 4px; }
+#tasks-drawer .task-row { display: grid; grid-template-columns: auto 1fr; gap: 0 8px; text-align: left; }
+#tasks-drawer .task-row small { grid-column: 2; color: var(--muted); }
+#tasks-drawer .task-id { color: var(--muted); }
+#tasks-drawer .task-text, #tasks-drawer .task-log div { white-space: pre-wrap; overflow-wrap: anywhere; }
+#tasks-drawer .task-context { font-size: 11px; white-space: pre-wrap; overflow-wrap: anywhere; color: var(--muted); }
+#tasks-drawer .task-shot { max-width: 100%; border: 1px solid var(--line); border-radius: 6px; }
+#tasks-drawer .task-log { border-left: 2px solid var(--line); padding-left: 6px; margin: 4px 0; }
+#tasks-drawer .muted, #tasks-drawer .task-meta { color: var(--muted); }

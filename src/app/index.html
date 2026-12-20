@@ -6,6 +6,7 @@
   <title>home-studio</title>
   <link rel="icon" href="data:,">
   <link rel="stylesheet" href="./style.css">
+  <link rel="stylesheet" href="./tasks.css">
 </head>
 <body>
   <header id="toolbar">
@@ -16,6 +17,7 @@
       <select id="examples" title="Open an example house"><option value="">Examples…</option></select>
       <button id="save" title="Save (Ctrl+S)">Save</button>
       <button id="save-as" title="Save as / download (Ctrl+Shift+S)">Save as</button>
+      <button id="tasks-button" hidden title="Tasks: add a task, issue or idea (development server only)">Tasks</button>
     </div>
     <div class="group">
       <button id="undo" title="Undo (Ctrl+Z)">↶</button>
@@ -74,5 +76,6 @@
   </footer>
   <div id="toast" class="hidden"></div>
   <script type="module" src="./main.ts"></script>
+  <script type="module" src="./tasks-panel.ts"></script>
 </body>
 </html>
