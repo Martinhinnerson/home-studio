@@ -1,5 +1,6 @@
 // The editor's state: the house document, the selection, undo and redo, rebuilding the model after
 // each edit (debounced), autosave. Tools and the panel change the house only through edit().
+import type { ReadFile } from '../io/contracts.ts';
 
 import type { House } from '../core/spec.ts';
 import { HouseDocument, type Path } from './document.ts';
@@ -148,7 +149,15 @@ export class Editor {
         return;
       }
       this.house = house;
-      const built = await this.builder.build(house, this.source?.readFile ?? (async (p) => { throw new Error(`no file ${p}`); }));
+      const own: ReadFile = this.source?.readFile ?? (async (p) => { throw new Error(`no file ${p}`); });
+      // "library:<path>" is home-studio's model library, served next to the app
+      const readFile: ReadFile = async (p) => {
+        if (!p.startsWith('library:')) return own(p);
+        const r = await fetch(new URL('library/' + p.slice('library:'.length), location.href));
+        if (!r.ok) throw new Error(`no library file ${p}`);
+        return new Uint8Array(await r.arrayBuffer());
+      };
+      const built = await this.builder.build(house, readFile);
       this.vp.setFloors(house.floors.map((f) => ({ id: f.id, name: f.name, z: f.z, cut: f.cut, height: f.height })));
       if (built.changed && built.engine === 'preview') this.vp.replaceFloors(built.nodes, built.changed);
       else this.vp.setModel(built.nodes);

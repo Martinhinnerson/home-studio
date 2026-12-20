@@ -8,6 +8,7 @@ import { homedir } from 'node:os';
 import { join, normalize, resolve, sep } from 'node:path';
 import index from './index.html';
 
+const LIBRARY = resolve(import.meta.dir, '../../library');
 const EXAMPLES = resolve(process.env.HOME_STUDIO_EXAMPLES ?? join(homedir(), 'Projects', 'ha-house3d', 'examples'));
 const PORT = Number(process.env.PORT ?? 5173);
 
@@ -34,6 +35,13 @@ if (import.meta.main) {
     routes: {
       '/': index,
       '/api/examples': () => Response.json(listExamples()),
+      '/library/*': async (req) => {          // the model library (furniture kit, own models)
+        const rel = new URL(req.url).pathname.slice('/library/'.length);
+        const p = exampleFile(rel, LIBRARY);
+        if (!p) return new Response('not found', { status: 404 });
+        const f = Bun.file(p);
+        return (await f.exists()) ? new Response(f) : new Response('not found', { status: 404 });
+      },
       '/examples/*': async (req) => {
         const rel = new URL(req.url).pathname.slice('/examples/'.length);
         const p = exampleFile(rel);

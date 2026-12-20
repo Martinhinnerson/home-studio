@@ -64,7 +64,9 @@ class BinWriter {
 
 interface Json { [k: string]: unknown }
 
-export function writeGlb(roots: SceneNode[], opts: { generator?: string } = {}): Uint8Array {
+/** doubleSided (default true): every material drawn from both sides, as Blender exports them; the
+ *  Home Assistant card's cut and see-through walls rely on it. */
+export function writeGlb(roots: SceneNode[], opts: { generator?: string; doubleSided?: boolean } = {}): Uint8Array {
   const nodes: Json[] = [], meshes: Json[] = [], materials: Json[] = [], accessors: Json[] = [], bufferViews: Json[] = [];
   const matIndex = new Map<Material, number>();
   const bin = new BinWriter();
@@ -89,6 +91,7 @@ export function writeGlb(roots: SceneNode[], opts: { generator?: string } = {}):
       },
     };
     if (alpha < 1) j.alphaMode = 'BLEND';
+    if (opts.doubleSided !== false) j.doubleSided = true;
     if (m.emissive) j.emissiveFactor = hexToLinear(m.emissive).map(r6);
     const extras = cleanExtras(m.extras);
     if (extras) j.extras = extras;
