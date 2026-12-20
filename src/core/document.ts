@@ -1,0 +1,541 @@
+// The editable house file. Edits change the YAML text only where they must: everything else (comments,
+// key order, blank lines, how lists and maps are written) stays as it was, byte for byte. The `yaml`
+// package's Document API finds where each node is in the text; an edit splices new text in there and
+// the file is parsed again. Numbers an edit writes are rounded to millimetres; a flow-style list or map
+// (`[1, 2]`, `{type: sofa, at: [1, 2]}`) stays flow style, a block one block style.
+
+import {
+  Document, isCollection, isMap, isScalar, isSeq, parseDocument, Scalar, visit,
+  type Node, type Pair, type YAMLMap, type YAMLSeq,
+} from 'yaml';
+import type { House } from './spec.ts';
+import { HouseError, normalize, uids, uidKey, type NormalizeOptions } from './normalize.ts';
+
+export type Path = (string | number)[];
+
+const isObj = (v: unknown): v is Record<string, any> => typeof v === 'object' && v !== null && !Array.isArray(v);
+
+/** Numbers rounded to millimetres, all the way down. */
+export function roundMm(v: unknown): any {
+  if (typeof v === 'number') {
+    if (!Number.isFinite(v)) return v;
+    const r = Math.round(v * 1000) / 1000;
+    return Object.is(r, -0) ? 0 : r;
+  }
+  if (Array.isArray(v)) return v.map(roundMm);
+  if (isObj(v)) return Object.fromEntries(Object.entries(v).map(([k, x]) => [k, roundMm(x)]));
+  return v;
+}
+
+function deepEqual(a: unknown, b: unknown): boolean {
+  if (a === b) return true;
+  if (typeof a !== 'object' || typeof b !== 'object' || a === null || b === null) return false;
+  if (Array.isArray(a) !== Array.isArray(b)) return false;
+  const ka = Object.keys(a);
+  const kb = Object.keys(b);
+  return ka.length === kb.length && ka.every((k) => deepEqual((a as any)[k], (b as any)[k]));
+}
+
+/** A collection small enough to be written on one line: only scalars, or lists of scalars, inside. */
+function leafy(v: unknown): boolean {
+  const scalar = (x: unknown) => x === null || typeof x !== 'object';
+  const flatList = (x: unknown) => Array.isArray(x) && x.every(scalar);
+  if (Array.isArray(v)) return v.every((x) => scalar(x) || flatList(x));
+  if (isObj(v)) return Object.values(v).every((x) => scalar(x) || flatList(x) || (Array.isArray(x) && x.every(flatList)));
+  return true;
+}
+
+/** Strings PyYAML (YAML 1.1, which ha-house3d reads the file with) would take for booleans or null get quotes. */
+const YAML11_WORDS = /^(y|yes|n|no|on|off|true|false|null|~)$/i;
+
+function quoteAmbiguous(doc: Document) {
+  visit(doc, {
+    Scalar(key, node) {
+      if (key === 'key') return;
+      if (typeof node.value === 'string' && YAML11_WORDS.test(node.value) && !/^[nyNY]$/.test(node.value)) node.type = Scalar.QUOTE_DOUBLE;
+    },
+  });
+}
+
+/** One value as flow-style YAML on one line. */
+export function flowString(value: unknown): string {
+  const doc = new Document(roundMm(value));
+  visit(doc, { Collection(_, n) { n.flow = true; } });
+  quoteAmbiguous(doc);
+  return doc.toString({ lineWidth: 0, flowCollectionPadding: false }).replace(/\n+$/, '');
+}
+
+function lineStart(text: string, pos: number): number {
+  return text.lastIndexOf('\n', pos - 1) + 1;
+}
+
+function lineEndAfter(text: string, pos: number): number {   // just after the newline that ends pos's line
+  const i = text.indexOf('\n', pos);
+  return i < 0 ? text.length : i + 1;
+}
+
+const col = (text: string, pos: number) => pos - lineStart(text, pos);
+
+interface Loc {
+  node: Node | null;                  // null: the key is there with no value node
+  parent: YAMLMap | YAMLSeq | null;
+  pair?: Pair;
+  index: number;                      // in parent.items
+}
+
+export class HouseDocument {
+  private text: string;
+  private doc!: Document.Parsed;
+  private indentSeq = true;            // block lists indented under their key (`key:\n  - a`) or not (`key:\n- a`)
+  private listeners = new Set<() => void>();
+
+  private constructor(text: string) {
+    this.text = text;
+    this.reparse();
+    this.indentSeq = this.detectIndentSeq();
+  }
+
+  /** Parses a house file. Throws HouseError (with the line) on bad YAML or a key given twice in one mapping. */
+  static parse(text: string): HouseDocument {
+    return new HouseDocument(text);
+  }
+
+  private reparse(text = this.text) {
+    const doc = parseDocument(text, { uniqueKeys: true, prettyErrors: false });
+    if (doc.errors.length) {
+      const e = doc.errors[0];
+      const line = text.slice(0, e.pos[0]).split('\n').length;
+      let msg = e.message.split('\n')[0].replace(/ at line \d+, column \d+:?$/, '');
+      if (e.code === 'DUPLICATE_KEY') {
+        const key = text.slice(e.pos[0]).split(/[:\n]/)[0].replace(/^[\s-]+/, '').trim();
+        msg = `'${key}' appears twice here; the first one would be ignored`;
+      }
+      throw new HouseError(line ? `line ${line}: ${msg}` : msg);
+    }
+    if (doc.contents !== null && !isMap(doc.contents)) throw new HouseError('the house file must be a mapping');
+    this.text = text;
+    this.doc = doc;
+  }
+
+  private detectIndentSeq(): boolean {
+    let found: boolean | null = null;
+    visit(this.doc, {
+      Pair: (_, pair) => {
+        const v = pair.value as Node | null;
+        if (found === null && isSeq(v) && !v.flow && v.items.length && isScalarNode(pair.key) && pair.key.range) {
+          const dash = this.dashPos(v.items[0] as Node);
+          if (dash >= 0) found = col(this.text, dash) > col(this.text, pair.key.range[0]);
+        }
+      },
+    });
+    return found ?? true;
+  }
+
+  toString(): string {
+    return this.text;
+  }
+
+  /** The house file as plain data. */
+  raw(): any {
+    return this.doc.toJS({ maxAliasCount: -1 }) ?? {};
+  }
+
+  /** normalize(raw()) */
+  house(opts?: NormalizeOptions): House {
+    return normalize(this.raw(), opts);
+  }
+
+  get(path: Path): unknown {
+    const loc = this.locate(path);
+    if (!loc) return undefined;
+    if (!loc.node) return null;
+    return (loc.node as any).toJS ? (loc.node as any).toJS(this.doc) : (loc.node as any).toJSON();
+  }
+
+  onChange(fn: () => void): () => void {
+    this.listeners.add(fn);
+    return () => this.listeners.delete(fn);
+  }
+
+  private changed(before: string) {
+    if (this.text !== before) for (const fn of [...this.listeners]) fn();
+  }
+
+  /** Sets the value at `path`, making the maps on the way when they are missing. A map or list that
+   *  is there already is changed entry by entry, so the comments in it stay. */
+  set(path: Path, value: unknown): void {
+    const before = this.text;
+    try {
+      this.assign(path, roundMm(value));
+    } catch (e) {
+      this.reparse(before);
+      throw e;
+    }
+    this.changed(before);
+  }
+
+  /** Inserts `value` into the list at `path` before `index` (index >= length: at the end). */
+  insert(path: Path, index: number, value: unknown): void {
+    const before = this.text;
+    try {
+      this.insertAt(path, index, roundMm(value));
+    } catch (e) {
+      this.reparse(before);
+      throw e;
+    }
+    this.changed(before);
+  }
+
+  /** Removes the map key or list entry at `path` (with its comment on the same line). */
+  remove(path: Path): void {
+    const before = this.text;
+    try {
+      this.removeAt(path);
+    } catch (e) {
+      this.reparse(before);
+      throw e;
+    }
+    this.changed(before);
+  }
+
+  /** Where a normalized house's `src` is in the file: "ground.walls[3]" -> ["floors", 1, "walls", 3]. */
+  pathOf(src: string): Path {
+    const parts: Path = [];
+    const re = /([^.[\]]+)|\[(\d+)\]/g;
+    let m: RegExpExecArray | null;
+    while ((m = re.exec(src))) parts.push(m[2] !== undefined ? Number(m[2]) : m[1]);
+    if (!parts.length) throw new HouseError(`'${src}' is not a place in the house file`);
+    const head = String(parts[0]);
+    if (head === 'site') return parts;
+    const floors = this.raw().floors;
+    const k = Array.isArray(floors) ? floors.findIndex((f: any) => isObj(f) && String(f.id) === head) : -1;
+    if (k < 0) throw new HouseError(`'${src}': there is no floor '${head}'`);
+    return ['floors', k, ...parts.slice(1)];
+  }
+
+  /** The furniture, device, lamp or garden entry with this uid. */
+  findItem(uid: string): { path: Path; item: any } | null {
+    const raw = this.raw();
+    const ids = uids(raw);
+    for (const [key, u] of ids) {
+      if (u !== uid) continue;
+      const [sec, lst, i] = key.split('|');
+      const path = this.pathOf(`${sec}.${lst}[${i}]`);
+      return { path, item: this.get(path) };
+    }
+    return null;
+  }
+
+  /** Moves a thing to `at` (its centre; a `rect` is shifted so that its centre is there) and turns it to `rot`. */
+  moveItem(uid: string, at: number[], rot?: number): void {
+    const found = this.findItem(uid);
+    if (!found) throw new HouseError(`there is no furniture, device, lamp or garden thing with the id '${uid}'`);
+    const { path, item } = found;
+    const before = this.text;
+    try {
+      if (Array.isArray(item.rect) && !Array.isArray(item.at) && item.rect.length === 4) {
+        const [x0, y0, x1, y1] = item.rect.map(Number);
+        const dx = at[0] - (x0 + x1) / 2;
+        const dy = at[1] - (y0 + y1) / 2;
+        this.assign([...path, 'rect'], roundMm([x0 + dx, y0 + dy, x1 + dx, y1 + dy]));
+      } else if (Array.isArray(item.points) && !Array.isArray(item.at) && item.points.length) {
+        const n = item.points.length;
+        const cx = item.points.reduce((s: number, p: number[]) => s + Number(p[0]), 0) / n;
+        const cy = item.points.reduce((s: number, p: number[]) => s + Number(p[1]), 0) / n;
+        const pts = item.points.map((p: number[]) => [Number(p[0]) + at[0] - cx, Number(p[1]) + at[1] - cy, ...p.slice(2)]);
+        this.assign([...path, 'points'], roundMm(pts));
+      } else {
+        this.assign([...path, 'at'], roundMm(at));
+      }
+      if (rot !== undefined) this.assign([...path, 'rot'], roundMm(((rot % 360) + 360) % 360));
+    } catch (e) {
+      this.reparse(before);
+      throw e;
+    }
+    this.changed(before);
+  }
+
+  /** Changes a wall's centre line. Its openings (measured from `from`), finish and the rest stay; a
+   *  short-form wall `[x0, y0, x1, y1]` stays short. */
+  setWallLine(src: string, from: [number, number], to: [number, number]): void {
+    const path = this.pathOf(src);
+    const wall = this.get(path);
+    const before = this.text;
+    try {
+      if (Array.isArray(wall)) this.assign(path, roundMm([from[0], from[1], to[0], to[1]]));
+      else if (isObj(wall)) {
+        this.assign([...path, 'from'], roundMm(from));
+        this.assign([...path, 'to'], roundMm(to));
+      } else throw new HouseError(`'${src}' is not a wall`);
+    } catch (e) {
+      this.reparse(before);
+      throw e;
+    }
+    this.changed(before);
+  }
+
+  // ---- finding nodes
+
+  private locate(path: Path): Loc | null {
+    let node: Node | null = this.doc.contents as Node | null;
+    let loc: Loc = { node, parent: null, index: -1 };
+    for (const seg of path) {
+      if (isMap(node)) {
+        const index = node.items.findIndex((p) => keyOf(p) === String(seg));
+        if (index < 0) return null;
+        const pair = node.items[index] as Pair;
+        loc = { node: (pair.value as Node | null) ?? null, parent: node, pair, index };
+      } else if (isSeq(node)) {
+        if (typeof seg !== 'number' || seg < 0 || seg >= node.items.length) return null;
+        loc = { node: (node.items[seg] as Node | null) ?? null, parent: node, index: seg };
+      } else return null;
+      node = loc.node;
+    }
+    return loc;
+  }
+
+  private splice(start: number, end: number, insert: string) {
+    this.reparse(this.text.slice(0, start) + insert + this.text.slice(end));
+  }
+
+  /** The `-` of a block list entry. */
+  private dashPos(item: Node): number {
+    let p = item.range![0] - 1;
+    while (p >= 0 && (this.text[p] === ' ' || this.text[p] === '\t')) p--;
+    return this.text[p] === '-' ? p : -1;
+  }
+
+  /** Just after the indicator (`key:` or `-`) a value follows. */
+  private indicatorEnd(loc: Loc): number {
+    if (loc.pair && loc.pair.key && (loc.pair.key as Node).range) {
+      const i = this.text.indexOf(':', (loc.pair.key as Node).range![1]);
+      return i + 1;
+    }
+    return this.dashPos(loc.node!) + 1;
+  }
+
+  /** The column block content under loc's key or dash is indented to. */
+  private childIndent(loc: Loc, seq: boolean): number {
+    if (loc.pair && (loc.pair.key as Node)?.range) {
+      const c = col(this.text, (loc.pair.key as Node).range![0]);
+      return seq && !this.indentSeq ? c : c + 2;
+    }
+    if (loc.node?.range) {
+      const d = this.dashPos(loc.node);
+      if (d >= 0) return col(this.text, d) + 2;
+    }
+    return 2;
+  }
+
+  /** A value written after `key:` or `-`: " value" on the line, or a block on the lines below. */
+  private afterIndicator(value: unknown, indent: number): string {
+    if (!isCollection(new Document(value).contents) || leafy(value) || (Array.isArray(value) && value.length === 0) || (isObj(value) && !Object.keys(value).length)) {
+      return ' ' + flowString(value);
+    }
+    return '\n' + ' '.repeat(indent) + this.blockString(value, indent);
+  }
+
+  /** A value as block YAML, its first line not indented, the others indented by `indent`. */
+  private blockString(value: unknown, indent: number): string {
+    const doc = new Document(roundMm(value));
+    visit(doc, {
+      Collection: (_, n) => {
+        if (n !== doc.contents) n.flow = leafy(n.toJSON());
+      },
+    });
+    quoteAmbiguous(doc);
+    const s = doc.toString({ lineWidth: 0, flowCollectionPadding: false, indentSeq: this.indentSeq }).replace(/\n+$/, '');
+    return s.split('\n').map((l, i) => (i && l ? ' '.repeat(indent) + l : l)).join('\n');
+  }
+
+  // ---- edits (each one splices the text and parses it again)
+
+  private assign(path: Path, value: unknown): void {
+    if (!path.length) throw new HouseError('cannot replace the whole house file');
+    const loc = this.locate(path);
+    if (!loc) return this.addMissing(path, value);
+    const node = loc.node;
+    if (node && isMap(node) && !node.flow && isObj(value)) {
+      const cur = node.items.map((p) => keyOf(p));
+      for (const k of cur) if (!(k in value)) this.removeAt([...path, k]);
+      for (const [k, v] of Object.entries(value)) this.assign([...path, k], v);
+      return;
+    }
+    if (node && isSeq(node) && !node.flow && Array.isArray(value) && value.length) {
+      const n = node.items.length;
+      for (let i = 0; i < Math.min(n, value.length); i++) this.assign([...path, i], value[i]);
+      for (let i = n - 1; i >= value.length; i--) this.removeAt([...path, i]);
+      for (let i = n; i < value.length; i++) this.insertAt(path, i, value[i]);
+      return;
+    }
+    const current = node ? (node as any).toJS?.(this.doc) ?? (node as any).toJSON?.() : null;
+    if (deepEqual(current, value)) return;
+    this.replace(loc, value);
+  }
+
+  /** Writes `value` in place of loc's value. */
+  private replace(loc: Loc, value: unknown): void {
+    const node = loc.node;
+    const parentFlow = !!(loc.parent && (loc.parent as any).flow);
+    if (!node || !node.range) {                                   // `key:` with nothing after it
+      const at = this.indicatorEnd(loc);
+      this.splice(at, at, parentFlow ? ' ' + flowString(value) : this.afterIndicator(value, this.childIndent(loc, Array.isArray(value))));
+      return;
+    }
+    const [start, end] = node.range;
+    if (isScalar(node) && node.value === null && start === end) {  // an empty value: `key:` (maybe a comment after it)
+      const at = this.indicatorEnd(loc);
+      const comment = this.text.slice(at, start).length && this.text[start] === '#';
+      const body = parentFlow ? ' ' + flowString(value) : this.afterIndicator(value, this.childIndent(loc, Array.isArray(value)));
+      if (body.startsWith('\n') && comment) {
+        const eol = lineEndAfter(this.text, start) - 1;
+        this.splice(eol, eol, body);
+      } else this.splice(at, start, body + (comment ? ' ' : ''));
+      return;
+    }
+    if (isCollection(node) && !node.flow) {                     // a block map or list becomes something else
+      const at = this.indicatorEnd(loc);
+      const stop = this.text[end - 1] === '\n' ? end - 1 : end;
+      this.splice(at, stop, this.afterIndicator(value, this.childIndent(loc, Array.isArray(value))));
+      return;
+    }
+    this.splice(start, end, flowString(value));
+  }
+
+  private addMissing(path: Path, value: unknown): void {
+    const parentPath = path.slice(0, -1);
+    const key = path[path.length - 1];
+    const ploc = parentPath.length ? this.locate(parentPath) : { node: this.doc.contents as Node | null, parent: null, index: -1 };
+    if (!ploc || !ploc.node || (isScalar(ploc.node) && ploc.node.value === null)) {
+      if (!parentPath.length) {                                     // an empty file
+        this.reparse(this.blockString({ [key]: value }, 0) + '\n');
+        return;
+      }
+      if (typeof key === 'number') {
+        if (key !== 0) throw new HouseError(`${pathText(path)}: there is no list here to add entry ${key} to`);
+        return this.assign(parentPath, [value]);
+      }
+      return this.assign(parentPath, { [key]: value });
+    }
+    const parent = ploc.node;
+    if (isSeq(parent)) {
+      if (typeof key === 'number' && key === parent.items.length) return this.insertAt(parentPath, key, value);
+      throw new HouseError(`${pathText(path)}: there is no entry ${key} in that list`);
+    }
+    if (!isMap(parent)) throw new HouseError(`${pathText(parentPath)} is not a mapping`);
+    const k = flowString(String(key));
+    if (parent.flow) {
+      if (!parent.items.length) this.splice(parent.range![0], parent.range![1], flowString({ [key]: value }));
+      else {
+        const last = parent.items[parent.items.length - 1] as Pair;
+        const endNode = (last.value as Node | null) ?? (last.key as Node);
+        const at = endNode.range![1];
+        this.splice(at, at, `, ${k}: ${flowString(value)}`);
+      }
+      return;
+    }
+    const first = parent.items[0] as Pair;
+    const indent = col(this.text, (first.key as Node).range![0]);
+    let at = parent.range![1];
+    let pre = '';
+    if (at > 0 && this.text[at - 1] !== '\n') pre = '\n';
+    const body = this.afterIndicator(value, Array.isArray(value) && !this.indentSeq ? indent : indent + 2);
+    this.splice(at, at, `${pre}${' '.repeat(indent)}${k}:${body}\n`);
+  }
+
+  private insertAt(path: Path, index: number, value: unknown): void {
+    const loc = path.length ? this.locate(path) : null;
+    if (!loc || !loc.node || (isScalar(loc.node) && loc.node.value === null)) {
+      if (!loc) return this.addMissing(path, [value]);
+      return this.replace(loc, [value]);
+    }
+    const seq = loc.node;
+    if (!isSeq(seq)) throw new HouseError(`${pathText(path)} is not a list`);
+    const items = seq.items as Node[];
+    const n = items.length;
+    const i = Math.max(0, Math.min(index, n));
+    if (seq.flow) {
+      const v = flowString(value);
+      if (!n) this.splice(seq.range![0], seq.range![1], `[${v}]`);
+      else if (i < n) this.splice(items[i].range![0], items[i].range![0], `${v}, `);
+      else this.splice(items[n - 1].range![1], items[n - 1].range![1], `, ${v}`);
+      return;
+    }
+    const sibling = items[Math.min(i, n - 1)];
+    const dash = this.dashPos(sibling);
+    if (dash < 0) throw new HouseError(`${pathText(path)}: cannot find where its entries start`);
+    const dcol = col(this.text, dash);
+    // written like its siblings of the same kind (a map like the maps, a list like the lists); with none, by its size
+    const kind = (x: unknown) => (Array.isArray(x) ? 'seq' : isObj(x) ? 'map' : 'scalar');
+    const nodeKind = (x: Node) => (isSeq(x) ? 'seq' : isMap(x) ? 'map' : 'scalar');
+    const order = [...items.slice(0, i).reverse(), ...items.slice(i)];
+    const like = order.find((x) => nodeKind(x) === kind(value));
+    const block = kind(value) !== 'scalar' && (like ? !(like as any).flow : !leafy(value));
+    const body = block ? this.blockString(value, dcol + 2) : flowString(value);
+    const entry = `${' '.repeat(dcol)}- ${body}\n`;
+    if (i < n) {
+      const at = lineStart(this.text, this.dashPos(items[i]));
+      this.splice(at, at, entry);
+    } else {
+      const last = items[n - 1];
+      let at = Math.max(seq.range![1], last.range![2] ?? last.range![1]);
+      if (this.text[at - 1] !== '\n') at = lineEndAfter(this.text, at);
+      this.splice(at, at, (this.text[at - 1] === '\n' || at === 0 ? '' : '\n') + entry);
+    }
+  }
+
+  private removeAt(path: Path): void {
+    const loc = this.locate(path);
+    if (!loc) return;
+    const parent = loc.parent;
+    if (!parent) throw new HouseError('cannot remove the whole house file');
+    const items = parent.items as (Pair | Node)[];
+    const startOf = (it: Pair | Node) => (isMap(parent) ? ((it as Pair).key as Node).range![0] : (it as Node).range![0]);
+    const endOf = (it: Pair | Node) => {
+      const n = isMap(parent) ? (((it as Pair).value as Node | null) ?? ((it as Pair).key as Node)) : (it as Node);
+      return n.range![1];
+    };
+    if ((parent as any).flow) {
+      const i = loc.index;
+      if (items.length === 1) this.splice(parent.range![0], parent.range![1], isMap(parent) ? '{}' : '[]');
+      else if (i < items.length - 1) this.splice(startOf(items[i]), startOf(items[i + 1]), '');
+      else this.splice(endOf(items[i - 1]), endOf(items[i]), '');
+      return;
+    }
+    if (items.length === 1) {                                  // the last entry: the map or list becomes empty
+      const ppath = path.slice(0, -1);
+      const ploc = this.locate(ppath)!;
+      this.replace(ploc, isMap(parent) ? {} : []);
+      return;
+    }
+    const it = items[loc.index];
+    const node = isMap(parent) ? ((it as Pair).value as Node | null) : (it as Node);
+    const first = isMap(parent) ? ((it as Pair).key as Node).range![0] : this.dashPos(it as Node);
+    const ls = lineStart(this.text, first);
+    const onlyIndent = /^[ \t]*$/.test(this.text.slice(ls, first));
+    let end = node?.range ? Math.max(node.range[1], node.range[2]) : ((it as Pair).key as Node).range![2];
+    if (end > 0 && this.text[end - 1] !== '\n') end = lineEndAfter(this.text, end);
+    if (onlyIndent) this.splice(ls, end, '');
+    else {
+      // the first key of a map that is a list entry (`- key: v`): the next key moves up after the dash
+      const next = items[loc.index + 1] as Pair | undefined;
+      if (next && isMap(parent)) this.splice(first, (next.key as Node).range![0], '');
+      else this.splice(first, end, '');
+    }
+  }
+}
+
+function isScalarNode(n: unknown): n is Scalar {
+  return isScalar(n);
+}
+
+function keyOf(p: Pair): string {
+  const k = p.key as any;
+  return String(isScalar(k) ? k.value : k);
+}
+
+function pathText(path: Path): string {
+  return path.map((p, i) => (typeof p === 'number' ? `[${p}]` : i ? `.${p}` : p)).join('') || '(top)';
+}
+
+export { uidKey };

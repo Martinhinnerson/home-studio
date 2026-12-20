@@ -1,0 +1,1537 @@
+{
+ "$schema": "https://json-schema.org/draft/2020-12/schema",
+ "$id": "home-studio/schema/house.schema.json",
+ "title": "home-studio house file (format 1)",
+ "description": "A house for home-studio: see docs/format.md. Metres; x east, y north, z up. A superset of the ha-house3d house file.",
+ "type": "object",
+ "required": [
+  "house",
+  "floors"
+ ],
+ "properties": {
+  "format": {
+   "const": 1,
+   "description": "the house file format; 1 (the default when missing)"
+  },
+  "house": {
+   "type": "string"
+  },
+  "language": {
+   "enum": [
+    "en",
+    "sv"
+   ],
+   "description": "the language of the names the builder makes (windows, floors, door leaves) and of element ids; default en"
+  },
+  "defaults": {
+   "type": "object",
+   "properties": {
+    "furniture": {
+     "enum": [
+      "library",
+      "simple"
+     ]
+    },
+    "wall": {
+     "type": "number"
+    },
+    "outer_wall": {
+     "type": "number"
+    },
+    "sill": {
+     "type": "number"
+    },
+    "head": {
+     "type": "number"
+    },
+    "door_height": {
+     "type": "number"
+    },
+    "door_width": {
+     "type": "number"
+    },
+    "window_width": {
+     "type": "number"
+    },
+    "height": {
+     "type": "number"
+    },
+    "cut": {
+     "type": "number"
+    }
+   }
+  },
+  "site": {
+   "type": "object",
+   "properties": {
+    "grade": {
+     "type": "number"
+    },
+    "plot": {
+     "type": "array",
+     "items": {
+      "type": "number"
+     },
+     "minItems": 4,
+     "maxItems": 4,
+     "description": "[x0, y0, x1, y1] in metres"
+    },
+    "ground": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "const": false
+      }
+     ],
+     "description": "the ground plate's material, or false for none"
+    },
+    "roof": {
+     "$ref": "#/$defs/roof",
+     "description": "the old single roof: read as site.roofs with one roof"
+    },
+    "roofs": {
+     "type": "array",
+     "items": {
+      "$ref": "#/$defs/roof"
+     },
+     "description": "the roofs, each over its own rectangle and floor"
+    },
+    "latitude": {
+     "type": "number"
+    },
+    "longitude": {
+     "type": "number"
+    },
+    "outdoor": {
+     "type": "array",
+     "items": {
+      "type": "object",
+      "required": [
+       "type"
+      ],
+      "properties": {
+       "type": {
+        "type": "string",
+        "description": "box; cylinder; parts; sofa; armchair; rug; sideboard; bookcase; piano; plant; tv; speaker; table; round_table; chair; desk; wardrobe; bed; kitchen; island; fridge; toilet; washbasin; bathtub; shower; washer; radiator; car; tree; bush; hedge; paving; pergola; fence; water; flowerbed; planter; shed; parasol; trampoline; mailbox; lamppost; stones",
+        "examples": [
+         "box",
+         "cylinder",
+         "parts",
+         "sofa",
+         "armchair",
+         "rug",
+         "sideboard",
+         "bookcase",
+         "piano",
+         "plant",
+         "tv",
+         "speaker",
+         "table",
+         "round_table",
+         "chair",
+         "desk",
+         "wardrobe",
+         "bed",
+         "kitchen",
+         "island",
+         "fridge",
+         "toilet",
+         "washbasin",
+         "bathtub",
+         "shower",
+         "washer",
+         "radiator",
+         "car",
+         "tree",
+         "bush",
+         "hedge",
+         "paving",
+         "pergola",
+         "fence",
+         "water",
+         "flowerbed",
+         "planter",
+         "shed",
+         "parasol",
+         "trampoline",
+         "mailbox",
+         "lamppost",
+         "stones"
+        ]
+       },
+       "at": {
+        "type": "array",
+        "items": {
+         "type": "number"
+        },
+        "minItems": 2,
+        "maxItems": 2
+       },
+       "rect": {
+        "type": "array",
+        "items": {
+         "type": "number"
+        },
+        "minItems": 4,
+        "maxItems": 4,
+        "description": "[x0, y0, x1, y1] in metres"
+       },
+       "size": {
+        "type": "array",
+        "items": {
+         "type": "number"
+        },
+        "minItems": 1,
+        "maxItems": 3
+       },
+       "rot": {
+        "type": "number"
+       },
+       "z": {
+        "type": "number"
+       },
+       "material": {
+        "type": "string",
+        "description": "a material id (wood_floor, brick ...) or \"#rrggbb\""
+       },
+       "name": {
+        "type": "string"
+       },
+       "model": {
+        "type": "string",
+        "description": "a library model (lib:<id>), a Kenney Furniture Kit model name, or a .glb path relative to the house file"
+       },
+       "facing": {
+        "enum": [
+         "n",
+         "s",
+         "e",
+         "w"
+        ]
+       },
+       "style": {
+        "enum": [
+         "simple"
+        ]
+       },
+       "frame": {
+        "type": "string",
+        "description": "a material id (wood_floor, brick ...) or \"#rrggbb\""
+       },
+       "fabric": {
+        "type": "string",
+        "description": "a material id (wood_floor, brick ...) or \"#rrggbb\""
+       },
+       "soft": {
+        "type": "string",
+        "description": "a material id (wood_floor, brick ...) or \"#rrggbb\""
+       },
+       "metal": {
+        "type": "string",
+        "description": "a material id (wood_floor, brick ...) or \"#rrggbb\""
+       },
+       "legs": {
+        "type": "string",
+        "description": "a material id (wood_floor, brick ...) or \"#rrggbb\""
+       },
+       "bedding": {
+        "type": "string",
+        "description": "a material id (wood_floor, brick ...) or \"#rrggbb\""
+       },
+       "entity": {
+        "type": "string",
+        "pattern": "^[a-z_]+\\.[a-z0-9_]+$"
+       },
+       "kind": {
+        "enum": [
+         "screen",
+         "speaker",
+         "running",
+         "heat",
+         "fridge",
+         "meter",
+         "turntable",
+         "water",
+         "charger",
+         "car",
+         "lift",
+         "heatpump",
+         "mower"
+        ]
+       },
+       "r": {
+        "type": "number"
+       },
+       "h": {
+        "type": "number"
+       },
+       "points": {
+        "type": "array",
+        "items": {
+         "type": "array",
+         "items": {
+          "type": "number"
+         },
+         "minItems": 2,
+         "maxItems": 2
+        }
+       },
+       "exterior": {
+        "type": "boolean"
+       },
+       "parts": {
+        "type": "array",
+        "items": {
+         "type": "object"
+        }
+       },
+       "id": {
+        "type": "string",
+        "minLength": 1,
+        "description": "optional stable id for the card's edits (default: floor:type:name); unique in the house"
+       }
+      }
+     }
+    },
+    "card": {
+     "type": "object",
+     "description": "no longer read (ha-house3d only); ignored with a warning"
+    },
+    "center": {
+     "type": "array",
+     "items": {
+      "type": "number"
+     },
+     "minItems": 2,
+     "maxItems": 2,
+     "description": "the viewer's centre of the house (default: the footprint's centre)"
+    },
+    "outdoor_center": {
+     "type": "array",
+     "items": {
+      "type": "number"
+     },
+     "minItems": 2,
+     "maxItems": 2,
+     "description": "the viewer's centre of the garden"
+    },
+    "lift": {
+     "type": "number",
+     "description": "how high the viewer's camera looks at"
+    }
+   }
+  },
+  "floors": {
+   "type": "array",
+   "items": {
+    "type": "object",
+    "required": [
+     "id",
+     "z"
+    ],
+    "properties": {
+     "id": {
+      "type": "string",
+      "description": "any key; the card's floor buttons go bottom to top"
+     },
+     "name": {
+      "type": "string"
+     },
+     "z": {
+      "type": "number"
+     },
+     "height": {
+      "type": "number"
+     },
+     "facade": {
+      "anyOf": [
+       {
+        "type": "string",
+        "description": "a material id (wood_floor, brick ...) or \"#rrggbb\""
+       },
+       {
+        "const": false
+       }
+      ]
+     },
+     "facade_from": {
+      "type": "number",
+      "description": "metres above the floor where the façade starts (a basement under the garden: plain wall below it)"
+     },
+     "wall": {
+      "type": "number"
+     },
+     "outer_wall": {
+      "type": "number"
+     },
+     "sill": {
+      "type": "number"
+     },
+     "head": {
+      "type": "number"
+     },
+     "door_height": {
+      "type": "number"
+     },
+     "door_width": {
+      "type": "number"
+     },
+     "window_width": {
+      "type": "number"
+     },
+     "cut": {
+      "type": "number"
+     },
+     "walls": {
+      "type": "array",
+      "items": {
+       "oneOf": [
+        {
+         "type": "array",
+         "items": {
+          "type": "number"
+         },
+         "minItems": 4,
+         "maxItems": 4,
+         "description": "short form: [x0, y0, x1, y1], the centre line"
+        },
+        {
+         "type": "object",
+         "required": [
+          "from",
+          "to"
+         ],
+         "properties": {
+          "from": {
+           "type": "array",
+           "items": {
+            "type": "number"
+           },
+           "minItems": 2,
+           "maxItems": 2
+          },
+          "to": {
+           "type": "array",
+           "items": {
+            "type": "number"
+           },
+           "minItems": 2,
+           "maxItems": 2
+          },
+          "outer": {
+           "type": "boolean"
+          },
+          "thickness": {
+           "type": "number"
+          },
+          "material": {
+           "type": "string",
+           "description": "a material id (wood_floor, brick ...) or \"#rrggbb\""
+          },
+          "facade": {
+           "anyOf": [
+            {
+             "type": "string",
+             "description": "a material id (wood_floor, brick ...) or \"#rrggbb\""
+            },
+            {
+             "const": false
+            }
+           ]
+          },
+          "plinth": {
+           "type": "string",
+           "description": "an outer wall's plinth (its façade below the floor, down to the garden), a property of the wall: a material id or \"#rrggbb\"; the material `plinth` by default (give it a colour under materials: for the whole house)"
+          },
+          "finish": {
+           "type": "object",
+           "description": "the colour of each face of the wall, a property of the wall (never a part of its own): side (n, s, e, w, or left/right seen from `from` towards `to`) -> a material id or \"#rrggbb\"",
+           "propertyNames": {
+            "enum": [
+             "n",
+             "s",
+             "e",
+             "w",
+             "left",
+             "right"
+            ]
+           },
+           "additionalProperties": {
+            "type": "string"
+           }
+          },
+          "top": {
+           "type": "number",
+           "description": "an outer wall's top, metres above the floor, when it shouldn't reach the next floor (a bay under its own lower roof); never below the floor's height"
+          },
+          "openings": {
+           "type": "array",
+           "items": {
+            "type": "object",
+            "required": [
+             "type",
+             "offset"
+            ],
+            "properties": {
+             "type": {
+              "enum": [
+               "window",
+               "door",
+               "open"
+              ]
+             },
+             "offset": {
+              "type": "number"
+             },
+             "width": {
+              "type": "number"
+             },
+             "sill": {
+              "type": "number"
+             },
+             "head": {
+              "type": "number"
+             },
+             "door": {
+              "type": "object",
+              "properties": {
+               "name": {
+                "type": "string"
+               },
+               "entity": {
+                "type": "string",
+                "pattern": "^[a-z_]+\\.[a-z0-9_]+$"
+               },
+               "hinge": {
+                "enum": [
+                 "start",
+                 "end"
+                ]
+               },
+               "opens": {
+                "enum": [
+                 "n",
+                 "s",
+                 "e",
+                 "w",
+                 "left",
+                 "right"
+                ],
+                "description": "the side it swings to; left/right (seen from `from` towards `to`) for walls at an angle"
+               },
+               "swing": {
+                "type": "number"
+               },
+               "glass": {
+                "type": "array",
+                "items": {
+                 "type": "number"
+                },
+                "minItems": 2,
+                "maxItems": 2
+               },
+               "material": {
+                "type": "string",
+                "description": "a material id (wood_floor, brick ...) or \"#rrggbb\""
+               },
+               "height": {
+                "type": "number"
+               },
+               "open": {
+                "type": "number"
+               }
+              }
+             },
+             "leaf": {
+              "type": "boolean"
+             },
+             "frame": {
+              "const": false,
+              "description": "a window without frame and glass: the window itself is part of an imported model"
+             }
+            }
+           }
+          },
+          "out": {
+           "enum": [
+            "n",
+            "s",
+            "e",
+            "w"
+           ],
+           "description": "which face is the outside (default: away from the house's middle)"
+          },
+          "extend": {
+           "type": "boolean",
+           "description": "false: the wall ends exactly at from/to (default: it runs on by half its thickness)"
+          }
+         }
+        }
+       ]
+      }
+     },
+     "rooms": {
+      "type": "array",
+      "items": {
+       "type": "object",
+       "required": [
+        "key"
+       ],
+       "properties": {
+        "key": {
+         "type": "string"
+        },
+        "name": {
+         "type": "string"
+        },
+        "area": {
+         "type": [
+          "string",
+          "null"
+         ]
+        },
+        "rects": {
+         "type": "array",
+         "items": {
+          "type": "array",
+          "items": {
+           "type": "number"
+          },
+          "minItems": 4,
+          "maxItems": 4,
+          "description": "[x0, y0, x1, y1] in metres"
+         },
+         "minItems": 1
+        },
+        "floor": {
+         "anyOf": [
+          {
+           "type": "string",
+           "description": "a material id (wood_floor, brick ...) or \"#rrggbb\""
+          },
+          {
+           "type": "null"
+          }
+         ]
+        },
+        "temperature": {
+         "type": "string",
+         "pattern": "^[a-z_]+\\.[a-z0-9_]+$"
+        },
+        "humidity": {
+         "type": "string",
+         "pattern": "^[a-z_]+\\.[a-z0-9_]+$"
+        },
+        "points": {
+         "type": "array",
+         "items": {
+          "type": "array",
+          "items": {
+           "type": "number"
+          },
+          "minItems": 2,
+          "maxItems": 2
+         },
+         "minItems": 3,
+         "description": "instead of rects: the room's outline as points (for rooms that aren't rectangles)"
+        }
+       }
+      }
+     },
+     "stairs": {
+      "type": "array",
+      "items": {
+       "type": "object",
+       "required": [
+        "rect"
+       ],
+       "properties": {
+        "rect": {
+         "type": "array",
+         "items": {
+          "type": "number"
+         },
+         "minItems": 4,
+         "maxItems": 4,
+         "description": "[x0, y0, x1, y1] in metres"
+        },
+        "up": {
+         "enum": [
+          "n",
+          "s",
+          "e",
+          "w"
+         ]
+        },
+        "rise": {
+         "type": "number"
+        },
+        "steps": {
+         "type": "integer"
+        },
+        "material": {
+         "type": "string",
+         "description": "a material id (wood_floor, brick ...) or \"#rrggbb\""
+        }
+       }
+      }
+     },
+     "furniture": {
+      "type": "array",
+      "items": {
+       "type": "object",
+       "required": [
+        "type"
+       ],
+       "properties": {
+        "type": {
+         "type": "string",
+         "description": "box; cylinder; parts; sofa; armchair; rug; sideboard; bookcase; piano; plant; tv; speaker; table; round_table; chair; desk; wardrobe; bed; kitchen; island; fridge; toilet; washbasin; bathtub; shower; washer; radiator; car; tree; bush; hedge; paving; pergola; fence; water; flowerbed; planter; shed; parasol; trampoline; mailbox; lamppost; stones",
+         "examples": [
+          "box",
+          "cylinder",
+          "parts",
+          "sofa",
+          "armchair",
+          "rug",
+          "sideboard",
+          "bookcase",
+          "piano",
+          "plant",
+          "tv",
+          "speaker",
+          "table",
+          "round_table",
+          "chair",
+          "desk",
+          "wardrobe",
+          "bed",
+          "kitchen",
+          "island",
+          "fridge",
+          "toilet",
+          "washbasin",
+          "bathtub",
+          "shower",
+          "washer",
+          "radiator",
+          "car",
+          "tree",
+          "bush",
+          "hedge",
+          "paving",
+          "pergola",
+          "fence",
+          "water",
+          "flowerbed",
+          "planter",
+          "shed",
+          "parasol",
+          "trampoline",
+          "mailbox",
+          "lamppost",
+          "stones"
+         ]
+        },
+        "at": {
+         "type": "array",
+         "items": {
+          "type": "number"
+         },
+         "minItems": 2,
+         "maxItems": 2
+        },
+        "rect": {
+         "type": "array",
+         "items": {
+          "type": "number"
+         },
+         "minItems": 4,
+         "maxItems": 4,
+         "description": "[x0, y0, x1, y1] in metres"
+        },
+        "size": {
+         "type": "array",
+         "items": {
+          "type": "number"
+         },
+         "minItems": 1,
+         "maxItems": 3
+        },
+        "rot": {
+         "type": "number"
+        },
+        "z": {
+         "type": "number"
+        },
+        "material": {
+         "type": "string",
+         "description": "a material id (wood_floor, brick ...) or \"#rrggbb\""
+        },
+        "name": {
+         "type": "string"
+        },
+        "model": {
+         "type": "string",
+         "description": "a library model (lib:<id>), a Kenney Furniture Kit model name, or a .glb path relative to the house file"
+        },
+        "facing": {
+         "enum": [
+          "n",
+          "s",
+          "e",
+          "w"
+         ]
+        },
+        "style": {
+         "enum": [
+          "simple"
+         ]
+        },
+        "frame": {
+         "type": "string",
+         "description": "a material id (wood_floor, brick ...) or \"#rrggbb\""
+        },
+        "fabric": {
+         "type": "string",
+         "description": "a material id (wood_floor, brick ...) or \"#rrggbb\""
+        },
+        "soft": {
+         "type": "string",
+         "description": "a material id (wood_floor, brick ...) or \"#rrggbb\""
+        },
+        "metal": {
+         "type": "string",
+         "description": "a material id (wood_floor, brick ...) or \"#rrggbb\""
+        },
+        "legs": {
+         "type": "string",
+         "description": "a material id (wood_floor, brick ...) or \"#rrggbb\""
+        },
+        "bedding": {
+         "type": "string",
+         "description": "a material id (wood_floor, brick ...) or \"#rrggbb\""
+        },
+        "entity": {
+         "type": "string",
+         "pattern": "^[a-z_]+\\.[a-z0-9_]+$"
+        },
+        "kind": {
+         "enum": [
+          "screen",
+          "speaker",
+          "running",
+          "heat",
+          "fridge",
+          "meter",
+          "turntable",
+          "water",
+          "charger",
+          "car",
+          "lift",
+          "heatpump",
+          "mower"
+         ]
+        },
+        "r": {
+         "type": "number"
+        },
+        "h": {
+         "type": "number"
+        },
+        "points": {
+         "type": "array",
+         "items": {
+          "type": "array",
+          "items": {
+           "type": "number"
+          },
+          "minItems": 2,
+          "maxItems": 2
+         }
+        },
+        "exterior": {
+         "type": "boolean"
+        },
+        "parts": {
+         "type": "array",
+         "items": {
+          "type": "object"
+         }
+        },
+        "place": {
+         "type": "object",
+         "description": "type import: per-object changes, by the object's name in the model",
+         "additionalProperties": {
+          "type": "object",
+          "properties": {
+           "move": {
+            "type": "array",
+            "items": {
+             "type": "number"
+            },
+            "minItems": 2,
+            "maxItems": 3,
+            "description": "metres east, north (and up)"
+           },
+           "rot": {
+            "type": "number",
+            "description": "degrees counter-clockwise seen from above"
+           },
+           "pivot": {
+            "type": "array",
+            "items": {
+             "type": "number"
+            },
+            "minItems": 2,
+            "maxItems": 2,
+            "description": "what it turns around; default the middle of its footprint"
+           },
+           "entity": {
+            "type": "string",
+            "pattern": "^[a-z_]+\\.[a-z0-9_]+$",
+            "description": "a device in the model: the entity the card follows"
+           },
+           "kind": {
+            "type": "string",
+            "description": "with entity: how the card shows it (speaker, screen, turntable, running ...)"
+           },
+           "alert": {
+            "oneOf": [
+             {
+              "type": "string"
+             },
+             {
+              "type": "object",
+              "additionalProperties": {
+               "type": "string"
+              }
+             }
+            ],
+            "description": "an entity: a red warning tag over the object while it is on (or 'problem'); or {entity: text, ...} for several"
+           },
+           "alert_text": {
+            "type": "string",
+            "description": "what the warning says (default: Needs attention)"
+           },
+           "steam": {
+            "type": "boolean",
+            "description": "a running device (a kettle): steam rises from its top while it runs"
+           },
+           "remaining": {
+            "type": "string",
+            "description": "a running device: a sensor with the time left (minutes); a tag over it says how long while it runs"
+           },
+           "status": {
+            "type": "string",
+            "description": "a running device: a sensor with its programme's state; while it is 'finished' or 'clean' a tag over it says it is done"
+           }
+          }
+         }
+        },
+        "drop": {
+         "type": "array",
+         "items": {
+          "type": "string"
+         },
+         "description": "type import: objects in the model to leave out"
+        },
+        "id": {
+         "type": "string",
+         "minLength": 1,
+         "description": "optional stable id for the card's edits (default: floor:type:name); unique in the house"
+        }
+       }
+      }
+     },
+     "devices": {
+      "type": "array",
+      "items": {
+       "type": "object",
+       "required": [
+        "type"
+       ],
+       "properties": {
+        "type": {
+         "type": "string",
+         "description": "box; cylinder; parts; sofa; armchair; rug; sideboard; bookcase; piano; plant; tv; speaker; table; round_table; chair; desk; wardrobe; bed; kitchen; island; fridge; toilet; washbasin; bathtub; shower; washer; radiator; car; tree; bush; hedge; paving; pergola; fence; water; flowerbed; planter; shed; parasol; trampoline; mailbox; lamppost; stones",
+         "examples": [
+          "box",
+          "cylinder",
+          "parts",
+          "sofa",
+          "armchair",
+          "rug",
+          "sideboard",
+          "bookcase",
+          "piano",
+          "plant",
+          "tv",
+          "speaker",
+          "table",
+          "round_table",
+          "chair",
+          "desk",
+          "wardrobe",
+          "bed",
+          "kitchen",
+          "island",
+          "fridge",
+          "toilet",
+          "washbasin",
+          "bathtub",
+          "shower",
+          "washer",
+          "radiator",
+          "car",
+          "tree",
+          "bush",
+          "hedge",
+          "paving",
+          "pergola",
+          "fence",
+          "water",
+          "flowerbed",
+          "planter",
+          "shed",
+          "parasol",
+          "trampoline",
+          "mailbox",
+          "lamppost",
+          "stones"
+         ]
+        },
+        "at": {
+         "type": "array",
+         "items": {
+          "type": "number"
+         },
+         "minItems": 2,
+         "maxItems": 2
+        },
+        "rect": {
+         "type": "array",
+         "items": {
+          "type": "number"
+         },
+         "minItems": 4,
+         "maxItems": 4,
+         "description": "[x0, y0, x1, y1] in metres"
+        },
+        "size": {
+         "type": "array",
+         "items": {
+          "type": "number"
+         },
+         "minItems": 1,
+         "maxItems": 3
+        },
+        "rot": {
+         "type": "number"
+        },
+        "z": {
+         "type": "number"
+        },
+        "material": {
+         "type": "string",
+         "description": "a material id (wood_floor, brick ...) or \"#rrggbb\""
+        },
+        "name": {
+         "type": "string"
+        },
+        "model": {
+         "type": "string",
+         "description": "a library model (lib:<id>), a Kenney Furniture Kit model name, or a .glb path relative to the house file"
+        },
+        "facing": {
+         "enum": [
+          "n",
+          "s",
+          "e",
+          "w"
+         ]
+        },
+        "style": {
+         "enum": [
+          "simple"
+         ]
+        },
+        "frame": {
+         "type": "string",
+         "description": "a material id (wood_floor, brick ...) or \"#rrggbb\""
+        },
+        "fabric": {
+         "type": "string",
+         "description": "a material id (wood_floor, brick ...) or \"#rrggbb\""
+        },
+        "soft": {
+         "type": "string",
+         "description": "a material id (wood_floor, brick ...) or \"#rrggbb\""
+        },
+        "metal": {
+         "type": "string",
+         "description": "a material id (wood_floor, brick ...) or \"#rrggbb\""
+        },
+        "legs": {
+         "type": "string",
+         "description": "a material id (wood_floor, brick ...) or \"#rrggbb\""
+        },
+        "bedding": {
+         "type": "string",
+         "description": "a material id (wood_floor, brick ...) or \"#rrggbb\""
+        },
+        "entity": {
+         "type": "string",
+         "pattern": "^[a-z_]+\\.[a-z0-9_]+$"
+        },
+        "kind": {
+         "enum": [
+          "screen",
+          "speaker",
+          "running",
+          "heat",
+          "fridge",
+          "meter",
+          "turntable",
+          "water",
+          "charger",
+          "car",
+          "lift",
+          "heatpump",
+          "mower"
+         ]
+        },
+        "r": {
+         "type": "number"
+        },
+        "h": {
+         "type": "number"
+        },
+        "points": {
+         "type": "array",
+         "items": {
+          "type": "array",
+          "items": {
+           "type": "number"
+          },
+          "minItems": 2,
+          "maxItems": 2
+         }
+        },
+        "exterior": {
+         "type": "boolean"
+        },
+        "parts": {
+         "type": "array",
+         "items": {
+          "type": "object"
+         }
+        },
+        "id": {
+         "type": "string",
+         "minLength": 1,
+         "description": "optional stable id for the card's edits (default: floor:type:name); unique in the house"
+        }
+       }
+      }
+     },
+     "lamps": {
+      "type": "array",
+      "items": {
+       "type": "object",
+       "required": [
+        "entity"
+       ],
+       "properties": {
+        "entity": {
+         "type": "string",
+         "pattern": "^[a-z_]+\\.[a-z0-9_]+$"
+        },
+        "kind": {
+         "enum": [
+          "ceiling",
+          "spots",
+          "pendant",
+          "chandelier",
+          "crystal",
+          "floor",
+          "table",
+          "mushroom",
+          "ball",
+          "window",
+          "candles",
+          "wall",
+          "lantern",
+          "bollard",
+          "string"
+         ]
+        },
+        "at": {
+         "type": "array",
+         "items": {
+          "type": "number"
+         },
+         "minItems": 2,
+         "maxItems": 2
+        },
+        "points": {
+         "type": "array",
+         "items": {
+          "type": "array",
+          "items": {
+           "type": "number"
+          },
+          "minItems": 2,
+          "maxItems": 3
+         }
+        },
+        "z": {
+         "type": "number"
+        },
+        "h": {
+         "type": "number"
+        },
+        "n": {
+         "type": "integer",
+         "minimum": 1,
+         "description": "candles: the number of candles"
+        },
+        "w": {
+         "type": "number",
+         "description": "candles: the bridge's width in metres"
+        },
+        "out": {
+         "enum": [
+          "n",
+          "s",
+          "e",
+          "w"
+         ]
+        },
+        "watts": {
+         "type": "number"
+        },
+        "color": {
+         "type": "array",
+         "items": {
+          "type": "number"
+         },
+         "minItems": 3,
+         "maxItems": 3
+        },
+        "name": {
+         "type": "string"
+        },
+        "mesh": {
+         "const": false,
+         "description": "only the light (the fitting is part of an imported model): points are [x, y, z]"
+        },
+        "light": {
+         "enum": [
+          "POINT",
+          "SPOT",
+          "AREA",
+          "SUN"
+         ]
+        },
+        "id": {
+         "type": "string",
+         "minLength": 1,
+         "description": "optional stable id for the card's edits (default: floor:type:name); unique in the house"
+        }
+       }
+      }
+     },
+     "motion": {
+      "type": "array",
+      "items": {
+       "type": "object",
+       "required": [
+        "entity",
+        "room"
+       ],
+       "properties": {
+        "entity": {
+         "type": "string",
+         "pattern": "^[a-z_]+\\.[a-z0-9_]+$"
+        },
+        "room": {
+         "type": "string"
+        }
+       }
+      }
+     },
+     "leaks": {
+      "type": "array",
+      "items": {
+       "type": "object",
+       "required": [
+        "entity",
+        "at"
+       ],
+       "properties": {
+        "entity": {
+         "type": "string",
+         "pattern": "^[a-z_]+\\.[a-z0-9_]+$"
+        },
+        "at": {
+         "type": "array",
+         "items": {
+          "type": "number"
+         },
+         "minItems": 2,
+         "maxItems": 2
+        }
+       }
+      }
+     },
+     "power": {
+      "type": "array",
+      "items": {
+       "type": "object",
+       "required": [
+        "sensor"
+       ],
+       "properties": {
+        "sensor": {
+         "type": "string",
+         "pattern": "^[a-z_]+\\.[a-z0-9_]+$"
+        },
+        "label": {
+         "type": "string"
+        },
+        "kind": {
+         "enum": [
+          "heat",
+          "water",
+          "car",
+          "appliance",
+          "cold"
+         ]
+        },
+        "at": {
+         "type": "array",
+         "items": {
+          "type": "number"
+         },
+         "minItems": 2,
+         "maxItems": 3
+        }
+       }
+      }
+     },
+     "ceiling": {
+      "anyOf": [
+       {
+        "type": "number"
+       },
+       {
+        "type": "object",
+        "properties": {
+         "knee": {
+          "type": "number"
+         }
+        }
+       }
+      ],
+      "description": "an attic: the ceiling follows the roof from the knee walls (this height at the outer walls) up to the floor's height"
+     }
+    }
+   },
+   "minItems": 1
+  },
+  "materials": {
+   "type": "object",
+   "additionalProperties": {
+    "type": "object",
+    "properties": {
+     "color": {
+      "type": "string",
+      "pattern": "^#[0-9a-fA-F]{6}$"
+     },
+     "rough": {
+      "type": "number"
+     },
+     "alpha": {
+      "type": "number"
+     },
+     "metal": {
+      "type": "number"
+     },
+     "name": {
+      "type": "string"
+     },
+     "like": {
+      "type": "string"
+     },
+     "pattern": {
+      "type": "string"
+     },
+     "cover": {
+      "enum": [
+       "grass",
+       "leaf",
+       "roof",
+       "paved"
+      ]
+     }
+    }
+   }
+  },
+  "grid": {
+   "type": "object",
+   "properties": {
+    "sensor": {
+     "type": "string",
+     "pattern": "^[a-z_]+\\.[a-z0-9_]+$"
+    },
+    "at": {
+     "type": "array",
+     "items": {
+      "type": "number"
+     },
+     "minItems": 2,
+     "maxItems": 3
+    },
+    "floor": {
+     "type": "string"
+    },
+    "street": {
+     "type": "array",
+     "items": {
+      "type": "number"
+     },
+     "minItems": 2,
+     "maxItems": 3
+    },
+    "entry": {
+     "type": "array",
+     "items": {
+      "type": "number"
+     },
+     "minItems": 2,
+     "maxItems": 3
+    }
+   }
+  },
+  "car": {
+   "type": "object"
+  },
+  "twin": {
+   "type": "object",
+   "description": "extra data passed through to the viewer (House.extra)"
+  }
+ },
+ "additionalProperties": false,
+ "$defs": {
+  "roof": {
+   "type": "object",
+   "description": "a roof over the outer walls of a floor (or over rect)",
+   "properties": {
+    "name": {
+     "type": "string",
+     "description": "unique among the roofs (default Roof, Roof 2 ...)"
+    },
+    "type": {
+     "enum": [
+      "gable",
+      "hip",
+      "flat",
+      "shed"
+     ],
+     "description": "default gable"
+    },
+    "rect": {
+     "type": "array",
+     "items": {
+      "type": "number"
+     },
+     "minItems": 4,
+     "maxItems": 4,
+     "description": "[x0, y0, x1, y1]: the walls it covers (default: the outer walls of its floor)"
+    },
+    "floor": {
+     "type": "string",
+     "description": "the id of the floor it sits on (default: the top floor)"
+    },
+    "eave": {
+     "type": "number",
+     "description": "the eaves' height above that floor (default: its height, or an attic's knee)"
+    },
+    "ridge": {
+     "enum": [
+      "x",
+      "y"
+     ],
+     "description": "the ridge's direction (default: along the long side)"
+    },
+    "pitch": {
+     "type": "number",
+     "description": "degrees (default 35; a shed roof 10)"
+    },
+    "overhang": {
+     "type": "number",
+     "description": "metres (default 0.4)"
+    },
+    "material": {
+     "type": "string",
+     "description": "a material id (wood_floor, brick ...) or \"#rrggbb\" (default roof_tiles)"
+    },
+    "gables": {
+     "type": "string",
+     "description": "a material id (wood_floor, brick ...) or \"#rrggbb\": the gable triangles (default: the floor's façade)"
+    },
+    "gutters": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "const": false
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "description": "a material id (wood_floor, brick ...) or \"#rrggbb\" (default roof_metal); false for none"
+    },
+    "low": {
+     "enum": [
+      "n",
+      "s",
+      "e",
+      "w"
+     ],
+     "description": "a shed roof: its low side (default s)"
+    },
+    "chimney": {
+     "type": "object",
+     "properties": {
+      "at": {
+       "type": "array",
+       "items": {
+        "type": "number"
+       },
+       "minItems": 2,
+       "maxItems": 2
+      },
+      "size": {
+       "type": "array",
+       "items": {
+        "type": "number"
+       },
+       "minItems": 2,
+       "maxItems": 2
+      },
+      "material": {
+       "type": "string",
+       "description": "a material id (wood_floor, brick ...) or \"#rrggbb\""
+      }
+     }
+    }
+   }
+  }
+ }
+}

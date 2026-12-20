@@ -88,7 +88,7 @@ export interface Stair {
   src: string;
 }
 
-/** A movable thing: furniture, a device, a lamp or a garden thing. The builder reads the keys it
+/** A movable thing: furniture, a device, a lamp or a garden thing (a lamp has type "lamp" and its lamp kind in `kind`). The builder reads the keys it
  *  knows (type, at, rect, size, rot, z, material, model, name ...); everything else (entity, kind,
  *  alert ...) passes through to the viewer. */
 export interface Item {
