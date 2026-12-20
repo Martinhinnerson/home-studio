@@ -7,8 +7,11 @@
   - model.md (roofs, finish bands, shaped openings, stairs levels): src/geom/{floor,floor-mesh,roof,site,stairs*}.ts, src/core/{spec,normalize}.ts, schema/, docs/format.md, examples under test/fixtures/model/.
   - plan-edit.md (P05–P07, G06, then task #7): owns src/app/main.ts, tools.ts, viewport.ts, plan*.ts, overlay.ts, panel.ts, test/browser/editor.ts.
   - commands.md (C03/C05, W02/W04/W05, R03, A10 commands + CLI): owns src/app/commands.ts, edits.ts, src/cli/edit.ts, src/core/references.ts.
-  - tasks-run.md (sonnet; tasks #17, #11, #16, #14, #9): tasks-panel.ts, src/cli/library.ts, small main.ts/core/index.ts edits, ha-house3d studio_library.py.
+  - tasks-run.md DONE (#9 #11 #14 #16 #17, 1732602).
   - query.md (sonnet; F08, A09): src/geom/clearance.ts, src/cli/query.ts.
+  - ui.md (#20 menus: audit + proposal in docs/ui-menus.md, mockups; no src/ changes).
+  - thumbs.md (sonnet; #19/#15 thumbnails: tools/thumbs/, library/thumbs/, src/app/thumbs.ts).
+  - plan-edit also takes owner task #18 with #7.
 - Browser tools for walls, openings and rooms wait for plan-edit.md (main.ts/tools.ts) and commands.md.
 - Task list: tasks/ (bun run task list). Owner questions are needs-owner; loose ends agent-ready.
 - Next: W02/W04/W05 wall and opening tools on W01/W03, R03–R05 room tools, F07 direct manipulation, G03–G05 snapping.
