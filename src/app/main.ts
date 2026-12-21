@@ -738,7 +738,7 @@ function confirmDiscard(): boolean {
   return !ed.dirty || confirm('Discard the changes to this house?');
 }
 
-function loadText(text: string, source: files.Source): boolean {
+function loadText(text: string, source: files.Source, view: ViewMode = 'outside'): boolean {
   try {
     cancelPointer();
     tool.deactivate();
@@ -747,6 +747,7 @@ function loadText(text: string, source: files.Source): boolean {
     // Merely opening an example must not overwrite an existing recovery draft.
     $('#restore').classList.add('hidden');
     setFloorDefault();
+    setView(view);
     panel.render();
     return true;
   } catch (e) {
@@ -918,7 +919,7 @@ floors:
     furniture: []
 `;
 function newHouse(): void {
-  loadText(NEW_HOUSE, { name: 'house.yaml', label: 'new house', handle: null, readFile: async (p) => { throw new Error(`no file ${p}`); } });
+  loadText(NEW_HOUSE, { name: 'house.yaml', label: 'new house', handle: null, readFile: async (p) => { throw new Error(`no file ${p}`); } }, 'plan');
 }
 $('#new-house').onclick = newHouse;
 
@@ -932,10 +933,11 @@ setView('floor');
 status();
 const params = new URLSearchParams(location.search);
 const startExample = params.get('example');
-if (params.get('view')) setView(params.get('view') as ViewMode);
+const requestedView = params.get('view');
+const initialView = requestedView === 'floor' || requestedView === 'plan' ? requestedView : 'outside';
 if (startExample) {
   files.openExample(startExample).then((r) => {
-    loadText(r.text, r.source);
+    if (!loadText(r.text, r.source, initialView)) return;
     const fl = params.get('floor');
     if (fl) {
       const index = ed.raw.floors.findIndex((f: any) => f.id === fl);

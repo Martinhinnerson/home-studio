@@ -9,3 +9,5 @@
 - Batch #57 (Astra dimensions), #96 (Sol Render), #101 (Luna markers), #98 (lead Paint picker). Verify in Chrome and checkpoint scoped paths. Claude #102 active.
 - #98 and #101 implemented. Chrome materials and Tasks suites passed, including sampling without YAML edits and marker close/reload. Checkpoint each independently.
 - #98 and #101 committed 30225bc and 290a6cb. #96 Render + Live Chrome checks passed. #57 Chrome add, move, remove, reopen and undo passed, schema and docs added. Final isolated checkpoint and combined Chrome checks.
+- Batch #103 panel width and #104 outdoor project default. Verify with a standalone Chrome script. Claude #102 owns existing browser suite files and checkpoint tooling.
+- #103 and #104 Chrome passed at five widths, default Outside and explicit Plan. #105 pending because existing materials browser test is in Claude #102 scope.
