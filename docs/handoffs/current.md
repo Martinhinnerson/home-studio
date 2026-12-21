@@ -1,13 +1,10 @@
-# Lead (Claude) — round 5: owner bugs #45–#51, ports from the old card editor
-- 77c46ae committed the Codex batch (verified: 1319 tests, typecheck, all browser checks). Owner direction: a good modelling program and editor; reuse the old HA card editor where it is good (docs/house3d-reuse.md, being written).
-- Workflow: commit each finished, verified task alone with `bun run checkpoint -m "..." [--browser] <paths>` (isolated test, local commit, never push). `bun run handoff` lists taken tasks and files changed in the last 15 min.
-- Active workers (each has its task taken and a note in this folder):
-  - tools.md, claude-tools3: #46 wall snapping, #49 moving doors. tools.ts (not Paint), tool-*.ts, snap.ts, commands.ts, edit-ops.ts, test/browser/tools.ts.
-  - paint.md, claude-paint: #47 paint one wall segment (bands). tool-paint.ts, wall-segment geometry, the band part of floor.ts.
-  - cutaway.md, claude-cutaway: #48 walls lower near the camera, ported from the card. cutaway.ts + a viewport hook.
-  - materials.md, claude-materials: #50 pattern textures (herringbone) and a materials library. patterns.ts, materials-library.ts.
-  - drawings.md, claude-drawings2: #51 export options (furniture on/off, …) from the old export.
-  - site.md, claude-site2: #45 the site as a level in the main viewer; dismantles site-editor.ts.
-  - house-answers.md, claude-house: owner house #5 balcony, #6 roof (owner's studio folder only; may touch roof.ts for a general bug).
-  - claude-audit: docs/house3d-reuse.md and new "Port from house3d" tasks (read-only otherwise).
-- Waiting: #32 HA handover check (after the house answers), #37 floor build-up, #38 lamps/devices editing, #40 model library, #10 #13 cleanup. Owner: #25, #41.
+# Lead (Claude) — round 6: ports from the old card editor, devices
+- Committed through 6667da7: #13 #40 #45–#52 #62 and the Codex batch. All checks green at each commit (bun run checkpoint --browser).
+- Owner direction: a good modelling program and editor; reuse the old HA card editor where it is good (docs/house3d-reuse.md lists ports #52–#60).
+- Workflow: commit each finished, verified task alone with `bun run checkpoint -m "..." [--browser] <paths>`. When shared files mix finished and unfinished work, wait and commit the finished set together. Never run git rm/add yourself while others commit.
+- Active workers (task taken, note in this folder):
+  - plan2.md, claude-plan2 (Sonnet): #53 plan style, #54 grid shader. plan.ts, plan-items.ts, overlay.ts, grid.ts.
+  - polish.md, claude-polish (Sonnet): #63 washed-out colours, #64 library models in Furniture, #65 door/window polish, #58 recent colours. look.ts, materials.ts, library.ts, catalogue.ts, tool-opening-*.ts, tool-paint.ts.
+  - devices.md, claude-devices: #38 lamps, devices and sensors in the editor. edit-ops.ts, commands.ts, tool-devices.ts, plan-devices.ts, small panel/inspector hooks.
+  - claude-handover (Sonnet): #32 compare the new build with the deployed card; read-only, never publishes; writes docs/handover-check.md.
+- Next: #55 plan glide, #56 AO, #57 user dimensions, #59 changes list, #60 touch gestures, #37 floor build-up, #10 cleanup. Owner: #25, #41, #61; the cutaway default (whole walls only, or always).
