@@ -1,9 +1,12 @@
 import { readFile } from 'node:fs/promises';
 import { createHash } from 'node:crypto';
 import { commitHouse, CommitConflict } from './commit.ts';
+import { dirname } from 'node:path';
+import { renderEditPreview } from './edit-preview.ts';
 import { CommandError, commandHelp, stageCommands } from '../app/commands.ts';
 
 const help = `home-studio edit <house.yaml> [--expect REV] [--dry-run | --write]
+  [--preview OUT.png [--view plan|3d] [--floor ID]]
 Read 1..100 JSON operations (at most 64 KiB) on stdin. Default is dry run.
 To commit, pass --write --expect REV using the revision from inspect. Cooperating
 writers use a lock. Avoid concurrent external saves during the final rename.
@@ -15,6 +18,9 @@ after earlier operations. "as" binds a target for later operations via "@alias".
 Lengths are metres or text ("90 cm", "2,4 m"). Points are [x, y] metres.
 Losing a Home Assistant binding (door sensor, room area, motion) needs "drop_refs": true.
 A file may start empty: house.init, then floor.add.
+--preview stages the batch in memory and writes OUT.png: BEFORE | AFTER side by side, same framing around the
+changed ids (changed items highlighted in AFTER). Dry run only; the file is never touched. plan (default) needs
+no Chrome; 3d uses headless Chrome. OUT must not exist. JSON gains a "preview" summary.
 Commands:
 ${commandHelp()}
 Example:
@@ -27,15 +33,23 @@ export async function runEdit(args: string[]) {
   let status = 2;
   try {
     let file: string | undefined, expected: string | undefined, dry = false, write = false;
+    let preview: string | undefined, view = 'plan', floor: string | undefined;
     for (let i=0; i<args.length; i++) {
       const arg = args[i];
       if (arg === '--dry-run' && !dry && !write) dry = true;
       else if (arg === '--write' && !write && !dry) write = true;
       else if (arg === '--expect' && !expected && args[i+1] && !args[i+1].startsWith('--')) expected = args[++i];
+      else if (arg === '--preview' && !preview && args[i+1] && !args[i+1].startsWith('--')) preview = args[++i];
+      else if (arg === '--view' && args[i+1] && !args[i+1].startsWith('--')) view = args[++i];
+      else if (arg === '--floor' && !floor && args[i+1] && !args[i+1].startsWith('--')) floor = args[++i];
       else if (!arg.startsWith('-') && !file) file = arg;
       else throw new Error('invalid arguments. See edit --help');
     }
     if (write && !expected) throw new Error('--write requires --expect REV from inspect');
+    if (preview && write) throw new Error('--preview is a dry run: drop --write');
+    if (preview && !preview.toLowerCase().endsWith('.png')) throw new Error('--preview needs a .png file');
+    if (!preview && (floor || view !== 'plan')) throw new Error('--view and --floor need --preview');
+    if (view !== 'plan' && view !== '3d') throw new Error('--view is plan or 3d');
     if (!file) throw new Error('expected a house file. See edit --help');
     status = 1;
     const bytes = await readFile(file);
@@ -61,7 +75,12 @@ export async function runEdit(args: string[]) {
       await commitHouse(file, bytes, updated);
       resultRevision = createHash('sha256').update(updated).digest('base64url');
     }
-    console.log(JSON.stringify({version:1, revision:resultRevision, dryRun:!write, units:'m', changes, warnings:warnings.slice(0,5)}));
+    let summary;
+    if (preview) {
+      status = 1;
+      summary = await renderEditPreview(changes, document, { out: preview, view: view as 'plan'|'3d', floor, source: bytes.toString('utf8'), dir: dirname(file) });
+    }
+    console.log(JSON.stringify({version:1, revision:resultRevision, dryRun:!write, units:'m', changes, warnings:warnings.slice(0,5), ...(summary ? {preview:{...summary, sourceBytes:bytes.length}} : {})}));
   } catch (e) {
     if (e instanceof CommitConflict) status = 3;
     const code = status === 3 ? 'stale_revision' : status === 1 ? 'io_failed' : 'invalid_input';
