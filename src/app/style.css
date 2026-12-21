@@ -313,7 +313,7 @@ details.adv .path { font-size: 12px; }
 #restore { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
 #restore h4 { width: 100%; margin-bottom: 0; }
 #restore select { flex: 1 1 100%; max-width: 100%; }
-.no-house #views, .no-house #show, .no-house #nav, .no-house #floors, .no-house .scale-bar, .no-house #save { display: none !important; }
+.no-house #views, .no-house #show, .no-house #display-options, .no-house #nav, .no-house #floors, .no-house .scale-bar, .no-house #save { display: none !important; }
 @media (max-width: 520px) { .start-acts, #start-examples { grid-template-columns: 1fr 1fr; } }
 .no-house #context-bar > *, .no-house #panel-tabs, .no-house #status .chip { visibility: hidden; }
 
@@ -400,7 +400,7 @@ details.adv .path { font-size: 12px; }
 /* Render (#79): the draft in the shared viewer, with the simulated states panel on the right of the stage */
 #views .views-rule { width: 1px; align-self: stretch; background: var(--line); margin: 4px 3px; }
 .rendering #views { z-index: 6; }
-.rendering #floors, .rendering #show, .rendering #nav, .rendering .scale-bar { visibility: hidden; }
+.rendering #floors, .rendering #show, .rendering #display-options, .rendering #nav, .rendering .scale-bar { visibility: hidden; }
 .rendering #tools, .rendering #context-bar { opacity: .45; }
 .rendering #panel { display: none; }
 .rendering main { grid-template-columns: 64px minmax(0, 1fr); }
@@ -481,3 +481,11 @@ details.adv .path { font-size: 12px; }
 @container vp (max-width: 1100px) { #show { top: 72px; } }
 
 #panel .vals :is(input, select, textarea) { max-width: 100%; }
+
+/* View toggles sit above navigation, separate from the layer popover. */
+#display-options { bottom: 60px; right: 12px; }
+#display-options:not(:has(> button:not([hidden]))) { display: none; }
+@container vp (max-width: 425px) {
+  #display-options { right: 10px; }
+  #display-options .txt { display: none; }
+}
