@@ -14,3 +14,4 @@
 - #107 active. Move wall and display toggles to dedicated viewport controls and separate Show. Chrome regression via new standalone test. Claude owns #102 files.
 - #108 active. Reuse shared viewer quality and cached pairs. Verify presets with editor Chrome on a public fixture.
 - #107 and #108 Chrome passed. Low verified via shared low pipeline; Medium uses full rendering with AO off; High enables AO. Tablet performance not measured. Astra review proposals in reply, no tickets created.
+- Owner deferred Astra feature ideas in docs/idea-bank.md, with measured wall elevations marked as a favorite. Current review scope: general editor usability, tool behaviour and menu layout.
