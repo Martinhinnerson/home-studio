@@ -46,6 +46,7 @@
       <div id="plan-options" class="float">
         <button id="drawing" class="on" aria-pressed="true" title="Switch between drawing and rendered plan">Drawing</button>
         <button id="plan-items" class="on" aria-pressed="true">Furniture</button>
+        <details id="plan-layers"><summary title="Show, hide and pick plan layers">Layers</summary><div class="layer-menu"></div></details>
         <button id="room-labels" aria-pressed="true" class="on">Room labels</button>
         <button id="grid-visible" title="Toggle grid visibility without changing snap spacing">Grid</button>
       </div>
@@ -56,7 +57,7 @@
         <button data-view="outside" title="The whole house from outside (E)">Outside</button>
         <button id="site" title="Show the site and lower floors" aria-pressed="false">Context</button>
         <button id="whole" title="Whole walls (H)">Whole walls</button>
-        <button id="frame" title="Show the whole house (F)">⤢</button>
+        <button id="frame" title="Fit the floor (F). Shift+F fits the selection, Home the whole house.">⤢</button>
       </div>
       <div id="restore" class="float top-center hidden"></div>
       <div id="empty" class="float center hidden">

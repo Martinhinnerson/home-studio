@@ -1,6 +1,10 @@
 // home-studio's editor in the browser: the toolbar, the viewport, the panel and the keys.
 
 import { planDrawing } from './plan.ts';
+import { PLAN_LAYERS, planScene, type PlanLayer } from './plan-pick.ts';
+import { alongWall, lengthLabel, scaleBar, wallDims } from './plan-dims.ts';
+import { floorWalls } from './edits.ts';
+import { polyline } from './overlay.ts';
 import { PlaceTool } from './place.ts';
 import { CATALOGUE } from './catalogue.ts';
 import { spacingLabel } from './grid.ts';
@@ -28,7 +32,7 @@ let tool: Tool = tools.select;
 const panel = new Panel($('#properties'), ed, {
   remove: removeSelection,
   place: type => {
-    if (vp.drafting && vp.el.classList.contains('hide-items')) items.click();
+    if (vp.drafting && vp.hiddenLayers.has('items')) setLayer('items', true);
     place.choose(type);
     setTool('place');
   },
@@ -64,12 +68,39 @@ labelToggle.onclick = () => {
   showRooms();
 };
 const items = $('#plan-items');
-items.onclick = () => {
-  const hide = vp.el.classList.toggle('hide-items');
-  items.setAttribute('aria-pressed', String(!hide));
-  items.classList.toggle('on', !hide);
-  if (hide && ed.selection?.uid) ed.select(null);
-};
+const LAYER_NAMES: Record<PlanLayer, string> = { walls: 'Walls', openings: 'Openings', rooms: 'Rooms', items: 'Furniture', stairs: 'Stairs' };
+const layerMenu = $('#plan-layers .layer-menu');
+function setLayer(layer: PlanLayer, on: boolean): void {
+  vp.setLayerVisible(layer, on);
+  if (layer === 'items') {
+    items.setAttribute('aria-pressed', String(on));
+    items.classList.toggle('on', on);
+  }
+  // Never keep a target the user can't see.
+  const s = ed.selection;
+  if (!on && vp.drafting && s && (layer === 'items' ? s.kind === 'item' : layer === 'openings' ? s.kind === 'opening'
+    : layer === 'walls' ? s.kind === 'wall' : layer === 'rooms' ? s.kind === 'room' : s.kind === 'stair')) ed.select(null);
+  renderLayers();
+  showRooms();
+}
+function renderLayers(): void {
+  layerMenu.replaceChildren(h('span', { class: 'head' }, 'Layer'), h('span', { class: 'head' }, 'Shown'), h('span', { class: 'head' }, 'Pick first'));
+  const auto = h('input', { type: 'radio', name: 'active-layer', 'aria-label': 'Pick first: by tool' }) as HTMLInputElement;
+  auto.checked = vp.activeLayer === null;
+  auto.onchange = () => { vp.activeLayer = null; };
+  layerMenu.append(h('span', {}, 'By tool'), h('span', {}), auto);
+  for (const layer of PLAN_LAYERS) {
+    const shown = h('input', { type: 'checkbox', 'data-layer': layer, 'aria-label': 'Show ' + LAYER_NAMES[layer] }) as HTMLInputElement;
+    shown.checked = !vp.hiddenLayers.has(layer);
+    shown.onchange = () => setLayer(layer, shown.checked);
+    const first = h('input', { type: 'radio', name: 'active-layer', 'data-active': layer, 'aria-label': 'Pick ' + LAYER_NAMES[layer] + ' first' }) as HTMLInputElement;
+    first.checked = vp.activeLayer === layer;
+    first.onchange = () => { vp.activeLayer = layer; };
+    layerMenu.append(h('span', {}, LAYER_NAMES[layer]), shown, first);
+  }
+}
+renderLayers();
+items.onclick = () => setLayer('items', vp.hiddenLayers.has('items'));
 const drawing = $('#drawing');
 drawing.onclick = () => {
   cancelPointer();
@@ -83,12 +114,13 @@ drawing.onclick = () => {
 function showRooms(): void {
   drawing.hidden = vp.mode !== 'plan';
   items.hidden = !vp.drafting;
+  $('#plan-layers').hidden = !vp.drafting;
   $('#site').hidden = vp.mode === 'outside' || vp.drafting;
   const floor = ed.house?.floors[vp.floor];
   vp.setDrawing(floor && vp.drafting ? planDrawing(floor) : '');
   labelToggle.hidden = vp.mode !== 'plan';
   ed.overlay.clearRoomLabels();
-  if (!labelsOn || vp.mode !== 'plan' || !ed.doc) return;
+  if (!labelsOn || vp.mode !== 'plan' || !ed.doc || (vp.drafting && vp.hiddenLayers.has('rooms'))) return;
   const rooms = ed.house?.floors[vp.floor]?.rooms ?? [];
   for (const room of rooms) {
     try {
@@ -97,6 +129,51 @@ function showRooms(): void {
     } catch { /* Invalid drafts have a repair message in the inspector. */ }
   }
 }
+
+// --- dimensions of the selected wall and the scale bar (P07): display only, never an edit ----------
+let dimsScale = 0;
+function showDims(): void {
+  ed.overlay.set('dims', null);
+  ed.overlay.clearLabels('dim:');
+  dimsScale = 0;
+  const s = ed.selection;
+  const src = s?.kind === 'wall' ? s.src : s?.kind === 'opening' ? s.wall : undefined;
+  if (vp.mode !== 'plan' || !src || !ed.doc || ed.floorOfSrc(src) !== vp.floor) return;
+  const walls = floorWalls(ed.raw, vp.floor), w = walls.find(x => x.src === src);
+  if (!w) return;
+  const d = wallDims(w, walls, planScene(ed.raw, null, vp.floor).openings);
+  const mpp = dimsScale = vp.metresPerPixel(), z = vp.floorZ() + 0.03, tick = 5 * mpp;
+  const g = new THREE.Group();
+  let n = 0;
+  const dim = (a: [number, number], b: [number, number], text: string, color: string, cls = 'dim', side = 0) => {
+    const dx = b[0] - a[0], dy = b[1] - a[1], L = Math.hypot(dx, dy) || 1, nx = -dy / L * tick, ny = dx / L * tick;
+    g.add(polyline([[a[0], a[1], z], [b[0], b[1], z]], color));
+    for (const p of [a, b]) g.add(polyline([[p[0] - nx, p[1] - ny, z], [p[0] + nx, p[1] + ny, z]], color));
+    const mid: [number, number, number] = [(a[0] + b[0]) / 2 + Math.sign(side) * nx * 2, (a[1] + b[1]) / 2 + Math.sign(side) * ny * 2, z];
+    ed.overlay.label('dim:' + n++, text, mid, { className: cls, span: [[a[0], a[1], z], [b[0], b[1], z]] });
+  };
+  const near = w.thickness / 2 + 16 * mpp, far = w.thickness / 2 + 38 * mpp;
+  dim(alongWall(w, 0, -near), alongWall(w, d.centre, -near), 'centre ' + lengthLabel(d.centre), '#4f5f59', 'dim', -1);
+  dim(alongWall(w, d.start, far), alongWall(w, d.end, far), 'clear ' + lengthLabel(d.clear), '#a0561a', 'dim clear', 1);
+  if (d.chain.length > 1) for (const c of d.chain) dim(alongWall(w, c.a, near), alongWall(w, c.b, near), lengthLabel(c.b - c.a), c.opening === undefined ? '#4f5f59' : '#2c6f80', 'dim', 1);
+  for (const o of d.offsets) dim(o.a, o.b, lengthLabel(o.length), '#4f5f59');
+  ed.overlay.set('dims', g);
+}
+const scaleEl = h('div', { class: 'scale-bar', 'aria-label': 'Scale' });
+scaleEl.append(h('span'), h('div', { class: 'bar' }));
+vpEl.append(scaleEl);
+const afterRender = vp.onRender;
+vp.onRender = () => {
+  afterRender?.();
+  scaleEl.hidden = vp.mode !== 'plan';
+  if (scaleEl.hidden) return;
+  const mpp = vp.metresPerPixel(), bar = scaleBar(mpp, 90);
+  scaleEl.firstElementChild!.textContent = lengthLabel(bar.metres).replace(/\.00 m$/, ' m');
+  (scaleEl.lastElementChild as HTMLElement).style.width = bar.px.toFixed(1) + 'px';
+  // Keep the dimension lines a fixed number of pixels from the wall as the plan zooms.
+  if (dimsScale && Math.abs(mpp / dimsScale - 1) > 0.04) queueMicrotask(showDims);
+};
+ed.on(what => { if (what === 'selection' || what === 'model') showDims(); });
 
 // --- tools ----------------------------------------------------------------------------------
 function setTool(name: string): void {
@@ -114,6 +191,7 @@ function setTool(name: string): void {
   tool.options(name === 'paint' ? paint : opts);
   if (name === 'paint') $('#panel').scrollTop = 0;
   vp.showGrid = ['walls', 'rooms', 'measure', 'openings'].includes(name);
+  vp.autoLayer = ({ walls: 'walls', openings: 'openings', rooms: 'rooms', move: 'items' } as Record<string, PlanLayer>)[name] ?? null;
   vp.updateVisibility();
   status();
 }
@@ -142,6 +220,7 @@ function setView(mode: ViewMode): void {
 
   for (const b of document.querySelectorAll<HTMLButtonElement>('#views [data-view]')) b.classList.toggle('on', b.dataset.view === mode);
   ed.drawSelection();
+  showDims();
 }
 for (const b of document.querySelectorAll<HTMLButtonElement>('#views [data-view]')) b.onclick = () => setView(b.dataset.view as ViewMode);
 $('#whole').onclick = () => { vp.wholeWalls = !vp.wholeWalls; $('#whole').classList.toggle('on', vp.wholeWalls); vp.updateVisibility(); ed.drawSelection(); };
@@ -154,6 +233,37 @@ $('#site').onclick = () => {
   vp.updateVisibility();
 };
 $('#frame').onclick = () => vp.frame();
+
+/** Frame the selection: its built objects, else its plan footprint (walls share their objects). */
+function fitSelection(): boolean {
+  const s = ed.selection;
+  if (!s || !ed.house) return false;
+  const box = new THREE.Box3();
+  const fi = s.uid ? vp.floor : ed.floorOfSrc(s.wall ?? s.src ?? '');
+  const f = ed.house.floors[fi];
+  const z0 = f?.z ?? vp.floorZ(), z1 = z0 + (vp.mode === 'floor' && !vp.wholeWalls ? f?.cut ?? 1.2 : f?.height ?? 2.5);
+  const add = (pts: [number, number][]) => { for (const [x, y] of pts) box.expandByPoint(new THREE.Vector3(x, y, z0)).expandByPoint(new THREE.Vector3(x, y, z1)); };
+  if (s.kind === 'wall' || s.kind === 'opening') {
+    const w = floorWalls(ed.raw, fi).find(x => x.src === (s.wall ?? s.src));
+    if (!w) return false;
+    const op = s.kind === 'opening' ? planScene(ed.raw, null, fi).openings.find(o => o.wall === s.wall && o.index === s.index) : null;
+    add(op ? [alongWall(w, op.a, -w.thickness / 2), alongWall(w, op.b, w.thickness / 2)]
+      : [alongWall(w, -w.thickness / 2, -w.thickness / 2), alongWall(w, Math.hypot(w.to[0] - w.from[0], w.to[1] - w.from[1]) + w.thickness / 2, w.thickness / 2)]);
+  } else {
+    vp.root.updateMatrixWorld(true);
+    const inv = vp.root.matrixWorld.clone().invert();
+    for (const o of vp.objectsWhere(x => s.uid ? x.uid === s.uid || String(x.uid ?? '').startsWith(s.uid + '/') : !!s.src && x.src === s.src)) {
+      box.union(new THREE.Box3().setFromObject(o).applyMatrix4(inv));
+    }
+    if (box.isEmpty() && s.kind === 'room') {
+      const room = f?.rooms.find(r => r.src === s.src);
+      if (room) add(room.points ?? room.rects.flatMap(r => [[r[0], r[1]], [r[2], r[3]]] as [number, number][]));
+    }
+  }
+  if (box.isEmpty()) return false;
+  vp.frame(box.expandByVector(new THREE.Vector3(0.3, 0.3, 0)));
+  return true;
+}
 
 function setFloor(i: number): void {
   if (i < 0 || i >= vp.floors.length) return;
@@ -182,7 +292,7 @@ function renderFloors(): void {
 // --- status ---------------------------------------------------------------------------------------
 function status(): void {
   $('#hint').textContent = vp.mode === 'plan' && tool.name === 'select'
-    ? 'Click to select. Drag, Space-drag or middle-drag to pan. Zoom at the pointer with the wheel. F fits the plan.'
+    ? 'Click to select. Drag, Space-drag or middle-drag to pan. Zoom at the pointer with the wheel. F fits the floor, Shift+F the selection.'
     : tool.hint + ' Space-drag pans.';
   const eng = $('#engine');
   eng.textContent = ed.engine;
@@ -339,7 +449,8 @@ window.addEventListener('keydown', (e) => {
   if (k === '3') return setView('floor');
   if (k === 'e') return setView('outside');
   if (k === 'h' && vp.mode === 'floor') return $('#whole').click();
-  if (k === 'f') return vp.frame();
+  if (k === 'f') return e.shiftKey ? void fitSelection() : vp.frame();
+  if (e.key === 'Home') return vp.frame(vp.modelBox());
 });
 
 // --- files ------------------------------------------------------------------------------------------

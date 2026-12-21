@@ -116,4 +116,18 @@ main { display: grid; grid-template-columns: minmax(0, 1fr) 320px; min-height: 0
 
 #plan-paper :is(path, rect, ellipse, circle, line, polygon) { pointer-events: visiblePainted; }
 #viewport.hide-items #plan-paper [data-uid] { display: none; }
+#viewport.hide-walls #plan-paper .plan-walls rect,
+#viewport.hide-openings #plan-paper :is(.plan-window, .plan-door),
+#viewport.hide-rooms #plan-paper [data-room-index],
+#viewport.hide-stairs #plan-paper [data-src*=".stairs["] { display: none; }
+#plan-layers { position: relative; }
+#plan-layers summary { list-style: none; cursor: pointer; padding: 4px 10px; border-radius: 10px; background: rgba(255,255,255,.92); }
+#plan-layers summary::-webkit-details-marker { display: none; }
+#plan-layers .layer-menu { position: absolute; bottom: 100%; right: 0; margin-bottom: 6px; padding: 8px 10px; background: #fff; border-radius: 10px; box-shadow: 0 2px 10px #14281d30; display: grid; grid-template-columns: auto auto auto; gap: 4px 10px; align-items: center; font-size: 12px; white-space: nowrap; }
+#plan-layers .layer-menu .head { color: #66706b; font-size: 11px; }
+.scale-bar { position: absolute; left: 100px; bottom: 16px; z-index: 1; pointer-events: none; font-size: 11px; color: #233a33; }
+.scale-bar .bar { height: 5px; border: 1.5px solid #233a33; border-top: 0; }
+.label.dim { background: #fffef9f2; color: #1d2f29; border: 1px solid #c8d0cb; font-size: 11px; padding: 1px 4px; }
+.label.dim.clear { color: #8a4b12; }
+
 @media (max-width: 820px) { #plan-options { bottom: 4px; right: 4px; max-width: 65%; justify-content: flex-end; } }

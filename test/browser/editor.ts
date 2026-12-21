@@ -174,6 +174,280 @@ async function recovery(browser: import('playwright-core').Browser, errors: stri
   } finally { await context.close(); }
 }
 
+
+// P05/P06: plan picks come from the plan geometry: screen tolerance, an opening before its wall,
+// a room through furniture, hidden layers never; paint and openings use the same picks.
+async function planPicking(browser: import('playwright-core').Browser, errors: string[]): Promise<void> {
+  const context = await browser.newContext({ viewport: { width: 1280, height: 800 } });
+  const page = await context.newPage();
+  page.on('pageerror', e => errors.push(e.message));
+  try {
+    await page.goto(server.url + '?example=workshop&view=plan');
+    const ready = () => page.waitForFunction(() => (window as any).studio.ed.ready);
+    await ready();
+    const pt = async (x: number, y: number) => page.evaluate(([x, y]) => {
+      const { vp } = (window as any).studio;
+      const r = vp.el.getBoundingClientRect(), [u, v] = vp.toScreen([x, y, 0]);
+      return { x: u + r.left, y: v + r.top };
+    }, [x, y]);
+    const click = async (x: number, y: number, dx = 0, dy = 0) => { const q = await pt(x, y); await page.mouse.click(q.x + dx, q.y + dy); };
+    const sel = () => page.evaluate(() => { const s = (window as any).studio.ed.selection; return s ? { kind: s.kind, src: s.src ?? null, uid: s.uid ?? null, wall: s.wall ?? null } : null; });
+    const file = () => page.evaluate(() => (window as any).studio.ed.doc.toString());
+    const initial = await file();
+    // 4 px inside the room from the south wall's face still picks the wall.
+    const inner = await page.evaluate(() => 0.06 / (window as any).studio.vp.metresPerPixel());
+    await click(3, 0, 0, -(inner + 4));
+    assert.deepEqual(await sel(), { kind: 'wall', src: 'main.walls[0]', uid: null, wall: null });
+    await click(3, 0, 0, -(inner + 20));
+    assert.equal((await sel())?.kind, 'room');
+    await page.evaluate(() => (window as any).studio.ed.edit((d: any) => d.set(['floors', 0, 'walls', 0, 'openings'], [{ type: 'door', offset: 1, width: 0.9 }])));
+    await ready();
+    await click(1.45, 0);
+    assert.deepEqual(await sel(), { kind: 'opening', src: null, uid: null, wall: 'main.walls[0]' });
+    await click(3, 2);
+    assert.equal((await sel())?.uid, 'cabinet');
+    await page.click('#plan-layers summary');
+    await page.check('[data-active=rooms]');
+    await click(3, 2);
+    assert.equal((await sel())?.kind, 'room', 'a room through furniture');
+    await page.check('[name=active-layer]:not([data-active])');
+    await page.uncheck('[data-layer=walls]');
+    await page.uncheck('[data-layer=openings]');
+    await click(3, 0);
+    await page.screenshot({ path: join(tmpdir(), 'plan-hidden.png') });
+    assert.equal((await sel())?.kind, 'room', 'hidden walls are not picked ' + JSON.stringify(await page.evaluate(() => { const { vp, ed } = (window as any).studio; return [[...vp.hiddenLayers], vp.drafting, ed.ready, document.elementFromPoint(640, 600)?.tagName]; })));
+    await page.keyboard.press('o');
+    await click(3, 4);
+    assert.equal(await page.evaluate(() => (window as any).studio.ed.raw.floors[0].walls[2].openings), undefined, 'no opening in a hidden wall');
+    await page.check('[data-layer=walls]');
+    await page.check('[data-layer=openings]');
+    await page.click('#plan-layers summary');
+    await click(3, 4);
+    assert.equal(await page.evaluate(() => (window as any).studio.ed.raw.floors[0].walls[2].openings?.length), 1, 'opening added from the plan');
+    await ready();
+    await page.keyboard.press('p');
+    await click(6, 2, -(inner + 3), 0);
+    assert.deepEqual(await page.evaluate(() => (window as any).studio.ed.raw.floors[0].walls[1].finish), { w: '#c8d6e5' }, 'paint the inner face from the plan');
+    await ready();
+    await click(1.45, 0, 0, -2);
+    assert.deepEqual(await page.evaluate(() => (window as any).studio.ed.raw.floors[0].walls[0].finish), { n: '#c8d6e5' }, 'an opening paints its host wall');
+    await ready();
+    await click(3, 2);
+    assert.equal(await page.evaluate(() => (window as any).studio.ed.raw.floors[0].furniture[0].material), '#c8d6e5');
+    await page.screenshot({ path: join(tmpdir(), 'plan-picking.png') });
+    for (let i = 0; i < 5; i++) { await page.click('#undo'); }
+    await ready();
+    assert.equal(await file(), initial);
+    // P05/G06: the vector drawing and the grid/overlay camera agree at every zoom, and the wheel
+    // zooms about the pointer.
+    const frame = () => page.evaluate(() => new Promise<void>(r => requestAnimationFrame(() => requestAnimationFrame(() => r()))));
+    for (const wheel of [0, -400, -400, 900, 900]) {
+      const q = await pt(5, 3);
+      await page.mouse.move(q.x, q.y);
+      if (wheel) await page.mouse.wheel(0, wheel);
+      await frame();
+      const after = await pt(5, 3);
+      assert(Math.hypot(after.x - q.x, after.y - q.y) < 1.5, 'zoom at the pointer ' + JSON.stringify([q, after]));
+      const box = await page.evaluate(() => { const r = document.querySelector('#plan-paper .plan-walls')!.getBoundingClientRect(); return [r.left, r.top, r.right, r.bottom]; });
+      const a = await pt(-0.06, 4.06), b = await pt(6.06, -0.06);
+      for (const [u, v] of [[box[0], a.x], [box[1], a.y], [box[2], b.x], [box[3], b.y]]) assert(Math.abs(u - v) < 1.5, 'drawing and camera agree ' + JSON.stringify([box, a, b]));
+    }
+    // A blank floor can be drawn on in the plan.
+    await page.keyboard.press('PageUp');
+    await page.keyboard.press('w');
+    await click(1, 1);
+    await click(4, 1);
+    await page.keyboard.press('Escape');
+    assert.equal(await page.evaluate(() => (window as any).studio.ed.raw.floors[1].walls.length), 1, 'a wall on a blank floor');
+    await page.click('#undo');
+    await ready();
+    assert.equal(await file(), initial);
+    assert.deepEqual(errors, []);
+    console.log('Plan picking passed');
+  } finally { await context.close(); }
+}
+
+
+// P07: the selected wall's dimensions, labels that never overlap, a scale bar, and a measure chain
+// that changes nothing in the house.
+async function planDims(browser: import('playwright-core').Browser, errors: string[]): Promise<void> {
+  const context = await browser.newContext({ viewport: { width: 1280, height: 800 } });
+  const page = await context.newPage();
+  page.on('pageerror', e => errors.push(e.message));
+  try {
+    await page.goto(server.url + '?example=workshop&view=plan');
+    const ready = () => page.waitForFunction(() => (window as any).studio.ed.ready);
+    await ready();
+    const frame = () => page.evaluate(() => new Promise<void>(r => requestAnimationFrame(() => requestAnimationFrame(() => r()))));
+    const pt = async (x: number, y: number) => page.evaluate(([x, y]) => {
+      const { vp } = (window as any).studio;
+      const r = vp.el.getBoundingClientRect(), [u, v] = vp.toScreen([x, y, 0]);
+      return { x: u + r.left, y: v + r.top };
+    }, [x, y]);
+    const click = async (x: number, y: number) => { const q = await pt(x, y); await page.mouse.click(q.x, q.y); };
+    const file = () => page.evaluate(() => (window as any).studio.ed.doc.toString());
+    const dims = () => page.evaluate(() => [...document.querySelectorAll<HTMLElement>('.label.dim')].filter(e => e.style.visibility !== 'hidden').map(e => {
+      const r = e.getBoundingClientRect();
+      return { text: e.textContent!, box: [r.left, r.top, r.right, r.bottom] };
+    }));
+    const noOverlap = (list: { box: number[] }[]) => {
+      for (let i = 0; i < list.length; i++) for (let j = i + 1; j < list.length; j++) {
+        const [a, b] = [list[i].box, list[j].box];
+        assert(a[2] <= b[0] || b[2] <= a[0] || a[3] <= b[1] || b[3] <= a[1], 'labels overlap ' + JSON.stringify([list[i], list[j]]));
+      }
+    };
+    const initial = await file();
+    await click(6, 2);
+    await frame();
+    let shown = (await dims()).map(d => d.text);
+    assert.deepEqual(shown.sort(), ['5.88 m', 'centre 4.00 m', 'clear 3.88 m'], JSON.stringify(shown));
+    await page.evaluate(() => (window as any).studio.ed.edit((d: any) => d.set(['floors', 0, 'walls', 1, 'openings'], [{ type: 'window', offset: 1, width: 1.2 }])));
+    await ready();
+    await frame();
+    shown = (await dims()).map(d => d.text);
+    for (const t of ['94 cm', '1.20 m', '1.74 m', 'clear 3.88 m', 'centre 4.00 m']) assert(shown.includes(t), t + ' in ' + JSON.stringify(shown));
+    noOverlap(await dims());
+    await page.screenshot({ path: join(tmpdir(), 'plan-dims.png') });
+    const scale = () => page.evaluate(() => { const e = document.querySelector<HTMLElement>('.scale-bar')!; return { text: e.textContent, w: e.querySelector<HTMLElement>('.bar')!.offsetWidth, hidden: e.hidden }; });
+    let bar = await scale();
+    assert(!bar.hidden && bar.w > 40 && bar.w < 250 && /m$/.test(bar.text!), JSON.stringify(bar));
+    const q = await pt(3, 2);
+    await page.mouse.move(q.x, q.y);
+    for (let i = 0; i < 4; i++) { await page.mouse.wheel(0, 600); await frame(); }
+    const small = await dims();
+    noOverlap(small);
+    assert(small.length < shown.length, 'some labels give way at a small scale');
+    bar = await scale();
+    assert(bar.w > 40 && bar.w < 250, JSON.stringify(bar));
+    await page.screenshot({ path: join(tmpdir(), 'plan-dims-small.png') });
+    await page.keyboard.press('f');
+    await frame();
+    const undo = await page.evaluate(() => (window as any).studio.ed.history.undoStack.length);
+    await page.keyboard.press('t');
+    for (const [x, y] of [[1, 1], [4, 1], [4, 3]]) await click(x, y);
+    await page.keyboard.press('Enter');
+    const measured = await page.evaluate(() => (window as any).studio.tools.measure.measured);
+    assert.equal(measured.total, 5);
+    assert.match(await page.locator('.label', { hasText: 'total' }).innerText(), /total 5\.000 m · 2 parts/);
+    assert.equal(await page.evaluate(() => (window as any).studio.ed.history.undoStack.length), undo, 'measuring is not an edit');
+    await page.keyboard.press('Escape');
+    assert.equal(await page.evaluate(() => (window as any).studio.tools.measure.measured.points.length), 0);
+    await page.click('#undo');
+    await ready();
+    assert.equal(await file(), initial);
+    assert.deepEqual(errors, []);
+    console.log('Plan dimensions passed');
+  } finally { await context.close(); }
+}
+
+
+// G06: plan and orbit keep their own framing; floors far apart return to the same focus; fit
+// floor and fit selection work in portrait and wide windows.
+async function cameraState(browser: import('playwright-core').Browser, errors: string[]): Promise<void> {
+  for (const [width, height] of [[600, 1000], [1800, 600]]) {
+    const context = await browser.newContext({ viewport: { width, height } });
+    const page = await context.newPage();
+    page.on('pageerror', e => errors.push(e.message));
+    try {
+      await page.goto(server.url + '?example=workshop&view=plan');
+      const ready = () => page.waitForFunction(() => (window as any).studio.ed.ready);
+      await ready();
+      const frame = () => page.evaluate(() => new Promise<void>(r => requestAnimationFrame(() => requestAnimationFrame(() => r()))));
+      // The upper floor far above: 40 m.
+      await page.evaluate(() => (window as any).studio.ed.edit((d: any) => { d.set(['floors', 1, 'z'], 40); d.set(['floors', 1, 'walls'], [{ from: [20, 20], to: [34, 20] }]); }));
+      await ready();
+      const cam = () => page.evaluate(() => { const { vp } = (window as any).studio; return [...vp.camera.position.toArray(), ...vp.controls.target.toArray(), vp.camera.zoom].map((v: number) => +v.toFixed(4)); });
+      const onScreen = (pts: number[][]) => page.evaluate((pts) => {
+        const { vp } = (window as any).studio;
+        return pts.map(p => vp.toScreen(p)).map(([x, y]: number[]) => [x / vp.el.clientWidth, y / vp.el.clientHeight]);
+      }, pts);
+      const fits = async (pts: number[][], what: string, least = 0.4) => {
+        const s = await onScreen(pts);
+        for (const [u, v] of s) assert(u > -0.001 && u < 1.001 && v > -0.001 && v < 1.001, what + ' inside ' + JSON.stringify(s));
+        const span = Math.max(Math.max(...s.map(p => p[0])) - Math.min(...s.map(p => p[0])), Math.max(...s.map(p => p[1])) - Math.min(...s.map(p => p[1])));
+        assert(span > least, what + ' fills the view ' + span.toFixed(2));
+      };
+      const corners = [[0, 0, 0], [6, 0, 0], [6, 4, 0], [0, 4, 0]];
+      for (const view of ['2', '3']) {
+        await page.keyboard.press(view);
+        await page.keyboard.press('f');
+        await frame();
+        await fits(view === '3' ? [...corners, ...corners.map(([x, y]) => [x, y, 1.2])] : corners, 'fit floor ' + view + ' ' + width);
+      }
+      // Fit selection: the east wall.
+      await page.keyboard.press('2');
+      await page.evaluate(() => { const { ed } = (window as any).studio; ed.select(ed.selectionFrom({ src: 'main.walls[1]' })); });
+      await page.keyboard.press('Shift+F');
+      await frame();
+      await fits([[6, 0, 0], [6, 4, 0]], 'fit selection plan ' + width, 0.7);
+      await page.keyboard.press('3');
+      await page.keyboard.press('Shift+F');
+      await frame();
+      await fits([[6, 0, 0], [6, 4, 0], [6, 0, 2], [6, 4, 2]], 'fit selection 3D ' + width, 0.5);
+      // Separate framing: zoom the plan, orbit the 3D view, each comes back.
+      await page.keyboard.press('2');
+      await page.mouse.move(width / 3, height / 2);
+      await page.mouse.wheel(0, -300);
+      await frame();
+      const plan = await cam();
+      await page.keyboard.press('3');
+      await page.mouse.move(width / 4, height / 2);
+      await page.mouse.down();
+      await page.mouse.move(width / 4 + 80, height / 2 + 20, { steps: 4 });
+      await page.mouse.up();
+      const orbit = await cam();
+      await page.keyboard.press('2');
+      assert.deepEqual(await cam(), plan, 'plan framing kept');
+      await page.keyboard.press('3');
+      assert.deepEqual(await cam(), orbit, 'orbit framing kept');
+      // Up 40 m and back: the same focus, in both views.
+      for (const view of ['3', '2']) {
+        await page.keyboard.press(view);
+        const before = await cam();
+        await page.keyboard.press('PageUp');
+        const up = await cam();
+        assert(Math.abs(up[4] - before[4] - 40) < 1e-3, 'focus rises with the floor ' + JSON.stringify([before, up]));
+        await page.keyboard.press(view === '3' ? '2' : '3');
+        await page.keyboard.press(view);
+        await page.keyboard.press('PageDown');
+        assert.deepEqual(await cam(), before, 'same focus after the round trip ' + view);
+      }
+      assert.deepEqual(errors, []);
+    } catch (e) {
+      await page.screenshot({ path: join(tmpdir(), `camera-${width}.png`) });
+      throw e;
+    } finally { await context.close(); }
+  }
+  console.log('Camera state passed');
+}
+
+
+// Tasks #7/#18: looking at a floor with its context, the floors below show their walls whole.
+async function lowerFloors(browser: import('playwright-core').Browser, errors: string[]): Promise<void> {
+  const context = await browser.newContext({ viewport: { width: 1280, height: 800 } });
+  const page = await context.newPage();
+  page.on('pageerror', e => errors.push(e.message));
+  try {
+    await page.goto(server.url + '?example=workshop&view=floor');
+    await page.waitForFunction(() => (window as any).studio.ed.ready);
+    const upper = () => page.evaluate(() => {
+      const { vp } = (window as any).studio;
+      const shown = (o: any) => { for (; o; o = o.parent) if (!o.visible) return false; return true; };
+      const parts = vp.objectsWhere((x: any) => x.upper && !x.ceiling && x.floor === undefined);
+      const main = parts.filter((o: any) => { for (let p = o; p; p = p.parent) if (p.userData.floor !== undefined) return p.userData.floor === 'main'; return false; });
+      return { all: main.length, shown: main.filter(shown).length };
+    });
+    const own = await upper();
+    assert(own.all > 0 && own.shown === 0, 'the floor looked at is cut ' + JSON.stringify(own));
+    await page.click('#site');
+    await page.keyboard.press('PageUp');
+    const below = await upper();
+    assert.equal(below.shown, below.all, 'the floor below is whole');
+    assert.deepEqual(errors, []);
+    console.log('Lower floors passed');
+  } finally { await context.close(); }
+}
+
 const server = serveEditor(() => new Map([['workshop', join(import.meta.dir, '../fixtures/editor')]]));
 const errors: string[] = [];
 const browser = await chromium.launch({
@@ -189,8 +463,7 @@ try {
     page.on('console', m => { if (m.type() === 'error' && !m.text().startsWith('Failed to load resource')) errors.push(m.text()); });
     page.on('response', r => {
       const path = new URL(r.url()).pathname;
-      // The development task panel probes /api/tasks; outside development it is expected to be absent.
-      if (r.status() >= 400 && !path.startsWith('/api/tasks')) errors.push(r.status() + ' ' + path);
+      if (r.status() >= 400) errors.push(r.status() + ' ' + path);
     });
     try {
       await page.goto(server.url + '?example=workshop&view=plan&tool=move');
@@ -440,7 +713,7 @@ try {
       }
       assert.deepEqual(errors, []);
       console.log('Editor interactions passed at DPR', scale);
-      if (scale === 1) { await touch(browser, errors); await recovery(browser, errors); }
+      if (scale === 1) { await touch(browser, errors); await recovery(browser, errors); await planPicking(browser, errors); await planDims(browser, errors); await cameraState(browser, errors); await lowerFloors(browser, errors); }
     } catch (e) {
       const path = join(tmpdir(), 'editor-failure-' + process.pid + '.png');
       await page.screenshot({path});

@@ -1,7 +1,7 @@
 ---
 id: 7
 title: "Editor: floor view shows floors below cut instead of only their shell"
-status: taken
+status: done
 labels:
   - agent-ready
   - bug
@@ -17,3 +17,5 @@ The HA card shows only the shell of lower floors (or the floor below whole). Mat
 ## Log
 
 - 2026-12-20T22:08:44.076Z claude: taken
+- 2026-12-21T02:17:18.922Z claude: status: done
+- 2026-12-21T02:17:18.922Z claude: viewport.ts updateVisibility: floors below the one looked at now stand with whole walls (upper parts shown, ceilings hidden), as on the HA card; the floor looked at stays cut. Browser check lowerFloors() in test/browser/editor.ts. Uncommitted; lead commits.

@@ -9,6 +9,7 @@ import * as THREE from 'three';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import { MaterialCache, dispose, floorOf, pickInfo, toThree } from './three-scene.ts';
 import type { WireNode, WireRoot } from './wire.ts';
+import type { PlanLayer } from './plan-pick.ts';
 
 export type ViewMode = 'floor' | 'plan' | 'outside';
 const HOUSE_ROLES = new Set(['walls', 'wall_upper', 'floor', 'stairs']);
@@ -37,9 +38,17 @@ export class Viewport {
     this.requestRender();
   }
 
-  planHit(ev: {clientX: number; clientY: number}) {
-    // The transparent canvas owns gestures. Query the vector layers beneath it in paint order.
-    return document.elementsFromPoint(ev.clientX, ev.clientY).find(el => this.paper.contains(el) && el !== this.paper);
+  /** Plan layers hidden by the user: not drawn, never picked. */
+  readonly hiddenLayers = new Set<PlanLayer>();
+  /** The layer picked first: the user's choice, else the tool's (autoLayer). */
+  activeLayer: PlanLayer | null = null;
+  autoLayer: PlanLayer | null = null;
+  get pickLayer(): PlanLayer | null { return this.activeLayer ?? this.autoLayer; }
+
+  setLayerVisible(layer: PlanLayer, on: boolean): void {
+    if (on) this.hiddenLayers.delete(layer); else this.hiddenLayers.add(layer);
+    this.el.classList.toggle('hide-' + layer, !on);
+    this.requestRender();
   }
 
   moveSymbol(uid: string, dx: number, dy: number): void {
@@ -274,7 +283,7 @@ export class Viewport {
 
   /** What shows, as the Home Assistant card shows it. The builder has split the walls at the cut:
    *  the parts above it (extras upper) are hidden in the floor views and shown with whole walls; the
-   *  floors above the one looked at are hidden; a floor's exterior (roofs, gables) and the outer
+   *  floors below the one looked at stand whole (no ceilings); the floors above it are hidden; a floor's exterior (roofs, gables) and the outer
    *  walls' upper parts (shell) show only from outside, where outer doors stand at full height (stretch). */
   updateVisibility(): void {
     const outside = this.mode === 'outside';
@@ -286,7 +295,8 @@ export class Viewport {
       const i = fid !== undefined ? index.get(String(fid)) ?? -1 : -1;
       const own = i === this.floor;
       root.visible = isolated ? own : outside || i <= this.floor;
-      const whole = this.mode === 'floor' && this.wholeWalls && own;
+      // The floor looked at is cut (unless whole walls); the floors below it stand whole, as on the card.
+      const whole = own ? this.mode === 'floor' && this.wholeWalls : !outside && i >= 0 && i < this.floor;
       const walk = (o: THREE.Object3D, ext: boolean) => {
         const x = o.userData;
         if (x.exterior !== undefined) {
@@ -351,8 +361,17 @@ export class Viewport {
     this.root.add(this.grid);
   }
 
-  /** The bounding box of the house (its walls and floors, not the garden, roofs or things outside), in house coordinates. */
-  modelBox(): THREE.Box3 {
+  /** The bounding box of the house (its walls and floors, not the garden, roofs or things outside), in house coordinates.
+   *  floorOnly: the floor looked at (the whole house when that floor has nothing built yet). */
+  modelBox(floorOnly = false): THREE.Box3 {
+    if (floorOnly) {
+      const box = this.boxOf(String(this.floors[this.floor]?.id ?? ''));
+      if (!box.isEmpty()) return box;
+    }
+    return this.boxOf(null);
+  }
+
+  private boxOf(floor: string | null): THREE.Box3 {
     const box = new THREE.Box3();
     this.root.updateMatrixWorld(true);
     const inv = new THREE.Matrix4().copy(this.root.matrixWorld).invert();
@@ -361,14 +380,14 @@ export class Viewport {
       box.union(m.geometry.boundingBox!.clone().applyMatrix4(m.matrixWorld).applyMatrix4(inv));
     };
     const meshes: THREE.Mesh[] = [];
-    for (const r of this.model.children) if (r.userData.floor !== undefined) r.traverse((o) => { if ((o as THREE.Mesh).isMesh) meshes.push(o as THREE.Mesh); });
+    for (const r of this.model.children) if (r.userData.floor !== undefined && (floor === null || String(r.userData.floor) === floor)) r.traverse((o) => { if ((o as THREE.Mesh).isMesh) meshes.push(o as THREE.Mesh); });
     for (const m of meshes) if (HOUSE_ROLES.has(String(m.userData.role)) || m.userData.room !== undefined) add(m);
     if (box.isEmpty()) for (const m of meshes) if (m.userData.role !== 'ground' && m.userData.role !== 'ground_item') add(m);
-    if (box.isEmpty()) box.set(new THREE.Vector3(-5, -5, 0), new THREE.Vector3(5, 5, 3));
+    if (box.isEmpty() && floor === null) box.set(new THREE.Vector3(-5, -5, 0), new THREE.Vector3(5, 5, 3));
     return box;
   }
 
-  /** Tight framing for a requested visible item, with a little surrounding context. */
+  /** Tight framing for a requested visible item, with a little surrounding context (preview --focus). */
   focusItem(uid: string): boolean {
     const box = new THREE.Box3();
     this.root.updateMatrixWorld(true);
@@ -380,9 +399,9 @@ export class Viewport {
     return true;
   }
 
-  /** Look at the whole house. */
+  /** Fit a box (house coordinates), else the floor looked at (the whole house from outside). */
   frame(focus?: THREE.Box3): void {
-    const b = focus ?? this.modelBox();
+    const b = focus ?? this.modelBox(this.mode !== 'outside');
     const c = b.getCenter(new THREE.Vector3());
     const size = b.getSize(new THREE.Vector3());
     const r = Math.max(size.x, size.y, 4);
@@ -390,7 +409,7 @@ export class Viewport {
     this.controls.target.copy(target);
     if (this.mode === 'plan') {
       const w = this.el.clientWidth || 1, h = this.el.clientHeight || 1;
-      const half = Math.max(size.y / 2, ((size.x / 2) * h) / w) * 1.22 + 1;
+      const half = focus ? Math.max(size.y / 2, ((size.x / 2) * h) / w) * 1.1 + 0.15 : Math.max(size.y / 2, ((size.x / 2) * h) / w) * 1.22 + 1;
       this.ortho.top = half; this.ortho.bottom = -half;
       this.ortho.zoom = 1;
       this.fitOrtho();
@@ -449,7 +468,7 @@ export class Viewport {
       if (!visible(h.object)) continue;
       const info = pickInfo(h.object);
       if (!info) continue;
-      if (this.drafting && (info.extras.role === 'lamp' || (info.extras.uid && this.el.classList.contains('hide-items')))) continue;
+      if (this.drafting && (info.extras.role === 'lamp' || (info.extras.uid && this.hiddenLayers.has('items')))) continue;
       if (this.mode !== 'outside' && info.extras.role !== 'ground_item' && floorOf(info.obj) !== fid) continue;
       if (filter && !filter(info.extras)) continue;
       return { ...info, point: [h.point.x, -h.point.z, h.point.y] };

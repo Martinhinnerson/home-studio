@@ -200,7 +200,7 @@ export class WallTool extends Tool {
   }
 
   down(ev: PointerEvent): boolean {
-    if (this.chain.length) return false;
+    if (this.chain.length || (this.vp.drafting && this.vp.hiddenLayers.has('walls'))) return false;
     const p = this.vp.floorPoint(ev);
     if (!p) return false;
     const tol = this.tol();
@@ -298,6 +298,13 @@ export class WallTool extends Tool {
 
 /** The wall under the pointer and how far along it (t, metres from `from`). */
 function wallHit(ed: Editor, ev: PointerEvent | MouseEvent, walls: WallLine[]): { wall: WallLine; t: number } | null {
+  if (ed.vp.drafting) {
+    // The plan's own geometry: an opening counts as its host wall; hidden walls can't be hit.
+    if (ed.vp.hiddenLayers.has('walls')) return null;
+    const h = ed.planPick(ev, { only: ['walls', 'openings'], active: null });
+    const own = h && walls.find((x) => x.src === (h.wall ?? h.src));
+    return own && h.t !== undefined ? { wall: own, t: h.t } : null;
+  }
   // the walls' objects hold every wall of the floor: the wall is the one where the pointer hit them
   const hit = ed.ready && ed.vp.pick(ev, (x) => !!x.wallPart && x.role !== 'window');
   if (hit) {
@@ -582,6 +589,7 @@ export class PaintTool extends Tool {
 
   click(ev: PointerEvent): void {
     if (!this.ed.ready) return;
+    if (this.vp.drafting) return this.planClick(ev);
     const hit = this.vp.pick(ev);
     if (!hit) return;
     const doc = this.ed.doc!;
@@ -608,6 +616,33 @@ export class PaintTool extends Tool {
     }
   }
 
+  /** In the vector plan: a wall face (the side of the wall the pointer is on, near misses
+   *  included; an opening paints its host wall), a room's floor or an item. */
+  private planClick(ev: PointerEvent): void {
+    const doc = this.ed.doc!;
+    const h = this.ed.planPick(ev, { hidden: ['openings'] });
+    if (!h) return;
+    if (h.layer === 'walls' && h.src) {
+      const w = this.walls.find((x) => x.src === h.src);
+      if (!w) return;
+      const side = faceSide(h.p, w);
+      const raw = doc.get(doc.pathOf(w.src)) as any;
+      if (ev.altKey) return this.take(raw?.finish?.[side] ?? raw?.material ?? 'wall');
+      this.ed.edit((d) => setFinish(d, w.src, side, this.material));
+      this.ed.select(this.ed.selectionFrom({ src: w.src }));
+      this.ed.toast(`${w.src}: finish ${side} = ${this.material}`);
+      return;
+    }
+    const sel = this.ed.selectionFromPlan(h);
+    if (sel?.kind === 'room' && sel.src) {
+      if (ev.altKey) return this.take(String((doc.get(sel.path) as any)?.floor ?? 'wood_floor'));
+      this.ed.edit((d) => setRoomFloor(d, sel.src!, this.material));
+    } else if (sel?.kind === 'item' && sel.uid) {
+      if (ev.altKey) return this.take(String((doc.get(sel.path) as any)?.material ?? ''));
+      this.ed.edit((d) => setItemMaterial(d, sel.uid!, this.material));
+    }
+  }
+
   private take(m: string): void {
     if (!m) return;
     this.material = m;
@@ -620,31 +655,70 @@ export class PaintTool extends Tool {
 
 export class MeasureTool extends Tool {
   readonly name = 'measure';
-  readonly hint = 'Click two points to measure the distance between them (snaps to wall ends, faces and the grid).';
-  private a: P | null = null;
-  private b: P | null = null;
+  readonly hint = 'Click points to measure a chain of distances and its total (snaps to wall ends, faces and the grid). Double-click or Enter ends, Escape clears. Never changes the house.';
+  private pts: P[] = [];
+  private done = false;
 
   hover(ev: PointerEvent): void {
     const s = this.snap(ev);
     this.showSnap(s);
-    if (s && this.a && !this.b) this.show(this.a, s.p);
+    if (s && this.pts.length && !this.done) this.show([...this.pts, s.p]);
   }
 
-  private show(a: P, b: P): void {
-    this.ed.overlay.set('tool-measure', polyline([this.at3(a, 0.05), this.at3(b, 0.05)], ACCENT));
-    const dx = Math.abs(b[0] - a[0]), dy = Math.abs(b[1] - a[1]);
-    this.ed.overlay.label('tool-measure', `${dist(a, b).toFixed(3)} m  (Δx ${dx.toFixed(2)}, Δy ${dy.toFixed(2)})`, this.at3([(a[0] + b[0]) / 2, (a[1] + b[1]) / 2], 0.05));
+  private clear(): void {
+    this.pts = [];
+    this.done = false;
+    this.ed.overlay.set('tool-measure', null);
+    this.ed.overlay.clearLabels('tool-measure');
+  }
+
+  private show(pts: P[]): void {
+    this.ed.overlay.set('tool-measure', polyline(pts.map(p => this.at3(p, 0.05)), ACCENT));
+    this.ed.overlay.clearLabels('tool-measure');
+    let total = 0;
+    for (let i = 1; i < pts.length; i++) {
+      const a = pts[i - 1], b = pts[i], d = dist(a, b);
+      total += d;
+      if (pts.length > 2) this.ed.overlay.label('tool-measure-' + i, d.toFixed(3) + ' m', this.at3([(a[0] + b[0]) / 2, (a[1] + b[1]) / 2], 0.05),
+        { className: 'dim', span: [this.at3(a, 0.05), this.at3(b, 0.05)] });
+    }
+    if (pts.length < 2) return;
+    const a = pts[pts.length - 2], b = pts[pts.length - 1];
+    const text = pts.length > 2 ? `total ${total.toFixed(3)} m · ${pts.length - 1} parts`
+      : `${total.toFixed(3)} m  (Δx ${Math.abs(b[0] - a[0]).toFixed(2)}, Δy ${Math.abs(b[1] - a[1]).toFixed(2)})`;
+    this.ed.overlay.label('tool-measure', text, this.at3(pts.length > 2 ? b : [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2], 0.05));
+  }
+
+  /** The measured points and total (for checks; nothing of it is stored in the house). */
+  get measured(): { points: P[]; total: number } {
+    let total = 0;
+    for (let i = 1; i < this.pts.length; i++) total += dist(this.pts[i - 1], this.pts[i]);
+    return { points: this.pts.map(p => [p[0], p[1]] as P), total };
   }
 
   click(ev: PointerEvent): void {
     const s = this.snap(ev);
     if (!s) return;
-    if (!this.a || this.b) { this.a = s.p; this.b = null; this.ed.overlay.set('tool-measure', null); this.ed.overlay.label('tool-measure', null); return; }
-    this.b = s.p;
-    this.show(this.a, this.b);
+    if (this.done) this.clear();
+    if (this.pts.length && dist(this.pts[this.pts.length - 1], s.p) < 1e-4) return;
+    this.pts.push(s.p);
+    this.show(this.pts);
   }
 
-  deactivate(): void { this.a = this.b = null; super.deactivate(); }
+  dblclick(): void { if (this.pts.length > 1) { this.done = true; this.show(this.pts); } }
+
+  key(e: KeyboardEvent): boolean {
+    if (e.key === 'Enter' && this.pts.length > 1 && !this.done) { this.dblclick(); return true; }
+    if (e.key === 'Escape' && this.pts.length) { this.clear(); return true; }
+    if (e.key === 'Backspace' && this.pts.length && !this.done) {
+      this.pts.pop();
+      if (this.pts.length) this.show(this.pts); else this.clear();
+      return true;
+    }
+    return false;
+  }
+
+  deactivate(): void { this.pts = []; this.done = false; super.deactivate(); }
 }
 
 export function makeTools(ed: Editor): Record<string, Tool> {

@@ -10,6 +10,7 @@ import { History } from './history.ts';
 import { ModelBuilder } from './model.ts';
 import { ACCENT, Overlay, outlineOf, prismEdges, wallPoly } from './overlay.ts';
 import { project, wallUnder, type WallLine } from './snap.ts';
+import { planPick, planScene, type PlanHit, type PlanPickOptions } from './plan-pick.ts';
 import type { Viewport } from './viewport.ts';
 
 export type SelKind = 'wall' | 'opening' | 'room' | 'item' | 'stair' | 'roof' | 'entry';
@@ -408,20 +409,29 @@ export class Editor {
     this.overlay.set('selection', null);
   }
 
+  /** The plan shape under the pointer, from the plan geometry (screen tolerance, visible layers,
+   *  the active layer first). Null outside the vector plan. */
+  planPick(ev: { clientX: number; clientY: number }, opts: Partial<PlanPickOptions> = {}): (PlanHit & { p: [number, number] }) | null {
+    if (!this.vp.drafting || !this.house || !this.doc) return null;
+    const p = this.vp.floorPoint(ev);
+    if (!p) return null;
+    const scene = planScene(this.raw, this.house.floors[this.floorIndex] ?? null, this.floorIndex);
+    const hidden = new Set([...this.vp.hiddenLayers, ...(opts.hidden ?? [])]);
+    const hit = planPick(scene, p, { tol: 6 * this.vp.metresPerPixel(), active: this.vp.pickLayer, ...opts, hidden });
+    return hit ? { ...hit, p } : null;
+  }
+
+  /** What a plan pick points at in the house file. */
+  selectionFromPlan(h: PlanHit | null): Selection | null {
+    if (!h || !this.doc) return null;
+    if (h.layer === 'openings') return this.openingSel(h.wall!, h.index!);
+    return this.selectionFrom(h.uid ? { uid: h.uid } : { src: h.src });
+  }
+
   /** The selection from a pointer event over the viewport. */
-  pickSelection(ev: { clientX: number; clientY: number }): Selection | null {
+  pickSelection(ev: { clientX: number; clientY: number }, opts: Partial<PlanPickOptions> = {}): Selection | null {
     if (!this.ready) return null;
-    if (this.vp.drafting) {
-      const hit = this.vp.planHit(ev);
-      const symbol = hit?.closest<SVGElement>('[data-uid],[data-src]');
-      if (symbol) return this.selectionFrom({ ...symbol.dataset });
-      const room = hit?.getAttribute('data-room-index');
-      if (room != null) {
-        const src = this.house?.floors[this.floorIndex]?.rooms[Number(room)]?.src;
-        if (src) return this.selectionFrom({ src });
-      }
-      if (!hit) return null;
-    }
+    if (this.vp.drafting) return this.selectionFromPlan(this.planPick(ev, opts));
     const hit = this.vp.pick(ev);
     if (!hit) return null;
     return this.selectionFrom(hit.extras, hit.point);

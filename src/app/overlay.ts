@@ -9,7 +9,7 @@ export const DRAW = '#1769e0';
 
 export class Overlay {
   private layers = new Map<string, THREE.Object3D>();
-  private labels = new Map<string, { el: HTMLDivElement; at: [number, number, number] }>();
+  private labels = new Map<string, { el: HTMLDivElement; at: [number, number, number]; span?: [P3, P3] }>();
   private labelBox: HTMLDivElement;
 
   constructor(private vp: Viewport) {
@@ -40,7 +40,9 @@ export class Overlay {
     this.vp.requestRender();
   }
 
-  label(name: string, text: string | null, at?: [number, number, number]): void {
+  /** A text tag at a house point. A dimension tag (className 'dim') is centred on its point and,
+   *  given the span it measures, hidden when it doesn't fit along it or would cover an earlier tag. */
+  label(name: string, text: string | null, at?: [number, number, number], opts: { className?: string; span?: [P3, P3] } = {}): void {
     let l = this.labels.get(name);
     if (!text || !at) {
       if (l) { l.el.remove(); this.labels.delete(name); }
@@ -49,13 +51,14 @@ export class Overlay {
     }
     if (!l) {
       const el = document.createElement('div');
-      el.className = name.startsWith('room:') ? 'label room-tag' : 'label';
       this.labelBox.appendChild(el);
       l = { el, at };
       this.labels.set(name, l);
     }
+    l.el.className = name.startsWith('room:') ? 'label room-tag' : 'label' + (opts.className ? ' ' + opts.className : '');
     l.el.textContent = text;
     l.at = at;
+    l.span = opts.span;
     this.vp.requestRender();
   }
 
@@ -64,19 +67,46 @@ export class Overlay {
     for (const k of [...this.labels.keys()]) if (k.startsWith('tool')) this.label(k, null);
   }
 
+  clearLabels(prefix: string): void {
+    for (const k of [...this.labels.keys()]) if (k.startsWith(prefix)) this.label(k, null);
+  }
+
   clearRoomLabels(): void {
     for (const k of [...this.labels.keys()]) if (k.startsWith('room:')) this.label(k, null);
   }
 
   private placeLabels(): void {
-    const placed: {x: number; y: number; w: number}[] = [];
-    for (const { el, at } of this.labels.values()) {
+    const placed: {x: number; y: number; w: number; h: number}[] = [];
+    const dims: {x: number; y: number; w: number; h: number}[] = [];
+    const W = this.vp.el.clientWidth, H = this.vp.el.clientHeight;
+    const hits = (list: typeof dims, x: number, y: number, w: number, h: number, gap: number) =>
+      list.some(p => Math.abs(x - p.x) < (w + p.w) / 2 + gap && Math.abs(y - p.y) < (h + p.h) / 2 + gap);
+    // Dimensions first (they describe the selection), then room tags around them.
+    const all = [...this.labels.values()];
+    for (const { el, at, span } of all) {
+      if (!el.classList.contains('dim')) continue;
+      const [x, y] = this.vp.toScreen(at);
+      const w = el.offsetWidth, h = el.offsetHeight;
+      let fits = x > -w && x < W + w && y > -h && y < H + h;
+      if (fits && span) {
+        // The tag's extent along the segment must fit inside it.
+        const [a, b] = span.map(p => this.vp.toScreen(p));
+        const len = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1e-9;
+        fits = len >= (Math.abs(b[0] - a[0]) * w + Math.abs(b[1] - a[1]) * h) / len + 6;
+      }
+      if (fits) fits = !hits(dims, x, y, w, h, 2);
+      el.style.visibility = fits ? 'visible' : 'hidden';
+      if (fits) dims.push({ x, y, w, h });
+      el.style.transform = `translate(${x}px, ${y}px) translate(-50%, -50%)`;
+    }
+    for (const { el, at } of all) {
+      if (el.classList.contains('dim')) continue;
       const [x, y] = this.vp.toScreen(at);
       if (el.classList.contains('room-tag')) {
-        const w = el.offsetWidth;
-        const overlaps = placed.some(p => Math.abs(x - p.x) < (w + p.w) / 2 + 4 && Math.abs(y - p.y) < 46);
+        const w = el.offsetWidth, h = el.offsetHeight || 40;
+        const overlaps = hits(placed, x, y, w, 40, 4) || hits(dims, x, y, w, h, 2);
         el.style.visibility = overlaps ? 'hidden' : 'visible';
-        if (!overlaps) placed.push({ x, y, w });
+        if (!overlaps) placed.push({ x, y, w, h: 40 });
         el.style.transform = `translate(${x}px, ${y}px) translate(-50%, -50%)`;
         continue;
       }
@@ -84,6 +114,8 @@ export class Overlay {
     }
   }
 }
+
+type P3 = [number, number, number];
 
 const lineMat = (color: string, opacity = 1) => new THREE.LineBasicMaterial({ color, depthTest: false, transparent: true, opacity });
 

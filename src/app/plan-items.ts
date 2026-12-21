@@ -43,10 +43,11 @@ function symbol(type: string, w: number, d: number) {
   }
 }
 
-function furniture(it: Item) {
+/** An item's plan footprint: centre, width, depth and rotation (degrees, counter-clockwise). */
+export function itemFootprint(it: Item): { x: number; y: number; w: number; d: number; rot: number } | null {
   const entry = CATALOGUE.find(e => e.type === it.type);
   const r = !it.at && it.rect;
-  if (!r && !it.at) return '';
+  if (!r && !it.at) return null;
   const [x,y] = r ? [(r[0]+r[2])/2,(r[1]+r[3])/2] : it.at!;
   let w = r ? Math.abs(r[2]-r[0]) : Number(it.size?.[0] ?? entry?.size[0]);
   let d = r ? Math.abs(r[3]-r[1]) : Number(it.size?.[1] ?? entry?.size[1]);
@@ -54,7 +55,15 @@ function furniture(it: Item) {
   if (it.type === 'plant' && !it.size) w = d = Number(it.r ?? .16)*2.4;
   if (it.type === 'round_table') d = w;
   const rot = Number(it.rot ?? 0);
-  if (![w,d,x,y,rot].every(Number.isFinite) || w <= 0 || d <= 0) return '';
+  if (![w,d,x,y,rot].every(Number.isFinite) || w <= 0 || d <= 0) return null;
+  return { x, y, w, d, rot };
+}
+
+function furniture(it: Item) {
+  const entry = CATALOGUE.find(e => e.type === it.type);
+  const f = itemFootprint(it);
+  if (!f) return '';
+  const { x, y, w, d, rot } = f;
   const proxy = it.model || !entry ? ' data-proxy="true" stroke-dasharray=".055 .035"' : '';
   return `<g data-uid="${attr(it.uid)}" transform="translate(${x} ${y}) rotate(${rot})"${proxy}>` +
     `<g transform="translate(${-w/2} ${-d/2})">${symbol(it.type,w,d)}</g></g>`;
