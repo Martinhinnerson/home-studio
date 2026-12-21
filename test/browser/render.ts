@@ -116,9 +116,15 @@ async function example(browser: Browser, url: string, house: string, errors: str
       ed.drafts.update = (...a: unknown[]) => { w.autosaves++; return update(...a); };
     });
 
+    const show = await page.locator('#show').boundingBox();
+    const renderButton = await page.locator('#render-button').boundingBox();
+    assert(show && renderButton);
+    assert(show.x >= renderButton.x + renderButton.width ||
+      show.y >= renderButton.y + renderButton.height, 'Show does not overlap Render at 1400px');
     const net = watchNetwork(page, new URL(url).origin);
     await page.click('#render-button');
     await waitShown(page);
+    assert(await page.locator('#panel').isHidden(), 'Properties is hidden in Render');
     const r0 = await page.evaluate(() => { const r = (window as any).studio.render; return { shown: r.shown, kind: r.kind, history: r.history }; });
     console.log(`${house}: Render shows build ${r0.shown} (${r0.kind} viewer)`);
     await page.screenshot({ path: join(shots, `${house}-render.png`) });
@@ -157,6 +163,7 @@ async function example(browser: Browser, url: string, house: string, errors: str
 
     // leave: the editor exactly as it was, the viewer gone
     await page.click('#render-button');
+    assert(await page.locator('#panel').isVisible(), 'Properties returns to the editor');
     const after = await session(page);
     assert.deepEqual(after, before, `${house}: leaving Render restores selection, floor, camera, dirty state and undo`);
     assert.equal(await page.locator('#render-stage').count(), 0);

@@ -138,6 +138,9 @@ try {
   await lookFromAbove(page);
   await page.click('[data-source=live]');
   await waitStatus(page, 'live');
+  const address = page.locator('.render-address');
+  assert.equal(await address.getAttribute('title'), fake.url);
+  assert.equal(await address.evaluate(el => getComputedStyle(el).whiteSpace), 'nowrap');
   await waitViewerState(page, 'light.living_room_ceiling', 'on');
   assert.equal(await page.isVisible('[data-sim=time]'), false, 'the simulated controls are hidden in Live');
   for (const [id, s] of [['light.kitchen_spots', 'off'], ['binary_sensor.front_door', 'off'], ['binary_sensor.hall_motion', 'on'],
