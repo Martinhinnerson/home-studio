@@ -1,0 +1,83 @@
+# Testing
+
+How the checks run, how long they take, and what keeps them from hanging.
+
+## Commands
+
+| Command | What it does |
+| --- | --- |
+| `bun run typecheck` | tsc, about 1 s |
+| `bun test` | the unit tests, `--parallel=4`, about 6 s |
+| `bun run test:browser` | the smoke suites plus editor and bugs, side by side |
+| `bun run test:browser:all` | every browser suite (`bun tools/browser.ts name ...` for some; `--keep-going` to see every failure) |
+| `bun run test:<suite>` | one suite alone: `bun test/browser/<suite>.ts` |
+| `bun run checkpoint -m "..." [--browser[=all]] <paths>` | tests exactly those paths in an isolated copy, commits if they pass |
+| `bun run checkpoint --dry --browser[=all] [--as a,b] <paths>` | the same without committing; `--as` picks the suites as if only those paths had changed |
+
+Browser suites need installed Chrome or `CHROME_PATH`.
+
+## Checkpoint
+
+* Typecheck, unit tests and the browser suites run **at the same time** in the isolated copy (`CHECKPOINT_JOBS`, default 5 at once, slowest first). The first failure stops the rest.
+* `--browser` runs the **smoke suites** (keyboard-overlays, room-perimeter, inspector-edits, static; about 2 s each) plus the suites whose paths match a changed file. The table is `tools/browser-suites.ts`: one row per suite with its path globs. Add a row when you add a `test/browser/<name>.ts`. A change to `test/browser/guard.ts`, `build.ts`, `tools/browser-suites.ts` or `package.json` selects everything. `--browser=all` runs every suite.
+* Each check has a **time limit** (150 s, typecheck 180 s, unit tests 240 s, viewer 300 s; `CHECKPOINT_LIMIT_S` overrides). A check over its limit gets SIGTERM, then SIGKILL after 5 s, and is reported as `TIMEOUT <name>`. The browser tests close Chrome on SIGTERM.
+* The app and the viewer are built **once** into the isolated copy (`HS_APP_DIR`, `HS_VIEWER_JS`) for the suites that serve them. Run alone, a test builds into its own temporary folder (`test/browser/build.ts`); nothing writes to the shared `out/app` or `out/viewer` any more.
+* Independence of the suites: every server listens on port 0, every temporary folder comes from `mkdtemp`, the fake Home Assistant has its own port and config folder. The screenshots some suites keep go to `out/*-shots` or the temp folder (fixed names, so two runs of the *same* suite at once overwrite each other's screenshots, nothing else).
+
+## Browser tests cannot hang (`test/browser/guard.ts`)
+
+Every browser test imports `chromium`, `serveEditor` and `track` from `./guard.ts` instead of playwright-core and the server. It adds:
+
+* an **overall deadline**, 120 s (`TEST_DEADLINE_MS`; `deadline(ms)` in a file that needs more);
+* a **step limit** on every page call (goto, evaluate, click, waitForFunction, screenshot, ...), 30 s (`STEP_TIMEOUT_MS`; `stepTimeout(ms)` for a slow file), and the same default timeout for locators;
+* on a timeout: `BROWSER TEST TIMEOUT: <file>: step hung: page.evaluate(...)` with the last eight page calls and their times, then Chrome and every `track()`ed server are closed and the exit code is 1. SIGINT, SIGTERM and SIGHUP close them too;
+* hot reload is off in the test servers: a late file event from the checkout reloaded the page in the middle of `bugs.ts` when suites started right after the copy.
+
+## The viewer.ts hang
+
+`test/browser/viewer.ts` did not hang on a deadlock. At `quality: 'high'` the viewer's first frame in Chrome's software WebGL (SwiftShader) takes 30 to 60 s, even for a 640x420 canvas (it is not pixel-bound: shadow maps, many lights, shader compiles), and the page is unresponsive meanwhile, so every `evaluate` that waited for a frame or a timer sat there. The 20-mount leak loop was one `evaluate` of 20 high-quality mounts, 45 s each: about 15 minutes with no output, and when other Chromes were busy it ended in "Target page, context or browser has been closed". Now:
+
+* the loop is one `evaluate` per mount (a slow one is named by the guard) and runs **5** mounts at **low** quality by default;
+* houses are checked at low quality by default;
+* `VIEWER_QUALITY=high` runs everything at high quality; `VIEWER_REPS=20` the long leak run (a few minutes: run it by hand);
+* the suite has its own limits: 60 s per step, 240 s overall, 300 s in checkpoint.
+
+Moved out of the default run (so not deleted): the high-quality first frame of both houses and the high-quality mount/dispose leak loop. Run `VIEWER_QUALITY=high bun test/browser/viewer.ts` when touching the viewer's quality paths. Worth a look by whoever owns `src/viewer/core.ts`: a 30 to 60 s first frame in software GL is slow, shader compile is the first suspect.
+
+## What else moved or changed
+
+* `bun test` runs with `--parallel=4 --timeout 30000` (the default 5 s timeout failed CLI tests when browsers shared the CPU). 17 s became 6 s. No file dominates (the slowest, `ha-live.test.ts`, takes 3.6 s).
+* `test:browser` no longer runs five suites one after another; `tools`, `site`, `ha`, `repeat-row`, `tasks`, `dimension`, `cutaway`, `materials`, `render`, `live`, `static`, `viewer` are in the suite table (`dimension`, `repeat-row` and `tasks` were in no script before).
+* Fixed sleeps replaced by waits on the condition: materials (two 500 ms), site (300 ms). Remaining `waitForTimeout`s are short settling pauses inside mouse gestures (`tools`, `tools-open`, `bugs`) and animation settles (`cutaway` 900 ms, `live`); they total under 6 s per run.
+* `render.ts` and `static.ts` built the app with `bun run build:app` into the shared `out/app`; two at once corrupted each other. They use `build.ts` now.
+
+## Timings
+
+Measured one at a time on an idle 8-core machine (before), then in one parallel run (after). "Before" is each script alone; the old `checkpoint --browser` summed typecheck, unit, `test:browser` (editor, inspector-edits, keyboard-overlays, room-perimeter, bugs), tools, site and ha: about 70 s idle, and several minutes when other agents' Chromes were running. The viewer never finished.
+
+| Check | Before, alone | After, in the parallel run |
+| --- | --- | --- |
+| typecheck | 0.4 s | 2.0 s |
+| `bun test` (1479 tests, 87 files) | 17.9 s | 22 s (in the busy run), 6 s alone |
+| editor (includes devices) | 15.7 s | 19.2 s |
+| inspector-edits | 1.4 s | 2.5 s |
+| keyboard-overlays | 1.1 s | 2.2 s |
+| room-perimeter | 1.0 s | 2.1 s |
+| bugs | 8.4 s | 14.1 s |
+| tools (includes tools-open, 7.1 s alone) | 17.7 s | 19.4 s |
+| site | 3.5 s | 5.7 s |
+| ha | 1.3 s | 2.3 s |
+| cutaway | 9.0 s | 10.9 s |
+| materials | 3.3 s | 5.0 s |
+| render | 20.7 s | 38.3 s |
+| live | 19.0 s | 20.9 s |
+| viewer | killed after 400 s | 103 s (low quality, 5 mounts) |
+| static | 1.0 s | 1.9 s |
+| tasks | 3.5 s | 5.6 s |
+| repeat-row | 1.8 s | 3.3 s |
+| dimension | not in any script | 2.7 s |
+| **everything, wall clock** | about 220 s + the viewer hang | **104 s** (`--browser=all`, the viewer is the long pole) |
+| **`checkpoint --browser src/app/tool-move.ts`** | about 70 s idle | **20 s** (smoke, editor, bugs, tools, repeat-row, typecheck, unit tests) |
+
+Per-suite times in the parallel run are longer than alone because five Chromes share the CPU; the wall clock is what counts.
+Slowest unit-test files: ha-live 3.6 s, ha-control 2.3 s, cli-query 1.5 s, cli-preview-plan 1.5 s, thumbs 1.3 s.

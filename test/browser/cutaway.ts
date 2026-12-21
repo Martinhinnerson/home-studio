@@ -3,8 +3,9 @@
 import { strict as assert } from 'node:assert';
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
-import { chromium } from 'playwright-core';
-import { houseFolders, serveEditor } from '../../src/app/server.ts';
+import { chromium } from './guard.ts';
+import { houseFolders } from '../../src/app/server.ts';
+import { serveEditor } from './guard.ts';
 
 const server = serveEditor(() => houseFolders());
 const browser = await chromium.launch({

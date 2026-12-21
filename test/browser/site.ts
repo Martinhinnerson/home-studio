@@ -1,10 +1,10 @@
 // The Site level in the normal viewer (task #45): Site in the floor switcher, the site plan and the garden in
 // 3D, the Paths / Areas / Fences tools, handles, Alt insert and remove, gates, the inspector and undo.
-import { chromium } from 'playwright-core';
+import { chromium } from './guard.ts';
 import { strict as assert } from 'node:assert';
 import { join } from 'node:path';
 import { mkdirSync } from 'node:fs';
-import { serveEditor } from '../../src/app/server.ts';
+import { serveEditor } from './guard.ts';
 
 const shots = process.env.SITE_SHOTS;
 if (shots) mkdirSync(shots, { recursive: true });
@@ -45,7 +45,6 @@ try {
     // the plan draws the plot and the house
     assert.ok(await p.locator('#plan-paper path[data-room]').count() > 0, 'house rooms in the site plan');
     assert.ok(await p.locator('#plan-paper rect').count() > 0, 'the plot');
-    await p.waitForTimeout(300);
     await shot('site-plan-empty');
 
     const at = (x: number, y: number) => p.evaluate(([x, y]) => {

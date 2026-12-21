@@ -6,7 +6,7 @@ import { strict as assert } from 'node:assert';
 import { mkdtempSync, statSync } from 'node:fs';
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
-import { chromium } from 'playwright-core';
+import { chromium } from './guard.ts';
 import { FAKE_TOKEN, startFakeHa } from '../ha-fake.ts';
 
 // never the owner's settings or instance
@@ -16,8 +16,8 @@ const config = mkdtempSync(join(tmpdir(), 'ha-browser-config-'));
 process.env.HOME_STUDIO_CONFIG = config;
 const shots = process.env.KEEP_PNG ?? mkdtempSync(join(tmpdir(), 'ha-browser-'));
 
-const { serveEditor } = await import('../../src/app/server.ts');
-const fake = startFakeHa();
+const { serveEditor, track } = await import('./guard.ts');
+const fake = track(startFakeHa());
 const server = serveEditor(() => new Map([['picker', join(import.meta.dir, '../fixtures/ha')]]), 0, true, undefined, false);
 const errors: string[] = [];
 const browser = await chromium.launch({

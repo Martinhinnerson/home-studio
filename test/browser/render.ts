@@ -7,8 +7,9 @@
 import { strict as assert } from 'node:assert';
 import { join } from 'node:path';
 import { mkdirSync } from 'node:fs';
-import { chromium, type Page, type Browser } from 'playwright-core';
-import { serveEditor } from '../../src/app/server.ts';
+import { chromium, track, type Browser, type Page } from './guard.ts';
+import { serveEditor } from './guard.ts';
+import { builtApp } from './build.ts';
 
 const root = join(import.meta.dir, '../..');
 const examples = join(import.meta.dir, '../fixtures/viewer');
@@ -196,11 +197,9 @@ async function example(browser: Browser, url: string, house: string, errors: str
 }
 
 async function staticBuild(browser: Browser, errors: string[]): Promise<void> {
-  const build = Bun.spawnSync(['bun', 'run', 'build:app'], { cwd: root });
-  assert.equal(build.exitCode, 0, build.stderr.toString());
-  const app = join(root, 'out/app');
+  const app = builtApp();
   const file = async (p: string) => { const f = Bun.file(p); return (await f.exists()) ? new Response(f) : new Response('not found', { status: 404 }); };
-  const server = Bun.serve({
+  const server = track(Bun.serve({
     port: 0, hostname: '127.0.0.1',
     fetch(req) {
       const path = decodeURIComponent(new URL(req.url).pathname);
@@ -210,7 +209,7 @@ async function staticBuild(browser: Browser, errors: string[]): Promise<void> {
       if (path.startsWith('/library/')) return file(join(root, path));
       return file(join(app, path === '/' ? 'index.html' : path));
     },
-  });
+  }));
   const context = await browser.newContext({ viewport: { width: 1280, height: 800 } });
   const page = await context.newPage();
   page.on('pageerror', (e) => errors.push(`static: ${e.message}`));

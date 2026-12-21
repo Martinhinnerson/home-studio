@@ -3,8 +3,9 @@
 import { strict as assert } from 'node:assert';
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
-import { chromium, type Page } from 'playwright-core';
-import { houseFolders, serveEditor } from '../../src/app/server.ts';
+import { chromium, type Page } from './guard.ts';
+import { houseFolders } from '../../src/app/server.ts';
+import { serveEditor } from './guard.ts';
 
 const server = serveEditor(() => new Map([['workshop', join(import.meta.dir, '../fixtures/editor')]]));
 const errors: string[] = [];

@@ -3,8 +3,9 @@ import { strict as assert } from 'node:assert';
 import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { chromium } from 'playwright-core';
-import { houseFolders, serveEditor } from '../../src/app/server.ts';
+import { chromium } from './guard.ts';
+import { houseFolders } from '../../src/app/server.ts';
+import { serveEditor } from './guard.ts';
 
 const example = houseFolders().get('small-villa');
 assert(example, 'small-villa example is required');

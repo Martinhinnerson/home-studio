@@ -1,7 +1,7 @@
 // Run with bun test/browser/dimension.ts
 import { strict as assert } from 'node:assert';
-import { chromium } from 'playwright-core';
-import { serveEditor } from '../../src/app/server.ts';
+import { chromium } from './guard.ts';
+import { serveEditor } from './guard.ts';
 
 const server = serveEditor(() => new Map([['workshop', process.cwd() + '/test/fixtures/editor']]));
 const browser = await chromium.launch({

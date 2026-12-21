@@ -2,14 +2,13 @@
 // bun test/browser/static.ts (installed Chrome or CHROME_PATH). Serves out/app with plain files, no editor server.
 import { strict as assert } from 'node:assert';
 import { join } from 'node:path';
-import { chromium } from 'playwright-core';
+import { chromium, track } from './guard.ts';
+import { builtApp } from './build.ts';
 
 const root = join(import.meta.dir, '../..');
-const build = Bun.spawnSync(['bun', 'run', 'build:app'], { cwd: root });
-assert.equal(build.exitCode, 0, build.stderr.toString());
-const app = join(root, 'out/app'), house = join(import.meta.dir, '../fixtures/editor');
+const app = builtApp(), house = join(import.meta.dir, '../fixtures/editor');
 const file = async (p: string) => { const f = Bun.file(p); return (await f.exists()) ? new Response(f) : new Response('not found', { status: 404 }); };
-const server = Bun.serve({
+const server = track(Bun.serve({
   port: 0, hostname: '127.0.0.1',
   fetch(req) {
     const path = decodeURIComponent(new URL(req.url).pathname);
@@ -18,7 +17,7 @@ const server = Bun.serve({
     if (path.includes('..')) return new Response('no', { status: 400 });
     return file(join(app, path === '/' ? 'index.html' : path));
   },
-});
+}));
 const browser = await chromium.launch({
   ...(process.env.CHROME_PATH ? { executablePath: process.env.CHROME_PATH } : { channel: 'chrome' }),
   args: ['--enable-unsafe-swiftshader'],

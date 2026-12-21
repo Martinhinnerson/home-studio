@@ -1,7 +1,7 @@
 import { strict as assert } from 'node:assert';
 import { join } from 'node:path';
-import { chromium } from 'playwright-core';
-import { serveEditor } from '../../src/app/server.ts';
+import { chromium } from './guard.ts';
+import { serveEditor } from './guard.ts';
 const server = serveEditor(() => new Map([['workshop', join(import.meta.dir, '../fixtures/editor')]]));
 const browser = await chromium.launch({ ...(process.env.CHROME_PATH ? { executablePath: process.env.CHROME_PATH } : { channel: 'chrome' }), headless: true });
 try {

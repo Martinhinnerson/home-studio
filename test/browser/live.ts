@@ -9,7 +9,7 @@ import { strict as assert } from 'node:assert';
 import { mkdirSync, mkdtempSync } from 'node:fs';
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
-import { chromium, type Page } from 'playwright-core';
+import { chromium, type Page } from './guard.ts';
 import { FAKE_TOKEN, startFakeHa } from '../ha-fake.ts';
 import { saveConfig } from '../../src/ha/config.ts';
 
@@ -22,9 +22,9 @@ process.env.HOME_STUDIO_HA_HEARTBEAT_MS = '400';        // stale after 1 s of si
 const shots = process.env.LIVE_SHOTS ?? join(import.meta.dir, '../../out/live-shots');
 mkdirSync(shots, { recursive: true });
 
-const { serveEditor } = await import('../../src/app/server.ts');
+const { serveEditor, track } = await import('./guard.ts');
 const fixture = join(import.meta.dir, '../fixtures/live');
-const fake = startFakeHa(FAKE_TOKEN, { live: true });
+const fake = track(startFakeHa(FAKE_TOKEN, { live: true }));
 fake.push('sensor.house_power', '1840', { friendly_name: 'House power', unit_of_measurement: 'W', device_class: 'power' });
 const server = serveEditor(() => new Map([['live', fixture], ['live-copy', fixture]]), 0, true, undefined, false);
 const url = server.url.toString();

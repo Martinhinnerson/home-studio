@@ -1,0 +1,51 @@
+// Which browser suites (test/browser/<name>.ts) cover which paths. `bun run checkpoint --browser <paths>` runs
+// the smoke suites plus every suite whose globs match a changed path; `--browser=all` runs every suite.
+// Add a suite here when you add a test/browser file. `secs` is the typical run time, used to start the
+// slowest first; `limit` (seconds) is how long checkpoint lets it run before killing it.
+export type Suite = { name: string; script: string; secs: number; limit?: number; smoke?: boolean; env?: Record<string, string>; paths: string[] };
+
+const APP = 'src/app/**';
+export const SUITES: Suite[] = [
+  // smoke: always with --browser, about a second each
+  { name: 'keyboard-overlays', script: 'keyboard-overlays', secs: 2, smoke: true, paths: [] },
+  { name: 'room-perimeter', script: 'room-perimeter', secs: 2, smoke: true, paths: ['src/geom/room-geometry.ts'] },
+  { name: 'inspector-edits', script: 'inspector-edits', secs: 2, smoke: true, paths: ['src/app/inspector.ts', 'src/app/panel*.ts'] },
+  { name: 'static', script: 'static', secs: 2, smoke: true, paths: ['src/app/build-worker.ts', 'src/app/index.html', 'src/app/main.ts'] },
+  // the rest, by what they cover
+  { name: 'editor', script: 'editor', secs: 18, paths: [APP, 'src/core/**', 'src/geom/**', 'test/fixtures/editor/**', 'test/browser/devices.ts', 'test/browser/editor.ts'] },
+  { name: 'dimension', script: 'dimension', secs: 3, paths: ['src/app/tool-dimension.ts', 'src/app/plan-dims.ts'] },
+  { name: 'bugs', script: 'bugs', secs: 10, paths: [APP, 'src/tasks/**'] },
+  { name: 'tools', script: 'tools', secs: 20, paths: ['src/app/tool-*.ts', 'src/app/tools.ts', 'src/app/{snap,gesture,commands,edits,place,viewport,plan*,overlay,cutaway,wire}.ts', 'src/geom/**', 'src/core/**', 'test/browser/tools*.ts'] },
+  { name: 'repeat-row', script: 'repeat-row', secs: 3, paths: ['src/app/tool-repeat.ts', 'src/app/tool-move.ts', 'src/app/tool-ui.ts', 'src/app/tool-base.ts'] },
+  { name: 'site', script: 'site', secs: 4, paths: ['src/app/*site*.ts', 'src/geom/site*.ts', 'src/core/site-features.ts', 'src/app/viewport.ts'] },
+  { name: 'cutaway', script: 'cutaway', secs: 10, paths: ['src/app/cutaway.ts', 'src/app/viewport.ts', 'src/geom/enclosure.ts', 'src/geom/scene.ts'] },
+  { name: 'materials', script: 'materials', secs: 4, paths: ['src/app/{materials-library,patterns,catalogue}.ts', 'src/geom/{materials,face-paint}.ts', 'library/**'] },
+  { name: 'render', script: 'render', secs: 18, paths: ['src/app/render-*.ts', 'src/viewer/**', 'src/app/viewport.ts', 'test/fixtures/viewer/**'] },
+  { name: 'live', script: 'live', secs: 20, paths: ['src/ha/**', 'src/app/ha-*.ts', 'src/app/render-live.ts', 'src/viewer/**', 'test/ha-fake.ts', 'test/fixtures/live/**'] },
+  { name: 'ha', script: 'ha', secs: 2, paths: ['src/ha/**', 'src/app/ha-*.ts', 'test/ha-fake.ts', 'test/fixtures/ha/**'] },
+  { name: 'tasks', script: 'tasks', secs: 4, paths: ['src/tasks/**', 'src/app/tasks-*.ts', 'src/app/task-marks.ts', 'src/cli/task.ts'] },
+  // the slow one (software-rendered WebGL, ~100 s): runs when the viewer itself changes, or with --browser=all
+  { name: 'viewer', script: 'viewer', secs: 105, limit: 300, paths: ['src/viewer/**', 'test/fixtures/viewer/**', 'test/browser/viewer.ts'] },
+];
+
+/** Paths that change what every browser test does. */
+export const EVERYTHING = ['test/browser/guard.ts', 'test/browser/build.ts', 'tools/browser-suites.ts', 'package.json', 'bun.lock', 'tsconfig.json'];
+
+const rx = (glob: string): RegExp => {
+  let out = '', i = 0;
+  while (i < glob.length) {
+    const c = glob[i]!;
+    if (c === '*' && glob[i + 1] === '*') { out += '.*'; i += 2; if (glob[i] === '/') i++; }
+    else if (c === '*') { out += '[^/]*'; i++; }
+    else if (c === '{') { const j = glob.indexOf('}', i); out += '(?:' + glob.slice(i + 1, j).split(',').map((x) => x.replace(/[.+?^$()|[\]\\]/g, '\\$&').replace(/\*/g, '[^/]*')).join('|') + ')'; i = j + 1; }
+    else { out += c.replace(/[.+?^$()|[\]\\]/g, '\\$&'); i++; }
+  }
+  return new RegExp('^' + out + '$');
+};
+export const matches = (glob: string, path: string): boolean => rx(glob).test(path);
+
+/** The suites to run for the changed paths: the smoke suites, plus those whose globs match (or one named after the file). */
+export function select(changed: string[], all: boolean): Suite[] {
+  if (all || changed.some((p) => EVERYTHING.includes(p))) return SUITES;
+  return SUITES.filter((s) => s.smoke || changed.some((p) => s.paths.some((g) => matches(g, p)) || p === `test/browser/${s.script}.ts`));
+}

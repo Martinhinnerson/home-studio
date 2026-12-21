@@ -3,8 +3,8 @@ import { deviceEditing } from './devices.ts';
 import { strict as assert } from 'node:assert';
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
-import { chromium } from 'playwright-core';
-import { serveEditor } from '../../src/app/server.ts';
+import { chromium } from './guard.ts';
+import { serveEditor } from './guard.ts';
 
 // B07: a second finger cancels the draft (a move in progress) before the camera pinches.
 async function touch(browser: import('playwright-core').Browser, errors: string[]): Promise<void> {

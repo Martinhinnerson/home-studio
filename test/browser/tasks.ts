@@ -4,8 +4,8 @@ import { strict as assert } from 'node:assert';
 import { copyFileSync, existsSync, mkdtempSync, readFileSync, readdirSync, rmSync } from 'node:fs';
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
-import { chromium } from 'playwright-core';
-import { serveEditor } from '../../src/app/server.ts';
+import { chromium } from './guard.ts';
+import { serveEditor } from './guard.ts';
 
 const tasks = join(mkdtempSync(join(tmpdir(), 'tasks-browser-')), 'tasks');
 const server = serveEditor(() => new Map([['workshop', join(import.meta.dir, '../fixtures/editor')]]), 0, true, tasks);

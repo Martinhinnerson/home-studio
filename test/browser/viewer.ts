@@ -1,24 +1,31 @@
 // The built viewer (out/viewer/house-viewer.js, HouseViewer v1) in Chrome: bun test/browser/viewer.ts
 // (installed Chrome or CHROME_PATH). Builds the module and both public fixtures, mounts the viewer on each
 // with the fakes from src/viewer/fakes.ts, checks ready, events, camera, states, actions and requests, the
-// strict pair check, then mounts and disposes 20 times and checks that GPU memory (renderer.info) and the
+// strict pair check, then mounts and disposes VIEWER_REPS times (default 5, 20 for the long run) and checks that GPU memory (renderer.info) and the
 // state subscriptions go back to nothing. Screenshots go to KEEP_PNG (a folder) or a temporary folder.
 import { strict as assert } from 'node:assert';
 import { mkdtempSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { chromium } from 'playwright-core';
+import { builtViewer } from './build.ts';
+import { chromium, deadline, stepTimeout, track } from './guard.ts';
+stepTimeout(60000);                                  // one software-rendered first frame of a house at high quality takes ~30 s
+deadline(240000);
 import { VIEWER_HOUSES, viewerFixture } from '../fixtures/viewer/build.ts';
 
 const root = join(import.meta.dir, '../..');
-const built = Bun.spawnSync(['bun', 'run', 'build:viewer'], { cwd: root });
-assert.equal(built.exitCode, 0, built.stderr.toString());
+const viewerJs = builtViewer();
 const fakes = await Bun.build({ entrypoints: [join(root, 'src/viewer/fakes.ts')], format: 'esm', target: 'browser' });
 assert(fakes.success, String(fakes.logs));
 const fakesJs = await fakes.outputs[0]!.text();
 const houses = Object.fromEntries(await Promise.all(VIEWER_HOUSES.map(async (h) => [h, await viewerFixture(h)] as const)));
 const shots = process.env.KEEP_PNG ?? mkdtempSync(join(tmpdir(), 'viewer-browser-'));
-const REPS = Number(process.env.VIEWER_REPS ?? 20);
+// 5 low-quality mounts by default; VIEWER_REPS=20 runs the long leak check at high quality (each high-quality
+// mount costs ~45 s of software-rendered WebGL, which was the old 'hang'; VIEWER_QUALITY picks the quality)
+// Low quality by default: a high-quality first frame alone takes 30-60 s in software GL. VIEWER_QUALITY=high runs
+// everything at high quality (the full check, a few minutes).
+const qualityFor = (_h: string) => process.env.VIEWER_QUALITY ?? 'low';
+const REPS = Number(process.env.VIEWER_REPS ?? 5);
 
 const PAGE = `<!doctype html><meta charset="utf-8"><style>body{margin:0;background:#222} #v{width:640px;height:420px}</style>
 <script type="importmap">{"imports":{"three":"/three/build/three.module.js","three/":"/three/"}}</script>
@@ -26,13 +33,13 @@ const PAGE = `<!doctype html><meta charset="utf-8"><style>body{margin:0;backgrou
 import * as V from '/house-viewer.js'; import * as F from '/fakes.js';
 window.V = V; window.F = F; window.ok = true;
 </script>`;
-const server = Bun.serve({
+const server = track(Bun.serve({
   port: 0, hostname: '127.0.0.1',
   fetch(req) {
     const p = decodeURIComponent(new URL(req.url).pathname);
     const js = { headers: { 'content-type': 'text/javascript' } };
     if (p === '/') return new Response(PAGE, { headers: { 'content-type': 'text/html' } });
-    if (p === '/house-viewer.js') return new Response(Bun.file(join(root, 'out/viewer/house-viewer.js')), js);
+    if (p === '/house-viewer.js') return new Response(Bun.file(viewerJs), js);
     if (p === '/fakes.js') return new Response(fakesJs, js);
     if (p.startsWith('/three/') && !p.includes('..')) return new Response(Bun.file(join(root, 'node_modules', p)), js);
     const m = /^\/h\/([\w-]+)\/(house\.glb|twin\.json)$/.exec(p);
@@ -40,7 +47,7 @@ const server = Bun.serve({
     if (f) return m![2] === 'house.glb' ? new Response(new Blob([f.glb as BlobPart])) : Response.json(f.twin);
     return new Response('not found', { status: 404 });
   },
-});
+}));
 const browser = await chromium.launch({
   ...(process.env.CHROME_PATH ? { executablePath: process.env.CHROME_PATH } : { channel: 'chrome' }),
   args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'],
@@ -49,7 +56,7 @@ try {
   const page = await browser.newPage({ viewport: { width: 700, height: 480 } });
   const errors: string[] = [], warnings: string[] = [];
   page.on('pageerror', (e) => errors.push(e.message));
-  page.on('console', (m) => { if (process.env.VIEWER_VERBOSE && m.text().startsWith('viewer mount')) console.log(m.text()); if (m.type() === 'error') errors.push(m.text()); if (/WebGL|context/i.test(m.text())) warnings.push(m.text()); });
+  page.on('console', (m) => { if (process.env.VIEWER_VERBOSE && m.text().startsWith('viewer ')) console.log(m.text()); if (m.type() === 'error') errors.push(m.text()); if (/WebGL|context/i.test(m.text())) warnings.push(m.text()); });
   await page.goto(`http://127.0.0.1:${server.port}/`);
   await page.waitForFunction(() => (window as any).ok);
   assert.equal(await page.evaluate(() => (window as any).V.apiVersion), 1);
@@ -57,7 +64,7 @@ try {
 
   for (const h of VIEWER_HOUSES) {
     const twin = houses[h]!.twin as any;
-    const r = await page.evaluate(async ({ h, twin }) => {
+    const r = await page.evaluate(async ({ h, twin, Q }) => {
       const { V, F } = window as any;
       const lamp = twin.lamps.find((l: any) => l.entity)?.entity, door = twin.devices.find((d: any) => d.kind === 'door')?.entity;
       const src = new F.FakeStateSource([F.entityState('sun.sun', 'above_horizon', { elevation: 35, azimuth: 190 }),
@@ -66,28 +73,35 @@ try {
       const el = document.getElementById('v')!;
       const events: any = { ready: [], request: [], select: [], camera: 0 };
       const v = V.mount(el, { model: { glbUrl: `/h/${h}/house.glb`, twinUrl: `/h/${h}/twin.json`, buildId: twin.build.id },
-        states: src, actions: act, strict: true, quality: 'high', camera: { floor: 'outdoor' } });
+        states: src, actions: act, strict: true, quality: Q, camera: { floor: 'outdoor' } });
       v.on('ready', (e: any) => events.ready.push(e)); v.on('request', (e: any) => events.request.push(e));
       v.on('select', (e: any) => events.select.push(e)); v.on('camera', () => events.camera++);
       (window as any).lastV = v;
+      const T = (s: string) => console.log('viewer ' + h + ' ' + s + ' ' + Math.round(performance.now()));
+      T('mounted');
       await v.ready;
+      T('ready');
       const canvas = el.querySelector('canvas');
       v.setCamera({ target: [twin.site.center[0], twin.site.center[1], 0], distance: 24, azimuth: 225, polar: 55 });
       const cam = v.getCamera();
       const core = v.core;
       // a lamp toggles through the action adapter (allowed), a door asks for its dialog
+      T('camera');
       core._activate(lamp);
       await new Promise((r) => setTimeout(r, 50));
+      T('lamp');
       core._activate(door);
       const lampOn = src.snapshot()[lamp].state;
       src.set(door, 'off');
       v.setFloor(twin.floors.ground ? 'ground' : Object.keys(twin.floors)[0]);
       await new Promise((r) => setTimeout(r, 1500));
+      T('floor');
       v.invalidate();
       await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
+      T('frames');
       return { ready: events.ready, request: events.request, calls: act.calls.length, lampOn, cam, camEvents: events.camera,
         canvas: !!canvas, listeners: src.listeners, floor: v.getCamera().floor, mem: { ...core._renderer.info.memory } };
-    }, { h, twin });
+    }, { h, twin, Q: qualityFor(h) });
     assert.equal(r.canvas, true, h + ': a canvas');
     assert.equal(r.ready.length, 1, h + ': one ready event');
     assert.equal(r.ready[0].buildId, twin.build.id, h + ': the build id');
@@ -191,12 +205,12 @@ try {
   errors.splice(0, errors.length);                   // the three refusals above log their errors
 
   // mount and dispose REPS times: GPU memory and subscriptions back to nothing each time
-  const reps = await page.evaluate(async (n) => {
-    const { V, F } = window as any, el = document.getElementById('v')!;
-    const src = new F.FakeStateSource([F.entityState('sun.sun', 'above_horizon', { elevation: 30, azimuth: 200 })]);
-    const rows: any[] = [];
-    for (let i = 0; i < n; i++) {
-      const v = V.mount(el, { model: { glbUrl: '/h/small-villa/house.glb', twinUrl: '/h/small-villa/twin.json' }, states: src, quality: 'high' });
+  await page.evaluate(() => { const { F } = window as any; (window as any).repSrc = new F.FakeStateSource([F.entityState('sun.sun', 'above_horizon', { elevation: 30, azimuth: 200 })]); });
+  const reps: any[] = [];
+  for (let i = 0; i < REPS; i++) {                   // one step per mount, so a slow one is named
+    reps.push(await page.evaluate(async ({ i, q }) => {
+      const { V } = window as any, el = document.getElementById('v')!, src = (window as any).repSrc;
+      const v = V.mount(el, { model: { glbUrl: '/h/small-villa/house.glb', twinUrl: '/h/small-villa/twin.json' }, states: src, quality: q });
       await v.ready;
       await new Promise((r) => setTimeout(r, 100));
       const core = v.core, info = core._renderer.info;
@@ -206,11 +220,10 @@ try {
       let threw = '';
       try { v.getCamera(); } catch (e: any) { threw = e.code; }
       console.log('viewer mount ' + i);
-      rows.push({ at, left: core._memory, listening, after: src.listeners, children: el.childElementCount, threw,
-        lost: core._renderer.getContext().isContextLost() });
-    }
-    return rows;
-  }, REPS);
+      return { at, left: core._memory, listening, after: src.listeners, children: el.childElementCount, threw,
+        lost: core._renderer.getContext().isContextLost() };
+    }, { i, q: process.env.VIEWER_QUALITY ?? 'low' }));
+  }
   for (const [i, r] of reps.entries()) {
     assert.equal(r.listening, 1, `mount ${i}: subscribed`);
     assert.equal(r.after, 0, `mount ${i}: unsubscribed`);

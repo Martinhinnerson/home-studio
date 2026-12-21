@@ -1,8 +1,8 @@
 // #50: patterns draw in the 3D view and the plan, and the Materials library arms Paint and adds materials.
 import { strict as assert } from 'node:assert';
 import { join } from 'node:path';
-import { chromium } from 'playwright-core';
-import { serveEditor } from '../../src/app/server.ts';
+import { chromium } from './guard.ts';
+import { serveEditor } from './guard.ts';
 import modelIndex from '../../library/models/index.json';
 
 const server = serveEditor(() => new Map([['workshop', join(import.meta.dir, '../fixtures/editor')]]));
@@ -20,7 +20,7 @@ try {
   // a room's floor in herringbone: the 3D material carries a texture, the plan fills with a pattern
   await page.evaluate(() => (window as any).studio.ed.edit((d: any) => d.set(['floors', 0, 'rooms', 0, 'floor'], 'herringbone')));
   await page.waitForFunction(() => (window as any).studio.ed.ready);
-  await page.waitForTimeout(500);
+  await page.waitForFunction(() => { let n = 0; (window as any).studio.vp.model.traverse((o: any) => { for (const m of Array.isArray(o.material) ? o.material : o.material ? [o.material] : []) if (m.map && m.userData.pattern === 'herringbone') n++; }); return n > 0; });
   const textured = await page.evaluate(() => {
     const out: string[] = [];
     (window as any).studio.vp.model.traverse((o: any) => {
@@ -33,7 +33,7 @@ try {
   await page.goto(server.url + '?example=workshop&view=plan');
   await page.waitForFunction(() => (window as any).studio?.ed.ready);
   await page.evaluate(() => (window as any).studio.ed.edit((d: any) => d.set(['floors', 0, 'rooms', 0, 'floor'], 'herringbone')));
-  await page.waitForTimeout(500);
+  await page.waitForFunction(() => [...document.querySelectorAll('#plan-paper [data-room-index]')].some(p => /url\(#pp-herringbone/.test(p.getAttribute('fill') ?? '')));
   assert(await page.evaluate(() => [...document.querySelectorAll('#plan-paper [data-room-index]')].some(p => /url\(#pp-herringbone/.test(p.getAttribute('fill') ?? ''))), 'plan fills with the pattern');
   // the library: categories, search, hover, arming Paint
   await page.click('#panel-tabs [data-tab=materials]');

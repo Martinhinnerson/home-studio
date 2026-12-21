@@ -61,9 +61,9 @@ export async function deviceEditing(browser: Browser, url: URL): Promise<void> {
 }
 
 if (import.meta.main) {
-  const { chromium } = await import('playwright-core');
+  const { chromium } = await import('./guard.ts');
   const { join } = await import('node:path');
-  const { serveEditor } = await import('../../src/app/server.ts');
+  const { serveEditor } = await import('./guard.ts');
   const server = serveEditor(() => new Map([['workshop', join(import.meta.dir, '../fixtures/editor')]]));
   const browser = await chromium.launch({
     executablePath: process.env.CHROME_PATH || '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome',
