@@ -1,0 +1,882 @@
+{
+ "version": 1,
+ "size": 256,
+ "thumbs": {
+  "sofa": {
+   "file": "sofa.webp",
+   "size": 256,
+   "bytes": 6318,
+   "hash": "328d67717d807b6d"
+  },
+  "armchair": {
+   "file": "armchair.webp",
+   "size": 256,
+   "bytes": 7984,
+   "hash": "d25a3628fb1faacb"
+  },
+  "rug": {
+   "file": "rug.webp",
+   "size": 256,
+   "bytes": 7470,
+   "hash": "4c4cb7e5ebc4660b"
+  },
+  "sideboard": {
+   "file": "sideboard.webp",
+   "size": 256,
+   "bytes": 6434,
+   "hash": "993cf1f8a0e06acc"
+  },
+  "bookcase": {
+   "file": "bookcase.webp",
+   "size": 256,
+   "bytes": 6718,
+   "hash": "a015aaf80d266d34"
+  },
+  "piano": {
+   "file": "piano.webp",
+   "size": 256,
+   "bytes": 6544,
+   "hash": "f0005a963c2b12dc"
+  },
+  "plant": {
+   "file": "plant.webp",
+   "size": 256,
+   "bytes": 6146,
+   "hash": "73fb6da16330c99b"
+  },
+  "tv": {
+   "file": "tv.webp",
+   "size": 256,
+   "bytes": 5212,
+   "hash": "e17890d0cbe0892a"
+  },
+  "speaker": {
+   "file": "speaker.webp",
+   "size": 256,
+   "bytes": 3812,
+   "hash": "de8e075a4226dff5"
+  },
+  "table": {
+   "file": "table.webp",
+   "size": 256,
+   "bytes": 9882,
+   "hash": "0dfa4fd35d944729"
+  },
+  "round_table": {
+   "file": "round_table.webp",
+   "size": 256,
+   "bytes": 9678,
+   "hash": "8a705e94afce1c1f"
+  },
+  "chair": {
+   "file": "chair.webp",
+   "size": 256,
+   "bytes": 5536,
+   "hash": "a1a09fbafa3fb84f"
+  },
+  "desk": {
+   "file": "desk.webp",
+   "size": 256,
+   "bytes": 7616,
+   "hash": "2cccd0a53c579eee"
+  },
+  "bed": {
+   "file": "bed.webp",
+   "size": 256,
+   "bytes": 8100,
+   "hash": "92a15ba3ec7a0df4"
+  },
+  "wardrobe": {
+   "file": "wardrobe.webp",
+   "size": 256,
+   "bytes": 4352,
+   "hash": "3d67d94e50305bf3"
+  },
+  "kitchen": {
+   "file": "kitchen.webp",
+   "size": 256,
+   "bytes": 6426,
+   "hash": "7af18eeb7178dc3d"
+  },
+  "island": {
+   "file": "island.webp",
+   "size": 256,
+   "bytes": 6118,
+   "hash": "4c967c4f59e42e09"
+  },
+  "fridge": {
+   "file": "fridge.webp",
+   "size": 256,
+   "bytes": 3558,
+   "hash": "dbdf3a21150c4050"
+  },
+  "toilet": {
+   "file": "toilet.webp",
+   "size": 256,
+   "bytes": 6368,
+   "hash": "9215971e127a2193"
+  },
+  "washbasin": {
+   "file": "washbasin.webp",
+   "size": 256,
+   "bytes": 6300,
+   "hash": "d49c061442530f43"
+  },
+  "bathtub": {
+   "file": "bathtub.webp",
+   "size": 256,
+   "bytes": 5798,
+   "hash": "9710ebcb00f817d8"
+  },
+  "shower": {
+   "file": "shower.webp",
+   "size": 256,
+   "bytes": 5060,
+   "hash": "0497dc36617aa9fa"
+  },
+  "washer": {
+   "file": "washer.webp",
+   "size": 256,
+   "bytes": 6402,
+   "hash": "05d9665d355065a3"
+  },
+  "box": {
+   "file": "box.webp",
+   "size": 256,
+   "bytes": 5210,
+   "hash": "02fd526b9fe5f5e4"
+  },
+  "cylinder": {
+   "file": "cylinder.webp",
+   "size": 256,
+   "bytes": 5238,
+   "hash": "713ad9a8dcf21771"
+  },
+  "radiator": {
+   "file": "radiator.webp",
+   "size": 256,
+   "bytes": 8086,
+   "hash": "d2f3a7183f9639cf"
+  },
+  "kenney:loungeSofa": {
+   "file": "kenney/loungeSofa.webp",
+   "size": 256,
+   "bytes": 6794,
+   "hash": "c4225be6562c1df6"
+  },
+  "kenney:loungeSofaLong": {
+   "file": "kenney/loungeSofaLong.webp",
+   "size": 256,
+   "bytes": 7490,
+   "hash": "da375b00ee6ae8a1"
+  },
+  "kenney:loungeSofaCorner": {
+   "file": "kenney/loungeSofaCorner.webp",
+   "size": 256,
+   "bytes": 7574,
+   "hash": "cdb4441a27bbd62c"
+  },
+  "kenney:loungeSofaOttoman": {
+   "file": "kenney/loungeSofaOttoman.webp",
+   "size": 256,
+   "bytes": 6920,
+   "hash": "f3928eee3baf5417"
+  },
+  "kenney:loungeDesignSofa": {
+   "file": "kenney/loungeDesignSofa.webp",
+   "size": 256,
+   "bytes": 6316,
+   "hash": "98274a2fd45bea32"
+  },
+  "kenney:loungeDesignSofaCorner": {
+   "file": "kenney/loungeDesignSofaCorner.webp",
+   "size": 256,
+   "bytes": 7348,
+   "hash": "5586266d0df472d0"
+  },
+  "kenney:loungeDesignChair": {
+   "file": "kenney/loungeDesignChair.webp",
+   "size": 256,
+   "bytes": 7062,
+   "hash": "aad1c3583d30f66b"
+  },
+  "kenney:loungeChair": {
+   "file": "kenney/loungeChair.webp",
+   "size": 256,
+   "bytes": 6968,
+   "hash": "8b5f4f3bb33ff4f7"
+  },
+  "kenney:loungeChairRelax": {
+   "file": "kenney/loungeChairRelax.webp",
+   "size": 256,
+   "bytes": 7108,
+   "hash": "4cdf48a503636e6c"
+  },
+  "kenney:tableCoffee": {
+   "file": "kenney/tableCoffee.webp",
+   "size": 256,
+   "bytes": 9472,
+   "hash": "1ea2667d91466b12"
+  },
+  "kenney:tableCoffeeSquare": {
+   "file": "kenney/tableCoffeeSquare.webp",
+   "size": 256,
+   "bytes": 9998,
+   "hash": "e1d127f9b21bcd69"
+  },
+  "kenney:tableCoffeeGlass": {
+   "file": "kenney/tableCoffeeGlass.webp",
+   "size": 256,
+   "bytes": 9994,
+   "hash": "634e9bf0153922c2"
+  },
+  "kenney:tableCoffeeGlassSquare": {
+   "file": "kenney/tableCoffeeGlassSquare.webp",
+   "size": 256,
+   "bytes": 9704,
+   "hash": "b5bf5af0dcd1d5ba"
+  },
+  "kenney:sideTable": {
+   "file": "kenney/sideTable.webp",
+   "size": 256,
+   "bytes": 10202,
+   "hash": "f07b0baf500f3015"
+  },
+  "kenney:sideTableDrawers": {
+   "file": "kenney/sideTableDrawers.webp",
+   "size": 256,
+   "bytes": 9918,
+   "hash": "c7f1fb5e8e06037a"
+  },
+  "kenney:cabinetTelevision": {
+   "file": "kenney/cabinetTelevision.webp",
+   "size": 256,
+   "bytes": 7506,
+   "hash": "33f7b152450f016d"
+  },
+  "kenney:cabinetTelevisionDoors": {
+   "file": "kenney/cabinetTelevisionDoors.webp",
+   "size": 256,
+   "bytes": 6968,
+   "hash": "ac35ced40b4f4c32"
+  },
+  "kenney:televisionModern": {
+   "file": "kenney/televisionModern.webp",
+   "size": 256,
+   "bytes": 6634,
+   "hash": "7dceeadf915f5739"
+  },
+  "kenney:televisionVintage": {
+   "file": "kenney/televisionVintage.webp",
+   "size": 256,
+   "bytes": 6754,
+   "hash": "8d74a4e628878651"
+  },
+  "kenney:televisionAntenna": {
+   "file": "kenney/televisionAntenna.webp",
+   "size": 256,
+   "bytes": 7510,
+   "hash": "68607a0b783ff652"
+  },
+  "kenney:speaker": {
+   "file": "kenney/speaker.webp",
+   "size": 256,
+   "bytes": 3026,
+   "hash": "2eac51c922ffb799"
+  },
+  "kenney:speakerSmall": {
+   "file": "kenney/speakerSmall.webp",
+   "size": 256,
+   "bytes": 4282,
+   "hash": "082aea47badf9fe8"
+  },
+  "kenney:radio": {
+   "file": "kenney/radio.webp",
+   "size": 256,
+   "bytes": 9814,
+   "hash": "8c649d6ddf126ae3"
+  },
+  "kenney:bookcaseOpen": {
+   "file": "kenney/bookcaseOpen.webp",
+   "size": 256,
+   "bytes": 6956,
+   "hash": "e1642aefb006d98e"
+  },
+  "kenney:bookcaseOpenLow": {
+   "file": "kenney/bookcaseOpenLow.webp",
+   "size": 256,
+   "bytes": 9222,
+   "hash": "4d496d11ababacf5"
+  },
+  "kenney:bookcaseClosed": {
+   "file": "kenney/bookcaseClosed.webp",
+   "size": 256,
+   "bytes": 5098,
+   "hash": "d8f6859c1a95f634"
+  },
+  "kenney:bookcaseClosedWide": {
+   "file": "kenney/bookcaseClosedWide.webp",
+   "size": 256,
+   "bytes": 7360,
+   "hash": "7d1bd3fb97de69bd"
+  },
+  "kenney:table": {
+   "file": "kenney/table.webp",
+   "size": 256,
+   "bytes": 9882,
+   "hash": "e5c918b20238b694"
+  },
+  "kenney:tableCloth": {
+   "file": "kenney/tableCloth.webp",
+   "size": 256,
+   "bytes": 9510,
+   "hash": "a1fad7ecbb50d5c5"
+  },
+  "kenney:tableCross": {
+   "file": "kenney/tableCross.webp",
+   "size": 256,
+   "bytes": 9764,
+   "hash": "78f1f434a027143e"
+  },
+  "kenney:tableCrossCloth": {
+   "file": "kenney/tableCrossCloth.webp",
+   "size": 256,
+   "bytes": 10468,
+   "hash": "12353dadd9bbba53"
+  },
+  "kenney:tableGlass": {
+   "file": "kenney/tableGlass.webp",
+   "size": 256,
+   "bytes": 9898,
+   "hash": "3fc17dcf78bb6def"
+  },
+  "kenney:tableRound": {
+   "file": "kenney/tableRound.webp",
+   "size": 256,
+   "bytes": 9212,
+   "hash": "e2014edf00ec1a29"
+  },
+  "kenney:chair": {
+   "file": "kenney/chair.webp",
+   "size": 256,
+   "bytes": 5982,
+   "hash": "951d9296cb49f2e3"
+  },
+  "kenney:chairCushion": {
+   "file": "kenney/chairCushion.webp",
+   "size": 256,
+   "bytes": 6174,
+   "hash": "5345f3e559c22c0f"
+  },
+  "kenney:chairRounded": {
+   "file": "kenney/chairRounded.webp",
+   "size": 256,
+   "bytes": 6486,
+   "hash": "a4a241a6bbd3eb62"
+  },
+  "kenney:chairModernCushion": {
+   "file": "kenney/chairModernCushion.webp",
+   "size": 256,
+   "bytes": 5656,
+   "hash": "c57a2252c2fbfe29"
+  },
+  "kenney:chairModernFrameCushion": {
+   "file": "kenney/chairModernFrameCushion.webp",
+   "size": 256,
+   "bytes": 5396,
+   "hash": "0eb21ca18369a2d3"
+  },
+  "kenney:bench": {
+   "file": "kenney/bench.webp",
+   "size": 256,
+   "bytes": 9250,
+   "hash": "2225e7bcabd3f43c"
+  },
+  "kenney:benchCushion": {
+   "file": "kenney/benchCushion.webp",
+   "size": 256,
+   "bytes": 9524,
+   "hash": "bed4cc2616b03fcc"
+  },
+  "kenney:stoolBar": {
+   "file": "kenney/stoolBar.webp",
+   "size": 256,
+   "bytes": 6968,
+   "hash": "7db7411241724d2b"
+  },
+  "kenney:stoolBarSquare": {
+   "file": "kenney/stoolBarSquare.webp",
+   "size": 256,
+   "bytes": 7228,
+   "hash": "56a9274c293e1585"
+  },
+  "kenney:kitchenCabinet": {
+   "file": "kenney/kitchenCabinet.webp",
+   "size": 256,
+   "bytes": 5820,
+   "hash": "867a6824459b7721"
+  },
+  "kenney:kitchenCabinetDrawer": {
+   "file": "kenney/kitchenCabinetDrawer.webp",
+   "size": 256,
+   "bytes": 6022,
+   "hash": "f12d901760e9e0e9"
+  },
+  "kenney:kitchenCabinetCornerInner": {
+   "file": "kenney/kitchenCabinetCornerInner.webp",
+   "size": 256,
+   "bytes": 5372,
+   "hash": "84c5219829fc9185"
+  },
+  "kenney:kitchenCabinetCornerRound": {
+   "file": "kenney/kitchenCabinetCornerRound.webp",
+   "size": 256,
+   "bytes": 5444,
+   "hash": "6618b16399c36aa2"
+  },
+  "kenney:kitchenSink": {
+   "file": "kenney/kitchenSink.webp",
+   "size": 256,
+   "bytes": 5882,
+   "hash": "f78daba15b10fd88"
+  },
+  "kenney:kitchenStove": {
+   "file": "kenney/kitchenStove.webp",
+   "size": 256,
+   "bytes": 7832,
+   "hash": "879917e04c39c58d"
+  },
+  "kenney:kitchenStoveElectric": {
+   "file": "kenney/kitchenStoveElectric.webp",
+   "size": 256,
+   "bytes": 7104,
+   "hash": "cda759c25a15020e"
+  },
+  "kenney:kitchenBar": {
+   "file": "kenney/kitchenBar.webp",
+   "size": 256,
+   "bytes": 5358,
+   "hash": "26097bb164250d6a"
+  },
+  "kenney:kitchenBarEnd": {
+   "file": "kenney/kitchenBarEnd.webp",
+   "size": 256,
+   "bytes": 2936,
+   "hash": "f6a6587c42dc9aed"
+  },
+  "kenney:kitchenCabinetUpper": {
+   "file": "kenney/kitchenCabinetUpper.webp",
+   "size": 256,
+   "bytes": 5306,
+   "hash": "5cbe3d601010a9e2"
+  },
+  "kenney:kitchenCabinetUpperDouble": {
+   "file": "kenney/kitchenCabinetUpperDouble.webp",
+   "size": 256,
+   "bytes": 5490,
+   "hash": "4896f6d93be9f544"
+  },
+  "kenney:kitchenCabinetUpperLow": {
+   "file": "kenney/kitchenCabinetUpperLow.webp",
+   "size": 256,
+   "bytes": 6880,
+   "hash": "125d7dfa54507ad7"
+  },
+  "kenney:kitchenCabinetUpperCorner": {
+   "file": "kenney/kitchenCabinetUpperCorner.webp",
+   "size": 256,
+   "bytes": 4052,
+   "hash": "b11cea6c890fd2e5"
+  },
+  "kenney:hoodModern": {
+   "file": "kenney/hoodModern.webp",
+   "size": 256,
+   "bytes": 4102,
+   "hash": "2feff07b7b8dc72c"
+  },
+  "kenney:hoodLarge": {
+   "file": "kenney/hoodLarge.webp",
+   "size": 256,
+   "bytes": 4034,
+   "hash": "e207b269387b768d"
+  },
+  "kenney:kitchenFridge": {
+   "file": "kenney/kitchenFridge.webp",
+   "size": 256,
+   "bytes": 3392,
+   "hash": "787e81f43740c73e"
+  },
+  "kenney:kitchenFridgeLarge": {
+   "file": "kenney/kitchenFridgeLarge.webp",
+   "size": 256,
+   "bytes": 3656,
+   "hash": "8ad1b32030f083ff"
+  },
+  "kenney:kitchenFridgeSmall": {
+   "file": "kenney/kitchenFridgeSmall.webp",
+   "size": 256,
+   "bytes": 4430,
+   "hash": "4e7f42ed3c19cdc1"
+  },
+  "kenney:kitchenFridgeBuiltIn": {
+   "file": "kenney/kitchenFridgeBuiltIn.webp",
+   "size": 256,
+   "bytes": 3978,
+   "hash": "97ec50fee27d5ae5"
+  },
+  "kenney:kitchenMicrowave": {
+   "file": "kenney/kitchenMicrowave.webp",
+   "size": 256,
+   "bytes": 7052,
+   "hash": "47f20523cb1aa574"
+  },
+  "kenney:kitchenCoffeeMachine": {
+   "file": "kenney/kitchenCoffeeMachine.webp",
+   "size": 256,
+   "bytes": 8246,
+   "hash": "c13a15fe4ea17ef5"
+  },
+  "kenney:kitchenBlender": {
+   "file": "kenney/kitchenBlender.webp",
+   "size": 256,
+   "bytes": 6146,
+   "hash": "40c7731829227dcf"
+  },
+  "kenney:toaster": {
+   "file": "kenney/toaster.webp",
+   "size": 256,
+   "bytes": 6522,
+   "hash": "e0df58ab66763144"
+  },
+  "kenney:trashcan": {
+   "file": "kenney/trashcan.webp",
+   "size": 256,
+   "bytes": 4302,
+   "hash": "b572dd20d8488b88"
+  },
+  "kenney:bedDouble": {
+   "file": "kenney/bedDouble.webp",
+   "size": 256,
+   "bytes": 8288,
+   "hash": "bc39f084cb704e87"
+  },
+  "kenney:bedSingle": {
+   "file": "kenney/bedSingle.webp",
+   "size": 256,
+   "bytes": 8428,
+   "hash": "99864a1d9b391b9e"
+  },
+  "kenney:bedBunk": {
+   "file": "kenney/bedBunk.webp",
+   "size": 256,
+   "bytes": 12132,
+   "hash": "fc27db5610e2928f"
+  },
+  "kenney:cabinetBed": {
+   "file": "kenney/cabinetBed.webp",
+   "size": 256,
+   "bytes": 7222,
+   "hash": "7174f7770aeef22a"
+  },
+  "kenney:cabinetBedDrawer": {
+   "file": "kenney/cabinetBedDrawer.webp",
+   "size": 256,
+   "bytes": 7528,
+   "hash": "9fda02a91fed9543"
+  },
+  "kenney:cabinetBedDrawerTable": {
+   "file": "kenney/cabinetBedDrawerTable.webp",
+   "size": 256,
+   "bytes": 8956,
+   "hash": "002d342d84762106"
+  },
+  "kenney:bookcaseClosedDoors": {
+   "file": "kenney/bookcaseClosedDoors.webp",
+   "size": 256,
+   "bytes": 4726,
+   "hash": "809269c6a397018d"
+  },
+  "kenney:bathtub": {
+   "file": "kenney/bathtub.webp",
+   "size": 256,
+   "bytes": 5890,
+   "hash": "43b6186cb0006e41"
+  },
+  "kenney:shower": {
+   "file": "kenney/shower.webp",
+   "size": 256,
+   "bytes": 5538,
+   "hash": "f3cdf78fdeee7f78"
+  },
+  "kenney:showerRound": {
+   "file": "kenney/showerRound.webp",
+   "size": 256,
+   "bytes": 4380,
+   "hash": "598f7edf1a1c99e6"
+  },
+  "kenney:toilet": {
+   "file": "kenney/toilet.webp",
+   "size": 256,
+   "bytes": 6422,
+   "hash": "cf24ed0b235e41ad"
+  },
+  "kenney:toiletSquare": {
+   "file": "kenney/toiletSquare.webp",
+   "size": 256,
+   "bytes": 5836,
+   "hash": "959c0239086e8b12"
+  },
+  "kenney:bathroomSink": {
+   "file": "kenney/bathroomSink.webp",
+   "size": 256,
+   "bytes": 6390,
+   "hash": "b8d6b9da5a4f25f5"
+  },
+  "kenney:bathroomSinkSquare": {
+   "file": "kenney/bathroomSinkSquare.webp",
+   "size": 256,
+   "bytes": 6042,
+   "hash": "468e02739e332d00"
+  },
+  "kenney:bathroomCabinetDrawer": {
+   "file": "kenney/bathroomCabinetDrawer.webp",
+   "size": 256,
+   "bytes": 7610,
+   "hash": "eaa2fe077d9436fd"
+  },
+  "kenney:bathroomCabinet": {
+   "file": "kenney/bathroomCabinet.webp",
+   "size": 256,
+   "bytes": 4652,
+   "hash": "64288b1205898b2e"
+  },
+  "kenney:bathroomMirror": {
+   "file": "kenney/bathroomMirror.webp",
+   "size": 256,
+   "bytes": 6352,
+   "hash": "6cdb5e14e744ed5f"
+  },
+  "kenney:washer": {
+   "file": "kenney/washer.webp",
+   "size": 256,
+   "bytes": 6406,
+   "hash": "fbeae817c5b39b5a"
+  },
+  "kenney:dryer": {
+   "file": "kenney/dryer.webp",
+   "size": 256,
+   "bytes": 5772,
+   "hash": "53dc730616a70ff1"
+  },
+  "kenney:washerDryerStacked": {
+   "file": "kenney/washerDryerStacked.webp",
+   "size": 256,
+   "bytes": 4730,
+   "hash": "e77ec30e42d755b5"
+  },
+  "kenney:desk": {
+   "file": "kenney/desk.webp",
+   "size": 256,
+   "bytes": 8200,
+   "hash": "27e07003230dc1d0"
+  },
+  "kenney:deskCorner": {
+   "file": "kenney/deskCorner.webp",
+   "size": 256,
+   "bytes": 8440,
+   "hash": "58d6f1a305b25faf"
+  },
+  "kenney:chairDesk": {
+   "file": "kenney/chairDesk.webp",
+   "size": 256,
+   "bytes": 6908,
+   "hash": "a4e5ad9d185e1d33"
+  },
+  "kenney:computerScreen": {
+   "file": "kenney/computerScreen.webp",
+   "size": 256,
+   "bytes": 6796,
+   "hash": "6e038c23610cf7ac"
+  },
+  "kenney:computerKeyboard": {
+   "file": "kenney/computerKeyboard.webp",
+   "size": 256,
+   "bytes": 5790,
+   "hash": "ab9fcf30967d61e6"
+  },
+  "kenney:computerMouse": {
+   "file": "kenney/computerMouse.webp",
+   "size": 256,
+   "bytes": 6450,
+   "hash": "894697268a693367"
+  },
+  "kenney:laptop": {
+   "file": "kenney/laptop.webp",
+   "size": 256,
+   "bytes": 6496,
+   "hash": "0b39a2afc97f8ea7"
+  },
+  "kenney:coatRack": {
+   "file": "kenney/coatRack.webp",
+   "size": 256,
+   "bytes": 8666,
+   "hash": "4c6f3d91f662e35d"
+  },
+  "kenney:coatRackStanding": {
+   "file": "kenney/coatRackStanding.webp",
+   "size": 256,
+   "bytes": 5184,
+   "hash": "2e0962241e5ff354"
+  },
+  "kenney:benchCushionLow": {
+   "file": "kenney/benchCushionLow.webp",
+   "size": 256,
+   "bytes": 8804,
+   "hash": "ffd3fd686a097837"
+  },
+  "kenney:rugDoormat": {
+   "file": "kenney/rugDoormat.webp",
+   "size": 256,
+   "bytes": 7614,
+   "hash": "44696f401ca12738"
+  },
+  "kenney:cardboardBoxClosed": {
+   "file": "kenney/cardboardBoxClosed.webp",
+   "size": 256,
+   "bytes": 5466,
+   "hash": "70a66c0ec374e5c7"
+  },
+  "kenney:cardboardBoxOpen": {
+   "file": "kenney/cardboardBoxOpen.webp",
+   "size": 256,
+   "bytes": 7522,
+   "hash": "7235146dd72e7354"
+  },
+  "kenney:lampRoundFloor": {
+   "file": "kenney/lampRoundFloor.webp",
+   "size": 256,
+   "bytes": 2590,
+   "hash": "5417b2d7d851fc0e"
+  },
+  "kenney:lampSquareFloor": {
+   "file": "kenney/lampSquareFloor.webp",
+   "size": 256,
+   "bytes": 2270,
+   "hash": "5c556b81b67605db"
+  },
+  "kenney:lampRoundTable": {
+   "file": "kenney/lampRoundTable.webp",
+   "size": 256,
+   "bytes": 5788,
+   "hash": "a7d86b8b4a17ad82"
+  },
+  "kenney:lampSquareTable": {
+   "file": "kenney/lampSquareTable.webp",
+   "size": 256,
+   "bytes": 4622,
+   "hash": "213e6c9564d05f60"
+  },
+  "kenney:lampSquareCeiling": {
+   "file": "kenney/lampSquareCeiling.webp",
+   "size": 256,
+   "bytes": 4272,
+   "hash": "ecb0b0c7ed7b391b"
+  },
+  "kenney:lampWall": {
+   "file": "kenney/lampWall.webp",
+   "size": 256,
+   "bytes": 7270,
+   "hash": "fe7b9509c184969a"
+  },
+  "kenney:ceilingFan": {
+   "file": "kenney/ceilingFan.webp",
+   "size": 256,
+   "bytes": 9152,
+   "hash": "c33d7bdc914774ca"
+  },
+  "kenney:pottedPlant": {
+   "file": "kenney/pottedPlant.webp",
+   "size": 256,
+   "bytes": 6012,
+   "hash": "692ee0a8cd770da9"
+  },
+  "kenney:plantSmall1": {
+   "file": "kenney/plantSmall1.webp",
+   "size": 256,
+   "bytes": 6890,
+   "hash": "b3ad6ecde24dfc86"
+  },
+  "kenney:plantSmall2": {
+   "file": "kenney/plantSmall2.webp",
+   "size": 256,
+   "bytes": 6752,
+   "hash": "b041528187ebe80a"
+  },
+  "kenney:plantSmall3": {
+   "file": "kenney/plantSmall3.webp",
+   "size": 256,
+   "bytes": 6294,
+   "hash": "9e330f8da55303ee"
+  },
+  "kenney:rugRectangle": {
+   "file": "kenney/rugRectangle.webp",
+   "size": 256,
+   "bytes": 7774,
+   "hash": "3699c335aab27c4f"
+  },
+  "kenney:rugRounded": {
+   "file": "kenney/rugRounded.webp",
+   "size": 256,
+   "bytes": 7844,
+   "hash": "519b5ef49c8e5cd4"
+  },
+  "kenney:rugRound": {
+   "file": "kenney/rugRound.webp",
+   "size": 256,
+   "bytes": 7990,
+   "hash": "754ae5c7b715d439"
+  },
+  "kenney:rugSquare": {
+   "file": "kenney/rugSquare.webp",
+   "size": 256,
+   "bytes": 8212,
+   "hash": "86c3cf02938e91a1"
+  },
+  "kenney:books": {
+   "file": "kenney/books.webp",
+   "size": 256,
+   "bytes": 6828,
+   "hash": "f234e7b11335b77e"
+  },
+  "kenney:pillow": {
+   "file": "kenney/pillow.webp",
+   "size": 256,
+   "bytes": 5988,
+   "hash": "b5af64a62c620089"
+  },
+  "kenney:pillowLong": {
+   "file": "kenney/pillowLong.webp",
+   "size": 256,
+   "bytes": 6250,
+   "hash": "6db931fe8e385554"
+  },
+  "kenney:pillowBlue": {
+   "file": "kenney/pillowBlue.webp",
+   "size": 256,
+   "bytes": 6448,
+   "hash": "a5936c03a7deade1"
+  },
+  "kenney:pillowBlueLong": {
+   "file": "kenney/pillowBlueLong.webp",
+   "size": 256,
+   "bytes": 6002,
+   "hash": "594e0b17e36b353a"
+  },
+  "kenney:bear": {
+   "file": "kenney/bear.webp",
+   "size": 256,
+   "bytes": 7948,
+   "hash": "9d6e07817b75ce9d"
+  }
+ }
+}

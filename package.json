@@ -10,6 +10,7 @@
   "scripts": {
     "task": "bun src/cli/main.ts task",
     "handoff": "bun tools/handoff.ts",
+    "thumbs": "bun tools/thumbs/thumbs.ts",
     "build": "bun src/cli/main.ts build",
     "check": "bun src/cli/main.ts check",
     "build:app": "bun build src/app/index.html src/app/build-worker.ts --outdir out/app --target browser --entry-naming '[name].[ext]'",
