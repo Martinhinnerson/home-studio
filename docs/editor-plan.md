@@ -71,4 +71,6 @@ Run with synthetic fixtures in the repo plus both public ha-house3d examples whe
 | Agent handoff | Inspect one room, preview a batch, apply once, reopen in UI, verify equivalent edits and reject stale retries. Compare output bytes, calls and time to reading YAML and rebuilding manually. |
 | Responsiveness | Measure p50 and p95 over at least 30 runs on a named machine. Initial targets on public examples are p95 under 33 ms per drag frame, under 250 ms for warm scoped queries and under 1 s for warm fast previews. Report cold starts separately. |
 
+The [shared viewer and live dashboard plan](plan.md#shared-rendering-and-live-home-assistant-access) tracks #77–85 after the editing basics. Connected operation must preserve offline editing and fast agent previews.
+
 Rendering polish, procedural decoration, live multi-user editing, IFC, a new file format and Home Assistant deployment are deferred. Useful next features after the basics include calibrated tracing, reusable groups, persistent dimensions and comparing design alternatives. See the optional tasks.

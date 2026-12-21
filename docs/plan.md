@@ -1,6 +1,6 @@
 # home-studio: plan
 
-3D modelling software for houses. One house file (YAML) describes the house; home-studio builds it into a 3D model with no Blender, in the browser (the editor) or headless (`bun src/cli/main.ts build`). ha-house3d becomes the Home Assistant layer: it shows the model home-studio builds (`house.glb` and `twin.json`, the same contract as today) and binds entities to it.
+3D modelling software for houses. One house file (YAML) describes the house; home-studio builds it into a 3D model with no Blender, in the browser (the editor) or headless (`bun src/cli/main.ts build`). Home Studio works offline and will also run the live house and dashboard directly in the app when connected to Home Assistant. The integration repository currently named ha-house3d supplies the HA integration and dashboard card. Both applications will use the same viewer and matching `house.glb` and `twin.json` pair.
 
 Runtime: Bun (TypeScript, tests, bundling, the dev server). Geometry: our own kernel (`src/geom/mesh.ts`), exported with our own GLB writer. three.js 0.170 (the version the HA card vendors) only in the editor and for viewing. Licence: MIT (code); CC0 (model library).
 
@@ -14,6 +14,34 @@ Runtime: Bun (TypeScript, tests, bundling, the dev server). Geometry: our own ke
 ## Current priority — dependable editing for people and agents
 
 Start with the [editor plan](editor-plan.md) and dispatch one row at a time from the [task list](editor-tasks.md). Protect edits first. Build the measured 2D plan and the compact agent interface on the same house operations. Prove a complete draw, furnish, revise and reopen workflow before further rendering polish or a Home Assistant cutover. The Phase 2 comparison checks below still apply. The new backlog supersedes its suggested implementation order.
+
+## Shared rendering and live Home Assistant access
+
+Owner direction from #25. This is planned work after the editing basics. Today the [HA connection](ha-connection.md) provides read-only lookup and binding. The standalone card preview can simulate states. In-app live rendering and device controls are still to be built.
+
+**User workflow.** Open a house, make an edit and choose Render without saving or publishing. Choose the state source separately from the model. A draft can show real conditions while the installed dashboard continues to use its deployed model.
+
+| Experience | Behaviour |
+| --- | --- |
+| Plan, 3D and Outside | Keep editing fast and usable offline. Preserve the lightweight deterministic agent previews. |
+| Render · Simulated | Run the card viewer inside Studio against the draft. Adjust daylight, rain, wind, lamps, doors and occupancy without contacting HA. |
+| Render · Live | Use the configured HA instance directly in Studio. Show real weather, lighting, sensors and dashboard views. Inspect entities and follow changes without rebuilding geometry. |
+| Live controls | Explicitly enable control for the session. Show the instance and target before acting. Start with bound lights and expand supported actions as parity tests pass. |
+
+**Ownership.** Home Studio owns documents, editing, local builds and the in-app experience. Extract the existing card renderer behind a versioned viewer interface reusable by Studio and the HA dashboard. Keep dashboard registration and HA integration packaging in the integration repository. Both hosts supply state and supported actions through adapters. The development server keeps credentials out of the viewer. Static builds retain offline simulation.
+
+**Behaviour on failure.** Show disconnected, stale and unavailable states explicitly. Stop actions on disconnect, clear subscriptions on house switch and refresh state on reconnect. Never silently substitute simulated data or replay commands. Keep live state out of YAML and history. Leaving Render restores the editing session. Publishing remains a separate owner-approved operation under Phase 2. Device control is independent of the unresolved dashboard model-editing decision in #41.
+
+**Dispatch.** The numbered tickets in `tasks/` contain acceptance checks. After #77, viewer work and live state work can proceed in parallel. Use fake HA and public examples for automated tests.
+
+| Tasks | Deliverable |
+| --- | --- |
+| #77 → #78 → #79 | Define the contract, extract the viewer, embed simulated draft preview. |
+| #31 + #77 → #80 | Extend the existing connection with scoped live state updates. |
+| #79 + #80 → #81 → #82 → #83 | Integrate the live dashboard, enable intentional device actions, compare both hosts end to end. |
+| #84 → #85 | Assess repository naming independently and ask the owner to decide. |
+
+**Repository naming.** `ha-home-studio` is a candidate for `ha-house3d`. Review installation, updates, release links and sibling discovery before a move. Preserve the `house3d` integration domain, card identifiers, dashboard configuration and existing installations. A repository rename requires a separate decision and migration plan.
 
 ## Phase 1 (original ownership map)
 
@@ -56,5 +84,5 @@ Use the [reference thumbnail](https://i.ytimg.com/vi/bhfZ-GUJEI4/maxresdefault.j
 ## Phase 3
 
 - The model library (`library/`, CC0): the sofa and the custom-built blue cabinet first (measured), made with Sculta at build time; parametric models.
-- The JavaScript `apply-edits`: the card's edits written into the house file by home-studio.
+- If the owner retains dashboard editing in #41, implement JavaScript `apply-edits` to import card edits into the house file.
 - Drawings (plans as SVG/PDF) and IFC from `building.json`.

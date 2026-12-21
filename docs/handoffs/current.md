@@ -5,3 +5,4 @@
 - Typecheck, 1420 unit tests, isolated browser editor, tools, site, HA, plus materials, static build and cutaway suites passed. No push or live changes.
 - Astra filed #69–76 as open tasks only. See audit.md. Recommended next: take #69 and reproduce Ctrl/Cmd+S on a focused rename with a stub picker. Ensure valid edits save once, invalid ones cannot report success and Undo works.
 - Round 6 closed through 2a04a05. Before any future publication see docs/handover-check.md and obtain owner approval. No owner data edits.
+- #25 answered in docs/plan.md. #77–83 cover offline and live rendering after editing basics. #84 studies a repository rename, #85 needs owner approval. No runtime, deployment or repository changes implemented.

@@ -1,5 +1,7 @@
 # Connecting the editor to Home Assistant
 
+This page describes the current connection. See the [runtime plan](plan.md#shared-rendering-and-live-home-assistant-access) for proposed live subscriptions and device controls.
+
 The development editor (`bun run dev`) can read a Home Assistant instance, so that the house's entity fields
 (a lamp's light, a door's contact, a room's area and sensors, a device's entity) are chosen from a list of the
 real entities with fuzzy search, instead of typed by hand. **It only reads: it never calls a service and never
