@@ -73,6 +73,11 @@ try {
     // Open the task, change its status, add a note.
     assert(existsSync(join(tasks,'files',n+'-sketch.json')));
     await page.click('#tasks-drawer .task-close');
+    assert.equal(await page.locator('.task-marks button, .task-marks polygon').count(), 0);
+    await page.reload();
+    await page.waitForFunction(() => (window as any).studio?.ed.ready);
+    assert.equal(await page.locator('.task-marks button, .task-marks polygon').count(), 0);
+    await page.click('#tasks-button');
     await page.click('.task-marks button:enabled');
     await page.waitForSelector('#tasks-drawer .task-detail:not(.hidden)');
     await page.selectOption('.task-detail select', 'done');

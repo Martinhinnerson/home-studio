@@ -77,7 +77,7 @@ export function mountMarks(ed: Editor, drawer: HTMLElement, open: (id:number) =>
   const history: Marks[] = [];
   function draw() {
     layer.replaceChildren();
-    if (!ed.doc) return;
+    if (!ed.doc || (!mode && drawer.classList.contains('hidden'))) return;
     const floor = vp.floors[vp.floor]?.id;
     const show = (f: string) => vp.mode === 'outside' || f === floor;
     function paint(stroke: Stroke) {
@@ -219,7 +219,7 @@ export function mountMarks(ed: Editor, drawer: HTMLElement, open: (id:number) =>
   };
   update();
   return {
-    controls, refresh,
+    controls, refresh, draw,
     snapshot: () => ({ pending, draftHouse }),
     payload() {
       if (draftHouse && draftHouse !== house()) throw new Error('Draft marks belong to another house.');

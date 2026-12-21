@@ -202,6 +202,7 @@ async function mount(): Promise<void> {
   const setOpen = (on: boolean) => {
     drawer.classList.toggle('hidden', !on);
     button.classList.toggle('on', on);
+    marks.draw();
     if (on) { detail.classList.add('hidden'); list.classList.remove('hidden'); form.classList.remove('hidden'); say(''); refresh(); title.focus(); }
   };
   button.onclick = () => setOpen(drawer.classList.contains('hidden'));
