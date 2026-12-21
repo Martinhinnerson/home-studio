@@ -4,7 +4,7 @@ import { roomSummary } from '../src/app/room-list.ts';
 test('room summary separates HA area from union area and respects reversed raw corners', () => {
   const room = { key: 'main_hall', area: 'hall', floor: null, rects: [[3,2,0,0],[1,1,4,3]] } as const;
   const raw = JSON.parse(JSON.stringify(room));
-  expect(roomSummary(raw)).toEqual({ key: 'main_hall', name: 'Main hall', haArea: 'hall', measured: '10.00 m²', error: null });
+  expect(roomSummary(raw)).toEqual({ key: 'main_hall', name: 'Main hall', haArea: 'hall', measured: '10.00 m²', perimeter: '14.00 m', error: null });
   expect(raw).toEqual(room);
 });
 

@@ -71,3 +71,16 @@ test('triangle boundary and large offsets remain stable', () => {
   expect(shape.contains([n+0.51,n+0.5])).toBe(false);
   expect(shape.contains(shape.label)).toBe(true);
 });
+
+test('measured perimeter follows the union boundary and polygon winding', () => {
+  const rect = roomGeometry({ rects: [[0,0,3,4]] });
+  expect([rect.perimeter, rect.area]).toEqual([14,12]);
+  const union = roomGeometry({ rects: [[0,0,2,2],[1,0,3,2]] });
+  expect([union.perimeter, union.area]).toEqual([10,6]);
+  const points: P2[] = [[0,0],[3,0],[3,4],[0,4]];
+  for (const outline of [points, points.slice().reverse()]) {
+    const g = roomGeometry({ points: outline });
+    expect([g.perimeter,g.area]).toEqual([14,12]);
+  }
+  expect(() => roomGeometry({ points: [[0,0],[2,2],[0,2],[2,0]] })).toThrow();
+});

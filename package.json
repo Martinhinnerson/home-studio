@@ -19,7 +19,7 @@
     "dev": "bun --hot src/app/server.ts",
     "studio": "HOME_STUDIO_HMR=0 PORT=${PORT:-5180} bun src/app/server.ts",
     "test": "bun test",
-    "test:browser": "bun test/browser/editor.ts",
+    "test:browser": "bun test/browser/editor.ts && bun test/browser/inspector-edits.ts && bun test/browser/keyboard-overlays.ts && bun test/browser/room-perimeter.ts",
     "test:cutaway": "bun test/browser/cutaway.ts",
     "test:materials": "bun test/browser/materials.ts",
     "test:tools": "bun test/browser/tools.ts",

@@ -1,0 +1,97 @@
+import { strict as assert } from 'node:assert';
+import { join } from 'node:path';
+import { chromium } from 'playwright-core';
+import { serveEditor } from '../../src/app/server.ts';
+
+const server = serveEditor(() => new Map([['workshop', join(import.meta.dir, '../fixtures/editor')]]));
+const browser = await chromium.launch({
+  ...(process.env.CHROME_PATH ? { executablePath: process.env.CHROME_PATH } : { channel: 'chrome' }),
+  args: ['--enable-unsafe-swiftshader'],
+});
+try {
+  const page = await browser.newPage();
+  const errors: string[] = [];
+  page.on('pageerror', e => errors.push(e.message));
+  await page.goto(server.url + '?example=workshop&view=plan');
+  const ready = () => page.waitForFunction(() => (window as any).studio.ed.ready);
+  await ready();
+  await page.evaluate(() => {
+    const w = window as any, { ed } = w.studio;
+    ed.load(ed.doc.toString().replace('id: main', 'id: main\n    name: Ground floor\n    height: 2.5'), ed.source);
+    w.writes = [];
+    w.showSaveFilePicker = async () => ({
+      name: 'stub.yaml', isSameEntry: async () => false,
+      createWritable: async () => ({ write: async (s: string) => w.writes.push(s), close: async () => {} }),
+    });
+  });
+  await ready();
+  const panel = page.locator('#properties');
+  const field = (name: string) => panel.getByLabel(name, { exact: true });
+  const state = () => page.evaluate(() => {
+    const { ed } = (window as any).studio;
+    return { text: ed.doc.toString(), dirty: ed.dirty, writes: (window as any).writes, undo: ed.history.canUndo };
+  });
+  const initial = await state();
+  for (const key of ['id', 'name', 'z', 'height']) {
+    await panel.getByText(key, { exact: true }).first().click();
+    assert(await field(key).evaluate(el => el === document.activeElement), key);
+  }
+  await field('name').fill('Cancelled');
+  await page.keyboard.press('Escape');
+  await page.keyboard.press('Tab');
+  assert.deepEqual(await state(), initial);
+  await field('height').fill('');
+  await page.keyboard.press('Tab');
+  assert.equal(await field('height').inputValue(), '2.5');
+  assert.match(await page.locator('#toast').innerText(), /restored/i);
+  assert.deepEqual(await state(), initial);
+  for (const value of ['', '-1']) {
+    await field('height').fill(value);
+    await page.keyboard.press('Control+s');
+    assert.deepEqual(await state(), initial);
+  }
+  await field('height').fill('3');
+  await page.keyboard.press('Enter');
+  assert.equal(await field('height').inputValue(), '3');
+  await page.click('#undo');
+  assert.deepEqual(await state(), initial);
+  await field('name').fill('Renamed');
+  await page.keyboard.press('Enter');
+  assert.match((await state()).text, /name: Renamed/);
+  await page.click('#undo');
+  assert.deepEqual(await state(), initial);
+  for (const [i, shortcut] of ['Control+s', 'Meta+Shift+s'].entries()) {
+    await field('name').fill('SavedName' + i);
+    await page.keyboard.press(shortcut);
+    await page.waitForFunction(n => (window as any).writes.length === n, i + 1);
+    const saved = await state();
+    assert.equal(saved.dirty, false);
+    assert.equal(saved.writes[i], saved.text);
+    assert(saved.text.includes('name: SavedName' + i));
+    await page.click('#undo');
+    assert.equal((await state()).text, initial.text);
+  }
+  await panel.locator('.element-info summary').click();
+  const notes = field('Element notes');
+  await notes.fill('First');
+  await notes.press('Enter');
+  await notes.pressSequentially('Second');
+  assert.equal(await notes.inputValue(), 'First\nSecond');
+  await notes.blur();
+  await ready();
+  await page.evaluate(() => {
+    const { ed } = (window as any).studio;
+    ed.select(ed.selectionFrom({ uid: 'cabinet' }));
+  });
+  assert.equal(await field('At x').inputValue(), '3.00');
+  assert.equal(await field('At y').inputValue(), '2.00');
+  const beforeInvalid = await state();
+  await panel.locator('#elevation-height').fill('-1');
+  await page.keyboard.press('Meta+Shift+s');
+  assert.deepEqual(await state(), beforeInvalid);
+  await panel.locator('details.adv > summary').click();
+  assert.equal(await field('at 1').inputValue(), '3');
+  assert.equal(await field('at 2').inputValue(), '2');
+  assert.deepEqual(errors, []);
+  console.log('Inspector save, invalid numbers, labels, keyboard edits and multiline notes passed');
+} finally { await browser.close(); server.stop(true); }

@@ -57,8 +57,58 @@ export interface PanelActions {
 export class Panel {
   tab: PanelTab = 'house';
   private shown: Selection | null = null;
+  private rejected = false;
+  private fieldId = 0;
+
+  // Native blur commits through the same change handlers as Tab, synchronously,
+  // while the keyboard gesture can still open the browser's file picker.
+  commitPending(): boolean {
+    const field = document.activeElement;
+    if (!(field instanceof HTMLInputElement || field instanceof HTMLTextAreaElement) || !this.el.contains(field)) return true;
+    this.rejected = false;
+    const typed = field.value;
+    field.blur();
+    // Some specialized controls (elevation, HA search) restore the previous
+    // value themselves. Never overwrite that feedback with a save success.
+    if (!this.rejected && field.isConnected && field.value !== typed) {
+      this.reject('Edit reverted. Check the field before saving.');
+    }
+    return !this.rejected;
+  }
+
+  private reject(message: string): void {
+    this.rejected = true;
+    this.ed.toast(message);
+  }
+
+  private numberField(v: number, set: (n: number) => void, positive = false): HTMLInputElement {
+    const i = h('input', { type: 'number', step: '0.01', value: String(v) }) as HTMLInputElement;
+    i.onchange = () => {
+      const n = i.valueAsNumber;
+      if (!Number.isFinite(n) || (positive && n <= 0)) {
+        i.value = String(v);
+        this.reject(positive ? 'Enter a height greater than zero. Previous height restored.' : 'Enter a number. Previous value restored.');
+      } else if (n !== v) set(n);
+    };
+    return i;
+  }
 
   constructor(private el: HTMLElement, private ed: Editor, private actions: PanelActions) {
+    // Let autocomplete consume keys first. Notes keep their native multiline behaviour.
+    let before = '';
+    this.el.addEventListener('focusin', e => {
+      if (e.target instanceof HTMLInputElement) before = e.target.value;
+    });
+    this.el.addEventListener('keydown', e => {
+      const input = e.target;
+      if (e.defaultPrevented || e.isComposing || !(input instanceof HTMLInputElement) ||
+          !['text', 'number'].includes(input.type) || !input.onchange) return;
+      if (e.key !== 'Escape' && e.key !== 'Enter') return;
+      e.preventDefault();
+      e.stopPropagation();
+      if (e.key === 'Escape') input.value = before;
+      input.blur();
+    });
     ed.on((what) => { if (what !== 'status' && what !== 'model') this.render(); });
     ed.on(what => {
       if (what !== 'model') return;
@@ -249,6 +299,11 @@ export class Panel {
       add('Room',
         this.row('Name', this.text([...p, 'name'], v.name, v.key)),
         this.row('Key', this.text([...p, 'key'], v.key, '')));
+      const summary = roomSummary(v);
+      add('Measurements',
+        this.row('Area', h('span', {}, summary.measured)),
+        this.row('Boundary length', h('span', { title: 'Geometric perimeter including door spans; not installed trim quantity' }, summary.perimeter)),
+        h('small', {}, 'Includes door spans; not installed trim.'));
       add('Finish', this.row('Floor', ...this.mat([...p, 'floor'], v.floor, 'none')));
       add('Home Assistant',
         this.row('Area', this.ha([...p, 'area'], v.area, 'area')),
@@ -278,7 +333,17 @@ export class Panel {
   }
 
   private row(label: string, ...controls: (Node | string)[]): HTMLElement {
-    return h('div', { class: 'f' }, h('span', {}, label), h('div', { class: 'vals' }, ...controls));
+    const vals = h('div', { class: 'vals' }, ...controls);
+    const inputs = vals.querySelectorAll('input, select, textarea');
+    if (!inputs.length) return h('div', { class: 'f' }, h('span', {}, label), vals);
+    inputs.forEach((input, i) => {
+      if (!input.id) input.id = `inspector-field-${++this.fieldId}`;
+      if (inputs.length > 1) {
+        const part = input.getAttribute('aria-label') || (input.getAttribute('type') === 'color' ? 'colour' : i + 1);
+        input.setAttribute('aria-label', `${label} ${part}`);
+      } else if (input.closest('.unit')) input.removeAttribute('aria-label');
+    });
+    return h('div', { class: 'f' }, h('label', { for: inputs[0].id }, label), vals);
   }
 
   /** A number with its unit; empty removes the key (the default applies again). */
@@ -286,11 +351,10 @@ export class Panel {
     const box = h('span', { class: 'unit' });
     const shown = typeof value === 'number' ? (unit === '°' ? String(value) : fmt(value)) : value == null ? '' : String(value);
     const i = h('input', { type: 'text', inputmode: 'decimal', value: shown, placeholder, 'aria-label': unit }) as HTMLInputElement;
-    i.onkeydown = e => { if (e.key === 'Enter') i.blur(); if (e.key === 'Escape') { i.value = shown; i.blur(); } };
     i.onchange = () => {
       if (i.value.trim() === '') { if (value !== undefined) this.ed.edit(d => d.remove(path)); return; }
       const n = parseNum(i.value);
-      if (n === null) { this.ed.toast(`"${i.value}" is not a number`); i.value = shown; return; }
+      if (n === null) { this.reject(`"${i.value}" is not a number`); i.value = shown; return; }
       if (n !== value) this.set(path, n);
     };
     box.append(i, h('i', {}, unit));
@@ -344,7 +408,7 @@ export class Panel {
   }
 
   private set(path: Path, value: unknown): void {
-    this.ed.edit((d) => d.set(path, value));
+    if (!this.ed.edit((d) => d.set(path, value))) this.rejected = true;
   }
 
   private field(parent: HTMLElement, path: Path, key: string, v: unknown): void {
@@ -354,7 +418,7 @@ export class Panel {
     row.append(label, vals);
     const inFinish = path[path.length - 2] === 'finish';
     if (typeof v === 'number') {
-      vals.append(num(v, (x) => this.set(path, x)));
+      vals.append(this.numberField(v, (x) => this.set(path, x), key === 'height' && path[0] === 'floors' && path.length === 3));
     } else if (typeof v === 'boolean') {
       const c = h('input', { type: 'checkbox' }) as HTMLInputElement;
       c.checked = v;
@@ -362,13 +426,17 @@ export class Panel {
       vals.append(c);
     } else if (Array.isArray(v) && v.every((x) => typeof x === 'number')) {
       const cur = [...v];
-      cur.forEach((x, i) => vals.append(num(x, (n) => { cur[i] = n; this.set(path, [...cur]); })));
+      cur.forEach((x, i) => vals.append(this.numberField(x, (n) => { cur[i] = n; this.set(path, [...cur]); })));
     } else if (Array.isArray(v) && v.every((x) => Array.isArray(x) && x.every((y) => typeof y === 'number'))) {
       const fs = h('fieldset');
       fs.append(h('legend', {}, key));
       (v as number[][]).forEach((p, i) => {
         const r = h('div', { class: 'vals' });
-        p.forEach((x, j) => r.append(num(x, (n) => this.set([...path, i, j], n))));
+        p.forEach((x, j) => {
+          const field = this.numberField(x, n => this.set([...path, i, j], n));
+          field.setAttribute('aria-label', `${key} ${i + 1}.${j + 1}`);
+          r.append(field);
+        });
         fs.append(r);
       });
       parent.append(fs);
@@ -388,9 +456,18 @@ export class Panel {
       vals.append(t);
     } else {
       const t = h('input', { type: 'text', value: YAML.stringify(v, { collectionStyle: 'flow' }).trim() }) as HTMLInputElement;
-      t.onchange = () => { try { this.set(path, YAML.parse(t.value)); } catch (e) { this.ed.toast((e as Error).message); } };
+      t.onchange = () => { try { this.set(path, YAML.parse(t.value)); } catch (e) { this.reject((e as Error).message); } };
       vals.append(t);
     }
+    const inputs = vals.querySelectorAll('input');
+    inputs.forEach((input, i) => {
+      input.id = `inspector-field-${++this.fieldId}`;
+      if (!i) label.setAttribute('for', input.id);
+      if (inputs.length > 1) {
+        const part = input.type === 'color' ? 'colour' : input.type === 'number' ? String(i + 1) : 'material';
+        input.setAttribute('aria-label', `${label.textContent} ${part}`);
+      }
+    });
     const x = btn('×', () => this.ed.edit((d) => d.remove(path)));
     x.title = `Remove ${key}`;
     x.style.padding = '1px 6px';
@@ -416,7 +493,7 @@ export class Panel {
     const v = h('input', { type: 'text', placeholder: 'value (YAML)' }) as HTMLInputElement;
     const go = () => {
       if (!k.value.trim()) return;
-      try { this.set([...path, k.value.trim()], YAML.parse(v.value)); } catch (e) { this.ed.toast((e as Error).message); }
+      try { this.set([...path, k.value.trim()], YAML.parse(v.value)); } catch (e) { this.reject((e as Error).message); }
     };
     v.onchange = go;
     const vals = h('div', { class: 'vals' });
@@ -497,10 +574,4 @@ function btn(text: string, fn: () => void): HTMLButtonElement {
   const b = h('button', {}, text) as HTMLButtonElement;
   b.onclick = fn;
   return b;
-}
-
-function num(v: number, set: (n: number) => void): HTMLInputElement {
-  const i = h('input', { type: 'number', step: '0.01', value: String(v) }) as HTMLInputElement;
-  i.onchange = () => { const n = parseFloat(i.value); if (Number.isFinite(n)) set(n); };
-  return i;
 }

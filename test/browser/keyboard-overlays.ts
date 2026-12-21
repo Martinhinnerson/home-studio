@@ -1,0 +1,42 @@
+import { strict as assert } from 'node:assert';
+import { join } from 'node:path';
+import { chromium } from 'playwright-core';
+import { serveEditor } from '../../src/app/server.ts';
+const server = serveEditor(() => new Map([['workshop', join(import.meta.dir, '../fixtures/editor')]]));
+const browser = await chromium.launch({ ...(process.env.CHROME_PATH ? { executablePath: process.env.CHROME_PATH } : { channel: 'chrome' }), headless: true });
+try {
+ const page = await browser.newPage();
+ await page.goto(server.url + '?example=workshop&view=plan');
+ await page.waitForFunction(() => (window as any).studio?.ed.ready);
+ const state = () => page.evaluate(() => { const {ed} = (window as any).studio; return { yaml: ed.doc.toString(), floor: ed.floorIndex }; });
+ const before = await state();
+ await page.locator('#file-button').click();
+ for (const key of ['PageUp', 'PageDown', 'Delete', 'Backspace', 'Control+z', 'm', '3']) await page.keyboard.press(key);
+ assert.deepEqual(await state(), before);
+ await page.keyboard.press('ArrowDown');
+ assert(await page.locator('#file-menu button:focus').count());
+ await page.keyboard.press('Escape');
+ assert(await page.locator('#file-button:focus').count());
+ await page.locator('#file-button').click();
+ await page.keyboard.press('Tab');
+ assert(await page.locator('#file-menu').isHidden());
+ await page.evaluate(() => {
+   (window as any).showSaveFilePicker = async () => {
+     (window as any).picked = true;
+     throw new DOMException('Test cancelled', 'AbortError');
+   };
+ });
+ await page.locator('#file-button').click();
+ await page.locator('#save-as').focus();
+ await page.keyboard.press('Enter');
+ assert(await page.evaluate(() => (window as any).picked));
+ assert(await page.locator('#file-menu').isHidden());
+ await page.setViewportSize({width:375,height:800});
+ await page.locator('#help-button').click();
+ const close = page.getByRole('button', {name:'Close', exact:true});
+ for (const key of ['Tab','Shift+Tab']) { await page.keyboard.press(key); assert(await close.evaluate(el=>el===document.activeElement)); }
+ const box = await close.boundingBox(); assert(box && box.x >= 0 && box.x+box.width <= 375 && box.y+box.height <= 800);
+ await close.click(); assert(await page.locator('#help-button:focus').count());
+ await page.locator('#help-button').click(); await page.keyboard.press('Escape'); assert(await page.locator('#help-button:focus').count());
+ console.log('Keyboard overlays passed in Chrome');
+} finally { await browser.close(); server.stop(); }

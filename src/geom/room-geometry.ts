@@ -49,6 +49,8 @@ export function roomOutline(input: P2[]): { points: P2[]; area: number } {
 export interface RoomGeometry {
   bounds: Rect;
   area: number;
+  /** Geometric boundary length, including door spans. */
+  perimeter: number;
   label: P2;
   /** Boundary points can belong to both adjacent rooms. */
   contains(p: P2): boolean;
@@ -80,6 +82,7 @@ export function roomGeometry(room: { points?: P2[]; rects?: Rect[] }): RoomGeome
     const { points, area } = roomOutline(room.points);
     const xs = sorted(points.map(p => p[0])), ys = sorted(points.map(p => p[1]));
     return {
+      perimeter: points.reduce((sum, p, i) => { const q = points[(i+1)%points.length]; return sum + Math.hypot(q[0]-p[0], q[1]-p[1]); }, 0),
       area, bounds: [xs[0],ys[0],xs.at(-1)!,ys.at(-1)!], label: polygonLabel(points,ys),
       contains(p) {
         let inside = false;
@@ -96,20 +99,28 @@ export function roomGeometry(room: { points?: P2[]; rects?: Rect[] }): RoomGeome
   if (!rects?.length || rects.some(r => !r.every(Number.isFinite) || r[2] <= r[0] || r[3] <= r[1]))
     throw new RoomGeometryError('expected positive room rectangles');
   const xs = sorted(rects.flatMap(r => [r[0],r[2]])), ys = sorted(rects.flatMap(r => [r[1],r[3]]));
-  // Integrate the union of active vertical intervals in each x slab.
-  let area = 0;
-  const byBottom = rects.slice().sort((a,b) => a[1]-b[1]);
-  for (let i = 1; i < xs.length; i++) {
-    let top = -Infinity;
-    for (const [x0,y0,x1,y1] of byBottom) {
-      if (x0 >= xs[i] || x1 <= xs[i-1] || y1 <= top) continue;
-      area += (xs[i]-xs[i-1])*(y1-Math.max(top,y0));
-      top = y1;
+  // Sweep in both directions. Each merged interval contributes two exposed
+  // edges across the slab. Touching or overlapping parts share no inside seam.
+  let area = 0, perimeter = 0;
+  for (const axis of [0, 1]) {
+    const cross = 1 - axis, cuts = axis === 0 ? xs : ys;
+    const ordered = rects.slice().sort((a, b) => a[cross] - b[cross]);
+    for (let i = 1; i < cuts.length; i++) {
+      const width = cuts[i] - cuts[i - 1];
+      let top = -Infinity;
+      for (const r of ordered) {
+        if (r[axis] >= cuts[i] || r[axis + 2] <= cuts[i - 1]) continue;
+        const lo = r[cross], hi = r[cross + 2];
+        if (hi <= top) continue;
+        if (lo > top) perimeter += 2 * width;
+        if (axis === 0) area += width * (hi - Math.max(top, lo));
+        top = hi;
+      }
     }
   }
   const [a,b,c,d] = rects[0];
   return {
-    area, bounds: [xs[0],ys[0],xs.at(-1)!,ys.at(-1)!], label: [(a+c)/2,(b+d)/2],
+    perimeter, area, bounds: [xs[0],ys[0],xs.at(-1)!,ys.at(-1)!], label: [(a+c)/2,(b+d)/2],
     contains: ([x,y]) => rects.some(([x0,y0,x1,y1]) => x >= x0 && x <= x1 && y >= y0 && y <= y1),
   };
 }

@@ -254,7 +254,7 @@ main { grid-template-columns: 64px minmax(0, 1fr) 320px; }
 .sec { border-top: 1px solid var(--line); padding: 10px 0 6px; }
 .sec h4 { margin: 0 0 6px; font-size: 12px; text-transform: uppercase; letter-spacing: .4px; color: var(--muted); }
 #panel .f { display: grid; grid-template-columns: 92px minmax(0, 1fr); gap: 6px; align-items: center; margin: 4px 0; }
-#panel .f > span { color: var(--muted); }
+#panel .f > span, #panel .f > label { color: var(--muted); }
 #panel .f .vals input[type=text]:not(.unit input) { flex: 1; min-width: 0; }
 .unit { display: inline-flex; align-items: center; border: 1px solid var(--line); border-radius: 6px; background: #fff; }
 #panel .unit input { border: 0; width: 62px; text-align: right; flex: none; background: transparent; }

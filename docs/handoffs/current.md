@@ -1,8 +1,7 @@
-# Round 7 — complete
-- #66 976743e. Wall paint stops at openings. Chrome bungalow hover, adjacent sections, undo and Alt-click passed. Plan test checks the exact doorway band. See 66.md.
-- #67 4fe4462. Hidden T-junction ends recessed by 1 mm in wall solids. Verified both axes, ends and exposed opening cases. Same bungalow camera comparison in ignored out/issue67/before.png and after.png.
-- #68 99c60d0. In Floor view enable Whole walls to use Auto half walls. Preference defaults on, persists locally. Chrome verified keyboard activation, disabled state, reload, orbit and picking. See 68.md.
-- Typecheck, 1420 unit tests, isolated browser editor, tools, site, HA, plus materials, static build and cutaway suites passed. No push or live changes.
-- Astra filed #69–76 as open tasks only. See audit.md. Recommended next: take #69 and reproduce Ctrl/Cmd+S on a focused rename with a stub picker. Ensure valid edits save once, invalid ones cannot report success and Undo works.
-- Round 6 closed through 2a04a05. Before any future publication see docs/handover-check.md and obtain owner approval. No owner data edits.
-- #25 answered in docs/plan.md. #77–83 cover offline and live rendering after editing basics. #84 studies a repository rename, #85 needs owner approval. No runtime, deployment or repository changes implemented.
+# Round 8 — inspector, keyboard, measured rows and room estimates
+- #75 committed 4401632. Move → Repeat in row. Chrome on small-villa verified preview, spacing, validation, Escape, bindings, rotation, elevation, identities and one Undo. See 75.md.
+- #69/70/73/74 share panel.ts and main.ts. Chrome stub picker verified Ctrl+S and Cmd+Shift+S output, invalid height rejection, Enter/Escape, multiline notes and accessible names. No real files written by the test.
+- #71/72 File menu and help isolation in main.ts and shortcuts.ts. Chrome tested Enter, Tab, arrows, Escape and 375px viewport. See 71.md.
+- #76 shared panel.ts and room geometry. Two interval sweeps measure rectangle union boundary. Reversed polygon, invalid outline, overlapping rectangles, live reshape and Undo checked. See 76.md.
+- Integrated inspector, overlay and room tests in test:browser. Run bun test/browser/repeat-row.ts separately with sibling small-villa. Verify latest scoped checkpoint via git log and bun run handoff.
+- #25 plan committed 44b21a5. #77–83 future viewer work, #84 naming study, #85 needs owner. Keep public fixtures only, no publication or push. Earlier HA comparison in docs/handover-check.md.

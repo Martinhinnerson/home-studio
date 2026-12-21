@@ -104,6 +104,7 @@ function keys(show: string): HTMLElement {
 }
 
 let sheet: HTMLElement | null = null;
+let opener: HTMLElement | null = null;
 
 export function helpOpen(): boolean { return !!sheet; }
 
@@ -112,9 +113,12 @@ export function toggleHelp(show = !sheet): void {
   if (!show) {
     sheet?.remove();
     sheet = null;
+    opener?.focus();
+    opener = null;
     return;
   }
   if (sheet) return;
+  opener = document.activeElement instanceof HTMLElement ? document.activeElement : null;
   const root = document.createElement('div');
   root.id = 'help';
   root.setAttribute('role', 'dialog');
@@ -126,9 +130,10 @@ export function toggleHelp(show = !sheet): void {
   head.className = 'help-head';
   const h = document.createElement('h2');
   h.textContent = 'Keyboard shortcuts';
-  const close = document.createElement('span');
-  close.className = 'muted';
-  close.append('Press ', keys('[?]'), ' or ', keys('[Esc]'), ' to close');
+  const close = document.createElement('button');
+  close.type = 'button';
+  close.textContent = 'Close';
+  close.onclick = () => toggleHelp(false);
   head.append(h, close);
   const cols = document.createElement('div');
   cols.className = 'cols';
@@ -156,4 +161,8 @@ export function toggleHelp(show = !sheet): void {
   root.onclick = e => { if (e.target === root) toggleHelp(false); };
   document.body.append(root);
   sheet = root;
+  root.addEventListener('keydown', e => {
+    if (e.key === 'Tab') { e.preventDefault(); close.focus(); }
+  });
+  close.focus();
 }

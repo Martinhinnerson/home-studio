@@ -674,6 +674,7 @@ window.addEventListener('keydown', (e) => {
     if (e.key === 'Escape' || e.key === '?') { e.preventDefault(); toggleHelp(false); }
     return;
   }
+  if (!fileMenu.hidden) return;
   if (downAt && !typing) {
     if (e.key === 'Escape') { e.preventDefault(); cancelPointer(); return; }
     if (mod || e.key === 'Delete' || e.key === 'Backspace' || k === 'r') cancelPointer();
@@ -762,11 +763,15 @@ fileButton.onclick = () => showFileMenu();
 fileMenu.addEventListener('click', e => { if ((e.target as HTMLElement).closest('button')) showFileMenu(false); });
 document.addEventListener('pointerdown', e => { if (!fileMenu.hidden && !(e.target as HTMLElement).closest('.file-wrap')) showFileMenu(false); });
 fileMenu.addEventListener('keydown', e => {
-  const items = [...fileMenu.querySelectorAll<HTMLButtonElement>('button:not([hidden])')];
+  e.stopPropagation();
+  const items = [...fileMenu.querySelectorAll<HTMLButtonElement>('button:not([hidden]):not(:disabled)')];
   const i = items.indexOf(document.activeElement as HTMLButtonElement);
-  if (e.key === 'Escape') { e.stopPropagation(); showFileMenu(false); fileButton.focus(); }
+  if (e.key === 'Escape' || e.key === 'Tab') {
+    showFileMenu(false);
+    fileButton.focus();
+  }
   else if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
-    e.preventDefault(); e.stopPropagation();
+    e.preventDefault();
     items[(i + (e.key === 'ArrowDown' ? 1 : -1) + items.length) % items.length]?.focus();
   }
 });
@@ -804,6 +809,7 @@ $('#start-open').onclick = () => void openFile();
 $('#start-folder').onclick = () => $('#open-folder').click();
 
 async function save(as = false, overwriteVersion?: string): Promise<void> {
+  if (!panel.commitPending()) return;
   const source = ed.source;
   const doc = ed.doc;
   try {
