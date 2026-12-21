@@ -19,6 +19,7 @@
     "test": "bun test",
     "test:browser": "bun test/browser/editor.ts",
     "test:tools": "bun test/browser/tools.ts",
+    "test:ha": "bun test/browser/ha.ts",
     "test:static": "bun test/browser/static.ts",
     "typecheck": "bun --bun tsc --noEmit"
   },

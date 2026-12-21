@@ -1,0 +1,27 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>home-studio: Home Assistant picker</title>
+  <link rel="icon" href="data:,">
+  <style>
+    body { font: 13px/1.4 system-ui, sans-serif; margin: 20px; color: #222; max-width: 760px; }
+    h1 { font-size: 17px; margin: 0 0 4px; }
+    .sub { color: #666; margin-bottom: 12px; }
+    #status { margin: 8px 0 14px; }
+    .field { display: grid; grid-template-columns: 260px 1fr; align-items: center; gap: 8px; margin: 4px 0; }
+    .field label { font-family: ui-monospace, monospace; font-size: 12px; color: #333; overflow: hidden; text-overflow: ellipsis; }
+    .field input { padding: 4px 6px; font: inherit; }
+    .kind { color: #888; font-size: 11px; }
+  </style>
+</head>
+<body>
+  <h1>Home Assistant entity picker</h1>
+  <div class="sub">A development page: every Home Assistant field of a house, each with the picker the inspector uses. Changes stay on this page.</div>
+  <button id="ha-open-settings" type="button">Home Assistant settings…</button>
+  <div id="status"></div>
+  <div id="fields"></div>
+  <script type="module" src="./ha-harness.ts"></script>
+</body>
+</html>

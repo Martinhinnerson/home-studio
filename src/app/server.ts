@@ -11,6 +11,8 @@ import { homedir } from 'node:os';
 import { basename, delimiter, dirname, join, normalize, resolve, sep } from 'node:path';
 import index from './index.html';
 import { handleTasks } from './tasks-api.ts';
+import { createHaApi } from './ha-api.ts';
+import haHarness from './ha-harness.html';
 
 const LIBRARY = resolve(import.meta.dir, '../../library');
 const EXAMPLES = resolve(process.env.HOME_STUDIO_EXAMPLES ?? join(homedir(), 'Projects', 'ha-house3d', 'examples'));
@@ -81,6 +83,7 @@ async function workerScript(): Promise<string> {
  *  files change; off for a server people work in while agents edit the code (`bun run studio`). */
 export function serveEditor(houses: () => Map<string, string>, port = 0, dev = false, tasksDir?: string, hmr = dev) {
   let worker: Promise<string> | null = null;
+  const ha = dev ? createHaApi() : null;   // Home Assistant, read only (docs/ha-connection.md)
   return Bun.serve({
     hostname: process.env.HOME_STUDIO_HOST ?? '127.0.0.1',
     port,
@@ -98,10 +101,13 @@ export function serveEditor(houses: () => Map<string, string>, port = 0, dev = f
         }
       },
       // Features of this server, so the page can ask without provoking a failed request.
-      '/api/features': () => Response.json({ tasks: dev }),
+      '/api/features': () => Response.json({ tasks: dev, ha: dev }),
       // The task list is a development tool: no routes in a production run.
       '/api/tasks': (req: Request) => dev ? handleTasks(req, tasksDir) : new Response('not found', { status: 404 }),
       '/api/tasks/*': (req: Request) => dev ? handleTasks(req, tasksDir) : new Response('not found', { status: 404 }),
+      // Home Assistant entities and settings: development only, like the task list.
+      '/api/ha/*': (req: Request) => ha ? ha.handle(req) : new Response('not found', { status: 404 }),
+      '/dev/ha': dev ? haHarness : new Response('not found', { status: 404 }),   // a test page for the entity picker
       '/library/*': (req) => serveFile(exampleFile(new URL(req.url).pathname.slice('/library/'.length), LIBRARY), req),
       '/examples/*': (req) => serveFile(houseFile(new URL(req.url).pathname.slice('/examples/'.length), houses()), req),
     },

@@ -1,0 +1,139 @@
+// The Home Assistant HTTP API of the dev server (development only, like the task list):
+//   GET  /api/ha/status               configured?, where from, the URL, connected?, last error; never the token
+//   GET  /api/ha/entities[?refresh=1] {entities, areas, fetchedAt}: the trimmed list (cached; refresh re-reads)
+//   POST /api/ha/refresh              re-reads and answers as /entities
+//   POST /api/ha/test     {url, token?} tries a connection without saving (no token: the saved one)
+//   POST /api/ha/settings {url, token?} saves ~/.config/home-studio/ha.json (0600; no token keeps the saved one)
+// Same-origin requests from localhost only. Read only towards Home Assistant (see src/ha/client.ts).
+
+import { HaConfigError, loadConfig, saveConfig, normalizeUrl, type HaConfig, type HaConfigOptions } from '../ha/config.ts';
+import { HaConnection, HaError } from '../ha/client.ts';
+import type { HaSnapshot } from '../ha/match.ts';
+
+const LOCAL = /^(localhost|127\.0\.0\.1|\[::1\])(:\d+)?$/;
+const MAX_BODY = 16 * 1024;
+const NOT_CONFIGURED = 'Home Assistant is not configured: set HA_URL and HA_TOKEN, or save a URL and token in the editor\'s Home Assistant settings';
+
+const json = (data: unknown, status = 200) => Response.json(data, { status, headers: { 'cache-control': 'no-store' } });
+const fail = (status: number, error: string, code?: string) => json({ error, ...(code ? { code } : {}) }, status);
+
+/** null when the request may proceed, else the refusal. */
+export function haOriginProblem(req: Request): Response | null {
+  const host = req.headers.get('host') ?? '';
+  if (!LOCAL.test(host)) return fail(403, 'Home Assistant settings are only served to localhost');
+  const origin = req.headers.get('origin');
+  if (origin !== null && !(origin === `http://${host}` || origin === `https://${host}`)) return fail(403, 'cross-origin request refused');
+  const site = req.headers.get('sec-fetch-site');
+  if (site !== null && site !== 'same-origin' && site !== 'none') return fail(403, 'cross-origin request refused');
+  if (req.method !== 'GET' && req.method !== 'HEAD') {
+    if (origin === null && site === null) return fail(403, 'an Origin header is required');
+    if (!(req.headers.get('content-type') ?? '').startsWith('application/json')) return fail(415, 'send application/json');
+  }
+  return null;
+}
+
+async function readJson(req: Request): Promise<Record<string, unknown>> {
+  if (Number(req.headers.get('content-length') ?? 0) > MAX_BODY) throw new HaConfigError('request too large');
+  const raw = await req.text();
+  if (raw.length > MAX_BODY) throw new HaConfigError('request too large');
+  let v: unknown;
+  try { v = JSON.parse(raw); } catch { throw new HaConfigError('body is not JSON'); }
+  if (!v || typeof v !== 'object' || Array.isArray(v)) throw new HaConfigError('body must be an object');
+  return v as Record<string, unknown>;
+}
+
+/** Strips anything that could carry the token from an error before it goes to the browser. */
+const safe = (msg: string, token?: string) => (token && msg.includes(token) ? msg.split(token).join('***') : msg);
+
+export interface HaApiOptions extends HaConfigOptions { follow?: boolean; timeoutMs?: number }
+
+export function createHaApi(opts: HaApiOptions = {}) {
+  let conn: HaConnection | null = null, connKey = '';
+  let snapshot: HaSnapshot | null = null, lastError: { error: string; code: string } | null = null;
+  let inflight: Promise<HaSnapshot> | null = null;
+
+  const keyOf = (c: HaConfig) => `${c.url}\n${c.token}`;
+  const drop = () => { conn?.close(); conn = null; connKey = ''; snapshot = null; inflight = null; };
+
+  function onState(id: string, s: any | null): void {
+    if (!snapshot) return;
+    const i = snapshot.entities.findIndex((e) => e.entity_id === id);
+    if (i < 0) return;                                   // new entities appear on the next refresh
+    if (!s) { snapshot.entities.splice(i, 1); return; }
+    const e = snapshot.entities[i];
+    e.state = String(s.state ?? '');
+    if (s.attributes?.friendly_name) e.name = String(s.attributes.friendly_name);
+  }
+
+  async function read(refresh: boolean): Promise<HaSnapshot> {
+    const cfg = loadConfig(opts);
+    if (!cfg) { drop(); throw new HaConfigError(NOT_CONFIGURED); }
+    if (keyOf(cfg) !== connKey) { drop(); conn = new HaConnection(cfg.url, cfg.token); connKey = keyOf(cfg); }
+    if (snapshot && !refresh && (conn!.open || !opts.follow)) return snapshot;
+    if (inflight) return inflight;
+    const c = conn!;
+    // with follow the socket stays open and keeps the states current; once it closes, the next read reconnects
+    inflight = c.fetch({ follow: opts.follow ?? true, timeoutMs: opts.timeoutMs, onState })
+      .then((s) => { if (conn === c) { snapshot = s; lastError = null; } return s; })
+      .catch((e) => {
+        const err = e instanceof HaError ? { error: safe(e.message, cfg.token), code: e.code } : { error: 'Home Assistant request failed', code: 'protocol' };
+        if (conn === c) { lastError = err; c.close(); }
+        throw e;
+      })
+      .finally(() => { if (conn === c) inflight = null; });
+    return inflight;
+  }
+
+  function status() {
+    const cfg = loadConfig(opts);
+    return {
+      configured: !!cfg, source: cfg?.source ?? null, url: cfg?.url ?? null, tokenSaved: !!cfg?.token,
+      connected: !!conn?.open, fetchedAt: snapshot?.fetchedAt ?? null, count: snapshot?.entities.length ?? 0,
+      haVersion: conn?.haVersion || null, error: lastError?.error ?? null,
+    };
+  }
+
+  function failure(e: unknown, token?: string): Response {
+    if (e instanceof HaConfigError) return fail(e.message === NOT_CONFIGURED ? 503 : 400, e.message, e.message === NOT_CONFIGURED ? 'not-configured' : 'invalid');
+    if (e instanceof HaError) return fail(e.code === 'auth' ? 401 : 502, safe(e.message, token), e.code);
+    return fail(500, 'Home Assistant request failed');
+  }
+
+  async function handle(req: Request): Promise<Response> {
+    const refused = haOriginProblem(req);
+    if (refused) return refused;
+    const url = new URL(req.url);
+    const rest = url.pathname.replace(/^\/api\/ha\/?/, '');
+    try {
+      if (rest === 'status' && req.method === 'GET') return json(status());
+      if (rest === 'entities' && req.method === 'GET') return json(await read(url.searchParams.get('refresh') === '1'));
+      if (rest === 'refresh' && req.method === 'POST') return json(await read(true));
+      if (rest === 'test' && req.method === 'POST') {
+        const b = await readJson(req);
+        const target = normalizeUrl(b.url);
+        const saved = loadConfig(opts);
+        const token = typeof b.token === 'string' && b.token.trim() ? b.token.trim() : saved?.token;
+        if (!token) throw new HaConfigError('enter a long-lived access token');
+        const c = new HaConnection(target, token);
+        try {
+          const s = await c.fetch({ follow: false, timeoutMs: opts.timeoutMs });
+          return json({ ok: true, url: target, haVersion: c.haVersion || null, entities: s.entities.length, areas: s.areas.length });
+        } catch (e) { return failure(e, token); } finally { c.close(); }
+      }
+      if (rest === 'settings' && req.method === 'POST') {
+        const b = await readJson(req);
+        saveConfig({ url: b.url, token: b.token }, opts);
+        drop();
+        lastError = null;
+        return json(status());
+      }
+      return ['status', 'entities', 'refresh', 'test', 'settings'].includes(rest) ? fail(405, 'method not allowed') : fail(404, 'not found');
+    } catch (e) {
+      let token: string | undefined;
+      try { token = loadConfig(opts)?.token; } catch { /* invalid config: no token to hide */ }
+      return failure(e, token);
+    }
+  }
+
+  return { handle, status, close: drop };
+}

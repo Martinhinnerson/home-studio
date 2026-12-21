@@ -1,0 +1,146 @@
+// A read-only Home Assistant WebSocket client for the dev server. It authenticates, reads the states and
+// the area, device and entity registries, and follows state_changed. It never calls a service or changes
+// anything in Home Assistant: `send` refuses every message type outside READ_ONLY.
+
+import type { HaArea, HaEntity, HaSnapshot } from './match.ts';
+
+/** The only messages this client ever sends. */
+export const READ_ONLY = new Set(['auth', 'get_states', 'config/area_registry/list', 'config/device_registry/list',
+  'config/entity_registry/list', 'subscribe_events']);
+
+export class HaError extends Error {
+  constructor(message: string, readonly code: 'auth' | 'connect' | 'timeout' | 'protocol') { super(message); }
+}
+
+export function websocketUrl(url: string): string {
+  const u = new URL(url);
+  u.protocol = u.protocol === 'https:' ? 'wss:' : 'ws:';
+  u.pathname = u.pathname.replace(/\/+$/, '') + '/api/websocket';
+  return u.toString();
+}
+
+/** The trimmed list from HA's raw answers. Hidden and disabled registry entries are left out. */
+export function trimEntities(states: any[], areas: any[], devices: any[], registry: any[]): HaSnapshot {
+  const areaName = new Map<string, string>(areas.map((a) => [String(a.area_id), String(a.name ?? a.area_id)]));
+  const dev = new Map<string, any>(devices.map((d) => [String(d.id), d]));
+  const reg = new Map<string, any>(registry.map((r) => [String(r.entity_id), r]));
+  const entities: HaEntity[] = [];
+  for (const s of states) {
+    const id = String(s?.entity_id ?? '');
+    if (!id.includes('.')) continue;
+    const r = reg.get(id), d = r?.device_id ? dev.get(r.device_id) : undefined;
+    if (r?.hidden_by || r?.disabled_by) continue;
+    const area_id: string | null = r?.area_id ?? d?.area_id ?? null;
+    const attrs = s.attributes ?? {};
+    entities.push({
+      entity_id: id,
+      name: String(attrs.friendly_name ?? r?.name ?? r?.original_name ?? id),
+      domain: id.slice(0, id.indexOf('.')),
+      device_class: attrs.device_class ?? r?.device_class ?? r?.original_device_class ?? null,
+      area_id,
+      area: area_id ? areaName.get(area_id) ?? area_id : null,
+      device: d ? String(d.name_by_user ?? d.name ?? '') || null : null,
+      state: String(s.state ?? ''),
+      unit: attrs.unit_of_measurement ?? null,
+    });
+  }
+  entities.sort((a, b) => a.entity_id.localeCompare(b.entity_id));
+  const areaList: HaArea[] = areas.map((a) => ({ area_id: String(a.area_id), name: String(a.name ?? a.area_id) }))
+    .sort((a, b) => a.name.localeCompare(b.name));
+  return { entities, areas: areaList, fetchedAt: new Date().toISOString() };
+}
+
+export interface FetchOptions { timeoutMs?: number; follow?: boolean; onState?: (id: string, state: any | null) => void; onClose?: () => void }
+
+/** A connection to one instance. `fetch()` reads everything; with `follow` the socket stays open and
+ *  `onState` gets each state change. */
+export class HaConnection {
+  private ws: WebSocket | null = null;
+  private next = 1;
+  private pending = new Map<number, { ok: (v: any) => void; fail: (e: Error) => void }>();
+  private subscription = 0;
+  haVersion = '';
+
+  constructor(private url: string, private token: string) {}
+
+  get open(): boolean { return this.ws?.readyState === WebSocket.OPEN; }
+
+  private send(msg: Record<string, any>): void {
+    if (!READ_ONLY.has(msg.type) || (msg.type === 'subscribe_events' && msg.event_type !== 'state_changed')) {
+      throw new HaError(`refused to send '${msg.type}': this connection is read-only`, 'protocol');
+    }
+    this.ws!.send(JSON.stringify(msg));
+  }
+
+  private call(type: string, extra: Record<string, any> = {}): Promise<any> {
+    const id = this.next++;
+    return new Promise((ok, fail) => {
+      this.pending.set(id, { ok, fail });
+      try { this.send({ id, type, ...extra }); } catch (e) { this.pending.delete(id); fail(e as Error); }
+    });
+  }
+
+  /** Opens and authenticates. Rejects with HaError('auth') for a bad token. */
+  connect(o: FetchOptions = {}): Promise<void> {
+    const timeoutMs = o.timeoutMs ?? 10000;
+    return new Promise((resolve, reject) => {
+      let settled = false;
+      const done = (e?: Error) => {
+        if (settled) return;
+        settled = true;
+        clearTimeout(timer);
+        if (e) { try { ws.close(); } catch { /* closed */ } reject(e); } else resolve();
+      };
+      const timer = setTimeout(() => done(new HaError(`Home Assistant did not answer within ${timeoutMs / 1000} s`, 'timeout')), timeoutMs);
+      let ws: WebSocket;
+      try { ws = new WebSocket(websocketUrl(this.url)); } catch (e) { done(new HaError(`cannot connect to ${this.url}: ${(e as Error).message}`, 'connect')); return; }
+      this.ws = ws;
+      ws.onerror = () => done(new HaError(`cannot connect to ${this.url}`, 'connect'));
+      ws.onclose = () => {
+        done(new HaError(`Home Assistant at ${this.url} closed the connection`, 'connect'));
+        for (const p of this.pending.values()) p.fail(new HaError('connection closed', 'connect'));
+        this.pending.clear();
+        if (this.ws === ws) this.ws = null;
+        o.onClose?.();
+      };
+      ws.onmessage = (ev) => {
+        let m: any;
+        try { m = JSON.parse(String(ev.data)); } catch { return; }
+        if (m.type === 'auth_required') { this.send({ type: 'auth', access_token: this.token }); return; }
+        if (m.type === 'auth_invalid') { done(new HaError('Home Assistant refused the token (auth_invalid): check the long-lived access token', 'auth')); return; }
+        if (m.type === 'auth_ok') { this.haVersion = String(m.ha_version ?? ''); done(); return; }
+        if (m.type === 'result') {
+          const p = this.pending.get(m.id);
+          if (!p) return;
+          this.pending.delete(m.id);
+          if (m.success) p.ok(m.result); else p.fail(new HaError(`Home Assistant: ${m.error?.message ?? 'request failed'}`, 'protocol'));
+          return;
+        }
+        if (m.type === 'event' && m.id === this.subscription && m.event?.event_type === 'state_changed') {
+          const d = m.event.data ?? {};
+          o.onState?.(String(d.entity_id), d.new_state ?? null);
+        }
+      };
+    });
+  }
+
+  /** Reads states and registries (connecting first when needed). */
+  async fetch(o: FetchOptions = {}): Promise<HaSnapshot> {
+    if (!this.open) await this.connect(o);
+    const timeoutMs = o.timeoutMs ?? 10000;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const timeout = new Promise<never>((_, fail) => { timer = setTimeout(() => fail(new HaError('Home Assistant took too long to answer', 'timeout')), timeoutMs); });
+    try {
+      const [states, areas, devices, registry] = await Promise.race([Promise.all([
+        this.call('get_states'), this.call('config/area_registry/list'), this.call('config/device_registry/list'), this.call('config/entity_registry/list'),
+      ]), timeout]);
+      if (o.follow && !this.subscription) {
+        this.subscription = this.next;
+        try { await this.call('subscribe_events', { event_type: 'state_changed' }); } catch (e) { this.subscription = 0; throw e; }
+      }
+      return trimEntities(states ?? [], areas ?? [], devices ?? [], registry ?? []);
+    } finally { clearTimeout(timer); }
+  }
+
+  close(): void { try { this.ws?.close(); } catch { /* closed */ } this.ws = null; this.subscription = 0; }
+}
