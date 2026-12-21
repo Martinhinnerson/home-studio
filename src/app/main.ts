@@ -8,6 +8,7 @@ import { planPatterns } from './patterns.ts';
 import { PLAN_LAYERS, planScene, type PlanLayer } from './plan-pick.ts';
 import { alongWall, lengthLabel, scaleBar, wallDims } from './plan-dims.ts';
 import { floorWalls, itemPlace } from './edits.ts';
+import { showDimensions } from './tool-dimension.ts';
 import { polyline } from './overlay.ts';
 import { PlaceTool } from './place.ts';
 import { DRAG_TYPE } from './library.ts';
@@ -154,7 +155,7 @@ let dimsScale = 0;
 function showDims(): void {
   ed.overlay.set('dims', null);
   ed.overlay.clearLabels('dim:');
-  dimsScale = 0;
+  dimsScale = showDimensions(ed, dimsOn);
   const s = ed.selection;
   const src = s?.kind === 'wall' ? s.src : s?.kind === 'opening' ? s.wall : undefined;
   if (!dimsOn || vp.mode !== 'plan' || !src || !ed.doc || ed.floorOfSrc(src) !== vp.floor) return;
@@ -196,7 +197,7 @@ ed.on(what => { if (what === 'selection' || what === 'model') showDims(); });
 
 // --- tools ----------------------------------------------------------------------------------
 // --- the Site level: its own tools in the rail (tool-site.ts); the floor-building tools step aside -----
-const SITE_TOOLS = ['paths', 'fences', 'areas'], FLOOR_TOOLS = ['walls', 'openings', 'rooms', 'place', 'furniture', 'devices'];
+const SITE_TOOLS = ['paths', 'fences', 'areas'], FLOOR_TOOLS = ['dimension', 'walls', 'openings', 'rooms', 'place', 'furniture', 'devices'];
 const toolAtLevel = (name: string) => !(vp.site ? FLOOR_TOOLS : SITE_TOOLS).includes(name);
 function showToolLevel(): void {
   for (const b of document.querySelectorAll<HTMLElement>('#tools [data-level]')) b.hidden = b.dataset.level !== (vp.site ? 'site' : 'floor');
@@ -232,13 +233,18 @@ function setTool(name: string): void {
   const next = tools[name];
   if (!next || !toolAtLevel(name)) return;
   cancelPointer();
+  if (name === 'dimension') {
+    dimsOn = dimToggle.checked = true;
+    setView('plan');
+    ed.select(null);
+  }
   tool.deactivate();
   tool = next;
   if (name === 'devices' && vp.hiddenLayers.has('devices')) setLayer('devices', true);
   tool.activate();
   // The hidden place tool belongs to the Furniture button, so a tool is always lit.
   $('#tools-more').setAttribute('aria-expanded', 'false');
-  $('#tools-more').classList.toggle('on', name === 'paint' || name === 'measure');
+  $('#tools-more').classList.toggle('on', name === 'paint' || name === 'measure' || name === 'dimension');
   const lit = name === 'place' ? 'furniture' : name;
   for (const b of document.querySelectorAll<HTMLButtonElement>('#tools [data-tool]')) {
     b.classList.toggle('on', b.dataset.tool === lit);
@@ -254,7 +260,7 @@ function setTool(name: string): void {
   tool.options(name === 'paint' ? paint : opts);
   segmentOptions(opts);
   if (name === 'paint') panel.setTab('properties');
-  vp.showGrid = ['walls', 'rooms', 'measure', 'openings', 'paths', 'fences', 'areas', 'devices'].includes(name);
+  vp.showGrid = ['walls', 'rooms', 'measure', 'dimension', 'openings', 'paths', 'fences', 'areas', 'devices'].includes(name);
   vp.autoLayer = ({ walls: 'walls', openings: 'openings', rooms: 'rooms', move: 'items', devices: 'devices' } as Record<string, PlanLayer>)[name] ?? null;
   vp.updateVisibility();
   status();
@@ -305,6 +311,7 @@ function removeSelection(): void {
 function setView(mode: ViewMode): void {
   if (!['floor', 'outside', 'plan'].includes(mode)) return;
   cancelPointer();
+  if (mode !== 'plan' && tool.name === 'dimension') setTool('select');
   if (vp.mode !== mode) {
     tool.deactivate();
     if (mode === 'outside' || vp.mode === 'outside') ed.select(null);
@@ -410,6 +417,7 @@ function setFloor(i: number): void {
     $('#auto-half-walls').hidden = vp.mode !== 'floor';
   }
   vp.changeFloor(i);
+  showDims();
   showRooms();
   ed.select(null);
   tool.deactivate();

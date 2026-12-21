@@ -458,6 +458,19 @@
      "cut": {
       "type": "number"
      },
+     "plan_dimensions": {
+      "type": "array",
+      "description": "Fixed dimension lines on the editor plan, in metres.",
+      "items": {
+       "type": "object",
+       "required": ["a", "b", "offset"],
+       "properties": {
+        "a": {"type": "array", "items": {"type": "number"}, "minItems": 2, "maxItems": 2},
+        "b": {"type": "array", "items": {"type": "number"}, "minItems": 2, "maxItems": 2},
+        "offset": {"type": "number"}
+       }
+      }
+     },
      "walls": {
       "type": "array",
       "items": {

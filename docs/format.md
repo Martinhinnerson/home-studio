@@ -204,6 +204,19 @@ floors:
 
 A floor can override any of the `defaults` (`wall`, `outer_wall`, `sill`, `head`, `door_height`, `cut`, `height`). Floors below ground (`z` < 0) get no façade unless you ask for one.
 
+### Plan dimensions
+
+Each floor can store editor annotations in `plan_dimensions`.
+
+```yaml
+plan_dimensions:
+  - {a: [0, 0], b: [4, 0], offset: 0.6}
+```
+
+The endpoints are distinct fixed coordinates in metres. The signed perpendicular offset is positive to the left when facing from `a` toward `b`. Moving a wall leaves these points in place. The editor saves the annotations with the house and omits them from the physical model and twin.
+
+Choose **Dimension**, click the endpoints and click again to place the line. Drag the line to adjust its offset, or select it with Dimension and press Delete. **Measure** remains temporary.
+
 ### Walls
 
 A wall is its centre line. It runs on by half its thickness at both ends, so corners close (`extend: false` stops that).

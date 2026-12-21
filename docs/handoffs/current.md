@@ -6,3 +6,6 @@
 - Integrated inspector, overlay and room tests in test:browser. Run bun test/browser/repeat-row.ts separately with sibling small-villa. Verify latest scoped checkpoint via git log and bun run handoff.
 - #25 plan committed 44b21a5. #77–83 future viewer work, #84 naming study, #85 needs owner. Keep public fixtures only, no publication or push. Earlier HA comparison in docs/handover-check.md.
 - #10 implemented and focused preview checks passed. CLI audit uses the same item footprint and symbol logic as the editor. Next agent-ready tasks remain in the queue. Claude owns #102.
+- Batch #57 (Astra dimensions), #96 (Sol Render), #101 (Luna markers), #98 (lead Paint picker). Verify in Chrome and checkpoint scoped paths. Claude #102 active.
+- #98 and #101 implemented. Chrome materials and Tasks suites passed, including sampling without YAML edits and marker close/reload. Checkpoint each independently.
+- #98 and #101 committed 30225bc and 290a6cb. #96 Render + Live Chrome checks passed. #57 Chrome add, move, remove, reopen and undo passed, schema and docs added. Final isolated checkpoint and combined Chrome checks.
