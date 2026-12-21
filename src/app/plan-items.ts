@@ -9,7 +9,7 @@ function attr(value: string) {
   return String(value).replaceAll('&', '&amp;').replaceAll('"', '&quot;').replaceAll('<', '&lt;').replaceAll('>', '&gt;');
 }
 const n = (v: number) => Number(v.toFixed(5));
-function symbol(type: string, w: number, d: number) {
+export function planItemSymbol(type: string, w: number, d: number): string | undefined {
   const x = (u: number) => n(u*w), y = (v: number) => n(v*d);
   const rect = (u=0, v=0, a=1, b=1, fill='#faf9f5', radius=.025) =>
     `<rect x="${x(u)}" y="${y(v)}" width="${x(a)}" height="${y(b)}" rx="${radius}" fill="${fill}"/>`;
@@ -40,7 +40,6 @@ function symbol(type: string, w: number, d: number) {
       return rect(0,0,1,1,wood) + line(.5,0,.5,1) + line(0,.9,1,.9);
     case 'plant': return oval(.5,.5,.5,.5,'#c9d9c2') + oval(.5,.5,.26,.26,'#aac1a5');
     case 'rug': return rect(0,0,1,1,'#eee8df') + rect(.035,.05,.93,.9,'none');
-    default: return rect();
   }
 }
 
@@ -67,7 +66,7 @@ function furniture(it: Item) {
   const { x, y, w, d, rot } = f;
   const proxy = it.model || !entry ? ' data-proxy="true" stroke-dasharray=".055 .035"' : '';
   return `<g data-uid="${attr(it.uid)}" transform="translate(${x} ${y}) rotate(${rot})"${proxy}>` +
-    `<g transform="translate(${-w/2} ${-d/2})">${symbol(it.type,w,d)}</g></g>`;
+    `<g transform="translate(${-w/2} ${-d/2})">${planItemSymbol(it.type,w,d) ?? `<rect x="0" y="0" width="${n(w)}" height="${n(d)}" rx=".025" fill="#faf9f5"/>`}</g></g>`;
 }
 
 function stair(s: Stair, height: number) {

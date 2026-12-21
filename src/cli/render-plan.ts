@@ -8,7 +8,7 @@ import { roomGeometry } from '../geom/room-geometry.ts';
 import { planBounds, roomLabelSvg } from '../app/plan.ts';
 import { OUTSIDE, PAPER, ROOM } from '../app/plan-style.ts';
 import { deviceSymbols, devicesSvg } from '../app/plan-devices.ts';
-import { itemSvg } from '../app/plan-items.ts';
+import { itemFootprint as floorItemFootprint, itemSvg, planItemSymbol } from '../app/plan-items.ts';
 import { wallSvg } from '../app/plan-walls.ts';
 import type { House } from '../core/spec.ts';
 import { featureBounds, siteBounds, sitePlanSvg } from '../app/plan-site.ts';
@@ -34,9 +34,6 @@ export interface PlanResult {
 }
 
 const esc = (s: string) => s.replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;');
-const SYMBOLS = new Set(['sofa','armchair','bed','chair','table','desk','round_table','cylinder','toilet','washbasin','bathtub',
-  'shower','wardrobe','bookcase','sideboard','plant','rug']);
-
 function things(f: Floor): Item[] { return [...f.furniture, ...f.devices]; }
 
 /** Metres box of an item as the plan draws it, or undefined when the plan cannot place it. */
@@ -74,11 +71,10 @@ function audit(f: Floor, layers: Layer[]) {
   if (layers.includes('furniture') || layers.includes('devices')) {
     const items = [...(layers.includes('furniture') ? f.furniture : []), ...(layers.includes('devices') ? f.devices : [])];
     for (const it of items) {
-      const id = it.uid, r = itemRect(it);
-      const w = it.rect ? Math.abs(it.rect[2]-it.rect[0]) : Number(it.size?.[0] ?? 1);
-      if (!r || !Number.isFinite(r[0] + r[1] + r[2] + r[3]) || w <= 0) omitted.push({ kind: 'item', id, reason: 'no position or size' });
+      const id = it.uid, footprint = floorItemFootprint(it);
+      if (!footprint) omitted.push({ kind: 'item', id, reason: 'no position or size' });
       else if (it.model) approximate.push({ kind: 'item', id, reason: 'drawn as a dashed footprint, not the model' });
-      else if (!SYMBOLS.has(it.type)) approximate.push({ kind: 'item', id, reason: `no plan symbol for type '${it.type}': plain box` });
+      else if (planItemSymbol(it.type, footprint.w, footprint.d) === undefined) approximate.push({ kind: 'item', id, reason: `no plan symbol for type '${it.type}': plain box` });
     }
   }
   if (f.walls.some(w => w.angle != null)) approximate.push({ kind: 'walls', id: f.walls.filter(w => w.angle != null).map(w => w.src).join(','), reason: 'angled wall joins are mitred approximately' });
