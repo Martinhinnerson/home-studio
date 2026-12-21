@@ -58,12 +58,12 @@ export class SelectTool extends Tool {
 export class MeasureTool extends Tool {
   get guidance() {
     const n = this.pts.length;
-    return { step: this.done ? 'Start a new measurement or clear this one.' : !n ? 'Choose a start point.' :
+    return { step: this.done ? 'Temporary measurement. Start a new measurement or clear this one.' : !n ? 'Choose a start point.' :
       n === 1 ? 'Choose an end point.' : 'Add a point or finish measuring.',
       finish: n > 1 && !this.done, cancel: n > 0 };
   }
   readonly name = 'measure';
-  readonly hint = 'Click points to measure a chain of distances and its total (snaps to wall ends, faces and the grid). Double-click or Enter ends, Escape clears. Never changes the house.';
+  readonly hint = 'Temporary measurement, never saved. Click points to measure a chain of distances and its total (snaps to wall ends, faces and the grid). Double-click or Enter ends, Escape clears. Never changes the house.';
   private pts: P[] = [];
   private done = false;
 

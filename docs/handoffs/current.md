@@ -17,3 +17,5 @@
 - Owner deferred Astra feature ideas in docs/idea-bank.md, with measured wall elevations marked as a favorite. Current review scope: general editor usability, tool behaviour and menu layout.
 - #110 Astra tool feedback and #111 Sol menu consistency active. New standalone Chrome tests at desktop and 375px. #112/113 queued. Claude #102 owns existing browser suite and checkpoint tooling.
 - #110/#111 Chrome regressions passed in desktop and phone layouts. Shared main.ts and style.css changes verified together. #112/113 remain queued. Claude #102 files excluded.
+- #112 labels and #113 target layers assigned to independent Sol workers. Standalone Chrome desktop/phone regressions and scoped isolated checkpoints. Claude owns #102 files.
+- #113 committed 8831884. #112 and #113 combined standalone Chrome passed at 1280px and 375px, including drawing guide and menu regressions. Use git log to confirm #112 checkpoint. Claude #102 files excluded.

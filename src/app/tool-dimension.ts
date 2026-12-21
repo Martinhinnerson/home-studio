@@ -56,7 +56,7 @@ export class DimensionTool extends Tool {
       finish: false, cancel: !!(this.points.length || this.draft) };
   }
   readonly name = 'dimension';
-  readonly hint = 'Click two points, then place the line. Drag a saved line to move it or click it and press Delete. Escape cancels.';
+  readonly hint = 'Saved annotation in Plan. Click two points, then place the line. Drag a saved line to move it or click it and press Delete. Escape cancels.';
   private points: P[] = [];
   private index = -1;
   private draft?: Dimension;

@@ -9,6 +9,7 @@ const PATHS: Record<string, string> = {
   room: '<path d="M4 4h16v16H4z" stroke-dasharray="3 2"/><path d="M8 15l3-4 2 2 3-4"/>',
   sofa: '<path d="M4 11V8a2 2 0 012-2h12a2 2 0 012 2v3M3 11h4v4h10v-4h4v6H3zM5 17v2M19 17v2"/>',
   paint: '<path d="M4 5h13v5H4zM17 7h3v5h-8v3M11 15h2v6h-2z"/>',
+  dimension: '<path d="M3 4v16M21 4v16M3 12h18M6 9l-3 3 3 3M18 9l3 3-3 3"/>',
   ruler: '<path d="M3 16L16 3l5 5L8 21zM7 12l2 2M10 9l2 2M13 6l2 2"/>',
   undo: '<path d="M9 7L4 12l5 5M4 12h11a5 5 0 010 10h-2"/>',
   redo: '<path d="M15 7l5 5-5 5M20 12H9a5 5 0 000 10h2"/>',
