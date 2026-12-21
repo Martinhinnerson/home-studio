@@ -230,7 +230,7 @@ walls:
 
 `offset` is measured along the wall from its `from` point to the opening's near edge, so moving a wall's ends keeps its openings where they are on the wall.
 
-**Finish bands.** A face's finish can also be a list: its own material (a plain entry; optional) and bands over it. A band is `{material, z: [from, to], offset, width}`: heights above the floor (default: the whole height) and, like an opening, metres along the wall from its `from` point (default: the whole length; `offset` alone runs to the wall's end, `width` alone from its start, past an extended end too). The Paint tool writes such full-height bands when it paints one segment of a face: the part between the walls that meet that face. Later bands lie over earlier ones.
+**Finish bands.** A face's finish can also be a list: its own material (a plain entry; optional) and bands over it. A band is `{material, z: [from, to], offset, width}`: heights above the floor (default: the whole height) and, like an opening, metres along the wall from its `from` point (default: the whole length; `offset` alone runs to the wall's end, `width` alone from its start, past an extended end too). The Paint tool writes such full-height bands when it paints one segment of a face: the part bounded by wall junctions and opening edges. Later bands lie over earlier ones.
 
 ```yaml
 finish:

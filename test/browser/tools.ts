@@ -44,7 +44,7 @@ function helpers(page: Page) {
 }
 
 /** #47: painting the hall's side of the bungalow's north wall (next to the front door) paints only the
- *  part between the walls meeting it; the kitchen's part keeps its colour. One undo step; Alt paints the
+ *  part between the kitchen junction and the front door; the other jamb keeps its colour. One undo step; Alt paints the
  *  whole wall line. Before and after screenshots from the owner's camera. */
 async function paintSegments(browser: import('playwright-core').Browser): Promise<void> {
   const homes = serveEditor(() => houseFolders());
@@ -78,8 +78,8 @@ async function paintSegments(browser: import('playwright-core').Browser): Promis
       return null;
     }, x);
     const finish = () => page.evaluate(() => (window as any).studio.ed.raw.floors[1].walls[3].finish ?? null);
-    const before = { hall: await colourAt(6.6), kitchen: await colourAt(9.5), bedroom: await colourAt(1.2) };
-    assert.ok(before.hall && before.kitchen && before.bedroom, 'the wall faces are hit: ' + JSON.stringify(before));
+    const before = { hall: await colourAt(6.6), acrossDoor: await colourAt(4.8), kitchen: await colourAt(9.5), bedroom: await colourAt(1.2) };
+    assert.ok(before.hall && before.acrossDoor && before.kitchen && before.bedroom, 'the wall faces are hit: ' + JSON.stringify(before));
     const shotB = join(tmpdir(), 'tools-paint-before.png');
     await page.screenshot({ path: shotB }); shots.push(shotB);
     const undo0 = await page.evaluate(() => (window as any).studio.ed.history.undoStack.length);
@@ -93,14 +93,15 @@ async function paintSegments(browser: import('playwright-core').Browser): Promis
     await page.mouse.move(p.x, p.y, { steps: 2 });
     await page.waitForTimeout(150);
     const tag = await page.evaluate(() => (window as any).studio.tools.paint.ov.tagText('paint-face'));
-    assert.equal(tag, 'this part · 2.50 m', 'the hover shows only the hall part');
+    assert.equal(tag, 'this part · 0.90 m', 'the hover shows only the hall part');
     await page.mouse.click(p.x, p.y);
     await ready();
     await page.waitForTimeout(300);
-    assert.deepEqual(await finish(), { s: [{ material: '#3366cc', offset: 5, width: 2.5 }] }, 'a band over the hall part only');
+    assert.deepEqual(await finish(), { s: [{ material: '#3366cc', offset: 5, width: 0.9 }] }, 'a band from the kitchen junction to the front door jamb');
     assert.equal(await page.evaluate(() => (window as any).studio.ed.history.undoStack.length), undo0 + 1, 'one undo step');
-    const after = { hall: await colourAt(6.6), kitchen: await colourAt(9.5), bedroom: await colourAt(1.2) };
+    const after = { hall: await colourAt(6.6), acrossDoor: await colourAt(4.8), kitchen: await colourAt(9.5), bedroom: await colourAt(1.2) };
     assert.equal(after.hall, '#3366cc', 'the hall part is painted');
+    assert.equal(after.acrossDoor, before.acrossDoor, 'the wall across the opening keeps its colour');
     assert.equal(after.kitchen, before.kitchen, 'the kitchen part keeps its colour');
     assert.equal(after.bedroom, before.bedroom, 'the bedroom part keeps its colour');
     await frame();
@@ -110,7 +111,7 @@ async function paintSegments(browser: import('playwright-core').Browser): Promis
     await page.evaluate(() => { (window as any).studio.tools.paint.material = '#aa3344'; });
     await page.mouse.click(p.x, p.y);
     await ready();
-    assert.deepEqual(await finish(), { s: [{ material: '#aa3344', offset: 5, width: 2.5 }] }, 'repainting replaces');
+    assert.deepEqual(await finish(), { s: [{ material: '#aa3344', offset: 5, width: 0.9 }] }, 'repainting replaces');
     // Alt: the whole wall line, as before
     await page.keyboard.down('Alt');
     await page.mouse.click(p.x, p.y);
@@ -122,6 +123,7 @@ async function paintSegments(browser: import('playwright-core').Browser): Promis
     for (let i = 0; i < 3; i++) await page.click('#undo');
     await ready();
     assert.equal(await finish(), null, 'undone');
+    assert.equal(await colourAt(6.6), before.hall, 'undo restores the rendered paint');
     assert.deepEqual(errs, []);
   } finally { await context.close(); homes.stop(true); }
 }

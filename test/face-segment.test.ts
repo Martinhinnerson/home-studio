@@ -52,6 +52,25 @@ describe('face segments', () => {
     expect(faceCuts(c, 1, 'e')).toEqual([2]);
   });
 
+  test('opening edges cut both faces of a reversed wall alongside its junctions', () => {
+    const rev = walls([w([10, 0], [0, 0], { openings: [
+      { type: 'door', offset: 2, width: 1 },
+      { type: 'window', offset: 4, width: 1 },
+      { type: 'open', offset: 6, width: 1 },
+    ] }), w([2, 0], [2, -4])]);
+    expect(faceCuts(rev, 0, 's')).toEqual([2, 3, 4, 5, 6, 7, 8]);
+    expect(faceCuts(rev, 0, 'n')).toEqual([2, 3, 4, 5, 6, 7]);
+    expect(faceSegmentAt(rev, 0, 'n', 1)).toMatchObject({ a: 0, b: 2 });
+    expect(faceSegmentAt(rev, 0, 'n', 2.5)).toMatchObject({ a: 2, b: 3 });
+    expect(faceSegmentAt(rev, 0, 'n', 3.5)).toMatchObject({ a: 3, b: 4 });
+  });
+
+  test('opening edges on an angled wall are already local offsets', () => {
+    const angled = walls([w([12, 14], [6, 6], { openings: [{ type: 'open', offset: 3, width: 2 }] })]);
+    expect(faceCuts(angled, 0, 'left')).toEqual([3, 5]);
+    expect(faceCuts(angled, 0, 'right')).toEqual([3, 5]);
+  });
+
   test('corners at the wall\'s ends do not cut', () => {
     const room = walls([w([0, 0], [4, 0]), w([4, 0], [4, 3]), w([4, 3], [0, 3]), w([0, 3], [0, 0])]);
     for (let i = 0; i < 4; i++) for (const side of ['n', 's', 'e', 'w'] as const) {

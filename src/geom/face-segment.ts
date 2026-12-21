@@ -1,8 +1,9 @@
 // Face segments (#47). Pure: a wall face is cut where other walls meet it, so a face seen from one
 // room is the part of it between the neighbouring junctions on that side: T-joins (a stem whose end
 // lies on the wall, or on its face, on that side), crossings (both sides), clipped to the wall's
-// ends. Corners at the wall's own ends never cut. Metres along the wall from its `from` point.
+// ends. Opening edges cut both faces, leaving the wall above or below the opening its own segment.
 import type { P2, Wall } from '../core/spec.ts';
+import { openingSpan, wallFrame } from './openings.ts';
 import { analyzeWalls, cross2, nearestOnSeg, refOf, type WallGraph, type WallRef } from './wall-graph.ts';
 
 export type FaceSide = 'n' | 's' | 'e' | 'w' | 'left' | 'right';
@@ -14,11 +15,11 @@ export interface FaceSegment {
   a: number;
   b: number;
   length: number;
-  /** no junction on this face: the segment is the whole face */
+  /** no cut on this face: the segment is the whole face */
   whole: boolean;
   atStart: boolean;
   atEnd: boolean;
-  /** the walls that bound it at a and b (null at the wall's own end) */
+  /** the intersecting walls that bound it at a and b, if any */
   by: [WallRef | null, WallRef | null];
 }
 
@@ -37,9 +38,10 @@ export function sideNormal(dir: P2, side: FaceSide): P2 {
   }
 }
 
-interface Cut { u: number; by: WallRef }
+interface Cut { u: number; by: WallRef | null }
 
-function cutsOf(g: WallGraph, index: number, side: FaceSide, tol: number): Cut[] {
+function cutsOf(wall: Wall, g: WallGraph, index: number, side: FaceSide): Cut[] {
+  const tol = g.tolerance;
   const s = g.segments[index];
   if (!s || s.length <= tol) return [];
   const N = sideNormal(s.dir, side);
@@ -72,22 +74,29 @@ function cutsOf(g: WallGraph, index: number, side: FaceSide, tol: number): Cut[]
     const u = (c.at[0] - s.a[0]) * s.dir[0] + (c.at[1] - s.a[1]) * s.dir[1];
     if (inside(u)) out.push({ u, by: c.walls[1 - k] });
   }
+  if (wall.ops.length) {
+    const frame = wallFrame(wall, index);
+    for (const opening of wall.ops) {
+      const { from, to } = openingSpan(frame, opening);
+      for (const u of [from, to]) if (inside(u)) out.push({ u, by: null });
+    }
+  }
   out.sort((p, q) => p.u - q.u);
   const uniq: Cut[] = [];
   for (const c of out) if (!uniq.length || c.u - uniq[uniq.length - 1].u > tol) uniq.push({ u: round(c.u), by: c.by });
   return uniq;
 }
 
-/** Where a face is cut by the walls meeting it, metres from the wall's `from`, sorted. */
+/** Where a face is cut by wall junctions and opening edges, metres from the wall's `from`, sorted. */
 export function faceCuts(walls: readonly Wall[], index: number, side: FaceSide, graph: WallGraph = analyzeWalls(walls)): number[] {
-  return cutsOf(graph, index, side, graph.tolerance).map((c) => c.u);
+  return cutsOf(walls[index], graph, index, side).map((c) => c.u);
 }
 
 /** A face's segments, from the wall's `from` to its `to`. */
 export function faceSegments(walls: readonly Wall[], index: number, side: FaceSide, graph: WallGraph = analyzeWalls(walls)): FaceSegment[] {
   const s = graph.segments[index];
   const length = round(s.length);
-  const cuts = cutsOf(graph, index, side, graph.tolerance);
+  const cuts = cutsOf(walls[index], graph, index, side);
   const edges: { u: number; by: WallRef | null }[] = [{ u: 0, by: null }, ...cuts, { u: length, by: null }];
   const out: FaceSegment[] = [];
   for (let k = 1; k < edges.length; k++) {

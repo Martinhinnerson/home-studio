@@ -1,5 +1,5 @@
 // The Paint tool: a colour or material onto a wall face, a room's floor or an item. A wall face is
-// painted per segment (#47): the face as seen from one room, between the walls that meet it, as a
+// painted per segment (#47): the face as seen from one room, up to wall junctions and opening edges, as a
 // full-height band of the wall's finish (never a part of its own), through the command layer
 // (`wall.paint`, one undo step). Alt-click, or "Whole wall line", paints the whole face as before.
 // Shift-click picks a material up.
@@ -48,7 +48,7 @@ function materialAt(v: unknown, t: number): string | null {
 
 export class PaintTool extends Tool {
   readonly name = 'paint';
-  readonly hint = "Click a wall face to paint the part of it between the walls that meet it (Alt-click: the whole wall line), a room's floor to set its floor, an item to set its material. Shift-click picks a material up.";
+  readonly hint = "Click a wall face to paint the section bounded by wall junctions and opening edges (Alt-click: the whole wall line), a room's floor to set its floor, an item to set its material. Shift-click picks a material up.";
   material = '#c8d6e5';
   /** Paint whole wall faces (the wall line through every room), as Alt-click does. */
   wholeLine = false;
@@ -58,7 +58,7 @@ export class PaintTool extends Tool {
 
   options(el: HTMLElement): void {
     el.innerHTML = `<h3>Paint</h3>
-      <p>Choose a colour, then click a wall face, floor or item. A wall face is painted between the walls that meet it; Alt-click paints the whole wall line. Shift-click samples.</p>
+      <p>Choose a colour, then click a wall face, floor or item. A wall face is painted up to wall junctions and opening edges; Alt-click paints the whole wall line. Shift-click samples.</p>
       <label class="check"><input type="checkbox" id="paint-whole"> Whole wall line</label>
       <div class="palettes"><fieldset class="paint-recent"><legend>Recent</legend><div></div></fieldset></div>
       <label for="paint-mat">Material or hex colour</label>

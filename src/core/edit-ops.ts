@@ -300,7 +300,7 @@ export function setWall(doc: HouseDocument, t: WallT, fields: Record<string, unk
 }
 
 /** Paint a wall face (#47): with `at` (metres along the wall from its `from`), only the segment of
- *  the face holding it, between the walls that meet that face, as a full-height finish band; without
+ *  the face holding it, bounded by wall junctions and opening edges, as a full-height finish band; without
  *  it the whole face. The finish stays a property of the wall (geom/face-paint.ts). */
 export function paintWall(doc: HouseDocument, t: WallT, side: string, material: string, at: number | null) {
   if (!['n', 's', 'e', 'w', 'left', 'right'].includes(side)) throw new OpError(`side '${side}': use n, s, e, w, left or right`, 'side');
