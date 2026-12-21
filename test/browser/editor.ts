@@ -109,6 +109,7 @@ async function recovery(browser: import('playwright-core').Browser, errors: stri
     assert.equal((await look()).file, moved.file);
     assert.deepEqual((await look()).position, moved.position);
     // Cancelled Save As keeps the edits and the dirty state.
+    await page.click('#file-button');
     await page.click('#save-as');
     await page.waitForTimeout(50);
     let now = await look();
@@ -254,7 +255,7 @@ async function planPicking(browser: import('playwright-core').Browser, errors: s
     }
     // A blank floor can be drawn on in the plan.
     await page.keyboard.press('PageUp');
-    await page.keyboard.press('w');
+    await page.keyboard.press('l');
     await click(1, 1);
     await click(4, 1);
     await page.keyboard.press('Escape');
@@ -448,6 +449,76 @@ async function lowerFloors(browser: import('playwright-core').Browser, errors: s
   } finally { await context.close(); }
 }
 
+// #23 and docs/ui-menus.md: held camera keys pan without editing; typing never moves the camera;
+// the letters L, I, 1, C, ? and the arrows that nudge in the Move tool.
+async function menuKeys(browser: import('playwright-core').Browser, errors: string[]): Promise<void> {
+  const context = await browser.newContext({ viewport: { width: 1280, height: 800 } });
+  const page = await context.newPage();
+  page.on('pageerror', e => errors.push(e.message));
+  try {
+    await page.goto(server.url + '?example=workshop&view=plan');
+    const ready = () => page.waitForFunction(() => (window as any).studio.ed.ready);
+    await ready();
+    const look = () => page.evaluate(() => { const { ed, vp } = (window as any).studio;
+      return { file: ed.doc.toString(), target: vp.controls.target.toArray().map((v: number) => +v.toFixed(3)), mode: vp.mode, tool: document.querySelector('#tools .on')?.getAttribute('data-tool') }; });
+    const before = await look();
+    await page.keyboard.down('d');
+    await page.waitForTimeout(300);
+    await page.keyboard.up('d');
+    const after = await look();
+    assert(after.target[0] > before.target[0] + 0.05, 'D pans east ' + JSON.stringify([before.target, after.target]));
+    assert.equal(after.file, before.file, 'panning never edits');
+    // Typing in a field: no camera move, no tool change.
+    await page.keyboard.press('i');
+    assert.equal(await page.evaluate(() => document.activeElement?.closest('#properties') !== null), true, 'I focuses the furniture search');
+    await page.keyboard.type('wasdl');
+    await page.waitForTimeout(100);
+    const typed = await look();
+    assert.deepEqual(typed.target, after.target, 'typing does not pan');
+    assert.equal(typed.tool, 'select');
+    await page.keyboard.press('Escape');
+    await page.locator('#properties .catalogue input').blur();
+    await page.keyboard.press('l');
+    assert.equal((await look()).tool, 'walls', 'L is Walls');
+    await page.keyboard.press('Escape');
+    await page.keyboard.press('v');
+    await page.keyboard.press('1');
+    assert.equal((await look()).mode, 'outside', '1 is Outside');
+    await page.keyboard.press('2');
+    await page.keyboard.press('?');
+    assert(await page.locator('#help').isVisible(), '? opens the sheet');
+    await page.keyboard.press('Escape');
+    assert.equal(await page.locator('#help').count(), 0, 'Esc closes it');
+    // Arrows nudge the selected item in the Move tool by one snap step (5 cm).
+    await page.keyboard.press('m');
+    await page.evaluate(() => { const { ed } = (window as any).studio; ed.select(ed.selectionFrom({ uid: 'cabinet' })); });
+    const at0 = await page.evaluate(() => (window as any).studio.ed.doc.findItem('cabinet').item.at);
+    const cam0 = (await look()).target;
+    await page.keyboard.press('ArrowRight');
+    await ready();
+    const at1 = await page.evaluate(() => (window as any).studio.ed.doc.findItem('cabinet').item.at);
+    assert.deepEqual(at1, [Math.round((at0[0] + 0.05) * 1000) / 1000, at0[1]], 'nudged ' + JSON.stringify([at0, at1]));
+    assert.deepEqual((await look()).target, cam0, 'a nudge does not pan');
+    // #19: the Furniture tab shows picture cards; dragging one onto the view places it there.
+    await page.keyboard.press('v');
+    await page.click('#panel-tabs [data-tab=furniture]');
+    const src = await page.getAttribute('[data-place="sofa"] img', 'src');
+    assert(src?.startsWith('library/thumbs/sofa.webp'), 'sofa picture ' + src);
+    assert(await page.evaluate(() => (document.querySelector('[data-place="sofa"] img') as HTMLImageElement).complete), 'picture loads');
+    const count = () => page.evaluate(() => (window as any).studio.ed.raw.floors[0].furniture.length);
+    const n0 = await count();
+    const drop = await page.evaluate(() => { const { vp } = (window as any).studio; const [u, v] = vp.toScreen([1.5, 2, 0]); return { x: u, y: v }; });
+    await page.dragAndDrop('[data-place="chair"]', '#viewport canvas', { targetPosition: drop });
+    await ready();
+    assert.equal(await count(), n0 + 1, 'dropped a chair');
+    const chair = await page.evaluate(() => (window as any).studio.ed.raw.floors[0].furniture.at(-1));
+    assert.equal(chair.type, 'chair');
+    assert(Math.hypot(chair.at[0] - 1.5, chair.at[1] - 2) < 0.4, 'where it was dropped ' + JSON.stringify(chair.at));
+    assert.deepEqual(errors, []);
+    console.log('Menu keys passed');
+  } finally { await context.close(); }
+}
+
 const server = serveEditor(() => new Map([['workshop', join(import.meta.dir, '../fixtures/editor')]]));
 const errors: string[] = [];
 const browser = await chromium.launch({
@@ -560,7 +631,7 @@ try {
       assert.equal((await state()).file, initial.file);
       assert.equal((await state()).uid, null);
       await page.keyboard.press('PageDown');
-      await page.keyboard.press('w');
+      await page.keyboard.press('l');
       const corner = await point(0, 0);
       await page.mouse.move(corner.x, corner.y);
       await page.mouse.down();
@@ -650,7 +721,7 @@ try {
       assert.equal((await state()).file, initial.file);
       assert.equal(await page.locator('#delete').isDisabled(), true);
       await page.keyboard.press('PageDown');
-      await page.keyboard.press('w');
+      await page.keyboard.press('l');
       await page.keyboard.press('g');
       await page.selectOption('#room-mode', 'outline');
       for (const [x,y] of [[1,1],[2,2],[1,2],[2,1]]) {
@@ -664,6 +735,7 @@ try {
       assert.equal(await page.evaluate(() => (window as any).studio.ed.raw.floors[0].rooms.length), 2);
       await page.click('#undo');
       assert.equal((await state()).file, initial.file);
+      await page.click('#panel-tabs [data-tab=furniture]');
       await page.click('[data-place="sofa"]');
       await page.keyboard.press('Escape');
       assert.equal((await state()).file, initial.file);
@@ -680,12 +752,14 @@ try {
       assert.equal((await state()).file, initial.file);
       await page.waitForFunction(() => (window as any).studio.ed.ready);
       await page.click('[data-tool=select]');
-      await page.click('#plan-items');
+      // #plan-items is the Furniture row of the Show menu (#22).
+      const furniture = async () => { await page.click('#plan-layers summary'); await page.click('#plan-items'); await page.click('#plan-layers summary'); };
+      await furniture();
       await frame();
       const centre = await point(3, 2);
       await page.mouse.click(centre.x, centre.y);
       assert.equal(await page.evaluate(() => (window as any).studio.ed.selection?.kind), 'room');
-      await page.click('#plan-items');
+      await furniture();
       await page.mouse.click(centre.x, centre.y);
       assert.equal((await state()).uid, 'cabinet');
       await page.click('#drawing');
@@ -713,7 +787,7 @@ try {
       }
       assert.deepEqual(errors, []);
       console.log('Editor interactions passed at DPR', scale);
-      if (scale === 1) { await touch(browser, errors); await recovery(browser, errors); await planPicking(browser, errors); await planDims(browser, errors); await cameraState(browser, errors); await lowerFloors(browser, errors); }
+      if (scale === 1) { await touch(browser, errors); await recovery(browser, errors); await planPicking(browser, errors); await planDims(browser, errors); await cameraState(browser, errors); await lowerFloors(browser, errors); await menuKeys(browser, errors); }
     } catch (e) {
       const path = join(tmpdir(), 'editor-failure-' + process.pid + '.png');
       await page.screenshot({path});

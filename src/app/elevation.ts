@@ -82,18 +82,22 @@ export function elevationInspector(ed: Editor, s: Selection): HTMLElement | null
     label.textContent = title;
     const control = document.createElement('input');
     label.htmlFor = control.id = 'elevation-' + field;
-    control.type = 'number';
-    control.step = '0.001';
+    // Text with a decimal keyboard: "2.50" in every locale; a comma is read as a point.
+    control.type = 'text';
+    control.inputMode = 'decimal';
     control.required = true;
-    if (field === 'height') control.min = '0.001';
     control.value = String(value);
     control.onkeydown = ev => {
       if (ev.key === 'Escape') control.value = String(value);
       if (ev.key === 'Enter' || ev.key === 'Escape') control.blur();
     };
     control.onchange = () => {
-      const n = control.valueAsNumber;
-      if (!control.reportValidity()) return;
+      const n = Number(control.value.trim().replace(/\s*m$/i, '').replace(',', '.'));
+      if (control.value.trim() === '' || !Number.isFinite(n) || (field === 'height' && n < 0.001)) {
+        ed.toast(`Enter ${field === 'height' ? 'a height of at least 0.001' : 'a distance in'} metres.`);
+        control.value = String(value);
+        return;
+      }
       if (n !== value && !ed.edit(d => setElevation(d, path, field, n))) control.value = String(value);
     };
     const vals = document.createElement('div');

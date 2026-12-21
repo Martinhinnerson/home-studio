@@ -1,0 +1,61 @@
+// Line icons for the editor's buttons (24 × 24, stroked with currentColor). One SVG sprite in the page;
+// `icon(name)` makes a <svg class="i"><use href="#i-name"></svg>, and index.html can use the same ids.
+
+const PATHS: Record<string, string> = {
+  select: '<path d="M5 3l14 8-6 2-3 6z"/>',
+  move: '<path d="M12 3v18M3 12h18M12 3l-3 3M12 3l3 3M12 21l-3-3M12 21l3-3M3 12l3-3M3 12l3 3M21 12l-3-3M21 12l-3 3"/>',
+  wall: '<path d="M3 6h18v12H3zM3 12h18M9 6v6M15 12v6"/>',
+  door: '<path d="M4 20h16M6 20V5h9v15M15 5l4 2v13"/><circle cx="12.5" cy="13" r=".6"/>',
+  room: '<path d="M4 4h16v16H4z" stroke-dasharray="3 2"/><path d="M8 15l3-4 2 2 3-4"/>',
+  sofa: '<path d="M4 11V8a2 2 0 012-2h12a2 2 0 012 2v3M3 11h4v4h10v-4h4v6H3zM5 17v2M19 17v2"/>',
+  paint: '<path d="M4 5h13v5H4zM17 7h3v5h-8v3M11 15h2v6h-2z"/>',
+  ruler: '<path d="M3 16L16 3l5 5L8 21zM7 12l2 2M10 9l2 2M13 6l2 2"/>',
+  undo: '<path d="M9 7L4 12l5 5M4 12h11a5 5 0 010 10h-2"/>',
+  redo: '<path d="M15 7l5 5-5 5M20 12H9a5 5 0 000 10h2"/>',
+  down: '<path d="M7 10l5 5 5-5"/>',
+  right: '<path d="M10 7l5 5-5 5"/>',
+  cube: '<path d="M12 3l8 4.5v9L12 21l-8-4.5v-9zM12 12l8-4.5M12 12v9M12 12L4 7.5"/>',
+  plan: '<path d="M3 4h18v16H3zM3 12h8V4M11 20v-4h10"/>',
+  house: '<path d="M3 11l9-7 9 7M5 10v10h14V10M10 20v-6h4v6"/>',
+  eye: '<path d="M2 12s4-7 10-7 10 7 10 7-4 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/>',
+  'walls-whole': '<path d="M3 20V8l9-5 9 5v12zM3 13h18"/>',
+  site: '<path d="M3 18l6-9 4 6 3-4 5 7zM15 6.5a1.5 1.5 0 11.01 0"/>',
+  fit: '<path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/>',
+  plus: '<path d="M12 5v14M5 12h14"/>',
+  minus: '<path d="M5 12h14"/>',
+  search: '<circle cx="11" cy="11" r="6"/><path d="M20 20l-4.5-4.5"/>',
+  list: '<path d="M9 6h11M9 12h11M9 18h11M4 6h.01M4 12h.01M4 18h.01"/>',
+  help: '<circle cx="12" cy="12" r="9"/><path d="M9.5 9.5a2.5 2.5 0 114 2c-1 .7-1.5 1.2-1.5 2.5M12 17h.01"/>',
+  file: '<path d="M4 7a2 2 0 012-2h4l2 2h6a2 2 0 012 2v8a2 2 0 01-2 2H6a2 2 0 01-2-2z"/>',
+  open: '<path d="M14 3h7v7M21 3l-9 9M19 14v5a2 2 0 01-2 2H5a2 2 0 01-2-2V7a2 2 0 012-2h5"/>',
+  save: '<path d="M5 3h11l4 4v12a2 2 0 01-2 2H6a2 2 0 01-2-2V5a2 2 0 012-2zM8 3v5h8M8 21v-7h8v7"/>',
+  trash: '<path d="M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3"/>',
+  turn: '<path d="M20 12a8 8 0 11-3-6.2M20 4v5h-5"/>',
+  layers: '<path d="M12 3l9 5-9 5-9-5zM3 13l9 5 9-5"/>',
+  stairs: '<path d="M3 20h5v-5h5v-5h5V5h3"/>',
+  close: '<path d="M6 6l12 12M18 6L6 18"/>',
+};
+
+export function mountIcons(): void {
+  if (document.getElementById('icon-sprite')) return;
+  const ns = 'http://www.w3.org/2000/svg';
+  const sprite = document.createElementNS(ns, 'svg');
+  sprite.id = 'icon-sprite';
+  sprite.setAttribute('width', '0');
+  sprite.setAttribute('height', '0');
+  sprite.setAttribute('aria-hidden', 'true');
+  sprite.style.position = 'absolute';
+  sprite.innerHTML = Object.entries(PATHS).map(([id, d]) => `<symbol id="i-${id}" viewBox="0 0 24 24">${d}</symbol>`).join('');
+  document.body.prepend(sprite);
+}
+
+export function icon(name: string): SVGSVGElement {
+  const ns = 'http://www.w3.org/2000/svg';
+  const svg = document.createElementNS(ns, 'svg');
+  svg.setAttribute('class', 'i');
+  svg.setAttribute('aria-hidden', 'true');
+  const use = document.createElementNS(ns, 'use');
+  use.setAttribute('href', '#i-' + name);
+  svg.append(use);
+  return svg;
+}

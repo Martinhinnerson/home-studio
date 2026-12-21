@@ -1,0 +1,174 @@
+// The Furniture tab (#19): search, category chips, recently placed, and a grid of picture cards from
+// the catalogue. A card's picture comes from thumbs.ts (or the item's plan symbol when it has none).
+// Click a card, then click in the view; or drag the card onto the view. Arrows move through the grid.
+
+import { CATALOGUE, searchCatalogue } from './catalogue.ts';
+import { thumbUrl } from './thumbs.ts';
+import { icon } from './icons.ts';
+
+export const DRAG_TYPE = 'application/x-home-studio-furniture';
+type Entry = (typeof CATALOGUE)[number];
+
+const RECENT_KEY = 'home-studio:recent-furniture';
+let query = '';
+let category = 'All';
+
+function recent(): string[] {
+  try { return (JSON.parse(localStorage.getItem(RECENT_KEY) ?? '[]') as string[]).filter(t => CATALOGUE.some(c => c.type === t)); }
+  catch { return []; }
+}
+
+/** Remember a placed type for the "Recently placed" row (the last three). */
+export function rememberPlaced(type: string): void {
+  try { localStorage.setItem(RECENT_KEY, JSON.stringify([type, ...recent().filter(t => t !== type)].slice(0, 3))); } catch { /* private mode */ }
+}
+
+const m = (n: number) => String(Math.round(n * 100) / 100);
+const sizeText = (e: Entry) => `${m(e.size[0])} × ${m(e.size[1])} m`;
+
+function el<K extends keyof HTMLElementTagNameMap>(tag: K, cls = '', text = ''): HTMLElementTagNameMap[K] {
+  const x = document.createElement(tag);
+  if (cls) x.className = cls;
+  if (text) x.textContent = text;
+  return x;
+}
+
+function picture(e: Entry, cls: string): HTMLElement {
+  const url = thumbUrl(e.type);
+  if (!url) return el('div', cls + ' noimg', 'no picture');
+  const img = el('img', cls);
+  img.src = url;
+  img.alt = '';
+  img.loading = 'lazy';
+  img.draggable = false;
+  img.onerror = () => img.replaceWith(el('div', cls + ' noimg', 'no picture'));
+  return img;
+}
+
+// --- the hover preview: a large picture and the sizes, beside the panel ----------------------------
+let preview: HTMLElement | null = null;
+let previewTimer: ReturnType<typeof setTimeout> | undefined;
+
+function hidePreview(): void {
+  clearTimeout(previewTimer);
+  preview?.remove();
+  preview = null;
+}
+
+function showPreview(card: HTMLElement, e: Entry): void {
+  hidePreview();
+  const box = el('div', 'lib-preview');
+  box.id = 'lib-preview';
+  box.setAttribute('role', 'tooltip');
+  const dl = el('dl');
+  const row = (k: string, v: string) => dl.append(el('dt', '', k), el('dd', '', v));
+  row('Size', e.size.map(m).join(' × ') + ' m');
+  row('Category', e.category);
+  row('Model', e.kit ? 'Kit (simple shape)' : 'Built-in model');
+  box.append(picture(e, 'big'), el('h4', '', e.name), dl, el('p', 'muted', 'Click, then click in the view to place it. Or drag it onto the view.'));
+  document.body.append(box);
+  const r = card.getBoundingClientRect(), panel = card.closest('#panel')?.getBoundingClientRect() ?? r;
+  const h = box.offsetHeight;
+  box.style.left = Math.max(8, panel.left - box.offsetWidth - 8) + 'px';
+  box.style.top = Math.max(8, Math.min(innerHeight - h - 8, r.top + r.height / 2 - h / 2)) + 'px';
+  preview = box;
+}
+
+function card(e: Entry, place: (type: string) => void): HTMLButtonElement {
+  const b = el('button', 'card');
+  b.type = 'button';
+  b.dataset.place = e.type;
+  b.title = `${e.name} · ${e.category} · ${e.size.map(m).join(' × ')} m`;
+  b.append(picture(e, 'pic'), el('b', '', e.name), el('small', '', sizeText(e)));
+  b.onclick = () => { hidePreview(); place(e.type); };
+  b.draggable = true;
+  b.ondragstart = ev => {
+    hidePreview();
+    ev.dataTransfer?.setData(DRAG_TYPE, e.type);
+    ev.dataTransfer?.setData('text/plain', e.type);
+    if (ev.dataTransfer) ev.dataTransfer.effectAllowed = 'copy';
+  };
+  const later = () => { clearTimeout(previewTimer); previewTimer = setTimeout(() => { if (b.isConnected) showPreview(b, e); }, 300); };
+  b.onmouseenter = later;
+  b.onfocus = later;
+  b.onmouseleave = hidePreview;
+  b.onblur = hidePreview;
+  return b;
+}
+
+/** The Furniture tab's content. */
+export function furnitureLibrary(place: (type: string) => void): HTMLElement {
+  hidePreview();
+  const root = el('section', 'catalogue library');
+  const searchBox = el('div', 'search');
+  const search = el('input');
+  search.type = 'search';
+  search.placeholder = 'Search furniture, e.g. sofa, 2 m, kitchen';
+  search.setAttribute('aria-label', 'Search furniture');
+  search.value = query;
+  searchBox.append(icon('search'), search);
+  const chips = el('div', 'chips');
+  chips.setAttribute('role', 'group');
+  chips.setAttribute('aria-label', 'Categories');
+  const results = el('div', 'lib-results');
+  const cats = ['All', ...new Set(CATALOGUE.map(c => c.category))];
+  const drawChips = () => {
+    chips.replaceChildren();
+    for (const c of cats) {
+      const b = el('button', c === category ? 'on' : '', c);
+      b.type = 'button';
+      b.setAttribute('aria-pressed', String(c === category));
+      b.onclick = () => { category = c; drawChips(); update(); };
+      chips.append(b);
+    }
+  };
+  const grid = (items: Entry[]) => {
+    const g = el('div', 'grid');
+    for (const e of items) g.append(card(e, place));
+    return g;
+  };
+  const head = (title: string, right = '') => {
+    const x = el('div', 'lib-h');
+    x.append(el('h4', '', title));
+    if (right) x.append(el('small', 'muted', right));
+    return x;
+  };
+  const update = () => {
+    hidePreview();
+    query = search.value;
+    results.replaceChildren();
+    const found = searchCatalogue(query).filter(e => category === 'All' || e.category === category);
+    if (!found.length) { results.append(el('p', 'muted', 'No matching items')); return; }
+    if (query.trim() || category !== 'All') { results.append(grid(found)); return; }
+    const last = recent().map(t => CATALOGUE.find(c => c.type === t)!).filter(Boolean);
+    if (last.length) results.append(head('Recently placed'), grid(last));
+    let first = true;
+    for (const c of cats.slice(1)) {
+      const items = found.filter(e => e.category === c);
+      if (!items.length) continue;
+      results.append(head(`${c} · ${items.length}`, first ? 'W × D' : ''), grid(items));
+      first = false;
+    }
+  };
+  search.oninput = update;
+  search.onkeydown = e => {
+    if (e.key === 'Enter' && !e.isComposing) { e.preventDefault(); results.querySelector<HTMLButtonElement>('.card')?.click(); }
+    if (e.key === 'ArrowDown') { e.preventDefault(); results.querySelector<HTMLButtonElement>('.card')?.focus(); }
+  };
+  // Arrows move through the cards (three to a row); they never reach the camera keys.
+  results.addEventListener('keydown', e => {
+    const cards = [...results.querySelectorAll<HTMLButtonElement>('.card')];
+    const i = cards.indexOf(document.activeElement as HTMLButtonElement);
+    if (i < 0) return;
+    const by = ({ ArrowRight: 1, ArrowLeft: -1, ArrowDown: 3, ArrowUp: -3 } as Record<string, number>)[e.key];
+    if (!by) return;
+    e.preventDefault();
+    e.stopPropagation();
+    if (i + by < 0 && e.key === 'ArrowUp') return search.focus();
+    cards[Math.max(0, Math.min(cards.length - 1, i + by))]?.focus();
+  });
+  drawChips();
+  update();
+  root.append(searchBox, chips, results);
+  return root;
+}

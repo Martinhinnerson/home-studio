@@ -3,9 +3,10 @@
 import { planDrawing } from './plan.ts';
 import { PLAN_LAYERS, planScene, type PlanLayer } from './plan-pick.ts';
 import { alongWall, lengthLabel, scaleBar, wallDims } from './plan-dims.ts';
-import { floorWalls } from './edits.ts';
+import { floorWalls, itemPlace } from './edits.ts';
 import { polyline } from './overlay.ts';
 import { PlaceTool } from './place.ts';
+import { DRAG_TYPE } from './library.ts';
 import { CATALOGUE } from './catalogue.ts';
 import { spacingLabel } from './grid.ts';
 import { roomGeometry } from '../geom/room-geometry.ts';
@@ -19,9 +20,15 @@ import { makeTools, type Tool } from './tools.ts';
 import { Viewport, type ViewMode } from './viewport.ts';
 import { Gesture } from './gesture.ts';
 import * as THREE from 'three';
+import { icon, mountIcons } from './icons.ts';
+import { describe } from './inspector.ts';
+import { openHaSettings } from './ha-settings.ts';
+import { onToolNote, currentToolNote } from './tool-ui.ts';
+import { SHORTCUTS, helpOpen, shortcutFor, tip, toggleHelp } from './shortcuts.ts';
 
 const $ = <T extends HTMLElement = HTMLElement>(sel: string) => document.querySelector(sel) as T;
 
+mountIcons();
 const vpEl = $('#viewport');
 const vp = new Viewport(vpEl);
 const ed = new Editor(vp);
@@ -36,6 +43,7 @@ const panel = new Panel($('#properties'), ed, {
     place.choose(type);
     setTool('place');
   },
+  tool: () => tool.name,
 });
 (window as any).studio = { ed, vp, tools };     // for debugging and headless checks
 
@@ -49,33 +57,29 @@ function updateMaterialList(): void {
   for (const id of [...new Set([...Object.keys(ed.raw?.materials ?? {}), ...Object.keys(LIBRARY)])]) matList.append(h('option', { value: id }));
 }
 
-let labelsOn = true;
-const labelToggle = $('#room-labels');
-const gridToggle = $('#grid-visible');
+// --- the Show menu: plan layers, labels, grid (#22: apart from the view switcher) ---------------------
+let labelsOn = true, dimsOn = true;
+const labelToggle = $('#room-labels') as HTMLInputElement;
+const dimToggle = $('#dim-labels') as HTMLInputElement;
+const gridToggles = () => document.querySelectorAll<HTMLInputElement>('.grid-toggle, #grid-visible');
 vp.onGrid = step => {
-  gridToggle.textContent = step ? 'Grid · ' + spacingLabel(step) : 'Grid off';
-  gridToggle.classList.toggle('on', !!step);
-  gridToggle.setAttribute('aria-pressed', String(!!step));
+  for (const t of gridToggles()) t.checked = !!step;
+  for (const l of document.querySelectorAll('.grid-label')) l.textContent = step ? spacingLabel(step) : 'off';
 };
-gridToggle.onclick = () => {
-  vp.gridOverride = gridToggle.getAttribute('aria-pressed') !== 'true';
+document.addEventListener('change', e => {
+  const t = e.target as HTMLInputElement;
+  if (!t.matches?.('.grid-toggle, #grid-visible')) return;
+  vp.gridOverride = t.checked;
   vp.requestRender();
-};
-labelToggle.onclick = () => {
-  labelsOn = !labelsOn;
-  labelToggle.classList.toggle('on', labelsOn);
-  labelToggle.setAttribute('aria-pressed', String(labelsOn));
-  showRooms();
-};
-const items = $('#plan-items');
-const LAYER_NAMES: Record<PlanLayer, string> = { walls: 'Walls', openings: 'Openings', rooms: 'Rooms', items: 'Furniture', stairs: 'Stairs' };
+});
+labelToggle.onchange = () => { labelsOn = labelToggle.checked; showRooms(); };
+dimToggle.onchange = () => { dimsOn = dimToggle.checked; showDims(); };
+const showMenu = $('#plan-layers') as HTMLDetailsElement;
+document.addEventListener('keydown', e => { if (e.key === 'Escape' && showMenu.open && showMenu.contains(document.activeElement)) { showMenu.open = false; e.stopPropagation(); } }, true);
+const LAYER_NAMES: Record<PlanLayer, string> = { walls: 'Walls', openings: 'Doors & windows', rooms: 'Rooms', items: 'Furniture', stairs: 'Stairs' };
 const layerMenu = $('#plan-layers .layer-menu');
 function setLayer(layer: PlanLayer, on: boolean): void {
   vp.setLayerVisible(layer, on);
-  if (layer === 'items') {
-    items.setAttribute('aria-pressed', String(on));
-    items.classList.toggle('on', on);
-  }
   // Never keep a target the user can't see.
   const s = ed.selection;
   if (!on && vp.drafting && s && (layer === 'items' ? s.kind === 'item' : layer === 'openings' ? s.kind === 'opening'
@@ -84,13 +88,13 @@ function setLayer(layer: PlanLayer, on: boolean): void {
   showRooms();
 }
 function renderLayers(): void {
-  layerMenu.replaceChildren(h('span', { class: 'head' }, 'Layer'), h('span', { class: 'head' }, 'Shown'), h('span', { class: 'head' }, 'Pick first'));
-  const auto = h('input', { type: 'radio', name: 'active-layer', 'aria-label': 'Pick first: by tool' }) as HTMLInputElement;
+  layerMenu.replaceChildren(h('span', { class: 'head' }, 'Layer'), h('span', { class: 'head' }, 'Shown'), h('span', { class: 'head', title: 'Clicks pick this layer first' }, 'Click picks first'));
+  const auto = h('input', { type: 'radio', name: 'active-layer', 'aria-label': 'Pick first: the active tool\'s layer' }) as HTMLInputElement;
   auto.checked = vp.activeLayer === null;
   auto.onchange = () => { vp.activeLayer = null; };
-  layerMenu.append(h('span', {}, 'By tool'), h('span', {}), auto);
   for (const layer of PLAN_LAYERS) {
-    const shown = h('input', { type: 'checkbox', 'data-layer': layer, 'aria-label': 'Show ' + LAYER_NAMES[layer] }) as HTMLInputElement;
+    // The Furniture row's box keeps the old toggle's id (#plan-items).
+    const shown = h('input', { type: 'checkbox', 'data-layer': layer, 'aria-label': 'Show ' + LAYER_NAMES[layer], ...(layer === 'items' ? { id: 'plan-items' } : {}) }) as HTMLInputElement;
     shown.checked = !vp.hiddenLayers.has(layer);
     shown.onchange = () => setLayer(layer, shown.checked);
     const first = h('input', { type: 'radio', name: 'active-layer', 'data-active': layer, 'aria-label': 'Pick ' + LAYER_NAMES[layer] + ' first' }) as HTMLInputElement;
@@ -98,9 +102,9 @@ function renderLayers(): void {
     first.onchange = () => { vp.activeLayer = layer; };
     layerMenu.append(h('span', {}, LAYER_NAMES[layer]), shown, first);
   }
+  layerMenu.append(h('span', { class: 'muted' }, 'The active tool\'s layer'), h('span', {}), auto);
 }
 renderLayers();
-items.onclick = () => setLayer('items', vp.hiddenLayers.has('items'));
 const drawing = $('#drawing');
 drawing.onclick = () => {
   cancelPointer();
@@ -112,13 +116,13 @@ drawing.onclick = () => {
   showRooms();
 };
 function showRooms(): void {
+  // Each view shows only its own toggles; the view switcher never changes.
   drawing.hidden = vp.mode !== 'plan';
-  items.hidden = !vp.drafting;
-  $('#plan-layers').hidden = !vp.drafting;
-  $('#site').hidden = vp.mode === 'outside' || vp.drafting;
+  $('#show-layers').hidden = !vp.drafting;
+  $('#show-labels').hidden = vp.mode !== 'plan';
+  $('#site').hidden = vp.mode !== 'floor';
   const floor = ed.house?.floors[vp.floor];
   vp.setDrawing(floor && vp.drafting ? planDrawing(floor) : '');
-  labelToggle.hidden = vp.mode !== 'plan';
   ed.overlay.clearRoomLabels();
   if (!labelsOn || vp.mode !== 'plan' || !ed.doc || (vp.drafting && vp.hiddenLayers.has('rooms'))) return;
   const rooms = ed.house?.floors[vp.floor]?.rooms ?? [];
@@ -138,7 +142,7 @@ function showDims(): void {
   dimsScale = 0;
   const s = ed.selection;
   const src = s?.kind === 'wall' ? s.src : s?.kind === 'opening' ? s.wall : undefined;
-  if (vp.mode !== 'plan' || !src || !ed.doc || ed.floorOfSrc(src) !== vp.floor) return;
+  if (!dimsOn || vp.mode !== 'plan' || !src || !ed.doc || ed.floorOfSrc(src) !== vp.floor) return;
   const walls = floorWalls(ed.raw, vp.floor), w = walls.find(x => x.src === src);
   if (!w) return;
   const d = wallDims(w, walls, planScene(ed.raw, null, vp.floor).openings);
@@ -183,19 +187,38 @@ function setTool(name: string): void {
   tool.deactivate();
   tool = next;
   tool.activate();
-  for (const b of document.querySelectorAll<HTMLButtonElement>('#tools [data-tool]')) b.classList.toggle('on', b.dataset.tool === name);
+  // The hidden place tool belongs to the Furniture button, so a tool is always lit.
+  const lit = name === 'place' ? 'furniture' : name;
+  for (const b of document.querySelectorAll<HTMLButtonElement>('#tools [data-tool]')) {
+    b.classList.toggle('on', b.dataset.tool === lit);
+    b.setAttribute('aria-pressed', String(b.dataset.tool === lit));
+  }
+  const tb = document.querySelector<HTMLButtonElement>(`#tools [data-tool="${lit}"]`);
+  $('#ctx-tool').replaceChildren(...(tb ? [icon(tb.dataset.icon ?? ''), tb.querySelector('.txt')!.textContent!] : []));
+  $('#ctx-tool').hidden = name === 'place';      // its options name the item
   const opts = $('#tool-options');
   opts.innerHTML = '';
   const paint = $('#paint-options');
   paint.replaceChildren();
   tool.options(name === 'paint' ? paint : opts);
-  if (name === 'paint') $('#panel').scrollTop = 0;
+  if (name === 'paint') panel.setTab('properties');
   vp.showGrid = ['walls', 'rooms', 'measure', 'openings'].includes(name);
   vp.autoLayer = ({ walls: 'walls', openings: 'openings', rooms: 'rooms', move: 'items' } as Record<string, PlanLayer>)[name] ?? null;
   vp.updateVisibility();
   status();
 }
-for (const b of document.querySelectorAll<HTMLButtonElement>('#tools [data-tool]')) b.onclick = () => setTool(b.dataset.tool!);
+for (const b of document.querySelectorAll<HTMLButtonElement>('#tools [data-tool]')) {
+  b.dataset.icon = b.querySelector('use')?.getAttribute('href')?.slice(3) ?? '';
+  b.onclick = () => b.dataset.tool === 'furniture' ? openFurniture() : setTool(b.dataset.tool!);
+}
+/** The Furniture button and I: show the furniture library and put the cursor in its search. */
+function openFurniture(): void {
+  if (!ed.doc) return;
+  panel.setTab('furniture');
+  const search = document.querySelector<HTMLInputElement>('#properties .catalogue input');
+  search?.scrollIntoView({ block: 'nearest' });
+  search?.focus();
+}
 $('#delete').onclick = removeSelection;
 
 function removeSelection(): void {
@@ -223,7 +246,13 @@ function setView(mode: ViewMode): void {
   showDims();
 }
 for (const b of document.querySelectorAll<HTMLButtonElement>('#views [data-view]')) b.onclick = () => setView(b.dataset.view as ViewMode);
-$('#whole').onclick = () => { vp.wholeWalls = !vp.wholeWalls; $('#whole').classList.toggle('on', vp.wholeWalls); vp.updateVisibility(); ed.drawSelection(); };
+$('#whole').onclick = () => {
+  vp.wholeWalls = !vp.wholeWalls;
+  $('#whole').classList.toggle('on', vp.wholeWalls);
+  $('#whole').setAttribute('aria-pressed', String(vp.wholeWalls));
+  vp.updateVisibility();
+  ed.drawSelection();
+};
 $('#site').onclick = () => {
   cancelPointer();
   vp.showContext = !vp.showContext;
@@ -232,7 +261,9 @@ $('#site').onclick = () => {
   $('#site').setAttribute('aria-pressed', String(vp.showContext));
   vp.updateVisibility();
 };
-$('#frame').onclick = () => vp.frame();
+$('#frame').onclick = (e) => e.shiftKey ? void fitSelection() : vp.frame();
+$('#zoom-in').onclick = () => vp.zoomBy(1.25);
+$('#zoom-out').onclick = () => vp.zoomBy(1 / 1.25);
 
 /** Frame the selection: its built objects, else its plan footprint (walls share their objects). */
 function fitSelection(): boolean {
@@ -281,32 +312,57 @@ function setFloor(i: number): void {
 function renderFloors(): void {
   const el = $('#floors');
   el.innerHTML = '';
-  vp.floors.forEach((f, i) => {
-    const b = h('button', { title: `${f.id} · z ${f.z} (PageUp/PageDown)` }, f.name) as HTMLButtonElement;
+  if (!vp.floors.length) return;
+  // Like a lift panel: the highest floor on top.
+  el.append(h('span', { class: 'lbl' }, 'Floor'));
+  const order = vp.floors.map((f, i) => ({ f, i })).sort((a, b) => b.f.z - a.f.z || b.i - a.i);
+  for (const { f, i } of order) {
+    const b = h('button', { title: `${f.id} · z ${f.z} m · floor up, down: PageUp, PageDown` }, f.name) as HTMLButtonElement;
     b.classList.toggle('on', i === vp.floor);
+    b.setAttribute('aria-pressed', String(i === vp.floor));
     b.onclick = () => setFloor(i);
     el.append(b);
-  });
+  }
 }
 
 // --- status ---------------------------------------------------------------------------------------
 function status(): void {
-  $('#hint').textContent = vp.mode === 'plan' && tool.name === 'select'
-    ? 'Click to select. Drag, Space-drag or middle-drag to pan. Zoom at the pointer with the wheel. F fits the floor, Shift+F the selection.'
+  const hint = $('#hint'), note = currentToolNote();
+  hint.textContent = note?.tool === tool.name ? note.text : vp.mode === 'plan' && tool.name === 'select'
+    ? 'Click to select · drag, Space-drag or middle-drag pans · wheel zooms · F fits the floor, Shift+F the selection'
     : tool.hint + ' Space-drag pans.';
+  hint.title = hint.textContent;
+  const s = ed.selection;
+  const said = s && ed.doc && (tool.name === 'select' || tool.name === 'move') ? describe(ed, s) : null;
+  $('#ctx-sel').textContent = said ? [said.title, said.where].filter(Boolean).join(' · ') : '';
   const eng = $('#engine');
   eng.textContent = ed.engine;
   eng.className = ed.engine.includes('(page)') ? 'warn' : '';
   eng.title = ed.engine.includes('(page)') ? 'no build worker: building on the page, which pauses it while a house builds' : 'the build (ms), the floors that changed, showing them (ms)';
   const file = $('#file');
   file.textContent = ed.source ? `${ed.source.label}${ed.dirty ? ' •' : ''}` : '';
-  if (ed.error) { $('#hint').textContent = `House file: ${ed.error}`; $('#hint').className = 'error'; } else $('#hint').className = '';
+  const name = $('#house-name');
+  name.replaceChildren();
+  if (ed.doc) {
+    name.append(h('span', {}, String(ed.raw?.house ?? 'House')));
+    if (ed.dirty) name.append(h('span', { class: 'dot', title: 'Unsaved changes' }));
+    name.append(h('small', { class: 'source' }, ed.source ? ed.source.label + (ed.dirty ? ' · unsaved' : '') : ''));
+  }
+  const saveBtn = $('#save') as HTMLButtonElement;
+  saveBtn.classList.toggle('primary', !!ed.doc && ed.dirty);
+  saveBtn.hidden = !ed.doc;
+  if (ed.error) { hint.textContent = `House file: ${ed.error}`; hint.className = 'error'; }
+  else hint.className = note?.tool === tool.name ? note.kind : '';
   ($('#delete') as HTMLButtonElement).disabled = !ed.selection;
   ($('#undo') as HTMLButtonElement).disabled = !ed.history.canUndo;
   ($('#redo') as HTMLButtonElement).disabled = !ed.history.canRedo;
   document.title = `${ed.dirty ? '• ' : ''}${ed.raw?.house ?? 'home-studio'} — home-studio`;
+  // The start screen: no tools, no view controls until there is a house.
   $('#empty').classList.toggle('hidden', !!ed.doc);
+  document.body.classList.toggle('no-house', !ed.doc);
+  for (const b of document.querySelectorAll<HTMLButtonElement>('#tools [data-tool]')) b.disabled = !ed.doc;
 }
+onToolNote(() => status());
 ed.on((what) => {
   if (what === 'model') { renderFloors(); showRooms(); }
   if (what === 'doc') { updateMaterialList(); if (!ed.house) showRooms(); }
@@ -407,8 +463,98 @@ canvas.addEventListener('dblclick', ev => {
 });
 vpEl.addEventListener('contextmenu', (ev) => ev.preventDefault());
 
-// --- keys -------------------------------------------------------------------------------------------
-const TOOL_KEYS: Record<string, string> = { v: 'select', m: 'move', w: 'walls', o: 'openings', g: 'rooms', p: 'paint', t: 'measure' };
+// A furniture card dragged from the library onto the view: placed where it is dropped (snapped as a click).
+vpEl.addEventListener('dragover', (ev) => {
+  if (!ed.doc || ed.error || !ev.dataTransfer?.types.includes(DRAG_TYPE)) return;
+  ev.preventDefault();
+  ev.dataTransfer.dropEffect = 'copy';
+});
+vpEl.addEventListener('drop', (ev) => {
+  const type = ev.dataTransfer?.getData(DRAG_TYPE);
+  if (!type || !ed.doc || ed.error) return;
+  ev.preventDefault();
+  if (vp.drafting && vp.hiddenLayers.has('items')) setLayer('items', true);
+  place.choose(type);
+  setTool('place');
+  place.click(ev as unknown as PointerEvent);
+});
+
+// --- keys: the table in shortcuts.ts names them; run() does them --------------------------------------
+function run(id: string, e?: KeyboardEvent): void {
+  const [kind, arg] = id.split(':');
+  if (kind === 'tool') return setTool(arg);
+  if (kind === 'view') return setView(arg as ViewMode);
+  if (id === 'whole') { if (vp.mode === 'floor') $('#whole').click(); return; }
+  if (id === 'fit') return vp.frame();
+  if (id === 'fit-selection') return void fitSelection();
+  if (id === 'help') return toggleHelp();
+  if (id === 'furniture') return openFurniture();
+  if (id === 'surroundings') { if (vp.mode === 'floor') $('#site').click(); return; }
+  if (id === 'zoom-in') return vp.zoomBy(1.25);
+  if (id === 'zoom-out') return vp.zoomBy(1 / 1.25);
+  if (id === 'task') {
+    const b = document.querySelector<HTMLButtonElement>('#tasks-button:not([hidden])');
+    if (!b) return;
+    const drawer = document.querySelector('#tasks-drawer');
+    if (!drawer || drawer.classList.contains('hidden')) b.click();
+    e?.preventDefault();
+    setTimeout(() => document.querySelector<HTMLInputElement>('#task-title')?.focus(), 0);
+  }
+}
+
+// --- camera keys (#23): WASD and the arrows pan, Q and E orbit, held keys keep moving -------------------
+const PAN_KEYS: Record<string, [number, number]> = {
+  w: [0, 1], arrowup: [0, 1], s: [0, -1], arrowdown: [0, -1],
+  a: [-1, 0], arrowleft: [-1, 0], d: [1, 0], arrowright: [1, 0],
+};
+const ORBIT_KEYS: Record<string, number> = { q: 1, e: -1 };
+const held = new Map<string, number>();      // key → when it went down
+let fast = false, camFrame = 0, camLast = 0;
+function camLoop(now: number): void {
+  if (!held.size) { camFrame = 0; return; }
+  const dt = Math.min(0.05, camLast ? (now - camLast) / 1000 : 0.016);
+  camLast = now;
+  let x = 0, y = 0, turn = 0, ease = 0;
+  for (const [k, t0] of held) {
+    const e = Math.min(1, (now - t0) / 180);       // a short ease-in
+    ease = Math.max(ease, e);
+    if (PAN_KEYS[k]) { x += PAN_KEYS[k][0] * e; y += PAN_KEYS[k][1] * e; }
+    if (ORBIT_KEYS[k]) turn += ORBIT_KEYS[k] * e;
+  }
+  // About 40 % of the visible width per second; Shift: three times as fast.
+  const step = vp.visibleWidth() * 0.4 * (fast ? 3 : 1) * dt;
+  if (x || y) vp.panBy(x * step, y * step);
+  if (turn && vp.mode !== 'plan') vp.orbitBy(turn * dt * Math.PI * 0.5 * (fast ? 2 : 1));
+  if (ease || held.size) camFrame = requestAnimationFrame(camLoop);
+}
+function holdCamera(k: string, on: boolean): void {
+  if (on) { if (!held.has(k)) held.set(k, performance.now()); }
+  else held.delete(k);
+  if (held.size && !camFrame) { camLast = 0; camFrame = requestAnimationFrame(camLoop); }
+}
+window.addEventListener('keyup', e => { fast = e.shiftKey; holdCamera(e.key.toLowerCase(), false); });
+window.addEventListener('blur', () => held.clear());
+
+/** Arrows with the Move tool and an item selected: nudge it by one snap step (5 cm with snapping off). */
+function nudge(k: string, big: boolean): boolean {
+  const s = ed.selection, dir = PAN_KEYS[k];
+  if (tool.name !== 'move' || s?.kind !== 'item' || !s.uid || !k.startsWith('arrow') || !ed.doc) return false;
+  const hit = ed.doc.findItem(s.uid), place = hit && itemPlace(hit.item);
+  if (!place) return true;
+  const step = (ed.gridStep || 0.05) * (big ? 10 : 1), { right, up } = vp.groundAxes();
+  // In 3D, along the ground axis nearest the screen direction.
+  const v: [number, number] = [right[0] * dir[0] + up[0] * dir[1], right[1] * dir[0] + up[1] * dir[1]];
+  const ax: [number, number] = Math.abs(v[0]) >= Math.abs(v[1]) ? [Math.sign(v[0]), 0] : [0, Math.sign(v[1])];
+  const at: [number, number] = [Math.round((place.at[0] + ax[0] * step) * 1000) / 1000, Math.round((place.at[1] + ax[1] * step) * 1000) / 1000];
+  ed.edit((d) => applyCommands(d, [{ op: 'move', id: s.uid!, at }]));
+  return true;
+}
+// Tooltips take their keys from the same table.
+for (const b of document.querySelectorAll<HTMLButtonElement>('#tools [data-tool]')) {
+  const s = SHORTCUTS.find(x => x.id === 'tool:' + b.dataset.tool || x.id === b.dataset.tool);
+  if (s) b.title = tip(b.title.replace(/\s*\([^)]*\)\s*$/, ''), s.id);
+}
+$('#help-button').onclick = () => toggleHelp();
 window.addEventListener('keyup', (e) => {
   if (e.code !== 'Space') return;
   if (spaceHeld) e.preventDefault();
@@ -418,6 +564,11 @@ window.addEventListener('keydown', (e) => {
   const typing = (e.target as HTMLElement)?.closest?.('input, select, textarea');
   const mod = e.ctrlKey || e.metaKey;
   const k = e.key.toLowerCase();
+  if (helpOpen()) {
+    // The sheet is modal: ? or Esc closes it, nothing else runs.
+    if (e.key === 'Escape' || e.key === '?') { e.preventDefault(); toggleHelp(false); }
+    return;
+  }
   if (downAt && !typing) {
     if (e.key === 'Escape') { e.preventDefault(); cancelPointer(); return; }
     if (mod || e.key === 'Delete' || e.key === 'Backspace' || k === 'r') cancelPointer();
@@ -435,22 +586,25 @@ window.addEventListener('keydown', (e) => {
   if (mod && k === 'y') { e.preventDefault(); ed.redo(); return; }
   if (mod) return;
   if (tool.key(e)) { e.preventDefault(); return; }
+  if (PAN_KEYS[k] || (ORBIT_KEYS[k] && vp.mode !== 'plan')) {
+    e.preventDefault();
+    fast = e.shiftKey;
+    if (PAN_KEYS[k] && nudge(k, e.shiftKey)) return;
+    if (ed.doc && !e.repeat) holdCamera(k, true);
+    return;
+  }
   if (e.key === 'Delete' || e.key === 'Backspace') { e.preventDefault(); removeSelection(); return; }
   if (e.key === 'Escape') { ed.select(null); return; }
   if (e.key === 'PageUp') { setFloor(vp.floor + 1); return; }
   if (e.key === 'PageDown') { setFloor(vp.floor - 1); return; }
+  if (e.key === 'Home') return vp.frame(vp.modelBox());
   if (k === 'r') {
     const s = ed.selection;
     if (s?.kind === 'item' && s.uid) ed.edit((d) => applyCommands(d, [{op: 'turn', id: s.uid!, deg: e.shiftKey ? -90 : 90}]));
     return;
   }
-  if (TOOL_KEYS[k]) return setTool(TOOL_KEYS[k]);
-  if (k === '2') return setView('plan');
-  if (k === '3') return setView('floor');
-  if (k === 'e') return setView('outside');
-  if (k === 'h' && vp.mode === 'floor') return $('#whole').click();
-  if (k === 'f') return e.shiftKey ? void fitSelection() : vp.frame();
-  if (e.key === 'Home') return vp.frame(vp.modelBox());
+  const s = shortcutFor(e);
+  if (s) { e.preventDefault(); run(s.id, e); }
 });
 
 // --- files ------------------------------------------------------------------------------------------
@@ -491,6 +645,47 @@ async function openFile(): Promise<void> {
   } catch (e) { ed.toast((e as Error).message); }
 }
 
+// --- the File menu --------------------------------------------------------------------------------
+const fileButton = $('#file-button'), fileMenu = $('#file-menu');
+function showFileMenu(open = fileMenu.hidden): void {
+  fileMenu.hidden = !open;
+  fileButton.setAttribute('aria-expanded', String(open));
+  if (open) { void fillDraftMenu(); (fileMenu.querySelector('button:not([hidden])') as HTMLElement | null)?.focus(); }
+}
+fileButton.onclick = () => showFileMenu();
+// Any choice closes the menu; so do a click elsewhere and Escape.
+fileMenu.addEventListener('click', e => { if ((e.target as HTMLElement).closest('button')) showFileMenu(false); });
+document.addEventListener('pointerdown', e => { if (!fileMenu.hidden && !(e.target as HTMLElement).closest('.file-wrap')) showFileMenu(false); });
+fileMenu.addEventListener('keydown', e => {
+  const items = [...fileMenu.querySelectorAll<HTMLButtonElement>('button:not([hidden])')];
+  const i = items.indexOf(document.activeElement as HTMLButtonElement);
+  if (e.key === 'Escape') { e.stopPropagation(); showFileMenu(false); fileButton.focus(); }
+  else if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+    e.preventDefault(); e.stopPropagation();
+    items[(i + (e.key === 'ArrowDown' ? 1 : -1) + items.length) % items.length]?.focus();
+  }
+});
+async function fillDraftMenu(): Promise<void> {
+  const el = $('#menu-drafts');
+  el.replaceChildren();
+  try {
+    const drafts = await files.autosave.list();
+    if (!drafts.length) return;
+    el.append(h('hr'), h('div', { class: 'head' }, 'Unsaved drafts'));
+    for (const a of drafts.slice(0, 6)) {
+      const b = h('button', { role: 'menuitem', title: 'Restore this draft' }, a.label || a.name, h('small', {}, new Date(a.time).toLocaleString([], { dateStyle: 'short', timeStyle: 'short' })));
+      b.onclick = () => { showFileMenu(false); if (confirmDiscard()) void restoreDraft(a, false); };
+      el.append(b);
+    }
+  } catch { /* no local storage: no drafts */ }
+}
+// Home Assistant settings (#31): only where the server offers the connection.
+$('#menu-ha').onclick = () => void openHaSettings();
+void fetch('/api/features').then(r => r.ok ? r.json() : null).then(f => {
+  if (f?.ha === true) for (const x of document.querySelectorAll<HTMLElement>('.ha-only')) x.hidden = false;
+}).catch(() => {});
+$('#menu-new').onclick = () => { if (confirmDiscard()) newHouse(); };
+$('#menu-save').onclick = () => void save();
 $('#open').onclick = () => void openFile();
 $('#open-folder').onclick = async () => {
   if (!confirmDiscard()) return;
@@ -499,7 +694,9 @@ $('#open-folder').onclick = async () => {
     if (r) loadText(r.text, r.source);
   } catch (e) { ed.toast((e as Error).message); }
 };
-if (!files.canPickDir) $('#open-folder').classList.add('hidden');
+if (!files.canPickDir) { $('#open-folder').classList.add('hidden'); $('#start-folder').classList.add('hidden'); }
+$('#start-open').onclick = () => void openFile();
+$('#start-folder').onclick = () => $('#open-folder').click();
 
 async function save(as = false, overwriteVersion?: string): Promise<void> {
   const source = ed.source;
@@ -550,20 +747,28 @@ $('#undo').onclick = () => ed.undo();
 $('#redo').onclick = () => ed.redo();
 ($('#grid-step') as HTMLSelectElement).onchange = (e) => { ed.gridStep = parseFloat((e.target as HTMLSelectElement).value); };
 
-const examples = $('#examples') as HTMLSelectElement;
-void files.listExamples().then((list) => {
-  if (!list.length) examples.classList.add('hidden');
-  for (const n of list) examples.append(h('option', { value: n }, n));
-});
-examples.onchange = async () => {
-  const n = examples.value;
-  examples.value = '';
-  if (!n || !confirmDiscard()) return;
+const exampleNames: string[] = [];
+const exampleLabel = (n: string) => n.replace(/[-_]+/g, ' ').replace(/^./, c => c.toUpperCase());
+async function openExample(n: string): Promise<void> {
+  if (!confirmDiscard()) return;
   try {
     const r = await files.openExample(n);
     loadText(r.text, r.source);
   } catch (e) { ed.toast((e as Error).message); }
-};
+}
+void files.listExamples().then((list) => {
+  exampleNames.push(...list);
+  $('#examples').hidden = $('#examples-head').hidden = !list.length;
+  $('#start-examples').hidden = $('#start-examples-head').hidden = !list.length;
+  for (const n of list) {
+    const b = h('button', { role: 'menuitem', 'data-example': n }, exampleLabel(n));
+    b.onclick = () => void openExample(n);
+    $('#examples').append(b);
+    const c = h('button', { 'data-example': n }, exampleLabel(n));
+    c.onclick = () => void openExample(n);
+    $('#start-examples').append(c);
+  }
+});
 
 const NEW_HOUSE = `# A new house. Metres; x east, y north, origin at the south-west corner.
 house: New house
@@ -581,7 +786,10 @@ floors:
     rooms: []
     furniture: []
 `;
-$('#new-house').onclick = () => loadText(NEW_HOUSE, { name: 'house.yaml', label: 'new house', handle: null, readFile: async (p) => { throw new Error(`no file ${p}`); } });
+function newHouse(): void {
+  loadText(NEW_HOUSE, { name: 'house.yaml', label: 'new house', handle: null, readFile: async (p) => { throw new Error(`no file ${p}`); } });
+}
+$('#new-house').onclick = newHouse;
 
 window.addEventListener('pagehide', () => void ed.drafts.flush());
 document.addEventListener('visibilitychange', () => { if (document.hidden) void ed.drafts.flush(); });
@@ -611,31 +819,38 @@ if (startExample) {
   void showDrafts();
 }
 
+/** Open an autosaved draft (with the house's folder for its models when relink). */
+async function restoreDraft(a: files.Autosave, relink: boolean): Promise<boolean> {
+  try {
+    const readFile = relink ? await files.relinkFolder() : async (p: string) => { throw new Error(`Missing model ${p}. Restore with folder to link assets.`); };
+    if (!readFile) return false;
+    cancelPointer();
+    tool.deactivate();
+    tool.activate();
+    ed.load(a.text, { name: a.name, label: a.label || a.name, handle: null, readFile }, { dirty: true, draftId: a.id });
+    $('#restore').classList.add('hidden');
+    setFloorDefault();
+    panel.render();
+    return true;
+  } catch (e) { ed.toast(String(e)); return false; }
+}
+
 async function showDrafts(): Promise<void> {
   try {
     const drafts = await files.autosave.list();
     if (ed.doc || !drafts.length) return;
     const el = $('#restore');
     el.replaceChildren();
-    el.style.cssText = 'width:max-content;max-width:95%;flex-wrap:wrap';
     const list = document.createElement('select');
     list.setAttribute('aria-label', 'Unsaved drafts');
-    list.style.maxWidth = '100%';
     drafts.forEach((a,i) => list.add(new Option(`${i + 1}. ${a.label || a.name} · ${new Date(a.time).toLocaleString()}`, a.id)));
     const restore = async (relink: boolean) => {
-      const a = drafts[list.selectedIndex];
-      try {
-        const readFile = relink ? await files.relinkFolder() : async (p: string) => { throw new Error(`Missing model ${p}. Restore with folder to link assets.`); };
-        if (!readFile || ed.doc) return;
-        ed.load(a.text, { name: a.name, label: a.label || a.name, handle: null, readFile }, { dirty: true, draftId: a.id });
-        el.classList.add('hidden');
-        setFloorDefault();
-        panel.render();
-      } catch (e) { ed.toast(String(e)); }
+      if (ed.doc) return;
+      if (await restoreDraft(drafts[list.selectedIndex], relink)) el.classList.add('hidden');
     };
     const yes = h('button', {}, 'Restore'), no = h('button', {}, 'Discard');
     yes.onclick = () => void restore(false);
-    el.append('Unsaved drafts', list, yes);
+    el.append(h('h4', {}, 'Unsaved drafts'), list, yes);
     if (files.canPickDir) {
       const folder = h('button', {}, 'Restore with folder');
       folder.onclick = () => void restore(true);

@@ -7,73 +7,121 @@
   <link rel="icon" href="data:,">
   <link rel="stylesheet" href="./style.css">
   <link rel="stylesheet" href="./tasks.css">
+  <link rel="stylesheet" href="./help.css">
 </head>
 <body>
   <header id="toolbar">
-    <div class="group">
-      <span class="brand">home-studio</span>
-      <button id="open" title="Open a house file (Ctrl+O)">Open</button>
-      <button id="open-folder" title="Open the house's folder (the house file and its models)">Folder</button>
-      <select id="examples" title="Open an example house"><option value="">Examples…</option></select>
-      <button id="save" title="Save (Ctrl+S)">Save</button>
-      <button id="save-as" title="Save as / download (Ctrl+Shift+S)">Save as</button>
-      <button id="tasks-button" hidden title="Tasks: add a task, issue or idea (development server only)">Tasks</button>
+    <span class="brand"><span class="logo">hs</span><span class="brand-name">home-studio</span></span>
+    <div class="file-wrap">
+      <button id="file-button" class="ghost icon-btn" aria-haspopup="menu" aria-expanded="false" aria-controls="file-menu" title="New, open, examples, save"><svg class="i"><use href="#i-file"/></svg><span class="txt">File</span><svg class="i caret"><use href="#i-down"/></svg></button>
+      <div id="file-menu" class="menu" role="menu" hidden>
+        <button id="menu-new" role="menuitem"><svg class="i"><use href="#i-plus"/></svg>New house</button>
+        <button id="open" role="menuitem" title="Open a house file (Ctrl+O)"><svg class="i"><use href="#i-open"/></svg>Open file…<kbd>Ctrl O</kbd></button>
+        <button id="open-folder" role="menuitem" title="Open the house's folder: the house file and its models"><svg class="i"><use href="#i-file"/></svg>Open house folder…</button>
+        <div class="head" id="examples-head">Examples</div>
+        <div id="examples" role="group" aria-labelledby="examples-head"></div>
+        <hr>
+        <button id="menu-save" role="menuitem"><svg class="i"><use href="#i-save"/></svg>Save<kbd>Ctrl S</kbd></button>
+        <button id="save-as" role="menuitem" title="Save as / download (Ctrl+Shift+S)"><svg class="i"></svg>Save as / download…<kbd>Ctrl ⇧ S</kbd></button>
+        <div id="menu-drafts"></div>
+        <hr class="ha-only" hidden>
+        <button id="menu-ha" role="menuitem" class="ha-only" hidden><svg class="i"><use href="#i-house"/></svg>Home Assistant…</button>
+      </div>
     </div>
-    <div class="group">
-      <button id="undo" title="Undo (Ctrl+Z)">↶</button>
-      <button id="redo" title="Redo (Ctrl+Shift+Z)">↷</button>
-    </div>
-    <div class="group tools" id="tools">
-      <button data-tool="select" title="Select (V)">Select</button>
-      <button data-tool="move" title="Move and turn items (M; R turns 90°)">Move</button>
-      <button data-tool="walls" title="Draw and drag walls (W)">Walls</button>
-      <button data-tool="openings" title="Add and slide windows, doors, openings (O)">Openings</button>
-      <button data-tool="rooms" title="Draw rooms (G)">Rooms</button>
-      <button data-tool="paint" title="Paint a wall face or a room's floor (P; Alt-click picks)">Paint</button>
-      <button data-tool="measure" title="Measure (T)">Measure</button>
-      <button id="delete" title="Delete the selection (Del)">Delete</button>
-    </div>
-    <div class="group" id="tool-options"></div>
+    <span id="house-name" class="house"></span>
+    <button id="save" title="Save (Ctrl+S)">Save</button>
+    <span class="sep"></span>
+    <button id="undo" class="ghost icon-btn" title="Undo (Ctrl+Z)" aria-label="Undo"><svg class="i"><use href="#i-undo"/></svg></button>
+    <button id="redo" class="ghost icon-btn" title="Redo (Ctrl+Shift+Z)" aria-label="Redo"><svg class="i"><use href="#i-redo"/></svg></button>
     <div class="spacer"></div>
-    <div class="group">
-      <label title="Grid step for snapping">Snap <select id="grid-step">
-        <option value="0">off</option><option value="0.01">1 cm</option><option value="0.05" selected>5 cm</option>
-        <option value="0.1">10 cm</option><option value="0.25">25 cm</option><option value="0.5">50 cm</option></select></label>
-    </div>
+    <button id="tasks-button" class="ghost icon-btn" hidden title="Tasks: add a task, issue or idea (development server only)"><svg class="i"><use href="#i-list"/></svg><span class="txt">Tasks</span></button>
+    <button id="help-button" class="ghost icon-btn" title="Keyboard shortcuts (?)" aria-label="Keyboard shortcuts"><svg class="i"><use href="#i-help"/></svg></button>
   </header>
   <main>
+    <nav id="tools" aria-label="Tools">
+      <button data-tool="select" title="Select"><svg class="i"><use href="#i-select"/></svg><span class="txt">Select</span><span class="k">V</span></button>
+      <button data-tool="move" title="Move and turn items (R turns 90°)"><svg class="i"><use href="#i-move"/></svg><span class="txt">Move</span><span class="k">M</span></button>
+      <span class="rule"></span>
+      <button data-tool="walls" title="Draw and drag walls"><svg class="i"><use href="#i-wall"/></svg><span class="txt">Walls</span><span class="k">L</span></button>
+      <button data-tool="openings" title="Add and slide windows, doors and openings"><svg class="i"><use href="#i-door"/></svg><span class="txt">Doors &amp; windows</span><span class="k">O</span></button>
+      <button data-tool="rooms" title="Draw rooms"><svg class="i"><use href="#i-room"/></svg><span class="txt">Rooms</span><span class="k">G</span></button>
+      <button data-tool="furniture" title="Place furniture from the library"><svg class="i"><use href="#i-sofa"/></svg><span class="txt">Furniture</span><span class="k">I</span></button>
+      <span class="rule"></span>
+      <button data-tool="paint" title="Paint a wall face, a floor or an item"><svg class="i"><use href="#i-paint"/></svg><span class="txt">Paint</span><span class="k">P</span></button>
+      <button data-tool="measure" title="Measure distances"><svg class="i"><use href="#i-ruler"/></svg><span class="txt">Measure</span><span class="k">T</span></button>
+    </nav>
+    <div id="work">
+      <div id="context-bar">
+        <span id="ctx-tool" class="ctx-tool"></span>
+        <span id="ctx-sel" class="muted"></span>
+        <div class="group" id="tool-options"></div>
+        <button id="delete" hidden title="Delete the selection (Del)">Delete</button>
+        <span id="hint"></span>
+      </div>
     <section id="viewport">
-      <div id="plan-options" class="float">
-        <button id="drawing" class="on" aria-pressed="true" title="Switch between drawing and rendered plan">Drawing</button>
-        <button id="plan-items" class="on" aria-pressed="true">Furniture</button>
-        <details id="plan-layers"><summary title="Show, hide and pick plan layers">Layers</summary><div class="layer-menu"></div></details>
-        <button id="room-labels" aria-pressed="true" class="on">Room labels</button>
-        <button id="grid-visible" title="Toggle grid visibility without changing snap spacing">Grid</button>
+      <div id="floors" class="float pill" role="group" aria-label="Floors"></div>
+      <div id="views" class="float pill" role="group" aria-label="View">
+        <button data-view="floor" title="3D view of the floor, walls cut"><svg class="i"><use href="#i-cube"/></svg><span class="txt">3D</span></button>
+        <button data-view="plan" title="2D plan from above"><svg class="i"><use href="#i-plan"/></svg><span class="txt">Plan</span></button>
+        <button data-view="outside" title="The whole house from outside"><svg class="i"><use href="#i-house"/></svg><span class="txt">Outside</span></button>
       </div>
-      <div id="floors" class="float bottom-left"></div>
-      <div id="views" class="float top-left">
-        <button data-view="floor" title="3D view of the floor, walls cut (3)">3D</button>
-        <button data-view="plan" title="2D plan from above (2)">Plan</button>
-        <button data-view="outside" title="The whole house from outside (E)">Outside</button>
-        <button id="site" title="Show the site and lower floors" aria-pressed="false">Context</button>
-        <button id="whole" title="Whole walls (H)">Whole walls</button>
-        <button id="frame" title="Fit the floor (F). Shift+F fits the selection, Home the whole house.">⤢</button>
+      <div id="show" class="float pill" aria-label="What to show">
+        <button id="whole" class="tog" aria-pressed="false" title="Whole walls: full height instead of cut"><svg class="i"><use href="#i-walls-whole"/></svg><span class="txt">Whole walls</span></button>
+        <button id="site" class="tog" aria-pressed="false" title="Surroundings: the site and the floors below"><svg class="i"><use href="#i-site"/></svg><span class="txt">Surroundings</span></button>
+        <button id="drawing" class="tog on" aria-pressed="true" title="Drawing: the drawn plan, or the rendered one"><svg class="i"><use href="#i-plan"/></svg><span class="txt">Drawing</span></button>
+        <details id="plan-layers">
+          <summary title="What to show: layers, labels, grid"><svg class="i"><use href="#i-eye"/></svg><span class="txt">Show</span><svg class="i caret"><use href="#i-down"/></svg></summary>
+          <div class="show-menu">
+            <section id="show-layers"><h5>Plan layers</h5><div class="layer-menu"></div></section>
+            <section id="show-labels"><h5>Labels</h5>
+              <label class="r"><input type="checkbox" id="room-labels" checked> Room names and areas</label>
+              <label class="r"><input type="checkbox" id="dim-labels" checked> Dimensions of the selection</label>
+            </section>
+            <section><h5>Grid</h5>
+              <label class="r"><input type="checkbox" id="grid-visible"> Show the grid <span class="muted grid-label"></span></label>
+            </section>
+          </div>
+        </details>
       </div>
-      <div id="restore" class="float top-center hidden"></div>
-      <div id="empty" class="float center hidden">
-        <h2>home-studio</h2>
-        <p>Open a house file, the house's folder or an example, or start a new house.</p>
-        <button id="new-house">New house</button>
+      <div id="nav" class="float pill" aria-label="Zoom">
+        <button id="zoom-out" title="Zoom out" aria-label="Zoom out"><svg class="i"><use href="#i-minus"/></svg></button>
+        <button id="zoom-in" title="Zoom in" aria-label="Zoom in"><svg class="i"><use href="#i-plus"/></svg></button>
+        <button id="frame" title="Fit the floor (F). Shift+F fits the selection, Home the whole house." aria-label="Fit"><svg class="i"><use href="#i-fit"/></svg></button>
+      </div>
+      <div id="empty" class="hidden">
+        <div class="start-card">
+          <h2>Start a house</h2>
+          <p class="muted">Open the house file and its folder, or try an example.</p>
+          <div class="start-acts">
+            <button id="new-house" class="primary"><svg class="i"><use href="#i-plus"/></svg>New house</button>
+            <button id="start-open"><svg class="i"><use href="#i-open"/></svg>Open file…</button>
+            <button id="start-folder"><svg class="i"><use href="#i-file"/></svg>Open folder…</button>
+          </div>
+          <h4 id="start-examples-head">Examples</h4>
+          <div id="start-examples" role="group" aria-labelledby="start-examples-head"></div>
+          <div id="restore" class="hidden"></div>
+        </div>
       </div>
     </section>
-    <aside id="panel"><section id="paint-options"></section><section id="properties"></section></aside>
+    </div>
+    <aside id="panel">
+      <div id="panel-tabs" role="tablist" aria-label="Panel">
+        <button role="tab" data-tab="properties" aria-selected="false">Properties</button>
+        <button role="tab" data-tab="furniture" aria-selected="false">Furniture</button>
+        <button role="tab" data-tab="house" aria-selected="true">House</button>
+      </div>
+      <div id="panel-body"><section id="paint-options"></section><section id="properties" role="tabpanel"></section></div>
+    </aside>
   </main>
   <footer id="status">
-    <span id="hint"></span>
-    <span class="spacer"></span>
     <span id="coords"></span>
-    <span id="engine"></span>
+    <span class="spacer"></span>
+    <label class="chip" title="Show the grid (its spacing follows the zoom)"><input type="checkbox" class="grid-toggle"> Grid <span class="grid-label"></span></label>
+    <label class="chip" title="Snap step: points and items snap to this grid (hold Shift: no snapping)">Snap <select id="grid-step">
+      <option value="0">off</option><option value="0.01">1 cm</option><option value="0.05" selected>5 cm</option>
+      <option value="0.1">10 cm</option><option value="0.25">25 cm</option><option value="0.5">50 cm</option></select></label>
     <span id="file"></span>
+    <span id="engine"></span>
   </footer>
   <div id="toast" class="hidden"></div>
   <script type="module" src="./main.ts"></script>

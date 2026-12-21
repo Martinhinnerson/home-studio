@@ -2,6 +2,7 @@ import type { Editor } from './editor.ts';
 import { Tool } from './tools.ts';
 import { CATALOGUE, footprint, insertFurniture } from './catalogue.ts';
 import { snapGrid, snapToWalls, r3, type P } from './snap.ts';
+import { rememberPlaced } from './library.ts';
 import { prismEdges, polyline, DRAW } from './overlay.ts';
 
 export class PlaceTool extends Tool {
@@ -81,6 +82,7 @@ export class PlaceTool extends Tool {
     if (!p) return;
     let uid = '';
     if (!this.ed.edit(d => { uid = insertFurniture(d, this.vp.floor, this.item.type, p, this.rotation, this.z); })) return;
+    rememberPlaced(this.item.type);
     this.ed.select(this.ed.selectionFrom({ uid }));
     if (!this.repeat) this.finish();
   }

@@ -399,6 +399,55 @@ export class Viewport {
     return true;
   }
 
+  /** Zoom about the target: factor > 1 comes closer (the zoom buttons, + and −). */
+  zoomBy(factor: number): void {
+    const c = this.controls;
+    if (this.mode === 'plan') {
+      this.ortho.zoom = THREE.MathUtils.clamp(this.ortho.zoom * factor, c.minZoom, c.maxZoom);
+      this.ortho.updateProjectionMatrix();
+    } else {
+      const off = this.persp.position.clone().sub(c.target);
+      off.setLength(THREE.MathUtils.clamp(off.length() / factor, Math.max(c.minDistance, 0.3), Math.min(c.maxDistance, 1500)));
+      this.persp.position.copy(c.target).add(off);
+    }
+    c.update();
+    this.requestRender();
+  }
+
+  /** Screen right and screen up as directions on the ground (house x, y; unit length). In the plan
+   *  they are east and north; in 3D, the camera's right and its forward along the ground. */
+  groundAxes(): { right: [number, number]; up: [number, number] } {
+    if (this.mode === 'plan') return { right: [1, 0], up: [0, 1] };
+    const f = this.controls.target.clone().sub(this.persp.position);
+    let fx = f.x, fy = -f.z;                       // world (x, -z) is house (x, y)
+    const L = Math.hypot(fx, fy);
+    if (L < 1e-6) { fx = 0; fy = 1; } else { fx /= L; fy /= L; }
+    return { right: [fy, -fx], up: [fx, fy] };
+  }
+
+  /** Pan by metres along the ground: right and up as groundAxes() gives them (the camera keys). */
+  panBy(right: number, up: number): void {
+    const { right: r, up: u } = this.groundAxes();
+    const dx = r[0] * right + u[0] * up, dy = r[1] * right + u[1] * up;
+    const d = new THREE.Vector3(dx, 0, -dy);
+    this.controls.target.add(d);
+    this.camera.position.add(d);
+    this.controls.update();
+    this.requestRender();
+  }
+
+  /** Orbit about the target around the vertical by radians (3D views; Q and E). */
+  orbitBy(rad: number): void {
+    if (this.mode === 'plan') return;
+    const off = this.persp.position.clone().sub(this.controls.target).applyAxisAngle(new THREE.Vector3(0, 1, 0), rad);
+    this.persp.position.copy(this.controls.target).add(off);
+    this.controls.update();
+    this.requestRender();
+  }
+
+  /** How many metres the view shows across (near the target). */
+  visibleWidth(): number { return this.metresPerPixel() * (this.el.clientWidth || 1); }
+
   /** Fit a box (house coordinates), else the floor looked at (the whole house from outside). */
   frame(focus?: THREE.Box3): void {
     const b = focus ?? this.modelBox(this.mode !== 'outside');
