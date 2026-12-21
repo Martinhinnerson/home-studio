@@ -1,0 +1,22 @@
+# Stair railings: the shapes with a railing on the left, right or both sides, in the default
+# material and in a material of its own.
+format: 1
+house: Stair railings
+floors:
+  - id: ground
+    z: 0
+    height: 2.5
+    facade: render
+    walls:
+      - {from: [0, 0], to: [14, 0], outer: true}
+      - {from: [14, 0], to: [14, 6], outer: true}
+      - {from: [14, 6], to: [0, 6], outer: true}
+      - {from: [0, 6], to: [0, 0], outer: true}
+    rooms:
+      - {key: hall, rects: [[0, 0, 14, 6]]}
+    stairs:
+      - {rect: [0.5, 0.5, 2.9, 3.7], up: n, shape: l, turn: right, width: 1.0, steps: 15, railing: both}
+      - {rect: [4.0, 0.5, 6.2, 3.5], up: n, shape: u, turn: left, width: 1.0, landing: 1.0, steps: 16, railing: both, railing_material: walnut}
+      - {rect: [7.5, 0.5, 8.5, 5.5], up: n, landing: 1.0, steps: 16, railing: left}
+      - {rect: [9.5, 1.5, 12.0, 2.5], up: e, steps: 15, railing: right}
+      - {rect: [9.5, 3.5, 12.0, 4.5], up: e, steps: 15}

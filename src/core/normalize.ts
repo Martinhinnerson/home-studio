@@ -8,6 +8,7 @@ import type {
 } from './spec.ts';
 import type { MaterialSpec } from '../geom/materials.ts';
 import { outlineOf, selfCrossing } from '../geom/opening-shapes.ts';
+import { features } from './site-features.ts';
 
 export class HouseError extends Error {
   constructor(message: string) {
@@ -92,7 +93,8 @@ function defaultName(entry: Record<string, any>, lst: string): string {
 export const uidKey = (sec: string, lst: string, i: number) => `${sec}|${lst}|${i}`;
 
 /** {"<section>|<list>|<index>": uid} for every movable thing in a (raw or normalized) house: furniture,
- *  devices and lamps per floor (section: the floor's id) and the garden (section: site, list: outdoor).
+ *  devices and lamps per floor (section: the floor's id) and the garden (section: site, lists: outdoor
+ *  and features).
  *  An entry's own `id:` wins; else `<section>:<type>:<slug of name>` (a lamp's type is `lamp`), with
  *  `-2`, `-3` ... for a second, third ... entry of that type and name. Same as ha-house3d's spec.uids. */
 export function uids(house: any): Map<string, string> {
@@ -103,7 +105,7 @@ export function uids(house: any): Map<string, string> {
   for (const fl of (isObj(house) && Array.isArray(house.floors) ? house.floors : [])) {
     if (isObj(fl)) secs.push([pyStr(fl.id), fl, LISTS]);
   }
-  secs.push(['site', isObj(house?.site) ? house.site : {}, ['outdoor']]);
+  secs.push(['site', isObj(house?.site) ? house.site : {}, ['outdoor', 'features']]);
   for (const [sec, holder, lists] of secs) {
     for (const lst of lists) {
       (Array.isArray(holder[lst]) ? holder[lst] : []).forEach((e: any, i: number) => {
@@ -513,6 +515,15 @@ function stair(s: any, i: number, flId: string): Stair {
       if (!(out[k]! > 0)) throw new HouseError(`${where}: ${k} must be more than 0`);
     }
   }
+  if (has(s, 'railing') && s.railing !== null) {
+    if (!['left', 'right', 'both', 'none'].includes(s.railing)) throw new HouseError(`${where}: railing must be left, right, both or none (left and right as you walk up)`);
+    out.railing = s.railing;
+  } else delete out.railing;
+  if (has(s, 'railing_material') && s.railing_material !== null) {
+    if (typeof s.railing_material !== 'string' || !s.railing_material) throw new HouseError(`${where}: railing_material must be a material id or "#rrggbb"`);
+    if (out.railing === undefined || out.railing === 'none') throw new HouseError(`${where}: railing_material is for a stair with a railing (railing: left, right or both)`);
+    out.railing_material = s.railing_material;
+  } else delete out.railing_material;
   if (has(s, 'steps') && !(Number.isInteger(s.steps) && s.steps >= 2)) throw new HouseError(`${where}: steps must be a whole number, 2 or more`);
   const shape = get(s, 'shape', 'straight');
   if (!['straight', 'l', 'u'].includes(shape)) throw new HouseError(`${where}: shape must be straight, l or u`);
@@ -782,6 +793,10 @@ export function normalize(raw: unknown, opts: NormalizeOptions = {}): House {
   };
   delete (site as any).roof;
   delete (site as any).card;
+  delete (site as any).features;
+  if (has(site0, 'features') && site0.features !== null) {
+    site.features = features(site0.features, (i) => ids.get(uidKey('site', 'features', i))!, floorIds, (m) => { throw new HouseError(m); });
+  }
   for (const k of ['center', 'outdoor_center'] as const) if (has(site0, k)) site[k] = pt(site0[k], `site.${k}`) as P2;
   for (const k of ['latitude', 'longitude', 'lift'] as const) if (has(site0, k)) site[k] = num(site0[k], `site.${k}`);
   if (has(site0, 'rain')) {

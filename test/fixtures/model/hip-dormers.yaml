@@ -1,0 +1,41 @@
+# Dormers on the long slopes of a hip roof: a gable one on the south slope, a shed one on the
+# north slope (off centre), over an attic with knee walls.
+format: 1
+house: Hip dormers
+site:
+  grade: -0.2
+  roofs:
+    - name: Main
+      floor: attic
+      type: hip
+      ridge: x
+      pitch: 35
+      overhang: 0.4
+      ridge_cap: roof_metal
+      dormers:
+        - {type: gable, side: s, at: 6.0, width: 1.6, setback: 0.6, window: {width: 1.0}}
+        - {type: shed, side: n, at: 4.5, width: 1.6, setback: 0.4, window: {width: 1.0}}
+floors:
+  - id: ground
+    z: 0
+    height: 2.5
+    facade: render
+    walls:
+      - {from: [0, 0], to: [12, 0], outer: true}
+      - {from: [12, 0], to: [12, 8], outer: true}
+      - {from: [12, 8], to: [0, 8], outer: true}
+      - {from: [0, 8], to: [0, 0], outer: true}
+    rooms:
+      - {key: hall, rects: [[0, 0, 12, 8]]}
+  - id: attic
+    z: 2.7
+    height: 2.4
+    ceiling: {knee: 1.0}
+    facade: render
+    walls:
+      - {from: [0, 0], to: [12, 0], outer: true}
+      - {from: [12, 0], to: [12, 8], outer: true}
+      - {from: [12, 8], to: [0, 8], outer: true}
+      - {from: [0, 8], to: [0, 0], outer: true}
+    rooms:
+      - {key: loft, rects: [[0, 0, 12, 8]]}

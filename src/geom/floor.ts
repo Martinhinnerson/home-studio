@@ -20,7 +20,8 @@ import type { BimFloor, BimWall, FloorBuild, SceneNode } from './scene.ts';
 import { Mesh, type V2, type V3 } from './mesh.ts';
 import type { Material, Materials } from './materials.ts';
 import { editNew, roundedBox, snapshot, type Snapshot } from './floor-mesh.ts';
-import { between, cutAt, inset } from './opening-shapes.ts';
+import { between, clipOutline, cutAt, inset } from './opening-shapes.ts';
+import { bar } from './roof-faces.ts';
 
 export interface FloorOptions {
   skinTop: number;        // how high the façade reaches: the next floor's level minus this one's, or its height
@@ -75,6 +76,73 @@ export function floorOptions(house: House, i: number): FloorOptions {
 
 export function buildFloor(floor: Floor, house: House, mats: Materials, opts: FloorOptions): FloorBuild {
   return new FloorBuilder(floor, house, mats, opts).build();
+}
+
+type Rect4 = [number, number, number, number];
+/** A stair's parts in the order walked: flights (their direction) and landings, each with its treads (rect, top z). */
+interface RunPart { flight: boolean; dir: V2 | null; treads: { rect: Rect4; z: number }[] }
+
+/** The way round a landing's edge (the rectangle R inset by the rail) from P to Q, both on it: the
+ *  shorter way that does not cross where a flight leaves or enters the landing (rects: the flights'
+ *  treads); posts at the corners and at most 1.2 m apart. */
+function landingRoute(P: V2, Q: V2, R: number[], rects: Rect4[]): V2[] {
+  const [x0, y0, x1, y1] = R;
+  const corners: V2[] = [[x0, y0], [x1, y0], [x1, y1], [x0, y1]];
+  const W = x1 - x0, Hh = y1 - y0, per = 2 * (W + Hh);
+  // distance along the perimeter, from the first corner
+  const at = (p: V2): number => {
+    const e = 1e-6;
+    if (Math.abs(p[1] - y0) < e) return p[0] - x0;
+    if (Math.abs(p[0] - x1) < e) return W + (p[1] - y0);
+    if (Math.abs(p[1] - y1) < e) return W + Hh + (x1 - p[0]);
+    return 2 * W + Hh + (y1 - p[1]);
+  };
+  const from = (d: number): V2 => {
+    d = ((d % per) + per) % per;
+    if (d <= W) return [x0 + d, y0];
+    if (d <= W + Hh) return [x1, y0 + d - W];
+    if (d <= 2 * W + Hh) return [x1 - (d - W - Hh), y1];
+    return [x0, y1 - (d - 2 * W - Hh)];
+  };
+  const dp = at(P), dq = at(Q);
+  const fwd = (((dq - dp) % per) + per) % per;
+  const open = (p: V2) => rects.some(([a, b, c, d]) => p[0] > a - 0.045 && p[0] < c + 0.045 && p[1] > b - 0.045 && p[1] < d + 0.045);
+  const walk = (len: number, dir: 1 | -1): { pts: V2[]; ok: boolean } => {
+    const pts: V2[] = [P];
+    let ok = true;
+    const n = Math.max(1, Math.ceil(len / 0.05));
+    for (let k = 1; k < n; k++) {
+      const d = k * (len / n);
+      if (d > 0.12 && len - d > 0.12 && open(from(dp + dir * d))) ok = false;
+    }
+    for (const c of corners) {
+      const d = ((((at(c) - dp) * dir) % per) + per) % per;
+      if (d > 1e-6 && d < len - 1e-6) pts.push(c);
+    }
+    pts.sort((a, b) => ((((at(a) - dp) * dir) % per) + per) % per - ((((at(b) - dp) * dir) % per) + per) % per || 0);
+    pts[0] = P;
+    pts.push(Q);
+    return { pts, ok };
+  };
+  const a = walk(fwd, 1), c = walk(per - fwd, -1);
+  const pick = a.ok === c.ok ? (fwd <= per - fwd ? a : c) : a.ok ? a : c;
+  // at most 1.2 m between posts
+  const out: V2[] = [];
+  for (let j = 0; j < pick.pts.length; j++) {
+    if (j) {
+      const p = pick.pts[j - 1], q = pick.pts[j], n = Math.ceil(Math.hypot(q[0] - p[0], q[1] - p[1]) / 1.2);
+      for (let k = 1; k < n; k++) out.push([p[0] + ((q[0] - p[0]) * k) / n, p[1] + ((q[1] - p[1]) * k) / n]);
+    }
+    out.push(pick.pts[j]);
+  }
+  return out;
+}
+
+/** A wall's finish bands for the exports (building.json, twin.json): per face, copied, empty ones left out. */
+function bandsOut(w: { bands?: Partial<Record<string, FinishBand[]>> }): Pick<BimWall, 'bands'> {
+  const out: NonNullable<BimWall['bands']> = {};
+  for (const [side, list] of Object.entries(w.bands ?? {})) if (list?.length) out[side] = list.map((b) => ({ ...b }));
+  return Object.keys(out).length ? { bands: out } : {};
 }
 
 class FloorBuilder {
@@ -271,11 +339,19 @@ class FloorBuilder {
     const c = w.horiz ? (y0 + y1) / 2 : (x0 + x1) / 2;
     const out: Op[] = [];
     for (const op of ops) {
-      if (op.kind === 'window' && !op.shape) {             // (a shaped window keeps its shape)
-        const low = Math.min(...[op.a, (op.a + op.b) / 2, op.b].map((u) => (w.horiz ? ceil(u, c) : ceil(c, u)))) - 0.05;
+      const low = Math.min(...[op.a, (op.a + op.b) / 2, op.b].map((u) => (w.horiz ? ceil(u, c) : ceil(c, u)))) - 0.05;
+      if (op.kind === 'window' && !op.shape) {
         const head = Math.min(op.head ?? this.HEAD, low);
         if (head - (op.sill ?? this.SILL) < 0.3) continue;
         op.head = head;
+      } else if (op.shape && op.outline && op.kind !== 'door') {   // a shaped one: its outline cut flat at the slope's lowest point
+        const cut = clipOutline(op.outline, low, 0.3, () => new Error(
+          `${w.src}: the ${op.shape} ${op.kind} at ${op.a.toFixed(2)}–${op.b.toFixed(2)} m sticks out above the sloping ceiling (${low.toFixed(2)} m there) and its outline is hollow, so it cannot be cut; lower it or make it a convex shape`));
+        if (!cut) continue;
+        if (cut !== op.outline) {
+          op.outline = cut;
+          op.head = Math.max(...cut.map((p) => p[1]));
+        }
       }
       out.push(op);
     }
@@ -339,6 +415,7 @@ class FloorBuilder {
     const hasFinish = !!w.finish && Object.keys(w.finish).length > 0;
     this.bim.walls.push({ rect: w.rect, horiz, mat: m.name, kind: 'wall',
                           ...(hasFinish ? { finish: { ...w.finish } as Record<string, string> } : {}),
+                          ...bandsOut(w),
                           ops: this.ops(w).map((o) => [o.a, o.b, o.kind]), src: w.src,
                           ...(w.line ? { line: w.line } : {}) });
 
@@ -473,7 +550,7 @@ class FloorBuilder {
     const box = [round(Math.min(...pts.map((p) => p[0])), 4), round(Math.min(...pts.map((p) => p[1])), 4),
                  round(Math.max(...pts.map((p) => p[0])), 4), round(Math.max(...pts.map((p) => p[1])), 4)] as BimWall['rect'];
     this.bim.walls.push({ rect: box, horiz: true, mat: m.name, kind: 'wall', angle: ang, origin: [ox, oy], length: L, thickness: t,
-                          ops: this.ops(w).map((o) => [o.a, o.b, o.kind]), src: w.src });
+                          ops: this.ops(w).map((o) => [o.a, o.b, o.kind]), src: w.src, ...bandsOut(w) });
   }
 
   /** The wall's finish (house file `finish:`, per side): the faces of this wall that lie in that
@@ -806,9 +883,12 @@ class FloorBuilder {
         data.mesh.f.push(...[[0, 1, 3, 2], [2, 3, 7, 6], [6, 7, 5, 4], [4, 5, 1, 0], [2, 6, 4, 0], [7, 3, 1, 5]].map((f) => f.map((v) => v + k)));
         data.treads.push({ z: round(z1, 3), pts: [[bx1, by1], [bx0, by1], [bx0, by0], [bx1, by0]].map(([x, y]) => [round(x, 4), round(y, 4)]) });
       };
-      if (st.z !== undefined || (st.shape && st.shape !== 'straight') || st.landing !== undefined) {
-        this.runs(st, x0, y0, x1, y1, up, step);
+      const rail = st.railing && st.railing !== 'none';
+      const layout: RunPart[] = [];
+      if (rail || st.z !== undefined || (st.shape && st.shape !== 'straight') || st.landing !== undefined) {
+        this.runs(st, x0, y0, x1, y1, up, step, layout);
         this.done(b, { role: 'stairs' });
+        if (rail) this.railing(st, i, layout);
         out.push(data);
         return;
       }
@@ -829,11 +909,65 @@ class FloorBuilder {
     this.bim.stairs = out;
   }
 
+  /** A stair's railing (`railing: left|right|both`, left and right as you walk up): posts and a
+   *  handrail along each flight's open side, and round a landing where the side is open. The rail
+   *  stands 0.9 m over the treads; a post on the first and last tread of a flight and on every
+   *  third between, and at the corners of a landing's route and at most 1.2 m apart. */
+  railing(st: Floor['stairs'][number], i: number, layout: RunPart[]): void {
+    const side = st.railing as 'left' | 'right' | 'both';
+    const m = this.M.get(st.railing_material ?? 'steel');
+    const b = new Part(`Stairs ${i + 1} railing`, `${this.key}.stairs[${i}]`);
+    const H = 0.9, IN = 0.04, PW = 0.02;
+    for (const sd of side === 'both' ? (['left', 'right'] as const) : [side]) {
+      const pts: V3[] = [];                              // posts' places and their rail heights, in order
+      const add = (p: V3) => {
+        const q = pts[pts.length - 1];
+        if (!q || Math.hypot(q[0] - p[0], q[1] - p[1]) > 1e-4 || Math.abs(q[2] - p[2]) > 1e-4) pts.push(p);
+      };
+      const flightPts = (f: RunPart): V3[] => {
+        const D = f.dir!, n: V2 = sd === 'left' ? [-D[1], D[0]] : [D[1], -D[0]];
+        return f.treads.map((t) => {
+          const [x0, y0, x1, y1] = t.rect;
+          const cx = (x0 + x1) / 2, cy = (y0 + y1) / 2;
+          const half = Math.abs(n[0]) > 0.5 ? (x1 - x0) / 2 : (y1 - y0) / 2;
+          return [cx + n[0] * (half - IN), cy + n[1] * (half - IN), t.z + H] as V3;
+        });
+      };
+      const keep = (p: V3[]) => p.filter((q, j) => j === 0 || j === p.length - 1 || j % 3 === 0);
+      layout.forEach((part, k) => {
+        if (part.flight) {
+          const f = flightPts(part);
+          for (const q of keep(f)) add([q[0], q[1], q[2]]);
+          return;
+        }
+        // a landing: from the end of the flight before to the start of the one after, round its edge
+        const before = layout[k - 1], after = layout[k + 1];
+        if (!before?.flight || !after?.flight) return;
+        const P = pts[pts.length - 1];
+        const Q = flightPts(after)[0];
+        const [lx0, ly0, lx1, ly1] = part.treads[0].rect;
+        const z = part.treads[0].z + H;
+        const R = [lx0 + IN, ly0 + IN, lx1 - IN, ly1 - IN];
+        const clamp = (p: V2): V2 => [Math.min(Math.max(p[0], R[0]), R[2]), Math.min(Math.max(p[1], R[1]), R[3])];
+        const route = landingRoute(clamp([P[0], P[1]]), clamp([Q[0], Q[1]]), R, [before, after].map((f) => f.treads.map((t) => t.rect)).flat());
+        for (const q of route) add([q[0], q[1], z]);
+      });
+      // posts, and a handrail through their tops (a bar a 5 cm square)
+      for (const [x, y, z] of pts) {
+        const base = z - H;
+        b.mesh.box(x - PW, y - PW, x + PW, y + PW, base, z, m);
+      }
+      for (let j = 0; j + 1 < pts.length; j++) bar(b.mesh, pts[j], pts[j + 1], 0.03, m);
+    }
+    if (!b.size) return;
+    this.done(b, { role: 'stairs' });
+  }
+
   /** A stair in flights and landings: from z (above the floor) up `rise` in `steps` treads; a
    *  straight one with a landing halfway, an L turning on a corner landing, a U turning back on a
    *  landing across its end. Flights share the treads by their length; a landing is one tread. */
   runs(st: Floor['stairs'][number], x0: number, y0: number, x1: number, y1: number, up: Side,
-       step: (bx0: number, by0: number, bx1: number, by1: number, z0: number, z1: number) => void): void {
+       step: (bx0: number, by0: number, bx1: number, by1: number, z0: number, z1: number) => void, layout?: RunPart[]): void {
     const base = Number(st.z ?? 0);
     const rise = Number(st.rise ?? this.FULL + 0.2 - base);
     const n = Math.trunc(st.steps ?? Math.max(3, pyRound(rise / 0.18)));
@@ -843,9 +977,17 @@ class FloorBuilder {
     const V: V2 = st.turn === 'left' ? [-right[0], -right[1]] : right;
     const ox = U[0] > 0 || V[0] > 0 ? x0 : x1, oy = U[1] > 0 || V[1] > 0 ? y0 : y1;
     const Ls = Math.abs(U[0]) ? x1 - x0 : y1 - y0, Lt = Math.abs(U[0]) ? y1 - y0 : x1 - x0;
+    let cur: RunPart | null = null;
     const box = (s0: number, s1: number, t0: number, t1: number, z0: number, z1: number) => {
       const xs = [ox + U[0] * s0 + V[0] * t0, ox + U[0] * s1 + V[0] * t1], ys = [oy + U[1] * s0 + V[1] * t0, oy + U[1] * s1 + V[1] * t1];
-      step(Math.min(...xs), Math.min(...ys), Math.max(...xs), Math.max(...ys), z0, z1);
+      const r: Rect4 = [Math.min(...xs), Math.min(...ys), Math.max(...xs), Math.max(...ys)];
+      step(...r, z0, z1);
+      cur?.treads.push({ rect: r, z: z1 });
+    };
+    // the direction a part is walked in (world), from its local axis and direction
+    const dirOf = (p: { ax?: 's' | 't'; dir?: 1 | -1 }): V2 => {
+      const a = p.ax === 't' ? V : U, d = p.dir ?? 1;
+      return [a[0] * d, a[1] * d];
     };
     // the parts: a flight [s0, s1, t0, t1, axis ('s'|'t'), direction] or a landing
     type Part = { flight: boolean; s: [number, number]; t: [number, number]; ax?: 's' | 't'; dir?: 1 | -1; len: number };
@@ -879,6 +1021,8 @@ class FloorBuilder {
     let k = 0, fi = 0;
     const zAt = (j: number) => base + (rise * (j + 1)) / n;
     for (const p of parts) {
+      cur = { flight: p.flight, dir: p.flight ? dirOf(p) : null, treads: [] };
+      layout?.push(cur);
       if (!p.flight) {
         const z = zAt(k++);
         box(p.s[0], p.s[1], p.t[0], p.t[1], Math.max(base, z - 0.15), z);

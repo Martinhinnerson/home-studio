@@ -7,6 +7,8 @@ import type { Materials } from './materials.ts';
 import type { FloorBuild, SceneNode } from './scene.ts';
 import type { Floor, House, Rect, Roof } from '../core/spec.ts';
 import { DORMER_WALL, dormerFrame } from './dormer.ts';
+import { buildFeatures, groundCuts } from './site-features.ts';
+import { areaMinus, type P } from './site-shape.ts';
 
 export type CeilingFn = (x: number, y: number) => number;
 export interface Ceiling { ceil: CeilingFn; kinks: [number[], number[]]; knee: number | null }
@@ -150,9 +152,12 @@ export function without(plot: Rect, holes: Rect[]): Rect[] {
 
 /** The ground plate "Ground" (the viewer paints snow, frost and wet on it), on the base floor, cut
  *  out round the floors below it (so a basement's windows don't show the lawn running through its
- *  rooms). `ground: false`: none. */
+ *  rooms) and round ponds. `ground: false`: none.
+ *  It also adds the garden's features (site.features, site-features.ts) to the base floor's objects:
+ *  build.ts (a shared contract) has no call of its own for them yet. */
 export function buildGround(house: House, base: FloorBuild, below: Floor[], mats: Materials): SceneNode | null {
   const site = house.site;
+  if (site.features?.length) base.objects.push(...buildFeatures(house, mats));
   if (site.ground === false) return null;
   const g = site.grade - base.z;
   const e = 0.04;                                     // inside the outer walls' faces, so the edge stays hidden
@@ -163,6 +168,21 @@ export function buildGround(house: House, base: FloorBuild, below: Floor[], mats
   }
   const mesh = new Mesh();
   const m = mats.get(site.ground || 'ground');
-  for (const q of without(site.plot, holes)) mesh.box(q[0], q[1], q[2], q[3], g - 0.2, g, m);
+  const ponds = groundCuts(house);
+  if (ponds.length) groundWithCuts(mesh, site.plot, holes, ponds, g, m);
+  else for (const q of without(site.plot, holes)) mesh.box(q[0], q[1], q[2], q[3], g - 0.2, g, m);
   return { name: 'Ground', mesh, loc: [0, 0, base.z], extras: { role: 'ground' } };
+}
+
+/** The ground plate as a polygon sweep: the plot minus the house's holes and the ponds on top, its
+ *  edges and the bottom as plain faces. */
+function groundWithCuts(mesh: Mesh, plot: Rect, holes: Rect[], cuts: P[][], g: number, m: import('./materials.ts').Material): void {
+  const rect = (q: Rect): P[] => [[q[0], q[1]], [q[2], q[1]], [q[2], q[3]], [q[0], q[3]]];
+  for (const q of areaMinus([rect(plot)], [...holes.map(rect), ...cuts])) mesh.face(q.map(([x, y]) => [x, y, g] as [number, number, number]), m);
+  const [x0, y0, x1, y1] = plot, z0 = g - 0.2;
+  mesh.face([[x0, y0, z0], [x1, y0, z0], [x1, y0, g], [x0, y0, g]], m);
+  mesh.face([[x1, y0, z0], [x1, y1, z0], [x1, y1, g], [x1, y0, g]], m);
+  mesh.face([[x1, y1, z0], [x0, y1, z0], [x0, y1, g], [x1, y1, g]], m);
+  mesh.face([[x0, y1, z0], [x0, y0, z0], [x0, y0, g], [x0, y1, g]], m);
+  mesh.face([[x0, y0, z0], [x0, y1, z0], [x1, y1, z0], [x1, y0, z0]], m);
 }

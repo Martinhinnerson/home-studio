@@ -42,6 +42,7 @@ export interface BimWall {
   src: string;
   line?: [[number, number], [number, number], number];
   finish?: Record<string, string>;
+  bands?: Record<string, { material: string; a?: number; b?: number; z0?: number; z1?: number }[]>;   // finish bands per face (n/s/e/w; an angled wall: left/right)
   side?: string;                        // skin: which side
   z0?: number; z1?: number; plinth?: string; open_top?: number;
   angle?: number; origin?: [number, number]; length?: number; thickness?: number;

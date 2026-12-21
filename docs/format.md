@@ -42,6 +42,7 @@ site:
   latitude: 52.1               # only for the simulated sun when Home Assistant gives none
   longitude: 5.1
   outdoor: [...]               # trees, paving, hedges ... (see Furniture; `at` in house coordinates)
+  features: [...]              # paths, roads, fences, lawns, ponds ... drawn as lines and areas (see Garden features)
 ```
 
 Optional, for the viewer: `center` (`[x, y]`, the middle of the house it turns round), `outdoor_center` (`[x, y]`, the same for the garden view) and `lift` (how high it looks at, metres). `rain` (`{axis, ridge, half, eave, slope, low}`, a gable) says by hand where rain stops; without it, it is worked out from the main roof in `roofs`. It is needed when the roof is a model of its own.
@@ -73,7 +74,7 @@ Optional, for the viewer: `center` (`[x, y]`, the middle of the house it turns r
 | `joins` | The name of a higher roof this one runs into (a gable or shed roof). Its ends under that roof run on to where the two meet, and what would be under that roof is cut away, so they meet along the valleys. Its gutters stop at that roof's walls, and that roof's gutters leave a gap where this one runs in. |
 | `dormers` | Dormers on its slopes, see below. |
 
-**Dormers** sit on a slope and cut into it. Each has its own front wall with a window and its own roof:
+**Dormers** sit on a slope and cut into it. On a `hip` roof they go on the long slopes (`n`/`s` for a ridge along x) and must lie clear of the hips, which run in from the wall corners at 45°: a dormer that reaches further up the slope than it is from the nearest hip fails the build with an error. Each has its own front wall with a window and its own roof:
 
 ```yaml
 dormers:
@@ -110,6 +111,74 @@ The roof for rain in the viewer is still worked out from the main roof (the larg
 The old single `site.roof: {...}` still works: it is read as `roofs` with that one roof. Give one or the other, not both.
 
 **A floor under the roof** (an attic or a room in the roof) takes `ceiling: {knee: 1.0}`: the roof then rests on its outer walls at that height (the knee walls), and its ceiling follows the roof's slope up to the floor's `height`, flat above that. Walls, the façade and windows stop under the sloping ceiling (a window that no longer fits is left out). A sloping ceiling can also be given on its own: `ceiling: {knee, slope, across: x|y, from, to, flat: [[x0, y0, x1, y1] ...]}` (the height is `knee` at `from` and `to` along `across`, rising by `slope` per metre inwards; flat inside the `flat` rectangles, such as a dormer).
+
+### Garden features
+
+`site.features` draws the garden as lines and areas, the way you would on a site plan. A **line** is a centre line (`points`, at least two) and a `width`; an **area** is an outline (`points`, at least three, any winding; it must not cross itself).
+
+```yaml
+site:
+  features:
+    - {type: road, name: Street, points: [[-12, -11.5], [22, -11.5]], width: 5}
+    - {type: driveway, points: [[13, -9], [13, -6], [15.5, -3.5], [15.5, 0.5]], width: 3, radius: 2.5}
+    - {type: path, name: Front path, points: [[3, -9], [3, -4.5], [5, -2.5], [5, -0.15]], width: 1.1}
+    - {type: path, name: Gravel path, material: gravel, points: [[-1.5, 15], [-1.5, 13.6], [5, 12.6]], width: 0.8}
+    - {type: kerb, points: [[-12, -8.94], [11.4, -8.94]]}
+    - {type: edging, closed: true, points: [[-8, 0], [-6, 0], [-6, 6], [-8, 6]]}
+    - {type: fence, name: Back fence, style: picket, points: [[-10, -6.5], [-10, 15], [20, 15], [20, -0.5]],
+       gates: [{at: 30, width: 1.0, name: Garden gate, entity: binary_sensor.garden_gate, swing: 100}]}
+    - {type: hedge, points: [[-10, -7.5], [9, -7.5]], height: 1.1, gates: [{at: 13, width: 1.3, opens: right}]}
+    - {type: wall, name: Garden wall, points: [[16, 3.5], [19.4, 3.5], [19.4, 10]], height: 0.8, thickness: 0.25, material: brick}
+    - {type: rail, points: [[8.85, 8.5], [8.85, 11.35]], z: 0.45}
+    - {type: lawn, points: [[-10, -7], [20, -7], [20, 15], [-10, 15]], radius: 1}
+    - {type: paving, name: Patio, pattern: herringbone, points: [[11, 6], [15, 6], [15, 9], [11, 9]]}
+    - {type: deck, points: [[10.3, 1], [14.5, 1], [14.5, 5], [10.3, 5]], level: ground, z: -0.02, steps: e}
+    - {type: terrace, points: [[1, 8.15], [9, 8.15], [9, 11.5], [1, 11.5]], height: 0.45, steps: {side: n, width: 1.6}, radius: 0.3}
+    - {type: bed, fill: mulch, points: [[-8, 0], [-6, 0], [-6, 6], [-8, 6]]}
+    - {type: water, name: Pond, points: [[14, 11], [17, 11], [18, 13], [16, 14.2], [13.5, 13.5]], radius: 0.8, depth: 0.6}
+```
+
+| Type | Kind | Defaults and keys of its own |
+|---|---|---|
+| `path` | line | `width` 0.9, `slabs`; corners rounded with a radius of its width |
+| `road` | line | `width` 4, `asphalt` (the plan draws a centre line) |
+| `driveway` | line | `width` 3, `pavers` |
+| `kerb`, `edging` | line | a kerb 0.12 wide and 0.12 high in `concrete`; edging 0.05 wide and 0.04 high in `stone` |
+| `fence` | line | `height` 1.2, `style`: `picket` (pickets on two rails, default), `board` (closed boards) or `panel` (solid panels, `timber`); posts at the ends, at every corner and no more than `spacing` apart (2 m; panels 1.8 m); `gates` |
+| `hedge` | line | `width` 0.7, `height` 1.4, a block with soft edges and rounded bends; `gates` |
+| `wall` | line | a garden wall: `thickness` (or `width`) 0.25, `height` 1.0, `brick`; `rim`: its coping (`concrete`; `false` for none); `gates` |
+| `rail` | line | a handrail 0.9 high on posts (`spacing` 1.5), `steel` |
+| `lawn` | area | `lawn`: the ground minus everything on it (see below) |
+| `paving` | area | `pattern`: `stretcher` (default), `herringbone`, `slabs` or `gravel`; `material` changes its colour, the pattern stays |
+| `deck` | area | `height` 0.2, `decking`, `sides` (`timber`), `steps` |
+| `bed` | area | `fill`: `soil` (default) or `mulch`; 5 cm high |
+| `water` | area | a pond cut into the ground: `depth` 0.5, the water 10 cm below the edge, `rim`: stones round it (`stone`; `false` for none) |
+| `terrace` | area | a raised terrace: `height` 0.45, top `slabs`, `sides` (`stone`), `steps` |
+
+Keys every feature takes:
+
+| Key | Meaning |
+|---|---|
+| `type`, `points` | Required. |
+| `id`, `name` | As for garden things: the uid is `id`, else `site:<type>:<name>` (`site:path:front-path`). The name is the type's by default. |
+| `material` | A material id or `#rrggbb` (defaults above). |
+| `z` | Its base above the garden's level (`site.grade`), default 0. |
+| `level` | A floor id: measured from that floor's level instead. A deck or terrace with `level` has its top there (`level: ground` is a deck flush with the ground floor; add `z: -0.02` for a step down). |
+| `radius` | Rounds the corners: an area's outline, a line's centre line (paths, roads, driveways and hedges are rounded by their width unless you give one; `radius: 0` for sharp corners). A corner is rounded only as far as its two sides allow. |
+| `closed` | Lines: `true` runs on from the last point back to the first (a fence round the plot; a line whose last point is its first is closed too). |
+| `entity`, `kind`, `alert`, `alert_text` | *(viewer)* As on garden things. |
+
+A key a type does not take is an error that names the feature and the types that take it (`site.features[3] (path): 'style' is only for fence`); so are fewer points than the type needs, an outline that crosses itself, a `level` that is no floor, gates off the line or overlapping, and `steps` on a side that is not `n`, `s`, `e` or `w`.
+
+**Gates.** A fence, garden wall or hedge takes `gates: [{at, width, hinge, opens, swing, open, height, material, name, entity}]`: a gap `width` wide (1.0) whose middle is `at` metres along the line from its first point, with a leaf hinged at the gap's `start` or `end` (by the line's direction; default `start`) that opens to the `left` or `right` (looking along the line; default `left`) up to `swing` degrees (90). `open` draws it open at that angle. With an `entity` (a contact sensor) the viewer swings it open while the sensor is on, as it does a door. A fence's gate is made like the fence; a wall's or hedge's is a wooden gate (`material`, default `timber`).
+
+**Steps.** A deck or terrace takes `steps: s` or `steps: {side: s, width: 1.2, offset: 0}`: steps down to its base from the edge of its outline facing that side, `width` wide, centred on the edge and moved `offset` metres along it (by the outline's counter-clockwise direction). Risers are about 17 cm, treads 30 cm.
+
+**What lies on what.** Everything follows the garden's level. The flat things lie just above it, each a little higher than the last kind so nothing shares a plane: a lawn 1 cm, paving and roads 2 cm, driveways 2.5 cm, paths 3 cm, beds 5 cm. A lawn is its outline minus the house (the base floor's and lower floors' outer walls and rooms), every other feature on it except fences and rails (earlier lawns too), and flat garden things (`paving`, `water`, `flowerbed`, `stones`, `shed`). A pond is cut out of the ground plate. Paths that cross each other lie a hair apart (the later one higher).
+
+Each feature is one object in the model named by its `name`, with `role: ground_item` (the viewer counts it as the garden) and `src`, `uid` and `feature` (its type) in its extras; a gate is an object of its own with its origin on the hinge (uid `<feature>:gate-1`, src `site.features[3].gates[0]`), and `kind: door`, `entity_id` and `swing` when it has an entity. Paving's pattern goes into its material's `pattern` (`pavers_herringbone`, `pavers`, `slabs` or `gravel`), which the viewer draws.
+
+`home-studio preview house.yaml --view plan --floor site --out site.png` draws the site plan: the plot, the house's walls and rooms, the features (gates with their swing, fence posts, steps), the outdoor things and their names (`--layers ids` for uids; `--focus` a feature or thing to crop to it).
 
 ## Floors
 
@@ -172,6 +241,8 @@ finish:
 
 The wall's faces are cut at the bands' edges, so each band is the wall's own faces in its material. A band that crosses the cut at `cut` (1.25 m) is split with the wall: below the cut in the wall's object below it, above the cut in the wall's own upper part. On a wall at an angle the sides are `left` and `right`.
 
+The exports carry the bands too: each wall in `building.json` and in `twin.json`'s `walls` has `bands: {side: [{material, z0, z1, a, b}]}` (side `n`/`s`/`e`/`w`, an angled wall `left`/`right`; `a`/`b` metres along the wall, missing ones mean the whole length; `z0`/`z1` heights above the floor), next to the unchanged `finish` strings. A wall without bands has no `bands` key.
+
 **A wall's finish is a property of the wall, never a part of its own.** `finish` gives each face its own colour or material (on an outer wall's outside, the façade's face); the wall's colour (`material`), its façade (`facade`), its plinth (`plinth`), and the skirting boards, door and window casings and door linings the builder adds are built into the wall's own objects. Moving or removing the wall takes all of it along, and nothing in the house file lists a finish apart from its wall.
 
 A window with `frame: false` is only the hole: for a window whose frame and glass come from a model.
@@ -187,7 +258,7 @@ openings:
   - {type: open, shape: arch, offset: 2.0, width: 1.2, sill: 0, head: 2.3, rise: 0.4}       # an arched passage
 ```
 
-A shaped window under a sloping ceiling keeps its shape (it is not cut down like a plain one).
+A shaped window or hole under a sloping ceiling (a floor with `ceiling: {knee}`) is cut flat 5 cm under the ceiling's lowest point over its width, as a plain window's head is, so a round window on a knee wall becomes a round window with its top cut off. If less than 0.3 m is left it is left out, like a plain window. An outline that is not convex (a polygon with a notch) and sticks out cannot be cut honestly: the build stops with an error naming the opening; lower it or use a convex outline.
 
 A wall can also run at an angle (`from: [8.4, 0]`, `to: [10, 1.6]`, a corner cut off): it is built along its own axis and turned into place. A door in it opens `left` or `right` (seen from `from` towards `to`).
 
@@ -251,6 +322,21 @@ stairs:
 | `landing` | A straight stair: a landing this deep halfway up. A `u` stair: the landing's depth (default its width). |
 
 `steps` counts every tread, a landing as one; the flights share the rest by their length.
+
+A stair can have a **railing**:
+
+```yaml
+stairs:
+  - {rect: [0.5, 0.5, 2.9, 3.7], up: n, shape: l, turn: right, width: 1.0, railing: both}
+  - {rect: [9.5, 1.5, 12.0, 2.5], up: e, railing: right, railing_material: walnut}
+```
+
+| Key | Meaning |
+|---|---|
+| `railing` | `left`, `right` (as you walk up), `both` or `none` (default `none`: no railing). Posts and a handrail 0.9 m over the treads follow each flight's side edge; round a landing the rail goes the way that does not cross where a flight enters or leaves it (an L stair's outer rail turns the corner, its inner rail meets at the corner post; a U stair's inner rail runs across the well). |
+| `railing_material` | The posts' and handrail's material (a material id or `"#rrggbb"`), default `steel`. Only with a `railing`. |
+
+The railing is its own object `Stairs N railing` (role `stairs`); the stair's treads are the same with or without it.
 
 ### Furniture
 
@@ -363,14 +449,14 @@ Plain colours: `wall`, `render`, `concrete`, `carpet`, `oak`, `walnut`, `white`,
 
 ## Where things are: `src`
 
-Every wall, door, room, stair and movable thing in the built model knows where it comes from in the house file, as a short path: `ground.walls[3]` (the fourth wall of the floor with id `ground`), `ground.walls[3].openings[0]`, `ground.rooms[1]`, `ground.furniture[4]`, `site.outdoor[2]`, `site.roofs[0]` (`site.roof` for the old single roof). The editor finds the lines to change by it.
+Every wall, door, room, stair and movable thing in the built model knows where it comes from in the house file, as a short path: `ground.walls[3]` (the fourth wall of the floor with id `ground`), `ground.walls[3].openings[0]`, `ground.rooms[1]`, `ground.furniture[4]`, `site.outdoor[2]`, `site.features[1]` (`site.features[1].gates[0]`), `site.roofs[0]` (`site.roof` for the old single roof). The editor finds the lines to change by it.
 
 ## Changes from the ha-house3d house file
 
 - `format: 1` at the top (optional; a file without it is format 1).
 - `site.roofs: [...]`: several roofs, each over its own rectangle and floor, and the `shed` type, `rect`, `floor`, `eave`, `gutters`, `low` and `name` keys. The old single `site.roof` is read as a one-roof list.
 - A wall face's `finish` can be a list with bands (`{material, z, offset, width}`); `left`/`right` finishes on walls at an angle are built (ha-house3d left them out).
-- Stairs: `z`, `shape` (`straight`, `l`, `u`), `turn`, `width` and `landing`.
+- Stairs: `z`, `shape` (`straight`, `l`, `u`), `turn`, `width` and `landing`; `railing` (`left`, `right`, `both`, `none`) and `railing_material`.
 - Openings: `shape` (`round`, `hex`, `arch` with `rise`, `polygon` with `points`).
 - Roofs: `overhang: {eaves, gables}`, `fascia`, `barge`, `ridge_cap`, `gable_facade`, `against`, `joins` and `dormers`.
 - `site.card` is not read any more: home-studio works out the site values the viewer needs itself (or takes `site.center`, `site.outdoor_center`, `site.lift` and `site.rain`; `convert` moves `site.card.roof` to `site.rain`). A file that still has it loads, with a warning.

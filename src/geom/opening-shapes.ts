@@ -104,3 +104,28 @@ export function cutAt(poly: V2[], h: number, keep: 'below' | 'above'): V2[] {
   }
   return out.length >= 3 && Math.abs(signedArea(out)) > 1e-10 ? out : [];
 }
+
+/** Whether a polygon (either winding) is convex. */
+export function isConvex(p: V2[]): boolean {
+  let sign = 0;
+  for (let i = 0; i < p.length; i++) {
+    const a = p[i], b = p[(i + 1) % p.length], c = p[(i + 2) % p.length];
+    const z = (b[0] - a[0]) * (c[1] - b[1]) - (b[1] - a[1]) * (c[0] - b[0]);
+    if (Math.abs(z) < 1e-12) continue;
+    if (sign && Math.sign(z) !== sign) return false;
+    sign = Math.sign(z);
+  }
+  return true;
+}
+
+/** A shaped outline under a ceiling `limit` high: unchanged when it fits, cut flat at the limit
+ *  (as a plain window's head is) when it sticks out; null when the part left is under `min` high.
+ *  A hollow (non-convex) outline that sticks out cannot be cut honestly: throws `unfit()`'s error. */
+export function clipOutline(outline: V2[], limit: number, min: number, unfit: () => Error): V2[] | null {
+  const top = Math.max(...outline.map((p) => p[1])), bottom = Math.min(...outline.map((p) => p[1]));
+  if (top <= limit + 1e-9) return outline;
+  if (limit - bottom < min) return null;
+  if (!isConvex(outline)) throw unfit();
+  const cut = cutAt(outline, limit, 'below');
+  return cut.length ? cut : null;
+}

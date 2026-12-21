@@ -105,6 +105,8 @@ export interface Stair {
   turn?: 'left' | 'right'; // an L or U stair: the way it turns, going up
   width?: number;          // an L or U stair: the flights' width
   landing?: number;        // a straight stair: a landing this deep halfway up; an U stair: the landing's depth
+  railing?: 'left' | 'right' | 'both' | 'none';   // posts and a handrail along its open sides (left/right going up); default none
+  railing_material?: string;   // the posts' and handrail's material; default steel
   src: string;
 }
 
@@ -200,6 +202,52 @@ export interface Roof {
   src: string;
 }
 
+/** A gate in a fence, garden wall or hedge: a gap at `at` metres along the line (its middle) with a
+ *  leaf hinged at one end. With an `entity` (a contact sensor) the viewer swings it open. */
+export interface Gate {
+  at: number;              // metres along the line from its first point to the gate's middle
+  width: number;           // 1.0
+  hinge: 'start' | 'end';  // the end of the gap the leaf hangs on, by the line's direction (default start)
+  opens: 'left' | 'right'; // the side it swings to, looking along the line (default left)
+  swing: number;           // degrees it opens to (90)
+  open: number;            // drawn open at this angle without a sensor (0)
+  height?: number;         // default: the fence's height
+  material?: string;       // default: the fence's
+  name?: string;
+  entity?: string | null;  // pass-through for Home Assistant
+}
+
+export type LineFeatureType = 'path' | 'road' | 'driveway' | 'kerb' | 'edging' | 'fence' | 'hedge' | 'wall' | 'rail';
+export type AreaFeatureType = 'lawn' | 'paving' | 'deck' | 'bed' | 'water' | 'terrace';
+
+/** A garden feature drawn as a line (`points` and `width`) or an area (a polygon). Heights are above
+ *  the garden's level (site.grade) plus `z`, or above a floor's level with `level`. */
+export interface SiteFeature {
+  uid: string;             // its `id`, else site:<type>:<slug of name>
+  src: string;             // "site.features[3]"
+  type: LineFeatureType | AreaFeatureType;
+  shape: 'line' | 'area';
+  name: string;
+  points: P2[];            // as given (a line: its centre line; an area: its outline, counter-clockwise)
+  closed: boolean;         // a line that runs round back to its first point (areas are always closed)
+  radius: number;          // corners rounded with this radius (lines: the centre line's)
+  material: string;
+  z: number;               // its base above grade (or above `level`'s floor)
+  level?: string | null;   // a floor id: measured from that floor's level instead of the garden's
+  width?: number;          // lines: across (a fence's or wall's thickness)
+  height?: number;         // fence, hedge, wall, rail, kerb, edging: its height; deck, terrace: its top above the base
+  style?: 'picket' | 'board' | 'panel';                     // fence
+  pattern?: 'herringbone' | 'stretcher' | 'slabs' | 'gravel';   // paving
+  fill?: 'soil' | 'mulch';                                  // bed
+  depth?: number;          // water: how deep the pond is
+  rim?: string | null;     // water: the stones round it (null: none); wall: its coping
+  sides?: string | null;   // deck, terrace: the material of its sides
+  steps?: { side: Side; width: number; offset: number } | null;   // terrace, deck: steps down on a side
+  gates?: Gate[];          // fence, wall, hedge
+  spacing?: number;        // fence, rail: the most between posts (2.0, panel 1.8, rail 1.5)
+  [key: string]: unknown;  // entity, kind, alert ... pass through to the viewer
+}
+
 export interface Site {
   grade: number;           // the garden's level relative to z = 0
   plot: Rect;
@@ -207,6 +255,7 @@ export interface Site {
   ground: string | false;
   roofs: Roof[];
   outdoor: Item[];
+  features?: SiteFeature[];   // paths, roads, fences, hedges, lawns, paving ... (site.features)
   latitude?: number;
   longitude?: number;
   center?: P2;

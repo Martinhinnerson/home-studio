@@ -296,6 +296,13 @@
       }
      }
     },
+    "features": {
+     "type": "array",
+     "items": {
+      "$ref": "#/$defs/site_feature"
+     },
+     "description": "paths, roads, fences, hedges, garden walls, lawns, paving, decks, beds, ponds and terraces, drawn as lines and areas"
+    },
     "card": {
      "type": "object",
      "description": "no longer read (ha-house3d only); ignored with a warning"
@@ -776,6 +783,19 @@
         "landing": {
          "type": "number",
          "description": "a straight stair: a landing this deep halfway up; a u stair: its landing's depth (default: the flights' width)"
+        },
+        "railing": {
+         "enum": [
+          "left",
+          "right",
+          "both",
+          "none"
+         ],
+         "description": "posts and a handrail along the flights' and landings' open sides: left or right as you walk up, both or none (default none)"
+        },
+        "railing_material": {
+         "type": "string",
+         "description": "the railing's material id or \"#rrggbb\" (default steel); only with a railing"
         }
        }
       }
@@ -1854,6 +1874,277 @@
     "width": {
      "type": "number",
      "description": "metres along the wall (default: to its end)"
+    }
+   }
+  },
+  "gate": {
+   "type": "object",
+   "description": "a gate in a fence, garden wall or hedge: a gap with a leaf hinged at one end",
+   "required": [
+    "at"
+   ],
+   "additionalProperties": false,
+   "properties": {
+    "at": {
+     "type": "number",
+     "description": "metres along the line from its first point to the gate's middle"
+    },
+    "width": {
+     "type": "number",
+     "minimum": 0,
+     "description": "default 1.0"
+    },
+    "hinge": {
+     "enum": [
+      "start",
+      "end"
+     ],
+     "description": "the end of the gap the leaf hangs on, by the line's direction (default start)"
+    },
+    "opens": {
+     "enum": [
+      "left",
+      "right"
+     ],
+     "description": "the side it swings to, looking along the line (default left)"
+    },
+    "swing": {
+     "type": "number",
+     "description": "degrees it opens to (90)"
+    },
+    "open": {
+     "type": "number",
+     "description": "drawn open at this angle without a sensor (0)"
+    },
+    "height": {
+     "type": "number",
+     "minimum": 0
+    },
+    "material": {
+     "type": "string",
+     "description": "a material id (wood_floor, brick ...) or \"#rrggbb\""
+    },
+    "name": {
+     "type": "string"
+    },
+    "entity": {
+     "type": "string",
+     "pattern": "^[a-z_]+\\.[a-z0-9_]+$",
+     "description": "a contact sensor: the viewer swings the gate open while it is on"
+    }
+   }
+  },
+  "site_feature": {
+   "type": "object",
+   "description": "a garden feature: a line (points and width: path, road, driveway, kerb, edging, fence, hedge, wall, rail) or an area (a polygon: lawn, paving, deck, bed, water, terrace). Which keys a type takes is checked when the house is read.",
+   "required": [
+    "type",
+    "points"
+   ],
+   "additionalProperties": false,
+   "properties": {
+    "type": {
+     "enum": [
+      "path",
+      "road",
+      "driveway",
+      "kerb",
+      "edging",
+      "fence",
+      "hedge",
+      "wall",
+      "rail",
+      "lawn",
+      "paving",
+      "deck",
+      "bed",
+      "water",
+      "terrace"
+     ]
+    },
+    "id": {
+     "type": "string",
+     "minLength": 1,
+     "description": "optional stable id (default site:<type>:<name>); unique in the house"
+    },
+    "name": {
+     "type": "string"
+    },
+    "points": {
+     "type": "array",
+     "items": {
+      "type": "array",
+      "items": {
+       "type": "number"
+      },
+      "minItems": 2,
+      "maxItems": 2
+     },
+     "minItems": 2,
+     "description": "a line's centre line or an area's outline, [x, y] in metres"
+    },
+    "closed": {
+     "type": "boolean",
+     "description": "a line that runs round back to its first point"
+    },
+    "material": {
+     "type": "string",
+     "description": "a material id (wood_floor, brick ...) or \"#rrggbb\""
+    },
+    "z": {
+     "type": "number",
+     "description": "its base above the garden's level (or above `level`'s floor)"
+    },
+    "level": {
+     "type": "string",
+     "description": "a floor id: measured from that floor's level (a deck or terrace: its top)"
+    },
+    "radius": {
+     "type": "number",
+     "minimum": 0,
+     "description": "round its corners with this radius (a line: its centre line's)"
+    },
+    "width": {
+     "type": "number",
+     "minimum": 0,
+     "description": "lines: how wide (a fence's, wall's or hedge's thickness)"
+    },
+    "thickness": {
+     "type": "number",
+     "minimum": 0,
+     "description": "a wall or fence: the same as width"
+    },
+    "height": {
+     "type": "number",
+     "minimum": 0
+    },
+    "style": {
+     "enum": [
+      "picket",
+      "board",
+      "panel"
+     ],
+     "description": "a fence"
+    },
+    "spacing": {
+     "type": "number",
+     "minimum": 0.3,
+     "description": "a fence or rail: the most between posts"
+    },
+    "gates": {
+     "type": "array",
+     "items": {
+      "$ref": "#/$defs/gate"
+     },
+     "description": "a fence, wall or hedge"
+    },
+    "pattern": {
+     "enum": [
+      "herringbone",
+      "stretcher",
+      "slabs",
+      "gravel"
+     ],
+     "description": "paving"
+    },
+    "fill": {
+     "enum": [
+      "soil",
+      "mulch"
+     ],
+     "description": "a bed"
+    },
+    "depth": {
+     "type": "number",
+     "minimum": 0,
+     "description": "a pond"
+    },
+    "rim": {
+     "anyOf": [
+      {
+       "type": "string",
+       "description": "a material id (wood_floor, brick ...) or \"#rrggbb\""
+      },
+      {
+       "const": false
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "description": "a pond's stones, a garden wall's coping (false: none)"
+    },
+    "sides": {
+     "anyOf": [
+      {
+       "type": "string",
+       "description": "a material id (wood_floor, brick ...) or \"#rrggbb\""
+      },
+      {
+       "const": false
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "description": "a deck's or terrace's sides"
+    },
+    "steps": {
+     "anyOf": [
+      {
+       "enum": [
+        "n",
+        "s",
+        "e",
+        "w"
+       ]
+      },
+      {
+       "type": "object",
+       "required": [
+        "side"
+       ],
+       "additionalProperties": false,
+       "properties": {
+        "side": {
+         "enum": [
+          "n",
+          "s",
+          "e",
+          "w"
+         ]
+        },
+        "width": {
+         "type": "number",
+         "minimum": 0
+        },
+        "offset": {
+         "type": "number"
+        }
+       }
+      }
+     ],
+     "description": "a deck or terrace: steps down on that side"
+    },
+    "entity": {
+     "type": "string",
+     "pattern": "^[a-z_]+\\.[a-z0-9_]+$"
+    },
+    "kind": {
+     "type": "string"
+    },
+    "alert": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "object"
+      }
+     ]
+    },
+    "alert_text": {
+     "type": "string"
     }
    }
   }

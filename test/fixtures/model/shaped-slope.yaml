@@ -1,0 +1,39 @@
+# Shaped openings in the walls of a floor under a roof (knee walls 1.0 m): the round window on
+# the knee wall sticks out above the slope and is cut flat under it; a small hex one fits as it is;
+# one too low to be left is left out.
+format: 1
+house: Shaped under the slope
+site:
+  grade: -0.2
+  roofs:
+    - {name: Main, floor: attic, type: gable, ridge: x, pitch: 40}
+floors:
+  - id: ground
+    z: 0
+    height: 2.5
+    facade: render
+    walls:
+      - {from: [0, 0], to: [8, 0], outer: true}
+      - {from: [8, 0], to: [8, 5], outer: true}
+      - {from: [8, 5], to: [0, 5], outer: true}
+      - {from: [0, 5], to: [0, 0], outer: true}
+    rooms:
+      - {key: hall, rects: [[0, 0, 8, 5]]}
+  - id: attic
+    z: 2.7
+    height: 2.4
+    ceiling: {knee: 1.0}
+    facade: render
+    walls:
+      - from: [0, 0]
+        to: [8, 0]
+        outer: true
+        openings:
+          - {type: window, shape: round, offset: 1.0, width: 0.8, sill: 0.2, head: 1.4}
+          - {type: window, shape: hex, offset: 3.0, width: 0.8, sill: 0.15, head: 0.7}
+          - {type: window, shape: round, offset: 5.0, width: 0.8, sill: 0.8, head: 1.6}
+      - {from: [8, 0], to: [8, 5], outer: true}
+      - {from: [8, 5], to: [0, 5], outer: true}
+      - {from: [0, 5], to: [0, 0], outer: true}
+    rooms:
+      - {key: loft, rects: [[0, 0, 8, 5]]}

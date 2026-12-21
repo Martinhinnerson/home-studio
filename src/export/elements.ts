@@ -230,6 +230,7 @@ export function makeWalls(floors: Record<string, BimFloor>): Record<string, Reco
         e.head = f.head ?? 2.1;
         e.door_h = f.door_h ?? 2.1;
       }
+      if (w.kind === 'wall' && w.bands) e.bands = w.bands;   // finish bands per face; `finish` stays as it was
       ws.push(e);
     }
     out[fk] = ws;

@@ -6,13 +6,14 @@ import { fileURLToPath } from 'node:url';
 import { planBounds } from '../app/plan.ts';
 import { loadHouse } from '../core/index.ts';
 import { pathOf } from '../geom/furniture-library.ts';
-import { DEFAULT_LAYERS, LAYERS, findFont, floorHasFocus, focusRect, itemRect, planPreview, rasterise, type Layer } from './render-plan.ts';
+import { DEFAULT_LAYERS, LAYERS, findFont, floorHasFocus, focusRect, itemRect, planPreview, rasterise, sitePreview, type Layer } from './render-plan.ts';
 
 const LIBRARY = resolve(dirname(fileURLToPath(import.meta.url)), '../../library');
 const help = `home-studio preview house.yaml --out FILE [--floor ID] [--focus ID] [--view iso|plan] [--fast] [--pixels N] [--layers LIST]
   iso (default): one floor from the built scene in a fixed camera, no shadows, no app chrome; FILE is .png (needs Chrome).
   plan: FILE is .svg or .png (PNG is rasterised headless by resvg-wasm; no Chrome).
-  --focus  an item id/uid (plan also: room key, wall src); picks its floor and frames it
+  --floor site (plan only): the site plan: the plot, the house's footprint, garden features (site.features) and outdoor things
+  --focus  an item id/uid (plan also: room key, wall src; site: a feature or outdoor thing); picks its floor and frames it
   --pixels plan pixel budget, width x height (default 400000)   --width  iso width in px (default 1280, --fast 720)
   --layers rooms,walls,furniture,labels,ids (plan; default ${DEFAULT_LAYERS.join(',')}; ids = item uids on the plan)
 Prints one JSON line: size, extent/bounds in metres, and items omitted or drawn approximately (plan) or missing models (iso).`;
@@ -43,6 +44,16 @@ export async function runPreview(args: string[]) {
   const input = await realpath(positionals[0]);
   const text = await readFile(input, 'utf8');
   const { house, warnings } = loadHouse(text, { dir: dirname(input), lenient: true });
+  if (values.floor === 'site') {
+    if (!plan) throw Error('The site has a plan view only: use --view plan with --floor site');
+    const font = findFont();
+    const r = sitePreview(house, { layers, pixels, focus: values.focus, font: out.endsWith('.svg') || !!font });
+    const bytes = out.endsWith('.svg') ? (await writeFile(values.out, r.svg, { flag: 'wx' }), Buffer.byteLength(r.svg))
+      : await rasterise(r.svg, r.width, font).then(async (png) => (await writeFile(values.out!, png, { flag: 'wx' }), png.byteLength));
+    return console.log(JSON.stringify({ file: values.out, bytes, width: r.width, height: r.height, pxPerMetre: r.pxPerMetre,
+      floor: 'site', view: 'plan', focus: values.focus, extentMetres: r.extent, layers: r.layers, features: house.site.features?.length ?? 0,
+      omitted: r.omitted, approximate: r.approximate, ms: Math.round(performance.now() - t0), warnings: warnings.slice(0,3) }));
+  }
   const floors = [...house.floors].sort((a,b) => a.z - b.z);
   const floorList = 'Choose a floor from: ' + floors.map(f => f.id).join(', ');
   let floor = values.floor ?? (values.focus ? floors.find(f => floorHasFocus(f, values.focus!))?.id : undefined) ??

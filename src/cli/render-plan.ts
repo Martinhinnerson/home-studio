@@ -8,6 +8,9 @@ import { roomGeometry } from '../geom/room-geometry.ts';
 import { planBounds } from '../app/plan.ts';
 import { itemSvg } from '../app/plan-items.ts';
 import { wallSvg } from '../app/plan-walls.ts';
+import type { House } from '../core/spec.ts';
+import { featureBounds, siteBounds, sitePlanSvg } from '../app/plan-site.ts';
+import { itemFootprint } from '../geom/site-features.ts';
 
 export type Layer = 'rooms' | 'walls' | 'furniture' | 'labels' | 'ids';
 export const LAYERS: Layer[] = ['rooms', 'walls', 'furniture', 'labels', 'ids'];
@@ -142,6 +145,56 @@ export function planPreview(f: Floor, opt: PlanOptions = {}): PlanResult {
     `<rect x="${x}" y="${-v}" width="${w}" height="${h}" fill="#eff2ee"/>${planLayers(f, layers)}</svg>`;
   return { svg, width, height, pxPerMetre: Number(k.toFixed(2)), extent: [x, y, u, v].map(n => Number(n.toFixed(3))) as Rect,
     layers, ...notes };
+}
+
+// --- the site ---------------------------------------------------------------------------------
+
+/** The box a focus names in the garden: a feature or an outdoor thing (id or uid). */
+export function siteFocusRect(house: House, focus: string): Rect | undefined {
+  const f = house.site.features?.find((x) => x.uid === focus || x.id === focus || x.src === focus);
+  if (f) return featureBounds(f);
+  const it = house.site.outdoor.find((i) => i.uid === focus || i.id === focus || i.src === focus);
+  if (!it) return;
+  const q = itemFootprint(it);
+  if (q) return [Math.min(...q.map((p) => p[0])), Math.min(...q.map((p) => p[1])), Math.max(...q.map((p) => p[0])), Math.max(...q.map((p) => p[1]))];
+  return it.at ? itemRect({ ...it, size: it.size ?? [1, 1] }) : undefined;
+}
+
+/** The site plan (`preview --view plan --floor site`): the plot, the house's footprint (its base
+ *  floor's rooms and walls), the garden's features, the outdoor things and their names. Layers:
+ *  rooms and walls (the house), furniture (outdoor things), labels, ids. */
+export function sitePreview(house: House, opt: PlanOptions = {}): PlanResult {
+  let layers = opt.layers ?? DEFAULT_LAYERS;
+  const omitted: Note[] = [], approximate: Note[] = [];
+  if (opt.font === false) {
+    for (const l of layers.filter((x) => x === 'labels' || x === 'ids')) omitted.push({ kind: 'layer', id: l, reason: 'no font available for PNG text (set HOME_STUDIO_FONT)' });
+    layers = layers.filter((l) => l !== 'labels' && l !== 'ids');
+  }
+  const has = (l: Layer) => layers.includes(l);
+  if (has('furniture')) {
+    for (const it of house.site.outdoor) {
+      if (it.model) approximate.push({ kind: 'item', id: it.uid, reason: 'drawn as a dashed footprint, not the model' });
+      else if (!it.at && !it.rect && !(it.type === 'stones' && Array.isArray(it.points))) omitted.push({ kind: 'item', id: it.uid, reason: 'no position or size' });
+      else if (!['tree', 'bush', 'stones'].includes(it.type) && !itemFootprint(it)) approximate.push({ kind: 'item', id: it.uid, reason: 'no size: drawn 1 m across' });
+    }
+  }
+  let box = siteBounds(house), margin = opt.margin ?? 1;
+  if (opt.focus) {
+    const r = siteFocusRect(house, opt.focus);
+    if (!r) throw Error(`No feature or outdoor thing '${opt.focus}' in the garden`);
+    margin = opt.margin ?? 1.5;
+    const cx = (r[0] + r[2]) / 2, cy = (r[1] + r[3]) / 2, hw = Math.max((r[2] - r[0]) / 2, 1), hh = Math.max((r[3] - r[1]) / 2, 1);
+    box = [cx - hw, cy - hh, cx + hw, cy + hh];
+  }
+  const [x, y, u, v] = [box[0] - margin, box[1] - margin, box[2] + margin, box[3] + margin];
+  const w = u - x, h = v - y;
+  const k = Math.sqrt(Math.max(2500, opt.pixels ?? 400_000) / (w * h));
+  const width = Math.max(1, Math.floor(w * k)), height = Math.max(1, Math.floor(h * k));
+  const body = sitePlanSvg(house, { house: has('rooms') || has('walls'), items: has('furniture'), labels: has('labels'), ids: has('ids') });
+  const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="${x} ${-v} ${w} ${h}" width="${width}" height="${height}">` +
+    `<rect x="${x}" y="${-v}" width="${w}" height="${h}" fill="#eff2ee"/>${body}</svg>`;
+  return { svg, width, height, pxPerMetre: Number(k.toFixed(2)), extent: [x, y, u, v].map((n) => Number(n.toFixed(3))) as Rect,
+    layers, omitted: group(omitted), approximate: group(approximate) };
 }
 
 // --- raster -----------------------------------------------------------------------------------

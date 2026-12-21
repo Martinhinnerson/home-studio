@@ -260,10 +260,21 @@ function hip(c: Ctx, nodes: SceneNode[]): Record<string, unknown> {
     verts[11] = [px, py, ridge + T];
   }
   const b = new Mesh();
-  // the roof as a solid: the top surface T above the underside
-  const faces = [...sides.map((f) => [...f].reverse()), ...sides.map((f) => f.map((k) => k + 6))];
-  for (let i = 0; i < 4; i++) faces.push([i, (i + 1) % 4, ((i + 1) % 4) + 6, i + 6]);
-  b.poly(verts, faces, c.m);
+  const frames = hipDormers(c, axis);
+  if (frames.length) {
+    // dormers: the four slopes as slabs (T above the underside), a hole cut in each dormer's slope
+    const { faces: fs } = facesOf(c);
+    for (const f of fs) {
+      let pieces: V2[][] = [f.poly];
+      for (const [d, fr] of frames) if (d.side === hipSide(f.plane)) pieces = pieces.flatMap((q) => minusRect(q, fr.hole));
+      for (const q of pieces) slab(b, q, f.plane, T, c.m);
+    }
+  } else {
+    // the roof as a solid: the top surface T above the underside
+    const faces = [...sides.map((f) => [...f].reverse()), ...sides.map((f) => f.map((k) => k + 6))];
+    for (let i = 0; i < 4; i++) faces.push([i, (i + 1) % 4, ((i + 1) % 4) + 6, i + 6]);
+    b.poly(verts, faces, c.m);
+  }
   const metal = gutterMat(c);
   if (c.roof.fascia) {
     const fm = c.mats.get(c.roof.fascia);
@@ -288,9 +299,38 @@ function hip(c: Ctx, nodes: SceneNode[]): Record<string, unknown> {
     for (const e of E) ridgeCap(b, c, [e[0], e[1], lo + T], top(near(e)));
   }
   nodes.push(node(c, c.names.roof, b, 'roof'));
+  frames.forEach(([d, f], k) => dormer(c, nodes, d, f, k));
   chimney(c, nodes, ridge + 0.7);
   const mid = axis === 'x' ? cy : cx;
   return { axis, ridge: r3(mid), half: r3(half), eave: r3(c.floor.z + lo), slope: r3(c.slope), type: 'hip' };
+}
+
+/** Which way a hip face slopes down to, from its plane (the side it faces). */
+function hipSide(p: Plane): Side {
+  return Math.abs(p.b) > Math.abs(p.a) ? (p.b > 0 ? 's' : 'n') : (p.a > 0 ? 'w' : 'e');
+}
+
+/** The frames of a hip roof's dormers. They sit on the long slopes (the trapezoids): a dormer must
+ *  lie wholly inside its slope, clear of the hips, which run in from the wall corners at 45°. */
+function hipDormers(c: Ctx, axis: 'x' | 'y'): [Dormer, DormerFrame][] {
+  const list = c.roof.dormers ?? [];
+  if (!list.length) return [];
+  const rect: Rect = [c.x0, c.y0, c.x1, c.y1];
+  const [w0, w1] = axis === 'x' ? [c.x0, c.x1] : [c.y0, c.y1];
+  return list.map((d) => {
+    if ((axis === 'x') !== (d.side === 'n' || d.side === 's')) {
+      throw new Error(`${d.src}: a hip roof's dormers go on its long slopes (${axis === 'x' ? 'n or s' : 'e or w'}, the ridge runs along ${axis}), not ${d.side}`);
+    }
+    const f = dormerFrame(d, c.roof, rect, c.eave, axis, c.full, T);
+    const o = d.overhang, ue = [f.uL - o, f.uR + o];
+    // the hip's line is as far down-slope as it is along, counted from the wall corner
+    const need = Math.max(f.ve, f.holeEnd, f.end(ue[0]), f.end(ue[1]));
+    const room = Math.min(f.uL - o - w0, w1 - (f.uR + o));
+    if (need > room + 1e-6) {
+      throw new Error(`${d.src}: the dormer reaches ${need.toFixed(2)} m up the slope but only ${Math.max(0, room).toFixed(2)} m from the hip: move it towards the middle of the slope, or make it narrower or lower`);
+    }
+    return [d, f] as [Dormer, DormerFrame];
+  });
 }
 
 interface ShedGeom { axis: 'x' | 'y'; up: 1 | -1; a0: number; a1: number; w0: number; w1: number; ul: number; uh: number; lo: number; hi: number; hiWall: number;

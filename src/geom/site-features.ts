@@ -1,0 +1,436 @@
+// The garden's features (site.features, src/core/site-features.ts) as meshes: paths and roads lying
+// on the ground with rounded bends, kerbs, fences with posts, rails and pickets (and gates the viewer
+// can swing), hedges as soft blocks, garden walls with a coping, lawns (the ground minus everything
+// on it), paving in its pattern, decks, beds, ponds (cut into the ground) and raised terraces with
+// steps. Every node is `role: ground_item`, so the viewer counts it as the garden.
+
+import { Mesh, faceNormal, type V3 } from './mesh.ts';
+import type { Material, Materials } from './materials.ts';
+import type { SceneNode } from './scene.ts';
+import type { Floor, Gate, House, Item, Side, SiteFeature } from '../core/spec.ts';
+import { PAVING } from '../core/site-features.ts';
+import {
+  type P, areaMinus, ccw, fillet, lengthOf, mitres, pointAt, runs, stripQuads,
+} from './site-shape.ts';
+
+const DIRS: Record<Side, P> = { n: [0, 1], s: [0, -1], e: [1, 0], w: [-1, 0] };
+/** How far above the base the flat things' tops lie, so nothing lies in the same plane as another. */
+const LIFT: Record<string, number> = { lawn: 0.01, bed: 0.05, paving: 0.02, road: 0.02, driveway: 0.025, path: 0.03 };
+const CUTS_LAWN = new Set(['path', 'road', 'driveway', 'kerb', 'edging', 'hedge', 'wall', 'paving', 'deck', 'bed', 'water', 'terrace']);
+const FLAT_ITEMS = new Set(['paving', 'water', 'flowerbed', 'stones', 'shed']);
+
+// ---------------------------------------------------------------- shapes in the plane
+
+/** A line feature's centre line with its corners rounded, or an area's outline. */
+export function shapeOf(f: SiteFeature): P[] {
+  return fillet(f.points as P[], f.radius, f.closed);
+}
+
+/** The ground a feature covers, as polygons (a line: a quad per segment). */
+export function footprint(f: SiteFeature): P[][] {
+  const pts = shapeOf(f);
+  if (f.shape === 'area') {
+    if (f.type === 'water') return [ccw(fillet(f.points as P[], Math.max(f.radius, 0), true))];
+    return [pts];
+  }
+  const w = f.type === 'wall' && f.rim ? (f.width ?? 0) + 0.06 : f.width ?? 0;
+  return stripQuads(pts, w, f.closed);
+}
+
+/** The gaps the gates leave: [from, to] metres along the centre line. */
+function gaps(f: SiteFeature): [number, number][] {
+  return (f.gates ?? []).map((g) => [g.at - g.width / 2, g.at + g.width / 2] as [number, number]).sort((a, b) => a[0] - b[0]);
+}
+
+/** The runs of a fence, wall or hedge between its gates. */
+export function runsOf(f: SiteFeature): P[][] {
+  return runs(shapeOf(f), f.closed, gaps(f));
+}
+
+/** Where a fence's or rail's posts stand: at both ends of each run, at its corners and in between,
+ *  no more than `spacing` apart. */
+export function fencePosts(f: SiteFeature): P[] {
+  const s = f.spacing ?? 2;
+  const out: P[] = [];
+  const add = (p: P) => { if (!out.some((q) => Math.hypot(q[0] - p[0], q[1] - p[1]) < 0.05)) out.push(p); };
+  for (const run of runsOf(f)) {
+    // anchors: the ends and the corners (turns of more than 20°)
+    const anchors: number[] = [0];
+    let acc = 0;
+    for (let i = 1; i < run.length; i++) {
+      acc += Math.hypot(run[i][0] - run[i - 1][0], run[i][1] - run[i - 1][1]);
+      if (i === run.length - 1) break;
+      const a = run[i - 1], b = run[i], c = run[i + 1];
+      const d0 = Math.atan2(b[1] - a[1], b[0] - a[0]), d1 = Math.atan2(c[1] - b[1], c[0] - b[0]);
+      let t = Math.abs(d1 - d0); if (t > Math.PI) t = 2 * Math.PI - t;
+      if (t > (20 * Math.PI) / 180) anchors.push(acc);
+    }
+    anchors.push(lengthOf(run));
+    for (let k = 0; k + 1 < anchors.length; k++) {
+      const a = anchors[k], b = anchors[k + 1];
+      const n = Math.max(1, Math.ceil((b - a) / s - 1e-9));
+      for (let j = 0; j <= n; j++) add(pointAt(run, a + ((b - a) * j) / n).at);
+    }
+  }
+  return out;
+}
+
+export interface GateFrame { gate: Gate; index: number; hinge: P; free: P; angle: number; sign: number }
+
+/** Each gate's leaf: its hinge, its free end (closed), the angle it points at closed (degrees from
+ *  east) and which way it turns to open (+1 counter-clockwise). */
+export function gateFrames(f: SiteFeature): GateFrame[] {
+  const line = shapeOf(f), loop = f.closed ? [...line, line[0]] : line;
+  return (f.gates ?? []).map((gate, index) => {
+    const a = pointAt(loop, gate.at - gate.width / 2).at, b = pointAt(loop, gate.at + gate.width / 2).at;
+    const [h0, h1] = gate.hinge === 'end' ? [b, a] : [a, b];
+    const l = Math.hypot(h1[0] - h0[0], h1[1] - h0[1]) || 1;
+    const d: P = [(h1[0] - h0[0]) / l, (h1[1] - h0[1]) / l];
+    const c = 0.015;                                   // clearance at each end
+    const hinge: P = [h0[0] + d[0] * c, h0[1] + d[1] * c], free: P = [h1[0] - d[0] * c, h1[1] - d[1] * c];
+    const sign = (gate.hinge === 'end' ? -1 : 1) * (gate.opens === 'left' ? 1 : -1);
+    return { gate, index, hinge, free, angle: (Math.atan2(d[1], d[0]) * 180) / Math.PI, sign };
+  });
+}
+
+/** The edge an area's steps go down from: the side of the outline facing `side` most (longest of
+ *  equals). Returns its ends (the outline runs counter-clockwise, so outside is to the right). */
+export function stepEdge(f: SiteFeature): [P, P] | null {
+  if (!f.steps) return null;
+  const p = f.points as P[], want = DIRS[f.steps.side];
+  let best: [P, P] | null = null, score = -Infinity;
+  for (let i = 0; i < p.length; i++) {
+    const a = p[i], b = p[(i + 1) % p.length];
+    const l = Math.hypot(b[0] - a[0], b[1] - a[1]);
+    if (l < 1e-6) continue;
+    const out: P = [(b[1] - a[1]) / l, -(b[0] - a[0]) / l];
+    const s = out[0] * want[0] + out[1] * want[1] + l * 1e-4;
+    if (s > score) { score = s; best = [a, b]; }
+  }
+  return best;
+}
+
+/** The levels of a feature: its base and (deck, terrace) its top, absolute. */
+export function levels(f: SiteFeature, house: House): { base: number; top: number } {
+  const g = house.site.grade;
+  const fz = (id: string) => house.floors.find((x) => x.id === id)?.z ?? g;
+  if (f.type === 'deck' || f.type === 'terrace') {
+    if (f.level) return { base: g, top: fz(f.level) + f.z };
+    return { base: g + f.z, top: g + f.z + (f.height ?? 0) };
+  }
+  const base = (f.level ? fz(f.level) : g) + f.z;
+  return { base, top: base + (f.height ?? 0) };
+}
+
+/** The floors the garden lies round: the base floor (the lowest at or above ground) and those below
+ *  it. Their outer walls and rooms are cut out of lawns. */
+export function houseHoles(house: House): P[][] {
+  const zs = house.floors.map((f) => f.z);
+  const above = zs.filter((z) => z >= -1e-6);
+  const baseZ = Math.min(...(above.length ? above : zs));
+  const out: P[][] = [];
+  const rect = (q: number[]): P[] => [[q[0], q[1]], [q[2], q[1]], [q[2], q[3]], [q[0], q[3]]];
+  for (const f of house.floors as Floor[]) {
+    if (f.z > baseZ + 1e-6) continue;
+    for (const w of f.walls) if (w.outer) out.push(rect(w.rect));
+    for (const r of f.rooms) {
+      if (r.points?.length) out.push(ccw(r.points as P[]));
+      else for (const q of r.rects) out.push(rect(q));
+    }
+  }
+  return out;
+}
+
+/** A garden thing's footprint (an `at` with `size` and `rot`, or a `rect`). */
+export function itemFootprint(it: Item): P[] | null {
+  if (it.rect) { const [a, b, c, d] = it.rect.map(Number); return [[a, b], [c, b], [c, d], [a, d]]; }
+  if (!it.at || !it.size) return null;
+  const [x, y] = it.at.map(Number), [w, d] = [Number(it.size[0] ?? 1), Number(it.size[1] ?? 1)];
+  const r = (Number(it.rot ?? 0) * Math.PI) / 180, c = Math.cos(r), s = Math.sin(r);
+  return ([[-w / 2, -d / 2], [w / 2, -d / 2], [w / 2, d / 2], [-w / 2, d / 2]] as P[]).map(([u, v]) => [x + u * c - v * s, y + u * s + v * c] as P);
+}
+
+/** A lawn: its outline minus the house, every other feature on it (earlier lawns too) and the flat
+ *  garden things (paving, ponds, beds, sheds). */
+export function lawnPieces(house: House, f: SiteFeature): P[][] {
+  const all = house.site.features ?? [];
+  const cut: P[][] = [...houseHoles(house)];
+  for (const o of all) {
+    if (o === f) break;
+    if (o.type === 'lawn') cut.push(...footprint(o));
+  }
+  for (const o of all) if (CUTS_LAWN.has(o.type)) cut.push(...footprint(o));
+  for (const it of house.site.outdoor) if (FLAT_ITEMS.has(it.type)) { const q = itemFootprint(it); if (q) cut.push(q); }
+  return areaMinus([shapeOf(f)], cut);
+}
+
+/** The ponds, which the ground plate is cut round. */
+export function groundCuts(house: House): P[][] {
+  return (house.site.features ?? []).filter((f) => f.type === 'water').flatMap(footprint);
+}
+
+// ---------------------------------------------------------------- meshes
+
+/** A profile [(u across, z up)], counter-clockwise (u to the left of the line), swept along a line
+ *  with mitred bends. `top`: the material of faces that look up. `caps`: close the ends. */
+export function sweep(mesh: Mesh, line: P[], closed: boolean, profile: [number, number][], m: Material, top?: Material, caps = true): void {
+  if (line.length < 2) return;
+  const mit = mitres(line, closed), n = line.length, k = profile.length;
+  const at = (i: number, j: number): V3 => {
+    const [u, z] = profile[j % k];
+    return [line[i][0] + mit[i][0] * u, line[i][1] + mit[i][1] * u, z];
+  };
+  const segs = closed ? n : n - 1;
+  for (let i = 0; i < segs; i++) {
+    const i1 = (i + 1) % n;
+    const dx = line[i1][0] - line[i][0], dy = line[i1][1] - line[i][1], l = Math.hypot(dx, dy) || 1;
+    const left: V3 = [-dy / l, dx / l, 0];
+    for (let j = 0; j < k; j++) {
+      const [u0, z0] = profile[j], [u1, z1] = profile[(j + 1) % k];
+      const nu = z1 - z0, nz = -(u1 - u0);                   // outward, for a counter-clockwise profile
+      const want: V3 = [left[0] * nu, left[1] * nu, nz];
+      const q = [at(i, j), at(i1, j), at(i1, j + 1), at(i, j + 1)];
+      face(mesh, q, want, top && nz > 0.5 * Math.hypot(nu, nz) ? top : m);
+    }
+  }
+  if (caps && !closed) {
+    const d0: V3 = [line[1][0] - line[0][0], line[1][1] - line[0][1], 0];
+    const d1: V3 = [line[n - 1][0] - line[n - 2][0], line[n - 1][1] - line[n - 2][1], 0];
+    face(mesh, profile.map((_, j) => at(0, j)), [-d0[0], -d0[1], 0], m);
+    face(mesh, profile.map((_, j) => at(n - 1, j)), d1, m);
+  }
+}
+
+/** A face turned to look towards `want`. */
+function face(mesh: Mesh, pts: V3[], want: V3, m: Material): void {
+  const n = faceNormal(pts);
+  if (n[0] === 0 && n[1] === 0 && n[2] === 0) return;
+  mesh.face(n[0] * want[0] + n[1] * want[1] + n[2] * want[2] < 0 ? [...pts].reverse() : pts, m);
+}
+
+const rectProfile = (u0: number, u1: number, z0: number, z1: number): [number, number][] => [[u0, z0], [u1, z0], [u1, z1], [u0, z1]];
+
+/** A box along a short line from a to b (a post, a picket, a step). */
+function obox(mesh: Mesh, a: P, b: P, u0: number, u1: number, z0: number, z1: number, m: Material, top?: Material): void {
+  sweep(mesh, [a, b], false, rectProfile(u0, u1, z0, z1), m, top);
+}
+
+/** A box centred on p, turned to the direction d (a post). */
+function post(mesh: Mesh, p: P, d: P, size: number, z0: number, z1: number, m: Material): void {
+  const h = size / 2;
+  obox(mesh, [p[0] - d[0] * h, p[1] - d[1] * h], [p[0] + d[0] * h, p[1] + d[1] * h], -h, h, z0, z1, m);
+}
+
+const PATTERNED = new WeakMap<Materials, Map<string, Material>>();
+/** A material drawn with another pattern (paving: herringbone, stretcher bond, slabs, gravel). */
+export function patterned(mats: Materials, key: string, pattern: string): Material {
+  const base = mats.get(key);
+  if (base.extras.pattern === pattern) return base;
+  let cache = PATTERNED.get(mats);
+  if (!cache) PATTERNED.set(mats, (cache = new Map()));
+  const k = `${key}|${pattern}`;
+  let m = cache.get(k);
+  if (!m) {
+    const name = pattern === 'pavers_herringbone' && key === 'pavers' ? 'Pavers herringbone' : `${base.name} ${pattern.replace(/_/g, ' ')}`;
+    m = { ...base, key: k, name, extras: { ...base.extras, pattern, cover: 'paved' } };
+    cache.set(k, m);
+  }
+  return m;
+}
+
+/** Top faces only (a lawn's pieces) at height z. */
+function tops(mesh: Mesh, pieces: P[][], z: number, m: Material): void {
+  for (const q of pieces) mesh.face(ccw(q).map(([x, y]) => [x, y, z] as V3), m);
+}
+
+/** The whole garden: one node per feature, and one per gate. */
+export function buildFeatures(house: House, mats: Materials): SceneNode[] {
+  const out: SceneNode[] = [];
+  const order = new Map<string, number>();
+  for (const f of house.site.features ?? []) {
+    const k = order.get(f.type) ?? 0;
+    order.set(f.type, k + 1);
+    out.push(...buildFeature(house, f, mats, k));
+  }
+  return out;
+}
+
+function extrasOf(f: SiteFeature): Record<string, unknown> {
+  const x: Record<string, unknown> = { role: 'ground_item', src: f.src, uid: f.uid, feature: f.type };
+  if (f.entity) { x.entity_id = f.entity; x.kind = f.kind ?? 'running'; }
+  else if (f.kind) x.kind = f.kind;
+  if (f.alert !== undefined) x.alert = f.alert;
+  if (f.alert_text !== undefined) x.alert_text = f.alert_text;
+  return x;
+}
+
+/** One feature's nodes. k: how many of its type came before it (lifts it a hair above them). */
+export function buildFeature(house: House, f: SiteFeature, mats: Materials, k = 0): SceneNode[] {
+  const mesh = new Mesh();
+  const { base, top } = levels(f, house);
+  const m = mats.get(f.material);
+  const line = shapeOf(f);
+  const w = f.width ?? 0, h = f.height ?? 0;
+  const lift = (LIFT[f.type] ?? 0) + k * 0.0007;
+  const nodes: SceneNode[] = [];
+  switch (f.type) {
+    case 'path': case 'road': case 'driveway':
+      sweep(mesh, line, f.closed, rectProfile(-w / 2, w / 2, base - 0.06, base + lift), m);
+      break;
+    case 'kerb': case 'edging':
+      sweep(mesh, line, f.closed, rectProfile(-w / 2, w / 2, base - 0.08, base + h), m);
+      break;
+    case 'hedge': {
+      const b = Math.min(0.15, w / 3, h / 3);
+      for (const run of runsOf(f)) {
+        sweep(mesh, run, f.closed && !f.gates?.length,
+          [[-w / 2, base], [w / 2, base], [w / 2, base + h - b], [w / 2 - b, base + h], [-w / 2 + b, base + h], [-w / 2, base + h - b]], m);
+      }
+      break;
+    }
+    case 'wall': {
+      const cap = f.rim ? mats.get(f.rim) : null, ch = cap ? Math.min(0.06, h / 4) : 0;
+      for (const run of runsOf(f)) {
+        const loop = f.closed && !f.gates?.length;
+        sweep(mesh, run, loop, rectProfile(-w / 2, w / 2, base - 0.1, base + h - ch), m);
+        if (cap) sweep(mesh, run, loop, rectProfile(-w / 2 - 0.03, w / 2 + 0.03, base + h - ch, base + h), cap);
+      }
+      break;
+    }
+    case 'fence': fence(mesh, f, base, m); break;
+    case 'rail': {
+      for (const p of fencePosts(f)) post(mesh, p, dirNear(line, f.closed, p), 0.04, base, base + h - 0.02, m);
+      for (const run of runsOf(f)) {
+        const loop = f.closed && !f.gates?.length;
+        sweep(mesh, run, loop, rectProfile(-0.025, 0.025, base + h - 0.04, base + h), m);
+        sweep(mesh, run, loop, rectProfile(-0.012, 0.012, base + h / 2 - 0.015, base + h / 2 + 0.015), m);
+      }
+      break;
+    }
+    case 'lawn':
+      tops(mesh, lawnPieces(house, f), base + lift, m);
+      break;
+    case 'paving':
+      mesh.slab(line, base - 0.06, base + lift, patterned(mats, f.material, PAVING[f.pattern ?? 'stretcher']));
+      break;
+    case 'bed':
+      mesh.slab(line, base - 0.05, base + h, m);
+      break;
+    case 'deck': case 'terrace': {
+      const sides = f.sides ? mats.get(f.sides) : m;
+      mesh.slab(line, base - 0.05, top, sides, m);
+      steps(mesh, f, base, top, m, sides);
+      break;
+    }
+    case 'water': pond(mesh, f, base, m, mats); break;
+  }
+  const bb = mesh.bounds();
+  if (bb) {
+    const c: V3 = [(bb.min[0] + bb.max[0]) / 2, (bb.min[1] + bb.max[1]) / 2, base];
+    const body = new Mesh();
+    body.add(mesh, [-c[0], -c[1], -c[2]]);
+    nodes.push({ name: f.name, mesh: body, loc: c, extras: extrasOf(f) });
+  }
+  if (f.gates?.length) nodes.push(...gateNodes(f, base, mats));
+  return nodes;
+}
+
+/** The direction of the line nearest to p. */
+function dirNear(line: P[], closed: boolean, p: P): P {
+  let best: P = [1, 0], bd = Infinity;
+  const segs = closed ? line.length : line.length - 1;
+  for (let i = 0; i < segs; i++) {
+    const a = line[i], b = line[(i + 1) % line.length];
+    const dx = b[0] - a[0], dy = b[1] - a[1], l2 = dx * dx + dy * dy;
+    if (l2 < 1e-12) continue;
+    const t = Math.max(0, Math.min(1, ((p[0] - a[0]) * dx + (p[1] - a[1]) * dy) / l2));
+    const d = Math.hypot(a[0] + dx * t - p[0], a[1] + dy * t - p[1]);
+    if (d < bd - 1e-9) { bd = d; const l = Math.sqrt(l2); best = [dx / l, dy / l]; }
+  }
+  return best;
+}
+
+/** Posts, and between them pickets on two rails, boards, or panels. */
+function fence(mesh: Mesh, f: SiteFeature, base: number, m: Material): void {
+  const h = f.height ?? 1.2, line = shapeOf(f);
+  const style = f.style ?? 'picket';
+  for (const p of fencePosts(f)) post(mesh, p, dirNear(line, f.closed, p), 0.09, base - 0.05, base + h + 0.05, m);
+  for (const run of runsOf(f)) {
+    const loop = f.closed && !f.gates?.length;
+    if (style === 'picket') {
+      for (const z of [0.25, h - 0.3]) sweep(mesh, run, loop, rectProfile(-0.045, -0.02, base + z, base + z + 0.07), m);
+      pickets(mesh, run, base, h, m);
+    } else if (style === 'board') {
+      sweep(mesh, run, loop, rectProfile(-0.012, 0.012, base + 0.04, base + h), m);
+      sweep(mesh, run, loop, rectProfile(-0.03, 0.03, base + h, base + h + 0.03), m);
+    } else {
+      sweep(mesh, run, loop, rectProfile(-0.02, 0.02, base + 0.08, base + h - 0.05), m);
+      sweep(mesh, run, loop, rectProfile(-0.035, 0.035, base + h - 0.05, base + h), m);
+    }
+  }
+}
+
+/** Pickets 8 cm wide every 14 cm along a run, clear of its ends (where the posts stand). */
+function pickets(mesh: Mesh, run: P[], z0: number, h: number, m: Material, from = 0.1): void {
+  const L = lengthOf(run), step = 0.14, pw = 0.08;
+  const n = Math.floor((L - 2 * from) / step);
+  if (n < 1) return;
+  const start = (L - n * step) / 2;
+  for (let i = 0; i <= n; i++) {
+    const s = start + i * step;
+    const { at, dir } = pointAt(run, s);
+    obox(mesh, [at[0] - dir[0] * pw / 2, at[1] - dir[1] * pw / 2], [at[0] + dir[0] * pw / 2, at[1] + dir[1] * pw / 2], -0.02, 0.002, z0 + 0.06, z0 + h, m);
+  }
+}
+
+/** A gate's leaf: its own node with its origin on the hinge, so the viewer can swing it. */
+function gateNodes(f: SiteFeature, base: number, mats: Materials): SceneNode[] {
+  const out: SceneNode[] = [];
+  for (const g of gateFrames(f)) {
+    const gate = g.gate;
+    const gm = mats.get(gate.material ?? (f.type === 'fence' ? f.material : 'timber'));
+    const len = Math.hypot(g.free[0] - g.hinge[0], g.free[1] - g.hinge[1]);
+    const h = gate.height ?? (f.type === 'fence' ? f.height ?? 1.2 : Math.min(f.height ?? 1.2, 1.2));
+    const mesh = new Mesh();
+    const leaf: P[] = [[0, 0], [len, 0]];
+    for (const x of [0.03, len - 0.03]) post(mesh, [x, 0], [1, 0], 0.05, 0.05, h, gm);       // stiles
+    for (const z of [0.2, h - 0.3]) obox(mesh, [0.05, 0], [len - 0.05, 0], -0.045, -0.02, z, z + 0.07, gm);
+    if (f.type === 'fence' && (f.style ?? 'picket') === 'picket') pickets(mesh, leaf, 0, h, gm, 0.09);
+    else obox(mesh, [0.05, 0], [len - 0.05, 0], -0.012, 0.012, 0.08, h - 0.04, gm);
+    const extras: Record<string, unknown> = { role: 'ground_item', src: `${f.src}.gates[${g.index}]`, uid: `${f.uid}:gate-${g.index + 1}`, feature: 'gate' };
+    if (gate.entity) Object.assign(extras, { entity_id: gate.entity, kind: 'door', swing: g.sign * Math.abs(gate.swing) });
+    out.push({ name: gate.name ?? `${f.name} gate${(f.gates?.length ?? 0) > 1 ? ' ' + (g.index + 1) : ''}`, mesh, loc: [g.hinge[0], g.hinge[1], base],
+      rot: g.angle + g.sign * gate.open, extras });
+  }
+  return out;
+}
+
+/** Steps down from a deck's or terrace's edge: risers of about 17 cm, treads of 30 cm. */
+function steps(mesh: Mesh, f: SiteFeature, base: number, top: number, m: Material, sides: Material): void {
+  const e = stepEdge(f);
+  const h = top - base;
+  if (!e || !f.steps || h < 0.12) return;
+  const [a, b] = e;
+  const L = Math.hypot(b[0] - a[0], b[1] - a[1]), d: P = [(b[0] - a[0]) / L, (b[1] - a[1]) / L];
+  const w = Math.min(f.steps.width, L), mid = L / 2 + f.steps.offset;
+  const s0 = Math.max(0, mid - w / 2), s1 = Math.min(L, mid + w / 2);
+  const p0: P = [a[0] + d[0] * s0, a[1] + d[1] * s0], p1: P = [a[0] + d[0] * s1, a[1] + d[1] * s1];
+  const n = Math.max(2, Math.round(h / 0.17)), rise = h / n, tread = 0.3;
+  for (let i = 1; i < n; i++) obox(mesh, p0, p1, -i * tread, 0, base - 0.05, top - i * rise, sides, m);
+}
+
+/** A pond: cut into the ground, its sides and bottom, the water a little below the edge, stones round it. */
+function pond(mesh: Mesh, f: SiteFeature, base: number, water: Material, mats: Materials): void {
+  const o = footprint(f)[0], depth = f.depth ?? 0.5;
+  const side = mats.get('soil'), n = o.length;
+  for (let i = 0; i < n; i++) {
+    const a = o[i], b = o[(i + 1) % n];
+    const l = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1;
+    face(mesh, [[a[0], a[1], base - depth], [b[0], b[1], base - depth], [b[0], b[1], base], [a[0], a[1], base]], [-(b[1] - a[1]) / l, (b[0] - a[0]) / l, 0], side);
+  }
+  mesh.face(o.map(([x, y]) => [x, y, base - depth] as V3), side);
+  mesh.face(o.map(([x, y]) => [x, y, base - 0.1] as V3), water);
+  if (f.rim) {
+    sweep(mesh, o, true, [[-0.34, base - 0.02], [0.04, base - 0.02], [0.04, base + 0.04], [0.0, base + 0.08], [-0.3, base + 0.08], [-0.34, base + 0.04]], mats.get(f.rim));
+  }
+}
