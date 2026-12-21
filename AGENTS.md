@@ -12,7 +12,7 @@ Claude Code and Codex share this file. Keep instructions here. Read the user's c
 
 At the first low-context or low-usage warning, at roughly 20% remaining if shown, or when the next step plus verification might outlast the remaining budget, pause implementation. Do not start a new task. Ask active workers to checkpoint and stop. Save a concise note using docs/handoffs/template.md. Include exact next action, paths, verification actually run, outstanding risks and concurrent changes. Never guess a test result. Leave edits in place. Run `bun run handoff` to check the note. Tell the user the checkpoint path and pause for the next agent. Respect an immediate stop request immediately.
 
-On automatic compaction, recover from the last checkpoint and any local snapshot, refresh the note and pause before further implementation unless the user has asked to resume. On explicit resume use the latest user request. If context counters or hooks are unavailable, checkpoint between small assignments. Do not rely on chat history, private reasoning, or hidden memory. Never put personal house data, tokens, private paths or transcripts into handovers. Do not commit or push solely to transfer work.
+On automatic compaction, recover from the last checkpoint and any local snapshot, refresh the note and pause before further implementation unless the user has asked to resume. On explicit resume use the latest user request. If context counters or hooks are unavailable, checkpoint between small assignments. Do not rely on chat history, private reasoning, or hidden memory. Never put personal house data, tokens, private paths or transcripts into handovers. Never push. Commit each finished, verified task on its own with `bun run checkpoint -m "..." [--browser] <its paths>`: it tests exactly those paths in an isolated copy and commits locally only if they pass. Leave other agents' unfinished files uncommitted. A handover should leave only work in progress uncommitted, each piece named in a worker note.
 
 ## Work and verify
 
@@ -29,7 +29,7 @@ On automatic compaction, recover from the last checkpoint and any local snapshot
 - The owner's tasks, issues and ideas are Markdown files in `tasks/` (see tasks/README.md); the dev editor's Tasks button adds them.
 - Find work with `bun run task next --by <name>` (takes the oldest open `agent-ready` task) or `bun run task take <id> --by <name>`. `bun run task list` shows the rest.
 - Never take a task labelled `needs-owner`. Unattended runs take only `agent-ready` tasks.
-- A taken task is yours alone; exit code 3 means someone else has it.
+- A taken task is yours alone; exit code 3 means someone else has it. `bun run handoff` lists taken tasks and recently changed files. Take over another agent's task (`--force`) only when the owner asks or its files have not changed for an hour; then read its worker note and keep its work.
 - When you stop, write what you did or learned with `task note <id> "..." --by <name>`.
 - When finished, `task done <id> --by <name> --commit <sha>` (or name the changed files in `--note`). Unwanted: `task drop <id> --by <name> --note "why"`.
 - Questions for the owner are new tasks: `task add "..." -l needs-owner -l question --by <name>`.

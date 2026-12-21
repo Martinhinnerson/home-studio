@@ -10,6 +10,7 @@
   "scripts": {
     "task": "bun src/cli/main.ts task",
     "handoff": "bun tools/handoff.ts",
+    "checkpoint": "bun tools/checkpoint.ts",
     "thumbs": "bun tools/thumbs/thumbs.ts",
     "build": "bun src/cli/main.ts build",
     "check": "bun src/cli/main.ts check",

@@ -1,8 +1,13 @@
-# Codex takeover — Claude hourly limit
-- Shared working tree, no commits made by Codex this batch. The previous lead note lagged commits through 1415cb9. User requests continuing interrupted Claude tasks and cheaper models for simple delegated work. Respect owner-only tasks and do not deploy, upload or modify private houses.
-- Ten taken task files transferred to codex using task take --force after user requested takeover. #21 #31 #33 #36 #39 #43 #44 finished. #34 #35 task marks and #42 F07 movement verified. Check bun run task list before continuing.
-- #21 File → Site plan in src/app/site-editor.ts. Lines, areas, snap, width, drag, Alt insert/remove, gate position and steps side. Advanced feature fields still in YAML. Browser test covers path creation, edit, undo. #33 File → Export drawing and CLI, SVG PNG PDF. All eight drawing tests pass. Fixed duplicated width annotations for houses with implicit exterior walls. Test cottage room b is 2.5 × 4 m.
-- #39 built public bungalow into ignored out/compat39. Sibling Python CLI generated measure.html, PDF, CSV, IFC and ground screenshot. Loopback GET checks passed for page, GLB, twin and measure. Notes tested with local fake register including one wish. Built-folder publish preflight used mocked upload and fake register. No real HA requests.
-- #31 picker wiring already present. #36 #43 #44 see inspect.md. Worker notes supersede older Claude records. Next verify merged suites and task list. Preserve uncommitted owner task updates #1–6.
-- Combined verification: 1319 tests passed, typecheck and diff check passed. Headless Chrome test:browser, test:site, test:tools, test:ha, test:static and bun test/browser/tasks.ts passed. Legacy notes also returned the synthetic register wish.
-- Main fixes during integration: activate Move after switching camera. Use 3D button in tools test because typing 3 enters a numeric clearance. Surface normals and optional untagged geometry hits in viewport.ts for pins. No outstanding taken rows. Run bun run task list for other open tasks. Checkpoint only covers this repo, not other Claude sessions.
+# Lead (Claude) — round 5: owner bugs #45–#51, ports from the old card editor
+- 77c46ae committed the Codex batch (verified: 1319 tests, typecheck, all browser checks). Owner direction: a good modelling program and editor; reuse the old HA card editor where it is good (docs/house3d-reuse.md, being written).
+- Workflow: commit each finished, verified task alone with `bun run checkpoint -m "..." [--browser] <paths>` (isolated test, local commit, never push). `bun run handoff` lists taken tasks and files changed in the last 15 min.
+- Active workers (each has its task taken and a note in this folder):
+  - tools.md, claude-tools3: #46 wall snapping, #49 moving doors. tools.ts (not Paint), tool-*.ts, snap.ts, commands.ts, edit-ops.ts, test/browser/tools.ts.
+  - paint.md, claude-paint: #47 paint one wall segment (bands). tool-paint.ts, wall-segment geometry, the band part of floor.ts.
+  - cutaway.md, claude-cutaway: #48 walls lower near the camera, ported from the card. cutaway.ts + a viewport hook.
+  - materials.md, claude-materials: #50 pattern textures (herringbone) and a materials library. patterns.ts, materials-library.ts.
+  - drawings.md, claude-drawings2: #51 export options (furniture on/off, …) from the old export.
+  - site.md, claude-site2: #45 the site as a level in the main viewer; dismantles site-editor.ts.
+  - house-answers.md, claude-house: owner house #5 balcony, #6 roof (owner's studio folder only; may touch roof.ts for a general bug).
+  - claude-audit: docs/house3d-reuse.md and new "Port from house3d" tasks (read-only otherwise).
+- Waiting: #32 HA handover check (after the house answers), #37 floor build-up, #38 lamps/devices editing, #40 model library, #10 #13 cleanup. Owner: #25, #41.
