@@ -38,12 +38,31 @@ try {
   assert.deepEqual(await lowered(), [], 'cut walls: no cutaway');
   await shot('cutaway-cut.png');
 
+  assert(await page.isDisabled('#auto-half-walls'), 'all walls are already cut');
   await page.click('#whole');
+  assert(await page.isEnabled('#auto-half-walls'));
   await orbit(0); await settle();
   const south = await lowered();
   assert(south.length > 0, 'a wall faces the camera: lowered');
   for (const b of south) assert(Math.abs(b.y0 - 1.2508) < 0.01, 'lowered to the 1.25 m cut: ' + b.y0);
   await shot('cutaway-south.png');
+
+  // Independent keyboard-accessible preference restores full walls without changing manual mode.
+  await page.focus('#auto-half-walls');
+  await page.keyboard.press('Enter');
+  await settle();
+  assert.deepEqual(await lowered(), [], 'auto off restores all upper walls');
+  assert.equal(await page.getAttribute('#auto-half-walls', 'aria-pressed'), 'false');
+  assert.equal(await page.evaluate(() => (window as any).studio.vp.wholeWalls), true);
+  await page.reload();
+  await page.waitForFunction(() => (window as any).studio?.ed.ready);
+  assert.equal(await page.getAttribute('#auto-half-walls', 'aria-pressed'), 'false', 'preference survives reload');
+  await page.click('#whole');
+  await orbit(0); await settle();
+  assert.deepEqual(await lowered(), [], 'manual whole walls remains independent');
+  await page.click('#auto-half-walls');
+  await settle();
+  assert((await lowered()).length > 0, 'auto on lowers walls again');
 
   // picking: above the cut the lowered wall is not hit, below it is
   const wall = south[0], mid = { x: (wall.x0 + wall.x1) / 2, z: (wall.z0 + wall.z1) / 2 };

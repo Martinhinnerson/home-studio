@@ -217,6 +217,7 @@ function setSite(): void {
   tool = tools.select;
   setTool(keep);
   $('#whole').hidden = true;
+  $('#auto-half-walls').hidden = true;
   showRooms();
   renderFloors();
   fitView();
@@ -311,14 +312,31 @@ function setView(mode: ViewMode): void {
   status();
   showRooms();
   $('#whole').hidden = mode !== 'floor';
+  $('#auto-half-walls').hidden = mode !== 'floor';
 
   for (const b of document.querySelectorAll<HTMLButtonElement>('#views [data-view]')) b.classList.toggle('on', b.dataset.view === mode);
   ed.drawSelection();
   showDims();
 }
 for (const b of document.querySelectorAll<HTMLButtonElement>('#views [data-view]')) b.onclick = () => setView(b.dataset.view as ViewMode);
+// Editor preference only: never written to the house document.
+try { vp.autoHalfWalls = localStorage.getItem('home-studio:auto-half-walls') !== 'false'; } catch { /* storage unavailable */ }
+const syncAutoHalfWalls = () => {
+  const auto = $<HTMLButtonElement>('#auto-half-walls');
+  auto.disabled = !vp.wholeWalls;
+  auto.classList.toggle('on', vp.autoHalfWalls);
+  auto.setAttribute('aria-pressed', String(vp.autoHalfWalls));
+};
+syncAutoHalfWalls();
+$('#auto-half-walls').onclick = () => {
+  vp.autoHalfWalls = !vp.autoHalfWalls;
+  try { localStorage.setItem('home-studio:auto-half-walls', String(vp.autoHalfWalls)); } catch { /* storage unavailable */ }
+  syncAutoHalfWalls();
+  vp.requestRender();
+};
 $('#whole').onclick = () => {
   vp.wholeWalls = !vp.wholeWalls;
+  syncAutoHalfWalls();
   $('#whole').classList.toggle('on', vp.wholeWalls);
   $('#whole').setAttribute('aria-pressed', String(vp.wholeWalls));
   vp.updateVisibility();
@@ -378,6 +396,7 @@ function setFloor(i: number): void {
     tool = tools.select;
     setTool(keep);
     $('#whole').hidden = vp.mode !== 'floor';
+    $('#auto-half-walls').hidden = vp.mode !== 'floor';
   }
   vp.changeFloor(i);
   showRooms();

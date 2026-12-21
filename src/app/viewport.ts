@@ -33,6 +33,7 @@ export class Viewport {
   siteZ = 0;
   showContext = false;
   wholeWalls = false;
+  autoHalfWalls = true;
   showGrid = false;
   drawing = true;
   private paper = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
@@ -137,7 +138,7 @@ export class Viewport {
     return this.cutaway.update({
       model: this.model, floors: this.floors, dt, cam: this.persp.position, target: this.controls.target,
       shown: (id) => shown.has(id) && (idx.get(id) ?? Infinity) <= this.floor,
-      active: this.mode === 'floor' && this.wholeWalls,
+      active: this.mode === 'floor' && this.wholeWalls && this.autoHalfWalls,
     });
   }
 
