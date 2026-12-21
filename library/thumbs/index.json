@@ -877,6 +877,18 @@
    "size": 256,
    "bytes": 7948,
    "hash": "9d6e07817b75ce9d"
+  },
+  "lib:cabinet-blue": {
+   "file": "models/cabinet-blue.webp",
+   "size": 256,
+   "bytes": 5420,
+   "hash": "449169e1d42115a7"
+  },
+  "lib:sofa-jattebo": {
+   "file": "models/sofa-jattebo.webp",
+   "size": 256,
+   "bytes": 6862,
+   "hash": "6c230b6fae0a3c18"
   }
  }
 }

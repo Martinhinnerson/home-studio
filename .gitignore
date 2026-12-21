@@ -9,3 +9,4 @@ out/
 tasks/.ids/
 tasks/.locks/
 tasks/*.tmp
+scratchpad/

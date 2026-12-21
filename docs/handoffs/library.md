@@ -1,0 +1,11 @@
+# library (task #40) — complete
+- Goal: the first two open-library models (CC0): the owner's sofa and the custom blue cabinet, as measured models. Owner: claude-library.
+- Sculta: not used. It is an npm package (sculta-3d, GPL-3.0) and needs node, which is broken here. Models are parametric TypeScript on src/geom/mesh.ts instead.
+- Files: library/models/<id>/{model.ts, model.glb, model.json, thumb.webp}, library/models/{index.json,LICENSE}, tools/library/{build,shapes,types}.ts, test/library-models.test.ts, src/cli/library.ts (`models` in `library --json`), tools/thumbs/thumbs.ts (lib models, ids `lib:<id>`, also copied to the model's thumb.webp), package.json `library:build`.
+- Ids: `lib:sofa-jattebo` (3.034 x 2.274 x 0.71 m, from make_sofa.py) and `lib:cabinet-blue` (1.12 x 0.687 x 2.164 m, measured from the owner's de-baked skap.glb; the original build script no longer exists). Both face -y (facing s); at rot 0 they face north.
+- Metadata file is model.json (what src/geom/furniture-library.ts reads), not meta.json. It is generated from `meta` in model.ts plus the measured size.
+- Roles: sofa base = fabric_dark, cushions = fabric (default #2d467a); cabinet paint = frame (default #5b6e80), brass = metal (default brass).
+- Parameters: sofa (seats, chaise, backlessEnd, sizes), cabinet (width, height, depth, columns, doors). `build(over)` in model.ts; library:build writes the defaults.
+- Verified: `bun test test/library-models.test.ts test/cli-library.test.ts test/thumbs.test.ts` pass; `bun run typecheck` clean. Renders in scratchpad/library/ (-new = library, -owner = owner's house in a scratch copy).
+- Not done / for others: the editor's Furniture tab does not list `models` yet (src/app/catalogue.ts / library.ts belong to other workers): read library/models/index.json (or `library --json` .models), category "Library", place with `{type:'box', model:'lib:<id>', size}`, thumbnail via thumbUrl('lib:<id>').
+- Next: `bun run library:build` after editing a model.ts, then `bun run thumbs`.

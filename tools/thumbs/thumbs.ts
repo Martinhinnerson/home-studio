@@ -29,6 +29,12 @@ export async function entries(): Promise<ThumbEntry[]> {
     out.push({ id: m.name, file: 'kenney/' + name, glb: `library/kenney/${name}.glb`,
       item: { type: 'box', id: 'thumb', name, at: [0, 0], model: name, size: m.size } });
   }
+  // the open model library (library/models/<id>/model.glb, `model: lib:<id>`); also copied to its thumb.webp
+  const lib = JSON.parse(await readFile(join(ROOT, 'library/models/index.json'), 'utf8')) as { models: { id: string; name: string; size: number[] }[] };
+  for (const m of lib.models) {
+    out.push({ id: 'lib:' + m.id, file: 'models/' + m.id, glb: `library/models/${m.id}/model.glb`,
+      item: { type: 'box', id: 'thumb', name: m.name, at: [0, 0], model: 'lib:' + m.id, size: m.size } });
+  }
   return out;
 }
 
@@ -178,6 +184,7 @@ export async function renderAll(todo: { entry: ThumbEntry; hash: string }[], ind
         vp.drawing = false; vp.gridOverride = false; vp.resize();
       });
       await mkdir(join(out, 'kenney'), { recursive: true });
+      await mkdir(join(out, 'models'), { recursive: true });
       for (const { entry, hash } of todo) {
         const r = await page.evaluate(`(${drawInPage.toString()})(${JSON.stringify(houseYaml(entry.item))}, ${SIZE}, ${SUPERSAMPLE})`) as
           { type: string; b64: string };
@@ -185,6 +192,7 @@ export async function renderAll(todo: { entry: ThumbEntry; hash: string }[], ind
         const file = `${entry.file}.${ext}`;
         const bytes = Buffer.from(r.b64, 'base64');
         await writeFile(join(out, file), bytes);
+        if (entry.id.startsWith('lib:') && out === OUT) await writeFile(join(ROOT, 'library/models', entry.id.slice(4), `thumb.${ext}`), bytes);
         const old = index.thumbs[entry.id];
         if (old && old.file !== file) await rm(join(out, old.file), { force: true });
         index.thumbs[entry.id] = { file, size: SIZE, bytes: bytes.length, hash };

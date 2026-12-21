@@ -1,0 +1,43 @@
+{
+  "about": "The open model library (CC0); written by `bun run library:build`",
+  "models": [
+    {
+      "id": "cabinet-blue",
+      "name": "Cabinet, tall, blue with drawers and doors",
+      "category": "Storage",
+      "size": [
+        1.12,
+        0.687,
+        2.164
+      ],
+      "facing": "s",
+      "model": "lib:cabinet-blue",
+      "thumb": "models/cabinet-blue/thumb.webp",
+      "roles": {
+        "paint": "frame",
+        "brass": "metal"
+      },
+      "licence": "CC0-1.0",
+      "measured": true
+    },
+    {
+      "id": "sofa-jattebo",
+      "name": "Sofa, U-shaped (JÄTTEBO style)",
+      "category": "Sofa",
+      "size": [
+        3.034,
+        2.274,
+        0.71
+      ],
+      "facing": "s",
+      "model": "lib:sofa-jattebo",
+      "thumb": "models/sofa-jattebo/thumb.webp",
+      "roles": {
+        "base": "fabric_dark",
+        "cushion": "fabric"
+      },
+      "licence": "CC0-1.0",
+      "measured": true
+    }
+  ]
+}

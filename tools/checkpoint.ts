@@ -32,6 +32,7 @@ const git = (...a: string[]) => spawnSync('git', a, { cwd: root, encoding: 'utf8
 
 if (git('diff', '--cached', '--quiet').status !== 0) fail('the index already has staged changes; commit or unstage them first');
 if (!run(['git', 'add', '-A', '--', ...paths])) fail('git add failed');
+const mine = git('diff', '--cached', '--name-only').stdout;
 if (git('diff', '--cached', '--quiet').status === 0) fail('nothing to commit in those paths');
 console.log(git('diff', '--cached', '--stat').stdout);
 
@@ -53,5 +54,10 @@ if (!ok || dry) {
   console.log(ok ? 'checkpoint: checks passed (dry run, nothing committed)' : 'checkpoint: nothing committed; the paths are unstaged');
   process.exit(ok ? 0 : 1);
 }
+// Commit only the named paths, even if something else got staged meanwhile (another agent's git command).
+// The tested content is what is in the index; anything staged by others in the meantime is unstaged first.
+const own = new Set(mine.split('\n').filter(Boolean));
+const extra = git('diff', '--cached', '--name-only').stdout.split('\n').filter((f) => f && !own.has(f));
+if (extra.length) { git('reset', '-q', '--', ...extra); console.log(`checkpoint: left out files staged by someone else: ${extra.join(', ')}`); }
 if (!run(['git', 'commit', '-q', '-m', message])) process.exit(1);
 console.log(`checkpoint: committed ${git('rev-parse', '--short', 'HEAD').stdout.trim()} (local only; never push)`);

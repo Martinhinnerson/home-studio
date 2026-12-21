@@ -1,0 +1,55 @@
+{
+  "id": "cabinet-blue",
+  "name": "Cabinet, tall, blue with drawers and doors",
+  "category": "Storage",
+  "size": [
+    1.12,
+    0.687,
+    2.164
+  ],
+  "facing": "s",
+  "roles": {
+    "paint": "frame",
+    "brass": "metal"
+  },
+  "default_materials": {
+    "frame": "#5b6e80",
+    "metal": "brass"
+  },
+  "materials": {
+    "paint": {
+      "color": "#5b6e80",
+      "rough": 0.55,
+      "role": "frame",
+      "note": "the painted carcass, fronts and feet"
+    },
+    "brass": {
+      "color": "#b8913f",
+      "rough": 0.35,
+      "metal": 0.8,
+      "role": "metal",
+      "note": "drawer pulls and door handles"
+    }
+  },
+  "copy_of": "",
+  "measured": true,
+  "source": "custom-built by the owner; measured with a tape and from the first house's model",
+  "variants": {
+    "width": "width in metres (default 1.12)",
+    "height": "height in metres (default 2.164)",
+    "depth": "depth in metres (default 0.687)",
+    "columns": "drawer columns (default 2)",
+    "doors": "doors in the upper part (default 2)"
+  },
+  "licence": "CC0-1.0",
+  "author": "home-studio",
+  "generator": "model.ts (home-studio mesh kernel)",
+  "parameters": {
+    "width": 1.12,
+    "depth": 0.687,
+    "height": 2.164,
+    "columns": 2,
+    "doors": 2,
+    "feetHeight": 0.243
+  }
+}

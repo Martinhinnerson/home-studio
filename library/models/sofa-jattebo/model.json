@@ -1,0 +1,59 @@
+{
+  "id": "sofa-jattebo",
+  "name": "Sofa, U-shaped (JÄTTEBO style)",
+  "category": "Sofa",
+  "size": [
+    3.034,
+    2.274,
+    0.71
+  ],
+  "facing": "s",
+  "roles": {
+    "base": "fabric_dark",
+    "cushion": "fabric"
+  },
+  "default_materials": {
+    "fabric": "#2d467a"
+  },
+  "materials": {
+    "base": {
+      "color": "#273f71",
+      "rough": 0.95,
+      "role": "fabric_dark",
+      "note": "the module bases"
+    },
+    "cushion": {
+      "color": "#2d467a",
+      "rough": 0.95,
+      "role": "fabric",
+      "note": "seat and back cushions, a shade lighter"
+    }
+  },
+  "copy_of": "IKEA JÄTTEBO, 3-seat modules with chaise longue and one backless seat module, Samsala blue",
+  "measured": true,
+  "source": "make_sofa.py of the first house (Blender), rewritten with the home-studio mesh kernel; dimensions measured with a tape",
+  "variants": {
+    "seats": "number of 1-seat modules with a backrest (default 3)",
+    "chaise": "chaise longue at one end (default true)",
+    "backlessEnd": "backless seat module at the other end (default true)"
+  },
+  "licence": "CC0-1.0",
+  "author": "home-studio",
+  "generator": "model.ts (home-studio mesh kernel)",
+  "parameters": {
+    "seats": 3,
+    "seatWidth": 0.7,
+    "chaiseWidth": 0.95,
+    "depth": 0.95,
+    "chaiseLength": 2.29,
+    "backThickness": 0.25,
+    "sideBack": 1.2,
+    "baseHeight": 0.24,
+    "seatHeight": 0.46,
+    "height": 0.71,
+    "backlessEnd": true,
+    "chaise": true,
+    "gap": 0.008,
+    "bevel": 0.025
+  }
+}
