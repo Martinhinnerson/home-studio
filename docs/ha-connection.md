@@ -133,6 +133,14 @@ Browser side: `createHaActions()` in `src/app/ha-actions.ts` is the viewer's `Ac
 `perform` answers `denied` (without a request) until `enable(house, confirm)` succeeds. It keeps the grant in memory
 only, so a reload is off again.
 
+**In Render (#81).** Render offers Live when `/api/ha/status` says a connection is configured (otherwise the Live button
+is disabled with the reason). Live opens the stream for the draft's bindings under the house's dev-server name and is
+observe-only: taps select and open an inspector (entity, state, attributes). "Enable control…" shows the instance and
+the bound lamps and asks for the instance address; then a "Control on · <instance>" badge shows, a tap on a bound light
+toggles it and the inspector has a toggle and a brightness slider, each showing sending…, done, denied or timeout.
+Leaving Live or Render, a house switch, a lost connection or a reload turns control off. `src/app/render-live.ts`;
+`bun run test:live` checks it in Chrome against the fake (`HOME_STUDIO_HA_HEARTBEAT_MS` shortens the heartbeat there).
+
 ### Unsupported dashboard actions
 
 Only the three light actions above are supported. The HA dashboard card can do more through `hass.callService`; Studio does

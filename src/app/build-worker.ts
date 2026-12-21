@@ -5,12 +5,14 @@
 // /build-worker.js (src/app/server.ts); the page falls back to building on its own thread when there
 // is no worker (src/app/model.ts). The messages: ToWorker and FromWorker.
 
-import { build } from '../build.ts';
+import { build, writeHouseGlb } from '../build.ts';
 import type { House } from '../core/spec.ts';
 import { buffers, wireRoots, type WireRoot } from './wire.ts';
 
 export type ToWorker =
   | { type: 'build'; id: number; house: House }
+  /** Render (#79): the matching pair, house.glb bytes and twin.json text, from one house. */
+  | { type: 'pair'; id: number; house: House }
   | { type: 'reset' }
   | { type: 'file'; rid: number; data?: Uint8Array; error?: string };
 
@@ -19,7 +21,10 @@ export type FromWorker =
   | { type: 'built'; id: number; roots: WireRoot[]; ms: number; triangles: number }
   | { type: 'failed'; id: number; error: string };
 
-const scope = self as unknown as { postMessage(m: FromWorker, transfer?: Transferable[]): void; onmessage: ((e: MessageEvent<ToWorker>) => void) | null };
+/** The answer to 'pair' (Render, #79); only a worker that asked for a pair gets one. */
+export type FromWorkerPair = { type: 'paired'; id: number; glb: Uint8Array; twin: string; buildId: string; ms: number };
+
+const scope = self as unknown as { postMessage(m: FromWorker | FromWorkerPair, transfer?: Transferable[]): void; onmessage: ((e: MessageEvent<ToWorker>) => void) | null };
 const sent = new Map<string, string>();
 const reads = new Map<number, { resolve: (d: Uint8Array) => void; reject: (e: Error) => void }>();
 let rid = 0;
@@ -43,6 +48,18 @@ scope.onmessage = (e) => {
     if (r) m.data ? r.resolve(m.data) : r.reject(new Error(m.error ?? 'no file'));
   } else if (m.type === 'reset') {
     sent.clear();
+  } else if (m.type === 'pair') {
+    queue = queue.then(async () => {
+      const t0 = performance.now();
+      try {
+        const r = await build(m.house, { readFile });
+        const glb = writeHouseGlb(r);
+        const buildId = String((r.twin as { build?: { id?: string } }).build?.id ?? '');
+        scope.postMessage({ type: 'paired', id: m.id, glb, twin: JSON.stringify(r.twin), buildId, ms: performance.now() - t0 }, [glb.buffer as ArrayBuffer]);
+      } catch (err) {
+        scope.postMessage({ type: 'failed', id: m.id, error: (err as Error).message ?? String(err) });
+      }
+    });
   } else if (m.type === 'build') {
     queue = queue.then(async () => {
       const t0 = performance.now();

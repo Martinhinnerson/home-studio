@@ -16,6 +16,7 @@
     "build": "bun src/cli/main.ts build",
     "check": "bun src/cli/main.ts check",
     "build:app": "bun build src/app/index.html src/app/build-worker.ts --outdir out/app --target browser --entry-naming '[name].[ext]'",
+    "build:viewer": "bun build src/viewer/index.ts --format esm --target browser --external three --external 'three/*' --outfile out/viewer/house-viewer.js",
     "dev": "bun --hot src/app/server.ts",
     "studio": "HOME_STUDIO_HMR=0 PORT=${PORT:-5180} bun src/app/server.ts",
     "test": "bun test",
@@ -26,6 +27,9 @@
     "test:ha": "bun test/browser/ha.ts",
     "test:site": "bun test/browser/site.ts",
     "test:static": "bun test/browser/static.ts",
+    "test:viewer": "bun test/browser/viewer.ts",
+    "test:render": "bun test/browser/render.ts",
+    "test:live": "bun test/browser/live.ts",
     "typecheck": "bun --bun tsc --noEmit"
   },
   "dependencies": {

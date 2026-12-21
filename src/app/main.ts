@@ -30,6 +30,7 @@ import { describe } from './inspector.ts';
 import { openHaSettings } from './ha-settings.ts';
 import { onToolNote, currentToolNote } from './tool-ui.ts';
 import { SHORTCUTS, helpOpen, shortcutFor, tip, toggleHelp } from './shortcuts.ts';
+import { RenderMode } from './render-mode.ts';
 
 const $ = <T extends HTMLElement = HTMLElement>(sel: string) => document.querySelector(sel) as T;
 
@@ -318,7 +319,16 @@ function setView(mode: ViewMode): void {
   ed.drawSelection();
   showDims();
 }
-for (const b of document.querySelectorAll<HTMLButtonElement>('#views [data-view]')) b.onclick = () => setView(b.dataset.view as ViewMode);
+for (const b of document.querySelectorAll<HTMLButtonElement>('#views [data-view]')) b.onclick = () => { render.leave(); setView(b.dataset.view as ViewMode); };
+// Render (#79): the draft in the shared viewer with simulated states; leaving restores the editor as it was.
+const renderBtn = $<HTMLButtonElement>('#render-button');
+const render = new RenderMode({ ed, el: vpEl, changed: (on) => {
+  renderBtn.classList.toggle('on', on);
+  renderBtn.setAttribute('aria-pressed', String(on));
+  for (const b of document.querySelectorAll<HTMLButtonElement>('#views [data-view]')) b.classList.toggle('on', !on && b.dataset.view === vp.mode);
+} });
+renderBtn.onclick = () => render.toggle();
+(window as any).studio.render = render;
 // Editor preference only: never written to the house document.
 try { vp.autoHalfWalls = localStorage.getItem('home-studio:auto-half-walls') !== 'false'; } catch { /* storage unavailable */ }
 const syncAutoHalfWalls = () => {

@@ -1,0 +1,378 @@
+// Render (#79): the draft as the dashboard would show it, inside Home Studio. Entering builds the
+// matching pair (house.glb + twin.json, one build id) from the current draft revision in a build
+// worker, and mounts the shared viewer on it with strict: true and the expected build id. A build that
+// finishes after the draft changed is discarded and built again; a mismatched pair is never shown.
+// The state source is simulated (render-sim.ts, render-panel.ts): no Home Assistant request at all; or,
+// chosen explicitly, Live (render-live.ts, #81): the dev server's live stream, observe-only until the
+// person enables control (#82). Switching source swaps the viewer's StateSource; it never rebuilds.
+// Leaving disposes the viewer and the worker; the editor (selection, floor, camera, dirty state,
+// undo history) was never touched, and Render writes nothing to the house file, history or autosave.
+
+import type { Editor } from './editor.ts';
+import type { ReadFile } from '../io/contracts.ts';
+import type { CameraState, HouseViewer, ViewerError } from '../viewer/contract.ts';
+import { buildId } from '../export/twin.ts';
+import { h } from './panel.ts';
+import { PairBuilder, type Pair } from './render-build.ts';
+import { SimulatedStates } from './render-sim.ts';
+import { simPanel } from './render-panel.ts';
+import { viewerModule, viewerKind } from './render-viewer.ts';
+import { LiveSession, haAvailability, houseKey, type HaAvailability } from './render-live.ts';
+import { houseEntities } from './ha-live.ts';
+
+/** The editor's controls Render makes inert while it is shown (it never edits). */
+const INERT = ['#tools', '#context-bar', '#panel', '#undo', '#redo', '#save', '#file-button'];
+
+export interface RenderHost {
+  ed: Editor;
+  /** The viewport element the stage covers. */
+  el: HTMLElement;
+  /** Called after entering and after leaving (the host updates its buttons). */
+  changed(active: boolean): void;
+}
+
+export class RenderMode {
+  active = false;
+  viewer: HouseViewer | null = null;
+  sim: SimulatedStates | null = null;
+  /** The build id on screen, and counts tests read: builds started, stale builds thrown away. */
+  shown: string | null = null;
+  discarded = 0;
+  /** Every build id shown since entering (a stale one never appears). */
+  history: string[] = [];
+  readonly kind = viewerKind;
+  /** The state source on screen; Live only when chosen. */
+  source: 'simulated' | 'live' = 'simulated';
+  /** The Live session (stream + control) while Live is chosen. */
+  live: LiveSession | null = null;
+  /** What /api/ha/status said when Render opened (null: not asked yet). */
+  ha: HaAvailability | null = null;
+  /** Viewer mounts since entering (a state change must not add one). */
+  mounts = 0;
+  private twin: Pair['twin'] | null = null;
+  private liveHouse: string | null = null;
+  private builder: PairBuilder | null = null;
+  private stage: HTMLElement | null = null;
+  private url: string | null = null;
+  private building = false;
+  private again = false;
+  private session = 0;
+  private shownText: string | null = null;
+  private camera: CameraState | null = null;
+  private floor = 'all';
+  private focusBack: Element | null = null;
+
+  constructor(private host: RenderHost) {
+    // a change to the draft while Render is shown (an autosave restore, a script): build again
+    host.ed.on((what) => {
+      if (what !== 'doc' || !this.active) return;
+      // another house opened: Live (its stream and any control) ends; the person chooses Live again
+      if (this.live && this.houseKey() !== this.liveHouse) this.setSource('simulated', 'Another house was opened, so Live was closed and control turned off.');
+      else this.live?.rescope(this.entities());
+      void this.rebuild();
+    });
+    // While Render is shown the editor's keys do nothing; Escape leaves. Keys typed into the Render
+    // panel stay there (the stage stops them before the editor's window listener sees them).
+    window.addEventListener('keydown', (e) => {
+      if (!this.active) return;
+      if (e.key === 'Escape') {
+        e.preventDefault(); e.stopImmediatePropagation();
+        const dlg = this.stage?.querySelector<HTMLDialogElement>('dialog[open]');
+        if (dlg) dlg.close();                                  // Escape closes the dialog, then the inspector, then Render
+        else if (!this.live?.closeInspect()) this.leave();
+        return;
+      }
+      const t = e.target as HTMLElement | null;
+      if (t && this.stage?.contains(t)) return;
+      const typing = t?.closest?.('input, select, textarea');
+      if (typing && !(e.ctrlKey || e.metaKey)) return;
+      e.stopImmediatePropagation();
+    }, true);
+  }
+
+  get builds(): number { return this.builder?.started ?? 0; }
+
+  /** The build id of the draft as it is now (what Render must show). */
+  draftId(): string | null {
+    try { return this.host.ed.doc ? buildId(this.host.ed.doc.house({ dir: '.' })) : null; } catch { return null; }
+  }
+
+  toggle(): void { this.active ? this.leave() : this.enter(); }
+
+  enter(): void {
+    const { ed } = this.host;
+    if (this.active || !ed.doc) return;
+    this.active = true;
+    this.session++;
+    this.discarded = 0;
+    this.history = [];
+    this.camera = null;
+    this.floor = 'all';
+    this.mounts = 0;
+    this.source = 'simulated';
+    this.ha = null;
+    this.focusBack = document.activeElement;
+    for (const s of INERT) document.querySelector(s)?.setAttribute('inert', '');
+    document.body.classList.add('rendering');
+    this.stage = this.makeStage();
+    this.host.el.append(this.stage);
+    this.builder = new PairBuilder();
+    void this.rebuild();
+    void this.checkHa();
+    this.host.changed(true);
+  }
+
+  leave(): void {
+    if (!this.active) return;
+    this.active = false;
+    this.session++;
+    this.closeLive();
+    this.source = 'simulated';
+    this.viewer?.dispose();
+    this.viewer = null;
+    this.sim = null;
+    this.builder?.dispose();
+    this.builder = null;
+    if (this.url) URL.revokeObjectURL(this.url);
+    this.url = null;
+    this.shown = null;
+    this.shownText = null;
+    this.building = false;
+    this.again = false;
+    this.stage?.remove();
+    this.stage = null;
+    for (const s of INERT) document.querySelector(s)?.removeAttribute('inert');
+    document.body.classList.remove('rendering');
+    (this.focusBack as HTMLElement | null)?.focus?.({ preventScroll: true });
+    this.host.changed(false);
+  }
+
+  // --- the stage --------------------------------------------------------------------------------
+  private q<T extends HTMLElement = HTMLElement>(sel: string): T { return this.stage!.querySelector(sel) as T; }
+
+  private makeStage(): HTMLElement {
+    const sim = h('button', { type: 'button', class: 'on', 'aria-pressed': 'true', 'data-source': 'simulated',
+      title: 'Simulated: made-up states you set in this panel. Never contacts Home Assistant.' }, 'Simulated');
+    const live = h('button', { type: 'button', disabled: '', 'aria-pressed': 'false', 'data-source': 'live',
+      title: 'Live: your Home Assistant\'s real states. Checking the connection…' }, 'Live');
+    sim.onclick = () => this.setSource('simulated');
+    live.onclick = () => this.setSource('live');
+    const back = h('button', { type: 'button', class: 'render-back', title: 'Back to editing (Esc)' }, 'Back to editing');
+    back.onclick = () => this.leave();
+    const stage = h('div', { id: 'render-stage', class: 'render-stage', role: 'region', 'aria-label': 'Render' },
+      h('div', { class: 'render-canvas' }),
+      h('div', { class: 'render-floors float pill', role: 'group', 'aria-label': 'Render floors' }),
+      h('aside', { class: 'render-panel', 'aria-label': 'Simulated states' },
+        h('header', {}, h('h4', {}, 'Render'), back),
+        h('div', { class: 'seg render-source', role: 'group', 'aria-label': 'State source' }, sim, live),
+        h('p', { class: 'render-live-why muted', hidden: '' }, ''),
+        h('p', { class: 'render-info muted' }, ''),
+        h('div', { class: 'render-controls' })),
+      h('div', { class: 'render-msg', role: 'status' }, 'Building the draft…'));
+    // keys typed in Render stay in Render
+    stage.addEventListener('keydown', (e) => { if (e.key !== 'Escape') e.stopPropagation(); });
+    return stage;
+  }
+
+  private message(text: string | null, error = false): void {
+    if (!this.stage) return;
+    const m = this.q('.render-msg');
+    m.textContent = text ?? '';
+    m.hidden = !text;
+    m.classList.toggle('error', error);
+  }
+
+  private readFile(): ReadFile {
+    const own: ReadFile = this.host.ed.source?.readFile ?? (async (p) => { throw new Error(`no file ${p}`); });
+    return async (p) => {
+      if (!p.startsWith('library:')) return own(p);
+      const r = await fetch(new URL('library/' + p.slice('library:'.length), location.href));
+      if (!r.ok) throw new Error(`no library file ${p}`);
+      return new Uint8Array(await r.arrayBuffer());
+    };
+  }
+
+  // --- building and showing ---------------------------------------------------------------------
+  /** Build the draft as it is now and show it; a build overtaken by an edit is thrown away. */
+  async rebuild(): Promise<void> {
+    const { ed } = this.host;
+    if (!this.active || !ed.doc) return;
+    if (ed.doc.toString() === this.shownText) return;
+    if (this.building) { this.again = true; return; }
+    this.building = true;
+    const session = this.session;
+    try {
+      for (;;) {
+        this.again = false;
+        const text: string = ed.doc!.toString(), rev: number = ed.revision;
+        let house;
+        try { house = ed.doc!.house({ dir: '.' }); }
+        catch (e) {
+          this.message(`The draft has an error, so it cannot be rendered: ${(e as Error).message}`, true);
+          if (this.again) continue;
+          return;
+        }
+        const expect = buildId(house);
+        this.message(this.viewer ? 'Updating to the changed draft…' : 'Building the draft…');
+        let pair: Pair;
+        try { pair = await this.builder!.build(house, this.readFile()); }
+        catch (e) {
+          if (session !== this.session) return;
+          this.message(`The draft could not be built: ${(e as Error).message}`, true);
+          if (this.again) continue;
+          return;
+        }
+        if (session !== this.session) return;
+        // stale: the draft changed while it was building, or the pair is not the one asked for
+        if (this.again || ed.revision !== rev || ed.doc!.toString() !== text || pair.buildId !== expect) {
+          this.discarded++;
+          continue;
+        }
+        await this.show(pair, expect, text);
+        if (session !== this.session || (!this.again && ed.doc?.toString() === text)) return;
+      }
+    } finally {
+      if (session === this.session) this.building = false;
+    }
+  }
+
+  private async show(pair: Pair, expect: string, text: string): Promise<void> {
+    const session = this.session;
+    const old = this.viewer;
+    if (old) { this.camera = old.getCamera(); old.dispose(); }
+    this.viewer = null;
+    if (this.url) URL.revokeObjectURL(this.url);
+    this.url = URL.createObjectURL(new Blob([pair.glb as BlobPart], { type: 'model/gltf-binary' }));
+    const site = this.host.ed.house?.site;
+    const place = {
+      latitude: site?.latitude ?? 50,
+      // no place in the house file: the longitude of the browser's time zone
+      longitude: site?.longitude ?? -new Date().getTimezoneOffset() / 4,
+      timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone,
+    };
+    const prev = this.sim;
+    const sim = new SimulatedStates(pair.twin, place);
+    if (prev) {
+      sim.update(prev.settings);
+      const before = prev.snapshot();
+      for (const [id, s] of Object.entries(before)) if (sim.state(id) && !id.startsWith('sun.') && !id.startsWith('weather.')) sim.set(id, s.state, s.attributes);
+    }
+    this.sim = sim;
+    this.simEl = null;
+    this.twin = pair.twin;
+    const live = this.source === 'live' ? this.live : null;
+    const canvas = this.q('.render-canvas');
+    canvas.replaceChildren();
+    const v = viewerModule().mount(canvas, {
+      model: { glbUrl: this.url, twin: pair.twin, buildId: expect },
+      states: live ? live.states : sim, actions: live?.controlOn ? live.adapter : undefined,
+      strict: true, place, now: () => (this.source === 'live' ? new Date() : sim.now()),
+      camera: this.camera ? { ...this.camera, floor: this.floor } : this.floor !== 'all' ? { floor: this.floor } : undefined,
+    });
+    this.viewer = v;
+    this.mounts++;
+    live?.attach(v);
+    try {
+      await v.ready;
+    } catch (e) {
+      if (session !== this.session || this.viewer !== v) return;
+      const err = e as ViewerError;
+      this.message(err.code === 'pair' ? `Not shown: ${err.message}` : err.code === 'webgl' ? 'Render needs WebGL, which this browser does not offer.' : `The viewer could not show the draft: ${err.message}`, true);
+      return;
+    }
+    if (session !== this.session || this.viewer !== v) return;
+    this.shown = expect;
+    this.history.push(expect);
+    this.shownText = text;
+    this.message(null);
+    this.buildInfo = `Draft build ${expect} · ${Math.round(pair.ms)} ms${this.kind === 'stub' ? ' · preview renderer' : ''}`;
+    this.drawSource();
+    this.floors(pair.twin.floors as Record<string, { name?: string }>, v);
+  }
+
+  // --- the state source: Simulated or Live ------------------------------------------------------------
+  private simEl: HTMLElement | null = null;
+  private buildInfo = '';
+
+  /** The house name the dev server knows the draft by. */
+  houseKey(): string { return houseKey(this.host.ed.source?.label, this.host.ed.source?.name); }
+  private entities(): string[] { try { return houseEntities(this.host.ed.raw); } catch { return []; } }
+
+  /** Is Live available (a configured connection on the dev server)? Never contacts Home Assistant itself. */
+  private async checkHa(): Promise<void> {
+    const session = this.session;
+    const a = await haAvailability();
+    if (session !== this.session || !this.stage) return;
+    this.ha = a;
+    const b = this.q<HTMLButtonElement>('[data-source=live]'), why = this.q('.render-live-why');
+    b.disabled = !a.ok;
+    b.title = a.ok ? `Live: the real states of ${a.url}. Observe only until you enable control.` : a.why;
+    why.hidden = a.ok;
+    why.textContent = a.ok ? '' : a.why;
+  }
+
+  /** Switch the state source, explicitly. Live opens the stream for this house; Simulated closes it (and control). */
+  setSource(to: 'simulated' | 'live', notice?: string): void {
+    if (!this.active || !this.stage) return;
+    if (to === 'live' && !this.ha?.ok) return;
+    if (to === this.source && (to === 'simulated' || this.live)) return;
+    this.closeLive();
+    this.source = to;
+    if (to === 'live' && this.ha?.ok) {
+      this.liveHouse = this.houseKey();
+      this.live = new LiveSession(this.liveHouse, this.entities(), this.ha.url, {
+        stage: this.stage,
+        lamps: () => {
+          const ls = Array.isArray(this.twin?.lamps) ? this.twin!.lamps as { entity?: string }[] : [];
+          return [...new Set(ls.map((l) => l.entity).filter((x): x is string => !!x))].map((entity) => ({ entity, label: entity }));
+        },
+        controlChanged: (on) => { if (this.viewer && this.live) this.viewer.setActions(on ? this.live.adapter : null); },
+      });
+      if (this.viewer) this.live.attach(this.viewer);
+    }
+    this.viewer?.setStates(this.live ? this.live.states : this.sim);
+    this.viewer?.setActions(null);
+    this.drawSource(notice);
+  }
+
+  private closeLive(): void {
+    const l = this.live;
+    this.live = null;
+    this.liveHouse = null;
+    if (!l) return;
+    l.close();
+    this.viewer?.setActions(null);
+  }
+
+  private drawSource(notice?: string): void {
+    if (!this.stage) return;
+    const live = this.source === 'live';
+    for (const b of this.stage.querySelectorAll<HTMLButtonElement>('.render-source button')) {
+      const on = b.dataset.source === this.source;
+      b.classList.toggle('on', on);
+      b.setAttribute('aria-pressed', String(on));
+    }
+    this.q('.render-panel').setAttribute('aria-label', live ? 'Live states' : 'Simulated states');
+    this.q('.render-info').textContent = this.buildInfo ? `${this.buildInfo}${live && this.ha?.ok ? ` · Live from ${this.ha.url}` : ' · Simulated'}` : '';
+    const box = this.q('.render-controls');
+    if (live && this.live) box.replaceChildren(this.live.panel);
+    else if (this.sim && this.viewer) box.replaceChildren(this.simEl ??= simPanel(this.sim));
+    else box.replaceChildren();
+    if (notice) box.prepend(h('p', { class: 'render-live-notice', 'data-live': 'notice' }, notice));
+  }
+
+  private floors(floors: Record<string, { name?: string }>, v: HouseViewer): void {
+    const el = this.q('.render-floors');
+    el.replaceChildren();
+    if (!(this.floor in floors)) this.floor = 'all';
+    for (const k of ['all', ...Object.keys(floors)]) {
+      const b = h('button', { type: 'button', 'data-floor': k, class: k === this.floor ? 'on' : '' }, k === 'all' ? 'All floors' : floors[k]?.name || k);
+      b.onclick = () => {
+        this.floor = k;
+        v.setFloor(k);
+        for (const x of el.children) x.classList.toggle('on', x === b);
+      };
+      el.append(b);
+    }
+  }
+}

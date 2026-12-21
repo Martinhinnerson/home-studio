@@ -396,3 +396,77 @@ details.adv .path { font-size: 12px; }
 #panel .palettes .paint-recent[hidden] { display: none; }
 .paint-recent div { display: flex; }
 #paint-mat[aria-invalid=true] { border-color: #ae394b; }
+
+/* Render (#79): the draft in the shared viewer, with the simulated states panel on the right of the stage */
+#views .views-rule { width: 1px; align-self: stretch; background: var(--line); margin: 4px 3px; }
+.rendering #views { z-index: 6; }
+.rendering #floors, .rendering #show, .rendering #nav, .rendering .scale-bar { visibility: hidden; }
+.rendering #tools, .rendering #context-bar, .rendering #panel { opacity: .45; }
+.render-stage { position: absolute; inset: 0; z-index: 5; background: #1b2220; }
+.render-canvas { position: absolute; inset: 0; }
+.render-canvas canvas { display: block; width: 100%; height: 100%; }
+.render-floors { top: 12px; left: 12px; flex-direction: column; align-items: stretch; z-index: 6; }
+.render-floors button { justify-content: flex-start; }
+.render-panel { position: absolute; top: 12px; right: 12px; bottom: 12px; width: 290px; z-index: 6; overflow: auto; background: var(--panel); border-radius: 14px; box-shadow: 0 6px 24px #0004; padding: 10px 14px 14px; }
+.render-panel header { display: flex; align-items: center; gap: 8px; }
+.render-panel h4 { margin: 0; font-size: 15px; flex: 1; }
+.render-panel .render-back { background: var(--btn-on); color: #fff; border-color: var(--btn-on); border-radius: 10px; }
+.render-panel .seg { display: flex; gap: 2px; background: var(--btn); border-radius: 10px; padding: 3px; margin: 8px 0 2px; }
+.render-panel .seg button { flex: 1; border: 0; background: transparent; border-radius: 8px; padding: 5px 6px; }
+.render-panel .seg button.on, .render-panel .seg button[aria-checked=true] { background: var(--btn-on); color: #fff; }
+.render-info { font-size: 11px; margin: 4px 0 2px; word-break: break-all; }
+.render-sec h5 { margin: 12px 0 5px; font-size: 11px; color: var(--muted); text-transform: uppercase; letter-spacing: .4px; }
+.render-sec .row { display: flex; align-items: center; gap: 6px; margin: 4px 0; flex-wrap: wrap; }
+.render-sec input[type=range] { width: 100%; accent-color: var(--btn-on); }
+.render-sec .row input[type=range] { width: auto; flex: 1; min-width: 80px; }
+.render-sec .row button { padding: 3px 10px; border-radius: 8px; }
+.render-list { display: grid; gap: 1px; }
+.render-list .r { display: flex; align-items: center; gap: 6px; padding: 3px 2px; border-radius: 6px; }
+.render-list .r:hover { background: var(--btn); }
+.render-list .r.num span:first-child { flex: 1; }
+.render-msg { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); z-index: 6; background: var(--panel); border-radius: 12px; padding: 12px 18px; max-width: min(460px, 70%); box-shadow: 0 6px 24px #0004; }
+.render-msg.error { color: #a32b25; }
+@container vp (max-width: 700px) { .render-panel { top: auto; left: 12px; width: auto; height: 45%; } }
+/* Render · Live (#81) and control (#82): status, the stale flag and control badge on the view, the inspector, the enable dialog */
+.render-live-why { font-size: 11px; margin: 4px 0; }
+.render-live-status { margin: 4px 0; line-height: 1.35; }
+.render-live-status .dot { display: inline-block; width: 9px; height: 9px; border-radius: 50%; margin-right: 6px; background: #999; vertical-align: 0; }
+.render-live-status.s-live .dot { background: #2fa84f; }
+.render-live-status.s-stale .dot { background: #e0a020; }
+.render-live-status.s-disconnected .dot, .render-live-status.s-auth-failed .dot { background: #c8352c; }
+.render-live-status small { word-break: break-all; }
+.render-live-count { font-size: 11px; margin: 2px 0; }
+.render-live-notice { background: #fff4d6; color: #5a4300; border-radius: 8px; padding: 5px 8px; font-size: 12px; }
+.render-control-on { font-weight: 600; color: #a33b00; margin: 4px 0; }
+.render-outcome { font-size: 12px; margin: 6px 0 0; }
+.render-outcome.o-pending { color: var(--muted); }
+.render-outcome.o-done { color: #1f7a3a; }
+.render-outcome.o-denied, .render-outcome.o-timeout { color: #a32b25; }
+.render-live-flag { position: absolute; left: 50%; top: 60px; transform: translateX(-50%); z-index: 7; padding: 7px 14px; border-radius: 10px;
+  background: #c8352ce6; color: #fff; font-weight: 600; box-shadow: 0 4px 16px #0005; max-width: 60%; text-align: center; }
+.render-live-flag[data-status=stale] { background: #c98a10ee; }
+.render-control-badge:not([hidden]) ~ .render-live-flag { top: 104px; }
+.render-control-badge { position: absolute; left: 50%; top: 60px; transform: translateX(-50%); z-index: 7; display: flex; align-items: center; gap: 8px;
+  padding: 5px 6px 5px 12px; border-radius: 999px; background: #a33b00; color: #fff; font-weight: 600; box-shadow: 0 4px 16px #0005; }
+.render-control-badge button { border-radius: 999px; padding: 2px 10px; background: #fff; color: #a33b00; border: 0; }
+.render-inspect { position: absolute; left: 150px; bottom: 18px; z-index: 7; width: min(320px, 40%); max-height: 60%; overflow: auto; background: var(--panel);
+  border-radius: 12px; box-shadow: 0 6px 24px #0005; padding: 8px 12px 10px; font-size: 12px; }
+.render-inspect header { display: flex; align-items: center; gap: 6px; }
+.render-inspect header strong { flex: 1; font-size: 14px; }
+.render-inspect .x { border: 0; background: transparent; padding: 2px 6px; }
+.render-inspect code { font-size: 11px; color: var(--muted); }
+.render-inspect .state { margin: 6px 0; }
+.render-inspect table { border-collapse: collapse; width: 100%; }
+.render-inspect th, .render-inspect td { text-align: left; padding: 1px 4px; vertical-align: top; border-top: 1px solid var(--line); word-break: break-word; }
+.render-inspect th { color: var(--muted); font-weight: 500; width: 40%; }
+.render-inspect .row { display: flex; align-items: center; gap: 8px; margin-top: 8px; }
+.render-inspect input[type=range] { flex: 1; accent-color: var(--btn-on); }
+.render-dialog { border: 0; border-radius: 14px; padding: 14px 18px; max-width: 440px; box-shadow: 0 10px 40px #0006; background: var(--panel); color: inherit; }
+.render-dialog h3 { margin: 0 0 8px; }
+.render-dialog h5 { margin: 10px 0 4px; font-size: 11px; color: var(--muted); text-transform: uppercase; }
+.render-dialog ul { margin: 0; padding-left: 18px; max-height: 120px; overflow: auto; font-size: 12px; }
+.render-dialog label { display: grid; gap: 4px; margin-top: 8px; }
+.render-dialog input { padding: 5px 8px; font: inherit; }
+.render-dialog .row { display: flex; justify-content: flex-end; gap: 8px; margin-top: 12px; }
+.render-dialog .primary { background: #a33b00; color: #fff; border-color: #a33b00; }
+.render-dialog-err { color: #a32b25; min-height: 1em; margin: 6px 0 0; font-size: 12px; }

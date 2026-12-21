@@ -151,6 +151,8 @@ export interface ViewerEvents {
   camera: CameraState;
   request: HostRequest;
   error: { code: ViewerErrorCode; message: string };
+  /** An action the viewer sent (a tap): 'pending' when sent, then its result. Not allowed: 'denied' only. (1.1) */
+  action: { action: Action; result: 'pending' | ActionResult };
 }
 
 // ------------------------------------------------------------------------------------------------
@@ -181,6 +183,9 @@ export interface MountOptions {
   now?: () => Date;
   /** Strict pair check: a model without build ids is refused (Studio). The card is lenient. */
   strict?: boolean;
+  /** The viewer's own pill for a stale or disconnected source: false hides it (the host shows the status),
+   *  `top` moves it below the host's bars (px, default 10). (1.1) */
+  statusBadge?: boolean | { top?: number };
 }
 
 export interface HouseViewer {

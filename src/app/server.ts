@@ -82,12 +82,18 @@ async function workerScript(): Promise<string> {
 /** Local, isolated editor for tests and previews. Only serve explicitly selected examples. */
 /** dev: development features (the task list, fresh bundles). hmr: push reloads to open pages when source
  *  files change; off for a server people work in while agents edit the code (`bun run studio`). */
+/** Browser tests (test/browser/live.ts) shorten the live stream's heartbeat: HOME_STUDIO_HA_HEARTBEAT_MS. */
+function liveTimings(): { live?: { heartbeatMs: number; reconnectMs: number[] }; timeoutMs?: number } {
+  const ms = Number(process.env.HOME_STUDIO_HA_HEARTBEAT_MS);
+  return ms > 0 ? { live: { heartbeatMs: ms, reconnectMs: [ms * 2] }, timeoutMs: ms * 4 } : {};
+}
+
 export function serveEditor(houses: () => Map<string, string>, port = 0, dev = false, tasksDir?: string, hmr = dev) {
   let worker: Promise<string> | null = null;
   const ha = dev ? createHaApi({ houseRaw: (name) => {     // Home Assistant: reads, plus registered light commands (docs/ha-connection.md)
     const dir = houses().get(name);
     return dir ? parseYaml(readFileSync(join(dir, 'house.yaml'), 'utf8')) : null;
-  } }) : null;
+  }, ...liveTimings() }) : null;
   return Bun.serve({
     hostname: process.env.HOME_STUDIO_HOST ?? '127.0.0.1',
     port,
