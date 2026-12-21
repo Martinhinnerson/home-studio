@@ -20,6 +20,23 @@ import { viewerModule, viewerKind } from './render-viewer.ts';
 import { LiveSession, haAvailability, houseKey, type HaAvailability } from './render-live.ts';
 import { houseEntities } from './ha-live.ts';
 
+const GRAPHICS = {
+  Auto: { quality: 'auto', features: {} },
+  Low: { quality: 'low', features: { ao: false } },
+  Medium: { quality: 'high', features: { ao: false } },
+  High: { quality: 'high', features: { ao: true } },
+} as const;
+type Graphics = keyof typeof GRAPHICS;
+const GRAPHICS_KEY = 'home-studio:render-graphics';
+
+function graphicsPreference(): Graphics {
+  try {
+    const value = localStorage.getItem(GRAPHICS_KEY);
+    if (value && Object.hasOwn(GRAPHICS, value)) return value as Graphics;
+  } catch { /* storage unavailable */ }
+  return 'Auto';
+}
+
 /** The editor's controls Render makes inert while it is shown (it never edits). */
 const INERT = ['#tools', '#context-bar', '#panel', '#undo', '#redo', '#save', '#file-button'];
 
@@ -58,6 +75,9 @@ export class RenderMode {
   private again = false;
   private session = 0;
   private shownText: string | null = null;
+  private graphics = graphicsPreference();
+  private shownGraphics: Graphics | null = null;
+  private shownPair: Pair | null = null;
   private camera: CameraState | null = null;
   private floor = 'all';
   private focusBack: Element | null = null;
@@ -137,6 +157,8 @@ export class RenderMode {
     this.url = null;
     this.shown = null;
     this.shownText = null;
+    this.shownGraphics = null;
+    this.shownPair = null;
     this.building = false;
     this.again = false;
     this.stage?.remove();
@@ -159,6 +181,14 @@ export class RenderMode {
     live.onclick = () => this.setSource('live');
     const back = h('button', { type: 'button', class: 'render-back', title: 'Back to editing (Esc)' }, 'Back to editing');
     back.onclick = () => this.leave();
+    const graphics = h('select', { 'aria-label': 'Graphics' }) as HTMLSelectElement;
+    graphics.replaceChildren(...Object.keys(GRAPHICS).map(value => new Option(value, value)));
+    graphics.value = this.graphics;
+    graphics.onchange = () => {
+      this.graphics = graphics.value as Graphics;
+      try { localStorage.setItem(GRAPHICS_KEY, this.graphics); } catch { /* storage unavailable */ }
+      void this.rebuild();
+    };
     const stage = h('div', { id: 'render-stage', class: 'render-stage', role: 'region', 'aria-label': 'Render' },
       h('div', { class: 'render-canvas' }),
       h('div', { class: 'render-floors float pill', role: 'group', 'aria-label': 'Render floors' }),
@@ -167,6 +197,7 @@ export class RenderMode {
         h('div', { class: 'seg render-source', role: 'group', 'aria-label': 'State source' }, sim, live),
         h('p', { class: 'render-live-why muted', hidden: '' }, ''),
         h('p', { class: 'render-info muted' }, ''),
+        h('label', { class: 'r' }, 'Graphics', graphics),
         h('div', { class: 'render-controls' })),
       h('div', { class: 'render-msg', role: 'status' }, 'Building the draft…'));
     // keys typed in Render stay in Render
@@ -197,7 +228,7 @@ export class RenderMode {
   async rebuild(): Promise<void> {
     const { ed } = this.host;
     if (!this.active || !ed.doc) return;
-    if (ed.doc.toString() === this.shownText) return;
+    if (ed.doc.toString() === this.shownText && this.graphics === this.shownGraphics) return;
     if (this.building) { this.again = true; return; }
     this.building = true;
     const session = this.session;
@@ -205,6 +236,12 @@ export class RenderMode {
       for (;;) {
         this.again = false;
         const text: string = ed.doc!.toString(), rev: number = ed.revision;
+        if (this.shownPair && text === this.shownText) {
+          this.message('Applying graphics settings…');
+          await this.show(this.shownPair, this.shownPair.buildId, text);
+          if (session !== this.session || (!this.again && ed.doc?.toString() === text)) return;
+          continue;
+        }
         let house;
         try { house = ed.doc!.house({ dir: '.' }); }
         catch (e) {
@@ -239,7 +276,13 @@ export class RenderMode {
   private async show(pair: Pair, expect: string, text: string): Promise<void> {
     const session = this.session;
     const old = this.viewer;
-    if (old) { this.camera = old.getCamera(); old.dispose(); }
+    if (old) {
+      this.camera = old.getCamera();
+      const floor = this.camera.floor;
+      if (floor === 'outdoor' || floor === 'all' || Object.hasOwn(pair.twin.floors, floor)) this.floor = floor;
+      else this.floor = 'all';
+      old.dispose();
+    }
     this.viewer = null;
     if (this.url) URL.revokeObjectURL(this.url);
     this.url = URL.createObjectURL(new Blob([pair.glb as BlobPart], { type: 'model/gltf-binary' }));
@@ -263,7 +306,9 @@ export class RenderMode {
     const live = this.source === 'live' ? this.live : null;
     const canvas = this.q('.render-canvas');
     canvas.replaceChildren();
+    const graphics = this.graphics;
     const v = viewerModule().mount(canvas, {
+      ...GRAPHICS[graphics],
       model: { glbUrl: this.url, twin: pair.twin, buildId: expect },
       states: live ? live.states : sim, actions: live?.controlOn ? live.adapter : undefined,
       strict: true, place, now: () => (this.source === 'live' ? new Date() : sim.now()),
@@ -284,6 +329,8 @@ export class RenderMode {
     this.shown = expect;
     this.history.push(expect);
     this.shownText = text;
+    this.shownGraphics = graphics;
+    this.shownPair = pair;
     this.message(null);
     this.buildInfo = `Draft build ${expect} · ${Math.round(pair.ms)} ms${this.kind === 'stub' ? ' · preview renderer' : ''}`;
     this.drawSource();
@@ -370,7 +417,7 @@ export class RenderMode {
   private floors(floors: Record<string, { name?: string }>, v: HouseViewer): void {
     const el = this.q('.render-floors');
     el.replaceChildren();
-    if (!(this.floor in floors)) this.floor = 'all';
+    if (this.floor !== 'outdoor' && !(this.floor in floors)) this.floor = 'all';
     for (const k of ['all', ...Object.keys(floors)]) {
       const b = h('button', { type: 'button', 'data-floor': k, class: k === this.floor ? 'on' : '' }, k === 'all' ? 'All floors' : floors[k]?.name || k);
       b.onclick = () => {

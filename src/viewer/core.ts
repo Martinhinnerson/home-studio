@@ -1118,7 +1118,7 @@ export class HouseCore {
 
   // ---------------------------------------------------------------- start
   async _start() {
-    const pref = this._config.poster ? {} : gfxPrefs();
+    const pref = this._config.poster || this._config.explicitGraphics ? {} : gfxPrefs();
     const q = ['auto', 'high', 'low'].includes(pref.quality) ? pref.quality : this._config.quality;
     this._low = q === 'low' || (q === 'auto' && autoQuality() === 'low');
     this._auto = q === 'auto';

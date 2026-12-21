@@ -94,7 +94,7 @@ export function bareConfig(opts: MountOptions): Obj {
   const f = opts.features ?? {}, d = f.decorations ?? {};
   return {
     model: opts.model?.glbUrl, twin: opts.model?.twinUrl,
-    quality: opts.quality ?? 'auto', persons: [], weather: f.weather === false ? false : 'auto', battery_threshold: 15,
+    quality: opts.quality ?? 'auto', explicitGraphics: opts.quality !== undefined, persons: [], weather: f.weather === false ? false : 'auto', battery_threshold: 15,
     floor: opts.camera?.floor, info: false, compass: false, language: opts.language,
     ...(f.seasons === false && { seasons: false }),
     ...(f.surroundings === false && { surroundings: false }),
