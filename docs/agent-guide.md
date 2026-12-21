@@ -1,0 +1,128 @@
+# Agent guide: editing a house
+
+Short loop: **inspect → query → plan → preview → write → verify**. Every output below is real, taken from a copy of
+`small-villa` (`cp ../ha-house3d/examples/small-villa/house.yaml v.yaml`) and trimmed with `…`.
+Run `bun src/cli/main.ts <command> --help` for details. Never edit the owner's house; work on a copy unless told otherwise.
+Outputs are JSON (inspect, edit, preview) or compact text (query). Metres and degrees.
+The house is 24.8 KB; the whole loop below costs about 2 KB of output.
+
+```
+hs() { bun src/cli/main.ts "$@"; }
+```
+
+## 1. Inspect
+Start with the summary, never the file. It also gives the **revision** you need for every write.
+
+```
+$ hs inspect v.yaml
+{"version":1,"revision":"Y6AWmSxo…","units":"m","result":{"floors":[{"id":"ground","z":0,"bounds":[-0.15,-0.15,10.15,8.15],"walls":8,"rooms":5,"furniture":43,"devices":5,"lamps":10},{"id":"upper",…}],"outdoor":98,"warnings":0}}
+$ hs inspect v.yaml --kind room --fields id,name,bounds
+… {"id":"living","name":"Living room","bounds":[0,0,6,4.6]},{"id":"kitchen",…
+$ hs inspect v.yaml --id ground:sofa:sofa --fields ref,bounds,approx
+… {"ref":{"kind":"item","id":"ground:sofa:sofa","revision":"Y6AWmSxo…"},"bounds":[1.2,0.195,3.6,1.145],"approx":true}
+```
+
+Filters: `--floor`, `--kind`, `--id`, `--bounds`, `--limit` (+ `--cursor`). Ids written `floor:type:name` or `floor.walls[i]`
+are derived from the current revision, so edits that use them need `--expect`. Explicit ids in the file (like `cabinet`) don't.
+
+## 2. Query
+Questions about space, answered in a few lines. Contact is not a collision; `~flag` marks nominal sizes.
+
+```
+$ hs query v.yaml contents living          # what is in a room
+ground/living "Living room" 27.6 m² [0,0,6,4.6]
+  ground:sofa:sofa furniture sofa @2.4,0.67 2.4x0.95x0.8 ~height-nominal
+  …
+$ hs query v.yaml near ground:sofa:sofa --radius 1 --limit 3
+ground ground:sofa:sofa @2.4,0.67 in living r=1 m ~height-nominal
+  wall ground.walls[0] left 0.04 m
+  item ground:box:cushion-1 box 0 m
+  …  +0 walls, +6 items beyond --limit
+$ hs query v.yaml clearance ground:sofa:sofa
+  COLLISION ground:radiator:radiator depth 0.1 m area 0.1 m² vert 0.6 m ~height-nominal,size-nominal
+  gap ground:rug:rug 0.06 m
+  …
+$ hs query v.yaml violations --floor ground --limit 3
+ground: 4 overlap, 1 blocked door, 0 outside rooms, 5 in wall, 0 wall issue (13 stacked, …)
+  overlap ground:sofa:sofa x ground:radiator:radiator depth 0.1 m …
+```
+
+`violations` exits 0 even when it finds problems: read the counts. Exit 4 means nothing matched.
+The villa has pre-existing violations; compare counts before and after instead of expecting zero.
+
+## 3. Plan, then preview
+A batch is a JSON array on stdin. Without `--write` it is a dry run. `--preview OUT.png` also draws BEFORE | AFTER side by
+side (plan view, no Chrome; OUT must not exist). Look at the image only when the numbers are not enough.
+
+```
+$ cat b1.json
+[{"op":"move","id":"ground:sofa:sofa","at":[2.4,1.2]},
+ {"op":"move","id":"ground:box:cushion-1","at":[1.55,1.03]},
+ {"op":"move","id":"ground:box:cushion-2","at":[3.25,1.03]}]
+$ hs edit v.yaml --expect Y6AWmSxo… --preview p1.png < b1.json
+{"version":1,"revision":"Y6AWmSxo…","dryRun":true,"units":"m","changes":[{"id":"ground:sofa:sofa","fields":{"at":[2.4,1.2]}},…],"warnings":[],"preview":{"file":"p1.png","view":"plan","floor":"ground","changedIds":[…],"bytes":46063,"width":1226,"height":526,…}}
+```
+
+Without `--expect` a derived id fails: `{"error":{"code":"invalid_input","index":0,"target":"ground:sofa:sofa","message":"derived ID requires --expect from inspect"}}` (exit 2).
+A bad batch changes nothing; `index` is the failing operation. Use `--view 3d` for a Chrome render.
+
+## 4. Apply
+Same batch, same revision, plus `--write`. The reply carries the **new** revision.
+
+```
+$ hs edit v.yaml --write --expect Y6AWmSxo… < b1.json
+{"version":1,"revision":"hhabb3gw…","dryRun":false,"units":"m","changes":[…],"warnings":[]}
+```
+
+## 5. Verify
+```
+$ hs query v.yaml violations --floor ground --limit 3
+ground: 3 overlap, 1 blocked door, 0 outside rooms, 5 in wall, …    # was 4 overlap: the sofa/radiator overlap is gone
+$ hs preview v.yaml --view plan --out after.png --floor ground --focus ground:sofa:sofa
+{"file":"after.png","bytes":14390,"width":632,"height":632,"pxPerMetre":105.41,"floor":"ground","view":"plan",…}
+$ hs check v.yaml --strict       # before handing over; exit 0 = ok
+```
+
+`preview` (no `--view`) is iso and needs Chrome; add `--fast` for a quicker 720 px image. `--focus <room key>` works only with `--view plan`.
+
+## 6. Stale revision (exit 3)
+Someone (or you, earlier) wrote since your inspect. Nothing was changed. Re-inspect, re-check that your plan still makes sense, retry.
+
+```
+$ hs edit v.yaml --write --expect Y6AWmSxo… < b1.json; echo rc=$?
+{"version":1,"error":{"code":"stale_revision","message":"source changed. Inspect again before retrying"}}
+rc=3
+$ hs inspect v.yaml | head -c 80       # take "revision" from here
+$ hs edit v.yaml --write --expect hhabb3gw… < b1.json
+```
+
+Never invent or reuse a revision; derived ids and wall/opening indexes may have shifted.
+
+## Typical batches
+Within one batch, `"as":"name"` binds a target and `@name` (`@name.N` for chain walls) refers to it later; indexes refer to
+the state after earlier operations.
+
+**Wall chain + door + room by click** (a 3×3 m shed east of the villa, one batch, dry run first):
+```
+[{"op":"wall.add","floor":"ground","points":[[11,0],[14,0],[14,3],[11,3]],"closed":true,"thickness":"20 cm","as":"shed"},
+ {"op":"opening.add","wall":"@shed.0","kind":"door","width":0.9,"centre":1.5},
+ {"op":"room.add","floor":"ground","name":"Shed","from_click":[12.5,1.5]}]
+$ hs edit v.yaml --expect hhabb3gw… --preview p2.png < b2.json
+… "changes":[{"op":"wall.add","id":"ground.walls[8]","from":[11,0],"to":[14,0],"length":3,"joins":["ground.walls[11]","ground.walls[9]"]},…,
+  {"op":"opening.add","id":"ground.walls[8].openings[0]","offset":1.05,"width":0.9,"spans":{…}},{"op":"room.add","id":"shed","floor":"ground","area":9}], …
+$ hs query v.yaml contents shed          # after --write
+ground/shed "Shed" 9 m² [11,0,14,3]
+  ground.walls[8].openings[0] door off 1.05 w 0.9
+```
+`from_click` fails when the walls leak: `no room at [20, 20]: the point is outside every closed ring of walls` (exit 2).
+Closing the ring first matters; the error names the click point.
+
+**Add a door to an existing wall:** find the wall with `inspect --kind wall --floor ground --fields id,bounds`, then
+`{"op":"opening.add","wall":"ground.walls[2]","kind":"door","width":0.9,"from_start":2}` (use `from_end` to measure from the other end).
+Change it later with `opening.move`, `opening.set` (width, `flip`) or `opening.delete`.
+
+**Move / turn furniture:** `{"op":"move","id":"…","at":[x,y]}`, `{"op":"turn","id":"…","deg":90}` (counter-clockwise).
+Things standing on it (cushions, books) don't follow; move them in the same batch. Check `query clearance <id>` before and after.
+
+**Don't:** read or rewrite the YAML by hand (comments, HA bindings and ids are preserved by `edit`); drop an HA binding
+without `"drop_refs":true` and the owner's say-so; write to a house you were not given.

@@ -19,6 +19,7 @@ On automatic compaction, recover from the last checkpoint and any local snapshot
 - Bun and TypeScript. Run `bun run dev` for the local editor. Try /?example=small-villa&view=plan. Examples come from sibling ha-house3d/examples or HOME_STUDIO_EXAMPLES. Use test/fixtures/editor/house.yaml for standalone checks.
 - Run relevant `bun test test/<file>.test.ts`, `bun run typecheck`, then `bun test`. For UI changes run `bun run test:browser` with installed Chrome or CHROME_PATH. Separate any environmental failure from product bugs.
 - Prefer compact `bun src/cli/main.ts inspect <file>`, then --fields or --id. Use `preview <file> --fast --out <new.png>` for visual checks. Use edit --help and dry runs before writes. Do not change the owner's house or publish to HA without authorization.
+- Editing a house as an agent: follow docs/agent-guide.md (inspect, query, edit --preview, --write --expect, verify).
 - Preserve YAML comments, identities, units, HA bindings and export compatibility. No house-specific constants. Protect edits before adding features. Keep request-specific changes isolated.
 
 ## Task list
