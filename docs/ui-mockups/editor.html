@@ -1,0 +1,354 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>home-studio · menu mockup</title>
+<!-- Static mockup for docs/ui-menus.md. Real variables and base controls from the app: -->
+<link rel="stylesheet" href="../../src/app/style.css">
+<link rel="stylesheet" href="./mockup.css">
+<!-- States: editor.html?s=wall | item | library | show | help | empty | plan-walls -->
+</head>
+<body>
+<svg width="0" height="0" style="position:absolute">
+  <symbol id="i-select" viewBox="0 0 24 24"><path d="M5 3l14 8-6 2-3 6z"/></symbol>
+  <symbol id="i-move" viewBox="0 0 24 24"><path d="M12 3v18M3 12h18M12 3l-3 3M12 3l3 3M12 21l-3-3M12 21l3-3M3 12l3-3M3 12l3 3M21 12l-3-3M21 12l-3 3"/></symbol>
+  <symbol id="i-wall" viewBox="0 0 24 24"><path d="M3 6h18v12H3zM3 12h18M9 6v6M15 12v6"/></symbol>
+  <symbol id="i-door" viewBox="0 0 24 24"><path d="M4 20h16M6 20V5h9v15M15 5l4 2v13"/><circle cx="12.5" cy="13" r=".6"/></symbol>
+  <symbol id="i-room" viewBox="0 0 24 24"><path d="M4 4h16v16H4z" stroke-dasharray="3 2"/><path d="M8 15l3-4 2 2 3-4"/></symbol>
+  <symbol id="i-sofa" viewBox="0 0 24 24"><path d="M4 11V8a2 2 0 012-2h12a2 2 0 012 2v3M3 11h4v4h10v-4h4v6H3zM5 17v2M19 17v2"/></symbol>
+  <symbol id="i-paint" viewBox="0 0 24 24"><path d="M4 5h13v5H4zM17 7h3v5h-8v3M11 15h2v6h-2z"/></symbol>
+  <symbol id="i-ruler" viewBox="0 0 24 24"><path d="M3 16L16 3l5 5L8 21zM7 12l2 2M10 9l2 2M13 6l2 2"/></symbol>
+  <symbol id="i-undo" viewBox="0 0 24 24"><path d="M9 7L4 12l5 5M4 12h11a5 5 0 010 10h-2"/></symbol>
+  <symbol id="i-redo" viewBox="0 0 24 24"><path d="M15 7l5 5-5 5M20 12H9a5 5 0 000 10h2"/></symbol>
+  <symbol id="i-down" viewBox="0 0 24 24"><path d="M7 10l5 5 5-5"/></symbol>
+  <symbol id="i-cube" viewBox="0 0 24 24"><path d="M12 3l8 4.5v9L12 21l-8-4.5v-9zM12 12l8-4.5M12 12v9M12 12L4 7.5"/></symbol>
+  <symbol id="i-plan" viewBox="0 0 24 24"><path d="M3 4h18v16H3zM3 12h8V4M11 20v-4h10"/></symbol>
+  <symbol id="i-house" viewBox="0 0 24 24"><path d="M3 11l9-7 9 7M5 10v10h14V10M10 20v-6h4v6"/></symbol>
+  <symbol id="i-eye" viewBox="0 0 24 24"><path d="M2 12s4-7 10-7 10 7 10 7-4 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></symbol>
+  <symbol id="i-walls-whole" viewBox="0 0 24 24"><path d="M3 20V8l9-5 9 5v12zM3 13h18"/></symbol>
+  <symbol id="i-site" viewBox="0 0 24 24"><path d="M3 18l6-9 4 6 3-4 5 7zM15 6.5a1.5 1.5 0 11.01 0"/></symbol>
+  <symbol id="i-fit" viewBox="0 0 24 24"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/></symbol>
+  <symbol id="i-plus" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></symbol>
+  <symbol id="i-minus" viewBox="0 0 24 24"><path d="M5 12h14"/></symbol>
+  <symbol id="i-search" viewBox="0 0 24 24"><circle cx="11" cy="11" r="6"/><path d="M20 20l-4.5-4.5"/></symbol>
+  <symbol id="i-list" viewBox="0 0 24 24"><path d="M9 6h11M9 12h11M9 18h11M4 6h.01M4 12h.01M4 18h.01"/></symbol>
+  <symbol id="i-help" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M9.5 9.5a2.5 2.5 0 114 2c-1 .7-1.5 1.2-1.5 2.5M12 17h.01"/></symbol>
+  <symbol id="i-file" viewBox="0 0 24 24"><path d="M4 7a2 2 0 012-2h4l2 2h6a2 2 0 012 2v8a2 2 0 01-2 2H6a2 2 0 01-2-2z"/></symbol>
+  <symbol id="i-trash" viewBox="0 0 24 24"><path d="M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3"/></symbol>
+  <symbol id="i-turn" viewBox="0 0 24 24"><path d="M20 12a8 8 0 11-3-6.2M20 4v5h-5"/></symbol>
+  <symbol id="i-layers" viewBox="0 0 24 24"><path d="M12 3l9 5-9 5-9-5zM3 13l9 5 9-5"/></symbol>
+</svg>
+
+<header id="m-top">
+  <span class="brand"><span class="logo">hs</span><span class="hide-n">home-studio</span></span>
+  <button class="ghost icon-btn" id="m-filebtn"><svg class="i"><use href="#i-file"/></svg>File<svg class="i" style="width:14px"><use href="#i-down"/></svg></button>
+  <span class="house">Bungalow <span class="dot" title="Unsaved changes"></span><small class="hide-n">example · unsaved</small></span>
+  <button class="primary hide-n">Save</button>
+  <span class="sep"></span>
+  <button class="ghost icon-btn" title="Undo (Ctrl+Z)"><svg class="i"><use href="#i-undo"/></svg></button>
+  <button class="ghost icon-btn" title="Redo (Ctrl+Shift+Z)" disabled><svg class="i"><use href="#i-redo"/></svg></button>
+  <span class="spacer"></span>
+  <button class="ghost icon-btn" title="Tasks: add a task, issue or idea (dev server)"><svg class="i"><use href="#i-list"/></svg><span class="hide-n">Tasks</span><span class="badge">9</span></button>
+  <button class="ghost icon-btn" title="Keyboard shortcuts and help (?)"><svg class="i"><use href="#i-help"/></svg></button>
+</header>
+
+<div class="menu" id="m-filemenu" hidden style="top:40px;left:96px">
+  <div class="item"><svg class="i"><use href="#i-plus"/></svg>New house</div>
+  <div class="item">Open file…<kbd>Ctrl O</kbd></div>
+  <div class="item">Open house folder…</div>
+  <div class="item hl">Examples<span class="muted" style="margin-left:auto">▸</span></div>
+  <hr>
+  <div class="item">Save<kbd>Ctrl S</kbd></div>
+  <div class="item">Save as / download…<kbd>Ctrl ⇧ S</kbd></div>
+  <hr>
+  <div class="head">Unsaved drafts</div>
+  <div class="item muted">Small villa · yesterday 21:40</div>
+</div>
+<div class="menu" id="m-exmenu" hidden style="top:155px;left:350px;min-width:180px">
+  <div class="item">Bungalow</div><div class="item">Small villa</div><div class="item">Workshop</div>
+</div>
+
+<main id="m-main">
+  <nav id="m-rail" aria-label="Tools">
+    <button data-t="select" class="on"><svg class="i"><use href="#i-select"/></svg>Select<span class="k">V</span></button>
+    <button data-t="move"><svg class="i"><use href="#i-move"/></svg>Move<span class="k">M</span></button>
+    <span class="rule"></span>
+    <button data-t="walls"><svg class="i"><use href="#i-wall"/></svg>Walls<span class="k">L</span></button>
+    <button data-t="openings"><svg class="i"><use href="#i-door"/></svg>Doors &amp; windows<span class="k">O</span></button>
+    <button data-t="rooms"><svg class="i"><use href="#i-room"/></svg>Rooms<span class="k">G</span></button>
+    <button data-t="furniture"><svg class="i"><use href="#i-sofa"/></svg>Furniture<span class="k">I</span></button>
+    <span class="rule"></span>
+    <button data-t="paint"><svg class="i"><use href="#i-paint"/></svg>Paint<span class="k">P</span></button>
+    <button data-t="measure"><svg class="i"><use href="#i-ruler"/></svg>Measure<span class="k">T</span></button>
+  </nav>
+
+  <div id="m-col">
+    <div id="m-ctx">
+      <!-- the active tool's options: one fixed-height row, never wraps the top bar -->
+      <span class="tool" data-ctx="select"><svg class="i"><use href="#i-select"/></svg>Select</span>
+      <span data-ctx="select" class="muted">Wall · Living room south</span>
+      <span class="tool" data-ctx="walls" hidden><svg class="i"><use href="#i-wall"/></svg>Walls</span>
+      <span data-ctx="walls" hidden class="seg"><button class="on">Inner</button><button>Outer</button></span>
+      <label data-ctx="walls" hidden>Thickness <span class="unit"><input value="0.12"><i>m</i></span></label>
+      <span class="tool" data-ctx="furniture" hidden><svg class="i"><use href="#i-sofa"/></svg>Place: Sofa</span>
+      <button data-ctx="furniture" hidden class="icon-btn"><svg class="i"><use href="#i-turn"/></svg>Turn <kbd>R</kbd></button>
+      <label data-ctx="furniture" hidden>Above floor <span class="unit"><input value="0"><i>m</i></span></label>
+      <label data-ctx="furniture" hidden><input type="checkbox"> Keep placing</label>
+      <span class="hint" data-ctx="select">Click to select · drag to orbit · Space or right-drag pans · WASD / arrows move the view</span>
+      <span class="hint" data-ctx="walls" hidden>Click points to draw · Enter or double-click ends · Shift: no snap</span>
+      <span class="hint" data-ctx="furniture" hidden>Click to place · R turns · Shift: no snap · Esc cancels</span>
+    </div>
+
+    <section id="m-vp" class="v3d">
+      <div class="pill" id="m-floors" aria-label="Floors">
+        <span class="lbl">Floor</span>
+        <button class="on" title="Floor up · down: PageUp · PageDown">Ground floor</button>
+        <button>Basement</button>
+      </div>
+      <div class="pill" id="m-views" aria-label="View">
+        <button data-v="3d" class="on"><svg class="i"><use href="#i-cube"/></svg><span class="tlabel">3D</span></button>
+        <button data-v="plan"><svg class="i"><use href="#i-plan"/></svg><span class="tlabel">Plan</span></button>
+        <button data-v="outside"><svg class="i"><use href="#i-house"/></svg><span class="tlabel">Outside</span></button>
+      </div>
+      <div class="pill" id="m-show" aria-label="Show">
+        <button class="tog" data-only="3d" title="Whole walls (H)"><svg class="i"><use href="#i-walls-whole"/></svg><span class="tlabel">Whole walls</span></button>
+        <button class="tog" data-only="3d" title="Site and floors below (C)"><svg class="i"><use href="#i-site"/></svg><span class="tlabel">Surroundings</span></button>
+        <button class="tog on" data-only="plan" hidden title="Drawing or rendered plan"><svg class="i"><use href="#i-plan"/></svg><span class="tlabel">Drawing</span></button>
+        <button id="m-showbtn" title="What to show"><svg class="i"><use href="#i-eye"/></svg><span class="tlabel">Show</span><svg class="i" style="width:14px"><use href="#i-down"/></svg></button>
+      </div>
+      <div class="pop" id="m-showmenu" hidden>
+        <h5>Plan layers</h5>
+        <table>
+          <tr><th>Layer</th><th>Shown</th><th title="Clicks pick this layer first">Click picks first</th></tr>
+          <tr><td>Walls</td><td><input type="checkbox" checked></td><td><input type="radio" name="p"></td></tr>
+          <tr><td>Doors &amp; windows</td><td><input type="checkbox" checked></td><td><input type="radio" name="p"></td></tr>
+          <tr><td>Rooms</td><td><input type="checkbox" checked></td><td><input type="radio" name="p"></td></tr>
+          <tr><td>Furniture</td><td><input type="checkbox" checked></td><td><input type="radio" name="p"></td></tr>
+          <tr><td>Stairs</td><td><input type="checkbox" checked></td><td><input type="radio" name="p"></td></tr>
+          <tr><td class="muted">The active tool's layer</td><td></td><td><input type="radio" name="p" checked></td></tr>
+        </table>
+        <h5>Labels</h5>
+        <div class="r"><input type="checkbox" checked> Room names and areas</div>
+        <div class="r"><input type="checkbox" checked> Dimensions of the selection</div>
+        <h5>Grid</h5>
+        <div class="r"><input type="checkbox" checked> Show the grid <span class="muted">(spacing follows the zoom)</span></div>
+      </div>
+      <div class="pill" id="m-nav">
+        <button title="Zoom out (−)"><svg class="i"><use href="#i-minus"/></svg></button>
+        <button title="Zoom in (+)"><svg class="i"><use href="#i-plus"/></svg></button>
+        <button title="Fit the house (F)"><svg class="i"><use href="#i-fit"/></svg></button>
+      </div>
+      <div id="m-scale" hidden><span>1 m</span><div class="bar"></div></div>
+
+      <div class="pop" id="m-preview" hidden>
+        <img src="../../library/kenney/thumbs/loungeSofa.webp" alt="">
+        <h4>Sofa</h4>
+        <dl><dt>Size</dt><dd>2.20 × 0.90 × 0.85 m</dd><dt>Category</dt><dd>Living</dd><dt>Model</dt><dd>Kit (simple shape)</dd></dl>
+        <div class="muted" style="font-size:12px">Click, then click in the view to place it. Or drag it onto the plan.</div>
+      </div>
+
+      <div id="m-start" hidden>
+        <div class="card2">
+          <h2 style="margin:0 0 4px">Start a house</h2>
+          <div class="muted">Open the house file and its folder, or try an example.</div>
+          <div class="acts2">
+            <button class="primary"><svg class="i"><use href="#i-plus"/></svg>New house</button>
+            <button><svg class="i"><use href="#i-file"/></svg>Open file…</button>
+            <button><svg class="i"><use href="#i-file"/></svg>Open folder…</button>
+          </div>
+          <h4 style="margin:12px 0 6px" class="muted">Examples</h4>
+          <div class="ex"><button>Bungalow</button><button>Small villa</button><button>Workshop</button></div>
+          <h4 style="margin:14px 0 6px" class="muted">Unsaved drafts</h4>
+          <div class="ex" style="grid-template-columns:1fr auto auto"><span>Small villa · yesterday 21:40</span><button>Restore</button><button>Discard</button></div>
+        </div>
+      </div>
+    </section>
+  </div>
+
+  <aside id="m-panel">
+    <div id="m-tabs">
+      <button data-tab="props" class="on">Properties</button>
+      <button data-tab="lib">Furniture</button>
+      <button data-tab="house">House</button>
+    </div>
+
+    <div class="pbody" data-pane="wall">
+      <div class="ihead"><span class="ic"><svg class="i"><use href="#i-wall"/></svg></span>
+        <div><h3>Outer wall</h3><div class="sub">Ground floor · south side</div></div></div>
+      <div class="sec"><h4>Size</h4>
+        <div class="f"><span>Length</span><span class="unit"><input value="10.00"><i>m</i></span></div>
+        <div class="f"><span>Thickness</span><span class="unit"><input value="0.30"><i>m</i></span></div>
+        <div class="f"><span>Height</span><span class="unit"><input value="2.50" placeholder="floor"><i>m</i></span></div>
+        <div class="f"><span>Kind</span><span class="seg"><button>Inner</button><button class="on">Outer</button></span></div>
+      </div>
+      <div class="sec"><h4>Position</h4>
+        <div class="f"><span>Start</span><span class="vals"><span class="unit"><input value="0"><i>x</i></span><span class="unit"><input value="0"><i>y</i></span></span></div>
+        <div class="f"><span>End</span><span class="vals"><span class="unit"><input value="10"><i>x</i></span><span class="unit"><input value="0"><i>y</i></span></span></div>
+      </div>
+      <div class="sec"><h4>Finish <span class="muted" style="text-transform:none">inside · outside</span></h4>
+        <div class="f"><span>Inside</span><span class="vals"><span class="sw" style="background:#efe9df"></span><input value="plaster" size="10"></span></div>
+        <div class="f"><span>Outside</span><span class="vals"><span class="sw" style="background:#e3dccd"></span><input value="render" size="10"></span></div>
+      </div>
+      <div class="sec oplist"><h4>Doors &amp; windows · 3 <button class="icon-btn ghost" style="padding:2px"><svg class="i"><use href="#i-plus"/></svg></button></h4>
+        <button><span>Window</span><span class="muted">at 1.20 m · 1.40 m wide</span></button>
+        <button><span>Terrace door</span><span class="muted">at 5.50 m · 0.90 m</span></button>
+        <button><span>Window</span><span class="muted">at 6.90 m · 1.40 m</span></button>
+      </div>
+      <details class="adv"><summary>Advanced · file keys</summary><div class="muted" style="font-size:12px">floors › ground › walls › 0 · raw keys and “add a key” live here.</div></details>
+      <div class="acts"><button class="icon-btn danger"><svg class="i"><use href="#i-trash"/></svg>Delete wall <kbd>Del</kbd></button></div>
+    </div>
+
+    <div class="pbody" data-pane="item" hidden>
+      <div class="ihead"><span class="ic"><svg class="i"><use href="#i-sofa"/></svg></span>
+        <div><h3>Sofa</h3><div class="sub">Living room · Ground floor</div></div></div>
+      <div class="sec"><h4>Size</h4>
+        <div class="f"><span>W × D</span><span class="vals"><span class="unit"><input value="2.20"><i>m</i></span><span class="unit"><input value="0.90"><i>m</i></span></span></div>
+        <div class="f"><span>Height</span><span class="unit"><input value="0.85"><i>m</i></span></div>
+      </div>
+      <div class="sec"><h4>Position</h4>
+        <div class="f"><span>At</span><span class="vals"><span class="unit"><input value="3.20"><i>x</i></span><span class="unit"><input value="4.90"><i>y</i></span></span></div>
+        <div class="f"><span>Turned</span><span class="vals"><span class="unit"><input value="180"><i>°</i></span><button class="icon-btn" title="Turn 90° (R)"><svg class="i"><use href="#i-turn"/></svg></button></span></div>
+        <div class="f"><span>Above floor</span><span class="unit"><input value="0"><i>m</i></span></div>
+      </div>
+      <div class="sec"><h4>Look</h4>
+        <div class="f"><span>Material</span><span class="vals"><span class="sw" style="background:#5f7f6c"></span><input value="fabric" size="10"></span></div>
+      </div>
+      <div class="sec"><h4>Home Assistant</h4>
+        <div class="f"><span>Entity</span><input placeholder="none"></div>
+      </div>
+      <details class="adv"><summary>Advanced · file keys</summary></details>
+      <div class="acts"><button>Duplicate</button><button class="icon-btn danger"><svg class="i"><use href="#i-trash"/></svg>Delete <kbd>Del</kbd></button></div>
+    </div>
+
+    <div class="pbody" data-pane="lib" hidden>
+      <div class="search"><svg class="i"><use href="#i-search"/></svg><input type="search" placeholder="Search furniture, e.g. sofa, 2 m, kitchen"></div>
+      <div class="chips cats"><button class="on">All</button><button>Living</button><button>Dining</button><button>Bedroom</button><button>Kitchen</button><button>Bathroom</button><button>Office</button><button>Basics</button></div>
+      <div class="lib-h"><h4>Recently placed</h4></div>
+      <div class="grid">
+        <button class="card"><img src="../../library/kenney/thumbs/chair.webp" alt=""><b>Chair</b><small>0.44 × 0.46 m</small></button>
+        <button class="card"><img src="../../library/kenney/thumbs/lampRoundFloor.webp" alt=""><b>Floor lamp</b><small>0.30 × 0.30 m</small></button>
+        <button class="card"><img src="../../library/kenney/thumbs/rugRectangle.webp" alt=""><b>Rug</b><small>2 × 1.4 m</small></button>
+      </div>
+      <div class="lib-h"><h4>Living · 9</h4><span class="muted" style="font-size:12px">W × D</span></div>
+      <div class="grid">
+        <button class="card hl"><img src="../../library/kenney/thumbs/loungeSofa.webp" alt=""><b>Sofa</b><small>2.2 × 0.9 m</small></button>
+        <button class="card"><img src="../../library/kenney/thumbs/loungeChair.webp" alt=""><b>Armchair</b><small>0.85 × 0.85 m</small></button>
+        <button class="card"><img src="../../library/kenney/thumbs/rugRectangle.webp" alt=""><b>Rug</b><small>2 × 1.4 m</small></button>
+        <button class="card"><img src="../../library/kenney/thumbs/cabinetTelevisionDoors.webp" alt=""><b>Sideboard</b><small>1.6 × 0.45 m</small></button>
+        <button class="card"><img src="../../library/kenney/thumbs/bookcaseOpen.webp" alt=""><b>Bookcase</b><small>0.9 × 0.35 m</small></button>
+        <button class="card"><span class="noimg">no picture</span><b>Piano</b><small>1.4 × 0.4 m</small></button>
+        <button class="card"><img src="../../library/kenney/thumbs/pottedPlant.webp" alt=""><b>Plant</b><small>0.38 × 0.38 m</small></button>
+        <button class="card"><img src="../../library/kenney/thumbs/televisionModern.webp" alt=""><b>TV</b><small>1.2 × 0.06 m</small></button>
+        <button class="card"><img src="../../library/kenney/thumbs/speaker.webp" alt=""><b>Speaker</b><small>0.12 × 0.12 m</small></button>
+      </div>
+      <div class="lib-h"><h4>Dining · 3</h4></div>
+      <div class="grid">
+        <button class="card"><img src="../../library/kenney/thumbs/table.webp" alt=""><b>Table</b><small>1.6 × 0.9 m</small></button>
+        <button class="card"><img src="../../library/kenney/thumbs/tableRound.webp" alt=""><b>Round table</b><small>1.1 × 1.1 m</small></button>
+        <button class="card"><img src="../../library/kenney/thumbs/chair.webp" alt=""><b>Chair</b><small>0.44 × 0.46 m</small></button>
+      </div>
+    </div>
+
+    <div class="pbody" data-pane="house" hidden>
+      <div class="ihead"><span class="ic"><svg class="i"><use href="#i-house"/></svg></span><div><h3>Bungalow</h3><div class="sub">Ground floor · 6 rooms · 106 m²</div></div></div>
+    </div>
+  </aside>
+</main>
+
+<footer id="m-status">
+  <span>x 7.119 · y 5.362 m</span>
+  <span class="sp"></span>
+  <span class="chip"><input type="checkbox" checked> Grid 50 cm</span>
+  <span class="chip">Snap <select><option>5 cm</option></select></span>
+  <span>Bungalow · example</span>
+  <span title="Build time (dev)">build 109 ms</span>
+</footer>
+<nav id="m-bottom" aria-label="Tools">
+  <button class="on"><svg class="i"><use href="#i-select"/></svg>Select</button>
+  <button><svg class="i"><use href="#i-move"/></svg>Move</button>
+  <button><svg class="i"><use href="#i-wall"/></svg>Walls</button>
+  <button><svg class="i"><use href="#i-door"/></svg>Openings</button>
+  <button><svg class="i"><use href="#i-room"/></svg>Rooms</button>
+  <button><svg class="i"><use href="#i-sofa"/></svg>Furniture</button>
+  <button><svg class="i"><use href="#i-paint"/></svg>Paint</button>
+  <button><svg class="i"><use href="#i-ruler"/></svg>Measure</button>
+</nav>
+
+<div id="m-help" hidden>
+  <div class="sheet">
+    <div style="display:flex;justify-content:space-between;align-items:center"><h2 style="margin:0">Keyboard shortcuts</h2><span class="muted">Press <kbd>?</kbd> or <kbd>Esc</kbd> to close</span></div>
+    <div class="cols">
+      <div>
+        <h4>Tools</h4>
+        <div class="k"><span>Select</span><span><kbd>V</kbd></span></div>
+        <div class="k"><span>Move and turn items</span><span><kbd>M</kbd></span></div>
+        <div class="k"><span>Walls</span><span><kbd>L</kbd></span></div>
+        <div class="k"><span>Doors &amp; windows</span><span><kbd>O</kbd></span></div>
+        <div class="k"><span>Rooms</span><span><kbd>G</kbd></span></div>
+        <div class="k"><span>Furniture (opens the library)</span><span><kbd>I</kbd></span></div>
+        <div class="k"><span>Paint · pick a colour</span><span><kbd>P</kbd> · <kbd>Alt</kbd>-click</span></div>
+        <div class="k"><span>Measure</span><span><kbd>T</kbd></span></div>
+        <h4>While drawing</h4>
+        <div class="k"><span>Finish</span><span><kbd>Enter</kbd> · double-click</span></div>
+        <div class="k"><span>Undo the last point</span><span><kbd>Backspace</kbd></span></div>
+        <div class="k"><span>Cancel, then deselect</span><span><kbd>Esc</kbd></span></div>
+        <div class="k"><span>No snapping</span><span>hold <kbd>Shift</kbd></span></div>
+        <div class="k"><span>Not against walls (move)</span><span>hold <kbd>Alt</kbd></span></div>
+      </div>
+      <div>
+        <h4>View</h4>
+        <div class="k"><span>Outside · Plan · 3D</span><span><kbd>1</kbd><kbd>2</kbd><kbd>3</kbd></span></div>
+        <div class="k"><span>Floor up · down</span><span><kbd>PgUp</kbd><kbd>PgDn</kbd></span></div>
+        <div class="k"><span>Whole walls</span><span><kbd>H</kbd></span></div>
+        <div class="k"><span>Surroundings</span><span><kbd>C</kbd></span></div>
+        <div class="k"><span>Fit the house</span><span><kbd>F</kbd></span></div>
+        <h4>Move the camera</h4>
+        <div class="k"><span>Pan</span><span><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> · arrows</span></div>
+        <div class="k"><span>Pan faster</span><span>hold <kbd>Shift</kbd></span></div>
+        <div class="k"><span>Orbit (3D)</span><span><kbd>Q</kbd><kbd>E</kbd> · drag</span></div>
+        <div class="k"><span>Zoom</span><span><kbd>+</kbd><kbd>−</kbd> · wheel</span></div>
+        <div class="k"><span>Pan with the mouse</span><span><kbd>Space</kbd>-drag · right-drag</span></div>
+      </div>
+      <div>
+        <h4>Selection</h4>
+        <div class="k"><span>Delete</span><span><kbd>Del</kbd></span></div>
+        <div class="k"><span>Turn 90° · back</span><span><kbd>R</kbd> · <kbd>Shift R</kbd></span></div>
+        <div class="k"><span>Nudge an item (Move tool)</span><span>arrows</span></div>
+        <div class="k"><span>Deselect</span><span><kbd>Esc</kbd></span></div>
+        <h4>File</h4>
+        <div class="k"><span>Open</span><span><kbd>Ctrl O</kbd></span></div>
+        <div class="k"><span>Save · Save as</span><span><kbd>Ctrl S</kbd> · <kbd>Ctrl ⇧ S</kbd></span></div>
+        <div class="k"><span>Undo · Redo</span><span><kbd>Ctrl Z</kbd> · <kbd>Ctrl ⇧ Z</kbd></span></div>
+        <h4>Help</h4>
+        <div class="k"><span>This sheet</span><span><kbd>?</kbd></span></div>
+        <div class="k"><span>Add a task (dev)</span><span><kbd>N</kbd></span></div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<script>
+// Static mockup states, picked with ?s=...
+const s = new URLSearchParams(location.search).get('s') || 'wall';
+const $ = (q) => document.querySelector(q), $$ = (q) => [...document.querySelectorAll(q)];
+const show = (q, on) => $$(q).forEach(e => e.hidden = !on);
+const pane = (p) => $$('[data-pane]').forEach(e => e.hidden = e.dataset.pane !== p);
+const tab = (t) => $$('#m-tabs button').forEach(b => b.classList.toggle('on', b.dataset.tab === t));
+const tool = (t) => { $$('#m-rail button, #m-bottom button').forEach(b => b.classList.toggle('on', b.dataset.t === t)); $$('[data-ctx]').forEach(e => e.hidden = e.dataset.ctx !== t); };
+const view = (v) => {
+  $$('#m-views button').forEach(b => b.classList.toggle('on', b.dataset.v === v));
+  $('#m-vp').className = v === 'plan' ? 'vplan' : 'v3d';
+  $$('#m-show [data-only]').forEach(b => b.hidden = b.dataset.only !== v);
+  $('#m-scale').hidden = v !== 'plan';
+};
+if (s === 'item') { pane('item'); }
+if (s === 'library') { tab('lib'); pane('lib'); tool('furniture'); view('plan'); $('#m-preview').hidden = false; }
+if (s === 'show') { view('plan'); $('#m-showmenu').hidden = false; $('#m-showbtn').classList.add('on'); }
+if (s === 'plan-walls') { view('plan'); tool('walls'); }
+if (s === 'file') { $('#m-filemenu').hidden = false; $('#m-exmenu').hidden = false; }
+if (s === 'help') { $('#m-help').hidden = false; }
+if (s === 'empty') { $$('#m-top .house, #m-top .primary, #m-ctx > *, #m-status > *').forEach(e => e.hidden = true); $$('#m-rail button').forEach(b => { b.disabled = true; b.classList.remove('on'); }); $('#m-start').hidden = false; $('#m-panel').style.visibility = 'hidden'; $$('#m-views, #m-show, #m-floors, #m-nav').forEach(e => e.hidden = true); }
+</script>
+</body>
+</html>

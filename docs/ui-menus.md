@@ -1,0 +1,234 @@
+# Menus and controls: audit and proposal
+
+Tasks #20 (rework the menus), #19 (pictures in the furniture menu), #22 (view toggles apart from the view switcher), #23 (WASD and arrow keys move the camera), and #21 (where outdoor planning goes).
+Status: proposal only. Nothing in src/ has changed. Written 2026-12-21 from the editor as it ran on that date, including the uncommitted work in index.html and style.css at the time.
+
+Mockups: [docs/ui-mockups/editor.html](ui-mockups/editor.html). It is one static page that uses the app's real `style.css` variables, and you pick a state with `?s=wall|item|library|show|plan-walls|file|help|empty`. Screenshots:
+
+| | |
+|---|---|
+| ![](ui-mockups/mock-1-select-wall.png) Select tool, wall inspector, 3D | ![](ui-mockups/mock-3-furniture-library.png) Furniture library with pictures and hover preview, plan |
+| ![](ui-mockups/mock-4-plan-show-menu.png) The "Show" menu: layers, labels, grid | ![](ui-mockups/mock-5-walls-tool.png) Walls tool: options in the context bar |
+| ![](ui-mockups/mock-2-item-inspector.png) Item inspector | ![](ui-mockups/mock-6-file-menu.png) File menu |
+| ![](ui-mockups/mock-7-shortcuts.png) `?` shortcut sheet | ![](ui-mockups/mock-8-start.png) Start screen |
+| ![](ui-mockups/mock-9-narrow.png) Phone, 390 px | |
+
+## 1. Inventory (today)
+
+**Top toolbar (`#toolbar`), left to right**
+| Control | id / selector | Does |
+|---|---|---|
+| "home-studio" | `.brand` | Shows the name. Does nothing. |
+| Open | `#open` | Opens a house file (Ctrl+O). |
+| Folder | `#open-folder` | Opens the house's folder: the file and its models. |
+| Examples… | `#examples` (select) | Opens an example house. |
+| Save | `#save` | Saves (Ctrl+S). It is always green, even when there is nothing to save. |
+| Save as | `#save-as` | Save as, or download (Ctrl+Shift+S). |
+| Tasks | `#tasks-button` (dev only) | Opens the tasks drawer. |
+| ↶ ↷ | `#undo` `#redo` | Undo and redo (Ctrl+Z, Ctrl+Shift+Z, Ctrl+Y). |
+| Select · Move · Walls · Openings · Rooms · Paint · Measure | `#tools [data-tool]` | The tools: V M W O G P T. |
+| Delete | `#delete` | Deletes the selection (Del or Backspace). |
+| (tool options) | `#tool-options` | Walls: "outer" checkbox and thickness. Openings: kind and width. Rooms: rectangle or outline, and floor material. Place: item name, Rotate, Base, Repeat, Cancel. |
+| Snap | `#grid-step` | The snap grid: off, 1, 5, 10, 25 or 50 cm. |
+
+**Viewport floats (`#viewport .float`)**
+| Control | Where | Does |
+|---|---|---|
+| 3D · Plan · Outside | `#views [data-view]`, top centre | Switches view (3, 2, E). |
+| Context | `#site`, same pill | Shows the site and the floors below. Only in 3D. |
+| Whole walls | `#whole`, same pill | Shows full-height walls (H). Only in 3D. |
+| ⤢ | `#frame`, same pill | Fits the house (F). Shift+F fits the selection, but that is shown nowhere. |
+| Floor buttons | `#floors`, bottom left | Changes floor (PageUp, PageDown). |
+| Drawing | `#drawing`, bottom right, plan only | Switches between the drawn and the rendered plan. |
+| Furniture | `#plan-items` | Shows or hides furniture. The same as the Furniture layer checkbox. |
+| Layers | `#plan-layers` (details), `.layer-menu` | For each layer: shown, and "pick first". |
+| Room labels | `#room-labels` | Shows or hides room name and area tags. |
+| Grid · 50 cm / Grid off | `#grid-visible` | Shows or hides the grid. It is visible in every view, even on the empty start screen. |
+| Unsaved drafts bar | `#restore`, top centre | Restore, Restore with folder, or Discard a draft. |
+| Start card | `#empty` → `#new-house` | New house. Opening a file or an example is not offered here. |
+| Scale bar | `.scale-bar`, plan | In plan view it sits under the floor switcher. |
+
+**Right panel (`#panel`)**
+- Nothing selected: the house name, the floor name, the room list (`.room-list`), "Place furniture" (a search box and a two-column list of names and sizes, 184 px high), the floor's raw keys (id, name, z, height, facade, each with an ×), and "Add a floor above".
+- Wall: the title "Wall ground.walls[0]", the path "floors › 1 › walls › 0", the length, openings as buttons ("window @ 1.2"), raw keys `from`, `to` and `outer`, Delete, and "add a key".
+- Opening: "Window in ground.walls[0]", the keys type, offset and width, "Select wall", Delete, and "add a key".
+- Room: "← All rooms", the area card with the HA area, the keys key, name, "HA area ID", temperature and points (as number pairs), the floor material, Delete, and "add a key".
+- Item: an "Above floor (m)" box (Base, Height, Top, world top), then type, at, rot, size, material, name, then Turn 90°, Turn −90°, Delete, and "add a key".
+- Paint tool: `#paint-options` above all of this, with six palettes, a material or hex field, and a colour well.
+
+**Status bar (`#status`)**: the tool hint (long, cut off on narrow screens), the pointer x and y, the build timing ("build · 109 ms · 2/2 floors · 8 ms"), and the file label with "•" when there are unsaved changes.
+
+**Tasks drawer** (`#tasks-drawer`, dev only): a 340 px drawer that covers the panel. It has title, details, label chips, "attach screenshot", "attach context", Add task, a filter, the list, and the detail view.
+
+**Keys and gestures that appear nowhere in the interface:** Space-drag pans, middle-drag pans, right-drag pans; R and Shift+R turn an item; Shift+F fits the selection; Alt-click in Paint picks up a material; Shift turns snapping off; Alt keeps an item off the walls; Enter, Backspace and Escape while drawing; Ctrl+Y; PageUp and PageDown. Choosing a furniture card starts a hidden "place" tool, and while it runs no tool button is lit.
+
+## 2. Problems
+
+**Unrelated things side by side (the owner's #20 and #22)**
+1. The top bar mixes file actions, the tasks drawer, history, tools, an action (Delete), tool options and the snap setting in one row that wraps.
+2. The view pill mixes three different kinds of control: modes (3D, Plan, Outside), toggles (Context, Whole walls) and an action (⤢). Toggles appear and disappear between views, so the mode buttons move under the pointer.
+3. View settings are spread over three places: the top pill, the bottom-right pill (Drawing, Furniture, Layers, Room labels, Grid) and the toolbar (Snap). Grid visibility and snap step are related but sit at opposite corners.
+
+**Layout jumps**
+4. Choosing Walls, Openings, Rooms or a furniture card adds tool options to the toolbar. The row then wraps (Snap drops to a second row), the toolbar grows from 48 to 86 px, and the canvas resizes.
+5. Paint puts its palettes above the inspector, which pushes the house overview down.
+
+**Duplicates**
+6. Delete appears in the toolbar, in the panel and on the keyboard. The toolbar one belongs with the selection, not the tools.
+7. "Furniture" in the plan pill and the Furniture layer checkbox do the same thing.
+8. Grid has a visibility toggle (`#grid-visible`) and a separate step (`#grid-step`).
+
+**Unclear labels**
+9. "Folder" (open the house's folder?), "Context" (it means the site and the floors below), "⤢", "Drawing", "Pick first", "Openings" (people say doors and windows), and "outer".
+10. Inspector titles and paths read like the file, not like the house: "Wall ground.walls[0]", "floors › 1 › walls › 0" (the 1 is an array index, shown on the ground floor), and raw keys such as `from`, `to`, `rot`, `at` and `points`. Numbers have no units. Every row has an × that removes the key from the file. It is easy to hit and its meaning is unclear.
+11. Save is highlighted even when the house is clean. Whether there are unsaved changes shows only as a "•" in the status bar.
+
+**Missing affordances**
+12. The furniture catalogue shows only when nothing is selected. To place something you must first deselect. It has no pictures (#19) and no categories, and its height shows only 6 rows.
+13. There is no help and no list of shortcuts. Several gestures (section 1) cannot be found.
+14. No zoom buttons. No way to fit the selection with the mouse.
+15. The start card offers only "New house". Examples and Open are in the toolbar.
+16. The tools are active while no house is loaded. The Grid button shows on the start screen.
+17. Keyboard camera movement is missing (#23).
+
+**Narrow windows** (≤ 820 px, see 17-narrow-390)
+18. The toolbar wraps to four rows, about 230 px. The view pill wraps with ⤢ on its own line. The 3D view gets about 250 px and the hint is cut off.
+
+## 3. Proposed structure
+
+The layout follows the usual pattern of modelling and floor-plan apps (SketchUp, Sweet Home 3D, Figma, Blender): **a thin top bar for the document, a tool rail on the left, a context bar with the active tool's options, view controls floating on the viewport, and the inspector on the right.**
+
+```
+┌ hs  File▾  Bungalow ● [Save]  ↶ ↷ ─────────────────────── Tasks⁹  ? ┐  top bar: document, history, help
+├────┬─ ▸ Walls  [Inner|Outer]  Thickness [0.12 m] ── hint ───┬─────────┤  context bar: the active tool
+│ V  │ Floor          [3D|Plan|Outside]    [Whole walls][Surr.][Show▾] │ Properties│Furniture│House │
+│ M  │ ▣ Ground                                                 │         │
+│ ── │ ▢ Basement                                               │ inspector│
+│ L  │                      viewport                            │   or    │
+│ O  │                                                          │ library │
+│ G  │                                                          │         │
+│ I  │ 1 m ├──┤                                      [− + ⤢]    │         │
+│ P T│                                                          │         │
+├────┴─ x 7.12 y 5.36 m ────────────── ☑ Grid 50 cm · Snap 5 cm▾ · file ─┤  status bar
+```
+
+### 3.1 File and house: top bar, left
+- **File ▾** is one menu: New house, Open file… (Ctrl+O), Open house folder…, Examples ▸, Save (Ctrl+S), Save as / download… (Ctrl+Shift+S), and Unsaved drafts (which replaces the floating restore bar once a house is open).
+- Next to it, **the house name** with an orange dot when there are unsaved changes, and "example · unsaved" or the file name in grey.
+- **Save** is filled only when there are unsaved changes. Otherwise it is plain or hidden.
+- The **start screen** (no house) is a card with New house, Open file and Open folder, the examples as buttons, and the unsaved drafts with Restore and Discard. The tool rail is disabled and the view controls are hidden.
+
+### 3.2 History: top bar, after File
+↶ and ↷ as icon buttons, with tooltips that give the shortcut.
+
+### 3.3 The view: floating on the viewport (#22)
+- **Top centre: the view switcher only.** 3D · Plan · Outside, with an icon and a label. It is a segmented control, has nothing else in it, and never changes width.
+- **Top right: what to show.** Toggles that apply to the current view, followed by **Show ▾**:
+  - 3D: **Whole walls** (H) and **Surroundings** (C; the new name for "Context": the site and the floors below).
+  - Plan: **Drawing** (the drawn or the rendered plan).
+  - Show ▾ (a popover): the plan layers table (Shown, and "Click picks first", which is today's "Pick first"), Labels (room names and areas, the dimensions of the selection), and Grid visible. Today's `#plan-items` "Furniture" button is the Furniture row here.
+- **Top left: the floor switcher.** A vertical list labelled "Floor", highest floor on top, like a lift panel. It sits close to the view switcher, and it frees the bottom-left corner for the scale bar.
+- **Bottom right: navigation.** Zoom − and +, and Fit (F; Shift+F fits the selection).
+- **Bottom left:** the scale bar, plan only.
+
+### 3.4 Tools: one palette, the left rail
+Icon above a short label, shortcut letter in the corner, grouped:
+
+| Group | Tool | Key | Notes |
+|---|---|---|---|
+| Pick | Select | V | |
+| | Move | M | Moves and turns items. |
+| Build | Walls | **L** (was W) | W is now used for the camera (#23). |
+| | Doors & windows | O | Today "Openings". |
+| | Rooms | G | |
+| | Furniture | **I** (new) | Opens the Furniture tab and focuses its search. The hidden "place" tool belongs to this button, so something is always lit. |
+| Finish | Paint | P | |
+| | Measure | T | |
+
+- **The context bar** (38 px, always there, never wraps) shows the active tool's name, its options, and on the right a short hint that ends where the space ends. The long hint moves out of the status bar.
+  - Walls: Inner | Outer, Thickness [m].
+  - Doors & windows: Window | Door | Opening, Width [m].
+  - Rooms: Rectangle | Outline, Floor [material].
+  - Furniture: Place: *name*, Turn (R), Above floor [m], Keep placing (today "Repeat"), Esc cancels.
+  - Paint: the current swatch, the material field, and "Alt-click picks". **The palettes go in the Properties tab** as the tool's picker. That is the one exception, because the palettes need room.
+  - Select or Move with a selection: what is selected ("Wall · Living room south").
+- **Delete leaves the tool palette.** It stays in the inspector footer ("Delete wall  Del") and on the Del key.
+
+### 3.5 The panel on the right: Properties · Furniture · House
+Three tabs. The panel never covers the canvas.
+- **Properties** shows the inspector for the selection. With nothing selected it shows the active tool's picker (Paint) or a short "Select something…" with a link to House.
+  - Header: icon, friendly name, and where it is ("Outer wall · Ground floor · south side"; "Sofa · Living room"). The file path appears only under *Advanced*.
+  - Sections in plain words, with units: **Size** (length, thickness, height), **Position** (start, end, at, turned °, above floor), **Finish / Look** (swatches), **Doors & windows** (for a wall: a list with the offset and width of each, plus Add), **Home Assistant** (area, entity), and **Advanced · file keys** (collapsed: the raw keys, the "add a key" row, and the per-key × that removes a key).
+  - Footer: the actions for this kind (Turn, Select wall, Duplicate later) and **Delete** in red.
+  - Room: today's area card stays at the top. "← All rooms" becomes a breadcrumb (House › Rooms › Living room).
+- **Furniture** is the catalogue (section 4). It is always reachable, with or without a selection.
+- **House** is today's "nothing selected" view: the house and floor names, the room list, the floor settings with units, and "Add a floor above".
+
+### 3.6 Status bar
+Pointer x and y · spacer · **☑ Grid 50 cm · Snap 5 cm ▾** (visibility and step together; Snap leaves the toolbar) · the file label · the build time (grey; dev only, or on hover).
+
+### 3.7 Task list and help: top bar, right
+- **Tasks** (dev server only), with a badge counting the open tasks. The drawer opens over the panel as it does today. Keep `#tasks-button` and `#tasks-drawer`.
+- **?** opens the shortcut sheet (section 5). Later it can also link to docs/format.md.
+
+### 3.8 Narrow windows (≤ 820 px)
+The top bar keeps the logo, File, the house name with its dot, undo, redo, Tasks and ?. The tool rail turns into a **bottom tab bar** of icons with small labels (on the smallest phones, Paint and Measure go under "More"). The panel becomes a sheet of about 34vh under the viewport. The view and Show pills keep their icons and drop their labels. The status bar is hidden.
+
+### 3.9 Outdoors and site planning (#21): where it fits
+Not designed in detail here. The site is a **floor-like level called "Site"** in the floor switcher, at the bottom of the list below the basement. Choosing it:
+- makes **Plan** show the plot from above (boundary, ground, paths, terrace, planting) with the house footprint greyed out. That is the 2D outdoor plan the owner asks for. 3D and Outside work as usual.
+- swaps the Build group of the tool rail for **site tools**: Paths and roads (a polyline with a width and a surface), Areas (lawn, gravel, terrace, water), and Plants and objects (the Furniture tab, filtered to outdoor items). Select, Move, Paint and Measure stay as they are.
+- leaves the context bar and the Properties inspector the same (path width and surface, area material). Nothing new is needed in the top bar.
+
+This keeps a single model: **floor = where you work; tool = what you do**.
+
+## 4. Furniture library (#19)
+The Furniture tab: see mock-3-furniture-library.png.
+- **Search** at the top: "Search furniture, e.g. sofa, 2 m, kitchen". It matches the name, the category and the size, as `searchCatalogue` does today. Enter places the first match.
+- **Category chips:** All, Living, Dining, Bedroom, Kitchen, Bathroom, Office, Basics (from `catalogue.ts` `groups`), and later Outdoor.
+- **Recently placed:** one row of the last three types.
+- **Grid of cards, three columns:** a square picture (transparent WebP about 256 px, on `#f3f4ef`), the name (one line), and W × D in metres. When nothing is searched, the cards are grouped under category headings with a count ("Living · 9").
+- **Hover preview** (after about 300 ms, or on keyboard focus): a 250 px popover next to the panel with a large picture, W × D × H, the category, "Kit (simple shape)" or "Built-in model", and "Click, then click in the view, or drag onto the plan".
+- **To place:** click a card to start Furniture placement, or drag a card onto the viewport to place it where it is dropped. The arrow keys move through the grid and Enter places.
+- **No picture:** the card shows the item's plan symbol (from `plan-items.ts`) or "no picture", so items without a thumbnail never break the grid.
+- **Data:** `src/app/thumbs.ts` `thumbUrl(type)` (from the thumbnails worker; it returns `library/thumbs/<id>.webp`, or null when there is no picture) gives each card its picture. Nothing needs to be added to `CATALOGUE`. The mockup uses `library/kenney/thumbs/*.webp` as stand-ins.
+- Keep `[data-place="<type>"]` on every card. The tests use it.
+
+## 5. Keyboard shortcuts (#23) and the `?` sheet
+The rule: **letters are tools, digits are views, the camera uses WASD, Q, E and the arrows, Ctrl is for the file and history.** The new or changed keys are in bold.
+
+| Area | Keys |
+|---|---|
+| Tools | V Select · M Move · **L Walls** · O Doors & windows · G Rooms · **I Furniture** · P Paint · T Measure |
+| Views | **1 Outside** (was E) · 2 Plan · 3 3D · PageUp and PageDown change floor · H Whole walls · **C Surroundings** · F Fit · Shift+F Fit selection |
+| Camera (#23) | **W A S D or the arrow keys pan** (screen-relative: in plan, up, left, down, right; in 3D, along the ground in the camera's direction) · **Shift: faster** · **Q and E orbit left and right** (3D) · **+ and − zoom** · Space-drag, right-drag and middle-drag pan with the mouse. Hold a key to keep moving, at about 40 % of the visible width per second, with a short ease-in. |
+| Selection | Del delete · R and Shift+R turn · **arrows nudge the selected item by one snap step while the Move tool is active** (that is the one place where the arrows do not pan) · Esc cancels a draft, then deselects |
+| Drawing | Enter or double-click finishes · Backspace removes the last point · Esc cancels · hold Shift: no snapping · hold Alt: not against walls |
+| File | Ctrl+O · Ctrl+S · Ctrl+Shift+S · Ctrl+Z · Ctrl+Shift+Z or Ctrl+Y |
+| Help | **? shortcut sheet** · **N add a task** (dev; opens the drawer with the title focused) |
+
+Notes:
+- **Walls moves from W to L** (L is SketchUp's line key) because the owner asked for WASD. **Outside moves from E to 1**, because Q and E orbit in 3D. Both moves are breaking, and the `?` sheet and the letters on the tool rail make them easy to find.
+- No key does anything while the focus is in an input, a select or a textarea. `main.ts` already checks `typing`, and the camera keys must check it too.
+- Camera keys run in a `requestAnimationFrame` loop while a key is held (keydown adds the key to a set, keyup and window blur remove it). They call the controls' pan and rotate, so damping and limits still apply.
+- **The `?` sheet** (mock-7-shortcuts.png) is a modal with three columns that closes with ? or Esc. Render it from one `SHORTCUTS` table in a new `src/app/shortcuts.ts`. The keydown handler uses the same table, so the sheet and the keys never drift apart. Tooltips (`title`) take their key text from it too.
+
+## 6. Implementation plan
+Each step is small and can be tested on its own. **Files** lists what the step touches. Start a step only when no one else owns those files (another worker holds main.ts, panel.ts, viewport.ts, tools.ts and plan*.ts as of 2026-12-21). After every step run `bun run typecheck`, `bun test` and `bun run test:browser`, and take a screenshot.
+
+**Ids the browser tests use. Keep them all** (from `test/browser/*.ts`): `#undo #redo #save #save-as #file #delete #drawing #plan-items #plan-layers summary [data-layer=…] [data-active=…] [name=active-layer] #tasks-button #tasks-drawer #task-title #task-body #task-shot #task-ctx #toast #plan-paper .plan-walls [data-tool=select] [data-place=…] .room-list button .room-details .room-tag .label #elevation-top #elevation-base #room-mode canvas`. The tests also press `v m o p t f 2 3 w PageUp PageDown Shift+F Escape Enter`.
+
+1. **Shortcut table and `?` sheet.** Add `src/app/shortcuts.ts` (the table, the sheet as a DOM builder) and `src/app/help.css`. Change `index.html` (a `#help-button`) and `main.ts` (handle `?`; take tooltips from the table). The tests do not change.
+2. **The top bar becomes File ▾ and history.** Change `index.html`, `style.css` and `main.ts` (the File menu builder; the house name with the dirty dot; Save filled only when dirty). **Keep `#open`, `#open-folder`, `#examples`, `#save` and `#save-as` as the menu entries** (Save stays a visible button as well), so the tests still find them. `#file` stays in the status bar. Tests: none, as long as `#save` and `#save-as` can be clicked. If they move into the closed menu, the tests open the menu first.
+3. **Left tool rail and context bar.** Change `index.html` (`<nav id="tools">` holds the same `[data-tool]` buttons with icons, `#tool-options` moves into a new `#context-bar` above the viewport), `style.css` (`main` gets three columns), `main.ts` (setTool lights a Furniture button for `place`; the hint moves to the context bar) and `tools.ts` (options markup: segmented controls with units; **keep `#room-mode`**). `#delete` moves out of `#tools` into the status bar or is removed from view; **keep the element** (hidden is fine), because a test clicks it. If it must go, change that test to press Del.
+4. **View pills apart (#22).** Change `index.html` (`#views` keeps only `[data-view]`; a new `#show` pill holds `#whole`, `#site`, `#drawing` and the Show popover; `#frame` moves to a new `#nav` pill with zoom in and zoom out), `style.css` and `main.ts` (the visibility rules in `showRooms` and `setView`). `#plan-layers`, `.layer-menu` and the `[data-layer]` and `[data-active]` inputs move inside the Show popover **with the same ids**. `#plan-items` stays as a hidden alias or becomes the Furniture row; the test clicks it, so keep it as a visible toggle inside the popover. `#room-labels` and `#grid-visible` go into the popover as well. Test change: `#plan-layers summary` may need to open the Show popover first.
+5. **Floors at the top left, scale bar free.** Change `style.css` (`#floors` position, a "Floor" label, highest floor first) and `main.ts` (`renderFloors` order). The tests do not change; they use PageUp and PageDown.
+6. **Status bar: grid and snap together.** Change `index.html` (`#grid-step` moves to the status bar; a grid checkbox goes next to it), `style.css`, and `main.ts` (`vp.onGrid` writes the label). The tests do not change.
+7. **Camera keys (#23) and the new letters.** Change `main.ts` (the held-key loop; L for walls, I for furniture, C for surroundings, 1 for outside, Q and E orbit, + and − zoom, arrows nudge in Move), maybe `viewport.ts` (a `panBy(dx, dy)` and `orbitBy(deg)` helper on the controls), and `shortcuts.ts`. **Test changes:** `test/browser/editor.ts` lines 257, 563 and 653 press `'w'` for Walls, so change them to `'l'`. Add a test: hold `d` for 300 ms in plan and check that the camera target moved and the file did not change. Check that typing "wasd" in `#task-title` does not move the camera.
+8. **Panel tabs: Properties, Furniture and House.** Change `panel.ts` (split `render` into `renderInspector`, `renderLibrary` and `renderHouse`; tabs), `style.css`, and `main.ts` (I and the Furniture button switch the tab). Keep `.room-list button`, `.room-details` and `[data-place]`. Test change: anything that expects the catalogue with nothing selected must click the Furniture tab or press I first.
+9. **Friendly inspector.** Change `panel.ts` (a table from kind to sections; labels and units; Advanced collapsed holding the raw keys, "add a key" and the ×), and `elevation.ts` (it becomes Position › Above floor; **keep `#elevation-top` and `#elevation-base`**). Use `type="text" inputmode="decimal"` for numbers so they show "2.50", not "2,5" in a comma locale, while parsing both. The tests do not change.
+10. **Furniture library with pictures (#19).** Change `panel.ts` (with pictures from `thumbs.ts` `thumbUrl`) or a new `src/app/library.ts` (the grid, chips, recent row, hover preview, drag to the viewport); `style.css`; and `main.ts` (a drop on the canvas calls `place.choose` and then places at the drop point). This step needs the thumbnails from the other worker. Keep `[data-place]`.
+11. **Start screen.** Change `index.html` (`#empty`: Open, Open folder, examples), `main.ts` (`showDrafts` writes into the card instead of the `#restore` bar while no house is open; the tool rail is disabled while `!ed.doc`), and `style.css`. **Keep `#new-house`.**
+12. **Narrow layout.** Only `style.css`: the bottom tab bar from the same `#tools` nav, the sheet panel, the pill labels hidden. Check at 390 × 844 and 800 × 900.
+
+Steps 1, 5 and 6 are independent and small. Steps 3, 4 and 8 need main.ts and index.html. Step 7 depends on step 1 for the sheet but can ship without it.

@@ -20,7 +20,7 @@ const USAGE = `usage:
   home-studio query   <house.yaml> <contents|near|clearance|violations> ...  (query --help)
   home-studio task    <list|show|add|take|note|done|drop|next> ...  (task --help)
   home-studio check   <house.yaml> [--strict]
-  home-studio build   <house.yaml> [--out DIR] [--register register.json] [--strict]
+  home-studio build   <house.yaml> [--out DIR] [--register register.json] [--strict] [--ifc]
   home-studio library [--json]   (materials and furniture types, for ha-house3d)
   home-studio convert <house3d.yaml> [--out house.yaml]`;
 
@@ -28,6 +28,7 @@ function args(argv: string[]) {
   const pos: string[] = [], opt: Record<string, string> = {};
   for (let i = 0; i < argv.length; i++) {
     if (argv[i] === '--strict') opt.strict = '';
+    else if (argv[i] === '--ifc') opt.ifc = '';
     else if (argv[i].startsWith('--')) opt[argv[i].slice(2)] = argv[++i] ?? '';
     else pos.push(argv[i]);
   }
@@ -89,6 +90,7 @@ async function main() {
     await writeFile(join(out, 'house.glb'), glb);
     await writeFile(join(out, 'twin.json'), JSON.stringify(r.twin, null, 1));
     await writeFile(join(out, 'building.json'), JSON.stringify(r.building, null, 1));
+    if ('ifc' in opt) await writeFile(join(out, 'house.ifc'), (await import('../export/ifc.ts')).writeIfc(house, r, { name: house.name || 'house' }));
     console.log(`built ${house.floors.length} floors, ${r.stats.objects} objects, ${r.stats.triangles} triangles, ` +
       `${Math.round(glb.byteLength / 1024)} kB in ${Math.round(performance.now() - t0)} ms -> ${out}`);
     return;

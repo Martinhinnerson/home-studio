@@ -1,14 +1,22 @@
 import { readFile } from 'node:fs/promises';
 import { createHash } from 'node:crypto';
 import { commitHouse, CommitConflict } from './commit.ts';
-import { CommandError, stageCommands } from '../app/commands.ts';
+import { CommandError, commandHelp, stageCommands } from '../app/commands.ts';
 
 const help = `home-studio edit <house.yaml> [--expect REV] [--dry-run | --write]
 Read 1..100 JSON operations (at most 64 KiB) on stdin. Default is dry run.
 To commit, pass --write --expect REV using the revision from inspect. Cooperating
 writers use a lock. Avoid concurrent external saves during the final rename.
-move sets XY metres. turn adds degrees. Use --expect for derived IDs.
-An optional "as" binds a target for later operations via "@alias".
+A batch is all or nothing: a failing operation leaves the file as it was.
+Targets: items by id; walls "floor.walls[i]" and openings "floor.walls[i].openings[j]"
+(inspect --kind wall,opening); rooms by key (+ floor if the key is on two floors).
+Wall and opening indexes are derived: they need --expect, and they refer to the state
+after earlier operations. "as" binds a target for later operations via "@alias".
+Lengths are metres or text ("90 cm", "2,4 m"). Points are [x, y] metres.
+Losing a Home Assistant binding (door sensor, room area, motion) needs "drop_refs": true.
+A file may start empty: house.init, then floor.add.
+Commands:
+${commandHelp()}
 Example:
   echo '[{"op":"move","id":"cabinet","at":[3,2],"as":"x"},{"op":"turn","id":"@x","deg":90}]' | home-studio edit house.yaml --dry-run
 JSON v1: revision, changes, warnings. Error index is zero-based (-1 for batch).

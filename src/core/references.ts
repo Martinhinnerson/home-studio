@@ -61,3 +61,113 @@ export function resolveRef(doc: Pick<HouseDocument, 'raw'>, ref: EditorRef, revi
   if ('revision' in target.ref && !('revision' in ref)) throw new HouseError('reference requires a source revision');
   return target.path;
 }
+
+// ---- reference impact (C05) --------------------------------------------------------------------
+// What a rename, delete or copy does to the references that leave the house file: Home Assistant
+// areas, sensors and entities, and generated identities (derived item uids, default door names).
+// `blocking` marks a Home Assistant binding that would be lost or duplicated: the command layer
+// refuses those unless told to drop them, and never copies an entity silently.
+
+export type ImpactTarget =
+  | { kind: 'room'; floor: string; key: string }
+  | { kind: 'item'; id: string }
+  | { kind: 'wall'; floor: string; index: number }
+  | { kind: 'opening'; floor: string; wall: number; index: number };
+export type ImpactAction = 'delete' | 'rename' | 'copy';
+
+export interface RefImpact {
+  /** room: an HA area; sensor: a sensor or motion entity; device: an item's entity; door: a door contact; identity: a generated id */
+  kind: 'room' | 'sensor' | 'device' | 'door' | 'identity';
+  /** the entity, area or id */
+  ref: string;
+  /** where it is in the house file ("main.rooms[0].area") */
+  at: string;
+  effect: 'dropped' | 'duplicated' | 'renamed';
+  blocking: boolean;
+  /** identity: the generated id it becomes (when known) */
+  to?: string;
+  /** identity of a door: the door's own HA contact, if any */
+  entity?: string;
+}
+
+const text = (v: unknown) => (v === null || v === undefined || v === '' ? null : String(v));
+
+/** A door opening's generated name, or null when it has its own (or no leaf). */
+export function generatedDoorName(o: any, floor: string, wall: number, index: number): string | null {
+  if (!o || typeof o !== 'object' || (o.type ?? 'window') !== 'door' || o.leaf === false) return null;
+  if (text(o.door?.name) ?? text(o.name)) return null;
+  return `Door ${floor} ${wall + 1}.${index + 1}`;
+}
+const doorEntity = (o: any) => text(o?.door?.entity) ?? text(o?.entity);
+
+function floorOf(raw: any, id: string): [number, any] {
+  const i = (raw?.floors ?? []).findIndex((f: any) => String(f?.id) === id);
+  if (i < 0) throw new HouseError(`there is no floor '${id}'`);
+  return [i, raw.floors[i]];
+}
+
+/** Doors whose generated name changes when the openings in `list` from `start` on move down by one. */
+function shiftedDoors(floor: string, walls: any[], from: { wall: number; opening?: number }): RefImpact[] {
+  const out: RefImpact[] = [];
+  walls.forEach((w, i) => {
+    if (i < from.wall || Array.isArray(w)) return;
+    (w?.openings ?? []).forEach((o: any, j: number) => {
+      if (from.opening === undefined ? i === from.wall : i !== from.wall || j <= from.opening) return;
+      const name = generatedDoorName(o, floor, i, j);
+      if (!name) return;
+      const to = from.opening === undefined ? `Door ${floor} ${i}.${j + 1}` : `Door ${floor} ${i + 1}.${j}`;
+      const entity = doorEntity(o);
+      out.push({ kind: 'identity', ref: name, at: `${floor}.walls[${i}].openings[${j}]`, effect: 'renamed', blocking: false, to, ...(entity ? { entity } : {}) });
+    });
+  });
+  return out;
+}
+
+export function referenceImpact(raw: any, target: ImpactTarget, action: ImpactAction): RefImpact[] {
+  const out: RefImpact[] = [];
+  const lose = action === 'delete' ? 'dropped' : 'duplicated';
+  if (target.kind === 'room') {
+    const [, f] = floorOf(raw, target.floor);
+    const ri = (f.rooms ?? []).findIndex((r: any) => String(r?.key) === target.key);
+    if (ri < 0) throw new HouseError(`there is no room '${target.key}' on floor ${target.floor}`);
+    if (action === 'rename') return out;              // the display name only: key, area and sensors stay
+    const room = f.rooms[ri], at = `${target.floor}.rooms[${ri}]`;
+    if (text(room.area)) out.push({ kind: 'room', ref: String(room.area), at: at + '.area', effect: lose, blocking: true });
+    for (const k of ['temperature', 'humidity']) if (text(room[k])) out.push({ kind: 'sensor', ref: String(room[k]), at: `${at}.${k}`, effect: lose, blocking: true });
+    (f.motion ?? []).forEach((m: any, k: number) => {
+      if (String(m?.room) === target.key && text(m?.entity)) out.push({ kind: 'sensor', ref: String(m.entity), at: `${target.floor}.motion[${k}]`, effect: lose, blocking: true });
+    });
+    return out;
+  }
+  if (target.kind === 'item') {
+    const ids = uids(raw);
+    let key: string | undefined;
+    for (const [k, u] of ids) if (u === target.id) key = k;
+    if (!key) throw new HouseError(`there is no item '${target.id}'`);
+    const [sec, lst, i] = key.split('|');
+    const holder = sec === 'site' ? raw.site : raw.floors.find((f: any) => String(f?.id) === sec);
+    const item = holder[lst][Number(i)];
+    const at = `${sec}.${lst}[${i}]`;
+    const explicit = text(item?.id) !== null;
+    if (action !== 'rename') {
+      for (const k of ['entity', 'sensor']) if (text(item?.[k])) out.push({ kind: 'device', ref: String(item[k]), at: `${at}.${k}`, effect: lose, blocking: true });
+    }
+    if (action === 'rename' && !explicit) out.push({ kind: 'identity', ref: target.id, at, effect: 'renamed', blocking: false });
+    return out;
+  }
+  const [, f] = floorOf(raw, target.floor);
+  const walls: any[] = f.walls ?? [];
+  const wi = target.kind === 'wall' ? target.index : target.wall;
+  const w = walls[wi];
+  if (w === undefined) throw new HouseError(`there is no wall ${target.floor}.walls[${wi}]`);
+  const ops: any[] = Array.isArray(w) ? [] : (w?.openings ?? []);
+  const picked = target.kind === 'wall' ? ops.map((o, j) => [o, j] as const) : ops[target.index] === undefined ? [] : [[ops[target.index], target.index] as const];
+  if (target.kind === 'opening' && !picked.length) throw new HouseError(`there is no opening ${target.floor}.walls[${wi}].openings[${target.index}]`);
+  if (action === 'rename') return out;
+  for (const [o, j] of picked) {
+    const e = doorEntity(o);
+    if (e) out.push({ kind: 'door', ref: e, at: `${target.floor}.walls[${wi}].openings[${j}]`, effect: lose, blocking: true });
+  }
+  if (action === 'delete') out.push(...shiftedDoors(target.floor, walls, target.kind === 'wall' ? { wall: wi } : { wall: wi, opening: target.index }));
+  return out;
+}

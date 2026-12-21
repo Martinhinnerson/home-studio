@@ -1,0 +1,9 @@
+# commands — C03 (rest), C05, W02, W04, W05, R03, A10 command layer + CLI (worker) — complete
+- Goal: validated wall/opening/room commands in the shared executor, reference impact, `edit --help` catalogue, CLI recipe.
+- Files: src/app/commands.ts (parse, dispatch, aliases, COMMANDS catalogue, commandHelp), new src/core/edit-ops.ts (the doc-level operations), src/core/references.ts (referenceImpact, generatedDoorName), src/cli/edit.ts (help only), tests test/app-commands.test.ts (18), test/cli-recipe.test.ts (1). No browser file touched.
+- Ops: house.init, floor.add, wall.add/move-end/move/set/delete, opening.add/move/set/delete, room.add/reshape/rename/delete, plus move/turn (unchanged behaviour).
+- Decisions: openings are appended (YAML index = identity); opening checks rebuild the wall's ops in YAML order so `ignore` = YAML index; a geometry change is blocked only when it adds a new outside-host/blocked/overlap error; moving a wall's `from` along its line shifts offsets so openings stay put; deletes that drop an HA binding need drop_refs; doors with an entity whose generated name would shift get the old name pinned (change op door.pin); a pin that collides with another door name is refused (ambiguous remap); room from_click stores the centre-line outline (rect when axis-aligned).
+- stageCommands now parses without the strict load so an empty file works; validation + normalize run at the end of the batch.
+- Verified: bun run typecheck clean; bun test 1155 pass 0 fail (2026-12-21).
+- Limits: no item copy/delete command yet (referenceImpact handles item copy/delete/rename for when one exists); wall.move along its own axis skews perpendicular neighbours into angled walls; stems on a moved wall follow only across it; from_click on islands/unsupported enclosures is refused.
+- Next: browser tools call applyCommands with these ops (see lead report); A10 elevation/transform/furnish commands not done.

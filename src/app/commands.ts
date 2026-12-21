@@ -1,8 +1,36 @@
-import { HouseDocument, loadHouse, validate, problemText } from '../core/index.ts';
+// The shared command layer (C03): the browser editor and `home-studio edit` both change the house
+// file through applyCommands. Each operation is parsed, applied to the document and checked; a failing
+// operation throws CommandError (with its index), and the caller drops the staged text, so a batch is
+// all or nothing. Wall, opening and room operations live in src/core/edit-ops.ts.
+import { HouseDocument, normalize, validate, problemText } from '../core/index.ts';
+import { parseLength } from '../core/units.ts';
+import type { P2 } from '../core/spec.ts';
+import * as ops from '../core/edit-ops.ts';
 import { itemPlace, moveItem, turnItem } from './edits.ts';
 
-export type EditCommand = { id: string; as?: string } & (
-  { op: 'move'; at: [number, number] } | { op: 'turn'; deg: number }
+type Len = number | string;
+type Pt = [Len, Len];
+type Ref = string;
+type Base = { as?: string };
+
+export type EditCommand = Base & (
+  | { op: 'move'; id: string; at: [number, number] }
+  | { op: 'turn'; id: string; deg: number }
+  | { op: 'house.init'; name: string }
+  | { op: 'floor.add'; id: string; z?: Len; height?: Len; name?: string }
+  | { op: 'wall.add'; floor: string; from?: Pt; to?: Pt; points?: Pt[]; closed?: boolean; thickness?: Len; outer?: boolean; material?: string; finish?: Record<string, string> }
+  | { op: 'wall.move-end'; wall: Ref; end: 'from' | 'to'; at: Pt; detach?: boolean }
+  | { op: 'wall.move'; wall: Ref; by: Pt; detach?: boolean }
+  | { op: 'wall.set'; wall: Ref; [field: string]: unknown }
+  | { op: 'wall.delete'; wall: Ref; drop_refs?: boolean }
+  | { op: 'opening.add'; wall: Ref; kind: 'door' | 'window' | 'open'; width?: Len; centre?: Len; from_start?: Len; from_end?: Len; sill?: Len; head?: Len; frame?: boolean; door?: Record<string, unknown> }
+  | { op: 'opening.move'; opening: Ref; centre?: Len; from_start?: Len; from_end?: Len; by?: Len }
+  | { op: 'opening.set'; opening: Ref; [field: string]: unknown }
+  | { op: 'opening.delete'; opening: Ref; drop_refs?: boolean }
+  | { op: 'room.add'; floor: string; key?: string; name?: string; rect?: Len[]; rects?: Len[][]; points?: Pt[]; from_click?: Pt; material?: string | null; area?: string; temperature?: string; humidity?: string }
+  | { op: 'room.reshape'; room: string; floor?: string; rect?: Len[]; rects?: Len[][]; points?: Pt[]; from_click?: Pt }
+  | { op: 'room.rename'; room: string; floor?: string; name: string }
+  | { op: 'room.delete'; room: string; floor?: string; drop_refs?: boolean }
 );
 
 export class CommandError extends Error {
@@ -11,21 +39,276 @@ export class CommandError extends Error {
   }
 }
 
-function parseCommand(value: unknown, index: number): EditCommand {
-  if (!value || typeof value !== 'object' || Array.isArray(value)) throw new CommandError(index, '', 'expected command object');
-  const c = value as Record<string, unknown>;
-  if (typeof c.id !== 'string' || !c.id.trim()) throw new CommandError(index, '', 'expected an item ID', 'id');
-  if (c.op !== 'move' && c.op !== 'turn') throw new CommandError(index, c.id, 'use move or turn', 'op');
-  const fields = ['id','op','as', c.op === 'move' ? 'at' : 'deg'];
-  for (const key of Object.keys(c)) if (!fields.includes(key)) throw new CommandError(index, c.id, 'unknown field', key);
-  if (c.as !== undefined && (typeof c.as !== 'string' || !/^[a-zA-Z][\w-]{0,40}$/.test(c.as))) {
-    throw new CommandError(index, c.id, 'expected a short alias starting with a letter', 'as');
+/** Every command, its fields and a working example (edit --help prints them). */
+export const COMMANDS: { op: string; fields: string[]; summary: string; example: string }[] = [
+  { op: 'move', fields: ['id', 'at'], summary: 'move an item (furniture, device, lamp, garden thing) to XY metres', example: '{"op":"move","id":"cabinet","at":[3,2]}' },
+  { op: 'turn', fields: ['id', 'deg'], summary: 'turn an item by degrees (counter-clockwise)', example: '{"op":"turn","id":"cabinet","deg":90}' },
+  { op: 'house.init', fields: ['name'], summary: 'start an empty file', example: '{"op":"house.init","name":"Cabin"}' },
+  { op: 'floor.add', fields: ['id', 'z', 'height', 'name'], summary: 'add a floor (z defaults to on top of the last one)', example: '{"op":"floor.add","id":"ground","height":2.6}' },
+  { op: 'wall.add', fields: ['floor', 'from', 'to', 'points', 'closed', 'thickness', 'outer', 'material', 'finish'], summary: 'draw one wall (from, to) or a chain (points, closed); reports the walls it joins. Alias @a is the first, @a.N the Nth (0-based)', example: '{"op":"wall.add","floor":"ground","points":[[0,0],[6,0],[6,4],[0,4]],"closed":true,"outer":true,"thickness":"30 cm","as":"shell"}' },
+  { op: 'wall.move-end', fields: ['wall', 'end', 'at', 'detach'], summary: 'drag one end; joined ends follow unless detach', example: '{"op":"wall.move-end","wall":"ground.walls[0]","end":"to","at":[6.5,0]}' },
+  { op: 'wall.move', fields: ['wall', 'by', 'detach'], summary: 'translate a wall; joined walls and T-stems stretch, its openings go along', example: '{"op":"wall.move","wall":"ground.walls[1]","by":[0.5,0]}' },
+  { op: 'wall.set', fields: ['wall', ...ops.WALL_FIELDS], summary: 'set thickness, outer, material, facade, plinth, top, out, extend, finish {side: material|null}; null removes', example: '{"op":"wall.set","wall":"ground.walls[0]","thickness":0.3,"finish":{"n":"wall_tiles"}}' },
+  { op: 'wall.delete', fields: ['wall', 'drop_refs'], summary: 'delete a wall and its openings (drop_refs to lose a door sensor)', example: '{"op":"wall.delete","wall":"ground.walls[3]"}' },
+  { op: 'opening.add', fields: ['wall', 'kind', 'width', 'centre', 'from_start', 'from_end', 'sill', 'head', 'frame', 'door'], summary: 'add a door, window or open passage; exactly one of centre, from_start (near edge, metres from the wall\'s `from`), from_end (from its `to`)', example: '{"op":"opening.add","wall":"ground.walls[0]","kind":"window","width":1.2,"centre":3,"sill":0.9,"head":2.1,"as":"win"}' },
+  { op: 'opening.move', fields: ['opening', 'centre', 'from_start', 'from_end', 'by'], summary: 'slide an opening along its wall', example: '{"op":"opening.move","opening":"ground.walls[0].openings[0]","from_end":1}' },
+  { op: 'opening.set', fields: ['opening', 'kind', 'width', 'anchor', 'sill', 'head', 'frame', 'door', 'flip', 'drop_refs'], summary: 'change kind, width (anchor start|centre|end), sill, head, door {name, entity, hinge, opens, swing ...}; flip "hinge", "swing" or both', example: '{"op":"opening.set","opening":"ground.walls[2].openings[0]","flip":["hinge","swing"]}' },
+  { op: 'opening.delete', fields: ['opening', 'drop_refs'], summary: 'delete an opening', example: '{"op":"opening.delete","opening":"ground.walls[0].openings[0]"}' },
+  { op: 'room.add', fields: ['floor', 'key', 'name', 'rect', 'rects', 'points', 'from_click', 'material', 'area', 'temperature', 'humidity'], summary: 'add a room from rect(s), points, or from_click [x, y] inside walls (fails with the leak position)', example: '{"op":"room.add","floor":"ground","name":"Living room","from_click":[3,2]}' },
+  { op: 'room.reshape', fields: ['room', 'floor', 'rect', 'rects', 'points', 'from_click'], summary: 'new outline; keeps rects or points as the room had them', example: '{"op":"room.reshape","room":"living_room","rect":[0,0,5,4]}' },
+  { op: 'room.rename', fields: ['room', 'floor', 'name'], summary: 'change the display name (key and HA area stay)', example: '{"op":"room.rename","room":"living_room","name":"Lounge"}' },
+  { op: 'room.delete', fields: ['room', 'floor', 'drop_refs'], summary: 'delete a room (drop_refs to lose its area, sensors and motion entries)', example: '{"op":"room.delete","room":"living_room"}' },
+];
+
+export function commandHelp(): string {
+  return COMMANDS.map((c) => `  ${c.op}: ${c.summary}\n    ${c.example}`).join('\n');
+}
+
+const SHAPES = ['rect', 'rects', 'points', 'from_click'];
+
+type Target =
+  | { kind: 'item'; id: string }
+  | { kind: 'wall'; fi: number; wi: number }
+  | { kind: 'opening'; fi: number; wi: number; j: number }
+  | { kind: 'room'; fi: number; key: string };
+
+class ItemError extends Error { constructor(readonly target: string, message: string, readonly field?: string) { super(message); } }
+
+class Run {
+  aliases = new Map<string, Target>();
+  changes: Record<string, unknown>[] = [];
+  touched = new Map<string, { before: any; after: any }>();
+  constructor(readonly doc: HouseDocument, readonly explicit: boolean) {}
+
+  fail(message: string, field?: string): never { throw new ops.OpError(message, field); }
+
+  len(v: unknown, field: string, signed = false): number {
+    if (typeof v === 'number') { if (!Number.isFinite(v) || (!signed && v < 0)) this.fail(`${field} must be a ${signed ? '' : 'non-negative '}length in metres`, field); return v; }
+    if (typeof v === 'string') { const r = parseLength(v, { signed }); if (!r.ok) this.fail(`${field}: ${r.message}`, field); return r.metres; }
+    return this.fail(`${field} must be a length: metres or text like "90 cm"`, field);
   }
-  if (c.op === 'move' && (!Array.isArray(c.at) || c.at.length !== 2 || !c.at.every(Number.isFinite))) {
-    throw new CommandError(index, c.id, 'provide two finite coordinates in metres', 'at');
+  optLen(v: unknown, field: string, signed = false) { return v === undefined ? undefined : this.len(v, field, signed); }
+  pt(v: unknown, field: string): P2 {
+    if (!Array.isArray(v) || v.length !== 2) this.fail(`${field} must be [x, y] in metres`, field);
+    return [this.len(v[0], field, true), this.len(v[1], field, true)];
   }
-  if (c.op === 'turn' && !Number.isFinite(c.deg)) throw new CommandError(index, c.id, 'expected finite degrees', 'deg');
-  return c as EditCommand;
+  str(v: unknown, field: string): string { if (typeof v !== 'string' || !v) this.fail(`${field} must be a non-empty string`, field); return v; }
+  bool(v: unknown, field: string): boolean | undefined { if (v !== undefined && typeof v !== 'boolean') this.fail(`${field} is true or false`, field); return v as boolean | undefined; }
+
+  wall(v: unknown, field = 'wall'): ops.WallT {
+    const s = this.str(v, field);
+    if (s.startsWith('@')) {
+      const t = this.aliases.get(s);
+      if (!t || t.kind !== 'wall') this.fail(`${s} is not a wall alias from this batch`, field);
+      return { fi: t.fi, wi: t.wi };
+    }
+    if (this.explicit) this.fail('derived ID requires --expect from inspect', field);
+    return ops.parseWallRef(this.doc.raw(), s, field);
+  }
+  opening(v: unknown, field = 'opening'): ops.OpeningT {
+    const s = this.str(v, field);
+    if (s.startsWith('@')) {
+      const t = this.aliases.get(s);
+      if (!t || t.kind !== 'opening') this.fail(`${s} is not an opening alias from this batch`, field);
+      return { fi: t.fi, wi: t.wi, j: t.j };
+    }
+    if (this.explicit) this.fail('derived ID requires --expect from inspect', field);
+    return ops.parseOpeningRef(this.doc.raw(), s, field);
+  }
+  room(c: Record<string, unknown>): ops.RoomT {
+    const s = this.str(c.room, 'room');
+    const raw = this.doc.raw();
+    if (s.startsWith('@')) {
+      const t = this.aliases.get(s);
+      if (!t || t.kind !== 'room') this.fail(`${s} is not a room alias from this batch`, 'room');
+      return ops.findRoom(raw, t.key, String(raw.floors[t.fi].id));
+    }
+    return ops.findRoom(raw, s, c.floor === undefined ? undefined : this.str(c.floor, 'floor'));
+  }
+  bind(c: Record<string, unknown>, t: Target | Target[]) {
+    if (c.as === undefined) return;
+    const list = Array.isArray(t) ? t : [t];
+    const name = '@' + c.as;
+    if (this.aliases.has(name)) this.fail('alias already in use', 'as');
+    this.aliases.set(name, list[0]);
+    if (Array.isArray(t)) list.forEach((x, i) => this.aliases.set(`${name}.${i}`, x));
+  }
+  /** Keep aliases on their walls and openings after a delete shifted the indexes. */
+  shift(deleted: { fi: number; wi: number; j?: number }) {
+    for (const [k, t] of this.aliases) {
+      if ((t.kind !== 'wall' && t.kind !== 'opening') || t.fi !== deleted.fi) continue;
+      if (deleted.j === undefined) {
+        if (t.wi === deleted.wi) this.aliases.delete(k); else if (t.wi > deleted.wi) this.aliases.set(k, { ...t, wi: t.wi - 1 });
+      } else if (t.kind === 'opening' && t.wi === deleted.wi) {
+        if (t.j === deleted.j) this.aliases.delete(k); else if (t.j > deleted.j) this.aliases.set(k, { ...t, j: t.j - 1 });
+      }
+    }
+  }
+  position(c: Record<string, unknown>, allowBy = false): ops.At | { by: number } {
+    const keys = ['centre', 'from_start', 'from_end', ...(allowBy ? ['by'] : [])].filter((k) => c[k] !== undefined);
+    if (keys.length !== 1) this.fail(`give exactly one of centre, from_start, from_end${allowBy ? ', by' : ''}`, keys[1] ?? 'centre');
+    const k = keys[0], v = this.len(c[k], k, k === 'by');
+    return k === 'centre' ? { centre: v } : k === 'from_start' ? { fromStart: v } : k === 'from_end' ? { fromEnd: v } : { by: v };
+  }
+  shape(c: Record<string, unknown>): ops.Shape {
+    const keys = SHAPES.filter((k) => c[k] !== undefined);
+    if (keys.length !== 1) this.fail('give exactly one of rect, rects, points, from_click', keys[1] ?? 'rect');
+    const k = keys[0];
+    if (k === 'from_click') return { click: this.pt(c.from_click, k) };
+    if (k === 'points') {
+      if (!Array.isArray(c.points)) this.fail('points is a list of [x, y]', k);
+      return { points: (c.points as unknown[]).map((p) => this.pt(p, k)) };
+    }
+    const rects = k === 'rect' ? [c.rect] : c.rects;
+    if (!Array.isArray(rects)) this.fail('rects is a list of [x0, y0, x1, y1]', k);
+    return {
+      rects: (rects as unknown[]).map((r) => {
+        if (!Array.isArray(r) || r.length !== 4) this.fail(`${k} is [x0, y0, x1, y1]`, k);
+        return r.map((v) => this.len(v, k, true)) as [number, number, number, number];
+      }),
+    };
+  }
+
+  run(c: Record<string, any>) {
+    const doc = this.doc;
+    const raw = () => doc.raw();
+    const push = (op: string, x: object) => { this.changes.push({ op, ...x }); };
+    switch (c.op) {
+      case 'move': case 'turn': return this.item(c);
+      case 'house.init': return push(c.op, ops.initHouse(doc, c.name));
+      case 'floor.add':
+        return push(c.op, ops.addFloor(doc, { id: c.id, z: this.optLen(c.z, 'z', true), height: this.optLen(c.height, 'height'), name: c.name === undefined ? undefined : this.str(c.name, 'name') }));
+      case 'wall.add': {
+        const fi = ops.floorIndex(raw(), this.str(c.floor, 'floor'));
+        if ((c.points !== undefined) === (c.from !== undefined || c.to !== undefined)) this.fail('give from and to, or points', 'points');
+        if (c.points !== undefined && !Array.isArray(c.points)) this.fail('points is a list of [x, y]', 'points');
+        const pts: P2[] = c.points !== undefined ? c.points.map((p: unknown) => this.pt(p, 'points')) : [this.pt(c.from, 'from'), this.pt(c.to, 'to')];
+        if (pts.length < 2) this.fail('a wall needs two points', 'points');
+        const thickness = this.optLen(c.thickness, 'thickness');
+        if (thickness !== undefined && (thickness < 0.01 || thickness > 2)) this.fail('thickness must be 0.01 to 2 m', 'thickness');
+        if (c.material !== undefined) this.str(c.material, 'material');
+        if (c.finish !== undefined && (typeof c.finish !== 'object' || c.finish === null || Array.isArray(c.finish))) this.fail('finish is a mapping of side to material', 'finish');
+        const n0 = (raw().floors[fi].walls ?? []).length;
+        const added = ops.addWalls(doc, fi, pts, { thickness, outer: this.bool(c.outer, 'outer'), material: c.material, finish: c.finish, closed: this.bool(c.closed, 'closed') });
+        for (const a of added) push(c.op, a);
+        return this.bind(c, added.map((_, k) => ({ kind: 'wall' as const, fi, wi: n0 + k })));
+      }
+      case 'wall.move-end': {
+        const t = this.wall(c.wall);
+        if (c.end !== 'from' && c.end !== 'to') this.fail('end is "from" or "to"', 'end');
+        push(c.op, { id: ops.wallSrc(raw(), t), ...ops.moveWallEnd(doc, t, c.end, this.pt(c.at, 'at'), this.bool(c.detach, 'detach')) });
+        return this.bind(c, { kind: 'wall', ...t });
+      }
+      case 'wall.move': {
+        const t = this.wall(c.wall);
+        push(c.op, { id: ops.wallSrc(raw(), t), ...ops.moveWall(doc, t, this.pt(c.by, 'by'), this.bool(c.detach, 'detach')) });
+        return this.bind(c, { kind: 'wall', ...t });
+      }
+      case 'wall.set': {
+        const t = this.wall(c.wall);
+        const fields: Record<string, unknown> = {};
+        for (const k of ops.WALL_FIELDS) {
+          if (c[k] === undefined) continue;
+          fields[k] = c[k] !== null && k === 'thickness' ? this.len(c[k], k) : c[k] !== null && k === 'top' ? this.len(c[k], k, true) : c[k];
+        }
+        if (!Object.keys(fields).length) this.fail(`give a field to set: ${ops.WALL_FIELDS.join(', ')}`, 'wall');
+        push(c.op, { id: ops.wallSrc(raw(), t), ...ops.setWall(doc, t, fields) });
+        return this.bind(c, { kind: 'wall', ...t });
+      }
+      case 'wall.delete': {
+        const t = this.wall(c.wall);
+        const r = ops.deleteWall(doc, t, this.bool(c.drop_refs, 'drop_refs'));
+        push(c.op, r.change);
+        for (const p of r.pins) this.changes.push({ ...p });
+        return this.shift(t);
+      }
+      case 'opening.add': {
+        const t = this.wall(c.wall);
+        if (!['door', 'window', 'open'].includes(c.kind)) this.fail('kind is door, window or open', 'kind');
+        if (c.door !== undefined && (c.kind !== 'door' || typeof c.door !== 'object' || Array.isArray(c.door) || c.door === null)) this.fail('door {name, entity, hinge, opens, swing ...} is for a door', 'door');
+        const r = ops.addOpening(doc, t, c.kind, this.position(c) as ops.At, {
+          width: this.optLen(c.width, 'width'), sill: this.optLen(c.sill, 'sill', true), head: this.optLen(c.head, 'head', true), frame: this.bool(c.frame, 'frame'), door: c.door,
+        });
+        const { j, ...change } = r;
+        push(c.op, change);
+        return this.bind(c, { kind: 'opening', fi: t.fi, wi: t.wi, j });
+      }
+      case 'opening.move': {
+        const t = this.opening(c.opening);
+        push(c.op, ops.moveOpening(doc, t, this.position(c, true)));
+        return this.bind(c, { kind: 'opening', ...t });
+      }
+      case 'opening.set': {
+        const t = this.opening(c.opening);
+        if (c.kind !== undefined && !['door', 'window', 'open'].includes(c.kind)) this.fail('kind is door, window or open', 'kind');
+        if (c.anchor !== undefined && !['start', 'centre', 'end'].includes(c.anchor)) this.fail('anchor is start, centre or end', 'anchor');
+        const flip = c.flip === undefined ? [] : Array.isArray(c.flip) ? c.flip : [c.flip];
+        if (!flip.every((f: unknown) => f === 'hinge' || f === 'swing')) this.fail('flip is "hinge", "swing" or both', 'flip');
+        if (c.door !== undefined && c.door !== null && (typeof c.door !== 'object' || Array.isArray(c.door))) this.fail('door is a mapping (null removes it)', 'door');
+        const nul = (k: string) => (c[k] === null ? null : this.optLen(c[k], k, true));
+        push(c.op, ops.setOpening(doc, t, {
+          kind: c.kind, width: this.optLen(c.width, 'width'), anchor: c.anchor, sill: nul('sill'), head: nul('head'),
+          frame: c.frame === null ? null : this.bool(c.frame, 'frame'), door: c.door, flip, dropRefs: this.bool(c.drop_refs, 'drop_refs'),
+        }));
+        return this.bind(c, { kind: 'opening', ...t });
+      }
+      case 'opening.delete': {
+        const t = this.opening(c.opening);
+        const r = ops.deleteOpening(doc, t, this.bool(c.drop_refs, 'drop_refs'));
+        push(c.op, r.change);
+        for (const p of r.pins) this.changes.push({ ...p });
+        return this.shift(t);
+      }
+      case 'room.add': {
+        const fi = ops.floorIndex(raw(), this.str(c.floor, 'floor'));
+        for (const k of ['key', 'name', 'area', 'temperature', 'humidity']) if (c[k] !== undefined) this.str(c[k], k);
+        if (c.material !== undefined && c.material !== null) this.str(c.material, 'material');
+        const r = ops.addRoom(doc, fi, this.shape(c), { key: c.key, name: c.name, material: c.material, area: c.area, temperature: c.temperature, humidity: c.humidity });
+        push(c.op, r);
+        return this.bind(c, { kind: 'room', fi, key: r.id });
+      }
+      case 'room.reshape': { const t = this.room(c); push(c.op, ops.reshapeRoom(doc, t, this.shape(c))); return this.bind(c, { kind: 'room', fi: t.fi, key: t.key }); }
+      case 'room.rename': { const t = this.room(c); push(c.op, ops.renameRoom(doc, t, c.name)); return this.bind(c, { kind: 'room', fi: t.fi, key: t.key }); }
+      case 'room.delete': { const t = this.room(c); return push(c.op, ops.deleteRoom(doc, t, this.bool(c.drop_refs, 'drop_refs'))); }
+    }
+  }
+
+  item(c: Record<string, any>) {
+    const doc = this.doc;
+    if (typeof c.id !== 'string' || !c.id.trim()) this.fail('expected an item ID', 'id');
+    if (c.op === 'move' && (!Array.isArray(c.at) || c.at.length !== 2 || !c.at.every(Number.isFinite))) this.fail('provide two finite coordinates in metres', 'at');
+    if (c.op === 'turn' && !Number.isFinite(c.deg)) this.fail('expected finite degrees', 'deg');
+    let id = c.id as string;
+    const alias = this.aliases.get(id);
+    if (alias?.kind === 'item') id = alias.id;
+    const hit = doc.findItem(id);
+    if (!hit) throw new ItemError(id, 'unknown item. Inspect the current revision for IDs', 'id');
+    if (this.explicit && !alias && String(hit.item.id ?? '') !== id) throw new ItemError(id, 'derived ID requires --expect from inspect', 'id');
+    if (c.as !== undefined && doc.findItem('@' + c.as)) throw new ItemError(id, 'alias already in use', 'as');
+    this.bind(c, { kind: 'item', id });
+    try {
+      if (c.op === 'move') moveItem(doc, id, c.at);
+      else {
+        if (!itemPlace(hit.item)) throw new Error('this item has no rotation anchor');
+        let skip = false;
+        if (hit.item.rect && !hit.item.at) {
+          if (c.deg % 90 !== 0) throw new Error('rectangles support quarter turns only');
+          if (c.deg % 180 === 0) skip = true;
+        }
+        if (!skip && c.deg % 360 !== 0) turnItem(doc, id, c.deg);
+      }
+      this.touched.set(id, { before: this.touched.get(id)?.before ?? hit.item, after: doc.get(hit.path) });
+    } catch (e) {
+      throw new ItemError(id, (e as Error).message);
+    }
+  }
+}
+
+const FIELDS: Record<string, string[]> = Object.fromEntries(COMMANDS.map((c) => [c.op, ['op', 'as', ...c.fields]]));
+
+function targetOf(c: Record<string, unknown>): string {
+  for (const k of ['id', 'wall', 'opening', 'room', 'floor', 'name']) if (typeof c[k] === 'string') return c[k] as string;
+  return '';
 }
 
 // Caller owns the transaction. Use inside Editor.edit or on a temporary document.
@@ -33,54 +316,47 @@ export function applyCommands(doc: HouseDocument, batch: readonly EditCommand[],
   if (!Array.isArray(batch) || !batch.length || batch.length > 100) {
     throw new CommandError(-1, '', 'expected an array of 1 to 100 operations');
   }
-  const commands = batch.map(parseCommand);
-  const aliases = new Map<string,string>();
-  const touched = new Map<string, { before: any; after: any }>();
-  commands.forEach((c, i) => {
-    const id = aliases.get(c.id) ?? c.id;
-    const hit = doc.findItem(id);
-    if (!hit) throw new CommandError(i, id, 'unknown item. Inspect the current revision for IDs', 'id');
-    if (requireExplicit && String(hit.item.id ?? '') !== id) {
-      throw new CommandError(i, id, 'derived ID requires --expect from inspect', 'id');
-    }
-    if (c.as) {
-      const alias = '@' + c.as;
-      if (aliases.has(alias) || doc.findItem(alias)) throw new CommandError(i, id, 'alias already in use', 'as');
-      aliases.set(alias, id);
+  const run = new Run(doc, requireExplicit);
+  batch.forEach((value, i) => {
+    if (!value || typeof value !== 'object' || Array.isArray(value)) throw new CommandError(i, '', 'expected command object');
+    const c = value as Record<string, unknown>;
+    const target = targetOf(c);
+    const fields = FIELDS[String(c.op)];
+    if (!fields) throw new CommandError(i, target, `unknown op. Use one of: ${COMMANDS.map((x) => x.op).join(', ')}`, 'op');
+    for (const key of Object.keys(c)) if (!fields.includes(key)) throw new CommandError(i, target, 'unknown field', key);
+    if (c.as !== undefined && (typeof c.as !== 'string' || !/^[a-zA-Z][\w-]{0,40}$/.test(c.as))) {
+      throw new CommandError(i, target, 'expected a short alias starting with a letter', 'as');
     }
     try {
-      if (c.op === 'move') moveItem(doc, id, c.at);
-      else {
-        if (!itemPlace(hit.item)) throw new Error('this item has no rotation anchor');
-        if (hit.item.rect && !hit.item.at) {
-          if (c.deg % 90 !== 0) throw new Error('rectangles support quarter turns only');
-          if (c.deg % 180 === 0) return;
-        }
-        if (c.deg % 360 !== 0) turnItem(doc, id, c.deg);
-      }
-      touched.set(id, { before: touched.get(id)?.before ?? hit.item, after: doc.get(hit.path) });
+      run.run(c);
     } catch (e) {
-      throw new CommandError(i, id, (e as Error).message);
+      if (e instanceof ItemError) throw new CommandError(i, e.target, e.message, e.field);
+      if (e instanceof ops.OpError) throw new CommandError(i, target, e.message, e.field);
+      throw new CommandError(i, target, (e as Error).message);
     }
   });
   const raw = doc.raw();
   const problems = validate(raw);
-  if (problems.length) throw new CommandError(commands.length - 1, commands.at(-1)!.id, problemText(problems));
-  doc.house();
-  const changes = [];
-  for (const [id, {before,after}] of touched) {
-    const fields: Record<string,unknown> = {};
-    for (const key of ['at','rect','rot','points']) {
+  const last = batch.length - 1;
+  if (problems.length) throw new CommandError(last, targetOf(batch[last] as any), problemText(problems));
+  try { normalize(raw); } catch (e) { throw new CommandError(last, targetOf(batch[last] as any), (e as Error).message); }
+  const changes: Record<string, unknown>[] = [...run.changes];
+  for (const [id, { before, after }] of run.touched) {
+    const fields: Record<string, unknown> = {};
+    for (const key of ['at', 'rect', 'rot', 'points']) {
       if (JSON.stringify(before[key]) === JSON.stringify(after[key])) continue;
       fields[key] = key === 'points' ? { count: after.points.length } : after[key];
     }
-    if (Object.keys(fields).length) changes.push({id,fields});
+    if (Object.keys(fields).length) changes.push({ id, fields });
   }
   return changes;
 }
 
+/** Apply a batch to a copy of the text. The source may be empty (start with house.init). */
 export function stageCommands(sourceText: string, commands: readonly EditCommand[], requireExplicit = false) {
-  const { document, warnings } = loadHouse(sourceText);
+  const document = HouseDocument.parse(sourceText);
   const changes = applyCommands(document, commands, requireExplicit);
+  const warnings: string[] = [];
+  normalize(document.raw(), { warnings });
   return { document, changes, warnings };
 }

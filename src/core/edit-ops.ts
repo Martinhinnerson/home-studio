@@ -1,0 +1,619 @@
+// Validated wall, opening and room edits on a HouseDocument (W02, W04, W05, R03, C05). The command
+// layer (src/app/commands.ts) parses and dispatches; these functions change the file through the
+// document (comments and order stay) and throw OpError, leaving the caller to drop the staged text.
+//
+// Identity: a wall is "<floor>.walls[i]", an opening "<floor>.walls[i].openings[j]" with j its YAML
+// index (openings are appended, never re-sorted), a room its key. Opening checks rebuild the wall's
+// ops in YAML order, so geom/openings.ts' `ignore` and indexes are YAML indexes here.
+import type { HouseDocument, Path } from './document.ts';
+import { DEFAULTS, HouseError } from './normalize.ts';
+import type { House, Opening, P2, Wall } from './spec.ts';
+import { analyzeWalls } from '../geom/wall-graph.ts';
+import { openingSpan, placeOpening, solidSpans, validateOpening, wallFrame, type FloorHeights, type OpeningIssue } from '../geom/openings.ts';
+import { findEnclosure } from '../geom/enclosure.ts';
+import { RoomGeometryError, roomOutline } from '../geom/room-geometry.ts';
+import { referenceImpact, type RefImpact } from './references.ts';
+
+export class OpError extends Error {
+  constructor(message: string, readonly field?: string) { super(message); }
+}
+
+export interface WallT { fi: number; wi: number }
+export interface OpeningT extends WallT { j: number }
+export interface RoomT { fi: number; ri: number; key: string }
+
+const r3 = (v: number) => Math.round(v * 1000) / 1000 + 0;
+const rp = (p: P2): P2 => [r3(p[0]), r3(p[1])];
+const dist = (a: P2, b: P2) => Math.hypot(b[0] - a[0], b[1] - a[1]);
+const fmt = (p: P2) => `[${r3(p[0])}, ${r3(p[1])}]`;
+const isObj = (v: unknown): v is Record<string, any> => !!v && typeof v === 'object' && !Array.isArray(v);
+
+// ---- targets ------------------------------------------------------------------------------------
+
+export function floorIndex(raw: any, id: unknown): number {
+  const floors: any[] = Array.isArray(raw?.floors) ? raw.floors : [];
+  const i = floors.findIndex((f) => String(f?.id) === String(id));
+  if (i < 0) throw new OpError(`there is no floor '${id}'${floors.length ? `; floors are ${floors.map((f) => f?.id).join(', ')}` : ''}`, 'floor');
+  return i;
+}
+const fid = (raw: any, fi: number) => String(raw.floors[fi].id);
+export const wallSrc = (raw: any, t: WallT) => `${fid(raw, t.fi)}.walls[${t.wi}]`;
+export const openingSrc = (raw: any, t: OpeningT) => `${wallSrc(raw, t)}.openings[${t.j}]`;
+const wallPath = (t: WallT): Path => ['floors', t.fi, 'walls', t.wi];
+
+export function parseWallRef(raw: any, s: string, field = 'wall'): WallT {
+  const m = /^([^.\s]+)\.walls\[(\d+)\]$/.exec(s);
+  if (!m) throw new OpError(`expected a wall like "main.walls[0]" (inspect --kind wall), not '${s}'`, field);
+  const fi = floorIndex(raw, m[1]), wi = Number(m[2]);
+  if (raw.floors[fi].walls?.[wi] === undefined) throw new OpError(`there is no wall ${s}`, field);
+  return { fi, wi };
+}
+export function parseOpeningRef(raw: any, s: string, field = 'opening'): OpeningT {
+  const m = /^([^.\s]+\.walls\[\d+\])\.openings\[(\d+)\]$/.exec(s);
+  if (!m) throw new OpError(`expected an opening like "main.walls[0].openings[1]", not '${s}'`, field);
+  const w = parseWallRef(raw, m[1], field), j = Number(m[2]);
+  const ops = rawOpenings(raw, w);
+  if (ops[j] === undefined) throw new OpError(`there is no opening ${s}`, field);
+  return { ...w, j };
+}
+export function findRoom(raw: any, key: string, floor?: string): RoomT {
+  const floors: any[] = raw?.floors ?? [];
+  const hits: RoomT[] = [];
+  floors.forEach((f, fi) => {
+    if (floor !== undefined && String(f?.id) !== floor) return;
+    (f?.rooms ?? []).forEach((r: any, ri: number) => { if (String(r?.key) === key) hits.push({ fi, ri, key }); });
+  });
+  if (floor !== undefined) floorIndex(raw, floor);
+  if (!hits.length) throw new OpError(`there is no room '${key}'${floor ? ` on floor ${floor}` : ''}`, 'room');
+  if (hits.length > 1) throw new OpError(`room '${key}' is on floors ${hits.map((h) => fid(raw, h.fi)).join(', ')}: give floor`, 'floor');
+  return hits[0];
+}
+
+// ---- reading -----------------------------------------------------------------------------------
+
+function line(w: any): [P2, P2] {
+  if (Array.isArray(w)) return [[+w[0], +w[1]], [+w[2], +w[3]]];
+  return [[+w.from[0], +w.from[1]], [+w.to[0], +w.to[1]]];
+}
+function rawOpenings(raw: any, t: WallT): any[] {
+  const w = raw.floors[t.fi].walls[t.wi];
+  return Array.isArray(w) ? [] : Array.isArray(w?.openings) ? w.openings : [];
+}
+function house(doc: HouseDocument): House {
+  try { return doc.house(); } catch (e) {
+    const m = (e as Error).message;
+    throw new OpError(/does not fit/.test(m) ? `this would strand an opening: ${m}` : m);
+  }
+}
+function heights(h: House, fi: number): FloorHeights {
+  const f = h.floors[fi];
+  return { height: f.height, sill: f.sill, head: f.head, door_height: f.door_height };
+}
+function widthOf(raw: any, o: any): number {
+  const d = { ...DEFAULTS, ...(raw.defaults ?? {}) } as any;
+  const kind = o?.type ?? 'window';
+  return typeof o?.width === 'number' ? o.width : kind === 'door' ? d.door_width : d.window_width;
+}
+/** The normalized wall with its ops in YAML order. */
+function yamlWall(h: House, raw: any, t: WallT) {
+  const w = h.floors[t.fi].walls[t.wi];
+  const frame = wallFrame(w, t.wi);
+  const ops: Opening[] = rawOpenings(raw, t).map((o) => {
+    const kind = (o?.type ?? 'window') as Opening['kind'];
+    const op = placeOpening(frame, { kind, width: widthOf(raw, o), at: { fromStart: +o.offset } });
+    if (kind === 'window') { if (typeof o.sill === 'number') op.sill = o.sill; if (typeof o.head === 'number') op.head = o.head; }
+    return op;
+  });
+  return { wall: { ...w, ops } as Wall, frame, ops };
+}
+
+type Issues = Map<string, Map<string, string>>;
+const STRAND = ['outside-host', 'blocked', 'overlap'];
+function floorIssues(h: House, raw: any, fi: number): Issues {
+  const out: Issues = new Map();
+  const walls = h.floors[fi].walls;
+  if (!walls.some((_, wi) => rawOpenings(raw, { fi, wi }).length)) return out;
+  const g = analyzeWalls(walls);
+  const floor = heights(h, fi);
+  walls.forEach((_, wi) => {
+    const y = yamlWall(h, raw, { fi, wi });
+    if (!y.ops.length) return;
+    const solids = solidSpans(walls, wi, g);
+    y.ops.forEach((op, j) => {
+      const v = validateOpening(y.wall, op, { floor, solids, ignore: j }, wi);
+      out.set(`${wi}:${j}`, new Map(v.issues.filter((i) => i.severity === 'error').map((i) => [i.code, i.message])));
+    });
+  });
+  return out;
+}
+/** Throws when the change added an outside-host, blocked or overlap error to an opening on floor fi. */
+function guard(doc: HouseDocument, before: Issues, fi: number) {
+  const raw = doc.raw();
+  const after = floorIssues(house(doc), raw, fi);
+  for (const [k, codes] of after) {
+    const old = before.get(k);
+    for (const [code, msg] of codes) {
+      if (!STRAND.includes(code) || old?.has(code)) continue;
+      const [wi, j] = k.split(':').map(Number);
+      const o = rawOpenings(raw, { fi, wi })[j];
+      throw new OpError(`this would strand the ${o?.type ?? 'window'} ${openingSrc(raw, { fi, wi, j })}: ${msg}`);
+    }
+  }
+}
+
+// ---- walls --------------------------------------------------------------------------------------
+
+function endsAt(raw: any, fi: number, p: P2, except: Set<number>): { wi: number; end: 'from' | 'to' }[] {
+  const out: { wi: number; end: 'from' | 'to' }[] = [];
+  (raw.floors[fi].walls ?? []).forEach((w: any, wi: number) => {
+    if (except.has(wi)) return;
+    const [a, b] = line(w);
+    if (dist(a, p) < 0.005) out.push({ wi, end: 'from' });
+    if (dist(b, p) < 0.005) out.push({ wi, end: 'to' });
+  });
+  return out;
+}
+
+type EndMove = { from?: P2; to?: P2; keep?: boolean };
+/** Moves wall ends; when `from` slides along its own line, openings keep their place in the plan. */
+function applyEnds(doc: HouseDocument, fi: number, moves: Map<number, EndMove>) {
+  for (const [wi, m] of moves) {
+    const raw = doc.raw();
+    const t = { fi, wi }, src = wallSrc(raw, t);
+    const w = raw.floors[fi].walls[wi];
+    const [a, b] = line(w);
+    const na = rp(m.from ?? a), nb = rp(m.to ?? b);
+    if (dist(na, nb) < 0.01) throw new OpError(`${src} would have zero length`);
+    const ops = rawOpenings(raw, t);
+    if (m.from && !m.keep && ops.length) {
+      const L = dist(a, b), dir: P2 = [(b[0] - a[0]) / L, (b[1] - a[1]) / L];
+      const nl = dist(na, nb), nd: P2 = [(nb[0] - na[0]) / nl, (nb[1] - na[1]) / nl];
+      const off: P2 = [na[0] - a[0], na[1] - a[1]];
+      const onLine = Math.abs(dir[0] * off[1] - dir[1] * off[0]) < 1e-6;
+      const parallel = Math.abs(dir[0] * nd[1] - dir[1] * nd[0]) < 1e-6 && dir[0] * nd[0] + dir[1] * nd[1] > 0;
+      const s = off[0] * dir[0] + off[1] * dir[1];
+      if (onLine && parallel && Math.abs(s) > 1e-9) {
+        ops.forEach((o, j) => doc.set([...wallPath(t), 'openings', j, 'offset'], r3(+o.offset - s)));
+      }
+    }
+    doc.setWallLine(src, na, nb);
+  }
+}
+
+export interface WallAddOptions { thickness?: number; outer?: boolean; material?: string; finish?: Record<string, string>; closed?: boolean }
+
+export function addWalls(doc: HouseDocument, fi: number, points: P2[], opts: WallAddOptions = {}) {
+  const raw = doc.raw();
+  const f = raw.floors[fi], id = fid(raw, fi);
+  const existing: [P2, P2][] = (f.walls ?? []).map(line);
+  const segs: [P2, P2][] = [];
+  const pts = points.map(rp);
+  for (let k = 0; k + 1 < pts.length; k++) segs.push([pts[k], pts[k + 1]]);
+  if (opts.closed && pts.length > 2) segs.push([pts.at(-1)!, pts[0]]);
+  const same = (p: [P2, P2], q: [P2, P2]) => (dist(p[0], q[0]) < 0.001 && dist(p[1], q[1]) < 0.001) || (dist(p[0], q[1]) < 0.001 && dist(p[1], q[0]) < 0.001);
+  segs.forEach((s, k) => {
+    if (dist(s[0], s[1]) < 0.01) throw new OpError(`segment ${k + 1} has zero length: a wall needs two different points`, 'points');
+    const dup = existing.findIndex((e) => same(e, s));
+    if (dup >= 0) throw new OpError(`segment ${k + 1} ${fmt(s[0])}-${fmt(s[1])} is a duplicate of ${id}.walls[${dup}]`, 'points');
+    const own = segs.slice(0, k).findIndex((e) => same(e, s));
+    if (own >= 0) throw new OpError(`segment ${k + 1} is a duplicate of segment ${own + 1}`, 'points');
+  });
+  const before: Issues = existing.length ? floorIssues(house(doc), raw, fi) : new Map();
+  const n0 = existing.length;
+  segs.forEach((s, k) => {
+    const entry: Record<string, unknown> = { from: s[0], to: s[1] };
+    if (opts.outer) entry.outer = true;
+    if (opts.thickness !== undefined) entry.thickness = opts.thickness;
+    if (opts.material !== undefined) entry.material = opts.material;
+    if (opts.finish !== undefined) entry.finish = opts.finish;
+    doc.insert(['floors', fi, 'walls'], n0 + k, entry);
+  });
+  guard(doc, before, fi);
+  const h = house(doc);
+  const g = analyzeWalls(h.floors[fi].walls);
+  return segs.map((s, k) => {
+    const wi = n0 + k;
+    const joins = new Set<string>();
+    for (const e of g.ends[wi]) for (const r of [...e.joins, ...e.hosts]) joins.add(r.id);
+    for (const t of g.tJunctions) if (t.host.index === wi) joins.add(t.stem.id);
+    for (const c of g.crossings) if (c.walls.some((r) => r.index === wi)) for (const r of c.walls) if (r.index !== wi) joins.add(r.id);
+    const warnings = g.diagnostics.filter((d) => ['overlap', 'near-miss', 'crossing'].includes(d.code) && d.walls.some((r) => r.index === wi)).map((d) => d.message);
+    return { id: `${id}.walls[${wi}]`, from: s[0], to: s[1], length: r3(dist(s[0], s[1])), joins: [...joins].sort(), ...(warnings.length ? { warnings } : {}) };
+  });
+}
+
+export function moveWallEnd(doc: HouseDocument, t: WallT, end: 'from' | 'to', at: P2, detach = false) {
+  const raw = doc.raw();
+  const [a, b] = line(raw.floors[t.fi].walls[t.wi]);
+  const old = end === 'from' ? a : b;
+  const before = floorIssues(house(doc), raw, t.fi);
+  const moves = new Map<number, EndMove>([[t.wi, { [end]: at }]]);
+  if (!detach) for (const e of endsAt(raw, t.fi, old, new Set([t.wi]))) moves.set(e.wi, { ...moves.get(e.wi), [e.end]: at });
+  applyEnds(doc, t.fi, moves);
+  guard(doc, before, t.fi);
+  return { moved: [...moves.keys()].map((wi) => wallSrc(raw, { fi: t.fi, wi })) };
+}
+
+export function moveWall(doc: HouseDocument, t: WallT, by: P2, detach = false) {
+  const raw = doc.raw();
+  const [a, b] = line(raw.floors[t.fi].walls[t.wi]);
+  const na: P2 = [a[0] + by[0], a[1] + by[1]], nb: P2 = [b[0] + by[0], b[1] + by[1]];
+  const before = floorIssues(house(doc), raw, t.fi);
+  const moves = new Map<number, EndMove>([[t.wi, { from: na, to: nb, keep: true }]]);
+  if (!detach) {
+    const self = new Set([t.wi]);
+    for (const e of endsAt(raw, t.fi, a, self)) moves.set(e.wi, { ...moves.get(e.wi), [e.end]: na });
+    for (const e of endsAt(raw, t.fi, b, self)) moves.set(e.wi, { ...moves.get(e.wi), [e.end]: nb });
+    // stems standing on the wall's body follow its move across the wall
+    const L = dist(a, b), dir: P2 = [(b[0] - a[0]) / L, (b[1] - a[1]) / L];
+    const across = by[0] * -dir[1] + by[1] * dir[0];
+    const shift: P2 = [-dir[1] * across, dir[0] * across];
+    (raw.floors[t.fi].walls ?? []).forEach((w: any, wi: number) => {
+      if (wi === t.wi) return;
+      const [p, q] = line(w);
+      for (const [end, e] of [['from', p], ['to', q]] as const) {
+        const u = (e[0] - a[0]) * dir[0] + (e[1] - a[1]) * dir[1];
+        const d = Math.abs((e[0] - a[0]) * dir[1] - (e[1] - a[1]) * dir[0]);
+        if (d < 0.005 && u > 0.005 && u < L - 0.005) moves.set(wi, { ...moves.get(wi), [end]: [e[0] + shift[0], e[1] + shift[1]] });
+      }
+    });
+  }
+  applyEnds(doc, t.fi, moves);
+  guard(doc, before, t.fi);
+  return { moved: [...moves.keys()].map((wi) => wallSrc(raw, { fi: t.fi, wi })) };
+}
+
+export const WALL_FIELDS = ['thickness', 'outer', 'material', 'facade', 'plinth', 'top', 'out', 'extend', 'finish'] as const;
+
+export function setWall(doc: HouseDocument, t: WallT, fields: Record<string, unknown>) {
+  const raw = doc.raw();
+  const path = wallPath(t);
+  let w = raw.floors[t.fi].walls[t.wi];
+  const before = floorIssues(house(doc), raw, t.fi);
+  if (Array.isArray(w)) { const [a, b] = line(w); doc.set(path, { from: a, to: b }); w = { from: a, to: b }; }
+  const out: Record<string, unknown> = {};
+  for (const [k, v] of Object.entries(fields)) {
+    if (k === 'thickness' && v !== null && !(typeof v === 'number' && v >= 0.01 && v <= 2)) throw new OpError('thickness must be 0.01 to 2 m', k);
+    if ((k === 'outer' || k === 'extend') && v !== null && typeof v !== 'boolean') throw new OpError(`${k} is true or false`, k);
+    if (k === 'top' && v !== null && typeof v !== 'number') throw new OpError('top is a height in metres or null', k);
+    if (['material', 'facade', 'plinth', 'out'].includes(k) && v !== null && (typeof v !== 'string' || !v)) throw new OpError(`${k} is a name or null`, k);
+    let next = v;
+    if (k === 'finish' && v !== null) {
+      if (!isObj(v)) throw new OpError('finish is a mapping of side to material (null removes a side)', k);
+      const merged: Record<string, unknown> = { ...(isObj(w.finish) ? w.finish : {}) };
+      for (const [side, m] of Object.entries(v)) {
+        if (!['n', 's', 'e', 'w', 'left', 'right'].includes(side)) throw new OpError(`finish side '${side}': use n, s, e, w, left or right`, k);
+        if (m === null) delete merged[side]; else if (typeof m === 'string' && m) merged[side] = m; else throw new OpError(`finish ${side} is a material or null`, k);
+      }
+      next = Object.keys(merged).length ? merged : null;
+    }
+    if (next === null) { if (w[k] !== undefined) doc.remove([...path, k]); }
+    else doc.set([...path, k], next);
+    out[k] = next;
+  }
+  try { house(doc); } catch (e) { throw new OpError((e as Error).message, Object.keys(fields)[0]); }
+  guard(doc, before, t.fi);
+  return { fields: out };
+}
+
+export interface Pin { op: 'door.pin'; id: string; name: string }
+
+/** Write the old generated names of doors that carry an HA contact and moved down one index. */
+function pinDoors(doc: HouseDocument, fi: number, impact: RefImpact[], remap: (wi: number, j: number) => [number, number]): Pin[] {
+  const pins: Pin[] = [];
+  const raw = doc.raw();
+  const names = new Set<string>();
+  for (const f of raw.floors ?? []) for (const w of f?.walls ?? []) for (const o of Array.isArray(w) ? [] : w?.openings ?? []) if (o?.door?.name) names.add(String(o.door.name));
+  for (const r of impact) {
+    if (r.kind !== 'identity' || !r.entity) continue;
+    const m = /walls\[(\d+)\]\.openings\[(\d+)\]$/.exec(r.at)!;
+    const [wi, j] = remap(Number(m[1]), Number(m[2]));
+    if (names.has(r.ref)) throw new OpError(`cannot keep the door name '${r.ref}' for ${r.entity}: another door already has it (ambiguous remap). Name the door first`);
+    doc.set(['floors', fi, 'walls', wi, 'openings', j, 'door', 'name'], r.ref);
+    names.add(r.ref);
+    pins.push({ op: 'door.pin', id: `${fid(raw, fi)}.walls[${wi}].openings[${j}]`, name: r.ref });
+  }
+  return pins;
+}
+
+function refuse(refs: RefImpact[], what: string) {
+  const b = refs.filter((r) => r.blocking);
+  if (b.length) throw new OpError(`${what} would drop ${b.map((r) => `${r.ref} (${r.at})`).join(', ')}; pass drop_refs: true to drop them`, 'drop_refs');
+}
+
+export function deleteWall(doc: HouseDocument, t: WallT, dropRefs = false) {
+  const raw = doc.raw();
+  const id = wallSrc(raw, t);
+  const refs = referenceImpact(raw, { kind: 'wall', floor: fid(raw, t.fi), index: t.wi }, 'delete');
+  if (!dropRefs) refuse(refs, `deleting ${id}`);
+  const openings = rawOpenings(raw, t).length;
+  doc.remove(wallPath(t));
+  const pins = pinDoors(doc, t.fi, refs, (wi, j) => [wi - 1, j]);
+  house(doc);
+  return { change: { id, openings, ...(refs.length ? { refs: refs.map(compactRef) } : {}) }, pins };
+}
+const compactRef = (r: RefImpact) => ({ kind: r.kind, ref: r.ref, effect: r.effect, ...(r.to ? { to: r.to } : {}) });
+
+// ---- openings -----------------------------------------------------------------------------------
+
+export type At = { centre: number } | { fromStart: number } | { fromEnd: number };
+export interface OpeningFields { kind?: Opening['kind']; width?: number; sill?: number | null; head?: number | null; frame?: boolean | null; door?: Record<string, unknown> | null }
+
+function issueError(issues: OpeningIssue[]) {
+  const errs = issues.filter((i) => i.severity === 'error');
+  if (errs.length) throw new OpError(errs.map((i) => i.message).join('; '), errs[0].field === 'position' ? 'at' : errs[0].field);
+  return issues.filter((i) => i.severity === 'warning').map((i) => i.message);
+}
+const spanOut = (s: { from: number; to: number; width: number }) => ({ from: r3(s.from), to: r3(s.to), width: r3(s.width) });
+
+function uniqueDoorName(raw: any): string {
+  const names = new Set<string>();
+  for (const f of raw?.floors ?? []) for (const w of f?.walls ?? []) for (const o of Array.isArray(w) ? [] : w?.openings ?? []) if (o?.door?.name) names.add(String(o.door.name));
+  for (let i = 1; ; i++) if (!names.has(`Door ${i}`)) return `Door ${i}`;
+}
+
+/** Check a candidate opening (offset from `from`, width) on its host; ignore = YAML index of itself. */
+function check(doc: HouseDocument, t: WallT, cand: { kind: Opening['kind']; offset: number; width: number; sill?: number; head?: number }, ignore?: number) {
+  const raw = doc.raw();
+  const h = house(doc);
+  const y = yamlWall(h, raw, t);
+  const op = placeOpening(y.frame, { kind: cand.kind, width: cand.width, at: { fromStart: cand.offset }, sill: cand.sill, head: cand.head });
+  const walls = h.floors[t.fi].walls;
+  const v = validateOpening(y.wall, op, { floor: heights(h, t.fi), solids: solidSpans(walls, t.wi), ignore }, t.wi);
+  const warnings = issueError(v.issues);
+  return { warnings, spans: { before: spanOut(v.sides.before), after: spanOut(v.sides.after) }, length: y.frame.length };
+}
+
+function offsetFor(at: At, width: number, length: number): number {
+  return r3('centre' in at ? at.centre - width / 2 : 'fromStart' in at ? at.fromStart : length - at.fromEnd - width);
+}
+function wallLength(doc: HouseDocument, t: WallT) {
+  const [a, b] = line(doc.raw().floors[t.fi].walls[t.wi]);
+  return dist(a, b);
+}
+
+export function addOpening(doc: HouseDocument, t: WallT, kind: Opening['kind'], at: At, f: OpeningFields = {}) {
+  const raw = doc.raw();
+  const width = f.width ?? widthOf(raw, { type: kind });
+  const offset = offsetFor(at, width, wallLength(doc, t));
+  const res = check(doc, t, { kind, offset, width, sill: f.sill ?? undefined, head: f.head ?? undefined });
+  const entry: Record<string, unknown> = { type: kind, offset, width: r3(width) };
+  if (kind === 'window') { if (typeof f.sill === 'number') entry.sill = f.sill; if (typeof f.head === 'number') entry.head = f.head; }
+  if (f.frame === false) entry.frame = false;
+  if (kind === 'door') {
+    const d: Record<string, unknown> = {};
+    const given = f.door ?? {};
+    for (const [k, v] of Object.entries(given)) if (v !== null && v !== undefined) d[k] = v;
+    if (!('name' in given)) d.name = uniqueDoorName(raw);
+    if (Object.keys(d).length) entry.door = d;
+  }
+  let w = raw.floors[t.fi].walls[t.wi];
+  if (Array.isArray(w)) { const [a, b] = line(w); doc.set(wallPath(t), { from: a, to: b }); w = {}; }
+  const j = rawOpenings(raw, t).length;
+  doc.insert([...wallPath(t), 'openings'], j, entry);
+  house(doc);
+  return { id: openingSrc(raw, { ...t, j }), j, offset, width: r3(width), spans: res.spans, ...(res.warnings.length ? { warnings: res.warnings } : {}) };
+}
+
+export function moveOpening(doc: HouseDocument, t: OpeningT, at: At | { by: number }) {
+  const raw = doc.raw();
+  const o = rawOpenings(raw, t)[t.j];
+  const width = widthOf(raw, o);
+  const offset = 'by' in at ? r3(+o.offset + at.by) : offsetFor(at, width, wallLength(doc, t));
+  const res = check(doc, t, { kind: o.type ?? 'window', offset, width, sill: o.sill, head: o.head }, t.j);
+  doc.set([...wallPath(t), 'openings', t.j, 'offset'], offset);
+  house(doc);
+  return { id: openingSrc(raw, t), offset, width: r3(width), spans: res.spans, ...(res.warnings.length ? { warnings: res.warnings } : {}) };
+}
+
+const OPPOSITE: Record<string, string> = { n: 's', s: 'n', e: 'w', w: 'e', left: 'right', right: 'left' };
+
+export function setOpening(doc: HouseDocument, t: OpeningT, f: OpeningFields & { anchor?: 'start' | 'centre' | 'end'; flip?: ('hinge' | 'swing')[]; dropRefs?: boolean }) {
+  const raw = doc.raw();
+  const path = [...wallPath(t), 'openings', t.j];
+  const o = { ...rawOpenings(raw, t)[t.j] };
+  const oldKind = o.type ?? 'window', kind = f.kind ?? oldKind;
+  const oldW = widthOf(raw, o), width = f.width ?? oldW;
+  if (f.flip?.length && kind !== 'door') throw new OpError('only a door has a hinge and a swing to flip', 'flip');
+  if (oldKind === 'door' && kind !== 'door') {
+    const refs = referenceImpact(raw, { kind: 'opening', floor: fid(raw, t.fi), wall: t.wi, index: t.j }, 'delete').filter((r) => r.kind === 'door');
+    if (!f.dropRefs) refuse(refs, `changing ${openingSrc(raw, t)} to a ${kind}`);
+  }
+  const anchor = f.anchor ?? 'centre';
+  const offset = r3(anchor === 'start' ? +o.offset : anchor === 'end' ? +o.offset + oldW - width : +o.offset + (oldW - width) / 2);
+  const sill = f.sill === null ? undefined : f.sill ?? o.sill, head = f.head === null ? undefined : f.head ?? o.head;
+  const res = check(doc, t, { kind, offset, width, sill: kind === 'window' ? sill : undefined, head: kind === 'window' ? head : undefined }, t.j);
+  const set = (k: string, v: unknown) => { if (v === null || v === undefined) { if (o[k] !== undefined) doc.remove([...path, k]); } else doc.set([...path, k], v); };
+  if (kind !== oldKind) set('type', kind);
+  if (offset !== +o.offset) set('offset', offset);
+  if (f.width !== undefined) set('width', r3(width));
+  if (f.sill !== undefined) set('sill', f.sill);
+  if (f.head !== undefined) set('head', f.head);
+  if (f.frame !== undefined) set('frame', f.frame === false ? false : null);
+  if (kind !== 'door') { if (o.door !== undefined) doc.remove([...path, 'door']); }
+  else {
+    const d: Record<string, unknown> = isObj(o.door) ? { ...o.door } : {};
+    if (f.door === null) for (const k of Object.keys(d)) delete d[k];
+    else for (const [k, v] of Object.entries(f.door ?? {})) { if (v === null) delete d[k]; else d[k] = v; }
+    if (oldKind !== 'door' && d.name === undefined) d.name = uniqueDoorName(raw);
+    if (f.flip?.includes('hinge')) d.hinge = (d.hinge ?? 'start') === 'start' ? 'end' : 'start';
+    if (f.flip?.includes('swing')) {
+      const w = house(doc).floors[t.fi].walls[t.wi];
+      const cur = String(d.opens ?? (w.angle != null ? 'left' : w.horiz ? 'n' : 'e'));
+      d.opens = OPPOSITE[cur] ?? cur;
+    }
+    if (JSON.stringify(d) !== JSON.stringify(o.door ?? {})) {
+      if (Object.keys(d).length) doc.set([...path, 'door'], d); else if (o.door !== undefined) doc.remove([...path, 'door']);
+    }
+  }
+  house(doc);
+  return { id: openingSrc(raw, t), offset, width: r3(width), spans: res.spans, ...(res.warnings.length ? { warnings: res.warnings } : {}) };
+}
+
+export function deleteOpening(doc: HouseDocument, t: OpeningT, dropRefs = false) {
+  const raw = doc.raw();
+  const id = openingSrc(raw, t);
+  const refs = referenceImpact(raw, { kind: 'opening', floor: fid(raw, t.fi), wall: t.wi, index: t.j }, 'delete');
+  if (!dropRefs) refuse(refs, `deleting ${id}`);
+  const n = rawOpenings(raw, t).length;
+  if (n === 1) doc.remove([...wallPath(t), 'openings']);
+  else doc.remove([...wallPath(t), 'openings', t.j]);
+  const pins = pinDoors(doc, t.fi, refs, (wi, j) => [wi, j - 1]);
+  house(doc);
+  return { change: { id, ...(refs.length ? { refs: refs.map(compactRef) } : {}) }, pins };
+}
+
+// ---- rooms --------------------------------------------------------------------------------------
+
+export type Shape = { rects: [number, number, number, number][] } | { points: P2[] } | { click: P2 };
+
+function rectOfPolygon(p: P2[]): [number, number, number, number] | null {
+  if (p.length !== 4) return null;
+  const xs = [...new Set(p.map((q) => q[0]))], ys = [...new Set(p.map((q) => q[1]))];
+  if (xs.length !== 2 || ys.length !== 2) return null;
+  for (let i = 0; i < 4; i++) { const a = p[i], b = p[(i + 1) % 4]; if (a[0] !== b[0] && a[1] !== b[1]) return null; }
+  return [Math.min(...xs), Math.min(...ys), Math.max(...xs), Math.max(...ys)];
+}
+function rectPoints(r: number[]): P2[] { return [[r[0], r[1]], [r[2], r[1]], [r[2], r[3]], [r[0], r[3]]]; }
+
+/** The shape as {rects} or {points}, checked. A click finds the walls round it (centre lines). */
+function resolveShape(doc: HouseDocument, fi: number, shape: Shape): { rects: number[][] } | { points: P2[]; rect: number[] | null } {
+  if ('click' in shape) {
+    const walls = house(doc).floors[fi].walls;
+    const e = findEnclosure(walls, shape.click);
+    if (e.status === 'leak') {
+      const l = e.leaks ?? [];
+      throw new OpError(`the walls round ${fmt(shape.click)} leak: ${l.slice(0, 3).map((k) => `gap ${r3(k.width)} m at ${fmt(k.at)} (from ${fmt(k.from)} to ${fmt(k.to)})`).join('; ') || 'no gap found'}. Close it with wall.add`, 'from_click');
+    }
+    if (e.status !== 'enclosed' || !e.boundary) {
+      const why = e.status === 'on-wall' ? 'the point is inside a wall' : e.status === 'exterior' ? 'the point is outside every closed ring of walls' : e.issues.map((i) => i.message).join('; ');
+      throw new OpError(`no room at ${fmt(shape.click)}: ${why}`, 'from_click');
+    }
+    const pts: P2[] = [];
+    for (const b of e.boundary) { const p = rp(b.centreFrom); if (!pts.length || dist(pts.at(-1)!, p) > 0.001) pts.push(p); }
+    if (pts.length > 1 && dist(pts[0], pts.at(-1)!) < 0.001) pts.pop();
+    // drop straight-through points
+    const clean = pts.filter((p, i) => {
+      const a = pts[(i + pts.length - 1) % pts.length], b = pts[(i + 1) % pts.length];
+      return Math.abs((p[0] - a[0]) * (b[1] - p[1]) - (p[1] - a[1]) * (b[0] - p[0])) > 1e-9;
+    });
+    return resolveShape(doc, fi, { points: clean });
+  }
+  if ('rects' in shape) {
+    if (!shape.rects.length) throw new OpError('give at least one rect', 'rects');
+    const rects = shape.rects.map((r, k) => {
+      if (!Array.isArray(r) || r.length !== 4 || !r.every(Number.isFinite)) throw new OpError(`rect ${k + 1} is [x0, y0, x1, y1] in metres`, 'rects');
+      const q = [Math.min(r[0], r[2]), Math.min(r[1], r[3]), Math.max(r[0], r[2]), Math.max(r[1], r[3])].map(r3);
+      if (q[2] - q[0] < 0.05 || q[3] - q[1] < 0.05) throw new OpError(`rect ${k + 1} is too small (under 5 cm a side)`, 'rects');
+      return q;
+    });
+    return { rects };
+  }
+  try {
+    const { points } = roomOutline(shape.points.map(rp));
+    return { points, rect: rectOfPolygon(points) };
+  } catch (e) {
+    if (e instanceof RoomGeometryError) throw new OpError(e.message, 'points');
+    throw e;
+  }
+}
+
+const cap = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
+
+export interface RoomFields { key?: string; name?: string; material?: string | null; area?: string; temperature?: string; humidity?: string }
+
+export function addRoom(doc: HouseDocument, fi: number, shape: Shape, f: RoomFields = {}) {
+  const raw = doc.raw();
+  const keys = new Set((raw.floors[fi].rooms ?? []).map((r: any) => String(r?.key)));
+  let key = f.key;
+  if (key !== undefined) {
+    if (!/^[A-Za-z][\w-]{0,40}$/.test(key)) throw new OpError('a room key is a short id: a letter, then letters, digits, _ or -', 'key');
+    if (keys.has(key)) throw new OpError(`room '${key}' already exists on floor ${fid(raw, fi)}`, 'key');
+  } else {
+    const base = (f.name ?? 'room').toLowerCase().normalize('NFD').replace(/[^a-z0-9]+/g, '_').replace(/^_+|_+$/g, '') || 'room';
+    const b = /^[a-z]/.test(base) ? base : 'room_' + base;
+    key = b;
+    for (let i = 2; keys.has(key); i++) key = `${b}_${i}`;
+  }
+  const s = resolveShape(doc, fi, shape);
+  const entry: Record<string, unknown> = { key, name: f.name ?? cap(key.replace(/_/g, ' ')) };
+  if ('rects' in s) entry.rects = s.rects; else if (s.rect && 'click' in shape) entry.rects = [s.rect]; else entry.points = s.points;
+  if (f.material !== undefined) entry.floor = f.material;
+  for (const k of ['area', 'temperature', 'humidity'] as const) if (f[k] !== undefined) entry[k] = f[k];
+  const n = (raw.floors[fi].rooms ?? []).length;
+  doc.insert(['floors', fi, 'rooms'], n, entry);
+  house(doc);
+  return { id: key, floor: fid(raw, fi), area: r3(area(s)) };
+}
+function area(s: { rects: number[][] } | { points: P2[] }): number {
+  if ('rects' in s) return s.rects.reduce((a, r) => a + (r[2] - r[0]) * (r[3] - r[1]), 0);
+  let t = 0; s.points.forEach((p, i) => { const q = s.points[(i + 1) % s.points.length]; t += p[0] * q[1] - q[0] * p[1]; });
+  return Math.abs(t) / 2;
+}
+
+export function reshapeRoom(doc: HouseDocument, t: RoomT, shape: Shape) {
+  const raw = doc.raw();
+  const path: Path = ['floors', t.fi, 'rooms', t.ri];
+  const room = raw.floors[t.fi].rooms[t.ri];
+  const s = resolveShape(doc, t.fi, shape);
+  const usesPoints = Array.isArray(room.points) && room.points.length > 0;
+  let rects: number[][] | null = null, points: P2[] | null = null;
+  if ('rects' in s) { if (usesPoints && s.rects.length === 1) points = rectPoints(s.rects[0]); else rects = s.rects; }
+  else if (!usesPoints && s.rect) rects = [s.rect];
+  else points = s.points;
+  if (rects) { doc.set([...path, 'rects'], rects); if (room.points !== undefined) doc.remove([...path, 'points']); }
+  else { doc.set([...path, 'points'], points); if (room.rects !== undefined) doc.remove([...path, 'rects']); }
+  house(doc);
+  return { id: t.key, area: r3(area(rects ? { rects } : { points: points! })) };
+}
+
+export function renameRoom(doc: HouseDocument, t: RoomT, name: string) {
+  if (typeof name !== 'string' || !name.trim() || name.length > 80) throw new OpError('a name is 1 to 80 characters', 'name');
+  doc.set(['floors', t.fi, 'rooms', t.ri, 'name'], name.trim());
+  return { id: t.key, name: name.trim() };
+}
+
+export function deleteRoom(doc: HouseDocument, t: RoomT, dropRefs = false) {
+  const raw = doc.raw();
+  const refs = referenceImpact(raw, { kind: 'room', floor: fid(raw, t.fi), key: t.key }, 'delete');
+  if (!dropRefs) refuse(refs, `deleting room '${t.key}'`);
+  const motion: any[] = raw.floors[t.fi].motion ?? [];
+  const drop = motion.map((m, k) => (String(m?.room) === t.key ? k : -1)).filter((k) => k >= 0);
+  if (drop.length === motion.length && drop.length) doc.remove(['floors', t.fi, 'motion']);
+  else for (const k of drop.reverse()) doc.remove(['floors', t.fi, 'motion', k]);
+  doc.remove(['floors', t.fi, 'rooms', t.ri]);
+  house(doc);
+  return { id: t.key, ...(refs.length ? { refs: refs.map(compactRef) } : {}) };
+}
+
+// ---- house and floors ---------------------------------------------------------------------------
+
+export function initHouse(doc: HouseDocument, name: string) {
+  const raw = doc.raw();
+  if (raw.house !== undefined || raw.floors !== undefined) throw new OpError('house.init is for an empty file; this one already has a house', 'op');
+  if (typeof name !== 'string' || !name.trim()) throw new OpError('give the house a name', 'name');
+  doc.set(['house'], name.trim());
+  return { id: 'house', name: name.trim() };
+}
+
+export function addFloor(doc: HouseDocument, f: { id: string; z?: number; height?: number; name?: string }) {
+  const raw = doc.raw();
+  const floors: any[] = Array.isArray(raw.floors) ? raw.floors : [];
+  if (typeof f.id !== 'string' || !/^[A-Za-z][\w-]{0,40}$/.test(f.id)) throw new OpError('a floor id is a short id: a letter, then letters, digits, _ or -', 'id');
+  if (floors.some((x) => String(x?.id) === f.id)) throw new OpError(`floor '${f.id}' already exists`, 'id');
+  let z = f.z;
+  if (z === undefined) {
+    const last = floors.at(-1);
+    z = last ? r3((+last.z || 0) + (+(last.height ?? raw.defaults?.height ?? DEFAULTS.height))) : 0;
+  }
+  const entry: Record<string, unknown> = { id: f.id };
+  if (f.name !== undefined) entry.name = f.name;
+  entry.z = z;
+  if (f.height !== undefined) entry.height = f.height;
+  // inserted with a list so it is written as a block map; the list goes again
+  doc.insert(['floors'], floors.length, { ...entry, walls: [{ x: 0 }] });
+  doc.remove(['floors', floors.length, 'walls']);
+  return { id: f.id, z };
+}
+
+export { HouseError };

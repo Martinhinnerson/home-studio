@@ -64,6 +64,12 @@ export const VIEWER_KEYS = ['role', 'upper', 'shell', 'ceiling', 'stretch'];
 
 const PAINT_KEYS = ['frame', 'fabric', 'soft', 'metal', 'dark', 'glass', 'plant', 'soft_metal', 'lamp'];
 
+/** An item's `lamp:` is a link when it is a light entity id (`light.hall`), else the paint of the `lamp` role
+ *  (a material name or a colour: `lamp: porcelain`, `lamp: "#eee"`). Neither a material nor a colour starts with `light.`. */
+export function lampLink(v: unknown): string | null {
+  return typeof v === 'string' && /^light\.[A-Za-z0-9_]+$/.test(v.trim()) ? v.trim() : null;
+}
+
 export function capitalize(s: string): string {
   return s ? s[0].toUpperCase() + s.slice(1).toLowerCase() : s;
 }
@@ -91,7 +97,7 @@ async function library(mesh: Mesh, it: Item, t: string, ctx: ThingContext): Prom
   const h = h0 ?? (w / (l.ext[0] || 1)) * l.ext[2];              // keep the model's proportions
   const paint: Record<string, string> = { ...(entry?.[3] ?? {}) };
   if (it.material !== undefined) paint[role] = String(it.material);
-  for (const r of PAINT_KEYS) if (it[r] !== undefined) paint[r] = String(it[r]);   // e.g. frame: walnut, fabric: "#556677"
+  for (const r of PAINT_KEYS) if (it[r] !== undefined && !(r === 'lamp' && lampLink(it[r]))) paint[r] = String(it[r]);   // e.g. frame: walnut, fabric: "#556677"
   if (it.bedding !== undefined) paint.soft = String(it.bedding);
   if (it.legs !== undefined) paint.frame = paint.metal = String(it.legs);          // a chair's or sofa's legs, wood or metal
   const ownFile = /\.(glb|gltf)$/i.test(model) && !model.startsWith('lib:');
@@ -138,7 +144,8 @@ export async function buildThing(item: Item, ctx: ThingContext): Promise<{ nodes
   // what it is to the viewer, when it is more than a thing (a model of stairs or of a window, a part above the cut)
   for (const k of VIEWER_KEYS) if (it[k] !== undefined && it[k] !== null && it[k] !== false) extras[k] = it[k];
   // a lamp's fitting of its own (`lamp: light.x`, no device): tapped, it is that light
-  if (!it.entity && typeof it.lamp === 'string' && it.lamp.includes('.') && it.keep_materials === true) extras.entity_id = it.lamp;
+  const link = lampLink(it.lamp);
+  if (!it.entity && link) extras.entity_id = link;
   if (it.entity) {
     extras.entity_id = it.entity;
     extras.kind = it.kind ?? 'running';

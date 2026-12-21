@@ -6,7 +6,7 @@ import { existsSync } from 'node:fs';
 import { join } from 'node:path';
 import { Mesh } from '../src/geom/mesh.ts';
 import { Materials, type Material } from '../src/geom/materials.ts';
-import { buildThing, LIB, TYPES, type ThingContext } from '../src/geom/furniture.ts';
+import { buildThing, lampLink, LIB, TYPES, type ThingContext } from '../src/geom/furniture.ts';
 import { roleOf } from '../src/geom/furniture-library.ts';
 import { writeGlb } from '../src/export/glb.ts';
 import type { House, Item } from '../src/core/spec.ts';
@@ -132,6 +132,25 @@ describe('models of the house and the library', () => {
     const { nodes: n2 } = await buildThing(item({ type: 'table' }), ctx({ z: 0 }));
     expect(n2[0].extras!.role).toBe('furniture');
     expect(n2[0].extras!.upper).toBeUndefined();
+  });
+
+  test('an item\'s `lamp:` is a light link when it is a light entity id, else the paint of the lamp role', async () => {
+    const colours = (m: Mesh) => [...m.groups.keys()].map((k) => k.color).sort();
+    const { nodes: link } = await buildThing(item({ model: 'lampRoundFloor', lamp: 'light.reading' }), ctx({ z: 0 }));   // a kit model, no keep_materials
+    expect(link[0].extras!.entity_id).toBe('light.reading');
+    const { nodes: paint } = await buildThing(item({ model: 'lampRoundFloor', lamp: '#ff0000' }), ctx({ z: 0 }));
+    expect(paint[0].extras!.entity_id).toBeUndefined();
+    const { nodes: named } = await buildThing(item({ model: 'lampRoundFloor', lamp: 'brass' }), ctx({ z: 0 }));
+    expect(named[0].extras!.entity_id).toBeUndefined();
+    expect(lampLink('light.hall')).toBe('light.hall');
+    expect(lampLink('#ff0000')).toBeNull();
+    expect(lampLink('porcelain')).toBeNull();
+    expect(lampLink('switch.hall')).toBeNull();
+    expect(lampLink(undefined)).toBeNull();
+    // a link is not paint: the lamp role keeps its default, with or without it
+    const { nodes: plain } = await buildThing(item({ model: 'lampRoundFloor' }), ctx({ z: 0 }));
+    expect(JSON.stringify(colours(link[0].mesh!))).toBe(JSON.stringify(colours(plain[0].mesh!)));
+    expect(JSON.stringify(colours(paint[0].mesh!))).not.toBe(JSON.stringify(colours(plain[0].mesh!)));
   });
 
   test('lib:<id> takes model.json size, roles and default materials', async () => {
