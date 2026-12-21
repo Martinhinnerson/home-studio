@@ -1,11 +1,13 @@
 ---
 id: 18
 title: Floors below should have full walls
-status: open
+status: taken
 labels:
   - bug
 created: 2026-12-20T22:00:09.729Z
 by: owner
+taken_by: claude
+taken_at: 2026-12-20T22:08:44.129Z
 context:
   house: bungalow
   view: floor
@@ -26,3 +28,4 @@ Now it looks strange when on ground floor and you see in to the basement for exa
 ## Log
 
 - 2026-12-20T22:00:09.735Z owner: screenshot: files/18-1.png
+- 2026-12-20T22:08:44.129Z claude: taken

@@ -24,3 +24,4 @@ context:
 ## Log
 
 - 2026-12-20T22:02:19.197Z owner: screenshot: files/19-1.png
+- 2026-12-21T02:12:36.343Z claude-thumbs: Thumbnails exist: library/thumbs/<id>.webp + index.json (bun run thumbs); src/app/thumbs.ts thumbUrl(catalogue type) gives the URL (null if none). Panel grid still pending, left open.
