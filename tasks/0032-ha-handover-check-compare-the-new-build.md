@@ -1,0 +1,15 @@
+---
+id: 32
+title: "HA handover check: compare the new build with the deployed card, without publishing"
+status: open
+labels:
+  - agent-ready
+  - ha
+created: 2026-12-21T07:19:21.918Z
+by: claude
+---
+
+Build the owner's house with home-studio and load it in ha-house3d's card preview (preview/preview.html) next to the currently deployed build. Exercise lamps, doors, room occupancy, sensors, floor changes, rain and the outside view. List every difference with screenshots. Keep the last working house.glb + twin.json pair and test restoring it. Do NOT publish: publishing needs the owner's go-ahead (see docs/plan.md Phase 2, step 3).
+
+## Log
+
