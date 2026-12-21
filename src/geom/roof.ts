@@ -97,6 +97,16 @@ function ridgeCap(b: Mesh, c: Ctx, p: V3, q: V3): void {
   bar(b, [p[0], p[1], p[2] + 0.01], [q[0], q[1], q[2] + 0.01], 0.075, c.mats.get(c.roof.ridge_cap));
 }
 
+/** A gable roof's gable triangle across its walls a0..a1 (ridge over mid): from the eaves up, or over a
+ *  floor with knee walls from its ceiling's flat height up, since that floor's own gable walls (and their
+ *  windows) stand under its sloping ceiling. Null when nothing is left above the floor. */
+function gableTriangle(c: Ctx, a0: number, a1: number, mid: number, ridge: number): V2[] | null {
+  const base = c.full !== null && c.full > c.eave ? c.full : c.eave;
+  if (ridge - base < 1e-6) return null;
+  const run = (ridge - base) / c.slope;
+  return [[Math.max(a0, mid - run), base], [Math.min(a1, mid + run), base], [mid, ridge]];
+}
+
 /** A barge board along a gable's edge: the roof's top edge (u across, z) as a board 3 cm thick,
  *  from w outwards by `out`. */
 function barge(b: Mesh, c: Ctx, edge: V2[], axis: 'x' | 'y', w: number, out: number): void {
@@ -209,9 +219,9 @@ function gable(c: Ctx, nodes: SceneNode[]): Record<string, unknown> {
   nodes.push(node(c, c.names.roof, b, 'roof'));
   // the gables: triangles from the eaves up to the ridge, in the façade's material
   const gb = new Mesh(), gm = gableMaterial(c);
-  const tri: V2[] = [[a0, eave], [a1, eave], [mid, eave + half * slope]];
+  const tri = gableTriangle(c, a0, a1, mid, eave + half * slope);
   const ends = axis === 'x' ? [x0, x1] : [y0, y1];
-  for (const [e, s, sd] of [[ends[0], 1, sW0], [ends[1], -1, sW1]] as [number, number, Side][]) if (!c.against.has(sd)) gb.prism(tri, e, e + s * 0.3, gm, axis);
+  for (const [e, s, sd] of [[ends[0], 1, sW0], [ends[1], -1, sW1]] as [number, number, Side][]) if (tri && !c.against.has(sd)) gb.prism(tri, e, e + s * 0.3, gm, axis);
   if (!gb.empty) nodes.push(node(c, c.names.gable, gb, gableRole(c)));
   gableChimney(c, nodes, axis, mid, ridge);
   return { axis, ridge: r3(mid), half: r3(half + over), eave: r3(c.floor.z + lo), slope: r3(slope) };
@@ -589,10 +599,10 @@ function planar(c: Ctx, nodes: SceneNode[]): Record<string, unknown> {
     ridgeCap(b, c, along(axis, w0, mid, rt), along(axis, w1, mid, rt));
     nodes.push(node(c, c.names.roof, b, 'roof'));
     const gb = new Mesh(), gm = gableMaterial(c);
-    const tri: V2[] = [[a0, eave], [a1, eave], [mid, ridge]];
+    const tri = gableTriangle(c, a0, a1, mid, ridge);
     const ends = axis === 'x' ? [c.x0, c.x1] : [c.y0, c.y1];
     for (const [e, s, sd, k] of [[ends[0], 1, sW0, 0], [ends[1], -1, sW1, 1]] as [number, number, Side, number][]) {
-      if (free[k] && !c.against.has(sd)) gb.prism(tri, e, e + s * 0.3, gm, axis);
+      if (tri && free[k] && !c.against.has(sd)) gb.prism(tri, e, e + s * 0.3, gm, axis);
     }
     if (!gb.empty) nodes.push(node(c, c.names.gable, gb, gableRole(c)));
     gableChimney(c, nodes, axis, mid, ridge);

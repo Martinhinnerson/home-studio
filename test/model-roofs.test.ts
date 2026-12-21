@@ -147,6 +147,15 @@ describe('roofs: errors', () => {
   test('a dormer past the ridge', () => buildFails((r) => { main(r).dormers[0].width = 3.0; main(r).dormers[0].pitch = 60; main(r).dormers[0].at = 2.0; }, /dormers\[0\]: the dormer reaches .* past the ridge/));
   test('a dormer outside the walls', () => buildFails((r) => { main(r).dormers[0].at = 0.3; }, /dormers\[0\]: the dormer .* does not fit inside the roof's walls/));
   test("a dormer's window sill under the roof", () => buildFails((r) => { main(r).dormers[0].window = { sill: 1.0 }; }, /window: its sill \(1.00 m\) is below the roof/));
+  test('over a floor with knee walls the gables start above its ceiling, leaving its gable walls and their windows free', async () => {
+    // the attic (z 2.7, height 2.4, knee 1.0) has windows in its east and west walls, 0.6 to 2.0 m up
+    const b = await buildModel('roofs.yaml');
+    expect(bounds(b.get('Facade gable Main')).min[2]).toBeGreaterThan(2.7 + 2.4 - 1e-6);      // planar (dormers)
+    const plain = await buildModel('roofs.yaml', (r) => { delete r.site.roofs[0].dormers; r.site.roofs.splice(1); });
+    expect(bounds(plain.get('Facade gable')).min[2]).toBeGreaterThan(2.7 + 2.4 - 1e-6);  // a plain gable roof
+    expect(bounds(plain.get('Facade gable')).max[2]).toBeCloseTo(2.7 + 1.0 + 4.15 * tan(40), 3);   // up to the ridge (the walls' outside, -0.15 to 8.15)
+  });
+
   test('a wing that does not reach the roof it joins', () => buildFails((r) => { r.site.roofs[1].rect = [3, -9, 7, -6]; }, /joins: neither end of it lies under 'Main'/));
 });
 
