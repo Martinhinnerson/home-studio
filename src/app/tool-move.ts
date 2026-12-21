@@ -16,6 +16,7 @@ import { Tool } from './tool-base.ts';
 import { FloatInput } from './tool-input.ts';
 import { clearanceMove, parseClearance, snapFootprint, snapTurn, wallClearances, type FootprintSnap } from './tool-item-snap.ts';
 import { OK } from './tool-overlay.ts';
+import { openRepeat } from './tool-repeat.ts';
 import { OpeningSlider } from './tool-opening-drag.ts';
 import { LISTS, uidKey, uids } from '../core/normalize.ts';
 
@@ -53,6 +54,8 @@ export class MoveTool extends Tool {
   private moveCtx: SnapContext | null = null;
   private axis: 'x' | 'y' | null = null;
   private input: FloatInput | null = null;
+  private repeatButton?: HTMLButtonElement;
+  private closeRepeat?: () => void;
   private lastEv: PointerEvent | null = null;
   /** a refused delete or copy of items with HA entities: the same again soon drops them */
   private pending: { key: string; until: number } | null = null;
@@ -63,6 +66,7 @@ export class MoveTool extends Tool {
       if (!this.active || this.drag0) return;
       if (what === 'selection' && !this.keepExtra && this.ed.selection?.uid !== this.primary) this.extra = [];
       this.primary = this.ed.selection?.uid;
+      if (what === 'doc' || what === 'selection') this.closeRepeat?.();
       if (what === 'doc' || what === 'selection' || what === 'model') this.showIdle();
     });
   }
@@ -73,6 +77,8 @@ export class MoveTool extends Tool {
 
   activate(): void { super.activate(); this.active = true; this.showIdle(); }
   deactivate(): void {
+    this.closeRepeat?.();
+    this.repeatButton = undefined;
     this.cancel();
     this.input?.close();
     this.vp.el.style.cursor = '';
@@ -80,6 +86,40 @@ export class MoveTool extends Tool {
     this.active = false;
     this.extra = [];
     super.deactivate();
+  }
+
+  options(el: HTMLElement): void {
+    const button = document.createElement('button');
+    button.type = 'button';
+    button.textContent = 'Repeat in row';
+    button.onclick = () => this.repeatRow();
+    button.hidden = !this.repeatSource();
+    this.repeatButton = button;
+    el.append(button);
+  }
+
+  private repeatSource() {
+    const selected = this.selected;
+    const uid = selected[0];
+    const hit = selected.length === 1 && this.ed.doc?.findItem(uid);
+    return hit && hit.path[0] === 'floors' && hit.path[2] === 'furniture'
+      && itemPlace(hit.item) ? { uid, hit } : null;
+  }
+
+  private repeatRow(): void {
+    const source = this.repeatSource();
+    const m = source && this.member(source.uid);
+    if (!source || !m || !this.ed.doc) return;
+    this.input?.close();
+    const e = elevation(this.ed.doc, source.hit.path);
+    const z = this.fz + 0.04 + (this.vp.drafting ? 0 : e?.base ?? 0);
+    this.closeRepeat = openRepeat(m.at, (positions) => {
+      this.ov.clear('repeat-row-');
+      positions.forEach((at, i) => {
+        const corners = footprintCorners({ id: m.uid, at, size: m.size, rot: m.rot });
+        this.ov.set('repeat-row-' + i, polyline(corners.map(([x, y]) => [x, y, z]), OK, true));
+      });
+    }, (positions) => !!this.commit(positions.map((at) => ({ op: 'item.copy', id: m.uid, at, drop_refs: true }))));
   }
 
   // --- the selection ---------------------------------------------------------------------------
@@ -270,6 +310,7 @@ export class MoveTool extends Tool {
       this.keepExtra = true;
       this.ed.select(rest.length ? this.ed.selectionFrom({uid: rest[0]}) : null);
       this.keepExtra = false;
+      this.showIdle();
       return;
     }
     let cmds: EditCommand[] = [];
@@ -544,6 +585,7 @@ export class MoveTool extends Tool {
   /** With nothing dragged: the ring, the other selected items' outlines and the clearances. */
   private showIdle(): void {
     if (!this.active || this.drag0) return;
+    if (this.repeatButton) this.repeatButton.hidden = !this.repeatSource();
     this.ov.clear('mv-');
     this.lift = null;
     const ms = this.selected.map((u) => this.member(u)).filter((m): m is Member => !!m);
