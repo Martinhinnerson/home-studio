@@ -78,6 +78,11 @@ export async function runPreview(args: string[]) {
   // The viewer wants an item's uid; accept its id too.
   const item = values.focus ? [...f.furniture, ...f.devices, ...f.lamps].find(i => i.uid === values.focus || i.id === values.focus) : undefined;
   const focusUid = item?.uid ?? values.focus;
+  if (values.focus && !item && f.rooms.some(r => r.key === values.focus)) {
+    console.error(`--focus ${values.focus} is a room key: room keys need --view plan (iso frames items by id or uid)`);
+    process.exitCode = 2;
+    return;
+  }
   // A model file that is not there would fail the whole build: name them first.
   const missingModels: string[] = [];
   for (const i of [...f.furniture, ...f.devices]) {

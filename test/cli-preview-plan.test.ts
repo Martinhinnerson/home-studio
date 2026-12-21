@@ -73,3 +73,11 @@ test.skipIf(!chrome)('3D preview reports dimensions, bounds and missing models',
   expect(j.floorBoundsMetres).toHaveLength(4);
   expect(j.bytes).toBe(readFileSync(out).length);
 }, 60_000);
+
+test('a room key with the default iso view says room keys need --view plan', () => {
+  const dir = mkdtempSync(join(tmpdir(), 'prev-'));
+  const p = preview('--focus', 'studio', '--out', join(dir, 'iso.png'));
+  expect(p.exitCode).toBe(2);
+  expect(p.stderr.toString()).toContain('room keys need --view plan');
+  expect(existsSync(join(dir, 'iso.png'))).toBe(false);
+});

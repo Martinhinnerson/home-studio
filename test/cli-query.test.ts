@@ -85,3 +85,11 @@ test.skipIf(!existsSync(examples))('example houses: output stays small and deter
     }
   }
 });
+
+test('violations --fail exits 1 when problems are found; help documents it', () => {
+  expect(run(fixture, 'violations', '--fail').status).toBe(1);
+  expect(json(fixture, 'violations', '--fail')).toMatchObject({ status: 1, body: { version: 1, result: { matches: expect.any(Array) } } });
+  expect(run(fixture, 'violations').status).toBe(0);
+  expect(run(fixture, 'contents', 'west', '--fail').status).toBe(2);
+  expect(run('--help').out).toContain('--fail');
+});

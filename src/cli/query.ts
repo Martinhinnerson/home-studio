@@ -19,20 +19,21 @@ export const queryHelp = `home-studio query <house.yaml> <command> [args] [--jso
   near <id|uid|x,y> [--floor ID] [--radius m] [--limit n]
                                   nearest walls and items (default radius 2 m, 5 of each)
   clearance <id|uid> [--radius m] wall distances, overlaps, neighbours and doors for one item
-  violations [--floor ID] [--limit n]
+  violations [--floor ID] [--limit n] [--fail]
                                   overlaps, blocked doors, items outside rooms, items in walls, wall diagnostics
+                                  --fail: exit 1 when any of those is found (stacked, touching and info do not count)
 Metres and degrees. --floor site is the garden. A key or id that matches on several floors, and an item on
 the boundary of two rooms, return every match. A trailing ~ or "approx" lists what was only nominal
 (size-nominal, depth-assumed, height-nominal, model-bounds, ...).
 Contact (within 5 mm) is not a collision; a thing standing on or in another is "stacked".
 JSON: {version,revision,units,result} or {version,error:{code,message}}.
-Exit codes: 0 ok, 1 read failure, 2 invalid input, 4 nothing matches.`;
+Exit codes: 0 ok, 1 read failure (or violations found with violations --fail), 2 invalid input, 4 nothing matches.`;
 
 class QueryError extends Error {
   constructor(message: string, readonly status = 2) { super(message); }
 }
 
-const flags = ['floor', 'radius', 'limit', 'json'];
+const flags = ['floor', 'radius', 'limit', 'json', 'fail'];
 const COMMANDS = ['contents', 'near', 'clearance', 'violations'];
 const r3 = (v: number) => Math.round(v * 1e3) / 1e3;
 const f2 = (v: number) => String(+v.toFixed(2));
@@ -45,7 +46,7 @@ function parse(args: string[]) {
     if (!arg.startsWith('--')) { pos.push(arg); continue; }
     const key = arg.slice(2);
     if (!flags.includes(key) || key in opts) throw new QueryError('unknown or duplicate flag ' + arg);
-    if (key === 'json') { opts.json = '1'; continue; }
+    if (key === 'json' || key === 'fail') { opts[key] = '1'; continue; }
     const value = args[++i];
     if (value === undefined || value.startsWith('--')) throw new QueryError('missing value for ' + arg);
     opts[key] = value;
@@ -62,7 +63,8 @@ function parse(args: string[]) {
   const limit = Number(opts.limit ?? (command === 'violations' ? 25 : 5));
   if (!Number.isInteger(limit) || limit < 1 || limit > 500) throw new QueryError('limit must be 1..500');
   if (command === 'contents' && (opts.radius || opts.limit)) throw new QueryError('contents takes only --floor');
-  return { file, command, target, floor: opts.floor, radius, limit, json: 'json' in opts };
+  if ('fail' in opts && command !== 'violations') throw new QueryError('--fail is for violations only');
+  return { file, command, target, floor: opts.floor, radius, limit, json: 'json' in opts, fail: 'fail' in opts };
 }
 
 // ---- the house as scenes ---------------------------------------------------------------------------------
@@ -314,7 +316,12 @@ export async function query(args: string[]) {
     : p.command === 'near' ? near(ctx, p.target!, p.floor, radius, p.limit)
     : p.command === 'clearance' ? clearance(ctx, p.target!, p.floor, radius)
     : violations(ctx, p.floor, p.limit);
-  return { json: p.json, command: p.command, envelope: { version: 1, revision, units: 'm', result }, text: text(p.command, result) };
+  // Problems for --fail: overlaps, blocked doors, outside rooms, in walls and wall diagnostics; not stacked, touching or info.
+  const problems = p.command === 'violations'
+    ? (result as { matches: { counts: Record<string, number> }[] }).matches.reduce((n, m) =>
+        n + m.counts.overlaps + m.counts.doors + m.counts.outside + m.counts.inWalls + m.counts.walls, 0)
+    : 0;
+  return { json: p.json, fail: p.fail, problems, command: p.command, envelope: { version: 1, revision, units: 'm', result }, text: text(p.command, result) };
 }
 
 export async function runQuery(args: string[]) {
@@ -323,6 +330,7 @@ export async function runQuery(args: string[]) {
   try {
     const r = await query(args);
     console.log(r.json ? JSON.stringify(r.envelope) : r.text);
+    if (r.fail && r.problems > 0) process.exitCode = 1;
   } catch (e) {
     const status = e instanceof QueryError ? e.status : e instanceof HouseError ? 2 : 1;
     const code = status === 4 ? 'not_found' : status === 2 ? 'invalid_input' : 'read_failed';

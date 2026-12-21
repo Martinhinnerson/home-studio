@@ -26,16 +26,19 @@ ${commandHelp()}
 Example:
   echo '[{"op":"move","id":"cabinet","at":[3,2],"as":"x"},{"op":"turn","id":"@x","deg":90}]' | home-studio edit house.yaml --dry-run
 JSON v1: revision, changes, warnings. Error index is zero-based (-1 for batch).
-Exit 1 I/O failure, 2 invalid input, 3 stale revision.`;
+Exit 1 I/O failure, 2 invalid input, 3 stale revision (error.revision has the current one).
+--json is accepted and changes nothing: output is always JSON.`;
 
 export async function runEdit(args: string[]) {
   if (args.length === 1 && args[0] === '--help') return console.log(help);
   let status = 2;
+  let file: string | undefined;
   try {
-    let file: string | undefined, expected: string | undefined, dry = false, write = false;
+    let expected: string | undefined, dry = false, write = false;
     let preview: string | undefined, view = 'plan', floor: string | undefined;
     for (let i=0; i<args.length; i++) {
       const arg = args[i];
+      if (arg === '--json') continue;   // output is always JSON
       if (arg === '--dry-run' && !dry && !write) dry = true;
       else if (arg === '--write' && !write && !dry) write = true;
       else if (arg === '--expect' && !expected && args[i+1] && !args[i+1].startsWith('--')) expected = args[++i];
@@ -43,7 +46,9 @@ export async function runEdit(args: string[]) {
       else if (arg === '--view' && args[i+1] && !args[i+1].startsWith('--')) view = args[++i];
       else if (arg === '--floor' && !floor && args[i+1] && !args[i+1].startsWith('--')) floor = args[++i];
       else if (!arg.startsWith('-') && !file) file = arg;
-      else throw new Error('invalid arguments. See edit --help');
+      else if (!arg.startsWith('-') && file) throw new Error(`invalid arguments: unexpected argument ${arg}. See edit --help`);
+      else if (['--expect','--preview','--view','--floor'].includes(arg)) throw new Error(`invalid arguments: ${arg} needs a value, given once. See edit --help`);
+      else throw new Error(`invalid arguments: unknown or repeated flag ${arg}. See edit --help`);
     }
     if (write && !expected) throw new Error('--write requires --expect REV from inspect');
     if (preview && write) throw new Error('--preview is a dry run: drop --write');
@@ -85,7 +90,10 @@ export async function runEdit(args: string[]) {
     if (e instanceof CommitConflict) status = 3;
     const code = status === 3 ? 'stale_revision' : status === 1 ? 'io_failed' : 'invalid_input';
     const details = e instanceof CommandError ? {index:e.index,target:e.target.slice(0,128),field:e.field?.slice(0,64)} : {};
-    console.log(JSON.stringify({version:1,error:{code,...details,message:String((e as Error).message).slice(0,320)}}));
+    // A stale write names the current revision so the agent can retry without another inspect.
+    let current: string | undefined;
+    if (status === 3 && file) current = await readFile(file).then(b => createHash('sha256').update(b).digest('base64url'), () => undefined);
+    console.log(JSON.stringify({version:1,error:{code,...details,...(current ? {revision:current} : {}),message:String((e as Error).message).slice(0,320)}}));
     process.exitCode = status;
   }
 }

@@ -76,3 +76,16 @@ test('read-only source is preserved', async () => {
   expect(readFileSync(file,'utf8')).toBe(source);
   expect(readdirSync(dir)).toEqual(['house.yaml']);
 });
+
+test('a stale revision reports the current revision so the agent can retry', () => {
+  const r = run(batch,'--write','--expect','not-the-revision');
+  expect(r).toMatchObject({status:3, error:{code:'stale_revision', revision}});
+});
+
+test('--json is accepted as a no-op and bad flags are named', () => {
+  expect(run(batch,'--json')).toMatchObject({status:0, revision, dryRun:true});
+  const bad = run(batch,'--bogus');
+  expect(bad).toMatchObject({status:2, error:{code:'invalid_input'}});
+  expect(bad.error.message).toContain('--bogus');
+  expect(run(batch,'--expect').error.message).toContain('--expect');
+});
