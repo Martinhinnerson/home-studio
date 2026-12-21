@@ -48,7 +48,6 @@ let tool: Tool = tools.select;
 const panel = new Panel($('#properties'), ed, {
   remove: removeSelection,
   place: (type, extra) => {
-    if (vp.drafting && vp.hiddenLayers.has('items')) setLayer('items', true);
     place.choose(type, extra);
     setTool('place');
   },
@@ -198,6 +197,10 @@ ed.on(what => { if (what === 'selection' || what === 'model') showDims(); });
 // --- tools ----------------------------------------------------------------------------------
 // --- the Site level: its own tools in the rail (tool-site.ts); the floor-building tools step aside -----
 const SITE_TOOLS = ['paths', 'fences', 'areas'], FLOOR_TOOLS = ['dimension', 'walls', 'openings', 'rooms', 'place', 'furniture', 'devices'];
+const DRAWING_LAYERS: Partial<Record<string, PlanLayer>> = {
+  walls: 'walls', rooms: 'rooms', openings: 'openings', place: 'items', devices: 'devices',
+};
+let revealedLayer = '';
 const toolAtLevel = (name: string) => !(vp.site ? FLOOR_TOOLS : SITE_TOOLS).includes(name);
 function showToolLevel(): void {
   for (const b of document.querySelectorAll<HTMLElement>('#tools [data-level]')) b.hidden = b.dataset.level !== (vp.site ? 'site' : 'floor');
@@ -233,14 +236,20 @@ function setTool(name: string): void {
   const next = tools[name];
   if (!next || !toolAtLevel(name)) return;
   cancelPointer();
+  revealedLayer = '';
   if (name === 'dimension') {
+    if (!dimsOn) revealedLayer = 'Dimensions shown.';
     dimsOn = dimToggle.checked = true;
     setView('plan');
     ed.select(null);
   }
   tool.deactivate();
   tool = next;
-  if (name === 'devices' && vp.hiddenLayers.has('devices')) setLayer('devices', true);
+  const layer = DRAWING_LAYERS[name];
+  if (layer && (vp.drafting || name === 'devices') && vp.hiddenLayers.has(layer)) {
+    setLayer(layer, true);
+    revealedLayer = `${LAYER_NAMES[layer]} shown.`;
+  }
   tool.activate();
   // The hidden place tool belongs to the Furniture button, so a tool is always lit.
   $('#tools-more').setAttribute('aria-expanded', 'false');
@@ -458,14 +467,14 @@ guide.append(step, finish, cancel);
 $('#work').append(guide);
 function updateGuide() {
   const state = ed.doc && tool.guidance;
-  const visibilityChanged = guide.hidden !== !state;
-  guide.hidden = !state;
-  const textChanged = !!state && step.textContent !== state.step;
-  if (state) {
-    if (textChanged) step.textContent = state.step;
-    finish.disabled = !state.finish;
-    cancel.disabled = !state.cancel;
-  }
+  const text = [revealedLayer, state ? state.step : ''].filter(Boolean).join(' ');
+  const visibilityChanged = guide.hidden !== !text;
+  const textChanged = step.textContent !== text;
+  guide.hidden = !text;
+  if (textChanged) step.textContent = text;
+  finish.hidden = cancel.hidden = !state;
+  finish.disabled = !state || !state.finish;
+  cancel.disabled = !state || !state.cancel;
   // Update projection before the next click if the guide changed the canvas size.
   if (visibilityChanged || textChanged) vp.resize();
 }
@@ -629,7 +638,6 @@ vpEl.addEventListener('drop', (ev) => {
   const type = ev.dataTransfer?.getData(DRAG_TYPE);
   if (!type || !ed.doc || ed.error) return;
   ev.preventDefault();
-  if (vp.drafting && vp.hiddenLayers.has('items')) setLayer('items', true);
   place.choose(type);
   setTool('place');
   place.click(ev as unknown as PointerEvent);
