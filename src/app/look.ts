@@ -9,7 +9,7 @@ import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment
 
 export const LOOK = {
   fov: 25,                          // the card's camera (the editor had 45°)
-  exposure: 1,
+  exposure: 0.8,
   envIntensity: 0.18,               // 0.01 + 0.17 · day²  at full day
   envBlur: 0.04,
   hemi: { sky: [0.9, 0.93, 1.0] as const, ground: 0x8a8478, intensity: 0.8 },   // sky as the card's linear setRGB; (0.3+0.7·day)·0.85 at day 1
