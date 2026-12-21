@@ -13,3 +13,4 @@ The roof is a baked model because the format lacked eave/gable overhangs, barge 
 
 ## Log
 
+- 2026-12-21T02:17:22.569Z claude: Roof features landed (eave/gable overhangs, fascia, barge, ridge cap, dormers, joins, gable_facade). The house roof can now be a proper entry.

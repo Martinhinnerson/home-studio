@@ -14,3 +14,4 @@ Today the tiles above the counter (from 0.91 m) are inside the counter model, ag
 
 ## Log
 
+- 2026-12-21T02:17:22.524Z claude: Finish bands now exist (e.g. finish: {n: ['#fff', {material: wall_tiles, z: [0.91, 1.5], offset: 1.0, width: 2.0}]}). The kitchen tiles can become bands on the walls whenever the owner wants.
