@@ -4,8 +4,8 @@ This page describes the current connection. See the [runtime plan](plan.md#share
 
 The development editor (`bun run dev`) can read a Home Assistant instance, so that the house's entity fields
 (a lamp's light, a door's contact, a room's area and sensors, a device's entity) are chosen from a list of the
-real entities with fuzzy search, instead of typed by hand. **It only reads: it never calls a service and never
-changes anything in Home Assistant.** Without a connection every field stays a plain text field that checks the
+real entities with fuzzy search, instead of typed by hand. **It only reads, until you switch controls on for a session (see
+[Controlling bound lights](#controlling-bound-lights)): it never calls a service otherwise.** Without a connection every field stays a plain text field that checks the
 entity id's format.
 
 ## Setup
@@ -99,3 +99,47 @@ Changing house or bindings means closing the stream and opening another (`create
 adapter clears the old states first. The browser adapter `src/app/ha-live.ts` implements `StateSource` of
 `src/viewer/contract.ts` (`live`, `stale` or `disconnected`; never simulated) and reads the stream with fetch.
 Limits: a page switch briefly reopens the HA socket; weather forecasts and entity registry rows are not streamed.
+
+## Controlling bound lights
+
+Task #82. Off by default and never persistent. The read connection above still sends only its allow-list
+(`READ_ONLY` in `src/ha/client.ts` refuses `call_service`); controls use a separate method, `HaConnection.callService`,
+which sends only the registered services of `CONTROL_SERVICES` (today `light.toggle`, `light.turn_on` with an optional
+`brightness` 0–255, `light.turn_off`) and nothing else.
+
+| Route | |
+|---|---|
+| `POST /api/ha/control/enable {house, confirm}` | `confirm` must equal the instance address (the one `/api/ha/status` shows). Answers `{grant, house, instance, expiresInMs, allowed: [{domain, service, entities}]}` |
+| `POST /api/ha/control/disable {grant}` | ends the session |
+| `GET /api/ha/control?house=<id>` (header `x-control-grant`) | `{available, instance, enabled, expiresAt, connected, kinds, allowed}`; `allowed` is empty without a valid grant |
+| `POST /api/ha/control/perform {grant, action: {kind, entity_id, brightness?}, id}` | `{outcome: 'done'\|'denied'\|'timeout', reason?, id}`; HTTP 200 for every answered request |
+
+**Checks, in this order.** The grant exists, is for this house, and was used in the last 30 minutes (use extends it). It
+lives in the server's memory only, so a restart ends it. `id` is 1–64 characters. `kind` is registered and the entity
+belongs to its domain. The entity is bound by a **lamp or device `entity`** in the house file as it is on disk now
+(`controllableEntities`, over `usedEntities`). The action has no other fields, and brightness only on `turn_on`. The live
+stream for that house is connected, not stale. Only then is the command sent, once. Refused requests send nothing to
+Home Assistant. The grant is random and unrelated to the HA token; no response carries the token.
+
+**Outcome.** `done`: Home Assistant answered the `call_service` with success (the state change follows on the live
+stream). `denied` with a `reason`: any refusal above, or Home Assistant refusing. `timeout`: no answer within 5 s. A
+late answer is ignored. "Pending" is the client's state while the request is out.
+
+**Never replayed.** Nothing is queued or retried: not on a disconnect, a reconnect, a reload, a server restart, editing or
+simulation (which never reach this server). A second `perform` with the same `id` in a session gets the first answer and
+sends nothing. A disconnected or stale stream refuses commands.
+
+Browser side: `createHaActions()` in `src/app/ha-actions.ts` is the viewer's `ActionAdapter`. Its `allowed` is empty and
+`perform` answers `denied` (without a request) until `enable(house, confirm)` succeeds. It keeps the grant in memory
+only, so a reload is off again.
+
+### Unsupported dashboard actions
+
+Only the three light actions above are supported. The HA dashboard card can do more through `hass.callService`; Studio does
+not: switches, covers, climate (set point, mode), media players (play, volume, source), locks, fans, scenes, scripts and
+automations, `more-info` dialogs (a host request that Studio answers with its own panels), colour and colour
+temperature, transitions, and groups or areas as targets. Any of these answers `denied` ("not registered"). Further
+actions are added to `CONTROL_SERVICES` with a test, one domain at a time.
+
+Limits: dev server only; one session per house; sessions are not shared between server processes; `done` is HA's
+acceptance of the command, not a check that the lamp changed (the live state shows that).

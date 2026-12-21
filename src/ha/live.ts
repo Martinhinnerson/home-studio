@@ -183,6 +183,15 @@ export function createLiveHub(o: LiveOptions) {
     /** A saved setting changed: drop the socket and start over (also lifts auth-failed). */
     reset(): void { const had = clients.size; teardown(); if (had) void start(); },
     get clients() { return clients.size; },
+    /** Is the stream live right now (connected, not stale) with a page open for `house`? Commands need it. */
+    liveFor(house: string): boolean {
+      return !!conn?.open && (status === 'connected' || status === 'resynced') && !stale && [...clients.values()].some((c) => c.house === house);
+    },
+    /** Sends one registered control command over the live socket; see HaConnection.callService. Never retried. */
+    callService(domain: string, service: string, data: { entity_id: string; brightness?: number }, timeoutMs?: number): Promise<void> {
+      if (!conn?.open) return Promise.reject(new HaError('not connected to Home Assistant', 'connect'));
+      return conn.callService(domain, service, data, timeoutMs);
+    },
     /** For tests: is anything still running? */
     get active() { return !!(conn || hb || retry); },
     close(): void { clients.clear(); teardown(); },

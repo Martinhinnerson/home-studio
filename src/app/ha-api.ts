@@ -4,12 +4,18 @@
 //   POST /api/ha/refresh              re-reads and answers as /entities
 //   POST /api/ha/test     {url, token?} tries a connection without saving (no token: the saved one)
 //   GET  /api/ha/live?house=<id>&entities=a.b,c.d,weather.*   Server-Sent Events: status, snapshot, state (src/ha/live.ts)
+//   GET  /api/ha/control?house=<id>   control status: instance, enabled?, the allowed actions (grant in x-control-grant)
+//   POST /api/ha/control/enable {house, confirm: "<instance url>"}   starts a session, answers {grant, ...}
+//   POST /api/ha/control/disable {grant}                             ends it
+//   POST /api/ha/control/perform {grant, action: {kind, entity_id, brightness?}, id}   {outcome: done|denied|timeout}
 //   POST /api/ha/settings {url, token?} saves ~/.config/home-studio/ha.json (0600; no token keeps the saved one)
-// Same-origin requests from localhost only. Read only towards Home Assistant (see src/ha/client.ts).
+// Same-origin requests from localhost only. Read only towards Home Assistant (see src/ha/client.ts), except the
+// registered light commands of the control session (src/ha/control.ts, docs/ha-connection.md).
 
 import { HaConfigError, loadConfig, saveConfig, normalizeUrl, type HaConfig, type HaConfigOptions } from '../ha/config.ts';
 import { HaConnection, HaError } from '../ha/client.ts';
 import type { HaSnapshot } from '../ha/match.ts';
+import { actionKinds, controllableEntities, createControl, specsFor } from '../ha/control.ts';
 import { createLiveHub, parseScope, type LiveEvent, type LiveOptions } from '../ha/live.ts';
 
 const LOCAL = /^(localhost|127\.0\.0\.1|\[::1\])(:\d+)?$/;
@@ -47,7 +53,13 @@ async function readJson(req: Request): Promise<Record<string, unknown>> {
 /** Strips anything that could carry the token from an error before it goes to the browser. */
 const safe = (msg: string, token?: string) => (token && msg.includes(token) ? msg.split(token).join('***') : msg);
 
-export interface HaApiOptions extends HaConfigOptions { follow?: boolean; timeoutMs?: number; live?: Partial<LiveOptions> }
+export interface HaApiOptions extends HaConfigOptions {
+  follow?: boolean; timeoutMs?: number; live?: Partial<LiveOptions>;
+  /** The open house's raw document by name, read fresh each time; null: no such house. Without it nothing can be controlled. */
+  houseRaw?: (house: string) => unknown | null;
+  /** Control session: idle expiry and the wait for HA's answer (tests shorten them). */
+  control?: { idleMs?: number; timeoutMs?: number; now?: () => number };
+}
 const MAX_LIVE_PAGES = 8;
 
 export function createHaApi(opts: HaApiOptions = {}) {
@@ -81,6 +93,48 @@ export function createHaApi(opts: HaApiOptions = {}) {
     });
     return new Response(stream, { headers: { 'content-type': 'text/event-stream', 'cache-control': 'no-store, no-transform', connection: 'keep-alive', 'x-accel-buffering': 'no' } });
   }
+
+  const control = createControl({
+    houseEntities: (house) => { let raw: unknown; try { raw = opts.houseRaw?.(house) ?? null; } catch { return null; } return raw ? controllableEntities(raw) : null; },
+    live: (house) => hub.liveFor(house),
+    send: (domain, service, data, ms) => hub.callService(domain, service, data, ms),
+    ...opts.control,
+  });
+
+  /** GET /api/ha/control and the three POSTs. */
+  async function controlRoute(req: Request, url: URL, sub: string): Promise<Response> {
+    if (sub === '' && req.method === 'GET') {
+      const cfg = loadConfig(opts);
+      const house = (url.searchParams.get('house') ?? '').slice(0, 80);
+      const sess = control.session(req.headers.get('x-control-grant'), true);
+      const entities = cfg && house ? controllableEntitiesOf(house) : null;
+      const mine = sess && sess.house === house ? sess : null;
+      return json({
+        available: !!cfg && !!entities, instance: cfg?.url ?? null, house, enabled: !!mine,
+        expiresAt: mine ? new Date(mine.expiresAt).toISOString() : null, connected: !!house && hub.liveFor(house),
+        kinds: actionKinds(), allowed: mine && entities ? specsFor(entities) : [],
+      });
+    }
+    const known = sub === '' || ['enable', 'disable', 'perform'].includes(sub);
+    if (!known) return fail(404, 'not found');
+    if (req.method !== 'POST' || sub === '') return fail(405, 'method not allowed');
+    const b = await readJson(req);
+    if (sub === 'enable') {
+      const cfg = loadConfig(opts);
+      if (!cfg) return fail(503, NOT_CONFIGURED, 'not-configured');
+      const house = typeof b.house === 'string' ? b.house.slice(0, 80) : '';
+      if (!house) return fail(400, 'name the house', 'invalid');
+      let confirm = '';
+      try { confirm = normalizeUrl(b.confirm); } catch { /* not a URL: refused below */ }
+      if (!confirm || confirm !== cfg.url) return fail(400, `type the instance address to confirm: ${cfg.url}`, 'confirm');
+      const s = control.enable(house);
+      if (!s) return fail(404, `house '${house}' is not open on this server`, 'no-house');
+      return json({ ...s, instance: cfg.url });
+    }
+    if (sub === 'disable') return json({ ok: true, ended: control.disable(b.grant) });
+    return json(await control.perform(b.grant, b.action, b.id));
+  }
+  const controllableEntitiesOf = (house: string) => { try { const raw = opts.houseRaw?.(house); return raw ? controllableEntities(raw) : null; } catch { return null; } };
 
   const keyOf = (c: HaConfig) => `${c.url}\n${c.token}`;
   const drop = () => { conn?.close(); conn = null; connKey = ''; snapshot = null; inflight = null; };
@@ -136,6 +190,7 @@ export function createHaApi(opts: HaApiOptions = {}) {
     const rest = url.pathname.replace(/^\/api\/ha\/?/, '');
     try {
       if (rest === 'status' && req.method === 'GET') return json(status());
+      if (rest === 'control' || rest.startsWith('control/')) return await controlRoute(req, url, rest.slice('control'.length).replace(/^\//, ''));
       if (rest === 'live' && req.method === 'GET') return live(req, url, server);
       if (rest === 'entities' && req.method === 'GET') return json(await read(url.searchParams.get('refresh') === '1'));
       if (rest === 'refresh' && req.method === 'POST') return json(await read(true));

@@ -55,6 +55,12 @@ export interface FakeHa {
   mute(on?: boolean): void;
   /** closes every socket; the server stays up, so a client can reconnect */
   dropClients(): void;
+  /** call_service messages that were executed (not those refused by the failure or silent modes) */
+  calls: { domain: string; service: string; data: any }[];
+  /** call_service handling: 'ok' runs it and changes the state; 'fail' answers success:false; 'silent' never answers */
+  controlMode(mode: 'ok' | 'fail' | 'silent'): void;
+  /** the current state object of an entity */
+  state(entity_id: string): any;
   stop(): void;
 }
 
@@ -62,7 +68,8 @@ export function startFakeHa(token = FAKE_TOKEN, o: { live?: boolean } = {}): Fak
   const received: any[] = [];
   const states: any[] = [...STATES, ...(o.live ? LIVE_STATES : [])].map((x) => ({ ...x, attributes: { ...x.attributes }, last_changed: '2026-12-21T10:00:00+00:00', last_updated: '2026-12-21T10:00:00+00:00' }));
   const open = new Set<any>();
-  let muted = false;
+  let muted = false, mode: 'ok' | 'fail' | 'silent' = 'ok';
+  const calls: { domain: string; service: string; data: any }[] = [];
   const subs = new Set<{ ws: any; id: number }>();
   let sockets = 0;
   const server = Bun.serve<{ authed: boolean }>({
@@ -91,6 +98,19 @@ export function startFakeHa(token = FAKE_TOKEN, o: { live?: boolean } = {}): Fak
           case 'config/area_registry/list': return ok(AREAS);
           case 'config/device_registry/list': return ok(DEVICES);
           case 'config/entity_registry/list': return ok(REGISTRY);
+          case 'call_service': {
+            if (mode === 'silent') return;
+            const data = m.service_data ?? {};
+            const target = states.find((x) => x.entity_id === data.entity_id);
+            if (mode === 'fail' || !target || m.domain !== 'light') return void ws.send(JSON.stringify({ id: m.id, type: 'result', success: false, error: { code: 'service_error', message: 'cannot run it' } }));
+            calls.push({ domain: m.domain, service: m.service, data });
+            const on = m.service === 'toggle' ? target.state !== 'on' : m.service === 'turn_on';
+            const attributes = { ...target.attributes };
+            if (on && data.brightness !== undefined) attributes.brightness = data.brightness;
+            if (!on) delete attributes.brightness;
+            setState(data.entity_id, on ? 'on' : 'off', attributes);
+            return ok({ context: { id: 'ctx' } });
+          }
           case 'subscribe_events': subs.add({ ws, id: m.id }); return ok(null);
           default: ws.send(JSON.stringify({ id: m.id, type: 'result', success: false, error: { code: 'unknown_command', message: 'Unknown command.' } }));
         }
@@ -98,7 +118,16 @@ export function startFakeHa(token = FAKE_TOKEN, o: { live?: boolean } = {}): Fak
       close(ws) { open.delete(ws); for (const s of subs) if (s.ws === ws) subs.delete(s); },
     },
   });
+  /** replaces a state and tells the subscribers */
+  function setState(entity_id: string, state: string, attributes: Record<string, unknown>) {
+    const old = states.find((x) => x.entity_id === entity_id);
+    Object.assign(old, { state, attributes, last_changed: new Date().toISOString(), last_updated: new Date().toISOString() });
+    for (const s of subs) s.ws.send(JSON.stringify({ id: s.id, type: 'event', event: { event_type: 'state_changed', data: { entity_id, new_state: old } } }));
+  }
   return {
+    calls,
+    controlMode(m) { mode = m; },
+    state(id) { return states.find((x) => x.entity_id === id); },
     url: `http://127.0.0.1:${server.port}`,
     received,
     get sockets() { return sockets; },

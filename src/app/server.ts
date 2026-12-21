@@ -6,9 +6,10 @@
 // GET /api/examples lists them; /examples/<name>/<file> serves a house file and its models;
 // /library/<file> the model library ("library:" paths). The app itself needs no server once bundled.
 
-import { readdirSync, statSync } from 'node:fs';
+import { readFileSync, readdirSync, statSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { basename, delimiter, dirname, join, normalize, resolve, sep } from 'node:path';
+import { parse as parseYaml } from 'yaml';
 import index from './index.html';
 import { handleTasks } from './tasks-api.ts';
 import { createHaApi } from './ha-api.ts';
@@ -83,7 +84,10 @@ async function workerScript(): Promise<string> {
  *  files change; off for a server people work in while agents edit the code (`bun run studio`). */
 export function serveEditor(houses: () => Map<string, string>, port = 0, dev = false, tasksDir?: string, hmr = dev) {
   let worker: Promise<string> | null = null;
-  const ha = dev ? createHaApi() : null;   // Home Assistant, read only (docs/ha-connection.md)
+  const ha = dev ? createHaApi({ houseRaw: (name) => {     // Home Assistant: reads, plus registered light commands (docs/ha-connection.md)
+    const dir = houses().get(name);
+    return dir ? parseYaml(readFileSync(join(dir, 'house.yaml'), 'utf8')) : null;
+  } }) : null;
   return Bun.serve({
     hostname: process.env.HOME_STUDIO_HOST ?? '127.0.0.1',
     port,

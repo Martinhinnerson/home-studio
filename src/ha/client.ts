@@ -1,12 +1,20 @@
-// A read-only Home Assistant WebSocket client for the dev server. It authenticates, reads the states and
-// the area, device and entity registries, and follows state_changed. It never calls a service or changes
-// anything in Home Assistant: `send` refuses every message type outside READ_ONLY.
+// A Home Assistant WebSocket client for the dev server. It authenticates, reads the states and the area,
+// device and entity registries, and follows state_changed: `send` refuses every message type outside
+// READ_ONLY. The one exception is `callService`, a separate explicit path that sends only the registered
+// light services of CONTROL_SERVICES (task #82); src/ha/control.ts decides when it may be used.
 
 import type { HaArea, HaEntity, HaSnapshot } from './match.ts';
 
 /** The only messages this client ever sends. */
 export const READ_ONLY = new Set(['auth', 'get_states', 'config/area_registry/list', 'config/device_registry/list',
   'config/entity_registry/list', 'subscribe_events', 'ping']);
+
+/** The registered control actions: the only services the explicit control path ever sends. Per entity domain,
+ *  the service names and the data each may carry (besides entity_id). Everything else is refused. */
+export const CONTROL_SERVICES: Record<string, Record<string, readonly string[]>> = {
+  light: { toggle: [], turn_on: ['brightness'], turn_off: [] },
+};
+export const CONTROL_TIMEOUT_MS = 5000;
 
 export class HaError extends Error {
   constructor(message: string, readonly code: 'auth' | 'connect' | 'timeout' | 'protocol') { super(message); }
@@ -71,6 +79,26 @@ export class HaConnection {
       throw new HaError(`refused to send '${msg.type}': this connection is read-only`, 'protocol');
     }
     this.ws!.send(JSON.stringify(msg));
+  }
+
+  /** The separate control path: sends `call_service` for a registered service of CONTROL_SERVICES and nothing
+   *  else (`send` above still refuses it). Resolves when HA reports success; rejects on failure or after
+   *  `timeoutMs` (code 'timeout': sent, no answer). Never retried. */
+  callService(domain: string, service: string, data: { entity_id: string; brightness?: number }, timeoutMs = CONTROL_TIMEOUT_MS): Promise<void> {
+    const extras = CONTROL_SERVICES[domain]?.[service];
+    const keys = Object.keys(data);
+    if (!extras || !this.open || typeof data.entity_id !== 'string' || !data.entity_id.startsWith(domain + '.')
+      || keys.some((k) => k !== 'entity_id' && !extras.includes(k))
+      || (data.brightness !== undefined && !(Number.isInteger(data.brightness) && data.brightness >= 0 && data.brightness <= 255))) {
+      return Promise.reject(new HaError(`refused to call ${domain}.${service}: not a registered control action`, 'protocol'));
+    }
+    const id = this.next++;
+    return new Promise((ok, fail) => {
+      const timer = setTimeout(() => { this.pending.delete(id); fail(new HaError('Home Assistant did not answer the command in time', 'timeout')); }, timeoutMs);
+      this.pending.set(id, { ok: () => { clearTimeout(timer); ok(); }, fail: (e) => { clearTimeout(timer); fail(e); } });
+      try { this.ws!.send(JSON.stringify({ id, type: 'call_service', domain, service, service_data: data })); }
+      catch (e) { clearTimeout(timer); this.pending.delete(id); fail(e as Error); }
+    });
   }
 
   private call(type: string, extra: Record<string, any> = {}): Promise<any> {
