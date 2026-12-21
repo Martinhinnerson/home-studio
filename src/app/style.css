@@ -157,16 +157,23 @@ svg.i.caret { width: 14px; height: 14px; }
 #save { background: var(--btn); color: inherit; }
 #save.primary { background: var(--btn-on); color: #fff; border-color: var(--btn-on); }
 .file-wrap { position: relative; }
-.menu { position: absolute; z-index: 30; background: #fff; border: 1px solid var(--line); border-radius: 10px; box-shadow: 0 8px 30px #1c2a2226; padding: 6px; min-width: 260px; display: grid; }
+.menu { position: absolute; z-index: 30; background: var(--panel); border: 1px solid var(--line); border-radius: 10px; box-shadow: 0 8px 30px #1c2a2226; padding: 6px; display: grid; }
 .menu[hidden] { display: none; }
-#file-menu { top: calc(100% + 6px); left: 0; max-height: 80vh; overflow: auto; }
-.menu button { display: flex; align-items: center; gap: 10px; white-space: nowrap; padding: 7px 10px; border: 0; border-radius: 7px; background: transparent; text-align: left; width: 100%; }
-.menu button:hover, .menu button:focus-visible { background: var(--btn); outline: none; }
-.menu button kbd { margin-left: auto; }
-.menu button small { margin-left: auto; color: var(--muted); }
+#file-menu { top: calc(100% + 6px); left: 0; width: min(320px, calc(100vw - 54px)); max-height: 80vh; overflow: auto; }
+#file-menu button, #tools #extra-tools.menu button { text-align: left; }
+#file-menu button, #extra-tools.menu button { line-height: 1.3; }
+#file-menu button { display: flex; align-items: center; gap: 10px; min-height: 36px; padding: 7px 10px; border: 0; border-radius: 7px; background: transparent; width: 100%; }
+#file-menu button:hover { background: var(--btn); }
+#file-menu button:active { background: var(--soft); }
+#file-menu button:focus-visible, #tools-more:focus-visible, #tools #extra-tools button:focus-visible {
+  outline: 2px solid currentColor; outline-offset: -2px;
+}
+#file-menu button .i { width: 18px; height: 18px; flex: none; }
+.menu button kbd, .menu button small { margin-left: auto; white-space: nowrap; flex: none; color: var(--muted); }
+.menu-label { min-width: 0; overflow-wrap: anywhere; }
 .menu hr { border: 0; border-top: 1px solid var(--line); margin: 5px 4px; width: auto; }
 .menu .head { color: var(--muted); font-size: 11px; text-transform: uppercase; letter-spacing: .5px; padding: 6px 10px 2px; }
-#examples button { padding-left: 38px; }
+#file-button[aria-expanded=true], #tools #tools-more[aria-expanded=true]:not(.on) { background: var(--soft); }
 
 /* main: the tool rail | the context bar over the viewport | the panel */
 main { grid-template-columns: 64px minmax(0, 1fr) 320px; }
@@ -356,9 +363,14 @@ details.adv .path { font-size: 12px; }
   #tools-more > span { font-size: 16px; }
   #extra-tools { display: none; }
   #tools-more[aria-expanded=true] + #extra-tools {
-    display: flex; position: fixed; bottom: 56px; right: 6px; background: var(--panel);
-    padding: 8px; border: 1px solid var(--line); border-radius: 12px; z-index: 20; width: 140px;
+    display: grid; position: fixed; bottom: 56px; right: 6px; width: min(240px, calc(100vw - 12px));
   }
+  #file-menu button, #tools #extra-tools button { min-height: 44px; }
+  #tools #extra-tools button {
+    flex-direction: row; justify-content: flex-start; align-items: center;
+    width: 100%; gap: 10px; padding: 7px 10px; font-size: 13px;
+  }
+  #tools #extra-tools button .k { display: block; position: static; margin-left: auto; font-size: 11px; }
 }
 #tool-options .seg button { padding: 4px 8px; border: 0; }
 @media (min-width: 521px) {
@@ -489,3 +501,13 @@ details.adv .path { font-size: 12px; }
   #display-options { right: 10px; }
   #display-options .txt { display: none; }
 }
+
+/* An implicit row below the viewport keeps the full canvas available for picking. */
+#drawing-guide:not([hidden]) {
+  display: flex; align-items: center; gap: 6px; padding: 4px 8px;
+  min-height: 46px; background: var(--panel); border-top: 1px solid var(--line);
+}
+#drawing-guide span { flex: 1; font-size: 13px; line-height: 17px; }
+#drawing-guide button { min-height: 34px; }
+#drawing-guide button:first-of-type:enabled { color: white; background: var(--btn-on); }
+.rendering #drawing-guide:not([hidden]) { display: none; }

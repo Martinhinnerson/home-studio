@@ -272,7 +272,7 @@ for (const b of document.querySelectorAll<HTMLButtonElement>('#tools [data-tool]
 const moreTools = $('#tools-more');
 moreTools.onclick = () => moreTools.setAttribute('aria-expanded', String(moreTools.getAttribute('aria-expanded') !== 'true'));
 document.addEventListener('pointerdown', e => {
-  if (!(e.target as Element).closest('#tools')) moreTools.setAttribute('aria-expanded', 'false');
+  if (!(e.target as Element).closest('#tools-more, #extra-tools')) moreTools.setAttribute('aria-expanded', 'false');
 });
 document.addEventListener('keydown', e => {
   if (e.key === 'Escape' && moreTools.getAttribute('aria-expanded') === 'true') {
@@ -450,7 +450,35 @@ function renderFloors(): void {
 }
 
 // --- status ---------------------------------------------------------------------------------------
+const guide = h('div', { id: 'drawing-guide' });
+const step = h('span', { role: 'status' });
+const finish = h('button', {}, 'Finish') as HTMLButtonElement;
+const cancel = h('button', {}, 'Cancel') as HTMLButtonElement;
+guide.append(step, finish, cancel);
+$('#work').append(guide);
+function updateGuide() {
+  const state = ed.doc && tool.guidance;
+  const visibilityChanged = guide.hidden !== !state;
+  guide.hidden = !state;
+  const textChanged = !!state && step.textContent !== state.step;
+  if (state) {
+    if (textChanged) step.textContent = state.step;
+    finish.disabled = !state.finish;
+    cancel.disabled = !state.cancel;
+  }
+  // Update projection before the next click if the guide changed the canvas size.
+  if (visibilityChanged || textChanged) vp.resize();
+}
+function drawingAction(key: 'Enter' | 'Escape') {
+  tool.key(new KeyboardEvent('keydown', { key }));
+  updateGuide();
+}
+finish.onclick = () => drawingAction('Enter');
+cancel.onclick = () => drawingAction('Escape');
+$('#tool-options').addEventListener('change', updateGuide);
+
 function status(): void {
+  updateGuide();
   const hint = $('#hint'), note = currentToolNote();
   hint.textContent = note?.tool === tool.name ? note.text : vp.mode === 'plan' && tool.name === 'select'
     ? 'Click to select · drag, Space-drag or middle-drag pans · wheel zooms · F fits the floor, Shift+F the selection'
@@ -578,6 +606,10 @@ vpEl.addEventListener('pointerup', (ev) => {
 for (const event of ['pointercancel', 'lostpointercapture'] as const) {
   canvas.addEventListener(event, ev => { if (downAt?.id === ev.pointerId) cancelPointer(); });
 }
+// Refresh after the tool has handled the gesture, including early returns.
+for (const event of ['pointerup', 'dblclick']) {
+  window.addEventListener(event, updateGuide);
+}
 window.addEventListener('blur', () => { cancelPointer(); holdSpace(false); });
 canvas.addEventListener('dblclick', ev => {
   // Only a double tap the tool saw as two taps ends a chain; never after a drag or a cancel.
@@ -693,11 +725,12 @@ window.addEventListener('keydown', (e) => {
     if (e.key === 'Escape' || e.key === '?') { e.preventDefault(); toggleHelp(false); }
     return;
   }
-  if (!fileMenu.hidden) return;
+  if (!fileMenu.hidden || (moreTools.getAttribute('aria-expanded') === 'true' && moreTools.parentElement?.contains(document.activeElement))) return;
   if (downAt && !typing) {
     if (e.key === 'Escape') { e.preventDefault(); cancelPointer(); return; }
     if (mod || e.key === 'Delete' || e.key === 'Backspace' || k === 'r') cancelPointer();
   }
+  if (guide.contains(e.target as Node) && (e.key === 'Enter' || e.code === 'Space')) return;
   if (e.code === 'Space' && !typing && !mod) {
     // Hold Space and drag to pan, in every view and tool; it never draws (or presses a focused button).
     e.preventDefault();
@@ -710,7 +743,7 @@ window.addEventListener('keydown', (e) => {
   if (mod && k === 'z') { e.preventDefault(); e.shiftKey ? ed.redo() : ed.undo(); return; }
   if (mod && k === 'y') { e.preventDefault(); ed.redo(); return; }
   if (mod) return;
-  if (tool.key(e)) { e.preventDefault(); return; }
+  if (tool.key(e)) { updateGuide(); e.preventDefault(); return; }
   if (PAN_KEYS[k] || (ORBIT_KEYS[k] && vp.mode !== 'plan')) {
     e.preventDefault();
     fast = e.shiftKey;
@@ -774,6 +807,13 @@ async function openFile(): Promise<void> {
 
 // --- the File menu --------------------------------------------------------------------------------
 const fileButton = $('#file-button'), fileMenu = $('#file-menu');
+const usesCommandKey = /Mac|iPhone|iPad|iPod/.test(navigator.platform);
+for (const hint of fileMenu.querySelectorAll<HTMLElement>('[data-shortcut]')) {
+  const keys = hint.dataset.shortcut!;
+  hint.textContent = usesCommandKey ? `⌘${keys.replace('Shift+', '⇧')}` : `Ctrl+${keys}`;
+  hint.parentElement?.setAttribute('aria-keyshortcuts', `${usesCommandKey ? 'Meta' : 'Control'}+${keys}`);
+}
+
 function showFileMenu(open = fileMenu.hidden): void {
   fileMenu.hidden = !open;
   fileButton.setAttribute('aria-expanded', String(open));
@@ -804,7 +844,7 @@ async function fillDraftMenu(): Promise<void> {
     if (!drafts.length) return;
     el.append(h('hr'), h('div', { class: 'head' }, 'Unsaved drafts'));
     for (const a of drafts.slice(0, 6)) {
-      const b = h('button', { role: 'menuitem', title: 'Restore this draft' }, a.label || a.name, h('small', {}, new Date(a.time).toLocaleString([], { dateStyle: 'short', timeStyle: 'short' })));
+      const b = h('button', { role: 'menuitem', title: 'Restore this draft' }, icon('file'), h('span', { class: 'menu-label' }, a.label || a.name), h('small', {}, new Date(a.time).toLocaleString([], { dateStyle: 'short', timeStyle: 'short' })));
       b.onclick = () => { showFileMenu(false); if (confirmDiscard()) void restoreDraft(a, false); };
       el.append(b);
     }
@@ -893,7 +933,7 @@ void files.listExamples().then((list) => {
   $('#examples').hidden = $('#examples-head').hidden = !list.length;
   $('#start-examples').hidden = $('#start-examples-head').hidden = !list.length;
   for (const n of list) {
-    const b = h('button', { role: 'menuitem', 'data-example': n }, exampleLabel(n));
+    const b = h('button', { role: 'menuitem', 'data-example': n }, icon('house'), h('span', { class: 'menu-label' }, exampleLabel(n)));
     b.onclick = () => void openExample(n);
     $('#examples').append(b);
     const c = h('button', { 'data-example': n }, exampleLabel(n));

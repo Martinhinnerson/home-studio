@@ -31,6 +31,12 @@ interface HandleDrag { room: RoomRef; h: Handle; from: P; shape: RoomShape }
 const m2 = (a: number) => `${a.toFixed(2)} m²`;
 
 export class RoomTool extends Tool {
+  get guidance() {
+    const n = this.pts.length;
+    return { step: this.mode === 'detect' ? 'Click inside walls or drag a rectangle.' :
+      n < 3 ? `Pick corner ${n + 1} of 3 or more.` : `${n} corners · Add another or finish.`,
+      finish: n >= 3, cancel: n > 0 };
+  }
   readonly name = 'rooms';
   readonly hint = 'Click inside walls to add a room there, or drag a rectangle. Outline: click corners, Backspace removes the last, Enter or double-click finishes. A selected room has handles: drag corners and edges, Alt-drag an edge to add a corner, Delete removes the corner under the pointer.';
   private mode: 'detect' | 'outline' = 'detect';

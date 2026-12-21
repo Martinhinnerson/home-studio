@@ -15,3 +15,5 @@
 - #108 active. Reuse shared viewer quality and cached pairs. Verify presets with editor Chrome on a public fixture.
 - #107 and #108 Chrome passed. Low verified via shared low pipeline; Medium uses full rendering with AO off; High enables AO. Tablet performance not measured. Astra review proposals in reply, no tickets created.
 - Owner deferred Astra feature ideas in docs/idea-bank.md, with measured wall elevations marked as a favorite. Current review scope: general editor usability, tool behaviour and menu layout.
+- #110 Astra tool feedback and #111 Sol menu consistency active. New standalone Chrome tests at desktop and 375px. #112/113 queued. Claude #102 owns existing browser suite and checkpoint tooling.
+- #110/#111 Chrome regressions passed in desktop and phone layouts. Shared main.ts and style.css changes verified together. #112/113 remain queued. Claude #102 files excluded.

@@ -18,6 +18,11 @@ type Grab =
   | { kind: 'wall'; src: string; start: P; by: P; detach: boolean };
 
 export class WallTool extends Tool {
+  get guidance() {
+    const n = this.chain.length;
+    return { step: !n ? 'Choose a wall start.' : n === 1 ? 'Pick an end or type a length.' : 'Continue or finish. Drawn walls stay.',
+      finish: n > 1, cancel: n > 0 };
+  }
   readonly name = 'walls';
   readonly hint = 'Click points to draw walls, or type a length (3.5, 3.5 < 90, x 2 y 1) and Enter. Enter, Esc or double-click ends. Drag a wall end or a wall to move it (Alt: on its own). Shift: no snapping.';
   /** The chain being drawn: its points so far. */

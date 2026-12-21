@@ -21,6 +21,8 @@ export abstract class Tool {
   private prevSnap: SnapCandidate | null = null;
 
   abstract readonly name: string;
+  /** A drawing step can finish with Enter, cancel with Escape, or need another canvas point. */
+  get guidance(): { step: string; finish: boolean; cancel: boolean } | null { return null; }
   abstract readonly hint: string;
   constructor(protected ed: Editor) {
     // the snap context is rebuilt after every change of the house

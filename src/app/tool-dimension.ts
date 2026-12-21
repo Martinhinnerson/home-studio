@@ -50,6 +50,11 @@ export function showDimensions(ed: Editor, visible: boolean): number {
 }
 
 export class DimensionTool extends Tool {
+  get guidance() {
+    return { step: this.index >= 0 ? 'Drag to move or Delete to remove.' :
+      ['Choose a start point.', 'Choose an end point.', 'Place the line to finish and save.'][this.points.length],
+      finish: false, cancel: !!(this.points.length || this.draft) };
+  }
   readonly name = 'dimension';
   readonly hint = 'Click two points, then place the line. Drag a saved line to move it or click it and press Delete. Escape cancels.';
   private points: P[] = [];

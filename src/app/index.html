@@ -16,14 +16,14 @@
       <button id="file-button" class="ghost icon-btn" aria-haspopup="menu" aria-expanded="false" aria-controls="file-menu" title="New, open, examples, save"><svg class="i"><use href="#i-file"/></svg><span class="txt">File</span><svg class="i caret"><use href="#i-down"/></svg></button>
       <div id="file-menu" class="menu" role="menu" hidden>
         <button id="menu-new" role="menuitem"><svg class="i"><use href="#i-plus"/></svg>New house</button>
-        <button id="open" role="menuitem" title="Open a house file (Ctrl+O)"><svg class="i"><use href="#i-open"/></svg>Open file…<kbd>Ctrl O</kbd></button>
+        <button id="open" role="menuitem"><svg class="i"><use href="#i-open"/></svg>Open file…<kbd data-shortcut="O">Ctrl+O</kbd></button>
         <button id="open-folder" role="menuitem" title="Open the house's folder: the house file and its models"><svg class="i"><use href="#i-file"/></svg>Open house folder…</button>
         <div class="head" id="examples-head">Examples</div>
         <div id="examples" role="group" aria-labelledby="examples-head"></div>
         <hr>
-        <button id="menu-save" role="menuitem"><svg class="i"><use href="#i-save"/></svg>Save<kbd>Ctrl S</kbd></button>
-        <button id="save-as" role="menuitem" title="Save as / download (Ctrl+Shift+S)"><svg class="i"></svg>Save as / download…<kbd>Ctrl ⇧ S</kbd></button>
-        <button id="export-drawing" role="menuitem">Export drawing…</button>
+        <button id="menu-save" role="menuitem"><svg class="i"><use href="#i-save"/></svg>Save<kbd data-shortcut="S">Ctrl+S</kbd></button>
+        <button id="save-as" role="menuitem"><svg class="i"><use href="#i-open"/></svg>Save as / download…<kbd data-shortcut="Shift+S">Ctrl+Shift+S</kbd></button>
+        <button id="export-drawing" role="menuitem"><svg class="i"><use href="#i-plan"/></svg>Export drawing…</button>
         <div id="menu-drafts"></div>
         <hr class="ha-only" hidden>
         <button id="menu-ha" role="menuitem" class="ha-only" hidden><svg class="i"><use href="#i-house"/></svg>Home Assistant…</button>
@@ -53,7 +53,7 @@
       <button data-level="site" data-tool="fences" hidden title="Draw fences, hedges, garden walls and rails; add gates"><svg class="i"><use href="#i-fence"/></svg><span class="txt">Fences &amp; hedges</span></button>
       <span class="rule"></span>
       <button id="tools-more" aria-expanded="false" aria-controls="extra-tools"><span aria-hidden="true">•••</span>More</button>
-      <div id="extra-tools">
+      <div id="extra-tools" class="menu" role="group" aria-label="More tools">
       <button data-tool="paint" title="Paint a wall face, a floor or an item"><svg class="i"><use href="#i-paint"/></svg><span class="txt">Paint</span><span class="k">P</span></button>
       <button data-level="floor" data-tool="dimension" title="Save a dimension on the plan"><svg class="i"><use href="#i-ruler"/></svg><span class="txt">Dimension</span></button>
       <button data-tool="measure" title="Measure distances"><svg class="i"><use href="#i-ruler"/></svg><span class="txt">Measure</span><span class="k">T</span></button>
