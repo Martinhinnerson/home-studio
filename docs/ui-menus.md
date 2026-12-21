@@ -60,7 +60,7 @@ Mockups: [docs/ui-mockups/editor.html](ui-mockups/editor.html). It is one static
 
 **Tasks drawer** (`#tasks-drawer`, dev only): a 340 px drawer that covers the panel. It has title, details, label chips, "attach screenshot", "attach context", Add task, a filter, the list, and the detail view.
 
-**Keys and gestures that appear nowhere in the interface:** Space-drag pans, middle-drag pans, right-drag pans; R and Shift+R turn an item; Shift+F fits the selection; Alt-click in Paint picks up a material; Shift turns snapping off; Alt keeps an item off the walls; Enter, Backspace and Escape while drawing; Ctrl+Y; PageUp and PageDown. Choosing a furniture card starts a hidden "place" tool, and while it runs no tool button is lit.
+**Keys and gestures that appear nowhere in the interface:** Space-drag pans, middle-drag pans, right-drag pans; R and Shift+R turn an item; Shift+F fits the selection; Shift-click in Paint picks up a material and Alt-click paints a whole wall line (a plain click paints the face between the walls that meet it); Shift turns snapping off; Alt keeps an item off the walls; Enter, Backspace and Escape while drawing; Ctrl+Y; PageUp and PageDown. Choosing a furniture card starts a hidden "place" tool, and while it runs no tool button is lit.
 
 ## 2. Problems
 
@@ -150,7 +150,7 @@ Icon above a short label, shortcut letter in the corner, grouped:
   - Doors & windows: Window | Door | Opening, Width [m].
   - Rooms: Rectangle | Outline, Floor [material].
   - Furniture: Place: *name*, Turn (R), Above floor [m], Keep placing (today "Repeat"), Esc cancels.
-  - Paint: the current swatch, the material field, and "Alt-click picks". **The palettes go in the Properties tab** as the tool's picker. That is the one exception, because the palettes need room.
+  - Paint: the current swatch, the material field, "Whole wall line" and "Shift-click picks". **The palettes go in the Properties tab** as the tool's picker. That is the one exception, because the palettes need room.
   - Select or Move with a selection: what is selected ("Wall · Living room south").
 - **Delete leaves the tool palette.** It stays in the inspector footer ("Delete wall  Del") and on the Del key.
 

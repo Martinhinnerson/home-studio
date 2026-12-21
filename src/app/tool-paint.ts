@@ -1,0 +1,189 @@
+// The Paint tool: a colour or material onto a wall face, a room's floor or an item. A wall face is
+// painted per segment (#47): the face as seen from one room, between the walls that meet it, as a
+// full-height band of the wall's finish (never a part of its own), through the command layer
+// (`wall.paint`, one undo step). Alt-click, or "Whole wall line", paints the whole face as before.
+// Shift-click picks a material up.
+import { swatchColor } from './panel.ts';
+import { setItemMaterial, setRoomFloor } from './edits.ts';
+import { DRAW, prismEdges } from './overlay.ts';
+import { faceSide, project, type P, type WallLine } from './snap.ts';
+import { Tool } from './tool-base.ts';
+import type { House, Wall } from '../core/spec.ts';
+import { faceSegmentAt, sideNormal, type FaceSegment, type FaceSide } from '../geom/face-segment.ts';
+import { analyzeWalls, type WallGraph } from '../geom/wall-graph.ts';
+
+/** A wall face under the pointer: the wall, its side and how far along it (metres from `from`). */
+interface FaceHit { wall: WallLine; side: FaceSide; t: number }
+
+/** The material showing on a face value at `t` metres along it: the last full-height band there, else the face's own. */
+function materialAt(v: unknown, t: number): string | null {
+  if (typeof v === 'string') return v;
+  if (!Array.isArray(v)) return null;
+  let base: string | null = null, band: string | null = null;
+  for (const e of v) {
+    if (typeof e === 'string') base = e;
+    else if (e && typeof e === 'object' && e.z === undefined && typeof e.material === 'string') {
+      const lo = typeof e.offset === 'number' ? e.offset : -Infinity;
+      const hi = typeof e.width === 'number' ? (typeof e.offset === 'number' ? e.offset : 0) + e.width : Infinity;
+      if (lo <= t && t <= hi) band = e.material;
+    }
+  }
+  return band ?? base;
+}
+
+export class PaintTool extends Tool {
+  readonly name = 'paint';
+  readonly hint = "Click a wall face to paint the part of it between the walls that meet it (Alt-click: the whole wall line), a room's floor to set its floor, an item to set its material. Shift-click picks a material up.";
+  material = '#c8d6e5';
+  /** Paint whole wall faces (the wall line through every room), as Alt-click does. */
+  wholeLine = false;
+  private graph: { house: House; fi: number; g: WallGraph } | null = null;
+  onPick: ((m: string) => void) | null = null;
+
+  options(el: HTMLElement): void {
+    el.innerHTML = `<h3>Paint</h3>
+      <p>Choose a colour, then click a wall face, floor or item. A wall face is painted between the walls that meet it; Alt-click paints the whole wall line. Shift-click samples.</p>
+      <label class="check"><input type="checkbox" id="paint-whole"> Whole wall line</label>
+      <div class="palettes"></div>
+      <label for="paint-mat">Material or hex colour</label>
+      <div class="paint-input"><input id="paint-mat" list="material-list" size="12" title="A material id or #rrggbb">
+      <input type="color" id="paint-color" title="Custom colour"></div>`;
+    const m = el.querySelector<HTMLInputElement>('#paint-mat')!, c = el.querySelector<HTMLInputElement>('#paint-color')!;
+    const whole = el.querySelector<HTMLInputElement>('#paint-whole')!;
+    whole.checked = this.wholeLine;
+    whole.onchange = () => { this.wholeLine = whole.checked; };
+    const buttons = new Map<string, HTMLButtonElement>();
+    for (const [name, colours] of Object.entries({
+      Linen: ['#f6f3eb', '#e9dfce', '#d2bd9f', '#b09a80', '#665649'],
+      Jewel: ['#f3e5c7', '#166560', '#ae394b', '#eab342', '#263e48'],
+      Grove: ['#e9eadb', '#bbc7af', '#758568', '#485b47', '#293d36'],
+      Clay: ['#faede0', '#e7b599', '#c57353', '#994c38', '#603f38'],
+      Mist: ['#eef1f0', '#c8d6e5', '#96b3bc', '#597782', '#323f50'],
+      Graphite: ['#fafafa', '#dadad7', '#a5a39e', '#636562', '#2a2c2b'],
+    })) {
+      const row = document.createElement('fieldset');
+      const legend = document.createElement('legend');
+      legend.textContent = name;
+      row.append(legend);
+      for (const colour of colours) {
+        const button = document.createElement('button');
+        button.title = name + ' ' + colour;
+        button.setAttribute('aria-label', button.title);
+        button.style.background = colour;
+        button.onclick = () => this.take(colour);
+        buttons.set(colour, button);
+        row.append(button);
+      }
+      el.querySelector('.palettes')!.append(row);
+    }
+    const sync = () => {
+      m.value = this.material;
+      const colour = swatchColor(this.ed, this.material);
+      c.value = /^#[0-9a-f]{6}$/i.test(colour) ? colour : '#000000';
+      for (const [hex, button] of buttons) button.setAttribute('aria-pressed', String(hex === this.material.toLowerCase()));
+    };
+    sync();
+    m.onchange = () => { this.material = m.value.trim() || this.material; sync(); };
+    c.oninput = () => { this.material = c.value; sync(); };
+    this.onPick = () => sync();
+  }
+
+  /** The wall face under the pointer (3D: the wall's objects, or a window in it; plan: the side of
+   *  the wall the pointer is on, near misses included, an opening counting as its host wall). */
+  private faceAt(ev: PointerEvent | MouseEvent): FaceHit | null {
+    if (this.vp.drafting) {
+      const h = this.ed.planPick(ev, { hidden: ['openings'] });
+      if (!h || h.layer !== 'walls' || !h.src) return null;
+      const w = this.walls.find((x) => x.src === h.src);
+      return w ? { wall: w, side: faceSide(h.p, w), t: project(h.p, w).t } : null;
+    }
+    const hit = this.ed.ready ? this.vp.pick(ev) : null;
+    if (!hit?.extras.wallPart) return null;
+    const w = this.ed.wallAtPoint(String(hit.extras.floor), hit.point);
+    if (!w) return null;
+    const p: P = [hit.point[0], hit.point[1]];
+    return { wall: w.wall, side: faceSide(p, w.wall), t: project(p, w.wall).t };
+  }
+
+  /** The built walls of the hit wall's floor, their graph and the wall's index in them. */
+  private built(src: string): { walls: Wall[]; g: WallGraph; index: number; height: number } | null {
+    const house = this.ed.house;
+    if (!house) return null;
+    const fi = house.floors.findIndex((f) => f.walls.some((w) => w.src === src));
+    if (fi < 0) return null;
+    if (!this.graph || this.graph.house !== house || this.graph.fi !== fi) this.graph = { house, fi, g: analyzeWalls(house.floors[fi].walls) };
+    const walls = house.floors[fi].walls;
+    return { walls, g: this.graph.g, index: walls.findIndex((w) => w.src === src), height: house.floors[fi].height ?? 2.5 };
+  }
+
+  /** The part of the face a click there paints: its segment, or the whole face (Alt or "Whole wall line"). */
+  segment(h: FaceHit, whole: boolean): FaceSegment | null {
+    const b = this.built(h.wall.src);
+    if (!b || b.index < 0) return null;
+    const s = faceSegmentAt(b.walls, b.index, h.side, h.t, b.g);
+    return whole ? { ...s, a: 0, b: s.length, whole: true, atStart: true, atEnd: true, by: [null, null] } : s;
+  }
+
+  hover(ev: PointerEvent): void {
+    const h = this.faceAt(ev);
+    const seg = h && this.segment(h, ev.altKey || this.wholeLine);
+    if (!h || !seg) { this.ov.set('paint-face', null); this.ov.tag('paint-face', null); return; }
+    const b = this.built(h.wall.src)!;
+    const s = b.g.segments[b.index], N = sideNormal(s.dir, h.side), t = s.thickness;
+    const a = seg.atStart ? -s.ext[0] : seg.a, e = seg.atEnd ? s.length + s.ext[1] : seg.b;
+    const at = (u: number, off: number): [number, number] => [s.a[0] + s.dir[0] * u + N[0] * off, s.a[1] + s.dir[1] * u + N[1] * off];
+    const poly = [at(a, t / 2), at(e, t / 2), at(e, t / 2 + 0.03), at(a, t / 2 + 0.03)];
+    this.ov.set('paint-face', prismEdges(poly, this.fz + 0.01, this.fz + b.height - 0.01, DRAW));
+    const mid = at((a + e) / 2, t / 2 + 0.05);
+    this.ov.tag('paint-face', `${seg.whole ? 'whole face' : 'this part'} · ${(e - a).toFixed(2)} m`, [mid[0], mid[1], this.fz + 0.1], 'plain');
+  }
+
+  /** The face segment last painted (for checks). */
+  lastPainted: { src: string; side: FaceSide; a: number; b: number; whole: boolean } | null = null;
+
+  private paintFace(h: FaceHit, ev: PointerEvent): void {
+    const doc = this.ed.doc!;
+    const raw = doc.get(doc.pathOf(h.wall.src)) as any;
+    if (ev.shiftKey) return this.take(materialAt(raw?.finish?.[h.side], h.t) ?? raw?.material ?? 'wall');
+    const whole = ev.altKey || this.wholeLine;
+    const changes = this.commit([{ op: 'wall.paint', wall: h.wall.src, side: h.side, material: this.material, ...(whole ? {} : { at: h.t }) }]);
+    if (!changes) return;
+    const c = changes[0] ?? {};
+    this.lastPainted = { src: h.wall.src, side: h.side, a: c.a, b: c.b, whole: !!c.whole };
+    this.ed.select(this.ed.selectionFrom({ src: h.wall.src }));
+    this.ed.toast(`${h.wall.src}: ${h.side} ${c.whole ? 'face' : `${(+c.a).toFixed(2)}–${(+c.b).toFixed(2)} m`} = ${this.material}`);
+  }
+
+  click(ev: PointerEvent): void {
+    if (!this.ed.ready) return;
+    const h = this.faceAt(ev);
+    if (h) return this.paintFace(h, ev);
+    const doc = this.ed.doc!;
+    let sel;
+    if (this.vp.drafting) {
+      const p = this.ed.planPick(ev, { hidden: ['openings'] });
+      sel = p ? this.ed.selectionFromPlan(p) : null;
+    } else {
+      const hit = this.vp.pick(ev);
+      sel = hit ? this.ed.selectionFrom(hit.extras) : null;
+    }
+    if (!sel) return;
+    const sample = ev.shiftKey || ev.altKey;
+    if (sel.kind === 'room' && sel.src) {
+      if (sample) return this.take(String((doc.get(sel.path) as any)?.floor ?? 'wood_floor'));
+      this.ed.edit((d) => setRoomFloor(d, sel.src!, this.material));
+    } else if (sel.kind === 'item' && sel.uid) {
+      if (sample) return this.take(String((doc.get(sel.path) as any)?.material ?? ''));
+      this.ed.edit((d) => setItemMaterial(d, sel.uid!, this.material));
+    }
+  }
+
+  deactivate(): void { this.graph = null; super.deactivate(); }
+
+  private take(m: string): void {
+    if (!m) return;
+    this.material = m;
+    this.onPick?.(m);
+    this.ed.toast(`Paint with ${m}`);
+  }
+}

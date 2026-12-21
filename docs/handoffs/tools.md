@@ -1,3 +1,18 @@
+# tools3 — tasks #46 (wall snap) and #49 (door slide/placement), worker claude-tools3 — DONE, uncommitted
+- #46 causes: ranked snap had no centre-line candidate (only faces ±t/2; at 12 px reach a click on the centre went to a
+  face or, zoomed in, the grid); 3D used the ray's floor point (behind the wall top); an end on a face doesn't join.
+- #46 fixes (snap.ts, tool-base.ts, tool-walls.ts): kind 'on-wall-line' ranked with faces (nearer wins); inside a wall
+  body reach >= t/4; 'perpendicular' along the normal of the anchor's wall (+ its crossing with other walls as
+  'intersection'); Tool.pointerPoint uses the wall hit in 3D, tolAt(p) scales px at the point; endToCentre moves a
+  face end of a non-parallel segment to the centre line (joins).
+- #49: new tool-opening-drag.ts (OpeningSlider: ghost, swing arc, dimension lines, from-start/end tag, slide via ray
+  vs wall line alongWallFromRay, pull to wall middle) used by Select (drag the selected opening), Move (any opening),
+  Openings (hover side → door `opens`). New tool-opening-presets.ts (type/width/height/sill chips, Centre on wall);
+  one-line hook + import in panel.ts. Pure helpers alongWallFromRay, slideCentre in tool-logic.ts.
+- Tests: test/snap-walls.test.ts, test/opening-presets.test.ts, test/browser/tools-open.ts (run by test:tools);
+  app-snap-rank.test.ts updated for the new kind. Verified 2026-12-21: typecheck clean, bun test 1397 pass,
+  test:tools PASS, test:browser PASS. Screenshots tools-open-*.png in tmpdir reviewed.
+
 # tools — W02, W04, W05, R04, R05, G07, G04 (snap use), task #8 (worker claude-tools) — DONE, uncommitted
 - Files (mine): src/app/tools.ts (now only select/move/paint/measure + makeTools), new src/app/tool-base.ts (Tool,
   ranked snap via bestSnap, commit()), tool-logic.ts (pure: parseDraft, segmentProblem, parseOffset, room handles),

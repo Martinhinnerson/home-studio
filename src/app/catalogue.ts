@@ -39,7 +39,7 @@ export function footprint(at: P2, [w,d]: P3, rot: number): P2[] {
     [at[0] + (x*c-y*s)/2, at[1] + (x*s+y*c)/2]);
 }
 
-export function insertFurniture(doc: Doc, fi: number, type: string, at: P2, rot: number, z: number) {
+export function insertFurniture(doc: Doc, fi: number, type: string, at: P2, rot: number, z: number, extra?: Record<string, unknown>) {
   const raw = doc.raw(), floor = raw.floors[fi];
   const entry = CATALOGUE.find(item => item.type === type);
   if (!entry || !floor || ![...at,rot,z].every(Number.isFinite)) throw new Error('Invalid furniture placement');
@@ -49,6 +49,6 @@ export function insertFurniture(doc: Doc, fi: number, type: string, at: P2, rot:
   while (existing.has(type + '-' + n) || names.has(entry.name + ' ' + n)) n++;
   const id = type + '-' + n;
   doc.insert(['floors', fi, 'furniture'], floor.furniture?.length ?? 0,
-    { type, id, name: entry.name + ' ' + n, at: at.map(r3), rot, z: r3(z) });
+    { type, id, name: entry.name + ' ' + n, at: at.map(r3), rot, z: r3(z), ...extra });
   return id;
 }

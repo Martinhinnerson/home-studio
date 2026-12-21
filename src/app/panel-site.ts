@@ -1,0 +1,117 @@
+// The inspector for the garden (task #45): a selected site feature's properties in the Properties tab
+// (type, size, material, height, steps, gates), and the Site level's overview in the House tab. The
+// panel passes its own row and field builders (SiteUi) so these look like the rest of the inspector.
+
+import { FEATURE_TYPES } from '../core/site-features.ts';
+import type { Path } from './document.ts';
+import type { Editor, Selection } from './editor.ts';
+import { fmt } from './inspector.ts';
+import { h } from './panel.ts';
+
+export interface SiteUi {
+  ed: Editor;
+  add: (title: string, ...rows: (HTMLElement | null | false)[]) => void;
+  row: (label: string, ...controls: (Node | string)[]) => HTMLElement;
+  num: (path: Path, value: unknown, unit: string, placeholder?: string) => HTMLElement;
+  text: (path: Path, value: unknown, placeholder: string) => HTMLElement;
+  mat: (path: Path, value: unknown, placeholder?: string, inherited?: string) => HTMLElement[];
+  seg: (options: [string, string][], current: string, pick: (k: string) => void) => HTMLElement;
+  set: (path: Path, value: unknown) => void;
+}
+
+const HEIGHT_TYPES = ['kerb', 'edging', 'fence', 'hedge', 'wall', 'rail', 'deck', 'bed', 'terrace'];
+const GATED = ['fence', 'hedge', 'wall'];
+const STEPPED = ['terrace', 'deck'];
+const SIDE_NAMES: [string, string][] = [['', 'None'], ['n', 'North'], ['e', 'East'], ['s', 'South'], ['w', 'West']];
+
+export const isFeaturePath = (path: Path): boolean => path[0] === 'site' && path[1] === 'features' && typeof path[2] === 'number';
+
+const cap = (t: string) => t.charAt(0).toUpperCase() + t.slice(1);
+
+/** The metres along a line, and the square metres of an outline. */
+export function featureSize(points: number[][], area: boolean, closed = false): number {
+  if (area) {
+    let a = 0;
+    for (let i = 0; i < points.length; i++) { const p = points[i], q = points[(i + 1) % points.length]; a += p[0] * q[1] - q[0] * p[1]; }
+    return Math.abs(a) / 2;
+  }
+  let L = 0;
+  const n = closed ? points.length : points.length - 1;
+  for (let i = 0; i < n; i++) { const p = points[i], q = points[(i + 1) % points.length]; L += Math.hypot(q[0] - p[0], q[1] - p[1]); }
+  return L;
+}
+
+/** The sections of a selected feature. */
+export function featureSections(ui: SiteUi, s: Selection, v: any): boolean {
+  const p = s.path, type = String(v.type), def = FEATURE_TYPES[type as keyof typeof FEATURE_TYPES];
+  const home = ui.ed.house?.site.features?.[Number(p[2])];
+  if (!def) return false;
+  const line = def.shape === 'line', pts: number[][] = Array.isArray(v.points) ? v.points : [];
+  ui.add('Feature',
+    ui.row('Name', ui.text([...p, 'name'], v.name, home?.name ?? cap(type))),
+    ui.row('Type', h('span', { class: 'ro' }, cap(type) + (line ? ' · line' : ' · area'))));
+  const thick = v.thickness !== undefined ? 'thickness' : 'width';
+  ui.add('Size',
+    line && ui.row('Width', ui.num([...p, thick], v[thick], 'm', fmt(Number(home?.width ?? def.width ?? 0)))),
+    ui.row(line ? 'Length' : 'Area', h('span', { class: 'ro' }, line ? fmt(Math.round(featureSize(pts, false, !!home?.closed) * 100) / 100) + ' m' : fmt(Math.round(featureSize(pts, true) * 100) / 100) + ' m²')),
+    HEIGHT_TYPES.includes(type) && ui.row(type === 'deck' || type === 'terrace' ? 'Height above ground' : 'Height', ui.num([...p, 'height'], v.height, 'm', fmt(Number(home?.height ?? def.height ?? 0)))),
+    ui.row('Raised by', ui.num([...p, 'z'], v.z, 'm', '0')));
+  ui.add('Look', ui.row('Material', ...ui.mat([...p, 'material'], v.material, def.material)));
+  if (STEPPED.includes(type)) {
+    const side = typeof v.steps === 'string' ? v.steps : v.steps && typeof v.steps === 'object' ? String(v.steps.side ?? '') : '';
+    ui.add('Steps', ui.row('Steps down on', ui.seg(SIDE_NAMES, side, (k) => {
+      if (!k) return void ui.ed.edit((d) => d.remove([...p, 'steps']));
+      ui.set([...p, 'steps'], v.steps && typeof v.steps === 'object' ? { ...v.steps, side: k } : k);
+    })));
+  }
+  if (GATED.includes(type)) {
+    const gates: any[] = Array.isArray(v.gates) ? v.gates : [];
+    const list = h('div', { class: 'oplist' });
+    gates.forEach((g, i) => {
+      const x = h('button', { title: 'Remove this gate', 'aria-label': 'Remove gate ' + (i + 1) }, '×') as HTMLButtonElement;
+      x.onclick = () => ui.ed.edit((d) => d.remove([...p, 'gates', i]));
+      list.append(ui.row('Gate ' + (i + 1),
+        ui.num([...p, 'gates', i, 'at'], g?.at, 'm along'), ui.num([...p, 'gates', i, 'width'], g?.width, 'm wide', '1'), x));
+    });
+    const add = h('button', { 'data-add-gate': '' }, 'Add a gate in the middle') as HTMLButtonElement;
+    add.onclick = () => {
+      const at = Math.round(featureSize(pts, false, !!home?.closed) * 50) / 100;
+      ui.set([...p, 'gates'], [...gates, { at, width: 1 }]);
+    };
+    if (!gates.length) list.append(h('div', { class: 'sub' }, 'No gates. Add one here, or tick "gate" in the Fences tool and click the line.'));
+    ui.add('Gates · ' + gates.length, list, add);
+  }
+  return true;
+}
+
+/** The House tab at the Site level: the plot and its features and things. */
+export function siteOverview(el: HTMLElement, ed: Editor): void {
+  const site = ed.house?.site;
+  el.append(h('h3', {}, String(ed.raw?.house ?? 'House')), h('div', { class: 'sub' }, 'Site'));
+  if (!site) return;
+  const [x0, y0, x1, y1] = site.plot;
+  el.append(h('div', { class: 'sub' }, `Plot ${fmt(Math.round((x1 - x0) * 100) / 100)} × ${fmt(Math.round((y1 - y0) * 100) / 100)} m. Draw with Paths & roads, Areas and Fences & hedges; Select (V) a feature to edit it.`));
+  const list = h('section', { class: 'room-list', 'aria-label': 'Garden features' });
+  const features = site.features ?? [];
+  list.append(h('h4', {}, 'Garden features · ' + features.length));
+  if (!features.length) list.append(h('div', { class: 'sub' }, 'None yet. Choose Paths & roads, Areas or Fences & hedges and click on the plan.'));
+  for (const f of features) {
+    const b = h('button', { 'data-feature': f.uid }) as HTMLButtonElement;
+    b.title = f.src;
+    b.onclick = () => ed.select(ed.selectionFrom({ uid: f.uid }));
+    b.append(h('span', {}, f.name), h('span', {}, f.shape === 'line' ? fmt(Math.round(featureSize(f.points, false, f.closed) * 10) / 10) + ' m' : fmt(Math.round(featureSize(f.points, true) * 10) / 10) + ' m²'));
+    list.append(b);
+  }
+  el.append(list);
+  if (site.outdoor.length) {
+    const things = h('section', { class: 'room-list', 'aria-label': 'Garden things' });
+    things.append(h('h4', {}, 'Things outdoors · ' + site.outdoor.length));
+    for (const it of site.outdoor) {
+      const b = h('button', {}) as HTMLButtonElement;
+      b.onclick = () => ed.select(ed.selectionFrom({ uid: it.uid }));
+      b.append(h('span', {}, String(it.name ?? it.type)), h('span', {}, String(it.type)));
+      things.append(b);
+    }
+    el.append(things);
+  }
+}

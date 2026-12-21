@@ -6,6 +6,7 @@
 import * as THREE from 'three';
 import type { Material } from '../geom/materials.ts';
 import type { WireGroup, WireNode } from './wire.ts';
+import { patternOfMaterial, patternUvs } from './patterns.ts';
 
 export class MaterialCache {
   private cache = new Map<string, THREE.MeshStandardMaterial>();
@@ -27,6 +28,8 @@ export class MaterialCache {
       t.shadowSide = THREE.BackSide;      // closed solids: no shadow acne on lit faces
       if (m.emissive) t.emissive = new THREE.Color(m.emissive);
       t.userData = { ...m.extras, key: m.key };
+      const pat = patternOfMaterial(t);       // the card's pattern, drawn on the material (patterns.ts)
+      if (pat?.texture) { t.map = pat.texture; t.color.set(0xffffff); }
       this.cache.set(key, t);
     }
     return t;
@@ -57,13 +60,20 @@ export function meshGeometry(groups: WireGroup[], mats: MaterialCache): { geomet
   const pos = one ? list[0].pos : new Float32Array(n), nrm = one ? list[0].nrm : new Float32Array(n);
   const geometry = new THREE.BufferGeometry();
   const materials: THREE.Material[] = [];
-  let o = 0;
+  let o = 0, uv: Float32Array | null = null;
   for (const g of list) {
     if (!one) { pos.set(g.pos, o); nrm.set(g.nrm, o); }
     geometry.addGroup(o / 3, g.pos.length / 3, materials.length);
-    materials.push(mats.get(g.material));
+    const mat = mats.get(g.material);
+    materials.push(mat);
+    const pat = g.material.extras.pattern ? patternOfMaterial(mat) : null;
+    if (pat) {                              // no texture coordinates in the model: from the house's x, y, z
+      uv ??= new Float32Array((n / 3) * 2);
+      uv.set(patternUvs(g.pos, g.nrm, pat.metres, !!pat.def.wall), (o / 3) * 2);
+    }
     o += g.pos.length;
   }
+  if (uv) geometry.setAttribute('uv', new THREE.BufferAttribute(uv, 2));
   geometry.setAttribute('position', new THREE.BufferAttribute(pos, 3));
   geometry.setAttribute('normal', new THREE.BufferAttribute(nrm, 3));
   geometry.computeBoundingSphere();

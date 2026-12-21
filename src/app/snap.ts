@@ -173,12 +173,14 @@ export function faceSide(p: P, w: { from: P; to: P }): 'n' | 's' | 'e' | 'w' | '
 // per floor and reuse it while the pointer moves.
 
 export type SnapKind =
-  | 'endpoint' | 'intersection' | 'midpoint' | 'centre' | 'perpendicular' | 'on-wall-face' | 'extension' | 'grid';
+  | 'endpoint' | 'intersection' | 'midpoint' | 'centre' | 'perpendicular' | 'on-wall-line' | 'on-wall-face' | 'extension' | 'grid';
 
 /** Rank order, best first. A candidate of an earlier kind beats a later kind that is nearer;
- *  within one kind the nearer wins. The grid is the fallback. */
+ *  within one kind the nearer wins. A wall's centre line and its faces rank together (the nearer
+ *  wins, #46). The grid is the fallback. */
 export const SNAP_KIND_ORDER: readonly SnapKind[] =
-  ['endpoint', 'intersection', 'midpoint', 'centre', 'perpendicular', 'on-wall-face', 'extension', 'grid'];
+  ['endpoint', 'intersection', 'midpoint', 'centre', 'perpendicular', 'on-wall-line', 'on-wall-face', 'extension', 'grid'];
+const RANK = (k: SnapKind): number => SNAP_KIND_ORDER.indexOf(k === 'on-wall-line' ? 'on-wall-face' : k);
 
 export interface SnapCandidate {
   /** the thing snapped to: a wall `src`, a room or item id, "a|b" for the two walls of an intersection, "grid" for the grid */
@@ -305,24 +307,57 @@ export function snapCandidates(p: P, ctx: SnapContext, opts: SnapOptions): SnapC
     if (!out.has(k)) out.set(k, c);
   };
 
+  // the normal of the wall the anchor stands on: a new wall square from it (#46)
+  const normals: { src: string; a: P; n: P }[] = [];
+  if (opts.anchor) for (const w of ctx.walls) {
+    const len = dist(w.from, w.to);
+    const a = project(opts.anchor, w);
+    if (len > MIN_LEN && Math.abs(a.d) <= w.thickness / 2 + EPS && a.t >= -EPS && a.t <= len + EPS)
+      normals.push({ src: w.src, a: opts.anchor, n: [-(w.to[1] - w.from[1]) / len, (w.to[0] - w.from[0]) / len] });
+  }
+
   for (const w of ctx.walls) {
     const len = dist(w.from, w.to);
     if (len <= MIN_LEN) continue;
     add(w.src, 'endpoint', pt(...w.from), 'from');
     add(w.src, 'endpoint', pt(...w.to), 'to');
     add(w.src, 'midpoint', pt((w.from[0] + w.to[0]) / 2, (w.from[1] + w.to[1]) / 2));
-    const { t, foot } = project(p, w);
+    const { t, foot, d } = project(p, w);
     const ux = (w.to[0] - w.from[0]) / len, uy = (w.to[1] - w.from[1]) / len;
     if (t >= 0 && t <= len) {
+      // inside the wall's body its centre line or a face is always in reach, however far the view
+      // is zoomed in (half a face-to-centre distance at most)
+      const inside = Math.abs(d) <= w.thickness / 2 + EPS;
+      const reach = inside ? Math.max(tol, w.thickness / 4) : tol;
+      add(w.src, 'on-wall-line', pt(...foot), undefined, reach);
       for (const [side, off] of [['left', w.thickness / 2], ['right', -w.thickness / 2]] as const)
-        add(w.src, 'on-wall-face', pt(w.from[0] + ux * t - uy * off, w.from[1] + uy * t + ux * off), side);
+        add(w.src, 'on-wall-face', pt(w.from[0] + ux * t - uy * off, w.from[1] + uy * t + ux * off), side, reach);
     } else {
       add(w.src, 'extension', pt(...foot), t < 0 ? 'from' : 'to');
     }
     if (opts.anchor) {
       const a = project(opts.anchor, w);
-      if (Math.abs(a.d) > EPS && a.t >= 0 && a.t <= len) add(w.src, 'perpendicular', pt(...a.foot));
+      if (Math.abs(a.d) > w.thickness / 2 + EPS && a.t >= 0 && a.t <= len) add(w.src, 'perpendicular', pt(...a.foot));
     }
+    // a square line from the anchor's wall meeting this wall's centre line or a face
+    for (const nl of normals) {
+      if (nl.src === w.src) continue;
+      for (const [detail, off] of [['line', 0], ['left', w.thickness / 2], ['right', -w.thickness / 2]] as const) {
+        const ox = -uy * off, oy = ux * off;
+        const den = nl.n[0] * uy - nl.n[1] * ux;
+        if (Math.abs(den) < 1e-9) continue;
+        const qx = w.from[0] + ox - nl.a[0], qy = w.from[1] + oy - nl.a[1];
+        const s = (qx * uy - qy * ux) / den;                     // along the normal
+        const x = nl.a[0] + nl.n[0] * s, y = nl.a[1] + nl.n[1] * s;
+        const along = (x - w.from[0]) * ux + (y - w.from[1]) * uy;
+        if (along < -EPS || along > len + EPS) continue;
+        add(`${nl.src}|${w.src}`, 'intersection', pt(x, y), `normal-${detail}`);
+      }
+    }
+  }
+  for (const nl of normals) {
+    const s = (p[0] - nl.a[0]) * nl.n[0] + (p[1] - nl.a[1]) * nl.n[1];
+    if (Math.abs(s) > EPS) add(nl.src, 'perpendicular', pt(nl.a[0] + nl.n[0] * s, nl.a[1] + nl.n[1] * s), 'normal');
   }
   for (const x of ctx.intersections) add(x.target, 'intersection', x.point);
 
@@ -348,7 +383,7 @@ export function snapCandidates(p: P, ctx: SnapContext, opts: SnapOptions): SnapC
   }
   if (ctx.grid.step > 0) add('grid', 'grid', nearestGridNode(p, ctx.grid.step, ctx.grid.origin), undefined, Infinity);
 
-  const rank = (k: SnapKind) => SNAP_KIND_ORDER.indexOf(k);
+  const rank = RANK;
   const list = [...out.values()];
   const cmp = (a: SnapCandidate, b: SnapCandidate): number =>
     rank(a.kind) - rank(b.kind) || a.distance - b.distance || (a.target < b.target ? -1 : a.target > b.target ? 1 : 0)
@@ -359,7 +394,7 @@ export function snapCandidates(p: P, ctx: SnapContext, opts: SnapOptions): SnapC
   if (prevKey) {
     const i = list.findIndex((c) => snapKey(c) === prevKey);
     if (i > 0) {
-      const first = list.findIndex((c) => c.kind === list[i].kind);
+      const first = list.findIndex((c) => RANK(c.kind) === RANK(list[i].kind));
       if (first < i && list[i].distance - list[first].distance <= hyst + EPS) list.splice(first, 0, ...list.splice(i, 1));
     }
   }
@@ -369,4 +404,20 @@ export function snapCandidates(p: P, ctx: SnapContext, opts: SnapOptions): SnapC
 /** The best candidate, or null. */
 export function bestSnap(p: P, ctx: SnapContext, opts: SnapOptions): SnapCandidate | null {
   return snapCandidates(p, ctx, opts)[0] ?? null;
+}
+
+/** A wall end drawn onto a face of a wall it meets at an angle goes to that wall's centre line, so the
+ *  two join (a T) instead of stopping short at the face (#46). Along a wall (parallel) a face stays:
+ *  the new wall runs flush beside it. `other` is the segment's other end. */
+export function endToCentre(p: P, other: P, walls: readonly WallLine[]): P {
+  const L = dist(p, other);
+  if (L < 1e-6) return p;
+  for (const w of walls) {
+    const { t, d, len, foot } = project(p, w);
+    if (t < -EPS || t > len + EPS || Math.abs(Math.abs(d) - w.thickness / 2) > 1e-4) continue;
+    const ux = (w.to[0] - w.from[0]) / len, uy = (w.to[1] - w.from[1]) / len;
+    const sin = Math.abs(((other[0] - p[0]) * uy - (other[1] - p[1]) * ux) / L);
+    if (sin > 0.2) return [r3(foot[0]), r3(foot[1])];
+  }
+  return p;
 }

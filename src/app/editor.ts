@@ -11,6 +11,7 @@ import { ModelBuilder } from './model.ts';
 import { ACCENT, Overlay, outlineOf, prismEdges, wallPoly } from './overlay.ts';
 import { project, wallUnder, type WallLine } from './snap.ts';
 import { planPick, planScene, type PlanHit, type PlanPickOptions } from './plan-pick.ts';
+import { sitePick } from './site-pick.ts';
 import type { Viewport } from './viewport.ts';
 
 export type SelKind = 'wall' | 'opening' | 'room' | 'item' | 'stair' | 'roof' | 'entry';
@@ -241,6 +242,7 @@ export class Editor {
       this.house = house;
       this.vp.setFloors(house.floors.map((f) => ({ id: f.id, name: f.name, z: f.z, cut: f.cut, height: f.height,
         siteLamps: new Set(f.lamps.filter(l => l.kind === 'bollard' || l.kind === 'lantern').map(l => l.src)),
+        walls: f.walls.map((w) => ({ rect: w.rect, horiz: w.horiz, outer: w.outer, out: w.out })),
       })));
       const t1 = performance.now();
       if (!this.vp.applyRoots(built.roots)) {
@@ -415,6 +417,11 @@ export class Editor {
     if (!this.vp.drafting || !this.house || !this.doc) return null;
     const p = this.vp.floorPoint(ev);
     if (!p) return null;
+    // the Site level: the garden's features and things (site-pick.ts), as items
+    if (this.vp.site) {
+      const uid = sitePick(this.house, p, 6 * this.vp.metresPerPixel());
+      return uid ? { layer: 'items', uid, d: 0, p } : null;
+    }
     const scene = planScene(this.raw, this.house.floors[this.floorIndex] ?? null, this.floorIndex);
     const hidden = new Set([...this.vp.hiddenLayers, ...(opts.hidden ?? [])]);
     const hit = planPick(scene, p, { tol: 6 * this.vp.metresPerPixel(), active: this.vp.pickLayer, ...opts, hidden });

@@ -13,7 +13,7 @@ import { toolOverlay, type ToolOverlay } from './tool-overlay.ts';
 export type ToolSnap = Snapped & { cand?: SnapCandidate };
 
 const SNAPPED_KIND: Record<SnapCandidate['kind'], Snapped['kind']> = {
-  endpoint: 'end', intersection: 'end', midpoint: 'line', centre: 'line', perpendicular: 'line', 'on-wall-face': 'face', extension: 'line', grid: 'grid',
+  endpoint: 'end', intersection: 'end', midpoint: 'line', centre: 'line', perpendicular: 'line', 'on-wall-line': 'line', 'on-wall-face': 'face', extension: 'line', grid: 'grid',
 };
 
 export abstract class Tool {
@@ -52,6 +52,27 @@ export abstract class Tool {
   protected get floorId(): string { return floorId(this.ed.raw, this.vp.floor); }
   protected tol(px = 12): number { return Math.max(0.05, px * this.vp.metresPerPixel()); }
 
+  /** The snap reach at a floor point: `px` screen pixels there (in 3D the scale changes with depth;
+   *  the camera's target is not where the pointer is). */
+  protected tolAt(p: P, px = 12): number {
+    if (this.vp.mode === 'plan') return this.tol(px);
+    const z = this.fz, a = this.vp.toScreen([p[0], p[1], z]), bx = this.vp.toScreen([p[0] + 0.1, p[1], z]), by = this.vp.toScreen([p[0], p[1] + 0.1, z]);
+    const pix = (Math.hypot(bx[0] - a[0], bx[1] - a[1]) + Math.hypot(by[0] - a[0], by[1] - a[1])) / 2;
+    if (!(pix > 1e-6) || !Number.isFinite(pix)) return this.tol(px);
+    return Math.min(1, Math.max(0.05, (px * 0.1) / pix));
+  }
+
+  /** The pointer on the viewed floor (house x, y). In 3D over a wall of this floor it is where the
+   *  pointer meets the wall (its top or a face), not the floor seen past the wall's top (#46). */
+  protected pointerPoint(ev: PointerEvent | MouseEvent): P | null {
+    const p = this.vp.floorPoint(ev);
+    if (this.vp.mode === 'plan' || !this.ed.ready) return p;
+    const hit = this.vp.pick(ev, (x) => !!x.wallPart && x.role !== 'window');
+    if (!hit || String(hit.extras.floor) !== this.floorId) return p;
+    const w = this.ed.wallAtPoint(this.floorId, hit.point);
+    return w ? [hit.point[0], hit.point[1]] : p;
+  }
+
   /** The snap context of the viewed floor: its walls (house file lines), rooms and the grid. */
   protected snapContext(): SnapContext {
     const floor = this.vp.floor, grid = this.ed.gridStep;
@@ -70,10 +91,10 @@ export abstract class Tool {
   /** The pointer on the floor, snapped by the ranked snap (bestSnap: wall ends, crossings, mid points,
    *  faces, room corners, the grid); Shift: no snapping. The same point is previewed and committed. */
   protected snap(ev: PointerEvent | MouseEvent, exclude?: string | string[], anchor?: P): ToolSnap | null {
-    const p = this.vp.floorPoint(ev);
+    const p = this.pointerPoint(ev);
     if (!p) return null;
     if (ev.shiftKey) { this.prevSnap = null; return { p: [r3(p[0]), r3(p[1])], kind: 'none' }; }
-    const c = bestSnap(p, this.snapContext(), { tolerance: this.tol(), exclude: exclude === undefined ? undefined : Array.isArray(exclude) ? exclude : [exclude], anchor, previous: this.prevSnap });
+    const c = bestSnap(p, this.snapContext(), { tolerance: this.tolAt(p), exclude: exclude === undefined ? undefined : Array.isArray(exclude) ? exclude : [exclude], anchor, previous: this.prevSnap });
     this.prevSnap = c;
     if (!c) return { p: [r3(p[0]), r3(p[1])], kind: 'none' };
     return { p: [r3(c.point[0]), r3(c.point[1])], kind: SNAPPED_KIND[c.kind], cand: c };

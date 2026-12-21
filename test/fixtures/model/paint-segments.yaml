@@ -1,0 +1,19 @@
+# Paint segments (#47): the north wall's inside painted only between the stems at x=4.5 and x=7
+# (the hall), its outside from its `from` end (x=12) for 2 m, `width` alone (over the extended end).
+house: Paint segments
+floors:
+  - id: ground
+    z: 0
+    height: 2.5
+    walls:
+      - {from: [0, 0], to: [12, 0], outer: true}
+      - {from: [12, 0], to: [12, 9], outer: true}
+      - from: [12, 9]
+        to: [0, 9]
+        outer: true
+        finish:
+          s: ["#ffffff", {material: "#3366cc", offset: 5, width: 2.5}]
+          n: [{material: "#3366cc", width: 2}]
+      - {from: [0, 9], to: [0, 0], outer: true}
+      - {from: [4.5, 0], to: [4.5, 9]}
+      - {from: [7, 5.5], to: [7, 9]}

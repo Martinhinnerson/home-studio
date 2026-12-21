@@ -13,10 +13,12 @@ export class PlaceTool extends Tool {
   private z = 0;
   private pointer: PointerEvent | null = null;
   private repeat = false;
+  private extra: Record<string, unknown> | undefined;
 
   constructor(ed: Editor, private finish: () => void) { super(ed); }
 
-  choose(type: string): void {
+  choose(type: string, extra?: Record<string, unknown>): void {
+    this.extra = extra;
     this.item = CATALOGUE.find(x => x.type === type) ?? CATALOGUE[0];
     this.pointer = null;
     this.rotation = this.z = 0;
@@ -81,7 +83,7 @@ export class PlaceTool extends Tool {
     const p = this.point(ev);
     if (!p) return;
     let uid = '';
-    if (!this.ed.edit(d => { uid = insertFurniture(d, this.vp.floor, this.item.type, p, this.rotation, this.z); })) return;
+    if (!this.ed.edit(d => { uid = insertFurniture(d, this.vp.floor, this.item.type, p, this.rotation, this.z, this.extra); })) return;
     rememberPlaced(this.item.type);
     this.ed.select(this.ed.selectionFrom({ uid }));
     if (!this.repeat) this.finish();

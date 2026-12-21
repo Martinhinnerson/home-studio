@@ -10,10 +10,12 @@ import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import { MaterialCache, dispose, floorOf, pickInfo, toThree } from './three-scene.ts';
 import type { WireNode, WireRoot } from './wire.ts';
 import type { PlanLayer } from './plan-pick.ts';
+import { Cutaway, type CutWall } from './cutaway.ts';
+import { LOOK, createLook, type Look } from './look.ts';
 
 export type ViewMode = 'floor' | 'plan' | 'outside';
 const HOUSE_ROLES = new Set(['walls', 'wall_upper', 'floor', 'stairs']);
-export interface FloorInfo { id: string; name: string; z: number; cut: number; height: number; siteLamps?: Set<string> }
+export interface FloorInfo { id: string; name: string; z: number; cut: number; height: number; siteLamps?: Set<string>; walls?: CutWall[] }
 
 export class Viewport {
   readonly renderer: THREE.WebGLRenderer;
@@ -26,6 +28,9 @@ export class Viewport {
   mode: ViewMode = 'floor';
   floors: FloorInfo[] = [];
   floor = 0;
+  /** The Site level of the floor switcher: the whole house and the garden, drawn and edited at ground level (siteZ). */
+  site = false;
+  siteZ = 0;
   showContext = false;
   wholeWalls = false;
   showGrid = false;
@@ -68,7 +73,11 @@ export class Viewport {
   private grid: THREE.Group | null = null;
   private dirty = true;
   private raycaster = new THREE.Raycaster();
+  /** Walls between the camera and the target lower with whole walls (cutaway.ts). */
+  readonly cutaway = new Cutaway();
+  private cutAt = 0;
   private framed = false;
+  private look: Look;
   private views = new Map<ViewMode, { target: THREE.Vector3; position: THREE.Vector3; floorZ: number; fov: number }>();
   onRender: (() => void) | null = null;
 
@@ -81,21 +90,12 @@ export class Viewport {
     this.paper.setAttribute('preserveAspectRatio', 'none');
     el.prepend(this.paper);
     el.appendChild(this.renderer.domElement);
-    this.scene.background = new THREE.Color('#e9e9e4');
     this.root.rotation.x = -Math.PI / 2;
     this.root.add(this.model, this.overlay);
     this.scene.add(this.root);
-    this.scene.add(new THREE.HemisphereLight('#ffffff', '#b7aba0', 1.85));
-    const sun = new THREE.DirectionalLight('#fff6ea', 1.45);
-    sun.position.set(-12, 25, 18);
-    sun.castShadow = true;
-    sun.shadow.mapSize.set(2048, 2048);
-    const s = sun.shadow.camera as THREE.OrthographicCamera;
-    s.left = s.bottom = -30; s.right = s.top = 30; s.far = 100;
-    sun.shadow.bias = -0.0004;
-    sun.shadow.normalBias = 0.04;
-    this.scene.add(sun);
-    this.persp = new THREE.PerspectiveCamera(45, 1, 0.05, 2000);
+    this.look = createLook(this.renderer, this.scene);
+    this.look.setMode(this.mode);
+    this.persp = new THREE.PerspectiveCamera(LOOK.fov, 1, 0.05, 2000);
     this.persp.position.set(10, 18, 22);
     this.ortho = new THREE.OrthographicCamera(-10, 10, 10, -10, -500, 500);
     this.ortho.up.set(0, 0, -1);                // north (house +y, world -z) is up on screen
@@ -107,7 +107,9 @@ export class Viewport {
       requestAnimationFrame(loop);
       if (!this.dirty) return;
       this.dirty = false;
+      if (this.runCutaway()) this.dirty = true;
       this.updateGrid();
+      this.look.sync(this.controls.target, this.overlay);
       const background = this.scene.background;
       this.paper.style.display = this.drafting ? 'block' : 'none';
       if (this.drafting) {
@@ -122,6 +124,19 @@ export class Viewport {
       this.onRender?.();
     };
     loop();
+  }
+
+  private runCutaway(): boolean {
+    const now = performance.now(), dt = Math.min(0.05, (now - this.cutAt) / 1000);
+    this.cutAt = now;
+    const shown = new Set<string>();
+    for (const r of this.model.children) if (r.visible && r.userData.floor !== undefined) shown.add(String(r.userData.floor));
+    const idx = new Map(this.floors.map((f, i) => [f.id, i]));
+    return this.cutaway.update({
+      model: this.model, floors: this.floors, dt, cam: this.persp.position, target: this.controls.target,
+      shown: (id) => shown.has(id) && (idx.get(id) ?? Infinity) <= this.floor,
+      active: this.mode === 'floor' && this.wholeWalls,
+    });
   }
 
   get camera(): THREE.Camera {
@@ -177,16 +192,19 @@ export class Viewport {
     for (const [k, v] of [...this.roots]) {
       if (next.get(k) && !next.get(k)!.node) continue;
       this.model.remove(v.obj);
+      this.cutaway.release(v.obj);
       dispose(v.obj);
       this.roots.delete(k);
     }
     for (const r of roots) {
       if (!r.node) continue;
       const obj = this.convert(r.node);
+      this.cutaway.prepare(obj);
       this.roots.set(r.key, { obj, hash: r.hash });
       this.model.add(obj);
     }
     this.mats.prune(this.model.children);
+    this.look.fit(this.modelBox());
     this.updateVisibility();
     if (!this.framed) {
       this.framed = true;
@@ -245,7 +263,7 @@ export class Viewport {
     });
     this.controls.dispose();
     this.mode = mode;
-    this.renderer.shadowMap.enabled = mode !== 'plan';
+    this.look.setMode(mode);
     this.controls = this.makeControls();
     this.updateVisibility();
     const saved = this.views.get(mode);
@@ -265,6 +283,20 @@ export class Viewport {
     this.controls.update();
   }
 
+  /** Choose the Site level (on) or go back to the floor looked at (off). */
+  setSite(on: boolean): void {
+    if (on === this.site) return;
+    const z = this.floorZ();
+    this.site = on;
+    if (this.mode !== 'outside') {
+      const dy = this.floorZ() - z;
+      this.camera.position.y += dy;
+      this.controls.target.y += dy;
+      this.controls.update();
+    }
+    this.updateVisibility();
+  }
+
   changeFloor(index: number): void {
     const z = this.floorZ();
     this.floor = index;
@@ -278,6 +310,7 @@ export class Viewport {
   }
 
   floorZ(): number {
+    if (this.site) return this.siteZ;
     return this.floors[this.floor]?.z ?? 0;
   }
 
@@ -286,7 +319,7 @@ export class Viewport {
    *  floors below the one looked at stand whole (no ceilings); the floors above it are hidden; a floor's exterior (roofs, gables) and the outer
    *  walls' upper parts (shell) show only from outside, where outer doors stand at full height (stretch). */
   updateVisibility(): void {
-    const outside = this.mode === 'outside';
+    const outside = this.mode === 'outside' || this.site;
     const index = new Map(this.floors.map((x, i) => [x.id, i]));
     const isolated = !outside && (this.drafting || !this.showContext) && this.floors.length > 0;
     const below = this.floorZ() >= -0.01;
@@ -450,7 +483,7 @@ export class Viewport {
 
   /** Fit a box (house coordinates), else the floor looked at (the whole house from outside). */
   frame(focus?: THREE.Box3): void {
-    const b = focus ?? this.modelBox(this.mode !== 'outside');
+    const b = focus ?? this.modelBox(this.mode !== 'outside' && !this.site);
     const c = b.getCenter(new THREE.Vector3());
     const size = b.getSize(new THREE.Vector3());
     const r = Math.max(size.x, size.y, 4);
@@ -464,11 +497,12 @@ export class Viewport {
       this.fitOrtho();
       this.ortho.position.set(target.x, target.y + 100, target.z);
     } else {
-      const outside = this.mode === 'outside';
-      this.persp.fov = outside ? 45 : 24;
+      const outside = this.mode === 'outside' || this.site;
+      this.persp.fov = LOOK.fov;
       this.persp.updateProjectionMatrix();
       if (outside) {
-        this.persp.position.set(target.x - r * 0.575, target.y + r * 2.185, target.z + r * 1.725);
+        const k = Math.tan(THREE.MathUtils.degToRad(22.5)) / Math.tan(THREE.MathUtils.degToRad(LOOK.fov / 2));   // the offsets were made for 45°
+        this.persp.position.set(target.x - r * 0.575 * k, target.y + r * 2.185 * k, target.z + r * 1.725 * k);
       } else {
         const floor = this.floors[this.floor];
         const height = focus ? size.z : (this.wholeWalls ? floor?.height : floor?.cut) ?? 1.2;
@@ -515,10 +549,11 @@ export class Viewport {
     const fid = this.floors[this.floor]?.id;
     for (const h of hits) {
       if (!visible(h.object)) continue;
+      if (h.object.userData.cutPatched && this.cutaway.hides(h.point)) continue;   // a lowered wall: only what is left of it
       const info = pickInfo(h.object) ?? (surfaces ? { obj: h.object, extras: h.object.userData } : null);
       if (!info) continue;
       if (this.drafting && (info.extras.role === 'lamp' || (info.extras.uid && this.hiddenLayers.has('items')))) continue;
-      if (this.mode !== 'outside' && info.extras.role !== 'ground_item' && floorOf(info.obj) !== fid) continue;
+      if (this.mode !== 'outside' && !this.site && info.extras.role !== 'ground_item' && floorOf(info.obj) !== fid) continue;
       if (filter && !filter(info.extras)) continue;
       const n = (h.face?.normal.clone() ?? new THREE.Vector3(0,1,0)).applyNormalMatrix(new THREE.Matrix3().getNormalMatrix(h.object.matrixWorld));
       return { ...info, normal: [n.x,-n.z,n.y], point: [h.point.x, -h.point.z, h.point.y] };

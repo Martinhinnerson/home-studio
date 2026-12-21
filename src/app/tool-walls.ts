@@ -5,7 +5,7 @@
 import type { EditCommand } from './commands.ts';
 import { floorSetting, floorWalls } from './edits.ts';
 import { DRAW, ACCENT, prismEdges, wallPoly } from './overlay.ts';
-import { dist, r3, snapAxis, wallAt, type P, type WallLine } from './snap.ts';
+import { dist, endToCentre, r3, snapAxis, wallAt, type P, type WallLine } from './snap.ts';
 import { Tool, type ToolSnap } from './tool-base.ts';
 import { dryRun } from './tool-dry.ts';
 import { FloatInput } from './tool-input.ts';
@@ -122,7 +122,16 @@ export class WallTool extends Tool {
     if (!this.chain.length) return null;
     const a = this.chain[this.chain.length - 1];
     const b = this.typed?.ok ? this.typed.p : this.cursor;
-    return b ? [a, b] : null;
+    return b ? this.joined(a, b, !this.typed?.ok) : null;
+  }
+
+  /** Ends drawn onto the face of a wall they meet at an angle go to its centre line, so they join (#46).
+   *  A typed end stays where it was typed. */
+  private joined(a: P, b: P, moveB = true): [P, P] {
+    const walls = this.walls;
+    const a2 = this.chain.length === 1 ? endToCentre(a, b, walls) : a;
+    const b2 = moveB ? endToCentre(b, a2, walls) : b;
+    return a2 === a && b2 === b ? [a, b] : [a2, b2];
   }
 
   private showPending(): void {
@@ -144,7 +153,7 @@ export class WallTool extends Tool {
     // Which walls it joins, and the wall graph's warnings, from a dry run of wall.add.
     this.timer = setTimeout(() => {
       const now = this.pending();
-      if (!now || now[0] !== a || now[1] !== b) return;
+      if (!now || dist(now[0], a) > 1e-9 || dist(now[1], b) > 1e-9) return;
       const r = dryRun(this.ed.doc!.toString(), [this.addCmd(a, b)]);
       if (!r.ok) {
         this.ov.clear('wall-join');
@@ -172,7 +181,9 @@ export class WallTool extends Tool {
   }
 
   /** Commit the segment a-b; the chain goes on from b (or ends when b closes it). */
-  private addSegment(a: P, b: P): boolean {
+  private addSegment(a0: P, b0: P, typed = false): boolean {
+    const [a, b] = this.joined(a0, b0, !typed);
+    if (this.chain.length === 1) this.chain[0] = a;
     const problem = segmentProblem(a, b, this.walls);
     if (problem) { this.ov.note(problem, 'error', 5000); return false; }
     const changes = this.commit([this.addCmd(a, b)]);
@@ -216,7 +227,7 @@ export class WallTool extends Tool {
     if (!a) return false;
     const d = parseDraft(text, a, this.cursor);
     if (!d.ok) { this.input?.error(d.message); return false; }
-    const ok = this.addSegment(a, d.p);
+    const ok = this.addSegment(a, d.p, true);
     if (!ok) this.input?.error(this.ov.noteText ?? 'refused');
     return ok;
   }

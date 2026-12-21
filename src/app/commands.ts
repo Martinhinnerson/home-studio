@@ -27,6 +27,7 @@ export type EditCommand = Base & (
   | { op: 'wall.move'; wall: Ref; by: Pt; detach?: boolean }
   | { op: 'wall.set'; wall: Ref; [field: string]: unknown }
   | { op: 'wall.delete'; wall: Ref; drop_refs?: boolean }
+  | { op: 'wall.paint'; wall: Ref; side: string; material: string; at?: Len }
   | { op: 'opening.add'; wall: Ref; kind: 'door' | 'window' | 'open'; width?: Len; centre?: Len; from_start?: Len; from_end?: Len; sill?: Len; head?: Len; frame?: boolean; door?: Record<string, unknown> }
   | { op: 'opening.move'; opening: Ref; centre?: Len; from_start?: Len; from_end?: Len; by?: Len }
   | { op: 'opening.set'; opening: Ref; [field: string]: unknown }
@@ -56,6 +57,7 @@ export const COMMANDS: { op: string; fields: string[]; summary: string; example:
   { op: 'wall.move-end', fields: ['wall', 'end', 'at', 'detach'], summary: 'drag one end; joined ends follow unless detach', example: '{"op":"wall.move-end","wall":"ground.walls[0]","end":"to","at":[6.5,0]}' },
   { op: 'wall.move', fields: ['wall', 'by', 'detach'], summary: 'translate a wall; joined walls and T-stems stretch, its openings go along', example: '{"op":"wall.move","wall":"ground.walls[1]","by":[0.5,0]}' },
   { op: 'wall.set', fields: ['wall', ...ops.WALL_FIELDS], summary: 'set thickness, outer, material, facade, plinth, top, out, extend, finish {side: material|null}; null removes', example: '{"op":"wall.set","wall":"ground.walls[0]","thickness":0.3,"finish":{"n":"wall_tiles"}}' },
+  { op: 'wall.paint', fields: ['wall', 'side', 'material', 'at'], summary: 'paint a wall face; with `at` (metres from the wall\'s `from`) only the segment holding it, between the walls meeting that face, as a full-height finish band; repainting replaces it, equal neighbours merge', example: '{"op":"wall.paint","wall":"ground.walls[3]","side":"s","material":"#c8d6e5","at":6}' },
   { op: 'wall.delete', fields: ['wall', 'drop_refs'], summary: 'delete a wall and its openings (drop_refs to lose a door sensor)', example: '{"op":"wall.delete","wall":"ground.walls[3]"}' },
   { op: 'opening.add', fields: ['wall', 'kind', 'width', 'centre', 'from_start', 'from_end', 'sill', 'head', 'frame', 'door'], summary: 'add a door, window or open passage; exactly one of centre, from_start (near edge, metres from the wall\'s `from`), from_end (from its `to`)', example: '{"op":"opening.add","wall":"ground.walls[0]","kind":"window","width":1.2,"centre":3,"sill":0.9,"head":2.1,"as":"win"}' },
   { op: 'opening.move', fields: ['opening', 'centre', 'from_start', 'from_end', 'by'], summary: 'slide an opening along its wall', example: '{"op":"opening.move","opening":"ground.walls[0].openings[0]","from_end":1}' },
@@ -236,6 +238,11 @@ class Run {
         }
         if (!Object.keys(fields).length) this.fail(`give a field to set: ${ops.WALL_FIELDS.join(', ')}`, 'wall');
         push(c.op, { id: ops.wallSrc(raw(), t), ...ops.setWall(doc, t, fields) });
+        return this.bind(c, { kind: 'wall', ...t });
+      }
+      case 'wall.paint': {
+        const t = this.wall(c.wall);
+        push(c.op, { id: ops.wallSrc(raw(), t), ...ops.paintWall(doc, t, this.str(c.side, 'side'), this.str(c.material, 'material'), c.at === undefined ? null : this.len(c.at, 'at')) });
         return this.bind(c, { kind: 'wall', ...t });
       }
       case 'wall.delete': {

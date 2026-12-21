@@ -16,6 +16,7 @@ import { Tool } from './tool-base.ts';
 import { FloatInput } from './tool-input.ts';
 import { clearanceMove, parseClearance, snapFootprint, snapTurn, wallClearances, type FootprintSnap } from './tool-item-snap.ts';
 import { OK } from './tool-overlay.ts';
+import { OpeningSlider } from './tool-opening-drag.ts';
 import { LISTS, uidKey, uids } from '../core/normalize.ts';
 
 interface Member {
@@ -67,6 +68,8 @@ export class MoveTool extends Tool {
   }
   private primary?: string;
   private keepExtra = false;
+  /** a door, window or opening being slid along its wall (#49) */
+  readonly slider = new OpeningSlider(this.ed, (cmds) => this.commit(cmds));
 
   activate(): void { super.activate(); this.active = true; this.showIdle(); }
   deactivate(): void {
@@ -157,6 +160,12 @@ export class MoveTool extends Tool {
       return true;
     }
     const sel = this.ed.pickSelection(ev);
+    if (sel?.kind === 'opening' && sel.wall && sel.index !== undefined && this.walls.some((w) => w.src === sel.wall)) {
+      // a door or window: it slides along its wall
+      this.extra = [];
+      this.ed.select(sel);
+      return this.slider.begin(sel.wall, sel.index, ev);
+    }
     if (!sel || sel.kind !== 'item' || !sel.uid) return false;
     let uids = this.selected;
     this.toggleOff = ev.shiftKey && uids.includes(sel.uid);
@@ -192,6 +201,7 @@ export class MoveTool extends Tool {
   }
 
   drag(ev: PointerEvent): void {
+    if (this.slider.slide) return this.slider.move(ev, this.tol(10));
     const d = this.drag0;
     if (!d) return;
     this.lastEv = ev;
@@ -250,6 +260,7 @@ export class MoveTool extends Tool {
   }
 
   up(_ev: PointerEvent, moved: boolean): void {
+    if (this.slider.slide) { this.slider.end(moved); this.showIdle(); return; }
     const d = this.drag0;
     if (!d) return;
     if (!moved && this.toggleOff && d.mode === 'move') {
@@ -277,6 +288,7 @@ export class MoveTool extends Tool {
   }
 
   cancel(): void {
+    this.slider.cancel();
     if (this.drag0) this.restorePreview();
     this.ov.clear('mv-');
     this.showIdle();

@@ -4,7 +4,7 @@ import { strict as assert } from 'node:assert';
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
 import { chromium, type Page } from 'playwright-core';
-import { serveEditor } from '../../src/app/server.ts';
+import { houseFolders, serveEditor } from '../../src/app/server.ts';
 
 const server = serveEditor(() => new Map([['workshop', join(import.meta.dir, '../fixtures/editor')]]));
 const errors: string[] = [];
@@ -41,6 +41,89 @@ function helpers(page: Page) {
   const shot = async (name: string) => { const path = join(tmpdir(), `tools-${name}.png`); await page.screenshot({ path }); shots.push(path); };
   const tool = async (name: string) => { await page.click(`[data-tool=${name}]`); await frame(); };
   return { ready, frame, point, raw, undo, ov, hover, click, drag, shot, tool };
+}
+
+/** #47: painting the hall's side of the bungalow's north wall (next to the front door) paints only the
+ *  part between the walls meeting it; the kitchen's part keeps its colour. One undo step; Alt paints the
+ *  whole wall line. Before and after screenshots from the owner's camera. */
+async function paintSegments(browser: import('playwright-core').Browser): Promise<void> {
+  const homes = serveEditor(() => houseFolders());
+  const context = await browser.newContext({ viewport: { width: 1280, height: 800 } });
+  const page = await context.newPage();
+  const errs: string[] = [];
+  page.on('pageerror', (e) => errs.push(e.message));
+  try {
+    await page.goto(homes.url + '?example=bungalow&view=floor&floor=ground&tool=paint');
+    await page.waitForFunction(() => (window as any).studio?.ed.ready && (window as any).studio.vp.floors.length > 0, null, { timeout: 60000 });
+    const ready = () => page.waitForFunction(() => (window as any).studio.ed.ready && !(window as any).studio.ed.building);
+    const frame = () => page.evaluate(() => new Promise<void>((r) => requestAnimationFrame(() => requestAnimationFrame(() => r()))));
+    // the owner's camera (task #47)
+    await page.evaluate(() => {
+      const { vp } = (window as any).studio;
+      vp.persp.position.set(4.137, 5.96, -3.269); vp.controls.target.set(6.35, 0.905, -8.2); vp.controls.update(); vp.requestRender();
+    });
+    await frame();
+    /** The colour of the north wall's inside face at x (a ray from the room towards the wall, walls only). */
+    const colourAt = (x: number) => page.evaluate((x) => {
+      const { vp } = (window as any).studio;
+      const rc = new vp.raycaster.constructor(), T = rc.ray.origin.constructor;   // its own: the viewport's picks stay as they are
+      rc.ray.origin.copy(new T(x, 1.0, -7.5)); rc.ray.direction.copy(new T(0, 0, -1));
+      for (const h of rc.intersectObjects(vp.model.children, true)) {
+        let o = h.object, wall = false;
+        while (o) { if (o.userData?.wallPart || o.userData?.role === 'walls') { wall = true; break; } o = o.parent; }
+        if (!wall) continue;
+        const m = Array.isArray(h.object.material) ? h.object.material[h.face.materialIndex] : h.object.material;
+        return '#' + m.color.getHexString();
+      }
+      return null;
+    }, x);
+    const finish = () => page.evaluate(() => (window as any).studio.ed.raw.floors[1].walls[3].finish ?? null);
+    const before = { hall: await colourAt(6.6), kitchen: await colourAt(9.5), bedroom: await colourAt(1.2) };
+    assert.ok(before.hall && before.kitchen && before.bedroom, 'the wall faces are hit: ' + JSON.stringify(before));
+    const shotB = join(tmpdir(), 'tools-paint-before.png');
+    await page.screenshot({ path: shotB }); shots.push(shotB);
+    const undo0 = await page.evaluate(() => (window as any).studio.ed.history.undoStack.length);
+    // pick the colour, hover the hall's side of the wall beside the front door, click
+    await page.evaluate(() => { (window as any).studio.tools.paint.material = '#3366cc'; });
+    const p = await page.evaluate(() => {
+      const { vp } = (window as any).studio;
+      const r = vp.el.getBoundingClientRect(), [u, v] = vp.toScreen([6.6, 8.85, 0.8]);
+      return { x: u + r.left, y: v + r.top };
+    });
+    await page.mouse.move(p.x, p.y, { steps: 2 });
+    await page.waitForTimeout(150);
+    const tag = await page.evaluate(() => (window as any).studio.tools.paint.ov.tagText('paint-face'));
+    assert.equal(tag, 'this part · 2.50 m', 'the hover shows only the hall part');
+    await page.mouse.click(p.x, p.y);
+    await ready();
+    await page.waitForTimeout(300);
+    assert.deepEqual(await finish(), { s: [{ material: '#3366cc', offset: 5, width: 2.5 }] }, 'a band over the hall part only');
+    assert.equal(await page.evaluate(() => (window as any).studio.ed.history.undoStack.length), undo0 + 1, 'one undo step');
+    const after = { hall: await colourAt(6.6), kitchen: await colourAt(9.5), bedroom: await colourAt(1.2) };
+    assert.equal(after.hall, '#3366cc', 'the hall part is painted');
+    assert.equal(after.kitchen, before.kitchen, 'the kitchen part keeps its colour');
+    assert.equal(after.bedroom, before.bedroom, 'the bedroom part keeps its colour');
+    await frame();
+    const shotA = join(tmpdir(), 'tools-paint-after.png');
+    await page.screenshot({ path: shotA }); shots.push(shotA);
+    // repainting the same part replaces its band
+    await page.evaluate(() => { (window as any).studio.tools.paint.material = '#aa3344'; });
+    await page.mouse.click(p.x, p.y);
+    await ready();
+    assert.deepEqual(await finish(), { s: [{ material: '#aa3344', offset: 5, width: 2.5 }] }, 'repainting replaces');
+    // Alt: the whole wall line, as before
+    await page.keyboard.down('Alt');
+    await page.mouse.click(p.x, p.y);
+    await page.keyboard.up('Alt');
+    await ready();
+    assert.deepEqual(await finish(), { s: '#aa3344' }, 'Alt paints the whole face');
+    await page.waitForTimeout(300);
+    assert.equal(await colourAt(9.5), '#aa3344');
+    for (let i = 0; i < 3; i++) await page.click('#undo');
+    await ready();
+    assert.equal(await finish(), null, 'undone');
+    assert.deepEqual(errs, []);
+  } finally { await context.close(); homes.stop(true); }
 }
 
 const browser = await chromium.launch({
@@ -300,7 +383,12 @@ try {
     console.error(path, errors);
     throw e;
   } finally { await context.close(); }
+  await paintSegments(browser);
+  console.log('Paint segments passed. Screenshots:\n  ' + shots.filter((s) => s.includes('paint')).join('\n  '));
 } finally {
   await browser.close();
   server.stop(true);
 }
+
+// tasks #46 and #49 (wall snapping onto walls, sliding doors and windows): their own page
+await import('./tools-open.ts');

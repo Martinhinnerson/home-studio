@@ -3,52 +3,57 @@
 // exact offset from either end, X / Shift+X flip a door's hinge / swing (opening.set flip).
 import type { Editor } from './editor.ts';
 import type { EditCommand } from './commands.ts';
-import { floorSetting, openingAt } from './edits.ts';
-import { DRAW, prismEdges, wallPoly } from './overlay.ts';
-import { dist, project, wallAt, type P, type WallLine } from './snap.ts';
+import { openingAt } from './edits.ts';
+import { dist, faceSide, project, wallAt, type WallLine } from './snap.ts';
 import { Tool } from './tool-base.ts';
 import { FloatInput } from './tool-input.ts';
 import { centreOf, parseOffset, type OffsetAt } from './tool-logic.ts';
-import { ERROR } from './tool-overlay.ts';
-import { offsetsOf, openingHost, type OpeningHost, type OpeningValidation } from '../geom/openings.ts';
-import type { House } from '../core/spec.ts';
+import { OpeningSlider } from './tool-opening-drag.ts';
 
-/** The wall under the pointer and how far along it (t, metres from `from`). */
-export function wallHit(ed: Editor, ev: PointerEvent | MouseEvent, walls: WallLine[]): { wall: WallLine; t: number } | null {
+/** The wall under the pointer, how far along it (t, metres from `from`) and which face the pointer
+ *  is on (side: +1 left, -1 right, seen from `from`; in 3D the face hit or the camera's side). */
+export function wallHit(ed: Editor, ev: PointerEvent | MouseEvent, walls: WallLine[]): { wall: WallLine; t: number; side: number } | null {
+  const sideOf = (w: WallLine, d: number) => (d >= 0 ? 1 : -1);
   if (ed.vp.drafting) {
     // The plan's own geometry: an opening counts as its host wall; hidden walls can't be hit.
     if (ed.vp.hiddenLayers.has('walls')) return null;
     const h = ed.planPick(ev, { only: ['walls', 'openings'], active: null });
     const own = h && walls.find((x) => x.src === (h.wall ?? h.src));
-    return own && h.t !== undefined ? { wall: own, t: h.t } : null;
+    return own && h.t !== undefined ? { wall: own, t: h.t, side: sideOf(own, project(h.p, own).d) } : null;
   }
-  // the walls' objects hold every wall of the floor: the wall is the one where the pointer hit them
-  const hit = ed.ready && ed.vp.pick(ev, (x) => !!x.wallPart && x.role !== 'window');
+  // the walls' (and windows') objects hold every wall of the floor: the wall is the one where the
+  // pointer hit them; the face is the one hit, or for the top the one towards the camera (#49)
+  const hit = ed.ready && ed.vp.pick(ev, (x) => !!x.wallPart);
   if (hit) {
     const w = ed.wallAtPoint(String(hit.extras.floor), hit.point);
     const own = w && walls.find((x) => x.src === w.wall.src);
-    if (own) return { wall: own, t: project([hit.point[0], hit.point[1]], own).t };
+    if (own) {
+      const q: [number, number] = [hit.point[0], hit.point[1]];
+      const L = dist(own.from, own.to) || 1;
+      const across = (hit.normal[1] * (own.to[0] - own.from[0]) - hit.normal[0] * (own.to[1] - own.from[1])) / L;
+      const near = ed.vp.floorPoint(ev, hit.point[2] + 1);       // up the ray: towards the camera
+      const d = Math.abs(across) > 0.5 ? across : near ? project(near, own).d : project(q, own).d;
+      return { wall: own, t: project(q, own).t, side: sideOf(own, d) };
+    }
   }
   const p = ed.vp.floorPoint(ev);
   if (!p) return null;
   const a = wallAt(p, walls, 0.1);
-  return a ? { wall: a.wall, t: a.t } : null;
+  return a ? { wall: a.wall, t: a.t, side: sideOf(a.wall, a.d) } : null;
 }
 
 type Kind = 'window' | 'door' | 'open';
-interface Slide { src: string; j: number; ops: number; grab: number; centre: number; width: number; kind: Kind }
 
 export class OpeningTool extends Tool {
   readonly name = 'openings';
-  readonly hint = 'Click a wall to add a window, door or opening; drag one along its wall. Type an offset (1.2 from the start, 0.8 e from the end, 2 c centre). X flips a door\'s hinge, Shift+X its swing. Shift: no snapping.';
+  readonly hint = 'Click a wall to add a window, door or opening (a door opens towards the side you point at); drag one along its wall. It snaps to the grid and the wall\'s middle. Type an offset (1.2 from the start, 0.8 e from the end, 2 c centre). X flips a door\'s hinge, Shift+X its swing. Shift: no snapping.';
   private kind: Kind = 'window';
   private width = '';
-  private slide: Slide | null = null;
+  readonly slider = new OpeningSlider(this.ed, (cmds) => this.commit(cmds));
   /** The last free place hovered (a typed offset adds there when nothing is selected). */
-  private spot: { src: string; centre: number } | null = null;
+  private spot: { src: string; centre: number; side: number } | null = null;
   private lastEv: PointerEvent | null = null;
   private input: FloatInput | null = null;
-  private hosts: { house: House | null; map: Map<string, OpeningHost | null> } = { house: null, map: new Map() };
 
   options(el: HTMLElement): void {
     el.innerHTML = `<select id="op-kind"><option value="window">window</option><option value="door">door</option><option value="open">opening</option></select>
@@ -60,79 +65,26 @@ export class OpeningTool extends Tool {
     w.onchange = () => { this.width = w.value; };
   }
 
-  deactivate(): void { this.slide = null; this.spot = null; this.input?.close(); super.deactivate(); }
+  deactivate(): void { this.slider.cancel(); this.spot = null; this.input?.close(); this.vp.el.style.cursor = ''; super.deactivate(); }
 
   cancel(): void {
-    this.slide = null;
+    this.slider.cancel();
     this.clearHover();
   }
 
   private clearHover(): void {
-    this.ov.clear('op');
+    this.slider.clear();
     this.ed.overlay.set('tool-ghost', null);
     this.ed.overlay.label('tool-off', null);
-    this.ov.note(null);
   }
 
   private widthFor(kind = this.kind): number {
     const w = parseFloat(this.width);
-    if (w > 0) return w;
-    const raw = this.ed.raw, fi = this.vp.floor;
-    return kind === 'door' ? floorSetting(raw, fi, 'door_width', 0.9) : kind === 'open' ? 1.0 : floorSetting(raw, fi, 'window_width', 1.2);
+    return w > 0 ? w : this.slider.widthFor(kind);
   }
 
-  /** The host of a wall on the viewed floor, from the normalized house (cached per build). */
-  private host(src: string): OpeningHost | null {
-    const house = this.ed.house ?? null;
-    if (this.hosts.house !== house) this.hosts = { house, map: new Map() };
-    if (!this.hosts.map.has(src)) {
-      const f = house?.floors[this.vp.floor];
-      const i = f ? f.walls.findIndex((w) => w.src === src) : -1;
-      this.hosts.map.set(src, f && i >= 0 ? openingHost(f.walls, i, f) : null);
-    }
-    return this.hosts.map.get(src)!;
-  }
-
-  /** The index in the host's ops (sorted) of the house file's opening j. */
-  private opsIndex(h: OpeningHost, src: string, j: number): number {
-    const o = (this.ed.doc!.get([...this.ed.doc!.pathOf(src), 'openings', j]) as any) ?? {};
-    const off = +(o.offset ?? 0);
-    let best = -1, bd = Infinity;
-    h.wall.ops.forEach((op, k) => { const d = Math.abs(offsetsOf(h.frame, op).fromStart - off); if (d < bd) { bd = d; best = k; } });
-    return bd < 0.01 ? best : -1;
-  }
-
-  /** Ghost and spans of an opening centred `centre` m along the wall; its validation. */
-  private preview(w: WallLine, centre: number, width: number, kind: Kind, ignore?: number): OpeningValidation | null {
-    const h = this.host(w.src);
-    const off = centre - width / 2;
-    const f = this.ed.house?.floors[this.vp.floor];
-    const sill = kind === 'window' ? (f?.sill ?? 0.9) : 0;
-    const head = kind === 'door' ? (f?.door_height ?? 2.1) : (f?.head ?? 2.1);
-    const v = h ? h.check({ kind, width, at: { centre } }, ignore !== undefined && ignore >= 0 ? ignore : undefined) : null;
-    const ok = !v || v.ok;
-    this.ov.set('op-ghost', prismEdges(wallPoly(w.from, w.to, w.thickness + 0.06, off, off + width), this.fz + sill, this.fz + head, ok ? DRAW : ERROR));
-    const L = dist(w.from, w.to);
-    const along = (t: number): P => [w.from[0] + ((w.to[0] - w.from[0]) * t) / L, w.from[1] + ((w.to[1] - w.from[1]) * t) / L];
-    if (v) {
-      const { before, after } = v.sides;
-      this.ov.tag('op-before', before.width > 0.005 ? `${before.width.toFixed(2)} m` : null, this.at3(along((before.from + before.to) / 2), 0.05), 'dim');
-      this.ov.tag('op-after', after.width > 0.005 ? `${after.width.toFixed(2)} m` : null, this.at3(along((after.from + after.to) / 2), 0.05), 'dim');
-    }
-    this.ov.tag('op-at', `${off.toFixed(2)} m from the start · ${(L - off - width).toFixed(2)} m from the end`, this.at3(along(centre), head + 0.2), ok ? 'plain' : 'error');
-    const errors = v?.issues.filter((i) => i.severity === 'error') ?? [];
-    const warnings = v?.issues.filter((i) => i.severity === 'warning') ?? [];
-    this.ov.note(errors.length ? errors.map((i) => i.message).join('; ') : warnings.length ? warnings.map((i) => i.message).join('; ') : null, errors.length ? 'error' : 'warning');
-    return v;
-  }
-
-  /** Centre for a pointer t along wall w: the near edge on the grid, kept on the wall. */
-  private centreAt(w: WallLine, t: number, width: number, free: boolean): number {
-    const L = dist(w.from, w.to);
-    let off = t - width / 2;
-    if (this.ed.gridStep > 0 && !free) off = Math.round(off / this.ed.gridStep) * this.ed.gridStep;
-    off = Math.max(0, Math.min(L - width, off));
-    return off + width / 2;
+  private preview(w: WallLine, centre: number, width: number, kind: Kind, ignore?: number, side = 0) {
+    return this.slider.preview(w, centre, width, kind, ignore, side);
   }
 
   hover(ev: PointerEvent): void {
@@ -147,15 +99,16 @@ export class OpeningTool extends Tool {
       // an opening already there: show where it stands; drag to slide it
       this.spot = null;
       const o = raw.openings[j], kind = (o.type ?? 'window') as Kind, width = +(o.width ?? this.widthFor(kind));
-      const host = this.host(h.wall.src);
-      this.preview(h.wall, +(o.offset ?? 0) + width / 2, width, kind, host ? this.opsIndex(host, h.wall.src, j) : undefined);
+      this.slider.preview(h.wall, +(o.offset ?? 0) + width / 2, width, kind, this.slider.opsIndex(h.wall.src, j), 0, o);
       this.ov.tag('op-at', `drag to slide${kind === 'door' ? ' · select it, then X flips' : ''}`, this.at3(h.wall.from, 0.1), 'plain');
+      this.vp.el.style.cursor = 'ew-resize';
       return;
     }
+    this.vp.el.style.cursor = '';
     const L = dist(h.wall.from, h.wall.to), width = Math.min(this.widthFor(), L);
-    const centre = this.centreAt(h.wall, h.t, width, ev.shiftKey);
-    this.spot = { src: h.wall.src, centre };
-    this.preview(h.wall, centre, width, this.kind);
+    const centre = this.slider.centreAt(h.wall, h.t, width, ev.shiftKey, this.tol(10));
+    this.spot = { src: h.wall.src, centre, side: h.side };
+    this.preview(h.wall, centre, width, this.kind, undefined, h.side);
   }
 
   down(ev: PointerEvent): boolean {
@@ -165,33 +118,15 @@ export class OpeningTool extends Tool {
     const raw = this.ed.doc!.get(this.ed.doc!.pathOf(h.wall.src)) as any;
     const j = openingAt(raw, h.t);
     if (j < 0) return false;
-    const o = raw.openings[j], kind = (o.type ?? 'window') as Kind;
-    const width = +(o.width ?? this.widthFor(kind)), centre = +(o.offset ?? 0) + width / 2;
     this.ed.select(this.ed.openingSel(h.wall.src, j));
-    const host = this.host(h.wall.src);
-    this.slide = { src: h.wall.src, j, ops: host ? this.opsIndex(host, h.wall.src, j) : -1, grab: h.t - centre, centre, width, kind };
-    return true;
+    return this.slider.begin(h.wall.src, j, ev);
   }
 
-  drag(ev: PointerEvent): void {
-    const s = this.slide;
-    if (!s) return;
-    this.ov.track(ev);
-    const w = this.walls.find((x) => x.src === s.src);
-    const p = this.vp.floorPoint(ev);
-    if (!w || !p) return;
-    s.centre = this.centreAt(w, project(p, w).t - s.grab, s.width, ev.shiftKey);
-    this.preview(w, s.centre, s.width, s.kind, s.ops);
-  }
+  drag(ev: PointerEvent): void { this.slider.move(ev, this.tol(10)); }
 
   up(_ev: PointerEvent, moved: boolean): void {
-    const s = this.slide;
-    this.slide = null;
+    this.slider.end(moved);
     this.clearHover();
-    if (!s || !moved) return;
-    if (this.commit([{ op: 'opening.move', opening: `${s.src}.openings[${s.j}]`, centre: +s.centre.toFixed(3) }])) {
-      this.ed.select(this.ed.openingSel(s.src, s.j));
-    }
   }
 
   click(ev: PointerEvent): void {
@@ -203,11 +138,18 @@ export class OpeningTool extends Tool {
     const j = openingAt(raw, h.t);
     if (j >= 0) return this.ed.select(this.ed.openingSel(h.wall.src, j));
     const L = dist(h.wall.from, h.wall.to), width = Math.min(this.widthFor(), L);
-    this.add(h.wall.src, { centre: +this.centreAt(h.wall, h.t, width, ev.shiftKey).toFixed(3) }, width);
+    this.add(h.wall.src, { centre: +this.slider.centreAt(h.wall, h.t, width, ev.shiftKey, this.tol(10)).toFixed(3) }, width, h.side);
   }
 
-  private add(src: string, at: OffsetAt, width: number): boolean {
+  private add(src: string, at: OffsetAt, width: number, side = 0): boolean {
     const cmd = { op: 'opening.add', wall: src, kind: this.kind, width: +width.toFixed(3), ...at } as EditCommand;
+    // a door opens towards the side it was added from
+    const w = this.walls.find((x) => x.src === src);
+    if (this.kind === 'door' && side && w) {
+      const L = dist(w.from, w.to) || 1, mid: [number, number] = [(w.from[0] + w.to[0]) / 2, (w.from[1] + w.to[1]) / 2];
+      const n: [number, number] = [-(w.to[1] - w.from[1]) / L, (w.to[0] - w.from[0]) / L];
+      (cmd as any).door = { opens: faceSide([mid[0] + n[0] * side, mid[1] + n[1] * side], w) };
+    }
     const changes = this.commit([cmd]);
     const j = Number(/openings\[(\d+)\]$/.exec(String(changes?.[0]?.id ?? ''))?.[1]);
     if (!changes || !Number.isInteger(j)) return false;
@@ -241,8 +183,7 @@ export class OpeningTool extends Tool {
     if (sel) {
       const w = this.walls.find((x) => x.src === sel.src)!;
       const kind = (sel.o.type ?? 'window') as Kind, width = +(sel.o.width ?? this.widthFor(kind));
-      const host = this.host(sel.src);
-      return { w, width, kind, move: { j: sel.j, ops: host ? this.opsIndex(host, sel.src, sel.j) : -1 } };
+      return { w, width, kind, move: { j: sel.j, ops: this.slider.opsIndex(sel.src, sel.j) } };
     }
     const w = this.spot && this.walls.find((x) => x.src === this.spot!.src);
     return w ? { w, width: Math.min(this.widthFor(), dist(w.from, w.to)), kind: this.kind } : null;
@@ -267,7 +208,7 @@ export class OpeningTool extends Tool {
     if (t.move) {
       ok = !!this.commit([{ op: 'opening.move', opening: `${t.w.src}.openings[${t.move.j}]`, ...r.at } as EditCommand]);
       if (ok) this.ed.select(this.ed.openingSel(t.w.src, t.move.j));
-    } else ok = this.add(t.w.src, r.at, t.width);
+    } else ok = this.add(t.w.src, r.at, t.width, this.spot?.side ?? 0);
     if (!ok) { this.input?.error(this.ov.noteText ?? 'refused'); return false; }
     this.input?.close();
     return true;

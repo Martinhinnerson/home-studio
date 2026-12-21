@@ -292,6 +292,44 @@
         "type": "string",
         "minLength": 1,
         "description": "optional stable id for the card's edits (default: floor:type:name); unique in the house"
+       },
+       "role": {
+        "type": "string",
+        "description": "what the thing is to the viewer: stairs, window, door, walls, ceiling ... (without it: furniture, or ground_item on the ground)"
+       },
+       "upper": {
+        "enum": [
+         1,
+         2,
+         true,
+         false
+        ],
+        "description": "1: a part above the cut, shown with the walls at full height; 2: one that never fades. A kitchen's upper cabinets are a bool here (its own option)"
+       },
+       "shell": {
+        "type": "boolean",
+        "description": "part of the floor's outside: an upper part shows only from outside"
+       },
+       "ceiling": {
+        "type": "boolean",
+        "description": "a ceiling part: an upper part that is not shown with the walls at full height"
+       },
+       "stretch": {
+        "type": "number",
+        "minimum": 0.01,
+        "description": "a door leaf's height as a factor, in the views with walls at full height (outside or whole)"
+       },
+       "greens": {
+        "type": "array",
+        "items": {
+         "type": "string"
+        },
+        "minItems": 1,
+        "description": "a bush's clump in several greens: material ids, the big ball's first, then the small ones' in turn; replaces material and alt"
+       },
+       "lamp": {
+        "type": "string",
+        "description": "light.x links the item to that light (tap toggles it); any other value is paint for the model's lamp-role parts: a material id or \"#rrggbb\""
        }
       }
      }
@@ -1065,6 +1103,44 @@
          "type": "string",
          "minLength": 1,
          "description": "optional stable id for the card's edits (default: floor:type:name); unique in the house"
+        },
+        "role": {
+         "type": "string",
+         "description": "what the thing is to the viewer: stairs, window, door, walls, ceiling ... (without it: furniture, or ground_item on the ground)"
+        },
+        "upper": {
+         "enum": [
+          1,
+          2,
+          true,
+          false
+         ],
+         "description": "1: a part above the cut, shown with the walls at full height; 2: one that never fades. A kitchen's upper cabinets are a bool here (its own option)"
+        },
+        "shell": {
+         "type": "boolean",
+         "description": "part of the floor's outside: an upper part shows only from outside"
+        },
+        "ceiling": {
+         "type": "boolean",
+         "description": "a ceiling part: an upper part that is not shown with the walls at full height"
+        },
+        "stretch": {
+         "type": "number",
+         "minimum": 0.01,
+         "description": "a door leaf's height as a factor, in the views with walls at full height (outside or whole)"
+        },
+        "greens": {
+         "type": "array",
+         "items": {
+          "type": "string"
+         },
+         "minItems": 1,
+         "description": "a bush's clump in several greens: material ids, the big ball's first, then the small ones' in turn; replaces material and alt"
+        },
+        "lamp": {
+         "type": "string",
+         "description": "light.x links the item to that light (tap toggles it); any other value is paint for the model's lamp-role parts: a material id or \"#rrggbb\""
         }
        }
       }
@@ -1257,6 +1333,44 @@
          "type": "string",
          "minLength": 1,
          "description": "optional stable id for the card's edits (default: floor:type:name); unique in the house"
+        },
+        "role": {
+         "type": "string",
+         "description": "what the thing is to the viewer: stairs, window, door, walls, ceiling ... (without it: furniture, or ground_item on the ground)"
+        },
+        "upper": {
+         "enum": [
+          1,
+          2,
+          true,
+          false
+         ],
+         "description": "1: a part above the cut, shown with the walls at full height; 2: one that never fades. A kitchen's upper cabinets are a bool here (its own option)"
+        },
+        "shell": {
+         "type": "boolean",
+         "description": "part of the floor's outside: an upper part shows only from outside"
+        },
+        "ceiling": {
+         "type": "boolean",
+         "description": "a ceiling part: an upper part that is not shown with the walls at full height"
+        },
+        "stretch": {
+         "type": "number",
+         "minimum": 0.01,
+         "description": "a door leaf's height as a factor, in the views with walls at full height (outside or whole)"
+        },
+        "greens": {
+         "type": "array",
+         "items": {
+          "type": "string"
+         },
+         "minItems": 1,
+         "description": "a bush's clump in several greens: material ids, the big ball's first, then the small ones' in turn; replaces material and alt"
+        },
+        "lamp": {
+         "type": "string",
+         "description": "light.x links the item to that light (tap toggles it); any other value is paint for the model's lamp-role parts: a material id or \"#rrggbb\""
         }
        }
       }
@@ -1492,6 +1606,10 @@
      },
      "pattern": {
       "type": "string"
+     },
+     "scale": {
+      "type": "number",
+      "minimum": 0.01
      },
      "cover": {
       "enum": [

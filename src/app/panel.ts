@@ -5,6 +5,7 @@
 import { elevation as itemElevation, elevationInspector } from './elevation.ts';
 import { applyCommands } from './commands.ts';
 import { furnitureLibrary } from './library.ts';
+import { materialsLibrary } from './materials-library.ts';
 import { roomSummary } from './room-list.ts';
 import { infoSection, modelSize } from './element-info.ts';
 import YAML from 'yaml';
@@ -15,6 +16,8 @@ import { itemPlace, wallLine } from './edits.ts';
 import { icon } from './icons.ts';
 import { mountHaField } from './ha-picker.ts';
 import { describe, fmt, openingTitle, parseNum } from './inspector.ts';
+import { openingPresets } from './tool-opening-presets.ts';
+import { featureSections, isFeaturePath, siteOverview } from './panel-site.ts';
 
 const KIND_WORD: Record<string, string> = { wall: 'Wall', room: 'Room', item: 'Item', stair: 'Stairs', roof: 'Roof' };
 const SIDES: Record<string, string> = { n: 'North face', s: 'South face', e: 'East face', w: 'West face', left: 'Left face', right: 'Right face' };
@@ -35,11 +38,14 @@ export function swatchColor(ed: Editor, ref: string): string {
   return LIBRARY[like]?.[1] ?? 'transparent';
 }
 
-export type PanelTab = 'properties' | 'furniture' | 'house';
+export type PanelTab = 'properties' | 'furniture' | 'materials' | 'house';
 
 export interface PanelActions {
   remove: () => void;
-  place: (type: string) => void;
+  place: (type: string, extra?: Record<string, unknown>) => void;
+  /** Arm the Paint tool with a material (the Materials tab); `armed` is what it paints with now. */
+  paint: (material: string) => void;
+  armed: () => string;
   /** The active tool's name: the place and paint tools keep their tab. */
   tool: () => string;
 }
@@ -86,6 +92,7 @@ export class Panel {
     this.el.innerHTML = '';
     if (!ed.doc) return;
     if (this.tab === 'furniture') return this.renderLibrary();
+    if (this.tab === 'materials') return void this.el.append(materialsLibrary(ed, m => { this.actions.paint(m); this.render(); }, this.actions.armed, () => this.render()));
     if (this.tab === 'house') return this.renderHouse();
     if (!s) {
       if (tool !== 'paint') {
@@ -187,6 +194,7 @@ export class Panel {
         v.type !== 'door' && this.row('Sill', this.num([...p, 'sill'], v.sill, 'm', fmt(v.type === 'open' ? 0 : defs.sill ?? 0.9))),
         this.row('Head', this.num([...p, 'head'], v.head, 'm', fmt(v.type === 'door' ? defs.door_height ?? 2.05 : defs.head ?? 2.1))));
       add('Position', this.row('From the start', this.num([...p, 'offset'], v.offset, 'm', '0')));
+      this.el.append(openingPresets(ed, s));   // #49: type, width, height, sill presets and centre on wall
       if (door) add('Door',
         this.row('Name', this.text([...p, 'door', 'name'], door.name, 'Door')),
         this.row('Hinge', this.text([...p, 'door', 'hinge'], door.hinge, 'start')),
@@ -204,6 +212,11 @@ export class Panel {
         this.row('Temperature', this.ha([...p, 'temperature'], v.temperature, 'entity', 'sensor')),
         this.row('Humidity', this.ha([...p, 'humidity'], v.humidity, 'entity', 'sensor')));
       return true;
+    }
+    if (s.kind === 'item' && isFeaturePath(p)) {
+      // a garden feature (site.features): panel-site.ts
+      return featureSections({ ed, add, row: (l, ...c) => this.row(l, ...c), num: (...a) => this.num(...a), text: (...a) => this.text(...a),
+        mat: (...a) => this.mat(...a), seg: (...a) => this.seg(...a), set: (...a) => this.set(...a) }, s, v);
     }
     if (s.kind === 'item') {
       add('Item', this.row('Name', this.text([...p, 'name'], v.name, String(v.type ?? ''))), this.row('Type', h('span', { class: 'ro' }, String(v.type ?? '—'))));
@@ -373,6 +386,7 @@ export class Panel {
 
   private renderHouse(): void {
     const ed = this.ed;
+    if (ed.vp.site) return siteOverview(this.el, ed);
     const fi = ed.floorIndex;
     const f = ed.raw?.floors?.[fi];
     this.el.append(h('h3', {}, String(ed.raw?.house ?? 'House')));
@@ -411,7 +425,7 @@ export class Panel {
 
   /** The Furniture tab: the picture library (library.ts). */
   private renderLibrary(): void {
-    this.el.append(furnitureLibrary(type => this.actions.place(type)));
+    this.el.append(furnitureLibrary((type, extra) => this.actions.place(type, extra), this.ed.raw));
   }
 }
 

@@ -24,7 +24,6 @@
         <button id="menu-save" role="menuitem"><svg class="i"><use href="#i-save"/></svg>Save<kbd>Ctrl S</kbd></button>
         <button id="save-as" role="menuitem" title="Save as / download (Ctrl+Shift+S)"><svg class="i"></svg>Save as / download…<kbd>Ctrl ⇧ S</kbd></button>
         <button id="export-drawing" role="menuitem">Export drawing…</button>
-        <button id="site-editor" role="menuitem">Site plan…</button>
         <div id="menu-drafts"></div>
         <hr class="ha-only" hidden>
         <button id="menu-ha" role="menuitem" class="ha-only" hidden><svg class="i"><use href="#i-house"/></svg>Home Assistant…</button>
@@ -44,10 +43,13 @@
       <button data-tool="select" title="Select"><svg class="i"><use href="#i-select"/></svg><span class="txt">Select</span><span class="k">V</span></button>
       <button data-tool="move" title="Move and turn items (R turns 90°)"><svg class="i"><use href="#i-move"/></svg><span class="txt">Move</span><span class="k">M</span></button>
       <span class="rule"></span>
-      <button data-tool="walls" title="Draw and drag walls"><svg class="i"><use href="#i-wall"/></svg><span class="txt">Walls</span><span class="k">L</span></button>
-      <button data-tool="openings" title="Add and slide windows, doors and openings"><svg class="i"><use href="#i-door"/></svg><span class="txt">Doors &amp; windows</span><span class="k">O</span></button>
-      <button data-tool="rooms" title="Draw rooms"><svg class="i"><use href="#i-room"/></svg><span class="txt">Rooms</span><span class="k">G</span></button>
-      <button data-tool="furniture" title="Place furniture from the library"><svg class="i"><use href="#i-sofa"/></svg><span class="txt">Furniture</span><span class="k">I</span></button>
+      <button data-level="floor" data-tool="walls" title="Draw and drag walls"><svg class="i"><use href="#i-wall"/></svg><span class="txt">Walls</span><span class="k">L</span></button>
+      <button data-level="floor" data-tool="openings" title="Add and slide windows, doors and openings"><svg class="i"><use href="#i-door"/></svg><span class="txt">Doors &amp; windows</span><span class="k">O</span></button>
+      <button data-level="floor" data-tool="rooms" title="Draw rooms"><svg class="i"><use href="#i-room"/></svg><span class="txt">Rooms</span><span class="k">G</span></button>
+      <button data-level="floor" data-tool="furniture" title="Place furniture from the library"><svg class="i"><use href="#i-sofa"/></svg><span class="txt">Furniture</span><span class="k">I</span></button>
+      <button data-level="site" data-tool="paths" hidden title="Draw paths, roads, drives, kerbs and edging"><svg class="i"><use href="#i-road"/></svg><span class="txt">Paths &amp; roads</span></button>
+      <button data-level="site" data-tool="areas" hidden title="Draw lawns, paving, decks, beds, ponds and terraces"><svg class="i"><use href="#i-lawn"/></svg><span class="txt">Areas</span></button>
+      <button data-level="site" data-tool="fences" hidden title="Draw fences, hedges, garden walls and rails; add gates"><svg class="i"><use href="#i-fence"/></svg><span class="txt">Fences &amp; hedges</span></button>
       <span class="rule"></span>
       <button id="tools-more" aria-expanded="false" aria-controls="extra-tools"><span aria-hidden="true">•••</span>More</button>
       <div id="extra-tools">
@@ -113,6 +115,7 @@
       <div id="panel-tabs" role="tablist" aria-label="Panel">
         <button role="tab" data-tab="properties" aria-selected="false">Properties</button>
         <button role="tab" data-tab="furniture" aria-selected="false">Furniture</button>
+        <button role="tab" data-tab="materials" aria-selected="false">Materials</button>
         <button role="tab" data-tab="house" aria-selected="true">House</button>
       </div>
       <div id="panel-body"><section id="paint-options"></section><section id="properties" role="tabpanel"></section></div>

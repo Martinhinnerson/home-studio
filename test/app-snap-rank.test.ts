@@ -51,7 +51,7 @@ describe('snapCandidates: walls', () => {
   test('perpendicular needs the anchor', () => {
     const a = buildSnapContext({ walls: [wl('w', [0, 0], [10, 0])] });
     expect(snapCandidates([6.03, 0.5], a, { tolerance: 0.1, enabled: { grid: false } })).toEqual([]);
-    const c = snapCandidates([6.03, 0.02], a, { tolerance: 0.1, anchor: [6, 5], enabled: { 'on-wall-face': false, grid: false } });
+    const c = snapCandidates([6.03, 0.02], a, { tolerance: 0.1, anchor: [6, 5], enabled: { 'on-wall-face': false, 'on-wall-line': false, grid: false } });
     expect(c.map((x) => [x.kind, x.point])).toEqual([['perpendicular', [6, 0]]]);
     // the anchor on the wall itself has no perpendicular
     expect(kinds(snapCandidates([6, 0], a, { tolerance: 0.1, anchor: [3, 0] }))).not.toContain('perpendicular');
@@ -127,7 +127,7 @@ describe('grid', () => {
     expect(near.map((x) => x.kind)).toEqual(['grid']);
     expect(snapCandidates([1.4, 0.45], c, { tolerance: 0.1, enabled: { grid: false } })).toEqual([]);
     // geometry outranks a nearer grid node
-    expect(kinds(snapCandidates([2.03, 0.04], c, { tolerance: 0.1 }))).toEqual(['midpoint', 'on-wall-face', 'grid']);
+    expect(kinds(snapCandidates([2.03, 0.04], c, { tolerance: 0.1 }))).toEqual(['midpoint', 'on-wall-line', 'on-wall-face', 'grid']);
     expect(snapCandidates([1, 1], buildSnapContext({ grid: 0 }), { tolerance: 1 })).toEqual([]);
   });
 });

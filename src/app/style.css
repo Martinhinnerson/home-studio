@@ -175,6 +175,7 @@ main { grid-template-columns: 64px minmax(0, 1fr) 320px; }
 #tools button:disabled { opacity: .4; }
 #tools button .k { position: absolute; top: 3px; right: 5px; font-size: 9px; color: var(--muted); }
 #tools button.on .k { color: #cfe3da; }
+#tools [hidden] { display: none; }
 #tools .rule { width: 32px; height: 1px; background: var(--line); margin: 5px 0; flex: none; }
 #work { display: grid; grid-template-rows: 38px minmax(0, 1fr); min-width: 0; min-height: 0; }
 #context-bar { display: flex; align-items: center; gap: 10px; padding: 0 12px; background: var(--panel); border-bottom: 1px solid var(--line); white-space: nowrap; overflow: hidden; min-width: 0; }
@@ -372,8 +373,12 @@ details.adv .path { font-size: 12px; }
 .element-info summary { color: var(--btn-on); cursor: pointer; }
 .element-info textarea { width: 100%; font: inherit; margin-top: 6px; border: 1px solid var(--line); border-radius: 6px; padding: 6px; resize: vertical; }
 .element-info details > div, .element-info form { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.3fr) auto; gap: 5px; align-items: center; overflow-wrap: anywhere; margin: 4px 0; }
-.site-editor { width: min(94vw, 1280px); }
-.site-editor header { display:flex; flex-wrap:wrap; gap:8px; align-items:center; }
-.site-editor svg { display:block; width:100%; height:65vh; margin:10px 0; touch-action:none; cursor:crosshair; background:#f3f5ef; }
-.site-editor [data-point] { cursor:move; }
-.site-editor [hidden] { display:none; }
+
+/* the materials library (#50) */
+.library.materials .new-material { margin: 8px 0 0; width: 100%; }
+#panel .library .card.armed { border-color: var(--btn-on); box-shadow: 0 0 0 2px var(--btn-on); }
+#new-material .preview { display: flex; justify-content: center; margin: 8px 0; }
+#new-material .preview img { border-radius: 8px; border: 1px solid var(--line); image-rendering: auto; }
+#new-material .actions { display: flex; gap: 8px; justify-content: flex-end; margin-top: 12px; }
+.library { min-width: 0; }
+.library .search input, .library .new-material { box-sizing: border-box; }

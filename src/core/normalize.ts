@@ -263,10 +263,11 @@ function faceValue(v: unknown, where: string, along: (off: number | null, end: n
       band.z1 = z1;
     }
     if (has(e, 'offset') || has(e, 'width')) {
-      const off = has(e, 'offset') ? num(e.offset, `${at} offset`) : 0;
+      // `offset` alone runs to the wall's end; `width` alone from its start (past an extended end too)
+      const off = has(e, 'offset') ? num(e.offset, `${at} offset`) : null;
       const width = has(e, 'width') ? num(e.width, `${at} width`) : null;
-      if (off < 0 || (width !== null && width <= 0)) throw new HouseError(`${at}: offset must be 0 or more and width more than 0`);
-      const [p, q] = along(off, width === null ? null : off + width);
+      if ((off !== null && off < 0) || (width !== null && width <= 0)) throw new HouseError(`${at}: offset must be 0 or more and width more than 0`);
+      const [p, q] = along(off, width === null ? null : (off ?? 0) + width);
       if (p !== undefined) band.a = round(p, 4);
       if (q !== undefined) band.b = round(q, 4);
     }

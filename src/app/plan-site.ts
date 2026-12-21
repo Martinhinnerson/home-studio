@@ -61,7 +61,7 @@ export function featureSvg(house: House, opt: SitePlanOptions = {}): string {
   const out: string[] = [];
   for (const f of feats) {
     const c = col(f.material), line = shapeOf(f), w = f.width ?? 0;
-    const at = `data-feature="${esc(f.uid)}"`;
+    const at = `data-feature="${esc(f.uid)}" data-uid="${esc(f.uid)}"`;
     switch (f.type) {
       case 'lawn':
         out.push(`<path ${at} d="${d(line, true)}" fill="${c}" fill-opacity=".55" stroke="#6f9450" stroke-width=".04"/>`);
@@ -150,7 +150,7 @@ function stepsSvg([a, b]: [P, P], s: NonNullable<SiteFeature['steps']>, fill: st
 function itemsSvg(items: Item[], col: (k: string | null | undefined, f?: string) => string): string {
   const out: string[] = [];
   for (const it of items) {
-    const at = `data-item="${esc(it.uid)}"`;
+    const at = `data-item="${esc(it.uid)}" data-uid="${esc(it.uid)}"`;
     if ((it.type === 'tree' || it.type === 'bush') && it.at) {
       const r = Number(it.r ?? (it.type === 'tree' ? 1.5 : 0.5));
       out.push(`<circle ${at} cx="${f3(Number(it.at[0]))}" cy="${f3(Number(it.at[1]))}" r="${f3(r)}" fill="${it.type === 'tree' ? '#6e9e5f' : '#86b46c'}" fill-opacity=".8" stroke="#3f6b4a" stroke-width=".04"/>`);

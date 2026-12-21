@@ -101,6 +101,32 @@ export function centreOf(at: OffsetAt, width: number, length: number): number {
 
 // ---- room shapes and handles -----------------------------------------------------------------
 
+/** How far along a wall (metres from `from`, unclamped) the pointer's ray passes over its centre
+ *  line. `lo` and `hi` are where the ray meets two horizontal planes (house x, y): in 3D the ray's
+ *  track over the floor, so a door is slid by where the pointer is on the wall, not on the floor
+ *  behind it (#49). Straight down (lo = hi), or a track along the wall: lo projected. */
+export function alongWallFromRay(lo: P, hi: P, w: { from: P; to: P }): number {
+  const L = dist(w.from, w.to) || 1e-9;
+  const ux = (w.to[0] - w.from[0]) / L, uy = (w.to[1] - w.from[1]) / L;
+  const along = (q: P) => (q[0] - w.from[0]) * ux + (q[1] - w.from[1]) * uy;
+  const dx = hi[0] - lo[0], dy = hi[1] - lo[1];
+  const across = (q: P) => -(q[0] - w.from[0]) * uy + (q[1] - w.from[1]) * ux;
+  const dl = across(lo), dh = across(hi);
+  // the track crosses the line where `across` is zero; nearly parallel: the near end
+  if (Math.hypot(dx, dy) < 1e-9 || Math.abs(dh - dl) < 0.05 * Math.hypot(dx, dy)) return along(lo);
+  const k = dl / (dl - dh);
+  return along([lo[0] + dx * k, lo[1] + dy * k]);
+}
+
+/** The centre of an opening of `width` slid to `centre` on a wall `length` long: its near edge on
+ *  the grid (unless free), the whole opening on the wall. */
+export function slideCentre(length: number, width: number, centre: number, grid: number, free: boolean): number {
+  let off = centre - width / 2;
+  if (grid > 0 && !free) off = Math.round(off / grid) * grid;
+  off = Math.max(0, Math.min(length - width, off));
+  return Math.round((off + width / 2) * 1e6) / 1e6;
+}
+
 export type RoomShape = { rects: R[] } | { points: P[] };
 export type Handle =
   | { kind: 'vertex'; i: number; rect?: number; at: P }

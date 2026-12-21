@@ -1,6 +1,9 @@
 // home-studio's editor in the browser: the toolbar, the viewport, the panel and the keys.
 
 import { planDrawing } from './plan.ts';
+import { siteBounds, sitePlanSvg } from './plan-site.ts';
+import { makeSiteTools } from './tool-site.ts';
+import { planPatterns } from './patterns.ts';
 import { PLAN_LAYERS, planScene, type PlanLayer } from './plan-pick.ts';
 import { alongWall, lengthLabel, scaleBar, wallDims } from './plan-dims.ts';
 import { floorWalls, itemPlace } from './edits.ts';
@@ -36,14 +39,22 @@ const ed = new Editor(vp);
 const tools = makeTools(ed);
 const place = new PlaceTool(ed, () => setTool('select'));
 tools.place = place;
+Object.assign(tools, makeSiteTools(ed));      // the Site level's tools (tool-site.ts)
 let tool: Tool = tools.select;
 const panel = new Panel($('#properties'), ed, {
   remove: removeSelection,
-  place: type => {
+  place: (type, extra) => {
     if (vp.drafting && vp.hiddenLayers.has('items')) setLayer('items', true);
-    place.choose(type);
+    place.choose(type, extra);
     setTool('place');
   },
+  // the Materials tab (#50): choosing a material arms Paint with it and keeps the tab open
+  paint: material => {
+    (tools.paint as unknown as { material: string }).material = material;
+    setTool('paint');
+    panel.setTab('materials');
+  },
+  armed: () => tool.name === 'paint' ? (tool as unknown as { material: string }).material : '',
   tool: () => tool.name,
 });
 (window as any).studio = { ed, vp, tools };     // for debugging and headless checks
@@ -119,13 +130,13 @@ drawing.onclick = () => {
 function showRooms(): void {
   // Each view shows only its own toggles; the view switcher never changes.
   drawing.hidden = vp.mode !== 'plan';
-  $('#show-layers').hidden = !vp.drafting;
+  $('#show-layers').hidden = !vp.drafting || vp.site;
   $('#show-labels').hidden = vp.mode !== 'plan';
-  $('#site').hidden = vp.mode !== 'floor';
+  $('#site').hidden = vp.mode !== 'floor' || vp.site;
   const floor = ed.house?.floors[vp.floor];
-  vp.setDrawing(floor && vp.drafting ? planDrawing(floor) : '');
+  vp.setDrawing(vp.site && vp.drafting && ed.house ? sitePlanSvg(ed.house) : floor && vp.drafting ? planPatterns(planDrawing(floor), floor.rooms, ed.raw?.materials) : '');
   ed.overlay.clearRoomLabels();
-  if (!labelsOn || vp.mode !== 'plan' || !ed.doc || (vp.drafting && vp.hiddenLayers.has('rooms'))) return;
+  if (!labelsOn || vp.mode !== 'plan' || vp.site || !ed.doc || (vp.drafting && vp.hiddenLayers.has('rooms'))) return;
   const rooms = ed.house?.floors[vp.floor]?.rooms ?? [];
   for (const room of rooms) {
     try {
@@ -181,9 +192,41 @@ vp.onRender = () => {
 ed.on(what => { if (what === 'selection' || what === 'model') showDims(); });
 
 // --- tools ----------------------------------------------------------------------------------
+// --- the Site level: its own tools in the rail (tool-site.ts); the floor-building tools step aside -----
+const SITE_TOOLS = ['paths', 'fences', 'areas'], FLOOR_TOOLS = ['walls', 'openings', 'rooms', 'place', 'furniture'];
+const toolAtLevel = (name: string) => !(vp.site ? FLOOR_TOOLS : SITE_TOOLS).includes(name);
+function showToolLevel(): void {
+  for (const b of document.querySelectorAll<HTMLElement>('#tools [data-level]')) b.hidden = b.dataset.level !== (vp.site ? 'site' : 'floor');
+}
+/** Frame the whole garden at the Site level, else the floor. */
+function fitView(): void {
+  if (!vp.site || !ed.house) return vp.frame();
+  const [x0, y0, x1, y1] = siteBounds(ed.house);
+  vp.frame(new THREE.Box3(new THREE.Vector3(x0, y0, 0), new THREE.Vector3(x1, y1, 3)));
+}
+function setSite(): void {
+  if (vp.site || !ed.doc) return;
+  cancelPointer();
+  const keep = ['select', 'move', 'paint', 'measure'].includes(tool.name) ? tool.name : 'select';
+  tool.deactivate();
+  vp.setSite(true);
+  vp.siteZ = ed.house?.site.grade ?? 0;
+  ed.select(null);
+  showToolLevel();
+  tool = tools.select;
+  setTool(keep);
+  $('#whole').hidden = true;
+  showRooms();
+  renderFloors();
+  fitView();
+  ed.drawSelection();
+  showDims();
+  panel.render();
+}
+
 function setTool(name: string): void {
   const next = tools[name];
-  if (!next) return;
+  if (!next || !toolAtLevel(name)) return;
   cancelPointer();
   tool.deactivate();
   tool = next;
@@ -206,7 +249,7 @@ function setTool(name: string): void {
   tool.options(name === 'paint' ? paint : opts);
   segmentOptions(opts);
   if (name === 'paint') panel.setTab('properties');
-  vp.showGrid = ['walls', 'rooms', 'measure', 'openings'].includes(name);
+  vp.showGrid = ['walls', 'rooms', 'measure', 'openings', 'paths', 'fences', 'areas'].includes(name);
   vp.autoLayer = ({ walls: 'walls', openings: 'openings', rooms: 'rooms', move: 'items' } as Record<string, PlanLayer>)[name] ?? null;
   vp.updateVisibility();
   status();
@@ -278,7 +321,7 @@ $('#site').onclick = () => {
   $('#site').setAttribute('aria-pressed', String(vp.showContext));
   vp.updateVisibility();
 };
-$('#frame').onclick = (e) => e.shiftKey ? void fitSelection() : vp.frame();
+$('#frame').onclick = (e) => e.shiftKey ? void fitSelection() : fitView();
 $('#zoom-in').onclick = () => vp.zoomBy(1.25);
 $('#zoom-out').onclick = () => vp.zoomBy(1 / 1.25);
 
@@ -316,6 +359,15 @@ function fitSelection(): boolean {
 function setFloor(i: number): void {
   if (i < 0 || i >= vp.floors.length) return;
   cancelPointer();
+  if (vp.site) {
+    const keep = SITE_TOOLS.includes(tool.name) ? 'select' : tool.name;
+    tool.deactivate();
+    vp.setSite(false);
+    showToolLevel();
+    tool = tools.select;
+    setTool(keep);
+    $('#whole').hidden = vp.mode !== 'floor';
+  }
   vp.changeFloor(i);
   showRooms();
   ed.select(null);
@@ -335,11 +387,17 @@ function renderFloors(): void {
   const order = vp.floors.map((f, i) => ({ f, i })).sort((a, b) => b.f.z - a.f.z || b.i - a.i);
   for (const { f, i } of order) {
     const b = h('button', { title: `${f.id} · z ${f.z} m · floor up, down: PageUp, PageDown` }, f.name) as HTMLButtonElement;
-    b.classList.toggle('on', i === vp.floor);
-    b.setAttribute('aria-pressed', String(i === vp.floor));
+    b.classList.toggle('on', i === vp.floor && !vp.site);
+    b.setAttribute('aria-pressed', String(i === vp.floor && !vp.site));
     b.onclick = () => setFloor(i);
     el.append(b);
   }
+  // The Site level sits at the bottom: the whole house and the garden.
+  const site = h('button', { 'data-site': '', title: 'The site: the plot, the house and the garden' }, 'Site') as HTMLButtonElement;
+  site.classList.toggle('on', vp.site);
+  site.setAttribute('aria-pressed', String(vp.site));
+  site.onclick = () => setSite();
+  el.append(site);
 }
 
 // --- status ---------------------------------------------------------------------------------------
@@ -502,7 +560,7 @@ function run(id: string, e?: KeyboardEvent): void {
   if (kind === 'tool') return setTool(arg);
   if (kind === 'view') return setView(arg as ViewMode);
   if (id === 'whole') { if (vp.mode === 'floor') $('#whole').click(); return; }
-  if (id === 'fit') return vp.frame();
+  if (id === 'fit') return fitView();
   if (id === 'fit-selection') return void fitSelection();
   if (id === 'help') return toggleHelp();
   if (id === 'furniture') return openFurniture();
@@ -612,8 +670,8 @@ window.addEventListener('keydown', (e) => {
   }
   if (e.key === 'Delete' || e.key === 'Backspace') { e.preventDefault(); removeSelection(); return; }
   if (e.key === 'Escape') { ed.select(null); return; }
-  if (e.key === 'PageUp') { setFloor(vp.floor + 1); return; }
-  if (e.key === 'PageDown') { setFloor(vp.floor - 1); return; }
+  if (e.key === 'PageUp') { setFloor(vp.site ? vp.floors.length - 1 : vp.floor + 1); return; }
+  if (e.key === 'PageDown') { if (!vp.site && vp.floor === 0) setSite(); else setFloor(vp.floor - 1); return; }
   if (e.key === 'Home') return vp.frame(vp.modelBox());
   if (k === 'r') {
     const s = ed.selection;
@@ -892,4 +950,3 @@ $('#export-drawing').onclick = async () => {
   const { drawingDialog } = await import('./drawing-export.ts');
   drawingDialog(ed.house, ed.floorId);
 };
-$('#site-editor').onclick = async () => (await import('./site-editor.ts')).siteEditor(ed);

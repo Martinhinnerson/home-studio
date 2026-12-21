@@ -9,6 +9,8 @@ import type { HouseDocument, Path } from './document.ts';
 import { DEFAULTS, HouseError, uidKey, uids } from './normalize.ts';
 import type { House, Opening, P2, Wall } from './spec.ts';
 import { analyzeWalls } from '../geom/wall-graph.ts';
+import { faceSegmentAt, type FaceSide } from '../geom/face-segment.ts';
+import { paintFace, type FaceValue } from '../geom/face-paint.ts';
 import { openingSpan, placeOpening, solidSpans, validateOpening, wallFrame, type FloorHeights, type OpeningIssue } from '../geom/openings.ts';
 import { findEnclosure } from '../geom/enclosure.ts';
 import { RoomGeometryError, roomOutline } from '../geom/room-geometry.ts';
@@ -294,6 +296,31 @@ export function setWall(doc: HouseDocument, t: WallT, fields: Record<string, unk
   try { house(doc); } catch (e) { throw new OpError((e as Error).message, Object.keys(fields)[0]); }
   guard(doc, before, t.fi);
   return { fields: out };
+}
+
+/** Paint a wall face (#47): with `at` (metres along the wall from its `from`), only the segment of
+ *  the face holding it, between the walls that meet that face, as a full-height finish band; without
+ *  it the whole face. The finish stays a property of the wall (geom/face-paint.ts). */
+export function paintWall(doc: HouseDocument, t: WallT, side: string, material: string, at: number | null) {
+  if (!['n', 's', 'e', 'w', 'left', 'right'].includes(side)) throw new OpError(`side '${side}': use n, s, e, w, left or right`, 'side');
+  if (!material) throw new OpError('material is a material id or "#rrggbb"', 'material');
+  const raw = doc.raw();
+  const path = wallPath(t);
+  let w = raw.floors[t.fi].walls[t.wi];
+  const h = house(doc);
+  const src = wallSrc(raw, t);
+  const walls = h.floors[t.fi].walls;
+  const index = walls.findIndex((x) => x.src === src);
+  if (index < 0) throw new OpError(`there is no wall ${src}`, 'wall');
+  const len = analyzeWalls(walls).segments[index].length;
+  const seg = at === null ? { a: 0, b: len, length: len, whole: true } : faceSegmentAt(walls, index, side as FaceSide, at);
+  if (Array.isArray(w)) { const [a, b] = line(w); doc.set(path, { from: a, to: b }); w = { from: a, to: b }; }
+  const finish: Record<string, unknown> = { ...(isObj(w.finish) ? w.finish : {}) };
+  const next = paintFace(finish[side] as FaceValue, seg, material);
+  if (next === undefined) delete finish[side]; else finish[side] = next;
+  if (Object.keys(finish).length) doc.set([...path, 'finish'], finish); else if (w.finish !== undefined) doc.remove([...path, 'finish']);
+  try { house(doc); } catch (e) { throw new OpError((e as Error).message, 'side'); }
+  return { side, a: r3(seg.a), b: r3(seg.b), whole: !!seg.whole, finish: next ?? null };
 }
 
 export interface Pin { op: 'door.pin'; id: string; name: string }

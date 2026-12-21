@@ -96,8 +96,22 @@ function card(e: Entry, place: (type: string) => void): HTMLButtonElement {
   return b;
 }
 
+function houseCard(m: ReturnType<typeof houseModels>[number], place: (type: string, extra?: Record<string, unknown>) => void): HTMLButtonElement {
+  const e = CATALOGUE.find(c => c.type === m.type);
+  const b = el('button', 'card');
+  b.type = 'button';
+  b.dataset.model = m.model;
+  b.title = `${m.name} · ${m.model} · used ${m.count}×`;
+  const url = thumbUrl('kenney:' + m.model);
+  const img = el('img', 'pic');
+  if (url) { img.src = url; img.alt = ''; img.loading = 'lazy'; img.draggable = false; }
+  b.append(url ? img : e ? picture(e, 'pic') : el('div', 'pic noimg', 'model'), el('b', '', m.name), el('small', '', m.model.startsWith('lib:') ? 'Library model' : m.model.endsWith('.glb') ? 'Own model file' : 'Kit model'));
+  b.onclick = () => place(m.type, { model: m.model, ...(m.size ? { size: m.size } : {}) });
+  return b;
+}
+
 /** The Furniture tab's content. */
-export function furnitureLibrary(place: (type: string) => void): HTMLElement {
+export function furnitureLibrary(place: (type: string, extra?: Record<string, unknown>) => void, raw?: any): HTMLElement {
   hidePreview();
   const root = el('section', 'catalogue library');
   const searchBox = el('div', 'search');
@@ -138,8 +152,16 @@ export function furnitureLibrary(place: (type: string) => void): HTMLElement {
     query = search.value;
     results.replaceChildren();
     const found = searchCatalogue(query).filter(e => category === 'All' || e.category === category);
-    if (!found.length) { results.append(el('p', 'muted', 'No matching items')); return; }
-    if (query.trim() || category !== 'All') { results.append(grid(found)); return; }
+    const words = query.toLowerCase().trim().split(/\s+/).filter(Boolean);
+    const own = category !== 'All' ? [] : houseModels(raw).filter(m => words.every(w => (m.name + ' ' + m.type + ' ' + m.model).toLowerCase().includes(w)));
+    const ownGrid = () => {
+      const g = el('div', 'grid');
+      for (const m of own) g.append(houseCard(m, place));
+      return g;
+    };
+    if (!found.length && !own.length) { results.append(el('p', 'muted', 'No matching items')); return; }
+    if (own.length) results.append(head(`This house · ${own.length}`, 'own models'), ownGrid());
+    if (query.trim() || category !== 'All') { if (found.length) results.append(grid(found)); return; }
     const last = recent().map(t => CATALOGUE.find(c => c.type === t)!).filter(Boolean);
     if (last.length) results.append(head('Recently placed'), grid(last));
     let first = true;
@@ -171,4 +193,18 @@ export function furnitureLibrary(place: (type: string) => void): HTMLElement {
   update();
   root.append(searchBox, chips, results);
   return root;
+}
+
+/** The house's own furniture models (a `model:` on its items: lib:, a kit name or a .glb), one entry each, for "This house". */
+export function houseModels(raw: any): { type: string; model: string; size?: number[]; name: string; count: number }[] {
+  const seen = new Map<string, { type: string; model: string; size?: number[]; name: string; count: number }>();
+  for (const f of raw?.floors ?? []) for (const it of f?.furniture ?? []) {
+    if (!it || typeof it.model !== 'string' || !it.model || typeof it.type !== 'string') continue;
+    const k = it.type + '|' + it.model;
+    const hit = seen.get(k);
+    if (hit) { hit.count++; continue; }
+    const base = it.model.split(/[/:]/).pop()!.replace(/\.glb$/i, '').replace(/[-_]+/g, ' ');
+    seen.set(k, { type: it.type, model: it.model, size: Array.isArray(it.size) ? it.size : undefined, name: base[0].toUpperCase() + base.slice(1), count: 1 });
+  }
+  return [...seen.values()];
 }

@@ -23,7 +23,7 @@ Metres. x runs east, y north, z up. Put the origin at the house's south-west cor
 | `defaults` | `furniture` (`library` or `simple`, see Furniture), `wall` (inner wall thickness, 0.12), `outer_wall` (0.3), `sill` (0.9), `head` (2.1, top of windows and doors), `door_height` (2.05), `door_width` (0.9), `window_width` (1.2), `height` (ceiling height, 2.5), `cut` (1.25: plan views cut the walls at this height, like a plan drawing) |
 | `site` | the garden and the roofs, see below |
 | `floors` | the floors, from the bottom up |
-| `materials` | your own materials: `{id: {color: "#rrggbb", rough, alpha, metal, name, like, pattern, cover}}` (see Materials) |
+| `materials` | your own materials: `{id: {color: "#rrggbb", rough, alpha, metal, name, like, pattern, scale, cover}}` (see Materials) |
 | `grid` | *(viewer)* the main fuse box, for the power-flow overlay: `{sensor, at: [x, y, z], floor, street, entry}` |
 | `car` | *(viewer)* extra data for a car device: `{name, charger_mode, presence, windows, doors, label: [x, y, z], cable: [[x, y, z], ...], floor}` |
 | `twin` | *(viewer)* other data for the viewer, passed through as it is |
@@ -110,7 +110,7 @@ The roof for rain in the viewer is still worked out from the main roof (the larg
 
 The old single `site.roof: {...}` still works: it is read as `roofs` with that one roof. Give one or the other, not both.
 
-**A floor under the roof** (an attic or a room in the roof) takes `ceiling: {knee: 1.0}`: the roof then rests on its outer walls at that height (the knee walls), and its ceiling follows the roof's slope up to the floor's `height`, flat above that. Walls, the façade and windows stop under the sloping ceiling (a window that no longer fits is left out). A sloping ceiling can also be given on its own: `ceiling: {knee, slope, across: x|y, from, to, flat: [[x0, y0, x1, y1] ...]}` (the height is `knee` at `from` and `to` along `across`, rising by `slope` per metre inwards; flat inside the `flat` rectangles, such as a dormer).
+**A floor under the roof** (an attic or a room in the roof) takes `ceiling: {knee: 1.0}`: the roof then rests on its outer walls at that height (the knee walls), and its ceiling follows the roof's slope up to the floor's `height`, flat above that. Walls, the façade and windows stop under the sloping ceiling (a window that no longer fits is left out). The roof's gables then start at the floor's height: below it the floor's own gable walls stand, with their windows. A sloping ceiling can also be given on its own: `ceiling: {knee, slope, across: x|y, from, to, flat: [[x0, y0, x1, y1] ...]}` (the height is `knee` at `from` and `to` along `across`, rising by `slope` per metre inwards; flat inside the `flat` rectangles, such as a dormer).
 
 ### Garden features
 
@@ -230,7 +230,7 @@ walls:
 
 `offset` is measured along the wall from its `from` point to the opening's near edge, so moving a wall's ends keeps its openings where they are on the wall.
 
-**Finish bands.** A face's finish can also be a list: its own material (a plain entry; optional) and bands over it. A band is `{material, z: [from, to], offset, width}`: heights above the floor (default: the whole height) and, like an opening, metres along the wall from its `from` point (default: the whole length; `offset` alone runs to the wall's end). Later bands lie over earlier ones.
+**Finish bands.** A face's finish can also be a list: its own material (a plain entry; optional) and bands over it. A band is `{material, z: [from, to], offset, width}`: heights above the floor (default: the whole height) and, like an opening, metres along the wall from its `from` point (default: the whole length; `offset` alone runs to the wall's end, `width` alone from its start, past an extended end too). The Paint tool writes such full-height bands when it paints one segment of a face: the part between the walls that meet that face. Later bands lie over earlier ones.
 
 ```yaml
 finish:
@@ -363,6 +363,15 @@ furniture:
 | `facing` | For your own `.glb`: the side its front faces in the file (`s`, the glTF convention, by default). |
 | `style` | `simple` draws the plain built-in shape instead of the library model. |
 | `frame`, `fabric`, `soft`, `metal`, `legs`, `bedding` | Materials for a library model's parts: wood, upholstery, sheets and porcelain, metal. `material` paints the main part. |
+| `role` *(viewer)* | What the thing is to the viewer: `stairs`, `window`, `door`, `walls`, `ceiling` … Without it a thing is furniture (`ground_item` on the ground). |
+| `upper` *(viewer)* | `1`: a part above the cut, shown with the walls at full height; `2`: one that never fades. |
+| `shell` *(viewer)* | `true`: part of the floor's outside. With `upper`, it shows only from outside. |
+| `ceiling` *(viewer)* | `true`: a ceiling part. With `upper`, it is not shown with the walls at full height. |
+| `stretch` *(viewer)* | A door leaf's height as a factor (`0.9`), in the views with walls at full height or from outside. |
+| `greens` *(viewer)* | A bush's `clump` in several greens: a list of material ids, the big ball's first, then the small ones' in turn. Replaces `material` and `alt`. |
+| `lamp` *(viewer)* | `lamp: light.x` links the item to that light (tap toggles it, the glow follows). Any other `lamp:` value is paint for the model's lamp-role parts: a material name or a colour, e.g. `lamp: porcelain`. |
+
+An own `.glb` keeps its file's origin: the item's position is where the file's origin lies, and the model is drawn as the file places it. A size within 0.5 mm of the model's own size is taken as that size, so the model is not stretched.
 
 Sofas, armchairs, beds, tables, chairs, desks, wardrobes, sideboards, fridges, washing machines, toilets, washbasins, bathtubs and plants are drawn with low-poly models from the Kenney Furniture Kit (CC0), painted with the thing's materials. Set `defaults: {furniture: simple}` for plain shapes everywhere.
 
@@ -437,7 +446,7 @@ materials:
   oak_deck: {name: Oak deck, color: "#a77b52", pattern: decking, cover: paved}
 ```
 
-Every material of your own needs a `color`. `pattern` is one of the patterned materials below (by id); `cover` is how snow, frost and rain show on it: `grass`, `leaf`, `roof` or `paved`.
+Every material of your own needs a `color`. `pattern` is one of the patterned materials below (by id); `scale` makes the pattern larger (2) or smaller (0.5) than its real size, default 1 (the editor draws it; the Home Assistant card does not yet); `cover` is how snow, frost and rain show on it: `grass`, `leaf`, `roof` or `paved`.
 
 | Group | Materials |
 |---|---|

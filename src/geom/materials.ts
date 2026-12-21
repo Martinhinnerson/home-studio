@@ -23,6 +23,7 @@ export interface MaterialSpec {
   like?: string;
   pattern?: string;
   cover?: string;
+  scale?: number;          // a pattern's size: 2 = twice as large (default 1)
 }
 
 type Entry = [name: string, color: string, rough: number, alpha?: number];
@@ -192,6 +193,7 @@ function extrasFor(like: string, c: MaterialSpec): Record<string, string | numbe
   const cover = c.cover ?? COVER[like];
   if (pattern) x.pattern = pattern;
   if (cover) x.cover = cover;
+  if (c.scale !== undefined && pattern) x.scale = c.scale;
   if (like === 'glass') x.glass = 1;
   if (like === 'screen') x.screen = 1;
   return x;
