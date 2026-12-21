@@ -1,0 +1,414 @@
+// Measured drawings: one floor, or the site, on an A4 or A3 sheet at a standard scale (1:50, 1:100,
+// 1:200, 1:500) as SVG in real millimetres, so it prints at 100 % and measures with a ruler. The plan
+// itself comes from the plan renderers (planLayers, sitePlanSvg) in house metres under one
+// translate+scale; on top of it, in sheet millimetres: outer dimension chains, room names with their
+// areas, opening widths, the frame, the title block, a scale bar and a north arrow (the plan has
+// north up: y north). Pure: no file system, no DOM; the CLI (src/cli/drawing.ts) and the editor
+// (src/app/drawing-export.ts) call it. Tested in test/export-drawing.test.ts.
+
+import type { Door, Floor, House, Rect, Side, Wall } from '../core/spec.ts';
+import { planLayers, type Layer } from '../cli/render-plan.ts';
+import { planBounds } from '../app/plan.ts';
+import { featureBounds as featureBox, labelPoint, siteBounds, sitePlanSvg } from '../app/plan-site.ts';
+import { alongWall, wallDims } from '../app/plan-dims.ts';
+import type { PlanOpening } from '../app/plan-pick.ts';
+import { project, wallLinesFromWalls, type P, type WallLine } from '../app/snap.ts';
+import { roomGeometry } from '../geom/room-geometry.ts';
+import { itemFootprint } from '../geom/site-features.ts';
+
+export type SheetSize = 'A4' | 'A3';
+export type Orientation = 'landscape' | 'portrait';
+export type DrawingScale = 50 | 100 | 200 | 500;
+export const SCALES: DrawingScale[] = [50, 100, 200, 500];
+/** Landscape width x height, mm. */
+export const SHEETS: Record<SheetSize, [number, number]> = { A4: [297, 210], A3: [420, 297] };
+export type DrawingLayer = 'rooms' | 'walls' | 'furniture' | 'labels' | 'dims' | 'openings';
+export const DRAWING_LAYERS: DrawingLayer[] = ['rooms', 'walls', 'furniture', 'labels', 'dims', 'openings'];
+
+export interface DrawingOptions {
+  floor?: string;            // a floor id, or 'site'; default the first floor
+  sheet?: SheetSize;         // default A3
+  orientation?: Orientation; // default: landscape, else portrait when only that fits
+  scale?: DrawingScale;      // default: the most detailed standard scale that fits
+  title?: string;            // default the house's name
+  layers?: DrawingLayer[];   // default all
+  date?: Date | string;      // the title block's date (default today)
+}
+
+export interface Drawing {
+  svg: string;
+  width: number;             // mm
+  height: number;            // mm
+  sheet: SheetSize;
+  orientation: Orientation;
+  scale: DrawingScale;
+  floor: string;             // floor id or 'site'
+  floorName: string;
+  title: string;
+  fileName: string;          // without extension: house-floor-1-50-a3
+  /** House metres (x east, y north) to sheet millimetres (y down). */
+  toSheet(p: P): P;
+}
+
+/** The chosen scale leaves the drawing too big for the sheet. `fitsAt`: the most detailed standard
+ *  scale that fits (and in which orientation), or null when none does. */
+export class DrawingFitError extends Error {
+  constructor(message: string, readonly scale: number, readonly fitsAt: { scale: DrawingScale; orientation: Orientation } | null) {
+    super(message);
+    this.name = 'DrawingFitError';
+  }
+}
+
+// --- sheet layout, mm --------------------------------------------------------------------------
+const FRAME = 10;            // the frame's inset from the sheet edge
+const PAD = 5;               // between the frame and the drawing
+const TB: [number, number] = [100, 30];   // the title block
+const STRIP = TB[1];         // the band along the bottom: title block, scale bar, north arrow
+const ROW1 = 7, ROW2 = 13;   // dimension chains, mm out from the drawing
+const CHAIN_ROOM = 18;       // what the chains take on a side
+const INK = '#1d2321', THIN = '#56605c', DIM = '#1d2321', OPEN = '#0b4f8a';
+
+const f2 = (n: number) => String(Math.round(n * 100) / 100);
+const esc = (s: string) => s.replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;').replaceAll('"', '&quot;');
+/** Millimetres, grouped in thousands with a thin space: 12 345. */
+export const mmText = (m: number) => { const v = String(Math.round(m * 1000)); return v.length <= 4 ? v : v.slice(0, -3) + ' ' + v.slice(-3); };
+/** Rough Helvetica/Arial width of a text, in units of its font size. */
+export function textWidth(s: string, size: number, bold = false): number {
+  let w = 0;
+  for (const c of s) w += c === ' ' ? .278 : /[il.,:;'|!]/.test(c) ? .24 : /[fjtr()\-\[\]]/.test(c) ? .32 : /[mwMW]/.test(c) ? .86 : /[A-Z]/.test(c) ? .68 : .556;
+  return w * size * (bold ? 1.06 : 1);
+}
+const slug = (x: string) => x.normalize('NFKD').replace(/[\u0300-\u036f]/g, '').replace(/[^A-Za-z0-9]+/g, '-').replace(/^-|-$/g, '').toLowerCase();
+
+function dateText(d: Date | string | undefined): string {
+  if (typeof d === 'string') return d;
+  const t = d ?? new Date();
+  return `${t.getFullYear()}-${String(t.getMonth() + 1).padStart(2, '0')}-${String(t.getDate()).padStart(2, '0')}`;
+}
+
+interface Reserve { n: number; e: number; s: number; w: number }
+
+/** The drawing area inside the frame, above the bottom band. */
+function area(sheet: SheetSize, o: Orientation) {
+  const [a, b] = SHEETS[sheet], W = o === 'landscape' ? a : b, H = o === 'landscape' ? b : a;
+  return { W, H, x0: FRAME + PAD, y0: FRAME + PAD, x1: W - FRAME - PAD, y1: H - FRAME - STRIP - PAD };
+}
+
+function fits(ext: Rect, r: Reserve, sheet: SheetSize, o: Orientation, scale: number): boolean {
+  const K = 1000 / scale, a = area(sheet, o);
+  return (ext[2] - ext[0]) * K + r.w + r.e <= a.x1 - a.x0 && (ext[3] - ext[1]) * K + r.n + r.s <= a.y1 - a.y0;
+}
+
+function choose(ext: Rect, r: Reserve, o: DrawingOptions, sheet: SheetSize, what: string): { scale: DrawingScale; orientation: Orientation } {
+  const orients: Orientation[] = o.orientation ? [o.orientation] : ['landscape', 'portrait'];
+  const first = (scales: DrawingScale[], os: Orientation[]) => {
+    for (const s of scales) for (const or of os) if (fits(ext, r, sheet, or, s)) return { scale: s, orientation: or };
+    return null;
+  };
+  if (o.scale) {
+    if (!SCALES.includes(o.scale)) throw Error(`Scale 1:${o.scale}: use one of ${SCALES.map((s) => '1:' + s).join(', ')}`);
+    const hit = first([o.scale], orients);
+    if (hit) return hit;
+    const better = first(SCALES.filter((s) => s > o.scale!), orients) ?? (o.orientation ? first(SCALES.filter((s) => s >= o.scale!), ['landscape', 'portrait']) : null);
+    const K = 1000 / o.scale, a = area(sheet, orients[0]);
+    const need = `${Math.round((ext[2] - ext[0]) * K + r.w + r.e)} x ${Math.round((ext[3] - ext[1]) * K + r.n + r.s)} mm`;
+    const room = `${Math.round(a.x1 - a.x0)} x ${Math.round(a.y1 - a.y0)} mm`;
+    throw new DrawingFitError(`${what} does not fit ${sheet} ${orients.join(' or ')} at 1:${o.scale}: it needs ${need} with its dimensions, ` +
+      `the sheet has ${room}. ` + (better ? `The smallest scale that fits is 1:${better.scale} (${better.orientation}).` :
+      sheet === 'A4' ? 'No standard scale fits; try --sheet A3.' : 'No standard scale fits.'), o.scale, better);
+  }
+  const hit = first(SCALES, orients);
+  if (hit) return hit;
+  throw new DrawingFitError(`${what} does not fit ${sheet} at any standard scale${sheet === 'A4' ? '; try A3' : ''}`, SCALES[SCALES.length - 1], null);
+}
+
+// --- geometry helpers --------------------------------------------------------------------------
+
+function inPoly(p: P, pts: readonly (readonly number[])[]): boolean {
+  let inside = false;
+  for (let i = 0, j = pts.length - 1; i < pts.length; j = i++) {
+    const [xi, yi] = pts[i], [xj, yj] = pts[j];
+    if ((yi > p[1]) !== (yj > p[1]) && p[0] < ((xj - xi) * (p[1] - yi)) / (yj - yi) + xi) inside = !inside;
+  }
+  return inside;
+}
+function inRoom(f: Floor, p: P): boolean {
+  return f.rooms.some((r) => r.points ? inPoly(p, r.points) : r.rects.some(([x, y, u, v]) => p[0] > x && p[0] < u && p[1] > y && p[1] < v));
+}
+
+/** Each wall's openings as the plan's PlanOpening (metres along the wall line from its `from`). */
+function planOpenings(walls: Wall[], lines: WallLine[]): PlanOpening[] {
+  const out: PlanOpening[] = [];
+  for (const l of lines) {
+    const w = walls[l.index];
+    w.ops.forEach((op, index) => {
+      const at = (u: number): P => w.angle != null ? [w.origin![0] + Math.cos(w.angle * Math.PI / 180) * u, w.origin![1] + Math.sin(w.angle * Math.PI / 180) * u]
+        : w.horiz ? [u, (w.rect[1] + w.rect[3]) / 2] : [(w.rect[0] + w.rect[2]) / 2, u];
+      const ta = project(at(op.a), l).t, tb = project(at(op.b), l).t;
+      out.push({ wall: l.src, index, a: Math.min(ta, tb), b: Math.max(ta, tb), type: op.kind });
+    });
+  }
+  return out;
+}
+
+const SIDES: Record<Side, P> = { n: [0, 1], s: [0, -1], e: [1, 0], w: [-1, 0] };
+
+/** The door hung in an opening, if any: its swing direction. */
+function doorSwing(doors: Door[], a: P, b: P): P | undefined {
+  const len = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1;
+  for (const d of doors) {
+    const t = ((d.hinge[0] - a[0]) * (b[0] - a[0]) + (d.hinge[1] - a[1]) * (b[1] - a[1])) / len;
+    const off = Math.abs((d.hinge[0] - a[0]) * (b[1] - a[1]) - (d.hinge[1] - a[1]) * (b[0] - a[0])) / len;
+    if (t > -0.15 && t < len + 0.15 && off < 0.4) return d.opens_vec ?? SIDES[d.opens];
+  }
+}
+
+// --- the sheet ---------------------------------------------------------------------------------
+
+class Sheet {
+  parts: string[] = [];
+  push(s: string) { this.parts.push(s); }
+  line(a: P, b: P, w = .18, c = INK, extra = '') {
+    this.parts.push(`<line x1="${f2(a[0])}" y1="${f2(a[1])}" x2="${f2(b[0])}" y2="${f2(b[1])}" stroke="${c}" stroke-width="${w}"${extra}/>`);
+  }
+  text(at: P, s: string, size: number, o: { weight?: number; anchor?: string; rot?: number; fill?: string; halo?: boolean; data?: string } = {}) {
+    const rot = o.rot ? ` transform="rotate(${f2(o.rot)} ${f2(at[0])} ${f2(at[1])})"` : '';
+    const halo = o.halo ? ` stroke="#fff" stroke-width="${f2(size / 4)}" stroke-linejoin="round" paint-order="stroke"` : '';
+    this.parts.push(`<text x="${f2(at[0])}" y="${f2(at[1])}" font-size="${f2(size)}"${o.weight ? ` font-weight="${o.weight}"` : ''} text-anchor="${o.anchor ?? 'middle'}" ` +
+      `fill="${o.fill ?? INK}"${halo}${rot}${o.data ? ' ' + o.data : ''}>${esc(s)}</text>`);
+  }
+}
+
+interface Chain { side: Side; row1: number[]; row2: [number, number] }
+
+/** Outer dimension chains of a floor: on each side, the walls seen from that side with their openings
+ *  (row 1) and the overall length (row 2); positions along x (n, s) or y (e, w). */
+function floorChains(f: Floor, chained: Set<string>): Chain[] {
+  const straight = f.walls.filter((w) => w.angle == null);
+  const outer = straight.some((w) => w.outer) ? straight.filter((w) => w.outer) : straight;
+  const all = f.walls.some((w) => w.outer) ? f.walls.filter((w) => w.outer) : f.walls;
+  if (!all.length) return [];
+  const lines = wallLinesFromWalls(f.walls), ops = planOpenings(f.walls, lines);
+  const lineOf = new Map(lines.map((l) => [l.index, l]));
+  const ext: Rect = [Math.min(...all.map((w) => w.rect[0])), Math.min(...all.map((w) => w.rect[1])), Math.max(...all.map((w) => w.rect[2])), Math.max(...all.map((w) => w.rect[3]))];
+  const out: Chain[] = [];
+  for (const side of ['s', 'n', 'w', 'e'] as Side[]) {
+    const horiz = side === 's' || side === 'n';
+    const sign = side === 's' || side === 'w' ? -1 : 1;
+    const ax = horiz ? 0 : 1;                 // the axis the chain runs along
+    const cand = outer.filter((w) => w.horiz === horiz);
+    const pos = (w: Wall) => horiz ? (w.rect[1] + w.rect[3]) / 2 : (w.rect[0] + w.rect[2]) / 2;
+    const span = (w: Wall): [number, number] => [w.rect[ax], w.rect[ax + 2]];
+    const seen = cand.filter((w) => {
+      const [a, b] = span(w);
+      let hidden = 0;
+      for (const o of cand) {
+        if (o === w || (pos(o) - pos(w)) * sign <= 1e-3) continue;
+        const [c, d] = span(o);
+        hidden = Math.max(hidden, Math.min(b, d) - Math.max(a, c));
+      }
+      return hidden < (b - a) * 0.5;
+    });
+    const pts: number[] = [ext[ax], ext[ax + 2]];
+    for (const w of seen) {
+      pts.push(...span(w));
+      const l = lineOf.get(f.walls.indexOf(w));
+      if (!l) continue;
+      for (const piece of wallDims(l, lines, ops).chain) {
+        if (piece.opening == null) continue;
+        chained.add(l.src);
+        pts.push(alongWall(l, piece.a)[ax], alongWall(l, piece.b)[ax]);
+      }
+    }
+    pts.sort((p, q) => p - q);
+    const row1 = pts.filter((p, i) => i === 0 || p - pts[i - 1] > 0.004);
+    out.push({ side, row1: row1.length > 2 ? row1 : [], row2: [ext[ax], ext[ax + 2]] });
+  }
+  return out;
+}
+
+export function drawingSvg(house: House, opts: DrawingOptions = {}): Drawing {
+  const sheet = opts.sheet ?? 'A3';
+  if (!SHEETS[sheet]) throw Error(`Sheet '${sheet}': use A4 or A3`);
+  const layers = new Set(opts.layers ?? DRAWING_LAYERS);
+  const site = opts.floor === 'site';
+  const floor = site ? undefined : opts.floor ? house.floors.find((f) => f.id === opts.floor) : house.floors[0];
+  if (!site && !floor) throw Error(`No floor '${opts.floor}'; floors: ${house.floors.map((f) => f.id).join(', ')}, site`);
+  const floorName = site ? 'Site plan' : floor!.name || floor!.id;
+  const title = opts.title ?? (house.name || 'House');
+
+  // what has to fit, metres, and the room the chains take round it, mm
+  const dims = layers.has('dims');
+  const chained = new Set<string>();
+  let ext: Rect, chains: Chain[] = [];
+  if (site) {
+    ext = siteBounds(house);
+    const [px0, py0, px1, py1] = house.site.plot, fp = house.site.footprint;
+    const xs = [px0, fp[0], fp[2], px1].sort((a, b) => a - b), ys = [py0, fp[1], fp[3], py1].sort((a, b) => a - b);
+    if (dims) chains = [{ side: 's', row1: xs, row2: [px0, px1] }, { side: 'w', row1: ys, row2: [py0, py1] }];
+  } else {
+    ext = planBounds(floor!);
+    if (dims) chains = floorChains(floor!, chained);
+  }
+  const has = (s: Side) => chains.some((c) => c.side === s);
+  const reserve: Reserve = { n: has('n') ? CHAIN_ROOM : 4, e: has('e') ? CHAIN_ROOM : 4, s: has('s') ? CHAIN_ROOM : 4, w: has('w') ? CHAIN_ROOM : 4 };
+  const what = site ? 'The site' : `Floor '${floor!.id}'`;
+  const { scale, orientation } = choose(ext, reserve, opts, sheet, what);
+  const K = 1000 / scale;
+  const a = area(sheet, orientation), W = a.W, H = a.H;
+  // centre the plan and its chains in the drawing area
+  const bw = (ext[2] - ext[0]) * K + reserve.w + reserve.e, bh = (ext[3] - ext[1]) * K + reserve.n + reserve.s;
+  const left = (a.x0 + a.x1 - bw) / 2 + reserve.w, top = (a.y0 + a.y1 - bh) / 2 + reserve.n;
+  const ox = left - ext[0] * K, oy = top + ext[3] * K;
+  const toSheet = (p: P): P => [ox + p[0] * K, oy - p[1] * K];
+  const S = new Sheet();
+  const ts = scale <= 50 ? 1 : scale <= 100 ? .85 : .75;     // text a little smaller at smaller scales
+
+  S.push(`<rect width="${W}" height="${H}" fill="#fff"/>`);
+  // the plan, in house metres
+  const planLayer = (['rooms', 'walls', 'furniture'] as Layer[]).filter((l) => layers.has(l as DrawingLayer));
+  const body = site ? sitePlanSvg(house, { house: layers.has('rooms') || layers.has('walls'), items: layers.has('furniture'), labels: false })
+    : planLayers(floor!, planLayer);
+  S.push(`<g data-plan="${site ? 'site' : floor!.id}" transform="translate(${f2(ox)} ${f2(oy)}) scale(${K})">${body}</g>`);
+
+  // opening widths, along each opening on the inside (or away from a door's swing)
+  if (!site && layers.has('openings')) {
+    const f = floor!, lines = wallLinesFromWalls(f.walls), ops = planOpenings(f.walls, lines);
+    const size = 1.9 * ts;
+    for (const op of ops) {
+      const l = lines.find((x) => x.src === op.wall)!;
+      if (chained.has(op.wall)) continue;          // the outer chains give these
+      const pa = alongWall(l, op.a), pb = alongWall(l, op.b), mid = alongWall(l, (op.a + op.b) / 2);
+      const L = Math.hypot(l.to[0] - l.from[0], l.to[1] - l.from[1]) || 1;
+      const n: P = [-(l.to[1] - l.from[1]) / L, (l.to[0] - l.from[0]) / L];   // the wall's left
+      let side = 1;
+      const swing = op.type === 'door' ? doorSwing(f.doors, pa, pb) : undefined;
+      if (swing) side = swing[0] * n[0] + swing[1] * n[1] > 0 ? -1 : 1;
+      else {
+        const probe = (s: number): P => [mid[0] + n[0] * s * (l.thickness / 2 + .3), mid[1] + n[1] * s * (l.thickness / 2 + .3)];
+        side = inRoom(f, probe(1)) ? 1 : inRoom(f, probe(-1)) ? -1 : 1;
+      }
+      const off = l.thickness / 2 + (1.2 + (side * (n[1] >= 0 ? 1 : -1) < 0 ? size * .75 : 0)) / K;
+      const at = toSheet([mid[0] + n[0] * side * off, mid[1] + n[1] * side * off]);
+      let rot = -Math.atan2(l.to[1] - l.from[1], l.to[0] - l.from[0]) * 180 / Math.PI;
+      if (rot <= -90) rot += 180; if (rot > 90) rot -= 180;
+      S.text(at, mmText(op.b - op.a), size, { fill: OPEN, rot, halo: true, data: `data-opening="${esc(op.wall)}:${op.index}"` });
+    }
+  }
+
+  // room names and areas (floors), feature and thing names (site)
+  if (layers.has('labels')) {
+    if (!site) {
+      for (const room of floor!.rooms) {
+        const g = roomGeometry(room), at = toSheet(g.label as P);
+        const name = room.name || room.key, roomW = (g.bounds[2] - g.bounds[0]) * K - 2;
+        let size = 3 * ts;
+        while (size > 1.6 && textWidth(name, size, true) > roomW) size -= .1;
+        const plate = Math.max(textWidth(name, size, true), textWidth(`${g.area.toFixed(1)} m²`, size * .8)) + 2;
+        S.push(`<rect x="${f2(at[0] - plate / 2)}" y="${f2(at[1] - size * 1.05)}" width="${f2(plate)}" height="${f2(size * 2.35)}" rx=".6" fill="#fff" fill-opacity=".85"/>`);
+        S.text([at[0], at[1] - size * .1], name, size, { weight: 700, halo: true, data: `data-room="${esc(room.key)}"` });
+        S.text([at[0], at[1] + size * 1.05], `${g.area.toFixed(1)} m²`, size * .8, { halo: true, data: `data-area="${esc(room.key)}"` });
+      }
+    } else {
+      // names that fit: the house first, then the larger features and things; a name that would
+      // overlap one already placed is left out (small garden furniture would only crowd the sheet)
+      const size = Math.max(1.8, 2.2 * ts), placed: Rect[] = [];
+      const put = (at: P, name: string, sz: number, weight?: number) => {
+        const w = textWidth(name, sz, !!weight) + 1, box: Rect = [at[0] - w / 2, at[1] - sz, at[0] + w / 2, at[1] + sz * .35];
+        if (placed.some((r) => r[0] < box[2] && box[0] < r[2] && r[1] < box[3] && box[1] < r[3])) return;
+        placed.push(box);
+        S.text(at, name, sz, { weight, halo: true, fill: weight ? INK : '#2f4a3c' });
+      };
+      const fp = house.site.footprint;
+      put(toSheet([(fp[0] + fp[2]) / 2, (fp[1] + fp[3]) / 2]), house.name || 'House', 3 * ts, 700);
+      const areaOf = (q: P[] | null | undefined) => q && q.length > 2 ? Math.abs(q.reduce((s, p, i) => { const r = q[(i + 1) % q.length]; return s + p[0] * r[1] - r[0] * p[1]; }, 0)) / 2 : 0;
+      const names: { at: P; name: string; big: number }[] = [];
+      for (const ft of house.site.features ?? []) {
+        if (ft.type === 'kerb' || ft.type === 'edging' || !ft.name) continue;
+        const b = featureBox(ft);
+        names.push({ at: labelPoint(ft) as P, name: ft.name, big: (b[2] - b[0]) * (b[3] - b[1]) });
+      }
+      for (const it of house.site.outdoor) {
+        const q = itemFootprint(it) as P[] | null, at = it.at ?? (q ? [(q[0][0] + q[2][0]) / 2, (q[0][1] + q[2][1]) / 2] : null);
+        const r = Number(it.r ?? (it.type === 'tree' ? 1.5 : it.type === 'bush' ? .5 : 0)), big = r ? Math.PI * r * r : areaOf(q);
+        if (at && it.name && big >= 2) names.push({ at: [Number(at[0]), Number(at[1])], name: String(it.name), big });
+      }
+      for (const x of names.sort((p, q) => q.big - p.big)) put(toSheet(x.at), x.name, size);
+    }
+  }
+
+  // the dimension chains
+  const dimSize = 2.1 * ts;
+  for (const ch of chains) {
+    const horiz = ch.side === 's' || ch.side === 'n';
+    const edge = ch.side === 's' ? toSheet([0, ext[1]])[1] : ch.side === 'n' ? toSheet([0, ext[3]])[1] : ch.side === 'w' ? toSheet([ext[0], 0])[0] : toSheet([ext[2], 0])[0];
+    const out = ch.side === 's' || ch.side === 'e' ? 1 : -1;
+    for (const [row, pts, kind] of [[ROW1, ch.row1, 'chain'], [ROW2, ch.row2, 'overall']] as [number, number[], string][]) {
+      if (pts.length < 2) continue;
+      const off = edge + out * row;
+      const P2 = (t: number): P => horiz ? [toSheet([t, 0])[0], off] : [off, toSheet([0, t])[1]];
+      S.push(`<g data-dim="${kind}" data-side="${ch.side}">`);
+      S.line(P2(pts[0]), P2(pts[pts.length - 1]), .18, DIM);
+      for (const t of pts) {
+        const p = P2(t);
+        const e0 = edge + out * (row === ROW1 ? 2 : ROW1 + 1.5), e1 = off + out * 1.5;
+        S.line(horiz ? [p[0], e0] : [e0, p[1]], horiz ? [p[0], e1] : [e1, p[1]], .13, THIN);
+        S.line([p[0] - .9, p[1] + .9], [p[0] + .9, p[1] - .9], .35, DIM);      // a 45° tick
+      }
+      let prevOut = false;
+      for (let i = 0; i + 1 < pts.length; i++) {
+        const len = pts[i + 1] - pts[i], p = P2(pts[i]), q = P2(pts[i + 1]);
+        const room = Math.abs(horiz ? q[0] - p[0] : q[1] - p[1]), label = mmText(len);
+        const m: P = [(p[0] + q[0]) / 2, (p[1] + q[1]) / 2];
+        // too short for its figure: on the line's other side, unless the short piece before it is there
+        const beside: boolean = textWidth(label, dimSize) + 1 > room && !prevOut;
+        prevOut = beside;
+        const across = beside ? dimSize + .7 : -.8;           // below / right of the line, else above / left
+        const data = `data-len="${Math.round(len * 1000)}"`, weight = kind === 'overall' ? 700 : undefined;
+        if (horiz) S.text([m[0], m[1] + across], label, dimSize, { weight, data });
+        else S.text([m[0] + across, m[1]], label, dimSize, { weight, rot: -90, data });
+      }
+      S.push('</g>');
+    }
+  }
+
+  // the frame and the title block
+  S.push(`<rect x="${FRAME}" y="${FRAME}" width="${W - 2 * FRAME}" height="${H - 2 * FRAME}" fill="none" stroke="${INK}" stroke-width=".5"/>`);
+  const tx = W - FRAME - TB[0], ty = H - FRAME - TB[1];
+  S.push(`<g data-title-block="">`);
+  S.push(`<rect x="${tx}" y="${ty}" width="${TB[0]}" height="${TB[1]}" fill="#fff" stroke="${INK}" stroke-width=".35"/>`);
+  S.line([tx, ty + 11], [tx + TB[0], ty + 11], .2);
+  S.line([tx, ty + 20.5], [tx + TB[0], ty + 20.5], .2);
+  S.line([tx + 58, ty + 11], [tx + 58, ty + TB[1]], .2);
+  let tsz = 4.6;
+  while (tsz > 2.6 && textWidth(title, tsz, true) > TB[0] - 6) tsz -= .2;
+  S.text([tx + 3, ty + 7.4], title, tsz, { weight: 700, anchor: 'start', data: 'data-tb="title"' });
+  S.text([tx + 3, ty + 17], floorName, 3.4, { weight: 600, anchor: 'start', data: 'data-tb="floor"' });
+  S.text([tx + 61, ty + 17], `Scale 1:${scale}`, 3.2, { weight: 600, anchor: 'start', data: 'data-tb="scale"' });
+  S.text([tx + 3, ty + 26.5], dateText(opts.date), 2.6, { anchor: 'start', data: 'data-tb="date"' });
+  S.text([tx + 61, ty + 25], `${sheet} ${orientation}`, 2.4, { anchor: 'start', data: 'data-tb="sheet"' });
+  S.text([tx + 61, ty + 28.3], 'Dimensions in mm', 2.2, { anchor: 'start', fill: THIN });
+  S.text([tx + TB[0] - 2, ty + 3.6], 'home-studio', 1.8, { anchor: 'end', fill: THIN });
+  S.push('</g>');
+
+  // north arrow and scale bar, in the bottom band left of the title block
+  const by = H - FRAME - STRIP / 2;
+  const nx = FRAME + 9;
+  S.push(`<g data-north=""><circle cx="${nx}" cy="${by + 1}" r="5.5" fill="none" stroke="${INK}" stroke-width=".25"/>` +
+    `<path d="M${nx} ${by - 5.5} L${nx + 2.6} ${by + 4} L${nx} ${by + 2.4} L${nx - 2.6} ${by + 4} Z" fill="${INK}"/></g>`);
+  S.text([nx, by - 7.2], 'N', 3, { weight: 700 });
+  const unit = ({ 50: 1, 100: 1, 200: 2, 500: 5 } as Record<number, number>)[scale], n = scale === 50 ? 3 : 5;
+  const sx = FRAME + 22, sy = by - .8, seg = unit * K;
+  S.push(`<g data-scalebar="${unit}" data-scalebar-mm="${f2(seg)}">`);
+  for (let i = 0; i < n; i++) S.push(`<rect x="${f2(sx + i * seg)}" y="${sy}" width="${f2(seg)}" height="1.6" fill="${i % 2 ? '#fff' : INK}" stroke="${INK}" stroke-width=".2"/>`);
+  S.push('</g>');
+  for (let i = 0; i <= n; i++) S.text([sx + i * seg, sy - 1.3], String(i * unit), 2.2);
+  S.text([sx + n * seg + 2, sy + 1.5], 'm', 2.4, { anchor: 'start' });
+  S.text([sx, sy + 6], `1:${scale}`, 2.4, { anchor: 'start', weight: 600 });
+
+  const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${W}mm" height="${H}mm" viewBox="0 0 ${W} ${H}" font-family="sans-serif" ` +
+    `data-scale="${scale}" data-sheet="${sheet}" data-orientation="${orientation}">\n` +
+    `<title>${esc(`${title} · ${floorName} · 1:${scale}`)}</title>\n${S.parts.join('\n')}\n</svg>\n`;
+  const fileName = [slug(title) || 'house', slug(site ? 'site' : floor!.id) || 'floor', '1', String(scale), sheet.toLowerCase()].join('-');
+  return { svg, width: W, height: H, sheet, orientation, scale, floor: site ? 'site' : floor!.id, floorName, title, fileName, toSheet };
+}

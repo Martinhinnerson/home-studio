@@ -3,105 +3,24 @@
 // editor.edit(): the walls, openings and rooms tools (tool-walls.ts, tool-openings.ts, tool-rooms.ts)
 // through the command layer (applyCommands), one undo step per commit.
 
-import { CATALOGUE } from './catalogue.ts';
-import { applyCommands } from './commands.ts';
+import { MoveTool } from './tool-move.ts';
 import { swatchColor } from './panel.ts';
-import * as THREE from 'three';
 import type { Editor } from './editor.ts';
-import { itemPlace, itemSize, setFinish, setItemMaterial, setRoomFloor } from './edits.ts';
+import { setFinish, setItemMaterial, setRoomFloor } from './edits.ts';
 import { ACCENT, polyline } from './overlay.ts';
-import { dist, faceSide, snapGrid, snapToWalls, type P } from './snap.ts';
+import { dist, faceSide, type P } from './snap.ts';
 import { Tool } from './tool-base.ts';
 import { WallTool } from './tool-walls.ts';
 import { OpeningTool } from './tool-openings.ts';
 import { RoomTool } from './tool-rooms.ts';
 
-export { Tool, WallTool, OpeningTool, RoomTool };
+export { MoveTool, Tool, WallTool, OpeningTool, RoomTool };
 
 // --- Select ----------------------------------------------------------------------------------
 
 export class SelectTool extends Tool {
   readonly name = 'select';
   readonly hint = 'Click a wall, an opening, a room or an item to select it. Drag to orbit, wheel to zoom, right-drag to pan.';
-  click(ev: PointerEvent): void {
-    this.ed.select(this.ed.pickSelection(ev));
-  }
-}
-
-// --- Move and turn items ---------------------------------------------------------------------
-
-export class MoveTool extends Tool {
-  readonly name = 'move';
-  readonly hint = 'Drag an item to move it (snaps to the grid and against walls; Shift: free, Alt: not to walls). R turns it 90°.';
-  private drag0: { uid: string; at: P; rot: number; size: [number, number]; grab: P; z: number; objs: { o: THREE.Object3D; x: number; y: number; z: number }[]; to: P } | null = null;
-
-  down(ev: PointerEvent): boolean {
-    const sel = this.ed.pickSelection(ev);
-    if (!sel || sel.kind !== 'item' || !sel.uid) return false;
-    this.ed.select(sel);
-    const hit = this.ed.doc!.findItem(sel.uid)!;
-    const place = itemPlace(hit.item);
-    if (!place) return false;
-    const outdoor = hit.path[0] === 'site';
-    const z = outdoor ? (this.ed.house?.site.grade ?? 0) : this.fz;
-    const p = this.vp.floorPoint(ev, z);
-    if (!p) return false;
-    const own = new Set(this.vp.objectsWhere((x) => x.uid === sel.uid || String(x.uid ?? '').startsWith(sel.uid + '/')));
-    // Move only the outermost of the item's objects: a part inside another moves with it.
-    const outer = [...own].filter(o => { for (let p = o.parent; p; p = p.parent) if (own.has(p)) return false; return true; });
-    const objs = outer.map((o) => ({ o, x: o.position.x, y: o.position.y, z: o.position.z }));
-    const nominal = CATALOGUE.find(item => item.type === hit.item.type)?.size;
-    const size: P = nominal && !hit.item.rect && !hit.item.size && hit.item.r === undefined
-      ? [nominal[0], nominal[1]] : itemSize(hit.item);
-    this.drag0 = { uid: sel.uid, at: place.at, rot: place.rot, size, grab: [place.at[0] - p[0], place.at[1] - p[1]], z, objs, to: place.at };
-    return true;
-  }
-
-  drag(ev: PointerEvent): void {
-    const d = this.drag0;
-    if (!d) return;
-    const p = this.vp.floorPoint(ev, d.z);
-    if (!p) return;
-    let at: P = [p[0] + d.grab[0], p[1] + d.grab[1]];
-    if (!ev.shiftKey) {
-      at = snapGrid(at, this.ed.gridStep);
-      if (!ev.altKey) at = snapToWalls(at, d.size, d.rot, this.walls, this.tol(14));
-    }
-    d.to = at;
-    this.vp.moveSymbol(d.uid, at[0] - d.at[0], at[1] - d.at[1]);
-    for (const { o, x, y, z } of d.objs) o.position.set(x + at[0] - d.at[0], y + at[1] - d.at[1], z);
-    this.ed.drawSelection();
-    this.ed.overlay.label('tool-pos', `${at[0].toFixed(2)}, ${at[1].toFixed(2)}`, [at[0], at[1], d.z + 0.3]);
-    this.vp.requestRender();
-  }
-
-  private restorePreview(): void {
-    if (this.drag0) this.vp.moveSymbol(this.drag0.uid, 0, 0);
-    for (const { o, x, y, z } of this.drag0?.objs ?? []) o.position.set(x, y, z);
-    this.drag0 = null;
-    this.ed.drawSelection();
-    this.vp.requestRender();
-  }
-
-  cancel(): void {
-    this.ed.overlay.label('tool-pos', null);
-    if (this.drag0) this.restorePreview();
-  }
-
-  deactivate(): void {
-    this.cancel();
-    super.deactivate();
-  }
-
-  up(_ev: PointerEvent, moved: boolean): void {
-    const d = this.drag0;
-    this.ed.overlay.label('tool-pos', null);
-    if (!d) return;
-    if (!moved || dist(d.to, d.at) < 1e-4 || !this.ed.edit(doc => applyCommands(doc, [{ op: 'move', id: d.uid, at: d.to }]))) {
-      this.restorePreview();
-    } else this.drag0 = null;
-  }
-
   click(ev: PointerEvent): void {
     this.ed.select(this.ed.pickSelection(ev));
   }

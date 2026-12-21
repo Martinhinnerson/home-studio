@@ -1,3 +1,5 @@
+import { describeAnchor, describeStroke } from '../tasks/sketch.ts';
+import { taskSketch } from '../tasks/store.ts';
 // `task`: the local task list (tasks/*.md) for agents and the owner.
 //   task list [--status open] [--label agent-ready] [--json]
 //   task show <id> [--json]
@@ -43,10 +45,12 @@ export function parseArgs(argv: string[]) {
 const line = (t: Task) =>
   `#${t.id} [${t.status}${t.taken_by ? ' ' + t.taken_by : ''}] ${t.title}${t.labels.length ? '  (' + t.labels.join(', ') + ')' : ''}`;
 
-function full(t: Task): string {
+function full(t: Task, dir: string): string {
   const ctx = t.context ? Object.entries(t.context).map(([k, v]) => `${k}: ${typeof v === 'object' ? JSON.stringify(v) : v}`).join('; ') : '';
   return [
     line(t), `file: tasks/${t.file}`, `created ${t.created} by ${t.by}${t.taken_at ? `; taken ${t.taken_at}` : ''}`, ...(ctx ? [`context: ${ctx}`] : []),
+    ...(t.anchor ? ['anchor: ' + describeAnchor(t.anchor)] : []),
+    ...(t.sketch ? ['sketch: tasks/' + t.sketch, ...taskSketch(dir,t)!.strokes.map(describeStroke)] : []),
     '', t.body || '(no description)',
     ...(t.log.length ? ['', 'log:', ...t.log.map((e) => `  ${e.time} ${e.author}: ${e.text.replace(/\n/g, '\n    ')}`)] : []),
   ].join('\n');
@@ -61,7 +65,7 @@ export async function runTask(argv: string[], dir = defaultTasksDir(), out: (s: 
     if (!cmd || cmd === 'help' || cmd === '--help') { out(USAGE); return cmd ? 0 : 1; }
     const { pos, opt, flags } = parseArgs(rest);
     const json = flags.has('json');
-    const show = (t: Task) => out(json ? JSON.stringify(t) : full(t));
+    const show = (t: Task) => out(json ? JSON.stringify(t) : full(t,dir));
     const by = opt.by?.[0];
     const needBy = () => { if (!by) throw new TaskError('--by <name> is required', 'invalid'); return by; };
     const id = () => { const n = Number((pos[0] ?? '').replace(/^#/, '')); if (!Number.isInteger(n) || n < 1) throw new TaskError('a task id is required', 'invalid'); return n; };

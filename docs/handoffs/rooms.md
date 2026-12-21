@@ -8,3 +8,4 @@
 - Active P04. Owner rooms, src/app/plan-items.ts and test/app-plan-items.test.ts. Check SVG bounds, rotations, escaping and staircase directions first.
 - P04 subset complete. itemSvg(f: Floor) uses centred data-uid groups for furniture and devices, data-src for stairs, nominal envelopes and dashed custom model proxies. Missing location or unknown dimensions skip a glyph. No lamps.
 - bun test test/app-plan-items.test.ts passed 4 tests, 24 assertions. bun run typecheck passed. Next lead browser integration and visual inspection.
+- Active 34/35 tasks. Own task UI, store, CLI show and sketch modules. Test via Bun and task API.

@@ -1,3 +1,5 @@
+import { mountMarks } from './task-marks.ts';
+import { describeAnchor, type Anchor } from '../tasks/sketch.ts';
 // The editor's task drawer (development server only): quick-add form, the task list and a task's log.
 // Mounted from index.html on its own, so it needs nothing from main.ts except what window.studio already
 // exposes (ed, vp). Tasks live in tasks/*.md, written by the dev server (tasks-api.ts) and the `task` CLI.
@@ -6,6 +8,7 @@
 interface TaskView {
   id: number; title: string; status: string; labels: string[]; created: string; by: string; taken_by?: string;
   body: string; log: { time: string; author: string; text: string }[]; attachments: string[];
+  anchor?: Anchor; sketch?: string;
   context?: Record<string, unknown>;
 }
 
@@ -37,9 +40,10 @@ async function api<T>(path: string, init?: { method?: string; body?: unknown }):
 export function captureContext(): Record<string, unknown> {
   const q = new URLSearchParams(location.search), studio = (window as any).studio;
   const ctx: Record<string, unknown> = {};
-  const house = q.get('example') ?? q.get('house') ?? studio?.ed?.raw?.house;
+  const source = studio?.ed?.source?.label;
+  const house = source?.startsWith('example: ') ? source.slice(9) : studio?.ed?.raw?.house ?? q.get('example') ?? q.get('house');
   if (house) ctx.house = house;
-  const view = q.get('view') ?? studio?.vp?.mode;
+  const view = studio?.vp?.mode ?? q.get('view');
   if (view) ctx.view = view;
   let floor: unknown = q.get('floor');
   try { floor = studio?.ed?.floorId ?? floor; } catch { /* no house loaded */ }
@@ -84,6 +88,17 @@ async function mount(): Promise<void> {
   const button = document.getElementById('tasks-button') as HTMLButtonElement | null;
   if (!button) return;
   button.hidden = false;
+  const count = el('span', { class: 'task-count', hidden: true });
+  button.append(count);
+  async function updateCount() {
+    try {
+      const tasks = await api<TaskView[]>('?status=open');
+      count.textContent = String(tasks.length);
+      count.hidden = !tasks.length;
+      count.setAttribute('aria-label', tasks.length + ' open');
+    } catch { count.hidden = true; }
+  }
+  void updateCount();
 
   const title = el('input', { type: 'text', placeholder: 'Task, issue or idea…', id: 'task-title', maxLength: 200 });
   const body = el('textarea', { placeholder: 'Details (optional)', id: 'task-body', rows: 3 });
@@ -106,11 +121,20 @@ async function mount(): Promise<void> {
     el('div', { class: 'task-head' }, el('strong', { textContent: 'Tasks' }), close),
     form, el('div', { class: 'task-filter' }, 'Show ', filter), list, detail);
   document.body.append(drawer);
+  const marks = mountMarks((window as any).studio.ed, drawer, id => {
+    drawer.classList.remove('hidden');
+    button.classList.add('on');
+    void open(id);
+  }, () => String(captureContext().house ?? ''),
+    name => api('/marks?house=' + encodeURIComponent(name)), () => saveDraft());
+  body.after(marks.controls);
 
   const say = (t: string, bad = false) => { message.textContent = t; message.classList.toggle('bad', bad); };
   const fmt = (iso: string) => iso.replace('T', ' ').slice(0, 16);
 
   async function refresh() {
+    void marks.refresh();
+    void updateCount();
     try {
       const tasks = await api<TaskView[]>(filter.value ? `?status=${filter.value}` : '');
       list.replaceChildren(...(tasks.length ? tasks.reverse().map((t) => {
@@ -146,6 +170,8 @@ async function mount(): Promise<void> {
       el('div', { class: 'task-meta', textContent: `${fmt(t.created)} by ${t.by}` }),
       el('div', { class: 'chips task-labels' }, ...labelChips),
       el('label', {}, 'Status ', status),
+      ...(t.anchor ? [el('div', { class: 'task-meta', textContent: describeAnchor(t.anchor) })] : []),
+      ...(t.sketch ? [el('div', { class: 'task-meta', textContent: t.sketch })] : []),
       ...(t.body ? [el('p', { class: 'task-text', textContent: t.body })] : []),
       ...(t.context ? [el('pre', { class: 'task-context', textContent: JSON.stringify(t.context) })] : []),
       ...t.attachments.map((a) => el('a', { href: '/api/tasks/' + a, target: '_blank' }, el('img', { src: '/api/tasks/' + a, alt: 'screenshot', class: 'task-shot' }))),
@@ -160,12 +186,14 @@ async function mount(): Promise<void> {
     if (!title.value.trim()) { say('A title is needed.', true); return; }
     add.disabled = true; say('Saving…');
     try {
+      const annotations = marks.payload();
+      const context = captureContext();
       const screenshot = shot.checked ? await captureViewport().catch(() => null) : null;
       const created = await api<TaskView>('', { method: 'POST', body: {
         title: title.value, body: body.value, labels: chips.filter((c) => c.classList.contains('on')).map((c) => c.textContent),
-        ...(ctxBox.checked ? { context: captureContext() } : {}), ...(screenshot ? { screenshot } : {}),
+        ...annotations, ...(ctxBox.checked ? { context } : annotations.anchor ? { context: { house: context.house } } : {}), ...(screenshot ? { screenshot } : {}),
       } });
-      title.value = ''; body.value = ''; clearDraft(); say(`Added #${created.id}.`);
+      title.value = ''; body.value = ''; marks.restore(); clearDraft(); say(`Added #${created.id}.`);
       await refresh();
     } catch (e) { say((e as Error).message, true); }
     finally { add.disabled = false; title.focus(); }
@@ -183,10 +211,10 @@ async function mount(): Promise<void> {
   // labels and whether the drawer was open are kept in localStorage until the task is added.
   const DRAFT = 'home-studio:task-draft';
   const saveDraft = () => {
-    const d = { title: title.value, body: body.value, labels: chips.filter((c) => c.classList.contains('on')).map((c) => c.textContent),
+    const d = { marks: marks.snapshot(), title: title.value, body: body.value, labels: chips.filter((c) => c.classList.contains('on')).map((c) => c.textContent),
                 open: !drawer.classList.contains('hidden') };
     try {
-      if (d.title || d.body || d.labels.length || d.open) localStorage.setItem(DRAFT, JSON.stringify(d));
+      if (d.title || d.body || d.labels.length || d.open || d.marks.draftHouse) localStorage.setItem(DRAFT, JSON.stringify(d));
       else localStorage.removeItem(DRAFT);
     } catch { /* storage unavailable: nothing kept */ }
   };
@@ -198,8 +226,9 @@ async function mount(): Promise<void> {
   close.addEventListener('click', saveDraft);
   window.addEventListener('pagehide', saveDraft);
   try {
-    const d = JSON.parse(localStorage.getItem(DRAFT) ?? 'null') as { title?: string; body?: string; labels?: string[]; open?: boolean } | null;
+    const d = JSON.parse(localStorage.getItem(DRAFT) ?? 'null') as { marks?: ReturnType<typeof marks.snapshot>; title?: string; body?: string; labels?: string[]; open?: boolean } | null;
     if (d) {
+      marks.restore(d.marks);
       title.value = d.title ?? ''; body.value = d.body ?? '';
       for (const c of chips) if (d.labels?.includes(c.textContent ?? '')) { c.classList.add('on'); c.setAttribute('aria-pressed', 'true'); }
       if (d.open || d.title || d.body) {

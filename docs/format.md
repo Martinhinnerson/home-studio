@@ -463,3 +463,14 @@ Every wall, door, room, stair and movable thing in the built model knows where i
 - The top-level `twin:` is passed through to the viewer as it was.
 - A thing's `model:` can be `lib:<id>`, a model from home-studio's model library.
 - `type: import` entries still load, until the converter has turned them into proper entries.
+
+### Element information
+
+A floor, room, opening (including a door or window) or movable item may carry an optional `info` mapping. The editor stores notes as text, properties as named text values and links as named HTTP or HTTPS addresses. These annotations do not create Home Assistant bindings or change geometry.
+
+```yaml
+info:
+  notes: Keep the spare hinges.
+  properties: {Maker: Example, Model: "0042"}
+  links: {Manual: "https://example.org/manual"}
+```

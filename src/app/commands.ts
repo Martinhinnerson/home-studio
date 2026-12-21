@@ -6,6 +6,7 @@ import { HouseDocument, normalize, validate, problemText } from '../core/index.t
 import { parseLength } from '../core/units.ts';
 import type { P2 } from '../core/spec.ts';
 import * as ops from '../core/edit-ops.ts';
+import { setElevation } from './elevation.ts';
 import { itemPlace, moveItem, turnItem } from './edits.ts';
 
 type Len = number | string;
@@ -16,6 +17,9 @@ type Base = { as?: string };
 export type EditCommand = Base & (
   | { op: 'move'; id: string; at: [number, number] }
   | { op: 'turn'; id: string; deg: number }
+  | { op: 'setBase'; id: string; z: Len }
+  | { op: 'item.copy'; id: string; at?: Pt; by?: Pt; drop_refs?: boolean }
+  | { op: 'item.delete'; id: string; drop_refs?: boolean }
   | { op: 'house.init'; name: string }
   | { op: 'floor.add'; id: string; z?: Len; height?: Len; name?: string }
   | { op: 'wall.add'; floor: string; from?: Pt; to?: Pt; points?: Pt[]; closed?: boolean; thickness?: Len; outer?: boolean; material?: string; finish?: Record<string, string> }
@@ -43,6 +47,9 @@ export class CommandError extends Error {
 export const COMMANDS: { op: string; fields: string[]; summary: string; example: string }[] = [
   { op: 'move', fields: ['id', 'at'], summary: 'move an item (furniture, device, lamp, garden thing) to XY metres', example: '{"op":"move","id":"cabinet","at":[3,2]}' },
   { op: 'turn', fields: ['id', 'deg'], summary: 'turn an item by degrees (counter-clockwise)', example: '{"op":"turn","id":"cabinet","deg":90}' },
+  { op: 'setBase', fields: ['id','z'], summary: 'set furniture base relative to its floor or garden grade', example: '{"op":"setBase","id":"cabinet","z":"12 cm"}' },
+  { op: 'item.copy', fields: ['id', 'at', 'by', 'drop_refs'], summary: 'copy an item to `at` or `by` from it; an HA entity or sensor is refused unless drop_refs (then the copy has none). Alias names the copy', example: '{"op":"item.copy","id":"cabinet","by":[1,0],"as":"c2"}' },
+  { op: 'item.delete', fields: ['id', 'drop_refs'], summary: 'delete an item (drop_refs to lose its HA entity or sensor)', example: '{"op":"item.delete","id":"cabinet"}' },
   { op: 'house.init', fields: ['name'], summary: 'start an empty file', example: '{"op":"house.init","name":"Cabin"}' },
   { op: 'floor.add', fields: ['id', 'z', 'height', 'name'], summary: 'add a floor (z defaults to on top of the last one)', example: '{"op":"floor.add","id":"ground","height":2.6}' },
   { op: 'wall.add', fields: ['floor', 'from', 'to', 'points', 'closed', 'thickness', 'outer', 'material', 'finish'], summary: 'draw one wall (from, to) or a chain (points, closed); reports the walls it joins. Alias @a is the first, @a.N the Nth (0-based)', example: '{"op":"wall.add","floor":"ground","points":[[0,0],[6,0],[6,4],[0,4]],"closed":true,"outer":true,"thickness":"30 cm","as":"shell"}' },
@@ -174,7 +181,23 @@ class Run {
     const raw = () => doc.raw();
     const push = (op: string, x: object) => { this.changes.push({ op, ...x }); };
     switch (c.op) {
-      case 'move': case 'turn': return this.item(c);
+      case 'move': case 'turn': case 'setBase': return this.item(c);
+      case 'item.copy': {
+        const id = this.itemId(c.id);
+        const keys = ['at', 'by'].filter((k) => c[k] !== undefined);
+        if (keys.length !== 1) this.fail('give exactly one of at, by', keys[1] ?? 'at');
+        const to = keys[0] === 'at' ? { at: this.pt(c.at, 'at') } : { by: this.pt(c.by, 'by') };
+        if (c.as !== undefined && doc.findItem('@' + c.as)) this.fail('alias already in use', 'as');
+        const r = ops.copyItem(doc, id, to, this.bool(c.drop_refs, 'drop_refs'));
+        push(c.op, r);
+        return this.bind(c, { kind: 'item', id: r.id });
+      }
+      case 'item.delete': {
+        const id = this.itemId(c.id);
+        push(c.op, ops.deleteItem(doc, id, this.bool(c.drop_refs, 'drop_refs')));
+        for (const [k, t] of this.aliases) if (t.kind === 'item' && t.id === id) this.aliases.delete(k);
+        return;
+      }
       case 'house.init': return push(c.op, ops.initHouse(doc, c.name));
       case 'floor.add':
         return push(c.op, ops.addFloor(doc, { id: c.id, z: this.optLen(c.z, 'z', true), height: this.optLen(c.height, 'height'), name: c.name === undefined ? undefined : this.str(c.name, 'name') }));
@@ -273,6 +296,16 @@ class Run {
     }
   }
 
+  /** An item uid (or an alias of one from this batch) that exists now. */
+  itemId(v: unknown): string {
+    if (typeof v !== 'string' || !v.trim()) this.fail('expected an item ID', 'id');
+    const alias = this.aliases.get(v);
+    const id = alias?.kind === 'item' ? alias.id : v;
+    if (!this.doc.findItem(id)) throw new ItemError(id, 'unknown item. Inspect the current revision for IDs', 'id');
+    if (this.explicit && !alias && String(this.doc.findItem(id)!.item.id ?? '') !== id) throw new ItemError(id, 'derived ID requires --expect from inspect', 'id');
+    return id;
+  }
+
   item(c: Record<string, any>) {
     const doc = this.doc;
     if (typeof c.id !== 'string' || !c.id.trim()) this.fail('expected an item ID', 'id');
@@ -288,6 +321,7 @@ class Run {
     this.bind(c, { kind: 'item', id });
     try {
       if (c.op === 'move') moveItem(doc, id, c.at);
+      else if (c.op === 'setBase') setElevation(doc, hit.path, 'base', this.len(c.z, 'z', true));
       else {
         if (!itemPlace(hit.item)) throw new Error('this item has no rotation anchor');
         let skip = false;
@@ -343,7 +377,7 @@ export function applyCommands(doc: HouseDocument, batch: readonly EditCommand[],
   const changes: Record<string, unknown>[] = [...run.changes];
   for (const [id, { before, after }] of run.touched) {
     const fields: Record<string, unknown> = {};
-    for (const key of ['at', 'rect', 'rot', 'points']) {
+    for (const key of ['at', 'rect', 'rot', 'points', 'z']) {
       if (JSON.stringify(before[key]) === JSON.stringify(after[key])) continue;
       fields[key] = key === 'points' ? { count: after.points.length } : after[key];
     }

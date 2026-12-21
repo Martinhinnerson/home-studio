@@ -2,6 +2,7 @@
 // the tools' overlay, committing a command batch as one undo step).
 import type { Editor } from './editor.ts';
 import { applyCommands, type EditCommand } from './commands.ts';
+import { dryRun } from './tool-dry.ts';
 import { floorId, floorWalls } from './edits.ts';
 import { ACCENT, DRAW, marker } from './overlay.ts';
 import { bestSnap, buildSnapContext, r3, type P, type SnapCandidate, type SnapContext, type Snapped, type WallLine } from './snap.ts';
@@ -93,6 +94,9 @@ export abstract class Tool {
   /** Commit a batch through the command layer: one undo step. A refused batch changes nothing and its
    *  message shows beside the pointer; returns the changes, or null. */
   protected commit(cmds: EditCommand[]): Record<string, any>[] | null {
+    // asked first on a copy, so a refusal shows once, beside the pointer (not also as the editor's toast)
+    const dry = this.ed.doc ? dryRun(this.ed.doc.toString(), cmds) : null;
+    if (dry && !dry.ok) { this.ov.note(dry.message, 'error', 6000); return null; }
     let changes: Record<string, any>[] | null = null, error: Error | null = null;
     const ok = this.ed.edit((d) => {
       try { changes = applyCommands(d, cmds); } catch (e) { error = e as Error; throw e; }

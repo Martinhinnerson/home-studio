@@ -225,6 +225,7 @@ export async function relinkFolder(): Promise<ReadFile | null> {
 // write cannot resurrect an older snapshot after undo or a successful disk save.
 export class DraftQueue {
   private id = '';
+  get currentId(): string { return this.id; }
   private pending: Autosave | null = null;
   private timer?: ReturnType<typeof setTimeout>;
   private tail = Promise.resolve();

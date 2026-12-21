@@ -1,7 +1,7 @@
 ---
 id: 2
 title: "Bathroom glass wall: position of the upper part and its height"
-status: open
+status: done
 labels:
   - needs-owner
   - question
@@ -14,3 +14,6 @@ Its upper part was moved 0.11 m east on its own in the old scripts; the old heig
 
 ## Log
 
+- 2026-12-21T07:09:02.726Z owner: sure
+- 2026-12-21T07:17:53.553Z claude-house: Owner accepted the current state (glass wall kept as its model, upper part as it is, 1.95 m). Nothing changed in the house file.
+- 2026-12-21T07:17:53.661Z claude-house: status: done

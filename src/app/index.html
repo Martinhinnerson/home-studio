@@ -23,6 +23,8 @@
         <hr>
         <button id="menu-save" role="menuitem"><svg class="i"><use href="#i-save"/></svg>Save<kbd>Ctrl S</kbd></button>
         <button id="save-as" role="menuitem" title="Save as / download (Ctrl+Shift+S)"><svg class="i"></svg>Save as / download…<kbd>Ctrl ⇧ S</kbd></button>
+        <button id="export-drawing" role="menuitem">Export drawing…</button>
+        <button id="site-editor" role="menuitem">Site plan…</button>
         <div id="menu-drafts"></div>
         <hr class="ha-only" hidden>
         <button id="menu-ha" role="menuitem" class="ha-only" hidden><svg class="i"><use href="#i-house"/></svg>Home Assistant…</button>
@@ -47,8 +49,11 @@
       <button data-tool="rooms" title="Draw rooms"><svg class="i"><use href="#i-room"/></svg><span class="txt">Rooms</span><span class="k">G</span></button>
       <button data-tool="furniture" title="Place furniture from the library"><svg class="i"><use href="#i-sofa"/></svg><span class="txt">Furniture</span><span class="k">I</span></button>
       <span class="rule"></span>
+      <button id="tools-more" aria-expanded="false" aria-controls="extra-tools"><span aria-hidden="true">•••</span>More</button>
+      <div id="extra-tools">
       <button data-tool="paint" title="Paint a wall face, a floor or an item"><svg class="i"><use href="#i-paint"/></svg><span class="txt">Paint</span><span class="k">P</span></button>
       <button data-tool="measure" title="Measure distances"><svg class="i"><use href="#i-ruler"/></svg><span class="txt">Measure</span><span class="k">T</span></button>
+      </div>
     </nav>
     <div id="work">
       <div id="context-bar">

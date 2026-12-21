@@ -1,0 +1,146 @@
+// Item commands (F07): move several at once, copy and delete with the reference checks of C05, and the
+// behaviour the old edits.ts helpers covered (comments kept, short wall forms, undo as text).
+import { expect, test, describe } from 'bun:test';
+import { stageCommands } from '../src/app/commands.ts';
+import { History } from '../src/app/history.ts';
+
+const TEXT = `# a test house
+house: Test
+floors:
+  - id: ground   # the ground floor
+    z: 0
+    walls:
+      - {from: [0, 0], to: [10, 0], outer: true, openings: [{type: window, offset: 2, width: 1.2}]}
+      - {from: [10, 0], to: [10, 8], outer: true}
+      - [4, 0, 4, 8]
+    furniture:
+      - {type: sofa, at: [2, 1], size: [2, 0.9], name: Sofa}
+      - {id: tv, type: box, at: [2, 6], size: [1.2, 0.4], name: TV, entity: media_player.tv}  # the telly
+      - {id: lamp1, type: box, at: [8, 6], size: [0.4, 0.4], name: Lamp}
+      - {type: rug, rect: [1, 3, 3, 4], name: Rug}
+`;
+const stage = (cmds: unknown[], text = TEXT) => stageCommands(text, cmds as any);
+const fur = (r: any) => r.document.raw().floors[0].furniture;
+const fails = (cmds: unknown[], re: RegExp, text = TEXT) => {
+  let err: any;
+  try { stage(cmds, text); } catch (e) { err = e; }
+  expect(err).toBeDefined();
+  expect(String(err.message)).toMatch(re);
+};
+
+describe('item.copy', () => {
+  test('copies to `at` or `by`, appended so no other item changes identity; a new explicit id', () => {
+    const r = stage([{ op: 'item.copy', id: 'lamp1', by: [0.5, -1] }]);
+    expect(fur(r)).toHaveLength(5);
+    expect(fur(r)[4]).toEqual({ id: 'lamp1_2', type: 'box', at: [8.5, 5], size: [0.4, 0.4], name: 'Lamp' });
+    expect(r.changes[0]).toMatchObject({ op: 'item.copy', id: 'lamp1_2', from: 'lamp1' });
+    const again = stage([{ op: 'item.copy', id: 'lamp1', at: [1, 1] }, { op: 'item.copy', id: 'lamp1', at: [2, 2] }]);
+    expect(fur(again).slice(4).map((x: any) => x.id)).toEqual(['lamp1_2', 'lamp1_3']);
+    expect(r.document.toString()).toContain('# the telly');
+  });
+
+  test('a derived-id item copies without an id; a rect moves whole', () => {
+    const r = stage([{ op: 'item.copy', id: 'ground:rug:rug', by: [1, 0] }]);
+    expect(fur(r)[4]).toEqual({ type: 'rug', rect: [2, 3, 4, 4], name: 'Rug' });
+    expect(r.changes[0].id).toBe('ground:rug:rug-2');
+  });
+
+  test('an item with an HA entity is never copied silently', () => {
+    fails([{ op: 'item.copy', id: 'tv', by: [1, 0] }], /media_player\.tv.*drop_refs/);
+    const r = stage([{ op: 'item.copy', id: 'tv', by: [1, 0], drop_refs: true }]);
+    expect(fur(r)[4].entity).toBeUndefined();
+    expect(fur(r)[1].entity).toBe('media_player.tv');
+    expect(r.changes[0].refs).toEqual([{ kind: 'device', ref: 'media_player.tv', effect: 'dropped' }]);
+  });
+
+  test('needs exactly one of at, by; an alias names the copy for later commands', () => {
+    fails([{ op: 'item.copy', id: 'lamp1' }], /exactly one of at, by/);
+    fails([{ op: 'item.copy', id: 'lamp1', at: [1, 1], by: [1, 1] }], /exactly one of at, by/);
+    fails([{ op: 'item.copy', id: 'nothing', by: [1, 1] }], /unknown item/);
+    const r = stage([{ op: 'item.copy', id: 'lamp1', by: [0, 1], as: 'c' }, { op: 'turn', id: '@c', deg: 45 }]);
+    expect(fur(r)[4]).toMatchObject({ id: 'lamp1_2', at: [8, 7], rot: 45 });
+  });
+});
+
+describe('item.delete', () => {
+  test('deletes; an HA entity needs drop_refs', () => {
+    const r = stage([{ op: 'item.delete', id: 'lamp1' }]);
+    expect(fur(r).map((x: any) => x.name)).toEqual(['Sofa', 'TV', 'Rug']);
+    expect(r.changes[0]).toEqual({ op: 'item.delete', id: 'lamp1' });
+    fails([{ op: 'item.delete', id: 'tv' }], /media_player\.tv.*drop_refs/);
+    const d = stage([{ op: 'item.delete', id: 'tv', drop_refs: true }]);
+    expect(fur(d)).toHaveLength(3);
+    expect(d.changes[0].refs).toEqual([{ kind: 'device', ref: 'media_player.tv', effect: 'dropped' }]);
+  });
+
+  test('a later command cannot use a deleted item', () => {
+    fails([{ op: 'item.delete', id: 'lamp1' }, { op: 'move', id: 'lamp1', at: [1, 1] }], /unknown item/);
+  });
+});
+
+describe('several items in one batch', () => {
+  test('move several together: one staged change, each reported', () => {
+    const r = stage([{ op: 'move', id: 'lamp1', at: [7, 5] }, { op: 'move', id: 'tv', at: [1, 5] }]);
+    expect(fur(r)[2].at).toEqual([7, 5]);
+    expect(fur(r)[1].at).toEqual([1, 5]);
+    expect(r.changes.map((c: any) => c.id)).toEqual(['lamp1', 'tv']);
+  });
+
+  test('move and turn: free angles, rects keep quarter turns', () => {
+    const uid = 'ground:sofa:sofa';
+    const r = stage([{ op: 'move', id: uid, at: [3, 2] }, { op: 'turn', id: uid, deg: 37.5 }]);
+    expect(fur(r)[0]).toMatchObject({ at: [3, 2], rot: 37.5 });
+    const q = stage([{ op: 'turn', id: 'ground:rug:rug', deg: 90 }]);
+    expect(fur(q)[3].rect).toEqual([1.5, 2.5, 2.5, 4.5]);
+    fails([{ op: 'turn', id: 'ground:rug:rug', deg: 15 }], /quarter turns/);
+  });
+});
+
+// Kept from the old edits.ts helper tests (test/app-edits.test.ts) where the commands had no test yet.
+describe('walls, openings and rooms through the commands', () => {
+  test('wall.add keeps comments', () => {
+    const r = stage([{ op: 'wall.add', floor: 'ground', from: [0, 8], to: [10, 8], outer: true }]);
+    expect(r.document.raw().floors[0].walls[3]).toEqual({ from: [0, 8], to: [10, 8], outer: true });
+    expect(r.document.toString()).toContain('# the ground floor');
+    expect(r.document.toString()).toContain('# a test house');
+  });
+
+  test('wall.move-end drags the corner along and keeps a window measured from `from`', () => {
+    const r = stage([{ op: 'wall.move-end', wall: 'ground.walls[0]', end: 'to', at: [11, 0] }]);
+    const w = r.document.raw().floors[0].walls;
+    expect(w[0].to).toEqual([11, 0]);
+    expect(w[1].from).toEqual([11, 0]);
+    expect(w[0].openings[0].offset).toBe(2);
+  });
+
+  test('wall.move keeps a short-form wall short', () => {
+    const r = stage([{ op: 'wall.move', wall: 'ground.walls[2]', by: [0.25, 0], detach: true }]);
+    expect(r.document.raw().floors[0].walls[2]).toEqual([4.25, 0, 4.25, 8]);
+  });
+
+  test('opening.add on a short-form wall makes it {from, to}', () => {
+    const r = stage([{ op: 'opening.add', wall: 'ground.walls[2]', kind: 'open', width: 1, centre: 4 }]);
+    expect(r.document.raw().floors[0].walls[2]).toMatchObject({ from: [4, 0], to: [4, 8], openings: [{ type: 'open', offset: 3.5, width: 1 }] });
+  });
+
+  test('room.add normalises a reversed rect', () => {
+    const r = stage([{ op: 'room.add', floor: 'ground', rect: [10, 8, 4, 0] }]);
+    expect(r.document.raw().floors[0].rooms[0].rects).toEqual([[4, 0, 10, 8]]);
+  });
+
+  test('undo and redo are text snapshots of a committed batch', () => {
+    const h = new History();
+    const before = TEXT;
+    h.push(before);
+    const after = stage([{ op: 'wall.add', floor: 'ground', from: [0, 8], to: [10, 8] }]).document.toString();
+    expect(h.undo(after)).toBe(before);
+    expect(h.redo(before)).toBe(after);
+    expect(h.canRedo).toBe(false);
+  });
+});
+
+test('setBase is floor-relative, keeps XY and reports the resulting offset', () => {
+  const r = stage([{ op: 'setBase', id: 'tv', z: '12 cm' }]);
+  expect(fur(r)[1]).toMatchObject({at:[2,6], z:0.12});
+  expect(r.changes).toEqual([{id:'tv',fields:{z:0.12}}]);
+});

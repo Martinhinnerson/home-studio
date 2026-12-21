@@ -11,6 +11,7 @@ import { CATALOGUE } from './catalogue.ts';
 import { spacingLabel } from './grid.ts';
 import { roomGeometry } from '../geom/room-geometry.ts';
 import { LIBRARY } from '../geom/materials.ts';
+import { segmentOptions } from './segment-options.ts';
 import { Editor } from './editor.ts';
 import { applyCommands } from './commands.ts';
 import { removeAt } from './edits.ts';
@@ -188,6 +189,8 @@ function setTool(name: string): void {
   tool = next;
   tool.activate();
   // The hidden place tool belongs to the Furniture button, so a tool is always lit.
+  $('#tools-more').setAttribute('aria-expanded', 'false');
+  $('#tools-more').classList.toggle('on', name === 'paint' || name === 'measure');
   const lit = name === 'place' ? 'furniture' : name;
   for (const b of document.querySelectorAll<HTMLButtonElement>('#tools [data-tool]')) {
     b.classList.toggle('on', b.dataset.tool === lit);
@@ -201,6 +204,7 @@ function setTool(name: string): void {
   const paint = $('#paint-options');
   paint.replaceChildren();
   tool.options(name === 'paint' ? paint : opts);
+  segmentOptions(opts);
   if (name === 'paint') panel.setTab('properties');
   vp.showGrid = ['walls', 'rooms', 'measure', 'openings'].includes(name);
   vp.autoLayer = ({ walls: 'walls', openings: 'openings', rooms: 'rooms', move: 'items' } as Record<string, PlanLayer>)[name] ?? null;
@@ -211,6 +215,18 @@ for (const b of document.querySelectorAll<HTMLButtonElement>('#tools [data-tool]
   b.dataset.icon = b.querySelector('use')?.getAttribute('href')?.slice(3) ?? '';
   b.onclick = () => b.dataset.tool === 'furniture' ? openFurniture() : setTool(b.dataset.tool!);
 }
+const moreTools = $('#tools-more');
+moreTools.onclick = () => moreTools.setAttribute('aria-expanded', String(moreTools.getAttribute('aria-expanded') !== 'true'));
+document.addEventListener('pointerdown', e => {
+  if (!(e.target as Element).closest('#tools')) moreTools.setAttribute('aria-expanded', 'false');
+});
+document.addEventListener('keydown', e => {
+  if (e.key === 'Escape' && moreTools.getAttribute('aria-expanded') === 'true') {
+    moreTools.setAttribute('aria-expanded', 'false');
+    moreTools.focus();
+    e.stopPropagation();
+  }
+}, true);
 /** The Furniture button and I: show the furniture library and put the cursor in its search. */
 function openFurniture(): void {
   if (!ed.doc) return;
@@ -224,6 +240,7 @@ $('#delete').onclick = removeSelection;
 function removeSelection(): void {
   const s = ed.selection;
   if (!s || !ed.doc) return;
+  if (tool.name === 'move' && s.kind === 'item' && tool.key(new KeyboardEvent('keydown', { key: 'Delete' }))) return;
   if (ed.edit((d) => removeAt(d, s.path))) ed.select(null);
 }
 
@@ -233,10 +250,10 @@ function setView(mode: ViewMode): void {
   cancelPointer();
   if (vp.mode !== mode) {
     tool.deactivate();
-    tool.activate();
     if (mode === 'outside' || vp.mode === 'outside') ed.select(null);
+    vp.setMode(mode);
+    tool.activate();
   }
-  vp.setMode(mode);
   status();
   showRooms();
   $('#whole').hidden = mode !== 'floor';
@@ -669,7 +686,7 @@ async function fillDraftMenu(): Promise<void> {
   const el = $('#menu-drafts');
   el.replaceChildren();
   try {
-    const drafts = await files.autosave.list();
+    const drafts = (await files.autosave.list()).filter(a => a.id !== ed.drafts.currentId);
     if (!drafts.length) return;
     el.append(h('hr'), h('div', { class: 'head' }, 'Unsaved drafts'));
     for (const a of drafts.slice(0, 6)) {
@@ -869,3 +886,10 @@ async function showDrafts(): Promise<void> {
     el.classList.remove('hidden');
   } catch (e) { ed.toast(`Local recovery unavailable: ${String(e)}`); }
 }
+
+$('#export-drawing').onclick = async () => {
+  if (!ed.ready || !ed.house) return ed.toast('Open a valid house and wait for it to build.');
+  const { drawingDialog } = await import('./drawing-export.ts');
+  drawingDialog(ed.house, ed.floorId);
+};
+$('#site-editor').onclick = async () => (await import('./site-editor.ts')).siteEditor(ed);

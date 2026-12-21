@@ -342,3 +342,38 @@ details.adv .path { font-size: 12px; }
   .lib-preview { display: none; }
   #tasks-drawer { top: 0; bottom: 0; }
 }
+
+#panel .f .unit:only-child input { width: 110px; min-width: 110px; flex: none; }
+.task-count { background: var(--btn-on); color: white; border-radius: 12px; font-size: 11px; padding: 1px 5px; }
+#tools #tools-more { display: none; }
+#extra-tools { display: contents; }
+@media (max-width: 430px) {
+  #tools #tools-more { display: flex; }
+  #tools-more > span { font-size: 16px; }
+  #extra-tools { display: none; }
+  #tools-more[aria-expanded=true] + #extra-tools {
+    display: flex; position: fixed; bottom: 56px; right: 6px; background: var(--panel);
+    padding: 8px; border: 1px solid var(--line); border-radius: 12px; z-index: 20; width: 140px;
+  }
+}
+#tool-options .seg button { padding: 4px 8px; border: 0; }
+@media (min-width: 521px) {
+  #tool-options .native-option { position: absolute; width: 1px; height: 1px; clip-path: inset(50%); overflow: hidden; }
+  #tool-options:has(.native-option:focus-within) .seg { outline: 2px solid var(--btn-on); }
+}
+@media (max-width: 520px) { #tool-options .seg { display: none; } }
+
+.sheet-dialog { color:var(--fg); border:1px solid var(--line); border-radius:16px; padding:24px; max-width:94vw; }
+.sheet-dialog::backdrop { background:#102a2355; }
+.sheet-dialog label { display:flex; gap:1em; justify-content:space-between; margin-block:8px; align-items:center; }
+.sheet-dialog [role=alert] { color:#a32b25; max-width:32em; }
+.element-info { margin: 10px 0; }
+.model-size { font-variant-numeric: tabular-nums; margin: 6px 0; }
+.element-info summary { color: var(--btn-on); cursor: pointer; }
+.element-info textarea { width: 100%; font: inherit; margin-top: 6px; border: 1px solid var(--line); border-radius: 6px; padding: 6px; resize: vertical; }
+.element-info details > div, .element-info form { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.3fr) auto; gap: 5px; align-items: center; overflow-wrap: anywhere; margin: 4px 0; }
+.site-editor { width: min(94vw, 1280px); }
+.site-editor header { display:flex; flex-wrap:wrap; gap:8px; align-items:center; }
+.site-editor svg { display:block; width:100%; height:65vh; margin:10px 0; touch-action:none; cursor:crosshair; background:#f3f5ef; }
+.site-editor [data-point] { cursor:move; }
+.site-editor [hidden] { display:none; }

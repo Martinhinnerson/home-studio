@@ -226,6 +226,13 @@ try {
       const o = await h.ov('walls');
       assert(o.names.includes('move-follow'), JSON.stringify(o));
       assert.match(o.tags['move-state'] ?? '', /2 joined walls follow · 2 openings go along/);
+      assert(!o.note?.includes('strand'), 'refusal cleared on next gesture');
+      assert(!await page.locator('#toast').isVisible(), 'no second refusal toast');
+      await h.frame();
+      const boxes = await page.evaluate(() => (window as any).studio.tools.walls.ov.tagBoxes());
+      for (const [i,a] of boxes.entries()) for (const b of boxes.slice(i+1)) {
+        assert(a.x1 <= b.x0 || b.x1 <= a.x0 || a.y1 <= b.y0 || b.y1 <= a.y0, JSON.stringify([a,b]));
+      }
       await h.shot('wall-move');
     } });
     await h.ready();
@@ -243,6 +250,48 @@ try {
     await h.drag([7, 4], [7, 5]);
     await h.ready();
     assert.deepEqual(await h.raw('floors.0.walls.2.from'), [7, 5]);
+    // F07: duplicate, add the source to the selection, nudge together and undo once.
+    await h.tool('move');
+    await page.keyboard.down('Control');
+    await h.drag([3,2], [4.5,2]);
+    await page.keyboard.up('Control');
+    await h.ready();
+    const pair = await h.raw('floors.0.furniture');
+    assert.equal(pair.length, 2);
+    assert.deepEqual(pair[0].at, [3,2]);
+    await page.keyboard.down('Shift');
+    await h.click(3,2);
+    await page.keyboard.up('Shift');
+    assert.equal(await page.evaluate(() => (window as any).studio.tools.move.selected.length), 2);
+    await page.keyboard.press('ArrowRight');
+    await h.ready();
+    const moved = await h.raw('floors.0.furniture');
+    assert.equal(moved[0].at[0], 3.05);
+    assert.equal(moved[1].at[0], pair[1].at[0] + 0.05);
+    await page.keyboard.press('Control+z');
+    await h.ready();
+    assert.deepEqual(await h.raw('floors.0.furniture'), pair);
+    await page.keyboard.press('Escape');
+    await h.click(3,2);
+    await h.frame();
+    await h.drag([3.83,2], [3,2.83]);
+    await h.ready();
+    assert.equal(await h.raw('floors.0.furniture.0.rot'), 90);
+    await page.click('[data-view=floor]');
+    await h.frame();
+    const knob = await page.evaluate(() => {
+      const {vp,tools} = (window as any).studio;
+      const [x,y] = vp.toScreen(tools.move.lift.at);
+      const rect = vp.el.getBoundingClientRect();
+      return { x: x + rect.left, y: y + rect.top };
+    });
+    await page.mouse.move(knob.x, knob.y);
+    await page.mouse.down();
+    await page.mouse.move(knob.x, knob.y-20, {steps: 3});
+    await page.mouse.up();
+    await h.ready();
+    assert((await h.raw('floors.0.furniture.0.z')) > 0.12);
+    assert.deepEqual(await h.raw('floors.0.furniture.0.at'), [3,2]);
     assert.deepEqual(errors, []);
     console.log('Tools passed. Screenshots:\n  ' + shots.join('\n  '));
   } catch (e) {

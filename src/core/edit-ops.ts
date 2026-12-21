@@ -6,7 +6,7 @@
 // index (openings are appended, never re-sorted), a room its key. Opening checks rebuild the wall's
 // ops in YAML order, so geom/openings.ts' `ignore` and indexes are YAML indexes here.
 import type { HouseDocument, Path } from './document.ts';
-import { DEFAULTS, HouseError } from './normalize.ts';
+import { DEFAULTS, HouseError, uidKey, uids } from './normalize.ts';
 import type { House, Opening, P2, Wall } from './spec.ts';
 import { analyzeWalls } from '../geom/wall-graph.ts';
 import { openingSpan, placeOpening, solidSpans, validateOpening, wallFrame, type FloorHeights, type OpeningIssue } from '../geom/openings.ts';
@@ -584,6 +584,56 @@ export function deleteRoom(doc: HouseDocument, t: RoomT, dropRefs = false) {
   doc.remove(['floors', t.fi, 'rooms', t.ri]);
   house(doc);
   return { id: t.key, ...(refs.length ? { refs: refs.map(compactRef) } : {}) };
+}
+
+// ---- items (F07) --------------------------------------------------------------------------------
+// Furniture, devices, lamps and garden things, named by their uid. A copy is appended to its list, so
+// no other item's derived uid changes; deleting one can renumber later derived uids of the same name.
+
+function itemAt(doc: HouseDocument, uid: string): { path: Path; item: any } {
+  const hit = doc.findItem(uid);
+  if (!hit) throw new OpError('unknown item. Inspect the current revision for IDs', 'id');
+  return hit;
+}
+
+/** Copy an item to `to` (its centre). An HA entity or sensor is never copied silently: refused unless
+ *  dropRefs, which leaves them off the copy. Returns the copy's uid. */
+export function copyItem(doc: HouseDocument, uid: string, to: { at: P2 } | { by: P2 }, dropRefs = false) {
+  const { path, item } = itemAt(doc, uid);
+  const refs = referenceImpact(doc.raw(), { kind: 'item', id: uid }, 'copy');
+  const blocking = refs.filter((r) => r.blocking);
+  if (blocking.length && !dropRefs) {
+    throw new OpError(`copying '${uid}' would duplicate ${blocking.map((r) => `${r.ref} (${r.at})`).join(', ')}; pass drop_refs: true to leave them off the copy`, 'drop_refs');
+  }
+  const copy: Record<string, any> = structuredClone(item);
+  for (const r of blocking) delete copy[r.at.slice(r.at.lastIndexOf('.') + 1)];
+  if (copy.id !== undefined && copy.id !== null && copy.id !== '') {
+    const taken = new Set(uids(doc.raw()).values());
+    const base = String(copy.id).replace(/_\d+$/, '');
+    let n = 2;
+    while (taken.has(`${base}_${n}`)) n++;
+    copy.id = `${base}_${n}`;
+  }
+  const list = path.slice(0, -1);
+  const n = (doc.get(list) as any[]).length;
+  doc.insert(list, n, copy);
+  const sec = path[0] === 'site' ? 'site' : String(doc.raw().floors[path[1] as number].id);
+  const id = uids(doc.raw()).get(uidKey(sec, String(list[list.length - 1]), n))!;
+  const place = Array.isArray(item.at) ? [+item.at[0], +item.at[1]] as P2
+    : Array.isArray(item.rect) ? [(item.rect[0] + item.rect[2]) / 2, (item.rect[1] + item.rect[3]) / 2] as P2 : null;
+  if (!place) throw new OpError('this item has no position to copy to', 'id');
+  const at: P2 = 'at' in to ? to.at : [place[0] + to.by[0], place[1] + to.by[1]];
+  doc.moveItem(id, rp(at));
+  return { id, from: uid, ...(blocking.length ? { refs: blocking.map((r) => ({ ...compactRef(r), effect: 'dropped' })) } : {}) };
+}
+
+/** Delete an item; one with an HA entity or sensor needs dropRefs. */
+export function deleteItem(doc: HouseDocument, uid: string, dropRefs = false) {
+  const { path } = itemAt(doc, uid);
+  const refs = referenceImpact(doc.raw(), { kind: 'item', id: uid }, 'delete');
+  if (!dropRefs) refuse(refs, `deleting '${uid}'`);
+  doc.remove(path);
+  return { id: uid, ...(refs.length ? { refs: refs.map(compactRef) } : {}) };
 }
 
 // ---- house and floors ---------------------------------------------------------------------------

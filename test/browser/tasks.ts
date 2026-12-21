@@ -27,6 +27,14 @@ try {
     await page.fill('#task-title', `Wall drag snaps wrong (${view})`);
     await page.fill('#task-body', 'Dragging the south wall jumps 5 cm.');
     await page.click('#tasks-drawer .chip:text("bug")');
+    await page.click('[data-kind="rect"]');
+    const box = (await page.locator('.task-marks').boundingBox())!;
+    const x = box.x + box.width*.45, y = box.y + box.height*.55;
+    await page.mouse.move(x, y);
+    await page.mouse.down();
+    await page.mouse.move(x+55,y+45,{steps:5});
+    await page.mouse.up();
+    await page.waitForSelector('.task-marks polygon', { timeout: 5000 });
     // a reload in the middle of writing (the dev server reloads on source changes) keeps the draft
     await page.reload();
     await page.waitForFunction(() => (window as any).studio?.ed.ready);
@@ -34,6 +42,7 @@ try {
     assert.equal(await page.inputValue('#task-title'), `Wall drag snaps wrong (${view})`);
     assert.equal(await page.inputValue('#task-body'), 'Dragging the south wall jumps 5 cm.');
     assert.equal(await page.getAttribute('#tasks-drawer .chip:text("bug")', 'aria-pressed'), 'true');
+    await page.waitForSelector('.task-marks polygon');
     assert.equal(await page.isChecked('#task-shot'), true);
     assert.equal(await page.isChecked('#task-ctx'), true);
     await page.focus('#task-title');
@@ -62,7 +71,9 @@ try {
     assert(colours.w > 300 && colours.colours > 8, 'screenshot is blank');
     if (process.env.KEEP_PNG) copyFileSync(png, join(process.env.KEEP_PNG, `task-${view}.png`));
     // Open the task, change its status, add a note.
-    await page.click('#tasks-drawer .task-row');
+    assert(existsSync(join(tasks,'files',n+'-sketch.json')));
+    await page.click('#tasks-drawer .task-close');
+    await page.click('.task-marks button:enabled');
     await page.waitForSelector('#tasks-drawer .task-detail:not(.hidden)');
     await page.selectOption('.task-detail select', 'done');
     await page.waitForFunction((id) => document.querySelector('.task-detail h3')?.textContent?.startsWith('#' + id) && document.body.textContent?.includes('status: done'), n);

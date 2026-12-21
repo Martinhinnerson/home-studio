@@ -515,7 +515,33 @@ async function menuKeys(browser: import('playwright-core').Browser, errors: stri
     assert.equal(chair.type, 'chair');
     assert(Math.hypot(chair.at[0] - 1.5, chair.at[1] - 2) < 0.4, 'where it was dropped ' + JSON.stringify(chair.at));
     assert.deepEqual(errors, []);
-    console.log('Menu keys passed');
+    await page.evaluate(() => { const {ed} = (window as any).studio; ed.select(ed.selectionFrom({uid:'cabinet'})); });
+    assert.match(await page.locator('.model-size').innerText(), /Model extents/);
+    await page.click('.element-info summary');
+    await page.fill('[aria-label="Property"]', 'Maker');
+    await page.fill('[aria-label="Value"]', 'Example');
+    await page.click('[title="Add property"]');
+    await ready();
+    assert.equal(await page.inputValue('[aria-label="Maker"]'), 'Example');
+    await page.fill('[aria-label="Link name"]','Manual');
+    await page.fill('[aria-label="https://…"]','https://example.org/');
+    await page.click('[title="Add link"]');
+    await ready();
+    assert.equal(await page.locator('.element-info a').getAttribute('href'), 'https://example.org/');
+    await page.click('#tools [data-tool=walls]');
+    await page.click('#tool-options .seg button[value=outer]');
+    assert.equal(await page.isChecked('#wall-outer'), true);
+    await page.evaluate(() => {
+      const {ed} = (window as any).studio;
+      ed.edit((doc:any) => doc.set(['floors',0,'walls',0,'outer'],true));
+      ed.select(ed.selectionFrom({src:'main.walls[0]'}));
+    });
+    await ready();
+    assert.equal(await page.locator('.f input[placeholder="wall"]').count(), 1);
+    assert.deepEqual(await page.locator('.f input[type=color]').evaluateAll(els => els.map(el => (el as HTMLInputElement).value)), ['#f1ede6','#e6e2da']);
+    assert(await page.locator('input[placeholder="next floor"]').evaluate(el => el.clientWidth >= 90));
+    assert.deepEqual(errors, []);
+    console.log('Menu keys and element inspector passed');
   } finally { await context.close(); }
 }
 

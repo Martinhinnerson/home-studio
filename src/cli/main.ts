@@ -63,6 +63,7 @@ async function main() {
   if (cmd === 'library') return (await import('./library.ts')).runLibrary(rest);
   if (cmd === 'query') return (await import('./query.ts')).runQuery(rest);
   if (cmd === 'inspect') return (await import('./inspect.ts')).runInspect(rest);
+  if (cmd === 'drawing') return (await import('./drawing.ts')).runDrawing(rest);
   if (cmd === '--help') return console.log(USAGE);
   const { pos, opt } = args(rest);
   if (!cmd || !pos[0]) { console.log(USAGE); process.exit(cmd ? 1 : 0); }

@@ -1,8 +1,9 @@
 // The task list's HTTP API (development server only): /api/tasks, /api/tasks/:id, /api/tasks/files/<id>-<n>.png.
 // Same-origin requests from localhost only; every path is built from a validated number or a strict file name.
 
+import { SketchError } from '../tasks/sketch.ts';
 import { join } from 'node:path';
-import { attachmentsOf, createTask, defaultTasksDir, getTask, listTasks, saveAttachment, TaskError, updateTask, type Task } from '../tasks/store.ts';
+import { taskSketch, attachmentsOf, createTask, defaultTasksDir, getTask, listTasks, saveAttachment, TaskError, updateTask, type Task } from '../tasks/store.ts';
 
 export const MAX_SCREENSHOT = 8 * 1024 * 1024;   // decoded PNG bytes
 const MAX_BODY = 12 * 1024 * 1024;                // request body
@@ -59,6 +60,12 @@ export async function handleTasks(req: Request, dir = defaultTasksDir()): Promis
   const url = new URL(req.url);
   const rest = url.pathname.replace(/^\/api\/tasks\/?/, '');
   try {
+    if (rest === 'marks' && req.method === 'GET') {
+      return json(listTasks(dir).filter(t => (t.anchor || t.sketch) && (t.status === 'open' || t.status === 'taken') &&
+        t.context?.house === url.searchParams.get('house')).map(t => ({
+          id: t.id, title: t.title, anchor: t.anchor, sketch: taskSketch(dir,t),
+        })));
+    }
     if (rest.startsWith('files/')) {
       const name = rest.slice(6);
       if (req.method !== 'GET' || !/^\d+-\d+\.png$/.test(name)) return fail(404, 'not found');
@@ -73,7 +80,7 @@ export async function handleTasks(req: Request, dir = defaultTasksDir()): Promis
       if (req.method === 'POST') {
         const b = await readJson(req);
         const png = b.screenshot === undefined || b.screenshot === null ? null : decodePng(b.screenshot);
-        let t = await createTask(dir, { title: b.title, body: b.body, labels: b.labels, context: b.context, by: 'owner' });
+        let t = await createTask(dir, { title: b.title, body: b.body, labels: b.labels, context: b.context, anchor: b.anchor, sketch: b.sketch, by: 'owner' });
         if (png) {
           const rel = saveAttachment(dir, t.id, png);
           t = await updateTask(dir, t.id, { by: 'owner', note: `screenshot: ${rel}` });
@@ -92,6 +99,7 @@ export async function handleTasks(req: Request, dir = defaultTasksDir()): Promis
     }
     return fail(405, 'method not allowed');
   } catch (e) {
+    if (e instanceof SketchError) return fail(400, e.message);
     if (e instanceof TaskError) return fail(STATUS_OF[e.code], e.message);
     throw e;
   }

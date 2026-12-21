@@ -6,6 +6,7 @@ import { elevation as itemElevation, elevationInspector } from './elevation.ts';
 import { applyCommands } from './commands.ts';
 import { furnitureLibrary } from './library.ts';
 import { roomSummary } from './room-list.ts';
+import { infoSection, modelSize } from './element-info.ts';
 import YAML from 'yaml';
 import { LIBRARY } from '../geom/materials.ts';
 import type { Path } from './document.ts';
@@ -51,6 +52,11 @@ export class Panel {
 
   constructor(private el: HTMLElement, private ed: Editor, private actions: PanelActions) {
     ed.on((what) => { if (what !== 'status' && what !== 'model') this.render(); });
+    ed.on(what => {
+      if (what !== 'model') return;
+      const size = this.el.querySelector('.model-size');
+      if (size) size.textContent = modelSize(ed,this.tab === 'house' ? null : ed.selection);
+    });
     for (const b of document.querySelectorAll<HTMLButtonElement>('#panel-tabs [data-tab]')) b.onclick = () => this.setTab(b.dataset.tab as PanelTab);
   }
 
@@ -115,6 +121,7 @@ export class Panel {
       if (room.error) this.el.append(h('div', { class: 'err' }, room.error));
     }
     const obj = value && typeof value === 'object' && !Array.isArray(value) ? value : null;
+    if (obj && ['opening','room','item'].includes(s.kind)) this.el.append(infoSection(ed,s.path,obj,s));
     const friendly = obj ? this.sections(s, obj) : false;
     // Advanced: the file's own keys, as they are written, with "add a key" and × to remove a key.
     const adv = h('details', { class: 'adv' }) as HTMLDetailsElement;
@@ -151,7 +158,7 @@ export class Panel {
       add('Size',
         len !== null && this.row('Length', h('span', { class: 'ro' }, fmt(Math.round(len * 1000) / 1000) + ' m')),
         this.row('Thickness', this.num([...p, 'thickness'], v.thickness, 'm', fmt(v.outer ? defs.outer_wall ?? 0.3 : defs.wall ?? 0.12))),
-        v.outer && this.row('Top', this.num([...p, 'top'], v.top, 'm', 'auto')),
+        v.outer && this.row('Top', this.num([...p, 'top'], v.top, 'm', 'next floor')),
         this.row('Kind', this.seg([['inner', 'Inner'], ['outer', 'Outer']], v.outer ? 'outer' : 'inner', k => this.set([...p, 'outer'], k === 'outer'))));
       if (Array.isArray(v.from) && Array.isArray(v.to)) add('Position',
         this.row('Start', this.num([...p, 'from', 0], v.from[0], 'x'), this.num([...p, 'from', 1], v.from[1], 'y')),
@@ -159,7 +166,7 @@ export class Panel {
       const faces = v.finish && typeof v.finish === 'object' && !Array.isArray(v.finish) ? Object.entries(v.finish).filter(([, m]) => typeof m === 'string') : [];
       add('Finish',
         this.row('Inside', ...this.mat([...p, 'material'], v.material, 'wall')),
-        v.outer && this.row('Façade', ...this.mat([...p, 'facade'], v.facade, 'house façade')),
+        v.outer && this.row('Façade', ...this.mat([...p, 'facade'], v.facade, 'house façade', ed.house?.floors[Number(p[1])]?.facade || '')),
         ...faces.map(([side, m]) => this.row(SIDES[side] ?? side + ' face', ...this.mat([...p, 'finish', side], m as string))));
       const ops: any[] = Array.isArray(v.openings) ? v.openings : [];
       const list = h('div', { class: 'oplist' });
@@ -251,10 +258,14 @@ export class Panel {
     return t;
   }
 
-  private mat(path: Path, value: unknown, placeholder = ''): HTMLElement[] {
+  private mat(path: Path, value: unknown, placeholder = '', inherited = placeholder): HTMLElement[] {
     const els = this.materialInput(typeof value === 'string' ? value : '', m => { if (m) this.set(path, m); else if (value !== undefined) this.ed.edit(d => d.remove(path)); });
     (els[1] as HTMLInputElement).placeholder = placeholder;
-    if (typeof value !== 'string' || !value) (els[2] as HTMLInputElement).value = '#ffffff';
+    if (typeof value !== 'string' || !value) {
+      const colour = swatchColor(this.ed, inherited);
+      els[0].style.background = colour;
+      (els[2] as HTMLInputElement).value = colour === 'transparent' ? '#ffffff' : colour;
+    }
     return els;
   }
 
@@ -384,7 +395,7 @@ export class Panel {
     const fs = h('fieldset');
     fs.append(h('legend', {}, 'floor'));
     for (const [k, v] of Object.entries(f)) if (v === null || typeof v !== 'object') this.field(fs, ['floors', fi, k], k, v);
-    this.el.append(fs);
+    this.el.append(fs, infoSection(ed,['floors',fi],f,null));
     const act = h('div', { class: 'actions' });
     act.append(btn('Add a floor above', () => {
       const floors = ed.raw?.floors ?? [];

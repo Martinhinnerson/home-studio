@@ -2,6 +2,7 @@
 // Shared by the dev server and the `task` CLI, which may run at the same time, so ids are claimed with an
 // exclusive create, every change to a task holds a per-task lock, and files are written atomically.
 
+import { cleanAnchor, cleanSketch, type Anchor, type Sketch } from './sketch.ts';
 import { mkdirSync, readdirSync, readFileSync, renameSync, rmSync, writeFileSync, statSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { parse, stringify } from 'yaml';
@@ -17,7 +18,7 @@ export interface TaskContext {
 export interface LogEntry { time: string; author: string; text: string }
 export interface Task {
   id: number; title: string; status: Status; labels: string[]; created: string; by: string;
-  taken_by?: string; taken_at?: string; context?: TaskContext;
+  taken_by?: string; taken_at?: string; context?: TaskContext; anchor?: Anchor; sketch?: string;
   body: string; log: LogEntry[]; file: string;
 }
 export class TaskError extends Error {
@@ -43,6 +44,8 @@ export function serialize(t: Omit<Task, 'file'>): string {
   const front: Record<string, unknown> = {
     id: t.id, title: oneLine(t.title), status: t.status, labels: t.labels, created: t.created, by: t.by,
   };
+  if (t.anchor) front.anchor = t.anchor;
+  if (t.sketch) front.sketch = t.sketch;
   if (t.taken_by) front.taken_by = t.taken_by;
   if (t.taken_at) front.taken_at = t.taken_at;
   if (t.context && Object.keys(t.context).length) front.context = t.context;
@@ -72,6 +75,8 @@ export function parseTask(text: string, file = ''): Task {
   return {
     id: f.id, title: f.title, status, labels: Array.isArray(f.labels) ? f.labels.map(String) : [],
     created: String(f.created ?? ''), by: String(f.by ?? 'owner'),
+    ...(f.anchor ? { anchor: cleanAnchor(f.anchor) } : {}),
+    ...(f.sketch === `files/${f.id}-sketch.json` ? { sketch: f.sketch } : {}),
     ...(f.taken_by ? { taken_by: String(f.taken_by) } : {}), ...(f.taken_at ? { taken_at: String(f.taken_at) } : {}),
     ...(f.context && typeof f.context === 'object' ? { context: f.context } : {}), body, log, file,
   };
@@ -127,7 +132,7 @@ export function getTask(dir: string, id: number): Task {
 
 // ---- changes ------------------------------------------------------------------------------------
 
-export interface NewTask { title: string; body?: string; labels?: string[]; by?: string; context?: TaskContext }
+export interface NewTask { title: string; body?: string; labels?: string[]; by?: string; context?: TaskContext; anchor?: Anchor; sketch?: Sketch }
 
 function cleanLabels(labels: unknown): string[] {
   if (labels === undefined) return [];
@@ -173,6 +178,8 @@ export async function createTask(dir: string, input: NewTask): Promise<Task> {
   if (!title) throw new TaskError('a task needs a title', 'invalid');
   const body = text(input.body, MAX_TEXT, 'description').replace(/\r\n/g, '\n').replace(/^## Log[ \t]*$/gm, '### Log').trim();
   const labels = cleanLabels(input.labels), by = author(input.by), context = cleanContext(input.context);
+  const anchor = cleanAnchor(input.anchor);
+  const sketch = input.sketch == null ? undefined : cleanSketch(input.sketch);
   const claims = join(dir, '.ids');
   mkdirSync(claims, { recursive: true });
   for (let tries = 0; tries < 200; tries++) {
@@ -182,6 +189,12 @@ export async function createTask(dir: string, input: NewTask): Promise<Task> {
     try { writeFileSync(join(claims, pad(id)), String(process.pid), { flag: 'wx' }); }
     catch (e: any) { if (e.code === 'EEXIST') { if (tries > 3) await sleep(Math.random() * 10); continue; } throw e; }
     const task: Omit<Task, 'file'> = { id, title, status: 'open', labels, created: now(), by, ...(context ? { context } : {}), body, log: [] };
+    if (anchor) task.anchor = anchor;
+    if (sketch?.strokes.length) {
+      mkdirSync(join(dir, 'files'), { recursive: true });
+      task.sketch = `files/${id}-sketch.json`;
+      atomicWrite(join(dir, task.sketch), JSON.stringify(sketch));
+    }
     const file = `${pad(id)}-${slugify(title)}.md`;
     atomicWrite(join(dir, file), serialize(task));
     return { ...task, file };
@@ -265,3 +278,12 @@ export function saveAttachment(dir: string, id: number, png: Uint8Array): string
 
 export const attachmentsOf = (dir: string, id: number): string[] =>
   names(join(dir, 'files')).filter((n) => new RegExp(`^${id}-\\d+\\.png$`).test(n)).sort().map((n) => `files/${n}`);
+
+export function taskSketch(dir: string, t: Task): Sketch | undefined {
+  if (!t.sketch) return undefined;
+  try {
+    return cleanSketch(JSON.parse(readFileSync(join(dir, 'files', `${t.id}-sketch.json`), 'utf8')));
+  } catch {
+    throw new TaskError(`cannot read sketch for #${t.id}`, 'invalid');
+  }
+}

@@ -45,6 +45,8 @@ export class ToolOverlay {
     this.box.appendChild(this.noteEl);
     const prev = vp.onRender;
     vp.onRender = () => { prev?.(); this.place(); };
+    // a new gesture starts fresh: a refused commit's message does not linger into the next drag (#42)
+    vp.el.addEventListener('pointerdown', () => { if (this.sticky) this.clearNote(); }, true);
   }
 
   /** Replace a named preview (null removes it). */
@@ -108,7 +110,7 @@ export class ToolOverlay {
     if (!text && this.noteSticky) return;     // a refused commit's message stays its time
     clearTimeout(this.noteTimer);
     this.sticky = !!text && ttl > 0;
-    if (this.sticky) this.noteTimer = setTimeout(() => { if (el.textContent === text) this.note(null); }, ttl);
+    if (this.sticky) this.noteTimer = setTimeout(() => { if (el.textContent === text) this.clearNote(); }, ttl);
     if (!text) {
       el.style.display = 'none';
       el.textContent = '';
@@ -131,6 +133,15 @@ export class ToolOverlay {
   get noteKind(): ToolNoteKind | null { return this.noteText ? (this.noteEl.dataset.kind as ToolNoteKind) : null; }
   get noteText(): string | null { return this.noteEl.style.display === 'none' ? null : this.noteEl.textContent; }
 
+  /** For checks: the screen boxes of the tags (relative to the viewport). */
+  tagBoxes(): { name: string; x0: number; y0: number; x1: number; y1: number }[] {
+    const host = this.vp.el.getBoundingClientRect();
+    return [...this.tags].map(([name, { el }]) => {
+      const r = el.getBoundingClientRect();
+      return { name, x0: r.left - host.left, y0: r.top - host.top, x1: r.right - host.left, y1: r.bottom - host.top };
+    });
+  }
+
   /** For checks: the names of what is shown. */
   names(): string[] { return [...this.parts.keys(), ...this.tags.keys()]; }
   tagText(name: string): string | null { return this.tags.get(name)?.el.textContent ?? null; }
@@ -144,10 +155,35 @@ export class ToolOverlay {
     this.noteEl.style.transform = `translate(${x}px, ${y}px)`;
   }
 
+  /** Put each tag at its point, moved up or down when it would cover a tag already placed or one of
+   *  the editor's own labels (#42). Errors and dimensions are placed first and keep their spot. */
   private place(): void {
-    for (const { el, at, centred } of this.tags.values()) {
+    if (!this.tags.size) return this.placeNote();
+    const host = this.vp.el.getBoundingClientRect();
+    type Box = { x0: number; y0: number; x1: number; y1: number };
+    const taken: Box[] = [];
+    for (const el of this.vp.el.querySelectorAll<HTMLElement>('.labels:not(.tool-labels) > .label')) {
+      if (el.style.display === 'none' || el.style.visibility === 'hidden') continue;
+      const r = el.getBoundingClientRect();
+      if (r.width > 0) taken.push({ x0: r.left - host.left, y0: r.top - host.top, x1: r.right - host.left, y1: r.bottom - host.top });
+    }
+    const hits = (b: Box) => taken.some((t) => b.x0 < t.x1 && b.x1 > t.x0 && b.y0 < t.y1 && b.y1 > t.y0);
+    const order = { error: 0, warning: 1, dim: 2, ok: 3, plain: 4 } as Record<string, number>;
+    const tags = [...this.tags.values()].sort((a, b) => (order[a.el.dataset.kind ?? 'plain'] ?? 4) - (order[b.el.dataset.kind ?? 'plain'] ?? 4));
+    for (const { el, at, centred } of tags) {
       const [x, y] = this.vp.toScreen(at);
-      el.style.transform = `translate(${x}px, ${y}px) translate(-50%, ${centred ? '-50%' : '-130%'})`;
+      const w = el.offsetWidth, h = el.offsetHeight;
+      const top0 = y - (centred ? h / 2 : 1.3 * h);
+      let top = top0;
+      const box = (t: number): Box => ({ x0: x - w / 2, y0: t, x1: x + w / 2, y1: t + h });
+      for (let k = 1; k <= 8 && w > 0 && hits(box(top)); k++) top = top0 + (k % 2 ? -1 : 1) * Math.ceil(k / 2) * (h + 2);
+      if (w > 0 && hits(box(top))) {
+        el.style.visibility = 'hidden';
+        continue;
+      }
+      el.style.visibility = '';
+      taken.push(box(top));
+      el.style.transform = `translate(${x - w / 2}px, ${top}px)`;
     }
     this.placeNote();
   }

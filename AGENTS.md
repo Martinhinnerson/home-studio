@@ -16,6 +16,8 @@ On automatic compaction, recover from the last checkpoint and any local snapshot
 
 ## Work and verify
 
+- When parallel work is requested, choose a lower-cost model for simple assignments (for example GPT-6 Luna when available). Reserve stronger models for complex implementation and integration.
+
 - Bun and TypeScript. Run `bun run dev` for the local editor. Try /?example=small-villa&view=plan. Examples come from sibling ha-house3d/examples or HOME_STUDIO_EXAMPLES. Use test/fixtures/editor/house.yaml for standalone checks.
 - Run relevant `bun test test/<file>.test.ts`, `bun run typecheck`, then `bun test`. For UI changes run `bun run test:browser` with installed Chrome or CHROME_PATH. Separate any environmental failure from product bugs.
 - Prefer compact `bun src/cli/main.ts inspect <file>`, then --fields or --id. Use `preview <file> --fast --out <new.png>` for visual checks. Use edit --help and dry runs before writes. Do not change the owner's house or publish to HA without authorization.

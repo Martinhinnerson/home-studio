@@ -14,3 +14,4 @@ The roof model has a white balcony and the upper floor a stone balcony with a gl
 
 ## Log
 
+- 2026-12-21T07:09:50.241Z owner: there is only one balcony

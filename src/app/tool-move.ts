@@ -1,0 +1,555 @@
+// The move tool (F07): drag furniture in the plan or in 3D on the plane through the grabbed point,
+// snapping its footprint to wall faces and to other items' edges and centres (snapFootprint, ranked
+// by bestSnap); a ring round the selected item turns it in 15° steps (Shift: free). While moving, the
+// distance to the nearest wall on each side shows; type one ("0.5", "50 cm w") to set it. Shift-click
+// adds items to the selection, which then move, turn, nudge and delete together. Ctrl/⌘-drag copies.
+// Every commit is one batch of commands (move, turn, item.copy, item.delete): one undo step.
+import * as THREE from 'three';
+import { CATALOGUE } from './catalogue.ts';
+import type { EditCommand } from './commands.ts';
+import type { Editor } from './editor.ts';
+import { elevation } from './elevation.ts';
+import { itemPlace, itemSize } from './edits.ts';
+import { ACCENT, DRAW, marker, polyline } from './overlay.ts';
+import { buildSnapContext, footprintCorners, r3, type P, type SnapContext, type SnapItem } from './snap.ts';
+import { Tool } from './tool-base.ts';
+import { FloatInput } from './tool-input.ts';
+import { clearanceMove, parseClearance, snapFootprint, snapTurn, wallClearances, type FootprintSnap } from './tool-item-snap.ts';
+import { OK } from './tool-overlay.ts';
+import { LISTS, uidKey, uids } from '../core/normalize.ts';
+
+interface Member {
+  uid: string;
+  at: P;
+  rot: number;
+  size: [number, number];
+  /** a rect without `at`: quarter turns only */
+  rect: boolean;
+  objs: { o: THREE.Object3D; x: number; y: number; z: number; q: THREE.Quaternion }[];
+}
+
+type Lift = { at: [number, number, number]; base: number };
+type Drag =
+  | { mode: 'lift'; members: Member[]; lift: Lift; start: number; by: number }
+  | { mode: 'move'; members: Member[]; grab: P; z: number; to: P; copy: boolean; snap: FootprintSnap | null }
+  | { mode: 'turn'; members: Member[]; pivot: P; a0: number; z: number; deg: number };
+
+const rad = (d: number) => (d * Math.PI) / 180;
+const rotate = (p: P, c: P, deg: number): P => {
+  const a = rad(deg), s = Math.sin(a), k = Math.cos(a), x = p[0] - c[0], y = p[1] - c[1];
+  return [c[0] + x * k - y * s, c[1] + x * s + y * k];
+};
+
+export class MoveTool extends Tool {
+  readonly name = 'move';
+  readonly hint = 'Drag an item to move it (X/Y locks an axis): it snaps to wall faces and to other items (Shift: free, Alt: not to walls); Ctrl/⌘-drag copies. Drag the blue handle in 3D to lift. Drag the ring to turn (15° steps, Shift: free). Type a distance to a wall (0.5, 50 cm w). Shift-click adds items; arrows nudge; R turns 90°.';
+  private drag0: Drag | null = null;
+  /** items added with Shift-click, besides the editor's selection */
+  private extra: string[] = [];
+  private active = false;
+  private lift: Lift | null = null;
+  private toggleOff = false;
+  private moveCtx: SnapContext | null = null;
+  private axis: 'x' | 'y' | null = null;
+  private input: FloatInput | null = null;
+  private lastEv: PointerEvent | null = null;
+  /** a refused delete or copy of items with HA entities: the same again soon drops them */
+  private pending: { key: string; until: number } | null = null;
+
+  constructor(ed: Editor) {
+    super(ed);
+    ed.on?.((what) => {
+      if (!this.active || this.drag0) return;
+      if (what === 'selection' && !this.keepExtra && this.ed.selection?.uid !== this.primary) this.extra = [];
+      this.primary = this.ed.selection?.uid;
+      if (what === 'doc' || what === 'selection' || what === 'model') this.showIdle();
+    });
+  }
+  private primary?: string;
+  private keepExtra = false;
+
+  activate(): void { super.activate(); this.active = true; this.showIdle(); }
+  deactivate(): void {
+    this.cancel();
+    this.input?.close();
+    this.vp.el.style.cursor = '';
+    this.pending = null;
+    this.active = false;
+    this.extra = [];
+    super.deactivate();
+  }
+
+  // --- the selection ---------------------------------------------------------------------------
+
+  /** The selected items: the editor's selection first, then the Shift-clicked ones. */
+  get selected(): string[] {
+    const s = this.ed.selection;
+    const first = s?.kind === 'item' && s.uid ? [s.uid] : [];
+    return [...first, ...this.extra.filter((u) => !first.includes(u) && this.ed.doc?.findItem(u))];
+  }
+
+  private member(uid: string): Member | null {
+    const hit = this.ed.doc?.findItem(uid);
+    const place = hit && itemPlace(hit.item);
+    if (!hit || !place) return null;
+    const nominal = CATALOGUE.find((c) => c.type === hit.item.type)?.size;
+    const size: [number, number] = nominal && !hit.item.rect && !hit.item.size && hit.item.r === undefined ? [nominal[0], nominal[1]] : itemSize(hit.item);
+    const own = new Set(this.vp.objectsWhere((x) => x.uid === uid || String(x.uid ?? '').startsWith(uid + '/')));
+    // only the outermost of the item's objects: a part inside another moves with it
+    const outer = [...own].filter((o) => { for (let p = o.parent; p; p = p.parent) if (own.has(p)) return false; return true; });
+    return {
+      uid, at: place.at, rot: place.rot, size, rect: Array.isArray(hit.item.rect) && !hit.item.at,
+      objs: outer.map((o) => ({ o, x: o.position.x, y: o.position.y, z: o.position.z, q: o.quaternion.clone() })),
+    };
+  }
+
+  private outdoor(uid: string): boolean { return this.ed.doc?.findItem(uid)?.path[0] === 'site'; }
+
+  /** The floor's other items as footprints, for snapping. */
+  private itemContext(exclude: string[]): SnapContext {
+    const raw = this.ed.raw, fi = this.vp.floor, f = raw?.floors?.[fi];
+    const ids = uids(raw ?? {});
+    const items: SnapItem[] = [];
+    for (const list of LISTS) (f?.[list] ?? []).forEach((it: any, i: number) => {
+      const uid = ids.get(uidKey(String(f.id), list, i));
+      const place = itemPlace(it);
+      if (!uid || !place || exclude.includes(uid)) return;
+      const nominal = CATALOGUE.find(c => c.type === it.type)?.size;
+      const size: P = nominal && !it.rect && !it.size && it.r === undefined ? [nominal[0], nominal[1]] : itemSize(it);
+      items.push({ id: uid, at: place.at, size, rot: place.rot });
+    });
+    const base = this.snapContext();
+    return buildSnapContext({ walls: base.walls, items, grid: base.grid.step });
+  }
+
+  // --- pointer -------------------------------------------------------------------------------
+
+  private ringOf(m: Member): { c: P; R: number } { return { c: m.at, R: Math.hypot(...m.size) / 2 + 0.25 }; }
+
+  private onRing(ev: PointerEvent): boolean {
+    const uid = this.selected[0];
+    const m = uid && !this.outdoor(uid) ? this.member(uid) : null;
+    const p = m && this.vp.floorPoint(ev, this.fz);
+    if (!m || !p) return false;
+    const { c, R } = this.ringOf(m);
+    return Math.abs(Math.hypot(p[0] - c[0], p[1] - c[1]) - R) < this.tol(9);
+  }
+
+  down(ev: PointerEvent): boolean {
+    this.input?.close();
+    this.toggleOff = false;
+    this.moveCtx = null;
+    this.axis = null;
+    if (this.lift && this.vp.mode !== 'plan' && this.selected.length === 1) {
+      const [x,y] = this.vp.toScreen(this.lift.at);
+      const rect = this.vp.el.getBoundingClientRect();
+      if (Math.hypot(ev.clientX - rect.left - x, ev.clientY - rect.top - y) <= 11) {
+        const m = this.member(this.selected[0]);
+        if (!m) return false;
+        this.drag0 = { mode: 'lift', members: [m], lift: this.lift, start: ev.clientY, by: 0 };
+        return true;
+      }
+    }
+    if (!ev.shiftKey && this.onRing(ev)) {
+      const members = this.selected.map((u) => this.member(u)).filter((m): m is Member => !!m);
+      const pivot = members[0].at, p = this.vp.floorPoint(ev, this.fz)!;
+      this.drag0 = { mode: 'turn', members, pivot, a0: Math.atan2(p[1] - pivot[1], p[0] - pivot[0]), z: this.fz, deg: 0 };
+      return true;
+    }
+    const sel = this.ed.pickSelection(ev);
+    if (!sel || sel.kind !== 'item' || !sel.uid) return false;
+    let uids = this.selected;
+    this.toggleOff = ev.shiftKey && uids.includes(sel.uid);
+    if (!uids.includes(sel.uid)) {
+      if (ev.shiftKey && uids.length) this.extra = uids;
+      else this.extra = [];
+      this.keepExtra = true;
+      this.ed.select(sel);
+      this.keepExtra = false;
+      uids = ev.shiftKey ? this.selected : [sel.uid];
+    } else if (uids[0] !== sel.uid) {
+      // grab the clicked one: it leads the snapping
+      this.extra = uids.filter((u) => u !== sel.uid);
+      this.keepExtra = true;
+      this.ed.select(sel);
+      this.keepExtra = false;
+      uids = this.selected;
+    }
+    const members = uids.map((u) => this.member(u)).filter((m): m is Member => !!m);
+    if (!members.length) return false;
+    // the plane through the grabbed point: no jump on raised things (3D)
+    const outdoor = this.outdoor(sel.uid);
+    let z = outdoor ? (this.ed.house?.site.grade ?? 0) : this.fz;
+    if (!this.vp.drafting) {
+      const hit = this.vp.pick(ev);
+      if (hit && (hit.extras.uid === sel.uid || String(hit.extras.uid).startsWith(sel.uid + '/'))) z = hit.point[2];
+    }
+    const p = this.vp.floorPoint(ev, z);
+    if (!p) return false;
+    const lead = members[0];
+    this.drag0 = { mode: 'move', members, grab: [lead.at[0] - p[0], lead.at[1] - p[1]], z, to: lead.at, copy: ev.ctrlKey || ev.metaKey, snap: null };
+    return true;
+  }
+
+  drag(ev: PointerEvent): void {
+    const d = this.drag0;
+    if (!d) return;
+    this.lastEv = ev;
+    this.ov.track(ev);
+    if (d.mode === 'lift') {
+      const [x,y,z] = d.lift.at;
+      const pixels = this.vp.toScreen([x,y,z])[1] - this.vp.toScreen([x,y,z+1])[1];
+      const unit = Math.abs(pixels) < 5 ? this.vp.metresPerPixel() : 1 / pixels;
+      const dz = (d.start - ev.clientY) * unit;
+      const step = ev.shiftKey ? 0 : this.ed.gridStep;
+      d.by = r3(step ? Math.round(dz / step) * step : dz);
+      for (const part of d.members[0].objs) part.o.position.z = part.z + d.by;
+      this.drawLift(d.lift, d.by);
+      this.ed.drawSelection();
+      this.vp.requestRender();
+      return;
+    }
+    this.ov.clear('mv-lift');
+    if (d.mode === 'turn') return this.dragTurn(d, ev);
+    const p = this.vp.floorPoint(ev, d.z);
+    if (!p) return;
+    const lead = d.members[0];
+    let at: P = [p[0] + d.grab[0], p[1] + d.grab[1]];
+    d.snap = null;
+    if (!ev.shiftKey) {
+      const ids = d.members.map((m) => m.uid);
+      this.moveCtx ??= this.outdoor(lead.uid) ? buildSnapContext({ grid: this.ed.gridStep }) : this.itemContext(ids);
+      const ctx = ev.altKey ? { ...this.moveCtx, walls: [] } : this.moveCtx;
+      d.snap = snapFootprint({ id: lead.uid, at, size: lead.size, rot: lead.rot }, ctx, { tolerance: this.tol(12), exclude: ids });
+      at = d.snap.at;
+    }
+    if (this.axis === 'x') { at[1] = lead.at[1]; if (d.snap) d.snap.y = undefined; }
+    if (this.axis === 'y') { at[0] = lead.at[0]; if (d.snap) d.snap.x = undefined; }
+    d.to = [r3(at[0]), r3(at[1])];
+    d.copy = ev.ctrlKey || ev.metaKey;
+    this.previewMove(d.members, [d.to[0] - lead.at[0], d.to[1] - lead.at[1]], d.copy);
+    this.showGuides(d.snap);
+    this.showClearances({ id: lead.uid, at: d.to, size: lead.size, rot: lead.rot }, d.z);
+    const dx = d.to[0] - lead.at[0], dy = d.to[1] - lead.at[1];
+    this.ov.tag('mv-pos', `${d.copy ? 'copy · ' : ''}${d.to[0].toFixed(2)}, ${d.to[1].toFixed(2)} · moved ${Math.hypot(dx, dy).toFixed(2)} m`, [d.to[0], d.to[1], d.z + 0.3], 'plain');
+  }
+
+  private dragTurn(d: Extract<Drag, { mode: 'turn' }>, ev: PointerEvent): void {
+    const p = this.vp.floorPoint(ev, d.z);
+    if (!p) return;
+    let deg = ((Math.atan2(p[1] - d.pivot[1], p[0] - d.pivot[0]) - d.a0) * 180) / Math.PI;
+    deg = ((deg + 540) % 360) - 180;
+    const quarter = d.members.some((m) => m.rect);
+    deg = quarter ? Math.round(deg / 90) * 90 : snapTurn(deg, ev.shiftKey);
+    d.deg = Math.round(deg * 10) / 10 + 0;
+    this.previewTurn(d.members, d.pivot, d.deg);
+    const lead = d.members[0];
+    this.drawRing(lead, d.z, true);
+    this.ov.tag('mv-angle', `${d.deg > 0 ? '+' : ''}${d.deg}° · ${r3(((lead.rot + d.deg + 540) % 360) - 180)}°`, [d.pivot[0], d.pivot[1] + this.ringOf(lead).R + 0.2, d.z + 0.05], 'plain');
+    this.showClearances({ id: lead.uid, at: lead.at, size: lead.size, rot: lead.rot + d.deg }, d.z);
+  }
+
+  up(_ev: PointerEvent, moved: boolean): void {
+    const d = this.drag0;
+    if (!d) return;
+    if (!moved && this.toggleOff && d.mode === 'move') {
+      this.restorePreview();
+      const rest = this.selected.slice(1);
+      this.extra = rest.slice(1);
+      this.keepExtra = true;
+      this.ed.select(rest.length ? this.ed.selectionFrom({uid: rest[0]}) : null);
+      this.keepExtra = false;
+      return;
+    }
+    let cmds: EditCommand[] = [];
+    if (d.mode === 'lift') {
+      if (moved && d.by) cmds = [{ op: 'setBase', id: d.members[0].uid, z: r3(d.lift.base + d.by) }];
+    } else if (d.mode === 'turn') {
+      if (moved && d.deg !== 0) cmds = this.turnCommands(d.members, d.pivot, d.deg);
+    } else if (moved) {
+      const by: P = [r3(d.to[0] - d.members[0].at[0]), r3(d.to[1] - d.members[0].at[1])];
+      if (Math.hypot(...by) >= 1e-4 || d.copy) cmds = d.copy ? this.copyCommands(d.members.map((m) => m.uid), by) : d.members.map((m) => ({ op: 'move' as const, id: m.uid, at: [r3(m.at[0] + by[0]), r3(m.at[1] + by[1])] as [number, number] }));
+    }
+    const changes = cmds.length ? this.commitRefs(cmds, d.mode === 'move' && d.copy ? 'copy' : 'move') : null;
+    this.restorePreview();
+    if (changes && d.mode === 'move' && d.copy) this.selectCopies(changes);
+    this.showIdle();
+  }
+
+  cancel(): void {
+    if (this.drag0) this.restorePreview();
+    this.ov.clear('mv-');
+    this.showIdle();
+  }
+
+  click(ev: PointerEvent): void {
+    const sel = this.ed.pickSelection(ev);
+    if (ev.shiftKey && sel?.kind === 'item' && sel.uid) {
+      const cur = this.selected;
+      if (cur.includes(sel.uid)) {
+        // Shift-click again takes it out
+        const rest = cur.filter((u) => u !== sel.uid);
+        this.extra = rest.slice(1);
+        this.keepExtra = true;
+        this.ed.select(rest.length ? this.ed.selectionFrom({ uid: rest[0] }) : null);
+        this.keepExtra = false;
+      } else if (cur.length) {
+        this.extra = [...cur.slice(1), sel.uid];
+        this.showIdle();
+      } else this.ed.select(sel);
+      return;
+    }
+    this.extra = [];
+    this.ed.select(sel);
+  }
+
+  hover(ev: PointerEvent): void {
+    this.lastEv = ev;
+    const on = this.onRing(ev);
+    const uid = this.selected[0];
+    const m = uid && !this.outdoor(uid) ? this.member(uid) : null;
+    if (m) this.drawRing(m, this.fz, on);
+    this.vp.el.style.cursor = on ? 'grab' : '';
+  }
+
+  // --- keys ----------------------------------------------------------------------------------
+
+  key(e: KeyboardEvent): boolean {
+    const uids = this.selected;
+    const axis = e.key.toLowerCase();
+    if (this.drag0?.mode === 'move' && (axis === 'x' || axis === 'y')) {
+      if (!e.repeat) this.axis = this.axis === axis ? null : axis;
+      return true;
+    }
+    if (!uids.length || this.drag0) return false;
+    if (/^[0-9.]$/.test(e.key)) {
+      this.openInput(e.key);
+      return true;
+    }
+    if (e.key.startsWith('Arrow')) {
+      const dir: Record<string, P> = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, 1], ArrowDown: [0, -1] };
+      const v = dir[e.key];
+      if (!v) return false;
+      const step = (e.altKey ? 0.01 : this.ed.gridStep || 0.05) * (e.shiftKey ? 10 : 1);
+      const { right, up } = this.vp.groundAxes();
+      const g: P = [right[0] * v[0] + up[0] * v[1], right[1] * v[0] + up[1] * v[1]];
+      const ax: P = Math.abs(g[0]) >= Math.abs(g[1]) ? [Math.sign(g[0]), 0] : [0, Math.sign(g[1])];
+      this.moveBy(uids, [ax[0] * step, ax[1] * step]);
+      return true;
+    }
+    if (e.key.toLowerCase() === 'r' && uids.length > 1) {
+      const ms = uids.map((u) => this.member(u)).filter((m): m is Member => !!m);
+      this.commitRefs(this.turnCommands(ms, ms[0].at, e.shiftKey ? -90 : 90), 'move');
+      return true;
+    }
+    if (e.key === 'Delete' || e.key === 'Backspace') {
+      if (e.repeat) return true;
+      // Delete back-to-front so removing duplicate names cannot renumber a later target.
+      const indices = new Map(uids.map(id => [id, Number(this.ed.doc?.findItem(id)?.path.at(-1))]));
+      uids.sort((a,b) => indices.get(b)! - indices.get(a)!);
+      if (this.commitRefs(uids.map((id) => ({ op: 'item.delete' as const, id })), 'delete')) { this.extra = []; this.ed.select(null); }
+      return true;
+    }
+    return false;
+  }
+
+  private openInput(seed: string): void {
+    if (!this.input) {
+      this.input = new FloatInput(this.vp.el, 'to a wall: 0.5 · 50 cm w', {
+        input: (t) => this.previewTyped(t),
+        enter: (t) => this.enterTyped(t),
+        close: () => { this.ov.clear('mv-typed'); this.showIdle(); },
+      }, 'move-input');
+    }
+    this.input.open(seed, this.lastEv);
+  }
+
+  private typedTarget(text: string): { by: P; side: string } | { error: string } | null {
+    const lead = this.selected[0] && this.member(this.selected[0]);
+    if (!lead || !text.trim()) return null;
+    const want = parseClearance(text);
+    if ('error' in want) return want;
+    const r = clearanceMove({ id: lead.uid, at: lead.at, size: lead.size, rot: lead.rot }, this.walls, want);
+    if ('error' in r) return r;
+    return { by: [r3(r.at[0] - lead.at[0]), r3(r.at[1] - lead.at[1])], side: r.side };
+  }
+
+  private previewTyped(text: string): void {
+    const t = this.typedTarget(text);
+    this.input?.error(t && 'error' in t ? t.error : null);
+    this.ov.clear('mv-typed');
+    const lead = this.selected[0] && this.member(this.selected[0]);
+    if (!lead || !t || 'error' in t) return;
+    for (const m of this.selected.map((u) => this.member(u))) {
+      if (!m) continue;
+      const fp = footprintCorners({ id: m.uid, at: [m.at[0] + t.by[0], m.at[1] + t.by[1]], size: m.size, rot: m.rot });
+      this.ov.set('mv-typed-' + m.uid, polyline(fp.map((q) => this.at3(q, 0.04)), DRAW, true));
+    }
+    this.showClearances({ id: lead.uid, at: [lead.at[0] + t.by[0], lead.at[1] + t.by[1]], size: lead.size, rot: lead.rot }, this.fz);
+  }
+
+  private enterTyped(text: string): boolean {
+    const t = this.typedTarget(text);
+    if (!t) return false;
+    if ('error' in t) { this.input?.error(t.error); return false; }
+    this.moveBy(this.selected, t.by);
+    this.input?.close();
+    return true;
+  }
+
+  // --- commands --------------------------------------------------------------------------------
+
+  private moveBy(uids: string[], by: P): void {
+    const cmds: EditCommand[] = [];
+    for (const u of uids) {
+      const m = this.member(u);
+      if (m) cmds.push({ op: 'move', id: u, at: [r3(m.at[0] + by[0]), r3(m.at[1] + by[1])] });
+    }
+    if (cmds.length && Math.hypot(...by) >= 1e-4) this.commitRefs(cmds, 'move');
+  }
+
+  private turnCommands(ms: Member[], pivot: P, deg: number): EditCommand[] {
+    const out: EditCommand[] = [];
+    for (const m of ms) {
+      if (m !== ms[0]) {
+        const at = rotate(m.at, pivot, deg);
+        out.push({ op: 'move', id: m.uid, at: [r3(at[0]), r3(at[1])] });
+      }
+      out.push({ op: 'turn', id: m.uid, deg });
+    }
+    return out;
+  }
+
+  private copyCommands(uids: string[], by: P, dropRefs = false): EditCommand[] {
+    return uids.map((id) => ({ op: 'item.copy' as const, id, by, ...(dropRefs ? { drop_refs: true } : {}) }));
+  }
+
+  /** Commit; a delete or copy refused for an HA entity is explained, and the same again within
+   *  10 s drops the entity (from the copy, or with the item). */
+  private commitRefs(cmds: EditCommand[], what: 'move' | 'copy' | 'delete'): Record<string, any>[] | null {
+    if (what === 'move') return this.commit(cmds);
+    const key = what + this.ed.revision + JSON.stringify(cmds.map((c) => (c as any).id));
+    const again = this.pending && this.pending.key === key && Date.now() < this.pending.until;
+    this.pending = null;
+    const batch = again ? cmds.map((c) => ({ ...c, drop_refs: true })) as EditCommand[] : cmds;
+    const changes = this.commit(batch);
+    if (!changes && !again && /drop_refs/.test(this.ov.noteText ?? '')) {
+      const ents = (this.ov.noteText ?? '').match(/[a-z_]+\.[\w-]+/g) ?? [];
+      this.pending = { key, until: Date.now() + 10000 };
+      this.ov.note(what === 'copy'
+        ? `${ents.join(', ') || 'an HA entity'} is linked to this item: Ctrl/⌘-drag again to copy it without the link.`
+        : `${ents.join(', ') || 'an HA entity'} is linked to this item: press Delete again to delete it and drop the link.`, 'warning', 10000);
+    }
+    return changes;
+  }
+
+  private selectCopies(changes: Record<string, any>[]): void {
+    const ids = changes.filter((c) => c.op === 'item.copy').map((c) => String(c.id));
+    if (!ids.length) return;
+    this.extra = ids.slice(1);
+    this.keepExtra = true;
+    this.ed.select(this.ed.selectionFrom({ uid: ids[0] }));
+    this.keepExtra = false;
+  }
+
+  // --- previews ------------------------------------------------------------------------------
+
+  private previewMove(ms: Member[], by: P, copy: boolean): void {
+    for (const m of ms) {
+      const at: P = [m.at[0] + by[0], m.at[1] + by[1]];
+      const fp = footprintCorners({ id: m.uid, at, size: m.size, rot: m.rot });
+      this.ov.set('mv-fp-' + m.uid, polyline(fp.map((q) => this.at3(q, 0.04)), copy ? OK : ACCENT, true));
+      if (copy) { this.vp.moveSymbol(m.uid, 0, 0); for (const { o, x, y, z } of m.objs) o.position.set(x, y, z); continue; }
+      this.vp.moveSymbol(m.uid, by[0], by[1]);
+      for (const { o, x, y, z } of m.objs) o.position.set(x + by[0], y + by[1], z);
+    }
+    this.ed.drawSelection();
+    this.vp.requestRender();
+  }
+
+  private previewTurn(ms: Member[], pivot: P, deg: number): void {
+    const q = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 0, 1), rad(deg));
+    for (const m of ms) {
+      const at = rotate(m.at, pivot, deg);
+      const fp = footprintCorners({ id: m.uid, at, size: m.size, rot: m.rot + deg });
+      this.ov.set('mv-fp-' + m.uid, polyline(fp.map((p) => this.at3(p, 0.04)), ACCENT, true));
+      for (const { o, x, y, z, q: q0 } of m.objs) {
+        const p = rotate([x, y], pivot, deg);
+        o.position.set(p[0], p[1], z);
+        o.quaternion.copy(q0).premultiply(q);
+      }
+    }
+    this.ed.drawSelection();
+    this.vp.requestRender();
+  }
+
+  private restorePreview(): void {
+    for (const m of this.drag0?.members ?? []) {
+      this.vp.moveSymbol(m.uid, 0, 0);
+      for (const { o, x, y, z, q } of m.objs) { o.position.set(x, y, z); o.quaternion.copy(q); }
+    }
+    this.drag0 = null;
+    this.ov.clear('mv-');
+    this.ed.drawSelection();
+    this.vp.requestRender();
+  }
+
+  private drawLift(lift: Lift, by: number): void {
+    const [x,y,z] = lift.at;
+    const knob: [number, number, number] = [x,y,z+by];
+    this.ov.set('mv-lift-line', polyline([[x,y,z+by-0.35], knob], '#1868bb'));
+    this.ov.set('mv-lift-knob', marker(knob, '#1868bb', this.vp.metresPerPixel() * 7));
+    this.ov.tag('mv-lift-base', 'Z ' + r3(lift.base + by) + ' m', knob);
+  }
+
+  private drawRing(m: Member, z: number, hot: boolean): void {
+    const { c, R } = this.ringOf(m);
+    const pts: [number, number, number][] = [];
+    for (let i = 0; i < 64; i++) pts.push([c[0] + R * Math.cos((i / 64) * 2 * Math.PI), c[1] + R * Math.sin((i / 64) * 2 * Math.PI), z + 0.03]);
+    this.ov.set('mv-ring', polyline(pts, hot ? ACCENT : DRAW, true));
+    const a = rad(m.rot + 45);
+    this.ov.set('mv-knob', marker([c[0] + R * Math.cos(a), c[1] + R * Math.sin(a), z + 0.03], hot ? ACCENT : DRAW, Math.max(0.04, this.tol(5))));
+  }
+
+  private showGuides(s: FootprintSnap | null): void {
+    this.ov.clear('mv-guide');
+    for (const [k, a] of [['x', s?.x], ['y', s?.y]] as const) {
+      if (!a || (k === 'y' && s?.x === a)) continue;
+      this.ov.set('mv-guide-' + k, marker(this.at3(a.cand.point, 0.05), '#e040fb', Math.max(0.03, this.tol(4))));
+    }
+  }
+
+  /** The distance to the nearest wall on each side of the item (as lines with their length). */
+  private showClearances(it: SnapItem, z: number): void {
+    this.ov.clear('mv-gap');
+    if (this.outdoor(it.id)) return;
+    for (const c of wallClearances(it, this.walls)) {
+      this.ov.set('mv-gap-' + c.side, polyline([[c.from[0], c.from[1], z + 0.05], [c.to[0], c.to[1], z + 0.05]], '#5f6b73'));
+      this.ov.tag('mv-gap-' + c.side, `${c.d.toFixed(2)} m`, [(c.from[0] + c.to[0]) / 2, (c.from[1] + c.to[1]) / 2, z + 0.05], 'dim');
+    }
+  }
+
+  /** With nothing dragged: the ring, the other selected items' outlines and the clearances. */
+  private showIdle(): void {
+    if (!this.active || this.drag0) return;
+    this.ov.clear('mv-');
+    this.lift = null;
+    const ms = this.selected.map((u) => this.member(u)).filter((m): m is Member => !!m);
+    if (!ms.length) return;
+    const lead = ms[0];
+    for (const m of ms.slice(1)) {
+      const fp = footprintCorners({ id: m.uid, at: m.at, size: m.size, rot: m.rot });
+      this.ov.set('mv-sel-' + m.uid, polyline(fp.map((q) => this.at3(q, 0.04)), ACCENT, true));
+    }
+    if (ms.length === 1 && this.vp.mode !== 'plan' && this.ed.selection && this.ed.doc) {
+      const e = elevation(this.ed.doc, this.ed.selection.path);
+      if (e?.worldTop != null) {
+        this.lift = { at: [lead.at[0], lead.at[1], e.worldTop + 0.35], base: e.base };
+        this.drawLift(this.lift, 0);
+      }
+    }
+    if (this.outdoor(lead.uid)) return;
+    this.drawRing(lead, this.fz, false);
+    this.showClearances({ id: lead.uid, at: lead.at, size: lead.size, rot: lead.rot }, this.fz);
+  }
+}
