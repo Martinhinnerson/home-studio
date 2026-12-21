@@ -62,6 +62,9 @@ export const DEVICE_KEYS = ['presence', 'lock', 'navigate', 'tap', 'boost', 'hot
  *  views with walls at full height, as a factor). */
 export const VIEWER_KEYS = ['role', 'upper', 'shell', 'ceiling', 'stretch'];
 
+/** Keys that are a type's own option, so not the viewer key of the same name (a kitchen's `upper: true` is "has wall cabinets"). */
+const OWN_OPTIONS: Record<string, string[]> = { kitchen: ['upper'] };
+
 const PAINT_KEYS = ['frame', 'fabric', 'soft', 'metal', 'dark', 'glass', 'plant', 'soft_metal', 'lamp'];
 
 /** An item's `lamp:` is a link when it is a light entity id (`light.hall`), else the paint of the `lamp` role
@@ -142,7 +145,7 @@ export async function buildThing(item: Item, ctx: ThingContext): Promise<{ nodes
   extras.role = ctx.ground || GROUND_TYPES.has(t) ? 'ground_item' : 'furniture';
   if (it.uid) extras.uid = it.uid;
   // what it is to the viewer, when it is more than a thing (a model of stairs or of a window, a part above the cut)
-  for (const k of VIEWER_KEYS) if (it[k] !== undefined && it[k] !== null && it[k] !== false) extras[k] = it[k];
+  for (const k of VIEWER_KEYS) if (!OWN_OPTIONS[t]?.includes(k) && it[k] !== undefined && it[k] !== null && it[k] !== false) extras[k] = it[k];
   // a lamp's fitting of its own (`lamp: light.x`, no device): tapped, it is that light
   const link = lampLink(it.lamp);
   if (!it.entity && link) extras.entity_id = link;

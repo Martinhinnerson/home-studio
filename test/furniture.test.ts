@@ -219,3 +219,29 @@ describe('built-in shapes', () => {
     expect(nodes[0].extras).toEqual({ src: 'ground.furniture[0]', role: 'furniture', uid: 'ground:box:x', entity_id: 'binary_sensor.washer', kind: 'running', remaining: 'sensor.left' });
   });
 });
+
+describe('viewer keys and a type\'s own options', () => {
+  test('a kitchen\'s `upper: true` (wall cabinets) is not the viewer\'s cut flag', async () => {
+    for (const style of ['simple', 'library']) {
+      for (const upper of [true, 1, 2]) {
+        const { nodes } = await buildThing(item({ type: 'kitchen', size: [2.4, 0.6], upper, style }), ctx());
+        for (const n of nodes) expect((n.extras ?? {}).upper).toBeUndefined();
+      }
+    }
+  });
+  test('the viewer key still passes on for other things', async () => {
+    const { nodes } = await buildThing(item({ type: 'box', size: [1, 1, 1], upper: 1 }), ctx());
+    expect(nodes[0].extras?.upper).toBe(1);
+  });
+});
+
+describe('a .glb within 0.5 mm of its own size', () => {
+  test('is taken as that size; 0.55 mm off is not', async () => {
+    const own = async (extra: number) => {
+      const { nodes } = await buildThing(item({ model: 'own/front.glb', size: [2 + extra, 1, 0.5] }), ctx({ z: 0 }));
+      return boundsOf(nodes[0]);
+    };
+    const b0 = await own(0), b1 = await own(0.00055);
+    expect(b1.max[0] - b1.min[0]).not.toBeCloseTo(b0.max[0] - b0.min[0], 6);
+  });
+});

@@ -194,9 +194,9 @@ export function place(out: Mesh, l: Loaded, model: string, box: [number, number,
   // snap: a size within half a millimetre of the model's own (a size rounded to the millimetre) is its own size,
   // so the model is not stretched (and a file origin far from the model stays where it is)
   if (snap) {
-    if (Math.abs(sx - l.ext[0]) < 6e-4) sx = l.ext[0];
-    if (Math.abs(sy - l.ext[1]) < 6e-4) sy = l.ext[1];
-    if (Math.abs(sz - l.ext[2]) < 6e-4) sz = l.ext[2];
+    if (Math.abs(sx - l.ext[0]) < 5e-4) sx = l.ext[0];
+    if (Math.abs(sy - l.ext[1]) < 5e-4) sy = l.ext[1];
+    if (Math.abs(sz - l.ext[2]) < 5e-4) sz = l.ext[2];
   }
   const cx = (x0 + x1) / 2, cy = (y0 + y1) / 2;
   // unit cube (0..1) -> centred -> stretched -> turned about its centre -> the box
