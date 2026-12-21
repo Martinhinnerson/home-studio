@@ -106,7 +106,7 @@ export function serveEditor(houses: () => Map<string, string>, port = 0, dev = f
       '/api/tasks': (req: Request) => dev ? handleTasks(req, tasksDir) : new Response('not found', { status: 404 }),
       '/api/tasks/*': (req: Request) => dev ? handleTasks(req, tasksDir) : new Response('not found', { status: 404 }),
       // Home Assistant entities and settings: development only, like the task list.
-      '/api/ha/*': (req: Request) => ha ? ha.handle(req) : new Response('not found', { status: 404 }),
+      '/api/ha/*': (req: Request, srv: any) => ha ? ha.handle(req, srv) : new Response('not found', { status: 404 }),
       '/dev/ha': dev ? haHarness : new Response('not found', { status: 404 }),   // a test page for the entity picker
       '/library/*': (req) => serveFile(exampleFile(new URL(req.url).pathname.slice('/library/'.length), LIBRARY), req),
       '/examples/*': (req) => serveFile(houseFile(new URL(req.url).pathname.slice('/examples/'.length), houses()), req),

@@ -11,6 +11,7 @@ import { buildRoofs } from './geom/roof.ts';
 import { buildThing, type ThingContext } from './geom/furniture.ts';
 import { buildLamp } from './geom/lamps.ts';
 import { buildId, floorRoots, makeBuilding, makeTwin } from './export/twin.ts';
+import { writeGlb } from './export/glb.ts';
 
 export interface BuildOptions {
   /** Reads a model: a path relative to the house file, or "library:<path>" in home-studio's library/. */
@@ -114,4 +115,10 @@ export async function build(house: House, opts: BuildOptions): Promise<BuildResu
   };
   nodes.forEach(walk);
   return { nodes, twin, building, stats: { triangles, objects } };
+}
+
+/** house.glb for a build: its asset extras carry twin.json's build {id, at}, so a viewer can tell that the
+ *  model and the twin belong together (src/viewer/contract.ts checkPair). */
+export function writeHouseGlb(r: BuildResult, opts: { generator?: string } = {}): Uint8Array {
+  return writeGlb(r.nodes, { generator: opts.generator ?? 'home-studio', assetExtras: { build: r.twin.build } });
 }

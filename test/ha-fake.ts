@@ -35,10 +35,34 @@ export const STATES = [
   st('media_player.living_room_tv', 'playing', { friendly_name: 'Living room TV' }),
 ];
 
-export interface FakeHa { url: string; received: any[]; sockets: number; push(entity_id: string, state: string): void; stop(): void }
+/** What the live stream tests add: the sun, the weather, an unavailable and an unknown sensor. */
+export const LIVE_STATES = [
+  st('sun.sun', 'above_horizon', { elevation: 21.4, azimuth: 187.2, rising: false, next_dawn: '2026-12-22T06:10:00+00:00', secret_note: 'not on the allow-list' }),
+  st('weather.home', 'cloudy', { temperature: 4.5, humidity: 88, wind_speed: 12, cloud_coverage: 80, forecast: [{ datetime: 'x', condition: 'rainy' }] }),
+  st('sensor.garage_door_battery', 'unavailable', { friendly_name: 'Garage battery', device_class: 'battery' }),
+  st('sensor.shed_temperature', 'unknown', { friendly_name: 'Shed temperature', device_class: 'temperature' }),
+];
 
-export function startFakeHa(token = FAKE_TOKEN): FakeHa {
+export interface FakeHa {
+  url: string; received: any[]; sockets: number;
+  /** state_changed subscriptions open right now (a leaked one stays after its page is gone) */
+  readonly subscriptions: number; readonly openSockets: number;
+  push(entity_id: string, state: string, attributes?: Record<string, unknown>): void;
+  /** changes a state without an event (what a reconnect's snapshot must pick up) */
+  set(entity_id: string, state: string): void;
+  remove(entity_id: string): void;
+  /** stops answering anything, pings included (a hung connection) */
+  mute(on?: boolean): void;
+  /** closes every socket; the server stays up, so a client can reconnect */
+  dropClients(): void;
+  stop(): void;
+}
+
+export function startFakeHa(token = FAKE_TOKEN, o: { live?: boolean } = {}): FakeHa {
   const received: any[] = [];
+  const states: any[] = [...STATES, ...(o.live ? LIVE_STATES : [])].map((x) => ({ ...x, attributes: { ...x.attributes }, last_changed: '2026-12-21T10:00:00+00:00', last_updated: '2026-12-21T10:00:00+00:00' }));
+  const open = new Set<any>();
+  let muted = false;
   const subs = new Set<{ ws: any; id: number }>();
   let sockets = 0;
   const server = Bun.serve<{ authed: boolean }>({
@@ -49,10 +73,11 @@ export function startFakeHa(token = FAKE_TOKEN): FakeHa {
       return new Response('not found', { status: 404 });
     },
     websocket: {
-      open(ws) { sockets++; ws.send(JSON.stringify({ type: 'auth_required', ha_version: '2026.12.0' })); },
+      open(ws) { sockets++; open.add(ws); ws.send(JSON.stringify({ type: 'auth_required', ha_version: '2026.12.0' })); },
       message(ws: any, raw) {
         const m = JSON.parse(String(raw));
         received.push(m);
+        if (muted) return;
         if (m.type === 'auth') {
           if (m.access_token === token) { ws.data.authed = true; ws.send(JSON.stringify({ type: 'auth_ok', ha_version: '2026.12.0' })); }
           else { ws.send(JSON.stringify({ type: 'auth_invalid', message: 'Invalid access token or password' })); ws.close(); }
@@ -61,7 +86,8 @@ export function startFakeHa(token = FAKE_TOKEN): FakeHa {
         if (!ws.data.authed) { ws.close(); return; }
         const ok = (result: unknown) => ws.send(JSON.stringify({ id: m.id, type: 'result', success: true, result }));
         switch (m.type) {
-          case 'get_states': return ok(STATES);
+          case 'ping': return void ws.send(JSON.stringify({ id: m.id, type: 'pong' }));
+          case 'get_states': return ok(states);
           case 'config/area_registry/list': return ok(AREAS);
           case 'config/device_registry/list': return ok(DEVICES);
           case 'config/entity_registry/list': return ok(REGISTRY);
@@ -69,17 +95,29 @@ export function startFakeHa(token = FAKE_TOKEN): FakeHa {
           default: ws.send(JSON.stringify({ id: m.id, type: 'result', success: false, error: { code: 'unknown_command', message: 'Unknown command.' } }));
         }
       },
-      close(ws) { for (const s of subs) if (s.ws === ws) subs.delete(s); },
+      close(ws) { open.delete(ws); for (const s of subs) if (s.ws === ws) subs.delete(s); },
     },
   });
   return {
     url: `http://127.0.0.1:${server.port}`,
     received,
     get sockets() { return sockets; },
-    push(entity_id, state) {
-      const old = STATES.find((s) => s.entity_id === entity_id);
-      for (const s of subs) s.ws.send(JSON.stringify({ id: s.id, type: 'event', event: { event_type: 'state_changed', data: { entity_id, new_state: { ...old, state } } } }));
+    get subscriptions() { return subs.size; },
+    get openSockets() { return open.size; },
+    push(entity_id, state, attributes) {
+      const old = states.find((s) => s.entity_id === entity_id);
+      const next = { ...old, entity_id, state, attributes: { ...old?.attributes, ...attributes }, last_updated: new Date().toISOString() };
+      if (old) Object.assign(old, next); else states.push(next);
+      for (const s of subs) s.ws.send(JSON.stringify({ id: s.id, type: 'event', event: { event_type: 'state_changed', data: { entity_id, new_state: next } } }));
     },
+    set(entity_id, state) { const old = states.find((s) => s.entity_id === entity_id); if (old) old.state = state; },
+    remove(entity_id) {
+      const i = states.findIndex((s) => s.entity_id === entity_id);
+      if (i >= 0) states.splice(i, 1);
+      for (const s of subs) s.ws.send(JSON.stringify({ id: s.id, type: 'event', event: { event_type: 'state_changed', data: { entity_id, new_state: null } } }));
+    },
+    mute(on = true) { muted = on; },
+    dropClients() { for (const ws of [...open]) ws.close(); },
     stop() { server.stop(true); },
   };
 }

@@ -3,12 +3,14 @@
 //   GET  /api/ha/entities[?refresh=1] {entities, areas, fetchedAt}: the trimmed list (cached; refresh re-reads)
 //   POST /api/ha/refresh              re-reads and answers as /entities
 //   POST /api/ha/test     {url, token?} tries a connection without saving (no token: the saved one)
+//   GET  /api/ha/live?house=<id>&entities=a.b,c.d,weather.*   Server-Sent Events: status, snapshot, state (src/ha/live.ts)
 //   POST /api/ha/settings {url, token?} saves ~/.config/home-studio/ha.json (0600; no token keeps the saved one)
 // Same-origin requests from localhost only. Read only towards Home Assistant (see src/ha/client.ts).
 
 import { HaConfigError, loadConfig, saveConfig, normalizeUrl, type HaConfig, type HaConfigOptions } from '../ha/config.ts';
 import { HaConnection, HaError } from '../ha/client.ts';
 import type { HaSnapshot } from '../ha/match.ts';
+import { createLiveHub, parseScope, type LiveEvent, type LiveOptions } from '../ha/live.ts';
 
 const LOCAL = /^(localhost|127\.0\.0\.1|\[::1\])(:\d+)?$/;
 const MAX_BODY = 16 * 1024;
@@ -45,12 +47,40 @@ async function readJson(req: Request): Promise<Record<string, unknown>> {
 /** Strips anything that could carry the token from an error before it goes to the browser. */
 const safe = (msg: string, token?: string) => (token && msg.includes(token) ? msg.split(token).join('***') : msg);
 
-export interface HaApiOptions extends HaConfigOptions { follow?: boolean; timeoutMs?: number }
+export interface HaApiOptions extends HaConfigOptions { follow?: boolean; timeoutMs?: number; live?: Partial<LiveOptions> }
+const MAX_LIVE_PAGES = 8;
 
 export function createHaApi(opts: HaApiOptions = {}) {
   let conn: HaConnection | null = null, connKey = '';
   let snapshot: HaSnapshot | null = null, lastError: { error: string; code: string } | null = null;
   let inflight: Promise<HaSnapshot> | null = null;
+
+  const hub = createLiveHub({ config: () => loadConfig(opts), timeoutMs: opts.timeoutMs, ...opts.live });
+
+  /** The live stream: one SSE response per page, scoped to the entities it names. */
+  function live(req: Request, url: URL, server?: { timeout(r: Request, s: number): void }): Response {
+    if (!loadConfig(opts)) return fail(503, NOT_CONFIGURED, 'not-configured');
+    let scope;
+    try { scope = parseScope(url.searchParams.get('entities')); } catch (e) { return fail(400, (e as Error).message, 'invalid'); }
+    if (hub.clients >= MAX_LIVE_PAGES) return fail(429, 'too many open live streams', 'busy');
+    const house = (url.searchParams.get('house') ?? '').slice(0, 80);
+    server?.timeout(req, 0);                                // an idle-looking stream must not be cut by the server
+    const enc = new TextEncoder();
+    let remove: (() => void) | null = null, beat: ReturnType<typeof setInterval> | null = null;
+    const end = () => { if (beat) clearInterval(beat); beat = null; remove?.(); remove = null; };
+    const stream = new ReadableStream<Uint8Array>({
+      start(ctl) {
+        const write = (text: string) => { try { ctl.enqueue(enc.encode(text)); } catch { end(); } };
+        write('retry: 3000\n\n');
+        const send = (e: LiveEvent) => write(`event: ${e.event}\ndata: ${JSON.stringify(e.data)}\n\n`);
+        remove = hub.add(scope, house, send);
+        beat = setInterval(() => write(': keep-alive\n\n'), 15_000);
+        req.signal.addEventListener('abort', () => { end(); try { ctl.close(); } catch { /* closed */ } });
+      },
+      cancel: end,
+    });
+    return new Response(stream, { headers: { 'content-type': 'text/event-stream', 'cache-control': 'no-store, no-transform', connection: 'keep-alive', 'x-accel-buffering': 'no' } });
+  }
 
   const keyOf = (c: HaConfig) => `${c.url}\n${c.token}`;
   const drop = () => { conn?.close(); conn = null; connKey = ''; snapshot = null; inflight = null; };
@@ -99,13 +129,14 @@ export function createHaApi(opts: HaApiOptions = {}) {
     return fail(500, 'Home Assistant request failed');
   }
 
-  async function handle(req: Request): Promise<Response> {
+  async function handle(req: Request, server?: { timeout(r: Request, s: number): void }): Promise<Response> {
     const refused = haOriginProblem(req);
     if (refused) return refused;
     const url = new URL(req.url);
     const rest = url.pathname.replace(/^\/api\/ha\/?/, '');
     try {
       if (rest === 'status' && req.method === 'GET') return json(status());
+      if (rest === 'live' && req.method === 'GET') return live(req, url, server);
       if (rest === 'entities' && req.method === 'GET') return json(await read(url.searchParams.get('refresh') === '1'));
       if (rest === 'refresh' && req.method === 'POST') return json(await read(true));
       if (rest === 'test' && req.method === 'POST') {
@@ -124,10 +155,11 @@ export function createHaApi(opts: HaApiOptions = {}) {
         const b = await readJson(req);
         saveConfig({ url: b.url, token: b.token }, opts);
         drop();
+        hub.reset();
         lastError = null;
         return json(status());
       }
-      return ['status', 'entities', 'refresh', 'test', 'settings'].includes(rest) ? fail(405, 'method not allowed') : fail(404, 'not found');
+      return ['status', 'entities', 'refresh', 'test', 'settings', 'live'].includes(rest) ? fail(405, 'method not allowed') : fail(404, 'not found');
     } catch (e) {
       let token: string | undefined;
       try { token = loadConfig(opts)?.token; } catch { /* invalid config: no token to hide */ }
@@ -135,5 +167,5 @@ export function createHaApi(opts: HaApiOptions = {}) {
     }
   }
 
-  return { handle, status, close: drop };
+  return { handle, status, close: () => { hub.close(); drop(); }, hub };
 }

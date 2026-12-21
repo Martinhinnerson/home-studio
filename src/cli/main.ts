@@ -9,8 +9,7 @@ import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { HouseDocument, loadHouse, problemText } from '../core/index.ts';
-import { build } from '../build.ts';
-import { writeGlb } from '../export/glb.ts';
+import { build, writeHouseGlb } from '../build.ts';
 import { stringify } from 'yaml';
 
 const USAGE = `usage:
@@ -87,7 +86,7 @@ async function main() {
     const t0 = performance.now();
     const r = await build(house, { readFile: fileReader(base), register });
     await mkdir(out, { recursive: true });
-    const glb = writeGlb(r.nodes, { generator: 'home-studio' });
+    const glb = writeHouseGlb(r);
     await writeFile(join(out, 'house.glb'), glb);
     await writeFile(join(out, 'twin.json'), JSON.stringify(r.twin, null, 1));
     await writeFile(join(out, 'building.json'), JSON.stringify(r.building, null, 1));

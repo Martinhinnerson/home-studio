@@ -54,8 +54,10 @@ task list's API.
 | `POST /api/ha/test` `{url, token}` | tries the connection without saving; no token: the saved one |
 | `POST /api/ha/settings` `{url, token}` | saves; no token keeps the saved one |
 
+| `GET /api/ha/live?house=<id>&entities=a.b,c.d,weather.*` | a Server-Sent Events stream of live states, see below |
+
 Errors are `{error, code}`: `not-configured` (503), `auth` (401, the token was refused), `connect` or `timeout`
-(502), `invalid` (400).
+(502), `invalid` (400), `busy` (429, more than 8 open streams).
 
 ## What each field lists
 
@@ -70,3 +72,30 @@ Errors are `{error, code}`: `not-configured` (503), `auth` (401, the token was r
 
 Entities in the area of the thing's room come first. An entity the house already uses elsewhere is marked
 with where (`ground.lamps[0].entity`).
+
+## Live states
+
+`GET /api/ha/live` streams the states of the entities a house binds (`houseEntities(raw)` in `src/app/ha-live.ts`,
+from `usedEntities`) plus `sun.sun` and `weather.*` (the card's sun and weather) to the browser.
+**Server-Sent Events** because the stream is one-way and read-only, EventSource-style framing reconnects and
+passes through the same-origin/localhost checks of an ordinary GET, and a WebSocket would add a second
+authentication path. `entities` is a comma list of ids; only `weather.*`, `person.*` and `sun.*` may be wildcards;
+at most 600 entries.
+
+| Event | `data` |
+|---|---|
+| `status` | `{status, at, reason?}`: `connected`, `resynced` (after a reconnect), `stale` (no heartbeat), `disconnected`, `auth-failed` |
+| `snapshot` | `{entities: [state], missing: [ids HA does not know], fetchedAt}`; sent first and again after each reconnect |
+| `state` | one HA-shaped state `{entity_id, state, attributes, last_changed, last_updated}`, or `{entity_id, removed: true}` |
+
+States pass through as HA reports them (`unknown`, `unavailable`). Attributes are cut to an allow-list per domain
+(`attributeAllowList` in `src/ha/live.ts`). Only requested entities are ever sent.
+
+One HA socket serves all open pages. It opens with the first page and closes with the last, and asks only for
+`get_states`, `subscribe_events` (`state_changed`) and `ping`. A ping goes out every 10 s: with no answer for 25 s
+the stream says `stale`, after 50 s it drops the socket and reconnects (1, 2, 5, 15 s steps) and says `resynced` with a fresh
+snapshot. A refused token says `auth-failed` once and is not retried until the settings are saved again.
+Changing house or bindings means closing the stream and opening another (`createHaLive().setScope`); the
+adapter clears the old states first. The browser adapter `src/app/ha-live.ts` implements `StateSource` of
+`src/viewer/contract.ts` (`live`, `stale` or `disconnected`; never simulated) and reads the stream with fetch.
+Limits: a page switch briefly reopens the HA socket; weather forecasts and entity registry rows are not streamed.

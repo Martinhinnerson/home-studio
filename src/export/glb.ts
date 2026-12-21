@@ -65,8 +65,9 @@ class BinWriter {
 interface Json { [k: string]: unknown }
 
 /** doubleSided (default true): every material drawn from both sides, as Blender exports them; the
- *  Home Assistant card's cut and see-through walls rely on it. */
-export function writeGlb(roots: SceneNode[], opts: { generator?: string; doubleSided?: boolean } = {}): Uint8Array {
+ *  Home Assistant card's cut and see-through walls rely on it. assetExtras goes to glTF `asset.extras`
+ *  (a house build puts its build {id, at} there, the same as twin.json's; see docs/viewer-contract.md). */
+export function writeGlb(roots: SceneNode[], opts: { generator?: string; doubleSided?: boolean; assetExtras?: Record<string, unknown> } = {}): Uint8Array {
   const nodes: Json[] = [], meshes: Json[] = [], materials: Json[] = [], accessors: Json[] = [], bufferViews: Json[] = [];
   const matIndex = new Map<Material, number>();
   const bin = new BinWriter();
@@ -177,7 +178,7 @@ export function writeGlb(roots: SceneNode[], opts: { generator?: string; doubleS
 
   const rootIdx = roots.map(node);
   const gltf: Json = {
-    asset: { version: '2.0', generator: opts.generator ?? 'home-studio' },
+    asset: { version: '2.0', generator: opts.generator ?? 'home-studio', ...(cleanExtras(opts.assetExtras) ? { extras: cleanExtras(opts.assetExtras) } : {}) },
     scene: 0,
     scenes: [rootIdx.length ? { nodes: rootIdx } : {}],   // the validator refuses empty arrays
   };

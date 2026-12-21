@@ -6,7 +6,7 @@ import type { HaArea, HaEntity, HaSnapshot } from './match.ts';
 
 /** The only messages this client ever sends. */
 export const READ_ONLY = new Set(['auth', 'get_states', 'config/area_registry/list', 'config/device_registry/list',
-  'config/entity_registry/list', 'subscribe_events']);
+  'config/entity_registry/list', 'subscribe_events', 'ping']);
 
 export class HaError extends Error {
   constructor(message: string, readonly code: 'auth' | 'connect' | 'timeout' | 'protocol') { super(message); }
@@ -50,7 +50,8 @@ export function trimEntities(states: any[], areas: any[], devices: any[], regist
   return { entities, areas: areaList, fetchedAt: new Date().toISOString() };
 }
 
-export interface FetchOptions { timeoutMs?: number; follow?: boolean; onState?: (id: string, state: any | null) => void; onClose?: () => void }
+export interface FetchOptions { timeoutMs?: number; follow?: boolean; onState?: (id: string, state: any | null) => void; onClose?: () => void;
+  /** Called for every message from HA (any message counts as a sign of life). */ onActivity?: () => void }
 
 /** A connection to one instance. `fetch()` reads everything; with `follow` the socket stays open and
  *  `onState` gets each state change. */
@@ -106,6 +107,7 @@ export class HaConnection {
       ws.onmessage = (ev) => {
         let m: any;
         try { m = JSON.parse(String(ev.data)); } catch { return; }
+        o.onActivity?.();
         if (m.type === 'auth_required') { this.send({ type: 'auth', access_token: this.token }); return; }
         if (m.type === 'auth_invalid') { done(new HaError('Home Assistant refused the token (auth_invalid): check the long-lived access token', 'auth')); return; }
         if (m.type === 'auth_ok') { this.haVersion = String(m.ha_version ?? ''); done(); return; }
@@ -122,6 +124,23 @@ export class HaConnection {
         }
       };
     });
+  }
+
+  /** Only the states, optionally with the state_changed subscription: what the live stream needs. */
+  async states(o: FetchOptions = {}): Promise<any[]> {
+    if (!this.open) await this.connect(o);
+    const states = await this.call('get_states');
+    if (o.follow && !this.subscription) {
+      this.subscription = this.next;
+      try { await this.call('subscribe_events', { event_type: 'state_changed' }); } catch (e) { this.subscription = 0; throw e; }
+    }
+    return states ?? [];
+  }
+
+  /** A heartbeat: HA answers with a pong (any answer counts as activity). Never throws. */
+  ping(): void {
+    if (!this.open) return;
+    try { this.send({ id: this.next++, type: 'ping' }); } catch { /* closed */ }
   }
 
   /** Reads states and registries (connecting first when needed). */

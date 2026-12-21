@@ -1,0 +1,292 @@
+// CONTRACT: HouseViewer v1, the interface between the house renderer and its two hosts (the Home
+// Assistant card in ha-house3d and Home Studio's Render view). Types plus checkPair(), which tells
+// whether a house.glb and a twin.json belong together. No three.js and no DOM types here: hosts and
+// tests import this file anywhere. See docs/viewer-contract.md for the rules.
+
+/** The contract's major version. A host refuses a viewer whose apiVersion differs. */
+export const VIEWER_API = 1 as const;
+
+// ------------------------------------------------------------------------------------------------
+// the model
+
+/** What `build` looks like in twin.json and in house.glb's `asset.extras.build`. */
+export interface BuildStamp { id: string; at?: string }
+
+/** The model to show: house.glb by URL; the twin by URL or already loaded. */
+export interface ModelSource {
+  glbUrl: string;
+  twinUrl?: string;
+  twin?: Twin;
+  /** The build id the host expects (Studio: the draft it built). Absent: the pair only has to agree. */
+  buildId?: string;
+}
+
+/** twin.json, as far as the contract reads it (the renderer reads the rest). */
+export interface Twin {
+  name?: string;
+  build?: BuildStamp;
+  floors: Record<string, unknown>;
+  elements?: { id: string }[];
+  example?: boolean;
+  [key: string]: unknown;
+}
+
+// ------------------------------------------------------------------------------------------------
+// states: Home Assistant's state object shape
+
+export interface EntityState {
+  entity_id: string;
+  state: string;
+  attributes: Record<string, unknown>;
+  last_changed: string;           // ISO time
+  last_updated?: string;
+}
+
+export type StateMap = Readonly<Record<string, EntityState>>;
+
+/** offline: no states at all (plain model). simulated: made-up states, never HA. live: HA, current.
+ *  stale: HA, but no update within the source's limit. disconnected: HA lost; the last states are kept
+ *  and shown as such, actions stop. A source never switches from live to simulated by itself. */
+export type SourceStatus = 'offline' | 'simulated' | 'live' | 'stale' | 'disconnected';
+
+export interface StateEvent {
+  /** Entities that changed (whole new state objects). Empty when only the status changed. */
+  changed: StateMap;
+  /** Entities that disappeared. */
+  removed: string[];
+  status: SourceStatus;
+}
+
+/** Areas, entity and device registry rows the renderer reads (a room's area temperature sensor,
+ *  a battery's device). Same shapes as hass.areas / hass.entities / hass.devices. */
+export interface Registry {
+  areas?: Record<string, { area_id: string; name?: string; temperature_entity_id?: string | null; humidity_entity_id?: string | null }>;
+  entities?: Record<string, { entity_id: string; area_id?: string | null; device_id?: string | null }>;
+  devices?: Record<string, { id: string; area_id?: string | null; name?: string | null }>;
+}
+
+export interface StateSource {
+  readonly status: SourceStatus;
+  /** Every state now (a copy or a frozen map; the viewer never writes to it). */
+  snapshot(): StateMap;
+  /** cb runs on every change and every status change; the returned function unsubscribes. */
+  subscribe(cb: (e: StateEvent) => void): () => void;
+  registry?(): Registry;
+}
+
+// ------------------------------------------------------------------------------------------------
+// actions
+
+/** One kind of call the host allows: a service in a domain, for these entities (absent: any entity
+ *  the house binds). The viewer offers only what is listed: a tap on a lamp toggles it only if
+ *  {domain: 'light', service: 'toggle'} is allowed for it. */
+export interface ActionSpec { domain: string; service: string; entities?: string[] }
+
+export interface Action { domain: string; service: string; data: { entity_id: string; [k: string]: unknown } }
+
+/** done: the host made the call. denied: not allowed (not listed, view-only, controls off, disconnected).
+ *  timeout: sent, no answer in time; never retried by the viewer or the host. */
+export type ActionResult = 'done' | 'denied' | 'timeout';
+
+export interface ActionAdapter {
+  readonly allowed: readonly ActionSpec[];
+  perform(action: Action): Promise<ActionResult>;
+}
+
+/** Does `allowed` admit this action? (A host's perform() still has the last word.) */
+export function actionAllowed(allowed: readonly ActionSpec[], a: Pick<Action, 'domain' | 'service' | 'data'>): boolean {
+  return allowed.some((s) => s.domain === a.domain && s.service === a.service && (!s.entities || s.entities.includes(a.data.entity_id)));
+}
+
+// ------------------------------------------------------------------------------------------------
+// the house register (HA: websocket house3d/get, /set, /subscribe; stand-alone: serve_house.py's api)
+
+/** Per-element data people entered in the viewer: sizes (mm), properties, links, notes, zones. */
+export interface RegisterData { zones: unknown[]; items: Record<string, Record<string, unknown>> }
+
+/** Read always; `set` only where the host lets people write (HA: an administrator). Without `set` the
+ *  register is read-only. Studio bakes the register into the build instead and may leave it out. */
+export interface RegisterAdapter {
+  get(): RegisterData;
+  subscribe(cb: () => void): () => void;
+  set?(elementId: string, item: Record<string, unknown> | null): Promise<ActionResult>;
+}
+
+// ------------------------------------------------------------------------------------------------
+// host requests: things only the host can do (HA's dialogs and navigation, Studio's inspector)
+
+export type HostRequest =
+  | { type: 'more-info'; entityId: string }        // HA: hass-more-info; Studio: its entity panel
+  | { type: 'navigate'; path: string }             // HA: pushState + location-changed; Studio: ignore or open
+  | { type: 'element'; elementId: string };        // a door, window or floor was opened (info panel)
+
+// ------------------------------------------------------------------------------------------------
+// camera, events, errors
+
+/** Metres, house coordinates (x east, y north, z up), like the house file. */
+export interface CameraState {
+  floor: string;                   // a twin floor key, 'outdoor' or 'all'
+  target: [number, number, number];
+  distance: number;
+  azimuth: number;                 // degrees clockwise from north, where the camera looks from
+  polar: number;                   // degrees from straight down (0) to level (90)
+  mode?: 'perspective' | 'plan';
+}
+
+export type ViewerErrorCode =
+  | 'load'          // house.glb or twin.json could not be fetched or parsed
+  | 'pair'          // checkPair refused them
+  | 'webgl'         // no WebGL
+  | 'api'           // a host asked for another VIEWER_API
+  | 'disposed'      // used after dispose()
+  | 'internal';
+
+export class ViewerError extends Error {
+  constructor(readonly code: ViewerErrorCode, message: string) { super(message); this.name = 'ViewerError'; }
+}
+
+export interface ViewerEvents {
+  ready: { buildId: string | null; floors: string[] };
+  select: { entityId: string | null; elementId: string | null; floor: string | null };
+  camera: CameraState;
+  request: HostRequest;
+  error: { code: ViewerErrorCode; message: string };
+}
+
+// ------------------------------------------------------------------------------------------------
+// mount and the viewer
+
+/** Renderer features a host may turn off (all default on, as the card's config does). Dashboard UI
+ *  (tabs, room sheet, alarm, kiosk, editor) is never a viewer feature: it lives in the host. */
+export interface ViewerFeatures {
+  weather?: boolean; sky?: boolean; seasons?: boolean; surroundings?: boolean; traffic?: boolean;
+  shadows?: boolean; ao?: boolean; cutaway?: boolean; labels?: boolean; power?: boolean; temperatures?: boolean;
+  /** Opt-in decorations (the twin shows only what is real unless the owner asks). */
+  decorations?: { advent_stars?: boolean; advent_candles?: boolean; wreath?: boolean; eave_lights?: boolean | string };
+}
+
+export interface MountOptions {
+  model: ModelSource;
+  states?: StateSource;            // absent: 'offline'
+  actions?: ActionAdapter;         // absent: no actions at all, every tap only selects
+  register?: RegisterAdapter;      // absent: only the model's own data
+  camera?: Partial<CameraState>;
+  features?: ViewerFeatures;
+  quality?: 'auto' | 'low' | 'high';
+  /** Where and when: HA's config.latitude/longitude/time_zone; Studio: the house file's site. */
+  place?: { latitude?: number; longitude?: number; timeZone?: string };
+  /** BCP 47 language for the viewer's few words (labels); default the document's. */
+  language?: string;
+  /** A clock for simulated time (replay, the simulation's slider); default real time. */
+  now?: () => Date;
+  /** Strict pair check: a model without build ids is refused (Studio). The card is lenient. */
+  strict?: boolean;
+}
+
+export interface HouseViewer {
+  readonly apiVersion: typeof VIEWER_API;
+  /** Resolves when the model is shown; rejects with a ViewerError ('load', 'pair', 'webgl'). */
+  readonly ready: Promise<void>;
+  getCamera(): CameraState;
+  setCamera(c: Partial<CameraState>, opts?: { animate?: boolean }): void;
+  setFloor(floor: string): void;
+  /** Swap the state source (house switch, Simulated <-> Live): the old one is unsubscribed first. */
+  setStates(src: StateSource | null): void;
+  setActions(a: ActionAdapter | null): void;
+  on<K extends keyof ViewerEvents>(type: K, cb: (e: ViewerEvents[K]) => void): () => void;
+  /** Ask for a frame (after the host changed something the viewer cannot see). */
+  invalidate(): void;
+  /** Releases GPU resources, observers, timers and subscriptions; removes the canvas. Idempotent. */
+  dispose(): void;
+}
+
+/** What the viewer module exports. */
+export interface ViewerModule {
+  readonly apiVersion: typeof VIEWER_API;
+  readonly version: string;        // the package's semver, e.g. "1.0.0"
+  mount(el: HTMLElementLike, opts: MountOptions): HouseViewer;
+}
+
+/** The element the viewer draws into (an HTMLElement; kept structural so this file needs no DOM lib). */
+export interface HTMLElementLike { appendChild(child: unknown): unknown; clientWidth: number; clientHeight: number }
+
+// ------------------------------------------------------------------------------------------------
+// the pair check
+
+/** house.glb's JSON chunk, as far as the check reads it (three's gltf.parser.json is one). */
+export interface GlbJson {
+  asset?: { version?: string; generator?: string; extras?: { build?: Partial<BuildStamp> } & Record<string, unknown> };
+  scene?: number;
+  scenes?: { nodes?: number[] }[];
+  nodes?: { name?: string; extras?: Record<string, unknown>; children?: number[] }[];
+}
+
+export type PairStatus = 'match' | 'legacy';
+
+export interface PairCheck {
+  ok: boolean;
+  /** match: both carry the same build id. legacy: neither or only the twin has one (older builds). */
+  status?: PairStatus;
+  buildId: string | null;
+  error?: string;                  // a sentence for people, when !ok
+  warnings: string[];
+}
+
+const short = (s: string | undefined | null) => (s ? `"${s}"` : 'none');
+
+/** Do this house.glb and twin.json belong together? The build ids decide when both have one; the
+ *  floors (every twin floor has a floor root in the model and back) and the elements (every
+ *  element the model names is in the twin) are checked always, so an old pair from two houses fails too. */
+export function checkPair(glb: GlbJson, twin: Twin, opts: { expect?: string; strict?: boolean } = {}): PairCheck {
+  const warnings: string[] = [];
+  const fail = (error: string): PairCheck => ({ ok: false, buildId: null, error, warnings });
+  if (!twin || typeof twin !== 'object' || !twin.floors || typeof twin.floors !== 'object') return fail('twin.json has no floors: it is not a house twin.');
+  if (!glb || !Array.isArray(glb.nodes)) return fail('house.glb has no nodes: it is not a house model.');
+
+  const g = glb.asset?.extras?.build, gid = typeof g?.id === 'string' ? g.id : null;
+  const t = twin.build, tid = typeof t?.id === 'string' ? t.id : null;
+  let status: PairStatus = 'match';
+  if (gid && tid) {
+    if (gid !== tid) return fail(`house.glb (build ${short(gid)}) and twin.json (build ${short(tid)}) come from different builds; publish them together.`);
+    if (g?.at && t?.at && g.at !== t.at) warnings.push(`Same house, built at different times (model ${g.at}, twin ${t.at}).`);
+  } else if (gid && !tid) {
+    return fail(`house.glb has build ${short(gid)} but twin.json has none; publish them together.`);
+  } else {
+    if (opts.strict) return fail(`house.glb carries no build id (built before ids were written); rebuild it.`);
+    status = 'legacy';
+    warnings.push('house.glb carries no build id; the pair is only checked by its floors and elements.');
+  }
+  const id = gid ?? tid;
+  if (opts.expect && id !== opts.expect) return fail(`Expected build ${short(opts.expect)} but the model is ${short(id)}: it is stale.`);
+
+  // floors: the roots of the scene with extras.floor
+  const sc = glb.scenes?.[glb.scene ?? 0];
+  const roots = (sc?.nodes ?? []).map((i) => glb.nodes![i]).filter(Boolean);
+  const glbFloors = new Set(roots.map((n) => n.extras?.floor).filter((f): f is string => typeof f === 'string'));
+  const twinFloors = new Set(Object.keys(twin.floors));
+  const onlyTwin = [...twinFloors].filter((f) => !glbFloors.has(f)), onlyGlb = [...glbFloors].filter((f) => !twinFloors.has(f));
+  if (onlyTwin.length || onlyGlb.length) {
+    return fail(`house.glb and twin.json describe different floors (model: ${[...glbFloors].join(', ') || 'none'}; twin: ${[...twinFloors].join(', ') || 'none'}).`);
+  }
+  // elements the model names must be in the twin
+  if (Array.isArray(twin.elements)) {
+    const known = new Set(twin.elements.map((e) => e.id));
+    const missing = new Set<string>();
+    for (const n of glb.nodes) { const e = n.extras?.element; if (typeof e === 'string' && !known.has(e)) missing.add(e); }
+    if (missing.size) {
+      const list = [...missing].slice(0, 3).join(', ') + (missing.size > 3 ? ` and ${missing.size - 3} more` : '');
+      return fail(`house.glb has doors or windows twin.json does not know (${list}); they are not a pair.`);
+    }
+  }
+  return { ok: true, status, buildId: id, warnings };
+}
+
+/** The JSON chunk of a .glb (no three.js). Throws on anything that is not a glTF binary. */
+export function glbJson(bytes: Uint8Array): GlbJson {
+  if (bytes.byteLength < 20) throw new ViewerError('load', 'house.glb is too short to be a glTF binary.');
+  const dv = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+  if (dv.getUint32(0, true) !== 0x46546c67) throw new ViewerError('load', 'house.glb is not a glTF binary (no "glTF" magic).');
+  const len = dv.getUint32(12, true);
+  if (dv.getUint32(16, true) !== 0x4e4f534a || 20 + len > bytes.byteLength) throw new ViewerError('load', 'house.glb has no JSON chunk.');
+  return JSON.parse(new TextDecoder().decode(bytes.subarray(20, 20 + len))) as GlbJson;
+}
