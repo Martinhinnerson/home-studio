@@ -52,6 +52,25 @@ export class PaintTool extends Tool {
   material = '#c8d6e5';
   /** Paint whole wall faces (the wall line through every room), as Alt-click does. */
   wholeLine = false;
+  private sampling = false;
+  private sampleButton: HTMLButtonElement | null = null;
+
+  private setSampling(active: boolean): void {
+    this.sampling = active;
+    this.sampleButton?.setAttribute('aria-pressed', String(active));
+    this.vp.el.style.cursor = active ? 'crosshair' : '';
+    if (active) {
+      this.ov.set('paint-face', null);
+      this.ov.tag('paint-face', null);
+      this.ed.toast('Click a wall, floor or object to sample its material.');
+    }
+  }
+
+  key(e: KeyboardEvent): boolean {
+    if (e.key !== 'Escape' || !this.sampling) return false;
+    this.setSampling(false);
+    return true;
+  }
   private graph: { house: House; fi: number; g: WallGraph } | null = null;
   private recentColours = loadRecentColours();
   onPick: ((m: string) => void) | null = null;
@@ -59,6 +78,7 @@ export class PaintTool extends Tool {
   options(el: HTMLElement): void {
     el.innerHTML = `<h3>Paint</h3>
       <p>Choose a colour, then click a wall face, floor or item. A wall face is painted up to wall junctions and opening edges; Alt-click paints the whole wall line. Shift-click samples.</p>
+      <button type="button" id="paint-sample" aria-pressed="false">Sample material</button>
       <label class="check"><input type="checkbox" id="paint-whole"> Whole wall line</label>
       <div class="palettes"><fieldset class="paint-recent"><legend>Recent</legend><div></div></fieldset></div>
       <label for="paint-mat">Material or hex colour</label>
@@ -66,6 +86,10 @@ export class PaintTool extends Tool {
       <input type="color" id="paint-color" title="Custom colour"></div>`;
     const m = el.querySelector<HTMLInputElement>('#paint-mat')!, c = el.querySelector<HTMLInputElement>('#paint-color')!;
     const whole = el.querySelector<HTMLInputElement>('#paint-whole')!;
+    const sample = el.querySelector<HTMLButtonElement>('#paint-sample')!;
+    this.sampleButton = sample;
+    sample.setAttribute('aria-pressed', String(this.sampling));
+    sample.onclick = () => this.setSampling(!this.sampling);
     whole.checked = this.wholeLine;
     whole.onchange = () => { this.wholeLine = whole.checked; };
     const buttons = new Map<string, HTMLButtonElement>();
@@ -173,6 +197,7 @@ export class PaintTool extends Tool {
   }
 
   hover(ev: PointerEvent): void {
+    if (this.sampling) return;
     const h = this.faceAt(ev);
     const seg = h && this.segment(h, ev.altKey || this.wholeLine);
     if (!h || !seg) { this.ov.set('paint-face', null); this.ov.tag('paint-face', null); return; }
@@ -192,7 +217,7 @@ export class PaintTool extends Tool {
   private paintFace(h: FaceHit, ev: PointerEvent): void {
     const doc = this.ed.doc!;
     const raw = doc.get(doc.pathOf(h.wall.src)) as any;
-    if (ev.shiftKey) return this.take(materialAt(raw?.finish?.[h.side], h.t) ?? raw?.material ?? 'wall');
+    if (this.sampling || ev.shiftKey) return this.take(materialAt(raw?.finish?.[h.side], h.t) ?? raw?.material ?? 'wall');
     const whole = ev.altKey || this.wholeLine;
     const changes = this.commit([{ op: 'wall.paint', wall: h.wall.src, side: h.side, material: this.material, ...(whole ? {} : { at: h.t }) }]);
     if (!changes) return;
@@ -217,7 +242,7 @@ export class PaintTool extends Tool {
       sel = hit ? this.ed.selectionFrom(hit.extras) : null;
     }
     if (!sel) return;
-    const sample = ev.shiftKey || ev.altKey;
+    const sample = this.sampling || ev.shiftKey || ev.altKey;
     if (sel.kind === 'room' && sel.src) {
       if (sample) return this.take(String((doc.get(sel.path) as any)?.floor ?? 'wood_floor'));
       if (this.ed.edit((d) => setRoomFloor(d, sel.src!, this.material))) this.rememberColour(this.material);
@@ -227,7 +252,12 @@ export class PaintTool extends Tool {
     }
   }
 
-  deactivate(): void { this.graph = null; super.deactivate(); }
+  deactivate(): void {
+    this.setSampling(false);
+    this.sampleButton = null;
+    this.graph = null;
+    super.deactivate();
+  }
 
   private rememberColour(material: string): void {
     const hex = swatchColor(this.ed, material).toLowerCase();
@@ -238,7 +268,11 @@ export class PaintTool extends Tool {
   }
 
   private take(m: string): void {
-    if (!m) return;
+    if (!m) {
+      if (this.sampling) this.ed.toast('This object has no explicit material to sample.');
+      return;
+    }
+    if (this.sampling) this.setSampling(false);
     this.material = m;
     this.rememberColour(m);
     this.onPick?.(m);

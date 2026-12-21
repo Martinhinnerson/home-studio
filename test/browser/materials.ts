@@ -85,6 +85,23 @@ try {
   });
 
   await page.goto(server.url + '?example=workshop&view=plan&tool=paint');
+  await page.waitForFunction(() => (window as any).studio.ed.ready);
+  const originalYaml = await page.evaluate(() => (window as any).studio.ed.doc.toString());
+  const sample = page.getByRole('button', { name: 'Sample material' });
+  await sample.click();
+  assert.equal(await sample.getAttribute('aria-pressed'), 'true');
+  await page.keyboard.press('Escape');
+  assert.equal(await sample.getAttribute('aria-pressed'), 'false');
+  await sample.click();
+  const floor = await page.evaluate(() => {
+    const { vp } = (window as any).studio, r = vp.el.getBoundingClientRect();
+    const [x, y] = vp.toScreen([1, 1, vp.floorZ()]);
+    return { x: x + r.left, y: y + r.top };
+  });
+  await page.mouse.click(floor.x, floor.y);
+  assert.equal(await sample.getAttribute('aria-pressed'), 'false');
+  assert.equal(await page.locator('#paint-mat').inputValue(), 'wood_floor');
+  assert.equal(await page.evaluate(() => (window as any).studio.ed.doc.toString()), originalYaml);
   const hex = page.locator('#paint-mat');
   await hex.fill('#nope');
   await hex.press('Enter');
