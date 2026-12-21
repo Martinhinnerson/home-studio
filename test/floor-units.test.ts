@@ -125,3 +125,43 @@ describe('a wall\'s finish is the wall\'s', () => {
     expect(Math.min(...zs)).toBeCloseTo(-0.82, 6);                   // down to the garden (grade -0.8) and 2 cm into it
   });
 });
+
+describe('painted wall T-junctions (#67)', () => {
+  for (const horizontal of [false, true]) for (const high of [false, true]) {
+    test(`recess only a buried ${horizontal ? 'horizontal' : 'vertical'} ${high ? 'end' : 'start'}`, () => {
+      const point = (a: number, b: number) => horizontal ? [a, b] : [b, a];
+      const joint = high ? 4 : 0;
+      const walls = [
+        { from: point(0, 2), to: point(4, 2) },
+        { from: point(joint, 0), to: point(joint, 4) },
+      ];
+      const { house } = loadHouse(JSON.stringify({ house: 'T', floors: [{ id: 'g', z: 0, walls }] }));
+      const f = house.floors[0], axis = horizontal ? 0 : 1;
+      const branch = f.walls[0], key = '#1267ab';
+      branch.material = key;
+      const original: Wall["rect"] = [...branch.rect];
+      const extent = () => {
+        const parts = buildFloor(f, house, new Materials(house.materials), floorOptions(house, 0)).objects;
+        return parts.flatMap(n => {
+          const g = [...(n.mesh?.groups.values() ?? [])].find(g => g.material.key === key);
+          if (!g) return [];
+          const us = g.pos.filter((_, i) => i % 3 === axis);
+          return [[Math.min(...us), Math.max(...us)]];
+        });
+      };
+      const ends = extent();
+      expect(ends).toHaveLength(2); // cut and upper solids
+      for (const [lo, hi] of ends) {
+        expect(lo).toBeCloseTo(original[axis] + (high ? 0 : .001), 6);
+        expect(hi).toBeCloseTo(original[axis + 2] - (high ? .001 : 0), 6);
+      }
+      expect(branch.rect).toEqual(original);
+      // A doorway at the junction exposes the end. Leave it at full length.
+      f.walls[1].ops.push({ kind: 'open', a: 1, b: 3 });
+      for (const [lo, hi] of extent()) {
+        expect(lo).toBeCloseTo(original[axis], 6);
+        expect(hi).toBeCloseTo(original[axis + 2], 6);
+      }
+    });
+  }
+});

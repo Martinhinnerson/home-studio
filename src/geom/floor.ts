@@ -406,6 +406,19 @@ class FloorBuilder {
     try { this.straight(w); } finally { this.cuts = { u: [], z: [] }; }
   }
 
+  // At a T the branch can extend exactly through the trunk. Its end then competes
+  // with the painted face for depth. Recess only the hidden end of the solid,
+  // leaving the wall record, finish coordinates, trims and openings untouched.
+  private buriedEnd(w: W, high: boolean): boolean {
+    if (!this.walls.includes(w)) return false; // diagonal in its local frame
+    const u = w.horiz ? 0 : 1, v = 1 - u;
+    const end = w.rect[u + (high ? 2 : 0)], a = w.rect[v], b = w.rect[v + 2];
+    return this.walls.some(t => t.angle == null && t.horiz !== w.horiz &&
+      Math.abs(t.rect[u + (high ? 2 : 0)] - end) < 1e-6 &&
+      t.rect[v] < a - 1e-6 && t.rect[v + 2] > b + 1e-6 &&
+      !t.ops.some(op => op.a < b && op.b > a));
+  }
+
   straight(w: W): void {
     const [x0, y0, x1, y1] = w.rect;
     const horiz = w.horiz, m = this.M.get(w.material || 'wall');
@@ -422,11 +435,13 @@ class FloorBuilder {
     const facade = !!this.s.facade && w.outer;
     if (facade && !this.WO) this.WO = new Part('Walls outside');
     const low = facade ? this.WO! : this.W;
+    const start = this.buriedEnd(w, false) ? lo + 0.001 : lo;
+    const stop = this.buriedEnd(w, true) ? hi - 0.001 : hi;
     const solid = (a: number, b: number, z0: number, z1: number) => {
       z1 = Math.min(z1, H);
       if (b - a < 1e-4 || z1 - z0 < 1e-4) return;
       const top = z1 >= H - 1e-6 ? this.m_cap : null;
-      this.piece(low, horiz, a, b, horiz ? y0 : x0, horiz ? y1 : x1, z0, z1, m, top);
+      this.piece(low, horiz, Math.max(a, start), Math.min(b, stop), horiz ? y0 : x0, horiz ? y1 : x1, z0, z1, m, top);
     };
     let TOP = facade ? Math.max(this.o.skinTop ?? this.FULL, this.FULL) : this.FULL;
     if (facade && w.top != null) TOP = Math.max(this.FULL, Number(w.top));   // its own top (a bay with a lower roof)
@@ -464,7 +479,7 @@ class FloorBuilder {
     }
     const upper = (a: number, b: number, z0: number, z1 = TOP) => {
       if (b - a < 1e-4 || z1 - z0 < 1e-3) return;
-      this.piece(ub, horiz, a, b, horiz ? y0 : x0, horiz ? y1 : x1, z0, z1, m, null, Math.abs(z0 - H) < 1e-6);
+      this.piece(ub, horiz, Math.max(a, start), Math.min(b, stop), horiz ? y0 : x0, horiz ? y1 : x1, z0, z1, m, null, Math.abs(z0 - H) < 1e-6);
     };
     cur = lo;
     for (const op of this.ops(w, true)) {
