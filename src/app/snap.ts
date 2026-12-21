@@ -1,6 +1,9 @@
 // Snapping and plan geometry for the editor's tools. Pure functions on house coordinates (metres,
 // x east, y north), tested in test/app-snap.test.ts.
 
+import { analyzeWalls } from '../geom/wall-graph.ts';
+import type { Wall } from '../core/spec.ts';
+
 export type P = [number, number];
 
 export interface WallLine {
@@ -162,4 +165,208 @@ export function faceSide(p: P, w: { from: P; to: P }): 'n' | 's' | 'e' | 'w' | '
   if (Math.abs(dy) < 1e-6) return p[1] >= w.from[1] ? 'n' : 's';
   if (Math.abs(dx) < 1e-6) return p[0] >= w.from[0] ? 'e' : 'w';
   return project(p, w).d >= 0 ? 'left' : 'right';
+}
+
+// ---- candidate ranking (G03) ------------------------------------------------------------------
+// Pure. `snapCandidates` lists every magnet near a point, best first, so a tool can show the same
+// candidate in its preview and commit it. Nothing here touches the house; build a SnapContext once
+// per floor and reuse it while the pointer moves.
+
+export type SnapKind =
+  | 'endpoint' | 'intersection' | 'midpoint' | 'centre' | 'perpendicular' | 'on-wall-face' | 'extension' | 'grid';
+
+/** Rank order, best first. A candidate of an earlier kind beats a later kind that is nearer;
+ *  within one kind the nearer wins. The grid is the fallback. */
+export const SNAP_KIND_ORDER: readonly SnapKind[] =
+  ['endpoint', 'intersection', 'midpoint', 'centre', 'perpendicular', 'on-wall-face', 'extension', 'grid'];
+
+export interface SnapCandidate {
+  /** the thing snapped to: a wall `src`, a room or item id, "a|b" for the two walls of an intersection, "grid" for the grid */
+  target: string;
+  kind: SnapKind;
+  /** metres from the query point to `point` */
+  distance: number;
+  point: P;
+  /** which part of the target: 'from' | 'to' | 'left' | 'right' | 'corner0'… | 'side0'… ; makes a candidate unique */
+  detail?: string;
+}
+
+export interface SnapRoom { id: string; points: P[] }
+/** An item footprint: centre, size [width (x before rotation), depth] and rotation in degrees counter-clockwise. */
+export interface SnapItem { id: string; at: P; size: [number, number]; rot?: number }
+
+export interface SnapContext {
+  walls: WallLine[];
+  /** where two walls' centre lines cross or meet (T foot); built from `walls` */
+  intersections: { target: string; point: P }[];
+  rooms: SnapRoom[];
+  items: SnapItem[];
+  grid: { step: number; origin: P };
+}
+
+export interface SnapOptions {
+  /** reach in metres (convert the screen tolerance first). The grid is not limited by it. */
+  tolerance: number;
+  /** classes to use; default all */
+  enabled?: Partial<Record<SnapKind, boolean>>;
+  /** the last point of the draft, for perpendicular */
+  anchor?: P;
+  /** target ids to leave out (the wall or item being dragged) */
+  exclude?: readonly string[];
+  /** the candidate chosen last time (pass the previous best back in) */
+  previous?: Pick<SnapCandidate, 'target' | 'kind' | 'detail'> | null;
+  /** metres: it wins a near tie and stays valid this far past the tolerance. Default tolerance / 4. */
+  hysteresis?: number;
+}
+
+const MIN_LEN = 1e-4;
+const EPS = 1e-6;
+const clean = (v: number): number => Math.round(v * 1e9) / 1e9 + 0;
+const pt = (x: number, y: number): P => [clean(x), clean(y)];
+export const snapKey = (c: Pick<SnapCandidate, 'target' | 'kind' | 'detail'>): string => `${c.kind}\u0000${c.target}\u0000${c.detail ?? ''}`;
+
+/** Wall lines for a floor's normalized walls (through analyzeWalls); zero-length walls are left out. */
+export function wallLinesFromWalls(walls: readonly Wall[]): WallLine[] {
+  const g = analyzeWalls(walls);
+  return g.segments.filter((s) => s.length > MIN_LEN).map((s) => ({
+    src: walls[s.index].src, index: s.index, from: [s.a[0], s.a[1]] as P, to: [s.b[0], s.b[1]] as P, thickness: s.thickness, outer: s.outer,
+  }));
+}
+
+/** Where the centre lines of two walls meet, ends included (a T foot or a crossing); null when parallel or apart.
+ *  A point that is the end of both walls (an L corner) is left to the endpoint class. */
+function meet(a: WallLine, b: WallLine): P | null {
+  const rx = a.to[0] - a.from[0], ry = a.to[1] - a.from[1], sx = b.to[0] - b.from[0], sy = b.to[1] - b.from[1];
+  const den = rx * sy - ry * sx;
+  const la = Math.hypot(rx, ry), lb = Math.hypot(sx, sy);
+  if (Math.abs(den) < 1e-9 * la * lb) return null;
+  const qx = b.from[0] - a.from[0], qy = b.from[1] - a.from[1];
+  const t = (qx * sy - qy * sx) / den, u = (qx * ry - qy * rx) / den;
+  const ea = EPS / la, eb = EPS / lb;
+  if (t < -ea || t > 1 + ea || u < -eb || u > 1 + eb) return null;
+  if ((t < ea || t > 1 - ea) && (u < eb || u > 1 - eb)) return null;
+  return pt(a.from[0] + rx * t, a.from[1] + ry * t);
+}
+
+export function buildSnapContext(input: {
+  walls?: readonly WallLine[]; rooms?: readonly SnapRoom[]; items?: readonly SnapItem[]; grid?: number; gridOrigin?: P;
+}): SnapContext {
+  const walls = (input.walls ?? []).filter((w) => dist(w.from, w.to) > MIN_LEN);
+  const intersections: SnapContext['intersections'] = [];
+  for (let i = 0; i < walls.length; i++) for (let j = i + 1; j < walls.length; j++) {
+    const p = meet(walls[i], walls[j]);
+    if (p) intersections.push({ target: [walls[i].src, walls[j].src].sort().join('|'), point: p });
+  }
+  return {
+    walls, intersections, rooms: [...(input.rooms ?? [])], items: [...(input.items ?? [])],
+    grid: { step: input.grid ?? 0, origin: input.gridOrigin ?? [0, 0] },
+  };
+}
+
+/** The grid node nearest p, on a grid of `step` whose lines pass through `origin`. Exact halves go up. */
+export function nearestGridNode(p: P, step: number, origin: P = [0, 0]): P {
+  const q = (v: number, o: number) => Math.floor((v - o) / step + 0.5 + 1e-9) * step + o;
+  return pt(q(p[0], origin[0]), q(p[1], origin[1]));
+}
+
+/** An item's four corners (counter-clockwise from the back-left: -w,-d  +w,-d  +w,+d  -w,+d). */
+export function footprintCorners(it: SnapItem): P[] {
+  const a = ((it.rot ?? 0) * Math.PI) / 180, c = Math.cos(a), s = Math.sin(a);
+  const hw = it.size[0] / 2, hd = it.size[1] / 2;
+  return ([[-hw, -hd], [hw, -hd], [hw, hd], [-hw, hd]] as P[]).map(([x, y]) => pt(it.at[0] + x * c - y * s, it.at[1] + x * s + y * c));
+}
+
+function polygonCentre(pts: P[]): P {
+  let a = 0, cx = 0, cy = 0;
+  for (let i = 0; i < pts.length; i++) {
+    const [x0, y0] = pts[i], [x1, y1] = pts[(i + 1) % pts.length];
+    const k = x0 * y1 - x1 * y0;
+    a += k; cx += (x0 + x1) * k; cy += (y0 + y1) * k;
+  }
+  if (Math.abs(a) < 1e-9) return pt(pts.reduce((s, q) => s + q[0], 0) / pts.length, pts.reduce((s, q) => s + q[1], 0) / pts.length);
+  return pt(cx / (3 * a), cy / (3 * a));
+}
+
+/** Every snap candidate for p, best first. Deterministic: sorted by kind order, then distance (to 1 µm),
+ *  then target, detail and coordinates. With `previous`, that candidate stays in reach up to `hysteresis`
+ *  past the tolerance and beats a rival of its own kind that is not nearer by more than `hysteresis`. */
+export function snapCandidates(p: P, ctx: SnapContext, opts: SnapOptions): SnapCandidate[] {
+  const tol = opts.tolerance, hyst = opts.hysteresis ?? tol / 4;
+  const on = (k: SnapKind) => opts.enabled?.[k] !== false;
+  const skip = new Set(opts.exclude ?? []);
+  const prevKey = opts.previous ? snapKey(opts.previous) : null;
+  const out = new Map<string, SnapCandidate>();
+  const add = (target: string, kind: SnapKind, point: P, detail?: string, reach = tol) => {
+    if (!on(kind) || skip.has(target)) return;
+    const distance = clean(dist(p, point));
+    const c: SnapCandidate = { target, kind, distance, point, ...(detail ? { detail } : {}) };
+    const k = snapKey(c);
+    if (distance > reach + (k === prevKey ? hyst : 0) + EPS) return;
+    if (!out.has(k)) out.set(k, c);
+  };
+
+  for (const w of ctx.walls) {
+    const len = dist(w.from, w.to);
+    if (len <= MIN_LEN) continue;
+    add(w.src, 'endpoint', pt(...w.from), 'from');
+    add(w.src, 'endpoint', pt(...w.to), 'to');
+    add(w.src, 'midpoint', pt((w.from[0] + w.to[0]) / 2, (w.from[1] + w.to[1]) / 2));
+    const { t, foot } = project(p, w);
+    const ux = (w.to[0] - w.from[0]) / len, uy = (w.to[1] - w.from[1]) / len;
+    if (t >= 0 && t <= len) {
+      for (const [side, off] of [['left', w.thickness / 2], ['right', -w.thickness / 2]] as const)
+        add(w.src, 'on-wall-face', pt(w.from[0] + ux * t - uy * off, w.from[1] + uy * t + ux * off), side);
+    } else {
+      add(w.src, 'extension', pt(...foot), t < 0 ? 'from' : 'to');
+    }
+    if (opts.anchor) {
+      const a = project(opts.anchor, w);
+      if (Math.abs(a.d) > EPS && a.t >= 0 && a.t <= len) add(w.src, 'perpendicular', pt(...a.foot));
+    }
+  }
+  for (const x of ctx.intersections) add(x.target, 'intersection', x.point);
+
+  for (const r of ctx.rooms) {
+    const pts = r.points.filter((q, i) => dist(q, r.points[(i + 1) % r.points.length]) > MIN_LEN);
+    if (pts.length < 3) continue;
+    pts.forEach((q, i) => {
+      add(r.id, 'endpoint', pt(...q), `corner${i}`);
+      const n = pts[(i + 1) % pts.length];
+      add(r.id, 'midpoint', pt((q[0] + n[0]) / 2, (q[1] + n[1]) / 2), `side${i}`);
+    });
+    add(r.id, 'centre', polygonCentre(pts));
+  }
+  for (const it of ctx.items) {
+    if (!(it.size[0] > 0) || !(it.size[1] > 0)) { add(it.id, 'centre', pt(...it.at)); continue; }
+    const cs = footprintCorners(it);
+    cs.forEach((q, i) => {
+      add(it.id, 'endpoint', q, `corner${i}`);
+      const n = cs[(i + 1) % 4];
+      add(it.id, 'midpoint', pt((q[0] + n[0]) / 2, (q[1] + n[1]) / 2), `side${i}`);
+    });
+    add(it.id, 'centre', pt(...it.at));
+  }
+  if (ctx.grid.step > 0) add('grid', 'grid', nearestGridNode(p, ctx.grid.step, ctx.grid.origin), undefined, Infinity);
+
+  const rank = (k: SnapKind) => SNAP_KIND_ORDER.indexOf(k);
+  const list = [...out.values()];
+  const cmp = (a: SnapCandidate, b: SnapCandidate): number =>
+    rank(a.kind) - rank(b.kind) || a.distance - b.distance || (a.target < b.target ? -1 : a.target > b.target ? 1 : 0)
+    || ((a.detail ?? '') < (b.detail ?? '') ? -1 : (a.detail ?? '') > (b.detail ?? '') ? 1 : 0)
+    || a.point[0] - b.point[0] || a.point[1] - b.point[1];
+  list.sort(cmp);
+  // hysteresis: inside the kind of the previous winner, it goes first when it is not further than the nearest by more than `hyst`
+  if (prevKey) {
+    const i = list.findIndex((c) => snapKey(c) === prevKey);
+    if (i > 0) {
+      const first = list.findIndex((c) => c.kind === list[i].kind);
+      if (first < i && list[i].distance - list[first].distance <= hyst + EPS) list.splice(first, 0, ...list.splice(i, 1));
+    }
+  }
+  return list;
+}
+
+/** The best candidate, or null. */
+export function bestSnap(p: P, ctx: SnapContext, opts: SnapOptions): SnapCandidate | null {
+  return snapCandidates(p, ctx, opts)[0] ?? null;
 }
