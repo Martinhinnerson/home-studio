@@ -3,7 +3,7 @@ import { mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { loadHouse } from '../src/core/index.ts';
-import { DrawingFitError, drawingSvg, mmText } from '../src/export/drawing.ts';
+import { DEFAULT_LAYERS, DrawingFitError, drawingSvg, measurementCsv, measurementList, mmText } from '../src/export/drawing.ts';
 import { pathOps, svgToPdf } from '../src/export/pdf.ts';
 
 const YAML = `house: Test cottage
@@ -155,4 +155,102 @@ test('the CLI writes SVG, PDF and PNG at the stated dpi, and a scale that does n
   const bad = run('--out', join(dir, 'b.svg'), '--floor', 'site', '--sheet', 'A4', '--scale', '50');
   expect(bad.exitCode).toBe(3);
   expect(bad.stderr.toString()).toMatch(/does not fit A4.*smallest scale that fits is 1:200/s);
+});
+
+// --- options -----------------------------------------------------------------------------------
+
+const YAML_FURN = YAML.replace('    rooms:', `    furniture:
+      - {type: bed, at: [1.2, 2], uid: bed1}
+      - {type: sofa, at: [3.7, 2], uid: sofa1}
+    rooms:`);
+const furnished = () => loadHouse(YAML_FURN, { lenient: true }).house;
+const draw = (o: Parameters<typeof drawingSvg>[1] = {}, h = furnished()) => drawingSvg(h, { scale: 50, date: DATE, ...o }).svg;
+const planGroup = (svg: string) => svg.match(/<g data-plan="main"[^>]*>([\s\S]*?)<\/g>\n/)![1];
+
+test('furniture off leaves out the furniture symbols', () => {
+  const on = planGroup(draw()), off = planGroup(draw({ layers: DEFAULT_LAYERS.filter((l) => l !== 'furniture') }));
+  expect(on.length).toBeGreaterThan(off.length);
+  expect(on).toMatch(/data-uid="main:bed:bed"/);
+  expect(on).toMatch(/data-uid="main:sofa:sofa"/);
+  expect(off).not.toContain('data-uid=');
+  expect(off.length).toBeGreaterThan(100);         // the walls and rooms are still there
+});
+
+test('each layer changes the sheet', () => {
+  const base = draw();
+  for (const [layer, marker] of [['labels', 'data-room='], ['areas', 'data-area='], ['dims', 'data-dim='], ['openings', 'data-opening='], ['north', 'data-north'], ['scalebar', 'data-scalebar']] as const) {
+    expect(base).toContain(marker);
+    expect(draw({ layers: DEFAULT_LAYERS.filter((l) => l !== layer) })).not.toContain(marker);
+  }
+  // names without areas and areas without names
+  const names = draw({ layers: ['labels'] }), areas = draw({ layers: ['areas'] });
+  expect(names).toContain('data-room=');  expect(names).not.toContain('data-area=');
+  expect(areas).toContain('data-area=');  expect(areas).not.toContain('data-room=');
+  // the grid and the codes are opt-in
+  expect(base).not.toContain('data-grid');
+  expect(base).not.toContain('data-code=');
+  expect(draw({ layers: [...DEFAULT_LAYERS, 'grid'] })).toMatch(/data-grid="1"/);
+  expect(draw({ layers: [...DEFAULT_LAYERS, 'grid'], scale: 200 })).toMatch(/data-grid="5"/);
+  const coded = draw({ layers: [...DEFAULT_LAYERS, 'codes'] });
+  expect(coded).toMatch(/data-code="M-D1"[^>]*>M-D1</);
+  expect(coded).toMatch(/data-code="M-W1"/);
+  expect(coded).toMatch(/data-code="M-D2"/);
+});
+
+test('units: figures in m or mm', () => {
+  const mm = draw(), m = draw({ units: 'm' });
+  expect(mm).toMatch(/data-opening="main.walls\[4\]:0"[^>]*>800</);
+  expect(m).toMatch(/data-opening="main.walls\[4\]:0"[^>]*>0\.80</);
+  expect(mm).toContain('Dimensions in mm');
+  expect(m).toContain('Dimensions in m');
+  expect(m).toMatch(/data-dim="overall" data-side="s"[\s\S]*?>5\.\d\d</);
+});
+
+test('title block: title, levels and a note', () => {
+  const plain = draw();
+  expect(plain).not.toContain('data-tb="note"');
+  const d = draw({ levels: true, note: 'Check on site', title: 'My house' });
+  expect(d).toMatch(/data-tb="note"[^>]*>Level \+0\.00 m · height [\d.]+ m · Check on site</);
+  expect(d).toContain('data-tb="title">My house<');
+  expect(draw({ note: 'Only a note' })).toMatch(/data-tb="note"[^>]*>Only a note</);
+});
+
+test('the measurement list has doors, windows and rooms with codes', () => {
+  const rows = measurementList(house());
+  expect(rows.filter((r) => r.what === 'Door').map((r) => [r.code, r.width])).toEqual([['M-D1', 900], ['M-D2', 800]]);
+  expect(rows.filter((r) => r.what === 'Window').map((r) => [r.code, r.width])).toEqual([['M-W1', 1200]]);
+  expect(rows.filter((r) => r.what === 'Room').map((r) => [r.name, r.width, r.height])).toEqual([['West room', 2500, 4000], ['East room', 2500, 4000]]);
+  const csv = measurementCsv(rows);
+  expect(csv.split('\n')[0]).toBe('Floor;Code;What;Name;Model width (mm);Model height (mm);Measured width (mm);Measured height (mm)');
+  expect(csv).toContain('Main floor;M-D1;Door;;900;');
+  expect(measurementList(house(), 'site')).toEqual([]);
+  expect(() => measurementList(house(), 'nope')).toThrow(/No floor/);
+  expect(() => drawingSvg(house(), { units: 'ft' as never })).toThrow(/Units/);
+});
+
+test('the CLI flags switch the options', () => {
+  const dir = mkdtempSync(join(tmpdir(), 'hs-drawing-opt-'));
+  const file = join(dir, 'house.yaml');
+  writeFileSync(file, YAML_FURN);
+  const run = (out: string, ...a: string[]) => {
+    const r = Bun.spawnSync([process.execPath, cli, 'drawing', file, '--out', join(dir, out), '--date', DATE, '--scale', '50', ...a]);
+    expect(r.stderr.toString()).toBe('');
+    expect(r.exitCode).toBe(0);
+    return readFileSync(join(dir, out), 'utf8');
+  };
+  const on = run('on.svg'), off = run('off.svg', '--no-furniture');
+  expect(planGroup(on)).toContain('data-uid=');
+  expect(planGroup(off)).not.toContain('data-uid=');
+  expect(planGroup(run('off2.svg', '--furniture', 'off'))).not.toContain('data-uid=');
+  expect(run('g.svg', '--grid', '--codes', '--units', 'm', '--levels', '--note', 'Hi')).toMatch(/data-grid[\s\S]*data-code=[\s\S]*Level \+0\.00[\s\S]*Dimensions in m/);
+  const some = run('n.svg', '--no-north', '--no-areas', '--no-dims');
+  for (const m of ['data-north', 'data-area=', 'data-dim=']) expect(some).not.toContain(m);
+  expect(some).toContain('data-room=');
+  expect(run('only.svg', '--layers', 'walls', '--rooms')).toContain('fill="#fffdf8"');   // --layers, then one more on
+  run('l.svg', '--list', join(dir, 'm.csv'));
+  expect(readFileSync(join(dir, 'm.csv'), 'utf8')).toContain('M-D1');
+  expect(Bun.spawnSync([process.execPath, cli, 'drawing', file, '--out', join(dir, 'x.svg'), '--units', 'ft']).exitCode).toBe(1);
+  // a PDF from the same options is still a valid vector file
+  run('p.pdf', '--no-furniture', '--grid', '--codes');
+  checkPdf(new Uint8Array(readFileSync(join(dir, 'p.pdf'))));
 });
