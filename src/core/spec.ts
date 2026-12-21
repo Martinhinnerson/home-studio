@@ -28,6 +28,20 @@ export interface Opening {
   sill?: number;
   head?: number;
   frame?: boolean;         // false: only the hole
+  /** A shaped opening (a window or an open hole; not a door): its outline in the wall's plane as
+   *  [u along the wall's axis, z above the floor], counter-clockwise, inside a..b and sill..head. */
+  shape?: 'round' | 'hex' | 'arch' | 'polygon';
+  outline?: P2[];
+}
+
+/** A band of a wall face's finish: a material over part of the face (tiles from 0.91 m to 1.5 m
+ *  between two points along the wall). Still a property of the wall, never a part of its own. */
+export interface FinishBand {
+  material: string;
+  a?: number;              // from, along the wall's axis (as an opening's a); default: the wall's start
+  b?: number;              // to; default: the wall's end
+  z0?: number;             // from this height above the floor (default 0)
+  z1?: number;             // to this height (default: the top)
 }
 
 export interface Wall {
@@ -40,6 +54,7 @@ export interface Wall {
   plinth?: string | null;  // an outer wall's plinth material
   top?: number | null;     // an outer wall's own top (a bay under a lower roof)
   finish?: Partial<Record<Side, string>>;   // each face's material/colour: a property of the wall, never a part of its own
+  bands?: Partial<Record<Side, FinishBand[]>>;   // parts of a face in another material, over `finish` (later bands over earlier ones)
   out?: Side;              // which side is outside, when given
   line?: [P2, P2, number]; // the centre line from the house file and the thickness (straight walls)
   // an angled wall, built along its own axis and turned into place:
@@ -81,10 +96,15 @@ export interface Room {
 
 export interface Stair {
   rect: Rect;
-  up: Side;
+  up: Side;                // the direction of the first flight, going up
   rise?: number;
   steps?: number;
   material?: string;
+  z?: number;              // where it starts, above the floor (a landing or a half level); default 0
+  shape?: 'straight' | 'l' | 'u';   // default straight
+  turn?: 'left' | 'right'; // an L or U stair: the way it turns, going up
+  width?: number;          // an L or U stair: the flights' width
+  landing?: number;        // a straight stair: a landing this deep halfway up; an U stair: the landing's depth
   src: string;
 }
 
@@ -139,6 +159,22 @@ export interface Floor {
   power: { sensor: string; label?: string; kind?: string; at: number[] }[];
 }
 
+/** A dormer on a roof's slope: it cuts into the slope and has its own front wall with a window. */
+export interface Dormer {
+  type: 'gable' | 'shed';
+  side: Side;              // the slope it sits on, by the side that slope faces
+  at: number;              // its middle along the roof's ridge (x for a ridge along x)
+  width: number;
+  setback: number;         // from the roof's edge over the wall to the dormer's front
+  eave?: number | null;    // its eaves above the floor (default: the floor's height under a roof with knee walls, else the roof's eaves + 1.2)
+  pitch: number;           // its own roof's pitch
+  overhang: number;
+  material?: string | null;    // its roof (default: the roof's)
+  walls?: string | null;       // its front and cheeks (default: the roof's gables)
+  window?: { width: number; sill?: number | null; head?: number | null } | null;   // null: none
+  src: string;
+}
+
 export interface Roof {
   name: string;
   type: 'gable' | 'hip' | 'flat' | 'shed';
@@ -153,6 +189,14 @@ export interface Roof {
   gutters?: string | null;
   low?: Side;              // a shed roof: its low side
   chimney?: { at: P2; size?: P2; material?: string } | null;
+  verge?: number | null;   // the overhang at the gables (default: overhang, which is the eaves')
+  fascia?: string | null;  // boards along the eaves in this material (default: the gutters' metal strip)
+  barge?: string | null;   // boards along the gables' edges
+  ridge_cap?: string | null;   // a cap along the ridge (and a hip roof's hips)
+  gable_facade?: boolean;  // false: its gable walls are part of the roof, not the façade (the card hides them in floor views)
+  against?: Side[];        // sides that butt against a wall: no overhang, gutter, fascia or gable there
+  joins?: string | null;   // the name of a higher roof it runs into: cut where the two meet
+  dormers?: Dormer[];
   src: string;
 }
 

@@ -476,7 +476,7 @@
           },
           "finish": {
            "type": "object",
-           "description": "the colour of each face of the wall, a property of the wall (never a part of its own): side (n, s, e, w, or left/right seen from `from` towards `to`) -> a material id or \"#rrggbb\"",
+           "description": "the colour of each face of the wall, a property of the wall (never a part of its own): side (n, s, e, w, or left/right seen from `from` towards `to`) -> a material id or \"#rrggbb\", or a list: the face's material and bands over it ({material, z, offset, width}; later over earlier)",
            "propertyNames": {
             "enum": [
              "n",
@@ -488,7 +488,24 @@
             ]
            },
            "additionalProperties": {
-            "type": "string"
+            "anyOf": [
+             {
+              "type": "string"
+             },
+             {
+              "type": "array",
+              "items": {
+               "anyOf": [
+                {
+                 "type": "string"
+                },
+                {
+                 "$ref": "#/$defs/finish_band"
+                }
+               ]
+              }
+             }
+            ]
            }
           },
           "top": {
@@ -579,6 +596,33 @@
              "frame": {
               "const": false,
               "description": "a window without frame and glass: the window itself is part of an imported model"
+             },
+             "shape": {
+              "enum": [
+               "rect",
+               "round",
+               "hex",
+               "arch",
+               "polygon"
+              ],
+              "description": "a window or open hole's shape (not a door): rect (default); round (an ellipse in its box), hex, arch (a half ellipse on top, `rise` high) inside offset..offset+width and sill..head; polygon: its `points`"
+             },
+             "rise": {
+              "type": "number",
+              "description": "an arch: the height of its curve (default half the width)"
+             },
+             "points": {
+              "type": "array",
+              "minItems": 3,
+              "items": {
+               "type": "array",
+               "items": {
+                "type": "number"
+               },
+               "minItems": 2,
+               "maxItems": 2
+              },
+              "description": "shape: polygon: the outline as [along, height]: metres along the wall from the opening's offset, and above the floor"
              }
             }
            }
@@ -692,10 +736,12 @@
           "s",
           "e",
           "w"
-         ]
+         ],
+         "description": "the direction you walk going up (its first flight)"
         },
         "rise": {
-         "type": "number"
+         "type": "number",
+         "description": "how high it climbs (default: the floor's height + 0.2 less z)"
         },
         "steps": {
          "type": "integer"
@@ -703,6 +749,33 @@
         "material": {
          "type": "string",
          "description": "a material id (wood_floor, brick ...) or \"#rrggbb\""
+        },
+        "z": {
+         "type": "number",
+         "description": "where it starts, metres above the floor (a landing or a half level); default 0"
+        },
+        "shape": {
+         "enum": [
+          "straight",
+          "l",
+          "u"
+         ],
+         "description": "straight (default), l (a quarter turn on a corner landing) or u (a half turn on a landing across its end)"
+        },
+        "turn": {
+         "enum": [
+          "left",
+          "right"
+         ],
+         "description": "an l or u stair: the way it turns, going up"
+        },
+        "width": {
+         "type": "number",
+         "description": "an l or u stair: its flights' width (default: l half the shorter side, u half across)"
+        },
+        "landing": {
+         "type": "number",
+         "description": "a straight stair: a landing this deep halfway up; a u stair: its landing's depth (default: the flights' width)"
         }
        }
       }
@@ -1503,8 +1576,29 @@
      "description": "degrees (default 35; a shed roof 10)"
     },
     "overhang": {
-     "type": "number",
-     "description": "metres (default 0.4)"
+     "anyOf": [
+      {
+       "type": "number",
+       "minimum": 0
+      },
+      {
+       "type": "object",
+       "properties": {
+        "eaves": {
+         "type": "number",
+         "minimum": 0,
+         "description": "metres past the walls under the eaves (default 0.4)"
+        },
+        "gables": {
+         "type": "number",
+         "minimum": 0,
+         "description": "metres past the gable walls (default: the eaves')"
+        }
+       },
+       "additionalProperties": false
+      }
+     ],
+     "description": "metres past the walls (default 0.4), or {eaves, gables} for each its own"
     },
     "material": {
      "type": "string",
@@ -1561,6 +1655,205 @@
        "description": "a material id (wood_floor, brick ...) or \"#rrggbb\""
       }
      }
+    },
+    "fascia": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "const": false
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "description": "boards along the eaves: a material id (wood_floor, brick ...) or \"#rrggbb\" (default: the gutters' metal strip)"
+    },
+    "barge": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "const": false
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "description": "boards along the gables' edges: a material id (wood_floor, brick ...) or \"#rrggbb\" (default none)"
+    },
+    "ridge_cap": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "const": false
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "description": "a cap along the ridge (and a hip roof's hips): a material id (wood_floor, brick ...) or \"#rrggbb\" (default none)"
+    },
+    "gable_facade": {
+     "type": "boolean",
+     "description": "false: its gable walls are part of the roof, not the façade, so the card hides them in floor views (default true)"
+    },
+    "against": {
+     "anyOf": [
+      {
+       "enum": [
+        "n",
+        "s",
+        "e",
+        "w"
+       ]
+      },
+      {
+       "type": "array",
+       "items": {
+        "enum": [
+         "n",
+         "s",
+         "e",
+         "w"
+        ]
+       }
+      }
+     ],
+     "description": "the side(s) that butt against a wall: no overhang, gutter, fascia or gable wall there"
+    },
+    "joins": {
+     "type": "string",
+     "description": "the name of a higher roof this (gable or shed) roof runs into: its ends under that roof run on to where the two meet, cut along the valleys"
+    },
+    "dormers": {
+     "type": "array",
+     "items": {
+      "$ref": "#/$defs/dormer"
+     },
+     "description": "dormers on the roof's slopes"
+    }
+   }
+  },
+  "dormer": {
+   "type": "object",
+   "required": [
+    "side",
+    "at"
+   ],
+   "additionalProperties": false,
+   "description": "a dormer on the roof's slope: it cuts into the slope and has its own front wall and window",
+   "properties": {
+    "type": {
+     "enum": [
+      "gable",
+      "shed"
+     ],
+     "description": "its own roof (default gable)"
+    },
+    "side": {
+     "enum": [
+      "n",
+      "s",
+      "e",
+      "w"
+     ],
+     "description": "the slope it sits on, by the way that slope faces"
+    },
+    "at": {
+     "type": "number",
+     "description": "its middle along the ridge (x for a ridge along x)"
+    },
+    "width": {
+     "type": "number",
+     "description": "metres along the ridge (default 1.6)"
+    },
+    "setback": {
+     "type": "number",
+     "minimum": 0,
+     "description": "from the roof's edge over the wall up the slope to its front (default 0.5)"
+    },
+    "eave": {
+     "type": "number",
+     "description": "its eaves' height above the floor (default: the floor's height under a roof with knee walls, else 1.2 m above the roof at its front)"
+    },
+    "pitch": {
+     "type": "number",
+     "description": "its own roof's pitch in degrees (default: gable 35, shed 8)"
+    },
+    "overhang": {
+     "type": "number",
+     "minimum": 0,
+     "description": "its roof's overhang (default 0.15)"
+    },
+    "material": {
+     "type": "string",
+     "description": "its roof: a material id (wood_floor, brick ...) or \"#rrggbb\" (default: the roof's)"
+    },
+    "walls": {
+     "type": "string",
+     "description": "its front and cheeks: a material id (wood_floor, brick ...) or \"#rrggbb\" (default: the roof's gables)"
+    },
+    "window": {
+     "anyOf": [
+      {
+       "const": false
+      },
+      {
+       "type": "object",
+       "additionalProperties": false,
+       "properties": {
+        "width": {
+         "type": "number"
+        },
+        "sill": {
+         "type": "number",
+         "description": "above the floor"
+        },
+        "head": {
+         "type": "number",
+         "description": "above the floor"
+        }
+       }
+      }
+     ],
+     "description": "its window {width, sill, head} (default: 0.5 m narrower than the dormer, from just above the roof to just under its eaves), or false for none"
+    }
+   }
+  },
+  "finish_band": {
+   "type": "object",
+   "required": [
+    "material"
+   ],
+   "additionalProperties": false,
+   "description": "a band of a face's finish: a material over part of the face (a property of the wall, never a part of its own)",
+   "properties": {
+    "material": {
+     "type": "string",
+     "description": "a material id (wood_floor, brick ...) or \"#rrggbb\""
+    },
+    "z": {
+     "type": "array",
+     "items": {
+      "type": "number"
+     },
+     "minItems": 2,
+     "maxItems": 2,
+     "description": "[from, to]: heights above the floor (default: the whole height)"
+    },
+    "offset": {
+     "type": "number",
+     "minimum": 0,
+     "description": "metres along the wall from its `from` point to where the band starts (default 0)"
+    },
+    "width": {
+     "type": "number",
+     "description": "metres along the wall (default: to its end)"
     }
    }
   }

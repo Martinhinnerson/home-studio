@@ -1,0 +1,34 @@
+# Stairs between levels: an L stair turning right on a corner landing, a U stair turning back on a
+# landing across its end, a straight one with a landing halfway, and one starting from a landing
+# at half height (z) up to the floor above.
+format: 1
+house: Stairs
+floors:
+  - id: ground
+    z: 0
+    height: 2.5
+    facade: render
+    walls:
+      - {from: [0, 0], to: [12, 0], outer: true}
+      - {from: [12, 0], to: [12, 6], outer: true}
+      - {from: [12, 6], to: [0, 6], outer: true}
+      - {from: [0, 6], to: [0, 0], outer: true}
+    rooms:
+      - {key: hall, rects: [[0, 0, 12, 6]]}
+    stairs:
+      - {rect: [0.5, 0.5, 2.9, 3.7], up: n, shape: l, turn: right, width: 1.0, steps: 15}
+      - {rect: [4.0, 0.5, 6.2, 3.5], up: n, shape: u, turn: left, width: 1.0, landing: 1.0, steps: 16, material: walnut}
+      - {rect: [7.5, 0.5, 8.5, 5.5], up: n, landing: 1.0, steps: 16}
+      - {rect: [9.0, 1.5, 11.5, 2.5], up: e, rise: 1.35, steps: 7}
+      - {rect: [10.5, 2.5, 11.5, 4.8], up: n, z: 1.35, rise: 1.35, steps: 8}
+  - id: upper
+    z: 2.7
+    height: 2.4
+    facade: render
+    walls:
+      - {from: [0, 0], to: [12, 0], outer: true}
+      - {from: [12, 0], to: [12, 6], outer: true}
+      - {from: [12, 6], to: [0, 6], outer: true}
+      - {from: [0, 6], to: [0, 0], outer: true}
+    rooms:
+      - {key: landing, rects: [[0, 0, 12, 6]]}

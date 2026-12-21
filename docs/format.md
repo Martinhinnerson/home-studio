@@ -59,12 +59,53 @@ Optional, for the viewer: `center` (`[x, y]`, the middle of the house it turns r
 | `eave` | The eaves' height above that floor. Default: the floor's height, or a floor under the roof's knee height. |
 | `ridge` | `x` (the ridge runs east–west) or `y`. Default: along the long side. |
 | `pitch` | Degrees. Default 35 (a shed roof 10, a flat roof 0). |
-| `overhang` | Metres past the walls. Default 0.4. |
+| `overhang` | Metres past the walls. Default 0.4. `{eaves: 0.5, gables: 0.25}` gives the eaves and the gables each their own (a hip or flat roof uses `eaves` all round). |
 | `material` | Default `roof_tiles`. |
 | `gables` | The gable triangles' material. Default: the floor's façade. |
 | `gutters` | The gutters' and downpipes' material. Default `roof_metal`; `false` for none. |
 | `low` | A shed roof: the side it slopes down to (`n`, `s`, `e`, `w`; default `s`). |
 | `chimney` | `{at: [x, y], size: [w, d], material}` (size 0.6 × 0.6, material `chimney` by default): it rises from inside the roof to 0.7 m above it. |
+| `fascia` | Boards along the eaves in this material. Default: the gutters' metal strip. |
+| `barge` | Boards along the gables' edges, in this material. Default: none. |
+| `ridge_cap` | A cap along the ridge (and down a hip roof's hips) in this material. Default: none. |
+| `gable_facade` | `false`: the gable walls (and a dormer's walls) are part of the roof, not the façade, so the card hides them in floor views like the roof. Default `true`. |
+| `against` | A side or a list of sides (`n`, `s`, `e`, `w`) that butt against a wall: no overhang, gutter, fascia, barge board or gable wall there. A lean-to's high side, for example. |
+| `joins` | The name of a higher roof this one runs into (a gable or shed roof). Its ends under that roof run on to where the two meet, and what would be under that roof is cut away, so they meet along the valleys. Its gutters stop at that roof's walls, and that roof's gutters leave a gap where this one runs in. |
+| `dormers` | Dormers on its slopes, see below. |
+
+**Dormers** sit on a slope and cut into it. Each has its own front wall with a window and its own roof:
+
+```yaml
+dormers:
+  - {type: gable, side: s, at: 1.6, width: 1.8, setback: 0.6}
+  - {type: shed, side: n, at: 5.0, width: 3.0, setback: 0.4, pitch: 8, material: roof_seam, walls: boards,
+     window: {width: 2.4, sill: 1.6, head: 2.2}}
+```
+
+| Key | Meaning |
+|---|---|
+| `type` | `gable` (default: its own small ridge running up the slope) or `shed` (one flatter slope). |
+| `side` | The slope it sits on, by the way that slope faces (`n`/`s` on a ridge along x, `e`/`w` on one along y; a shed roof's `low` side). |
+| `at` | Its middle along the ridge (an x on a ridge along x). |
+| `width` | Along the ridge. Default 1.6. |
+| `setback` | From the roof's edge over the wall up the slope to its front wall. Default 0.5. |
+| `eave` | Its eaves above the floor. Default: the floor's height under a roof with knee walls, else 1.2 m above the roof at its front. |
+| `pitch` | Its own roof's pitch. Default 35 (gable) or 8 (shed); a shed dormer's must be less than the roof's. |
+| `overhang` | Its roof's overhang. Default 0.15. |
+| `material`, `walls` | Its roof (default: the roof's) and its front and cheeks (default: the roof's gables). |
+| `window` | `{width, sill, head}` (heights above the floor). Default: 0.5 m narrower than the dormer, from just above the roof to just under its eaves. `false`: none. |
+
+A floor under that roof gets a flat ceiling at the dormer's eaves inside it. A dormer that would reach past the ridge, stick out past the walls, or whose window doesn't fit its front is an error that names it (`site.roofs[0].dormers[1]: ...`).
+
+```yaml
+roofs:
+  - {name: Main, floor: attic, type: gable, ridge: x, pitch: 40, overhang: {eaves: 0.5, gables: 0.25},
+     fascia: white, barge: white, ridge_cap: roof_metal, dormers: [...]}
+  - {name: Wing, floor: ground, type: gable, rect: [3, -5, 7, -0.15], ridge: y, joins: Main, gable_facade: false}
+  - {name: Lean-to, floor: ground, type: shed, rect: [10.15, 2, 12.5, 6], low: e, pitch: 12, eave: 2.5, against: w}
+```
+
+The roof for rain in the viewer is still worked out from the main roof (the largest gable or hip roof) and its eaves' overhang.
 
 The old single `site.roof: {...}` still works: it is read as `roofs` with that one roof. Give one or the other, not both.
 
@@ -120,9 +161,33 @@ walls:
 
 `offset` is measured along the wall from its `from` point to the opening's near edge, so moving a wall's ends keeps its openings where they are on the wall.
 
+**Finish bands.** A face's finish can also be a list: its own material (a plain entry; optional) and bands over it. A band is `{material, z: [from, to], offset, width}`: heights above the floor (default: the whole height) and, like an opening, metres along the wall from its `from` point (default: the whole length; `offset` alone runs to the wall's end). Later bands lie over earlier ones.
+
+```yaml
+finish:
+  n: ["#8fae9c", {material: wall_tiles, z: [0.91, 1.5], offset: 1.0, width: 2.0}]   # tiles over paint
+  w: ["#c9a27e", {material: wall_tiles, z: [0, 1.2]}, {material: "#7a4a3a", offset: 2.0, width: 0.6}]
+  s: [{material: boards, z: [1.6, 2.7]}]       # on an outer wall's outside: over the façade
+```
+
+The wall's faces are cut at the bands' edges, so each band is the wall's own faces in its material. A band that crosses the cut at `cut` (1.25 m) is split with the wall: below the cut in the wall's object below it, above the cut in the wall's own upper part. On a wall at an angle the sides are `left` and `right`.
+
 **A wall's finish is a property of the wall, never a part of its own.** `finish` gives each face its own colour or material (on an outer wall's outside, the façade's face); the wall's colour (`material`), its façade (`facade`), its plinth (`plinth`), and the skirting boards, door and window casings and door linings the builder adds are built into the wall's own objects. Moving or removing the wall takes all of it along, and nothing in the house file lists a finish apart from its wall.
 
 A window with `frame: false` is only the hole: for a window whose frame and glass come from a model.
+
+**Shaped openings.** A window or an open hole (not a door) can have a `shape`: `round` (an ellipse filling its box), `hex` (a hexagon pointing along the wall), `arch` (a half ellipse on top, `rise` high; default half the width) or `polygon`. The box is `offset` to `offset + width` along the wall and `sill` to `head`. A polygon gives its outline as `points`, `[along, height]` (metres along the wall from the opening's `offset`, and above the floor), and takes its width, sill and head from them. The wall is built round the shape (split at the cut like the rest of the wall), and a window's frame and glass follow the outline; an arched window has a sill board, the others no casing.
+
+```yaml
+openings:
+  - {type: window, shape: round, offset: 0.8, width: 0.9, sill: 1.1, head: 2.0}
+  - {type: window, shape: hex, offset: 2.4, width: 1.0, sill: 0.5, head: 1.1}
+  - {type: window, shape: arch, offset: 4.0, width: 1.2, sill: 0.6, head: 2.3}
+  - {type: window, shape: polygon, offset: 6.0, points: [[0, 0.9], [1.2, 0.9], [1.2, 1.6], [0.6, 2.2], [0, 1.6]]}
+  - {type: open, shape: arch, offset: 2.0, width: 1.2, sill: 0, head: 2.3, rise: 0.4}       # an arched passage
+```
+
+A shaped window under a sloping ceiling keeps its shape (it is not cut down like a plain one).
 
 A wall can also run at an angle (`from: [8.4, 0]`, `to: [10, 1.6]`, a corner cut off): it is built along its own axis and turned into place. A door in it opens `left` or `right` (seen from `from` towards `to`).
 
@@ -166,6 +231,26 @@ stairs:
 ```
 
 `up` is the direction you walk when you go up (default `n`). `rise` defaults to the floor's height plus 0.2, `steps` to one per 18 cm.
+
+A stair can also start above the floor, have a landing, or turn:
+
+```yaml
+stairs:
+  - {rect: [0.5, 0.5, 2.9, 3.7], up: n, shape: l, turn: right, width: 1.0}           # a quarter turn on a corner landing
+  - {rect: [4.0, 0.5, 6.2, 3.5], up: n, shape: u, turn: left, width: 1.0, landing: 1.0}   # a half turn
+  - {rect: [7.5, 0.5, 8.5, 5.5], up: n, landing: 1.0}                                 # a landing halfway
+  - {rect: [10.5, 2.5, 11.5, 4.8], up: n, z: 1.35, rise: 1.35, steps: 8}              # from a half level up
+```
+
+| Key | Meaning |
+|---|---|
+| `z` | Where it starts, metres above the floor (a landing, a half level). Default 0; `rise` then defaults to the floor's height + 0.2 − `z`. |
+| `shape` | `straight` (default), `l` (the first flight runs `up` along one side of `rect`, a square landing in the corner, the second flight runs the way it turns) or `u` (up one side, a landing across the far end, back along the other side). |
+| `turn` | An `l` or `u` stair: `left` or `right`, the way it turns going up. |
+| `width` | An `l` or `u` stair: the flights' width. Default: half the shorter side (`l`), half across (`u`). |
+| `landing` | A straight stair: a landing this deep halfway up. A `u` stair: the landing's depth (default its width). |
+
+`steps` counts every tread, a landing as one; the flights share the rest by their length.
 
 ### Furniture
 
@@ -284,6 +369,10 @@ Every wall, door, room, stair and movable thing in the built model knows where i
 
 - `format: 1` at the top (optional; a file without it is format 1).
 - `site.roofs: [...]`: several roofs, each over its own rectangle and floor, and the `shed` type, `rect`, `floor`, `eave`, `gutters`, `low` and `name` keys. The old single `site.roof` is read as a one-roof list.
+- A wall face's `finish` can be a list with bands (`{material, z, offset, width}`); `left`/`right` finishes on walls at an angle are built (ha-house3d left them out).
+- Stairs: `z`, `shape` (`straight`, `l`, `u`), `turn`, `width` and `landing`.
+- Openings: `shape` (`round`, `hex`, `arch` with `rise`, `polygon` with `points`).
+- Roofs: `overhang: {eaves, gables}`, `fascia`, `barge`, `ridge_cap`, `gable_facade`, `against`, `joins` and `dormers`.
 - `site.card` is not read any more: home-studio works out the site values the viewer needs itself (or takes `site.center`, `site.outdoor_center`, `site.lift` and `site.rain`; `convert` moves `site.card.roof` to `site.rain`). A file that still has it loads, with a warning.
 - The top-level `twin:` is passed through to the viewer as it was.
 - A thing's `model:` can be `lib:<id>`, a model from home-studio's model library.

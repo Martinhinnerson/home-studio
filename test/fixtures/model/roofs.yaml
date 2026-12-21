@@ -1,0 +1,74 @@
+# Roof features: overhangs at the eaves and gables apart, fascia, barge boards and a ridge cap,
+# dormers (gable and shed) cut into the slope, a lower wing that runs into the main roof, and a
+# lean-to against a wall.
+format: 1
+house: Roof example
+
+site:
+  grade: -0.2
+  roofs:
+    - name: Main
+      floor: attic
+      type: gable
+      ridge: x
+      pitch: 40
+      overhang: {eaves: 0.5, gables: 0.25}
+      fascia: white
+      barge: white
+      ridge_cap: roof_metal
+      chimney: {at: [5.0, 5.5]}
+      dormers:
+        - {type: gable, side: s, at: 1.6, width: 1.8, setback: 0.6}
+        - {type: shed, side: s, at: 8.6, width: 2.0, setback: 0.6, window: {width: 1.4}}
+        - {type: shed, side: n, at: 5.0, width: 3.0, setback: 0.4, material: roof_seam, walls: boards}
+    - name: Wing
+      floor: ground
+      type: gable
+      rect: [3.0, -5.0, 7.0, -0.15]
+      ridge: y
+      pitch: 35
+      overhang: 0.4
+      joins: Main
+      fascia: white
+      barge: white
+      gable_facade: false
+    - name: Lean-to
+      floor: ground
+      type: shed
+      rect: [10.15, 2.0, 12.5, 6.0]
+      low: e
+      pitch: 12
+      eave: 2.5
+      against: [w]
+floors:
+  - id: ground
+    z: 0
+    height: 2.5
+    facade: render
+    walls:
+      - {from: [0, 0], to: [10, 0], outer: true, openings: [{type: window, offset: 1.0, width: 1.4}, {type: window, offset: 7.6, width: 1.4}]}
+      - {from: [10, 0], to: [10, 8], outer: true}
+      - {from: [10, 8], to: [0, 8], outer: true}
+      - {from: [0, 8], to: [0, 0], outer: true}
+      - {from: [3.15, 0], to: [3.15, -4.85], outer: true, top: 2.5, openings: [{type: window, offset: 1.5, width: 1.2}]}
+      - {from: [3.15, -4.85], to: [6.85, -4.85], outer: true, top: 2.5, openings: [{type: door, offset: 1.4, width: 1.0}]}
+      - {from: [6.85, -4.85], to: [6.85, 0], outer: true, top: 2.5}
+      - {from: [10.15, 2.15], to: [12.35, 2.15], outer: true, extend: false, top: 2.5}
+      - {from: [12.35, 2.15], to: [12.35, 5.85], outer: true, top: 2.5, openings: [{type: door, offset: 1.4, width: 0.9}]}
+      - {from: [12.35, 5.85], to: [10.15, 5.85], outer: true, extend: false, top: 2.5}
+    rooms:
+      - {key: living, rects: [[0, 0, 10, 8]]}
+      - {key: wing, rects: [[3.15, -4.85, 6.85, 0]]}
+      - {key: store, rects: [[10.15, 2.15, 12.35, 5.85]], floor: concrete}
+  - id: attic
+    z: 2.7
+    height: 2.4
+    ceiling: {knee: 1.0}
+    facade: render
+    walls:
+      - {from: [0, 0], to: [10, 0], outer: true}
+      - {from: [10, 0], to: [10, 8], outer: true, openings: [{type: window, offset: 3.4, width: 1.2, sill: 0.6, head: 2.0}]}
+      - {from: [10, 8], to: [0, 8], outer: true}
+      - {from: [0, 8], to: [0, 0], outer: true, openings: [{type: window, offset: 3.4, width: 1.2, sill: 0.6, head: 2.0}]}
+    rooms:
+      - {key: loft, rects: [[0, 0, 10, 8]]}

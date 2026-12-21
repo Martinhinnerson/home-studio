@@ -4,9 +4,10 @@
 // uids, slug): the same uids, the same `src` strings, the same defaults. Runs in Bun and the browser.
 
 import type {
-  Defaults, Door, Floor, House, Item, Opening, P2, Rect, Roof, Room, Side, Site, Stair, Wall,
+  Defaults, Door, FinishBand, Floor, House, Item, Opening, P2, Rect, Roof, Room, Side, Site, Stair, Wall,
 } from './spec.ts';
 import type { MaterialSpec } from '../geom/materials.ts';
+import { outlineOf, selfCrossing } from '../geom/opening-shapes.ts';
 
 export class HouseError extends Error {
   constructor(message: string) {
@@ -153,6 +154,55 @@ function opening(o: any, ow: string, d: FloorDefaults): { kind: Opening['kind'];
   return { kind, width, off: num(o.offset, `${ow} offset`) };
 }
 
+const SHAPES = ['round', 'hex', 'arch', 'polygon'] as const;
+type ShapeSpec = { shape: NonNullable<Opening['shape']>; rise: number | null; points: P2[] | null };
+
+/** An opening's `shape` (round, hex, arch or polygon with `points`), checked; null without one. */
+function shapeSpec(o: Record<string, any>, ow: string, kind: Opening['kind']): ShapeSpec | null {
+  if (!has(o, 'shape') || o.shape === null || o.shape === 'rect') {
+    for (const k of ['points', 'rise']) if (has(o, k)) throw new HouseError(`${ow}: ${k} is for a shaped opening (shape: ${k === 'rise' ? 'arch' : 'polygon'})`);
+    return null;
+  }
+  if (!SHAPES.includes(o.shape)) throw new HouseError(`${ow}: shape must be round, hex, arch or polygon (or rect, the default)`);
+  if (kind === 'door') throw new HouseError(`${ow}: a door has no shape; for a shaped hole use type: open, for a shaped window type: window`);
+  const shape = o.shape as ShapeSpec['shape'];
+  let rise: number | null = null, points: P2[] | null = null;
+  if (has(o, 'rise')) {
+    if (shape !== 'arch') throw new HouseError(`${ow}: rise is the height of an arch's curve (shape: arch)`);
+    rise = num(o.rise, `${ow} rise`);
+    if (rise <= 0) throw new HouseError(`${ow}: rise must be more than 0`);
+  }
+  if (shape === 'polygon') {
+    for (const k of ['width', 'sill', 'head']) if (has(o, k)) throw new HouseError(`${ow}: a polygon opening takes its size from its points: leave ${k} out`);
+    if (!Array.isArray(o.points) || o.points.length < 3) throw new HouseError(`${ow}: a polygon opening needs points, at least three [along, height] (metres from its offset along the wall, and above the floor)`);
+    points = o.points.map((p: unknown, k: number) => pt(p, `${ow} point ${k + 1}`) as P2);
+    if (points.some((p) => p[0] < -1e-9 || p[1] < -1e-9)) throw new HouseError(`${ow}: points are [along, height] from the opening's offset and the floor: neither below 0`);
+    if (selfCrossing(points)) throw new HouseError(`${ow}: its points' outline crosses itself`);
+  } else if (has(o, 'points')) throw new HouseError(`${ow}: points are for shape: polygon`);
+  return { shape, rise, points };
+}
+
+/** Puts a shape on an opening: its sill and head, and its outline (u along the wall's axis, z),
+ *  counter-clockwise. toU: from metres along the wall from the opening's offset to u. */
+function applyShape(op: Opening, sh: ShapeSpec, o: Record<string, any>, toU: (p: number) => number, d: FloorDefaults, ow: string): void {
+  op.shape = sh.shape;
+  let outline: P2[];
+  if (sh.points) {
+    outline = sh.points.map(([p, z]) => [round(toU(p), 4), round(z, 4)] as P2);
+    let s2 = 0;
+    for (let k = 0; k < outline.length; k++) { const p = outline[k], q = outline[(k + 1) % outline.length]; s2 += p[0] * q[1] - q[0] * p[1]; }
+    if (s2 < 0) outline.reverse();
+    op.sill = Math.min(...outline.map((p) => p[1]));
+    op.head = Math.max(...outline.map((p) => p[1]));
+  } else {
+    op.sill = has(o, 'sill') ? num(o.sill, `${ow} sill`) : d.sill;
+    op.head = has(o, 'head') ? num(o.head, `${ow} head`) : d.head;
+    outline = outlineOf(sh.shape as 'round' | 'hex' | 'arch', op.a, op.b, op.sill, op.head, sh.rise);
+  }
+  if (!(op.head! - op.sill! > 0.05)) throw new HouseError(`${ow}: its head (${op.head}) must be above its sill (${op.sill})`);
+  op.outline = outline;
+}
+
 function openings(w: Record<string, any>, where: string): unknown[] {
   if (!truthy(w.openings)) return [];
   if (!Array.isArray(w.openings)) throw new HouseError(`${where}: openings must be a list`);
@@ -182,8 +232,48 @@ function doorCommon(dd: Record<string, any>, o: Record<string, any>, outer: bool
 }
 
 /** A wall's finish per face: {side: material or "#rrggbb"}, the side n/s/e/w or left/right seen from
- *  `from` towards `to`. A property of the wall, never a part of its own. */
+ *  `from` towards `to`. A face can also be a list: its material (a plain entry) and bands over it,
+ *  `{material, z: [from, to], offset, width}` (heights above the floor; along the wall from `from`, as
+ *  an opening). A property of the wall, never a part of its own. */
 export function finish(w: Record<string, any>, a: number[], b: number[], horiz: boolean, where: string): Partial<Record<Side, string>> {
+  return finishAndBands(w, a, b, horiz, where).finish;
+}
+
+type FinishOut = { finish: Partial<Record<Side, string>>; bands: Partial<Record<Side, FinishBand[]>> };
+
+/** One face's value: its material (or none) and its bands, `along(off, width)` giving [a, b] on the wall's axis. */
+function faceValue(v: unknown, where: string, along: (off: number | null, end: number | null) => [number | undefined, number | undefined]): [string | null, FinishBand[]] {
+  if (v === null || v === undefined) return [null, []];
+  if (!Array.isArray(v)) return [String(v).trim() ? String(v) : null, []];
+  let base: string | null = null;
+  const bands: FinishBand[] = [];
+  v.forEach((e, k) => {
+    const at = `${where}[${k}]`;
+    if (typeof e === 'string') { if (e.trim()) base = e; return; }
+    if (!isObj(e)) throw new HouseError(`${at}: a band is {material, z: [from, to], offset, width} (or a plain material for the whole face)`);
+    for (const key of Object.keys(e)) if (!['material', 'z', 'offset', 'width'].includes(key)) throw new HouseError(`${at}: '${key}' is not a band's key (material, z, offset, width)`);
+    if (typeof e.material !== 'string' || !e.material.trim()) throw new HouseError(`${at}: a band needs a material (an id or "#rrggbb")`);
+    const band: FinishBand = { material: e.material };
+    if (has(e, 'z')) {
+      const [z0, z1] = pt(e.z, `${at} z`);
+      if (!(z1 > z0)) throw new HouseError(`${at}: z is [from, to] above the floor, from below to (got ${JSON.stringify(e.z)})`);
+      band.z0 = z0;
+      band.z1 = z1;
+    }
+    if (has(e, 'offset') || has(e, 'width')) {
+      const off = has(e, 'offset') ? num(e.offset, `${at} offset`) : 0;
+      const width = has(e, 'width') ? num(e.width, `${at} width`) : null;
+      if (off < 0 || (width !== null && width <= 0)) throw new HouseError(`${at}: offset must be 0 or more and width more than 0`);
+      const [p, q] = along(off, width === null ? null : off + width);
+      if (p !== undefined) band.a = round(p, 4);
+      if (q !== undefined) band.b = round(q, 4);
+    }
+    bands.push(band);
+  });
+  return [base, bands];
+}
+
+function finishAndBands(w: Record<string, any>, a: number[], b: number[], horiz: boolean, where: string): FinishOut {
   const f = w.finish;
   if (!isObj(f)) throw new HouseError(`${where}: finish must be a mapping of a side (n, s, e, w, left, right) to a material or colour`);
   const fwd = horiz ? b[0] - a[0] > 0 : b[1] - a[1] > 0;
@@ -191,14 +281,22 @@ export function finish(w: Record<string, any>, a: number[], b: number[], horiz: 
     left: horiz ? (fwd ? 'n' : 's') : (fwd ? 'w' : 'e'),
     right: horiz ? (fwd ? 's' : 'n') : (fwd ? 'e' : 'w'),
   };
-  const out: Partial<Record<Side, string>> = {};
+  const axis = horiz ? 0 : 1;
+  const A = a[axis], sign = fwd ? 1 : -1;
+  // from `from` along the wall: off .. end metres, as [low, high] on the axis
+  const along = (off: number | null, end: number | null): [number | undefined, number | undefined] => {
+    const p = off === null ? undefined : A + sign * off, q = end === null ? undefined : A + sign * end;
+    return sign > 0 ? [p, q] : [q, p];
+  };
+  const out: FinishOut = { finish: {}, bands: {} };
   for (const [k, v] of Object.entries(f)) {
     const side = (lr[k] ?? k) as Side;
     if (!SIDES.includes(side) || (side === 'n' || side === 's') !== horiz) {
       throw new HouseError(`${where}: finish side '${k}': a wall running ${horiz ? 'east-west' : 'north-south'} has the sides ${horiz ? 'n/s (left/right)' : 'e/w (left/right)'}`);
     }
-    if (v === null || v === undefined || !String(v).trim()) continue;
-    out[side] = String(v);
+    const [base, bands] = faceValue(v, `${where} finish ${k}`, along);
+    if (base) out.finish[side] = base;
+    if (bands.length) out.bands[side] = bands;
   }
   return out;
 }
@@ -230,7 +328,9 @@ function wall(w0: unknown, i: number, flId: string, d: FloorDefaults): [Wall, Do
   const doors: Door[] = [];
   openings(w, where).forEach((o: any, j: number) => {
     const ow = `${where}, opening ${j + 1}`;
-    const { kind, width, off } = opening(o, ow, d);
+    const { kind, width: w0, off } = opening(o, ow, d);
+    const sh = shapeSpec(o, ow, kind);
+    const width = sh?.points ? Math.max(...sh.points.map((p) => p[0])) : w0;
     const lo = sign > 0 ? a[axis] + off : a[axis] - off - width;
     const hi = lo + width;
     const length = Math.abs(b[axis] - a[axis]);
@@ -239,6 +339,7 @@ function wall(w0: unknown, i: number, flId: string, d: FloorDefaults): [Wall, Do
     }
     const op: Opening = { a: round(lo, 4), b: round(hi, 4), kind };
     windowExtra(op, o, ow);
+    if (sh) applyShape(op, sh, o, (p) => (sign > 0 ? a[axis] + off + p : a[axis] - off - p), d, ow);
     ops.push(op);
     if (kind === 'door' && truthy(get(o, 'leaf', true))) {
       const dd: Record<string, any> = isObj(o.door) ? o.door : {};
@@ -272,7 +373,11 @@ function wall(w0: unknown, i: number, flId: string, d: FloorDefaults): [Wall, Do
     src: `${flId}.walls[${i}]`,
     line: [[round(a[0], 4), round(a[1], 4)], [round(b[0], 4), round(b[1], 4)], round(t, 4)],   // the centre line (wall editing)
   };
-  if (truthy(w.finish)) out.finish = finish(w, a, b, horiz, where);
+  if (truthy(w.finish)) {
+    const fb = finishAndBands(w, a, b, horiz, where);
+    out.finish = fb.finish;
+    if (Object.keys(fb.bands).length) out.bands = fb.bands;
+  }
   if (truthy(w.out)) out.out = w.out;
   return [out, doors];
 }
@@ -297,7 +402,9 @@ function diagonalWall(w: Record<string, any>, i: number, flId: string, d: FloorD
   const doors: Door[] = [];
   openings(w, where).forEach((o: any, j: number) => {
     const ow = `${where}, opening ${j + 1}`;
-    const { kind, width, off } = opening(o, ow, d);
+    const { kind, width: w0, off } = opening(o, ow, d);
+    const sh = shapeSpec(o, ow, kind);
+    const width = sh?.points ? Math.max(...sh.points.map((p) => p[0])) : w0;
     const lo = off;
     const hi = lo + width;
     if (lo < -1e-6 || hi > length + 1e-6) {
@@ -305,6 +412,7 @@ function diagonalWall(w: Record<string, any>, i: number, flId: string, d: FloorD
     }
     const op: Opening = { a: round(lo, 4), b: round(hi, 4), kind };
     windowExtra(op, o, ow);
+    if (sh) applyShape(op, sh, o, (p) => off + p, d, ow);
     ops.push(op);
     if (kind === 'door' && truthy(get(o, 'leaf', true))) {
       const dd: Record<string, any> = isObj(o.door) ? o.door : {};
@@ -340,17 +448,26 @@ function diagonalWall(w: Record<string, any>, i: number, flId: string, d: FloorD
     origin: [a[0], a[1]],
     length: round(length, 4),
     thickness: t,
-    ...(truthy(w.finish) ? { finish: finishAngled(w, where) } : {}),
+    ...(truthy(w.finish) ? (() => {
+      const fb = finishAngled(w, where);
+      return Object.keys(fb.bands).length ? { finish: fb.finish, bands: fb.bands } : { finish: fb.finish };
+    })() : {}),
     ...(truthy(w.out) ? { out: w.out } : {}),
   }, doors];
 }
 
-/** An angled wall's finish: ha-house3d ignores it; here left/right are kept as they are (n/s/e/w too). */
-function finishAngled(w: Record<string, any>, where: string): Partial<Record<Side, string>> {
+/** An angled wall's finish: ha-house3d ignores it; here left/right are kept as they are (n/s/e/w too).
+ *  Bands' offsets are along the wall from `from` (its own axis). */
+function finishAngled(w: Record<string, any>, where: string): { finish: Partial<Record<Side, string>>; bands: Partial<Record<Side, FinishBand[]>> } {
   if (!isObj(w.finish)) throw new HouseError(`${where}: finish must be a mapping of a side (n, s, e, w, left, right) to a material or colour`);
-  const out: Record<string, string> = {};
-  for (const [k, v] of Object.entries(w.finish)) if (v !== null && v !== undefined && String(v).trim()) out[k] = String(v);
-  return out as Partial<Record<Side, string>>;
+  const out: Record<string, string> = {}, bands: Record<string, FinishBand[]> = {};
+  const along = (off: number | null, end: number | null): [number | undefined, number | undefined] => [off ?? undefined, end ?? undefined];
+  for (const [k, v] of Object.entries(w.finish)) {
+    const [base, bs] = faceValue(v, `${where} finish ${k}`, along);
+    if (base) out[k] = base;
+    if (bs.length) bands[k] = bs;
+  }
+  return { finish: out as Partial<Record<Side, string>>, bands: bands as Partial<Record<Side, FinishBand[]>> };
 }
 
 function room(r: any, i: number, flId: string): Room {
@@ -387,7 +504,37 @@ function stair(s: any, i: number, flId: string): Stair {
   if (!isObj(s)) throw new HouseError(`${where}: stairs are {rect, up, rise, steps}`);
   const up = get(s, 'up', 'n');
   if (!SIDES.includes(up)) throw new HouseError(`${where}: up must be n, s, e or w`);
-  return { ...s, rect: rect(s.rect, `${where} rect`), up, src: `${flId}.stairs[${i}]` } as Stair;
+  const out = { ...s, rect: rect(s.rect, `${where} rect`), up, src: `${flId}.stairs[${i}]` } as Stair;
+  // where it starts (a landing, a half level), its shape and landings: only the keys given
+  if (has(s, 'z')) out.z = num(s.z, `${where} z`);
+  for (const k of ['rise', 'width', 'landing'] as const) {
+    if (has(s, k)) {
+      out[k] = num(s[k], `${where} ${k}`);
+      if (!(out[k]! > 0)) throw new HouseError(`${where}: ${k} must be more than 0`);
+    }
+  }
+  if (has(s, 'steps') && !(Number.isInteger(s.steps) && s.steps >= 2)) throw new HouseError(`${where}: steps must be a whole number, 2 or more`);
+  const shape = get(s, 'shape', 'straight');
+  if (!['straight', 'l', 'u'].includes(shape)) throw new HouseError(`${where}: shape must be straight, l or u`);
+  if (has(s, 'shape')) out.shape = shape;
+  if (has(s, 'turn')) {
+    if (s.turn !== 'left' && s.turn !== 'right') throw new HouseError(`${where}: turn must be left or right (the way it turns going up)`);
+    if (shape === 'straight') throw new HouseError(`${where}: turn is for an l or u stair (shape: l or u)`);
+  } else if (shape !== 'straight') throw new HouseError(`${where}: an ${shape} stair needs turn: left or right (the way it turns going up)`);
+  if (has(s, 'width') && shape === 'straight') throw new HouseError(`${where}: width is for an l or u stair; a straight stair is as wide as its rect`);
+  const [x0, y0, x1, y1] = out.rect;
+  const along = up === 'n' || up === 's' ? y1 - y0 : x1 - x0, across = up === 'n' || up === 's' ? x1 - x0 : y1 - y0;
+  if (shape !== 'straight') {
+    const w = out.width ?? (shape === 'l' ? Math.min(across, along) / 2 : across / 2);
+    if (w > across + 1e-6 || (shape === 'u' && 2 * w > across + 1e-6)) throw new HouseError(`${where}: its flights (${w} m wide) do not fit across its rect (${across.toFixed(2)} m)`);
+    const land = shape === 'u' ? (out.landing ?? w) : w;
+    if (along - land < 0.5) throw new HouseError(`${where}: no room for a flight before the landing (${along.toFixed(2)} m along, landing ${land.toFixed(2)} m)`);
+    if (shape === 'l' && across - w < 0.5) throw new HouseError(`${where}: no room for the flight after the turn (${across.toFixed(2)} m across, ${w} m used by the first flight)`);
+    if (shape === 'l' && has(s, 'landing')) throw new HouseError(`${where}: an l stair's landing is the corner, as wide as its flights: leave landing out`);
+  } else if (out.landing !== undefined && along - out.landing < 1.0) {
+    throw new HouseError(`${where}: a ${out.landing} m landing leaves less than 1 m for the flights (${along.toFixed(2)} m along)`);
+  }
+  return out;
 }
 
 function items(list: unknown, sec: string, lst: string, ids: Map<string, string>, where: string): Item[] {
@@ -419,6 +566,13 @@ function roof(r: any, src: string, floorIds: string[]): Roof {
       material: String(get(r.chimney, 'material', ROOF_DEFAULTS.chimney.material)),
     };
   }
+  let overhang = get(r, 'overhang', ROOF_DEFAULTS.overhang);
+  let verge: number | null = null;
+  if (isObj(overhang)) {                                 // {eaves, gables}: each its own
+    for (const k of Object.keys(overhang)) if (k !== 'eaves' && k !== 'gables') throw new HouseError(`${src}.overhang: give eaves and gables (metres), not ${k}`);
+    if (has(overhang, 'gables')) verge = num(overhang.gables, `${src}.overhang.gables`);
+    overhang = get(overhang, 'eaves', ROOF_DEFAULTS.overhang);
+  }
   const out: Roof = {
     ...r,
     name: truthy(r.name) ? String(r.name) : '',
@@ -427,7 +581,7 @@ function roof(r: any, src: string, floorIds: string[]): Roof {
     floor: r.floor === undefined || r.floor === null ? null : String(r.floor),
     eave: r.eave === undefined || r.eave === null ? null : num(r.eave, `${src}.eave`),
     pitch: num(get(r, 'pitch', ROOF_DEFAULTS.pitch[t]), `${src}.pitch`),
-    overhang: num(get(r, 'overhang', ROOF_DEFAULTS.overhang), `${src}.overhang`),
+    overhang: num(overhang, `${src}.overhang`),
     material: String(get(r, 'material', ROOF_DEFAULTS.material)),
     gables: r.gables === undefined || r.gables === null ? null : String(r.gables),
     gutters: r.gutters === undefined ? ROOF_DEFAULTS.gutters : r.gutters === null || r.gutters === false ? null : String(r.gutters),
@@ -436,9 +590,92 @@ function roof(r: any, src: string, floorIds: string[]): Roof {
   };
   if (r.ridge === 'x' || r.ridge === 'y') out.ridge = r.ridge;
   else delete out.ridge;
+  roofExtras(out, r, src, verge);
   if (t === 'shed') out.low = r.low ?? 's';
   else if (r.low) out.low = r.low;
   else delete out.low;
+  return out;
+}
+
+const MATERIAL_OR_NONE = (v: unknown, where: string): string | null => {
+  if (v === null || v === false || v === undefined) return null;
+  if (typeof v !== 'string' || !v.trim()) throw new HouseError(`${where}: a material id or "#rrggbb", or false for none`);
+  return v;
+};
+
+/** The roof keys beyond ha-house3d's: overhang at the gables, fascia, barge boards and a ridge cap,
+ *  whether its gable walls are façade, sides against a wall, a higher roof it runs into, dormers.
+ *  Only the keys given are set, so a roof without them normalizes as before. */
+function roofExtras(out: Roof, r: Record<string, any>, src: string, verge: number | null): void {
+  const t = out.type;
+  if (verge !== null) {
+    if (verge < 0) throw new HouseError(`${src}.overhang.gables: must be 0 or more`);
+    out.verge = verge;
+  }
+  if (out.overhang < 0) throw new HouseError(`${src}.overhang: must be 0 or more`);
+  for (const k of ['fascia', 'barge', 'ridge_cap'] as const) {
+    if (has(r, k)) out[k] = MATERIAL_OR_NONE(r[k], `${src}.${k}`);
+  }
+  if (has(r, 'gable_facade')) {
+    if (typeof r.gable_facade !== 'boolean') throw new HouseError(`${src}.gable_facade: true or false`);
+    out.gable_facade = r.gable_facade;
+  }
+  if (has(r, 'against') && r.against !== null) {
+    const list = Array.isArray(r.against) ? r.against : [r.against];
+    for (const sd of list) if (!SIDES.includes(sd)) throw new HouseError(`${src}.against: sides are n, s, e and w (got ${JSON.stringify(sd)})`);
+    out.against = [...new Set(list as Side[])];
+  }
+  if (has(r, 'joins') && r.joins !== null) {
+    if (typeof r.joins !== 'string' || !r.joins) throw new HouseError(`${src}.joins: the name of the higher roof it runs into`);
+    if (t !== 'gable' && t !== 'shed') throw new HouseError(`${src}.joins: only a gable or shed roof can run into another roof`);
+    out.joins = r.joins;
+  }
+  if (has(r, 'dormers') && r.dormers !== null) {
+    if (!Array.isArray(r.dormers)) throw new HouseError(`${src}.dormers: a list of dormers ({type, side, at, width ...})`);
+    if (t === 'flat') throw new HouseError(`${src}.dormers: a flat roof has no slope for a dormer`);
+    const axis = out.ridge ?? null;
+    out.dormers = r.dormers.map((d: unknown, k: number) => dormer(d, `${src}.dormers[${k}]`, out, axis));
+  }
+}
+
+/** One dormer: {type: gable|shed, side, at, width, setback, eave, pitch, overhang, material, walls, window}. */
+function dormer(d: unknown, where: string, roof: Roof, axis: 'x' | 'y' | null): import('./spec.ts').Dormer {
+  if (!isObj(d)) throw new HouseError(`${where}: a dormer is {type, side, at, width ...}`);
+  const type = get(d, 'type', 'gable');
+  if (type !== 'gable' && type !== 'shed') throw new HouseError(`${where}: type must be gable or shed`);
+  const side = d.side;
+  if (!SIDES.includes(side)) throw new HouseError(`${where}: side must be n, s, e or w (the slope it sits on, by the way that slope faces)`);
+  if (roof.type === 'shed' && side !== roof.low) throw new HouseError(`${where}: a shed roof has one slope, facing ${roof.low}: side must be ${roof.low}`);
+  if (axis && roof.type !== 'shed' && (axis === 'x') !== (side === 'n' || side === 's')) {
+    throw new HouseError(`${where}: the ridge runs along ${axis}, so the slopes face ${axis === 'x' ? 'n and s' : 'e and w'}, not ${side}`);
+  }
+  if (!has(d, 'at')) throw new HouseError(`${where}: needs at (its middle along the ridge)`);
+  const width = num(get(d, 'width', 1.6), `${where} width`);
+  if (width <= 0.3) throw new HouseError(`${where}: width must be more than 0.3 m`);
+  const out: import('./spec.ts').Dormer = {
+    type,
+    side,
+    at: num(d.at, `${where} at`),
+    width,
+    setback: num(get(d, 'setback', 0.5), `${where} setback`),
+    eave: d.eave === undefined || d.eave === null ? null : num(d.eave, `${where} eave`),
+    pitch: num(get(d, 'pitch', type === 'gable' ? 35 : 8), `${where} pitch`),
+    overhang: num(get(d, 'overhang', 0.15), `${where} overhang`),
+    material: d.material === undefined || d.material === null ? null : String(d.material),
+    walls: d.walls === undefined || d.walls === null ? null : String(d.walls),
+    window: null,
+    src: where,
+  };
+  if (out.setback < 0) throw new HouseError(`${where}: setback must be 0 or more`);
+  if (out.pitch < 0 || out.pitch >= 80) throw new HouseError(`${where}: pitch must be from 0 to 80 degrees`);
+  const w = get(d, 'window', {});
+  if (w !== false && w !== null) {
+    if (!isObj(w)) throw new HouseError(`${where}.window: {width, sill, head}, or false for none`);
+    const ww = num(get(w, 'width', Math.max(0.4, width - 0.5)), `${where}.window width`);
+    if (ww <= 0.2 || ww > width - 0.2) throw new HouseError(`${where}.window: width ${ww} must be more than 0.2 m and leave 0.1 m each side of the dormer (width ${width})`);
+    out.window = { width: ww, sill: w.sill === undefined || w.sill === null ? null : num(w.sill, `${where}.window sill`),
+                   head: w.head === undefined || w.head === null ? null : num(w.head, `${where}.window head`) };
+  }
   return out;
 }
 
@@ -525,6 +762,13 @@ export function normalize(raw: unknown, opts: NormalizeOptions = {}): House {
     if (names.has(r.name)) throw new HouseError(`${r.src}: the roof name '${r.name}' is given twice`);
     names.add(r.name);
   });
+  for (const r of roofs) {
+    if (!r.joins) continue;
+    const to = roofs.find((o) => o.name === r.joins);
+    if (!to) throw new HouseError(`${r.src}.joins: no roof is named '${r.joins}' (the roofs: ${roofs.map((o) => o.name).join(', ')})`);
+    if (to === r) throw new HouseError(`${r.src}.joins: a roof cannot run into itself`);
+    if (to.joins === r.name) throw new HouseError(`${r.src}.joins: '${r.name}' and '${to.name}' run into each other: only the lower one joins the higher`);
+  }
   if (has(site0, 'card')) warn('site.card is not read any more (home-studio works the site values out itself); it is ignored');
 
   const site: Site = {

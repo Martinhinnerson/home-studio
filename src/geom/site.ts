@@ -6,6 +6,7 @@ import { Mesh } from './mesh.ts';
 import type { Materials } from './materials.ts';
 import type { FloorBuild, SceneNode } from './scene.ts';
 import type { Floor, House, Rect, Roof } from '../core/spec.ts';
+import { DORMER_WALL, dormerFrame } from './dormer.ts';
 
 export type CeilingFn = (x: number, y: number) => number;
 export interface Ceiling { ceil: CeilingFn; kinks: [number[], number[]]; knee: number | null }
@@ -56,7 +57,7 @@ export function ceilingOf(floor: Floor, house: House): Ceiling | null {
       return Math.min(full, knee + Math.max(0, d) * slope);
     };
     const k = { s: y0 + run, n: y1 - run, w: x0 + run, e: x1 - run }[low];
-    return { ceil, kinks: low === 'w' || low === 'e' ? [[k], []] : [[], [k]], knee };
+    return withDormers({ ceil, kinks: low === 'w' || low === 'e' ? [[k], []] : [[], [k]], knee }, r as Roof, box, full, low === 's' || low === 'n' ? 'x' : 'y');
   }
   const axis = r.ridge ?? (x1 - x0 >= y1 - y0 ? 'x' : 'y');
   const hip = type === 'hip';
@@ -67,7 +68,36 @@ export function ceilingOf(floor: Floor, house: House): Ceiling | null {
   };
   const kx = axis === 'y' || hip ? [x0 + run, x1 - run] : [];
   const ky = axis === 'x' || hip ? [y0 + run, y1 - run] : [];
-  return { ceil, kinks: [kx, ky], knee };
+  return withDormers({ ceil, kinks: [kx, ky], knee }, r as Roof, box, full, axis);
+}
+
+/** Under a dormer the ceiling is flat at the dormer's eaves (or the floor's height). */
+function withDormers(c: Ceiling, r: Roof, box: Rect, full: number, axis: 'x' | 'y'): Ceiling {
+  const rooms = dormerRooms(r, box, c.knee ?? 1, full, axis);
+  if (!rooms.length) return c;
+  const base = c.ceil;
+  const ceil: CeilingFn = (x, y) => {
+    let z = base(x, y);
+    for (const q of rooms) if (q.rect[0] <= x && x <= q.rect[2] && q.rect[1] <= y && y <= q.rect[3]) z = Math.max(z, q.z);
+    return z;
+  };
+  const [kx, ky] = [[...c.kinks[0]], [...c.kinks[1]]];
+  for (const q of rooms) { kx.push(q.rect[0], q.rect[2]); ky.push(q.rect[1], q.rect[3]); }
+  return { ceil, kinks: [kx, ky], knee: c.knee };
+}
+
+/** The rooms dormers make under a roof: inside each dormer's walls, up the slope to where its
+ *  cheeks meet the roof, and the height of its ceiling there. */
+function dormerRooms(r: Roof, box: Rect, knee: number, full: number, axis: 'x' | 'y'): { rect: Rect; z: number }[] {
+  if (!r.dormers?.length || r.type === 'flat') return [];
+  const rect = r.rect ?? box;
+  const eave = r.eave ?? knee;
+  return r.dormers.map((d) => {
+    const f = dormerFrame(d, r, rect, eave, axis, full, 0.12);
+    const [a, b] = [f.edge + f.inn * f.vf, f.edge + f.inn * f.ve].sort((p, q) => p - q);
+    const u0 = f.uL + DORMER_WALL, u1 = f.uR - DORMER_WALL;
+    return { rect: (axis === 'x' ? [u0, a, u1, b] : [a, u0, b, u1]) as Rect, z: Math.min(full, f.zf) };
+  });
 }
 
 /** A sloping ceiling described on its own: the height is knee at `from` and `to` along `across`,

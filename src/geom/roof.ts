@@ -4,12 +4,20 @@
 // the floor's height, or an attic's knee walls). gable, hip, flat and shed (one slope, the high side
 // opposite `low`), with gutters, fascia boards, downpipes, the gable walls in the façade's material
 // and a chimney. Only the outside view shows them (they go in the base floor's exterior).
+//
+// Beyond that: the overhang at the gables apart from the eaves' (`verge`), fascia and barge boards
+// and a ridge cap in their own materials, sides that butt against a wall (`against`: no overhang,
+// gutter or gable there), a lower roof that runs into a higher one (`joins`: cut along the valleys
+// where they meet) and dormers (cut into the slope, with a front wall and a window). A roof that
+// joins another or has dormers is built from planar faces (roof-faces.ts); the others as before.
 
 import { Mesh, type V2, type V3 } from './mesh.ts';
 import type { Material, Materials } from './materials.ts';
 import type { FloorBuild, SceneNode } from './scene.ts';
-import type { Floor, House, Rect, Roof } from '../core/spec.ts';
+import type { Dormer, Floor, House, Rect, Roof, Side } from '../core/spec.ts';
 import { outerBox, topFloor } from './site.ts';
+import { bar, lift, minusRect, notUnder, slab, slab3, zAt, type Face, type Plane } from './roof-faces.ts';
+import { DORMER_WALL, dormerFrame, type DormerFrame } from './dormer.ts';
 
 const T = 0.12;                                       // the roof's thickness
 const r3 = (v: number): number => { const x = Number(v.toFixed(3)); return x === 0 ? 0 : x; };
@@ -18,6 +26,10 @@ interface Ctx {
   roof: Roof; floor: Floor; fb: FloorBuild | null; mats: Materials;
   x0: number; y0: number; x1: number; y1: number;
   over: number; eave: number; slope: number; pitch: number; g: number; m: Material;
+  verge: number;                 // the overhang at the gables
+  against: Set<Side>;            // sides against a wall
+  full: number | null;           // the floor's height when it is under the roof (knee walls)
+  all: Map<string, Ctx>;         // every roof by name (a roof that joins another)
   names: { roof: string; chimney: string; gable: string };
 }
 
@@ -27,6 +39,8 @@ export function buildRoofs(house: House, floors: FloorBuild[], mats: Materials):
   const nodes: SceneNode[] = [];
   let rain: Record<string, unknown> | null = null, best = -1;
   const top = topFloor(house);
+  const all = new Map<string, Ctx>();
+  const ctxs: Ctx[] = [];
   roofs.forEach((roof) => {
     const floor = house.floors.find((f) => f.id === (roof.floor ?? top.id));
     if (!floor) throw new Error(`${roof.src}: no floor '${roof.floor}'`);
@@ -36,28 +50,60 @@ export function buildRoofs(house: House, floors: FloorBuild[], mats: Materials):
     const [x0, y0, x1, y1] = rect;
     const pitch = (Number(roof.pitch) * Math.PI) / 180;
     const single = roofs.length === 1 || roof.name === 'Roof';
+    const over = Number(roof.overhang ?? 0.4);
     const ctx: Ctx = {
       roof, floor, fb, mats, x0, y0, x1, y1,
-      over: Number(roof.overhang ?? 0.4),
+      over,
       // relative to its floor (an attic: its knee walls)
       eave: roof.eave ?? (fb?.knee || floor.height),
       pitch, slope: Math.tan(pitch),
       g: house.site.grade - floor.z,
       m: mats.get(roof.material || 'roof_tiles'),
+      verge: roof.verge ?? over,
+      against: new Set(roof.against ?? []),
+      full: fb?.knee ? floor.height : null,
+      all,
       names: single ? { roof: 'Roof', chimney: 'Chimney', gable: 'Facade gable' }
         : { roof: roof.name, chimney: `${roof.name} chimney`, gable: `Facade gable ${roof.name}` },
     };
+    all.set(roof.name, ctx);
+    ctxs.push(ctx);
+  });
+  for (const ctx of ctxs) {
+    const { roof, x0, y0, x1, y1 } = ctx;
+    if (roof.joins && !all.has(roof.joins)) throw new Error(`${roof.src}.joins: no roof '${roof.joins}' to run into`);
     const r = roof.type === 'flat' ? flat(ctx, nodes) : roof.type === 'hip' ? hip(ctx, nodes) : roof.type === 'shed' ? shed(ctx, nodes) : gable(ctx, nodes);
     const area = (x1 - x0) * (y1 - y0);
     if (area > best) { best = area; rain = r; }
-  });
+  }
   return { nodes, rain };
 }
 
-function node(c: Ctx, name: string, mesh: Mesh, role: string): SceneNode {
+function node(c: Ctx, name: string, mesh: Mesh, role: string, src = c.roof.src): SceneNode {
   const extras: Record<string, unknown> = { role, upper: 1 };
-  if (c.roof.src) extras.src = c.roof.src;
+  if (src) extras.src = src;
   return { name, mesh, loc: [0, 0, c.floor.z], extras };
+}
+
+/** The role of a roof's gable walls: façade (the card shows them with the floors), or `gable_facade: false` part of the roof. */
+const gableRole = (c: Ctx): string => (c.roof.gable_facade === false ? 'roof' : 'facade');
+
+/** The sides of a roof with its ridge along axis: across it (the eaves: low, high), along it (the gable ends: start, end). */
+const sidesOf = (axis: 'x' | 'y'): [Side, Side, Side, Side] => (axis === 'x' ? ['s', 'n', 'w', 'e'] : ['w', 'e', 's', 'n']);
+
+/** A ridge cap along a line on top of the roof. */
+function ridgeCap(b: Mesh, c: Ctx, p: V3, q: V3): void {
+  if (!c.roof.ridge_cap) return;
+  bar(b, [p[0], p[1], p[2] + 0.01], [q[0], q[1], q[2] + 0.01], 0.075, c.mats.get(c.roof.ridge_cap));
+}
+
+/** A barge board along a gable's edge: the roof's top edge (u across, z) as a board 3 cm thick,
+ *  from w outwards by `out`. */
+function barge(b: Mesh, c: Ctx, edge: V2[], axis: 'x' | 'y', w: number, out: number): void {
+  if (!c.roof.barge) return;
+  const hb = 0.2 / Math.cos(c.pitch);
+  const prof: V2[] = [...edge.map(([u, z]) => [u, z + 0.02] as V2), ...[...edge].reverse().map(([u, z]) => [u, z - hb] as V2)];
+  b.prism(prof, w, w + out * 0.03, c.mats.get(c.roof.barge), axis);
 }
 
 const gutterMat = (c: Ctx): Material | null => (c.roof.gutters === null ? null : c.mats.get(c.roof.gutters ?? 'roof_metal'));
@@ -79,27 +125,36 @@ function gableMaterial(c: Ctx): Material {
 
 function flat(c: Ctx, nodes: SceneNode[]): null {
   const { x0, y0, x1, y1, over, eave } = c;
+  const o = (sd: Side) => (c.against.has(sd) ? 0 : over);
   const mesh = new Mesh();
-  mesh.box(x0 - over, y0 - over, x1 + over, y1 + over, eave, eave + 0.25, c.m);
+  mesh.box(x0 - o('w'), y0 - o('s'), x1 + o('e'), y1 + o('n'), eave, eave + 0.25, c.m);
   nodes.push(node(c, c.names.roof, mesh, 'roof'));
   chimney(c, nodes, eave + 0.25 + 0.7);
   return null;
 }
 
-/** gutters along an eave edge (at `edge` across, outwards `out`), its fascia, and downpipes at both ends */
-function eaveEdge(b: Mesh, c: Ctx, axis: 'x' | 'y', edge: number, out: number, wallV: number, w0: number, w1: number, lo: number, fasciaTop: number): void {
+/** gutters along an eave edge (at `edge` across, outwards `out`), its fascia, and downpipes at both
+ *  ends (at `pipes` along it; default a quarter metre in from the walls' corners). A fascia of its
+ *  own material (`fascia:`) takes the place of the gutters' metal strip. */
+function eaveEdge(b: Mesh, c: Ctx, axis: 'x' | 'y', edge: number, out: number, wallV: number, w0: number, w1: number, lo: number, fasciaTop: number,
+                  pipes: number[] = [w0 + c.over + 0.25, w1 - c.over - 0.25]): void {
   const metal = gutterMat(c);
+  const fm = c.roof.fascia ? c.mats.get(c.roof.fascia) : null;
+  const [f0, f1] = [edge, edge - out * 0.025].sort((p, q) => p - q);
+  if (fm) {
+    if (axis === 'x') b.box(w0, f0, w1, f1, lo - 0.16, fasciaTop, fm);
+    else b.box(f0, w0, f1, w1, lo - 0.16, fasciaTop, fm);
+  }
   if (!metal) return;
   const [e0, e1] = [edge, edge + out * 0.14].sort((p, q) => p - q);
-  const [f0, f1] = [edge, edge - out * 0.025].sort((p, q) => p - q);
   if (axis === 'x') {
     b.box(w0, e0, w1, e1, lo - 0.13, lo - 0.02, metal);
-    b.box(w0, f0, w1, f1, lo - 0.16, fasciaTop, metal);
+    if (!fm) b.box(w0, f0, w1, f1, lo - 0.16, fasciaTop, metal);
   } else {
     b.box(e0, w0, e1, w1, lo - 0.13, lo - 0.02, metal);
-    b.box(f0, w0, f1, w1, lo - 0.16, fasciaTop, metal);
+    if (!fm) b.box(f0, w0, f1, w1, lo - 0.16, fasciaTop, metal);
   }
-  for (const wpos of [w0 + c.over + 0.25, w1 - c.over - 0.25]) {
+  for (const wpos of pipes) {
     const [px, py] = axis === 'x' ? [wpos, wallV] : [wallV, wpos];
     b.cyl(px, py, 0.04, c.g + 0.15, lo - 0.25, metal, 12);
     const [p0, p1] = [wallV, edge + out * 0.07].sort((p, q) => p - q);
@@ -108,40 +163,76 @@ function eaveEdge(b: Mesh, c: Ctx, axis: 'x' | 'y', edge: number, out: number, w
   }
 }
 
+/** An eave along w0..w1 (at `edge` across the ridge, outwards `out`) in pieces: without the stretches
+ *  where a lower roof runs into this one under it (its outline with its overhang), each piece with
+ *  the downpipes that fall in it. */
+function eaveRuns(c: Ctx, axis: 'x' | 'y', edge: number, w0: number, w1: number, pipes: number[]): [number, number, number[]][] {
+  let runs: [number, number][] = [[w0, w1]];
+  for (const o of c.all.values()) {
+    if (o.roof.joins !== c.roof.name) continue;
+    const e = Math.max(o.over, o.verge);
+    const [u0, u1, g0, g1] = axis === 'x' ? [o.y0 - e, o.y1 + e, o.x0 - e, o.x1 + e] : [o.x0 - e, o.x1 + e, o.y0 - e, o.y1 + e];
+    if (edge < u0 || edge > u1) continue;
+    runs = runs.flatMap(([a, b]) => [[a, Math.min(b, g0)], [Math.max(a, g1), b]] as [number, number][]).filter(([a, b]) => b - a > 0.05);
+  }
+  return runs.map(([a, b]) => [a, b, runs.length === 1 && a === w0 && b === w1 ? pipes : pipes.filter((p) => p > a && p < b)]);
+}
+
 function gable(c: Ctx, nodes: SceneNode[]): Record<string, unknown> {
+  if (c.roof.joins || c.roof.dormers?.length) return planar(c, nodes);
   const { x0, y0, x1, y1, over, eave, slope, pitch } = c;
   const axis = c.roof.ridge ?? (x1 - x0 >= y1 - y0 ? 'x' : 'y');
+  const [sA0, sA1, sW0, sW1] = sidesOf(axis);
+  const o0 = c.against.has(sA0) ? 0 : over, o1 = c.against.has(sA1) ? 0 : over;
+  const g0 = c.against.has(sW0) ? 0 : c.verge, g1 = c.against.has(sW1) ? 0 : c.verge;
   // ridge east-west: slopes to north and south
-  const [a0, a1, w0, w1] = axis === 'x' ? [y0, y1, x0 - over, x1 + over] : [x0, x1, y0 - over, y1 + over];
+  const [a0, a1, w0, w1] = axis === 'x' ? [y0, y1, x0 - g0, x1 + g1] : [x0, x1, y0 - g0, y1 + g1];
   const mid = (a0 + a1) / 2, half = (a1 - a0) / 2;
   const ridge = eave + half * slope;
   const lo = eave - over * slope;
-  const prof: V2[] = [[a0 - over, lo], [mid, ridge], [a1 + over, lo], [a1 + over, lo + T], [mid, ridge + T / Math.cos(pitch)], [a0 - over, lo + T]];
+  const l0 = eave - o0 * slope, l1 = eave - o1 * slope;
+  const rt = ridge + T / Math.cos(pitch);
+  const prof: V2[] = [[a0 - o0, l0], [mid, ridge], [a1 + o1, l1], [a1 + o1, l1 + T], [mid, rt], [a0 - o0, l0 + T]];
   // the profile runs across the ridge; prism() extrudes along y (u = x) or along x (u = y)
   const b = new Mesh();
   b.prism([prof[0], prof[1], prof[4], prof[5]], w0, w1, c.m, axis);
   b.prism([prof[1], prof[2], prof[3], prof[4]], w0, w1, c.m, axis);
-  for (const [edge, out] of [[a0 - over, -1], [a1 + over, 1]]) eaveEdge(b, c, axis, edge, out, out < 0 ? a0 - 0.09 : a1 + 0.09, w0, w1, lo, lo + T);
+  const pipes = [w0 + g0 + 0.25, w1 - g1 - 0.25];
+  for (const [edge, out, l, sd] of [[a0 - o0, -1, l0, sA0], [a1 + o1, 1, l1, sA1]] as [number, number, number, Side][]) {
+    if (c.against.has(sd)) continue;
+    for (const [p, q, pp] of eaveRuns(c, axis, edge, w0, w1, pipes)) eaveEdge(b, c, axis, edge, out, out < 0 ? a0 - 0.09 : a1 + 0.09, p, q, l, l + T, pp);
+  }
+  const edgeTop: V2[] = [[a0 - o0, l0 + T], [mid, rt], [a1 + o1, l1 + T]];
+  if (!c.against.has(sW0)) barge(b, c, edgeTop, axis, w0, -1);
+  if (!c.against.has(sW1)) barge(b, c, edgeTop, axis, w1, 1);
+  ridgeCap(b, c, along(axis, w0, mid, rt), along(axis, w1, mid, rt));
   nodes.push(node(c, c.names.roof, b, 'roof'));
   // the gables: triangles from the eaves up to the ridge, in the façade's material
   const gb = new Mesh(), gm = gableMaterial(c);
   const tri: V2[] = [[a0, eave], [a1, eave], [mid, eave + half * slope]];
   const ends = axis === 'x' ? [x0, x1] : [y0, y1];
-  for (const [e, s] of [[ends[0], 1], [ends[1], -1]]) gb.prism(tri, e, e + s * 0.3, gm, axis);
-  nodes.push(node(c, c.names.gable, gb, 'facade'));
-  const ch = c.roof.chimney;
-  if (ch) {
-    const [cx, cy] = ch.at.map(Number);
-    const [cw, cd] = (ch.size ?? [0.6, 0.6]).map(Number);
-    const ac = axis === 'x' ? cy : cx;
-    const surf = ridge - (Math.abs(ac - mid) - (axis === 'x' ? cd : cw) / 2) * slope;
-    chimney(c, nodes, Math.max(surf, ridge - 0.3) + 0.7);
-  }
+  for (const [e, s, sd] of [[ends[0], 1, sW0], [ends[1], -1, sW1]] as [number, number, Side][]) if (!c.against.has(sd)) gb.prism(tri, e, e + s * 0.3, gm, axis);
+  if (!gb.empty) nodes.push(node(c, c.names.gable, gb, gableRole(c)));
+  gableChimney(c, nodes, axis, mid, ridge);
   return { axis, ridge: r3(mid), half: r3(half + over), eave: r3(c.floor.z + lo), slope: r3(slope) };
 }
 
-/** A hip roof: four slopes, the ridge along the long side (a point on a square house), gutters all round. */
-function hip(c: Ctx, nodes: SceneNode[]): Record<string, unknown> {
+/** A point on a line along the ridge's axis: w along it, u across, at z. */
+const along = (axis: 'x' | 'y', w: number, u: number, z: number): V3 => (axis === 'x' ? [w, u, z] : [u, w, z]);
+
+function gableChimney(c: Ctx, nodes: SceneNode[], axis: 'x' | 'y', mid: number, ridge: number): void {
+  const ch = c.roof.chimney;
+  if (!ch) return;
+  const [cx, cy] = ch.at.map(Number);
+  const [cw, cd] = (ch.size ?? [0.6, 0.6]).map(Number);
+  const ac = axis === 'x' ? cy : cx;
+  const surf = ridge - (Math.abs(ac - mid) - (axis === 'x' ? cd : cw) / 2) * c.slope;
+  chimney(c, nodes, Math.max(surf, ridge - 0.3) + 0.7);
+}
+
+interface HipGeom { axis: 'x' | 'y'; X0: number; Y0: number; X1: number; Y1: number; lo: number; half: number; ridge: number; r0: V2; r1: V2; cx: number; cy: number }
+
+function hipGeom(c: Ctx): HipGeom {
   const { x0, y0, x1, y1, over, eave, slope } = c;
   const axis = c.roof.ridge ?? (x1 - x0 >= y1 - y0 ? 'x' : 'y');
   const X0 = x0 - over, Y0 = y0 - over, X1 = x1 + over, Y1 = y1 + over;
@@ -152,6 +243,13 @@ function hip(c: Ctx, nodes: SceneNode[]): Record<string, unknown> {
   let r0: V2, r1: V2;
   if (axis === 'x') { r0 = [Math.min(cx, X0 + half), cy]; r1 = [Math.max(cx, X1 - half), cy]; }
   else { r0 = [cx, Math.min(cy, Y0 + half)]; r1 = [cx, Math.max(cy, Y1 - half)]; }
+  return { axis, X0, Y0, X1, Y1, lo, half, ridge, r0, r1, cx, cy };
+}
+
+/** A hip roof: four slopes, the ridge along the long side (a point on a square house), gutters all round. */
+function hip(c: Ctx, nodes: SceneNode[]): Record<string, unknown> {
+  const { x0, y0, x1, y1 } = c;
+  const { axis, X0, Y0, X1, Y1, lo, half, ridge, r0, r1, cx, cy } = hipGeom(c);
   const E: V2[] = [[X0, Y0], [X1, Y0], [X1, Y1], [X0, Y1]];
   const verts: V3[] = [...E.map(([x, y]) => [x, y, lo] as V3), [r0[0], r0[1], ridge], [r1[0], r1[1], ridge],
     ...E.map(([x, y]) => [x, y, lo + T] as V3), [r0[0], r0[1], ridge + T], [r1[0], r1[1], ridge + T]];
@@ -167,6 +265,13 @@ function hip(c: Ctx, nodes: SceneNode[]): Record<string, unknown> {
   for (let i = 0; i < 4; i++) faces.push([i, (i + 1) % 4, ((i + 1) % 4) + 6, i + 6]);
   b.poly(verts, faces, c.m);
   const metal = gutterMat(c);
+  if (c.roof.fascia) {
+    const fm = c.mats.get(c.roof.fascia);
+    b.box(X0, Y0, X1, Y0 + 0.025, lo - 0.16, lo + T, fm);
+    b.box(X0, Y1 - 0.025, X1, Y1, lo - 0.16, lo + T, fm);
+    b.box(X0, Y0, X0 + 0.025, Y1, lo - 0.16, lo + T, fm);
+    b.box(X1 - 0.025, Y0, X1, Y1, lo - 0.16, lo + T, fm);
+  }
   if (metal) {
     b.box(X0 - 0.14, Y0 - 0.14, X1 + 0.14, Y0, lo - 0.13, lo - 0.02, metal);
     b.box(X0 - 0.14, Y1, X1 + 0.14, Y1 + 0.14, lo - 0.13, lo - 0.02, metal);
@@ -176,48 +281,92 @@ function hip(c: Ctx, nodes: SceneNode[]): Record<string, unknown> {
       b.cyl(px, py, 0.04, c.g + 0.15, lo - 0.1, metal, 12);
     }
   }
+  if (c.roof.ridge_cap) {                             // along the ridge and down the four hips
+    const top = (p: V2): V3 => [p[0], p[1], ridge + T];
+    ridgeCap(b, c, top(r0), top(r1));
+    const near = (e: V2) => (Math.hypot(e[0] - r0[0], e[1] - r0[1]) < Math.hypot(e[0] - r1[0], e[1] - r1[1]) ? r0 : r1);
+    for (const e of E) ridgeCap(b, c, [e[0], e[1], lo + T], top(near(e)));
+  }
   nodes.push(node(c, c.names.roof, b, 'roof'));
   chimney(c, nodes, ridge + 0.7);
   const mid = axis === 'x' ? cy : cx;
-  return { axis, ridge: r3(mid), half: r3(half), eave: r3(c.floor.z + lo), slope: r3(slope), type: 'hip' };
+  return { axis, ridge: r3(mid), half: r3(half), eave: r3(c.floor.z + lo), slope: r3(c.slope), type: 'hip' };
+}
+
+interface ShedGeom { axis: 'x' | 'y'; up: 1 | -1; a0: number; a1: number; w0: number; w1: number; ul: number; uh: number; lo: number; hi: number; hiWall: number;
+                     oL: number; oH: number; g0: number; g1: number; sLow: Side; sHigh: Side; sW0: Side; sW1: Side }
+
+function shedGeom(c: Ctx, ext: [number | null, number | null] = [null, null]): ShedGeom {
+  const { x0, y0, x1, y1, over, eave, slope } = c;
+  const low = c.roof.low ?? 's';
+  const axis: 'x' | 'y' = low === 's' || low === 'n' ? 'x' : 'y';   // the eaves run along x for a low south or north side
+  const up: 1 | -1 = low === 's' || low === 'w' ? 1 : -1;            // +1: rising towards a1
+  const sHigh = ({ s: 'n', n: 's', w: 'e', e: 'w' } as Record<Side, Side>)[low];
+  const [sW0, sW1]: Side[] = axis === 'x' ? ['w', 'e'] : ['s', 'n'];
+  const oL = c.against.has(low) ? 0 : over, oH = c.against.has(sHigh) ? 0 : over;
+  const g0 = c.against.has(sW0) || ext[0] !== null ? 0 : c.verge, g1 = c.against.has(sW1) || ext[1] !== null ? 0 : c.verge;
+  const [a0, a1] = axis === 'x' ? [y0, y1] : [x0, x1];
+  const [e0, e1] = axis === 'x' ? [x0, x1] : [y0, y1];
+  const w0 = ext[0] ?? e0 - g0, w1 = ext[1] ?? e1 + g1;
+  const span = a1 - a0;
+  const lo = eave - oL * slope, hiWall = eave + span * slope, hi = hiWall + oH * slope;
+  const [ul, uh] = up > 0 ? [a0 - oL, a1 + oH] : [a1 + oL, a0 - oH];
+  return { axis, up, a0, a1, w0, w1, ul, uh, lo, hi, hiWall, oL, oH, g0, g1, sLow: low, sHigh, sW0, sW1 };
 }
 
 /** A shed roof: one slope, its low side `low`, rising to the opposite side; a gutter on the low side,
  *  fascia on both, and the walls under the slope (the two sides and the high side) closed in the
  *  façade's material. */
 function shed(c: Ctx, nodes: SceneNode[]): Record<string, unknown> {
-  const { x0, y0, x1, y1, over, eave, slope, pitch } = c;
-  const low = c.roof.low ?? 's';
-  const axis: 'x' | 'y' = low === 's' || low === 'n' ? 'x' : 'y';   // the eaves run along x for a low south or north side
-  const [a0, a1, w0, w1] = axis === 'x' ? [y0, y1, x0 - over, x1 + over] : [x0, x1, y0 - over, y1 + over];
-  const up = low === 's' || low === 'w' ? 1 : -1;     // +1: rising towards a1
-  const span = a1 - a0;
-  // height at u across: eave at the low wall, rising inwards
-  const at = (u: number) => eave + (up > 0 ? u - a0 : a1 - u) * slope;
-  const lo = eave - over * slope, hiWall = eave + span * slope, hi = hiWall + over * slope;
-  const [ul, uh] = up > 0 ? [a0 - over, a1 + over] : [a1 + over, a0 - over];
+  if (c.roof.joins || c.roof.dormers?.length) return planar(c, nodes);
+  const { over, pitch } = c;
+  const G = shedGeom(c);
+  const { axis, up, a0, a1, w0, w1, ul, uh, lo, hi } = G;
   const dt = T / Math.cos(pitch);
   const b = new Mesh();
   b.prism([[ul, lo], [uh, hi], [uh, hi + dt], [ul, lo + dt]], w0, w1, c.m, axis);
+  shedEdges(c, b, G, dt, w0, w1, [w0 + G.g0 + 0.25, w1 - G.g1 - 0.25]);
+  nodes.push(node(c, c.names.roof, b, 'roof'));
+  shedWalls(c, nodes, G, [true, true]);
+  // for the viewer: the card's formula eave + max(0, half - |u - ridge|) * slope, with the "ridge" on the high edge
+  return { axis, ridge: r3(uh), half: r3(a1 - a0 + 2 * over), eave: r3(c.floor.z + lo), slope: r3(c.slope), type: 'shed' };
+}
+
+/** A shed roof's edges: the low side's gutter, fascia and downpipes, the high side's fascia, barge boards, */
+function shedEdges(c: Ctx, b: Mesh, G: ShedGeom, dt: number, gw0: number, gw1: number, pipes: number[], ends: [boolean, boolean] = [true, true]): void {
+  const { axis, up, a0, a1, w0, w1, ul, uh, lo, hi } = G;
   // the low side: gutter, fascia, downpipes
-  eaveEdge(b, c, axis, ul, up > 0 ? -1 : 1, up > 0 ? a0 - 0.09 : a1 + 0.09, w0, w1, lo, lo + dt);
+  if (!c.against.has(G.sLow)) eaveEdge(b, c, axis, ul, up > 0 ? -1 : 1, up > 0 ? a0 - 0.09 : a1 + 0.09, gw0, gw1, lo, lo + dt, pipes);
   // the high side: a fascia board
   const metal = gutterMat(c);
-  if (metal) {
+  const fm = c.roof.fascia ? c.mats.get(c.roof.fascia) : metal;
+  if (fm && !c.against.has(G.sHigh)) {
     const [f0, f1] = [uh, uh - up * 0.025].sort((p, q) => p - q);
-    if (axis === 'x') b.box(w0, f0, w1, f1, hi - 0.16, hi + dt, metal);
-    else b.box(f0, w0, f1, w1, hi - 0.16, hi + dt, metal);
+    if (axis === 'x') b.box(w0, f0, w1, f1, hi - 0.16, hi + dt, fm);
+    else b.box(f0, w0, f1, w1, hi - 0.16, hi + dt, fm);
   }
-  nodes.push(node(c, c.names.roof, b, 'roof'));
-  // the walls under the slope: a triangle on each side, a band along the high side
+  const edge: V2[] = [[ul, lo + dt], [uh, hi + dt]];
+  if (ends[0] && !c.against.has(G.sW0)) barge(b, c, edge, axis, w0, -1);
+  if (ends[1] && !c.against.has(G.sW1)) barge(b, c, edge, axis, w1, 1);
+}
+
+/** The walls under a shed roof's slope: a triangle on each side, a band along the high side; and its chimney. */
+function shedWalls(c: Ctx, nodes: SceneNode[], G: ShedGeom, ends: [boolean, boolean]): void {
+  const { eave, slope } = c;
+  const { axis, up, a0, a1, hiWall } = G;
+  const at = (u: number) => eave + (up > 0 ? u - a0 : a1 - u) * slope;
   const gb = new Mesh(), gm = gableMaterial(c);
   const tri: V2[] = up > 0 ? [[a0, eave], [a1, eave], [a1, hiWall]] : [[a0, eave], [a1, eave], [a0, hiWall]];
-  const ends = axis === 'x' ? [x0, x1] : [y0, y1];
-  for (const [e, s] of [[ends[0], 1], [ends[1], -1]]) gb.prism(tri, e, e + s * 0.3, gm, axis);
-  const hw = up > 0 ? a1 : a0;
-  const band: V2[] = [[hw, eave], [hw - up * 0.3, eave], [hw - up * 0.3, at(hw - up * 0.3)], [hw, hiWall]];
-  gb.prism(band, ends[0], ends[1], gm, axis);
-  nodes.push(node(c, c.names.gable, gb, 'facade'));
+  const ends0 = axis === 'x' ? [c.x0, c.x1] : [c.y0, c.y1];
+  for (const [e, s, sd, k] of [[ends0[0], 1, G.sW0, 0], [ends0[1], -1, G.sW1, 1]] as [number, number, Side, number][]) {
+    if (ends[k] && !c.against.has(sd)) gb.prism(tri, e, e + s * 0.3, gm, axis);
+  }
+  if (!c.against.has(G.sHigh)) {
+    const hw = up > 0 ? a1 : a0;
+    const band: V2[] = [[hw, eave], [hw - up * 0.3, eave], [hw - up * 0.3, at(hw - up * 0.3)], [hw, hiWall]];
+    gb.prism(band, ends0[0], ends0[1], gm, axis);
+  }
+  if (!gb.empty) nodes.push(node(c, c.names.gable, gb, gableRole(c)));
   const ch = c.roof.chimney;
   if (ch) {
     const [cx, cy] = ch.at.map(Number);
@@ -225,8 +374,262 @@ function shed(c: Ctx, nodes: SceneNode[]): Record<string, unknown> {
     const ac = axis === 'x' ? cy : cx, ext = (axis === 'x' ? cd : cw) / 2;
     chimney(c, nodes, at(ac + up * ext) + 0.7);
   }
-  // for the viewer: the card's formula eave + max(0, half - |u - ridge|) * slope, with the "ridge" on the high edge
-  return { axis, ridge: r3(uh), half: r3(span + 2 * over), eave: r3(c.floor.z + lo), slope: r3(slope), type: 'shed' };
+}
+
+// ------------------------------------------------------------------ planar roofs (joins, dormers)
+
+/** A roof's faces (their outlines in plan and the planes of their undersides), how thick it is
+ *  measured vertically, and its outline with the overhang: what a lower roof is cut against. */
+function facesOf(c: Ctx): { faces: Face[]; top: number; foot: Rect } {
+  const { x0, y0, x1, y1, eave, slope, pitch } = c;
+  const t = c.roof.type;
+  if (t === 'flat') {
+    const o = (sd: Side) => (c.against.has(sd) ? 0 : c.over);
+    const foot: Rect = [x0 - o('w'), y0 - o('s'), x1 + o('e'), y1 + o('n')];
+    return { faces: [{ poly: rectPoly(foot), plane: { a: 0, b: 0, c: eave } }], top: 0.25, foot };
+  }
+  if (t === 'hip') {
+    const H = hipGeom(c);
+    const { X0, Y0, X1, Y1, lo, r0, r1 } = H;
+    const s = slope;
+    const S: Face = { poly: H.axis === 'x' ? [[X0, Y0], [X1, Y0], r1, r0] : [[X0, Y0], [X1, Y0], r0], plane: { a: 0, b: s, c: lo - Y0 * s } };
+    const N: Face = { poly: H.axis === 'x' ? [r0, r1, [X1, Y1], [X0, Y1]] : [r1, [X1, Y1], [X0, Y1]], plane: { a: 0, b: -s, c: lo + Y1 * s } };
+    const W: Face = { poly: H.axis === 'x' ? [[X0, Y0], r0, [X0, Y1]] : [[X0, Y0], r0, r1, [X0, Y1]], plane: { a: s, b: 0, c: lo - X0 * s } };
+    const E: Face = { poly: H.axis === 'x' ? [[X1, Y0], [X1, Y1], r1] : [[X1, Y0], [X1, Y1], r1, r0], plane: { a: -s, b: 0, c: lo + X1 * s } };
+    return { faces: [S, N, W, E].filter((f) => f.poly.length >= 3), top: T, foot: [X0, Y0, X1, Y1] };
+  }
+  const dt = T / Math.cos(pitch);
+  if (t === 'shed') {
+    const G = shedGeom(c);
+    return { faces: [shedFace(c, G)], top: dt, foot: footOf(G.axis, Math.min(G.ul, G.uh), Math.max(G.ul, G.uh), G.w0, G.w1) };
+  }
+  const P = gableGeom(c, [null, null]);
+  return { faces: P.faces, top: dt, foot: footOf(P.axis, P.a0 - P.o0, P.a1 + P.o1, P.w0, P.w1) };
+}
+
+const rectPoly = (r: Rect): V2[] => [[r[0], r[1]], [r[2], r[1]], [r[2], r[3]], [r[0], r[3]]];
+/** A rectangle from a range across the ridge (u) and one along it (w). */
+const footOf = (axis: 'x' | 'y', u0: number, u1: number, w0: number, w1: number): Rect => (axis === 'x' ? [w0, u0, w1, u1] : [u0, w0, u1, w1]);
+
+/** A plane rising by `s` per metre from height z0 at u = u0 across the ridge (inwards: dir). */
+function planeAcross(axis: 'x' | 'y', u0: number, z0: number, s: number, dir: number): Plane {
+  // z = z0 + dir * (u - u0) * s
+  return axis === 'x' ? { a: 0, b: dir * s, c: z0 - dir * u0 * s } : { a: dir * s, b: 0, c: z0 - dir * u0 * s };
+}
+
+interface GableGeom { axis: 'x' | 'y'; a0: number; a1: number; w0: number; w1: number; o0: number; o1: number; g0: number; g1: number; mid: number; half: number; ridge: number;
+                      faces: (Face & { side: Side })[]; sA0: Side; sA1: Side; sW0: Side; sW1: Side }
+
+/** A gable roof's two faces; ext: the ends that run on into another roof, to there. */
+function gableGeom(c: Ctx, ext: [number | null, number | null]): GableGeom {
+  const { x0, y0, x1, y1, over, eave, slope } = c;
+  const axis = c.roof.ridge ?? (x1 - x0 >= y1 - y0 ? 'x' : 'y');
+  const [sA0, sA1, sW0, sW1] = sidesOf(axis);
+  const o0 = c.against.has(sA0) ? 0 : over, o1 = c.against.has(sA1) ? 0 : over;
+  const g0 = c.against.has(sW0) || ext[0] !== null ? 0 : c.verge, g1 = c.against.has(sW1) || ext[1] !== null ? 0 : c.verge;
+  const [a0, a1] = axis === 'x' ? [y0, y1] : [x0, x1];
+  const [e0, e1] = axis === 'x' ? [x0, x1] : [y0, y1];
+  const w0 = ext[0] ?? e0 - g0, w1 = ext[1] ?? e1 + g1;
+  const mid = (a0 + a1) / 2, half = (a1 - a0) / 2;
+  const lowFace = rectPoly(footOf(axis, a0 - o0, mid, w0, w1)), highFace = rectPoly(footOf(axis, mid, a1 + o1, w0, w1));
+  const faces = [
+    { poly: lowFace, plane: planeAcross(axis, a0, eave, slope, 1), side: sA0 },
+    { poly: highFace, plane: planeAcross(axis, a1, eave, slope, -1), side: sA1 },
+  ];
+  return { axis, a0, a1, w0, w1, o0, o1, g0, g1, mid, half, ridge: eave + half * slope, faces, sA0, sA1, sW0, sW1 };
+}
+
+function shedFace(c: Ctx, G: ShedGeom): Face & { side: Side } {
+  const plane = planeAcross(G.axis, G.up > 0 ? G.a0 : G.a1, c.eave, c.slope, G.up);
+  return { poly: rectPoly(footOf(G.axis, Math.min(G.ul, G.uh), Math.max(G.ul, G.uh), G.w0, G.w1)), plane, side: G.sLow };
+}
+
+/** Where a roof's ends run into the roof it joins: for each end (start, end along the ridge) the
+ *  point along the ridge where its top line (z at u across) meets that roof's top, or null. */
+function joinEnds(c: Ctx, axis: 'x' | 'y', u: number, z: number): { ext: [number | null, number | null]; under: Face[]; foot: Rect; walls: Rect } {
+  const t = c.all.get(c.roof.joins!)!;
+  const { faces, top, foot } = facesOf(t);
+  const dz = t.floor.z - c.floor.z;
+  const under = faces.map((f) => ({ poly: f.poly, plane: lift(f.plane, top + dz) }));
+  const zTop = (x: number, y: number): number => {
+    let best = -Infinity;
+    for (const f of under) if (inside(f.poly, [x, y])) best = Math.max(best, zAt(f.plane, x, y));
+    return best;
+  };
+  const [fw0, fw1] = axis === 'x' ? [foot[0], foot[2]] : [foot[1], foot[3]];
+  const [fu0, fu1] = axis === 'x' ? [foot[1], foot[3]] : [foot[0], foot[2]];
+  const ends = axis === 'x' ? [c.x0, c.x1] : [c.y0, c.y1];
+  const ext: [number | null, number | null] = [null, null];
+  if (u > fu0 && u < fu1) {
+    ends.forEach((e, k) => {
+      if (e < fw0 - 1e-3 || e > fw1 + 1e-3) return;
+      const dir = k ? 1 : -1;
+      for (let w = e; w >= fw0 - 1e-3 && w <= fw1 + 1e-3; w += dir * 0.01) {
+        const [x, y] = axis === 'x' ? [w, u] : [u, w];
+        if (zTop(x, y) >= z) { ext[k] = w + dir * 0.02; return; }
+      }
+      throw new Error(`${c.roof.src}.joins: its top (${(c.floor.z + z).toFixed(2)} m) is above '${t.roof.name}' all the way across: it cannot run into it`);
+    });
+  }
+  if (ext[0] === null && ext[1] === null) {
+    throw new Error(`${c.roof.src}.joins: neither end of it lies under '${t.roof.name}' (its ridge would have to run into that roof's outline ${foot.map((v) => v.toFixed(2)).join(', ')})`);
+  }
+  return { ext, under, foot, walls: [t.x0, t.y0, t.x1, t.y1] };
+}
+
+function inside(poly: V2[], p: V2): boolean {
+  let sgn = 0;
+  for (let i = 0; i < poly.length; i++) {
+    const a = poly[i], b = poly[(i + 1) % poly.length];
+    const cr = (b[0] - a[0]) * (p[1] - a[1]) - (b[1] - a[1]) * (p[0] - a[0]);
+    if (Math.abs(cr) < 1e-9) continue;
+    if (sgn === 0) sgn = Math.sign(cr);
+    else if (Math.sign(cr) !== sgn) return false;
+  }
+  return true;
+}
+
+/** A gable or shed roof from planar faces: it may run into a higher roof (`joins`: its ends that
+ *  lie under that roof run on to where the two meet, and what is under that roof is cut away) and
+ *  carry dormers (each cuts a hole in its slope). */
+function planar(c: Ctx, nodes: SceneNode[]): Record<string, unknown> {
+  const { eave, slope, pitch, over } = c;
+  const isShed = c.roof.type === 'shed';
+  const dt = T / Math.cos(pitch);
+  // the top line: the ridge (gable) or the high edge (shed)
+  let ext: [number | null, number | null] = [null, null];
+  let cut: { under: Face[]; foot: Rect; walls: Rect } | null = null;
+  const first = isShed ? shedGeom(c) : gableGeom(c, ext);
+  const axis = first.axis;
+  if (c.roof.joins) {
+    const [u, z] = isShed ? [(first as ShedGeom).up > 0 ? (first as ShedGeom).a1 : (first as ShedGeom).a0, eave + ((first as ShedGeom).a1 - (first as ShedGeom).a0) * slope + dt]
+      : [(first as GableGeom).mid, (first as GableGeom).ridge + dt];
+    const j = joinEnds(c, axis, u, z);
+    ext = j.ext;
+    cut = { under: j.under, foot: j.foot, walls: j.walls };
+  }
+  const G = isShed ? shedGeom(c, ext) : null;
+  const P = isShed ? null : gableGeom(c, ext);
+  const faces: (Face & { side: Side })[] = G ? [shedFace(c, G)] : P!.faces;
+  const { w0, w1 } = G ?? P!;
+  // the dormers' frames, and the holes they cut
+  const rect: Rect = [c.x0, c.y0, c.x1, c.y1];
+  const frames = (c.roof.dormers ?? []).map((d) => {
+    const f = dormerFrame(d, c.roof, rect, eave, axis, c.full, T);
+    if (!faces.some((fc) => fc.side === d.side)) throw new Error(`${d.src}: the roof has no slope facing ${d.side}`);
+    return [d, f] as [Dormer, DormerFrame];
+  });
+  const b = new Mesh();
+  for (const f of faces) {
+    let pieces = cut ? notUnder(f.poly, f.plane, dt, cut.under, cut.foot) : [f.poly];
+    for (const [d, fr] of frames) if (d.side === f.side) pieces = pieces.flatMap((p) => minusRect(p, fr.hole));
+    for (const p of pieces) slab(b, p, f.plane, dt, c.m);
+  }
+  // the eaves' gutters stop at the walls of the roof it runs into
+  const [fw0, fw1] = cut ? (axis === 'x' ? [cut.walls[0], cut.walls[2]] : [cut.walls[1], cut.walls[3]]) : [w0, w1];
+  const gw0 = ext[0] !== null ? Math.max(w0, fw1) : w0, gw1 = ext[1] !== null ? Math.min(w1, fw0) : w1;
+  const pipes = [ext[0] !== null ? gw0 + 0.25 : w0 + (G ?? P!).g0 + 0.25, ext[1] !== null ? gw1 - 0.25 : w1 - (G ?? P!).g1 - 0.25];
+  const free: [boolean, boolean] = [ext[0] === null, ext[1] === null];
+  let rain: Record<string, unknown>;
+  if (G) {
+    shedEdges(c, b, G, dt, gw0, gw1, pipes, free);
+    nodes.push(node(c, c.names.roof, b, 'roof'));
+    shedWalls(c, nodes, G, free);
+    rain = { axis, ridge: r3(G.uh), half: r3(G.a1 - G.a0 + 2 * over), eave: r3(c.floor.z + G.lo), slope: r3(slope), type: 'shed' };
+  } else {
+    const { a0, a1, o0, o1, mid, half, ridge, sA0, sA1, sW0, sW1 } = P!;
+    const l0 = eave - o0 * slope, l1 = eave - o1 * slope, rt = ridge + dt;
+    for (const [edge, out, l, sd] of [[a0 - o0, -1, l0, sA0], [a1 + o1, 1, l1, sA1]] as [number, number, number, Side][]) {
+      if (c.against.has(sd) || gw1 <= gw0) continue;
+      for (const [p, q, pp] of eaveRuns(c, axis, edge, gw0, gw1, pipes)) eaveEdge(b, c, axis, edge, out, out < 0 ? a0 - 0.09 : a1 + 0.09, p, q, l, l + dt, pp);
+    }
+    const edgeTop: V2[] = [[a0 - o0, l0 + dt], [mid, rt], [a1 + o1, l1 + dt]];
+    if (free[0] && !c.against.has(sW0)) barge(b, c, edgeTop, axis, w0, -1);
+    if (free[1] && !c.against.has(sW1)) barge(b, c, edgeTop, axis, w1, 1);
+    ridgeCap(b, c, along(axis, w0, mid, rt), along(axis, w1, mid, rt));
+    nodes.push(node(c, c.names.roof, b, 'roof'));
+    const gb = new Mesh(), gm = gableMaterial(c);
+    const tri: V2[] = [[a0, eave], [a1, eave], [mid, ridge]];
+    const ends = axis === 'x' ? [c.x0, c.x1] : [c.y0, c.y1];
+    for (const [e, s, sd, k] of [[ends[0], 1, sW0, 0], [ends[1], -1, sW1, 1]] as [number, number, Side, number][]) {
+      if (free[k] && !c.against.has(sd)) gb.prism(tri, e, e + s * 0.3, gm, axis);
+    }
+    if (!gb.empty) nodes.push(node(c, c.names.gable, gb, gableRole(c)));
+    gableChimney(c, nodes, axis, mid, ridge);
+    rain = { axis, ridge: r3(mid), half: r3(half + over), eave: r3(c.floor.z + eave - over * slope), slope: r3(slope) };
+  }
+  frames.forEach(([d, f], k) => dormer(c, nodes, d, f, k));
+  return rain;
+}
+
+// ------------------------------------------------------------------ dormers
+
+/** A dormer: its roof (gable or shed, cut where it meets the slope), its front wall and cheeks, and
+ *  the window in its front. */
+function dormer(c: Ctx, nodes: SceneNode[], d: Dormer, f: DormerFrame, k: number): void {
+  const tw = DORMER_WALL, o = d.overhang;
+  const roofM = d.material ? c.mats.get(d.material) : c.m;
+  const wallM = d.walls ? c.mats.get(d.walls) : gableMaterial(c);
+  const { uL, uR, vf, ve, zb, zf, zr, sd } = f;
+  const base = `${c.names.roof} dormer ${k + 1}`;
+  // the front (a profile across: u, z), extruded inwards from vf; the cheeks (a profile up the slope: d, z), extruded along u
+  const across = (m: Mesh, pts: V2[], d0: number, d1: number, mat: Material) => {
+    const [p, q] = [f.edge + f.inn * d0, f.edge + f.inn * d1];
+    m.prism(pts, p, q, mat, f.axis === 'x' ? 'y' : 'x');
+  };
+  const upSlope = (m: Mesh, pts: V2[], u0: number, u1: number, mat: Material) =>
+    m.prism(pts.map(([dd, z]) => [f.edge + f.inn * dd, z] as V2), u0, u1, mat, f.axis === 'x' ? 'x' : 'y');
+  const rect = (a: number, b: number, z0: number, z1: number): V2[] => [[a, z0], [b, z0], [b, z1], [a, z1]];
+  const walls = new Mesh();
+  const w = f.window;
+  const fronts: V2[][] = w
+    ? [rect(uL, w.u0, zb, zf), rect(w.u1, uR, zb, zf), rect(w.u0, w.u1, zb, w.sill), rect(w.u0, w.u1, w.head, zf)]
+    : [rect(uL, uR, zb, zf)];
+  if (d.type === 'gable') fronts.push([[uL, zf], [uR, zf], [d.at, zr]]);
+  for (const p of fronts) if (Math.abs(signed(p)) > 1e-6) across(walls, p, vf, vf + tw, wallM);
+  const cheek: V2[] = d.type === 'gable' ? [[vf, zb], [vf, zf], [ve, zf]] : [[vf, zb], [vf, zf], [ve, zr]];
+  upSlope(walls, cheek, uL, uL + tw, wallM);
+  upSlope(walls, cheek, uR - tw, uR, wallM);
+  // its roof: underside planes, ending where they meet the slope's underside
+  const rm = new Mesh();
+  const dtd = 0.1 / Math.cos((d.pitch * Math.PI) / 180);
+  if (d.type === 'gable') {
+    const zd = (u: number) => zf + (d.width / 2 - Math.abs(u - d.at)) * sd;
+    for (const s of [-1, 1]) {
+      const ue = d.at + s * (d.width / 2 + o);
+      const loc: V2[] = [[ue, vf - o], [d.at, vf - o], [d.at, f.end(d.at)], [ue, f.end(ue)]];
+      slab3(rm, loc.map(([u, dd]) => f.at(u, dd, zd(u))), dtd, roofM);
+    }
+    ridgeCap(rm, c, f.at(d.at, vf - o, zr + dtd), f.at(d.at, f.end(d.at), zr + dtd));
+  } else {
+    const loc: V2[] = [[uL - o, vf - o], [uR + o, vf - o], [uR + o, ve], [uL - o, ve]];
+    slab3(rm, loc.map(([u, dd]) => f.at(u, dd, zf + (dd - vf) * sd)), dtd, roofM);
+  }
+  if (c.roof.fascia && d.type === 'shed') {           // a board along its front edge (its eaves)
+    const fm = c.mats.get(c.roof.fascia);
+    const zt = zf - o * sd;
+    lbox(rm, f, uL - o, uR + o, vf - o - 0.025, vf - o, zt - 0.14, zt + dtd, fm);
+  }
+  nodes.push(node(c, base, rm, 'roof', d.src));
+  nodes.push(node(c, `${base} walls`, walls, gableRole(c), d.src));
+  if (w) {
+    const win = new Mesh(), fr = 0.06, mid = vf + tw / 2;
+    const frame = c.mats.get('frame'), glass = c.mats.get('glass');
+    lbox(win, f, w.u0 + fr, w.u1 - fr, mid - 0.015, mid + 0.015, w.sill, w.head, glass);
+    lbox(win, f, w.u0, w.u0 + fr, mid - 0.05, mid + 0.05, w.sill, w.head, frame);
+    lbox(win, f, w.u1 - fr, w.u1, mid - 0.05, mid + 0.05, w.sill, w.head, frame);
+    lbox(win, f, w.u0 + fr, w.u1 - fr, mid - 0.05, mid + 0.05, w.sill, w.sill + fr, frame);
+    lbox(win, f, w.u0 + fr, w.u1 - fr, mid - 0.05, mid + 0.05, w.head - fr, w.head, frame);
+    nodes.push(node(c, `${base} window`, win, 'window', d.src));
+  }
+}
+
+const signed = (p: V2[]): number => p.reduce((s, a, i) => { const b = p[(i + 1) % p.length]; return s + a[0] * b[1] - b[0] * a[1]; }, 0) / 2;
+
+/** A box in a dormer's frame (u along the ridge, d inwards, z up). */
+function lbox(m: Mesh, f: DormerFrame, u0: number, u1: number, d0: number, d1: number, z0: number, z1: number, mat: Material): void {
+  const p = f.at(u0, d0, z0), q = f.at(u1, d1, z1);
+  m.box(Math.min(p[0], q[0]), Math.min(p[1], q[1]), Math.max(p[0], q[0]), Math.max(p[1], q[1]), z0, z1, mat);
 }
 
 export type { Rect };

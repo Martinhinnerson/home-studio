@@ -15,11 +15,12 @@
 //
 // Node meshes are relative to the floor's level: every node's loc z is the floor's z.
 
-import type { Door, Floor, House, Side, Wall } from '../core/spec.ts';
+import type { Door, FinishBand, Floor, House, Side, Wall } from '../core/spec.ts';
 import type { BimFloor, BimWall, FloorBuild, SceneNode } from './scene.ts';
 import { Mesh, type V2, type V3 } from './mesh.ts';
 import type { Material, Materials } from './materials.ts';
 import { editNew, roundedBox, snapshot, type Snapshot } from './floor-mesh.ts';
+import { between, cutAt, inset } from './opening-shapes.ts';
 
 export interface FloorOptions {
   skinTop: number;        // how high the façade reaches: the next floor's level minus this one's, or its height
@@ -43,7 +44,7 @@ export const OVERLAP = 0.003;
 export const DOOR_WORD: Record<string, string> = { sv: 'Dörr' };
 
 type Kind = 'window' | 'door' | 'open';
-interface Op { a: number; b: number; kind: Kind; sill?: number; head?: number; frame?: boolean }
+interface Op { a: number; b: number; kind: Kind; sill?: number; head?: number; frame?: boolean; shape?: string; outline?: V2[] }
 /** A wall as the builder works on it: a copy (the mitre shortens it), with its mitred ends. */
 type W = Omit<Wall, 'rect'> & { rect: [number, number, number, number]; mitre: [number | null, number | null] };
 type Ceil = (x: number, y: number) => number;
@@ -87,6 +88,9 @@ class FloorBuilder {
   m_wall: Material; m_cap: Material; m_frame: Material; m_glass: Material;
   W!: Part; WO: Part | null = null; F!: Part; G!: Part; FU: Part | null = null; GU: Part | null = null;
   uppersPending: SceneNode[] = [];
+  /** Where the wall being built is cut into pieces, so each band of its finish has faces of its own
+   *  (along its axis, and heights); empty for a wall without bands. */
+  cuts: { u: number[]; z: number[] } = { u: [], z: [] };
 
   constructor(public s: Floor, public house: House, public M: Materials, public o: FloorOptions) {
     this.key = s.id; this.Z = s.z;
@@ -151,6 +155,22 @@ class FloorBuilder {
   piece(bld: Part, horiz: boolean, a: number, b: number, v0: number, v1: number, z0: number, z1: number,
         m: Material, top: Material | null = null, openBottom = false): void {
     if (b - a < 1e-4 || z1 - z0 < 1e-4) return;
+    // a wall with finish bands: in pieces at the bands' edges (only the top piece keeps the cut's cap)
+    const cu = this.cuts.u.filter((u) => u > a + 1e-4 && u < b - 1e-4);
+    const cz = this.cuts.z.filter((z) => z > z0 + 1e-4 && z < z1 - 1e-4);
+    if (cu.length || cz.length) {
+      const saved = this.cuts;
+      this.cuts = { u: [], z: [] };
+      try {
+        const ua = [a, ...cu, b], za = [z0, ...cz, z1];
+        for (let i = 0; i + 1 < ua.length; i++) {
+          for (let j = 0; j + 1 < za.length; j++) {
+            this.piece(bld, horiz, ua[i], ua[i + 1], v0, v1, za[j], za[j + 1], m, j + 2 === za.length ? top : null, openBottom && j === 0);
+          }
+        }
+      } finally { this.cuts = saved; }
+      return;
+    }
     if (openBottom) {
       const before = snapshot(bld.mesh);
       this.piece(bld, horiz, a, b, v0, v1, z0 - OVERLAP, z1, m, top);
@@ -242,6 +262,7 @@ class FloorBuilder {
       if (o.sill != null) op.sill = o.sill;
       if (o.head != null) op.head = o.head;
       if (o.frame != null) op.frame = o.frame;
+      if (o.shape && o.outline) { op.shape = o.shape; op.outline = o.outline; }
       return op;
     });
     const ceil = this.ceil;
@@ -250,7 +271,7 @@ class FloorBuilder {
     const c = w.horiz ? (y0 + y1) / 2 : (x0 + x1) / 2;
     const out: Op[] = [];
     for (const op of ops) {
-      if (op.kind === 'window') {
+      if (op.kind === 'window' && !op.shape) {             // (a shaped window keeps its shape)
         const low = Math.min(...[op.a, (op.a + op.b) / 2, op.b].map((u) => (w.horiz ? ceil(u, c) : ceil(c, u)))) - 0.05;
         const head = Math.min(op.head ?? this.HEAD, low);
         if (head - (op.sill ?? this.SILL) < 0.3) continue;
@@ -301,6 +322,15 @@ class FloorBuilder {
 
   wall(w: W): void {
     if (w.angle != null) return this.diagonal(w);
+    const bands = Object.values(w.bands ?? {}).flat() as FinishBand[];
+    this.cuts = {
+      u: [...new Set(bands.flatMap((b) => [b.a, b.b]).filter((v): v is number => v != null))].sort((p, q) => p - q),
+      z: [...new Set(bands.flatMap((b) => [b.z0, b.z1]).filter((v): v is number => v != null))].sort((p, q) => p - q),
+    };
+    try { this.straight(w); } finally { this.cuts = { u: [], z: [] }; }
+  }
+
+  straight(w: W): void {
     const [x0, y0, x1, y1] = w.rect;
     const horiz = w.horiz, m = this.M.get(w.material || 'wall');
     const [lo, hi] = horiz ? [x0, x1] : [y0, y1];
@@ -333,7 +363,12 @@ class FloorBuilder {
     for (const op of this.ops(w, true)) {
       solid(cur, op.a, 0, H);
       const sill = op.sill ?? this.SILL, head = op.head ?? this.HEAD;
-      if (op.kind === 'door') solid(op.a, op.b, this.HEAD, H);
+      if (op.shape) {                                  // a shaped window or hole: the wall round its shape
+        solid(op.a, op.b, 0, sill);
+        solid(op.a, op.b, head, H);
+        this.shaped(low, ub, horiz, op, horiz ? y0 : x0, horiz ? y1 : x1, m, TOP);
+        if (op.kind === 'window' && (op.frame ?? true)) this.shapedWindow(horiz, op, mid);
+      } else if (op.kind === 'door') solid(op.a, op.b, this.HEAD, H);
       else if (op.kind === 'window') {
         solid(op.a, op.b, 0, sill);
         solid(op.a, op.b, head, H);
@@ -358,6 +393,12 @@ class FloorBuilder {
     for (const op of this.ops(w, true)) {
       upper(cur, op.a, H);
       const head = op.head ?? this.HEAD, sill = op.sill ?? this.SILL;
+      if (op.shape) {                                  // the wall round its shape above the cut is in shaped()
+        if (sill > H) upper(op.a, op.b, H, sill);
+        upper(op.a, op.b, Math.max(head, H));
+        cur = op.b;
+        continue;
+      }
       if (op.kind === 'window' && sill > H) upper(op.a, op.b, H, sill);   // a high window: the wall under it passes the cut
       if (op.kind === 'door' || op.kind === 'window') upper(op.a, op.b, Math.max(op.kind === 'window' ? head : this.HEAD, H));
       else if (op.kind === 'open') upper(op.a, op.b, Math.max(this.FULL, H));   // up to the ceiling: only the slab's band above
@@ -381,6 +422,16 @@ class FloorBuilder {
     const facade = !!this.s.facade && w.outer;
     const [e0, e1] = (w.mitre ?? [null, null]).map((v) => (v == null ? t / 2 : v));
     const local: W = { ...w, angle: undefined, horiz: true, rect: [-e0, -t / 2, L + e1, t / 2] };
+    // its finish by left and right (seen from `from` towards `to`): north and south of its own axis
+    const lr = <V>(o: Record<string, V> | undefined): Partial<Record<Side, V>> | undefined => {
+      if (!o) return o;
+      const r: Partial<Record<Side, V>> = {};
+      if (o.left !== undefined) r.n = o.left;
+      if (o.right !== undefined) r.s = o.right;
+      return r;
+    };
+    local.finish = lr(w.finish as Record<string, string> | undefined);
+    local.bands = lr(w.bands as Record<string, FinishBand[]> | undefined);
     if (facade) {                                    // which side is out: away from the house's middle
       const bx = this.boxOut!;
       const cx = (bx[0] + bx[2]) / 2, cy = (bx[1] + bx[3]) / 2;
@@ -430,22 +481,36 @@ class FloorBuilder {
    *  only: the skirting and casings stand off the face and keep theirs. On an outer wall's outside
    *  it is the façade's face, `skin` further out. */
   finish(w: W, low: Part, ub: Part, before: Map<Part, Snapshot>, skin = 0.04): void {
-    const fin = w.finish ?? {};
-    if (!Object.keys(fin).length) return;
+    const fin = w.finish ?? {}, bands = w.bands ?? {};
+    const sides = [...new Set([...Object.keys(fin), ...Object.keys(bands)])] as Side[];
+    if (!sides.length) return;
     const [x0, y0, x1, y1] = w.rect;
     const planes: Record<Side, [number, number, number]> = { n: [1, 1, y1], s: [1, -1, y0], e: [0, 1, x1], w: [0, -1, x0] };
     const outside = w.outer && this.s.facade ? this.outSide(w) : null;
+    const along = w.horiz ? 0 : 1;
     for (const bld of [low, ub]) {
       const marks = before.get(bld) ?? null;
-      for (const [side, ref] of Object.entries(fin) as [Side, string][]) {
-        if (!ref || !planes[side]) continue;
+      for (const side of sides) {
+        const ref = fin[side], bs = bands[side] ?? [];
+        if ((!ref && !bs.length) || !planes[side]) continue;
         const [ax, sg] = planes[side];
         let at = planes[side][2];
         if (side === outside) at += sg * skin;
-        const mat = this.M.get(ref);
-        editNew(bld.mesh, marks, (t) =>
-          t.n[ax] * sg > 0.9 && t.p.every((p) => Math.abs(p[ax] - at) < 0.002) &&
-          Math.max(...t.p.map((p) => p[2])) > 0.001 ? mat : undefined);   // not the plinth below the floor: that's `plinth:`
+        const mat = ref ? this.M.get(ref) : undefined;
+        const bandMats = bs.map((b) => this.M.get(b.material));
+        editNew(bld.mesh, marks, (t) => {
+          if (!(t.n[ax] * sg > 0.9 && t.p.every((p) => Math.abs(p[ax] - at) < 0.002) &&
+                Math.max(...t.p.map((p) => p[2])) > 0.001)) return undefined;  // not the plinth below the floor: that's `plinth:`
+          // the last band the triangle lies in (the wall's faces were cut at the bands' edges; what
+          // was not, such as a door lining's edge, keeps the face's own), else the face's own
+          const e = 1e-5;
+          for (let k = bs.length - 1; k >= 0; k--) {
+            const b = bs[k];
+            if (t.p.every((q) => (b.a ?? -Infinity) - e <= q[along] && q[along] <= (b.b ?? Infinity) + e &&
+                                 (b.z0 ?? -Infinity) - e <= q[2] && q[2] <= (b.z1 ?? Infinity) + e)) return bandMats[k];
+          }
+          return mat;
+        });
       }
     }
   }
@@ -520,6 +585,14 @@ class FloorBuilder {
     let cur = cLo;
     for (const op of this.ops(w, true)) {
       const sill = op.sill ?? this.SILL, head = op.head ?? this.HEAD;
+      if (op.shape) {                                  // round its shape, as the wall
+        put(cur, op.a, zBot, TOP);
+        put(op.a, op.b, zBot, sill);
+        put(op.a, op.b, head, TOP);
+        this.shaped(low, ub, horiz, op, i0, i1, mf, TOP);
+        cur = op.b;
+        continue;
+      }
       put(cur, op.a - (op.kind === 'open' ? gap : 0), zBot, TOP);
       if (op.kind === 'door') { put(op.a, op.b, zBot, 0); put(op.a, op.b, this.HEAD, TOP); }
       else if (op.kind === 'window') { put(op.a, op.b, zBot, sill); put(op.a, op.b, head, TOP); }
@@ -550,7 +623,7 @@ class FloorBuilder {
     for (const [v0, v1] of [[a0 - T, a0], [a1, a1 + T]]) {
       let cur = lo;
       for (const op of ops) {
-        if (op.kind === 'door' || op.kind === 'open') {
+        if (op.kind === 'door' || (op.kind === 'open' && !(op.shape && (op.sill ?? 0) > 0.01))) {
           put(cur, op.a - (op.kind === 'door' ? CW : 0), v0, v1, 0, BB);
           cur = op.b + (op.kind === 'door' ? CW : 0);
         }
@@ -561,7 +634,7 @@ class FloorBuilder {
           put(op.a - CW, op.a, v0, v1, 0, head + CW);
           put(op.b, op.b + CW, v0, v1, 0, head + CW);
           put(op.a - CW, op.b + CW, v0, v1, head, head + CW);
-        } else if (op.kind === 'window') {
+        } else if (op.kind === 'window' && !op.shape) {   // (a shaped window has no casing)
           const sill = op.sill ?? this.SILL, wh = op.head ?? head;
           put(op.a - CW, op.a, v0, v1, sill - 0.03, wh + CW);
           put(op.b, op.b + CW, v0, v1, sill - 0.03, wh + CW);
@@ -575,6 +648,60 @@ class FloorBuilder {
         put(op.b - 0.02, op.b, a0, a1, 0, head);
         put(op.a, op.b, a0, a1, head - 0.02, head);
       }
+    }
+  }
+
+  /** The wall round a shaped opening, inside its box (a..b, sill..head) and outside its outline,
+   *  from v0 to v1 across: below the cut in `low` (with the cut's cap), above it in `ub`. */
+  shaped(low: Part, ub: Part, horiz: boolean, op: Op, v0: number, v1: number, m: Material, TOP: number): void {
+    const sill = op.sill ?? this.SILL, head = op.head ?? this.HEAD;
+    const box: V2[] = [[op.a, sill], [op.b, sill], [op.b, head], [op.a, head]];
+    this.extrudeSplit(between(box, [op.outline!]), horiz, v0, v1, m, low, ub, TOP, true);
+  }
+
+  /** Plane regions (u, z) extruded across the wall from v0 to v1, cut at the cut: the parts below
+   *  it into `low`, those above into `ub` (up to TOP). wall: the cut's cap on the lower parts, the
+   *  upper ones reaching a hair into them and open underneath, as the wall's own pieces. */
+  extrudeSplit(regions: V2[][], horiz: boolean, v0: number, v1: number, m: Material, low: Part, ub: Part, TOP: number, wall: boolean): void {
+    const H = this.H, ax = horiz ? 'y' : 'x';
+    const from = wall ? H - OVERLAP : H;
+    for (const r of regions) {
+      const lp = cutAt(r, H, 'below');
+      if (lp.length) {
+        const before = snapshot(low.mesh);
+        low.mesh.prism(lp, v0, v1, m, ax);
+        if (wall) editNew(low.mesh, before, (t) => (t.n[2] > 0.9 && t.p.every((p) => Math.abs(p[2] - H) < 1e-6) ? this.m_cap : undefined));
+      }
+      if (TOP <= H + 1e-6) continue;
+      const up = cutAt(cutAt(r, from, 'above'), TOP, 'below');
+      if (up.length) {
+        const before = snapshot(ub.mesh);
+        ub.mesh.prism(up, v0, v1, m, ax);
+        if (wall) editNew(ub.mesh, before, (t) => (t.n[2] < -0.9 && t.p.every((p) => Math.abs(p[2] - from) < 1e-6) ? null : undefined));
+      }
+    }
+  }
+
+  /** A shaped window: a frame following its outline (6 cm wide, 10 cm deep) and glass inside it,
+   *  centred on c across the wall; the parts above the cut in their upper objects. An arched window
+   *  has a sill board. */
+  shapedWindow(horiz: boolean, op: Op, c: number): void {
+    const f = 0.06, d = 0.1, t = 0.03;
+    const out = op.outline!, inner = inset(out, f);
+    const head = op.head ?? this.HEAD, sill = op.sill ?? this.SILL;
+    if (head > this.H) { this.FU ??= new Part('Window frames upper'); this.GU ??= new Part('Window glass upper'); }
+    const FU = this.FU ?? this.F, GU = this.GU ?? this.G;
+    this.extrudeSplit(between(out, [inner]), horiz, c - d / 2, c + d / 2, this.m_frame, this.F, FU, Infinity, false);
+    // the glass: only its two faces (side faces between its strips would show through it)
+    const va = horiz ? 1 : 0;
+    const marks = [snapshot(this.G.mesh), snapshot(GU.mesh)] as const;
+    this.extrudeSplit(between(inner), horiz, c - t / 2, c + t / 2, this.m_glass, this.G, GU, Infinity, false);
+    editNew(this.G.mesh, marks[0], (tr) => (Math.abs(tr.n[va]) < 0.9 ? null : undefined));
+    if (GU !== this.G) editNew(GU.mesh, marks[1], (tr) => (Math.abs(tr.n[va]) < 0.9 ? null : undefined));
+    if (op.shape === 'arch') {
+      const bx = (u0: number, u1: number, w0: number, w1: number, z0: number, z1: number) =>
+        (horiz ? this.F.mesh.box(u0, c + w0, u1, c + w1, z0, z1, this.m_frame) : this.F.mesh.box(c + w0, u0, c + w1, u1, z0, z1, this.m_frame));
+      bx(op.a - 0.03, op.b + 0.03, -0.175, 0.175, sill - 0.03, sill + 0.004);
     }
   }
 
@@ -679,6 +806,12 @@ class FloorBuilder {
         data.mesh.f.push(...[[0, 1, 3, 2], [2, 3, 7, 6], [6, 7, 5, 4], [4, 5, 1, 0], [2, 6, 4, 0], [7, 3, 1, 5]].map((f) => f.map((v) => v + k)));
         data.treads.push({ z: round(z1, 3), pts: [[bx1, by1], [bx0, by1], [bx0, by0], [bx1, by0]].map(([x, y]) => [round(x, 4), round(y, 4)]) });
       };
+      if (st.z !== undefined || (st.shape && st.shape !== 'straight') || st.landing !== undefined) {
+        this.runs(st, x0, y0, x1, y1, up, step);
+        this.done(b, { role: 'stairs' });
+        out.push(data);
+        return;
+      }
       for (let k = 0; k < n; k++) {
         const z = (rise * (k + 1)) / n;
         const t0 = k / n, t1 = (k + 1) / n;
@@ -694,6 +827,73 @@ class FloorBuilder {
       out.push(data);
     });
     this.bim.stairs = out;
+  }
+
+  /** A stair in flights and landings: from z (above the floor) up `rise` in `steps` treads; a
+   *  straight one with a landing halfway, an L turning on a corner landing, a U turning back on a
+   *  landing across its end. Flights share the treads by their length; a landing is one tread. */
+  runs(st: Floor['stairs'][number], x0: number, y0: number, x1: number, y1: number, up: Side,
+       step: (bx0: number, by0: number, bx1: number, by1: number, z0: number, z1: number) => void): void {
+    const base = Number(st.z ?? 0);
+    const rise = Number(st.rise ?? this.FULL + 0.2 - base);
+    const n = Math.trunc(st.steps ?? Math.max(3, pyRound(rise / 0.18)));
+    // local frame: s along `up` from its foot, t across towards the turn (or east/north)
+    const U = ({ n: [0, 1], s: [0, -1], e: [1, 0], w: [-1, 0] } as Record<Side, V2>)[up];
+    const right: V2 = [U[1], -U[0]];
+    const V: V2 = st.turn === 'left' ? [-right[0], -right[1]] : right;
+    const ox = U[0] > 0 || V[0] > 0 ? x0 : x1, oy = U[1] > 0 || V[1] > 0 ? y0 : y1;
+    const Ls = Math.abs(U[0]) ? x1 - x0 : y1 - y0, Lt = Math.abs(U[0]) ? y1 - y0 : x1 - x0;
+    const box = (s0: number, s1: number, t0: number, t1: number, z0: number, z1: number) => {
+      const xs = [ox + U[0] * s0 + V[0] * t0, ox + U[0] * s1 + V[0] * t1], ys = [oy + U[1] * s0 + V[1] * t0, oy + U[1] * s1 + V[1] * t1];
+      step(Math.min(...xs), Math.min(...ys), Math.max(...xs), Math.max(...ys), z0, z1);
+    };
+    // the parts: a flight [s0, s1, t0, t1, axis ('s'|'t'), direction] or a landing
+    type Part = { flight: boolean; s: [number, number]; t: [number, number]; ax?: 's' | 't'; dir?: 1 | -1; len: number };
+    const parts: Part[] = [];
+    const shape = st.shape ?? 'straight';
+    if (shape === 'straight') {
+      const L = st.landing ?? 0, f = (Ls - L) / 2;
+      parts.push({ flight: true, s: [0, f], t: [0, Lt], ax: 's', dir: 1, len: f });
+      if (L > 0) parts.push({ flight: false, s: [f, f + L], t: [0, Lt], len: 0 }, { flight: true, s: [f + L, Ls], t: [0, Lt], ax: 's', dir: 1, len: f });
+      else parts[0] = { flight: true, s: [0, Ls], t: [0, Lt], ax: 's', dir: 1, len: Ls };
+    } else if (shape === 'l') {
+      const w = st.width ?? Math.min(Ls, Lt) / 2;
+      parts.push({ flight: true, s: [0, Ls - w], t: [0, w], ax: 's', dir: 1, len: Ls - w },
+                 { flight: false, s: [Ls - w, Ls], t: [0, w], len: 0 },
+                 { flight: true, s: [Ls - w, Ls], t: [w, Lt], ax: 't', dir: 1, len: Lt - w });
+    } else {
+      const w = st.width ?? Lt / 2, L = st.landing ?? w;
+      parts.push({ flight: true, s: [0, Ls - L], t: [0, w], ax: 's', dir: 1, len: Ls - L },
+                 { flight: false, s: [Ls - L, Ls], t: [0, Lt], len: 0 },
+                 { flight: true, s: [0, Ls - L], t: [Lt - w, Lt], ax: 's', dir: -1, len: Ls - L });
+    }
+    const flights = parts.filter((p) => p.flight);
+    const treads = n - (parts.length - flights.length);
+    const total = flights.reduce((a, p) => a + p.len, 0);
+    let left = treads;
+    const counts = flights.map((p, i) => {
+      const c = i === flights.length - 1 ? left : Math.max(1, Math.round((treads * p.len) / total));
+      left -= c;
+      return c;
+    });
+    let k = 0, fi = 0;
+    const zAt = (j: number) => base + (rise * (j + 1)) / n;
+    for (const p of parts) {
+      if (!p.flight) {
+        const z = zAt(k++);
+        box(p.s[0], p.s[1], p.t[0], p.t[1], Math.max(base, z - 0.15), z);
+        continue;
+      }
+      const c = counts[fi++];
+      for (let j = 0; j < c; j++) {
+        const z = zAt(k++);
+        const [a0, a1] = p.ax === 's' ? p.s : p.t;
+        let q0 = a0 + ((a1 - a0) * j) / c, q1 = a0 + ((a1 - a0) * (j + 1)) / c;
+        if (p.dir === -1) [q0, q1] = [a1 - (q1 - a0), a1 - (q0 - a0)];
+        if (p.ax === 's') box(q0, q1, p.t[0], p.t[1], Math.max(base, z - 0.05), z);
+        else box(p.s[0], p.s[1], q0, q1, Math.max(base, z - 0.05), z);
+      }
+    }
   }
 
   // ---------------------------------------------------------------- sensors

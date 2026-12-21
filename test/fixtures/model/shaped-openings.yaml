@@ -1,0 +1,26 @@
+# Shaped openings: round, hexagonal, arched and polygon windows with matching frame and glass, an
+# arched hole between rooms, and a round window on a wall at an angle. One crosses the 1.25 m cut.
+format: 1
+house: Shaped openings
+floors:
+  - id: ground
+    z: 0
+    height: 2.6
+    facade: render
+    walls:
+      - from: [0, 0]
+        to: [8, 0]
+        outer: true
+        openings:
+          - {type: window, shape: round, offset: 0.8, width: 0.9, sill: 1.1, head: 2.0}
+          - {type: window, shape: hex, offset: 2.4, width: 1.0, sill: 0.5, head: 1.1}
+          - {type: window, shape: arch, offset: 4.0, width: 1.2, sill: 0.6, head: 2.3}
+          - {type: window, shape: polygon, offset: 6.0, points: [[0, 0.9], [1.2, 0.9], [1.2, 1.6], [0.6, 2.2], [0, 1.6]]}
+      - {from: [8, 0], to: [8, 4], outer: true}
+      - {from: [8, 4], to: [6.5, 5.5], outer: true, openings: [{type: window, shape: round, offset: 0.6, width: 0.8, sill: 1.2, head: 2.0}]}
+      - {from: [6.5, 5.5], to: [0, 5.5], outer: true}
+      - {from: [0, 5.5], to: [0, 0], outer: true}
+      - {from: [4, 0], to: [4, 5.5], openings: [{type: open, shape: arch, offset: 2.0, width: 1.2, sill: 0, head: 2.3, rise: 0.4}]}
+    rooms:
+      - {key: west, rects: [[0, 0, 4, 5.5]]}
+      - {key: east, points: [[4, 0], [8, 0], [8, 4], [6.5, 5.5], [4, 5.5]]}
