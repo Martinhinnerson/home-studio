@@ -8,10 +8,12 @@
   - plan-edit.md (P05–P07, G06, then task #7): owns src/app/main.ts, tools.ts, viewport.ts, plan*.ts, overlay.ts, panel.ts, test/browser/editor.ts.
   - commands.md (C03/C05, W02/W04/W05, R03, A10 commands + CLI): owns src/app/commands.ts, edits.ts, src/cli/edit.ts, src/core/references.ts.
   - tasks-run.md DONE (#9 #11 #14 #16 #17, 1732602).
-  - query.md (sonnet; F08, A09): src/geom/clearance.ts, src/cli/query.ts.
-  - ui.md (#20 menus: audit + proposal in docs/ui-menus.md, mockups; no src/ changes).
+  - query.md DONE (F08, A09, 2ba2cfb).
+  - ui.md (#20, #22, #23 menus/keys, #21 placement: audit + proposal in docs/ui-menus.md, mockups; no src/ changes).
   - thumbs.md (sonnet; #19/#15 thumbnails: tools/thumbs/, library/thumbs/, src/app/thumbs.ts).
   - plan-edit also takes owner task #18 with #7.
+  - ifc.md (sonnet; IFC export): src/export/ifc.ts, src/cli/ifc.ts, docs/ifc.md.
+- 2026-12-21: workers resumed after a usage-limit stop (plan-edit, commands, model, thumbs, ui).
 - Browser tools for walls, openings and rooms wait for plan-edit.md (main.ts/tools.ts) and commands.md.
 - Task list: tasks/ (bun run task list). Owner questions are needs-owner; loose ends agent-ready.
 - Next: W02/W04/W05 wall and opening tools on W01/W03, R03–R05 room tools, F07 direct manipulation, G03–G05 snapping.
