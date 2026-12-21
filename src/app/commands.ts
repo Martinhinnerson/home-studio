@@ -36,6 +36,15 @@ export type EditCommand = Base & (
   | { op: 'room.reshape'; room: string; floor?: string; rect?: Len[]; rects?: Len[][]; points?: Pt[]; from_click?: Pt }
   | { op: 'room.rename'; room: string; floor?: string; name: string }
   | { op: 'room.delete'; room: string; floor?: string; drop_refs?: boolean }
+  | { op: 'lamp.add'; floor: string; kind: string; at?: Pt; points?: Pt[]; entity?: string; z?: Len; out?: string; name?: string; watts?: number }
+  | { op: 'lamp.set'; id: string; kind?: string; at?: Pt; points?: Pt[]; entity?: string | null; z?: Len | null; out?: string | null; name?: string | null; watts?: number | null; drop_refs?: boolean }
+  | { op: 'lamp.delete'; id: string; drop_refs?: boolean }
+  | { op: 'device.add'; floor: string; kind: string; type?: string; at: Pt; rot?: number; entity?: string; name?: string; size?: Len[]; z?: Len }
+  | { op: 'device.set'; id: string; kind?: string; type?: string; at?: Pt; rot?: number | null; entity?: string | null; name?: string | null; size?: Len[] | null; z?: Len | null; drop_refs?: boolean }
+  | { op: 'device.delete'; id: string; drop_refs?: boolean }
+  | { op: 'sensor.add'; floor: string; kind: 'motion' | 'leak' | 'power'; at?: Pt; room?: string; entity?: string; z?: Len }
+  | { op: 'sensor.set'; sensor: Ref; kind?: string; at?: Pt; room?: string; entity?: string | null; z?: Len | null; drop_refs?: boolean }
+  | { op: 'sensor.delete'; sensor: Ref; drop_refs?: boolean }
 );
 
 export class CommandError extends Error {
@@ -46,7 +55,7 @@ export class CommandError extends Error {
 
 /** Every command, its fields and a working example (edit --help prints them). */
 export const COMMANDS: { op: string; fields: string[]; summary: string; example: string }[] = [
-  { op: 'move', fields: ['id', 'at'], summary: 'move an item (furniture, device, lamp, garden thing) to XY metres', example: '{"op":"move","id":"cabinet","at":[3,2]}' },
+  { op: 'move', fields: ['id', 'at'], summary: 'move an item (furniture, device, lamp, garden thing) or a sensor ("main.leaks[0]") to XY metres', example: '{"op":"move","id":"cabinet","at":[3,2]}' },
   { op: 'turn', fields: ['id', 'deg'], summary: 'turn an item by degrees (counter-clockwise)', example: '{"op":"turn","id":"cabinet","deg":90}' },
   { op: 'setBase', fields: ['id','z'], summary: 'set furniture base relative to its floor or garden grade', example: '{"op":"setBase","id":"cabinet","z":"12 cm"}' },
   { op: 'item.copy', fields: ['id', 'at', 'by', 'drop_refs'], summary: 'copy an item to `at` or `by` from it; an HA entity or sensor is refused unless drop_refs (then the copy has none). Alias names the copy', example: '{"op":"item.copy","id":"cabinet","by":[1,0],"as":"c2"}' },
@@ -67,6 +76,15 @@ export const COMMANDS: { op: string; fields: string[]; summary: string; example:
   { op: 'room.reshape', fields: ['room', 'floor', 'rect', 'rects', 'points', 'from_click'], summary: 'new outline; keeps rects or points as the room had them', example: '{"op":"room.reshape","room":"living_room","rect":[0,0,5,4]}' },
   { op: 'room.rename', fields: ['room', 'floor', 'name'], summary: 'change the display name (key and HA area stay)', example: '{"op":"room.rename","room":"living_room","name":"Lounge"}' },
   { op: 'room.delete', fields: ['room', 'floor', 'drop_refs'], summary: 'delete a room (drop_refs to lose its area, sensors and motion entries)', example: '{"op":"room.delete","room":"living_room"}' },
+  { op: 'lamp.add', fields: ['floor', 'kind', 'at', 'points', 'entity', 'z', 'out', 'name', 'watts'], summary: `add a lamp: kind ${ops.LAMP_KINDS.join('|')}; at [x, y], or points for ${ops.POINT_LAMPS.join(', ')}; out (n|s|e|w) for ${ops.FACING_LAMPS.join(', ')}; entity a light (may come later). Alias names it`, example: '{"op":"lamp.add","floor":"ground","kind":"ceiling","at":[3,2],"entity":"light.living_room","as":"lamp"}' },
+  { op: 'lamp.set', fields: ['id', 'kind', 'at', 'points', 'entity', 'z', 'out', 'name', 'watts', 'drop_refs'], summary: 'change a lamp (null removes a key; removing its entity needs drop_refs). Changing kind between at and points kinds converts them', example: '{"op":"lamp.set","id":"ground:lamp:living_room","kind":"pendant","z":1.6}' },
+  { op: 'lamp.delete', fields: ['id', 'drop_refs'], summary: 'delete a lamp (drop_refs to lose its light)', example: '{"op":"lamp.delete","id":"ground:lamp:living_room","drop_refs":true}' },
+  { op: 'device.add', fields: ['floor', 'kind', 'type', 'at', 'rot', 'entity', 'name', 'size', 'z'], summary: `add a device: kind ${ops.DEVICE_KINDS.join('|')}; type the furniture it is drawn as (default from the kind: ${Object.entries(ops.DEVICE_TYPE).map(([k, t]) => k + ' ' + t).join(', ')}, else box)`, example: '{"op":"device.add","floor":"ground","kind":"screen","at":[3,0.2],"entity":"media_player.tv","as":"tv"}' },
+  { op: 'device.set', fields: ['id', 'kind', 'type', 'at', 'rot', 'entity', 'name', 'size', 'z', 'drop_refs'], summary: 'change a device (null removes a key; removing its entity needs drop_refs)', example: '{"op":"device.set","id":"ground:tv:tv","entity":"media_player.living_room"}' },
+  { op: 'device.delete', fields: ['id', 'drop_refs'], summary: 'delete a device (drop_refs to lose its entity)', example: '{"op":"device.delete","id":"ground:tv:tv","drop_refs":true}' },
+  { op: 'sensor.add', fields: ['floor', 'kind', 'at', 'room', 'entity', 'z'], summary: 'add a motion sensor (in the room under `at`, or `room`), a leak sensor or a power sensor; entity may come later. Alias @a names it', example: '{"op":"sensor.add","floor":"ground","kind":"motion","at":[2,1],"entity":"binary_sensor.hall_motion"}' },
+  { op: 'sensor.set', fields: ['sensor', 'kind', 'at', 'room', 'entity', 'z', 'drop_refs'], summary: 'move or rebind a sensor; a motion sensor moved into another room takes that room', example: '{"op":"sensor.set","sensor":"ground.leaks[0]","at":[9.3,6.4]}' },
+  { op: 'sensor.delete', fields: ['sensor', 'drop_refs'], summary: 'delete a sensor (drop_refs to lose its entity)', example: '{"op":"sensor.delete","sensor":"ground.motion[0]","drop_refs":true}' },
 ];
 
 export function commandHelp(): string {
@@ -79,7 +97,8 @@ type Target =
   | { kind: 'item'; id: string }
   | { kind: 'wall'; fi: number; wi: number }
   | { kind: 'opening'; fi: number; wi: number; j: number }
-  | { kind: 'room'; fi: number; key: string };
+  | { kind: 'room'; fi: number; key: string }
+  | { kind: 'sensor'; fi: number; list: 'motion' | 'leaks' | 'power'; k: number };
 
 class ItemError extends Error { constructor(readonly target: string, message: string, readonly field?: string) { super(message); } }
 
@@ -153,6 +172,37 @@ class Run {
       }
     }
   }
+  sensor(v: unknown, field = 'sensor'): ops.SensorT {
+    const s = this.str(v, field);
+    if (s.startsWith('@')) {
+      const t = this.aliases.get(s);
+      if (!t || t.kind !== 'sensor') this.fail(`${s} is not a sensor alias from this batch`, field);
+      return { fi: t.fi, list: t.list, k: t.k };
+    }
+    return ops.parseSensorRef(this.doc.raw(), s, field);
+  }
+  /** Keep aliases on their sensors after a delete shifted the indexes. */
+  shiftSensor(d: ops.SensorT) {
+    for (const [k, t] of this.aliases) {
+      if (t.kind !== 'sensor' || t.fi !== d.fi || t.list !== d.list) continue;
+      if (t.k === d.k) this.aliases.delete(k); else if (t.k > d.k) this.aliases.set(k, { ...t, k: t.k - 1 });
+    }
+  }
+  optStr(v: unknown, field: string): string | null | undefined { return v === undefined || v === null ? v as null | undefined : this.str(v, field); }
+  optNullLen(v: unknown, field: string, signed = false): number | null | undefined { return v === null ? null : this.optLen(v, field, signed); }
+  optPt(v: unknown, field: string): P2 | undefined { return v === undefined ? undefined : this.pt(v, field); }
+  pts(v: unknown, field: string): P2[] | undefined {
+    if (v === undefined) return undefined;
+    if (!Array.isArray(v)) this.fail(`${field} is a list of [x, y]`, field);
+    return (v as unknown[]).map((p) => this.pt(p, field));
+  }
+  /** An item alias or uid in the batch, then the device or lamp itself. */
+  itemOrAlias(v: unknown): string {
+    const s = this.str(v, 'id');
+    const t = this.aliases.get(s);
+    return t?.kind === 'item' ? t.id : s;
+  }
+
   position(c: Record<string, unknown>, allowBy = false): ops.At | { by: number } {
     const keys = ['centre', 'from_start', 'from_end', ...(allowBy ? ['by'] : [])].filter((k) => c[k] !== undefined);
     if (keys.length !== 1) this.fail(`give exactly one of centre, from_start, from_end${allowBy ? ', by' : ''}`, keys[1] ?? 'centre');
@@ -300,7 +350,72 @@ class Run {
       case 'room.reshape': { const t = this.room(c); push(c.op, ops.reshapeRoom(doc, t, this.shape(c))); return this.bind(c, { kind: 'room', fi: t.fi, key: t.key }); }
       case 'room.rename': { const t = this.room(c); push(c.op, ops.renameRoom(doc, t, c.name)); return this.bind(c, { kind: 'room', fi: t.fi, key: t.key }); }
       case 'room.delete': { const t = this.room(c); return push(c.op, ops.deleteRoom(doc, t, this.bool(c.drop_refs, 'drop_refs'))); }
+      case 'lamp.add': {
+        const fi = ops.floorIndex(raw(), this.str(c.floor, 'floor'));
+        const r = ops.addLamp(doc, fi, { kind: this.str(c.kind, 'kind'), at: this.optPt(c.at, 'at'), points: this.pts(c.points, 'points'), entity: this.optStr(c.entity, 'entity'),
+          z: this.optLen(c.z, 'z', true), out: this.optStr(c.out, 'out'), name: this.optStr(c.name, 'name'), watts: this.optLen(c.watts, 'watts') });
+        push(c.op, r);
+        return this.bind(c, { kind: 'item', id: r.id });
+      }
+      case 'lamp.set': {
+        const r = ops.setLamp(doc, this.itemOrAlias(c.id), { kind: c.kind === undefined ? undefined : this.str(c.kind, 'kind'), at: this.optPt(c.at, 'at'), points: this.pts(c.points, 'points'),
+          entity: this.optStr(c.entity, 'entity'), z: this.optNullLen(c.z, 'z', true), out: this.optStr(c.out, 'out'), name: this.optStr(c.name, 'name'), watts: this.optNullLen(c.watts, 'watts'), dropRefs: this.bool(c.drop_refs, 'drop_refs') });
+        push(c.op, r);
+        this.rebind(r.from, r.id);
+        return this.bind(c, { kind: 'item', id: r.id });
+      }
+      case 'lamp.delete': case 'device.delete': {
+        const id = this.itemOrAlias(c.id);
+        push(c.op, (c.op === 'lamp.delete' ? ops.deleteLamp : ops.deleteDevice)(doc, id, this.bool(c.drop_refs, 'drop_refs')));
+        for (const [k, t] of this.aliases) if (t.kind === 'item' && t.id === id) this.aliases.delete(k);
+        return;
+      }
+      case 'device.add': {
+        const fi = ops.floorIndex(raw(), this.str(c.floor, 'floor'));
+        if (c.rot !== undefined && !Number.isFinite(c.rot)) this.fail('rot is degrees', 'rot');
+        const r = ops.addDevice(doc, fi, { kind: this.str(c.kind, 'kind'), type: c.type === undefined ? undefined : this.str(c.type, 'type'), at: this.pt(c.at, 'at'), rot: c.rot,
+          entity: this.optStr(c.entity, 'entity'), name: this.optStr(c.name, 'name'), size: c.size === undefined ? undefined : this.size(c.size), z: this.optLen(c.z, 'z', true) });
+        push(c.op, r);
+        return this.bind(c, { kind: 'item', id: r.id });
+      }
+      case 'device.set': {
+        if (c.rot !== undefined && c.rot !== null && !Number.isFinite(c.rot)) this.fail('rot is degrees', 'rot');
+        const r = ops.setDevice(doc, this.itemOrAlias(c.id), { kind: c.kind === undefined ? undefined : this.str(c.kind, 'kind'), type: c.type === undefined ? undefined : this.str(c.type, 'type'),
+          at: this.optPt(c.at, 'at'), rot: c.rot, entity: this.optStr(c.entity, 'entity'), name: this.optStr(c.name, 'name'), size: c.size === undefined || c.size === null ? c.size : this.size(c.size),
+          z: this.optNullLen(c.z, 'z', true), dropRefs: this.bool(c.drop_refs, 'drop_refs') });
+        push(c.op, r);
+        this.rebind(r.from, r.id);
+        return this.bind(c, { kind: 'item', id: r.id });
+      }
+      case 'sensor.add': {
+        const fi = ops.floorIndex(raw(), this.str(c.floor, 'floor'));
+        if (c.kind !== 'motion' && c.kind !== 'leak' && c.kind !== 'power') this.fail('kind is motion, leak or power', 'kind');
+        const r = ops.addSensor(doc, fi, c.kind, { at: this.optPt(c.at, 'at'), room: c.room === undefined ? undefined : this.str(c.room, 'room'), entity: this.optStr(c.entity, 'entity'), z: this.optLen(c.z, 'z', true) });
+        push(c.op, r.change);
+        return this.bind(c, { kind: 'sensor', ...r.t });
+      }
+      case 'sensor.set': {
+        const t = this.sensor(c.sensor);
+        push(c.op, ops.setSensor(doc, t, { kind: c.kind === undefined ? undefined : this.str(c.kind, 'kind'), at: this.optPt(c.at, 'at'), room: c.room === undefined ? undefined : this.str(c.room, 'room'), entity: this.optStr(c.entity, 'entity'),
+          z: this.optNullLen(c.z, 'z', true), dropRefs: this.bool(c.drop_refs, 'drop_refs') }));
+        return this.bind(c, { kind: 'sensor', ...t });
+      }
+      case 'sensor.delete': {
+        const t = this.sensor(c.sensor);
+        push(c.op, ops.deleteSensor(doc, t, this.bool(c.drop_refs, 'drop_refs')));
+        return this.shiftSensor(t);
+      }
     }
+  }
+
+  size(v: unknown): number[] {
+    if (!Array.isArray(v) || v.length !== 3) this.fail('size is [width, depth, height] in metres', 'size');
+    return (v as unknown[]).map((x) => this.len(x, 'size'));
+  }
+  /** An item's uid changed (a lamp named after its entity): aliases follow. */
+  rebind(from: string, to: string) {
+    if (from === to) return;
+    for (const [k, t] of this.aliases) if (t.kind === 'item' && t.id === from) this.aliases.set(k, { kind: 'item', id: to });
   }
 
   /** An item uid (or an alias of one from this batch) that exists now. */
@@ -321,6 +436,13 @@ class Run {
     let id = c.id as string;
     const alias = this.aliases.get(id);
     if (alias?.kind === 'item') id = alias.id;
+    if (alias?.kind === 'sensor' || ops.SENSOR_REF.test(id)) {
+      // Sensors use source paths instead of item IDs.
+      if (c.op !== 'move') this.fail(`a sensor cannot ${c.op === 'turn' ? 'turn' : 'take a base height'}; move it, or set its z with sensor.set`, 'op');
+      const t = alias?.kind === 'sensor' ? { fi: alias.fi, list: alias.list, k: alias.k } : ops.parseSensorRef(doc.raw(), id, 'id');
+      this.changes.push({ op: 'move', ...ops.moveSensor(doc, t, [c.at[0], c.at[1]]) });
+      return this.bind(c, { kind: 'sensor', ...t });
+    }
     const hit = doc.findItem(id);
     if (!hit) throw new ItemError(id, 'unknown item. Inspect the current revision for IDs', 'id');
     if (this.explicit && !alias && String(hit.item.id ?? '') !== id) throw new ItemError(id, 'derived ID requires --expect from inspect', 'id');
@@ -348,7 +470,7 @@ class Run {
 const FIELDS: Record<string, string[]> = Object.fromEntries(COMMANDS.map((c) => [c.op, ['op', 'as', ...c.fields]]));
 
 function targetOf(c: Record<string, unknown>): string {
-  for (const k of ['id', 'wall', 'opening', 'room', 'floor', 'name']) if (typeof c[k] === 'string') return c[k] as string;
+  for (const k of ['id', 'wall', 'opening', 'sensor', 'room', 'floor', 'name']) if (typeof c[k] === 'string') return c[k] as string;
   return '';
 }
 

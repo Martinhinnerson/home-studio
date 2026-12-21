@@ -13,12 +13,15 @@ const preview = (...a: string[]) => Bun.spawnSync([process.execPath, cli, 'previ
 
 test('plan layers draw the same markup as the browser plan', () => {
   const f = floor();
-  expect(planLayers(f, ['rooms', 'walls', 'furniture', 'labels'])).toBe(planDrawing(f, true));
-  expect(planLayers(f, ['rooms', 'walls', 'furniture'])).toBe(planDrawing(f, false));
+  expect(planLayers(f, ['rooms', 'walls', 'furniture', 'devices', 'labels'])).toBe(planDrawing(f, true));
+  expect(planLayers(f, ['rooms', 'walls', 'furniture', 'devices'])).toBe(planDrawing(f, false));
 });
 
 test('layers switch off and the pixel budget bounds the size', () => {
   const f = floor();
+  f.leaks.push({ at: [2, 3] });
+  expect(planLayers(f, ['devices'])).toContain('translate(2 3)');
+  expect(planLayers(f, ['furniture'])).not.toContain('translate(2 3)');
   const all = planPreview(f, { pixels: 50_000 });
   expect(all.width * all.height).toBeLessThanOrEqual(50_000);
   expect(all.width * all.height).toBeGreaterThan(40_000);
@@ -28,6 +31,14 @@ test('layers switch off and the pixel budget bounds the size', () => {
   expect(bare.svg).not.toContain('data-room-index');
   expect(bare.svg).toContain('plan-walls');
   expect(planPreview(f, { layers: ['ids'] }).svg).toContain('cabinet');
+});
+
+test('plan frames remote sensor symbols and allows a focused agent preview', () => {
+  const f = floor();
+  f.power.push({ at: [30, 20, 1] });
+  expect(planPreview(f).extent[2]).toBeGreaterThan(30);
+  const focus = `${f.id}.power[${f.power.length - 1}]`;
+  expect(planPreview(f, { focus, layers: ['devices'] }).extent).toEqual([27.5, 17.5, 32.5, 22.5]);
 });
 
 test('focus crops to the item and an unknown focus fails', () => {
@@ -50,7 +61,7 @@ test('cli writes a PNG from the SVG without Chrome and reports approximations', 
   expect(j.width * j.height).toBeLessThanOrEqual(60_000);
   expect(j).toHaveProperty('omitted');
   expect(j).toHaveProperty('approximate');
-  expect(j.layers).toEqual(['rooms', 'walls', 'furniture', 'labels']);
+  expect(j.layers).toEqual(['rooms', 'walls', 'furniture', 'devices', 'labels']);
   if (!findFont()) expect(JSON.stringify(j.omitted)).toContain('no font');
 });
 

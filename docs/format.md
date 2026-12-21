@@ -365,7 +365,7 @@ furniture:
 | `frame`, `fabric`, `soft`, `metal`, `legs`, `bedding` | Materials for a library model's parts: wood, upholstery, sheets and porcelain, metal. `material` paints the main part. |
 | `role` *(viewer)* | What the thing is to the viewer: `stairs`, `window`, `door`, `walls`, `ceiling` … Without it a thing is furniture (`ground_item` on the ground). |
 | `upper` *(viewer)* | `1`: a part above the cut, shown with the walls at full height; `2`: one that never fades. |
-| `shell` *(viewer)* | `true`: part of the floor's outside. With `upper`, it shows only from outside. |
+| `shell` *(viewer)* | `true` or `1` marks part of the floor's outside. Use `false` or `0` to disable. With `upper`, it shows only from outside. |
 | `ceiling` *(viewer)* | `true`: a ceiling part. With `upper`, it is not shown with the walls at full height. |
 | `stretch` *(viewer)* | A door leaf's height as a factor (`0.9`), in the views with walls at full height or from outside. |
 | `greens` *(viewer)* | A bush's `clump` in several greens: a list of material ids, the big ball's first, then the small ones' in turn. Replaces `material` and `alt`. |

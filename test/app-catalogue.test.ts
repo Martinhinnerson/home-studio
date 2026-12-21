@@ -49,3 +49,13 @@ test('placement stays transient until click, rotates, snaps and exits', () => {
   expect(doc.findItem(selected)?.item).toMatchObject({at:[2.5,4],rot:90});
   expect(finished).toBe(2);
 });
+
+test('library models are listed for the Library category and place as a box with model and size', async () => {
+  const { LIBRARY_MODELS, searchLibraryModels, libraryPlacement } = await import('../src/app/catalogue.ts');
+  expect(LIBRARY_MODELS.map(m => m.id)).toContain('sofa-jattebo');
+  expect(searchLibraryModels('sofa').map(m => m.id)).toContain('sofa-jattebo');
+  expect(searchLibraryModels('blue cabinet').map(m => m.id)).toEqual(['cabinet-blue']);
+  expect(searchLibraryModels('zzz')).toEqual([]);
+  const m = LIBRARY_MODELS.find(x => x.id === 'cabinet-blue')!;
+  expect(libraryPlacement(m)).toEqual({ type: 'box', extra: { model: 'lib:cabinet-blue', size: m.size } });
+});

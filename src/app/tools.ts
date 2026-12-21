@@ -1,3 +1,4 @@
+import { DevicesTool } from './tool-devices.ts';
 // The editor's tools. Each reacts to the pointer over the viewport: a tap (click), a drag it takes
 // (down returns true: the camera stays put), hovering, and keys. They change the house only through
 // editor.edit(): the walls, openings and rooms tools (tool-walls.ts, tool-openings.ts, tool-rooms.ts)
@@ -122,6 +123,6 @@ export class MeasureTool extends Tool {
 }
 
 export function makeTools(ed: Editor): Record<string, Tool> {
-  const list = [new SelectTool(ed), new MoveTool(ed), new WallTool(ed), new OpeningTool(ed), new RoomTool(ed), new PaintTool(ed), new MeasureTool(ed)];
+  const list = [new SelectTool(ed), new MoveTool(ed), new WallTool(ed), new OpeningTool(ed), new RoomTool(ed), new PaintTool(ed), new MeasureTool(ed), new DevicesTool(ed)];
   return Object.fromEntries(list.map((t) => [t.name, t]));
 }

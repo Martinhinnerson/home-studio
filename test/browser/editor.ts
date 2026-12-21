@@ -1,3 +1,4 @@
+import { deviceEditing } from './devices.ts';
 // Run separately from Bun's unit tests. Use an installed Chrome or CHROME_PATH.
 import { strict as assert } from 'node:assert';
 import { join } from 'node:path';
@@ -182,6 +183,9 @@ async function planPicking(browser: import('playwright-core').Browser, errors: s
   const context = await browser.newContext({ viewport: { width: 1280, height: 800 } });
   const page = await context.newPage();
   page.on('pageerror', e => errors.push(e.message));
+  page.on('console', message => {
+    if (message.type() === 'error' && message.text().includes('THREE.WebGLProgram')) errors.push(message.text());
+  });
   try {
     await page.goto(server.url + '?example=workshop&view=plan');
     const ready = () => page.waitForFunction(() => (window as any).studio.ed.ready);
@@ -813,7 +817,7 @@ try {
       }
       assert.deepEqual(errors, []);
       console.log('Editor interactions passed at DPR', scale);
-      if (scale === 1) { await touch(browser, errors); await recovery(browser, errors); await planPicking(browser, errors); await planDims(browser, errors); await cameraState(browser, errors); await lowerFloors(browser, errors); await menuKeys(browser, errors); }
+      if (scale === 1) { await touch(browser, errors); await recovery(browser, errors); await planPicking(browser, errors); await planDims(browser, errors); await cameraState(browser, errors); await lowerFloors(browser, errors); await menuKeys(browser, errors); await deviceEditing(browser, server.url); }
     } catch (e) {
       const path = join(tmpdir(), 'editor-failure-' + process.pid + '.png');
       await page.screenshot({path});

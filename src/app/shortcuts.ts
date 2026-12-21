@@ -26,6 +26,7 @@ export const SHORTCUTS: Shortcut[] = [
   { id: 'tool:openings', group: 'Tools', label: 'Doors & windows', show: '[O]', key: 'o' },
   { id: 'tool:rooms', group: 'Tools', label: 'Rooms', show: '[G]', key: 'g' },
   { id: 'furniture', group: 'Tools', label: 'Furniture (opens the library)', show: '[I]', key: 'i' },
+  { id: 'tool:devices', group: 'Tools', label: 'Devices', show: '[B]', key: 'b' },
   { id: 'tool:paint', group: 'Tools', label: 'Paint · pick a material · whole wall line', show: '[P] · [Shift]-click · [Alt]-click', key: 'p' },
   { id: 'tool:measure', group: 'Tools', label: 'Measure', show: '[T]', key: 't' },
 

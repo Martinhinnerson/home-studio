@@ -68,6 +68,21 @@ export class OpeningSlider {
   clear(): void {
     this.ov.clear('op');
     this.ov.note(null);
+    this.restoreSelectionDims();
+  }
+
+  private dimsHidden = false;
+  /** #65: the plan's own dimensions of the selected opening describe its old place: hide them while it slides. */
+  private hideSelectionDims(): void {
+    if (this.dimsHidden) return;
+    this.dimsHidden = true;
+    this.ed.overlay.set('dims', null);
+    this.ed.overlay.clearLabels('dim:');
+  }
+  private restoreSelectionDims(): void {
+    if (!this.dimsHidden) return;
+    this.dimsHidden = false;
+    this.ed.emit('selection');   // main.ts draws them again
   }
 
   /** Ghost, free spans either side (with dimension lines) and the distances from both ends of an
@@ -155,6 +170,7 @@ export class OpeningSlider {
     const s = this.slide;
     if (!s) return;
     this.ov.track(ev);
+    this.hideSelectionDims();
     const w = this.walls.find((x) => x.src === s.src);
     const t = w && this.alongWall(ev, w, s.mid - 0.3, s.mid + 0.3);
     if (!w || t === null || t === undefined) return;

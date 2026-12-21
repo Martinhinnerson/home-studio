@@ -1,3 +1,4 @@
+import { deviceSymbols, DEVICE_SYMBOL_RADIUS } from './plan-devices.ts';
 // Picking in the vector plan from the plan's own geometry (no meshes): walls and their openings from
 // the house file, rooms, stairs and items from the normalized floor. Tolerance is in metres (the
 // caller converts from screen pixels). Order: handles, then the active layer, then anything but rooms
@@ -9,9 +10,9 @@ import { floorSetting, floorWalls } from './edits.ts';
 import { itemFootprint } from './plan-items.ts';
 import { project, type P, type WallLine } from './snap.ts';
 
-export const PLAN_LAYERS = ['walls', 'openings', 'rooms', 'items', 'stairs'] as const;
+export const PLAN_LAYERS = ['walls', 'openings', 'rooms', 'items', 'stairs', 'devices'] as const;
 export type PlanLayer = typeof PLAN_LAYERS[number];
-const ORDER: PlanLayer[] = ['openings', 'walls', 'items', 'stairs', 'rooms'];
+const ORDER: PlanLayer[] = ['devices', 'openings', 'walls', 'items', 'stairs', 'rooms'];
 
 /** An opening along its wall: a..b metres from the wall's `from`. */
 export interface PlanOpening { wall: string; index: number; a: number; b: number; type: string }
@@ -108,12 +109,15 @@ export function planPicks(scene: PlanScene, p: P, opts: PlanPickOptions): PlanHi
     add({ layer: 'openings', wall: o.wall, index: o.index, src: o.wall, d: Math.hypot(out, Math.max(0, o.a - t, t - o.b)), t, side });
   }
   const f = scene.floor;
-  if (f && on('items')) for (const it of [...f.furniture, ...f.devices]) {
+  if (f && on('devices')) for (const symbol of deviceSymbols(f)) {
+    for (const q of symbol.points) add({ layer: 'devices', uid: symbol.uid, src: symbol.src, d: Math.max(0, Math.hypot(p[0] - q[0], p[1] - q[1]) - DEVICE_SYMBOL_RADIUS) });
+  }
+  if (f) for (const [layer, items] of [['items', f.furniture], ['devices', f.devices]] as const) for (const it of on(layer) ? items : []) {
     const fp = itemFootprint(it);
     if (!fp || !it.uid) continue;
     const a = (-fp.rot * Math.PI) / 180, dx = p[0] - fp.x, dy = p[1] - fp.y;
     const u = dx * Math.cos(a) - dy * Math.sin(a), v = dx * Math.sin(a) + dy * Math.cos(a);
-    add({ layer: 'items', uid: it.uid, d: rectDist([u, v], [-fp.w / 2, -fp.d / 2, fp.w / 2, fp.d / 2]) });
+    add({ layer, uid: it.uid, d: rectDist([u, v], [-fp.w / 2, -fp.d / 2, fp.w / 2, fp.d / 2]) });
   }
   if (f && on('stairs')) for (const s of f.stairs) add({ layer: 'stairs', src: s.src, d: rectDist(p, s.rect) });
   if (f && on('rooms')) for (const r of f.rooms) {

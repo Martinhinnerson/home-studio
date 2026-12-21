@@ -15,7 +15,10 @@ test('reversed wall keeps gap and window pane at correct offset', () => {
   const svg = render({from:[5,1],to:[0,1], thickness:.2, openings:[
     {type:'window',offset:1,width:1.5}, {type:'open',offset:3,width:1},
   ]});
-  expect(svg).toContain('M2.5 -0.1 H4 V0.1 H2.5 Z M2.5 0 H4');
+  // the gap is paper with jambs at both ends and two thin lines for the glass (the card's window)
+  expect(svg).toContain('<rect x="2.5" y="-0.1" width="1.5" height="0.2" fill="#f1efe9"/>');
+  expect(svg).toContain('d="M2.5 -0.1 V0.1 M4 -0.1 V0.1"');
+  expect(svg).toContain('d="M2.5 -0.04 H4 M2.5 0.04 H4"');
   expect(svg).toContain('x="2" y="-0.1" width="0.5"');
   expect(svg).not.toContain('plan-door');
 });
@@ -29,6 +32,8 @@ test('both hinges and swing directions are resolved in house coordinates', () =>
     const y = opens === 'n' ? 1 : -1;
     expect(svg).toContain(`M${x} 0 L${x} ${y}`);
     expect(svg).toContain(`A1 1 0 0 ${(x===1)===(y===1)?1:0}`);
+    // the card's swing: 14 segments, every other one drawn
+    expect(svg).toContain('pathLength="14" stroke-dasharray="1"');
   }
 });
 

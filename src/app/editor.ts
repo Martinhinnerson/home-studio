@@ -2,13 +2,15 @@
 // each edit (debounced), autosave. Tools and the panel change the house only through edit().
 import type { ReadFile } from '../io/contracts.ts';
 
+import { Group } from 'three';
+import { deviceSymbols } from './plan-devices.ts';
 import type { House } from '../core/spec.ts';
 import { HouseDocument, type Path } from './document.ts';
 import { floorId, floorWalls, openingAt, wallLine } from './edits.ts';
 import { DraftQueue, save as writeSource, type Source } from './files.ts';
 import { History } from './history.ts';
 import { ModelBuilder } from './model.ts';
-import { ACCENT, Overlay, outlineOf, prismEdges, wallPoly } from './overlay.ts';
+import { ACCENT, marker, Overlay, outlineOf, prismEdges, wallPoly } from './overlay.ts';
 import { project, wallUnder, type WallLine } from './snap.ts';
 import { planPick, planScene, type PlanHit, type PlanPickOptions } from './plan-pick.ts';
 import { sitePick } from './site-pick.ts';
@@ -399,6 +401,15 @@ export class Editor {
       const head = op.head ?? (op.type === 'door' ? f.door_height : f.head);
       const poly = wallPoly(wl.from, wl.to, wl.thickness + 0.04, op.offset ?? 0, (op.offset ?? 0) + width);
       return this.overlay.set('selection', prismEdges(poly, f.z + sill, f.z + head, ACCENT));
+    }
+    const floor = this.house?.floors[this.floorIndex];
+    if (this.vp.drafting && floor && s.path[0] === 'floors' && s.path[1] === this.floorIndex) {
+      const symbol = deviceSymbols(floor).find(d => s.uid ? d.uid === s.uid : s.src && d.src === s.src);
+      if (symbol) {
+        const group = new Group();
+        for (const [x, y] of symbol.points) group.add(marker([x, y, floor.z + 0.02], ACCENT, 0.14));
+        return this.overlay.set('selection', group);
+      }
     }
     const objs = this.vp.objectsWhere((x) => (s.uid ? x.uid === s.uid || String(x.uid ?? '').startsWith(s.uid + '/') : !!s.src && x.src === s.src));
     if (objs.length) return this.overlay.set('selection', outlineOf(objs, this.vp.root));

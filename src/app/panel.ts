@@ -1,9 +1,11 @@
+import { DEVICE_KINDS, DEVICE_TYPE, FACING_LAMPS, LAMP_KINDS, POWER_KINDS } from '../core/edit-ops.ts';
+import { isDeviceSelection } from './tool-devices.ts';
 // The properties panel: the selected entry's keys from the house file, editable in place (numbers,
 // lists of numbers, materials as a picker of library ids and colours, true/false, text). With
 // nothing selected: the current floor's settings, adding an item or a floor.
 
 import { elevation as itemElevation, elevationInspector } from './elevation.ts';
-import { applyCommands } from './commands.ts';
+import { applyCommands, type EditCommand } from './commands.ts';
 import { furnitureLibrary } from './library.ts';
 import { materialsLibrary } from './materials-library.ts';
 import { roomSummary } from './room-list.ts';
@@ -159,6 +161,47 @@ export class Panel {
       const kids = rows.filter(Boolean) as HTMLElement[];
       if (kids.length) this.el.append(h('div', { class: 'sec' }, h('h4', {}, title), ...kids));
     };
+    if (isDeviceSelection(s)) {
+      const list = p[2];
+      const isLamp = list === 'lamps', isDevice = list === 'devices', isPower = list === 'power';
+      const update = (fields: Record<string, unknown>) => {
+        const cmd = s.uid ? { op: isLamp ? 'lamp.set' : 'device.set', id: s.uid, ...fields }
+          : { op: 'sensor.set', sensor: s.src, ...fields };
+        let id: string | undefined;
+        if (ed.edit(d => { const result = applyCommands(d, [cmd as EditCommand])[0]?.id; if (typeof result === 'string') id = result; }) && id && s.uid && id !== s.uid) {
+          ed.select(ed.selectionFrom({ uid: id }));
+        }
+        this.render();
+      };
+      const choose = (label: string, values: readonly string[], value: string, onChange: (choice: string) => void) => {
+        const input = h('select', { 'aria-label': label }) as HTMLSelectElement;
+        input.replaceChildren(...[...new Set([value, ...values])].map(k => new Option(k, k)));
+        input.value = value;
+        input.onchange = () => onChange(input.value);
+        return this.row(label, input);
+      };
+      const kinds = isLamp ? LAMP_KINDS : isDevice ? DEVICE_KINDS : isPower ? POWER_KINDS : null;
+      if (kinds) {
+        const current = v.kind ?? (isLamp ? 'ceiling' : isPower ? 'appliance' : '');
+        add('Device',
+          choose('Kind', kinds, current, kind => update({ kind, ...(isDevice && v.type === (DEVICE_TYPE[current] ?? 'box') ? { type: DEVICE_TYPE[kind] ?? 'box' } : {}) })),
+          isLamp && FACING_LAMPS.includes(current) && choose('Faces', ['n', 'e', 's', 'w'], v.out ?? 's', out => update({ out })));
+      }
+      if (list === 'motion') add('Position', this.row('Room', String(v.room ?? '')),
+        this.row('Height', this.num([...p, 'z'], v.z, 'm')));
+      if (isLamp) add('Mounting', this.row('Height', this.num([...p, 'z'], v.z, 'm')));
+      const key = isPower ? 'sensor' : 'entity';
+      const domain = isLamp ? 'light' : isPower ? 'sensor' : isDevice ? undefined : 'binary_sensor';
+      const entity = this.ha([...p, key], v[key], 'entity', domain);
+      entity.onchange = () => {
+        const value = entity.value.trim();
+        if (value === (v[key] ?? '')) return;
+        if (!value && v[key] && !confirm(`Remove the binding to ${v[key]}?`)) { entity.value = v[key]; return; }
+        update({ entity: value || null, drop_refs: !value });
+      };
+      add('Home Assistant', this.row('Entity', entity));
+      if (!isDevice) return true;
+    }
     if (s.kind === 'wall') {
       const l = wallLine(v);
       const len = l ? Math.hypot(l[1][0] - l[0][0], l[1][1] - l[0][1]) : null;
@@ -228,7 +271,7 @@ export class Panel {
       if (pos.childElementCount === 1) pos.remove();
       if (Array.isArray(v.size)) add('Size', this.row('W × D × H', ...v.size.slice(0, 3).map((x: number, i: number) => this.num([...p, 'size', i], x, ['w', 'd', 'h'][i]))));
       add('Look', this.row('Material', ...this.mat([...p, 'material'], v.material, 'default')));
-      add('Home Assistant', this.row('Entity', this.ha([...p, 'entity'], v.entity, 'entity')));
+      if (!isDeviceSelection(s)) add('Home Assistant', this.row('Entity', this.ha([...p, 'entity'], v.entity, 'entity')));
       return true;
     }
     return false;

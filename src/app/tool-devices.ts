@@ -1,0 +1,97 @@
+import { DEVICE_KINDS, LAMP_KINDS, POINT_LAMPS } from '../core/edit-ops.ts';
+import type { EditCommand } from './commands.ts';
+import type { Selection } from './editor.ts';
+import type { P } from './snap.ts';
+import { deviceSymbols } from './plan-devices.ts';
+import { Tool } from './tool-base.ts';
+
+export const DEVICE_LISTS = ['lamps', 'devices', 'motion', 'leaks', 'power'];
+export const isDeviceSelection = (s: Selection) => s.path[0] === 'floors' && DEVICE_LISTS.includes(String(s.path[2]));
+
+export class DevicesTool extends Tool {
+  readonly name = 'devices';
+  readonly hint = 'Click to place. In Plan, drag a lamp, device or sensor to move it. For string lights, click both ends. Shift disables snapping.';
+  private category = 'lamp';
+  private kind = 'ceiling';
+  private first: P | null = null;
+  private grabbed: { id: string; offset: P } | null = null;
+
+  options(el: HTMLElement): void {
+    el.innerHTML = '<label>Place <select aria-label="Device category"><option value="lamp">Lamp</option><option value="device">Device</option><option value="motion">Motion sensor</option><option value="leak">Leak sensor</option><option value="power">Power sensor</option></select></label><label>Kind <select aria-label="Placement kind"></select></label>';
+    const [category, kind] = el.querySelectorAll('select');
+    const sync = () => {
+      const kinds = this.category === 'lamp' ? LAMP_KINDS : this.category === 'device' ? DEVICE_KINDS : [];
+      kind.replaceChildren(...kinds.map(k => new Option(k, k)));
+      kind.parentElement!.hidden = !kinds.length;
+      kind.value = kinds.some(k => k === this.kind) ? this.kind : kinds[0] ?? '';
+      this.kind = kind.value;
+    };
+    category.value = this.category;
+    category.onchange = () => { this.category = category.value; this.first = null; sync(); };
+    kind.onchange = () => { this.kind = kind.value; this.first = null; };
+    sync();
+  }
+
+  hover(ev: PointerEvent): void {
+    this.ov.track(ev);
+    this.showSnap(this.snap(ev));
+  }
+
+  down(ev: PointerEvent): boolean {
+    if (this.first) return false;
+    const selection = this.ed.pickSelection(ev, { only: ['devices'] });
+    if (!selection || !isDeviceSelection(selection)) return false;
+    const id = selection.uid ?? selection.src;
+    const floor = this.ed.house?.floors[this.vp.floor];
+    const start = this.vp.floorPoint(ev);
+    if (!id || !floor || !start) return false;
+    const symbol = deviceSymbols(floor).find(s => (s.uid ?? s.src) === id);
+    if (!symbol) return false;
+    const count = symbol.points.length;
+    const centre = symbol.points.reduce<P>((p, q) => [p[0] + q[0] / count, p[1] + q[1] / count], [0, 0]);
+    this.ed.select(selection);
+    this.grabbed = { id, offset: [centre[0] - start[0], centre[1] - start[1]] };
+    return true;
+  }
+
+  drag(ev: PointerEvent): void { this.hover(ev); }
+
+  up(ev: PointerEvent, moved: boolean): void {
+    const grab = this.grabbed;
+    this.grabbed = null;
+    const at = moved && this.snap(ev)?.p;
+    if (grab && at) this.commit([{ op: 'move', id: grab.id, at: [at[0] + grab.offset[0], at[1] + grab.offset[1]] }]);
+  }
+
+  cancel(): void { this.grabbed = null; }
+  key(e: KeyboardEvent): boolean {
+    if (e.key !== 'Escape' || !this.first) return false;
+    this.first = null;
+    this.ov.clearNote();
+    return true;
+  }
+  deactivate(): void { this.cancel(); this.first = null; super.deactivate(); }
+
+  click(ev: PointerEvent): void {
+    const selection = !this.first && this.ed.pickSelection(ev, { only: ['devices'] });
+    if (selection && isDeviceSelection(selection)) { this.ed.select(selection); return; }
+    const at = this.snap(ev)?.p;
+    if (!at) return;
+    const floor = this.floorId, kind = this.kind;
+    let cmd: EditCommand;
+    if (this.category === 'lamp') {
+      if (kind === 'string' && !this.first) {
+        this.first = at;
+        this.ov.note('Click the other end of the string lights.', 'info');
+        return;
+      }
+      cmd = { op: 'lamp.add', floor, kind, ...(POINT_LAMPS.includes(kind) ? { points: this.first ? [this.first, at] : [at] } : { at }) };
+    } else if (this.category === 'device') cmd = { op: 'device.add', floor, kind, at };
+    else cmd = { op: 'sensor.add', floor, kind: this.category as 'motion' | 'leak' | 'power', at };
+    const id = this.commit([cmd])?.[0]?.id;
+    if (id) {
+      this.first = null;
+      this.ed.select(this.ed.selectionFrom(cmd.op === 'sensor.add' ? { src: id } : { uid: id }));
+    }
+  }
+}

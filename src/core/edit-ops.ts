@@ -15,6 +15,7 @@ import { openingSpan, placeOpening, solidSpans, validateOpening, wallFrame, type
 import { findEnclosure } from '../geom/enclosure.ts';
 import { RoomGeometryError, roomOutline } from '../geom/room-geometry.ts';
 import { referenceImpact, type RefImpact } from './references.ts';
+import { roomAt } from '../ha/match.ts';
 
 export class OpError extends Error {
   constructor(message: string, readonly field?: string) { super(message); }
@@ -661,6 +662,239 @@ export function deleteItem(doc: HouseDocument, uid: string, dropRefs = false) {
   if (!dropRefs) refuse(refs, `deleting '${uid}'`);
   doc.remove(path);
   return { id: uid, ...(refs.length ? { refs: refs.map(compactRef) } : {}) };
+}
+
+// ---- lamps, devices and sensors (#38) -----------------------------------------------------------
+// Lamps and devices are items (named by uid, see above); motion and leak sensors are plain entries
+// named "<floor>.motion[k]" / "<floor>.leaks[k]". An HA entity may be left out (bound later with the
+// HA picker); removing one, or deleting a bound thing, needs dropRefs (referenceImpact for items).
+
+export const LAMP_KINDS = ['ceiling', 'spots', 'pendant', 'chandelier', 'crystal', 'floor', 'table', 'mushroom', 'ball', 'window', 'candles', 'wall', 'lantern', 'bollard', 'string'] as const;
+/** Lamp kinds drawn at `points` (the others stand at `at`). */
+export const POINT_LAMPS = ['spots', 'bollard', 'string'];
+/** Lamp kinds that face a side (`out`). */
+export const FACING_LAMPS = ['wall', 'lantern', 'candles'];
+export const DEVICE_KINDS = ['screen', 'speaker', 'running', 'heat', 'fridge', 'meter', 'turntable', 'water', 'charger', 'car', 'lift', 'heatpump', 'mower'] as const;
+/** The furniture type a device kind is drawn as, unless it names one. */
+export const DEVICE_TYPE: Record<string, string> = { screen: 'tv', speaker: 'speaker', running: 'washer', heat: 'radiator', fridge: 'fridge', car: 'car' };
+export const SENSOR_KINDS = { motion: 'motion', leak: 'leaks', power: 'power' } as const;
+export type SensorKind = keyof typeof SENSOR_KINDS;
+export interface SensorT { fi: number; list: 'motion' | 'leaks' | 'power'; k: number }
+
+const ENTITY = /^[a-z_]+\.[a-z0-9_]+$/;
+const SIDES4 = ['n', 's', 'e', 'w'];
+
+function entityOf(v: unknown, field = 'entity'): string {
+  if (typeof v !== 'string' || !ENTITY.test(v)) throw new OpError(`${field} is an HA entity id like light.kitchen, not ${JSON.stringify(v)}`, field);
+  return v;
+}
+function itemIn(doc: HouseDocument, uid: string, list: 'lamps' | 'devices'): { path: Path; item: any } {
+  const hit = itemAt(doc, uid);
+  if (hit.path[0] !== 'floors' || hit.path[2] !== list) throw new OpError(`'${uid}' is not a ${list === 'lamps' ? 'lamp' : 'device'}`, 'id');
+  return hit;
+}
+/** Set or remove (null) keys of an entry, in place. */
+function setKeys(doc: HouseDocument, path: Path, item: any, f: Record<string, unknown>) {
+  for (const [k, v] of Object.entries(f)) {
+    if (v === undefined) continue;
+    if (v === null) { if (item[k] !== undefined) doc.remove([...path, k]); }
+    else if (JSON.stringify(v) !== JSON.stringify(item[k])) doc.set([...path, k], v);
+  }
+}
+/** An entity being removed from a bound thing needs dropRefs. */
+function guardEntity(old: unknown, next: unknown, where: string, dropRefs?: boolean) {
+  if (next === null && typeof old === 'string' && old && !dropRefs) {
+    throw new OpError(`removing the entity of ${where} would drop ${old} (${where}.entity); pass drop_refs: true to drop it`, 'drop_refs');
+  }
+}
+const uidAt = (doc: HouseDocument, fi: number, list: string, i: number) => uids(doc.raw()).get(uidKey(fid(doc.raw(), fi), list, i))!;
+
+export interface LampFields { kind?: string; at?: P2 | null; points?: P2[] | null; entity?: string | null; z?: number | null; out?: string | null; name?: string | null; watts?: number | null }
+
+function lampChecks(f: LampFields) {
+  if (f.kind !== undefined && !(LAMP_KINDS as readonly string[]).includes(f.kind)) throw new OpError(`kind is one of ${LAMP_KINDS.join(', ')}`, 'kind');
+  if (f.entity !== undefined && f.entity !== null) entityOf(f.entity);
+  if (f.out !== undefined && f.out !== null && !SIDES4.includes(f.out)) throw new OpError('out is the side it faces: n, s, e or w', 'out');
+  if (f.name !== undefined && f.name !== null && (typeof f.name !== 'string' || !f.name.trim())) throw new OpError('name must be a non-empty string', 'name');
+}
+
+export function addLamp(doc: HouseDocument, fi: number, f: LampFields & { kind: string }) {
+  lampChecks(f);
+  const pts = POINT_LAMPS.includes(f.kind);
+  if (pts && (!f.points || !f.points.length)) throw new OpError(`a ${f.kind} lamp takes points: [[x, y], ...]`, 'points');
+  if (!pts && !f.at) throw new OpError(`a ${f.kind} lamp takes at: [x, y]`, 'at');
+  if (f.kind === 'string' && f.points!.length < 2) throw new OpError('a string of lights hangs between two or more points', 'points');
+  const e: Record<string, unknown> = {};
+  if (f.entity) e.entity = f.entity;
+  e.kind = f.kind;
+  if (pts) e.points = f.points!.map(rp); else e.at = rp(f.at!);
+  if (f.z !== undefined && f.z !== null) e.z = r3(f.z);
+  if (f.out && FACING_LAMPS.includes(f.kind)) e.out = f.out;
+  if (f.name) e.name = f.name;
+  if (f.watts !== undefined && f.watts !== null) e.watts = f.watts;
+  const n = ((doc.raw().floors[fi].lamps ?? []) as unknown[]).length;
+  doc.insert(['floors', fi, 'lamps'], n, e);
+  return { id: uidAt(doc, fi, 'lamps', n) };
+}
+
+export function setLamp(doc: HouseDocument, uid: string, f: LampFields & { dropRefs?: boolean }) {
+  lampChecks(f);
+  const { path, item } = itemIn(doc, uid, 'lamps');
+  guardEntity(item.entity, f.entity, uid, f.dropRefs);
+  const kind = f.kind ?? item.kind ?? 'ceiling';
+  const next: Record<string, unknown> = { kind: f.kind, entity: f.entity, z: f.z === null ? null : f.z === undefined ? undefined : r3(f.z), out: f.out, name: f.name, watts: f.watts };
+  const wasPts = Array.isArray(item.points) && !Array.isArray(item.at);
+  if (POINT_LAMPS.includes(kind)) {
+    if (f.points) next.points = f.points.map(rp);
+    else if (f.at) next.points = [rp(f.at)];
+    else if (!wasPts && Array.isArray(item.at)) next.points = [rp(item.at)];
+    const points = next.points ?? item.points;
+    if (!Array.isArray(points) || points.length < (kind === 'string' ? 2 : 1)) throw new OpError(kind === 'string' ? 'a string of lights needs at least two points' : 'a lamp needs at least one point', 'points');
+    if (next.points) next.at = null;
+  } else {
+    if (f.at) next.at = rp(f.at);
+    else if (wasPts && item.points.length) next.at = rp(item.points[0]);
+    if (next.at) next.points = null;
+  }
+  if (!FACING_LAMPS.includes(kind) && f.out === undefined && item.out !== undefined) next.out = null;
+  // keys in a readable order: the new ones go after the old
+  setKeys(doc, path, item, next);
+  const i = path[3] as number;
+  return { id: uidAt(doc, path[1] as number, 'lamps', i), from: uid };
+}
+
+export function deleteLamp(doc: HouseDocument, uid: string, dropRefs = false) {
+  itemIn(doc, uid, 'lamps');
+  return deleteItem(doc, uid, dropRefs);
+}
+
+export interface DeviceFields { kind?: string; type?: string; at?: P2; rot?: number | null; entity?: string | null; z?: number | null; name?: string | null; size?: number[] | null }
+
+function deviceChecks(f: DeviceFields) {
+  if (f.kind !== undefined && !(DEVICE_KINDS as readonly string[]).includes(f.kind)) throw new OpError(`kind is one of ${DEVICE_KINDS.join(', ')}`, 'kind');
+  if (f.type !== undefined && (typeof f.type !== 'string' || !/^[a-z_]+$/.test(f.type))) throw new OpError('type is a furniture type like tv, speaker or washer', 'type');
+  if (f.entity !== undefined && f.entity !== null) entityOf(f.entity);
+  if (f.size !== undefined && f.size !== null && (!Array.isArray(f.size) || f.size.length !== 3 || !f.size.every((v) => Number.isFinite(v) && v > 0))) throw new OpError('size is [width, depth, height] in metres', 'size');
+}
+
+export function addDevice(doc: HouseDocument, fi: number, f: DeviceFields & { kind: string; at: P2 }) {
+  deviceChecks(f);
+  const e: Record<string, unknown> = { type: f.type ?? DEVICE_TYPE[f.kind] ?? 'box', kind: f.kind };
+  if (f.entity) e.entity = f.entity;
+  if (f.name) e.name = f.name;
+  e.at = rp(f.at);
+  if (f.rot) e.rot = f.rot;
+  if (f.size) e.size = f.size.map(r3);
+  if (f.z !== undefined && f.z !== null) e.z = r3(f.z);
+  const n = ((doc.raw().floors[fi].devices ?? []) as unknown[]).length;
+  doc.insert(['floors', fi, 'devices'], n, e);
+  return { id: uidAt(doc, fi, 'devices', n) };
+}
+
+export function setDevice(doc: HouseDocument, uid: string, f: DeviceFields & { dropRefs?: boolean }) {
+  deviceChecks(f);
+  const { path, item } = itemIn(doc, uid, 'devices');
+  guardEntity(item.entity, f.entity, uid, f.dropRefs);
+  setKeys(doc, path, item, { type: f.type, kind: f.kind, entity: f.entity, name: f.name, at: f.at ? rp(f.at) : undefined, rot: f.rot, size: f.size, z: f.z === null || f.z === undefined ? f.z : r3(f.z) });
+  return { id: uidAt(doc, path[1] as number, 'devices', path[3] as number), from: uid };
+}
+
+export function deleteDevice(doc: HouseDocument, uid: string, dropRefs = false) {
+  itemIn(doc, uid, 'devices');
+  return deleteItem(doc, uid, dropRefs);
+}
+
+export const sensorSrc = (raw: any, t: SensorT) => `${fid(raw, t.fi)}.${t.list}[${t.k}]`;
+export const SENSOR_REF = /^([^.\s]+)\.(motion|leaks|power)\[(\d+)\]$/;
+
+export function parseSensorRef(raw: any, s: string, field = 'sensor'): SensorT {
+  const m = SENSOR_REF.exec(s);
+  if (!m) throw new OpError(`expected a sensor like "main.motion[0]", "main.leaks[0]" or "main.power[0]", not '${s}'`, field);
+  const fi = floorIndex(raw, m[1]), list = m[2] as SensorT['list'], k = Number(m[3]);
+  if (!isObj(raw.floors[fi][list]?.[k])) throw new OpError(`there is no sensor ${s}`, field);
+  return { fi, list, k };
+}
+
+/** The room key under a floor point, or null. */
+function roomKeyAt(doc: HouseDocument, fi: number, at: P2): string | null {
+  const f = house(doc).floors[fi];
+  const r = roomAt({ rooms: f.rooms }, at);
+  return r ? String(r.key) : null;
+}
+
+export const POWER_KINDS = ['heat', 'water', 'car', 'appliance', 'cold'];
+export interface SensorFields { kind?: string; entity?: string | null; at?: P2 | null; room?: string; z?: number | null }
+
+export function addSensor(doc: HouseDocument, fi: number, kind: SensorKind, f: SensorFields) {
+  if (!Object.hasOwn(SENSOR_KINDS, kind)) throw new OpError('kind is motion, leak or power', 'kind');
+  if (f.entity !== undefined && f.entity !== null) entityOf(f.entity);
+  const list = SENSOR_KINDS[kind];
+  const e: Record<string, unknown> = {};
+  if (f.entity) e[kind === 'power' ? 'sensor' : 'entity'] = f.entity;
+  if (kind === 'motion') {
+    const room = f.room ?? (f.at ? roomKeyAt(doc, fi, f.at) : null);
+    if (!room) throw new OpError(f.at ? `no room at ${fmt(f.at)}: a motion sensor belongs to a room (draw the room first, or give room)` : 'give at or room', f.at ? 'at' : 'room');
+    if (!(doc.raw().floors[fi].rooms ?? []).some((r: any) => String(r?.key) === room)) throw new OpError(`there is no room '${room}' on floor ${fid(doc.raw(), fi)}`, 'room');
+    e.room = room;
+    if (f.at) e.at = rp(f.at);
+    if (f.z !== undefined && f.z !== null) e.z = r3(f.z);
+  } else {
+    if (!f.at) throw new OpError('give at: [x, y]', 'at');
+    e.at = rp(f.at);
+    if (kind === 'power' && f.z != null) e.at = [...rp(f.at), r3(f.z)];
+  }
+  const k = ((doc.raw().floors[fi][list] ?? []) as unknown[]).length;
+  doc.insert(['floors', fi, list], k, e);
+  const t: SensorT = { fi, list, k };
+  return { t, change: { id: sensorSrc(doc.raw(), t), ...(e.room ? { room: e.room } : {}) } };
+}
+
+export function setSensor(doc: HouseDocument, t: SensorT, f: SensorFields & { dropRefs?: boolean }) {
+  const path: Path = ['floors', t.fi, t.list, t.k];
+  const item: any = doc.get(path);
+  const src = sensorSrc(doc.raw(), t);
+  if (f.entity !== undefined && f.entity !== null) entityOf(f.entity);
+  const key = t.list === 'power' ? 'sensor' : 'entity';
+  guardEntity(item[key], f.entity, src, f.dropRefs);
+  if (t.list === 'leaks' && f.at === null) throw new OpError('a leak sensor needs at', 'at');
+  if (t.list === 'leaks' && (f.room !== undefined || f.z !== undefined)) throw new OpError('a leak sensor lies on the floor: it takes entity and at', f.room !== undefined ? 'room' : 'z');
+  const next: Record<string, unknown> = { [key]: f.entity, at: f.at ? rp(f.at) : f.at };
+  if (t.list === 'motion') {
+    // moved into another room: the room follows (an explicit room wins)
+    let room = f.room;
+    if (room === undefined && f.at) room = roomKeyAt(doc, t.fi, f.at) ?? undefined;
+    if (room !== undefined && !(doc.raw().floors[t.fi].rooms ?? []).some((r: any) => String(r?.key) === room)) throw new OpError(`there is no room '${room}' on floor ${fid(doc.raw(), t.fi)}`, 'room');
+    next.room = room;
+    next.z = f.z === null || f.z === undefined ? f.z : r3(f.z);
+  }
+  if (t.list === 'power') {
+    if (f.kind !== undefined && !POWER_KINDS.includes(f.kind)) throw new OpError('unknown power sensor kind', 'kind');
+    next.kind = f.kind;
+    if (f.at || f.z !== undefined) {
+      const xy = f.at ? rp(f.at) : item.at.slice(0, 2);
+      const z = f.z === undefined ? item.at?.[2] : f.z;
+      next.at = z == null ? xy : [...xy, r3(z)];
+    }
+  }
+  setKeys(doc, path, item, next);
+  return { id: src, ...(next.room ? { room: next.room } : {}) };
+}
+
+export function deleteSensor(doc: HouseDocument, t: SensorT, dropRefs = false) {
+  const path: Path = ['floors', t.fi, t.list, t.k];
+  const item: any = doc.get(path);
+  const src = sensorSrc(doc.raw(), t);
+  const key = t.list === 'power' ? 'sensor' : 'entity';
+  const refs: RefImpact[] = typeof item?.[key] === 'string' && item[key]
+    ? [{ kind: 'sensor', ref: item[key], at: `${src}.${key}`, effect: 'dropped', blocking: true }] : [];
+  if (!dropRefs) refuse(refs, `deleting ${src}`);
+  doc.remove(path);
+  return { id: src, ...(refs.length ? { refs: refs.map(compactRef) } : {}) };
+}
+
+/** `move` for a sensor: to `at` (a motion sensor's room follows). */
+export function moveSensor(doc: HouseDocument, t: SensorT, at: P2) {
+  return setSensor(doc, t, { at });
 }
 
 // ---- house and floors ---------------------------------------------------------------------------

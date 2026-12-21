@@ -1,4 +1,5 @@
 import type { Door, Floor, P2, Side, Wall } from '../core/spec.ts';
+import { INK, PAPER, WEIGHT } from './plan-style.ts';
 
 const n = (value: number) => Number(value.toFixed(5));
 const directions: Record<Side, P2> = { n: [0,1], s: [0,-1], e: [1,0], w: [-1,0] };
@@ -12,7 +13,8 @@ function swingSvg(d: Door): string {
   const c = Math.cos(angle), s = sign*Math.sin(angle);
   const end = `${n(x + dx*c - dy*s)} ${n(y + dx*s + dy*c)}`;
   const r = n(Math.hypot(dx,dy));
-  return `<g class="plan-door" fill="none" stroke="#516861"><path stroke-width=".014" d="M${n(u)} ${n(v)} A${r} ${r} 0 0 ${sign > 0 ? 1 : 0} ${end}"/><path stroke-width=".04" d="M${n(x)} ${n(y)} L${end}"/></g>`;
+  // The card draws the swing as 14 segments, every other one: pathLength 14 and a dash of 1 do the same.
+  return `<g class="plan-door" fill="none" stroke="${INK}"><path pathLength="14" stroke-dasharray="1" stroke-width="${WEIGHT.swing}" d="M${n(u)} ${n(v)} A${r} ${r} 0 0 ${sign > 0 ? 1 : 0} ${end}"/><path stroke-width="${WEIGHT.leaf}" d="M${n(x)} ${n(y)} L${end}"/></g>`;
 }
 
 // Opening intervals are absolute along X or Y for straight walls and local
@@ -46,8 +48,14 @@ function wallParts(w: Wall, floor: Floor): string {
   for (const op of w.ops) {
     solid(start, Math.min(end,op.a));
     if (op.kind === 'window') {
+      // Paper in the gap (it keeps the window pickable), the jambs, and two thin lines for the glass.
+      const a = n(op.a), b = n(op.b), y = n(half), g = n(t * .2);
+      parts.push(`<g class="plan-window"><rect x="${a}" y="-${y}" width="${n(b-a)}" height="${n(t)}" fill="${PAPER}"/>` +
+        `<path fill="none" stroke="${INK}" stroke-width="${WEIGHT.jamb}" d="M${a} -${y} V${y} M${b} -${y} V${y}"/>` +
+        `<path fill="none" stroke="${INK}" stroke-width="${WEIGHT.glass}" d="M${a} -${g} H${b} M${a} ${g} H${b}"/></g>`);
+    } else if (op.kind === 'door') {
       const a = n(op.a), b = n(op.b), y = n(half);
-      parts.push(`<path class="plan-window" fill="#e1f4f4" stroke="#436e78" stroke-width=".018" d="M${a} -${y} H${b} V${y} H${a} Z M${a} 0 H${b}"/>`);
+      parts.push(`<path class="plan-jamb" fill="none" stroke="${INK}" stroke-width="${WEIGHT.jamb}" d="M${a} -${y} V${y} M${b} -${y} V${y}"/>`);
     }
     start = Math.max(start, op.b);
   }
@@ -74,6 +82,6 @@ function diagonalJoin(floor: Floor, w: Wall, px: number, py: number, dx: number,
 
 /** SVG fragment in house metres, Y up. The surrounding view flips the Y axis. */
 export function wallSvg(f: Floor): string {
-  return `<g class="plan-walls" fill="#38443f" stroke="none">${f.walls.map(w => wallParts(w,f)).join('')}</g>` +
+  return `<g class="plan-walls" fill="${INK}" stroke="none">${f.walls.map(w => wallParts(w,f)).join('')}</g>` +
     f.doors.map(swingSvg).join('');
 }

@@ -12,6 +12,21 @@ import type { House, Wall } from '../core/spec.ts';
 import { faceSegmentAt, sideNormal, type FaceSegment, type FaceSide } from '../geom/face-segment.ts';
 import { analyzeWalls, type WallGraph } from '../geom/wall-graph.ts';
 
+const RECENT_COLOURS = 'studio-recent-colours';
+const RECENT_LIMIT = 8;
+const HEX = /^#[0-9a-f]{6}$/i;
+
+function loadRecentColours(): string[] {
+  try {
+    const saved: unknown = JSON.parse(localStorage.getItem(RECENT_COLOURS) ?? '[]');
+    return Array.isArray(saved)
+      ? saved.filter((value): value is string => typeof value === 'string' && HEX.test(value)).slice(0, RECENT_LIMIT)
+      : [];
+  } catch {
+    return [];
+  }
+}
+
 /** A wall face under the pointer: the wall, its side and how far along it (metres from `from`). */
 interface FaceHit { wall: WallLine; side: FaceSide; t: number }
 
@@ -38,13 +53,14 @@ export class PaintTool extends Tool {
   /** Paint whole wall faces (the wall line through every room), as Alt-click does. */
   wholeLine = false;
   private graph: { house: House; fi: number; g: WallGraph } | null = null;
+  private recentColours = loadRecentColours();
   onPick: ((m: string) => void) | null = null;
 
   options(el: HTMLElement): void {
     el.innerHTML = `<h3>Paint</h3>
       <p>Choose a colour, then click a wall face, floor or item. A wall face is painted between the walls that meet it; Alt-click paints the whole wall line. Shift-click samples.</p>
       <label class="check"><input type="checkbox" id="paint-whole"> Whole wall line</label>
-      <div class="palettes"></div>
+      <div class="palettes"><fieldset class="paint-recent"><legend>Recent</legend><div></div></fieldset></div>
       <label for="paint-mat">Material or hex colour</label>
       <div class="paint-input"><input id="paint-mat" list="material-list" size="12" title="A material id or #rrggbb">
       <input type="color" id="paint-color" title="Custom colour"></div>`;
@@ -76,16 +92,48 @@ export class PaintTool extends Tool {
       }
       el.querySelector('.palettes')!.append(row);
     }
+    const recent = el.querySelector<HTMLFieldSetElement>('.paint-recent')!;
+    const recentSwatches = recent.querySelector('div')!;
     const sync = () => {
       m.value = this.material;
       const colour = swatchColor(this.ed, this.material);
-      c.value = /^#[0-9a-f]{6}$/i.test(colour) ? colour : '#000000';
+      c.value = HEX.test(colour) ? colour : '#000000';
+      recent.hidden = !this.recentColours.length;
+      recentSwatches.replaceChildren(...this.recentColours.map(hex => {
+        const button = document.createElement('button');
+        button.type = 'button';
+        button.title = hex;
+        button.setAttribute('aria-label', hex);
+        button.setAttribute('aria-pressed', String(hex === this.material.toLowerCase()));
+        button.style.background = hex;
+        button.onclick = () => {
+          this.take(hex);
+          recentSwatches.querySelector<HTMLButtonElement>(`[title="${hex}"]`)?.focus();
+        };
+        return button;
+      }));
       for (const [hex, button] of buttons) button.setAttribute('aria-pressed', String(hex === this.material.toLowerCase()));
     };
     sync();
-    m.onchange = () => { this.material = m.value.trim() || this.material; sync(); };
-    c.oninput = () => { this.material = c.value; sync(); };
-    this.onPick = () => sync();
+    const setMaterial = () => {
+      const value = m.value.trim();
+      if (value.startsWith('#') && !HEX.test(value)) {
+        m.setAttribute('aria-invalid', 'true');
+        return;
+      }
+      m.removeAttribute('aria-invalid');
+      this.material = HEX.test(value) ? value.toLowerCase() : value || this.material;
+      this.rememberColour(this.material);
+      sync();
+    };
+    m.onchange = setMaterial;
+    m.onkeydown = ev => {
+      ev.stopPropagation();
+      if (ev.key === 'Enter') setMaterial();
+    };
+    c.oninput = () => { this.material = c.value; m.removeAttribute('aria-invalid'); sync(); };
+    c.onchange = () => this.rememberColour(c.value);
+    this.onPick = () => { m.removeAttribute('aria-invalid'); sync(); };
   }
 
   /** The wall face under the pointer (3D: the wall's objects, or a window in it; plan: the side of
@@ -148,6 +196,7 @@ export class PaintTool extends Tool {
     const whole = ev.altKey || this.wholeLine;
     const changes = this.commit([{ op: 'wall.paint', wall: h.wall.src, side: h.side, material: this.material, ...(whole ? {} : { at: h.t }) }]);
     if (!changes) return;
+    this.rememberColour(this.material);
     const c = changes[0] ?? {};
     this.lastPainted = { src: h.wall.src, side: h.side, a: c.a, b: c.b, whole: !!c.whole };
     this.ed.select(this.ed.selectionFrom({ src: h.wall.src }));
@@ -171,18 +220,27 @@ export class PaintTool extends Tool {
     const sample = ev.shiftKey || ev.altKey;
     if (sel.kind === 'room' && sel.src) {
       if (sample) return this.take(String((doc.get(sel.path) as any)?.floor ?? 'wood_floor'));
-      this.ed.edit((d) => setRoomFloor(d, sel.src!, this.material));
+      if (this.ed.edit((d) => setRoomFloor(d, sel.src!, this.material))) this.rememberColour(this.material);
     } else if (sel.kind === 'item' && sel.uid) {
       if (sample) return this.take(String((doc.get(sel.path) as any)?.material ?? ''));
-      this.ed.edit((d) => setItemMaterial(d, sel.uid!, this.material));
+      if (this.ed.edit((d) => setItemMaterial(d, sel.uid!, this.material))) this.rememberColour(this.material);
     }
   }
 
   deactivate(): void { this.graph = null; super.deactivate(); }
 
+  private rememberColour(material: string): void {
+    const hex = swatchColor(this.ed, material).toLowerCase();
+    if (!HEX.test(hex) || hex === this.recentColours[0]) return;
+    this.recentColours = [hex, ...this.recentColours.filter(value => value !== hex)].slice(0, RECENT_LIMIT);
+    try { localStorage.setItem(RECENT_COLOURS, JSON.stringify(this.recentColours)); } catch { /* storage unavailable */ }
+    this.onPick?.(this.material);
+  }
+
   private take(m: string): void {
     if (!m) return;
     this.material = m;
+    this.rememberColour(m);
     this.onPick?.(m);
     this.ed.toast(`Paint with ${m}`);
   }

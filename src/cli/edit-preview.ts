@@ -1,5 +1,6 @@
 // `edit --preview out.png`: stage a dry-run batch in memory and draw before | after with identical framing.
 // Nothing is written to the house file; the only output is the PNG. Plan view needs no Chrome.
+import { PAPER } from '../app/plan-style.ts';
 import { dirname, resolve, sep } from 'node:path';
 import { realpath, writeFile } from 'node:fs/promises';
 import { loadHouse } from '../core/index.ts';
@@ -64,7 +65,7 @@ function highlights(rects: Rect[], color: string, dashed: boolean) {
 function panel(f: Floor, frame: Rect, k: number, hl: Rect[], color: string, dashed: boolean, layers = DEFAULT_LAYERS) {
   const [x, y, u, v] = frame, w = u - x, h = v - y;
   return `<svg x="0" y="0" width="${w * k}" height="${h * k}" viewBox="${x} ${-v} ${w} ${h}">` +
-    `<rect x="${x}" y="${-v}" width="${w}" height="${h}" fill="#eff2ee"/>${planLayers(f, layers)}${highlights(hl, color, dashed)}</svg>`;
+    `<rect x="${x}" y="${-v}" width="${w}" height="${h}" fill="${PAPER}"/>${planLayers(f, layers)}${highlights(hl, color, dashed)}</svg>`;
 }
 
 function sheet(left: string, right: string, pw: number, ph: number, labels: [string, string] | undefined, font?: string) {

@@ -56,7 +56,13 @@ export class Overlay {
       this.labels.set(name, l);
     }
     l.el.className = name.startsWith('room:') ? 'label room-tag' : 'label' + (opts.className ? ' ' + opts.className : '');
-    l.el.textContent = text;
+    if (name.startsWith('room:')) {
+      // name, then the area beneath it (the card's two-line label); a tiny room keeps just its name
+      const [first, ...rest] = text.split('\n');
+      l.el.replaceChildren(first);
+      if (rest.length) { const small = document.createElement('small'); small.textContent = rest.join('\n'); l.el.append(small); }
+      l.el.classList.toggle('tiny', rest.length > 0 && parseFloat(rest[0]) <= 0.5);
+    } else l.el.textContent = text;
     l.at = at;
     l.span = opts.span;
     this.vp.requestRender();

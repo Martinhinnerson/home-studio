@@ -3,6 +3,7 @@
 import type { Floor, Item, Stair } from '../core/spec.ts';
 import { pyRound } from '../geom/floor.ts';
 import { CATALOGUE } from './catalogue.ts';
+import { INK, WEIGHT } from './plan-style.ts';
 
 function attr(value: string) {
   return String(value).replaceAll('&', '&amp;').replaceAll('"', '&quot;').replaceAll('<', '&lt;').replaceAll('>', '&gt;');
@@ -80,14 +81,14 @@ function stair(s: Stair, height: number) {
   for (let i=1;i<steps;i++) lines += `M${left} ${n(bottom+i*run/steps)}h${width}`;
   return `<g data-src="${attr(s.src)}" transform="translate(${(a+c)/2} ${(b+d)/2}) rotate(${rot})">
     <rect x="${left}" y="${bottom}" width="${width}" height="${run}" fill="#f3ede3"/>
-    <path d="${lines}" stroke="#988c7c"/>
-    <path d="M0 ${-tip}V${tip}m${-wing} ${-wing}l${wing} ${wing}l${wing} ${-wing}" fill="none" stroke="#30483f" stroke-width=".035"/>
+    <path d="${lines}" stroke="${INK}" stroke-opacity=".55" stroke-width=".012"/>
+    <path d="M0 ${-tip}V${tip}m${-wing} ${-wing}l${wing} ${wing}l${wing} ${-wing}" fill="none" stroke="${INK}" stroke-width=".035"/>
   </g>`;
 }
 
 export function itemSvg(f: Floor): string {
-  const items = [...f.furniture,...f.devices].sort((a,b) =>
+  const sort = (items: Item[]) => [...items].sort((a,b) =>
     Number(a.z ?? 0)-Number(b.z ?? 0) || Number(b.type==='rug')-Number(a.type==='rug'));
-  return '<g stroke="#656d68" stroke-width=".016" stroke-linejoin="round" fill="none">' +
-    f.stairs.map(s => stair(s,f.height)).join('') + items.map(furniture).join('') + '</g>';
+  return `<g stroke="${INK}" stroke-opacity=".78" stroke-width="${WEIGHT.symbol}" stroke-linejoin="round" fill="none">` +
+    f.stairs.map(s => stair(s,f.height)).join('') + '<g class="plan-furniture">' + sort(f.furniture).map(furniture).join('') + '</g><g class="plan-devices">' + sort(f.devices).map(furniture).join('') + '</g></g>';
 }

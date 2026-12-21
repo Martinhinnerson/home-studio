@@ -246,7 +246,7 @@ test('the CLI flags switch the options', () => {
   const some = run('n.svg', '--no-north', '--no-areas', '--no-dims');
   for (const m of ['data-north', 'data-area=', 'data-dim=']) expect(some).not.toContain(m);
   expect(some).toContain('data-room=');
-  expect(run('only.svg', '--layers', 'walls', '--rooms')).toContain('fill="#fffdf8"');   // --layers, then one more on
+  expect(run('only.svg', '--layers', 'walls', '--rooms')).toContain('fill="#faf8f3"');   // --layers, then one more on
   run('l.svg', '--list', join(dir, 'm.csv'));
   expect(readFileSync(join(dir, 'm.csv'), 'utf8')).toContain('M-D1');
   expect(Bun.spawnSync([process.execPath, cli, 'drawing', file, '--out', join(dir, 'x.svg'), '--units', 'ft']).exitCode).toBe(1);

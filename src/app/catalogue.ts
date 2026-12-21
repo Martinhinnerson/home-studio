@@ -52,3 +52,17 @@ export function insertFurniture(doc: Doc, fi: number, type: string, at: P2, rot:
     { type, id, name: entry.name + ' ' + n, at: at.map(r3), rot, z: r3(z), ...extra });
   return id;
 }
+
+// The open model library (library/models/index.json): measured models placed as {type: box, model: lib:<id>, size}.
+import modelIndex from '../../library/models/index.json';
+export interface LibraryModel { id: string; name: string; category: string; size: P3; model: string }
+export const LIBRARY_MODELS: LibraryModel[] = modelIndex.models.map(({ id, name, category, size, model }) => ({ id, name, category, size: size as P3, model }));
+
+export function searchLibraryModels(query: string): LibraryModel[] {
+  const words = query.toLowerCase().trim().split(/\s+/).filter(Boolean);
+  return LIBRARY_MODELS.filter(m => words.every(w => (m.id + ' ' + m.name + ' ' + m.category + ' library ' + m.size.join(' ')).toLowerCase().includes(w)));
+}
+
+export function libraryPlacement(m: LibraryModel): { type: string; extra: Record<string, unknown> } {
+  return { type: 'box', extra: { model: m.model, size: m.size } };
+}

@@ -156,9 +156,9 @@ export interface Floor {
   furniture: Item[];
   devices: Item[];
   lamps: Item[];
-  motion: { entity: string; room: string }[];
-  leaks: { entity: string; at: number[] }[];
-  power: { sensor: string; label?: string; kind?: string; at: number[] }[];
+  motion: { entity?: string; room: string; at?: number[]; z?: number }[];   // entity: left out until bound (#38)
+  leaks: { entity?: string; at: number[] }[];
+  power: { sensor?: string; label?: string; kind?: string; at: number[] }[];
 }
 
 /** A dormer on a roof's slope: it cuts into the slope and has its own front wall with a window. */

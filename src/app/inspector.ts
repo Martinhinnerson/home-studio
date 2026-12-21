@@ -62,6 +62,11 @@ export function describe(ed: Editor, s: Selection): Described {
     const area = ['lawn', 'paving', 'deck', 'bed', 'water', 'terrace'].includes(type);
     return { icon: area ? 'lawn' : ['fence', 'hedge', 'wall', 'rail'].includes(type) ? 'fence' : 'road', title: String(value?.name || type.charAt(0).toUpperCase() + type.slice(1)), where: join('Site', type) };
   }
+  if (s.path[0] === 'floors') {
+    const list = String(s.path[2]);
+    const titles: Record<string, string> = { lamps: 'Lamp', devices: 'Device', motion: 'Motion sensor', leaks: 'Leak sensor', power: 'Power sensor' };
+    if (titles[list]) return { icon: 'layers', title: String(value?.name || value?.label || value?.entity || value?.sensor || titles[list]), where: join(titles[list], floor) };
+  }
   if (s.kind === 'item') {
     const type = String(value?.type ?? 'item').replaceAll('_', ' ');
     const typeName = type.charAt(0).toUpperCase() + type.slice(1);

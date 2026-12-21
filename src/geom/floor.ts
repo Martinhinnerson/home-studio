@@ -1042,12 +1042,15 @@ class FloorBuilder {
 
   // ---------------------------------------------------------------- sensors
   sensors(): void {
-    for (const mo of this.s.motion) this.twin.motion.push({ entity: mo.entity, room: mo.room });
+    // sensors not yet bound to an entity (#38) are the editor's only
+    for (const mo of this.s.motion) if (mo.entity) this.twin.motion.push({ entity: mo.entity, room: mo.room });
     for (const lk of this.s.leaks) {
+      if (!lk.entity) continue;
       const [x, y] = lk.at;
       this.twin.leaks.push({ entity: lk.entity, point: [round(x, 3), round(y, 3), round(this.Z + 0.02, 3)] });
     }
     for (const p of this.s.power) {
+      if (!p.sensor || !p.at) continue;
       const [x, y, z] = [...p.at, 0.5].slice(0, 3);
       this.twin.power.push({ sensor: p.sensor, label: p.label ?? p.sensor, kind: p.kind ?? 'appliance',
                              point: [round(x, 3), round(y, 3), round(this.Z + z, 3)] });

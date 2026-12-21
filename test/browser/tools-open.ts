@@ -124,7 +124,10 @@ try {
     assert.equal(await page.evaluate(() => (window as any).studio.ed.selection?.kind), 'opening');
     let u = await h.undo();
     let cam = await h.camera();
+    const selDims = () => page.evaluate(() => [...document.querySelectorAll('.dim')].filter(e => /^(centre|clear) /.test(e.textContent ?? '')).length);
+    assert((await selDims()) >= 2, 'the plan shows the selection dimensions before the slide');
     await h.drag([4.55, 4, 0], [3.55, 4, 0], async () => {
+      assert.equal(await selDims(), 0, '#65: the old position\'s selection dimensions are hidden while sliding');
       const o = await h.ov('select');
       assert(o.names.includes('op-ghost'), JSON.stringify(o));
       assert.match(o.tags['op-at'] ?? '', /2\.00 m from the start · 3\.10 m from the end/, JSON.stringify(o.tags));
@@ -133,6 +136,7 @@ try {
       await h.shot('49-plan-slide');
     });
     await h.ready();
+    assert((await selDims()) >= 2, '#65: the selection dimensions are back after the slide');
     assert.equal(await h.raw('floors.0.walls.2.openings.0.offset'), 2);
     assert.equal(await h.raw('floors.0.walls.2.openings.0.door.name'), 'Shop door');
     assert.equal(await h.undo(), u + 1, 'one undo step');

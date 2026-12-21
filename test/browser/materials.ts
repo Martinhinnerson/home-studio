@@ -3,6 +3,7 @@ import { strict as assert } from 'node:assert';
 import { join } from 'node:path';
 import { chromium } from 'playwright-core';
 import { serveEditor } from '../../src/app/server.ts';
+import modelIndex from '../../library/models/index.json';
 
 const server = serveEditor(() => new Map([['workshop', join(import.meta.dir, '../fixtures/editor')]]));
 const errors: string[] = [];
@@ -57,9 +58,45 @@ try {
   assert.equal(await page.locator('.materials .lib-h h4').first().innerText().then(t => t.toLowerCase()), 'this house · 1');
   assert.equal(await page.locator('[data-material=red_brick]').count(), 1);
   // Furniture: This house
-  await page.evaluate(() => (window as any).studio.ed.edit((d: any) => d.set(['floors', 0, 'furniture', 0, 'model'], 'lib:chair-oak')));
+  await page.evaluate(() => (window as any).studio.ed.edit((d: any) => d.set(['floors', 0, 'furniture', 0, 'model'], 'lib:sofa-jattebo')));
   await page.click('#panel-tabs [data-tab=furniture]');
-  assert.equal(await page.locator('[data-model="lib:chair-oak"]').count(), 1);
+  assert.equal(await page.locator('.lib-results .grid').first().locator('[data-model="lib:sofa-jattebo"]').count(), 1);
+  // Furniture: the Library category lists the measured models and places one as a box with model and size.
+  await page.click('.library .chips button:has-text("Library")');
+  assert.deepEqual(await page.locator('.library [data-model^="lib:"]').evaluateAll(c => c.map(x => (x as HTMLElement).dataset.model).sort()), ['lib:cabinet-blue', 'lib:sofa-jattebo']);
+  if (process.env.SHOT_DIR) await page.screenshot({ path: join(process.env.SHOT_DIR, 'furniture-library.png') });
+  const count = await page.evaluate(() => (window as any).studio.ed.raw.floors[0].furniture.length);
+  await page.click('.library [data-model="lib:cabinet-blue"]');
+  assert.equal(await page.evaluate(() => (window as any).studio.ed.raw.floors[0].furniture.length), count, 'click arms placement, nothing yet');
+  const point = await page.evaluate(() => {
+    const { vp } = (window as any).studio;
+    const rect = vp.el.getBoundingClientRect();
+    const [x, y] = vp.toScreen([1.5, 2, vp.floorZ()]);
+    return { x: x + rect.left, y: y + rect.top };
+  });
+  await page.mouse.click(point.x, point.y);
+  await page.waitForFunction(() => { const { ed } = (window as any).studio; return ed.ready || ed.error; });
+  assert.equal(await page.evaluate(() => (window as any).studio.ed.error), null);
+  const items = (await studio()).floors[0].furniture;
+  assert.equal(items.length, count + 1);
+  const { type, model, size } = items.at(-1);
+  assert.deepEqual({ type, model, size }, {
+    type: 'box', model: 'lib:cabinet-blue', size: modelIndex.models.find(m => m.id === 'cabinet-blue')!.size,
+  });
+
+  await page.goto(server.url + '?example=workshop&view=plan&tool=paint');
+  const hex = page.locator('#paint-mat');
+  await hex.fill('#nope');
+  await hex.press('Enter');
+  assert.equal(await hex.getAttribute('aria-invalid'), 'true');
+  await hex.fill('#3EaB40');
+  await hex.press('Enter');
+  assert.equal(await hex.inputValue(), '#3eab40');
+  await page.reload();
+  const recent = page.getByRole('group', { name: 'Recent' }).getByRole('button', { name: '#3eab40' });
+  await recent.click();
+  assert.equal(await hex.inputValue(), '#3eab40');
+  assert.equal(await recent.getAttribute('aria-pressed'), 'true');
   assert.deepEqual(errors, []);
   console.log('Materials library passed');
 } finally { await browser.close(); server.stop(true); }

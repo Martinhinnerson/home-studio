@@ -4,7 +4,7 @@
 // cuts the walls at each floor's `cut` (the parts above it carry extras upper), so the floor views
 // only hide those parts (updateVisibility). Renders on demand.
 
-import { gridLayout } from './grid.ts';
+import { MetricGrid } from './grid.ts';
 import * as THREE from 'three';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import { MaterialCache, dispose, floorOf, pickInfo, toThree } from './three-scene.ts';
@@ -64,13 +64,14 @@ export class Viewport {
     }
   }
   gridOverride: boolean | null = null;
-  private gridKey = '';
+  /** The snap step (m): the finest grid line, drawn when it is far enough apart on the screen. */
+  gridStep = 0.05;
   onGrid: ((spacing: number | null) => void) | null = null;
   private model = new THREE.Group();
   private roots = new Map<string, { obj: THREE.Object3D; hash: string }>();
   private mats = new MaterialCache();
   private plate = new THREE.MeshBasicMaterial({ visible: false });
-  private grid: THREE.Group | null = null;
+  private grid: MetricGrid;
   private dirty = true;
   private raycaster = new THREE.Raycaster();
   /** Walls between the camera and the target lower with whole walls (cutaway.ts). */
@@ -84,6 +85,7 @@ export class Viewport {
   constructor(readonly el: HTMLElement) {
     this.renderer = new THREE.WebGLRenderer({ alpha: true, antialias: true, preserveDrawingBuffer: true });
     this.renderer.setPixelRatio(Math.min(2, window.devicePixelRatio || 1));
+    this.grid = new MetricGrid(this.renderer.getPixelRatio());
     this.renderer.shadowMap.enabled = true;
     this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
     this.paper.id = 'plan-paper';
@@ -91,7 +93,7 @@ export class Viewport {
     el.prepend(this.paper);
     el.appendChild(this.renderer.domElement);
     this.root.rotation.x = -Math.PI / 2;
-    this.root.add(this.model, this.overlay);
+    this.root.add(this.model, this.overlay, this.grid.mesh);
     this.scene.add(this.root);
     this.look = createLook(this.renderer, this.scene);
     this.look.setMode(this.mode);
@@ -355,43 +357,12 @@ export class Viewport {
   private updateGrid(): void {
     const plan = this.mode === 'plan';
     const show = this.gridOverride ?? (plan || this.showGrid);
-    const target = this.controls.target;
-    const g = gridLayout(target.x, -target.z, this.el.clientWidth, this.el.clientHeight, this.metresPerPixel() * (plan ? 1 : 2));
-    const { left, right, bottom, top, step } = g;
-    const z = this.floorZ() + 0.012;
-    const key = show ? [plan, left, right, bottom, top, step, z].join('/') : 'off';
-    if (key === this.gridKey) return;
-    this.gridKey = key;
-    this.onGrid?.(show ? step : null);
-    if (this.grid) {
-      this.root.remove(this.grid);
-      for (const line of this.grid.children as THREE.LineSegments<THREE.BufferGeometry, THREE.LineBasicMaterial>[]) {
-        line.geometry.dispose();
-        line.material.dispose();
-      }
-      this.grid = null;
-    }
-    if (!show) return;
-    const fine: number[] = [], bold: number[] = [];
-    // Count from zero so even very large absolute coordinates cannot stall the loop.
-    for (let n = 0; n <= right - left; n++) {
-      const x = left + n;
-      (x % 5 === 0 ? bold : fine).push(x * step, bottom * step, z, x * step, top * step, z);
-    }
-    for (let n = 0; n <= top - bottom; n++) {
-      const y = bottom + n;
-      (y % 5 === 0 ? bold : fine).push(left * step, y * step, z, right * step, y * step, z);
-    }
-    this.grid = new THREE.Group();
-    for (const [pts, opacity] of [[fine, 0.11], [bold, 0.25]] as const) {
-      const geo = new THREE.BufferGeometry();
-      geo.setAttribute('position', new THREE.Float32BufferAttribute(pts, 3));
-      const mat = new THREE.LineBasicMaterial({ color: '#334f48', transparent: true, opacity, depthTest: !plan, depthWrite: false });
-      const lines = new THREE.LineSegments(geo, mat);
-      lines.renderOrder = 1;
-      this.grid.add(lines);
-    }
-    this.root.add(this.grid);
+    const t = this.controls.target, mpp = this.metresPerPixel();
+    // The plan: a square over the view. 3D: round the target, fading out, on the floor and under the furniture.
+    const half = plan ? mpp * Math.max(this.el.clientWidth, this.el.clientHeight) * 0.62 + 1 :
+      Math.min(120, Math.max(10, this.persp.position.distanceTo(t) * 0.8));
+    const spacing = this.grid.update(show, { centre: [t.x, -t.z], half, z: this.floorZ() + 0.012, step: this.gridStep, mpp, fade: !plan });
+    if (spacing !== undefined) this.onGrid?.(spacing);
   }
 
   /** The bounding box of the house (its walls and floors, not the garden, roofs or things outside), in house coordinates.

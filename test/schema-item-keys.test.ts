@@ -27,6 +27,15 @@ describe('schema: viewer item keys', () => {
     expect(validate(house(item, 'devices'))).toEqual([]);
   });
 
+  test('accepts legacy binary shell flags but rejects arbitrary numbers and strings', () => {
+    for (const shell of [true, false, 1, 0]) {
+      expect(validate(house({ type: 'bush', at: [1, 2], shell }))).toEqual([]);
+    }
+    for (const shell of [2, '1']) {
+      expect(validate(house({ type: 'bush', at: [1, 2], shell })).length).toBeGreaterThan(0);
+    }
+  });
+
   test('rejects values of the wrong type', () => {
     expect(validate(house({ type: 'bush', at: [1, 2], upper: 3 })).length).toBeGreaterThan(0);
     expect(validate(house({ type: 'bush', at: [1, 2], greens: 'leaves' })).length).toBeGreaterThan(0);

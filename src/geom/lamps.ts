@@ -27,22 +27,22 @@ const or = (v: unknown, d: number): number => (v ? Number(v) : d);
 export function buildLamp(spec: Item, ctx: ThingContext): { nodes: SceneNode[]; twinLamps: Record<string, unknown>[]; exterior?: SceneNode[] } {
   const floor = ctx.floor;
   if (!floor) throw new Error(`${spec.src}: a lamp belongs to a floor`);
+  // a lamp not yet bound to a light (#38): its fitting is drawn, unlit, and the viewer gets no light
   const e = String(spec.entity ?? '');
-  if (!e) throw new Error(`${spec.src}: a lamp needs an entity`);
   const Z = ctx.z;
   const color = ((spec.color as number[] | undefined) ?? WARM).map(Number);
   const colorOut = color.map(r3);
   const watts0 = spec.watts;
   if (spec.mesh === false) {
     const pts = ((spec.points ?? []) as number[][]).map((p) => [r3(Number(p[0])), r3(Number(p[1])), r3(Z + (p.length > 2 ? Number(p[2]) : 2.2))]);
-    return { nodes: [], twinLamps: [{ entity: e, floor: floor.id, uid: spec.uid ?? null, kind: (spec.light as string | undefined) ?? 'POINT',
+    return { nodes: [], twinLamps: !e ? [] : [{ entity: e, floor: floor.id, uid: spec.uid ?? null, kind: (spec.light as string | undefined) ?? 'POINT',
       watts: num(watts0, 60), color: colorOut, points: pts }] };
   }
   const M = ctx.mats;
   const kind = (spec.kind as string | undefined) ?? 'ceiling';
-  const g = M.glow(e);
+  const g = e ? M.glow(e) : M.get('white');
   const shade = M.get((spec.material as string | undefined) ?? 'shade');
-  const name = (spec.name as string | undefined) || capitalize(e.split('.').slice(1).join('.').replace(/_/g, ' '));
+  const name = (spec.name as string | undefined) || capitalize(e ? e.split('.').slice(1).join('.').replace(/_/g, ' ') : kind + ' lamp');
   const b = new Mesh();
   const ceil = floor.height;
   const points: V3[] = [], halo: V3[] = [];
@@ -210,7 +210,7 @@ export function buildLamp(spec: Item, ctx: ThingContext): { nodes: SceneNode[]; 
   }
   const extras: Record<string, unknown> = {};
   if (spec.src) extras.src = spec.src;
-  extras.entity_id = e;
+  if (e) extras.entity_id = e;
   extras.role = 'lamp';
   if (spec.uid) extras.uid = spec.uid;
   const node: SceneNode = { name: 'Lamp ' + name, mesh: b, loc: [0, 0, Z], extras };
@@ -222,7 +222,8 @@ export function buildLamp(spec: Item, ctx: ThingContext): { nodes: SceneNode[]; 
     twin.halo = halo.map(([px, py, pz]) => [r3(px), r3(py), r3(pz + Z)]);
     twin.halo_size = haloSize;
   }
-  return exterior ? { nodes: [], exterior: [node], twinLamps: [twin] } : { nodes: [node], twinLamps: [twin] };
+  const twinLamps = e ? [twin] : [];
+  return exterior ? { nodes: [], exterior: [node], twinLamps } : { nodes: [node], twinLamps };
 }
 
 function capitalize(s: string): string {

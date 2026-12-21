@@ -13,9 +13,9 @@ const help = `home-studio preview house.yaml --out FILE [--floor ID] [--focus ID
   iso (default): one floor from the built scene in a fixed camera, no shadows, no app chrome; FILE is .png (needs Chrome).
   plan: FILE is .svg or .png (PNG is rasterised headless by resvg-wasm; no Chrome).
   --floor site (plan only): the site plan: the plot, the house's footprint, garden features (site.features) and outdoor things
-  --focus  an item id/uid (plan also: room key, wall src; site: a feature or outdoor thing); picks its floor and frames it
+  --focus  an item id/uid (plan also: room key, wall or sensor src; site: a feature or outdoor thing); picks its floor and frames it
   --pixels plan pixel budget, width x height (default 400000)   --width  iso width in px (default 1280, --fast 720)
-  --layers rooms,walls,furniture,labels,ids (plan; default ${DEFAULT_LAYERS.join(',')}; ids = item uids on the plan)
+  --layers rooms,walls,furniture,devices,labels,ids (plan; default ${DEFAULT_LAYERS.join(',')}; ids = item uids on the plan)
 Prints one JSON line: size, extent/bounds in metres, and items omitted or drawn approximately (plan) or missing models (iso).`;
 
 async function exists(p: string) { try { await access(p); return true; } catch { return false; } }
@@ -82,6 +82,9 @@ export async function runPreview(args: string[]) {
     console.error(`--focus ${values.focus} is a room key: room keys need --view plan (iso frames items by id or uid)`);
     process.exitCode = 2;
     return;
+  }
+  if (values.focus && !item && ['motion', 'leaks', 'power'].some(k => values.focus!.startsWith(`${f.id}.${k}[`))) {
+    throw Error('Sensor references need --view plan');
   }
   // A model file that is not there would fail the whole build: name them first.
   const missingModels: string[] = [];

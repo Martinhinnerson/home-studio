@@ -2,7 +2,7 @@
 // the catalogue. A card's picture comes from thumbs.ts (or the item's plan symbol when it has none).
 // Click a card, then click in the view; or drag the card onto the view. Arrows move through the grid.
 
-import { CATALOGUE, searchCatalogue } from './catalogue.ts';
+import { CATALOGUE, LIBRARY_MODELS, searchCatalogue, searchLibraryModels, libraryPlacement, type LibraryModel } from './catalogue.ts';
 import { thumbUrl } from './thumbs.ts';
 import { icon } from './icons.ts';
 
@@ -110,6 +110,24 @@ function houseCard(m: ReturnType<typeof houseModels>[number], place: (type: stri
   return b;
 }
 
+function libraryCard(lm: LibraryModel, place: (type: string, extra?: Record<string, unknown>) => void): HTMLButtonElement {
+  const b = el('button', 'card');
+  b.type = 'button';
+  b.dataset.model = lm.model;
+  b.title = `${lm.name} · ${lm.category} · ${lm.size.map(m).join(' × ')} m`;
+  const url = thumbUrl(lm.model);
+  let pic: HTMLElement = el('div', 'pic noimg', 'no picture');
+  if (url) {
+    const img = el('img', 'pic');
+    img.src = url; img.alt = ''; img.loading = 'lazy'; img.draggable = false;
+    img.onerror = () => img.replaceWith(el('div', 'pic noimg', 'no picture'));
+    pic = img;
+  }
+  b.append(pic, el('b', '', lm.name), el('small', '', `${m(lm.size[0])} × ${m(lm.size[1])} m`));
+  b.onclick = () => { const p = libraryPlacement(lm); place(p.type, p.extra); };
+  return b;
+}
+
 /** The Furniture tab's content. */
 export function furnitureLibrary(place: (type: string, extra?: Record<string, unknown>) => void, raw?: any): HTMLElement {
   hidePreview();
@@ -125,7 +143,7 @@ export function furnitureLibrary(place: (type: string, extra?: Record<string, un
   chips.setAttribute('role', 'group');
   chips.setAttribute('aria-label', 'Categories');
   const results = el('div', 'lib-results');
-  const cats = ['All', ...new Set(CATALOGUE.map(c => c.category))];
+  const cats = ['All', ...new Set(CATALOGUE.map(c => c.category)), ...(LIBRARY_MODELS.length ? ['Library'] : [])];
   const drawChips = () => {
     chips.replaceChildren();
     for (const c of cats) {
@@ -159,9 +177,19 @@ export function furnitureLibrary(place: (type: string, extra?: Record<string, un
       for (const m of own) g.append(houseCard(m, place));
       return g;
     };
-    if (!found.length && !own.length) { results.append(el('p', 'muted', 'No matching items')); return; }
+    const libFound = category === 'All' || category === 'Library' ? searchLibraryModels(query) : [];
+    const libGrid = () => {
+      const g = el('div', 'grid');
+      for (const lm of libFound) g.append(libraryCard(lm, place));
+      return g;
+    };
+    if (!found.length && !own.length && !libFound.length) { results.append(el('p', 'muted', 'No matching items')); return; }
     if (own.length) results.append(head(`This house · ${own.length}`, 'own models'), ownGrid());
-    if (query.trim() || category !== 'All') { if (found.length) results.append(grid(found)); return; }
+    if (query.trim() || category !== 'All') {
+      if (found.length) results.append(grid(found));
+      if (libFound.length) results.append(head(`Library · ${libFound.length}`, 'measured models'), libGrid());
+      return;
+    }
     const last = recent().map(t => CATALOGUE.find(c => c.type === t)!).filter(Boolean);
     if (last.length) results.append(head('Recently placed'), grid(last));
     let first = true;
@@ -171,6 +199,7 @@ export function furnitureLibrary(place: (type: string, extra?: Record<string, un
       results.append(head(`${c} · ${items.length}`, first ? 'W × D' : ''), grid(items));
       first = false;
     }
+    if (libFound.length) results.append(head(`Library · ${libFound.length}`, 'measured models'), libGrid());
   };
   search.oninput = update;
   search.onkeydown = e => {

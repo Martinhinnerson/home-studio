@@ -1,3 +1,4 @@
+import { isDeviceSelection } from './tool-devices.ts';
 // home-studio's editor in the browser: the toolbar, the viewport, the panel and the keys.
 
 import { planDrawing } from './plan.ts';
@@ -88,13 +89,13 @@ labelToggle.onchange = () => { labelsOn = labelToggle.checked; showRooms(); };
 dimToggle.onchange = () => { dimsOn = dimToggle.checked; showDims(); };
 const showMenu = $('#plan-layers') as HTMLDetailsElement;
 document.addEventListener('keydown', e => { if (e.key === 'Escape' && showMenu.open && showMenu.contains(document.activeElement)) { showMenu.open = false; e.stopPropagation(); } }, true);
-const LAYER_NAMES: Record<PlanLayer, string> = { walls: 'Walls', openings: 'Doors & windows', rooms: 'Rooms', items: 'Furniture', stairs: 'Stairs' };
+const LAYER_NAMES: Record<PlanLayer, string> = { walls: 'Walls', openings: 'Doors & windows', rooms: 'Rooms', items: 'Furniture', stairs: 'Stairs', devices: 'Devices' };
 const layerMenu = $('#plan-layers .layer-menu');
 function setLayer(layer: PlanLayer, on: boolean): void {
   vp.setLayerVisible(layer, on);
   // Never keep a target the user can't see.
   const s = ed.selection;
-  if (!on && vp.drafting && s && (layer === 'items' ? s.kind === 'item' : layer === 'openings' ? s.kind === 'opening'
+  if (!on && vp.drafting && s && (layer === 'devices' ? isDeviceSelection(s) : layer === 'items' ? s.kind === 'item' && !isDeviceSelection(s) : layer === 'openings' ? s.kind === 'opening'
     : layer === 'walls' ? s.kind === 'wall' : layer === 'rooms' ? s.kind === 'room' : s.kind === 'stair')) ed.select(null);
   renderLayers();
   showRooms();
@@ -193,7 +194,7 @@ ed.on(what => { if (what === 'selection' || what === 'model') showDims(); });
 
 // --- tools ----------------------------------------------------------------------------------
 // --- the Site level: its own tools in the rail (tool-site.ts); the floor-building tools step aside -----
-const SITE_TOOLS = ['paths', 'fences', 'areas'], FLOOR_TOOLS = ['walls', 'openings', 'rooms', 'place', 'furniture'];
+const SITE_TOOLS = ['paths', 'fences', 'areas'], FLOOR_TOOLS = ['walls', 'openings', 'rooms', 'place', 'furniture', 'devices'];
 const toolAtLevel = (name: string) => !(vp.site ? FLOOR_TOOLS : SITE_TOOLS).includes(name);
 function showToolLevel(): void {
   for (const b of document.querySelectorAll<HTMLElement>('#tools [data-level]')) b.hidden = b.dataset.level !== (vp.site ? 'site' : 'floor');
@@ -230,6 +231,7 @@ function setTool(name: string): void {
   cancelPointer();
   tool.deactivate();
   tool = next;
+  if (name === 'devices' && vp.hiddenLayers.has('devices')) setLayer('devices', true);
   tool.activate();
   // The hidden place tool belongs to the Furniture button, so a tool is always lit.
   $('#tools-more').setAttribute('aria-expanded', 'false');
@@ -249,8 +251,8 @@ function setTool(name: string): void {
   tool.options(name === 'paint' ? paint : opts);
   segmentOptions(opts);
   if (name === 'paint') panel.setTab('properties');
-  vp.showGrid = ['walls', 'rooms', 'measure', 'openings', 'paths', 'fences', 'areas'].includes(name);
-  vp.autoLayer = ({ walls: 'walls', openings: 'openings', rooms: 'rooms', move: 'items' } as Record<string, PlanLayer>)[name] ?? null;
+  vp.showGrid = ['walls', 'rooms', 'measure', 'openings', 'paths', 'fences', 'areas', 'devices'].includes(name);
+  vp.autoLayer = ({ walls: 'walls', openings: 'openings', rooms: 'rooms', move: 'items', devices: 'devices' } as Record<string, PlanLayer>)[name] ?? null;
   vp.updateVisibility();
   status();
 }
@@ -284,6 +286,15 @@ function removeSelection(): void {
   const s = ed.selection;
   if (!s || !ed.doc) return;
   if (tool.name === 'move' && s.kind === 'item' && tool.key(new KeyboardEvent('keydown', { key: 'Delete' }))) return;
+  if (isDeviceSelection(s)) {
+    const value = ed.doc.get(s.path) as { entity?: string; sensor?: string };
+    const binding = value.entity ?? value.sensor;
+    if (binding && !confirm(`Delete this entry and remove its binding to ${binding}?`)) return;
+    if (ed.edit(d => applyCommands(d, [s.uid
+      ? { op: 'item.delete', id: s.uid, drop_refs: !!binding }
+      : { op: 'sensor.delete', sensor: s.src!, drop_refs: !!binding }]))) ed.select(null);
+    return;
+  }
   if (ed.edit((d) => removeAt(d, s.path))) ed.select(null);
 }
 
@@ -820,7 +831,7 @@ $('#save').onclick = () => void save();
 $('#save-as').onclick = () => void save(true);
 $('#undo').onclick = () => ed.undo();
 $('#redo').onclick = () => ed.redo();
-($('#grid-step') as HTMLSelectElement).onchange = (e) => { ed.gridStep = parseFloat((e.target as HTMLSelectElement).value); };
+($('#grid-step') as HTMLSelectElement).onchange = (e) => { ed.gridStep = parseFloat((e.target as HTMLSelectElement).value); vp.gridStep = ed.gridStep; vp.requestRender(); };
 
 const exampleNames: string[] = [];
 const exampleLabel = (n: string) => n.replace(/[-_]+/g, ' ').replace(/^./, c => c.toUpperCase());
