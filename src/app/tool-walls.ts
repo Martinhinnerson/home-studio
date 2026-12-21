@@ -1,0 +1,357 @@
+// The wall tool (W02, W05, G07): draw connected segments with snapping or typed lengths, drag an end
+// (wall.move-end) or a whole wall (wall.move). Previews come from a dry run of the same command:
+// the walls a segment joins and its warnings, the walls and openings that follow a move, and the
+// command's error when it would be refused.
+import type { EditCommand } from './commands.ts';
+import { floorSetting, floorWalls } from './edits.ts';
+import { DRAW, ACCENT, prismEdges, wallPoly } from './overlay.ts';
+import { dist, r3, snapAxis, wallAt, type P, type WallLine } from './snap.ts';
+import { Tool, type ToolSnap } from './tool-base.ts';
+import { dryRun } from './tool-dry.ts';
+import { FloatInput } from './tool-input.ts';
+import { parseDraft, segmentProblem, type Draft } from './tool-logic.ts';
+import { ERROR, OK, WARN } from './tool-overlay.ts';
+import * as THREE from 'three';
+
+type Grab =
+  | { kind: 'end'; src: string; end: 'from' | 'to'; to: P; detach: boolean }
+  | { kind: 'wall'; src: string; start: P; by: P; detach: boolean };
+
+export class WallTool extends Tool {
+  readonly name = 'walls';
+  readonly hint = 'Click points to draw walls, or type a length (3.5, 3.5 < 90, x 2 y 1) and Enter. Enter, Esc or double-click ends. Drag a wall end or a wall to move it (Alt: on its own). Shift: no snapping.';
+  /** The chain being drawn: its points so far. */
+  chain: P[] = [];
+  private grab: Grab | null = null;
+  private outer = false;
+  private thickness = '';
+  private cursor: P | null = null;
+  private typed: Draft | null = null;
+  private lastEv: PointerEvent | null = null;
+  private input: FloatInput | null = null;
+  private timer: ReturnType<typeof setTimeout> | undefined;
+
+  options(el: HTMLElement): void {
+    el.innerHTML = `<label><input type="checkbox" id="wall-outer"> outer</label>
+      <label>thickness <input type="number" id="wall-t" step="0.01" min="0.02" placeholder="default"></label>`;
+    const o = el.querySelector<HTMLInputElement>('#wall-outer')!, t = el.querySelector<HTMLInputElement>('#wall-t')!;
+    o.checked = this.outer;
+    t.value = this.thickness;
+    o.onchange = () => { this.outer = o.checked; };
+    t.onchange = () => { this.thickness = t.value; };
+  }
+
+  private get inp(): FloatInput {
+    this.input ??= new FloatInput(this.vp.el, '3.5 · 3.5 < 90 · x 2 y 1', {
+      input: (text) => this.typedChanged(text),
+      enter: (text) => this.typedEnter(text),
+      close: () => { this.typed = null; this.showPending(); },
+    }, 'wall-input');
+    return this.input;
+  }
+
+  activate(): void { super.activate(); }
+
+  deactivate(): void {
+    this.grab = null;
+    this.finish();
+    super.deactivate();
+  }
+
+  cancel(): void {
+    this.grab = null;
+    clearTimeout(this.timer);
+    this.ov.clear('move');
+    this.ov.note(null);
+    this.ed.overlay.set('tool-snap', null);
+    this.ov.tag('snap', null);
+    this.ed.overlay.set('tool-line', null);
+    this.ed.overlay.label('tool-len', null);
+  }
+
+  /** Drop the pending segment; the walls drawn stay. */
+  private finish(): void {
+    this.chain = [];
+    this.typed = null;
+    clearTimeout(this.timer);
+    this.input?.close();
+    this.ov.clear('wall');
+    this.ov.clearNote();
+  }
+
+  private get defaultThickness(): number {
+    const t = parseFloat(this.thickness);
+    if (t > 0) return t;
+    return floorSetting(this.ed.raw, this.vp.floor, this.outer ? 'outer_wall' : 'wall', this.outer ? 0.3 : 0.12);
+  }
+
+  /** The ranked snap (anchored at the chain's last point, for perpendicular feet); off the walls and
+   *  rooms the segment keeps to the axes. */
+  private point(ev: PointerEvent | MouseEvent, exclude?: string): ToolSnap | null {
+    const s = this.snap(ev, exclude, this.chain[this.chain.length - 1]);
+    if (s && this.chain.length && !ev.shiftKey && (s.kind === 'grid' || s.kind === 'none')) {
+      const a = this.chain[this.chain.length - 1];
+      const q = snapAxis(a, s.p);
+      if (q !== s.p) return { p: [r3(q[0]), r3(q[1])], kind: 'axis' };
+    }
+    return s;
+  }
+
+  // ---- drawing ----------------------------------------------------------------------------------
+
+  hover(ev: PointerEvent): void {
+    this.lastEv = ev;
+    this.ov.track(ev);
+    const s = this.point(ev);
+    this.showSnap(s);
+    this.cursor = s?.p ?? null;
+    if (this.input?.isOpen) {
+      this.input.moveTo(ev);
+      if (this.input.value.trim()) this.typedChanged(this.input.value);
+      return;
+    }
+    if (!this.chain.length) {
+      if (this.ov.noteKind === 'info' || this.ov.noteKind === 'warning') this.ov.note(null);
+      return;
+    }
+    this.showPending();
+  }
+
+  /** The pending segment: from the chain's last point to the typed point, else the pointer. */
+  private pending(): [P, P] | null {
+    if (!this.chain.length) return null;
+    const a = this.chain[this.chain.length - 1];
+    const b = this.typed?.ok ? this.typed.p : this.cursor;
+    return b ? [a, b] : null;
+  }
+
+  private showPending(): void {
+    clearTimeout(this.timer);
+    const seg = this.pending();
+    if (!seg) { this.ov.clear('wall'); return; }
+    const [a, b] = seg;
+    const t = this.defaultThickness;
+    const problem = segmentProblem(a, b, this.walls);
+    const typed = !!this.typed?.ok;
+    this.ov.set('wall-line', prismEdges(wallPoly(a, b, t), this.fz, this.fz + 0.05, problem ? ERROR : typed ? ACCENT : DRAW));
+    const L = dist(a, b), deg = ((Math.atan2(b[1] - a[1], b[0] - a[0]) * 180) / Math.PI + 360) % 360;
+    this.ov.tag('wall-len', `${L.toFixed(2)} m · ${deg.toFixed(0)}°${typed ? ' (typed)' : ''}`, this.at3([(a[0] + b[0]) / 2, (a[1] + b[1]) / 2]), 'dim');
+    if (problem) {
+      this.ov.clear('wall-join');
+      this.ov.note(problem, 'error');
+      return;
+    }
+    // Which walls it joins, and the wall graph's warnings, from a dry run of wall.add.
+    this.timer = setTimeout(() => {
+      const now = this.pending();
+      if (!now || now[0] !== a || now[1] !== b) return;
+      const r = dryRun(this.ed.doc!.toString(), [this.addCmd(a, b)]);
+      if (!r.ok) {
+        this.ov.clear('wall-join');
+        this.ov.set('wall-line', prismEdges(wallPoly(a, b, t), this.fz, this.fz + 0.05, ERROR));
+        this.ov.note(r.message, 'error');
+        return;
+      }
+      const c = r.changes[0];
+      const joins: string[] = c.joins ?? [];
+      const g = new THREE.Group();
+      for (const w of this.walls) if (joins.includes(w.src)) g.add(prismEdges(wallPoly(w.from, w.to, w.thickness + 0.04), this.fz, this.fz + 0.08, OK));
+      this.ov.set('wall-joins', joins.length ? g : null);
+      this.ov.tag('wall-join-tag', joins.length ? `joins ${joins.map((s) => s.replace(/^.*\./, '')).join(', ')}` : null, this.at3(b, 0.1), 'ok');
+      const warnings: string[] = c.warnings ?? [];
+      this.ov.note(warnings.length ? warnings.join('; ') : null, 'warning');
+    }, 30);
+  }
+
+  private addCmd(a: P, b: P): EditCommand {
+    const cmd: EditCommand = { op: 'wall.add', floor: this.floorId, from: a, to: b };
+    const t = parseFloat(this.thickness);
+    if (t > 0) cmd.thickness = t;
+    if (this.outer) cmd.outer = true;
+    return cmd;
+  }
+
+  /** Commit the segment a-b; the chain goes on from b (or ends when b closes it). */
+  private addSegment(a: P, b: P): boolean {
+    const problem = segmentProblem(a, b, this.walls);
+    if (problem) { this.ov.note(problem, 'error', 5000); return false; }
+    const changes = this.commit([this.addCmd(a, b)]);
+    if (!changes) return false;
+    const c = changes[0];
+    const sel = this.ed.selectionFrom({ src: c.id });
+    if (sel) this.ed.select(sel);
+    this.typed = null;
+    if (dist(this.chain[0], b) < 0.02) { this.finish(); return true; }     // closed
+    this.chain.push(b);
+    if (c.warnings?.length) this.ov.note(c.warnings.join('; '), 'warning', 5000);
+    this.showPending();
+    return true;
+  }
+
+  click(ev: PointerEvent): void {
+    const s = this.point(ev);
+    if (!s) return;
+    if (!this.chain.length) {
+      this.chain = [s.p];
+      return;
+    }
+    const a = this.chain[this.chain.length - 1];
+    if (dist(a, s.p) < 0.02) return this.finish();
+    this.addSegment(a, s.p);
+  }
+
+  dblclick(): void { this.finish(); }
+
+  private typedChanged(text: string): void {
+    const a = this.chain[this.chain.length - 1];
+    if (!a) return;
+    this.typed = text.trim() ? parseDraft(text, a, this.cursor) : null;
+    this.input?.error(this.typed && !this.typed.ok ? this.typed.message : null);
+    this.showPending();
+  }
+
+  private typedEnter(text: string): boolean {
+    if (!text.trim()) { this.input?.close(); this.finish(); return false; }
+    const a = this.chain[this.chain.length - 1];
+    if (!a) return false;
+    const d = parseDraft(text, a, this.cursor);
+    if (!d.ok) { this.input?.error(d.message); return false; }
+    const ok = this.addSegment(a, d.p);
+    if (!ok) this.input?.error(this.ov.noteText ?? 'refused');
+    return ok;
+  }
+
+  key(e: KeyboardEvent): boolean {
+    if (this.chain.length && !e.ctrlKey && !e.metaKey && !e.altKey && /^[0-9.,+\-<@xXyY]$/.test(e.key)) {
+      this.inp.open(e.key, this.lastEv);
+      return true;
+    }
+    if ((e.key === 'Escape' || e.key === 'Enter') && this.chain.length) {
+      this.finish();
+      return true;
+    }
+    return false;
+  }
+
+  // ---- resize and move (W05) --------------------------------------------------------------------
+
+  down(ev: PointerEvent): boolean {
+    this.ov.clearNote();     // a new gesture: the last refusal has been read
+    if (this.chain.length || (this.vp.drafting && this.vp.hiddenLayers.has('walls'))) return false;
+    const p = this.vp.floorPoint(ev);
+    if (!p) return false;
+    const tol = this.tol();
+    for (const w of this.walls)
+      for (const end of ['from', 'to'] as const)
+        if (dist(p, w[end]) <= tol) {
+          this.grab = { kind: 'end', src: w.src, end, to: w[end], detach: ev.altKey };
+          return true;
+        }
+    const hit = wallAt(p, this.walls, tol * 0.5);
+    if (hit) {
+      this.grab = { kind: 'wall', src: hit.wall.src, start: p, by: [0, 0], detach: ev.altKey };
+      return true;
+    }
+    return false;
+  }
+
+  private moveCmd(g: Grab): EditCommand {
+    const detach = g.detach ? { detach: true } : {};
+    return g.kind === 'end'
+      ? { op: 'wall.move-end', wall: g.src, end: g.end, at: g.to, ...detach }
+      : { op: 'wall.move', wall: g.src, by: g.by, ...detach };
+  }
+
+  drag(ev: PointerEvent): void {
+    const g = this.grab;
+    if (!g) return;
+    this.ov.track(ev);
+    const w0 = this.walls.find((w) => w.src === g.src);
+    if (!w0) return;
+    g.detach = ev.altKey;
+    let f: P, t: P;
+    if (g.kind === 'end') {
+      const s = this.snap(ev, g.src);
+      if (!s) return;
+      const other = g.end === 'from' ? w0.to : w0.from;
+      g.to = ev.shiftKey || (s.kind !== 'grid' && s.kind !== 'none') ? s.p : (snapAxis(other, s.p) as P);
+      [f, t] = g.end === 'from' ? [g.to, w0.to] : [w0.from, g.to];
+      this.showSnap(s);
+    } else {
+      const p = this.vp.floorPoint(ev);
+      if (!p) return;
+      let d: P = [p[0] - g.start[0], p[1] - g.start[1]];
+      if (!ev.shiftKey) {
+        // across the wall only, so the walls joined to it stay straight; in grid steps
+        const L = dist(w0.from, w0.to) || 1;
+        const nx = -(w0.to[1] - w0.from[1]) / L, ny = (w0.to[0] - w0.from[0]) / L;
+        let k = d[0] * nx + d[1] * ny;
+        if (this.ed.gridStep > 0) k = Math.round(k / this.ed.gridStep) * this.ed.gridStep;
+        d = [r3(nx * k), r3(ny * k)];
+      }
+      g.by = d;
+      f = [w0.from[0] + d[0], w0.from[1] + d[1]];
+      t = [w0.to[0] + d[0], w0.to[1] + d[1]];
+    }
+    this.ov.set('move-wall', prismEdges(wallPoly(f, t, w0.thickness), this.fz, this.fz + 0.05, DRAW));
+    const label = g.kind === 'end' ? `${dist(f, t).toFixed(2)} m` : `moved ${Math.hypot(g.by[0], g.by[1]).toFixed(2)} m`;
+    this.ov.tag('move-len', label + (g.detach ? ' · on its own' : ''), this.at3([(f[0] + t[0]) / 2, (f[1] + t[1]) / 2]), 'dim');
+    clearTimeout(this.timer);
+    const cmd = this.moveCmd(g);
+    this.timer = setTimeout(() => { if (this.grab === g) this.previewMove(g, cmd, w0); }, 30);
+  }
+
+  /** The walls that follow and the openings that go along, or the command's error. */
+  private previewMove(g: Grab, cmd: EditCommand, w0: WallLine): void {
+    const zero = g.kind === 'end' ? dist(g.to, w0[g.end]) < 1e-6 : Math.hypot(g.by[0], g.by[1]) < 1e-6;
+    if (zero) { this.ov.clear('move-'); this.ov.note(null); return; }
+    const r = dryRun(this.ed.doc!.toString(), [cmd]);
+    if (!r.ok) {
+      const own = this.ov;
+      own.set('move-follow', null);
+      own.set('move-openings', null);
+      own.note(r.message, 'error');
+      own.tag('move-state', 'refused', this.at3(g.kind === 'end' ? g.to : w0.from, 0.1), 'error');
+      return;
+    }
+    const raw = r.doc.raw(), fi = this.vp.floor;
+    const moved: string[] = r.changes[0].moved ?? [];
+    const after = floorWalls(raw, fi);
+    const follow = new THREE.Group(), ops = new THREE.Group();
+    const f = this.ed.house?.floors[fi];
+    let nOps = 0;
+    for (const w of after) {
+      if (!moved.includes(w.src)) continue;
+      if (w.src !== g.src) follow.add(prismEdges(wallPoly(w.from, w.to, w.thickness + 0.02), this.fz, this.fz + 0.06, OK));
+      const rw = raw.floors[fi].walls[w.index];
+      for (const o of Array.isArray(rw) ? [] : rw?.openings ?? []) {
+        const width = +(o.width ?? (o.type === 'door' ? 0.9 : 1.2)), off = +(o.offset ?? 0);
+        const top = o.type === 'window' ? (o.head ?? f?.head ?? 2.1) : (f?.door_height ?? 2.1);
+        ops.add(prismEdges(wallPoly(w.from, w.to, w.thickness + 0.06, off, off + width), this.fz, this.fz + Math.min(top, 0.6), WARN));
+        nOps++;
+      }
+    }
+    this.ov.set('move-follow', follow.children.length ? follow : null);
+    this.ov.set('move-openings', ops.children.length ? ops : null);
+    const others = moved.filter((s) => s !== g.src).length;
+    this.ov.tag('move-state', [others ? `${others} joined wall${others > 1 ? 's' : ''} follow` : g.detach ? 'on its own' : 'nothing joined', nOps ? `${nOps} opening${nOps > 1 ? 's go' : ' goes'} along` : ''].filter(Boolean).join(' · '),
+      this.at3(g.kind === 'end' ? g.to : [(w0.from[0] + w0.to[0]) / 2 + g.by[0], (w0.from[1] + w0.to[1]) / 2 + g.by[1]], 0.1), 'ok');
+    this.ov.clearNote();
+  }
+
+  up(ev: PointerEvent, moved: boolean): void {
+    const g = this.grab;
+    this.grab = null;
+    clearTimeout(this.timer);
+    this.ov.clear('move');
+    this.ov.tag('snap', null);
+    this.ed.overlay.set('tool-snap', null);
+    if (!g) return;
+    if (!moved) return this.click(ev);
+    const w0 = this.walls.find((w) => w.src === g.src);
+    const zero = !w0 || (g.kind === 'end' ? dist(g.to, w0[g.end]) < 1e-6 : Math.hypot(g.by[0], g.by[1]) < 1e-6);
+    if (!zero) this.commit([this.moveCmd(g)]);
+    const sel = this.ed.selectionFrom({ src: g.src });
+    if (sel) this.ed.select(sel);
+  }
+}

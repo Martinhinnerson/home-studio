@@ -1,0 +1,326 @@
+// The room tool (R04, R05): click inside walls for a room from their enclosure (room.add from_click,
+// previewed with its outline and area, or the gaps where the walls leak), drag a rectangle, or click
+// corners (Backspace removes the last, Enter or a double click finishes). A selected room shows
+// handles: drag a corner or an edge, Alt-drag an edge to insert a corner, Delete removes the corner
+// under the pointer; the area change is previewed and room.reshape commits.
+import type { Editor } from './editor.ts';
+import type { EditCommand } from './commands.ts';
+import { roomOutline } from '../geom/room-geometry.ts';
+import { findEnclosure, type Enclosure } from '../geom/enclosure.ts';
+import { ACCENT, DRAW, marker, polyline } from './overlay.ts';
+import { dist, type P } from './snap.ts';
+import { Tool } from './tool-base.ts';
+import { dryRun } from './tool-dry.ts';
+import {
+  dragHandle, insideShape, pickHandle, polygonArea, removeVertex, roomShape, shapeArea, shapeCommand, shapeHandles, shapeRings,
+  type Handle, type RoomShape,
+} from './tool-logic.ts';
+import { ERROR, OK } from './tool-overlay.ts';
+import * as THREE from 'three';
+
+interface RoomRef { key: string; ri: number; shape: RoomShape }
+/** The handle under p: a corner, else an edge; with Alt an edge gives a new corner there instead. */
+function handleAt(shape: RoomShape, p: P, tol: number, alt: boolean): Handle | null {
+  const h = pickHandle(shapeHandles(shape).filter((x) => x.kind !== 'mid'), p, tol);
+  if (h?.kind === 'edge' && alt && shapeRings(shape).length === 1) return { kind: 'mid', i: h.i, at: p };
+  return h;
+}
+
+interface HandleDrag { room: RoomRef; h: Handle; from: P; shape: RoomShape }
+
+const m2 = (a: number) => `${a.toFixed(2)} m²`;
+
+export class RoomTool extends Tool {
+  readonly name = 'rooms';
+  readonly hint = 'Click inside walls to add a room there, or drag a rectangle. Outline: click corners, Backspace removes the last, Enter or double-click finishes. A selected room has handles: drag corners and edges, Alt-drag an edge to add a corner, Delete removes the corner under the pointer.';
+  private mode: 'detect' | 'outline' = 'detect';
+  private material = 'wood_floor';
+  private start: P | null = null;
+  private end: P | null = null;
+  private pts: P[] = [];
+  private hd: HandleDrag | null = null;
+  private hoverHandle: Handle | null = null;
+  private active = false;
+  private lastEnc: Enclosure | null = null;
+  private timer: ReturnType<typeof setTimeout> | undefined;
+
+  constructor(ed: Editor) {
+    super(ed);
+    ed.on((what) => { if (this.active && (what === 'selection' || what === 'doc')) this.drawHandles(); });
+  }
+
+  options(el: HTMLElement): void {
+    el.innerHTML = `<select id="room-mode"><option value="detect">click inside walls · drag a rectangle</option><option value="outline">outline (click corners)</option></select>
+      <label>floor <input id="room-floor" list="material-list" size="12"></label>`;
+    const m = el.querySelector<HTMLSelectElement>('#room-mode')!, f = el.querySelector<HTMLInputElement>('#room-floor')!;
+    m.value = this.mode;
+    f.value = this.material;
+    m.onchange = () => { this.mode = m.value as 'detect' | 'outline'; this.reset(); };
+    f.onchange = () => { this.material = f.value || 'wood_floor'; };
+  }
+
+  activate(): void { super.activate(); this.active = true; this.drawHandles(); }
+  deactivate(): void { this.active = false; this.reset(); this.hd = null; super.deactivate(); }
+
+  cancel(): void {
+    if (this.hd) { this.hd = null; this.ov.clear('room-drag'); this.drawHandles(); }
+    if (this.start) this.reset();
+  }
+
+  private reset(): void {
+    this.start = this.end = null;
+    this.pts = [];
+    clearTimeout(this.timer);
+    this.ov.clear('room-draft');
+    this.ov.clear('room-find');
+    this.ed.overlay.set('tool-room', null);
+    this.ed.overlay.label('tool-dim', null);
+  }
+
+  // ---- rooms of the viewed floor ----------------------------------------------------------------
+
+  private rooms(): RoomRef[] {
+    const list: any[] = this.ed.raw?.floors?.[this.vp.floor]?.rooms ?? [];
+    return list.flatMap((r, ri) => { const shape = roomShape(r); return shape ? [{ key: String(r.key), ri, shape }] : []; });
+  }
+
+  private selectedRoom(): RoomRef | null {
+    const s = this.ed.selection;
+    if (s?.kind !== 'room' || s.path[0] !== 'floors' || s.path[1] !== this.vp.floor) return null;
+    return this.rooms().find((r) => r.ri === s.path[3]) ?? null;
+  }
+
+  private selectRoom(key: string): void {
+    const ri = (this.ed.raw?.floors?.[this.vp.floor]?.rooms ?? []).findIndex((r: any) => String(r?.key) === key);
+    if (ri < 0) return;
+    const sel = this.ed.selectionFrom({ src: `${this.floorId}.rooms[${ri}]` });
+    if (sel) this.ed.select(sel);
+  }
+
+  private ring(pts: P[], color: string, dz = 0.03): THREE.Line {
+    return polyline(pts.map((p) => this.at3(p, dz)), color, true);
+  }
+
+  /** The selected room's outline and handles (corners, mid points). */
+  private drawHandles(): void {
+    const r = this.hd ? null : this.selectedRoom();
+    if (!r) { this.ov.clear('room-handles'); return; }
+    const g = new THREE.Group();
+    const size = Math.max(0.03, this.tol(4));
+    for (const ring of shapeRings(r.shape)) g.add(this.ring(ring, ACCENT));
+    for (const h of shapeHandles(r.shape)) {
+      if (h.kind !== 'vertex') continue;
+      const hot = this.hoverHandle && this.hoverHandle.kind === h.kind && this.hoverHandle.i === h.i && (this.hoverHandle as any).rect === h.rect;
+      g.add(marker(this.at3(h.at, 0.04), h.kind === 'vertex' ? (hot ? ERROR : ACCENT) : (hot ? ERROR : DRAW), h.kind === 'vertex' ? size * 1.4 : size));
+    }
+    this.ov.set('room-handles', g);
+  }
+
+  // ---- pointer ----------------------------------------------------------------------------------
+
+  hover(ev: PointerEvent): void {
+    this.ov.track(ev);
+    const s = this.snap(ev);
+    this.showSnap(s);
+    const raw = this.vp.floorPoint(ev);
+    const sel = this.selectedRoom();
+    const h = sel && raw ? handleAt(sel.shape, raw, this.tol(8), ev.altKey) : null;
+    if (h?.kind !== this.hoverHandle?.kind || h?.i !== this.hoverHandle?.i) { this.hoverHandle = h; this.drawHandles(); }
+    this.ov.tag('room-handle-tag', h ? (h.kind === 'vertex' ? 'drag the corner · Delete removes it' : h.kind === 'mid' ? 'drag to add a corner here' : 'drag the edge · Alt-drag adds a corner') : null, raw ? this.at3(raw, 0.1) : undefined, 'plain');
+    if (h) { this.ov.clear('room-find'); return; }
+    if (this.mode === 'outline') {
+      if (s && this.pts.length) this.showOutline([...this.pts, s.p]);
+      return;
+    }
+    if (raw && !this.start) this.findPreview(raw);
+  }
+
+  private showOutline(pts: P[]): void {
+    let color = DRAW, text: string | null = null;
+    if (pts.length >= 3) {
+      try { text = m2(roomOutline(pts).area); } catch (e) { color = ERROR; text = (e as Error).message; }
+    }
+    this.ov.set('room-draft', polyline(pts.map((p) => this.at3(p)), color, pts.length >= 3));
+    this.ov.tag('room-draft-area', text, this.at3(pts[pts.length - 1], 0.1), color === ERROR ? 'error' : 'plain');
+  }
+
+  /** Detect mode: the room a click here would make (outline and area), or the gaps in its walls. */
+  private findPreview(p: P): void {
+    const inRoom = this.rooms().find((r) => insideShape(r.shape, p));
+    if (inRoom) {
+      const g = new THREE.Group();
+      for (const ring of shapeRings(inRoom.shape)) g.add(this.ring(ring, DRAW));
+      this.ov.set('room-find', g);
+      this.ov.tag('room-find-tag', `${inRoom.key} · click to select`, this.at3(p, 0.1), 'plain');
+      this.ov.clear('room-find-gap');
+      return;
+    }
+    const last = this.lastEnc;
+    if (last?.status === 'enclosed' && last.polygon && insideShape({ points: last.polygon }, p)) {
+      this.ov.tag('room-find-tag', this.ov.tagText('room-find-tag'), this.at3(p, 0.1), 'ok');
+      return;
+    }
+    const walls = this.ed.house?.floors[this.vp.floor]?.walls ?? [];
+    const e = findEnclosure(walls, p);
+    this.lastEnc = e;
+    this.ov.clear('room-find');
+    if (e.status === 'enclosed' && e.boundary) {
+      const pts = centreOutline(e);
+      this.ov.set('room-find', this.ring(pts, OK));
+      this.ov.tag('room-find-tag', `${m2(polygonArea(pts))} (clear ${m2(e.area ?? 0)}) · click to add`, this.at3(p, 0.1), 'ok');
+      this.ov.note(null);
+    } else if (e.status === 'leak') {
+      const g = new THREE.Group();
+      for (const l of e.leaks ?? []) {
+        g.add(polyline([this.at3(l.from, 0.05), this.at3(l.to, 0.05)], ERROR));
+        g.add(marker(this.at3(l.at, 0.05), ERROR, Math.max(0.04, this.tol(5))));
+      }
+      this.ov.set('room-find-gap', g);
+      (e.leaks ?? []).slice(0, 4).forEach((l, k) => this.ov.tag('room-find-gap-' + k, `gap ${l.width.toFixed(2)} m`, this.at3(l.at, 0.1), 'error'));
+      this.ov.tag('room-find-tag', 'the walls round here leak', this.at3(p, 0.1), 'error');
+    } else {
+      this.ov.tag('room-find-tag', null);
+    }
+  }
+
+  down(ev: PointerEvent): boolean {
+    this.ov.clearNote();
+    const p = this.vp.floorPoint(ev);
+    const sel = this.selectedRoom();
+    const h = sel && p ? handleAt(sel.shape, p, this.tol(8), ev.altKey) : null;
+    if (sel && h && p) {
+      const s = this.snap(ev);
+      this.hd = { room: sel, h, from: h.kind === 'vertex' ? h.at : (s?.p ?? p), shape: sel.shape };
+      this.ov.clear('room-handles');
+      this.ov.clear('room-find');
+      return true;
+    }
+    if (this.mode !== 'detect' || this.pts.length) return false;
+    const s = this.snap(ev);
+    if (!s) return false;
+    this.start = s.p;
+    this.end = null;
+    return true;
+  }
+
+  drag(ev: PointerEvent): void {
+    this.ov.track(ev);
+    const s = this.hd ? this.snap(ev, shapeRings(this.hd.room.shape).map((_, k) => `${this.hd!.room.key}#${k}`)) : this.snap(ev);
+    if (!s) return;
+    this.showSnap(s);
+    if (this.hd) {
+      const d = this.hd;
+      d.shape = dragHandle(d.room.shape, d.h, d.from, s.p);
+      const a0 = shapeArea(d.room.shape), a1 = shapeArea(d.shape), delta = a1 - a0;
+      const g = new THREE.Group();
+      for (const ring of shapeRings(d.room.shape)) g.add(this.ring(ring, '#9aa5ad', 0.02));
+      for (const ring of shapeRings(d.shape)) g.add(this.ring(ring, ACCENT));
+      this.ov.set('room-drag', g);
+      this.ov.tag('room-drag-area', `${m2(a0)} → ${m2(a1)} (${delta >= 0 ? '+' : '−'}${Math.abs(delta).toFixed(2)})`, this.at3(s.p, 0.1), 'plain');
+      clearTimeout(this.timer);
+      const shape = d.shape;
+      this.timer = setTimeout(() => {
+        if (this.hd !== d || d.shape !== shape) return;
+        const r = dryRun(this.ed.doc!.toString(), [this.reshapeCmd(d)]);
+        this.ov.note(r.ok ? null : r.message, 'error');
+        if (!r.ok) this.ov.tag('room-drag-area', this.ov.tagText('room-drag-area'), this.at3(s.p, 0.1), 'error');
+      }, 30);
+      return;
+    }
+    if (!this.start) return;
+    this.end = s.p;
+    const a = this.start, b = s.p;
+    this.ov.set('room-draft', this.ring([[a[0], a[1]], [b[0], a[1]], [b[0], b[1]], [a[0], b[1]]], DRAW));
+    const w = Math.abs(b[0] - a[0]), d = Math.abs(b[1] - a[1]);
+    this.ov.tag('room-draft-area', `${w.toFixed(2)} × ${d.toFixed(2)} m · ${m2(w * d)}`, this.at3([(a[0] + b[0]) / 2, (a[1] + b[1]) / 2]), 'dim');
+  }
+
+  private reshapeCmd(d: HandleDrag): EditCommand {
+    return { op: 'room.reshape', room: d.room.key, floor: this.floorId, ...shapeCommand(d.shape) } as EditCommand;
+  }
+
+  up(ev: PointerEvent, moved: boolean): void {
+    clearTimeout(this.timer);
+    if (this.hd) {
+      const d = this.hd;
+      this.hd = null;
+      this.ov.clear('room-drag');
+      if (!moved) { this.drawHandles(); return this.click(ev); }
+      if (moved && JSON.stringify(shapeCommand(d.shape)) !== JSON.stringify(shapeCommand(d.room.shape))) {
+        if (this.commit([this.reshapeCmd(d)])) this.selectRoom(d.room.key);
+      }
+      this.drawHandles();
+      return;
+    }
+    const a = this.start, b = this.end;
+    this.reset();
+    if (!moved) return this.click(ev);
+    if (!a || !b) return;
+    const changes = this.commit([{ op: 'room.add', floor: this.floorId, rect: [a[0], a[1], b[0], b[1]], material: this.material }]);
+    if (changes) this.selectRoom(changes[0].id);
+  }
+
+  click(ev: PointerEvent): void {
+    const s = this.snap(ev);
+    if (!s) return;
+    if (this.mode === 'outline') {
+      if (this.pts.length >= 3 && dist(this.pts[0], s.p) < this.tol()) return this.close();
+      if (this.pts.length && dist(this.pts.at(-1)!, s.p) < 0.001) return;
+      this.pts.push(s.p);
+      this.showOutline(this.pts);
+      return;
+    }
+    const p = this.vp.floorPoint(ev);
+    if (!p) return;
+    const inRoom = this.rooms().find((r) => insideShape(r.shape, p));
+    if (inRoom) return this.selectRoom(inRoom.key);
+    this.lastEnc = null;
+    this.ov.clear('room-find');
+    const changes = this.commit([{ op: 'room.add', floor: this.floorId, from_click: [+p[0].toFixed(3), +p[1].toFixed(3)], material: this.material }]);
+    if (changes) this.selectRoom(changes[0].id);
+  }
+
+  private close(): void {
+    const pts = this.pts;
+    if (pts.length < 3) { this.ov.note('Choose at least three corners.', 'error', 4000); return; }
+    const changes = this.commit([{ op: 'room.add', floor: this.floorId, points: pts, material: this.material }]);
+    if (!changes) return;
+    this.reset();
+    this.selectRoom(changes[0].id);
+  }
+
+  dblclick(): void { if (this.mode === 'outline' && this.pts.length) this.close(); }
+
+  key(e: KeyboardEvent): boolean {
+    if (e.ctrlKey || e.metaKey || e.altKey) return false;
+    if (e.key === 'Backspace' && this.pts.length) {
+      this.pts.pop();
+      if (this.pts.length) this.showOutline(this.pts); else this.ov.clear('room-draft');
+      return true;
+    }
+    if ((e.key === 'Delete' || e.key === 'Backspace') && this.hoverHandle?.kind === 'vertex') {
+      const r = this.selectedRoom();
+      if (!r) return false;
+      const next = removeVertex(r.shape, this.hoverHandle.i);
+      if (typeof next === 'string') { this.ov.note(next, 'error', 4000); return true; }
+      if (this.commit([{ op: 'room.reshape', room: r.key, floor: this.floorId, ...shapeCommand(next) } as EditCommand])) this.selectRoom(r.key);
+      this.hoverHandle = null;
+      this.drawHandles();
+      return true;
+    }
+    if (e.key === 'Enter' && this.pts.length) { this.close(); return true; }
+    if (e.key === 'Escape' && (this.pts.length || this.start)) { this.reset(); return true; }
+    return false;
+  }
+}
+
+/** The centre-line outline of an enclosure, as room.add from_click stores it. */
+function centreOutline(e: Enclosure): P[] {
+  const pts: P[] = [];
+  for (const b of e.boundary ?? []) {
+    const p: P = [Math.round(b.centreFrom[0] * 1000) / 1000, Math.round(b.centreFrom[1] * 1000) / 1000];
+    if (!pts.length || dist(pts[pts.length - 1], p) > 0.001) pts.push(p);
+  }
+  if (pts.length > 1 && dist(pts[0], pts[pts.length - 1]) < 0.001) pts.pop();
+  return pts;
+}

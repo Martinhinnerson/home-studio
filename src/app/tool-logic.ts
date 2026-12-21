@@ -1,0 +1,228 @@
+// The tools' pure logic: numeric draft input (G07), segment checks (W02), opening offsets (W04) and
+// room handles (R05). No DOM, no house document: tested in test/tool-logic.test.ts.
+import { parseLength } from '../core/units.ts';
+
+export type P = [number, number];
+export type R = [number, number, number, number];
+
+const r3 = (v: number): number => Math.round(v * 1000) / 1000 + 0;
+const rp = (p: P): P => [r3(p[0]), r3(p[1])];
+const dist = (a: P, b: P): number => Math.hypot(b[0] - a[0], b[1] - a[1]);
+
+// ---- numeric draft input ---------------------------------------------------------------------
+
+export type Draft = { ok: true; p: P; length: number; angle: number } | { ok: false; message: string };
+
+const UNIT = /^(m|cm|mm)$/i;
+
+/** Split typed text into tokens, keeping a unit with its number ("150 cm") and an axis with its
+ *  value ("x=2", "x 2"). */
+function tokens(text: string): string[] {
+  const raw = text.replace(/[<@]/g, ' < ').replace(/=/g, ' ').replace(/°/g, ' ').trim().split(/\s+/).filter(Boolean);
+  const out: string[] = [];
+  for (const t of raw) {
+    if (UNIT.test(t) && out.length && /\d$/.test(out[out.length - 1])) out[out.length - 1] += ' ' + t;
+    else out.push(t);
+  }
+  return out;
+}
+
+/** What the wall tool's typed input means, from the chain's last point:
+ *  "3.5" (toward the pointer), "3.5 90" / "3.5<90" / "3.5@90" (degrees counter-clockwise from east),
+ *  "x 2", "y -1.5" or "x 2 y 1" (distances along the axes). Lengths take m, cm or mm. */
+export function parseDraft(text: string, from: P, toward: P | null): Draft {
+  const t = tokens(text);
+  if (!t.length) return { ok: false, message: 'type a length: 3.5, 3.5 < 90, x 2 or x 2 y 1' };
+  const done = (p: P): Draft => {
+    const q = rp(p);
+    return { ok: true, p: q, length: r3(dist(from, q)), angle: r3(((Math.atan2(q[1] - from[1], q[0] - from[0]) * 180) / Math.PI + 360) % 360) };
+  };
+  if (/^d?[xy]/i.test(t[0])) {
+    // axis distances: x 2, y -1, x 2 y 1 (also "x2")
+    const flat: string[] = [];
+    for (const s of t) { const m = /^(d?[xy])(.+)$/i.exec(s); if (m && !UNIT.test(m[2])) flat.push(m[1], m[2]); else flat.push(s); }
+    const d: Record<'x' | 'y', number | undefined> = { x: undefined, y: undefined };
+    for (let i = 0; i < flat.length; i += 2) {
+      const axis = flat[i].toLowerCase().replace(/^d/, '');
+      if (axis !== 'x' && axis !== 'y') return { ok: false, message: `"${flat[i]}": use x and y, as in x 2 y 1` };
+      if (d[axis] !== undefined) return { ok: false, message: `${axis} given twice` };
+      if (flat[i + 1] === undefined) return { ok: false, message: `${axis} needs a distance` };
+      const v = parseLength(flat[i + 1], { signed: true });
+      if (!v.ok) return { ok: false, message: `${axis}: ${v.message}` };
+      d[axis] = v.metres;
+    }
+    return done([from[0] + (d.x ?? 0), from[1] + (d.y ?? 0)]);
+  }
+  const parts = t.filter((s) => s !== '<');
+  if (parts.length > 2 || (t.includes('<') && parts.length !== 2)) return { ok: false, message: 'type a length and at most an angle: 3.5 < 90' };
+  const len = parseLength(parts[0]);
+  if (!len.ok) return { ok: false, message: len.message };
+  if (parts.length === 2) {
+    const deg = Number(parts[1].replace(',', '.'));
+    if (!Number.isFinite(deg) || !/^[+-]?\d*[.,]?\d+$/.test(parts[1])) return { ok: false, message: `"${parts[1]}" is not an angle in degrees` };
+    const a = (deg * Math.PI) / 180;
+    return done([from[0] + len.metres * Math.cos(a), from[1] + len.metres * Math.sin(a)]);
+  }
+  if (len.metres === 0) return done(from);      // refused later as zero length, whatever the direction
+  if (!toward || dist(from, toward) < 1e-6) return { ok: false, message: 'point the way with the pointer, or give an angle: 3.5 < 90' };
+  const L = dist(from, toward);
+  return done([from[0] + ((toward[0] - from[0]) / L) * len.metres, from[1] + ((toward[1] - from[1]) / L) * len.metres]);
+}
+
+/** Why a wall from a to b can't be drawn (before asking the command), or null. */
+export function segmentProblem(a: P, b: P, walls: readonly { from: P; to: P }[]): string | null {
+  if (dist(a, b) < 0.01) return 'zero length: a wall needs two different points';
+  const same = (p: P, q: P) => dist(p, q) < 0.001;
+  const k = walls.findIndex((w) => (same(w.from, a) && same(w.to, b)) || (same(w.from, b) && same(w.to, a)));
+  return k >= 0 ? `there is already a wall from [${rp(a)}] to [${rp(b)}]` : null;
+}
+
+// ---- opening offsets -------------------------------------------------------------------------
+
+export type OffsetAt = { from_start: number } | { from_end: number } | { centre: number };
+
+/** "1.2" or "s 1.2": the near edge 1.2 m from the wall's start; "e 0.8" or "0.8 e": from its end; "c 2.4" or "2.4 c": the centre. */
+export function parseOffset(text: string): { ok: true; at: OffsetAt } | { ok: false; message: string } {
+  const WORD = '(start|end|centre|center|mid|s|e|c)';
+  const pre = new RegExp(`^\\s*${WORD}\\s*[:=]?\\s+(.*)$`, 'i').exec(text) ?? new RegExp(`^\\s*${WORD}\\s*[:=]\\s*(.*)$`, 'i').exec(text);
+  const post = pre ? null : new RegExp(`^(.*?\\d\\s*(?:mm|cm|m)?)\\s+${WORD}\\s*$`, 'i').exec(text);
+  const which = (pre?.[1] ?? post?.[2] ?? 's').toLowerCase()[0];
+  const rest = (pre?.[2] ?? post?.[1] ?? text).trim();
+  if (!rest) return { ok: false, message: 'type an offset: 1.2 (from the start), 0.8 e (from the end) or 2.4 c (centre)' };
+  const v = parseLength(rest);
+  if (!v.ok) return { ok: false, message: v.message };
+  return { ok: true, at: which === 'e' ? { from_end: v.metres } : which === 'c' || which === 'm' ? { centre: v.metres } : { from_start: v.metres } };
+}
+
+/** The centre (metres from the wall's start) an offset means for an opening of this width. */
+export function centreOf(at: OffsetAt, width: number, length: number): number {
+  return 'centre' in at ? at.centre : 'from_start' in at ? at.from_start + width / 2 : length - at.from_end - width / 2;
+}
+
+// ---- room shapes and handles -----------------------------------------------------------------
+
+export type RoomShape = { rects: R[] } | { points: P[] };
+export type Handle =
+  | { kind: 'vertex'; i: number; rect?: number; at: P }
+  | { kind: 'edge'; i: number; rect?: number; at: P; a: P; b: P }
+  | { kind: 'mid'; i: number; at: P };
+
+/** A room's shape from the house file (rects or points), or null. */
+export function roomShape(room: any): RoomShape | null {
+  if (Array.isArray(room?.points) && room.points.length >= 3) return { points: room.points.map((p: any) => [+p[0], +p[1]] as P) };
+  if (Array.isArray(room?.rects) && room.rects.length) {
+    return { rects: room.rects.map((r: any) => [Math.min(+r[0], +r[2]), Math.min(+r[1], +r[3]), Math.max(+r[0], +r[2]), Math.max(+r[1], +r[3])] as R) };
+  }
+  return null;
+}
+
+const corners = (r: R): P[] => [[r[0], r[1]], [r[2], r[1]], [r[2], r[3]], [r[0], r[3]]];
+
+/** The outlines of a shape: one polygon per rect, or the points. */
+export function shapeRings(s: RoomShape): P[][] {
+  return 'rects' in s ? s.rects.map(corners) : [s.points];
+}
+
+/** Vertex and edge handles for every ring; mid points (insert a corner) only on a single ring. */
+export function shapeHandles(s: RoomShape): Handle[] {
+  const out: Handle[] = [];
+  const rings = shapeRings(s);
+  const multi = 'rects' in s;
+  rings.forEach((ring, k) => {
+    const rect = multi ? k : undefined;
+    ring.forEach((p, i) => out.push({ kind: 'vertex', i, rect, at: p }));
+    ring.forEach((p, i) => {
+      const q = ring[(i + 1) % ring.length];
+      out.push({ kind: 'edge', i, rect, at: [(p[0] + q[0]) / 2, (p[1] + q[1]) / 2], a: p, b: q });
+    });
+  });
+  if (rings.length === 1) {
+    const ring = rings[0];
+    ring.forEach((p, i) => { const q = ring[(i + 1) % ring.length]; out.push({ kind: 'mid', i, at: [(p[0] + q[0]) / 2, (p[1] + q[1]) / 2] }); });
+  }
+  return out;
+}
+
+function segDist(p: P, a: P, b: P): number {
+  const dx = b[0] - a[0], dy = b[1] - a[1], L = dx * dx + dy * dy || 1e-12;
+  const k = Math.max(0, Math.min(1, ((p[0] - a[0]) * dx + (p[1] - a[1]) * dy) / L));
+  return Math.hypot(p[0] - a[0] - k * dx, p[1] - a[1] - k * dy);
+}
+
+/** The handle under p: a vertex first, then a mid point, then an edge. */
+export function pickHandle(handles: readonly Handle[], p: P, tol: number): Handle | null {
+  let best: Handle | null = null, bd = Infinity;
+  for (const kind of ['vertex', 'mid'] as const) {
+    for (const h of handles) if (h.kind === kind) { const d = dist(h.at, p); if (d <= tol && d < bd) { best = h; bd = d; } }
+    if (best) return best;
+  }
+  for (const h of handles) if (h.kind === 'edge') { const d = segDist(p, h.a, h.b); if (d <= tol && d < bd) { best = h; bd = d; } }
+  return best;
+}
+
+const norm = (r: number[]): R => [r3(Math.min(r[0], r[2])), r3(Math.min(r[1], r[3])), r3(Math.max(r[0], r[2])), r3(Math.max(r[1], r[3]))];
+
+/** The shape after dragging handle h from `from` to `to` (both already snapped). */
+export function dragHandle(s: RoomShape, h: Handle, from: P, to: P): RoomShape {
+  const d: P = [to[0] - from[0], to[1] - from[1]];
+  if (h.kind === 'mid') {
+    const pts = 'rects' in s ? corners(s.rects[0]) : s.points;
+    return { points: [...pts.slice(0, h.i + 1), rp(to), ...pts.slice(h.i + 1)].map(rp) };
+  }
+  if ('rects' in s) {
+    const k = h.rect ?? 0;
+    const r = [...s.rects[k]];
+    // corner i: 0 (x0,y0) 1 (x1,y0) 2 (x1,y1) 3 (x0,y1); edge i: 0 y0, 1 x1, 2 y1, 3 x0
+    const xs = h.kind === 'vertex' ? [h.i === 0 || h.i === 3 ? 0 : 2] : h.i === 1 ? [2] : h.i === 3 ? [0] : [];
+    const ys = h.kind === 'vertex' ? [h.i < 2 ? 1 : 3] : h.i === 0 ? [1] : h.i === 2 ? [3] : [];
+    for (const j of xs) r[j] += d[0];
+    for (const j of ys) r[j] += d[1];
+    return { rects: s.rects.map((q, j) => (j === k ? norm(r) : q)) };
+  }
+  const pts = s.points.map((p) => [...p] as P);
+  if (h.kind === 'vertex') pts[h.i] = [pts[h.i][0] + d[0], pts[h.i][1] + d[1]];
+  else {
+    const a = pts[h.i], b = pts[(h.i + 1) % pts.length];
+    const L = dist(a, b) || 1;
+    const n: P = [-(b[1] - a[1]) / L, (b[0] - a[0]) / L];
+    const k = d[0] * n[0] + d[1] * n[1];
+    for (const j of [h.i, (h.i + 1) % pts.length]) pts[j] = [pts[j][0] + n[0] * k, pts[j][1] + n[1] * k];
+  }
+  return { points: pts.map(rp) };
+}
+
+/** Remove corner i (a single rect becomes points); a string says why not. */
+export function removeVertex(s: RoomShape, i: number): RoomShape | string {
+  if ('rects' in s && s.rects.length > 1) return 'a room of several rectangles keeps its corners; drag an edge instead';
+  const pts = 'rects' in s ? corners(s.rects[0]) : s.points;
+  if (pts.length <= 3) return 'a room needs at least three corners';
+  return { points: pts.filter((_, j) => j !== i).map(rp) };
+}
+
+export function polygonArea(pts: readonly P[]): number {
+  let t = 0;
+  pts.forEach((p, i) => { const q = pts[(i + 1) % pts.length]; t += p[0] * q[1] - q[0] * p[1]; });
+  return Math.abs(t) / 2;
+}
+
+/** Area as the command counts it: the rects added up, or the outline's. */
+export function shapeArea(s: RoomShape): number {
+  return 'rects' in s ? s.rects.reduce((a, r) => a + (r[2] - r[0]) * (r[3] - r[1]), 0) : polygonArea(s.points);
+}
+
+/** The shape fields for room.add / room.reshape. */
+export function shapeCommand(s: RoomShape): { rects: R[] } | { points: P[] } {
+  return 'rects' in s ? { rects: s.rects.map((r) => norm(r)) } : { points: s.points.map(rp) };
+}
+
+/** Is p inside the shape (any of its rings)? */
+export function insideShape(s: RoomShape, p: P): boolean {
+  return shapeRings(s).some((pts) => {
+    let inside = false;
+    for (let i = 0, j = pts.length - 1; i < pts.length; j = i++) {
+      const [xi, yi] = pts[i], [xj, yj] = pts[j];
+      if ((yi > p[1]) !== (yj > p[1]) && p[0] < ((xj - xi) * (p[1] - yi)) / (yj - yi) + xi) inside = !inside;
+    }
+    return inside;
+  });
+}

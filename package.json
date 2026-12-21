@@ -18,6 +18,7 @@
     "studio": "HOME_STUDIO_HMR=0 PORT=${PORT:-5180} bun src/app/server.ts",
     "test": "bun test",
     "test:browser": "bun test/browser/editor.ts",
+    "test:tools": "bun test/browser/tools.ts",
     "test:static": "bun test/browser/static.ts",
     "typecheck": "bun --bun tsc --noEmit"
   },
