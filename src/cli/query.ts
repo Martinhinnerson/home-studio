@@ -1,0 +1,333 @@
+// Focused spatial queries (A09): what is in a room, what is near a point or an item, what clears what, what is wrong.
+// Compact text by default, `--json` for machines. The geometry is src/geom/clearance.ts.
+import { readFile } from 'node:fs/promises';
+import { createHash } from 'node:crypto';
+import { dirname } from 'node:path';
+import { loadHouse, HouseError } from '../core/index.ts';
+import type { Floor, House, Item, P2 } from '../core/spec.ts';
+import { CATALOGUE } from '../app/catalogue.ts';
+import { roomGeometry, type RoomGeometry } from '../geom/room-geometry.ts';
+import { analyzeWalls } from '../geom/wall-graph.ts';
+import { pointAt, wallFrame } from '../geom/openings.ts';
+import {
+  bodyClearance, doorHits, findPairs, floorScene, gap, outdoorScene, polySegDistance, rotatedRect, wallDistances, wallIntrusions,
+  type Body, type FloorScene, type PairResult,
+} from '../geom/clearance.ts';
+
+export const queryHelp = `home-studio query <house.yaml> <command> [args] [--json]
+  contents <room key|floor/key>   items, devices, lamps and openings in a room
+  near <id|uid|x,y> [--floor ID] [--radius m] [--limit n]
+                                  nearest walls and items (default radius 2 m, 5 of each)
+  clearance <id|uid> [--radius m] wall distances, overlaps, neighbours and doors for one item
+  violations [--floor ID] [--limit n]
+                                  overlaps, blocked doors, items outside rooms, items in walls, wall diagnostics
+Metres and degrees. --floor site is the garden. A key or id that matches on several floors, and an item on
+the boundary of two rooms, return every match. A trailing ~ or "approx" lists what was only nominal
+(size-nominal, depth-assumed, height-nominal, model-bounds, ...).
+Contact (within 5 mm) is not a collision; a thing standing on or in another is "stacked".
+JSON: {version,revision,units,result} or {version,error:{code,message}}.
+Exit codes: 0 ok, 1 read failure, 2 invalid input, 4 nothing matches.`;
+
+class QueryError extends Error {
+  constructor(message: string, readonly status = 2) { super(message); }
+}
+
+const flags = ['floor', 'radius', 'limit', 'json'];
+const COMMANDS = ['contents', 'near', 'clearance', 'violations'];
+const r3 = (v: number) => Math.round(v * 1e3) / 1e3;
+const f2 = (v: number) => String(+v.toFixed(2));
+const pt = (p: number[]) => f2(p[0]) + ',' + f2(p[1]);
+
+function parse(args: string[]) {
+  const pos: string[] = [], opts: Record<string, string> = Object.create(null);
+  for (let i = 0; i < args.length; i++) {
+    const arg = args[i];
+    if (!arg.startsWith('--')) { pos.push(arg); continue; }
+    const key = arg.slice(2);
+    if (!flags.includes(key) || key in opts) throw new QueryError('unknown or duplicate flag ' + arg);
+    if (key === 'json') { opts.json = '1'; continue; }
+    const value = args[++i];
+    if (value === undefined || value.startsWith('--')) throw new QueryError('missing value for ' + arg);
+    opts[key] = value;
+  }
+  const [file, command, target, ...extra] = pos;
+  if (!file) throw new QueryError('expected a house file. See query --help');
+  if (!command || !COMMANDS.includes(command)) throw new QueryError('expected one of: ' + COMMANDS.join(', '));
+  if (extra.length) throw new QueryError('too many arguments');
+  const needsTarget = command !== 'violations';
+  if (needsTarget && !target) throw new QueryError(`${command} needs ${command === 'contents' ? 'a room key' : command === 'near' ? 'an id, uid or x,y' : 'an item id or uid'}`);
+  if (!needsTarget && target) throw new QueryError('violations takes no target');
+  const radius = opts.radius === undefined ? undefined : Number(opts.radius);
+  if (radius !== undefined && !(radius >= 0 && Number.isFinite(radius))) throw new QueryError('radius must be a number of metres >= 0');
+  const limit = Number(opts.limit ?? (command === 'violations' ? 25 : 5));
+  if (!Number.isInteger(limit) || limit < 1 || limit > 500) throw new QueryError('limit must be 1..500');
+  if (command === 'contents' && (opts.radius || opts.limit)) throw new QueryError('contents takes only --floor');
+  return { file, command, target, floor: opts.floor, radius, limit, json: 'json' in opts };
+}
+
+// ---- the house as scenes ---------------------------------------------------------------------------------
+
+interface Ctx {
+  house: House;
+  raw: any;
+  nominal: (type: string) => number[] | undefined;
+  scenes: Map<string, FloorScene>;
+  floors: Map<string, Floor | null>;
+  rooms: Map<string, { key: string; name: string; geom: RoomGeometry | null; area: number | null; bounds: number[] | null }[]>;
+  items: Map<string, { item: Item; kind: 'furniture' | 'device' | 'lamp' | 'outdoor'; floor: string }[]>;
+}
+
+function context(house: House, raw: any): Ctx {
+  const nominal = (type: string) => CATALOGUE.find(c => c.type === type)?.size;
+  const ctx: Ctx = { house, raw, nominal, scenes: new Map(), floors: new Map(), rooms: new Map(), items: new Map() };
+  for (const f of house.floors) {
+    ctx.floors.set(f.id, f);
+    ctx.scenes.set(f.id, floorScene(f, { nominal }));
+    ctx.items.set(f.id, [...f.furniture.map(item => ({ item, kind: 'furniture' as const, floor: f.id })),
+      ...f.devices.map(item => ({ item, kind: 'device' as const, floor: f.id })), ...f.lamps.map(item => ({ item, kind: 'lamp' as const, floor: f.id }))]);
+    ctx.rooms.set(f.id, f.rooms.map(r => {
+      let geom: RoomGeometry | null = null;
+      try { geom = roomGeometry(r); } catch { /* an invalid outline: no membership */ }
+      return { key: r.key, name: r.name, geom, area: geom ? r3(geom.area) : null, bounds: geom ? geom.bounds.map(r3) : null };
+    }));
+  }
+  ctx.floors.set('site', null);
+  ctx.scenes.set('site', outdoorScene(house.site.outdoor, { nominal }));
+  ctx.items.set('site', house.site.outdoor.map(item => ({ item, kind: 'outdoor' as const, floor: 'site' })));
+  ctx.rooms.set('site', []);
+  return ctx;
+}
+
+/** The floors to search: with no --floor, the house's floors, plus the garden when `all`. */
+function floorIds(ctx: Ctx, floor?: string, all = true): string[] {
+  if (!floor) return [...ctx.scenes.keys()].filter(f => f !== 'site' || all);
+  if (!ctx.scenes.has(floor)) throw new QueryError(`unknown floor ${floor}. Floors: ${[...ctx.scenes.keys()].join(', ')}`);
+  return [floor];
+}
+
+const idOf = (it: Item) => (it as { id?: string }).id || it.uid;
+const centre = (it: Item): P2 | null =>
+  Array.isArray(it.at) ? [it.at[0], it.at[1]] : Array.isArray(it.rect) ? [(it.rect[0] + it.rect[2]) / 2, (it.rect[1] + it.rect[3]) / 2] : null;
+const roomsAt = (ctx: Ctx, floor: string, p: P2) => ctx.rooms.get(floor)!.filter(r => r.geom?.contains(p));
+const flagsOf = (flags: string[]) => (flags.length ? flags : undefined);
+
+function findItems(ctx: Ctx, target: string, floor?: string) {
+  const out = [];
+  for (const id of floorIds(ctx, floor)) for (const e of ctx.items.get(id)!) if (idOf(e.item) === target || e.item.uid === target) out.push(e);
+  return out;
+}
+
+// ---- contents ----------------------------------------------------------------------------------------------------
+
+function contents(ctx: Ctx, target: string, floor?: string) {
+  let want = target;
+  if (target.includes('/')) { const [f, k] = target.split('/'); floor = floor ?? f; want = k; }
+  const matches = [];
+  for (const fid of floorIds(ctx, floor)) {
+    const f = ctx.floors.get(fid);
+    const room = ctx.rooms.get(fid)!.find(r => r.key === want);
+    if (!f || !room || !room.geom) continue;
+    const items = [];
+    for (const e of ctx.items.get(fid)!) {
+      const c = centre(e.item);
+      if (!c || !room.geom.contains(c)) continue;
+      const also = roomsAt(ctx, fid, c).filter(r => r.key !== room.key).map(r => r.key);
+      const body = ctx.scenes.get(fid)!.bodies.find(b => b.uid === e.item.uid);
+      items.push({ id: idOf(e.item), kind: e.kind, type: e.item.type, at: c.map(r3), rot: e.item.rot || undefined, size: body ? body.size.map(r3) : undefined,
+        z: e.item.z || undefined, boundary: also.length ? also : undefined, approx: flagsOf(body?.flags ?? []) });
+    }
+    const openings: any[] = [];
+    f.walls.forEach((w, wi) => {
+      const frame = wallFrame(w, wi);
+      rawOpenings(ctx, fid, wi).forEach((o, k) => {
+        const mid = pointAt(frame, o.offset + o.width / 2);
+        const n: P2 = [-frame.seg.dir[1], frame.seg.dir[0]], reach = frame.seg.thickness / 2 + 0.05;
+        const probes: P2[] = [mid, [mid[0] + n[0] * reach, mid[1] + n[1] * reach], [mid[0] - n[0] * reach, mid[1] - n[1] * reach]];
+        if (!probes.some(p => room.geom!.contains(p))) return;
+        const also = ctx.rooms.get(fid)!.filter(r => r.key !== room.key && probes.some(p => r.geom?.contains(p))).map(r => r.key);
+        openings.push({ id: `${w.src}.openings[${k}]`, type: o.type, offset: r3(o.offset), width: r3(o.width), also: also.length ? also : undefined });
+      });
+    });
+    matches.push({ floor: fid, room: room.key, name: room.name, area: room.area, bounds: room.bounds, items, openings });
+  }
+  if (!matches.length) throw new QueryError(`no room ${target}. Rooms: ${[...ctx.rooms].flatMap(([f, rs]) => rs.map(r => f + '/' + r.key)).join(', ')}`, 4);
+  return { matches };
+}
+
+function rawOpenings(ctx: Ctx, floor: string, wall: number): { type: string; offset: number; width: number }[] {
+  const list = ctx.raw?.floors?.find((f: any) => f.id === floor)?.walls?.[wall]?.openings ?? [];
+  return list.map((o: any) => ({ type: o.type ?? 'window', offset: +o.offset, width: +(o.width ?? 0) })).filter((o: any) => Number.isFinite(o.offset) && Number.isFinite(o.width));
+}
+
+// ---- near ----------------------------------------------------------------------------------------------------------
+
+const POINT = /^-?\d+(\.\d+)?,-?\d+(\.\d+)?$/;
+
+function near(ctx: Ctx, target: string, floor: string | undefined, radius: number, limit: number) {
+  const matches = [];
+  const subjects: { floor: string; id?: string; at: P2; body?: Body }[] = [];
+  if (POINT.test(target)) {
+    const at = target.split(',').map(Number) as P2;
+    for (const fid of floorIds(ctx, floor)) subjects.push({ floor: fid, at });
+  } else {
+    for (const e of findItems(ctx, target, floor)) {
+      const body = ctx.scenes.get(e.floor)!.bodies.find(b => b.uid === e.item.uid);
+      const c = centre(e.item);
+      if (!c) continue;
+      subjects.push({ floor: e.floor, id: idOf(e.item), at: c, body });
+    }
+    if (!subjects.length) throw new QueryError(`no item ${target}`, 4);
+  }
+  for (const s of subjects) {
+    const scene = ctx.scenes.get(s.floor)!;
+    const shape = s.body?.shape ?? rotatedRect(s.at, 1e-4, 1e-4, 0);
+    const walls = wallDistances(shape, scene.pieces, radius);
+    const items = scene.bodies.filter(b => b !== s.body).map(b => ({ b, d: s.body ? gap(s.body, b) : polySegDistance(b.shape, s.at, s.at) }))
+      .filter(x => x.d <= radius).sort((a, b) => a.d - b.d || (a.b.id < b.b.id ? -1 : 1));
+    if (!s.id && !walls.length && !items.length && floor === undefined && scene.bodies.length + scene.pieces.length === 0) continue;
+    matches.push({
+      floor: s.floor, from: s.id ? { id: s.id, at: s.at.map(r3), approx: flagsOf(s.body?.flags ?? []) } : { at: s.at.map(r3) },
+      rooms: roomsAt(ctx, s.floor, s.at).map(r => r.key),
+      walls: walls.slice(0, limit).map(w => ({ wall: w.wall.id, face: w.side, facing: w.facing, distance: r3(w.distance) })),
+      items: items.slice(0, limit).map(x => ({ id: x.b.id, kind: x.b.kind, type: x.b.type, distance: r3(x.d), approx: flagsOf(x.b.flags) })),
+      more: { walls: Math.max(0, walls.length - limit), items: Math.max(0, items.length - limit) },
+      radius,
+    });
+  }
+  return { matches };
+}
+
+// ---- clearance -----------------------------------------------------------------------------------------------------
+
+const pairJson = (p: PairResult) => ({ with: p.b, kind: p.kind, depth: r3(p.depth), area: r3(p.area), vertical: r3(p.vertical), above: p.above, assumed: p.assumed || undefined,
+  approx: flagsOf(p.approx) });
+
+function clearance(ctx: Ctx, target: string, floor: string | undefined, radius: number) {
+  const matches = [];
+  const found = findItems(ctx, target, floor);
+  if (!found.length) throw new QueryError(`no item ${target}`, 4);
+  for (const e of found) {
+    const scene = ctx.scenes.get(e.floor)!;
+    const body = scene.bodies.find(b => b.uid === e.item.uid);
+    if (!body) { matches.push({ floor: e.floor, id: idOf(e.item), unmeasured: `${e.item.type} has no measurable body (no position, or it hangs from the ceiling)` }); continue; }
+    const c = bodyClearance(scene, body, radius);
+    matches.push({
+      floor: e.floor, id: body.id, kind: body.kind, type: body.type, at: body.at.map(r3), rot: body.rot, size: body.size.map(r3), z: [r3(body.z0), r3(body.z1)],
+      rooms: roomsAt(ctx, e.floor, body.at).map(r => r.key), approx: flagsOf(body.flags),
+      walls: c.walls.map(w => ({ wall: w.wall.id, face: w.side, facing: w.facing, distance: r3(w.distance) })),
+      inWalls: c.inWalls.map(w => ({ wall: w.wall.id, depth: r3(w.depth) })),
+      overlaps: c.pairs.filter(p => p.kind !== 'contact').map(pairJson), contacts: c.pairs.filter(p => p.kind === 'contact').map(p => p.b),
+      neighbours: c.neighbours.slice(0, 5).map(n => ({ id: n.id, gap: r3(n.gap) })),
+      doors: c.doors.map(d => ({ door: d.door, name: d.name, zone: d.zone, depth: r3(d.depth) })),
+      radius,
+    });
+  }
+  return { matches };
+}
+
+// ---- violations ----------------------------------------------------------------------------------------------------
+
+function violations(ctx: Ctx, floor: string | undefined, limit: number) {
+  const matches = [];
+  for (const fid of floorIds(ctx, floor, false)) {
+    const scene = ctx.scenes.get(fid)!, f = ctx.floors.get(fid);
+    const pairs = findPairs(scene);
+    const overlaps = pairs.filter(p => p.kind === 'collision').map(p => ({ a: p.a, b: p.b, depth: r3(p.depth), area: r3(p.area), vertical: r3(p.vertical), approx: flagsOf(p.approx) }));
+    const doors = scene.doors.map(z => {
+      const by = scene.bodies.flatMap(b => doorHits(b, [z]).filter(h => h.door === z.id).map(h => ({ id: b.id, zone: h.zone, depth: r3(h.depth), approx: flagsOf(b.flags) })));
+      return { door: z.id, name: z.name, by };
+    }).filter(d => d.by.length);
+    const inWalls = scene.bodies.flatMap(b => wallIntrusions(b.shape, scene.pieces).map(w => ({ id: b.id, wall: w.wall.id, depth: r3(w.depth), approx: flagsOf(b.flags) })));
+    const rooms = ctx.rooms.get(fid)!;
+    const outside = !rooms.length ? [] : ctx.items.get(fid)!.flatMap(({ item, kind }) => {
+      if (kind === 'lamp') return [];
+      const c = centre(item);
+      if (!c || rooms.some(r => r.geom?.contains(c))) return [];
+      return [{ id: idOf(item), kind, at: c.map(r3) }];
+    });
+    const diag = f ? analyzeWalls(f.walls).diagnostics : [];
+    const walls = diag.filter(d => d.severity !== 'info').map(d => ({ code: d.code, severity: d.severity, walls: d.walls.map(w => w.id), at: d.at?.map(r3), message: d.message }));
+    matches.push({
+      floor: fid, counts: { overlaps: overlaps.length, doors: doors.length, outside: outside.length, inWalls: inWalls.length, walls: walls.length,
+        stacked: pairs.filter(p => p.kind === 'stacked').length, tucked: pairs.filter(p => p.kind === 'tucked').length, contacts: pairs.filter(p => p.kind === 'contact').length, info: diag.length - walls.length },
+      unmeasured: scene.unmeasured.length ? scene.unmeasured : undefined,
+      overlaps: overlaps.slice(0, limit), doors: doors.slice(0, limit), outside: outside.slice(0, limit), inWalls: inWalls.slice(0, limit), walls: walls.slice(0, limit),
+      truncated: [overlaps, doors, outside, inWalls, walls].some(l => l.length > limit) || undefined,
+    });
+  }
+  return { matches };
+}
+
+// ---- text --------------------------------------------------------------------------------------------------------
+
+const tilde = (a: string[] | undefined) => (a?.length ? ' ~' + a.join(',') : '');
+
+function text(command: string, r: any): string {
+  const out: string[] = [];
+  for (const m of r.matches) {
+    if (command === 'contents') {
+      out.push(`${m.floor}/${m.room} "${m.name}" ${m.area ?? '?'} m² [${m.bounds?.map(f2).join(',')}]`);
+      for (const i of m.items) out.push(`  ${i.id} ${i.kind} ${i.type} @${pt(i.at)}${i.rot ? ' rot' + i.rot : ''}${i.size ? ' ' + f2(i.size[0]) + 'x' + f2(i.size[1]) + 'x' + f2(i.size[2]) : ''}${i.z ? ' z' + f2(i.z) : ''}${i.boundary ? ' also ' + i.boundary.join(',') : ''}${tilde(i.approx)}`);
+      for (const o of m.openings) out.push(`  ${o.id} ${o.type} off ${f2(o.offset)} w ${f2(o.width)}${o.also ? ' also ' + o.also.join(',') : ''}`);
+      if (!m.items.length && !m.openings.length) out.push('  (empty)');
+    } else if (command === 'near') {
+      out.push(`${m.floor} ${m.from.id ? m.from.id + ' ' : ''}@${pt(m.from.at)}${m.rooms.length ? ' in ' + m.rooms.join(',') : ''} r=${f2(m.radius)} m${tilde(m.from.approx)}`);
+      for (const w of m.walls) out.push(`  wall ${w.wall} ${w.face}${w.facing ? ' ' + w.facing : ''} ${f2(w.distance)} m`);
+      for (const i of m.items) out.push(`  item ${i.id} ${i.type} ${f2(i.distance)} m${tilde(i.approx)}`);
+      if (m.more.walls || m.more.items) out.push(`  +${m.more.walls} walls, +${m.more.items} items beyond --limit`);
+      if (!m.walls.length && !m.items.length) out.push('  nothing in range');
+    } else if (command === 'clearance') {
+      if (m.unmeasured) { out.push(`${m.floor} ${m.id}: ${m.unmeasured}`); continue; }
+      out.push(`${m.floor} ${m.id} ${m.type} @${pt(m.at)} rot${m.rot} ${f2(m.size[0])}x${f2(m.size[1])}x${f2(m.size[2])} z${f2(m.z[0])}..${f2(m.z[1])}${m.rooms.length ? ' in ' + m.rooms.join(',') : ''}${tilde(m.approx)}`);
+      for (const w of m.walls) out.push(`  wall ${w.wall} ${w.face}${w.facing ? ' ' + w.facing : ''} ${f2(w.distance)} m`);
+      for (const w of m.inWalls) out.push(`  IN WALL ${w.wall} ${f2(w.depth)} m deep`);
+      for (const o of m.overlaps) out.push(`  ${o.kind.toUpperCase()} ${o.with}${o.above ? ' (above: ' + o.above + (o.assumed ? ', assumed' : '') + ')' : ''} depth ${f2(o.depth)} m area ${f2(o.area)} m² vert ${f2(o.vertical)} m${tilde(o.approx)}`);
+      if (m.contacts.length) out.push(`  touching ${m.contacts.join(',')}`);
+      for (const n of m.neighbours) out.push(`  gap ${n.id} ${f2(n.gap)} m`);
+      for (const d of m.doors) out.push(`  BLOCKS ${d.zone} of ${d.name} (${d.door}) ${f2(d.depth)} m`);
+      if (!m.walls.length && !m.neighbours.length) out.push('  nothing within ' + f2(m.radius) + ' m');
+    } else {
+      const c = m.counts;
+      out.push(`${m.floor}: ${c.overlaps} overlap, ${c.doors} blocked door, ${c.outside} outside rooms, ${c.inWalls} in wall, ${c.walls} wall issue` +
+        ` (${c.stacked} stacked, ${c.tucked} tucked, ${c.contacts} touching, ${c.info} info not shown)${m.truncated ? ' [truncated by --limit]' : ''}`);
+      for (const o of m.overlaps) out.push(`  overlap ${o.a} x ${o.b} depth ${f2(o.depth)} m area ${f2(o.area)} m² vert ${f2(o.vertical)} m${tilde(o.approx)}`);
+      for (const d of m.doors) out.push(`  door ${d.name} (${d.door}): ` + d.by.map((b: any) => `${b.id} in ${b.zone} ${f2(b.depth)} m${tilde(b.approx)}`).join('; '));
+      for (const o of m.outside) out.push(`  outside ${o.id} ${o.kind} @${pt(o.at)}`);
+      for (const w of m.inWalls) out.push(`  in-wall ${w.id} ${w.wall} ${f2(w.depth)} m${tilde(w.approx)}`);
+      for (const w of m.walls) out.push(`  wall ${w.severity} ${w.code} ${w.walls.join(',')}${w.at ? ' @' + pt(w.at) : ''}: ${w.message}`);
+      if (m.unmeasured) out.push(`  not measured: ${m.unmeasured.join(',')}`);
+    }
+  }
+  return out.join('\n');
+}
+
+// ---- entry ---------------------------------------------------------------------------------------------------------
+
+export async function query(args: string[]) {
+  const p = parse(args);
+  const bytes = await readFile(p.file).catch(e => { throw new QueryError(`cannot read ${p.file}: ${e.message}`, 1); });
+  const revision = createHash('sha256').update(bytes).digest('base64url');
+  const loaded = loadHouse(bytes.toString('utf8'), { dir: dirname(p.file), lenient: true });
+  const ctx = context(loaded.house, loaded.document.raw());
+  const radius = p.radius ?? (p.command === 'clearance' ? 1.5 : 2);
+  const result = p.command === 'contents' ? contents(ctx, p.target!, p.floor)
+    : p.command === 'near' ? near(ctx, p.target!, p.floor, radius, p.limit)
+    : p.command === 'clearance' ? clearance(ctx, p.target!, p.floor, radius)
+    : violations(ctx, p.floor, p.limit);
+  return { json: p.json, command: p.command, envelope: { version: 1, revision, units: 'm', result }, text: text(p.command, result) };
+}
+
+export async function runQuery(args: string[]) {
+  if (args.includes('--help') && args.length === 1) return console.log(queryHelp);
+  const wantJson = args.includes('--json');
+  try {
+    const r = await query(args);
+    console.log(r.json ? JSON.stringify(r.envelope) : r.text);
+  } catch (e) {
+    const status = e instanceof QueryError ? e.status : e instanceof HouseError ? 2 : 1;
+    const code = status === 4 ? 'not_found' : status === 2 ? 'invalid_input' : 'read_failed';
+    const message = String(e instanceof Error ? e.message : e).slice(0, 400);
+    if (wantJson) console.log(JSON.stringify({ version: 1, error: { code, message } })); else console.error(message);
+    process.exitCode = status;
+  }
+}

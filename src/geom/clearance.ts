@@ -1,0 +1,450 @@
+// Clearance queries (F08). Pure: reads a normalized floor, never changes it. Metres, plan coordinates
+// (x east, y north), heights relative to the floor's level.
+//
+// What it answers, for rotated item footprints with vertical intervals:
+//  - the distance from an item to each nearby wall face (openings that are open all the way, doors and
+//    gaps, are not wall),
+//  - the overlaps between items: a collision, a stack (one stands on or in the other, told by the vertical
+//    intervals) or mere contact (touching within TOL, never a collision),
+//  - items standing in a door's swing or in the passage through it,
+//  - items inside a wall.
+// Every result carries the flags of what was approximated (a nominal size, an assumed depth, a model
+// whose bounds are only the catalogue's).
+import type { Door, Floor, Item, P2, Wall } from '../core/spec.ts';
+import { openingSpan, wallFrame } from './openings.ts';
+import { wallId, wallSegment, type WallRef } from './wall-graph.ts';
+
+/** Contact tolerance, metres: touching or penetrating by no more than this is contact, not a collision. */
+export const TOL = 0.005;
+/** A footprint this flat (a rug) covers the floor and collides with nothing. */
+export const COVERING_HEIGHT = 0.03;
+/** Types that lie on the ground whatever their height: they cover it and collide with nothing. */
+const FLAT_TYPES = new Set(['rug', 'carpet', 'paving', 'flowerbed', 'water', 'lawn', 'gravel', 'path', 'pond']);
+/** Seats may be pushed under these. */
+const SEATS = new Set(['chair', 'stool', 'armchair']);
+const SURFACES = new Set(['table', 'round_table', 'desk', 'island']);
+
+export type Poly = P2[];                       // convex, counter-clockwise
+
+// ---- convex polygons -------------------------------------------------------------------------
+
+/** A w x d box turned `rotDeg` counter-clockwise about its centre (width east-west at rot 0). */
+export function rotatedRect(at: P2, w: number, d: number, rotDeg: number): Poly {
+  const a = rotDeg * Math.PI / 180, c = Math.cos(a), s = Math.sin(a);
+  return ([[-w, -d], [w, -d], [w, d], [-w, d]] as P2[]).map(([x, y]) => [at[0] + (x * c - y * s) / 2, at[1] + (x * s + y * c) / 2] as P2);
+}
+
+/** A circle as a 32-gon (inscribed, so the radius is at most 0.5 % short). */
+export function circlePoly(at: P2, r: number, n = 32): Poly {
+  return Array.from({ length: n }, (_, i) => [at[0] + r * Math.cos(2 * Math.PI * i / n), at[1] + r * Math.sin(2 * Math.PI * i / n)] as P2);
+}
+
+function normals(p: Poly): P2[] {
+  return p.map((a, i) => {
+    const b = p[(i + 1) % p.length], dx = b[0] - a[0], dy = b[1] - a[1], l = Math.hypot(dx, dy) || 1;
+    return [dy / l, -dx / l] as P2;
+  });
+}
+function project(p: Poly, n: P2): [number, number] {
+  let lo = Infinity, hi = -Infinity;
+  for (const q of p) { const v = q[0] * n[0] + q[1] * n[1]; if (v < lo) lo = v; if (v > hi) hi = v; }
+  return [lo, hi];
+}
+
+/** How deep two convex polygons overlap (the shortest push that separates them); null when they only touch or are apart. */
+export function penetration(a: Poly, b: Poly): number | null {
+  let depth = Infinity;
+  for (const n of [...normals(a), ...normals(b)]) {
+    const [a0, a1] = project(a, n), [b0, b1] = project(b, n);
+    const o = Math.min(a1, b1) - Math.max(a0, b0);
+    if (o <= 0) return null;
+    if (o < depth) depth = o;
+  }
+  return depth;
+}
+
+/** The area two convex polygons share (Sutherland-Hodgman). */
+export function overlapArea(a: Poly, b: Poly): number {
+  let out = a;
+  for (let i = 0; i < b.length && out.length; i++) {
+    const p = b[i], q = b[(i + 1) % b.length];
+    const side = (v: P2) => (q[0] - p[0]) * (v[1] - p[1]) - (q[1] - p[1]) * (v[0] - p[0]);
+    const next: P2[] = [];
+    out.forEach((v, k) => {
+      const w = out[(k + 1) % out.length], sv = side(v), sw = side(w);
+      if (sv >= 0) next.push(v);
+      if ((sv >= 0) !== (sw >= 0)) { const t = sv / (sv - sw); next.push([v[0] + (w[0] - v[0]) * t, v[1] + (w[1] - v[1]) * t]); }
+    });
+    out = next;
+  }
+  let s = 0;
+  out.forEach((v, k) => { const w = out[(k + 1) % out.length]; s += v[0] * w[1] - w[0] * v[1]; });
+  return Math.abs(s) / 2;
+}
+
+function pointSeg(p: P2, a: P2, b: P2): number {
+  const dx = b[0] - a[0], dy = b[1] - a[1], l2 = dx * dx + dy * dy;
+  const t = l2 ? Math.max(0, Math.min(1, ((p[0] - a[0]) * dx + (p[1] - a[1]) * dy) / l2)) : 0;
+  return Math.hypot(p[0] - a[0] - dx * t, p[1] - a[1] - dy * t);
+}
+function segCross(a: P2, b: P2, c: P2, d: P2): boolean {
+  const o = (p: P2, q: P2, r: P2) => (q[0] - p[0]) * (r[1] - p[1]) - (q[1] - p[1]) * (r[0] - p[0]);
+  return o(a, b, c) * o(a, b, d) < 0 && o(c, d, a) * o(c, d, b) < 0;
+}
+function inside(p: Poly, v: P2, slack = 0): boolean {
+  return p.every((a, i) => { const b = p[(i + 1) % p.length]; return (b[0] - a[0]) * (v[1] - a[1]) - (b[1] - a[1]) * (v[0] - a[0]) >= -slack; });
+}
+
+/** Shortest distance between two convex polygons; 0 when they touch or overlap. */
+export function polyDistance(a: Poly, b: Poly): number {
+  if (penetration(a, b) != null) return 0;
+  let best = Infinity;
+  for (const [x, y] of [[a, b], [b, a]] as [Poly, Poly][])
+    for (const v of x) y.forEach((p, i) => { best = Math.min(best, pointSeg(v, p, y[(i + 1) % y.length])); });
+  return best;
+}
+
+/** Shortest distance from a convex polygon to a segment; 0 when they meet. */
+export function polySegDistance(poly: Poly, p: P2, q: P2): number {
+  if (inside(poly, p) || inside(poly, q)) return 0;
+  let best = Infinity;
+  poly.forEach((v, i) => {
+    const w = poly[(i + 1) % poly.length];
+    if (segCross(p, q, v, w)) best = 0;
+    best = Math.min(best, pointSeg(v, p, q), pointSeg(p, v, w), pointSeg(q, v, w));
+  });
+  return best;
+}
+
+// ---- bodies: items with a footprint and a vertical interval -----------------------------------
+
+export type BodyKind = 'furniture' | 'device' | 'lamp' | 'outdoor';
+export type ApproxFlag =
+  | 'size-nominal'      // no size: the catalogue's nominal size
+  | 'size-default'      // no size and no catalogue entry: 0.5 m
+  | 'depth-assumed'     // only a width given; the depth is the catalogue's or 0.5 m
+  | 'height-nominal'    // no height: the catalogue's, or 0.5 m
+  | 'model-bounds'      // a model of its own with no size: its real bounds are unknown
+  | 'rect-no-rotation'  // a rect has no turn, `rot` is ignored
+  | 'lamp-nominal';     // a lamp's body is a guess from its kind
+
+export interface Body {
+  id: string;           // the item's own id, else its uid
+  uid: string;
+  src: string;
+  kind: BodyKind;
+  type: string;
+  floor: string;
+  at: P2;
+  rot: number;
+  size: [number, number, number];
+  shape: Poly;
+  /** vertical interval above the floor's level */
+  z0: number;
+  z1: number;
+  /** a flat covering (a rug): never collides */
+  covering: boolean;
+  flags: ApproxFlag[];
+}
+
+export interface BodyOptions {
+  /** Nominal [w, d, h] by type (the catalogue). */
+  nominal?: (type: string) => number[] | undefined;
+}
+
+// Lamps that hang or sit in the ceiling take no room; the others stand on the floor or a surface.
+const LAMP_BODY: Record<string, [number, number]> = { floor: [0.35, 1.6], table: [0.25, 0.4], mushroom: [0.25, 0.4], ball: [0.3, 0.3], candles: [0.15, 0.2], bollard: [0.2, 0.6] };
+
+const num = (v: unknown): v is number => typeof v === 'number' && Number.isFinite(v);
+
+/** The body of an item, or null when it has no position (or hangs from the ceiling) and so cannot be measured. */
+export function bodyOf(item: Item, kind: BodyKind, floor: string, opts: BodyOptions = {}): Body | null {
+  const flags: ApproxFlag[] = [];
+  const raw = item as Record<string, unknown>;
+  const rect = Array.isArray(item.rect) && item.rect.length === 4 ? item.rect : undefined;
+  const sz = Array.isArray(item.size) ? item.size.filter(num) : [];
+  const nominal = opts.nominal?.(item.type);
+  let at: P2, w: number, d: number, h: number | undefined = sz[2];
+  let rot = num(item.rot) ? item.rot : 0;
+  let shape: Poly | undefined;
+
+  if (kind === 'lamp') {
+    const spec = LAMP_BODY[String(raw.kind ?? 'ceiling')];
+    if (!spec || !Array.isArray(item.at)) return null;
+    flags.push('lamp-nominal');
+    at = [item.at[0], item.at[1]]; w = d = spec[0]; h = spec[1];
+  } else if (rect) {
+    at = [(rect[0] + rect[2]) / 2, (rect[1] + rect[3]) / 2]; w = Math.abs(rect[2] - rect[0]); d = Math.abs(rect[3] - rect[1]);
+    if (rot) flags.push('rect-no-rotation');
+    rot = 0;
+  } else if (Array.isArray(item.at) && item.at.length >= 2) {
+    at = [item.at[0], item.at[1]];
+    if (num(raw.r)) { w = d = raw.r * 2; shape = circlePoly(at, raw.r); }
+    else if (sz.length >= 2) { w = sz[0]; d = sz[1]; }
+    else if (sz.length === 1) { w = sz[0]; d = nominal?.[1] ?? 0.5; flags.push('depth-assumed'); }
+    else if (nominal) { w = nominal[0]; d = nominal[1]; flags.push('size-nominal'); }
+    else { w = d = 0.5; flags.push('size-default'); }
+    if (item.model && !sz.length && !num(raw.r)) flags.push('model-bounds');
+  } else return null;
+
+  if (h == null) {
+    h = kind === 'lamp' ? h : nominal?.[2];
+    if (h == null) h = 0.5;
+    if (kind !== 'lamp') flags.push('height-nominal');
+  }
+  const z0 = num(item.z) ? item.z : 0;
+  const id = (raw.id as string | undefined) || item.uid;
+  return { id, uid: item.uid, src: item.src, kind, type: item.type, floor, at, rot, size: [w, d, h], shape: shape ?? rotatedRect(at, w, d, rot),
+    z0, z1: z0 + h, covering: h <= COVERING_HEIGHT || FLAT_TYPES.has(item.type), flags: [...new Set(flags)] };
+}
+
+// ---- body against body ----------------------------------------------------------------------------
+
+export type PairKind =
+  | 'collision'   // the footprints overlap by more than TOL and so do the vertical intervals
+  | 'stacked'     // one stands on or inside the other: told by the vertical intervals (or assumed, see `assumed`)
+  | 'contact'     // touching or overlapping by no more than TOL
+  | 'covering'    // one is a flat covering (a rug)
+  | 'tucked';     // a chair pushed under a table: assumed, since heights alone cannot tell
+
+export interface PairResult {
+  a: string;
+  b: string;
+  kind: PairKind;
+  /** the shortest push that separates the footprints, metres */
+  depth: number;
+  /** the footprints' shared area, m² */
+  area: number;
+  /** how far the vertical intervals overlap, metres (<= 0: they do not) */
+  vertical: number;
+  /** stacked: the id of the one above */
+  above?: string;
+  /** stacked only because one sits inside the other's footprint and its base is above the other's base, with overlapping heights */
+  assumed?: boolean;
+  /** what was approximated in either body */
+  approx: ApproxFlag[];
+}
+
+/** Compare two bodies on one floor. Null when their footprints do not meet. */
+export function comparePair(a: Body, b: Body): PairResult | null {
+  const depth = penetration(a.shape, b.shape);
+  if (depth == null) return null;
+  const area = overlapArea(a.shape, b.shape);
+  const vertical = Math.min(a.z1, b.z1) - Math.max(a.z0, b.z0);
+  const approx = [...new Set([...a.flags, ...b.flags])];
+  const base = { a: a.id, b: b.id, depth, area, vertical, approx };
+  if (depth <= TOL) return { ...base, kind: 'contact' };
+  if (a.covering || b.covering) return { ...base, kind: 'covering' };
+  if (vertical <= TOL) return { ...base, kind: 'stacked', above: a.z0 >= b.z1 - TOL ? a.id : b.id };
+  const [seat, top] = SEATS.has(a.type) && SURFACES.has(b.type) ? [a, b] : SEATS.has(b.type) && SURFACES.has(a.type) ? [b, a] : [];
+  if (seat && top && area <= 0.6 * overlapArea(seat.shape, seat.shape)) return { ...base, kind: 'tucked', assumed: true };
+  const [hi, lo] = a.z0 >= b.z0 ? [a, b] : [b, a];
+  if (hi.z0 >= lo.z0 + 0.05 && hi.shape.every(v => inside(lo.shape, v, -TOL))) return { ...base, kind: 'stacked', above: hi.id, assumed: true };
+  return { ...base, kind: 'collision' };
+}
+
+/** Shortest gap between two footprints in plan, 0 when they meet. */
+export const gap = (a: Body, b: Body): number => polyDistance(a.shape, b.shape);
+
+// ---- walls ----------------------------------------------------------------------------------------------
+
+export interface WallPiece {
+  wall: WallRef;
+  thickness: number;
+  /** the solid stretch, metres from the wall's `from` end (a door or gap is not solid) */
+  from: number;
+  to: number;
+  /** the stretch's body as a rectangle */
+  body: Poly;
+  /** the two faces, as segments */
+  faces: { side: 'left' | 'right'; facing?: 'interior' | 'exterior'; a: P2; b: P2 }[];
+}
+
+const SIDE: Record<string, P2> = { n: [0, 1], s: [0, -1], e: [1, 0], w: [-1, 0] };
+
+/** The solid stretches of every wall: the whole wall less the doors and gaps that are open to the floor. */
+export function wallPieces(walls: readonly Wall[]): WallPiece[] {
+  const out: WallPiece[] = [];
+  walls.forEach((w, index) => {
+    const f = wallFrame(w, index), s = f.seg, t = s.thickness;
+    const gaps = w.ops.filter(o => o.kind !== 'window' && !(o.sill && o.sill > 0)).map(o => openingSpan(f, o)).sort((p, q) => p.from - q.from);
+    const ranges: [number, number][] = [];
+    let at = -s.ext[0];
+    for (const g of gaps) { if (g.from > at) ranges.push([at, g.from]); at = Math.max(at, g.to); }
+    if (at < s.length + s.ext[1]) ranges.push([at, s.length + s.ext[1]]);
+    const n: P2 = [-s.dir[1], s.dir[0]];          // left of a -> b
+    const out2: P2 | undefined = w.out ? SIDE[w.out] : undefined;
+    const facing = (sgn: number): 'interior' | 'exterior' | undefined =>
+      !out2 || !w.outer ? undefined : (n[0] * out2[0] + n[1] * out2[1]) * sgn > 0 ? 'exterior' : 'interior';
+    for (const [from, to] of ranges) {
+      if (to - from < 1e-6) continue;
+      const pt = (u: number, k: number): P2 => [s.a[0] + s.dir[0] * u + n[0] * t / 2 * k, s.a[1] + s.dir[1] * u + n[1] * t / 2 * k];
+      out.push({ wall: { index, id: wallId(w) }, thickness: t, from, to, body: [pt(from, -1), pt(to, -1), pt(to, 1), pt(from, 1)],
+        faces: [{ side: 'left', facing: facing(1), a: pt(from, 1), b: pt(to, 1) }, { side: 'right', facing: facing(-1), a: pt(from, -1), b: pt(to, -1) }] });
+    }
+  });
+  return out;
+}
+
+export interface WallDistance {
+  wall: WallRef;
+  side: 'left' | 'right';
+  facing?: 'interior' | 'exterior';
+  /** metres from the footprint to the face, 0 when it touches or enters the wall */
+  distance: number;
+}
+
+/** The nearest face of every wall within `radius` of a footprint (a point is a zero-size footprint): the face on its side. */
+export function wallDistances(shape: Poly, pieces: readonly WallPiece[], radius = Infinity): WallDistance[] {
+  const best = new Map<number, WallDistance>();
+  for (const p of pieces) for (const f of p.faces) {
+    const distance = polySegDistance(shape, f.a, f.b);
+    const cur = best.get(p.wall.index);
+    if (!cur || distance < cur.distance) best.set(p.wall.index, { wall: p.wall, side: f.side, facing: f.facing, distance });
+  }
+  return [...best.values()].filter(d => d.distance <= radius).sort((a, b) => a.distance - b.distance || a.wall.index - b.wall.index);
+}
+
+export interface InWall { wall: WallRef; /** the shortest push out of the wall, metres */ depth: number }
+
+/** The walls a footprint stands inside, by more than TOL. */
+export function wallIntrusions(shape: Poly, pieces: readonly WallPiece[]): InWall[] {
+  const best = new Map<number, InWall>();
+  for (const p of pieces) {
+    const depth = penetration(shape, p.body);
+    if (depth == null || depth <= TOL) continue;
+    const cur = best.get(p.wall.index);
+    if (!cur || depth > cur.depth) best.set(p.wall.index, { wall: p.wall, depth });
+  }
+  return [...best.values()].sort((a, b) => a.wall.index - b.wall.index);
+}
+
+// ---- doors: swing and passage -------------------------------------------------------------------------
+
+export interface DoorZone {
+  /** the door's source: "ground.walls[3].openings[1]" */
+  id: string;
+  name: string;
+  height: number;
+  swing: Poly;
+  passage: Poly;
+}
+
+export interface DoorZoneOptions {
+  /** how far the passage runs beyond each wall face, metres. Default 0.5. */
+  passageDepth?: number;
+  /** wall thickness by wall index */
+  thickness?: (wallIndex: number) => number | undefined;
+}
+
+/** "ground.walls[3].openings[1]" -> 3 */
+export const wallIndexOf = (src: string): number | undefined => { const m = /walls\[(\d+)\]/.exec(src); return m ? +m[1] : undefined; };
+
+/** The area a door's leaf sweeps and the strip people walk through. */
+export function doorZone(door: Door, opts: DoorZoneOptions = {}): DoorZone | null {
+  const [hx, hy] = door.hinge, dx = door.free[0] - hx, dy = door.free[1] - hy, len = Math.hypot(dx, dy);
+  if (len < 1e-6) return null;
+  const c: P2 = [dx / len, dy / len];
+  const open: P2 = door.opens_vec ?? SIDE[door.opens] ?? [0, 0];
+  const sgn = c[0] * open[1] - c[1] * open[0] >= 0 ? 1 : -1;
+  const sweep = (door.swing || 80) * Math.PI / 180;
+  const swing: Poly = [[hx, hy]];
+  const N = 12;
+  for (let k = 0; k <= N; k++) {
+    const a = sgn * sweep * k / N, ca = Math.cos(a), sa = Math.sin(a);
+    swing.push([hx + len * (c[0] * ca - c[1] * sa), hy + len * (c[0] * sa + c[1] * ca)]);
+  }
+  if (sgn < 0) swing.reverse();
+  const wi = wallIndexOf(door.src);
+  const t = (wi != null ? opts.thickness?.(wi) : undefined) ?? 0.12;
+  const reach = t / 2 + (opts.passageDepth ?? 0.5), n: P2 = [-c[1], c[0]];
+  const passage: Poly = [
+    [hx - n[0] * reach, hy - n[1] * reach], [hx + dx - n[0] * reach, hy + dy - n[1] * reach],
+    [hx + dx + n[0] * reach, hy + dy + n[1] * reach], [hx + n[0] * reach, hy + n[1] * reach]];
+  return { id: door.src, name: door.name, height: door.height, swing, passage };
+}
+
+export interface DoorHit {
+  door: string;
+  name: string;
+  zone: 'swing' | 'passage';
+  /** how far the item reaches into the zone, metres */
+  depth: number;
+  approx: ApproxFlag[];
+}
+
+/** The doors whose swing or passage a body stands in. A covering, or a body that starts above the door, is no obstacle. */
+export function doorHits(body: Body, zones: readonly DoorZone[]): DoorHit[] {
+  if (body.covering) return [];
+  const out: DoorHit[] = [];
+  for (const z of zones) {
+    if (body.z0 >= z.height) continue;
+    for (const zone of ['swing', 'passage'] as const) {
+      const depth = penetration(body.shape, z[zone]);
+      if (depth != null && depth > TOL) out.push({ door: z.id, name: z.name, zone, depth, approx: body.flags });
+    }
+  }
+  return out;
+}
+
+// ---- a floor ---------------------------------------------------------------------------------------------------
+
+export interface FloorScene {
+  floor: string;
+  /** every item with a measurable body */
+  bodies: Body[];
+  /** items that could not be measured (no position, or they hang from the ceiling) */
+  unmeasured: string[];
+  pieces: WallPiece[];
+  doors: DoorZone[];
+}
+
+export function floorScene(floor: Floor, opts: BodyOptions & DoorZoneOptions = {}): FloorScene {
+  const bodies: Body[] = [], unmeasured: string[] = [];
+  for (const [list, kind] of [[floor.furniture, 'furniture'], [floor.devices, 'device'], [floor.lamps, 'lamp']] as [Item[], BodyKind][])
+    for (const it of list) {
+      const b = bodyOf(it, kind, floor.id, opts);
+      if (b) bodies.push(b); else if (kind !== 'lamp') unmeasured.push((it as { id?: string }).id || it.uid);
+    }
+  const thickness = (i: number) => (floor.walls[i] ? wallSegment(floor.walls[i], i).thickness : undefined);
+  const doors = floor.doors.map(d => doorZone(d, { thickness, ...opts })).filter((z): z is DoorZone => !!z);
+  return { floor: floor.id, bodies, unmeasured, pieces: wallPieces(floor.walls), doors };
+}
+
+/** The garden's things: no walls, no doors. */
+export function outdoorScene(items: Item[], opts: BodyOptions = {}): FloorScene {
+  const bodies: Body[] = [], unmeasured: string[] = [];
+  for (const it of items) { const b = bodyOf(it, 'outdoor', 'site', opts); if (b) bodies.push(b); else unmeasured.push((it as { id?: string }).id || it.uid); }
+  return { floor: 'site', bodies, unmeasured, pieces: [], doors: [] };
+}
+
+/** Every pair of bodies on the floor whose footprints meet (contacts included; filter on `kind`). */
+export function findPairs(scene: FloorScene): PairResult[] {
+  const out: PairResult[] = [], bs = scene.bodies;
+  for (let i = 0; i < bs.length; i++) for (let j = i + 1; j < bs.length; j++) {
+    const r = comparePair(bs[i], bs[j]);
+    if (r) out.push(r);
+  }
+  return out;
+}
+
+export interface BodyClearance {
+  body: string;
+  walls: WallDistance[];
+  inWalls: InWall[];
+  /** footprints that meet this one */
+  pairs: PairResult[];
+  /** the nearest other bodies that do not meet it, with the gap in plan */
+  neighbours: { id: string; gap: number }[];
+  doors: DoorHit[];
+}
+
+/** Everything near one body, within `radius`. */
+export function bodyClearance(scene: FloorScene, body: Body, radius = 1.5): BodyClearance {
+  const others = scene.bodies.filter(b => b !== body);
+  const pairs = others.map(o => comparePair(body, o)).filter((p): p is PairResult => !!p).map(p => (p.a === body.id ? p : { ...p, a: p.b, b: p.a }));
+  const neighbours = others.map(o => ({ id: o.id, gap: gap(body, o) })).filter(n => n.gap > 0 && n.gap <= radius).sort((a, b) => a.gap - b.gap || (a.id < b.id ? -1 : 1));
+  return { body: body.id, walls: wallDistances(body.shape, scene.pieces, radius), inWalls: wallIntrusions(body.shape, scene.pieces), pairs, neighbours,
+    doors: doorHits(body, scene.doors) };
+}
+
