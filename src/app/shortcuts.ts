@@ -56,6 +56,7 @@ export const SHORTCUTS: Shortcut[] = [
 
   { id: 'delete', group: 'Selection', label: 'Delete', show: '[Del]' },
   { id: 'turn', group: 'Selection', label: 'Turn 90° · back', show: '[R] · [Shift] [R]' },
+  { id: 'flip-door', group: 'Selection', label: 'Flip a door: hinge · swing', show: '[X] · [Shift] [X]' },
   { id: 'nudge', group: 'Selection', label: 'Nudge an item (Move tool)', show: 'arrows' },
   { id: 'deselect', group: 'Selection', label: 'Deselect', show: '[Esc]' },
 

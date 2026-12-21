@@ -44,7 +44,7 @@ const rotate = (p: P, c: P, deg: number): P => {
 
 export class MoveTool extends Tool {
   readonly name = 'move';
-  readonly hint = 'Drag an item to move it (X/Y locks an axis): it snaps to wall faces and to other items (Shift: free, Alt: not to walls); Ctrl/⌘-drag copies. Drag the blue handle in 3D to lift. Drag the ring to turn (15° steps, Shift: free). Type a distance to a wall (0.5, 50 cm w). Shift-click adds items; arrows nudge; R turns 90°.';
+  readonly hint = 'Drag an item to move it, or a door or window to slide it along its wall (X/Y locks an axis): it snaps to wall faces and to other items (Shift: free, Alt: not to walls); Ctrl/⌘-drag copies. Drag the blue handle in 3D to lift. Drag the ring to turn (15° steps, Shift: free). Type a distance to a wall (0.5, 50 cm w). Shift-click adds items; arrows nudge; R turns 90°.';
   private drag0: Drag | null = null;
   /** items added with Shift-click, besides the editor's selection */
   private extra: string[] = [];
@@ -199,7 +199,7 @@ export class MoveTool extends Tool {
       this.drag0 = { mode: 'turn', members, pivot, a0: Math.atan2(p[1] - pivot[1], p[0] - pivot[0]), z: this.fz, deg: 0 };
       return true;
     }
-    const sel = this.ed.pickSelection(ev);
+    const sel = this.openingPick(ev) ?? this.ed.pickSelection(ev);
     if (sel?.kind === 'opening' && sel.wall && sel.index !== undefined && this.walls.some((w) => w.src === sel.wall)) {
       // a door or window: it slides along its wall
       this.extra = [];
@@ -356,13 +356,21 @@ export class MoveTool extends Tool {
     this.ed.select(sel);
   }
 
+  /** #95: a door or window under the plan pointer is taken before an item lying over it (Move picks items first). */
+  private openingPick(ev: PointerEvent) {
+    if (!this.vp.drafting) return null;
+    const hit = this.ed.planPick(ev, { only: ['openings'] });
+    return hit ? this.ed.selectionFromPlan(hit) : null;
+  }
+
   hover(ev: PointerEvent): void {
     this.lastEv = ev;
     const on = this.onRing(ev);
     const uid = this.selected[0];
     const m = uid && !this.outdoor(uid) ? this.member(uid) : null;
     if (m) this.drawRing(m, this.fz, on);
-    this.vp.el.style.cursor = on ? 'grab' : '';
+    const op = !on && this.openingPick(ev);
+    this.vp.el.style.cursor = on ? 'grab' : op && this.walls.some((w) => w.src === op.wall) ? 'ew-resize' : '';
   }
 
   // --- keys ----------------------------------------------------------------------------------

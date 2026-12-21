@@ -1,7 +1,7 @@
 ---
 id: 89
 title: Cannot undo task rectangles.
-status: open
+status: done
 labels:
   - bug
 created: 2026-12-21T16:40:49.811Z
@@ -33,3 +33,5 @@ Also drawing them is strange as it only applies to flat floor
 ## Log
 
 - 2026-12-21T16:40:49.814Z owner: screenshot: files/89-1.png
+- 2026-12-21T18:56:16.336Z claude-bugs: status: done
+- 2026-12-21T18:56:16.336Z claude-bugs: Ctrl/Cmd+Z now undoes task marks (src/app/task-marks.ts). Rectangles already work on walls and in every view (tested); no flat-floor-only cause found. Test: test/browser/bugs.ts

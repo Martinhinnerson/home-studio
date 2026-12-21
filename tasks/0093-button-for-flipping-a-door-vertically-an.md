@@ -1,7 +1,7 @@
 ---
 id: 93
 title: Button for flipping a door vertically and horizontally
-status: open
+status: done
 labels:
   - idea
 created: 2026-12-21T17:13:05.646Z
@@ -25,3 +25,5 @@ context:
 ## Log
 
 - 2026-12-21T17:13:05.650Z owner: screenshot: files/93-1.png
+- 2026-12-21T18:56:16.428Z claude-bugs: status: done
+- 2026-12-21T18:56:16.428Z claude-bugs: Properties Flip Hinge/Swing buttons + X / Shift+X in every tool, via opening.set flip (src/app/door-flip.ts, panel.ts, main.ts, shortcuts.ts). Test: test/browser/bugs.ts

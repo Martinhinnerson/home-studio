@@ -168,6 +168,17 @@ export function mountMarks(ed: Editor, drawer: HTMLElement, open: (id:number) =>
     if (!pending.sketch && !pending.anchor) draftHouse = '';
     update(); changed();
   };
+  // #89: Ctrl/⌘+Z takes back the last mark while the task is being written (not in a text field, which
+  // keeps its own undo); with no mark to take back it is the editor's undo as always.
+  document.addEventListener('keydown', ev => {
+    if (!(ev.ctrlKey || ev.metaKey) || ev.shiftKey || ev.altKey || ev.key.toLowerCase() !== 'z') return;
+    if (undo.disabled || (mode === null && drawer.classList.contains('hidden'))) return;
+    if ((ev.target as HTMLElement | null)?.closest?.('input:not([type=color]), textarea, select, [contenteditable]')) return;
+    ev.preventDefault();
+    ev.stopPropagation();
+    if (mode) stop();
+    undo.click();
+  },true);
   layer.onpointerdown = ev => {
     if (!mode || ev.button !== 0 || pointer !== -1) return;
     const hit = startAt(ed,ev);

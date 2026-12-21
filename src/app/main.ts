@@ -18,6 +18,7 @@ import { LIBRARY } from '../geom/materials.ts';
 import { segmentOptions } from './segment-options.ts';
 import { Editor } from './editor.ts';
 import { applyCommands } from './commands.ts';
+import { flipDoor, selectedDoor } from './door-flip.ts';
 import { removeAt } from './edits.ts';
 import * as files from './files.ts';
 import { Panel, h } from './panel.ts';
@@ -221,7 +222,7 @@ function setSite(): void {
   $('#auto-half-walls').hidden = true;
   showRooms();
   renderFloors();
-  fitView();
+  // #91: the camera stays where it is (vp.setSite moved it with the level); Home or the fit button frames the garden
   ed.drawSelection();
   showDims();
   panel.render();
@@ -714,6 +715,7 @@ window.addEventListener('keydown', (e) => {
   if (e.key === 'PageUp') { setFloor(vp.site ? vp.floors.length - 1 : vp.floor + 1); return; }
   if (e.key === 'PageDown') { if (!vp.site && vp.floor === 0) setSite(); else setFloor(vp.floor - 1); return; }
   if (e.key === 'Home') return vp.frame(vp.modelBox());
+  if (k === 'x' && selectedDoor(ed)) { flipDoor(ed, e.shiftKey ? 'swing' : 'hinge'); return; }
   if (k === 'r') {
     const s = ed.selection;
     if (s?.kind === 'item' && s.uid) ed.edit((d) => applyCommands(d, [{op: 'turn', id: s.uid!, deg: e.shiftKey ? -90 : 90}]));

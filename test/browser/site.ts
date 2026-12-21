@@ -35,6 +35,7 @@ try {
     assert.ok(!(await p.locator('#tools [data-tool=paths]').isVisible()));
     await p.click('#floors [data-site]');
     await p.waitForFunction(() => (window as any).studio.vp.site);
+    await p.click('#frame');      // #91: the Site level keeps the camera; fit the garden
     assert.ok(await p.locator('#tools [data-tool=paths]').isVisible());
     assert.ok(await p.locator('#tools [data-tool=areas]').isVisible());
     assert.ok(await p.locator('#tools [data-tool=fences]').isVisible());

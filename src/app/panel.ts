@@ -19,6 +19,7 @@ import { icon } from './icons.ts';
 import { mountHaField } from './ha-picker.ts';
 import { describe, fmt, openingTitle, parseNum } from './inspector.ts';
 import { openingPresets } from './tool-opening-presets.ts';
+import { flipDoor } from './door-flip.ts';
 import { featureSections, isFeaturePath, siteOverview } from './panel-site.ts';
 
 const KIND_WORD: Record<string, string> = { wall: 'Wall', room: 'Room', item: 'Item', stair: 'Stairs', roof: 'Roof' };
@@ -291,7 +292,8 @@ export class Panel {
       if (door) add('Door',
         this.row('Name', this.text([...p, 'door', 'name'], door.name, 'Door')),
         this.row('Hinge', this.text([...p, 'door', 'hinge'], door.hinge, 'start')),
-        this.row('Opens to', this.text([...p, 'door', 'opens'], door.opens, 'side')));
+        this.row('Opens to', this.text([...p, 'door', 'opens'], door.opens, 'side')),
+        this.flipRow());
       if (v.type === 'door') add('Home Assistant', this.row('Sensor', this.ha([...p, 'door', 'entity'], door?.entity, 'entity', 'binary_sensor')));
       return true;
     }
@@ -330,6 +332,18 @@ export class Panel {
       return true;
     }
     return false;
+  }
+
+  /** #93: flip the selected door's hinge or its swing (one undo step each). */
+  private flipRow(): HTMLElement {
+    const one = (text: string, what: 'hinge' | 'swing', title: string) => {
+      const b = btn(text, () => { flipDoor(this.ed, what); });
+      b.type = 'button';
+      b.dataset.flip = what;
+      b.title = title;
+      return b;
+    };
+    return this.row('Flip', one('Hinge', 'hinge', 'Hang the door on the other end of its gap (X)'), one('Swing', 'swing', 'Open the door to the other side of the wall (Shift+X)'));
   }
 
   private row(label: string, ...controls: (Node | string)[]): HTMLElement {
