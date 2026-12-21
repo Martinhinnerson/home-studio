@@ -1,19 +1,9 @@
-# Lead (Claude) — round 3: modelling and editor
-- Owner direction: make home-studio a really good modelling program and editor. The owner's house is good enough for now; don't polish or match it. Never deploy, publish or edit a private house.
-- Committed through 740e5ed. Done earlier (per the Codex lead note): B01–B04, B09–B11, C01–C03 (move/turn), F03, A01–A05, P02, P04, R01, R02, R06/F01/F02/F04/F05/F06 subsets, adaptive grid, T01/T02. Recheck rows before closing.
+# Lead (Claude) — round 4: editor tools and menus, site, modelling follow-ups
+- Owner direction: make home-studio a really good modelling program and editor; the owner's house is good enough for now. Never deploy, publish or edit a private house. The owner adds tasks in tasks/ (bun run task list); needs-owner tasks wait for them.
+- Done and committed through f2b6af3: everything in rounds 1–3 (gestures/recovery, previews, task list, pure modules, plan picking/dimensions/camera, modelling features, thumbnails, spatial queries, edit commands, IFC export, #7 #8? #9 #11 #12 #14–#18 #24, menu proposal docs/ui-menus.md).
 - Active workers, one note each in this folder:
-  - trust.md DONE (B05–B08, Q01 committed 7a34137). preview.md DONE (A06, A07, 4a84c14). tasks.md DONE (313c9b1).
-  - pure.md DONE (C06, W01, W03, R07, 3b088bf).
-  - model.md (roofs, finish bands, shaped openings, stairs levels): src/geom/{floor,floor-mesh,roof,site,stairs*}.ts, src/core/{spec,normalize}.ts, schema/, docs/format.md, examples under test/fixtures/model/.
-  - plan-edit.md (P05–P07, G06, then task #7): owns src/app/main.ts, tools.ts, viewport.ts, plan*.ts, overlay.ts, panel.ts, test/browser/editor.ts.
-  - commands.md (C03/C05, W02/W04/W05, R03, A10 commands + CLI): owns src/app/commands.ts, edits.ts, src/cli/edit.ts, src/core/references.ts.
-  - tasks-run.md DONE (#9 #11 #14 #16 #17, 1732602).
-  - query.md DONE (F08, A09, 2ba2cfb).
-  - ui.md (#20, #22, #23 menus/keys, #21 placement: audit + proposal in docs/ui-menus.md, mockups; no src/ changes).
-  - thumbs.md (sonnet; #19/#15 thumbnails: tools/thumbs/, library/thumbs/, src/app/thumbs.ts).
-  - plan-edit also takes owner task #18 with #7.
-  - ifc.md (sonnet; IFC export): src/export/ifc.ts, src/cli/ifc.ts, docs/ifc.md.
-- 2026-12-21: workers resumed after a usage-limit stop (plan-edit, commands, model, thumbs, ui).
-- Browser tools for walls, openings and rooms wait for plan-edit.md (main.ts/tools.ts) and commands.md.
-- Task list: tasks/ (bun run task list). Owner questions are needs-owner; loose ends agent-ready.
-- Next: W02/W04/W05 wall and opening tools on W01/W03, R03–R05 room tools, F07 direct manipulation, G03–G05 snapping.
+  - ui-build.md (#20 #22 #23 #19 grid, following docs/ui-menus.md section 6): owns src/app/index.html, style.css, main.ts, panel.ts, viewport.ts, overlay.ts, plan.ts, catalogue.ts, place.ts, shortcuts.ts, test/browser/editor.ts.
+  - tools.md (W02 W04 W05 R04 R05 G07, #8): owns src/app/tools.ts, edits.ts, gesture.ts, tool-*.ts, test/browser/tools.ts. Shared: src/app/tool-ui.ts (add only).
+  - site.md (#21 site features: paths, roads, fences, areas; CLI site plan): src/geom/site*.ts, site parts of src/core/spec/normalize/validate, schema/, docs/format.md, src/cli/render-plan.ts, src/app/plan-site.ts.
+  - model2.md (bands in exports, shaped openings under slopes, hip dormers, stair railings): src/geom/floor*, opening-shapes, roof*, dormer, scene.ts, src/export/elements.ts, twin.ts; stairs/wall parts of core files.
+- Next: F07 direct manipulation and G03–G05 snapping (after tools.md), site drawing tools in the editor (after site.md and ui-build.md), roof/dormer and stair inspectors, finish-band painting, Q02 gate.
