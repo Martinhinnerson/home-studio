@@ -12,6 +12,7 @@ import { inventory } from '../io/asset-inventory.ts';
 import { graphQuery } from './graph-query.ts';
 import { libraryEntries, walk } from './assets.ts';
 import { query } from './query.ts';
+import { CliFailure } from './failure.ts';
 import { loadSnapshot, saveSnapshot, type Snapshot } from './revision-store.ts';
 
 const HELP = `usage: home-studio health <house.yaml> [--snapshot f.json]... [--since REV] [--json]
@@ -22,6 +23,45 @@ a suggested action and a goto target. --since REV lists only issues that are new
 Publishing readiness has no check yet.`;
 
 const fmtGoto = (g: HealthIssue['goto']) => g.kind === 'id' ? `id ${g.id}${g.floor ? ` (floor ${g.floor})` : ''}` : g.kind === 'floor' ? `floor ${g.floor}` : g.kind === 'file' ? `file ${g.path}` : `yaml ${g.path}`;
+
+/** The report as `--json` prints it, the same as text, and whether it has errors. Throws CliFailure when the house does not load. */
+export async function healthOf({ file, snaps = [], since = '' }: { file: string; snaps?: string[]; since?: string }) {
+  const dir = dirname(file);
+  const bytes = await readFile(file);
+  const revision = createHash('sha256').update(bytes).digest('base64url');
+  const loaded = loadHouse(bytes.toString('utf8'), { dir, lenient: true });
+  if (loaded.problems.length) throw new CliFailure(2, { code: 'invalid_input', message: `${file}: ${problemText(loaded.problems)}` });
+  const raw = loaded.document.raw();
+  const input: HealthInput = { warnings: loaded.warnings };
+  input.unknownMaterials = unknownMaterials(raw).map(u => ({ text: unknownMaterialText(u), at: u.at.map((p, i) => (typeof p === 'number' ? `[${p}]` : i ? `.${p}` : p)).join('') }));
+  input.violations = (await query([file, 'violations', '--json', '--limit', '500'])).envelope.result.matches;
+  const names = walk(dir), files = new Map<string, Uint8Array>();
+  for (const p of names) if (/\.(glb|gltf|png|jpe?g|webp|svg|ktx2|hdr|exr|pdf|json|csv|bin)$/i.test(p)) files.set(p, new Uint8Array(readFileSync(join(dir, p))));
+  input.inventory = inventory(raw, files, libraryEntries(), names);
+  if (snaps.length) input.graph = (await graphQuery(loaded.house, raw, revision, { sub: 'problems', snapshots: snaps })).result;
+  const report = healthReport(input);
+
+  let base: Snapshot | undefined, note = '';
+  if (since) {
+    const l = since === revision ? undefined : loadSnapshot(file, since);
+    if (since === revision) note = 'same revision';
+    else if (l && 'found' in l && l.found.health) base = l.found;
+    else note = `no health run remembered for ${since}${l && 'missing' in l ? ` (${l.missing})` : ''}: showing everything`;
+  }
+  // a run of the same revision before this one is the base too: remember it before overwriting
+  const prior = since === revision ? loadSnapshot(file, revision) : undefined;
+  const known = since === revision ? (prior && 'found' in prior ? prior.found.health : undefined) : base?.health;
+  const delta = known ? newSince(report, known) : undefined;
+  const shown = delta ? delta.issues : report.issues;
+
+  try { saveSnapshot({ revision, file, rows: {}, rooms: {}, warnings: [], health: report.issues.map(i => i.id) }); } catch { /* best effort */ }
+
+  const json = { revision, ...report, issues: shown, ...(since ? { since, mode: delta ? 'delta' : 'full', ...(delta ? { resolved: delta.resolved, totalIssues: report.counts.total } : {}), ...(note ? { note } : {}) } : {}) };
+  const c = report.counts;
+  const lines = [`${c.error} error(s), ${c.warning} warning(s), ${c.info} info${report.strictFails ? '; check --strict would fail' : ''}${delta ? `; ${shown.length} new, ${delta.resolved} resolved since ${since}` : ''}${note ? `; ${note}` : ''}`,
+    ...shown.map((i) => `${i.severity.toUpperCase().padEnd(7)} ${i.source.padEnd(9)} ${i.code}: ${i.message}\n          -> ${i.action}  [goto ${fmtGoto(i.goto)}]${i.ids.length ? `  ids: ${i.ids.join(', ')}` : ''}`)];
+  return { json, text: lines.join('\n'), errors: c.error };
+}
 
 export async function runHealth(argv: string[]): Promise<number> {
   const pos: string[] = [], snaps: string[] = []; let json = false, since = '';
@@ -35,43 +75,9 @@ export async function runHealth(argv: string[]): Promise<number> {
     else pos.push(a);
   }
   if (pos.length !== 1 || snaps.some(s => !s) || (argv.includes('--since') && !since)) { console.error(HELP); return 1; }
-  const file = resolve(pos[0]), dir = dirname(file);
   try {
-    const bytes = await readFile(file);
-    const revision = createHash('sha256').update(bytes).digest('base64url');
-    const loaded = loadHouse(bytes.toString('utf8'), { dir, lenient: true });
-    if (loaded.problems.length) { console.error(`${file}: ${problemText(loaded.problems)}`); return 2; }
-    const raw = loaded.document.raw();
-    const input: HealthInput = { warnings: loaded.warnings };
-    input.unknownMaterials = unknownMaterials(raw).map(u => ({ text: unknownMaterialText(u), at: u.at.map((p, i) => (typeof p === 'number' ? `[${p}]` : i ? `.${p}` : p)).join('') }));
-    input.violations = (await query([file, 'violations', '--json', '--limit', '500'])).envelope.result.matches;
-    const names = walk(dir), files = new Map<string, Uint8Array>();
-    for (const p of names) if (/\.(glb|gltf|png|jpe?g|webp|svg|ktx2|hdr|exr|pdf|json|csv|bin)$/i.test(p)) files.set(p, new Uint8Array(readFileSync(join(dir, p))));
-    input.inventory = inventory(raw, files, libraryEntries(), names);
-    if (snaps.length) input.graph = (await graphQuery(loaded.house, raw, revision, { sub: 'problems', snapshots: snaps })).result;
-    const report = healthReport(input);
-
-    let base: Snapshot | undefined, note = '';
-    if (since) {
-      const l = since === revision ? undefined : loadSnapshot(file, since);
-      if (since === revision) note = 'same revision';
-      else if (l && 'found' in l && l.found.health) base = l.found;
-      else note = `no health run remembered for ${since}${l && 'missing' in l ? ` (${l.missing})` : ''}: showing everything`;
-    }
-    // a run of the same revision before this one is the base too: remember it before overwriting
-    const prior = since === revision ? loadSnapshot(file, revision) : undefined;
-    const known = since === revision ? (prior && 'found' in prior ? prior.found.health : undefined) : base?.health;
-    const delta = known ? newSince(report, known) : undefined;
-    const shown = delta ? delta.issues : report.issues;
-
-    try { saveSnapshot({ revision, file, rows: {}, rooms: {}, warnings: [], health: report.issues.map(i => i.id) }); } catch { /* best effort */ }
-
-    if (json) console.log(JSON.stringify({ revision, ...report, issues: shown, ...(since ? { since, mode: delta ? 'delta' : 'full', ...(delta ? { resolved: delta.resolved, totalIssues: report.counts.total } : {}), ...(note ? { note } : {}) } : {}) }));
-    else {
-      const c = report.counts;
-      console.log(`${c.error} error(s), ${c.warning} warning(s), ${c.info} info${report.strictFails ? '; check --strict would fail' : ''}${delta ? `; ${shown.length} new, ${delta.resolved} resolved since ${since}` : ''}${note ? `; ${note}` : ''}`);
-      for (const i of shown) console.log(`${i.severity.toUpperCase().padEnd(7)} ${i.source.padEnd(9)} ${i.code}: ${i.message}\n          -> ${i.action}  [goto ${fmtGoto(i.goto)}]${i.ids.length ? `  ids: ${i.ids.join(', ')}` : ''}`);
-    }
-    return report.counts.error ? 2 : 0;
-  } catch (e) { console.error(e instanceof Error ? e.message : e); return 1; }
+    const r = await healthOf({ file: resolve(pos[0]), snaps, since });
+    console.log(json ? JSON.stringify(r.json) : r.text);
+    return r.errors ? 2 : 0;
+  } catch (e) { console.error(e instanceof Error ? e.message : e); return e instanceof CliFailure ? e.status : 1; }
 }

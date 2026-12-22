@@ -24,6 +24,7 @@ const USAGE = `usage:
   home-studio palette <import|list|search|remove> ...  (palette --help)
   home-studio pack    <house.yaml|folder> [--out x.hstudio]  /  unpack <x.hstudio> [--out DIR] [--force]
   home-studio assets  <house.yaml> [--json]  /  relink <house.yaml> --from X --to Y [--dry-run]
+  home-studio mcp     <project folder> [--write]  (MCP server on stdio, docs/mcp.md)
   home-studio health  <house.yaml> [--snapshot f] [--since REV] [--json]
   home-studio commission <house.yaml> --snapshot f [--json] [--approve id,id|--approve-all-above 0.8] [--dry-run]  (commission --help)
   home-studio task    <list|show|add|take|note|done|drop|next> ...  (task --help)
@@ -72,6 +73,7 @@ async function load(path: string, strict = false) {
 
 async function main() {
   const [cmd, ...rest] = process.argv.slice(2);
+  if (cmd === 'mcp') return (await import('./mcp/server.ts')).runMcp(rest);
   if (cmd === 'terrain') return (await import('./terrain-import.ts')).runTerrainImport(rest);
   if (cmd === 'do') return (await import('./do.ts')).runDo(rest);
   if (cmd === 'edit') return (await import('./edit.ts')).runEdit(rest);

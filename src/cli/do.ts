@@ -6,6 +6,7 @@ import { createHash } from 'node:crypto';
 import { commitHouse, CommitConflict } from './commit.ts';
 import { recordRevision } from './inspect.ts';
 import { CommandError, stageCommands } from '../app/commands.ts';
+import { CliFailure } from './failure.ts';
 import { planSemantic, SemanticError, SEMANTIC_EXIT } from './semantic.ts';
 
 const help = `home-studio do <house.yaml> <command> [target] [options] [--ops | --write --expect REV]
@@ -36,11 +37,64 @@ Nothing to do: ops [] and notes.already.
 Exit 1 I/O failure, 2 invalid input, 3 stale revision, 4 not found, 5 ambiguous (error.candidates lists the choices,
 with ids: pick one and say it), 6 impossible (error.message says why; nothing changed).`;
 
-const VALUE_FLAGS = ['room', 'wall', 'facing', 'gap', 'clear', 'along', 'width', 'sill', 'head', 'floor', 'margin', 'expect'];
+export const DO_HELP = help;
+export const VALUE_FLAGS = ['room', 'wall', 'facing', 'gap', 'clear', 'along', 'width', 'sill', 'head', 'floor', 'margin', 'expect'];
+
+export interface DoRequest {
+  file: string; command: string; target?: string; write?: boolean;
+  /** The command's options by flag name, `expect` among them. */
+  opts: Record<string, string>;
+}
+
+async function failure(e: unknown, status: number, file?: string): Promise<CliFailure> {
+  if (e instanceof CommitConflict) status = 3;
+  let code = status === 3 ? 'stale_revision' : status === 1 ? 'io_failed' : 'invalid_input';
+  let candidates;
+  if (e instanceof SemanticError) { code = e.code; status = SEMANTIC_EXIT[e.code]; candidates = e.candidates?.slice(0, 20); }
+  let current: string | undefined;
+  if (status === 3 && file) current = await readFile(file).then(b => createHash('sha256').update(b).digest('base64url'), () => undefined);
+  return new CliFailure(status, { code, ...(current ? { revision: current } : {}), message: String((e as Error).message).slice(0, 400), ...(candidates ? { candidates } : {}) });
+}
+
+/** Plan a semantic command and stage its ops, committing with `write`. Throws CliFailure. */
+export async function doHouse({ file, command, target, opts, write = false }: DoRequest) {
+  let status = 2;
+  try {
+    if (write && opts.expect === undefined) throw new Error('--write requires --expect REV from inspect');
+    status = 1;
+    const bytes = await readFile(file);
+    const text = bytes.toString('utf8');
+    const revision = createHash('sha256').update(bytes).digest('base64url');
+    if (opts.expect !== undefined && opts.expect !== revision) { status = 3; throw new Error('source changed. Inspect again before retrying'); }
+    status = 2;
+    const { expect: _e, ...planOpts } = opts;
+    const plan = planSemantic(text, command, target, planOpts);
+    let changes: Record<string, unknown>[] = [], warnings: string[] = [], resultRevision = revision;
+    if (plan.ops.length) {
+      let staged;
+      try { staged = stageCommands(text, plan.ops, false); }
+      catch (e) {
+        if (e instanceof CommandError) throw new SemanticError('impossible', `op ${e.index} (${plan.ops[e.index]?.op}) fails: ${e.message}`);
+        throw e;
+      }
+      changes = staged.changes; warnings = staged.warnings;
+      if (write) {
+        status = 1;
+        recordRevision(file, text, revision);
+        const updated = staged.document.toString();
+        await commitHouse(file, bytes, updated);
+        resultRevision = createHash('sha256').update(updated).digest('base64url');
+        recordRevision(file, updated, resultRevision);
+      }
+    }
+    return { version: 1, revision: resultRevision, dryRun: !write, units: 'm', command: plan.command, ops: plan.ops, changes, warnings: warnings.slice(0, 5), notes: plan.notes };
+  } catch (e) {
+    throw await failure(e, status, file);
+  }
+}
 
 export async function runDo(args: string[]) {
   if (!args.length || args[0] === '--help' || args.includes('--help')) return console.log(help);
-  let status = 2;
   let file: string | undefined;
   try {
     const pos: string[] = [], opts: Record<string, string> = {};
@@ -67,42 +121,11 @@ export async function runDo(args: string[]) {
     if (!f || !command) throw new Error('expected <house.yaml> <command>. See do --help');
     if (extra !== undefined) throw new Error(`unexpected argument ${extra}`);
     file = f;
-    status = 1;
-    const bytes = await readFile(file);
-    const text = bytes.toString('utf8');
-    const revision = createHash('sha256').update(bytes).digest('base64url');
-    if (opts.expect !== undefined && opts.expect !== revision) { status = 3; throw new Error('source changed. Inspect again before retrying'); }
-    status = 2;
-    const { expect: _e, ...planOpts } = opts;
-    const plan = planSemantic(text, command, target, planOpts);
-    if (opsOnly) { console.log(JSON.stringify(plan.ops)); return; }
-    let changes: Record<string, unknown>[] = [], warnings: string[] = [], resultRevision = revision;
-    if (plan.ops.length) {
-      let staged;
-      try { staged = stageCommands(text, plan.ops, false); }
-      catch (e) {
-        if (e instanceof CommandError) throw new SemanticError('impossible', `op ${e.index} (${plan.ops[e.index]?.op}) fails: ${e.message}`);
-        throw e;
-      }
-      changes = staged.changes; warnings = staged.warnings;
-      if (write) {
-        status = 1;
-        recordRevision(file, text, revision);
-        const updated = staged.document.toString();
-        await commitHouse(file, bytes, updated);
-        resultRevision = createHash('sha256').update(updated).digest('base64url');
-        recordRevision(file, updated, resultRevision);
-      }
-    }
-    console.log(JSON.stringify({ version: 1, revision: resultRevision, dryRun: !write, units: 'm', command: plan.command, ops: plan.ops, changes, warnings: warnings.slice(0, 5), notes: plan.notes }));
+    const out = await doHouse({ file, command, target, opts, write });
+    console.log(JSON.stringify(opsOnly ? out.ops : out));
   } catch (e) {
-    if (e instanceof CommitConflict) status = 3;
-    let code = status === 3 ? 'stale_revision' : status === 1 ? 'io_failed' : 'invalid_input';
-    let candidates;
-    if (e instanceof SemanticError) { code = e.code; status = SEMANTIC_EXIT[e.code]; candidates = e.candidates?.slice(0, 20); }
-    let current: string | undefined;
-    if (status === 3 && file) current = await readFile(file).then(b => createHash('sha256').update(b).digest('base64url'), () => undefined);
-    console.log(JSON.stringify({ version: 1, error: { code, ...(current ? { revision: current } : {}), message: String((e as Error).message).slice(0, 400), ...(candidates ? { candidates } : {}) } }));
-    process.exitCode = status;
+    const failed = e instanceof CliFailure ? e : await failure(e, 2, file);
+    console.log(JSON.stringify(failed.body));
+    process.exitCode = failed.status;
   }
 }

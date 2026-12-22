@@ -1,0 +1,85 @@
+# MCP server
+
+`home-studio mcp <project folder>` lets an agent work on the house files in one folder through the
+[Model Context Protocol](https://modelcontextprotocol.io). It is optional: nothing starts it unless you add it to your
+agent, and the CLI in the [agent guide](agent-guide.md) does the same things. It talks over stdin and stdout only, with
+no network listener, and runs on your computer.
+
+## Set it up
+
+Replace `/path/to/home-studio` with this repository and `/path/to/project` with the folder holding `house.yaml`.
+Use full paths. Both commands below are read-only; add `--write` after the folder to let the agent save changes.
+
+Claude Code (kept for you, in the folder where you run it):
+
+```sh
+claude mcp add home-studio -- bun /path/to/home-studio/src/cli/main.ts mcp /path/to/project
+claude mcp list      # home-studio ... Connected
+claude mcp remove home-studio
+```
+
+Codex:
+
+```sh
+codex mcp add home-studio -- bun /path/to/home-studio/src/cli/main.ts mcp /path/to/project
+codex mcp remove home-studio
+```
+
+which writes this to `~/.codex/config.toml`:
+
+```toml
+[mcp_servers.home-studio]
+command = "bun"
+args = ["/path/to/home-studio/src/cli/main.ts", "mcp", "/path/to/project"]
+```
+
+## Tools
+
+| Tool | What it does | Same as |
+| --- | --- | --- |
+| `inspect` | Summary and revision, element rows, `since` a revision | `inspect` |
+| `query` | `contents`, `near`, `clearance`, `violations`, `ground`, `spans`, `adjacent`, `place`, `footprint` | `query` |
+| `health` | Load warnings, geometry, clearance, assets, terrain; `since` lists new issues | `health` |
+| `preview` | Floor or site plan as a PNG image; `marks: true` numbers the objects | `preview --view plan` |
+| `dry_run` | Edit operations or a semantic command, not written; `preview: true` adds before/after | `edit`, `do` |
+| `apply` | The same, written. Only with `--write`, and only with the current revision in `expect` | `edit --write`, `do --write` |
+
+Every tool takes `house`, a file in the project folder (default `house.yaml`). The edit operations are not listed in
+the tool descriptions, to keep them short: `dry_run {"help": "ops"}` lists them, `{"help": "opening.add"}` shows one
+with an example and `{"help": "do"}` explains the semantic commands.
+
+```json
+{"name": "inspect", "arguments": {}}
+{"name": "dry_run", "arguments": {"do": {"command": "against", "target": "sofa", "options": {"facing": "tv"}}, "preview": true}}
+{"name": "apply", "arguments": {"ops": [{"op": "move", "id": "sofa", "at": [2, 1]}], "expect": "<revision from inspect>"}}
+```
+
+Results and errors are the CLI's. A failed call has `isError` and `{"version":1,"error":{code,message,…}}`: codes such
+as `invalid_input`, `stale_revision` (with the current `revision`), `not_found`, `ambiguous` (with `candidates`),
+`impossible`, and here also `path_refused`. One call returns at most 16 000 characters of text. A longer result says
+how much there is and which `offset` continues it; after `apply`, use `inspect` with `since` instead, so nothing is
+written twice.
+
+A client can cancel a call: a reading call's process is stopped and no answer is sent, and at most four run at once.
+A write that has started is left to finish, so that it cannot leave a lock file or a half-done state behind.
+
+## Limits
+
+- Only `.yaml`/`.yml` house files inside the given folder. `..`, outside paths and symlinks that lead out are refused,
+  and `apply` does not write through a symlink. Any such file in the folder can be read, so give it the project folder,
+  not your home folder.
+- This limits what the tools will open. It is not a sandbox: your agent may have other ways to read files, and it does
+  not guard against another program swapping links while a call runs.
+- No Home Assistant control, no publishing and no live connection. No 3D or iso preview, no `build`, no HA snapshot
+  queries (`query graph`, `health --snapshot`); use the CLI for those.
+- Like the CLI, `inspect` and edits remember revision summaries in `$HOME_STUDIO_CACHE` or the temporary folder.
+- Each call starts a Bun process, about 0.4 s on a current Mac.
+
+## Protocol
+
+Hand-written JSON-RPC 2.0, one message per line, without an SDK: the server needs only the lifecycle, `ping`,
+`tools/list`, `tools/call` and cancellation. It implements the MCP revisions **2025-11-25** and **2025-06-18**. In
+`initialize` it answers with the client's version if it is one of those, else with 2025-11-25, and the client decides
+whether to go on. The newer 2026-07-28 revision drops `initialize`; it is not implemented. Its `server/discover` probe
+gets "method not found", which tells a client that supports both to fall back. A client that only speaks 2026-07-28
+cannot use this server.

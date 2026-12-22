@@ -1,0 +1,141 @@
+// One `mcp` tool call in its own process: the server can kill it to cancel, however busy it is, and nothing the
+// shared code prints can reach the protocol stream. Reads {tool, args, root} on stdin, writes the result on stdout.
+// The work is the CLI's own functions, so results and errors are the CLI's.
+import { mkdtemp, readFile, rm } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { CliFailure } from '../failure.ts';
+import { inspect, inspectFailure } from '../inspect.ts';
+import { query, queryFailure } from '../query.ts';
+import { healthOf } from '../health.ts';
+import { runPreview } from '../preview.ts';
+import { editHouse } from '../edit.ts';
+import { doHouse, DO_HELP, VALUE_FLAGS } from '../do.ts';
+import { COMMANDS } from '../../app/commands.ts';
+import { housePath } from './paths.ts';
+import { CHANGE, invalid } from './tools.ts';
+
+export type Content = { type: 'text'; text: string } | { type: 'image'; data: string; mimeType: 'image/png' };
+export interface Result { content: Content[]; isError?: boolean }
+export interface Job { tool: string; args: Record<string, any>; root: string }
+
+/** Characters of text one call returns. */
+export const PAGE = 16_000;
+const MAX_PIXELS = 1_000_000;
+
+const invalidInput = (message: string) => new CliFailure(2, { code: 'invalid_input', message: message.slice(0, 400) });
+const text = (value: unknown): Content => ({ type: 'text', text: typeof value === 'string' ? value : JSON.stringify(value) });
+
+function page(value: unknown, offset = 0, rest?: string): Content[] {
+  const all = typeof value === 'string' ? value : JSON.stringify(value);
+  if (offset < 0 || (offset && offset >= all.length)) throw invalidInput(`offset is past the end (${all.length} characters)`);
+  const end = Math.min(all.length, offset + PAGE);
+  if (!offset && end === all.length) return [text(all)];
+  return [text(all.slice(offset, end)), text(end === all.length ? `[end: characters ${offset}-${end} of ${all.length}]`
+    : `[truncated: characters ${offset}-${end} of ${all.length}. ${rest ?? `Repeat the call with "offset": ${end} for more, or narrow it.`}]`)];
+}
+
+/** `--key value` pairs for a CLI parser. A value can never pass for a flag. */
+function flags(args: Record<string, unknown>, keys: string[]): string[] {
+  return keys.flatMap((k) => (args[k] === undefined ? [] : [`--${k}`, String(args[k])]));
+}
+
+async function image(make: (out: string) => Promise<object>): Promise<Content[]> {
+  const dir = await mkdtemp(join(tmpdir(), 'home-studio-mcp-'));
+  try {
+    const out = join(dir, 'view.png');
+    const { file: _file, ms: _ms, legend: _legend, ...summary } = await make(out) as Record<string, unknown>;
+    return [{ type: 'image', data: (await readFile(out)).toString('base64'), mimeType: 'image/png' }, text(summary)];
+  } finally { await rm(dir, { recursive: true, force: true }); }
+}
+
+function help(topic: string): string {
+  if (topic === 'do') return DO_HELP;
+  if (topic === 'ops') return 'Operations (dry_run {help: "<op>"} shows an example):\n' + COMMANDS.map((c) => `${c.op}: ${c.fields.join(',')}`).join('\n');
+  const c = COMMANDS.find((x) => x.op === topic);
+  if (!c) throw invalidInput(`no op '${topic}'. help: "ops" lists them`);
+  return `${c.op}: ${c.summary}\nfields: ${c.fields.join(', ')}\n${c.example}`;
+}
+
+function doOptions(spec: Record<string, any>, expect?: string): Record<string, string> {
+  const wrong = invalid(CHANGE.do, spec, 'do');
+  if (wrong) throw invalidInput(wrong);
+  const opts: Record<string, string> = expect === undefined ? {} : { expect };
+  for (const [k, v] of Object.entries(spec.options ?? {})) {
+    if (k === 'add') { if (v) opts.add = ''; continue; }
+    if (k === 'expect' || !VALUE_FLAGS.includes(k)) throw invalidInput(`unknown do option '${k}'. help: "do" lists them`);
+    if (typeof v !== 'string' && typeof v !== 'number') throw invalidInput(`do option '${k}' must be a string or number`);
+    opts[k] = String(v);
+  }
+  return opts;
+}
+
+/** dry_run and apply: ops or a semantic command, on the same code as `edit` and `do`. */
+async function change(args: Record<string, any>, root: string, write: boolean): Promise<Content[]> {
+  if (args.help !== undefined) return page(help(args.help), args.offset);
+  if ((args.ops === undefined) === (args.do === undefined)) throw invalidInput('give exactly one of ops and do');
+  if (write && !args.expect) throw invalidInput('--write requires --expect REV from inspect');
+  if (args.ops !== undefined && Buffer.byteLength(JSON.stringify(args.ops)) > 65536) throw invalidInput('batch exceeds 64 KiB');
+  if (args.floor !== undefined && !args.preview) throw invalidInput('floor needs preview');
+  const file = await housePath(root, args.house, write);
+  const rest = write ? `The change is written; do not repeat it. inspect {"since": "${args.expect}"} shows it.` : undefined;
+  let done: any, ops = args.ops;
+  if (args.do) {
+    done = await doHouse({ file, command: args.do.command, target: args.do.target, opts: doOptions(args.do, args.expect), write });
+    ops = done.ops;
+  }
+  if (!args.preview) return page(done ?? await editHouse({ file, expected: args.expect, write, batch: async () => ops }), args.offset, rest);
+  if (done && !ops.length) return page(done, args.offset);
+  let edited: any;
+  const [picture] = await image(async (out) => {
+    // a `do` plan was made from the revision it reports: preview exactly that one
+    edited = await editHouse({ file, expected: args.expect ?? done?.revision, preview: out, floor: args.floor, batch: async () => ops });
+    return edited.preview;
+  });
+  const { file: _file, ms: _ms, ...preview } = edited.preview;
+  return [picture, ...page(done ? { ...done, preview } : { ...edited, preview }, args.offset)];
+}
+
+export async function runJob({ tool, args, root }: Job): Promise<Result> {
+  try {
+    for (const [k, v] of Object.entries(args)) if (typeof v === 'string' && v.startsWith('--')) throw invalidInput(`${k} cannot start with --`);
+    if (tool === 'dry_run' || tool === 'apply') return { content: await change(args, root, tool === 'apply') };
+    const file = await housePath(root, args.house);
+    if (tool === 'inspect') {
+      const argv = [file, ...flags(args, ['floor', 'kind', 'id', 'fields', 'bounds', 'limit', 'cursor', 'since'])];
+      return { content: page(await inspect(argv).catch((e) => { throw inspectFailure(e); }), args.offset) };
+    }
+    if (tool === 'query') {
+      const target: string[] = args.target === undefined ? [] : args.command === 'ground' ? args.target.split(/\s+/).filter(Boolean) : [args.target];
+      if (target.some((t) => t.startsWith('--'))) throw invalidInput('target cannot start with --');
+      const argv = [file, args.command, ...target,
+        ...flags(args, ['floor', 'radius', 'limit', 'size', 'rot', 'grid', 'clear', 'width', 'depth', 'height', 'fields']), ...(args.json ? ['--json'] : [])];
+      const r = await query(argv).catch((e) => { throw queryFailure(e); });
+      return { content: page(r.json ? r.envelope : r.text, args.offset) };
+    }
+    if (tool === 'health') {
+      const r = await healthOf({ file, since: args.since });
+      return { content: page(args.json ? r.json : r.text, args.offset) };
+    }
+    if (tool === 'preview') {
+      if (args.pixels !== undefined && !(args.pixels > 0 && args.pixels <= MAX_PIXELS)) throw invalidInput(`pixels must be 1..${MAX_PIXELS}`);
+      const argv = ['floor', 'focus', 'layers', 'pixels', 'bounds'].flatMap((k) => (args[k] === undefined ? [] : [`--${k}=${args[k]}`]));
+      if (args.marks) argv.push('--marks');
+      return { content: await image(async (out) => {
+        let summary: object | undefined;
+        await runPreview([file, '--view', 'plan', '--out', out, ...argv], (s) => { summary = s; }).catch((e) => { throw invalidInput(e.message); });
+        return summary!;
+      }) };
+    }
+    throw invalidInput(`unknown tool ${tool}`);
+  } catch (e) {
+    const failure = e instanceof CliFailure ? e : new CliFailure(1, { code: 'read_failed', message: String(e instanceof Error ? e.message : e).slice(0, 400) });
+    return { content: [text(failure.body)], isError: true };
+  }
+}
+
+if (import.meta.main) {
+  console.log = console.info = console.error;   // stdout carries the result only
+  const job = JSON.parse(await Bun.stdin.text()) as Job;
+  process.stdout.write(JSON.stringify(await runJob(job)));
+}

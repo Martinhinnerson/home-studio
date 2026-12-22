@@ -4,6 +4,7 @@ import { commitHouse, CommitConflict } from './commit.ts';
 import { dirname } from 'node:path';
 import { renderEditPreview } from './edit-preview.ts';
 import { recordRevision } from './inspect.ts';
+import { CliFailure } from './failure.ts';
 import { CommandError, commandHelp, stageCommands } from '../app/commands.ts';
 
 const help = `home-studio edit <house.yaml> [--expect REV] [--dry-run | --write]
@@ -30,9 +31,72 @@ JSON v1: revision, changes, warnings. Error index is zero-based (-1 for batch).
 Exit 1 I/O failure, 2 invalid input, 3 stale revision (error.revision has the current one).
 --json is accepted and changes nothing: output is always JSON.`;
 
+export interface EditRequest {
+  file: string; expected?: string; write?: boolean;
+  preview?: string; view?: string; floor?: string;
+  /** The operations, read only once the revision has been checked. Errors count as invalid input. */
+  batch: () => Promise<unknown>;
+}
+
+async function failure(e: unknown, status: number, file?: string): Promise<CliFailure> {
+  if (e instanceof CommitConflict) status = 3;
+  const code = status === 3 ? 'stale_revision' : status === 1 ? 'io_failed' : 'invalid_input';
+  const details = e instanceof CommandError ? {index:e.index,target:e.target.slice(0,128),field:e.field?.slice(0,64)} : {};
+  // A stale write names the current revision so the agent can retry without another inspect.
+  let current: string | undefined;
+  if (status === 3 && file) current = await readFile(file).then(b => createHash('sha256').update(b).digest('base64url'), () => undefined);
+  return new CliFailure(status, {code,...details,...(current ? {revision:current} : {}),message:String((e as Error).message).slice(0,320)});
+}
+
+/** Stage a batch on a house file, and commit it with `write`. Throws CliFailure. */
+export async function editHouse({ file, expected, write = false, preview, view = 'plan', floor, batch }: EditRequest) {
+  let status = 1;
+  try {
+    status = 2;
+    if (write && !expected) throw new Error('--write requires --expect REV from inspect');
+    status = 1;
+    const bytes = await readFile(file);
+    const revision = createHash('sha256').update(bytes).digest('base64url');
+    if (expected && expected !== revision) {
+      status = 3;
+      throw new Error('source changed. Inspect again before retrying');
+    }
+    recordRevision(file, bytes.toString('utf8'), revision);   // so inspect --since can diff against the state before this edit
+    status = 2;
+    const commands = await batch() as Parameters<typeof stageCommands>[1];
+    const { document, changes, warnings } = stageCommands(bytes.toString('utf8'), commands, !expected);
+    let resultRevision = revision;
+    if (write) {
+      status = 1;
+      const updated = document.toString();
+      await commitHouse(file, bytes, updated);
+      resultRevision = createHash('sha256').update(updated).digest('base64url');
+      recordRevision(file, updated, resultRevision);
+    }
+    let summary;
+    if (preview) {
+      status = 1;
+      summary = await renderEditPreview(changes, document, { out: preview, view: view as 'plan'|'3d', floor, source: bytes.toString('utf8'), dir: dirname(file) });
+    }
+    return {version:1, revision:resultRevision, dryRun:!write, units:'m', changes, warnings:warnings.slice(0,5), ...(summary ? {preview:{...summary, sourceBytes:bytes.length}} : {})};
+  } catch (e) {
+    throw await failure(e, status, file);
+  }
+}
+
+async function readBatch() {
+  const chunks: Buffer[] = [];
+  let size = 0;
+  for await (const chunk of process.stdin) {
+    size += chunk.length;
+    if (size > 65536) throw new Error('batch exceeds 64 KiB');
+    chunks.push(chunk);
+  }
+  return JSON.parse(Buffer.concat(chunks).toString('utf8'));
+}
+
 export async function runEdit(args: string[]) {
   if (args.length === 1 && args[0] === '--help') return console.log(help);
-  let status = 2;
   let file: string | undefined;
   try {
     let expected: string | undefined, dry = false, write = false;
@@ -57,46 +121,10 @@ export async function runEdit(args: string[]) {
     if (!preview && (floor || view !== 'plan')) throw new Error('--view and --floor need --preview');
     if (view !== 'plan' && view !== '3d') throw new Error('--view is plan or 3d');
     if (!file) throw new Error('expected a house file. See edit --help');
-    status = 1;
-    const bytes = await readFile(file);
-    const revision = createHash('sha256').update(bytes).digest('base64url');
-    if (expected && expected !== revision) {
-      status = 3;
-      throw new Error('source changed. Inspect again before retrying');
-    }
-    recordRevision(file, bytes.toString('utf8'), revision);   // so inspect --since can diff against the state before this edit
-    status = 2;
-    const chunks: Buffer[] = [];
-    let size = 0;
-    for await (const chunk of process.stdin) {
-      size += chunk.length;
-      if (size > 65536) throw new Error('batch exceeds 64 KiB');
-      chunks.push(chunk);
-    }
-    const commands = JSON.parse(Buffer.concat(chunks).toString('utf8'));
-    const { document, changes, warnings } = stageCommands(bytes.toString('utf8'), commands, !expected);
-    let resultRevision = revision;
-    if (write) {
-      status = 1;
-      const updated = document.toString();
-      await commitHouse(file, bytes, updated);
-      resultRevision = createHash('sha256').update(updated).digest('base64url');
-      recordRevision(file, updated, resultRevision);
-    }
-    let summary;
-    if (preview) {
-      status = 1;
-      summary = await renderEditPreview(changes, document, { out: preview, view: view as 'plan'|'3d', floor, source: bytes.toString('utf8'), dir: dirname(file) });
-    }
-    console.log(JSON.stringify({version:1, revision:resultRevision, dryRun:!write, units:'m', changes, warnings:warnings.slice(0,5), ...(summary ? {preview:{...summary, sourceBytes:bytes.length}} : {})}));
+    console.log(JSON.stringify(await editHouse({ file, expected, write, preview, view, floor, batch: readBatch })));
   } catch (e) {
-    if (e instanceof CommitConflict) status = 3;
-    const code = status === 3 ? 'stale_revision' : status === 1 ? 'io_failed' : 'invalid_input';
-    const details = e instanceof CommandError ? {index:e.index,target:e.target.slice(0,128),field:e.field?.slice(0,64)} : {};
-    // A stale write names the current revision so the agent can retry without another inspect.
-    let current: string | undefined;
-    if (status === 3 && file) current = await readFile(file).then(b => createHash('sha256').update(b).digest('base64url'), () => undefined);
-    console.log(JSON.stringify({version:1,error:{code,...details,...(current ? {revision:current} : {}),message:String((e as Error).message).slice(0,320)}}));
-    process.exitCode = status;
+    const f = e instanceof CliFailure ? e : await failure(e, 2, file);
+    console.log(JSON.stringify(f.body));
+    process.exitCode = f.status;
   }
 }

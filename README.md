@@ -68,11 +68,12 @@ bun src/cli/main.ts preview examples/small-villa/house.yaml --view plan --out vi
 bun src/cli/main.ts query   examples/small-villa/house.yaml contents living   # what is in the living room?
 ```
 
-`edit` applies a batch of changes, as a dry run unless you add `--write`. See the [agent guide](docs/agent-guide.md).
+`edit` applies a batch of changes, as a dry run unless you add `--write`. See the [agent guide](docs/agent-guide.md). Agents that speak MCP can use the optional [MCP server](docs/mcp.md).
 
 ## More documentation
 
 - [House file format](docs/format.md)
+- [MCP server for agents](docs/mcp.md)
 - [Home Assistant connection](docs/ha-connection.md)
 - [IFC export](docs/ifc.md)
 - [Paint palettes](docs/paint-palettes.md)

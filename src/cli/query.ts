@@ -4,6 +4,7 @@ import { readFile } from 'node:fs/promises';
 import { createHash } from 'node:crypto';
 import { dirname } from 'node:path';
 import { loadHouse, HouseError } from '../core/index.ts';
+import { CliFailure } from './failure.ts';
 import { graphQuery, GRAPH_SUBS } from './graph-query.ts';
 import { spatialQuery, spatialHelp, SPATIAL_SUBS, SPATIAL_FLAGS } from './spatial-query.ts';
 import type { Floor, House, Item, P2, Site, Terrain } from '../core/spec.ts';
@@ -411,6 +412,12 @@ export async function query(args: string[]) {
   return { json: p.json, fail: p.fail, problems, command: p.command, envelope: { version: 1, revision, units: 'm', result }, text: text(p.command, result) };
 }
 
+export function queryFailure(e: unknown): CliFailure {
+  const status = e instanceof QueryError ? e.status : e instanceof HouseError ? 2 : typeof (e as any)?.status === 'number' ? (e as any).status : 1;
+  const code = status === 4 ? 'not_found' : status === 2 ? 'invalid_input' : 'read_failed';
+  return new CliFailure(status, { code, message: String(e instanceof Error ? e.message : e).slice(0, 400) });
+}
+
 export async function runQuery(args: string[]) {
   if (args.includes('--help') && args.length === 1) return console.log(queryHelp);
   const wantJson = args.includes('--json');
@@ -419,10 +426,8 @@ export async function runQuery(args: string[]) {
     console.log(r.json ? JSON.stringify(r.envelope) : r.text);
     if (r.fail && r.problems > 0) process.exitCode = 1;
   } catch (e) {
-    const status = e instanceof QueryError ? e.status : e instanceof HouseError ? 2 : typeof (e as any)?.status === 'number' ? (e as any).status : 1;
-    const code = status === 4 ? 'not_found' : status === 2 ? 'invalid_input' : 'read_failed';
-    const message = String(e instanceof Error ? e.message : e).slice(0, 400);
-    if (wantJson) console.log(JSON.stringify({ version: 1, error: { code, message } })); else console.error(message);
-    process.exitCode = status;
+    const f = queryFailure(e);
+    if (wantJson) console.log(JSON.stringify(f.body)); else console.error(f.message);
+    process.exitCode = f.status;
   }
 }

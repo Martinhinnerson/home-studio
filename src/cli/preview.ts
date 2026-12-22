@@ -45,7 +45,7 @@ async function fresh(files: (string | undefined)[]) {
 const modelReader = (dir: string) => async (p: string) =>
   new Uint8Array(await readFile(p.startsWith('library:') ? join(LIBRARY, p.slice(8)) : resolve(dir, p)));
 
-export async function runPreview(args: string[]) {
+export async function runPreview(args: string[], emit: (summary: object) => void = (o) => console.log(JSON.stringify(o))) {
   const { values, positionals } = parseArgs({ args, allowPositionals: true, options: {
     view: { type: 'string', default: 'iso' }, floor: { type: 'string' }, focus: { type: 'string' },
     out: { type: 'string' }, fast: { type: 'boolean' }, help: { type: 'boolean' },
@@ -106,9 +106,9 @@ export async function runPreview(args: string[]) {
     await writeFile(values.out, image, { flag: 'wx' });
     if (legendFile) await writeLegend(legendFile, { version: 1, view: 'elevation', revision: revisionOf(text), floor: r.floor,
       crop: [0, 0, r.face.length, r.face.height], wall: r.wall, side: r.side, image: imageInfo(values.out, image, r.width, r.height), marks: r.marks });
-    return console.log(JSON.stringify({ file: values.out, bytes: image.byteLength, width: r.width, height: r.height, pxPerMetre: r.pxPerMetre,
+    return emit({ file: values.out, bytes: image.byteLength, width: r.width, height: r.height, pxPerMetre: r.pxPerMetre,
       floor: r.floor, view: 'elevation', wall: r.wall, side: r.side, face: r.face, objects: r.objects, legend: legendFile,
-      approximate: r.approximate, ms: Math.round(performance.now() - t0), warnings: warnings.slice(0,3) }));
+      approximate: r.approximate, ms: Math.round(performance.now() - t0), warnings: warnings.slice(0,3) });
   }
   if (values.floor === 'site') {
     if (!plan) throw Error('The site has a plan view only: use --view plan with --floor site');
@@ -116,9 +116,9 @@ export async function runPreview(args: string[]) {
     const r = sitePreview(house, { layers, pixels, focus: values.focus, font: out.endsWith('.svg') || !!font });
     const bytes = out.endsWith('.svg') ? (await writeFile(values.out, r.svg, { flag: 'wx' }), Buffer.byteLength(r.svg))
       : await rasterise(r.svg, r.width, font).then(async (png) => (await writeFile(values.out!, png, { flag: 'wx' }), png.byteLength));
-    return console.log(JSON.stringify({ file: values.out, bytes, width: r.width, height: r.height, pxPerMetre: r.pxPerMetre,
+    return emit({ file: values.out, bytes, width: r.width, height: r.height, pxPerMetre: r.pxPerMetre,
       floor: 'site', view: 'plan', focus: values.focus, extentMetres: r.extent, layers: r.layers, features: house.site.features?.length ?? 0,
-      omitted: r.omitted, approximate: r.approximate, ms: Math.round(performance.now() - t0), warnings: warnings.slice(0,3) }));
+      omitted: r.omitted, approximate: r.approximate, ms: Math.round(performance.now() - t0), warnings: warnings.slice(0,3) });
   }
   const floors = [...house.floors].sort((a,b) => a.z - b.z);
   const floorList = 'Choose a floor from: ' + floors.map(f => f.id).join(', ');
@@ -146,10 +146,10 @@ export async function runPreview(args: string[]) {
     await writeLegend(legendFile, { version: 1, view: 'plan', revision: revisionOf(text), floor: f.id, crop: r.extent,
       image: imageInfo(values.out!, image, r.width, r.height), marks: marked?.marks ?? [], unlabelled: marked?.unlabelled,
       ...(map ? { idmap: { ...mapInfo!, background: map.background, colours: map.colours } } : {}) });
-    console.log(JSON.stringify({ file: values.out, bytes: image.byteLength, width: r.width, height: r.height, pxPerMetre: r.pxPerMetre,
+    emit({ file: values.out, bytes: image.byteLength, width: r.width, height: r.height, pxPerMetre: r.pxPerMetre,
       floor: f.id, view: 'plan', focus: values.focus, extentMetres: r.extent, layers: r.layers, revision: revisionOf(text), legend: legendFile,
       marks: marked?.marks, unlabelled: marked?.unlabelled, idmap: map && { ...mapInfo, colours: Object.keys(map.colours).length },
-      omitted: r.omitted, approximate: r.approximate, ms: Math.round(performance.now() - t0), warnings: warnings.slice(0,3) }));
+      omitted: r.omitted, approximate: r.approximate, ms: Math.round(performance.now() - t0), warnings: warnings.slice(0,3) });
   }
   if (plan) {
     const font = findFont();
@@ -162,9 +162,9 @@ export async function runPreview(args: string[]) {
       await writeFile(values.out, png, { flag: 'wx' });
       bytes = png.byteLength;
     }
-    return console.log(JSON.stringify({ file: values.out, bytes, width: r.width, height: r.height, pxPerMetre: r.pxPerMetre,
+    return emit({ file: values.out, bytes, width: r.width, height: r.height, pxPerMetre: r.pxPerMetre,
       floor, view: 'plan', focus: values.focus, extentMetres: r.extent, layers: r.layers,
-      omitted: r.omitted, approximate: r.approximate, ms: Math.round(performance.now() - t0), warnings: warnings.slice(0,3) }));
+      omitted: r.omitted, approximate: r.approximate, ms: Math.round(performance.now() - t0), warnings: warnings.slice(0,3) });
   }
   // The viewer wants an item's uid; accept its id too.
   const item = values.focus ? [...f.furniture, ...f.devices, ...f.lamps].find(i => i.uid === values.focus || i.id === values.focus) : undefined;
@@ -240,11 +240,11 @@ export async function runPreview(args: string[]) {
       await writeFile(values.out, png, { flag: 'wx' });
       const fb = planBounds(f), fr = values.focus ? focusRect(f, values.focus) ?? (item && itemRect(item)) : undefined;
       const m = (n: number) => Number(n.toFixed(3));
-      console.log(JSON.stringify({ file: values.out, bytes: png.byteLength, width, height, floor, view: 'iso', focus: values.focus,
+      emit({ file: values.out, bytes: png.byteLength, width, height, floor, view: 'iso', focus: values.focus,
         dimensionsMetres: { floorWidth: m(fb[2]-fb[0]), floorDepth: m(fb[3]-fb[1]), height: f.height, z: f.z,
           ...(fr ? { focusWidth: m(fr[2]-fr[0]), focusDepth: m(fr[3]-fr[1]) } : {}) },
         floorBoundsMetres: fb.map(m), focusBoundsMetres: fr?.map(m), viewCornersOnFloorMetres: bounds,
-        missingModels, shadows: false, ms: Math.round(performance.now() - t0), warnings: warnings.slice(0, 3) }));
+        missingModels, shadows: false, ms: Math.round(performance.now() - t0), warnings: warnings.slice(0, 3) });
     } finally { await closeChrome(browser); }
   } finally { server.stop(true); }
 }

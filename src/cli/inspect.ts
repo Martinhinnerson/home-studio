@@ -6,6 +6,7 @@ import { loadHouse, HouseError, type Loaded } from '../core/index.ts';
 import { editorTargets } from '../core/references.ts';
 import { stableIdAt } from '../core/stable-ids.ts';
 import type { Rect } from '../core/spec.ts';
+import { CliFailure } from './failure.ts';
 import { loadSnapshot, saveSnapshot, type Lookup, type Snapshot, type RowSig } from './revision-store.ts';
 
 const fields = ['id','kind','floor','type','name','at','size','z','rot','bounds','approx','ref','material','offset','width','src'];
@@ -223,14 +224,19 @@ export async function inspect(args: string[]) {
   return { ...envelope, result };
 }
 
+export function inspectFailure(e: unknown): CliFailure {
+  const status = e instanceof QueryError ? e.status : e instanceof HouseError ? 2 : 1;
+  const code = status === 3 ? 'stale_cursor' : status === 2 ? 'invalid_input' : 'read_failed';
+  return new CliFailure(status, { code, message: String(e instanceof Error ? e.message : e).slice(0, 320) });
+}
+
 export async function runInspect(args: string[]) {
   if (args.length === 1 && args[0] === '--help') return console.log(inspectHelp);
   try {
     console.log(JSON.stringify(await inspect(args)));
   } catch (e) {
-    const status = e instanceof QueryError ? e.status : e instanceof HouseError ? 2 : 1;
-    const code = status === 3 ? 'stale_cursor' : status === 2 ? 'invalid_input' : 'read_failed';
-    console.log(JSON.stringify({version: 1, error: { code, message: String(e instanceof Error ? e.message : e).slice(0,320) }}));
-    process.exitCode = status;
+    const f = inspectFailure(e);
+    console.log(JSON.stringify(f.body));
+    process.exitCode = f.status;
   }
 }
