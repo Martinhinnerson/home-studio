@@ -132,6 +132,37 @@ Things standing on it (cushions, books) don't follow; move them in the same batc
 **Don't:** read or rewrite the YAML by hand (comments, HA bindings and ids are preserved by `edit`); drop an HA binding
 without `"drop_refs":true` and the owner's say-so; write to a house you were not given.
 
+## Semantic commands: `do`
+Say what you want and `do` works out the geometry, then emits **ordinary edit ops**, so staging, `--write --expect`, undo and
+`inspect --since` all work the same way. The default is a dry run: the reply has the `ops`, the `changes` they would make and
+`notes` on what was decided. Add `--ops` to print only the ops array, ready to pipe into `edit`. Examples use
+`test/fixtures/semantic/house.yaml`.
+
+```
+$ hs do s.yaml centre-window west-window            # an opening's id, "main.walls[3].openings[0]", or a wall with one window
+… "ops":[{"op":"opening.move","opening":"west-window","centre":2.5}],"notes":{"wall":"main.walls[3]","room":"main/living","face":[0.1,4.9],"centre":2.5,"was":1.1}
+$ hs do s.yaml centre-window "main.walls[0].openings[0]" --room living     # centre within that room's face (stops at the partition)
+$ hs do s.yaml centre-window partition --add --width 1.2 --room bedroom    # add a new window, centred
+$ hs do s.yaml against sofa --facing tv --clear 1                          # back to the wall opposite the TV, centred on it
+… "ops":[{"op":"move","id":"sofa","at":[2,0.55]},{"op":"turn","id":"sofa","deg":-30},{"op":"move","id":"cushion-a",…},…],
+  "notes":{"wall":"main.walls[0]","at":[2,0.55],"rot":0,"riders":["cushion-a","cushion-b"]}
+$ hs do s.yaml against bed --wall "main.walls[1]" [--along 2.5] [--gap 0.05]
+$ hs do s.yaml match-pad [pad] [--floor main] [--margin 0.5]               # pad = the floor's outer-wall box, level = the floor's
+… "ops":[{"op":"terrain.line.set","line":"site:terrain:house-pad","points":[[-0.1,-0.1],…],"h":0.3}]
+$ hs do s.yaml against sofa --facing tv --write --expect <REV>             # apply as one batch
+```
+
+- `against` keeps the item square to the wall and facing into the room. It takes the nearest free stretch along the wall,
+  checked as `query spans` would check it. Things standing on the item (cushions) move with it. `--clear` is the free depth
+  required in front of the item.
+- **Ambiguous (exit 5):** `error.candidates` lists the choices with ids. Examples: a wall with two windows, a wall shared by two
+  rooms with different centres, `against` with neither `--wall` nor `--facing`, or two pads. Pick one and run again; `do` never guesses.
+- **Impossible (exit 6):** `error.message` gives the reason, and nothing changes. Examples: "less than --clear 4 m free in front
+  of sofa…: blocked by tv", a room that has no face on that wall, an opening wider than the face, or an op that fails
+  validation (a window that would run into a door).
+- Exit 4 means the target was not found. Exit 2 means invalid input. Exit 3 means a stale revision, as with `edit`. When
+  nothing needs doing, `ops` is `[]` and the reply includes `notes.already`.
+
 ## Incremental context: `inspect --since REV`
 After any edit (or another writer's change), ask for the delta instead of re-reading: `hs inspect v.yaml --since <old revision>` returns
 `{since, result:{mode:"delta", counts, added, changed(with was bounds), removed, rooms, warnings:{total,new}, truncated}}`; lists hold at most `--limit` (20).

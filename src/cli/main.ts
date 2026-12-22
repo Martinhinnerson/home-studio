@@ -15,6 +15,7 @@ import { stringify } from 'yaml';
 
 const USAGE = `usage:
   home-studio edit    <house.yaml> [--expect REV] [--dry-run | --write] < batch.json
+  home-studio do      <house.yaml> <centre-window|against|match-pad> ...  (do --help)
   home-studio terrain import <house.yaml> <file> --origin E,N  (terrain --help)
   home-studio preview <house.yaml> --out view.png [--floor ID] [--focus UID] [--view iso|plan] [--fast]
   home-studio inspect <house.yaml> [filters]  (inspect --help for examples)
@@ -23,6 +24,7 @@ const USAGE = `usage:
   home-studio pack    <house.yaml|folder> [--out x.hstudio]  /  unpack <x.hstudio> [--out DIR] [--force]
   home-studio assets  <house.yaml> [--json]  /  relink <house.yaml> --from X --to Y [--dry-run]
   home-studio health  <house.yaml> [--snapshot f] [--since REV] [--json]
+  home-studio commission <house.yaml> --snapshot f [--json] [--approve id,id|--approve-all-above 0.8] [--dry-run]  (commission --help)
   home-studio task    <list|show|add|take|note|done|drop|next> ...  (task --help)
   home-studio check   <house.yaml> [--strict]
   home-studio build   <house.yaml> [--out DIR] [--register register.json] [--strict] [--ifc]
@@ -67,11 +69,13 @@ async function load(path: string, strict = false) {
 async function main() {
   const [cmd, ...rest] = process.argv.slice(2);
   if (cmd === 'terrain') return (await import('./terrain-import.ts')).runTerrainImport(rest);
+  if (cmd === 'do') return (await import('./do.ts')).runDo(rest);
   if (cmd === 'edit') return (await import('./edit.ts')).runEdit(rest);
   if (cmd === 'preview') return (await import('./preview.ts')).runPreview(rest);
   if (cmd === 'palette') { process.exitCode = await (await import('./palette.ts')).runPalette(rest); return; }
   if (cmd === 'pack' || cmd === 'unpack') { process.exitCode = await (await import('./archive.ts')).runArchive(cmd, rest); return; }
   if (cmd === 'assets' || cmd === 'relink') { process.exitCode = await (await import('./assets.ts')).runAssets(cmd, rest); return; }
+  if (cmd === 'commission') { process.exitCode = await (await import('./commission.ts')).runCommission(rest); return; }
   if (cmd === 'health') { process.exitCode = await (await import('./health.ts')).runHealth(rest); return; }
   if (cmd === 'task') return (await import('./task.ts')).runTaskCli(rest);
   if (cmd === 'library') return (await import('./library.ts')).runLibrary(rest);

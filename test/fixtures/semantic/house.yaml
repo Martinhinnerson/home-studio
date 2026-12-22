@@ -1,0 +1,31 @@
+# Semantic commands (D1, #233): a living room with a TV on the north wall, a sofa left anywhere with two cushions on
+# it, an off-centre window on the west wall, two windows on the south wall, a bedroom behind a partition, and a
+# sloping plot with a patio pad and a pad left at the wrong size for the house.
+house: Semantic fixture
+site:
+  grade: -0.2
+  plot: [-10, -10, 20, 16]
+  terrain:
+    corners: [-0.8, -0.8, 0.6, 0.6]
+    lines:
+      - {name: House pad, points: [[1, 1], [5, 1], [5, 4], [1, 4]], closed: true, flat: true, h: 0}
+      - {name: Bank, points: [[-10, 9], [20, 9]], h: 0.4}
+floors:
+  - id: main
+    z: 0.1
+    walls:
+      - {from: [0, 0], to: [8, 0], outer: true, thickness: 0.2, openings: [{type: window, offset: 0.8, width: 1.2}, {type: window, offset: 6.0, width: 1.0}]}
+      - {from: [8, 0], to: [8, 5], outer: true, thickness: 0.2}
+      - {from: [8, 5], to: [0, 5], outer: true, thickness: 0.2}
+      - {from: [0, 5], to: [0, 0], outer: true, thickness: 0.2, openings: [{id: west-window, type: window, offset: 0.6, width: 1.0}]}
+      - {id: partition, from: [5, 0], to: [5, 5], thickness: 0.1, openings: [{type: door, offset: 3.6, width: 0.9}]}
+    rooms:
+      - {key: living, name: Living room, rects: [[0, 0, 5, 5]]}
+      - {key: bedroom, name: Bedroom, rects: [[5, 0, 8, 5]]}
+    furniture:
+      - {id: sofa, type: sofa, at: [2.5, 2.2], rot: 30, size: [2.0, 0.9, 0.8]}
+      - {id: cushion-a, type: box, at: [2.067, 1.95], rot: 30, size: [0.4, 0.4, 0.15], z: 0.45}
+      - {id: cushion-b, type: box, at: [2.933, 2.45], rot: 30, size: [0.4, 0.4, 0.15], z: 0.45}
+      - {id: bed, type: bed, at: [6.5, 2.5], size: [1.4, 2.0, 0.5]}
+    devices:
+      - {id: tv, type: tv, kind: screen, at: [2.0, 4.6], rot: 180, z: 0.5, size: [1.2, 0.1, 0.7]}
