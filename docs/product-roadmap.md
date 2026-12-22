@@ -32,6 +32,15 @@ Promote dependent tasks as their prerequisites pass. Use the existing E-series f
 - K11 · [#288 Share projects across desktop and HA installations](../tasks/0288-k11-share-projects-across-desktop-and-ha.md)
 - K12 · [#289 Detect drift between model, deployment and Home Assistant](../tasks/0289-k12-detect-drift-between-model-deploymen.md)
 
+## Round two · projects and agent efficiency
+
+Dispatch P0 K1 and K2 first. For the new work, use `bun run task next --by <name> --label np-first` with available workers. The dashboard-first queue remains dedicated to L1, L3 and L9. The general queue dispatches oldest first.
+
+- **Projects.** N1 owns archive reading and writing. N4 owns dependency discovery and asset diagnostics. Agree on a manifest and relative path rules first. Open a portable house with custom models in Safari, relink a missing asset, save and reopen the same geometry offline. Follow with N3 recovery, N2 home, N5 templates and N6 performance budgets.
+- **Agents.** P6 owns repeatable public benchmarks. Capture a baseline while P1 builds revision deltas. Compare full and incremental inspection of the same kitchen change, including undo and stale revisions. Require equal results and report bytes saved. Follow with P2 recipes, P4 visual references, P5 annotations and P3 sandbox trials.
+- **Follow-on work.** Promote O tasks as K foundations land, then Q experiments when their inputs exist. Fold S tasks into related editor work. The quick improvements section uses S1–S20 to preserve the existing R1 and R2 migration codes.
+- **Shared round two checks.** Keep folder projects and legacy IDs usable. Check failed imports and edits leave the current draft intact. Exercise UI changes with keyboard and touch, and compare agent results against the same operations. Use synthetic HA data and keep private attachments, credentials and transient state out of shared fixtures. Check provenance and unavailable inputs for derived values.
+
 ## Supporting workstreams
 
 These streams can continue alongside the standalone priority where ownership permits. Their numbering describes the editor sequence.
@@ -165,3 +174,64 @@ Start with a fake provider. Evaluate a local agent bridge and a configurable hos
 - I1 · [#273 Selection-aware agent chat prototype](../tasks/0273-selection-aware-agent-chat-prototype.md)
 - I2 · [#274 Connect an optional agent provider](../tasks/0274-connect-an-optional-agent-provider.md)
 - I3 · [#275 Review changes proposed in chat](../tasks/0275-review-changes-proposed-in-chat.md)
+
+### N · Project management
+
+- N1 · [#304 Portable .hstudio project archives](../tasks/0304-n1-portable-hstudio-project-archives.md)
+- N2 · [#305 Project home and recovery screen](../tasks/0305-n2-project-home-and-recovery-screen.md)
+- N3 · [#306 Recoverable project snapshots](../tasks/0306-n3-recoverable-project-snapshots.md)
+- N4 · [#307 Asset inventory and bulk relinking](../tasks/0307-n4-asset-inventory-and-bulk-relinking.md)
+- N5 · [#308 Configurable house templates](../tasks/0308-n5-configurable-house-templates.md)
+- N6 · [#309 Measured dashboard performance budgets](../tasks/0309-n6-measured-dashboard-performance-budget.md)
+
+### P · Agent efficiency
+
+- P1 · [#310 Incremental agent context by revision](../tasks/0310-p1-incremental-agent-context-by-revision.md)
+- P2 · [#311 Reusable modelling recipes](../tasks/0311-p2-reusable-modelling-recipes.md)
+- P3 · [#312 Sandbox for agent design trials](../tasks/0312-p3-sandbox-for-agent-design-trials.md)
+- P4 · [#313 Resolve numbered visual references](../tasks/0313-p4-resolve-numbered-visual-references.md)
+- P5 · [#314 Spatial instructions for agents](../tasks/0314-p5-spatial-instructions-for-agents.md)
+- P6 · [#315 Repeatable agent modelling benchmarks](../tasks/0315-p6-repeatable-agent-modelling-benchmarks.md)
+
+### O · House knowledge
+
+- O1 · [#316 Explore physical and logical house relationships](../tasks/0316-o1-explore-physical-and-logical-house-re.md)
+- O2 · [#317 Measurement provenance and confidence](../tasks/0317-o2-measurement-provenance-and-confidence.md)
+- O3 · [#318 Digital twin completeness report](../tasks/0318-o3-digital-twin-completeness-report.md)
+- O4 · [#319 Persistent installation identity](../tasks/0319-o4-persistent-installation-identity.md)
+- O5 · [#320 Spatially calculated sensors](../tasks/0320-o5-spatially-calculated-sensors.md)
+- O6 · [#321 Translate spatial language into structured queries](../tasks/0321-o6-translate-spatial-language-into-struc.md)
+- O7 · [#322 Saved dynamic collections](../tasks/0322-o7-saved-dynamic-collections.md)
+
+### Q · Advanced features
+
+- Q1 · [#323 Walk-through digital twin calibration](../tasks/0323-q1-walk-through-digital-twin-calibration.md)
+- Q2 · [#324 Augmented reality inspection](../tasks/0324-q2-augmented-reality-inspection.md)
+- Q3 · [#325 Spatial audio planning](../tasks/0325-q3-spatial-audio-planning.md)
+- Q4 · [#326 Compare seasonal property simulations](../tasks/0326-q4-compare-seasonal-property-simulations.md)
+- Q5 · [#327 Isolated smart home scenario simulator](../tasks/0327-q5-isolated-smart-home-scenario-simulato.md)
+- Q6 · [#328 Physical renovation timeline](../tasks/0328-q6-physical-renovation-timeline.md)
+- Q7 · [#329 Generate a digital house handbook](../tasks/0329-q7-generate-a-digital-house-handbook.md)
+
+### R · Everyday improvements (S1–S20)
+
+- S1 · [#330 Recent commands and favourite tools](../tasks/0330-s1-recent-commands-and-favourite-tools.md)
+- S2 · [#331 Unified house search](../tasks/0331-s2-unified-house-search.md)
+- S3 · [#332 Context menus on the canvas](../tasks/0332-s3-context-menus-on-the-canvas.md)
+- S4 · [#333 Edit numeric labels in place](../tasks/0333-s4-edit-numeric-labels-in-place.md)
+- S5 · [#334 Precision stepping in numeric fields](../tasks/0334-s5-precision-stepping-in-numeric-fields.md)
+- S6 · [#335 Copy typed properties between fields](../tasks/0335-s6-copy-typed-properties-between-fields.md)
+- S7 · [#336 Remember inspector layout](../tasks/0336-s7-remember-inspector-layout.md)
+- S8 · [#337 Momentary X-ray view](../tasks/0337-s8-momentary-x-ray-view.md)
+- S9 · [#338 Selection breadcrumbs](../tasks/0338-s9-selection-breadcrumbs.md)
+- S10 · [#339 Highlight undo and redo changes](../tasks/0339-s10-highlight-undo-and-redo-changes.md)
+- S11 · [#340 Preview menu commands on hover](../tasks/0340-s11-preview-menu-commands-on-hover.md)
+- S12 · [#341 Recently placed furniture](../tasks/0341-s12-recently-placed-furniture.md)
+- S13 · [#342 Pin materials and models](../tasks/0342-s13-pin-materials-and-models.md)
+- S14 · [#343 Drop GLB files onto the canvas](../tasks/0343-s14-drop-glb-files-onto-the-canvas.md)
+- S15 · [#344 Dimension labels on selection bounds](../tasks/0344-s15-dimension-labels-on-selection-bounds.md)
+- S16 · [#345 Quick room isolation](../tasks/0345-s16-quick-room-isolation.md)
+- S17 · [#346 Show inherited and overridden properties](../tasks/0346-s17-show-inherited-and-overridden-proper.md)
+- S18 · [#347 Camera Back command](../tasks/0347-s18-camera-back-command.md)
+- S19 · [#348 Resize the inspector](../tasks/0348-s19-resize-the-inspector.md)
+- S20 · [#349 Customizable keyboard shortcuts](../tasks/0349-s20-customizable-keyboard-shortcuts.md)

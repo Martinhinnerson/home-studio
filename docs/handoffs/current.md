@@ -25,3 +25,5 @@
 - Verified L1–L14 and roadmap link. Dashboard ideas await review. K1/K2 first. Next prototype L1/L3/L9 after approval.
 - Dashboard planning approved. Own L1–L14 task files, dashboard plan and roadmap links. Verify ha-first P0 and dashboard-first P1 queues.
 - Verified #290–303 and both priority queues. Dispatch ha-first #278/#279 first, then dashboard-first #290/#292/#298. Remaining dashboard tasks planned.
+- Plan N/O/P/Q and R (S1–S20) in docs/product-roadmap.md and new task files. Verify dispatch labels, links, K1/K2 precedence.
+- Verified #304–349 and np-first queue N1/N4/P1/P6. K1/K2 still P0. Follow docs/product-roadmap.md for dispatch.
