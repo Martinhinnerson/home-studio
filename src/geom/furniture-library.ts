@@ -46,6 +46,7 @@ export interface ModelInfo {
   facing?: 'n' | 's' | 'e' | 'w';
   roles?: Record<string, string>;              // material name -> role
   default_materials?: Record<string, string>;  // role -> material
+  keep_materials?: boolean;                    // draw the file's own materials unless the item says keep_materials: false
   [k: string]: unknown;
 }
 
@@ -161,6 +162,12 @@ export function shade(m: Material, f: number): Material {
   return { ...m, key: m.key + ' shade', name: m.name + ' shade', color: '#' + ch(0) + ch(2) + ch(4), extras: { ...m.extras } };
 }
 
+/** The light's glow material, in the model's own colour when it is not the usual warm white (a blue globe). */
+function glowOf(M: Materials, entity: string, own: Material): Material {
+  const base = M.glow(entity);
+  return own.color === base.color ? base : { ...base, key: base.key + ':' + own.color, color: own.color };
+}
+
 const shades = new WeakMap<Material, Material>();
 function shadeOnce(m: Material): Material {
   let s = shades.get(m);
@@ -171,9 +178,10 @@ function shadeOnce(m: Material): Material {
 /** Add a model to the mesh `out`, stretched to the box (item coordinates). paint: {role: material
  *  id or "#rrggbb"}; missing roles use the model's default_materials, then ROLE_DEFAULT.
  *  keep: draw the file's own materials (a house's own model made for it: the item's `keep_materials`).
+ *  glow: a light entity; the model's material named "Glow" becomes that light's glow material.
  *  Returns where the file's origin lands, in the box's coordinates. */
 export function place(out: Mesh, l: Loaded, model: string, box: [number, number, number, number, number, number],
-  paint: Record<string, string>, facing: string | undefined, M: Materials, keep = false, snap = false): V3 {
+  paint: Record<string, string>, facing: string | undefined, M: Materials, keep = false, snap = false, glow?: string): V3 {
   const [x0, y0, x1, y1, z0, z1] = box;
   const own = pathOf(model).own;
   const face = facing ?? l.info?.facing ?? 's';
@@ -209,7 +217,7 @@ export function place(out: Mesh, l: Loaded, model: string, box: [number, number,
   if (keep) {
     const c2 = new Mesh();
     c2.add(l.own, [-0.5, -0.5, 0]);
-    out.add(c2, [cx, cy, z0], turn, [sx, sy, sz]);
+    out.add(c2, [cx, cy, z0], turn, [sx, sy, sz], glow ? (p) => (p.name === 'Glow' ? glowOf(M, glow, p) : p) : undefined);
     return origin;
   }
   out.add(centred, [cx, cy, z0], turn, [sx, sy, sz], (p) => mat(l.roles.get(p) ?? 'frame'));

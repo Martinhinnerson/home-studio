@@ -1,0 +1,38 @@
+{
+  "id": "heat-pump-ground",
+  "name": "Ground-source heat pump, indoor unit",
+  "category": "Appliances",
+  "size": [
+    0.689,
+    0.624,
+    1.8
+  ],
+  "facing": "n",
+  "roles": {
+    "White": "soft",
+    "Dark trim": "dark"
+  },
+  "default_materials": {},
+  "materials": {
+    "White": {
+      "color": "#f7f6f3",
+      "rough": 0.5,
+      "role": "soft"
+    },
+    "Dark trim": {
+      "color": "#2f3236",
+      "rough": 0.5,
+      "role": "dark"
+    }
+  },
+  "keep_materials": true,
+  "copy_of": "",
+  "measured": true,
+  "source": "modelled by the owner in Blender (a script) for their own house; measured from the model",
+  "variants": {},
+  "licence": "CC0-1.0",
+  "author": "home-studio",
+  "generator": "import-glb.ts (tools/library)",
+  "imported": true,
+  "triangles": 376
+}

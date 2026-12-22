@@ -1,0 +1,51 @@
+{
+  "id": "display-cabinet",
+  "name": "Display cabinet, glass, with plant",
+  "category": "Storage",
+  "size": [
+    0.729,
+    0.36,
+    2.166
+  ],
+  "facing": "n",
+  "roles": {
+    "Frame, black": "dark",
+    "Glass": "glass",
+    "Pot": "frame",
+    "Plant": "plant"
+  },
+  "default_materials": {},
+  "materials": {
+    "Frame, black": {
+      "color": "#1d1e21",
+      "rough": 0.4,
+      "role": "dark"
+    },
+    "Glass": {
+      "color": "#bfe3f2",
+      "rough": 0.1,
+      "alpha": 0.3,
+      "role": "glass"
+    },
+    "Pot": {
+      "color": "#c9805a",
+      "rough": 0.9,
+      "role": "frame"
+    },
+    "Plant": {
+      "color": "#5e9a5a",
+      "rough": 0.9,
+      "role": "plant"
+    }
+  },
+  "keep_materials": true,
+  "copy_of": "",
+  "measured": true,
+  "source": "modelled by the owner in Blender (a script) for their own house; measured from the model",
+  "variants": {},
+  "licence": "CC0-1.0",
+  "author": "home-studio",
+  "generator": "import-glb.ts (tools/library)",
+  "imported": true,
+  "triangles": 1588
+}

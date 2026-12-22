@@ -64,7 +64,8 @@ try {
   assert.equal(await page.locator('.lib-results .grid').first().locator('[data-model="lib:sofa-jattebo"]').count(), 1);
   // Furniture: the Library category lists the measured models and places one as a box with model and size.
   await page.click('.library .chips button:has-text("Library")');
-  assert.deepEqual(await page.locator('.library [data-model^="lib:"]').evaluateAll(c => c.map(x => (x as HTMLElement).dataset.model).sort()), ['lib:cabinet-blue', 'lib:sofa-jattebo']);
+  assert.deepEqual(await page.locator('.library [data-model^="lib:"]').evaluateAll(c => c.map(x => (x as HTMLElement).dataset.model).sort()), modelIndex.models.map(m => m.model).sort());
+  assert(modelIndex.models.some(m => m.id === 'dehumidifier'), 'the dehumidifier is in the library');
   if (process.env.SHOT_DIR) await page.screenshot({ path: join(process.env.SHOT_DIR, 'furniture-library.png') });
   const count = await page.evaluate(() => (window as any).studio.ed.raw.floors[0].furniture.length);
   await page.click('.library [data-model="lib:cabinet-blue"]');

@@ -1,0 +1,44 @@
+{
+  "id": "utility-sink",
+  "name": "Utility sink with cabinet",
+  "category": "Bathroom",
+  "size": [
+    1.167,
+    0.608,
+    0.92
+  ],
+  "facing": "n",
+  "roles": {
+    "Cabinet fronts": "soft",
+    "Oak": "frame",
+    "Steel": "metal"
+  },
+  "default_materials": {},
+  "materials": {
+    "Cabinet fronts": {
+      "color": "#e4e6e3",
+      "rough": 0.5,
+      "role": "soft"
+    },
+    "Oak": {
+      "color": "#d2a878",
+      "rough": 0.6,
+      "role": "frame"
+    },
+    "Steel": {
+      "color": "#aab0b5",
+      "rough": 0.3,
+      "role": "metal"
+    }
+  },
+  "keep_materials": true,
+  "copy_of": "",
+  "measured": true,
+  "source": "modelled by the owner in Blender (a script) for their own house; measured from the model",
+  "variants": {},
+  "licence": "CC0-1.0",
+  "author": "home-studio",
+  "generator": "import-glb.ts (tools/library)",
+  "imported": true,
+  "triangles": 564
+}

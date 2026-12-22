@@ -1,0 +1,32 @@
+{
+  "id": "shelf-tall-black",
+  "name": "Shelf, tall, black frame",
+  "category": "Storage",
+  "size": [
+    0.308,
+    0.891,
+    1.8
+  ],
+  "facing": "n",
+  "roles": {
+    "Frame, black": "dark"
+  },
+  "default_materials": {},
+  "materials": {
+    "Frame, black": {
+      "color": "#1d1e21",
+      "rough": 0.4,
+      "role": "dark"
+    }
+  },
+  "keep_materials": true,
+  "copy_of": "",
+  "measured": true,
+  "source": "modelled by the owner in Blender (a script) for their own house; measured from the model",
+  "variants": {},
+  "licence": "CC0-1.0",
+  "author": "home-studio",
+  "generator": "import-glb.ts (tools/library)",
+  "imported": true,
+  "triangles": 108
+}

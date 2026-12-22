@@ -2,6 +2,68 @@
   "about": "The open model library (CC0); written by `bun run library:build`",
   "models": [
     {
+      "id": "armchair-oak",
+      "name": "Armchair, oak and upholstery",
+      "category": "Living",
+      "size": [
+        0.73,
+        0.74,
+        0.88
+      ],
+      "facing": "n",
+      "model": "lib:armchair-oak",
+      "thumb": "models/armchair-oak/thumb.webp",
+      "roles": {
+        "Oak, light": "frame",
+        "Upholstery": "fabric"
+      },
+      "licence": "CC0-1.0",
+      "measured": true,
+      "keep_materials": true
+    },
+    {
+      "id": "bed-child",
+      "name": "Child bed, slatted",
+      "category": "Bedroom",
+      "size": [
+        0.689,
+        1.216,
+        0.78
+      ],
+      "facing": "n",
+      "model": "lib:bed-child",
+      "thumb": "models/bed-child/thumb.webp",
+      "roles": {
+        "White": "soft",
+        "Accent": "fabric"
+      },
+      "licence": "CC0-1.0",
+      "measured": true,
+      "keep_materials": true
+    },
+    {
+      "id": "bin-wheelie",
+      "name": "Waste bin, wheeled",
+      "category": "Garden",
+      "size": [
+        0.76,
+        0.985,
+        1.06
+      ],
+      "facing": "n",
+      "model": "lib:bin-wheelie",
+      "thumb": "models/bin-wheelie/thumb.webp",
+      "roles": {
+        "Bin body": "dark",
+        "Bin lid": "dark",
+        "Tyre": "dark",
+        "White": "soft"
+      },
+      "licence": "CC0-1.0",
+      "measured": true,
+      "keep_materials": true
+    },
+    {
       "id": "cabinet-blue",
       "name": "Cabinet, tall, blue with drawers and doors",
       "category": "Storage",
@@ -21,6 +83,810 @@
       "measured": true
     },
     {
+      "id": "car-electric",
+      "name": "Car, electric hatchback",
+      "category": "Garden",
+      "size": [
+        2.2,
+        4.715,
+        1.55
+      ],
+      "facing": "n",
+      "model": "lib:car-electric",
+      "thumb": "models/car-electric/thumb.webp",
+      "roles": {
+        "Paint": "dark",
+        "Window": "glass",
+        "Trim": "dark",
+        "Headlight": "lamp",
+        "Tail light": "lamp",
+        "Tyre": "dark",
+        "Rim": "metal"
+      },
+      "licence": "CC0-1.0",
+      "measured": true,
+      "keep_materials": true
+    },
+    {
+      "id": "christmas-tree",
+      "name": "Christmas tree with lights",
+      "category": "Decor",
+      "size": [
+        1.033,
+        1.06,
+        1.985
+      ],
+      "facing": "n",
+      "model": "lib:christmas-tree",
+      "thumb": "models/christmas-tree/thumb.webp",
+      "roles": {
+        "Tree stand": "fabric",
+        "Trunk": "frame",
+        "Needles": "plant",
+        "Star": "metal",
+        "Glow": "lamp"
+      },
+      "licence": "CC0-1.0",
+      "measured": true,
+      "keep_materials": true
+    },
+    {
+      "id": "cooker-hood",
+      "name": "Cooker hood",
+      "category": "Appliances",
+      "size": [
+        0.45,
+        0.527,
+        0.97
+      ],
+      "facing": "n",
+      "model": "lib:cooker-hood",
+      "thumb": "models/cooker-hood/thumb.webp",
+      "roles": {
+        "Black": "dark"
+      },
+      "licence": "CC0-1.0",
+      "measured": true,
+      "keep_materials": true
+    },
+    {
+      "id": "dehumidifier",
+      "name": "Dehumidifier, portable",
+      "category": "Appliances",
+      "size": [
+        0.365,
+        0.284,
+        0.63
+      ],
+      "facing": "n",
+      "model": "lib:dehumidifier",
+      "thumb": "models/dehumidifier/thumb.webp",
+      "roles": {
+        "Casing": "soft",
+        "Dark trim": "dark"
+      },
+      "licence": "CC0-1.0",
+      "measured": true,
+      "keep_materials": true
+    },
+    {
+      "id": "desk-long",
+      "name": "Desk, long",
+      "category": "Office",
+      "size": [
+        0.754,
+        2.269,
+        0.75
+      ],
+      "facing": "n",
+      "model": "lib:desk-long",
+      "thumb": "models/desk-long/thumb.webp",
+      "roles": {
+        "White": "soft"
+      },
+      "licence": "CC0-1.0",
+      "measured": true,
+      "keep_materials": true
+    },
+    {
+      "id": "dishwasher-front",
+      "name": "Dishwasher, built-in (front panel)",
+      "category": "Appliances",
+      "size": [
+        0.608,
+        0.041,
+        0.76
+      ],
+      "facing": "n",
+      "model": "lib:dishwasher-front",
+      "thumb": "models/dishwasher-front/thumb.webp",
+      "roles": {
+        "Front, dark": "frame_dark"
+      },
+      "licence": "CC0-1.0",
+      "measured": true,
+      "keep_materials": true
+    },
+    {
+      "id": "display-cabinet",
+      "name": "Display cabinet, glass, with plant",
+      "category": "Storage",
+      "size": [
+        0.729,
+        0.36,
+        2.166
+      ],
+      "facing": "n",
+      "model": "lib:display-cabinet",
+      "thumb": "models/display-cabinet/thumb.webp",
+      "roles": {
+        "Frame, black": "dark",
+        "Glass": "glass",
+        "Pot": "frame",
+        "Plant": "plant"
+      },
+      "licence": "CC0-1.0",
+      "measured": true,
+      "keep_materials": true
+    },
+    {
+      "id": "dresser-oak",
+      "name": "Dresser, six drawers",
+      "category": "Bedroom",
+      "size": [
+        0.77,
+        0.494,
+        0.915
+      ],
+      "facing": "n",
+      "model": "lib:dresser-oak",
+      "thumb": "models/dresser-oak/thumb.webp",
+      "roles": {
+        "White": "soft",
+        "Piano black": "dark",
+        "Steel": "metal"
+      },
+      "licence": "CC0-1.0",
+      "measured": true,
+      "keep_materials": true
+    },
+    {
+      "id": "electrical-panel",
+      "name": "Electrical panel, wall-mounted",
+      "category": "Appliances",
+      "size": [
+        0.154,
+        0.608,
+        0.85
+      ],
+      "facing": "n",
+      "model": "lib:electrical-panel",
+      "thumb": "models/electrical-panel/thumb.webp",
+      "roles": {
+        "Panel": "soft_metal",
+        "Dark trim": "dark"
+      },
+      "licence": "CC0-1.0",
+      "measured": true,
+      "keep_materials": true
+    },
+    {
+      "id": "ev-charger",
+      "name": "EV charger, wall box",
+      "category": "Appliances",
+      "size": [
+        0.175,
+        0.28,
+        0.4
+      ],
+      "facing": "n",
+      "model": "lib:ev-charger",
+      "thumb": "models/ev-charger/thumb.webp",
+      "roles": {
+        "Charger body": "dark",
+        "Black": "dark"
+      },
+      "licence": "CC0-1.0",
+      "measured": true,
+      "keep_materials": true
+    },
+    {
+      "id": "flower-bed",
+      "name": "Flower bed, shrubs and flowers",
+      "category": "Garden",
+      "size": [
+        4.05,
+        1.65,
+        1.2
+      ],
+      "facing": "n",
+      "model": "lib:flower-bed",
+      "thumb": "models/flower-bed/thumb.webp",
+      "roles": {
+        "Leaves, light": "plant",
+        "Soil": "frame_dark",
+        "Shrub, dark": "plant",
+        "Flower, violet": "fabric",
+        "Flower, yellow": "fabric",
+        "Flower, pink": "fabric",
+        "Flower, white": "fabric",
+        "Flower, red": "fabric",
+        "Rhododendron leaves": "plant",
+        "Rhododendron flower": "fabric"
+      },
+      "licence": "CC0-1.0",
+      "measured": true,
+      "keep_materials": true
+    },
+    {
+      "id": "garden-pond",
+      "name": "Garden pond with stone rim and plants",
+      "category": "Garden",
+      "size": [
+        2.279,
+        2.371,
+        0.336
+      ],
+      "facing": "n",
+      "model": "lib:garden-pond",
+      "thumb": "models/garden-pond/thumb.webp",
+      "roles": {
+        "Stone rim": "soft_metal",
+        "Water": "glass",
+        "Leaves": "plant",
+        "Leaves, light": "plant"
+      },
+      "licence": "CC0-1.0",
+      "measured": true,
+      "keep_materials": true
+    },
+    {
+      "id": "garden-tap",
+      "name": "Garden tap with hose",
+      "category": "Garden",
+      "size": [
+        0.725,
+        0.526,
+        0.45
+      ],
+      "facing": "n",
+      "model": "lib:garden-tap",
+      "thumb": "models/garden-tap/thumb.webp",
+      "roles": {
+        "Valve": "metal",
+        "Brass": "metal",
+        "Hose": "plant"
+      },
+      "licence": "CC0-1.0",
+      "measured": true,
+      "keep_materials": true
+    },
+    {
+      "id": "hat-shelf",
+      "name": "Hat shelf with hooks",
+      "category": "Storage",
+      "size": [
+        1.58,
+        0.3,
+        0.282
+      ],
+      "facing": "n",
+      "model": "lib:hat-shelf",
+      "thumb": "models/hat-shelf/thumb.webp",
+      "roles": {
+        "Oak": "frame",
+        "Hook": "dark"
+      },
+      "licence": "CC0-1.0",
+      "measured": true,
+      "keep_materials": true
+    },
+    {
+      "id": "heat-pump-ground",
+      "name": "Ground-source heat pump, indoor unit",
+      "category": "Appliances",
+      "size": [
+        0.689,
+        0.624,
+        1.8
+      ],
+      "facing": "n",
+      "model": "lib:heat-pump-ground",
+      "thumb": "models/heat-pump-ground/thumb.webp",
+      "roles": {
+        "White": "soft",
+        "Dark trim": "dark"
+      },
+      "licence": "CC0-1.0",
+      "measured": true,
+      "keep_materials": true
+    },
+    {
+      "id": "home-gym",
+      "name": "Home gym corner, rubber mat and rack",
+      "category": "Living",
+      "size": [
+        2.512,
+        1.783,
+        0.48
+      ],
+      "facing": "n",
+      "model": "lib:home-gym",
+      "thumb": "models/home-gym/thumb.webp",
+      "roles": {
+        "Rubber mat": "dark",
+        "Black": "dark",
+        "Steel": "metal"
+      },
+      "licence": "CC0-1.0",
+      "measured": true,
+      "keep_materials": true
+    },
+    {
+      "id": "kettle",
+      "name": "Electric kettle",
+      "category": "Appliances",
+      "size": [
+        0.185,
+        0.15,
+        0.21
+      ],
+      "facing": "n",
+      "model": "lib:kettle",
+      "thumb": "models/kettle/thumb.webp",
+      "roles": {
+        "Kettle body": "soft",
+        "Black": "dark"
+      },
+      "licence": "CC0-1.0",
+      "measured": true,
+      "keep_materials": true
+    },
+    {
+      "id": "lamp-candlestick",
+      "name": "Candlestick lamp",
+      "category": "Lamps",
+      "size": [
+        0.06,
+        0.42,
+        0.319
+      ],
+      "facing": "n",
+      "model": "lib:lamp-candlestick",
+      "thumb": "models/lamp-candlestick/thumb.webp",
+      "roles": {
+        "Candlestick": "dark",
+        "White": "soft",
+        "Glow": "lamp"
+      },
+      "licence": "CC0-1.0",
+      "measured": true,
+      "keep_materials": true
+    },
+    {
+      "id": "lamp-ceiling-round",
+      "name": "Ceiling lamp, round, flush",
+      "category": "Lamps",
+      "size": [
+        0.4,
+        0.4,
+        0.08
+      ],
+      "facing": "n",
+      "model": "lib:lamp-ceiling-round",
+      "thumb": "models/lamp-ceiling-round/thumb.webp",
+      "roles": {
+        "Glow": "lamp"
+      },
+      "licence": "CC0-1.0",
+      "measured": true,
+      "keep_materials": true
+    },
+    {
+      "id": "lamp-counter-strip",
+      "name": "Under-cabinet light, strip",
+      "category": "Lamps",
+      "size": [
+        0.93,
+        0.13,
+        0.07
+      ],
+      "facing": "n",
+      "model": "lib:lamp-counter-strip",
+      "thumb": "models/lamp-counter-strip/thumb.webp",
+      "roles": {
+        "Glow": "lamp"
+      },
+      "licence": "CC0-1.0",
+      "measured": true,
+      "keep_materials": true
+    },
+    {
+      "id": "lamp-garden-spot",
+      "name": "Garden spot light",
+      "category": "Lamps",
+      "size": [
+        0.09,
+        0.09,
+        0.37
+      ],
+      "facing": "n",
+      "model": "lib:lamp-garden-spot",
+      "thumb": "models/lamp-garden-spot/thumb.webp",
+      "roles": {
+        "Sheet metal, black": "dark",
+        "Glow": "lamp"
+      },
+      "licence": "CC0-1.0",
+      "measured": true,
+      "keep_materials": true
+    },
+    {
+      "id": "lamp-globe",
+      "name": "Globe lamp",
+      "category": "Lamps",
+      "size": [
+        0.2,
+        0.2,
+        0.245
+      ],
+      "facing": "n",
+      "model": "lib:lamp-globe",
+      "thumb": "models/lamp-globe/thumb.webp",
+      "roles": {
+        "Dark trim": "dark",
+        "Glow": "lamp"
+      },
+      "licence": "CC0-1.0",
+      "measured": true,
+      "keep_materials": true
+    },
+    {
+      "id": "lamp-mushroom",
+      "name": "Mushroom lamp",
+      "category": "Lamps",
+      "size": [
+        0.24,
+        0.24,
+        0.242
+      ],
+      "facing": "n",
+      "model": "lib:lamp-mushroom",
+      "thumb": "models/lamp-mushroom/thumb.webp",
+      "roles": {
+        "White": "soft",
+        "Glow": "lamp"
+      },
+      "licence": "CC0-1.0",
+      "measured": true,
+      "keep_materials": true
+    },
+    {
+      "id": "lamp-pendant-dining",
+      "name": "Pendant lamp, brass",
+      "category": "Lamps",
+      "size": [
+        0.54,
+        0.54,
+        0.915
+      ],
+      "facing": "n",
+      "model": "lib:lamp-pendant-dining",
+      "thumb": "models/lamp-pendant-dining/thumb.webp",
+      "roles": {
+        "Brass": "metal",
+        "Glow": "lamp"
+      },
+      "licence": "CC0-1.0",
+      "measured": true,
+      "keep_materials": true
+    },
+    {
+      "id": "lamp-spot-rail",
+      "name": "Spot rail, ceiling",
+      "category": "Lamps",
+      "size": [
+        3.5,
+        0.11,
+        0.18
+      ],
+      "facing": "n",
+      "model": "lib:lamp-spot-rail",
+      "thumb": "models/lamp-spot-rail/thumb.webp",
+      "roles": {
+        "Dark trim": "dark",
+        "Glow": "lamp"
+      },
+      "licence": "CC0-1.0",
+      "measured": true,
+      "keep_materials": true
+    },
+    {
+      "id": "lamp-star",
+      "name": "Paper star lamp",
+      "category": "Lamps",
+      "size": [
+        0.457,
+        0.06,
+        0.794
+      ],
+      "facing": "n",
+      "model": "lib:lamp-star",
+      "thumb": "models/lamp-star/thumb.webp",
+      "roles": {
+        "Glow": "lamp",
+        "Dark trim": "dark"
+      },
+      "licence": "CC0-1.0",
+      "measured": true,
+      "keep_materials": true
+    },
+    {
+      "id": "lamp-tube",
+      "name": "Under-cabinet light, tube",
+      "category": "Lamps",
+      "size": [
+        1.297,
+        0.041,
+        0.04
+      ],
+      "facing": "n",
+      "model": "lib:lamp-tube",
+      "thumb": "models/lamp-tube/thumb.webp",
+      "roles": {
+        "Glow": "lamp"
+      },
+      "licence": "CC0-1.0",
+      "measured": true,
+      "keep_materials": true
+    },
+    {
+      "id": "lamp-wall-small",
+      "name": "Wall lamp, small",
+      "category": "Lamps",
+      "size": [
+        0.08,
+        0.18,
+        0.2
+      ],
+      "facing": "n",
+      "model": "lib:lamp-wall-small",
+      "thumb": "models/lamp-wall-small/thumb.webp",
+      "roles": {
+        "Glow": "lamp"
+      },
+      "licence": "CC0-1.0",
+      "measured": true,
+      "keep_materials": true
+    },
+    {
+      "id": "lamp-window-dome",
+      "name": "Window lamp, dome",
+      "category": "Lamps",
+      "size": [
+        0.22,
+        0.22,
+        0.176
+      ],
+      "facing": "n",
+      "model": "lib:lamp-window-dome",
+      "thumb": "models/lamp-window-dome/thumb.webp",
+      "roles": {
+        "Dark trim": "dark",
+        "Glow": "lamp"
+      },
+      "licence": "CC0-1.0",
+      "measured": true,
+      "keep_materials": true
+    },
+    {
+      "id": "mattress",
+      "name": "Mattress, single",
+      "category": "Bedroom",
+      "size": [
+        0.9,
+        1.994,
+        0.27
+      ],
+      "facing": "n",
+      "model": "lib:mattress",
+      "thumb": "models/mattress/thumb.webp",
+      "roles": {
+        "White": "soft",
+        "Accent": "fabric"
+      },
+      "licence": "CC0-1.0",
+      "measured": true,
+      "keep_materials": true
+    },
+    {
+      "id": "oven-cabinet",
+      "name": "Tall cabinet with built-in oven",
+      "category": "Appliances",
+      "size": [
+        0.527,
+        0.794,
+        2.1
+      ],
+      "facing": "n",
+      "model": "lib:oven-cabinet",
+      "thumb": "models/oven-cabinet/thumb.webp",
+      "roles": {
+        "Cabinet fronts, dark": "frame_dark",
+        "Black": "dark"
+      },
+      "licence": "CC0-1.0",
+      "measured": true,
+      "keep_materials": true
+    },
+    {
+      "id": "piano-upright",
+      "name": "Piano, upright",
+      "category": "Living",
+      "size": [
+        0.786,
+        1.248,
+        1.12
+      ],
+      "facing": "n",
+      "model": "lib:piano-upright",
+      "thumb": "models/piano-upright/thumb.webp",
+      "roles": {
+        "Piano black": "dark",
+        "White": "soft"
+      },
+      "licence": "CC0-1.0",
+      "measured": true,
+      "keep_materials": true
+    },
+    {
+      "id": "planter-pallet-large",
+      "name": "Pallet-collar planter, large",
+      "category": "Garden",
+      "size": [
+        1.308,
+        4.37,
+        0.78
+      ],
+      "facing": "n",
+      "model": "lib:planter-pallet-large",
+      "thumb": "models/planter-pallet-large/thumb.webp",
+      "roles": {
+        "Leaves, light": "plant",
+        "Soil": "frame_dark",
+        "Shrub, dark": "plant",
+        "Pallet collar": "frame"
+      },
+      "licence": "CC0-1.0",
+      "measured": true,
+      "keep_materials": true
+    },
+    {
+      "id": "planter-pallet-medium",
+      "name": "Pallet-collar planter, medium",
+      "category": "Garden",
+      "size": [
+        1.235,
+        3.272,
+        0.689
+      ],
+      "facing": "n",
+      "model": "lib:planter-pallet-medium",
+      "thumb": "models/planter-pallet-medium/thumb.webp",
+      "roles": {
+        "Leaves, light": "plant",
+        "Soil": "frame_dark",
+        "Shrub, dark": "plant",
+        "Pallet collar": "frame"
+      },
+      "licence": "CC0-1.0",
+      "measured": true,
+      "keep_materials": true
+    },
+    {
+      "id": "planter-pallet-small",
+      "name": "Pallet-collar planter, small",
+      "category": "Garden",
+      "size": [
+        0.8,
+        1.2,
+        0.348
+      ],
+      "facing": "n",
+      "model": "lib:planter-pallet-small",
+      "thumb": "models/planter-pallet-small/thumb.webp",
+      "roles": {
+        "Leaves, light": "plant",
+        "Soil": "frame_dark",
+        "Pallet collar": "frame"
+      },
+      "licence": "CC0-1.0",
+      "measured": true,
+      "keep_materials": true
+    },
+    {
+      "id": "record-disc",
+      "name": "Vinyl record",
+      "category": "Decor",
+      "size": [
+        0.22,
+        0.22,
+        0.014
+      ],
+      "facing": "n",
+      "model": "lib:record-disc",
+      "thumb": "models/record-disc/thumb.webp",
+      "roles": {
+        "Black": "dark",
+        "Label": "frame",
+        "Disc": "dark"
+      },
+      "licence": "CC0-1.0",
+      "measured": true,
+      "keep_materials": true
+    },
+    {
+      "id": "robot-mower",
+      "name": "Robot lawn mower",
+      "category": "Garden",
+      "size": [
+        0.61,
+        0.66,
+        0.26
+      ],
+      "facing": "n",
+      "model": "lib:robot-mower",
+      "thumb": "models/robot-mower/thumb.webp",
+      "roles": {
+        "Mower body": "soft",
+        "Black": "dark",
+        "Mower light": "lamp",
+        "Tyre": "dark"
+      },
+      "licence": "CC0-1.0",
+      "measured": true,
+      "keep_materials": true
+    },
+    {
+      "id": "robot-mower-dock",
+      "name": "Robot lawn mower, charging dock",
+      "category": "Garden",
+      "size": [
+        0.7,
+        0.6,
+        0.35
+      ],
+      "facing": "n",
+      "model": "lib:robot-mower-dock",
+      "thumb": "models/robot-mower-dock/thumb.webp",
+      "roles": {
+        "Dock base": "dark",
+        "Dock body": "soft"
+      },
+      "licence": "CC0-1.0",
+      "measured": true,
+      "keep_materials": true
+    },
+    {
+      "id": "shelf-tall-black",
+      "name": "Shelf, tall, black frame",
+      "category": "Storage",
+      "size": [
+        0.308,
+        0.891,
+        1.8
+      ],
+      "facing": "n",
+      "model": "lib:shelf-tall-black",
+      "thumb": "models/shelf-tall-black/thumb.webp",
+      "roles": {
+        "Frame, black": "dark"
+      },
+      "licence": "CC0-1.0",
+      "measured": true,
+      "keep_materials": true
+    },
+    {
       "id": "sofa-jattebo",
       "name": "Sofa, U-shaped (JÄTTEBO style)",
       "category": "Sofa",
@@ -38,6 +904,87 @@
       },
       "licence": "CC0-1.0",
       "measured": true
+    },
+    {
+      "id": "tv-wall",
+      "name": "TV, flat, wall-mounted",
+      "category": "Appliances",
+      "size": [
+        0.057,
+        1.54,
+        0.7
+      ],
+      "facing": "n",
+      "model": "lib:tv-wall",
+      "thumb": "models/tv-wall/thumb.webp",
+      "roles": {
+        "Black": "dark",
+        "Screen": "dark"
+      },
+      "licence": "CC0-1.0",
+      "measured": true,
+      "keep_materials": true
+    },
+    {
+      "id": "utility-counter",
+      "name": "Utility counter with doors",
+      "category": "Storage",
+      "size": [
+        1.532,
+        0.389,
+        0.91
+      ],
+      "facing": "n",
+      "model": "lib:utility-counter",
+      "thumb": "models/utility-counter/thumb.webp",
+      "roles": {
+        "Cabinet fronts": "soft",
+        "Oak": "frame"
+      },
+      "licence": "CC0-1.0",
+      "measured": true,
+      "keep_materials": true
+    },
+    {
+      "id": "utility-sink",
+      "name": "Utility sink with cabinet",
+      "category": "Bathroom",
+      "size": [
+        1.167,
+        0.608,
+        0.92
+      ],
+      "facing": "n",
+      "model": "lib:utility-sink",
+      "thumb": "models/utility-sink/thumb.webp",
+      "roles": {
+        "Cabinet fronts": "soft",
+        "Oak": "frame",
+        "Steel": "metal"
+      },
+      "licence": "CC0-1.0",
+      "measured": true,
+      "keep_materials": true
+    },
+    {
+      "id": "workbench",
+      "name": "Workbench with pegboard",
+      "category": "Storage",
+      "size": [
+        3.241,
+        0.6,
+        1.25
+      ],
+      "facing": "n",
+      "model": "lib:workbench",
+      "thumb": "models/workbench/thumb.webp",
+      "roles": {
+        "Oak": "frame",
+        "Pegboard": "frame"
+      },
+      "licence": "CC0-1.0",
+      "measured": true,
+      "keep_materials": true
     }
   ]
 }

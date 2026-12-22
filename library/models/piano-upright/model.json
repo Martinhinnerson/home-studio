@@ -1,0 +1,38 @@
+{
+  "id": "piano-upright",
+  "name": "Piano, upright",
+  "category": "Living",
+  "size": [
+    0.786,
+    1.248,
+    1.12
+  ],
+  "facing": "n",
+  "roles": {
+    "Piano black": "dark",
+    "White": "soft"
+  },
+  "default_materials": {},
+  "materials": {
+    "Piano black": {
+      "color": "#2a2320",
+      "rough": 0.35,
+      "role": "dark"
+    },
+    "White": {
+      "color": "#f7f6f3",
+      "rough": 0.5,
+      "role": "soft"
+    }
+  },
+  "keep_materials": true,
+  "copy_of": "",
+  "measured": true,
+  "source": "modelled by the owner in Blender (a script) for their own house; measured from the model",
+  "variants": {},
+  "licence": "CC0-1.0",
+  "author": "home-studio",
+  "generator": "import-glb.ts (tools/library)",
+  "imported": true,
+  "triangles": 1000
+}

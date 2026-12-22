@@ -104,7 +104,10 @@ async function library(mesh: Mesh, it: Item, t: string, ctx: ThingContext): Prom
   if (it.bedding !== undefined) paint.soft = String(it.bedding);
   if (it.legs !== undefined) paint.frame = paint.metal = String(it.legs);          // a chair's or sofa's legs, wood or metal
   const ownFile = /\.(glb|gltf)$/i.test(model) && !model.startsWith('lib:');
-  const origin = place(mesh, l, model, [-w / 2, -d / 2, w / 2, d / 2, 0, h], paint, it.facing as string | undefined, ctx.mats, it.keep_materials === true, ownFile);
+  // a library model that came in with its own materials (model.json: keep_materials) keeps them unless the item says `keep_materials: false`;
+  // its plain "Glow" material becomes the glow of the item's `lamp: light.x`
+  const keep = it.keep_materials === undefined ? l.info?.keep_materials === true : it.keep_materials === true;
+  const origin = place(mesh, l, model, [-w / 2, -d / 2, w / 2, d / 2, 0, h], paint, it.facing as string | undefined, ctx.mats, keep, ownFile, lampLink(it.lamp) ?? undefined);
   return ownFile ? origin : null;
 }
 

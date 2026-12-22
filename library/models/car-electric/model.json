@@ -1,0 +1,68 @@
+{
+  "id": "car-electric",
+  "name": "Car, electric hatchback",
+  "category": "Garden",
+  "size": [
+    2.2,
+    4.715,
+    1.55
+  ],
+  "facing": "n",
+  "roles": {
+    "Paint": "dark",
+    "Window": "glass",
+    "Trim": "dark",
+    "Headlight": "lamp",
+    "Tail light": "lamp",
+    "Tyre": "dark",
+    "Rim": "metal"
+  },
+  "default_materials": {},
+  "materials": {
+    "Paint": {
+      "color": "#1a1b1e",
+      "rough": 0.25,
+      "role": "dark"
+    },
+    "Window": {
+      "color": "#4a5b6e",
+      "rough": 0.08,
+      "role": "glass"
+    },
+    "Trim": {
+      "color": "#0c0d0f",
+      "rough": 0.7,
+      "role": "dark"
+    },
+    "Headlight": {
+      "color": "#eef4ff",
+      "rough": 0.2,
+      "role": "lamp"
+    },
+    "Tail light": {
+      "color": "#c0202c",
+      "rough": 0.3,
+      "role": "lamp"
+    },
+    "Tyre": {
+      "color": "#26282b",
+      "rough": 0.8,
+      "role": "dark"
+    },
+    "Rim": {
+      "color": "#4e535a",
+      "rough": 0.3,
+      "role": "metal"
+    }
+  },
+  "keep_materials": true,
+  "copy_of": "",
+  "measured": true,
+  "source": "modelled by the owner in Blender (a script) for their own house; measured from the model",
+  "variants": {},
+  "licence": "CC0-1.0",
+  "author": "home-studio",
+  "generator": "import-glb.ts (tools/library)",
+  "imported": true,
+  "triangles": 3456
+}

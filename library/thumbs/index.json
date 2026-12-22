@@ -878,17 +878,293 @@
    "bytes": 7948,
    "hash": "9d6e07817b75ce9d"
   },
+  "lib:armchair-oak": {
+   "file": "models/armchair-oak.webp",
+   "size": 256,
+   "bytes": 9108,
+   "hash": "395fe76ffb40746a"
+  },
+  "lib:bed-child": {
+   "file": "models/bed-child.webp",
+   "size": 256,
+   "bytes": 6974,
+   "hash": "614bc33af9a7536c"
+  },
+  "lib:bin-wheelie": {
+   "file": "models/bin-wheelie.webp",
+   "size": 256,
+   "bytes": 6338,
+   "hash": "d560e766caf26c09"
+  },
   "lib:cabinet-blue": {
    "file": "models/cabinet-blue.webp",
    "size": 256,
    "bytes": 5420,
    "hash": "449169e1d42115a7"
   },
+  "lib:car-electric": {
+   "file": "models/car-electric.webp",
+   "size": 256,
+   "bytes": 8912,
+   "hash": "f94b7424f3e1fa95"
+  },
+  "lib:christmas-tree": {
+   "file": "models/christmas-tree.webp",
+   "size": 256,
+   "bytes": 6542,
+   "hash": "89e1a955459912a2"
+  },
+  "lib:cooker-hood": {
+   "file": "models/cooker-hood.webp",
+   "size": 256,
+   "bytes": 4000,
+   "hash": "b08cc1f1856ade08"
+  },
+  "lib:dehumidifier": {
+   "file": "models/dehumidifier.webp",
+   "size": 256,
+   "bytes": 4634,
+   "hash": "3fef7b40c21dd25d"
+  },
+  "lib:desk-long": {
+   "file": "models/desk-long.webp",
+   "size": 256,
+   "bytes": 7898,
+   "hash": "15a210bca036fd33"
+  },
+  "lib:dishwasher-front": {
+   "file": "models/dishwasher-front.webp",
+   "size": 256,
+   "bytes": 3658,
+   "hash": "5ad0b29eea88619d"
+  },
+  "lib:display-cabinet": {
+   "file": "models/display-cabinet.webp",
+   "size": 256,
+   "bytes": 6494,
+   "hash": "05bff82eda0ecb44"
+  },
+  "lib:dresser-oak": {
+   "file": "models/dresser-oak.webp",
+   "size": 256,
+   "bytes": 6418,
+   "hash": "fcbe0c86be818942"
+  },
+  "lib:electrical-panel": {
+   "file": "models/electrical-panel.webp",
+   "size": 256,
+   "bytes": 3634,
+   "hash": "f4516f9b28e26872"
+  },
+  "lib:ev-charger": {
+   "file": "models/ev-charger.webp",
+   "size": 256,
+   "bytes": 4394,
+   "hash": "3628910af2d7b64f"
+  },
+  "lib:flower-bed": {
+   "file": "models/flower-bed.webp",
+   "size": 256,
+   "bytes": 7730,
+   "hash": "716b71a75e007d36"
+  },
+  "lib:garden-pond": {
+   "file": "models/garden-pond.webp",
+   "size": 256,
+   "bytes": 9074,
+   "hash": "cfa6e47f37b9cfd0"
+  },
+  "lib:garden-tap": {
+   "file": "models/garden-tap.webp",
+   "size": 256,
+   "bytes": 10024,
+   "hash": "447645d32041cb40"
+  },
+  "lib:hat-shelf": {
+   "file": "models/hat-shelf.webp",
+   "size": 256,
+   "bytes": 8540,
+   "hash": "4e781fe7d9d22958"
+  },
+  "lib:heat-pump-ground": {
+   "file": "models/heat-pump-ground.webp",
+   "size": 256,
+   "bytes": 3204,
+   "hash": "f3889675bee642fc"
+  },
+  "lib:home-gym": {
+   "file": "models/home-gym.webp",
+   "size": 256,
+   "bytes": 7554,
+   "hash": "232dfbf48747bacd"
+  },
+  "lib:kettle": {
+   "file": "models/kettle.webp",
+   "size": 256,
+   "bytes": 6122,
+   "hash": "27ebfc37397567ce"
+  },
+  "lib:lamp-candlestick": {
+   "file": "models/lamp-candlestick.webp",
+   "size": 256,
+   "bytes": 6548,
+   "hash": "27dcc99449b7bdba"
+  },
+  "lib:lamp-ceiling-round": {
+   "file": "models/lamp-ceiling-round.webp",
+   "size": 256,
+   "bytes": 6646,
+   "hash": "55a121fb0f11c433"
+  },
+  "lib:lamp-counter-strip": {
+   "file": "models/lamp-counter-strip.webp",
+   "size": 256,
+   "bytes": 6978,
+   "hash": "4aa49b3e62c310f1"
+  },
+  "lib:lamp-garden-spot": {
+   "file": "models/lamp-garden-spot.webp",
+   "size": 256,
+   "bytes": 2816,
+   "hash": "6e3dca478158b43c"
+  },
+  "lib:lamp-globe": {
+   "file": "models/lamp-globe.webp",
+   "size": 256,
+   "bytes": 7776,
+   "hash": "20ceb6545d77d829"
+  },
+  "lib:lamp-mushroom": {
+   "file": "models/lamp-mushroom.webp",
+   "size": 256,
+   "bytes": 8252,
+   "hash": "bb932b63e1dd7756"
+  },
+  "lib:lamp-pendant-dining": {
+   "file": "models/lamp-pendant-dining.webp",
+   "size": 256,
+   "bytes": 6246,
+   "hash": "a65fecab757a5a93"
+  },
+  "lib:lamp-spot-rail": {
+   "file": "models/lamp-spot-rail.webp",
+   "size": 256,
+   "bytes": 7544,
+   "hash": "a01a8b5623c61af5"
+  },
+  "lib:lamp-star": {
+   "file": "models/lamp-star.webp",
+   "size": 256,
+   "bytes": 3864,
+   "hash": "6ddd4b176123f16d"
+  },
+  "lib:lamp-tube": {
+   "file": "models/lamp-tube.webp",
+   "size": 256,
+   "bytes": 7590,
+   "hash": "45014b28cdf1683d"
+  },
+  "lib:lamp-wall-small": {
+   "file": "models/lamp-wall-small.webp",
+   "size": 256,
+   "bytes": 5002,
+   "hash": "37e404d2ea24f88e"
+  },
+  "lib:lamp-window-dome": {
+   "file": "models/lamp-window-dome.webp",
+   "size": 256,
+   "bytes": 7384,
+   "hash": "1c9b69eaedef51d1"
+  },
+  "lib:mattress": {
+   "file": "models/mattress.webp",
+   "size": 256,
+   "bytes": 8490,
+   "hash": "e797b7716a058b90"
+  },
+  "lib:oven-cabinet": {
+   "file": "models/oven-cabinet.webp",
+   "size": 256,
+   "bytes": 2854,
+   "hash": "d124137e7ef55069"
+  },
+  "lib:piano-upright": {
+   "file": "models/piano-upright.webp",
+   "size": 256,
+   "bytes": 6022,
+   "hash": "036fdbf0303f6faa"
+  },
+  "lib:planter-pallet-large": {
+   "file": "models/planter-pallet-large.webp",
+   "size": 256,
+   "bytes": 10188,
+   "hash": "7e5ad760e50145a8"
+  },
+  "lib:planter-pallet-medium": {
+   "file": "models/planter-pallet-medium.webp",
+   "size": 256,
+   "bytes": 9350,
+   "hash": "ea2e6c07ed93b8b2"
+  },
+  "lib:planter-pallet-small": {
+   "file": "models/planter-pallet-small.webp",
+   "size": 256,
+   "bytes": 7048,
+   "hash": "68026ddad5913665"
+  },
+  "lib:record-disc": {
+   "file": "models/record-disc.webp",
+   "size": 256,
+   "bytes": 7684,
+   "hash": "cd181b916cd7b141"
+  },
+  "lib:robot-mower": {
+   "file": "models/robot-mower.webp",
+   "size": 256,
+   "bytes": 7756,
+   "hash": "9c68fb61296f421a"
+  },
+  "lib:robot-mower-dock": {
+   "file": "models/robot-mower-dock.webp",
+   "size": 256,
+   "bytes": 6610,
+   "hash": "749ab2970bf94efc"
+  },
+  "lib:shelf-tall-black": {
+   "file": "models/shelf-tall-black.webp",
+   "size": 256,
+   "bytes": 5658,
+   "hash": "182a4dd55b6451ac"
+  },
   "lib:sofa-jattebo": {
    "file": "models/sofa-jattebo.webp",
    "size": 256,
    "bytes": 6862,
    "hash": "6c230b6fae0a3c18"
+  },
+  "lib:tv-wall": {
+   "file": "models/tv-wall.webp",
+   "size": 256,
+   "bytes": 6394,
+   "hash": "4ef22b3f1b722e33"
+  },
+  "lib:utility-counter": {
+   "file": "models/utility-counter.webp",
+   "size": 256,
+   "bytes": 6500,
+   "hash": "91693e3c9893c94b"
+  },
+  "lib:utility-sink": {
+   "file": "models/utility-sink.webp",
+   "size": 256,
+   "bytes": 6626,
+   "hash": "5ceadf482e03699a"
+  },
+  "lib:workbench": {
+   "file": "models/workbench.webp",
+   "size": 256,
+   "bytes": 7478,
+   "hash": "acfa0ea53af15087"
   }
  }
 }

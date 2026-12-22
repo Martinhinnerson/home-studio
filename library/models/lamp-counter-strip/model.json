@@ -1,0 +1,33 @@
+{
+  "id": "lamp-counter-strip",
+  "name": "Under-cabinet light, strip",
+  "category": "Lamps",
+  "size": [
+    0.93,
+    0.13,
+    0.07
+  ],
+  "facing": "n",
+  "roles": {
+    "Glow": "lamp"
+  },
+  "default_materials": {},
+  "materials": {
+    "Glow": {
+      "color": "#fff4dd",
+      "rough": 0.4,
+      "role": "lamp",
+      "note": "a lamp's glowing part; an item with a `lamp:` link makes it that light's glow"
+    }
+  },
+  "keep_materials": true,
+  "copy_of": "",
+  "measured": true,
+  "source": "modelled by the owner in Blender (a script) for their own house; measured from the model",
+  "variants": {},
+  "licence": "CC0-1.0",
+  "author": "home-studio",
+  "generator": "import-glb.ts (tools/library)",
+  "imported": true,
+  "triangles": 1016
+}

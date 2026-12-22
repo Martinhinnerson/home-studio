@@ -13,6 +13,15 @@ const r3 = (v: number) => Math.round(v * 1000) / 1000;
 
 export interface Generator { meta: ModelMeta; defaults: Record<string, unknown>; build(over?: Record<string, unknown>): Mesh }
 
+/** Models that came in as a .glb (tools/library/import-glb.ts): model.glb + model.json, no model.ts. */
+export async function importedIds(): Promise<string[]> {
+  const out: string[] = [];
+  for (const e of await readdir(MODELS, { withFileTypes: true })) {
+    if (e.isDirectory() && !await Bun.file(join(MODELS, e.name, 'model.ts')).exists() && await Bun.file(join(MODELS, e.name, 'model.json')).exists()) out.push(e.name);
+  }
+  return out.sort();
+}
+
 export async function ids(): Promise<string[]> {
   const out: string[] = [];
   for (const e of await readdir(MODELS, { withFileTypes: true })) {
@@ -64,6 +73,12 @@ export async function buildAll(only: string[] = []): Promise<string[]> {
     index.push({ id: info.id, name: info.name, category: info.category, size: info.size, facing: info.facing, model: 'lib:' + id,
       thumb: `models/${id}/thumb.webp`, roles: info.roles, licence: info.licence, measured: info.measured });
   }
+  for (const id of await importedIds()) {
+    const info = JSON.parse(await Bun.file(join(MODELS, id, 'model.json')).text());
+    index.push({ id, name: info.name, category: info.category, size: info.size, facing: info.facing, model: 'lib:' + id,
+      thumb: `models/${id}/thumb.webp`, roles: info.roles, licence: info.licence, measured: info.measured, ...(info.keep_materials ? { keep_materials: true } : {}) });
+  }
+  index.sort((a, b) => String(a.id).localeCompare(String(b.id)));
   await writeFile(join(MODELS, 'index.json'), JSON.stringify({ about: 'The open model library (CC0); written by `bun run library:build`', models: index }, null, 2) + '\n');
   return done;
 }

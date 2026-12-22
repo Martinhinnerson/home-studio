@@ -1,0 +1,38 @@
+{
+  "id": "armchair-oak",
+  "name": "Armchair, oak and upholstery",
+  "category": "Living",
+  "size": [
+    0.73,
+    0.74,
+    0.88
+  ],
+  "facing": "n",
+  "roles": {
+    "Oak, light": "frame",
+    "Upholstery": "fabric"
+  },
+  "default_materials": {},
+  "materials": {
+    "Oak, light": {
+      "color": "#d6b588",
+      "rough": 0.6,
+      "role": "frame"
+    },
+    "Upholstery": {
+      "color": "#e2dbcc",
+      "rough": 0.95,
+      "role": "fabric"
+    }
+  },
+  "keep_materials": true,
+  "copy_of": "",
+  "measured": true,
+  "source": "modelled by the owner in Blender (a script) for their own house; measured from the model",
+  "variants": {},
+  "licence": "CC0-1.0",
+  "author": "home-studio",
+  "generator": "import-glb.ts (tools/library)",
+  "imported": true,
+  "triangles": 1504
+}

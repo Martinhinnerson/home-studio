@@ -1,0 +1,38 @@
+{
+  "id": "workbench",
+  "name": "Workbench with pegboard",
+  "category": "Storage",
+  "size": [
+    3.241,
+    0.6,
+    1.25
+  ],
+  "facing": "n",
+  "roles": {
+    "Oak": "frame",
+    "Pegboard": "frame"
+  },
+  "default_materials": {},
+  "materials": {
+    "Oak": {
+      "color": "#d2a878",
+      "rough": 0.6,
+      "role": "frame"
+    },
+    "Pegboard": {
+      "color": "#c99b6a",
+      "rough": 0.8,
+      "role": "frame"
+    }
+  },
+  "keep_materials": true,
+  "copy_of": "",
+  "measured": true,
+  "source": "modelled by the owner in Blender (a script) for their own house; measured from the model",
+  "variants": {},
+  "licence": "CC0-1.0",
+  "author": "home-studio",
+  "generator": "import-glb.ts (tools/library)",
+  "imported": true,
+  "triangles": 376
+}

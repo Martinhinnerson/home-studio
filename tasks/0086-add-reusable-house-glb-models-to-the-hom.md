@@ -1,7 +1,7 @@
 ---
 id: 86
 title: Add reusable house GLB models to the Home Studio library
-status: open
+status: done
 labels:
   - agent-ready
   - library
@@ -15,3 +15,6 @@ Audit house-local GLB models for reusable furniture, appliances and fixtures. St
 ## Log
 
 - 2026-12-22T07:07:22.235Z claude: Owner decision (2026-12-22): the dehumidifier and other reusable models from the owner's house go into the repository's redistributable library (the owner made them and approves). Keep only house-specific building geometry in the house folder. Any model of third-party origin: check its licence and leave it out if not redistributable.
+- 2026-12-22T07:17:59.006Z claude-library: Done (claude-library). Audit + decisions: docs/library-house-models.md. 46 library models (53 of 100 house GLBs; same-geometry lamps/bins share one) added with lib:<id>, thumbnails, measured sizes, roles; 47 left out as house-specific building geometry or multi-glow lamps; no third-party origin found, nothing left out for licence. Files: tools/library/import-glb.ts, library/models/*, library/thumbs/models/*, src/geom/furniture(.ts,-library.ts) (keep_materials default from model.json, Glow material takes the item's lamp link), tests. Scratch build of the owner's house with 53 lib: swaps equals the original (310/310 nodes, bindings). Proposal for the owner's house (not applied) in the session scratchpad library/house-changes.md. Uncommitted: lead commits.
+- 2026-12-22T07:17:59.048Z claude-library: status: done
+- 2026-12-22T07:17:59.048Z claude-library: Done (claude-library). Audit + decisions: docs/library-house-models.md. 46 library models (53 of 100 house GLBs; same-geometry lamps/bins share one) added with lib:<id>, thumbnails, measured sizes, roles; 47 left out as house-specific building geometry or multi-glow lamps; no third-party origin found, nothing left out for licence. Files: tools/library/import-glb.ts, library/models/*, library/thumbs/models/*, src/geom/furniture(.ts,-library.ts) (keep_materials default from model.json, Glow material takes the item's lamp link), tests. Scratch build of the owner's house with 53 lib: swaps equals the original (310/310 nodes, bindings). Proposal for the owner's house (not applied) in the session scratchpad library/house-changes.md. Uncommitted: lead commits.

@@ -1,0 +1,40 @@
+{
+  "id": "lamp-pendant-dining",
+  "name": "Pendant lamp, brass",
+  "category": "Lamps",
+  "size": [
+    0.54,
+    0.54,
+    0.915
+  ],
+  "facing": "n",
+  "roles": {
+    "Brass": "metal",
+    "Glow": "lamp"
+  },
+  "default_materials": {},
+  "materials": {
+    "Brass": {
+      "color": "#b8913f",
+      "rough": 0.35,
+      "metal": 0.8,
+      "role": "metal"
+    },
+    "Glow": {
+      "color": "#fff4dd",
+      "rough": 0.4,
+      "role": "lamp",
+      "note": "a lamp's glowing part; an item with a `lamp:` link makes it that light's glow"
+    }
+  },
+  "keep_materials": true,
+  "copy_of": "",
+  "measured": true,
+  "source": "modelled by the owner in Blender (a script) for their own house; measured from the model",
+  "variants": {},
+  "licence": "CC0-1.0",
+  "author": "home-studio",
+  "generator": "import-glb.ts (tools/library)",
+  "imported": true,
+  "triangles": 1040
+}

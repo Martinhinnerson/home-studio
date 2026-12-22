@@ -1,0 +1,45 @@
+{
+  "id": "garden-tap",
+  "name": "Garden tap with hose",
+  "category": "Garden",
+  "size": [
+    0.725,
+    0.526,
+    0.45
+  ],
+  "facing": "n",
+  "roles": {
+    "Valve": "metal",
+    "Brass": "metal",
+    "Hose": "plant"
+  },
+  "default_materials": {},
+  "materials": {
+    "Valve": {
+      "color": "#3b6fb0",
+      "rough": 0.5,
+      "role": "metal"
+    },
+    "Brass": {
+      "color": "#b8913f",
+      "rough": 0.35,
+      "metal": 0.8,
+      "role": "metal"
+    },
+    "Hose": {
+      "color": "#2f8a3c",
+      "rough": 0.6,
+      "role": "plant"
+    }
+  },
+  "keep_materials": true,
+  "copy_of": "",
+  "measured": true,
+  "source": "modelled by the owner in Blender (a script) for their own house; measured from the model",
+  "variants": {},
+  "licence": "CC0-1.0",
+  "author": "home-studio",
+  "generator": "import-glb.ts (tools/library)",
+  "imported": true,
+  "triangles": 3452
+}

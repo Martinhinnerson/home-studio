@@ -1,0 +1,38 @@
+{
+  "id": "bed-child",
+  "name": "Child bed, slatted",
+  "category": "Bedroom",
+  "size": [
+    0.689,
+    1.216,
+    0.78
+  ],
+  "facing": "n",
+  "roles": {
+    "White": "soft",
+    "Accent": "fabric"
+  },
+  "default_materials": {},
+  "materials": {
+    "White": {
+      "color": "#f7f6f3",
+      "rough": 0.5,
+      "role": "soft"
+    },
+    "Accent": {
+      "color": "#e8c9b0",
+      "rough": 0.9,
+      "role": "fabric"
+    }
+  },
+  "keep_materials": true,
+  "copy_of": "",
+  "measured": true,
+  "source": "modelled by the owner in Blender (a script) for their own house; measured from the model",
+  "variants": {},
+  "licence": "CC0-1.0",
+  "author": "home-studio",
+  "generator": "import-glb.ts (tools/library)",
+  "imported": true,
+  "triangles": 376
+}

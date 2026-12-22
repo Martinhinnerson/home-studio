@@ -1,0 +1,32 @@
+{
+  "id": "dishwasher-front",
+  "name": "Dishwasher, built-in (front panel)",
+  "category": "Appliances",
+  "size": [
+    0.608,
+    0.041,
+    0.76
+  ],
+  "facing": "n",
+  "roles": {
+    "Front, dark": "frame_dark"
+  },
+  "default_materials": {},
+  "materials": {
+    "Front, dark": {
+      "color": "#3d302a",
+      "rough": 0.5,
+      "role": "frame_dark"
+    }
+  },
+  "keep_materials": true,
+  "copy_of": "",
+  "measured": true,
+  "source": "modelled by the owner in Blender (a script) for their own house; measured from the model",
+  "variants": {},
+  "licence": "CC0-1.0",
+  "author": "home-studio",
+  "generator": "import-glb.ts (tools/library)",
+  "imported": true,
+  "triangles": 188
+}

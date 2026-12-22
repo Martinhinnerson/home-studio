@@ -1,0 +1,86 @@
+{
+  "id": "flower-bed",
+  "name": "Flower bed, shrubs and flowers",
+  "category": "Garden",
+  "size": [
+    4.05,
+    1.65,
+    1.2
+  ],
+  "facing": "n",
+  "roles": {
+    "Leaves, light": "plant",
+    "Soil": "frame_dark",
+    "Shrub, dark": "plant",
+    "Flower, violet": "fabric",
+    "Flower, yellow": "fabric",
+    "Flower, pink": "fabric",
+    "Flower, white": "fabric",
+    "Flower, red": "fabric",
+    "Rhododendron leaves": "plant",
+    "Rhododendron flower": "fabric"
+  },
+  "default_materials": {},
+  "materials": {
+    "Leaves, light": {
+      "color": "#86b46c",
+      "rough": 0.9,
+      "role": "plant"
+    },
+    "Soil": {
+      "color": "#4a3b2f",
+      "rough": 1,
+      "role": "frame_dark"
+    },
+    "Shrub, dark": {
+      "color": "#4a7449",
+      "rough": 0.95,
+      "role": "plant"
+    },
+    "Flower, violet": {
+      "color": "#9b6fc9",
+      "rough": 0.8,
+      "role": "fabric"
+    },
+    "Flower, yellow": {
+      "color": "#e7c64a",
+      "rough": 0.8,
+      "role": "fabric"
+    },
+    "Flower, pink": {
+      "color": "#e88fb0",
+      "rough": 0.8,
+      "role": "fabric"
+    },
+    "Flower, white": {
+      "color": "#f2f0ea",
+      "rough": 0.8,
+      "role": "fabric"
+    },
+    "Flower, red": {
+      "color": "#c75a6a",
+      "rough": 0.8,
+      "role": "fabric"
+    },
+    "Rhododendron leaves": {
+      "color": "#2f5a35",
+      "rough": 0.5,
+      "role": "plant"
+    },
+    "Rhododendron flower": {
+      "color": "#d9558f",
+      "rough": 0.6,
+      "role": "fabric"
+    }
+  },
+  "keep_materials": true,
+  "copy_of": "",
+  "measured": true,
+  "source": "modelled by the owner in Blender (a script) for their own house; measured from the model",
+  "variants": {},
+  "licence": "CC0-1.0",
+  "author": "home-studio",
+  "generator": "import-glb.ts (tools/library)",
+  "imported": true,
+  "triangles": 4812
+}

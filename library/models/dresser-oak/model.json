@@ -1,0 +1,44 @@
+{
+  "id": "dresser-oak",
+  "name": "Dresser, six drawers",
+  "category": "Bedroom",
+  "size": [
+    0.77,
+    0.494,
+    0.915
+  ],
+  "facing": "n",
+  "roles": {
+    "White": "soft",
+    "Piano black": "dark",
+    "Steel": "metal"
+  },
+  "default_materials": {},
+  "materials": {
+    "White": {
+      "color": "#f7f6f3",
+      "rough": 0.5,
+      "role": "soft"
+    },
+    "Piano black": {
+      "color": "#2a2320",
+      "rough": 0.35,
+      "role": "dark"
+    },
+    "Steel": {
+      "color": "#aab0b5",
+      "rough": 0.3,
+      "role": "metal"
+    }
+  },
+  "keep_materials": true,
+  "copy_of": "",
+  "measured": true,
+  "source": "modelled by the owner in Blender (a script) for their own house; measured from the model",
+  "variants": {},
+  "licence": "CC0-1.0",
+  "author": "home-studio",
+  "generator": "import-glb.ts (tools/library)",
+  "imported": true,
+  "triangles": 1176
+}

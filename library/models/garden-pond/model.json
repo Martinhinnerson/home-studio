@@ -1,0 +1,50 @@
+{
+  "id": "garden-pond",
+  "name": "Garden pond with stone rim and plants",
+  "category": "Garden",
+  "size": [
+    2.279,
+    2.371,
+    0.336
+  ],
+  "facing": "n",
+  "roles": {
+    "Stone rim": "soft_metal",
+    "Water": "glass",
+    "Leaves": "plant",
+    "Leaves, light": "plant"
+  },
+  "default_materials": {},
+  "materials": {
+    "Stone rim": {
+      "color": "#9a9890",
+      "rough": 0.9,
+      "role": "soft_metal"
+    },
+    "Water": {
+      "color": "#3f6f86",
+      "rough": 0.1,
+      "role": "glass"
+    },
+    "Leaves": {
+      "color": "#6e9e5f",
+      "rough": 0.9,
+      "role": "plant"
+    },
+    "Leaves, light": {
+      "color": "#86b46c",
+      "rough": 0.9,
+      "role": "plant"
+    }
+  },
+  "keep_materials": true,
+  "copy_of": "",
+  "measured": true,
+  "source": "modelled by the owner in Blender (a script) for their own house; measured from the model",
+  "variants": {},
+  "licence": "CC0-1.0",
+  "author": "home-studio",
+  "generator": "import-glb.ts (tools/library)",
+  "imported": true,
+  "triangles": 3256
+}

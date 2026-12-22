@@ -1,0 +1,45 @@
+{
+  "id": "lamp-candlestick",
+  "name": "Candlestick lamp",
+  "category": "Lamps",
+  "size": [
+    0.06,
+    0.42,
+    0.319
+  ],
+  "facing": "n",
+  "roles": {
+    "Candlestick": "dark",
+    "White": "soft",
+    "Glow": "lamp"
+  },
+  "default_materials": {},
+  "materials": {
+    "Candlestick": {
+      "color": "#3a2c22",
+      "rough": 0.6,
+      "role": "dark"
+    },
+    "White": {
+      "color": "#f7f6f3",
+      "rough": 0.5,
+      "role": "soft"
+    },
+    "Glow": {
+      "color": "#fff4dd",
+      "rough": 0.4,
+      "role": "lamp",
+      "note": "a lamp's glowing part; an item with a `lamp:` link makes it that light's glow"
+    }
+  },
+  "keep_materials": true,
+  "copy_of": "",
+  "measured": true,
+  "source": "modelled by the owner in Blender (a script) for their own house; measured from the model",
+  "variants": {},
+  "licence": "CC0-1.0",
+  "author": "home-studio",
+  "generator": "import-glb.ts (tools/library)",
+  "imported": true,
+  "triangles": 3204
+}

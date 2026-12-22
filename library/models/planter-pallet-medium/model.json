@@ -1,0 +1,50 @@
+{
+  "id": "planter-pallet-medium",
+  "name": "Pallet-collar planter, medium",
+  "category": "Garden",
+  "size": [
+    1.235,
+    3.272,
+    0.689
+  ],
+  "facing": "n",
+  "roles": {
+    "Leaves, light": "plant",
+    "Soil": "frame_dark",
+    "Shrub, dark": "plant",
+    "Pallet collar": "frame"
+  },
+  "default_materials": {},
+  "materials": {
+    "Leaves, light": {
+      "color": "#86b46c",
+      "rough": 0.9,
+      "role": "plant"
+    },
+    "Soil": {
+      "color": "#4a3b2f",
+      "rough": 1,
+      "role": "frame_dark"
+    },
+    "Shrub, dark": {
+      "color": "#4a7449",
+      "rough": 0.95,
+      "role": "plant"
+    },
+    "Pallet collar": {
+      "color": "#b08a5f",
+      "rough": 0.9,
+      "role": "frame"
+    }
+  },
+  "keep_materials": true,
+  "copy_of": "",
+  "measured": true,
+  "source": "modelled by the owner in Blender (a script) for their own house; measured from the model",
+  "variants": {},
+  "licence": "CC0-1.0",
+  "author": "home-studio",
+  "generator": "import-glb.ts (tools/library)",
+  "imported": true,
+  "triangles": 1464
+}
