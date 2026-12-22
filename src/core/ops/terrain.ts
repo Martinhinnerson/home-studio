@@ -130,8 +130,12 @@ function write(doc: HouseDocument, list: List, i: number, entry: Record<string, 
   const t = terrainOf(doc.raw())!;
   if (t[list] !== undefined && !Array.isArray(t[list])) doc.remove(['site', 'terrain', list]);
   if (!isNew) {
-    if (listOf(doc.raw(), list).length === 1) doc.remove(['site', 'terrain', list]);
-    else doc.remove(['site', 'terrain', list, i]);
+    const current = listOf(doc.raw(), list)[i];
+    for (const key of Object.keys(current)) if (!(key in entry)) doc.remove(['site', 'terrain', list, i, key]);
+    for (const [key, value] of Object.entries(entry)) {
+      if (JSON.stringify(current[key]) !== JSON.stringify(value)) doc.set(['site', 'terrain', list, i, key], value);
+    }
+    return;
   }
   doc.insert(['site', 'terrain', list], i, entry);
 }

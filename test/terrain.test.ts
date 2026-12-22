@@ -281,6 +281,30 @@ floors:
     fails([{ op: 'terrain.line.set', line: 'Nope', h: 1 }], /there is no contour line 'Nope'/);
   });
 
+  test('editing existing flow points and block pads preserves survey comments and key order', () => {
+    // Use a controlled YAML layout to cover comments on the entry and individual values.
+    const text = box.replace('  plot: [-10, -10, 20, 15]', `  plot: [-10, -10, 20, 15]
+  terrain:
+    points:
+      - {name: Survey, at: [14, 10], h: 1} # survey spot
+    lines:
+      # measured outline
+      - name: Bench
+        points: [[0, -5], [6, -5], [6, -1], [0, -1]] # boundary
+        closed: true
+        flat: true
+        h: 0 # measured bench`);
+    const result = stageCommands(text, [
+      { op: 'terrain.point.set', point: 'Survey', h: 1.5 },
+      { op: 'terrain.line.set', line: 'Bench', h: 0.2 },
+    ]).document.toString();
+    expect(result).toBe(text.replace('h: 1}', 'h: 1.5}').replace('h: 0 #', 'h: 0.2 #'));
+    const cleared = stageCommands(result, [{ op: 'terrain.line.set', line: 'Bench', flat: null }]).document.toString();
+    expect(cleared).not.toContain('flat: true');
+    expect(cleared).toContain('# measured bench');
+    expect(cleared).toContain('# survey spot');
+  });
+
   test('the CLI edit takes them (one batch, one write)', async () => {
     const proc = Bun.spawnSync([process.execPath, join(import.meta.dir, '../src/cli/main.ts'), 'edit', '--help']);
     const help = proc.stdout.toString();
