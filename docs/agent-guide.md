@@ -171,5 +171,45 @@ An expired, unknown or foreign (another file's) revision returns `{mode:"full", 
 Past summaries (24 newest revisions, each a hash and bounds per row) live in `$HOME_STUDIO_CACHE` or `<os tmpdir>/home-studio-revisions`, never in the repo or ~/.config. `inspect` and `edit` record them.
 Measured on small-villa, moving one sofa: delta 590 B vs 13.5 KB for re-reading every row (+359 B summary), about 23x smaller.
 
+## Numbered views, ID maps and elevations
+
+No Chrome. Outputs from `examples/small-villa` (trimmed with `…`); no file is overwritten.
+
+```console
+$ hs preview house.yaml --view plan --focus kitchen --marks --idmap ids.png --out kitchen.png
+{"file":"kitchen.png","bytes":57109,"width":606,"height":659,"pxPerMetre":86.71,"floor":"ground","view":"plan",
+ "focus":"kitchen","extentMetres":[4.5,-1.5,11.5,6.1],…,"revision":"Y6AWmSxoA5-e2tVjtxdVlZ46uOCSIFko5827eZQQzBo",
+ "legend":"kitchen.marks.json","marks":[{"n":1,"id":"ground.walls[7].openings[0]","kind":"door","name":"Bathroom door"},…,
+ {"n":7,"id":"ground:fridge:fridge","kind":"device","name":"fridge"},…],"idmap":{"file":"ids.png",…},…}
+```
+
+The ids are the ones `inspect` and `edit` use. `n` is fixed by the house revision, the crop (`--focus` or
+`--bounds=x0,y0,x1,y1`) and `--mark-kinds` (default `items,openings,stairs,sensors`; also `walls,rooms`), not by the
+image size. At most 40 are labelled (`--max-marks`); the rest are counted and can leave gaps in the numbers:
+
+```console
+"unlabelled":{"count":36,"ids":["ground.walls[2].openings[1]",…],"hint":"narrow with --focus <room or item> or --bounds=x0,y0,x1,y1, …"}
+```
+
+The legend file records the view, crop, floor, revision and the image's size and SHA-256. With `--idmap` it also
+maps each flat colour to an object (`"#3c6ef2":{"id":"kitchen","kind":"room"}`); black is nothing. An object wholly
+under others has an entry but no pixels. To turn "move 7" back into an id, use `resolveMark(legend, 7, revision,
+imageSha256?)` from `src/cli/marks.ts`: it refuses a stale revision, another image or an unlabelled number. Edit
+commands do not accept mark numbers yet (#313).
+
+A wall from one side, with sill, head and item heights above the floor (`z0`, `z1`) and `left` in metres from the
+left end of the face as you see it. The face includes the corners. `offset` is the opening's, from the wall's `from`.
+
+```console
+$ hs preview house.yaml --view elevation --wall 'ground.walls[1]' --side w --marks --out east.png
+{"file":"east.png","bytes":43515,"width":857,"height":417,…,"face":{"length":8.3,"height":2.5},"objects":[
+ {"id":"ground:washer:washer","kind":"device","name":"washer","left":0.3,"width":0.6,"z0":0,"z1":0.85,"gap":0,"n":1},…,
+ {"id":"ground.walls[1].openings[1]","kind":"window","name":"window","left":1.55,"width":0.8,"z0":1.3,"z1":2.1,"offset":5.8,"n":3},…],
+ "legend":"east.marks.json","approximate":["drawn with a flat top: roof gables are not shown","lamps are not drawn"],…}
+```
+
+Items within 0.15 m of the face are listed (`gap` is the distance). Floor coverings, lamps, sloped ceilings and
+gables are not drawn.
+
 ## Benchmarks
 `bun tools/bench-agent.ts [scenario] [--json]` replays scripted agent sessions (villa with and without `--since`, tracing, kitchen, hillside, fake-HA commissioning, broken-project repair) and prints correctness, unintended edits, calls, ops, response bytes, previews and time. The baseline is `test/fixtures/bench/baseline.json` (`--update` rewrites it); `test/bench-agent.test.ts` compares exactly except bytes (±10%); time is never compared.

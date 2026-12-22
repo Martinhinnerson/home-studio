@@ -22,6 +22,7 @@ export interface PlanOptions {
   layers?: Layer[];
   pixels?: number;          // pixel budget (width x height); default 400 000
   focus?: string;           // item id / uid, room key or wall src: crop to it
+  bounds?: Rect;            // crop to exactly these metres
   margin?: number;          // metres around the plan or focus (default .6; .. 1.5 for a focus)
   font?: boolean;           // false: the caller has no font for text, so text layers are dropped
 }
@@ -161,6 +162,7 @@ export function planPreview(f: Floor, opt: PlanOptions = {}): PlanResult {
     const cx = (r[0]+r[2])/2, cy = (r[1]+r[3])/2, hw = Math.max((r[2]-r[0])/2, 1), hh = Math.max((r[3]-r[1])/2, 1);
     box = [cx-hw, cy-hh, cx+hw, cy+hh];
   }
+  if (opt.bounds) { box = opt.bounds; margin = opt.margin ?? 0; }
   const [x, y, u, v] = [box[0]-margin, box[1]-margin, box[2]+margin, box[3]+margin];
   const w = u - x, h = v - y;
   const budget = Math.max(2500, opt.pixels ?? 400_000);
