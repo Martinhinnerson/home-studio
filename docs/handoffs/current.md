@@ -1,9 +1,4 @@
 # Current handoff
-- #116 committed ac3cec6. #115 priority uses existing p0–p3 labels and keeps agent dispatch order. Focused Chrome both widths passed for both tasks. No Claude-owned files touched.
-- #59 Astra history panel and #60 Astra gesture routing active. Separate source ownership; run Chrome 1280 and 375 with CDP touch and mouse regressions. Claude has no taken tasks shown at dispatch.
-- #60 committed 14c3c2d. #59 history and #60 touch passed together in Chrome at 1280 and 375 with CDP touch. #59 checkpoint follows. Ambiguous changes have no Go-to, undo remains available.
-- Batch #56 editor GTAO and #83 parity assigned to Astra. #94 isolated schema ID mismatch in sibling integration; Home Studio already uses a local ID. Verify schema identity against manifest and Chrome for features.
-- #94 sibling schema ID fixed in local commit 768ba37. Schema and both public examples validated. #86 asset provenance incomplete; owner input requested on private shared library vs redistributable assets.
 - 2026-12-22 Claude lead, round 9: house rebuilt from scratch with commands only (owner's rebuild folder, GAPS.md); gaps filed as #117–#128. Active Claude workers, do not take their tasks: #117 roofs (claude-roofs), #120 stairs (claude-stairs), #118 item commands (claude-items), #119 floor/house/site settings (claude-settings), #56 GTAO and #83 parity taken over from codex with the owner's go-ahead (claude-finish), #86/#106 house models into the redistributable library (claude-library, owner approved). New ops go in src/core/ops/<group>.ts with added lines only in commands.ts.
 - 2026-12-22 Claude lead: Claude is out of usage until 2026-12-27 11:00. Codex may take over everything below.
   - Committed this round: 18d91a3 roofs/items/settings/stairs/AO/parity (#117–#120, #56, #83), 46ec7ea library models (#86/#106; the owner's house now uses lib: models), a841954 (#131), 802be47 (#136).
@@ -28,3 +23,5 @@
 - Verified #278–289 links, open status and acceptance. First dispatch K1 and K2 via bun run task next --by <name> --label ha-first. See docs/product-roadmap.md for promotion order.
 - Dashboard design only. Own docs/dashboard-plan.md and roadmap link. Verify against sibling card features, existing E/K tasks and priority. Claude staging unrelated edits.
 - Verified L1–L14 and roadmap link. Dashboard ideas await review. K1/K2 first. Next prototype L1/L3/L9 after approval.
+- Dashboard planning approved. Own L1–L14 task files, dashboard plan and roadmap links. Verify ha-first P0 and dashboard-first P1 queues.
+- Verified #290–303 and both priority queues. Dispatch ha-first #278/#279 first, then dashboard-first #290/#292/#298. Remaining dashboard tasks planned.

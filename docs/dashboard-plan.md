@@ -1,6 +1,6 @@
 # HA Home Studio dashboard · evolving 3D-Hem
 
-Design proposals for review. K1 and K2 remain the first implementation priorities. The first dashboard experiment can use synthetic states and a public house.
+Approved dashboard track. K1 (#278) and K2 (#279) remain P0 overall. Assign those first using the [roadmap dispatch instructions](product-roadmap.md#standalone-home-assistant-and-knowledge-graph). For available dashboard workers, run `bun run task next --by <name> --label dashboard-first`. The P1 queue covers L1, L3 and L9. Agree on shared IDs, state fixtures and preset fields, then work in parallel on plan rendering, checklist logic and preset editing. Promote further work after the combined walkthrough passes.
 
 ## What to keep
 
@@ -48,3 +48,20 @@ When the contact closes, mark it resolved in place. Keep unknown sensors visible
 3. **Use the knowledge graph.** Add L4–L8 and L12 as data becomes available through K2, K3, K7, K10 and K12. Reuse E3–E6 for capabilities, overlays, historical state and automation evidence. Try L13 and L14 separately after the core views are usable.
 
 Studio owns reusable view definitions, graph queries, the viewer and a simulated preview. The HA integration owns Lovelace configuration, native cards, authenticated actions and access to published assets. Keep personal preferences outside the house YAML. Runtime views must work with Studio closed. Package the viewer through R2 and check deployment compatibility through E7. Reuse one active scene, suspend hidden work and test two card instances with different presets on the same dashboard.
+
+## Dashboard task index
+
+- L1 · [#290 Live floor plan](../tasks/0290-l1-live-floor-plan.md)
+- L2 · [#291 Room remote](../tasks/0291-l2-room-remote.md)
+- L3 · [#292 Rounds and departure checklists](../tasks/0292-l3-rounds-and-departure-checklists.md)
+- L4 · [#293 What changed since a chosen time](../tasks/0293-l4-what-changed-since-a-chosen-time.md)
+- L5 · [#294 Comfort map](../tasks/0294-l5-comfort-map.md)
+- L6 · [#295 Energy detective](../tasks/0295-l6-energy-detective.md)
+- L7 · [#296 Garden and weather view](../tasks/0296-l7-garden-and-weather-view.md)
+- L8 · [#297 Service and dependency view](../tasks/0297-l8-service-and-dependency-view.md)
+- L9 · [#298 Visual dashboard designer](../tasks/0298-l9-visual-dashboard-designer.md)
+- L10 · [#299 Personal and device profiles](../tasks/0299-l10-personal-and-device-profiles.md)
+- L11 · [#300 Responsive dashboard themes and controls](../tasks/0300-l11-responsive-dashboard-themes-and-cont.md)
+- L12 · [#301 Show me why a device changed](../tasks/0301-l12-show-me-why-a-device-changed.md)
+- L13 · [#302 Continue a view on another screen](../tasks/0302-l13-continue-a-view-on-another-screen.md)
+- L14 · [#303 Ambient house for kiosk displays](../tasks/0303-l14-ambient-house-for-kiosk-displays.md)
