@@ -484,14 +484,14 @@ const step = h('span', { role: 'status' });
 const finish = h('button', {}, 'Finish') as HTMLButtonElement;
 const cancel = h('button', {}, 'Cancel') as HTMLButtonElement;
 guide.append(step, finish, cancel);
-$('#work').append(guide);
+$('#context-bar').append(guide);   // #142: the step text and Finish/Cancel live in the floating tool bar
 function updateGuide() {
   const state = ed.doc && tool.guidance;
   const text = [revealedLayer, state ? state.step : ''].filter(Boolean).join(' ');
   const visibilityChanged = guide.hidden !== !text;
   const textChanged = step.textContent !== text;
   guide.hidden = !text;
-  if (textChanged) step.textContent = text;
+  if (textChanged) { step.textContent = text; step.title = text; }
   finish.hidden = cancel.hidden = !state;
   finish.disabled = !state || !state.finish;
   cancel.disabled = !state || !state.cancel;
@@ -513,6 +513,7 @@ function status(): void {
     ? 'Click to select · drag, Space-drag or middle-drag pans · wheel zooms · F fits the floor, Shift+F the selection'
     : tool.hint + ' Space-drag pans.';
   hint.title = hint.textContent;
+  $('#context-bar').dataset.tool = tool.name;
   const s = ed.selection;
   const said = s && ed.doc && (tool.name === 'select' || tool.name === 'move') ? describe(ed, s) : null;
   $('#ctx-sel').textContent = said ? [said.title, said.where].filter(Boolean).join(' · ') : '';

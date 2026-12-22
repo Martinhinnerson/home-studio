@@ -373,6 +373,36 @@
       }
      }
     },
+    "terrain": {
+     "type": ["object", "null"],
+     "description": "sloped ground over the plot: a smooth surface through spot heights and contour lines, heights in metres above the garden's level (grade); absent: flat",
+     "additionalProperties": false,
+     "properties": {
+      "corners": {"type": ["array", "null"], "items": {"type": "number"}, "minItems": 4, "maxItems": 4, "description": "heights at the plot's SW, SE, NE and NW corners"},
+      "points": {"type": ["array", "null"], "description": "spot heights", "items": {
+       "type": "object", "required": ["at", "h"], "additionalProperties": false,
+       "properties": {
+        "id": {"type": "string"},
+        "name": {"type": "string"},
+        "at": {"type": "array", "items": {"type": "number"}, "minItems": 2, "maxItems": 2, "description": "inside the plot"},
+        "h": {"type": "number", "description": "metres above the garden's level"}
+       }
+      }},
+      "lines": {"type": ["array", "null"], "description": "contour lines: every point on a line is at h; a closed line with flat is a pad, level inside", "items": {
+       "type": "object", "required": ["points", "h"], "additionalProperties": false,
+       "properties": {
+        "id": {"type": "string"},
+        "name": {"type": "string"},
+        "points": {"type": "array", "items": {"type": "array", "items": {"type": "number"}, "minItems": 2, "maxItems": 2}, "minItems": 2, "description": "inside the plot; a closed line needs three or more and must not cross itself"},
+        "h": {"type": "number", "description": "metres above the garden's level"},
+        "closed": {"type": "boolean", "description": "runs back to its first point (default false)"},
+        "flat": {"type": "boolean", "description": "closed lines: the ground inside is level at h (a pad)"}
+       }
+      }},
+      "step": {"type": "number", "minimum": 0.1, "maximum": 5, "description": "the grid's spacing in metres (0.5)"},
+      "tension": {"type": "number", "minimum": 0, "maximum": 1, "description": "0 smoothest (may overshoot) to 1 tight (no overshoot); 0.35"}
+     }
+    },
     "card": {
      "type": "object",
      "description": "no longer read (ha-house3d only); ignored with a warning"

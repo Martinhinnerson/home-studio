@@ -11,6 +11,7 @@ import type { MaterialSpec } from '../geom/materials.ts';
 import { outlineOf, selfCrossing } from '../geom/opening-shapes.ts';
 import { features } from './site-features.ts';
 import { buildingOf, mainFloors, postsOf, ramps } from './outbuild.ts';
+import { terrain } from './terrain.ts';
 
 export class HouseError extends Error {
   constructor(message: string) {
@@ -875,6 +876,9 @@ export function normalize(raw: unknown, opts: NormalizeOptions = {}): House {
   delete (site as any).card;
   delete (site as any).features;
   delete (site as any).ramps;
+  delete (site as any).terrain;
+  const tr = terrain(site0.terrain, site.plot, (m) => { throw new HouseError(m); }, warn);
+  if (tr) site.terrain = tr;
   if (has(site0, 'ramps') && site0.ramps !== null) site.ramps = ramps(site0.ramps, (m) => { throw new HouseError(m); });
   if (has(site0, 'features') && site0.features !== null) {
     site.features = features(site0.features, (i) => ids.get(uidKey('site', 'features', i))!, floorIds, (m) => { throw new HouseError(m); });

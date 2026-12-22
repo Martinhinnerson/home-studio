@@ -27,6 +27,7 @@ import { minusWells, railLine } from './stairwell.ts';
 import { baseSlabRects } from './base-slab.ts';
 import { balconyMeshes } from './balcony.ts';
 import { stackOf } from '../core/outbuild.ts';
+import { plinthGround } from './terrain-mesh.ts';
 
 export interface FloorOptions {
   skinTop: number;        // how high the façade reaches: the next floor's level minus this one's, or its height
@@ -675,9 +676,6 @@ class FloorBuilder {
     const H = this.H;
     const material = this.s.facade;
     const mf = w.facade ? this.M.get(w.facade) : this.M.get(typeof material === 'string' ? material : 'brick');
-    const grade = this.house.site.grade - this.Z;        // the garden, relative to this floor
-    let zBot = grade < 0 && this.o.plinth ? grade - 0.02 : 0;
-    if (this.s.facade_from != null) zBot = Math.max(zBot, Number(this.s.facade_from));   // a basement: plain wall below
     const [x0, y0, x1, y1] = w.rect;
     const horiz = w.horiz;
     const bx = this.boxOut!;
@@ -685,6 +683,13 @@ class FloorBuilder {
     const side: Side = w.out ?? (horiz ? ((y0 + y1) / 2 > cy ? 'n' : 's') : ((x0 + x1) / 2 > cx ? 'e' : 'w'));
     const [lo, hi] = horiz ? [x0, x1] : [y0, y1];
     const [v0, v1] = ({ n: [y1, y1 + t], s: [y0 - t, y0], w: [x0 - t, x0], e: [x1, x1 + t] } as Record<Side, [number, number]>)[side];
+    // the garden, relative to this floor: on sloped ground the lowest ground along the wall's outer face (#152;
+    // an angled wall's local copy, which has its origin, does not know where it is: round the floor)
+    const vo = side === 'n' || side === 'e' ? v1 : v0;
+    const sloped = plinthGround(this.house, this.Z, w.origin ? null : horiz ? [[lo - t, vo], [hi + t, vo]] : [[vo, lo - t], [vo, hi + t]], this.boxOut);
+    const grade = sloped ?? this.house.site.grade - this.Z;
+    let zBot = grade < 0 && this.o.plinth ? grade - 0.02 : 0;
+    if (this.s.facade_from != null) zBot = Math.max(zBot, Number(this.s.facade_from));   // a basement: plain wall below
     // At an outward corner where this wall butts against the other one, the façade goes on over
     // that wall's end (whose own layer closes the corner); elsewhere it ends t past the wall.
     const [mLo, mHi] = w.mitre ?? [null, null];

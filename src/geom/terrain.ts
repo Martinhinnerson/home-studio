@@ -1,0 +1,428 @@
+// The terrain's surface (#151, docs/terrain-plan.md section 3): the ground's height over the plot, solved on a
+// regular grid from site.terrain's controls (plot corners, spot heights, contour lines, flat pads).
+//
+// The surface is a continuous-curvature spline in tension (Smith & Wessel 1990, GMT `surface`). It minimises
+//   (1 - t) * sum(h_xx^2 + 2 h_xy^2 + h_yy^2) + t * sum(h_x^2 + h_y^2) + W * sum((surface at a control - its h)^2)
+// over the grid (finite differences in grid units, free edges): t = 0 is a thin plate (smoothest, may overshoot),
+// t = 1 a membrane (Laplace: no overshoot, creases at the controls).
+//
+// Controls:
+// - A spot height, a plot corner and every sample of a contour line (one per half step along it) is a stiff
+//   spring (weight W) between the bilinear surface at that spot and its height, so the surface meets the control
+//   itself, not only its nearest node, and a line between nodes still holds.
+// - A flat pad (a closed line with `flat`) fixes every node inside it and every node of a cell its outline
+//   crosses, at exactly its height: the pad stays flat up to and on its outline.
+//
+// Solving: the energy is a sum of squares, so its normal equations are symmetric positive (semi)definite.
+// Conjugate gradients, preconditioned by one multigrid V-cycle (Gauss-Seidel smoothing, bilinear transfer,
+// Galerkin coarse levels, an exact solve on the coarsest), converge in a few tens of steps. Deterministic: no
+// randomness, a fixed order everywhere.
+import type { P2, Site, Terrain } from '../core/spec.ts';
+
+/** The solved ground: absolute heights (site.grade + terrain), row-major, h[j*nx+i] at (x0+i*step, y0+j*step).
+ *  It covers site.plot (its last row and column may lie up to a step past the plot's north and east edges).
+ *  solveTerrain caches its result: treat `h` as read-only. */
+export interface TerrainGrid { x0: number; y0: number; step: number; nx: number; ny: number; h: Float32Array }
+
+/** The ground over site.plot, or null when there is no terrain (or it has no controls): flat at site.grade. */
+export function solveTerrain(site: Site): TerrainGrid | null {
+  const t = site.terrain;
+  if (!t || (!t.corners && !t.points.length && !t.lines.length)) return null;
+  const key = JSON.stringify([site.plot, site.grade, t.corners, t.points.map((p) => [p.at, p.h]), t.lines.map((l) => [l.points, l.h, l.closed, l.flat]), t.step, t.tension]);
+  const hit = cache.get(key);
+  if (hit) return hit;
+  const g = solve(site.plot, t);
+  const h = new Float32Array(g.h.length);
+  for (let k = 0; k < h.length; k++) h[k] = site.grade + g.h[k];
+  const out: TerrainGrid = { x0: g.x0, y0: g.y0, step: g.step, nx: g.nx, ny: g.ny, h };
+  cache.set(key, out);
+  if (cache.size > 8) cache.delete(cache.keys().next().value!);
+  return out;
+}
+const cache = new Map<string, TerrainGrid>();
+/** Forgets the solved grids (tests). */
+export function clearTerrainCache(): void { cache.clear(); }
+
+/** The ground's height at (x, y): bilinear inside the grid, clamped at its edge. */
+export function groundAt(grid: TerrainGrid, x: number, y: number): number {
+  const { x0, y0, step, nx, ny, h } = grid;
+  const fx = Math.min(Math.max((x - x0) / step, 0), nx - 1);
+  const fy = Math.min(Math.max((y - y0) / step, 0), ny - 1);
+  const i = Math.min(Math.floor(fx), nx - 2), j = Math.min(Math.floor(fy), ny - 2);
+  const u = fx - i, v = fy - j;
+  const a = h[j * nx + i], b = h[j * nx + i + 1], c = h[(j + 1) * nx + i], d = h[(j + 1) * nx + i + 1];
+  return (a * (1 - u) + b * u) * (1 - v) + (c * (1 - u) + d * u) * v;
+}
+
+/** Statistics of the last solve, for tests: the grid's levels and nodes, and the conjugate-gradient steps. */
+export const terrainStats = { levels: 0, steps: 0, nodes: 0 };
+
+// ---- the controls on the grid ---------------------------------------------------------------------------
+
+interface Grid { x0: number; y0: number; step: number; nx: number; ny: number; h: Float64Array }
+/** The pads' fixed nodes (`fixed`, at `val`) and the springs: x, y, h and weight per spring, flat. */
+interface Controls { fixed: Uint8Array; val: Float64Array; springs: number[] }
+
+function inPoly(x: number, y: number, poly: P2[]): boolean {
+  let inside = false;
+  for (let i = 0, j = poly.length - 1; i < poly.length; j = i++) {
+    const [xi, yi] = poly[i], [xj, yj] = poly[j];
+    if ((yi > y) !== (yj > y) && x < ((xj - xi) * (y - yi)) / (yj - yi) + xi) inside = !inside;
+  }
+  return inside;
+}
+
+/** Samples along a polyline, at most `d` apart, its ends included. */
+function samples(pts: P2[], closed: boolean, d: number): P2[] {
+  const out: P2[] = [];
+  const ring = closed ? [...pts, pts[0]] : pts;
+  for (let k = 1; k < ring.length; k++) {
+    const [ax, ay] = ring[k - 1], [bx, by] = ring[k];
+    const n = Math.max(1, Math.ceil(Math.hypot(bx - ax, by - ay) / d));
+    for (let s = 0; s < n; s++) out.push([ax + ((bx - ax) * s) / n, ay + ((by - ay) * s) / n]);
+  }
+  if (!closed) out.push(ring[ring.length - 1]);
+  return out;
+}
+
+function controls(g: Omit<Grid, 'h'>, plot: Site['plot'], t: Terrain): Controls {
+  const N = g.nx * g.ny;
+  const sum = new Float64Array(N), cnt = new Float64Array(N);
+  const springs: number[] = [];
+  const pin = (i: number, j: number, h: number) => {
+    if (i < 0 || j < 0 || i >= g.nx || j >= g.ny) return;
+    sum[j * g.nx + i] += h; cnt[j * g.nx + i] += 1;
+  };
+  if (t.corners) {
+    const [x0, y0, x1, y1] = plot;
+    ([[x0, y0], [x1, y0], [x1, y1], [x0, y1]] as P2[]).forEach(([x, y], k) => springs.push(x, y, t.corners![k], SPOT));
+  }
+  for (const p of t.points) springs.push(p.at[0], p.at[1], p.h, SPOT);
+  for (const l of t.lines) {
+    if (!(l.flat && l.closed)) { for (const [x, y] of samples(l.points, l.closed, g.step / 2)) springs.push(x, y, l.h, 1); continue; }
+    // a pad: every node inside, and every node of a cell its outline crosses
+    let bx0 = Infinity, by0 = Infinity, bx1 = -Infinity, by1 = -Infinity;
+    for (const [x, y] of l.points) { bx0 = Math.min(bx0, x); by0 = Math.min(by0, y); bx1 = Math.max(bx1, x); by1 = Math.max(by1, y); }
+    const i0 = Math.max(0, Math.floor((bx0 - g.x0) / g.step)), i1 = Math.min(g.nx - 1, Math.ceil((bx1 - g.x0) / g.step));
+    const j0 = Math.max(0, Math.floor((by0 - g.y0) / g.step)), j1 = Math.min(g.ny - 1, Math.ceil((by1 - g.y0) / g.step));
+    const mine = new Set<number>();
+    for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) if (inPoly(g.x0 + i * g.step, g.y0 + j * g.step, l.points)) mine.add(j * g.nx + i);
+    for (const [x, y] of samples(l.points, true, g.step / 4)) {
+      const ci = Math.min(Math.max(Math.floor((x - g.x0) / g.step), 0), g.nx - 2);
+      const cj = Math.min(Math.max(Math.floor((y - g.y0) / g.step), 0), g.ny - 2);
+      for (const [di, dj] of [[0, 0], [1, 0], [0, 1], [1, 1]]) mine.add((cj + dj) * g.nx + ci + di);
+    }
+    for (const k of [...mine].sort((a, b) => a - b)) pin(k % g.nx, Math.floor(k / g.nx), l.h);
+  }
+  const fixed = new Uint8Array(N), val = new Float64Array(N);
+  for (let k = 0; k < N; k++) if (cnt[k]) { fixed[k] = 1; val[k] = sum[k] / cnt[k]; }
+  return { fixed, val, springs };
+}
+
+// ---- the linear system and its multigrid ---------------------------------------------------------------
+
+/** A level's matrix: per node a 5 x 5 neighbourhood of coefficients, slot (di+2)*5 + (dj+2). */
+type Slots = Float64Array;
+const SLOT = (di: number, dj: number) => (di + 2) * 5 + (dj + 2);
+
+/** The springs' weight against the curvature and slope terms (grid units): stiff enough to hold a control to
+ *  about a millimetre, soft enough to keep the system well conditioned. A lone spot (a point, a plot corner) has
+ *  no neighbouring samples to share the load, so it is SPOT times stiffer than a line's sample. */
+const SPRING = 200, SPOT = 100;
+
+/** The normal equations of the energy on the finest grid, in grid units: the matrix and its right side. */
+function energy(g: Omit<Grid, 'h'>, t: number, springs: number[]): { A: Slots; b: Float64Array } {
+  const { nx, ny } = g;
+  const A = new Float64Array(nx * ny * 25), b = new Float64Array(nx * ny);
+  const add = (ii: number[], jj: number[], coef: number[], w: number) => {
+    for (let p = 0; p < coef.length; p++) for (let q = 0; q < coef.length; q++) {
+      A[(jj[p] * nx + ii[p]) * 25 + SLOT(ii[q] - ii[p], jj[q] - jj[p])] += w * coef[p] * coef[q];
+    }
+  };
+  const c = 1 - t;
+  for (let j = 0; j < ny; j++) for (let i = 0; i < nx; i++) {
+    if (c > 0) {
+      if (i > 0 && i < nx - 1) add([i - 1, i, i + 1], [j, j, j], [1, -2, 1], c);
+      if (j > 0 && j < ny - 1) add([i, i, i], [j - 1, j, j + 1], [1, -2, 1], c);
+      if (i < nx - 1 && j < ny - 1) add([i, i + 1, i, i + 1], [j, j, j + 1, j + 1], [1, -1, -1, 1], 2 * c);
+    }
+    if (t > 0) {
+      if (i < nx - 1) add([i, i + 1], [j, j], [1, -1], t);
+      if (j < ny - 1) add([i, i], [j, j + 1], [1, -1], t);
+    }
+  }
+  for (let n = 0; n < springs.length; n += 4) {
+    const fx = Math.min(Math.max((springs[n] - g.x0) / g.step, 0), nx - 1);
+    const fy = Math.min(Math.max((springs[n + 1] - g.y0) / g.step, 0), ny - 1);
+    const i = Math.min(Math.floor(fx), nx - 2), j = Math.min(Math.floor(fy), ny - 2);
+    const u = fx - i, v = fy - j;
+    const w = [(1 - u) * (1 - v), u * (1 - v), (1 - u) * v, u * v];
+    const k = SPRING * springs[n + 3], h = springs[n + 2];
+    add([i, i + 1, i, i + 1], [j, j, j + 1, j + 1], w, k);
+    b[j * nx + i] += k * w[0] * h; b[j * nx + i + 1] += k * w[1] * h;
+    b[(j + 1) * nx + i] += k * w[2] * h; b[(j + 1) * nx + i + 1] += k * w[3] * h;
+  }
+  return { A, b };
+}
+
+interface Sys { start: Int32Array; cols: Int32Array; vals: Float64Array; diag: Float64Array }
+/** One level of the multigrid: its matrix, which nodes change (`active`), the unknown and the right side. */
+interface Level { nx: number; ny: number; A: Slots; sys: Sys; active: Uint8Array; free: Int32Array; h: Float64Array; b: Float64Array }
+
+/** Compressed sparse rows (the diagonal apart) of a level's matrix. */
+function csr(A: Slots, nx: number, ny: number): Sys {
+  const N = nx * ny;
+  const start = new Int32Array(N + 1), diag = new Float64Array(N);
+  const cols: number[] = [], vals: number[] = [];
+  for (let k = 0; k < N; k++) {
+    start[k] = cols.length;
+    const i = k % nx, j = (k - i) / nx;
+    for (let dj = -2; dj <= 2; dj++) for (let di = -2; di <= 2; di++) {
+      const v = A[k * 25 + SLOT(di, dj)];
+      if (!v) continue;
+      if (!di && !dj) diag[k] = v; else { cols.push((j + dj) * nx + i + di); vals.push(v); }
+    }
+  }
+  start[N] = cols.length;
+  return { start, cols: Int32Array.from(cols), vals: Float64Array.from(vals), diag };
+}
+
+/** The bilinear prolongation's weights from a fine node (i, j) to the coarse nodes round it. */
+function parents(i: number, j: number, cnx: number, out: number[]): number {
+  const ci = i >> 1, cj = j >> 1, oi = i & 1, oj = j & 1;
+  let n = 0;
+  const put = (a: number, b: number, w: number) => { out[n++] = b * cnx + a; out[n++] = w; };
+  if (oi && oj) { put(ci, cj, 0.25); put(ci + 1, cj, 0.25); put(ci, cj + 1, 0.25); put(ci + 1, cj + 1, 0.25); }
+  else if (oi) { put(ci, cj, 0.5); put(ci + 1, cj, 0.5); }
+  else if (oj) { put(ci, cj, 0.5); put(ci, cj + 1, 0.5); }
+  else put(ci, cj, 1);
+  return n;
+}
+
+/** The Galerkin coarse matrix P^T A P over the fine level's active nodes (so the V-cycle always converges). */
+function galerkin(F: Level, cnx: number, cny: number): Slots {
+  const C = new Float64Array(cnx * cny * 25);
+  const pp: number[] = new Array(8), pq: number[] = new Array(8);
+  for (let k = 0; k < F.nx * F.ny; k++) {
+    if (!F.active[k]) continue;
+    const i = k % F.nx, j = (k - i) / F.nx;
+    const np = parents(i, j, cnx, pp);
+    for (let dj = -2; dj <= 2; dj++) for (let di = -2; di <= 2; di++) {
+      const a = F.A[k * 25 + SLOT(di, dj)];
+      if (!a) continue;
+      const q = k + dj * F.nx + di;
+      if (!F.active[q]) continue;
+      const nq = parents(i + di, j + dj, cnx, pq);
+      for (let x = 0; x < np; x += 2) for (let y = 0; y < nq; y += 2) {
+        const c = pp[x], d = pq[y];
+        const ci = c % cnx, cj = (c - ci) / cnx, di2 = (d % cnx) - ci, dj2 = (d - (d % cnx)) / cnx - cj;
+        C[c * 25 + SLOT(di2, dj2)] += pp[x + 1] * a * pq[y + 1];
+      }
+    }
+  }
+  return C;
+}
+
+function level(nx: number, ny: number, A: Slots, fixed: Uint8Array | null): Level {
+  const sys = csr(A, nx, ny);
+  const active = new Uint8Array(nx * ny), free: number[] = [];
+  for (let k = 0; k < nx * ny; k++) if (sys.diag[k] > 1e-12 && !(fixed && fixed[k])) { active[k] = 1; free.push(k); }
+  return { nx, ny, A, sys, active, free: Int32Array.from(free), h: new Float64Array(nx * ny), b: new Float64Array(nx * ny) };
+}
+
+/** The grid levels: the finest (its controls fixed), then each coarser one with every other node (Galerkin), down
+ *  to about six nodes along the shorter side. */
+function hierarchy(nx: number, ny: number, A: Slots, fixed: Uint8Array): Level[] {
+  const levels = [level(nx, ny, A, fixed)];
+  for (;;) {
+    const F = levels[levels.length - 1];
+    const cnx = Math.ceil((F.nx - 1) / 2) + 1, cny = Math.ceil((F.ny - 1) / 2) + 1;
+    if (F.nx * F.ny <= 300 || Math.min(cnx, cny) < 4 || levels.length >= 9) return levels;
+    levels.push(level(cnx, cny, galerkin(F, cnx, cny), null));
+  }
+}
+
+/** Gauss-Seidel sweeps over the active nodes, forward (or backward); returns the largest change. */
+function smooth(L: Level, sweeps: number, backward: boolean, omega = 1): number {
+  const { start, cols, vals, diag } = L.sys, h = L.h, b = L.b, free = L.free;
+  let worst = 0;
+  for (let n = 0; n < sweeps; n++) {
+    worst = 0;
+    for (let m0 = 0; m0 < free.length; m0++) {
+      const k = free[backward ? free.length - 1 - m0 : m0];
+      let s = b[k];
+      for (let e = start[k]; e < start[k + 1]; e++) s -= vals[e] * h[cols[e]];
+      const d = omega * (s / diag[k] - h[k]);
+      h[k] += d;
+      if (d > worst) worst = d; else if (-d > worst) worst = -d;
+    }
+  }
+  return worst;
+}
+
+/** The fine level's residual, restricted (P^T) to the coarse level's right side; the coarse unknown starts at 0. */
+function restrict(F: Level, C: Level) {
+  const { start, cols, vals, diag } = F.sys, h = F.h;
+  const pp: number[] = new Array(8);
+  C.b.fill(0);
+  C.h.fill(0);
+  for (let k = 0; k < F.nx * F.ny; k++) {
+    if (!F.active[k]) continue;
+    let r = F.b[k] - diag[k] * h[k];
+    for (let e = start[k]; e < start[k + 1]; e++) r -= vals[e] * h[cols[e]];
+    const i = k % F.nx, j = (k - i) / F.nx;
+    const n = parents(i, j, C.nx, pp);
+    for (let x = 0; x < n; x += 2) C.b[pp[x]] += pp[x + 1] * r;
+  }
+}
+
+/** Adds the coarse level's correction (P e) to the fine level's active nodes. */
+function prolongAdd(C: Level, F: Level) {
+  const pp: number[] = new Array(8);
+  for (let k = 0; k < F.nx * F.ny; k++) {
+    if (!F.active[k]) continue;
+    const i = k % F.nx, j = (k - i) / F.nx;
+    const n = parents(i, j, C.nx, pp);
+    let v = 0;
+    for (let x = 0; x < n; x += 2) v += pp[x + 1] * C.h[pp[x]];
+    F.h[k] += v;
+  }
+}
+
+const PRE = 2, POST = 2;
+/** Solves the coarsest level exactly (dense elimination over its active nodes; a vanishing pivot, a direction
+ *  nothing holds, keeps its start). */
+function direct(L: Level) {
+  const idx = L.free, n = idx.length;
+  if (!n) return;
+  const pos = new Map<number, number>();
+  idx.forEach((k, m) => pos.set(k, m));
+  const M = new Float64Array(n * n), r = new Float64Array(n);
+  for (let m = 0; m < n; m++) {
+    const k = idx[m];
+    M[m * n + m] = L.sys.diag[k];
+    let s = L.b[k];
+    for (let e = L.sys.start[k]; e < L.sys.start[k + 1]; e++) {
+      const q = pos.get(L.sys.cols[e]);
+      if (q !== undefined) M[m * n + q] = L.sys.vals[e]; else s -= L.sys.vals[e] * L.h[L.sys.cols[e]];
+    }
+    r[m] = s;
+  }
+  // symmetric positive (semi)definite: elimination without pivoting
+  const scale = Math.max(...Array.from(L.sys.diag));
+  const skip = new Uint8Array(n);
+  for (let p = 0; p < n; p++) {
+    const d = M[p * n + p];
+    if (!(d > 1e-10 * scale)) { skip[p] = 1; continue; }
+    for (let q = p + 1; q < n; q++) {
+      const f = M[q * n + p] / d;
+      if (!f) continue;
+      for (let c = p; c < n; c++) M[q * n + c] -= f * M[p * n + c];
+      r[q] -= f * r[p];
+    }
+  }
+  const x = new Float64Array(n);
+  for (let p = n - 1; p >= 0; p--) {
+    if (skip[p]) { x[p] = 0; continue; }
+    let s = r[p];
+    for (let c = p + 1; c < n; c++) s -= M[p * n + c] * x[c];
+    x[p] = s / M[p * n + p];
+  }
+  for (let m = 0; m < n; m++) L.h[idx[m]] = x[m];
+}
+
+/** One V-cycle (symmetric: forward sweeps down, backward sweeps up). */
+function vcycle(levels: Level[], l: number) {
+  const L = levels[l];
+  if (l === levels.length - 1) { direct(L); return; }
+  smooth(L, PRE, false);
+  restrict(L, levels[l + 1]);
+  vcycle(levels, l + 1);
+  prolongAdd(levels[l + 1], L);
+  smooth(L, POST, true);
+}
+
+/** Conjugate gradients until the largest change in a step is under TOL metres (at most MAX_STEPS steps). */
+const TOL = 1e-5, MAX_STEPS = 300;
+
+/** Conjugate gradients for A x = rhs on the finest level's active nodes (x starts as F.h, whose fixed nodes hold
+ *  their heights), preconditioned by one V-cycle; returns the steps. */
+function pcg(levels: Level[], rhs: Float64Array): number {
+  const F = levels[0], N = F.h.length, { start, cols, vals, diag } = F.sys, act = F.free;
+  const x = Float64Array.from(F.h);
+  const mul = (v: Float64Array, out: Float64Array) => {   // out = A v over the active rows
+    for (let m = 0; m < act.length; m++) {
+      const k = act[m];
+      let s = diag[k] * v[k];
+      for (let e = start[k]; e < start[k + 1]; e++) s += vals[e] * v[cols[e]];
+      out[k] = s;
+    }
+  };
+  const r = new Float64Array(N), z = new Float64Array(N), p = new Float64Array(N), q = new Float64Array(N);
+  mul(x, r);
+  for (let m = 0; m < act.length; m++) r[act[m]] = rhs[act[m]] - r[act[m]];
+  const precond = () => {
+    F.b.set(r); F.h.fill(0);
+    vcycle(levels, 0);
+    for (let m = 0; m < act.length; m++) z[act[m]] = F.h[act[m]];
+  };
+  const dot = (a: Float64Array, b: Float64Array) => { let s = 0; for (let m = 0; m < act.length; m++) s += a[act[m]] * b[act[m]]; return s; };
+  precond();
+  p.set(z);
+  let rz = dot(r, z), steps = 0;
+  while (steps < MAX_STEPS && rz > 0) {
+    mul(p, q);   // p is 0 on the fixed nodes
+    const pq = dot(p, q);
+    if (!(pq > 0)) break;
+    const alpha = rz / pq;
+    let worst = 0;
+    for (let m = 0; m < act.length; m++) {
+      const k = act[m], d = alpha * p[k];
+      x[k] += d; r[k] -= alpha * q[k];
+      if (Math.abs(d) > worst) worst = Math.abs(d);
+    }
+    steps++;
+    if (worst < TOL) break;
+    precond();
+    const rz2 = dot(r, z);
+    const beta = rz2 / rz;
+    rz = rz2;
+    for (let m = 0; m < act.length; m++) { const k = act[m]; p[k] = z[k] + beta * p[k]; }
+  }
+  F.h.set(x);
+  return steps;
+}
+
+function solve(plot: Site['plot'], t: Terrain): Grid {
+  const [x0, y0, x1, y1] = plot;
+  const step = t.step;
+  const nx = Math.max(3, Math.ceil((x1 - x0) / step - 1e-9) + 1);
+  const ny = Math.max(3, Math.ceil((y1 - y0) / step - 1e-9) + 1);
+  const g: Grid = { x0, y0, step, nx, ny, h: new Float64Array(nx * ny) };
+  const c = controls(g, plot, t);
+  // the plot's corners give a base (bilinear between them: a plane for a plain slope); the spline carries the
+  // rest, the controls' heights over that base, and is 0 at the corners
+  const [cx0, cy0, cx1, cy1] = plot;
+  const base = (x: number, y: number) => {
+    if (!t.corners) return 0;
+    const u = Math.min(Math.max((x - cx0) / (cx1 - cx0), 0), 1), v = Math.min(Math.max((y - cy0) / (cy1 - cy0), 0), 1);
+    const [sw, se, ne, nw] = t.corners;
+    return (sw * (1 - u) + se * u) * (1 - v) + (nw * (1 - u) + ne * u) * v;
+  };
+  for (let n = 0; n < c.springs.length; n += 4) c.springs[n + 2] -= base(c.springs[n], c.springs[n + 1]);
+  for (let k = 0; k < c.val.length; k++) if (c.fixed[k]) c.val[k] -= base(x0 + (k % nx) * step, y0 + Math.floor(k / nx) * step);
+  const { A, b } = energy(g, t.tension, c.springs);
+  const levels = hierarchy(nx, ny, A, c.fixed);
+  const F = levels[0];
+  // start: every free node at the springs' mean height, the pads' nodes at theirs
+  let mean = 0;
+  for (let n = 2; n < c.springs.length; n += 4) mean += c.springs[n] / (c.springs.length / 4);
+  F.h.fill(mean);
+  for (let k = 0; k < F.h.length; k++) if (c.fixed[k]) F.h[k] = c.val[k];
+  terrainStats.steps = pcg(levels, b);
+  for (let k = 0; k < F.h.length; k++) F.h[k] += base(x0 + (k % nx) * step, y0 + Math.floor(k / nx) * step);
+  terrainStats.levels = levels.length;
+  terrainStats.nodes = nx * ny;
+  g.h = F.h;
+  return g;
+}

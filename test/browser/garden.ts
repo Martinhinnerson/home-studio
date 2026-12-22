@@ -39,12 +39,12 @@ try {
     };
 
     // a glass fence, then a gate on it
-    await draw('fences', 'fence', [[0.1, 0.05], [0.5, 0.05], [0.5, 0.2]].map(([x, y]) => [x, y] as [number, number]));
+    await draw('fences', 'fence', [[0.1, 0.15], [0.5, 0.15], [0.5, 0.2]].map(([x, y]) => [x, y] as [number, number]));
     await p.selectOption('#site-style', 'glass');           // applies to the next one; set before drawing it
     await count(1);
     assert.equal((await features())[0].type, 'fence');
     await p.check('#site-gate');
-    await tap(px(0.3), py(0.05));
+    await tap(px(0.3), py(0.15));
     await p.waitForFunction(() => (window as any).studio.ed.raw.site.features[0].gates?.length === 1);
 
     // a glass fence drawn with the style chosen first

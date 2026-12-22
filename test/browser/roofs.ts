@@ -72,6 +72,8 @@ try {
   await page.waitForFunction(() => (window as any).studio.ed.raw.site.roofs[0].pitch === 30);
   await ready();
   // the eave marker dragged out: a wider overhang
+  await page.click('#zoom-out');   // the floating tool bar covers the bottom edge of the view
+  await page.waitForTimeout(300);
   const eave = await at([3, -0.525, 0.05]);
   await page.mouse.move(eave[0], eave[1]);
   await page.mouse.down();

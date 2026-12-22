@@ -211,6 +211,37 @@ site:
 
 The ramp and its walls are cut out of the ground plate. The site plan draws it with an arrow down the slope and its gradient.
 
+### Terrain
+
+`site.terrain` shapes the ground over the plot (docs/terrain-plan.md). Without it the ground is flat at `grade`, as before. Heights are metres **above `site.grade`**, so changing `grade` moves the garden and its terrain together.
+
+```yaml
+site:
+  grade: -0.3
+  plot: [-12, -10, 18, 14]
+  terrain:
+    corners: [-1.2, -1.6, 0.8, 1.2]   # the plot's SW, SE, NE, NW corners: a plain slope
+    points:
+      - {name: Knoll, at: [14, 10], h: 1.4}
+    lines:
+      - {name: Bank top, points: [[-12, 8], [-2, 8.5], [8, 7.5], [18, 8]], h: 0.6}
+      - {name: Patio pad, points: [[0, -5], [6, -5], [6, -1], [0, -1]], closed: true, flat: true, h: 0}
+    step: 0.5
+    tension: 0.35
+```
+
+| Key | Meaning |
+|---|---|
+| `corners` | Spot heights at the plot's SW, SE, NE and NW corners. A sloping lot is just `corners`. |
+| `points` | Spot heights `{name, id, at, h}`; `at` lies inside the plot. |
+| `lines` | Contour lines `{name, id, points, h, closed, flat}`: every point on the line is at `h`. Two or more points inside the plot; a `closed` line three or more, not crossing itself. A closed line with `flat: true` is a **pad**: all the ground inside it is level at `h` (a patio, a house platform). |
+| `step` | The grid's spacing, 0.1 to 5 m (0.5). Use 1 for large plots. |
+| `tension` | 0 is the smoothest surface (it may bulge past the controls), 1 the tightest (never past the highest or lowest control, but creased at them); 0.35. |
+
+The surface is smooth and passes through every control (a spline in tension on the grid, src/geom/terrain.ts). Ids are `id`, else `site:terrain:<name>`; unnamed controls are `Point 1`, `Line 2`, `Pad 3` by position. Errors: a control outside the plot, an unknown key, a short line, a crossing closed line, `flat` without `closed`, a step that makes too fine a grid. Lines at different heights that cross or touch give a warning: the ground steps there.
+
+**Commands.** `terrain.set {corners, step, tension}` (null removes a key), `terrain.point.add {at, h, name, id, as}`, `terrain.point.set {point, ...}`, `terrain.point.delete {point}`, `terrain.line.add {points, h, closed, flat, name, id, as}`, `terrain.line.set {line, ...}` and `terrain.line.delete {line}`, one undo step each, in `home-studio edit` and the editor. A control is named by its uid, its name, `site.terrain.points[i]` / `site.terrain.lines[i]` or an alias.
+
 `home-studio preview house.yaml --view plan --floor site --out site.png` draws the site plan: the plot, the house's walls and rooms, the features (gates with their swing, fence posts, steps), the outdoor things and their names (`--layers ids` for uids; `--focus` a feature or thing to crop to it).
 
 ## Floors

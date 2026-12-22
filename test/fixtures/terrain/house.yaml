@@ -1,0 +1,25 @@
+# A small house on a sloping plot (#151, #152): the plot falls 2.4 m from north to south and a little to the
+# east, a contour line crosses it north of the house, and a flat pad holds a patio south of it.
+house: Slope cottage
+site:
+  grade: -0.3
+  plot: [-12, -10, 18, 14]
+  terrain:
+    corners: [-1.2, -1.6, 0.8, 1.2]
+    points:
+      - {name: Knoll, at: [14, 10], h: 1.4}
+    lines:
+      - {name: Bank top, points: [[-12, 8], [-2, 8.5], [8, 7.5], [18, 8]], h: 0.6}
+      - {name: Patio pad, points: [[0, -5], [6, -5], [6, -1], [0, -1]], closed: true, flat: true, h: 0}
+    step: 0.5
+    tension: 0.35
+floors:
+  - id: main
+    z: 0
+    walls:
+      - {from: [0, 0], to: [8, 0]}
+      - {from: [8, 0], to: [8, 6]}
+      - {from: [8, 6], to: [0, 6]}
+      - {from: [0, 6], to: [0, 0]}
+    rooms:
+      - {key: living, name: Living room, rects: [[0, 0, 8, 6]], floor: wood_floor}

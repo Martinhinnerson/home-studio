@@ -18,6 +18,7 @@ import * as materialOps from '../core/ops/material.ts';
 import * as buildingOps from '../core/ops/building.ts';
 import * as canopyOps from '../core/ops/canopy.ts';
 import * as rampOps from '../core/ops/ramp.ts';
+import * as terrainOps from '../core/ops/terrain.ts';
 import { setElevation } from './elevation.ts';
 import { itemPlace, moveItem, turnItem } from './edits.ts';
 
@@ -77,6 +78,7 @@ export type EditCommand = Base & (
   | { op: 'building.add' | 'building.set' | 'building.delete'; building?: string | null; [field: string]: unknown }
   | { op: 'canopy.add' | 'canopy.set'; roof?: string; [field: string]: unknown }
   | { op: 'ramp.add' | 'ramp.set' | 'ramp.delete'; ramp?: string; [field: string]: unknown }
+  | { op: 'terrain.set' | 'terrain.point.add' | 'terrain.point.set' | 'terrain.point.delete' | 'terrain.line.add' | 'terrain.line.set' | 'terrain.line.delete'; [field: string]: unknown }
 );
 
 export class CommandError extends Error {
@@ -132,6 +134,7 @@ export const COMMANDS: { op: string; fields: string[]; summary: string; example:
   ...buildingOps.BUILDING_COMMANDS,
   ...canopyOps.CANOPY_COMMANDS,
   ...rampOps.RAMP_COMMANDS,
+  ...terrainOps.TERRAIN_COMMANDS,
 ];
 
 export function commandHelp(): string {
@@ -152,6 +155,7 @@ type Target =
   | balconyOps.BalconyTarget
   | gardenOps.GardenTarget
   | buildingOps.BuildingTarget
+  | terrainOps.TerrainTarget
   | rampOps.RampTarget;
 
 class ItemError extends Error { constructor(readonly target: string, message: string, readonly field?: string) { super(message); } }
@@ -519,6 +523,11 @@ class Run {
       }
       case 'canopy.add': case 'canopy.set': {
         const r = canopyOps.canopyCommand(doc, c as canopyOps.CanopyCommand, this.aliases as any, (v, f, signed) => this.len(v, f, signed));
+        push(c.op, r.change);
+        return r.target && this.bind(c, r.target);
+      }
+      case 'terrain.set': case 'terrain.point.add': case 'terrain.point.set': case 'terrain.point.delete': case 'terrain.line.add': case 'terrain.line.set': case 'terrain.line.delete': {
+        const r = terrainOps.terrainCommand(doc, c as terrainOps.TerrainCommand, this.aliases as any, (v, f, signed) => this.len(v, f, signed));
         push(c.op, r.change);
         return r.target && this.bind(c, r.target);
       }

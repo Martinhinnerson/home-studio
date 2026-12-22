@@ -66,6 +66,7 @@ try {
     await page.goto(server.url + '?example=workshop&view=plan&tool=select');
     await page.waitForFunction(() => (window as any).studio?.ed.ready);
     await page.evaluate(() => { (window as any).studio.ed.gridStep = 0.05; });
+    await page.click('#zoom-out'); await page.waitForTimeout(300);   // the taller view (#142) fits closer; keep the east side on screen
     await h.frame();
     const source: string = await page.evaluate(() => (window as any).studio.ed.doc.toString());
     const newWall = async () => (await h.raw('floors.0.walls')).at(-1);

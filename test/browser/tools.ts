@@ -233,10 +233,10 @@ try {
     assert.equal((await h.raw('floors.1.walls')).length, 4);
     // the joins preview: from the corner (6, 4) on to the east
     await h.click(6, 4);
-    await h.hover(8, 4);
+    await h.hover(7.5, 4);
     const joins = await h.ov('walls');
     assert.match(joins.tags['wall-join-tag'] ?? '', /joins walls\[1\], walls\[2\]/, JSON.stringify(joins));
-    assert.match(joins.tags['wall-len'] ?? '', /2\.00 m/);
+    assert.match(joins.tags['wall-len'] ?? '', /1\.50 m/);
     await h.shot('wall-joins');
     await page.keyboard.press('Escape');
     assert.equal(await h.undo(), u0 + 4);

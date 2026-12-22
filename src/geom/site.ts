@@ -8,6 +8,7 @@ import type { FloorBuild, SceneNode } from './scene.ts';
 import type { Floor, House, Rect, Roof } from '../core/spec.ts';
 import { DORMER_WALL, dormerFrame } from './dormer.ts';
 import { buildFeatures, groundCuts } from './site-features.ts';
+import { buildingHoles, terrainGround, terrainOf } from './terrain-mesh.ts';
 import { areaMinus, type P } from './site-shape.ts';
 import { mainFloors } from '../core/outbuild.ts';
 import { rampCuts } from './outbuild.ts';
@@ -174,7 +175,10 @@ export function buildGround(house: House, base: FloorBuild, below: Floor[], mats
   const mesh = new Mesh();
   const m = mats.get(site.ground || 'ground');
   const ponds = [...groundCuts(house), ...rampCuts(house)];
-  if (ponds.length) groundWithCuts(mesh, site.plot, holes, ponds, g, m);
+  const grid = terrainOf(site);
+  // sloped ground (#152): every building's lowest floor is cut out, the façade runs down to the ground
+  if (grid) terrainGround(mesh, grid, site.plot, [...buildingHoles(house), ...ponds], -base.z, m);
+  else if (ponds.length) groundWithCuts(mesh, site.plot, holes, ponds, g, m);
   else for (const q of without(site.plot, holes)) mesh.box(q[0], q[1], q[2], q[3], g - 0.2, g, m);
   return { name: 'Ground', mesh, loc: [0, 0, base.z], extras: { role: 'ground' } };
 }

@@ -1,0 +1,172 @@
+// The sloped ground (#152, docs/terrain-plan.md section 3, "Building the mesh"): with site.terrain the
+// ground plate is a grid mesh over the plot from the solved terrain (src/geom/terrain.ts), one vertex per
+// grid node and two triangles per cell, smooth normals from the grid's central differences. Cells that
+// touch a hole (a building's lowest floor, a pond, a ramp) are clipped round it with areaMinus. The plot's
+// edge gets a skirt down to a flat bottom below the lowest ground. Without terrain none of this runs:
+// site.ts keeps its flat plate.
+
+import type { Material } from './materials.ts';
+import type { Mesh, V3 } from './mesh.ts';
+import type { House, Rect, Site } from '../core/spec.ts';
+import { areaMinus, boundsOf, type P } from './site-shape.ts';
+import { solveTerrain, type TerrainGrid } from './terrain.ts';
+import { houseHoles } from './site-features.ts';
+import { baseSlabRects } from './base-slab.ts';
+import { buildings, mainFloors } from '../core/outbuild.ts';
+
+export type { TerrainGrid };
+
+/** The solved terrain of a site, or null when it is flat (solveTerrain caches its grids: never write to h). */
+export function terrainOf(site: Site): TerrainGrid | null {
+  return site.terrain ? solveTerrain(site) : null;
+}
+
+/** The ground's height at (x, y) on the grid: bilinear in its cell, clamped at the grid's edge. The mesh
+ *  is lifted with this, so clipped cells meet their neighbours without cracks. */
+export function gridAt(g: TerrainGrid, x: number, y: number): number {
+  const fx = Math.min(Math.max((x - g.x0) / g.step, 0), g.nx - 1);
+  const fy = Math.min(Math.max((y - g.y0) / g.step, 0), g.ny - 1);
+  const i = Math.min(Math.floor(fx), g.nx - 2), j = Math.min(Math.floor(fy), g.ny - 2);
+  const u = fx - i, v = fy - j, h = g.h, n = g.nx;
+  return (h[j * n + i] * (1 - u) + h[j * n + i + 1] * u) * (1 - v) + (h[(j + 1) * n + i] * (1 - u) + h[(j + 1) * n + i + 1] * u) * v;
+}
+
+/** The lowest ground along the segment a-b (absolute): the exact minimum of the bilinear surface. The segment
+ *  is split where it crosses the grid's lines; in each cell the ground along it is a quadratic in t, so its ends
+ *  and the parabola's vertex (when inside) are all that need checking. */
+export function lowestAlong(g: TerrainGrid, a: P, b: P): number {
+  const dx = b[0] - a[0], dy = b[1] - a[1];
+  const ts = [0, 1];
+  const cross = (p0: number, d: number, o: number) => {        // t where the segment crosses grid lines o + k*step
+    if (Math.abs(d) < 1e-12) return;
+    const [u0, u1] = [(p0 - o) / g.step, (p0 + d - o) / g.step].sort((p, q) => p - q);
+    for (let k = Math.ceil(u0); k <= Math.floor(u1); k++) { const t = (o + k * g.step - p0) / d; if (t > 0 && t < 1) ts.push(t); }
+  };
+  cross(a[0], dx, g.x0); cross(a[1], dy, g.y0);
+  ts.sort((p, q) => p - q);
+  const f = (t: number) => gridAt(g, a[0] + dx * t, a[1] + dy * t);
+  let lo = Infinity;
+  for (let k = 0; k < ts.length; k++) {
+    lo = Math.min(lo, f(ts[k]));
+    if (k + 1 >= ts.length || ts[k + 1] - ts[k] < 1e-12) continue;
+    const [t0, t1] = [ts[k], ts[k + 1]], tm = (t0 + t1) / 2;   // the quadratic through its ends and middle
+    const [f0, f1, fm] = [f(t0), f(t1), f(tm)];
+    const c2 = 2 * (f0 + f1 - 2 * fm);                     // f = f0 + c1*s + c2*s^2, s = (t - t0)/(t1 - t0)
+    if (c2 > 1e-15) {
+      const c1 = 4 * fm - 3 * f0 - f1, s = -c1 / (2 * c2);
+      if (s > 0 && s < 1) lo = Math.min(lo, f(t0 + s * (t1 - t0)));
+    }
+  }
+  return lo;
+}
+
+/** The lowest ground round a rectangle's edge (absolute). */
+export function lowestRound(g: TerrainGrid, q: Rect): number {
+  const [x0, y0, x1, y1] = q;
+  return Math.min(lowestAlong(g, [x0, y0], [x1, y0]), lowestAlong(g, [x1, y0], [x1, y1]),
+    lowestAlong(g, [x1, y1], [x0, y1]), lowestAlong(g, [x0, y1], [x0, y0]));
+}
+
+/** Where a base floor's plinth ends, relative to the floor (`Z` its level): the lowest ground along the
+ *  wall's outer face [a, b], or round `box` for a wall that does not know where it is (an angled wall's
+ *  local copy). null without terrain (flat at grade). */
+export function plinthGround(house: House, Z: number, face: [P, P] | null, box: Rect | undefined): number | null {
+  const g = terrainOf(house.site);
+  if (!g) return null;
+  if (face) return lowestAlong(g, face[0], face[1]) - Z;
+  return (box ? lowestRound(g, box) : Math.min(...g.h)) - Z;
+}
+
+/** What every building cuts out of the sloped ground: its lowest floor's footprint (the house's floors up to its
+ *  base floor, a detached building's lowest floor): outer walls, rooms, and the walled space no room covers. */
+export function buildingHoles(house: House): P[][] {
+  const zs = mainFloors(house.floors).map((f) => f.z);
+  const above = zs.filter((z) => z >= -1e-6);
+  const baseZ = Math.min(...(above.length ? above : zs));
+  const out = houseHoles(house);
+  const rect = (q: number[]): P[] => [[q[0], q[1]], [q[2], q[1]], [q[2], q[3]], [q[0], q[3]]];
+  for (const f of house.floors) {
+    if (f.building ? f !== buildings(house.floors).get(f.building)![0] : f.z > baseZ + 1e-6) continue;
+    for (const q of baseSlabRects({ walls: f.walls, rooms: f.rooms, wells: [] })) out.push(rect(q));
+  }
+  return out;
+}
+
+/** The node normals: from the grid's central differences (one-sided at its edge). */
+function normals(g: TerrainGrid): Float32Array {
+  const { nx, ny, step, h } = g, out = new Float32Array(nx * ny * 3);
+  for (let j = 0; j < ny; j++) for (let i = 0; i < nx; i++) {
+    const il = Math.max(0, i - 1), ir = Math.min(nx - 1, i + 1), jd = Math.max(0, j - 1), ju = Math.min(ny - 1, j + 1);
+    const dx = (h[j * nx + ir] - h[j * nx + il]) / ((ir - il) * step);
+    const dy = (h[ju * nx + i] - h[jd * nx + i]) / ((ju - jd) * step);
+    const l = Math.hypot(dx, dy, 1), k = (j * nx + i) * 3;
+    out[k] = -dx / l; out[k + 1] = -dy / l; out[k + 2] = 1 / l;
+  }
+  return out;
+}
+
+/** The terrain's ground into `mesh`: the plot's cells minus the holes, lifted onto the grid (`dz` added to
+ *  every height: the node's level below the ground's own), its edge skirted down to a flat bottom `depth`
+ *  below the lowest ground, the bottom with the same holes. */
+export function terrainGround(mesh: Mesh, g: TerrainGrid, plot: Rect, holes: P[][], dz: number, m: Material, depth = 0.2): void {
+  const { nx, ny, step, x0: gx, y0: gy, h } = g;
+  const N = normals(g);
+  const [px0, py0, px1, py1] = plot;
+  const cuts = holes.filter((q) => q.length >= 3).map((q) => ({ q, b: boundsOf([q])! }));
+  const node = (i: number, j: number): V3 => [gx + i * step, gy + j * step, h[j * nx + i] + dz];
+  const nrm = (i: number, j: number): V3 => { const k = (j * nx + i) * 3; return [N[k], N[k + 1], N[k + 2]]; };
+  const e = 1e-9;
+  for (let j = 0; j + 1 < ny; j++) for (let i = 0; i + 1 < nx; i++) {
+    const cx0 = Math.max(gx + i * step, px0), cx1 = Math.min(gx + (i + 1) * step, px1);
+    const cy0 = Math.max(gy + j * step, py0), cy1 = Math.min(gy + (j + 1) * step, py1);
+    if (cx1 - cx0 < 1e-6 || cy1 - cy0 < 1e-6) continue;
+    const near = cuts.filter(({ b }) => b[0] < cx1 - e && b[2] > cx0 + e && b[1] < cy1 - e && b[3] > cy0 + e).map((c) => c.q);
+    const whole = cx0 === gx + i * step && cx1 === gx + (i + 1) * step && cy0 === gy + j * step && cy1 === gy + (j + 1) * step;
+    if (!near.length && whole) {
+      const [a, b, c, d] = [node(i, j), node(i + 1, j), node(i + 1, j + 1), node(i, j + 1)];
+      const [na, nb, nc, nd] = [nrm(i, j), nrm(i + 1, j), nrm(i + 1, j + 1), nrm(i, j + 1)];
+      mesh.tri(a, b, c, m, [na, nb, nc]);
+      mesh.tri(a, c, d, m, [na, nc, nd]);
+      continue;
+    }
+    // a clipped cell: its pieces (convex, counter-clockwise), each vertex lifted bilinearly in the cell
+    const lift = (p: P): [V3, V3] => {
+      const u = Math.min(1, Math.max(0, (p[0] - gx) / step - i)), v = Math.min(1, Math.max(0, (p[1] - gy) / step - j));
+      const w = [(1 - u) * (1 - v), u * (1 - v), u * v, (1 - u) * v];
+      const ks = [[i, j], [i + 1, j], [i + 1, j + 1], [i, j + 1]];
+      let z = 0; const n: V3 = [0, 0, 0];
+      ks.forEach(([a, b], k) => { z += w[k] * h[b * nx + a]; const q = nrm(a, b); n[0] += w[k] * q[0]; n[1] += w[k] * q[1]; n[2] += w[k] * q[2]; });
+      const l = Math.hypot(n[0], n[1], n[2]) || 1;
+      return [[p[0], p[1], z + dz], [n[0] / l, n[1] / l, n[2] / l]];
+    };
+    const cell: P[] = [[cx0, cy0], [cx1, cy0], [cx1, cy1], [cx0, cy1]];
+    for (const piece of near.length ? areaMinus([cell], near) : [cell]) {
+      const vs = piece.map(lift);
+      for (let k = 1; k + 1 < vs.length; k++) mesh.tri(vs[0][0], vs[k][0], vs[k + 1][0], m, [vs[0][1], vs[k][1], vs[k + 1][1]]);
+    }
+  }
+  // the skirt round the plot, down to the bottom
+  let lo = Infinity;
+  for (let k = 0; k < h.length; k++) lo = Math.min(lo, h[k]);
+  const zb = lo + dz - depth;
+  const cutsX = (a: number, b: number, o: number) => {         // the grid lines between a and b, from origin o
+    const out = [a];
+    for (let k = Math.ceil((a - o) / step + 1e-9); o + k * step < b - 1e-9; k++) out.push(o + k * step);
+    out.push(b);
+    return out;
+  };
+  const xs = cutsX(px0, px1, gx), ys = cutsX(py0, py1, gy);
+  const top = (x: number, y: number) => gridAt(g, x, y) + dz;
+  for (let k = 0; k + 1 < xs.length; k++) {
+    const [a, b] = [xs[k], xs[k + 1]];
+    mesh.face([[a, py0, zb], [b, py0, zb], [b, py0, top(b, py0)], [a, py0, top(a, py0)]], m);   // south
+    mesh.face([[b, py1, zb], [a, py1, zb], [a, py1, top(a, py1)], [b, py1, top(b, py1)]], m);   // north
+  }
+  for (let k = 0; k + 1 < ys.length; k++) {
+    const [a, b] = [ys[k], ys[k + 1]];
+    mesh.face([[px1, a, zb], [px1, b, zb], [px1, b, top(px1, b)], [px1, a, top(px1, a)]], m);   // east
+    mesh.face([[px0, b, zb], [px0, a, zb], [px0, a, top(px0, a)], [px0, b, top(px0, b)]], m);   // west
+  }
+  const rect: P[] = [[px0, py0], [px1, py0], [px1, py1], [px0, py1]];
+  for (const q of areaMinus([rect], holes)) mesh.face(q.map(([x, y]) => [x, y, zb] as V3).reverse(), m);
+}

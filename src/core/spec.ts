@@ -326,6 +326,37 @@ export interface Ramp {
   [key: string]: unknown;
 }
 
+/** A spot height on the terrain (#151): the ground passes through it. `h` is above site.grade. */
+export interface TerrainPoint {
+  uid: string;             // its `id`, else site:terrain:<slug of name>, else site:terrain:point-<i>
+  src: string;             // "site.terrain.points[0]"
+  name: string;
+  at: P2;
+  h: number;               // above site.grade
+}
+
+/** A contour line (#151): every point on it is at `h` above site.grade. A closed line with `flat` is a pad:
+ *  all the ground inside it is at `h`. */
+export interface TerrainLine {
+  uid: string;             // its `id`, else site:terrain:<slug of name>, else site:terrain:line-<i>
+  src: string;             // "site.terrain.lines[0]"
+  name: string;
+  points: P2[];
+  h: number;               // above site.grade
+  closed: boolean;
+  flat: boolean;           // closed lines only: the inside is held at h
+}
+
+/** The ground's shape over the plot (#151, docs/terrain-plan.md): a smooth surface (a spline in tension on a
+ *  grid) through the controls. Heights are above site.grade. No terrain: flat ground at grade. */
+export interface Terrain {
+  corners: [number, number, number, number] | null;   // spot heights at the plot's SW, SE, NE, NW corners
+  points: TerrainPoint[];
+  lines: TerrainLine[];
+  step: number;            // grid spacing in metres (0.5)
+  tension: number;         // 0 smoothest (may overshoot) .. 1 tight (no overshoot); 0.35
+}
+
 export interface Site {
   grade: number;           // the garden's level relative to z = 0
   plot: Rect;
@@ -335,6 +366,7 @@ export interface Site {
   outdoor: Item[];
   features?: SiteFeature[];   // paths, roads, fences, hedges, lawns, paving ... (site.features)
   ramps?: Ramp[];          // driveway ramps with retaining walls (site.ramps, #122)
+  terrain?: Terrain;       // sloped ground (site.terrain, #151); absent: flat at grade
   latitude?: number;
   longitude?: number;
   center?: P2;
