@@ -19,18 +19,20 @@ const fake = track(startFakeHa(FAKE_TOKEN, { live: true }));
 saveConfig({ url: fake.url, token: FAKE_TOKEN });
 const examples = new Map(VIEWER_HOUSES.map(h => [h, join(import.meta.dir, '../fixtures/viewer', h)]));
 const studio = serveEditor(() => examples, 0, true, undefined, false);
-const tail = 'ha-house3d/custom_components/house3d/frontend';
+// the integration's checkout: ha-home-studio, or ha-house3d before the folder is renamed (the integration is home_studio in both)
+const tails = ['ha-home-studio', 'ha-house3d'].map(repo => repo + '/custom_components/home_studio/frontend');
 // the isolated checkpoint copy lives in a temp folder, so also try the usual place next to the real checkout
-const frontend = [process.env.HOUSE3D_FRONTEND, join(import.meta.dir, '../../..', tail), join(homedir(), 'Projects', tail)]
+const frontend = [process.env.HOME_STUDIO_FRONTEND, process.env.HOUSE3D_FRONTEND,
+  ...tails.flatMap(tail => [join(import.meta.dir, '../../..', tail), join(homedir(), 'Projects', tail)])]
   .find(d => d && existsSync(join(d, 'vendor/house-viewer.js')));
-if (!frontend) { console.log('parity: skipped, ha-house3d checkout not found (set HOUSE3D_FRONTEND)'); process.exit(0); }
+if (!frontend) { console.log('parity: skipped, ha-home-studio checkout not found (set HOME_STUDIO_FRONTEND)'); process.exit(0); }
 const viewer = (await Bun.file(builtViewer()).text()).replace(/"three(\/examples\/jsm\/[^"]+)?"/g,
   (_, sub) => '"./' + (sub ? basename(sub) : 'three.module.min.js') + '"');
 const vendor = await Bun.file(join(frontend, 'vendor/house-viewer.js')).text();
 console.log('Sibling viewer matches Studio:', vendor.endsWith(viewer));
 const cardServer = track(Bun.serve({ hostname: '127.0.0.1', port: 0, async fetch(req) {
   const path = new URL(req.url).pathname;
-  if (path === '/') return new Response('<style>body{margin:0}</style><script type=module src="/house-3d-card.js"></script>', {headers:{'content-type':'text/html'}});
+  if (path === '/') return new Response('<style>body{margin:0}</style><script type=module src="/home-studio-card.js"></script>', {headers:{'content-type':'text/html'}});
   if (path === '/vendor/house-viewer.js') return new Response(viewer, { headers:{'content-type':'text/javascript'} });
   const h = VIEWER_HOUSES.find(h => path === '/' + h + '/house.glb' || path === '/' + h + '/twin.json');
   if (h) {
@@ -72,8 +74,10 @@ try {
     await b.setViewportSize({width:Math.round(width),height:Math.round(height)});
     await b.goto(cardServer.url.toString());
     await b.evaluate(async h => {
-      await customElements.whenDefined('house-3d-card');
-      const w = window as any, card = w.card = document.createElement('house-3d-card') as any;
+      await customElements.whenDefined('home-studio-card');
+      // the old element name stays registered for dashboards not switched yet
+      if (!customElements.get('house-3d-card')) throw new Error('house-3d-card alias missing');
+      const w = window as any, card = w.card = document.createElement('home-studio-card') as any;
       card.setConfig({model:'/'+h+'/house.glb', twin:'/'+h+'/twin.json', quality:'low', height:'100vh', view_only:true});
       document.body.append(card);
       w.calls = [];

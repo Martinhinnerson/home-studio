@@ -4,7 +4,7 @@ Task #77, part of the [shared rendering plan](plan.md#shared-rendering-and-live-
 
 ## 1. What the card depends on today
 
-The card is `custom_components/house3d/frontend/house-3d-card.js` (about 6,700 lines, one `HTMLElement` class). Line numbers are approximate.
+The card is `custom_components/house3d/frontend/house-3d-card.js` (since #204 `custom_components/home_studio/frontend/home-studio-card.js`; about 6,700 lines, one `HTMLElement` class). Line numbers are approximate.
 
 **What the host gives it**
 
@@ -18,7 +18,7 @@ The card is `custom_components/house3d/frontend/house-3d-card.js` (about 6,700 l
 | `hass.user` | card 6520; info.js 137; edits.js | view-only, register writes (admin), edit author |
 | `hass.language` / `hass.locale` | i18n.js `languageFromHass` | UI words through `tr()` |
 | `hass.hassUrl` | card 3156 | Media cover pictures |
-| `hass.callWS` / `hass.connection.subscribeMessage` | info.js 133-159 | Register: `house3d/get`, `house3d/set`, `house3d/subscribe` (fallback `house_register/*`), or HTTP `config.api` |
+| `hass.callWS` / `hass.connection.subscribeMessage` | info.js 133-159 | Register: `house3d/get`, `house3d/set`, `house3d/subscribe` (since #204 `home_studio/*` first; fallback `house_register/*`), or HTTP `config.api` |
 | `hass.callWS` (read) | replay.js, energy.js, dash.js, dash-tabs.js | `history/history_during_period`, `recorder/statistics_during_period`, `energy/get_prefs`, `todo/item/list` |
 | `fetch(twin)`, `GLTFLoader(model)` | card 1520 | The model pair. No build check today |
 | Globals | | `HOUSE3D_HOUSE`, `HOUSE3D_VERSION`, `HOUSE3D_DEVICE`, `HOUSE3D_REGISTER`; localStorage `house3d-quality`, `-graphics`, `-view:*`, `-smart` |
@@ -139,7 +139,7 @@ A floor with build-up layers (a floor's, a room's or a zone's `buildup`, docs/fo
 
 **The card's adapters.** States: `HassStates` over `hass.states` (an event per new `hass`, `changed` by object identity; `live`, `disconnected` on the connection's events, `simulated` when `hass.simulated` is set, as preview.html does). Actions: `light.toggle` and `switch.toggle` through the card's `_callService` (view-only → `denied`). Register: over the info panel's `house3d/*` register once it loads. Requests: `hass-more-info` and `location-changed`. `place` from `hass.config`; the composed hass also carries `callWS`, `user` and `config` from the real one (`_hassBase`), for the panels. The card never disposes its viewer (as before: a card taken off the page only stops drawing).
 
-**Build and vendoring.** `bun run build:viewer` → `out/viewer/house-viewer.js` (one ES module, `three` and `three/*` external). `bun tools/viewer/vendor.ts <ha-house3d>/custom_components/house3d/frontend/vendor` rewrites the imports to `./three.module.min.js` and `./GLTFLoader.js`-style add-ons, writes `house-viewer.js` and the README section (commit, version, apiVersion, sha256).
+**Build and vendoring.** `bun run build:viewer` → `out/viewer/house-viewer.js` (one ES module, `three` and `three/*` external). `bun tools/viewer/vendor.ts <ha-house3d>/custom_components/home_studio/frontend/vendor` rewrites the imports to `./three.module.min.js` and `./GLTFLoader.js`-style add-ons, writes `house-viewer.js` and the README section (commit, version, apiVersion, sha256).
 
 **Checks.** `bun test/browser/viewer.ts` mounts the built module on both fixtures with the fakes (events, camera, actions, requests, strict pair) and mounts and disposes 20 times (renderer.info geometries and textures back to 0, the context lost, subscriptions 1 → 0). Before/after screenshots of the card's preview (day, night, rain, lamps, doors, occupancy on both examples, fixed camera, seeded random and a frozen clock) matched; see docs/handoffs/extract.md.
 

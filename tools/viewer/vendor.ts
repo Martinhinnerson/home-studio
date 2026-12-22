@@ -1,5 +1,6 @@
 // Copy the built viewer into ha-house3d as it vendors three (docs/viewer-contract.md section 4):
-//   bun run build:viewer && bun tools/viewer/vendor.ts ../ha-house3d/custom_components/house3d/frontend/vendor
+//   bun run build:viewer && bun tools/viewer/vendor.ts ../ha-house3d/custom_components/home_studio/frontend/vendor
+// (../ha-home-studio/... once that checkout is renamed)
 // Bare `three` imports become ./three.module.min.js, `three/examples/jsm/.../X.js` become ./X.js (the
 // add-ons that folder already holds). The README there records the commit, version, apiVersion and sha256.
 import { createHash } from 'node:crypto';
@@ -9,7 +10,7 @@ import { basename, join, resolve } from 'node:path';
 const root = resolve(import.meta.dir, '../..');
 const dest = process.argv[2];
 if (!dest || !existsSync(join(dest, 'three.module.min.js'))) {
-  console.error('usage: bun tools/viewer/vendor.ts <ha-house3d frontend/vendor dir> (it must hold three.module.min.js)');
+  console.error('usage: bun tools/viewer/vendor.ts <ha-home-studio custom_components/home_studio/frontend/vendor dir> (it must hold three.module.min.js)');
   process.exit(2);
 }
 const built = join(root, 'out/viewer/house-viewer.js');
@@ -38,7 +39,7 @@ const section = `## house-viewer.js
 
 The 3D scene (HouseViewer v1) from home-studio's \`src/viewer/\` (MIT), built with \`bun run build:viewer\` and copied
 here by \`bun tools/viewer/vendor.ts\`. Its \`three\` imports are rewritten to the files in this folder. Update it
-deliberately, never at run time; house-3d-card.js checks \`apiVersion\` on import.
+deliberately, never at run time; home-studio-card.js checks \`apiVersion\` on import.
 
 | | |
 |---|---|
