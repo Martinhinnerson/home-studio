@@ -10,6 +10,7 @@ import { LIBRARY } from '../geom/materials.ts';
 import { PALETTE_FILE, PALETTES_CHANGED, houseQuery, importPaletteFiles } from './palette-import.ts';
 
 const SHOWN = 60;
+const FILTER_KEY = 'home-studio.palette-filter';
 const CODE = /[^a-z0-9]+/g;
 
 export interface PalettePickerOptions {
@@ -17,14 +18,28 @@ export interface PalettePickerOptions {
   onPick: (materialId: string, colour: PaletteColour, vendor: string) => void;
   /** Where the palettes come from. Default: GET /api/palettes. */
   load?: () => Promise<Palette[]>;
+  /** Vendors that come from the open house's own palettes folder (marked "house" on their chip). Default: from /api/palettes. */
+  own?: () => string[];
 }
+
+interface Filter { vendors: string[]; collections: string[] }
+const readFilter = (): Filter => {
+  try {
+    const f = JSON.parse(localStorage.getItem(FILTER_KEY) ?? '{}');
+    const strs = (v: unknown) => Array.isArray(v) ? v.filter((x): x is string => typeof x === 'string') : [];
+    return { vendors: strs(f.vendors), collections: strs(f.collections) };
+  } catch { return { vendors: [], collections: [] }; }
+};
+const saveFilter = (f: Filter) => { try { localStorage.setItem(FILTER_KEY, JSON.stringify(f)); } catch { /* private mode: not remembered */ } };
 
 export interface PalettePicker { el: HTMLElement; refresh(): void }
 
+let lastOwn: string[] = [];
 async function fetchPalettes(house = ''): Promise<Palette[]> {
   const r = await fetch('/api/palettes' + (house ? `?${house}` : ''));
   if (!r.ok) throw new Error(`palettes: HTTP ${r.status}`);
   const body = await r.json();
+  lastOwn = Array.isArray(body?.own) ? body.own : [];
   return Array.isArray(body?.palettes) ? body.palettes : [];
 }
 
@@ -67,6 +82,10 @@ export function palettePicker(ed: Editor, opts: PalettePickerOptions): PalettePi
     <div class="pp-import"><button type="button" class="pp-import-btn">Import file…</button>
       <input type="file" class="pp-file" accept=".csv,.tsv,.json,.ase,.gpl" multiple hidden>
       <a class="pp-template" href="/api/palettes/template.csv" download="palette-template.csv">CSV template</a></div>
+    <div class="pp-filter" hidden>
+      <div class="pp-chips pp-vendors" role="group" aria-label="Palettes"></div>
+      <div class="pp-chips pp-collections" role="group" aria-label="Collections" hidden></div>
+    </div>
     <input type="search" class="pp-search" placeholder="Search name, code or NCS" aria-label="Search paint colours" autocomplete="off" spellcheck="false">
     <div class="pp-grid" role="list"></div>
     <p class="pp-note"></p>
@@ -89,6 +108,29 @@ export function palettePicker(ed: Editor, opts: PalettePickerOptions): PalettePi
   const driftBox = el.querySelector<HTMLElement>('.pp-drift')!;
   let palettes: Palette[] | null = null;
   let failed = false;
+  const filter = readFilter();
+  let limit = SHOWN;
+  const filterBox = el.querySelector<HTMLElement>('.pp-filter')!;
+  const vendorChips = el.querySelector<HTMLElement>('.pp-vendors')!;
+  const collChips = el.querySelector<HTMLElement>('.pp-collections')!;
+  const ownVendors = () => new Set(opts.own ? opts.own() : lastOwn);
+  const chip = (text: string, on: boolean, onclick: () => void, data: string) => {
+    const b = document.createElement('button');
+    b.type = 'button';
+    b.className = 'pp-chip' + (on ? ' on' : '');
+    b.setAttribute('aria-pressed', String(on));
+    b.dataset.chip = data;
+    b.textContent = text;
+    b.onclick = onclick;
+    return b;
+  };
+  const toggle = (list: string[], v: string) => { const i = list.indexOf(v); if (i >= 0) list.splice(i, 1); else list.push(v); };
+  /** Palettes the chips select (none selected = all), narrowed to the chosen collections. Copies a palette only when it is narrowed. */
+  const scoped = (all: Palette[]): Palette[] => {
+    const pick = filter.vendors.length ? all.filter(p => filter.vendors.includes(p.vendor)) : all;
+    if (!filter.collections.length) return pick;
+    return pick.map(p => ({ ...p, colours: p.colours.filter(c => c.collection !== undefined && filter.collections.includes(c.collection)) }));
+  };
 
   const swatch = (hex: string, title: string, code: string, lrv: number | undefined, onclick: () => void, id?: string) => {
     const b = document.createElement('button');
@@ -152,16 +194,48 @@ export function palettePicker(ed: Editor, opts: PalettePickerOptions): PalettePi
       return;
     }
     diff.hidden = false;
+    renderChips();
     const q = search.value.trim();
+    const from = scoped(palettes);
     const all = q
-      ? searchPalettes(palettes, q).map(m => ({ vendor: m.vendor, colour: m.colour }))
-      : palettes.flatMap(p => p.colours.map(colour => ({ vendor: p.vendor, colour })));
-    const shown = all.slice(0, SHOWN);
-    grid.replaceChildren(...shown.map(({ vendor, colour }) => swatch(colour.hex, label(colour), `${vendor} ${colour.code}`, colour.lrv, () => pick(vendor, colour))));
-    note.textContent = !all.length ? `No colour matches “${q}”.` : all.length > shown.length ? `Showing ${shown.length} of ${all.length}: type to narrow.` : `${all.length} colour${all.length === 1 ? '' : 's'}.`;
+      ? searchPalettes(from, q).map(m => ({ vendor: m.vendor, colour: m.colour }))
+      : from.flatMap(p => p.colours.map(colour => ({ vendor: p.vendor, colour })));
+    const shown = all.slice(0, limit);
+    const frag = document.createDocumentFragment();
+    for (const { vendor, colour } of shown) frag.append(swatch(colour.hex, label(colour), `${vendor} ${colour.code}`, colour.lrv, () => pick(vendor, colour)));
+    grid.replaceChildren(frag);
+    const more = all.length - shown.length;
+    if (more > 0) {
+      const b = document.createElement('button');
+      b.type = 'button';
+      b.className = 'pp-more';
+      b.textContent = `${more} more…`;
+      b.onclick = () => { limit += SHOWN * 4; render(); };
+      grid.append(b);
+    }
+    const nothing = filter.vendors.length || filter.collections.length ? ' in the chosen palettes' : '';
+    note.textContent = !all.length ? (q ? `No colour matches “${q}”${nothing}.` : `No colours${nothing}.`) : more > 0 ? `Showing ${shown.length} of ${all.length}${q ? '' : ': search or pick a palette to narrow'}.` : `${all.length} colour${all.length === 1 ? '' : 's'}.`;
   };
 
-  search.oninput = render;
+  /** "All" plus a chip per palette (count, "house" for the open house's own) and per collection of the chosen palettes. */
+  const renderChips = () => {
+    const ps = palettes ?? [];
+    const present = new Set(ps.map(p => p.vendor));
+    filter.vendors = filter.vendors.filter(v => present.has(v));       // a palette that is gone is not remembered
+    const own = ownVendors();
+    const reset = () => { limit = SHOWN; saveFilter(filter); render(); };
+    filterBox.hidden = ps.filter(p => p.colours.length).length < 2 && !filter.vendors.length;
+    vendorChips.replaceChildren(
+      chip('All', !filter.vendors.length, () => { filter.vendors = []; filter.collections = []; reset(); }, 'all'),
+      ...ps.map(p => chip(`${p.label ?? p.vendor} · ${p.colours.length}${own.has(p.vendor) ? ' · house' : ''}`, filter.vendors.includes(p.vendor), () => { toggle(filter.vendors, p.vendor); reset(); }, p.vendor)));
+    const chosen = filter.vendors.length ? ps.filter(p => filter.vendors.includes(p.vendor)) : ps;
+    const colls = [...new Set(chosen.flatMap(p => p.colours.map(c => c.collection).filter((c): c is string => !!c)))].sort();
+    filter.collections = filter.collections.filter(c => colls.includes(c));
+    collChips.hidden = !colls.length;
+    collChips.replaceChildren(...colls.map(c => chip(c, filter.collections.includes(c), () => { toggle(filter.collections, c); reset(); }, c)));
+  };
+
+  search.oninput = () => { limit = SHOWN; render(); };
   search.onkeydown = ev => ev.stopPropagation();       // typing must not trigger the editor's key shortcuts
   const refresh = () => {
     renderHouse();

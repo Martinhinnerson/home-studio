@@ -45,6 +45,7 @@ export const SUITES: Suite[] = [
   { name: 'house-panel', script: 'house-panel', secs: 5, paths: ['src/app/panel-house.ts', 'src/app/panel.ts', 'src/core/ops/settings.ts', 'test/browser/house-panel.ts'] },
   { name: 'palette-picker', script: 'palette-picker', secs: 6, paths: ['src/app/palette-picker.ts', 'src/app/tool-paint.ts', 'src/app/palettes-api.ts', 'src/core/palette.ts', 'test/browser/palette-picker.ts'] },
   { name: 'palette-import', script: 'palette-import', secs: 6, paths: ['src/app/palette-import.ts', 'src/app/palettes-api.ts', 'src/app/palette-picker.ts', 'src/app/server.ts', 'src/cli/palette.ts', 'test/browser/palette-import.ts'] },
+  { name: 'palette-filter', script: 'palette-filter', secs: 8, paths: ['src/app/palette-picker.ts', 'src/app/palettes-api.ts', 'test/browser/palette-filter.ts'] },
   { name: 'palette-materials', script: 'palette-materials', secs: 6, paths: ['src/app/materials-library.ts', 'src/app/palette-picker.ts', 'src/app/panel.ts', 'test/browser/palette-materials.ts'] },
   { name: 'house-materials', script: 'house-materials', secs: 5, paths: ['src/app/materials-library.ts', 'src/core/ops/material.ts', 'src/app/commands.ts', 'test/browser/house-materials.ts'] },
   { name: 'badmat', script: 'badmat', secs: 5, paths: ['src/core/ops/material.ts', 'src/geom/materials.ts', 'src/app/editor.ts', 'src/app/panel.ts', 'src/app/build-worker.ts', 'src/app/model.ts', 'test/fixtures/badmat/**', 'test/browser/badmat.ts'] },

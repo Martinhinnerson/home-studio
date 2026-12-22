@@ -613,3 +613,11 @@ dialog.changes { width: min(520px, 94vw); max-height: 75vh; padding: 14px; }
 .palette-picker .pp-drift-row { font-size: 12px; margin: 6px 0 0; }
 .palette-picker .pp-drift-row button { margin-left: 4px; }
 .palette-picker .pp-note code { word-break: break-all; }
+
+/* #277: palette/vendor chips in the picker; one row that scrolls sideways, never wider than the panel */
+.palette-picker .pp-filter { margin-bottom: 6px; min-width: 0; }
+.palette-picker .pp-chips { display: flex; flex-wrap: nowrap; gap: 4px; overflow-x: auto; scrollbar-width: thin; padding-bottom: 3px; margin-bottom: 3px; }
+.palette-picker .pp-chips[hidden] { display: none; }
+.palette-picker .pp-chip { flex: none; white-space: nowrap; padding: 3px 9px; border-radius: 12px; font-size: 12px; background: var(--btn); }
+.palette-picker .pp-chip.on { background: var(--btn-on); color: #fff; border-color: var(--btn-on); }
+.palette-picker .pp-more { grid-column: 1 / -1; }
