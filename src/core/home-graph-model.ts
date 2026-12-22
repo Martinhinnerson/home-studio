@@ -20,7 +20,8 @@ const centre = (it: Item): P2 | null =>
   : Array.isArray((it as any).points) && (it as any).points[0] ? [(it as any).points[0][0], (it as any).points[0][1]] : null;
 
 /** The model of a house: buildings (the house and each detached building), floors, rooms, openings and things.
- *  Ids are the durable ones: an item's uid, a room's `<floor>/<key>`, an opening's `<floor>.walls[i].openings[j]`. */
+ *  Ids are the durable ones: an item's uid, a room's `<floor>/<key>`, an opening's `<floor>.<its id>` (D5), else
+ *  `<floor>.<wall id>.openings[j]`, else its position `<floor>.walls[i].openings[j]` (its src either way). */
 export function modelFromHouse(house: House, raw: any, revision: string): GraphModel {
   const nodes: ModelNode[] = [];
   const buildings = new Set<string>();
@@ -59,7 +60,10 @@ export function modelFromHouse(house: House, raw: any, revision: string): GraphM
     (rf.walls ?? []).forEach((w: any, wi: number) => (Array.isArray(w?.openings) ? w.openings : []).forEach((o: any, j: number) => {
       const type = String(o?.type ?? 'window');
       const ent = [o?.entity, o?.sensor, o?.door?.entity].find(isEntityId);
-      const id = `${rf.id}.walls[${wi}].openings[${j}]`;
+      // durable first (D5): `<floor>.<opening id>`, else `<floor>.<wall id>.openings[j]`, else the position
+      const src = `${rf.id}.walls[${wi}].openings[${j}]`;
+      const own = typeof o?.id === 'string' && o.id ? o.id : null, wid = w && !Array.isArray(w) && typeof w.id === 'string' && w.id ? w.id : null;
+      const id = own ? `${rf.id}.${own}` : wid ? `${rf.id}.${wid}.openings[${j}]` : src;
       let parent: string | undefined;
       if (Array.isArray(w.from) && Array.isArray(w.to)) {
         const [x0, y0] = w.from as number[], [x1, y1] = w.to as number[], len = Math.hypot(x1 - x0, y1 - y0) || 1;
@@ -69,7 +73,7 @@ export function modelFromHouse(house: House, raw: any, revision: string): GraphM
         // an interior opening belongs to the rooms on both sides; the first is the parent
         parent = rr.find(r => probes.some(p => r.geom?.contains(p)))?.id;
       }
-      nodes.push({ id, kind: 'opening', type, name: o?.door?.name ?? o?.name ?? id, parent: parent ?? 'floor:' + rf.id, entities: ent ? [{ entity: ent }] : [], src: id });
+      nodes.push({ id, kind: 'opening', type, name: o?.door?.name ?? o?.name ?? src, parent: parent ?? 'floor:' + rf.id, entities: ent ? [{ entity: ent }] : [], src });
     }));
   }
   return { revision, nodes: nodes.filter(n => n.id).sort((a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0)) };

@@ -2,12 +2,16 @@
 // revision of those exact bytes. Array positions and derived uids can be reused.
 import type { HouseDocument, Path } from './document.ts';
 import { HouseError, LISTS, uidKey, uids } from './normalize.ts';
+import { findStable, resolvePositional, StableRefError } from './stable-ids.ts';
 
+// A wall, opening or room with a durable `id:` (D5, src/core/stable-ids.ts) carries it: the id wins
+// over the position and needs no revision. A positional ref may carry `fp`, its target's fingerprint,
+// so a later revision resolves it to the same target or reports it gone or ambiguous.
 export type EditorRef =
   | { kind: 'item'; id: string; revision?: string }
-  | { kind: 'room'; floor: string; key: string }
-  | { kind: 'wall'; floor: string; index: number; revision: string }
-  | { kind: 'opening'; floor: string; wall: number; index: number; revision: string };
+  | { kind: 'room'; floor: string; key: string; id?: string }
+  | { kind: 'wall'; floor: string; index: number; revision: string; id?: string; fp?: string }
+  | { kind: 'opening'; floor: string; wall: number; index: number; revision: string; id?: string; fp?: string };
 
 export interface EditorTarget { ref: EditorRef; path: Path }
 
@@ -29,14 +33,15 @@ export function editorTargets(doc: Pick<HouseDocument, 'raw'>, revision: string)
     const floor = String(f.id);
     const prefix = ['floors', i];
     for (const list of LISTS) items(f, floor, list, prefix);
+    const own = (v: any) => (v && typeof v === 'object' && !Array.isArray(v) && typeof v.id === 'string' && v.id ? { id: v.id as string } : {});
     for (const [j, room] of (f.rooms ?? []).entries()) {
-      out.push({ ref: { kind: 'room', floor, key: String(room.key) }, path: [...prefix, 'rooms', j] });
+      out.push({ ref: { kind: 'room', floor, key: String(room.key), ...own(room) }, path: [...prefix, 'rooms', j] });
     }
     for (const [wall, w] of (f.walls ?? []).entries()) {
       const path = [...prefix, 'walls', wall];
-      out.push({ ref: { kind: 'wall', floor, index: wall, revision }, path });
-      for (const index of (w.openings ?? []).keys()) {
-        out.push({ ref: { kind: 'opening', floor, wall, index, revision }, path: [...path, 'openings', index] });
+      out.push({ ref: { kind: 'wall', floor, index: wall, revision, ...own(w) }, path });
+      for (const [index, o] of (Array.isArray(w) ? [] : w.openings ?? []).entries()) {
+        out.push({ ref: { kind: 'opening', floor, wall, index, revision, ...own(o) }, path: [...path, 'openings', index] });
       }
     }
   }
@@ -45,6 +50,16 @@ export function editorTargets(doc: Pick<HouseDocument, 'raw'>, revision: string)
 }
 
 export function resolveRef(doc: Pick<HouseDocument, 'raw'>, ref: EditorRef, revision: string): Path {
+  if (ref.kind !== 'item' && ref.id) {             // durable: the id, wherever it is now (D5)
+    let hit;
+    try { hit = findStable(doc.raw(), ref.id, ref.kind); } catch (e) { throw new HouseError(`ambiguous reference target: ${(e as Error).message}`); }
+    if (!hit) throw new HouseError(`missing reference target: no ${ref.kind} has id '${ref.id}'`);
+    return hit.path;
+  }
+  if ((ref.kind === 'wall' || ref.kind === 'opening') && ref.fp && ref.revision !== revision) {
+    try { return resolvePositional(doc.raw(), ref.kind === 'wall' ? { kind: 'wall', floor: ref.floor, index: ref.index, fp: ref.fp } : { kind: 'opening', floor: ref.floor, wall: ref.wall, index: ref.index, fp: ref.fp }); }
+    catch (e) { throw new HouseError(`${e instanceof StableRefError && e.code === 'ambiguous' ? 'ambiguous' : 'missing'} reference target: ${(e as Error).message}`); }
+  }
   if ('revision' in ref && ref.revision !== revision) throw new HouseError('stale reference');
   const matches = editorTargets(doc, revision).filter(({ ref: candidate }) => {
     switch (ref.kind) {

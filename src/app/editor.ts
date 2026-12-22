@@ -7,6 +7,7 @@ import { Group } from 'three';
 import { deviceSymbols } from './plan-devices.ts';
 import type { House } from '../core/spec.ts';
 import { HouseDocument, type Path } from './document.ts';
+import { findStable, srcOf, type StableKind } from '../core/stable-ids.ts';
 import { unknownMaterials, unknownMaterialText } from '../core/ops/material.ts';
 import { floorId, floorWalls, openingAt, wallLine } from './edits.ts';
 import { DraftQueue, save as writeSource, type Source } from './files.ts';
@@ -36,24 +37,27 @@ export interface Selection {
 interface SelectionAnchor {
   floor: unknown;
   explicit: boolean;
+  durable: string | null;   // a wall's, opening's or room's own id (D5): followed wherever it moves
   lists: { index: number; values: string[] }[];
 }
 
 function anchor(doc: HouseDocument, s: Selection): SelectionAnchor {
   const floor = s.path[0] === 'floors' ? doc.get(['floors', s.path[1], 'id']) : null;
   const explicit = !!s.uid && doc.get([...s.path, 'id']) === s.uid;
+  const own = s.kind === 'wall' || s.kind === 'opening' || s.kind === 'room' ? doc.get([...s.path, 'id']) : null;
+  const durable = typeof own === 'string' && own ? own : null;
   const lists: SelectionAnchor['lists'] = [];
-  if (!explicit) s.path.forEach((index, i) => {
+  if (!explicit && !durable) s.path.forEach((index, i) => {
     if (typeof index !== 'number' || (i === 1 && s.path[0] === 'floors')) return;
     const path = s.path.slice(0, i);
     const list = doc.get(path);
     if (Array.isArray(list)) lists.push({ index, values: list.map(v => JSON.stringify(v)) });
   });
-  return { floor, explicit, lists };
+  return { floor, explicit, durable, lists };
 }
 
 function samePosition(before: SelectionAnchor, after: SelectionAnchor): boolean {
-  if (before.floor !== after.floor || before.explicit !== after.explicit || before.lists.length !== after.lists.length) return false;
+  if (before.floor !== after.floor || before.explicit !== after.explicit || before.durable !== after.durable || before.lists.length !== after.lists.length) return false;
   return before.lists.every(({ index, values }, i) => {
     const next = after.lists[i];
     if (index !== next.index || values.length !== next.values.length) return false;
@@ -319,6 +323,15 @@ export class Editor {
     const previous = this.selectionAnchor;
     try {
       if (!previous) return this.select(null);
+      if (previous.durable) {
+        // its own id, wherever it is now; gone or on two entries (ambiguous): no selection, never a neighbour
+        const hit = findStable(this.doc.raw(), previous.durable, s.kind as StableKind);
+        if (!hit) return this.select(null);
+        s.path = hit.path;
+        const pos = srcOf(this.doc.raw())(hit);
+        if (s.kind === 'opening') { s.wall = pos.replace(/\.openings\[\d+\]$/, ''); s.index = hit.j; s.label = s.label.replace(/ in [^ ]+$/, ` in ${s.wall}`); }
+        else s.src = pos;
+      }
       if (s.uid) {
         const hit = this.doc.findItem(s.uid);
         if (!hit || hit.path.slice(0, -1).join('/') !== s.path.slice(0, -1).join('/')) return this.select(null);

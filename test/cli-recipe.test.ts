@@ -5,6 +5,7 @@ import { createHash } from 'node:crypto';
 import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { stripIdText } from './stable-id-strip.ts';
 
 const main = join(import.meta.dir, '../src/cli/main.ts');
 const dir = mkdtempSync(join(tmpdir(), 'studio-recipe-'));
@@ -54,7 +55,7 @@ test('empty file -> walls -> openings -> rooms, builds and inspects', () => {
   ]);
   expect(rooms.changes.map((c: any) => [c.id, c.area])).toEqual([['living_room', 24], ['kitchen', 24]]);
 
-  const text = readFileSync(file, 'utf8');
+  const text = stripIdText(readFileSync(file, 'utf8'));   // durable ids: test/stable-ids.test.ts
   expect(text).toContain('- {key: living_room, name: Living room, rects: [[0, 0, 4, 6]], floor: wood_floor}');
 
   const out = join(dir, 'out');
@@ -62,10 +63,11 @@ test('empty file -> walls -> openings -> rooms, builds and inspects', () => {
   expect(build.status).toBe(0);
   expect(existsSync(join(out, 'house.glb'))).toBe(true);
 
-  const ins = JSON.parse(cli(['inspect', file, '--kind', 'opening', '--fields', 'id,type,offset,width']).out);
+  // openings made by edits have durable ids (D5); src is their position
+  const ins = JSON.parse(cli(['inspect', file, '--kind', 'opening', '--fields', 'id,src,type,offset,width']).out);
   expect(ins.result).toEqual(expect.arrayContaining([
-    expect.objectContaining({ id: 'ground.walls[0].openings[0]', type: 'door', offset: 1.55, width: 0.9 }),
-    expect.objectContaining({ id: 'ground.walls[4].openings[0]', type: 'door' }),
+    expect.objectContaining({ id: expect.stringMatching(/^o-[0-9a-z]{6}$/), src: 'ground.walls[0].openings[0]', type: 'door', offset: 1.55, width: 0.9 }),
+    expect.objectContaining({ src: 'ground.walls[4].openings[0]', type: 'door' }),
   ]));
   const roomsBack = JSON.parse(cli(['inspect', file, '--kind', 'room', '--fields', 'id,name']).out);
   expect(JSON.stringify(roomsBack)).toContain('"Kitchen"');

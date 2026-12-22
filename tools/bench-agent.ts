@@ -93,8 +93,10 @@ function at(doc: any, floor: string, list: string, pred: (e: any) => boolean) {
 /** a leaf path is inside a target when it equals the target or continues it at a `.` or `[` boundary */
 const inside = (p: string, targets: string[]) => targets.some((t) => p === t || new RegExp(`^${esc(t)}[.\\[]`).test(p));
 
+const STAMP = /^floors\[\d+\]\.(walls\[\d+\](\.openings\[\d+\])?|rooms\[\d+\])\.id$/;
 function finish(s: Session, before: any, allowed: string[] | 'all', started: number): Result & { scenario: string } {
-  const paths = allowed === 'all' ? [] : diffPaths(before, s.raw()).filter((p) => !inside(p, allowed));
+  const stamped = new Set(diffPaths(before, s.raw()).filter((p) => STAMP.test(p) && !leaves(before).has(p)));   // durable ids an edit adds (D5)
+  const paths = allowed === 'all' ? [] : diffPaths(before, s.raw()).filter((p) => !inside(p, allowed) && !stamped.has(p));
   const failed = s.checks.filter(([, ok]) => !ok).map(([n]) => n);
   const r = { scenario: '', correct: !failed.length, failed, unintended: paths.length, unintendedPaths: paths.slice(0, 10),
     calls: s.calls, ops: s.ops, bytes: s.bytes, previews: s.previews, ms: Math.round(performance.now() - started) };

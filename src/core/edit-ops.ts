@@ -16,7 +16,8 @@ import { selfCrossing } from '../geom/opening-shapes.ts';
 import { findEnclosure } from '../geom/enclosure.ts';
 import { blockWalls, inBlock } from '../geom/block.ts';
 import { RoomGeometryError, roomOutline } from '../geom/room-geometry.ts';
-import { referenceImpact, type RefImpact } from './references.ts';
+import { generatedDoorName, referenceImpact, type RefImpact } from './references.ts';
+import { ensureStableId, findStable, newStableId, type StableHit, type StableKind } from './stable-ids.ts';
 import { roomAt } from '../ha/match.ts';
 import modelIndex from '../../library/models/index.json';
 
@@ -47,6 +48,11 @@ export const wallSrc = (raw: any, t: WallT) => `${fid(raw, t.fi)}.walls[${t.wi}]
 export const openingSrc = (raw: any, t: OpeningT) => `${wallSrc(raw, t)}.openings[${t.j}]`;
 const wallPath = (t: WallT): Path => ['floors', t.fi, 'walls', t.wi];
 
+/** The wall, opening or room whose durable id is `s` (D5); null when none. Two with it: an OpError. */
+function stableHit(raw: any, s: string, kind: StableKind, field: string): StableHit | null {
+  try { return findStable(raw, s, kind); } catch (e) { throw new OpError((e as Error).message, field); }
+}
+
 /** A wall by its stable `id` (#128): a wall mapping with `id: name`. Null when `s` is no wall's id. */
 export function wallById(raw: any, s: string): WallT | null {
   if (!/^[A-Za-z][\w-]{0,40}$/.test(s)) return null;
@@ -74,8 +80,10 @@ export function parseWallRef(raw: any, s: string, field = 'wall'): WallT {
   return { fi, wi };
 }
 export function parseOpeningRef(raw: any, s: string, field = 'opening'): OpeningT {
+  const own = stableHit(raw, s, 'opening', field);   // an opening's own durable id (D5)
+  if (own) return { fi: own.fi, wi: own.wi!, j: own.j! };
   const m = /^([^.\s]+\.walls\[\d+\]|[A-Za-z][\w-]{0,40})\.openings\[(\d+)\]$/.exec(s);
-  if (!m) throw new OpError(`expected an opening like "main.walls[0].openings[1]" (or "<wall id>.openings[1]"), not '${s}'`, field);
+  if (!m) throw new OpError(`expected an opening like "main.walls[0].openings[1]" (or "<wall id>.openings[1]", or the opening's id), not '${s}'`, field);
   const w = parseWallRef(raw, m[1], field), j = Number(m[2]);
   const ops = rawOpenings(raw, w);
   if (ops[j] === undefined) throw new OpError(`there is no opening ${s}`, field);
@@ -84,6 +92,12 @@ export function parseOpeningRef(raw: any, s: string, field = 'opening'): Opening
 export function findRoom(raw: any, key: string, floor?: string): RoomT {
   const floors: any[] = raw?.floors ?? [];
   const hits: RoomT[] = [];
+  const own = stableHit(raw, key, 'room', 'room');   // a room's own durable id (D5); a key that is also another room's id is ambiguous
+  if (own && (floor === undefined || fid(raw, own.fi) === floor)) {
+    const byKey = floors.some((f, fi) => (floor === undefined || String(f?.id) === floor) && (f?.rooms ?? []).some((r: any, ri: number) => String(r?.key) === key && !(fi === own.fi && ri === own.ri)));
+    if (byKey) throw new OpError(`'${key}' is the id of ${fid(raw, own.fi)}.rooms[${own.ri}] and the key of another room: ambiguous; give the room's floor and key`, 'room');
+    return { fi: own.fi, ri: own.ri!, key: String(floors[own.fi].rooms[own.ri!].key) };
+  }
   floors.forEach((f, fi) => {
     if (floor !== undefined && String(f?.id) !== floor) return;
     (f?.rooms ?? []).forEach((r: any, ri: number) => { if (String(r?.key) === key) hits.push({ fi, ri, key }); });
@@ -391,6 +405,59 @@ function pinDoors(doc: HouseDocument, fi: number, impact: RefImpact[], remap: (w
 function refuse(refs: RefImpact[], what: string) {
   const b = refs.filter((r) => r.blocking);
   if (b.length) throw new OpError(`${what} would drop ${b.map((r) => `${r.ref} (${r.at})`).join(', ')}; pass drop_refs: true to drop them`, 'drop_refs');
+}
+
+/** Splits a wall `at` metres from its `from` (D5). The wall keeps its place, its id and every opening
+ *  before the cut; a new wall with the rest is appended to the floor's walls (no other wall moves) and
+ *  takes the openings after the cut. Ids are stamped first on the wall and all its openings, so every
+ *  durable reference keeps its target; a door with a generated name and an HA contact keeps its name.
+ *  An opening across the cut, or finish bands, are refused. */
+export function splitWall(doc: HouseDocument, t: WallT, at: number) {
+  let raw = doc.raw();
+  const path = wallPath(t);
+  const [a, b] = line(raw.floors[t.fi].walls[t.wi]);
+  const L = dist(a, b);
+  if (!(at > 0.05 && at < L - 0.05)) throw new OpError(`at must be between 0.05 and ${r3(L - 0.05)} m from the wall's from`, 'at');
+  const w0 = raw.floors[t.fi].walls[t.wi];
+  if (isObj(w0?.finish) && Object.values(w0.finish).some(Array.isArray)) throw new OpError(`${wallSrc(raw, t)} has finish bands; splitting it is not supported yet`, 'wall');
+  const ops0 = rawOpenings(raw, t);
+  const side = ops0.map((o, j) => {
+    const lo = +o.offset, hi = lo + widthOf(raw, o);
+    if (hi <= at + 1e-6) return 0;
+    if (lo >= at - 1e-6) return 1;
+    throw new OpError(`${openingSrc(raw, { ...t, j })} is across the cut at ${r3(at)} m: move it or cut elsewhere`, 'at');
+  });
+  const floor = fid(raw, t.fi);
+  const doors = ops0.map((o, j) => ({ name: generatedDoorName(o, floor, t.wi, j), entity: o?.door?.entity ?? o?.entity }));
+  const before = floorIssues(house(doc), raw, t.fi);
+  const id = ensureStableId(doc, 'wall', path, true);
+  ops0.forEach((_, j) => ensureStableId(doc, 'opening', [...path, 'openings', j], true));
+  raw = doc.raw();
+  const w = raw.floors[t.fi].walls[t.wi];
+  const p = rp([a[0] + (b[0] - a[0]) * at / L, a[1] + (b[1] - a[1]) * at / L]);
+  const ni = raw.floors[t.fi].walls.length;
+  const { id: _id, from: _f, to: _t, openings: _o, ...keys } = w;
+  const moved = (w.openings ?? []).filter((_: unknown, j: number) => side[j] === 1).map((o: any) => ({ ...o, offset: r3(+o.offset - at) }));
+  const second: Record<string, unknown> = { from: p, to: rp(b), ...keys, ...(moved.length ? { openings: moved } : {}) };
+  second.id = newStableId(raw, 'wall', doc.toString() + '|split|' + path.join('/'));
+  doc.insert(['floors', t.fi, 'walls'], ni, second);
+  for (let j = ops0.length - 1; j >= 0; j--) if (side[j] === 1) doc.remove([...path, 'openings', j]);
+  if (side.length && side.every((s) => s === 1)) doc.remove([...path, 'openings']);
+  doc.set([...path, 'to'], p);
+  // a door that moved to another place and has a generated name keeps it (its HA binding goes by name)
+  const pins: Pin[] = [];
+  const kept = side.map((s, j) => side.slice(0, j).filter((x) => x === s).length);
+  doors.forEach((d, j) => {
+    const nw = side[j] === 1 ? ni : t.wi, nj = kept[j];
+    if (!d.name || !d.entity || (nw === t.wi && nj === j)) return;
+    doc.set(['floors', t.fi, 'walls', nw, 'openings', nj, 'door', 'name'], d.name);
+    pins.push({ op: 'door.pin', id: `${floor}.walls[${nw}].openings[${nj}]`, name: d.name });
+  });
+  guard(doc, before, t.fi);
+  house(doc);
+  raw = doc.raw();
+  return { change: { id: wallSrc(raw, t), stable: id, at: p, new: wallSrc(raw, { fi: t.fi, wi: ni }), new_stable: String(second.id),
+    ...(moved.length ? { moved: moved.map((o: any) => String(o.id)) } : {}) }, pins, wi: ni };
 }
 
 export function deleteWall(doc: HouseDocument, t: WallT, dropRefs = false) {

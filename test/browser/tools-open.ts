@@ -2,6 +2,7 @@
 // wall, not the grid; a selected door slides along its wall with Select and Move (plan and 3D),
 // the Openings tool's ghost follows the face under the pointer, and the inspector's quick settings.
 // Run with `bun test/browser/tools-open.ts` (also run at the end of test:tools). Screenshots: temp folder.
+import { stripIds } from '../stable-id-strip.ts';
 import { strict as assert } from 'node:assert';
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
@@ -21,7 +22,7 @@ function helpers(page: Page) {
     const r = vp.el.getBoundingClientRect(), [u, v] = vp.toScreen([x, y, vp.floorZ() + z]);
     return { x: u + r.left, y: v + r.top };
   }, [x, y, z]);
-  const raw = (path: string) => page.evaluate((p) => p.split('.').reduce((o: any, k) => o?.[k], (window as any).studio.ed.raw), path);
+  const raw = async (path: string) => stripIds(await page.evaluate((p) => p.split('.').reduce((o: any, k) => o?.[k], (window as any).studio.ed.raw), path));   // generated D5 ids left out
   const undo = () => page.evaluate(() => (window as any).studio.ed.history.undoStack.length);
   const ov = (tool: string) => page.evaluate((t) => {
     const o = (window as any).studio.tools[t].ov;

@@ -27,7 +27,7 @@ test('delta lists changed refs, affected rooms and is much smaller than a full i
   expect(moved.status).toBe(0);
   const d = hs(['inspect', file, '--since', base]);
   expect(d.json.revision).toBe(moved.json.revision);
-  expect(d.json.result.counts).toEqual({ added: 0, changed: 1, removed: 0 });
+  expect(d.json.result.counts).toEqual({ added: 0, changed: 1, removed: 0, renamed: 0 });
   expect(d.json.result.changed[0]).toMatchObject({ id: 'cabinet', was: [2.5, 1.7, 3.5, 2.3] });
   expect(d.json.result.rooms.length).toBeGreaterThan(0);
   expect(d.json.result.warnings.new).toEqual([]);

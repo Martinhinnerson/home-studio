@@ -502,6 +502,7 @@ function room(r: any, i: number, flId: string): Room {
     const { buildup, ...rest } = rr;
     rr = buildup === null ? rest : { ...rest, buildup: buildupOf(buildup, `${flId}.rooms[${i}].buildup`, (m) => { throw new HouseError(m); }) };
   }
+  if (has(rr, 'id')) { const { id: _id, ...rest } = rr; rr = rest; }   // a durable reference (D5), never part of the build
   return {
     ...rr,
     key: String(rr.key),

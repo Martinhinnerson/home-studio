@@ -647,6 +647,11 @@
              "offset"
             ],
             "properties": {
+             "id": {
+              "type": "string",
+              "pattern": "^[A-Za-z][\\w-]{0,40}$",
+              "description": "a durable name for the opening (D5): edits give one; commands take it wherever they take an opening like ground.walls[3].openings[0]. Unique in the house; never part of the build"
+             },
              "type": {
               "enum": [
                "window",
@@ -786,6 +791,11 @@
        "properties": {
         "key": {
          "type": "string"
+        },
+        "id": {
+         "type": "string",
+         "pattern": "^[A-Za-z][\\w-]{0,40}$",
+         "description": "a durable name for the room (D5): edits give one; commands take it wherever they take the room's key. Unique in the house; never part of the build"
         },
         "name": {
          "type": "string"

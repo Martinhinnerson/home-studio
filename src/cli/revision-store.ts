@@ -8,7 +8,7 @@ import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 
 export type RowSig = { h: string; b?: number[] | null; f: string };   // content hash, bounds, floor
-export type Snapshot = { revision: string; file: string; rows: Record<string, RowSig>; rooms: Record<string, number[] | null>; warnings: string[]; health?: string[] };   // health: issue ids of the last `health` run (D6)
+export type Snapshot = { v?: number; revision: string; file: string; rows: Record<string, RowSig>; rooms: Record<string, number[] | null>; warnings: string[]; health?: string[] };   // health: issue ids of the last `health` run (D6)
 type Entry = { revision: string; file: string; key: string };
 type Index = { entries: Entry[]; expired: string[] };
 

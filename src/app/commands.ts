@@ -6,6 +6,7 @@ import { HouseDocument, normalize, validate, problemText } from '../core/index.t
 import { parseLength } from '../core/units.ts';
 import type { P2 } from '../core/spec.ts';
 import * as ops from '../core/edit-ops.ts';
+import * as stableIds from '../core/stable-ids.ts';
 import * as stairOps from '../core/ops/stair.ts';
 import * as roofOps from '../core/ops/roof.ts';
 import * as roofWinOps from '../core/ops/roofwin.ts';
@@ -48,6 +49,7 @@ export type EditCommand = Base & (
   | { op: 'wall.move'; wall: Ref; by: Pt; detach?: boolean }
   | { op: 'wall.set'; wall: Ref; [field: string]: unknown }
   | { op: 'wall.delete'; wall: Ref; drop_refs?: boolean }
+  | { op: 'wall.split'; wall: Ref; at?: Len; point?: Pt }
   | { op: 'wall.paint'; wall: Ref; side: string; material: string; at?: Len }
   | { op: 'opening.add'; wall: Ref; kind: 'door' | 'window' | 'open'; width?: Len; centre?: Len; from_start?: Len; from_end?: Len; sill?: Len; head?: Len; frame?: boolean; door?: Record<string, unknown>; shape?: 'rect' | 'round' | 'hex' | 'arch' | 'polygon'; rise?: Len; points?: unknown[] }
   | { op: 'opening.move'; opening: Ref; centre?: Len; from_start?: Len; from_end?: Len; by?: Len }
@@ -114,6 +116,7 @@ export const COMMANDS: { op: string; fields: string[]; summary: string; example:
   { op: 'wall.move', fields: ['wall', 'by', 'detach'], summary: 'translate a wall; joined walls and T-stems stretch, its openings go along', example: '{"op":"wall.move","wall":"ground.walls[1]","by":[0.5,0]}' },
   { op: 'wall.set', fields: ['wall', ...ops.WALL_FIELDS], summary: 'set thickness, outer, material, facade, plinth, top, out, extend, finish {side: material, a list of bands [{material, z: [from, to], offset, width}] or null}; null removes', example: '{"op":"wall.set","wall":"ground.walls[0]","thickness":0.3,"finish":{"n":"wall_tiles"}}' },
   { op: 'wall.paint', fields: ['wall', 'side', 'material', 'at'], summary: 'paint a wall face; with `at` (metres from the wall\'s `from`) only the segment holding it, bounded by wall junctions and opening edges, as a full-height finish band; repainting replaces it, equal neighbours merge', example: '{"op":"wall.paint","wall":"ground.walls[3]","side":"s","material":"#c8d6e5","at":6}' },
+  { op: 'wall.split', fields: ['wall', 'at', 'point'], summary: 'split a wall at `at` (metres from its from) or the `point` [x, y] nearest on it: it keeps its id and the openings before the cut; a new wall (appended, with its own id) takes the rest. Every opening keeps its id. Alias @a names the new wall', example: '{"op":"wall.split","wall":"ground.walls[0]","at":2.5}' },
   { op: 'wall.delete', fields: ['wall', 'drop_refs'], summary: 'delete a wall and its openings (drop_refs to lose a door sensor)', example: '{"op":"wall.delete","wall":"ground.walls[3]"}' },
   { op: 'opening.add', fields: ['wall', 'kind', 'width', 'centre', 'from_start', 'from_end', 'sill', 'head', 'frame', 'door', 'shape', 'rise', 'points'], summary: 'add a door, window or open passage; exactly one of centre, from_start (near edge, metres from the wall\'s `from`), from_end (from its `to`); a window or hole may have shape round|hex|arch (rise: the arch\'s height) or polygon (points: [[along, height], ...] from its offset and above the floor, at least three, inside its width and height; no width, sill or head)', example: '{"op":"opening.add","wall":"ground.walls[0]","kind":"window","width":1.2,"centre":3,"sill":0.9,"head":2.1,"as":"win"}' },
   { op: 'opening.move', fields: ['opening', 'centre', 'from_start', 'from_end', 'by'], summary: 'slide an opening along its wall', example: '{"op":"opening.move","opening":"ground.walls[0].openings[0]","from_end":1}' },
@@ -219,6 +222,7 @@ class Run {
       return { fi: t.fi, wi: t.wi, j: t.j };
     }
     if (/^[A-Za-z][\w-]{0,40}\.openings\[\d+\]$/.test(s)) return ops.parseOpeningRef(this.doc.raw(), s, field);   // by wall id (#128)
+    if (stableIds.ID_RE.test(s)) return ops.parseOpeningRef(this.doc.raw(), s, field);   // its own durable id (D5): no --expect needed
     if (this.explicit) this.fail('derived ID requires --expect from inspect', field);
     return ops.parseOpeningRef(this.doc.raw(), s, field);
   }
@@ -239,6 +243,17 @@ class Run {
     if (this.aliases.has(name)) this.fail('alias already in use', 'as');
     this.aliases.set(name, list[0]);
     if (Array.isArray(t)) list.forEach((x, i) => this.aliases.set(`${name}.${i}`, x));
+  }
+  /** An intentional edit gives its wall, opening or room a durable id (D5) and reports it on the last change. */
+  stamp(kind: 'wall' | 'opening' | 'room', t: { fi: number; wi?: number; j?: number; key?: string }) {
+    const raw = this.doc.raw();
+    const path: (string | number)[] = kind === 'room'
+      ? ['floors', t.fi, 'rooms', (raw.floors[t.fi].rooms ?? []).findIndex((r: any) => String(r?.key) === t.key)]
+      : kind === 'wall' ? ['floors', t.fi, 'walls', t.wi!] : ['floors', t.fi, 'walls', t.wi!, 'openings', t.j!];
+    if (path[3] === -1) return;
+    const id = stableIds.ensureStableId(this.doc, kind, path);   // a short-form wall stays short, without one
+    const last = this.changes.at(-1);
+    if (id && last && last.stable === undefined) last.stable = id;
   }
   /** Keep aliases on their walls and openings after a delete shifted the indexes. */
   shift(deleted: { fi: number; wi: number; j?: number }) {
@@ -400,17 +415,20 @@ class Run {
         for (const k of ['extend', 'top', 'facade', 'out']) if (c[k] !== undefined) extras[k] = k === 'extend' ? this.bool(c[k], k) : k === 'top' ? this.len(c[k], k, true) : this.str(c[k], k);
         if (Object.keys(extras).length) added.forEach((_, k) => ops.setWall(doc, { fi, wi: n0 + k }, extras));
         if (c.id !== undefined) ops.setWall(doc, { fi, wi: n0 }, { id: c.id });   // its stable id (#128)
+        added.forEach((a, k) => { const id = stableIds.ensureStableId(doc, 'wall', ['floors', fi, 'walls', n0 + k]); if (id) (a as Record<string, unknown>).stable = id; });   // durable ids (D5)
         return this.bind(c, added.map((_, k) => ({ kind: 'wall' as const, fi, wi: n0 + k })));
       }
       case 'wall.move-end': {
         const t = this.wall(c.wall);
         if (c.end !== 'from' && c.end !== 'to') this.fail('end is "from" or "to"', 'end');
         push(c.op, { id: ops.wallSrc(raw(), t), ...ops.moveWallEnd(doc, t, c.end, this.pt(c.at, 'at'), this.bool(c.detach, 'detach')) });
+        this.stamp('wall', t);
         return this.bind(c, { kind: 'wall', ...t });
       }
       case 'wall.move': {
         const t = this.wall(c.wall);
         push(c.op, { id: ops.wallSrc(raw(), t), ...ops.moveWall(doc, t, this.pt(c.by, 'by'), this.bool(c.detach, 'detach')) });
+        this.stamp('wall', t);
         return this.bind(c, { kind: 'wall', ...t });
       }
       case 'wall.set': {
@@ -422,12 +440,30 @@ class Run {
         }
         if (!Object.keys(fields).length) this.fail(`give a field to set: ${ops.WALL_FIELDS.join(', ')}`, 'wall');
         push(c.op, { id: ops.wallSrc(raw(), t), ...ops.setWall(doc, t, fields) });
+        if (fields.id !== null) this.stamp('wall', t);   // id: null takes its id away
         return this.bind(c, { kind: 'wall', ...t });
       }
       case 'wall.paint': {
         const t = this.wall(c.wall);
         push(c.op, { id: ops.wallSrc(raw(), t), ...ops.paintWall(doc, t, this.str(c.side, 'side'), this.str(c.material, 'material'), c.at === undefined ? null : this.len(c.at, 'at')) });
+        this.stamp('wall', t);
         return this.bind(c, { kind: 'wall', ...t });
+      }
+      case 'wall.split': {
+        const t = this.wall(c.wall);
+        if ((c.at === undefined) === (c.point === undefined)) this.fail('give at or point', 'at');
+        let at: number;
+        if (c.at !== undefined) at = this.len(c.at, 'at');
+        else {
+          const w = raw().floors[t.fi].walls[t.wi], [a, b] = Array.isArray(w) ? [[w[0], w[1]], [w[2], w[3]]] : [w.from, w.to];
+          const p = this.pt(c.point, 'point'), L = Math.hypot(b[0] - a[0], b[1] - a[1]), d = [(b[0] - a[0]) / L, (b[1] - a[1]) / L];
+          if (Math.abs((p[0] - a[0]) * d[1] - (p[1] - a[1]) * d[0]) > 0.5) this.fail(`point [${p}] is not on or next to the wall`, 'point');
+          at = Math.round(((p[0] - a[0]) * d[0] + (p[1] - a[1]) * d[1]) * 1000) / 1000;
+        }
+        const r = ops.splitWall(doc, t, at);
+        push(c.op, r.change);
+        for (const p of r.pins) this.changes.push({ ...p });
+        return this.bind(c, { kind: 'wall', fi: t.fi, wi: r.wi });
       }
       case 'wall.delete': {
         const t = this.wall(c.wall);
@@ -446,11 +482,13 @@ class Run {
         });
         const { j, ...change } = r;
         push(c.op, change);
+        this.stamp('opening', { ...t, j });
         return this.bind(c, { kind: 'opening', fi: t.fi, wi: t.wi, j });
       }
       case 'opening.move': {
         const t = this.opening(c.opening);
         push(c.op, ops.moveOpening(doc, t, this.position(c, true)));
+        this.stamp('opening', t);
         return this.bind(c, { kind: 'opening', ...t });
       }
       case 'opening.set': {
@@ -466,6 +504,7 @@ class Run {
           frame: c.frame === null ? null : this.bool(c.frame, 'frame'), door: c.door, flip, dropRefs: this.bool(c.drop_refs, 'drop_refs'),
           shape: c.shape as ops.OpeningFields['shape'], rise: nul('rise'), points: c.points,
         }));
+        this.stamp('opening', t);
         return this.bind(c, { kind: 'opening', ...t });
       }
       case 'opening.delete': {
@@ -481,11 +520,12 @@ class Run {
         if (c.material !== undefined && c.material !== null) this.str(c.material, 'material');
         const r = ops.addRoom(doc, fi, this.shape(c), { key: c.key, name: c.name, material: c.material, area: c.area, temperature: c.temperature, humidity: c.humidity });
         push(c.op, r);
+        this.stamp('room', { fi, key: r.id });
         return this.bind(c, { kind: 'room', fi, key: r.id });
       }
-      case 'room.reshape': { const t = this.room(c); push(c.op, ops.reshapeRoom(doc, t, this.shape(c))); return this.bind(c, { kind: 'room', fi: t.fi, key: t.key }); }
-      case 'room.rename': { const t = this.room(c); push(c.op, ops.renameRoom(doc, t, c.name)); return this.bind(c, { kind: 'room', fi: t.fi, key: t.key }); }
-      case 'room.set': { const t = this.room(c); const { op: _o, as: _a, room: _r, floor: _f, ...fields } = c; push(c.op, roomOps.setRoom(doc, t, fields)); return this.bind(c, { kind: 'room', fi: t.fi, key: t.key }); }
+      case 'room.reshape': { const t = this.room(c); push(c.op, ops.reshapeRoom(doc, t, this.shape(c))); this.stamp('room', t); return this.bind(c, { kind: 'room', fi: t.fi, key: t.key }); }
+      case 'room.rename': { const t = this.room(c); push(c.op, ops.renameRoom(doc, t, c.name)); this.stamp('room', t); return this.bind(c, { kind: 'room', fi: t.fi, key: t.key }); }
+      case 'room.set': { const t = this.room(c); const { op: _o, as: _a, room: _r, floor: _f, ...fields } = c; push(c.op, roomOps.setRoom(doc, t, fields)); this.stamp('room', t); return this.bind(c, { kind: 'room', fi: t.fi, key: t.key }); }
       case 'room.delete': { const t = this.room(c); return push(c.op, ops.deleteRoom(doc, t, this.bool(c.drop_refs, 'drop_refs'))); }
       case 'lamp.add': {
         const fi = ops.floorIndex(raw(), this.str(c.floor, 'floor'));

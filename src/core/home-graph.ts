@@ -212,7 +212,14 @@ export function buildGraph(model: GraphModel, snapshots: HaGraphSnapshot[] = [],
 
   // model bindings, then confirmed links (a confirmed link with an instance replaces an ambiguous model binding)
   const confirmedKey = new Set<string>();
-  for (const l of opts.links ?? []) { if (known.has(l.from)) confirmedKey.add(`${l.from}|${l.entity}`); else warnings.push(`link from unknown model id ${l.from}`); }
+  // a link written against a position ("ground.walls[2].openings[0]") whose opening now has a durable id is
+  // not moved onto it (the position may hold another opening by now): it is reported, never retargeted (D5)
+  const durableAt = new Map(model.nodes.filter(n => n.src && n.src !== n.id && n.kind === 'opening').map(n => [n.src!, n.id]));
+  for (const l of opts.links ?? []) {
+    if (known.has(l.from)) confirmedKey.add(`${l.from}|${l.entity}`);
+    else if (durableAt.has(l.from)) warnings.push(`link from ${l.from} not applied: that position is now ${durableAt.get(l.from)} (a durable id); confirm the link again from it`);
+    else warnings.push(`link from unknown model id ${l.from}`);
+  }
   for (const n of model.nodes) {
     for (const b of n.entities ?? []) {
       const dup = confirmedKey.has(`${n.id}|${b.entity}`) && (opts.links ?? []).some(l => l.from === n.id && l.entity === b.entity && l.instance);

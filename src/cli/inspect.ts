@@ -4,10 +4,11 @@ import { dirname } from 'node:path';
 import { parse as parseYaml } from 'yaml';
 import { loadHouse, HouseError, type Loaded } from '../core/index.ts';
 import { editorTargets } from '../core/references.ts';
+import { stableIdAt } from '../core/stable-ids.ts';
 import type { Rect } from '../core/spec.ts';
-import { loadSnapshot, saveSnapshot, type Snapshot, type RowSig } from './revision-store.ts';
+import { loadSnapshot, saveSnapshot, type Lookup, type Snapshot, type RowSig } from './revision-store.ts';
 
-const fields = ['id','kind','floor','type','name','at','size','z','rot','bounds','approx','ref','material','offset','width'];
+const fields = ['id','kind','floor','type','name','at','size','z','rot','bounds','approx','ref','material','offset','width','src'];
 const kinds = ['furniture','devices','lamps','outdoor','room','wall','opening','stair'];
 const flags = ['floor','kind','id','fields','bounds','limit','cursor','since'];
 export const inspectHelp = `home-studio inspect <house.yaml> [--floor ID] [--kind KIND] [--id ID]
@@ -16,10 +17,12 @@ export const inspectHelp = `home-studio inspect <house.yaml> [--floor ID] [--kin
 Summary by default (an empty seed file gives its revision and no floors). Any filter requests rows. Coordinates are metres, rot is degrees.
 Kinds: ${kinds.join(', ')}
 Fields: ${fields.join(', ')}
-Repeat the same filters with --cursor. Bounds use XY intersections. Approximate
+A wall or opening with a durable id (D5: edits give one to what they change) is listed by it; src is
+its position ("main.walls[3]"), and --id takes either. Repeat the same filters with --cursor. Bounds use XY intersections. Approximate
 items use declared dimensions or anchors. Opening bounds use the host wall.
---since REV returns a bounded delta from a revision this machine has seen (inspect, edit): added, changed
-and removed references (changed and added carry current refs; each list holds at most --limit, default 20),
+--since REV returns a bounded delta from a revision this machine has seen (inspect, edit): added, changed,
+removed and renamed references (renamed: the same content under a new reference, a renumbered position
+or a newly given id; changed and added carry current refs; each list holds at most --limit, default 20),
 affected rooms and new warnings. For an expired, unknown or foreign revision (or one not seen for this file)
 it returns {mode:"full",reason,...} with the normal summary: refresh from it. Undo is a delta back to the earlier state.
 Past summaries are kept in $HOME_STUDIO_CACHE or <tmp>/home-studio-revisions (24 newest, outside the repo).
@@ -95,10 +98,12 @@ function* rows({ house, document }: Loaded, revision: string) {
       yield { ref, floor, kind: ref.kind, id: ref.key, name: room.name, bounds: union(room.rects), material: room.floor };
     } else if (ref.kind === 'wall') {
       const wall = f!.walls[ref.index];
-      yield { ref, floor, kind: ref.kind, id: wall.src, bounds: wall.rect, material: wall.material };
+      yield { ref, floor, kind: ref.kind, id: ref.id ?? wall.src, src: wall.src, bounds: wall.rect, material: wall.material };
     } else {
-      const wall = f!.walls[ref.wall];
-      yield { ref, floor, kind: ref.kind, id: wall.src + '.openings[' + ref.index + ']', type: value.type,
+      // durable first (D5): the opening's own id, else its index on a wall with an id, else its position
+      const wall = f!.walls[ref.wall], src = wall.src + '.openings[' + ref.index + ']';
+      const wid = stableIdAt(raw, path.slice(0, -2));
+      yield { ref, floor, kind: ref.kind, id: ref.id ?? (wid ? `${wid}.openings[${ref.index}]` : src), src, type: value.type,
         offset: value.offset, width: value.width, bounds: wall.rect, approx: true };
     }
   }
@@ -108,7 +113,9 @@ function* rows({ house, document }: Loaded, revision: string) {
   }
 }
 
-const rowHash = (row: object) => createHash('sha256').update(JSON.stringify(row, (k, v) => k === 'ref' ? undefined : v)).digest('base64url').slice(0, 10);
+// the content only: a row's reference is its key, so a renumbered or newly named row hashes the same
+const rowHash = (row: object) => createHash('sha256').update(JSON.stringify(row, (k, v) => k === 'ref' || k === 'id' || k === 'src' ? undefined : v)).digest('base64url').slice(0, 10);
+export const SNAPSHOT_FORMAT = 2;   // 2: content-only row hashes and durable keys (D5)
 
 /** Compact summary of one revision: a content hash and bounds per row, room bounds and warnings. */
 export function snapshotOf(loaded: Loaded, revision: string, file: string): Snapshot {
@@ -118,7 +125,7 @@ export function snapshotOf(loaded: Loaded, revision: string, file: string): Snap
     rowsOut[key] = { h: rowHash(row), b: row.bounds ?? null, f: row.floor };
     if (row.kind === 'room') rooms[key] = row.bounds ?? null;
   }
-  return { revision, file, rows: rowsOut, rooms, warnings: loaded.warnings.slice(0, 50).map(w => String(w).slice(0, 200)) };
+  return { v: SNAPSHOT_FORMAT, revision, file, rows: rowsOut, rooms, warnings: loaded.warnings.slice(0, 50).map(w => String(w).slice(0, 200)) };
 }
 /** Remember a revision's summary for --since. Best effort: never fails the caller. */
 export function recordRevision(file: string, text: string, revision: string) {
@@ -129,16 +136,30 @@ const touches = (a?: number[] | null, b?: number[] | null) => !!a && !!b && a[2]
 function delta(base: Snapshot, now: Snapshot, loaded: Loaded, revision: string, limit: number) {
   const cur = new Map<string, any>();
   for (const row of rows(loaded, revision)) cur.set(row.kind + '|' + row.floor + '|' + row.id, row);
-  const added: any[] = [], changed: any[] = [], removed: any[] = [];
+  const added: any[] = [], changed: any[] = [], removed: any[] = [], renamed: any[] = [];
   const touched: { floor: string; b?: number[] | null }[] = [];
   const brief = (row: any, extra: object = {}) => ({ ref: row.ref, id: row.id, kind: row.kind, floor: row.floor, bounds: row.bounds ?? null, ...extra });
+  // A wall or opening whose reference changed but whose content did not (a renumbered position after a
+  // delete or reorder, or a newly given id) is renamed, not removed and added: pair them by kind, floor
+  // and content, in file order (D5).
+  const kindOf = (k: string) => k.split('|')[0];
+  const loose = (rows: Record<string, RowSig>, other: Record<string, RowSig>) => Object.entries(rows).filter(([k, sig]) => (kindOf(k) === 'wall' || kindOf(k) === 'opening') && other[k]?.h !== sig.h);
+  const pairs = new Map<string, string>(), taken = new Set<string>();
+  const fresh = loose(now.rows, base.rows);
+  for (const [bk, bs] of loose(base.rows, now.rows)) {
+    const hit = fresh.find(([nk, ns]) => !taken.has(nk) && kindOf(nk) === kindOf(bk) && ns.f === bs.f && ns.h === bs.h);
+    if (hit) { taken.add(hit[0]); pairs.set(bk, hit[0]); }
+  }
+  const was = new Set(pairs.keys());
+  for (const [bk, nk] of pairs) renamed.push(brief(cur.get(nk), { from: bk.split('|').slice(2).join('|') }));
   for (const [key, sig] of Object.entries(now.rows)) {
-    const old = base.rows[key];
+    if (taken.has(key)) continue;
+    const old = was.has(key) ? undefined : base.rows[key];
     if (!old) { added.push(brief(cur.get(key))); if (!key.startsWith('room|')) touched.push({ floor: sig.f, b: sig.b }); }
     else if (old.h !== sig.h) { changed.push(brief(cur.get(key), { was: old.b ?? null })); if (!key.startsWith('room|')) touched.push({ floor: sig.f, b: sig.b }, { floor: sig.f, b: old.b }); }
   }
   for (const [key, old] of Object.entries(base.rows)) {
-    if (now.rows[key]) continue;
+    if (was.has(key) || (now.rows[key] && !taken.has(key))) continue;
     const [kind, floor, ...id] = key.split('|');
     removed.push({ id: id.join('|'), kind, floor, was: old.b ?? null });
     if (kind !== 'room') touched.push({ floor, b: old.b });
@@ -149,10 +170,10 @@ function delta(base: Snapshot, now: Snapshot, loaded: Loaded, revision: string, 
   }).map(k => k.split('|').slice(2).join('|'));
   const newWarnings = now.warnings.filter(w => !base.warnings.includes(w));
   const cap = <T,>(a: T[]) => a.slice(0, limit);
-  return { mode: 'delta', base: base.revision, counts: { added: added.length, changed: changed.length, removed: removed.length },
-    added: cap(added), changed: cap(changed), removed: cap(removed), rooms: [...new Set(affected)].slice(0, limit),
+  return { mode: 'delta', base: base.revision, counts: { added: added.length, changed: changed.length, removed: removed.length, renamed: renamed.length },
+    added: cap(added), changed: cap(changed), removed: cap(removed), renamed: cap(renamed), rooms: [...new Set(affected)].slice(0, limit),
     warnings: { total: loaded.warnings.length, new: cap(newWarnings) },
-    truncated: [added, changed, removed].some(a => a.length > limit) || affected.length > limit };
+    truncated: [added, changed, removed, renamed].some(a => a.length > limit) || affected.length > limit };
 }
 
 export async function inspect(args: string[]) {
@@ -167,7 +188,8 @@ export async function inspect(args: string[]) {
   const { house } = loaded;
   // every inspect remembers this revision's summary, so a later --since can name it
   const now = snapshotOf(loaded, revision, file);
-  const lookup = opts.since ? (opts.since === revision ? { found: now } : loadSnapshot(file, opts.since)) : undefined;
+  let lookup: Lookup | undefined = opts.since ? (opts.since === revision ? { found: now } : loadSnapshot(file, opts.since)) : undefined;
+  if (lookup && 'found' in lookup && lookup.found.v !== SNAPSHOT_FORMAT) lookup = { missing: 'expired' };   // kept by an older format
   saveSnapshot(now);
   if (lookup && 'found' in lookup) return { ...envelope, since: opts.since, result: delta(lookup.found, now, loaded, revision, limit) };
   if (!Object.keys(opts).length || lookup) {
@@ -191,7 +213,7 @@ export async function inspect(args: string[]) {
   const result = [];
   let seen = 0;
   for (const row of rows(loaded, revision)) {
-    if (opts.floor && row.floor !== opts.floor || opts.kind && row.kind !== opts.kind || opts.id && row.id !== opts.id) continue;
+    if (opts.floor && row.floor !== opts.floor || opts.kind && row.kind !== opts.kind || opts.id && row.id !== opts.id && (row as { src?: string }).src !== opts.id) continue;
     const b = row.bounds;
     if (bounds && (!b || b[2] < bounds[0] || b[3] < bounds[1] || b[0] > bounds[2] || b[1] > bounds[3])) continue;
     if (seen++ < start) continue;

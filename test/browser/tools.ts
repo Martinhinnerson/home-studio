@@ -1,5 +1,6 @@
 // The wall, opening and room tools in the browser (W02, W04, W05, R04, R05, G07, task #8). Run with
 // `bun test/browser/tools.ts` (installed Chrome or CHROME_PATH). Screenshots go to the temp folder.
+import { stripIds } from '../stable-id-strip.ts';
 import { strict as assert } from 'node:assert';
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
@@ -19,7 +20,8 @@ function helpers(page: Page) {
     const r = vp.el.getBoundingClientRect(), [u, v] = vp.toScreen([x, y, vp.floorZ()]);
     return { x: u + r.left, y: v + r.top };
   }, [x, y]);
-  const raw = (path: string) => page.evaluate((p) => p.split('.').reduce((o: any, k) => o?.[k], (window as any).studio.ed.raw), path);
+  // generated durable ids (D5) are left out: test/stable-ids.test.ts covers them
+  const raw = async (path: string) => stripIds(await page.evaluate((p) => p.split('.').reduce((o: any, k) => o?.[k], (window as any).studio.ed.raw), path));
   const undo = () => page.evaluate(() => (window as any).studio.ed.history.undoStack.length);
   const ov = (tool: string) => page.evaluate((t) => {
     const o = (window as any).studio.tools[t].ov;

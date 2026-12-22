@@ -4,10 +4,11 @@ import { join } from 'node:path';
 import { stageCommands, COMMANDS, commandHelp } from '../src/app/commands.ts';
 import { loadHouse } from '../src/core/index.ts';
 import { referenceImpact } from '../src/core/references.ts';
+import { stripIds, stripIdText } from './stable-id-strip.ts';
 
 const source = readFileSync(join(import.meta.dir, 'fixtures/editor/house.yaml'), 'utf8');
 const stage = (cmds: unknown[], text = source) => stageCommands(text, cmds as any);
-const raw = (r: { document: { raw(): any } }) => r.document.raw();
+const raw = (r: { document: { raw(): any } }) => stripIds(r.document.raw());   // durable ids: test/stable-ids.test.ts
 const walls = (r: any, fi = 0) => raw(r).floors[fi].walls;
 const fails = (cmds: unknown[], re: RegExp, text = source) => {
   let err: any;
@@ -219,7 +220,7 @@ describe('batches', () => {
       { op: 'floor.add', id: 'ground', height: 2.6 },
       { op: 'wall.add', floor: 'ground', points: [[0, 0], [4, 0], [4, 3], [0, 3]], closed: true },
     ] as any);
-    expect(r.document.toString()).toBe(`format: 1
+    expect(stripIdText(r.document.toString())).toBe(`format: 1
 house: Demo
 floors:
   - id: ground
