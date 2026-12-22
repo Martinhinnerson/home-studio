@@ -4,10 +4,11 @@ import { readFile } from 'node:fs/promises';
 import { createHash } from 'node:crypto';
 import { dirname } from 'node:path';
 import { loadHouse, HouseError } from '../core/index.ts';
-import type { Floor, House, Item, P2 } from '../core/spec.ts';
+import type { Floor, House, Item, P2, Site, Terrain } from '../core/spec.ts';
 import { CATALOGUE } from '../app/catalogue.ts';
 import { roomGeometry, type RoomGeometry } from '../geom/room-geometry.ts';
 import { analyzeWalls } from '../geom/wall-graph.ts';
+import { groundAt, solveTerrain } from '../geom/terrain.ts';
 import { pointAt, wallFrame } from '../geom/openings.ts';
 import {
   bodyClearance, doorHits, findPairs, floorScene, gap, outdoorScene, polySegDistance, rotatedRect, wallDistances, wallIntrusions,
@@ -22,19 +23,24 @@ export const queryHelp = `home-studio query <house.yaml> <command> [args] [--jso
   violations [--floor ID] [--limit n] [--fail]
                                   overlaps, blocked doors, items outside rooms, items in walls, wall diagnostics
                                   --fail: exit 1 when any of those is found (stacked, touching and info do not count)
+  ground <x,y> [x,y ...]          the solved ground at points: z (world), above_grade (z - site.grade), outside, control
+                                  Outside the plot: z is the ground at the nearest plot edge. Flat plot: z = grade.
 Metres and degrees. --floor site is the garden. A key or id that matches on several floors, and an item on
 the boundary of two rooms, return every match. A trailing ~ or "approx" lists what was only nominal
 (size-nominal, depth-assumed, height-nominal, model-bounds, ...).
 Contact (within 5 mm) is not a collision; a thing standing on or in another is "stacked".
 JSON: {version,revision,units,result} or {version,error:{code,message}}.
-Exit codes: 0 ok, 1 read failure (or violations found with violations --fail), 2 invalid input, 4 nothing matches.`;
+Exit codes: 0 ok, 1 read failure (or violations found with violations --fail), 2 invalid input, 4 nothing matches.
+Before a building.add or a pad, read the ground under its footprint: query house.yaml ground 3,4 10,-2 --json`;
 
 class QueryError extends Error {
   constructor(message: string, readonly status = 2) { super(message); }
 }
 
 const flags = ['floor', 'radius', 'limit', 'json', 'fail'];
-const COMMANDS = ['contents', 'near', 'clearance', 'violations'];
+const COMMANDS = ['contents', 'near', 'clearance', 'violations', 'ground'];
+/** A ground point lies on a spot height within this distance (m). */
+const SPOT_TOLERANCE = 0.05;
 const r3 = (v: number) => Math.round(v * 1e3) / 1e3;
 const f2 = (v: number) => String(+v.toFixed(2));
 const pt = (p: number[]) => f2(p[0]) + ',' + f2(p[1]);
@@ -54,6 +60,14 @@ function parse(args: string[]) {
   const [file, command, target, ...extra] = pos;
   if (!file) throw new QueryError('expected a house file. See query --help');
   if (!command || !COMMANDS.includes(command)) throw new QueryError('expected one of: ' + COMMANDS.join(', '));
+  if (command === 'ground') {
+    const points = pos.slice(2);
+    if (!points.length) throw new QueryError('ground needs one or more x,y points, e.g. ground 3,4 10,-2');
+    const bad = points.find(pt => !POINT.test(pt));
+    if (bad) throw new QueryError('not an x,y point: ' + bad);
+    if (opts.floor !== undefined || opts.radius !== undefined || opts.limit !== undefined || 'fail' in opts) throw new QueryError('ground takes only points and --json');
+    return { file, command, target: undefined, points: points.map(pt => pt.split(',').map(Number) as P2), floor: undefined, radius: undefined, limit: 0, json: 'json' in opts, fail: false };
+  }
   if (extra.length) throw new QueryError('too many arguments');
   const needsTarget = command !== 'violations';
   if (needsTarget && !target) throw new QueryError(`${command} needs ${command === 'contents' ? 'a room key' : command === 'near' ? 'an id, uid or x,y' : 'an item id or uid'}`);
@@ -64,7 +78,7 @@ function parse(args: string[]) {
   if (!Number.isInteger(limit) || limit < 1 || limit > 500) throw new QueryError('limit must be 1..500');
   if (command === 'contents' && (opts.radius || opts.limit)) throw new QueryError('contents takes only --floor');
   if ('fail' in opts && command !== 'violations') throw new QueryError('--fail is for violations only');
-  return { file, command, target, floor: opts.floor, radius, limit, json: 'json' in opts, fail: 'fail' in opts };
+  return { file, command, target, points: [] as P2[], floor: opts.floor, radius, limit, json: 'json' in opts, fail: 'fail' in opts };
 }
 
 // ---- the house as scenes ---------------------------------------------------------------------------------
@@ -260,11 +274,51 @@ function violations(ctx: Ctx, floor: string | undefined, limit: number) {
   return { matches };
 }
 
+// ---- ground --------------------------------------------------------------------------------------------------------
+
+/** The name of the spot height within SPOT_TOLERANCE of (x, y), else of the flat pad whose outline holds it. */
+function controlAt(t: Terrain | undefined, x: number, y: number): string | undefined {
+  if (!t) return undefined;
+  const spot = t.points.find(p => Math.hypot(p.at[0] - x, p.at[1] - y) <= SPOT_TOLERANCE);
+  if (spot) return spot.name || spot.uid;
+  const pad = t.lines.find(l => l.closed && l.flat && inRing(l.points, x, y));
+  return pad ? pad.name || pad.uid : undefined;
+}
+
+/** Even-odd ray test: is (x, y) inside the closed ring? */
+function inRing(ring: P2[], x: number, y: number): boolean {
+  let inside = false;
+  for (let i = 0, j = ring.length - 1; i < ring.length; j = i++) {
+    const [xi, yi] = ring[i], [xj, yj] = ring[j];
+    if ((yi > y) !== (yj > y) && x < ((xj - xi) * (y - yi)) / (yj - yi) + xi) inside = !inside;
+  }
+  return inside;
+}
+
+/** The solved ground at each point, from the same sampler the builder uses. Outside the plot the height is the
+ *  ground at the nearest point of the plot's edge; x and y are echoed back as given. */
+function ground(site: Site, points: P2[]) {
+  const grid = solveTerrain(site);
+  const [x0, y0, x1, y1] = site.plot;
+  const out = points.map(([x, y]) => {
+    const outside = x < x0 || x > x1 || y < y0 || y > y1;
+    const cx = Math.min(Math.max(x, x0), x1), cy = Math.min(Math.max(y, y0), y1);
+    const z = grid ? groundAt(grid, cx, cy) : site.grade;
+    const control = controlAt(site.terrain, x, y);
+    return { x: r3(x), y: r3(y), z: r3(z), above_grade: r3(z - site.grade), outside, ...(control !== undefined ? { control } : {}) };
+  });
+  return { grade: r3(site.grade), points: out };
+}
+
 // ---- text --------------------------------------------------------------------------------------------------------
 
 const tilde = (a: string[] | undefined) => (a?.length ? ' ~' + a.join(',') : '');
 
 function text(command: string, r: any): string {
+  if (command === 'ground') {
+    const m3 = (v: number) => String(+v.toFixed(3));
+    return r.points.map((p: any) => `${pt([p.x, p.y])} z ${m3(p.z)} above ${m3(p.above_grade)}${p.outside ? ' OUTSIDE' : ''}${p.control ? ' on ' + p.control : ''}`).join('\n');
+  }
   const out: string[] = [];
   for (const m of r.matches) {
     if (command === 'contents') {
@@ -310,6 +364,10 @@ export async function query(args: string[]) {
   const bytes = await readFile(p.file).catch(e => { throw new QueryError(`cannot read ${p.file}: ${e.message}`, 1); });
   const revision = createHash('sha256').update(bytes).digest('base64url');
   const loaded = loadHouse(bytes.toString('utf8'), { dir: dirname(p.file), lenient: true });
+  if (p.command === 'ground') {
+    const result = ground(loaded.house.site, p.points);
+    return { json: p.json, fail: false, problems: 0, command: p.command, envelope: { version: 1, revision, units: 'm', result }, text: text(p.command, result) };
+  }
   const ctx = context(loaded.house, loaded.document.raw());
   const radius = p.radius ?? (p.command === 'clearance' ? 1.5 : 2);
   const result = p.command === 'contents' ? contents(ctx, p.target!, p.floor)

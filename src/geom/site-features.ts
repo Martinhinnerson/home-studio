@@ -431,11 +431,14 @@ export function buildFeature(house: House, f: SiteFeature, mats: Materials, k = 
       break;
     case 'deck': case 'terrace': {
       const sides = f.sides ? mats.get(f.sides) : m;
+      // a deck or terrace held at a floor's level may lie below grade (a walk-out terrace): then it is a thin slab at
+      // its level, never inverted or dropped (the ground over it is not cut away)
+      const bot = top - (base - 0.05) > 0.02 ? base - 0.05 : top - 0.1, bot0 = bot === base - 0.05 ? base : bot + 0.05;
       if (grid) {
         // the top keeps its level; the bottom of the sides and of the steps runs down onto the ground
         const flat = new Mesh();
-        flat.slab(line, base - 0.05, top, sides, m);
-        drape(mesh, flat, grid, (x, y, z) => (z < base - 0.05 + 1e-6 ? Math.min(groundAt(grid, x, y), top - 0.05) - base : 0));
+        flat.slab(line, bot, top, sides, m);
+        drape(mesh, flat, grid, (x, y, z) => (z < bot + 1e-6 ? Math.min(groundAt(grid, x, y), top - 0.05) - bot0 : 0));
         const span = stepSpan(f);
         if (span) {
           const foot = groundAt(grid, (span[0][0] + span[1][0]) / 2, (span[0][1] + span[1][1]) / 2) + (f.level ? 0 : f.z);
@@ -444,7 +447,7 @@ export function buildFeature(house: House, f: SiteFeature, mats: Materials, k = 
           drape(mesh, st, grid, (x, y, z) => (z < foot - 0.05 + 1e-6 ? groundAt(grid, x, y) - foot : 0));
         }
       } else {
-        mesh.slab(line, base - 0.05, top, sides, m);
+        mesh.slab(line, bot, top, sides, m);
         steps(mesh, f, base, top, m, sides);
       }
       if (f.railing) railing(mesh, house, f, top, mats);

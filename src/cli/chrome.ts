@@ -1,0 +1,57 @@
+// The one way this repository starts and stops Chrome (browser tests via test/browser/guard.ts, the CLI preview,
+// thumbnails). It exists because macOS shows a "Google Chrome quit unexpectedly" dialog for every Chrome that
+// aborts or is killed hard. Rules: every launch gets its own playwright temp profile (and so its own crash
+// database), crash reporting and error dialogs are off, shutdown escalates close() -> SIGTERM -> SIGKILL, and only
+// ever for the process tree this launch started (found through a unique marker argument), never any other Chrome.
+import { spawnSync } from 'node:child_process';
+import { randomUUID } from 'node:crypto';
+import { chromium as pw, type Browser, type LaunchOptions } from 'playwright-core';
+
+const FLAGS = ['--enable-unsafe-swiftshader', '--disable-crash-reporter', '--disable-breakpad', '--noerrdialogs', '--no-first-run',
+  '--no-default-browser-check', '--disable-background-networking', '--disable-component-update'];
+const markers = new WeakMap<Browser, string>();
+
+/** Pids of the processes whose command line has the marker, plus all their descendants. Empty if none. */
+function tree(marker: string): number[] {
+  const out = spawnSync('pgrep', ['-f', '--', marker], { encoding: 'utf8' }).stdout ?? '';
+  const pids = out.split('\n').map(Number).filter((n) => n > 1 && n !== process.pid);
+  for (let i = 0; i < pids.length; i++) {
+    const kids = (spawnSync('pgrep', ['-P', String(pids[i])], { encoding: 'utf8' }).stdout ?? '').split('\n').map(Number).filter((n) => n > 1);
+    for (const k of kids) if (!pids.includes(k)) pids.push(k);
+  }
+  return pids;
+}
+const signal = (pids: number[], sig: NodeJS.Signals) => { for (const p of pids) try { process.kill(p, sig); } catch { /* gone */ } };
+const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
+
+/** Launches Chrome (CHROME_PATH or the installed `chrome` channel). Extra args and options are merged in. */
+export async function launchChrome(opts: LaunchOptions = {}): Promise<Browser> {
+  // A sandboxed Codex shell has no window-server access: Chrome aborts in RegisterApplication within 50 ms and macOS shows the crash dialog.
+  if (process.env.CODEX_SANDBOX === 'seatbelt' && !process.env.HS_ALLOW_SANDBOXED_CHROME)
+    throw new Error('refusing to start Chrome inside the Codex seatbelt sandbox (it aborts at launch and macOS shows a crash dialog). Run this command outside the sandbox, or set HS_ALLOW_SANDBOXED_CHROME=1.');
+  const marker = `--hs-run=${randomUUID()}`;
+  const { executablePath, args = [], ...rest } = opts;
+  const exe = executablePath ?? process.env.CHROME_PATH;
+  const b = await pw.launch({ ...(exe ? { executablePath: exe } : { channel: 'chrome' }), timeout: 30000, ...rest, args: [...FLAGS, ...args, marker] });
+  markers.set(b, marker);
+  return b;
+}
+
+/** Graceful shutdown: close() within `graceMs`, then SIGTERM, then SIGKILL, for this launch's processes only. */
+export async function closeChrome(b: Browser, graceMs = 8000): Promise<void> {
+  const done = await Promise.race([b.close().then(() => true, () => true), wait(graceMs).then(() => false)]);
+  const marker = markers.get(b);
+  if (!marker) return;
+  let left = tree(marker);
+  if (!left.length) return;
+  if (!done) console.error(`chrome: close() did not finish in ${graceMs / 1000}s; sending SIGTERM to ${left.length} process(es) of this run`);
+  signal(left, 'SIGTERM');
+  for (let i = 0; i < 20 && (left = tree(marker)).length; i++) await wait(250);
+  if (left.length) { console.error(`chrome: ${left.length} process(es) ignored SIGTERM; sending SIGKILL`); signal(left, 'SIGKILL'); }
+}
+
+/** Synchronous last resort for a process 'exit' handler: SIGTERM whatever of this launch is still running. */
+export function terminateChromeSync(b: Browser): void {
+  const m = markers.get(b);
+  if (m) signal(tree(m), 'SIGTERM');
+}

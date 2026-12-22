@@ -115,6 +115,27 @@ describe('garden features on a sloped ground', () => {
     }
   });
 
+  test('a floor-level terrace below the ground is a thin upward slab at its level; a floor-level deck above it has sides down to the ground', () => {
+    const pts: P[] = [[1, 8.15], [9, 8.15], [9, 11.5], [1, 11.5]];
+    const make = (src: House, id: string, type: 'deck' | 'terrace', z: number): SiteFeature => ({ ...feature(src, 'deck'), uid: id, id, type, points: pts, z, level: 'ground', height: 0, steps: undefined } as SiteFeature);
+    const check = (src: House, grid: TerrainGrid | null) => {
+      const low = make(src, 'low', 'terrace', -3), high = make(src, 'high', 'deck', 3);
+      const lo = verts(buildFeature(src, low, new Materials(src.materials))[0]);
+      expect(lo.length).toBeGreaterThan(0);
+      expect(Math.max(...lo.map((v) => v[2]))).toBeCloseTo(-3, 6);
+      expect(Math.min(...lo.map((v) => v[2]))).toBeLessThan(-3);
+      const hi = verts(buildFeature(src, high, new Materials(src.materials))[0]);
+      expect(Math.max(...hi.map((v) => v[2]))).toBeCloseTo(3, 6);
+      for (const [x, y] of pts) {
+        const at = hi.filter((v) => Math.hypot(v[0] - x, v[1] - y) < 1e-6).map((v) => v[2]);
+        expect(Math.max(...at)).toBeCloseTo(3, 6);
+        expect(Math.min(...at)).toBeCloseTo((grid ? groundAt(grid, x, y) : src.site.grade) - 0.05, 5);
+      }
+    };
+    check(h, g);
+    check(loadHouse(readFileSync(FIX, 'utf8').replace(/  terrain:[\s\S]*?    tension: 0.35\n/, '')).house, null);
+  });
+
   test("a pond's water lies at the lowest ground on its outline; its sides rise to the ground", () => {
     const f = feature(h, 'pond'), o = footprint(f)[0];
     const lo = lowestOnOutline(g, o);

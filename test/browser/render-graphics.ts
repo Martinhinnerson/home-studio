@@ -1,6 +1,6 @@
 import { strict as assert } from 'node:assert';
 import { join } from 'node:path';
-import { chromium } from 'playwright-core';
+import { chromium } from './guard.ts';
 import { serveEditor } from '../../src/app/server.ts';
 
 const server = serveEditor(() => new Map([['workshop', join(import.meta.dir, '../fixtures/editor')]]));

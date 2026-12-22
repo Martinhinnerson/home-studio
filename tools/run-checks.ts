@@ -1,5 +1,5 @@
 // Runs checks side by side with a time limit each: used by checkpoint.ts and tools/browser.ts. A check that
-// exceeds its limit is sent SIGTERM (the browser tests close Chrome on it), then killed, and reported by name.
+// exceeds its limit is sent SIGTERM (the browser tests close Chrome on it), then, 25 s later, its own process tree is killed, and reported by name.
 // The first failure stops the rest (CHECKPOINT_KEEP_GOING=1 or browser.ts --keep-going: run them all). CHECKPOINT_LIMIT_S overrides every limit; CHECKPOINT_JOBS how many run at once.
 import { spawnSync } from 'node:child_process';
 import { cpus } from 'node:os';
@@ -7,6 +7,13 @@ import { cpus } from 'node:os';
 export type Job = { name: string; cmd: string[]; secs: number; limit: number; env?: Record<string, string> };
 const LIMIT = Number(process.env.CHECKPOINT_LIMIT_S) || 0;
 export const JOBS = Math.max(1, Number(process.env.CHECKPOINT_JOBS) || Math.min(5, Math.max(2, cpus().length - 3)));
+
+/** All descendants of a pid (children first found first); never anything outside that tree. */
+function descendants(pid: number): number[] {
+  const all: number[] = [];
+  for (const q = [pid]; q.length;) for (const k of (spawnSync('pgrep', ['-P', String(q.shift())], { encoding: 'utf8' }).stdout ?? '').split('\n').map(Number).filter((n) => n > 1)) { all.push(k); q.push(k); }
+  return all;
+}
 
 /** Runs the jobs JOBS at a time, slowest first; the first failure (or timeout) kills the rest. */
 export async function runAll(jobs: Job[], cwd: string, keepGoing = !!process.env.CHECKPOINT_KEEP_GOING): Promise<boolean> {
@@ -24,7 +31,8 @@ export async function runAll(jobs: Job[], cwd: string, keepGoing = !!process.env
       const timer = setTimeout(() => {
         timedOut = true;
         p.kill('SIGTERM');                                            // the browser tests close Chrome on SIGTERM
-        setTimeout(() => { spawnSync('pkill', ['-KILL', '-P', String(p.pid)]); p.kill('SIGKILL'); }, 5000).unref();
+        // the guard closes Chrome (close(), SIGTERM, SIGKILL of its own tree) within ~15 s; only then kill what is left of THIS check's process tree
+        setTimeout(() => { for (const pid of descendants(p.pid)) try { process.kill(pid, 'SIGKILL'); } catch { /* gone */ } p.kill('SIGKILL'); }, 25000).unref();
       }, limit);
       const [out, err, code] = await Promise.all([new Response(p.stdout).text(), new Response(p.stderr).text(), p.exited]);
       clearTimeout(timer);
@@ -34,7 +42,9 @@ export async function runAll(jobs: Job[], cwd: string, keepGoing = !!process.env
       if (failed && !keepGoing) continue;                             // killed because another check failed
       failed = true;
       console.error(timedOut ? `checkpoint: TIMEOUT ${job.name}: killed after ${limit / 1000}s (limit; CHECKPOINT_LIMIT_S)` : `checkpoint: FAILED  ${job.name} (${secs}s)`);
-      process.stdout.write(out + err);
+      const text = out + err, lines = text.split('\n'), TAIL = Number(process.env.CHECKPOINT_TAIL) || 60;   // the error is at the end; CHECKPOINT_TAIL=100000 prints everything
+      if (!text.trim()) console.error(`checkpoint: ${job.name} printed nothing (exit code ${code}); run it alone: ${job.cmd.join(' ')}`);
+      else process.stdout.write((lines.length > TAIL ? `… ${lines.length - TAIL} earlier lines omitted (CHECKPOINT_TAIL)\n` : '') + lines.slice(-TAIL).join('\n') + '\n');
       if (!keepGoing) for (const q of live) q.kill('SIGTERM');
     }
   };

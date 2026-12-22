@@ -564,7 +564,9 @@ async function menuKeys(browser: import('playwright-core').Browser, errors: stri
     await page.click('#panel-tabs [data-tab=furniture]');
     const src = await page.getAttribute('[data-place="sofa"] img', 'src');
     assert(src?.startsWith('library/thumbs/sofa.webp'), 'sofa picture ' + src);
-    assert(await page.evaluate(() => (document.querySelector('[data-place="sofa"] img') as HTMLImageElement).complete), 'picture loads');
+    // the card's webp may still be decoding under load: wait for its load event (or settle on a broken one) instead of reading .complete once
+    await page.waitForFunction(() => { const i = document.querySelector('[data-place="sofa"] img') as HTMLImageElement; return i.complete; });
+    assert(await page.evaluate(() => { const i = document.querySelector('[data-place="sofa"] img') as HTMLImageElement; return i.complete && i.naturalWidth > 0; }), 'picture loads');
     const count = () => page.evaluate(() => (window as any).studio.ed.raw.floors[0].furniture.length);
     const n0 = await count();
     const drop = await page.evaluate(() => { const { vp } = (window as any).studio; const [u, v] = vp.toScreen([1.5, 2, 0]); return { x: u, y: v }; });

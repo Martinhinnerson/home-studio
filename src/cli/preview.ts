@@ -95,16 +95,13 @@ export async function runPreview(args: string[]) {
     if (!await exists(file)) missingModels.push(`${i.uid}: ${i.model}`);
   }
   if (missingModels.length) throw Error('Missing models (the scene cannot be built): ' + missingModels.join('; '));
-  const { chromium } = await import('playwright-core');
+  const { launchChrome, closeChrome } = await import('./chrome.ts');
   const { serveEditor } = await import('../app/server.ts');
   const width = Math.round(widthArg ?? (values.fast ? 720 : 1280)), height = Math.round(width * 0.75);
   // Only serve editor code. Supply the document and local models privately to this tab.
   const server = serveEditor(() => new Map());
   try {
-    const browser = await chromium.launch({
-      ...(process.env.CHROME_PATH ? { executablePath: process.env.CHROME_PATH } : { channel: 'chrome' }),
-      args: ['--enable-unsafe-swiftshader'],
-    });
+    const browser = await launchChrome();
     try {
       const page = await browser.newPage({ viewport: { width, height } });
       await page.route('**/*', async route => {
@@ -152,6 +149,6 @@ export async function runPreview(args: string[]) {
           ...(fr ? { focusWidth: m(fr[2]-fr[0]), focusDepth: m(fr[3]-fr[1]) } : {}) },
         floorBoundsMetres: fb.map(m), focusBoundsMetres: fr?.map(m), viewCornersOnFloorMetres: bounds,
         missingModels, shadows: false, ms: Math.round(performance.now() - t0), warnings: warnings.slice(0, 3) }));
-    } finally { await browser.close(); }
+    } finally { await closeChrome(browser); }
   } finally { server.stop(true); }
 }

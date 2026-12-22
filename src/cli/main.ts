@@ -18,7 +18,7 @@ const USAGE = `usage:
   home-studio terrain import <house.yaml> <file> --origin E,N  (terrain --help)
   home-studio preview <house.yaml> --out view.png [--floor ID] [--focus UID] [--view iso|plan] [--fast]
   home-studio inspect <house.yaml> [filters]  (inspect --help for examples)
-  home-studio query   <house.yaml> <contents|near|clearance|violations> ...  (query --help)
+  home-studio query   <house.yaml> <contents|near|clearance|violations|ground> ...  (query --help)
   home-studio task    <list|show|add|take|note|done|drop|next> ...  (task --help)
   home-studio check   <house.yaml> [--strict]
   home-studio build   <house.yaml> [--out DIR] [--register register.json] [--strict] [--ifc]

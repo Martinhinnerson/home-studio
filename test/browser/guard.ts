@@ -8,7 +8,8 @@
 //     registered with `track()`, and exits 1. SIGINT and SIGTERM do the same cleanup.
 // Servers (Bun.serve, serveEditor, the fake HA) are registered with `track(server)`; `serveEditor` here is
 // the same function, already tracked.
-import { chromium as pw, type Browser, type BrowserContext, type LaunchOptions, type Page } from 'playwright-core';
+import type { Browser, BrowserContext, LaunchOptions, Page } from 'playwright-core';
+import { closeChrome, launchChrome, terminateChromeSync } from '../../src/cli/chrome.ts';
 import { serveEditor as serve } from '../../src/app/server.ts';
 
 const num = (v: string | undefined, d: number) => (v && Number(v) > 0 ? Number(v) : d);
@@ -52,7 +53,7 @@ async function cleanup(): Promise<void> {
   if (closing) return;
   closing = true;
   for (const f of stoppers) try { await f(); } catch { /* already stopped */ }
-  await Promise.race([Promise.allSettled([...browsers].map((b) => b.close())), new Promise((r) => setTimeout(r, 5000))]);
+  await Promise.allSettled([...browsers].map((b) => closeChrome(b)));   // close(), then SIGTERM, then SIGKILL of this run's own Chrome
 }
 async function bail(why: string): Promise<never> {
   console.error(`\nBROWSER TEST TIMEOUT: ${process.argv[1]?.split('/').pop()}: ${why}\nlast steps:\n  ${recent.join('\n  ') || '(none yet)'}`);
@@ -60,7 +61,7 @@ async function bail(why: string): Promise<never> {
   process.exit(1);
 }
 for (const sig of ['SIGINT', 'SIGTERM', 'SIGHUP'] as const) process.on(sig, () => { cleanup().finally(() => process.exit(130)); });
-process.on('exit', () => { for (const f of stoppers) try { f(); } catch { /* ignore */ } });
+process.on('exit', () => { for (const f of stoppers) try { f(); } catch { /* ignore */ } for (const b of browsers) terminateChromeSync(b); });
 arm();
 
 const TIMED = new Set(['goto', 'evaluate', 'evaluateHandle', 'waitForFunction', 'waitForSelector', 'waitForLoadState', 'waitForURL', 'waitForResponse',
@@ -114,8 +115,7 @@ function guardBrowser(b: Browser): Browser {
 export const chromium = {
   async launch(opts: LaunchOptions = {}): Promise<Browser> {
     note('chromium.launch');
-    const b = await pw.launch({ ...(process.env.CHROME_PATH ? { executablePath: process.env.CHROME_PATH } : { channel: 'chrome' }), timeout: 30000, ...opts });
-    return guardBrowser(b);
+    return guardBrowser(await launchChrome(opts));
   },
 };
 export type { Browser, Page };

@@ -157,22 +157,18 @@ async function drawInPage(text: string, size: number, scale: number) {
 
 export async function chromeAvailable(): Promise<boolean> {
   try {
-    const { chromium } = await import('playwright-core');
-    const b = await chromium.launch({ ...(process.env.CHROME_PATH ? { executablePath: process.env.CHROME_PATH } : { channel: 'chrome' }) });
-    await b.close(); return true;
+    const { launchChrome, closeChrome } = await import('../../src/cli/chrome.ts');
+    await closeChrome(await launchChrome()); return true;
   } catch { return false; }
 }
 
 export async function renderAll(todo: { entry: ThumbEntry; hash: string }[], index: ThumbIndex, log = (s: string) => console.log(s), out = OUT) {
-  const { chromium } = await import('playwright-core');
+  const { launchChrome, closeChrome } = await import('../../src/cli/chrome.ts');
   const { serveEditor } = await import('../../src/app/server.ts');
   const server = serveEditor(() => new Map());
   const px = SIZE * SUPERSAMPLE;
   try {
-    const browser = await chromium.launch({
-      ...(process.env.CHROME_PATH ? { executablePath: process.env.CHROME_PATH } : { channel: 'chrome' }),
-      args: ['--enable-unsafe-swiftshader'],
-    });
+    const browser = await launchChrome();
     try {
       const page = await browser.newPage({ viewport: { width: px, height: px }, deviceScaleFactor: 1 });
       page.on('pageerror', e => log('page error: ' + e.message));
@@ -197,13 +193,13 @@ export async function renderAll(todo: { entry: ThumbEntry; hash: string }[], ind
         if (old && old.file !== file) await rm(join(out, old.file), { force: true });
         index.thumbs[entry.id] = { file, size: SIZE, bytes: bytes.length, hash };
       }
-    } finally { await browser.close(); }
+    } finally { await closeChrome(browser); }
   } finally { server.stop(true); }
 }
 
 /** One image of every thumbnail with its id, on a light background and again on a dark one (to see the edges). */
 export async function contactSheet(index: ThumbIndex, file: string) {
-  const { chromium } = await import('playwright-core');
+  const { launchChrome, closeChrome } = await import('../../src/cli/chrome.ts');
   const cells = await Promise.all(Object.entries(index.thumbs).map(async ([id, e]) => {
     const b = await readFile(join(OUT, e.file));
     return `<figure><img src="data:image/${e.file.split('.').pop()};base64,${b.toString('base64')}"><figcaption>${id}</figcaption></figure>`;
@@ -211,12 +207,12 @@ export async function contactSheet(index: ThumbIndex, file: string) {
   const html = `<style>body{margin:0;display:grid;grid-template-columns:repeat(12,128px);font:9px sans-serif;background:#fff}
     figure{margin:0;width:128px;height:140px;text-align:center}figure:nth-child(odd){background:#f3f3f0}figure:nth-child(4n+2){background:#2b2d30;color:#ddd}
     img{width:128px;height:128px}figcaption{height:12px;overflow:hidden;white-space:nowrap}</style>${cells.join('')}`;
-  const browser = await chromium.launch({ ...(process.env.CHROME_PATH ? { executablePath: process.env.CHROME_PATH } : { channel: 'chrome' }) });
+  const browser = await launchChrome();
   try {
     const page = await browser.newPage({ viewport: { width: 12 * 128, height: 800 } });
     await page.setContent(html);
     await page.screenshot({ path: file, fullPage: true });
-  } finally { await browser.close(); }
+  } finally { await closeChrome(browser); }
 }
 
 async function main() {

@@ -1,7 +1,7 @@
 ---
 id: 164
 title: Flaky browser checks under parallel load
-status: open
+status: done
 labels:
   - agent-ready
   - testing
@@ -14,3 +14,5 @@ Under checkpoint --browser=all (5 at a time) two suites failed once each and pas
 
 ## Log
 
+- 2026-12-22T13:05:33.012Z claude-chrome: status: done
+- 2026-12-22T13:05:33.012Z claude-chrome: editor.ts picture check waits for load; items.ts waits for async library placement; run-checks prints the failing suite's output tail (CHECKPOINT_TAIL) and notes empty output.

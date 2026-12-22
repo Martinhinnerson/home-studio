@@ -179,15 +179,13 @@ export async function renderEditPreview(changes: Record<string, unknown>[], afte
 /** 3D: the existing headless Chrome path. Both panels use one camera frame; changed items are tinted orange in the after panel. */
 async function render3d(opt: PreviewOptions, afterText: string, floor: string, frame: Rect, ids: string[],
   labels: [string, string], notes: string[]): Promise<{ png: Uint8Array; W: number; H: number }> {
-  const { chromium } = await import('playwright-core');
+  const { launchChrome, closeChrome } = await import('./chrome.ts');
   const { serveEditor } = await import('../app/server.ts');
   const dir = await realpath(opt.dir);
   const pw = 720, ph = 540;
   const server = serveEditor(() => new Map());
   try {
-    const browser = await chromium.launch({
-      ...(process.env.CHROME_PATH ? { executablePath: process.env.CHROME_PATH } : { channel: 'chrome' }),
-      args: ['--enable-unsafe-swiftshader'] });
+    const browser = await launchChrome();
     try {
       const page = await browser.newPage({ viewport: { width: pw, height: ph } });
       await page.route('**/*', async route => {
@@ -234,6 +232,6 @@ async function render3d(opt: PreviewOptions, afterText: string, floor: string, f
       if (!font) notes.push('no font for PNG text: labels dropped');
       notes.push('3D highlight tints changed items only (walls, rooms and openings are not tinted)');
       return { png: await rasterise(s.svg, s.W, font), W: s.W, H: s.H };
-    } finally { await browser.close(); }
+    } finally { await closeChrome(browser); }
   } finally { server.stop(true); }
 }

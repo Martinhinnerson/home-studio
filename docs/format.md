@@ -238,11 +238,26 @@ site:
 | `step` | The grid's spacing, 0.1 to 5 m (0.5). Use 1 for large plots. |
 | `tension` | 0 is the smoothest surface (it may bulge past the controls), 1 the tightest (never past the highest or lowest control, but creased at them); 0.35. |
 
-The surface is smooth and passes through every control (a spline in tension on the grid, src/geom/terrain.ts). Ids are `id`, else `site:terrain:<name>`; unnamed controls are `Point 1`, `Line 2`, `Pad 3` by position. Errors: a control outside the plot, an unknown key, a short line, a crossing closed line, `flat` without `closed`, a step that makes too fine a grid. Lines at different heights that cross or touch give a warning: the ground steps there.
+The surface is smooth and passes through every control (a spline in tension on the grid, src/geom/terrain.ts). Ids are `id`, else `site:terrain:<name>`; unnamed controls are `Point 1`, `Line 2`, `Pad 3` by position. Errors: a control outside the plot, an unknown key, a short line, a crossing closed line, `flat` without `closed`, a step that makes too fine a grid. Lines at different heights that cross or touch give a warning: the ground steps there. **Pads must not conflict:** two flat pads at *different* heights may not nest, overlap, or pin the same grid node (pads closer than about a grid step), because a pad is level and the solver would silently average them; normalization fails with an error naming both pads and their heights. Rule: no inner-wins raised platforms inside a bigger pad; make the terrace a ring, or keep the pads apart. Pads at the same height may nest or overlap freely, and disjoint pads are unaffected. `terrain.line.add`/`set` refuse a conflicting pad.
 
 The [slope cottage fixture](../test/fixtures/terrain/house.yaml) combines four corner elevations, a spot height, a contour across the plot, a flat patio pad and an approach path. Open its folder in the editor and switch to Site to inspect the plot. A plain `home-studio inspect <file>` includes a compact `result.site.terrain` summary on houses with terrain.
 
 **Commands.** `terrain.set {corners, step, tension}` (null removes a key), `terrain.point.add {at, h, name, id, as}`, `terrain.point.set {point, ...}`, `terrain.point.delete {point}`, `terrain.line.add {points, h, closed, flat, name, id, as}`, `terrain.line.set {line, ...}` and `terrain.line.delete {line}`, one undo step each, in `home-studio edit` and the editor. A control is named by its uid, its name, `site.terrain.points[i]` / `site.terrain.lines[i]` or an alias.
+
+**Ground query.** `home-studio query house.yaml ground x,y [x,y ...] [--json]` reads the solved ground at points, the same sampler the builder uses. Each point gives `{x, y, z, above_grade, outside}`: `z` is the world elevation, `above_grade` is `z - site.grade`, and `outside` is true when the point lies outside `site.plot`. A point on a spot height (within 5 cm) or inside a flat pad also gives `control`, the control's name. Outside the plot the height is the ground at the nearest point of the plot's edge, so it is a clamped edge height, not an extrapolation. A plot without terrain is flat: `z` is `grade` and `above_grade` is 0. Points are in metres; the text form prints one line per point.
+
+Read the ground under a footprint before you place a building or a pad, then pass the height you want:
+
+```sh
+home-studio query house.yaml ground -11.4,-9.2 -5.6,-9.2 -11.4,-3 -5.6,-3 --json
+# the highest corner is z -0.469 (above_grade -0.169): build the garage's floor there
+```
+
+```json
+[{"op":"building.add","building":"Garage","rect":[-11.4,-9.2,-5.6,-3.0],"height":2.6,"z":-0.469,"facade":"panel_white","as":"garage"}]
+```
+
+`building.add` defaults `z` to the garden's level (`grade`), not to the ground under the footprint, so pass the height you read: `z` is an absolute floor height. A pad's `h` is above `site.grade`, so for a pad give the `above_grade` you want, not `z`.
 
 `home-studio preview house.yaml --view plan --floor site --out site.png` draws the site plan: the plot, the house's walls and rooms, the features (gates with their swing, fence posts, steps), the outdoor things and their names (`--layers ids` for uids; `--focus` a feature or thing to crop to it).
 

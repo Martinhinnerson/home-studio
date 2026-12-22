@@ -40,6 +40,36 @@ export function linesMeet(a: Pick<TerrainLine, 'points' | 'closed'>, b: Pick<Ter
   return false;
 }
 
+function inRing(x: number, y: number, poly: P2[]): boolean {
+  let ins = false;
+  for (let i = 0, j = poly.length - 1; i < poly.length; j = i++) {
+    const [xi, yi] = poly[i], [xj, yj] = poly[j];
+    if ((yi > y) !== (yj > y) && x < ((xj - xi) * (y - yi)) / (yj - yi) + xi) ins = !ins;
+  }
+  return ins;
+}
+
+/** The grid nodes a pad pins (src/geom/terrain.ts controls): inside it, and the corners of every cell its outline
+ *  crosses. The solver's grid starts at the plot's SW corner. Coarser multigrid levels use a subset of these
+ *  nodes and pin nothing, so a clash on the finest grid is the only one there can be. */
+function padNodes(pts: P2[], plot: Rect, step: number): Set<number> {
+  const nx = Math.max(3, Math.ceil((plot[2] - plot[0]) / step - 1e-9) + 1), ny = Math.max(3, Math.ceil((plot[3] - plot[1]) / step - 1e-9) + 1);
+  const xs = pts.map((p) => p[0]), ys = pts.map((p) => p[1]);
+  const i0 = Math.max(0, Math.floor((Math.min(...xs) - plot[0]) / step)), i1 = Math.min(nx - 1, Math.ceil((Math.max(...xs) - plot[0]) / step));
+  const j0 = Math.max(0, Math.floor((Math.min(...ys) - plot[1]) / step)), j1 = Math.min(ny - 1, Math.ceil((Math.max(...ys) - plot[1]) / step));
+  const out = new Set<number>();
+  for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) if (inRing(plot[0] + i * step, plot[1] + j * step, pts)) out.add(j * nx + i);
+  for (const [a, b] of segments({ points: pts, closed: true })) {
+    const n = Math.max(1, Math.ceil(Math.hypot(b[0] - a[0], b[1] - a[1]) / (step / 4)));
+    for (let s = 0; s < n; s++) {
+      const x = a[0] + ((b[0] - a[0]) * s) / n, y = a[1] + ((b[1] - a[1]) * s) / n;
+      const ci = Math.min(Math.max(Math.floor((x - plot[0]) / step), 0), nx - 2), cj = Math.min(Math.max(Math.floor((y - plot[1]) / step), 0), ny - 2);
+      for (const [di, dj] of [[0, 0], [1, 0], [0, 1], [1, 1]]) out.add((cj + dj) * nx + ci + di);
+    }
+  }
+  return out;
+}
+
 /** site.terrain, normalized (null: no terrain, flat ground). Errors go to `fail`, doubts to `warn`. */
 export function terrain(v: unknown, plot: Rect, fail: Fail, warn: (m: string) => void = () => {}): Terrain | null {
   if (v === undefined || v === null) return null;
@@ -111,6 +141,19 @@ export function terrain(v: unknown, plot: Rect, fail: Fail, warn: (m: string) =>
     return { uid: uidOf(r, name, f), src, name, points: ps, h: height(r, f), closed, flat };
   });
 
+  // Pads at different heights must not nest, overlap or pin the same grid node (the solver would average them).
+  const pads = lines.filter((l) => l.flat && l.closed);
+  const padSets = new Map<string, Set<number>>();
+  for (let a = 0; a < pads.length; a++) for (let b = a + 1; b < pads.length; b++) {
+    const A = pads[a], B = pads[b];
+    if (Math.abs(A.h - B.h) <= 1e-9) continue;
+    const who = `${A.src} (${A.name}, ${A.h} m) and ${B.src} (${B.name}, ${B.h} m)`;
+    const how = linesMeet(A, B) ? 'overlap' : B.points.some((p) => inRing(p[0], p[1], A.points)) || A.points.some((p) => inRing(p[0], p[1], B.points)) ? 'are nested' : '';
+    if (how) fail(`site.terrain: flat pads ${who} ${how} at different heights; a pad is level, so one ground cannot hold both. Make them the same height or keep them apart`);
+    const na = padSets.get(A.uid) ?? padNodes(A.points, plot, step), nb = padSets.get(B.uid) ?? padNodes(B.points, plot, step);
+    padSets.set(A.uid, na); padSets.set(B.uid, nb);
+    for (const k of na) if (nb.has(k)) fail(`site.terrain: flat pads ${who} share grid nodes (they are closer than the ${step} m grid resolves) at different heights; move them apart or use a finer step`);
+  }
   for (let a = 0; a < lines.length; a++) for (let b = a + 1; b < lines.length; b++) {
     if (Math.abs(lines[a].h - lines[b].h) > 1e-9 && linesMeet(lines[a], lines[b])) {
       warn(`${lines[a].src} (${lines[a].name}, ${lines[a].h} m) and ${lines[b].src} (${lines[b].name}, ${lines[b].h} m) cross at different heights; the ground steps there`);

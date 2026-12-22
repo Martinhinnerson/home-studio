@@ -55,9 +55,12 @@ try {
     const q = await point(4.5, 1);
     await page.mouse.click(q.x, q.y);
     await ready();
+    // a Library model is measured and placed asynchronously: ready() can be true before the item exists (a race under parallel load)
+    await page.waitForFunction(() => (window as any).studio.ed.raw.floors[0].furniture.some((f: any) => f.model === 'lib:cabinet-blue') && (window as any).studio.ed.selection?.uid);
   };
   await placeCabinet();
   await page.click('#undo');
+  await page.waitForFunction((t) => (window as any).studio.ed.doc.toString() === t, withSofa).catch(() => {});
   assert.equal(await text(), withSofa, 'one undo removes the library model');
   await placeCabinet();
   list = await furniture();
@@ -72,6 +75,7 @@ try {
   assert(uid, 'the placed item is selected');
   await page.click('#panel-tabs [data-tab=properties]').catch(() => {});
   const w = page.getByLabel('W × D × H w');
+  await w.waitFor();
   await w.fill('1.5');
   await w.press('Tab');
   await ready();
