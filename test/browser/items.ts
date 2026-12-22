@@ -109,14 +109,17 @@ try {
     vp.model.traverse((o: any) => {
       let p = o, mine = false;
       for (; p; p = p.parent) if (p.userData?.uid === 'floor0:tallrobe' || String(p.userData?.uid ?? '').includes('tallrobe')) mine = true;
-      if (!mine || !o.isMesh) return;
+      if (!mine || !o.isMesh || o.userData.cap) return;
       for (const m of ([] as any[]).concat(o.material)) { meshes++; if (m.clippingPlanes?.length) { clipped++; planes.add(String(m.clippingPlanes[0].constant)); cutY = m.clippingPlanes[0].constant; } }
     });
-    return { meshes, clipped, planes: [...planes], mode: vp.mode, whole: vp.wholeWalls, cutY, floorZ: floor.z, cut: floor.cut };
+    let lids = 0;
+    vp.model.traverse((o: any) => { if (o.userData?.cap && o.visible) { let p = o, mine = false; for (; p; p = p.parent) if (String(p.userData?.uid ?? '').includes('tallrobe')) mine = true; if (mine) lids++; } });
+    return { lids, meshes, clipped, planes: [...planes], mode: vp.mode, whole: vp.wholeWalls, cutY, floorZ: floor.z, cut: floor.cut };
   });
   const s1 = await cutState();
   assert(s1.meshes > 0 && s1.clipped === s1.meshes, 'every wardrobe mesh is clipped in the floor view: ' + JSON.stringify(s1));
   assert.equal(s1.planes.length, 1);
+  assert.equal(s1.lids, 1, 'the cut wardrobe has one cap (#182): ' + JSON.stringify(s1));
   assert(Math.abs(s1.cutY - (s1.floorZ + s1.cut)) < 1e-6, 'the plane sits at the floor cut: ' + JSON.stringify(s1));
   // pixels: the wardrobe's top (2.4 m) is not drawn in the cut view, and is with Whole walls
   // highest drawn magenta pixel (screen v) against where the cut height and the 2.4 m top of the box project
@@ -140,6 +143,7 @@ try {
   assert(cutPx.top !== 1e9 && cutPx.top >= cutPx.cutV - 4, 'no wardrobe pixels above the cut in the cut view: ' + JSON.stringify(cutPx));
   await page.click('#whole');
   const s2 = await cutState();
+  assert.equal(s2.lids, 0, 'no cap with Whole walls (#182)');
   assert.equal(s2.clipped, 0, 'whole with Whole walls: ' + JSON.stringify(s2));
   const wholePx = await topPixel();
   await page.screenshot({ path: join(shots, '6-furniture-whole.png') });
@@ -147,6 +151,7 @@ try {
   await page.click('#whole');
   await page.evaluate(() => (window as any).studio.vp.setSite(true));
   const s3 = await cutState();
+  assert.equal(s3.lids, 0, 'no cap in the outside view (#182)');
   assert.equal(s3.clipped, 0, 'whole in the outside view: ' + JSON.stringify(s3));
   await page.click('#undo');
   assert.deepEqual(errors, []);

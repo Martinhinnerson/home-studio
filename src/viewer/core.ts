@@ -180,6 +180,7 @@ function roleOf(o) {
 }
 const WALL_ROLES = new Set(['walls', 'wall_upper', 'facade']);              // walls you can tap to keep, and that block the figure
 const BUILDUP_GAP = 0.35;      // how far apart a build-up's layers float when lifted apart (#37), metres
+const BUILDUP_BASE = 1.5;      // and how high the lowest floats over the floor: above the cut walls
 const CUT_ROLES = new Set([...WALL_ROLES, 'window', 'door', 'trim']);       // lowered with the cutaway
 const clamp01 = (v) => Math.min(1, Math.max(0, v));
 const smooth = (a, b, v) => { const t = clamp01((v - a) / (b - a)); return t * t * (3 - 2 * t); };
@@ -2248,7 +2249,7 @@ export class HouseCore {
   }
 
   // A floor's build-up lifted apart (#37): on the floor looked at, each layer of its build-up floats
-  // above the floor, the top layer highest, BUILDUP_GAP apart, with the floor's surface hidden. Off in
+  // above the cut walls, the top layer highest, BUILDUP_GAP apart, with the floor's surface hidden. Off in
   // the outside and whole-house views. A toggle in the view's corner while the floor has layers.
   _setBuildup(on) {
     this._buildupOn = !!on;
@@ -2279,7 +2280,7 @@ export class HouseCore {
     for (const l of layers) {
       const on = show && l.floor === fk;
       l.node.visible = on;
-      l.node.position.y = on ? l.y + BUILDUP_GAP * (l.n - l.i) : l.y;
+      l.node.position.y = on ? l.y + BUILDUP_BASE + BUILDUP_GAP * (l.n - 1 - l.i) : l.y;
     }
     for (const f of this._finishes || []) {             // only what this hid shows again
       if (show && f.floor === fk) { if (f.node.visible) { f.node.visible = false; f.hid = true; } }

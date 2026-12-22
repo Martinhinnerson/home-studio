@@ -166,6 +166,7 @@ export class Viewport {
   }
 
   private readonly sky = new THREE.Scene();
+  private readonly depthOnly = new THREE.MeshBasicMaterial({ colorWrite: false, side: THREE.DoubleSide });
   private ao?: Awaited<ReturnType<typeof createAO>>;
   private aoVersion = 0;
   private aoUnavailable?: () => void;
@@ -224,15 +225,39 @@ export class Viewport {
         r.setRenderTarget(null);
         r.render(this.sky, camera);
         this.scene.background = null;
-        const autoClear = r.autoClear;
+        const autoClear = r.autoClear, shadows = r.shadowMap.autoUpdate;
         try {
-          r.setRenderTarget(a.rt);
-          r.setClearAlpha(0);
-          r.render(this.scene, camera);
-          r.autoClear = false;
-          a.gtao.render(r, a.rt2, a.rt, 0, false);
-          a.out.render(r, a.rt, a.rt2, 0, false);
-        } finally { this.scene.background = sky; r.autoClear = autoClear; }
+          // Transparent things (glass, clouds, overlays) stay out of the AO passes: blended into the linear
+          // target they came out more opaque and bluer than the screen's blending of encoded colours. They are
+          // drawn to the screen after the composite, against a depth of the opaque scene, as without AO.
+          // (Colour writes off, not hidden, so they still cast shadows.)
+          const clear = new Set<THREE.Material>(), opaque = new Set<THREE.Material>();
+          this.scene.traverseVisible((o) => {
+            const m = (o as THREE.Mesh).material as THREE.Material | THREE.Material[] | undefined;
+            if (m) for (const x of Array.isArray(m) ? m : [m]) (x.transparent ? clear : opaque).add(x);
+          });
+          const set = (ms: Set<THREE.Material>, f: (m: THREE.Material) => void) => ms.forEach(f);
+          set(clear, (m) => { m.colorWrite = false; });
+          try {
+            r.setRenderTarget(a.rt);
+            r.setClearAlpha(0);
+            r.render(this.scene, camera);
+            r.autoClear = false;
+            a.gtao.render(r, a.rt2, a.rt, 0, false);
+            a.out.render(r, a.rt, a.rt2, 0, false);
+          } finally { set(clear, (m) => { m.colorWrite = true; }); }
+          if (clear.size) {
+            r.setRenderTarget(null);
+            r.clearDepth();
+            r.shadowMap.autoUpdate = false;     // the shadow maps are already drawn this frame
+            set(clear, (m) => { m.visible = false; });
+            this.scene.overrideMaterial = this.depthOnly;
+            try { r.render(this.scene, camera); }
+            finally { this.scene.overrideMaterial = null; set(clear, (m) => { m.visible = true; }); }
+            set(opaque, (m) => { m.visible = false; });
+            try { r.render(this.scene, camera); } finally { set(opaque, (m) => { m.visible = true; }); }
+          }
+        } finally { this.scene.background = sky; r.autoClear = autoClear; r.shadowMap.autoUpdate = shadows; }
         return;
       } catch (error) {
         console.warn('Ambient occlusion unavailable', error);
@@ -378,10 +403,12 @@ export class Viewport {
   private cutPlane = new THREE.Plane(new THREE.Vector3(0, -1, 0), 1e6);
   private prepareItems(root: THREE.Object3D): void {
     const own: THREE.Material[] = [];
+    const groups: THREE.Object3D[] = [];
     const walk = (o: THREE.Object3D, item: boolean) => {
       const x = o.userData;
       if (x.exterior !== undefined || x.room !== undefined || x.upper) return;
       const inItem = item || (!!x.uid && x.role !== 'ground_item' && x.role !== 'ground');
+      if (inItem && !item) groups.push(o);
       const m = o as THREE.Mesh;
       if (inItem && m.isMesh && !x.cutItem) {
         x.cutItem = true;
@@ -392,10 +419,61 @@ export class Viewport {
     };
     walk(root, false);
     if (own.length) this.itemClones.set(root, own);
+    if (groups.length) this.itemGroups.set(root, groups);
   }
   private releaseItems(root: THREE.Object3D): void {
     for (const m of this.itemClones.get(root) ?? []) m.dispose();
     this.itemClones.delete(root);
+    for (const g of this.itemGroups.get(root) ?? []) {
+      const lid = g.userData.capMesh as THREE.Mesh | undefined;
+      if (lid) { lid.geometry.dispose(); (lid.material as THREE.Material).dispose(); }
+    }
+    this.itemGroups.delete(root);
+  }
+
+  /** A flat lid at the cut (#182): the item's bounding box in its own frame, cut at the cut height, in its main colour,
+   *  a little darker, so cut furniture reads solid like a wall's top. Made on the first cut, hidden otherwise. */
+  private itemGroups = new Map<THREE.Object3D, THREE.Object3D[]>();
+  private liftLid(g: THREE.Object3D, cutWorld: THREE.Vector3, on: boolean): void {
+    let lid = g.userData.capMesh as THREE.Mesh | undefined;
+    if (!on) { if (lid) lid.visible = false; return; }
+    g.updateWorldMatrix(true, true);
+    const inv = g.matrixWorld.clone().invert();
+    const z = cutWorld.clone().applyMatrix4(inv).z;
+    let box = g.userData.lidBox as THREE.Box3 | undefined;
+    if (!box) {
+      box = new THREE.Box3();
+      g.traverse((o) => {
+        const m = o as THREE.Mesh;
+        if (!m.isMesh || o.userData.cap || !m.geometry) return;
+        if (!m.geometry.boundingBox) m.geometry.computeBoundingBox();
+        box!.union(m.geometry.boundingBox!.clone().applyMatrix4(new THREE.Matrix4().multiplyMatrices(inv, m.matrixWorld)));
+      });
+      g.userData.lidBox = box;
+    }
+    if (box.isEmpty() || !(box.min.z + 1e-4 < z && z < box.max.z - 1e-4)) { if (lid) lid.visible = false; return; }
+    if (!lid) {
+      let colour: THREE.Color | null = null, best = 0;   // the main colour: that of the biggest part
+      g.traverse((o) => {
+        const m = o as THREE.Mesh;
+        if (!m.isMesh || o.userData.cap || !m.geometry.boundingBox) return;
+        const mat = (Array.isArray(m.material) ? m.material[0] : m.material) as THREE.MeshStandardMaterial;
+        const v = m.geometry.boundingBox.getSize(new THREE.Vector3());
+        const vol = v.x * v.y * v.z * Math.abs(m.scale.x * m.scale.y * m.scale.z);
+        if (mat?.color && vol >= best) { best = vol; colour = mat.color.clone(); }
+      });
+      const mat = new THREE.MeshLambertMaterial({ color: (colour ?? new THREE.Color(0x888888) as THREE.Color).multiplyScalar(0.8), side: THREE.DoubleSide });
+      lid = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), mat);
+      lid.userData = { cap: true, cutItem: true };
+      lid.raycast = () => {};
+      lid.castShadow = lid.receiveShadow = false;
+      g.add(lid);
+      g.userData.capMesh = lid;
+    }
+    const size = box.getSize(new THREE.Vector3()), mid = box.getCenter(new THREE.Vector3());
+    lid.position.set(mid.x, mid.y, z);
+    lid.scale.set(size.x, size.y, 1);
+    lid.visible = true;
   }
 
   /** The cut plane for the furniture of the floor looked at: on in the floor view without whole walls. */
@@ -407,9 +485,12 @@ export class Viewport {
       this.cutPlane.constant = new THREE.Vector3(0, 0, f.z + f.cut).applyMatrix4(this.root.matrixWorld).y;
       this.renderer.localClippingEnabled = true;
     }
+    const cutWorld = on ? new THREE.Vector3(0, 0, f.z + f.cut).applyMatrix4(this.root.matrixWorld) : null;
     for (const [root, mats] of this.itemClones) {
       const own = on && String(root.userData.floor) === String(f.id);
       for (const m of mats) m.clippingPlanes = own ? [this.cutPlane] : null;
+      if (own || this.itemGroups.get(root)?.some(g => g.userData.capMesh?.visible))
+        for (const g of this.itemGroups.get(root) ?? []) this.liftLid(g, cutWorld!, own);
     }
   }
 

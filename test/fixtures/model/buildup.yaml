@@ -1,0 +1,52 @@
+# Floor build-up layers (#37): a floor's own build-up, a room's over it and a renovated zone.
+house: Build-up
+site: {ground: false}
+materials:
+  oak: {color: "#b98a57"}
+  screed: {color: "#a7a39b"}
+  insulation: {color: "#e8d36a"}
+  tiles: {color: "#dfe6ea"}
+floors:
+  - id: ground
+    z: 0
+    height: 2.5
+    walls:
+      - {from: [0, 0], to: [8, 0], outer: true}
+      - {from: [8, 0], to: [8, 6], outer: true}
+      - {from: [8, 6], to: [0, 6], outer: true}
+      - {from: [0, 6], to: [0, 0], outer: true}
+    rooms:
+      - {key: hall, name: Hall, rects: [[0, 0, 8, 6]]}
+  - id: upper
+    z: 2.8
+    height: 2.4
+    buildup:
+      - {name: Oak parquet, thickness: 0.015, material: oak}
+      - {name: Screed, thickness: 0.05, material: screed}
+      - {name: Insulation, thickness: 0.035, material: insulation}
+      - {name: Concrete slab, thickness: 0.2, material: concrete}
+    buildup_zones:
+      - name: Renovated corner
+        rect: [0, 0, 2, 2]
+        buildup:
+          - {name: Vinyl, thickness: 5 mm, material: "#7a8a99"}
+          - {name: Levelling screed, thickness: 0.095, material: screed}
+          - {name: Concrete slab, thickness: 0.2, material: concrete}
+    walls:
+      - {from: [0, 0], to: [8, 0], outer: true}
+      - {from: [8, 0], to: [8, 6], outer: true}
+      - {from: [8, 6], to: [0, 6], outer: true}
+      - {from: [0, 6], to: [0, 0], outer: true}
+      - {from: [5, 0], to: [5, 6]}
+    rooms:
+      - {key: living, name: Living room, rects: [[0, 0, 5, 6]], floor: oak}
+      - key: bath
+        name: Bathroom
+        rects: [[5, 0, 8, 6]]
+        floor: tiles
+        buildup:
+          - {name: Tiles, thickness: 0.01, material: tiles}
+          - {name: Screed, thickness: 0.06, material: screed}
+          - {name: Membrane, thickness: 0.002, material: "#334455"}
+          - {name: Insulation, thickness: 0.028, material: insulation}
+          - {name: Concrete slab, thickness: 0.2, material: concrete}

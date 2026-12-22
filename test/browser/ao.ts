@@ -53,6 +53,54 @@ try {
     assert(await page.evaluate(() => !(window as any).studio.vp.ao));
     assert.deepEqual(errors, []);
   }
+  // Glass must look the same with AO on and off: a translucent pane in front of the camera, mean colour of a patch.
+  {
+    const shots = process.env.AO_GLASS_SHOTS;
+    const page = await browser.newPage({ reducedMotion: 'reduce', viewport: { width: 1000, height: 700 } });
+    await page.goto(server.url + '?example=workshop&view=floor');
+    await page.waitForFunction(() => (window as any).studio?.ed.ready);
+    await page.evaluate(() => {
+      const vp = (window as any).studio.vp;
+      let src: any;
+      vp.scene.traverse((o: any) => { if (!src && o.isMesh && o.geometry?.attributes?.position) src = o; });
+      const mesh = src.clone(), g = new src.geometry.constructor(), A = src.geometry.attributes.position.constructor;
+      const s = 3;
+      g.setAttribute('position', new A(new Float32Array([-s, -s, 0, s, -s, 0, s, s, 0, -s, -s, 0, s, s, 0, -s, s, 0]), 3));
+      g.setAttribute('normal', new A(new Float32Array([0, 0, 1, 0, 0, 1, 0, 0, 1, 0, 0, 1, 0, 0, 1, 0, 0, 1]), 3));
+      mesh.geometry = g;
+      const m = src.material.clone?.() ?? src.material[0].clone();
+      m.color.set(0xb4d4f0); m.roughness = 0.1; m.metalness = 0; m.transparent = true; m.opacity = 0.25; m.depthWrite = false; m.side = 2; m.map = null;
+      mesh.material = m;
+      mesh.name = 'test-glass'; mesh.visible = true; mesh.frustumCulled = false;
+      mesh.matrixAutoUpdate = true;
+      vp.scene.add(mesh);
+      const cam = vp.persp, d = cam.getWorldDirection(cam.position.clone());
+      mesh.position.copy(cam.position).addScaledVector(d, 6);
+      mesh.quaternion.copy(cam.quaternion);
+      mesh.scale.setScalar(1);
+      vp.requestRender();
+    });
+    const patch = () => page.evaluate(() => {
+      const c = (window as any).studio.vp.renderer.domElement as HTMLCanvasElement, t = document.createElement('canvas');
+      t.width = c.width; t.height = c.height;
+      const x = t.getContext('2d')!;
+      x.drawImage(c, 0, 0);
+      const d = x.getImageData(c.width / 2 - 100, c.height / 2 - 100, 200, 200).data, m = [0, 0, 0];
+      for (let i = 0; i < d.length; i += 4) for (let k = 0; k < 3; k++) m[k] += d[i + k] / (d.length / 4);
+      return m;
+    });
+    await page.waitForTimeout(500);
+    const off = await patch();
+    if (shots) await page.screenshot({ path: join(shots, 'off.png') });
+    await page.evaluate(() => (window as any).studio.vp.setAO(true));
+    await page.waitForFunction(() => (window as any).studio.vp.ao?.rt.width > 1);
+    await page.waitForTimeout(800);
+    const on = await patch();
+    if (shots) await page.screenshot({ path: join(shots, 'on.png') });
+    console.log('glass patch off', off.map(Math.round), 'on', on.map(Math.round));
+    off.forEach((v: number, k: number) => assert(Math.abs(v - on[k]) < 6, `glass channel ${k}: ${v} with AO off, ${on[k]} with AO on`));
+    await page.close();
+  }
 } finally {
   await browser.close();
   server.stop();

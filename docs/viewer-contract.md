@@ -91,6 +91,22 @@ A house with `site.terrain` adds `site.terrain` to twin.json. The key is additiv
 - The GLB already carries the sloped ground mesh (`role: ground`). The viewer uses the grid only for its own effects: rain and snow, the snowman's spot, fireflies, birds and the sleigh, the grid cable, the lightning's foot, the basement soil cutaway, window light on the lawn and the land past the plot.
 - The viewer reads the grid with `groundFn` in `src/viewer/terrain.ts`, which is bilinear on the grid. Past the plot the land continues the edge's slope and levels out: `h = h_edge + s·d·e^(−d/40 m)`, with `s` capped at ±30 % and `d` the distance past the edge. A corner gets both edges. Streets past the plot follow the land. On sloping ground, a street is found by lying thinly on the ground all along its length, not by being flat.
 
+### Floor build-up: `floors[k].buildup` (#37)
+
+A floor with build-up layers (a floor's, a room's or a zone's `buildup`, docs/format.md) adds `buildup` to that floor in twin.json. The key is additive, so VIEWER_API stays 1. A house without a build-up writes no key, and its GLB and twin.json are byte for byte what they were (`test/buildup.test.ts`).
+
+```json
+"floors": {"upper": {"name": "Upper", "z": 2.8, "buildup": [
+  {"id": "floor", "label": "Upper", "total": 0.3, "layers": [
+    {"name": "Oak parquet", "thickness": 0.015, "material": "oak", "object": "Build-up Upper: Oak parquet", "top": 0, "bottom": -0.015}, ...]},
+  {"id": "room:bath", "label": "Bathroom", "src": "upper.rooms[1].buildup", "total": 0.3, "layers": [...]},
+  {"id": "zone:0", "label": "Renovated corner", "src": "upper.buildup_zones[0]", "total": 0.3, "layers": [...]}]}}
+```
+
+- Each layer is one GLB node (`object`; three's loader turns spaces in the name into `_`) under the floor's root, with extras `role: floor_layer`, `layer` (its index, 0 is the top), `layers` (how many), `buildup` (the id above), `layer_name` and `thickness`. `top` and `bottom` are metres relative to the floor's level.
+- The viewer hides these nodes. `core._setBuildup(true)` shows the floor looked at with its layers lifted apart: each one floats 0.35 m above the one under it, the top layer highest, and the floor's own surfaces (`role: floor`, `base_slab`) are hidden meanwhile. A "Show build-up" button in the view's corner does the same while the floor has layers. Outside and the whole-house view show no layers. `_setBuildup` is in CORE_NAMES, so ha-house3d's info panel can offer it as an action.
+- Studio's editor viewport also hides them; IFC gives each build-up's slab an IfcMaterialLayerSetUsage.
+
 ## 3. Versioning
 
 - `VIEWER_API` (now 1) is the contract's major version. Removing or renaming a member, changing what it means or changing the shape of an event bumps it. A host checks `mod.apiVersion === 1` and shows a clear error otherwise.

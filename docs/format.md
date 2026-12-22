@@ -298,6 +298,30 @@ floors:
 
 A floor can override any of the `defaults` (`wall`, `outer_wall`, `sill`, `head`, `door_height`, `cut`, `height`). Floors below ground (`z` < 0) get no façade unless you ask for one.
 
+### Floor build-up
+
+A floor's build-up is the layers it is built of, listed **top-down**: `buildup: [{name, thickness, material}]`. The first layer's top is the floor's level and each next layer lies under the last. `thickness` is metres or a length (`"5 cm"`, `"50 mm"`); `material` is a material id or `#rrggbb` (default `concrete`).
+
+```yaml
+  - id: upper
+    z: 2.8
+    buildup:
+      - {name: Oak parquet, thickness: 0.015, material: oak}
+      - {name: Screed, thickness: 0.05}
+      - {name: Insulation, thickness: 0.035, material: insulation}
+      - {name: Concrete slab, thickness: 0.2}
+    buildup_zones:                       # renovated parts: over the floor's and the rooms' build-ups
+      - {name: Renovated corner, rect: [0, 0, 2, 2], buildup: [...]}
+    rooms:
+      - {key: bath, rects: [[5, 0, 8, 6]], buildup: [...]}   # a room's own, over the floor's
+```
+
+- A floor's `buildup` covers its rooms and its base slab. A room's `buildup` is used under that room instead (`null`: the floor's again). A zone (`rect`, or `points` for a convex outline) is used for whatever floor lies inside it, over both. Stairwell openings stay open.
+- **Checked, never fitted.** The layers should fill the slab the house already has: from the ceiling of the floor below (its `z` + `height`) up to this floor's `z`. When a build-up's total is more than 5 mm off, `check` and the build give a warning naming it and both thicknesses. Levels are not changed. The lowest floor has nothing to check against.
+- The builder makes one part per layer, named `Build-up <floor, room or zone>: <layer>`, with extras `role: floor_layer`, `layer` (0 is the top), `layers`, `buildup` (`floor`, `room:<key>` or `zone:<n>`), `layer_name` and `thickness`. The room floors are built as before; the viewer hides the layers until it shows the build-up lifted apart (docs/viewer-contract.md). twin.json and building.json list them per floor. In IFC each build-up's slab carries an IfcMaterialLayerSet (a room's or zone's is a slab of its own).
+- Commands: `floor.set` takes `buildup` and `buildup_zones`, `room.set` takes `buildup` (the whole list; `null` removes it). Properties shows a floor's and a room's layers as a small editable list with the total.
+- Without any build-up, the build is byte for byte what it was.
+
 ### Plan dimensions
 
 Each floor can store editor annotations in `plan_dimensions`.
