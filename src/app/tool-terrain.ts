@@ -1,0 +1,317 @@
+// The Terrain tool of the Site level (#154, docs/terrain-plan.md): spot heights, contour lines and flat pads on
+// site.terrain, in the site plan and in 3D (picking on the flat ground plane; #157 picks on the sloped mesh).
+// - Point: click to place a spot height at the tool bar's height; the height field takes the focus, and typing
+//   a new height there and Enter changes the point just placed.
+// - Contour line: click points; Enter or double-click ends it. "ring" closes it.
+// - Pad: click corners; Enter or double-click closes it, flat inside.
+// Every control's handles show while the tool is on: drag one to move it, click one to select it, Alt-click a
+// line's vertex to remove it, Alt-click a line's segment to add one. Every change is one command (terrain.*:
+// src/core/ops/terrain.ts) through applyCommands, so one undo step, the same ops `home-studio edit` runs.
+
+import type { EditCommand } from './commands.ts';
+import type { Editor } from './editor.ts';
+import { solveTerrain, groundAt } from '../geom/terrain.ts';
+import { ACCENT, DRAW, marker, polyline } from './overlay.ts';
+import { dist, r3, snapGrid, type P } from './snap.ts';
+import { Tool } from './tool-base.ts';
+import { hitSrc, isTerrainPath, terrainPick, terrainShape, type TerrainHit, type TerrainShape } from './terrain-edit.ts';
+import * as THREE from 'three';
+
+export type TerrainMode = 'point' | 'line' | 'pad';
+const MODES: [TerrainMode, string][] = [['point', 'Point'], ['line', 'Contour line'], ['pad', 'Pad']];
+const MUTED = '#8a6d3b';
+
+type Grab = { hit: Extract<TerrainHit, { kind: 'point' | 'line' }>; from: P; to: P };
+
+export class TerrainTool extends Tool {
+  readonly name = 'terrain';
+  mode: TerrainMode = 'point';
+  /** The height of the next control, metres above the garden's level (the tool bar's field). */
+  height = 0;
+  /** Contour lines: draw a ring. */
+  ring = false;
+  /** The draft: points so far. */
+  pts: P[] = [];
+  private grab: Grab | null = null;
+  private cursor: P | null = null;
+  private live = false;
+  /** The spot height just placed: the height field changes it until something else is selected. */
+  private placed: string | null = null;
+
+  constructor(ed: Editor) {
+    super(ed);
+    ed.on((what) => {
+      if (!this.live) return;
+      if (what === 'selection' && this.placed && ed.selection?.src !== this.placed) this.placed = null;
+      if (what === 'selection' || what === 'doc' || what === 'model') this.handles();
+    });
+  }
+
+  get hint(): string {
+    return this.mode === 'point'
+      ? 'Click to place a spot height, then type its height and Enter. Drag a handle to move a point or a line\'s vertex; click one to select it; Alt-click a vertex removes it, Alt-click a line adds one. Shift: no snapping.'
+      : this.mode === 'line'
+        ? 'Click points of a contour line (every point on it is at its height); Enter or double-click ends it, Esc drops it. Alt-click a vertex removes it, Alt-click a line adds one. Shift: no snapping.'
+        : 'Click the corners of a flat pad; Enter or double-click closes it, Esc drops it. Alt-click a vertex removes it, Alt-click an edge adds one. Shift: no snapping.';
+  }
+
+  get guidance() {
+    if (!this.pts.length) return null;
+    const min = this.minPoints, what = this.mode === 'pad' ? 'Pad' : this.ring ? 'Ring' : 'Contour line';
+    return { step: `${what} at ${fmtH(this.height)}: ${this.pts.length} point${this.pts.length === 1 ? '' : 's'}${this.pts.length < min ? `, ${min} needed` : '. Enter or double-click ends it'}.`, finish: this.pts.length >= min, cancel: true };
+  }
+
+  private get closed(): boolean { return this.mode === 'pad' || (this.mode === 'line' && this.ring); }
+  private get minPoints(): number { return this.closed ? 3 : 2; }
+  /** site.terrain as the file has it now (the built house lags an edit by a build). */
+  private get terrain(): TerrainShape | null { return terrainShape(this.ed.raw); }
+
+  options(el: HTMLElement): void {
+    // segment buttons, and the native select on narrow screens (the style sheet shows one of them)
+    el.innerHTML = `<span class="seg" role="group" aria-label="Terrain tool" id="terrain-mode">${MODES.map(([k, t]) => `<button type="button" data-mode="${k}">${t}</button>`).join('')}</span>
+      <label class="native-option">make <select id="terrain-kind">${MODES.map(([k, t]) => `<option value="${k}">${t}</option>`).join('')}</select></label>
+      <label>height <input type="number" id="terrain-h" step="0.05" style="width:5em" aria-label="Height above the garden's level"> m</label>
+      <label id="terrain-ring-l"><input type="checkbox" id="terrain-ring"> ring</label>`;
+    const h = el.querySelector<HTMLInputElement>('#terrain-h')!, ring = el.querySelector<HTMLInputElement>('#terrain-ring')!;
+    const kind = el.querySelector<HTMLSelectElement>('#terrain-kind')!;
+    const sync = () => {
+      for (const b of el.querySelectorAll<HTMLButtonElement>('#terrain-mode button')) { b.classList.toggle('on', b.dataset.mode === this.mode); b.setAttribute('aria-pressed', String(b.dataset.mode === this.mode)); }
+      kind.value = this.mode;
+      el.querySelector<HTMLElement>('#terrain-ring-l')!.hidden = this.mode !== 'line';
+      const hint = document.getElementById('hint');
+      if (hint) { hint.textContent = this.hint + ' Space-drag pans.'; hint.title = hint.textContent; }
+    };
+    const choose = (m: TerrainMode) => { this.mode = m; this.placed = null; if (this.pts.length) this.drop(); sync(); this.preview(); };
+    h.value = String(this.height);
+    ring.checked = this.ring;
+    for (const b of el.querySelectorAll<HTMLButtonElement>('#terrain-mode button')) b.onclick = () => choose(b.dataset.mode as TerrainMode);
+    kind.onchange = () => choose(kind.value as TerrainMode);
+    ring.onchange = () => { this.ring = ring.checked; this.preview(); };
+    h.onchange = () => {
+      const v = parseFloat(h.value.replace(',', '.'));
+      if (!Number.isFinite(v)) { h.value = String(this.height); return; }
+      this.height = r3(v);
+      // "click to place, then type the height": the point just placed takes it
+      if (this.mode === 'point' && this.placed && this.ed.selection?.src === this.placed) this.run({ op: 'terrain.point.set', point: this.placed, h: this.height });
+      this.preview();
+    };
+    h.onkeydown = (e) => { if (e.key === 'Enter') { h.dispatchEvent(new Event('change')); h.blur(); } };
+    sync();
+  }
+
+  activate(): void { super.activate(); this.live = true; this.handles(); }
+
+  deactivate(): void {
+    this.live = false;
+    this.pts = [];
+    this.grab = null;
+    this.cursor = null;
+    this.placed = null;
+    super.deactivate();
+  }
+
+  cancel(): void {
+    this.grab = null;
+    this.ov.clear('terrain-grab');
+    this.handles();
+  }
+
+  // ---- where things are ---------------------------------------------------------------------------
+
+  /** The ground's height at p (absolute): on the solved terrain in 3D, the site plane in the plan. */
+  private z(p: P): number {
+    const site = this.ed.house?.site;
+    if (this.vp.mode === 'plan' || !site) return this.fz;
+    const g = solveTerrain(site);
+    return g ? groundAt(g, p[0], p[1]) : this.fz;
+  }
+
+  protected at3(p: P, dz = 0.02): [number, number, number] { return [p[0], p[1], this.z(p) + dz]; }
+
+  /** The selected control, as a hit (kind and index). */
+  private selected(): { kind: 'point' | 'line'; i: number } | null {
+    const s = this.ed.selection;
+    if (!s || !isTerrainPath(s.path)) return null;
+    return { kind: s.path[2] === 'points' ? 'point' : 'line', i: Number(s.path[3]) };
+  }
+
+  /** The handles of every control (the selected one in the accent colour), and the selected line's outline.
+   *  Until the plan draws the terrain itself (plan-terrain.ts, #153), every line's outline shows here. */
+  private handles(): void {
+    const t = this.terrain;
+    if (!t || !this.live) { this.ov.clear('terrain-handles'); return; }
+    const g = new THREE.Group(), size = Math.max(0.05, this.tol(5)), sel = this.selected();
+    const planDraws = this.vp.mode === 'plan' && !!document.querySelector('[data-terrain-line], [data-terrain-point]');
+    t.points.forEach((q, i) => g.add(marker(this.at3(q.at, 0.1), sel?.kind === 'point' && sel.i === i ? ACCENT : MUTED, size * 1.3)));
+    t.lines.forEach((l, i) => {
+      const on = sel?.kind === 'line' && sel.i === i;
+      if (on || !planDraws) g.add(polyline(l.points.map((q) => this.at3(q, 0.06)), on ? ACCENT : MUTED, l.closed));
+      for (const q of l.points) g.add(marker(this.at3(q, 0.1), on ? ACCENT : MUTED, size));
+    });
+    this.ov.set('terrain-handles', g);
+  }
+
+  private hitAt(ev: PointerEvent | MouseEvent, segments: boolean, px = 10): TerrainHit | null {
+    const raw = this.vp.floorPoint(ev);
+    return raw ? terrainPick(this.terrain, raw, this.tol(px), segments) : null;
+  }
+
+  /** The pointer on the ground: a control's point, a feature's point, the plot's or the house's corner, else the
+   *  grid (Shift: free). `skip` leaves out the point being dragged. */
+  private point(ev: PointerEvent | MouseEvent, skip?: P): P | null {
+    const raw = this.vp.floorPoint(ev);
+    if (!raw) return null;
+    if (ev.shiftKey) return [r3(raw[0]), r3(raw[1])];
+    const site = this.ed.house?.site, t = this.terrain;
+    const cands: P[] = [];
+    for (const q of t?.points ?? []) cands.push(q.at);
+    for (const l of t?.lines ?? []) cands.push(...l.points);
+    for (const f of site?.features ?? []) for (const q of f.points) cands.push([q[0], q[1]]);
+    for (const r of site ? [site.plot, site.footprint] : []) cands.push([r[0], r[1]], [r[2], r[1]], [r[2], r[3]], [r[0], r[3]]);
+    cands.push(...this.pts);
+    let best: P | null = null, bd = this.tol();
+    for (const q of cands) { if (skip && dist(q, skip) < 1e-9) continue; const d = dist(raw, q); if (d < bd) { bd = d; best = [q[0], q[1]]; } }
+    return best ?? snapGrid(raw, this.ed.gridStep);
+  }
+
+  // ---- drawing -----------------------------------------------------------------------------------
+
+  hover(ev: PointerEvent): void {
+    this.ov.track(ev);
+    const p = this.point(ev);
+    this.cursor = p;
+    this.showSnap(p ? { p, kind: 'none' } : null);
+    this.preview();
+  }
+
+  private preview(): void {
+    if (!this.pts.length) { this.ov.clear('terrain-draft'); this.ov.tag('terrain-len', null); return; }
+    const pts = this.cursor && !this.grab ? [...this.pts, this.cursor] : this.pts;
+    this.ov.set('terrain-draft', polyline(pts.map((p) => this.at3(p, 0.06)), DRAW, this.closed && pts.length > 2));
+    const last = pts[pts.length - 1];
+    this.ov.tag('terrain-len', fmtH(this.height), this.at3(last, 0.06), 'dim');
+  }
+
+  down(ev: PointerEvent): boolean {
+    if (this.pts.length || ev.altKey) return false;
+    const hit = this.hitAt(ev, false);
+    if (!hit || hit.kind === 'segment') return false;
+    const t = this.terrain!;
+    const from: P = hit.kind === 'point' ? t.points[hit.i].at : t.lines[hit.i].points[hit.vertex];
+    this.grab = { hit, from, to: from };
+    return true;
+  }
+
+  drag(ev: PointerEvent): void {
+    const g = this.grab, t = this.terrain;
+    if (!g || !t) return;
+    const p = this.point(ev, g.from);
+    if (!p) return;
+    g.to = p;
+    this.ov.track(ev);
+    this.showSnap({ p, kind: 'none' });
+    if (g.hit.kind === 'point') this.ov.set('terrain-grab', marker(this.at3(p, 0.12), ACCENT, Math.max(0.06, this.tol(7))));
+    else {
+      const l = t.lines[g.hit.i], v = g.hit.vertex;
+      this.ov.set('terrain-grab', polyline(l.points.map((q, k) => this.at3(k === v ? p : q, 0.08)), ACCENT, l.closed));
+    }
+  }
+
+  up(_ev: PointerEvent, moved: boolean): void {
+    const g = this.grab, t = this.terrain;
+    this.grab = null;
+    this.ov.clear('terrain-grab');
+    if (!g || !t) return this.handles();
+    if (!moved || dist(g.to, g.from) < 1e-6) {           // a tap on a handle selects its control
+      if (!moved) this.selectSrc(hitSrc(g.hit));
+      return this.handles();
+    }
+    const src = hitSrc(g.hit);
+    if (g.hit.kind === 'point') this.run({ op: 'terrain.point.set', point: src, at: [g.to[0], g.to[1]] });
+    else {
+      const v = g.hit.vertex;
+      this.run({ op: 'terrain.line.set', line: src, points: t.lines[g.hit.i].points.map((q, k) => k === v ? [g.to[0], g.to[1]] : [q[0], q[1]]) });
+    }
+    this.selectSrc(src);
+  }
+
+  click(ev: PointerEvent): void {
+    if (ev.altKey && !this.pts.length) return this.altClick(ev);
+    const p = this.point(ev);
+    if (!p) return;
+    if (this.mode === 'point') return this.addPoint(p);
+    if (this.pts.length && dist(this.pts[this.pts.length - 1], p) < 1e-4) return;
+    // a click on the first point closes a ring or a pad
+    if (this.closed && this.pts.length >= 3 && dist(this.pts[0], p) < 1e-4) return this.finish();
+    this.pts.push(p);
+    this.preview();
+  }
+
+  dblclick(): void { this.finish(); }
+
+  key(e: KeyboardEvent): boolean {
+    if (e.key === 'Enter' && this.pts.length) { this.finish(); return true; }
+    if (e.key === 'Escape' && (this.pts.length || this.grab)) { this.drop(); return true; }
+    if (e.key === 'Backspace' && this.pts.length) { this.pts.pop(); this.preview(); return true; }
+    return false;
+  }
+
+  private drop(): void { this.pts = []; this.grab = null; this.ov.clear('terrain-draft'); this.ov.clear('terrain-grab'); this.ov.tag('terrain-len', null); this.handles(); }
+
+  private addPoint(p: P): void {
+    const n = this.terrain?.points.length ?? 0;
+    if (!this.run({ op: 'terrain.point.add', at: [p[0], p[1]], h: this.height })) return;
+    const src = `site.terrain.points[${n}]`;
+    this.selectSrc(src);
+    this.placed = src;
+    // then type the height: the field in the tool bar, its text selected
+    const h = document.querySelector<HTMLInputElement>('#terrain-h');
+    if (h) { h.focus(); h.select(); }
+  }
+
+  /** The draft as a contour line or a pad: one command, one undo step. */
+  private finish(): void {
+    if (this.pts.length < this.minPoints) {
+      if (this.pts.length) this.ov.note(`A ${this.mode === 'pad' ? 'pad' : this.ring ? 'ring' : 'contour line'} needs at least ${this.minPoints} points.`, 'warning', 3000);
+      return;
+    }
+    const n = this.terrain?.lines.length ?? 0;
+    const c: Record<string, unknown> = { op: 'terrain.line.add', points: this.pts.map((p) => [p[0], p[1]]), h: this.height };
+    if (this.closed) c.closed = true;
+    if (this.mode === 'pad') c.flat = true;
+    if (!this.run(c as EditCommand)) return;
+    this.drop();
+    this.selectSrc(`site.terrain.lines[${n}]`);
+  }
+
+  /** Alt-click: a line's vertex is removed, a point on a line's segment is added. */
+  private altClick(ev: PointerEvent): void {
+    const hit = this.hitAt(ev, true, 12), t = this.terrain;
+    if (!hit || !t) return this.ov.note('Alt-click a vertex of a contour line to remove it, or the line to add one.', 'info', 3000);
+    if (hit.kind === 'point') return this.ov.note('A spot height has no vertices; select it and press Delete to remove it.', 'info', 3000);
+    const l = t.lines[hit.i], src = hitSrc(hit);
+    if (hit.kind === 'line') {
+      const min = l.closed ? 3 : 2;
+      if (l.points.length <= min) return this.ov.note(`A ${l.closed ? 'closed line' : 'contour line'} keeps at least ${min} points. Delete the line instead.`, 'warning', 3000);
+      if (this.run({ op: 'terrain.line.set', line: src, points: l.points.filter((_, k) => k !== hit.vertex) })) this.selectSrc(src);
+      return;
+    }
+    const g = ev.shiftKey ? null : this.point(ev);
+    const p: P = g && dist(g, hit.foot) < this.tol(14) ? g : hit.foot;
+    const pts: number[][] = l.points.map((q) => [q[0], q[1]]);
+    pts.splice(hit.after + 1, 0, [p[0], p[1]]);
+    if (this.run({ op: 'terrain.line.set', line: src, points: pts })) this.selectSrc(src);
+  }
+
+  private selectSrc(src: string): void {
+    const s = this.ed.selectionFrom({ src });
+    if (s) this.ed.select(s);
+  }
+
+  /** One command, one undo step: the same op `home-studio edit` runs. */
+  private run(c: EditCommand): boolean { return this.commit([c]) !== null; }
+}
+
+const fmtH = (h: number) => `${h > 0 ? '+' : ''}${(Math.round(h * 100) / 100).toFixed(2)} m`;
+
+export function makeTerrainTool(ed: Editor): Record<string, Tool> { return { terrain: new TerrainTool(ed) }; }

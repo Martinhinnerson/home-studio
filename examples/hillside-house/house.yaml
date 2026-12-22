@@ -22,6 +22,7 @@ site:
       - name: Lower meadow
         points: [[-17, -13], [-8, -11], [3, -12], [12, -11], [22, -13]]
         h: -2.25
+      # Both terrace pads sit 4 cm below the terrace tops to keep grass clear of the paving.
       - name: Entry terrace pad
         points: [[0, 8], [10, 8], [10, 10], [0, 10]]
         closed: true
@@ -40,10 +41,10 @@ site:
   roofs:
     - {name: Main roof, type: gable, floor: entry, ridge: x, pitch: 24, overhang: 0.45}
   ramps:
-    # The two sloped segments descends 1.2 m to the lower landing.
+    # Two sloped segments descend 1.23 m to a level landing at the walk-out terrace.
     - name: Lower approach
       points: [[-12, -6], [-7, -7], [-2, -5], [0, -5]]
-      levels: [-0.15, -0.75, -1.35, -1.35]
+      levels: [-0.15, -0.75, -1.38, -1.38]
       width: 1.5
       walls: {height: 0.25, material: brick}
   features:

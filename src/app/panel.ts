@@ -25,6 +25,8 @@ import { describe, fmt, openingTitle, parseNum } from './inspector.ts';
 import { openingPresets } from './tool-opening-presets.ts';
 import { flipDoor } from './door-flip.ts';
 import { featureSections, isFeaturePath, siteOverview } from './panel-site.ts';
+import { terrainSections } from './panel-terrain.ts';
+import { isTerrainPath } from './terrain-edit.ts';
 import { roofSection } from './tool-roof.ts';
 
 const KIND_WORD: Record<string, string> = { wall: 'Wall', room: 'Room', item: 'Item', stair: 'Stairs', roof: 'Roof' };
@@ -326,6 +328,11 @@ export class Panel {
         this.row('Temperature', this.ha([...p, 'temperature'], v.temperature, 'entity', 'sensor')),
         this.row('Humidity', this.ha([...p, 'humidity'], v.humidity, 'entity', 'sensor')));
       return true;
+    }
+    if (isTerrainPath(p)) {
+      // a spot height, contour line or pad (site.terrain): panel-terrain.ts
+      return terrainSections({ ed, add, row: (l, ...c) => this.row(l, ...c), num: (...a) => this.num(...a), text: (...a) => this.text(...a),
+        mat: (...a) => this.mat(...a), seg: (...a) => this.seg(...a), set: (...a) => this.set(...a) }, s, v);
     }
     if (s.kind === 'item' && isFeaturePath(p)) {
       // a garden feature (site.features): panel-site.ts

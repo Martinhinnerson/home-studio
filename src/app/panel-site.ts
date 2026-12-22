@@ -8,6 +8,7 @@ import type { Path } from './document.ts';
 import type { Editor, Selection } from './editor.ts';
 import { fmt } from './inspector.ts';
 import { h } from './panel.ts';
+import { terrainOverview } from './panel-terrain.ts';
 
 export interface SiteUi {
   ed: Editor;
@@ -125,6 +126,7 @@ export function siteOverview(el: HTMLElement, ed: Editor): void {
     list.append(b);
   }
   el.append(list);
+  terrainOverview(el, ed);               // the ground's shape (#154)
   if (site.outdoor.length) {
     const things = h('section', { class: 'room-list', 'aria-label': 'Garden things' });
     things.append(h('h4', {}, 'Things outdoors · ' + site.outdoor.length));

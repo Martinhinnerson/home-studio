@@ -2,6 +2,7 @@
 // inspector's header and the context bar use them; the file path stays under Advanced.
 
 import type { Editor, Selection } from './editor.ts';
+import { isTerrainPath } from './terrain-edit.ts';
 import { wallLine } from './edits.ts';
 
 export interface Described { icon: string; title: string; where: string }
@@ -61,6 +62,11 @@ export function describe(ed: Editor, s: Selection): Described {
     const type = String(value?.type ?? 'feature');
     const area = ['lawn', 'paving', 'deck', 'bed', 'water', 'terrace'].includes(type);
     return { icon: area ? 'lawn' : ['fence', 'hedge', 'wall', 'rail'].includes(type) ? 'fence' : 'road', title: String(value?.name || type.charAt(0).toUpperCase() + type.slice(1)), where: join('Site', type) };
+  }
+  if (isTerrainPath(s.path)) {           // a spot height, contour line or pad (#154)
+    const point = s.path[2] === 'points', h = Number(value?.h ?? 0);
+    const what = point ? 'Spot height' : value?.flat ? 'Pad' : 'Contour line';
+    return { icon: 'terrain', title: String(value?.name || what), where: join('Site', what.toLowerCase(), `${h > 0 ? '+' : ''}${fmt(h)} m`) };
   }
   if (s.path[0] === 'floors') {
     const list = String(s.path[2]);

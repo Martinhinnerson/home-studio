@@ -1,0 +1,154 @@
+// Garden features on the sloped ground (#155, docs/terrain-plan.md "How things sit on or cut into the terrain").
+// A feature is built flat at grade, as without terrain, then draped: every triangle is cut along the grid's
+// lines and the diagonals the ground mesh splits its cells by (terrain-mesh.ts), so each piece lies inside one
+// of the ground's triangles, and each vertex is lifted by the bilinear ground there (the lift the ground mesh
+// uses). Faces that look up can take the ground's smooth normals. Only used with a terrain: flat houses never
+// come here.
+
+import { Mesh, faceNormal, type V3 } from './mesh.ts';
+import { groundAt, solveTerrain, type TerrainGrid } from './terrain.ts';
+import type { Site } from '../core/spec.ts';
+import { inside, type P } from './site-shape.ts';
+
+const NORMALS = new WeakMap<TerrainGrid, Float32Array>();
+
+/** The node normals, from the grid's central differences (as the ground mesh's). */
+function nodeNormals(g: TerrainGrid): Float32Array {
+  let out = NORMALS.get(g);
+  if (out) return out;
+  const { nx, ny, step, h } = g;
+  out = new Float32Array(nx * ny * 3);
+  for (let j = 0; j < ny; j++) for (let i = 0; i < nx; i++) {
+    const il = Math.max(0, i - 1), ir = Math.min(nx - 1, i + 1), jd = Math.max(0, j - 1), ju = Math.min(ny - 1, j + 1);
+    const dx = (h[j * nx + ir] - h[j * nx + il]) / ((ir - il) * step);
+    const dy = (h[ju * nx + i] - h[jd * nx + i]) / ((ju - jd) * step);
+    const l = Math.hypot(dx, dy, 1), k = (j * nx + i) * 3;
+    out[k] = -dx / l; out[k + 1] = -dy / l; out[k + 2] = 1 / l;
+  }
+  NORMALS.set(g, out);
+  return out;
+}
+
+/** The ground's smooth normal at (x, y): the node normals blended bilinearly, as in the ground's clipped cells. */
+export function groundNormal(g: TerrainGrid, x: number, y: number): V3 {
+  const N = nodeNormals(g), { nx, ny } = g;
+  const fx = Math.min(Math.max((x - g.x0) / g.step, 0), nx - 1), fy = Math.min(Math.max((y - g.y0) / g.step, 0), ny - 1);
+  const i = Math.min(Math.floor(fx), nx - 2), j = Math.min(Math.floor(fy), ny - 2), u = fx - i, v = fy - j;
+  const w = [(1 - u) * (1 - v), u * (1 - v), u * v, (1 - u) * v];
+  const ks = [j * nx + i, j * nx + i + 1, (j + 1) * nx + i + 1, (j + 1) * nx + i];
+  const n: V3 = [0, 0, 0];
+  ks.forEach((k, q) => { n[0] += w[q] * N[k * 3]; n[1] += w[q] * N[k * 3 + 1]; n[2] += w[q] * N[k * 3 + 2]; });
+  const l = Math.hypot(n[0], n[1], n[2]) || 1;
+  return [n[0] / l, n[1] / l, n[2] / l];
+}
+
+/** The lowest (sign 1) or highest (sign -1) ground along the segment a-b: exact on the bilinear surface (the
+ *  segment is split where it crosses the grid's lines; in each cell the ground along it is a quadratic). */
+export function extremeAlong(g: TerrainGrid, a: P, b: P, sign: 1 | -1): number {
+  const dx = b[0] - a[0], dy = b[1] - a[1], ts = [0, 1];
+  const cross = (p0: number, d: number, o: number) => {
+    if (Math.abs(d) < 1e-12) return;
+    const [u0, u1] = [(p0 - o) / g.step, (p0 + d - o) / g.step].sort((p, q) => p - q);
+    for (let k = Math.ceil(u0); k <= Math.floor(u1); k++) { const t = (o + k * g.step - p0) / d; if (t > 0 && t < 1) ts.push(t); }
+  };
+  cross(a[0], dx, g.x0); cross(a[1], dy, g.y0);
+  ts.sort((p, q) => p - q);
+  const f = (t: number) => sign * groundAt(g, a[0] + dx * t, a[1] + dy * t);
+  let lo = Infinity;
+  for (let k = 0; k < ts.length; k++) {
+    lo = Math.min(lo, f(ts[k]));
+    if (k + 1 >= ts.length || ts[k + 1] - ts[k] < 1e-12) continue;
+    const [t0, t1] = [ts[k], ts[k + 1]], [f0, f1, fm] = [f(t0), f(t1), f((t0 + t1) / 2)];
+    const c2 = 2 * (f0 + f1 - 2 * fm);
+    if (c2 > 1e-15) { const s = -(4 * fm - 3 * f0 - f1) / (2 * c2); if (s > 0 && s < 1) lo = Math.min(lo, f(t0 + s * (t1 - t0))); }
+  }
+  return sign * lo;
+}
+
+/** The lowest ground on a closed outline. */
+export function lowestOnOutline(g: TerrainGrid, o: P[]): number {
+  let lo = Infinity;
+  for (let i = 0; i < o.length; i++) lo = Math.min(lo, extremeAlong(g, o[i], o[(i + 1) % o.length], 1));
+  return lo;
+}
+
+/** The highest ground under a closed outline: on its edges or at a grid node inside it. */
+export function highestUnder(g: TerrainGrid, o: P[]): number {
+  let hi = -Infinity;
+  for (let i = 0; i < o.length; i++) hi = Math.max(hi, extremeAlong(g, o[i], o[(i + 1) % o.length], -1));
+  for (let j = 0; j < g.ny; j++) for (let i = 0; i < g.nx; i++) {
+    const p: P = [g.x0 + i * g.step, g.y0 + j * g.step];
+    if (g.h[j * g.nx + i] > hi && inside(p, o)) hi = g.h[j * g.nx + i];
+  }
+  return hi;
+}
+
+/** A convex polygon cut by the line f(v) = k: the parts below and above it. */
+function cut(poly: V3[], f: (v: V3) => number, k: number): [V3[], V3[]] {
+  const lo: V3[] = [], hi: V3[] = [];
+  for (let i = 0; i < poly.length; i++) {
+    const a = poly[i], b = poly[(i + 1) % poly.length], fa = f(a) - k, fb = f(b) - k;
+    if (fa <= 0) lo.push(a);
+    if (fa >= 0) hi.push(a);
+    if ((fa < 0 && fb > 0) || (fa > 0 && fb < 0)) {
+      const t = fa / (fa - fb);
+      const p: V3 = [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t];
+      lo.push(p); hi.push(p);
+    }
+  }
+  return [lo, hi];
+}
+
+/** A triangle cut into the pieces that each lie in one of the ground mesh's triangles: along the grid's lines
+ *  (x and y) and its cells' diagonals (from the cell's south-west corner to its north-east one). */
+export function cellPieces(g: TerrainGrid, t: V3[]): V3[][] {
+  const fams = [(v: V3) => (v[0] - g.x0) / g.step, (v: V3) => (v[1] - g.y0) / g.step, (v: V3) => (v[0] - g.x0 - v[1] + g.y0) / g.step];
+  let pieces = [t];
+  const e = 1e-7;
+  for (const f of fams) {
+    const next: V3[][] = [];
+    for (const p of pieces) {
+      const vs = p.map(f);
+      let lo = Infinity, hi = -Infinity;
+      for (const v of vs) { lo = Math.min(lo, v); hi = Math.max(hi, v); }
+      let rest = p;
+      for (let k = Math.ceil(lo + e); k < hi - e; k++) {
+        const [a, b] = cut(rest, f, k);
+        if (a.length >= 3) next.push(a);
+        rest = b;
+      }
+      if (rest.length >= 3) next.push(rest);
+    }
+    pieces = next;
+  }
+  return pieces;
+}
+
+/** `src` draped onto the ground into `dst`: each vertex moved up by lift(x, y, z) (the ground there less the
+ *  level it was built at, or 0 for a part that keeps its height). smooth: faces that look up take the ground's
+ *  normals; the rest are flat. */
+export function drape(dst: Mesh, src: Mesh, g: TerrainGrid, lift: (x: number, y: number, z: number) => number, smooth = false): void {
+  for (const grp of src.groups.values()) {
+    const { pos, nrm, material } = grp;
+    for (let i = 0; i < pos.length; i += 9) {
+      const tri: V3[] = [0, 1, 2].map((k) => [pos[i + 3 * k], pos[i + 3 * k + 1], pos[i + 3 * k + 2]] as V3);
+      const up = smooth && nrm[i + 2] + nrm[i + 5] + nrm[i + 8] > 2.7;
+      for (const piece of cellPieces(g, tri)) {
+        const vs = piece.map(([x, y, z]) => [x, y, z + lift(x, y, z)] as V3);
+        for (let k = 1; k + 1 < vs.length; k++) {
+          const [a, b, c] = [vs[0], vs[k], vs[k + 1]];
+          const fn = faceNormal([a, b, c]);
+          if (fn[0] === 0 && fn[1] === 0 && fn[2] === 0) continue;
+          dst.tri(a, b, c, material, up ? [groundNormal(g, a[0], a[1]), groundNormal(g, b[0], b[1]), groundNormal(g, c[0], c[1])] : [fn, fn, fn]);
+        }
+      }
+    }
+  }
+}
+
+/** How far the ground at (x, y) lies above grade (a garden thing's or a canopy post's foot, #155): null when
+ *  the ground is flat, so flat houses build exactly as before. */
+export function riseAt(site: Site, x: number, y: number): number | null {
+  const g = site.terrain ? solveTerrain(site) : null;
+  return g ? groundAt(g, x, y) - site.grade : null;
+}

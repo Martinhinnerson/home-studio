@@ -16,6 +16,7 @@ import { Overlay, outlineOf, selectionPrism, wallPoly } from './overlay.ts';
 import { project, wallUnder, type WallLine } from './snap.ts';
 import { planPick, planScene, type PlanHit, type PlanPickOptions } from './plan-pick.ts';
 import { sitePick } from './site-pick.ts';
+import { hitSrc, terrainPick, terrainShape } from './terrain-edit.ts';
 import type { Viewport } from './viewport.ts';
 
 export type SelKind = 'wall' | 'opening' | 'room' | 'item' | 'stair' | 'roof' | 'entry';
@@ -461,6 +462,9 @@ export class Editor {
     if (!p) return null;
     // the Site level: the garden's features and things (site-pick.ts), as items
     if (this.vp.site) {
+      // a terrain control first (#154): the site plan's drawn one (plan-terrain.ts), else its handles and lines
+      const terrain = this.terrainPlanPick(ev, p);
+      if (terrain) return { layer: 'items', src: terrain, d: 0, p };
       const uid = sitePick(this.house, p, 6 * this.vp.metresPerPixel());
       return uid ? { layer: 'items', uid, d: 0, p } : null;
     }
@@ -468,6 +472,19 @@ export class Editor {
     const hidden = new Set([...this.vp.hiddenLayers, ...(opts.hidden ?? [])]);
     const hit = planPick(scene, p, { tol: 6 * this.vp.metresPerPixel(), active: this.vp.pickLayer, ...opts, hidden });
     return hit ? { ...hit, p } : null;
+  }
+
+  /** The terrain control (its src, site.terrain.points[i] or lines[i]) under the pointer in the site plan. */
+  private terrainPlanPick(ev: { clientX: number; clientY: number }, p: [number, number]): string | null {
+    const t = this.house?.site.terrain;
+    if (typeof document !== 'undefined' && t) {
+      const el = document.elementFromPoint?.(ev.clientX, ev.clientY)?.closest?.('[data-terrain-point], [data-terrain-line]') as HTMLElement | null | undefined;
+      const uid = el?.dataset.terrainPoint ?? el?.dataset.terrainLine;
+      const i = uid ? (el!.dataset.terrainPoint !== undefined ? t.points : t.lines).findIndex((c) => c.uid === uid) : -1;
+      if (i >= 0) return `site.terrain.${el!.dataset.terrainPoint !== undefined ? 'points' : 'lines'}[${i}]`;
+    }
+    const hit = terrainPick(terrainShape(this.raw), p, 6 * this.vp.metresPerPixel());
+    return hit ? hitSrc(hit) : null;
   }
 
   /** What a plan pick points at in the house file. */

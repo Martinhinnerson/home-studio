@@ -4,7 +4,10 @@ import { isDeviceSelection } from './tool-devices.ts';
 
 import { planDrawing } from './plan.ts';
 import { siteBounds, sitePlanSvg } from './plan-site.ts';
+import { heightAbove } from './plan-terrain.ts';
 import { makeSiteTools } from './tool-site.ts';
+import { makeTerrainTool } from './tool-terrain.ts';
+import { isTerrainPath } from './terrain-edit.ts';
 import { PLAN_LAYERS, planScene, type PlanLayer } from './plan-pick.ts';
 import { alongWall, lengthLabel, scaleBar, wallDims } from './plan-dims.ts';
 import { floorWalls, itemPlace } from './edits.ts';
@@ -44,6 +47,7 @@ const tools = makeTools(ed);
 const place = new PlaceTool(ed, () => setTool('select'));
 tools.place = place;
 Object.assign(tools, makeSiteTools(ed));      // the Site level's tools (tool-site.ts)
+Object.assign(tools, makeTerrainTool(ed));    // and its Terrain tool (tool-terrain.ts, #154)
 let tool: Tool = tools.select;
 const panel = new Panel($('#properties'), ed, {
   remove: removeSelection,
@@ -103,6 +107,8 @@ document.addEventListener('change', e => {
   vp.gridOverride = t.checked;
   vp.requestRender();
 });
+const contourToggle = $('#terrain-contours') as HTMLInputElement, reliefToggle = $('#terrain-relief') as HTMLInputElement;
+contourToggle.onchange = reliefToggle.onchange = () => showRooms();
 labelToggle.onchange = () => { labelsOn = labelToggle.checked; showRooms(); };
 dimToggle.onchange = () => { dimsOn = dimToggle.checked; showDims(); };
 const showMenu = $('#plan-layers') as HTMLDetailsElement;
@@ -152,9 +158,10 @@ function showRooms(): void {
   $('#show-layers').hidden = !vp.drafting || vp.site;
   $('#show-ao').hidden = vp.mode === 'plan';
   $('#show-labels').hidden = vp.mode !== 'plan';
+  $('#show-terrain').hidden = !(vp.site && vp.drafting && ed.house?.site.terrain);
   $('#site').hidden = vp.mode !== 'floor' || vp.site;
   const floor = ed.house?.floors[vp.floor];
-  vp.setDrawing(vp.site && vp.drafting && ed.house ? sitePlanSvg(ed.house) : floor && vp.drafting ? planDrawing(floor) : '');
+  vp.setDrawing(vp.site && vp.drafting && ed.house ? sitePlanSvg(ed.house, { contours: contourToggle.checked, relief: reliefToggle.checked }) : floor && vp.drafting ? planDrawing(floor) : '');
   ed.overlay.clearRoomLabels();
   if (!labelsOn || vp.mode !== 'plan' || vp.site || !ed.doc || (vp.drafting && vp.hiddenLayers.has('rooms'))) return;
   const rooms = ed.house?.floors[vp.floor]?.rooms ?? [];
@@ -213,7 +220,7 @@ ed.on(what => { if (what === 'selection' || what === 'model') showDims(); });
 
 // --- tools ----------------------------------------------------------------------------------
 // --- the Site level: its own tools in the rail (tool-site.ts); the floor-building tools step aside -----
-const SITE_TOOLS = ['paths', 'fences', 'areas'], FLOOR_TOOLS = ['dimension', 'walls', 'openings', 'rooms', 'place', 'furniture', 'devices', 'stairs'];
+const SITE_TOOLS = ['paths', 'fences', 'areas', 'terrain'], FLOOR_TOOLS = ['dimension', 'walls', 'openings', 'rooms', 'place', 'furniture', 'devices', 'stairs'];
 FLOOR_TOOLS.push('roof');                       // the Roof tool (tool-roof.ts) puts roofs on a floor's walls
 const DRAWING_LAYERS: Partial<Record<string, PlanLayer>> = {
   walls: 'walls', rooms: 'rooms', openings: 'openings', place: 'items', devices: 'devices', stairs: 'stairs',
@@ -287,7 +294,7 @@ function setTool(name: string): void {
   tool.options(name === 'paint' ? paint : opts);
   segmentOptions(opts);
   if (name === 'paint') panel.setTab('properties');
-  vp.showGrid = ['walls', 'rooms', 'measure', 'dimension', 'openings', 'paths', 'fences', 'areas', 'devices', 'stairs'].includes(name);
+  vp.showGrid = ['walls', 'rooms', 'measure', 'dimension', 'openings', 'paths', 'fences', 'areas', 'terrain', 'devices', 'stairs'].includes(name);
   vp.autoLayer = ({ walls: 'walls', openings: 'openings', rooms: 'rooms', move: 'items', devices: 'devices' } as Record<string, PlanLayer>)[name] ?? null;
   vp.updateVisibility();
   status();
@@ -329,6 +336,11 @@ function removeSelection(): void {
     if (ed.edit(d => applyCommands(d, [s.uid
       ? { op: 'item.delete', id: s.uid, drop_refs: !!binding }
       : { op: 'sensor.delete', sensor: s.src!, drop_refs: !!binding }]))) ed.select(null);
+    return;
+  }
+  if (isTerrainPath(s.path)) {      // a spot height or a contour line: its command (tidies an empty terrain away)
+    const point = s.path[2] === 'points', src = `site.terrain.${s.path[2]}[${s.path[3]}]`;
+    if (ed.edit(d => applyCommands(d, [point ? { op: 'terrain.point.delete', point: src } : { op: 'terrain.line.delete', line: src }]))) ed.select(null);
     return;
   }
   if (ed.edit((d) => removeAt(d, s.path))) ed.select(null);
@@ -651,7 +663,8 @@ vpEl.addEventListener('pointerdown', (ev) => {
 vpEl.addEventListener('pointermove', (ev) => {
   if (!ed.doc || ed.error || ev.target !== canvas) return;
   const p = vp.floorPoint(ev);
-  $('#coords').textContent = p ? `x ${p[0].toFixed(3)}  y ${p[1].toFixed(3)} m` : '';
+  const ground = p && vp.mode === 'plan' && ed.house?.site.terrain ? heightAbove(ed.house.site, p[0], p[1]) : null;   // the terrain's height here (#153)
+  $('#coords').textContent = p ? `x ${p[0].toFixed(3)}  y ${p[1].toFixed(3)} m` + (ground === null ? '' : `  ground ${ground >= 0.005 ? '+' : ground <= -0.005 ? '−' : ''}${Math.abs(ground).toFixed(2)} m`) : '';
   const d = downAt;
   if (d && twist) {
     if (ev.pointerId === d.id) d.move(ev.clientX, ev.clientY);

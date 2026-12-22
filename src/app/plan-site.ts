@@ -10,12 +10,16 @@ import { boundsOf, type P } from '../geom/site-shape.ts';
 import { wallSvg } from './plan-walls.ts';
 import { mainFloors } from '../core/outbuild.ts';
 import { outbuildSvg } from './plan-outbuild.ts';
+import { terrainOverSvg, terrainUnderSvg } from './plan-terrain.ts';
 
 export interface SitePlanOptions {
   house?: boolean;          // the base floor's rooms and walls (default true)
   items?: boolean;          // site.outdoor (default true)
   labels?: boolean;         // feature and thing names (default true)
   ids?: boolean;            // uids instead of names (default false)
+  contours?: boolean;       // the terrain's contour lines (default true; only with site.terrain)
+  terrain?: boolean;        // the terrain's controls: points, lines, pads (default true)
+  relief?: boolean;         // hill-shade of the terrain (default false)
 }
 
 const esc = (s: string) => s.replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;');
@@ -198,6 +202,7 @@ export function sitePlanSvg(house: House, opt: SitePlanOptions = {}): string {
   const [x0, y0, x1, y1] = s.plot;
   const parts: string[] = [];
   parts.push(`<rect x="${x0}" y="${y0}" width="${f3(x1 - x0)}" height="${f3(y1 - y0)}" fill="${s.ground === false ? '#eef0ec' : col(s.ground, '#a9bf8f')}" fill-opacity=".45" stroke="#7a8a70" stroke-width=".05" stroke-dasharray=".4 .2"/>`);
+  parts.push(terrainUnderSvg(s, opt));
   parts.push(featureSvg(house, opt));
   if (opt.items !== false) parts.push(itemsSvg(s.outdoor, col));
   if (opt.house !== false) {
@@ -209,6 +214,7 @@ export function sitePlanSvg(house: House, opt: SitePlanOptions = {}): string {
     parts.push(wallSvg(f));
   }
   parts.push(outbuildSvg(house, opt.house !== false));   // detached buildings, canopies, ramps (#122)
+  parts.push(terrainOverSvg(s, { contours: opt.contours, controls: opt.terrain }));   // contours and the terrain's controls (#153)
   if (opt.labels !== false || opt.ids) {
     for (const f of s.features ?? []) {
       if (!opt.ids && (f.type === 'kerb' || f.type === 'edging')) continue;   // thin lines: their names would only crowd the plan

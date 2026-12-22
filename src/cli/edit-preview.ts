@@ -1,12 +1,15 @@
 // `edit --preview out.png`: stage a dry-run batch in memory and draw before | after with identical framing.
 // Nothing is written to the house file; the only output is the PNG. Plan view needs no Chrome.
+import { featureBounds, siteBounds, sitePlanSvg } from '../app/plan-site.ts';
+import { rampOutline } from '../geom/outbuild.ts';
+import { boundsOf } from '../geom/site-shape.ts';
 import { PAPER } from '../app/plan-style.ts';
 import { dirname, resolve, sep } from 'node:path';
 import { realpath, writeFile } from 'node:fs/promises';
 import { loadHouse } from '../core/index.ts';
-import type { Floor, Rect } from '../core/spec.ts';
+import type { Floor, House, P2, Rect } from '../core/spec.ts';
 import { HouseDocument } from '../core/document.ts';
-import { DEFAULT_LAYERS, findFont, itemRect, planLayers, rasterise } from './render-plan.ts';
+import { DEFAULT_LAYERS, findFont, itemRect, planLayers, rasterise, siteFocusRect } from './render-plan.ts';
 
 export interface PreviewOptions { out: string; view: 'plan' | '3d'; floor?: string; source: string; dir: string }
 export interface PreviewSummary {
@@ -44,8 +47,8 @@ function union(rs: Rect[]): Rect | undefined {
 }
 const hull = (rs: (Rect | undefined)[]) => union(rs.filter((r): r is Rect => !!r && r.every(Number.isFinite)));
 
-function frameOf(changed: Rect | undefined, a: Floor, b: Floor): Rect {
-  let [x0, y0, x1, y1] = changed ?? hull([planBox(a), planBox(b)]) ?? [-5, -5, 5, 5];
+function frameOf(bounds: Rect | undefined): Rect {
+  let [x0, y0, x1, y1] = bounds ?? [-5, -5, 5, 5];
   x0 -= CONTEXT; y0 -= CONTEXT; x1 += CONTEXT; y1 += CONTEXT;
   for (const [lo, hi, set] of [[x0, x1, (l: number, h: number) => { x0 = l; x1 = h; }], [y0, y1, (l: number, h: number) => { y0 = l; y1 = h; }]] as const) {
     if (hi - lo < MIN_SPAN) { const c = (lo + hi) / 2; set(c - MIN_SPAN / 2, c + MIN_SPAN / 2); }
@@ -62,10 +65,10 @@ function highlights(rects: Rect[], color: string, dashed: boolean) {
       `<rect x="${x - .05}" y="${y - .05}" width="${u - x + .1}" height="${v - y + .1}"/>`).join('')}</g>`;
 }
 
-function panel(f: Floor, frame: Rect, k: number, hl: Rect[], color: string, dashed: boolean, layers = DEFAULT_LAYERS) {
+function panel(body: string, frame: Rect, k: number, hl: Rect[], color: string, dashed: boolean) {
   const [x, y, u, v] = frame, w = u - x, h = v - y;
   return `<svg x="0" y="0" width="${w * k}" height="${h * k}" viewBox="${x} ${-v} ${w} ${h}">` +
-    `<rect x="${x}" y="${-v}" width="${w}" height="${h}" fill="${PAPER}"/>${planLayers(f, layers)}${highlights(hl, color, dashed)}</svg>`;
+    `<rect x="${x}" y="${-v}" width="${w}" height="${h}" fill="${PAPER}"/>${body}${highlights(hl, color, dashed)}</svg>`;
 }
 
 function sheet(left: string, right: string, pw: number, ph: number, labels: [string, string] | undefined, font?: string) {
@@ -76,21 +79,77 @@ function sheet(left: string, right: string, pw: number, ph: number, labels: [str
     `<g transform="translate(0 ${bar})">${left}</g><g transform="translate(${pw + gap} ${bar})">${right}</g></svg>` };
 }
 
+const siteOp = /^(terrain|site|ramp|feature|gate|ground)\./;
+
+function siteChange(house: House, change: Record<string, unknown>, before: boolean): Rect | undefined {
+  const { id, src, op } = change;
+  // Source indexes locate the old version even if an edit renamed the derived ID.
+  const key = before ? src ?? id : id;
+  if (typeof key !== 'string') return;
+  const { site } = house;
+  const matches = (entry: { uid: string; src: string }) => entry.uid === key || entry.src === key;
+  const ramp = site.ramps?.find(matches);
+  if (ramp) return boundsOf([rampOutline(ramp)]) ?? undefined;
+  const feature = site.features?.find(matches);
+  if (feature) return featureBounds(feature);
+  const point = site.terrain?.points.find(matches);
+  if (point) return [...point.at, ...point.at];
+  const line = site.terrain?.lines.find(matches);
+  if (line) return boundsOf([line.points]) ?? undefined;
+  if (typeof op !== 'string' || !siteOp.test(op)) {
+    const floor = house.floors.find(f => f.id === key);
+    return siteFocusRect(house, key) ?? (floor ? planBox(floor) : undefined);
+  }
+}
+
+/** Draw changed elevation controls even on checkouts whose Site renderer has no terrain layers. */
+function terrainChanges(house: House, changes: Record<string, unknown>[], before: boolean, labels: boolean): string {
+  const controls = [...house.site.terrain?.points ?? [], ...house.site.terrain?.lines ?? []];
+  const selected = controls.filter(control => changes.some(({ id, src, op }) =>
+    typeof op === 'string' && op.startsWith('terrain.') &&
+    (before ? (src ?? id) === control.src || (src ?? id) === control.uid : id === control.uid)));
+  const { terrain, plot: [west, south, east, north] } = house.site;
+  const corners: P2[] = [[west, south], [east, south], [east, north], [west, north]];
+  const showCorners = changes.some(({ op, fields }) => op === 'terrain.set' &&
+    fields && typeof fields === 'object' && 'corners' in fields);
+  const cornerControls = showCorners ? terrain?.corners?.map((h, i) =>
+    ({ at: corners[i], h, name: ['SW', 'SE', 'NE', 'NW'][i] })) ?? [] : [];
+  return [...selected, ...cornerControls].map(control => {
+    const [x, y] = 'at' in control ? control.at : control.points[0];
+    const shape = 'at' in control
+      ? `<circle cx="${x}" cy="${-y}" r=".1"/>`
+      : `<polyline points="${[...control.points, ...(control.closed ? [control.points[0]] : [])]
+        .map(([px, py]) => `${px},${-py}`).join(' ')}" fill="none"/>`;
+    const text = labels
+      ? `<text x="${x + .16}" y="${-y - .16}" fill="#243d35" stroke="none" font-size=".24">${esc(control.name)} (${control.h} m)</text>`
+      : '';
+    return `<g fill="#925127" stroke="#925127" stroke-width=".05">${shape}${text}</g>`;
+  }).join('');
+}
+
 export async function renderEditPreview(changes: Record<string, unknown>[], after: HouseDocument, opt: PreviewOptions): Promise<PreviewSummary> {
   const t0 = performance.now();
   const before = loadHouse(opt.source, { dir: opt.dir, lenient: true }).house;
   const next = loadHouse(after.toString(), { dir: opt.dir, lenient: true }).house;
   const ids = changedIds(changes);
-  const floorOf = (h: typeof before, id: string) => h.floors.find(f => rectOf(f, id));
-  const floorId = opt.floor ?? ids.map(id => floorOf(next, id) ?? floorOf(before, id)).find(Boolean)?.id ??
+  const floorOf = (h: House, id: string) => h.floors.find(f => rectOf(f, id));
+  const affectedFloor = ids.map(id => floorOf(next, id) ?? floorOf(before, id)).find(Boolean);
+  const siteChanges = changes.filter(change => siteOp.test(String(change.op)) ||
+    (typeof change.id === 'string' && !!(siteFocusRect(next, change.id) ?? siteFocusRect(before, change.id))));
+  const siteOnly = siteChanges.length > 0 && siteChanges.length === changes.length;
+  const floorId = opt.floor ?? affectedFloor?.id ?? (opt.view === 'plan' && siteOnly ? 'site' : undefined) ??
     ([...next.floors].sort((a, b) => a.z - b.z).find(f => f.z >= 0) ?? next.floors[0])?.id;
+  const site = floorId === 'site';
+  if (site && opt.view !== 'plan') throw Error('Use --view plan with --floor site');
   const fb = before.floors.find(f => f.id === floorId), fa = next.floors.find(f => f.id === floorId);
-  if (!fa || !fb) throw Error('Choose a floor from: ' + next.floors.map(f => f.id).join(', '));
-  const rb = ids.map(id => rectOf(fb, id)).filter((r): r is Rect => !!r), ra = ids.map(id => rectOf(fa, id)).filter((r): r is Rect => !!r);
+  if (!site && (!fa || !fb)) throw Error('Choose a floor from: ' + ['site', ...next.floors.map(f => f.id)].join(', '));
+  const rb = (site ? changes.map(c => siteChange(before, c, true)) : ids.map(id => rectOf(fb!, id))).filter((r): r is Rect => !!r);
+  const ra = (site ? changes.map(c => siteChange(next, c, false)) : ids.map(id => rectOf(fa!, id))).filter((r): r is Rect => !!r);
   const changed = hull([...rb, ...ra]);
-  const frame = frameOf(changed, fb, fa);
+  const frame = frameOf(changed ?? (site ? hull([siteBounds(before), siteBounds(next)]) : hull([planBox(fb!), planBox(fa!)])));
   const notes: string[] = [];
-  if (!changed) notes.push('no changed id has a footprint on this floor: whole floor framed');
+  if (!changed) notes.push(site ? 'no changed id has a Site footprint: whole site framed' : 'no changed id has a footprint on this floor: whole floor framed');
+  if (!site && siteChanges.length && opt.view === 'plan') notes.push('use --floor site to preview Site changes');
   const r3 = (n: number) => Number(n.toFixed(3));
   const base = { file: opt.out, view: opt.view, floor: floorId!, changedIds: ids.slice(0, 20), changedBoundsMetres: changed?.map(r3) as Rect | undefined,
     frameMetres: frame.map(r3) as Rect };
@@ -102,12 +161,16 @@ export async function renderEditPreview(changes: Record<string, unknown>[], afte
     const layers = font ? DEFAULT_LAYERS : DEFAULT_LAYERS.filter(l => l !== 'labels');
     if (!font) notes.push('no font for PNG text (set HOME_STUDIO_FONT): labels and room names dropped');
     const pw = Math.floor(w * k), ph = Math.floor(h * k);
-    const s = sheet(panel(fb, frame, k, rb, '#b04a3a', true, layers), panel(fa, frame, k, ra, '#e07b00', false, layers), pw, ph,
+    const siteOptions = { labels: !!font, relief: true, terrain: false };
+    const plan = (house: House, floor: Floor | undefined, isBefore: boolean) => site
+      ? sitePlanSvg(house, siteOptions) + terrainChanges(house, changes, isBefore, !!font)
+      : planLayers(floor!, layers);
+    const s = sheet(panel(plan(before, fb, true), frame, k, rb, '#b04a3a', true), panel(plan(next, fa, false), frame, k, ra, '#e07b00', false), pw, ph,
       font ? labels(`${ids.length} changed`) : undefined, font?.family);
     W = s.W; H = s.H;
     png = await rasterise(s.svg, W, font);
   } else {
-    ({ png, W, H } = await render3d(opt, after.toString(), fa.id, frame, ids, labels(`${ids.length} changed`), notes));
+    ({ png, W, H } = await render3d(opt, after.toString(), fa!.id, frame, ids, labels(`${ids.length} changed`), notes));
   }
   await writeFile(opt.out, png, { flag: 'wx' });
   return { ...base, bytes: png.byteLength, width: W, height: H, ms: Math.round(performance.now() - t0), notes };

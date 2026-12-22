@@ -54,6 +54,7 @@
       <button data-level="site" data-tool="paths" hidden title="Draw paths, roads, drives, kerbs and edging"><svg class="i"><use href="#i-road"/></svg><span class="txt">Paths &amp; roads</span></button>
       <button data-level="site" data-tool="areas" hidden title="Draw lawns, paving, decks, beds, ponds and terraces"><svg class="i"><use href="#i-lawn"/></svg><span class="txt">Areas</span></button>
       <button data-level="site" data-tool="fences" hidden title="Draw fences, hedges, garden walls and rails; add gates"><svg class="i"><use href="#i-fence"/></svg><span class="txt">Fences &amp; hedges</span></button>
+      <button data-level="site" data-tool="terrain" hidden title="Shape the ground: spot heights, contour lines and flat pads"><svg class="i"><use href="#i-terrain"/></svg><span class="txt">Terrain</span></button>
       <span class="rule"></span>
       <button id="tools-more" aria-expanded="false" aria-controls="extra-tools"><span aria-hidden="true">•••</span>More</button>
       <div id="extra-tools" class="menu" role="group" aria-label="More tools">
@@ -93,6 +94,10 @@
             <section id="show-labels"><h5>Labels</h5>
               <label class="r"><input type="checkbox" id="room-labels" checked> Room names and areas</label>
               <label class="r"><input type="checkbox" id="dim-labels" checked> Dimensions of the selection</label>
+            </section>
+            <section id="show-terrain" hidden><h5>Terrain</h5>
+              <label class="r"><input type="checkbox" id="terrain-contours" checked> Contour lines and heights</label>
+              <label class="r"><input type="checkbox" id="terrain-relief"> Relief shading</label>
             </section>
             <section id="show-ao"><h5>3D lighting</h5>
               <label class="r"><input type="checkbox" id="ambient-occlusion"> Ambient occlusion</label>

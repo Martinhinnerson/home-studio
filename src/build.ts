@@ -14,6 +14,7 @@ import { buildId, floorRoots, makeBuilding, makeTwin } from './export/twin.ts';
 import { writeGlb } from './export/glb.ts';
 import { mainFloors } from './core/outbuild.ts';
 import { buildOutbuild } from './geom/outbuild.ts';
+import { riseAt } from './geom/terrain-drape.ts';
 
 export interface BuildOptions {
   /** Reads a model: a path relative to the house file, or "library:<path>" in home-studio's library/. */
@@ -80,7 +81,10 @@ export async function build(house: House, opts: BuildOptions): Promise<BuildResu
   if (ground) base.objects.push(ground);
   const gctx: ThingContext = { house, floor: house.floors[bi], z: base.z, zBase: house.site.grade - base.z, ground: true, mats, readFile: opts.readFile };
   for (const it of house.site.outdoor) {
-    const r = await buildThing(it, gctx);
+    // on a sloped ground a garden thing stands on the ground at its middle (#155)
+    const at = it.at ? it.at.map(Number) : it.rect ? [(Number(it.rect[0]) + Number(it.rect[2])) / 2, (Number(it.rect[1]) + Number(it.rect[3])) / 2] : null;
+    const rise = at ? riseAt(house.site, at[0], at[1]) : null;
+    const r = await buildThing(it, rise === null ? gctx : { ...gctx, zBase: gctx.zBase + rise });
     base.objects.push(...r.nodes);
     if (r.exterior) base.exterior.push(...r.exterior);
   }

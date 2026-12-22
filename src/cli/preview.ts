@@ -15,7 +15,7 @@ const help = `home-studio preview house.yaml --out FILE [--floor ID] [--focus ID
   --floor site (plan only): the site plan: the plot, the house's footprint, garden features (site.features) and outdoor things
   --focus  an item id/uid (plan also: room key, wall or sensor src; site: a feature or outdoor thing); picks its floor and frames it
   --pixels plan pixel budget, width x height (default 400000)   --width  iso width in px (default 1280, --fast 720)
-  --layers rooms,walls,furniture,devices,labels,ids (plan; default ${DEFAULT_LAYERS.join(',')}; ids = item uids on the plan)
+  --layers rooms,walls,furniture,devices,labels,ids,relief (plan; relief = hill-shade of a sloped site; default ${DEFAULT_LAYERS.join(',')}; ids = item uids on the plan)
 Prints one JSON line: size, extent/bounds in metres, and items omitted or drawn approximately (plan) or missing models (iso).`;
 
 async function exists(p: string) { try { await access(p); return true; } catch { return false; } }

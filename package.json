@@ -34,6 +34,7 @@
     "test:kerbs": "bun test/browser/kerbs.ts",
     "test:deck-railing": "bun test/browser/deck-railing.ts",
     "test:site": "bun test/browser/site.ts",
+    "test:terrain-plan": "bun test/browser/terrain-plan.ts",
     "test:static": "bun test/browser/static.ts",
     "test:viewer": "bun test/browser/viewer.ts",
     "test:render": "bun test/browser/render.ts",

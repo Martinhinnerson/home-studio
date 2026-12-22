@@ -54,3 +54,46 @@ test('refuses to overwrite an existing preview', () => {
   expect(run(batch, '--preview', out).status).toBe(1);
   expect(readFileSync(out, 'utf8')).toBe('keep');
 });
+
+test('explicit Site frames the old and new outlines of a ramp and keeps the edit on disk unchanged', () => {
+  const commands = [{ op: 'ramp.add', name: 'Path ramp', points: [[-6, -2], [-3, -2]], levels: [0, -0.5], width: 2 }];
+  const add = run(commands, '--write', '--expect', revision);
+  expect(add.status).toBe(0);
+  const before = readFileSync(file, 'utf8');
+  const out = join(dir, 'site.png');
+  const r = run([{ op: 'ramp.set', ramp: 'Path ramp', points: [[-6, -5], [-3, -5]] }],
+    '--expect', add.revision, '--preview', out, '--floor', 'site');
+  expect(r).toMatchObject({ status: 0, dryRun: true, preview: { floor: 'site', changedBoundsMetres: [-6, -6.2, -3, -0.8] } });
+  expect(isPng(out)).toBe(true);
+  expect(readFileSync(file, 'utf8')).toBe(before);
+});
+
+test('terrain-only edits default to Site while mixed edits retain their floor unless explicitly switched', () => {
+  const terrain = { op: 'terrain.point.add', name: 'New spot', at: [1, 1], h: 1.2 };
+  const only = run([terrain], '--preview', join(dir, 'terrain.png'));
+  expect(only).toMatchObject({ status: 0, preview: { floor: 'site', changedBoundsMetres: [1, 1, 1, 1] } });
+  const explicit = run([...batch, terrain], '--preview', join(dir, 'mixed-site.png'), '--floor', 'site');
+  expect(explicit).toMatchObject({ status: 0, preview: { floor: 'site', changedIds: expect.arrayContaining(['cabinet', 'site:terrain:new-spot']) } });
+  const mixed = run([...batch, terrain], '--preview', join(dir, 'mixed-floor.png'));
+  expect(mixed).toMatchObject({ status: 0, preview: { floor: 'main' } });
+  expect(mixed.preview.notes).toContain('use --floor site to preview Site changes');
+  const invalid = run([terrain], '--view', '3d', '--floor', 'site', '--preview', join(dir, 'site-3d.png'));
+  expect(invalid).toMatchObject({ status: 1, error: { message: 'Use --view plan with --floor site' } });
+});
+
+test('Site previews show changes to garden features and terrain elevations', () => {
+  const commands = [
+    { op: 'feature.add', type: 'path', name: 'Garden path', points: [[-6, -2], [-3, -2]], width: 1 },
+    { op: 'terrain.point.add', name: 'Knoll', at: [-4, -2], h: 1.2 },
+  ];
+  const add = run(commands, '--write', '--expect', revision);
+  expect(add.status).toBe(0);
+  const changes = [
+    { op: 'feature.set', feature: 'Garden path', width: 1.5 },
+    { op: 'terrain.point.set', point: 'Knoll', h: 1.5 },
+  ];
+  const out = join(dir, 'site-changes.png');
+  const r = run(changes, '--expect', add.revision, '--preview', out);
+  expect(r).toMatchObject({ status: 0, preview: { floor: 'site', changedBoundsMetres: [-6.75, -2.75, -2.25, -1.25] } });
+  expect(isPng(out)).toBe(true);
+});

@@ -7,6 +7,7 @@ import type { SceneNode } from './scene.ts';
 import type { House, Ramp } from '../core/spec.ts';
 import { mitres } from './site-shape.ts';
 import { topFloor } from './site.ts';
+import { riseAt } from './terrain-drape.ts';
 
 /** A face, turned to look away from `centre`. */
 function faceOut(mesh: Mesh, pts: V3[], centre: V3, m: Material): void {
@@ -78,7 +79,12 @@ export function buildOutbuild(house: House, mats: Materials): { exterior: SceneN
     const p = roof.posts, s = p.size / 2, mesh = new Mesh(), mat = mats.get(p.material);
     const z0 = floor.z + p.base, z1 = floor.z + (roof.eave ?? floor.height) + 0.02;
     if (z1 - z0 < 0.1) throw new Error(`${roof.src}.posts: their foot (${p.base} m above floor ${floor.id}) is not under the eaves`);
-    for (const [x, y] of p.at) mesh.box(x - s, y - s, x + s, y + s, z0, z1, mat);
+    for (const [x, y] of p.at) {
+      // on a sloped ground each post stands on the lowest ground under its corners (#155)
+      const rise = riseAt(house.site, x, y);
+      const foot = rise === null ? z0 : z0 + Math.min(...[[-s, -s], [s, -s], [s, s], [-s, s]].map(([u, v]) => riseAt(house.site, x + u, y + v)!));
+      mesh.box(x - s, y - s, x + s, y + s, Math.min(foot, z1 - 0.1), z1, mat);
+    }
     exterior.push({ name: `${roof.name} posts`, mesh, loc: [0, 0, 0], extras: { role: 'roof', upper: 1, src: `${roof.src}.posts` } });
   }
   for (const r of house.site.ramps ?? []) objects.push(buildRamp(house, r, mats));

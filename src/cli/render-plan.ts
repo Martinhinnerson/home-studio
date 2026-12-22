@@ -14,8 +14,8 @@ import type { House } from '../core/spec.ts';
 import { featureBounds, siteBounds, sitePlanSvg } from '../app/plan-site.ts';
 import { itemFootprint } from '../geom/site-features.ts';
 
-export type Layer = 'rooms' | 'walls' | 'furniture' | 'devices' | 'labels' | 'ids';
-export const LAYERS: Layer[] = ['rooms', 'walls', 'furniture', 'devices', 'labels', 'ids'];
+export type Layer = 'rooms' | 'walls' | 'furniture' | 'devices' | 'labels' | 'ids' | 'relief';
+export const LAYERS: Layer[] = ['rooms', 'walls', 'furniture', 'devices', 'labels', 'ids', 'relief'];
 export const DEFAULT_LAYERS: Layer[] = ['rooms', 'walls', 'furniture', 'devices', 'labels'];
 
 export interface PlanOptions {
@@ -196,7 +196,7 @@ export function sitePreview(house: House, opt: PlanOptions = {}): PlanResult {
   const w = u - x, h = v - y;
   const k = Math.sqrt(Math.max(2500, opt.pixels ?? 400_000) / (w * h));
   const width = Math.max(1, Math.floor(w * k)), height = Math.max(1, Math.floor(h * k));
-  const body = sitePlanSvg(house, { house: has('rooms') || has('walls'), items: has('furniture'), labels: has('labels'), ids: has('ids') });
+  const body = sitePlanSvg(house, { house: has('rooms') || has('walls'), items: has('furniture'), labels: has('labels'), ids: has('ids'), relief: has('relief') });
   const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="${x} ${-v} ${w} ${h}" width="${width}" height="${height}">` +
     `<rect x="${x}" y="${-v}" width="${w}" height="${h}" fill="${PAPER}"/>${body}</svg>`;
   return { svg, width, height, pxPerMetre: Number(k.toFixed(2)), extent: [x, y, u, v].map((n) => Number(n.toFixed(3))) as Rect,

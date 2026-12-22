@@ -14,3 +14,6 @@ Follow-up to #56: with AO on, transparent surfaces (windows, glass doors, shower
 
 ## Log
 
+- 2026-12-22T12:02:26.676Z codex: taken
+- 2026-12-22T12:02:50.341Z codex: Investigated transparent compositing. AO blends glass into linear render target before OutputPass. Reproduce in Chrome and compare to default blend before changing the pipeline. No code change.
+- 2026-12-22T12:02:50.370Z codex: status: open
