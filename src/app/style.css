@@ -48,6 +48,7 @@ main { display: grid; grid-template-columns: minmax(0, 1fr) 320px; min-height: 0
 #status .warn { color: #a15c00; }
 #status .error { color: #b3261e; }
 #toast { position: fixed; bottom: 36px; left: 50%; transform: translateX(-50%); background: #202823; color: #fff; padding: 8px 14px; border-radius: 8px; z-index: 10; max-width: 80vw; }
+.gliding .labels, .gliding .scale-bar { visibility: hidden; }
 .labels { position: absolute; inset: 0; pointer-events: none; z-index: 1; }
 .label { position: absolute; left: 0; top: 0; background: rgba(29,35,41,.88); color: #fff; padding: 2px 6px; border-radius: 4px; font-size: 12px; white-space: nowrap; }
 @media (max-width: 820px) {
@@ -488,9 +489,6 @@ details.adv .path { font-size: 12px; }
 .render-dialog .row { display: flex; justify-content: flex-end; gap: 8px; margin-top: 12px; }
 .render-dialog .primary { background: #a33b00; color: #fff; border-color: #a33b00; }
 .render-dialog-err { color: #a32b25; min-height: 1em; margin: 6px 0 0; font-size: 12px; }
-
-/* Keep the Show control below the view choices when the viewport is crowded. */
-@container vp (max-width: 1100px) { #show { top: 72px; } }
 
 #panel .vals :is(input, select, textarea) { max-width: 100%; }
 

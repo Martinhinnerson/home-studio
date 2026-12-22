@@ -104,6 +104,9 @@ export class Viewport {
     this.ortho.up.set(0, 0, -1);                // north (house +y, world -z) is up on screen
     this.ortho.position.set(0, 100, 0);
     this.controls = this.makeControls();
+    const interrupt = () => { this.glide = null; };
+    el.addEventListener('pointerdown', interrupt, true);
+    el.addEventListener('wheel', interrupt, { capture: true, passive: true });
     new ResizeObserver(() => this.resize()).observe(el);
     this.resize();
     const loop = () => {
@@ -114,15 +117,19 @@ export class Viewport {
       this.updateGrid();
       this.look.sync(this.controls.target, this.overlay);
       const background = this.scene.background;
-      this.paper.style.display = this.drafting ? 'block' : 'none';
-      if (this.drafting) {
+      const moving = this.glide?.();
+      this.el.classList.toggle('gliding', !!moving);
+      if (moving) this.dirty = true;
+      else this.glide = null;
+      this.paper.style.display = this.drafting && !moving ? 'block' : 'none';
+      if (this.drafting && !moving) {
         const m = this.metresPerPixel();
         const w = m * this.el.clientWidth, h = m * this.el.clientHeight;
         this.paper.setAttribute('viewBox', [this.ortho.position.x - w/2, this.ortho.position.z - h/2, w, h].join(' '));
         this.scene.background = null;
         this.model.visible = false;
       }
-      try { this.renderer.render(this.scene, this.camera); }
+      try { this.renderer.render(this.scene, moving ?? this.camera); }
       finally { this.model.visible = true; this.scene.background = background; }
       this.onRender?.();
     };
@@ -159,7 +166,7 @@ export class Viewport {
       c.mouseButtons.MIDDLE = THREE.MOUSE.PAN;
       c.maxPolarAngle = Math.PI * 0.495;
     }
-    c.addEventListener('change', () => this.requestRender());
+    c.addEventListener('change', () => { this.glide = null; this.requestRender(); });
     return c;
   }
 
@@ -229,6 +236,7 @@ export class Viewport {
 
   /** Frame the next model shown (a newly opened house). */
   reframe(): void {
+    this.glide = null;
     this.views.clear();
     this.framed = false;
   }
@@ -258,7 +266,52 @@ export class Viewport {
     this.updateVisibility();
   }
 
+  // The actual controls always belong to the destination. A render-only camera
+  // lets a second switch or an edit interrupt without saving a partial pose.
+  private glide: (() => THREE.PerspectiveCamera | null) | null = null;
+
+  private pose() {
+    return {
+      rotation: this.camera.quaternion.clone(), target: this.controls.target.clone(),
+      height: this.metresPerPixel() * (this.el.clientHeight || 1),
+      fov: this.mode === 'plan' ? 0 : this.persp.fov,
+    };
+  }
+
   setMode(mode: ViewMode): void {
+    if (mode === this.mode) return;
+    this.glide = null;
+    const animate = this.framed && (mode === 'plan' || this.mode === 'plan')
+      && !matchMedia('(prefers-reduced-motion: reduce)').matches;
+    const from = this.pose();
+    this.restoreMode(mode);
+    // Picking and gestures use the destination camera while the glide is rendered.
+    this.camera.updateMatrixWorld();
+    if (!animate) return;
+    const to = this.pose();
+    const camera = this.persp.clone();
+    const start = performance.now();
+    this.glide = () => {
+      const t = (performance.now() - start) / 360;
+      if (t >= 1) return null;
+      const u = t * t * (3 - 2 * t);
+      // Narrow the lens towards orthographic while holding the visible span
+      // at the focus plane. Interpolate zoom in stops for large scale changes.
+      const height = from.height * (to.height / from.height) ** u;
+      camera.fov = Math.max(0.5, THREE.MathUtils.lerp(from.fov, to.fov, u));
+      const distance = height / (2 * Math.tan(camera.fov * Math.PI / 360));
+      camera.far = Math.max(this.persp.far, distance * 2);
+      camera.near = Math.max(this.persp.near, distance - height * 8);
+      camera.updateProjectionMatrix();
+      camera.quaternion.slerpQuaternions(from.rotation, to.rotation, u);
+      camera.position.lerpVectors(from.target, to.target, u);
+      camera.translateZ(distance);
+      return camera;
+    };
+    this.requestRender();
+  }
+
+  private restoreMode(mode: ViewMode): void {
     if (mode === this.mode) return;
     if (this.framed) this.views.set(this.mode, {
       target: this.controls.target.clone(), position: this.camera.position.clone(),

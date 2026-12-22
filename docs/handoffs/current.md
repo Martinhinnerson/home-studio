@@ -19,3 +19,6 @@
 - #110/#111 Chrome regressions passed in desktop and phone layouts. Shared main.ts and style.css changes verified together. #112/113 remain queued. Claude #102 files excluded.
 - #112 labels and #113 target layers assigned to independent Sol workers. Standalone Chrome desktop/phone regressions and scoped isolated checkpoints. Claude owns #102 files.
 - #113 committed 8831884. #112 and #113 combined standalone Chrome passed at 1280px and 375px, including drawing guide and menu regressions. Use git log to confirm #112 checkpoint. Claude #102 files excluded.
+- #109 Show placement and #55 camera glide assigned. New Chrome desktop/phone regressions. Claude #102 active with staged checkpoint; do not touch his files/index.
+- #105 lead: use plain vector room fills in Drawing, retain textures in Rendered Plan. Own showRooms expression and patterns helper. Existing materials test update waits until Claude #102 releases it.
+- #109 uses the top row for both Show and the view switcher. #55 glide preserves interaction camera matrix and honors reduced motion. #105 plain Drawing and textured Rendered Plan passed at 1280 and 375. #102 completed separately at c1e780f. No tooling edits.
