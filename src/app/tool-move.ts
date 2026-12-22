@@ -44,7 +44,7 @@ const rotate = (p: P, c: P, deg: number): P => {
 
 export class MoveTool extends Tool {
   readonly name = 'move';
-  readonly hint = 'Drag an item to move it, or a door or window to slide it along its wall (X/Y locks an axis): it snaps to wall faces and to other items (Shift: free, Alt: not to walls); Ctrl/⌘-drag copies. Drag the blue handle in 3D to lift. Drag the ring to turn (15° steps, Shift: free). Type a distance to a wall (0.5, 50 cm w). Shift-click adds items; arrows nudge; R turns 90°.';
+  readonly hint = 'Drag an item to move it, or a door or window to slide it along its wall (X/Y locks an axis): it snaps to wall faces and to other items (Shift: free, Alt: not to walls); Ctrl/⌘-drag copies. Drag the blue handle in 3D to lift. Twist with two fingers on a selected item or drag the ring to turn (15° steps, Shift: free). Type a distance to a wall (0.5, 50 cm w). Shift-click adds items; arrows nudge; R turns 90°.';
   private drag0: Drag | null = null;
   /** items added with Shift-click, besides the editor's selection */
   private extra: string[] = [];
@@ -287,10 +287,25 @@ export class MoveTool extends Tool {
   private dragTurn(d: Extract<Drag, { mode: 'turn' }>, ev: PointerEvent): void {
     const p = this.vp.floorPoint(ev, d.z);
     if (!p) return;
-    let deg = ((Math.atan2(p[1] - d.pivot[1], p[0] - d.pivot[0]) - d.a0) * 180) / Math.PI;
+    const deg = ((Math.atan2(p[1] - d.pivot[1], p[0] - d.pivot[0]) - d.a0) * 180) / Math.PI;
+    this.updateTurn(d, deg, ev.shiftKey);
+  }
+
+  beginTwist(uid: string): boolean {
+    const d = this.drag0;
+    if (d?.mode !== 'move' || d.members[0].uid !== uid) return false;
+    this.drag0 = { mode: 'turn', members: d.members, pivot: d.members[0].at, a0: 0, z: this.fz, deg: 0 };
+    return true;
+  }
+
+  twist(degrees: number): void {
+    if (this.drag0?.mode === 'turn') this.updateTurn(this.drag0, degrees, false);
+  }
+
+  private updateTurn(d: Extract<Drag, { mode: 'turn' }>, deg: number, free: boolean): void {
     deg = ((deg + 540) % 360) - 180;
     const quarter = d.members.some((m) => m.rect);
-    deg = quarter ? Math.round(deg / 90) * 90 : snapTurn(deg, ev.shiftKey);
+    deg = quarter ? Math.round(deg / 90) * 90 : snapTurn(deg, free);
     d.deg = Math.round(deg * 10) / 10 + 0;
     this.previewTurn(d.members, d.pivot, d.deg);
     const lead = d.members[0];

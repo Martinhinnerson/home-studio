@@ -6,6 +6,62 @@ import { tmpdir } from 'node:os';
 import { chromium } from './guard.ts';
 import { serveEditor } from './guard.ts';
 
+async function touchTools(browser: import('playwright-core').Browser, width: number): Promise<void> {
+  const page = await browser.newPage({ viewport: { width, height: 800 }, hasTouch: true });
+  page.on('pageerror', e => errors.push(e.message));
+  try {
+    const cdp = await page.context().newCDPSession(page);
+    const send = (type: 'touchStart' | 'touchMove' | 'touchEnd', ...touchPoints: { x: number; y: number; id: number }[]) =>
+      cdp.send('Input.dispatchTouchEvent', { type, touchPoints });
+    const load = async (tool: string, view = 'plan') => {
+      await page.goto(server.url + '?example=workshop&view=' + view + '&tool=' + tool);
+      await page.waitForFunction(() => (window as any).studio?.ed.ready);
+      return page.evaluate(() => {
+        const { vp, ed } = (window as any).studio;
+        const r = vp.el.getBoundingClientRect(), [u, v] = vp.toScreen([3, 2, 0]);
+        return { x: u + r.left, y: v + r.top, id: 0, file: ed.doc.toString() };
+      });
+    };
+    const file = () => page.evaluate(() => (window as any).studio.ed.doc.toString());
+    const { x, y, file: initial } = await load('move');
+    await page.touchscreen.tap(x, y);
+    const a = { x, y, id: 0 }, b = { x: x + 65, y, id: 1 };
+    const turn = async () => {
+      await send('touchStart', a);
+      await send('touchStart', a, b);
+      await send('touchMove', a, { x, y: y - 65, id: 1 });
+    };
+    await turn();
+    await send('touchStart', a, { x, y: y - 65, id: 1 }, { x: x - 60, y, id: 2 });
+    await send('touchEnd');
+    assert.equal(await file(), initial);
+    for (const lift of [a, { x, y: y - 65, id: 1 }]) {
+      await page.waitForFunction(() => (window as any).studio.ed.ready);
+      await turn();
+      await send('touchEnd', lift);
+      assert.match(await file(), /rot: 90/);
+      await send('touchEnd');
+      await page.evaluate(() => (window as any).studio.ed.undo());
+      assert.equal(await file(), initial);
+    }
+    const paint = await load('paint');
+    await send('touchStart', { x: paint.x - 70, y: paint.y, id: 0 });
+    await page.waitForFunction(() => (window as any).studio.tools.paint.material === 'wood_floor', null, { timeout: 2500 });
+    await send('touchEnd');
+    assert.equal(await file(), paint.file);
+    const wall = await load('walls', 'floor');
+    const target = () => page.evaluate(() => (window as any).studio.vp.controls.target.toArray());
+    const before = await target();
+    await send('touchStart', { x: wall.x, y: wall.y, id: 0 });
+    await send('touchMove', { x: wall.x + 45, y: wall.y, id: 0 });
+    await send('touchEnd');
+    assert.notDeepEqual(await target(), before);
+    assert.equal(await file(), wall.file);
+    assert.deepEqual(errors, []);
+    console.log('Touch tools passed at', width);
+  } finally { await page.close(); }
+}
+
 // B07: a second finger cancels the draft (a move in progress) before the camera pinches.
 async function touch(browser: import('playwright-core').Browser, errors: string[]): Promise<void> {
   const context = await browser.newContext({ viewport: { width: 1280, height: 800 }, hasTouch: true });
@@ -556,6 +612,7 @@ const browser = await chromium.launch({
   args: ['--enable-unsafe-swiftshader'],
 }).catch(e => { server.stop(true); throw e; });
 try {
+  for (const width of [375, 1280]) await touchTools(browser, width);
   for (const scale of [1, 2]) {
     const context = await browser.newContext({ viewport: { width: 1280, height: 800 }, deviceScaleFactor: scale });
     const page = await context.newPage();

@@ -22,7 +22,7 @@ import { flipDoor, selectedDoor } from './door-flip.ts';
 import { removeAt } from './edits.ts';
 import * as files from './files.ts';
 import { Panel, h } from './panel.ts';
-import { makeTools, type Tool } from './tools.ts';
+import { makeTools, MoveTool, PaintTool, type Tool } from './tools.ts';
 import { Viewport, type ViewMode } from './viewport.ts';
 import { Gesture } from './gesture.ts';
 import * as THREE from 'three';
@@ -538,12 +538,24 @@ let taps = 0;            // consecutive taps routed to the tool: a double click 
 let spaceHeld = false;   // Space-drag pans in every view and tool
 let spaceLeft: { controls: typeof vp.controls; left: number } | null = null;
 let replaying = false;
+let selectedAtPress: string | undefined;
+let twist: { owner: MoveTool; second: number; x: number; y: number; angle: number } | null = null;
+
+function releaseTwist(first: number): void {
+  if (!twist) return;
+  const second = twist.second;
+  twist = null;
+  for (const id of [first, second]) {
+    if (canvas.hasPointerCapture(id)) canvas.releasePointerCapture(id);
+  }
+}
 
 function cancelPointer(): void {
   const d = downAt;
   taps = 0;
   if (!d) return;
   downAt = null;
+  releaseTwist(d.id);
   vp.controls.enabled = true;
   if (d.taken) {
     d.owner.cancel();
@@ -569,6 +581,14 @@ vpEl.addEventListener('pointerdown', (ev) => {
   if (replaying || ev.target !== canvas || !ed.doc || ed.error) return;
   const d = downAt;
   if (d && ev.pointerType === 'touch' && ev.pointerId !== d.id) {
+    if (twist) return cancelPointer();
+    if (d.touch && !d.dragging && selectedAtPress && d.owner instanceof MoveTool && d.owner.beginTwist(selectedAtPress)) {
+      const x = ev.clientX, y = ev.clientY;
+      twist = { owner: d.owner, second: ev.pointerId, x, y, angle: Math.atan2(d.y - y, x - d.x) };
+      canvas.setPointerCapture(ev.pointerId);
+      taps = 0;
+      return;
+    }
     // A second finger: drop the draft, then let the camera pinch with both fingers.
     cancelPointer();
     if (d.taken && d.touch) {
@@ -582,8 +602,25 @@ vpEl.addEventListener('pointerdown', (ev) => {
   // A press with a gesture still open means its release was lost (outside the window, a dialog).
   if (d && ev.pointerType !== 'touch') cancelPointer();
   if (downAt || ev.button !== 0 || !ev.isPrimary || spaceHeld) return;
+  selectedAtPress = ed.selection?.kind === 'item' ? ed.selection.uid : undefined;
   const taken = tool.down(ev);
   downAt = new Gesture(tool, ev.pointerId, ev.clientX, ev.clientY, taken, ev.pointerType === 'touch');
+  if (!taken && downAt.touch) {
+    if (tool instanceof PaintTool) {
+      const press = downAt, paint = tool;
+      window.setTimeout(() => {
+        if (downAt !== press || press.dragging) return;
+        cancelPointer();
+        paint.sampleAt(ev);
+      }, 550);
+    }
+    if (['walls', 'rooms', 'dimension', 'measure'].includes(tool.name)) {
+      // OrbitControls chooses its gesture at pointerdown.
+      const touches = vp.controls.touches, previous = touches.ONE;
+      touches.ONE = THREE.TOUCH.PAN;
+      canvas.addEventListener('pointerdown', () => { touches.ONE = previous; }, { once: true });
+    }
+  }
   if (taken) {
     vp.controls.enabled = false;
     canvas.setPointerCapture(ev.pointerId);
@@ -594,6 +631,14 @@ vpEl.addEventListener('pointermove', (ev) => {
   const p = vp.floorPoint(ev);
   $('#coords').textContent = p ? `x ${p[0].toFixed(3)}  y ${p[1].toFixed(3)} m` : '';
   const d = downAt;
+  if (d && twist) {
+    if (ev.pointerId === d.id) d.move(ev.clientX, ev.clientY);
+    else if (ev.pointerId === twist.second) { twist.x = ev.clientX; twist.y = ev.clientY; }
+    else return;
+    const angle = Math.atan2(d.y - twist.y, twist.x - d.x);
+    twist.owner.twist((angle - twist.angle) * 180 / Math.PI);
+    return;
+  }
   if (d && ev.pointerId === d.id) {
     if (ev.pointerType === 'mouse' && !(ev.buttons & 1)) return cancelPointer();     // released unseen
     if (d.move(ev.clientX, ev.clientY) && d.taken) d.owner.drag(ev);
@@ -601,8 +646,16 @@ vpEl.addEventListener('pointermove', (ev) => {
 }, true);
 vpEl.addEventListener('pointerup', (ev) => {
   const d = downAt;
+  if (twist && d && (ev.pointerId === d.id || ev.pointerId === twist.second)) {
+    const owner = twist.owner;
+    downAt = null;
+    releaseTwist(d.id);
+    vp.controls.enabled = true;
+    return owner.up(ev, true);
+  }
   if (!d || ev.pointerId !== d.id) return;
   downAt = null;
+  releaseTwist(d.id);
   vp.controls.enabled = true;
   const release = d.release(ev.clientX, ev.clientY);
   taps = release === 'tap' && d.owner === tool ? taps + 1 : 0;
@@ -612,7 +665,7 @@ vpEl.addEventListener('pointerup', (ev) => {
   d.owner.up(ev, release === 'drop');
 }, true);
 for (const event of ['pointercancel', 'lostpointercapture'] as const) {
-  canvas.addEventListener(event, ev => { if (downAt?.id === ev.pointerId) cancelPointer(); });
+  canvas.addEventListener(event, ev => { if (downAt?.id === ev.pointerId || twist?.second === ev.pointerId) cancelPointer(); });
 }
 // Refresh after the tool has handled the gesture, including early returns.
 for (const event of ['pointerup', 'dblclick']) {

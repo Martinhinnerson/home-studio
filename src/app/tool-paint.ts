@@ -77,7 +77,7 @@ export class PaintTool extends Tool {
 
   options(el: HTMLElement): void {
     el.innerHTML = `<h3>Paint</h3>
-      <p>Choose a colour, then click a wall face, floor or item. A wall face is painted up to wall junctions and full-height openings; Alt-click paints the whole wall line. Shift-click samples.</p>
+      <p>Choose a colour, then click a wall face, floor or item. A wall face is painted up to wall junctions and full-height openings; Alt-click paints the whole wall line. Shift-click or touch and hold to sample.</p>
       <button type="button" id="paint-sample" aria-pressed="false">Sample material</button>
       <label class="check"><input type="checkbox" id="paint-whole"> Whole wall line</label>
       <div class="palettes"><fieldset class="paint-recent"><legend>Recent</legend><div></div></fieldset></div>
@@ -229,6 +229,10 @@ export class PaintTool extends Tool {
     this.lastPainted = { src: h.wall.src, side: h.side, a: c.a, b: c.b, whole: !!c.whole };
     this.ed.select(this.ed.selectionFrom({ src: h.wall.src }));
     this.ed.toast(`${h.wall.src}: ${h.side} ${c.whole ? 'face' : `${(+c.a).toFixed(2)}–${(+c.b).toFixed(2)} m`} = ${this.material}`);
+  }
+
+  sampleAt(ev: PointerEvent): void {
+    this.click(new PointerEvent('pointerdown', { clientX: ev.clientX, clientY: ev.clientY, shiftKey: true }));
   }
 
   click(ev: PointerEvent): void {
