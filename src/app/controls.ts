@@ -65,7 +65,11 @@ export interface FieldOptions<T> {
   /** Apply a valid value. A returned string is why it was refused; it shows beside the field. */
   commit: (value: T, text: string) => string | void;
 }
-export interface Field { input: HTMLInputElement; nodes: HTMLElement[]; error(message: string): void }
+export interface Field {
+  input: HTMLInputElement; nodes: HTMLElement[]; error(message: string): void;
+  /** Show a value set from elsewhere; it counts as committed, so picking the earlier one again commits. */
+  set(value: string): void;
+}
 
 /** A text field that commits on change (Enter, Tab, leaving it); Escape puts the file's value back. */
 export function textField<T>(o: FieldOptions<T>): Field {
@@ -102,7 +106,8 @@ export function textField<T>(o: FieldOptions<T>): Field {
   };
   const unit = o.unit ? document.createElement('span') : null;
   if (unit) { unit.className = 'unit'; unit.textContent = o.unit!; }
-  return { input, nodes: [input, ...(unit ? [unit] : []), error.el], error: error.set };
+  const set = (v: string) => { committed = input.value = v; input.dataset.state = v ? 'set' : 'absent'; error.set(''); };
+  return { input, nodes: [input, ...(unit ? [unit] : []), error.el], error: error.set, set };
 }
 
 /** A number with a unit ("m", "°", ""). Empty commits null, unless `required`. */
@@ -121,20 +126,22 @@ export function swatch(color: string | typeof MIXED | undefined): HTMLElement {
   return el;
 }
 
-export interface MenuItem { value: string; label: string; color?: string; keywords?: string }
+export interface MenuItem { value: string; label: string; color?: string; keywords?: string; /** shown faintly after the label */ hint?: string }
 
-/** Items holding every word typed, those whose label starts with the text first. */
+/** Items holding every word typed: the one with exactly that value first, then those whose label starts with the text. */
 export function filterItems<I extends MenuItem>(items: I[], query: string): I[] {
   const q = query.trim().toLowerCase();
   if (!q) return items;
   const words = q.split(/\s+/);
   const hit = items.filter((i) => { const t = `${i.label} ${i.value} ${i.keywords ?? ''}`.toLowerCase(); return words.every((w) => t.includes(w)); });
-  const first = (i: I) => (i.label.toLowerCase().startsWith(q) ? 0 : 1);
+  const first = (i: I) => (i.value.toLowerCase() === q ? 0 : i.label.toLowerCase().startsWith(q) ? 1 : 2);
   return hit.sort((a, b) => first(a) - first(b));
 }
 
 export interface SearchMenuOptions {
-  id: string; label: string; value: string | typeof MIXED; items: MenuItem[]; size?: number;
+  id: string; label: string; value: string | typeof MIXED; size?: number; placeholder?: string;
+  /** A function is asked again each time the list opens. */
+  items: MenuItem[] | (() => MenuItem[]);
   /** Refuse typed text that is not an item (a message), or accept it (''). Default: items only. */
   check?: (text: string) => string;
   commit: (value: string) => string | void;
@@ -148,9 +155,10 @@ export function searchMenu(o: SearchMenuOptions): Field {
   list.setAttribute('role', 'listbox');
   list.setAttribute('aria-label', o.label);
   list.hidden = true;
-  const known = (t: string) => o.items.some((i) => i.value === t);
+  const items = () => (typeof o.items === 'function' ? o.items() : o.items);
+  const known = (t: string) => items().some((i) => i.value === t);
   const field = textField<string>({
-    id: o.id, label: o.label, value: o.value, size: o.size,
+    id: o.id, label: o.label, value: o.value, size: o.size, placeholder: o.placeholder,
     parse: (t) => {
       const v = t.trim();
       const message = known(v) ? '' : o.check ? o.check(v) : `No such choice: "${v}"`;
@@ -172,7 +180,22 @@ export function searchMenu(o: SearchMenuOptions): Field {
     if (li) { input.setAttribute('aria-activedescendant', li.id); li.scrollIntoView({ block: 'nearest' }); }
     else input.removeAttribute('aria-activedescendant');
   };
+  // The list is a popover: the top layer, so no scrolling or floating bar round the field clips it. It opens
+  // below the field, or above it when there is more room there.
+  list.popover = 'manual';
+  const place = (e?: Event) => {
+    if (e?.target === list) return;
+    const r = input.getBoundingClientRect(), below = innerHeight - r.bottom - 8, above = r.top - 8;
+    const up = below < Math.min(190, list.scrollHeight + 2) && above > below;
+    list.style.maxHeight = `${Math.min(190, up ? above : below)}px`;
+    list.style.minWidth = `${r.width}px`;
+    list.style.left = `${Math.max(4, Math.min(r.right - list.offsetWidth, innerWidth - list.offsetWidth - 4))}px`;
+    list.style.top = `${up ? r.top - 2 - list.offsetHeight : r.bottom + 2}px`;
+  };
   const close = () => {
+    removeEventListener('scroll', place, true);
+    removeEventListener('resize', place);
+    if (list.matches(':popover-open')) list.hidePopover();
     list.hidden = true;
     input.setAttribute('aria-expanded', 'false');
     input.removeAttribute('aria-activedescendant');
@@ -183,7 +206,7 @@ export function searchMenu(o: SearchMenuOptions): Field {
     input.onchange!(new Event('change'));
   };
   const open = (query: string) => {
-    shown = filterItems(o.items, query);
+    shown = filterItems(items(), query);
     list.replaceChildren(...shown.map((item, i) => {
       const li = document.createElement('li');
       li.id = `${o.id}-opt-${i}`;
@@ -191,7 +214,12 @@ export function searchMenu(o: SearchMenuOptions): Field {
       li.dataset.value = item.value;
       if (item.color !== undefined) li.append(swatch(item.color));
       li.append(item.label);
-      li.onpointerdown = (e) => e.preventDefault();          // the field keeps the focus
+      if (item.hint) {
+        const hint = document.createElement('small');
+        hint.textContent = item.hint;
+        li.append(hint);
+      }
+      if (item.value === input.value) li.classList.add('current');
       li.onclick = () => pick(item.value);
       return li;
     }));
@@ -204,11 +232,17 @@ export function searchMenu(o: SearchMenuOptions): Field {
     }
     list.hidden = false;
     input.setAttribute('aria-expanded', 'true');
+    if (!list.matches(':popover-open')) list.showPopover();
+    place();
+    addEventListener('scroll', place, true);
+    addEventListener('resize', place);
     active = query ? (shown.length ? 0 : -1) : shown.findIndex((i) => i.value === input.value);
     mark();
   };
 
-  input.addEventListener('click', () => { if (list.hidden) open(''); });
+  list.onpointerdown = (e) => e.preventDefault();          // the field keeps the focus
+  // the text is selected, so typing replaces it and filters the whole list (#356)
+  input.addEventListener('click', () => { if (list.hidden) { input.select(); open(''); } });
   input.addEventListener('input', () => open(input.value));
   input.addEventListener('blur', close);
   input.addEventListener('keydown', (e) => {
@@ -234,7 +268,7 @@ export function searchMenu(o: SearchMenuOptions): Field {
   const wrap = document.createElement('span');
   wrap.className = 'ctl-menu';
   wrap.append(input, list);
-  return { input, nodes: [wrap, ...field.nodes.slice(1)], error: field.error };
+  return { input, nodes: [wrap, ...field.nodes.slice(1)], error: field.error, set: field.set };
 }
 
 // --- keyboard focus across a re-render -----------------------------------------------------------------

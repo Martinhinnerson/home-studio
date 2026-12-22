@@ -31,6 +31,8 @@ export class WallTool extends Tool {
   /** The chain being drawn: its points so far. */
   chain: P[] = [];
   private grab: Grab | null = null;
+  /** Where the wall being dragged would be, from and to. */
+  preview: [P, P] | null = null;
   private outer = false;
   /** Solid-block mode (#87): two clicks, opposite corners, make a block.add rect instead of walls. */
   private block = false;
@@ -74,12 +76,14 @@ export class WallTool extends Tool {
 
   deactivate(): void {
     this.grab = null;
+    this.preview = null;
     this.finish();
     super.deactivate();
   }
 
   cancel(): void {
     this.grab = null;
+    this.preview = null;
     clearTimeout(this.timer);
     this.ov.clear('move');
     this.ov.note(null);
@@ -331,6 +335,16 @@ export class WallTool extends Tool {
     return false;
   }
 
+  /** The same drag, taken on a handle of the selected wall (Select tool, #354). */
+  beginHandle(w: WallLine, part: 'from' | 'to' | 'mid', ev: PointerEvent): boolean {
+    this.ov.clearNote();
+    const p = this.vp.floorPoint(ev);
+    if (!p) return false;
+    this.grab = part === 'mid' ? { kind: 'wall', src: w.src, start: p, by: [0, 0], detach: ev.altKey }
+      : { kind: 'end', src: w.src, end: part, to: w[part], detach: ev.altKey };
+    return true;
+  }
+
   private moveCmd(g: Grab): EditCommand {
     const detach = g.detach ? { detach: true } : {};
     return g.kind === 'end'
@@ -369,6 +383,7 @@ export class WallTool extends Tool {
       f = [w0.from[0] + d[0], w0.from[1] + d[1]];
       t = [w0.to[0] + d[0], w0.to[1] + d[1]];
     }
+    this.preview = [f, t];
     this.ov.set('move-wall', prismEdges(wallPoly(f, t, w0.thickness), this.fz, this.fz + 0.05, DRAW));
     const label = g.kind === 'end' ? `${dist(f, t).toFixed(2)} m` : `moved ${Math.hypot(g.by[0], g.by[1]).toFixed(2)} m`;
     this.ov.tag('move-len', label + (g.detach ? ' · on its own' : ''), this.at3([(f[0] + t[0]) / 2, (f[1] + t[1]) / 2]), 'dim');
@@ -418,6 +433,7 @@ export class WallTool extends Tool {
   up(ev: PointerEvent, moved: boolean): void {
     const g = this.grab;
     this.grab = null;
+    this.preview = null;
     clearTimeout(this.timer);
     this.ov.clear('move');
     this.ov.tag('snap', null);

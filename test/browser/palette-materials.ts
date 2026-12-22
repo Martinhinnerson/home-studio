@@ -53,7 +53,7 @@ try {
     ed.select(ed.selectionFrom({ src: 'main.walls[1]' }));
   });
   await page.click('#panel-tabs [data-tab=properties]');
-  const inside = page.locator('#panel input[list=material-list]').first();
+  const inside = page.locator('#panel input[role=combobox]').first();
   await inside.fill('example_0101');
   await inside.dispatchEvent('change');
   await settle();

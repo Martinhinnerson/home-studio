@@ -3,8 +3,9 @@
 // floor.set or room.set command with the whole list (one undo step); the room's list is over the floor's.
 import { applyCommands, type EditCommand } from './commands.ts';
 import type { Editor } from './editor.ts';
-import { searchMenu, swatch, textField, type Parsed } from './controls.ts';
-import { h, materialIds, swatchColor } from './panel.ts';
+import { swatch, textField, type Parsed } from './controls.ts';
+import { materialField } from './materials-library.ts';
+import { h, swatchColor } from './panel.ts';
 import { buildupTotal, slabUnder, BUILDUP_TOLERANCE } from '../core/buildup.ts';
 import type { BuildupLayer } from '../core/spec.ts';
 
@@ -64,11 +65,9 @@ export function buildupSection(ed: Editor, fi: number, ri?: number): HTMLElement
       commit: (v) => set({ name: v }),
     });
     const th = textField<number>({ id: `bu-${i}-thickness`, label: `Layer ${i + 1} thickness`, value: cm(l.thickness), inputMode: 'decimal', size: 6, parse: readThickness, commit: (v) => set({ thickness: v }) });
-    const mat = searchMenu({
+    const mat = materialField(ed, {
       id: `bu-${i}-material`, label: `Layer ${i + 1} material`, value: l.material, size: 9,
-      items: materialIds(ed).map((id) => ({ value: id, label: id, color: swatchColor(ed, id) })),
-      check: (t) => (/^#[0-9a-f]{6}$/i.test(t) ? '' : `No material "${t}": pick one or type #rrggbb`),
-      commit: (v) => set({ material: v }),
+      commit: (v) => (v ? set({ material: v }) : 'Choose a material'),
     });
     const up = h('button', { title: 'Move up', 'aria-label': `Move layer ${i + 1} up` }, '↑') as HTMLButtonElement;
     up.disabled = i === 0;

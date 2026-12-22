@@ -3,6 +3,7 @@
 // corners (Backspace removes the last, Enter or a double click finishes). A selected room shows
 // handles: drag a corner or an edge, Alt-drag an edge to insert a corner, Delete removes the corner
 // under the pointer; the area change is previewed and room.reshape commits.
+import { materialField } from './materials-library.ts';
 import type { Editor } from './editor.ts';
 import type { EditCommand } from './commands.ts';
 import { optionBar } from './option-bar.ts';
@@ -65,10 +66,10 @@ export class RoomTool extends Tool {
         { value: 'outline', label: 'Points', title: 'Click corners; Enter or double-click finishes' }],
       onPick: (v) => { this.mode = v as RoomTool['mode']; this.reset(); } });
     const f = el.appendChild(Object.assign(document.createElement('label'), { id: 'room-floor-l', textContent: 'floor ' }));
-    const input = f.appendChild(Object.assign(document.createElement('input'), { id: 'room-floor', size: 8, value: this.material }));
-    input.style.maxWidth = '8em';
-    input.setAttribute('list', 'material-list');
-    input.onchange = () => { this.material = input.value || 'wood_floor'; };
+    const field = materialField(this.ed, { id: 'room-floor', label: 'Floor material', value: this.material, size: 8,
+      commit: (v) => { this.material = v || 'wood_floor'; if (!v) field.set(this.material); } });
+    field.input.style.maxWidth = '8em';
+    f.append(...field.nodes);
   }
 
   activate(): void { super.activate(); this.active = true; this.drawHandles(); }

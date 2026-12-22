@@ -3,6 +3,7 @@
 // full-height band of the wall's finish (never a part of its own), through the command layer
 // (`wall.paint`, one undo step). Alt-click, or "Whole wall line", paints the whole face as before.
 // Shift-click picks a material up.
+import { materialField } from './materials-library.ts';
 import { swatchColor } from './panel.ts';
 import { setItemMaterial, setRoomFloor } from './edits.ts';
 import { DRAW, prismEdges } from './overlay.ts';
@@ -83,9 +84,18 @@ export class PaintTool extends Tool {
       <label class="check"><input type="checkbox" id="paint-whole"> Whole wall line</label>
       <div class="palettes"><fieldset class="paint-recent"><legend>Recent</legend><div></div></fieldset></div>
       <label for="paint-mat">Material or hex colour</label>
-      <div class="paint-input"><input id="paint-mat" list="material-list" size="12" title="A material id or #rrggbb">
+      <div class="paint-input">
       <input type="color" id="paint-color" title="Custom colour"></div>`;
-    const m = el.querySelector<HTMLInputElement>('#paint-mat')!, c = el.querySelector<HTMLInputElement>('#paint-color')!;
+    const field = materialField(this.ed, { id: 'paint-mat', label: 'Material or hex colour', value: this.material, size: 12,
+      commit: (value) => {
+        this.material = HEX.test(value) ? value.toLowerCase() : value || this.material;
+        this.rememberColour(this.material);
+        sync();
+      } });
+    const m = field.input, c = el.querySelector<HTMLInputElement>('#paint-color')!;
+    m.title = 'A material, or a colour as #rrggbb';
+    el.querySelector('.paint-input')!.prepend(field.nodes[0]!);
+    el.querySelector('.paint-input')!.append(field.nodes[1]!);
     const whole = el.querySelector<HTMLInputElement>('#paint-whole')!;
     const sample = el.querySelector<HTMLButtonElement>('#paint-sample')!;
     this.sampleButton = sample;
@@ -122,7 +132,7 @@ export class PaintTool extends Tool {
     const recent = el.querySelector<HTMLFieldSetElement>('.paint-recent')!;
     const recentSwatches = recent.querySelector('div')!;
     const sync = () => {
-      m.value = this.material;
+      field.set(this.material);
       const colour = swatchColor(this.ed, this.material);
       c.value = HEX.test(colour) ? colour : '#000000';
       recent.hidden = !this.recentColours.length;
@@ -142,25 +152,10 @@ export class PaintTool extends Tool {
       for (const [hex, button] of buttons) button.setAttribute('aria-pressed', String(hex === this.material.toLowerCase()));
     };
     sync();
-    const setMaterial = () => {
-      const value = m.value.trim();
-      if (value.startsWith('#') && !HEX.test(value)) {
-        m.setAttribute('aria-invalid', 'true');
-        return;
-      }
-      m.removeAttribute('aria-invalid');
-      this.material = HEX.test(value) ? value.toLowerCase() : value || this.material;
-      this.rememberColour(this.material);
-      sync();
-    };
-    m.onchange = setMaterial;
-    m.onkeydown = ev => {
-      ev.stopPropagation();
-      if (ev.key === 'Enter') setMaterial();
-    };
-    c.oninput = () => { this.material = c.value; m.removeAttribute('aria-invalid'); sync(); };
+    m.addEventListener('keydown', ev => ev.stopPropagation());
+    c.oninput = () => { this.material = c.value; sync(); };
     c.onchange = () => this.rememberColour(c.value);
-    this.onPick = () => { m.removeAttribute('aria-invalid'); sync(); };
+    this.onPick = () => sync();
   }
 
   /** The wall face under the pointer (3D: the wall's objects, or a window in it; plan: the side of

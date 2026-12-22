@@ -105,6 +105,62 @@ try {
   if (shots) await page.screenshot({ path: join(shots, 'optionbar-light.png') });
   await page.click('#tools [data-tool=select]');
 
+  // #356: every material field lists all materials, not only the one it shows; the house's own come first
+  await page.evaluate(() => {
+    const { ed } = (window as any).studio;
+    const site = 'site:\n  ground: false\n  features:\n    - {id: patio, type: paving, points: [[0, -5], [3, -5], [3, -2], [0, -2]], material: slabs}\n  ramps:\n    - {name: Ramp, points: [[5, -5], [9, -5]], levels: [0, -0.5], width: 2, material: concrete}';
+    ed.load(ed.doc.toString().replace(/# keep me\nsite: \{ground: false\}/, `materials:\n  my_blue: {name: My blue, color: "#2244cc"}\n${site}`), ed.source);
+  });
+  await ready();
+  await page.click('#panel-tabs [data-tab=properties]');
+  const material = (label: string) => page.locator('#properties .f', { has: page.locator('label', { hasText: new RegExp(`^${label}$`) }) }).locator('input[role=combobox]');
+  const listed = (input: ReturnType<typeof material>) => input.evaluate((el) => [...document.getElementById(el.getAttribute('aria-controls')!)!.querySelectorAll<HTMLElement>('[role=option]')]
+    .map((li) => ({ value: li.dataset.value!, current: li.classList.contains('current'), swatch: !!li.querySelector('.swatch') })));
+  const pickIn = async (ref: Record<string, string>, label: string, was: string, value: () => Promise<string | undefined>) => {
+    await page.evaluate((ref) => { const { ed } = (window as any).studio; ed.select(ed.selectionFrom(ref)); }, ref);
+    // a ramp has no sections of its own: its material is among the file keys
+    const input = ref.src === 'site.ramps[0]' ? page.locator('#properties .adv input[role=combobox]') : material(label);
+    await input.click();
+    const all = await listed(input);
+    assert.ok(all.length > 20, `${label}: the whole library, not only "${was}" (${all.length})`);
+    assert.equal(all[0]!.value, 'my_blue', 'the house\'s own material first');
+    assert.ok(all.every((o) => o.swatch), 'each with its swatch');
+    if (was) assert.deepEqual(all.filter((o) => o.current).map((o) => o.value), [was], 'the current one is marked');
+    if (shots && label === 'Inside') await page.screenshot({ path: join(shots, 'material-menu.png') });
+    // typing replaces the text shown and filters
+    await page.keyboard.type('brick');
+    assert.ok((await listed(input)).every((o) => o.value.includes('brick')));
+    await page.keyboard.press('Enter');
+    await ready();
+    assert.equal(await value(), 'brick');
+    // and it can be changed again, then a plain colour typed
+    await input.click();
+    await input.locator('xpath=..').locator('[data-value=my_blue]').click();
+    await ready();
+    assert.equal(await value(), 'my_blue');
+    await input.click();
+    await page.keyboard.type('#336699');
+    await page.keyboard.press('Enter');
+    await ready();
+    assert.equal(await value(), '#336699');
+  };
+  await pickIn({ src: 'main.walls[0]' }, 'Inside', '', async () => (await raw()).floors[0].walls[0].material);
+  await pickIn({ uid: 'patio' }, 'Material', 'slabs', async () => (await raw()).site.features[0].material);
+  await pickIn({ src: 'site.ramps[0]' }, 'Material', 'concrete', async () => (await raw()).site.ramps[0].material);
+  // the option bar's and Paint's fields too
+  for (const [tool, id] of [['rooms', '#room-floor'], ['paint', '#paint-mat']] as const) {
+    await page.click(`#tools [data-tool=${tool}]`);
+    await page.click(id);
+    assert.ok(await page.locator(`${id}-list [role=option]`).count() > 20, `${tool}: every material`);
+    assert.ok(await page.locator(`${id}-list`).evaluate((l) => { const r = l.getBoundingClientRect(); return r.top >= 0 && r.bottom <= innerHeight && r.height > 80 && l.contains(document.elementFromPoint(r.left + 20, r.top + 20)); }), `${tool}: the whole list is on screen`);
+    if (shots) await page.screenshot({ path: join(shots, `material-${tool}.png`) });
+    await page.keyboard.type('brick');
+    await page.keyboard.press('Enter');
+    assert.equal(await page.inputValue(id), 'brick');
+  }
+  await page.click('#tools [data-tool=select]');
+  await page.click('#panel-tabs [data-tab=house]');
+
   // the theme: follows the system, or the choice, kept across a reload
   const theme = () => page.evaluate(() => document.documentElement.dataset.theme);
   const panelColour = () => page.evaluate(() => getComputedStyle(document.querySelector('#panel')!).backgroundColor);

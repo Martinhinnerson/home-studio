@@ -1,0 +1,201 @@
+// #354: a selected wall in plan has a handle at each end and in the middle, with the Select tool. Dragging
+// them does what the Walls tool's drag does (joined walls follow, openings stay or the edit is refused),
+// one undo step each; tapping an end takes an exact length. Run with bun run test:wall-handles.
+import { strict as assert } from 'node:assert';
+import { mkdtemp, rm } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { chromium, serveEditor } from './guard.ts';
+
+const HOUSE = `house: Handles # kept
+site: {ground: false}
+floors:
+  - id: main
+    z: 0
+    walls:
+      - {from: [0, 0], to: [6, 0], openings: [{type: window, offset: 3, width: 1.2}]}
+      - {from: [6, 0], to: [6, 4]}
+      - {from: [6, 4], to: [0, 4]}
+      - {from: [0, 4], to: [0, 0]}
+      - {from: [8, 0], to: [8, 3]}
+    rooms: []
+`;
+const folder = await mkdtemp(join(tmpdir(), 'wall-handles-'));
+await Bun.write(join(folder, 'house.yaml'), HOUSE);
+const server = serveEditor(() => new Map([['handles', folder]]));
+const browser = await chromium.launch({
+  ...(process.env.CHROME_PATH ? { executablePath: process.env.CHROME_PATH } : { channel: 'chrome' }),
+  args: ['--enable-unsafe-swiftshader'],
+}).catch(async (error) => { server.stop(true); await rm(folder, { recursive: true }); throw error; });
+
+try {
+  const context = await browser.newContext({ viewport: { width: 1280, height: 800 }, hasTouch: true });
+  const page = await context.newPage();
+  const errors: string[] = [];
+  page.on('pageerror', (e) => errors.push(e.message));
+  const shot = async (name: string) => { if (process.env.SHOTS) await page.screenshot({ path: join(process.env.SHOTS, name + '.png') }); };
+  await page.goto(server.url + '?example=handles&view=plan&floor=main');
+  const ready = () => page.waitForFunction(() => (window as any).studio?.ed.ready);
+  await ready();
+  const at = (x: number, y: number) => page.evaluate(([x, y]) => {
+    const { vp } = (window as any).studio, r = vp.el.getBoundingClientRect(), [u, v] = vp.toScreen([x, y, vp.floorZ()]);
+    return [u + r.left, v + r.top] as [number, number];
+  }, [x, y]);
+  const walls = () => page.evaluate(() => (window as any).studio.ed.raw.floors[0].walls.map((w: any) => [...w.from, ...w.to]) as number[][]);
+  const offset = () => page.evaluate(() => (window as any).studio.ed.raw.floors[0].walls[0].openings[0].offset as number);
+  const yaml = () => page.evaluate(() => (window as any).studio.ed.doc.toString() as string);
+  const selected = () => page.evaluate(() => (window as any).studio.ed.selection?.src ?? null);
+  const select = async (i: number) => { await page.evaluate((i) => { const { ed } = (window as any).studio; ed.select(ed.selectionFrom({ src: `main.walls[${i}]` })); }, i); };
+  const handles = page.locator('.wall-handle:visible');
+  const centre = async (part: string) => { const b = (await page.locator(`.wall-handle[data-part=${part}]`).boundingBox())!; return { x: b.x + b.width / 2, y: b.y + b.height / 2, width: b.width }; };
+  const press = async (a: [number, number], b: [number, number]) => {
+    const p = await at(...a), q = await at(...b);
+    await page.mouse.move(...p);
+    await page.mouse.down();
+    await page.mouse.move((p[0] + q[0]) / 2, (p[1] + q[1]) / 2);
+    await page.mouse.move(...q);
+  };
+  const drag = async (a: [number, number], b: [number, number]) => { await press(a, b); await page.mouse.up(); await ready(); };
+  const undo = async () => { await page.click('#undo'); await ready(); };
+  const original = await walls(), file = await yaml();
+
+  assert.equal(await handles.count(), 0, 'no handles without a selected wall');
+  await page.mouse.click(...await at(8, 1.5));
+  assert.equal(await selected(), 'main.walls[4]');
+  await handles.first().waitFor();
+  assert.equal(await handles.count(), 3, 'two ends and the middle');
+  const size = (await centre('to')).width;
+  await shot('01-handles');
+
+  // extend and re-angle a free wall; one undo step
+  await drag([8, 3], [9, 4]);
+  assert.deepEqual((await walls())[4], [8, 0, 9, 4]);
+  assert.equal(await selected(), 'main.walls[4]', 'it stays selected');
+  const moved = await centre('to'), want = await at(9, 4);
+  assert.ok(Math.hypot(moved.x - want[0], moved.y - want[1]) < 2, 'the handle is at the new end');
+  await undo();
+  assert.deepEqual(await walls(), original);
+
+  // the middle moves the whole wall (across itself, as the Walls tool does)
+  await select(4);
+  await drag([8, 1.5], [9, 1.5]);
+  assert.deepEqual((await walls())[4], [9, 0, 9, 3]);
+  await undo();
+  assert.equal(await yaml(), file);
+
+  // joined walls follow an end, with a preview of the drag
+  await select(1);
+  await press([6, 4], [7, 4]);
+  await page.waitForFunction(() => /joined/.test((window as any).studio.vp.el.querySelector('.tool-labels')?.textContent ?? ''));
+  await shot('02-dragging');
+  await page.mouse.up();
+  await ready();
+  assert.deepEqual([(await walls())[1], (await walls())[2]], [[6, 0, 7, 4], [7, 4, 0, 4]]);
+  await undo();
+  assert.equal(await yaml(), file, 'one step');
+
+  // an opening would be left outside its wall: refused, nothing changes
+  await select(0);
+  await press([6, 0], [3.5, 0]);
+  await page.waitForFunction(() => /strand/.test((window as any).studio.vp.el.querySelector('.tool-note')?.textContent ?? ''));
+  await shot('03-refused');
+  await page.mouse.up();
+  await ready();
+  assert.equal(await yaml(), file);
+  assert.match((await page.locator('.tool-note').textContent())!, /would strand an opening.*does not fit in the wall/);
+  // dragging the start keeps the window where it is
+  await select(0);
+  await drag([0, 0], [1, 0]);
+  assert.equal(await offset(), 2);
+  await undo();
+
+  // Escape cancels a drag
+  await select(4);
+  await press([8, 3], [9, 4]);
+  await page.keyboard.press('Escape');
+  await page.mouse.up();
+  await ready();
+  assert.equal(await yaml(), file);
+  assert.equal(await selected(), 'main.walls[4]', 'Escape kept the selection');
+
+  // a tap on an end takes an exact length, from the other end
+  await page.mouse.click(...await at(8, 3));
+  const input = page.locator('#wall-length');
+  await input.waitFor();
+  await page.keyboard.type('4.25');
+  await shot('04-length');
+  await page.keyboard.press('Enter');
+  await ready();
+  assert.deepEqual((await walls())[4], [8, 0, 8, 4.25]);
+  await input.waitFor({ state: 'hidden' });
+  await undo();
+  assert.equal(await yaml(), file);
+
+  // constant size on the screen
+  await select(4);
+  await page.mouse.move(...await at(7, 2));
+  await page.mouse.wheel(0, -400);
+  await page.waitForTimeout(400);
+  assert.equal((await centre('to')).width, size);
+  const z = await centre('to'), end = await at(8, 3);
+  assert.ok(Math.hypot(z.x - end[0], z.y - end[1]) < 2, 'the handle follows the zoom');
+
+  // dragging elsewhere pans; Shift-drag draws a selection box, also from a handle
+  const before = await at(0, 0);
+  await drag([7, 2], [7.4, 2.2]);
+  const after = await at(0, 0);
+  assert.ok(Math.hypot(after[0] - before[0], after[1] - before[1]) > 10, 'panned');
+  assert.equal(await yaml(), file);
+  await select(4);
+  await page.keyboard.down('Shift');
+  await press([8, 3], [7, 2]);
+  assert.equal(await page.evaluate(() => (window as any).studio.tools.select.box.active), true);
+  await page.mouse.up();
+  await page.keyboard.up('Shift');
+  assert.equal(await yaml(), file);
+
+  // by touch: a finger near an end drags it, and a tap on it asks for a length
+  await select(4);
+  const cdp = await context.newCDPSession(page);
+  const touch = (type: string, p?: [number, number]) => cdp.send('Input.dispatchTouchEvent', { type: type as any, touchPoints: p ? [{ x: p[0], y: p[1], id: 1 }] : [] });
+  const tip = await at(8, 3), to = await at(8, 4);
+  await touch('touchStart', [tip[0] + 14, tip[1] - 10]);
+  await touch('touchMove', [(tip[0] + to[0]) / 2, (tip[1] + to[1]) / 2]);
+  await touch('touchMove', to);
+  await touch('touchEnd');
+  await ready();
+  await page.waitForFunction(() => (window as any).studio.ed.raw.floors[0].walls[4].to[1] === 4);
+  await undo();
+  await select(4);
+  const tap = await at(8, 3);
+  await touch('touchStart', tap);
+  await touch('touchEnd');
+  await input.waitFor();
+  await page.waitForTimeout(300);
+  assert.ok(await input.isVisible(), 'the length field stays open after a tap');
+  await page.keyboard.press('Escape');
+  await input.waitFor({ state: 'hidden' });
+
+  // a locked wall has no handles and does not move; other tools and 3D have none
+  await select(4);
+  await handles.first().waitFor();
+  await page.evaluate(() => { const { ed } = (window as any).studio; ed.states.lock(ed.raw, [ed.selection]); ed.emit('selection'); });
+  await page.waitForFunction(() => ![...document.querySelectorAll<HTMLElement>('.wall-handle')].some((h) => h.offsetParent));
+  await drag([8, 3], [8, 4]);
+  assert.equal(await yaml(), file);
+  await page.evaluate(() => { const { ed } = (window as any).studio; ed.states.unlockAll(); ed.emit('selection'); });
+  await select(4);
+  await handles.first().waitFor();
+  await page.click('#tools [data-tool=measure]');
+  await page.waitForFunction(() => ![...document.querySelectorAll<HTMLElement>('.wall-handle')].some((h) => h.offsetParent));
+  await page.click('#tools [data-tool=select]');
+  await handles.first().waitFor();
+  await page.click('[data-view=floor]');
+  await page.waitForFunction(() => ![...document.querySelectorAll<HTMLElement>('.wall-handle')].some((h) => h.offsetParent));
+  assert.deepEqual(errors, []);
+  console.log('wall-handles: ok');
+} finally {
+  await browser.close();
+  server.stop(true);
+  await rm(folder, { recursive: true });
+}

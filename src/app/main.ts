@@ -21,7 +21,6 @@ import { DRAG_TYPE } from './library.ts';
 import { CATALOGUE } from './catalogue.ts';
 import { spacingLabel } from './grid.ts';
 import { roomGeometry } from '../geom/room-geometry.ts';
-import { LIBRARY } from '../geom/materials.ts';
 import { Editor } from './editor.ts';
 import { applyCommands } from './commands.ts';
 import { flipDoor, selectedDoor } from './door-flip.ts';
@@ -74,15 +73,10 @@ const panel = new Panel($('#properties'), ed, {
 });
 (window as any).studio = { ed, vp, tools };     // for debugging and headless checks
 
-// --- the material list (library ids and the house's own) and item types ----------------------
-const matList = h('datalist', { id: 'material-list' });
+// --- item types ------------------------------------------------------------------------------
 const typeList = h('datalist', { id: 'type-list' });
-document.body.append(matList, typeList);
+document.body.append(typeList);
 for (const { type } of CATALOGUE) typeList.append(h('option', { value: type }));
-function updateMaterialList(): void {
-  matList.innerHTML = '';
-  for (const id of [...new Set([...Object.keys(ed.raw?.materials ?? {}), ...Object.keys(LIBRARY)])]) matList.append(h('option', { value: id }));
-}
 
 // --- display options (plan layers, labels, terrain, grid) and the Settings menu (ambient occlusion) ---
 let labelsOn = true, dimsOn = true;
@@ -599,7 +593,7 @@ function status(): void {
 onToolNote(() => status());
 ed.on((what) => {
   if (what === 'model') { renderFloors(); showRooms(); }
-  if (what === 'doc') { updateMaterialList(); if (!ed.house) showRooms(); }
+  if (what === 'doc' && !ed.house) showRooms();
   status();
 });
 

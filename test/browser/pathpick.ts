@@ -139,11 +139,13 @@ try {
     const mat = p.locator('#properties .f', { has: p.locator('label', { hasText: /^Material$/ }) });
     assert.equal(await mat.count(), 1, 'Properties has a Material row');
     assert.ok(await mat.locator('.swatch').count(), 'the material row has a swatch');
-    assert.equal(await mat.locator('input[list=material-list]').count(), 1, 'the material row has the library list');
-    assert.ok((await p.locator('#material-list option').count()) > 5, 'the library list is filled');
+    assert.equal(await mat.locator('input[role=combobox]').count(), 1, 'the material row has the material menu');
+    await mat.locator('input[role=combobox]').click();
+    assert.ok((await mat.locator('[role=option]').count()) > 5, 'the menu lists the library');
+    await p.keyboard.press('Escape');
     const was = (await feature('l-paving')).material;
-    await mat.locator('input[list=material-list]').fill('slabs');
-    await mat.locator('input[list=material-list]').press('Enter');
+    await mat.locator('input[role=combobox]').fill('slabs');
+    await mat.locator('input[role=combobox]').press('Enter');
     await p.waitForFunction(() => (window as any).studio.ed.raw.site.features.find((f: any) => f.id === 'l-paving').material === 'slabs', null, { timeout: 4000 });
     await p.click('#undo');
     await p.waitForFunction((was) => (window as any).studio.ed.raw.site.features.find((f: any) => f.id === 'l-paving').material === was, was, { timeout: 4000 });

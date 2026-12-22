@@ -7,6 +7,7 @@ import { palettePicker } from './palette-picker.ts';
 import { PATTERN_DEFS, patternCanvas, patternDef, patternFor } from './patterns.ts';
 import type { Doc } from './edits.ts';
 import type { Editor } from './editor.ts';
+import { searchMenu, type Field, type MenuItem } from './controls.ts';
 import { icon } from './icons.ts';
 import { applyCommands, type EditCommand } from './commands.ts';
 import { MATERIAL_COVERS, materialUses } from '../core/ops/material.ts';
@@ -51,6 +52,24 @@ export function searchMaterials(all: MaterialEntry[], query: string): MaterialEn
   return all.filter(e => {
     const hay = `${e.id} ${e.name} ${e.pattern ?? ''} ${e.category} ${e.color} ${e.paint ? `paint ${e.paint.vendor} ${e.paint.code} ${e.paint.name ?? ''} ${e.paint.ncs ?? ''}` : ''}`.toLowerCase().replaceAll('_', ' ');
     return words.every(w => hay.includes(w));
+  });
+}
+
+/** Every material a field can name (#356): the house's own first, then the whole library. */
+export function materialItems(custom: Record<string, MaterialSpec> = {}): MenuItem[] {
+  const own = materialEntries(custom).filter(e => e.source === 'house').map(e => ({ id: e.id, name: e.name, color: e.color }));
+  const lib = Object.entries(LIBRARY).filter(([id]) => !custom[id]).map(([id, e]) => ({ id, name: e[0], color: e[1] }));
+  return [...own, ...lib].map(({ id, name, color }) => ({ value: id, label: name, color, ...(name === id ? {} : { hint: id }) }));
+}
+
+export interface MaterialFieldOptions { id: string; label: string; value: string; size?: number; placeholder?: string; commit: (value: string) => string | void }
+
+/** A material field: the searchable menu of every material, or a typed #rrggbb. Empty is committed as ''. */
+export function materialField(ed: Editor, o: MaterialFieldOptions): Field {
+  return searchMenu({
+    ...o,
+    items: () => materialItems(ed.raw?.materials ?? {}),
+    check: (t) => (!t || /^#[0-9a-f]{6}$/i.test(t) ? '' : `No material "${t}": pick one or type #rrggbb`),
   });
 }
 

@@ -20,11 +20,14 @@
 input[aria-invalid=true] { border-color: var(--danger); }
 .ctl-menu { position: relative; display: flex; flex: 1; min-width: 6em; }
 .ctl-menu input { flex: 1; width: 100%; }
-.ctl-list { position: absolute; z-index: 20; top: calc(100% + 2px); right: 0; min-width: 100%; width: max-content; max-width: 240px; max-height: 190px; overflow: auto; margin: 0; padding: 4px; list-style: none; background: var(--surface); border: 1px solid var(--line); border-radius: 8px; box-shadow: 0 8px 24px #1c2a2230; }
+.ctl-list { position: fixed; inset: auto; width: max-content; max-width: 240px; max-height: 190px; overflow: auto; margin: 0; padding: 4px; list-style: none; background: var(--surface); border: 1px solid var(--line); border-radius: 8px; box-shadow: 0 8px 24px #1c2a2230; }
 .ctl-list[hidden] { display: none; }
 .ctl-list li { display: flex; align-items: center; gap: 6px; padding: 4px 8px; border-radius: 5px; cursor: pointer; white-space: nowrap; }
 .ctl-list li:hover { background: var(--btn); }
 .ctl-list li[aria-selected=true] { background: var(--btn-on); color: var(--on-accent); }
+.ctl-list li small { color: var(--muted); }
+.ctl-list li[aria-selected=true] small { color: inherit; }
+.ctl-list li.current::after { content: '✓'; margin-left: auto; padding-left: 6px; }
 .ctl-list li.empty { color: var(--muted); cursor: default; }
 /* the build-up row (#207): a narrow thickness and buttons, so the layer name is readable beside the swatch */
 #panel .buildup-layers input[id$=-thickness] { flex: 0 0 4.2em; }

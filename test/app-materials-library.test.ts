@@ -1,5 +1,6 @@
 import { test, expect } from 'bun:test';
-import { materialEntries, searchMaterials, MATERIAL_CATEGORIES, newMaterial, addMaterial } from '../src/app/materials-library.ts';
+import { materialEntries, materialItems, searchMaterials, MATERIAL_CATEGORIES, newMaterial, addMaterial } from '../src/app/materials-library.ts';
+import { filterItems } from '../src/app/controls.ts';
 import { houseModels } from '../src/app/library.ts';
 import { HouseDocument } from '../src/app/document.ts';
 import { normalize } from '../src/core/normalize.ts';
@@ -56,4 +57,13 @@ test('copy ids and the sheen preview', () => {
   expect(copyId('fasad', ['fasad', 'fasad_copy'])).toBe('fasad_copy_2');
   expect(sheen('#b0634c', 0.2, 0, 1)).toContain('#b0634c');
   expect(sheen('#b0634c', 0.2, 0, 0.5)).toContain('repeating-conic-gradient');
+});
+
+test('a material field lists every material, the house\'s own first; an exact id is picked over names (#356)', () => {
+  const items = materialItems({ my_blue: { name: 'My blue', color: '#2244cc' }, brick: { color: '#112233' } });
+  expect(items.slice(0, 2).map((i) => i.value)).toEqual(['my_blue', 'brick']);
+  expect(items[0]).toMatchObject({ label: 'My blue', color: '#2244cc', hint: 'my_blue' });
+  expect(items.filter((i) => i.value === 'brick')).toHaveLength(1);   // the house's replaces the library's
+  for (const id of ['glass', 'wall', 'slabs']) expect(items.some((i) => i.value === id)).toBe(true);
+  expect(filterItems(items, 'slabs')[0]!.value).toBe('slabs');
 });

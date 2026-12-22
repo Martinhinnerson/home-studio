@@ -68,7 +68,11 @@ try {
   assert.deepEqual(m.light_brick_copy, { ...m.light_brick, name: 'Light brick copy' });
 
   // pickers list them
-  const listed = await page.evaluate(() => [...document.querySelectorAll('#material-list option')].map(o => (o as HTMLOptionElement).value));
+  await page.click('#tools [data-tool=rooms]');
+  await page.click('#room-floor');
+  const listed = await page.locator('#room-floor-list [role=option]').evaluateAll(all => all.map(o => (o as HTMLElement).dataset.value!));
+  await page.keyboard.press('Escape');
+  await page.click('#tools [data-tool=select]');
   assert(listed.includes('light_brick') && listed.includes('light_brick_copy') && listed.includes('brick'), 'the material list: ' + listed.slice(0, 5));
 
   // delete an unused one straight away; undo brings it back

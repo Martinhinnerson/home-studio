@@ -10,7 +10,7 @@ import { applyCommands, type EditCommand } from './commands.ts';
 import { ITEM_SET_FIELDS } from '../core/ops/item.ts';
 import { unknownMaterialText } from '../core/ops/material.ts';
 import { furnitureLibrary } from './library.ts';
-import { materialsLibrary } from './materials-library.ts';
+import { materialsLibrary, materialField } from './materials-library.ts';
 import { roomSummary } from './room-list.ts';
 import { settleSection } from './panel-settle.ts';
 import { buildupSection } from './panel-buildup.ts';
@@ -449,7 +449,7 @@ export class Panel {
 
   private mat(path: Path, value: unknown, placeholder = '', inherited = placeholder): HTMLElement[] {
     const els = this.materialInput(typeof value === 'string' ? value : '', m => { if (m) this.set(path, m); else if (value !== undefined) this.unset(path); });
-    (els[1] as HTMLInputElement).placeholder = placeholder;
+    els[1].querySelector('input')!.placeholder = placeholder;
     if (typeof value !== 'string' || !value) {
       const colour = swatchColor(this.ed, inherited);
       els[0].style.background = colour;
@@ -617,16 +617,17 @@ export class Panel {
   materialInput(value: string, set: (m: string) => void): HTMLElement[] {
     const sw = h('span', { class: 'swatch' });
     sw.style.background = swatchColor(this.ed, value);
-    const t = h('input', { type: 'text', value, list: 'material-list', size: '10' }) as HTMLInputElement;
-    t.onchange = () => set(t.value.trim());
+    const field = materialField(this.ed, { id: `inspector-field-${++this.fieldId}`, label: 'Material', value, size: 10, commit: set });
+    field.input.removeAttribute('aria-label');     // the row names it
+    const [menu, error] = field.nodes;
     const c = h('input', { type: 'color', title: 'A colour' }) as HTMLInputElement;
     const col = swatchColor(this.ed, value);
     if (/^#[0-9a-f]{6}$/i.test(col)) c.value = col;
     c.onchange = () => set(c.value);
     const paint = this.ed.raw?.materials?.[value]?.paint;
-    if (!paint) return [sw, t, c];
+    if (!paint) return [sw, menu!, c, error!];
     const label = h('small', { class: 'paint-ref', 'data-paint': value }, `${paint.name ?? value} (${paint.vendor} ${paint.code})`);
-    return [sw, t, c, label];
+    return [sw, menu!, c, label, error!];
   }
 
   private addKey(parent: HTMLElement, path: Path): void {
