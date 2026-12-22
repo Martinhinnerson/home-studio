@@ -1,7 +1,6 @@
 // Task #117: roofs, dormers and chimneys through the command layer (roof.add/set/delete, dormer.add/set/delete).
 import { expect, test, describe } from 'bun:test';
-import { readFileSync, existsSync } from 'node:fs';
-import { join } from 'node:path';
+import { readFileSync } from 'node:fs';
 import { stageCommands, COMMANDS } from '../src/app/commands.ts';
 import { HouseDocument } from '../src/core/document.ts';
 import { buildRoofs } from '../src/geom/roof.ts';
@@ -249,13 +248,17 @@ describe('round trip of a two-roof house', () => {
     const again = HouseDocument.parse(text).raw();
     expect(again.site.roofs).toHaveLength(2);
     expect(again.site.roofs[0].dormers).toHaveLength(1);
+    const updated = stage([{ op: 'roof.set', roof: 'Tak', pitch: 38 }], text);
+    expect(raw(updated).site.roofs[0].dormers).toEqual(again.site.roofs[0].dormers);
     expect(() => built(text)).not.toThrow();
   });
 
-  const owner = join(process.env.HOME ?? '', 'Projects/home/tools/floorplan/studio/house.yaml');
-  test.skipIf(!existsSync(owner))('the owner\'s house: its roofs read back through roof.set unchanged', () => {
-    const text = readFileSync(owner, 'utf8');
-    const r = stage([{ op: 'roof.set', roof: 'Tak', pitch: 37.95 }], text);
-    expect(raw(r).site.roofs[0].dormers).toHaveLength(1);
-  });
+  const owner = process.env.ROOF_COMMANDS_HOUSE;
+  if (owner) {
+    test('preserves the dormer on the explicitly supplied house roof', () => {
+      const text = readFileSync(owner, 'utf8');
+      const r = stage([{ op: 'roof.set', roof: 'Tak', pitch: 37.95 }], text);
+      expect(raw(r).site.roofs[0].dormers).toHaveLength(1);
+    });
+  }
 });

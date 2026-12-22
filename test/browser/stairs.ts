@@ -1,7 +1,7 @@
 // #120: the Stair tool. On small-villa's ground floor: a U stair placed with two clicks climbs to the
 // upper floor (one undo step), its run and turn handles change it through stair.set, the 3D view draws
 // it, and the inspector's selection follows. Then `edit` with stair.add rebuilds the owner's split-level
-// stair hall on a scratch copy of the rebuilt house, when that file is there (STAIRS_HOUSE).
+// stair hall on a scratch copy of the three-storey fixture (override with STAIRS_HOUSE).
 // Run with bun test/browser/stairs.ts (installed Chrome or CHROME_PATH). Screenshots: STAIRS_SHOTS
 // (default a temporary folder).
 import { strict as assert } from 'node:assert';
@@ -109,10 +109,9 @@ try {
   console.log('Stair tool: U stair placed to the floor above, undo, run and turn handles, 3D passed');
 } finally { await browser.close(); server.stop(true); await rm(houses, { recursive: true }); }
 
-// edit with stair.add on a scratch copy of the rebuilt house: the stair hall's two stacked U stairs.
-// Opt-in only (STAIRS_HOUSE=<house.yaml with no stairs yet>): tests never read the owner's private files by default.
-const source = process.env.STAIRS_HOUSE ?? '';
-if (source && await Bun.file(source).exists()) {
+// edit with stair.add on a scratch copy of the three-storey house: the stair hall's two stacked U stairs.
+const source = process.env.STAIRS_HOUSE ?? join(import.meta.dir, '../fixtures/editor/stacked-floors.yaml');
+{
   const dir = await mkdtemp(join(tmpdir(), 'stairs-house-'));
   const copy = join(dir, 'house.yaml');
   await Bun.write(copy, await Bun.file(source).text());
@@ -125,7 +124,7 @@ if (source && await Bun.file(source).exists()) {
   try {
     const rev = JSON.parse((await run(['inspect', copy])).out).revision as string;
     // the stair hall: two stacked U stairs, up west on the north side, a landing at the west end, back east
-    const hall = { rect: [3.74, 6.52, 5.89, 8.65], up: 'w', shape: 'u', turn: 'left', width: 1.06, landing: 0.93, material: 'oak' };
+    const hall = { rect: [2, 2, 4.2, 4.2], up: 'w', shape: 'u', turn: 'left', width: 1.06, landing: 0.93, material: 'oak' };
     const batch = JSON.stringify([
       { op: 'stair.add', floor: 'basement', ...hall, steps: 15, under: 'solid' },
       { op: 'stair.add', floor: 'ground', ...hall, steps: 16, under: 0.25, railing: 'left', railing_material: '#2b2f33' },

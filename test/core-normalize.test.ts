@@ -1,4 +1,4 @@
-// normalize() against ha-house3d's Python normalize, on the example houses and the owner's house.
+// normalize() against ha-house3d's Python normalize, on checked-in public fixtures.
 import { describe, expect, test } from 'bun:test';
 import { existsSync, readFileSync } from 'node:fs';
 import { homedir } from 'node:os';
@@ -7,11 +7,13 @@ import { parse } from 'yaml';
 import { normalize, slug, uids, HouseError, uidOfObject } from '../src/core/normalize.ts';
 
 const HA = join(homedir(), 'Projects/ha-house3d');
-const HOUSES = [
-  join(HA, 'examples/small-villa/house.yaml'),
-  join(HA, 'examples/bungalow/house.yaml'),
-  join(homedir(), 'Projects/home/tools/floorplan/house/house.yaml'),
-];
+const FIXTURES = join(import.meta.dir, 'fixtures');
+const PUBLIC_HOUSES = [
+  ['floor-features.yaml', 'floor-features.normalized.json'],
+  ['viewer/small-villa/house.yaml', 'floor-small-villa.normalized.json'],
+  ['viewer/bungalow/house.yaml', 'floor-bungalow.normalized.json'],
+] as const;
+const ownerHouse = process.env.NORMALIZE_HOUSE;
 
 const PY = `
 import json, sys
@@ -49,13 +51,22 @@ function close(a: unknown, b: unknown, where: string): void {
 /** Python's ops [lo, hi, kind, {sill, head, frame}?] as our Opening */
 const pyOp = (o: any[]) => ({ a: o[0], b: o[1], kind: o[2], ...(o[3] || {}) });
 
-const present = HOUSES.filter((p) => existsSync(p));
-const py = present.length ? python(present) : null;
+const inputs = PUBLIC_HOUSES.map(([file]) => join(FIXTURES, file));
+if (ownerHouse) inputs.push(ownerHouse);
 
-describe.skipIf(!py)('normalize matches ha-house3d', () => {
-  for (const path of present) {
+const py = ownerHouse ? python([ownerHouse]) : null;
+if (ownerHouse && !py) throw new Error('NORMALIZE_HOUSE requires uv and the ha-house3d checkout');
+const cases = [
+  ...PUBLIC_HOUSES.map(([file, snapshot]) => {
+    const reference = JSON.parse(readFileSync(join(FIXTURES, snapshot), 'utf8'));
+    return { path: join(FIXTURES, file), want: { ...reference.site, floors: reference.floors } };
+  }),
+  ...(ownerHouse ? [{ path: ownerHouse, want: py![ownerHouse] }] : []),
+];
+
+describe('normalize matches ha-house3d', () => {
+  for (const { path, want } of cases) {
     test(path.replace(homedir(), '~'), () => {
-      const want = py![path];
       const warnings: string[] = [];
       const h = normalize(parse(readFileSync(path, 'utf8')), { warnings });
       close(h.site.footprint, want.footprint, 'footprint');
@@ -112,15 +123,15 @@ describe.skipIf(!py)('normalize matches ha-house3d', () => {
           expect(f[lst].map((e) => e.uid)).toEqual(pf[lst].map((e: any) => e.uid));
         }
       });
-      expect(h.site.outdoor.map((e) => e.uid)).toEqual(want.outdoor.map((e: any) => e.uid));
-      expect(Object.fromEntries(uids(parse(readFileSync(path, 'utf8'))))).toEqual(want.uids);
+      expect(h.site.outdoor.map((e) => e.uid)).toEqual((want.outdoor ?? []).map((e: any) => e.uid));
+      if (want.uids) expect(Object.fromEntries(uids(parse(readFileSync(path, 'utf8'))))).toEqual(want.uids);
     });
   }
 });
 
 describe('normalize', () => {
-  test('the example houses and the owner\'s house load without errors', () => {
-    for (const path of present) {
+  test('public fixtures and any explicitly supplied house load without errors', () => {
+    for (const path of inputs) {
       const warnings: string[] = [];
       const h = normalize(parse(readFileSync(path, 'utf8')), { warnings });
       expect(h.format).toBe(1);

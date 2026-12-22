@@ -1,10 +1,7 @@
-// Real models: the Kenney furniture kit (ha-house3d) and the owner's models (read only). Each is
-// read, written back with writeGlb and loaded with three.js 0.170's GLTFLoader, the loader the
-// Home Assistant card uses. Skipped when the folders are not on this machine.
+// Round-trip public GLBs through the reader, writer and the loader used by the Home Assistant card.
 
 import { describe, expect, test } from 'bun:test';
-import { existsSync, readdirSync, readFileSync } from 'node:fs';
-import { homedir } from 'node:os';
+import { readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
@@ -13,10 +10,9 @@ import { writeGlb } from '../src/export/glb.ts';
 import type { Model } from '../src/io/contracts.ts';
 import type { SceneNode } from '../src/geom/scene.ts';
 
-const KENNEY = join(homedir(), 'Projects/ha-house3d/custom_components/house3d/frontend/furniture');
-const OWNER = join(homedir(), 'Projects/home/tools/floorplan/house/models');
-
-const list = (dir: string) => (existsSync(dir) ? readdirSync(dir).filter((f) => f.endsWith('.glb')).sort().map((f) => join(dir, f)) : []);
+const KENNEY = join(import.meta.dir, '../library/kenney');
+const PUBLIC_SOFA = join(import.meta.dir, '../library/models/sofa-jattebo/model.glb');
+const list = (dir: string) => readdirSync(dir).filter((f) => f.endsWith('.glb')).sort().map((f) => join(dir, f));
 
 function glbJson(bytes: Uint8Array): any {
   const dv = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
@@ -53,12 +49,11 @@ function loadThree(bytes: Uint8Array): Promise<any> {
   return new Promise((ok, fail) => new GLTFLoader().parse(ab, '', ok, fail));
 }
 
-async function check(file: string, expectNodes?: number) {
+async function check(file: string) {
   const bytes = new Uint8Array(readFileSync(file));
   const j = glbJson(bytes);
   const model = readGlb(bytes, { name: file });
 
-  if (expectNodes !== undefined) expect(j.nodes.length).toBe(expectNodes);
   expect(model.nodes.map((n) => n.name)).toEqual(meshNodeNames(j));
   for (const n of model.nodes) {
     const ji = j.nodes.find((x: any) => x.name === n.name);
@@ -109,26 +104,25 @@ async function check(file: string, expectNodes?: number) {
   return { j, model };
 }
 
-const kenney = list(KENNEY), owner = list(OWNER);
+const kenney = list(KENNEY);
 
-describe.skipIf(!kenney.length)('the Kenney kit', () => {
-  test(`reads, writes and loads all ${kenney.length} models`, async () => {
-    for (const f of kenney) await check(f);
+describe('public model library', () => {
+  test(`reads, writes and loads all ${kenney.length} Kenney models`, async () => {
+    expect(kenney.length).toBeGreaterThan(0);
+    for (const file of kenney) await check(file);
   }, 60_000);
+
+  test('preserves the public sofa model through the GLB round trip', async () => {
+    const { model } = await check(PUBLIC_SOFA);
+    expect(model.nodes.length).toBeGreaterThan(0);
+  });
 });
 
-describe.skipIf(!owner.length)("the owner's models", () => {
-  for (const f of owner) {
-    const name = f.split('/').pop()!;
-    test(name, async () => {
-      const { model } = await check(f, name === 'ground.glb' ? 93 : undefined);
-      if (name === 'ground.glb') expect(model.nodes.length).toBe(93);
-      if (name === 'sofa.glb') {
-        const sofa = model.nodes[0];
-        expect(sofa.extras.src).toContain('make_sofa');
-        expect(sofa.origin.map((v) => +v.toFixed(3))).toEqual([1.76, -0.275, 0.12]);
-        expect(sofa.mesh.bounds()!.min[2]).toBeGreaterThan(-0.01);    // stands on the floor
-      }
-    }, 60_000);
-  }
-});
+const modelDirectory = process.env.TEST_MODEL_DIRECTORY;
+if (modelDirectory) {
+  describe('explicitly supplied models', () => {
+    for (const file of list(modelDirectory)) {
+      test(file.split('/').pop()!, async () => { await check(file); }, 60_000);
+    }
+  });
+}

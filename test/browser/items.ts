@@ -92,9 +92,9 @@ try {
   console.log('Furniture tab placement, undo, Properties size/colour/name through item.set passed');
 } finally { await browser.close(); server.stop(true); }
 
-// edit with item.add on a scratch copy of the rebuilt house: a sofa and table in the basement, a bed upstairs.
-const source = process.env.ITEMS_HOUSE ?? join(process.env.HOME ?? '', 'Projects/home/tools/floorplan/studio/rebuild/house.yaml');
-if (await Bun.file(source).exists()) {
+// edit with item.add on a scratch copy of the three-storey house: a sofa and table in the basement, a bed upstairs.
+const source = process.env.ITEMS_HOUSE ?? join(import.meta.dir, '../fixtures/editor/stacked-floors.yaml');
+{
   const dir = await mkdtemp(join(tmpdir(), 'items-house-'));
   const copy = join(dir, 'house.yaml');
   await Bun.write(copy, await Bun.file(source).text());
@@ -107,9 +107,9 @@ if (await Bun.file(source).exists()) {
   try {
     const rev = JSON.parse((await run(['inspect', copy])).out).revision as string;
     const batch = JSON.stringify([
-      { op: 'item.add', floor: 'basement', type: 'sofa', name: 'Sofa', at: [8.671, 8.205], rot: 180, size: [2.917, 0.818, 0.82], material: '#8a8f98', as: 'sofa' },
-      { op: 'item.add', floor: 'basement', type: 'table', name: 'Coffee table', at: [8.671, 6.945], size: [0.972, 0.486, 0.36], material: '#b08a5a' },
-      { op: 'item.add', floor: 'upper', type: 'bed', name: 'Bed', at: [9.011, 5.778], rot: 180, size: [1.929, 2.107, 0.95], material: '#e8e4dc' },
+      { op: 'item.add', floor: 'basement', type: 'sofa', name: 'Sofa', at: [4, 4], rot: 180, size: [2.917, 0.818, 0.82], material: '#8a8f98', as: 'sofa' },
+      { op: 'item.add', floor: 'basement', type: 'table', name: 'Coffee table', at: [4, 3], size: [0.972, 0.486, 0.36], material: '#b08a5a' },
+      { op: 'item.add', floor: 'upper', type: 'bed', name: 'Bed', at: [3, 2], rot: 180, size: [1.929, 2.107, 0.95], material: '#e8e4dc' },
     ]);
     const r = await run(['edit', copy, '--write', '--expect', rev], batch);
     assert.equal(r.code, 0, r.out + r.err);
@@ -118,7 +118,8 @@ if (await Bun.file(source).exists()) {
     assert(after.includes('Coffee table') && after.includes('type: bed'));
     const shot = await run(['preview', copy, '--fast', '--floor', 'basement', '--out', join(shots, '3-basement.png')]);
     assert.equal(shot.code, 0, shot.out + shot.err);
-    await run(['preview', copy, '--fast', '--floor', 'upper', '--out', join(shots, '4-upper.png')]);
+    const upper = await run(['preview', copy, '--fast', '--floor', 'upper', '--out', join(shots, '4-upper.png')]);
+    assert.equal(upper.code, 0, upper.out + upper.err);
     console.log('edit with item.add furnished a scratch copy of the house');
   } finally { await rm(dir, { recursive: true }); }
 }

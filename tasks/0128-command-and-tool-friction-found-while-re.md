@@ -10,7 +10,7 @@ created: 2026-12-22T07:07:36.633Z
 by: claude
 ---
 
-From the house rebuild: the nine Friction items in GAPS.md, e.g. inspect refusing a minimal file, openings placed by distance along the wall only (accept x/y too), room detection by click failing near chimneys. Fix each with a test. See ~/Projects/home/tools/floorplan/studio/rebuild/GAPS.md Friction.
+From the house rebuild: the nine Friction items in GAPS.md, e.g. inspect refusing a minimal file, openings placed by distance along the wall only (accept x/y too), room detection by click failing near chimneys. Fix each with a test. See the local rebuild notes (GAPS.md) Friction.
 
 ## Log
 

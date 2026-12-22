@@ -1,6 +1,6 @@
 // HouseDocument: edits keep the rest of the file as it was (comments, order, layout).
 import { describe, expect, test } from 'bun:test';
-import { existsSync, readFileSync } from 'node:fs';
+import { readFileSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { join } from 'node:path';
 import { parse } from 'yaml';
@@ -196,14 +196,15 @@ describe('HouseDocument', () => {
   });
 });
 
-const REAL = [
-  join(homedir(), 'Projects/ha-house3d/examples/small-villa/house.yaml'),
-  join(homedir(), 'Projects/ha-house3d/examples/bungalow/house.yaml'),
-  join(homedir(), 'Projects/home/tools/floorplan/house/house.yaml'),
-].filter((p) => existsSync(p));
+const houses = [
+  join(import.meta.dir, 'fixtures/viewer/small-villa/house.yaml'),
+  join(import.meta.dir, 'fixtures/viewer/bungalow/house.yaml'),
+  join(import.meta.dir, 'fixtures/editor/house.yaml'),
+];
+if (process.env.DOCUMENT_HOUSE) houses.push(process.env.DOCUMENT_HOUSE);
 
-describe.skipIf(!REAL.length)('HouseDocument on real house files', () => {
-  for (const path of REAL) {
+describe('HouseDocument on house fixtures', () => {
+  for (const path of houses) {
     test(path.replace(homedir(), '~'), () => {
       const text = readFileSync(path, 'utf8');
       const d = HouseDocument.parse(text);

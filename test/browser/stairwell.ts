@@ -1,8 +1,7 @@
 // #133 and #132: a stair is cut at the floor's view height like the walls (the part above is hidden in
 // the floor view, shown with whole walls and from outside), and the floor above a stair is open over
 // it with a balustrade round the opening: in 3D (the room floor is cut, the railing stands on it) and
-// in the plan (opening and balustrade). On small-villa, then (when the rebuilt house is there, STAIRWELL_HOUSE) on a
-// scratch copy of it with the stair hall's two stacked U stairs added by `edit`.
+// in the plan (opening and balustrade). On small-villa, then on a scratch copy of the three-storey fixture (override with STAIRWELL_HOUSE) with the stair hall's two stacked U stairs added by `edit`.
 // Run with bun test/browser/stairwell.ts (installed Chrome or CHROME_PATH). Screenshots: STAIRWELL_SHOTS
 // (default a temporary folder).
 import { strict as assert } from 'node:assert';
@@ -16,23 +15,20 @@ await mkdir(shots, { recursive: true });
 const houses = await mkdtemp(join(tmpdir(), 'stairwell-houses-'));
 await cp(join(import.meta.dir, '../fixtures/viewer/small-villa'), join(houses, 'villa'), { recursive: true });
 
-// the rebuilt house with the stair hall's stairs, made first so the editor can open it too
-// Opt-in only (STAIRWELL_HOUSE=<house.yaml>): tests never read the owner's private files by default.
-const source = process.env.STAIRWELL_HOUSE ?? '';
-const haveRebuild = !!source && await Bun.file(source).exists();
+// Add the stacked stairs to a scratch house the editor can open.
+const source = process.env.STAIRWELL_HOUSE ?? join(import.meta.dir, '../fixtures/editor/stacked-floors.yaml');
 const run = async (args: string[], stdin?: string) => {
   const p = Bun.spawn(['bun', join(import.meta.dir, '../../src/cli/main.ts'), ...args], { stdin: stdin ? new Blob([stdin]) : undefined, stdout: 'pipe', stderr: 'pipe' });
   const [out, err] = await Promise.all([new Response(p.stdout).text(), new Response(p.stderr).text()]);
   await p.exited;
   return { out, err, code: p.exitCode };
 };
-let copy = '';
-if (haveRebuild) {
+{
   await mkdir(join(houses, 'rebuild'), { recursive: true });
-  copy = join(houses, 'rebuild', 'house.yaml');
+  const copy = join(houses, 'rebuild', 'house.yaml');
   await Bun.write(copy, await Bun.file(source).text());
   const rev = JSON.parse((await run(['inspect', copy])).out).revision as string;
-  const hall = { rect: [3.74, 6.52, 5.89, 8.65], up: 'w', shape: 'u', turn: 'left', width: 1.06, landing: 0.93, material: 'oak' };
+  const hall = { rect: [2, 2, 4.2, 4.2], up: 'w', shape: 'u', turn: 'left', width: 1.06, landing: 0.93, material: 'oak' };
   const batch = JSON.stringify([
     { op: 'stair.add', floor: 'basement', ...hall, steps: 15, under: 'solid' },
     { op: 'stair.add', floor: 'ground', ...hall, steps: 16, under: 0.25, railing: 'left', railing_material: '#2b2f33' },
@@ -45,7 +41,7 @@ if (haveRebuild) {
   assert.equal(changes[2].opens, 'upper', JSON.stringify(changes[2]));
 }
 
-const server = serveEditor(() => new Map([['villa', join(houses, 'villa')], ...(haveRebuild ? [['rebuild', join(houses, 'rebuild')] as [string, string]] : [])]));
+const server = serveEditor(() => new Map([['villa', join(houses, 'villa')], ['rebuild', join(houses, 'rebuild')]]));
 const errors: string[] = [];
 const browser = await chromium.launch({
   ...(process.env.CHROME_PATH ? { executablePath: process.env.CHROME_PATH } : { channel: 'chrome' }),
@@ -138,19 +134,19 @@ try {
   assert.equal((await objects('Stairwell railing')).length, 0, 'no balustrade once the floor is closed');
   await page.screenshot({ path: join(shots, '6-villa-upper-closed.png') });
 
-  // ---- the rebuilt house with the stair hall
-  if (haveRebuild) {
+  // ---- the three-storey house with the stair hall
+  {
     for (const [floor, view3] of [['ground', 'floor'], ['upper', 'floor'], ['upper', 'plan'], ['ground', 'outside']] as const) {
       await open('rebuild', `view=${view3}&floor=${floor}`);
       await page.screenshot({ path: join(shots, `7-rebuild-${floor}-${view3}.png`) });
     }
     await open('rebuild', 'view=floor&floor=upper');
-    assert((await objects('Stairwell railing')).length >= 1, 'the rebuilt house\'s upper floor has the balustrade');
+    assert((await objects('Stairwell railing')).length >= 1, 'the three-storey house\'s upper floor has the balustrade');
     await open('rebuild', 'view=floor&floor=ground');
     assert((await objects('Stairwell railing')).length >= 1, 'and its ground floor, round the basement stair');
     const parts = await objects('Stairs');
     assert(parts.filter((o) => /upper$/.test(o.name)).every((o) => !o.visible), 'the ground floor\'s stair parts above the cut are hidden');
-    console.log('rebuilt house: stair hall cut at the view height, wells with balustrades');
+    console.log('three-storey house: stair hall cut at the view height, wells with balustrades');
   }
   assert.deepEqual(errors, []);
   console.log('Stairwell: stair cut at the view height, floor open over the stair with a balustrade (3D and plan) passed');

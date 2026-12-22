@@ -1,0 +1,20 @@
+house: Three-storey workshop
+site: {ground: false}
+floors:
+  - id: basement
+    z: -2.6
+    walls: &walls
+      - {from: [0, 0], to: [8, 0], outer: true}
+      - {from: [8, 0], to: [8, 6], outer: true}
+      - {from: [8, 6], to: [0, 6], outer: true}
+      - {from: [0, 6], to: [0, 0], outer: true}
+    rooms: &rooms
+      - {key: workshop, name: Workshop, rects: [[0, 0, 8, 6]], floor: wood_floor}
+  - id: ground
+    z: 0
+    walls: *walls
+    rooms: *rooms
+  - id: upper
+    z: 2.7
+    walls: *walls
+    rooms: *rooms
