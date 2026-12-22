@@ -10,7 +10,7 @@ import { floorId, floorWalls, openingAt, wallLine } from './edits.ts';
 import { DraftQueue, save as writeSource, type Source } from './files.ts';
 import { History } from './history.ts';
 import { ModelBuilder } from './model.ts';
-import { ACCENT, marker, Overlay, outlineOf, prismEdges, wallPoly } from './overlay.ts';
+import { Overlay, outlineOf, selectionPrism, wallPoly } from './overlay.ts';
 import { project, wallUnder, type WallLine } from './snap.ts';
 import { planPick, planScene, type PlanHit, type PlanPickOptions } from './plan-pick.ts';
 import { sitePick } from './site-pick.ts';
@@ -400,14 +400,20 @@ export class Editor {
       const sill = op.type === 'door' || op.type === 'open' ? 0 : op.sill ?? f.sill;
       const head = op.head ?? (op.type === 'door' ? f.door_height : f.head);
       const poly = wallPoly(wl.from, wl.to, wl.thickness + 0.04, op.offset ?? 0, (op.offset ?? 0) + width);
-      return this.overlay.set('selection', prismEdges(poly, f.z + sill, f.z + head, ACCENT));
+      return this.overlay.set('selection', selectionPrism(poly, f.z + sill, f.z + head));
     }
     const floor = this.house?.floors[this.floorIndex];
     if (this.vp.drafting && floor && s.path[0] === 'floors' && s.path[1] === this.floorIndex) {
       const symbol = deviceSymbols(floor).find(d => s.uid ? d.uid === s.uid : s.src && d.src === s.src);
       if (symbol) {
         const group = new Group();
-        for (const [x, y] of symbol.points) group.add(marker([x, y, floor.z + 0.02], ACCENT, 0.14));
+        for (const [x, y] of symbol.points) {
+          const ring = Array.from({ length: 24 }, (_, i): [number, number] => {
+            const angle = i * Math.PI / 12;
+            return [x + 0.14 * Math.cos(angle), y + 0.14 * Math.sin(angle)];
+          });
+          group.add(selectionPrism(ring, floor.z + 0.02, floor.z + 0.02));
+        }
         return this.overlay.set('selection', group);
       }
     }
@@ -417,7 +423,7 @@ export class Editor {
       const fi = this.floorOfSrc(s.src);
       const wl = floorWalls(this.raw, fi).find((w) => w.src === s.src);
       const f = this.house?.floors[fi];
-      if (wl && f) return this.overlay.set('selection', prismEdges(wallPoly(wl.from, wl.to, wl.thickness), f.z, f.z + (this.vp.mode === 'outside' || this.vp.wholeWalls ? f.height : Math.min(f.cut, f.height))));
+      if (wl && f) return this.overlay.set('selection', selectionPrism(wallPoly(wl.from, wl.to, wl.thickness), f.z, f.z + (this.vp.mode === 'outside' || this.vp.wholeWalls ? f.height : Math.min(f.cut, f.height))));
     }
     this.overlay.set('selection', null);
   }

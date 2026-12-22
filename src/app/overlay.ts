@@ -2,6 +2,9 @@
 // always on top. Also the selection outline (the edges of the selected objects).
 
 import * as THREE from 'three';
+import { LineMaterial } from 'three/examples/jsm/lines/LineMaterial.js';
+import { LineSegments2 } from 'three/examples/jsm/lines/LineSegments2.js';
+import { LineSegmentsGeometry } from 'three/examples/jsm/lines/LineSegmentsGeometry.js';
 import type { Viewport } from './viewport.ts';
 
 export const ACCENT = '#ff7a1a';
@@ -33,7 +36,7 @@ export class Overlay {
       this.layers.delete(name);
     }
     if (obj) {
-      obj.traverse((o) => { o.renderOrder = 10; });
+      if (name !== 'selection') obj.traverse((o) => { o.renderOrder = 10; });
       this.vp.overlay.add(obj);
       this.layers.set(name, obj);
     }
@@ -133,14 +136,38 @@ export function polyline(pts: [number, number, number][], color = DRAW, closed =
 
 /** The outline of a box standing on a 2D polygon from z0 to z1. */
 export function prismEdges(poly: [number, number][], z0: number, z1: number, color = ACCENT): THREE.LineSegments {
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(prismSegments(poly, z0, z1), 3));
+  return new THREE.LineSegments(g, lineMat(color));
+}
+
+function prismSegments(poly: [number, number][], z0: number, z1: number): number[] {
   const pts: number[] = [];
   for (let i = 0; i < poly.length; i++) {
     const [ax, ay] = poly[i], [bx, by] = poly[(i + 1) % poly.length];
-    pts.push(ax, ay, z0, bx, by, z0, ax, ay, z1, bx, by, z1, ax, ay, z0, ax, ay, z1);
+    pts.push(ax, ay, z0, bx, by, z0);
+    if (z1 !== z0) pts.push(ax, ay, z1, bx, by, z1, ax, ay, z0, ax, ay, z1);
   }
-  const g = new THREE.BufferGeometry();
-  g.setAttribute('position', new THREE.Float32BufferAttribute(pts, 3));
-  return new THREE.LineSegments(g, lineMat(color));
+  return pts;
+}
+
+export function selectionPrism(poly: [number, number][], z0: number, z1: number): THREE.Group {
+  return selectionStroke(prismSegments(poly, z0, z1));
+}
+
+function selectionStroke(segments: number[]): THREE.Group {
+  const group = new THREE.Group();
+  if (!segments.length) return group;
+  // Screen-space strokes keep their width through zoom and on high-DPI screens.
+  // The dark border gives the orange edge contrast over both light and dark materials.
+  for (const [order, color, linewidth] of [[8, '#312116', 6], [9, '#ff962e', 3]] as const) {
+    const geometry = new LineSegmentsGeometry().setPositions(segments);
+    const material = new LineMaterial({ color, linewidth, depthTest: false, depthWrite: false, transparent: true, toneMapped: false });
+    const line = new LineSegments2(geometry, material);
+    line.renderOrder = order;
+    group.add(line);
+  }
+  return group;
 }
 
 /** A wall's footprint: its centre line widened by its thickness (it runs on by half at the ends). */
@@ -160,19 +187,28 @@ export function marker(p: [number, number, number], color = DRAW, size = 0.09): 
 }
 
 /** The edges of these objects (their parts), placed in house coordinates. */
-export function outlineOf(objs: THREE.Object3D[], root: THREE.Object3D, color = ACCENT): THREE.Group {
-  const g = new THREE.Group();
+export function outlineOf(objs: THREE.Object3D[], root: THREE.Object3D): THREE.Group {
   root.updateMatrixWorld(true);
   const inv = new THREE.Matrix4().copy(root.matrixWorld).invert();
+  const transform = new THREE.Matrix4();
+  const vertex = new THREE.Vector3();
+  const segments: number[] = [];
+  const seen = new Set<THREE.Object3D>();
   for (const o of objs)
     o.traverse((c) => {
       const m = c as THREE.Mesh;
-      if (!m.isMesh || !visibleUp(c)) return;
-      const e = new THREE.LineSegments(new THREE.EdgesGeometry(m.geometry, 25), lineMat(color, 0.95));
-      e.applyMatrix4(new THREE.Matrix4().multiplyMatrices(inv, m.matrixWorld));
-      g.add(e);
+      if (!m.isMesh || seen.has(m) || !visibleUp(c)) return;
+      seen.add(m);
+      const edges = new THREE.EdgesGeometry(m.geometry, 25);
+      const positions = edges.getAttribute('position');
+      transform.multiplyMatrices(inv, m.matrixWorld);
+      for (let i = 0; i < positions.count; i++) {
+        vertex.fromBufferAttribute(positions, i).applyMatrix4(transform);
+        segments.push(vertex.x, vertex.y, vertex.z);
+      }
+      edges.dispose();
     });
-  return g;
+  return selectionStroke(segments);
 }
 
 function visibleUp(o: THREE.Object3D | null): boolean {
