@@ -1,21 +1,4 @@
-# Round 8 — inspector, keyboard, measured rows and room estimates
-- #75 committed 4401632. Move → Repeat in row. Chrome on small-villa verified preview, spacing, validation, Escape, bindings, rotation, elevation, identities and one Undo. See 75.md.
-- #69/70/73/74 share panel.ts and main.ts. Chrome stub picker verified Ctrl+S and Cmd+Shift+S output, invalid height rejection, Enter/Escape, multiline notes and accessible names. No real files written by the test.
-- #71/72 File menu and help isolation in main.ts and shortcuts.ts. Chrome tested Enter, Tab, arrows, Escape and 375px viewport. See 71.md.
-- #76 shared panel.ts and room geometry. Two interval sweeps measure rectangle union boundary. Reversed polygon, invalid outline, overlapping rectangles, live reshape and Undo checked. See 76.md.
-- Integrated inspector, overlay and room tests in test:browser. Run bun test/browser/repeat-row.ts separately with sibling small-villa. Verify latest scoped checkpoint via git log and bun run handoff.
-- #25 plan committed 44b21a5. #77–83 future viewer work, #84 naming study, #85 needs owner. Keep public fixtures only, no publication or push. Earlier HA comparison in docs/handover-check.md.
-- #10 implemented and focused preview checks passed. CLI audit uses the same item footprint and symbol logic as the editor. Next agent-ready tasks remain in the queue. Claude owns #102.
-- Batch #57 (Astra dimensions), #96 (Sol Render), #101 (Luna markers), #98 (lead Paint picker). Verify in Chrome and checkpoint scoped paths. Claude #102 active.
-- #98 and #101 implemented. Chrome materials and Tasks suites passed, including sampling without YAML edits and marker close/reload. Checkpoint each independently.
-- #98 and #101 committed 30225bc and 290a6cb. #96 Render + Live Chrome checks passed. #57 Chrome add, move, remove, reopen and undo passed, schema and docs added. Final isolated checkpoint and combined Chrome checks.
-- Batch #103 panel width and #104 outdoor project default. Verify with a standalone Chrome script. Claude #102 owns existing browser suite files and checkpoint tooling.
-- #103 and #104 Chrome passed at five widths, default Outside and explicit Plan. #105 pending because existing materials browser test is in Claude #102 scope.
-- #107 active. Move wall and display toggles to dedicated viewport controls and separate Show. Chrome regression via new standalone test. Claude owns #102 files.
-- #108 active. Reuse shared viewer quality and cached pairs. Verify presets with editor Chrome on a public fixture.
-- #107 and #108 Chrome passed. Low verified via shared low pipeline; Medium uses full rendering with AO off; High enables AO. Tablet performance not measured. Astra review proposals in reply, no tickets created.
-- Owner deferred Astra feature ideas in docs/idea-bank.md, with measured wall elevations marked as a favorite. Current review scope: general editor usability, tool behaviour and menu layout.
-- #110 Astra tool feedback and #111 Sol menu consistency active. New standalone Chrome tests at desktop and 375px. #112/113 queued. Claude #102 owns existing browser suite and checkpoint tooling.
+# Current handoff
 - #110/#111 Chrome regressions passed in desktop and phone layouts. Shared main.ts and style.css changes verified together. #112/113 remain queued. Claude #102 files excluded.
 - #112 labels and #113 target layers assigned to independent Sol workers. Standalone Chrome desktop/phone regressions and scoped isolated checkpoints. Claude owns #102 files.
 - #113 committed 8831884. #112 and #113 combined standalone Chrome passed at 1280px and 375px, including drawing guide and menu regressions. Use git log to confirm #112 checkpoint. Claude #102 files excluded.
@@ -28,3 +11,5 @@
 - #116 committed ac3cec6. #115 priority uses existing p0–p3 labels and keeps agent dispatch order. Focused Chrome both widths passed for both tasks. No Claude-owned files touched.
 - #59 Astra history panel and #60 Astra gesture routing active. Separate source ownership; run Chrome 1280 and 375 with CDP touch and mouse regressions. Claude has no taken tasks shown at dispatch.
 - #60 committed 14c3c2d. #59 history and #60 touch passed together in Chrome at 1280 and 375 with CDP touch. #59 checkpoint follows. Ambiguous changes have no Go-to, undo remains available.
+- Batch #56 editor GTAO and #83 parity assigned to Astra. #94 isolated schema ID mismatch in sibling integration; Home Studio already uses a local ID. Verify schema identity against manifest and Chrome for features.
+- #94 sibling schema ID fixed in local commit 768ba37. Schema and both public examples validated. #86 asset provenance incomplete; owner input requested on private shared library vs redistributable assets.
