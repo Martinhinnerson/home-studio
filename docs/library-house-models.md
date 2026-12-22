@@ -47,7 +47,7 @@ walls, parts above a cut) or needs a feature the library lacks (a lamp with two 
 | damm | Garden pond with stone rim and plants | 2.279 × 2.371 × 0.336 | 3256 | 80 | added | `lib:garden-pond` |
 | diskmaskin | Dishwasher, built-in (front panel) | 0.608 × 0.041 × 0.76 | 188 | 6 | added | `lib:dishwasher-front` |
 | elcentral | Electrical panel, wall-mounted | 0.154 × 0.608 × 0.85 | 376 | 11 | added | `lib:electrical-panel` |
-| entre-forvaring | built-in entrance storage | 4.392 × 1.729 × 1.25 | 4336 | 106 | left out | house-specific: built-in entrance storage |
+| entre-forvaring | Built-in bench with storage, entrance (lower part, cut at 1.25 m) | 4.392 × 1.729 × 1.25 | 4336 | 106 | added (#125) | `lib:entry-storage` (the owner's own model, approved for the redistributable library) |
 | entre-garderob-ovre | part above the cut | 1.179 × 0.6 × 0.85 | 12 | 2 | left out | house-specific: part above the cut |
 | entre-hatthylla | Hat shelf with hooks | 1.58 × 0.3 × 0.282 | 844 | 22 | added | `lib:hat-shelf` |
 | entrebelysning | two-entity (up/down) glow: needs a multi-glow lamp (task) | 0.11 × 0.11 × 0.25 | 212 | 9 | left out | two-entity (up/down) glow: needs a multi-glow lamp (task) |
@@ -67,7 +67,7 @@ walls, parts above a cut) or needs a feature the library lacks (a lamp with two 
 | garagetak | roof | 6.44 × 6.88 × 1.02 | 76 | 7 | left out | house-specific: roof |
 | garderob-junis-rum-ovre | part above the cut | 0.64 × 1.159 × 0.95 | 12 | 2 | left out | house-specific: part above the cut |
 | garderob-junis-rum | built-in wardrobe | 0.665 × 1.159 × 1.25 | 940 | 25 | left out | house-specific: built-in wardrobe |
-| garderober | built-in wardrobes | 3.679 × 1.418 × 2 | 752 | 19 | left out | house-specific: built-in wardrobes |
+| garderober | built-in wardrobes | 3.679 × 1.418 × 2 | 752 | 19 | replaced (#125) | the parametric `closet` type (doors, sliding or hinged) |
 | grasklippare | Robot lawn mower | 0.61 × 0.66 × 0.26 | 932 | 26 | added | `lib:robot-mower` |
 | gym | Home gym corner, rubber mat and rack | 2.512 × 1.783 × 0.48 | 1240 | 32 | added | `lib:home-gym` |
 | hylla | Shelf, tall, black frame | 0.308 × 0.891 × 1.8 | 108 | 4 | added | `lib:shelf-tall-black` |
@@ -78,7 +78,7 @@ walls, parts above a cut) or needs a feature the library lacks (a lamp with two 
 | kallartrappa | stairs | 2.15 × 2.13 × 1.213 | 84 | 7 | left out | house-specific: stairs |
 | karl-1 | Waste bin, wheeled | 0.76 × 0.985 × 1.06 | 796 | 22 | added | `lib:bin-wheelie` |
 | karl-2 | Waste bin, wheeled (same geometry) | 0.76 × 0.985 × 1.06 | 796 | 22 | added (same model) | `lib:bin-wheelie` |
-| kok-bankar | kitchen run (layout of this kitchen) | 2.609 × 2.609 × 1.163 | 2112 | 55 | left out | house-specific: kitchen run (layout of this kitchen) |
+| kok-bankar | kitchen run (layout of this kitchen) | 2.609 × 2.609 × 1.163 | 2112 | 55 | replaced (#125) | the parametric `kitchen` type (units, sink, hob, wall units) |
 | koksflakt | Cooker hood | 0.45 × 0.527 × 0.97 | 200 | 6 | added | `lib:cooker-hood` |
 | laddbox | EV charger, wall box | 0.175 × 0.28 × 0.4 | 232 | 7 | added | `lib:ev-charger` |
 | laddstation-grasklippare | Robot lawn mower, charging dock | 0.7 × 0.6 × 0.35 | 376 | 11 | added | `lib:robot-mower-dock` |
@@ -113,10 +113,10 @@ walls, parts above a cut) or needs a feature the library lacks (a lamp with two 
 | rabatt-1 | Flower bed, shrubs and flowers | 4.05 × 1.65 × 1.2 | 4812 | 123 | added | `lib:flower-bed` |
 | skap | already in the library as lib:cabinet-blue (generated, same measurements) | 1.12 × 0.687 × 2.164 | 8520 | 210 | left out | already in the library as lib:cabinet-blue (generated, same measurements) |
 | skivtallrik | Vinyl record | 0.22 × 0.22 × 0.014 | 244 | 9 | added | `lib:record-disc` |
-| skjutdorr-garderob-1 | wardrobe doors | 0.94 × 0.049 × 1.25 | 224 | 7 | left out | house-specific: wardrobe doors |
-| skjutdorr-garderob-2 | wardrobe doors | 0.972 × 0.049 × 1.25 | 224 | 7 | left out | house-specific: wardrobe doors |
-| skjutdorr-garderob-3 | wardrobe doors | 0.972 × 0.049 × 1.25 | 224 | 7 | left out | house-specific: wardrobe doors |
-| skjutdorr-garderob-4 | wardrobe doors | 0.94 × 0.049 × 1.25 | 224 | 7 | left out | house-specific: wardrobe doors |
+| skjutdorr-garderob-1 | wardrobe doors | 0.94 × 0.049 × 1.25 | 224 | 7 | replaced (#125) | doors of the `closet` type |
+| skjutdorr-garderob-2 | wardrobe doors | 0.972 × 0.049 × 1.25 | 224 | 7 | replaced (#125) | doors of the `closet` type |
+| skjutdorr-garderob-3 | wardrobe doors | 0.972 × 0.049 × 1.25 | 224 | 7 | replaced (#125) | doors of the `closet` type |
+| skjutdorr-garderob-4 | wardrobe doors | 0.94 × 0.049 × 1.25 | 224 | 7 | replaced (#125) | doors of the `closet` type |
 | skrivbord | Desk, long | 0.754 × 2.269 × 0.75 | 424 | 11 | added | `lib:desk-long` |
 | spjalsang | Child bed, slatted | 0.689 × 1.216 × 0.78 | 376 | 11 | added | `lib:bed-child` |
 | stadrum-bank | Utility counter with doors | 1.532 × 0.389 × 0.91 | 376 | 11 | added | `lib:utility-counter` |

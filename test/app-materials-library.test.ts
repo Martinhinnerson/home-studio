@@ -25,7 +25,7 @@ test('search matches name, id, pattern and category', () => {
 });
 
 test('New material writes a materials: section and validates', () => {
-  const raw = 'house: T\nfloors:\n  - id: g\n    walls:\n      - {from: [0, 0], to: [4, 0], outer: true}\n      - {from: [4, 0], to: [4, 3], outer: true}\n      - {from: [4, 3], to: [0, 3], outer: true}\n      - {from: [0, 3], to: [0, 0], outer: true}\n    rooms: []\n';
+  const raw = 'house: T\nfloors:\n  - id: g\n    z: 0\n    walls:\n      - {from: [0, 0], to: [4, 0], outer: true}\n      - {from: [4, 0], to: [4, 3], outer: true}\n      - {from: [4, 3], to: [0, 3], outer: true}\n      - {from: [0, 3], to: [0, 0], outer: true}\n    rooms: []\n';
   const doc = HouseDocument.parse(raw);
   const { id, spec } = newMaterial({ name: 'Red brick', color: '#b0634c', pattern: 'brick', scale: 1.5 }, ['brick']);
   expect(id).toBe('red_brick');
@@ -48,4 +48,12 @@ test('the Furniture library lists the house\'s own models', () => {
   const m = houseModels(raw);
   expect(m.map(x => x.model)).toEqual(['lib:chair-oak', 'models/mine.glb']);
   expect(m[0]).toMatchObject({ type: 'chair', count: 2, size: [0.5, 0.5, 0.9] });
+});
+
+import { copyId, sheen } from '../src/app/materials-library.ts';
+test('copy ids and the sheen preview', () => {
+  expect(copyId('fasad', ['fasad'])).toBe('fasad_copy');
+  expect(copyId('fasad', ['fasad', 'fasad_copy'])).toBe('fasad_copy_2');
+  expect(sheen('#b0634c', 0.2, 0, 1)).toContain('#b0634c');
+  expect(sheen('#b0634c', 0.2, 0, 0.5)).toContain('repeating-conic-gradient');
 });

@@ -88,6 +88,17 @@ export function dormerCommand(h: House, i: number): EditCommand | null {
   return { op: 'dormer.add', roof: `site.roofs[${i}]`, at: r2(at) } as EditCommand;
 }
 
+/** A roofwin.add for roof i: in the middle of its first slope, beside the windows already there. */
+export function roofWindowCommand(h: House, i: number): EditCommand | null {
+  const info = roofInfo(h, i), roof = h.site.roofs[i];
+  if (!info || !roof || roof.type === 'flat') return null;
+  const [u0, u1] = info.axis === 'x' ? [info.rect[0], info.rect[2]] : [info.rect[1], info.rect[3]];
+  const taken = (roof.windows ?? []).map((w) => w.at);
+  let at = (u0 + u1) / 2;
+  for (let n = 1; taken.some((t) => Math.abs(t - at) < 1) && n < 8; n++) at = (u0 + u1) / 2 + (n % 2 ? 1 : -1) * Math.ceil(n / 2) * 1.0;
+  return { op: 'roofwin.add', roof: `site.roofs[${i}]`, at: r2(at) } as EditCommand;
+}
+
 export class RoofTool extends Tool {
   readonly name = 'roof';
   readonly hint = 'Click inside the floor\'s outer walls to put a roof on them (or choose Outline and click two corners). Drag the ridge marker up or down for the pitch, the eave marker for the overhang, a dormer or the chimney to move it. Shift: no snapping.';
@@ -339,6 +350,7 @@ export class RoofTool extends Tool {
       + '<label>Ridge <select aria-label="Ridge direction"><option value="">along the long side</option><option value="x">along x</option><option value="y">along y</option></select></label>'
       + '<label>On <select aria-label="Roof outline"><option value="walls">the outer walls</option><option value="outline">an outline</option></select></label>'
       + '<button type="button" data-act="dormer" title="Add a dormer to the selected roof">+ Dormer</button>'
+      + '<button type="button" data-act="window" title="Add a roof window to the selected roof">+ Roof window</button>'
       + '<button type="button" data-act="chimney" title="Add a chimney to the selected roof (drag it into place)">+ Chimney</button>';
     this.bar = el;
     const [type, ridge, mode] = el.querySelectorAll('select');
@@ -351,6 +363,7 @@ export class RoofTool extends Tool {
     ridge.onchange = () => { this.ridge = ridge.value as '' | 'x' | 'y'; set({ ridge: this.ridge || null }); };
     mode.onchange = () => { this.mode = mode.value as 'walls' | 'outline'; this.corner = null; };
     el.querySelector<HTMLButtonElement>('[data-act="dormer"]')!.onclick = () => this.addDormer();
+    el.querySelector<HTMLButtonElement>('[data-act="window"]')!.onclick = () => this.addWindow();
     el.querySelector<HTMLButtonElement>('[data-act="chimney"]')!.onclick = () => this.addChimney();
     this.fill();
   }
@@ -368,13 +381,19 @@ export class RoofTool extends Tool {
     over.value = String(roof ? roof.overhang : this.overhang);
     ridge.value = roof ? (roof.ridge ?? '') : this.ridge;
     mode.value = this.mode;
-    for (const b of el.querySelectorAll<HTMLButtonElement>('button[data-act]')) b.disabled = !roof || (b.dataset.act === 'dormer' && roof.type === 'flat') || (b.dataset.act === 'chimney' && !!roof.chimney);
+    for (const b of el.querySelectorAll<HTMLButtonElement>('button[data-act]')) b.disabled = !roof || ((b.dataset.act === 'dormer' || b.dataset.act === 'window') && roof.type === 'flat') || (b.dataset.act === 'chimney' && !!roof.chimney);
   }
 
   addDormer(): void {
     const i = this.current, h = this.house;
     const cmd = i !== null && h ? dormerCommand(h, i) : null;
     if (cmd && this.commit([cmd])) this.ov.note('Dormer added: drag it along the roof; Properties has its size and window.', 'info', 4000);
+  }
+
+  addWindow(): void {
+    const i = this.current, h = this.house;
+    const cmd = i !== null && h ? roofWindowCommand(h, i) : null;
+    if (cmd && this.commit([cmd])) this.ov.note('Roof window added: Properties (roofwin.set) has its position and size.', 'info', 4000);
   }
 
   addChimney(): void {
@@ -449,9 +468,14 @@ export function roofSection(ed: Editor, s: Selection, done: () => void): HTMLEle
     b.onclick = () => { const cmd = dormerCommand(h, t.i); if (cmd) run(cmd as Record<string, unknown>); };
     parts.append(b);
   }
+  if (roof.type !== 'flat') {
+    const w = el('button', { type: 'button' }, '+ Roof window') as HTMLButtonElement;
+    w.onclick = () => { const cmd = roofWindowCommand(h, t.i); if (cmd) run(cmd as Record<string, unknown>); };
+    parts.append(w);
+  }
   const c = el('button', { type: 'button' }, roof.chimney ? '− Chimney' : '+ Chimney') as HTMLButtonElement;
   c.onclick = () => set({ chimney: roof.chimney ? null : true });
   parts.append(c);
   return [el('div', { class: 'sec' }, el('h4', {}, `Roof · ${roof.name}`), ...rows,
-    row('Dormers', el('span', { class: 'ro' }, String(roof.dormers?.length ?? 0))), parts)];
+    row('Dormers', el('span', { class: 'ro' }, String(roof.dormers?.length ?? 0))), row('Roof windows', el('span', { class: 'ro' }, String(roof.windows?.length ?? 0))), parts)];
 }

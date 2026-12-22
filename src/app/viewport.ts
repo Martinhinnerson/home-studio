@@ -16,7 +16,7 @@ import { LOOK, createLook, type Look } from './look.ts';
 
 export type ViewMode = 'floor' | 'plan' | 'outside';
 const HOUSE_ROLES = new Set(['walls', 'wall_upper', 'floor', 'stairs']);
-export interface FloorInfo { id: string; name: string; z: number; cut: number; height: number; siteLamps?: Set<string>; walls?: CutWall[] }
+export interface FloorInfo { id: string; name: string; z: number; cut: number; height: number; building?: string | null; siteLamps?: Set<string>; walls?: CutWall[] }
 
 export class Viewport {
   readonly renderer: THREE.WebGLRenderer;
@@ -463,7 +463,9 @@ export class Viewport {
       const fid = root.userData.floor;
       const i = fid !== undefined ? index.get(String(fid)) ?? -1 : -1;
       const own = i === this.floor;
-      root.visible = isolated ? own : outside || i <= this.floor;
+      // a detached building's floors and the house's do not stack: inside, only the viewed one's show (#122)
+      const apart = i >= 0 && (this.floors[i]?.building ?? null) !== (this.floors[this.floor]?.building ?? null);
+      root.visible = isolated ? own : outside || (i <= this.floor && !apart);
       // The floor looked at is cut (unless whole walls); the floors below it stand whole, as on the card.
       const whole = own ? this.mode === 'floor' && this.wholeWalls : !outside && i >= 0 && i < this.floor;
       const walk = (o: THREE.Object3D, ext: boolean) => {
@@ -474,7 +476,7 @@ export class Viewport {
           return;
         }
         if (!ext) {
-          if (x.upper) o.visible = outside ? !!x.shell : whole && !x.ceiling;
+          if (x.upper) o.visible = outside ? !!x.shell || x.role === 'stairs' : whole && !x.ceiling;   // a stair's part above the cut shows whole from outside too
           else if (x.room !== undefined) o.visible = !outside;
           // Garden lights belong to a floor in the twin, even when the site is hidden.
           else if (x.role === 'lamp') o.visible = !isolated || !this.floors[i]?.siteLamps?.has(x.src);

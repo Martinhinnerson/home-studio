@@ -1,0 +1,273 @@
+// Garden features as commands (#121): feature.add, feature.set, feature.delete on site.features (paths,
+// roads, fences, hedges, garden walls, lawns, paving, decks, beds, ponds, terraces), gate.add, gate.set,
+// gate.delete on a fence's, wall's or hedge's gates, and ground.add (a grass or gravel area). The command
+// layer (src/app/commands.ts) hands each command here; these parse it, change the file through the document
+// (comments and order stay) and check the result with the normalizer (which says what is wrong with a
+// feature: a key the type does not take, an outline that crosses itself, a gate off the line). They throw
+// OpError with the field and leave the caller to drop the staged text.
+//
+// Identity: a feature is its uid (`site:path:front-path`, or its `id`), its name, "site.features[i]" or an
+// alias; a gate "<feature>.gates[k]" or an alias.
+import type { HouseDocument } from '../document.ts';
+import { HouseError, normalize } from '../normalize.ts';
+import type { House, SiteFeature } from '../spec.ts';
+import { parseLength } from '../units.ts';
+import { OpError } from '../edit-ops.ts';
+import { FEATURE_TYPES } from '../site-features.ts';
+import { areaOf, lengthOf } from '../../geom/site-shape.ts';
+
+export const GARDEN_TYPES = Object.keys(FEATURE_TYPES);
+/** Every key feature.add takes besides `type`; feature.set takes them all but `type` and `id`. */
+export const FEATURE_FIELDS = ['name', 'id', 'points', 'width', 'thickness', 'height', 'material', 'z', 'level', 'radius', 'closed', 'style', 'pattern', 'fill',
+  'depth', 'rim', 'sides', 'steps', 'spacing', 'entity', 'kind', 'alert', 'alert_text'];
+export const GATE_FIELDS = ['at', 'width', 'hinge', 'opens', 'swing', 'open', 'height', 'material', 'name', 'entity'];
+const ORDER = ['type', 'name', 'id', 'points', 'closed', 'width', 'thickness', 'height', 'material', 'style', 'pattern', 'fill', 'depth', 'rim', 'sides',
+  'steps', 'spacing', 'radius', 'z', 'level', 'gates', 'entity', 'kind', 'alert', 'alert_text'];
+
+export type GardenCommand = { op: string; [k: string]: unknown };
+export type GardenTarget = { kind: 'feature'; i: number; gate?: number };
+type Aliases = Map<string, { kind: string } & Record<string, any>>;
+type Len = (v: unknown, field: string, signed?: boolean) => number;
+
+/** For COMMANDS in src/app/commands.ts (edit --help). */
+export const GARDEN_COMMANDS = [
+  { op: 'feature.add', fields: ['type', ...FEATURE_FIELDS, 'as'], summary: `add a garden feature to site.features: type ${GARDEN_TYPES.join('|')}; points (a line's centre line, at least 2, or an area's outline, at least 3), width, height, material, z/level (base), radius (rounded corners), closed; style (fence: picket|board|panel|mesh|glass), pattern (paving), fill (bed), depth and rim (pond), sides and steps (deck, terrace: "s" or {side, width, offset}). Without an id the uid is site:<type>:<name>. Alias names it`, example: '{"op":"feature.add","type":"path","name":"Garden path","points":[[3,-9],[3,-4.5],[5,-2.5]],"width":1.1,"material":"gravel","as":"path"}' },
+  { op: 'feature.set', fields: ['feature', ...FEATURE_FIELDS.filter((k) => k !== 'id')], summary: 'change a feature (its uid, name, "site.features[i]" or an alias): points and any key of feature.add; null removes a key (back to the type\'s default)', example: '{"op":"feature.set","feature":"Garden path","width":1.4}' },
+  { op: 'feature.delete', fields: ['feature'], summary: 'delete a feature with its gates', example: '{"op":"feature.delete","feature":"Garden path"}' },
+  { op: 'gate.add', fields: ['feature', ...GATE_FIELDS, 'as'], summary: 'add a gate to a fence, garden wall or hedge: at (metres along the line from its first point to the gate\'s middle), width (1.0), hinge start|end, opens left|right, swing (90), open (degrees drawn open), height, material, name, entity (a contact sensor)', example: '{"op":"gate.add","feature":"Back fence","at":30,"width":1.0,"entity":"binary_sensor.garden_gate"}' },
+  { op: 'gate.set', fields: ['gate', ...GATE_FIELDS], summary: 'change a gate ("Back fence.gates[0]" or an alias); null removes a key', example: '{"op":"gate.set","gate":"Back fence.gates[0]","opens":"right"}' },
+  { op: 'gate.delete', fields: ['gate'], summary: 'delete a gate', example: '{"op":"gate.delete","gate":"Back fence.gates[0]"}' },
+  { op: 'ground.add', fields: ['surface', 'points', 'name', 'id', 'material', 'z', 'radius', 'as'], summary: 'cover an outline of the ground with grass (a lawn, cut round the house and everything on it) or gravel (paving in gravel)', example: '{"op":"ground.add","surface":"gravel","points":[[1,8],[9,8],[9,11],[1,11]],"name":"Gravel yard"}' },
+];
+
+const r3 = (v: number) => Math.round(v * 1000) / 1000 + 0;
+const isObj = (v: unknown): v is Record<string, any> => !!v && typeof v === 'object' && !Array.isArray(v);
+const fail = (message: string, field?: string): never => { throw new OpError(message, field); };
+
+const featuresOf = (doc: HouseDocument): any[] => (Array.isArray(doc.raw()?.site?.features) ? doc.raw().site.features : []);
+
+/** The house as the normalizer reads it; its message, when it refuses, becomes the op's. */
+function read(doc: HouseDocument, field?: string): House {
+  try { return normalize(doc.raw()); } catch (e) { if (e instanceof HouseError || e instanceof Error) return fail(e.message, field); throw e; }
+}
+
+function featureIndex(doc: HouseDocument, v: unknown, aliases: Aliases, field = 'feature'): number {
+  if (typeof v !== 'string' || !v) return fail(`${field} is a feature's uid or name, "site.features[0]" or an alias`, field);
+  const list = featuresOf(doc);
+  if (v.startsWith('@')) {
+    const t = aliases.get(v);
+    if (!t || t.kind !== 'feature' || t.gate !== undefined) fail(`${v} is not a feature alias from this batch`, field);
+    return t!.i;
+  }
+  const m = /^site\.features\[(\d+)\]$/.exec(v);
+  if (m) {
+    if (!isObj(list[Number(m[1])])) fail(`there is no feature ${v}`, field);
+    return Number(m[1]);
+  }
+  const fs = read(doc, field).site.features ?? [];
+  const byUid = fs.findIndex((f) => f.uid === v);
+  if (byUid >= 0) return byUid;
+  const named = fs.map((f, i) => ({ f, i })).filter(({ f }) => f.name === v);
+  if (named.length === 1) return named[0].i;
+  if (named.length > 1) fail(`'${v}' names ${named.length} features (${named.map(({ f }) => f.uid).join(', ')}); use a uid`, field);
+  return fail(`there is no feature '${v}'${fs.length ? `; the features are ${fs.map((f) => f.uid).join(', ')}` : ''}`, field);
+}
+
+function gateIndex(doc: HouseDocument, v: unknown, aliases: Aliases): { i: number; k: number } {
+  if (typeof v !== 'string' || !v) return fail('gate is "<feature>.gates[0]" or an alias', 'gate');
+  let i: number, k: number;
+  if (v.startsWith('@')) {
+    const t = aliases.get(v);
+    if (!t || t.kind !== 'feature' || t.gate === undefined) fail(`${v} is not a gate alias from this batch`, 'gate');
+    ({ i, k } = { i: t!.i, k: t!.gate! });
+  } else {
+    const m = /^(.+)\.gates\[(\d+)\]$/.exec(v);
+    if (!m) return fail(`expected a gate like "Back fence.gates[0]", not '${v}'`, 'gate');
+    i = featureIndex(doc, m[1], aliases, 'gate');
+    k = Number(m[2]);
+  }
+  const gs = featuresOf(doc)[i]?.gates;
+  if (!Array.isArray(gs) || !isObj(gs[k])) fail(`there is no gate ${v}`, 'gate');
+  return { i, k };
+}
+
+// ---- values -------------------------------------------------------------------------------------
+
+function material(v: unknown, field: string, allowNone = false): string | false {
+  if (v === false && allowNone) return false;
+  if (typeof v !== 'string' || !/^(#[0-9a-fA-F]{6}|[A-Za-z][\w-]*)$/.test(v)) return fail(`${field} is a material id or "#rrggbb"${allowNone ? ' (false: none)' : ''}`, field);
+  return v;
+}
+
+function stepsOf(v: unknown, len: Len): unknown {
+  if (v === false) return null;
+  if (typeof v === 'string') return v;
+  if (!isObj(v)) return fail('steps is a side (n, s, e, w) or {side, width, offset}', 'steps');
+  const out: Record<string, unknown> = { side: v.side };
+  if (v.width !== undefined) out.width = r3(len(v.width, 'steps.width'));
+  if (v.offset !== undefined) out.offset = r3(len(v.offset, 'steps.offset', true));
+  return out;
+}
+
+/** The file keys a feature command gives (null: remove the key), parsed one by one. */
+function keys(c: GardenCommand, fields: string[], len: Len): Record<string, unknown> {
+  const out: Record<string, unknown> = {};
+  const put = (k: string, f: (v: unknown) => unknown) => { if (fields.includes(k) && c[k] !== undefined) out[k] = c[k] === null ? null : f(c[k]); };
+  put('name', (v) => { if (typeof v !== 'string' || !v.trim()) fail('name must be a non-empty string', 'name'); return (v as string).trim(); });
+  put('id', (v) => { if (typeof v !== 'string' || !v.trim()) fail('id must be a non-empty string', 'id'); return v; });
+  put('points', (v) => {
+    if (!Array.isArray(v)) fail('points is a list of [x, y] in metres', 'points');
+    return (v as unknown[]).map((p: any) => {
+      if (!Array.isArray(p) || p.length !== 2) fail('points is a list of [x, y] in metres', 'points');
+      return [r3(len(p[0], 'points', true)), r3(len(p[1], 'points', true))];
+    });
+  });
+  for (const k of ['width', 'thickness', 'height', 'radius', 'depth', 'spacing']) put(k, (v) => r3(len(v, k)));
+  put('z', (v) => r3(len(v, 'z', true)));
+  put('level', (v) => { if (typeof v !== 'string' || !v) fail('level is a floor id', 'level'); return v; });
+  put('closed', (v) => { if (typeof v !== 'boolean') fail('closed is true or false', 'closed'); return v; });
+  put('material', (v) => material(v, 'material'));
+  for (const k of ['rim', 'sides']) put(k, (v) => material(v, k, true));
+  put('steps', (v) => stepsOf(v, len));
+  for (const k of ['style', 'pattern', 'fill', 'entity', 'kind', 'alert', 'alert_text']) put(k, (v) => v);
+  return out;
+}
+
+const write = (doc: HouseDocument, path: (string | number)[], values: Record<string, unknown>) => {
+  const now = doc.get(path) as Record<string, unknown>;
+  for (const [k, v] of Object.entries(values)) {
+    if (v === null) { if (now[k] !== undefined) doc.remove([...path, k]); }
+    else if (JSON.stringify(v) !== JSON.stringify(now[k])) doc.set([...path, k], v);
+  }
+};
+
+/** A feature's entry in the file with its keys in reading order. */
+const ordered = (e: Record<string, unknown>) => Object.fromEntries(Object.entries(e).sort(([a], [b]) => (ORDER.indexOf(a) + 1 || 99) - (ORDER.indexOf(b) + 1 || 99)));
+
+/** What a feature comes to, for the report. */
+function describe(f: SiteFeature) {
+  const out: Record<string, unknown> = { id: f.uid, src: f.src, type: f.type, name: f.name };
+  if (f.shape === 'line') { out.length = r3(lengthOf(f.points, f.closed)); out.width = f.width; } else out.area = r3(areaOf([f.points]));
+  if (f.height !== undefined) out.height = f.height;
+  if (f.gates?.length) out.gates = f.gates.length;
+  return out;
+}
+
+// ---- features -----------------------------------------------------------------------------------
+
+export function addFeature(doc: HouseDocument, c: GardenCommand, len: Len) {
+  if (typeof c.type !== 'string' || !GARDEN_TYPES.includes(c.type)) fail(`type is one of ${GARDEN_TYPES.join(', ')}`, 'type');
+  if (c.points === undefined) fail(`give points: ${FEATURE_TYPES[c.type as keyof typeof FEATURE_TYPES].shape === 'line' ? 'the centre line, at least 2 [x, y]' : 'the outline, at least 3 [x, y]'}`, 'points');
+  const entry = ordered({ type: c.type, ...keys(c, FEATURE_FIELDS, len) });
+  for (const k of Object.keys(entry)) if (entry[k] === null) delete entry[k];
+  const raw = doc.raw();
+  if (!isObj(raw.site)) doc.set(['site'], {});
+  if (!Array.isArray(doc.raw().site.features)) doc.set(['site', 'features'], []);
+  const n = featuresOf(doc).length;
+  doc.insert(['site', 'features'], n, entry);
+  const f = read(doc).site.features![n];   // refuses a bad feature with the normalizer's message
+  return { change: { op: 'feature.add', ...describe(f) }, target: { kind: 'feature', i: n } as GardenTarget };
+}
+
+export function setFeature(doc: HouseDocument, i: number, c: GardenCommand, len: Len) {
+  const given = keys(c, FEATURE_FIELDS.filter((k) => k !== 'id'), len);
+  if (!Object.keys(given).length) fail(`give a key to change (${FEATURE_FIELDS.filter((k) => k !== 'id').join(', ')})`, 'feature');
+  const path = ['site', 'features', i];
+  const old = read(doc).site.features![i];
+  write(doc, path, given);
+  if ('thickness' in given && 'width' in featuresOf(doc)[i]) doc.remove([...path, 'width']);
+  if ('width' in given && 'thickness' in featuresOf(doc)[i]) doc.remove([...path, 'thickness']);
+  const f = read(doc).site.features![i];
+  return { change: { op: 'feature.set', ...describe(f), ...(f.uid !== old.uid ? { from: old.uid } : {}), fields: Object.keys(given) }, target: { kind: 'feature', i } as GardenTarget };
+}
+
+export function deleteFeature(doc: HouseDocument, i: number) {
+  const f = read(doc).site.features![i];
+  doc.remove(['site', 'features', i]);
+  if (!featuresOf(doc).length) doc.remove(['site', 'features']);
+  read(doc);
+  return { op: 'feature.delete', id: f.uid, src: f.src, type: f.type, name: f.name };
+}
+
+// ---- gates --------------------------------------------------------------------------------------
+
+function gateKeys(c: GardenCommand, len: Len): Record<string, unknown> {
+  const out: Record<string, unknown> = {};
+  const put = (k: string, f: (v: unknown) => unknown) => { if (c[k] !== undefined) out[k] = c[k] === null ? null : f(c[k]); };
+  put('at', (v) => r3(len(v, 'at')));
+  put('width', (v) => r3(len(v, 'width')));
+  put('height', (v) => r3(len(v, 'height')));
+  put('swing', (v) => { if (typeof v !== 'number') fail('swing is degrees', 'swing'); return v; });
+  put('open', (v) => { if (typeof v !== 'number') fail('open is degrees', 'open'); return v; });
+  put('hinge', (v) => { if (v !== 'start' && v !== 'end') fail('hinge is start or end', 'hinge'); return v; });
+  put('opens', (v) => { if (v !== 'left' && v !== 'right') fail('opens is left or right (looking along the line)', 'opens'); return v; });
+  put('material', (v) => material(v, 'material'));
+  put('name', (v) => { if (typeof v !== 'string' || !v.trim()) fail('name must be a non-empty string', 'name'); return v; });
+  put('entity', (v) => { if (typeof v !== 'string' || !/^[a-z_]+\.[a-z0-9_]+$/.test(v)) fail(`entity is an HA entity id like binary_sensor.garden_gate, not ${JSON.stringify(v)}`, 'entity'); return v; });
+  return out;
+}
+
+export function addGate(doc: HouseDocument, i: number, c: GardenCommand, len: Len) {
+  const f = featuresOf(doc)[i];
+  if (!['fence', 'wall', 'hedge'].includes(f.type)) fail(`gates go in a fence, wall or hedge, not a ${f.type}`, 'feature');
+  if (c.at === undefined) fail('give at: metres along the line from its first point to the gate\'s middle', 'at');
+  const g = gateKeys(c, len);
+  for (const k of Object.keys(g)) if (g[k] === null) delete g[k];
+  if (!Array.isArray(f.gates)) doc.set(['site', 'features', i, 'gates'], []);
+  const k = (featuresOf(doc)[i].gates as unknown[]).length;
+  doc.insert(['site', 'features', i, 'gates'], k, g);
+  const h = read(doc, 'at').site.features![i];
+  return { change: { op: 'gate.add', id: `${h.uid}:gate-${k + 1}`, src: `${h.src}.gates[${k}]`, feature: h.uid, at: g.at, width: h.gates![k].width }, target: { kind: 'feature', i, gate: k } as GardenTarget };
+}
+
+export function setGate(doc: HouseDocument, t: { i: number; k: number }, c: GardenCommand, len: Len) {
+  const given = gateKeys(c, len);
+  if (!Object.keys(given).length) fail(`give a key to change (${GATE_FIELDS.join(', ')})`, 'gate');
+  write(doc, ['site', 'features', t.i, 'gates', t.k], given);
+  const h = read(doc, 'gate').site.features![t.i];
+  return { change: { op: 'gate.set', id: `${h.uid}:gate-${t.k + 1}`, src: `${h.src}.gates[${t.k}]`, fields: Object.keys(given) }, target: { kind: 'feature', i: t.i, gate: t.k } as GardenTarget };
+}
+
+export function deleteGate(doc: HouseDocument, t: { i: number; k: number }) {
+  const h = read(doc).site.features![t.i];
+  doc.remove(['site', 'features', t.i, 'gates', t.k]);
+  if (!(featuresOf(doc)[t.i].gates as unknown[]).length) doc.remove(['site', 'features', t.i, 'gates']);
+  read(doc);
+  return { op: 'gate.delete', id: `${h.uid}:gate-${t.k + 1}`, feature: h.uid };
+}
+
+// ---- the command --------------------------------------------------------------------------------
+
+/** Run one garden command: the change to report and the target for an alias. */
+export function gardenCommand(doc: HouseDocument, c: GardenCommand, aliases: Aliases, len: Len): { change: Record<string, unknown>; target?: GardenTarget } {
+  switch (c.op) {
+    case 'feature.add': return addFeature(doc, c, len);
+    case 'ground.add': {
+      if (c.surface !== 'grass' && c.surface !== 'gravel') fail('surface is grass or gravel', 'surface');
+      const { surface, ...rest } = c;
+      return addFeature(doc, { ...rest, type: surface === 'grass' ? 'lawn' : 'paving', ...(surface === 'gravel' ? { pattern: 'gravel' } : {}) } as GardenCommand, len);
+    }
+    case 'feature.set': return setFeature(doc, featureIndex(doc, c.feature, aliases), c, len);
+    case 'feature.delete': {
+      const i = featureIndex(doc, c.feature, aliases);
+      const change = deleteFeature(doc, i);
+      for (const [k, t] of aliases) {
+        if (t.kind !== 'feature') continue;
+        if (t.i === i) aliases.delete(k); else if (t.i > i) aliases.set(k, { ...t, i: t.i - 1 });
+      }
+      return { change };
+    }
+    case 'gate.add': return addGate(doc, featureIndex(doc, c.feature, aliases), c, len);
+    case 'gate.set': return setGate(doc, gateIndex(doc, c.gate, aliases), c, len);
+    case 'gate.delete': {
+      const t = gateIndex(doc, c.gate, aliases);
+      const change = deleteGate(doc, t);
+      for (const [k, a] of aliases) {
+        if (a.kind !== 'feature' || a.i !== t.i || a.gate === undefined) continue;
+        if (a.gate === t.k) aliases.delete(k); else if (a.gate > t.k) aliases.set(k, { ...a, gate: a.gate - 1 });
+      }
+      return { change };
+    }
+  }
+  return fail(`unknown garden op ${c.op}`);
+}

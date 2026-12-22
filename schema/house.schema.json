@@ -114,7 +114,7 @@
       "properties": {
        "type": {
         "type": "string",
-        "description": "box; cylinder; parts; sofa; armchair; rug; sideboard; bookcase; piano; plant; tv; speaker; table; round_table; chair; desk; wardrobe; bed; kitchen; island; fridge; toilet; washbasin; bathtub; shower; washer; radiator; car; tree; bush; hedge; paving; pergola; fence; water; flowerbed; planter; shed; parasol; trampoline; mailbox; lamppost; stones",
+        "description": "box; cylinder; parts; sofa; armchair; rug; sideboard; bookcase; piano; plant; tv; speaker; table; round_table; chair; desk; wardrobe; closet; bed; kitchen; island; fridge; toilet; washbasin; bathtub; shower; washer; radiator; car; tree; bush; hedge; paving; pergola; fence; water; flowerbed; planter; shed; parasol; trampoline; mailbox; lamppost; stones",
         "examples": [
          "box",
          "cylinder",
@@ -341,6 +341,33 @@
      },
      "description": "paths, roads, fences, hedges, garden walls, lawns, paving, decks, beds, ponds and terraces, drawn as lines and areas"
     },
+    "ramps": {
+     "type": "array",
+     "description": "driveway ramps down to a garage door, between retaining walls",
+     "items": {
+      "type": "object",
+      "required": ["points"],
+      "additionalProperties": false,
+      "properties": {
+       "id": {"type": "string"},
+       "name": {"type": "string"},
+       "points": {"type": "array", "items": {"type": "array", "items": {"type": "number"}, "minItems": 2, "maxItems": 2}, "minItems": 2, "description": "its centre line, from the top end down"},
+       "levels": {"type": "array", "items": {"type": "number"}, "description": "the surface's height at each point, metres above the garden's level"},
+       "from": {"type": "number", "description": "instead of levels: the first point's height above the garden (default 0)"},
+       "to": {"type": "number", "description": "instead of levels: the last point's height above the garden"},
+       "width": {"type": "number", "description": "between the walls (3)"},
+       "material": {"type": "string", "description": "the drive (pavers)"},
+       "walls": {"anyOf": [{"type": "boolean"}, {"type": "object", "additionalProperties": false, "properties": {
+        "height": {"type": "number", "description": "above the ground beside it (0.3)"},
+        "thickness": {"type": "number"},
+        "material": {"type": "string"},
+        "sides": {"enum": ["both", "left", "right"]}
+       }}]},
+       "entity": {"type": "string"},
+       "kind": {"type": "string"}
+      }
+     }
+    },
     "card": {
      "type": "object",
      "description": "no longer read (ha-house3d only); ignored with a warning"
@@ -429,6 +456,10 @@
         "const": false
        }
       ]
+     },
+     "building": {
+      "type": "string",
+      "description": "a detached building (a garage): the name it belongs to. Its floors stack only among themselves; the house is the floors without one"
      },
      "facade_from": {
       "type": "number",
@@ -771,6 +802,23 @@
        }
       }
      },
+     "balconies": {
+      "type": "array",
+      "description": "balconies: a slab level with the floor outside an outer wall, with a railing on its three free sides; doors to it are ordinary openings in that wall",
+      "items": {
+       "type": "object",
+       "required": ["rect", "against"],
+       "additionalProperties": false,
+       "properties": {
+        "rect": {"type": "array", "items": {"type": "number"}, "minItems": 4, "maxItems": 4, "description": "the slab [x0, y0, x1, y1] in metres"},
+        "against": {"enum": ["n", "s", "e", "w"], "description": "the side of the rect that lies on the house's wall (no railing there)"},
+        "railing": {"type": "boolean", "description": "a 1 m glass railing on the three free sides (default true)"},
+        "thickness": {"type": "number", "description": "the slab's (0.18); its top is 2 cm under the floor"},
+        "material": {"type": "string", "description": "the slab (concrete)"},
+        "name": {"type": "string"}
+       }
+      }
+     },
      "stairs": {
       "type": "array",
       "items": {
@@ -863,6 +911,24 @@
         "under_material": {
          "type": "string",
          "description": "the material below the treads (default white); only with under"
+        },
+        "well": {
+         "type": "boolean",
+         "description": "the floor the stair climbs to is open over its treads (default true); false keeps that floor closed"
+        },
+        "well_rail": {
+         "type": "boolean",
+         "description": "a balustrade round the opening on the floor above (default true)"
+        },
+        "well_rail_height": {
+         "type": "number",
+         "exclusiveMinimum": 0,
+         "maximum": 3,
+         "description": "the balustrade's height over the floor above in metres (default 0.9)"
+        },
+        "well_rail_material": {
+         "type": "string",
+         "description": "the balustrade's material id or \"#rrggbb\" (default steel)"
         }
        }
       }
@@ -898,6 +964,7 @@
           "wardrobe",
           "bed",
           "kitchen",
+          "closet",
           "island",
           "fridge",
           "toilet",
@@ -1909,7 +1976,40 @@
       "$ref": "#/$defs/dormer"
      },
      "description": "dormers on the roof's slopes"
+    },
+    "windows": {
+     "type": "array",
+     "items": {
+      "$ref": "#/$defs/roofWindow"
+     },
+     "description": "roof windows lying in the slopes (a slope is cut through for each, with a frame and glass)"
+    },
+    "posts": {
+     "description": "a canopy on posts (a porch roof, a carport; needs rect): true puts them under the free corners; a list of [x, y]; or {at, size, material, base}",
+     "anyOf": [
+      {"type": "boolean"},
+      {"type": "array", "items": {"type": "array", "items": {"type": "number"}, "minItems": 2, "maxItems": 2}},
+      {"type": "object", "additionalProperties": false, "properties": {
+       "at": {"type": "array", "items": {"type": "array", "items": {"type": "number"}, "minItems": 2, "maxItems": 2}},
+       "size": {"type": "number", "description": "a post's side, metres (0.12)"},
+       "material": {"type": "string"},
+       "base": {"type": "number", "description": "their foot above the roof's floor (default: the garden's level)"}
+      }}
+     ]
     }
+   }
+  },
+  "roofWindow": {
+   "type": "object",
+   "required": ["side", "at"],
+   "additionalProperties": false,
+   "description": "a window in a roof's slope: side (the slope, by the way it faces), at (its middle along the ridge), up (metres up the slope from the wall line to its lower edge), width, height (along the slope)",
+   "properties": {
+    "side": {"enum": ["n", "s", "e", "w"], "description": "the slope it sits on, by the way that slope faces"},
+    "at": {"type": "number", "description": "its middle along the ridge (x for a ridge along x)"},
+    "up": {"type": "number", "description": "metres up the slope from the wall line to its lower edge (default 1)"},
+    "width": {"type": "number", "description": "default 0.78"},
+    "height": {"type": "number", "description": "along the slope; default 1.18"}
    }
   },
   "dormer": {
@@ -2175,7 +2275,9 @@
      "enum": [
       "picket",
       "board",
-      "panel"
+      "panel",
+      "mesh",
+      "glass"
      ],
      "description": "a fence"
     },

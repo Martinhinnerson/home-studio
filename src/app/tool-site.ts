@@ -4,8 +4,10 @@
 // the draft. A new feature is selected, and while it is, its points show as handles: drag one to move
 // it, Alt-click a handle to remove it, Alt-click a segment to add a point, or tick "gate" and click a
 // segment of a fence, hedge or wall. Every change is one step of undo, through editor.edit(); the file's
-// own validation (doc.house()) refuses a bad shape and the draft stays.
+// own validation (doc.house()) refuses a bad shape and the draft stays. Every change is a command
+// (feature.add, feature.set, gate.add: src/core/ops/garden.ts) through applyCommands, as in `home-studio edit`.
 
+import { applyCommands, type EditCommand } from './commands.ts';
 import { FEATURE_TYPES } from '../core/site-features.ts';
 import { uidKey, uids } from '../core/normalize.ts';
 import type { Editor } from './editor.ts';
@@ -38,6 +40,7 @@ export class SiteTool extends Tool {
   type: string;
   private width = '';
   private steps = '';
+  private style = '';
   private gateMode = false;
   private grab: { index: number; to: P } | null = null;
   private cursor: P | null = null;
@@ -59,6 +62,7 @@ export class SiteTool extends Tool {
     el.innerHTML = `<label>type <select id="site-type">${KINDS[this.kind].types.map((t) => `<option>${t}</option>`).join('')}</select></label>
       <label id="site-width-l">width <input type="number" id="site-width" step="0.01" min="0.01" style="width:5em"> m</label>
       <label id="site-steps-l">steps <select id="site-steps"><option value="">none</option><option value="n">north</option><option value="e">east</option><option value="s">south</option><option value="w">west</option></select></label>
+      <label id="site-style-l">style <select id="site-style"><option value="">picket</option><option>board</option><option>panel</option><option>mesh</option><option>glass</option></select></label>
       <label id="site-gate-l"><input type="checkbox" id="site-gate"> gate</label>`;
     const type = el.querySelector<HTMLSelectElement>('#site-type')!, width = el.querySelector<HTMLInputElement>('#site-width')!;
     const steps = el.querySelector<HTMLSelectElement>('#site-steps')!, gate = el.querySelector<HTMLInputElement>('#site-gate')!;
@@ -67,10 +71,14 @@ export class SiteTool extends Tool {
       el.querySelector<HTMLElement>('#site-width-l')!.hidden = !this.isLine;
       el.querySelector<HTMLElement>('#site-steps-l')!.hidden = !STEPPED.includes(this.type);
       el.querySelector<HTMLElement>('#site-gate-l')!.hidden = !GATED.includes(this.type);
+      el.querySelector<HTMLElement>('#site-style-l')!.hidden = this.type !== 'fence';
       if (!GATED.includes(this.type)) { this.gateMode = false; gate.checked = false; }
       this.preview();
     };
     type.value = this.type; width.value = this.width; steps.value = this.steps; gate.checked = this.gateMode;
+    const style = el.querySelector<HTMLSelectElement>('#site-style')!;
+    style.value = this.style;
+    style.onchange = () => { this.style = style.value; };
     type.onchange = () => { this.type = type.value; this.width = ''; width.value = ''; this.steps = ''; steps.value = ''; sync(); };
     width.oninput = () => { this.width = width.value; this.preview(); };
     steps.onchange = () => { this.steps = steps.value; };
@@ -188,7 +196,7 @@ export class SiteTool extends Tool {
     this.ov.clear('site-grab');
     if (!g || !f || !moved) return this.handles();
     if (dist(g.to, f.points[g.index]) < 1e-6) return this.handles();
-    this.change((doc) => doc.set([...f.path, 'points', g.index], [g.to[0], g.to[1]]));
+    this.run({ op: 'feature.set', feature: `site.features[${f.index}]`, points: f.points.map((q, i) => i === g.index ? [g.to[0], g.to[1]] : [q[0], q[1]]) });
   }
 
   click(ev: PointerEvent): void {
@@ -223,17 +231,12 @@ export class SiteTool extends Tool {
       if (this.pts.length) this.ov.note(`A ${this.type} needs at least ${this.minPoints} points.`, 'warning', 3000);
       return;
     }
-    const entry: Record<string, unknown> = { type: this.type, points: this.pts.map((p) => [p[0], p[1]]) };
+    const entry: Record<string, unknown> = { op: 'feature.add', type: this.type, points: this.pts.map((p) => [p[0], p[1]]) };
     const w = parseFloat(this.width);
     if (this.isLine && w > 0 && w !== this.def.width) entry.width = w;
     if (this.steps && STEPPED.includes(this.type)) entry.steps = this.steps;
-    const ok = this.change((doc) => {
-      const raw = this.ed.raw, path = ['site', 'features'];
-      if (!raw.site) doc.set(['site'], { features: [entry] });
-      else if (!raw.site.features) doc.set(path, [entry]);
-      else doc.insert(path, raw.site.features.length, entry);
-    });
-    if (!ok) return;
+    if (this.style && this.type === 'fence') entry.style = this.style;
+    if (!this.run(entry as EditCommand)) return;
     this.pts = [];
     this.ov.clear('site-');
     const raw = this.ed.raw, n = (raw.site?.features?.length ?? 1) - 1;
@@ -245,7 +248,7 @@ export class SiteTool extends Tool {
   private removePoint(f: Picked, i: number): void {
     const min = this.isLineOf(f) ? 2 : 3;
     if (f.points.length <= min) return this.ov.note(`A ${f.raw.type} keeps at least ${min} points. Delete the feature instead.`, 'warning', 3000);
-    this.change((doc) => doc.set([...f.path, 'points'], f.points.filter((_, k) => k !== i)));
+    this.run({ op: 'feature.set', feature: `site.features[${f.index}]`, points: f.points.filter((_, k) => k !== i) });
   }
 
   private isLineOf(f: Picked): boolean { return FEATURE_TYPES[f.raw.type as keyof typeof FEATURE_TYPES]?.shape === 'line'; }
@@ -273,7 +276,7 @@ export class SiteTool extends Tool {
     const p = ev.shiftKey ? s.foot : this.pointOn(s, f, ev);
     const pts = [...f.points];
     pts.splice(s.after + 1, 0, p);
-    this.change((doc) => doc.set([...f.path, 'points'], pts));
+    this.run({ op: 'feature.set', feature: `site.features[${f.index}]`, points: pts });
   }
 
   /** The new point: where the pointer is, on the grid, unless that leaves the segment (then the foot). */
@@ -286,13 +289,15 @@ export class SiteTool extends Tool {
     if (!GATED.includes(String(f.raw.type))) return this.ov.note('Gates go in a fence, hedge or garden wall.', 'info', 3000);
     const s = this.segmentAt(f, ev);
     if (!s) return this.ov.note('Click closer to a segment of the selected line.', 'info', 2500);
-    const gates = [...(Array.isArray(f.raw.gates) ? f.raw.gates : []), { at: r3(s.at), width: 1 }];
-    if (this.change((doc) => doc.set([...f.path, 'gates'], gates))) {
+    if (this.run({ op: 'gate.add', feature: `site.features[${f.index}]`, at: r3(s.at), width: 1 })) {
       this.gateMode = false;
       const box = document.querySelector<HTMLInputElement>('#site-gate');
       if (box) box.checked = false;
     }
   }
+
+  /** One command, one undo step: the same op `home-studio edit` runs. */
+  private run(c: EditCommand): boolean { return this.change((doc) => { applyCommands(doc, [c]); }); }
 
   /** One undo step. The file's own check runs inside, so a bad shape is refused and nothing changes. */
   private change(fn: (doc: NonNullable<Editor['doc']>) => void): boolean {

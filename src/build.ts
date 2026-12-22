@@ -12,6 +12,8 @@ import { buildThing, type ThingContext } from './geom/furniture.ts';
 import { buildLamp } from './geom/lamps.ts';
 import { buildId, floorRoots, makeBuilding, makeTwin } from './export/twin.ts';
 import { writeGlb } from './export/glb.ts';
+import { mainFloors } from './core/outbuild.ts';
+import { buildOutbuild } from './geom/outbuild.ts';
 
 export interface BuildOptions {
   /** Reads a model: a path relative to the house file, or "library:<path>" in home-studio's library/. */
@@ -66,13 +68,13 @@ export async function build(house: House, opts: BuildOptions): Promise<BuildResu
     floors.push(fb);
   }
 
-  // the site belongs to the base floor (the lowest at or above ground)
-  const zs = house.floors.map((f) => f.z);
+  // the site belongs to the base floor (the house's lowest at or above ground; a detached building's floors are not the house's, #122)
+  const zs = mainFloors(house.floors).map((f) => f.z);
   const above = zs.filter((z) => z >= -1e-6);
   const baseZ = Math.min(...(above.length ? above : zs));
-  const bi = Math.max(0, floors.findIndex((f) => Math.abs(f.z - baseZ) < 1e-6));
+  const bi = Math.max(0, floors.findIndex((f, k) => !house.floors[k].building && Math.abs(f.z - baseZ) < 1e-6));
   const base = floors[bi];
-  const below = house.floors.filter((f) => f.z < base.z - 1e-6);
+  const below = mainFloors(house.floors).filter((f) => f.z < base.z - 1e-6);
   const ground = buildGround(house, base, below, mats);
   if (ground) base.objects.push(ground);
   const gctx: ThingContext = { house, floor: house.floors[bi], z: base.z, zBase: house.site.grade - base.z, ground: true, mats, readFile: opts.readFile };
@@ -83,6 +85,9 @@ export async function build(house: House, opts: BuildOptions): Promise<BuildResu
   }
   const roofs = buildRoofs(house, floors, mats);
   base.exterior.push(...roofs.nodes);
+  const out = buildOutbuild(house, mats);            // canopy posts and ramps (#122)
+  base.exterior.push(...out.exterior);
+  base.objects.push(...out.objects);
 
   const id = buildId(house);
   const at = (opts.now ?? new Date()).toISOString().replace(/\.\d+Z$/, 'Z');

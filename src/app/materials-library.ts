@@ -7,6 +7,9 @@ import { PATTERN_DEFS, patternCanvas, patternDef, patternFor } from './patterns.
 import type { Doc } from './edits.ts';
 import type { Editor } from './editor.ts';
 import { icon } from './icons.ts';
+import { applyCommands, type EditCommand } from './commands.ts';
+import { MATERIAL_COVERS, materialUses } from '../core/ops/material.ts';
+import type { HouseDocument } from '../core/document.ts';
 
 export const MATERIAL_CATEGORIES = ['floor', 'wall', 'façade', 'roof', 'outdoor'] as const;
 export type MaterialCategory = (typeof MATERIAL_CATEGORIES)[number];
@@ -60,10 +63,16 @@ export function newMaterial(f: { name: string; color: string; pattern: string; s
   return { id, spec };
 }
 
-/** Write it to the house file (the section is made when there is none). */
+/** Write it to the house file through material.add (the section is made when there is none). */
 export function addMaterial(doc: Doc, id: string, spec: MaterialSpec): void {
-  if (doc.get(['materials']) && typeof doc.get(['materials']) === 'object') doc.set(['materials', id], spec);
-  else doc.set(['materials'], { [id]: spec });
+  applyCommands(doc as unknown as HouseDocument, [{ op: 'material.add', id, ...spec } as EditCommand]);
+}
+
+/** A free id for a copy of `id`: `<id>_copy`, `<id>_copy_2` … */
+export function copyId(id: string, taken: string[]): string {
+  let n = 1, out = `${id}_copy`;
+  while (taken.includes(out)) out = `${id}_copy_${++n}`;
+  return out;
 }
 
 // --- the picture grid ----------------------------------------------------------------------------------
@@ -141,7 +150,7 @@ export function materialsLibrary(ed: Editor, arm: (id: string) => void, armed: (
   searchBox.append(icon('search'), search);
   const add = el('button', 'new-material', 'New material…');
   add.type = 'button';
-  add.onclick = () => newMaterialDialog(ed, changed);
+  add.onclick = () => materialDialog(ed, {}, changed);
   const chips = el('div', 'chips');
   chips.setAttribute('role', 'group'); chips.setAttribute('aria-label', 'Categories');
   const results = el('div', 'lib-results');
@@ -157,7 +166,22 @@ export function materialsLibrary(ed: Editor, arm: (id: string) => void, armed: (
   };
   const grid = (items: MaterialEntry[]) => {
     const g = el('div', 'grid');
-    for (const e of items) g.append(card(e, armed(), arm));
+    for (const e of items) {
+      const c = card(e, armed(), arm);
+      if (e.source !== 'house') { g.append(c); continue; }
+      const wrap = el('div', 'card-wrap');
+      wrap.dataset.own = e.id;
+      const bar = el('div', 'mat-actions');
+      const act = (label: string, key: string, fn: () => void) => {
+        const b = el('button', '', label); b.type = 'button'; b.dataset.act = key; b.setAttribute('aria-label', `${label} ${e.name}`);
+        b.onclick = fn; return b;
+      };
+      bar.append(act('Edit', 'edit', () => materialDialog(ed, { id: e.id }, changed)),
+        act('Copy', 'copy', () => materialDialog(ed, { copyOf: e.id }, changed)),
+        act('Delete', 'delete', () => deleteDialog(ed, e.id, changed)));
+      wrap.append(c, bar);
+      g.append(wrap);
+    }
     return g;
   };
   const head = (t: string) => { const x = el('div', 'lib-h'); x.append(el('h4', '', t)); return x; };
@@ -180,40 +204,122 @@ export function materialsLibrary(ed: Editor, arm: (id: string) => void, armed: (
   return root;
 }
 
-// --- New material… ------------------------------------------------------------------------------------
-export function newMaterialDialog(ed: Editor, done: () => void): void {
+// --- New / edit / copy material… ---------------------------------------------------------------------
+const NUM = ['rough', 'metal', 'alpha'] as const;
+
+/** A sphere-ish preview: the colour with a highlight that is tight when smooth, dull when rough, dark when metal. */
+export function sheen(color: string, rough: number, metal: number, alpha: number): string {
+  const hi = Math.round(70 - rough * 55), glow = Math.round((1 - rough) * 70 * (1 - metal * 0.4));
+  return `radial-gradient(circle at 32% 28%, rgba(255,255,255,${glow / 100}) 0, rgba(255,255,255,0) ${hi}%), radial-gradient(circle at 50% 50%, ${color} ${Math.round(55 - metal * 25)}%, #000000${Math.round(30 + metal * 120).toString(16).padStart(2, '0')} 130%)`
+    + (alpha < 1 ? `, repeating-conic-gradient(#ddd 0 25%, #fff 0 50%) 0 0 / 12px 12px` : '');
+}
+
+/** The dialog for one house material: new, `id` (edit) or `copyOf` (a copy of it). Saving is one undo step. */
+export function materialDialog(ed: Editor, o: { id?: string; copyOf?: string }, done: () => void): void {
+  const src = o.id ?? o.copyOf;
+  const cur: MaterialSpec = src ? { ...(ed.raw?.materials?.[src] ?? {}) } : {};
   const dialog = el('dialog', 'sheet-dialog');
   dialog.id = 'new-material';
   const patterns = Object.values(PATTERN_DEFS);
-  dialog.innerHTML = `<form method="dialog"><h3>New material</h3>
-    <label>Name <input name="name" required placeholder="Red brick"></label>
+  const title = o.id ? 'Edit material' : o.copyOf ? 'Copy material' : 'New material';
+  const own = Object.keys(ed.raw?.materials ?? {}).filter(k => k !== o.id);
+  dialog.innerHTML = `<form method="dialog"><h3>${title}</h3>
+    <label>Name <input name="name" required placeholder="Red brick" value=""></label>
     <label>Base colour <input name="color" type="color" value="#b0634c"></label>
     <label>Pattern <select name="pattern"><option value="">None (plain colour)</option>${patterns.map(p => `<option value="${p.id}">${p.name}</option>`).join('')}</select></label>
     <label>Scale <input name="scale" type="number" min="0.1" max="10" step="0.1" value="1"></label>
-    <div class="preview"><img alt="preview" width="96" height="96"></div>
+    <label>Roughness <input name="rough" type="range" min="0" max="1" step="0.05" value="0.8"><output></output></label>
+    <label>Metalness <input name="metal" type="range" min="0" max="1" step="0.05" value="0"><output></output></label>
+    <label>Opacity <input name="alpha" type="range" min="0.05" max="1" step="0.05" value="1"><output></output></label>
+    <label>Weathers like <select name="cover"><option value="">Automatic</option>${MATERIAL_COVERS.map(c => `<option value="${c}">${c}</option>`).join('')}</select></label>
+    ${own.length ? `<label>Based on <select name="like"><option value="">Nothing</option>${own.map(k => `<option value="${k}">${k}</option>`).join('')}</select></label>` : ''}
+    <div class="preview"><img alt="preview" width="96" height="96"><span class="ball" aria-hidden="true"></span></div>
     <p role="alert"></p>
-    <div class="actions"><button type="button" data-cancel>Cancel</button><button type="submit" class="primary">Add to library</button></div></form>`;
+    <div class="actions"><button type="button" data-cancel>Cancel</button><button type="submit" class="primary">${o.id ? 'Save' : 'Add to This house'}</button></div></form>`;
   const q = <T extends HTMLElement>(s: string) => dialog.querySelector<T>(s)!;
-  const form = q<HTMLFormElement>('form'), preview = q<HTMLImageElement>('.preview img'), alert = q('[role=alert]');
+  const form = q<HTMLFormElement>('form'), preview = q<HTMLImageElement>('.preview img'), ball = q('.ball'), alert = q('[role=alert]');
+  const field = (n: string) => form.elements.namedItem(n) as HTMLInputElement | HTMLSelectElement | null;
+  const put = (n: string, v: unknown) => { const f = field(n); if (f && v !== undefined) f.value = String(v); };
+  put('name', o.copyOf ? `${cur.name ?? src} copy` : cur.name ?? (o.id ? o.id : undefined));
+  put('color', cur.color); put('pattern', cur.pattern); put('scale', cur.scale); put('rough', cur.rough);
+  put('metal', cur.metal); put('alpha', cur.alpha); put('cover', cur.cover); put('like', cur.like);
   const values = () => {
     const f = new FormData(form);
-    return { name: String(f.get('name') ?? ''), color: String(f.get('color')), pattern: String(f.get('pattern') ?? ''), scale: Number(f.get('scale')) || 1 };
+    return { name: String(f.get('name') ?? ''), color: String(f.get('color')), pattern: String(f.get('pattern') ?? ''), scale: Number(f.get('scale')) || 1,
+      rough: Number(f.get('rough')), metal: Number(f.get('metal')), alpha: Number(f.get('alpha')), cover: String(f.get('cover') ?? ''), like: String(f.get('like') ?? '') };
   };
-  const refresh = () => { const v = values(); preview.src = swatchUrl({ color: v.color, pattern: v.pattern || undefined }); };
+  const refresh = () => {
+    const v = values();
+    preview.src = swatchUrl({ color: v.color, pattern: v.pattern || undefined });
+    preview.style.opacity = String(v.alpha);
+    ball.style.background = sheen(v.color, v.rough, v.metal, v.alpha);
+    for (const n of NUM) { const out = field(n)?.nextElementSibling; if (out) out.textContent = String(v[n]); }
+  };
   form.oninput = refresh; refresh();
   q('[data-cancel]').onclick = () => dialog.close();
   form.onsubmit = ev => {
     ev.preventDefault();
     const v = values();
     if (!v.name.trim()) { alert.textContent = 'Give the material a name.'; return; }
-    const taken = [...Object.keys(ed.raw?.materials ?? {}), ...Object.keys(LIBRARY)];
-    const { id, spec } = newMaterial(v, taken);
-    if (ed.edit(d => addMaterial(d, id, spec))) { dialog.close(); done(); ed.toast(`Added material ${id} to This house`); }
-    else alert.textContent = 'The material could not be added.';
+    // only what differs from the defaults is written
+    const extra: Record<string, unknown> = {};
+    if (v.rough !== 0.8 || cur.rough !== undefined) extra.rough = v.rough;
+    if (v.metal !== 0 || cur.metal !== undefined) extra.metal = v.metal;
+    if (v.alpha !== 1 || cur.alpha !== undefined) extra.alpha = v.alpha;
+    const scale = v.pattern && v.scale !== 1 ? v.scale : (v.pattern && cur.scale !== undefined ? v.scale : null);
+    let ok: boolean;
+    if (o.id) {
+      const fields: Record<string, unknown> = { name: v.name.trim(), color: v.color, ...extra, pattern: v.pattern || null, scale, cover: v.cover || null, like: v.like || null };
+      if (!own.length) delete fields.like;
+      ok = ed.edit(d => { applyCommands(d, [{ op: 'material.set', id: o.id!, ...fields } as EditCommand]); });
+      if (ok) { done(); ed.toast(`Saved material ${o.id}`); dialog.close(); return; }
+    } else {
+      const taken = [...Object.keys(ed.raw?.materials ?? {}), ...Object.keys(LIBRARY)];
+      const { id, spec } = o.copyOf ? { id: copyId(o.copyOf, taken), spec: {} as MaterialSpec } : newMaterial(v, taken);
+      Object.assign(spec, { name: v.name.trim(), color: v.color.toLowerCase(), ...extra });
+      if (v.pattern) { spec.pattern = v.pattern; if (scale) spec.scale = scale; }
+      if (v.cover) spec.cover = v.cover;
+      if (v.like) spec.like = v.like;
+      ok = ed.edit(d => { applyCommands(d, [{ op: 'material.add', id, ...spec } as EditCommand]); });
+      if (ok) { dialog.close(); done(); ed.toast(`Added material ${id} to This house`); return; }
+    }
+    alert.textContent = 'The material could not be saved.';
   };
   dialog.onkeydown = e => e.stopPropagation();
   dialog.onclose = () => dialog.remove();
   document.body.append(dialog);
   dialog.showModal();
   q<HTMLInputElement>('[name=name]').focus();
+}
+
+/** Kept for callers of the old name. */
+export const newMaterialDialog = (ed: Editor, done: () => void) => materialDialog(ed, {}, done);
+
+/** Delete one: straight away when unused, otherwise a dialog that asks what takes its place. */
+export function deleteDialog(ed: Editor, id: string, done: () => void): void {
+  const uses = materialUses(ed.raw, id).length;
+  if (!uses) {
+    if (ed.edit(d => { applyCommands(d, [{ op: 'material.delete', id }]); })) { done(); ed.toast(`Deleted material ${id}`); }
+    return;
+  }
+  const dialog = el('dialog', 'sheet-dialog');
+  dialog.id = 'delete-material';
+  const options = [...Object.keys(ed.raw?.materials ?? {}).filter(k => k !== id), ...Object.keys(LIBRARY)];
+  dialog.innerHTML = `<form method="dialog"><h3>Delete ${id}?</h3>
+    <p>${uses} place${uses === 1 ? ' uses' : 's use'} it. Choose what takes its place.</p>
+    <label>Replace with <select name="with">${[...new Set(options)].map(k => `<option value="${k}">${k}</option>`).join('')}</select></label>
+    <p role="alert"></p>
+    <div class="actions"><button type="button" data-cancel>Cancel</button><button type="submit" class="primary">Replace and delete</button></div></form>`;
+  const form = dialog.querySelector('form')!;
+  dialog.querySelector<HTMLElement>('[data-cancel]')!.onclick = () => dialog.close();
+  form.onsubmit = ev => {
+    ev.preventDefault();
+    const w = (form.elements.namedItem('with') as HTMLSelectElement).value;
+    if (ed.edit(d => { applyCommands(d, [{ op: 'material.delete', id, replace_with: w }]); })) { dialog.close(); done(); ed.toast(`Deleted ${id}; ${uses} use${uses === 1 ? '' : 's'} now ${w}`); }
+    else dialog.querySelector('[role=alert]')!.textContent = 'It could not be deleted.';
+  };
+  dialog.onkeydown = e => e.stopPropagation();
+  dialog.onclose = () => dialog.remove();
+  document.body.append(dialog);
+  dialog.showModal();
 }

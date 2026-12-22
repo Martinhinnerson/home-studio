@@ -109,7 +109,22 @@ export interface Stair {
   railing_material?: string;   // the posts' and handrail's material; default steel
   under?: 'solid' | number;    // below the treads: solid down to the floor, or this deep under each step (a closed stair); default open treads
   under_material?: string;     // what is below the treads; default white
+  well?: boolean;              // the floor above is open over the stair (default true, when the stair climbs to a floor)
+  well_rail?: boolean;         // a balustrade round that opening on the floor above (default true)
+  well_rail_height?: number;   // its height over the floor above; default 0.9
+  well_rail_material?: string; // default steel
   src: string;
+}
+
+/** The opening a stair leaves in the floor it climbs to (derived by normalize, geom/stairwell.ts):
+ *  rects of the floor and room floors to cut away, and the pieces of its edge a balustrade stands on. */
+export interface Well {
+  src: string;             // the stair: "ground.stairs[0]"
+  from: string;            // the floor it climbs from
+  rects: [number, number, number, number][];
+  rail: [number, number, number, number][];   // balustrade pieces [x0, y0, x1, y1] (empty without one)
+  height: number;
+  material?: string;
 }
 
 /** A movable thing: furniture, a device, a lamp or a garden thing (a lamp has type "lamp" and its lamp kind in `kind`). The builder reads the keys it
@@ -155,12 +170,36 @@ export interface Floor {
   doors: Door[];
   rooms: Room[];
   stairs: Stair[];
+  building?: string | null; // a detached building (a garage): its floors stack only among themselves, apart from the house (#122)
+  balconies?: Balcony[];   // slabs with a railing against an outer wall (#123)
+  wells?: Well[];          // stair openings over this floor (from the stairs below; derived, not in the file)
   furniture: Item[];
   devices: Item[];
   lamps: Item[];
   motion: { entity?: string; room: string; at?: number[]; z?: number }[];   // entity: left out until bound (#38)
   leaks: { entity?: string; at: number[] }[];
   power: { sensor?: string; label?: string; kind?: string; at: number[] }[];
+}
+
+/** A balcony: a slab level with the floor, outside an outer wall, with a railing on its other three sides (#123). */
+export interface Balcony {
+  rect: Rect;              // the slab in plan
+  against: Side;           // the side of the rect that lies on the house's wall (no railing there)
+  railing: boolean;        // a glass railing, 1 m high, on the three free sides (default true)
+  thickness: number;       // the slab's (0.18); its top is 2 cm under the floor
+  material: string;        // the slab (concrete)
+  name?: string | null;
+  src: string;
+}
+
+/** A window lying in a roof's slope (a Velux): cut through the slope with a frame and glass (#123). */
+export interface RoofWindow {
+  side: Side;              // the slope it sits on, by the way that slope faces
+  at: number;              // its middle along the ridge (x for a ridge along x)
+  up: number;              // metres up the slope from the wall line to its lower edge
+  width: number;
+  height: number;          // along the slope
+  src: string;
 }
 
 /** A dormer on a roof's slope: it cuts into the slope and has its own front wall with a window. */
@@ -201,6 +240,8 @@ export interface Roof {
   against?: Side[];        // sides that butt against a wall: no overhang, gutter, fascia or gable there
   joins?: string | null;   // the name of a higher roof it runs into: cut where the two meet
   dormers?: Dormer[];
+  windows?: RoofWindow[];  // roof windows in the slopes
+  posts?: Posts | null;    // a canopy on posts (a porch roof, a carport): the posts under its free corners (#122)
   src: string;
 }
 
@@ -238,7 +279,7 @@ export interface SiteFeature {
   level?: string | null;   // a floor id: measured from that floor's level instead of the garden's
   width?: number;          // lines: across (a fence's or wall's thickness)
   height?: number;         // fence, hedge, wall, rail, kerb, edging: its height; deck, terrace: its top above the base
-  style?: 'picket' | 'board' | 'panel';                     // fence
+  style?: 'picket' | 'board' | 'panel' | 'mesh' | 'glass';   // fence
   pattern?: 'herringbone' | 'stretcher' | 'slabs' | 'gravel';   // paving
   fill?: 'soil' | 'mulch';                                  // bed
   depth?: number;          // water: how deep the pond is
@@ -250,6 +291,28 @@ export interface SiteFeature {
   [key: string]: unknown;  // entity, kind, alert ... pass through to the viewer
 }
 
+/** The posts under a canopy roof (#122): square posts from `base` (above the roof's floor) up to its eaves. */
+export interface Posts {
+  at: P2[];                // their middles
+  size: number;            // square, metres (0.12)
+  material: string;        // default white
+  base: number;            // their foot above the roof's floor (default: the garden's level)
+}
+
+/** A ramp (#122): a sloping drive down to a garage door, between retaining walls. `points` is its centre
+ *  line, `levels` the surface's height at each point above the garden's level (linear between them). */
+export interface Ramp {
+  uid: string;             // its `id`, else site:ramp:<slug of name>
+  src: string;             // "site.ramps[0]"
+  name: string;
+  points: P2[];
+  levels: number[];        // one per point, above site.grade
+  width: number;           // the surface between the walls (3)
+  material: string;        // the surface (pavers)
+  walls: { height: number; thickness: number; material: string; sides: 'both' | 'left' | 'right' } | null;   // height: above the ground (or the surface where that is higher)
+  [key: string]: unknown;
+}
+
 export interface Site {
   grade: number;           // the garden's level relative to z = 0
   plot: Rect;
@@ -258,6 +321,7 @@ export interface Site {
   roofs: Roof[];
   outdoor: Item[];
   features?: SiteFeature[];   // paths, roads, fences, hedges, lawns, paving ... (site.features)
+  ramps?: Ramp[];          // driveway ramps with retaining walls (site.ramps, #122)
   latitude?: number;
   longitude?: number;
   center?: P2;

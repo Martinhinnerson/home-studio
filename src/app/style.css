@@ -514,3 +514,13 @@ dialog.changes { width: min(520px, 94vw); max-height: 75vh; padding: 14px; }
 .changes > :is(header, div) { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 5px 0; border-bottom: 1px solid var(--line); }
 .changes button { min-height: 40px; }
 .changes div button:first-child { flex: 1; text-align: left; white-space: normal; overflow-wrap: anywhere; height: auto; }
+
+/* house materials: edit, copy, delete (#124) */
+.library .card-wrap { display: flex; flex-direction: column; gap: 3px; min-width: 0; }
+.library .mat-actions { display: flex; gap: 3px; }
+#panel .library .mat-actions button { flex: 1; padding: 2px 0; font-size: 11px; border-radius: 8px; background: var(--btn); }
+#new-material .preview { display: flex; gap: 14px; align-items: center; margin: 8px 0; }
+#new-material .preview img { border-radius: 8px; background: #f3f4ef; object-fit: cover; }
+#new-material .ball { width: 72px; height: 72px; border-radius: 50%; display: inline-block; box-shadow: 0 2px 8px #1c2a2233; }
+#new-material label output { min-width: 2.6em; text-align: right; font-variant-numeric: tabular-nums; }
+#new-material input[type=range] { flex: 1; }

@@ -21,8 +21,11 @@ import { Mesh, type V2, type V3 } from './mesh.ts';
 import type { Material, Materials } from './materials.ts';
 import { editNew, roundedBox, snapshot, type Snapshot } from './floor-mesh.ts';
 import { between, clipOutline, cutAt, inset } from './opening-shapes.ts';
-import { bar } from './roof-faces.ts';
+import { bar, minusRect } from './roof-faces.ts';
 import { stairLayout } from './stair-layout.ts';
+import { minusWells, railLine } from './stairwell.ts';
+import { balconyMeshes } from './balcony.ts';
+import { stackOf } from '../core/outbuild.ts';
 
 export interface FloorOptions {
   skinTop: number;        // how high the façade reaches: the next floor's level minus this one's, or its height
@@ -58,12 +61,37 @@ class Part {
   get size(): number { return this.mesh.triangles(); }
 }
 
+/** A stair's parts as two objects cut at the floor's view height `at`, as the walls are: what is
+ *  below it (always shown) and what is above (extras upper: shown with whole walls and from outside). */
+class Cut {
+  constructor(public low: Part, public up: Part, public at: number) {}
+  box(x0: number, y0: number, x1: number, y1: number, z0: number, z1: number, m: Material): void {
+    if (z1 <= this.at + 1e-6) this.low.mesh.box(x0, y0, x1, y1, z0, z1, m);
+    else if (z0 >= this.at - 1e-6) this.up.mesh.box(x0, y0, x1, y1, z0, z1, m);
+    else {
+      this.low.mesh.box(x0, y0, x1, y1, z0, this.at, m);
+      this.up.mesh.box(x0, y0, x1, y1, this.at - OVERLAP, z1, m);
+    }
+  }
+  /** A bar from p to q, cut where it crosses the height. */
+  bar(p: V3, q: V3, r: number, m: Material): void {
+    const H = this.at;
+    if (Math.max(p[2], q[2]) <= H) return bar(this.low.mesh, p, q, r, m);
+    if (Math.min(p[2], q[2]) >= H) return bar(this.up.mesh, p, q, r, m);
+    const t = (H - p[2]) / (q[2] - p[2]);
+    const c: V3 = [p[0] + (q[0] - p[0]) * t, p[1] + (q[1] - p[1]) * t, H];
+    const [lo, hi] = p[2] < H ? [p, q] : [q, p];
+    bar(this.low.mesh, lo, c, r, m);
+    bar(this.up.mesh, c, hi, r, m);
+  }
+}
+
 /** The options run.py gives floor `i` of a house (without a sloping ceiling: that is the roof's,
  *  src/geom/site.ts). */
 export function floorOptions(house: House, i: number): FloorOptions {
   const fs = house.floors[i];
-  const zs = house.floors.map((f) => f.z).sort((a, b) => a - b);
-  const ground = zs.filter((z) => z >= -1e-6);
+  const zs = stackOf(house.floors, fs).map((f) => f.z).sort((a, b) => a - b);   // its own building's floors (#122)
+  const ground = zs.filter((z) => z >= (fs.building ? house.site.grade : 0) - 1e-6);
   const baseZ = Math.min(...(ground.length ? ground : zs));
   const above = zs.filter((z) => z > fs.z + 1e-6);
   const isBase = Math.abs(fs.z - baseZ) < 1e-6;
@@ -71,7 +99,7 @@ export function floorOptions(house: House, i: number): FloorOptions {
     skinTop: above.length ? above[0] - fs.z : fs.height,     // the façade reaches the next floor
     isBase,
     // the base floor's façade runs down to the garden as a plinth, unless a basement has a façade of its own
-    plinth: isBase && !house.floors.some((o) => o.z < fs.z - 1e-6 && !!o.facade),
+    plinth: isBase && !stackOf(house.floors, fs).some((o) => o.z < fs.z - 1e-6 && !!o.facade),
   };
 }
 
@@ -176,6 +204,8 @@ class FloorBuilder {
     this.buildCeiling();
     this.rooms();
     this.stairs();
+    this.balconies();
+    this.wells();
     this.sensors();
     this.bim.name = this.s.name;
     this.headroom();
@@ -877,13 +907,11 @@ class FloorBuilder {
       if (floorRef) {
         const fl = new Part('Floor ' + r.name, r.src);
         const fm = this.M.get(floorRef);
-        if (r.points?.length) fl.mesh.slab(r.points, -0.04, 0, fm);
-        else for (const [x0, y0, x1, y1] of r.rects) fl.mesh.box(x0, y0, x1, y1, -0.04, 0, fm);
+        this.laid(fl.mesh, r, -0.04, 0, fm);
         this.done(fl, { role: 'floor' });
       }
       const b = new Part('Room ' + r.key, r.src);
-      if (r.points?.length) b.mesh.slab(r.points, 0.008, 0.012, glow);
-      else for (const [x0, y0, x1, y1] of r.rects) b.mesh.box(x0, y0, x1, y1, 0.008, 0.012, glow);
+      this.laid(b.mesh, r, 0.008, 0.012, glow);
       this.done(b, { room: r.key });
       const [x0, y0, x1, y1] = r.rects[0];
       this.twin.rooms.push({ key: r.key, area: r.area ?? null, label: r.name,
@@ -892,6 +920,52 @@ class FloorBuilder {
       this.bim.rooms.push({ key: r.key, area: r.area ?? null, label: r.name, rects: r.rects, src: r.src,
                             ...(r.points?.length ? { points: r.points } : {}) });
     }
+  }
+
+  /** A room's floor from z0 to z1 with the stairwells of the stairs below cut away (#132). A room
+   *  drawn by points is cut where it is convex (the pieces of a hollow one stay whole). */
+  laid(mesh: Mesh, r: Floor['rooms'][number], z0: number, z1: number, m: Material): void {
+    const wells = this.s.wells ?? [];
+    if (r.points?.length) {
+      let pieces: V2[][] = [r.points as V2[]];
+      if (wells.length && convex(r.points as V2[])) {
+        for (const w of wells) for (const h of w.rects) pieces = pieces.flatMap((p) => minusRect(p, h));
+      }
+      for (const p of pieces) if (p.length >= 3) mesh.slab(p, z0, z1, m);
+      return;
+    }
+    for (const rect of r.rects) for (const [x0, y0, x1, y1] of minusWells(rect as [number, number, number, number], wells)) mesh.box(x0, y0, x1, y1, z0, z1, m);
+  }
+
+  /** The balustrade round each stairwell opening over this floor: posts at the ends and at most
+   *  1.1 m apart, a handrail on them and a rail halfway. One object per stair, standing on the floor. */
+  wells(): void {
+    for (const [k, w] of (this.s.wells ?? []).entries()) {
+      if (!w.rail.length) continue;
+      const m = this.M.get(w.material ?? 'steel');
+      const b = new Part(`Stairwell railing ${k + 1}`, w.src);
+      const H = w.height, PW = 0.02;
+      for (const piece of w.rail) {
+        const [x0, y0, x1, y1] = railLine(piece, w.rects as [number, number, number, number][]);
+        const len = Math.hypot(x1 - x0, y1 - y0), n = Math.max(1, Math.ceil(len / 1.1));
+        const at = (t: number): [number, number] => [x0 + (x1 - x0) * t, y0 + (y1 - y0) * t];
+        for (let j = 0; j <= n; j++) { const [x, y] = at(j / n); b.mesh.box(x - PW, y - PW, x + PW, y + PW, 0, H, m); }
+        for (const [z, r] of [[H - 0.03, 0.03], [H * 0.5, 0.012]]) bar(b.mesh, [x0, y0, z], [x1, y1, z], r, m);   // the handrail's top is the height
+      }
+      this.done(b, { role: 'stairs', well: 1 });
+    }
+  }
+
+  /** Balconies (#123): the slab and its railing, outside an outer wall, level with this floor. */
+  balconies(): void {
+    (this.s.balconies ?? []).forEach((b, i) => {
+      const { slab, rail } = balconyMeshes(b, this.M);
+      const name = b.name || `Balcony ${i + 1}`;
+      const sp = new Part(name, b.src);
+      sp.mesh = slab;
+      this.done(sp, { role: 'balcony' });
+      if (rail) { const rp = new Part(`${name} railing`, b.src); rp.mesh = rail; this.done(rp, { role: 'balcony' }); }
+    });
   }
 
   /** Straight stairs: {rect, up: n|s|e|w, rise (default: the floor's height + 0.2), steps}. Also
@@ -904,10 +978,11 @@ class FloorBuilder {
       const rise = Number(st.rise ?? this.FULL + 0.2);
       const n = Math.trunc(st.steps ?? Math.max(3, pyRound(rise / 0.18)));
       const b = new Part(`Stairs ${i + 1}`, `${this.key}.stairs[${i}]`);
+      const cut = new Cut(b, new Part(`Stairs ${i + 1} upper`, `${this.key}.stairs[${i}]`), this.H);
       const m = this.M.get(st.material ?? 'oak');
       const data = { name: b.name, treads: [] as unknown[], mesh: { v: [] as number[][], f: [] as number[][] } };
       const step = (bx0: number, by0: number, bx1: number, by1: number, z0: number, z1: number) => {
-        b.mesh.box(bx0, by0, bx1, by1, z0, z1, m);
+        cut.box(bx0, by0, bx1, by1, z0, z1, m);
         // the vertices and faces of Blender's cube, in its order
         const k = data.mesh.v.length;
         for (const x of [bx0, bx1]) for (const y of [by0, by1]) for (const z of [z0, z1]) data.mesh.v.push([round(x, 4), round(y, 4), round(z, 4)]);
@@ -917,8 +992,8 @@ class FloorBuilder {
       const rail = st.railing && st.railing !== 'none';
       const layout: RunPart[] = [];
       if (rail || st.z !== undefined || (st.shape && st.shape !== 'straight') || st.landing !== undefined || st.under !== undefined) {
-        this.runs(st, step, b, layout);
-        this.done(b, { role: 'stairs' });
+        this.runs(st, step, cut, layout);
+        this.doneCut(cut);
         if (rail) this.railing(st, i, layout);
         out.push(data);
         return;
@@ -934,10 +1009,17 @@ class FloorBuilder {
           step(a, y0, c, y1, Math.max(0, z - 0.05), z);
         }
       }
-      this.done(b, { role: 'stairs' });
+      this.doneCut(cut);
       out.push(data);
     });
     this.bim.stairs = out;
+  }
+
+  /** A stair's two objects: below the cut, and the part above it (only when it has one). */
+  doneCut(c: Cut): void {
+    const split = c.up.size > 0;                       // its low part has a cap at the cut (not a tread: building.json skips it)
+    this.done(c.low, { role: 'stairs', ...(split ? { stair_cut: c.at } : {}) });
+    if (split) this.done(c.up, { upper: UPPER_FADES, role: 'stairs' });
   }
 
   /** A stair's railing (`railing: left|right|both`, left and right as you walk up): posts and a
@@ -948,6 +1030,7 @@ class FloorBuilder {
     const side = st.railing as 'left' | 'right' | 'both';
     const m = this.M.get(st.railing_material ?? 'steel');
     const b = new Part(`Stairs ${i + 1} railing`, `${this.key}.stairs[${i}]`);
+    const cut = new Cut(b, new Part(`Stairs ${i + 1} railing upper`, `${this.key}.stairs[${i}]`), this.H);
     const H = 0.9, IN = 0.04, PW = 0.02;
     for (const sd of side === 'both' ? (['left', 'right'] as const) : [side]) {
       const pts: V3[] = [];                              // posts' places and their rail heights, in order
@@ -986,12 +1069,12 @@ class FloorBuilder {
       // posts, and a handrail through their tops (a bar a 5 cm square)
       for (const [x, y, z] of pts) {
         const base = z - H;
-        b.mesh.box(x - PW, y - PW, x + PW, y + PW, base, z, m);
+        cut.box(x - PW, y - PW, x + PW, y + PW, base, z, m);
       }
-      for (let j = 0; j + 1 < pts.length; j++) bar(b.mesh, pts[j], pts[j + 1], 0.03, m);
+      for (let j = 0; j + 1 < pts.length; j++) cut.bar(pts[j], pts[j + 1], 0.03, m);
     }
-    if (!b.size) return;
-    this.done(b, { role: 'stairs' });
+    if (!b.size && !cut.up.size) return;
+    this.doneCut(cut);
   }
 
   /** A stair in flights and landings (geom/stair-layout.ts): from z (above the floor) up `rise` in
@@ -1000,7 +1083,7 @@ class FloorBuilder {
    *  below them in `under_material` (`solid`: down to the floor; a number: that deep under the step
    *  below, a closed stair with a stepped underside). */
   runs(st: Floor['stairs'][number], step: (bx0: number, by0: number, bx1: number, by1: number, z0: number, z1: number) => void,
-       b: Part, layout?: RunPart[]): void {
+       b: Cut, layout?: RunPart[]): void {
     const L = stairLayout(st, this.FULL);
     const under = st.under, um = under !== undefined ? this.M.get(st.under_material ?? 'white') : null;
     for (const p of L.parts) {
@@ -1010,7 +1093,7 @@ class FloorBuilder {
         step(...t.rect, z0, t.z);
         if (!um) continue;
         const low = under === 'solid' ? 0 : Math.max(0, t.z - L.riser - Number(under));
-        if (z0 - low > 1e-4) b.mesh.box(...t.rect, low, z0, um);
+        if (z0 - low > 1e-4) b.box(...t.rect, low, z0, um);
       }
     }
   }
@@ -1058,6 +1141,19 @@ class FloorBuilder {
 }
 
 // ------------------------------------------------------------------ helpers
+
+/** Whether a polygon is convex (either winding). */
+function convex(p: V2[]): boolean {
+  let sign = 0;
+  for (let i = 0; i < p.length; i++) {
+    const a = p[i], b = p[(i + 1) % p.length], c = p[(i + 2) % p.length];
+    const z = (b[0] - a[0]) * (c[1] - b[1]) - (b[1] - a[1]) * (c[0] - b[0]);
+    if (Math.abs(z) < 1e-9) continue;
+    if (sign && Math.sign(z) !== sign) return false;
+    sign = Math.sign(z);
+  }
+  return true;
+}
 
 const rad = (d: number) => (d * Math.PI) / 180;
 

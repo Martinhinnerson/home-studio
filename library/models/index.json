@@ -271,6 +271,28 @@
       "keep_materials": true
     },
     {
+      "id": "entry-storage",
+      "name": "Built-in bench with storage, entrance",
+      "category": "Storage",
+      "size": [
+        4.392,
+        1.729,
+        1.25
+      ],
+      "facing": "n",
+      "model": "lib:entry-storage",
+      "thumb": "models/entry-storage/thumb.webp",
+      "roles": {
+        "Door mat": "dark",
+        "Hook": "dark",
+        "Oak": "frame",
+        "White": "soft"
+      },
+      "licence": "CC0-1.0",
+      "measured": true,
+      "keep_materials": true
+    },
+    {
       "id": "ev-charger",
       "name": "EV charger, wall box",
       "category": "Appliances",

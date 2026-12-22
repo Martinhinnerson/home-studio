@@ -8,6 +8,8 @@ import { Materials } from '../geom/materials.ts';
 import { fencePosts, gateFrames, itemFootprint, levels, runsOf, shapeOf, stepEdge } from '../geom/site-features.ts';
 import { boundsOf, type P } from '../geom/site-shape.ts';
 import { wallSvg } from './plan-walls.ts';
+import { mainFloors } from '../core/outbuild.ts';
+import { outbuildSvg } from './plan-outbuild.ts';
 
 export interface SitePlanOptions {
   house?: boolean;          // the base floor's rooms and walls (default true)
@@ -22,8 +24,9 @@ const d = (p: P[], closed: boolean) => 'M' + p.map(([x, y]) => `${f3(x)} ${f3(y)
 
 /** The floor the garden lies round: the lowest at or above ground. */
 export function baseFloor(house: House): Floor {
-  const above = house.floors.filter((f) => f.z >= -1e-6);
-  const pool = above.length ? above : house.floors;
+  const own = mainFloors(house.floors);               // the house's, not a detached building's (#122)
+  const above = own.filter((f) => f.z >= -1e-6);
+  const pool = above.length ? above : own;
   return pool.reduce((m, f) => (f.z < m.z ? f : m), pool[0]);
 }
 
@@ -203,6 +206,7 @@ export function sitePlanSvg(house: House, opt: SitePlanOptions = {}): string {
     }
     parts.push(wallSvg(f));
   }
+  parts.push(outbuildSvg(house, opt.house !== false));   // detached buildings, canopies, ramps (#122)
   if (opt.labels !== false || opt.ids) {
     for (const f of s.features ?? []) {
       if (!opt.ids && (f.type === 'kerb' || f.type === 'edging')) continue;   // thin lines: their names would only crowd the plan

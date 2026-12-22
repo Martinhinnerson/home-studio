@@ -47,6 +47,10 @@ site:
 
 Optional, for the viewer: `center` (`[x, y]`, the middle of the house it turns round), `outdoor_center` (`[x, y]`, the same for the garden view) and `lift` (how high it looks at, metres). `rain` (`{axis, ridge, half, eave, slope, low}`, a gable) says by hand where rain stops; without it, it is worked out from the main roof in `roofs`. It is needed when the roof is a model of its own.
 
+### Balconies
+
+`balconies:` on a floor: `{rect: [x0, y0, x1, y1], against: w, railing: true, thickness: 0.18, material: concrete}`: a slab level with the floor (top 2 cm under it) outside an outer wall, `against` the side of the rect on the house's wall, with a 1 m glass railing on the other three sides (`railing: false`: none). Doors to it are ordinary openings in that wall. `balcony.add` takes `wall`, `offset` (from the wall's low end), `width` and `depth` instead of the rect. Basement windows are ordinary openings too (`sill` high on the wall, under the grade); window wells are not modelled.
+
 ### Roofs
 
 `site.roofs` is a list of roofs, each over its own rectangle and floor:
@@ -73,6 +77,7 @@ Optional, for the viewer: `center` (`[x, y]`, the middle of the house it turns r
 | `against` | A side or a list of sides (`n`, `s`, `e`, `w`) that butt against a wall: no overhang, gutter, fascia, barge board or gable wall there. A lean-to's high side, for example. |
 | `joins` | The name of a higher roof this one runs into (a gable or shed roof). Its ends under that roof run on to where the two meet, and what would be under that roof is cut away, so they meet along the valleys. Its gutters stop at that roof's walls, and that roof's gutters leave a gap where this one runs in. |
 | `dormers` | Dormers on its slopes, see below. |
+| `posts` | A canopy over open ground (a porch roof, a carport; needs `rect`): `true` puts square posts under its free corners (those off the `against` sides), at most 3 m apart along a free side; a list of `[x, y]`; or `{at, size, material, base}` (0.12 m, `white`, their foot above the roof's floor; default the garden's level). They reach up to the eaves. The command `canopy.add` writes such a roof (without gutters unless given). |
 
 **Dormers** sit on a slope and cut into it. On a `hip` roof they go on the long slopes (`n`/`s` for a ridge along x) and must lie clear of the hips, which run in from the wall corners at 45°: a dormer that reaches further up the slope than it is from the nearest hip fails the build with an error. Each has its own front wall with a window and its own roof:
 
@@ -95,6 +100,8 @@ dormers:
 | `overhang` | Its roof's overhang. Default 0.15. |
 | `material`, `walls` | Its roof (default: the roof's) and its front and cheeks (default: the roof's gables). |
 | `window` | `{width, sill, head}` (heights above the floor). Default: 0.5 m narrower than the dormer, from just above the roof to just under its eaves. `false`: none. |
+
+**Roof windows** (`windows:` on a roof) are rectangles lying in a slope: the slope is cut through and a frame and glass drawn. `{side, at, up, width, height}`: `side` is the slope by the way it faces, `at` the middle along the ridge, `up` metres up the slope from the wall line to the lower edge, `height` along the slope (defaults: width 0.78, height 1.18, up 1). Commands `roofwin.add/set/delete`. A window past the ridge, the walls or (hip roof) the hips is an error naming it.
 
 A floor under that roof gets a flat ceiling at the dormer's eaves inside it. A dormer that would reach past the ridge, stick out past the walls, or whose window doesn't fit its front is an error that names it (`site.roofs[0].dormers[1]: ...`).
 
@@ -144,7 +151,7 @@ site:
 | `road` | line | `width` 4, `asphalt` (the plan draws a centre line) |
 | `driveway` | line | `width` 3, `pavers` |
 | `kerb`, `edging` | line | a kerb 0.12 wide and 0.12 high in `concrete`; edging 0.05 wide and 0.04 high in `stone` |
-| `fence` | line | `height` 1.2, `style`: `picket` (pickets on two rails, default), `board` (closed boards) or `panel` (solid panels, `timber`); posts at the ends, at every corner and no more than `spacing` apart (2 m; panels 1.8 m); `gates` |
+| `fence` | line | `height` 1.2, `style`: `picket` (pickets on two rails, default), `board` (closed boards), `panel` (solid panels, `timber`), `mesh` (a thin wire panel between a top and a bottom rail, `steel`) or `glass` (a glass panel in steel rails, `glass`); posts at the ends, at every corner and no more than `spacing` apart (2 m; panels 1.8 m); `gates` |
 | `hedge` | line | `width` 0.7, `height` 1.4, a block with soft edges and rounded bends; `gates` |
 | `wall` | line | a garden wall: `thickness` (or `width`) 0.25, `height` 1.0, `brick`; `rim`: its coping (`concrete`; `false` for none); `gates` |
 | `rail` | line | a handrail 0.9 high on posts (`spacing` 1.5), `steel` |
@@ -178,6 +185,30 @@ A key a type does not take is an error that names the feature and the types that
 
 Each feature is one object in the model named by its `name`, with `role: ground_item` (the viewer counts it as the garden) and `src`, `uid` and `feature` (its type) in its extras; a gate is an object of its own with its origin on the hinge (uid `<feature>:gate-1`, src `site.features[3].gates[0]`), and `kind: door`, `entity_id` and `swing` when it has an entity. Paving's pattern goes into its material's `pattern` (`pavers_herringbone`, `pavers`, `slabs` or `gravel`), which the viewer draws.
 
+**Commands.** `feature.add {type, points, ...}`, `feature.set {feature, ...}` (null removes a key), `feature.delete {feature}`, `gate.add {feature, at, width ...}`, `gate.set {gate, ...}`, `gate.delete {gate}` and `ground.add {surface: grass|gravel, points}` (a lawn, or paving in gravel) change `site.features` through `home-studio edit` and the editor's Site tools (one undo step each). A feature is named by its uid, its name, `site.features[i]` or an alias (`as`); a gate by `<feature>.gates[k]`. The normalizer's messages above are the commands' errors; see `edit --help`.
+
+### Ramps
+
+`site.ramps` are drives sloping down to a garage door below the garden, between retaining walls:
+
+```yaml
+site:
+  ramps:
+    - {name: Driveway ramp, points: [[-6.8, -1.25], [1.3, -1.25]], levels: [0, -1.8], width: 2.5, material: "#7a4536",
+       walls: {height: 0.3, thickness: 0.2, material: concrete}}
+```
+
+| Key | Meaning |
+|---|---|
+| `points` | Its centre line, from the top end down (two or more points). |
+| `levels` | The surface's height at each point, metres above the garden's level; straight between them (a flat landing is two points at one level). Or `from` (default 0) and `to`: the ends, the rest by length. |
+| `width` | Between the walls, default 3. |
+| `material` | The drive, default `pavers`; under it a 20 cm concrete slab. |
+| `walls` | Retaining walls along both sides: `{height, thickness, material, sides}` (0.3 m above the ground beside it, or above the drive where that is higher; 0.2 m; `concrete`; `both`, `left` or `right` looking down). `false`: none. |
+| `id`, `name` | The uid is `id`, else `site:ramp:<name>`. |
+
+The ramp and its walls are cut out of the ground plate. The site plan draws it with an arrow down the slope and its gradient.
+
 `home-studio preview house.yaml --view plan --floor site --out site.png` draws the site plan: the plot, the house's walls and rooms, the features (gates with their swing, fence posts, steps), the outdoor things and their names (`--layers ids` for uids; `--focus` a feature or thing to crop to it).
 
 ## Floors
@@ -201,6 +232,8 @@ floors:
     leaks: [...]
     power: [...]
 ```
+
+**A detached building** (a garage, a shed) is one or more floors with `building: <name>`. They are ordinary floors (walls, openings, rooms, roofs with `floor: <its id>`, the editor's tools), but they stack only among themselves: the house is the floors without a `building`, and the house's base floor, top floor (a roof's default), footprint and the next floor up are found among those. Its lowest floor gets a façade (from the garden's level up) and a plinth, and is cut out of lawns; the site plan draws it. Put it at the end of `floors`, with `z` its floor's level (the garden's, `site.grade`, for a garage on the ground).
 
 A floor can override any of the `defaults` (`wall`, `outer_wall`, `sill`, `head`, `door_height`, `cut`, `height`). Floors below ground (`z` < 0) get no façade unless you ask for one.
 
@@ -364,6 +397,23 @@ stairs:
 | `under` | `solid`: filled below the treads and landings down to the floor; a depth in metres: a closed stair, each step filled that deep under the step below it (a stepped underside). |
 | `under_material` | Its material, default `white`. Only with `under`. |
 
+A stair that climbs to a floor leaves that floor **open over its treads** (a stairwell), with a balustrade round the opening. Both come from the stair, nothing is drawn twice:
+
+```yaml
+stairs:
+  - {rect: [3.74, 6.52, 5.89, 8.65], up: w, shape: u, turn: left, width: 1.06, landing: 0.93, well_rail_height: 1.0, well_rail_material: "#2b2f33"}
+  - {rect: [0.5, 4.0, 1.5, 6.5], up: n, well: false}          # the floor above stays closed
+```
+
+| Key | Meaning |
+|---|---|
+| `well` | `false`: the floor above is not opened over this stair (default `true`). The opening is every tread whose top is more than 2 cm under the floor above's level, as one or more rects; the room floors of that floor are cut by it (`rects` and `points` rooms; a hollow `points` room stays whole). A stair that does not end within 0.35 m of a floor's level opens nothing. |
+| `well_rail` | `false`: no balustrade round the opening (default `true`). It stands 3 cm outside the opening's edge, on the floor above, except along a wall of that floor and where the stair arrives on the floor. |
+| `well_rail_height` | The balustrade's height over the floor above, default 0.9 m. |
+| `well_rail_material` | Its material, default `steel`. |
+
+The plan of the upper floor draws the opening (light fill, dashed edge, a cross) and the balustrade as a heavy line. The 3D view cuts the stair, its railing and what is under it at the floor's view height (`cut`) like the walls: the part above is a separate object (`Stairs N upper`, extras `upper`), shown with whole walls and from outside.
+
 A stair between two floors climbs from its floor to the next one up: the editor's Stair tool and `stair.add` set `rise` to that gap (less `z`), so a stair on a basement whose floor above is 2.6 m up rises 2.6 m whatever the basement's own height. A **split-level** stair is two stairs: one from the floor to a landing (`rise` to the landing), one from the landing (`z`) to the floor above, or a `u` or `l` stair when its landing is between its flights.
 
 ### Furniture
@@ -409,9 +459,9 @@ The types are:
 |---|---|
 | Your own shapes | `box`, `cylinder` (`r`, `h`), `parts` |
 | Living room | `sofa`, `armchair`, `rug`, `sideboard`, `bookcase`, `piano`, `plant`, `tv`, `speaker` |
-| Tables, chairs and storage | `table`, `round_table`, `chair`, `desk`, `wardrobe` |
+| Tables, chairs and storage | `table`, `round_table`, `chair`, `desk`, `wardrobe`, `closet` (a box with doors: `doors`, `door_style`: `sliding` or `hinged`; `material` the doors, `frame` the carcass) |
 | Bedroom | `bed` |
-| Kitchen | `kitchen` (a run of base cabinets with a worktop; options `upper`, `sink`, `hob`), `island`, `fridge` |
+| Kitchen | `kitchen` (a fitted run of standard units: `units`, `handle`: `bar` or `none`, `sink`, `hob`, wall units `upper`; `material` the fronts, `worktop`), `island`, `fridge` |
 | Bathroom and laundry | `toilet`, `washbasin`, `bathtub`, `shower`, `washer` |
 | Heating | `radiator` |
 | Garden and driveway | `car`, `tree` (`r`, `trunk`, `shape`: `round`, `conifer` or `birch`), `bush` (`r`, `shape`: `clump`, `ball`, `grass` or `column`; `alt` a second green), `hedge` (`leafy: false` for a plain block), `paving` (`h`), `pergola` (`h`, `roof`: `slats`, `solid` or `glass`, `open`: the side against the house; shows only in the outside view, like the roofs, unless `exterior: false`), `fence`, `water` (a pond, `rim: false` for no stones), `flowerbed` (`colors`, `density`), `planter`, `shed` (`roof`, `door`), `parasol` (`r`), `trampoline` (`r`), `mailbox`, `lamppost` (`h`), `stones` (stepping stones along `points`) |
@@ -474,7 +524,7 @@ materials:
   oak_deck: {name: Oak deck, color: "#a77b52", pattern: decking, cover: paved}
 ```
 
-Every material of your own needs a `color`. `pattern` is one of the patterned materials below (by id); `scale` makes the pattern larger (2) or smaller (0.5) than its real size, default 1 (the editor draws it; the Home Assistant card does not yet); `cover` is how snow, frost and rain show on it: `grass`, `leaf`, `roof` or `paved`.
+Edit them with the commands `material.add`, `material.set` and `material.delete` (`delete` is refused while anything uses the material, unless `replace_with` names another material or `#rrggbb`), or in the editor's Materials tab (This house: Edit, Copy, Delete). Every material of your own needs a `color`. `pattern` is one of the patterned materials below (by id); `scale` makes the pattern larger (2) or smaller (0.5) than its real size, default 1 (the editor draws it; the Home Assistant card does not yet); `cover` is how snow, frost and rain show on it: `grass`, `leaf`, `roof` or `paved`.
 
 | Group | Materials |
 |---|---|

@@ -9,6 +9,7 @@ import type { House } from '../src/core/spec.ts';
 import type { BuildResult, SceneNode } from '../src/geom/scene.ts';
 import type { V3 } from '../src/geom/mesh.ts';
 import { boundsOf } from './site-ref.ts';
+import { foldStairCut } from './floor-ref.ts';
 
 export const MODEL = join(import.meta.dir, 'fixtures/model');
 
@@ -21,6 +22,7 @@ export async function buildModel(file: string, edit?: (raw: any) => void): Promi
   const nodes: SceneNode[] = [];
   const walk = (n: SceneNode) => { nodes.push(n); for (const c of n.children ?? []) walk(c); };
   result.nodes.forEach(walk);
+  nodes.splice(0, nodes.length, ...foldStairCut(nodes));     // a stair cut at the floor's view height is one stair here
   return {
     house, result, nodes,
     get(name: string) {

@@ -530,3 +530,6 @@ export const ROOF_COMMANDS: { op: string; fields: string[]; summary: string; exa
   { op: 'dormer.set', fields: ['dormer', ...DORMER_FIELDS], summary: 'change a dormer ("site.roofs[0].dormers[0]", "<roof>.dormers[0]" or alias); null removes a key', example: '{"op":"dormer.set","dormer":"Roof.dormers[0]","at":4.8}' },
   { op: 'dormer.delete', fields: ['dormer'], summary: 'delete a dormer', example: '{"op":"dormer.delete","dormer":"Roof.dormers[0]"}' },
 ];
+
+/** What roofwin.ts (roof windows) needs of the roof ops. */
+export { roofIndex, check as checkRoofs, migrate as migrateRoofs, pinNames as pinRoofNames, roofsOf, nameAt as roofNameAt };

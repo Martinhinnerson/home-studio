@@ -117,7 +117,7 @@ export function planLayers(f: Floor, layers: Layer[]): string {
     }
   }
   const furniture = has('furniture') || has('devices') ? itemSvg({
-    ...f, furniture: has('furniture') ? f.furniture : [], stairs: has('furniture') ? f.stairs : [],
+    ...f, furniture: has('furniture') ? f.furniture : [], stairs: has('furniture') ? f.stairs : [], wells: has('furniture') ? f.wells : [],
     devices: has('devices') ? f.devices : [],
   }) : '';
   const walls = has('walls') ? wallSvg(f) : '';

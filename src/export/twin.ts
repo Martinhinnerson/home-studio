@@ -181,15 +181,21 @@ function polygons(tris: V3[][]): { verts: V3[]; polys: Poly[] } {
 
 /** The stairs of a floor (objects with role stairs): their mesh (z relative to the floor) and treads. */
 export function stairsOf(f: FloorBuild): Obj[] {
-  const out: Obj[] = [];
+  // A stair cut at the floor's view height is two objects ("Stairs 1" and "Stairs 1 upper"): one stair here.
+  const found: { name: string; tris: V3[][]; cut?: number; split: boolean }[] = [];
   walk(f.objects.concat(f.exterior), (n, xf, flip) => {
-    if (!n.mesh || n.extras?.role !== 'stairs') return;
+    if (!n.mesh || n.extras?.role !== 'stairs' || n.extras.well) return;
     const tris: V3[][] = [];
     for (const g of n.mesh.groups.values())
       for (let i = 0; i + 8 < g.pos.length; i += 9) {
         const t = [0, 1, 2].map((k) => xf([g.pos[i + 3 * k], g.pos[i + 3 * k + 1], g.pos[i + 3 * k + 2]]));
         tris.push(flip ? [t[0], t[2], t[1]] : t);
       }
+    const up = n.extras.upper ? found.find((e) => e.name + ' upper' === n.name) : undefined;
+    if (up) { up.tris.push(...tris); return; }
+    found.push({ name: n.name, tris, split: typeof n.extras.stair_cut === 'number', cut: n.extras.stair_cut as number | undefined });
+  });
+  return found.map(({ name, tris, cut }) => {
     const { verts, polys } = polygons(tris);
     const used = new Map<number, number>(), v: number[][] = [];
     const ix = (i: number) => {
@@ -201,10 +207,9 @@ export function stairsOf(f: FloorBuild): Obj[] {
     const treads = polys.filter((p) => p.n[2] > 0.9).map((p) => ({
       z: pyRound(verts[p.idx[0]][2] - f.z, 3),
       pts: p.idx.map((i) => [pyRound(verts[i][0], 4), pyRound(verts[i][1], 4)]),
-    }));
-    out.push({ name: n.name, treads, mesh: { v, f: faces } });
+    })).filter((t) => cut === undefined || Math.abs(t.z - cut) > 1e-3);
+    return { name, treads, mesh: { v, f: faces } };
   });
-  return out;
 }
 
 /** Under a sloping ceiling: each room's floor area with at least 1.9 m headroom (area_190), and a
@@ -372,7 +377,8 @@ export function makeTwin(house: House, floors: FloorBuild[],
       for (const x of f.twin[k]) twin[k].push({ ...x, floor: f.key });
     twin.lamps.push(...f.twin.lamps);
   }
-  const base = floors.length ? baseFloor(floors) : null;
+  const own = floors.filter((f) => !house.floors.find((x) => x.id === f.key)?.building);   // not a detached building's (#122)
+  const base = floors.length ? baseFloor(own.length ? own : floors) : null;
   const g = house.grid as Obj | null | undefined;
   if (g) {
     const grid: Obj = { sensor: g.sensor, box: ((g.at as unknown[]) ?? []).map(num), floor: g.floor ?? base?.key };

@@ -8,6 +8,7 @@ import { HouseError } from '../normalize.ts';
 import type { House, Stair } from '../spec.ts';
 import { OpError, floorIndex } from '../edit-ops.ts';
 import { stairChecks, stairLayout } from '../../geom/stair-layout.ts';
+import { stackOf } from '../outbuild.ts';
 
 const r3 = (v: number) => Math.round(v * 1000) / 1000 + 0;
 const MATERIAL = /^(#[0-9a-fA-F]{6}|[A-Za-z][\w-]*)$/;
@@ -46,7 +47,7 @@ export function floorAbove(h: House, fi: number, to?: string): { id: string; gap
     if (!(f.z > z)) throw new OpError(`floor ${to} is not above floor ${h.floors[fi].id}`, 'to');
     return { id: f.id, gap: f.z - z };
   }
-  const above = h.floors.filter((f) => f.z > z + 1e-6).sort((a, b) => a.z - b.z)[0];
+  const above = stackOf(h.floors, h.floors[fi]).filter((f) => f.z > z + 1e-6).sort((a, b) => a.z - b.z)[0];   // within its own building (#122)
   return above && { id: above.id, gap: above.z - z };
 }
 

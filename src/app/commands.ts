@@ -8,8 +8,16 @@ import type { P2 } from '../core/spec.ts';
 import * as ops from '../core/edit-ops.ts';
 import * as stairOps from '../core/ops/stair.ts';
 import * as roofOps from '../core/ops/roof.ts';
+import * as roofWinOps from '../core/ops/roofwin.ts';
+import * as balconyOps from '../core/ops/balcony.ts';
+import * as gardenOps from '../core/ops/garden.ts';
+import * as wellOps from '../core/ops/stairwell.ts';
 import * as itemOps from '../core/ops/item.ts';
 import * as settings from '../core/ops/settings.ts';
+import * as materialOps from '../core/ops/material.ts';
+import * as buildingOps from '../core/ops/building.ts';
+import * as canopyOps from '../core/ops/canopy.ts';
+import * as rampOps from '../core/ops/ramp.ts';
 import { setElevation } from './elevation.ts';
 import { itemPlace, moveItem, turnItem } from './edits.ts';
 
@@ -55,11 +63,20 @@ export type EditCommand = Base & (
   | { op: 'sensor.set'; sensor: Ref; kind?: string; at?: Pt; room?: string; entity?: string | null; z?: Len | null; drop_refs?: boolean }
   | { op: 'sensor.delete'; sensor: Ref; drop_refs?: boolean }
   | { op: 'stair.add' | 'stair.set' | 'stair.delete'; floor?: string; stair?: string; [field: string]: unknown }
+  | { op: 'stairwell.set'; stair?: string; [field: string]: unknown }
+  | { op: 'feature.add' | 'feature.set' | 'feature.delete' | 'gate.add' | 'gate.set' | 'gate.delete' | 'ground.add'; feature?: string; gate?: string; [field: string]: unknown }
   | { op: 'roof.add' | 'roof.set'; roof?: string; [field: string]: unknown }
   | { op: 'roof.delete'; roof: string }
   | { op: 'dormer.add'; roof: string; [field: string]: unknown }
   | { op: 'dormer.set'; dormer: string; [field: string]: unknown }
   | { op: 'dormer.delete'; dormer: string }
+  | { op: 'roofwin.add' | 'roofwin.set' | 'roofwin.delete'; roof?: string; window?: string; [field: string]: unknown }
+  | { op: 'balcony.add' | 'balcony.set' | 'balcony.delete'; floor?: string; balcony?: string; [field: string]: unknown }
+  | { op: 'material.add' | 'material.set'; id: string; [field: string]: unknown }
+  | { op: 'material.delete'; id: string; replace_with?: string }
+  | { op: 'building.add' | 'building.set' | 'building.delete'; building?: string | null; [field: string]: unknown }
+  | { op: 'canopy.add' | 'canopy.set'; roof?: string; [field: string]: unknown }
+  | { op: 'ramp.add' | 'ramp.set' | 'ramp.delete'; ramp?: string; [field: string]: unknown }
 );
 
 export class CommandError extends Error {
@@ -106,7 +123,15 @@ export const COMMANDS: { op: string; fields: string[]; summary: string; example:
   { op: 'sensor.set', fields: ['sensor', 'kind', 'at', 'room', 'entity', 'z', 'drop_refs'], summary: 'move or rebind a sensor; a motion sensor moved into another room takes that room', example: '{"op":"sensor.set","sensor":"ground.leaks[0]","at":[9.3,6.4]}' },
   { op: 'sensor.delete', fields: ['sensor', 'drop_refs'], summary: 'delete a sensor (drop_refs to lose its entity)', example: '{"op":"sensor.delete","sensor":"ground.motion[0]","drop_refs":true}' },
   ...stairOps.STAIR_COMMANDS,
+  ...wellOps.STAIRWELL_COMMANDS,
   ...roofOps.ROOF_COMMANDS,
+  ...roofWinOps.ROOFWIN_COMMANDS,
+  ...balconyOps.BALCONY_COMMANDS,
+  ...gardenOps.GARDEN_COMMANDS,
+  ...materialOps.MATERIAL_COMMANDS,
+  ...buildingOps.BUILDING_COMMANDS,
+  ...canopyOps.CANOPY_COMMANDS,
+  ...rampOps.RAMP_COMMANDS,
 ];
 
 export function commandHelp(): string {
@@ -122,7 +147,12 @@ type Target =
   | { kind: 'room'; fi: number; key: string }
   | { kind: 'sensor'; fi: number; list: 'motion' | 'leaks' | 'power'; k: number }
   | stairOps.StairTarget
-  | roofOps.RoofTarget;
+  | roofOps.RoofTarget
+  | roofWinOps.RoofWinTarget
+  | balconyOps.BalconyTarget
+  | gardenOps.GardenTarget
+  | buildingOps.BuildingTarget
+  | rampOps.RampTarget;
 
 class ItemError extends Error { constructor(readonly target: string, message: string, readonly field?: string) { super(message); } }
 
@@ -453,8 +483,45 @@ class Run {
         push(c.op, r.change);
         return r.target && this.bind(c, r.target);
       }
+      case 'stairwell.set': {
+        const r = wellOps.stairwellCommand(doc, c as wellOps.StairwellCommand, this.aliases as any, (v, f, signed) => this.len(v, f, signed));
+        push(c.op, r.change);
+        return this.bind(c, r.target);
+      }
+      case 'material.add': case 'material.set': case 'material.delete':
+        return push(c.op, materialOps.materialCommand(doc, c as materialOps.MaterialCommand));
+      case 'feature.add': case 'feature.set': case 'feature.delete': case 'gate.add': case 'gate.set': case 'gate.delete': case 'ground.add': {
+        const r = gardenOps.gardenCommand(doc, c as gardenOps.GardenCommand, this.aliases as any, (v, f, signed) => this.len(v, f, signed));
+        push(c.op, r.change);
+        return r.target && this.bind(c, r.target);
+      }
+      case 'roofwin.add': case 'roofwin.set': case 'roofwin.delete': {
+        const r = roofWinOps.roofWinCommand(doc, c as roofWinOps.RoofWinCommand, this.aliases);
+        push(c.op, r.change);
+        return r.target && this.bind(c, r.target);
+      }
+      case 'balcony.add': case 'balcony.set': case 'balcony.delete': {
+        const r = balconyOps.balconyCommand(doc, c as balconyOps.BalconyCommand, this.aliases as any, (v, f, signed) => this.len(v, f, signed));
+        push(c.op, r.change);
+        return r.target && this.bind(c, r.target);
+      }
       case 'roof.add': case 'roof.set': case 'roof.delete': case 'dormer.add': case 'dormer.set': case 'dormer.delete': {
         const r = roofOps.roofCommand(doc, c as roofOps.RoofCommand, this.aliases);
+        push(c.op, r.change);
+        return r.target && this.bind(c, r.target);
+      }
+      case 'building.add': case 'building.set': case 'building.delete': {
+        const r = buildingOps.buildingCommand(doc, c as buildingOps.BuildingCommand, (v, f, signed) => this.len(v, f, signed));
+        push(c.op, r.change);
+        return r.target && this.bind(c, r.target);
+      }
+      case 'canopy.add': case 'canopy.set': {
+        const r = canopyOps.canopyCommand(doc, c as canopyOps.CanopyCommand, this.aliases as any, (v, f, signed) => this.len(v, f, signed));
+        push(c.op, r.change);
+        return r.target && this.bind(c, r.target);
+      }
+      case 'ramp.add': case 'ramp.set': case 'ramp.delete': {
+        const r = rampOps.rampCommand(doc, c as rampOps.RampCommand, this.aliases as any, (v, f, signed) => this.len(v, f, signed));
         push(c.op, r.change);
         return r.target && this.bind(c, r.target);
       }

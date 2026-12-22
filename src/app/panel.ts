@@ -12,6 +12,7 @@ import { furnitureLibrary } from './library.ts';
 import { materialsLibrary } from './materials-library.ts';
 import { roomSummary } from './room-list.ts';
 import { infoSection, modelSize } from './element-info.ts';
+import { TYPE_OPTIONS } from './catalogue.ts';
 import YAML from 'yaml';
 import { LIBRARY } from '../geom/materials.ts';
 import type { Path } from './document.ts';
@@ -331,6 +332,14 @@ export class Panel {
       if (elevation) pos.append(elevation);
       if (pos.childElementCount === 1) pos.remove();
       if (Array.isArray(v.size)) add('Size', this.row('W × D × H', ...v.size.slice(0, 3).map((x: number, i: number) => this.num([...p, 'size', i], x, ['w', 'd', 'h'][i]))));
+      const options = TYPE_OPTIONS[String(v.type)];
+      if (options) add('Options', ...options.map(([key, label, kind, extra]) => {
+        const path = [...p, key];
+        if (kind === 'num') return this.row(label, this.num(path, v[key], String(extra ?? ''), 'default'));
+        const choices: [string, string][] = kind === 'bool' ? [['true', 'On'], ['false', 'Off']] : (extra as [string, string][]);
+        const now = kind === 'bool' ? String(v[key] !== false && v[key] !== undefined && v[key] !== null) : String(v[key] ?? choices[0][0]);
+        return this.row(label, this.seg(choices, now, k => this.set(path, kind === 'bool' ? k === 'true' : k)));
+      }));
       add('Look', this.row('Material', ...this.mat([...p, 'material'], v.material, 'default')));
       if (!isDeviceSelection(s)) add('Home Assistant', this.row('Entity', this.ha([...p, 'entity'], v.entity, 'entity')));
       return true;

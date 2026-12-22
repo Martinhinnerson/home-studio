@@ -92,11 +92,17 @@
    "bytes": 4352,
    "hash": "3d67d94e50305bf3"
   },
+  "closet": {
+   "file": "closet.webp",
+   "size": 256,
+   "bytes": 4834,
+   "hash": "81618eaaf1ca1d43"
+  },
   "kitchen": {
    "file": "kitchen.webp",
    "size": 256,
-   "bytes": 6426,
-   "hash": "7af18eeb7178dc3d"
+   "bytes": 6578,
+   "hash": "92c3a95db734e0c1"
   },
   "island": {
    "file": "island.webp",
@@ -955,6 +961,12 @@
    "size": 256,
    "bytes": 3634,
    "hash": "f4516f9b28e26872"
+  },
+  "lib:entry-storage": {
+   "file": "models/entry-storage.webp",
+   "size": 256,
+   "bytes": 8326,
+   "hash": "c2cfd7f45e2e4a1d"
   },
   "lib:ev-charger": {
    "file": "models/ev-charger.webp",

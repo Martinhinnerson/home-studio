@@ -3,6 +3,7 @@
 import type { Floor, Item, Stair } from '../core/spec.ts';
 import { pyRound } from '../geom/floor.ts';
 import { stairLayout } from '../geom/stair-layout.ts';
+import { railLine } from '../geom/stairwell.ts';
 import { CATALOGUE } from './catalogue.ts';
 import { INK, WEIGHT } from './plan-style.ts';
 
@@ -37,7 +38,7 @@ export function planItemSymbol(type: string, w: number, d: number): string | und
     case 'washbasin': return rect() + oval(.5,.56,.4,.32,porcelain) + rect(.46,.06,.08,.28);
     case 'bathtub': return rect() + rect(.045,.1,.91,.8,porcelain,.19) + oval(.16,.5,.02,.045);
     case 'shower': return rect() + line(0,0,1,1) + line(0,1,1,0) + oval(.5,.5,.05,.05);
-    case 'wardrobe': case 'bookcase': case 'sideboard':
+    case 'wardrobe': case 'closet': case 'bookcase': case 'sideboard':
       return rect(0,0,1,1,wood) + line(.5,0,.5,1) + line(0,.9,1,.9);
     case 'plant': return oval(.5,.5,.5,.5,'#c9d9c2') + oval(.5,.5,.26,.26,'#aac1a5');
     case 'rug': return rect(0,0,1,1,'#eee8df') + rect(.035,.05,.93,.9,'none');
@@ -106,9 +107,34 @@ function stair(s: Stair, height: number) {
   </g>`;
 }
 
+/** The openings stairs below leave in this floor (#132): the opening in a light fill with a dashed
+ *  edge and a cross, and the balustrade round it as a heavy line (data-src names the stair). */
+export function wellSvg(f: Floor): string {
+  return (f.wells ?? []).map((w) => {
+    const rects = w.rects.map(([x0,y0,x1,y1]) => `M${n(x0)} ${n(y0)}H${n(x1)}V${n(y1)}H${n(x0)}Z`).join('');
+    const cross = w.rects.map(([x0,y0,x1,y1]) => `M${n(x0)} ${n(y0)}L${n(x1)} ${n(y1)}M${n(x0)} ${n(y1)}L${n(x1)} ${n(y0)}`).join('');
+    const rail = w.rail.map((p) => railLine(p, w.rects)).map(([x0,y0,x1,y1]) => `M${n(x0)} ${n(y0)}L${n(x1)} ${n(y1)}`).join('');
+    return `<g data-src="${attr(w.src)}" data-well="1"><path d="${rects}" fill="#e6eaee" stroke="none"/>` +
+      `<path d="${cross}" fill="none" stroke="${INK}" stroke-opacity=".28" stroke-width=".01"/>` +
+      `<path d="${rects}" fill="none" stroke="${INK}" stroke-opacity=".6" stroke-width=".012" stroke-dasharray=".07 .05"/>` +
+      (rail ? `<path d="${rail}" fill="none" stroke="${INK}" stroke-opacity=".9" stroke-width=".035" stroke-linecap="round"/>` : '') + '</g>';
+  }).join('');
+}
+
+/** Balconies (#123): the slab in a light fill and the railing as a heavy line on its three free sides. */
+export function balconySvg(f: Floor): string {
+  return (f.balconies ?? []).map((b) => {
+    const [x0,y0,x1,y1] = b.rect;
+    const side: Record<string,string> = { n: `M${n(x0)} ${n(y1)}H${n(x1)}`, s: `M${n(x0)} ${n(y0)}H${n(x1)}`, e: `M${n(x1)} ${n(y0)}V${n(y1)}`, w: `M${n(x0)} ${n(y0)}V${n(y1)}` };
+    const run = b.railing ? (['n','s','e','w'] as const).filter((sd) => sd !== b.against).map((sd) => side[sd]).join('') : '';
+    return `<g data-src="${attr(b.src)}"><path d="M${n(x0)} ${n(y0)}H${n(x1)}V${n(y1)}H${n(x0)}Z" fill="#ece9e2" stroke="${INK}" stroke-opacity=".5" stroke-width=".015"/>` +
+      (run ? `<path d="${run}" fill="none" stroke="${INK}" stroke-opacity=".9" stroke-width=".03" stroke-linecap="round"/>` : '') + '</g>';
+  }).join('');
+}
+
 export function itemSvg(f: Floor): string {
   const sort = (items: Item[]) => [...items].sort((a,b) =>
     Number(a.z ?? 0)-Number(b.z ?? 0) || Number(b.type==='rug')-Number(a.type==='rug'));
-  return `<g stroke="${INK}" stroke-opacity=".78" stroke-width="${WEIGHT.symbol}" stroke-linejoin="round" fill="none">` +
+  return wellSvg(f) + balconySvg(f) + `<g stroke="${INK}" stroke-opacity=".78" stroke-width="${WEIGHT.symbol}" stroke-linejoin="round" fill="none">` +
     f.stairs.map(s => stair(s,f.height)).join('') + '<g class="plan-furniture">' + sort(f.furniture).map(furniture).join('') + '</g><g class="plan-devices">' + sort(f.devices).map(furniture).join('') + '</g></g>';
 }

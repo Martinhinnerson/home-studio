@@ -8,7 +8,7 @@ import { applyCommands, type EditCommand } from './commands.ts';
 // Nominal placement envelopes for built-ins without a fixed kit size.
 const builtIn: Record<string, P3> = {
   box: [1, .5, .8], cylinder: [.6, .6, .8], plant: [.384, .384, .736],
-  kitchen: [2.4, .62, 2.2], island: [1.8, .9, .91], shower: [.9, .9, 2],
+  kitchen: [2.4, .62, 2.2], closet: [2.4, .6, 2.4], island: [1.8, .9, .91], shower: [.9, .9, 2],
   round_table: [1.1, 1.1, .74], rug: [2, 1.4, .012], piano: [1.4, .4, .95],
   tv: [1.2, .06, .675], speaker: [.12, .12, .18], radiator: [1, .1, .6],
   bookcase: [.9, .35, 2],
@@ -17,10 +17,28 @@ const groups = {
   Living: ['sofa', 'armchair', 'rug', 'sideboard', 'bookcase', 'piano', 'plant', 'tv', 'speaker'],
   Dining: ['table', 'round_table', 'chair'],
   Office: ['desk'],
-  Bedroom: ['bed', 'wardrobe'],
+  Bedroom: ['bed', 'wardrobe', 'closet'],
   Kitchen: ['kitchen', 'island', 'fridge'],
   Bathroom: ['toilet', 'washbasin', 'bathtub', 'shower', 'washer'],
   Basics: ['box', 'cylinder', 'radiator'],
+};
+
+/** What a parametric type gets written with when placed, so its options show (and edit) in Properties. */
+export const PLACE_DEFAULTS: Record<string, Record<string, unknown>> = {
+  kitchen: { size: [2.4, 0.62, 2.2], units: 4, handle: 'bar', sink: true, hob: true, upper: true },
+  closet: { size: [2.4, 0.6, 2.4], doors: 3, door_style: 'sliding' },
+};
+
+/** The options of the parametric types shown in Properties, as [key, label, kind, unit or choices]. */
+export type TypeOption = [key: string, label: string, kind: 'num' | 'seg' | 'bool', extra?: string | [string, string][]];
+export const TYPE_OPTIONS: Record<string, TypeOption[]> = {
+  kitchen: [
+    ['units', 'Base units', 'num', 'units'], ['handle', 'Handles', 'seg', [['bar', 'Bar'], ['none', 'None']]],
+    ['sink', 'Sink', 'bool'], ['hob', 'Hob', 'bool'], ['upper', 'Wall units', 'bool'],
+  ],
+  closet: [
+    ['doors', 'Doors', 'num', 'doors'], ['door_style', 'Door style', 'seg', [['sliding', 'Sliding'], ['hinged', 'Hinged']]],
+  ],
 };
 
 export const CATALOGUE = Object.entries(groups).flatMap(([category, types]) => types.map(type => ({
@@ -51,7 +69,7 @@ export function insertFurniture(doc: HouseDocument, fi: number, type: string, at
   let n = 1;
   while (existing.has(type + '-' + n) || names.has(entry.name + ' ' + n)) n++;
   const id = type + '-' + n;
-  const added = applyCommands(doc, [{ op: 'item.add', floor: String(floor.id), type, id, name: entry.name + ' ' + n, at: at.map(r3) as [number, number], rot, z: r3(z), ...extra } as EditCommand]);
+  const added = applyCommands(doc, [{ op: 'item.add', floor: String(floor.id), type, id, name: entry.name + ' ' + n, at: at.map(r3) as [number, number], rot, z: r3(z), ...PLACE_DEFAULTS[type], ...extra } as EditCommand]);
   return String(added[0].id);
 }
 

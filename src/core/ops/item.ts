@@ -17,7 +17,9 @@ const MATERIAL = /^(#[0-9a-fA-F]{6}|[A-Za-z][\w-]*)$/;
 
 /** Keys beyond the common ones that an item may carry, passed through as they are (see docs/format.md, Furniture). */
 export const ITEM_EXTRA_KEYS = ['facing', 'style', 'frame', 'fabric', 'soft', 'metal', 'legs', 'bedding', 'r', 'h', 'trunk', 'shape', 'alt', 'greens',
-  'leafy', 'roof', 'rim', 'colors', 'density', 'door', 'open', 'sink', 'hob', 'upper', 'exterior', 'points', 'lamp', 'role'] as const;
+  'leafy', 'roof', 'rim', 'colors', 'density', 'door', 'open', 'sink', 'hob', 'upper', 'exterior', 'points', 'lamp', 'role',
+  // kitchen run and closet (src/geom/furniture-built-in.ts)
+  'units', 'handle', 'worktop', 'doors', 'door_style'] as const;
 /** Every field item.add takes besides the target (`floor` or `site`). */
 export const ITEM_ADD_FIELDS = ['type', 'model', 'at', 'rect', 'rot', 'z', 'size', 'material', 'name', 'id', 'entity', ...ITEM_EXTRA_KEYS] as const;
 export const ITEM_SET_FIELDS = ['at', 'rot', 'z', 'size', 'material', 'name', 'entity', ...ITEM_EXTRA_KEYS] as const;

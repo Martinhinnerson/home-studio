@@ -9,6 +9,7 @@ import type { Material, Materials } from './materials.ts';
 import type { SceneNode } from './scene.ts';
 import type { Floor, Gate, House, Item, Side, SiteFeature } from '../core/spec.ts';
 import { PAVING } from '../core/site-features.ts';
+import { buildings, mainFloors } from '../core/outbuild.ts';
 import {
   type P, areaMinus, ccw, fillet, lengthOf, mitres, pointAt, runs, stripQuads,
 } from './site-shape.ts';
@@ -125,13 +126,13 @@ export function levels(f: SiteFeature, house: House): { base: number; top: numbe
 /** The floors the garden lies round: the base floor (the lowest at or above ground) and those below
  *  it. Their outer walls and rooms are cut out of lawns. */
 export function houseHoles(house: House): P[][] {
-  const zs = house.floors.map((f) => f.z);
+  const zs = mainFloors(house.floors).map((f) => f.z);
   const above = zs.filter((z) => z >= -1e-6);
   const baseZ = Math.min(...(above.length ? above : zs));
   const out: P[][] = [];
   const rect = (q: number[]): P[] => [[q[0], q[1]], [q[2], q[1]], [q[2], q[3]], [q[0], q[3]]];
   for (const f of house.floors as Floor[]) {
-    if (f.z > baseZ + 1e-6) continue;
+    if (f.building ? f !== buildings(house.floors).get(f.building)![0] : f.z > baseZ + 1e-6) continue;   // a detached building's lowest floor stands on the garden too (#122)
     for (const w of f.walls) if (w.outer) out.push(rect(w.rect));
     for (const r of f.rooms) {
       if (r.points?.length) out.push(ccw(r.points as P[]));
@@ -297,7 +298,7 @@ export function buildFeature(house: House, f: SiteFeature, mats: Materials, k = 
       }
       break;
     }
-    case 'fence': fence(mesh, f, base, m); break;
+    case 'fence': fence(mesh, f, base, m, mats); break;
     case 'rail': {
       for (const p of fencePosts(f)) post(mesh, p, dirNear(line, f.closed, p), 0.04, base, base + h - 0.02, m);
       for (const run of runsOf(f)) {
@@ -351,7 +352,7 @@ function dirNear(line: P[], closed: boolean, p: P): P {
 }
 
 /** Posts, and between them pickets on two rails, boards, or panels. */
-function fence(mesh: Mesh, f: SiteFeature, base: number, m: Material): void {
+function fence(mesh: Mesh, f: SiteFeature, base: number, m: Material, mats: Materials): void {
   const h = f.height ?? 1.2, line = shapeOf(f);
   const style = f.style ?? 'picket';
   for (const p of fencePosts(f)) post(mesh, p, dirNear(line, f.closed, p), 0.09, base - 0.05, base + h + 0.05, m);
@@ -360,6 +361,15 @@ function fence(mesh: Mesh, f: SiteFeature, base: number, m: Material): void {
     if (style === 'picket') {
       for (const z of [0.25, h - 0.3]) sweep(mesh, run, loop, rectProfile(-0.045, -0.02, base + z, base + z + 0.07), m);
       pickets(mesh, run, base, h, m);
+    } else if (style === 'mesh') {
+      sweep(mesh, run, loop, rectProfile(-0.01, 0.01, base + 0.05, base + 0.07), m);
+      sweep(mesh, run, loop, rectProfile(-0.015, 0.015, base + h - 0.03, base + h), m);
+      sweep(mesh, run, loop, rectProfile(-0.004, 0.004, base + 0.07, base + h - 0.03), m);   // the wire panel
+      for (const z of [h * 0.35, h * 0.65]) sweep(mesh, run, loop, rectProfile(-0.008, 0.008, base + z, base + z + 0.012), m);
+    } else if (style === 'glass') {
+      sweep(mesh, run, loop, rectProfile(-0.008, 0.008, base + 0.1, base + h - 0.03), m);
+      sweep(mesh, run, loop, rectProfile(-0.02, 0.02, base + h - 0.03, base + h), mats.get('steel'));
+      sweep(mesh, run, loop, rectProfile(-0.02, 0.02, base + 0.06, base + 0.1), mats.get('steel'));
     } else if (style === 'board') {
       sweep(mesh, run, loop, rectProfile(-0.012, 0.012, base + 0.04, base + h), m);
       sweep(mesh, run, loop, rectProfile(-0.03, 0.03, base + h, base + h + 0.03), m);

@@ -6,7 +6,7 @@ import { describe, expect, test } from 'bun:test';
 import { buildFloor, floorOptions } from '../src/geom/floor.ts';
 import { Materials } from '../src/geom/materials.ts';
 import type { FloorBuild } from '../src/geom/scene.ts';
-import { fromPython, refOf, siteCeiling, type RefObject } from './floor-ref.ts';
+import { foldStairCut, fromPython, refOf, siteCeiling, type RefObject } from './floor-ref.ts';
 
 const FIX = `${import.meta.dir}/fixtures`;
 
@@ -60,7 +60,7 @@ const near = (a: unknown, b: unknown, tol = 1e-3): boolean => {
 for (const name of ['small-villa', 'bungalow', 'features']) {
   describe(`floors of ${name}`, async () => {
     const { house, ref, builds } = await load(name);
-    const ours = builds.flatMap((b) => b.objects.map((n) => refOf(n, b.key)));
+    const ours = builds.flatMap((b) => foldStairCut(b.objects, true).map((n) => refOf(n, b.key)));
     const theirs: RefObject[] = ref.objects.map((t: any) => ({ ...t,          // an empty object's box: Infinity, saved as null
       min: t.min.map((v: number | null) => v ?? Infinity), max: t.max.map((v: number | null) => v ?? -Infinity) }));
     const { pairs, unmatched } = pair(ours, theirs);

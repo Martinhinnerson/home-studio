@@ -1,0 +1,66 @@
+// Roof windows (#123): a window lying in a roof's slope. The slope is cut through over the window's
+// rectangle (like a dormer's hole) and a frame and glass lie in the cut. Coordinates as dormer.ts:
+// u along the ridge, s up the slope from the wall line (slope length), z above the roof's floor.
+
+import type { Rect, Roof, RoofWindow } from '../core/spec.ts';
+import { slopeOf } from './dormer.ts';
+import { Mesh, type V3 } from './mesh.ts';
+import type { Materials } from './materials.ts';
+import { slab3, zAt, type Plane } from './roof-faces.ts';
+
+export interface WinFrame {
+  win: RoofWindow;
+  hole: Rect;                              // the plan rectangle cut from the slope
+  /** the world point at u along the ridge and s up the slope, on the plane */
+  at(u: number, s: number, plane: Plane): V3;
+}
+
+/** The frame of each roof window of a roof with ridge `axis` over `rect`; throws with the window's src when it does not fit. */
+export function roofWindowFrames(roof: Roof, rect: Rect, axis: 'x' | 'y'): WinFrame[] {
+  const list = roof.windows ?? [];
+  const cos = Math.cos((Number(roof.pitch) * Math.PI) / 180);
+  return list.map((w) => {
+    if (roof.type !== 'shed' && (axis === 'x') !== (w.side === 'n' || w.side === 's')) {
+      throw new Error(`${w.src}: the ridge runs along ${axis}, so the slopes face ${axis === 'x' ? 'n and s' : 'e and w'}, not ${w.side}`);
+    }
+    const { edge, inn, span } = slopeOf(roof, axis, rect, w.side);
+    const [w0, w1] = axis === 'x' ? [rect[0], rect[2]] : [rect[1], rect[3]];
+    const uL = w.at - w.width / 2, uR = w.at + w.width / 2;
+    if (uL < w0 + 0.05 || uR > w1 - 0.05) {
+      throw new Error(`${w.src}: the window (${uL.toFixed(2)} to ${uR.toFixed(2)} along ${axis}) does not fit inside the roof's walls (${w0.toFixed(2)} to ${w1.toFixed(2)})`);
+    }
+    const d0 = w.up * cos, d1 = (w.up + w.height) * cos;
+    if (d1 > span - 0.05) {
+      throw new Error(`${w.src}: the window reaches ${(w.up + w.height).toFixed(2)} m up the slope, past the ${roof.type === 'shed' ? 'roof\'s high side' : 'ridge'} (the slope is ${(span / cos).toFixed(2)} m): lower it or make it shorter`);
+    }
+    if (roof.type === 'hip' && Math.max(d1, 0) > Math.min(uL - w0, w1 - uR) + 1e-6) {
+      throw new Error(`${w.src}: on a hip roof the window must lie clear of the hips (${Math.min(uL - w0, w1 - uR).toFixed(2)} m from the wall corner, it reaches ${d1.toFixed(2)} m up): move it towards the middle of the slope`);
+    }
+    const [a, b] = [edge + inn * d0, edge + inn * d1].sort((p, q) => p - q);
+    const hole: Rect = axis === 'x' ? [uL, a, uR, b] : [a, uL, b, uR];
+    const at = (u: number, s: number, plane: Plane): V3 => {
+      const v = edge + inn * s * cos;
+      const [x, y] = axis === 'x' ? [u, v] : [v, u];
+      return [x, y, zAt(plane, x, y)];
+    };
+    return { win: w, hole, at };
+  });
+}
+
+/** The frame and glass of a roof window on `plane` (the slope's underside), the slope `dt` thick. */
+export function roofWindowMesh(f: WinFrame, plane: Plane, dt: number, mats: Materials): Mesh {
+  const { win: w } = f, m = new Mesh();
+  const frame = mats.get('frame'), glass = mats.get('glass');
+  const uL = w.at - w.width / 2, uR = w.at + w.width / 2, s0 = w.up, s1 = w.up + w.height, fr = 0.06;
+  const quad = (a: number, b: number, c: number, d: number): V3[] => [f.at(a, c, plane), f.at(b, c, plane), f.at(b, d, plane), f.at(a, d, plane)];
+  // the sash stands 3 cm proud of the slope's top; its four bars
+  const lift = (pts: V3[], dz: number): V3[] => pts.map(([x, y, z]) => [x, y, z + dz] as V3);
+  const bar = (a: number, b: number, c: number, d: number) => slab3(m, lift(quad(a, b, c, d), dt), 0.035, frame);
+  bar(uL, uL + fr, s0, s1);
+  bar(uR - fr, uR, s0, s1);
+  bar(uL + fr, uR - fr, s0, s0 + fr);
+  bar(uL + fr, uR - fr, s1 - fr, s1);
+  // the glass in the middle of the slope's thickness
+  slab3(m, lift(quad(uL + fr, uR - fr, s0 + fr, s1 - fr), dt * 0.4), 0.02, glass);
+  return m;
+}

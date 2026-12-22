@@ -1,0 +1,150 @@
+// Detached buildings as commands (#122): building.add, building.set and building.delete. A detached
+// building (a garage, a shed) is one or more ordinary floors with `building: <name>` (src/core/outbuild.ts):
+// building.add writes such a floor with its outer walls round a rectangle (and a room inside), and from
+// then on the floor takes every floor command (wall.add, opening.add, roof.add with floor: <its id> ...)
+// and the editor's tools, as any floor does. building.set renames it or moves a floor in or out of it;
+// building.delete removes its floors and the roofs on them.
+import type { HouseDocument } from '../document.ts';
+import { normalize, slug } from '../normalize.ts';
+import type { P2 } from '../spec.ts';
+import { OpError, addRoom, addWalls, floorIndex } from '../edit-ops.ts';
+
+export type BuildingCommand = { op: string; [k: string]: unknown };
+export type BuildingTarget = { kind: 'building'; name: string };
+type Len = (v: unknown, field: string, signed?: boolean) => number;
+
+const fail = (message: string, field?: string): never => { throw new OpError(message, field); };
+const r3 = (v: number) => Math.round(v * 1000) / 1000 + 0;
+const isObj = (v: unknown): v is Record<string, any> => !!v && typeof v === 'object' && !Array.isArray(v);
+
+export const BUILDING_COMMANDS = [
+  { op: 'building.add', fields: ['building', 'id', 'name', 'rect', 'z', 'height', 'thickness', 'facade', 'room', 'floor_material'],
+    summary: 'add a detached building (a garage, a shed): a floor of its own with building: <name>, outer walls round rect (their outside faces, [x0, y0, x1, y1]), z (default the garden\'s level), height (2.4), thickness (0.2), facade, and a room inside (room: false for none; floor_material). Its floor id is `id` (default the name\'s slug); give it doors and windows with opening.add and a roof with roof.add floor: <id>. Alias names the floor',
+    example: '{"op":"building.add","building":"Garage","rect":[-11.4,-9.2,-5.6,-3.0],"height":2.6,"facade":"panel_white","as":"garage"}' },
+  { op: 'building.set', fields: ['building', 'name', 'floor'],
+    summary: 'rename a detached building (name), or with floor: put that floor into the building (building: null takes it out, back into the house)',
+    example: '{"op":"building.set","building":"Garage","name":"Carport"}' },
+  { op: 'building.delete', fields: ['building', 'drop_refs'],
+    summary: 'delete a detached building: its floors and the roofs on them (drop_refs to lose its HA entities)',
+    example: '{"op":"building.delete","building":"Garage"}' },
+];
+
+const floorsOf = (raw: any): any[] => (Array.isArray(raw?.floors) ? raw.floors : []);
+
+function name(v: unknown, field = 'building'): string {
+  if (typeof v !== 'string' || !v.trim()) fail(`${field} is the detached building's name (Garage)`, field);
+  return (v as string).trim();
+}
+
+function members(raw: any, b: string): number[] {
+  const out = floorsOf(raw).flatMap((f, i) => (isObj(f) && f.building === b ? [i] : []));
+  if (!out.length) {
+    const names = [...new Set(floorsOf(raw).map((f) => f?.building).filter(Boolean))];
+    fail(`there is no detached building '${b}'${names.length ? `; the buildings are ${names.join(', ')}` : ''}`, 'building');
+  }
+  return out;
+}
+
+function check(doc: HouseDocument, field?: string): void {
+  try { normalize(doc.raw()); } catch (e) { fail((e as Error).message, field); }
+}
+
+export function addBuilding(doc: HouseDocument, c: BuildingCommand, len: Len) {
+  const raw = doc.raw();
+  const b = name(c.building);
+  if (floorsOf(raw).some((f) => f?.building === b)) fail(`there is already a building '${b}': add a floor to it with floor.add and building.set`, 'building');
+  if (!floorsOf(raw).length) fail('draw the house first: a detached building stands beside it', 'building');
+  const id = c.id === undefined ? (slug(b).replace(/[^\w-]/g, '_') || 'building') : String(c.id);
+  if (!/^[A-Za-z][\w-]{0,40}$/.test(id)) fail('id is a short floor id: a letter, then letters, digits, _ or -', 'id');
+  if (floorsOf(raw).some((f) => String(f?.id) === id)) fail(`floor '${id}' already exists: give the building another id`, 'id');
+  if (!Array.isArray(c.rect) || c.rect.length !== 4) fail('rect is [x0, y0, x1, y1]: the outside of its walls', 'rect');
+  const q = (c.rect as unknown[]).map((v) => r3(len(v, 'rect', true)));
+  if (!(q[2] - q[0] > 1 && q[3] - q[1] > 1)) fail('rect needs x0 < x1 and y0 < y1, at least 1 m each way', 'rect');
+  const t = c.thickness === undefined ? 0.2 : r3(len(c.thickness, 'thickness'));
+  if (!(t >= 0.05 && t <= 0.6)) fail('thickness is 0.05 to 0.6 m', 'thickness');
+  const z = c.z === undefined ? r3(Number(raw.site?.grade ?? 0)) : r3(len(c.z, 'z', true));
+  const height = c.height === undefined ? 2.4 : r3(len(c.height, 'height'));
+  if (!(height >= 1.5)) fail('height is the walls\' height above its floor, at least 1.5 m', 'height');
+  const entry: Record<string, unknown> = { id };
+  entry.name = c.name === undefined ? b : name(c.name, 'name');
+  entry.building = b;
+  entry.z = z;
+  entry.height = height;
+  if (c.facade !== undefined) {
+    if (c.facade !== false && (typeof c.facade !== 'string' || !c.facade)) fail('facade is a material id, "#rrggbb" or false', 'facade');
+    entry.facade = c.facade;
+  }
+  const fi = floorsOf(raw).length;
+  doc.insert(['floors'], fi, { ...entry, walls: [{ x: 0 }] });
+  doc.remove(['floors', fi, 'walls']);
+  // the walls' centre lines, half a wall in from the outside
+  const h = t / 2, [x0, y0, x1, y1] = [q[0] + h, q[1] + h, q[2] - h, q[3] - h];
+  const pts: P2[] = [[x0, y0], [x1, y0], [x1, y1], [x0, y1]].map(([x, y]) => [r3(x), r3(y)] as P2);
+  addWalls(doc, fi, pts, { closed: true, outer: true, thickness: t });
+  if (c.room !== false) {
+    const material = c.floor_material === undefined ? 'concrete' : c.floor_material === null ? null : String(c.floor_material);
+    addRoom(doc, fi, { rects: [[r3(x0 + h), r3(y0 + h), r3(x1 - h), r3(y1 - h)]] }, { name: b, material });
+  }
+  check(doc);
+  return { change: { id, building: b, z, height, rect: q, walls: 4, src: `floors[${fi}]` }, fi };
+}
+
+export function setBuilding(doc: HouseDocument, c: BuildingCommand) {
+  const raw = doc.raw();
+  if (c.floor !== undefined) {
+    if (c.name !== undefined) fail('give name (a rename) or floor (move a floor in or out), not both', 'name');
+    const fi = floorIndex(raw, String(c.floor));
+    if (c.building === null) {
+      if (raw.floors[fi].building === undefined) fail(`floor ${c.floor} is not in a detached building`, 'floor');
+      doc.remove(['floors', fi, 'building']);
+      check(doc, 'floor');
+      return { change: { id: String(c.floor), building: null } };
+    }
+    const b = name(c.building);
+    doc.set(['floors', fi, 'building'], b);
+    check(doc, 'floor');
+    return { change: { id: String(c.floor), building: b } };
+  }
+  const b = name(c.building);
+  const list = members(raw, b);
+  const to = name(c.name, 'name');
+  if (to !== b && floorsOf(raw).some((f) => f?.building === to)) fail(`there is already a building '${to}'`, 'name');
+  for (const fi of list) {
+    doc.set(['floors', fi, 'building'], to);
+    if (raw.floors[fi].name === b) doc.set(['floors', fi, 'name'], to);
+  }
+  check(doc);
+  return { change: { building: to, from: b, floors: list.map((fi) => String(raw.floors[fi].id)) } };
+}
+
+/** Does a value hold an HA binding (an `entity` or `sensor`)? */
+function refs(v: unknown): boolean {
+  if (Array.isArray(v)) return v.some(refs);
+  if (!isObj(v)) return false;
+  return Object.entries(v).some(([k, x]) => ((k === 'entity' || k === 'sensor') && typeof x === 'string' && x !== '') || refs(x));
+}
+
+export function deleteBuilding(doc: HouseDocument, c: BuildingCommand) {
+  const raw = doc.raw();
+  const b = name(c.building);
+  const list = members(raw, b);
+  const ids = list.map((fi) => String(raw.floors[fi].id));
+  if (c.drop_refs !== true && list.some((fi) => refs(raw.floors[fi]))) fail(`building ${b} has Home Assistant entities: give drop_refs: true to lose them`, 'drop_refs');
+  if (list.length === floorsOf(raw).length) fail('the house needs at least one floor of its own', 'building');
+  // the roofs on its floors go with it (from the back, so the indexes stay right)
+  const roofs: any[] = Array.isArray(raw.site?.roofs) ? raw.site.roofs : [];
+  const gone = roofs.flatMap((r, i) => (isObj(r) && ids.includes(String(r.floor)) ? [i] : []));
+  for (const i of [...gone].reverse()) doc.remove(['site', 'roofs', i]);
+  for (const fi of [...list].reverse()) doc.remove(['floors', fi]);
+  check(doc);
+  return { change: { building: b, floors: ids, roofs: gone.length } };
+}
+
+export function buildingCommand(doc: HouseDocument, c: BuildingCommand, len: Len): { change: Record<string, unknown>; target?: BuildingTarget; fi?: number } {
+  switch (c.op) {
+    case 'building.add': { const r = addBuilding(doc, c, len); return { change: r.change, target: { kind: 'building', name: name(c.building) }, fi: r.fi }; }
+    case 'building.set': return setBuilding(doc, c);
+    case 'building.delete': return deleteBuilding(doc, c);
+  }
+  return fail(`unknown op ${c.op}`, 'op');
+}

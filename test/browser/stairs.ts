@@ -110,8 +110,9 @@ try {
 } finally { await browser.close(); server.stop(true); await rm(houses, { recursive: true }); }
 
 // edit with stair.add on a scratch copy of the rebuilt house: the stair hall's two stacked U stairs.
-const source = process.env.STAIRS_HOUSE ?? join(process.env.HOME ?? '', 'Projects/home/tools/floorplan/studio/rebuild/house.yaml');
-if (await Bun.file(source).exists()) {
+// Opt-in only (STAIRS_HOUSE=<house.yaml with no stairs yet>): tests never read the owner's private files by default.
+const source = process.env.STAIRS_HOUSE ?? '';
+if (source && await Bun.file(source).exists()) {
   const dir = await mkdtemp(join(tmpdir(), 'stairs-house-'));
   const copy = join(dir, 'house.yaml');
   await Bun.write(copy, await Bun.file(source).text());

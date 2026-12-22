@@ -27,6 +27,7 @@
     "test:tasks": "bun test/browser/tasks.ts",
     "test:cutaway": "bun test/browser/cutaway.ts",
     "test:materials": "bun test/browser/materials.ts",
+    "test:house-materials": "bun test/browser/house-materials.ts",
     "test:tools": "bun test/browser/tools.ts",
     "test:ha": "bun test/browser/ha.ts",
     "test:site": "bun test/browser/site.ts",

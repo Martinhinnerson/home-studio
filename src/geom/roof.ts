@@ -18,6 +18,7 @@ import type { Dormer, Floor, House, Rect, Roof, Side } from '../core/spec.ts';
 import { outerBox, topFloor } from './site.ts';
 import { bar, lift, minusRect, notUnder, slab, slab3, zAt, type Face, type Plane } from './roof-faces.ts';
 import { DORMER_WALL, dormerFrame, type DormerFrame } from './dormer.ts';
+import { roofWindowFrames, roofWindowMesh, type WinFrame } from './roofwin.ts';
 
 const T = 0.12;                                       // the roof's thickness
 const r3 = (v: number): number => { const x = Number(v.toFixed(3)); return x === 0 ? 0 : x; };
@@ -189,7 +190,7 @@ function eaveRuns(c: Ctx, axis: 'x' | 'y', edge: number, w0: number, w1: number,
 }
 
 function gable(c: Ctx, nodes: SceneNode[]): Record<string, unknown> {
-  if (c.roof.joins || c.roof.dormers?.length) return planar(c, nodes);
+  if (c.roof.joins || c.roof.dormers?.length || c.roof.windows?.length) return planar(c, nodes);
   const { x0, y0, x1, y1, over, eave, slope, pitch } = c;
   const axis = c.roof.ridge ?? (x1 - x0 >= y1 - y0 ? 'x' : 'y');
   const [sA0, sA1, sW0, sW1] = sidesOf(axis);
@@ -271,12 +272,14 @@ function hip(c: Ctx, nodes: SceneNode[]): Record<string, unknown> {
   }
   const b = new Mesh();
   const frames = hipDormers(c, axis);
-  if (frames.length) {
+  const wins = roofWindowFrames(c.roof, [c.x0, c.y0, c.x1, c.y1], axis);
+  if (frames.length || wins.length) {
     // dormers: the four slopes as slabs (T above the underside), a hole cut in each dormer's slope
     const { faces: fs } = facesOf(c);
     for (const f of fs) {
       let pieces: V2[][] = [f.poly];
       for (const [d, fr] of frames) if (d.side === hipSide(f.plane)) pieces = pieces.flatMap((q) => minusRect(q, fr.hole));
+      for (const wf of wins) if (wf.win.side === hipSide(f.plane)) pieces = pieces.flatMap((q) => minusRect(q, wf.hole));
       for (const q of pieces) slab(b, q, f.plane, T, c.m);
     }
   } else {
@@ -310,6 +313,7 @@ function hip(c: Ctx, nodes: SceneNode[]): Record<string, unknown> {
   }
   nodes.push(node(c, c.names.roof, b, 'roof'));
   frames.forEach(([d, f], k) => dormer(c, nodes, d, f, k));
+  roofWindows(c, nodes, wins, facesOf(c).faces.map((f) => ({ ...f, side: hipSide(f.plane) })), T);
   chimney(c, nodes, ridge + 0.7);
   const mid = axis === 'x' ? cy : cx;
   return { axis, ridge: r3(mid), half: r3(half), eave: r3(c.floor.z + lo), slope: r3(c.slope), type: 'hip' };
@@ -368,7 +372,7 @@ function shedGeom(c: Ctx, ext: [number | null, number | null] = [null, null]): S
  *  fascia on both, and the walls under the slope (the two sides and the high side) closed in the
  *  façade's material. */
 function shed(c: Ctx, nodes: SceneNode[]): Record<string, unknown> {
-  if (c.roof.joins || c.roof.dormers?.length) return planar(c, nodes);
+  if (c.roof.joins || c.roof.dormers?.length || c.roof.windows?.length) return planar(c, nodes);
   const { over, pitch } = c;
   const G = shedGeom(c);
   const { axis, up, a0, a1, w0, w1, ul, uh, lo, hi } = G;
@@ -569,10 +573,13 @@ function planar(c: Ctx, nodes: SceneNode[]): Record<string, unknown> {
     if (!faces.some((fc) => fc.side === d.side)) throw new Error(`${d.src}: the roof has no slope facing ${d.side}`);
     return [d, f] as [Dormer, DormerFrame];
   });
+  const wins = roofWindowFrames(c.roof, rect, axis);
+  for (const wf of wins) if (!faces.some((fc) => fc.side === wf.win.side)) throw new Error(`${wf.win.src}: the roof has no slope facing ${wf.win.side}`);
   const b = new Mesh();
   for (const f of faces) {
     let pieces = cut ? notUnder(f.poly, f.plane, dt, cut.under, cut.foot) : [f.poly];
     for (const [d, fr] of frames) if (d.side === f.side) pieces = pieces.flatMap((p) => minusRect(p, fr.hole));
+    for (const wf of wins) if (wf.win.side === f.side) pieces = pieces.flatMap((p) => minusRect(p, wf.hole));
     for (const p of pieces) slab(b, p, f.plane, dt, c.m);
   }
   // the eaves' gutters stop at the walls of the roof it runs into
@@ -609,7 +616,19 @@ function planar(c: Ctx, nodes: SceneNode[]): Record<string, unknown> {
     rain = { axis, ridge: r3(mid), half: r3(half + over), eave: r3(c.floor.z + eave - over * slope), slope: r3(slope) };
   }
   frames.forEach(([d, f], k) => dormer(c, nodes, d, f, k));
+  roofWindows(c, nodes, wins, faces, dt);
   return rain;
+}
+
+// ------------------------------------------------------------------ roof windows
+
+/** The frame and glass of each roof window, one object per window, on the face it sits in (#123). */
+function roofWindows(c: Ctx, nodes: SceneNode[], wins: WinFrame[], faces: { plane: Plane; side: Side }[], dt: number): void {
+  wins.forEach((wf, k) => {
+    const face = faces.find((f) => f.side === wf.win.side);
+    if (!face) return;
+    nodes.push(node(c, `${c.names.roof} window ${k + 1}`, roofWindowMesh(wf, face.plane, dt, c.mats), 'window', wf.win.src));
+  });
 }
 
 // ------------------------------------------------------------------ dormers

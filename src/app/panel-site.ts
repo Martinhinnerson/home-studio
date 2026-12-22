@@ -3,6 +3,7 @@
 // panel passes its own row and field builders (SiteUi) so these look like the rest of the inspector.
 
 import { FEATURE_TYPES } from '../core/site-features.ts';
+import { applyCommands, type EditCommand } from './commands.ts';
 import type { Path } from './document.ts';
 import type { Editor, Selection } from './editor.ts';
 import { fmt } from './inspector.ts';
@@ -57,6 +58,14 @@ export function featureSections(ui: SiteUi, s: Selection, v: any): boolean {
     HEIGHT_TYPES.includes(type) && ui.row(type === 'deck' || type === 'terrace' ? 'Height above ground' : 'Height', ui.num([...p, 'height'], v.height, 'm', fmt(Number(home?.height ?? def.height ?? 0)))),
     ui.row('Raised by', ui.num([...p, 'z'], v.z, 'm', '0')));
   ui.add('Look', ui.row('Material', ...ui.mat([...p, 'material'], v.material, def.material)));
+  // The type's own look, each choice one command (feature.set, the same op `home-studio edit` runs).
+  const choose = (key: string, value: unknown) => void ui.ed.edit((d) => { applyCommands(d, [{ op: 'feature.set', feature: `site.features[${p[2]}]`, [key]: value } as EditCommand]); });
+  const pick = (label: string, key: string, options: [string, string][], dflt: string) =>
+    ui.row(label, ui.seg(options, v[key] === undefined || v[key] === null || v[key] === false ? dflt : String(v[key]), (k) => choose(key, k === dflt ? null : k)));
+  const kinds = [
+    type === 'fence' && pick('Style', 'style', [['picket', 'Picket'], ['board', 'Board'], ['panel', 'Panel'], ['mesh', 'Mesh'], ['glass', 'Glass']], 'picket'),
+  ].filter(Boolean) as HTMLElement[];
+  if (kinds.length) ui.add('Type', ...kinds);
   if (STEPPED.includes(type)) {
     const side = typeof v.steps === 'string' ? v.steps : v.steps && typeof v.steps === 'object' ? String(v.steps.side ?? '') : '';
     ui.add('Steps', ui.row('Steps down on', ui.seg(SIDE_NAMES, side, (k) => {

@@ -6,6 +6,7 @@ import { Mesh, faceNormal, type V2, type V3 } from './mesh.ts';
 import type { Material, Materials } from './materials.ts';
 import type { Item } from '../core/spec.ts';
 import { PyRandom } from './furniture-rng.ts';
+import { kitchen, closet } from './furniture-built-in.ts';
 
 /** A Mesh with the Python builder's call shapes (bevels are accepted and left out: they don't
  *  change an object's size). */
@@ -218,25 +219,6 @@ const sideboard: Shape = (b, it) => {
   const [w, d, h] = sz(it, 1.6, 0.45, 0.75);
   b.box(-w / 2, -d / 2, w / 2, d / 2, 0.1, h!, mat(b, it, 'white'));
   for (const sx of [-1, 1]) b.box(sx * (w / 2 - 0.06) - 0.02, -0.02, sx * (w / 2 - 0.06) + 0.02, 0.02, 0, 0.1, b.M.get('black'));
-};
-
-const kitchen: Shape = (b, it) => {
-  const [w, d] = sz(it, 2.4, 0.62);
-  const m = mat(b, it, 'cabinet'), top = get(b, it, 'worktop', 'worktop');
-  b.box(-w / 2, -d / 2, w / 2, d / 2 - 0.02, 0.1, 0.87, m);
-  b.box(-w / 2, -d / 2 + 0.05, w / 2, d / 2 - 0.08, 0, 0.1, b.M.get('black'));
-  b.box(-w / 2, -d / 2, w / 2, d / 2, 0.87, 0.91, top);
-  const n = Math.max(1, Math.round(w / 0.6));
-  for (let k = 1; k < n; k++) {
-    const x = -w / 2 + k * w / n;
-    b.box(x - 0.002, d / 2 - 0.02, x + 0.002, d / 2 - 0.016, 0.12, 0.85, b.M.get('grey'));
-  }
-  if (it.sink ?? true) b.box(-0.25, -0.15, 0.25, 0.2, 0.905, 0.912, b.M.get('steel'));
-  if ((it.hob ?? true) && w > 1.4) {
-    const hx = w / 2 - 0.45;
-    b.box(hx - 0.3, -0.25, hx + 0.3, 0.25, 0.91, 0.915, b.M.get('black'));
-  }
-  if (it.upper ?? true) b.box(-w / 2, -d / 2, w / 2, -d / 2 + 0.35, 1.45, 2.2, m);
 };
 
 const island: Shape = (b, it) => {
@@ -663,7 +645,7 @@ const lamppost: Shape = (b, it) => {
 };
 
 export const TYPES: Record<string, Shape> = {
-  box, cylinder, parts, sofa, armchair, bed, table, round_table, chair, desk, wardrobe, bookcase, sideboard, kitchen, island,
+  box, cylinder, parts, sofa, armchair, bed, table, round_table, chair, desk, wardrobe, closet, bookcase, sideboard, kitchen, island,
   fridge, washer, toilet, washbasin, bathtub, shower, tv, speaker, radiator, plant, rug, piano, car, tree, bush, hedge, paving,
   fence, water, flowerbed, planter, parasol, trampoline, mailbox, shed, stones, lamppost, pergola,
 };

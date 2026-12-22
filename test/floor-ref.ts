@@ -7,7 +7,7 @@
 
 import type { House, Floor, Wall, Opening } from '../src/core/spec.ts';
 import type { SceneNode } from '../src/geom/scene.ts';
-import type { V3 } from '../src/geom/mesh.ts';
+import { Mesh, type V3 } from '../src/geom/mesh.ts';
 
 export interface RefObject {
   name: string;                 // without Blender's ".001"
@@ -164,4 +164,23 @@ if (import.meta.main) {
     }, null, 1));
     console.log(h, refs.length, 'objects');
   }
+}
+
+/** A stair cut at the floor's view height is two objects ("Stairs 1" and "Stairs 1 upper"): the one
+ *  Blender made again (stair_cut is ours). dropWells: without the balustrades round stairwell openings. */
+export function foldStairCut(nodes: SceneNode[], dropWells = false): SceneNode[] {
+  const out: SceneNode[] = [];
+  for (const n of nodes) {
+    if (dropWells && n.extras?.well) continue;
+    const base = n.extras?.upper && n.extras.role === 'stairs' ? out.find((o) => o.name + ' upper' === n.name) : undefined;
+    if (base) {
+      const m = new Mesh();
+      if (base.mesh) m.add(base.mesh);
+      if (n.mesh) m.add(n.mesh, [n.loc![0] - base.loc![0], n.loc![1] - base.loc![1], n.loc![2] - base.loc![2]]);
+      base.mesh = m;
+      continue;
+    }
+    if (n.extras && 'stair_cut' in n.extras) { const { stair_cut: _, ...extras } = n.extras; out.push({ ...n, extras }); } else out.push(n);
+  }
+  return out;
 }

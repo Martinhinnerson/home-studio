@@ -7,7 +7,8 @@ import type { SceneNode } from '../src/geom/scene.ts';
 import { validate } from '../src/core/validate.ts';
 
 describe('stair railings', async () => {
-  const b = await buildModel('stair-railings.yaml');
+  // the floor's view height above the stairs: the rails in one piece, their posts in the order built (cut stairs: stairs-cut.test.ts)
+  const b = await buildModel('stair-railings.yaml', (r) => { for (const f of r.floors) f.cut = 9; });
   const rail = (k: number) => b.nodes.find((n) => n.name === `Stairs ${k} railing`);
 
   test('the file is valid', () => expect(validate(loadModel('stair-railings.yaml'))).toEqual([]));
@@ -105,6 +106,7 @@ describe('stair railings', async () => {
     let n = 0;
     for (const shape of ['l', 'u']) for (const up of ['n', 's', 'e', 'w']) for (const turn of ['left', 'right']) for (const width of [0.8, 1.0, 1.2]) for (const landing of [0.9, 1.3]) {
       const m = await buildModel('stair-railings.yaml', (r) => {
+        r.floors[0].cut = 9;
         r.floors[0].stairs = [{ rect: [2, 2, 5.4, 5.4], up, shape, turn, width, ...(shape === 'u' ? { landing } : {}), steps: 16, railing: 'both' }];
       });
       const ls = sidesOf(m.get('Stairs 1 railing'));

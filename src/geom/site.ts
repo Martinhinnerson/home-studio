@@ -9,6 +9,8 @@ import type { Floor, House, Rect, Roof } from '../core/spec.ts';
 import { DORMER_WALL, dormerFrame } from './dormer.ts';
 import { buildFeatures, groundCuts } from './site-features.ts';
 import { areaMinus, type P } from './site-shape.ts';
+import { mainFloors } from '../core/outbuild.ts';
+import { rampCuts } from './outbuild.ts';
 
 export type CeilingFn = (x: number, y: number) => number;
 export interface Ceiling { ceil: CeilingFn; kinks: [number[], number[]]; knee: number | null }
@@ -22,7 +24,8 @@ export function outerBox(floor: Floor): Rect | null {
 }
 
 export function topFloor(house: House): Floor {
-  return house.floors.reduce((a, f) => (f.z > a.z ? f : a), house.floors[0]);
+  const fs = mainFloors(house.floors);               // the house's, not a detached building's (#122)
+  return fs.reduce((a, f) => (f.z > a.z ? f : a), fs[0]);
 }
 
 /** The roofs that sit on a floor (a roof's `floor`, default the top floor), largest first. */
@@ -170,7 +173,7 @@ export function buildGround(house: House, base: FloorBuild, below: Floor[], mats
   }
   const mesh = new Mesh();
   const m = mats.get(site.ground || 'ground');
-  const ponds = groundCuts(house);
+  const ponds = [...groundCuts(house), ...rampCuts(house)];
   if (ponds.length) groundWithCuts(mesh, site.plot, holes, ponds, g, m);
   else for (const q of without(site.plot, holes)) mesh.box(q[0], q[1], q[2], q[3], g - 0.2, g, m);
   return { name: 'Ground', mesh, loc: [0, 0, base.z], extras: { role: 'ground' } };
@@ -180,11 +183,14 @@ export function buildGround(house: House, base: FloorBuild, below: Floor[], mats
  *  edges and the bottom as plain faces. */
 function groundWithCuts(mesh: Mesh, plot: Rect, holes: Rect[], cuts: P[][], g: number, m: import('./materials.ts').Material): void {
   const rect = (q: Rect): P[] => [[q[0], q[1]], [q[2], q[1]], [q[2], q[3]], [q[0], q[3]]];
-  for (const q of areaMinus([rect(plot)], [...holes.map(rect), ...cuts])) mesh.face(q.map(([x, y]) => [x, y, g] as [number, number, number]), m);
   const [x0, y0, x1, y1] = plot, z0 = g - 0.2;
+  // the bottom has the same holes: a ramp or a pond goes deeper than the plate (#122)
+  for (const q of areaMinus([rect(plot)], [...holes.map(rect), ...cuts])) {
+    mesh.face(q.map(([x, y]) => [x, y, g] as [number, number, number]), m);
+    mesh.face(q.map(([x, y]) => [x, y, z0] as [number, number, number]).reverse(), m);
+  }
   mesh.face([[x0, y0, z0], [x1, y0, z0], [x1, y0, g], [x0, y0, g]], m);
   mesh.face([[x1, y0, z0], [x1, y1, z0], [x1, y1, g], [x1, y0, g]], m);
   mesh.face([[x1, y1, z0], [x0, y1, z0], [x0, y1, g], [x1, y1, g]], m);
   mesh.face([[x0, y1, z0], [x0, y0, z0], [x0, y0, g], [x0, y1, g]], m);
-  mesh.face([[x0, y0, z0], [x0, y1, z0], [x1, y1, z0], [x1, y0, z0]], m);
 }

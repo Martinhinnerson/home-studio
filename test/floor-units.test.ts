@@ -9,7 +9,7 @@ import { loadHouse } from '../src/core/index.ts';
 import { ceilingOf } from '../src/geom/site.ts';
 import type { House, Wall } from '../src/core/spec.ts';
 import type { SceneNode } from '../src/geom/scene.ts';
-import { fromPython, refOf, type RefObject } from './floor-ref.ts';
+import { foldStairCut, fromPython, refOf, type RefObject } from './floor-ref.ts';
 
 const FIX = `${import.meta.dir}/fixtures`;
 const EXAMPLES = `${import.meta.dir}/../../ha-house3d/examples`;
@@ -29,7 +29,7 @@ describe('from the house file (normalize, the roof\'s ceiling), against Blender'
         const opts = floorOptions(house, i);
         const c = ceilingOf(f, house);
         if (c) Object.assign(opts, { ceil: c.ceil, ceilKinks: c.kinks, knee: c.knee });
-        for (const node of buildFloor(f, house, mats, opts).objects) {
+        for (const node of foldStairCut(buildFloor(f, house, mats, opts).objects, true)) {
           count++;
           const o = refOf(node, f.id);
           const ds = theirs.filter((t) => t.name === o.name && t.floor === o.floor).map((t) => dist(o, t));

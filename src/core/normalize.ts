@@ -3,12 +3,14 @@
 // A port of ha-house3d's builder/house3d_builder/spec.py (normalize, _wall, _diagonal_wall, _finish,
 // uids, slug): the same uids, the same `src` strings, the same defaults. Runs in Bun and the browser.
 
+import { addWells } from '../geom/stairwell.ts';
 import type {
   Defaults, Door, FinishBand, Floor, House, Item, Opening, P2, Rect, Roof, Room, Side, Site, Stair, Wall,
 } from './spec.ts';
 import type { MaterialSpec } from '../geom/materials.ts';
 import { outlineOf, selfCrossing } from '../geom/opening-shapes.ts';
 import { features } from './site-features.ts';
+import { buildingOf, mainFloors, postsOf, ramps } from './outbuild.ts';
 
 export class HouseError extends Error {
   constructor(message: string) {
@@ -534,6 +536,21 @@ function stair(s: any, i: number, flId: string): Stair {
     if (out.under === undefined) throw new HouseError(`${where}: under_material is for a stair with something under it (under: solid or a depth)`);
     out.under_material = s.under_material;
   } else delete out.under_material;
+  // the opening it leaves in the floor above, and its balustrade (geom/stairwell.ts)
+  for (const k of ['well', 'well_rail'] as const) {
+    if (has(s, k) && s[k] !== null) {
+      if (typeof s[k] !== 'boolean') throw new HouseError(`${where}: ${k} must be true or false`);
+      out[k] = s[k];
+    } else delete out[k];
+  }
+  if (has(s, 'well_rail_height') && s.well_rail_height !== null) {
+    out.well_rail_height = num(s.well_rail_height, `${where} well_rail_height`);
+    if (!(out.well_rail_height > 0 && out.well_rail_height <= 3)) throw new HouseError(`${where}: well_rail_height must be a height in metres, up to 3`);
+  } else delete out.well_rail_height;
+  if (has(s, 'well_rail_material') && s.well_rail_material !== null) {
+    if (typeof s.well_rail_material !== 'string' || !s.well_rail_material) throw new HouseError(`${where}: well_rail_material must be a material id or "#rrggbb"`);
+    out.well_rail_material = s.well_rail_material;
+  } else delete out.well_rail_material;
   if (has(s, 'steps') && !(Number.isInteger(s.steps) && s.steps >= 2)) throw new HouseError(`${where}: steps must be a whole number, 2 or more`);
   const shape = get(s, 'shape', 'straight');
   if (!['straight', 'l', 'u'].includes(shape)) throw new HouseError(`${where}: shape must be straight, l or u`);
@@ -657,6 +674,43 @@ function roofExtras(out: Roof, r: Record<string, any>, src: string, verge: numbe
     const axis = out.ridge ?? null;
     out.dormers = r.dormers.map((d: unknown, k: number) => dormer(d, `${src}.dormers[${k}]`, out, axis));
   }
+  if (has(r, 'windows') && r.windows !== null) {
+    if (!Array.isArray(r.windows)) throw new HouseError(`${src}.windows: a list of roof windows ({side, at, up, width, height})`);
+    if (t === 'flat') throw new HouseError(`${src}.windows: a flat roof has no slope for a roof window`);
+    out.windows = r.windows.map((w: unknown, k: number) => roofWindow(w, `${src}.windows[${k}]`, out));
+  }
+}
+
+/** One roof window: {side, at, up, width, height}, a rectangle on the slope. */
+function roofWindow(w: unknown, where: string, roof: Roof): import('./spec.ts').RoofWindow {
+  if (!isObj(w)) throw new HouseError(`${where}: a roof window is {side, at, up, width, height}`);
+  if (!SIDES.includes(w.side)) throw new HouseError(`${where}: side must be n, s, e or w (the slope it sits on, by the way that slope faces)`);
+  if (roof.type === 'shed' && w.side !== roof.low) throw new HouseError(`${where}: a shed roof has one slope, facing ${roof.low}: side must be ${roof.low}`);
+  if (!has(w, 'at')) throw new HouseError(`${where}: needs at (its middle along the ridge)`);
+  const out: import('./spec.ts').RoofWindow = {
+    side: w.side, at: num(w.at, `${where} at`), up: num(get(w, 'up', 1), `${where} up`),
+    width: num(get(w, 'width', 0.78), `${where} width`), height: num(get(w, 'height', 1.18), `${where} height`), src: where,
+  };
+  if (out.width < 0.3 || out.height < 0.3) throw new HouseError(`${where}: width and height must be at least 0.3 m`);
+  if (out.up < 0) throw new HouseError(`${where}: up (metres up the slope from the wall line) must be 0 or more`);
+  return out;
+}
+
+/** One balcony: {rect, against, railing, thickness, material, name}. */
+function balcony(b: unknown, i: number, flId: string): import('./spec.ts').Balcony {
+  const where = `floor ${flId}, balconies ${i + 1}`;
+  if (!isObj(b)) throw new HouseError(`${where}: a balcony is {rect, against ...}`);
+  const r = rect(b.rect, `${where} rect`);
+  if (!SIDES.includes(b.against)) throw new HouseError(`${where}: against is the side of the rect that lies on the house's wall: n, s, e or w`);
+  const railing = get(b, 'railing', true);
+  if (typeof railing !== 'boolean') throw new HouseError(`${where}: railing is true or false`);
+  const out: import('./spec.ts').Balcony = {
+    rect: r, against: b.against, railing,
+    thickness: num(get(b, 'thickness', 0.18), `${where} thickness`), material: String(get(b, 'material', 'concrete')),
+    name: b.name === undefined || b.name === null ? null : String(b.name), src: `${flId}.balconies[${i}]`,
+  };
+  if (!(out.thickness > 0.02)) throw new HouseError(`${where}: thickness must be over 2 cm`);
+  return out;
 }
 
 /** One dormer: {type: gable|shed, side, at, width, setback, eave, pitch, overhang, material, walls, window}. */
@@ -728,11 +782,13 @@ export function normalize(raw: unknown, opts: NormalizeOptions = {}): House {
     for (const x of ['wall', 'outer_wall', 'sill', 'head', 'door_height', 'cut', 'height'] as const) if (has(fl, x)) (fd as any)[x] = fl[x];
     const built = (Array.isArray(fl.walls) ? fl.walls : []).map((w: unknown, i: number) => wall(w, i, id, fd));
     const z = num(get(fl, 'z', 0), `floor ${id} z`);
-    let facade = has(fl, 'facade') ? fl.facade : z >= 0 ? get(house, 'facade', 'brick') : false;
+    const building = buildingOf(fl, id);           // a detached building's floor (#122): it has a façade down to the garden
+    let facade = has(fl, 'facade') ? fl.facade : z >= (building ? Number(site0.grade ?? 0) - 1e-6 : 0) ? get(house, 'facade', 'brick') : false;
     if (facade === null || facade === undefined) facade = false;
     return {
       id,
       name: truthy(fl.name) ? String(fl.name) : capitalize(id),
+      ...(building ? { building } : {}),
       z,
       height: num(fd.height, `floor ${id} height`),
       cut: num(fd.cut, `floor ${id} cut`),
@@ -746,6 +802,7 @@ export function normalize(raw: unknown, opts: NormalizeOptions = {}): House {
       doors: built.flatMap((b: [Wall, Door[]]) => b[1]),
       rooms: (Array.isArray(fl.rooms) ? fl.rooms : []).map((r: unknown, i: number) => room(r, i, id)),
       stairs: (Array.isArray(fl.stairs) ? fl.stairs : []).map((s: unknown, i: number) => stair(s, i, id)),
+      ...(Array.isArray(fl.balconies) && fl.balconies.length ? { balconies: fl.balconies.map((b: unknown, i: number) => balcony(b, i, id)) } : {}),
       furniture: items(fl.furniture, id, 'furniture', ids, `${id}.furniture`),
       devices: items(fl.devices, id, 'devices', ids, `${id}.devices`),
       lamps: items(fl.lamps, id, 'lamps', ids, `${id}.lamps`),
@@ -756,10 +813,11 @@ export function normalize(raw: unknown, opts: NormalizeOptions = {}): House {
   });
   const floorIds = outFloors.map((f) => f.id);
   if (new Set(floorIds).size !== floorIds.length) throw new HouseError('floor ids must be different');
+  addWells(outFloors);                               // the openings stairs leave in the floors they climb to (#132)
 
   // the house's footprint: the outer walls of the lowest floor at or above ground
-  const above = outFloors.filter((f) => f.z >= -1e-6);
-  const pool = above.length ? above : outFloors;
+  const above = mainFloors(outFloors).filter((f) => f.z >= -1e-6);
+  const pool = above.length ? above : mainFloors(outFloors);
   const base = pool.reduce((m, f) => (f.z < m.z ? f : m), pool[0]);
   let outer = base.walls.filter((w) => w.outer).map((w) => w.rect);
   if (!outer.length) outer = base.walls.map((w) => w.rect);
@@ -790,6 +848,14 @@ export function normalize(raw: unknown, opts: NormalizeOptions = {}): House {
     if (to === r) throw new HouseError(`${r.src}.joins: a roof cannot run into itself`);
     if (to.joins === r.name) throw new HouseError(`${r.src}.joins: '${r.name}' and '${to.name}' run into each other: only the lower one joins the higher`);
   }
+  // a canopy's posts (#122): under its free corners by default, standing on the garden
+  const rawRoofs: any[] = truthy(site0.roofs) ? site0.roofs : truthy(site0.roof) ? [site0.roof] : [];
+  roofs.forEach((r, i) => {
+    if (!isObj(rawRoofs[i]) || !has(rawRoofs[i], 'posts')) return;
+    const fz = outFloors.find((f) => f.id === r.floor)?.z ?? null;
+    const p = postsOf(rawRoofs[i].posts, r, r.src, num(get(site0, 'grade', 0), 'site.grade'), fz, (m) => { throw new HouseError(m); });
+    if (p) r.posts = p;
+  });
   if (has(site0, 'card')) warn('site.card is not read any more (home-studio works the site values out itself); it is ignored');
 
   const site: Site = {
@@ -804,6 +870,8 @@ export function normalize(raw: unknown, opts: NormalizeOptions = {}): House {
   delete (site as any).roof;
   delete (site as any).card;
   delete (site as any).features;
+  delete (site as any).ramps;
+  if (has(site0, 'ramps') && site0.ramps !== null) site.ramps = ramps(site0.ramps, (m) => { throw new HouseError(m); });
   if (has(site0, 'features') && site0.features !== null) {
     site.features = features(site0.features, (i) => ids.get(uidKey('site', 'features', i))!, floorIds, (m) => { throw new HouseError(m); });
   }

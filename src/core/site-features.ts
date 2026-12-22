@@ -139,8 +139,8 @@ function feature(e: unknown, src: string, uid: string, floorIds: string[], fail0
   out.radius = num('radius', def.radius ? def.radius(out.width ?? 0) : 0, 0);
 
   if (type === 'fence') {
-    out.style = oneOf('style', ['picket', 'board', 'panel'] as const, 'picket');
-    if (out.style === 'panel' && e.material === undefined) out.material = 'timber';
+    out.style = oneOf('style', ['picket', 'board', 'panel', 'mesh', 'glass'] as const, 'picket');
+    if (e.material === undefined) { if (out.style === 'panel') out.material = 'timber'; else if (out.style === 'mesh') out.material = 'steel'; else if (out.style === 'glass') out.material = 'glass'; }
   }
   if (type === 'fence' || type === 'rail') out.spacing = num('spacing', type === 'rail' ? 1.5 : out.style === 'panel' ? 1.8 : 2.0, 0.3);
   if (type === 'paving') {
