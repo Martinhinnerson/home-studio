@@ -7,7 +7,14 @@ import type { HaArea, HaEntity, HaSnapshot } from './match.ts';
 
 /** The only messages this client ever sends. */
 export const READ_ONLY = new Set(['auth', 'get_states', 'config/area_registry/list', 'config/device_registry/list',
-  'config/entity_registry/list', 'subscribe_events', 'ping']);
+  'config/entity_registry/list', 'subscribe_events', 'ping',
+  // the full snapshot (task #278, src/ha/snapshot-source.ts): stock commands, no App or custom integration
+  'get_config', 'get_services', 'config/floor_registry/list', 'config/label_registry/list',
+  'history/history_during_period', 'recorder/statistics_during_period', 'recorder/list_statistic_ids']);
+
+/** The only events this client ever subscribes to: state changes and registry updates. */
+export const READ_EVENTS = new Set(['state_changed', 'area_registry_updated', 'device_registry_updated', 'entity_registry_updated',
+  'floor_registry_updated', 'label_registry_updated']);
 
 /** The registered control actions: the only services the explicit control path ever sends. Per entity domain,
  *  the service names and the data each may carry (besides entity_id). Everything else is refused. */
@@ -17,7 +24,8 @@ export const CONTROL_SERVICES: Record<string, Record<string, readonly string[]>>
 export const CONTROL_TIMEOUT_MS = 5000;
 
 export class HaError extends Error {
-  constructor(message: string, readonly code: 'auth' | 'connect' | 'timeout' | 'protocol') { super(message); }
+  /** `haCode`: Home Assistant's own error code when it refused a request, e.g. 'unauthorized' or 'unknown_command'. */
+  constructor(message: string, readonly code: 'auth' | 'connect' | 'timeout' | 'protocol', readonly haCode?: string) { super(message); }
 }
 
 export function websocketUrl(url: string): string {
@@ -68,6 +76,7 @@ export class HaConnection {
   private next = 1;
   private pending = new Map<number, { ok: (v: any) => void; fail: (e: Error) => void }>();
   private subscription = 0;
+  private handlers = new Map<number, (event: any) => void>();
   haVersion = '';
 
   constructor(private url: string, private token: string) {}
@@ -75,7 +84,7 @@ export class HaConnection {
   get open(): boolean { return this.ws?.readyState === WebSocket.OPEN; }
 
   private send(msg: Record<string, any>): void {
-    if (!READ_ONLY.has(msg.type) || (msg.type === 'subscribe_events' && msg.event_type !== 'state_changed')) {
+    if (!READ_ONLY.has(msg.type) || (msg.type === 'subscribe_events' && !READ_EVENTS.has(msg.event_type))) {
       throw new HaError(`refused to send '${msg.type}': this connection is read-only`, 'protocol');
     }
     this.ws!.send(JSON.stringify(msg));
@@ -143,13 +152,14 @@ export class HaConnection {
           const p = this.pending.get(m.id);
           if (!p) return;
           this.pending.delete(m.id);
-          if (m.success) p.ok(m.result); else p.fail(new HaError(`Home Assistant: ${m.error?.message ?? 'request failed'}`, 'protocol'));
+          if (m.success) p.ok(m.result); else p.fail(new HaError(`Home Assistant: ${m.error?.message ?? 'request failed'}`, 'protocol', m.error?.code ? String(m.error.code) : undefined));
           return;
         }
         if (m.type === 'event' && m.id === this.subscription && m.event?.event_type === 'state_changed') {
           const d = m.event.data ?? {};
           o.onState?.(String(d.entity_id), d.new_state ?? null);
         }
+        if (m.type === 'event') this.handlers.get(m.id)?.(m.event ?? {});
       };
     });
   }
@@ -163,6 +173,22 @@ export class HaConnection {
       try { await this.call('subscribe_events', { event_type: 'state_changed' }); } catch (e) { this.subscription = 0; throw e; }
     }
     return states ?? [];
+  }
+
+  /** One read-only request (READ_ONLY) with a time limit. Rejects with HaError; a refusal by HA carries `haCode`. */
+  async request(type: string, extra: Record<string, any> = {}, timeoutMs = 10000): Promise<any> {
+    if (!this.open) throw new HaError('not connected to Home Assistant', 'connect');
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const timeout = new Promise<never>((_, fail) => { timer = setTimeout(() => fail(new HaError(`Home Assistant did not answer '${type}' in time`, 'timeout')), timeoutMs); });
+    try { return await Promise.race([this.call(type, extra), timeout]); } finally { clearTimeout(timer); }
+  }
+
+  /** Subscribes to one event type of READ_EVENTS; `handler` gets each event ({event_type, data, ...}). */
+  async subscribeEvents(eventType: string, handler: (event: any) => void, timeoutMs = 10000): Promise<void> {
+    if (!this.open) throw new HaError('not connected to Home Assistant', 'connect');
+    const id = this.next;
+    this.handlers.set(id, handler);
+    try { await this.request('subscribe_events', { event_type: eventType }, timeoutMs); } catch (e) { this.handlers.delete(id); throw e; }
   }
 
   /** A heartbeat: HA answers with a pong (any answer counts as activity). Never throws. */
@@ -189,5 +215,5 @@ export class HaConnection {
     } finally { clearTimeout(timer); }
   }
 
-  close(): void { try { this.ws?.close(); } catch { /* closed */ } this.ws = null; this.subscription = 0; }
+  close(): void { try { this.ws?.close(); } catch { /* closed */ } this.ws = null; this.subscription = 0; this.handlers.clear(); }
 }

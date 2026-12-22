@@ -1,0 +1,21 @@
+# Synthetic house for the home-graph tests (no real entities).
+house: Graph fixture
+site: {ground: false}
+floors:
+  - id: ground
+    z: 0
+    walls:
+      - {from: [0, 0], to: [8, 0], openings: [{type: window, offset: 1, width: 1.2, entity: binary_sensor.living_window}, {type: window, offset: 5.5, width: 1.2}]}
+      - {from: [8, 0], to: [8, 5], openings: [{type: window, offset: 1, width: 1.2}]}
+      - {from: [8, 5], to: [0, 5], openings: [{type: door, offset: 2, width: 0.9, door: {name: Front door, entity: binary_sensor.front_door}}]}
+      - {from: [0, 5], to: [0, 0], openings: [{type: window, offset: 1.5, width: 1.0, entity: binary_sensor.ghost_window}]}
+      - {from: [5, 0], to: [5, 5]}
+    rooms:
+      - {key: living, name: Living room, area: living_room, rects: [[0, 0, 5, 5]]}
+      - {key: kitchen, name: Kitchen, rects: [[5, 0, 8, 5]]}
+    lamps:
+      - {entity: light.living_ceiling, kind: ceiling, at: [2.5, 2.5], name: Ceiling}
+      - {entity: light.kitchen_spots, kind: spots, at: [6.5, 2.5], name: Spots}
+      - {entity: light.unknown_lamp, kind: ceiling, at: [1, 1], name: Mystery}
+    furniture:
+      - {type: tv, id: tv, entity: media_player.tv, kind: screen, at: [1, 4]}

@@ -4,6 +4,7 @@ import { readFile } from 'node:fs/promises';
 import { createHash } from 'node:crypto';
 import { dirname } from 'node:path';
 import { loadHouse, HouseError } from '../core/index.ts';
+import { graphQuery, GRAPH_SUBS } from './graph-query.ts';
 import type { Floor, House, Item, P2, Site, Terrain } from '../core/spec.ts';
 import { CATALOGUE } from '../app/catalogue.ts';
 import { roomGeometry, type RoomGeometry } from '../geom/room-geometry.ts';
@@ -25,6 +26,10 @@ export const queryHelp = `home-studio query <house.yaml> <command> [args] [--jso
                                   --fail: exit 1 when any of those is found (stacked, touching and info do not count)
   ground <x,y> [x,y ...]          the solved ground at points: z (world), above_grade (z - site.grade), outside, control
                                   Outside the plot: z is the ground at the nearest plot edge. Flat plot: z = grade.
+  graph summary|room <floor/key>|windows|entity <id>|thing <id>|duplicates|problems [--snapshot ha.json]... [--links links.json] [--now ISO]
+                                  the house joined to Home Assistant: rooms, things, entities, devices, integrations, areas; edges are
+                                  model, ha, confirmed or inferred, with source, freshness and ambiguity. Reads snapshot files (fixtures
+                                  or K1 exports), never a live HA. --snapshot repeats for several instances.
 Metres and degrees. --floor site is the garden. A key or id that matches on several floors, and an item on
 the boundary of two rooms, return every match. A trailing ~ or "approx" lists what was only nominal
 (size-nominal, depth-assumed, height-nominal, model-bounds, ...).
@@ -37,8 +42,8 @@ class QueryError extends Error {
   constructor(message: string, readonly status = 2) { super(message); }
 }
 
-const flags = ['floor', 'radius', 'limit', 'json', 'fail'];
-const COMMANDS = ['contents', 'near', 'clearance', 'violations', 'ground'];
+const flags = ['floor', 'radius', 'limit', 'json', 'fail', 'snapshot', 'links', 'now'];
+const COMMANDS = ['contents', 'near', 'clearance', 'violations', 'ground', 'graph'];
 /** A ground point lies on a spot height within this distance (m). */
 const SPOT_TOLERANCE = 0.05;
 const r3 = (v: number) => Math.round(v * 1e3) / 1e3;
@@ -46,20 +51,28 @@ const f2 = (v: number) => String(+v.toFixed(2));
 const pt = (p: number[]) => f2(p[0]) + ',' + f2(p[1]);
 
 function parse(args: string[]) {
-  const pos: string[] = [], opts: Record<string, string> = Object.create(null);
+  const pos: string[] = [], opts: Record<string, string> = Object.create(null), snapshots: string[] = [];
   for (let i = 0; i < args.length; i++) {
     const arg = args[i];
     if (!arg.startsWith('--')) { pos.push(arg); continue; }
     const key = arg.slice(2);
-    if (!flags.includes(key) || key in opts) throw new QueryError('unknown or duplicate flag ' + arg);
+    if (!flags.includes(key) || (key in opts && key !== 'snapshot')) throw new QueryError('unknown or duplicate flag ' + arg);
     if (key === 'json' || key === 'fail') { opts[key] = '1'; continue; }
     const value = args[++i];
     if (value === undefined || value.startsWith('--')) throw new QueryError('missing value for ' + arg);
+    if (key === 'snapshot') { snapshots.push(value); continue; }
     opts[key] = value;
   }
   const [file, command, target, ...extra] = pos;
   if (!file) throw new QueryError('expected a house file. See query --help');
   if (!command || !COMMANDS.includes(command)) throw new QueryError('expected one of: ' + COMMANDS.join(', '));
+  if (command === 'graph') {
+    if (!target || !GRAPH_SUBS.includes(target)) throw new QueryError('graph needs one of: ' + GRAPH_SUBS.join(', '));
+    if (extra.length > 1) throw new QueryError('too many arguments');
+    return { file, command, target, points: [] as P2[], floor: undefined, radius: undefined, limit: 0, json: 'json' in opts, fail: false,
+      graph: { sub: target, arg: extra[0], snapshots, links: opts.links, now: opts.now } };
+  }
+  if (snapshots.length || opts.links || opts.now) throw new QueryError('--snapshot, --links and --now are for graph only');
   if (command === 'ground') {
     const points = pos.slice(2);
     if (!points.length) throw new QueryError('ground needs one or more x,y points, e.g. ground 3,4 10,-2');
@@ -364,6 +377,10 @@ export async function query(args: string[]) {
   const bytes = await readFile(p.file).catch(e => { throw new QueryError(`cannot read ${p.file}: ${e.message}`, 1); });
   const revision = createHash('sha256').update(bytes).digest('base64url');
   const loaded = loadHouse(bytes.toString('utf8'), { dir: dirname(p.file), lenient: true });
+  if (p.command === 'graph') {
+    const g = await graphQuery(loaded.house, loaded.document.raw(), revision, (p as any).graph);
+    return { json: p.json, fail: false, problems: 0, command: p.command, envelope: { version: 1, revision, units: 'm', result: g.result }, text: g.text };
+  }
   if (p.command === 'ground') {
     const result = ground(loaded.house.site, p.points);
     return { json: p.json, fail: false, problems: 0, command: p.command, envelope: { version: 1, revision, units: 'm', result }, text: text(p.command, result) };
@@ -390,7 +407,7 @@ export async function runQuery(args: string[]) {
     console.log(r.json ? JSON.stringify(r.envelope) : r.text);
     if (r.fail && r.problems > 0) process.exitCode = 1;
   } catch (e) {
-    const status = e instanceof QueryError ? e.status : e instanceof HouseError ? 2 : 1;
+    const status = e instanceof QueryError ? e.status : e instanceof HouseError ? 2 : typeof (e as any)?.status === 'number' ? (e as any).status : 1;
     const code = status === 4 ? 'not_found' : status === 2 ? 'invalid_input' : 'read_failed';
     const message = String(e instanceof Error ? e.message : e).slice(0, 400);
     if (wantJson) console.log(JSON.stringify({ version: 1, error: { code, message } })); else console.error(message);

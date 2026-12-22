@@ -8,6 +8,10 @@
 //   POST /api/ha/control/enable {house, confirm: "<instance url>"}   starts a session, answers {grant, ...}
 //   POST /api/ha/control/disable {grant}                             ends it
 //   POST /api/ha/control/perform {grant, action: {kind, entity_id, brightness?}, id}   {outcome: done|denied|timeout}
+//   GET  /api/ha/snapshot[?refresh=1] the versioned full snapshot with its capability report (src/ha/snapshot.ts, task #278)
+//   GET  /api/ha/capabilities         what this instance and token can read, and why not
+//   GET  /api/ha/history?entities=a.b,c.d&start=&end=          on-demand state history (bounded)
+//   GET  /api/ha/statistics?ids=a.b&start=&end=&period=hour    on-demand long-term statistics (bounded)
 //   POST /api/ha/settings {url, token?} saves ~/.config/home-studio/ha.json (0600; no token keeps the saved one)
 // Same-origin requests from localhost only. Read only towards Home Assistant (see src/ha/client.ts), except the
 // registered light commands of the control session (src/ha/control.ts, docs/ha-connection.md).
@@ -17,6 +21,11 @@ import { HaConnection, HaError } from '../ha/client.ts';
 import type { HaSnapshot } from '../ha/match.ts';
 import { actionKinds, controllableEntities, createControl, specsFor } from '../ha/control.ts';
 import { createLiveHub, parseScope, type LiveEvent, type LiveOptions } from '../ha/live.ts';
+import { isEntityId } from '../ha/match.ts';
+import {
+  MAX_HISTORY_DAYS, MAX_HISTORY_ENTITIES, MAX_STATISTICS_DAYS, SnapshotError, createSnapshotSource, parseRange, readHistory, readStatistics,
+  type SnapshotSourceOptions,
+} from '../ha/snapshot-source.ts';
 
 const LOCAL = /^(localhost|127\.0\.0\.1|\[::1\])(:\d+)?$/;
 const MAX_BODY = 16 * 1024;
@@ -59,6 +68,8 @@ export interface HaApiOptions extends HaConfigOptions {
   houseRaw?: (house: string) => unknown | null;
   /** Control session: idle expiry and the wait for HA's answer (tests shorten them). */
   control?: { idleMs?: number; timeoutMs?: number; now?: () => number };
+  /** The full snapshot source's timings (tests shorten them). */
+  snapshot?: Partial<Omit<SnapshotSourceOptions, 'config'>>;
 }
 const MAX_LIVE_PAGES = 8;
 
@@ -68,6 +79,41 @@ export function createHaApi(opts: HaApiOptions = {}) {
   let inflight: Promise<HaSnapshot> | null = null;
 
   const hub = createLiveHub({ config: () => loadConfig(opts), timeoutMs: opts.timeoutMs, ...opts.live });
+  const source = createSnapshotSource({ config: () => loadConfig(opts), timeoutMs: opts.timeoutMs, ...opts.snapshot });
+
+  /** GET /api/ha/snapshot, /capabilities, /history, /statistics: reads only, never a service call. */
+  async function snapshotRoute(rest: string, url: URL): Promise<Response> {
+    const q = url.searchParams;
+    try {
+      if (rest === 'snapshot') return json(await source.get(q.get('refresh') === '1'));
+      if (rest === 'capabilities') {
+        const s = await source.get(q.get('refresh') === '1');
+        return json({ instance: s.instance, revision: s.revision, connection: s.connection, stale: s.stale, capabilities: s.capabilities });
+      }
+      const ids = (q.get(rest === 'history' ? 'entities' : 'ids') ?? '').split(',').map((x) => x.trim()).filter(Boolean);
+      if (!ids.length) return fail(400, `name the ${rest === 'history' ? 'entities: ?entities=a.b,c.d' : 'statistic ids: ?ids=sensor.a'}`, 'invalid');
+      if (ids.length > MAX_HISTORY_ENTITIES) return fail(400, `at most ${MAX_HISTORY_ENTITIES} at a time`, 'invalid');
+      const bad = ids.find((x) => !isEntityId(x as unknown));
+      if (bad) return fail(400, `'${bad.slice(0, 60)}' is not an entity id`, 'invalid');
+      let range;
+      try { range = parseRange(q, rest === 'history' ? MAX_HISTORY_DAYS : MAX_STATISTICS_DAYS); } catch (e) { return fail(400, (e as Error).message, 'invalid'); }
+      const period = q.get('period') ?? 'hour';
+      if (rest === 'statistics' && !['5minute', 'hour', 'day', 'week', 'month'].includes(period)) return fail(400, 'period must be 5minute, hour, day, week or month', 'invalid');
+      await source.get();
+      const cap = source.capabilities()[rest as 'history' | 'statistics'];
+      if (cap.status !== 'available') return fail(501, `${rest} is not available: ${cap.reason}`, cap.status);
+      const c = await source.socket();
+      const data = rest === 'history' ? await readHistory(c, ids, range.start, range.end, opts.timeoutMs)
+        : await readStatistics(c, ids, range.start, range.end, period, opts.timeoutMs);
+      return json({ ...range, ...(rest === 'statistics' ? { period } : {}), [rest]: data });
+    } catch (e) {
+      if (e instanceof SnapshotError) {
+        if (e.code === 'not-configured') return fail(503, `${NOT_CONFIGURED}. The editor works offline without it.`, 'not-configured');
+        return fail(e.code === 'auth' ? 401 : 502, safe(e.message, loadConfig(opts)?.token), e.code);
+      }
+      throw e;
+    }
+  }
 
   /** The live stream: one SSE response per page, scoped to the entities it names. */
   function live(req: Request, url: URL, server?: { timeout(r: Request, s: number): void }): Response {
@@ -192,6 +238,7 @@ export function createHaApi(opts: HaApiOptions = {}) {
       if (rest === 'status' && req.method === 'GET') return json(status());
       if (rest === 'control' || rest.startsWith('control/')) return await controlRoute(req, url, rest.slice('control'.length).replace(/^\//, ''));
       if (rest === 'live' && req.method === 'GET') return live(req, url, server);
+      if (['snapshot', 'capabilities', 'history', 'statistics'].includes(rest) && req.method === 'GET') return await snapshotRoute(rest, url);
       if (rest === 'entities' && req.method === 'GET') return json(await read(url.searchParams.get('refresh') === '1'));
       if (rest === 'refresh' && req.method === 'POST') return json(await read(true));
       if (rest === 'test' && req.method === 'POST') {
@@ -211,10 +258,11 @@ export function createHaApi(opts: HaApiOptions = {}) {
         saveConfig({ url: b.url, token: b.token }, opts);
         drop();
         hub.reset();
+        source.reset();
         lastError = null;
         return json(status());
       }
-      return ['status', 'entities', 'refresh', 'test', 'settings', 'live'].includes(rest) ? fail(405, 'method not allowed') : fail(404, 'not found');
+      return ['status', 'entities', 'refresh', 'test', 'settings', 'live', 'snapshot', 'capabilities', 'history', 'statistics'].includes(rest) ? fail(405, 'method not allowed') : fail(404, 'not found');
     } catch (e) {
       let token: string | undefined;
       try { token = loadConfig(opts)?.token; } catch { /* invalid config: no token to hide */ }
@@ -222,5 +270,5 @@ export function createHaApi(opts: HaApiOptions = {}) {
     }
   }
 
-  return { handle, status, close: () => { hub.close(); drop(); }, hub };
+  return { handle, status, close: () => { hub.close(); source.close(); drop(); }, hub, source };
 }

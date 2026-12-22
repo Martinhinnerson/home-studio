@@ -1,0 +1,3 @@
+{"instance": "cabin", "fetchedAt": "2026-12-22T11:00:00Z", "connected": true,
+ "areas": [{"area_id": "kitchen", "name": "Kitchen"}],
+ "entities": [{"entity_id": "light.kitchen_spots", "name": "Kitchen spots", "area_id": "kitchen", "platform": "hue", "state": "on"}]}

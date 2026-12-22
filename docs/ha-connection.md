@@ -41,6 +41,14 @@ The dev server connects to `<url>/api/websocket`, authenticates, and sends only 
 | `config/entity_registry/list` | an entity's area and device; hidden and disabled entities are left out |
 | `subscribe_events` (`state_changed` only) | keeps the states current while the editor runs |
 
+The full snapshot (`GET /api/ha/snapshot`, task #278) also reads, with stock commands only (no App, no custom integration):
+`get_config`, `get_services`, `config/floor_registry/list`, `config/label_registry/list`, a one-minute
+`history/history_during_period` probe, `recorder/list_statistic_ids`, and subscribes to `state_changed` plus
+the `area`, `device`, `entity`, `floor` and `label` `_registry_updated` events. History and statistics are read on
+demand (`history/history_during_period`, `recorder/statistics_during_period`). Each part that HA refuses or does
+not offer is reported in the snapshot's capability report with the reason (`denied`: the token's user may not
+read it; `unsupported`: this HA does not offer it; `unavailable`: it failed this time).
+
 ## The dev server's API
 
 Development only (a production server answers 404), to same-origin requests from localhost only, like the
@@ -55,6 +63,10 @@ task list's API.
 | `POST /api/ha/settings` `{url, token}` | saves; no token keeps the saved one |
 
 | `GET /api/ha/live?house=<id>&entities=a.b,c.d,weather.*` | a Server-Sent Events stream of live states, see below |
+| `GET /api/ha/snapshot[?refresh=1]` | the versioned snapshot `HaSnapshotV1` (src/ha/snapshot.ts): instance, revision, connection, capabilities, floors, areas, labels, devices, entities, states, services, automations, cameras and the registered actions. Kept current by state and registry events; when the link drops the last data is served with `stale: true` and the server reconnects. `refresh=1` re-reads everything and retries a refused token |
+| `GET /api/ha/capabilities` | `{instance, revision, connection, stale, capabilities}` |
+| `GET /api/ha/history?entities=a.b,c.d&start=&end=` | `{start, end, history: {entity_id: [{state, at}]}}`; at most 24 entities and 7 days |
+| `GET /api/ha/statistics?ids=sensor.a&start=&end=&period=hour` | `{start, end, period, statistics: {id: [{start, mean, min, max, sum, state}]}}`; at most 31 days |
 
 Errors are `{error, code}`: `not-configured` (503), `auth` (401, the token was refused), `connect` or `timeout`
 (502), `invalid` (400), `busy` (429, more than 8 open streams).

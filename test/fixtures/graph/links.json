@@ -1,0 +1,2 @@
+[{"from": "ground.walls[1].openings[0]", "entity": "binary_sensor.kitchen_window", "instance": "main", "by": "tester"},
+ {"from": "ground:lamp:spots", "entity": "light.kitchen_spots", "instance": "cabin", "by": "tester"}]
