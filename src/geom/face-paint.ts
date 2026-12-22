@@ -31,9 +31,12 @@ function bandOf(p: Paint, length: number): Record<string, unknown> {
 }
 
 /** The face's value after painting `span` with `material`. */
-export function paintFace(value: FaceValue, span: PaintSpan, material: string): FaceValue {
+export function paintFace(value: FaceValue, span: PaintSpan, material: string, preserveHeightBands = false): FaceValue {
   const length = span.length;
-  if (span.whole || (span.a <= EPS && span.b >= length - EPS)) return material;
+  if (span.whole || (span.a <= EPS && span.b >= length - EPS)) {
+    const bands = preserveHeightBands && Array.isArray(value) ? value.filter((e) => isObj(e) && e.z !== undefined) : [];
+    return bands.length ? [material, ...bands] : material;
+  }
   const list = value == null ? [] : Array.isArray(value) ? value : [value];
   let base: string | null = null;
   const paint: Paint[] = [], others: Record<string, unknown>[] = [];

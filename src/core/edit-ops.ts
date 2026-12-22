@@ -300,7 +300,7 @@ export function setWall(doc: HouseDocument, t: WallT, fields: Record<string, unk
 }
 
 /** Paint a wall face (#47): with `at` (metres along the wall from its `from`), only the segment of
- *  the face holding it, bounded by wall junctions and opening edges, as a full-height finish band; without
+ *  the face holding it, bounded by wall junctions and full-height openings, as a full-height finish band; without
  *  it the whole face. The finish stays a property of the wall (geom/face-paint.ts). */
 export function paintWall(doc: HouseDocument, t: WallT, side: string, material: string, at: number | null) {
   if (!['n', 's', 'e', 'w', 'left', 'right'].includes(side)) throw new OpError(`side '${side}': use n, s, e, w, left or right`, 'side');
@@ -310,14 +310,17 @@ export function paintWall(doc: HouseDocument, t: WallT, side: string, material: 
   let w = raw.floors[t.fi].walls[t.wi];
   const h = house(doc);
   const src = wallSrc(raw, t);
-  const walls = h.floors[t.fi].walls;
+  const floor = h.floors[t.fi];
+  const { walls } = floor;
   const index = walls.findIndex((x) => x.src === src);
   if (index < 0) throw new OpError(`there is no wall ${src}`, 'wall');
-  const len = analyzeWalls(walls).segments[index].length;
-  const seg = at === null ? { a: 0, b: len, length: len, whole: true } : faceSegmentAt(walls, index, side as FaceSide, at);
+  const graph = analyzeWalls(walls);
+  const len = graph.segments[index].length;
+  const seg = at === null ? { a: 0, b: len, length: len, whole: true } : faceSegmentAt(walls, index, side as FaceSide, at, floor, graph);
+  if (!seg) throw new OpError("There is no wall face at this offset", "at");
   if (Array.isArray(w)) { const [a, b] = line(w); doc.set(path, { from: a, to: b }); w = { from: a, to: b }; }
   const finish: Record<string, unknown> = { ...(isObj(w.finish) ? w.finish : {}) };
-  const next = paintFace(finish[side] as FaceValue, seg, material);
+  const next = paintFace(finish[side] as FaceValue, seg, material, at !== null);
   if (next === undefined) delete finish[side]; else finish[side] = next;
   if (Object.keys(finish).length) doc.set([...path, 'finish'], finish); else if (w.finish !== undefined) doc.remove([...path, 'finish']);
   try { house(doc); } catch (e) { throw new OpError((e as Error).message, 'side'); }

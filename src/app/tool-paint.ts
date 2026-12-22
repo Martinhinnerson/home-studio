@@ -1,5 +1,5 @@
 // The Paint tool: a colour or material onto a wall face, a room's floor or an item. A wall face is
-// painted per segment (#47): the face as seen from one room, up to wall junctions and opening edges, as a
+// painted per segment (#47): the face as seen from one room, up to wall junctions and full-height openings, as a
 // full-height band of the wall's finish (never a part of its own), through the command layer
 // (`wall.paint`, one undo step). Alt-click, or "Whole wall line", paints the whole face as before.
 // Shift-click picks a material up.
@@ -48,7 +48,7 @@ function materialAt(v: unknown, t: number): string | null {
 
 export class PaintTool extends Tool {
   readonly name = 'paint';
-  readonly hint = "Click a wall face to paint the section bounded by wall junctions and opening edges (Alt-click: the whole wall line), a room's floor to set its floor, an item to set its material. Shift-click picks a material up.";
+  readonly hint = "Click a wall face to paint the section bounded by wall junctions and full-height openings (Alt-click: the whole wall line), a room's floor to set its floor, an item to set its material. Shift-click picks a material up.";
   material = '#c8d6e5';
   /** Paint whole wall faces (the wall line through every room), as Alt-click does. */
   wholeLine = false;
@@ -77,7 +77,7 @@ export class PaintTool extends Tool {
 
   options(el: HTMLElement): void {
     el.innerHTML = `<h3>Paint</h3>
-      <p>Choose a colour, then click a wall face, floor or item. A wall face is painted up to wall junctions and opening edges; Alt-click paints the whole wall line. Shift-click samples.</p>
+      <p>Choose a colour, then click a wall face, floor or item. A wall face is painted up to wall junctions and full-height openings; Alt-click paints the whole wall line. Shift-click samples.</p>
       <button type="button" id="paint-sample" aria-pressed="false">Sample material</button>
       <label class="check"><input type="checkbox" id="paint-whole"> Whole wall line</label>
       <div class="palettes"><fieldset class="paint-recent"><legend>Recent</legend><div></div></fieldset></div>
@@ -178,22 +178,24 @@ export class PaintTool extends Tool {
   }
 
   /** The built walls of the hit wall's floor, their graph and the wall's index in them. */
-  private built(src: string): { walls: Wall[]; g: WallGraph; index: number; height: number } | null {
+  private built(src: string): { walls: Wall[]; g: WallGraph; index: number; floor: House["floors"][number] } | null {
     const house = this.ed.house;
     if (!house) return null;
     const fi = house.floors.findIndex((f) => f.walls.some((w) => w.src === src));
     if (fi < 0) return null;
     if (!this.graph || this.graph.house !== house || this.graph.fi !== fi) this.graph = { house, fi, g: analyzeWalls(house.floors[fi].walls) };
-    const walls = house.floors[fi].walls;
-    return { walls, g: this.graph.g, index: walls.findIndex((w) => w.src === src), height: house.floors[fi].height ?? 2.5 };
+    const floor = house.floors[fi];
+    const { walls } = floor;
+    return { walls, floor, g: this.graph.g, index: walls.findIndex((w) => w.src === src) };
   }
 
   /** The part of the face a click there paints: its segment, or the whole face (Alt or "Whole wall line"). */
   segment(h: FaceHit, whole: boolean): FaceSegment | null {
     const b = this.built(h.wall.src);
     if (!b || b.index < 0) return null;
-    const s = faceSegmentAt(b.walls, b.index, h.side, h.t, b.g);
-    return whole ? { ...s, a: 0, b: s.length, whole: true, atStart: true, atEnd: true, by: [null, null] } : s;
+    const length = b.g.segments[b.index].length;
+    if (whole) return { wall: b.index, side: h.side, a: 0, b: length, length, whole: true, atStart: true, atEnd: true, by: [null, null] };
+    return faceSegmentAt(b.walls, b.index, h.side, h.t, b.floor, b.g) ?? null;
   }
 
   hover(ev: PointerEvent): void {
@@ -206,7 +208,7 @@ export class PaintTool extends Tool {
     const a = seg.atStart ? -s.ext[0] : seg.a, e = seg.atEnd ? s.length + s.ext[1] : seg.b;
     const at = (u: number, off: number): [number, number] => [s.a[0] + s.dir[0] * u + N[0] * off, s.a[1] + s.dir[1] * u + N[1] * off];
     const poly = [at(a, t / 2), at(e, t / 2), at(e, t / 2 + 0.03), at(a, t / 2 + 0.03)];
-    this.ov.set('paint-face', prismEdges(poly, this.fz + 0.01, this.fz + b.height - 0.01, DRAW));
+    this.ov.set('paint-face', prismEdges(poly, this.fz + 0.01, this.fz + b.floor.height - 0.01, DRAW));
     const mid = at((a + e) / 2, t / 2 + 0.05);
     this.ov.tag('paint-face', `${seg.whole ? 'whole face' : 'this part'} · ${(e - a).toFixed(2)} m`, [mid[0], mid[1], this.fz + 0.1], 'plain');
   }
@@ -219,6 +221,7 @@ export class PaintTool extends Tool {
     const raw = doc.get(doc.pathOf(h.wall.src)) as any;
     if (this.sampling || ev.shiftKey) return this.take(materialAt(raw?.finish?.[h.side], h.t) ?? raw?.material ?? 'wall');
     const whole = ev.altKey || this.wholeLine;
+    if (!whole && !this.segment(h, false)) return;
     const changes = this.commit([{ op: 'wall.paint', wall: h.wall.src, side: h.side, material: this.material, ...(whole ? {} : { at: h.t }) }]);
     if (!changes) return;
     this.rememberColour(this.material);

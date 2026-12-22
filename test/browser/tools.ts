@@ -44,8 +44,56 @@ function helpers(page: Page) {
   return { ready, frame, point, raw, undo, ov, hover, click, drag, shot, tool };
 }
 
+async function paintOpenings(browser: import('playwright-core').Browser): Promise<void> {
+  for (const width of [1280, 375]) {
+    const page = await browser.newPage({ viewport: { width, height: 800 } });
+    try {
+      await page.goto(server.url + '?example=workshop&view=plan');
+      const ready = () => page.waitForFunction(() => (window as any).studio.ed.ready);
+      await ready();
+      await page.evaluate(() => (window as any).studio.ed.edit((d: any) => {
+        d.set(['floors', 0, 'walls', 0, 'openings'], [
+          { type: 'door', offset: 1, width: 0.9 },
+          { type: 'window', offset: 2.2, width: 0.8 },
+          { type: 'open', offset: 3.8, width: 0.8 },
+        ]);
+        d.set(['floors', 0, 'walls', 0, 'finish'], { n: ['wall', { material: 'wall_tiles', z: [0, 0.6] }] });
+      }));
+      await ready();
+      await page.keyboard.press('p');
+      const point = (x: number) => page.evaluate((x) => {
+        const { vp } = (window as any).studio;
+        const r = vp.el.getBoundingClientRect(), [u, v] = vp.toScreen([x, 0, 0]);
+        return { x: u + r.left, y: v + r.top - 2 };
+      }, x);
+      const click = async (x: number) => {
+        const p = await point(x);
+        await page.mouse.click(p.x, p.y);
+        await ready();
+      };
+      const last = () => page.evaluate(() => (window as any).studio.tools.paint.lastPainted);
+      const history = () => page.evaluate(() => (window as any).studio.ed.history.undoStack.length);
+      const undo = await history();
+      await click(4.2);
+      assert.equal(await history(), undo, 'the passage contains no paintable wall face');
+      const hover = await point(1.45);
+      await page.mouse.move(hover.x, hover.y);
+      await page.waitForFunction(() => (window as any).studio.tools.paint.ov.tagText('paint-face')?.startsWith('this part'));
+      await click(1.45);
+      assert.deepEqual(await last(), { src: 'main.walls[0]', side: 'n', a: 0, b: 3.8, whole: false });
+      await page.evaluate(() => { (window as any).studio.tools.paint.material = '#d7bfa1'; });
+      await click(5.2);
+      assert.deepEqual(await last(), { src: 'main.walls[0]', side: 'n', a: 4.6, b: 6, whole: false });
+      assert.deepEqual(await page.evaluate(() => (window as any).studio.ed.raw.floors[0].walls[0].finish), {
+        n: ['wall', { material: '#c8d6e5', width: 3.8 }, { material: '#d7bfa1', offset: 4.6 }, { material: 'wall_tiles', z: [0, 0.6] }],
+      });
+    } finally { await page.close(); }
+  }
+  console.log('Paint across doors and windows and beside a passage passed at 1280px and 375px');
+}
+
 /** #47: painting the hall's side of the bungalow's north wall (next to the front door) paints only the
- *  part between the kitchen junction and the front door; the other jamb keeps its colour. One undo step; Alt paints the
+ *  part between the kitchen and bedroom junctions, including both jambs. One undo step; Alt paints the
  *  whole wall line. Before and after screenshots from the owner's camera. */
 async function paintSegments(browser: import('playwright-core').Browser): Promise<void> {
   const homes = serveEditor(() => houseFolders());
@@ -94,15 +142,15 @@ async function paintSegments(browser: import('playwright-core').Browser): Promis
     await page.mouse.move(p.x, p.y, { steps: 2 });
     await page.waitForTimeout(150);
     const tag = await page.evaluate(() => (window as any).studio.tools.paint.ov.tagText('paint-face'));
-    assert.equal(tag, 'this part · 0.90 m', 'the hover shows only the hall part');
+    assert.equal(tag, 'this part · 2.50 m', 'the hover shows only the hall part');
     await page.mouse.click(p.x, p.y);
     await ready();
     await page.waitForTimeout(300);
-    assert.deepEqual(await finish(), { s: [{ material: '#3366cc', offset: 5, width: 0.9 }] }, 'a band from the kitchen junction to the front door jamb');
+    assert.deepEqual(await finish(), { s: [{ material: '#3366cc', offset: 5, width: 2.5 }] }, 'a band between the kitchen and bedroom junctions');
     assert.equal(await page.evaluate(() => (window as any).studio.ed.history.undoStack.length), undo0 + 1, 'one undo step');
     const after = { hall: await colourAt(6.6), acrossDoor: await colourAt(4.8), kitchen: await colourAt(9.5), bedroom: await colourAt(1.2) };
     assert.equal(after.hall, '#3366cc', 'the hall part is painted');
-    assert.equal(after.acrossDoor, before.acrossDoor, 'the wall across the opening keeps its colour');
+    assert.equal(after.acrossDoor, '#3366cc', 'the wall across the opening shares the paint');
     assert.equal(after.kitchen, before.kitchen, 'the kitchen part keeps its colour');
     assert.equal(after.bedroom, before.bedroom, 'the bedroom part keeps its colour');
     await frame();
@@ -112,7 +160,7 @@ async function paintSegments(browser: import('playwright-core').Browser): Promis
     await page.evaluate(() => { (window as any).studio.tools.paint.material = '#aa3344'; });
     await page.mouse.click(p.x, p.y);
     await ready();
-    assert.deepEqual(await finish(), { s: [{ material: '#aa3344', offset: 5, width: 0.9 }] }, 'repainting replaces');
+    assert.deepEqual(await finish(), { s: [{ material: '#aa3344', offset: 5, width: 2.5 }] }, 'repainting replaces');
     // Alt: the whole wall line, as before
     await page.keyboard.down('Alt');
     await page.mouse.click(p.x, p.y);
@@ -387,6 +435,7 @@ try {
     throw e;
   } finally { await context.close(); }
   await paintSegments(browser);
+  await paintOpenings(browser);
   console.log('Paint segments passed. Screenshots:\n  ' + shots.filter((s) => s.includes('paint')).join('\n  '));
 } finally {
   await browser.close();

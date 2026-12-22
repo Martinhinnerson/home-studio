@@ -1,12 +1,16 @@
 import { describe, expect, test } from 'bun:test';
 import type { Wall } from '../src/core/spec.ts';
 import { normalize } from '../src/core/normalize.ts';
-import { faceCuts, faceSegmentAt, faceSegments, sideNormal } from '../src/geom/face-segment.ts';
+import { faceCuts as cuts, faceSegmentAt as segmentAt, faceSegments as segments, sideNormal } from '../src/geom/face-segment.ts';
 import { wallSegment } from '../src/geom/wall-graph.ts';
 import { paintFace } from '../src/geom/face-paint.ts';
 
 type Raw = Record<string, unknown>;
 const walls = (raw: Raw[]): Wall[] => normalize({ house: 'T', floors: [{ id: 'ground', walls: raw }] }).floors[0].walls;
+const floor = { height: 2.5, sill: 0.9, head: 2.1, door_height: 2.05 };
+const faceCuts = (...args: [Wall[], number, Parameters<typeof cuts>[2]]) => cuts(...args, floor);
+const faceSegments = (...args: [Wall[], number, Parameters<typeof segments>[2]]) => segments(...args, floor);
+const faceSegmentAt = (...args: [Wall[], number, Parameters<typeof segmentAt>[2], number]) => segmentAt(...args, floor);
 const w = (from: number[], to: number[], extra: Raw = {}): Raw => ({ from, to, ...extra });
 
 describe('face segments', () => {
@@ -52,17 +56,29 @@ describe('face segments', () => {
     expect(faceCuts(c, 1, 'e')).toEqual([2]);
   });
 
-  test('opening edges cut both faces of a reversed wall alongside its junctions', () => {
+  test('only full-height openings cut both faces of a reversed wall alongside its junctions', () => {
     const rev = walls([w([10, 0], [0, 0], { openings: [
       { type: 'door', offset: 2, width: 1 },
       { type: 'window', offset: 4, width: 1 },
       { type: 'open', offset: 6, width: 1 },
     ] }), w([2, 0], [2, -4])]);
-    expect(faceCuts(rev, 0, 's')).toEqual([2, 3, 4, 5, 6, 7, 8]);
-    expect(faceCuts(rev, 0, 'n')).toEqual([2, 3, 4, 5, 6, 7]);
-    expect(faceSegmentAt(rev, 0, 'n', 1)).toMatchObject({ a: 0, b: 2 });
-    expect(faceSegmentAt(rev, 0, 'n', 2.5)).toMatchObject({ a: 2, b: 3 });
-    expect(faceSegmentAt(rev, 0, 'n', 3.5)).toMatchObject({ a: 3, b: 4 });
+    expect(faceCuts(rev, 0, 's')).toEqual([6, 7, 8]);
+    expect(faceCuts(rev, 0, 'n')).toEqual([6, 7]);
+    expect(faceSegmentAt(rev, 0, 'n', 1)).toMatchObject({ a: 0, b: 6 });
+    expect(faceSegmentAt(rev, 0, 'n', 2.5)).toMatchObject({ a: 0, b: 6 });
+    expect(faceSegmentAt(rev, 0, 'n', 6.5)).toBeUndefined();
+    expect(faceSegmentAt(rev, 0, 'n', 7.5)).toMatchObject({ a: 7, b: 10 });
+  });
+
+  test('resolved heights distinguish full-height cuts from lintels and sills', () => {
+    const openings = walls([w([0, 0], [10, 0], { openings: [
+      { type: 'door', offset: 1, width: 1 },
+      { type: 'window', offset: 3, width: 1, sill: 0, head: 2.5 },
+      { type: 'window', offset: 5, width: 1, sill: 0.01, head: 2.5 },
+      { type: 'open', shape: 'round', offset: 7, width: 1, sill: 0, head: 2.5 },
+    ] })]);
+    expect(faceCuts(openings, 0, 'n')).toEqual([3, 4]);
+    expect(cuts(openings, 0, 'n', { ...floor, head: 2.5 })).toEqual([1, 2, 3, 4]);
   });
 
   test('opening edges on an angled wall are already local offsets', () => {
@@ -96,6 +112,8 @@ describe('painting a face segment', () => {
 
   test('the whole face sets the face as before', () => {
     expect(paintFace(undefined, seg(0, 10), 'red')).toBe('red');
+    const tiled = ['blue', { material: 'tiles', z: [0, 1] }];
+    expect(paintFace(tiled, seg(0, 10), 'red', true)).toEqual(['red', tiled[1]]);
     expect(paintFace(['blue', { material: 'tiles', z: [0, 1] }], seg(0, 10), 'red')).toBe('red');
   });
 

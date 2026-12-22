@@ -235,7 +235,7 @@ async function planPicking(browser: import('playwright-core').Browser, errors: s
     assert.deepEqual(await page.evaluate(() => (window as any).studio.ed.raw.floors[0].walls[1].finish), { w: '#c8d6e5' }, 'paint the inner face from the plan');
     await ready();
     await click(1.45, 0, 0, -2);
-    assert.deepEqual(await page.evaluate(() => (window as any).studio.ed.raw.floors[0].walls[0].finish), { n: [{ material: '#c8d6e5', offset: 1, width: 0.9 }] }, 'painting over an opening affects only the span above the door');
+    assert.deepEqual(await page.evaluate(() => (window as any).studio.ed.raw.floors[0].walls[0].finish), { n: '#c8d6e5' }, 'painting over a door affects the continuous wall face');
     await ready();
     await click(3, 2);
     assert.equal(await page.evaluate(() => (window as any).studio.ed.raw.floors[0].furniture[0].material), '#c8d6e5');

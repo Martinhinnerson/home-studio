@@ -60,7 +60,7 @@ Mockups: [docs/ui-mockups/editor.html](ui-mockups/editor.html). It is one static
 
 **Tasks drawer** (`#tasks-drawer`, dev only): a 340 px drawer that covers the panel. It has title, details, label chips, "attach screenshot", "attach context", Add task, a filter, the list, and the detail view.
 
-**Keys and gestures that appear nowhere in the interface:** Space-drag pans, middle-drag pans, right-drag pans; R and Shift+R turn an item; Shift+F fits the selection; Shift-click in Paint picks up a material and Alt-click paints a whole wall line (a plain click paints the section bounded by wall junctions and opening edges); Shift turns snapping off; Alt keeps an item off the walls; Enter, Backspace and Escape while drawing; Ctrl+Y; PageUp and PageDown. Choosing a furniture card starts a hidden "place" tool, and while it runs no tool button is lit.
+**Keys and gestures that appear nowhere in the interface:** Space-drag pans, middle-drag pans, right-drag pans; R and Shift+R turn an item; Shift+F fits the selection; Shift-click in Paint picks up a material and Alt-click paints a whole wall line (a plain click paints the section bounded by wall junctions and floor-to-ceiling openings); Shift turns snapping off; Alt keeps an item off the walls; Enter, Backspace and Escape while drawing; Ctrl+Y; PageUp and PageDown. Choosing a furniture card starts a hidden "place" tool, and while it runs no tool button is lit.
 
 ## 2. Problems
 
