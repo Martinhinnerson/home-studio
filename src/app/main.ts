@@ -1,3 +1,4 @@
+import { showChanges } from './changes.ts';
 import { isDeviceSelection } from './tool-devices.ts';
 // home-studio's editor in the browser: the toolbar, the viewport, the panel and the keys.
 
@@ -975,6 +976,15 @@ async function save(as = false, overwriteVersion?: string): Promise<void> {
 }
 $('#save').onclick = () => void save();
 $('#save-as').onclick = () => void save(true);
+$('#changes').onclick = () => {
+  cancelPointer();
+  showChanges(ed, s => {
+    if (s.path[0] === 'site') setSite(); else setFloor(Number(s.path[1]));
+    setTool('select');
+    ed.select(s);
+    fitSelection();
+  });
+};
 $('#undo').onclick = () => ed.undo();
 $('#redo').onclick = () => ed.redo();
 ($('#grid-step') as HTMLSelectElement).onchange = (e) => { ed.gridStep = parseFloat((e.target as HTMLSelectElement).value); vp.gridStep = ed.gridStep; vp.requestRender(); };

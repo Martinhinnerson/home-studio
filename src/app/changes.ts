@@ -1,0 +1,124 @@
+import { uidKey, uids } from '../core/normalize.ts';
+import type { Editor, Selection } from './editor.ts';
+
+export interface Change {
+  label: string;
+  target?: { floor: string; list: string; index: number; uid?: string };
+  // Later insertions, removals and reorders can invalidate positional references.
+  shifted: string[];
+}
+
+const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
+const keys = (a: any, b: any) => new Set([...Object.keys(a ?? {}), ...Object.keys(b ?? {})]);
+
+export function describeChange(before: any, after: any): Change {
+  const shifted: string[] = [];
+  const labels: string[] = [];
+  let target: Change['target'];
+  try {
+    const floors = (after.floors ?? []).map((f: any) => String(f.id));
+    if (new Set(floors).size !== floors.length || floors.includes('site')) {
+      return { label: 'Edited YAML', shifted: ['*'] };
+    }
+    const ids = uids(after);
+    const oldIds = uids(before);
+    const section = (floor: string, a: any, b: any) => {
+      for (const list of keys(a, b)) {
+        const x = a?.[list], y = b?.[list];
+        if (same(x, y)) continue;
+        const prefix = floor + ' · ';
+        if (!Array.isArray(x ?? []) || !Array.isArray(y ?? [])) {
+          labels.push(prefix + 'Changed ' + list);
+          continue;
+        }
+        const left = x ?? [], right = y ?? [];
+        const changed = Array.from({ length: Math.max(left.length, right.length) }, (_, i) => i)
+          .filter(i => !same(left[i], right[i]));
+        const delta = right.length - left.length;
+        if (delta || changed.length !== 1 || changed.some(i =>
+          left[i]?.id !== right[i]?.id || left[i]?.key !== right[i]?.key
+        )) shifted.push(floor + '.' + list);
+        // Match a single insertion/removal in the middle without counting the shifted tail.
+        if (Math.abs(delta) === 1 && same(left.slice(changed[0] + Number(delta < 0)), right.slice(changed[0] + Number(delta > 0)))) {
+          changed.length = 1;
+        }
+        for (const index of changed) {
+          const prev = left[index], next = right[index];
+          const removed = delta < 0 && changed.length === 1 || next === undefined;
+          const added = delta > 0 && changed.length === 1 || prev === undefined;
+          const item = removed ? prev : next;
+          const uid = (removed ? oldIds : ids).get(uidKey(floor, list, index));
+          const id = uid ?? item?.key ?? item?.id ?? '[' + index + ']';
+          const fields = [...keys(prev, next)].filter(k => !same(prev?.[k], next?.[k]));
+          const action = removed ? 'Removed' : added ? 'Added' : 'Changed ' + fields.join(', ') + ' on';
+          labels.push(prefix + action + ' ' + list + ' ' + id);
+          if (!removed && !fields.includes('openings') && (uid || ['walls', 'rooms', 'stairs', 'roofs'].includes(list))) {
+            target = { floor, list, index, uid };
+          }
+        }
+      }
+    };
+    for (const key of keys(before, after)) {
+      if (same(before[key], after[key])) continue;
+      if (key === 'site') section('site', before.site, after.site);
+      else if (key === 'floors') {
+        const a = before.floors ?? [], b = after.floors ?? [];
+        if (!same(a.map((f: any) => f.id), b.map((f: any) => f.id))) {
+          labels.push('Changed floors');
+          shifted.push('*');
+        } else b.forEach((f: any, i: number) => section(String(f.id), a[i], f));
+      } else labels.push('Changed ' + key);
+    }
+    const label = (labels[0] ?? 'Edited YAML') + (labels.length > 1 ? ' (+' + (labels.length - 1) + ')' : '');
+    return { label, shifted, target: labels.length === 1 ? target : undefined };
+  } catch {
+    return { label: 'Edited YAML', shifted: ['*'] };
+  }
+}
+
+function resolve(ed: Editor, t: Change['target'], shifted: Set<string>): Selection | null {
+  if (!t || shifted.has('*') || shifted.has(t.floor + '.' + t.list)) return null;
+  try {
+    const s = ed.selectionFrom(t.uid ? { uid: t.uid } : { src: t.floor + '.' + t.list + '[' + t.index + ']' });
+    if (!s || s.uid !== t.uid || s.path.at(-1) !== t.index || s.path.at(-2) !== t.list) return null;
+    const floor = s.path[0] === 'site' ? 'site' : ed.doc?.get(['floors', s.path[1], 'id']);
+    return floor === t.floor && ed.doc?.get(s.path) !== undefined ? s : null;
+  } catch { return null; }
+}
+
+export function showChanges(ed: Editor, go: (s: Selection) => void): void {
+  const dialog = document.createElement('dialog');
+  dialog.className = 'sheet-dialog changes';
+  dialog.setAttribute('aria-label', 'Changes');
+  dialog.innerHTML = '<header><strong>Changes</strong><button>Close</button></header>';
+  dialog.querySelector('button')!.onclick = () => dialog.close();
+  dialog.onkeydown = e => e.stopPropagation();
+  dialog.onclose = () => dialog.remove();
+  const changes = ed.history.changes;
+  const shifted = new Set<string>();
+  if (!changes.length) dialog.append('No edits to undo.');
+  changes.forEach((change, i) => {
+    const row = document.createElement('div');
+    const link = document.createElement('button');
+    link.textContent = change?.label ?? 'Edited YAML';
+    const selection = resolve(ed, change?.target, shifted);
+    link.disabled = !selection;
+    link.title = selection ? 'Select and frame' : 'No unique current target';
+    link.onclick = () => {
+      dialog.close();
+      if (selection && ed.history.changes[0] === changes[0]) go(selection);
+    };
+    const undo = document.createElement('button');
+    undo.textContent = i ? 'Undo ' + (i + 1) + ' edits' : 'Undo';
+    undo.title = 'Undo this edit and all newer edits';
+    undo.onclick = () => {
+      dialog.close();
+      if (ed.history.changes[0] === changes[0]) ed.undo(i + 1);
+    };
+    row.append(link, undo);
+    dialog.append(row);
+    for (const key of change?.shifted ?? ['*']) shifted.add(key);
+  });
+  document.body.append(dialog);
+  dialog.showModal();
+}

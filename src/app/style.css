@@ -509,3 +509,8 @@ details.adv .path { font-size: 12px; }
 #drawing-guide button { min-height: 34px; }
 #drawing-guide button:first-of-type:enabled { color: white; background: var(--btn-on); }
 .rendering #drawing-guide:not([hidden]) { display: none; }
+
+dialog.changes { width: min(520px, 94vw); max-height: 75vh; padding: 14px; }
+.changes > :is(header, div) { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 5px 0; border-bottom: 1px solid var(--line); }
+.changes button { min-height: 40px; }
+.changes div button:first-child { flex: 1; text-align: left; white-space: normal; overflow-wrap: anywhere; height: auto; }

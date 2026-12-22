@@ -26,3 +26,5 @@
 - #97 committed 964c491 after unit and Chrome checkpoint. #100 verified desktop and phone painting, full-height rectangular gaps and existing height bands. Custom shapes and sloped ceilings use nominal geometry (see 100.md). #102 was already done at c1e780f before these edits.
 - #116 selection visibility and #115 task priority assigned to independent Sol workers. Verify Chrome at 1280 and 375, then scoped checkpoints. No active Claude ticket listed at dispatch.
 - #116 committed ac3cec6. #115 priority uses existing p0–p3 labels and keeps agent dispatch order. Focused Chrome both widths passed for both tasks. No Claude-owned files touched.
+- #59 Astra history panel and #60 Astra gesture routing active. Separate source ownership; run Chrome 1280 and 375 with CDP touch and mouse regressions. Claude has no taken tasks shown at dispatch.
+- #60 committed 14c3c2d. #59 history and #60 touch passed together in Chrome at 1280 and 375 with CDP touch. #59 checkpoint follows. Ambiguous changes have no Go-to, undo remains available.

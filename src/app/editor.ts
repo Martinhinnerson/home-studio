@@ -1,3 +1,4 @@
+import { describeChange, type Change } from './changes.ts';
 // The editor's state: the house document, the selection, undo and redo, rebuilding the model after
 // each edit (debounced), autosave. Tools and the panel change the house only through edit().
 import type { ReadFile } from '../io/contracts.ts';
@@ -68,7 +69,7 @@ export class Editor {
   source: Source | null = null;
   selection: Selection | null = null;
   private selectionAnchor: SelectionAnchor | null = null;
-  history = new History();
+  history = new History<Change>();
   builder = new ModelBuilder();
   overlay: Overlay;
   gridStep = 0.05;
@@ -171,6 +172,7 @@ export class Editor {
   edit(fn: (doc: HouseDocument) => void): boolean {
     if (!this.doc) return false;
     const before = this.doc.toString();
+    const original = this.raw;
     try {
       fn(this.doc);
     } catch (e) {
@@ -179,14 +181,14 @@ export class Editor {
       return false;
     }
     if (this.doc.toString() === before) return true;
-    this.history.push(before);
+    this.history.push(before, describeChange(original, this.raw));
     this.changed();
     return true;
   }
 
-  undo(): void {
+  undo(count = 1): void {
     if (!this.doc) return;
-    const t = this.history.undo(this.doc.toString());
+    const t = this.history.undo(this.doc.toString(), count);
     if (t !== null) this.restore(t);
   }
 
