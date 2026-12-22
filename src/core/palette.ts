@@ -197,3 +197,32 @@ export function searchPalettes(palettes: Palette[], query: string): PaletteMatch
   }
   return out.sort((a, b) => a.rank - b.rank || a.order - b.order).map(({ order: _o, ...m }) => m);
 }
+
+export interface PaletteDrift {
+  /** The house material id. */
+  id: string;
+  vendor: string;
+  code: string;
+  /** The material's colour now, and the palette's hex for its paint code. */
+  color: string;
+  hex: string;
+}
+
+/**
+ * House materials whose `paint` points at a loaded palette entry (same vendor and code) with a different hex than the
+ * material's `color` (task #190). Materials whose vendor or code is not in a loaded palette are left out: no palette,
+ * no drift. Never changes anything; the caller offers `material.set`.
+ */
+export function paletteDrift(materials: unknown, palettes: Palette[]): PaletteDrift[] {
+  const out: PaletteDrift[] = [];
+  if (!materials || typeof materials !== 'object') return out;
+  for (const [id, m] of Object.entries<any>(materials as Record<string, any>)) {
+    const paint = m?.paint;
+    if (!paint || typeof paint.vendor !== 'string' || paint.code === undefined || paint.code === null) continue;
+    const code = String(paint.code);
+    const entry = palettes.find((p) => p.vendor === paint.vendor)?.colours.find((c) => c.code === code);
+    if (!entry || typeof m.color !== 'string') continue;
+    if (entry.hex.toLowerCase() !== m.color.toLowerCase()) out.push({ id, vendor: paint.vendor, code, color: m.color, hex: entry.hex });
+  }
+  return out;
+}

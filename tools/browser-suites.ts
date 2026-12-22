@@ -41,6 +41,7 @@ export const SUITES: Suite[] = [
   { name: 'cutaway', script: 'cutaway', secs: 10, paths: ['src/app/cutaway.ts', 'src/app/viewport.ts', 'src/geom/enclosure.ts', 'src/geom/scene.ts'] },
   { name: 'house-panel', script: 'house-panel', secs: 5, paths: ['src/app/panel-house.ts', 'src/app/panel.ts', 'src/core/ops/settings.ts', 'test/browser/house-panel.ts'] },
   { name: 'palette-picker', script: 'palette-picker', secs: 6, paths: ['src/app/palette-picker.ts', 'src/app/tool-paint.ts', 'src/app/palettes-api.ts', 'src/core/palette.ts', 'test/browser/palette-picker.ts'] },
+  { name: 'palette-materials', script: 'palette-materials', secs: 6, paths: ['src/app/materials-library.ts', 'src/app/palette-picker.ts', 'src/app/panel.ts', 'test/browser/palette-materials.ts'] },
   { name: 'house-materials', script: 'house-materials', secs: 5, paths: ['src/app/materials-library.ts', 'src/core/ops/material.ts', 'src/app/commands.ts', 'test/browser/house-materials.ts'] },
   { name: 'badmat', script: 'badmat', secs: 5, paths: ['src/core/ops/material.ts', 'src/geom/materials.ts', 'src/app/editor.ts', 'src/app/panel.ts', 'src/app/build-worker.ts', 'src/app/model.ts', 'test/fixtures/badmat/**', 'test/browser/badmat.ts'] },
   { name: 'materials', script: 'materials', secs: 4, paths: ['src/app/{materials-library,patterns,catalogue}.ts', 'src/geom/{materials,face-paint}.ts', 'library/**'] },
@@ -50,6 +51,7 @@ export const SUITES: Suite[] = [
   { name: 'tasks', script: 'tasks', secs: 4, paths: ['src/tasks/**', 'src/app/tasks-*.ts', 'src/app/task-marks.ts', 'src/cli/task.ts'] },
   { name: 'show-placement', script: 'show-placement', secs: 4, paths: ['src/app/{index.html,style.css,main.ts}', 'test/browser/show-placement.ts'] },
   { name: 'wall-display', script: 'wall-display', secs: 4, paths: ['src/app/{index.html,style.css,main.ts}', 'test/browser/wall-display.ts'] },
+  { name: 'header', script: 'header', secs: 4, paths: ['src/app/{index.html,style.css,main.ts}', 'test/browser/header.ts'] },
   { name: 'ao', script: 'ao', secs: 4, paths: ['src/viewer/ao.ts', 'src/app/viewport.ts', 'src/app/index.html', 'src/app/main.ts', 'test/browser/ao.ts'] },
   { name: 'parity', script: 'parity', secs: 60, limit: 240, paths: ['src/viewer/**', 'src/app/render-*.ts', 'src/ha/**', 'test/browser/parity.ts', 'test/ha-fake.ts', 'test/fixtures/viewer/**'] },
   // the slow one (software-rendered WebGL, ~100 s): runs when the viewer itself changes, or with --browser=all

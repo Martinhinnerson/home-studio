@@ -4,7 +4,7 @@
 import { existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { extname, join } from 'node:path';
 import { configDir, type HaConfigOptions } from '../ha/config.ts';
-import { PALETTE_FORMAT, formatIssues, parsePalette, searchPalettes, type Palette, type PaletteIssue } from '../core/palette.ts';
+import { PALETTE_FORMAT, formatIssues, paletteDrift, parsePalette, searchPalettes, type Palette, type PaletteIssue } from '../core/palette.ts';
 
 export const palettesDir = (o: HaConfigOptions = {}) => join(configDir(o), 'palettes');
 
@@ -211,12 +211,14 @@ export const PALETTE_HELP = `usage:
   home-studio palette list [--json]
   home-studio palette search <query...> [--limit N] [--json]
   home-studio palette remove <vendor> [--json]
+  home-studio palette drift <house.yaml> [--fix] [--json]
 Palettes are stored in ~/.config/home-studio/palettes/<vendor>.json (HOME_STUDIO_CONFIG overrides the folder).
 Formats (detected from the content and extension when --format is not given):
   csv   header row with code and hex (or r,g,b); optional name, ncs, lrv, collection. Comma, semicolon or tab.
   ase   Adobe Swatch Exchange, RGB swatches; "4638 Byge" becomes code 4638, name Byge; a group is the collection.
   text  one colour per line, e.g. "4638 BYGE | #657078 | S 6010-R90B" (an optional "LRV 12"); lines without a hex are skipped.
   json  a home-studio-palette/1 file.
+drift lists house materials whose colour differs from the palette hex of their paint code; --fix sets the palette colour with material.set.
 Import replaces the vendor's file. Nothing is fetched from the web: bring your own file.`;
 
 export interface PaletteIo { stdin?: () => Promise<Uint8Array>; log?: (s: string) => void; err?: (s: string) => void }
@@ -226,7 +228,7 @@ export async function runPalette(argv: string[], o: HaConfigOptions & PaletteIo 
   const log = o.log ?? ((s: string) => console.log(s)), err = o.err ?? ((s: string) => console.error(s));
   const pos: string[] = [], opt: Record<string, string> = {};
   for (let i = 0; i < argv.length; i++) {
-    if (argv[i] === '--json' || argv[i] === '--help') opt[argv[i].slice(2)] = '';
+    if (argv[i] === '--json' || argv[i] === '--help' || argv[i] === '--fix') opt[argv[i].slice(2)] = '';
     else if (argv[i].startsWith('--')) opt[argv[i].slice(2)] = argv[++i] ?? '';
     else pos.push(argv[i]);
   }
@@ -272,6 +274,31 @@ export async function runPalette(argv: string[], o: HaConfigOptions & PaletteIo 
         for (const m of hits) { const c = m.colour; log([m.vendor, c.code, c.hex, c.name ?? '', c.ncs ?? '', c.lrv !== undefined ? `LRV ${c.lrv}` : ''].filter((x, i) => i < 3 || x).join('  ')); }
         if (all.length > hits.length) log(`… ${all.length - hits.length} more (--limit)`);
         if (!all.length) log('no matches');
+        for (const p of problems) err(`invalid palette ${p}`);
+      }
+      return 0;
+    }
+    if (sub === 'drift') {
+      if (!rest[0]) return fail('palette drift: give a house file');
+      const { readFile } = await import('node:fs/promises');
+      const { stageCommands } = await import('../app/commands.ts');
+      const { commitHouse } = await import('./commit.ts');
+      const bytes = await readFile(rest[0]);
+      const text = bytes.toString('utf8');
+      const { palettes, problems } = loadPalettes(cfg);
+      const { HouseDocument } = await import('../core/index.ts');
+      const drift = paletteDrift((HouseDocument.parse(text).raw() as any).materials, palettes);
+      let fixed = false;
+      if (drift.length && 'fix' in opt) {
+        const next = stageCommands(text, drift.map((d) => ({ op: 'material.set', id: d.id, color: d.hex })) as any, false);
+        await commitHouse(rest[0], bytes, next.document.toString());
+        fixed = true;
+      }
+      if (json) log(JSON.stringify({ ok: true, drift, fixed, problems }));
+      else {
+        for (const d of drift) log(`${d.id}: colour ${d.color}, palette ${d.vendor} ${d.code} is ${d.hex}${fixed ? ' (updated)' : ''}`);
+        if (!drift.length) log('no palette drift');
+        else if (!fixed) log(`${drift.length} material(s) differ from their palette; run again with --fix to update the colour`);
         for (const p of problems) err(`invalid palette ${p}`);
       }
       return 0;

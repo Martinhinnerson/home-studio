@@ -612,7 +612,10 @@ export class Panel {
     const col = swatchColor(this.ed, value);
     if (/^#[0-9a-f]{6}$/i.test(col)) c.value = col;
     c.onchange = () => set(c.value);
-    return [sw, t, c];
+    const paint = this.ed.raw?.materials?.[value]?.paint;
+    if (!paint) return [sw, t, c];
+    const label = h('small', { class: 'paint-ref', 'data-paint': value }, `${paint.name ?? value} (${paint.vendor} ${paint.code})`);
+    return [sw, t, c, label];
   }
 
   private addKey(parent: HTMLElement, path: Path): void {

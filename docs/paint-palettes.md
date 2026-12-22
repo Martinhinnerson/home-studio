@@ -289,3 +289,13 @@ home-studio palette remove <vendor> [--json]
 - Output: kept and skipped counts, skipped rows with the reason, and `parsePalette` warnings (LRV far from the hex
   luminance, repeated codes) on stderr; errors fail the import. `--json` prints one JSON object (`ok`, `kept`,
   `skipped`, `warnings`, or `error` and `issues`). Exit code 1 on failure.
+
+## 7. Palette drift (implemented, task #190)
+
+`paletteDrift(materials, palettes)` in `src/core/palette.ts` lists house materials whose `paint` (vendor, code) is in a
+loaded palette with a hex different from the material's `color`. Nothing changes silently.
+
+- **CLI:** `home-studio palette drift <house.yaml> [--fix] [--json]` lists them; `--fix` sets the palette colour with `material.set`
+  (comments kept). Tests: `test/palette-drift.test.ts`.
+- **Editor:** the Paint tool's picker shows a notice per drifted material with an "Update colour" button (one undo step).
+  The picker also carries the swatch-versus-3D note (#188). Browser check: `test/browser/palette-picker.ts`.

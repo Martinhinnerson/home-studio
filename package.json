@@ -31,6 +31,7 @@
     "test:house-panel": "bun test/browser/house-panel.ts",
     "test:house-materials": "bun test/browser/house-materials.ts",
     "test:palette-picker": "bun test/browser/palette-picker.ts",
+    "test:palette-materials": "bun test/browser/palette-materials.ts",
     "test:tools": "bun test/browser/tools.ts",
     "test:ha": "bun test/browser/ha.ts",
     "test:kerbs": "bun test/browser/kerbs.ts",

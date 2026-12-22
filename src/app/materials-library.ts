@@ -2,7 +2,8 @@
 // categories. A card's picture is a swatch drawn by the same code as the views (patterns.ts). Choosing one
 // arms the Paint tool. "New material…" writes the house file's `materials:` section.
 
-import { LIBRARY, type MaterialSpec } from '../geom/materials.ts';
+import { LIBRARY, type MaterialSpec, type PaintRef } from '../geom/materials.ts';
+import { palettePicker } from './palette-picker.ts';
 import { PATTERN_DEFS, patternCanvas, patternDef, patternFor } from './patterns.ts';
 import type { Doc } from './edits.ts';
 import type { Editor } from './editor.ts';
@@ -16,7 +17,7 @@ export type MaterialCategory = (typeof MATERIAL_CATEGORIES)[number];
 
 export interface MaterialEntry {
   id: string; name: string; color: string; category: MaterialCategory;
-  pattern?: string; scale?: number; source: 'library' | 'house';
+  pattern?: string; scale?: number; paint?: PaintRef; source: 'library' | 'house';
 }
 
 // which library materials belong where (plain colours for furniture, plants and the like are left out)
@@ -35,7 +36,7 @@ export function materialEntries(custom: Record<string, MaterialSpec> = {}): Mate
     const like = c.like ?? id, pattern = c.pattern ?? (patternDef(like) ? like : undefined);
     const name = c.name ?? (LIBRARY[like] && !c.color ? LIBRARY[like][0] : id.replace(/_/g, ' ').replace(/^./, s => s.toUpperCase()));
     return {
-      id, name, color: c.color ?? LIBRARY[like]?.[1] ?? '#cccccc', pattern, scale: c.scale, source: 'house' as const,
+      id, name, color: c.color ?? LIBRARY[like]?.[1] ?? '#cccccc', pattern, scale: c.scale, paint: c.paint, source: 'house' as const,
       category: (pattern && patternDef(pattern)?.category) || CATEGORY[like] || 'floor',
     };
   });
@@ -48,7 +49,7 @@ export function materialEntries(custom: Record<string, MaterialSpec> = {}): Mate
 export function searchMaterials(all: MaterialEntry[], query: string): MaterialEntry[] {
   const words = query.toLowerCase().trim().split(/\s+/).filter(Boolean);
   return all.filter(e => {
-    const hay = `${e.id} ${e.name} ${e.pattern ?? ''} ${e.category} ${e.color}`.toLowerCase().replaceAll('_', ' ');
+    const hay = `${e.id} ${e.name} ${e.pattern ?? ''} ${e.category} ${e.color} ${e.paint ? `paint ${e.paint.vendor} ${e.paint.code} ${e.paint.name ?? ''} ${e.paint.ncs ?? ''}` : ''}`.toLowerCase().replaceAll('_', ' ');
     return words.every(w => hay.includes(w));
   });
 }
@@ -110,8 +111,8 @@ function card(e: MaterialEntry, armed: string, choose: (id: string) => void): HT
   b.setAttribute('aria-pressed', String(e.id === armed));
   const img = el('img', 'pic');
   img.src = swatchUrl(e); img.alt = ''; img.draggable = false;
-  b.append(img, el('b', '', e.name), el('small', '', e.pattern ? PATTERN_DEFS[e.pattern]?.name ?? e.pattern : 'Plain colour'));
-  b.title = `${e.name} · ${e.pattern ?? 'plain'} · ${e.color}`;
+  b.append(img, el('b', '', e.name), el('small', '', e.paint ? `${e.paint.vendor} ${e.paint.code}` : e.pattern ? PATTERN_DEFS[e.pattern]?.name ?? e.pattern : 'Plain colour'));
+  b.title = `${e.name} · ${e.paint ? `${e.paint.vendor} ${e.paint.code}` : e.pattern ?? 'plain'} · ${e.color}`;
   b.onclick = () => { hideHover(); choose(e.id); };
   const show = () => {
     hideHover();
@@ -123,6 +124,11 @@ function card(e: MaterialEntry, armed: string, choose: (id: string) => void): HT
     row('Pattern', e.pattern ? PATTERN_DEFS[e.pattern]?.name ?? e.pattern : 'none');
     row('Colour', e.color);
     row('Category', e.category);
+    if (e.paint) {
+      row('Paint', `${e.paint.vendor} ${e.paint.code}`);
+      if (e.paint.name) row('Paint name', e.paint.name);
+      if (e.paint.ncs) row('NCS', e.paint.ncs);
+    }
     if (e.scale) row('Scale', '× ' + e.scale);
     box.append(big, el('h4', '', e.name), dl, el('p', 'muted', 'Click to paint with it, then click a wall, floor or item.'));
     document.body.append(box);
@@ -152,9 +158,12 @@ export function materialsLibrary(ed: Editor, arm: (id: string) => void, armed: (
   add.type = 'button';
   add.onclick = () => materialDialog(ed, {}, changed);
   const chips = el('div', 'chips');
+  const fromPalette = el('button', 'from-palette', 'From palette…');
+  fromPalette.type = 'button';
+  fromPalette.onclick = () => paletteDialog(ed, changed);
   chips.setAttribute('role', 'group'); chips.setAttribute('aria-label', 'Categories');
   const results = el('div', 'lib-results');
-  const cats = ['All', ...MATERIAL_CATEGORIES];
+  const cats = ['All', ...MATERIAL_CATEGORIES, 'paint'];
   const drawChips = () => {
     chips.replaceChildren();
     for (const c of cats) {
@@ -189,10 +198,11 @@ export function materialsLibrary(ed: Editor, arm: (id: string) => void, armed: (
     hideHover();
     query = search.value;
     results.replaceChildren();
-    const found = searchMaterials(materialEntries(ed.raw?.materials ?? {}), query).filter(e => category === 'All' || e.category === category);
+    const found = searchMaterials(materialEntries(ed.raw?.materials ?? {}), query).filter(e => category === 'All' || (category === 'paint' ? !!e.paint : e.category === category));
     if (!found.length) { results.append(el('p', 'muted', 'No matching materials')); return; }
     const own = found.filter(e => e.source === 'house');
-    if (own.length) results.append(head(`This house · ${own.length}`), grid(own));
+    if (own.length) results.append(head(`${category === 'paint' ? 'Paint' : 'This house'} · ${own.length}`), grid(own));
+    if (category === 'paint') return;   // the "This house" group above is the Paint list
     for (const c of MATERIAL_CATEGORIES) {
       const items = found.filter(e => e.source === 'library' && e.category === c);
       if (items.length) results.append(head(`${c[0].toUpperCase() + c.slice(1)} · ${items.length}`), grid(items));
@@ -200,8 +210,27 @@ export function materialsLibrary(ed: Editor, arm: (id: string) => void, armed: (
   };
   search.oninput = update;
   drawChips(); update();
-  root.append(searchBox, add, chips, results);
+  const adds = el('div', 'add-row');
+  adds.append(add, fromPalette);
+  root.append(searchBox, adds, chips, results);
   return root;
+}
+
+/** "From palette…": the reusable picker (#188) in a dialog; choosing a colour adds (or reuses) its house material. */
+export function paletteDialog(ed: Editor, done: () => void): void {
+  const dialog = el('dialog', 'sheet-dialog');
+  dialog.id = 'palette-dialog';
+  const form = el('form'); form.method = 'dialog';
+  const picker = palettePicker(ed, { onPick: (id, colour) => { dialog.close(); done(); ed.toast(`Added ${colour.name ?? colour.code} (${id}) to This house`); } });
+  const actions = el('div', 'actions');
+  const cancel = el('button', '', 'Cancel'); cancel.type = 'button'; cancel.onclick = () => dialog.close();
+  actions.append(cancel);
+  form.append(picker.el, actions);
+  dialog.append(form);
+  dialog.onkeydown = e => e.stopPropagation();
+  dialog.onclose = () => dialog.remove();
+  document.body.append(dialog);
+  dialog.showModal();
 }
 
 // --- New / edit / copy material… ---------------------------------------------------------------------

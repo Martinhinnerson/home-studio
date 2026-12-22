@@ -59,6 +59,21 @@ try {
     await page.evaluate(() => (window as any).studio.ed.undo());
     await settle();
     assert.equal((await raw()).materials?.example_0101, undefined, 'one undo step removes the paint material');
+    // drift: a house material whose colour differs from the palette offers "Update colour", one undo step
+    await page.evaluate(() => { const ed = (window as any).studio.ed; ed.edit((d: any) => { d.set(['materials'], { drifty: { name: 'Drifty', color: '#101010', paint: { vendor: 'example', code: '0102' } } }); }); });
+    await settle();
+    await page.waitForSelector('.pp-drift .pp-update');
+    assert.match(await page.locator('.pp-drift-row').innerText(), /example 0102[\s\S]*#efece4/);
+    assert.equal((await raw()).materials.drifty.color, '#101010', 'never changed silently');
+    await shot('03-drift');
+    await page.click('.pp-drift .pp-update');
+    await settle();
+    assert.equal((await raw()).materials.drifty.color, '#efece4');
+    assert.equal(await page.locator('.pp-drift .pp-update').count(), 0, 'the notice goes away');
+    await page.evaluate(() => (window as any).studio.ed.undo());
+    await settle();
+    assert.equal((await raw()).materials.drifty.color, '#101010', 'one undo restores the colour');
+    await page.waitForSelector('.pp-drift .pp-update');
     await page.context().close();
   }
   assert.deepEqual(errors, []);

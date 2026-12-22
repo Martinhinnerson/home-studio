@@ -5,7 +5,7 @@
 // or makes one with `material.add` ({color, paint}) as one undo step, then calls `onPick(materialId)`.
 import { applyCommands } from './commands.ts';
 import type { Editor } from './editor.ts';
-import { searchPalettes, type Palette, type PaletteColour } from '../core/palette.ts';
+import { paletteDrift, searchPalettes, type Palette, type PaletteColour } from '../core/palette.ts';
 import { LIBRARY } from '../geom/materials.ts';
 
 const SHOWN = 60;
@@ -62,6 +62,7 @@ export function palettePicker(ed: Editor, opts: PalettePickerOptions): PalettePi
   el.className = 'palette-picker';
   el.innerHTML = `<h4>Paint colours</h4>
     <div class="pp-house" hidden><span class="pp-sub">This house</span><div class="pp-row"></div></div>
+    <div class="pp-drift" hidden></div>
     <input type="search" class="pp-search" placeholder="Search name, code or NCS" aria-label="Search paint colours" autocomplete="off" spellcheck="false">
     <div class="pp-grid" role="list"></div>
     <p class="pp-note"></p>
@@ -72,6 +73,7 @@ export function palettePicker(ed: Editor, opts: PalettePickerOptions): PalettePi
   const houseBox = el.querySelector<HTMLElement>('.pp-house')!;
   const houseRow = el.querySelector<HTMLElement>('.pp-row')!;
   const diff = el.querySelector<HTMLElement>('.pp-diff')!;
+  const driftBox = el.querySelector<HTMLElement>('.pp-drift')!;
   let palettes: Palette[] | null = null;
   let failed = false;
 
@@ -103,7 +105,29 @@ export function palettePicker(ed: Editor, opts: PalettePickerOptions): PalettePi
     houseRow.replaceChildren(...rows.map(([id, m]) => swatch(m.color, m.paint.name ?? m.name ?? id, `${m.paint.vendor} ${m.paint.code}`, undefined, () => opts.onPick(id, { code: String(m.paint.code), hex: m.color, name: m.paint.name }, m.paint.vendor), id)));
   };
 
+  /** Materials whose colour no longer matches their palette entry: offer the palette colour, never apply it silently. */
+  const renderDrift = () => {
+    const drift = palettes ? paletteDrift(ed.raw.materials, palettes) : [];
+    driftBox.hidden = !drift.length;
+    driftBox.replaceChildren(...drift.map((d) => {
+      const row = document.createElement('p');
+      row.className = 'pp-drift-row';
+      row.dataset.material = d.id;
+      const text = document.createElement('span');
+      text.textContent = `${ed.raw.materials[d.id]?.paint?.name ?? ed.raw.materials[d.id]?.name ?? d.id}: the palette (${d.vendor} ${d.code}) now says ${d.hex}, the house has ${d.color}. `;
+      const b = document.createElement('button');
+      b.type = 'button';
+      b.className = 'pp-update';
+      b.textContent = 'Update colour';
+      b.onclick = () => { ed.edit((doc) => { applyCommands(doc, [{ op: 'material.set', id: d.id, color: d.hex }]); }); };
+      row.append(text, b);
+      return row;
+    }));
+  };
+  ed.on((what) => { if (what === 'doc') renderDrift(); });
+
   const render = () => {
+    renderDrift();
     grid.replaceChildren();
     diff.hidden = true;
     search.hidden = false;
