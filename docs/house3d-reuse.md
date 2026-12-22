@@ -2,6 +2,8 @@
 
 Audit of 2026-12-21. The old editor is `~/Projects/ha-house3d/custom_components/house3d/frontend/` (plain JS, three.js 0.170, about 18k lines in total). The new one is `src/app/` here. "File:lines" below are approximate. Nothing in either source tree was changed to write this.
 
+For the command-line authoring tools (builder, schema, measuring, drawings, IFC, assets, publishing) and their retirement gates, see [legacy-inventory.md](legacy-inventory.md).
+
 ## 1. Why so much is rebuilt: the two editors edit different things
 
 **Old: it edits the built output, as a layer on top.** `house-3d-edits.js:1-35` says it plainly. An edit is `{ op: move|remove|color|add|wall, target: {uid, src, name}, move: {dx, dy, rot, pivot} … }`. Edits are kept in HA's register as `edits:<floor>` items (`regKey`, l.46). The card replays them over the loaded glTF and `twin.json` (`applyAll`, EditStore l.141-587). Walls are the same: the old wall is discarded in the shader (`GONE_LINE`, `uCutGone` boxes, `house-3d-walls.js:25`) and `WallPreview` draws a new box. Only later does the Python step `house3d apply-edits` (`builder/house3d_builder/edits.py`) write them into `house.yaml`. It finds the target by uid or `src` plus name, and refuses to write on a mismatch. Undo is a list of edit diffs (`diffLists`, `replayStep`). Nothing is validated until the builder runs.

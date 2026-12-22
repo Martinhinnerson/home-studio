@@ -15,6 +15,7 @@ import type { PlanOpening } from '../app/plan-pick.ts';
 import { project, wallLinesFromWalls, type P, type WallLine } from '../app/snap.ts';
 import { roomGeometry } from '../geom/room-geometry.ts';
 import { itemFootprint } from '../geom/site-features.ts';
+import { headroomOf } from './headroom.ts';
 
 export type SheetSize = 'A4' | 'A3';
 export type Orientation = 'landscape' | 'portrait';
@@ -77,7 +78,7 @@ const TB: [number, number] = [100, 30];   // the title block
 const STRIP = TB[1];         // the band along the bottom: title block, scale bar, north arrow
 const ROW1 = 7, ROW2 = 13;   // dimension chains, mm out from the drawing
 const CHAIN_ROOM = 18;       // what the chains take on a side
-const INK = '#1d2321', THIN = '#56605c', DIM = '#1d2321', OPEN = '#0b4f8a';
+const INK = '#1d2321', THIN = '#56605c', DIM = '#1d2321', OPEN = '#0b4f8a', HEAD = '#b5651d';
 
 const f2 = (n: number) => String(Math.round(n * 100) / 100);
 const esc = (s: string) => s.replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;').replaceAll('"', '&quot;');
@@ -354,6 +355,14 @@ export function drawingSvg(house: House, opts: DrawingOptions = {}): Drawing {
     : planLayers(floor!, planLayer);
   S.push(`<g data-plan="${site ? 'site' : floor!.id}" transform="translate(${f2(ox)} ${f2(oy)}) scale(${K})">${body}</g>`);
 
+  // under a sloping ceiling, a dashed line where the headroom is 1.9 m (with the rooms' areas, below)
+  const headroom = !site && layers.has('areas') ? headroomOf(floor!, house) : null;
+  if (headroom?.lines.length) {
+    const d = headroom.lines.map((l) => 'M' + l.map((p) => toSheet(p).map(f2).join(' ')).join(' L')).join(' ');
+    S.push(`<path data-headroom="" d="${d}" fill="none" stroke="${HEAD}" stroke-width=".3" stroke-dasharray="2 1.2"/>`);
+    S.text([FRAME + 3, FRAME + 4], '- - -  headroom 1.9 m', 2.2, { anchor: 'start', fill: HEAD });
+  }
+
   // a metre grid over the plan, thin (5 m at the small scales), over what the plan covers
   if (layers.has('grid')) {
     const step = scale >= 200 ? 5 : 1, gx0 = Math.floor(ext[0] / step) * step, gx1 = Math.ceil(ext[2] / step) * step;
@@ -411,11 +420,13 @@ export function drawingSvg(house: House, opts: DrawingOptions = {}): Drawing {
         const name = room.name || room.key, roomW = (g.bounds[2] - g.bounds[0]) * K - 2, areaText = `${g.area.toFixed(1)} m²`;
         let size = 3 * ts;
         while (size > 1.6 && textWidth(name, size, true) > roomW) size -= .1;
-        const plate = Math.max(names ? textWidth(name, size, true) : 0, areas ? textWidth(areaText, size * .8) : 0) + 2;
-        const top = names ? at[1] - size * 1.05 : at[1] - size * .5, h = names && areas ? size * 2.35 : names ? size * 1.4 : size * 1.1;
+        const usable = headroom?.areas.get(room.key), usableText = usable === undefined ? '' : `≥ 1.9 m: ${usable.toFixed(1)} m²`;
+        const plate = Math.max(names ? textWidth(name, size, true) : 0, areas ? textWidth(areaText, size * .8) : 0, textWidth(usableText, size * .7)) + 2;
+        const top = names ? at[1] - size * 1.05 : at[1] - size * .5, h = (names && areas ? size * 2.35 : names ? size * 1.4 : size * 1.1) + (usableText ? size * .9 : 0);
         S.push(`<rect x="${f2(at[0] - plate / 2)}" y="${f2(top)}" width="${f2(plate)}" height="${f2(h)}" rx=".6" fill="#fff" fill-opacity=".85"/>`);
         if (names) S.text([at[0], at[1] - size * .1], name, size, { weight: 700, halo: true, data: `data-room="${esc(room.key)}"` });
         if (areas) S.text([at[0], at[1] + (names ? size * 1.05 : size * .3)], areaText, size * .8, { halo: true, data: `data-area="${esc(room.key)}"` });
+        if (usableText) S.text([at[0], at[1] + (names ? size * 1.95 : size * 1.2)], usableText, size * .7, { halo: true, data: `data-headroom-area="${esc(room.key)}"` });
       }
     } else if (layers.has('labels')) {
       // names that fit: the house first, then the larger features and things; a name that would
