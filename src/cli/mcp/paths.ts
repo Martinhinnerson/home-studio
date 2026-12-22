@@ -1,7 +1,8 @@
 // `mcp` serves one project folder. Every file a tool names goes through here.
 import { lstat, readdir, realpath } from 'node:fs/promises';
-import { isAbsolute, resolve, sep } from 'node:path';
+import { dirname, isAbsolute, resolve, sep } from 'node:path';
 import { CliFailure } from '../failure.ts';
+import { proposalDir } from '../proposal-store.ts';
 
 const refuse = (message: string) => new CliFailure(2, { code: 'path_refused', message });
 const inside = (root: string, path: string) => path.startsWith(root.endsWith(sep) ? root : root + sep);
@@ -23,4 +24,17 @@ export async function housePath(root: string, name = 'house.yaml', write = false
   if (!/\.ya?ml$/i.test(real)) throw refuse('a house file ends in .yaml or .yml');
   if (write && (await lstat(path)).isSymbolicLink()) throw refuse('write requires a regular house file, not a symlink');
   return real;
+}
+
+/** Proposals are read and written only through real folders inside the project, and no file among them is a link:
+ *  .home-studio/proposals of a house from housePath, which may not exist yet. */
+export async function checkProposalDir(root: string, house: string): Promise<void> {
+  const dir = proposalDir(house);
+  for (const path of [dirname(dir), dir]) {
+    const there = await lstat(path).catch((e) => { if (e.code === 'ENOENT') return null; throw e; });
+    if (!there) return;
+    if (!inside(root, await realpath(path).catch(() => ''))) throw refuse(`'${path.slice(root.length + 1, root.length + 201)}' is a link that leads outside the project folder`);
+  }
+  const link = (await readdir(dir, { withFileTypes: true })).find((e) => e.isSymbolicLink());
+  if (link) throw refuse(`the proposals folder holds a symlink, '${link.name.slice(0, 100)}'. Remove it first`);
 }

@@ -8,7 +8,8 @@ no network listener, and runs on your computer.
 ## Set it up
 
 Replace `/path/to/home-studio` with this repository and `/path/to/project` with the folder holding `house.yaml`.
-Use full paths. Both commands below are read-only; add `--write` after the folder to let the agent save changes.
+Use full paths. Both commands below are read-only, which means no house file is ever changed (the agent can still
+[propose](#proposals) changes); add `--write` after the folder to let the agent save changes.
 
 Claude Code (kept for you, in the folder where you run it):
 
@@ -42,6 +43,7 @@ args = ["/path/to/home-studio/src/cli/main.ts", "mcp", "/path/to/project"]
 | `health` | Load warnings, geometry, clearance, assets, terrain; `since` lists new issues | `health` |
 | `preview` | Floor or site plan as a PNG image; `marks: true` numbers the objects | `preview --view plan` |
 | `dry_run` | Edit operations or a semantic command, not written; `preview: true` adds before/after | `edit`, `do` |
+| `proposal` | Edits staged for the owner to review, see [Proposals](#proposals) | `propose` |
 | `apply` | The same, written. Only with `--write`, and only with the current revision in `expect` | `edit --write`, `do --write` |
 
 Every tool takes `house`, a file in the project folder (default `house.yaml`). The edit operations are not listed in
@@ -61,12 +63,42 @@ how much there is and which `offset` continues it; after `apply`, use `inspect` 
 written twice.
 
 A client can cancel a call: a reading call's process is stopped and no answer is sent, and at most four run at once.
-A write that has started is left to finish, so that it cannot leave a lock file or a half-done state behind.
+A call that writes any file (`apply`, and every `proposal` action but `list`, `show` and a plain `check`) is left to finish once started, so that it cannot leave a lock file or a half-done state behind.
+
+## Proposals
+
+`proposal` is [`home-studio propose`](agent-guide.md) with one `action`, the same JSON results and the same error codes.
+
+| `action` | Arguments | Without `--write` |
+| --- | --- | --- |
+| `create` | `expect` (revision), `proposal` (`{title, reason, by?, groups: [{id, title?, requires?, ops}]}`, or `ops`) | yes |
+| `list` | `all` for decided ones too | yes |
+| `show` | `id`, `groups` (`"a,b"`), `ops`, `preview` for a before/after plan image, `floor` | yes |
+| `check` | `id`, `rebase` | yes |
+| `accept` | `id`, `expect` (required here), `groups`, `drop_refs` | no |
+| `reject` | `id`, `note` | no |
+| `undo` | `id` | no |
+
+```json
+{"name": "proposal", "arguments": {"action": "create", "expect": "<revision>", "proposal": {"title": "Move the sofa", "reason": "Clear the door", "ops": [{"op": "move", "id": "sofa", "at": [2, 1]}]}}}
+{"name": "proposal", "arguments": {"action": "show", "id": "move-the-sofa", "preview": true}}
+{"name": "proposal", "arguments": {"action": "accept", "id": "move-the-sofa", "expect": "<revision>"}}
+```
+
+`create` and `check` with `rebase` are allowed without `--write` on purpose: they write only
+`.home-studio/proposals/` beside the house, never a house file, so a read-only agent can hand its changes to the owner,
+who reviews and accepts them with `propose` or a `--write` server. Because it stores files, the tool is not marked
+`readOnlyHint` in either mode; with `--write` it is marked destructive.
+
+Accepting names the Home Assistant bindings it drops: without `drop_refs: true` it fails with `drop_refs_required` and
+lists them in `lost`. A `check` that finds groups that no longer apply is a normal result with `ok: false` (the CLI also
+sets its exit status). The proposals folder is refused (`path_refused`) if `.home-studio` or `proposals` leads outside
+the project, or if anything in `proposals` is a symlink. The CLI's `--snapshot` and `--view 3d` are not offered here.
 
 ## Limits
 
 - Only `.yaml`/`.yml` house files inside the given folder. `..`, outside paths and symlinks that lead out are refused,
-  and `apply` does not write through a symlink. Any such file in the folder can be read, so give it the project folder,
+  and `apply`, `accept` and `undo` do not write through a symlink. Any such file in the folder can be read, so give it the project folder,
   not your home folder.
 - This limits what the tools will open. It is not a sandbox: your agent may have other ways to read files, and it does
   not guard against another program swapping links while a call runs.

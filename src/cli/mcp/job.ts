@@ -12,8 +12,9 @@ import { runPreview } from '../preview.ts';
 import { editHouse } from '../edit.ts';
 import { doHouse, DO_HELP, VALUE_FLAGS } from '../do.ts';
 import { COMMANDS } from '../../app/commands.ts';
-import { housePath } from './paths.ts';
-import { CHANGE, invalid } from './tools.ts';
+import { dispatch, parseArgs, proposalFailure } from '../propose.ts';
+import { checkProposalDir, housePath } from './paths.ts';
+import { CHANGE, invalid, writes } from './tools.ts';
 
 export type Content = { type: 'text'; text: string } | { type: 'image'; data: string; mimeType: 'image/png' };
 export interface Result { content: Content[]; isError?: boolean }
@@ -96,10 +97,37 @@ async function change(args: Record<string, any>, root: string, write: boolean): 
   return [picture, ...page(done ? { ...done, preview } : { ...edited, preview }, args.offset)];
 }
 
+/** `home-studio propose`, from the same parser and code. Its `status` is in the output (ok, groups), not an error. */
+async function proposals(args: Record<string, any>, root: string): Promise<Content[]> {
+  const { action, id } = args;
+  const file = await housePath(root, args.house, action === 'accept' || action === 'undo');
+  await checkProposalDir(root, file);
+  if (action === 'accept' && !args.expect) throw invalidInput('accept needs expect: the current revision from inspect');
+  if ((args.proposal !== undefined) !== (action === 'create')) throw invalidInput('proposal is what create stores, and only that');
+  if (args.preview && action !== 'show') throw invalidInput('preview is for show');
+  if (args.proposal !== undefined && Buffer.byteLength(JSON.stringify(args.proposal)) > 65536) throw invalidInput('the proposal exceeds 64 KiB');
+  const argv = [file, action, ...(id === undefined ? [] : [id]), ...flags(args, ['expect', 'groups', 'note', 'floor']),
+    ...(['all', 'ops', 'rebase', 'drop_refs'] as const).flatMap((k) => (args[k] ? [`--${k.replace('_', '-')}`] : []))];
+  const run = async (more: string[] = []) => {
+    try { return (await dispatch(parseArgs([...argv, ...more]), async () => args.proposal)).out; }
+    catch (e) { throw await proposalFailure(e, file); }
+  };
+  const out = (value: object) => page({ version: 1, ...value }, args.offset, writes('proposal', args) ? 'It is done; do not repeat it. proposal {"action": "list", "all": true} shows the state.' : undefined);
+  if (!args.preview) {
+    if (args.floor !== undefined) throw invalidInput('floor needs preview');
+    return out(await run());
+  }
+  let shown: Record<string, any> = {};
+  const [picture] = await image(async (png) => (shown = await run(['--preview', png])).preview);
+  const { file: _file, ms: _ms, changedIds: _ids, ...preview } = shown.preview;
+  return [picture, ...out({ ...shown, preview })];
+}
+
 export async function runJob({ tool, args, root }: Job): Promise<Result> {
   try {
     for (const [k, v] of Object.entries(args)) if (typeof v === 'string' && v.startsWith('--')) throw invalidInput(`${k} cannot start with --`);
     if (tool === 'dry_run' || tool === 'apply') return { content: await change(args, root, tool === 'apply') };
+    if (tool === 'proposal') return { content: await proposals(args, root) };
     const file = await housePath(root, args.house);
     if (tool === 'inspect') {
       const argv = [file, ...flags(args, ['floor', 'kind', 'id', 'fields', 'bounds', 'limit', 'cursor', 'since'])];

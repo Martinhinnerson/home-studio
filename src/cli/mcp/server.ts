@@ -5,7 +5,7 @@ import { dirname, join, resolve } from 'node:path';
 import { StringDecoder } from 'node:string_decoder';
 import { fileURLToPath } from 'node:url';
 import pkg from '../../../package.json';
-import { invalid, tools } from './tools.ts';
+import { invalid, tools, writes } from './tools.ts';
 import type { Job, Result } from './job.ts';
 
 /** Protocol revisions with the initialize handshake, newest first. A client asking for another gets the newest. */
@@ -48,7 +48,7 @@ export async function runMcp(argv: string[]) {
       if (call.cancelled) return;
       let result: Result;
       try { result = JSON.parse(out); }
-      catch { return toolError(call.id, 'internal_error', `the tool process ended with status ${status} and no result${call.job.tool === 'apply' ? '. Inspect before retrying: the file may have been written' : ''}`); }
+      catch { return toolError(call.id, 'internal_error', `the tool process ended with status ${status} and no result${writes(call.job.tool, call.job.args) ? '. Inspect before retrying: the file may have been written' : ''}`); }
       reply(call.id, result);
     } catch (e) {
       if (!call.cancelled) toolError(call.id, 'internal_error', String(e instanceof Error ? e.message : e).slice(0, 400));
@@ -67,7 +67,7 @@ export async function runMcp(argv: string[]) {
     if (!call || call.cancelled) return;
     const i = waiting.indexOf(call);
     if (i >= 0) { waiting.splice(i, 1); calls.delete(id); }
-    else if (call.job.tool !== 'apply') { call.cancelled = true; call.child?.kill('SIGKILL'); }
+    else if (!writes(call.job.tool, call.job.args)) { call.cancelled = true; call.child?.kill('SIGKILL'); }
     else return;
     console.error(`mcp: cancelled ${call.job.tool} ${JSON.stringify(id)}${call.child ? ` (process ${call.child.pid})` : ' (not started)'}`);
   }
@@ -92,7 +92,7 @@ export async function runMcp(argv: string[]) {
         protocolVersion: PROTOCOL_VERSIONS.includes(params.protocolVersion) ? params.protocolVersion : PROTOCOL_VERSIONS[0],
         capabilities: { tools: {} },
         serverInfo: { name: 'home-studio', version: pkg.version },
-        instructions: `House files in ${root}${write ? '' : ' (read-only)'}. Metres and degrees. inspect first; its revision guards changes.`,
+        instructions: `House files in ${root}${write ? '' : ' (read-only)'}. Metres and degrees. house defaults to house.yaml. inspect first; its revision guards changes.`,
       });
     }
     // Anything else unknown gets "method not found", which also tells a 2026-07-28 client probing with
@@ -118,7 +118,7 @@ export async function runMcp(argv: string[]) {
   let buffer = '', skipping = false;
   const stop = () => {
     if (closed) return;
-    for (const c of [...calls.values()]) if (c.job.tool !== 'apply') cancel(c.id);
+    for (const c of [...calls.values()]) if (!writes(c.job.tool, c.job.args)) cancel(c.id);
     closed = true;
     waiting.length = 0;
     process.stdin.destroy();

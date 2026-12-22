@@ -3,6 +3,7 @@
 import { readFile } from 'node:fs/promises';
 import { createHash } from 'node:crypto';
 import { CommitConflict } from './commit.ts';
+import { CliFailure } from './failure.ts';
 import { droppedRefs, PROPOSAL_EXIT, ProposalError, type ObjectChange, type ProposalReview } from '../app/proposals.ts';
 import { acceptProposal, checkProposal, listProposals, propose, rejectProposal, showProposal, undoProposal } from './proposal-store.ts';
 
@@ -40,7 +41,7 @@ const SPEC: Record<string, { flags: string[]; values: string[]; id: boolean }> =
 };
 const bad = (message: string): never => { throw new ProposalError('invalid_input', `${message}. See propose --help`); };
 
-function parse(argv: string[]) {
+export function parseArgs(argv: string[]) {
   const pos: string[] = [], on = new Set<string>(), opt: Record<string, string> = {}, snapshots: string[] = [];
   const named: [string, string | undefined][] = [];
   for (let i = 0; i < argv.length; i++) {
@@ -90,12 +91,13 @@ function printed(r: ProposalReview) {
     ...(r.warnings.length ? { warnings: r.warnings.slice(0, 5) } : {}) };
 }
 
-async function dispatch(a: ReturnType<typeof parse>): Promise<{ out: object; status?: number }> {
+/** One command as data, for the command line and `mcp`; `input` supplies what `create` reads. */
+export async function dispatch(a: ReturnType<typeof parseArgs>, input: () => Promise<unknown> = stdin): Promise<{ out: Record<string, any>; status?: number }> {
   const { file, command, id, on, opt, groups } = a;
   switch (command) {
     case 'create': {
       if (!opt.expect) bad('create requires --expect REV from inspect');
-      const { id: made, ...rest } = await propose(file, await stdin(), opt.expect, { dryRun: on.has('dry-run') });
+      const { id: made, ...rest } = await propose(file, await input(), opt.expect, { dryRun: on.has('dry-run') });
       return { out: { ...(on.has('dry-run') ? { dryRun: true } : { id: made }), ...rest } };
     }
     case 'list': {
@@ -129,20 +131,25 @@ async function dispatch(a: ReturnType<typeof parse>): Promise<{ out: object; sta
   }
 }
 
+export async function proposalFailure(e: unknown, file?: string): Promise<CliFailure> {
+  const conflict = e instanceof CommitConflict, code = e instanceof ProposalError ? e.code : conflict ? 'stale_revision' : 'io_failed';
+  const details = e instanceof ProposalError ? e.details : {};
+  const revision = conflict && file ? await readFile(file).then((b) => createHash('sha256').update(b).digest('base64url'), () => undefined) : undefined;
+  return new CliFailure(PROPOSAL_EXIT[code], { code, ...details, ...(revision ? { revision } : {}), message: String((e as Error).message).slice(0, 400) });
+}
+
 export async function runPropose(argv: string[]): Promise<number> {
   if (!argv.length || argv.includes('--help')) { console.log(help); return 0; }
   let file: string | undefined;
   try {
-    const a = parse(argv);
+    const a = parseArgs(argv);
     file = a.file;
     const { out, status = 0 } = await dispatch(a);
     console.log(JSON.stringify({ version: 1, ...out }));
     return status;
   } catch (e) {
-    const conflict = e instanceof CommitConflict, code = e instanceof ProposalError ? e.code : conflict ? 'stale_revision' : 'io_failed';
-    const details = e instanceof ProposalError ? e.details : {};
-    const revision = conflict && file ? await readFile(file).then((b) => createHash('sha256').update(b).digest('base64url'), () => undefined) : undefined;
-    console.log(JSON.stringify({ version: 1, error: { code, ...details, ...(revision ? { revision } : {}), message: String((e as Error).message).slice(0, 400) } }));
-    return PROPOSAL_EXIT[code];
+    const failure = await proposalFailure(e, file);
+    console.log(JSON.stringify(failure.body));
+    return failure.status;
   }
 }

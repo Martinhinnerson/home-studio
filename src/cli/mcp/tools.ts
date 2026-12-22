@@ -1,20 +1,20 @@
 // The MCP tool list (`home-studio mcp`, #238). Every agent session pays for this text, so keep it short:
 // long help (the edit operations) is fetched with dry_run {help} instead. test/mcp.test.ts limits the size.
-// A new tool (proposals, #236) is one entry here and one case in job.ts.
+// A new tool is one entry here and one case in job.ts.
 
 export interface Schema {
   type: 'object' | 'string' | 'number' | 'integer' | 'boolean' | 'array';
   properties?: Record<string, Schema>; required?: string[]; additionalProperties?: false;
   items?: Schema; enum?: string[]; description?: string;
 }
-export interface Tool { name: string; description: string; inputSchema: Schema; annotations?: { readOnlyHint: true } }
+export interface Tool { name: string; description: string; inputSchema: Schema; annotations: { readOnlyHint: boolean; destructiveHint?: boolean } }
 
 const S: Schema = { type: 'string' }, N: Schema = { type: 'number' }, I: Schema = { type: 'integer' };
 const d = (schema: Schema, description: string): Schema => ({ ...schema, description });
-const house = d(S, 'file in the project (default house.yaml)');
-const offset = d(I, 'continue truncated output');
+// `house` and `offset` are not described in every tool: inspect and the server's instructions say what `house` is, and
+// a truncated result says how to use `offset`.
 const object = (properties: Record<string, Schema>, required?: string[]): Schema =>
-  ({ type: 'object', properties: { house, ...properties }, ...(required ? { required } : {}), additionalProperties: false });
+  ({ type: 'object', properties: { house: S, ...properties }, ...(required ? { required } : {}), additionalProperties: false });
 const read = (name: string, description: string, inputSchema: Schema): Tool => ({ name, description, inputSchema, annotations: { readOnlyHint: true } });
 
 export const QUERY_COMMANDS = ['contents', 'near', 'clearance', 'violations', 'ground', 'spans', 'adjacent', 'place', 'footprint'];
@@ -24,23 +24,42 @@ export const CHANGE: Record<'ops' | 'do', Schema> = {
   do: d({ type: 'object', properties: { command: { type: 'string', enum: ['centre-window', 'against', 'match-pad'] }, target: S, options: { type: 'object' } }, required: ['command'], additionalProperties: false }, 'semantic command, instead of ops'),
 };
 
+const B: Schema = { type: 'boolean' };
+/** `proposal` actions; the second list changes the house (or decides a proposal) and needs --write. */
+export const PROPOSAL_ACTIONS = ['create', 'list', 'show', 'check'], PROPOSAL_WRITES = ['accept', 'reject', 'undo'];
+
+/** Whether a call writes any file: such a call is never killed halfway. */
+export const writes = (tool: string, args: Record<string, unknown>) => tool === 'apply'
+  || (tool === 'proposal' && !(args.action === 'list' || args.action === 'show' || (args.action === 'check' && !args.rebase)));
+
+// It stores files of its own even without --write, so it is never readOnlyHint.
+const proposal = (write: boolean): Tool => ({
+  name: 'proposal',
+  description: `Edits for owner review: create (expect, proposal={title,reason,groups:[{id,ops,requires}]}), list, show, check${write ? '. accept (expect) and undo change the house' : ', never the house'}.`,
+  inputSchema: object({ action: { type: 'string', enum: write ? [...PROPOSAL_ACTIONS, ...PROPOSAL_WRITES] : PROPOSAL_ACTIONS }, id: S, proposal: { type: 'object' }, expect: S,
+    groups: d(S, 'a,b'), all: B, ops: B, preview: B, floor: S, rebase: B, ...(write ? { drop_refs: B, note: S } : {}), offset: I }, ['action']),
+  annotations: { readOnlyHint: false, destructiveHint: write },
+});
+
 export function tools(write: boolean): Tool[] {
   return [
-    read('inspect', 'Summary of a house and its revision. A filter lists elements; since=REV gives what changed. Start here.',
-      object({ floor: S, kind: S, id: S, fields: d(S, 'comma list, e.g. id,type,at,ref'), bounds: d(S, 'xmin,ymin,xmax,ymax'), limit: I, cursor: S, since: S, offset })),
-    read('query', 'Spatial questions in compact text (metres). target: contents/adjacent/place=room, near=id or x,y, clearance/footprint=id, spans=wall or room, ground="x,y x,y". place needs size "w,d".',
-      object({ command: { type: 'string', enum: QUERY_COMMANDS }, target: S, floor: S, radius: N, limit: I, size: S, rot: S, grid: N, clear: N, width: N, depth: N, height: N, fields: S, json: { type: 'boolean' }, offset }, ['command'])),
-    read('health', 'Check the house: load warnings, geometry, clearance, assets, terrain. since=REV lists only new issues.',
-      object({ since: S, json: { type: 'boolean' }, offset })),
-    read('preview', 'Floor plan as a PNG image. floor "site" is the garden; focus frames an element.',
+    read('inspect', 'House summary and revision. A filter lists elements; since=REV gives changes. Start here.',
+      object({ house: d(S, 'file in the project (default house.yaml)'), floor: S, kind: S, id: S, fields: d(S, 'comma list, e.g. id,type,at,ref'), bounds: d(S, 'xmin,ymin,xmax,ymax'), limit: I, cursor: S, since: S, offset: I })),
+    read('query', 'Spatial questions, compact text (metres). target: contents/adjacent/place=room, near=id or x,y, clearance/footprint=id, spans=wall or room, ground="x,y x,y". place needs size "w,d".',
+      object({ command: { type: 'string', enum: QUERY_COMMANDS }, target: S, floor: S, radius: N, limit: I, size: S, rot: S, grid: N, clear: N, width: N, depth: N, height: N, fields: S, json: { type: 'boolean' }, offset: I }, ['command'])),
+    read('health', 'Check load warnings, geometry, clearance, assets, terrain. since=REV lists only new issues.',
+      object({ since: S, json: { type: 'boolean' }, offset: I })),
+    read('preview', 'Floor plan PNG. floor "site" is the garden; focus frames an element.',
       object({ floor: S, focus: S, layers: d(S, 'comma list: rooms,walls,furniture,devices,labels,ids,relief'), pixels: I,
         bounds: d(S, 'crop x0,y0,x1,y1'), marks: d({ type: 'boolean' }, 'number the objects; the text maps numbers to ids') })),
-    read('dry_run', 'Try a change without writing. Call with help="ops" (or an op name, or "do") before the first use. preview=true adds a before/after plan.',
-      object({ ...CHANGE, expect: d(S, 'revision; needed for derived ids like main.walls[0]'), preview: { type: 'boolean' }, floor: S, help: S, offset })),
+    read('dry_run', 'Try a change, not written. First call help="ops" (or an op name, or "do"). preview=true adds a before/after plan.',
+      object({ ...CHANGE, expect: d(S, 'revision; needed for ids like main.walls[0]'), preview: B, floor: S, help: S, offset: I })),
+    proposal(write),
     ...(write ? [{
       name: 'apply', description: 'Write a change to the house file. ops or do exactly as in dry_run; expect = current revision.',
       // `do` is checked against the full schema above, without paying for it twice
       inputSchema: object({ ops: { type: 'array', items: { type: 'object' } }, do: { type: 'object' }, expect: S }, ['expect']),
+      annotations: { readOnlyHint: false, destructiveHint: true },
     }] : []),
   ];
 }
