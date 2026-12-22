@@ -240,6 +240,8 @@ site:
 
 The surface is smooth and passes through every control (a spline in tension on the grid, src/geom/terrain.ts). Ids are `id`, else `site:terrain:<name>`; unnamed controls are `Point 1`, `Line 2`, `Pad 3` by position. Errors: a control outside the plot, an unknown key, a short line, a crossing closed line, `flat` without `closed`, a step that makes too fine a grid. Lines at different heights that cross or touch give a warning: the ground steps there.
 
+The [slope cottage fixture](../test/fixtures/terrain/house.yaml) combines four corner elevations, a spot height, a contour across the plot, a flat patio pad and an approach path. Open its folder in the editor and switch to Site to inspect the plot. A plain `home-studio inspect <file>` includes a compact `result.site.terrain` summary on houses with terrain.
+
 **Commands.** `terrain.set {corners, step, tension}` (null removes a key), `terrain.point.add {at, h, name, id, as}`, `terrain.point.set {point, ...}`, `terrain.point.delete {point}`, `terrain.line.add {points, h, closed, flat, name, id, as}`, `terrain.line.set {line, ...}` and `terrain.line.delete {line}`, one undo step each, in `home-studio edit` and the editor. A control is named by its uid, its name, `site.terrain.points[i]` / `site.terrain.lines[i]` or an alias.
 
 `home-studio preview house.yaml --view plan --floor site --out site.png` draws the site plan: the plot, the house's walls and rooms, the features (gates with their swing, fence posts, steps), the outdoor things and their names (`--layers ids` for uids; `--focus` a feature or thing to crop to it).

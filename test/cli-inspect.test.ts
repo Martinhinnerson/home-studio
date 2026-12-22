@@ -26,6 +26,15 @@ test('inspect prints compact summary and deterministic filtered results', async 
   expect((await inspect([fixture,'--bounds','-20,-20,-10,-10'])).result).toEqual([]);
 });
 
+test('inspect summarizes terrain without expanding all the controls', () => {
+  const { status, json } = run(join(import.meta.dir, 'fixtures/terrain/house.yaml'));
+  expect(status).toBe(0);
+  expect(json.result.site).toEqual({ grade: -0.3, plot: [-12, -10, 18, 14], terrain: {
+    corners: [-1.2, -1.6, 0.8, 1.2], step: 0.5, tension: 0.35, points: 1, contours: 1, pads: 1,
+  } });
+  expect(run(fixture).json.result.site).toBeUndefined();
+});
+
 test('cursor is bound to the exact bytes and selected filters', async () => {
   const dir = mkdtempSync(join(tmpdir(), 'inspect-'));
   try {

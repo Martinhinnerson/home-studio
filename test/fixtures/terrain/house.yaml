@@ -13,6 +13,8 @@ site:
       - {name: Patio pad, points: [[0, -5], [6, -5], [6, -1], [0, -1]], closed: true, flat: true, h: 0}
     step: 0.5
     tension: 0.35
+  features:
+    - {id: patio-path, type: path, name: Patio path, points: [[3, -9], [3, -7], [2, -4]], width: 1}
 floors:
   - id: main
     z: 0

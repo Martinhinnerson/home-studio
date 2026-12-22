@@ -107,10 +107,16 @@ export async function inspect(args: string[]) {
   const { house } = loaded;
   const envelope = { version: 1, revision, units: 'm' };
   if (!Object.keys(opts).length) {
+    const terrain = house.site.terrain;
+    const site = terrain ? { site: { grade: house.site.grade, plot: house.site.plot, terrain: {
+      corners: terrain.corners, step: terrain.step, tension: terrain.tension,
+      points: terrain.points.length, contours: terrain.lines.filter(line => !line.flat).length,
+      pads: terrain.lines.filter(line => line.flat).length,
+    } } } : {};
     return { ...envelope, result: { floors: house.floors.map(f => ({
       id: f.id, z: f.z, bounds: union([...f.walls.map(w => w.rect), ...f.rooms.flatMap(r => r.rects)]) ?? null,
       walls: f.walls.length, rooms: f.rooms.length, furniture: f.furniture.length, devices: f.devices.length, lamps: f.lamps.length,
-    })), outdoor: house.site.outdoor.length, warnings: loaded.warnings.length } };
+    })), outdoor: house.site.outdoor.length, ...site, warnings: loaded.warnings.length } };
   }
   const signature = digest(JSON.stringify([revision,opts.floor,opts.kind,opts.id,bounds,select])).slice(0,20);
   const start = opts.cursor ? Number(opts.cursor.split('.')[1]) : 0;
