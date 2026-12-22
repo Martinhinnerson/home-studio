@@ -165,3 +165,24 @@ describe('painted wall T-junctions (#67)', () => {
     });
   }
 });
+
+test('flush corner keeps both long faces without competing short faces (#97)', () => {
+  const walls = [{ from: [0, 0], to: [4, 0] }, { from: [4, 0], to: [4, 3] }];
+  const { house } = loadHouse(JSON.stringify({ house: 'L', floors: [{ id: 'g', z: 0, walls }] }));
+  const f = house.floors[0];
+  const colors = ['#1267ab', '#fa1234'];
+  f.walls.forEach((w, i) => w.material = colors[i]);
+  const parts = buildFloor(f, house, new Materials(house.materials), floorOptions(house, 0)).objects;
+  for (const [axis, color] of colors.entries()) {
+    const groups = parts.flatMap(n => [...(n.mesh?.groups.values() ?? [])].filter(g => g.material.key === color));
+    expect(groups).toHaveLength(2);
+    for (const g of groups) {
+      const along = g.nrm.filter((_, i) => i % 3 === axis);
+      const sign = axis ? -1 : 1;
+      expect(along.some(n => n * sign > .99)).toBe(false);
+      expect(along.some(n => n * sign < -.99)).toBe(true);
+      const outside = g.pos.filter((_, i) => i % 3 === axis && g.nrm[i + 1 - 2 * axis] * sign < -.99);
+      expect(axis ? Math.min(...outside) : Math.max(...outside)).toBeCloseTo(axis ? -.06 : 4.06, 6);
+    }
+  }
+});
