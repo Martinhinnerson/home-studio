@@ -15,6 +15,7 @@ import { stringify } from 'yaml';
 
 const USAGE = `usage:
   home-studio edit    <house.yaml> [--expect REV] [--dry-run | --write] < batch.json
+  home-studio terrain import <house.yaml> <file> --origin E,N  (terrain --help)
   home-studio preview <house.yaml> --out view.png [--floor ID] [--focus UID] [--view iso|plan] [--fast]
   home-studio inspect <house.yaml> [filters]  (inspect --help for examples)
   home-studio query   <house.yaml> <contents|near|clearance|violations> ...  (query --help)
@@ -61,6 +62,7 @@ async function load(path: string, strict = false) {
 
 async function main() {
   const [cmd, ...rest] = process.argv.slice(2);
+  if (cmd === 'terrain') return (await import('./terrain-import.ts')).runTerrainImport(rest);
   if (cmd === 'edit') return (await import('./edit.ts')).runEdit(rest);
   if (cmd === 'preview') return (await import('./preview.ts')).runPreview(rest);
   if (cmd === 'task') return (await import('./task.ts')).runTaskCli(rest);

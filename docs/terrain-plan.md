@@ -196,22 +196,19 @@ The normalizer validates the terrain:
 
 Owner decision: wanted soon. No network fetch: the user downloads a file from their survey or mapping agency and imports it with the CLI.
 
-Command: `home-studio terrain import house.yaml <file> --origin E,N [--rotate deg] [--interval 0.25] [--write]`
+Command: `home-studio terrain import house.yaml <file> --origin E,N [--rotate deg] [--interval 0.25] [--datum h] [--preview | --write] [--replace]`
 - `--origin` is where the house's (0, 0) lies in the file's coordinates.
-- `--rotate` is how far the house's x axis is turned from east.
+- `--rotate` is how far the house's x axis is turned counterclockwise from east.
+- Supply projected coordinates in metres. The importer does no reprojection.
 
 Supported formats:
-- **ESRI ASCII grid** (`.asc`). Plain text, trivial to read.
-- **GeoTIFF**, single-band float or integer, uncompressed or Deflate (Bun's zlib). Only the tags needed for the grid's origin and spacing are read. No reprojection: the file must already be in a metric projected CRS.
-- **Contour GeoJSON.** LineStrings with an elevation property (`--field elev`), plus Points as spot heights.
+- **ESRI ASCII grid** (`.asc`). Row one is north, and the header may locate the lower-left cell by its corner or centre.
+- **GeoTIFF** (`.tif`, `.tiff`). North-up classic TIFF with one integer or floating-point band in a metric projected CRS, stored uncompressed or with Deflate.
+- **Contour GeoJSON** (`.geojson`, `.json`). A FeatureCollection of LineStrings and Points, each with a numeric elevation property (`elev` by default, configurable with `--field`).
 
-What import does:
-1. Clips the data to the plot.
-2. Converts heights to "above grade". `--datum` sets which file height equals `site.grade`; by default it is the ground at the house.
-3. For grids: extracts contour lines at `--interval` (marching squares) and simplifies them (Douglas–Peucker, 5 cm tolerance). Adds spot points at local peaks and pits.
-4. Writes everything through `terrain.line.add` / `terrain.point.add` as one batch, so the result is ordinary, editable controls and the YAML stays the source of truth.
+The importer clips controls to the site's plot. The datum is the survey elevation that equals `site.grade`. It defaults to the interpolated grid height at the house origin, or the height of the closest GeoJSON feature. Supply `--datum` when the grid has missing data at the origin. Grids use marching squares at `--interval` (0.25 m by default), simplify contours to 5 cm, and keep spot heights at local peaks and pits.
 
-`--preview` shows the result first, and `--replace` drops the existing imported controls (tagged `source: import`).
+Preview is the default and prints the proposed operations as JSON. `--write` applies a single batch of ordinary terrain commands. `--replace` removes prior controls tagged `source: import` as part of the same batch. The CLI accepts local survey files up to 16 MiB and 4096 contour vertices. Imports follow the editor's limit of 100 operations per batch.
 
 ### Viewer and card
 

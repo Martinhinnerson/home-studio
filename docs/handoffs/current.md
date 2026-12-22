@@ -21,3 +21,5 @@
   - Open next, agent-ready: #121 garden features, #122 outbuildings and canopies, #123 roof windows and balconies, #124 materials as commands, #125 kitchen run / wardrobes as library pieces, #129 house and site fields in the panel, #130 glass with AO, #134, #135, #126–#128.
 - #163: extend stable terrain fixture, docs and compact inspect summary. Claude #114/#154/#155 active; avoid terrain editor, drape and shared preview paths. #137 worker migrates private fixture tests.
 - #163 fixture, docs and compact site terrain summary implemented. Four inspect tests, CLI build and Chrome Site at both widths passed. #135 deferred for active preview edits, #130 investigation noted and reopened.
+- #157 raycast and #162 import assigned to Sol workers. Avoid Claude dirty terrain plan/tools/drape, build and preview paths. Verify #157 in Chrome desktop/phone and #162 CLI on public fixtures.
+- #157 committed 2dcc46b after 20 isolated checks. #162 three formats implemented, 37 focused tests and Chrome Site on scratch imported houses at both widths. No active Claude source files included; #154 may adopt sitePoint separately.

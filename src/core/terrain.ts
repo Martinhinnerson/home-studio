@@ -9,8 +9,8 @@ const isObj = (v: unknown): v is Record<string, any> => !!v && typeof v === 'obj
 const isNum = (v: unknown): v is number => typeof v === 'number' && Number.isFinite(v);
 
 export const TERRAIN_KEYS = ['corners', 'points', 'lines', 'step', 'tension'];
-export const TERRAIN_POINT_KEYS = ['name', 'id', 'at', 'h'];
-export const TERRAIN_LINE_KEYS = ['name', 'id', 'points', 'h', 'closed', 'flat'];
+export const TERRAIN_POINT_KEYS = ['name', 'id', 'at', 'h', 'source'];
+export const TERRAIN_LINE_KEYS = ['name', 'id', 'points', 'h', 'closed', 'flat', 'source'];
 export const TERRAIN_DEFAULTS = { step: 0.5, tension: 0.35 } as const;
 /** The finest and coarsest grid spacing, and the most grid nodes a terrain may have (a 300 x 300 m plot at 0.5 m). */
 export const TERRAIN_LIMITS = { step: [0.1, 5], nodes: 400_000 } as const;
@@ -87,6 +87,7 @@ export function terrain(v: unknown, plot: Rect, fail: Fail, warn: (m: string) =>
     if (!isObj(e)) f('a spot height is {name, at, h}');
     for (const k of Object.keys(e as object)) if (!TERRAIN_POINT_KEYS.includes(k)) f(`'${k}' is not a key of a spot height (${TERRAIN_POINT_KEYS.join(', ')})`);
     const r = e as Record<string, any>;
+    if (r.source !== undefined && r.source !== 'import') f('source must be import');
     const name = typeof r.name === 'string' && r.name.trim() ? r.name.trim() : `Point ${i + 1}`;
     return { uid: uidOf(r, name, f), src, name, at: pt(r.at, 'at', f), h: height(r, f) };
   });
@@ -98,6 +99,7 @@ export function terrain(v: unknown, plot: Rect, fail: Fail, warn: (m: string) =>
     if (!isObj(e)) f('a contour line is {name, points, h, closed, flat}');
     for (const k of Object.keys(e as object)) if (!TERRAIN_LINE_KEYS.includes(k)) f(`'${k}' is not a key of a contour line (${TERRAIN_LINE_KEYS.join(', ')})`);
     const r = e as Record<string, any>;
+    if (r.source !== undefined && r.source !== 'import') f('source must be import');
     for (const k of ['closed', 'flat']) if (r[k] !== undefined && typeof r[k] !== 'boolean') f(`${k}: true or false`);
     const closed = r.closed === true, flat = r.flat === true;
     if (flat && !closed) f('flat: true needs closed: true (a pad is a closed line)');

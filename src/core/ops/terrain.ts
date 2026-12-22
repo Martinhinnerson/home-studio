@@ -19,8 +19,8 @@ const r3 = (v: number) => Math.round(v * 1000) / 1000 + 0;
 const isObj = (v: unknown): v is Record<string, any> => !!v && typeof v === 'object' && !Array.isArray(v);
 
 export const TERRAIN_SET_FIELDS = ['corners', 'step', 'tension'];
-export const TERRAIN_POINT_FIELDS = ['name', 'id', 'at', 'h'];
-export const TERRAIN_LINE_FIELDS = ['name', 'id', 'points', 'h', 'closed', 'flat'];
+export const TERRAIN_POINT_FIELDS = ['name', 'id', 'at', 'h', 'source'];
+export const TERRAIN_LINE_FIELDS = ['name', 'id', 'points', 'h', 'closed', 'flat', 'source'];
 
 export const TERRAIN_COMMANDS = [
   { op: 'terrain.set', fields: TERRAIN_SET_FIELDS,
@@ -81,6 +81,7 @@ function entryOf(c: TerrainCommand, cur: Record<string, any>, list: List, len: L
   put('name', (v) => { if (typeof v !== 'string' || !v.trim()) fail('name is a non-empty text', 'name'); return (v as string).trim(); });
   put('id', (v) => { if (typeof v !== 'string' || !/^[\w:.-]{1,60}$/.test(v)) fail('id is a short id (letters, digits, _ : . -)', 'id'); return v; });
   if (c.h === null) fail('h is needed: metres above the garden\'s level', 'h');
+  put('source', (v) => { if (v !== 'import') fail('source is import', 'source'); return v; });
   put('h', (v) => r3(len(v, 'h', true)));
   if (list === 'points') {
     if (c.at === null) fail('at is needed: [x, y] inside the plot', 'at');
@@ -99,7 +100,7 @@ function entryOf(c: TerrainCommand, cur: Record<string, any>, list: List, len: L
     if (out.flat && !out.closed) fail('flat needs closed: true (a pad is a closed line)', 'flat');
   }
   if (out.h === undefined) fail('give h: metres above the garden\'s level', 'h');
-  const order = list === 'points' ? ['name', 'id', 'at', 'h'] : ['name', 'id', 'points', 'h', 'closed', 'flat'];
+  const order = list === 'points' ? ['name', 'id', 'at', 'h', 'source'] : ['name', 'id', 'points', 'h', 'closed', 'flat', 'source'];
   const ordered: Record<string, unknown> = {};
   for (const k of order) if (out[k] !== undefined) ordered[k] = out[k];
   for (const [k, v] of Object.entries(out)) if (ordered[k] === undefined && v !== undefined) ordered[k] = v;
