@@ -16,3 +16,5 @@ by: claude
 
 ## Log
 
+- 2026-12-22T17:29:51.063Z owner: 1. it is metal, 2. don't matter to me, 3. yes proper windows. The whole roof should be modeled in the application and not a custom model
+- 2026-12-22T17:51:42.400Z claude: Answers applied: 1) metal railing needs balcony railing styles (new task), then the house gets it; 2) chimney stays; 3) roof windows in the roof format (new task), then the baked model goes.

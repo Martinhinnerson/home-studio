@@ -12,3 +12,5 @@ If the card keeps edit mode, its edits (stored in HA) need writing into the home
 
 ## Log
 
+- 2026-12-22T17:28:49.449Z owner: For now, editing in home-studio only is fine.
+- 2026-12-22T17:51:42.438Z claude: OK: editing only in home-studio. Filed the view-only card task.
