@@ -93,6 +93,24 @@ Window / Opening and size presets), Stairs (Straight / L / U), Terrain (already 
 Settings of an existing item stay in Properties. A shared builder (#197) renders chips, modes and fields
 the same way; #198 moves the floor editors onto it; #199 adds number keys for chips and letters for modes.
 
+## The option-bar builder (#197)
+
+`src/app/option-bar.ts` builds the controls of a tool's `options(el)`; the API is documented at the top of
+the file. In short, `const bar = optionBar(el)` empties the bar, and then in order:
+
+- `bar.chips({ id, label, options, value, onPick, native?, scroll? })`: single-select chips, `role=group`,
+  `aria-pressed` and class `on`. `native: { id, label }` keeps a hidden `<select>` (keyboard, scripts, tests);
+  picking either route calls `onPick(value)` once. Returns `{ el, native, value, set(v) }`; `set` only moves
+  the pressed chip. Use it for types and for draw modes (give an option an `id` for a stable button id).
+  `scroll: true` makes a long row scroll sideways at 375 px with a fading right edge.
+- `bar.number`, `bar.select`, `bar.toggle`: a labelled field each; `.el` is the label (set `.hidden` to show
+  or hide the field for the current type) and `.input` the control.
+- `bar.hint(text)`: the line under the bar.
+
+The tool's name is set by main.ts before `options()` runs. CSS: `.seg.chips` (wraps), `.seg.chips.scroll`
+(narrow viewers), `.opt-native` (hidden select) in the option-bar block of style.css. Site tools use it; the
+floor editors move over in #198 (segment-options.ts still wraps their selects until then).
+
 ## Layout at 375 px
 
 - The bar sits at the bottom left, between the screen edge and the zoom buttons (about 225 px wide).
@@ -114,7 +132,7 @@ the same way; #198 moves the floor editors onto it; #199 adds number keys for ch
 | #194 | Freehand drawing for line features (paths, hedges, fences) | open |
 | #195 | Snapping for freehand and rectangle drawing | open |
 | #196 | Edit a placed area from the option bar: retype, redraw, simplify | open |
-| #197 | Shared option-bar builder for tool chips, modes and fields | open |
+| #197 | Shared option-bar builder for tool chips, modes and fields | done (src/app/option-bar.ts; site tools use it) |
 | #198 | Walls, Rooms, Openings and Stairs option bars in the same pattern | open (after #197) |
 | #199 | Option bar keyboard: number keys pick a chip, letters switch the draw mode | open |
 | #200 | Header overflows at 375 px when the house has unsaved changes | open (bug) |

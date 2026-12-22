@@ -1,0 +1,123 @@
+// The shared option bar builder (#197, part of #92; docs/site-tools.md). A tool's options(el) fills the
+// floating context bar (#tool-options) with the same few kinds of control, built here so every editor looks
+// and behaves alike:
+//
+//   const bar = optionBar(el);
+//   const types = bar.chips({ id: 'site-types', label: 'Area type', options: [{ value: 'lawn', label: 'Lawn' }, ...],
+//                             value: this.type, native: { id: 'site-type', label: 'type' }, scroll: true,
+//                             onPick: (v) => { ... } });
+//   const modes = bar.chips({ id: 'site-mode', label: 'Draw', options, value, onPick });   // no native: buttons only
+//   const width = bar.number({ id: 'site-width', label: 'width', unit: 'm', step: 0.01, min: 0.01, value: '', onInput });
+//   const steps = bar.select({ id: 'site-steps', label: 'steps', options: [['', 'none'], ['n', 'north']], onChange });
+//   const gate  = bar.toggle({ id: 'site-gate', label: 'gate', onChange });
+//   bar.hint('Click points ...');
+//
+// - chips(): a single-select row, role=group, one button per option with aria-pressed and class "on".
+//   With `native`, a real <select> (same id, same options) stays in the DOM out of sight for keyboard users,
+//   scripts and tests; picking a chip sets it and fires its change event, and changing it moves the chips.
+//   Without `native` the buttons are the control. onPick(value) runs for either route. `.set(v)` moves the
+//   pressed chip without calling onPick; `.value` reads it. `scroll: true` is for long rows (see below).
+// - number(), select(), toggle(): a labelled <input type=number>, <select> or checkbox. Each returns
+//   { el, input|select, hidden } style handles: `.el` is the label, so a tool shows or hides a field with
+//   `ctl.el.hidden = ...`.
+// - hint(text): the line under the bar (#hint), unless a drawing guide or note is using it.
+// The tool's name is not built here: main.ts puts it in #ctx-tool before options() runs.
+//
+// 375 px: the bar wraps onto more rows (never hides options past its edge); a chips row marked `scroll`
+// (class "scroll") stays on one line and scrolls sideways with its right edge fading out. Chip labels never
+// wrap. The CSS is the "option bar" block in style.css; this file only sets classes, so a new control needs
+// no new CSS. Keep this API small: add a control kind only when two tools need it.
+
+export interface ChipOption { value: string; label: string; title?: string; id?: string }
+export interface Chips { el: HTMLElement; native?: HTMLSelectElement; value: string; set(v: string): void }
+export interface Field<T extends HTMLElement> { el: HTMLLabelElement; input: T }
+
+export interface OptionBar {
+  chips(o: { id: string; label: string; options: ChipOption[]; value: string; onPick: (v: string) => void;
+    native?: { id: string; label: string }; scroll?: boolean }): Chips;
+  number(o: { id: string; label: string; unit?: string; step?: number; min?: number; width?: string; value?: string;
+    onInput: (v: string) => void }): Field<HTMLInputElement>;
+  select(o: { id: string; label: string; options: [string, string][]; value?: string; onChange: (v: string) => void }): Field<HTMLSelectElement>;
+  toggle(o: { id: string; label: string; checked?: boolean; onChange: (on: boolean) => void }): Field<HTMLInputElement>;
+  hint(text: string): void;
+}
+
+function make<K extends keyof HTMLElementTagNameMap>(tag: K, props: Partial<HTMLElementTagNameMap[K]> & Record<string, unknown> = {}, ...kids: (Node | string)[]): HTMLElementTagNameMap[K] {
+  const e = document.createElement(tag);
+  Object.assign(e, props);
+  e.append(...kids);
+  return e;
+}
+
+/** Start an option bar in `el` (which is emptied). */
+export function optionBar(el: HTMLElement): OptionBar {
+  el.replaceChildren();
+  const labelled = (id: string, label: string, control: HTMLElement, unit?: string): HTMLLabelElement =>
+    make('label', { id: `${id}-l` }, `${label} `, control, ...(unit ? [` ${unit}`] : []));
+
+  return {
+    chips({ id, label, options, value, onPick, native, scroll }) {
+      const group = make('span', { id, className: 'seg chips' + (scroll ? ' scroll' : '') });
+      group.setAttribute('role', 'group');
+      group.setAttribute('aria-label', label);
+      const buttons = options.map((o) => {
+        const b = make('button', { type: 'button', textContent: o.label });
+        b.dataset.value = o.value;
+        if (o.title) b.title = o.title;
+        if (o.id) b.id = o.id;
+        return b;
+      });
+      group.append(...buttons);
+      let select: HTMLSelectElement | undefined;
+      const api: Chips = {
+        el: group, native: undefined, value,
+        set(v) {
+          api.value = v;
+          for (const b of buttons) { const on = b.dataset.value === v; b.classList.toggle('on', on); b.setAttribute('aria-pressed', String(on)); }
+          if (select) select.value = v;
+        },
+      };
+      const pick = (v: string) => { api.set(v); onPick(v); };
+      if (native) {
+        select = make('select', { id: native.id });
+        for (const o of options) select.append(make('option', { value: o.value, textContent: o.value }));
+        select.onchange = () => pick(select!.value);
+        api.native = select;
+        el.append(group, make('label', { className: 'opt-native' }, `${native.label} `, select));
+      } else el.append(group);
+      buttons.forEach((b) => { b.onclick = () => { if (api.value !== b.dataset.value) { if (select) { select.value = b.dataset.value!; select.dispatchEvent(new Event('change', { bubbles: true })); } else pick(b.dataset.value!); } }; });
+      api.set(value);
+      return api;
+    },
+    number({ id, label, unit, step, min, width = '5em', value = '', onInput }) {
+      const input = make('input', { type: 'number', id, value });
+      if (step !== undefined) input.step = String(step);
+      if (min !== undefined) input.min = String(min);
+      input.style.width = width;
+      input.oninput = () => onInput(input.value);
+      const lab = labelled(id, label, input, unit);
+      el.append(lab);
+      return { el: lab, input };
+    },
+    select({ id, label, options, value = '', onChange }) {
+      const input = make('select', { id });
+      for (const [v, t] of options) input.append(make('option', { value: v, textContent: t }));
+      input.value = value;
+      input.onchange = () => onChange(input.value);
+      const lab = labelled(id, label, input);
+      el.append(lab);
+      return { el: lab, input };
+    },
+    toggle({ id, label, checked = false, onChange }) {
+      const input = make('input', { type: 'checkbox', id, checked });
+      input.onchange = () => onChange(input.checked);
+      const lab = make('label', { id: `${id}-l` }, input, ` ${label}`);
+      el.append(lab);
+      return { el: lab, input };
+    },
+    hint(text) {
+      const h = document.getElementById('hint');
+      if (h && !h.className) { h.textContent = text; h.title = text; }
+    },
+  };
+}

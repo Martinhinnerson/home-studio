@@ -15,6 +15,7 @@ import { uidKey, uids } from '../core/normalize.ts';
 import type { Editor } from './editor.ts';
 import { ACCENT, DRAW, marker, polyline } from './overlay.ts';
 import { dist, project, r3, snapGrid, type P } from './snap.ts';
+import { optionBar } from './option-bar.ts';
 import { Tool } from './tool-base.ts';
 import * as THREE from 'three';
 
@@ -88,49 +89,38 @@ export class SiteTool extends Tool {
   private get minPoints(): number { return this.isLine ? 2 : 3; }
 
   options(el: HTMLElement): void {
-    // #92: the types as chips (the native select stays for the keyboard and scripts, out of sight), and for
-    // areas the draw mode
+    // #92, #197: the types as chips (the native select stays for the keyboard and scripts, out of sight), and
+    // for areas the draw mode; the controls come from the shared option bar
     const types = KINDS[this.kind].types, noun = this.kind === 'areas' ? 'Area' : this.kind === 'paths' ? 'Path' : 'Line';
-    el.innerHTML = `<span class="seg chips" role="group" aria-label="${noun} type" id="site-types">${types.map((t) => `<button type="button" data-type="${t}">${typeLabel(t)}</button>`).join('')}</span>
-      <label class="native-option site-native">type <select id="site-type">${types.map((t) => `<option value="${t}">${t}</option>`).join('')}</select></label>
-      ${this.kind === 'areas' ? `<span class="seg" role="group" aria-label="Draw" id="site-mode">${DRAW_MODES.map(([k, t, tip]) => `<button type="button" id="site-${k}" data-mode="${k}" title="${tip}">${t}</button>`).join('')}</span>` : ''}
-      <label id="site-width-l">width <input type="number" id="site-width" step="0.01" min="0.01" style="width:5em"> m</label>
-      <label id="site-steps-l">steps <select id="site-steps"><option value="">none</option><option value="n">north</option><option value="e">east</option><option value="s">south</option><option value="w">west</option></select></label>
-      <label id="site-style-l">style <select id="site-style"><option value="">picket</option><option>board</option><option>panel</option><option>mesh</option><option>glass</option></select></label>
-      <label id="site-gate-l"><input type="checkbox" id="site-gate"> gate</label>`;
-    const type = el.querySelector<HTMLSelectElement>('#site-type')!, width = el.querySelector<HTMLInputElement>('#site-width')!;
-    const steps = el.querySelector<HTMLSelectElement>('#site-steps')!, gate = el.querySelector<HTMLInputElement>('#site-gate')!;
+    const bar = optionBar(el);
+    const chips = bar.chips({ id: 'site-types', label: `${noun} type`, scroll: true, native: { id: 'site-type', label: 'type' },
+      options: types.map((t) => ({ value: t, label: typeLabel(t) })), value: this.type,
+      onPick: (t) => { this.type = t; this.width = ''; width.input.value = ''; this.steps = ''; steps.input.value = ''; sync(); } });
+    const modes = this.kind !== 'areas' ? null : bar.chips({ id: 'site-mode', label: 'Draw', value: this.mode,
+      options: DRAW_MODES.map(([k, t, tip]) => ({ value: k, label: t, title: tip, id: `site-${k}` })),
+      onPick: (m) => {
+        this.mode = m as DrawMode;
+        if (this.mode !== 'points' && this.pts.length) { this.pts = []; this.ov.clear('site-'); this.handles(); }
+        sync();
+      } });
+    const width = bar.number({ id: 'site-width', label: 'width', unit: 'm', step: 0.01, min: 0.01, value: this.width, onInput: (v) => { this.width = v; this.preview(); } });
+    const steps = bar.select({ id: 'site-steps', label: 'steps', value: this.steps, onChange: (v) => { this.steps = v; },
+      options: [['', 'none'], ['n', 'north'], ['e', 'east'], ['s', 'south'], ['w', 'west']] });
+    const style = bar.select({ id: 'site-style', label: 'style', value: this.style, onChange: (v) => { this.style = v; },
+      options: [['', 'picket'], ['board', 'board'], ['panel', 'panel'], ['mesh', 'mesh'], ['glass', 'glass']] });
+    const gate = bar.toggle({ id: 'site-gate', label: 'gate', checked: this.gateMode, onChange: (on) => { this.gateMode = on; } });
     const sync = () => {
-      for (const b of el.querySelectorAll<HTMLButtonElement>('#site-types button')) { b.classList.toggle('on', b.dataset.type === this.type); b.setAttribute('aria-pressed', String(b.dataset.type === this.type)); }
-      for (const b of el.querySelectorAll<HTMLButtonElement>('#site-mode button')) { b.classList.toggle('on', b.dataset.mode === this.mode); b.setAttribute('aria-pressed', String(b.dataset.mode === this.mode)); }
-      const hint = document.getElementById('hint');
-      if (hint && !hint.className) { hint.textContent = this.hint + ' Space-drag pans.'; hint.title = hint.textContent; }
-      width.placeholder = String(this.def.width ?? '');
-      el.querySelector<HTMLElement>('#site-width-l')!.hidden = !this.isLine;
-      el.querySelector<HTMLElement>('#site-steps-l')!.hidden = !STEPPED.includes(this.type);
-      el.querySelector<HTMLElement>('#site-gate-l')!.hidden = !GATED.includes(this.type);
-      el.querySelector<HTMLElement>('#site-style-l')!.hidden = this.type !== 'fence';
-      if (!GATED.includes(this.type)) { this.gateMode = false; gate.checked = false; }
+      chips.set(this.type);
+      modes?.set(this.mode);
+      bar.hint(this.hint + ' Space-drag pans.');
+      width.input.placeholder = String(this.def.width ?? '');
+      width.el.hidden = !this.isLine;
+      steps.el.hidden = !STEPPED.includes(this.type);
+      gate.el.hidden = !GATED.includes(this.type);
+      style.el.hidden = this.type !== 'fence';
+      if (!GATED.includes(this.type)) { this.gateMode = false; gate.input.checked = false; }
       this.preview();
     };
-    type.value = this.type; width.value = this.width; steps.value = this.steps; gate.checked = this.gateMode;
-    const style = el.querySelector<HTMLSelectElement>('#site-style')!;
-    style.value = this.style;
-    style.onchange = () => { this.style = style.value; };
-    type.onchange = () => { this.type = type.value; this.width = ''; width.value = ''; this.steps = ''; steps.value = ''; sync(); };
-    for (const b of el.querySelectorAll<HTMLButtonElement>('#site-types button')) b.onclick = () => {
-      if (type.value === b.dataset.type) return;
-      type.value = b.dataset.type!;
-      type.dispatchEvent(new Event('change', { bubbles: true }));
-    };
-    for (const b of el.querySelectorAll<HTMLButtonElement>('#site-mode button')) b.onclick = () => {
-      this.mode = b.dataset.mode as DrawMode;
-      if (this.mode !== 'points' && this.pts.length) { this.pts = []; this.ov.clear('site-'); this.handles(); }
-      sync();
-    };
-    width.oninput = () => { this.width = width.value; this.preview(); };
-    steps.onchange = () => { this.steps = steps.value; };
-    gate.onchange = () => { this.gateMode = gate.checked; };
     sync();
   }
 

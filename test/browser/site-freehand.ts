@@ -38,14 +38,14 @@ try {
     const chips = p.locator('#context-bar #site-types button');
     assert.deepEqual(await chips.allTextContents(), ['Lawn', 'Paving', 'Deck', 'Bed', 'Pond', 'Terrace', 'Pool']);
     assert.ok(await chips.first().isVisible());
-    assert.ok((await p.locator('#tool-options .site-native').boundingBox())!.width <= 2, 'the dropdown is out of sight');
-    assert.equal(await p.getAttribute('#site-types [data-type=lawn]', 'aria-pressed'), 'true');
+    assert.ok((await p.locator('#tool-options .opt-native').boundingBox())!.width <= 2, 'the dropdown is out of sight');
+    assert.equal(await p.getAttribute('#site-types [data-value=lawn]', 'aria-pressed'), 'true');
     assert.deepEqual(await p.locator('#site-mode button').allTextContents(), ['Points', 'Rectangle', 'Freehand']);
 
     // a chip changes the type
-    await p.click('#site-types [data-type=bed]');
-    assert.equal(await p.getAttribute('#site-types [data-type=bed]', 'aria-pressed'), 'true');
-    assert.equal(await p.getAttribute('#site-types [data-type=lawn]', 'aria-pressed'), 'false');
+    await p.click('#site-types [data-value=bed]');
+    assert.equal(await p.getAttribute('#site-types [data-value=bed]', 'aria-pressed'), 'true');
+    assert.equal(await p.getAttribute('#site-types [data-value=lawn]', 'aria-pressed'), 'false');
     assert.equal(await p.inputValue('#site-type'), 'bed');
 
     // freehand: a wobbly loop, ending where it began
@@ -82,7 +82,7 @@ try {
     assert.equal((await features()).length, n0 + 1);
 
     // rectangle: a drag from corner to corner, a pond
-    await p.click('#site-types [data-type=water]');
+    await p.click('#site-types [data-value=water]');
     await p.click('#site-rect');
     await p.mouse.move(...await at(mx(0.65), my(0.6)));
     await p.mouse.down();
