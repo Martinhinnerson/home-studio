@@ -3,7 +3,7 @@
 // tree is copied to a temp folder (other agents' unfinished files are left out), then typecheck, `bun test`
 // and, with --browser, the browser suites run there side by side. Nothing is committed unless every check
 // passes; on failure the paths are unstaged again.
-//   --browser       the smoke suites plus the suites that cover the changed paths (tools/browser-suites.ts)
+//   --browser       the smoke suites plus the suites that cover the changed paths (tools/browser-suites.ts, read from the isolated copy; a row whose test file is not there is skipped with a note)
 //   --browser=all   every browser suite
 //   --as a,b        choose the suites as if only those paths had changed (to try the selection)
 // Each check has a time limit (CHECKPOINT_LIMIT_S overrides): one that exceeds it is killed and reported by name.
@@ -12,7 +12,8 @@ import { spawnSync } from 'node:child_process';
 import { tmpdir } from 'node:os';
 import { mkdtempSync, rmSync, symlinkSync } from 'node:fs';
 import { join, resolve } from 'node:path';
-import { select, type Suite } from './browser-suites.ts';
+import type { Suite } from './browser-suites.ts';
+import { loadSuiteTable } from './suite-table.ts';
 import { JOBS, runAll, type Job } from './run-checks.ts';
 
 const root = resolve(import.meta.dir, '..');
@@ -60,7 +61,7 @@ try {
   ];
   const env: Record<string, string> = {};
   if (browser) {
-    const suites: Suite[] = select(as.length ? as : mine.split('\n').filter(Boolean), all);
+    const suites: Suite[] = (await loadSuiteTable(tmp)).select(as.length ? as : mine.split('\n').filter(Boolean), all);
     console.log(`checkpoint: browser suites: ${suites.map((x) => x.name).join(', ')}${all ? ' (all)' : ''}`);
     // one build of the app and of the viewer for every suite that serves them (they would otherwise each build into out/)
     if (suites.some((x) => x.name === 'static' || x.name === 'render')) {
