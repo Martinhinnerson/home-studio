@@ -5,6 +5,7 @@ import { createHash } from 'node:crypto';
 import { dirname } from 'node:path';
 import { loadHouse, HouseError } from '../core/index.ts';
 import { graphQuery, GRAPH_SUBS } from './graph-query.ts';
+import { spatialQuery, spatialHelp, SPATIAL_SUBS, SPATIAL_FLAGS } from './spatial-query.ts';
 import type { Floor, House, Item, P2, Site, Terrain } from '../core/spec.ts';
 import { CATALOGUE } from '../app/catalogue.ts';
 import { roomGeometry, type RoomGeometry } from '../geom/room-geometry.ts';
@@ -30,6 +31,7 @@ export const queryHelp = `home-studio query <house.yaml> <command> [args] [--jso
                                   the house joined to Home Assistant: rooms, things, entities, devices, integrations, areas; edges are
                                   model, ha, confirmed or inferred, with source, freshness and ambiguity. Reads snapshot files (fixtures
                                   or K1 exports), never a live HA. --snapshot repeats for several instances.
+${spatialHelp}
 Metres and degrees. --floor site is the garden. A key or id that matches on several floors, and an item on
 the boundary of two rooms, return every match. A trailing ~ or "approx" lists what was only nominal
 (size-nominal, depth-assumed, height-nominal, model-bounds, ...).
@@ -42,8 +44,8 @@ class QueryError extends Error {
   constructor(message: string, readonly status = 2) { super(message); }
 }
 
-const flags = ['floor', 'radius', 'limit', 'json', 'fail', 'snapshot', 'links', 'now'];
-const COMMANDS = ['contents', 'near', 'clearance', 'violations', 'ground', 'graph'];
+const flags = ['floor', 'radius', 'limit', 'json', 'fail', 'snapshot', 'links', 'now', ...SPATIAL_FLAGS];
+const COMMANDS = ['contents', 'near', 'clearance', 'violations', 'ground', 'graph', ...SPATIAL_SUBS];
 /** A ground point lies on a spot height within this distance (m). */
 const SPOT_TOLERANCE = 0.05;
 const r3 = (v: number) => Math.round(v * 1e3) / 1e3;
@@ -71,6 +73,12 @@ function parse(args: string[]) {
     if (extra.length > 1) throw new QueryError('too many arguments');
     return { file, command, target, points: [] as P2[], floor: undefined, radius: undefined, limit: 0, json: 'json' in opts, fail: false,
       graph: { sub: target, arg: extra[0], snapshots, links: opts.links, now: opts.now } };
+  }
+  if (SPATIAL_SUBS.includes(command)) {
+    if (extra.length) throw new QueryError('too many arguments');
+    if (snapshots.length || opts.links || opts.now || opts.radius !== undefined || 'fail' in opts) throw new QueryError(`${command} does not take --snapshot, --links, --now, --radius or --fail`);
+    return { file, command, target, points: [] as P2[], floor: undefined, radius: undefined, limit: 0, json: 'json' in opts, fail: false,
+      spatial: { sub: command, target, floor: opts.floor, opts } };
   }
   if (snapshots.length || opts.links || opts.now) throw new QueryError('--snapshot, --links and --now are for graph only');
   if (command === 'ground') {
@@ -379,6 +387,10 @@ export async function query(args: string[]) {
   const loaded = loadHouse(bytes.toString('utf8'), { dir: dirname(p.file), lenient: true });
   if (p.command === 'graph') {
     const g = await graphQuery(loaded.house, loaded.document.raw(), revision, (p as any).graph);
+    return { json: p.json, fail: false, problems: 0, command: p.command, envelope: { version: 1, revision, units: 'm', result: g.result }, text: g.text };
+  }
+  if (SPATIAL_SUBS.includes(p.command)) {
+    const g = spatialQuery(loaded.house, (p as any).spatial);
     return { json: p.json, fail: false, problems: 0, command: p.command, envelope: { version: 1, revision, units: 'm', result: g.result }, text: g.text };
   }
   if (p.command === 'ground') {
