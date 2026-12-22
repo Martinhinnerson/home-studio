@@ -12,7 +12,7 @@ taken_by: claude-roofwin
 taken_at: 2026-12-22T07:55:43.020Z
 ---
 
-From the house rebuild (G07). The three roof windows, the balcony and the basement windows exist only inside models. Add roof windows (placed on a roof plane), a balcony element (slab, railing kind, doors to it), and make sure basement windows can be ordinary openings; read the basement window positions out of their model for the owner's house. See ~/Projects/home/tools/floorplan/studio/rebuild/GAPS.md G07.
+From the house rebuild (G07). The three roof windows, the balcony and the basement windows exist only inside models. Add roof windows (placed on a roof plane), a balcony element (slab, railing kind, doors to it), and make sure basement windows can be ordinary openings; read the basement window positions out of their model for the owner's house. (rebuild gap G07).
 
 ## Log
 

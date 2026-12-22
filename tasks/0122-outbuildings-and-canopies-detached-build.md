@@ -12,7 +12,7 @@ taken_by: claude-outbuild
 taken_at: 2026-12-22T07:55:42.904Z
 ---
 
-From the house rebuild (G04b). The garage, the porch roof and the driveway ramp exist only as models. Support a detached building (its own walls, openings and roof, on the site), a canopy roof on posts, and a ramp with retaining walls, all through commands. See ~/Projects/home/tools/floorplan/studio/rebuild/GAPS.md G04.
+From the house rebuild (G04b). The garage, the porch roof and the driveway ramp exist only as models. Support a detached building (its own walls, openings and roof, on the site), a canopy roof on posts, and a ramp with retaining walls, all through commands. (rebuild gap G04).
 
 ## Log
 

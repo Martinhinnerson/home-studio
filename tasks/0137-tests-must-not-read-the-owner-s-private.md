@@ -14,3 +14,4 @@ Seven test files reach into ~/Projects/home (core-normalize, roof-commands, core
 
 ## Log
 
+- 2026-12-22T08:16:21.550Z claude: Also: tasks/0126-0128 and docs/plan.md still name a private path in the owner's home folder; replace with a neutral reference (tasks 0117-0125 done in the round-10 follow-up).

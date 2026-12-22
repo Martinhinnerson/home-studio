@@ -12,7 +12,7 @@ taken_by: claude-materials
 taken_at: 2026-12-22T07:55:42.444Z
 ---
 
-From the house rebuild (G08). The owner's house has 47 custom materials and no command can add one. Add material.add/set/delete (colour, roughness, texture, pattern, scale) and use them from the Materials tab. See ~/Projects/home/tools/floorplan/studio/rebuild/GAPS.md G08.
+From the house rebuild (G08). The owner's house has 47 custom materials and no command can add one. Add material.add/set/delete (colour, roughness, texture, pattern, scale) and use them from the Materials tab. (rebuild gap G08).
 
 ## Log
 

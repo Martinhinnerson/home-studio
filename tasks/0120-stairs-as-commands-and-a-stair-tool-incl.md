@@ -12,7 +12,7 @@ taken_by: claude-stairs
 taken_at: 2026-12-22T07:08:45.088Z
 ---
 
-From the house rebuild (G05). No stair command exists. Add stair.add/set/delete for the stair kinds the format has (straight, L, U, split-level with landings), a Stair tool that places one between two floors with the rise checked, and handles for width, run and turn. Then the owner's split-level stair can be rebuilt. See ~/Projects/home/tools/floorplan/studio/rebuild/GAPS.md G05.
+From the house rebuild (G05). No stair command exists. Add stair.add/set/delete for the stair kinds the format has (straight, L, U, split-level with landings), a Stair tool that places one between two floors with the rise checked, and handles for width, run and turn. Then the owner's split-level stair can be rebuilt. (rebuild gap G05).
 
 ## Log
 

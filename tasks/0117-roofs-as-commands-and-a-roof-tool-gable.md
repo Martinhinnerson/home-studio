@@ -12,7 +12,7 @@ taken_by: claude-roofs
 taken_at: 2026-12-22T07:08:46.322Z
 ---
 
-From the house rebuild (G01). No command adds or edits site.roofs. Add roof.add/set/delete (gable, hip, shed, flat; pitch, overhang, eaves and ridge heights, which walls it rests on), dormers and chimneys as parts of a roof, and a Roof tool in the editor (pick walls or draw an outline, then adjust pitch and overhang with handles and Properties). Undo through the command layer. See ~/Projects/home/tools/floorplan/studio/rebuild/GAPS.md G01.
+From the house rebuild (G01). No command adds or edits site.roofs. Add roof.add/set/delete (gable, hip, shed, flat; pitch, overhang, eaves and ridge heights, which walls it rests on), dormers and chimneys as parts of a roof, and a Roof tool in the editor (pick walls or draw an outline, then adjust pitch and overhang with handles and Properties). Undo through the command layer. (rebuild gap G01).
 
 ## Log
 

@@ -12,7 +12,7 @@ taken_by: claude-garden
 taken_at: 2026-12-22T07:55:43.118Z
 ---
 
-From the house rebuild (G04a). These exist in the owner's house only as models or hand-written site entries. Add commands and Site tools for paths (width, material), fences (height, style, gates), decks (height, boards, steps), ponds and beds (outline), and the ground surface. Relates to #92 and #114. See ~/Projects/home/tools/floorplan/studio/rebuild/GAPS.md G04.
+From the house rebuild (G04a). These exist in the owner's house only as models or hand-written site entries. Add commands and Site tools for paths (width, material), fences (height, style, gates), decks (height, boards, steps), ponds and beds (outline), and the ground surface. Relates to #92 and #114. (rebuild gap G04).
 
 ## Log
 
