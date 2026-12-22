@@ -7,6 +7,8 @@ Format 1 is a superset of the ha-house3d house file, so a house written for ha-h
 Editors that read JSON Schema (VS Code with the YAML extension, for example) check and complete the file when it starts with
 `# yaml-language-server: $schema=<path to>/schema/house.schema.json`. home-studio checks the file against the same schema.
 
+`check` also warns about a furniture, device or outdoor thing whose `type` the builder does not have (and has no `model`), and about a key it does not know on a floor, wall, opening, door or room (`floors[0].heigt: 'heigt' is not a known key here; did you mean 'height'?`); `check --strict` fails on both. Keys starting with `_` are yours. The keys of things and lamps, stairs and the site are not checked this way.
+
 Keys marked *(viewer)* are not used to build the model: they are passed through to the viewer (the Home Assistant card) unchanged, which uses them to follow Home Assistant entities.
 
 ## Coordinates

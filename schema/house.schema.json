@@ -671,6 +671,15 @@
              "head": {
               "type": "number"
              },
+             "name": {
+              "description": "a door's name when door.name is not given"
+             },
+             "entity": {
+              "description": "(viewer) the opening's contact sensor; door.entity wins"
+             },
+             "sensor": {
+              "description": "read as entity by the home graph"
+             },
              "door": {
               "type": "object",
               "properties": {
@@ -680,6 +689,9 @@
                "entity": {
                 "type": "string",
                 "pattern": "^[a-z_]+\\.[a-z0-9_]+$"
+               },
+               "outer": {
+                "description": "an outer door (default: whether the wall is outer)"
                },
                "hinge": {
                 "enum": [

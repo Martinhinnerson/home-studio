@@ -115,12 +115,18 @@ async function library(mesh: Mesh, it: Item, t: string, ctx: ThingContext): Prom
   return ownFile ? origin : null;
 }
 
+/** The item's type when nothing can draw it (no built-in shape, no `model`); else null. */
+export function unknownType(item: Record<string, unknown>): string | null {
+  const t = String(item.type || 'box');
+  return t === 'import' || t in TYPES || item.model ? null : t;
+}
+
 /** One furniture, device or garden item. Pergolas (and items with `exterior: true`) go to the
  *  outside view only. */
 export async function buildThing(item: Item, ctx: ThingContext): Promise<{ nodes: SceneNode[]; exterior?: SceneNode[] }> {
   const t = item.type || 'box';
   if (t === 'import') return importModel(item, ctx);
-  if (!(t in TYPES) && !item.model) {
+  if (unknownType(item) !== null) {
     throw new Error(`${item.src}: unknown furniture type '${t}' (one of ${Object.keys(TYPES).sort().join(', ')})`);
   }
   const it: Item = { ...item };
