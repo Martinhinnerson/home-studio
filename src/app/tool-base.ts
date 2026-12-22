@@ -6,6 +6,8 @@ import { dryRun } from './tool-dry.ts';
 import { floorId, floorWalls } from './edits.ts';
 import { ACCENT, DRAW, marker } from './overlay.ts';
 import { bestSnap, buildSnapContext, r3, type P, type SnapCandidate, type SnapContext, type Snapped, type WallLine } from './snap.ts';
+import { guideLayer } from './guide-layer.ts';
+import { guideCandidates, guidesOf, snapName } from './guides.ts';
 import { roomShape, shapeRings } from './tool-logic.ts';
 import { toolOverlay, type ToolOverlay } from './tool-overlay.ts';
 
@@ -14,6 +16,7 @@ export type ToolSnap = Snapped & { cand?: SnapCandidate };
 
 const SNAPPED_KIND: Record<SnapCandidate['kind'], Snapped['kind']> = {
   endpoint: 'end', intersection: 'end', midpoint: 'line', centre: 'line', perpendicular: 'line', 'on-wall-line': 'line', 'on-wall-face': 'face', extension: 'line', grid: 'grid',
+  guide: 'line', 'guide-intersection': 'end',
 };
 
 export abstract class Tool {
@@ -44,10 +47,14 @@ export abstract class Tool {
   activate(): void { this.ov.tool = this.name; }
   deactivate(): void {
     this.ed.overlay.clearTool();
+    guideLayer(this.ed).highlight([]);
     this.ov.clear();
     this.ov.clearNote();
   }
   options(_el: HTMLElement): void {}
+
+  /** Guide crossings with a wall's face snap to its centre line (the wall tool: drawn walls join there). */
+  protected get guidesToCentre(): boolean { return false; }
 
   protected get vp() { return this.ed.vp; }
   protected get ov(): ToolOverlay { return toolOverlay(this.ed.vp); }
@@ -59,7 +66,7 @@ export abstract class Tool {
   /** The snap reach at a floor point: `px` screen pixels there (in 3D the scale changes with depth;
    *  the camera's target is not where the pointer is). */
   protected tolAt(p: P, px = 12): number {
-    if (this.vp.mode === 'plan') return this.tol(px);
+    if (this.vp.mode === 'plan') return px * this.vp.metresPerPixel();     // the same pixels at every zoom (#211)
     const z = this.fz, a = this.vp.toScreen([p[0], p[1], z]), bx = this.vp.toScreen([p[0] + 0.1, p[1], z]), by = this.vp.toScreen([p[0], p[1] + 0.1, z]);
     const pix = (Math.hypot(bx[0] - a[0], bx[1] - a[1]) + Math.hypot(by[0] - a[0], by[1] - a[1])) / 2;
     if (!(pix > 1e-6) || !Number.isFinite(pix)) return this.tol(px);
@@ -93,12 +100,15 @@ export abstract class Tool {
   }
 
   /** The pointer on the floor, snapped by the ranked snap (bestSnap: wall ends, crossings, mid points,
-   *  faces, room corners, the grid); Shift: no snapping. The same point is previewed and committed. */
-  protected snap(ev: PointerEvent | MouseEvent, exclude?: string | string[], anchor?: P): ToolSnap | null {
+   *  faces, room corners, construction guides, the grid); Shift: no snapping. The same point is previewed
+   *  and committed. */
+  protected snap(ev: PointerEvent | MouseEvent, exclude?: string | string[], anchor?: P, useGuides = true): ToolSnap | null {
     const p = this.pointerPoint(ev);
     if (!p) return null;
     if (ev.shiftKey) { this.prevSnap = null; return { p: [r3(p[0]), r3(p[1])], kind: 'none' }; }
-    const c = bestSnap(p, this.snapContext(), { tolerance: this.tolAt(p), exclude: exclude === undefined ? undefined : Array.isArray(exclude) ? exclude : [exclude], anchor, previous: this.prevSnap });
+    const ctx = this.snapContext(), opts = { tolerance: this.tolAt(p), exclude: exclude === undefined ? undefined : Array.isArray(exclude) ? exclude : [exclude], anchor, previous: this.prevSnap };
+    const extra = useGuides ? guideCandidates(p, guideLayer(this.ed).shown(), { ...opts, walls: ctx.walls, grid: ctx.grid.step, toCentre: this.guidesToCentre }) : [];
+    const c = bestSnap(p, ctx, { ...opts, extra });
     this.prevSnap = c;
     if (!c) return { p: [r3(p[0]), r3(p[1])], kind: 'none' };
     return { p: [r3(c.point[0]), r3(c.point[1])], kind: SNAPPED_KIND[c.kind], cand: c };
@@ -106,10 +116,11 @@ export abstract class Tool {
 
   protected showSnap(s: ToolSnap | null): void {
     const color = s?.kind === 'end' ? ACCENT : s?.kind === 'face' || s?.kind === 'line' ? '#0b9b6a' : DRAW;
-    this.ed.overlay.set('tool-snap', s ? marker([s.p[0], s.p[1], this.fz + 0.02], color, Math.max(0.04, this.tol(5))) : null);
+    this.ed.overlay.set('tool-snap', s ? marker([s.p[0], s.p[1], this.fz + 0.02], color, this.vp.mode === 'plan' ? 5 * this.vp.metresPerPixel() : Math.max(0.04, this.tol(5))) : null);
     // candidate type and coordinate before the click (G04)
     const c = s?.cand;
-    this.ov.tag('snap', s && c && c.kind !== 'grid' ? `${c.kind} · ${s.p[0].toFixed(2)}, ${s.p[1].toFixed(2)}` : null, s ? this.at3(s.p, 0.02) : undefined, 'plain');
+    this.ov.tag('snap', s && c && c.kind !== 'grid' ? `${snapName(c)} · ${s.p[0].toFixed(2)}, ${s.p[1].toFixed(2)}` : null, s ? this.at3(s.p, 0.02) : undefined, 'plain');
+    guideLayer(this.ed).highlight(guidesOf(c));
   }
 
   protected at3(p: P, dz = 0.02): [number, number, number] {

@@ -10,7 +10,8 @@ import { roomOutline } from '../geom/room-geometry.ts';
 import { findEnclosure, type Enclosure } from '../geom/enclosure.ts';
 import { blockWalls, inBlock } from '../geom/block.ts';
 import { ACCENT, DRAW, marker, polyline } from './overlay.ts';
-import { dist, type P } from './snap.ts';
+import { guidesOf } from './guides.ts';
+import { dist, project, type P } from './snap.ts';
 import { Tool } from './tool-base.ts';
 import { dryRun } from './tool-dry.ts';
 import {
@@ -201,7 +202,7 @@ export class RoomTool extends Tool {
     const sel = this.selectedRoom();
     const h = sel && p ? handleAt(sel.shape, p, this.tol(8), ev.altKey) : null;
     if (sel && h && p) {
-      const s = this.snap(ev);
+      const s = this.snap(ev, undefined, undefined, false);
       this.hd = { room: sel, h, from: h.kind === 'vertex' ? h.at : (s?.p ?? p), shape: sel.shape };
       this.ov.clear('room-handles');
       this.ov.clear('room-find');
@@ -222,7 +223,9 @@ export class RoomTool extends Tool {
     this.showSnap(s);
     if (this.hd) {
       const d = this.hd;
-      d.shape = dragHandle(d.room.shape, d.h, d.from, s.p);
+      // onto a guide the edge itself lands on it, wherever along its wall it was grabbed (#211)
+      const from = d.h.kind === 'edge' && guidesOf(s.cand).length ? project(d.from, { from: d.h.a, to: d.h.b }).foot : d.from;
+      d.shape = dragHandle(d.room.shape, d.h, from, s.p);
       const a0 = shapeArea(d.room.shape), a1 = shapeArea(d.shape), delta = a1 - a0;
       const g = new THREE.Group();
       for (const ring of shapeRings(d.room.shape)) g.add(this.ring(ring, '#9aa5ad', 0.02));

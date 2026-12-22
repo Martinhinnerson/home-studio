@@ -173,14 +173,17 @@ export function faceSide(p: P, w: { from: P; to: P }): 'n' | 's' | 'e' | 'w' | '
 // per floor and reuse it while the pointer moves.
 
 export type SnapKind =
-  | 'endpoint' | 'intersection' | 'midpoint' | 'centre' | 'perpendicular' | 'on-wall-line' | 'on-wall-face' | 'extension' | 'grid';
+  | 'endpoint' | 'intersection' | 'midpoint' | 'centre' | 'perpendicular' | 'on-wall-line' | 'on-wall-face' | 'extension' | 'grid'
+  | 'guide' | 'guide-intersection';       // construction guides (guides.ts)
 
 /** Rank order, best first. A candidate of an earlier kind beats a later kind that is nearer;
  *  within one kind the nearer wins. A wall's centre line and its faces rank together (the nearer
- *  wins, #46). The grid is the fallback. */
+ *  wins, #46), and so does a construction guide; a guide's crossings rank with the wall crossings
+ *  (#211). The grid is the fallback. */
 export const SNAP_KIND_ORDER: readonly SnapKind[] =
-  ['endpoint', 'intersection', 'midpoint', 'centre', 'perpendicular', 'on-wall-line', 'on-wall-face', 'extension', 'grid'];
-const RANK = (k: SnapKind): number => SNAP_KIND_ORDER.indexOf(k === 'on-wall-line' ? 'on-wall-face' : k);
+  ['endpoint', 'intersection', 'guide-intersection', 'midpoint', 'centre', 'perpendicular', 'on-wall-line', 'on-wall-face', 'guide', 'extension', 'grid'];
+const SAME_RANK: Partial<Record<SnapKind, SnapKind>> = { 'on-wall-line': 'on-wall-face', guide: 'on-wall-face', 'guide-intersection': 'intersection' };
+const RANK = (k: SnapKind): number => SNAP_KIND_ORDER.indexOf(SAME_RANK[k] ?? k);
 
 export interface SnapCandidate {
   /** the thing snapped to: a wall `src`, a room or item id, "a|b" for the two walls of an intersection, "grid" for the grid */
@@ -219,6 +222,8 @@ export interface SnapOptions {
   previous?: Pick<SnapCandidate, 'target' | 'kind' | 'detail'> | null;
   /** metres: it wins a near tie and stays valid this far past the tolerance. Default tolerance / 4. */
   hysteresis?: number;
+  /** candidates found elsewhere (construction guides, guides.ts), already within reach: ranked with the rest */
+  extra?: readonly SnapCandidate[];
 }
 
 const MIN_LEN = 1e-4;
@@ -382,6 +387,8 @@ export function snapCandidates(p: P, ctx: SnapContext, opts: SnapOptions): SnapC
     add(it.id, 'centre', pt(...it.at));
   }
   if (ctx.grid.step > 0) add('grid', 'grid', nearestGridNode(p, ctx.grid.step, ctx.grid.origin), undefined, Infinity);
+
+  for (const c of opts.extra ?? []) if (on(c.kind) && !out.has(snapKey(c))) out.set(snapKey(c), c);
 
   const rank = RANK;
   const list = [...out.values()];

@@ -39,4 +39,6 @@ export const TOOL_KEYS: { tool: string; show: string; label: string }[] = [
   { tool: 'openings', show: '[X] · [Shift] [X]', label: 'Flip the selected door\'s hinge · its swing' },
   { tool: 'rooms', show: '[Backspace] · [Enter]', label: 'Remove the last corner · finish the outline' },
   { tool: 'rooms', show: '[Del]', label: 'Remove the room corner under the pointer' },
+  { tool: 'guides', show: '[0-9]', label: 'Type the distance of the clicked edge or guide' },
+  { tool: 'guides', show: '[Del]', label: 'Remove the selected guide' },
 ];

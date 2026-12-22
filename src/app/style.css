@@ -591,6 +591,7 @@ dialog.changes { width: min(520px, 94vw); max-height: 75vh; padding: 14px; }
   /* a tall option bar scrolls, but Finish and Cancel stay in view at its bottom edge (#198) */
   #context-bar:has(#drawing-guide:not([hidden])) { overflow-y: auto; }
   #context-bar #drawing-guide:not([hidden]) { position: sticky; bottom: -7px; padding: 4px 0 7px; margin-bottom: -7px; background: #fffffff0; z-index: 1; }
+  #context-bar[data-tool=guides]:has(#drawing-guide:not([hidden])) #tool-options { flex-basis: 100%; }   /* below its long name, not squeezed beside it (#211) */
 }
 @media (max-width: 820px) {
   #viewport[style*="--ctx-h"] #floors, #viewport:has(#drawing-guide:not([hidden]))[style*="--ctx-h"] #floors { bottom: calc(var(--ctx-h) + 18px); }

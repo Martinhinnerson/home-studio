@@ -1,4 +1,5 @@
 import { DimensionTool } from './tool-dimension.ts';
+import { GuideTool } from './tool-guides.ts';
 import { DevicesTool } from './tool-devices.ts';
 import { StairTool } from './tool-stair.ts';
 import { RoofTool } from './tool-roof.ts';
@@ -142,6 +143,6 @@ export class MeasureTool extends Tool {
 
 export function makeTools(ed: Editor): Record<string, Tool> {
   const list = [new SelectTool(ed), new MoveTool(ed), new WallTool(ed), new OpeningTool(ed), new RoomTool(ed), new PaintTool(ed), new MeasureTool(ed), new DimensionTool(ed), new DevicesTool(ed), new RoofTool(ed)];
-  (list as Tool[]).push(new StairTool(ed));
+  (list as Tool[]).push(new StairTool(ed), new GuideTool(ed));
   return Object.fromEntries(list.map((t) => [t.name, t]));
 }

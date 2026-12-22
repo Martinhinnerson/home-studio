@@ -36,7 +36,7 @@ export const SHORTCUTS: Shortcut[] = [
   { id: 'draw:finish', group: 'While drawing', label: 'Finish', show: '[Enter] · double-click' },
   { id: 'draw:back', group: 'While drawing', label: 'Undo the last point', show: '[Backspace]' },
   { id: 'draw:cancel', group: 'While drawing', label: 'Cancel, then deselect', show: '[Esc]' },
-  { id: 'draw:nosnap', group: 'While drawing', label: 'No snapping', show: 'hold [Shift]' },
+  { id: 'draw:nosnap', group: 'While drawing', label: 'Suspend all snapping: grid, walls, guides', show: 'hold [Shift]' },
   { id: 'draw:nowalls', group: 'While drawing', label: 'Not against walls (move)', show: 'hold [Alt]' },
   // #199: the option bar's keys (option-bar.ts). No `key`, so the table never runs them itself.
   { id: 'bar:chip', group: 'While drawing', label: 'Pick a type chip (first row of the bar)', show: '[Shift] [1]–[3] · [4]–[9]' },
@@ -74,7 +74,7 @@ export const SHORTCUTS: Shortcut[] = [
   { id: 'task', group: 'Help', label: 'Add a task (development)', show: '[N]', key: 'n' },
 ];
 
-const TOOL_NAMES: Record<string, string> = { walls: 'Walls', openings: 'Doors & windows', rooms: 'Rooms' };
+const TOOL_NAMES: Record<string, string> = { walls: 'Walls', openings: 'Doors & windows', rooms: 'Rooms', guides: 'Guides' };
 const COLUMNS: Group[][] = [['Tools', 'While drawing'], ['View', 'Move the camera', 'Help'], ['Selection', 'File', 'Drawing tools']];
 
 /** The shortcut a key press runs (no Ctrl, Cmd or Alt), if any. */

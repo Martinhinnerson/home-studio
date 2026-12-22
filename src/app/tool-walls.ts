@@ -7,6 +7,8 @@ import { floorSetting, floorWalls } from './edits.ts';
 import { DRAW, ACCENT, prismEdges, wallPoly } from './overlay.ts';
 import { dist, endToCentre, r3, snapAxis, wallAt, type P, type WallLine } from './snap.ts';
 import { optionBar } from './option-bar.ts';
+import { guideLayer } from './guide-layer.ts';
+import { axisOnGuide } from './guides.ts';
 import { Tool, type ToolSnap } from './tool-base.ts';
 import { dryRun } from './tool-dry.ts';
 import { FloatInput } from './tool-input.ts';
@@ -112,7 +114,17 @@ export class WallTool extends Tool {
       const q = snapAxis(a, s.p);
       if (q !== s.p) return { p: [r3(q[0]), r3(q[1])], kind: 'axis' };
     }
-    return s;
+    return s && this.chain.length ? this.levelOnGuide(s, this.chain[this.chain.length - 1]) : s;
+  }
+
+  protected get guidesToCentre(): boolean { return true; }
+
+  /** On a guide, a nearly level or upright segment from `a` goes to the exact crossing with that axis (#211). */
+  private levelOnGuide(s: ToolSnap, a: P): ToolSnap {
+    const g = s.cand?.kind === 'guide' ? guideLayer(this.ed).shown().find((x) => x.id === s.cand!.target) : undefined;
+    const q = g && axisOnGuide(a, s.p, g);
+    if (!g || !q) return s;
+    return { p: [r3(q[0]), r3(q[1])], kind: 'end', cand: { ...s.cand!, kind: 'guide-intersection', target: `${g.id}|axis`, detail: 'axis', point: q } };
   }
 
   // ---- drawing ----------------------------------------------------------------------------------
@@ -335,9 +347,9 @@ export class WallTool extends Tool {
     g.detach = ev.altKey;
     let f: P, t: P;
     if (g.kind === 'end') {
-      const s = this.snap(ev, g.src);
-      if (!s) return;
-      const other = g.end === 'from' ? w0.to : w0.from;
+      const s0 = this.snap(ev, g.src);
+      if (!s0) return;
+      const other = g.end === 'from' ? w0.to : w0.from, s = this.levelOnGuide(s0, other);
       g.to = ev.shiftKey || (s.kind !== 'grid' && s.kind !== 'none') ? s.p : (snapAxis(other, s.p) as P);
       [f, t] = g.end === 'from' ? [g.to, w0.to] : [w0.from, g.to];
       this.showSnap(s);

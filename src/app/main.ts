@@ -14,6 +14,7 @@ import { PLAN_LAYERS, planScene, type PlanLayer } from './plan-pick.ts';
 import { alongWall, lengthLabel, scaleBar, wallDims } from './plan-dims.ts';
 import { floorWalls, itemPlace } from './edits.ts';
 import { showDimensions } from './tool-dimension.ts';
+import { guideLayer } from './guide-layer.ts';
 import { polyline } from './overlay.ts';
 import { PlaceTool } from './place.ts';
 import { DRAG_TYPE } from './library.ts';
@@ -201,6 +202,7 @@ function showDims(): void {
   ed.overlay.set('dims', null);
   ed.overlay.clearLabels('dim:');
   dimsScale = showDimensions(ed, dimsOn);
+  guideLayer(ed).draw();
   const s = ed.selection;
   const src = s?.kind === 'wall' ? s.src : s?.kind === 'opening' ? s.wall : undefined;
   if (!dimsOn || vp.mode !== 'plan' || !src || !ed.doc || ed.floorOfSrc(src) !== vp.floor) return;
@@ -245,6 +247,7 @@ ed.on(what => { if (what === 'selection' || what === 'model') showDims(); });
 const SITE_TOOLS = ['paths', 'fences', 'areas', 'terrain'], FLOOR_TOOLS = ['dimension', 'walls', 'openings', 'rooms', 'place', 'furniture', 'devices', 'stairs'];
 FLOOR_TOOLS.push('roof');                       // the Roof tool (tool-roof.ts) puts roofs on a floor's walls
 FLOOR_TOOLS.push('underlay');
+FLOOR_TOOLS.push('guides');                     // construction guides (tool-guides.ts, #211)
 const DRAWING_LAYERS: Partial<Record<string, PlanLayer>> = {
   walls: 'walls', rooms: 'rooms', openings: 'openings', place: 'items', devices: 'devices', stairs: 'stairs',
 };
@@ -292,6 +295,7 @@ function setTool(name: string): void {
     ed.select(null);
   }
   if (name === 'underlay') { setView('plan'); ed.select(null); }
+  if (name === 'guides') { setView('plan'); ed.select(null); }
   tool.deactivate();
   tool = next;
   const layer = DRAWING_LAYERS[name];
@@ -302,7 +306,7 @@ function setTool(name: string): void {
   tool.activate();
   // The hidden place tool belongs to the Furniture button, so a tool is always lit.
   $('#tools-more').setAttribute('aria-expanded', 'false');
-  $('#tools-more').classList.toggle('on', name === 'paint' || name === 'measure' || name === 'dimension' || name === 'underlay');
+  $('#tools-more').classList.toggle('on', name === 'paint' || name === 'measure' || name === 'dimension' || name === 'underlay' || name === 'guides');
   const lit = name === 'place' ? 'furniture' : name;
   for (const b of document.querySelectorAll<HTMLButtonElement>('#tools [data-tool]')) {
     b.classList.toggle('on', b.dataset.tool === lit);
@@ -317,7 +321,7 @@ function setTool(name: string): void {
   paint.replaceChildren();
   tool.options(name === 'paint' ? paint : opts);
   if (name === 'paint') panel.setTab('properties');
-  vp.showGrid = ['walls', 'rooms', 'measure', 'dimension', 'openings', 'paths', 'fences', 'areas', 'terrain', 'devices', 'stairs'].includes(name);
+  vp.showGrid = ['walls', 'rooms', 'measure', 'dimension', 'openings', 'paths', 'fences', 'areas', 'terrain', 'devices', 'stairs', 'guides'].includes(name);
   vp.autoLayer = ({ walls: 'walls', openings: 'openings', rooms: 'rooms', move: 'items', devices: 'devices' } as Record<string, PlanLayer>)[name] ?? null;
   vp.updateVisibility();
   status();
@@ -377,7 +381,7 @@ function removeSelection(): void {
 function setView(mode: ViewMode): void {
   if (!['floor', 'plan'].includes(mode)) return;
   cancelPointer();
-  if (mode !== 'plan' && (tool.name === 'dimension' || tool.name === 'underlay')) setTool('select');
+  if (mode !== 'plan' && (tool.name === 'dimension' || tool.name === 'underlay' || tool.name === 'guides')) setTool('select');
   if (vp.mode !== mode) {
     tool.deactivate();
     const wasPlan = vp.mode === 'plan';
@@ -705,8 +709,15 @@ vpEl.addEventListener('pointermove', (ev) => {
   if (d && ev.pointerId === d.id) {
     if (ev.pointerType === 'mouse' && !(ev.buttons & 1)) return cancelPointer();     // released unseen
     if (d.move(ev.clientX, ev.clientY) && d.taken) d.owner.drag(ev);
-  } else if (!d && ev.pointerType === 'mouse' && !ev.buttons && !spaceHeld) tool.hover(ev);
+  } else if (!d && ev.pointerType === 'mouse' && !ev.buttons && !spaceHeld) { hovered = ev; tool.hover(ev); }
 }, true);
+// Shift suspends snapping: show it at once, without waiting for the pointer to move (#211).
+let hovered: PointerEvent | null = null;
+vpEl.addEventListener('pointerleave', () => { hovered = null; });
+for (const type of ['keydown', 'keyup'] as const) window.addEventListener(type, e => {
+  if (e.key !== 'Shift' || e.repeat || !hovered || downAt || !ed.doc || ed.error || !['walls', 'rooms'].includes(tool.name)) return;
+  tool.hover(new PointerEvent('pointermove', { clientX: hovered.clientX, clientY: hovered.clientY, pointerType: 'mouse', shiftKey: type === 'keydown' }));
+});
 vpEl.addEventListener('pointerup', (ev) => {
   const d = downAt;
   if (twist && d && (ev.pointerId === d.id || ev.pointerId === twist.second)) {
@@ -906,6 +917,7 @@ function loadText(text: string, source: files.Source, view: ViewMode = 'floor'):
     tool.deactivate();
     tool.activate();
     ed.load(text, source);
+    guideLayer(ed).clear();
     // Merely opening an example must not overwrite an existing recovery draft.
     $('#restore').classList.add('hidden');
     setFloorDefault();
@@ -1161,6 +1173,7 @@ async function restoreDraft(a: files.Autosave, relink: boolean): Promise<boolean
     tool.deactivate();
     tool.activate();
     ed.load(a.text, { name: a.name, label: a.label || a.name, handle: null, readFile }, { dirty: true, draftId: a.id });
+    guideLayer(ed).clear();
     $('#restore').classList.add('hidden');
     setFloorDefault();
     panel.render();
