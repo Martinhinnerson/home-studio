@@ -3,6 +3,7 @@ import { createHash } from 'node:crypto';
 import { commitHouse, CommitConflict } from './commit.ts';
 import { dirname } from 'node:path';
 import { renderEditPreview } from './edit-preview.ts';
+import { recordRevision } from './inspect.ts';
 import { CommandError, commandHelp, stageCommands } from '../app/commands.ts';
 
 const help = `home-studio edit <house.yaml> [--expect REV] [--dry-run | --write]
@@ -63,6 +64,7 @@ export async function runEdit(args: string[]) {
       status = 3;
       throw new Error('source changed. Inspect again before retrying');
     }
+    recordRevision(file, bytes.toString('utf8'), revision);   // so inspect --since can diff against the state before this edit
     status = 2;
     const chunks: Buffer[] = [];
     let size = 0;
@@ -79,6 +81,7 @@ export async function runEdit(args: string[]) {
       const updated = document.toString();
       await commitHouse(file, bytes, updated);
       resultRevision = createHash('sha256').update(updated).digest('base64url');
+      recordRevision(file, updated, resultRevision);
     }
     let summary;
     if (preview) {

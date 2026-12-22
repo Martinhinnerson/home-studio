@@ -131,3 +131,11 @@ Things standing on it (cushions, books) don't follow; move them in the same batc
 
 **Don't:** read or rewrite the YAML by hand (comments, HA bindings and ids are preserved by `edit`); drop an HA binding
 without `"drop_refs":true` and the owner's say-so; write to a house you were not given.
+
+## Incremental context: `inspect --since REV`
+After any edit (or another writer's change), ask for the delta instead of re-reading: `hs inspect v.yaml --since <old revision>` returns
+`{since, result:{mode:"delta", counts, added, changed(with was bounds), removed, rooms, warnings:{total,new}, truncated}}`; lists hold at most `--limit` (20).
+Added and changed carry refs for the current revision. Undo is just another delta (back to the earlier state; same bytes = same revision).
+An expired, unknown or foreign (another file's) revision returns `{mode:"full", reason:"expired|unknown|foreign", ...summary}`: refresh from it.
+Past summaries (24 newest revisions, each a hash and bounds per row) live in `$HOME_STUDIO_CACHE` or `<os tmpdir>/home-studio-revisions`, never in the repo or ~/.config. `inspect` and `edit` record them.
+Measured on small-villa, moving one sofa: delta 590 B vs 13.5 KB for re-reading every row (+359 B summary), about 23x smaller.

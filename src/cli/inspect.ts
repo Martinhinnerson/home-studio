@@ -5,17 +5,24 @@ import { parse as parseYaml } from 'yaml';
 import { loadHouse, HouseError, type Loaded } from '../core/index.ts';
 import { editorTargets } from '../core/references.ts';
 import type { Rect } from '../core/spec.ts';
+import { loadSnapshot, saveSnapshot, type Snapshot, type RowSig } from './revision-store.ts';
 
 const fields = ['id','kind','floor','type','name','at','size','z','rot','bounds','approx','ref','material','offset','width'];
 const kinds = ['furniture','devices','lamps','outdoor','room','wall','opening','stair'];
-const flags = ['floor','kind','id','fields','bounds','limit','cursor'];
+const flags = ['floor','kind','id','fields','bounds','limit','cursor','since'];
 export const inspectHelp = `home-studio inspect <house.yaml> [--floor ID] [--kind KIND] [--id ID]
   [--fields LIST] [--bounds xmin,ymin,xmax,ymax] [--limit 1..100] [--cursor TOKEN]
+  home-studio inspect <house.yaml> --since REV [--limit 1..100]
 Summary by default (an empty seed file gives its revision and no floors). Any filter requests rows. Coordinates are metres, rot is degrees.
 Kinds: ${kinds.join(', ')}
 Fields: ${fields.join(', ')}
 Repeat the same filters with --cursor. Bounds use XY intersections. Approximate
 items use declared dimensions or anchors. Opening bounds use the host wall.
+--since REV returns a bounded delta from a revision this machine has seen (inspect, edit): added, changed
+and removed references (changed and added carry current refs; each list holds at most --limit, default 20),
+affected rooms and new warnings. For an expired, unknown or foreign revision (or one not seen for this file)
+it returns {mode:"full",reason,...} with the normal summary: refresh from it. Undo is a delta back to the earlier state.
+Past summaries are kept in $HOME_STUDIO_CACHE or <tmp>/home-studio-revisions (24 newest, outside the repo).
 Use --fields ref for edit targets. Derived IDs depend on the source revision.
 Examples:
   home-studio inspect house.yaml --floor main --kind furniture --fields id,type,at,z
@@ -43,6 +50,7 @@ function parse(args: string[]) {
     opts[key] = value;
   }
   if (pos.length !== 1) throw new QueryError('expected one house file. See inspect --help');
+  if (opts.since && Object.keys(opts).some(k => k !== 'since' && k !== 'limit')) throw new QueryError('--since only combines with --limit');
   if (opts.kind && !kinds.includes(opts.kind)) throw new QueryError('unknown kind ' + opts.kind);
   const select = opts.fields?.split(',') ?? ['id','kind','floor','type','at','bounds','approx'];
   if (select.some(k => !fields.includes(k))) throw new QueryError('unknown field. See inspect --help');
@@ -100,6 +108,53 @@ function* rows({ house, document }: Loaded, revision: string) {
   }
 }
 
+const rowHash = (row: object) => createHash('sha256').update(JSON.stringify(row, (k, v) => k === 'ref' ? undefined : v)).digest('base64url').slice(0, 10);
+
+/** Compact summary of one revision: a content hash and bounds per row, room bounds and warnings. */
+export function snapshotOf(loaded: Loaded, revision: string, file: string): Snapshot {
+  const rowsOut: Record<string, RowSig> = {}, rooms: Snapshot['rooms'] = {};
+  for (const row of rows(loaded, revision)) {
+    const key = row.kind + '|' + row.floor + '|' + row.id;
+    rowsOut[key] = { h: rowHash(row), b: row.bounds ?? null, f: row.floor };
+    if (row.kind === 'room') rooms[key] = row.bounds ?? null;
+  }
+  return { revision, file, rows: rowsOut, rooms, warnings: loaded.warnings.slice(0, 50).map(w => String(w).slice(0, 200)) };
+}
+/** Remember a revision's summary for --since. Best effort: never fails the caller. */
+export function recordRevision(file: string, text: string, revision: string) {
+  try { saveSnapshot(snapshotOf(loadHouse(text, { dir: dirname(file) }), revision, file)); } catch { /* not a loadable house */ }
+}
+const touches = (a?: number[] | null, b?: number[] | null) => !!a && !!b && a[2] >= b[0] && a[0] <= b[2] && a[3] >= b[1] && a[1] <= b[3];
+
+function delta(base: Snapshot, now: Snapshot, loaded: Loaded, revision: string, limit: number) {
+  const cur = new Map<string, any>();
+  for (const row of rows(loaded, revision)) cur.set(row.kind + '|' + row.floor + '|' + row.id, row);
+  const added: any[] = [], changed: any[] = [], removed: any[] = [];
+  const touched: { floor: string; b?: number[] | null }[] = [];
+  const brief = (row: any, extra: object = {}) => ({ ref: row.ref, id: row.id, kind: row.kind, floor: row.floor, bounds: row.bounds ?? null, ...extra });
+  for (const [key, sig] of Object.entries(now.rows)) {
+    const old = base.rows[key];
+    if (!old) { added.push(brief(cur.get(key))); if (!key.startsWith('room|')) touched.push({ floor: sig.f, b: sig.b }); }
+    else if (old.h !== sig.h) { changed.push(brief(cur.get(key), { was: old.b ?? null })); if (!key.startsWith('room|')) touched.push({ floor: sig.f, b: sig.b }, { floor: sig.f, b: old.b }); }
+  }
+  for (const [key, old] of Object.entries(base.rows)) {
+    if (now.rows[key]) continue;
+    const [kind, floor, ...id] = key.split('|');
+    removed.push({ id: id.join('|'), kind, floor, was: old.b ?? null });
+    if (kind !== 'room') touched.push({ floor, b: old.b });
+  }
+  const affected = [...new Set([...Object.keys(base.rooms), ...Object.keys(now.rooms)])].filter(k => {
+    const floor = k.split('|')[1], same = base.rows[k]?.h === now.rows[k]?.h;
+    return !same || touched.some(t => t.floor === floor && [now.rooms[k], base.rooms[k]].some(r => touches(r, t.b)));
+  }).map(k => k.split('|').slice(2).join('|'));
+  const newWarnings = now.warnings.filter(w => !base.warnings.includes(w));
+  const cap = <T,>(a: T[]) => a.slice(0, limit);
+  return { mode: 'delta', base: base.revision, counts: { added: added.length, changed: changed.length, removed: removed.length },
+    added: cap(added), changed: cap(changed), removed: cap(removed), rooms: [...new Set(affected)].slice(0, limit),
+    warnings: { total: loaded.warnings.length, new: cap(newWarnings) },
+    truncated: [added, changed, removed].some(a => a.length > limit) || affected.length > limit };
+}
+
 export async function inspect(args: string[]) {
   const { file, opts, select, limit, bounds } = parse(args);
   const bytes = await readFile(file);
@@ -110,17 +165,23 @@ export async function inspect(args: string[]) {
   if (seed) return { ...envelope, result: { floors: [], outdoor: 0, warnings: 0, empty: true } };
   const loaded = loadHouse(bytes.toString('utf8'), { dir: dirname(file) });
   const { house } = loaded;
-  if (!Object.keys(opts).length) {
+  // every inspect remembers this revision's summary, so a later --since can name it
+  const now = snapshotOf(loaded, revision, file);
+  const lookup = opts.since ? (opts.since === revision ? { found: now } : loadSnapshot(file, opts.since)) : undefined;
+  saveSnapshot(now);
+  if (lookup && 'found' in lookup) return { ...envelope, since: opts.since, result: delta(lookup.found, now, loaded, revision, limit) };
+  if (!Object.keys(opts).length || lookup) {
     const terrain = house.site.terrain;
     const site = terrain ? { site: { grade: house.site.grade, plot: house.site.plot, terrain: {
       corners: terrain.corners, step: terrain.step, tension: terrain.tension,
       points: terrain.points.length, contours: terrain.lines.filter(line => !line.flat).length,
       pads: terrain.lines.filter(line => line.flat).length,
     } } } : {};
-    return { ...envelope, result: { floors: house.floors.map(f => ({
+    const full = (r: object) => lookup && 'missing' in lookup ? { mode: 'full', reason: lookup.missing, base: opts.since, ...r } : r;
+    return { ...envelope, result: full({ floors: house.floors.map(f => ({
       id: f.id, z: f.z, bounds: union([...f.walls.map(w => w.rect), ...f.rooms.flatMap(r => r.rects)]) ?? null,
       walls: f.walls.length, rooms: f.rooms.length, furniture: f.furniture.length, devices: f.devices.length, lamps: f.lamps.length,
-    })), outdoor: house.site.outdoor.length, ...site, warnings: loaded.warnings.length } };
+    })), outdoor: house.site.outdoor.length, ...site, warnings: loaded.warnings.length }) };
   }
   const signature = digest(JSON.stringify([revision,opts.floor,opts.kind,opts.id,bounds,select])).slice(0,20);
   const start = opts.cursor ? Number(opts.cursor.split('.')[1]) : 0;

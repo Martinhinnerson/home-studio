@@ -27,3 +27,4 @@
 - Verified #290–303 and both priority queues. Dispatch ha-first #278/#279 first, then dashboard-first #290/#292/#298. Remaining dashboard tasks planned.
 - Plan N/O/P/Q and R (S1–S20) in docs/product-roadmap.md and new task files. Verify dispatch labels, links, K1/K2 precedence.
 - Verified #304–349 and np-first queue N1/N4/P1/P6. K1/K2 still P0. Follow docs/product-roadmap.md for dispatch.
+- 2026-12-22 Claude lead: taking #278 K1 (src/ha, claude-k1), #279 K2 (new pure graph module, claude-k2), #304 N1 archives (claude-n1), #310 P1 incremental context (claude-p1). Home Studio integration now runs beside House 3D in the owner's HA; 3D-hem uses custom:home-studio-card (owner-approved).
