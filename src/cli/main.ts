@@ -19,6 +19,7 @@ const USAGE = `usage:
   home-studio preview <house.yaml> --out view.png [--floor ID] [--focus UID] [--view iso|plan] [--fast]
   home-studio inspect <house.yaml> [filters]  (inspect --help for examples)
   home-studio query   <house.yaml> <contents|near|clearance|violations|ground> ...  (query --help)
+  home-studio palette <import|list|search|remove> ...  (palette --help)
   home-studio task    <list|show|add|take|note|done|drop|next> ...  (task --help)
   home-studio check   <house.yaml> [--strict]
   home-studio build   <house.yaml> [--out DIR] [--register register.json] [--strict] [--ifc]
@@ -65,6 +66,7 @@ async function main() {
   if (cmd === 'terrain') return (await import('./terrain-import.ts')).runTerrainImport(rest);
   if (cmd === 'edit') return (await import('./edit.ts')).runEdit(rest);
   if (cmd === 'preview') return (await import('./preview.ts')).runPreview(rest);
+  if (cmd === 'palette') { process.exitCode = await (await import('./palette.ts')).runPalette(rest); return; }
   if (cmd === 'task') return (await import('./task.ts')).runTaskCli(rest);
   if (cmd === 'library') return (await import('./library.ts')).runLibrary(rest);
   if (cmd === 'query') return (await import('./query.ts')).runQuery(rest);

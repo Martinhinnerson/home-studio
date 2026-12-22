@@ -263,3 +263,29 @@ Tests: `test/palette.test.ts`.
 - `searchPalettes(palettes, query)` matches name, every-language name, code and NCS. It ignores case and accents
   ("vagskum" finds "Vågskum"), needs every word of the query to match, ignores spaces and hyphens in NCS
   ("s1002g" finds "S 1002-G"), and lists exact code, exact name, prefix, then substring matches.
+
+## 6. CLI reference (implemented, task #186)
+
+Code: `src/cli/palette.ts`. Tests: `test/palette-cli.test.ts` (temporary config folder, invented colours, an .ase
+file built in the test).
+
+```
+home-studio palette import <file|-> --vendor <id> [--label T] [--source T] [--format csv|ase|json|text] [--json]
+home-studio palette list [--json]
+home-studio palette search <query...> [--limit N] [--json]
+home-studio palette remove <vendor> [--json]
+```
+
+- Files go to `<config>/palettes/<vendor>.json`; `HOME_STUDIO_CONFIG` overrides `~/.config/home-studio`. Import
+  replaces that vendor's file and writes nothing when validation fails.
+- The format is detected (ASE header, `.csv/.tsv/.json`, a header row with `code`/`hex`, else text); `--format` forces it.
+- **csv/tsv:** comma, semicolon or tab. Header names are matched loosely (`Code`, `Number`, `Name`, `Hex`, `R/G/B`,
+  `NCS`, `LRV`, `Collection`). A `code` column and a `hex` (or r, g, b) column are required. Rows without a valid
+  colour or code are skipped and reported.
+- **ase:** RGB swatches only (CMYK, Lab and gray are skipped and reported, never converted). A group name becomes
+  the collection. A name such as `4638 Byge` becomes code `4638`, name `Byge`; otherwise the whole name is the code.
+- **text:** one colour per line; a `#rrggbb` is required. An NCS notation (`S 6010-R90B`) and `LRV 12` are picked out
+  wherever they stand; the rest splits on `|`, tabs, `;` or double spaces into code and name. Lines without a hex are skipped.
+- Output: kept and skipped counts, skipped rows with the reason, and `parsePalette` warnings (LRV far from the hex
+  luminance, repeated codes) on stderr; errors fail the import. `--json` prints one JSON object (`ok`, `kept`,
+  `skipped`, `warnings`, or `error` and `issues`). Exit code 1 on failure.
