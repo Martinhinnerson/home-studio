@@ -23,3 +23,5 @@
 - #163 fixture, docs and compact site terrain summary implemented. Four inspect tests, CLI build and Chrome Site at both widths passed. #135 deferred for active preview edits, #130 investigation noted and reopened.
 - #157 raycast and #162 import assigned to Sol workers. Avoid Claude dirty terrain plan/tools/drape, build and preview paths. Verify #157 in Chrome desktop/phone and #162 CLI on public fixtures.
 - #157 committed 2dcc46b after 20 isolated checks. #162 three formats implemented, 37 focused tests and Chrome Site on scratch imported houses at both widths. No active Claude source files included; #154 may adopt sitePoint separately.
+- #165 hillside fixture and #166 workflow gap review assigned. #167 tracks macOS crash dialogs. Owner reports repeated Chrome popups; avoid browser this batch and prefer focused serial runs with graceful shutdown on later tasks.
+- #165 bundled hillside example discoverable in editor; strict schema/build/PNG and HTTP listing passed without Chrome. #166 found nested-pad conflict, #168 filed. #167 tracks browser shutdown. Claude terrain edits excluded.
