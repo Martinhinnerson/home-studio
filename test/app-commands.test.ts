@@ -92,6 +92,16 @@ describe('walls', () => {
     fails([{ op: 'wall.set', wall: 'main.walls[0]', colour: 'red' }], /unknown field/);
   });
 
+  test('wall.set finish takes a list of bands (a tiled splashback); the house checks them', () => {
+    const bands = [{ material: 'render', width: 2 }, { material: 'wall_tiles', z: [0.9, 1.5], offset: 3 }];
+    const r = stage([{ op: 'wall.set', wall: 'main.walls[0]', finish: { n: bands } }]);
+    expect(walls(r)[0].finish).toEqual({ n: bands });
+    expect(() => loadHouse(r.document.toString())).not.toThrow();
+    fails([{ op: 'wall.set', wall: 'main.walls[0]', finish: { n: [{ material: 'render', colour: 'red' }] } }], /a band has material/);
+    fails([{ op: 'wall.set', wall: 'main.walls[0]', finish: { n: [] } }], /list of bands/);
+    fails([{ op: 'wall.set', wall: 'main.walls[0]', finish: { n: [{ material: 'render', z: [1.5, 0.9] }] } }], /z|band/);
+  });
+
   test('wall.delete needs drop_refs to drop an HA door, and pins shifted generated door names', () => {
     fails([{ op: 'wall.delete', wall: 'main.walls[2]' }], /binary_sensor\.front.*drop_refs/, withOpenings);
     const r = stage([{ op: 'wall.delete', wall: 'main.walls[2]', drop_refs: true }], withOpenings);

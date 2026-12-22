@@ -11,7 +11,8 @@ import type { House, Opening, P2, Wall } from './spec.ts';
 import { analyzeWalls } from '../geom/wall-graph.ts';
 import { faceSegmentAt, type FaceSide } from '../geom/face-segment.ts';
 import { paintFace, type FaceValue } from '../geom/face-paint.ts';
-import { openingSpan, placeOpening, solidSpans, validateOpening, wallFrame, type FloorHeights, type OpeningIssue } from '../geom/openings.ts';
+import { openingSpan, placeOpening, resolveOpening, solidSpans, validateOpening, wallFrame, type FloorHeights, type OpeningIssue } from '../geom/openings.ts';
+import { selfCrossing } from '../geom/opening-shapes.ts';
 import { findEnclosure } from '../geom/enclosure.ts';
 import { RoomGeometryError, roomOutline } from '../geom/room-geometry.ts';
 import { referenceImpact, type RefImpact } from './references.ts';
@@ -94,6 +95,7 @@ function heights(h: House, fi: number): FloorHeights {
   return { height: f.height, sill: f.sill, head: f.head, door_height: f.door_height };
 }
 function widthOf(raw: any, o: any): number {
+  if (Array.isArray(o?.points)) return Math.max(...o.points.map((p: any) => +p[0]));   // a polygon's width is its points' reach
   const d = { ...DEFAULTS, ...(raw.defaults ?? {}) } as any;
   const kind = o?.type ?? 'window';
   return typeof o?.width === 'number' ? o.width : kind === 'door' ? d.door_width : d.window_width;
@@ -287,7 +289,14 @@ export function setWall(doc: HouseDocument, t: WallT, fields: Record<string, unk
       const merged: Record<string, unknown> = { ...(isObj(w.finish) ? w.finish : {}) };
       for (const [side, m] of Object.entries(v)) {
         if (!['n', 's', 'e', 'w', 'left', 'right'].includes(side)) throw new OpError(`finish side '${side}': use n, s, e, w, left or right`, k);
-        if (m === null) delete merged[side]; else if (typeof m === 'string' && m) merged[side] = m; else throw new OpError(`finish ${side} is a material or null`, k);
+        if (m === null) delete merged[side];
+        else if (typeof m === 'string' && m) merged[side] = m;
+        else if (Array.isArray(m) && m.length && m.every((b) => isObj(b) && typeof b.material === 'string' && b.material)) {
+          for (const b of m as Record<string, unknown>[]) for (const bk of Object.keys(b)) {
+            if (!['material', 'z', 'offset', 'width'].includes(bk)) throw new OpError(`finish ${side}: a band has material, z [from, to], offset and width, not ${bk}`, k);
+          }
+          merged[side] = m;                                // bands: checked with the house below
+        } else throw new OpError(`finish ${side} is a material, a list of bands {material, z, offset, width}, or null`, k);
       }
       next = Object.keys(merged).length ? merged : null;
     }
@@ -369,7 +378,17 @@ const compactRef = (r: RefImpact) => ({ kind: r.kind, ref: r.ref, effect: r.effe
 // ---- openings -----------------------------------------------------------------------------------
 
 export type At = { centre: number } | { fromStart: number } | { fromEnd: number };
-export interface OpeningFields { kind?: Opening['kind']; width?: number; sill?: number | null; head?: number | null; frame?: boolean | null; door?: Record<string, unknown> | null }
+export interface OpeningFields { kind?: Opening['kind']; width?: number; sill?: number | null; head?: number | null; frame?: boolean | null; door?: Record<string, unknown> | null;
+  shape?: 'rect' | 'round' | 'hex' | 'arch' | 'polygon' | null; rise?: number | null; points?: unknown }
+
+/** A window's or hole's shape from a command (rect or null: a plain rectangle); a door has none, rise is an arch's. */
+function checkShape(kind: Opening['kind'], shape: OpeningFields['shape'], rise: number | null | undefined) {
+  if (shape !== undefined && shape !== null && !['rect', 'round', 'hex', 'arch', 'polygon'].includes(shape)) throw new OpError('shape is rect, round, hex, arch or polygon', 'shape');
+  const shaped = shape !== undefined && shape !== null && shape !== 'rect';
+  if (shaped && kind === 'door') throw new OpError('a door has no shape; use kind window or open', 'shape');
+  if (rise !== undefined && rise !== null && rise <= 0) throw new OpError('rise must be more than 0', 'rise');
+  return shaped;
+}
 
 function issueError(issues: OpeningIssue[]) {
   const errs = issues.filter((i) => i.severity === 'error');
@@ -384,16 +403,38 @@ function uniqueDoorName(raw: any): string {
   for (let i = 1; ; i++) if (!names.has(`Door ${i}`)) return `Door ${i}`;
 }
 
-/** Check a candidate opening (offset from `from`, width) on its host; ignore = YAML index of itself. */
-function check(doc: HouseDocument, t: WallT, cand: { kind: Opening['kind']; offset: number; width: number; sill?: number; head?: number }, ignore?: number) {
+/** A polygon's points ([along, height] from the opening's offset and above the floor), checked inside its box
+ *  (width along the wall, sill to head) and not self-crossing. The file keeps these points, not the box. */
+function polygonPoints(raw: unknown, box: { width: number; sill: number; head: number }): P2[] {
+  if (!Array.isArray(raw) || raw.length < 3) throw new OpError('a polygon needs points: at least three [along, height]', 'points');
+  const pts = raw.map((p, k): P2 => {
+    if (!Array.isArray(p) || p.length !== 2 || !p.every((c) => typeof c === 'number' && Number.isFinite(c))) throw new OpError(`point ${k + 1} must be two numbers [along, height]`, 'points');
+    const [a, z] = p as P2;
+    if (a < -1e-9 || a > box.width + 1e-9) throw new OpError(`point ${k + 1}: along ${r3(a)} m is outside the opening's width (0 to ${r3(box.width)} m)`, 'points');
+    if (z < box.sill - 1e-9 || z > box.head + 1e-9) throw new OpError(`point ${k + 1}: height ${r3(z)} m is outside the opening's height (${r3(box.sill)} to ${r3(box.head)} m)`, 'points');
+    return [a, z];
+  });
+  if (selfCrossing(pts)) throw new OpError("the points' outline crosses itself", 'points');
+  return pts;
+}
+
+/** Check a candidate opening (offset from `from`, width) on its host; ignore = YAML index of itself.
+ *  A polygon (poly) checks its points in the box its width, sill and head give; its points come back. */
+function check(doc: HouseDocument, t: WallT, cand: { kind: Opening['kind']; offset: number; width: number; sill?: number; head?: number; poly?: boolean; points?: unknown }, ignore?: number) {
   const raw = doc.raw();
   const h = house(doc);
   const y = yamlWall(h, raw, t);
   const op = placeOpening(y.frame, { kind: cand.kind, width: cand.width, at: { fromStart: cand.offset }, sill: cand.sill, head: cand.head });
   const walls = h.floors[t.fi].walls;
-  const v = validateOpening(y.wall, op, { floor: heights(h, t.fi), solids: solidSpans(walls, t.wi), ignore }, t.wi);
+  const fh = heights(h, t.fi);
+  const v = validateOpening(y.wall, op, { floor: fh, solids: solidSpans(walls, t.wi), ignore }, t.wi);
   const warnings = issueError(v.issues);
-  return { warnings, spans: { before: spanOut(v.sides.before), after: spanOut(v.sides.after) }, length: y.frame.length };
+  let points: P2[] | undefined;
+  if (cand.poly) {
+    const r = resolveOpening({ a: 0, b: cand.width, kind: cand.kind, sill: cand.sill, head: cand.head }, fh);
+    points = polygonPoints(cand.points, { width: cand.width, sill: r.sill, head: r.head });
+  }
+  return { warnings, spans: { before: spanOut(v.sides.before), after: spanOut(v.sides.after) }, length: y.frame.length, points };
 }
 
 function offsetFor(at: At, width: number, length: number): number {
@@ -408,10 +449,16 @@ export function addOpening(doc: HouseDocument, t: WallT, kind: Opening['kind'], 
   const raw = doc.raw();
   const width = f.width ?? widthOf(raw, { type: kind });
   const offset = offsetFor(at, width, wallLength(doc, t));
-  const res = check(doc, t, { kind, offset, width, sill: f.sill ?? undefined, head: f.head ?? undefined });
-  const entry: Record<string, unknown> = { type: kind, offset, width: r3(width) };
-  if (kind === 'window') { if (typeof f.sill === 'number') entry.sill = f.sill; if (typeof f.head === 'number') entry.head = f.head; }
+  const shaped = checkShape(kind, f.shape, f.rise);
+  const poly = f.shape === 'polygon';
+  if (!poly && f.points !== undefined && f.points !== null) throw new OpError('points are for shape polygon', 'points');
+  const res = check(doc, t, { kind, offset, width, sill: f.sill ?? undefined, head: f.head ?? undefined, poly, points: f.points });
+  const entry: Record<string, unknown> = poly ? { type: kind, offset } : { type: kind, offset, width: r3(width) };
+  if (kind === 'window' && !poly) { if (typeof f.sill === 'number') entry.sill = f.sill; if (typeof f.head === 'number') entry.head = f.head; }
   if (f.frame === false) entry.frame = false;
+  if (shaped) entry.shape = f.shape;
+  if (typeof f.rise === 'number') { if (entry.shape !== 'arch') throw new OpError('rise is the height of an arch (shape arch)', 'rise'); entry.rise = f.rise; }
+  if (poly) entry.points = res.points;
   if (kind === 'door') {
     const d: Record<string, unknown> = {};
     const given = f.door ?? {};
@@ -454,14 +501,35 @@ export function setOpening(doc: HouseDocument, t: OpeningT, f: OpeningFields & {
   const anchor = f.anchor ?? 'centre';
   const offset = r3(anchor === 'start' ? +o.offset : anchor === 'end' ? +o.offset + oldW - width : +o.offset + (oldW - width) / 2);
   const sill = f.sill === null ? undefined : f.sill ?? o.sill, head = f.head === null ? undefined : f.head ?? o.head;
-  const res = check(doc, t, { kind, offset, width, sill: kind === 'window' ? sill : undefined, head: kind === 'window' ? head : undefined }, t.j);
+  if (f.shape !== undefined) checkShape(kind, f.shape, f.rise);
+  // a door has no shape: becoming one drops it
+  const shapeNow = kind === 'door' ? null : f.shape === undefined ? (o.shape ?? null) : f.shape === 'rect' ? null : f.shape;
+  const poly = shapeNow === 'polygon';
+  if (!poly && f.points !== undefined && f.points !== null) throw new OpError('points are for shape polygon', 'points');
+  const res = check(doc, t, { kind, offset, width, sill: kind === 'window' ? sill : undefined, head: kind === 'window' ? head : undefined, poly, points: poly ? (f.points ?? (o.shape === 'polygon' ? o.points : undefined)) : undefined }, t.j);
   const set = (k: string, v: unknown) => { if (v === null || v === undefined) { if (o[k] !== undefined) doc.remove([...path, k]); } else doc.set([...path, k], v); };
   if (kind !== oldKind) set('type', kind);
   if (offset !== +o.offset) set('offset', offset);
-  if (f.width !== undefined) set('width', r3(width));
-  if (f.sill !== undefined) set('sill', f.sill);
-  if (f.head !== undefined) set('head', f.head);
+  // a polygon's size is its points': its width, sill and head are the box they are checked in, not written
+  if (!poly) {
+    // leaving a polygon: the box its points span becomes the opening's size
+    if (o.shape === 'polygon' && Array.isArray(o.points)) {
+      set('width', r3(width));
+      if (kind === 'window') { set('sill', Math.min(...o.points.map((p: P2) => +p[1]))); set('head', Math.max(...o.points.map((p: P2) => +p[1]))); }
+    }
+    if (f.width !== undefined) set('width', r3(width));
+    if (f.sill !== undefined) set('sill', f.sill);
+    if (f.head !== undefined) set('head', f.head);
+  } else for (const k of ['width', 'sill', 'head']) if (o[k] !== undefined) doc.remove([...path, k]);
   if (f.frame !== undefined) set('frame', f.frame === false ? false : null);
+  if (shapeNow !== (o.shape ?? null)) set('shape', shapeNow);
+  if (poly) { if (f.points !== undefined && f.points !== null) doc.set([...path, 'points'], res.points); else if (o.shape !== 'polygon') doc.set([...path, 'points'], res.points); }
+  else if (o.points !== undefined) doc.remove([...path, 'points']);
+  if (f.rise !== undefined && f.rise !== null) {
+    if (shapeNow !== 'arch') throw new OpError('rise is the height of an arch (shape arch)', 'rise');
+    if (f.rise <= 0) throw new OpError('rise must be more than 0', 'rise');
+    set('rise', f.rise);
+  } else if (f.rise === null || (o.rise !== undefined && shapeNow !== 'arch')) set('rise', null);
   if (kind !== 'door') { if (o.door !== undefined) doc.remove([...path, 'door']); }
   else {
     const d: Record<string, unknown> = isObj(o.door) ? { ...o.door } : {};
@@ -678,7 +746,12 @@ export const LAMP_KINDS = ['ceiling', 'spots', 'pendant', 'chandelier', 'crystal
 export const POINT_LAMPS = ['spots', 'bollard', 'string'];
 /** Lamp kinds that face a side (`out`). */
 export const FACING_LAMPS = ['wall', 'lantern', 'candles'];
-export const DEVICE_KINDS = ['screen', 'speaker', 'running', 'heat', 'fridge', 'meter', 'turntable', 'water', 'charger', 'car', 'lift', 'heatpump', 'mower'] as const;
+export const DEVICE_KINDS = ['screen', 'speaker', 'running', 'heat', 'fridge', 'meter', 'turntable', 'water', 'charger', 'car', 'lift', 'heatpump', 'mower', 'slide'] as const;
+/** The viewer's extra keys of a device (DEVICE_KEYS in geom/furniture.ts) and its paint, which device.add and device.set pass on. */
+export const DEVICE_EXTRA_KEYS = ['presence', 'lock', 'navigate', 'tap', 'boost', 'hot_water', 'supply', 'label', 'activity', 'location', 'tilt',
+  'alert', 'alert_text', 'steam', 'remaining', 'status', 'lift', 'slide', 'dir', 'charging', 'material', 'facing', 'frame', 'soft', 'metal', 'dark', 'glass'] as const;
+/** Extra keys whose value is an HA entity id. */
+const DEVICE_ENTITY_KEYS = ['presence', 'lock', 'tap', 'boost', 'hot_water', 'supply', 'remaining', 'status'];
 /** The furniture type a device kind is drawn as, unless it names one. */
 export const DEVICE_TYPE: Record<string, string> = { screen: 'tv', speaker: 'speaker', running: 'washer', heat: 'radiator', fridge: 'fridge', car: 'car' };
 export const SENSOR_KINDS = { motion: 'motion', leak: 'leaks', power: 'power' } as const;
@@ -772,7 +845,8 @@ export function deleteLamp(doc: HouseDocument, uid: string, dropRefs = false) {
   return deleteItem(doc, uid, dropRefs);
 }
 
-export interface DeviceFields { kind?: string; type?: string; model?: string | null; at?: P2; rot?: number | null; entity?: string | null; z?: number | null; name?: string | null; size?: number[] | null }
+export interface DeviceFields { kind?: string; type?: string; model?: string | null; at?: P2; rot?: number | null; entity?: string | null; z?: number | null; name?: string | null; size?: number[] | null;
+  extra?: Record<string, unknown> }
 
 function deviceChecks(f: DeviceFields) {
   if (f.kind !== undefined && !(DEVICE_KINDS as readonly string[]).includes(f.kind)) throw new OpError(`kind is one of ${DEVICE_KINDS.join(', ')}`, 'kind');
@@ -783,6 +857,17 @@ function deviceChecks(f: DeviceFields) {
   }
   if (f.entity !== undefined && f.entity !== null) entityOf(f.entity);
   if (f.size !== undefined && f.size !== null && (!Array.isArray(f.size) || f.size.length !== 3 || !f.size.every((v) => Number.isFinite(v) && v > 0))) throw new OpError('size is [width, depth, height] in metres', 'size');
+  for (const [k, v] of Object.entries(f.extra ?? {})) {
+    if (!(DEVICE_EXTRA_KEYS as readonly string[]).includes(k)) throw new OpError(`a device has no key ${k}`, k);
+    if (v === null || v === undefined) continue;
+    if (DEVICE_ENTITY_KEYS.includes(k)) entityOf(v, k);
+    if (k === 'alert') {
+      if (typeof v === 'string') entityOf(v, k);
+      else if (isObj(v)) for (const e of Object.keys(v)) entityOf(e, k);
+      else throw new OpError('alert is an entity id or {entity: text, ...}', k);
+    }
+    if (['slide', 'lift'].includes(k) && typeof v !== 'number') throw new OpError(`${k} is how far it moves, in metres`, k);
+  }
 }
 
 export function addDevice(doc: HouseDocument, fi: number, f: DeviceFields & { kind: string; at: P2 }) {
@@ -795,6 +880,7 @@ export function addDevice(doc: HouseDocument, fi: number, f: DeviceFields & { ki
   if (f.rot) e.rot = f.rot;
   if (f.size) e.size = f.size.map(r3);
   if (f.z !== undefined && f.z !== null) e.z = r3(f.z);
+  for (const [k, v] of Object.entries(f.extra ?? {})) if (v !== null && v !== undefined) e[k] = v;
   const n = ((doc.raw().floors[fi].devices ?? []) as unknown[]).length;
   doc.insert(['floors', fi, 'devices'], n, e);
   return { id: uidAt(doc, fi, 'devices', n) };
@@ -804,7 +890,7 @@ export function setDevice(doc: HouseDocument, uid: string, f: DeviceFields & { d
   deviceChecks(f);
   const { path, item } = itemIn(doc, uid, 'devices');
   guardEntity(item.entity, f.entity, uid, f.dropRefs);
-  setKeys(doc, path, item, { type: f.type, model: f.model, kind: f.kind, entity: f.entity, name: f.name, at: f.at ? rp(f.at) : undefined, rot: f.rot, size: f.size, z: f.z === null || f.z === undefined ? f.z : r3(f.z) });
+  setKeys(doc, path, item, { type: f.type, model: f.model, kind: f.kind, entity: f.entity, name: f.name, at: f.at ? rp(f.at) : undefined, rot: f.rot, size: f.size, z: f.z === null || f.z === undefined ? f.z : r3(f.z), ...f.extra });
   return { id: uidAt(doc, path[1] as number, 'devices', path[3] as number), from: uid };
 }
 

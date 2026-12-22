@@ -24,6 +24,7 @@ import { between, clipOutline, cutAt, inset } from './opening-shapes.ts';
 import { bar, minusRect } from './roof-faces.ts';
 import { stairLayout } from './stair-layout.ts';
 import { minusWells, railLine } from './stairwell.ts';
+import { baseSlabRects } from './base-slab.ts';
 import { balconyMeshes } from './balcony.ts';
 import { stackOf } from '../core/outbuild.ts';
 
@@ -901,6 +902,7 @@ class FloorBuilder {
 
   // ---------------------------------------------------------------- rooms
   rooms(): void {
+    this.baseSlab();
     const glow = this.M.get('room_glow');
     for (const r of this.s.rooms) {
       const floorRef = r.floor === undefined ? 'wood_floor' : r.floor;
@@ -920,6 +922,16 @@ class FloorBuilder {
       this.bim.rooms.push({ key: r.key, area: r.area ?? null, label: r.name, rects: r.rects, src: r.src,
                             ...(r.points?.length ? { points: r.points } : {}) });
     }
+  }
+
+  /** A plain slab under the walled space no room covers (#144), in the floor's own thickness. */
+  baseSlab(): void {
+    const rects = baseSlabRects(this.s);
+    if (!rects.length) return;
+    const p = new Part('Base slab');
+    const m = this.M.get('concrete');
+    for (const [x0, y0, x1, y1] of rects) p.mesh.box(x0, y0, x1, y1, -0.04, 0, m);
+    this.done(p, { role: 'base_slab' });
   }
 
   /** A room's floor from z0 to z1 with the stairwells of the stairs below cut away (#132). A room
@@ -1080,19 +1092,20 @@ class FloorBuilder {
   /** A stair in flights and landings (geom/stair-layout.ts): from z (above the floor) up `rise` in
    *  `steps` treads; a straight one with a landing halfway, an L turning on a corner landing, a U
    *  turning back on a landing across its end. Treads are 5 cm thick, landings 15 cm; `under` fills
-   *  below them in `under_material` (`solid`: down to the floor; a number: that deep under the step
-   *  below, a closed stair with a stepped underside). */
+   *  below them in `under_material` (`solid`: down to the floor, or to its foot when it starts below
+   *  the floor; a number: that deep under the step below, a closed stair with a stepped underside). */
   runs(st: Floor['stairs'][number], step: (bx0: number, by0: number, bx1: number, by1: number, z0: number, z1: number) => void,
        b: Cut, layout?: RunPart[]): void {
     const L = stairLayout(st, this.FULL);
     const under = st.under, um = under !== undefined ? this.M.get(st.under_material ?? 'white') : null;
+    const foot = Math.min(0, L.base);                   // the floor, or the stair's foot below it (front steps down to the garden)
     for (const p of L.parts) {
       layout?.push({ flight: p.flight, dir: p.dir, treads: p.treads });
       for (const t of p.treads) {
         const z0 = Math.max(L.base, t.z - (p.flight ? 0.05 : 0.15));
         step(...t.rect, z0, t.z);
         if (!um) continue;
-        const low = under === 'solid' ? 0 : Math.max(0, t.z - L.riser - Number(under));
+        const low = under === 'solid' ? foot : Math.max(foot, t.z - L.riser - Number(under));
         if (z0 - low > 1e-4) b.box(...t.rect, low, z0, um);
       }
     }

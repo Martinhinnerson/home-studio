@@ -10,8 +10,9 @@ import type { SceneNode } from './scene.ts';
 import type { Floor, Gate, House, Item, Side, SiteFeature } from '../core/spec.ts';
 import { PAVING } from '../core/site-features.ts';
 import { buildings, mainFloors } from '../core/outbuild.ts';
+import { rampCuts } from './outbuild.ts';
 import {
-  type P, areaMinus, ccw, fillet, lengthOf, mitres, pointAt, runs, stripQuads,
+  type P, areaMinus, between, ccw, fillet, lengthOf, mitres, pointAt, runs, stripQuads,
 } from './site-shape.ts';
 
 const DIRS: Record<Side, P> = { n: [0, 1], s: [0, -1], e: [1, 0], w: [-1, 0] };
@@ -111,6 +112,89 @@ export function stepEdge(f: SiteFeature): [P, P] | null {
   return best;
 }
 
+/** The edge of an outline (counter-clockwise) that faces `side` most: its index, longest of equals. */
+function edgeFacing(p: P[], side: Side): number {
+  const want = DIRS[side];
+  let best = -1, score = -Infinity;
+  for (let i = 0; i < p.length; i++) {
+    const a = p[i], b = p[(i + 1) % p.length];
+    const l = Math.hypot(b[0] - a[0], b[1] - a[1]);
+    if (l < 1e-6) continue;
+    const s = ((b[1] - a[1]) * want[0] - (b[0] - a[0]) * want[1]) / l + l * 1e-4;
+    if (s > score) { score = s; best = i; }
+  }
+  return best;
+}
+
+/** The side an outline's edge faces (outside is to its right). */
+function sideOf(a: P, b: P): Side {
+  const nx = b[1] - a[1], ny = -(b[0] - a[0]);
+  return Math.abs(nx) >= Math.abs(ny) ? (nx > 0 ? 'e' : 'w') : (ny > 0 ? 'n' : 's');
+}
+
+const distToSeg = (p: P, a: P, b: P): number => {
+  const dx = b[0] - a[0], dy = b[1] - a[1], l2 = dx * dx + dy * dy || 1;
+  const t = Math.max(0, Math.min(1, ((p[0] - a[0]) * dx + (p[1] - a[1]) * dy) / l2));
+  return Math.hypot(a[0] + dx * t - p[0], a[1] + dy * t - p[1]);
+};
+
+/** Whether an edge lies against the house: its middle and quarter points are within 15 cm of a house
+ *  outline (or inside it). */
+function againstHouse(a: P, b: P, holes: P[][]): boolean {
+  return [0.25, 0.5, 0.75].every((t) => {
+    const q: P = [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t];
+    return holes.some((h) => h.some((u, i) => distToSeg(q, u, h[(i + 1) % h.length]) < 0.15));
+  });
+}
+
+/** A deck's or terrace's railing as open runs of its outline: the free sides (not against the house,
+ *  not the side with steps) or the `sides` given, less the `gaps`. */
+export function railingRuns(house: House, f: SiteFeature): P[][] {
+  const r = f.railing;
+  if (!r || f.shape !== 'area') return [];
+  const p = f.points as P[], n = p.length;
+  const holes = r.sides ? [] : houseHoles(house);
+  const stepIdx = f.steps ? edgeFacing(p, f.steps.side) : -1;
+  // each edge: the stretches [t0, t1] (metres along it) that carry railing
+  const stretch: ([number, number][] | null)[] = p.map((a, i) => {
+    const b = p[(i + 1) % n], L = Math.hypot(b[0] - a[0], b[1] - a[1]);
+    if (L < 1e-6) return null;
+    if (r.sides ? !r.sides.includes(sideOf(a, b)) : i === stepIdx || againstHouse(a, b, holes)) return null;
+    let on: [number, number][] = [[0, L]];
+    for (const g of r.gaps ?? []) {
+      if (edgeFacing(p, g.side) !== i) continue;
+      const c = L / 2 + g.offset, lo = c - g.width / 2, hi = c + g.width / 2;
+      on = on.flatMap(([s, e]) => [[s, Math.min(e, lo)], [Math.max(s, hi), e]] as [number, number][]).filter(([s, e]) => e - s > 0.05);
+    }
+    return on;
+  });
+  const at = (i: number, t: number): P => {
+    const a = p[i], b = p[(i + 1) % n], L = Math.hypot(b[0] - a[0], b[1] - a[1]);
+    return [a[0] + ((b[0] - a[0]) * t) / L, a[1] + ((b[1] - a[1]) * t) / L];
+  };
+  const edgeLen = (i: number) => Math.hypot(p[(i + 1) % n][0] - p[i][0], p[(i + 1) % n][1] - p[i][1]);
+  // start at an edge that is cut (a gap or an end), so the loop's seam is a run's end; the first and last runs may join
+  let s0 = stretch.findIndex((x, i) => !x || x.length > 1 || x[0][0] > 1e-6 || x[0][1] < edgeLen(i) - 1e-6);
+  if (s0 < 0) return [[...p, p[0]]];                 // all round: a closed loop, open at its first corner
+  const out: P[][] = [];
+  let cur: P[] = [];
+  const flush = () => { if (cur.length > 1) out.push(cur); cur = []; };
+  for (let k = 0; k < n; k++) {
+    const i = (s0 + k) % n, st = stretch[i], L = edgeLen(i);
+    if (!st) { flush(); continue; }
+    for (const [s, e] of st) {
+      if (!(cur.length && s < 1e-6)) flush();
+      if (!cur.length) cur.push(at(i, s));
+      cur.push(at(i, e));
+    }
+    if (st[st.length - 1][1] < L - 1e-6) flush();
+  }
+  flush();
+  const a = out[0], z = out[out.length - 1];
+  if (out.length > 1 && Math.hypot(a[0][0] - z[z.length - 1][0], a[0][1] - z[z.length - 1][1]) < 1e-6) { out.shift(); out[out.length - 1] = [...z, ...a.slice(1)]; }
+  return out;
+}
+
 /** The levels of a feature: its base and (deck, terrace) its top, absolute. */
 export function levels(f: SiteFeature, house: House): { base: number; top: number } {
   const g = house.site.grade;
@@ -151,8 +235,8 @@ export function itemFootprint(it: Item): P[] | null {
   return ([[-w / 2, -d / 2], [w / 2, -d / 2], [w / 2, d / 2], [-w / 2, d / 2]] as P[]).map(([u, v]) => [x + u * c - v * s, y + u * s + v * c] as P);
 }
 
-/** A lawn: its outline minus the house, every other feature on it (earlier lawns too) and the flat
- *  garden things (paving, ponds, beds, sheds). */
+/** A lawn: its outline minus the house, every other feature on it (earlier lawns too), the ramps
+ *  and the flat garden things (paving, ponds, beds, sheds). */
 export function lawnPieces(house: House, f: SiteFeature): P[][] {
   const all = house.site.features ?? [];
   const cut: P[][] = [...houseHoles(house)];
@@ -162,6 +246,7 @@ export function lawnPieces(house: House, f: SiteFeature): P[][] {
   }
   for (const o of all) if (CUTS_LAWN.has(o.type)) cut.push(...footprint(o));
   for (const it of house.site.outdoor) if (FLAT_ITEMS.has(it.type)) { const q = itemFootprint(it); if (q) cut.push(q); }
+  cut.push(...rampCuts(house));                        // a ramp drops below the lawn, as it does below the ground plate
   return areaMinus([shapeOf(f)], cut);
 }
 
@@ -277,6 +362,12 @@ export function buildFeature(house: House, f: SiteFeature, mats: Materials, k = 
   switch (f.type) {
     case 'path': case 'road': case 'driveway':
       sweep(mesh, line, f.closed, rectProfile(-w / 2, w / 2, base - 0.06, base + lift), m);
+      if (f.kerbs) {                                   // thin strips just outside both edges
+        const km = mats.get(f.kerbs.material), kw = f.kerbs.width, kt = base + lift + f.kerbs.height;
+        sweep(mesh, line, f.closed, rectProfile(w / 2, w / 2 + kw, base - 0.06, kt), km);
+        sweep(mesh, line, f.closed, rectProfile(-w / 2 - kw, -w / 2, base - 0.06, kt), km);
+      }
+      if (f.type === 'road') centreMarks(mesh, f, line, base + lift, mats.get('#f2f2f2'));
       break;
     case 'kerb': case 'edging':
       sweep(mesh, line, f.closed, rectProfile(-w / 2, w / 2, base - 0.08, base + h), m);
@@ -321,6 +412,7 @@ export function buildFeature(house: House, f: SiteFeature, mats: Materials, k = 
       const sides = f.sides ? mats.get(f.sides) : m;
       mesh.slab(line, base - 0.05, top, sides, m);
       steps(mesh, f, base, top, m, sides);
+      if (f.railing) railing(mesh, house, f, top, mats);
       break;
     }
     case 'water': pond(mesh, f, base, m, mats); break;
@@ -334,6 +426,19 @@ export function buildFeature(house: House, f: SiteFeature, mats: Materials, k = 
   }
   if (f.gates?.length) nodes.push(...gateNodes(f, base, mats));
   return nodes;
+}
+
+/** A road's centre marking: thin white strips 10 cm wide just above its surface, 1.5 m of paint and
+ *  1.5 m of gap (the plan's dashes) or one solid line, following the centre line round its bends. */
+function centreMarks(mesh: Mesh, f: SiteFeature, line: P[], top: number, m: Material): void {
+  if (f.centre === 'none') return;
+  const L = lengthOf(line, f.closed), z0 = top + 0.002, z1 = top + 0.006;
+  const prof = rectProfile(-0.05, 0.05, z0, z1);
+  if (f.centre === 'solid') { sweep(mesh, line, f.closed, prof, m); return; }
+  for (let s = 0; s < L - 0.05; s += 3) {
+    const run = between(line, s, Math.min(s + 1.5, L), f.closed);
+    if (run.length >= 2) sweep(mesh, run, false, prof, m);
+  }
 }
 
 /** The direction of the line nearest to p. */
@@ -377,6 +482,17 @@ function fence(mesh: Mesh, f: SiteFeature, base: number, m: Material, mats: Mate
       sweep(mesh, run, loop, rectProfile(-0.02, 0.02, base + 0.08, base + h - 0.05), m);
       sweep(mesh, run, loop, rectProfile(-0.035, 0.035, base + h - 0.05, base + h), m);
     }
+  }
+}
+
+/** A railing: the fence builder on each run of the outline, standing on the top. */
+function railing(mesh: Mesh, house: House, f: SiteFeature, top: number, mats: Materials): void {
+  const r = f.railing!;
+  const fe: SiteFeature = { ...f, type: 'fence', shape: 'line', closed: false, radius: 0, width: 0.05, height: r.height, style: r.style,
+    material: r.material, spacing: r.style === 'panel' ? 1.8 : 2.0, gates: undefined };
+  for (const run of railingRuns(house, f)) {
+    const g = { ...fe, points: run as [number, number][] };
+    fence(mesh, g, top, mats.get(r.material), mats);
   }
 }
 

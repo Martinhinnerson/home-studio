@@ -9,9 +9,10 @@ import { HouseDocument } from '../src/core/document.ts';
 import type { House, SiteFeature } from '../src/core/spec.ts';
 import { Materials } from '../src/geom/materials.ts';
 import type { SceneNode } from '../src/geom/scene.ts';
-import { buildFeature, fencePosts, footprint, gateFrames, lawnPieces } from '../src/geom/site-features.ts';
+import { buildFeature, fencePosts, railingRuns, footprint, gateFrames, lawnPieces } from '../src/geom/site-features.ts';
 import { areaMinus, areaOf, fillet, lengthOf, stripQuads, type P } from '../src/geom/site-shape.ts';
 import { build } from '../src/build.ts';
+import { applyCommands } from '../src/app/commands.ts';
 import { sitePlanSvg } from '../src/app/plan-site.ts';
 import { sitePreview } from '../src/cli/render-plan.ts';
 
@@ -116,6 +117,37 @@ describe('building features', () => {
     expect(n.extras).toMatchObject({ role: 'ground_item', src: 'site.features[0]', uid: 'site:path:path', feature: 'path' });
   });
 
+  test('a road draws white centre dashes: along a straight and a curved road, none for centre: none', () => {
+    const build = (f: Record<string, unknown>) => { const h = load([{ type: 'road', width: 4, ...f }]); return buildFeature(h, h.site.features![0], mats)[0]; };
+    const tris = (n: SceneNode) => [...n.mesh!.groups.values()].map((g) => g.pos.length / 9);
+    expect(one({ type: 'road', points: [[0, -8], [10, -8]] }).centre).toBe('dashed');
+    const straight = build({ points: [[0, -8], [15, -8]] });         // 15 m: dashes at 0, 3, 6, 9, 12
+    const none = build({ points: [[0, -8], [15, -8]], centre: 'none' });
+    expect(none.mesh!.groups.size).toBe(1);
+    expect(straight.mesh!.groups.size).toBe(2);
+    const [roadTris, dashTris] = tris(straight);
+    expect(roadTris).toBe(tris(none)[0]);
+    expect(dashTris).toBe(5 * 12);                                   // 5 dashes x 12 triangles (a box)
+    // they are thin strips 2-6 mm over the road's surface, 10 cm wide
+    const dash = [...straight.mesh!.groups.values()][1].pos;
+    const zs = dash.filter((_, i) => i % 3 === 2), ys = dash.filter((_, i) => i % 3 === 1);
+    expect(Math.min(...zs)).toBeCloseTo(0.02 + 0.002, 3);
+    expect(Math.max(...zs)).toBeCloseTo(0.02 + 0.006, 3);
+    expect(Math.max(...ys) - Math.min(...ys)).toBeCloseTo(0.1, 3);
+    // a curved road: the dashes follow the bend, so they leave the straight line
+    const curved = build({ points: [[0, -8], [10, -8], [10, 2]], radius: 4 });
+    const cd = [...curved.mesh!.groups.values()][1];
+    expect(cd.pos.length / 9).toBeGreaterThan(dashTris / 2);
+    const [lx, ly] = curved.loc!;
+    const curve = cd.pos.some((v, i) => i % 3 === 0 && v + lx > 9.5) && cd.pos.some((v, i) => i % 3 === 1 && v + ly > -7);
+    expect(curve).toBe(true);
+    // a solid line is one strip
+    expect(tris(build({ points: [[0, -8], [15, -8]], centre: 'solid' }))[1]).toBe(12);
+    // the key is for roads only
+    expect(fail([{ type: 'path', points: [[0, 0], [1, 0]], centre: 'solid' }])).toContain("'centre' is only for road");
+    expect(fail([{ type: 'road', points: [[0, 0], [1, 0]], centre: 'double' }])).toContain('centre must be one of');
+  });
+
   test('fence posts: at the ends, the corners and no more than spacing apart; a gate adds its own', () => {
     expect(fencePosts(one({ type: 'fence', points: [[0, 0], [10, 0]] }))).toHaveLength(6);
     expect(fencePosts(one({ type: 'fence', points: [[0, 0], [10, 0], [10, 3]] }))).toHaveLength(6 + 2);
@@ -156,6 +188,12 @@ describe('building features', () => {
     const [n] = buildFeature(h, lawn, mats);
     expect(bounds(n).max[2]).toBeCloseTo(-0.29, 6);
     expect(n.mesh!.triangles()).toBeGreaterThan(4);
+  });
+
+  test('a ramp is cut out of a lawn over it, walls included, as out of the ground plate', () => {
+    const ramp = { name: 'Ramp', points: [[-4, -3], [4, -3]], from: 0, to: -1, width: 2, walls: { thickness: 0.2 } };
+    const h = loadHouse(HOUSE([{ type: 'lawn', points: [[-5, -5], [15, -5], [15, 10], [-5, 10]], radius: 0 }], `  ramps: ${JSON.stringify([ramp])}\n`)).house;
+    expect(areaOf(lawnPieces(h, h.site.features![0]))).toBeCloseTo(20 * 15 - 6.3 * 4.3 - 8 * 2.4, 3);
   });
 
   test('paving takes its pattern into the material the viewer reads', () => {
@@ -249,5 +287,39 @@ describe('preview --view plan --floor site', () => {
     const iso = run('--floor', 'site', '--out', join(dir, 'x.png'));
     expect(iso.exitCode).not.toBe(0);
     expect(iso.stderr.toString() + iso.stdout.toString()).toContain('The site has a plan view only');
+  });
+});
+
+describe('railing on decks and terraces', () => {
+  const runLen = (h: House, f: SiteFeature) => railingRuns(h, f).reduce((s, r) => s + lengthOf(r), 0);
+  const deck = (extra: Record<string, unknown>, pts: number[][] = [[10, 10], [14, 10], [14, 13], [10, 13]]) => {
+    const h = load([{ type: 'deck', points: pts, height: 0.5, ...extra }]);
+    return { h, f: h.site.features![0] };
+  };
+  test('a free-standing deck is railed all round', () => {
+    const { h, f } = deck({ railing: true });
+    expect(f.railing).toMatchObject({ style: 'picket', height: 1.0, material: 'fence' });
+    expect(runLen(h, f)).toBeCloseTo(14, 3);
+    const n = buildFeature(h, f, new Materials(h.materials))[0];
+    expect(bounds(n).max[2]).toBeGreaterThan(-0.3 + 0.5 + 0.9);
+  });
+  test('no railing against the house wall, nor on the steps side', () => {
+    const { h, f } = deck({ railing: { style: 'glass', height: 1.1 } }, [[0, -3], [6, -3], [6, 0], [0, 0]]);
+    expect(runLen(h, f)).toBeCloseTo(6 + 3 + 3, 3);   // the north edge touches the house
+    const s = deck({ railing: true, steps: 's' });
+    expect(runLen(s.h, s.f)).toBeCloseTo(4 + 3 + 3, 3);
+  });
+  test('sides and gaps', () => {
+    expect(runLen(...(Object.values(deck({ railing: { sides: ['n', 'e'] } })) as [House, SiteFeature]))).toBeCloseTo(7, 3);
+    const g = deck({ railing: { gaps: [{ side: 's', width: 1.2 }] } });
+    expect(runLen(g.h, g.f)).toBeCloseTo(14 - 1.2, 3);
+    expect(railingRuns(g.h, g.f).length).toBe(1);
+  });
+  test('errors and feature.set', () => {
+    expect(fail([{ type: 'path', points: [[0, 0], [1, 0]], railing: true }])).toContain("'railing' is only for deck, terrace");
+    expect(fail([{ type: 'deck', points: [[10, 10], [14, 10], [14, 13]], railing: { style: 'x' } }])).toContain('railing.style');
+    const doc = HouseDocument.parse(HOUSE([{ type: 'deck', points: [[10, 10], [14, 10], [14, 13]] }]));
+    applyCommands(doc, [{ op: 'feature.set', feature: 'site.features[0]', railing: { style: 'mesh' } }]);
+    expect((doc.get(['site', 'features', 0, 'railing']) as any).style).toBe('mesh');
   });
 });

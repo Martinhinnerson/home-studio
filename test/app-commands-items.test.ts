@@ -123,6 +123,41 @@ describe('walls, openings and rooms through the commands', () => {
     expect(r.document.raw().floors[0].walls[2]).toMatchObject({ from: [4, 0], to: [4, 8], openings: [{ type: 'open', offset: 3.5, width: 1 }] });
   });
 
+  test('opening.add and opening.set take a shape (round, hex, arch with rise); rect or null removes it', () => {
+    const add = stage([{ op: 'opening.add', wall: 'ground.walls[0]', kind: 'window', width: 0.5, centre: 6, sill: 0.9, head: 1.8, shape: 'hex' }]);
+    expect(add.document.raw().floors[0].walls[0].openings[1]).toEqual({ type: 'window', offset: 5.75, width: 0.5, sill: 0.9, head: 1.8, shape: 'hex' });
+    const arch = stage([{ op: 'opening.set', opening: 'ground.walls[0].openings[0]', shape: 'arch', rise: 0.3 }]);
+    expect(arch.document.raw().floors[0].walls[0].openings[0]).toEqual({ type: 'window', offset: 2, width: 1.2, shape: 'arch', rise: 0.3 });
+    const back = stage([{ op: 'opening.set', opening: 'ground.walls[0].openings[0]', shape: 'round' }], arch.document.toString());
+    expect(back.document.raw().floors[0].walls[0].openings[0]).toEqual({ type: 'window', offset: 2, width: 1.2, shape: 'round' });
+    const plain = stage([{ op: 'opening.set', opening: 'ground.walls[0].openings[0]', shape: null }], back.document.toString());
+    expect(plain.document.raw().floors[0].walls[0].openings[0]).toEqual({ type: 'window', offset: 2, width: 1.2 });
+    fails([{ op: 'opening.set', opening: 'ground.walls[0].openings[0]', shape: 'star' }], /shape is rect, round, hex, arch or polygon/);
+    fails([{ op: 'opening.set', opening: 'ground.walls[0].openings[0]', rise: 0.3 }], /rise is the height of an arch/);
+    fails([{ op: 'opening.add', wall: 'ground.walls[1]', kind: 'door', centre: 4, shape: 'round' }], /a door has no shape/);
+  });
+
+  test('opening.add and opening.set take a polygon with points; another shape or null removes them', () => {
+    const pts = [[0, 0.9], [1.2, 0.9], [1.2, 1.6], [0.6, 2.2], [0, 1.6]];
+    const add = stage([{ op: 'opening.add', wall: 'ground.walls[0]', kind: 'window', centre: 6, sill: 0.9, head: 2.2, shape: 'polygon', points: pts }]);
+    expect(add.document.raw().floors[0].walls[0].openings[1]).toEqual({ type: 'window', offset: 5.4, shape: 'polygon', points: pts });
+    const set = stage([{ op: 'opening.set', opening: 'ground.walls[0].openings[0]', shape: 'polygon', points: [[0, 1], [1, 1], [0.5, 2]] }]);
+    expect(set.document.raw().floors[0].walls[0].openings[0]).toEqual({ type: 'window', offset: 2, shape: 'polygon', points: [[0, 1], [1, 1], [0.5, 2]] });
+    const round = stage([{ op: 'opening.set', opening: 'ground.walls[0].openings[0]', shape: 'round' }], set.document.toString());
+    // leaving the polygon keeps its box: its points' reach and height
+    expect(round.document.raw().floors[0].walls[0].openings[0]).toEqual({ type: 'window', offset: 2, width: 1, sill: 1, head: 2, shape: 'round' });
+    const plain = stage([{ op: 'opening.set', opening: 'ground.walls[0].openings[0]', shape: null }], set.document.toString());
+    expect(plain.document.raw().floors[0].walls[0].openings[0]).toEqual({ type: 'window', offset: 2, width: 1, sill: 1, head: 2 });
+    fails([{ op: 'opening.add', wall: 'ground.walls[0]', kind: 'window', centre: 6, sill: 0.9, head: 2.2, shape: 'polygon' }], /needs points/);
+    fails([{ op: 'opening.add', wall: 'ground.walls[0]', kind: 'window', centre: 6, sill: 0.9, head: 2.2, shape: 'polygon', points: [[0, 1], [1, 1]] }], /at least three/);
+    fails([{ op: 'opening.add', wall: 'ground.walls[0]', kind: 'window', centre: 6, sill: 0.9, head: 2.2, shape: 'polygon', points: [[0, 1], ['1', 1], [0.5, 2]] }], /two numbers/);
+    fails([{ op: 'opening.add', wall: 'ground.walls[0]', kind: 'window', centre: 6, sill: 0.9, head: 2.2, shape: 'polygon', points: [[0, 1], [1.5, 1], [0.5, 2]] }], /along 1\.5 m is outside the opening's width/);
+    fails([{ op: 'opening.add', wall: 'ground.walls[0]', kind: 'window', centre: 6, sill: 0.9, head: 2.2, shape: 'polygon', points: [[0, 1], [1, 2.5], [0.5, 2]] }], /height 2\.5 m is outside/);
+    fails([{ op: 'opening.add', wall: 'ground.walls[0]', kind: 'window', centre: 6, sill: 0.9, head: 2.2, shape: 'polygon', points: [[0, 1], [1, 2], [0, 2], [1, 1]] }], /crosses itself/);
+    fails([{ op: 'opening.add', wall: 'ground.walls[1]', kind: 'door', centre: 4, shape: 'polygon', points: pts }], /a door has no shape/);
+    fails([{ op: 'opening.add', wall: 'ground.walls[0]', kind: 'window', centre: 6, shape: 'round', points: pts }], /points are for shape polygon/);
+  });
+
   test('room.add normalises a reversed rect', () => {
     const r = stage([{ op: 'room.add', floor: 'ground', rect: [10, 8, 4, 0] }]);
     expect(r.document.raw().floors[0].rooms[0].rects).toEqual([[4, 0, 10, 8]]);

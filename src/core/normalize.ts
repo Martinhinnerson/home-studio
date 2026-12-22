@@ -581,6 +581,10 @@ function items(list: unknown, sec: string, lst: string, ids: Map<string, string>
   return list.map((e, i) => {
     if (!isObj(e)) throw new HouseError(`${where}[${i}]: must be a mapping`);
     const type = lst === 'lamps' ? String(get(e, 'type', 'lamp')) : String(get(e, 'type', 'box'));
+    if (e.sensor_doors !== undefined && e.sensor_doors !== null) {      // a closet's doors its entity opens (1-based from the left)
+      const d = e.sensor_doors;
+      if (!Array.isArray(d) || !d.every((k) => Number.isInteger(k) && k >= 1)) throw new HouseError(`${where}[${i}]: sensor_doors is a list of door numbers counted from the left, 1 or more (e.g. [2, 3])`);
+    }
     return { ...e, type, uid: ids.get(uidKey(sec, lst, i))!, src: `${sec}.${lst}[${i}]` } as Item;
   });
 }

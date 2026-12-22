@@ -240,6 +240,11 @@
         "type": "string",
         "description": "a material id (wood_floor, brick ...) or \"#rrggbb\""
        },
+       "sensor_doors": {
+        "type": "array",
+        "items": {"type": "integer", "minimum": 1},
+        "description": "closet: the sliding doors (1-based from the left, seen from the front) that `entity` (a binary_sensor) opens; each slides one door width towards its left neighbour, the first to the right"
+       },
        "entity": {
         "type": "string",
         "pattern": "^[a-z_]+\\.[a-z0-9_]+$"
@@ -1070,6 +1075,11 @@
          "type": "string",
          "description": "a material id (wood_floor, brick ...) or \"#rrggbb\""
         },
+        "sensor_doors": {
+         "type": "array",
+         "items": {"type": "integer", "minimum": 1},
+         "description": "closet: the sliding doors (1-based from the left, seen from the front) that `entity` (a binary_sensor) opens; each slides one door width towards its left neighbour, the first to the right"
+        },
         "entity": {
          "type": "string",
          "pattern": "^[a-z_]+\\.[a-z0-9_]+$"
@@ -1376,6 +1386,11 @@
         "bedding": {
          "type": "string",
          "description": "a material id (wood_floor, brick ...) or \"#rrggbb\""
+        },
+        "sensor_doors": {
+         "type": "array",
+         "items": {"type": "integer", "minimum": 1},
+         "description": "closet: the sliding doors (1-based from the left, seen from the front) that `entity` (a binary_sensor) opens; each slides one door width towards its left neighbour, the first to the right"
         },
         "entity": {
          "type": "string",
@@ -2281,6 +2296,14 @@
      ],
      "description": "a fence"
     },
+    "centre": {
+     "enum": [
+      "dashed",
+      "solid",
+      "none"
+     ],
+     "description": "a road's centre marking (default dashed)"
+    },
     "spacing": {
      "type": "number",
      "minimum": 0.3,
@@ -2313,6 +2336,40 @@
      "type": "number",
      "minimum": 0,
      "description": "a pond"
+    },
+    "kerbs": {
+     "anyOf": [
+      {
+       "const": true
+      },
+      {
+       "type": "object",
+       "additionalProperties": false,
+       "properties": {
+        "material": {
+         "type": "string",
+         "description": "a material id or \"#rrggbb\" (concrete)"
+        },
+        "width": {
+         "type": "number",
+         "exclusiveMinimum": 0,
+         "description": "metres (0.05)"
+        },
+        "height": {
+         "type": "number",
+         "exclusiveMinimum": 0,
+         "description": "metres above the path (0.03)"
+        }
+       }
+      },
+      {
+       "const": false
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "description": "a path or driveway: thin strips along both edges"
     },
     "rim": {
      "anyOf": [
@@ -2380,6 +2437,53 @@
       }
      ],
      "description": "a deck or terrace: steps down on that side"
+    },
+    "railing": {
+     "anyOf": [
+      {
+       "type": "boolean"
+      },
+      {
+       "type": "object",
+       "additionalProperties": false,
+       "properties": {
+        "style": {
+         "enum": ["picket", "board", "panel", "mesh", "glass"]
+        },
+        "height": {
+         "type": "number",
+         "exclusiveMinimum": 0,
+         "description": "metres above the top (1.0)"
+        },
+        "material": {
+         "type": "string",
+         "description": "a material id or \"#rrggbb\""
+        },
+        "sides": {
+         "type": "array",
+         "items": {"enum": ["n", "s", "e", "w"]},
+         "description": "only these sides (default: every free side)"
+        },
+        "gaps": {
+         "type": "array",
+         "items": {
+          "type": "object",
+          "required": ["side"],
+          "additionalProperties": false,
+          "properties": {
+           "side": {"enum": ["n", "s", "e", "w"]},
+           "width": {"type": "number", "exclusiveMinimum": 0},
+           "offset": {"type": "number"}
+          }
+         }
+        }
+       }
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "description": "a deck or terrace: a railing (fence styles) on its free sides"
     },
     "entity": {
      "type": "string",

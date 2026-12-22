@@ -97,6 +97,25 @@ describe('devices', () => {
     fails([{ op: 'device.set', id: 'main:fridge:fridge', model: 'lib:nope' }], /no library model/, base);
   });
 
+  test("device.add/set pass the viewer's keys and paint (alert, remaining, steam, slide ...); null removes one; they match the builder's DEVICE_KEYS", async () => {
+    const r = stage([
+      { op: 'device.add', floor: 'main', kind: 'running', type: 'box', at: [1, 1], entity: 'binary_sensor.dishwasher', remaining: 'sensor.dishwasher_left',
+        alert: { 'binary_sensor.dishwasher_salt': 'Salt' }, steam: true, material: '#ffffff' },
+      { op: 'device.add', floor: 'main', kind: 'slide', type: 'box', at: [3, 1], size: [0.97, 0.03, 2.3], entity: 'binary_sensor.wardrobe', slide: -0.9 },
+    ]);
+    expect(raw(r).floors[0].devices[0]).toMatchObject({ remaining: 'sensor.dishwasher_left', alert: { 'binary_sensor.dishwasher_salt': 'Salt' }, steam: true, material: '#ffffff' });
+    expect(raw(r).floors[0].devices[1]).toMatchObject({ kind: 'slide', slide: -0.9 });
+    expect(() => loadHouse(r.document.toString())).not.toThrow();
+    const set = stage([{ op: 'device.set', id: 'main:box:box', steam: null, status: 'sensor.dishwasher_state' }], r.document.toString());
+    expect(raw(set).floors[0].devices[0].steam).toBeUndefined();
+    expect(raw(set).floors[0].devices[0].status).toBe('sensor.dishwasher_state');
+    fails([{ op: 'device.add', floor: 'main', kind: 'running', at: [1, 1], remaining: 'not an entity' }], /remaining is an HA entity id/);
+    fails([{ op: 'device.add', floor: 'main', kind: 'slide', at: [1, 1], slide: 'far' }], /slide is how far it moves/);
+    const { DEVICE_KEYS } = await import('../src/geom/furniture.ts');
+    const { DEVICE_EXTRA_KEYS } = await import('../src/core/edit-ops.ts');
+    for (const k of DEVICE_KEYS) expect(DEVICE_EXTRA_KEYS).toContain(k as any);
+  });
+
   test('device.set and device.delete; the entity is guarded', () => {
     const base = stage([{ op: 'device.add', floor: 'main', kind: 'speaker', at: [1, 1], entity: 'media_player.kitchen' }]).document.toString();
     const r = stage([{ op: 'device.set', id: 'main:speaker:speaker', name: 'Kitchen', z: 0.9 }], base);

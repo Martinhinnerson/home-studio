@@ -141,6 +141,7 @@ export interface Item {
   rot?: number;
   z?: number;
   material?: string;
+  sensor_doors?: number[]; // closet: its sliding doors (1-based from the left, seen from the front) that `entity` (a binary_sensor) slides open
   model?: string;          // a library model ("lib:<id>"), a kit model name, or a .glb path relative to the house file
   [key: string]: unknown;
 }
@@ -265,6 +266,15 @@ export type AreaFeatureType = 'lawn' | 'paving' | 'deck' | 'bed' | 'water' | 'te
 
 /** A garden feature drawn as a line (`points` and `width`) or an area (a polygon). Heights are above
  *  the garden's level (site.grade) plus `z`, or above a floor's level with `level`. */
+/** A deck's or terrace's railing: fence geometry on the top, on the free sides (not against the house, not where the steps are). */
+export interface Railing {
+  style: 'picket' | 'board' | 'panel' | 'mesh' | 'glass';
+  height: number;
+  material: string;
+  sides?: Side[];          // only these sides (default: every free side)
+  gaps?: { side: Side; width: number; offset: number }[];   // openings, centred on the side's edge and moved `offset` along it
+}
+
 export interface SiteFeature {
   uid: string;             // its `id`, else site:<type>:<slug of name>
   src: string;             // "site.features[3]"
@@ -287,6 +297,9 @@ export interface SiteFeature {
   sides?: string | null;   // deck, terrace: the material of its sides
   steps?: { side: Side; width: number; offset: number } | null;   // terrace, deck: steps down on a side
   gates?: Gate[];          // fence, wall, hedge
+  railing?: Railing | null;   // deck, terrace: a railing on its free sides
+  kerbs?: { material: string; width: number; height: number } | null;   // path, driveway: thin strips along both edges
+  centre?: 'dashed' | 'solid' | 'none';   // road: its centre marking (dashed)
   spacing?: number;        // fence, rail: the most between posts (2.0, panel 1.8, rail 1.5)
   [key: string]: unknown;  // entity, kind, alert ... pass through to the viewer
 }

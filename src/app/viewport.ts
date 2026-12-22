@@ -16,6 +16,13 @@ import { LOOK, createLook, type Look } from './look.ts';
 
 export type ViewMode = 'floor' | 'plan' | 'outside';
 const HOUSE_ROLES = new Set(['walls', 'wall_upper', 'floor', 'stairs']);
+/** The perspective camera's near plane for a camera this far from its target: it follows the
+ *  distance so a far view keeps its depth precision (from 120 m with a 5 cm near plane, a lawn 1 cm
+ *  over the ground plate flickered through it in stripes). */
+export function nearPlane(distance: number): number {
+  return Math.max(0.05, distance / 200);
+}
+
 export interface FloorInfo { id: string; name: string; z: number; cut: number; height: number; building?: string | null; siteLamps?: Set<string>; walls?: CutWall[] }
 
 export class Viewport {
@@ -130,11 +137,19 @@ export class Viewport {
         this.scene.background = null;
         this.model.visible = false;
       }
+      if (!moving) this.fitNear();
       try { this.draw(moving ?? this.camera); }
       finally { this.model.visible = true; this.scene.background = background; }
       this.onRender?.();
     };
     loop();
+  }
+
+  private fitNear(): void {
+    const near = nearPlane(this.persp.position.distanceTo(this.controls.target));
+    if (Math.abs(near - this.persp.near) < 1e-4) return;
+    this.persp.near = near;
+    this.persp.updateProjectionMatrix();
   }
 
   private readonly sky = new THREE.Scene();

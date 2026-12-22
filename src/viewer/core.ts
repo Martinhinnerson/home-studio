@@ -127,6 +127,7 @@ import { View } from './view.ts';
 import { actionAllowed, checkPair, ViewerError } from './contract.ts';
 import { forwardNames, disposeTree, disposeAny } from './host.ts';
 import { HOST_NAMES } from './host-names.ts';
+import { grassFor } from '../geom/grass-colour.ts';
 
 
 // Icons from Material Design Icons (Apache 2.0, pictogrammers.com), the set Home Assistant uses; inline
@@ -1324,6 +1325,8 @@ export class HouseCore {
       const own = o.material.color, base = new THREE.Color(p.colors ? p.colors[0] : '#ffffff');
       const far = !o.material.map && p.colors && Math.abs(own.r - base.r) + Math.abs(own.g - base.g) + Math.abs(own.b - base.b) > 0.3;
       if (far) { p = recolor(p, own); key = name + '|' + own.getHexString(); }
+      // grass and lawn: the base, patches and specks take the material's colour (the same as the editor's, #148)
+      if (p.draw === 'grass' && !o.material.map) { const q = grassFor(p, '#' + own.getHexString()); if (q !== p) { p = q; key = name + '|' + own.getHexString(); } }
       const tex = textures[key] || (textures[key] = patternTexture(p, !this._low));
       const pos = o.geometry.attributes.position, nor = o.geometry.attributes.normal, uv = new Float32Array(pos.count * 2);
       const [mw, mh] = tex.userData.metres;

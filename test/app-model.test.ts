@@ -84,7 +84,7 @@ describe('the editor on build()', () => {
         roles.add(String(x.role));
       }
     }
-    for (const role of roles) expect(WALL_PARTS.has(role) || ['ground', 'ceiling', 'ceiling_low'].includes(role)).toBe(true);
+    for (const role of roles) expect(WALL_PARTS.has(role) || ['ground', 'ceiling', 'ceiling_low', 'base_slab'].includes(role)).toBe(true);
     // a point on each wall's face finds that wall
     const raw = d.raw();
     for (const fi of [0, 1]) {

@@ -92,17 +92,44 @@ try {
     });
     await shot('garden-plan');
 
+    // a road: centre dashes by default (plan and 3D), the Properties choice goes through feature.set
+    await draw('paths', 'road', [[0.05, 0.38], [0.6, 0.38], [0.9, 0.55]]);
+    await count(7);
+    assert.equal((await features())[6].type, 'road');
+    assert.equal((await features())[6].centre, undefined);
+    await p.evaluate(() => { const { ed } = (window as any).studio; ed.select(ed.selectionFrom({ uid: 'site:road:road' })); });
+    await p.waitForTimeout(300);
+    await shot('garden-road-plan');
+    const dashes = () => p.evaluate(() => {
+      const { vp } = (window as any).studio;
+      const n = vp.objectsWhere((x: any) => x.uid === 'site:road:road')[0];
+      let tris = 0; n.traverse((o: any) => { if (o.isMesh && o.geometry.index === null) tris += o.geometry.attributes.position.count / 3; });
+      return tris;
+    });
     // 3D: the glass fence, the deck and the pond are built
     await p.click('#views [data-view=floor]');
     await p.waitForFunction(() => (window as any).studio.vp.mode === 'floor' && (window as any).studio.vp.site);
     await p.waitForTimeout(500);
     const built = await p.evaluate(() => (window as any).studio.vp.objectsWhere((x: any) => x.role === 'ground_item' && String(x.uid).startsWith('site:')).length);
-    assert.ok(built >= 6, 'the garden features are built, got ' + built);
+    assert.ok(built >= 7, 'the garden features are built, got ' + built);
     await shot('garden-3d');
+    const withDashes = await dashes();
+    await p.evaluate(() => { const { ed } = (window as any).studio; ed.select(ed.selectionFrom({ uid: 'site:road:road' })); });
+    await p.locator('#properties').getByRole('button', { name: 'None' }).click();
+    await p.waitForFunction(() => (window as any).studio.ed.raw.site.features[6].centre === 'none');
+    await p.waitForTimeout(500);
+    const without = await dashes();
+    assert.ok(withDashes > without + 20, `the road draws centre dashes in 3D (${withDashes} triangles, ${without} with centre: none)`);
+    await p.locator('#properties').getByRole('button', { name: 'Dashed' }).click();
+    await p.waitForFunction(() => (window as any).studio.ed.raw.site.features[6].centre === undefined);
+    await p.waitForTimeout(500);
+    await p.evaluate(() => { const { vp } = (window as any).studio; const n = vp.objectsWhere((x: any) => x.uid === 'site:road:road')[0]; vp.frameObject?.(n); });
+    await p.waitForTimeout(300);
+    await shot('garden-road-3d');
     await p.click('#views [data-view=plan]');
 
     // undo takes it all back, one step per command
-    for (let i = 0; i < 12; i++) if (await p.locator('#undo').isEnabled()) await p.click('#undo');
+    for (let i = 0; i < 20; i++) if (await p.locator('#undo').isEnabled()) await p.click('#undo');
     assert.equal((await features()).length, 0);
     assert.deepEqual(errors, []);
     console.log('Garden: fence with style and gate, deck steps, gravel, pond, bed, handle drag, Properties and undo passed');

@@ -136,6 +136,8 @@ describe('the layout and the builder', () => {
     { rect: [0, 0, 2.4, 3.2], up: 'e', shape: 'l', turn: 'left', width: 1, railing: 'both' },
     { rect: [0, 0, 2.2, 3], up: 'n', shape: 'u', turn: 'right', width: 1, landing: 1, railing: 'both', under: 0.2 },
     { rect: [3.74, 6.52, 5.89, 8.65], up: 'w', shape: 'u', turn: 'left', width: 1.06, landing: 0.93, rise: 2.7, steps: 16, under: 'solid', railing: 'right' },
+    { rect: [6, 1, 7, 2.2], up: 's', z: -0.8, rise: 0.78, steps: 4, under: 'solid' },      // front steps from the garden up to the floor
+    { rect: [8, 1, 9, 2.2], up: 's', z: -0.8, rise: 0.78, steps: 4, under: 0.8 },
   ];
   test('every kind: treads rise evenly to the top, inside the rect', () => {
     for (const k of KINDS) {
@@ -165,6 +167,11 @@ describe('the layout and the builder', () => {
     expect(bounds(get('Stairs 7')!).min[2]).toBeCloseTo(0, 6);
     expect(materials(get('Stairs 6')!)).toContain('white');
     expect(materials(get('Stairs 1')!)).not.toContain('white');
+    // steps that start below the floor are filled down to their foot, not cut off at the floor
+    for (const n of ['Stairs 8', 'Stairs 9']) {
+      expect(materials(get(n)!)).toContain('white');
+      expect(bounds(get(n)!).min[2]).toBeCloseTo(-0.8, 6);
+    }
   });
 });
 

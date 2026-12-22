@@ -2,7 +2,7 @@
 // (lawns, paving, decks, beds, ponds, terraces). Reads the house file's list into SiteFeature
 // (src/core/spec.ts) with every default filled in, and says clearly what is wrong with an entry.
 
-import type { AreaFeatureType, Gate, LineFeatureType, P2, Side, SiteFeature } from './spec.ts';
+import type { AreaFeatureType, Gate, Railing, LineFeatureType, P2, Side, SiteFeature } from './spec.ts';
 import { selfCrossing } from '../geom/opening-shapes.ts';
 import { ccw, clean, lengthOf } from '../geom/site-shape.ts';
 
@@ -49,6 +49,7 @@ const ONLY: Record<string, string[]> = {
   height: ['kerb', 'edging', 'fence', 'hedge', 'wall', 'rail', 'deck', 'bed', 'terrace'],
   style: ['fence'],
   spacing: ['fence', 'rail'],
+  centre: ['road'],
   gates: ['fence', 'wall', 'hedge'],
   pattern: ['paving'],
   fill: ['bed'],
@@ -56,6 +57,8 @@ const ONLY: Record<string, string[]> = {
   rim: ['water', 'wall'],
   sides: ['deck', 'terrace'],
   steps: ['deck', 'terrace'],
+  railing: ['deck', 'terrace'],
+  kerbs: ['path', 'driveway'],
 };
 /** For the viewer, passed on as they are. */
 export const PASS = ['entity', 'kind', 'alert', 'alert_text'];
@@ -142,6 +145,7 @@ function feature(e: unknown, src: string, uid: string, floorIds: string[], fail0
     out.style = oneOf('style', ['picket', 'board', 'panel', 'mesh', 'glass'] as const, 'picket');
     if (e.material === undefined) { if (out.style === 'panel') out.material = 'timber'; else if (out.style === 'mesh') out.material = 'steel'; else if (out.style === 'glass') out.material = 'glass'; }
   }
+  if (type === 'road') out.centre = oneOf('centre', ['dashed', 'solid', 'none'] as const, 'dashed');
   if (type === 'fence' || type === 'rail') out.spacing = num('spacing', type === 'rail' ? 1.5 : out.style === 'panel' ? 1.8 : 2.0, 0.3);
   if (type === 'paving') {
     out.pattern = oneOf('pattern', ['herringbone', 'stretcher', 'slabs', 'gravel'] as const, 'stretcher');
@@ -156,11 +160,47 @@ function feature(e: unknown, src: string, uid: string, floorIds: string[], fail0
   if (type === 'deck' || type === 'terrace') {
     out.sides = str('sides', type === 'deck' ? 'timber' : 'stone');
     out.steps = steps(e.steps, fail);
+    out.railing = railing(e.railing, fail);
   }
   out.material = str('material', out.material) ?? fail('material cannot be none');
 
+  if (type === 'path' || type === 'driveway') out.kerbs = kerbs(e.kerbs, fail);
   if (e.gates !== undefined && e.gates !== null) out.gates = gates(e.gates, out, fail);
   for (const k of PASS) if (e[k] !== undefined) out[k] = e[k];
+  return out;
+}
+
+const STYLES = ['picket', 'board', 'panel', 'mesh', 'glass'] as const;
+
+/** `railing: true`, or {style, height, material, sides, gaps}: fence styles round a deck's or terrace's free sides. */
+function railing(v: unknown, fail: Fail): Railing | null {
+  if (v === undefined || v === null || v === false) return null;
+  const o = v === true ? {} : v;
+  if (!isObj(o)) fail('railing must be true or {style, height, material, sides, gaps}');
+  for (const k of Object.keys(o)) if (!['style', 'height', 'material', 'sides', 'gaps'].includes(k)) fail(`railing: '${k}' is not a key (style, height, material, sides, gaps)`);
+  const style = o.style ?? 'picket';
+  if (!STYLES.includes(style)) fail(`railing.style must be one of ${STYLES.join(', ')}, got ${JSON.stringify(style)}`);
+  const height = o.height ?? 1.0;
+  if (typeof height !== 'number' || !(height > 0)) fail(`railing.height must be a positive number, got ${JSON.stringify(height)}`);
+  if (o.material !== undefined && (typeof o.material !== 'string' || !o.material)) fail(`railing.material must be a material id or "#rrggbb", got ${JSON.stringify(o.material)}`);
+  const out: Railing = { style, height, material: o.material ?? (style === 'panel' ? 'timber' : style === 'mesh' ? 'steel' : style === 'glass' ? 'glass' : 'fence') };
+  if (o.sides !== undefined && o.sides !== null) {
+    const l = typeof o.sides === 'string' ? [o.sides] : o.sides;
+    if (!Array.isArray(l) || !l.every((s) => SIDES.includes(s))) fail(`railing.sides must be a list of n, s, e, w, got ${JSON.stringify(o.sides)}`);
+    out.sides = l as Side[];
+  }
+  if (o.gaps !== undefined && o.gaps !== null) {
+    if (!Array.isArray(o.gaps)) fail('railing.gaps must be a list of {side, width, offset}');
+    out.gaps = o.gaps.map((g: unknown, k: number) => {
+      if (!isObj(g)) fail(`railing.gaps[${k}] must be {side, width, offset}`);
+      for (const key of Object.keys(g)) if (!['side', 'width', 'offset'].includes(key)) fail(`railing.gaps[${k}]: '${key}' is not a key (side, width, offset)`);
+      if (!SIDES.includes(g.side)) fail(`railing.gaps[${k}].side must be one of n, s, e, w, got ${JSON.stringify(g.side)}`);
+      const w = g.width ?? 1.0, off = g.offset ?? 0;
+      if (typeof w !== 'number' || w <= 0) fail(`railing.gaps[${k}].width must be a positive number`);
+      if (typeof off !== 'number') fail(`railing.gaps[${k}].offset must be a number`);
+      return { side: g.side as Side, width: w, offset: off };
+    });
+  }
   return out;
 }
 
@@ -174,6 +214,18 @@ function steps(v: unknown, fail: Fail): SiteFeature['steps'] {
   if (typeof w !== 'number' || w <= 0) fail(`steps.width must be a positive number, got ${JSON.stringify(w)}`);
   if (typeof off !== 'number') fail(`steps.offset must be a number, got ${JSON.stringify(off)}`);
   return { side: o.side, width: w, offset: off };
+}
+
+/** `kerbs: true` or {material, width, height}: thin strips along both edges (null: none). */
+function kerbs(v: unknown, fail: Fail): SiteFeature['kerbs'] {
+  if (v === undefined || v === null || v === false) return null;
+  const o = v === true ? {} : v;
+  if (!isObj(o)) fail('kerbs is true or {material, width, height}');
+  for (const k of Object.keys(o)) if (!['material', 'width', 'height'].includes(k)) fail(`kerbs: '${k}' is not a key (material, width, height)`);
+  const material = o.material ?? 'concrete', width = o.width ?? 0.05, height = o.height ?? 0.03;
+  if (typeof material !== 'string' || !material) fail(`kerbs.material must be a material id or "#rrggbb", got ${JSON.stringify(material)}`);
+  for (const [k, x] of [['width', width], ['height', height]] as const) if (typeof x !== 'number' || !Number.isFinite(x) || x <= 0) fail(`kerbs.${k} must be a positive number, got ${JSON.stringify(x)}`);
+  return { material, width, height };
 }
 
 function gates(v: unknown, f: SiteFeature, fail: Fail): Gate[] {

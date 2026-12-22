@@ -5,6 +5,9 @@
 // The same drawing makes library swatches and surface textures.
 
 import * as THREE from 'three';
+import { grassFor, hexRgb, rgbHex, toLinear, toSrgb } from '../geom/grass-colour.ts';
+
+export { recolorGrass } from '../geom/grass-colour.ts';
 
 export interface PatternDef {
   id: string;
@@ -65,14 +68,6 @@ export function patternMetres(p: PatternDef, scale = 1): [number, number] {
   return [m[0] * scale, m[1] * scale];
 }
 
-const hexRgb = (h: string): [number, number, number] => {
-  const n = parseInt(h.slice(1), 16);
-  return [(n >> 16 & 255) / 255, (n >> 8 & 255) / 255, (n & 255) / 255];
-};
-const rgbHex = (c: number[]) => '#' + c.map(v => Math.round(Math.min(1, Math.max(0, v)) * 255).toString(16).padStart(2, '0')).join('');
-const toLinear = (v: number) => v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4;
-const toSrgb = (v: number) => v <= 0.0031308 ? v * 12.92 : 1.055 * v ** (1 / 2.4) - 0.055;
-
 /** The pattern in another colour: every colour moved by how the target differs from the pattern's main colour
  *  (per channel, in linear light), so the shades between tiles stay. Patterns without colours are returned as they are. */
 export function recolorDef(p: PatternDef, target: string): PatternDef {
@@ -88,7 +83,9 @@ export function recolorDef(p: PatternDef, target: string): PatternDef {
 export function patternFor(id: string | number | undefined, color: string): PatternDef | undefined {
   const p = patternDef(id);
   if (!p) return undefined;
-  if (!p.colors || !/^#[0-9a-f]{6}$/i.test(color)) return p;
+  if (!/^#[0-9a-f]{6}$/i.test(color)) return p;
+  if (p.draw === 'grass') return grassFor(p, color);
+  if (!p.colors) return p;
   const a = hexRgb(p.colors[0]).map(toLinear), b = hexRgb(color).map(toLinear);
   const far = Math.abs(a[0] - b[0]) + Math.abs(a[1] - b[1]) + Math.abs(a[2] - b[2]) > 0.3;
   return far ? recolorDef(p, color) : p;
@@ -203,7 +200,7 @@ export function patternCanvas(p: PatternDef, fine = true, size?: number): HTMLCa
 }
 
 const textures = new Map<string, THREE.CanvasTexture>();
-const key = (p: PatternDef, fine: boolean) => `${p.id}|${p.colors?.[0] ?? ''}|${fine}`;
+const key = (p: PatternDef, fine: boolean) => `${p.id}|${p.colors?.[0] ?? ''}|${p.base ?? ''}|${p.patches?.join() ?? ''}|${p.specks?.join() ?? ''}|${fine}`;
 
 /** The repeating texture for a pattern (shared between materials of the same pattern and colour). */
 export function patternTexture(p: PatternDef, fine = true): THREE.CanvasTexture {

@@ -18,6 +18,7 @@ import type { Floor, House, Item } from '../core/spec.ts';
 import type { ReadFile } from '../io/contracts.ts';
 import { readGlb } from '../io/glb-read.ts';
 import { B, GROUND_TYPES, TYPES, sz } from './furniture-shapes.ts';
+import { closetSensorNodes } from './furniture-built-in.ts';
 import { load, place } from './furniture-library.ts';
 
 export { TYPES, GROUND_TYPES } from './furniture-shapes.ts';
@@ -152,7 +153,8 @@ export async function buildThing(item: Item, ctx: ThingContext): Promise<{ nodes
   // a lamp's fitting of its own (`lamp: light.x`, no device): tapped, it is that light
   const link = lampLink(it.lamp);
   if (!it.entity && link) extras.entity_id = link;
-  if (it.entity) {
+  const sensorDoors = t === 'closet' ? closetSensorNodes(it, ctx.mats, name, (m) => new B(m, ctx.mats)) : [];   // a closet's entity drives these doors, not the closet
+  if (it.entity && !sensorDoors.length) {
     extras.entity_id = it.entity;
     extras.kind = it.kind ?? 'running';
     for (const k of DEVICE_KEYS) if (it[k] !== undefined && it[k] !== null) extras[k] = it[k];
@@ -162,6 +164,7 @@ export async function buildThing(item: Item, ctx: ThingContext): Promise<{ nodes
     loc: [Number(at[0]) + shift[0], Number(at[1]) + shift[1], ctx.z + ctx.zBase + Number(it.z ?? 0) + shift[2]],
     rot: Number(it.rot ?? 0),
     extras,
+    ...(sensorDoors.length ? { children: sensorDoors } : {}),
   };
   return exterior ? { nodes: [], exterior: [node] } : { nodes: [node] };
 }

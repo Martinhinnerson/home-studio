@@ -4,9 +4,14 @@
 // kitchen: size [length, depth, height with wall units]; `units` (fronts in the base row), `handle` (bar or none),
 //   `sink`, `hob` (drawn on the worktop), `upper` (wall units), `material` (fronts), `worktop` (material).
 // closet: size [width, depth, height]; `doors` (count), `door_style` (sliding or hinged), `material` (doors),
-//   `frame` (carcass).
+//   `frame` (carcass), `sensor_doors` (1-based from the left: sliding doors an `entity` (binary_sensor) opens; each
+//   slides one door width towards its left neighbour, the first one to the right, while the sensor is on; left is as seen
+//   from the front, so door 1 is the closet's +x end).
 
 import type { B } from './furniture-shapes.ts';
+import { Mesh } from './mesh.ts';
+import type { Materials } from './materials.ts';
+import type { SceneNode } from './scene.ts';
 import type { Item } from '../core/spec.ts';
 
 const num = (v: unknown, d: number): number => (v === undefined || v === null || v === '' || !Number.isFinite(Number(v)) ? d : Number(v));
@@ -48,21 +53,54 @@ export function kitchen(b: B, it: Item): void {
   }
 }
 
-export function closet(b: B, it: Item): void {
+interface Closet { W: number; D: number; H: number; n: number; sliding: boolean; sensor: number[] }
+function closetOf(it: Item): Closet {
   const [W, D, H] = size(it, 2.4, 0.6, 2.4);
+  const n = Math.max(1, Math.min(8, Math.round(num(it.doors, Math.max(2, Math.round(W / 0.8))))));
+  const sliding = String(it.door_style ?? 'sliding') !== 'hinged';
+  const list = Array.isArray(it.sensor_doors) ? it.sensor_doors : [];
+  const sensor = !sliding || !it.entity ? [] : [...new Set(list.map(Number))].filter((j) => Number.isInteger(j) && j >= 1 && j <= n).map((j) => n - j).sort((a, b) => a - b);
+  return { W, D, H, n, sliding, sensor };
+}
+
+/** The 0-based doors (from its -x end, door n - j of n for the viewer's door j) of a closet that an entity drives (none unless it is sliding and has `entity` and `sensor_doors`). */
+export const closetSensorDoors = (it: Item): number[] => closetOf(it).sensor;
+
+/** A sliding door of a closet: two lanes, neighbours overlap a little. */
+function slidingDoor(b: B, c: Closet, k: number, mat: ReturnType<Materials['get']>): { cx: number; pitch: number } {
+  const t = 0.02, plinth = 0.06, pitch = (c.W - 2 * t) / c.n;
+  const cx = -c.W / 2 + t + (k + 0.5) * pitch;
+  const yo = c.D / 2 - 0.065 + (k % 2) * 0.03;
+  b.box(cx - pitch / 2 - (k > 0 ? 0.03 : 0), yo - 0.011, cx + pitch / 2 + (k < c.n - 1 ? 0.03 : 0), yo + 0.011, plinth + 0.005, c.H - t, mat);
+  return { cx, pitch };
+}
+
+/** The sensor doors as parts of their own (kind slide, the item's entity), for the viewer to slide. */
+export function closetSensorNodes(it: Item, mats: Materials, name: string, make: (m: Mesh) => B): SceneNode[] {
+  const c = closetOf(it);
+  const doorM = mats.get((it.material as string | undefined) ?? 'white');
+  return c.sensor.map((k) => {
+    const mesh = new Mesh();
+    const { pitch } = slidingDoor(make(mesh), c, k, doorM);
+    return { name: `${name} door ${c.n - k}`, mesh, loc: [0, 0, 0] as [number, number, number],
+             extras: { entity_id: it.entity, kind: 'slide', slide: Math.round((k < c.n - 1 ? pitch : -pitch) * 1000) / 1000 } };
+  });
+}
+
+export function closet(b: B, it: Item): void {
+  const c = closetOf(it);
+  const { W, D, H } = c;
   const frame = b.M.get((it.frame as string | undefined) ?? 'white');
   const doorM = b.M.get((it.material as string | undefined) ?? 'white');
   const black = b.M.get('black'), steel = b.M.get('steel');
-  const n = Math.max(1, Math.min(8, Math.round(num(it.doors, Math.max(2, Math.round(W / 0.8))))));
-  const sliding = String(it.door_style ?? 'sliding') !== 'hinged';
+  const { n, sliding } = c;
   const t = 0.02, plinth = 0.06, pitch = (W - 2 * t) / n;
   b.box(-W / 2, -D / 2, W / 2, D / 2 - 0.08, plinth, H, frame);           // carcass, one block
   b.box(-W / 2, -D / 2 + 0.03, W / 2, D / 2 - 0.03, 0, plinth, black);
   for (let k = 0; k < n; k++) {
     const cx = -W / 2 + t + (k + 0.5) * pitch;
-    if (sliding) {                                        // two lanes, neighbours overlap a little
-      const yo = D / 2 - 0.065 + (k % 2) * 0.03;
-      b.box(cx - pitch / 2 - (k > 0 ? 0.03 : 0), yo - 0.011, cx + pitch / 2 + (k < n - 1 ? 0.03 : 0), yo + 0.011, plinth + 0.005, H - t, doorM);
+    if (sliding) {
+      if (!c.sensor.includes(k)) slidingDoor(b, c, k, doorM);   // sensor doors are parts of their own
     } else {
       b.box(cx - pitch / 2 + 0.002, D / 2 - 0.08, cx + pitch / 2 - 0.002, D / 2, plinth + 0.005, H - t, doorM);
       const hx = cx + (k % 2 ? -1 : 1) * (pitch / 2 - 0.04);

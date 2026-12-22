@@ -147,8 +147,8 @@ site:
 
 | Type | Kind | Defaults and keys of its own |
 |---|---|---|
-| `path` | line | `width` 0.9, `slabs`; corners rounded with a radius of its width |
-| `road` | line | `width` 4, `asphalt` (the plan draws a centre line) |
+| `path` | line | `width` 0.9, `slabs`; corners rounded with a radius of its width; `kerbs`: `true` or `{material: concrete, width: 0.05, height: 0.03}` draws thin strips along both edges (also on `driveway`) |
+| `road` | line | `width` 4, `asphalt`; `centre`: `dashed` (default: white dashes 10 cm wide, 1.5 m on and 1.5 m off along the centre line, in the plan and in 3D), `solid` or `none` |
 | `driveway` | line | `width` 3, `pavers` |
 | `kerb`, `edging` | line | a kerb 0.12 wide and 0.12 high in `concrete`; edging 0.05 wide and 0.04 high in `stone` |
 | `fence` | line | `height` 1.2, `style`: `picket` (pickets on two rails, default), `board` (closed boards), `panel` (solid panels, `timber`), `mesh` (a thin wire panel between a top and a bottom rail, `steel`) or `glass` (a glass panel in steel rails, `glass`); posts at the ends, at every corner and no more than `spacing` apart (2 m; panels 1.8 m); `gates` |
@@ -181,7 +181,9 @@ A key a type does not take is an error that names the feature and the types that
 
 **Steps.** A deck or terrace takes `steps: s` or `steps: {side: s, width: 1.2, offset: 0}`: steps down to its base from the edge of its outline facing that side, `width` wide, centred on the edge and moved `offset` metres along it (by the outline's counter-clockwise direction). Risers are about 17 cm, treads 30 cm.
 
-**What lies on what.** Everything follows the garden's level. The flat things lie just above it, each a little higher than the last kind so nothing shares a plane: a lawn 1 cm, paving and roads 2 cm, driveways 2.5 cm, paths 3 cm, beds 5 cm. A lawn is its outline minus the house (the base floor's and lower floors' outer walls and rooms), every other feature on it except fences and rails (earlier lawns too), and flat garden things (`paving`, `water`, `flowerbed`, `stones`, `shed`). A pond is cut out of the ground plate. Paths that cross each other lie a hair apart (the later one higher).
+**Railing.** A deck or terrace takes `railing: true` or `railing: {style, height, material, sides, gaps}`: a railing standing on its top, made like a fence (`style` one of the fence styles, default `picket`; `height` 1.0; `material` as the fence's for that style). By default it runs along the free sides only: edges against the house's walls and the edge the `steps` go down from are left out. `sides: [n, e]` names the sides instead (all edges facing them). `gaps: [{side, width, offset}]` leaves an opening of `width` metres centred on that side's edge and moved `offset` along it.
+
+**What lies on what.** Everything follows the garden's level. The flat things lie just above it, each a little higher than the last kind so nothing shares a plane: a lawn 1 cm, paving and roads 2 cm, driveways 2.5 cm, paths 3 cm, beds 5 cm. A lawn is its outline minus the house (the base floor's and lower floors' outer walls and rooms), every other feature on it except fences and rails (earlier lawns too), the ramps (`site.ramps`), and flat garden things (`paving`, `water`, `flowerbed`, `stones`, `shed`). A pond is cut out of the ground plate. Paths that cross each other lie a hair apart (the later one higher).
 
 Each feature is one object in the model named by its `name`, with `role: ground_item` (the viewer counts it as the garden) and `src`, `uid` and `feature` (its type) in its extras; a gate is an object of its own with its origin on the hinge (uid `<feature>:gate-1`, src `site.features[3].gates[0]`), and `kind: door`, `entity_id` and `swing` when it has an entity. Paving's pattern goes into its material's `pattern` (`pavers_herringbone`, `pavers`, `slabs` or `gravel`), which the viewer draws.
 
@@ -304,6 +306,9 @@ openings:
   - {type: open, shape: arch, offset: 2.0, width: 1.2, sill: 0, head: 2.3, rise: 0.4}       # an arched passage
 ```
 
+`opening.add` and `opening.set` take `shape` (`round`, `hex` or `arch`; `rect` or null for none) and an arch's `rise`; a polygon is written in the file.
+`opening.add` and `opening.set` also take `shape: polygon` with `points` (`[along, height]`, at least three, inside the opening's width and height; the command's width, sill and head only bound the points and are not written), and any other shape or `null` removes the points.
+
 A shaped window or hole under a sloping ceiling (a floor with `ceiling: {knee}`) is cut flat 5 cm under the ceiling's lowest point over its width, as a plain window's head is, so a round window on a knee wall becomes a round window with its top cut off. If less than 0.3 m is left it is left out, like a plain window. An outline that is not convex (a polygon with a notch) and sticks out cannot be cut honestly: the build stops with an error naming the opening; lower it or use a convex outline.
 
 A wall can also run at an angle (`from: [8.4, 0]`, `to: [10, 1.6]`, a corner cut off): it is built along its own axis and turned into place. A door in it opens `left` or `right` (seen from `from` towards `to`).
@@ -394,7 +399,7 @@ stairs:
 
 | Key | Meaning |
 |---|---|
-| `under` | `solid`: filled below the treads and landings down to the floor; a depth in metres: a closed stair, each step filled that deep under the step below it (a stepped underside). |
+| `under` | `solid`: filled below the treads and landings down to the floor (or to the stair's foot, when it starts below the floor with a negative `z`: front steps from the garden); a depth in metres: a closed stair, each step filled that deep under the step below it (a stepped underside). |
 | `under_material` | Its material, default `white`. Only with `under`. |
 
 A stair that climbs to a floor leaves that floor **open over its treads** (a stairwell), with a balustrade round the opening. Both come from the stair, nothing is drawn twice:
@@ -459,7 +464,7 @@ The types are:
 |---|---|
 | Your own shapes | `box`, `cylinder` (`r`, `h`), `parts` |
 | Living room | `sofa`, `armchair`, `rug`, `sideboard`, `bookcase`, `piano`, `plant`, `tv`, `speaker` |
-| Tables, chairs and storage | `table`, `round_table`, `chair`, `desk`, `wardrobe`, `closet` (a box with doors: `doors`, `door_style`: `sliding` or `hinged`; `material` the doors, `frame` the carcass) |
+| Tables, chairs and storage | `table`, `round_table`, `chair`, `desk`, `wardrobe`, `closet` (a box with doors: `doors`, `door_style`: `sliding` or `hinged`; `material` the doors, `frame` the carcass; `sensor_doors: [2, 3]` with an `entity` (a binary_sensor): those sliding doors, counted from the left as seen from the front, open while the sensor is on, each sliding one door width towards its left neighbour (the first one to the right); sliding closets only) |
 | Bedroom | `bed` |
 | Kitchen | `kitchen` (a fitted run of standard units: `units`, `handle`: `bar` or `none`, `sink`, `hob`, wall units `upper`; `material` the fronts, `worktop`), `island`, `fridge` |
 | Bathroom and laundry | `toilet`, `washbasin`, `bathtub`, `shower`, `washer` |
@@ -484,6 +489,7 @@ Devices are furniture with an `entity` and a `kind` *(viewer)*. A device may hav
 | `charger` | sensor (charger mode) | glows while charging |
 | `car` | sensor (battery %) | shown while `presence` is home; `lock` |
 | `lift` | binary_sensor | a garage door that opens with its sensor |
+| `slide` | binary_sensor | a sliding door (a wardrobe's) that slides `slide` metres along its width (negative: the other way) while the sensor is on |
 | `heatpump` | binary_sensor (heating) | pipes glow; `tap`, `boost`, `hot_water`, `supply`, `label` |
 | `mower` | sensor (activity) | drives its zone while mowing; `location` |
 

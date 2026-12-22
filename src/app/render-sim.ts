@@ -15,7 +15,7 @@ export const WEATHER = 'weather.forecast_home';
 /** What the twin binds, by kind (the panel lists these; the source holds a state for each). */
 export interface SimEntities {
   lamps: { entity: string; label: string; floor: string }[];
-  openings: { entity: string; label: string; kind: 'door' | 'window'; floor: string }[];
+  openings: { entity: string; label: string; kind: 'door' | 'window' | 'slide'; floor: string }[];
   motion: { entity: string; label: string; floor: string }[];
   temperatures: { entity: string; label: string; floor: string }[];
   leaks: { entity: string; label: string; floor: string }[];
@@ -32,8 +32,8 @@ export function simEntities(twin: Twin): SimEntities {
   const rooms = new Map(rows(twin.rooms).map((r) => [str(r.key), str(r.label) || str(r.key)]));
   return {
     lamps: once(rows(twin.lamps).map((l) => ({ entity: str(l.entity), label: nice(str(l.entity)), floor: str(l.floor) }))),
-    openings: once(rows(twin.devices).filter((d) => d.kind === 'door' || d.kind === 'window')
-      .map((d) => ({ entity: str(d.entity), label: str(d.object).replace(/^(Door|Window) /, '') || nice(str(d.entity)), kind: d.kind as 'door' | 'window', floor: str(d.floor) }))),
+    openings: once(rows(twin.devices).filter((d) => d.kind === 'door' || d.kind === 'window' || d.kind === 'slide')
+      .map((d) => ({ entity: str(d.entity), label: str(d.object).replace(/^(Door|Window) /, '').replace(d.kind === 'slide' ? / door \d+$/ : /$^/, '') || nice(str(d.entity)), kind: d.kind as 'door' | 'window' | 'slide', floor: str(d.floor) }))),
     motion: once(rows(twin.motion).map((m) => ({ entity: str(m.entity), label: rooms.get(str(m.room)) || nice(str(m.entity)), floor: str(m.floor) }))),
     temperatures: once(rows(twin.rooms).filter((r) => typeof r.temperature === 'string')
       .map((r) => ({ entity: str(r.temperature), label: str(r.label) || str(r.key), floor: str(r.floor) }))),
@@ -95,7 +95,7 @@ export class SimulatedStates extends FakeStateSource {
     };
     const e = this.entities;
     for (const l of e.lamps) this.set(l.entity, 'off', { friendly_name: l.label });
-    for (const o of e.openings) this.set(o.entity, 'off', { friendly_name: o.label, device_class: o.kind });
+    for (const o of e.openings) this.set(o.entity, 'off', { friendly_name: o.label, device_class: o.kind === 'window' ? 'window' : 'door' });
     for (const m of e.motion) this.set(m.entity, 'off', { friendly_name: m.label, device_class: 'motion' });
     for (const t of e.temperatures) this.set(t.entity, 21, { friendly_name: t.label, unit_of_measurement: '°C', device_class: 'temperature' });
     for (const l of e.leaks) this.set(l.entity, 'off', { friendly_name: l.label, device_class: 'moisture' });

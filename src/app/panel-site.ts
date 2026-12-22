@@ -63,15 +63,28 @@ export function featureSections(ui: SiteUi, s: Selection, v: any): boolean {
   const pick = (label: string, key: string, options: [string, string][], dflt: string) =>
     ui.row(label, ui.seg(options, v[key] === undefined || v[key] === null || v[key] === false ? dflt : String(v[key]), (k) => choose(key, k === dflt ? null : k)));
   const kinds = [
+    type === 'road' && pick('Centre line', 'centre', [['dashed', 'Dashed'], ['solid', 'Solid'], ['none', 'None']], 'dashed'),
     type === 'fence' && pick('Style', 'style', [['picket', 'Picket'], ['board', 'Board'], ['panel', 'Panel'], ['mesh', 'Mesh'], ['glass', 'Glass']], 'picket'),
   ].filter(Boolean) as HTMLElement[];
   if (kinds.length) ui.add('Type', ...kinds);
+  if (type === 'path' || type === 'driveway') {
+    const on = !!v.kerbs, obj = v.kerbs && typeof v.kerbs === 'object';
+    ui.add('Kerbs',
+      ui.row('Kerbs', ui.seg([['', 'None'], ['on', 'Kerbs']], on ? 'on' : '', (k) => choose('kerbs', k ? {} : null))),
+      obj && ui.row('Kerb material', ...ui.mat([...p, 'kerbs', 'material'], v.kerbs.material, 'concrete')));
+  }
   if (STEPPED.includes(type)) {
     const side = typeof v.steps === 'string' ? v.steps : v.steps && typeof v.steps === 'object' ? String(v.steps.side ?? '') : '';
     ui.add('Steps', ui.row('Steps down on', ui.seg(SIDE_NAMES, side, (k) => {
       if (!k) return void ui.ed.edit((d) => d.remove([...p, 'steps']));
       ui.set([...p, 'steps'], v.steps && typeof v.steps === 'object' ? { ...v.steps, side: k } : k);
     })));
+  }
+  if (STEPPED.includes(type)) {
+    const rail = v.railing && typeof v.railing === 'object' ? v.railing : v.railing === true ? {} : null;
+    const row = [ui.row('Railing', ui.seg([['', 'None'], ['on', 'On']], rail ? 'on' : '', (k) => choose('railing', k ? (rail ?? true) : null)))];
+    if (rail) row.push(ui.row('Style', ui.seg([['picket', 'Picket'], ['board', 'Board'], ['panel', 'Panel'], ['mesh', 'Mesh'], ['glass', 'Glass']], String(rail.style ?? 'picket'), (k) => choose('railing', { ...rail, style: k }))));
+    ui.add('Railing', ...row);
   }
   if (GATED.includes(type)) {
     const gates: any[] = Array.isArray(v.gates) ? v.gates : [];

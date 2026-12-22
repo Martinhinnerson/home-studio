@@ -5,7 +5,7 @@
 
 import type { Floor, House, Item, Rect, SiteFeature } from '../core/spec.ts';
 import { Materials } from '../geom/materials.ts';
-import { fencePosts, gateFrames, itemFootprint, levels, runsOf, shapeOf, stepEdge } from '../geom/site-features.ts';
+import { fencePosts, gateFrames, itemFootprint, levels, railingRuns, runsOf, shapeOf, stepEdge } from '../geom/site-features.ts';
 import { boundsOf, type P } from '../geom/site-shape.ts';
 import { wallSvg } from './plan-walls.ts';
 import { mainFloors } from '../core/outbuild.ts';
@@ -83,12 +83,14 @@ export function featureSvg(house: House, opt: SitePlanOptions = {}): string {
         const e = stepEdge(f);
         const { base, top } = levels(f, house);
         if (e && f.steps && top - base >= 0.12) out.push(stepsSvg(e, f.steps, c, Math.max(2, Math.round((top - base) / 0.17)) - 1));
+        for (const run of railingRuns(house, f)) out.push(`<path d="${d(run, false)}" fill="none" stroke="#5b5f63" stroke-width=".05"/>`);
         break;
       }
       case 'path': case 'road': case 'driveway':
-        out.push(`<path d="${d(line, f.closed)}" fill="none" stroke="#00000033" stroke-width="${f3(w + 0.06)}" stroke-linejoin="round"/>`);
+        if (f.kerbs) out.push(`<path data-kerbs="${esc(f.uid)}" d="${d(line, f.closed)}" fill="none" stroke="${col(f.kerbs.material)}" stroke-width="${f3(w + 2 * f.kerbs.width)}" stroke-linejoin="round"/>`);
+        else out.push(`<path d="${d(line, f.closed)}" fill="none" stroke="#00000033" stroke-width="${f3(w + 0.06)}" stroke-linejoin="round"/>`);
         out.push(`<path ${at} d="${d(line, f.closed)}" fill="none" stroke="${c}" stroke-width="${f3(w)}" stroke-linejoin="round"/>`);
-        if (f.type === 'road') out.push(`<path d="${d(line, f.closed)}" fill="none" stroke="#f2f2f2" stroke-width=".1" stroke-dasharray="1.5 1.5"/>`);
+        if (f.type === 'road' && f.centre !== 'none') out.push(`<path d="${d(line, f.closed)}" fill="none" stroke="#f2f2f2" stroke-width=".1"${f.centre === 'solid' ? '' : ' stroke-dasharray="1.5 1.5"'}/>`);
         break;
       case 'kerb': case 'edging': case 'wall':
         for (const run of runsOrLine(f)) {

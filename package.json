@@ -31,6 +31,8 @@
     "test:house-materials": "bun test/browser/house-materials.ts",
     "test:tools": "bun test/browser/tools.ts",
     "test:ha": "bun test/browser/ha.ts",
+    "test:kerbs": "bun test/browser/kerbs.ts",
+    "test:deck-railing": "bun test/browser/deck-railing.ts",
     "test:site": "bun test/browser/site.ts",
     "test:static": "bun test/browser/static.ts",
     "test:viewer": "bun test/browser/viewer.ts",

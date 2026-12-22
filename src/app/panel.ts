@@ -345,6 +345,16 @@ export class Panel {
       if (options) add('Options', ...options.map(([key, label, kind, extra]) => {
         const path = [...p, key];
         if (kind === 'num') return this.row(label, this.num(path, v[key], String(extra ?? ''), 'default'));
+        if (kind === 'list') {                       // whole numbers, comma separated; empty removes the key
+          const t = h('input', { type: 'text', value: Array.isArray(v[key]) ? v[key].join(', ') : '', placeholder: String(extra ?? ''), 'aria-label': label }) as HTMLInputElement;
+          t.onchange = () => {
+            const xs = t.value.split(/[\s,;]+/).filter(Boolean).map(Number);
+            if (xs.length && xs.every((x) => Number.isInteger(x) && x > 0)) this.set(path, xs);
+            else if (!xs.length && v[key] !== undefined) this.unset(path);
+            else t.value = Array.isArray(v[key]) ? v[key].join(', ') : '';
+          };
+          return this.row(label, t);
+        }
         const choices: [string, string][] = kind === 'bool' ? [['true', 'On'], ['false', 'Off']] : (extra as [string, string][]);
         const now = kind === 'bool' ? String(v[key] !== false && v[key] !== undefined && v[key] !== null) : String(v[key] ?? choices[0][0]);
         return this.row(label, this.seg(choices, now, k => this.set(path, kind === 'bool' ? k === 'true' : k)));

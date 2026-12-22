@@ -30,7 +30,7 @@ export const PLACE_DEFAULTS: Record<string, Record<string, unknown>> = {
 };
 
 /** The options of the parametric types shown in Properties, as [key, label, kind, unit or choices]. */
-export type TypeOption = [key: string, label: string, kind: 'num' | 'seg' | 'bool', extra?: string | [string, string][]];
+export type TypeOption = [key: string, label: string, kind: 'num' | 'seg' | 'bool' | 'list', extra?: string | [string, string][]];
 export const TYPE_OPTIONS: Record<string, TypeOption[]> = {
   kitchen: [
     ['units', 'Base units', 'num', 'units'], ['handle', 'Handles', 'seg', [['bar', 'Bar'], ['none', 'None']]],
@@ -38,6 +38,7 @@ export const TYPE_OPTIONS: Record<string, TypeOption[]> = {
   ],
   closet: [
     ['doors', 'Doors', 'num', 'doors'], ['door_style', 'Door style', 'seg', [['sliding', 'Sliding'], ['hinged', 'Hinged']]],
+    ['sensor_doors', 'Sensor doors', 'list', 'e.g. 2, 3'],   // 1-based from the left; the item's entity opens them
   ],
 };
 

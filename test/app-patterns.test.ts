@@ -1,7 +1,7 @@
 import { test, expect } from 'bun:test';
 import * as THREE from 'three';
 import { PATTERNS, Materials } from '../src/geom/materials.ts';
-import { PATTERN_DEFS, patternDef, recolorDef, patternUvs, patternMetres } from '../src/app/patterns.ts';
+import { PATTERN_DEFS, patternDef, patternFor, recolorDef, patternUvs, patternMetres } from '../src/app/patterns.ts';
 import { MaterialCache, meshGeometry } from '../src/app/three-scene.ts';
 
 test('every pattern the builder names has a drawing definition (#50)', () => {
@@ -52,4 +52,32 @@ test('a patterned material gets texture coordinates on its mesh', () => {
 test('materials carry a scale extra', () => {
   const m = new Materials({ big: { color: '#aaaaaa', pattern: 'floor_tiles', scale: 2 } }).get('big');
   expect(m.extras.scale).toBe(2);
+});
+
+const lum = (h: string) => { const n = parseInt(h.slice(1), 16); return (0.3 * (n >> 16 & 255) + 0.59 * (n >> 8 & 255) + 0.11 * (n & 255)) / 255; };
+
+test('a lawn in a pale colour is drawn paler, with its patches and specks kept (#148)', () => {
+  const pale = patternFor('lawn', '#e6f2c4')!;
+  const base = patternDef('lawn')!;
+  expect(pale.base!.toLowerCase()).toBe('#e6f2c4');
+  expect(lum(pale.base!)).toBeGreaterThan(lum(base.base!) + 0.1);
+  expect(pale.patches!.length).toBe(base.patches!.length);
+  expect(pale.specks!.length).toBe(base.specks!.length);
+  expect(pale.patches![0]).not.toBe(base.patches![0]);
+  expect(pale.specks![1]).toMatch(/^rgba\(\d+,\d+,\d+,0\.45\)$/);
+  expect(pale.stripes).toBe(base.stripes);
+});
+
+test('a grass pattern takes a darker colour too', () => {
+  const dark = patternFor('grass', '#3d5a2a')!;
+  expect(dark.base!.toLowerCase()).toBe('#3d5a2a');
+  expect(lum(dark.base!)).toBeLessThan(lum('#a3c088') - 0.1);
+});
+
+test('no colour of its own, or the library colour: the pattern is exactly as before (#148)', () => {
+  expect(patternFor('lawn', '#7ba35c')).toBe(PATTERN_DEFS.lawn);
+  expect(patternFor('lawn', '#86ad62')).toBe(PATTERN_DEFS.lawn);     // the library's lawn material
+  expect(patternFor('grass', '#8fb070')).toBe(PATTERN_DEFS.grass);   // the library's grass material
+  expect(patternFor('grass', '#a3c088')).toBe(PATTERN_DEFS.grass);
+  expect(patternFor('wood_floor', '#c99b6a')).toBe(PATTERN_DEFS.wood_floor);
 });
