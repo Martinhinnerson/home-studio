@@ -38,6 +38,7 @@
     "test:palette-import": "bun test/browser/palette-import.ts",
     "test:palette-filter": "bun test/browser/palette-filter.ts",
     "test:archive": "bun test/browser/archive.ts",
+    "test:underlay": "bun test/browser/underlay.ts",
     "test:tools": "bun test/browser/tools.ts",
     "test:ha": "bun test/browser/ha.ts",
     "test:kerbs": "bun test/browser/kerbs.ts",

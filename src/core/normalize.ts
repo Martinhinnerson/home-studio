@@ -3,10 +3,11 @@
 // A port of ha-house3d's builder/house3d_builder/spec.py (normalize, _wall, _diagonal_wall, _finish,
 // uids, slug): the same uids, the same `src` strings, the same defaults. Runs in Bun and the browser.
 
+import { underlayPathProblem, UNDERLAY_OPACITY } from './underlay.ts';
 import { addWells } from '../geom/stairwell.ts';
 import { soilWarnings } from '../geom/settle.ts';
 import type {
-  Defaults, Door, FinishBand, Floor, House, Item, Opening, P2, Rect, Roof, Room, Side, Site, Stair, Wall,
+  Defaults, Door, FinishBand, Floor, House, Item, Opening, P2, Rect, Roof, Room, Side, Site, Stair, Underlay, Wall,
 } from './spec.ts';
 import { paintProblem, type MaterialSpec } from '../geom/materials.ts';
 import { outlineOf, selfCrossing } from '../geom/opening-shapes.ts';
@@ -599,6 +600,19 @@ function stair(s: any, i: number, flId: string): Stair {
   return out;
 }
 
+/** A floor's plan image (#224): checked here so a path can never leave the house's folder. */
+function underlayOf(u: any, flId: string): Underlay {
+  const where = `floor ${flId} underlay`;
+  if (!isObj(u)) throw new HouseError(`${where} must be a mapping {image, at, width, rot, opacity, locked}`);
+  const problem = underlayPathProblem(u.image);
+  if (problem) throw new HouseError(`${where}: ${problem}`);
+  const width = num(u.width, `${where} width`);
+  if (!(width > 0)) throw new HouseError(`${where}: width must be more than 0 (metres)`);
+  const at = u.at === undefined ? [0, 0] as P2 : pt(u.at, `${where} at`) as P2;
+  const opacity = u.opacity === undefined ? UNDERLAY_OPACITY : num(u.opacity, `${where} opacity`);
+  return { image: u.image, at, width, rot: u.rot === undefined ? 0 : num(u.rot, `${where} rot`), opacity: Math.min(1, Math.max(0.05, opacity)), locked: u.locked === true };
+}
+
 function items(list: unknown, sec: string, lst: string, ids: Map<string, string>, where: string): Item[] {
   if (list === undefined || list === null) return [];
   if (!Array.isArray(list)) throw new HouseError(`${where}: must be a list`);
@@ -863,6 +877,7 @@ export function normalize(raw: unknown, opts: NormalizeOptions = {}): House {
       stairs: (Array.isArray(fl.stairs) ? fl.stairs : []).map((s: unknown, i: number) => stair(s, i, id)),
       ...(Array.isArray(fl.balconies) && fl.balconies.length ? { balconies: fl.balconies.map((b: unknown, i: number) => balcony(b, i, id)) } : {}),
       ...(Array.isArray(fl.blocks) && fl.blocks.length ? { blocks: fl.blocks.map((b: unknown, i: number) => block(b, i, id)) } : {}),
+      ...(has(fl, 'underlay') && fl.underlay !== null ? { underlay: underlayOf(fl.underlay, id) } : {}),
       ...(has(fl, 'buildup') && fl.buildup !== null ? { buildup: buildupOf(fl.buildup, `floor ${id} buildup`, (m) => { throw new HouseError(m); }) } : {}),
       ...(has(fl, 'buildup_zones') && fl.buildup_zones !== null && !(Array.isArray(fl.buildup_zones) && !fl.buildup_zones.length)
         ? { buildup_zones: zonesOf(fl.buildup_zones, id, (m) => { throw new HouseError(m); }) } : {}),

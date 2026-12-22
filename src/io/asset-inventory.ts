@@ -134,7 +134,7 @@ export function inventory(raw: unknown, files: ReadonlyMap<string, Uint8Array>, 
 
   const assets: AssetEntry[] = [];
   for (const [path, usedAt] of [...byPath].sort(([a], [b]) => a.localeCompare(b))) {
-    const kind = kindOf(path);
+    const kind = usedAt.every((a) => /\.underlay\.image$/.test(a)) ? 'other' : kindOf(path);   // a traced plan image is not a texture (#224)
     const safe = safeRelativePath(path) && !isCredentialPath(path);
     const b = safe ? files.get(path) : undefined;
     const e: AssetEntry = { path, usedAt, kind, status: !safe ? 'unsafe' : b ? 'ok' : 'missing' };

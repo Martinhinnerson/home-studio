@@ -175,6 +175,9 @@ export interface Ceiling {           // a floor under the roof
   flat?: Rect[];
 }
 
+/** A plan image traced over in the editor (#224). Never built or exported. `at` is its centre, metres. */
+export interface Underlay { image: string; at: [number, number]; width: number; rot: number; opacity: number; locked: boolean }
+
 export interface Floor {
   id: string;
   name: string;
@@ -196,6 +199,7 @@ export interface Floor {
   blocks?: Block[];        // solid masses that are not rooms: a chimney core, a built-in closet (#87)
   buildup?: BuildupLayer[];         // the layers the floor is built of, top-down (#37)
   buildup_zones?: BuildupZone[];    // parts with a build-up of their own (#37)
+  underlay?: Underlay;     // drafting aid (#224)
   wells?: Well[];          // stair openings over this floor (from the stairs below; derived, not in the file)
   furniture: Item[];
   devices: Item[];

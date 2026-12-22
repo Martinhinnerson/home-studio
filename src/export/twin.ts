@@ -61,7 +61,8 @@ export function sha1Hex(data: Uint8Array): string {
 /** The model's version: the same house gives the same id (12 hex, a SHA-1 of the house as
  *  key-sorted JSON). Edits made in the viewer record it, so it can tell an edit made on an older model. */
 export function buildId(house: House): string {
-  return sha1Hex(new TextEncoder().encode(pyJson(house))).slice(0, 12);
+  const built = { ...house, floors: house.floors?.map(({ underlay: _, ...f }) => f) };   // a traced plan image is not the model (#224)
+  return sha1Hex(new TextEncoder().encode(pyJson(built))).slice(0, 12);
 }
 
 // ---------------------------------------------------------------------------------------------

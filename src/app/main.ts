@@ -37,6 +37,7 @@ import { openHaSettings } from './ha-settings.ts';
 import { onToolNote, currentToolNote } from './tool-ui.ts';
 import { SHORTCUTS, barKeyPressed, helpOpen, shortcutFor, tip, toggleHelp } from './shortcuts.ts';
 import { RenderMode } from './render-mode.ts';
+import { UnderlayTool } from './underlay.ts';
 import { installPaletteDrop } from './palette-import.ts';
 
 const $ = <T extends HTMLElement = HTMLElement>(sel: string) => document.querySelector(sel) as T;
@@ -50,6 +51,8 @@ const place = new PlaceTool(ed, () => setTool('select'));
 tools.place = place;
 Object.assign(tools, makeSiteTools(ed));      // the Site level's tools (tool-site.ts)
 Object.assign(tools, makeTerrainTool(ed));    // and its Terrain tool (tool-terrain.ts, #154)
+const underlay = new UnderlayTool(ed, () => showRooms(), () => setView('plan'));   // plan image to trace over (#224)
+tools.underlay = underlay;
 let tool: Tool = tools.select;
 const panel = new Panel($('#properties'), ed, {
   remove: removeSelection,
@@ -180,7 +183,7 @@ function showRooms(): void {
   $('#show-terrain').hidden = !(vp.site && vp.drafting && ed.house?.site.terrain);
   $('#site').hidden = vp.mode !== 'floor' || vp.site;
   const floor = ed.house?.floors[vp.floor];
-  vp.setDrawing(vp.site && vp.drafting && ed.house ? sitePlanSvg(ed.house, { contours: contourToggle.checked, relief: reliefToggle.checked }) : floor && vp.drafting ? planDrawing(floor) : '');
+  vp.setDrawing(vp.site && vp.drafting && ed.house ? sitePlanSvg(ed.house, { contours: contourToggle.checked, relief: reliefToggle.checked }) : floor && vp.drafting ? underlay.markup() + planDrawing(floor) : '');
   ed.overlay.clearRoomLabels();
   if (!labelsOn || vp.mode !== 'plan' || vp.site || !ed.doc || (vp.drafting && vp.hiddenLayers.has('rooms'))) return;
   const rooms = ed.house?.floors[vp.floor]?.rooms ?? [];
@@ -241,6 +244,7 @@ ed.on(what => { if (what === 'selection' || what === 'model') showDims(); });
 // --- the Site level: its own tools in the rail (tool-site.ts); the floor-building tools step aside -----
 const SITE_TOOLS = ['paths', 'fences', 'areas', 'terrain'], FLOOR_TOOLS = ['dimension', 'walls', 'openings', 'rooms', 'place', 'furniture', 'devices', 'stairs'];
 FLOOR_TOOLS.push('roof');                       // the Roof tool (tool-roof.ts) puts roofs on a floor's walls
+FLOOR_TOOLS.push('underlay');
 const DRAWING_LAYERS: Partial<Record<string, PlanLayer>> = {
   walls: 'walls', rooms: 'rooms', openings: 'openings', place: 'items', devices: 'devices', stairs: 'stairs',
 };
@@ -287,6 +291,7 @@ function setTool(name: string): void {
     setView('plan');
     ed.select(null);
   }
+  if (name === 'underlay') { setView('plan'); ed.select(null); }
   tool.deactivate();
   tool = next;
   const layer = DRAWING_LAYERS[name];
@@ -297,7 +302,7 @@ function setTool(name: string): void {
   tool.activate();
   // The hidden place tool belongs to the Furniture button, so a tool is always lit.
   $('#tools-more').setAttribute('aria-expanded', 'false');
-  $('#tools-more').classList.toggle('on', name === 'paint' || name === 'measure' || name === 'dimension');
+  $('#tools-more').classList.toggle('on', name === 'paint' || name === 'measure' || name === 'dimension' || name === 'underlay');
   const lit = name === 'place' ? 'furniture' : name;
   for (const b of document.querySelectorAll<HTMLButtonElement>('#tools [data-tool]')) {
     b.classList.toggle('on', b.dataset.tool === lit);
@@ -372,7 +377,7 @@ function removeSelection(): void {
 function setView(mode: ViewMode): void {
   if (!['floor', 'plan'].includes(mode)) return;
   cancelPointer();
-  if (mode !== 'plan' && tool.name === 'dimension') setTool('select');
+  if (mode !== 'plan' && (tool.name === 'dimension' || tool.name === 'underlay')) setTool('select');
   if (vp.mode !== mode) {
     tool.deactivate();
     const wasPlan = vp.mode === 'plan';

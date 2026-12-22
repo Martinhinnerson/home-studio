@@ -1,0 +1,170 @@
+// #224: underlay calibration maths, the underlay.set/remove commands, the path check, and that the image is
+// invisible to everything that is built or exported.
+import { describe, expect, test } from 'bun:test';
+import { createHash } from 'node:crypto';
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { alignLine, corners, moveBy, scaleByPoints, underlayPathProblem, type Placement, type Pt } from '../src/core/underlay.ts';
+import { HouseDocument, normalize, validate } from '../src/core/index.ts';
+import { applyCommands, type EditCommand } from '../src/app/commands.ts';
+import { build, writeHouseGlb } from '../src/build.ts';
+import { writeIfc } from '../src/export/ifc.ts';
+import { drawingSvg } from '../src/export/drawing.ts';
+import { planSvg } from '../src/app/plan.ts';
+import { underlaySvg } from '../src/app/underlay.ts';
+import { imageKind, storeImage, underlayName } from '../src/app/underlay-files.ts';
+import { inventory } from '../src/io/asset-inventory.ts';
+import { dependencyPaths } from '../src/io/project-deps.ts';
+import type { Source } from '../src/app/files.ts';
+
+const TEXT = '# keep me\n' + readFileSync(join(import.meta.dir, 'fixtures/editor/house.yaml'), 'utf8');
+const floorId = String(HouseDocument.parse(TEXT).raw().floors[0].id);
+const run = (text: string, cmds: Record<string, unknown>[]) => {
+  const doc = HouseDocument.parse(text);
+  applyCommands(doc, cmds as unknown as EditCommand[]);
+  return doc;
+};
+const SET = { op: 'underlay.set', floor: floorId, image: 'references/plan.png', at: [3, 2], width: 12 };
+const close = (a: Pt, b: Pt) => { expect(a[0]).toBeCloseTo(b[0], 9); expect(a[1]).toBeCloseTo(b[1], 9); };
+
+/** A picked point stays on the same image pixel: its offset from the centre in the image's own frame, over the width. */
+const onImage = (p: Placement, q: Pt): Pt => {
+  const t = -p.rot * Math.PI / 180, x = q[0] - p.at[0], y = q[1] - p.at[1];
+  return [(x * Math.cos(t) - y * Math.sin(t)) / p.width, (x * Math.sin(t) + y * Math.cos(t)) / p.width];
+};
+const fromImage = (p: Placement, u: Pt): Pt => {
+  const t = p.rot * Math.PI / 180, x = u[0] * p.width, y = u[1] * p.width;
+  return [p.at[0] + x * Math.cos(t) - y * Math.sin(t), p.at[1] + x * Math.sin(t) + y * Math.cos(t)];
+};
+
+describe('underlay calibration', () => {
+  const p: Placement = { at: [5, 4], width: 10, rot: 12 };
+
+  test('two points and a distance set the scale; the first point stays put', () => {
+    const a: Pt = [2, 3], b: Pt = [6, 6];                    // 5 m apart now
+    const q = scaleByPoints(p, a, b, 8);
+    expect(q.width).toBeCloseTo(16, 9);
+    expect(q.rot).toBe(12);
+    close(fromImage(q, onImage(p, a)), a);
+    const b2 = fromImage(q, onImage(p, b));
+    expect(Math.hypot(b2[0] - a[0], b2[1] - a[1])).toBeCloseTo(8, 9);
+    expect(() => scaleByPoints(p, a, a, 1)).toThrow(/different/);
+    expect(() => scaleByPoints(p, a, b, 0)).toThrow(/more than 0/);
+  });
+
+  for (const [to, a, b] of [['horizontal', [1, 1], [5, 1.4]], ['horizontal', [5, 1.4], [1, 1]], ['vertical', [2, 1], [1.8, 6]], ['vertical', [1.8, 6], [2, 1]]] as const) {
+    test(`a picked line becomes ${to} by the smallest turn (${a} to ${b})`, () => {
+      const q = alignLine(p, [...a], [...b], to);
+      const a2 = fromImage(q, onImage(p, [...a])), b2 = fromImage(q, onImage(p, [...b]));
+      close(a2, [...a]);
+      expect(to === 'horizontal' ? b2[1] - a2[1] : b2[0] - a2[0]).toBeCloseTo(0, 9);
+      expect(Math.abs(q.rot - p.rot)).toBeLessThan(10);
+      expect(q.width).toBe(10);
+    });
+  }
+
+  test('move and corners', () => {
+    expect(moveBy(p, [1, 1], [2, 4]).at).toEqual([6, 7]);
+    const c = corners({ at: [0, 0], width: 4, rot: 90 }, 0.5);
+    close(c[0], [-1, -2]);                                   // top left turned a quarter counter-clockwise
+    close(c[2], [1, 2]);
+  });
+});
+
+describe('underlay commands and format', () => {
+  test('set writes a small mapping, keeps comments, and later only what changes; remove deletes it', () => {
+    let doc = run(TEXT, [SET]);
+    expect(doc.toString().startsWith('# keep me\n')).toBe(true);
+    expect(doc.raw().floors[0].underlay).toEqual({ image: 'references/plan.png', at: [3, 2], width: 12 });
+    expect(validate(doc.raw())).toEqual([]);
+    expect(doc.house().floors[0].underlay).toEqual({ image: 'references/plan.png', at: [3, 2], width: 12, rot: 0, opacity: 0.5, locked: false });
+    doc = run(doc.toString(), [{ op: 'underlay.set', floor: floorId, rot: 361.5, opacity: 0.8, locked: true }]);
+    expect(doc.raw().floors[0].underlay).toEqual({ image: 'references/plan.png', at: [3, 2], width: 12, rot: 1.5, opacity: 0.8, locked: true });
+    doc = run(doc.toString(), [{ op: 'underlay.set', floor: floorId, rot: 0, opacity: 0.5, locked: false }]);
+    expect(Object.keys(doc.raw().floors[0].underlay)).toEqual(['image', 'at', 'width']);
+    doc = run(doc.toString(), [{ op: 'underlay.remove', floor: floorId }]);
+    expect(doc.toString()).toBe(TEXT);
+  });
+
+  test('refusals', () => {
+    expect(() => run(TEXT, [{ op: 'underlay.set', floor: floorId, width: 3 }])).toThrow(/image and width/);
+    expect(() => run(TEXT, [{ ...SET, width: 0 }])).toThrow(/width/);
+    expect(() => run(TEXT, [{ ...SET, opacity: 2 }])).toThrow(/opacity/);
+    expect(() => run(TEXT, [{ ...SET, floor: 'nope' }])).toThrow(/no floor/);
+    expect(() => run(TEXT, [{ op: 'underlay.remove', floor: floorId }])).toThrow(/no underlay/);
+    expect(() => run(TEXT, [{ ...SET, colour: 'red' }])).toThrow(/unknown field/);
+  });
+
+  for (const bad of ['../plan.png', 'references/../../plan.png', '/etc/plan.png', 'C:/plan.png', 'a\\b.png', 'http://x/plan.png', 'data:image/png;base64,AAAA', 'references/plan.pdf', 'references/token.png']) {
+    test(`a path outside the house folder or not an image is refused: ${bad}`, () => {
+      expect(underlayPathProblem(bad)).toBeTruthy();
+      expect(() => run(TEXT, [{ ...SET, image: bad }])).toThrow(/image/);
+      const raw = run(TEXT, [SET]).raw();
+      raw.floors[0].underlay.image = bad;
+      expect(() => normalize(raw)).toThrow(/underlay/);
+    });
+  }
+
+  test('archives carry the image, and the inventory does not count it as a texture', () => {
+    const raw = run(TEXT, [SET]).raw();
+    expect(dependencyPaths(raw)).toContain('references/plan.png');
+    const inv = inventory(raw, new Map([['references/plan.png', PNG]]));
+    expect(inv.assets.find((a) => a.path === 'references/plan.png')).toMatchObject({ kind: 'other', status: 'ok' });
+    expect(inv.totals.textureBytes).toBe(0);
+  });
+});
+
+test('the built model and exported drawings are byte-identical with and without an underlay', async () => {
+  const hash = async (text: string) => {
+    const house = HouseDocument.parse(text).house();
+    const r = await build(house, { readFile: async (p) => { throw new Error(`build read ${p}`); }, now: new Date(0) });
+    return [writeHouseGlb(r), JSON.stringify(r.twin), JSON.stringify(r.building), writeIfc(house, r, { name: 'u', now: new Date(0) }),
+      drawingSvg(house).svg, planSvg(house.floors[0])].map((x) => createHash('sha1').update(x).digest('hex'));
+  };
+  const withIt = run(TEXT, [{ ...SET, rot: 3 }]).toString();
+  expect(await hash(withIt)).toEqual(await hash(TEXT));
+});
+
+test('the plan markup never takes the pointer and keeps a missing image’s place', () => {
+  const u = { image: 'references/a&b.png', at: [1, 2] as Pt, width: 4, rot: 5, opacity: 0.4, locked: true };
+  const shown = underlaySvg(u, { url: 'blob:x', aspect: 0.5 });
+  expect(shown).toContain('pointer-events="none"');
+  expect(shown).toContain('width="4" height="2"');
+  expect(shown).toContain('translate(1 2) rotate(5) scale(1 -1)');
+  expect(underlaySvg(u, 'missing')).toContain('Image missing: references/a&amp;b.png');
+});
+
+const PNG = new Uint8Array(Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhWpA2QAAAABJRU5ErkJggg==', 'base64'));
+
+describe('storing the picked image', () => {
+  const files = new Map<string, Uint8Array>();
+  const source = (writeFile?: Source['writeFile']): Source => ({ name: 'house.yaml', label: 'x', writeFile,
+    readFile: async (p) => { const b = files.get(p); if (!b) throw new Error('none'); return b; } });
+
+  test('only PNG, JPEG and WebP; a safe name under references/', async () => {
+    expect(imageKind(PNG)).toBe('png');
+    expect(imageKind(new TextEncoder().encode('%PDF-1.7 nothing here at all'))).toBeNull();
+    await expect(storeImage(source(), 'plan.pdf', new Uint8Array([1, 2, 3]))).rejects.toThrow(/PNG, JPEG or WebP/);
+    expect(underlayName('../Ö Plan (1).PNG', 'png')).toBe('references/o-plan-1.png');
+    expect(underlayName('secret.png', 'png')).toBe('references/plan.png');
+  });
+
+  test('written next to the house, never over a different file', async () => {
+    files.clear();
+    const s = source(async (p, b) => { files.set(p, b); });
+    expect(await storeImage(s, 'plan.png', PNG)).toEqual({ path: 'references/plan.png', written: true });
+    expect(await storeImage(s, 'plan.png', PNG)).toEqual({ path: 'references/plan.png', written: true });
+    const other = new Uint8Array([...PNG, 0]);
+    expect(await storeImage(s, 'plan.png', other)).toEqual({ path: 'references/plan-2.png', written: true });
+    expect(files.get('references/plan.png')).toBe(PNG);
+  });
+
+  test('where nothing can be written it is held in memory and said so', async () => {
+    files.clear();
+    const s = source(async () => { throw new Error('no permission'); });
+    expect(await storeImage(s, 'plan.png', PNG)).toEqual({ path: 'references/plan.png', written: false, why: 'no permission' });
+    expect(await s.readFile('references/plan.png')).toBe(PNG);
+    expect((await storeImage(s, 'plan.png', PNG)).written).toBe(false);      // still only in memory
+    expect(files.size).toBe(0);
+  });
+});

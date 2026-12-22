@@ -526,6 +526,20 @@
      "cut": {
       "type": "number"
      },
+     "underlay": {
+      "type": "object",
+      "description": "a plan image or scan to trace over in the editor. Never part of the built model or exported drawings.",
+      "required": ["image", "width"],
+      "additionalProperties": false,
+      "properties": {
+       "image": {"type": "string", "description": "PNG, JPEG or WebP path relative to the house file, inside its folder"},
+       "at": {"type": "array", "items": {"type": "number"}, "minItems": 2, "maxItems": 2, "description": "the image's centre, metres"},
+       "width": {"type": "number", "description": "the image's width in metres"},
+       "rot": {"type": "number", "description": "degrees counter-clockwise"},
+       "opacity": {"type": "number", "description": "0.05 to 1, default 0.5"},
+       "locked": {"type": "boolean"}
+      }
+     },
      "plan_dimensions": {
       "type": "array",
       "description": "Fixed dimension lines on the editor plan, in metres.",

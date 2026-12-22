@@ -328,6 +328,26 @@ A floor's build-up is the layers it is built of, listed **top-down**: `buildup: 
 - Commands: `floor.set` takes `buildup` and `buildup_zones`, `room.set` takes `buildup` (the whole list; `null` removes it). Properties shows a floor's and a room's layers as a small editable list with the total.
 - Without any build-up, the build is byte for byte what it was.
 
+### Underlay (plan image)
+
+```yaml
+  - id: ground
+    underlay: {image: references/plan.png, at: [5.2, 3.9], width: 12.4, rot: -0.8, opacity: 0.5, locked: true}
+```
+
+A scan or picture of a drawing, shown under the plan in the editor so walls can be traced over it. It is a drafting aid: the built model (GLB, twin.json, IFC) and exported drawings are the same with and without it.
+
+| Key | |
+|---|---|
+| `image` | PNG, JPEG or WebP, a path relative to the house file and inside its folder (no `..`, no URLs). Required. |
+| `at` | `[x, y]` of the image's centre, metres. Default `[0, 0]`. |
+| `width` | The image's width in metres; the height follows its pixels. Required. |
+| `rot` | Degrees counter-clockwise. Default 0. |
+| `opacity` | 0.05 to 1. Default 0.5. |
+| `locked` | `true`: the editor does not move or recalibrate it. |
+
+In the editor: Plan view, More → Underlay. A missing file keeps its calibration; put it back to see it again. Commands: `underlay.set` and `underlay.remove`. Project archives (`.hstudio`) carry the image.
+
 ### Plan dimensions
 
 Each floor can store editor annotations in `plan_dimensions`.

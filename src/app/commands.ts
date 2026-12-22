@@ -14,6 +14,7 @@ import * as balconyOps from '../core/ops/balcony.ts';
 import * as blockOps from '../core/ops/block.ts';
 import * as gardenOps from '../core/ops/garden.ts';
 import * as wellOps from '../core/ops/stairwell.ts';
+import * as underlayOps from '../core/ops/underlay.ts';
 import * as itemOps from '../core/ops/item.ts';
 import * as settings from '../core/ops/settings.ts';
 import * as materialOps from '../core/ops/material.ts';
@@ -72,6 +73,7 @@ export type EditCommand = Base & (
   | { op: 'sensor.delete'; sensor: Ref; drop_refs?: boolean }
   | { op: 'stair.add' | 'stair.set' | 'stair.delete'; floor?: string; stair?: string; [field: string]: unknown }
   | { op: 'stairwell.set'; stair?: string; [field: string]: unknown }
+  | underlayOps.UnderlayCommand
   | { op: 'feature.add' | 'feature.set' | 'feature.delete' | 'gate.add' | 'gate.set' | 'gate.delete' | 'ground.add'; feature?: string; gate?: string; [field: string]: unknown }
   | { op: 'roof.add' | 'roof.set'; roof?: string; [field: string]: unknown }
   | { op: 'roof.delete'; roof: string }
@@ -139,6 +141,7 @@ export const COMMANDS: { op: string; fields: string[]; summary: string; example:
   { op: 'sensor.delete', fields: ['sensor', 'drop_refs'], summary: 'delete a sensor (drop_refs to lose its entity)', example: '{"op":"sensor.delete","sensor":"ground.motion[0]","drop_refs":true}' },
   ...stairOps.STAIR_COMMANDS,
   ...wellOps.STAIRWELL_COMMANDS,
+  ...underlayOps.UNDERLAY_COMMANDS,
   ...roofOps.ROOF_COMMANDS,
   ...roofWinOps.ROOFWIN_COMMANDS,
   ...balconyOps.BALCONY_COMMANDS,
@@ -593,6 +596,7 @@ class Run {
         push(c.op, r.change);
         return r.target && this.bind(c, r.target);
       }
+      case 'underlay.set': case 'underlay.remove': { const { as: _a, ...rest } = c as underlayOps.UnderlayCommand; return push(c.op, underlayOps.underlayCommand(doc, rest as underlayOps.UnderlayCommand)); }
       case 'stairwell.set': {
         const r = wellOps.stairwellCommand(doc, c as wellOps.StairwellCommand, this.aliases as any, (v, f, signed) => this.len(v, f, signed));
         push(c.op, r.change);

@@ -48,6 +48,7 @@ export const SUITES: Suite[] = [
   { name: 'house-panel', script: 'house-panel', secs: 5, paths: ['src/app/panel-house.ts', 'src/app/panel.ts', 'src/core/ops/settings.ts', 'test/browser/house-panel.ts'] },
   { name: 'palette-picker', script: 'palette-picker', secs: 6, paths: ['src/app/palette-picker.ts', 'src/app/tool-paint.ts', 'src/app/palettes-api.ts', 'src/core/palette.ts', 'test/browser/palette-picker.ts'] },
   { name: 'archive', script: 'archive', secs: 6, paths: ['src/io/archive.ts', 'src/io/project-deps.ts', 'src/app/files.ts', 'src/app/project-files-api.ts', 'test/browser/archive.ts'] },
+  { name: 'underlay', script: 'underlay', secs: 6, paths: ['src/app/underlay*.ts', 'src/core/underlay.ts', 'src/core/ops/underlay.ts', 'src/app/files.ts', 'src/app/{index.html,style.css,main.ts}', 'test/browser/underlay.ts'] },
   { name: 'palette-import', script: 'palette-import', secs: 6, paths: ['src/app/palette-import.ts', 'src/app/palettes-api.ts', 'src/app/palette-picker.ts', 'src/app/server.ts', 'src/cli/palette.ts', 'test/browser/palette-import.ts'] },
   { name: 'palette-filter', script: 'palette-filter', secs: 8, paths: ['src/app/palette-picker.ts', 'src/app/palettes-api.ts', 'test/browser/palette-filter.ts'] },
   { name: 'palette-materials', script: 'palette-materials', secs: 6, paths: ['src/app/materials-library.ts', 'src/app/palette-picker.ts', 'src/app/panel.ts', 'test/browser/palette-materials.ts'] },

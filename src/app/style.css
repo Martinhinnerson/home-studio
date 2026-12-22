@@ -638,3 +638,10 @@ dialog.assets { width: min(980px, 96vw); max-height: 85vh; padding: 14px; overfl
 .assets-preview .err { color: #a33; }
 .assets-preview .warn { color: #8a6100; }
 @media (max-width: 600px) { dialog.assets { width: 98vw; padding: 8px; } .assets td.notes { min-width: 120px; } }
+
+/* #224: the traced plan image shows through the room floors; the tool's options wrap */
+#viewport.has-underlay #plan-paper [data-room-index] { fill-opacity: .35; }
+.underlay-options { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; }
+.underlay-options form { display: flex; align-items: center; gap: 6px; margin: 0; }
+.underlay-options label { display: flex; align-items: center; gap: 4px; }
+.underlay-note { flex: 1 1 100%; font-size: 12px; line-height: 1.3; white-space: normal; max-width: 60ch; }

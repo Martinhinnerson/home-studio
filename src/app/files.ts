@@ -6,7 +6,7 @@
 import { parse as parseYaml } from 'yaml';
 import type { ReadFile } from '../io/contracts.ts';
 import { ARCHIVE_EXT, packArchive, memoryReader, unpackArchive } from '../io/archive.ts';
-import { PROJECT_DIRS, dependencyPaths } from '../io/project-deps.ts';
+import { PROJECT_DIRS, dependencyPaths, safeRelativePath } from '../io/project-deps.ts';
 
 export interface Source {
   name: string;                         // the file's name ("house.yaml")
@@ -14,6 +14,8 @@ export interface Source {
   handle?: FileSystemFileHandle | null; // to save back to
   readFile: ReadFile;                   // files relative to the house file
   list?: () => Promise<string[]>;       // every file of the project folder, relative paths (for project archives)
+  writeFile?: (path: string, bytes: Uint8Array) => Promise<void>;   // only where the house's folder is open (#224)
+  held?: Record<string, string>;        // underlay images only in this page's memory (#224): path -> the picked file's name
   example?: string;                     // the name of the house on the dev server: its folder holds palettes/ (#205)
 }
 
@@ -81,7 +83,7 @@ export async function openFolder(): Promise<{ text: string; source: Source } | n
     for await (const [name, h] of (dir as any).entries()) if (h.kind === 'file' && /\.ya?ml$/i.test(name)) { handle = h; break; }
   }
   if (!handle) throw new Error(`no .yaml house file in ${dir.name}`);
-  return { text: await readHouse(handle), source: { name: handle.name, label: `${dir.name}/${handle.name}`, handle, readFile: dirReader(dir), list: () => dirList(dir) } };
+  return { text: await readHouse(handle), source: { name: handle.name, label: `${dir.name}/${handle.name}`, handle, readFile: dirReader(dir), writeFile: dirWriter(dir), list: () => dirList(dir) } };
 }
 
 export function dirReader(dir: FileSystemDirectoryHandle): ReadFile {
@@ -94,6 +96,19 @@ export function dirReader(dir: FileSystemDirectoryHandle): ReadFile {
     }
     const f = await (await d.getFileHandle(parts[parts.length - 1])).getFile();
     return new Uint8Array(await f.arrayBuffer());
+  };
+}
+
+/** Writes a file next to the house file, making its folders. Never leaves the house's folder. */
+export function dirWriter(dir: FileSystemDirectoryHandle) {
+  return async (path: string, bytes: Uint8Array) => {
+    if (!safeRelativePath(path)) throw new Error(`${path}: outside the house's folder`);
+    const parts = path.split('/');
+    let d = dir;
+    for (const p of parts.slice(0, -1)) d = await d.getDirectoryHandle(p, { create: true });
+    const out = await (await d.getFileHandle(parts[parts.length - 1], { create: true })).createWritable();
+    await out.write(bytes as BufferSource);
+    await out.close();
   };
 }
 
