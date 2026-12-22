@@ -1,0 +1,19 @@
+{
+  "now": "2026-12-22T12:00:00Z",
+  "states": {
+    "binary_sensor.kitchen_window": { "state": "on", "last_changed": "2026-12-22T11:42:00Z", "last_reported": "2026-12-22T11:58:00Z", "attributes": { "device_class": "window", "friendly_name": "Kitchen window" } },
+    "light.garage": { "state": "on", "last_changed": "2026-12-22T09:00:00Z", "last_reported": "2026-12-22T11:59:00Z", "attributes": { "friendly_name": "Garage light" } },
+    "binary_sensor.office_contact": { "state": "unavailable", "last_changed": "2026-12-22T08:00:00Z", "attributes": { "device_class": "door", "friendly_name": "Office contact" } },
+    "lock.front_door": { "state": "locked", "last_changed": "2026-12-21T20:00:00Z", "last_reported": "2026-12-22T11:55:00Z", "attributes": { "friendly_name": "Front door" } },
+    "light.living_room": { "state": "off", "last_changed": "2026-12-22T07:00:00Z", "last_reported": "2026-12-22T11:59:00Z", "attributes": { "friendly_name": "Living room lamp" } },
+    "binary_sensor.bedroom_window": { "state": "off", "last_changed": "2026-12-20T07:00:00Z", "last_reported": "2026-12-22T11:50:00Z", "attributes": { "device_class": "window", "friendly_name": "Bedroom window" } }
+  },
+  "items": [
+    { "entity": "binary_sensor.kitchen_window", "room": "kitchen", "max_age_min": 60 },
+    { "entity": "light.garage", "room": "garage" },
+    { "entity": "binary_sensor.office_contact", "room": "office" },
+    { "entity": "lock.front_door", "room": "entrance", "max_age_min": 60 },
+    { "entity": "light.living_room", "room": "living" },
+    { "entity": "binary_sensor.bedroom_window", "room": "bedroom", "max_age_min": 60 }
+  ]
+}
