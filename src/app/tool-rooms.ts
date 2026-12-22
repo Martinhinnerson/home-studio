@@ -5,6 +5,7 @@
 // under the pointer; the area change is previewed and room.reshape commits.
 import type { Editor } from './editor.ts';
 import type { EditCommand } from './commands.ts';
+import { optionBar } from './option-bar.ts';
 import { roomOutline } from '../geom/room-geometry.ts';
 import { findEnclosure, type Enclosure } from '../geom/enclosure.ts';
 import { blockWalls, inBlock } from '../geom/block.ts';
@@ -34,13 +35,13 @@ const m2 = (a: number) => `${a.toFixed(2)} m²`;
 export class RoomTool extends Tool {
   get guidance() {
     const n = this.pts.length;
-    return { step: this.mode === 'detect' ? 'Click inside walls or drag a rectangle.' :
+    return { step: this.mode === 'detect' ? 'Click inside walls.' : this.mode === 'rect' ? 'Drag a rectangle.' :
       n < 3 ? `Pick corner ${n + 1} of 3 or more.` : `${n} corners · Add another or finish.`,
       finish: n >= 3, cancel: n > 0 };
   }
   readonly name = 'rooms';
   readonly hint = 'Click inside walls to add a room there, or drag a rectangle. Outline: click corners, Backspace removes the last, Enter or double-click finishes. A selected room has handles: drag corners and edges, Alt-drag an edge to add a corner, Delete removes the corner under the pointer.';
-  private mode: 'detect' | 'outline' = 'detect';
+  private mode: 'detect' | 'rect' | 'outline' = 'detect';
   private material = 'wood_floor';
   private start: P | null = null;
   private end: P | null = null;
@@ -57,13 +58,16 @@ export class RoomTool extends Tool {
   }
 
   options(el: HTMLElement): void {
-    el.innerHTML = `<select id="room-mode"><option value="detect">click inside walls · drag a rectangle</option><option value="outline">outline (click corners)</option></select>
-      <label>floor <input id="room-floor" list="material-list" size="12"></label>`;
-    const m = el.querySelector<HTMLSelectElement>('#room-mode')!, f = el.querySelector<HTMLInputElement>('#room-floor')!;
-    m.value = this.mode;
-    f.value = this.material;
-    m.onchange = () => { this.mode = m.value as 'detect' | 'outline'; this.reset(); };
-    f.onchange = () => { this.material = f.value || 'wood_floor'; };
+    const bar = optionBar(el);
+    bar.chips({ id: 'room-modes', label: 'Room tool', value: this.mode, native: { id: 'room-mode', label: 'mode' },
+      options: [{ value: 'detect', label: 'Enclosure', title: 'Click inside walls' }, { value: 'rect', label: 'Rectangle', title: 'Drag a rectangle' },
+        { value: 'outline', label: 'Points', title: 'Click corners; Enter or double-click finishes' }],
+      onPick: (v) => { this.mode = v as RoomTool['mode']; this.reset(); } });
+    const f = el.appendChild(Object.assign(document.createElement('label'), { id: 'room-floor-l', textContent: 'floor ' }));
+    const input = f.appendChild(Object.assign(document.createElement('input'), { id: 'room-floor', size: 8, value: this.material }));
+    input.style.maxWidth = '8em';
+    input.setAttribute('list', 'material-list');
+    input.onchange = () => { this.material = input.value || 'wood_floor'; };
   }
 
   activate(): void { super.activate(); this.active = true; this.drawHandles(); }
@@ -139,7 +143,7 @@ export class RoomTool extends Tool {
       if (s && this.pts.length) this.showOutline([...this.pts, s.p]);
       return;
     }
-    if (raw && !this.start) this.findPreview(raw);
+    if (raw && !this.start && this.mode === 'detect') this.findPreview(raw);
   }
 
   private showOutline(pts: P[]): void {
@@ -203,7 +207,7 @@ export class RoomTool extends Tool {
       this.ov.clear('room-find');
       return true;
     }
-    if (this.mode !== 'detect' || this.pts.length) return false;
+    if (this.mode !== 'rect' || this.pts.length) return false;
     const s = this.snap(ev);
     if (!s) return false;
     this.start = s.p;
@@ -282,6 +286,7 @@ export class RoomTool extends Tool {
     if (!p) return;
     const inRoom = this.rooms().find((r) => insideShape(r.shape, p));
     if (inRoom) return this.selectRoom(inRoom.key);
+    if (this.mode === 'rect') return;
     this.lastEnc = null;
     this.ov.clear('room-find');
     const changes = this.commit([{ op: 'room.add', floor: this.floorId, from_click: [+p[0].toFixed(3), +p[1].toFixed(3)], material: this.material }]);

@@ -38,5 +38,28 @@ try {
  const box = await close.boundingBox(); assert(box && box.x >= 0 && box.x+box.width <= 375 && box.y+box.height <= 800);
  await close.click(); assert(await page.locator('#help-button:focus').count());
  await page.locator('#help-button').click(); await page.keyboard.press('Escape'); assert(await page.locator('#help-button:focus').count());
+ // #199: with an Areas tool on screen, Shift+1-3 and 4-9 pick a type chip, J / Y / Z pick the draw mode
+ await page.setViewportSize({width:1280,height:800});
+ await page.locator('#floors [data-site]').click();
+ await page.waitForFunction(() => (window as any).studio.vp.site);
+ await page.locator('#tools [data-tool=areas]').click();
+ const pressed = (sel: string) => page.getAttribute(sel, 'aria-pressed');
+ assert.equal(await pressed('#site-types [data-value=lawn]'), 'true');
+ assert.equal(await pressed('#site-points'), 'true');
+ await page.keyboard.press('Shift+Digit2');
+ assert.equal(await pressed('#site-types [data-value=paving]'), 'true');
+ assert.equal(await pressed('#site-types [data-value=lawn]'), 'false');
+ await page.keyboard.press('Digit4');
+ assert.equal(await pressed('#site-types [data-value=bed]'), 'true');
+ await page.keyboard.press('Digit1');                 // plain 1 is the Site view, not a chip
+ assert.equal(await pressed('#site-types [data-value=bed]'), 'true');
+ await page.keyboard.press('z');
+ assert.equal(await pressed('#site-freehand'), 'true');
+ assert.equal(await pressed('#site-points'), 'false');
+ await page.keyboard.press('y');
+ assert.equal(await pressed('#site-rect'), 'true');
+ await page.keyboard.press('j');
+ assert.equal(await pressed('#site-points'), 'true');
+ assert.equal(await pressed('#site-rect'), 'false');
  console.log('Keyboard overlays passed in Chrome');
 } finally { await browser.close(); server.stop(); }

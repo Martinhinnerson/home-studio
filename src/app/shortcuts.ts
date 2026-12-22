@@ -3,6 +3,7 @@
 // camera uses WASD, Q, E and the arrows, Ctrl is for the file and history.
 
 import { TOOL_KEYS } from './tool-ui.ts';
+import { pressBarKey } from './option-bar.ts';
 
 export type Group = 'Tools' | 'While drawing' | 'Drawing tools' | 'View' | 'Move the camera' | 'Selection' | 'File' | 'Help';
 
@@ -37,6 +38,9 @@ export const SHORTCUTS: Shortcut[] = [
   { id: 'draw:cancel', group: 'While drawing', label: 'Cancel, then deselect', show: '[Esc]' },
   { id: 'draw:nosnap', group: 'While drawing', label: 'No snapping', show: 'hold [Shift]' },
   { id: 'draw:nowalls', group: 'While drawing', label: 'Not against walls (move)', show: 'hold [Alt]' },
+  // #199: the option bar's keys (option-bar.ts). No `key`, so the table never runs them itself.
+  { id: 'bar:chip', group: 'While drawing', label: 'Pick a type chip (first row of the bar)', show: '[Shift] [1]–[3] · [4]–[9]' },
+  { id: 'bar:mode', group: 'While drawing', label: 'Draw mode: Points · Rectangle · Freehand', show: '[J] · [Y] · [Z]' },
 
   { id: 'site', group: 'View', label: 'Site: the whole house and garden', show: '[1]', key: '1' },
   { id: 'view:plan', group: 'View', label: 'Plan', show: '[2]', key: '2' },
@@ -74,6 +78,11 @@ const TOOL_NAMES: Record<string, string> = { walls: 'Walls', openings: 'Doors & 
 const COLUMNS: Group[][] = [['Tools', 'While drawing'], ['View', 'Move the camera', 'Help'], ['Selection', 'File', 'Drawing tools']];
 
 /** The shortcut a key press runs (no Ctrl, Cmd or Alt), if any. */
+/** The hook main.ts runs before shortcutFor: the option bar's keys (#199). True if the key was used. */
+export function barKeyPressed(e: KeyboardEvent): boolean {
+  return pressBarKey(e);
+}
+
 export function shortcutFor(e: KeyboardEvent): Shortcut | undefined {
   if (e.ctrlKey || e.metaKey || e.altKey) return undefined;
   const k = e.key.length === 1 ? e.key.toLowerCase() : e.key;

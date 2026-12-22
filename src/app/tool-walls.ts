@@ -6,6 +6,7 @@ import type { EditCommand } from './commands.ts';
 import { floorSetting, floorWalls } from './edits.ts';
 import { DRAW, ACCENT, prismEdges, wallPoly } from './overlay.ts';
 import { dist, endToCentre, r3, snapAxis, wallAt, type P, type WallLine } from './snap.ts';
+import { optionBar } from './option-bar.ts';
 import { Tool, type ToolSnap } from './tool-base.ts';
 import { dryRun } from './tool-dry.ts';
 import { FloatInput } from './tool-input.ts';
@@ -31,6 +32,8 @@ export class WallTool extends Tool {
   private outer = false;
   /** Solid-block mode (#87): two clicks, opposite corners, make a block.add rect instead of walls. */
   private block = false;
+  /** Draw mode (#198): Chain (click points) or Rectangle (two corners, four walls). */
+  private drawMode: 'chain' | 'rect' = 'chain';
   private thickness = '';
   private cursor: P | null = null;
   private typed: Draft | null = null;
@@ -39,17 +42,21 @@ export class WallTool extends Tool {
   private timer: ReturnType<typeof setTimeout> | undefined;
 
   options(el: HTMLElement): void {
-    el.innerHTML = `<label><input type="checkbox" id="wall-outer"> outer</label>
-      <label>thickness <input type="number" id="wall-t" step="0.01" min="0.02" placeholder="default"></label>
-      <label title="Two clicks, opposite corners: a solid block (a chimney or closet core), not a ring of walls"><input type="checkbox" id="wall-block"> solid block</label>`;
-    const bl = el.querySelector<HTMLInputElement>('#wall-block')!;
-    bl.checked = this.block;
-    bl.onchange = () => { this.block = bl.checked; this.finish(); };
-    const o = el.querySelector<HTMLInputElement>('#wall-outer')!, t = el.querySelector<HTMLInputElement>('#wall-t')!;
-    o.checked = this.outer;
-    t.value = this.thickness;
-    o.onchange = () => { this.outer = o.checked; };
-    t.onchange = () => { this.thickness = t.value; };
+    const bar = optionBar(el);
+    const type = this.block ? 'block' : this.outer ? 'outer' : 'inner';
+    bar.chips({ id: 'wall-types', label: 'Wall type', value: type, native: { id: 'wall-type', label: 'type' },
+      options: [{ value: 'inner', label: 'Inner' }, { value: 'outer', label: 'Outer' },
+        { value: 'block', label: 'Solid block', title: 'Two clicks, opposite corners: a solid block (a chimney or closet core), not a ring of walls' }],
+      onPick: (v) => { this.outer = v === 'outer'; this.block = v === 'block'; modes.el.hidden = this.block; this.finish(); } });
+    const modes = bar.chips({ id: 'wall-modes', label: 'Draw', value: this.drawMode,
+      options: [{ value: 'chain', label: 'Chain', title: 'Click points; walls join end to end' }, { value: 'rect', label: 'Rectangle', title: 'Two clicks, opposite corners: four walls' }],
+      onPick: (v) => { this.drawMode = v as 'chain' | 'rect'; this.finish(); } });
+    modes.el.hidden = this.block;
+    const presets = bar.chips({ id: 'wall-presets', label: 'Thickness', value: this.thickness,
+      options: [{ value: '', label: 'Auto', title: "The floor's wall thickness" }, ...['0.08', '0.12', '0.2', '0.3'].map((v) => ({ value: v, label: `${Math.round(+v * 100)} cm` }))],
+      onPick: (v) => { this.thickness = v; custom.input.value = v; } });
+    const custom = bar.number({ id: 'wall-t', label: 'custom', unit: 'm', step: 0.01, min: 0.02, value: this.thickness,
+      onInput: (v) => { this.thickness = v; presets.set(v); } });
   }
 
   private get inp(): FloatInput {
@@ -153,12 +160,12 @@ export class WallTool extends Tool {
 
   private showPending(): void {
     clearTimeout(this.timer);
-    if (this.block) {                                   // the rectangle being drawn
+    if (this.block || this.drawMode === 'rect') {       // the rectangle being drawn
       const r = this.blockRect();
       if (!r) { this.ov.clear('wall'); return; }
       const bad = r[2] - r[0] < 0.05 || r[3] - r[1] < 0.05;
       this.ov.set('wall-line', prismEdges([[r[0], r[1]], [r[2], r[1]], [r[2], r[3]], [r[0], r[3]]], this.fz, this.fz + 0.05, bad ? ERROR : DRAW));
-      this.ov.tag('wall-len', `${(r[2] - r[0]).toFixed(2)} × ${(r[3] - r[1]).toFixed(2)} m · solid block`, this.at3([(r[0] + r[2]) / 2, (r[1] + r[3]) / 2]), 'dim');
+      this.ov.tag('wall-len', `${(r[2] - r[0]).toFixed(2)} × ${(r[3] - r[1]).toFixed(2)} m${this.block ? ' · solid block' : ' · four walls'}`, this.at3([(r[0] + r[2]) / 2, (r[1] + r[3]) / 2]), 'dim');
       return;
     }
     const seg = this.pending();
@@ -231,6 +238,17 @@ export class WallTool extends Tool {
       this.chain = [s.p];
       return;
     }
+    if (!this.block && this.drawMode === 'rect') {
+      this.cursor = s.p;
+      const r = this.blockRect();
+      if (!r || r[2] - r[0] < 0.05 || r[3] - r[1] < 0.05) return this.finish();
+      const [x0, y0, x1, y1] = r.map(r3), ring: P[] = [[x0, y0], [x1, y0], [x1, y1], [x0, y1]];
+      const changes = this.commit(ring.map((a, i) => this.addCmd(a, ring[(i + 1) % 4])));
+      this.finish();
+      const sel = changes ? this.ed.selectionFrom({ src: changes[0].id }) : null;
+      if (sel) this.ed.select(sel);
+      return;
+    }
     if (this.block) {
       this.cursor = s.p;
       const r = this.blockRect();
@@ -268,7 +286,7 @@ export class WallTool extends Tool {
   }
 
   key(e: KeyboardEvent): boolean {
-    if (!this.block && this.chain.length && !e.ctrlKey && !e.metaKey && !e.altKey && /^[0-9.,+\-<@xXyY]$/.test(e.key)) {
+    if (!this.block && this.drawMode === 'chain' && this.chain.length && !e.ctrlKey && !e.metaKey && !e.altKey && /^[0-9.,+\-<@xXyY]$/.test(e.key)) {
       this.inp.open(e.key, this.lastEv);
       return true;
     }

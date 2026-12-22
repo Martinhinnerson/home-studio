@@ -21,6 +21,10 @@
 //   { el, input|select, hidden } style handles: `.el` is the label, so a tool shows or hides a field with
 //   `ctl.el.hidden = ...`.
 // - hint(text): the line under the bar (#hint), unless a drawing guide or note is using it.
+// - Keys (#199): with a chip group on screen, a digit picks the nth chip of the first chip group (1-3 need
+//   Shift, as 1-3 are the views; 4-9 are plain), and a letter given as a ChipOption `key` picks that chip
+//   (plain, lower case). pressBarKey(e) does it; shortcuts.ts calls it before the shortcut table.
+//   activeChipGroups() lists the chip groups in the bar on screen now, first first.
 // The tool's name is not built here: main.ts puts it in #ctx-tool before options() runs.
 //
 // 375 px: the bar wraps onto more rows (never hides options past its edge); a chips row marked `scroll`
@@ -28,8 +32,43 @@
 // wrap. The CSS is the "option bar" block in style.css; this file only sets classes, so a new control needs
 // no new CSS. Keep this API small: add a control kind only when two tools need it.
 
-export interface ChipOption { value: string; label: string; title?: string; id?: string }
+export interface ChipOption { value: string; label: string; title?: string; id?: string; key?: string }
 export interface Chips { el: HTMLElement; native?: HTMLSelectElement; value: string; set(v: string): void }
+export interface ChipGroup { id: string; el: HTMLElement; buttons: HTMLButtonElement[]; keys: Map<string, HTMLButtonElement> }
+
+/** The chip groups of the bar built last (a tool's options; the bar is emptied when the tool changes). */
+let groups: ChipGroup[] = [];
+
+/** The chip groups on screen now, first first. */
+export function activeChipGroups(): ChipGroup[] {
+  return groups.filter((g) => g.el.isConnected);
+}
+
+/** The digits 1-3 are the views (shortcuts.ts), so chips 1-3 take Shift. */
+const VIEW_DIGITS = new Set([1, 2, 3]);
+
+/** Run a key for the option bar (#199): true if it picked a chip. Ctrl, Cmd and Alt are never the bar's. */
+export function pressBarKey(e: KeyboardEvent): boolean {
+  if (e.ctrlKey || e.metaKey || e.altKey) return false;
+  const shown = activeChipGroups();
+  if (!shown.length) return false;
+  const digit = /^Digit([1-9])$/.exec(e.code);
+  if (digit) {
+    const n = Number(digit[1]);
+    if (VIEW_DIGITS.has(n) !== e.shiftKey) return false;
+    const chip = shown[0]!.buttons[n - 1];
+    if (!chip) return false;
+    chip.click();
+    return true;
+  }
+  if (e.shiftKey) return false;
+  const k = e.key.toLowerCase();
+  for (const g of shown) {
+    const chip = g.keys.get(k);
+    if (chip) { chip.click(); return true; }
+  }
+  return false;
+}
 export interface Field<T extends HTMLElement> { el: HTMLLabelElement; input: T }
 
 export interface OptionBar {
@@ -52,6 +91,7 @@ function make<K extends keyof HTMLElementTagNameMap>(tag: K, props: Partial<HTML
 /** Start an option bar in `el` (which is emptied). */
 export function optionBar(el: HTMLElement): OptionBar {
   el.replaceChildren();
+  groups = [];
   const labelled = (id: string, label: string, control: HTMLElement, unit?: string): HTMLLabelElement =>
     make('label', { id: `${id}-l` }, `${label} `, control, ...(unit ? [` ${unit}`] : []));
 
@@ -68,6 +108,13 @@ export function optionBar(el: HTMLElement): OptionBar {
         return b;
       });
       group.append(...buttons);
+      const keys = new Map<string, HTMLButtonElement>();
+      options.forEach((o, i) => {
+        if (!o.key) return;
+        keys.set(o.key, buttons[i]!);
+        buttons[i]!.title = [o.title, o.key.toUpperCase()].filter(Boolean).join(' · ');
+      });
+      groups.push({ id, el: group, buttons, keys });
       let select: HTMLSelectElement | undefined;
       const api: Chips = {
         el: group, native: undefined, value,

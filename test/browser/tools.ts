@@ -286,7 +286,8 @@ try {
     await h.click(11.5, 1.5);
     assert.equal(await page.evaluate(() => (window as any).studio.ed.doc.toString()), before);
     assert.match((await h.ov('rooms')).note ?? '', /leak/);
-    // a dragged rectangle
+    // a dragged rectangle (Rectangle mode)
+    await page.click('#room-modes button[data-value=rect]');
     await h.drag([8, 1], [9, 2]);
     await h.ready();
     assert.deepEqual((await h.raw('floors.1.rooms')).at(-1).rects, [[8, 1, 9, 2]]);

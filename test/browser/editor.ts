@@ -50,6 +50,8 @@ async function touchTools(browser: import('playwright-core').Browser, width: num
     await send('touchEnd');
     assert.equal(await file(), paint.file);
     const wall = await load('walls', 'floor');
+    // the taller option bar (chips, #198) can cover the room centre at 375 px: touch above it
+    wall.y = Math.min(wall.y, await page.evaluate(() => document.querySelector('#context-bar')!.getBoundingClientRect().top) - 30);
     const target = () => page.evaluate(() => (window as any).studio.vp.controls.target.toArray());
     const before = await target();
     await send('touchStart', { x: wall.x, y: wall.y, id: 0 });
@@ -592,8 +594,8 @@ async function menuKeys(browser: import('playwright-core').Browser, errors: stri
     await ready();
     assert.equal(await page.locator('.element-info a').getAttribute('href'), 'https://example.org/');
     await page.click('#tools [data-tool=walls]');
-    await page.click('#tool-options .seg button[value=outer]');
-    assert.equal(await page.isChecked('#wall-outer'), true);
+    await page.click('#tool-options .seg button[data-value=outer]');
+    assert.equal(await page.inputValue('#wall-type'), 'outer');
     await page.evaluate(() => {
       const {ed} = (window as any).studio;
       ed.edit((doc:any) => doc.set(['floors',0,'walls',0,'outer'],true));

@@ -60,7 +60,7 @@ try {
     // a path: three clicks and Enter, one step of undo
     const history = () => p.evaluate(() => (window as any).studio.ed.history.canUndo);
     await p.click('#tools [data-tool=paths]');
-    await tap(px(0.15), py(0.1)); await tap(px(0.3), py(0.1)); await tap(px(0.5), py(0.1));
+    await tap(px(0.15), py(0.25)); await tap(px(0.3), py(0.25)); await tap(px(0.5), py(0.25));
     await p.keyboard.press('Enter');
     await p.waitForFunction(() => (window as any).studio.ed.raw.site?.features?.length === 1 && (window as any).studio.ed.ready);
     assert.equal((await features())[0].type, 'path');
@@ -74,13 +74,13 @@ try {
     await shot('site-plan-path');
 
     // Alt-click the middle point removes it
-    await tap(px(0.3), py(0.1), ['Alt']);
+    await tap(px(0.3), py(0.25), ['Alt']);
     await p.waitForFunction(() => (window as any).studio.ed.raw.site.features[0].points.length === 2);
     // Alt-click on the segment inserts one
-    await tap(px(0.3), py(0.1), ['Alt']);
+    await tap(px(0.3), py(0.25), ['Alt']);
     await p.waitForFunction(() => (window as any).studio.ed.raw.site.features[0].points.length === 3);
     // drag the last handle: one edit
-    const [fx, fy] = await at(px(0.5), py(0.1)), [tx, ty] = await at(px(0.5), py(0.3));
+    const [fx, fy] = await at(px(0.5), py(0.25)), [tx, ty] = await at(px(0.5), py(0.3));
     await p.mouse.move(fx, fy); await p.mouse.down(); await p.mouse.move((fx + tx) / 2, (fy + ty) / 2, { steps: 4 }); await p.mouse.move(tx, ty, { steps: 4 }); await p.mouse.up();
     await p.waitForFunction((y) => Math.abs((window as any).studio.ed.raw.site.features[0].points[2][1] - y) < 0.3, py(0.3));
     // the width in the inspector
@@ -99,7 +99,7 @@ try {
     await tap(px(0.6), py(0.5)); await tap(px(0.9), py(0.5));
     await p.keyboard.press('Enter');
     await p.waitForFunction(() => (window as any).studio.ed.raw.site.features.length === 3);
-    await p.check('#site-gate');
+    await p.click('#site-gate');
     await tap(px(0.75), py(0.5));
     await p.waitForFunction(() => (window as any).studio.ed.raw.site.features[2].gates?.length === 1);
     await p.waitForFunction(() => (window as any).studio.ed.ready);

@@ -19,7 +19,6 @@ import { CATALOGUE } from './catalogue.ts';
 import { spacingLabel } from './grid.ts';
 import { roomGeometry } from '../geom/room-geometry.ts';
 import { LIBRARY } from '../geom/materials.ts';
-import { segmentOptions } from './segment-options.ts';
 import { Editor } from './editor.ts';
 import { applyCommands } from './commands.ts';
 import { flipDoor, selectedDoor } from './door-flip.ts';
@@ -34,7 +33,7 @@ import { icon, mountIcons } from './icons.ts';
 import { describe } from './inspector.ts';
 import { openHaSettings } from './ha-settings.ts';
 import { onToolNote, currentToolNote } from './tool-ui.ts';
-import { SHORTCUTS, helpOpen, shortcutFor, tip, toggleHelp } from './shortcuts.ts';
+import { SHORTCUTS, barKeyPressed, helpOpen, shortcutFor, tip, toggleHelp } from './shortcuts.ts';
 import { RenderMode } from './render-mode.ts';
 
 const $ = <T extends HTMLElement = HTMLElement>(sel: string) => document.querySelector(sel) as T;
@@ -309,7 +308,6 @@ function setTool(name: string): void {
   const paint = $('#paint-options');
   paint.replaceChildren();
   tool.options(name === 'paint' ? paint : opts);
-  segmentOptions(opts);
   if (name === 'paint') panel.setTab('properties');
   vp.showGrid = ['walls', 'rooms', 'measure', 'dimension', 'openings', 'paths', 'fences', 'areas', 'terrain', 'devices', 'stairs'].includes(name);
   vp.autoLayer = ({ walls: 'walls', openings: 'openings', rooms: 'rooms', move: 'items', devices: 'devices' } as Record<string, PlanLayer>)[name] ?? null;
@@ -878,6 +876,7 @@ window.addEventListener('keydown', (e) => {
     if (s?.kind === 'item' && s.uid) ed.edit((d) => applyCommands(d, [{op: 'turn', id: s.uid!, deg: e.shiftKey ? -90 : 90}]));
     return;
   }
+  if (barKeyPressed(e)) { e.preventDefault(); return; }
   const s = shortcutFor(e);
   if (s) { e.preventDefault(); run(s.id, e); }
 });

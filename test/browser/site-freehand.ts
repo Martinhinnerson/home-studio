@@ -38,7 +38,7 @@ try {
     const chips = p.locator('#context-bar #site-types button');
     assert.deepEqual(await chips.allTextContents(), ['Lawn', 'Paving', 'Deck', 'Bed', 'Pond', 'Terrace', 'Pool']);
     assert.ok(await chips.first().isVisible());
-    assert.ok((await p.locator('#tool-options .opt-native').boundingBox())!.width <= 2, 'the dropdown is out of sight');
+    assert.ok((await p.locator('#tool-options .opt-native').first().boundingBox())!.width <= 2, 'the dropdown is out of sight');
     assert.equal(await p.getAttribute('#site-types [data-value=lawn]', 'aria-pressed'), 'true');
     assert.deepEqual(await p.locator('#site-mode button').allTextContents(), ['Points', 'Rectangle', 'Freehand']);
 

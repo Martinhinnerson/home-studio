@@ -4,6 +4,7 @@
 import type { Editor } from './editor.ts';
 import type { EditCommand } from './commands.ts';
 import { openingAt } from './edits.ts';
+import { optionBar } from './option-bar.ts';
 import { dist, faceSide, project, wallAt, type WallLine } from './snap.ts';
 import { Tool } from './tool-base.ts';
 import { FloatInput } from './tool-input.ts';
@@ -56,13 +57,15 @@ export class OpeningTool extends Tool {
   private input: FloatInput | null = null;
 
   options(el: HTMLElement): void {
-    el.innerHTML = `<select id="op-kind"><option value="window">window</option><option value="door">door</option><option value="open">opening</option></select>
-      <label>width <input type="number" id="op-w" step="0.05" min="0.2" placeholder="default"></label>`;
-    const k = el.querySelector<HTMLSelectElement>('#op-kind')!, w = el.querySelector<HTMLInputElement>('#op-w')!;
-    k.value = this.kind;
-    w.value = this.width;
-    k.onchange = () => { this.kind = k.value as Kind; };
-    w.onchange = () => { this.width = w.value; };
+    const bar = optionBar(el);
+    bar.chips({ id: 'op-kinds', label: 'Opening type', value: this.kind, native: { id: 'op-kind', label: 'type' },
+      options: [{ value: 'door', label: 'Door' }, { value: 'window', label: 'Window' }, { value: 'open', label: 'Opening' }],
+      onPick: (v) => { this.kind = v as Kind; } });
+    const presets = bar.chips({ id: 'op-presets', label: 'Width', value: this.width,
+      options: [{ value: '', label: 'Auto', title: "The kind's usual width" }, ...['0.6', '0.8', '0.9', '1.2', '1.5'].map((v) => ({ value: v, label: `${Math.round(+v * 100)} cm` }))],
+      onPick: (v) => { this.width = v; custom.input.value = v; } });
+    const custom = bar.number({ id: 'op-w', label: 'custom', unit: 'm', step: 0.05, min: 0.2, value: this.width,
+      onInput: (v) => { this.width = v; presets.set(v); } });
   }
 
   deactivate(): void { this.slider.cancel(); this.spot = null; this.input?.close(); this.vp.el.style.cursor = ''; super.deactivate(); }

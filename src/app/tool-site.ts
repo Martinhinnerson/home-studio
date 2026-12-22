@@ -2,7 +2,7 @@
 // roads, Fences and hedges (line features) and Areas (polygon features). They run in the normal viewer,
 // in the plan and in 3D, on the ground. Click points, Enter or double-click ends, Escape drops
 // the draft. A new feature is selected, and while it is, its points show as handles: drag one to move
-// it, Alt-click a handle to remove it, Alt-click a segment to add a point, or tick "gate" and click a
+// it, Alt-click a handle to remove it, Alt-click a segment to add a point, or pick "Add gate" and click a
 // segment of a fence, hedge or wall. Every change is one step of undo, through editor.edit(); the file's
 // own validation (doc.house()) refuses a bad shape and the draft stays. Every change is a command
 // (feature.add, feature.set, gate.add: src/core/ops/garden.ts) through applyCommands, as in `home-studio edit`.
@@ -25,7 +25,7 @@ const KINDS: Record<SiteKind, { types: string[]; hint: string }> = {
   paths: { types: ['path', 'road', 'driveway', 'kerb', 'edging'],
     hint: 'Click points to draw a path or road; Enter or double-click ends, Esc drops it. Select a feature (V) to drag its points with this tool; Alt-click a point removes it, Alt-click a segment adds one. Shift: no snapping.' },
   fences: { types: ['fence', 'hedge', 'wall', 'rail'],
-    hint: 'Click points to draw a fence, hedge or garden wall; Enter or double-click ends. Tick gate, then click a segment of the selected line to add a gate. Alt-click a point removes it, Alt-click a segment adds one. Shift: no snapping.' },
+    hint: 'Click points to draw a fence, hedge or garden wall; Enter or double-click ends. Pick Add gate, then click a segment of the selected line to add a gate. Alt-click a point removes it, Alt-click a segment adds one. Shift: no snapping.' },
   areas: { types: ['lawn', 'paving', 'deck', 'bed', 'water', 'terrace', 'pool'],
     hint: 'Click corners to draw a lawn, paving, deck, bed, pond, terrace or pool; Enter or double-click closes it, Esc drops it. Select an area (V) to drag its corners with this tool; Alt-click a corner removes it, Alt-click an edge adds one. Shift: no snapping.' },
 };
@@ -41,12 +41,17 @@ const DRAW_MODES: [DrawMode, string, string][] = [
   ['rect', 'Rectangle', 'Drag from corner to corner'],
   ['freehand', 'Freehand', 'Drag to sketch the outline; it is simplified to a clean shape when you let go'],
 ];
+/** #199: the draw mode keys. P, R and F are taken (paint, turn, fit), with Shift too, so these are free letters. */
+const MODE_KEY: Record<DrawMode, string> = { points: 'j', rect: 'y', freehand: 'z' };
 const MODE_HINT: Record<DrawMode, string> = {
   points: KINDS.areas.hint,
   rect: 'Drag from one corner to the opposite one to draw a rectangular lawn, paving, deck, bed, pond, terrace or pool. Select an area (V) to drag its corners. Shift: no snapping.',
   freehand: 'Drag to sketch the outline of a lawn, bed, pond or other area; let go to close it. It becomes a clean shape with fewer corners the further you zoom out; drag its corners after. Esc drops the sketch.',
 };
 
+/** #193: the width chips; other line types have the field only. */
+const WIDTH_PRESETS: Record<string, number[]> = { path: [0.8, 1.2, 1.5], driveway: [3], road: [5] };
+const FENCE_STYLES: [string, string][] = [['', 'Picket'], ['board', 'Board'], ['panel', 'Panel'], ['mesh', 'Mesh'], ['glass', 'Glass']];
 const GATED = ['fence', 'hedge', 'wall'];
 const STEPPED = ['terrace', 'deck'];
 
@@ -68,6 +73,7 @@ export class SiteTool extends Tool {
   private steps = '';
   private style = '';
   private gateMode = false;
+  private gateChips: { set(v: string): void } | null = null;
   private grab: { index: number; to: P } | null = null;
   private cursor: P | null = null;
   private live = false;
@@ -97,28 +103,46 @@ export class SiteTool extends Tool {
       options: types.map((t) => ({ value: t, label: typeLabel(t) })), value: this.type,
       onPick: (t) => { this.type = t; this.width = ''; width.input.value = ''; this.steps = ''; steps.input.value = ''; sync(); } });
     const modes = this.kind !== 'areas' ? null : bar.chips({ id: 'site-mode', label: 'Draw', value: this.mode,
-      options: DRAW_MODES.map(([k, t, tip]) => ({ value: k, label: t, title: tip, id: `site-${k}` })),
+      options: DRAW_MODES.map(([k, t, tip]) => ({ value: k, label: t, title: tip, id: `site-${k}`, key: MODE_KEY[k] })),
       onPick: (m) => {
         this.mode = m as DrawMode;
         if (this.mode !== 'points' && this.pts.length) { this.pts = []; this.ov.clear('site-'); this.handles(); }
         sync();
       } });
-    const width = bar.number({ id: 'site-width', label: 'width', unit: 'm', step: 0.01, min: 0.01, value: this.width, onInput: (v) => { this.width = v; this.preview(); } });
+    // #193: width presets as chips (path 0.8/1.2/1.5 m, driveway 3 m, road 5 m) beside a custom field
+    const effective = () => parseFloat(this.width) || (this.def.width ?? 0);
+    const presetRows = Object.entries(WIDTH_PRESETS).map(([t, ws]) => {
+      const row = bar.chips({ id: `site-width-${t}`, label: `${typeLabel(t)} width`, value: '',
+        options: ws.map((w) => ({ value: String(w), label: `${w} m`, title: `${w} m wide` })),
+        onPick: (v) => { this.width = v; width.input.value = v; sync(); } });
+      return { type: t, row };
+    });
+    const width = bar.number({ id: 'site-width', label: 'width', unit: 'm', step: 0.01, min: 0.01, value: this.width, onInput: (v) => { this.width = v; sync(); } });
     const steps = bar.select({ id: 'site-steps', label: 'steps', value: this.steps, onChange: (v) => { this.steps = v; },
       options: [['', 'none'], ['n', 'north'], ['e', 'east'], ['s', 'south'], ['w', 'west']] });
-    const style = bar.select({ id: 'site-style', label: 'style', value: this.style, onChange: (v) => { this.style = v; },
-      options: [['', 'picket'], ['board', 'board'], ['panel', 'panel'], ['mesh', 'mesh'], ['glass', 'glass']] });
-    const gate = bar.toggle({ id: 'site-gate', label: 'gate', checked: this.gateMode, onChange: (on) => { this.gateMode = on; } });
+    // #193: the fence style as chips (the native select #site-style stays, out of sight)
+    const style = bar.chips({ id: 'site-styles', label: 'Fence style', scroll: true, value: this.style, native: { id: 'site-style', label: 'style' },
+      options: FENCE_STYLES.map(([v, t]) => ({ value: v, label: t })), onPick: (v) => { this.style = v; } });
+    const styleBox = style.el.nextElementSibling as HTMLElement;
+    // #193: gate is a mode, Draw | Add gate, not a checkbox
+    const gate = bar.chips({ id: 'site-gate-mode', label: 'Gate', value: this.gateMode ? 'gate' : 'draw',
+      options: [{ value: 'draw', label: 'Draw', id: 'site-draw', title: 'Draw the line' }, { value: 'gate', label: 'Add gate', id: 'site-gate', title: 'Click a segment of the selected line to add a gate' }],
+      onPick: (v) => { this.gateMode = v === 'gate'; } });
+    this.gateChips = gate;
     const sync = () => {
       chips.set(this.type);
       modes?.set(this.mode);
       bar.hint(this.hint + ' Space-drag pans.');
       width.input.placeholder = String(this.def.width ?? '');
       width.el.hidden = !this.isLine;
+      for (const { type, row } of presetRows) {
+        row.el.hidden = type !== this.type;
+        if (type === this.type) row.set(String(effective()));
+      }
       steps.el.hidden = !STEPPED.includes(this.type);
       gate.el.hidden = !GATED.includes(this.type);
-      style.el.hidden = this.type !== 'fence';
-      if (!GATED.includes(this.type)) { this.gateMode = false; gate.input.checked = false; }
+      style.el.hidden = styleBox.hidden = this.type !== 'fence';
+      if (!GATED.includes(this.type)) { this.gateMode = false; gate.set('draw'); }
       this.preview();
     };
     sync();
@@ -408,8 +432,7 @@ export class SiteTool extends Tool {
     if (!s) return this.ov.note('Click closer to a segment of the selected line.', 'info', 2500);
     if (this.run({ op: 'gate.add', feature: `site.features[${f.index}]`, at: r3(s.at), width: 1 })) {
       this.gateMode = false;
-      const box = document.querySelector<HTMLInputElement>('#site-gate');
-      if (box) box.checked = false;
+      this.gateChips?.set('draw');
     }
   }
 

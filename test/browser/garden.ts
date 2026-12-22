@@ -43,9 +43,36 @@ try {
     await p.selectOption('#site-style', 'glass');           // applies to the next one; set before drawing it
     await count(1);
     assert.equal((await features())[0].type, 'fence');
-    await p.check('#site-gate');
+    await p.click('#site-gate');
     await tap(px(0.3), py(0.15));
     await p.waitForFunction(() => (window as any).studio.ed.raw.site.features[0].gates?.length === 1);
+
+    // #193: style, width and gate are chips (the native select stays in step)
+    await p.click('#tools [data-tool=fences]');
+    assert.deepEqual(await p.locator('#site-styles button').allTextContents(), ['Picket', 'Board', 'Panel', 'Mesh', 'Glass']);
+    await p.click('#site-styles [data-value=mesh]');
+    assert.equal(await p.inputValue('#site-style'), 'mesh');
+    await p.click('#site-styles [data-value=glass]');
+    assert.equal(await p.getAttribute('#site-styles [data-value=glass]', 'aria-pressed'), 'true');
+    assert.deepEqual(await p.locator('#site-gate-mode button').allTextContents(), ['Draw', 'Add gate']);
+    await p.click('#site-gate');
+    assert.equal(await p.getAttribute('#site-gate', 'aria-pressed'), 'true');
+    await p.click('#site-draw');
+    assert.equal(await p.getAttribute('#site-draw', 'aria-pressed'), 'true');
+    await p.click('#tools [data-tool=paths]');
+    assert.deepEqual(await p.locator('#site-width-path button').allTextContents(), ['0.8 m', '1.2 m', '1.5 m']);
+    await p.click('#site-width-path [data-value="1.2"]');
+    assert.equal(await p.inputValue('#site-width'), '1.2');
+    await p.fill('#site-width', '0.8');
+    assert.equal(await p.getAttribute('#site-width-path [data-value="0.8"]', 'aria-pressed'), 'true');
+    await p.selectOption('#site-type', 'driveway');
+    assert.deepEqual(await p.locator('#site-width-driveway button').allTextContents(), ['3 m']);
+    assert.equal(await p.getAttribute('#site-width-driveway [data-value="3"]', 'aria-pressed'), 'true');
+    await p.selectOption('#site-type', 'road');
+    await p.click('#site-width-road [data-value="5"]');
+    assert.equal(await p.inputValue('#site-width'), '5');
+    await p.selectOption('#site-type', 'path');
+    await p.click('#tools [data-tool=fences]');
 
     // a glass fence drawn with the style chosen first
     await p.selectOption('#site-style', 'glass');

@@ -26,7 +26,8 @@ try {
       if (name === 'openings') return;
       assert(await guide.evaluate(el => {
         const r = el.getBoundingClientRect();
-        return r.top >= document.querySelector('#viewport')!.getBoundingClientRect().bottom - 1 &&
+        // the guide lives in the floating tool bar (#142), inside the viewer, never past its edges
+        return el.closest('#context-bar') !== null && r.bottom <= document.querySelector('#viewport')!.getBoundingClientRect().bottom + 1 &&
           r.left >= 0 && r.right <= innerWidth && el.scrollWidth <= el.clientWidth;
       }));
       assert(await finish.isDisabled());
@@ -56,7 +57,7 @@ try {
     assert(!await edited());
     await choose('rooms');
     if (width === 375) await page.selectOption('#room-mode', 'outline');
-    else await page.click('button[value=outline]');
+    else await page.click('#room-modes button[data-value=outline]');
     await click(1, 1);
     await click(5, 1);
     assert(await finish.isDisabled());
@@ -71,11 +72,11 @@ try {
     assert.equal(await page.evaluate(() => (window as any).studio.ed.raw.floors[0].rooms.length), 2);
     await undo();
     await choose('walls');
-    await click(1, 1);
+    await click(1, 3.5);     // clear of the Walls option bar, which covers more of the plan at 375 px (#198)
     await cancel.click();
     assert(!await edited());
-    await click(1, 1);
-    await click(5, 1);
+    await click(1, 3.5);
+    await click(5, 3.5);
     await ready();
     if (width === 375) await finish.click();
     else await page.keyboard.press('Enter');
