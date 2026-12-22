@@ -1,7 +1,7 @@
 // The editor's development server: `bun --hot src/app/server.ts [house folder ...]`. Serves the app
 // (Bun bundles index.html and its TypeScript), the build worker (build-worker.ts, bundled on request:
 // Bun's HTML bundler doesn't bundle workers) and, in development, houses to open read-only: the
-// example houses from ha-house3d and any other house folders named on the command line or in
+// bundled examples, examples from ha-house3d, and any other house folders named on the command line or in
 // HOME_STUDIO_HOUSES (folders with a house.yaml, separated by the path delimiter, ":" on macOS).
 // GET /api/examples lists them; /examples/<name>/<file> serves a house file and its models;
 // /library/<file> the model library ("library:" paths). The app itself needs no server once bundled.
@@ -17,6 +17,7 @@ import haHarness from './ha-harness.html';
 
 const LIBRARY = resolve(import.meta.dir, '../../library');
 const EXAMPLES = resolve(process.env.HOME_STUDIO_EXAMPLES ?? join(homedir(), 'Projects', 'ha-house3d', 'examples'));
+const BUNDLED_EXAMPLES = resolve(import.meta.dir, '../../examples');
 const PORT = Number(process.env.PORT ?? 5173);
 
 const hasHouse = (dir: string): boolean => {
@@ -126,7 +127,8 @@ export function serveEditor(houses: () => Map<string, string>, port = 0, dev = f
 
 if (import.meta.main) {
   const extra = [...(process.env.HOME_STUDIO_HOUSES ?? '').split(delimiter), ...process.argv.slice(2)].filter(Boolean);
-  const houses = () => houseFolders(EXAMPLES, extra);
+  const bundled = listExamples(BUNDLED_EXAMPLES).map(name => join(BUNDLED_EXAMPLES, name));
+  const houses = () => houseFolders(EXAMPLES, [...bundled, ...extra]);
   for (const e of extra) if (!hasHouse(resolve(e))) console.warn(`no house.yaml in ${e}: left out`);
   const dev = process.env.NODE_ENV !== 'production';
   const hmr = process.env.HOME_STUDIO_HMR !== '0';
