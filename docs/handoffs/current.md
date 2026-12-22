@@ -26,3 +26,5 @@
 - Verified 70 unique roadmap codes, links, IDs, titles and open status against disk and task CLI. Planning-only batch. Use git log for checkpoint status. Next dispatch from docs/product-roadmap.md.
 - Codex K1–K12 planning. Own docs/plan.md, docs/product-roadmap.md and new HA tasks. Verify graph and standalone priority through a dedicated dispatch label because task next is oldest-first.
 - Verified #278–289 links, open status and acceptance. First dispatch K1 and K2 via bun run task next --by <name> --label ha-first. See docs/product-roadmap.md for promotion order.
+- Dashboard design only. Own docs/dashboard-plan.md and roadmap link. Verify against sibling card features, existing E/K tasks and priority. Claude staging unrelated edits.
+- Verified L1–L14 and roadmap link. Dashboard ideas await review. K1/K2 first. Next prototype L1/L3/L9 after approval.
