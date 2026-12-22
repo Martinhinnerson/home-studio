@@ -1,8 +1,9 @@
 import { LIB } from '../geom/furniture.ts';
 import { uids } from '../core/normalize.ts';
 import type { P2, P3 } from '../core/spec.ts';
-import type { Doc } from './edits.ts';
+import type { HouseDocument } from '../core/index.ts';
 import { r3 } from './snap.ts';
+import { applyCommands, type EditCommand } from './commands.ts';
 
 // Nominal placement envelopes for built-ins without a fixed kit size.
 const builtIn: Record<string, P3> = {
@@ -39,7 +40,9 @@ export function footprint(at: P2, [w,d]: P3, rot: number): P2[] {
     [at[0] + (x*c-y*s)/2, at[1] + (x*s+y*c)/2]);
 }
 
-export function insertFurniture(doc: Doc, fi: number, type: string, at: P2, rot: number, z: number, extra?: Record<string, unknown>) {
+/** Place furniture from the Furniture tab: one `item.add` through the command layer (so one undo step). The
+ *  id and name are numbered here (sofa-1, "Sofa 1"); `extra` is a library or house model (`model`, `size`). */
+export function insertFurniture(doc: HouseDocument, fi: number, type: string, at: P2, rot: number, z: number, extra?: Record<string, unknown>) {
   const raw = doc.raw(), floor = raw.floors[fi];
   const entry = CATALOGUE.find(item => item.type === type);
   if (!entry || !floor || ![...at,rot,z].every(Number.isFinite)) throw new Error('Invalid furniture placement');
@@ -48,9 +51,8 @@ export function insertFurniture(doc: Doc, fi: number, type: string, at: P2, rot:
   let n = 1;
   while (existing.has(type + '-' + n) || names.has(entry.name + ' ' + n)) n++;
   const id = type + '-' + n;
-  doc.insert(['floors', fi, 'furniture'], floor.furniture?.length ?? 0,
-    { type, id, name: entry.name + ' ' + n, at: at.map(r3), rot, z: r3(z), ...extra });
-  return id;
+  const added = applyCommands(doc, [{ op: 'item.add', floor: String(floor.id), type, id, name: entry.name + ' ' + n, at: at.map(r3) as [number, number], rot, z: r3(z), ...extra } as EditCommand]);
+  return String(added[0].id);
 }
 
 // The open model library (library/models/index.json): measured models placed as {type: box, model: lib:<id>, size}.

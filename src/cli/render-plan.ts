@@ -48,7 +48,7 @@ export function itemRect(it: Item): Rect | undefined {
   return [x - dx, y - dy, x + dx, y + dy];
 }
 
-/** The box a focus names on this floor: an item (id or uid), a room (key) or a wall (src). */
+/** The box a focus names on this floor: an item (id or uid), a room (key), a stair or a wall (src). */
 export function focusRect(f: Floor, focus: string): Rect | undefined {
   const it = things(f).find(i => i.uid === focus || i.id === focus || i.src === focus);
   if (it) return itemRect(it);
@@ -57,6 +57,8 @@ export function focusRect(f: Floor, focus: string): Rect | undefined {
   if (symbol) return union(symbol.points.map(([x, y]) => [x, y, x, y]));
   const room = f.rooms.find(r => r.key === focus);
   if (room) return union(room.rects);
+  const stair = f.stairs.find(st => st.src === focus);
+  if (stair) return stair.rect;
   return f.walls.find(w => w.src === focus)?.rect;
 }
 export function floorHasFocus(f: Floor, focus: string) { return focusRect(f, focus) !== undefined; }

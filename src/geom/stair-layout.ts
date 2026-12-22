@@ -1,0 +1,129 @@
+// A stair's layout (#120): its flights and landings in the order walked, each with its treads (plan
+// rect and top height). One function for the builder (geom/floor.ts), the plan, the Stair tool and
+// the stair commands' checks, so what they show and check is what gets built.
+import type { Side, Stair } from '../core/spec.ts';
+
+export type V2 = [number, number];
+export type Rect4 = [number, number, number, number];
+export interface StairTread { rect: Rect4; z: number }
+/** A flight (walked in `dir`) or a landing (one tread). `going` is a flight's tread depth. */
+export interface StairPart { flight: boolean; dir: V2 | null; treads: StairTread[]; going?: number }
+export interface StairLayout {
+  base: number;      // where it starts, above the floor
+  rise: number;      // how high it climbs
+  steps: number;     // treads, a landing as one
+  riser: number;     // rise / steps
+  parts: StairPart[];
+}
+
+/** Python's round (half to even), as the builder's defaults use it. */
+export function pyRound(x: number): number {
+  const r = Math.round(x);
+  return Math.abs(x % 1) === 0.5 && r % 2 !== 0 ? r - 1 : r;
+}
+
+/** The format's defaults: rise the floor's height + 0.2 less z, one step per 18 cm (at least 3). */
+export function stairRise(st: Pick<Stair, 'rise' | 'z'>, floorHeight: number): number {
+  return Number(st.rise ?? floorHeight + 0.2 - Number(st.z ?? 0));
+}
+export function stairSteps(st: Pick<Stair, 'steps'>, rise: number): number {
+  return Math.trunc(st.steps ?? Math.max(3, pyRound(rise / 0.18)));
+}
+
+/** The flights and landings: a straight stair (with a landing halfway), an L turning on a corner
+ *  landing, a U turning back on a landing across its end. Flights share the treads by their length;
+ *  a landing is one tread. A flight left with no tread gets none (stairChecks reports it). */
+export function stairLayout(st: Pick<Stair, 'rect' | 'up' | 'rise' | 'steps' | 'z' | 'shape' | 'turn' | 'width' | 'landing'>, floorHeight: number): StairLayout {
+  const [x0, y0, x1, y1] = st.rect.map(Number);
+  const up: Side = st.up ?? 'n';
+  const base = Number(st.z ?? 0);
+  const rise = stairRise(st, floorHeight);
+  const n = stairSteps(st, rise);
+  // local frame: s along `up` from its foot, t across towards the turn (or east/north)
+  const U = ({ n: [0, 1], s: [0, -1], e: [1, 0], w: [-1, 0] } as Record<Side, V2>)[up];
+  const right: V2 = [U[1], -U[0]];
+  const V: V2 = st.turn === 'left' ? [-right[0], -right[1]] : right;
+  const ox = U[0] > 0 || V[0] > 0 ? x0 : x1, oy = U[1] > 0 || V[1] > 0 ? y0 : y1;
+  const Ls = Math.abs(U[0]) ? x1 - x0 : y1 - y0, Lt = Math.abs(U[0]) ? y1 - y0 : x1 - x0;
+  const rectOf = (s0: number, s1: number, t0: number, t1: number): Rect4 => {
+    const xs = [ox + U[0] * s0 + V[0] * t0, ox + U[0] * s1 + V[0] * t1], ys = [oy + U[1] * s0 + V[1] * t0, oy + U[1] * s1 + V[1] * t1];
+    return [Math.min(...xs), Math.min(...ys), Math.max(...xs), Math.max(...ys)];
+  };
+  const dirOf = (p: { ax?: 's' | 't'; dir?: 1 | -1 }): V2 => {
+    const a = p.ax === 't' ? V : U, d = p.dir ?? 1;
+    return [a[0] * d + 0, a[1] * d + 0];
+  };
+  type P = { flight: boolean; s: [number, number]; t: [number, number]; ax?: 's' | 't'; dir?: 1 | -1; len: number };
+  const parts: P[] = [];
+  const shape = st.shape ?? 'straight';
+  if (shape === 'straight') {
+    const L = st.landing ?? 0, f = (Ls - L) / 2;
+    parts.push({ flight: true, s: [0, f], t: [0, Lt], ax: 's', dir: 1, len: f });
+    if (L > 0) parts.push({ flight: false, s: [f, f + L], t: [0, Lt], len: 0 }, { flight: true, s: [f + L, Ls], t: [0, Lt], ax: 's', dir: 1, len: f });
+    else parts[0] = { flight: true, s: [0, Ls], t: [0, Lt], ax: 's', dir: 1, len: Ls };
+  } else if (shape === 'l') {
+    const w = st.width ?? Math.min(Ls, Lt) / 2;
+    parts.push({ flight: true, s: [0, Ls - w], t: [0, w], ax: 's', dir: 1, len: Ls - w },
+               { flight: false, s: [Ls - w, Ls], t: [0, w], len: 0 },
+               { flight: true, s: [Ls - w, Ls], t: [w, Lt], ax: 't', dir: 1, len: Lt - w });
+  } else {
+    const w = st.width ?? Lt / 2, L = st.landing ?? w;
+    parts.push({ flight: true, s: [0, Ls - L], t: [0, w], ax: 's', dir: 1, len: Ls - L },
+               { flight: false, s: [Ls - L, Ls], t: [0, Lt], len: 0 },
+               { flight: true, s: [0, Ls - L], t: [Lt - w, Lt], ax: 's', dir: -1, len: Ls - L });
+  }
+  const flights = parts.filter((p) => p.flight);
+  const treads = n - (parts.length - flights.length);
+  const total = flights.reduce((a, p) => a + p.len, 0);
+  let left = treads;
+  const counts = flights.map((p, i) => {
+    const c = i === flights.length - 1 ? left : Math.max(1, Math.round((treads * p.len) / total));
+    left -= c;
+    return c;
+  });
+  let k = 0, fi = 0;
+  const zAt = (j: number) => base + (rise * (j + 1)) / n;
+  const out: StairPart[] = [];
+  for (const p of parts) {
+    if (!p.flight) {
+      out.push({ flight: false, dir: null, treads: [{ rect: rectOf(p.s[0], p.s[1], p.t[0], p.t[1]), z: zAt(k++) }] });
+      continue;
+    }
+    const c = Math.max(0, counts[fi++]);
+    const part: StairPart = { flight: true, dir: dirOf(p), treads: [], going: c ? p.len / c : 0 };
+    for (let j = 0; j < c; j++) {
+      const z = zAt(k++);
+      const [a0, a1] = p.ax === 's' ? p.s : p.t;
+      let q0 = a0 + ((a1 - a0) * j) / c, q1 = a0 + ((a1 - a0) * (j + 1)) / c;
+      if (p.dir === -1) [q0, q1] = [a1 - (q1 - a0), a1 - (q0 - a0)];
+      part.treads.push({ rect: p.ax === 's' ? rectOf(q0, q1, p.t[0], p.t[1]) : rectOf(p.s[0], p.s[1], q0, q1), z });
+    }
+    out.push(part);
+  }
+  return { base, rise, steps: n, riser: rise / n, parts: out };
+}
+
+/** Warnings about a stair as walked: steep or shallow risers, short treads, flights with uneven
+ *  treads, and (given the height of the floor above, over this floor) where its top lands. */
+export function stairChecks(st: Parameters<typeof stairLayout>[0], floorHeight: number, above?: { id: string; gap: number }): string[] {
+  const L = stairLayout(st, floorHeight);
+  const w: string[] = [];
+  const cm = (v: number) => `${Math.round(v * 1000) / 10} cm`;
+  if (L.riser > 0.2) w.push(`steep: each step rises ${cm(L.riser)} (over 20 cm); give it more steps`);
+  else if (L.riser < 0.12) w.push(`shallow: each step rises only ${cm(L.riser)}; give it fewer steps`);
+  const flights = L.parts.filter((p) => p.flight);
+  flights.forEach((p, i) => {
+    const name = flights.length > 1 ? `flight ${i + 1}` : 'the flight';
+    if (!p.treads.length) { w.push(`${name} gets no tread: give it more steps or a longer rect`); return; }
+    if (p.going! < 0.22) w.push(`steep: ${name}'s treads are ${cm(p.going!)} deep (under 22 cm)`);
+    const blondel = 2 * L.riser + p.going!;
+    if (p.going! >= 0.22 && L.riser <= 0.2 && (blondel < 0.57 || blondel > 0.68)) w.push(`awkward: ${name}: two risers and a tread make ${cm(blondel)} (comfortable is 57 to 68 cm)`);
+  });
+  const goings = flights.filter((p) => p.treads.length).map((p) => p.going!);
+  if (goings.length > 1 && Math.max(...goings) - Math.min(...goings) > 0.02) w.push(`uneven: the flights' treads are ${goings.map(cm).join(', ')} deep`);
+  if (above) {
+    const top = L.base + L.rise, d = top - above.gap;
+    if (Math.abs(d) > 0.02) w.push(`its top is ${cm(Math.abs(d))} ${d < 0 ? 'below' : 'above'} floor ${above.id} (it climbs to ${Math.round(top * 1000) / 1000} m, the floor is ${Math.round(above.gap * 1000) / 1000} m up)`);
+  }
+  return w;
+}

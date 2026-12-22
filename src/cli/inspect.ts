@@ -6,7 +6,7 @@ import { editorTargets } from '../core/references.ts';
 import type { Rect } from '../core/spec.ts';
 
 const fields = ['id','kind','floor','type','name','at','size','z','rot','bounds','approx','ref','material','offset','width'];
-const kinds = ['furniture','devices','lamps','outdoor','room','wall','opening'];
+const kinds = ['furniture','devices','lamps','outdoor','room','wall','opening','stair'];
 const flags = ['floor','kind','id','fields','bounds','limit','cursor'];
 export const inspectHelp = `home-studio inspect <house.yaml> [--floor ID] [--kind KIND] [--id ID]
   [--fields LIST] [--bounds xmin,ymin,xmax,ymax] [--limit 1..100] [--cursor TOKEN]
@@ -92,6 +92,10 @@ function* rows({ house, document }: Loaded, revision: string) {
       yield { ref, floor, kind: ref.kind, id: wall.src + '.openings[' + ref.index + ']', type: value.type,
         offset: value.offset, width: value.width, bounds: wall.rect, approx: true };
     }
+  }
+  // stairs (#120): "<floor>.stairs[k]", for stair.set and stair.delete
+  for (const f of house.floors) for (const st of f.stairs) {
+    yield { ref: { kind: 'stair' as const, src: st.src }, floor: f.id, kind: 'stair', id: st.src, type: st.shape ?? 'straight', z: st.z, bounds: st.rect, material: st.material };
   }
 }
 

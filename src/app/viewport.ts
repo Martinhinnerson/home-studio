@@ -1,3 +1,4 @@
+import { createAO } from '../viewer/ao.ts';
 // The editor's viewport: a three.js renderer with an orbit camera (the floor view and the outside
 // view) and an orthographic camera from above (the plan, with a metre grid). The model sits under
 // a root turned -90° about x, so everything under it is in house coordinates (z up). The builder
@@ -129,11 +130,90 @@ export class Viewport {
         this.scene.background = null;
         this.model.visible = false;
       }
-      try { this.renderer.render(this.scene, moving ?? this.camera); }
+      try { this.draw(moving ?? this.camera); }
       finally { this.model.visible = true; this.scene.background = background; }
       this.onRender?.();
     };
     loop();
+  }
+
+  private readonly sky = new THREE.Scene();
+  private ao?: Awaited<ReturnType<typeof createAO>>;
+  private aoVersion = 0;
+  private aoUnavailable?: () => void;
+
+  async setAO(enabled: boolean, unavailable?: () => void): Promise<void> {
+    const version = ++this.aoVersion;
+    this.aoUnavailable = unavailable;
+    if (this.ao) {
+      this.disposeAO(this.ao);
+      this.ao = undefined;
+    }
+    this.requestRender();
+    if (!enabled) return;
+    try {
+      if (!this.renderer.extensions.has('EXT_color_buffer_float')) throw new Error('Floating point targets unavailable');
+      const pass = await createAO(this.scene, this.persp);
+      if (version !== this.aoVersion) return this.disposeAO(pass);
+      // The sky is drawn first, straight to the screen, as without AO (a background is not tone mapped
+      // there; the output pass would tone map it). The scene then goes over it, premultiplied.
+      pass.out.material.transparent = true;
+      pass.out.material.blending = THREE.CustomBlending;
+      pass.out.material.blendSrc = THREE.OneFactor;
+      pass.out.material.blendDst = THREE.OneMinusSrcAlphaFactor;
+      pass.out.material.blendSrcAlpha = THREE.OneFactor;
+      pass.out.material.blendDstAlpha = THREE.OneMinusSrcAlphaFactor;
+      this.ao = pass;
+      this.requestRender();
+    } catch (error) {
+      console.warn('Ambient occlusion unavailable', error);
+      if (version === this.aoVersion) unavailable?.();
+    }
+  }
+
+  private disposeAO(a: Awaited<ReturnType<typeof createAO>>): void {
+    a.rt.dispose();
+    a.rt2.dispose();
+    // Three r170 omits these two materials from GTAOPass.dispose().
+    a.gtao.gtaoMaterial.dispose();
+    a.gtao.blendMaterial.dispose();
+    a.gtao.dispose();
+    a.out.dispose();
+  }
+
+  private draw(camera: THREE.Camera): void {
+    const r = this.renderer, a = this.ao;
+    if (a && camera === this.persp && this.mode !== 'plan') {
+      try {
+        const { x, y } = r.getDrawingBufferSize(new THREE.Vector2());
+        if (x !== a.rt.width || y !== a.rt.height) {
+          a.rt.setSize(x, y);
+          a.rt2.setSize(x, y);
+          a.gtao.setSize(Math.ceil(x / 2), Math.ceil(y / 2));
+        }
+        const sky = this.scene.background;
+        this.sky.background = sky;
+        r.setRenderTarget(null);
+        r.render(this.sky, camera);
+        this.scene.background = null;
+        const autoClear = r.autoClear;
+        try {
+          r.setRenderTarget(a.rt);
+          r.setClearAlpha(0);
+          r.render(this.scene, camera);
+          r.autoClear = false;
+          a.gtao.render(r, a.rt2, a.rt, 0, false);
+          a.out.render(r, a.rt, a.rt2, 0, false);
+        } finally { this.scene.background = sky; r.autoClear = autoClear; }
+        return;
+      } catch (error) {
+        console.warn('Ambient occlusion unavailable', error);
+        r.setRenderTarget(null);
+        this.aoUnavailable?.();
+        void this.setAO(false);
+      }
+    }
+    r.render(this.scene, camera);
   }
 
   private runCutaway(): boolean {

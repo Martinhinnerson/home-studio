@@ -13,6 +13,10 @@ export const SUITES: Suite[] = [
   { name: 'static', script: 'static', secs: 2, smoke: true, paths: ['src/app/build-worker.ts', 'src/app/index.html', 'src/app/main.ts'] },
   // the rest, by what they cover
   { name: 'editor', script: 'editor', secs: 18, paths: [APP, 'src/core/**', 'src/geom/**', 'test/fixtures/editor/**', 'test/browser/devices.ts', 'test/browser/editor.ts'] },
+  { name: 'settings', script: 'settings', secs: 6, paths: ['src/app/panel.ts', 'src/core/ops/settings.ts', 'src/app/commands.ts', 'test/browser/settings.ts'] },
+  { name: 'items', script: 'items', secs: 12, paths: ['src/core/ops/item.ts', 'src/app/{catalogue,library,place,commands}.ts', 'src/app/panel*.ts', 'test/browser/items.ts', 'library/models/**'] },
+  { name: 'stairs', script: 'stairs', secs: 10, paths: ['src/app/tool-stair.ts', 'src/core/ops/stair.ts', 'src/geom/stair-layout.ts', 'test/browser/stairs.ts'] },
+  { name: 'roofs', script: 'roofs', secs: 4, paths: ['src/app/tool-roof.ts', 'src/core/ops/roof.ts', 'src/geom/{roof,roof-faces,dormer}.ts', 'src/app/commands.ts', 'test/browser/roofs.ts'] },
   { name: 'dimension', script: 'dimension', secs: 3, paths: ['src/app/tool-dimension.ts', 'src/app/plan-dims.ts'] },
   { name: 'bugs', script: 'bugs', secs: 10, paths: [APP, 'src/tasks/**'] },
   { name: 'tools', script: 'tools', secs: 20, paths: ['src/app/tool-*.ts', 'src/app/tools.ts', 'src/app/{snap,gesture,commands,edits,place,viewport,plan*,overlay,cutaway,wire}.ts', 'src/geom/**', 'src/core/**', 'test/browser/tools*.ts'] },
@@ -24,6 +28,8 @@ export const SUITES: Suite[] = [
   { name: 'live', script: 'live', secs: 20, paths: ['src/ha/**', 'src/app/ha-*.ts', 'src/app/render-live.ts', 'src/viewer/**', 'test/ha-fake.ts', 'test/fixtures/live/**'] },
   { name: 'ha', script: 'ha', secs: 2, paths: ['src/ha/**', 'src/app/ha-*.ts', 'test/ha-fake.ts', 'test/fixtures/ha/**'] },
   { name: 'tasks', script: 'tasks', secs: 4, paths: ['src/tasks/**', 'src/app/tasks-*.ts', 'src/app/task-marks.ts', 'src/cli/task.ts'] },
+  { name: 'ao', script: 'ao', secs: 4, paths: ['src/viewer/ao.ts', 'src/app/viewport.ts', 'test/browser/ao.ts'] },
+  { name: 'parity', script: 'parity', secs: 60, limit: 240, paths: ['src/viewer/**', 'src/app/render-*.ts', 'src/ha/**', 'test/browser/parity.ts', 'test/ha-fake.ts', 'test/fixtures/viewer/**'] },
   // the slow one (software-rendered WebGL, ~100 s): runs when the viewer itself changes, or with --browser=all
   { name: 'viewer', script: 'viewer', secs: 105, limit: 300, paths: ['src/viewer/**', 'test/fixtures/viewer/**', 'test/browser/viewer.ts'] },
 ];

@@ -2,6 +2,7 @@
 // Each glyph uses local coordinates from (0,0) at its back left to (w,d).
 import type { Floor, Item, Stair } from '../core/spec.ts';
 import { pyRound } from '../geom/floor.ts';
+import { stairLayout } from '../geom/stair-layout.ts';
 import { CATALOGUE } from './catalogue.ts';
 import { INK, WEIGHT } from './plan-style.ts';
 
@@ -69,7 +70,27 @@ function furniture(it: Item) {
     `<g transform="translate(${-w/2} ${-d/2})">${planItemSymbol(it.type,w,d) ?? `<rect x="0" y="0" width="${n(w)}" height="${n(d)}" rx=".025" fill="#faf9f5"/>`}</g></g>`;
 }
 
+/** A stair that turns or has a landing (#120): each tread and landing outlined, and a walking line
+ *  through the flights' middles with an arrow at the top. */
+export function stairTreadsSvg(s: Stair, height: number, src = s.src) {
+  const L = stairLayout(s, height);
+  let cells = '', walk: [number, number][] = [];
+  for (const p of L.parts) for (const t of p.treads) {
+    const [x0,y0,x1,y1] = t.rect;
+    cells += `<rect x="${n(x0)}" y="${n(y0)}" width="${n(x1-x0)}" height="${n(y1-y0)}" fill="${p.flight ? '#f3ede3' : '#ece4d6'}"/>`;
+    walk.push([(x0+x1)/2, (y0+y1)/2]);
+  }
+  if (walk.length < 2) return '';
+  const [px,py] = walk.at(-2)!, [qx,qy] = walk.at(-1)!, len = Math.hypot(qx-px,qy-py) || 1;
+  const ux = (qx-px)/len, uy = (qy-py)/len, wing = .09;
+  const head = `M${n(qx-ux*wing-uy*wing)} ${n(qy-uy*wing+ux*wing)}L${n(qx)} ${n(qy)}L${n(qx-ux*wing+uy*wing)} ${n(qy-uy*wing-ux*wing)}`;
+  return `<g data-src="${attr(src)}" stroke-opacity=".55">${cells}
+    <path d="M${walk.map(([x,y]) => `${n(x)} ${n(y)}`).join('L')}${head}" fill="none" stroke="${INK}" stroke-opacity="1" stroke-width=".03"/>
+  </g>`;
+}
+
 function stair(s: Stair, height: number) {
+  if ((s.shape && s.shape !== 'straight') || s.landing !== undefined) return stairTreadsSvg(s, height);
   const [a,b,c,d] = s.rect;
   const rot = { n:0, e:-90, s:180, w:90 }[s.up] ?? 0;
   const [width,run] = Math.abs(rot) === 90 ? [d-b,c-a] : [c-a,d-b];

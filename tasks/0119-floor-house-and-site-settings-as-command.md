@@ -1,7 +1,7 @@
 ---
 id: 119
 title: Floor, house and site settings as commands, and the House panel can add missing keys
-status: taken
+status: done
 labels:
   - agent-ready
   - format
@@ -17,3 +17,5 @@ From the house rebuild (G03). No command sets a floor's facade, plinth start (fa
 ## Log
 
 - 2026-12-22T07:08:45.875Z claude-settings: taken
+- 2026-12-22T07:15:36.219Z claude-settings: status: done
+- 2026-12-22T07:15:36.219Z claude-settings: floor.set/house.set/site.set + house.init seed in src/core/ops/settings.ts, commands.ts; House panel routes floor keys via floor.set and has an Add setting menu; tests test/core-settings.test.ts, test/browser/settings.ts. Checkpoint not run clean: shared tree has other workers' uncommitted files.

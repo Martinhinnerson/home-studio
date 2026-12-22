@@ -1,0 +1,142 @@
+// #120: the Stair tool. On small-villa's ground floor: a U stair placed with two clicks climbs to the
+// upper floor (one undo step), its run and turn handles change it through stair.set, the 3D view draws
+// it, and the inspector's selection follows. Then `edit` with stair.add rebuilds the owner's split-level
+// stair hall on a scratch copy of the rebuilt house, when that file is there (STAIRS_HOUSE).
+// Run with bun test/browser/stairs.ts (installed Chrome or CHROME_PATH). Screenshots: STAIRS_SHOTS
+// (default a temporary folder).
+import { strict as assert } from 'node:assert';
+import { cp, mkdir, mkdtemp, rm } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { chromium, serveEditor } from './guard.ts';
+
+const shots = process.env.STAIRS_SHOTS ?? await mkdtemp(join(tmpdir(), 'stairs-shots-'));
+await mkdir(shots, { recursive: true });
+const houses = await mkdtemp(join(tmpdir(), 'stairs-houses-'));
+await cp(join(import.meta.dir, '../fixtures/viewer/small-villa'), join(houses, 'villa'), { recursive: true });
+const server = serveEditor(() => new Map([['villa', join(houses, 'villa')]]));
+const errors: string[] = [];
+const browser = await chromium.launch({
+  ...(process.env.CHROME_PATH ? { executablePath: process.env.CHROME_PATH } : { channel: 'chrome' }),
+  args: ['--enable-unsafe-swiftshader'],
+}).catch(e => { server.stop(true); throw e; });
+try {
+  const page = await (await browser.newContext({ viewport: { width: 1400, height: 900 } })).newPage();
+  page.on('pageerror', e => errors.push(e.message));
+  await page.goto(server.url + '?example=villa&view=plan&floor=ground');
+  const ready = () => page.waitForFunction(() => (window as any).studio?.ed.ready, null, { timeout: 60000 });
+  await ready();
+  const text = () => page.evaluate(() => (window as any).studio.ed.doc.toString() as string);
+  const stairs = () => page.evaluate(() => (window as any).studio.ed.raw.floors[0].stairs as any[]);
+  const point = (x: number, y: number) => page.evaluate(([x, y]) => {
+    const { vp } = (window as any).studio, r = vp.el.getBoundingClientRect(), [u, v] = vp.toScreen([x, y, vp.floorZ()]);
+    return { x: u + r.left, y: v + r.top };
+  }, [x, y]);
+  const click = async (x: number, y: number, shift = true) => {
+    const p = await point(x, y);
+    if (shift) await page.keyboard.down('Shift');        // no snapping: the exact points
+    await page.mouse.click(p.x, p.y);
+    if (shift) await page.keyboard.up('Shift');
+  };
+  const initial = await text();
+  assert.equal((await stairs()).length, 1, 'small-villa has its hall stair');
+
+  // The tool: U, turning left, 1 m flights, both rails; the foot in the living room, up west.
+  await page.keyboard.press('u');
+  assert.equal(await page.evaluate(() => (window as any).studio.tools.stairs && document.querySelector('#tools [data-tool=stairs]')!.classList.contains('on')), true, 'U picks the Stair tool');
+  await page.selectOption('[aria-label="Stair kind"]', 'u');
+  await page.selectOption('[aria-label="Stair turn"]', 'left');
+  await page.fill('[aria-label="Stair width"]', '1');
+  await page.locator('[aria-label="Stair width"]').press('Tab');
+  await page.selectOption('[aria-label="Stair railing"]', 'both');
+  await click(5.5, 4.0);
+  const end = await point(3.2, 4.0);
+  await page.keyboard.down('Shift');
+  await page.mouse.move(end.x, end.y, { steps: 4 });
+  await page.keyboard.up('Shift');
+  const tag = await page.evaluate(() => document.querySelector('.tool-labels')?.textContent ?? '');
+  assert.match(tag, /\d+ steps · [\d.]+ cm each · rise 2\.70 m → upper/, 'the preview shows the steps and the rise');
+  await page.screenshot({ path: join(shots, '1-preview.png') });
+  await click(3.2, 4.0);
+  await ready();
+  let list = await stairs();
+  assert.equal(list.length, 2);
+  assert.deepEqual(list[1], { rect: [3.2, 2.5, 5.5, 4.5], up: 'w', shape: 'u', turn: 'left', width: 1, landing: 1, rise: 2.7, railing: 'both' });
+  assert.equal(await page.evaluate(() => (window as any).studio.ed.selection?.src), 'ground.stairs[1]', 'the new stair is selected');
+  await page.screenshot({ path: join(shots, '2-placed-plan.png') });
+  await page.click('#undo');
+  await ready();
+  assert.equal(await text(), initial, 'one undo removes the stair');
+  await page.click('#redo');
+  await ready();
+  assert.equal((await stairs()).length, 2);
+
+  // Handles: drag the run handle (the top of the first flight) 0.3 m further west.
+  await page.evaluate(() => { const { ed } = (window as any).studio; ed.select(ed.selectionFrom({ src: 'ground.stairs[1]' })); });
+  await page.keyboard.press('v');
+  await page.keyboard.press('u');
+  const drag = async (from: [number, number], to: [number, number]) => {
+    const a = await point(...from), b = await point(...to);
+    await page.mouse.move(a.x, a.y);
+    await page.mouse.down();
+    await page.mouse.move((a.x + b.x) / 2, (a.y + b.y) / 2, { steps: 3 });
+    await page.mouse.move(b.x, b.y, { steps: 3 });
+    await page.mouse.up();
+    await ready();
+  };
+  await drag([3.2, 4.0], [2.9, 4.0]);
+  list = await stairs();
+  assert.deepEqual(list[1].rect, [2.9, 2.5, 5.5, 4.5], 'the run handle lengthens it: ' + JSON.stringify(list[1]));
+  // the turn handle (the far side, now at y 2.5) dragged over the first flight: it turns right instead
+  await drag([4.2, 2.5], [4.2, 5.6]);
+  list = await stairs();
+  assert.equal(list[1].turn, 'right', 'the turn handle flips it: ' + JSON.stringify(list[1]));
+  assert.deepEqual(list[1].rect, [2.9, 3.5, 5.5, 5.6]);
+  await page.screenshot({ path: join(shots, '3-handles-plan.png') });
+
+  // 3D: the stair is built (treads and railings, role stairs).
+  await page.keyboard.press('3');
+  await ready();
+  await page.waitForFunction(() => {
+    const names: string[] = [];
+    (window as any).studio.vp.scene.traverse((o: any) => names.push(o.name));
+    return names.some((n) => /Stairs 2 railing/.test(n));
+  }, null, { timeout: 30000 }).catch(() => {});
+  const names = await page.evaluate(() => { const n: string[] = []; (window as any).studio.vp.scene.traverse((o: any) => n.push(o.name)); return n.filter((x) => /^Stairs/.test(x)); });
+  assert(names.some((n) => /Stairs 2\b/.test(n)), '3D has the stair: ' + names.join(', '));
+  await page.screenshot({ path: join(shots, '4-3d.png') });
+  assert.deepEqual(errors, []);
+  console.log('Stair tool: U stair placed to the floor above, undo, run and turn handles, 3D passed');
+} finally { await browser.close(); server.stop(true); await rm(houses, { recursive: true }); }
+
+// edit with stair.add on a scratch copy of the rebuilt house: the stair hall's two stacked U stairs.
+const source = process.env.STAIRS_HOUSE ?? join(process.env.HOME ?? '', 'Projects/home/tools/floorplan/studio/rebuild/house.yaml');
+if (await Bun.file(source).exists()) {
+  const dir = await mkdtemp(join(tmpdir(), 'stairs-house-'));
+  const copy = join(dir, 'house.yaml');
+  await Bun.write(copy, await Bun.file(source).text());
+  const run = async (args: string[], stdin?: string) => {
+    const p = Bun.spawn(['bun', join(import.meta.dir, '../../src/cli/main.ts'), ...args], { stdin: stdin ? new Blob([stdin]) : undefined, stdout: 'pipe', stderr: 'pipe' });
+    const [out, err] = await Promise.all([new Response(p.stdout).text(), new Response(p.stderr).text()]);
+    await p.exited;
+    return { out, err, code: p.exitCode };
+  };
+  try {
+    const rev = JSON.parse((await run(['inspect', copy])).out).revision as string;
+    // the stair hall: two stacked U stairs, up west on the north side, a landing at the west end, back east
+    const hall = { rect: [3.74, 6.52, 5.89, 8.65], up: 'w', shape: 'u', turn: 'left', width: 1.06, landing: 0.93, material: 'oak' };
+    const batch = JSON.stringify([
+      { op: 'stair.add', floor: 'basement', ...hall, steps: 15, under: 'solid' },
+      { op: 'stair.add', floor: 'ground', ...hall, steps: 16, under: 0.25, railing: 'left', railing_material: '#2b2f33' },
+    ]);
+    const r = await run(['edit', copy, '--write', '--expect', rev], batch);
+    assert.equal(r.code, 0, r.out + r.err);
+    const changes = JSON.parse(r.out).changes as any[];
+    assert.deepEqual(changes.map((c) => [c.id, c.rise, c.to]), [['basement.stairs[0]', 2.6, 'ground'], ['ground.stairs[0]', 2.7, 'upper']]);
+    for (const f of ['basement', 'ground']) {
+      const shot = await run(['preview', copy, '--fast', '--floor', f, '--focus', `${f}.stairs[0]`, '--out', join(shots, `5-rebuild-${f}.png`)]);
+      if (shot.code !== 0) await run(['preview', copy, '--fast', '--floor', f, '--out', join(shots, `5-rebuild-${f}.png`)]);
+    }
+    console.log('edit with stair.add rebuilt the stair hall on a scratch copy of the house');
+  } finally { await rm(dir, { recursive: true }); }
+}

@@ -76,6 +76,22 @@ function updateMaterialList(): void {
 let labelsOn = true, dimsOn = true;
 const labelToggle = $('#room-labels') as HTMLInputElement;
 const dimToggle = $('#dim-labels') as HTMLInputElement;
+const ao = document.querySelector<HTMLInputElement>('#ambient-occlusion')!;
+try { ao.checked = localStorage.getItem('home-studio:ao') === 'true'; } catch { /* storage unavailable */ }
+function applyAO() {
+  void vp.setAO(ao.checked && vp.mode !== 'plan', () => {
+    ao.checked = false;
+    ao.disabled = true;
+    ao.parentElement!.append(' (unavailable)');
+    try { localStorage.removeItem('home-studio:ao'); } catch { /* storage unavailable */ }
+  });
+}
+ao.onchange = () => {
+  try { localStorage.setItem('home-studio:ao', String(ao.checked)); } catch { /* storage unavailable */ }
+  applyAO();
+};
+if (ao.checked) applyAO();
+
 const gridToggles = () => document.querySelectorAll<HTMLInputElement>('.grid-toggle, #grid-visible');
 vp.onGrid = step => {
   for (const t of gridToggles()) t.checked = !!step;
@@ -134,6 +150,7 @@ function showRooms(): void {
   // Each view shows only its own toggles; the view switcher never changes.
   drawing.hidden = vp.mode !== 'plan';
   $('#show-layers').hidden = !vp.drafting || vp.site;
+  $('#show-ao').hidden = vp.mode === 'plan';
   $('#show-labels').hidden = vp.mode !== 'plan';
   $('#site').hidden = vp.mode !== 'floor' || vp.site;
   const floor = ed.house?.floors[vp.floor];
@@ -196,9 +213,10 @@ ed.on(what => { if (what === 'selection' || what === 'model') showDims(); });
 
 // --- tools ----------------------------------------------------------------------------------
 // --- the Site level: its own tools in the rail (tool-site.ts); the floor-building tools step aside -----
-const SITE_TOOLS = ['paths', 'fences', 'areas'], FLOOR_TOOLS = ['dimension', 'walls', 'openings', 'rooms', 'place', 'furniture', 'devices'];
+const SITE_TOOLS = ['paths', 'fences', 'areas'], FLOOR_TOOLS = ['dimension', 'walls', 'openings', 'rooms', 'place', 'furniture', 'devices', 'stairs'];
+FLOOR_TOOLS.push('roof');                       // the Roof tool (tool-roof.ts) puts roofs on a floor's walls
 const DRAWING_LAYERS: Partial<Record<string, PlanLayer>> = {
-  walls: 'walls', rooms: 'rooms', openings: 'openings', place: 'items', devices: 'devices',
+  walls: 'walls', rooms: 'rooms', openings: 'openings', place: 'items', devices: 'devices', stairs: 'stairs',
 };
 let revealedLayer = '';
 const toolAtLevel = (name: string) => !(vp.site ? FLOOR_TOOLS : SITE_TOOLS).includes(name);
@@ -269,7 +287,7 @@ function setTool(name: string): void {
   tool.options(name === 'paint' ? paint : opts);
   segmentOptions(opts);
   if (name === 'paint') panel.setTab('properties');
-  vp.showGrid = ['walls', 'rooms', 'measure', 'dimension', 'openings', 'paths', 'fences', 'areas', 'devices'].includes(name);
+  vp.showGrid = ['walls', 'rooms', 'measure', 'dimension', 'openings', 'paths', 'fences', 'areas', 'devices', 'stairs'].includes(name);
   vp.autoLayer = ({ walls: 'walls', openings: 'openings', rooms: 'rooms', move: 'items', devices: 'devices' } as Record<string, PlanLayer>)[name] ?? null;
   vp.updateVisibility();
   status();
@@ -324,7 +342,9 @@ function setView(mode: ViewMode): void {
   if (vp.mode !== mode) {
     tool.deactivate();
     if (mode === 'outside' || vp.mode === 'outside') ed.select(null);
+    const wasPlan = vp.mode === 'plan';
     vp.setMode(mode);
+    if (ao.checked && wasPlan !== (mode === 'plan')) applyAO();
     tool.activate();
   }
   status();

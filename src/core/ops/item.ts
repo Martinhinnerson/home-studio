@@ -1,0 +1,121 @@
+// item.add and item.set (#118): furniture and garden things on a floor (`furniture`) or on the site
+// (`site.outdoor`) through the document, so the editor's Furniture tab and `home-studio edit` share them.
+// Lamps, devices and site features have their own commands. Same rules as edit-ops.ts: validate, change
+// the file through the document (comments and order stay), throw OpError and leave the caller to drop
+// the staged text.
+import type { HouseDocument, Path } from '../document.ts';
+import { uidKey, uids } from '../normalize.ts';
+import type { P2 } from '../spec.ts';
+import { HOUSE_SCHEMA } from '../validate.ts';
+import { OpError } from '../edit-ops.ts';
+import { referenceImpact } from '../references.ts';
+import modelIndex from '../../../library/models/index.json';
+
+const r3 = (v: number) => Math.round(v * 1000) / 1000 + 0;
+const ENTITY = /^[a-z_]+\.[a-z0-9_]+$/;
+const MATERIAL = /^(#[0-9a-fA-F]{6}|[A-Za-z][\w-]*)$/;
+
+/** Keys beyond the common ones that an item may carry, passed through as they are (see docs/format.md, Furniture). */
+export const ITEM_EXTRA_KEYS = ['facing', 'style', 'frame', 'fabric', 'soft', 'metal', 'legs', 'bedding', 'r', 'h', 'trunk', 'shape', 'alt', 'greens',
+  'leafy', 'roof', 'rim', 'colors', 'density', 'door', 'open', 'sink', 'hob', 'upper', 'exterior', 'points', 'lamp', 'role'] as const;
+/** Every field item.add takes besides the target (`floor` or `site`). */
+export const ITEM_ADD_FIELDS = ['type', 'model', 'at', 'rect', 'rot', 'z', 'size', 'material', 'name', 'id', 'entity', ...ITEM_EXTRA_KEYS] as const;
+export const ITEM_SET_FIELDS = ['at', 'rot', 'z', 'size', 'material', 'name', 'entity', ...ITEM_EXTRA_KEYS] as const;
+
+/** The furniture and garden types the schema lists. */
+export const ITEM_TYPES: string[] = (HOUSE_SCHEMA.properties?.floors?.items?.properties?.furniture?.items?.properties?.type?.examples ?? []) as string[];
+
+interface LibModel { id: string; size: number[]; model: string }
+const libraryModel = (id: string): LibModel | undefined => (modelIndex.models as LibModel[]).find((m) => m.model === id);
+
+export interface ItemFields {
+  type?: string; model?: string; at?: P2; rect?: number[]; rot?: number | null; z?: number | null; size?: number[] | null;
+  material?: string | null; name?: string | null; id?: string; entity?: string | null; extra?: Record<string, unknown>;
+}
+
+function checkCommon(f: ItemFields) {
+  if (f.rot !== undefined && f.rot !== null && !Number.isFinite(f.rot)) throw new OpError('rot is degrees', 'rot');
+  if (f.z !== undefined && f.z !== null && !Number.isFinite(f.z)) throw new OpError('z is a height in metres', 'z');
+  if (f.size !== undefined && f.size !== null && (!Array.isArray(f.size) || (f.size.length !== 3 && f.size.length !== 2) || !f.size.every((v) => Number.isFinite(v) && v > 0))) throw new OpError('size is [width, depth, height] in metres (the height may be left out)', 'size');
+  if (f.material !== undefined && f.material !== null && (typeof f.material !== 'string' || !MATERIAL.test(f.material))) throw new OpError('material is a material id or "#rrggbb"', 'material');
+  if (f.entity !== undefined && f.entity !== null && (typeof f.entity !== 'string' || !ENTITY.test(f.entity))) throw new OpError(`entity is an HA entity id like media_player.tv, not ${JSON.stringify(f.entity)}`, 'entity');
+  if (f.name !== undefined && f.name !== null && (typeof f.name !== 'string' || !f.name.trim())) throw new OpError('name is a non-empty string', 'name');
+}
+const checkAt = (at: unknown) => {
+  if (!Array.isArray(at) || at.length !== 2 || !at.every(Number.isFinite)) throw new OpError('at is [x, y] in metres', 'at');
+};
+
+/** Add furniture to a floor (`fi`) or a garden thing to the site (`'site'`). Returns the new item's uid. */
+export function addItem(doc: HouseDocument, target: number | 'site', f: ItemFields) {
+  checkCommon(f);
+  if (f.model !== undefined && (typeof f.model !== 'string' || !f.model)) throw new OpError('model is lib:<id>, a kit name or a .glb path', 'model');
+  const lib = f.model?.startsWith('lib:') ? libraryModel(f.model) : undefined;
+  if (f.model?.startsWith('lib:') && !lib) throw new OpError(`there is no library model '${f.model}' (see \`library list\`)`, 'model');
+  const type = f.type ?? (f.model ? 'box' : undefined);
+  if (!type) throw new OpError('give a type (or a model)', 'type');
+  if (ITEM_TYPES.length && !ITEM_TYPES.includes(type)) throw new OpError(`unknown type '${type}'; types are ${ITEM_TYPES.join(', ')}`, 'type');
+  const placed = [f.at, f.rect, f.extra?.points].filter((v) => v !== undefined).length;
+  if (placed !== 1) throw new OpError('give at [x, y] or rect [x0, y0, x1, y1] (or points)', 'at');
+  if (f.at !== undefined) checkAt(f.at);
+  if (f.rect !== undefined && (!Array.isArray(f.rect) || f.rect.length !== 4 || !f.rect.every(Number.isFinite))) throw new OpError('rect is [x0, y0, x1, y1] in metres', 'rect');
+  const raw = doc.raw();
+  const sec = target === 'site' ? 'site' : String(raw.floors[target].id);
+  const list = target === 'site' ? 'outdoor' : 'furniture';
+  if (f.id !== undefined && new Set(uids(raw).values()).has(f.id)) throw new OpError(`id '${f.id}' is already used`, 'id');
+  const e: Record<string, unknown> = { type };
+  if (f.id !== undefined) e.id = f.id;
+  if (f.name) e.name = f.name;
+  if (f.model) e.model = f.model;
+  if (f.at) e.at = f.at.map(r3);
+  if (f.rect) e.rect = f.rect.map(r3);
+  if (f.rot !== undefined && f.rot !== null) e.rot = f.rot;
+  if (f.z !== undefined && f.z !== null) e.z = r3(f.z);
+  const size = f.size ?? lib?.size;
+  if (size) e.size = size.map(r3);
+  if (f.material) e.material = f.material;
+  if (f.entity) e.entity = f.entity;
+  Object.assign(e, f.extra);
+  const path: Path = target === 'site' ? ['site', 'outdoor'] : ['floors', target, 'furniture'];
+  if (target === 'site') {
+    if (!raw.site) doc.set(['site'], {});
+    if (!Array.isArray(doc.raw().site.outdoor)) doc.set(['site', 'outdoor'], []);
+  }
+  const n = ((doc.get(path) ?? []) as unknown[]).length;
+  doc.insert(path, n, e);
+  return { id: uids(doc.raw()).get(uidKey(sec, list, n))! };
+}
+
+function itemHit(doc: HouseDocument, uid: string): { path: Path; item: any } {
+  const hit = doc.findItem(uid);
+  if (!hit) throw new OpError('unknown item. Inspect the current revision for IDs', 'id');
+  const furniture = hit.path[0] === 'floors' && hit.path[2] === 'furniture';
+  const outdoor = hit.path[0] === 'site' && hit.path[1] === 'outdoor';
+  if (!furniture && !outdoor) throw new OpError(`'${uid}' is not a furniture or garden item (lamps, devices and features have their own commands)`, 'id');
+  return hit;
+}
+
+/** Change an item's fields; null removes a key. Removing its HA entity needs dropRefs. Returns the (possibly renamed) uid. */
+export function setItem(doc: HouseDocument, uid: string, f: Omit<ItemFields, 'type' | 'model' | 'rect' | 'id'> & { dropRefs?: boolean }) {
+  checkCommon(f);
+  if (f.at !== undefined) checkAt(f.at);
+  const { path, item } = itemHit(doc, uid);
+  if (f.entity === null && typeof item.entity === 'string' && item.entity && !f.dropRefs) {
+    const blocking = referenceImpact(doc.raw(), { kind: 'item', id: uid }, 'delete').filter((r) => r.blocking);
+    if (blocking.length) throw new OpError(`removing the entity of '${uid}' would drop ${item.entity}; pass drop_refs: true to drop it`, 'drop_refs');
+  }
+  if (f.at) {
+    if (!Array.isArray(item.at) && !Array.isArray(item.rect) && !Array.isArray(item.points)) throw new OpError('this item has no position to move', 'at');
+    doc.moveItem(uid, f.at.map(r3));
+  }
+  const keys: Record<string, unknown> = { rot: f.rot, z: f.z === null || f.z === undefined ? f.z : r3(f.z), size: f.size === null || f.size === undefined ? f.size : f.size.map(r3),
+    material: f.material, name: f.name, entity: f.entity, ...f.extra };
+  for (const [k, v] of Object.entries(keys)) {
+    if (v === undefined) continue;
+    const now = (doc.get(path) as any)[k];
+    if (v === null) { if (now !== undefined) doc.remove([...path, k]); }
+    else if (JSON.stringify(v) !== JSON.stringify(now)) doc.set([...path, k], v);
+  }
+  const list = path[0] === 'site' ? 'outdoor' : 'furniture';
+  const sec = path[0] === 'site' ? 'site' : String(doc.raw().floors[path[1] as number].id);
+  return { id: uids(doc.raw()).get(uidKey(sec, list, path[path.length - 1] as number))!, from: uid };
+}

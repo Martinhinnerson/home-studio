@@ -351,6 +351,21 @@ stairs:
 
 The railing is its own object `Stairs N railing` (role `stairs`); the stair's treads are the same with or without it.
 
+A stair is open treads unless something is **under** them:
+
+```yaml
+stairs:
+  - {rect: [3.74, 6.52, 5.89, 8.65], up: w, shape: u, turn: left, width: 1.06, landing: 0.93, rise: 2.7, steps: 16, material: oak, under: 0.2}
+  - {rect: [0.5, 4.0, 1.5, 6.5], up: n, under: solid, under_material: wall}
+```
+
+| Key | Meaning |
+|---|---|
+| `under` | `solid`: filled below the treads and landings down to the floor; a depth in metres: a closed stair, each step filled that deep under the step below it (a stepped underside). |
+| `under_material` | Its material, default `white`. Only with `under`. |
+
+A stair between two floors climbs from its floor to the next one up: the editor's Stair tool and `stair.add` set `rise` to that gap (less `z`), so a stair on a basement whose floor above is 2.6 m up rises 2.6 m whatever the basement's own height. A **split-level** stair is two stairs: one from the floor to a landing (`rise` to the landing), one from the landing (`z`) to the floor above, or a `u` or `l` stair when its landing is between its flights.
+
 ### Furniture
 
 ```yaml

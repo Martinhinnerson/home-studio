@@ -847,6 +847,22 @@
         "railing_material": {
          "type": "string",
          "description": "the railing's material id or \"#rrggbb\" (default steel); only with a railing"
+        },
+        "under": {
+         "anyOf": [
+          {
+           "const": "solid"
+          },
+          {
+           "type": "number",
+           "minimum": 0
+          }
+         ],
+         "description": "below the treads: solid (filled down to the floor) or a depth in metres under each step (a closed stair); default open treads"
+        },
+        "under_material": {
+         "type": "string",
+         "description": "the material below the treads (default white); only with under"
         }
        }
       }

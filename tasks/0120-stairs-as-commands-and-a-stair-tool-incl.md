@@ -1,7 +1,7 @@
 ---
 id: 120
 title: Stairs as commands and a Stair tool, including split-level and U stairs
-status: taken
+status: done
 labels:
   - agent-ready
   - format
@@ -17,3 +17,5 @@ From the house rebuild (G05). No stair command exists. Add stair.add/set/delete 
 ## Log
 
 - 2026-12-22T07:08:45.088Z claude-stairs: taken
+- 2026-12-22T07:22:52.320Z claude-stairs: status: done
+- 2026-12-22T07:22:52.320Z claude-stairs: stair.add/set/delete (src/core/ops/stair.ts, rise to the floor above, warnings steep/shallow/uneven/top misses floor), format under/under_material, shared layout src/geom/stair-layout.ts (builder, plan, tool), Stair tool [U] (src/app/tool-stair.ts: kind/turn/width/start/railing, two clicks, run/width/turn handles), inspect --kind stair, preview --focus stair (plan). Tests: test/stair-commands.test.ts, test/browser/stairs.ts (+suite row). Uncommitted; lead commits with the roof/item/settings workers' shared edits. See docs/handoffs/120.md.

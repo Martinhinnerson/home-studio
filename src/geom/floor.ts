@@ -22,6 +22,7 @@ import type { Material, Materials } from './materials.ts';
 import { editNew, roundedBox, snapshot, type Snapshot } from './floor-mesh.ts';
 import { between, clipOutline, cutAt, inset } from './opening-shapes.ts';
 import { bar } from './roof-faces.ts';
+import { stairLayout } from './stair-layout.ts';
 
 export interface FloorOptions {
   skinTop: number;        // how high the façade reaches: the next floor's level minus this one's, or its height
@@ -915,8 +916,8 @@ class FloorBuilder {
       };
       const rail = st.railing && st.railing !== 'none';
       const layout: RunPart[] = [];
-      if (rail || st.z !== undefined || (st.shape && st.shape !== 'straight') || st.landing !== undefined) {
-        this.runs(st, x0, y0, x1, y1, up, step, layout);
+      if (rail || st.z !== undefined || (st.shape && st.shape !== 'straight') || st.landing !== undefined || st.under !== undefined) {
+        this.runs(st, step, b, layout);
         this.done(b, { role: 'stairs' });
         if (rail) this.railing(st, i, layout);
         out.push(data);
@@ -993,79 +994,23 @@ class FloorBuilder {
     this.done(b, { role: 'stairs' });
   }
 
-  /** A stair in flights and landings: from z (above the floor) up `rise` in `steps` treads; a
-   *  straight one with a landing halfway, an L turning on a corner landing, a U turning back on a
-   *  landing across its end. Flights share the treads by their length; a landing is one tread. */
-  runs(st: Floor['stairs'][number], x0: number, y0: number, x1: number, y1: number, up: Side,
-       step: (bx0: number, by0: number, bx1: number, by1: number, z0: number, z1: number) => void, layout?: RunPart[]): void {
-    const base = Number(st.z ?? 0);
-    const rise = Number(st.rise ?? this.FULL + 0.2 - base);
-    const n = Math.trunc(st.steps ?? Math.max(3, pyRound(rise / 0.18)));
-    // local frame: s along `up` from its foot, t across towards the turn (or east/north)
-    const U = ({ n: [0, 1], s: [0, -1], e: [1, 0], w: [-1, 0] } as Record<Side, V2>)[up];
-    const right: V2 = [U[1], -U[0]];
-    const V: V2 = st.turn === 'left' ? [-right[0], -right[1]] : right;
-    const ox = U[0] > 0 || V[0] > 0 ? x0 : x1, oy = U[1] > 0 || V[1] > 0 ? y0 : y1;
-    const Ls = Math.abs(U[0]) ? x1 - x0 : y1 - y0, Lt = Math.abs(U[0]) ? y1 - y0 : x1 - x0;
-    let cur: RunPart | null = null;
-    const box = (s0: number, s1: number, t0: number, t1: number, z0: number, z1: number) => {
-      const xs = [ox + U[0] * s0 + V[0] * t0, ox + U[0] * s1 + V[0] * t1], ys = [oy + U[1] * s0 + V[1] * t0, oy + U[1] * s1 + V[1] * t1];
-      const r: Rect4 = [Math.min(...xs), Math.min(...ys), Math.max(...xs), Math.max(...ys)];
-      step(...r, z0, z1);
-      cur?.treads.push({ rect: r, z: z1 });
-    };
-    // the direction a part is walked in (world), from its local axis and direction
-    const dirOf = (p: { ax?: 's' | 't'; dir?: 1 | -1 }): V2 => {
-      const a = p.ax === 't' ? V : U, d = p.dir ?? 1;
-      return [a[0] * d, a[1] * d];
-    };
-    // the parts: a flight [s0, s1, t0, t1, axis ('s'|'t'), direction] or a landing
-    type Part = { flight: boolean; s: [number, number]; t: [number, number]; ax?: 's' | 't'; dir?: 1 | -1; len: number };
-    const parts: Part[] = [];
-    const shape = st.shape ?? 'straight';
-    if (shape === 'straight') {
-      const L = st.landing ?? 0, f = (Ls - L) / 2;
-      parts.push({ flight: true, s: [0, f], t: [0, Lt], ax: 's', dir: 1, len: f });
-      if (L > 0) parts.push({ flight: false, s: [f, f + L], t: [0, Lt], len: 0 }, { flight: true, s: [f + L, Ls], t: [0, Lt], ax: 's', dir: 1, len: f });
-      else parts[0] = { flight: true, s: [0, Ls], t: [0, Lt], ax: 's', dir: 1, len: Ls };
-    } else if (shape === 'l') {
-      const w = st.width ?? Math.min(Ls, Lt) / 2;
-      parts.push({ flight: true, s: [0, Ls - w], t: [0, w], ax: 's', dir: 1, len: Ls - w },
-                 { flight: false, s: [Ls - w, Ls], t: [0, w], len: 0 },
-                 { flight: true, s: [Ls - w, Ls], t: [w, Lt], ax: 't', dir: 1, len: Lt - w });
-    } else {
-      const w = st.width ?? Lt / 2, L = st.landing ?? w;
-      parts.push({ flight: true, s: [0, Ls - L], t: [0, w], ax: 's', dir: 1, len: Ls - L },
-                 { flight: false, s: [Ls - L, Ls], t: [0, Lt], len: 0 },
-                 { flight: true, s: [0, Ls - L], t: [Lt - w, Lt], ax: 's', dir: -1, len: Ls - L });
-    }
-    const flights = parts.filter((p) => p.flight);
-    const treads = n - (parts.length - flights.length);
-    const total = flights.reduce((a, p) => a + p.len, 0);
-    let left = treads;
-    const counts = flights.map((p, i) => {
-      const c = i === flights.length - 1 ? left : Math.max(1, Math.round((treads * p.len) / total));
-      left -= c;
-      return c;
-    });
-    let k = 0, fi = 0;
-    const zAt = (j: number) => base + (rise * (j + 1)) / n;
-    for (const p of parts) {
-      cur = { flight: p.flight, dir: p.flight ? dirOf(p) : null, treads: [] };
-      layout?.push(cur);
-      if (!p.flight) {
-        const z = zAt(k++);
-        box(p.s[0], p.s[1], p.t[0], p.t[1], Math.max(base, z - 0.15), z);
-        continue;
-      }
-      const c = counts[fi++];
-      for (let j = 0; j < c; j++) {
-        const z = zAt(k++);
-        const [a0, a1] = p.ax === 's' ? p.s : p.t;
-        let q0 = a0 + ((a1 - a0) * j) / c, q1 = a0 + ((a1 - a0) * (j + 1)) / c;
-        if (p.dir === -1) [q0, q1] = [a1 - (q1 - a0), a1 - (q0 - a0)];
-        if (p.ax === 's') box(q0, q1, p.t[0], p.t[1], Math.max(base, z - 0.05), z);
-        else box(p.s[0], p.s[1], q0, q1, Math.max(base, z - 0.05), z);
+  /** A stair in flights and landings (geom/stair-layout.ts): from z (above the floor) up `rise` in
+   *  `steps` treads; a straight one with a landing halfway, an L turning on a corner landing, a U
+   *  turning back on a landing across its end. Treads are 5 cm thick, landings 15 cm; `under` fills
+   *  below them in `under_material` (`solid`: down to the floor; a number: that deep under the step
+   *  below, a closed stair with a stepped underside). */
+  runs(st: Floor['stairs'][number], step: (bx0: number, by0: number, bx1: number, by1: number, z0: number, z1: number) => void,
+       b: Part, layout?: RunPart[]): void {
+    const L = stairLayout(st, this.FULL);
+    const under = st.under, um = under !== undefined ? this.M.get(st.under_material ?? 'white') : null;
+    for (const p of L.parts) {
+      layout?.push({ flight: p.flight, dir: p.dir, treads: p.treads });
+      for (const t of p.treads) {
+        const z0 = Math.max(L.base, t.z - (p.flight ? 0.05 : 0.15));
+        step(...t.rect, z0, t.z);
+        if (!um) continue;
+        const low = under === 'solid' ? 0 : Math.max(0, t.z - L.riser - Number(under));
+        if (z0 - low > 1e-4) b.mesh.box(...t.rect, low, z0, um);
       }
     }
   }

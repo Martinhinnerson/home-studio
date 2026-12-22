@@ -37,6 +37,7 @@ const PATHS: Record<string, string> = {
   turn: '<path d="M20 12a8 8 0 11-3-6.2M20 4v5h-5"/>',
   layers: '<path d="M12 3l9 5-9 5-9-5zM3 13l9 5 9-5"/>',
   stairs: '<path d="M3 20h5v-5h5v-5h5V5h3"/>',
+  roof: '<path d="M2 13l10-8 10 8M5 11v9h14v-9M15 7V4h3v5.5"/>',
   close: '<path d="M6 6l12 12M18 6L6 18"/>',
 };
 

@@ -1,7 +1,7 @@
 ---
 id: 117
 title: "Roofs as commands and a Roof tool: gable, hip, shed and flat roofs, dormers, chimneys"
-status: taken
+status: done
 labels:
   - agent-ready
   - format
@@ -17,3 +17,5 @@ From the house rebuild (G01). No command adds or edits site.roofs. Add roof.add/
 ## Log
 
 - 2026-12-22T07:08:46.322Z claude-roofs: taken
+- 2026-12-22T07:28:23.030Z claude-roofs: status: done
+- 2026-12-22T07:28:23.030Z claude-roofs: roof.add/set/delete and dormer.add/set/delete (src/core/ops/roof.ts, registered in src/app/commands.ts); Roof tool (src/app/tool-roof.ts, key K, Properties via roofSection in panel.ts); tests test/roof-commands.test.ts, test/browser/roofs.ts (suite row added). Uncommitted: lead commits with the item/settings/stair workers' files (shared commands.ts, tools.ts, panel.ts). Note docs/handoffs/117.md.

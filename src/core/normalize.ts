@@ -525,6 +525,15 @@ function stair(s: any, i: number, flId: string): Stair {
     if (out.railing === undefined || out.railing === 'none') throw new HouseError(`${where}: railing_material is for a stair with a railing (railing: left, right or both)`);
     out.railing_material = s.railing_material;
   } else delete out.railing_material;
+  if (has(s, 'under') && s.under !== null) {
+    if (s.under !== 'solid' && !(typeof s.under === 'number' && s.under > 0)) throw new HouseError(`${where}: under must be solid or a depth in metres (more than 0)`);
+    out.under = s.under;
+  } else delete out.under;
+  if (has(s, 'under_material') && s.under_material !== null) {
+    if (typeof s.under_material !== 'string' || !s.under_material) throw new HouseError(`${where}: under_material must be a material id or "#rrggbb"`);
+    if (out.under === undefined) throw new HouseError(`${where}: under_material is for a stair with something under it (under: solid or a depth)`);
+    out.under_material = s.under_material;
+  } else delete out.under_material;
   if (has(s, 'steps') && !(Number.isInteger(s.steps) && s.steps >= 2)) throw new HouseError(`${where}: steps must be a whole number, 2 or more`);
   const shape = get(s, 'shape', 'straight');
   if (!['straight', 'l', 'u'].includes(shape)) throw new HouseError(`${where}: shape must be straight, l or u`);

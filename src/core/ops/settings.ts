@@ -1,0 +1,217 @@
+// Floor, house and site settings as validated ops (task #119): floor.set, house.set, site.set, and the
+// seed (language, defaults) of house.init. Each takes a HouseDocument, changes it through the document
+// (comments and order stay) and throws OpError with the field; `null` removes a key. Lengths may be
+// metres or text like "90 cm".
+import type { HouseDocument } from '../document.ts';
+import { OpError, floorIndex } from '../edit-ops.ts';
+import { DEFAULTS } from '../normalize.ts';
+import { parseLength } from '../units.ts';
+
+const isObj = (v: unknown): v is Record<string, any> => !!v && typeof v === 'object' && !Array.isArray(v);
+const r3 = (v: number) => Math.round(v * 1000) / 1000 + 0;
+
+function len(v: unknown, field: string, o: { signed?: boolean; min?: number; max?: number } = {}): number {
+  let n: number;
+  if (typeof v === 'number') {
+    if (!Number.isFinite(v)) throw new OpError(`${field} must be a length in metres`, field);
+    n = v;
+  } else if (typeof v === 'string') {
+    const r = parseLength(v, { signed: true });
+    if (!r.ok) throw new OpError(`${field}: ${r.message}`, field);
+    n = r.metres;
+  } else throw new OpError(`${field} must be a length: metres or text like "90 cm"`, field);
+  if (!o.signed && n < 0) throw new OpError(`${field} cannot be negative`, field);
+  if (o.min !== undefined && n < o.min) throw new OpError(`${field} must be at least ${o.min} m`, field);
+  if (o.max !== undefined && n > o.max) throw new OpError(`${field} must be at most ${o.max} m`, field);
+  return r3(n);
+}
+
+const material = (v: unknown, field: string, allowFalse: boolean): string | false => {
+  if (v === false && allowFalse) return false;
+  if (typeof v === 'string' && v.trim()) {
+    const s = v.trim();
+    if (s.startsWith('#') && !/^#[0-9a-fA-F]{6}$/.test(s)) throw new OpError(`${field}: a colour is #rrggbb`, field);
+    return s;
+  }
+  throw new OpError(`${field} is a material id or #rrggbb${allowFalse ? ', or false for none' : ''}`, field);
+};
+
+function point(v: unknown, field: string): [number, number] {
+  if (!Array.isArray(v) || v.length !== 2) throw new OpError(`${field} must be [x, y] in metres`, field);
+  return [len(v[0], field, { signed: true }), len(v[1], field, { signed: true })];
+}
+
+/** Put `value` at `path` (null removes the key) and report what the file now holds. */
+function put(doc: HouseDocument, path: (string | number)[], value: unknown) {
+  let cur: any = doc.raw();
+  for (const k of path.slice(0, -1)) cur = cur?.[k];
+  const key = path[path.length - 1];
+  if (value === null) { if (cur && cur[key] !== undefined) doc.remove(path); return; }
+  doc.set(path, value);
+}
+
+// ---- floors ---------------------------------------------------------------------------------------
+
+/** The scalar keys a floor takes besides its lists: [key, kind]. */
+export const FLOOR_FIELDS: Record<string, 'text' | 'z' | 'height' | 'len' | 'facade' | 'facade_from' | 'ceiling' | 'cut'> = {
+  name: 'text', z: 'z', height: 'height', facade: 'facade', facade_from: 'facade_from', ceiling: 'ceiling', cut: 'cut',
+  wall: 'len', outer_wall: 'len', sill: 'len', head: 'len', door_height: 'len', door_width: 'len', window_width: 'len',
+};
+
+const CEILING_KEYS = ['knee', 'slope', 'across', 'from', 'to', 'flat'];
+
+function ceiling(v: unknown, height: number | undefined): number | Record<string, unknown> {
+  if (typeof v === 'number' || typeof v === 'string') return len(v, 'ceiling', { min: 0.1 });
+  if (!isObj(v)) throw new OpError('ceiling is a knee height or {knee, slope, across, from, to, flat}', 'ceiling');
+  const out: Record<string, unknown> = {};
+  for (const [k, x] of Object.entries(v)) {
+    if (!CEILING_KEYS.includes(k)) throw new OpError(`ceiling.${k}: use ${CEILING_KEYS.join(', ')}`, 'ceiling');
+    if (k === 'across') { if (x !== 'x' && x !== 'y') throw new OpError('ceiling.across is "x" or "y"', 'ceiling'); out[k] = x; }
+    else if (k === 'flat') {
+      if (!Array.isArray(x) || !x.every((r) => Array.isArray(r) && r.length === 4)) throw new OpError('ceiling.flat is a list of [x0, y0, x1, y1]', 'ceiling');
+      out[k] = x.map((r: unknown[]) => r.map((n) => len(n, 'ceiling.flat', { signed: true })));
+    } else if (k === 'slope') {
+      if (typeof x !== 'number' || !(x > 0)) throw new OpError('ceiling.slope is metres of rise per metre, above 0', 'ceiling');
+      out[k] = x;
+    } else out[k] = len(x, `ceiling.${k}`, { signed: k !== 'knee' });
+  }
+  if (out.knee === undefined) throw new OpError('ceiling needs a knee height', 'ceiling');
+  if (height !== undefined && (out.knee as number) > height) throw new OpError(`ceiling.knee ${out.knee} m is above the floor's height ${height} m`, 'ceiling');
+  return out;
+}
+
+/** floor.set: change a floor's own settings. `null` removes a key (the house default applies again). */
+export function setFloor(doc: HouseDocument, floorId: string, fields: Record<string, unknown>) {
+  const raw = doc.raw();
+  const fi = floorIndex(raw, floorId);
+  const f = raw.floors[fi];
+  const keys = Object.keys(fields).filter((k) => fields[k] !== undefined);
+  if (!keys.length) throw new OpError(`give a setting to change: ${Object.keys(FLOOR_FIELDS).join(', ')}`, 'floor');
+  const heightNow = fields.height !== undefined && fields.height !== null ? len(fields.height, 'height')
+    : typeof f.height === 'number' ? f.height : (typeof raw.defaults?.height === 'number' ? raw.defaults.height : DEFAULTS.height);
+  const out: Record<string, unknown> = {};
+  for (const k of keys) {
+    const kind = FLOOR_FIELDS[k];
+    if (!kind) throw new OpError(`floor.set has no setting '${k}'; use ${Object.keys(FLOOR_FIELDS).join(', ')}`, k);
+    const v = fields[k];
+    let next: unknown;
+    if (v === null) {
+      if (k === 'z') throw new OpError('a floor needs its z (level)', k);
+      next = null;
+    } else switch (kind) {
+      case 'text': if (typeof v !== 'string' || !v.trim()) throw new OpError('name is text', k); next = v.trim(); break;
+      case 'z': next = len(v, k, { signed: true }); break;
+      case 'height': next = len(v, k, { min: 0.5, max: 20 }); break;
+      case 'facade': next = material(v, k, true); break;
+      case 'facade_from': next = len(v, k, { max: 20 }); break;
+      case 'cut': next = len(v, k, { min: 0.1, max: 20 }); break;
+      case 'ceiling': next = ceiling(v, heightNow); break;
+      default: next = len(v, k, { min: 0.01, max: 20 });
+    }
+    out[k] = next;
+  }
+  for (const k of keys) put(doc, ['floors', fi, k], out[k]);
+  return { id: String(f.id), fields: out };
+}
+
+// ---- house ----------------------------------------------------------------------------------------
+
+const DEFAULT_LEN: Record<string, [number, number]> = {
+  wall: [0.01, 2], outer_wall: [0.01, 2], sill: [0, 5], head: [0.5, 10], door_height: [0.5, 10], door_width: [0.3, 5], window_width: [0.2, 10], height: [0.5, 20], cut: [0.1, 20],
+};
+export const DEFAULT_KEYS = ['furniture', ...Object.keys(DEFAULT_LEN)];
+
+function checkDefaults(v: unknown): Record<string, unknown> {
+  if (!isObj(v)) throw new OpError('defaults is a mapping: ' + DEFAULT_KEYS.join(', '), 'defaults');
+  const out: Record<string, unknown> = {};
+  for (const [k, x] of Object.entries(v)) {
+    if (k === 'furniture') {
+      if (x !== null && x !== 'library' && x !== 'simple') throw new OpError('defaults.furniture is "library" or "simple"', 'defaults');
+      out[k] = x;
+    } else if (DEFAULT_LEN[k]) {
+      out[k] = x === null ? null : len(x, `defaults.${k}`, { min: DEFAULT_LEN[k][0], max: DEFAULT_LEN[k][1] });
+    } else throw new OpError(`defaults.${k}: use ${DEFAULT_KEYS.join(', ')}`, 'defaults');
+  }
+  return out;
+}
+
+export interface HouseSeed { language?: unknown; defaults?: unknown }
+
+/** Language and defaults written by house.init and house.set. Returns what was written. */
+export function seedHouse(doc: HouseDocument, s: HouseSeed) {
+  const out: Record<string, unknown> = {};
+  if (s.language !== undefined) {
+    if (s.language !== null && s.language !== 'en' && s.language !== 'sv') throw new OpError('language is "en" or "sv"', 'language');
+    put(doc, ['language'], s.language);
+    out.language = s.language;
+  }
+  if (s.defaults !== undefined) {
+    if (s.defaults === null) { put(doc, ['defaults'], null); out.defaults = null; }
+    else {
+      const d = checkDefaults(s.defaults);
+      const cur = doc.raw().defaults;
+      if (!isObj(cur)) { const clean = Object.fromEntries(Object.entries(d).filter(([, x]) => x !== null)); if (Object.keys(clean).length) doc.set(['defaults'], clean); }
+      else for (const [k, x] of Object.entries(d)) put(doc, ['defaults', k], x);
+      out.defaults = d;
+    }
+  }
+  return out;
+}
+
+/** house.set: the name, the language (renames element ids: warns) and the defaults (merged key by key, null removes). */
+export function setHouse(doc: HouseDocument, f: { name?: unknown } & HouseSeed) {
+  const raw = doc.raw();
+  const keys = ['name', 'language', 'defaults'].filter((k) => (f as any)[k] !== undefined);
+  if (!keys.length) throw new OpError('give name, language or defaults', 'house');
+  const out: Record<string, unknown> = {};
+  const warnings: string[] = [];
+  if (f.name !== undefined) {
+    if (typeof f.name !== 'string' || !f.name.trim()) throw new OpError('name is text', 'name');
+    doc.set(['house'], f.name.trim());
+    out.name = f.name.trim();
+  }
+  const before = raw.language ?? 'en';
+  Object.assign(out, seedHouse(doc, f));
+  const after = doc.raw().language ?? 'en';
+  if (after !== before) warnings.push('the language changed: element ids made from names (windows, floors, doors) are renamed, so references by id may need updating');
+  return { fields: out, ...(warnings.length ? { warnings } : {}) };
+}
+
+// ---- site -----------------------------------------------------------------------------------------
+
+export const SITE_FIELDS = ['grade', 'plot', 'ground', 'latitude', 'longitude', 'center', 'outdoor_center', 'lift'] as const;
+
+/** site.set: the site's scalar settings. Roofs, features and outdoor things have their own commands. */
+export function setSite(doc: HouseDocument, fields: Record<string, unknown>) {
+  const raw = doc.raw();
+  const keys = Object.keys(fields).filter((k) => fields[k] !== undefined);
+  if (!keys.length) throw new OpError(`give a setting to change: ${SITE_FIELDS.join(', ')}`, 'site');
+  const out: Record<string, unknown> = {};
+  for (const k of keys) {
+    const v = fields[k];
+    let next: unknown;
+    if (!(SITE_FIELDS as readonly string[]).includes(k)) throw new OpError(`site.set has no setting '${k}'; use ${SITE_FIELDS.join(', ')}`, k);
+    if (v === null) next = null;
+    else if (k === 'grade') next = len(v, k, { signed: true, min: -20, max: 20 });
+    else if (k === 'lift') next = len(v, k, { signed: true, min: -50, max: 200 });
+    else if (k === 'ground') next = material(v, k, true);
+    else if (k === 'center' || k === 'outdoor_center') next = point(v, k);
+    else if (k === 'plot') {
+      if (!Array.isArray(v) || v.length !== 4) throw new OpError('plot is [x0, y0, x1, y1] in metres', k);
+      const p = v.map((n) => len(n, k, { signed: true }));
+      if (!(p[2] > p[0] && p[3] > p[1])) throw new OpError('plot must run from its south-west corner [x0, y0] to a larger north-east corner [x1, y1]', k);
+      next = p;
+    } else {
+      if (typeof v !== 'number' || !Number.isFinite(v)) throw new OpError(`${k} is a number in degrees`, k);
+      if (Math.abs(v) > (k === 'latitude' ? 90 : 180)) throw new OpError(`${k} must be within ±${k === 'latitude' ? 90 : 180}°`, k);
+      next = v;
+    }
+    out[k] = next;
+  }
+  if (raw.site !== undefined && !isObj(raw.site)) throw new OpError('site is not a mapping', 'site');
+  if (raw.site === undefined) {
+    const set = Object.fromEntries(keys.filter((k) => out[k] !== null).map((k) => [k, out[k]]));
+    if (Object.keys(set).length) doc.set(['site'], set);
+  } else for (const k of keys) put(doc, ['site', k], out[k]);
+  return { fields: out };
+}

@@ -1,0 +1,124 @@
+// #118: furniture through commands. Placing from the Furniture tab (a built-in and a Library model) is one
+// undo step, size and colour change in Properties (item.set), and `edit` with item.add furnishes a scratch
+// copy of a real house. Run with bun test/browser/items.ts (installed Chrome or CHROME_PATH).
+// Screenshots go to ITEMS_SHOTS (default: a temporary folder).
+import { strict as assert } from 'node:assert';
+import { mkdir, mkdtemp, rm } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { chromium, serveEditor } from './guard.ts';
+
+const shots = process.env.ITEMS_SHOTS ?? await mkdtemp(join(tmpdir(), 'items-shots-'));
+await mkdir(shots, { recursive: true });
+const server = serveEditor(() => new Map([['workshop', join(import.meta.dir, '../fixtures/editor')]]));
+const errors: string[] = [];
+const browser = await chromium.launch({
+  ...(process.env.CHROME_PATH ? { executablePath: process.env.CHROME_PATH } : { channel: 'chrome' }),
+  args: ['--enable-unsafe-swiftshader'],
+}).catch(e => { server.stop(true); throw e; });
+try {
+  const page = await (await browser.newContext({ viewport: { width: 1400, height: 900 } })).newPage();
+  page.on('pageerror', e => errors.push(e.message));
+  await page.goto(server.url + '?example=workshop&view=plan');
+  const ready = () => page.waitForFunction(() => (window as any).studio?.ed.ready);
+  await ready();
+  const text = () => page.evaluate(() => (window as any).studio.ed.doc.toString() as string);
+  const furniture = () => page.evaluate(() => (window as any).studio.ed.raw.floors[0].furniture as any[]);
+  const point = (x: number, y: number) => page.evaluate(([x, y]) => {
+    const { vp } = (window as any).studio, r = vp.el.getBoundingClientRect(), [u, v] = vp.toScreen([x, y, vp.floorZ()]);
+    return { x: u + r.left, y: v + r.top };
+  }, [x, y]);
+  const initial = await text();
+
+  // A built-in from the Furniture tab: one click in the view, one undo step.
+  await page.click('#panel-tabs [data-tab=furniture]');
+  await page.click('[data-place="sofa"]');
+  let p = await point(1.5, 3);
+  await page.mouse.click(p.x, p.y);
+  await ready();
+  let list = await furniture();
+  assert.equal(list.length, 2);
+  assert.deepEqual({ type: list[1].type, id: list[1].id, name: list[1].name, at: list[1].at }, { type: 'sofa', id: 'sofa-1', name: 'Sofa 1', at: [1.5, 3] });
+  await page.click('#undo');
+  assert.equal(await text(), initial, 'one undo removes the sofa');
+  await page.click('#panel-tabs [data-tab=furniture]');
+  await page.click('[data-place="sofa"]');
+  p = await point(1.5, 3);
+  await page.mouse.click(p.x, p.y);
+  await ready();
+
+  // A Library model: a box with model and the measured size; one undo step.
+  const withSofa = await text();
+  const placeCabinet = async () => {
+    await page.click('#panel-tabs [data-tab=furniture]');
+    await page.click('[data-model="lib:cabinet-blue"]');
+    const q = await point(4.5, 1);
+    await page.mouse.click(q.x, q.y);
+    await ready();
+  };
+  await placeCabinet();
+  await page.click('#undo');
+  assert.equal(await text(), withSofa, 'one undo removes the library model');
+  await placeCabinet();
+  list = await furniture();
+  const cab = list.find(f => f.model === 'lib:cabinet-blue');
+  assert(cab, 'library model placed: ' + JSON.stringify(list));
+  assert.equal(cab.type, 'box');
+  assert(Array.isArray(cab.size) && cab.size.length === 3, 'measured size');
+  await page.screenshot({ path: join(shots, '1-placed.png') });
+
+  // Properties: size and colour of the (selected) library model go through item.set.
+  const uid = await page.evaluate(() => (window as any).studio.ed.selection?.uid as string);
+  assert(uid, 'the placed item is selected');
+  await page.click('#panel-tabs [data-tab=properties]').catch(() => {});
+  const w = page.getByLabel('W × D × H w');
+  await w.fill('1.5');
+  await w.press('Tab');
+  await ready();
+  assert.equal((await furniture()).find(f => f.id === uid)!.size[0], 1.5);
+  const colour = page.locator('#properties input[type=color]').first();
+  await colour.fill('#aa2233');
+  await ready();
+  assert.equal((await furniture()).find(f => f.id === uid)!.material, '#aa2233');
+  const name = page.getByLabel('Name', { exact: true });
+  await name.fill('Tall cabinet');
+  await name.press('Tab');
+  await ready();
+  assert.equal((await furniture()).find(f => f.id === uid)!.name, 'Tall cabinet');
+  await page.screenshot({ path: join(shots, '2-properties.png') });
+  await page.click('#undo');
+  assert.equal((await furniture()).find(f => f.id === uid)!.name, 'Box 1', 'a Properties edit is one undo step');
+  assert.deepEqual(errors, []);
+  console.log('Furniture tab placement, undo, Properties size/colour/name through item.set passed');
+} finally { await browser.close(); server.stop(true); }
+
+// edit with item.add on a scratch copy of the rebuilt house: a sofa and table in the basement, a bed upstairs.
+const source = process.env.ITEMS_HOUSE ?? join(process.env.HOME ?? '', 'Projects/home/tools/floorplan/studio/rebuild/house.yaml');
+if (await Bun.file(source).exists()) {
+  const dir = await mkdtemp(join(tmpdir(), 'items-house-'));
+  const copy = join(dir, 'house.yaml');
+  await Bun.write(copy, await Bun.file(source).text());
+  const run = async (args: string[], stdin?: string) => {
+    const p = Bun.spawn(['bun', join(import.meta.dir, '../../src/cli/main.ts'), ...args], { stdin: stdin ? new Blob([stdin]) : undefined, stdout: 'pipe', stderr: 'pipe' });
+    const [out, err] = await Promise.all([new Response(p.stdout).text(), new Response(p.stderr).text()]);
+    await p.exited;
+    return { out, err, code: p.exitCode };
+  };
+  try {
+    const rev = JSON.parse((await run(['inspect', copy])).out).revision as string;
+    const batch = JSON.stringify([
+      { op: 'item.add', floor: 'basement', type: 'sofa', name: 'Sofa', at: [8.671, 8.205], rot: 180, size: [2.917, 0.818, 0.82], material: '#8a8f98', as: 'sofa' },
+      { op: 'item.add', floor: 'basement', type: 'table', name: 'Coffee table', at: [8.671, 6.945], size: [0.972, 0.486, 0.36], material: '#b08a5a' },
+      { op: 'item.add', floor: 'upper', type: 'bed', name: 'Bed', at: [9.011, 5.778], rot: 180, size: [1.929, 2.107, 0.95], material: '#e8e4dc' },
+    ]);
+    const r = await run(['edit', copy, '--write', '--expect', rev], batch);
+    assert.equal(r.code, 0, r.out + r.err);
+    const after = await Bun.file(copy).text();
+    for (const id of ['basement:sofa:sofa', 'basement:table:coffee-table', 'upper:bed:bed']) assert(JSON.parse(r.out).changes.some((c: any) => c.id === id), `${id} in ${r.out}`);
+    assert(after.includes('Coffee table') && after.includes('type: bed'));
+    const shot = await run(['preview', copy, '--fast', '--floor', 'basement', '--out', join(shots, '3-basement.png')]);
+    assert.equal(shot.code, 0, shot.out + shot.err);
+    await run(['preview', copy, '--fast', '--floor', 'upper', '--out', join(shots, '4-upper.png')]);
+    console.log('edit with item.add furnished a scratch copy of the house');
+  } finally { await rm(dir, { recursive: true }); }
+}

@@ -107,6 +107,8 @@ export interface Stair {
   landing?: number;        // a straight stair: a landing this deep halfway up; an U stair: the landing's depth
   railing?: 'left' | 'right' | 'both' | 'none';   // posts and a handrail along its open sides (left/right going up); default none
   railing_material?: string;   // the posts' and handrail's material; default steel
+  under?: 'solid' | number;    // below the treads: solid down to the floor, or this deep under each step (a closed stair); default open treads
+  under_material?: string;     // what is below the treads; default white
   src: string;
 }
 

@@ -1,4 +1,5 @@
 import { DEVICE_KINDS, DEVICE_TYPE, FACING_LAMPS, LAMP_KINDS, POWER_KINDS } from '../core/edit-ops.ts';
+import { FLOOR_FIELDS } from '../core/ops/settings.ts';
 import { isDeviceSelection } from './tool-devices.ts';
 // The properties panel: the selected entry's keys from the house file, editable in place (numbers,
 // lists of numbers, materials as a picker of library ids and colours, true/false, text). With
@@ -6,6 +7,7 @@ import { isDeviceSelection } from './tool-devices.ts';
 
 import { elevation as itemElevation, elevationInspector } from './elevation.ts';
 import { applyCommands, type EditCommand } from './commands.ts';
+import { ITEM_SET_FIELDS } from '../core/ops/item.ts';
 import { furnitureLibrary } from './library.ts';
 import { materialsLibrary } from './materials-library.ts';
 import { roomSummary } from './room-list.ts';
@@ -21,6 +23,7 @@ import { describe, fmt, openingTitle, parseNum } from './inspector.ts';
 import { openingPresets } from './tool-opening-presets.ts';
 import { flipDoor } from './door-flip.ts';
 import { featureSections, isFeaturePath, siteOverview } from './panel-site.ts';
+import { roofSection } from './tool-roof.ts';
 
 const KIND_WORD: Record<string, string> = { wall: 'Wall', room: 'Room', item: 'Item', stair: 'Stairs', roof: 'Roof' };
 const SIDES: Record<string, string> = { n: 'North face', s: 'South face', e: 'East face', w: 'West face', left: 'Left face', right: 'Right face' };
@@ -253,6 +256,7 @@ export class Panel {
       add('Home Assistant', this.row('Entity', entity));
       if (!isDevice) return true;
     }
+    if (s.kind === 'roof') { for (const sec of roofSection(ed, s, () => this.render())) this.el.append(sec); return true; }
     if (s.kind === 'wall') {
       const l = wallLine(v);
       const len = l ? Math.hypot(l[1][0] - l[0][0], l[1][1] - l[0][1]) : null;
@@ -366,7 +370,7 @@ export class Panel {
     const shown = typeof value === 'number' ? (unit === '°' ? String(value) : fmt(value)) : value == null ? '' : String(value);
     const i = h('input', { type: 'text', inputmode: 'decimal', value: shown, placeholder, 'aria-label': unit }) as HTMLInputElement;
     i.onchange = () => {
-      if (i.value.trim() === '') { if (value !== undefined) this.ed.edit(d => d.remove(path)); return; }
+      if (i.value.trim() === '') { if (value !== undefined) this.unset(path); return; }
       const n = parseNum(i.value);
       if (n === null) { this.reject(`"${i.value}" is not a number`); i.value = shown; return; }
       if (n !== value) this.set(path, n);
@@ -377,7 +381,7 @@ export class Panel {
 
   private text(path: Path, value: unknown, placeholder: string): HTMLInputElement {
     const t = h('input', { type: 'text', value: value == null ? '' : String(value), placeholder }) as HTMLInputElement;
-    t.onchange = () => { const x = t.value.trim(); if (x) this.set(path, x); else if (value !== undefined) this.ed.edit(d => d.remove(path)); };
+    t.onchange = () => { const x = t.value.trim(); if (x) this.set(path, x); else if (value !== undefined) this.unset(path); };
     return t;
   }
 
@@ -393,7 +397,7 @@ export class Panel {
   }
 
   private mat(path: Path, value: unknown, placeholder = '', inherited = placeholder): HTMLElement[] {
-    const els = this.materialInput(typeof value === 'string' ? value : '', m => { if (m) this.set(path, m); else if (value !== undefined) this.ed.edit(d => d.remove(path)); });
+    const els = this.materialInput(typeof value === 'string' ? value : '', m => { if (m) this.set(path, m); else if (value !== undefined) this.unset(path); });
     (els[1] as HTMLInputElement).placeholder = placeholder;
     if (typeof value !== 'string' || !value) {
       const colour = swatchColor(this.ed, inherited);
@@ -421,8 +425,78 @@ export class Panel {
     }
   }
 
+  /** Remove a key (the default applies again). */
+  private unset(path: Path): void {
+    if (!this.viaItemSet(path, null)) this.ed.edit((d) => d.remove(path));
+  }
+
+  /** A key of the selected furniture or garden item (a whole key, or one number of `at` / `size`) is written by
+   *  `item.set` (#118), like the CLI does. Returns false for anything else (walls, rooms, devices, features ...). */
+  private viaItemSet(path: Path, value: unknown): boolean {
+    const s = this.ed.selection, base = s?.path;
+    if (!s || s.kind !== 'item' || !s.uid || !base || isDeviceSelection(s) || isFeaturePath(base)) return false;
+    const outdoor = base[0] === 'site' && base[1] === 'outdoor';
+    if (!outdoor && !(base[0] === 'floors' && base[2] === 'furniture')) return false;
+    if (path.length <= base.length || path.length > base.length + 2 || !base.every((k, i) => path[i] === k)) return false;
+    const key = String(path[base.length]);
+    if (!(ITEM_SET_FIELDS as readonly string[]).includes(key)) return false;
+    let next: unknown = value;
+    if (path.length === base.length + 2) {
+      const current = this.ed.doc!.get([...base, key]);
+      if (!Array.isArray(current) || value === null) return false;
+      next = [...current];
+      (next as unknown[])[Number(path[path.length - 1])] = value;
+    }
+    const fields: Record<string, unknown> = { [key]: next };
+    if (next === null && key === 'entity') fields.drop_refs = true;
+    let id = s.uid;
+    const ok = this.ed.edit(d => { id = String(applyCommands(d, [{ op: 'item.set', id: s.uid!, ...fields } as EditCommand])[0]?.id ?? id); });
+    if (!ok) this.rejected = true;
+    else if (id !== s.uid) this.ed.select(this.ed.selectionFrom({ uid: id }));
+    return true;
+  }
+
   private set(path: Path, value: unknown): void {
+    if (this.viaItemSet(path, value)) return;
+    // a floor's own settings (and its sloped ceiling's knee) go through floor.set: one validated path
+    const fl = path[0] === 'floors' && typeof path[1] === 'number' ? this.ed.raw?.floors?.[path[1]] : undefined;
+    if (fl && ((path.length === 3 && typeof path[2] === 'string' && path[2] in FLOOR_FIELDS) || (path.length === 4 && path[2] === 'ceiling' && path[3] === 'knee' && typeof fl.ceiling === 'object'))) {
+      const fields = path.length === 3 ? { [path[2]]: value } : { ceiling: { ...fl.ceiling, knee: value } };
+      if (!this.ed.edit((d) => { applyCommands(d, [{ op: 'floor.set', floor: String(fl.id), ...fields } as EditCommand]); })) this.rejected = true;
+      return;
+    }
     if (!this.ed.edit((d) => d.set(path, value))) this.rejected = true;
+  }
+
+  /** The "Add setting" menu of a floor: the settings it does not have yet, each added with a sensible value. */
+  private addSetting(parent: HTMLElement, fi: number): void {
+    const f = this.ed.raw?.floors?.[fi] ?? {};
+    const dflt = this.ed.raw?.defaults ?? {};
+    const OPTIONS: [string, string, () => unknown][] = [
+      ['facade', 'Façade (outer skin)', () => 'brick'],
+      ['facade_from', 'Plinth start (façade from a height)', () => 1],
+      ['cut', 'Plan cut height', () => dflt.cut ?? 1.25],
+      ['ceiling', 'Sloped ceiling (knee wall)', () => ({ knee: 1 })],
+      ['height', 'Ceiling height', () => dflt.height ?? 2.5],
+      ['wall', 'Inner wall thickness', () => dflt.wall ?? 0.12],
+      ['outer_wall', 'Outer wall thickness', () => dflt.outer_wall ?? 0.3],
+      ['sill', 'Window sill height', () => dflt.sill ?? 0.9],
+      ['head', 'Window/door head height', () => dflt.head ?? 2.1],
+      ['door_height', 'Door height', () => dflt.door_height ?? 2.05],
+      ['door_width', 'Door width', () => dflt.door_width ?? 0.9],
+      ['window_width', 'Window width', () => dflt.window_width ?? 1.2],
+    ];
+    const open = OPTIONS.filter(([k]) => f[k] === undefined);
+    if (!open.length) return;
+    const sel = h('select', { 'aria-label': 'Add setting', 'data-add-setting': '' }) as HTMLSelectElement;
+    sel.append(h('option', { value: '' }, 'Add setting…'));
+    for (const [k, label] of open) sel.append(h('option', { value: k }, label));
+    sel.onchange = () => {
+      const o = open.find(([k]) => k === sel.value);
+      if (o) this.set(['floors', fi, o[0]], o[2]());
+      sel.value = '';
+    };
+    parent.append(h('div', { class: 'row' }, h('label', {}, 'add'), (() => { const v = h('div', { class: 'vals' }); v.append(sel); return v; })()));
   }
 
   private field(parent: HTMLElement, path: Path, key: string, v: unknown): void {
@@ -542,7 +616,11 @@ export class Panel {
     this.el.append(list);
     const fs = h('fieldset');
     fs.append(h('legend', {}, 'floor'));
-    for (const [k, v] of Object.entries(f)) if (v === null || typeof v !== 'object') this.field(fs, ['floors', fi, k], k, v);
+    for (const [k, v] of Object.entries(f)) {
+      if (v === null || typeof v !== 'object') this.field(fs, ['floors', fi, k], k, v);
+      else if (k === 'ceiling' && !Array.isArray(v)) this.field(fs, ['floors', fi, k, 'knee'], 'ceiling knee', (v as any).knee);
+    }
+    this.addSetting(fs, fi);
     this.el.append(fs, infoSection(ed,['floors',fi],f,null));
     const act = h('div', { class: 'actions' });
     act.append(btn('Add a floor above', () => {

@@ -20,7 +20,7 @@ test('preview rotates about centre and stays aligned with click', () => {
 });
 
 test('insertion without an existing list preserves siblings and unique identities', () => {
-  const doc = HouseDocument.parse('house: Test\nfloors:\n  - id: basement # keep\n    furniture: [{type: box, id: sofa-1}]\n  - id: ground\n    walls: []\n');
+  const doc = HouseDocument.parse('house: Test\nfloors:\n  - id: basement # keep\n    z: -2.6\n    walls: [[0, 0, 4, 0]]\n    furniture: [{type: box, id: sofa-1}]\n  - id: ground\n    z: 0\n    walls: [[0, 0, 4, 0]]\n');
   expect(insertFurniture(doc,1,'sofa',[2,3],90,.5)).toBe('sofa-2');
   expect(insertFurniture(doc,1,'sofa',[1,3],0,0)).toBe('sofa-3');
   expect(doc.findItem('sofa-2')?.item).toMatchObject({at:[2,3],rot:90,z:.5});
@@ -28,7 +28,7 @@ test('insertion without an existing list preserves siblings and unique identitie
 });
 
 test('placement stays transient until click, rotates, snaps and exits', () => {
-  const doc = HouseDocument.parse('house: Test\nfloors: [{id: ground, walls: []}]\n');
+  const doc = HouseDocument.parse('house: Test\nfloors: [{id: ground, z: 0, walls: [[0, 0, 4, 0]]}]\n');
   const before = doc.toString();
   let finished = 0;
   let selected = '';

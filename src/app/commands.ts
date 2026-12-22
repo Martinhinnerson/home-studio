@@ -6,6 +6,10 @@ import { HouseDocument, normalize, validate, problemText } from '../core/index.t
 import { parseLength } from '../core/units.ts';
 import type { P2 } from '../core/spec.ts';
 import * as ops from '../core/edit-ops.ts';
+import * as stairOps from '../core/ops/stair.ts';
+import * as roofOps from '../core/ops/roof.ts';
+import * as itemOps from '../core/ops/item.ts';
+import * as settings from '../core/ops/settings.ts';
 import { setElevation } from './elevation.ts';
 import { itemPlace, moveItem, turnItem } from './edits.ts';
 
@@ -20,7 +24,12 @@ export type EditCommand = Base & (
   | { op: 'setBase'; id: string; z: Len }
   | { op: 'item.copy'; id: string; at?: Pt; by?: Pt; drop_refs?: boolean }
   | { op: 'item.delete'; id: string; drop_refs?: boolean }
-  | { op: 'house.init'; name: string }
+  | { op: 'item.add'; floor?: string; site?: boolean; type?: string; model?: string; at?: Pt; rect?: Len[]; rot?: number; z?: Len; size?: Len[]; material?: string; name?: string; id?: string; entity?: string; [style: string]: unknown }
+  | { op: 'item.set'; id: string; at?: Pt; rot?: number | null; z?: Len | null; size?: Len[] | null; material?: string | null; name?: string | null; entity?: string | null; drop_refs?: boolean; [style: string]: unknown }
+  | { op: 'house.init'; name: string; language?: 'en' | 'sv'; defaults?: Record<string, unknown> }
+  | { op: 'house.set'; name?: string; language?: 'en' | 'sv' | null; defaults?: Record<string, unknown> | null }
+  | { op: 'floor.set'; floor: string; [setting: string]: unknown }
+  | { op: 'site.set'; [setting: string]: unknown }
   | { op: 'floor.add'; id: string; z?: Len; height?: Len; name?: string }
   | { op: 'wall.add'; floor: string; from?: Pt; to?: Pt; points?: Pt[]; closed?: boolean; thickness?: Len; outer?: boolean; material?: string; finish?: Record<string, string> }
   | { op: 'wall.move-end'; wall: Ref; end: 'from' | 'to'; at: Pt; detach?: boolean }
@@ -45,6 +54,12 @@ export type EditCommand = Base & (
   | { op: 'sensor.add'; floor: string; kind: 'motion' | 'leak' | 'power'; at?: Pt; room?: string; entity?: string; z?: Len }
   | { op: 'sensor.set'; sensor: Ref; kind?: string; at?: Pt; room?: string; entity?: string | null; z?: Len | null; drop_refs?: boolean }
   | { op: 'sensor.delete'; sensor: Ref; drop_refs?: boolean }
+  | { op: 'stair.add' | 'stair.set' | 'stair.delete'; floor?: string; stair?: string; [field: string]: unknown }
+  | { op: 'roof.add' | 'roof.set'; roof?: string; [field: string]: unknown }
+  | { op: 'roof.delete'; roof: string }
+  | { op: 'dormer.add'; roof: string; [field: string]: unknown }
+  | { op: 'dormer.set'; dormer: string; [field: string]: unknown }
+  | { op: 'dormer.delete'; dormer: string }
 );
 
 export class CommandError extends Error {
@@ -60,7 +75,12 @@ export const COMMANDS: { op: string; fields: string[]; summary: string; example:
   { op: 'setBase', fields: ['id','z'], summary: 'set furniture base relative to its floor or garden grade', example: '{"op":"setBase","id":"cabinet","z":"12 cm"}' },
   { op: 'item.copy', fields: ['id', 'at', 'by', 'drop_refs'], summary: 'copy an item to `at` or `by` from it; an HA entity or sensor is refused unless drop_refs (then the copy has none). Alias names the copy', example: '{"op":"item.copy","id":"cabinet","by":[1,0],"as":"c2"}' },
   { op: 'item.delete', fields: ['id', 'drop_refs'], summary: 'delete an item (drop_refs to lose its HA entity or sensor)', example: '{"op":"item.delete","id":"cabinet"}' },
-  { op: 'house.init', fields: ['name'], summary: 'start an empty file', example: '{"op":"house.init","name":"Cabin"}' },
+  { op: 'item.add', fields: ['floor', 'site', ...itemOps.ITEM_ADD_FIELDS], summary: 'add furniture on a floor, or a garden thing with site:true: a catalogue type (sofa, bed, tree ...) and/or a model (lib:<id>, a kit name or a .glb); at [x, y] or rect; rot, z (base), size [w, d, h], material (id or #rrggbb), name, id, entity (HA binding), and the style keys of the format (frame, fabric, r, shape ...). Without an id the uid is floor:type:name. Alias names it', example: '{"op":"item.add","floor":"ground","type":"sofa","at":[3,2],"rot":90,"size":[2.2,0.95,0.8],"material":"#6b7a8f","name":"Sofa","as":"sofa"}' },
+  { op: 'item.set', fields: ['id', ...itemOps.ITEM_SET_FIELDS, 'drop_refs'], summary: 'change furniture or a garden thing: at, rot, z, size, material, name, entity and the style keys; null removes a key (removing its entity needs drop_refs). A rename changes a derived uid', example: '{"op":"item.set","id":"ground:sofa:sofa","size":[2.4,1,0.8],"material":"#336699"}' },
+  { op: 'house.init', fields: ['name', 'language', 'defaults'], summary: 'start an empty file, optionally with its language (en|sv) and defaults', example: '{"op":"house.init","name":"Cabin","language":"sv","defaults":{"height":2.4}}' },
+  { op: 'house.set', fields: ['name', 'language', 'defaults'], summary: 'rename the house, set its language (renames element ids) or defaults (merged; null removes a key)', example: '{"op":"house.set","defaults":{"cut":"1.1 m","furniture":"simple"}}' },
+  { op: 'floor.set', fields: ['floor', ...Object.keys(settings.FLOOR_FIELDS)], summary: 'set a floor\'s name, z, height, facade (material, #rrggbb or false), facade_from (plinth start), cut, ceiling (knee height or {knee, slope, across, from, to, flat}) and wall/door/window defaults; null removes a key', example: '{"op":"floor.set","floor":"ground","facade":"brick","facade_from":"1.8 m","ceiling":{"knee":0.85}}' },
+  { op: 'site.set', fields: [...settings.SITE_FIELDS], summary: 'set the site\'s grade, plot [x0,y0,x1,y1], ground (material or false), latitude, longitude, center, outdoor_center, lift; null removes a key (roofs and features have their own commands)', example: '{"op":"site.set","grade":-0.8,"ground":false,"plot":[-5,-5,20,15]}' },
   { op: 'floor.add', fields: ['id', 'z', 'height', 'name'], summary: 'add a floor (z defaults to on top of the last one)', example: '{"op":"floor.add","id":"ground","height":2.6}' },
   { op: 'wall.add', fields: ['floor', 'from', 'to', 'points', 'closed', 'thickness', 'outer', 'material', 'finish'], summary: 'draw one wall (from, to) or a chain (points, closed); reports the walls it joins. Alias @a is the first, @a.N the Nth (0-based)', example: '{"op":"wall.add","floor":"ground","points":[[0,0],[6,0],[6,4],[0,4]],"closed":true,"outer":true,"thickness":"30 cm","as":"shell"}' },
   { op: 'wall.move-end', fields: ['wall', 'end', 'at', 'detach'], summary: 'drag one end; joined ends follow unless detach', example: '{"op":"wall.move-end","wall":"ground.walls[0]","end":"to","at":[6.5,0]}' },
@@ -85,6 +105,8 @@ export const COMMANDS: { op: string; fields: string[]; summary: string; example:
   { op: 'sensor.add', fields: ['floor', 'kind', 'at', 'room', 'entity', 'z'], summary: 'add a motion sensor (in the room under `at`, or `room`), a leak sensor or a power sensor; entity may come later. Alias @a names it', example: '{"op":"sensor.add","floor":"ground","kind":"motion","at":[2,1],"entity":"binary_sensor.hall_motion"}' },
   { op: 'sensor.set', fields: ['sensor', 'kind', 'at', 'room', 'entity', 'z', 'drop_refs'], summary: 'move or rebind a sensor; a motion sensor moved into another room takes that room', example: '{"op":"sensor.set","sensor":"ground.leaks[0]","at":[9.3,6.4]}' },
   { op: 'sensor.delete', fields: ['sensor', 'drop_refs'], summary: 'delete a sensor (drop_refs to lose its entity)', example: '{"op":"sensor.delete","sensor":"ground.motion[0]","drop_refs":true}' },
+  ...stairOps.STAIR_COMMANDS,
+  ...roofOps.ROOF_COMMANDS,
 ];
 
 export function commandHelp(): string {
@@ -98,7 +120,9 @@ type Target =
   | { kind: 'wall'; fi: number; wi: number }
   | { kind: 'opening'; fi: number; wi: number; j: number }
   | { kind: 'room'; fi: number; key: string }
-  | { kind: 'sensor'; fi: number; list: 'motion' | 'leaks' | 'power'; k: number };
+  | { kind: 'sensor'; fi: number; list: 'motion' | 'leaks' | 'power'; k: number }
+  | stairOps.StairTarget
+  | roofOps.RoofTarget;
 
 class ItemError extends Error { constructor(readonly target: string, message: string, readonly field?: string) { super(message); } }
 
@@ -244,13 +268,32 @@ class Run {
         push(c.op, r);
         return this.bind(c, { kind: 'item', id: r.id });
       }
+      case 'item.add': {
+        const target = this.itemTarget(c);
+        const r = itemOps.addItem(doc, target, this.itemFields(c));
+        push(c.op, r);
+        return this.bind(c, { kind: 'item', id: r.id });
+      }
+      case 'item.set': {
+        const id = this.itemId(c.id);
+        const r = itemOps.setItem(doc, id, { ...this.itemFields(c, true), dropRefs: this.bool(c.drop_refs, 'drop_refs') });
+        push(c.op, r);
+        this.rebind(r.from, r.id);
+        return this.bind(c, { kind: 'item', id: r.id });
+      }
       case 'item.delete': {
         const id = this.itemId(c.id);
         push(c.op, ops.deleteItem(doc, id, this.bool(c.drop_refs, 'drop_refs')));
         for (const [k, t] of this.aliases) if (t.kind === 'item' && t.id === id) this.aliases.delete(k);
         return;
       }
-      case 'house.init': return push(c.op, ops.initHouse(doc, c.name));
+      case 'house.init': {
+        const r = ops.initHouse(doc, c.name);
+        return push(c.op, { ...r, ...settings.seedHouse(doc, { language: c.language, defaults: c.defaults }) });
+      }
+      case 'house.set': return push(c.op, settings.setHouse(doc, { name: c.name, language: c.language, defaults: c.defaults }));
+      case 'floor.set': { const { op: _o, as: _a, floor, ...fields } = c; return push(c.op, settings.setFloor(doc, this.str(floor, 'floor'), fields)); }
+      case 'site.set': { const { op: _o, as: _a, ...fields } = c; return push(c.op, settings.setSite(doc, fields)); }
       case 'floor.add':
         return push(c.op, ops.addFloor(doc, { id: c.id, z: this.optLen(c.z, 'z', true), height: this.optLen(c.height, 'height'), name: c.name === undefined ? undefined : this.str(c.name, 'name') }));
       case 'wall.add': {
@@ -405,7 +448,47 @@ class Run {
         push(c.op, ops.deleteSensor(doc, t, this.bool(c.drop_refs, 'drop_refs')));
         return this.shiftSensor(t);
       }
+      case 'stair.add': case 'stair.set': case 'stair.delete': {
+        const r = stairOps.stairCommand(doc, c as stairOps.StairCommand, this.aliases as any, (v, f, signed) => this.len(v, f, signed));
+        push(c.op, r.change);
+        return r.target && this.bind(c, r.target);
+      }
+      case 'roof.add': case 'roof.set': case 'roof.delete': case 'dormer.add': case 'dormer.set': case 'dormer.delete': {
+        const r = roofOps.roofCommand(doc, c as roofOps.RoofCommand, this.aliases);
+        push(c.op, r.change);
+        return r.target && this.bind(c, r.target);
+      }
     }
+  }
+
+  itemTarget(c: Record<string, any>): number | 'site' {
+    if ((c.floor === undefined) === (c.site === undefined)) this.fail('give floor or site (not both)', 'floor');
+    if (c.site !== undefined) { if (c.site !== true) this.fail('site is true', 'site'); return 'site'; }
+    return ops.floorIndex(this.doc.raw(), this.str(c.floor, 'floor'));
+  }
+  /** The fields of an item.add / item.set, lengths parsed. */
+  itemFields(c: Record<string, any>, set = false): itemOps.ItemFields {
+    const f: itemOps.ItemFields = {};
+    if (c.type !== undefined) f.type = this.str(c.type, 'type');
+    if (c.model !== undefined) f.model = this.str(c.model, 'model');
+    if (c.id !== undefined && !set) f.id = this.str(c.id, 'id');
+    if (c.at !== undefined) f.at = this.pt(c.at, 'at');
+    if (c.rect !== undefined) {
+      if (!Array.isArray(c.rect) || c.rect.length !== 4) this.fail('rect is [x0, y0, x1, y1]', 'rect');
+      f.rect = c.rect.map((v: unknown) => this.len(v, 'rect', true));
+    }
+    if (c.rot !== undefined && c.rot !== null && !Number.isFinite(c.rot)) this.fail('rot is degrees', 'rot');
+    if (c.rot !== undefined) f.rot = c.rot;
+    if (c.z !== undefined) f.z = this.optNullLen(c.z, 'z', true);
+    if (c.size !== undefined) {
+      if (c.size !== null && (!Array.isArray(c.size) || (c.size.length !== 2 && c.size.length !== 3))) this.fail('size is [width, depth, height] in metres (the height may be left out)', 'size');
+      f.size = c.size === null ? null : (c.size as unknown[]).map((x) => this.len(x, 'size'));
+    }
+    for (const k of ['material', 'name', 'entity'] as const) if (c[k] !== undefined) f[k] = this.optStr(c[k], k) as string | null;
+    const extra: Record<string, unknown> = {};
+    for (const k of itemOps.ITEM_EXTRA_KEYS) if (c[k] !== undefined) extra[k] = c[k];
+    if (Object.keys(extra).length) f.extra = extra;
+    return f;
   }
 
   size(v: unknown): number[] {
