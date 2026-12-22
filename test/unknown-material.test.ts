@@ -3,7 +3,9 @@ import { expect, test } from 'bun:test';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import YAML from 'yaml';
-import { stageCommands } from '../src/app/commands.ts';
+import { applyCommands, stageCommands } from '../src/app/commands.ts';
+import { Editor } from '../src/app/editor.ts';
+import type { Viewport } from '../src/app/viewport.ts';
 import { unknownMaterials } from '../src/core/ops/material.ts';
 import { Materials } from '../src/geom/materials.ts';
 
@@ -25,6 +27,49 @@ test('other ops that take a material refuse it too', () => {
 test('a file that already has one can still be edited elsewhere', () => {
   const r = stageCommands(fixture('badmat'), [{ op: 'move', id: 'shelf', at: [2, 2] }] as any);
   expect(r.changes.length).toBe(1);
+});
+
+// the health fixture has one: lamp-shade, third in the furniture list, after `sofa` and `table`
+test('a list shift does not make an old unknown material look new', () => {
+  const run = (cmds: unknown[], text = fixture('health')) => stageCommands(text, cmds as any);
+  const shade = (text: string) => YAML.parse(text).floors[0].furniture.findIndex((f: any) => f.material === 'no_such_paint');
+  const gone = run([{ op: 'item.delete', id: 'sofa' }]).document.toString();
+  expect(shade(gone)).toBe(1);
+  run([{ op: 'item.delete', id: 'lamp-shade' }]);
+  // back again at another position, with edits to the entry itself, in one batch
+  run([{ op: 'item.delete', id: 'sofa' }, { op: 'item.delete', id: 'table' }, { op: 'move', id: 'lamp-shade', at: [1, 1] }, { op: 'item.set', id: 'lamp-shade', size: [0.2, 0.2, 0.2] }]);
+  // entries re-ordered by hand keep working too: the next batch compares with the order it starts from
+  const data = YAML.parse(fixture('health'));
+  data.floors[0].furniture.reverse();
+  run([{ op: 'item.delete', id: 'bust' }, { op: 'move', id: 'lamp-shade', at: [1, 1] }], YAML.stringify(data));
+});
+
+test('a new use of an unknown material is still refused when lists shift', () => {
+  const run = (cmds: unknown[]) => () => stageCommands(fixture('health'), cmds as any);
+  const box = { op: 'item.add', floor: 'ground', type: 'box', id: 'stool', at: [2, 2] };
+  expect(run([{ op: 'item.delete', id: 'sofa' }, { op: 'item.set', id: 'table', material: 'nope' }])).toThrow(/unknown material 'nope'/);
+  expect(run([{ op: 'item.delete', id: 'sofa' }, { op: 'item.set', id: 'table', material: 'no_such_paint' }])).toThrow(/furniture\[0\]\.material: unknown/);
+  expect(run([{ ...box, material: 'no_such_paint' }])).toThrow(/unknown material 'no_such_paint'/);
+  // the count in the file stays at one, but it is another entry that uses it
+  expect(run([{ op: 'item.delete', id: 'lamp-shade' }, { op: 'item.set', id: 'table', material: 'no_such_paint' }])).toThrow(/unknown material/);
+  expect(run([{ op: 'item.delete', id: 'lamp-shade' }, { ...box, material: 'no_such_paint' }])).toThrow(/unknown material/);
+});
+
+test('deleting past an unknown material is one editor undo step back to the exact text', () => {
+  const prev = Object.getOwnPropertyDescriptor(globalThis, 'document');
+  Object.defineProperty(globalThis, 'document', { configurable: true, value: { createElement: () => ({}) } });
+  try {
+    const ed = new Editor({ el: { appendChild() {} }, clearModel() {}, reframe() {} } as unknown as Viewport);
+    ed.drawSelection = ed.rebuild = () => {};
+    ed.load(fixture('health'), null);
+    expect(ed.edit((d) => { applyCommands(d, [{ op: 'item.delete', id: 'sofa' } as any]); })).toBe(true);
+    expect(ed.doc!.toString()).not.toContain('id: sofa');
+    ed.undo();
+    expect(ed.doc!.toString()).toBe(fixture('health'));
+  } finally {
+    if (prev) Object.defineProperty(globalThis, 'document', prev);
+    else Reflect.deleteProperty(globalThis, 'document');
+  }
 });
 
 test('unknownMaterials lists the path of each', () => {

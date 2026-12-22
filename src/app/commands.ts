@@ -27,6 +27,7 @@ import * as styleOps from '../core/ops/opening-style.ts';
 import * as terrainOps from '../core/ops/terrain.ts';
 import { setElevation } from './elevation.ts';
 import { itemPlace, moveItem, turnItem } from './edits.ts';
+import { firstTree, nextTree, pathKey, type Tree } from './house-track.ts';
 
 type Len = number | string;
 type Pt = [Len, Len];
@@ -781,6 +782,15 @@ function targetOf(c: Record<string, unknown>): string {
   return '';
 }
 
+/** Each unknown material with the entry that holds it, whatever position that entry has now. */
+function unknownUses(tree: Tree) {
+  return materialOps.unknownMaterials(tree.raw).map((use) => {
+    let n = use.at.length;
+    while (!tree.byPath.has(pathKey(use.at.slice(0, n)))) n--;   // the root is always there
+    return { use, key: `${tree.byPath.get(pathKey(use.at.slice(0, n)))!.token} ${use.id}` };
+  });
+}
+
 /** Called around each operation of a batch. `before` may return the operation to run instead, or throw to fail it. */
 export interface CommandHooks {
   before?(index: number, command: Record<string, unknown>, doc: HouseDocument): Record<string, unknown> | void;
@@ -793,7 +803,10 @@ export function applyCommands(doc: HouseDocument, batch: readonly EditCommand[],
     throw new CommandError(-1, '', 'expected an array of 1 to 100 operations');
   }
   const run = new Run(doc, requireExplicit);
-  const unknownBefore = new Set(materialOps.unknownMaterials(doc.raw()).map((u) => `${u.at.join('.')}=${u.id}`));
+  // With unknown materials already in the file, follow each entry through the batch: its position may change.
+  let tree = materialOps.unknownMaterials(doc.raw()).length ? firstTree(doc.raw()) : undefined;
+  const unknownBefore = new Map<string, number>();
+  if (tree) for (const { key } of unknownUses(tree)) unknownBefore.set(key, (unknownBefore.get(key) ?? 0) + 1);
   batch.forEach((value, i) => {
     if (!value || typeof value !== 'object' || Array.isArray(value)) throw new CommandError(i, '', 'expected command object');
     const c = value as Record<string, unknown>;
@@ -807,6 +820,7 @@ export function applyCommands(doc: HouseDocument, batch: readonly EditCommand[],
     try {
       run.run(hooks.before?.(i, c, doc) ?? c);
       hooks.after?.(i, doc);
+      if (tree) tree = nextTree(tree, doc.raw(), String(i)).tree;
     } catch (e) {
       if (e instanceof ItemError) throw new CommandError(i, e.target, e.message, e.field);
       if (e instanceof ops.OpError) throw new CommandError(i, target, e.message, e.field);
@@ -818,7 +832,12 @@ export function applyCommands(doc: HouseDocument, batch: readonly EditCommand[],
   const last = batch.length - 1;
   if (problems.length) throw new CommandError(last, targetOf(batch[last] as any), problemText(problems));
   try { normalize(raw); } catch (e) { throw new CommandError(last, targetOf(batch[last] as any), (e as Error).message); }
-  const badMaterial = materialOps.unknownMaterials(raw).find((u) => !unknownBefore.has(`${u.at.join('.')}=${u.id}`));   // a material the house does not define
+  // a material the house does not define, in an entry that did not use it that often before
+  const badMaterial = !tree ? materialOps.unknownMaterials(raw)[0] : unknownUses(tree).find(({ key }) => {
+    const left = unknownBefore.get(key) ?? 0;
+    unknownBefore.set(key, left - 1);
+    return left < 1;
+  })?.use;
   if (badMaterial) throw new CommandError(last, targetOf(batch[last] as any), materialOps.unknownMaterialText(badMaterial), badMaterial.key);
   const changes: Record<string, unknown>[] = [...run.changes];
   for (const [id, { before, after }] of run.touched) {
