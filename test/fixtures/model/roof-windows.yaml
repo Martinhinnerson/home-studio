@@ -1,0 +1,55 @@
+# Roof windows (#202): a gable roof over an attic with knee walls, three windows in its slopes (one
+# with a contact sensor, one with a dark sash), and a hip roof over a single-storey wing with one
+# window on its long south slope. The slopes and the attic's sloping ceiling are cut under them.
+format: 1
+house: Roof windows
+site:
+  grade: -0.2
+  roofs:
+    - name: Main
+      floor: attic
+      type: gable
+      ridge: x
+      pitch: 40
+      overhang: 0.4
+      windows:
+        - {side: s, at: 3.0, up: 1.2, width: 0.78, height: 1.4, entity: binary_sensor.attic_roof_window}
+        - {side: s, at: 9.0, up: 1.2, width: 1.14, height: 1.18, frame: roof_metal}
+        - {side: n, at: 6.0, up: 1.0}
+    - name: Wing
+      floor: ground
+      type: hip
+      ridge: x
+      pitch: 30
+      overhang: 0.4
+      rect: [12, 1, 20, 7]
+      windows:
+        - {side: s, at: 16.0, up: 0.8, width: 0.78, height: 1.0}
+floors:
+  - id: ground
+    z: 0
+    height: 2.5
+    facade: render
+    walls:
+      - {from: [0, 0], to: [12, 0], outer: true}
+      - {from: [12, 0], to: [12, 8], outer: true}
+      - {from: [12, 8], to: [0, 8], outer: true}
+      - {from: [0, 8], to: [0, 0], outer: true}
+      - {from: [12, 1], to: [20, 1], outer: true}
+      - {from: [20, 1], to: [20, 7], outer: true}
+      - {from: [20, 7], to: [12, 7], outer: true}
+    rooms:
+      - {key: hall, rects: [[0, 0, 12, 8]]}
+      - {key: studio, rects: [[12, 1, 20, 7]]}
+  - id: attic
+    z: 2.7
+    height: 2.4
+    ceiling: {knee: 1.0}
+    facade: render
+    walls:
+      - {from: [0, 0], to: [12, 0], outer: true}
+      - {from: [12, 0], to: [12, 8], outer: true}
+      - {from: [12, 8], to: [0, 8], outer: true}
+      - {from: [0, 8], to: [0, 0], outer: true}
+    rooms:
+      - {key: loft, rects: [[0, 0, 12, 8]]}

@@ -73,6 +73,20 @@ export function freehandOutline(samples: XY[], tol: number): XY[] {
   return ring;
 }
 
+/**
+ * A sketched open line (a path, fence or hedge) as a polyline: thinned, then RDP, rounded to mm. The first
+ * and last sample stay. Returns [] when the stroke is shorter than 3 tolerances (a tap or a scribble).
+ */
+export function freehandLine(samples: XY[], tol: number): XY[] {
+  const pts = thin(samples, tol / 4);
+  if (pts.length < 2) return [];
+  const r3 = (v: number) => Math.round(v * 1000) / 1000;
+  const line = simplifyLine(pts, tol).map(([x, y]) => [r3(x), r3(y)] as XY).filter((p, k, all) => k === 0 || hyp(p, all[k - 1]) > 1e-6);
+  let len = 0;
+  for (let k = 1; k < line.length; k++) len += hyp(line[k], line[k - 1]);
+  return line.length < 2 || len < tol * 3 ? [] : line;
+}
+
 /** True when two segments of the ring cross (a figure-eight sketch): the file would refuse it. */
 export function selfCrossing(r: XY[]): boolean {
   const n = r.length;
@@ -83,4 +97,14 @@ export function selfCrossing(r: XY[]): boolean {
     if (cross(a, b, c) * cross(a, b, d) < 0 && cross(c, d, a) * cross(c, d, b) < 0) return true;
   }
   return false;
+}
+
+/** A closed ring simplified at `tol` (#196, the Simplify chip): split at the corner farthest from the first, RDP on both halves. */
+export function simplifyRing(ring: XY[], tol: number): XY[] {
+  if (ring.length <= 3) return ring.slice();
+  let far = 0, fd = -1;
+  ring.forEach((p, k) => { const d = hyp(p, ring[0]); if (d > fd) { fd = d; far = k; } });
+  const a = simplifyLine(ring.slice(0, far + 1), tol);
+  const b = simplifyLine([...ring.slice(far), ring[0]], tol);
+  return [...a, ...b.slice(1, -1)];
 }

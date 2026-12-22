@@ -575,6 +575,10 @@ dialog.changes { width: min(520px, 94vw); max-height: 75vh; padding: 14px; }
 #tool-options .seg.chips { display: inline-flex; flex-wrap: wrap; }
 #tool-options .seg.chips button { white-space: nowrap; }
 #tool-options .seg.chips[hidden] { display: none; }
+#tool-options .opt-btn { white-space: nowrap; }
+#tool-options .opt-btn[hidden] { display: none; }
+#tool-options .opt-btn[aria-pressed=true] { background: var(--btn-on); color: #fff; }
+#tool-options .seg.chips button:disabled { opacity: .4; cursor: not-allowed; }
 /* the options sit beside the tool's name and wrap within themselves: one row less over the plan */
 @container vp (min-width: 701px) {
   #context-bar:is([data-tool=areas], [data-tool=paths], [data-tool=fences]) { max-width: calc(100% - 300px); }
@@ -605,6 +609,7 @@ dialog.changes { width: min(520px, 94vw); max-height: 75vh; padding: 14px; }
 .palette-picker .pp-swatch b, .palette-picker .pp-swatch small { padding: 0 5px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .palette-picker .pp-swatch small { color: var(--muted); font-size: 11px; }
 .palette-picker .pp-note, .palette-picker .pp-diff { color: var(--muted); font-size: 12px; margin: 6px 0 0; }
+.palette-picker .pp-import { display: flex; align-items: center; gap: 10px; margin-bottom: 6px; font-size: 12px; }
 .palette-picker .pp-drift-row { font-size: 12px; margin: 6px 0 0; }
 .palette-picker .pp-drift-row button { margin-left: 4px; }
 .palette-picker .pp-note code { word-break: break-all; }

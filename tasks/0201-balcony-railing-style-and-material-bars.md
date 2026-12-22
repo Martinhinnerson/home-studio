@@ -1,7 +1,7 @@
 ---
 id: 201
 title: Balcony railing style and material (bars, panel, glass) instead of always glass
-status: taken
+status: done
 labels:
   - agent-ready
   - editor
@@ -17,3 +17,5 @@ From #61: the owner's upper balcony railing is metal. src/geom/balcony.ts always
 ## Log
 
 - 2026-12-22T17:52:12.795Z claude-balrail: taken
+- 2026-12-22T17:54:17.506Z claude-balrail: status: done
+- 2026-12-22T17:54:17.506Z claude-balrail: balcony.railing now true|false|{style,height,material}; bars style added to deck+balcony fences; files: src/geom/balcony.ts, src/geom/site-features.ts, src/core/{spec,normalize,site-features}.ts, src/core/ops/balcony.ts, schema/house.schema.json, src/app/panel-site.ts, docs/format.md, test/roofwin.test.ts. No balcony Properties panel exists; not added.

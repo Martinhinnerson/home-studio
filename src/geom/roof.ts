@@ -627,7 +627,9 @@ function roofWindows(c: Ctx, nodes: SceneNode[], wins: WinFrame[], faces: { plan
   wins.forEach((wf, k) => {
     const face = faces.find((f) => f.side === wf.win.side);
     if (!face) return;
-    nodes.push(node(c, `${c.names.roof} window ${k + 1}`, roofWindowMesh(wf, face.plane, dt, c.mats), 'window', wf.win.src));
+    const n = node(c, `${c.names.roof} window ${k + 1}`, roofWindowMesh(wf, face.plane, dt, c.mats), 'window', wf.win.src);
+    if (wf.win.entity) Object.assign(n.extras!, { entity_id: wf.win.entity, kind: 'window' });   // the twin lists it (#202)
+    nodes.push(n);
   });
 }
 

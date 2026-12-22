@@ -13,7 +13,7 @@ import { HouseError, normalize } from '../normalize.ts';
 import type { House, SiteFeature } from '../spec.ts';
 import { parseLength } from '../units.ts';
 import { OpError } from '../edit-ops.ts';
-import { FEATURE_TYPES } from '../site-features.ts';
+import { FEATURE_TYPES, ONLY } from '../site-features.ts';
 import { areaOf, lengthOf } from '../../geom/site-shape.ts';
 
 export const GARDEN_TYPES = Object.keys(FEATURE_TYPES);
@@ -32,7 +32,7 @@ type Len = (v: unknown, field: string, signed?: boolean) => number;
 /** For COMMANDS in src/app/commands.ts (edit --help). */
 export const GARDEN_COMMANDS = [
   { op: 'feature.add', fields: ['type', ...FEATURE_FIELDS, 'as'], summary: `add a garden feature to site.features: type ${GARDEN_TYPES.join('|')}; points (a line's centre line, at least 2, or an area's outline, at least 3), width, height, material, z/level (base), radius (rounded corners), closed; style (fence: picket|board|panel|mesh|glass), pattern (paving), kerbs (path, driveway: true or {material, width 0.05, height 0.03}), fill (bed), centre (road: dashed|solid|none, default dashed), depth and rim (pond; pool: depth 1.4, rim = coping; a pool's z is its rim level above the garden, and with terrain the ground round it is held flat there), sides and steps (deck, terrace: "s" or {side, width, offset}; pool: steps down inside), railing (deck, terrace: true or {style, height, material, sides, gaps}; free sides only), retain (wall: {upper, lower}, a retaining wall: the ground's height above grade on its left and right, looking along it; height is then the parapet above the upper side, default 0). Without an id the uid is site:<type>:<name>. Alias names it`, example: '{"op":"feature.add","type":"path","name":"Garden path","points":[[3,-9],[3,-4.5],[5,-2.5]],"width":1.1,"material":"gravel","as":"path"}' },
-  { op: 'feature.set', fields: ['feature', ...FEATURE_FIELDS.filter((k) => k !== 'id')], summary: 'change a feature (its uid, name, "site.features[i]" or an alias): points and any key of feature.add; null removes a key (back to the type\'s default)', example: '{"op":"feature.set","feature":"Garden path","width":1.4}' },
+  { op: 'feature.set', fields: ['feature', 'type', ...FEATURE_FIELDS.filter((k) => k !== 'id')], summary: 'change a feature (its uid, name, "site.features[i]" or an alias): points and any key of feature.add; null removes a key (back to the type\'s default). type retypes it within its shape (line to line, area to area); its id and name stay, and keys the new type does not take are dropped', example: '{"op":"feature.set","feature":"Garden path","width":1.4}' },
   { op: 'feature.delete', fields: ['feature'], summary: 'delete a feature with its gates', example: '{"op":"feature.delete","feature":"Garden path"}' },
   { op: 'gate.add', fields: ['feature', ...GATE_FIELDS, 'as'], summary: 'add a gate to a fence, garden wall or hedge: at (metres along the line from its first point to the gate\'s middle), width (1.0), hinge start|end, opens left|right, swing (90), open (degrees drawn open), height, material, name, entity (a contact sensor)', example: '{"op":"gate.add","feature":"Back fence","at":30,"width":1.0,"entity":"binary_sensor.garden_gate"}' },
   { op: 'gate.set', fields: ['gate', ...GATE_FIELDS], summary: 'change a gate ("Back fence.gates[0]" or an alias); null removes a key', example: '{"op":"gate.set","gate":"Back fence.gates[0]","opens":"right"}' },
@@ -192,14 +192,25 @@ export function addFeature(doc: HouseDocument, c: GardenCommand, len: Len) {
 
 export function setFeature(doc: HouseDocument, i: number, c: GardenCommand, len: Len) {
   const given = keys(c, FEATURE_FIELDS.filter((k) => k !== 'id'), len);
-  if (!Object.keys(given).length) fail(`give a key to change (${FEATURE_FIELDS.filter((k) => k !== 'id').join(', ')})`, 'feature');
+  if (c.type !== undefined && !(typeof c.type === 'string' && GARDEN_TYPES.includes(c.type))) fail(`type is one of ${GARDEN_TYPES.join(', ')}`, 'type');
+  if (!Object.keys(given).length && c.type === undefined) fail(`give a key to change (type, ${FEATURE_FIELDS.filter((k) => k !== 'id').join(', ')})`, 'feature');
   const path = ['site', 'features', i];
   const old = read(doc).site.features![i];
+  if (typeof c.type === 'string' && c.type !== old.type) {
+    // #196: a retype keeps the feature's identity (its uid and name come from the old type otherwise) and drops
+    // what the new type does not take
+    if (FEATURE_TYPES[c.type as keyof typeof FEATURE_TYPES].shape !== old.shape) fail(`a ${old.type} cannot become a ${c.type}: a line stays a line and an area an area`, 'type');
+    const now = featuresOf(doc)[i];
+    if (now.id === undefined || now.id === null || now.id === '') doc.set([...path, 'id'], old.uid);
+    if (now.name === undefined || now.name === null || now.name === '') doc.set([...path, 'name'], old.name);
+    for (const k of Object.keys(now)) if (ONLY[k] && !ONLY[k].includes(c.type) && !(k in given)) doc.remove([...path, k]);
+    doc.set([...path, 'type'], c.type);
+  }
   write(doc, path, given);
   if ('thickness' in given && 'width' in featuresOf(doc)[i]) doc.remove([...path, 'width']);
   if ('width' in given && 'thickness' in featuresOf(doc)[i]) doc.remove([...path, 'thickness']);
   const f = read(doc).site.features![i];
-  return { change: { op: 'feature.set', ...describe(f), ...(f.uid !== old.uid ? { from: old.uid } : {}), fields: Object.keys(given) }, target: { kind: 'feature', i } as GardenTarget };
+  return { change: { op: 'feature.set', ...describe(f), ...(f.uid !== old.uid ? { from: old.uid } : {}), fields: [...(c.type !== undefined && c.type !== old.type ? ['type'] : []), ...Object.keys(given)] }, target: { kind: 'feature', i } as GardenTarget };
 }
 
 export function deleteFeature(doc: HouseDocument, i: number) {

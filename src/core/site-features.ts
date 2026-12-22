@@ -43,7 +43,7 @@ const PAVING_MATERIAL: Record<string, string> = { herringbone: 'pavers', stretch
 /** Keys every feature takes, and the keys only some types take. Anything else not listed in
  *  PASS is an error, so a typo doesn't go unnoticed. */
 const COMMON = ['type', 'id', 'name', 'points', 'material', 'z', 'level', 'radius'];
-const ONLY: Record<string, string[]> = {
+export const ONLY: Record<string, string[]> = {
   width: ['path', 'road', 'driveway', 'kerb', 'edging', 'fence', 'hedge', 'wall', 'rail'],
   thickness: ['wall', 'fence'],
   closed: ['path', 'road', 'driveway', 'kerb', 'edging', 'fence', 'hedge', 'wall', 'rail'],
@@ -203,7 +203,7 @@ function feature(e: unknown, src: string, uid: string, floorIds: string[], fail0
   return out;
 }
 
-const STYLES = ['picket', 'board', 'panel', 'mesh', 'glass'] as const;
+export const STYLES = ['picket', 'board', 'panel', 'mesh', 'glass', 'bars'] as const;
 
 /** `retain: {upper, lower}` (#160): the ground's height above grade on the wall's left and right side. */
 function retain(v: unknown, fail: Fail): { upper: number; lower: number } {
@@ -229,7 +229,7 @@ function railing(v: unknown, fail: Fail): Railing | null {
   const height = o.height ?? 1.0;
   if (typeof height !== 'number' || !(height > 0)) fail(`railing.height must be a positive number, got ${JSON.stringify(height)}`);
   if (o.material !== undefined && (typeof o.material !== 'string' || !o.material)) fail(`railing.material must be a material id or "#rrggbb", got ${JSON.stringify(o.material)}`);
-  const out: Railing = { style, height, material: o.material ?? (style === 'panel' ? 'timber' : style === 'mesh' ? 'steel' : style === 'glass' ? 'glass' : 'fence') };
+  const out: Railing = { style, height, material: o.material ?? (style === 'panel' ? 'timber' : style === 'mesh' || style === 'bars' ? 'steel' : style === 'glass' ? 'glass' : 'fence') };
   if (o.sides !== undefined && o.sides !== null) {
     const l = typeof o.sides === 'string' ? [o.sides] : o.sides;
     if (!Array.isArray(l) || !l.every((s) => SIDES.includes(s))) fail(`railing.sides must be a list of n, s, e, w, got ${JSON.stringify(o.sides)}`);
@@ -248,6 +248,15 @@ function railing(v: unknown, fail: Fail): Railing | null {
     });
   }
   return out;
+}
+
+/** A balcony's `railing` (#201): true (glass), false (none), or {style, height, material} like a deck's (no sides or gaps). */
+export function balconyRailing(v: unknown, fail: Fail): boolean | { style: Railing['style']; height: number; material: string } {
+  if (typeof v === 'boolean') return v;
+  if (!isObj(v)) fail('railing is true, false or {style, height, material}');
+  for (const k of ['sides', 'gaps']) if ((v as Record<string, unknown>)[k] !== undefined) fail(`railing: '${k}' is for a deck's railing; a balcony's runs the three free sides (style, height, material)`);
+  const r = railing({ style: 'glass', ...(v as object) }, fail)!;
+  return { style: r.style, height: r.height, material: r.material };
 }
 
 function steps(v: unknown, fail: Fail): SiteFeature['steps'] {

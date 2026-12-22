@@ -80,7 +80,7 @@ export function describe(ed: Editor, s: Selection): Described {
     return { icon: 'sofa', title: name || typeName, where: join(name && name !== typeName ? typeName : '', floor) };
   }
   if (s.kind === 'stair') return { icon: 'stairs', title: 'Stairs', where: floor };
-  if (s.kind === 'roof') return { icon: 'house', title: 'Roof', where: 'Site' };
+  if (s.kind === 'roof') return { icon: 'house', title: s.path[3] === 'windows' ? 'Roof window' : 'Roof', where: 'Site' };
   return { icon: 'layers', title: s.label, where: floor };
 }
 

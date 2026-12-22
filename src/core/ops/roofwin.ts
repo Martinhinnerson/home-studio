@@ -1,7 +1,9 @@
-// Roof windows as commands (#123): roofwin.add, roofwin.set and roofwin.delete on site.roofs[i].windows.
+// Roof windows as commands (#123, #202): roof_window.add, roof_window.set and roof_window.remove (the older
+// names roofwin.add/set/delete do the same) on site.roofs[i].windows.
 // A window lies in a roof's slope: `side` (the slope, by the way it faces), `at` (its middle along the
 // ridge), `up` (metres up the slope from the wall line to its lower edge), `width`, `height` (along the
-// slope). The roof builder cuts the slope and draws frame and glass. Each op is checked by the
+// slope), optional `frame` (the sash's material) and `entity` (the twin lists it). The roof builder cuts
+// the slope (and the sloping ceiling under it) and draws flashing, frame and glass. Each op is checked by the
 // normalizer and the roof builder (a window past the ridge or the walls is refused with its message).
 // Identity: "site.roofs[0].windows[1]", "<roof name>.windows[1]" or an alias.
 import type { HouseDocument } from '../document.ts';
@@ -10,8 +12,8 @@ import { parseLength } from '../units.ts';
 import { OpError } from '../edit-ops.ts';
 import { checkRoofs, migrateRoofs, roofIndex, roofInfo, roofNameAt, roofsOf, type RoofTarget } from './roof.ts';
 
-export const ROOFWIN_FIELDS = ['side', 'at', 'up', 'width', 'height'];
-const ORDER = ['side', 'at', 'up', 'width', 'height'];
+export const ROOFWIN_FIELDS = ['side', 'at', 'up', 'width', 'height', 'frame', 'entity'];
+const ORDER = ['side', 'at', 'up', 'width', 'height', 'frame', 'entity'];
 const SIDES = ['n', 's', 'e', 'w'];
 export type RoofWinCommand = { op: string; [k: string]: unknown };
 type Aliases = Map<string, { kind: string } & Record<string, any>>;
@@ -34,6 +36,8 @@ function keysOf(c: RoofWinCommand): Record<string, unknown> {
   put('up', (v) => r3(len(v, 'up')));
   put('width', (v) => r3(len(v, 'width')));
   put('height', (v) => r3(len(v, 'height')));
+  put('frame', (v) => { if (typeof v !== 'string' || !v) fail('frame is the name of a material', 'frame'); return v; });
+  put('entity', (v) => { if (typeof v !== 'string' || !v.includes('.')) fail('entity is a Home Assistant entity id like binary_sensor.roof_window', 'entity'); return v; });
   return out;
 }
 
@@ -120,18 +124,21 @@ export function deleteRoofWindow(doc: HouseDocument, c: RoofWinCommand, aliases:
 
 export function roofWinCommand(doc: HouseDocument, c: RoofWinCommand, aliases: Aliases): { change: Record<string, unknown>; target?: RoofWinTarget } {
   switch (c.op) {
-    case 'roofwin.add': return addRoofWindow(doc, c, aliases);
-    case 'roofwin.set': return setRoofWindow(doc, c, aliases);
-    case 'roofwin.delete': return { change: deleteRoofWindow(doc, c, aliases) };
+    case 'roof_window.add': case 'roofwin.add': return addRoofWindow(doc, c, aliases);
+    case 'roof_window.set': case 'roofwin.set': return setRoofWindow(doc, c, aliases);
+    case 'roof_window.remove': case 'roofwin.delete': return { change: deleteRoofWindow(doc, c, aliases) };
   }
   return fail(`unknown roof window op ${c.op}`, 'op');
 }
 
-export const ROOFWIN_OPS = ['roofwin.add', 'roofwin.set', 'roofwin.delete'];
+export const ROOFWIN_OPS = ['roof_window.add', 'roof_window.set', 'roof_window.remove', 'roofwin.add', 'roofwin.set', 'roofwin.delete'];
 export type { RoofTarget };
 
 export const ROOFWIN_COMMANDS: { op: string; fields: string[]; summary: string; example: string }[] = [
-  { op: 'roofwin.add', fields: ['roof', ...ROOFWIN_FIELDS], summary: 'add a roof window in a roof\'s slope: side (the way the slope faces; default s, e on a ridge along y, a shed roof\'s low side), at (its middle along the ridge; default the middle), up (metres up the slope from the wall line to its lower edge; default centred), width (0.78), height (1.18, along the slope). The slope is cut and a frame and glass drawn. Refused where it would stick out past the ridge, the walls or a hip. Alias names it', example: '{"op":"roofwin.add","roof":"Roof","side":"n","at":5.5,"up":1.6,"width":0.78,"height":1.18,"as":"rw1"}' },
-  { op: 'roofwin.set', fields: ['window', ...ROOFWIN_FIELDS], summary: 'change a roof window ("site.roofs[0].windows[0]", "<roof>.windows[0]" or alias); null removes an optional key', example: '{"op":"roofwin.set","window":"Roof.windows[0]","at":6.1}' },
-  { op: 'roofwin.delete', fields: ['window'], summary: 'delete a roof window', example: '{"op":"roofwin.delete","window":"Roof.windows[0]"}' },
+  { op: 'roof_window.add', fields: ['roof', ...ROOFWIN_FIELDS], summary: 'add a roof window in a roof\'s slope: side (the way the slope faces; default s, e on a ridge along y, a shed roof\'s low side), at (its middle along the ridge; default the middle), up (metres up the slope from the wall line to its lower edge; default centred), width (0.78), height (1.18, along the slope), frame (the sash\'s material, default frame), entity (a contact sensor: the twin lists it). The slope and the sloping ceiling under it are cut, and flashing, frame and glass drawn. Refused where it would stick out past the ridge, the walls or a hip. Alias names it', example: '{"op":"roof_window.add","roof":"Roof","side":"n","at":5.5,"up":1.6,"width":0.78,"height":1.18,"as":"rw1"}' },
+  { op: 'roof_window.set', fields: ['window', ...ROOFWIN_FIELDS], summary: 'change a roof window ("site.roofs[0].windows[0]", "<roof>.windows[0]" or alias); null removes an optional key', example: '{"op":"roof_window.set","window":"Roof.windows[0]","at":6.1}' },
+  { op: 'roof_window.remove', fields: ['window'], summary: 'remove a roof window', example: '{"op":"roof_window.remove","window":"Roof.windows[0]"}' },
+  { op: 'roofwin.add', fields: ['roof', ...ROOFWIN_FIELDS], summary: 'the older name of roof_window.add', example: '{"op":"roofwin.add","roof":"Roof","side":"n","at":5.5}' },
+  { op: 'roofwin.set', fields: ['window', ...ROOFWIN_FIELDS], summary: 'the older name of roof_window.set', example: '{"op":"roofwin.set","window":"Roof.windows[0]","at":6.1}' },
+  { op: 'roofwin.delete', fields: ['window'], summary: 'the older name of roof_window.remove', example: '{"op":"roofwin.delete","window":"Roof.windows[0]"}' },
 ];

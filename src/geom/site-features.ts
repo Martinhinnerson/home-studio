@@ -576,6 +576,10 @@ function fence(mesh: Mesh, f: SiteFeature, base: number, m: Material, mats: Mate
       sweep(mesh, run, loop, rectProfile(-0.008, 0.008, base + 0.1, base + h - 0.03), m);
       sweep(mesh, run, loop, rectProfile(-0.02, 0.02, base + h - 0.03, base + h), mats.get('steel'));
       sweep(mesh, run, loop, rectProfile(-0.02, 0.02, base + 0.06, base + 0.1), mats.get('steel'));
+    } else if (style === 'bars') {   // metal bars: two rails and thin uprights every 11 cm
+      sweep(mesh, run, loop, rectProfile(-0.02, 0.02, base + h - 0.04, base + h), m);
+      sweep(mesh, run, loop, rectProfile(-0.02, 0.02, base + 0.04, base + 0.08), m);
+      pickets(mesh, run, base, h - 0.04, m, 0.06, r?.along, 0.02, 0.11);
     } else if (style === 'board') {
       sweep(mesh, run, loop, rectProfile(-0.012, 0.012, base + 0.04, base + h), m);
       sweep(mesh, run, loop, rectProfile(-0.03, 0.03, base + h, base + h + 0.03), m);
@@ -584,6 +588,13 @@ function fence(mesh: Mesh, f: SiteFeature, base: number, m: Material, mats: Mate
       sweep(mesh, run, loop, rectProfile(-0.035, 0.035, base + h - 0.05, base + h), m);
     }
   }
+}
+
+/** One railing run (a balcony's side) built with the fence styles, standing on `base`. */
+export function railingRun(mesh: Mesh, run: P[], r: { style: string; height: number; material: string }, base: number, mats: Materials): void {
+  const fe = { type: 'fence', shape: 'line', closed: false, radius: 0, width: 0.05, height: r.height, style: r.style, material: r.material,
+    spacing: r.style === 'panel' ? 1.8 : 2.0, points: run } as unknown as SiteFeature;
+  fence(mesh, fe, base, mats.get(r.material), mats);
 }
 
 /** A railing: the fence builder on each run of the outline, standing on the top. */
@@ -599,8 +610,8 @@ function railing(mesh: Mesh, house: House, f: SiteFeature, top: number, mats: Ma
 
 /** Pickets 8 cm wide every 14 cm along a run, clear of its ends (where the posts stand). `along`: each one's
  *  rise s metres along the run (a raked fence). */
-function pickets(mesh: Mesh, run: P[], z0: number, h: number, m: Material, from = 0.1, along?: (s: number) => number): void {
-  const L = lengthOf(run), step = 0.14, pw = 0.08;
+function pickets(mesh: Mesh, run: P[], z0: number, h: number, m: Material, from = 0.1, along?: (s: number) => number, pw = 0.08, step = 0.14): void {
+  const L = lengthOf(run);
   const n = Math.floor((L - 2 * from) / step);
   if (n < 1) return;
   const start = (L - n * step) / 2;

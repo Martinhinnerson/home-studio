@@ -210,7 +210,7 @@ export class Panel {
       act.append(iconBtn('turn', 'Turn 90°', () => ed.edit((d) => applyCommands(d, [{op:'turn',id:s.uid!,deg:90}]))), btn('Turn −90°', () => ed.edit((d) => applyCommands(d, [{op:'turn',id:s.uid!,deg:-90}]))));
     }
     if (s.kind === 'opening') act.append(btn('Select wall', () => ed.select(ed.selectionFrom({ src: s.wall }))));
-    const del = iconBtn('trash', 'Delete ' + (s.kind === 'opening' ? d.title : KIND_WORD[s.kind] ?? 'this').toLowerCase(), () => this.actions.remove());
+    const del = iconBtn('trash', 'Delete ' + (s.kind === 'opening' || (s.kind === 'roof' && s.path[3] === 'windows') ? d.title : KIND_WORD[s.kind] ?? 'this').toLowerCase(), () => this.actions.remove());
     del.classList.add('danger');
     del.title = 'Delete (Del)';
     del.append(h('kbd', {}, 'Del'));

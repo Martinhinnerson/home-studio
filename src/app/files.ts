@@ -10,6 +10,7 @@ export interface Source {
   label: string;                        // what the title bar shows
   handle?: FileSystemFileHandle | null; // to save back to
   readFile: ReadFile;                   // files relative to the house file
+  example?: string;                     // the name of the house on the dev server: its folder holds palettes/ (#205)
 }
 
 const w = globalThis as any;
@@ -115,7 +116,7 @@ export async function openExample(name: string): Promise<{ text: string; source:
   const base = new URL(`/examples/${encodeURIComponent(name)}/`, location.href).href;
   const r = await fetch(new URL('house.yaml', base));
   if (!r.ok) throw new Error(`example ${name}: ${r.status}`);
-  return { text: await r.text(), source: { name: 'house.yaml', label: `example: ${name}`, handle: null, readFile: urlReader(base) } };
+  return { text: await r.text(), source: { name: 'house.yaml', label: `example: ${name}`, handle: null, readFile: urlReader(base), example: name } };
 }
 
 export type SaveResult =

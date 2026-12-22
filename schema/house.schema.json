@@ -871,7 +871,7 @@
        "properties": {
         "rect": {"type": "array", "items": {"type": "number"}, "minItems": 4, "maxItems": 4, "description": "the slab [x0, y0, x1, y1] in metres"},
         "against": {"enum": ["n", "s", "e", "w"], "description": "the side of the rect that lies on the house's wall (no railing there)"},
-        "railing": {"type": "boolean", "description": "a 1 m glass railing on the three free sides (default true)"},
+        "railing": {"description": "true: a 1 m glass railing on the three free sides (default); false: none; or {style, height, material} like a deck's railing (style bars is metal bars)", "oneOf": [{"type": "boolean"}, {"type": "object", "additionalProperties": false, "properties": {"style": {"enum": ["picket", "board", "panel", "mesh", "glass", "bars"]}, "height": {"type": "number"}, "material": {"type": "string"}}}]},
         "thickness": {"type": "number", "description": "the slab's (0.18); its top is 2 cm under the floor"},
         "material": {"type": "string", "description": "the slab (concrete)"},
         "name": {"type": "string"}
@@ -2143,13 +2143,15 @@
    "type": "object",
    "required": ["side", "at"],
    "additionalProperties": false,
-   "description": "a window in a roof's slope: side (the slope, by the way it faces), at (its middle along the ridge), up (metres up the slope from the wall line to its lower edge), width, height (along the slope)",
+   "description": "a window in a roof's slope: side (the slope, by the way it faces), at (its middle along the ridge), up (metres up the slope from the wall line to its lower edge), width, height (along the slope), frame, entity. The slope and a sloping ceiling under it are cut; flashing, frame and glass drawn",
    "properties": {
     "side": {"enum": ["n", "s", "e", "w"], "description": "the slope it sits on, by the way that slope faces"},
     "at": {"type": "number", "description": "its middle along the ridge (x for a ridge along x)"},
     "up": {"type": "number", "description": "metres up the slope from the wall line to its lower edge (default 1)"},
     "width": {"type": "number", "description": "default 0.78"},
-    "height": {"type": "number", "description": "along the slope; default 1.18"}
+    "height": {"type": "number", "description": "along the slope; default 1.18"},
+    "frame": {"type": "string", "description": "the sash's material (default frame)"},
+    "entity": {"type": "string", "description": "a contact sensor (or cover) for it: the twin lists it as a window device"}
    }
   },
   "dormer": {
@@ -2593,7 +2595,7 @@
        "additionalProperties": false,
        "properties": {
         "style": {
-         "enum": ["picket", "board", "panel", "mesh", "glass"]
+         "enum": ["picket", "board", "panel", "mesh", "glass", "bars"]
         },
         "height": {
          "type": "number",

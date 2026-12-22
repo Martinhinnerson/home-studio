@@ -75,8 +75,14 @@ Each drawing tool owns the floating context bar at the bottom of the viewer whil
   `tol` is 4 screen pixels in metres (`tool.tol(4)`, at least 2 cm): zoomed in a sketch keeps its detail,
   zoomed out it gets few corners. A wobbly hand-drawn circle comes out at roughly 12-20 corners. The code is
   src/geom/freehand.ts (pure, unit-tested in test/freehand.test.ts).
-- **Snapping**: Points and Rectangle snap to the grid, feature points and plot and house corners (Shift
-  off). Freehand does not snap yet; #195 snaps its start, end and corners to nearby points and edges.
+- **Snapping**: Points snaps to the grid, feature points and plot and house corners (Shift off). Rectangle
+  corners also align to the house's and plot's edges and axis-aligned feature edges (so a rectangle can sit
+  flush with a wall) and snap onto other edges (#195). Freehand snaps the simplified corners, including
+  the ends, within 8 px to feature points, then edges, the plot and the house (the marker shows the end's
+  snap while dragging; Shift: none). Pure code: src/geom/sketch-snap.ts, test/sketch-snap.test.ts.
+- **Freehand lines** (#194): Paths & roads and Fences & hedges have Points | Freehand; the stroke is thinned and
+  run through `simplifyLine` at 4 px of zoom (`freehandLine`). One feature, one undo step, with the chosen
+  type, width and style. A corner radius is not fitted (optional in the task).
 
 ### After placement
 

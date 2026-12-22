@@ -213,11 +213,14 @@ export interface Block {
   src: string;
 }
 
+/** A balcony's railing as an object: a deck railing's style, height and material (no sides or gaps). */
+export interface BalconyRailing { style: Railing['style']; height: number; material: string }
+
 /** A balcony: a slab level with the floor, outside an outer wall, with a railing on its other three sides (#123). */
 export interface Balcony {
   rect: Rect;              // the slab in plan
   against: Side;           // the side of the rect that lies on the house's wall (no railing there)
-  railing: boolean;        // a glass railing, 1 m high, on the three free sides (default true)
+  railing: boolean | BalconyRailing;   // true: a glass railing, 1 m high, on the three free sides (default); or {style, height, material} like a deck's; false: none
   thickness: number;       // the slab's (0.18); its top is 2 cm under the floor
   material: string;        // the slab (concrete)
   name?: string | null;
@@ -231,6 +234,8 @@ export interface RoofWindow {
   up: number;              // metres up the slope from the wall line to its lower edge
   width: number;
   height: number;          // along the slope
+  frame?: string | null;   // the sash's material (default frame)
+  entity?: string | null;  // a contact sensor (or cover) for it: the twin lists it (#202)
   src: string;
 }
 
@@ -299,7 +304,7 @@ export type AreaFeatureType = 'lawn' | 'paving' | 'deck' | 'bed' | 'water' | 'te
  *  the garden's level (site.grade) plus `z`, or above a floor's level with `level`. */
 /** A deck's or terrace's railing: fence geometry on the top, on the free sides (not against the house, not where the steps are). */
 export interface Railing {
-  style: 'picket' | 'board' | 'panel' | 'mesh' | 'glass';
+  style: 'picket' | 'board' | 'panel' | 'mesh' | 'glass' | 'bars';
   height: number;
   material: string;
   sides?: Side[];          // only these sides (default: every free side)
@@ -320,7 +325,7 @@ export interface SiteFeature {
   level?: string | null;   // a floor id: measured from that floor's level instead of the garden's
   width?: number;          // lines: across (a fence's or wall's thickness)
   height?: number;         // fence, hedge, wall, rail, kerb, edging: its height; deck, terrace: its top above the base
-  style?: 'picket' | 'board' | 'panel' | 'mesh' | 'glass';   // fence
+  style?: 'picket' | 'board' | 'panel' | 'mesh' | 'glass' | 'bars';   // fence
   pattern?: 'herringbone' | 'stretcher' | 'slabs' | 'gravel';   // paving
   fill?: 'soil' | 'mulch';                                  // bed
   depth?: number;          // water: how deep the pond is; pool: how deep its floor lies below the rim

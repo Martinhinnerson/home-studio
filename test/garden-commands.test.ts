@@ -134,3 +134,20 @@ describe('gates', () => {
     fails([fence, { op: 'gate.set', gate: 'Back fence.gates[0]', at: 3 }], /there is no gate/);
   });
 });
+
+describe('feature.set type (#196)', () => {
+  const add = { op: 'feature.add', type: 'deck', points: [[0, 8], [4, 8], [4, 12], [0, 12]], height: 0.3, steps: 's' };
+  test('a retype keeps the uid, name and points, and drops keys the new type does not take', () => {
+    const r = stage([add, { op: 'feature.set', feature: 'site.features[0]', type: 'lawn' }]);
+    const f = raw(r).site.features[0];
+    expect(f.type).toBe('lawn');
+    expect(f.id).toBe('site:deck:deck');
+    expect(f.name).toBe('Deck');
+    expect(f.height).toBeUndefined();
+    expect(f.steps).toBeUndefined();
+    expect(f.points).toEqual(add.points);
+  });
+  test('a line cannot become an area', () => {
+    fails([{ op: 'feature.add', type: 'path', points: [[0, 8], [4, 8]] }, { op: 'feature.set', feature: 'site.features[0]', type: 'lawn' }], /line stays a line/);
+  });
+});

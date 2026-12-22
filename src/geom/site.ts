@@ -6,7 +6,8 @@ import { Mesh } from './mesh.ts';
 import type { Materials } from './materials.ts';
 import type { FloorBuild, SceneNode } from './scene.ts';
 import type { Floor, House, Rect, Roof } from '../core/spec.ts';
-import { DORMER_WALL, dormerFrame } from './dormer.ts';
+import { DORMER_WALL, dormerFrame, slopeOf } from './dormer.ts';
+import { roofWindowFrames } from './roofwin.ts';
 import { buildFeatures, groundCuts } from './site-features.ts';
 import { retainingFaces, terrainGround, terrainHoles, terrainOf } from './terrain-mesh.ts';
 import { areaMinus, type P } from './site-shape.ts';
@@ -14,7 +15,9 @@ import { mainFloors } from '../core/outbuild.ts';
 import { rampCuts } from './outbuild.ts';
 
 export type CeilingFn = (x: number, y: number) => number;
-export interface Ceiling { ceil: CeilingFn; kinks: [number[], number[]]; knee: number | null }
+/** A hole in a sloping ceiling under a roof window (#202): its plan rectangle and the roof's underside over it. */
+export interface CeilingHole { rect: Rect; top: CeilingFn }
+export interface Ceiling { ceil: CeilingFn; kinks: [number[], number[]]; knee: number | null; holes?: CeilingHole[] }
 
 /** The outer walls' bounding box of a floor, or null. */
 export function outerBox(floor: Floor): Rect | null {
@@ -63,7 +66,8 @@ export function ceilingOf(floor: Floor, house: House): Ceiling | null {
       return Math.min(full, knee + Math.max(0, d) * slope);
     };
     const k = { s: y0 + run, n: y1 - run, w: x0 + run, e: x1 - run }[low];
-    return withDormers({ ceil, kinks: low === 'w' || low === 'e' ? [[k], []] : [[], [k]], knee }, r as Roof, box, full, low === 's' || low === 'n' ? 'x' : 'y');
+    const sx = low === 's' || low === 'n' ? 'x' : 'y';
+    return withRoofWindows(withDormers({ ceil, kinks: low === 'w' || low === 'e' ? [[k], []] : [[], [k]], knee }, r as Roof, box, full, sx), r as Roof, box, knee, full, sx);
   }
   const axis = r.ridge ?? (x1 - x0 >= y1 - y0 ? 'x' : 'y');
   const hip = type === 'hip';
@@ -74,7 +78,25 @@ export function ceilingOf(floor: Floor, house: House): Ceiling | null {
   };
   const kx = axis === 'y' || hip ? [x0 + run, x1 - run] : [];
   const ky = axis === 'x' || hip ? [y0 + run, y1 - run] : [];
-  return withDormers({ ceil, kinks: [kx, ky], knee }, r as Roof, box, full, axis);
+  return withRoofWindows(withDormers({ ceil, kinks: [kx, ky], knee }, r as Roof, box, full, axis), r as Roof, box, knee, full, axis);
+}
+
+/** Under each roof window the ceiling has a hole the window's size; its edges become kinks so the
+ *  ceiling's grid runs along them. A window that does not fit is left to the roof builder to refuse. */
+function withRoofWindows(c: Ceiling, r: Roof, box: Rect, knee: number, full: number, axis: 'x' | 'y'): Ceiling {
+  if (!r.windows?.length || r.type === 'flat') return c;
+  const rect = r.rect ?? box;
+  let frames: ReturnType<typeof roofWindowFrames>;
+  try { frames = roofWindowFrames(r, rect, axis); } catch { return c; }
+  const slope = Math.tan((Number(r.pitch) * Math.PI) / 180), eave = r.eave ?? (knee || full);
+  const holes: CeilingHole[] = frames.map((f) => {
+    const { edge, inn } = slopeOf(r, axis, rect, f.win.side);
+    const top: CeilingFn = (x, y) => eave + Math.max(0, inn * ((axis === 'x' ? y : x) - edge)) * slope;
+    return { rect: f.hole, top };
+  });
+  const [kx, ky] = [[...c.kinks[0]], [...c.kinks[1]]];
+  for (const h of holes) { kx.push(h.rect[0], h.rect[2]); ky.push(h.rect[1], h.rect[3]); }
+  return { ...c, kinks: [kx, ky], holes };
 }
 
 /** Under a dormer the ceiling is flat at the dormer's eaves (or the floor's height). */

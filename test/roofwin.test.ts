@@ -79,7 +79,7 @@ describe('roofwin', () => {
     expect(win.extras?.role).toBe('window');
     expect(win.extras?.src).toBe('site.roofs[0].windows[0]');
     const wb = bounds(win);
-    expect(wb.max[0] - wb.min[0]).toBeCloseTo(1, 1);
+    expect(wb.max[0] - wb.min[0]).toBeCloseTo(1.14, 1);   // with the flashing, 7 cm each side (#202)
     // it lies on the south slope: its low edge is `up` along the slope above the wall line
     const roofNode = (nodes: typeof b.nodes) => nodes.find((n) => n.name === 'Roof' || n.name === 'Tak')!;
     expect(roofNode(b.nodes).mesh!.triangles()).toBeGreaterThan(roofNode(plain.nodes).mesh!.triangles());
@@ -144,6 +144,28 @@ describe('balcony', () => {
     expect(svg).toContain('data-src="upper.balconies[0]"');
     const none = await buildText(stage([{ op: 'balcony.add', floor: 'upper', wall: 'upper.walls[1]', railing: false }]).document.toString());
     expect(none.nodes.some((n) => n.name.endsWith('railing') && n.extras?.src === 'upper.balconies[0]')).toBe(false);
+  });
+});
+
+describe('balcony railing styles (#201)', () => {
+  const add = (railing: unknown) => stage([{ op: 'balcony.add', floor: 'upper', wall: 'upper.walls[1]', offset: 2, width: 3, depth: 1.5, name: 'B', railing }]);
+  for (const style of ['picket', 'board', 'panel', 'glass', 'bars']) {
+    test(`style ${style} builds a railing of its height`, async () => {
+      const b = await buildText(add({ style, height: 1.1 }).document.toString());
+      const rail = b.nodes.find((n) => n.name === 'B railing')!;
+      expect(bounds(rail).max[2]).toBeCloseTo(-0.02 + 1.1 + 0.05, 2);   // the posts stand 5 cm over the top
+      expect(triangles(rail).length).toBeGreaterThan(0);
+    });
+  }
+  test('bars default to steel; true keeps the glass look; one undo step; refusals', async () => {
+    const r = add({ style: 'bars' });
+    expect(raw(r).floors[1].balconies[0].railing).toEqual({ style: 'bars' });
+    const legacy = await buildText(add(true).document.toString());
+    expect(legacy.nodes.find((n) => n.name === 'B railing')).toBeDefined();
+    const set = stage([{ op: 'balcony.set', balcony: 'upper.balconies[0]', railing: { style: 'bars', height: 1.05, material: 'steel' } }], add(true).document.toString());
+    expect(raw(set).floors[1].balconies[0].railing).toEqual({ style: 'bars', height: 1.05, material: 'steel' });
+    fails([{ op: 'balcony.add', floor: 'upper', wall: 'upper.walls[1]', railing: { style: 'rope' } }], /railing.style/);
+    fails([{ op: 'balcony.add', floor: 'upper', wall: 'upper.walls[1]', railing: { style: 'bars', gaps: [] } }], /gaps/);
   });
 });
 

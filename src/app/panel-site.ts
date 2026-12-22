@@ -68,7 +68,7 @@ export function featureSections(ui: SiteUi, s: Selection, v: any): boolean {
   const kinds = [
     type === 'paving' && pick('Pattern', 'pattern', [['stretcher', 'Stretcher'], ['herringbone', 'Herringbone'], ['slabs', 'Slabs'], ['gravel', 'Gravel']], 'stretcher'),
     type === 'road' && pick('Centre line', 'centre', [['dashed', 'Dashed'], ['solid', 'Solid'], ['none', 'None']], 'dashed'),
-    type === 'fence' && pick('Style', 'style', [['picket', 'Picket'], ['board', 'Board'], ['panel', 'Panel'], ['mesh', 'Mesh'], ['glass', 'Glass']], 'picket'),
+    type === 'fence' && pick('Style', 'style', [['picket', 'Picket'], ['board', 'Board'], ['panel', 'Panel'], ['mesh', 'Mesh'], ['glass', 'Glass'], ['bars', 'Bars']], 'picket'),
   ].filter(Boolean) as HTMLElement[];
   if (kinds.length) ui.add('Type', ...kinds);
   if (type === 'path' || type === 'driveway') {
@@ -87,7 +87,7 @@ export function featureSections(ui: SiteUi, s: Selection, v: any): boolean {
   if (STEPPED.includes(type)) {
     const rail = v.railing && typeof v.railing === 'object' ? v.railing : v.railing === true ? {} : null;
     const row = [ui.row('Railing', ui.seg([['', 'None'], ['on', 'On']], rail ? 'on' : '', (k) => choose('railing', k ? (rail ?? true) : null)))];
-    if (rail) row.push(ui.row('Style', ui.seg([['picket', 'Picket'], ['board', 'Board'], ['panel', 'Panel'], ['mesh', 'Mesh'], ['glass', 'Glass']], String(rail.style ?? 'picket'), (k) => choose('railing', { ...rail, style: k }))));
+    if (rail) row.push(ui.row('Style', ui.seg([['picket', 'Picket'], ['board', 'Board'], ['panel', 'Panel'], ['mesh', 'Mesh'], ['glass', 'Glass'], ['bars', 'Bars']], String(rail.style ?? 'picket'), (k) => choose('railing', { ...rail, style: k }))));
     ui.add('Railing', ...row);
   }
   if (type === 'wall') {

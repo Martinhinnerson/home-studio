@@ -35,6 +35,7 @@ import { openHaSettings } from './ha-settings.ts';
 import { onToolNote, currentToolNote } from './tool-ui.ts';
 import { SHORTCUTS, barKeyPressed, helpOpen, shortcutFor, tip, toggleHelp } from './shortcuts.ts';
 import { RenderMode } from './render-mode.ts';
+import { installPaletteDrop } from './palette-import.ts';
 
 const $ = <T extends HTMLElement = HTMLElement>(sel: string) => document.querySelector(sel) as T;
 
@@ -356,6 +357,10 @@ function removeSelection(): void {
   if (isTerrainPath(s.path)) {      // a spot height or a contour line: its command (tidies an empty terrain away)
     const point = s.path[2] === 'points', src = `site.terrain.${s.path[2]}[${s.path[3]}]`;
     if (ed.edit(d => applyCommands(d, [point ? { op: 'terrain.point.delete', point: src } : { op: 'terrain.line.delete', line: src }]))) ed.select(null);
+    return;
+  }
+  if (s.kind === 'roof' && s.path[3] === 'windows' && typeof s.path[4] === 'number') {   // a roof window: its command (#202)
+    if (ed.edit(d => applyCommands(d, [{ op: 'roof_window.remove', window: `site.roofs[${s.path[2]}].windows[${s.path[4]}]` }]))) ed.select(null);
     return;
   }
   if (ed.edit((d) => removeAt(d, s.path))) ed.select(null);
@@ -732,6 +737,8 @@ canvas.addEventListener('dblclick', ev => {
   if (two && !ed.error) tool.dblclick(ev);
 });
 vpEl.addEventListener('contextmenu', (ev) => ev.preventDefault());
+
+installPaletteDrop(ed);   // a dropped .csv/.json/.ase/.gpl becomes a palette of the open house (#205)
 
 // A furniture card dragged from the library onto the view: placed where it is dropped (snapped as a click).
 vpEl.addEventListener('dragover', (ev) => {

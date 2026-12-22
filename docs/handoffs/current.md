@@ -24,3 +24,5 @@
 - Codex roadmap planning only. Own docs/plan.md, product roadmap and new Markdown tasks. Check A–H coverage, dependencies, and agent chat boundaries. Claude owns #201–205 and ongoing editor changes.
 - Roadmap #206–275 created. A–H and G0 approved, R1/R2 track migration, I1–I3 await chat decision. J1–J7 in docs/idea-bank.md. Verify links, task metadata, scoped checkpoint.
 - Verified 70 unique roadmap codes, links, IDs, titles and open status against disk and task CLI. Planning-only batch. Use git log for checkpoint status. Next dispatch from docs/product-roadmap.md.
+- Codex K1–K12 planning. Own docs/plan.md, docs/product-roadmap.md and new HA tasks. Verify graph and standalone priority through a dedicated dispatch label because task next is oldest-first.
+- Verified #278–289 links, open status and acceptance. First dispatch K1 and K2 via bun run task next --by <name> --label ha-first. See docs/product-roadmap.md for promotion order.

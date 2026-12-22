@@ -4,12 +4,42 @@ Build a measured house, revise it with a person or agent, and use that same mode
 
 The [project plan](plan.md) defines ownership. The [editor plan](editor-plan.md) covers editing invariants. The task files below hold scope, acceptance examples and current status. Proposal codes remain stable across discussions.
 
-## Delivery sequence
+## Standalone Home Assistant and knowledge graph
+
+**First priority.** Dispatch K1 (#278) and K2 (#279) in parallel before taking new work from the general queue. Run `bun run task next --by <name> --label ha-first` once per worker. The default queue is oldest-first. Keep `ha-first` on ready work only. K1 owns the HA adapter and fake server. K2 owns the pure graph and synthetic fixtures. Agree on a small versioned snapshot with instance, revision, capabilities, stable registry IDs, associations and timestamps before connecting the modules.
+
+**First end-to-end milestone.** Open a public house in standalone Studio against fake HA with no companion installed. Select a room, follow a lamp to its entity and device, show the live state, and ask which windows lack contacts. Distinguish an unknown mapping from a confirmed absence. Rename an entity, disconnect and reconnect. Verify the graph converges, stale data is marked and no YAML, service call or deployed model changes. Check the same answers in the inspector and compact agent output.
+
+| Order | Work | Exit condition |
+| --- | --- | --- |
+| P0 | K1 direct connection and K2 graph | Both run independently on fixtures and exchange a validated snapshot. |
+| P1 | K3 synchronization, K5 queries, K12 drift and K7 history | Complete the standalone milestone. Use K4 only for measured API gaps. |
+| P2 | K8 derived entities, K9 automation drafting, K10 solar estimates | Demonstrate reviewed outputs with provenance and explicit activation. |
+| P3 | K6 optional App and K11 shared projects | Demonstrate the same editor and runtime across installations with recoverable drafts. |
+
+Promote dependent tasks as their prerequisites pass. Use the existing E-series for the live workspace, commissioning, device actions, layers, playback, automation exploration and publishing. K tasks supply shared data and relationships. K9 owns automation authoring after E6 exploration. K7 supplies historical evidence for E5. K12 supplies findings for D6 and E7.
+
+- K1 · [#278 Full Home Assistant access in standalone Studio](../tasks/0278-k1-full-home-assistant-access-in-standal.md)
+- K2 · [#279 Home Knowledge Graph for model and HA relationships](../tasks/0279-k2-home-knowledge-graph-for-model-and-ha.md)
+- K3 · [#280 Synchronize HA registries and live state into the graph](../tasks/0280-k3-synchronize-ha-registries-and-live-st.md)
+- K4 · [#281 Versioned bridge for extended HA integration data](../tasks/0281-k4-versioned-bridge-for-extended-ha-inte.md)
+- K5 · [#282 Give agents bounded access to house knowledge](../tasks/0282-k5-give-agents-bounded-access-to-house-k.md)
+- K6 · [#283 Package Home Studio as an optional Home Assistant App](../tasks/0283-k6-package-home-studio-as-an-optional-ho.md)
+- K7 · [#284 Investigate historical states and automation activity](../tasks/0284-k7-investigate-historical-states-and-aut.md)
+- K8 · [#285 Expose selected model-derived HA entities](../tasks/0285-k8-expose-selected-model-derived-ha-enti.md)
+- K9 · [#286 Design automations spatially in Studio](../tasks/0286-k9-design-automations-spatially-in-studi.md)
+- K10 · [#287 Publish sunlight and shadow estimates to HA](../tasks/0287-k10-publish-sunlight-and-shadow-estimate.md)
+- K11 · [#288 Share projects across desktop and HA installations](../tasks/0288-k11-share-projects-across-desktop-and-ha.md)
+- K12 · [#289 Detect drift between model, deployment and Home Assistant](../tasks/0289-k12-detect-drift-between-model-deploymen.md)
+
+## Supporting workstreams
+
+These streams can continue alongside the standalone priority where ownership permits. Their numbering describes the editor sequence.
 
 1. **Precision and everyday editing.** Start D5, C5, A6, A4, A10, D2, D6 and the R1 inventory in parallel where files permit. Then A1, A3, A5, A2, B4, C1–C4, C6 and B10. Exit when a person can trace, resize, furnish and reopen a measured home without losing a binding, and an agent can check the same result.
 2. **Architecture and site.** Start with A8 sections and elevations, B1–B3 references and dimensions, A7 components and F2 profiles. Follow with A9, B5–B9 and the remaining F tools. On Hillside House, adjust an entrance, verify the terrain and foundation in section, then issue a scaled sheet.
 3. **Agent collaboration.** Ship the command and query for each manual operation alongside it. Build D1 on A2 and D2, D3 on the existing fast previews and A8, D4 on D5 and D6, then D7. Compare a proposed renovation, interrupt it, resume with another agent and undo the accepted change in one step.
-4. **Connected home.** E1–E4 build on the shared viewer and fake HA harness. R2 and E7 prove a packaged release, failed upload recovery and rollback before retiring legacy paths. Add E5 and E6 once state provenance is visible. Verify a dashboard continues working when Studio is closed.
+4. **Dashboard and Live experience.** E1–E4 build on the shared viewer and fake HA harness. R2 and E7 prove a packaged release, failed upload recovery and rollback before retiring legacy paths. Add E5 and E6 once state provenance is visible. Verify a dashboard continues working when Studio is closed.
 5. **Presentation and advanced tools.** Establish G0 budgets before G1–G4. Start H1 after D4, H3 after A10 and H10 after D3 and D6. Treat each remaining H feature as an independent experiment with a measured example before expanding it.
 
 Only open tasks labelled `agent-ready` enter unattended dispatch. Promote planned work after its dependencies and acceptance scope are clear. Split large tasks into independently verifiable slices and link follow-ups in the parent log. Keep the parent open until every promised capability has coverage. The chat track awaits an owner decision.

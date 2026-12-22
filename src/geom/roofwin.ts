@@ -47,14 +47,21 @@ export function roofWindowFrames(roof: Roof, rect: Rect, axis: 'x' | 'y'): WinFr
   });
 }
 
-/** The frame and glass of a roof window on `plane` (the slope's underside), the slope `dt` thick. */
+/** The flashing, frame and glass of a roof window on `plane` (the slope's underside), the slope `dt` thick:
+ *  a metal collar round the cut on the roof's top, the sash (in its `frame` material) and the glass. */
 export function roofWindowMesh(f: WinFrame, plane: Plane, dt: number, mats: Materials): Mesh {
   const { win: w } = f, m = new Mesh();
-  const frame = mats.get('frame'), glass = mats.get('glass');
-  const uL = w.at - w.width / 2, uR = w.at + w.width / 2, s0 = w.up, s1 = w.up + w.height, fr = 0.06;
+  const frame = mats.get(w.frame ?? 'frame'), glass = mats.get('glass'), metal = mats.get('roof_metal');
+  const uL = w.at - w.width / 2, uR = w.at + w.width / 2, s0 = w.up, s1 = w.up + w.height, fr = 0.06, fl = 0.07;
   const quad = (a: number, b: number, c: number, d: number): V3[] => [f.at(a, c, plane), f.at(b, c, plane), f.at(b, d, plane), f.at(a, d, plane)];
-  // the sash stands 3 cm proud of the slope's top; its four bars
   const lift = (pts: V3[], dz: number): V3[] => pts.map(([x, y, z]) => [x, y, z + dz] as V3);
+  // the flashing: a collar 7 cm wide round the cut, lying on the roof's top
+  const collar = (a: number, b: number, c: number, d: number) => slab3(m, lift(quad(a, b, c, d), dt), 0.012, metal);
+  collar(uL - fl, uR + fl, s0 - fl, s0);
+  collar(uL - fl, uR + fl, s1, s1 + fl);
+  collar(uL - fl, uL, s0, s1);
+  collar(uR, uR + fl, s0, s1);
+  // the sash stands 3 cm proud of the slope's top; its four bars
   const bar = (a: number, b: number, c: number, d: number) => slab3(m, lift(quad(a, b, c, d), dt), 0.035, frame);
   bar(uL, uL + fr, s0, s1);
   bar(uR - fr, uR, s0, s1);

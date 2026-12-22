@@ -13,7 +13,7 @@ const server = serveEditor(() => new Map([['workshop', join(import.meta.dir, '..
 try {
   const b = await chromium.launch({ ...(process.env.CHROME_PATH ? { executablePath: process.env.CHROME_PATH } : { channel: 'chrome' }), args: ['--enable-unsafe-swiftshader'] });
   try {
-    const p = await b.newPage({ viewport: { width: 1280, height: 800 } });
+    const p = await b.newPage({ viewport: { width: 1280, height: 1000 } });
     const errors: string[] = [];
     p.on('pageerror', e => errors.push(e.message));
     await p.goto(server.url + '?example=workshop&view=plan');

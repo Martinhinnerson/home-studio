@@ -10,7 +10,7 @@ import type {
 } from './spec.ts';
 import { paintProblem, type MaterialSpec } from '../geom/materials.ts';
 import { outlineOf, selfCrossing } from '../geom/opening-shapes.ts';
-import { features, poolPads } from './site-features.ts';
+import { balconyRailing, features, poolPads } from './site-features.ts';
 import { buildingOf, mainFloors, postsOf, ramps } from './outbuild.ts';
 import { terrain } from './terrain.ts';
 import { buildupOf, buildupWarnings, zonesOf } from './buildup.ts';
@@ -711,6 +711,14 @@ function roofWindow(w: unknown, where: string, roof: Roof): import('./spec.ts').
     side: w.side, at: num(w.at, `${where} at`), up: num(get(w, 'up', 1), `${where} up`),
     width: num(get(w, 'width', 0.78), `${where} width`), height: num(get(w, 'height', 1.18), `${where} height`), src: where,
   };
+  if (has(w, 'frame') && w.frame !== null) {
+    if (typeof w.frame !== 'string' || !w.frame) throw new HouseError(`${where}: frame is the name of a material`);
+    out.frame = w.frame;
+  }
+  if (has(w, 'entity') && w.entity !== null) {
+    if (typeof w.entity !== 'string' || !w.entity.includes('.')) throw new HouseError(`${where}: entity is a Home Assistant entity id like binary_sensor.roof_window`);
+    out.entity = w.entity;
+  }
   if (out.width < 0.3 || out.height < 0.3) throw new HouseError(`${where}: width and height must be at least 0.3 m`);
   if (out.up < 0) throw new HouseError(`${where}: up (metres up the slope from the wall line) must be 0 or more`);
   return out;
@@ -746,8 +754,7 @@ function balcony(b: unknown, i: number, flId: string): import('./spec.ts').Balco
   if (!isObj(b)) throw new HouseError(`${where}: a balcony is {rect, against ...}`);
   const r = rect(b.rect, `${where} rect`);
   if (!SIDES.includes(b.against)) throw new HouseError(`${where}: against is the side of the rect that lies on the house's wall: n, s, e or w`);
-  const railing = get(b, 'railing', true);
-  if (typeof railing !== 'boolean') throw new HouseError(`${where}: railing is true or false`);
+  const railing = balconyRailing(get(b, 'railing', true), (m) => { throw new HouseError(`${where}: ${m}`); });
   const out: import('./spec.ts').Balcony = {
     rect: r, against: b.against, railing,
     thickness: num(get(b, 'thickness', 0.18), `${where} thickness`), material: String(get(b, 'material', 'concrete')),

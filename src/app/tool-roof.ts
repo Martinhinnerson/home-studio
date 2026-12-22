@@ -55,11 +55,12 @@ export function roofWire(r: Pick<Roof, 'type' | 'pitch' | 'overhang' | 'verge' |
 }
 
 /** The roof (and dormer) a selection is: its index in site.roofs. */
-export function roofOfSelection(s: Selection | null): { i: number; k?: number } | null {
+export function roofOfSelection(s: Selection | null): { i: number; k?: number; w?: number } | null {
   if (!s || s.kind !== 'roof' || s.path[0] !== 'site') return null;
   if (s.path[1] === 'roof') return { i: 0 };
   if (s.path[1] !== 'roofs' || typeof s.path[2] !== 'number') return null;
-  return { i: s.path[2], ...(s.path[3] === 'dormers' && typeof s.path[4] === 'number' ? { k: s.path[4] } : {}) };
+  return { i: s.path[2], ...(s.path[3] === 'dormers' && typeof s.path[4] === 'number' ? { k: s.path[4] } : {}),
+    ...(s.path[3] === 'windows' && typeof s.path[4] === 'number' ? { w: s.path[4] } : {}) };
 }
 
 const r2 = (v: number) => Math.round(v * 100) / 100;
@@ -88,7 +89,7 @@ export function dormerCommand(h: House, i: number): EditCommand | null {
   return { op: 'dormer.add', roof: `site.roofs[${i}]`, at: r2(at) } as EditCommand;
 }
 
-/** A roofwin.add for roof i: in the middle of its first slope, beside the windows already there. */
+/** A roof_window.add for roof i: in the middle of its first slope, beside the windows already there. */
 export function roofWindowCommand(h: House, i: number): EditCommand | null {
   const info = roofInfo(h, i), roof = h.site.roofs[i];
   if (!info || !roof || roof.type === 'flat') return null;
@@ -96,7 +97,7 @@ export function roofWindowCommand(h: House, i: number): EditCommand | null {
   const taken = (roof.windows ?? []).map((w) => w.at);
   let at = (u0 + u1) / 2;
   for (let n = 1; taken.some((t) => Math.abs(t - at) < 1) && n < 8; n++) at = (u0 + u1) / 2 + (n % 2 ? 1 : -1) * Math.ceil(n / 2) * 1.0;
-  return { op: 'roofwin.add', roof: `site.roofs[${i}]`, at: r2(at) } as EditCommand;
+  return { op: 'roof_window.add', roof: `site.roofs[${i}]`, at: r2(at) } as EditCommand;
 }
 
 export class RoofTool extends Tool {
@@ -393,7 +394,7 @@ export class RoofTool extends Tool {
   addWindow(): void {
     const i = this.current, h = this.house;
     const cmd = i !== null && h ? roofWindowCommand(h, i) : null;
-    if (cmd && this.commit([cmd])) this.ov.note('Roof window added: Properties (roofwin.set) has its position and size.', 'info', 4000);
+    if (cmd && this.commit([cmd])) this.ov.note('Roof window added: Properties (roof_window.set) has its position and size.', 'info', 4000);
   }
 
   addChimney(): void {
@@ -436,6 +437,29 @@ export function roofSection(ed: Editor, s: Selection, done: () => void): HTMLEle
     sel.onchange = () => onSet(sel.value);
     return row(label, sel);
   };
+  if (t.w !== undefined) {               // a roof window (#202)
+    const w = roof.windows?.[t.w];
+    if (!w) return [];
+    const ws = `${name}.windows[${t.w}]`;
+    const set = (f: Record<string, unknown>) => run({ op: 'roof_window.set', window: ws, ...f });
+    const text = (label: string, value: string | null | undefined, hint: string, onSet: (v: string | null) => void) => {
+      const i = el('input', { type: 'text', 'aria-label': label, placeholder: hint, value: value ?? '' }) as HTMLInputElement;
+      i.onchange = () => onSet(i.value.trim() || null);
+      return row(label, i);
+    };
+    const slopes = roof.type === 'shed' ? [roof.low ?? 's'] : info?.axis === 'y' ? ['e', 'w'] : ['n', 's'];
+    const rm = el('button', { type: 'button', 'data-act': 'remove-roof-window' }, 'Remove roof window') as HTMLButtonElement;
+    rm.onclick = () => { run({ op: 'roof_window.remove', window: ws }); const sel = ed.selectionFrom({ src: name }); if (sel) ed.select(sel); };
+    return [el('div', { class: 'sec' }, el('h4', {}, `Roof window · ${roof.name}`),
+      choose('Slope', slopes.map((x) => [x, x] as [string, string]), w.side, (v) => set({ side: v })),
+      num('Middle at', w.at, 'm', (v) => v !== null && set({ at: v })),
+      num('Up the slope', w.up, 'm', (v) => v !== null && set({ up: v })),
+      num('Width', w.width, 'm', (v) => v !== null && set({ width: v })),
+      num('Height', w.height, 'm', (v) => v !== null && set({ height: v })),
+      text('Frame', w.frame, 'frame', (v) => set({ frame: v })),
+      text('Entity', w.entity, 'binary_sensor.…', (v) => set({ entity: v })),
+      el('div', { class: 'actions' }, rm))];
+  }
   if (t.k !== undefined) {
     const d = roof.dormers?.[t.k];
     if (!d) return [];

@@ -7,6 +7,7 @@ import { applyCommands } from './commands.ts';
 import type { Editor } from './editor.ts';
 import { paletteDrift, searchPalettes, type Palette, type PaletteColour } from '../core/palette.ts';
 import { LIBRARY } from '../geom/materials.ts';
+import { PALETTE_FILE, PALETTES_CHANGED, houseQuery, importPaletteFiles } from './palette-import.ts';
 
 const SHOWN = 60;
 const CODE = /[^a-z0-9]+/g;
@@ -20,8 +21,8 @@ export interface PalettePickerOptions {
 
 export interface PalettePicker { el: HTMLElement; refresh(): void }
 
-async function fetchPalettes(): Promise<Palette[]> {
-  const r = await fetch('/api/palettes');
+async function fetchPalettes(house = ''): Promise<Palette[]> {
+  const r = await fetch('/api/palettes' + (house ? `?${house}` : ''));
   if (!r.ok) throw new Error(`palettes: HTTP ${r.status}`);
   const body = await r.json();
   return Array.isArray(body?.palettes) ? body.palettes : [];
@@ -63,6 +64,9 @@ export function palettePicker(ed: Editor, opts: PalettePickerOptions): PalettePi
   el.innerHTML = `<h4>Paint colours</h4>
     <div class="pp-house" hidden><span class="pp-sub">This house</span><div class="pp-row"></div></div>
     <div class="pp-drift" hidden></div>
+    <div class="pp-import"><button type="button" class="pp-import-btn">Import file…</button>
+      <input type="file" class="pp-file" accept=".csv,.tsv,.json,.ase,.gpl" multiple hidden>
+      <a class="pp-template" href="/api/palettes/template.csv" download="palette-template.csv">CSV template</a></div>
     <input type="search" class="pp-search" placeholder="Search name, code or NCS" aria-label="Search paint colours" autocomplete="off" spellcheck="false">
     <div class="pp-grid" role="list"></div>
     <p class="pp-note"></p>
@@ -73,6 +77,15 @@ export function palettePicker(ed: Editor, opts: PalettePickerOptions): PalettePi
   const houseBox = el.querySelector<HTMLElement>('.pp-house')!;
   const houseRow = el.querySelector<HTMLElement>('.pp-row')!;
   const diff = el.querySelector<HTMLElement>('.pp-diff')!;
+  const fileInput = el.querySelector<HTMLInputElement>('.pp-file')!;
+  el.querySelector<HTMLButtonElement>('.pp-import-btn')!.onclick = () => fileInput.click();
+  fileInput.onchange = () => {
+    const list = [...(fileInput.files ?? [])];
+    fileInput.value = '';
+    const ok = list.filter((f) => PALETTE_FILE.test(f.name));
+    if (list.length > ok.length) ed.toast('Only .csv, .json, .ase and .gpl files can be imported.');
+    if (ok.length) void importPaletteFiles(ed, ok);
+  };
   const driftBox = el.querySelector<HTMLElement>('.pp-drift')!;
   let palettes: Palette[] | null = null;
   let failed = false;
@@ -135,7 +148,7 @@ export function palettePicker(ed: Editor, opts: PalettePickerOptions): PalettePi
     if (!palettes) { note.textContent = 'Loading palettes…'; return; }
     if (!palettes.some(p => p.colours.length)) {
       search.hidden = true;
-      note.innerHTML = 'No paint palettes yet. Import a maker’s colours you own with <code>home-studio palette import &lt;file&gt; --vendor &lt;name&gt;</code>; see docs/paint-palettes.md.';
+      note.innerHTML = 'No paint colours yet. Use <b>Import file…</b> (or drop a .csv, .ase or .gpl file on the editor) to add colours you own to this house. Start from the CSV template.';
       return;
     }
     diff.hidden = false;
@@ -152,9 +165,12 @@ export function palettePicker(ed: Editor, opts: PalettePickerOptions): PalettePi
   search.onkeydown = ev => ev.stopPropagation();       // typing must not trigger the editor's key shortcuts
   const refresh = () => {
     renderHouse();
-    (opts.load ?? fetchPalettes)().then(p => { palettes = p; failed = false; render(); }, () => { failed = true; render(); });
+    (opts.load ?? (() => fetchPalettes(houseQuery(ed))))().then(p => { palettes = p; failed = false; render(); }, () => { failed = true; render(); });
   };
   render();
   refresh();
+  let seen = false;                                   // drop the listener once the picker has left the page
+  const onChanged = () => { if (el.isConnected) { seen = true; refresh(); } else if (seen) document.removeEventListener(PALETTES_CHANGED, onChanged); };
+  document.addEventListener(PALETTES_CHANGED, onChanged);
   return { el, refresh };
 }

@@ -75,7 +75,7 @@ export type EditCommand = Base & (
   | { op: 'dormer.add'; roof: string; [field: string]: unknown }
   | { op: 'dormer.set'; dormer: string; [field: string]: unknown }
   | { op: 'dormer.delete'; dormer: string }
-  | { op: 'roofwin.add' | 'roofwin.set' | 'roofwin.delete'; roof?: string; window?: string; [field: string]: unknown }
+  | { op: 'roof_window.add' | 'roof_window.set' | 'roof_window.remove' | 'roofwin.add' | 'roofwin.set' | 'roofwin.delete'; roof?: string; window?: string; [field: string]: unknown }
   | { op: 'balcony.add' | 'balcony.set' | 'balcony.delete'; floor?: string; balcony?: string; [field: string]: unknown }
   | { op: 'block.add' | 'block.set' | 'block.delete'; floor?: string; block?: string; [field: string]: unknown }
   | { op: 'material.add' | 'material.set'; id: string; [field: string]: unknown }
@@ -561,6 +561,7 @@ class Run {
         push(c.op, r.change);
         return r.target && this.bind(c, r.target);
       }
+      case 'roof_window.add': case 'roof_window.set': case 'roof_window.remove':
       case 'roofwin.add': case 'roofwin.set': case 'roofwin.delete': {
         const r = roofWinOps.roofWinCommand(doc, c as roofWinOps.RoofWinCommand, this.aliases);
         push(c.op, r.change);

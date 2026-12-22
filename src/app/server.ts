@@ -13,7 +13,7 @@ import { parse as parseYaml } from 'yaml';
 import index from './index.html';
 import { handleTasks } from './tasks-api.ts';
 import { createHaApi } from './ha-api.ts';
-import { handlePalettes } from './palettes-api.ts';
+import { handleImport, handlePalettes, handleTemplate } from './palettes-api.ts';
 import haHarness from './ha-harness.html';
 
 const LIBRARY = resolve(import.meta.dir, '../../library');
@@ -96,6 +96,10 @@ export function serveEditor(houses: () => Map<string, string>, port = 0, dev = f
     const dir = houses().get(name);
     return dir ? parseYaml(readFileSync(join(dir, 'house.yaml'), 'utf8')) : null;
   }, ...liveTimings() }) : null;
+  const houseDirOf = (req: Request) => {
+    const name = new URL(req.url).searchParams.get('house');
+    return name ? houses().get(name) : undefined;
+  };
   return Bun.serve({
     hostname: process.env.HOME_STUDIO_HOST ?? '127.0.0.1',
     port,
@@ -104,7 +108,10 @@ export function serveEditor(houses: () => Map<string, string>, port = 0, dev = f
       '/': index,
       '/api/examples': () => Response.json([...houses().keys()]),
       // The user's paint palettes (read only): ~/.config/home-studio/palettes, ?q= searches them (docs/paint-palettes.md).
-      '/api/palettes': (req: Request) => handlePalettes(req),
+      // ?house=<example name> reads that house's palettes/ folder first; POST /api/palettes/import writes only there (#205).
+      '/api/palettes': (req: Request) => handlePalettes(req, { houseDir: houseDirOf(req) }),
+      '/api/palettes/import': (req: Request) => handleImport(req, { houseDir: houseDirOf(req) }),
+      '/api/palettes/template.csv': () => handleTemplate(),
       '/build-worker.js': async () => {
         if (dev || !worker) worker = workerScript();
         try {

@@ -1,6 +1,6 @@
 # home-studio: plan
 
-3D modelling software for houses. One house file (YAML) describes the house; home-studio builds it into a 3D model with no Blender, in the browser (the editor) or headless (`bun src/cli/main.ts build`). Home Studio works offline and will also run the live house and dashboard directly in the app when connected to Home Assistant. The integration repository currently named ha-house3d supplies the HA integration and dashboard card. Both applications will use the same viewer and matching `house.glb` and `twin.json` pair.
+3D modelling software for houses. One house file (YAML) describes the house; home-studio builds it into a 3D model with no Blender, in the browser (the editor) or headless (`bun src/cli/main.ts build`). Home Studio works offline and runs the live house directly when connected to Home Assistant. The integration repository currently named ha-house3d supplies the HA integration and dashboard card. Both applications use the same viewer and matching `house.glb` and `twin.json` pair.
 
 Runtime: Bun (TypeScript, tests, bundling, the dev server). Geometry: our own kernel (`src/geom/mesh.ts`), exported with our own GLB writer. three.js 0.170 (the version the HA card vendors) only in the editor and for viewing. Licence: MIT (code); CC0 (model library).
 
@@ -11,7 +11,15 @@ Runtime: Bun (TypeScript, tests, bundling, the dev server). Geometry: our own ke
 - **No hard-coded house.** Nothing in the code knows one particular house: no names (Swedish or English), coordinates or numbers from it. What a house needs, its house file says.
 - **Contracts:** `src/core/spec.ts`, `src/geom/scene.ts`, `src/geom/mesh.ts`, `src/geom/materials.ts`, `src/io/contracts.ts` and `src/build.ts` are shared. A task that needs one changed says so in its report and does not change it itself.
 
-## Current priority — dependable editing for people and agents
+## Current priority — standalone Home Assistant access and the Home Knowledge Graph
+
+Start [K1 and K2](product-roadmap.md#standalone-home-assistant-and-knowledge-graph) together. The primary product is standalone Home Studio connected directly to Home Assistant over WebSocket and REST. Build on [the existing connection](ha-connection.md). Support the full set of digital twin workflows available through the user's authorized APIs, with capability discovery and explicit fallbacks for missing data.
+
+Studio owns the physical model, registry reconciliation, knowledge graph, agent tools, simulation and digital twin behaviour. The graph joins the current project revision to an instance-scoped HA snapshot. Keep explicit bindings in the house file and transient states, credentials and derived relationships outside it. Let users and agents trace conclusions to measured, reported, confirmed or inferred evidence.
+
+The optional HA custom integration supplies the dashboard, hosting and narrow extensions for proven API gaps. Package the same Studio application for HA OS later, after the standalone workflow passes. Neither the App nor the custom integration is required to model a house, connect directly or query the graph.
+
+## Editing and release requirements
 
 Use the [product roadmap](product-roadmap.md) for delivery order and the [editor plan](editor-plan.md) for editing invariants. Dispatch from the Markdown tasks in `tasks/`. The [original editor task list](editor-tasks.md) provides historical acceptance criteria. Protect edits first. Build the measured 2D plan and the compact agent interface on the same house operations. Prove a complete draw, furnish, revise and reopen workflow before further rendering polish or a Home Assistant cutover. The Phase 2 comparison checks below still apply. The new backlog supersedes its suggested implementation order.
 

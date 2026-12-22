@@ -10,6 +10,7 @@ import { Tool } from './tool-base.ts';
 import { FloatInput } from './tool-input.ts';
 import { centreOf, parseOffset, type OffsetAt } from './tool-logic.ts';
 import { OpeningSlider } from './tool-opening-drag.ts';
+import { RoofWindowPlacer } from './tool-roofwin.ts';
 
 /** The wall under the pointer, how far along it (t, metres from `from`) and which face the pointer
  *  is on (side: +1 left, -1 right, seen from `from`; in 3D the face hit or the camera's side). */
@@ -47,7 +48,7 @@ type Kind = 'window' | 'door' | 'open';
 
 export class OpeningTool extends Tool {
   readonly name = 'openings';
-  readonly hint = 'Click a wall to add a window, door or opening (a door opens towards the side you point at); drag one along its wall. It snaps to the grid and the wall\'s middle. Type an offset (1.2 from the start, 0.8 e from the end, 2 c centre). X flips a door\'s hinge, Shift+X its swing. Shift: no snapping.';
+  readonly hint = 'Click a wall to add a window, door or opening (a door opens towards the side you point at); drag one along its wall. It snaps to the grid and the wall\'s middle. Type an offset (1.2 from the start, 0.8 e from the end, 2 c centre). X flips a door\'s hinge, Shift+X its swing. Roof window: click a roof\'s slope. Shift: no snapping.';
   private kind: Kind = 'window';
   private width = '';
   readonly slider = new OpeningSlider(this.ed, (cmds) => this.commit(cmds));
@@ -55,12 +56,15 @@ export class OpeningTool extends Tool {
   private spot: { src: string; centre: number; side: number } | null = null;
   private lastEv: PointerEvent | null = null;
   private input: FloatInput | null = null;
+  /** "Roof window" chosen: the pointer places a roof window on the roof under it (#202). */
+  private onRoof = false;
+  readonly roofWin = new RoofWindowPlacer(this.ed, (cmds) => this.commit(cmds));
 
   options(el: HTMLElement): void {
     const bar = optionBar(el);
-    bar.chips({ id: 'op-kinds', label: 'Opening type', value: this.kind, native: { id: 'op-kind', label: 'type' },
-      options: [{ value: 'door', label: 'Door' }, { value: 'window', label: 'Window' }, { value: 'open', label: 'Opening' }],
-      onPick: (v) => { this.kind = v as Kind; } });
+    bar.chips({ id: 'op-kinds', label: 'Opening type', value: this.onRoof ? 'roofwin' : this.kind, native: { id: 'op-kind', label: 'type' },
+      options: [{ value: 'door', label: 'Door' }, { value: 'window', label: 'Window' }, { value: 'open', label: 'Opening' }, { value: 'roofwin', label: 'Roof window', title: 'A window in a roof\'s slope: point at the roof' }],
+      onPick: (v) => { this.onRoof = v === 'roofwin'; if (!this.onRoof) this.kind = v as Kind; this.clearHover(); } });
     const presets = bar.chips({ id: 'op-presets', label: 'Width', value: this.width,
       options: [{ value: '', label: 'Auto', title: "The kind's usual width" }, ...['0.6', '0.8', '0.9', '1.2', '1.5'].map((v) => ({ value: v, label: `${Math.round(+v * 100)} cm` }))],
       onPick: (v) => { this.width = v; custom.input.value = v; } });
@@ -79,6 +83,7 @@ export class OpeningTool extends Tool {
     this.slider.clear();
     this.ed.overlay.set('tool-ghost', null);
     this.ed.overlay.label('tool-off', null);
+    this.roofWin.clear();
   }
 
   private widthFor(kind = this.kind): number {
@@ -94,6 +99,7 @@ export class OpeningTool extends Tool {
     this.lastEv = ev;
     this.ov.track(ev);
     if (this.input?.isOpen) { this.input.moveTo(ev); return; }
+    if (this.onRoof) { this.spot = null; this.roofWin.hover(ev, parseFloat(this.width)); return; }
     const h = wallHit(this.ed, ev, this.walls);
     if (!h) { this.spot = null; return this.clearHover(); }
     const raw = this.ed.doc!.get(this.ed.doc!.pathOf(h.wall.src)) as any;
@@ -116,6 +122,7 @@ export class OpeningTool extends Tool {
 
   down(ev: PointerEvent): boolean {
     this.ov.clearNote();
+    if (this.onRoof) return false;
     const h = wallHit(this.ed, ev, this.walls);
     if (!h) return false;
     const raw = this.ed.doc!.get(this.ed.doc!.pathOf(h.wall.src)) as any;
@@ -135,7 +142,8 @@ export class OpeningTool extends Tool {
   click(ev: PointerEvent): void {
     // The hover tags and ghost go with the click (task #8); the next pointer move shows them again.
     this.clearHover();
-    const h = wallHit(this.ed, ev, this.walls);
+    if (this.onRoof && this.roofWin.click(ev, parseFloat(this.width))) return;
+    const h = this.onRoof ? null : wallHit(this.ed, ev, this.walls);
     if (!h) return this.ed.select(this.ed.pickSelection(ev));
     const raw = this.ed.doc!.get(this.ed.doc!.pathOf(h.wall.src)) as any;
     const j = openingAt(raw, h.t);

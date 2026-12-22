@@ -20,6 +20,7 @@
 // - number(), select(), toggle(): a labelled <input type=number>, <select> or checkbox. Each returns
 //   { el, input|select, hidden } style handles: `.el` is the label, so a tool shows or hides a field with
 //   `ctl.el.hidden = ...`.
+// - button(): a push button for an action (Redraw, Simplify); `.el` is the button.
 // - hint(text): the line under the bar (#hint), unless a drawing guide or note is using it.
 // - Keys (#199): with a chip group on screen, a digit picks the nth chip of the first chip group (1-3 need
 //   Shift, as 1-3 are the views; 4-9 are plain), and a letter given as a ChipOption `key` picks that chip
@@ -78,6 +79,8 @@ export interface OptionBar {
     onInput: (v: string) => void }): Field<HTMLInputElement>;
   select(o: { id: string; label: string; options: [string, string][]; value?: string; onChange: (v: string) => void }): Field<HTMLSelectElement>;
   toggle(o: { id: string; label: string; checked?: boolean; onChange: (on: boolean) => void }): Field<HTMLInputElement>;
+  /** A push button (an action, not a choice; #196): `.el` is the button, set `.hidden`, `.disabled` or `aria-pressed` on it. */
+  button(o: { id: string; label: string; title?: string; onClick: () => void }): { el: HTMLButtonElement };
   hint(text: string): void;
 }
 
@@ -161,6 +164,13 @@ export function optionBar(el: HTMLElement): OptionBar {
       const lab = make('label', { id: `${id}-l` }, input, ` ${label}`);
       el.append(lab);
       return { el: lab, input };
+    },
+    button({ id, label, title, onClick }) {
+      const b = make('button', { type: 'button', id, textContent: label, className: 'opt-btn' });
+      if (title) b.title = title;
+      b.onclick = onClick;
+      el.append(b);
+      return { el: b };
     },
     hint(text) {
       const h = document.getElementById('hint');

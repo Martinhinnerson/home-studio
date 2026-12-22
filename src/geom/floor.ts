@@ -36,6 +36,7 @@ export interface FloorOptions {
   plinth: boolean;        // its façade runs down to the garden as a plinth
   ceil?: ((x: number, y: number) => number) | null;   // a sloping ceiling
   ceilKinks?: [number[], number[]];
+  ceilHoles?: { rect: [number, number, number, number]; top: (x: number, y: number) => number }[];   // under roof windows (#202)
   knee?: number | null;
   registerSizes?: Record<string, { width?: number; height?: number }>;   // door sizes from the viewer, by element id
 }
@@ -323,11 +324,17 @@ class FloorBuilder {
     const verts: V3[] = [], faces: number[][] = [];
     for (const y of ys) for (const x of xs) verts.push([x, y, ceil(x, y) - 0.005]);
     const nx = xs.length;
+    const holes = this.o.ceilHoles ?? [];
+    const inHole = (x: number, y: number) => holes.some(({ rect: q }) => q[0] < x && x < q[2] && q[1] < y && y < q[3]);
     for (let j = 0; j < ys.length - 1; j++) {
-      for (let i = 0; i < nx - 1; i++) faces.push([j * nx + i, j * nx + i + 1, (j + 1) * nx + i + 1, (j + 1) * nx + i]);
+      for (let i = 0; i < nx - 1; i++) {
+        if (holes.length && inHole((xs[i] + xs[i + 1]) / 2, (ys[j] + ys[j + 1]) / 2)) continue;   // open under a roof window
+        faces.push([j * nx + i, j * nx + i + 1, (j + 1) * nx + i + 1, (j + 1) * nx + i]);
+      }
     }
     const b = new Part('Ceiling');
     b.mesh.surface(verts, faces.map((f) => [...f].reverse()), this.M.get('ceiling'));     // facing down
+    for (const h of holes) this.ceilingWell(b.mesh, h.rect, ceil, h.top);
     this.done(b, { upper: UPPER_FADES, ceiling: 1, role: 'ceiling' });
     this.bim.sloped = true;
     // Where the slope comes down below the cut (by low knee walls), the floor views show the roof's
@@ -343,7 +350,7 @@ class FloorBuilder {
         const mx = (cs[0][0] + cs[2][0]) / 2, my = (cs[0][1] + cs[2][1]) / 2;
         const inWall = this.walls.some((w) => w.angle == null &&
           w.rect[0] - 0.05 <= mx && mx <= w.rect[2] + 0.05 && w.rect[1] - 0.05 <= my && my <= w.rect[3] + 0.05);
-        if (Math.max(...zs) < H - 1e-4 && !inWall) {          // not in (or just over) a wall, where it met the roof
+        if (Math.max(...zs) < H - 1e-4 && !inWall && !(holes.length && inHole(mx, my))) {          // not in (or just over) a wall, where it met the roof
           lf.push([lv.length, lv.length + 1, lv.length + 2, lv.length + 3]);
           cs.forEach(([x, y], k) => lv.push([x, y, zs[k]]));
         }
@@ -355,6 +362,27 @@ class FloorBuilder {
       lo.mesh.surface(lv, lf, this.M.get('ceiling'));                                    // and from above
       this.done(lo, { role: 'ceiling_low' });
     }
+  }
+
+  /** The lining of a roof window's hole in the sloping ceiling: from the ceiling up to the roof's
+   *  underside along the hole's four edges, where the ceiling runs flat under the roof (#202). */
+  private ceilingWell(m: Mesh, q: [number, number, number, number], ceil: (x: number, y: number) => number, top: (x: number, y: number) => number): void {
+    const [x0, y0, x1, y1] = q, n = 8, verts: V3[] = [], faces: number[][] = [];
+    const edges: [V2, V2][] = [[[x0, y0], [x1, y0]], [[x1, y0], [x1, y1]], [[x1, y1], [x0, y1]], [[x0, y1], [x0, y0]]];
+    for (const [a, b] of edges) {
+      for (let k = 0; k < n; k++) {
+        const p = (t: number): V2 => [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t];
+        const [p0, p1] = [p(k / n), p((k + 1) / n)];
+        const lo = [ceil(...p0) - 0.005, ceil(...p1) - 0.005], hi = [top(...p0), top(...p1)];
+        if (hi[0] - lo[0] < 0.01 && hi[1] - lo[1] < 0.01) continue;
+        const v = verts.length;
+        verts.push([p0[0], p0[1], lo[0]], [p1[0], p1[1], lo[1]], [p1[0], p1[1], Math.max(lo[1], hi[1])], [p0[0], p0[1], Math.max(lo[0], hi[0])]);
+        faces.push([v, v + 1, v + 2, v + 3]);
+      }
+    }
+    if (!faces.length) return;
+    m.surface(verts, faces, this.M.get('ceiling'));
+    m.surface(verts, faces.map((f) => [...f].reverse()), this.M.get('ceiling'));
   }
 
   /** The wall's openings. clip: under a sloping ceiling a window ends 5 cm below it, and one that

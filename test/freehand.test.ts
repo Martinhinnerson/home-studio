@@ -1,5 +1,5 @@
 import { expect, test } from 'bun:test';
-import { freehandOutline, selfCrossing, simplifyLine, type XY } from '../src/geom/freehand.ts';
+import { freehandLine, freehandOutline, selfCrossing, simplifyLine, type XY } from '../src/geom/freehand.ts';
 
 const circle = (n: number, r = 3, wobble = 0): XY[] => Array.from({ length: n }, (_, i) => {
   const a = (i / n) * Math.PI * 2;
@@ -40,4 +40,12 @@ test('a scribble with no area is refused', () => {
 test('a figure eight crosses itself', () => {
   expect(selfCrossing([[0, 0], [2, 2], [2, 0], [0, 2]])).toBe(true);
   expect(selfCrossing([[0, 0], [2, 0], [2, 2], [0, 2]])).toBe(false);
+});
+
+test('an S-shaped stroke becomes 4-12 points (#194)', () => {
+  const s: XY[] = Array.from({ length: 160 }, (_, i) => { const t = i / 159; return [t * 10 + 0.01 * Math.sin(i * 3.1), 2 * Math.sin(t * Math.PI * 2) + 0.01 * Math.cos(i * 2.3)]; });
+  const line = freehandLine(s, 0.2);
+  expect(line.length).toBeGreaterThanOrEqual(4);
+  expect(line.length).toBeLessThanOrEqual(12);
+  expect(freehandLine([[0, 0], [0.01, 0]], 0.1)).toEqual([]);
 });

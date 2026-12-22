@@ -53,6 +53,7 @@ export async function build(house: House, opts: BuildOptions): Promise<BuildResu
       ...floorOptions(house, i),
       ceil: sl?.ceil ?? null,
       ceilKinks: sl?.kinks,
+      ...(sl?.holes ? { ceilHoles: sl.holes } : {}),
       knee: sl?.knee ?? null,
       registerSizes: sizes,
     });

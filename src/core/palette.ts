@@ -226,3 +226,15 @@ export function paletteDrift(materials: unknown, palettes: Palette[]): PaletteDr
   }
   return out;
 }
+
+/**
+ * The palettes a house sees (task #205): its own palettes/ folder first, then the user's. A vendor that is in both comes
+ * from the house only; the user's file of that vendor is shadowed, not merged.
+ */
+export function mergePalettes(house: Palette[], user: Palette[]): Palette[] {
+  const own = new Set(house.map((p) => p.vendor));
+  return [...house, ...user.filter((p) => !own.has(p.vendor))];
+}
+
+/** The CSV template users fill in: a header and two made-up rows. Optional columns may be left empty or deleted. */
+export const PALETTE_CSV_TEMPLATE = 'code,name,hex,ncs\n0101,Example Foam,#e4e7e2,S 1002-G\n0102,Example Chalk,#efece4,S 0804-Y10R\n';

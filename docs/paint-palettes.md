@@ -20,6 +20,29 @@ legal points are a reading of public sources, not legal advice.
 - The Paint tool and the Materials tab get a search box over loaded palettes, by name, code or NCS. Picking a
   colour makes, or reuses, a house material.
 
+## How to add your colours
+
+A palette belongs to one house. You add it yourself, from a file you already have. Nothing is downloaded from the web.
+
+1. **Get a list of colours.** Either fill in the template (see 2), or use a swatch file you already own:
+   `.ase` (Adobe Swatch Exchange), `.gpl` (GIMP, Inkscape, Krita) or `.json`.
+2. **Use the CSV template.** In the editor open **Materials**, **From palette…**, and click **CSV template**. Open the
+   downloaded `palette-template.csv` in Excel, Numbers or Google Sheets. Keep the first row. Write one colour per row:
+   `code` (the maker's number, kept exactly as typed, so `0101` stays `0101`), `name`, `hex` (like `#e4e7e2`) and, if
+   you like, `ncs`. Save as CSV. (On the command line, `home-studio palette template` prints the same file.)
+3. **Import it.** In the same dialog click **Import file…** and choose the file, or drag the file onto the editor.
+   The editor shows how many colours were read. The palette is named after the file (`Test Paints.csv` becomes
+   `test_paints`); importing a file with the same name replaces the old one.
+4. **Use it.** Search by name, code or NCS in the Paint tool or in **Materials**, **From palette…**, and click a colour.
+   It becomes a material of the house that you can paint walls with.
+
+The editor saves the palette in the `palettes/` folder next to your `house.yaml`, so it travels with the house. This
+needs a house opened from the dev server's list (a folder with `house.yaml`); for a house opened another way, use the
+command line: `home-studio palette import colours.csv --vendor mypaints --house path/to/house.yaml`.
+If a palette with the same name also exists in your user folder (`~/.config/home-studio/palettes`), the house's own
+file is used and the other is ignored. Rows that cannot be read (a missing code, a hex that is not `#rrggbb`) are
+skipped and counted; the rest still import.
+
 ## 1. Data and rights
 
 ### Jotun
@@ -299,3 +322,17 @@ loaded palette with a hex different from the material's `color`. Nothing changes
   (comments kept). Tests: `test/palette-drift.test.ts`.
 - **Editor:** the Paint tool's picker shows a notice per drifted material with an "Update colour" button (one undo step).
   The picker also carries the swatch-versus-3D note (#188). Browser check: `test/browser/palette-picker.ts`.
+
+## 8. Per-house palettes (implemented, task #205)
+
+- **Lookup order.** `<house folder>/palettes/*.json` first, then the user's config folder. A vendor present in both
+  comes from the house only (`mergePalettes`). `GET /api/palettes?house=<name>` returns the merged list and `own`, the
+  vendors that come from the house. `palette list|search|remove|drift` take `--house <house.yaml>`.
+- **Importing.** `palette import <file> --vendor <id> --house <house.yaml>` writes `<house folder>/palettes/<id>.json`.
+  Formats: csv (header with `code` and `hex`, or `r,g,b`; `name`, `ncs`, `lrv`, `collection` optional), ase (RGB
+  swatches), gpl (`R G B name` lines; "4638 Byge" splits into code and name), json and pasted text.
+- **In the editor.** The palette picker has **Import file…** and a **CSV template** link; dropping a `.csv`, `.json`,
+  `.ase` or `.gpl` file on the editor does the same. Both `POST /api/palettes/import?house=<name>&file=<file name>`
+  with the file as the body and the header `x-home-studio: 1`. The server resolves `house` against its own list of
+  houses, makes the vendor from the file name (`a-z0-9_`), and writes only `<house folder>/palettes/<vendor>.json`,
+  at most 5 MiB.
