@@ -2,6 +2,7 @@
 // Shared by the dev server and the `task` CLI, which may run at the same time, so ids are claimed with an
 // exclusive create, every change to a task holds a per-task lock, and files are written atomically.
 
+import { PRIORITIES, taskPriority, type Priority } from './priority.ts';
 import { cleanAnchor, cleanSketch, type Anchor, type Sketch } from './sketch.ts';
 import { mkdirSync, readdirSync, readFileSync, renameSync, rmSync, writeFileSync, statSync } from 'node:fs';
 import { join, resolve } from 'node:path';
@@ -132,11 +133,29 @@ export function getTask(dir: string, id: number): Task {
 
 // ---- changes ------------------------------------------------------------------------------------
 
-export interface NewTask { title: string; body?: string; labels?: string[]; by?: string; context?: TaskContext; anchor?: Anchor; sketch?: Sketch }
+export interface NewTask { title: string; priority?: string | null; body?: string; labels?: string[]; by?: string; context?: TaskContext; anchor?: Anchor; sketch?: Sketch }
+
+function cleanPriority(priority: unknown): Priority | null | undefined {
+  if (priority === undefined || priority === null) return priority;
+  if (!PRIORITIES.includes(priority as Priority)) throw new TaskError('priority must be P0, P1, P2, P3 or null', 'invalid');
+  return priority as Priority;
+}
+
+const MAX_LABELS = 20;
+
+function withPriority(labels: string[], priority: Priority | null | undefined): string[] {
+  if (priority === undefined) return labels;
+  const retained = labels.filter(label => !taskPriority([label]));
+  if (!priority) return retained;
+  if (retained.length >= MAX_LABELS) throw new TaskError('labels must be a short list', 'invalid');
+  const label = priority.toLowerCase();
+  if (labels.length === retained.length + 1 && labels.includes(label)) return labels;
+  return [...retained, label];
+}
 
 function cleanLabels(labels: unknown): string[] {
   if (labels === undefined) return [];
-  if (!Array.isArray(labels) || labels.length > 20) throw new TaskError('labels must be a short list', 'invalid');
+  if (!Array.isArray(labels) || labels.length > MAX_LABELS) throw new TaskError('labels must be a short list', 'invalid');
   const out: string[] = [];
   for (const l of labels) {
     const s = String(l).trim().toLowerCase();
@@ -177,7 +196,8 @@ export async function createTask(dir: string, input: NewTask): Promise<Task> {
   const title = oneLine(text(input.title, MAX_TITLE, 'title'));
   if (!title) throw new TaskError('a task needs a title', 'invalid');
   const body = text(input.body, MAX_TEXT, 'description').replace(/\r\n/g, '\n').replace(/^## Log[ \t]*$/gm, '### Log').trim();
-  const labels = cleanLabels(input.labels), by = author(input.by), context = cleanContext(input.context);
+  const priority = cleanPriority(input.priority);
+  const labels = withPriority(cleanLabels(input.labels), priority), by = author(input.by), context = cleanContext(input.context);
   const anchor = cleanAnchor(input.anchor);
   const sketch = input.sketch == null ? undefined : cleanSketch(input.sketch);
   const claims = join(dir, '.ids');
@@ -239,18 +259,26 @@ export async function nextTask(dir: string, by: string, label = 'agent-ready'): 
   return null;
 }
 
-export interface Update { status?: string; labels?: string[]; note?: string; by?: string; commit?: string }
+export interface Update { priority?: string | null; status?: string; labels?: string[]; note?: string; by?: string; commit?: string }
 
-/** Status, labels and an appended note, each logged with the author. */
+/** Status, labels, priority and an appended note, each logged with the author. */
 export async function updateTask(dir: string, id: number, u: Update): Promise<Task> {
   const who = author(u.by);
   if (u.status !== undefined && !STATUSES.includes(u.status as Status)) throw new TaskError(`bad status: ${JSON.stringify(u.status)}`, 'invalid');
+  const priority = cleanPriority(u.priority);
   const labels = u.labels === undefined ? undefined : cleanLabels(u.labels);
   const note = u.note === undefined ? undefined : text(u.note, MAX_TEXT, 'note').trim();
   const commit = u.commit === undefined ? undefined : String(u.commit);
   if (commit !== undefined && !/^[0-9a-fA-F]{4,64}$/.test(commit)) throw new TaskError('commit must be a hex sha', 'invalid');
   return mutate(dir, id, (t) => {
     if (labels && labels.join() !== t.labels.join()) { t.labels = labels; log(t, who, `labels: ${labels.join(', ') || '(none)'}`); }
+    if (priority !== undefined) {
+      const updated = withPriority(t.labels, priority);
+      if (updated.join() !== t.labels.join()) {
+        t.labels = updated;
+        log(t, who, `priority: ${priority ?? '(none)'}`);
+      }
+    }
     if (u.status !== undefined && u.status !== t.status) {
       const s = u.status as Status;
       t.status = s;

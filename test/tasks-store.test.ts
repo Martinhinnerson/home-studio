@@ -91,3 +91,18 @@ test('attachments must be PNGs and get numbered names', () => {
   expect(saveAttachment(dir, 3, png)).toBe('files/3-2.png');
   expect(() => saveAttachment(dir, 3, new Uint8Array([1, 2, 3, 4, 5, 6, 7, 8, 9]))).toThrow('not a PNG');
 });
+
+test('priority replaces only priority labels and keeps the label limit', async () => {
+  const t = await createTask(dir, { title: 'Priority task', labels: ['bug', 'p3', 'p2'], priority: 'P1' });
+  expect(t.labels).toEqual(['bug', 'p1']);
+  expect(listTasks(dir, { label: 'p1' }).map(task => task.id)).toEqual([t.id]);
+  expect((await updateTask(dir, t.id, { priority: 'P1' })).log).toEqual([]);
+  await expect(updateTask(dir, t.id, { priority: 'P4' })).rejects.toMatchObject({ code: 'invalid' });
+  expect((await updateTask(dir, t.id, { priority: null })).labels).toEqual(['bug']);
+
+  const labels = Array.from({ length: 20 }, (_, i) => `label-${i}`);
+  const full = await createTask(dir, { title: 'Full task', labels });
+  await expect(createTask(dir, { title: 'Over the limit', labels, priority: 'P0' })).rejects.toMatchObject({ code: 'invalid' });
+  await expect(updateTask(dir, full.id, { priority: 'P0' })).rejects.toMatchObject({ code: 'invalid' });
+  expect(getTask(dir, full.id).labels).toEqual(labels);
+});

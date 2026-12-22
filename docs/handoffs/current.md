@@ -24,3 +24,5 @@
 - #109 uses the top row for both Show and the view switcher. #55 glide preserves interaction camera matrix and honors reduced motion. #105 plain Drawing and textured Rendered Plan passed at 1280 and 375. #102 completed separately at c1e780f. No tooling edits.
 - #97 Astra wall cap geometry and #100 Sol paint topology active. Verify separate Chrome 1280 and 375 regressions. Lead owns ticket status and checkpoints.
 - #97 committed 964c491 after unit and Chrome checkpoint. #100 verified desktop and phone painting, full-height rectangular gaps and existing height bands. Custom shapes and sloped ceilings use nominal geometry (see 100.md). #102 was already done at c1e780f before these edits.
+- #116 selection visibility and #115 task priority assigned to independent Sol workers. Verify Chrome at 1280 and 375, then scoped checkpoints. No active Claude ticket listed at dispatch.
+- #116 committed ac3cec6. #115 priority uses existing p0–p3 labels and keeps agent dispatch order. Focused Chrome both widths passed for both tasks. No Claude-owned files touched.

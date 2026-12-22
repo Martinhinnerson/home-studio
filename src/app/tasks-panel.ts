@@ -1,3 +1,4 @@
+import { PRIORITIES, taskPriority } from '../tasks/priority.ts';
 import { mountMarks } from './task-marks.ts';
 import { describeAnchor, type Anchor } from '../tasks/sketch.ts';
 // The editor's task drawer (development server only): quick-add form, the task list and a task's log.
@@ -24,6 +25,13 @@ const el = <K extends keyof HTMLElementTagNameMap>(tag: K, props: Partial<HTMLEl
   e.append(...kids);
   return e;
 };
+
+function prioritySelect(id: string, value?: string) {
+  const select = el('select', { id }, el('option', { value: '', textContent: 'No priority' }),
+    ...PRIORITIES.map(priority => el('option', { value: priority, textContent: priority })));
+  select.value = value ?? '';
+  return select;
+}
 
 async function api<T>(path: string, init?: { method?: string; body?: unknown }): Promise<T> {
   const r = await fetch('/api/tasks' + path, {
@@ -104,12 +112,13 @@ async function mount(): Promise<void> {
   const body = el('textarea', { placeholder: 'Details (optional)', id: 'task-body', rows: 3 });
   const chips = LABELS.map((l) => el('button', { type: 'button', class: 'chip', textContent: l, ariaPressed: 'false' }));
   for (const c of chips) c.onclick = () => { const on = c.getAttribute('aria-pressed') !== 'true'; c.setAttribute('aria-pressed', String(on)); c.classList.toggle('on', on); };
+  const priority = prioritySelect('task-priority');
   const shot = el('input', { type: 'checkbox', checked: true, id: 'task-shot' });
   const ctxBox = el('input', { type: 'checkbox', checked: true, id: 'task-ctx' });
   const add = el('button', { type: 'submit', textContent: 'Add task', class: 'on' });
   const message = el('div', { class: 'task-message' });
   const form = el('form', { class: 'task-form' }, title, body, el('div', { class: 'chips' }, ...chips),
-    el('label', {}, shot, ' attach screenshot of the view'), el('label', {}, ctxBox, ' attach context'), add, message);
+    el('label', {}, 'Priority ', priority), el('label', {}, shot, ' attach screenshot of the view'), el('label', {}, ctxBox, ' attach context'), add, message);
 
   const filter = el('select', { id: 'task-filter' }, el('option', { value: '', textContent: 'all' }),
     ...STATUSES.map((s) => el('option', { value: s, textContent: s })));
@@ -137,10 +146,13 @@ async function mount(): Promise<void> {
     void updateCount();
     try {
       const tasks = await api<TaskView[]>(filter.value ? `?status=${filter.value}` : '');
-      list.replaceChildren(...(tasks.length ? tasks.reverse().map((t) => {
+      const ordered = tasks.sort((a, b) =>
+        (taskPriority(a.labels) ?? 'P4').localeCompare(taskPriority(b.labels) ?? 'P4') || b.id - a.id);
+      list.replaceChildren(...(ordered.length ? ordered.map((t) => {
+        const priority = taskPriority(t.labels);
         const b = el('button', { type: 'button', class: 'task-row' },
           el('span', { class: 'task-id', textContent: '#' + t.id }), el('span', { class: 'task-title', textContent: t.title }),
-          el('small', { textContent: [t.status + (t.taken_by ? ' ' + t.taken_by : ''), ...t.labels].join(' · ') }));
+          el('small', { textContent: [...(priority ? [priority] : []), t.status + (t.taken_by ? ' ' + t.taken_by : ''), ...t.labels.filter(label => !taskPriority([label]))].join(' · ') }));
         b.onclick = () => open(t.id);
         return b;
       }) : [el('p', { class: 'muted', textContent: 'No tasks.' })]));
@@ -151,6 +163,26 @@ async function mount(): Promise<void> {
     const t = await api<TaskView>('/' + id);
     const status = el('select', {}, ...STATUSES.map((s) => el('option', { value: s, textContent: s, selected: s === t.status })));
     status.onchange = async () => { await api('/' + id, { method: 'PATCH', body: { status: status.value } }); await open(id); await refresh(); };
+    const currentPriority = taskPriority(t.labels);
+    const editPriority = prioritySelect('task-detail-priority', currentPriority);
+    const priorityError = el('div', { class: 'task-message bad', role: 'alert' });
+    editPriority.onchange = async () => {
+      editPriority.disabled = true;
+      priorityError.textContent = '';
+      try {
+        await api('/' + id, { method: 'PATCH', body: { priority: editPriority.value || null } });
+        if (detail.contains(editPriority) && !detail.classList.contains('hidden')) {
+          await open(id);
+          if (drawer.contains(document.activeElement) || document.activeElement === document.body) {
+            document.getElementById('task-detail-priority')?.focus();
+          }
+        }
+        await refresh();
+      } catch (e) {
+        editPriority.value = currentPriority ?? '';
+        priorityError.textContent = (e as Error).message;
+      } finally { editPriority.disabled = false; }
+    };
     const note = el('input', { type: 'text', placeholder: 'Add a note, Enter to save' });
     note.onkeydown = async (ev) => {
       if (ev.key !== 'Enter' || !note.value.trim()) return;
@@ -158,7 +190,7 @@ async function mount(): Promise<void> {
       await api('/' + id, { method: 'PATCH', body: { note: note.value } }); await open(id);
     };
     const mine = new Set(t.labels);
-    const labelChips = [...new Set([...LABELS, ...t.labels])].map((l) => el('button', { type: 'button', class: 'chip' + (mine.has(l) ? ' on' : ''), textContent: l, ariaPressed: String(mine.has(l)) }));
+    const labelChips = [...new Set([...LABELS, ...t.labels.filter(label => !taskPriority([label]))])].map((l) => el('button', { type: 'button', class: 'chip' + (mine.has(l) ? ' on' : ''), textContent: l, ariaPressed: String(mine.has(l)) }));
     for (const c of labelChips) c.onclick = async () => {
       const l = c.textContent ?? '';
       if (mine.has(l)) mine.delete(l); else mine.add(l);
@@ -170,6 +202,7 @@ async function mount(): Promise<void> {
       el('div', { class: 'task-meta', textContent: `${fmt(t.created)} by ${t.by}` }),
       el('div', { class: 'chips task-labels' }, ...labelChips),
       el('label', {}, 'Status ', status),
+      el('label', {}, 'Priority ', editPriority), priorityError,
       ...(t.anchor ? [el('div', { class: 'task-meta', textContent: describeAnchor(t.anchor) })] : []),
       ...(t.sketch ? [el('div', { class: 'task-meta', textContent: t.sketch })] : []),
       ...(t.body ? [el('p', { class: 'task-text', textContent: t.body })] : []),
@@ -190,10 +223,10 @@ async function mount(): Promise<void> {
       const context = captureContext();
       const screenshot = shot.checked ? await captureViewport().catch(() => null) : null;
       const created = await api<TaskView>('', { method: 'POST', body: {
-        title: title.value, body: body.value, labels: chips.filter((c) => c.classList.contains('on')).map((c) => c.textContent),
+        title: title.value, body: body.value, priority: priority.value || null, labels: chips.filter((c) => c.classList.contains('on')).map((c) => c.textContent),
         ...annotations, ...(ctxBox.checked ? { context } : annotations.anchor ? { context: { house: context.house } } : {}), ...(screenshot ? { screenshot } : {}),
       } });
-      title.value = ''; body.value = ''; marks.restore(); clearDraft(); say(`Added #${created.id}.`);
+      title.value = ''; body.value = ''; priority.value = ''; marks.restore(); clearDraft(); say(`Added #${created.id}.`);
       await refresh();
     } catch (e) { say((e as Error).message, true); }
     finally { add.disabled = false; title.focus(); }
@@ -209,33 +242,35 @@ async function mount(): Promise<void> {
   close.onclick = () => setOpen(false);
 
   // The draft survives a page reload (the dev server reloads when source files change): title, details,
-  // labels and whether the drawer was open are kept in localStorage until the task is added.
+  // labels, priority and whether the drawer was open are kept in localStorage until the task is added.
   const DRAFT = 'home-studio:task-draft';
   const saveDraft = () => {
-    const d = { marks: marks.snapshot(), title: title.value, body: body.value, labels: chips.filter((c) => c.classList.contains('on')).map((c) => c.textContent),
+    const d = { marks: marks.snapshot(), title: title.value, body: body.value, priority: priority.value || null, labels: chips.filter((c) => c.classList.contains('on')).map((c) => c.textContent),
                 open: !drawer.classList.contains('hidden') };
     try {
-      if (d.title || d.body || d.labels.length || d.open || d.marks.draftHouse) localStorage.setItem(DRAFT, JSON.stringify(d));
+      if (d.title || d.body || d.priority || d.labels.length || d.open || d.marks.draftHouse) localStorage.setItem(DRAFT, JSON.stringify(d));
       else localStorage.removeItem(DRAFT);
     } catch { /* storage unavailable: nothing kept */ }
   };
   const clearDraft = () => { try { localStorage.removeItem(DRAFT); } catch { /* ignore */ } saveDraft(); };
   title.addEventListener('input', saveDraft);
   body.addEventListener('input', saveDraft);
+  priority.addEventListener('change', saveDraft);
   for (const c of chips) c.addEventListener('click', saveDraft);
   button.addEventListener('click', saveDraft);
   close.addEventListener('click', saveDraft);
   window.addEventListener('pagehide', saveDraft);
   try {
-    const d = JSON.parse(localStorage.getItem(DRAFT) ?? 'null') as { marks?: ReturnType<typeof marks.snapshot>; title?: string; body?: string; labels?: string[]; open?: boolean } | null;
+    const d = JSON.parse(localStorage.getItem(DRAFT) ?? 'null') as { marks?: ReturnType<typeof marks.snapshot>; title?: string; body?: string; priority?: string | null; labels?: string[]; open?: boolean } | null;
     if (d) {
       marks.restore(d.marks);
+      priority.value = d.priority ?? '';
       title.value = d.title ?? ''; body.value = d.body ?? '';
       for (const c of chips) if (d.labels?.includes(c.textContent ?? '')) { c.classList.add('on'); c.setAttribute('aria-pressed', 'true'); }
-      if (d.open || d.title || d.body) {
+      if (d.open || d.title || d.body || d.priority) {
         setOpen(true);
         title.value = d.title ?? ''; body.value = d.body ?? '';
-        if (d.title || d.body) say('Draft restored after a reload.');
+        if (d.title || d.body || d.priority) say('Draft restored after a reload.');
       }
     }
   } catch { /* a broken draft is ignored */ }

@@ -80,7 +80,7 @@ export async function handleTasks(req: Request, dir = defaultTasksDir()): Promis
       if (req.method === 'POST') {
         const b = await readJson(req);
         const png = b.screenshot === undefined || b.screenshot === null ? null : decodePng(b.screenshot);
-        let t = await createTask(dir, { title: b.title, body: b.body, labels: b.labels, context: b.context, anchor: b.anchor, sketch: b.sketch, by: 'owner' });
+        let t = await createTask(dir, { title: b.title, body: b.body, labels: b.labels, priority: b.priority, context: b.context, anchor: b.anchor, sketch: b.sketch, by: 'owner' });
         if (png) {
           const rel = saveAttachment(dir, t.id, png);
           t = await updateTask(dir, t.id, { by: 'owner', note: `screenshot: ${rel}` });
@@ -94,8 +94,8 @@ export async function handleTasks(req: Request, dir = defaultTasksDir()): Promis
     if (req.method === 'GET') return json(view(dir, getTask(dir, id)));
     if (req.method === 'PATCH') {
       const b = await readJson(req);
-      for (const k of Object.keys(b)) if (!['status', 'labels', 'note', 'by'].includes(k)) throw new TaskError(`unknown field: ${k}`, 'invalid');
-      return json(view(dir, await updateTask(dir, id, { status: b.status, labels: b.labels, note: b.note, by: b.by ?? 'owner' })));
+      for (const k of Object.keys(b)) if (!['status', 'labels', 'priority', 'note', 'by'].includes(k)) throw new TaskError(`unknown field: ${k}`, 'invalid');
+      return json(view(dir, await updateTask(dir, id, { status: b.status, labels: b.labels, priority: b.priority, note: b.note, by: b.by ?? 'owner' })));
     }
     return fail(405, 'method not allowed');
   } catch (e) {
