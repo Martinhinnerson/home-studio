@@ -236,3 +236,30 @@ Filed as `needs-owner`: #191, a question task covering the questions below.
 4. Should palettes also be possible per house, in a file next to house.yaml, so a shared house carries its
    palette? Only the used colours are stored today.
 5. Should the HA card show paint names (a tooltip in ha-house3d), or is the editor enough?
+
+## 5. Palette file reference (implemented, task #184)
+
+Code: `src/core/palette.ts`. Example: `test/fixtures/palettes/example.json` (invented colours, not a maker's data).
+Tests: `test/palette.test.ts`.
+
+| Field | Required | Notes |
+|---|---|---|
+| `format` | yes | exactly `"home-studio-palette/1"` |
+| `vendor` | yes | lowercase `a-z0-9_` |
+| `label`, `source` | no | free text |
+| `colours[].code` | yes | non-empty string; a number is an error, since leading zeros matter |
+| `colours[].hex` | yes | sRGB `#rrggbb`, stored lowercase |
+| `colours[].name` | no | |
+| `colours[].names` | no | `{lang: name}`, language codes such as `sv`, `no`, `en` |
+| `colours[].ncs` | no | text for search and display; never converted to a colour |
+| `colours[].lrv` | no | number 0–100 |
+| `colours[].collection` | no | |
+
+- `parsePalette(textOrValue)` returns `{ok: true, palette, warnings}` or `{ok: false, errors}`. Every issue is
+  `{path, message}` with a path such as `colours[3].hex`; all errors are collected, not only the first. A row with an
+  error is not silently dropped: the whole parse fails. `formatIssues` prints one line per issue.
+- Warnings (the palette is still usable): an `lrv` further than 10 from the luminance of the hex (`hexLuminance`,
+  CIE Y ×100 from linearised sRGB), and a repeated `code`.
+- `searchPalettes(palettes, query)` matches name, every-language name, code and NCS. It ignores case and accents
+  ("vagskum" finds "Vågskum"), needs every word of the query to match, ignores spaces and hyphens in NCS
+  ("s1002g" finds "S 1002-G"), and lists exact code, exact name, prefix, then substring matches.

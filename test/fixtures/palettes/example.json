@@ -1,0 +1,13 @@
+{
+  "format": "home-studio-palette/1",
+  "vendor": "example",
+  "label": "Example palette (made up)",
+  "source": "invented for tests and docs; not a real maker's data",
+  "colours": [
+    { "code": "0101", "name": "Vågskum", "names": { "sv": "Vågskum", "en": "Wave Foam" }, "hex": "#e4e7e2", "ncs": "S 1002-G", "lrv": 78, "collection": "Calm" },
+    { "code": "0102", "name": "Kalkdimma", "names": { "sv": "Kalkdimma", "en": "Chalk Mist" }, "hex": "#efece4", "ncs": "S 0804-Y10R", "lrv": 84, "collection": "Calm" },
+    { "code": "0207", "name": "Tallskog", "names": { "sv": "Tallskog", "en": "Pine Wood" }, "hex": "#4f6355", "ncs": "S 6020-G10Y", "lrv": 12, "collection": "Deep" },
+    { "code": "0310", "name": "Örtkrus", "hex": "#a9b48f", "ncs": "S 3030-G40Y", "lrv": 43 },
+    { "code": "0411", "hex": "#2b2f36" }
+  ]
+}
