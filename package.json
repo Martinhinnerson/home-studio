@@ -11,6 +11,8 @@
     "task": "bun src/cli/main.ts task",
     "handoff": "bun tools/handoff.ts",
     "checkpoint": "bun tools/checkpoint.ts",
+    "worker": "bun tools/worker.ts",
+    "land": "bun tools/land.ts",
     "thumbs": "bun tools/thumbs/thumbs.ts",
     "library:build": "bun tools/library/build.ts",
     "build": "bun src/cli/main.ts build",

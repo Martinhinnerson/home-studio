@@ -4,15 +4,15 @@ Claude Code and Codex share this file. Keep instructions here. Read the user's c
 
 ## Start or resume
 
-1. Run `bun run handoff` from the repository root. Read the lead checkpoint in docs/handoffs/current.md and the relevant worker note. Compare with git status and scoped diffs. A checkpoint describes a moment in time. Recheck files before continuing.
-2. Find the assigned row in docs/editor-tasks.md and its acceptance check. Read docs/editor-plan.md only for relevant decisions. Follow docs/plan.md project rules. Avoid touching concurrent work. Agree on file ownership when working in parallel.
-3. Before substantial work, record task, scope and first verification in your checkpoint. Lead owns current.md. Each concurrent worker uses docs/handoffs/<task-id>.md. Keep each note under 30 lines. Refresh after each tested change, before costly operations and at least every ten tool calls when a counter is unavailable. Merge finished worker results into the lead note.
+1. Run `bun run handoff` (compact; `--full` for everything), then read your task's note. A checkpoint describes a moment in time: compare with git status and scoped diffs before continuing.
+2. Find the assigned row in docs/editor-tasks.md and its acceptance check. Read docs/editor-plan.md only for relevant decisions. Follow docs/plan.md project rules. Avoid touching concurrent work. Parallel workers use worktrees: `bun run worker start <task-id> --by <name>` claims the task and makes one. Workers never edit the main checkout.
+3. Before substantial work, record task, scope and first verification in your checkpoint. Lead owns current.md. Each concurrent worker uses docs/handoffs/<task-id>.md. Keep each note under 30 lines. Refresh after each tested change, before costly operations and at least every ten tool calls when a counter is unavailable. The lead merges results into current.md and lands branches: `bun run land <branch...> -m "..." [--browser]`.
 
 ## Pause and transfer
 
-At the first low-context or low-usage warning, at roughly 20% remaining if shown, or when the next step plus verification might outlast the remaining budget, pause implementation. Do not start a new task. Ask active workers to checkpoint and stop. Save a concise note using docs/handoffs/template.md. Include exact next action, paths, verification actually run, outstanding risks and concurrent changes. Never guess a test result. Leave edits in place. Run `bun run handoff` to check the note. Tell the user the checkpoint path and pause for the next agent. Respect an immediate stop request immediately.
+At the first low-context or low-usage warning, at roughly 20% remaining if shown, or when the next step plus verification might outlast the remaining budget, pause implementation. Do not start a new task. Ask active workers to checkpoint and stop. Save a concise note using docs/handoffs/template.md. Include exact next action, paths, verification actually run, outstanding risks and concurrent changes. Never guess a test result. Leave edits in place. Run `bun run handoff` to check the note. Tell the user the checkpoint path and pause. Respect a stop request immediately.
 
-On automatic compaction, recover from the last checkpoint and any local snapshot, refresh the note and pause before further implementation unless the user has asked to resume. On explicit resume use the latest user request. If context counters or hooks are unavailable, checkpoint between small assignments. Do not rely on chat history, private reasoning, or hidden memory. Never put personal house data, tokens, private paths or transcripts into handovers. Never push. Commit each finished, verified task on its own with `bun run checkpoint -m "..." [--browser] <its paths>`: it tests exactly those paths in an isolated copy and commits locally only if they pass. Leave other agents' unfinished files uncommitted. A handover should leave only work in progress uncommitted, each piece named in a worker note.
+On automatic compaction, recover from the last checkpoint and any local snapshot, refresh the note and pause before further implementation unless the user has asked to resume. On explicit resume use the latest user request. If context counters or hooks are unavailable, checkpoint between small assignments. Do not rely on chat history, private reasoning, or hidden memory. Never put personal house data, tokens, private paths or transcripts into handovers. Never push. Commit each finished, verified task on its own with `bun run checkpoint -m "..." [--browser] <its paths>`: it tests exactly those paths in an isolated copy and commits locally only if they pass. Leave other agents' files alone; name your own uncommitted work in your note.
 
 ## Work and verify
 
@@ -26,10 +26,10 @@ On automatic compaction, recover from the last checkpoint and any local snapshot
 
 ## Task list
 
-- The owner's tasks, issues and ideas are Markdown files in `tasks/` (see tasks/README.md); the dev editor's Tasks button adds them.
+- The owner's tasks, issues and ideas are Markdown files in `tasks/` (see tasks/README.md). Every worktree shares the main checkout's folder; never commit `tasks/` from a worker branch.
 - Find work with `bun run task next --by <name>` (takes the oldest open `agent-ready` task) or `bun run task take <id> --by <name>`. `bun run task list` shows the rest.
 - Never take a task labelled `needs-owner`. Unattended runs take only `agent-ready` tasks.
-- A taken task is yours alone; exit code 3 means someone else has it. `bun run handoff` lists taken tasks and recently changed files. Take over another agent's task (`--force`) only when the owner asks or its files have not changed for an hour; then read its worker note and keep its work.
+- A taken task is yours alone; exit code 3 means someone else has it. Take over another agent's task (`--force`) only when the owner asks or its files have not changed for an hour; then read its worker note and keep its work.
 - When you stop, write what you did or learned with `task note <id> "..." --by <name>`.
 - When finished, `task done <id> --by <name> --commit <sha>` (or name the changed files in `--note`). Unwanted: `task drop <id> --by <name> --note "why"`.
 - Questions for the owner are new tasks: `task add "..." -l needs-owner -l question --by <name>`.

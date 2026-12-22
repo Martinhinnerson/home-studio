@@ -13,3 +13,6 @@ scratchpad/
 
 # screenshots attached to tasks can show a real house: keep new ones on this computer
 tasks/files/
+
+# worktrees made by `bun run worker start` and by agent hosts
+.claude/worktrees/

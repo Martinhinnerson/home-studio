@@ -9,9 +9,10 @@ import { taskSketch } from '../tasks/store.ts';
 //   task done <id> --by <agent> [--note "..."] [--commit <sha>]
 //   task drop <id> --by <agent> --note "..."
 //   task next --by <agent> [--label agent-ready]     takes the oldest open agent-ready task
+// From any git worktree this uses the main checkout's tasks/ (HOME_STUDIO_TASKS=<folder> overrides).
 // Exit codes: 0 ok, 1 error or bad usage, 2 no such task, 3 already taken, 4 nothing to take, 5 not allowed.
 
-import { createTask, defaultTasksDir, getTask, listTasks, nextTask, takeTask, TaskError, updateTask, type Task } from '../tasks/store.ts';
+import { createTask, defaultTasksDir, getTask, localTasksDir, listTasks, nextTask, takeTask, TaskError, updateTask, type Task } from '../tasks/store.ts';
 
 const USAGE = `usage:
   task list [--status open] [--label agent-ready] [--json]
@@ -99,5 +100,7 @@ export async function runTask(argv: string[], dir = defaultTasksDir(), out: (s: 
 }
 
 export async function runTaskCli(argv: string[]): Promise<void> {
-  process.exitCode = await runTask(argv);
+  const dir = defaultTasksDir();
+  if (dir !== localTasksDir()) console.error(`task folder: ${dir} (shared by all worktrees)`);   // stderr: --json stays clean
+  process.exitCode = await runTask(argv, dir);
 }

@@ -4,6 +4,7 @@
 
 import { PRIORITIES, taskPriority, type Priority } from './priority.ts';
 import { cleanAnchor, cleanSketch, type Anchor, type Sketch } from './sketch.ts';
+import { sharedTasksDir } from './repo.ts';
 import { mkdirSync, readdirSync, readFileSync, renameSync, rmSync, writeFileSync, statSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { parse, stringify } from 'yaml';
@@ -26,7 +27,9 @@ export class TaskError extends Error {
   constructor(message: string, readonly code: 'not-found' | 'taken' | 'invalid' | 'forbidden' | 'conflict') { super(message); }
 }
 
-export const defaultTasksDir = (): string => resolve(import.meta.dir, '../../tasks');
+/** Shared by every worktree of this repository: the main checkout's tasks/ (repo.ts), so claims and ids never clash. */
+export const localTasksDir = (): string => resolve(import.meta.dir, '../../tasks');
+export const defaultTasksDir = (): string => sharedTasksDir(resolve(import.meta.dir, '../..'));
 const pad = (id: number) => String(id).padStart(4, '0');
 const now = () => new Date().toISOString();
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));

@@ -7,14 +7,10 @@
 //   --browser=all   every browser suite
 //   --as a,b        choose the suites as if only those paths had changed (to try the selection)
 // Each check has a time limit (CHECKPOINT_LIMIT_S overrides): one that exceeds it is killed and reported by name.
-// CHECKPOINT_JOBS sets how many checks run at once (default 5). The first failure stops the rest.
+// CHECKPOINT_JOBS sets how many checks run at once (default 5; tools/slots.ts limits the whole machine). The first failure stops the rest.
 import { spawnSync } from 'node:child_process';
-import { tmpdir } from 'node:os';
-import { mkdtempSync, rmSync, symlinkSync } from 'node:fs';
-import { join, resolve } from 'node:path';
-import type { Suite } from './browser-suites.ts';
-import { loadSuiteTable } from './suite-table.ts';
-import { JOBS, runAll, type Job } from './run-checks.ts';
+import { resolve } from 'node:path';
+import { checkTree, run as runIn } from './check-tree.ts';
 
 const root = resolve(import.meta.dir, '..');
 const argv = process.argv.slice(2);
@@ -33,11 +29,7 @@ for (let i = 0; i < argv.length; i++) {
 if (!paths.length || (!message && !dry)) fail('usage: bun run checkpoint -m "message" [--browser[=all]] [--dry] <paths...>');
 
 function fail(msg: string): never { console.error(`checkpoint: ${msg}`); process.exit(2); }
-function run(cmd: string[], cwd = root, quiet = false) {
-  const r = spawnSync(cmd[0], cmd.slice(1), { cwd, encoding: 'utf8' });
-  if (!quiet || r.status !== 0) process.stdout.write((r.stdout ?? '') + (r.stderr ?? ''));
-  return r.status === 0;
-}
+const run = (cmd: string[]) => runIn(cmd, root);
 const git = (...a: string[]) => spawnSync('git', a, { cwd: root, encoding: 'utf8' });
 
 if (git('diff', '--cached', '--quiet').status !== 0) fail('the index already has staged changes; commit or unstage them first');
@@ -50,36 +42,7 @@ if (git('diff', '--cached', '--quiet').status === 0) {
 }
 console.log(git('diff', '--cached', '--stat').stdout);
 
-const tmp = mkdtempSync(join(tmpdir(), 'hs-checkpoint-'));
-let ok = false;
-try {
-  ok = run(['git', 'checkout-index', '-a', `--prefix=${tmp}/`]);
-  symlinkSync(join(root, 'node_modules'), join(tmp, 'node_modules'));
-  const jobs: Job[] = [
-    { name: 'typecheck', cmd: ['bun', 'run', 'typecheck'], secs: 5, limit: 180 },
-    { name: 'unit tests', cmd: ['bun', 'test', '--parallel=4', '--timeout', '30000'], secs: 8, limit: 240 },
-  ];
-  const env: Record<string, string> = {};
-  if (browser) {
-    const suites: Suite[] = (await loadSuiteTable(tmp)).select(as.length ? as : mine.split('\n').filter(Boolean), all);
-    console.log(`checkpoint: browser suites: ${suites.map((x) => x.name).join(', ')}${all ? ' (all)' : ''}`);
-    // one build of the app and of the viewer for every suite that serves them (they would otherwise each build into out/)
-    if (suites.some((x) => x.name === 'static' || x.name === 'render')) {
-      const out = join(tmp, 'out/app');
-      if (!run(['bun', 'build', 'src/app/index.html', 'src/app/build-worker.ts', '--outdir', out, '--target', 'browser', '--entry-naming', '[name].[ext]'], tmp, true)) throw new Error('the app build failed');
-      env.HS_APP_DIR = out;
-    }
-    if (suites.some((x) => x.name === 'viewer')) {
-      const out = join(tmp, 'out/viewer/house-viewer.js');
-      if (!run(['bun', 'build', 'src/viewer/index.ts', '--format', 'esm', '--target', 'browser', '--external', 'three', '--external', 'three/*', '--outfile', out], tmp, true)) throw new Error('the viewer build failed');
-      env.HS_VIEWER_JS = out;
-    }
-    for (const x of suites) jobs.push({ name: `browser ${x.name}`, cmd: ['bun', `test/browser/${x.script}.ts`], secs: x.secs, limit: x.limit ?? 150, env: { ...env, ...x.env } });
-  }
-  console.log(`checkpoint: running ${jobs.length} checks ${JOBS} at a time …`);
-  ok = await runAll(jobs, tmp);
-  if (!ok) console.error('checkpoint: a check failed in the isolated tree');
-} catch (e) { ok = false; console.error(`checkpoint: ${(e as Error).message}`); } finally { rmSync(tmp, { recursive: true, force: true }); }
+const ok = await checkTree({ from: root, modules: root, changed: as.length ? as : mine.split('\n').filter(Boolean), browser, all });
 
 if (!ok || dry) {
   git('reset', '-q', '--', ...paths);

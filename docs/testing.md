@@ -13,6 +13,7 @@ How the checks run, how long they take, and what keeps them from hanging.
 | `bun run test:<suite>` | one suite alone: `bun test/browser/<suite>.ts` |
 | `bun run checkpoint -m "..." [--browser[=all]] <paths>` | tests exactly those paths in an isolated copy, commits if they pass |
 | `bun run checkpoint --dry --browser[=all] [--as a,b] <paths>` | the same without committing; `--as` picks the suites as if only those paths had changed |
+| `bun run land <branch...> -m "..." [--browser[=all]]` | squash-merges branches in a temporary worktree, runs the same checks, fast-forwards local main (docs/handoffs/README.md) |
 
 Browser suites need installed Chrome or `CHROME_PATH`.
 
@@ -20,9 +21,16 @@ Browser suites need installed Chrome or `CHROME_PATH`.
 
 * Typecheck, unit tests and the browser suites run **at the same time** in the isolated copy (`CHECKPOINT_JOBS`, default 5 at once, slowest first). The first failure stops the rest.
 * `--browser` runs the **smoke suites** (keyboard-overlays, room-perimeter, inspector-edits, static; about 2 s each) plus the suites whose paths match a changed file. The table is `tools/browser-suites.ts`: one row per suite with its path globs. Add a row when you add a `test/browser/<name>.ts`. The table is read from the **isolated copy** (`tools/suite-table.ts`), not the working tree, so another worker's unfinished row does not block your commit; a row whose `test/browser/<script>.ts` is not in the copy is skipped with a printed note (`checkpoint: skipping browser suite ...`). A change to `test/browser/guard.ts`, `build.ts`, `tools/browser-suites.ts` or `package.json` selects everything. `--browser=all` runs every suite.
-* Each check has a **time limit** (150 s, typecheck 180 s, unit tests 240 s, viewer 300 s; `CHECKPOINT_LIMIT_S` overrides). A check over its limit gets SIGTERM, then SIGKILL after 5 s, and is reported as `TIMEOUT <name>`. The browser tests close Chrome on SIGTERM.
+* Each check has a **time limit** (150 s, typecheck 180 s, unit tests 240 s, viewer 300 s; `CHECKPOINT_LIMIT_S` overrides). A check over its limit gets SIGTERM, then SIGKILL after 25 s, and is reported as `TIMEOUT <name>`. The browser tests close Chrome on SIGTERM.
 * The app and the viewer are built **once** into the isolated copy (`HS_APP_DIR`, `HS_VIEWER_JS`) for the suites that serve them. Run alone, a test builds into its own temporary folder (`test/browser/build.ts`); nothing writes to the shared `out/app` or `out/viewer` any more.
 * Independence of the suites: every server listens on port 0, every temporary folder comes from `mkdtemp`, the fake Home Assistant has its own port and config folder. The screenshots some suites keep go to `out/*-shots` or the temp folder (fixed names, so two runs of the *same* suite at once overwrite each other's screenshots, nothing else).
+
+## One limit for the whole machine
+
+Every check that `checkpoint`, `land`, `test:browser` or `test:browser:all` starts, in any worktree, first takes one of the machine's check slots (`tools/slots.ts`), first come first served. So several agents share about five heavy checks instead of starting five each. `bun test` and `bun run test:<suite>` run directly are not counted.
+
+* `HOME_STUDIO_CHECK_SLOTS` sets the number (default: cores minus 3, between 2 and 5). A check that waits says which checks, processes and folders hold the slots, once a minute. After `CHECKPOINT_WAIT_S` (600 s) the run gives up and nothing is committed.
+* The queue is one SQLite file in `/tmp/home-studio-checks-<user>` (`HOME_STUDIO_SLOTS_DIR`). A slot whose process is gone, or that is a minute over its check's limit, is freed by the next one waiting. If the folder cannot be written, the checks run without the limit and say so.
 
 ## Browser tests cannot hang (`test/browser/guard.ts`)
 
