@@ -1,0 +1,137 @@
+# Home Studio product roadmap
+
+Build a measured house, revise it with a person or agent, and use that same model as a live Home Assistant dashboard. The house remains useful offline. The editable project, an unsaved draft, a published build and transient device state have different lifetimes.
+
+The [project plan](plan.md) defines ownership. The [editor plan](editor-plan.md) covers editing invariants. The task files below hold scope, acceptance examples and current status. Proposal codes remain stable across discussions.
+
+## Delivery sequence
+
+1. **Precision and everyday editing.** Start D5, C5, A6, A4, A10, D2, D6 and the R1 inventory in parallel where files permit. Then A1, A3, A5, A2, B4, C1–C4, C6 and B10. Exit when a person can trace, resize, furnish and reopen a measured home without losing a binding, and an agent can check the same result.
+2. **Architecture and site.** Start with A8 sections and elevations, B1–B3 references and dimensions, A7 components and F2 profiles. Follow with A9, B5–B9 and the remaining F tools. On Hillside House, adjust an entrance, verify the terrain and foundation in section, then issue a scaled sheet.
+3. **Agent collaboration.** Ship the command and query for each manual operation alongside it. Build D1 on A2 and D2, D3 on the existing fast previews and A8, D4 on D5 and D6, then D7. Compare a proposed renovation, interrupt it, resume with another agent and undo the accepted change in one step.
+4. **Connected home.** E1–E4 build on the shared viewer and fake HA harness. R2 and E7 prove a packaged release, failed upload recovery and rollback before retiring legacy paths. Add E5 and E6 once state provenance is visible. Verify a dashboard continues working when Studio is closed.
+5. **Presentation and advanced tools.** Establish G0 budgets before G1–G4. Start H1 after D4, H3 after A10 and H10 after D3 and D6. Treat each remaining H feature as an independent experiment with a measured example before expanding it.
+
+Only open tasks labelled `agent-ready` enter unattended dispatch. Promote planned work after its dependencies and acceptance scope are clear. Split large tasks into independently verifiable slices and link follow-ups in the parent log. Keep the parent open until every promised capability has coverage. The chat track awaits an owner decision.
+
+## Acceptance checks shared across tracks
+
+- **Modelling, drawings and site (A, B, F).** Use shared operations, metres and stable references. Preview, cancel, commit, undo, redo and reopen. Preserve comments, custom fields and HA references. Test a flat example and Hillside where grade matters. Compare plan, 3D and agent results.
+- **Interaction (C).** Keep the canvas central. Use the existing warm neutrals, green active tools and orange selection with text or shape cues. Keep view controls stable, tools grouped by purpose, options beside the active tool and details in a collapsible inspector. Check keyboard, pointer, touch, focus restoration, 375 px phone, tablet and desktop. No model write from navigation.
+- **Agents (D, I).** Exercise the same commands as the editor. Measure returned bytes and tool calls for a room edit. Return a revision, affected references and actionable errors. Test stale drafts, invalid operations, cancellations and an interrupted handover without partial writes.
+- **Twin and packaging (E, R).** Compare identical builds and recorded fake states on Studio and the installed card. Include unavailable, stale, reconnect and mismatched builds. Verify observation, playback and edits make zero service calls. Keep device actions session-scoped and publishing explicit.
+- **Rendering (G).** Compare fixed cameras and lighting across both hosts. Record build time, frame time and memory on a named device. Preserve the fast offline preview path and avoid persistent changes from styling a view.
+- **Advanced (H).** Separate measured facts, derived estimates and guesses. Show source, assumptions and unresolved uncertainty. Test a known answer and an incomplete input. Keep personal records out of public fixtures and exports by default.
+
+## Optional agent chat
+
+A person selects a kitchen wall and asks “Can I fit three 60 cm cabinets here without moving the switch?” The agent receives the selection and available spans, checks geometry and returns a highlighted suggestion. The person moves the switch manually. Studio marks the proposal stale, recomputes affected checks and shows a revised comparison before applying anything.
+
+1. **Ask.** A dock beside the canvas or a phone sheet shows removable context chips for selection, floor, view and draft revision. Send a compact summary first. Fetch bounded geometry on demand and show a thumbnail only when useful. Give the user a preview of outgoing context, destination, history and cost or usage when available.
+2. **Propose.** The provider requests typed project tools. Studio stages operations on a draft copy and computes the change list, previews, lost references and validation findings locally. The model supplies intent. Studio resolves exact geometry.
+3. **Apply.** The user can inspect, reject or accept compatible groups. Check the unsaved draft revision again, handle conflicts and record one undo step. Saving, publishing and operating devices are separate actions.
+4. **Resume.** Store an optional local handoff with the goal, base revision, relevant IDs, pending proposal, completed checks and next action. Offer a compact summary when changing agents. Keep private transcripts, credentials and live history outside house YAML.
+
+Start with a fake provider. Evaluate a local agent bridge and a configurable hosted API separately. A desktop app subscription, API access and an agent session are distinct capabilities. Require an explicit connection and document authentication and billing for each supported adapter. Use project-scoped tools with no arbitrary shell, filesystem, HA service or publish capability. Keep editing and CLI workflows available during an outage.
+
+## Task index
+
+### Precision modelling
+
+- A1 · [#208 Edit dimensions directly on the drawing](../tasks/0208-edit-dimensions-directly-on-the-drawing.md)
+- A2 · [#213 Keep relationships when geometry moves](../tasks/0213-keep-relationships-when-geometry-moves.md)
+- A3 · [#210 Align, distribute and mirror selections](../tasks/0210-align-distribute-and-mirror-selections.md)
+- A4 · [#211 Construction guides and snap tracking](../tasks/0211-construction-guides-and-snap-tracking.md)
+- A5 · [#212 Offset, extend, trim and split geometry](../tasks/0212-offset-extend-trim-and-split-geometry.md)
+- A6 · [#209 Selection sets, groups and isolation](../tasks/0209-selection-sets-groups-and-isolation.md)
+- A7 · [#222 Reusable parametric building components](../tasks/0222-reusable-parametric-building-components.md)
+- A8 · [#221 Measured sections and editable wall elevations](../tasks/0221-measured-sections-and-editable-wall-elev.md)
+- A9 · [#223 Push, pull and cut architectural solids](../tasks/0223-push-pull-and-cut-architectural-solids.md)
+- A10 · [#224 Calibrate plan images and scanned drawings](../tasks/0224-calibrate-plan-images-and-scanned-drawin.md)
+
+### Floor plans and drawings
+
+- B1 · [#225 Trace calibrated references across floors](../tasks/0225-trace-calibrated-references-across-floor.md)
+- B2 · [#226 Overlay adjacent floors](../tasks/0226-overlay-adjacent-floors.md)
+- B3 · [#227 Associative dimension chains](../tasks/0227-associative-dimension-chains.md)
+- B4 · [#214 Repair rooms after boundary changes](../tasks/0214-repair-rooms-after-boundary-changes.md)
+- B5 · [#228 Architectural drawing presets](../tasks/0228-architectural-drawing-presets.md)
+- B6 · [#229 Automatic plan dimensions](../tasks/0229-automatic-plan-dimensions.md)
+- B7 · [#230 Scaled drawing sheets](../tasks/0230-scaled-drawing-sheets.md)
+- B8 · [#231 Existing, demolition and proposed plans](../tasks/0231-existing-demolition-and-proposed-plans.md)
+- B9 · [#232 Electrical and low-voltage layout](../tasks/0232-electrical-and-low-voltage-layout.md)
+- B10 · [#220 Linked plan and 3D viewports](../tasks/0220-linked-plan-and-3d-viewports.md)
+
+### Editor experience
+
+- C1 · [#216 Consistent contextual property inspector](../tasks/0216-consistent-contextual-property-inspector.md)
+- C2 · [#217 Search actions from the keyboard](../tasks/0217-search-actions-from-the-keyboard.md)
+- C3 · [#215 Searchable project navigator](../tasks/0215-searchable-project-navigator.md)
+- C4 · [#218 Direct on-canvas editing handles](../tasks/0218-direct-on-canvas-editing-handles.md)
+- C5 · [#207 Shared property controls and themes](../tasks/0207-shared-property-controls-and-themes.md)
+- C6 · [#219 Adapt workspaces to phone, tablet and desktop](../tasks/0219-adapt-workspaces-to-phone-tablet-and-des.md)
+
+### Agent workflows
+
+- D1 · [#233 Semantic architectural commands](../tasks/0233-semantic-architectural-commands.md)
+- D2 · [#234 Compact spatial queries](../tasks/0234-compact-spatial-queries.md)
+- D3 · [#235 Diagnostic views for agents](../tasks/0235-diagnostic-views-for-agents.md)
+- D4 · [#236 Review agent proposals against the current draft](../tasks/0236-review-agent-proposals-against-the-curre.md)
+- D5 · [#206 Stable references across structural edits](../tasks/0206-stable-references-across-structural-edit.md)
+- D6 · [#237 Shared project health report](../tasks/0237-shared-project-health-report.md)
+- D7 · [#238 Optional MCP tools for modelling](../tasks/0238-optional-mcp-tools-for-modelling.md)
+
+### Live digital twin
+
+- E1 · [#239 Dedicated Live workspace](../tasks/0239-dedicated-live-workspace.md)
+- E2 · [#240 Commission a house from HA registries](../tasks/0240-commission-a-house-from-ha-registries.md)
+- E3 · [#241 Shared device capability catalogue](../tasks/0241-shared-device-capability-catalogue.md)
+- E4 · [#242 Switchable digital twin layers](../tasks/0242-switchable-digital-twin-layers.md)
+- E5 · [#243 Read-only historical playback](../tasks/0243-read-only-historical-playback.md)
+- E6 · [#244 Spatial automation explorer](../tasks/0244-spatial-automation-explorer.md)
+- E7 · [#245 Publish a matched model with rollback](../tasks/0245-publish-a-matched-model-with-rollback.md)
+
+### Terrain and site
+
+- F1 · [#246 Terrain sculpting brushes](../tasks/0246-terrain-sculpting-brushes.md)
+- F2 · [#247 Edit a vertical terrain profile](../tasks/0247-edit-a-vertical-terrain-profile.md)
+- F3 · [#248 Foundation strategies on sloping plots](../tasks/0248-foundation-strategies-on-sloping-plots.md)
+- F4 · [#249 Grade driveway and path profiles](../tasks/0249-grade-driveway-and-path-profiles.md)
+- F5 · [#250 Cut and fill estimates](../tasks/0250-cut-and-fill-estimates.md)
+- F6 · [#251 Slope and rain runoff study](../tasks/0251-slope-and-rain-runoff-study.md)
+- F7 · [#252 Suggest retaining walls](../tasks/0252-suggest-retaining-walls.md)
+- F8 · [#253 Parcel boundaries and setback guides](../tasks/0253-parcel-boundaries-and-setback-guides.md)
+- F9 · [#254 Procedural planting brush](../tasks/0254-procedural-planting-brush.md)
+- F10 · [#255 Register survey and parcel data](../tasks/0255-register-survey-and-parcel-data.md)
+
+### Rendering
+
+- G0 · [#272 Draft, Studio and Presentation rendering profiles](../tasks/0272-draft-studio-and-presentation-rendering.md)
+- G1 · [#256 Architectural material browser](../tasks/0256-architectural-material-browser.md)
+- G2 · [#257 Architectural lighting design](../tasks/0257-architectural-lighting-design.md)
+- G3 · [#258 Saved views and camera paths](../tasks/0258-saved-views-and-camera-paths.md)
+- G4 · [#259 Presentation and diagnostic styles](../tasks/0259-presentation-and-diagnostic-styles.md)
+
+### Advanced capabilities
+
+- H1 · [#260 Design alternatives and comparison](../tasks/0260-design-alternatives-and-comparison.md)
+- H2 · [#261 Assisted reality capture](../tasks/0261-assisted-reality-capture.md)
+- H3 · [#262 Guided measurement sessions](../tasks/0262-guided-measurement-sessions.md)
+- H4 · [#263 Personal inventory and object records](../tasks/0263-personal-inventory-and-object-records.md)
+- H5 · [#264 Smart home coverage planner](../tasks/0264-smart-home-coverage-planner.md)
+- H6 · [#265 Sun and shadow study](../tasks/0265-sun-and-shadow-study.md)
+- H7 · [#266 Renovation feasibility assistant](../tasks/0266-renovation-feasibility-assistant.md)
+- H8 · [#267 Spatial HA troubleshooting](../tasks/0267-spatial-ha-troubleshooting.md)
+- H9 · [#268 Hidden infrastructure and construction records](../tasks/0268-hidden-infrastructure-and-construction-r.md)
+- H10 · [#269 Automated visual inspection tour](../tasks/0269-automated-visual-inspection-tour.md)
+
+### Repository transition
+
+- R1 · [#270 Move remaining authoring tools into Studio](../tasks/0270-move-remaining-authoring-tools-into-stud.md)
+- R2 · [#271 Release one viewer for both hosts](../tasks/0271-release-one-viewer-for-both-hosts.md)
+
+### Agent chat proposals
+
+- I1 · [#273 Selection-aware agent chat prototype](../tasks/0273-selection-aware-agent-chat-prototype.md)
+- I2 · [#274 Connect an optional agent provider](../tasks/0274-connect-an-optional-agent-provider.md)
+- I3 · [#275 Review changes proposed in chat](../tasks/0275-review-changes-proposed-in-chat.md)

@@ -13,11 +13,11 @@ Runtime: Bun (TypeScript, tests, bundling, the dev server). Geometry: our own ke
 
 ## Current priority — dependable editing for people and agents
 
-Start with the [editor plan](editor-plan.md) and dispatch one row at a time from the [task list](editor-tasks.md). Protect edits first. Build the measured 2D plan and the compact agent interface on the same house operations. Prove a complete draw, furnish, revise and reopen workflow before further rendering polish or a Home Assistant cutover. The Phase 2 comparison checks below still apply. The new backlog supersedes its suggested implementation order.
+Use the [product roadmap](product-roadmap.md) for delivery order and the [editor plan](editor-plan.md) for editing invariants. Dispatch from the Markdown tasks in `tasks/`. The [original editor task list](editor-tasks.md) provides historical acceptance criteria. Protect edits first. Build the measured 2D plan and the compact agent interface on the same house operations. Prove a complete draw, furnish, revise and reopen workflow before further rendering polish or a Home Assistant cutover. The Phase 2 comparison checks below still apply. The new backlog supersedes its suggested implementation order.
 
 ## Shared rendering and live Home Assistant access
 
-Owner direction from #25. This is planned work after the editing basics. Today the [HA connection](ha-connection.md) provides read-only lookup and binding. The standalone card preview can simulate states. In-app live rendering and device controls are still to be built.
+The [HA connection](ha-connection.md) supports entity lookup, scoped live subscriptions and session-enabled light controls. Render uses the [shared viewer](viewer-contract.md) for draft simulation and live observation. The roadmap adds a dedicated Live workspace, commissioning, history, additional device capabilities and release management.
 
 **User workflow.** Open a house, make an edit and choose Render without saving or publishing. Choose the state source separately from the model. A draft can show real conditions while the installed dashboard continues to use its deployed model.
 
@@ -28,11 +28,11 @@ Owner direction from #25. This is planned work after the editing basics. Today t
 | Render · Live | Use the configured HA instance directly in Studio. Show real weather, lighting, sensors and dashboard views. Inspect entities and follow changes without rebuilding geometry. |
 | Live controls | Explicitly enable control for the session. Show the instance and target before acting. Start with bound lights and expand supported actions as parity tests pass. |
 
-**Ownership.** Home Studio owns documents, editing, local builds and the in-app experience. Extract the existing card renderer behind a versioned viewer interface reusable by Studio and the HA dashboard. Keep dashboard registration and HA integration packaging in the integration repository. Both hosts supply state and supported actions through adapters. The development server keeps credentials out of the viewer. Static builds retain offline simulation.
+**Ownership.** Home Studio owns documents, editing, local builds and the in-app experience. Maintain one versioned viewer for Studio and the HA dashboard. Move remaining authoring, validation, measurement, export and publishing tools into Studio after fixture parity (#270). Package the same viewer for both hosts (#271). The integration retains HA configuration, authentication, model hosting and service adapters. The dashboard operates independently of a running editor. Keep dashboard registration and HA integration packaging in the integration repository. Both hosts supply state and supported actions through adapters. The development server keeps credentials out of the viewer. Static builds retain offline simulation.
 
-**Behaviour on failure.** Show disconnected, stale and unavailable states explicitly. Stop actions on disconnect, clear subscriptions on house switch and refresh state on reconnect. Never silently substitute simulated data or replay commands. Keep live state out of YAML and history. Leaving Render restores the editing session. Publishing remains a separate owner-approved operation under Phase 2. Device control is independent of the unresolved dashboard model-editing decision in #41.
+**Behaviour on failure.** Show disconnected, stale and unavailable states explicitly. Stop actions on disconnect, clear subscriptions on house switch and refresh state on reconnect. Never silently substitute simulated data or replay commands. Keep live state out of YAML and history. Leaving Render restores the editing session. Publishing remains a separate owner-approved operation under Phase 2. The owner chose Studio-only model editing in #41. The dashboard retains interactive device controls while #203 removes model editing.
 
-**Dispatch.** The numbered tickets in `tasks/` contain acceptance checks. After #77, viewer work and live state work can proceed in parallel. Use fake HA and public examples for automated tests.
+**Foundation milestones.** The numbered tickets in `tasks/` contain acceptance checks. Use fake HA and public examples for automated tests.
 
 | Tasks | Deliverable |
 | --- | --- |
@@ -41,7 +41,7 @@ Owner direction from #25. This is planned work after the editing basics. Today t
 | #79 + #80 → #81 → #82 → #83 | Integrate the live dashboard, enable intentional device actions, compare both hosts end to end. |
 | #84 → #85 | Assess repository naming independently and ask the owner to decide. |
 
-**Repository naming.** `ha-home-studio` is a candidate for `ha-house3d`. Review installation, updates, release links and sibling discovery before a move. Preserve the `house3d` integration domain, card identifiers, dashboard configuration and existing installations. A repository rename requires a separate decision and migration plan.
+**Repository naming.** The owner chose `ha-home-studio` in #85. Coordinate migration through #204. Review installation, updates, release links and sibling discovery before a move. Preserve the `house3d` integration domain, card identifiers, dashboard configuration and existing installations.
 
 ## Phase 1 (original ownership map)
 
