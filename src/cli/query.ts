@@ -296,6 +296,9 @@ function violations(ctx: Ctx, floor: string | undefined, limit: number) {
   return { matches };
 }
 
+/** The `violations` matches of a loaded house (staged text included), for the health report. */
+export const violationsOf = (loaded: { house: House; document: { raw(): any } }, limit = 500) => violations(context(loaded.house, loaded.document.raw()), undefined, limit).matches;
+
 // ---- ground --------------------------------------------------------------------------------------------------------
 
 /** The name of the spot height within SPOT_TOLERANCE of (x, y), else of the flat pad whose outline holds it. */

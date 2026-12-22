@@ -5,13 +5,13 @@ import { createHash } from 'node:crypto';
 import { readFile } from 'node:fs/promises';
 import { readFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
-import { loadHouse, problemText } from '../core/index.ts';
-import { healthReport, newSince, type HealthInput, type HealthIssue } from '../core/health.ts';
+import { loadHouse, problemText, type Loaded } from '../core/index.ts';
+import { healthReport, newSince, type HealthInput, type HealthIssue, type HealthReport } from '../core/health.ts';
 import { unknownMaterials, unknownMaterialText } from '../core/ops/material.ts';
 import { inventory } from '../io/asset-inventory.ts';
 import { graphQuery } from './graph-query.ts';
 import { libraryEntries, walk } from './assets.ts';
-import { query } from './query.ts';
+import { violationsOf } from './query.ts';
 import { CliFailure } from './failure.ts';
 import { loadSnapshot, saveSnapshot, type Snapshot } from './revision-store.ts';
 
@@ -24,6 +24,19 @@ Publishing readiness has no check yet.`;
 
 const fmtGoto = (g: HealthIssue['goto']) => g.kind === 'id' ? `id ${g.id}${g.floor ? ` (floor ${g.floor})` : ''}` : g.kind === 'floor' ? `floor ${g.floor}` : g.kind === 'file' ? `file ${g.path}` : `yaml ${g.path}`;
 
+/** The health report of a loaded house (the file, or text staged in memory) whose assets live in `dir`. Writes nothing. */
+export async function reportOf(loaded: Loaded, dir: string, revision: string, snapshots: string[] = []): Promise<HealthReport> {
+  const raw = loaded.document.raw();
+  const input: HealthInput = { warnings: loaded.warnings };
+  input.unknownMaterials = unknownMaterials(raw).map(u => ({ text: unknownMaterialText(u), at: u.at.map((p, i) => (typeof p === 'number' ? `[${p}]` : i ? `.${p}` : p)).join('') }));
+  input.violations = violationsOf(loaded);
+  const names = walk(dir), files = new Map<string, Uint8Array>();
+  for (const p of names) if (/\.(glb|gltf|png|jpe?g|webp|svg|ktx2|hdr|exr|pdf|json|csv|bin)$/i.test(p)) files.set(p, new Uint8Array(readFileSync(join(dir, p))));
+  input.inventory = inventory(raw, files, libraryEntries(), names);
+  if (snapshots.length) input.graph = (await graphQuery(loaded.house, raw, revision, { sub: 'problems', snapshots })).result;
+  return healthReport(input);
+}
+
 /** The report as `--json` prints it, the same as text, and whether it has errors. Throws CliFailure when the house does not load. */
 export async function healthOf({ file, snaps = [], since = '' }: { file: string; snaps?: string[]; since?: string }) {
   const dir = dirname(file);
@@ -31,15 +44,7 @@ export async function healthOf({ file, snaps = [], since = '' }: { file: string;
   const revision = createHash('sha256').update(bytes).digest('base64url');
   const loaded = loadHouse(bytes.toString('utf8'), { dir, lenient: true });
   if (loaded.problems.length) throw new CliFailure(2, { code: 'invalid_input', message: `${file}: ${problemText(loaded.problems)}` });
-  const raw = loaded.document.raw();
-  const input: HealthInput = { warnings: loaded.warnings };
-  input.unknownMaterials = unknownMaterials(raw).map(u => ({ text: unknownMaterialText(u), at: u.at.map((p, i) => (typeof p === 'number' ? `[${p}]` : i ? `.${p}` : p)).join('') }));
-  input.violations = (await query([file, 'violations', '--json', '--limit', '500'])).envelope.result.matches;
-  const names = walk(dir), files = new Map<string, Uint8Array>();
-  for (const p of names) if (/\.(glb|gltf|png|jpe?g|webp|svg|ktx2|hdr|exr|pdf|json|csv|bin)$/i.test(p)) files.set(p, new Uint8Array(readFileSync(join(dir, p))));
-  input.inventory = inventory(raw, files, libraryEntries(), names);
-  if (snaps.length) input.graph = (await graphQuery(loaded.house, raw, revision, { sub: 'problems', snapshots: snaps })).result;
-  const report = healthReport(input);
+  const report = await reportOf(loaded, dir, revision, snaps);
 
   let base: Snapshot | undefined, note = '';
   if (since) {

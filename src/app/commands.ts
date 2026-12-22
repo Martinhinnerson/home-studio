@@ -781,8 +781,14 @@ function targetOf(c: Record<string, unknown>): string {
   return '';
 }
 
+/** Called around each operation of a batch. `before` may return the operation to run instead, or throw to fail it. */
+export interface CommandHooks {
+  before?(index: number, command: Record<string, unknown>, doc: HouseDocument): Record<string, unknown> | void;
+  after?(index: number, doc: HouseDocument): void;
+}
+
 // Caller owns the transaction. Use inside Editor.edit or on a temporary document.
-export function applyCommands(doc: HouseDocument, batch: readonly EditCommand[], requireExplicit = false) {
+export function applyCommands(doc: HouseDocument, batch: readonly EditCommand[], requireExplicit = false, hooks: CommandHooks = {}) {
   if (!Array.isArray(batch) || !batch.length || batch.length > 100) {
     throw new CommandError(-1, '', 'expected an array of 1 to 100 operations');
   }
@@ -799,7 +805,8 @@ export function applyCommands(doc: HouseDocument, batch: readonly EditCommand[],
       throw new CommandError(i, target, 'expected a short alias starting with a letter', 'as');
     }
     try {
-      run.run(c);
+      run.run(hooks.before?.(i, c, doc) ?? c);
+      hooks.after?.(i, doc);
     } catch (e) {
       if (e instanceof ItemError) throw new CommandError(i, e.target, e.message, e.field);
       if (e instanceof ops.OpError) throw new CommandError(i, target, e.message, e.field);
@@ -826,9 +833,9 @@ export function applyCommands(doc: HouseDocument, batch: readonly EditCommand[],
 }
 
 /** Apply a batch to a copy of the text. The source may be empty (start with house.init). */
-export function stageCommands(sourceText: string, commands: readonly EditCommand[], requireExplicit = false) {
+export function stageCommands(sourceText: string, commands: readonly EditCommand[], requireExplicit = false, hooks: CommandHooks = {}) {
   const document = HouseDocument.parse(sourceText);
-  const changes = applyCommands(document, commands, requireExplicit);
+  const changes = applyCommands(document, commands, requireExplicit, hooks);
   const warnings: string[] = [];
   normalize(document.raw(), { warnings });
   return { document, changes, warnings };

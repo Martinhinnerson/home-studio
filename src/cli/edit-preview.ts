@@ -11,7 +11,9 @@ import type { Floor, House, P2, Rect } from '../core/spec.ts';
 import { HouseDocument } from '../core/document.ts';
 import { DEFAULT_LAYERS, findFont, itemRect, planLayers, rasterise, siteFocusRect } from './render-plan.ts';
 
-export interface PreviewOptions { out: string; view: 'plan' | '3d'; floor?: string; source: string; dir: string }
+export interface PreviewOptions { out: string; view: 'plan' | '3d'; floor?: string; source: string; dir: string;
+  /** names of the changed things on each side, when a batch renumbered them (default: the ids of the changes on both) */
+  marks?: { before: string[]; after: string[]; count: number } }
 export interface PreviewSummary {
   file: string; view: string; floor: string; bytes: number; width: number; height: number;
   changedIds: string[]; changedBoundsMetres?: Rect; frameMetres: Rect; ms: number; notes: string[];
@@ -131,9 +133,10 @@ export async function renderEditPreview(changes: Record<string, unknown>[], afte
   const t0 = performance.now();
   const before = loadHouse(opt.source, { dir: opt.dir, lenient: true }).house;
   const next = loadHouse(after.toString(), { dir: opt.dir, lenient: true }).house;
-  const ids = changedIds(changes);
+  const { before: idsBefore, after: ids } = opt.marks ?? { before: changedIds(changes), after: changedIds(changes) };
+  const allIds = [...new Set([...ids, ...idsBefore])];
   const floorOf = (h: House, id: string) => h.floors.find(f => rectOf(f, id));
-  const affectedFloor = ids.map(id => floorOf(next, id) ?? floorOf(before, id)).find(Boolean);
+  const affectedFloor = ids.map(id => floorOf(next, id)).find(Boolean) ?? idsBefore.map(id => floorOf(before, id)).find(Boolean);
   const siteChanges = changes.filter(change => siteOp.test(String(change.op)) ||
     (typeof change.id === 'string' && !!(siteFocusRect(next, change.id) ?? siteFocusRect(before, change.id))));
   const siteOnly = siteChanges.length > 0 && siteChanges.length === changes.length;
@@ -143,7 +146,7 @@ export async function renderEditPreview(changes: Record<string, unknown>[], afte
   if (site && opt.view !== 'plan') throw Error('Use --view plan with --floor site');
   const fb = before.floors.find(f => f.id === floorId), fa = next.floors.find(f => f.id === floorId);
   if (!site && (!fa || !fb)) throw Error('Choose a floor from: ' + ['site', ...next.floors.map(f => f.id)].join(', '));
-  const rb = (site ? changes.map(c => siteChange(before, c, true)) : ids.map(id => rectOf(fb!, id))).filter((r): r is Rect => !!r);
+  const rb = (site ? changes.map(c => siteChange(before, c, true)) : idsBefore.map(id => rectOf(fb!, id))).filter((r): r is Rect => !!r);
   const ra = (site ? changes.map(c => siteChange(next, c, false)) : ids.map(id => rectOf(fa!, id))).filter((r): r is Rect => !!r);
   const changed = hull([...rb, ...ra]);
   const frame = frameOf(changed ?? (site ? hull([siteBounds(before), siteBounds(next)]) : hull([planBox(fb!), planBox(fa!)])));
@@ -151,7 +154,7 @@ export async function renderEditPreview(changes: Record<string, unknown>[], afte
   if (!changed) notes.push(site ? 'no changed id has a Site footprint: whole site framed' : 'no changed id has a footprint on this floor: whole floor framed');
   if (!site && siteChanges.length && opt.view === 'plan') notes.push('use --floor site to preview Site changes');
   const r3 = (n: number) => Number(n.toFixed(3));
-  const base = { file: opt.out, view: opt.view, floor: floorId!, changedIds: ids.slice(0, 20), changedBoundsMetres: changed?.map(r3) as Rect | undefined,
+  const base = { file: opt.out, view: opt.view, floor: floorId!, changedIds: allIds.slice(0, 20), changedBoundsMetres: changed?.map(r3) as Rect | undefined,
     frameMetres: frame.map(r3) as Rect };
   const labels = (side: string): [string, string] => [`BEFORE · ${floorId}`, `AFTER (proposed, not written) · ${side}`];
   let png: Uint8Array, W: number, H: number;
@@ -166,11 +169,11 @@ export async function renderEditPreview(changes: Record<string, unknown>[], afte
       ? sitePlanSvg(house, siteOptions) + terrainChanges(house, changes, isBefore, !!font)
       : planLayers(floor!, layers);
     const s = sheet(panel(plan(before, fb, true), frame, k, rb, '#b04a3a', true), panel(plan(next, fa, false), frame, k, ra, '#e07b00', false), pw, ph,
-      font ? labels(`${ids.length} changed`) : undefined, font?.family);
+      font ? labels(`${opt.marks?.count ?? ids.length} changed`) : undefined, font?.family);
     W = s.W; H = s.H;
     png = await rasterise(s.svg, W, font);
   } else {
-    ({ png, W, H } = await render3d(opt, after.toString(), fa!.id, frame, ids, labels(`${ids.length} changed`), notes));
+    ({ png, W, H } = await render3d(opt, after.toString(), fa!.id, frame, ids, labels(`${opt.marks?.count ?? ids.length} changed`), notes));
   }
   await writeFile(opt.out, png, { flag: 'wx' });
   return { ...base, bytes: png.byteLength, width: W, height: H, ms: Math.round(performance.now() - t0), notes };

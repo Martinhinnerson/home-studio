@@ -16,3 +16,6 @@ tasks/files/
 
 # worktrees made by `bun run worker start` and by agent hosts
 .claude/worktrees/
+
+# proposals beside a house file (docs/agent-guide.md) can hold its data
+.home-studio/

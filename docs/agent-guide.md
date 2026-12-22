@@ -163,6 +163,42 @@ $ hs do s.yaml against sofa --facing tv --write --expect <REV>             # app
 - Exit 4 means the target was not found. Exit 2 means invalid input. Exit 3 means a stale revision, as with `edit`. When
   nothing needs doing, `ops` is `[]` and the reply includes `notes.already`.
 
+## Proposals: `propose`
+When a person should decide, store the edits as a proposal instead of writing them. A proposal is bound to one revision and
+holds named groups of ordinary edit ops that can be accepted separately. Examples use a copy of `test/fixtures/semantic/house.yaml`.
+
+```
+$ cat p.json
+{"title":"Brighter living room","reason":"The window sits off centre and the sofa blocks the way","by":"agent","groups":[
+ {"id":"window","title":"Centre and widen the west window","ops":[{"op":"opening.set","opening":"west-window","width":1.4},{"op":"opening.move","opening":"west-window","centre":2.5}]},
+ {"id":"tv","title":"Remove the old TV","ops":[{"op":"item.delete","id":"tv"}]},
+ {"id":"sofa","title":"Sofa to the north wall, where the TV was","requires":["tv"],"ops":[{"op":"move","id":"sofa","at":[2,4.4]},{"op":"turn","id":"sofa","deg":-30}]}]}
+$ hs propose s.yaml create --expect OcF603bo… < p.json
+{"version":1,"id":"brighter-living-room","title":"Brighter living room","by":"agent","status":"open","stale":false,"revision":"OcF603bo…",…}
+$ hs propose s.yaml show brighter-living-room --groups window        # add --preview OUT.png for BEFORE | AFTER
+… "objects":[{"id":"west-window","change":"changed","kind":"openings","floor":"main","groups":["window"],"fields":{"offset":[0.6,1.8],"width":[1,1.4]}}],"lost":[],"needs_drop_refs":false,"health":{"new":[],"resolved":[],…}}
+$ hs propose s.yaml accept brighter-living-room --groups sofa; echo rc=$?
+{"version":1,"error":{"code":"missing_dependency","missing":["tv"],"groups":["tv","sofa"],"message":"the chosen groups also need tv: choose tv,sofa"}}
+rc=2
+$ hs propose s.yaml accept brighter-living-room --groups window      # one atomic write
+{"version":1,"id":"brighter-living-room","revision":"-7gaYboA…","previous":"OcF603bo…","dryRun":false,"status":"accepted","groups":["window"],"left":["tv","sofa"],…}
+$ hs propose s.yaml undo brighter-living-room                        # the exact previous bytes, once
+{"version":1,"id":"brighter-living-room","status":"undone","revision":"OcF603bo…","previous":"-7gaYboA…","groups":["window"]}
+```
+
+- **Do not accept your own proposal** unless the owner said so. `list` shows open ones (`--all`: decided too); `reject <id> --note "why"` turns one down.
+- **Groups.** Positions (`main.walls[3]`) mean the house after the groups this one `requires`. Independent groups do not see each
+  other: if one deletes a wall, the other's positions follow their own wall. A group that needs another must say so, or `create` fails.
+- **Bindings.** An op that loses one needs `"drop_refs":true` as in `edit`, and accepting needs `--drop-refs` (`drop_refs_required`, exit 2).
+  `lost` also lists replaced entities, with `to`; those need no flag.
+- **Stale (exit 3).** `check <id>` tries it on the current revision and `check <id> --rebase` binds it there; review it again after that. A target is
+  found by its id, a room's key or its unchanged content. If it is gone, changed or ambiguous, that group fails (exit 6 or 5). It is never moved
+  to another object. `changed_since` names targets with an id that someone else edited meanwhile.
+- **Undo** is refused (exit 3) once the house has changed again. A partly accepted proposal is decided: propose the groups in `left` again.
+- **File.** `<house folder>/.home-studio/proposals/<id>.json`, `"format":"home-studio/proposal","version":1`: `title`, `reason`, `by`, `house`,
+  `revision`, `status` (open, accepting, accepted, rejected, undone), `groups`, `decision`, and the recorded targets (`pins`, `targets`). Do not edit it by hand. While
+  a proposal is accepted, `<id>.undo` holds the previous house file. Both can hold private house data; the folder is never packed.
+
 ## Incremental context: `inspect --since REV`
 After any edit (or another writer's change), ask for the delta instead of re-reading: `hs inspect v.yaml --since <old revision>` returns
 `{since, result:{mode:"delta", counts, added, changed(with was bounds), removed, rooms, warnings:{total,new}, truncated}}`; lists hold at most `--limit` (20).
