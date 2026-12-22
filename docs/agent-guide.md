@@ -139,3 +139,6 @@ Added and changed carry refs for the current revision. Undo is just another delt
 An expired, unknown or foreign (another file's) revision returns `{mode:"full", reason:"expired|unknown|foreign", ...summary}`: refresh from it.
 Past summaries (24 newest revisions, each a hash and bounds per row) live in `$HOME_STUDIO_CACHE` or `<os tmpdir>/home-studio-revisions`, never in the repo or ~/.config. `inspect` and `edit` record them.
 Measured on small-villa, moving one sofa: delta 590 B vs 13.5 KB for re-reading every row (+359 B summary), about 23x smaller.
+
+## Benchmarks
+`bun tools/bench-agent.ts [scenario] [--json]` replays scripted agent sessions (villa with and without `--since`, tracing, kitchen, hillside, fake-HA commissioning, broken-project repair) and prints correctness, unintended edits, calls, ops, response bytes, previews and time. The baseline is `test/fixtures/bench/baseline.json` (`--update` rewrites it); `test/bench-agent.test.ts` compares exactly except bytes (±10%); time is never compared.

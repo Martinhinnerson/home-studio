@@ -1,0 +1,72 @@
+{
+  "villa": {
+    "correct": true,
+    "failed": [],
+    "unintended": 0,
+    "unintendedPaths": [],
+    "calls": 10,
+    "ops": 3,
+    "bytes": 9071,
+    "previews": 1
+  },
+  "villa-since": {
+    "correct": true,
+    "failed": [],
+    "unintended": 0,
+    "unintendedPaths": [],
+    "calls": 10,
+    "ops": 3,
+    "bytes": 7761,
+    "previews": 1
+  },
+  "tracing": {
+    "correct": true,
+    "failed": [],
+    "unintended": 0,
+    "unintendedPaths": [],
+    "calls": 8,
+    "ops": 7,
+    "bytes": 3829,
+    "previews": 1
+  },
+  "kitchen": {
+    "correct": true,
+    "failed": [],
+    "unintended": 0,
+    "unintendedPaths": [],
+    "calls": 9,
+    "ops": 3,
+    "bytes": 9099,
+    "previews": 1
+  },
+  "hillside": {
+    "correct": true,
+    "failed": [],
+    "unintended": 0,
+    "unintendedPaths": [],
+    "calls": 9,
+    "ops": 3,
+    "bytes": 3895,
+    "previews": 1
+  },
+  "ha-commissioning": {
+    "correct": true,
+    "failed": [],
+    "unintended": 0,
+    "unintendedPaths": [],
+    "calls": 7,
+    "ops": 3,
+    "bytes": 3570,
+    "previews": 1
+  },
+  "repair": {
+    "correct": true,
+    "failed": [],
+    "unintended": 0,
+    "unintendedPaths": [],
+    "calls": 7,
+    "ops": 2,
+    "bytes": 1667,
+    "previews": 1
+  }
+}
