@@ -23,7 +23,7 @@ export interface SiteUi {
 
 const HEIGHT_TYPES = ['kerb', 'edging', 'fence', 'hedge', 'wall', 'rail', 'deck', 'bed', 'terrace'];
 const GATED = ['fence', 'hedge', 'wall'];
-const STEPPED = ['terrace', 'deck'];
+const STEPPED = ['terrace', 'deck', 'pool'];
 const SIDE_NAMES: [string, string][] = [['', 'None'], ['n', 'North'], ['e', 'East'], ['s', 'South'], ['w', 'West']];
 
 export const isFeaturePath = (path: Path): boolean => path[0] === 'site' && path[1] === 'features' && typeof path[2] === 'number';
@@ -56,9 +56,11 @@ export function featureSections(ui: SiteUi, s: Selection, v: any): boolean {
   ui.add('Size',
     line && ui.row('Width', ui.num([...p, thick], v[thick], 'm', fmt(Number(home?.width ?? def.width ?? 0)))),
     ui.row(line ? 'Length' : 'Area', h('span', { class: 'ro' }, line ? fmt(Math.round(featureSize(pts, false, !!home?.closed) * 100) / 100) + ' m' : fmt(Math.round(featureSize(pts, true) * 100) / 100) + ' m²')),
-    HEIGHT_TYPES.includes(type) && ui.row(type === 'deck' || type === 'terrace' ? 'Height above ground' : 'Height', ui.num([...p, 'height'], v.height, 'm', fmt(Number(home?.height ?? def.height ?? 0)))),
-    ui.row('Raised by', ui.num([...p, 'z'], v.z, 'm', '0')));
-  ui.add('Look', ui.row('Material', ...ui.mat([...p, 'material'], v.material, def.material)));
+    HEIGHT_TYPES.includes(type) && ui.row(type === 'deck' || type === 'terrace' ? 'Height above ground' : type === 'wall' && v.retain ? 'Parapet' : 'Height', ui.num([...p, 'height'], v.height, 'm', fmt(Number(home?.height ?? def.height ?? 0)))),
+    type === 'pool' && ui.row('Depth', ui.num([...p, 'depth'], v.depth, 'm', '1.4')),
+    ui.row(type === 'pool' ? 'Rim level above ground' : 'Raised by', ui.num([...p, 'z'], v.z, 'm', '0')));
+  ui.add('Look', ui.row(type === 'pool' ? 'Tile' : 'Material', ...ui.mat([...p, 'material'], v.material, def.material)),
+    type === 'pool' && ui.row('Coping', ...ui.mat([...p, 'rim'], v.rim, 'stone')));
   // The type's own look, each choice one command (feature.set, the same op `home-studio edit` runs).
   const choose = (key: string, value: unknown) => void ui.ed.edit((d) => { applyCommands(d, [{ op: 'feature.set', feature: `site.features[${p[2]}]`, [key]: value } as EditCommand]); });
   const pick = (label: string, key: string, options: [string, string][], dflt: string) =>
@@ -76,7 +78,7 @@ export function featureSections(ui: SiteUi, s: Selection, v: any): boolean {
   }
   if (STEPPED.includes(type)) {
     const side = typeof v.steps === 'string' ? v.steps : v.steps && typeof v.steps === 'object' ? String(v.steps.side ?? '') : '';
-    ui.add('Steps', ui.row('Steps down on', ui.seg(SIDE_NAMES, side, (k) => {
+    ui.add('Steps', ui.row(type === 'pool' ? 'Steps in on' : 'Steps down on', ui.seg(SIDE_NAMES, side, (k) => {
       if (!k) return void ui.ed.edit((d) => d.remove([...p, 'steps']));
       ui.set([...p, 'steps'], v.steps && typeof v.steps === 'object' ? { ...v.steps, side: k } : k);
     })));
@@ -87,7 +89,16 @@ export function featureSections(ui: SiteUi, s: Selection, v: any): boolean {
     if (rail) row.push(ui.row('Style', ui.seg([['picket', 'Picket'], ['board', 'Board'], ['panel', 'Panel'], ['mesh', 'Mesh'], ['glass', 'Glass']], String(rail.style ?? 'picket'), (k) => choose('railing', { ...rail, style: k }))));
     ui.add('Railing', ...row);
   }
-  if (GATED.includes(type)) {
+  if (type === 'wall') {
+    // a retaining wall (#160): the ground steps at it, each side held at its height above the garden's level
+    const r = v.retain && typeof v.retain === 'object' ? v.retain : null;
+    ui.add('Retaining wall',
+      ui.row('Retains', ui.seg([['', 'No'], ['on', 'Retaining wall']], r ? 'on' : '', (k) => choose('retain', k ? { upper: 1, lower: 0 } : null))),
+      r && ui.row('Upper side (left)', ui.num([...p, 'retain', 'upper'], r.upper, 'm', '0')),
+      r && ui.row('Lower side (right)', ui.num([...p, 'retain', 'lower'], r.lower, 'm', '0')),
+      r && h('div', { class: 'sub' }, 'Ground heights above the garden\'s level on each side, looking along the wall from its first point. The ground steps at the wall when the site has terrain.'));
+  }
+  if (GATED.includes(type) && !v.retain) {
     const gates: any[] = Array.isArray(v.gates) ? v.gates : [];
     const list = h('div', { class: 'oplist' });
     gates.forEach((g, i) => {

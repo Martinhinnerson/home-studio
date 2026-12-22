@@ -176,7 +176,7 @@ function setTerrain(doc: HouseDocument, c: TerrainCommand, len: Len): Record<str
   }
   tidy(doc);
   const t = normalized(doc, keys[0]);
-  return { fields: out, terrain: t ? { corners: t.corners, step: t.step, tension: t.tension, points: t.points.length, lines: t.lines.length } : null };
+  return { fields: out, terrain: t ? { corners: t.corners, step: t.step, tension: t.tension, points: t.points.length, lines: t.lines.filter((l) => !l.derived).length } : null };
 }
 
 export function terrainCommand(doc: HouseDocument, c: TerrainCommand, aliases: Aliases, len: Len): { change: Record<string, unknown>; target?: TerrainTarget } {

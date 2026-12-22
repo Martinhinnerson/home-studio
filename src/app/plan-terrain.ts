@@ -214,6 +214,7 @@ export function controlsSvg(site: Site): string {
     });
   }
   for (const l of t.lines) {
+    if (l.derived) continue;                 // a pool's pad is not a control
     const ring = l.closed ? [...l.points, l.points[0]] : l.points, uid = esc(l.uid);
     if (l.closed && l.flat) out.push(hatch(l.points, l.uid));
     out.push(`<path data-terrain-line="${uid}" data-uid="${uid}" d="${dPath(ring)}${l.closed ? 'Z' : ''}" fill="none" stroke="#b5532a" stroke-width=".07" stroke-linejoin="round"${l.closed ? '' : ' stroke-dasharray=".35 .2"'}/>`);

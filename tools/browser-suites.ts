@@ -23,6 +23,7 @@ export const SUITES: Suite[] = [
   { name: 'roofwin', script: 'roofwin', secs: 5, paths: ['src/app/tool-roof.ts', 'src/core/ops/{roofwin,balcony}.ts', 'src/geom/{roofwin,balcony}.ts', 'src/app/plan-items.ts', 'test/browser/roofwin.ts'] },
   { name: 'roofs', script: 'roofs', secs: 4, paths: ['src/app/tool-roof.ts', 'src/core/ops/roof.ts', 'src/geom/{roof,roof-faces,dormer}.ts', 'src/app/commands.ts', 'test/browser/roofs.ts'] },
   { name: 'outbuild', script: 'outbuild', secs: 6, paths: ['src/core/outbuild.ts', 'src/geom/outbuild.ts', 'src/core/ops/{building,canopy,ramp}.ts', 'src/app/plan-outbuild.ts', 'src/app/plan-site.ts', 'src/app/viewport.ts', 'test/browser/outbuild.ts'] },
+  { name: 'settle', script: 'settle', secs: 6, paths: ['src/app/panel-settle.ts', 'src/geom/settle.ts', 'src/core/ops/building.ts', 'test/browser/settle.ts'] },
   { name: 'dimension', script: 'dimension', secs: 3, paths: ['src/app/tool-dimension.ts', 'src/app/plan-dims.ts'] },
   { name: 'bugs', script: 'bugs', secs: 10, paths: [APP, 'src/tasks/**'] },
   { name: 'tools', script: 'tools', secs: 20, paths: ['src/app/tool-*.ts', 'src/app/tools.ts', 'src/app/{snap,gesture,commands,edits,place,viewport,plan*,overlay,cutaway,wire}.ts', 'src/geom/**', 'src/core/**', 'test/browser/tools*.ts'] },

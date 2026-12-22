@@ -12,6 +12,7 @@ import { unknownMaterialText } from '../core/ops/material.ts';
 import { furnitureLibrary } from './library.ts';
 import { materialsLibrary } from './materials-library.ts';
 import { roomSummary } from './room-list.ts';
+import { settleSection } from './panel-settle.ts';
 import { infoSection, modelSize } from './element-info.ts';
 import { TYPE_OPTIONS } from './catalogue.ts';
 import YAML from 'yaml';
@@ -649,6 +650,8 @@ export class Panel {
       list.append(b);
     }
     this.el.append(list);
+    const settle = settleSection(ed, f);                  // sit on the ground, pad, soil warnings (#158)
+    if (settle) this.el.append(settle);
     const fs = h('fieldset');
     fs.append(h('legend', {}, 'floor'));
     for (const [k, v] of Object.entries(f)) {

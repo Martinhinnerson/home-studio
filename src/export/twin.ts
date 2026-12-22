@@ -7,6 +7,7 @@
 import type { House, Roof } from '../core/spec.ts';
 import type { BimFloor, FloorBuild, SceneNode } from '../geom/scene.ts';
 import type { V3 } from '../geom/mesh.ts';
+import { groundAt, solveTerrain } from '../geom/terrain.ts';
 import { makeElements, makeWalls, pyRound } from './elements.ts';
 
 type Rect = [number, number, number, number];
@@ -347,7 +348,35 @@ function makeSite(house: House, floors: FloorBuild[], rain: Record<string, unkno
   if (st.latitude !== undefined && st.latitude !== null) site.latitude = st.latitude;
   if (st.longitude !== undefined && st.longitude !== null) site.longitude = st.longitude;
   if (rain) site.roof = rain;
+  const terrain = twinTerrain(house);
+  if (terrain) site.terrain = terrain;
   return site;
+}
+
+/** site.terrain for the card (#159): the solved ground resampled at 1 m over the plot as integer centimetres
+ *  (absolute, the same datum as grade), row-major from the plot's south-west corner, plus the ground's outward
+ *  slope (rise per metre, 3 decimals) at each edge node: w and e per row, s and n per column. The viewer carries
+ *  the slope on past the plot (src/viewer/terrain.ts). Null without terrain, so such a twin.json is unchanged. */
+export function twinTerrain(house: House): Obj | null {
+  const st = house.site, grid = st.terrain ? solveTerrain(st) : null;
+  if (!grid) return null;
+  const [px0, py0, px1, py1] = st.plot, step = 1;
+  const nx = Math.max(2, Math.ceil(px1 - px0 - 1e-6) + 1), ny = Math.max(2, Math.ceil(py1 - py0 - 1e-6) + 1);
+  const G = (x: number, y: number) => groundAt(grid, x, y);
+  const h: number[] = [];
+  for (let j = 0; j < ny; j++) for (let i = 0; i < nx; i++) h.push(Math.round(G(px0 + i * step, py0 + j * step) * 100));
+  const r3 = (v: number) => Math.round(v * 1000) / 1000 || 0;
+  const xe = px0 + (nx - 1) * step, ye = py0 + (ny - 1) * step;
+  const rows = Array.from({ length: ny }, (_, j) => py0 + j * step), cols = Array.from({ length: nx }, (_, i) => px0 + i * step);
+  return {
+    x0: px0, y0: py0, step, nx, ny, h,
+    slope: {
+      w: rows.map((y) => r3(G(px0, y) - G(px0 + step, y))),
+      e: rows.map((y) => r3(G(xe, y) - G(xe - step, y))),
+      s: cols.map((x) => r3(G(x, py0) - G(x, py0 + step))),
+      n: cols.map((x) => r3(G(x, ye) - G(x, ye - step))),
+    },
+  };
 }
 
 // ---------------------------------------------------------------------------------------------

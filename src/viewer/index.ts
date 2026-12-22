@@ -12,7 +12,7 @@ import { CORE_NAMES, HOST_NAMES } from './host-names.ts';
 import { addWords, languageFromHass, setLanguage } from './i18n.ts';
 
 export const apiVersion = VIEWER_API;
-export const version = '1.1.0';
+export const version = '1.2.0';   // 1.2: site.terrain (#159)
 
 /** MountOptions plus the card's extension: `host`, the object that owns HOST_NAMES (section 6 of the doc). */
 type MountExt = MountOptions & { host?: object };

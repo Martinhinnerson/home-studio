@@ -1,0 +1,69 @@
+// Buildings and the ground (#158, docs/terrain-plan.md): where a building's base floor stands against sloped ground.
+// Read-only over the solved terrain (src/geom/terrain.ts). Heights are absolute (world z), like floor.z.
+import type { Floor, House, Rect, Side } from '../core/spec.ts';
+import { groundAt, solveTerrain } from './terrain.ts';
+
+type SiteLike = Parameters<typeof solveTerrain>[0];
+
+/** The floors of the house (building null) or of one detached building, lowest first. */
+export function stackFloors(floors: Floor[], building: string | null): Floor[] {
+  return floors.filter((f) => (building ? f.building === building : !f.building)).sort((a, b) => a.z - b.z);
+}
+
+/** The floor whose footprint sits on the ground: the lowest at or above z = 0 (the lowest of all if none). The
+ *  same rule as the house's footprint in normalize. */
+export function baseFloorOf(stack: Floor[], building: string | null): Floor {
+  if (building) return stack[0];
+  const above = stack.filter((f) => f.z >= -1e-6);
+  return (above.length ? above : stack)[0];
+}
+
+/** The outer walls' bounding box of a floor (all its walls when none is outer), or null with no walls. */
+export function floorBox(f: Floor): Rect | null {
+  let rects = f.walls.filter((w) => w.outer).map((w) => w.rect);
+  if (!rects.length) rects = f.walls.map((w) => w.rect);
+  if (!rects.length) return null;
+  return [Math.min(...rects.map((r) => r[0])), Math.min(...rects.map((r) => r[1])), Math.max(...rects.map((r) => r[2])), Math.max(...rects.map((r) => r[3]))];
+}
+
+/** The highest ground under a rectangle: flat sites give site.grade. */
+export function highestGround(site: SiteLike, rect: Rect): number {
+  const grid = solveTerrain(site);
+  if (!grid) return site.grade;
+  const [x0, y0, x1, y1] = rect;
+  const nx = Math.min(80, Math.max(2, Math.ceil((x1 - x0) / 0.25) + 1)), ny = Math.min(80, Math.max(2, Math.ceil((y1 - y0) / 0.25) + 1));
+  let best = -Infinity;
+  for (let j = 0; j < ny; j++) for (let i = 0; i < nx; i++) {
+    best = Math.max(best, groundAt(grid, x0 + ((x1 - x0) * i) / (nx - 1), y0 + ((y1 - y0) * j) / (ny - 1)));
+  }
+  return best;
+}
+
+/** Warnings for openings the soil covers: the ground just outside an outer wall, at the middle of a door or
+ *  window, is higher than its threshold or sill. Only sites with terrain (flat ground is the author's choice). */
+export function soilWarnings(house: House): string[] {
+  const grid = solveTerrain(house.site);
+  if (!grid) return [];
+  const out: string[] = [];
+  for (const f of house.floors) {
+    const box = floorBox(f);
+    if (!box) continue;
+    const cx = (box[0] + box[2]) / 2, cy = (box[1] + box[3]) / 2;
+    for (const w of f.walls) {
+      if (!w.outer || w.origin || w.angle || !w.ops.length) continue;
+      const [x0, y0, x1, y1] = w.rect;
+      const side: Side = w.out ?? (w.horiz ? ((y0 + y1) / 2 > cy ? 'n' : 's') : ((x0 + x1) / 2 > cx ? 'e' : 'w'));
+      for (const o of w.ops) {
+        if (o.kind === 'open') continue;
+        const m = (o.a + o.b) / 2, d = 0.15;
+        const [x, y] = w.horiz ? [m, side === 'n' ? y1 + d : y0 - d] : [side === 'e' ? x1 + d : x0 - d, m];
+        const bottom = f.z + (o.sill ?? (o.kind === 'door' ? 0 : f.sill));
+        const soil = groundAt(grid, x, y);
+        if (soil > bottom + 0.02) {
+          out.push(`soil covers the ${o.kind === 'door' ? 'door' : 'window'} on ${w.src} at ${Math.round(m * 100) / 100} m: the ground outside is ${Math.round((soil - bottom) * 100) / 100} m above its ${o.kind === 'door' ? 'threshold' : 'sill'}`);
+        }
+      }
+    }
+  }
+  return out;
+}

@@ -8,6 +8,7 @@ import type { House, Ramp } from '../core/spec.ts';
 import { mitres } from './site-shape.ts';
 import { topFloor } from './site.ts';
 import { riseAt } from './terrain-drape.ts';
+import { gridAt, terrainOf } from './terrain-mesh.ts';
 
 /** A face, turned to look away from `centre`. */
 function faceOut(mesh: Mesh, pts: V3[], centre: V3, m: Material): void {
@@ -49,19 +50,58 @@ export function rampCuts(house: House): V2[][] {
   return (house.site.ramps ?? []).map(rampOutline);
 }
 
+/** The ramp's centre line with points added so no span is longer than `max` (levels interpolated). */
+function densify(pts: V2[], levels: number[], max: number): { pts: V2[]; levels: number[] } {
+  const P: V2[] = [pts[0]], L = [levels[0]];
+  for (let i = 1; i < pts.length; i++) {
+    const n = Math.max(1, Math.ceil(Math.hypot(pts[i][0] - pts[i - 1][0], pts[i][1] - pts[i - 1][1]) / max));
+    for (let k = 1; k <= n; k++) {
+      const t = k / n;
+      P.push([pts[i - 1][0] + (pts[i][0] - pts[i - 1][0]) * t, pts[i - 1][1] + (pts[i][1] - pts[i - 1][1]) * t]);
+      L.push(levels[i - 1] + (levels[i] - levels[i - 1]) * t);
+    }
+  }
+  return { pts: P, levels: L };
+}
+
 function buildRamp(house: House, r: Ramp, mats: Materials): SceneNode {
   const g = house.site.grade, mesh = new Mesh();
-  const m = mitres(r.points, false), h = r.width / 2;
-  const top = r.levels.map((v) => g + v);
-  // the drive: a 20 cm slab, its top the surface
-  run(mesh, off(r.points, m, -h), off(r.points, m, h), top.map((z) => z - 0.2), top, mats.get('concrete'), mats.get(r.material));
+  const grid = terrainOf(house.site);
+  // on a sloped ground the centre line is cut into short spans so the walls can follow the ground beside them (#156)
+  const line = grid ? densify(r.points, r.levels, Math.max(0.5, grid.step)) : { pts: r.points, levels: r.levels };
+  const m = mitres(line.pts, false), h = r.width / 2;
+  const top = line.levels.map((v) => g + v);
+  const at = (q: V2) => gridAt(grid!, q[0], q[1]);
+  const A = off(line.pts, m, -h), B = off(line.pts, m, h);
+  // the drive: a 20 cm slab, its top the surface; where the ground beside it is lower, its edge face runs down to the ground
+  const slabLo = top.map((z, i) => (grid ? Math.min(z - 0.2, at(A[i]), at(B[i])) : z - 0.2));
+  run(mesh, A, B, slabLo, top, mats.get('concrete'), mats.get(r.material));
   if (r.walls) {
     const w = r.walls, wm = mats.get(w.material);
-    const lo = top.map((z) => z - 0.2);
-    // the wall holds the ground back: up to the garden (or the drive, where that is higher) and `height` above it
-    const hi = r.levels.map((v) => g + Math.max(0, v) + w.height);
-    if (w.sides !== 'right') run(mesh, off(r.points, m, h), off(r.points, m, h + w.thickness), lo, hi, wm);
-    if (w.sides !== 'left') run(mesh, off(r.points, m, -h - w.thickness), off(r.points, m, -h), lo, hi, wm);
+    if (!grid) {
+      const lo = top.map((z) => z - 0.2);
+      // the wall holds the ground back: up to the garden (or the drive, where that is higher) and `height` above it
+      const hi = r.levels.map((v) => g + Math.max(0, v) + w.height);
+      if (w.sides !== 'right') run(mesh, off(r.points, m, h), off(r.points, m, h + w.thickness), lo, hi, wm);
+      if (w.sides !== 'left') run(mesh, off(r.points, m, -h - w.thickness), off(r.points, m, -h), lo, hi, wm);
+    } else {
+      // each side wall runs from the drive up to the ground beside it plus the upstand (`height`); where that
+      // is not above the drive there is no wall and the slab's edge face meets the ground
+      const side = (inner: V2[], outer: V2[]): void => {
+        const hi = top.map((z, i) => Math.max(z, Math.max(at(inner[i]), at(outer[i])) + w.height));
+        const lo = top.map((z, i) => Math.min(z - 0.2, at(inner[i]), at(outer[i])));
+        const wall = (i: number) => hi[i] > top[i] + 0.005 || hi[i + 1] > top[i + 1] + 0.005;
+        for (let i = 0; i + 1 < top.length; i++) {
+          if (!wall(i)) continue;
+          let j = i + 1;
+          while (j + 1 < top.length && wall(j)) j++;
+          run(mesh, inner.slice(i, j + 1), outer.slice(i, j + 1), lo.slice(i, j + 1), hi.slice(i, j + 1), wm);
+          i = j - 1;
+        }
+      };
+      if (w.sides !== 'right') side(off(line.pts, m, h), off(line.pts, m, h + w.thickness));
+      if (w.sides !== 'left') side(off(line.pts, m, -h), off(line.pts, m, -h - w.thickness));
+    }
   }
   const extras: Record<string, unknown> = { role: 'ground_item', src: r.src, uid: r.uid, feature: 'ramp' };
   for (const k of ['entity', 'kind']) if (r[k] !== undefined) extras[k] = r[k];

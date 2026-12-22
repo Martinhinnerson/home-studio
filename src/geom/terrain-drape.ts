@@ -6,7 +6,7 @@
 // come here.
 
 import { Mesh, faceNormal, type V3 } from './mesh.ts';
-import { groundAt, solveTerrain, type TerrainGrid } from './terrain.ts';
+import { groundAt, heightSeen, solveTerrain, type TerrainGrid } from './terrain.ts';
 import type { Site } from '../core/spec.ts';
 import { inside, type P } from './site-shape.ts';
 
@@ -18,10 +18,11 @@ function nodeNormals(g: TerrainGrid): Float32Array {
   if (out) return out;
   const { nx, ny, step, h } = g;
   out = new Float32Array(nx * ny * 3);
+  const at = (a: number, b: number, i: number, j: number) => (g.breaks ? heightSeen(g, a, b, g.x0 + i * step, g.y0 + j * step) : h[b * nx + a]);   // across a retaining wall: this side's height
   for (let j = 0; j < ny; j++) for (let i = 0; i < nx; i++) {
     const il = Math.max(0, i - 1), ir = Math.min(nx - 1, i + 1), jd = Math.max(0, j - 1), ju = Math.min(ny - 1, j + 1);
-    const dx = (h[j * nx + ir] - h[j * nx + il]) / ((ir - il) * step);
-    const dy = (h[ju * nx + i] - h[jd * nx + i]) / ((ju - jd) * step);
+    const dx = (at(ir, j, i, j) - at(il, j, i, j)) / ((ir - il) * step);
+    const dy = (at(i, ju, i, j) - at(i, jd, i, j)) / ((ju - jd) * step);
     const l = Math.hypot(dx, dy, 1), k = (j * nx + i) * 3;
     out[k] = -dx / l; out[k + 1] = -dy / l; out[k + 2] = 1 / l;
   }

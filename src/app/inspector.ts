@@ -60,7 +60,7 @@ export function describe(ed: Editor, s: Selection): Described {
   }
   if (s.kind === 'item' && s.path[0] === 'site' && s.path[1] === 'features') {
     const type = String(value?.type ?? 'feature');
-    const area = ['lawn', 'paving', 'deck', 'bed', 'water', 'terrace'].includes(type);
+    const area = ['lawn', 'paving', 'deck', 'bed', 'water', 'terrace', 'pool'].includes(type);
     return { icon: area ? 'lawn' : ['fence', 'hedge', 'wall', 'rail'].includes(type) ? 'fence' : 'road', title: String(value?.name || type.charAt(0).toUpperCase() + type.slice(1)), where: join('Site', type) };
   }
   if (isTerrainPath(s.path)) {           // a spot height, contour line or pad (#154)

@@ -104,7 +104,7 @@ function siteChange(house: House, change: Record<string, unknown>, before: boole
 
 /** Draw changed elevation controls even on checkouts whose Site renderer has no terrain layers. */
 function terrainChanges(house: House, changes: Record<string, unknown>[], before: boolean, labels: boolean): string {
-  const controls = [...house.site.terrain?.points ?? [], ...house.site.terrain?.lines ?? []];
+  const controls = [...house.site.terrain?.points ?? [], ...house.site.terrain?.lines.filter(l => !l.derived) ?? []];
   const selected = controls.filter(control => changes.some(({ id, src, op }) =>
     typeof op === 'string' && op.startsWith('terrain.') &&
     (before ? (src ?? id) === control.src || (src ?? id) === control.uid : id === control.uid)));

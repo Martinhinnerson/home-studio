@@ -77,6 +77,20 @@ v.setStates(src | null); v.setActions(a | null); v.invalidate(); v.dispose();
 
 The build id hashes only the house. Register sizes and builder changes do not change it, and `at` tells those builds apart.
 
+### Sloping ground: `site.terrain` (#159)
+
+A house with `site.terrain` adds `site.terrain` to twin.json. The key is additive, so VIEWER_API stays 1. A house without terrain writes no key, and its twin.json and GLB are byte for byte what they were (`test/viewer-terrain.test.ts`).
+
+```json
+"terrain": {"x0": -17, "y0": -15, "step": 1, "nx": 40, "ny": 32, "h": [-385, -381, ...],
+            "slope": {"w": [...ny], "e": [...ny], "s": [...nx], "n": [...nx]}}
+```
+
+- `h` is the solved ground (`solveTerrain`) at a 1 m grid from the plot's south-west corner, row-major (`h[j*nx+i]` at `(x0+i, y0+j)`). Values are whole centimetres in the same datum as `grade`, not relative to it.
+- `slope` is the ground's rise per metre going outward at each edge node: `w` and `e` per row, `s` and `n` per column, to 3 decimals.
+- The GLB already carries the sloped ground mesh (`role: ground`). The viewer uses the grid only for its own effects: rain and snow, the snowman's spot, fireflies, birds and the sleigh, the grid cable, the lightning's foot, the basement soil cutaway, window light on the lawn and the land past the plot.
+- The viewer reads the grid with `groundFn` in `src/viewer/terrain.ts`, which is bilinear on the grid. Past the plot the land continues the edge's slope and levels out: `h = h_edge + s·d·e^(−d/40 m)`, with `s` capped at ±30 % and `d` the distance past the edge. A corner gets both edges. Streets past the plot follow the land. On sloping ground, a street is found by lying thinly on the ground all along its length, not by being flat.
+
 ## 3. Versioning
 
 - `VIEWER_API` (now 1) is the contract's major version. Removing or renaming a member, changing what it means or changing the shape of an event bumps it. A host checks `mod.apiVersion === 1` and shows a clear error otherwise.

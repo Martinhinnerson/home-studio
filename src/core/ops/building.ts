@@ -8,6 +8,8 @@ import type { HouseDocument } from '../document.ts';
 import { normalize, slug } from '../normalize.ts';
 import type { P2 } from '../spec.ts';
 import { OpError, addRoom, addWalls, floorIndex } from '../edit-ops.ts';
+import { baseFloorOf, floorBox, highestGround, stackFloors } from '../../geom/settle.ts';
+import { terrainCommand } from './terrain.ts';
 
 export type BuildingCommand = { op: string; [k: string]: unknown };
 export type BuildingTarget = { kind: 'building'; name: string };
@@ -27,6 +29,12 @@ export const BUILDING_COMMANDS = [
   { op: 'building.delete', fields: ['building', 'drop_refs'],
     summary: 'delete a detached building: its floors and the roofs on them (drop_refs to lose its HA entities)',
     example: '{"op":"building.delete","building":"Garage"}' },
+  { op: 'building.settle', fields: ['building', 'clearance'],
+    summary: 'move a building\'s floors, all by the same amount, so its base floor sits at the highest ground under its footprint plus clearance (0.05 m). building: the detached building\'s name, or "house" (or leave it out) for the house\'s own floors',
+    example: '{"op":"building.settle","building":"Garage","clearance":0.05}' },
+  { op: 'building.pad', fields: ['building', 'margin', 'name'],
+    summary: 'add a flat pad round a building: a closed flat terrain line round its footprint plus margin (0.5 m) at the base floor\'s level (terrain.line.add; the plot and other pads must allow it). building as in building.settle',
+    example: '{"op":"building.pad","building":"Garage","margin":0.5}' },
 ];
 
 const floorsOf = (raw: any): any[] => (Array.isArray(raw?.floors) ? raw.floors : []);
@@ -62,7 +70,12 @@ export function addBuilding(doc: HouseDocument, c: BuildingCommand, len: Len) {
   if (!(q[2] - q[0] > 1 && q[3] - q[1] > 1)) fail('rect needs x0 < x1 and y0 < y1, at least 1 m each way', 'rect');
   const t = c.thickness === undefined ? 0.2 : r3(len(c.thickness, 'thickness'));
   if (!(t >= 0.05 && t <= 0.6)) fail('thickness is 0.05 to 0.6 m', 'thickness');
-  const z = c.z === undefined ? r3(Number(raw.site?.grade ?? 0)) : r3(len(c.z, 'z', true));
+  // the highest ground under the rectangle when the site has terrain (#158), else the garden's level
+  let ground = Number(raw.site?.grade ?? 0);
+  if (c.z === undefined && raw.site?.terrain) {
+    try { ground = highestGround(normalize(raw).site, q as [number, number, number, number]); } catch { /* the garden's level */ }
+  }
+  const z = c.z === undefined ? r3(ground) : r3(len(c.z, 'z', true));
   const height = c.height === undefined ? 2.4 : r3(len(c.height, 'height'));
   if (!(height >= 1.5)) fail('height is the walls\' height above its floor, at least 1.5 m', 'height');
   const entry: Record<string, unknown> = { id };
@@ -140,11 +153,55 @@ export function deleteBuilding(doc: HouseDocument, c: BuildingCommand) {
   return { change: { building: b, floors: ids, roofs: gone.length } };
 }
 
+/** The floors of a building (null: the house's own) with the base floor and its footprint, from the normalized house. */
+function stackOfBuilding(doc: HouseDocument, c: BuildingCommand) {
+  const raw = doc.raw();
+  const given = c.building === undefined || c.building === null ? null : name(c.building);
+  const detached = given !== null && floorsOf(raw).some((f) => f?.building === given);
+  if (given !== null && !detached && given.toLowerCase() !== 'house') members(raw, given);   // fails with the list of buildings
+  const b = detached ? given : null;
+  let house;
+  try { house = normalize(raw); } catch (e) { return fail((e as Error).message, 'building'); }
+  const stack = stackFloors(house.floors, b);
+  if (!stack.length) fail('the house has no floors of its own', 'building');
+  const base = baseFloorOf(stack, b);
+  const box = floorBox(base);
+  if (!box) fail(`floor ${base.id} has no walls: draw the building's walls first`, 'building');
+  return { house, b, label: b ?? 'house', stack, base, box: box! };
+}
+
+export function settleBuilding(doc: HouseDocument, c: BuildingCommand) {
+  const s = stackOfBuilding(doc, c);
+  const clearance = c.clearance === undefined ? 0.05 : Number(c.clearance);
+  if (!Number.isFinite(clearance) || clearance < -1 || clearance > 5) fail('clearance is metres above the highest ground, 0.05 by default', 'clearance');
+  const target = r3(highestGround(s.house.site, s.box) + clearance);
+  const dz = r3(target - s.base.z);
+  if (Math.abs(dz) > 1e-9) {
+    const raw = doc.raw();
+    for (const f of s.stack) doc.set(['floors', floorIndex(raw, f.id), 'z'], r3(f.z + dz));
+  }
+  check(doc);
+  return { change: { building: s.label, z: target, moved: dz, floors: s.stack.map((f) => f.id) } };
+}
+
+export function padBuilding(doc: HouseDocument, c: BuildingCommand, len: Len) {
+  const s = stackOfBuilding(doc, c);
+  const margin = c.margin === undefined ? 0.5 : r3(len(c.margin, 'margin'));
+  if (!(margin >= 0 && margin <= 20)) fail('margin is metres round the footprint, 0 to 20', 'margin');
+  const [x0, y0, x1, y1] = s.box.map((v, i) => r3(v + (i < 2 ? -margin : margin)));
+  const h = r3(s.base.z - s.house.site.grade);
+  const label = c.name === undefined ? `Pad ${s.label}` : name(c.name, 'name');
+  const r = terrainCommand(doc, { op: 'terrain.line.add', name: label, points: [[x0, y0], [x1, y0], [x1, y1], [x0, y1]], closed: true, flat: true, h }, new Map(), len);
+  return { change: { building: s.label, ...r.change } };
+}
+
 export function buildingCommand(doc: HouseDocument, c: BuildingCommand, len: Len): { change: Record<string, unknown>; target?: BuildingTarget; fi?: number } {
   switch (c.op) {
     case 'building.add': { const r = addBuilding(doc, c, len); return { change: r.change, target: { kind: 'building', name: name(c.building) }, fi: r.fi }; }
     case 'building.set': return setBuilding(doc, c);
     case 'building.delete': return deleteBuilding(doc, c);
+    case 'building.settle': return settleBuilding(doc, c);
+    case 'building.pad': return padBuilding(doc, c, len);
   }
   return fail(`unknown op ${c.op}`, 'op');
 }

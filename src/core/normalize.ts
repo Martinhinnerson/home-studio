@@ -4,12 +4,13 @@
 // uids, slug): the same uids, the same `src` strings, the same defaults. Runs in Bun and the browser.
 
 import { addWells } from '../geom/stairwell.ts';
+import { soilWarnings } from '../geom/settle.ts';
 import type {
   Defaults, Door, FinishBand, Floor, House, Item, Opening, P2, Rect, Roof, Room, Side, Site, Stair, Wall,
 } from './spec.ts';
 import type { MaterialSpec } from '../geom/materials.ts';
 import { outlineOf, selfCrossing } from '../geom/opening-shapes.ts';
-import { features } from './site-features.ts';
+import { features, poolPads } from './site-features.ts';
 import { buildingOf, mainFloors, postsOf, ramps } from './outbuild.ts';
 import { terrain } from './terrain.ts';
 
@@ -883,6 +884,7 @@ export function normalize(raw: unknown, opts: NormalizeOptions = {}): House {
   if (has(site0, 'features') && site0.features !== null) {
     site.features = features(site0.features, (i) => ids.get(uidKey('site', 'features', i))!, floorIds, (m) => { throw new HouseError(m); });
   }
+  if (site.terrain && site.features?.some((f) => f.type === 'pool')) site.terrain.lines.push(...poolPads(site.features, site.plot));   // a pool pins the ground round it (#161)
   for (const k of ['center', 'outdoor_center'] as const) if (has(site0, k)) site[k] = pt(site0[k], `site.${k}`) as P2;
   for (const k of ['latitude', 'longitude', 'lift'] as const) if (has(site0, k)) site[k] = num(site0[k], `site.${k}`);
   if (has(site0, 'rain')) {
@@ -900,7 +902,7 @@ export function normalize(raw: unknown, opts: NormalizeOptions = {}): House {
     mats[k] = v as MaterialSpec;
   }
   const language = get(house, 'language', 'en');
-  return {
+  const result: House = {
     format: 1,
     name: truthy(house.house) ? String(house.house) : truthy(house.name) ? String(house.name) : 'House',
     language: language === null ? 'en' : String(language),
@@ -912,4 +914,6 @@ export function normalize(raw: unknown, opts: NormalizeOptions = {}): House {
     car: house.car ?? null,
     extra: house.extra ?? house.twin ?? null,
   };
+  if (opts.warnings && result.site.terrain) for (const m of soilWarnings(result)) warn(m);   // soil over a door or window (#158)
+  return result;
 }

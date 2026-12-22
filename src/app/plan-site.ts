@@ -5,7 +5,7 @@
 
 import type { Floor, House, Item, Rect, SiteFeature } from '../core/spec.ts';
 import { Materials } from '../geom/materials.ts';
-import { fencePosts, gateFrames, itemFootprint, levels, railingRuns, runsOf, shapeOf, stepEdge } from '../geom/site-features.ts';
+import { footprint, fencePosts, gateFrames, itemFootprint, levels, railingRuns, runsOf, shapeOf, stepEdge } from '../geom/site-features.ts';
 import { boundsOf, type P } from '../geom/site-shape.ts';
 import { wallSvg } from './plan-walls.ts';
 import { mainFloors } from '../core/outbuild.ts';
@@ -58,7 +58,7 @@ function colours(house: House) {
   };
 }
 
-const ORDER: Record<string, number> = { lawn: 0, bed: 1, water: 1, paving: 2, road: 3, driveway: 3, path: 4, kerb: 5, edging: 5,
+const ORDER: Record<string, number> = { lawn: 0, bed: 1, water: 1, pool: 1, paving: 2, road: 3, driveway: 3, path: 4, kerb: 5, edging: 5,
   deck: 6, terrace: 6, hedge: 7, wall: 8, fence: 9, rail: 9 };
 
 /** The features' markup (no y flip). */
@@ -81,6 +81,16 @@ export function featureSvg(house: House, opt: SitePlanOptions = {}): string {
         if (f.rim) out.push(`<path d="${d(line, true)}" fill="none" stroke="${col(f.rim)}" stroke-width=".3" stroke-linejoin="round"/>`);
         out.push(`<path ${at} d="${d(line, true)}" fill="${c}" stroke="#2f5d72" stroke-width=".03"/>`);
         break;
+      case 'pool': {
+        const o = footprint(f)[0];
+        if (f.rim) out.push(`<path d="${d(o, true)}" fill="none" stroke="${col(f.rim)}" stroke-width=".7" stroke-linejoin="round"/>`);
+        out.push(`<path ${at} d="${d(o, true)}" fill="${c}" stroke="#2f5d72" stroke-width=".05"/>`);
+        out.push(`<path d="${d(o, true)}" fill="${col('water', '#a9dbe8')}" fill-opacity=".8" stroke="none"/>`);
+        out.push(hatch(o, 20, 0.25, '#ffffff66'));
+        const e = stepEdge(f);
+        if (e && f.steps) out.push(stepsSvg(e, f.steps, c, Math.max(2, Math.round((f.depth ?? 1.4) / 0.25)) - 1, true));
+        break;
+      }
       case 'deck': case 'terrace': {
         out.push(`<path ${at} d="${d(line, true)}" fill="${c}" stroke="${col(f.sides, '#666')}" stroke-width=".08"/>`);
         if (f.type === 'deck') out.push(hatch(line, 0, 0.15, '#00000022'));
@@ -147,8 +157,8 @@ function hatch(poly: P[], deg: number, gap: number, stroke: string): string {
   return `<clipPath id="${id}"><path d="${d(poly, true)}"/></clipPath><path d="${ls.join(' ')}" stroke="${stroke}" stroke-width=".02" clip-path="url(#${id})"/>`;
 }
 
-function stepsSvg([a, b]: [P, P], s: NonNullable<SiteFeature['steps']>, fill: string, n: number): string {
-  const L = Math.hypot(b[0] - a[0], b[1] - a[1]), u: P = [(b[0] - a[0]) / L, (b[1] - a[1]) / L], out: P = [u[1], -u[0]];
+function stepsSvg([a, b]: [P, P], s: NonNullable<SiteFeature['steps']>, fill: string, n: number, inward = false): string {
+  const L = Math.hypot(b[0] - a[0], b[1] - a[1]), u: P = [(b[0] - a[0]) / L, (b[1] - a[1]) / L], out: P = inward ? [-u[1], u[0]] : [u[1], -u[0]];
   const w = Math.min(s.width, L), mid = L / 2 + s.offset, s0 = Math.max(0, mid - w / 2), s1 = Math.min(L, mid + w / 2);
   const p = (t: number, o: number): string => `${f3(a[0] + u[0] * t + out[0] * o)} ${f3(a[1] + u[1] * t + out[1] * o)}`;
   const parts: string[] = [];

@@ -24,8 +24,8 @@ const KINDS: Record<SiteKind, { types: string[]; hint: string }> = {
     hint: 'Click points to draw a path or road; Enter or double-click ends, Esc drops it. Select a feature (V) to drag its points with this tool; Alt-click a point removes it, Alt-click a segment adds one. Shift: no snapping.' },
   fences: { types: ['fence', 'hedge', 'wall', 'rail'],
     hint: 'Click points to draw a fence, hedge or garden wall; Enter or double-click ends. Tick gate, then click a segment of the selected line to add a gate. Alt-click a point removes it, Alt-click a segment adds one. Shift: no snapping.' },
-  areas: { types: ['lawn', 'paving', 'deck', 'bed', 'water', 'terrace'],
-    hint: 'Click corners to draw a lawn, paving, deck, bed, pond or terrace; Enter or double-click closes it, Esc drops it. Select an area (V) to drag its corners with this tool; Alt-click a corner removes it, Alt-click an edge adds one. Shift: no snapping.' },
+  areas: { types: ['lawn', 'paving', 'deck', 'bed', 'water', 'terrace', 'pool'],
+    hint: 'Click corners to draw a lawn, paving, deck, bed, pond, terrace or pool; Enter or double-click closes it, Esc drops it. Select an area (V) to drag its corners with this tool; Alt-click a corner removes it, Alt-click an edge adds one. Shift: no snapping.' },
 };
 
 const GATED = ['fence', 'hedge', 'wall'];

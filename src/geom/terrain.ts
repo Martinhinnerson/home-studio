@@ -12,29 +12,56 @@
 //   itself, not only its nearest node, and a line between nodes still holds.
 // - A flat pad (a closed line with `flat`) fixes every node inside it and every node of a cell its outline
 //   crosses, at exactly its height: the pad stays flat up to and on its outline.
+// - A retaining wall (a garden wall with `retain`, #160) is a breakline: every node of a cell its centre line
+//   crosses is fixed at its side's height (upper on the left, lower on the right, looking along it), and the
+//   stencil's links that cross it are cut, so each side is a sheet of its own and the ground steps at the wall.
+//   groundAt reads a node across the line as the query's side's height, so the step is sharp, not a cell wide.
 //
 // Solving: the energy is a sum of squares, so its normal equations are symmetric positive (semi)definite.
 // Conjugate gradients, preconditioned by one multigrid V-cycle (Gauss-Seidel smoothing, bilinear transfer,
 // Galerkin coarse levels, an exact solve on the coarsest), converge in a few tens of steps. Deterministic: no
 // randomness, a fixed order everywhere.
 import type { P2, Site, Terrain } from '../core/spec.ts';
+import { fillet } from './site-shape.ts';
 
 /** The solved ground: absolute heights (site.grade + terrain), row-major, h[j*nx+i] at (x0+i*step, y0+j*step).
  *  It covers site.plot (its last row and column may lie up to a step past the plot's north and east edges).
  *  solveTerrain caches its result: treat `h` as read-only. */
-export interface TerrainGrid { x0: number; y0: number; step: number; nx: number; ny: number; h: Float32Array }
+export interface TerrainGrid { x0: number; y0: number; step: number; nx: number; ny: number; h: Float32Array; breaks?: Breakline[] }
+
+/** One segment of a retaining wall's centre line (#160): the ground on its left (looking from a to b) is at
+ *  `left`, on its right at `right` (absolute heights). */
+export interface Breakline { a: P2; b: P2; left: number; right: number }
+
+/** The retaining walls' centre lines as breaklines (heights above grade), in file order. */
+function walls(site: Site): Breakline[][] {
+  const out: Breakline[][] = [];
+  for (const f of site.features ?? []) {
+    const r = f.type === 'wall' ? f.retain : null;
+    if (!r) continue;
+    const pts = fillet(f.points, f.radius, f.closed);
+    const ring = f.closed ? [...pts, pts[0]] : pts;
+    const segs: Breakline[] = [];
+    for (let k = 1; k < ring.length; k++) segs.push({ a: ring[k - 1], b: ring[k], left: r.upper, right: r.lower });
+    if (segs.length) out.push(segs);
+  }
+  return out;
+}
 
 /** The ground over site.plot, or null when there is no terrain (or it has no controls): flat at site.grade. */
 export function solveTerrain(site: Site): TerrainGrid | null {
   const t = site.terrain;
-  if (!t || (!t.corners && !t.points.length && !t.lines.length)) return null;
-  const key = JSON.stringify([site.plot, site.grade, t.corners, t.points.map((p) => [p.at, p.h]), t.lines.map((l) => [l.points, l.h, l.closed, l.flat]), t.step, t.tension]);
+  const ws = t ? walls(site) : [];
+  if (!t || (!t.corners && !t.points.length && !t.lines.length && !ws.length)) return null;
+  const key = JSON.stringify([site.plot, site.grade, t.corners, t.points.map((p) => [p.at, p.h]), t.lines.map((l) => [l.points, l.h, l.closed, l.flat]), t.step, t.tension,
+    ...(ws.length ? [ws] : [])]);
   const hit = cache.get(key);
   if (hit) return hit;
-  const g = solve(site.plot, t);
+  const g = solve(site.plot, t, ws);
   const h = new Float32Array(g.h.length);
   for (let k = 0; k < h.length; k++) h[k] = site.grade + g.h[k];
   const out: TerrainGrid = { x0: g.x0, y0: g.y0, step: g.step, nx: g.nx, ny: g.ny, h };
+  if (ws.length) out.breaks = ws.flat().map((s) => ({ a: s.a, b: s.b, left: site.grade + s.left, right: site.grade + s.right }));
   cache.set(key, out);
   if (cache.size > 8) cache.delete(cache.keys().next().value!);
   return out;
@@ -43,15 +70,114 @@ const cache = new Map<string, TerrainGrid>();
 /** Forgets the solved grids (tests). */
 export function clearTerrainCache(): void { cache.clear(); }
 
-/** The ground's height at (x, y): bilinear inside the grid, clamped at its edge. */
+/** The ground's height at (x, y): bilinear inside the grid, clamped at its edge. In a cell a retaining wall
+ *  crosses, a corner across the wall reads as the height of (x, y)'s side, so the ground steps at the wall. */
 export function groundAt(grid: TerrainGrid, x: number, y: number): number {
   const { x0, y0, step, nx, ny, h } = grid;
   const fx = Math.min(Math.max((x - x0) / step, 0), nx - 1);
   const fy = Math.min(Math.max((y - y0) / step, 0), ny - 1);
   const i = Math.min(Math.floor(fx), nx - 2), j = Math.min(Math.floor(fy), ny - 2);
   const u = fx - i, v = fy - j;
-  const a = h[j * nx + i], b = h[j * nx + i + 1], c = h[(j + 1) * nx + i], d = h[(j + 1) * nx + i + 1];
+  let a = h[j * nx + i], b = h[j * nx + i + 1], c = h[(j + 1) * nx + i], d = h[(j + 1) * nx + i + 1];
+  if (grid.breaks) {
+    const br = breaksIn(grid, i, j);
+    if (br.length) {
+      const px = x0 + fx * step, py = y0 + fy * step;
+      a = seen(grid, br, i, j, px, py); b = seen(grid, br, i + 1, j, px, py);
+      c = seen(grid, br, i, j + 1, px, py); d = seen(grid, br, i + 1, j + 1, px, py);
+    }
+  }
   return (a * (1 - u) + b * u) * (1 - v) + (c * (1 - u) + d * u) * v;
+}
+
+// ---- breaklines (retaining walls, #160) -------------------------------------------------------------------
+
+const orient = (a: P2, b: P2, x: number, y: number) => (b[0] - a[0]) * (y - a[1]) - (b[1] - a[1]) * (x - a[0]);
+
+/** Whether the way from p to q crosses the breakline: p lies off its line and q on the other side or on it. */
+function crosses(s: Breakline, px: number, py: number, qx: number, qy: number): boolean {
+  const e = 1e-9 * Math.hypot(s.b[0] - s.a[0], s.b[1] - s.a[1]);
+  const o1 = orient(s.a, s.b, px, py), o2 = orient(s.a, s.b, qx, qy);
+  if (!((o1 > e && o2 < e) || (o1 < -e && o2 > -e))) return false;
+  const pa = (qx - px) * (s.a[1] - py) - (qy - py) * (s.a[0] - px), pb = (qx - px) * (s.b[1] - py) - (qy - py) * (s.b[0] - px);
+  return (pa >= 0 && pb <= 0) || (pa <= 0 && pb >= 0);
+}
+
+/** Whether the segment a-b touches the axis-aligned box (Liang-Barsky). */
+function segInBox(a: P2, b: P2, bx0: number, by0: number, bx1: number, by1: number): boolean {
+  let t0 = 0, t1 = 1;
+  const dx = b[0] - a[0], dy = b[1] - a[1];
+  for (const [p, q] of [[-dx, a[0] - bx0], [dx, bx1 - a[0]], [-dy, a[1] - by0], [dy, by1 - a[1]]]) {
+    if (Math.abs(p) < 1e-15) { if (q < 0) return false; continue; }
+    const r = q / p;
+    if (p < 0) { if (r > t1) return false; if (r > t0) t0 = r; } else { if (r < t0) return false; if (r < t1) t1 = r; }
+  }
+  return true;
+}
+
+/** The cells (index j*nx+i, i < nx-1, j < ny-1) a segment passes through or touches. */
+function cellsOf(g: { x0: number; y0: number; step: number; nx: number; ny: number }, a: P2, b: P2): number[] {
+  const out: number[] = [];
+  const ci = (x: number) => Math.floor((x - g.x0) / g.step), cj = (y: number) => Math.floor((y - g.y0) / g.step);
+  const i0 = Math.max(0, ci(Math.min(a[0], b[0])) - 1), i1 = Math.min(g.nx - 2, ci(Math.max(a[0], b[0])) + 1);
+  const j0 = Math.max(0, cj(Math.min(a[1], b[1])) - 1), j1 = Math.min(g.ny - 2, cj(Math.max(a[1], b[1])) + 1);
+  for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) {
+    const x = g.x0 + i * g.step, y = g.y0 + j * g.step;
+    if (segInBox(a, b, x, y, x + g.step, y + g.step)) out.push(j * g.nx + i);
+  }
+  return out;
+}
+
+const CELLS = new WeakMap<TerrainGrid, Map<number, Breakline[]>>();
+
+/** The breaklines that pass through cell (i, j) of the grid: none without retaining walls. */
+export function breaksIn(g: TerrainGrid, i: number, j: number): Breakline[] {
+  if (!g.breaks) return NONE;
+  let m = CELLS.get(g);
+  if (!m) {
+    m = new Map();
+    for (const s of g.breaks) for (const k of cellsOf(g, s.a, s.b)) { const l = m.get(k); if (l) l.push(s); else m.set(k, [s]); }
+    CELLS.set(g, m);
+  }
+  return m.get(j * g.nx + i) ?? NONE;
+}
+const NONE: Breakline[] = [];
+
+/** Node (i, j)'s height seen from (x, y) with the breaklines `br`: across one of them it is (x, y)'s side's height. */
+function seen(g: TerrainGrid, br: Breakline[], i: number, j: number, x: number, y: number): number {
+  const nx0 = g.x0 + i * g.step, ny0 = g.y0 + j * g.step;
+  for (const s of br) if (crosses(s, x, y, nx0, ny0)) return orient(s.a, s.b, x, y) > 0 ? s.left : s.right;
+  return g.h[j * g.nx + i];
+}
+
+/** Node (i, j)'s height as seen from (x, y): its own, or, when a retaining wall lies between them, the height of
+ *  (x, y)'s side of the wall. For the ground mesh's lift and normals; groundAt uses the same rule. */
+export function heightSeen(g: TerrainGrid, i: number, j: number, x: number, y: number): number {
+  return g.breaks ? seen(g, g.breaks, i, j, x, y) : g.h[j * g.nx + i];
+}
+
+/** A convex polygon cut along the lines of the breaklines (each piece then lies on one side of each). */
+export function splitAlong(poly: P2[], br: Breakline[]): P2[][] {
+  let pieces = [poly];
+  for (const s of br) {
+    const next: P2[][] = [];
+    for (const p of pieces) {
+      const lo: P2[] = [], hi: P2[] = [];
+      for (let k = 0; k < p.length; k++) {
+        const a = p[k], b = p[(k + 1) % p.length];
+        const fa = orient(s.a, s.b, a[0], a[1]), fb = orient(s.a, s.b, b[0], b[1]);
+        if (fa <= 0) lo.push(a);
+        if (fa >= 0) hi.push(a);
+        if ((fa < 0 && fb > 0) || (fa > 0 && fb < 0)) {
+          const t = fa / (fa - fb), q: P2 = [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t];
+          lo.push(q); hi.push(q);
+        }
+      }
+      if (lo.length >= 3 && hi.length >= 3) next.push(lo, hi); else next.push(p);
+    }
+    pieces = next;
+  }
+  return pieces;
 }
 
 /** Statistics of the last solve, for tests: the grid's levels and nodes, and the conjugate-gradient steps. */
@@ -85,7 +211,7 @@ function samples(pts: P2[], closed: boolean, d: number): P2[] {
   return out;
 }
 
-function controls(g: Omit<Grid, 'h'>, plot: Site['plot'], t: Terrain): Controls {
+function controls(g: Omit<Grid, 'h'>, plot: Site['plot'], t: Terrain, ws: Breakline[][]): Controls {
   const N = g.nx * g.ny;
   const sum = new Float64Array(N), cnt = new Float64Array(N);
   const springs: number[] = [];
@@ -114,6 +240,24 @@ function controls(g: Omit<Grid, 'h'>, plot: Site['plot'], t: Terrain): Controls 
     }
     for (const k of [...mine].sort((a, b) => a - b)) pin(k % g.nx, Math.floor(k / g.nx), l.h);
   }
+  // a retaining wall: every node of a cell its line crosses, at its side's height (the nearest segment's side)
+  for (const segs of ws) {
+    const mine = new Set<number>();
+    for (const s of segs) for (const c of cellsOf(g, s.a, s.b)) for (const d of [0, 1, g.nx, g.nx + 1]) mine.add(c + d);
+    for (const k of [...mine].sort((a, b) => a - b)) {
+      const x = g.x0 + (k % g.nx) * g.step, y = g.y0 + Math.floor(k / g.nx) * g.step;
+      let best = Infinity, side = 0;
+      for (const s of segs) {
+        const dx = s.b[0] - s.a[0], dy = s.b[1] - s.a[1], l2 = dx * dx + dy * dy || 1;
+        const u = Math.min(1, Math.max(0, ((x - s.a[0]) * dx + (y - s.a[1]) * dy) / l2));
+        const d = Math.hypot(x - s.a[0] - u * dx, y - s.a[1] - u * dy);
+        if (d < best - 1e-9) { best = d; side = orient(s.a, s.b, x, y); }
+      }
+      // a node on the line itself is read as either side's height (groundAt): it holds their mean
+      const e = 1e-9 * g.step;
+      pin(k % g.nx, Math.floor(k / g.nx), side > e ? segs[0].left : side < -e ? segs[0].right : (segs[0].left + segs[0].right) / 2);
+    }
+  }
   const fixed = new Uint8Array(N), val = new Float64Array(N);
   for (let k = 0; k < N; k++) if (cnt[k]) { fixed[k] = 1; val[k] = sum[k] / cnt[k]; }
   return { fixed, val, springs };
@@ -131,8 +275,17 @@ const SLOT = (di: number, dj: number) => (di + 2) * 5 + (dj + 2);
 const SPRING = 200, SPOT = 100;
 
 /** The normal equations of the energy on the finest grid, in grid units: the matrix and its right side. */
-function energy(g: Omit<Grid, 'h'>, t: number, springs: number[]): { A: Slots; b: Float64Array } {
+function energy(g: Omit<Grid, 'h'>, t: number, springs: number[], ws: Breakline[][]): { A: Slots; b: Float64Array } {
   const { nx, ny } = g;
+  // the links a retaining wall crosses (x: node k to k+1, y: node k to k+nx) are cut
+  const cutX = new Uint8Array(nx * ny), cutY = new Uint8Array(nx * ny);
+  for (const segs of ws) for (const s of segs) for (const c of cellsOf(g, s.a, s.b)) {
+    for (const [k, di, dj] of [[c, 1, 0], [c + nx, 1, 0], [c, 0, 1], [c + 1, 0, 1]]) {
+      const x = g.x0 + (k % nx) * g.step, y = g.y0 + Math.floor(k / nx) * g.step, x2 = x + di * g.step, y2 = y + dj * g.step;
+      if (crosses(s, x, y, x2, y2) || crosses(s, x2, y2, x, y)) (di ? cutX : cutY)[k] = 1;
+    }
+  }
+  const cx = (i: number, j: number) => cutX[j * nx + i] === 1, cy = (i: number, j: number) => cutY[j * nx + i] === 1;
   const A = new Float64Array(nx * ny * 25), b = new Float64Array(nx * ny);
   const add = (ii: number[], jj: number[], coef: number[], w: number) => {
     for (let p = 0; p < coef.length; p++) for (let q = 0; q < coef.length; q++) {
@@ -142,13 +295,13 @@ function energy(g: Omit<Grid, 'h'>, t: number, springs: number[]): { A: Slots; b
   const c = 1 - t;
   for (let j = 0; j < ny; j++) for (let i = 0; i < nx; i++) {
     if (c > 0) {
-      if (i > 0 && i < nx - 1) add([i - 1, i, i + 1], [j, j, j], [1, -2, 1], c);
-      if (j > 0 && j < ny - 1) add([i, i, i], [j - 1, j, j + 1], [1, -2, 1], c);
-      if (i < nx - 1 && j < ny - 1) add([i, i + 1, i, i + 1], [j, j, j + 1, j + 1], [1, -1, -1, 1], 2 * c);
+      if (i > 0 && i < nx - 1 && !cx(i - 1, j) && !cx(i, j)) add([i - 1, i, i + 1], [j, j, j], [1, -2, 1], c);
+      if (j > 0 && j < ny - 1 && !cy(i, j - 1) && !cy(i, j)) add([i, i, i], [j - 1, j, j + 1], [1, -2, 1], c);
+      if (i < nx - 1 && j < ny - 1 && !cx(i, j) && !cx(i, j + 1) && !cy(i, j) && !cy(i + 1, j)) add([i, i + 1, i, i + 1], [j, j, j + 1, j + 1], [1, -1, -1, 1], 2 * c);
     }
     if (t > 0) {
-      if (i < nx - 1) add([i, i + 1], [j, j], [1, -1], t);
-      if (j < ny - 1) add([i, i], [j, j + 1], [1, -1], t);
+      if (i < nx - 1 && !cx(i, j)) add([i, i + 1], [j, j], [1, -1], t);
+      if (j < ny - 1 && !cy(i, j)) add([i, i], [j, j + 1], [1, -1], t);
     }
   }
   for (let n = 0; n < springs.length; n += 4) {
@@ -393,13 +546,13 @@ function pcg(levels: Level[], rhs: Float64Array): number {
   return steps;
 }
 
-function solve(plot: Site['plot'], t: Terrain): Grid {
+function solve(plot: Site['plot'], t: Terrain, ws: Breakline[][]): Grid {
   const [x0, y0, x1, y1] = plot;
   const step = t.step;
   const nx = Math.max(3, Math.ceil((x1 - x0) / step - 1e-9) + 1);
   const ny = Math.max(3, Math.ceil((y1 - y0) / step - 1e-9) + 1);
   const g: Grid = { x0, y0, step, nx, ny, h: new Float64Array(nx * ny) };
-  const c = controls(g, plot, t);
+  const c = controls(g, plot, t, ws);
   // the plot's corners give a base (bilinear between them: a plane for a plain slope); the spline carries the
   // rest, the controls' heights over that base, and is 0 at the corners
   const [cx0, cy0, cx1, cy1] = plot;
@@ -411,7 +564,7 @@ function solve(plot: Site['plot'], t: Terrain): Grid {
   };
   for (let n = 0; n < c.springs.length; n += 4) c.springs[n + 2] -= base(c.springs[n], c.springs[n + 1]);
   for (let k = 0; k < c.val.length; k++) if (c.fixed[k]) c.val[k] -= base(x0 + (k % nx) * step, y0 + Math.floor(k / nx) * step);
-  const { A, b } = energy(g, t.tension, c.springs);
+  const { A, b } = energy(g, t.tension, c.springs, ws);
   const levels = hierarchy(nx, ny, A, c.fixed);
   const F = levels[0];
   // start: every free node at the springs' mean height, the pads' nodes at theirs

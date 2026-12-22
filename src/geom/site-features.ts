@@ -8,7 +8,7 @@ import { Mesh, faceNormal, type V3 } from './mesh.ts';
 import type { Material, Materials } from './materials.ts';
 import type { SceneNode } from './scene.ts';
 import type { Floor, Gate, House, Item, Side, SiteFeature } from '../core/spec.ts';
-import { PAVING } from '../core/site-features.ts';
+import { PAVING, growRing } from '../core/site-features.ts';
 import { buildings, mainFloors } from '../core/outbuild.ts';
 import { rampCuts } from './outbuild.ts';
 import { groundAt, solveTerrain, type TerrainGrid } from './terrain.ts';
@@ -20,7 +20,7 @@ import {
 const DIRS: Record<Side, P> = { n: [0, 1], s: [0, -1], e: [1, 0], w: [-1, 0] };
 /** How far above the base the flat things' tops lie, so nothing lies in the same plane as another. */
 const LIFT: Record<string, number> = { lawn: 0.01, bed: 0.05, paving: 0.02, road: 0.02, driveway: 0.025, path: 0.03 };
-const CUTS_LAWN = new Set(['path', 'road', 'driveway', 'kerb', 'edging', 'hedge', 'wall', 'paving', 'deck', 'bed', 'water', 'terrace']);
+const CUTS_LAWN = new Set(['path', 'road', 'driveway', 'kerb', 'edging', 'hedge', 'wall', 'paving', 'deck', 'bed', 'water', 'terrace', 'pool']);
 const FLAT_ITEMS = new Set(['paving', 'water', 'flowerbed', 'stones', 'shed']);
 /** The features that drape on a sloped ground (#155): built flat at grade, then lifted onto the terrain. */
 const DRAPED = new Set(['path', 'road', 'driveway', 'kerb', 'edging', 'lawn', 'paving', 'bed', 'hedge', 'wall']);
@@ -41,7 +41,7 @@ export function shapeOf(f: SiteFeature): P[] {
 export function footprint(f: SiteFeature): P[][] {
   const pts = shapeOf(f);
   if (f.shape === 'area') {
-    if (f.type === 'water') return [ccw(fillet(f.points as P[], Math.max(f.radius, 0), true))];
+    if (f.type === 'water' || f.type === 'pool') return [ccw(fillet(f.points as P[], Math.max(f.radius, 0), true))];
     return [pts];
   }
   const w = f.type === 'wall' && f.rim ? (f.width ?? 0) + 0.06 : f.width ?? 0;
@@ -259,9 +259,9 @@ export function lawnPieces(house: House, f: SiteFeature): P[][] {
   return areaMinus([shapeOf(f)], cut);
 }
 
-/** The ponds, which the ground plate is cut round. */
+/** The ponds and pools, which the ground plate is cut round. */
 export function groundCuts(house: House): P[][] {
-  return (house.site.features ?? []).filter((f) => f.type === 'water').flatMap(footprint);
+  return (house.site.features ?? []).filter((f) => f.type === 'water' || f.type === 'pool').flatMap(footprint);
 }
 
 // ---------------------------------------------------------------- meshes
@@ -402,11 +402,13 @@ export function buildFeature(house: House, f: SiteFeature, mats: Materials, k = 
       break;
     }
     case 'wall': {
-      const cap = f.rim ? mats.get(f.rim) : null, ch = cap ? Math.min(0.06, h / 4) : 0;
+      // a retaining wall (#160) runs from the lower side's ground up to the upper side's plus its parapet (height)
+      const r = f.retain, bot = r ? G + Math.min(r.upper, r.lower) - 0.1 : base - 0.1, wtop = r ? G + Math.max(r.upper, r.lower) + h : base + h;
+      const cap = f.rim ? mats.get(f.rim) : null, ch = cap ? Math.min(0.06, (r ? wtop - bot - 0.1 : h) / 4) : 0;
       for (const run of runsOf(f)) {
         const loop = f.closed && !f.gates?.length;
-        sweep(mesh, run, loop, rectProfile(-w / 2, w / 2, base - 0.1, base + h - ch), m);
-        if (cap) sweep(mesh, run, loop, rectProfile(-w / 2 - 0.03, w / 2 + 0.03, base + h - ch, base + h), cap);
+        sweep(mesh, run, loop, rectProfile(-w / 2, w / 2, bot, wtop - ch), m);
+        if (cap) sweep(mesh, run, loop, rectProfile(-w / 2 - 0.03, w / 2 + 0.03, wtop - ch, wtop), cap);
       }
       break;
     }
@@ -453,6 +455,9 @@ export function buildFeature(house: House, f: SiteFeature, mats: Materials, k = 
       if (f.railing) railing(mesh, house, f, top, mats);
       break;
     }
+    case 'pool':                                       // flat at its rim level: with terrain the ground is pinned to it (poolPads)
+      pool(mesh, f, base, m, mats);
+      break;
     case 'water': {
       if (!ground) { pond(mesh, f, base, m, mats); break; }
       // the water and the bottom keep their level; the sides' tops and the rim follow the ground round it
@@ -462,7 +467,7 @@ export function buildFeature(house: House, f: SiteFeature, mats: Materials, k = 
       break;
     }
   }
-  if (ground && DRAPED.has(f.type)) {
+  if (ground && DRAPED.has(f.type) && !(f.type === 'wall' && f.retain)) {
     const flat = mesh;
     mesh = new Mesh();
     drape(mesh, flat, ground, (x, y) => groundAt(ground, x, y) - G, f.type !== 'hedge' && f.type !== 'wall');
@@ -650,6 +655,27 @@ function steps(mesh: Mesh, f: SiteFeature, base: number, top: number, m: Materia
   const [p0, p1] = span;
   const n = Math.max(2, Math.round(h / 0.17)), rise = h / n, tread = 0.3;
   for (let i = 1; i < n; i++) obox(mesh, p0, p1, -i * tread, 0, base - 0.05, top - i * rise, sides, m);
+}
+
+/** A pool (#161): straight walls and a flat floor `depth` below its rim (the level `base`), the water 10 cm below the
+ *  rim, coping round it (`rim`) and steps down inside from the `steps` side. Tile walls sit 1 cm inside the outline so
+ *  they do not share a plane with the ground plate's cut. */
+function pool(mesh: Mesh, f: SiteFeature, base: number, tile: Material, mats: Materials): void {
+  const out = footprint(f)[0], depth = f.depth ?? 1.4, o = growRing(out, -0.01) as P[];
+  const floor = base - depth, n = o.length;
+  for (let i = 0; i < n; i++) {
+    const a = o[i], b = o[(i + 1) % n];
+    const l = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1;
+    face(mesh, [[a[0], a[1], floor], [b[0], b[1], floor], [b[0], b[1], base], [a[0], a[1], base]], [-(b[1] - a[1]) / l, (b[0] - a[0]) / l, 0], tile);
+  }
+  mesh.face(o.map(([x, y]) => [x, y, floor] as V3), tile);
+  mesh.face(o.map(([x, y]) => [x, y, base - 0.1] as V3), mats.get('water'));
+  const span = stepSpan(f);
+  if (span && depth >= 0.5) {
+    const k = Math.max(2, Math.round(depth / 0.25)), rise = depth / k, tread = 0.3;
+    for (let i = 1; i < k; i++) obox(mesh, span[0], span[1], -0.01, i * tread, floor, base - i * rise, tile, tile);
+  }
+  if (f.rim) sweep(mesh, out, true, [[-0.35, base - 0.03], [0.02, base - 0.03], [0.02, base + 0.03], [-0.35, base + 0.03]], mats.get(f.rim));
 }
 
 /** A pond: cut into the ground, its sides and bottom, the water a little below the edge, stones round it. */

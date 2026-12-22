@@ -33,6 +33,7 @@ export const FEATURE_TYPES: Record<LineFeatureType | AreaFeatureType, Def> = {
   bed: { shape: 'area', material: 'soil', height: 0.05 },
   water: { shape: 'area', material: 'pond' },
   terrace: { shape: 'area', material: 'slabs', height: 0.45 },
+  pool: { shape: 'area', material: 'pool_tile' },
 };
 
 /** The paving patterns and the material each draws with (the card draws the pattern of the id). */
@@ -53,13 +54,39 @@ const ONLY: Record<string, string[]> = {
   gates: ['fence', 'wall', 'hedge'],
   pattern: ['paving'],
   fill: ['bed'],
-  depth: ['water'],
-  rim: ['water', 'wall'],
+  depth: ['water', 'pool'],
+  rim: ['water', 'wall', 'pool'],
   sides: ['deck', 'terrace'],
-  steps: ['deck', 'terrace'],
+  steps: ['deck', 'terrace', 'pool'],
   railing: ['deck', 'terrace'],
   kerbs: ['path', 'driveway'],
+  retain: ['wall'],
 };
+/** How far the ground round a pool is held flat past its outline: the coping (0.35 m) and a little more. */
+export const POOL_PAD = 0.45;
+
+/** The outline (counter-clockwise) moved outwards by d, corners mitred (at most 3 d out). */
+export function growRing(ring: P2[], d: number): P2[] {
+  const n = ring.length;
+  return ring.map((p, i) => {
+    const a = ring[(i + n - 1) % n], b = ring[(i + 1) % n];
+    const norm = (u: P2, v: P2): P2 => { const l = Math.hypot(v[0] - u[0], v[1] - u[1]) || 1; return [(v[1] - u[1]) / l, -(v[0] - u[0]) / l]; };
+    const n0 = norm(a, p), n1 = norm(p, b);
+    const k = Math.max(1 + n0[0] * n1[0] + n0[1] * n1[1], 1 / 3);   // the miter vector (n0 + n1) / (1 + n0.n1), capped
+    return [p[0] + (d * (n0[0] + n1[0])) / k, p[1] + (d * (n0[1] + n1[1])) / k] as P2;
+  });
+}
+
+/** The flat pads a terrain holds for the site's pools (#161): each pool pins the ground round it at its rim level
+ *  (`z` above the garden's level), so the solver sees an ordinary flat pad. A pool held at a floor's level (`level`)
+ *  does not. Derived, never written to the file. */
+export function poolPads(feats: SiteFeature[], plot: [number, number, number, number]): { uid: string; src: string; name: string; points: P2[]; h: number; closed: true; flat: true; derived: 'pool' }[] {
+  return feats.filter((f) => f.type === 'pool' && !f.level).map((f) => ({
+    uid: `${f.uid}:pad`, src: f.src, name: `${f.name} pad`, h: f.z, closed: true as const, flat: true as const, derived: 'pool' as const,
+    points: growRing(f.points, POOL_PAD).map(([x, y]) => [Math.min(Math.max(x, plot[0]), plot[2]), Math.min(Math.max(y, plot[1]), plot[3])] as P2),
+  }));
+}
+
 /** For the viewer, passed on as they are. */
 export const PASS = ['entity', 'kind', 'alert', 'alert_text'];
 
@@ -138,7 +165,7 @@ function feature(e: unknown, src: string, uid: string, floorIds: string[], fail0
     if (e.width !== undefined && e.thickness !== undefined) fail('give width or thickness, not both');
     out.width = e.thickness !== undefined ? num('thickness', def.width!, 0, true) : num('width', def.width!, 0, true);
   }
-  if (def.height !== undefined) out.height = num('height', def.height, 0, true);
+  if (def.height !== undefined) out.height = num('height', def.height, 0, !(type === 'wall' && e.retain));   // a retaining wall may have no parapet
   out.radius = num('radius', def.radius ? def.radius(out.width ?? 0) : 0, 0);
 
   if (type === 'fence') {
@@ -156,7 +183,13 @@ function feature(e: unknown, src: string, uid: string, floorIds: string[], fail0
     out.material = out.fill === 'mulch' ? 'bark_mulch' : 'soil';
   }
   if (type === 'water') { out.depth = num('depth', 0.5, 0, true); out.rim = str('rim', 'stone'); }
+  if (type === 'pool') { out.depth = num('depth', 1.4, 0.2); out.rim = str('rim', 'stone'); out.steps = steps(e.steps, fail); }
   if (type === 'wall') out.rim = str('rim', 'concrete');
+  if (type === 'wall' && e.retain !== undefined && e.retain !== null && e.retain !== false) {
+    out.retain = retain(e.retain, fail);
+    if (e.height === undefined || e.height === null) out.height = 0;   // a retaining wall's parapet: none by default
+    if (Array.isArray(e.gates) && e.gates.length) fail('retain: a retaining wall cannot have gates');
+  }
   if (type === 'deck' || type === 'terrace') {
     out.sides = str('sides', type === 'deck' ? 'timber' : 'stone');
     out.steps = steps(e.steps, fail);
@@ -171,6 +204,19 @@ function feature(e: unknown, src: string, uid: string, floorIds: string[], fail0
 }
 
 const STYLES = ['picket', 'board', 'panel', 'mesh', 'glass'] as const;
+
+/** `retain: {upper, lower}` (#160): the ground's height above grade on the wall's left and right side. */
+function retain(v: unknown, fail: Fail): { upper: number; lower: number } {
+  if (!isObj(v)) fail('retain must be {upper, lower}: the ground\'s height above the garden\'s level on the wall\'s left (upper) and right (lower) side, looking along it');
+  const o = v as Record<string, unknown>;
+  for (const k of Object.keys(o)) if (k !== 'upper' && k !== 'lower') fail(`retain: '${k}' is not a key (upper, lower)`);
+  const n = (k: 'upper' | 'lower') => {
+    const x = o[k] ?? 0;
+    if (typeof x !== 'number' || !Number.isFinite(x)) fail(`retain.${k} must be a number (metres above the garden's level), got ${JSON.stringify(o[k])}`);
+    return x as number;
+  };
+  return { upper: n('upper'), lower: n('lower') };
+}
 
 /** `railing: true`, or {style, height, material, sides, gaps}: fence styles round a deck's or terrace's free sides. */
 function railing(v: unknown, fail: Fail): Railing | null {

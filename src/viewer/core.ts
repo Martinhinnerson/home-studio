@@ -128,6 +128,7 @@ import { actionAllowed, checkPair, ViewerError } from './contract.ts';
 import { forwardNames, disposeTree, disposeAny } from './host.ts';
 import { HOST_NAMES } from './host-names.ts';
 import { grassFor } from '../geom/grass-colour.ts';
+import { groundFn, isTwinTerrain } from './terrain.ts';
 
 
 // Icons from Material Design Icons (Apache 2.0, pictogrammers.com), the set Home Assistant uses; inline
@@ -373,12 +374,19 @@ function siteFrom(twin) {
   const plot = s.plot || [fp[0] - 12, fp[1] - 10, fp[2] + 12, fp[3] + 12];
   const c = s.center || [(fp[0] + fp[2]) / 2, (fp[1] + fp[3]) / 2];
   const o = s.outdoor_center || [(plot[0] + plot[2]) / 2, (plot[1] + plot[3]) / 2];
+  // the ground's height at a three.js (x, z): site.terrain's grid (#159), and past the plot its slope carried on
+  // and levelling out; flat at grade without terrain. `low`/`high`: its range over the plot.
+  const grade = s.grade ?? 0, terrain = isTwinTerrain(s.terrain), at = groundFn(s.terrain, grade);
+  const hs = terrain ? s.terrain.h.map((v) => v / 100) : [grade];
   return {
     footprint: { x0: fp[0], x1: fp[2], z0: -fp[3], z1: -fp[1] },
     plot: { x0: plot[0], x1: plot[2], z0: -plot[3], z1: -plot[1] },
     center: new THREE.Vector3(c[0], 0, -c[1]),
     outdoor: new THREE.Vector3(o[0], 0, -o[1]),
-    grade: s.grade ?? 0,
+    grade,
+    terrain,
+    ground: (x, z) => at(x, -z),
+    low: Math.min(...hs), high: Math.max(...hs),
     lift: s.lift ?? 4.5,
     roof: s.roof,             // {axis: x|y (the ridge's direction), ridge (its y or x), half, eave, slope, low}
     latitude: s.latitude, longitude: s.longitude,
@@ -2108,8 +2116,8 @@ export class HouseCore {
     }
     // the feed comes in from the street (default: straight north from the fuse box to the plot's edge)
     const gk = this._base || g.floor, S = this._site;
-    const street = W(gk, g.street || [g.box[0], -S.plot.z0, S.grade - 0.05]);
-    const entry = W(gk, g.entry || [g.box[0], -S.footprint.z0 + 0.4, S.grade - 0.3]);
+    const street = W(gk, g.street || [g.box[0], -S.plot.z0, S.ground(g.box[0], S.plot.z0) - 0.05]);
+    const entry = W(gk, g.entry || [g.box[0], -S.footprint.z0 + 0.4, S.ground(g.box[0], S.footprint.z0 - 0.4) - 0.3]);
     const fe = P.feed;
     build(fe, [street, entry, new THREE.Vector3(box.x, entry.y, box.z), showBox ? box : new THREE.Vector3(box.x, floorY(gk), box.z)],
           this._shows(gk) || showBox);
@@ -2848,21 +2856,83 @@ export class HouseCore {
     this._streets = [];                               // their lanes, for the passing traffic (_trafficFrame)
     const g = this._ground[0];
     if (!g || this._ground.length > 1 || Array.isArray(g.lit)) return;
-    const gb = new THREE.Box3().setFromObject(g.mesh), E = 0.06;
+    const gb = new THREE.Box3().setFromObject(g.mesh), E = 0.06, G = this._site.ground, T = this._site.terrain;
     const streets = [];
     model.traverse((o) => {
       if (!o.isMesh || Array.isArray(o.material) || !/^(Asphalt|Asfalt|Slabs|Gravel|Grus|Pavers|Marksten|Concrete|Betong)/.test(o.material.name)) return;
       const b = new THREE.Box3().setFromObject(o);
-      if (Math.abs(b.max.y - gb.max.y) > 0.3 || b.max.y - b.min.y > 0.4) return;
       const ax = b.min.x < gb.min.x + E && b.max.x > gb.max.x - E ? 'x' : b.min.z < gb.min.z + E && b.max.z > gb.max.z - E ? 'z' : null;
-      if (ax) streets.push({ mesh: o, b, ax });
+      if (!ax) return;
+      if (!T) {
+        if (Math.abs(b.max.y - gb.max.y) > 0.3 || b.max.y - b.min.y > 0.4) return;
+        streets.push({ mesh: o, b, ax });
+        return;
+      }
+      // on sloping ground (#159) not by flatness: a band no wider than 20 m whose top lies near the ground along
+      // its length, flat or following it. Its top along it (`yAt`) is measured on it every metre; past its ends
+      // it rises and falls with the land from where it ends
+      const across = ax === 'x' ? 'z' : 'x', mid = (b.min[across] + b.max[across]) / 2;
+      const gAt = (a) => (ax === 'x' ? G(a, mid) : G(mid, a));
+      let lo = Infinity, hi = -Infinity;
+      for (let a = b.min[ax]; a <= b.max[ax] + 1e-6; a += 0.5) { const y = gAt(a); lo = Math.min(lo, y); hi = Math.max(hi, y); }
+      if (b.max.y < lo - 0.3 || b.min.y > hi + 0.4 || b.max[across] - b.min[across] > 20) return;
+      const ray = new THREE.Raycaster(), down = new THREE.Vector3(0, -1, 0), at = new THREE.Vector3(), hits = [];
+      const e0 = b.min[ax] + 0.05, e1 = b.max[ax] - 0.05, n = Math.max(1, Math.ceil(e1 - e0)), tops = [];
+      for (let i = 0; i <= n; i++) {
+        const a = e0 + (e1 - e0) * i / n;
+        ray.set(ax === 'x' ? at.set(a, b.max.y + 1, mid) : at.set(mid, b.max.y + 1, a), down);
+        hits.length = 0;
+        THREE.Mesh.prototype.raycast.call(o, ray, hits);
+        tops.push(hits.length ? Math.max(...hits.map((h) => h.point.y)) : b.max.y);
+      }
+      const yAt = (a) => {
+        if (a <= e0) return tops[0] + gAt(a) - gAt(e0);
+        if (a >= e1) return tops[n] + gAt(a) - gAt(e1);
+        const f = (a - e0) / (e1 - e0) * n, i = Math.min(n - 1, Math.floor(f));
+        return tops[i] + (tops[i + 1] - tops[i]) * (f - i);
+      };
+      streets.push({ mesh: o, b, ax, yAt });
     });
     const all = gb.clone();
     for (const s of streets) all.union(s.b);
     const rect = new THREE.Vector4(all.min.x, all.min.z, all.max.x, all.max.z);
-    // flat rectangles [x0, z0, x1, z1] at height y, in the world, as a child of `of` with its pattern
+    // on sloping ground the rectangles are cut into a grid that follows the ground: every metre over the plot and
+    // further apart out to FAR past it
+    const steps = (lo, hi, a0, a1) => {
+      const v = new Set([lo, hi, a0, a1]);
+      for (let a = Math.ceil(2 * a0) / 2; a < a1; a += 0.5) v.add(a);
+      for (const d of [0.5, 1, 2, 3, 4.5, 6, 8, 10.5, 13.5, 17, 21, FAR]) { v.add(a0 - d); v.add(a1 + d); }
+      return [...v].filter((a) => a >= lo && a <= hi).sort((p, q) => p - q);
+    };
+    const XS = T && steps(rect.x - FAR, rect.z + FAR, gb.min.x, gb.max.x), ZS = T && steps(rect.y - FAR, rect.w + FAR, gb.min.z, gb.max.z);
+    const within = (S, a, b) => [a, ...S.filter((s) => s > a + 1e-6 && s < b - 1e-6), b];
+    // rectangles [x0, z0, x1, z1] at height y (a number, or a function of the world's x, z on sloping ground), in
+    // the world, as a child of `of` with its pattern
     const add = (of, mat, rects, y, order) => {
       const pos = [], uv = [], idx = [], [mw, mh] = (mat.map && mat.map.userData.metres) || [1, 1], v = new THREE.Vector3();
+      if (typeof y === 'function') {
+        for (const [x0, z0, x1, z1] of rects) {
+          const xs = within(XS, x0, x1), zs = within(ZS, z0, z1), n = pos.length / 3, w = xs.length;
+          for (const z of zs) for (const x of xs) {
+            of.worldToLocal(v.set(x, y(x, z), z));
+            pos.push(v.x, v.y, v.z); uv.push(v.x / mw, v.z / mh);
+          }
+          for (let j = 0; j < zs.length - 1; j++) for (let i = 0; i < w - 1; i++) {
+            const a = n + j * w + i;
+            idx.push(a, a + w, a + w + 1, a, a + w + 1, a + 1);
+          }
+        }
+        const geo = new THREE.BufferGeometry();
+        geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+        geo.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
+        geo.setIndex(idx);
+        geo.computeVertexNormals();
+        const m = new THREE.Mesh(geo, mat);
+        m.renderOrder = order;
+        m.raycast = () => {};
+        of.add(m);
+        return m;
+      }
       for (const [x0, z0, x1, z1] of rects) {
         const n = pos.length / 3;
         for (const [x, z] of [[x0, z0], [x0, z1], [x1, z1], [x1, z0]]) {
@@ -2885,13 +2955,26 @@ export class HouseCore {
     const far = (mat) => { const m = mat.clone(); patchFar(m, rect); return m; };
     const X0 = rect.x - FAR, Z0 = rect.y - FAR, X1 = rect.z + FAR, Z1 = rect.w + FAR, { min: a, max: b } = gb;
     const lit = far(g.lit), flat = far(g.flat);
-    const land = add(g.mesh, lit, [[X0, Z0, X1, a.z], [X0, b.z, X1, Z1], [X0, a.z, a.x, b.z], [b.x, a.z, X1, b.z]], gb.max.y, -3);
+    // on sloping ground the land carries the plot's slope on and levels out (site.ground)
+    // where it meets the plot it takes the ground mesh's own edge (measured on it), so no seam opens
+    const on = (x, z) => {
+      const ex = Math.abs(x - a.x) < 1e-6 || Math.abs(x - b.x) < 1e-6, ez = Math.abs(z - a.z) < 1e-6 || Math.abs(z - b.z) < 1e-6;
+      if (!(ex && z >= a.z - 1e-6 && z <= b.z + 1e-6) && !(ez && x >= a.x - 1e-6 && x <= b.x + 1e-6)) return null;
+      const r = this._edgeRay || (this._edgeRay = new THREE.Raycaster()), hits = [];
+      const ix = THREE.MathUtils.clamp(x, a.x + 0.002, b.x - 0.002), iz = THREE.MathUtils.clamp(z, a.z + 0.002, b.z - 0.002);
+      r.set(new THREE.Vector3(ix, gb.max.y + 5, iz), new THREE.Vector3(0, -1, 0));
+      THREE.Mesh.prototype.raycast.call(g.mesh, r, hits);
+      return hits.length ? Math.max(...hits.map((h) => h.point.y)) : null;
+    };
+    const land = add(g.mesh, lit, [[X0, Z0, X1, a.z], [X0, b.z, X1, Z1], [X0, a.z, a.x, b.z], [b.x, a.z, X1, b.z]],
+                     T ? (x, z) => { const e = on(x, z); return e ?? G(x, z); } : gb.max.y, -3);
     land.receiveShadow = true;
     this._ground.push({ mesh: land, lit, flat, base: lit.color.clone() });
     for (const s of streets) {
       const q = s.b;
       add(s.mesh, far(s.mesh.material), s.ax === 'x' ? [[X0, q.min.z, q.min.x, q.max.z], [q.max.x, q.min.z, X1, q.max.z]]
-                                                     : [[q.min.x, Z0, q.max.x, q.min.z], [q.min.x, q.max.z, q.max.x, Z1]], q.max.y, -2);
+                                                     : [[q.min.x, Z0, q.max.x, q.min.z], [q.min.x, q.max.z, q.max.x, Z1]],
+          s.yAt ? (x, z) => s.yAt(s.ax === 'x' ? x : z) : q.max.y, -2);
       this._streetLamps(s, gb);
     }
   }
@@ -2920,18 +3003,20 @@ export class HouseCore {
     }
     const M = this._lampMats, H = 5, arm = 1.4, grp = new THREE.Group();
     const lo = gb.min[along] - 45, hi = gb.max[along] + 45, at = c[along];
-    this._streets.push({ along, across, mid, y, w: q.max[across] - q.min[across], lo: lo - 15, hi: hi + 15 });
+    const yAt = s.yAt || (() => y);                    // the street's top along it (on sloping ground it follows the land)
+    this._streets.push({ along, across, mid, y, yAt, w: q.max[across] - q.min[across], lo: lo - 15, hi: hi + 15 });
     const v = (a, b, h) => (along === 'x' ? new THREE.Vector3(a, h, b) : new THREE.Vector3(b, h, a));
     for (let t = at - Math.floor((at - lo) / 30) * 30 + 15; t <= hi; t += 30) {
       const base = edge + out * 0.5, head = edge - out * (arm - 0.5);
       const mesh = (geo, mat, p) => { const m = new THREE.Mesh(geo, mat); m.position.copy(p); m.raycast = () => {}; m.layers.set(1); grp.add(m); return m; };
-      mesh(new THREE.CylinderGeometry(0.06, 0.09, H, 8), M.pole, v(t, base, y + H / 2)).castShadow = true;
-      const armM = mesh(new THREE.BoxGeometry(0.06, 0.06, arm + 0.1), M.pole, v(t, (base + head) / 2 + out * 0.25, y + H - 0.05));
+      const yt = yAt(t);
+      mesh(new THREE.CylinderGeometry(0.06, 0.09, H, 8), M.pole, v(t, base, yt + H / 2)).castShadow = true;
+      const armM = mesh(new THREE.BoxGeometry(0.06, 0.06, arm + 0.1), M.pole, v(t, (base + head) / 2 + out * 0.25, yt + H - 0.05));
       if (along === 'z') armM.rotation.y = Math.PI / 2;
-      const hd = mesh(new THREE.BoxGeometry(0.24, 0.1, 0.55), M.head, v(t, head, y + H - 0.1));
+      const hd = mesh(new THREE.BoxGeometry(0.24, 0.1, 0.55), M.head, v(t, head, yt + H - 0.1));
       if (along === 'z') hd.rotation.y = Math.PI / 2;
       const w = Math.min(5, q.max[across] - q.min[across] + 1.5);   // on the street, longer along it
-      const pool = mesh(new THREE.PlaneGeometry(along === 'x' ? 9 : w, along === 'x' ? w : 9), M.pool, v(t, mid, y + 0.03));
+      const pool = mesh(new THREE.PlaneGeometry(along === 'x' ? 9 : w, along === 'x' ? w : 9), M.pool, v(t, mid, yt + 0.03));
       pool.rotation.x = -Math.PI / 2;
       pool.renderOrder = -1;
     }
@@ -2968,7 +3053,9 @@ export class HouseCore {
       const x = P.x0 + rnd() * (P.x1 - P.x0), z = P.z0 + rnd() * (P.z1 - P.z0);
       const house = x > F.x0 - 0.5 && x < F.x1 + 0.5 && z > F.z0 - 0.5 && z < F.z1 + 1.25;   // eaves and porch
       const roof = roofAt(x, -z);
-      this._drops.push({ x, z, phase: rnd(), house, roof });
+      // g: the ground under it (a drop stops there); lift: how much higher it falls from (0 on flat ground)
+      const g = this._site.ground(x, z);
+      this._drops.push({ x, z, phase: rnd(), house, roof, g, lift: g - this._site.grade });
     }
     const rainGeo = new THREE.BufferGeometry();
     rainGeo.setAttribute('position', new THREE.BufferAttribute(new Float32Array(n * 6), 3));
@@ -3286,7 +3373,7 @@ export class HouseCore {
     const lit = k < 0.05 ? [] : this._yardAt.filter((g) => g.lamp.cur.i > 0.01).sort((a, b) => b.lamp.cur.i - a.lamp.cur.i).slice(0, 12);
     lit.forEach(({ lamp, part, p }, i) => {
       const f = this._floors[part.floor], y = p.y + (f ? f.node.position.y : 0);
-      YARD.uYardP.value[i].set(p.x, y, p.z, 2.4 + 1.4 * Math.min(1, Math.max(0, y - this._site.grade)));
+      YARD.uYardP.value[i].set(p.x, y, p.z, 2.4 + 1.4 * Math.min(1, Math.max(0, y - this._site.ground(p.x, p.z))));
       YARD.uYardC.value[i].set(...lamp.cur.c).multiplyScalar(4.5 * k * Math.min(1, lamp.cur.i));
     });
     // the slots left go to lit windows: a warm patch on the ground outside, in the colour of the lamp behind
@@ -3314,11 +3401,12 @@ export class HouseCore {
   _windowSpill() {
     if (this._spillAt) return this._spillAt;
     if (!this._info || !this._info.els) return [];
-    const fp = this._site.footprint, mx = (fp.x0 + fp.x1) / 2, mz = (fp.z0 + fp.z1) / 2, g = this._site.grade || 0;
+    const fp = this._site.footprint, mx = (fp.x0 + fp.x1) / 2, mz = (fp.z0 + fp.z1) / 2;
     this._spillAt = [...this._info.els.values()].filter((e) => e.kind === 'window' && e.box).map((e) => {
       const [x0, y0, z0, x1, y1, z1] = e.box, cx = (x0 + x1) / 2, cz = -(y0 + y1) / 2, w = Math.max(x1 - x0, y1 - y0);
-      const alongX = x1 - x0 > y1 - y0, h = z0 - g;
+      const alongX = x1 - x0 > y1 - y0;
       const nx = alongX ? 0 : Math.sign(cx - mx) || 1, nz = alongX ? Math.sign(cz - mz) || 1 : 0;
+      const g = this._site.ground(cx + nx * 1.1, cz + nz * 1.1) || 0, h = z0 - g;   // the ground under the patch
       return { floor: e.floor, cx, cz, k: THREE.MathUtils.clamp(1 - h / 5, 0.2, 1),
                at: new THREE.Vector4(cx + nx * 1.1, g + 0.2, cz + nz * 1.1, 1.3 + 0.5 * w + 0.25 * Math.max(0, h)) };
     }).filter((wd) => wd.k > 0 && wd.cx > fp.x0 - 0.5 && wd.cx < fp.x1 + 0.5 && wd.cz > fp.z0 - 0.5 && wd.cz < fp.z1 + 0.5);
@@ -3496,17 +3584,17 @@ export class HouseCore {
   }
 
   // Fireflies (fireflies): points over the lawn round the house that drift and blink, all in the shader.
-  // Scattered over the plot in a band from 1 to 9 m outside the walls, 0.3-1.6 m above the grade.
+  // Scattered over the plot in a band from 1 to 9 m outside the walls, 0.3-1.6 m above the ground.
   _setupFlies() {
     if (this._config.fireflies === false || this._config.weather === false) return;
-    const { footprint: fp, plot: pl, grade } = this._site, N = this._low ? 24 : 48, pos = [], ph = [];
+    const { footprint: fp, plot: pl, ground } = this._site, N = this._low ? 24 : 48, pos = [], ph = [];
     let seed = 11;
     const rnd = () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
     for (let tries = 0; pos.length < N * 3 && tries < 4000; tries++) {
       const x = pl.x0 + rnd() * (pl.x1 - pl.x0), z = pl.z0 + rnd() * (pl.z1 - pl.z0);
       const dx = Math.max(fp.x0 - x, 0, x - fp.x1), dz = Math.max(fp.z0 - z, 0, z - fp.z1), d = Math.hypot(dx, dz);
       if (d < 1 || d > 9) continue;
-      pos.push(x, grade + 0.3 + rnd() * 1.3, z);
+      pos.push(x, ground(x, z) + 0.3 + rnd() * 1.3, z);
       ph.push(rnd());
     }
     const g = new THREE.BufferGeometry();
@@ -3582,7 +3670,7 @@ void main() {
       }
       const c = this._site.outdoor || this._site.center, a = rnd() * Math.PI * 2, side = (rnd() - 0.5) * 30;
       const dir = new THREE.Vector3(Math.sin(a), 0, Math.cos(a)), across = new THREE.Vector3(dir.z, 0, -dir.x);
-      B.flight = { t0: now, n: 5 + Math.floor(rnd() * (B.N - 4)), dir, across, h: Math.max(this._site.grade + 9, B.top + 1.5) + rnd() * 5,   // low enough to cross the outside view, which looks down at 52 degrees
+      B.flight = { t0: now, n: 5 + Math.floor(rnd() * (B.N - 4)), dir, across, h: Math.max(this._site.high + 9, B.top + 1.5) + rnd() * 5,   // low enough to cross the outside view, which looks down at 52 degrees
                   
                    from: new THREE.Vector3(c.x, 0, c.z).addScaledVector(dir, -70).addScaledVector(across, side), v: 10, ph: rnd() * 10 };
     }
@@ -3634,7 +3722,7 @@ void main() {
       }
       const c = this._site.outdoor || this._site.center, a = rnd() * Math.PI * 2, side = (rnd() - 0.5) * 16;
       const dir = new THREE.Vector3(Math.sin(a), 0, Math.cos(a)), across = new THREE.Vector3(dir.z, 0, -dir.x);
-      S.flight = { t0: now, dir, h: Math.max(this._site.grade + 10, S.top + 3) + rnd() * 3, v: 9,
+      S.flight = { t0: now, dir, h: Math.max(this._site.high + 10, S.top + 3) + rnd() * 3, v: 9,
                    from: new THREE.Vector3(c.x, 0, c.z).addScaledVector(dir, -70).addScaledVector(across, side) };
       S.group.rotation.y = Math.atan2(dir.x, dir.z);
       S.sparks.fill(-1);
@@ -3780,7 +3868,7 @@ void main() {
       const right = new THREE.Vector3(-d.z, 0, d.x), lane = Math.min(1.6, st.w / 4);
       const from = new THREE.Vector3().setComponent(st.along === 'x' ? 0 : 2, dir > 0 ? st.lo : st.hi).setComponent(st.along === 'x' ? 2 : 0, st.mid);
       from.addScaledVector(right, lane).setY(st.y);
-      T.drive = { t0: now, d, from, len: st.hi - st.lo, v: 11 };
+      T.drive = { t0: now, d, from, len: st.hi - st.lo, v: 11, st, ax: st.along === 'x' ? 'x' : 'z' };
       T.paint.color.setHSL(rnd(), 0.15 + rnd() * 0.5, 0.18 + rnd() * 0.45);
       T.car.rotation.set(0, Math.atan2(-d.z, d.x), 0);
     }
@@ -3792,6 +3880,11 @@ void main() {
     T.beam.opacity = 0.35 * n;
     T.car.children[T.car.children.length - 1].visible = n > 0.02;
     T.car.position.copy(D.from).addScaledVector(D.d, t * D.v);
+    if (D.st.yAt) {                                   // up and down the street with the land, nose along its slope
+      const a = T.car.position[D.ax], sgn = D.d[D.ax];
+      T.car.position.y = D.st.yAt(a);
+      T.car.rotation.z = Math.atan((D.st.yAt(a + sgn) - D.st.yAt(a - sgn)) / 2);
+    }
     T.car.visible = true;
     this._invalidate();
     return this._low ? 80 : 40;
@@ -3835,12 +3928,13 @@ void main() {
       if (b) {
         // the view looks steeply down, so there is no sky behind the house to fill: a spot in the upper half
         // of the picture, as high above the ground (13-22 m) as the line of sight there allows
-        const cam = this._camera.position, G = this._site.grade;
+        const cam = this._camera.position, c0 = this._site.center, G = this._site.ground(c0.x, c0.z);
         const ray = new THREE.Vector3(rnd() * 1.6 - 0.8, 0.4 + rnd() * 0.45, 0.5).unproject(this._camera).sub(cam).normalize();
         const want = G + 13 + rnd() * 9, t = ray.y < -0.05 && cam.y > want + 3 ? (want - cam.y) / ray.y : 45;   // (a low view, into the sky)
         const p = cam.clone().addScaledVector(ray, t);
-        b.at = new THREE.Vector3(p.x, G, p.z);
-        b.h = Math.max(8, p.y - G);
+        const gp = this._site.ground(p.x, p.z);        // launched from the ground under it
+        b.at = new THREE.Vector3(p.x, gp, p.z);
+        b.h = Math.max(8, p.y - gp);
         b.size = 0.5 * Math.max(1, cam.distanceTo(p) / 28);   // far ones (in the sky of a low view) as bold as near ones
         b.t0 = now;
         b.v = [];
@@ -3974,10 +4068,10 @@ void main() {
   }
 
   _snowmanSpot() {
-    const fp = this._site.footprint, grade = this._site.grade;
+    const fp = this._site.footprint, G = this._site.ground;
     // seen from the usual outside view (not wherever the camera is now: a close-up, the game ...)
     const vc = this._camera.clone(), o0 = this._site.outdoor || this._site.center;
-    const tgt = new THREE.Vector3(o0.x, grade + 0.2, o0.z);
+    const tgt = new THREE.Vector3(o0.x, G(o0.x, o0.z) + 0.2, o0.z);
     vc.position.copy(tgt).addScaledVector(this._viewDir(), 52);
     vc.lookAt(tgt);
     vc.updateMatrixWorld(true);
@@ -3991,13 +4085,14 @@ void main() {
     const ray = new THREE.Raycaster(), down = new THREE.Vector3(0, -1, 0), o = new THREE.Vector3();
     const targets = [this._model, ...this._ground.map((g) => g.mesh).filter((m) => !this._isUnder(m, this._model))];
     const grassAt = (x, z) => {
-      ray.set(o.set(x, grade + 30, z), down);
+      const gy = G(x, z);
+      ray.set(o.set(x, gy + 30, z), down);
       const hits = [];
       // (the mesh's own test: picking is switched off on many of them)
       for (const t of targets) t.traverse((m) => { if (m.isMesh && m !== this._snowmanNode) THREE.Mesh.prototype.raycast.call(m, ray, hits); });
       hits.sort((p, q) => p.distance - q.distance);
       const h = hits[0];
-      return !!h && Math.abs(h.point.y - grade) < 0.25 && kindOf(h.object.material) === 'grass';
+      return !!h && Math.abs(h.point.y - gy) < 0.25 && kindOf(h.object.material) === 'grass';
     };
     let best = null;
     for (let a = 0; a < 32; a++) {
@@ -4006,13 +4101,17 @@ void main() {
         // out from the walls along this direction (the footprint treated as an ellipse round its box)
         const x = cx + dx * (hx + d), z = cz + dz * (hz + d);
         if (!grassAt(x, z)) continue;
-        let ok = true;
-        for (let i = 0; i < 8 && ok; i++) ok = grassAt(x + Math.sin(i * 0.785) * 0.8, z + Math.cos(i * 0.785) * 0.8);
+        let ok = true, lo = Infinity, hi = -Infinity;   // grass all round, and level enough to stand on (under about 15 %)
+        for (let i = 0; i < 8 && ok; i++) {
+          const qx = x + Math.sin(i * 0.785) * 0.8, qz = z + Math.cos(i * 0.785) * 0.8, qy = G(qx, qz);
+          lo = Math.min(lo, qy); hi = Math.max(hi, qy);
+          ok = grassAt(qx, qz) && hi - lo < 0.25;
+        }
         if (!ok) continue;
         // well inside the picture (else the nearest spot is often at the bottom edge, cut off), then the nearest
-        const sp = new THREE.Vector3(x, grade + 0.6, z).project(vc), inside = Math.abs(sp.x) < 0.7 && sp.y > -0.6 && sp.y < 0.6 && sp.z < 1;
+        const gy = G(x, z), sp = new THREE.Vector3(x, gy + 0.6, z).project(vc), inside = Math.abs(sp.x) < 0.7 && sp.y > -0.6 && sp.y < 0.6 && sp.z < 1;
         const dist = Math.hypot(x - cam.x, z - cam.z) + (inside ? 0 : 1000);
-        if (!best || dist < best.dist) best = { p: new THREE.Vector3(x, grade, z), dist, face: Math.atan2(cam.x - x, cam.z - z) };
+        if (!best || dist < best.dist) best = { p: new THREE.Vector3(x, gy, z), dist, face: Math.atan2(cam.x - x, cam.z - z) };
         break;
       }
     }
@@ -4116,9 +4215,9 @@ void main() {
       const pos = this._rain.geometry.attributes.position.array, v = 8;
       const sx = THREE.MathUtils.clamp(w.wind.x / v, -0.8, 0.8), sz = THREE.MathUtils.clamp(w.wind.y / v, -0.8, 0.8);
       for (let i = 0; i < rainN; i++) {
-        const d = drops[i], y = DROP_TOP - THREE.MathUtils.euclideanModulo(d.phase * DROP_TOP + v * now, DROP_TOP);
-        const bottom = d.house ? (outside ? d.roof : Infinity) : this._site.grade;
-        const fall = DROP_TOP - y, j = i * 6;
+        const d = drops[i], y = d.lift + DROP_TOP - THREE.MathUtils.euclideanModulo(d.phase * DROP_TOP + v * now, DROP_TOP);
+        const bottom = d.house ? (outside ? d.roof : Infinity) : d.g;
+        const fall = d.lift + DROP_TOP - y, j = i * 6;
         if (y < bottom) { pos[j + 1] = pos[j + 4] = hide; continue; }
         pos[j] = d.x + sx * fall; pos[j + 1] = y; pos[j + 2] = d.z + sz * fall;
         pos[j + 3] = pos[j] - sx * 0.55; pos[j + 4] = y - 0.55; pos[j + 5] = pos[j + 2] - sz * 0.55;
@@ -4131,9 +4230,9 @@ void main() {
       const pos = this._snow.geometry.attributes.position.array, v = 1.1;
       const sx = THREE.MathUtils.clamp(w.wind.x * 0.25, -1.5, 1.5), sz = THREE.MathUtils.clamp(w.wind.y * 0.25, -1.5, 1.5);
       for (let i = 0; i < snowN; i++) {
-        const d = drops[n - 1 - i], y = DROP_TOP - THREE.MathUtils.euclideanModulo(d.phase * DROP_TOP + v * now, DROP_TOP);
-        const bottom = d.house ? (outside ? d.roof : Infinity) : this._site.grade;
-        const fall = DROP_TOP - y, j = i * 3, sway = 0.35 * Math.sin(now * 1.3 + d.phase * 40);
+        const d = drops[n - 1 - i], y = d.lift + DROP_TOP - THREE.MathUtils.euclideanModulo(d.phase * DROP_TOP + v * now, DROP_TOP);
+        const bottom = d.house ? (outside ? d.roof : Infinity) : d.g;
+        const fall = d.lift + DROP_TOP - y, j = i * 3, sway = 0.35 * Math.sin(now * 1.3 + d.phase * 40);
         if (y < bottom) { pos[j + 1] = hide; continue; }
         pos[j] = d.x + sx * fall * 0.3 + sway; pos[j + 1] = y; pos[j + 2] = d.z + sz * fall * 0.3 + sway * 0.6;
       }
@@ -4156,7 +4255,7 @@ void main() {
         for (let i = 0; i < shown; i++) {
           const d = free[(i * 7) % free.length], top = 9, y = top - THREE.MathUtils.euclideanModulo(d.phase * top + v * now, top);
           const fall = top - y, j = i * 3, fl = Math.sin(now * 2.1 + d.phase * 30), fz = Math.cos(now * 1.7 + d.phase * 21);
-          pos[j] = d.x + sx * fall * 0.45 + 0.5 * fl; pos[j + 1] = Math.max(this._site.grade + 0.05, y + this._site.grade); pos[j + 2] = d.z + sz * fall * 0.45 + 0.4 * fz;
+          pos[j] = d.x + sx * fall * 0.45 + 0.5 * fl; pos[j + 1] = Math.max(d.g + 0.05, y + d.g); pos[j + 2] = d.z + sz * fall * 0.45 + 0.4 * fz;
         }
         L.geometry.setDrawRange(0, shown);
         L.geometry.attributes.position.needsUpdate = true;
@@ -4196,7 +4295,7 @@ void main() {
     // Up to 24 tries for one that stays off the house on the screen (from above, a bolt in front of it seemed to
     // strike the roof), else the last.
     const ray = this._boltRay || (this._boltRay = new THREE.Raycaster()), q = new THREE.Vector3(), tt = new THREE.Vector3(), sp = new THREE.Vector3();
-    const gy = this._site.grade, fp = this._site.footprint;
+    const c0 = this._site.center, gy = this._site.ground(c0.x, c0.z), fp = this._site.footprint;   // (the foot then drops onto the ground)
     const ground = new THREE.Plane(new THREE.Vector3(0, 1, 0), -gy), sky = new THREE.Plane(new THREE.Vector3(0, 1, 0), -(gy + 25));
     const roof = this._boltRoof ?? (this._boltRoof = new THREE.Box3().setFromObject(this._model).max.y);
     const scr = new THREE.Box2();                       // the house's box on the screen, a little larger
@@ -4218,6 +4317,7 @@ void main() {
         if (sp.z > 1 || Math.abs(sp.x) > 0.9 || sp.y < -0.9 || sp.y > 0.7) continue;
         x = sp.x;
       }
+      q.y = this._site.ground(q.x, q.z);
       ray.setFromCamera(new THREE.Vector2(x + rnd(-0.2, 0.2), 1.1), cam);
       if (!ray.ray.intersectPlane(sky, tt) || tt.distanceTo(q) > 60) tt.copy(q).addScaledVector(side, rnd(-6, 6)).setY(gy + 28);
       const main = strand(tt, q, 14, 1.4), from = main[4 + Math.floor(rnd(0, 4))];
@@ -4228,7 +4328,7 @@ void main() {
     }
     if (front) strands = front;
     if (!strands) {                                     // no spot of the lawn in view: straight down beyond the house
-      q.copy(t).addScaledVector(fwd, 25).setY(gy); tt.copy(q).setY(gy + 28);
+      q.copy(t).addScaledVector(fwd, 25); q.y = this._site.ground(q.x, q.z); tt.copy(q).setY(q.y + 28);
       strands = [[strand(tt, q, 14, 1.4), 0.0018]];
     }
     const pos = [], idx = [], v = new THREE.Vector3(), d = new THREE.Vector3(), sd = new THREE.Vector3();
@@ -4522,7 +4622,7 @@ void main() {
           d.drops.forEach(([ph, side], i) => {
             const tt = ((now * 0.9 + ph) % 1) * 0.55, out = 2.2 * tt * on, up = 1.6 * tt - 4.9 * tt * tt;
             pos[i * 3] = d.origin.x + d.dir.x * out + d.dir.z * side * tt * 2;
-            pos[i * 3 + 1] = Math.max(this._site.grade, d.origin.y + up);
+            pos[i * 3 + 1] = Math.max(d.gy ??= this._site.ground(d.origin.x, d.origin.z), d.origin.y + up);
             pos[i * 3 + 2] = d.origin.z + d.dir.z * out + d.dir.x * side * tt * 2;
           });
           d.spray.geometry.attributes.position.needsUpdate = true;
@@ -5284,10 +5384,16 @@ void main() {
     if (k in this._soil) return this._soil[k];
     const f = this._floors[k], ws = ((this._twin || {}).walls || {})[k] || [];
     const rs = ws.filter((w) => w.outer).map((w) => w.rect);
-    if (!f || !rs.length || f.z + CUT.h > this._site.grade - 0.1) return (this._soil[k] = null);
-    const plan = houseOutline(this._twin, this._site, 0, k), S = 0.1, M = 3;
+    if (!f || !rs.length) return (this._soil[k] = null);
+    const S = 0.1, M = 3;
     const x0 = Math.min(...rs.map((r) => r[0])) - M, y0 = Math.min(...rs.map((r) => r[1])) - M;
     const x1 = Math.max(...rs.map((r) => r[2])) + M, y1 = Math.max(...rs.map((r) => r[3])) + M;
+    // on sloping ground (#159) the floor is underground if the ground round it rises above its cut anywhere
+    const G = this._site.ground, T = this._site.terrain;
+    let hi = this._site.grade;
+    if (T) { hi = -Infinity; for (let y = y0; y <= y1 + 1e-6; y += 0.5) for (let x = x0; x <= x1 + 1e-6; x += 0.5) hi = Math.max(hi, G(x, -y)); }
+    if (f.z + CUT.h > hi - 0.1) return (this._soil[k] = null);
+    const plan = houseOutline(this._twin, this._site, 0, k);
     const nx = Math.round((x1 - x0) / S), ny = Math.round((y1 - y0) / S);
     const hole = (i, j) => i >= 0 && j >= 0 && i < nx && j < ny && plan.inside(x0 + (i + 0.5) * S, y0 + (j + 0.5) * S);
     // soil: outside the walls, and one cell into them, so no gap opens at their outer face (the cap hides it)
@@ -5296,7 +5402,32 @@ void main() {
     const quad = (a, b, c, d, n, k2) => {
       for (const v of [a, b, c, a, c, d]) { pos.push(...v); nor.push(...n); col.push(k2, k2, k2); }
     };
-    for (let j = 0; j < ny; j++) {                       // the top, in runs along each row
+    // on sloping ground the top follows the ground where it lies below the cut (a walk-out side), down to the floor
+    const hAt = !T ? null : (x, z) => Math.min(top, Math.max(f.z + 0.02, G(x, z) - 0.012));
+    if (T) {
+      const H = [];                                     // the corners' heights
+      for (let j = 0; j <= ny; j++) for (let i = 0; i <= nx; i++) H.push(hAt(x0 + i * S, -(y0 + j * S)));
+      const h = (i, j) => H[j * (nx + 1) + i];
+      for (let j = 0; j < ny; j++) for (let i = 0; i < nx; i++) {
+        if (!soil(i, j)) continue;
+        const xa = x0 + i * S, xb = xa + S, za = -(y0 + j * S), zb = za - S;
+        // (a sloping cell's normal is near enough straight up for soil seen from above)
+        quad([xa, h(i, j), za], [xb, h(i + 1, j), za], [xb, h(i + 1, j + 1), zb], [xa, h(i, j + 1), zb], [0, 1, 0], 1);
+      }
+      const X0 = x0, Z1 = -y0;                          // the sides, darker, up to the top along each edge
+      for (let i = 0; i < nx; i++) {
+        const xa = X0 + i * S, xb = xa + S;
+        quad([xa, bot, Z1], [xb, bot, Z1], [xb, h(i + 1, 0), Z1], [xa, h(i, 0), Z1], [0, 0, 1], 0.7);
+        const Z0 = -(y0 + ny * S);
+        quad([xb, bot, Z0], [xa, bot, Z0], [xa, h(i, ny), Z0], [xb, h(i + 1, ny), Z0], [0, 0, -1], 0.7);
+      }
+      for (let j = 0; j < ny; j++) {
+        const za = -(y0 + j * S), zb = za - S, X1 = x0 + nx * S;
+        quad([X1, bot, za], [X1, bot, zb], [X1, h(nx, j + 1), zb], [X1, h(nx, j), za], [1, 0, 0], 0.7);
+        quad([X0, bot, zb], [X0, bot, za], [X0, h(0, j), za], [X0, h(0, j + 1), zb], [-1, 0, 0], 0.7);
+      }
+    }
+    for (let j = 0; j < ny && !T; j++) {                 // the top, in runs along each row
       for (let i = 0; i < nx;) {
         if (!soil(i, j)) { i++; continue; }
         let e = i;
@@ -5307,10 +5438,12 @@ void main() {
       }
     }
     const X0 = x0, X1 = x0 + nx * S, Z0 = -(y0 + ny * S), Z1 = -y0;   // the block's sides, darker
-    quad([X0, bot, Z1], [X1, bot, Z1], [X1, top, Z1], [X0, top, Z1], [0, 0, 1], 0.7);
-    quad([X1, bot, Z0], [X0, bot, Z0], [X0, top, Z0], [X1, top, Z0], [0, 0, -1], 0.7);
-    quad([X1, bot, Z1], [X1, bot, Z0], [X1, top, Z0], [X1, top, Z1], [1, 0, 0], 0.7);
-    quad([X0, bot, Z0], [X0, bot, Z1], [X0, top, Z1], [X0, top, Z0], [-1, 0, 0], 0.7);
+    if (!T) {
+      quad([X0, bot, Z1], [X1, bot, Z1], [X1, top, Z1], [X0, top, Z1], [0, 0, 1], 0.7);
+      quad([X1, bot, Z0], [X0, bot, Z0], [X0, top, Z0], [X1, top, Z0], [0, 0, -1], 0.7);
+      quad([X1, bot, Z1], [X1, bot, Z0], [X1, top, Z0], [X1, top, Z1], [1, 0, 0], 0.7);
+      quad([X0, bot, Z0], [X0, bot, Z1], [X0, top, Z1], [X0, top, Z0], [-1, 0, 0], 0.7);
+    }
     const g = new THREE.BufferGeometry();
     g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
     g.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3));
@@ -5607,11 +5740,11 @@ void main() {
                                                  blending: THREE.AdditiveBlending, side: THREE.DoubleSide, fog: false });
       const haloGeo = new THREE.PlaneGeometry(0.9, 0.9);
       this._stars = { group: new THREE.Group(), mat, halo };
-      const c = this._site.center, above = this._site.grade + 0.5, cand = { wood: [], wax: [], flames: [], stars: [], halos: [] };
+      const c = this._site.center, G = this._site.ground, cand = { wood: [], wax: [], flames: [], stars: [], halos: [] };
       for (const e of this._info.els.values()) {
         if (e.kind !== 'window' || !e.box || !this._floors[e.floor]) continue;
         const [x0, y0, z0, x1, y1, z1] = e.box;           // plan x, y and the height in the house (not on its floor)
-        if (z1 < above || z1 - z0 < 0.6 || Math.max(x1 - x0, y1 - y0) < 0.45) continue;   // basement and small windows: none
+        if (z1 < G((x0 + x1) / 2, -(y0 + y1) / 2) + 0.5 || z1 - z0 < 0.6 || Math.max(x1 - x0, y1 - y0) < 0.45) continue;   // basement and small windows: none
         const alongX = x1 - x0 > y1 - y0;                // the wall runs along x: the window faces -z or +z (north/south)
         const mx = (x0 + x1) / 2, mz = -(y0 + y1) / 2, top = z1 - 0.32;
         const n = alongX ? new THREE.Vector3(0, 0, mz > c.z ? 1 : -1) : new THREE.Vector3(mx > c.x ? 1 : -1, 0, 0);

@@ -2236,7 +2236,7 @@
   },
   "site_feature": {
    "type": "object",
-   "description": "a garden feature: a line (points and width: path, road, driveway, kerb, edging, fence, hedge, wall, rail) or an area (a polygon: lawn, paving, deck, bed, water, terrace). Which keys a type takes is checked when the house is read.",
+   "description": "a garden feature: a line (points and width: path, road, driveway, kerb, edging, fence, hedge, wall, rail) or an area (a polygon: lawn, paving, deck, bed, water, terrace, pool). Which keys a type takes is checked when the house is read.",
    "required": [
     "type",
     "points"
@@ -2259,7 +2259,8 @@
       "deck",
       "bed",
       "water",
-      "terrace"
+      "terrace",
+      "pool"
      ]
     },
     "id": {
@@ -2367,7 +2368,7 @@
     "depth": {
      "type": "number",
      "minimum": 0,
-     "description": "a pond"
+     "description": "a pond, or how deep a pool's floor lies below its rim (default 1.4)"
     },
     "kerbs": {
      "anyOf": [
@@ -2402,6 +2403,25 @@
       }
      ],
      "description": "a path or driveway: thin strips along both edges"
+    },
+    "retain": {
+     "anyOf": [
+      {
+       "type": "object",
+       "additionalProperties": false,
+       "properties": {
+        "upper": {"type": "number", "description": "the ground's height above the garden's level on the wall's left, looking along it (0)"},
+        "lower": {"type": "number", "description": "the ground's height above the garden's level on the wall's right (0)"}
+       }
+      },
+      {
+       "const": false
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "description": "a garden wall: a retaining wall (#160). With site.terrain the ground steps at it, each side held at its height; the wall runs from the lower ground up to the upper plus its height (the parapet, default 0)"
     },
     "rim": {
      "anyOf": [

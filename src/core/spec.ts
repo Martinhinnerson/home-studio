@@ -262,7 +262,7 @@ export interface Gate {
 }
 
 export type LineFeatureType = 'path' | 'road' | 'driveway' | 'kerb' | 'edging' | 'fence' | 'hedge' | 'wall' | 'rail';
-export type AreaFeatureType = 'lawn' | 'paving' | 'deck' | 'bed' | 'water' | 'terrace';
+export type AreaFeatureType = 'lawn' | 'paving' | 'deck' | 'bed' | 'water' | 'terrace' | 'pool';
 
 /** A garden feature drawn as a line (`points` and `width`) or an area (a polygon). Heights are above
  *  the garden's level (site.grade) plus `z`, or above a floor's level with `level`. */
@@ -292,11 +292,12 @@ export interface SiteFeature {
   style?: 'picket' | 'board' | 'panel' | 'mesh' | 'glass';   // fence
   pattern?: 'herringbone' | 'stretcher' | 'slabs' | 'gravel';   // paving
   fill?: 'soil' | 'mulch';                                  // bed
-  depth?: number;          // water: how deep the pond is
-  rim?: string | null;     // water: the stones round it (null: none); wall: its coping
+  depth?: number;          // water: how deep the pond is; pool: how deep its floor lies below the rim
+  rim?: string | null;     // water, pool: the stones (coping) round it (null: none); wall: its coping
   sides?: string | null;   // deck, terrace: the material of its sides
   steps?: { side: Side; width: number; offset: number } | null;   // terrace, deck: steps down on a side
   gates?: Gate[];          // fence, wall, hedge
+  retain?: { upper: number; lower: number } | null;   // wall: a retaining wall (#160), the ground's height above grade on its left (upper) and right (lower), looking along it
   railing?: Railing | null;   // deck, terrace: a railing on its free sides
   kerbs?: { material: string; width: number; height: number } | null;   // path, driveway: thin strips along both edges
   centre?: 'dashed' | 'solid' | 'none';   // road: its centre marking (dashed)
@@ -345,6 +346,7 @@ export interface TerrainLine {
   h: number;               // above site.grade
   closed: boolean;
   flat: boolean;           // closed lines only: the inside is held at h
+  derived?: string;        // not in the file: a pad the normalizer derives from a garden feature ('pool'); not an editable control
 }
 
 /** The ground's shape over the plot (#151, docs/terrain-plan.md): a smooth surface (a spline in tension on a

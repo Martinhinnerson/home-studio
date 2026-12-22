@@ -68,7 +68,7 @@ describe('reading site.features', () => {
   });
 
   test('clear errors', () => {
-    expect(fail([{ type: 'pool', points: [[0, 0], [1, 1]] }])).toContain('site.features[0]: unknown feature type "pool" (one of path, road');
+    expect(fail([{ type: 'sauna', points: [[0, 0], [1, 1]] }])).toContain('site.features[0]: unknown feature type "sauna" (one of path, road');
     expect(fail([{ type: 'path', style: 'picket', points: [[0, 0], [1, 1]] }])).toContain("site.features[0] (path): 'style' is only for fence");
     expect(fail([{ type: 'path', colour: 'red', points: [[0, 0], [1, 1]] }])).toContain("'colour' is not a key of a garden feature");
     expect(fail([{ type: 'lawn', points: [[0, 0], [1, 1]] }])).toContain('points must be a list of at least 3');

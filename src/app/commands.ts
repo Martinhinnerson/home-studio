@@ -75,7 +75,7 @@ export type EditCommand = Base & (
   | { op: 'balcony.add' | 'balcony.set' | 'balcony.delete'; floor?: string; balcony?: string; [field: string]: unknown }
   | { op: 'material.add' | 'material.set'; id: string; [field: string]: unknown }
   | { op: 'material.delete'; id: string; replace_with?: string }
-  | { op: 'building.add' | 'building.set' | 'building.delete'; building?: string | null; [field: string]: unknown }
+  | { op: 'building.add' | 'building.set' | 'building.delete' | 'building.settle' | 'building.pad'; building?: string | null; [field: string]: unknown }
   | { op: 'canopy.add' | 'canopy.set'; roof?: string; [field: string]: unknown }
   | { op: 'ramp.add' | 'ramp.set' | 'ramp.delete'; ramp?: string; [field: string]: unknown }
   | { op: 'terrain.set' | 'terrain.point.add' | 'terrain.point.set' | 'terrain.point.delete' | 'terrain.line.add' | 'terrain.line.set' | 'terrain.line.delete'; [field: string]: unknown }
@@ -516,7 +516,7 @@ class Run {
         push(c.op, r.change);
         return r.target && this.bind(c, r.target);
       }
-      case 'building.add': case 'building.set': case 'building.delete': {
+      case 'building.add': case 'building.set': case 'building.delete': case 'building.settle': case 'building.pad': {
         const r = buildingOps.buildingCommand(doc, c as buildingOps.BuildingCommand, (v, f, signed) => this.len(v, f, signed));
         push(c.op, r.change);
         return r.target && this.bind(c, r.target);

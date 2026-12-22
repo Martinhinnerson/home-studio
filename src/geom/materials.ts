@@ -88,6 +88,7 @@ export const LIBRARY: Record<string, Entry> = {
   stone: ['Stone', '#a7a49c', 0.9],
   water: ['Water', '#a9dbe8', 0.15],
   pond: ['Pond water', '#4d7f96', 0.2],
+  pool_tile: ['Pool tile', '#5fa9c2', 0.35],
   // furniture
   oak: ['Oak', '#d2a878', 0.6],
   walnut: ['Walnut', '#6b4a33', 0.6],
