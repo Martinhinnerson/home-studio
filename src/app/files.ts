@@ -102,10 +102,10 @@ export function urlReader(base: string): ReadFile {
   };
 }
 
-/** The dev server's examples ([] when served without one). */
+/** The examples served next to the app ([] when there are none). Relative, so the app also runs in a subfolder (tools/site.ts). */
 export async function listExamples(): Promise<string[]> {
   try {
-    const r = await fetch('/api/examples');
+    const r = await fetch('api/examples');
     return r.ok ? await r.json() : [];
   } catch {
     return [];
@@ -113,7 +113,7 @@ export async function listExamples(): Promise<string[]> {
 }
 
 export async function openExample(name: string): Promise<{ text: string; source: Source }> {
-  const base = new URL(`/examples/${encodeURIComponent(name)}/`, location.href).href;
+  const base = new URL(`examples/${encodeURIComponent(name)}/`, location.href).href;
   const r = await fetch(new URL('house.yaml', base));
   if (!r.ok) throw new Error(`example ${name}: ${r.status}`);
   return { text: await r.text(), source: { name: 'house.yaml', label: `example: ${name}`, handle: null, readFile: urlReader(base), example: name } };

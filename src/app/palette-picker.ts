@@ -35,11 +35,13 @@ const saveFilter = (f: Filter) => { try { localStorage.setItem(FILTER_KEY, JSON.
 export interface PalettePicker { el: HTMLElement; refresh(): void }
 
 let lastOwn: string[] = [];
+let readOnly = false;      // a static site (tools/site.ts) has nowhere to import a palette to
 async function fetchPalettes(house = ''): Promise<Palette[]> {
-  const r = await fetch('/api/palettes' + (house ? `?${house}` : ''));
+  const r = await fetch('api/palettes' + (house ? `?${house}` : ''));
   if (!r.ok) throw new Error(`palettes: HTTP ${r.status}`);
   const body = await r.json();
   lastOwn = Array.isArray(body?.own) ? body.own : [];
+  readOnly = body?.readOnly === true;
   return Array.isArray(body?.palettes) ? body.palettes : [];
 }
 
@@ -183,6 +185,7 @@ export function palettePicker(ed: Editor, opts: PalettePickerOptions): PalettePi
 
   const render = () => {
     renderDrift();
+    el.querySelector<HTMLElement>('.pp-import')!.hidden = readOnly;
     grid.replaceChildren();
     diff.hidden = true;
     search.hidden = false;
@@ -190,6 +193,7 @@ export function palettePicker(ed: Editor, opts: PalettePickerOptions): PalettePi
     if (!palettes) { note.textContent = 'Loading palettes…'; return; }
     if (!palettes.some(p => p.colours.length)) {
       search.hidden = true;
+      if (readOnly) { note.textContent = 'Importing paint colours needs Home Studio running on your own computer.'; return; }
       note.innerHTML = 'No paint colours yet. Use <b>Import file…</b> (or drop a .csv, .ase or .gpl file on the editor) to add colours you own to this house. Start from the CSV template.';
       return;
     }

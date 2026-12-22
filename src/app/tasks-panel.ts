@@ -92,7 +92,7 @@ export async function captureViewport(): Promise<string | null> {
 }
 
 async function mount(): Promise<void> {
-  try { const probe = await fetch('/api/features'); if (!probe.ok || (await probe.json()).tasks !== true) return; } catch { return; }
+  try { const probe = await fetch('api/features'); if (!probe.ok || (await probe.json()).tasks !== true) return; } catch { return; }
   const button = document.getElementById('tasks-button') as HTMLButtonElement | null;
   if (!button) return;
   button.hidden = false;

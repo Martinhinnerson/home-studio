@@ -1,0 +1,94 @@
+# Home Studio
+
+Draw your house in the browser, walk through it in 3D, and keep the whole thing in one readable text file.
+
+**[Try it online](https://martinhinnerson.github.io/home-studio/)**: nothing to install, no account. Open a sample house and start changing it: [Small villa](https://martinhinnerson.github.io/home-studio/?example=small-villa) · [Bungalow](https://martinhinnerson.github.io/home-studio/?example=bungalow) · [Hillside house](https://martinhinnerson.github.io/home-studio/?example=hillside-house)
+
+![The small villa in the 3D editor](docs/images/editor-3d.jpg)
+
+## What you can do
+
+- **Draw** walls, rooms, doors, windows, stairs and roofs, in plan or in 3D.
+- **Furnish** from a built-in library of furniture, appliances and lamps, and paint walls, floors and items.
+- **Shape the garden** with paths, fences, lawns, decks, ponds and sloping terrain.
+- **See it at any hour** in Render, with simulated sun, weather and lamps.
+- **Export** drawings as PDF, SVG or PNG, and the model as GLB or IFC for other 3D and BIM tools.
+- **Connect Home Assistant** (optional) to link lamps and sensors to the house and see their live state.
+
+| Plan | Render |
+|---|---|
+| ![Floor plan of the bungalow](docs/images/editor-plan.jpg) | ![The small villa in Render, with sun and weather controls](docs/images/render.jpg) |
+
+## The house is a file
+
+Everything is stored in a `house.yaml` that you can read, edit by hand and keep in Git:
+
+```yaml
+house: Cabin
+floors:
+  - id: ground
+    name: Ground floor
+    z: 0
+    walls:
+      - {from: [0, 0], to: [6, 0], outer: true, openings: [{type: door, offset: 1}]}
+      - {from: [6, 0], to: [6, 4], outer: true, openings: [{type: window, offset: 1.4}]}
+      - {from: [6, 4], to: [0, 4], outer: true}
+      - {from: [0, 4], to: [0, 0], outer: true}
+    rooms:
+      - {key: main, name: Main room, rects: [[0, 0, 6, 4]]}
+```
+
+Saving from the editor changes only the lines you edited and keeps your comments. The [format guide](docs/format.md) describes every field.
+
+## Run it on your computer
+
+You need [Bun](https://bun.sh) 1.5 or later.
+
+```sh
+git clone https://github.com/Martinhinnerson/home-studio.git
+cd home-studio
+bun install
+bun run dev
+```
+
+Open the address it prints. To list your own houses next to the samples, name their folders: `bun run dev ~/houses/cabin`.
+
+### Online or local?
+
+The online version is the same editor. Your house stays in your browser: nothing is uploaded, and Save writes to your disk (or downloads the file, depending on the browser). Running it locally adds the Home Assistant connection, importing paint colours, and the command line.
+
+## Command line
+
+The same model builds without a browser, which suits scripts and AI agents:
+
+```sh
+bun src/cli/main.ts check   examples/small-villa/house.yaml                   # find mistakes
+bun src/cli/main.ts build   examples/small-villa/house.yaml --out out/villa --ifc
+bun src/cli/main.ts preview examples/small-villa/house.yaml --view plan --out villa.png
+bun src/cli/main.ts query   examples/small-villa/house.yaml contents living   # what is in the living room?
+```
+
+`edit` applies a batch of changes, as a dry run unless you add `--write`. See the [agent guide](docs/agent-guide.md).
+
+## More documentation
+
+- [House file format](docs/format.md)
+- [Home Assistant connection](docs/ha-connection.md)
+- [IFC export](docs/ifc.md)
+- [Paint palettes](docs/paint-palettes.md)
+- [Roadmap](docs/product-roadmap.md)
+
+## Development
+
+```sh
+bun run typecheck
+bun test
+bun run test:browser   # needs Chrome
+bun run build:site     # the online version, written to out/site
+```
+
+Geometry is computed by the project's own TypeScript kernel in `src/geom`, and three.js draws it. [docs/testing.md](docs/testing.md) covers the test suites. `AGENTS.md` and `tasks/` hold the working notes for the coding agents that help build this.
+
+## Licence
+
+The code is [MIT](LICENSE). The model library is CC0: [Home Studio's own models](library/models/LICENSE) and [Kenney's Furniture Kit](library/kenney/License.txt).

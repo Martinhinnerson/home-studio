@@ -137,8 +137,9 @@ export function serveEditor(houses: () => Map<string, string>, port = 0, dev = f
 
 if (import.meta.main) {
   const extra = [...(process.env.HOME_STUDIO_HOUSES ?? '').split(delimiter), ...process.argv.slice(2)].filter(Boolean);
-  const bundled = listExamples(BUNDLED_EXAMPLES).map(name => join(BUNDLED_EXAMPLES, name));
-  const houses = () => houseFolders(EXAMPLES, [...bundled, ...extra]);
+  // An example that ha-house3d also has is offered once, from there.
+  const bundled = () => { const theirs = listExamples(EXAMPLES); return listExamples(BUNDLED_EXAMPLES).filter(n => !theirs.includes(n)).map(n => join(BUNDLED_EXAMPLES, n)); };
+  const houses = () => houseFolders(EXAMPLES, [...bundled(), ...extra]);
   for (const e of extra) if (!hasHouse(resolve(e))) console.warn(`no house.yaml in ${e}: left out`);
   const dev = process.env.NODE_ENV !== 'production';
   const hmr = process.env.HOME_STUDIO_HMR !== '0';

@@ -974,7 +974,7 @@ async function fillDraftMenu(): Promise<void> {
 }
 // Home Assistant settings (#31): only where the server offers the connection.
 $('#menu-ha').onclick = () => void openHaSettings();
-void fetch('/api/features').then(r => r.ok ? r.json() : null).then(f => {
+void fetch('api/features').then(r => r.ok ? r.json() : null).then(f => {
   if (f?.ha === true) for (const x of document.querySelectorAll<HTMLElement>('.ha-only')) x.hidden = false;
 }).catch(() => {});
 $('#menu-new').onclick = () => { if (confirmDiscard()) newHouse(); };

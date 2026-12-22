@@ -12,6 +12,7 @@ export const SUITES: Suite[] = [
   { name: 'inspector-edits', script: 'inspector-edits', secs: 2, smoke: true, paths: ['src/app/inspector.ts', 'src/app/panel*.ts'] },
   { name: 'static', script: 'static', secs: 2, smoke: true, paths: ['src/app/build-worker.ts', 'src/app/index.html', 'src/app/main.ts'] },
   // the rest, by what they cover
+  { name: 'demo', script: 'demo', secs: 8, paths: ['tools/site.ts', 'examples/**', 'src/app/{index.html,files.ts,main.ts,palette-picker.ts,server.ts}', 'test/browser/demo.ts'] },
   { name: 'editor', script: 'editor', secs: 18, paths: [APP, 'src/core/**', 'src/geom/**', 'test/fixtures/editor/**', 'test/browser/devices.ts', 'test/browser/editor.ts'] },
   { name: 'settings', script: 'settings', secs: 6, paths: ['src/app/panel.ts', 'src/core/ops/settings.ts', 'src/app/commands.ts', 'test/browser/settings.ts'] },
   { name: 'items', script: 'items', secs: 12, paths: ['src/core/ops/item.ts', 'src/app/{catalogue,library,place,commands}.ts', 'src/app/panel*.ts', 'test/browser/items.ts', 'library/models/**'] },
