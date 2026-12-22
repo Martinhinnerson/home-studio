@@ -1,0 +1,26 @@
+# Public fixture for the modelling recipes (#311): two floors, a kitchen wall with a low and a high window.
+house: Recipe house
+site: {ground: false}
+floors:
+  - id: ground
+    z: 0
+    height: 2.5
+    walls:
+      - {id: south, from: [0, 0], to: [8, 0], outer: true, openings: [{type: window, offset: 6.2, width: 1.2, sill: 1.1, head: 2.1}]} # the sink window
+      - {id: east, from: [8, 0], to: [8, 6], outer: true, openings: [{type: door, offset: 2.2, width: 0.9}]}
+      - {id: north, from: [8, 6], to: [0, 6], outer: true} # the stair wall
+      - {id: west, from: [0, 6], to: [0, 0], outer: true, openings: [{type: window, offset: 2.5, width: 1.4, sill: 0.6, head: 2.1}]} # low window
+    rooms:
+      - {key: living, name: Living room, rects: [[0, 0, 8, 6]], floor: wood_floor}
+    furniture:
+      - {id: sofa, type: sofa, at: [3, 3], rot: 180} # keep me
+  - id: upper
+    z: 2.8
+    height: 2.4
+    walls:
+      - {from: [0, 0], to: [8, 0], outer: true}
+      - {from: [8, 0], to: [8, 6], outer: true}
+      - {from: [8, 6], to: [0, 6], outer: true}
+      - {from: [0, 6], to: [0, 0], outer: true}
+    rooms:
+      - {key: landing, name: Landing, rects: [[0, 0, 8, 6]], floor: wood_floor} # upstairs

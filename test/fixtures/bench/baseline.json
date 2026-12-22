@@ -68,5 +68,45 @@
     "ops": 2,
     "bytes": 1667,
     "previews": 1
+  },
+  "kitchen-by-hand": {
+    "correct": true,
+    "failed": [],
+    "unintended": 0,
+    "unintendedPaths": [],
+    "calls": 7,
+    "ops": 2,
+    "bytes": 2943,
+    "previews": 0
+  },
+  "kitchen-recipe": {
+    "correct": true,
+    "failed": [],
+    "unintended": 0,
+    "unintendedPaths": [],
+    "calls": 4,
+    "ops": 2,
+    "bytes": 4035,
+    "previews": 0
+  },
+  "stairs-by-hand": {
+    "correct": true,
+    "failed": [],
+    "unintended": 0,
+    "unintendedPaths": [],
+    "calls": 8,
+    "ops": 1,
+    "bytes": 31175,
+    "previews": 1
+  },
+  "stairs-recipe": {
+    "correct": true,
+    "failed": [],
+    "unintended": 0,
+    "unintendedPaths": [],
+    "calls": 4,
+    "ops": 1,
+    "bytes": 4172,
+    "previews": 0
   }
 }

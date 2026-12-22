@@ -312,6 +312,88 @@ async function repair() {
   return finish(s, before, ['floors[0].furniture[0].material', 'floors[0].furniture[1].at'], t0);
 }
 
+// ---- modelling recipes (P2, #311): one recipe against the same job by hand -----------------------------------
+const RECIPE_HOUSE = () => FIX('recipes/house.yaml');
+
+/** A kitchen run and fridge along the south wall (door on the east wall, sink window 6.2-7.4 m, sill 1.1).
+ *  By hand: read walls, openings and free spans, work out the centres, batch, dry run, write, check violations.
+ *  By recipe: read its parameters, dry run (which reports new problems), write. */
+async function kitchenRecipe(byHand: boolean) {
+  const t0 = performance.now();
+  const s = new Session(RECIPE_HOUSE());
+  const before = s.raw();
+  const rev0 = (await s.inspect()).json.revision as string;
+  let rev: string | undefined;
+  if (byHand) {
+    await s.inspect('--kind', 'wall', '--fields', 'ref,id,bounds');
+    await s.inspect('--kind', 'opening', '--fields', 'id,offset,width,sill,head');
+    const spans = await s.query('spans', 'living', '--depth', '0.62', '--height', '0.91');
+    s.expect('spans answered', spans.status === 0);
+    const ops = [
+      { op: 'item.add', floor: 'ground', type: 'kitchen', at: [1.95, 0.46], rot: 0, size: [3.6, 0.62, 2.2], units: 6, handle: 'bar', sink: true, hob: true, upper: true },
+      { op: 'item.add', floor: 'ground', type: 'fridge', at: [4.05, 0.46], rot: 0, size: [0.6, 0.62, 1.85] },
+    ];
+    const dry = await s.hs(['edit', s.file, '--expect', rev0], { stdin: ops });
+    const w = await s.hs(['edit', s.file, '--write', '--expect', rev0], { stdin: ops });
+    s.expect('dry run and write ok', dry.status === 0 && w.status === 0);
+    rev = w.json?.revision;
+    const v = await s.query('violations', '--floor', 'ground');
+    s.expect('violations answered', v.status === 0);
+  } else {
+    await s.hs(['recipe', 'show', 'kitchen-run']);
+    const args = ['recipe', 'run', s.file, 'kitchen-run', '--wall', 'south', '--length', '3.6', '--appliances', 'sink,hob,fridge'];
+    const dry = await s.hs(args);
+    s.expect('dry run without new problems', dry.status === 0 && dry.json.problems.length === 0);
+    const w = await s.hs([...args, '--write', '--expect', rev0]);
+    s.expect('write ok', w.status === 0);
+    s.ops += w.json?.ops.length ?? 0;
+    rev = w.json?.revision;
+  }
+  s.expect('revision advanced', !!rev && rev !== rev0);
+  const added = s.raw().floors[0].furniture.slice(1);
+  s.expect('kitchen and fridge', JSON.stringify(added.map((e: any) => [e.type, e.at])) === '[["kitchen",[1.95,0.46]],["fridge",[4.05,0.46]]]');
+  return finish(s, before, ['floors[0].furniture[1]', 'floors[0].furniture[2]'], t0);
+}
+
+/** A straight stair to the upper floor along the north wall, and the opening it leaves.
+ *  By hand: read walls, floors and the stair.add help, work out steps and rect, dry run, write, check the floor above. */
+async function stairsRecipeRun(byHand: boolean) {
+  const t0 = performance.now();
+  const s = new Session(RECIPE_HOUSE());
+  const before = s.raw();
+  const sum = await s.inspect();
+  const rev0 = sum.json.revision as string;
+  let rev: string | undefined;
+  if (byHand) {
+    await s.inspect('--kind', 'wall', '--fields', 'ref,id,bounds');
+    await s.inspect('--kind', 'opening', '--fields', 'id,offset,width,sill,head');
+    await s.hs(['edit', '--help']);
+    const spans = await s.query('spans', 'living', '--depth', '0.9', '--height', '2.8');
+    s.expect('spans answered', spans.status === 0);
+    const ops = [{ op: 'stair.add', floor: 'ground', rect: [2.79, 4.95, 6.95, 5.85], up: 'w', steps: 16, railing: 'left' }];
+    const dry = await s.hs(['edit', s.file, '--expect', rev0], { stdin: ops });
+    const w = await s.hs(['edit', s.file, '--write', '--expect', rev0], { stdin: ops });
+    s.expect('dry run and write ok', dry.status === 0 && w.status === 0);
+    rev = w.json?.revision;
+    await s.hs(['preview', s.file, '--view', 'plan', '--floor', 'upper', '--out', s.png()]); // to see the opening
+    s.previews++;
+  } else {
+    await s.hs(['recipe', 'show', 'stairs']);
+    const args = ['recipe', 'run', s.file, 'stairs', '--wall', 'north', '--up', 'w'];
+    const dry = await s.hs(args);
+    s.expect('dry run without new problems', dry.status === 0 && dry.json.problems.length === 0);
+    s.expect('opening reported', dry.json.notes.opening.length === 1);
+    const w = await s.hs([...args, '--write', '--expect', rev0]);
+    s.expect('write ok', w.status === 0);
+    s.ops += w.json?.ops.length ?? 0;
+    rev = w.json?.revision;
+  }
+  s.expect('revision advanced', !!rev && rev !== rev0);
+  const st = s.raw().floors[0].stairs?.[0];
+  s.expect('stair', JSON.stringify([st?.rect, st?.steps, st?.rise]) === '[[2.79,4.95,6.95,5.85],16,2.8]');
+  return finish(s, before, ['floors[0].stairs'], t0);
+}
+
 export const SCENARIOS: Record<string, () => Promise<Omit<Result, 'scenario'>>> = {
   'villa': () => villa(false),
   'villa-since': () => villa(true),
@@ -320,6 +402,10 @@ export const SCENARIOS: Record<string, () => Promise<Omit<Result, 'scenario'>>> 
   'hillside': hillside,
   'ha-commissioning': ha,
   'repair': repair,
+  'kitchen-by-hand': () => kitchenRecipe(true),
+  'kitchen-recipe': () => kitchenRecipe(false),
+  'stairs-by-hand': () => stairsRecipeRun(true),
+  'stairs-recipe': () => stairsRecipeRun(false),
 };
 
 export async function runScenario(name: string): Promise<Result> {

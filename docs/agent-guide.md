@@ -199,6 +199,32 @@ $ hs propose s.yaml undo brighter-living-room                        # the exact
   `revision`, `status` (open, accepting, accepted, rejected, undone), `groups`, `decision`, and the recorded targets (`pins`, `targets`). Do not edit it by hand. While
   a proposal is accepted, `<id>.undo` holds the previous house file. Both can hold private house data; the folder is never packed.
 
+## Recipes: `recipe`
+
+A recipe does a common job in one checked step and gives ordinary edit ops, so undo, proposals and the editor work
+with them. There are two: `kitchen-run` and `stairs` (`recipe list`; `recipe show <name>` for the parameters with
+units, defaults and limits). Like `do`, a dry run is the default, `--ops` prints the ops, `--write --expect REV`
+applies them as one batch. The reply adds `creates` (in words) and `problems` (clearance, geometry and load problems
+the change would add). On `test/fixtures/recipes/house.yaml`:
+
+```console
+$ hs recipe run house.yaml kitchen-run --wall south --appliances sink,hob,fridge --length 3.6
+{"version":1,"revision":"9buiXLem…","dryRun":true,"units":"m","command":"kitchen-run","ops":[{"op":"item.add","floor":"ground","type":"kitchen","at":[1.95,0.46],"rot":0,"size":[3.6,0.62,2.2],"units":6,"handle":"bar","sink":true,"hob":true,"upper":true},{"op":"item.add","floor":"ground","type":"fridge","at":[4.05,0.46],"rot":0,"size":[0.6,0.62,1.85]}],"changes":[{"op":"item.add","id":"ground:kitchen:kitchen"},{"op":"item.add","id":"ground:fridge:fridge"}],"warnings":[],"notes":{"room":"ground/living","wall":"south","side":"left","along":0.15,"length":3.6,"total":4.2,"rot":0},"creates":["a 3.6 m kitchen run (6 base units, worktop, sink, hob, wall units) on south in living","a fridge at the run's end (3.75-4.35 m along the wall)"],"problems":[]}
+$ hs recipe run house.yaml stairs --wall north
+{"version":1,"error":{"code":"ambiguous","message":"the stair fits 2 ways: give --up","candidates":[{"room":"ground/living","wall":"north","up":"e"},{"room":"ground/living","wall":"north","up":"w"}]}}
+$ hs recipe run house.yaml kitchen-run --wall west --length 3
+{"version":1,"error":{"code":"impossible","message":"no place for 3 m: the longest free wall is 2.35 m on west in living; in the way: the window at 2.5-3.9 m (sill 0.6 m)","candidates":[{"room":"ground/living","wall":"west","side":"left","longest_free":2.35}]}}
+```
+
+- **kitchen-run**: one `kitchen` item and, with `fridge` in `--appliances`, a `fridge`. Windows count by height: a sill
+  under the worktop (0.91 m) blocks the run, under `--height` the wall units (`--upper auto` leaves them out), under
+  1.85 m the fridge. The sink is drawn at the run's middle and the hob at one end. `--clear` (0.9 m) is kept free in front.
+- **stairs**: a straight or `u` stair along an east-west or north-south wall, with `--clear` to step on and off and
+  nothing where the floor above opens. The opening and balustrade follow from the stair (`notes.opening`).
+
+Exit codes are those of `do`: 5 ambiguous (`error.candidates`), 6 impossible (the message says what is missing or in
+the way), 3 stale revision. Code calls `planRecipe` / `runRecipe` in `src/core/recipes/`.
+
 ## Incremental context: `inspect --since REV`
 After any edit (or another writer's change), ask for the delta instead of re-reading: `hs inspect v.yaml --since <old revision>` returns
 `{since, result:{mode:"delta", counts, added, changed(with was bounds), removed, rooms, warnings:{total,new}, truncated}}`; lists hold at most `--limit` (20).
@@ -248,4 +274,13 @@ Items within 0.15 m of the face are listed (`gap` is the distance). Floor coveri
 gables are not drawn.
 
 ## Benchmarks
-`bun tools/bench-agent.ts [scenario] [--json]` replays scripted agent sessions (villa with and without `--since`, tracing, kitchen, hillside, fake-HA commissioning, broken-project repair) and prints correctness, unintended edits, calls, ops, response bytes, previews and time. The baseline is `test/fixtures/bench/baseline.json` (`--update` rewrites it); `test/bench-agent.test.ts` compares exactly except bytes (±10%); time is never compared.
+`bun tools/bench-agent.ts [scenario] [--json]` replays scripted agent sessions (villa with and without `--since`, tracing, kitchen, hillside, fake-HA commissioning, broken-project repair, and each recipe against the same job by hand) and prints correctness, unintended edits, calls, ops, response bytes, previews and time. The baseline is `test/fixtures/bench/baseline.json` (`--update` rewrites it); `test/bench-agent.test.ts` compares exactly except bytes (±10%); time is never compared.
+
+Recipes against the same job by hand (by hand is given the right coordinates without retries):
+
+| Job | Calls by hand / recipe | Response bytes by hand / recipe |
+| --- | --- | --- |
+| Kitchen run and fridge | 7 / 4 | 2943 / 4035 |
+| Stairs with opening | 8 / 4 | 31175 / 4172 (27914 of the by-hand bytes are `edit --help`) |
+
+A recipe saves calls and the geometry work, not always bytes: `recipe show` (about 2 kB) and the reply's notes add some.

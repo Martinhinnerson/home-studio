@@ -5,16 +5,16 @@ import { createHash } from 'node:crypto';
 import { dirname } from 'node:path';
 import { loadHouse, HouseError } from '../core/index.ts';
 import { CliFailure } from './failure.ts';
+import { floorViolations } from '../geom/violations.ts';
 import { graphQuery, GRAPH_SUBS } from './graph-query.ts';
 import { spatialQuery, spatialHelp, SPATIAL_SUBS, SPATIAL_FLAGS } from './spatial-query.ts';
 import type { Floor, House, Item, P2, Site, Terrain } from '../core/spec.ts';
 import { CATALOGUE } from '../app/catalogue.ts';
 import { roomGeometry, type RoomGeometry } from '../geom/room-geometry.ts';
-import { analyzeWalls } from '../geom/wall-graph.ts';
 import { groundAt, solveTerrain } from '../geom/terrain.ts';
 import { pointAt, wallFrame } from '../geom/openings.ts';
 import {
-  bodyClearance, doorHits, findPairs, floorScene, gap, outdoorScene, polySegDistance, rotatedRect, wallDistances, wallIntrusions,
+  bodyClearance, floorScene, gap, outdoorScene, polySegDistance, rotatedRect, wallDistances,
   type Body, type FloorScene, type PairResult,
 } from '../geom/clearance.ts';
 
@@ -268,26 +268,10 @@ function clearance(ctx: Ctx, target: string, floor: string | undefined, radius: 
 function violations(ctx: Ctx, floor: string | undefined, limit: number) {
   const matches = [];
   for (const fid of floorIds(ctx, floor, false)) {
-    const scene = ctx.scenes.get(fid)!, f = ctx.floors.get(fid);
-    const pairs = findPairs(scene);
-    const overlaps = pairs.filter(p => p.kind === 'collision').map(p => ({ a: p.a, b: p.b, depth: r3(p.depth), area: r3(p.area), vertical: r3(p.vertical), approx: flagsOf(p.approx) }));
-    const doors = scene.doors.map(z => {
-      const by = scene.bodies.flatMap(b => doorHits(b, [z]).filter(h => h.door === z.id).map(h => ({ id: b.id, zone: h.zone, depth: r3(h.depth), approx: flagsOf(b.flags) })));
-      return { door: z.id, name: z.name, by };
-    }).filter(d => d.by.length);
-    const inWalls = scene.bodies.flatMap(b => wallIntrusions(b.shape, scene.pieces).map(w => ({ id: b.id, wall: w.wall.id, depth: r3(w.depth), approx: flagsOf(b.flags) })));
-    const rooms = ctx.rooms.get(fid)!;
-    const outside = !rooms.length ? [] : ctx.items.get(fid)!.flatMap(({ item, kind }) => {
-      if (kind === 'lamp') return [];
-      const c = centre(item);
-      if (!c || rooms.some(r => r.geom?.contains(c))) return [];
-      return [{ id: idOf(item), kind, at: c.map(r3) }];
-    });
-    const diag = f ? analyzeWalls(f.walls).diagnostics : [];
-    const walls = diag.filter(d => d.severity !== 'info').map(d => ({ code: d.code, severity: d.severity, walls: d.walls.map(w => w.id), at: d.at?.map(r3), message: d.message }));
+    const scene = ctx.scenes.get(fid)!;
+    const { counts, overlaps, doors, outside, inWalls, walls } = floorViolations(scene, ctx.floors.get(fid), ctx.items.get(fid)!, ctx.rooms.get(fid)!);
     matches.push({
-      floor: fid, counts: { overlaps: overlaps.length, doors: doors.length, outside: outside.length, inWalls: inWalls.length, walls: walls.length,
-        stacked: pairs.filter(p => p.kind === 'stacked').length, tucked: pairs.filter(p => p.kind === 'tucked').length, contacts: pairs.filter(p => p.kind === 'contact').length, info: diag.length - walls.length },
+      floor: fid, counts,
       unmeasured: scene.unmeasured.length ? scene.unmeasured : undefined,
       overlaps: overlaps.slice(0, limit), doors: doors.slice(0, limit), outside: outside.slice(0, limit), inWalls: inWalls.slice(0, limit), walls: walls.slice(0, limit),
       truncated: [overlaps, doors, outside, inWalls, walls].some(l => l.length > limit) || undefined,

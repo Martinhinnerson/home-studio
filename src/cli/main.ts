@@ -18,6 +18,7 @@ const USAGE = `usage:
   home-studio edit    <house.yaml> [--expect REV] [--dry-run | --write] < batch.json
   home-studio do      <house.yaml> <centre-window|against|match-pad> ...  (do --help)
   home-studio propose <house.yaml> <create|list|show|check|accept|reject|undo> ...  (propose --help)
+  home-studio recipe  <list|show|run>  (kitchen run, stairs; recipe --help)
   home-studio terrain import <house.yaml> <file> --origin E,N  (terrain --help)
   home-studio preview <house.yaml> --out view.png [--floor ID] [--focus UID] [--view iso|plan] [--fast]
   home-studio inspect <house.yaml> [filters]  (inspect --help for examples)
@@ -78,6 +79,7 @@ async function main() {
   if (cmd === 'terrain') return (await import('./terrain-import.ts')).runTerrainImport(rest);
   if (cmd === 'do') return (await import('./do.ts')).runDo(rest);
   if (cmd === 'propose') { process.exitCode = await (await import('./propose.ts')).runPropose(rest); return; }
+  if (cmd === 'recipe') return (await import('./recipe.ts')).runRecipeCli(rest);
   if (cmd === 'edit') return (await import('./edit.ts')).runEdit(rest);
   if (cmd === 'preview') return (await import('./preview.ts')).runPreview(rest);
   if (cmd === 'palette') { process.exitCode = await (await import('./palette.ts')).runPalette(rest); return; }
