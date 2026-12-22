@@ -3,13 +3,17 @@
 // <input type=file> and a download where there isn't; the dev server's example houses; and the
 // working copy autosaved to IndexedDB.
 
+import { parse as parseYaml } from 'yaml';
 import type { ReadFile } from '../io/contracts.ts';
+import { ARCHIVE_EXT, packArchive, memoryReader, unpackArchive } from '../io/archive.ts';
+import { PROJECT_DIRS, dependencyPaths } from '../io/project-deps.ts';
 
 export interface Source {
   name: string;                         // the file's name ("house.yaml")
   label: string;                        // what the title bar shows
   handle?: FileSystemFileHandle | null; // to save back to
   readFile: ReadFile;                   // files relative to the house file
+  list?: () => Promise<string[]>;       // every file of the project folder, relative paths (for project archives)
   example?: string;                     // the name of the house on the dev server: its folder holds palettes/ (#205)
 }
 
@@ -77,7 +81,7 @@ export async function openFolder(): Promise<{ text: string; source: Source } | n
     for await (const [name, h] of (dir as any).entries()) if (h.kind === 'file' && /\.ya?ml$/i.test(name)) { handle = h; break; }
   }
   if (!handle) throw new Error(`no .yaml house file in ${dir.name}`);
-  return { text: await readHouse(handle), source: { name: handle.name, label: `${dir.name}/${handle.name}`, handle, readFile: dirReader(dir) } };
+  return { text: await readHouse(handle), source: { name: handle.name, label: `${dir.name}/${handle.name}`, handle, readFile: dirReader(dir), list: () => dirList(dir) } };
 }
 
 export function dirReader(dir: FileSystemDirectoryHandle): ReadFile {
@@ -91,6 +95,18 @@ export function dirReader(dir: FileSystemDirectoryHandle): ReadFile {
     const f = await (await d.getFileHandle(parts[parts.length - 1])).getFile();
     return new Uint8Array(await f.arrayBuffer());
   };
+}
+
+/** The files of the project folder worth archiving: the palettes, references, views, textures and models folders. */
+export async function dirList(dir: FileSystemDirectoryHandle, depth = 0, prefix = ''): Promise<string[]> {
+  const out: string[] = [];
+  for await (const [name, h] of (dir as any).entries() as AsyncIterable<[string, any]>) {
+    if (name.startsWith('.')) continue;
+    const path = prefix + name;
+    if (h.kind === 'file') out.push(path);
+    else if (depth < 6 && (depth > 0 || (PROJECT_DIRS as readonly string[]).includes(name))) out.push(...await dirList(h, depth + 1, path + '/'));
+  }
+  return out;
 }
 
 /** A reader for files served over HTTP next to the house file. */
@@ -116,7 +132,8 @@ export async function openExample(name: string): Promise<{ text: string; source:
   const base = new URL(`examples/${encodeURIComponent(name)}/`, location.href).href;
   const r = await fetch(new URL('house.yaml', base));
   if (!r.ok) throw new Error(`example ${name}: ${r.status}`);
-  return { text: await r.text(), source: { name: 'house.yaml', label: `example: ${name}`, handle: null, readFile: urlReader(base), example: name } };
+  return { text: await r.text(), source: { name: 'house.yaml', label: `example: ${name}`, handle: null, readFile: urlReader(base), example: name,
+    list: async () => { const l = await fetch(`api/project-files?house=${encodeURIComponent(name)}`); return l.ok ? await l.json() : []; } } };
 }
 
 export type SaveResult =
@@ -173,6 +190,65 @@ export async function save(source: Source, text: string, as = false,
 export function download(name: string, text: string): void {
   const a = document.createElement('a');
   a.href = URL.createObjectURL(new Blob([text], { type: 'text/yaml' }));
+  a.download = name;
+  a.click();
+  setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+}
+
+// --- project archives (.hstudio, N1 #304) -----------------------------------------------------------
+
+/** Opens a .hstudio archive: read and checked completely in memory, so Safari needs no folder access. Null when cancelled. */
+export async function openArchive(): Promise<{ text: string; source: Source } | null> {
+  let file: File | null = null;
+  if (canPick) {
+    try {
+      const [handle] = await w.showOpenFilePicker({ types: [{ description: 'Home Studio project', accept: { 'application/zip': [ARCHIVE_EXT] } }], multiple: false });
+      file = await handle.getFile();
+    } catch (e) {
+      if ((e as Error).name === 'AbortError') return null;
+      throw e;
+    }
+  } else {
+    file = await new Promise<File | null>((resolve) => {
+      const input = document.createElement('input');
+      input.type = 'file';
+      input.accept = `${ARCHIVE_EXT},.zip`;
+      input.onchange = () => resolve(input.files?.[0] ?? null);
+      input.addEventListener('cancel', () => resolve(null));
+      input.click();
+    });
+  }
+  return file ? archiveSource(new Uint8Array(await file.arrayBuffer()), file.name) : null;
+}
+
+/** Unpacks (all checks first) into a house text and a Source that reads from the archive. Throws ArchiveError. */
+export async function archiveSource(bytes: Uint8Array, label: string): Promise<{ text: string; source: Source }> {
+  const { manifest, files } = await unpackArchive(bytes);
+  const text = new TextDecoder().decode(files.get(manifest.house)!);
+  const names = [...files.keys()].filter((n) => n !== 'hstudio.json');
+  return { text, source: { name: manifest.house.split('/').pop()!, label, handle: null, readFile: memoryReader(files), list: async () => names } };
+}
+
+/** The project as an archive: the house text as it is now, the files it names, and the project folders when the source can list them. */
+export async function buildArchive(source: Source, text: string): Promise<{ bytes: Uint8Array; skipped: string[]; missing: string[] }> {
+  const house = source.name;
+  const files = new Map<string, Uint8Array>([[house, new TextEncoder().encode(text)]]);
+  let raw: unknown = null;
+  try { raw = parseYaml(text); } catch { /* the house text itself is still archived */ }
+  const wanted = new Set(dependencyPaths(raw));
+  try { for (const p of await source.list?.() ?? []) wanted.add(p); } catch { /* no listing: only the named files */ }
+  const missing: string[] = [];
+  for (const p of wanted) {
+    if (p === house) continue;
+    try { files.set(p, await source.readFile(p)); } catch { missing.push(p); }
+  }
+  const { bytes, skipped } = await packArchive({ house, files });
+  return { bytes, skipped, missing };
+}
+
+export function downloadBytes(name: string, bytes: Uint8Array, type = 'application/zip'): void {
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(new Blob([bytes as BlobPart], { type }));
   a.download = name;
   a.click();
   setTimeout(() => URL.revokeObjectURL(a.href), 1000);

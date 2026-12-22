@@ -987,6 +987,24 @@ $('#open-folder').onclick = async () => {
     if (r) loadText(r.text, r.source);
   } catch (e) { ed.toast((e as Error).message); }
 };
+$('#open-archive').onclick = async () => {
+  if (!confirmDiscard()) return;
+  try {
+    const r = await files.openArchive();      // fully checked before the current draft is replaced
+    if (r) loadText(r.text, r.source);
+  } catch (e) { ed.toast(`Could not open the archive: ${(e as Error).message}`); }
+};
+$('#export-archive').onclick = async () => {
+  if (!panel.commitPending()) return;
+  const source = ed.source, doc = ed.doc;
+  if (!source || !doc) return ed.toast('Open a house first.');
+  try {
+    const r = await files.buildArchive(source, doc.toString());
+    files.downloadBytes(source.name.replace(/\.ya?ml$/i, '') + '.hstudio', r.bytes);
+    const note = [r.missing.length ? `${r.missing.length} referenced file(s) not found` : '', r.skipped.length ? `${r.skipped.length} credential file(s) left out` : ''].filter(Boolean).join('; ');
+    ed.toast(`Exported project archive${note ? ` (${note})` : ''}`);
+  } catch (e) { ed.toast(`Could not export: ${(e as Error).message}`); }
+};
 if (!files.canPickDir) { $('#open-folder').classList.add('hidden'); $('#start-folder').classList.add('hidden'); }
 $('#start-open').onclick = () => void openFile();
 $('#start-folder').onclick = () => $('#open-folder').click();
