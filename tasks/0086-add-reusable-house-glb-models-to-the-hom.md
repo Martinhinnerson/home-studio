@@ -14,3 +14,4 @@ Audit house-local GLB models for reusable furniture, appliances and fixtures. St
 
 ## Log
 
+- 2026-12-22T07:07:22.235Z claude: Owner decision (2026-12-22): the dehumidifier and other reusable models from the owner's house go into the repository's redistributable library (the owner made them and approves). Keep only house-specific building geometry in the house folder. Any model of third-party origin: check its licence and leave it out if not redistributable.
