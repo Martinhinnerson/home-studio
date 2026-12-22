@@ -1,0 +1,26 @@
+# A gable dormer whose front stands on the floor's outer south wall (setback 0.125 on a 0.25 m wall).
+format: 1
+house: Dormer front
+site:
+  roofs:
+    - name: Tak
+      floor: attic
+      type: gable
+      ridge: x
+      pitch: 38
+      rect: [0, 0, 10, 8]
+      eave: 0.85
+      dormers:
+        - {type: gable, side: s, at: 5, width: 3.2, setback: 0.125, pitch: 27, window: {width: 1.2, sill: 1.11, head: 2.1}}
+floors:
+  - id: attic
+    z: 0
+    height: 2.4
+    ceiling: {knee: 0.85}
+    walls:
+      - {from: [0.125, 0.125], to: [9.875, 0.125], outer: true, thickness: 0.25}
+      - {from: [9.875, 0.125], to: [9.875, 7.875], outer: true, thickness: 0.25}
+      - {from: [9.875, 7.875], to: [0.125, 7.875], outer: true, thickness: 0.25}
+      - {from: [0.125, 7.875], to: [0.125, 0.125], outer: true, thickness: 0.25}
+    rooms:
+      - {key: loft, rects: [[0.25, 0.25, 9.75, 7.75]]}

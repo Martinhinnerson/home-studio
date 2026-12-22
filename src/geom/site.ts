@@ -96,7 +96,9 @@ function dormerRooms(r: Roof, box: Rect, knee: number, full: number, axis: 'x' |
   const eave = r.eave ?? knee;
   return r.dormers.map((d) => {
     const f = dormerFrame(d, r, rect, eave, axis, full, 0.12);
-    const [a, b] = [f.edge + f.inn * f.vf, f.edge + f.inn * f.ve].sort((p, q) => p - q);
+    // the room starts behind the dormer's front, so an outer wall under the front (its centre line) is cut by
+    // the slope and the front with its window shows (#136)
+    const [a, b] = [f.edge + f.inn * (f.vf + DORMER_WALL), f.edge + f.inn * f.ve].sort((p, q) => p - q);
     const u0 = f.uL + DORMER_WALL, u1 = f.uR - DORMER_WALL;
     return { rect: (axis === 'x' ? [u0, a, u1, b] : [a, u0, b, u1]) as Rect, z: Math.min(full, f.zf) };
   });
