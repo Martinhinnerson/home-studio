@@ -44,6 +44,7 @@ export const SUITES: Suite[] = [
   { name: 'terrain-tools', script: 'terrain-tools', secs: 8, paths: ['src/app/tool-terrain.ts', 'src/app/{terrain-edit,panel-terrain,panel-site}.ts', 'src/core/ops/terrain.ts', 'test/fixtures/terrain/**', 'test/browser/terrain-tools.ts'] },
   { name: 'base-slab', script: 'base-slab', secs: 8, paths: ['src/geom/base-slab.ts', 'src/geom/floor.ts', 'src/geom/stairwell.ts', 'test/fixtures/model/shaft.yaml', 'test/browser/base-slab.ts'] },
   { name: 'cutaway', script: 'cutaway', secs: 10, paths: ['src/app/cutaway.ts', 'src/app/viewport.ts', 'src/geom/enclosure.ts', 'src/geom/scene.ts'] },
+  { name: 'controls', script: 'controls', secs: 5, paths: ['src/app/{controls,theme,option-bar,panel,panel-house,panel-buildup}.ts', 'src/app/theme.css', 'src/app/index.html', 'test/browser/controls.ts'] },
   { name: 'house-panel', script: 'house-panel', secs: 5, paths: ['src/app/panel-house.ts', 'src/app/panel.ts', 'src/core/ops/settings.ts', 'test/browser/house-panel.ts'] },
   { name: 'palette-picker', script: 'palette-picker', secs: 6, paths: ['src/app/palette-picker.ts', 'src/app/tool-paint.ts', 'src/app/palettes-api.ts', 'src/core/palette.ts', 'test/browser/palette-picker.ts'] },
   { name: 'archive', script: 'archive', secs: 6, paths: ['src/io/archive.ts', 'src/io/project-deps.ts', 'src/app/files.ts', 'src/app/project-files-api.ts', 'test/browser/archive.ts'] },

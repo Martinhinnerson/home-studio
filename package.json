@@ -24,6 +24,7 @@
     "test:browser": "bun tools/browser.ts",
     "test:browser:all": "bun tools/browser.ts --all",
     "test:assets-panel": "bun test/browser/assets-panel.ts",
+    "test:controls": "bun test/browser/controls.ts",
     "test:dimension": "bun test/browser/dimension.ts",
     "test:repeat-row": "bun test/browser/repeat-row.ts",
     "test:tasks": "bun test/browser/tasks.ts",

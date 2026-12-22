@@ -17,7 +17,8 @@
 //   scripts and tests; picking a chip sets it and fires its change event, and changing it moves the chips.
 //   Without `native` the buttons are the control. onPick(value) runs for either route. `.set(v)` moves the
 //   pressed chip without calling onPick; `.value` reads it. `scroll: true` is for long rows (see below).
-// - number(), select(), toggle(): a labelled <input type=number>, <select> or checkbox. Each returns
+// - number(), select(), toggle(): a labelled <input type=number>, <select> or checkbox. number() refuses an
+//   unreadable or too small value with a message beside it (controls.ts); onInput then keeps the old one. Each returns
 //   { el, input|select, hidden } style handles: `.el` is the label, so a tool shows or hides a field with
 //   `ctl.el.hidden = ...`.
 // - button(): a push button for an action (Redraw, Simplify); `.el` is the button.
@@ -32,6 +33,8 @@
 // (class "scroll") stays on one line and scrolls sideways with its right edge fading out. Chip labels never
 // wrap. The CSS is the "option bar" block in style.css; this file only sets classes, so a new control needs
 // no new CSS. Keep this API small: add a control kind only when two tools need it.
+
+import { focusKey, inlineError, readNumber } from './controls.ts';
 
 export interface ChipOption { value: string; label: string; title?: string; id?: string; key?: string }
 export interface Chips { el: HTMLElement; native?: HTMLSelectElement; value: string; set(v: string): void }
@@ -93,6 +96,10 @@ function make<K extends keyof HTMLElementTagNameMap>(tag: K, props: Partial<HTML
 
 /** Start an option bar in `el` (which is emptied). */
 export function optionBar(el: HTMLElement): OptionBar {
+  // A rebuilt bar keeps the keyboard focus on the same control (#207); it is filled after this call returns.
+  const active = document.activeElement;
+  const focused = active && el.contains(active) ? focusKey(active) : null;
+  if (focused) queueMicrotask(() => { if (document.activeElement === document.body) el.querySelector<HTMLElement>(focused)?.focus({ preventScroll: true }); });
   el.replaceChildren();
   groups = [];
   const labelled = (id: string, label: string, control: HTMLElement, unit?: string): HTMLLabelElement =>
@@ -144,8 +151,19 @@ export function optionBar(el: HTMLElement): OptionBar {
       if (step !== undefined) input.step = String(step);
       if (min !== undefined) input.min = String(min);
       input.style.width = width;
-      input.oninput = () => onInput(input.value);
+      input.setAttribute('aria-label', unit ? `${label} (${unit})` : label);
+      const error = inlineError(input);
+      // What is wrong with the field, or ''. A number input gives '' for text it cannot read.
+      const wrong = () => {
+        if (input.validity.badInput) return 'Enter a number';
+        const r = readNumber(input.value, { min });
+        return r.ok ? '' : r.message + (unit ? ` ${unit}` : '');
+      };
+      // Only a valid value reaches the tool. The message waits until the typing is done.
+      input.oninput = () => { if (!wrong()) { error.set(''); onInput(input.value); } };
+      input.onchange = input.onblur = () => error.set(wrong());
       const lab = labelled(id, label, input, unit);
+      lab.append(error.el);
       el.append(lab);
       return { el: lab, input };
     },

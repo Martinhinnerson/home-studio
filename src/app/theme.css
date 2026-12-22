@@ -1,0 +1,56 @@
+/* Theme colours and the shared controls (#207). The light values of --bg, --fg, --muted, --line, --panel,
+   --btn and --btn-on are in style.css. The dark theme (data-theme on <html>, set by theme.ts) changes the
+   variables and the places style.css and its neighbours write a colour out. The plan drawing and the 3D
+   view, and what is drawn over them (room tags, scale bar, dimension labels), stay light.
+   test/theme-contrast.test.ts checks the text pairs from these variables. */
+:root {
+  --surface: #fff; --soft: #e2eee7; --on-accent: #fff; --accent-text: #155745; --link: #1769e0;
+  --danger: #b3261e; --warn: #a15c00;
+}
+:root[data-theme=dark] {
+  color-scheme: dark;
+  --bg: #111412; --fg: #e7ebe6; --muted: #a3aca5; --line: #3a423d; --panel: #1b201d; --btn: #262d29;
+  --btn-on: #1d6e53; --surface: #212723; --soft: #233a30; --on-accent: #fff; --accent-text: #7fd1ae; --link: #8ab8ff;
+  --danger: #ff9d94; --warn: #f0b357;
+}
+
+/* shared controls */
+.ctl-error { color: var(--danger); font-size: 12px; flex-basis: 100%; }
+.ctl-error:empty { display: none; }
+input[aria-invalid=true] { border-color: var(--danger); }
+.ctl-menu { position: relative; display: flex; flex: 1; min-width: 6em; }
+.ctl-menu input { flex: 1; width: 100%; }
+.ctl-list { position: absolute; z-index: 20; top: calc(100% + 2px); right: 0; min-width: 100%; width: max-content; max-width: 240px; max-height: 190px; overflow: auto; margin: 0; padding: 4px; list-style: none; background: var(--surface); border: 1px solid var(--line); border-radius: 8px; box-shadow: 0 8px 24px #1c2a2230; }
+.ctl-list[hidden] { display: none; }
+.ctl-list li { display: flex; align-items: center; gap: 6px; padding: 4px 8px; border-radius: 5px; cursor: pointer; white-space: nowrap; }
+.ctl-list li:hover { background: var(--btn); }
+.ctl-list li[aria-selected=true] { background: var(--btn-on); color: var(--on-accent); }
+.ctl-list li.empty { color: var(--muted); cursor: default; }
+/* the build-up row (#207): a narrow thickness and buttons, so the layer name is readable beside the swatch */
+#panel .buildup-layers input[id$=-thickness] { flex: 0 0 4.2em; }
+#panel .buildup-layers button { padding: 3px 6px; }
+#panel .buildup-layers .ctl-menu { min-width: 5.5em; }
+.swatch.mixed { background: repeating-linear-gradient(45deg, var(--muted) 0 3px, transparent 3px 6px); }
+.swatch.none { border-style: dashed; }
+#tool-options .ctl-error { display: block; white-space: normal; }
+#tool-options .ctl-error:empty { display: none; }
+
+/* dark: the places that write a light colour out */
+:root[data-theme=dark] :is(select, input, textarea, .unit, kbd) { background: var(--surface); color: var(--fg); }
+:root[data-theme=dark] input[type=color] { background: none; }
+:root[data-theme=dark] :is(.float button:not(.on), #plan-layers summary) { background: transparent; }
+:root[data-theme=dark] :is(.float button:not(.on):hover, #plan-layers summary:hover) { background: var(--btn); }
+:root[data-theme=dark] :is(.top-center, .center, .show-menu, .start-card, .lib-preview, #panel .oplist button, #panel .library .card) { background: var(--surface); }
+:root[data-theme=dark] #context-bar { background: #1b201df2; }
+:root[data-theme=dark] #context-bar #drawing-guide:not([hidden]) { background: var(--panel); }
+:root[data-theme=dark] #empty { background: var(--bg); }
+:root[data-theme=dark] #panel .seg button.on { background: var(--btn-on); color: var(--on-accent); }
+:root[data-theme=dark] #plan-options button.on { background: var(--soft); color: var(--accent-text); }
+:root[data-theme=dark] :is(.room-details strong, .ihead .ic, .element-info summary, .float.pill button.tog.on) { color: var(--accent-text); }
+:root[data-theme=dark] :is(.library .noimg, .lib-preview .noimg) { color: #4c544e; }
+:root[data-theme=dark] :is(#panel .err, #panel .actions .danger, #status .error, #hint.error, .render-msg.error, .render-outcome.o-denied, .render-outcome.o-timeout, .render-dialog-err, .sheet-dialog [role=alert], #tasks-drawer .task-message.bad, .assets tr.bad td, .assets-preview .err) { color: var(--danger); }
+:root[data-theme=dark] :is(#status .warn, #hint.warning, .assets-preview .warn, .render-control-on) { color: var(--warn); }
+:root[data-theme=dark] .render-outcome.o-done { color: var(--accent-text); }
+:root[data-theme=dark] #panel button.link { color: var(--link); }
+:root[data-theme=dark] #toast { border: 1px solid var(--line); }
+:root[data-theme=dark] .task-marks span { background: #1b201df0; }

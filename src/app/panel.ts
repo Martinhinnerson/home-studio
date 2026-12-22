@@ -23,6 +23,7 @@ import type { Path } from './document.ts';
 import type { Editor, Selection } from './editor.ts';
 import { itemPlace, wallLine } from './edits.ts';
 import { icon } from './icons.ts';
+import { keepFocus, watchFocus } from './controls.ts';
 import { mountHaField } from './ha-picker.ts';
 import { describe, fmt, openingTitle, parseNum } from './inspector.ts';
 import { openingPresets } from './tool-opening-presets.ts';
@@ -84,6 +85,8 @@ export class Panel {
     if (!this.rejected && field.isConnected && field.value !== typed) {
       this.reject('Edit reverted. Check the field before saving.');
     }
+    // A shared control keeps a refused value in the field, with its message beside it (#207).
+    if (!this.rejected && field.isConnected && field.getAttribute('aria-invalid') === 'true') this.reject('Check the marked field before saving.');
     return !this.rejected;
   }
 
@@ -105,6 +108,7 @@ export class Panel {
   }
 
   constructor(private el: HTMLElement, private ed: Editor, private actions: PanelActions) {
+    watchFocus(el);
     // Let autocomplete consume keys first. Notes keep their native multiline behaviour.
     let before = '';
     this.el.addEventListener('focusin', e => {
@@ -135,7 +139,14 @@ export class Panel {
     document.getElementById('panel-body')?.scrollTo({ top: 0 });
   }
 
+  /** Rebuild the tab; the control with the keyboard focus keeps it (#207). */
   render(): void {
+    const restore = keepFocus(this.el);
+    this.draw();
+    restore();
+  }
+
+  private draw(): void {
     const ed = this.ed;
     const s = ed.selection, tool = this.actions.tool();
     // A new selection shows its properties (not while placing: each placed item is selected);

@@ -1,4 +1,5 @@
 import { showChanges } from './changes.ts';
+import './theme.ts';
 import { showAssets } from './assets-panel.ts';
 import { isDeviceSelection } from './tool-devices.ts';
 // home-studio's editor in the browser: the toolbar, the viewport, the panel and the keys.

@@ -3,7 +3,8 @@
 // floor.set or room.set command with the whole list (one undo step); the room's list is over the floor's.
 import { applyCommands, type EditCommand } from './commands.ts';
 import type { Editor } from './editor.ts';
-import { h } from './panel.ts';
+import { searchMenu, swatch, textField, type Parsed } from './controls.ts';
+import { h, materialIds, swatchColor } from './panel.ts';
 import { buildupTotal, slabUnder, BUILDUP_TOLERANCE } from '../core/buildup.ts';
 import type { BuildupLayer } from '../core/spec.ts';
 
@@ -18,6 +19,15 @@ function layersOf(v: unknown): Layer[] {
   }));
 }
 
+/** A typed layer thickness in metres: "5 cm", "50 mm", "5" (cm) or "0.05" (m). */
+export function readThickness(text: string): Parsed<number> {
+  const m = /^\s*(\d+(?:[.,]\d*)?|[.,]\d+)\s*(mm|cm|m)?\s*$/i.exec(text);
+  const n = m ? Number(m[1]!.replace(',', '.')) : 0;
+  if (!(n > 0)) return { ok: false, message: 'A thickness above 0, like 5 cm or 0.05' };
+  const unit = m![2]?.toLowerCase();
+  return { ok: true, value: unit === 'mm' ? n / 1000 : unit === 'cm' || (!unit && n >= 2) ? n / 100 : n };
+}
+
 /** The section for floor `fi` (room `ri` given: that room's own build-up over the floor's). */
 export function buildupSection(ed: Editor, fi: number, ri?: number): HTMLElement | null {
   const f = ed.raw?.floors?.[fi];
@@ -26,11 +36,16 @@ export function buildupSection(ed: Editor, fi: number, ri?: number): HTMLElement
   if (ri !== undefined && !room) return null;
   const own = layersOf(room ? room.buildup : f.buildup);
   const inherited = room && !own.length ? layersOf(f.buildup) : [];
-  const run = (list: Layer[] | null) => ed.edit((d) => {
-    const c = room ? { op: 'room.set', room: String(room.key), floor: String(f.id), buildup: list }
-                   : { op: 'floor.set', floor: String(f.id), buildup: list };
-    applyCommands(d, [c as EditCommand]);
-  });
+  /** One command with the whole list; why it was refused, or nothing. */
+  const run = (list: Layer[] | null): string | undefined => {
+    let why = 'The change was not applied';
+    const ok = ed.edit((d) => {
+      const c = room ? { op: 'room.set', room: String(room.key), floor: String(f.id), buildup: list }
+                     : { op: 'floor.set', floor: String(f.id), buildup: list };
+      try { applyCommands(d, [c as EditCommand]); } catch (e) { why = (e as Error).message; throw e; }
+    });
+    return ok ? undefined : why;
+  };
   const sec = h('section', { class: 'room-list buildup', 'aria-label': 'Floor build-up', 'data-buildup': '' });
   sec.append(h('h4', {}, `Floor build-up · ${own.length ? own.length + ' layers' : inherited.length ? 'the floor\'s' : 'none'}`));
   const shown = own.length ? own : inherited;
@@ -42,28 +57,27 @@ export function buildupSection(ed: Editor, fi: number, ri?: number): HTMLElement
       table.append(row);
       return;
     }
-    const edit = (k: keyof Layer, raw: string) => {
-      const next = own.map((x) => ({ ...x }));
-      if (k === 'thickness') {
-        const n = Number.parseFloat(raw.replace(',', '.'));
-        if (!(n > 0)) return;
-        next[i].thickness = /mm/.test(raw) ? n / 1000 : /cm/.test(raw) || n >= 2 ? n / 100 : n;   // "5 cm", "50 mm", "5" (cm) or "0.05" (m)
-      } else if (raw.trim()) (next[i] as any)[k] = raw.trim();
-      else return;
-      run(next);
-    };
-    const name = h('input', { type: 'text', value: l.name, 'aria-label': `Layer ${i + 1} name` }) as HTMLInputElement;
-    name.onchange = () => edit('name', name.value);
-    const th = h('input', { type: 'text', inputmode: 'decimal', value: cm(l.thickness), 'aria-label': `Layer ${i + 1} thickness`, size: '6' }) as HTMLInputElement;
-    th.onchange = () => edit('thickness', th.value);
-    const mat = h('input', { type: 'text', value: l.material, 'aria-label': `Layer ${i + 1} material`, size: '9' }) as HTMLInputElement;
-    mat.onchange = () => edit('material', mat.value);
+    const set = (patch: Partial<Layer>) => run(own.map((x, k) => (k === i ? { ...x, ...patch } : { ...x })));
+    const name = textField<string>({
+      id: `bu-${i}-name`, label: `Layer ${i + 1} name`, value: l.name,
+      parse: (t) => (t.trim() ? { ok: true, value: t.trim() } : { ok: false, message: 'Give the layer a name' }),
+      commit: (v) => set({ name: v }),
+    });
+    const th = textField<number>({ id: `bu-${i}-thickness`, label: `Layer ${i + 1} thickness`, value: cm(l.thickness), inputMode: 'decimal', size: 6, parse: readThickness, commit: (v) => set({ thickness: v }) });
+    const mat = searchMenu({
+      id: `bu-${i}-material`, label: `Layer ${i + 1} material`, value: l.material, size: 9,
+      items: materialIds(ed).map((id) => ({ value: id, label: id, color: swatchColor(ed, id) })),
+      check: (t) => (/^#[0-9a-f]{6}$/i.test(t) ? '' : `No material "${t}": pick one or type #rrggbb`),
+      commit: (v) => set({ material: v }),
+    });
     const up = h('button', { title: 'Move up', 'aria-label': `Move layer ${i + 1} up` }, '↑') as HTMLButtonElement;
     up.disabled = i === 0;
     up.onclick = () => { const n = own.slice(); [n[i - 1], n[i]] = [n[i], n[i - 1]]; run(n); };
     const del = h('button', { title: 'Remove layer', 'aria-label': `Remove layer ${i + 1}` }, '×') as HTMLButtonElement;
     del.onclick = () => run(own.length > 1 ? own.filter((_, k) => k !== i) : null);
-    row.append(name, th, mat, up, del);
+    // the messages go last, so one never pushes a field or button out of its place in the row
+    const [nameInput, ...nameError] = name.nodes, [thInput, ...thError] = th.nodes, [matMenu, ...matError] = mat.nodes;
+    row.append(nameInput!, thInput!, swatch(swatchColor(ed, l.material)), matMenu!, up, del, ...nameError, ...thError, ...matError);
     table.append(row);
   });
   sec.append(table);
