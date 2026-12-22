@@ -13,6 +13,7 @@ import { parse as parseYaml } from 'yaml';
 import index from './index.html';
 import { handleTasks } from './tasks-api.ts';
 import { createHaApi } from './ha-api.ts';
+import { handlePalettes } from './palettes-api.ts';
 import haHarness from './ha-harness.html';
 
 const LIBRARY = resolve(import.meta.dir, '../../library');
@@ -102,6 +103,8 @@ export function serveEditor(houses: () => Map<string, string>, port = 0, dev = f
     routes: {
       '/': index,
       '/api/examples': () => Response.json([...houses().keys()]),
+      // The user's paint palettes (read only): ~/.config/home-studio/palettes, ?q= searches them (docs/paint-palettes.md).
+      '/api/palettes': (req: Request) => handlePalettes(req),
       '/build-worker.js': async () => {
         if (dev || !worker) worker = workerScript();
         try {
