@@ -23,7 +23,7 @@ Metres. x runs east, y north, z up. Put the origin at the house's south-west cor
 | `defaults` | `furniture` (`library` or `simple`, see Furniture), `wall` (inner wall thickness, 0.12), `outer_wall` (0.3), `sill` (0.9), `head` (2.1, top of windows and doors), `door_height` (2.05), `door_width` (0.9), `window_width` (1.2), `height` (ceiling height, 2.5), `cut` (1.25: plan views cut the walls at this height, like a plan drawing) |
 | `site` | the garden and the roofs, see below |
 | `floors` | the floors, from the bottom up |
-| `materials` | your own materials: `{id: {color: "#rrggbb", rough, alpha, metal, name, like, pattern, scale, cover}}` (see Materials) |
+| `materials` | your own materials: `{id: {color: "#rrggbb", rough, alpha, metal, name, like, pattern, scale, cover, paint}}` (see Materials) |
 | `grid` | *(viewer)* the main fuse box, for the power-flow overlay: `{sensor, at: [x, y, z], floor, street, entry}` |
 | `car` | *(viewer)* extra data for a car device: `{name, charger_mode, presence, windows, doors, label: [x, y, z], cable: [[x, y, z], ...], floor}` |
 | `twin` | *(viewer)* other data for the viewer, passed through as it is |
@@ -50,6 +50,10 @@ Optional, for the viewer: `center` (`[x, y]`, the middle of the house it turns r
 ### Balconies
 
 `balconies:` on a floor: `{rect: [x0, y0, x1, y1], against: w, railing: true, thickness: 0.18, material: concrete}`: a slab level with the floor (top 2 cm under it) outside an outer wall, `against` the side of the rect on the house's wall, with a 1 m glass railing on the other three sides (`railing: false`: none). Doors to it are ordinary openings in that wall. `balcony.add` takes `wall`, `offset` (from the wall's low end), `width` and `depth` instead of the rect. Basement windows are ordinary openings too (`sill` high on the wall, under the grade); window wells are not modelled.
+
+### Blocks
+
+`blocks:` on a floor: solid masses that are not rooms, such as a chimney core or a built-in closet that is solid or modelled elsewhere: `{rect: [x0, y0, x1, y1] | points: [[x, y] ...], height: 2.5, material: wall, name}`. `height` defaults to the floor's height. In the floor views a block is cut at the floor's `cut` like a wall: a solid mass with a filled top in the wall-cut colour, and the part above the cut an upper part that fades with the walls. In the plan it is filled like a wall. Rooms treat it as a boundary: `room.add` with `from_click` next to a block (against a wall or free in the room) leaves its footprint out of the outline. A block is a property of the floor, not of a wall: a wall is a straight line with openings, while a block is a closed area, so a ring of four walls with nothing inside was the wrong tool. Commands `block.add {floor, rect | points, height, material, name}`, `block.set {block, ...}` (null removes `height`) and `block.delete {block}`; a block is `<floor>.blocks[k]` or an alias. The Walls tool's "solid block" option draws one with two clicks. A house without blocks builds byte-identical.
 
 ### Roofs
 
@@ -629,6 +633,13 @@ materials:
 ```
 
 Edit them with the commands `material.add`, `material.set` and `material.delete` (`delete` is refused while anything uses the material, unless `replace_with` names another material or `#rrggbb`), or in the editor's Materials tab (This house: Edit, Copy, Delete). Every material of your own needs a `color`. `pattern` is one of the patterned materials below (by id); `scale` makes the pattern larger (2) or smaller (0.5) than its real size, default 1 (the editor draws it; the Home Assistant card does not yet); `cover` is how snow, frost and rain show on it: `grass`, `leaf`, `roof` or `paved`.
+
+`paint: {vendor, code, name, ncs}` says which paint maker's colour the material is (`vendor` lowercase letters, digits and `_`, `code` text, `name` and `ncs` optional). It is a label only: `color` stays required and is what renders, so the house looks the same without any palette. The GLB material carries it in its `extras` (`paint_vendor`, `paint_code`, `paint_name`, `paint_ncs`). Houses without `paint` export byte-identical files. `material.set` with `paint: null` removes it.
+
+```yaml
+materials:
+  facade_paint: {name: Facade, color: "#e9e6dc", paint: {vendor: jotun, code: "0000", name: Example, ncs: "S 0502-Y"}}
+```
 
 | Group | Materials |
 |---|---|

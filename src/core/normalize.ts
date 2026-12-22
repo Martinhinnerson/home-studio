@@ -8,7 +8,7 @@ import { soilWarnings } from '../geom/settle.ts';
 import type {
   Defaults, Door, FinishBand, Floor, House, Item, Opening, P2, Rect, Roof, Room, Side, Site, Stair, Wall,
 } from './spec.ts';
-import type { MaterialSpec } from '../geom/materials.ts';
+import { paintProblem, type MaterialSpec } from '../geom/materials.ts';
 import { outlineOf, selfCrossing } from '../geom/opening-shapes.ts';
 import { features, poolPads } from './site-features.ts';
 import { buildingOf, mainFloors, postsOf, ramps } from './outbuild.ts';
@@ -716,6 +716,30 @@ function roofWindow(w: unknown, where: string, roof: Roof): import('./spec.ts').
   return out;
 }
 
+/** One solid block: {rect | points, height, material, name}. */
+function block(b: unknown, i: number, flId: string): import('./spec.ts').Block {
+  const where = `floor ${flId}, blocks ${i + 1}`;
+  if (!isObj(b)) throw new HouseError(`${where}: a block is {rect | points, height, material}`);
+  if (has(b, 'rect') === has(b, 'points')) throw new HouseError(`${where}: give rect or points (one of them)`);
+  let r: Rect | null = null, points: P2[];
+  if (has(b, 'rect')) {
+    r = rect(b.rect, `${where} rect`);
+    if (!(r[2] - r[0] > 0.01 && r[3] - r[1] > 0.01)) throw new HouseError(`${where}: the rect must be more than 1 cm each way`);
+    points = [[r[0], r[1]], [r[2], r[1]], [r[2], r[3]], [r[0], r[3]]];
+  } else {
+    if (!Array.isArray(b.points) || b.points.length < 3) throw new HouseError(`${where}: points is a list of at least three [x, y]`);
+    points = b.points.map((p: unknown, k: number) => pt(p, `${where} point ${k + 1}`) as P2);
+    let a = 0;
+    points.forEach((p, k) => { const q = points[(k + 1) % points.length]; a += p[0] * q[1] - q[0] * p[1]; });
+    if (Math.abs(a) < 1e-4) throw new HouseError(`${where}: the outline has no area`);
+    if (a < 0) points.reverse();                                   // counter-clockwise
+  }
+  const height = has(b, 'height') && b.height !== null ? num(b.height, `${where} height`) : null;
+  if (height !== null && !(height > 0.01)) throw new HouseError(`${where}: height must be more than 1 cm (or left out: the floor's height)`);
+  return { points, ...(r ? { rect: r } : {}), height, material: String(get(b, 'material', 'wall')),
+    name: b.name === undefined || b.name === null ? null : String(b.name), src: `${flId}.blocks[${i}]` };
+}
+
 /** One balcony: {rect, against, railing, thickness, material, name}. */
 function balcony(b: unknown, i: number, flId: string): import('./spec.ts').Balcony {
   const where = `floor ${flId}, balconies ${i + 1}`;
@@ -823,6 +847,7 @@ export function normalize(raw: unknown, opts: NormalizeOptions = {}): House {
       rooms: (Array.isArray(fl.rooms) ? fl.rooms : []).map((r: unknown, i: number) => room(r, i, id)),
       stairs: (Array.isArray(fl.stairs) ? fl.stairs : []).map((s: unknown, i: number) => stair(s, i, id)),
       ...(Array.isArray(fl.balconies) && fl.balconies.length ? { balconies: fl.balconies.map((b: unknown, i: number) => balcony(b, i, id)) } : {}),
+      ...(Array.isArray(fl.blocks) && fl.blocks.length ? { blocks: fl.blocks.map((b: unknown, i: number) => block(b, i, id)) } : {}),
       ...(has(fl, 'buildup') && fl.buildup !== null ? { buildup: buildupOf(fl.buildup, `floor ${id} buildup`, (m) => { throw new HouseError(m); }) } : {}),
       ...(has(fl, 'buildup_zones') && fl.buildup_zones !== null && !(Array.isArray(fl.buildup_zones) && !fl.buildup_zones.length)
         ? { buildup_zones: zonesOf(fl.buildup_zones, id, (m) => { throw new HouseError(m); }) } : {}),
@@ -922,6 +947,7 @@ export function normalize(raw: unknown, opts: NormalizeOptions = {}): House {
   if (house.materials !== undefined && house.materials !== null && !isObj(house.materials)) throw new HouseError('materials must be a mapping of id to {color ...}');
   for (const [k, v] of Object.entries(house.materials || {})) {
     if (!isObj(v) || !has(v, 'color')) throw new HouseError(`material ${k} needs a color (#rrggbb)`);
+    if (has(v, 'paint')) { const why = paintProblem(v.paint); if (why) throw new HouseError(`material ${k}: ${why}`); }
     mats[k] = v as MaterialSpec;
   }
   const language = get(house, 'language', 'en');

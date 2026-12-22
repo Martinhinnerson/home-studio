@@ -191,6 +191,7 @@ export interface Floor {
   stairs: Stair[];
   building?: string | null; // a detached building (a garage): its floors stack only among themselves, apart from the house (#122)
   balconies?: Balcony[];   // slabs with a railing against an outer wall (#123)
+  blocks?: Block[];        // solid masses that are not rooms: a chimney core, a built-in closet (#87)
   buildup?: BuildupLayer[];         // the layers the floor is built of, top-down (#37)
   buildup_zones?: BuildupZone[];    // parts with a build-up of their own (#37)
   wells?: Well[];          // stair openings over this floor (from the stairs below; derived, not in the file)
@@ -200,6 +201,16 @@ export interface Floor {
   motion: { entity?: string; room: string; at?: number[]; z?: number }[];   // entity: left out until bound (#38)
   leaks: { entity?: string; at: number[] }[];
   power: { sensor?: string; label?: string; kind?: string; at: number[] }[];
+}
+
+/** A solid block (#87): a chimney or closet core. Cut at the floor view's height like a wall (a filled top), a boundary for rooms. */
+export interface Block {
+  points: P2[];            // the outline in plan (a `rect` is read as its four corners)
+  rect?: Rect | null;      // when given as a rect
+  height: number | null;   // from the floor up; null: the floor's height
+  material: string;        // its faces (wall)
+  name?: string | null;
+  src: string;
 }
 
 /** A balcony: a slab level with the floor, outside an outer wall, with a railing on its other three sides (#123). */

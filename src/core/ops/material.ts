@@ -4,11 +4,11 @@
 // Deleting a material that something uses is refused unless `replace_with` names another one.
 import type { HouseDocument } from '../document.ts';
 import { OpError } from '../edit-ops.ts';
-import { LIBRARY, PATTERNS } from '../../geom/materials.ts';
+import { LIBRARY, PATTERNS, paintProblem } from '../../geom/materials.ts';
 
 const isObj = (v: unknown): v is Record<string, any> => !!v && typeof v === 'object' && !Array.isArray(v);
 
-export const MATERIAL_FIELDS = ['name', 'color', 'rough', 'metal', 'alpha', 'like', 'pattern', 'scale', 'cover'] as const;
+export const MATERIAL_FIELDS = ['name', 'color', 'rough', 'metal', 'alpha', 'like', 'pattern', 'scale', 'cover', 'paint'] as const;
 export const MATERIAL_COVERS = ['grass', 'leaf', 'roof', 'paved'];
 const ID = /^[a-z0-9][a-z0-9_]*$/;
 /** Keys whose text is a name or an identity, never a material reference. */
@@ -33,6 +33,12 @@ function field(doc: HouseDocument, id: string, k: string, v: unknown): unknown {
     }
     case 'pattern': if (typeof v !== 'string' || !PATTERNS.has(v)) throw new OpError(`pattern is one of ${[...PATTERNS].join(', ')}`, k); return v;
     case 'scale': if (typeof v !== 'number' || !(v >= 0.01) || v > 100) throw new OpError('scale is a number from 0.01 to 100 (1 = real size)', k); return v;
+    case 'paint': {
+      const why = paintProblem(v);
+      if (why) throw new OpError(why, k);
+      const p = v as Record<string, string>;
+      return { vendor: p.vendor, code: p.code, ...(p.name ? { name: p.name.trim() } : {}), ...(p.ncs ? { ncs: p.ncs.trim() } : {}) };
+    }
     case 'cover': if (typeof v !== 'string' || !MATERIAL_COVERS.includes(v)) throw new OpError(`cover is ${MATERIAL_COVERS.join(', ')}`, k); return v;
   }
   throw new OpError(`material has no field '${k}'; use ${MATERIAL_FIELDS.join(', ')}`, k);
@@ -124,8 +130,8 @@ export function deleteMaterial(doc: HouseDocument, id: string, replaceWith?: unk
 }
 
 export const MATERIAL_COMMANDS: { op: string; fields: string[]; summary: string; example: string }[] = [
-  { op: 'material.add', fields: ['id', ...MATERIAL_FIELDS], summary: 'add a material of the house: id (a-z, 0-9, _), color #rrggbb (required), name, rough, metal, alpha (0 to 1), like (a builder or house material whose pattern and weather it takes), pattern (brick, herringbone, floor_tiles …), scale (pattern size, 1 = real), cover (grass|leaf|roof|paved). Then use the id anywhere a material goes', example: '{"op":"material.add","id":"fasad","name":"Light brick","color":"#d9cfc0","pattern":"brick","scale":1.2}' },
-  { op: 'material.set', fields: ['id', ...MATERIAL_FIELDS], summary: 'change fields of one of the house\'s materials; null removes a field (not the color)', example: '{"op":"material.set","id":"fasad","color":"#cfc3b0","rough":0.9}' },
+  { op: 'material.add', fields: ['id', ...MATERIAL_FIELDS], summary: 'add a material of the house: id (a-z, 0-9, _), color #rrggbb (required), name, rough, metal, alpha (0 to 1), like (a builder or house material whose pattern and weather it takes), pattern (brick, herringbone, floor_tiles …), scale (pattern size, 1 = real), cover (grass|leaf|roof|paved), paint ({vendor a-z0-9_, code, name?, ncs?}: which paint maker the color is). Then use the id anywhere a material goes', example: '{"op":"material.add","id":"fasad","name":"Light brick","color":"#d9cfc0","pattern":"brick","scale":1.2}' },
+  { op: 'material.set', fields: ['id', ...MATERIAL_FIELDS], summary: 'change fields of one of the house\'s materials; null removes a field (not the color; paint:null drops the paint record)', example: '{"op":"material.set","id":"fasad","color":"#cfc3b0","rough":0.9}' },
   { op: 'material.delete', fields: ['id', 'replace_with'], summary: 'delete a house material; refused while something uses it unless replace_with (a material id or #rrggbb) takes its place everywhere', example: '{"op":"material.delete","id":"fasad","replace_with":"brick"}' },
 ];
 

@@ -7,6 +7,7 @@ import type { Editor } from './editor.ts';
 import type { EditCommand } from './commands.ts';
 import { roomOutline } from '../geom/room-geometry.ts';
 import { findEnclosure, type Enclosure } from '../geom/enclosure.ts';
+import { blockWalls, inBlock } from '../geom/block.ts';
 import { ACCENT, DRAW, marker, polyline } from './overlay.ts';
 import { dist, type P } from './snap.ts';
 import { Tool } from './tool-base.ts';
@@ -166,8 +167,9 @@ export class RoomTool extends Tool {
       this.ov.tag('room-find-tag', this.ov.tagText('room-find-tag'), this.at3(p, 0.1), 'ok');
       return;
     }
-    const walls = this.ed.house?.floors[this.vp.floor]?.walls ?? [];
-    const e = findEnclosure(walls, p);
+    const fl = this.ed.house?.floors[this.vp.floor];
+    const walls = fl ? [...fl.walls, ...blockWalls(fl.blocks, fl.walls)] : [];   // blocks bound rooms (#87)
+    const e: Enclosure = inBlock(fl?.blocks, p) ? { status: 'on-wall', point: p, issues: [], onWall: [] } : findEnclosure(walls, p);
     this.lastEnc = e;
     this.ov.clear('room-find');
     if (e.status === 'enclosed' && e.boundary) {

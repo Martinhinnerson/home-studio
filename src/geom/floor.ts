@@ -208,6 +208,7 @@ class FloorBuilder {
     this.rooms();
     this.stairs();
     this.balconies();
+    this.blocks();
     this.wells();
     this.sensors();
     this.bim.name = this.s.name;
@@ -990,6 +991,23 @@ class FloorBuilder {
       }
       this.done(b, { role: 'stairs', well: 1 });
     }
+  }
+
+  /** Solid blocks (#87): a mass from the floor up, cut at the floor view's height like a wall (a filled
+   *  top in the wall-cut colour), with the rest above the cut as an upper part that fades with the walls. */
+  blocks(): void {
+    (this.s.blocks ?? []).forEach((b, i) => {
+      const H = this.H, top = b.height ?? this.FULL, m = this.M.get(b.material);
+      const name = b.name || `Block ${i + 1}`;
+      const low = new Part(name, b.src);
+      low.mesh.slab(b.points, 0, Math.min(top, H), m, top > H + 1e-6 ? this.m_cap : m);
+      this.done(low, { role: 'walls', block: 1 });
+      if (top <= H + 1e-6) return;
+      const up = new Part(`${name} upper`, b.src);
+      up.mesh.slab(b.points, H - OVERLAP, top, m);
+      editNew(up.mesh, null, (t) => (t.n[2] < -0.9 ? null : undefined));
+      this.done(up, { role: 'wall_upper', upper: UPPER_FADES });
+    });
   }
 
   /** Balconies (#123): the slab and its railing, outside an outer wall, level with this floor. */

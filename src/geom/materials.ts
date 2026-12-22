@@ -24,6 +24,21 @@ export interface MaterialSpec {
   pattern?: string;
   cover?: string;
   scale?: number;          // a pattern's size: 2 = twice as large (default 1)
+  paint?: PaintRef;        // which maker's paint this colour is (label only; `color` is what renders)
+}
+
+/** A paint maker's colour a material stands for (#185). Metadata only: the house renders from `color`. */
+export interface PaintRef { vendor: string; code: string; name?: string; ncs?: string }
+
+/** Why `v` is not a valid paint record, or null when it is (vendor a-z0-9_, code text, optional name and ncs). */
+export function paintProblem(v: unknown): string | null {
+  if (!v || typeof v !== 'object' || Array.isArray(v)) return 'paint is {vendor, code, name?, ncs?}';
+  const o = v as Record<string, unknown>;
+  for (const k of Object.keys(o)) if (!['vendor', 'code', 'name', 'ncs'].includes(k)) return `paint has no field '${k}'; use vendor, code, name, ncs`;
+  if (typeof o.vendor !== 'string' || !/^[a-z0-9_]+$/.test(o.vendor)) return 'paint.vendor is lowercase letters, digits and _ (e.g. jotun)';
+  if (typeof o.code !== 'string' || !o.code.trim()) return 'paint.code is text (quote it: "0000")';
+  for (const k of ['name', 'ncs']) if (o[k] !== undefined && (typeof o[k] !== 'string' || !(o[k] as string).trim())) return `paint.${k} is text`;
+  return null;
 }
 
 type Entry = [name: string, color: string, rough: number, alpha?: number];
@@ -204,5 +219,11 @@ function extrasFor(like: string, c: MaterialSpec): Record<string, string | numbe
   if (c.scale !== undefined && pattern) x.scale = c.scale;
   if (like === 'glass') x.glass = 1;
   if (like === 'screen') x.screen = 1;
+  if (c.paint) {
+    x.paint_vendor = c.paint.vendor;
+    x.paint_code = c.paint.code;
+    if (c.paint.name) x.paint_name = c.paint.name;
+    if (c.paint.ncs) x.paint_ncs = c.paint.ncs;
+  }
   return x;
 }

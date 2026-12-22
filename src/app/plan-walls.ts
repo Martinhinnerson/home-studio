@@ -82,6 +82,8 @@ function diagonalJoin(floor: Floor, w: Wall, px: number, py: number, dx: number,
 
 /** SVG fragment in house metres, Y up. The surrounding view flips the Y axis. */
 export function wallSvg(f: Floor): string {
-  return `<g class="plan-walls" fill="${INK}" stroke="none">${f.walls.map(w => wallParts(w,f)).join('')}</g>` +
+  // solid blocks (#87) are drawn filled like a wall's cut
+  const blocks = (f.blocks ?? []).map(b => `<path data-src="${b.src}" d="M${b.points.map(p => `${n(p[0])} ${n(p[1])}`).join('L')}Z"/>`).join('');
+  return `<g class="plan-walls" fill="${INK}" stroke="none">${f.walls.map(w => wallParts(w,f)).join('')}${blocks}</g>` +
     f.doors.map(swingSvg).join('');
 }

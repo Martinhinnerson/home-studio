@@ -10,6 +10,7 @@ import * as stairOps from '../core/ops/stair.ts';
 import * as roofOps from '../core/ops/roof.ts';
 import * as roofWinOps from '../core/ops/roofwin.ts';
 import * as balconyOps from '../core/ops/balcony.ts';
+import * as blockOps from '../core/ops/block.ts';
 import * as gardenOps from '../core/ops/garden.ts';
 import * as wellOps from '../core/ops/stairwell.ts';
 import * as itemOps from '../core/ops/item.ts';
@@ -76,6 +77,7 @@ export type EditCommand = Base & (
   | { op: 'dormer.delete'; dormer: string }
   | { op: 'roofwin.add' | 'roofwin.set' | 'roofwin.delete'; roof?: string; window?: string; [field: string]: unknown }
   | { op: 'balcony.add' | 'balcony.set' | 'balcony.delete'; floor?: string; balcony?: string; [field: string]: unknown }
+  | { op: 'block.add' | 'block.set' | 'block.delete'; floor?: string; block?: string; [field: string]: unknown }
   | { op: 'material.add' | 'material.set'; id: string; [field: string]: unknown }
   | { op: 'material.delete'; id: string; replace_with?: string }
   | { op: 'building.add' | 'building.set' | 'building.delete' | 'building.settle' | 'building.pad'; building?: string | null; [field: string]: unknown }
@@ -136,6 +138,7 @@ export const COMMANDS: { op: string; fields: string[]; summary: string; example:
   ...roofOps.ROOF_COMMANDS,
   ...roofWinOps.ROOFWIN_COMMANDS,
   ...balconyOps.BALCONY_COMMANDS,
+  ...blockOps.BLOCK_COMMANDS,
   ...gardenOps.GARDEN_COMMANDS,
   ...materialOps.MATERIAL_COMMANDS,
   ...buildingOps.BUILDING_COMMANDS,
@@ -167,6 +170,7 @@ type Target =
   | roofOps.RoofTarget
   | roofWinOps.RoofWinTarget
   | balconyOps.BalconyTarget
+  | blockOps.BlockTarget
   | gardenOps.GardenTarget
   | buildingOps.BuildingTarget
   | terrainOps.TerrainTarget
@@ -564,6 +568,11 @@ class Run {
       }
       case 'balcony.add': case 'balcony.set': case 'balcony.delete': {
         const r = balconyOps.balconyCommand(doc, c as balconyOps.BalconyCommand, this.aliases as any, (v, f, signed) => this.len(v, f, signed));
+        push(c.op, r.change);
+        return r.target && this.bind(c, r.target);
+      }
+      case 'block.add': case 'block.set': case 'block.delete': {
+        const r = blockOps.blockCommand(doc, c as blockOps.BlockCommand, this.aliases as any, (v, f, signed) => this.len(v, f, signed));
         push(c.op, r.change);
         return r.target && this.bind(c, r.target);
       }

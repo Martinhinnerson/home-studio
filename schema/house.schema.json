@@ -878,6 +878,22 @@
        }
       }
      },
+     "blocks": {
+      "type": "array",
+      "description": "solid blocks that are not rooms (a chimney or closet core): cut like a wall in the floor view with a filled top, drawn filled in the plan, a boundary for rooms",
+      "items": {
+       "type": "object",
+       "additionalProperties": false,
+       "oneOf": [{"required": ["rect"]}, {"required": ["points"]}],
+       "properties": {
+        "rect": {"type": "array", "items": {"type": "number"}, "minItems": 4, "maxItems": 4, "description": "[x0, y0, x1, y1] in metres"},
+        "points": {"type": "array", "items": {"type": "array", "items": {"type": "number"}, "minItems": 2, "maxItems": 2}, "minItems": 3, "description": "the outline [x, y] in metres, instead of rect"},
+        "height": {"type": "number", "description": "from the floor up (default: the floor's height)"},
+        "material": {"type": "string", "description": "its faces (wall)"},
+        "name": {"type": "string"}
+       }
+      }
+     },
      "stairs": {
       "type": "array",
       "items": {
@@ -1817,6 +1833,18 @@
        "roof",
        "paved"
       ]
+     },
+     "paint": {
+      "type": "object",
+      "description": "which paint maker's colour `color` is (label only; the house renders from `color`)",
+      "required": ["vendor", "code"],
+      "additionalProperties": false,
+      "properties": {
+       "vendor": {"type": "string", "pattern": "^[a-z0-9_]+$"},
+       "code": {"type": "string", "minLength": 1},
+       "name": {"type": "string"},
+       "ncs": {"type": "string"}
+      }
      }
     }
    }

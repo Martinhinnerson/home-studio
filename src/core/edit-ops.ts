@@ -14,6 +14,7 @@ import { paintFace, type FaceValue } from '../geom/face-paint.ts';
 import { openingSpan, placeOpening, resolveOpening, solidSpans, validateOpening, wallFrame, type FloorHeights, type OpeningIssue } from '../geom/openings.ts';
 import { selfCrossing } from '../geom/opening-shapes.ts';
 import { findEnclosure } from '../geom/enclosure.ts';
+import { blockWalls, inBlock } from '../geom/block.ts';
 import { RoomGeometryError, roomOutline } from '../geom/room-geometry.ts';
 import { referenceImpact, type RefImpact } from './references.ts';
 import { roomAt } from '../ha/match.ts';
@@ -609,7 +610,8 @@ function rectPoints(r: number[]): P2[] { return [[r[0], r[1]], [r[2], r[1]], [r[
 /** The shape as {rects} or {points}, checked. A click finds the walls round it (centre lines). */
 function resolveShape(doc: HouseDocument, fi: number, shape: Shape): { rects: number[][] } | { points: P2[]; rect: number[] | null } {
   if ('click' in shape) {
-    const walls = house(doc).floors[fi].walls;
+    const fl = house(doc).floors[fi], walls = [...fl.walls, ...blockWalls(fl.blocks, fl.walls)];   // a solid block is a boundary (#87)
+    if (inBlock(fl.blocks, shape.click)) throw new OpError(`no room at ${fmt(shape.click)}: the point is inside a solid block`, 'from_click');
     const e = findEnclosure(walls, shape.click, { ignoreIslands: true });
     if (e.status === 'leak') {
       const l = e.leaks ?? [];
