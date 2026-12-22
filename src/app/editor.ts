@@ -21,6 +21,7 @@ import { anchor, follow, refOf, type SelectionAnchor } from './selection-set.ts'
 import { drawExtras } from './selection-draw.ts';
 import { ObjectStates } from './object-states.ts';
 import type { Viewport } from './viewport.ts';
+import { FEATURE_TYPES } from '../core/site-features.ts';
 
 export type SelKind = 'wall' | 'opening' | 'room' | 'item' | 'stair' | 'roof' | 'entry';
 
@@ -424,6 +425,14 @@ export class Editor {
         }
         return this.overlay.set('selection', group);
       }
+    }
+    // an area in the site plan: its own shape (its model is many strips, each of which would get an outline)
+    const area = this.vp.site && this.vp.mode === 'plan' && s.uid ? this.house?.site.features?.find((f) => f.uid === s.uid) : undefined;
+    if (area && FEATURE_TYPES[area.type]?.shape === 'area') {
+      const z = this.house!.site.grade + 0.02, group = new Group();
+      group.name = 'selection-area';
+      group.add(selectionPrism(area.points as [number, number][], z, z));
+      return this.overlay.set('selection', group);
     }
     const objs = this.vp.objectsWhere((x) => (s.uid ? x.uid === s.uid || String(x.uid ?? '').startsWith(s.uid + '/') : !!s.src && x.src === s.src));
     if (objs.length) return this.overlay.set('selection', outlineOf(objs, this.vp.root));

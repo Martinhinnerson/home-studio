@@ -104,6 +104,22 @@ try {
       await undo();
       await same('patio', before);
 
+      // with Shift a press on the selected area is the selection's (#209): a drag draws the box, a click adds
+      await p.evaluate(() => { const { ed } = (window as any).studio; ed.select(ed.selectionFrom({ uid: 'patio' })); });
+      await p.keyboard.down('Shift');
+      await drag([13, 7.5], [13.6, 8]);
+      assert.deepEqual(await points('patio'), before, `${width} px: Shift-drag moves nothing`);
+      await p.evaluate(() => { const { ed } = (window as any).studio; ed.select(ed.selectionFrom({ uid: 'lawn' })); });
+      await clickAt(13, 7.5);
+      await clickAt(15.7, 7.5);
+      await p.keyboard.up('Shift');
+      assert.deepEqual(await p.evaluate(() => (window as any).studio.ed.selected.map((x: any) => x.uid)), ['patio'], `${width} px: Shift-click added the patio, then took the lawn out`);
+      // the outline is the area's own shape, not its mesh's strips
+      assert.equal(await p.evaluate(() => {
+        const { ed, vp } = (window as any).studio; ed.select(ed.selectionFrom({ uid: 'lawn' }));
+        let n = 0; vp.root.parent.traverse((o: any) => { if (o.name === 'selection-area') n++; }); return n;
+      }), 1, `${width} px: the lawn has one outline`);
+
       // Delete removes it; undo brings it back
       await p.evaluate(() => { const { ed } = (window as any).studio; ed.select(ed.selectionFrom({ uid: 'patio' })); });
       await p.locator('#viewport').focus().catch(() => {});

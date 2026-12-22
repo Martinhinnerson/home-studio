@@ -347,8 +347,9 @@ export class SiteTool extends Tool {
       this.grab = { index: i, to: f.points[i] };
       return true;
     }
-    // #355: a press on the selected feature itself (the one picked there, not a bed on top of a lawn) moves it whole
-    if (this.move && f) {
+    // #355: a press on the selected feature itself (the one picked there, not a bed on top of a lawn) moves it whole;
+    // a press with Shift is the selection's (#209: the box, adding), Shift during the drag still means off the grid
+    if (this.move && f && !ev.shiftKey) {
       const q = this.vp.sitePoint(ev, this.ed.house?.site);
       if (q && this.ed.house && sitePick(this.ed.house, [q[0], q[1]], this.tol(6)) === f.uid) {
         this.body = { from: [q[0], q[1]], by: [0, 0] };
