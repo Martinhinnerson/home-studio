@@ -387,6 +387,11 @@ details.adv .path { font-size: 12px; }
 
 /* the materials library (#50) */
 .library.materials .new-material { margin: 8px 0 0; width: 100%; }
+.library.materials .add-row { display: flex; gap: 6px; margin-top: 8px; }
+.library.materials .add-row button { flex: 1; margin: 0; width: auto; }
+.paint-ref { color: var(--muted, #667); font-size: 11px; flex-basis: 100%; }
+#palette-dialog { max-width: 520px; width: 92vw; }
+#palette-dialog .actions { display: flex; justify-content: flex-end; margin-top: 10px; }
 #panel .library .card.armed { border-color: var(--btn-on); box-shadow: 0 0 0 2px var(--btn-on); }
 #new-material .preview { display: flex; justify-content: center; margin: 8px 0; }
 #new-material .preview img { border-radius: 8px; border: 1px solid var(--line); image-rendering: auto; }
@@ -571,7 +576,10 @@ dialog.changes { width: min(520px, 94vw); max-height: 75vh; padding: 14px; }
 #tool-options #site-types { flex-wrap: wrap; }
 #tool-options #site-types button, #tool-options #site-mode button { white-space: nowrap; }
 /* the options sit beside the tool's name and wrap within themselves: one row less over the plan */
-@container vp (min-width: 701px) { #context-bar:is([data-tool=areas], [data-tool=paths], [data-tool=fences]) #tool-options { flex: 1 1 0; min-width: 0; } }
+@container vp (min-width: 701px) {
+  #context-bar:is([data-tool=areas], [data-tool=paths], [data-tool=fences]) { max-width: calc(100% - 300px); }
+  #context-bar:is([data-tool=areas], [data-tool=paths], [data-tool=fences]) #tool-options { flex: 1 1 0; min-width: 0; }
+}
 @container vp (max-width: 700px) {
   #context-bar { flex-wrap: wrap; white-space: normal; max-height: 45%; overflow-y: auto; }
   #context-bar #tool-options { flex: 1 1 100%; flex-wrap: wrap; white-space: normal; min-width: 0; }
@@ -594,4 +602,6 @@ dialog.changes { width: min(520px, 94vw); max-height: 75vh; padding: 14px; }
 .palette-picker .pp-swatch b, .palette-picker .pp-swatch small { padding: 0 5px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .palette-picker .pp-swatch small { color: var(--muted); font-size: 11px; }
 .palette-picker .pp-note, .palette-picker .pp-diff { color: var(--muted); font-size: 12px; margin: 6px 0 0; }
+.palette-picker .pp-drift-row { font-size: 12px; margin: 6px 0 0; }
+.palette-picker .pp-drift-row button { margin-left: 4px; }
 .palette-picker .pp-note code { word-break: break-all; }

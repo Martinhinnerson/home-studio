@@ -57,7 +57,7 @@ try {
     await p.click('#tools [data-tool=areas]');
     await p.selectOption('#site-type', 'deck');
     await p.selectOption('#site-steps', 's');
-    for (const [x, y] of [[0.55, 0.1], [0.8, 0.1], [0.8, 0.3], [0.55, 0.3]]) await tap(px(x), py(y));
+    for (const [x, y] of [[0.55, 0.16], [0.8, 0.16], [0.8, 0.32], [0.55, 0.32]]) await tap(px(x), py(y));   // above the option bar (#92: chips, two rows)
     await p.keyboard.press('Enter');
     await count(3);
     assert.equal((await features())[2].steps, 's');

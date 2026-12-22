@@ -1,11 +1,13 @@
 ---
 id: 92
 title: Remake site editing tools
-status: open
+status: taken
 labels:
   - idea
 created: 2026-12-21T16:46:15.909Z
 by: owner
+taken_by: claude-sitetools
+taken_at: 2026-12-22T15:02:35.986Z
 context:
   house: Hemma
   view: floor
@@ -28,3 +30,5 @@ Think this through turougly and split into subtasks.
 ## Log
 
 - 2026-12-21T16:46:15.913Z owner: screenshot: files/92-1.png
+- 2026-12-22T15:02:35.986Z claude-sitetools: taken
+- 2026-12-22T15:14:00.460Z claude-sitetools: Design in docs/site-tools.md (audit, option bar with type chips and draw modes, freehand via RDP at 4 px tolerance, editing after placement, the pattern for walls/rooms/openings/stairs, 375 px rules). Subtasks #192-#200; #192 (Areas chips + Points/Rectangle/Freehand, and type chips for Paths and Fences) done, uncommitted. The 375 px bar now wraps instead of clipping (fixes the Walls tool's hidden outer/thickness). Left open for the subtasks.

@@ -66,6 +66,7 @@ export function featureSections(ui: SiteUi, s: Selection, v: any): boolean {
   const pick = (label: string, key: string, options: [string, string][], dflt: string) =>
     ui.row(label, ui.seg(options, v[key] === undefined || v[key] === null || v[key] === false ? dflt : String(v[key]), (k) => choose(key, k === dflt ? null : k)));
   const kinds = [
+    type === 'paving' && pick('Pattern', 'pattern', [['stretcher', 'Stretcher'], ['herringbone', 'Herringbone'], ['slabs', 'Slabs'], ['gravel', 'Gravel']], 'stretcher'),
     type === 'road' && pick('Centre line', 'centre', [['dashed', 'Dashed'], ['solid', 'Solid'], ['none', 'None']], 'dashed'),
     type === 'fence' && pick('Style', 'style', [['picket', 'Picket'], ['board', 'Board'], ['panel', 'Panel'], ['mesh', 'Mesh'], ['glass', 'Glass']], 'picket'),
   ].filter(Boolean) as HTMLElement[];

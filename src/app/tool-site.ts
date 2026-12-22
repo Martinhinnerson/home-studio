@@ -10,6 +10,7 @@
 import { applyCommands, type EditCommand } from './commands.ts';
 import { groundAt, solveTerrain } from '../geom/terrain.ts';
 import { FEATURE_TYPES } from '../core/site-features.ts';
+import { freehandOutline, selfCrossing } from '../geom/freehand.ts';
 import { uidKey, uids } from '../core/normalize.ts';
 import type { Editor } from './editor.ts';
 import { ACCENT, DRAW, marker, polyline } from './overlay.ts';
@@ -28,6 +29,23 @@ const KINDS: Record<SiteKind, { types: string[]; hint: string }> = {
     hint: 'Click corners to draw a lawn, paving, deck, bed, pond, terrace or pool; Enter or double-click closes it, Esc drops it. Select an area (V) to drag its corners with this tool; Alt-click a corner removes it, Alt-click an edge adds one. Shift: no snapping.' },
 };
 
+/** #92: the chips' names for the types (the file's type names where they read well). */
+const TYPE_LABEL: Record<string, string> = { water: 'Pond', wall: 'Garden wall', kerb: 'Kerb', edging: 'Edging' };
+const typeLabel = (t: string) => TYPE_LABEL[t] ?? t.charAt(0).toUpperCase() + t.slice(1);
+
+/** #92: how the Areas tool draws an outline: click corners, drag a rectangle, or sketch it freehand. */
+export type DrawMode = 'points' | 'rect' | 'freehand';
+const DRAW_MODES: [DrawMode, string, string][] = [
+  ['points', 'Points', 'Click corners; Enter or double-click closes the outline'],
+  ['rect', 'Rectangle', 'Drag from corner to corner'],
+  ['freehand', 'Freehand', 'Drag to sketch the outline; it is simplified to a clean shape when you let go'],
+];
+const MODE_HINT: Record<DrawMode, string> = {
+  points: KINDS.areas.hint,
+  rect: 'Drag from one corner to the opposite one to draw a rectangular lawn, paving, deck, bed, pond, terrace or pool. Select an area (V) to drag its corners. Shift: no snapping.',
+  freehand: 'Drag to sketch the outline of a lawn, bed, pond or other area; let go to close it. It becomes a clean shape with fewer corners the further you zoom out; drag its corners after. Esc drops the sketch.',
+};
+
 const GATED = ['fence', 'hedge', 'wall'];
 const STEPPED = ['terrace', 'deck'];
 
@@ -35,7 +53,13 @@ interface Picked { path: (string | number)[]; index: number; uid: string; raw: a
 
 export class SiteTool extends Tool {
   readonly name: SiteKind;
-  readonly hint: string;
+  private baseHint: string;
+  /** The Areas tool's draw mode (#92); the line tools always click points. */
+  mode: DrawMode = 'points';
+  /** A freehand sketch in progress: the pointer's samples on the ground. */
+  private sketch: P[] | null = null;
+  /** A rectangle being dragged: its first corner and the corner under the pointer. */
+  private rect: { from: P; to: P } | null = null;
   /** The draft: points so far. */
   pts: P[] = [];
   type: string;
@@ -50,17 +74,26 @@ export class SiteTool extends Tool {
   constructor(ed: Editor, readonly kind: SiteKind) {
     super(ed);
     this.name = kind;
-    this.hint = KINDS[kind].hint;
+    this.baseHint = KINDS[kind].hint;
     this.type = KINDS[kind].types[0];
     ed.on((what) => { if (this.live && (what === 'selection' || what === 'doc' || what === 'model')) this.handles(); });
   }
+
+  get hint(): string { return this.kind === 'areas' ? MODE_HINT[this.mode] : this.baseHint; }
+  /** A freehand sketch may end where it began: the viewer must not take that for a cancelled drag. */
+  get sketching(): boolean { return !!this.sketch; }
 
   private get def() { return FEATURE_TYPES[this.type as keyof typeof FEATURE_TYPES]; }
   private get isLine(): boolean { return this.def.shape === 'line'; }
   private get minPoints(): number { return this.isLine ? 2 : 3; }
 
   options(el: HTMLElement): void {
-    el.innerHTML = `<label>type <select id="site-type">${KINDS[this.kind].types.map((t) => `<option>${t}</option>`).join('')}</select></label>
+    // #92: the types as chips (the native select stays for the keyboard and scripts, out of sight), and for
+    // areas the draw mode
+    const types = KINDS[this.kind].types, noun = this.kind === 'areas' ? 'Area' : this.kind === 'paths' ? 'Path' : 'Line';
+    el.innerHTML = `<span class="seg chips" role="group" aria-label="${noun} type" id="site-types">${types.map((t) => `<button type="button" data-type="${t}">${typeLabel(t)}</button>`).join('')}</span>
+      <label class="native-option site-native">type <select id="site-type">${types.map((t) => `<option value="${t}">${t}</option>`).join('')}</select></label>
+      ${this.kind === 'areas' ? `<span class="seg" role="group" aria-label="Draw" id="site-mode">${DRAW_MODES.map(([k, t, tip]) => `<button type="button" id="site-${k}" data-mode="${k}" title="${tip}">${t}</button>`).join('')}</span>` : ''}
       <label id="site-width-l">width <input type="number" id="site-width" step="0.01" min="0.01" style="width:5em"> m</label>
       <label id="site-steps-l">steps <select id="site-steps"><option value="">none</option><option value="n">north</option><option value="e">east</option><option value="s">south</option><option value="w">west</option></select></label>
       <label id="site-style-l">style <select id="site-style"><option value="">picket</option><option>board</option><option>panel</option><option>mesh</option><option>glass</option></select></label>
@@ -68,6 +101,10 @@ export class SiteTool extends Tool {
     const type = el.querySelector<HTMLSelectElement>('#site-type')!, width = el.querySelector<HTMLInputElement>('#site-width')!;
     const steps = el.querySelector<HTMLSelectElement>('#site-steps')!, gate = el.querySelector<HTMLInputElement>('#site-gate')!;
     const sync = () => {
+      for (const b of el.querySelectorAll<HTMLButtonElement>('#site-types button')) { b.classList.toggle('on', b.dataset.type === this.type); b.setAttribute('aria-pressed', String(b.dataset.type === this.type)); }
+      for (const b of el.querySelectorAll<HTMLButtonElement>('#site-mode button')) { b.classList.toggle('on', b.dataset.mode === this.mode); b.setAttribute('aria-pressed', String(b.dataset.mode === this.mode)); }
+      const hint = document.getElementById('hint');
+      if (hint && !hint.className) { hint.textContent = this.hint + ' Space-drag pans.'; hint.title = hint.textContent; }
       width.placeholder = String(this.def.width ?? '');
       el.querySelector<HTMLElement>('#site-width-l')!.hidden = !this.isLine;
       el.querySelector<HTMLElement>('#site-steps-l')!.hidden = !STEPPED.includes(this.type);
@@ -81,6 +118,16 @@ export class SiteTool extends Tool {
     style.value = this.style;
     style.onchange = () => { this.style = style.value; };
     type.onchange = () => { this.type = type.value; this.width = ''; width.value = ''; this.steps = ''; steps.value = ''; sync(); };
+    for (const b of el.querySelectorAll<HTMLButtonElement>('#site-types button')) b.onclick = () => {
+      if (type.value === b.dataset.type) return;
+      type.value = b.dataset.type!;
+      type.dispatchEvent(new Event('change', { bubbles: true }));
+    };
+    for (const b of el.querySelectorAll<HTMLButtonElement>('#site-mode button')) b.onclick = () => {
+      this.mode = b.dataset.mode as DrawMode;
+      if (this.mode !== 'points' && this.pts.length) { this.pts = []; this.ov.clear('site-'); this.handles(); }
+      sync();
+    };
     width.oninput = () => { this.width = width.value; this.preview(); };
     steps.onchange = () => { this.steps = steps.value; };
     gate.onchange = () => { this.gateMode = gate.checked; };
@@ -92,6 +139,8 @@ export class SiteTool extends Tool {
   deactivate(): void {
     this.live = false;
     this.pts = [];
+    this.sketch = null;
+    this.rect = null;
     this.grab = null;
     this.cursor = null;
     super.deactivate();
@@ -99,6 +148,9 @@ export class SiteTool extends Tool {
 
   cancel(): void {
     this.grab = null;
+    this.sketch = null;
+    this.rect = null;
+    this.ov.clear('site-sketch');
     this.ov.clear('site-grab');
     this.handles();
   }
@@ -124,18 +176,25 @@ export class SiteTool extends Tool {
     this.ov.set('site-handles', g);
   }
 
+  /** The handle under the pointer, in screen pixels: a handle floats a little over the ground, so the
+   *  ground point under the pointer is not where it is drawn (#183). */
   private handleAt(f: Picked, ev: PointerEvent, px = 10): number {
-    const raw = this.vp.sitePoint(ev, this.ed.house?.site);
-    if (!raw) return -1;
-    let best = -1, bd = this.tol(px);
-    f.points.forEach((p, i) => { const d = dist(raw, p); if (d < bd) { bd = d; best = i; } });
+    const r = this.vp.el.getBoundingClientRect(), x = ev.clientX - r.left, y = ev.clientY - r.top;
+    let best = -1, bd = px;
+    f.points.forEach((p, i) => {
+      const s = this.vp.toScreen(this.at3(p, 0.1)), d = Math.hypot(s[0] - x, s[1] - y);
+      if (d < bd) { bd = d; best = i; }
+    });
     return best;
   }
 
   protected at3(p: P, dz = 0.02): [number, number, number] {
     const site = this.ed.house?.site;
     const grid = this.vp.mode !== 'plan' && site?.terrain && solveTerrain(site);
-    return grid ? [p[0], p[1], groundAt(grid, p[0], p[1]) + dz] : super.at3(p, dz);
+    if (grid) return [p[0], p[1], groundAt(grid, p[0], p[1]) + dz];
+    // flat ground lies at the site's grade, not at the level of the floor being looked at: a feature selected
+    // from a floor view (#183) has its handles on the ground, as the pointer (sitePoint) picks it
+    return [p[0], p[1], (site?.grade ?? this.fz) + dz];
   }
 
   /** The pointer on the ground: the grid, or a feature's point, the plot's or the house's corner (Shift: free). */
@@ -178,14 +237,50 @@ export class SiteTool extends Tool {
   down(ev: PointerEvent): boolean {
     if (this.pts.length || ev.altKey) return false;
     const f = this.picked();
-    if (!f) return false;
-    const i = this.handleAt(f, ev);
-    if (i < 0) return false;
-    this.grab = { index: i, to: f.points[i] };
+    const i = f ? this.handleAt(f, ev) : -1;
+    if (f && i >= 0) {
+      this.grab = { index: i, to: f.points[i] };
+      return true;
+    }
+    // #92: a rectangle or a freehand sketch starts where the press is (a handle of the selection wins)
+    if (this.kind !== 'areas' || this.mode === 'points') return false;
+    if (this.mode === 'rect') {
+      const p = this.point(ev);
+      if (!p) return false;
+      this.rect = { from: p, to: p };
+      return true;
+    }
+    const p = this.vp.sitePoint(ev, this.ed.house?.site);
+    if (!p) return false;
+    this.sketch = [[p[0], p[1]]];
     return true;
   }
 
+  /** The sketch or the rectangle so far, on the ground. */
+  private showSketch(): void {
+    if (this.sketch) this.ov.set('site-sketch', polyline(this.sketch.map((p) => this.at3(p, 0.06)), DRAW, false));
+    else if (this.rect) {
+      const { from: a, to: b } = this.rect;
+      this.ov.set('site-sketch', polyline(([[a[0], a[1]], [b[0], a[1]], [b[0], b[1]], [a[0], b[1]]] as P[]).map((p) => this.at3(p, 0.06)), DRAW, true));
+      const w = Math.abs(b[0] - a[0]), d = Math.abs(b[1] - a[1]);
+      this.ov.tag('site-len', `${w.toFixed(2)} × ${d.toFixed(2)} m`, this.at3([(a[0] + b[0]) / 2, (a[1] + b[1]) / 2], 0.06), 'dim');
+    }
+  }
+
   drag(ev: PointerEvent): void {
+    if (this.sketch) {
+      const p = this.vp.sitePoint(ev, this.ed.house?.site);
+      if (p) this.sketch.push([p[0], p[1]]);
+      this.ov.track(ev);
+      return this.showSketch();
+    }
+    if (this.rect) {
+      const p = this.point(ev);
+      if (p) this.rect.to = p;
+      this.ov.track(ev);
+      this.showSnap(p ? { p, kind: 'none' } : null);
+      return this.showSketch();
+    }
     const f = this.picked();
     if (!this.grab || !f) return;
     const p = this.point(ev, { uid: f.uid, index: this.grab.index });
@@ -198,6 +293,7 @@ export class SiteTool extends Tool {
   }
 
   up(_ev: PointerEvent, moved: boolean): void {
+    if (this.sketch || this.rect) return this.endShape(moved);
     const g = this.grab, f = this.picked();
     this.grab = null;
     this.ov.clear('site-grab');
@@ -230,6 +326,30 @@ export class SiteTool extends Tool {
     if (e.key === 'Escape' && (this.pts.length || this.grab)) { this.pts = []; this.grab = null; this.ov.clear('site-'); this.handles(); return true; }
     if (e.key === 'Backspace' && this.pts.length) { this.pts.pop(); this.preview(); this.handles(); return true; }
     return false;
+  }
+
+  /** #92: the rectangle or the freehand sketch, let go: an area of the chosen type, one step of undo. */
+  private endShape(moved: boolean): void {
+    const sketch = this.sketch, rect = this.rect;
+    this.sketch = null;
+    this.rect = null;
+    this.ov.clear('site-sketch');
+    this.ov.tag('site-len', null);
+    if (!moved) return this.ov.note(this.mode === 'rect' ? 'Drag from one corner to the opposite one.' : 'Drag to sketch the outline.', 'info', 2500);
+    let pts: P[] = [];
+    if (rect) {
+      const { from: a, to: b } = rect;
+      if (Math.abs(b[0] - a[0]) < 0.05 || Math.abs(b[1] - a[1]) < 0.05) return this.ov.note('Drag a larger rectangle.', 'info', 2500);
+      pts = [[a[0], a[1]], [b[0], a[1]], [b[0], b[1]], [a[0], b[1]]];
+    } else if (sketch) {
+      // the simplification's reach is a few screen pixels: zoomed out, fewer corners
+      pts = freehandOutline(sketch, Math.max(0.02, this.tol(4)));
+      if (!pts.length) return this.ov.note('That sketch has no area; drag round the outline.', 'warning', 3000);
+      if (selfCrossing(pts)) return this.ov.note('The outline crosses itself; sketch it again without crossing.', 'warning', 3500);
+    }
+    this.pts = pts;
+    this.finish();
+    if (this.pts.length) { this.pts = []; this.handles(); }    // refused: the message is showing; drop the draft
   }
 
   /** Make the draft a feature: one step of undo. */

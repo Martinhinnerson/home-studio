@@ -513,6 +513,8 @@ const finish = h('button', {}, 'Finish') as HTMLButtonElement;
 const cancel = h('button', {}, 'Cancel') as HTMLButtonElement;
 guide.append(step, finish, cancel);
 $('#context-bar').append(guide);   // #142: the step text and Finish/Cancel live in the floating tool bar
+// #92: the bar's height, so the floor switcher above it clears it when it wraps onto more rows
+new ResizeObserver(() => $('#viewport').style.setProperty('--ctx-h', `${$('#context-bar').offsetHeight}px`)).observe($('#context-bar'));
 function updateGuide() {
   const state = ed.doc && tool.guidance;
   const text = [revealedLayer, state ? state.step : ''].filter(Boolean).join(' ');
@@ -710,10 +712,12 @@ vpEl.addEventListener('pointerup', (ev) => {
   vp.controls.enabled = true;
   const release = d.release(ev.clientX, ev.clientY);
   taps = release === 'tap' && d.owner === tool ? taps + 1 : 0;
-  if (release === 'abort') return d.owner.cancel();     // back where it started: nothing changes
+  // back where it started: nothing changes; but a freehand sketch (#92) may close where it began
+  const loop = release === 'abort' && d.taken && d.owner.sketching;
+  if (release === 'abort' && !loop) return d.owner.cancel();
   if (!d.taken) { if (release === 'tap') d.owner.click(ev); return; }
-  if (release === 'drop') d.owner.drag(ev);
-  d.owner.up(ev, release === 'drop');
+  if (release === 'drop' || loop) d.owner.drag(ev);
+  d.owner.up(ev, release === 'drop' || loop);
 }, true);
 for (const event of ['pointercancel', 'lostpointercapture'] as const) {
   canvas.addEventListener(event, ev => { if (downAt?.id === ev.pointerId || twist?.second === ev.pointerId) cancelPointer(); });

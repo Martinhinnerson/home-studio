@@ -29,6 +29,7 @@ site:
     - {id: terrace-rail, type: rail, name: Terrace rail, points: [[8.85, 8.5], [8.85, 11.35]], z: 0.45}
     - {id: deck, type: deck, name: Deck, points: [[10.3, 1], [14.5, 1], [14.5, 5], [10.3, 5]], level: ground, z: -0.02, steps: e}
     - {id: patio, type: paving, name: Patio, pattern: herringbone, points: [[11, 6], [15, 6], [15, 9], [11, 9]]}
+    - {id: l-paving, type: paving, name: L paving, pattern: herringbone, points: [[-5, -6], [0, -6], [0, -4], [-3, -4], [-3, -2], [-5, -2]]}   # an L-shaped area (#183)
     - {id: pond, type: water, name: Pond, points: [[14, 11], [17, 11], [18, 13], [16, 14.2], [13.5, 13.5]], radius: 0.8, depth: 0.6}
     - {id: bed-west, type: bed, name: West bed, fill: mulch, points: [[-8, 0], [-6, 0], [-6, 6], [-8, 6]]}
     - {id: bed-edging, type: edging, name: Bed edging, closed: true, points: [[-8.05, -0.05], [-5.95, -0.05], [-5.95, 6.05], [-8.05, 6.05]]}

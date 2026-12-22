@@ -4,14 +4,16 @@
 import { chromium, serveEditor } from './guard.ts';
 import { strict as assert } from 'node:assert';
 import { join } from 'node:path';
-import { cpSync, mkdirSync, mkdtempSync } from 'node:fs';
+import { cpSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 
 const shots = process.env.PATHPICK_SHOTS;
 if (shots) mkdirSync(shots, { recursive: true });
 const dir = mkdtempSync(join(tmpdir(), 'pathpick-'));
 cpSync(join(import.meta.dir, '../fixtures/site/garden.yaml'), join(dir, 'house.yaml'));
-const server = serveEditor(() => new Map([['garden', dir]]));
+const slope = mkdtempSync(join(tmpdir(), 'pathpick-slope-'));
+writeFileSync(join(slope, 'house.yaml'), readFileSync(join(dir, 'house.yaml'), 'utf8').replace('  ground: grass\n', '  ground: grass\n  terrain: {corners: [-1.2, -1.5, 1.0, 0.8], step: 0.5, tension: 0.35}\n'));
+const server = serveEditor(() => new Map([['garden', dir], ['slope', slope]]));
 try {
   const b = await chromium.launch({ ...(process.env.CHROME_PATH ? { executablePath: process.env.CHROME_PATH } : { channel: 'chrome' }), args: ['--enable-unsafe-swiftshader'] });
   try {
@@ -93,6 +95,80 @@ try {
       await p.click('#undo');
       await p.waitForFunction(([id, b]) => JSON.stringify((window as any).studio.ed.raw.site.features.find((f: any) => f.id === id).points) === b, [id, before]);
     }
+
+    // #183: an L-shaped paving selected from a floor view (the ground floor, not the Site level): its point handles
+    // sit on the outline's corners, on the flat ground and on a slope, and Properties has the material picker.
+    const lPoints = (await feature('l-paving')).points as [number, number][];
+    const corners = async (uid: string) => p.evaluate((uid) => {
+      const { vp } = (window as any).studio;
+      vp.root.updateMatrixWorld(true);
+      const world = (o: any, i: number, geo: any) => { const v = new (vp.root.position.constructor)().fromBufferAttribute(geo.attributes.position, i); return v.applyMatrix4(o.matrixWorld); };
+      const handles: number[][] = [];
+      vp.overlay.updateMatrixWorld(true);
+      vp.overlay.traverse((o: any) => { if (o.geometry?.type === 'SphereGeometry') { const w = o.getWorldPosition(new (vp.root.position.constructor)()); handles.push([w.x, -w.z, w.y]); } });
+      const tops: number[][] = [];
+      for (const o of vp.objectsWhere((x: any) => x.uid === uid)) o.traverse((m: any) => {
+        if (!m.geometry?.attributes?.position) return;
+        for (let i = 0; i < m.geometry.attributes.position.count; i++) { const w = world(m, i, m.geometry); tops.push([w.x, -w.z, w.y]); }
+      });
+      return { handles, tops, shown: vp.mode };
+    }, uid);
+    const onCorners = async (label: string) => {
+      const uid = 'l-paving';
+      await p.evaluate((uid) => { const { ed } = (window as any).studio; ed.select(ed.selectionFrom({ uid })); }, uid);
+      await p.waitForTimeout(300);
+      const { handles, tops } = await corners(uid);
+      assert.equal(handles.length, lPoints.length, `${label}: one handle for each of the ${lPoints.length} corners, got ${handles.length}`);
+      for (const [x, y] of lPoints) {
+        const h = handles.find((q) => Math.hypot(q[0] - x, q[1] - y) < 0.02);
+        assert.ok(h, `${label}: a handle on the corner ${x},${y} (handles at ${JSON.stringify(handles.map((q) => q.map((v) => +v.toFixed(2))))})`);
+        const top = Math.max(...tops.filter((q) => Math.hypot(q[0] - x, q[1] - y) < 0.02).map((q) => q[2]));
+        assert.ok(Number.isFinite(top), `${label}: paving surface at ${x},${y}`);
+        assert.ok(h![2] - top > -0.02 && h![2] - top < 0.2, `${label}: handle at ${h![2].toFixed(2)} m, the paving surface at ${top.toFixed(2)} m, corner ${x},${y}`);
+      }
+    };
+    await p.click('#floors button:not([data-site])');   // the ground floor, in 3D
+    await p.waitForFunction(() => !(window as any).studio.vp.site);
+    await p.click('#frame');
+    await onCorners('flat ground, floor view');
+    await p.evaluate(() => (window as any).studio.vp.focusItem('l-paving'));
+    await p.waitForTimeout(500);
+    await shot('paving-handles-flat');
+
+    // Properties: the material, with its swatch, the library list and a colour; one change, one undo
+    const mat = p.locator('#properties .f', { has: p.locator('label', { hasText: /^Material$/ }) });
+    assert.equal(await mat.count(), 1, 'Properties has a Material row');
+    assert.ok(await mat.locator('.swatch').count(), 'the material row has a swatch');
+    assert.equal(await mat.locator('input[list=material-list]').count(), 1, 'the material row has the library list');
+    assert.ok((await p.locator('#material-list option').count()) > 5, 'the library list is filled');
+    const was = (await feature('l-paving')).material;
+    await mat.locator('input[list=material-list]').fill('slabs');
+    await mat.locator('input[list=material-list]').press('Enter');
+    await p.waitForFunction(() => (window as any).studio.ed.raw.site.features.find((f: any) => f.id === 'l-paving').material === 'slabs', null, { timeout: 4000 });
+    await p.click('#undo');
+    await p.waitForFunction((was) => (window as any).studio.ed.raw.site.features.find((f: any) => f.id === 'l-paving').material === was, was, { timeout: 4000 });
+
+    // a corner drag in that floor view edits the paving (one command, one undo)
+    {
+      await p.evaluate(() => { const { ed } = (window as any).studio; ed.select(ed.selectionFrom({ uid: 'l-paving' })); });
+      await p.evaluate(() => (window as any).studio.vp.focusItem('l-paving'));
+      await p.waitForTimeout(500);
+      const [fx, fy] = await p.evaluate(([x, y]) => { const { vp, ed } = (window as any).studio, r = vp.el.getBoundingClientRect(), s = vp.toScreen([x, y, ed.house.site.grade + 0.1]); return [r.left + s[0], r.top + s[1]]; }, lPoints[0]);
+      const before = JSON.stringify((await feature('l-paving')).points);
+      await p.mouse.move(fx, fy); await p.mouse.down(); await p.mouse.move(fx - 30, fy + 20, { steps: 5 }); await p.mouse.up();
+      await p.waitForFunction((b) => JSON.stringify((window as any).studio.ed.raw.site.features.find((f: any) => f.id === 'l-paving').points) !== b, before, { timeout: 4000 }).catch(async () => { throw new Error('dragging a handle of the paving changed nothing: ' + await p.evaluate(() => JSON.stringify({ sel: (window as any).studio.ed.selection?.uid, notes: [...document.querySelectorAll('.note, .labels *, #toast')].map((e) => e.textContent) }))); });
+      await p.click('#undo');
+      await p.waitForFunction((b) => JSON.stringify((window as any).studio.ed.raw.site.features.find((f: any) => f.id === 'l-paving').points) === b, before);
+    }
+
+    // the same on a slope: the paving is draped, the handles lie on it
+    await p.goto(server.url + '?example=slope&view=floor');
+    await p.waitForFunction(() => (window as any).studio.ed.ready);
+    await p.click('#frame');
+    await onCorners('slope, floor view');
+    await p.evaluate(() => (window as any).studio.vp.focusItem('l-paving'));
+    await p.waitForTimeout(500);
+    await shot('paving-handles-slope');
     assert.deepEqual(errors, []);
     console.log('Path pick: path, road and driveway select in the plan and in 3D, Properties opens, a point drag changes the file and undoes');
   } finally { await b.close(); }

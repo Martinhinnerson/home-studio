@@ -282,7 +282,7 @@ describe('preview --view plan --floor site', () => {
     const ok = run('--view', 'plan', '--floor', 'site', '--out', join(dir, 'site.svg'));
     expect(ok.exitCode).toBe(0);
     const info = JSON.parse(ok.stdout.toString().trim().split('\n').at(-1)!);
-    expect(info).toMatchObject({ floor: 'site', view: 'plan', features: 17, extentMetres: [-13, -15, 23, 19] });
+    expect(info).toMatchObject({ floor: 'site', view: 'plan', features: 18, extentMetres: [-13, -15, 23, 19] });
     expect(readFileSync(join(dir, 'site.svg'), 'utf8')).toContain('data-feature="pond"');
     const iso = run('--floor', 'site', '--out', join(dir, 'x.png'));
     expect(iso.exitCode).not.toBe(0);

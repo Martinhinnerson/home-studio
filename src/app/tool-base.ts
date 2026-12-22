@@ -28,6 +28,8 @@ export abstract class Tool {
     // the snap context is rebuilt after every change of the house
     ed.on?.((what) => { if (what === 'doc') this.snapCtx = null; });
   }
+  /** The drag taken is a sketch that may end where it began (a freehand outline, #92): not a cancelled drag. */
+  get sketching(): boolean { return false; }
   /** Take the drag that starts here? */
   down(_ev: PointerEvent): boolean { return false; }
   drag(_ev: PointerEvent): void {}
