@@ -79,7 +79,7 @@ export function mountMarks(ed: Editor, drawer: HTMLElement, open: (id:number) =>
     layer.replaceChildren();
     if (!ed.doc || (!mode && drawer.classList.contains('hidden'))) return;
     const floor = vp.floors[vp.floor]?.id;
-    const show = (f: string) => vp.mode === 'outside' || f === floor;
+    const show = (f: string) => vp.site || f === floor;
     function paint(stroke: Stroke) {
       if (!show(stroke.floor)) return;
       const pts = stroke.points.map(p => vp.toScreen(p));

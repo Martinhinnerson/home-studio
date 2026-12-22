@@ -250,6 +250,8 @@ export interface OpeningLimits {
   /** least clear wall between an opening and a wall end, another wall or a neighbouring opening. Default 0.1 m */
   jamb: number;
 }
+/** an opening this close to a joining wall's face sits flush against it (m) */
+const FLUSH = 0.005;
 export const DEFAULT_LIMITS: OpeningLimits = { minWidth: 0.3, minDoorWidth: 0.5, minHeight: 0.3, jamb: 0.1 };
 
 export type OpeningIssueCode =
@@ -311,7 +313,13 @@ export function validateOpening(wall: Wall, op: Opening, ctx: OpeningContext, in
       if (s.to > sol.from + EPS && s.from < sol.to - EPS) err('blocked', 'position', `${sol.by.id} occupies this part of the wall`, sol.by);
       else {
         const gap = s.to <= sol.from + EPS ? sol.from - s.to : s.from - sol.to;
-        if (gap < lim.jamb - EPS) err('end-clearance', 'position', `only ${m(gap)} of wall between the opening and ${sol.by.id}, need ${m(lim.jamb)}`, sol.by);
+        if (gap < lim.jamb - EPS) {
+          // a joining wall's face is a finished edge: an open passage, or an opening flush against it (no sliver of wall left), is only a warning
+          const joining = sol.kind !== 'crossing', flush = gap < FLUSH;
+          const text = `only ${m(gap)} of wall between the opening and ${sol.by.id}, need ${m(lim.jamb)}`;
+          if (joining && (op.kind === 'open' || flush)) warn('end-clearance', 'position', text);
+          else err('end-clearance', 'position', text, sol.by);
+        }
       }
     }
     if (s.from < lim.jamb - EPS && !(ctx.solids ?? []).some((q) => q.kind === 'end-from')) err('end-clearance', 'position', `only ${m(s.from)} of wall before the opening, need ${m(lim.jamb)}`);

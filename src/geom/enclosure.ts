@@ -20,6 +20,8 @@ export interface EnclosureOptions {
   passages?: ('door' | 'window' | 'open')[];
   /** Largest gap between wall ends tried as a leak; metres. Default 1.5. */
   maxGap?: number;
+  /** Walls standing free inside the space (a shaft, a pillar) are not an issue: the outline is the ring round them. */
+  ignoreIslands?: boolean;
 }
 
 export interface BridgedOpening { wall: WallRef; /** index into that wall's ops (sorted by a) */ opening: number; kind: 'window' | 'door' | 'open' }
@@ -294,7 +296,7 @@ export function findEnclosure(walls: readonly Wall[], point: P2, opts: Enclosure
     if (gp === myGroup || e.virtual || !inside(face.poly, arr.nodes[e.u])) return;
     (islands.get(gp) ?? islands.set(gp, new Set()).get(gp)!).add(e.walls[0]);
   });
-  for (const ws of islands.values()) {
+  if (!opts.ignoreIslands) for (const ws of islands.values()) {
     const list = [...ws].filter((w) => w !== undefined).sort((a, b) => a - b).map(ref);
     issues.push({ code: 'island', message: `walls ${list.map((r) => r.id).join(', ')} stand free inside this space (a shaft or pillar): an enclosure with a hole is not supported`, walls: list, at: arr.nodes[arr.edges.findIndex((e) => !e.virtual && ws.has(e.walls[0]))] });
   }

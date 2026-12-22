@@ -28,6 +28,7 @@
     "test:cutaway": "bun test/browser/cutaway.ts",
     "test:materials": "bun test/browser/materials.ts",
     "test:badmat": "bun test/browser/badmat.ts",
+    "test:house-panel": "bun test/browser/house-panel.ts",
     "test:house-materials": "bun test/browser/house-materials.ts",
     "test:tools": "bun test/browser/tools.ts",
     "test:ha": "bun test/browser/ha.ts",

@@ -16,9 +16,11 @@ try {
   const auto = controls.locator('#auto-half-walls');
   for (const width of [1400, 900, 375]) {
     await page.setViewportSize({ width, height: 900 });
-    const [walls, show, nav] = await Promise.all(['#display-options', '#show', '#nav'].map(id => page.locator(id).boundingBox()));
-    assert(walls && show && nav);
-    assert(walls.y > show.y + show.height && walls.y + walls.height < nav.y);
+    const [walls, bar, nav] = await Promise.all(['#display-options', '#toolbar', '#nav'].map(id => page.locator(id).boundingBox()));
+    assert(walls && bar && nav);
+    assert(walls.y > bar.y + bar.height && walls.y + walls.height < nav.y);
+    assert(await controls.locator('#grid-visible').isVisible(), 'the grid toggle is in the display options at ' + width);
+    assert.equal(await page.locator('#show').count(), 0, 'no Show menu');
   }
   assert(await auto.isDisabled());
   await whole.click();
@@ -28,9 +30,11 @@ try {
   await page.locator('[data-view=plan]').click();
   assert(await whole.isHidden());
   assert(await controls.locator('#drawing').isVisible());
-  await page.locator('[data-view=outside]').click();
-  assert(await controls.isHidden());
-  console.log('Chrome passed separate wall, Show and navigation controls.');
+  await page.locator('[data-view=floor]').click();
+  assert(await whole.isVisible());
+  assert(await controls.locator('#site').isVisible(), 'the surroundings toggle');
+  assert.equal(await controls.locator('#site').getAttribute('aria-pressed'), 'true', 'surroundings are on by default');
+  console.log('Chrome passed wall, grid, surroundings and navigation controls.');
 } finally {
   await browser.close();
   server.stop(true);

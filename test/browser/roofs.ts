@@ -97,7 +97,7 @@ try {
 
   // the Outside view builds it: the roof, the dormer and the chimney
   await page.keyboard.press('1');
-  await page.waitForFunction(() => (window as any).studio.vp.mode === 'outside');
+  await page.waitForFunction(() => (window as any).studio.vp.site);
   await ready();
   await page.waitForFunction(() => (window as any).studio.vp.objectsWhere((x: any) => String(x.src ?? '').startsWith('site.roofs[0]')).length > 0);
   await page.waitForTimeout(300);

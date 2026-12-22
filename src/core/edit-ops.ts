@@ -46,7 +46,26 @@ export const wallSrc = (raw: any, t: WallT) => `${fid(raw, t.fi)}.walls[${t.wi}]
 export const openingSrc = (raw: any, t: OpeningT) => `${wallSrc(raw, t)}.openings[${t.j}]`;
 const wallPath = (t: WallT): Path => ['floors', t.fi, 'walls', t.wi];
 
+/** A wall by its stable `id` (#128): a wall mapping with `id: name`. Null when `s` is no wall's id. */
+export function wallById(raw: any, s: string): WallT | null {
+  if (!/^[A-Za-z][\w-]{0,40}$/.test(s)) return null;
+  const hits: WallT[] = [];
+  (raw?.floors ?? []).forEach((f: any, fi: number) => (f?.walls ?? []).forEach((w: any, wi: number) => { if (w && !Array.isArray(w) && String(w.id) === s) hits.push({ fi, wi }); }));
+  if (hits.length > 1) throw new OpError(`wall id '${s}' is on more than one wall: ids are unique`, 'wall');
+  return hits[0] ?? null;
+}
+
+/** A wall id is a short name no other wall has, and no `floor.walls[n]` lookalike. */
+export function checkWallId(raw: any, v: unknown, except?: WallT) {
+  if (typeof v !== 'string' || !/^[A-Za-z][\w-]{0,40}$/.test(v)) throw new OpError('a wall id is a short name: a letter, then letters, digits, _ or -', 'id');
+  const other = wallById(raw, v);
+  if (other && !(except && other.fi === except.fi && other.wi === except.wi)) throw new OpError(`wall id '${v}' is taken by ${wallSrc(raw, other)}`, 'id');
+  if ((raw?.floors ?? []).some((f: any) => String(f?.id) === v)) throw new OpError(`'${v}' is a floor id: give the wall another id`, 'id');
+}
+
 export function parseWallRef(raw: any, s: string, field = 'wall'): WallT {
+  const byId = wallById(raw, s);
+  if (byId) return byId;
   const m = /^([^.\s]+)\.walls\[(\d+)\]$/.exec(s);
   if (!m) throw new OpError(`expected a wall like "main.walls[0]" (inspect --kind wall), not '${s}'`, field);
   const fi = floorIndex(raw, m[1]), wi = Number(m[2]);
@@ -54,8 +73,8 @@ export function parseWallRef(raw: any, s: string, field = 'wall'): WallT {
   return { fi, wi };
 }
 export function parseOpeningRef(raw: any, s: string, field = 'opening'): OpeningT {
-  const m = /^([^.\s]+\.walls\[\d+\])\.openings\[(\d+)\]$/.exec(s);
-  if (!m) throw new OpError(`expected an opening like "main.walls[0].openings[1]", not '${s}'`, field);
+  const m = /^([^.\s]+\.walls\[\d+\]|[A-Za-z][\w-]{0,40})\.openings\[(\d+)\]$/.exec(s);
+  if (!m) throw new OpError(`expected an opening like "main.walls[0].openings[1]" (or "<wall id>.openings[1]"), not '${s}'`, field);
   const w = parseWallRef(raw, m[1], field), j = Number(m[2]);
   const ops = rawOpenings(raw, w);
   if (ops[j] === undefined) throw new OpError(`there is no opening ${s}`, field);
@@ -211,7 +230,17 @@ export function addWalls(doc: HouseDocument, fi: number, points: P2[], opts: Wal
     if (opts.outer) entry.outer = true;
     if (opts.thickness !== undefined) entry.thickness = opts.thickness;
     if (opts.material !== undefined) entry.material = opts.material;
-    if (opts.finish !== undefined) entry.finish = opts.finish;
+    if (opts.finish !== undefined) {
+      // a chain turns corners: a side that does not apply to this segment (n/s on a north-south run) is skipped
+      const horiz = Math.abs(s[0][1] - s[1][1]) < 1e-6, vert = Math.abs(s[0][0] - s[1][0]) < 1e-6;
+      const fin: Record<string, unknown> = {};
+      for (const [side, m] of Object.entries(opts.finish)) {
+        if ((side === 'n' || side === 's') && vert) continue;
+        if ((side === 'e' || side === 'w') && horiz) continue;
+        fin[side] = m;
+      }
+      if (Object.keys(fin).length) entry.finish = fin;
+    }
     doc.insert(['floors', fi, 'walls'], n0 + k, entry);
   });
   guard(doc, before, fi);
@@ -269,7 +298,7 @@ export function moveWall(doc: HouseDocument, t: WallT, by: P2, detach = false) {
   return { moved: [...moves.keys()].map((wi) => wallSrc(raw, { fi: t.fi, wi })) };
 }
 
-export const WALL_FIELDS = ['thickness', 'outer', 'material', 'facade', 'plinth', 'top', 'out', 'extend', 'finish'] as const;
+export const WALL_FIELDS = ['thickness', 'outer', 'material', 'facade', 'plinth', 'top', 'out', 'extend', 'finish', 'id'] as const;
 
 export function setWall(doc: HouseDocument, t: WallT, fields: Record<string, unknown>) {
   const raw = doc.raw();
@@ -281,6 +310,7 @@ export function setWall(doc: HouseDocument, t: WallT, fields: Record<string, unk
   for (const [k, v] of Object.entries(fields)) {
     if (k === 'thickness' && v !== null && !(typeof v === 'number' && v >= 0.01 && v <= 2)) throw new OpError('thickness must be 0.01 to 2 m', k);
     if ((k === 'outer' || k === 'extend') && v !== null && typeof v !== 'boolean') throw new OpError(`${k} is true or false`, k);
+    if (k === 'id' && v !== null) checkWallId(raw, v, t);
     if (k === 'top' && v !== null && typeof v !== 'number') throw new OpError('top is a height in metres or null', k);
     if (['material', 'facade', 'plinth', 'out'].includes(k) && v !== null && (typeof v !== 'string' || !v)) throw new OpError(`${k} is a name or null`, k);
     let next = v;
@@ -580,7 +610,7 @@ function rectPoints(r: number[]): P2[] { return [[r[0], r[1]], [r[2], r[1]], [r[
 function resolveShape(doc: HouseDocument, fi: number, shape: Shape): { rects: number[][] } | { points: P2[]; rect: number[] | null } {
   if ('click' in shape) {
     const walls = house(doc).floors[fi].walls;
-    const e = findEnclosure(walls, shape.click);
+    const e = findEnclosure(walls, shape.click, { ignoreIslands: true });
     if (e.status === 'leak') {
       const l = e.leaks ?? [];
       throw new OpError(`the walls round ${fmt(shape.click)} leak: ${l.slice(0, 3).map((k) => `gap ${r3(k.width)} m at ${fmt(k.at)} (from ${fmt(k.from)} to ${fmt(k.to)})`).join('; ') || 'no gap found'}. Close it with wall.add`, 'from_click');
@@ -590,8 +620,9 @@ function resolveShape(doc: HouseDocument, fi: number, shape: Shape): { rects: nu
       throw new OpError(`no room at ${fmt(shape.click)}: ${why}`, 'from_click');
     }
     const pts: P2[] = [];
-    for (const b of e.boundary) { const p = rp(b.centreFrom); if (!pts.length || dist(pts.at(-1)!, p) > 0.001) pts.push(p); }
-    if (pts.length > 1 && dist(pts[0], pts.at(-1)!) < 0.001) pts.pop();
+    // edges under 1 cm (a chimney block touching a wall) are not rooms' edges: the points merge
+    for (const b of e.boundary) { const p = rp(b.centreFrom); if (!pts.length || dist(pts.at(-1)!, p) > 0.01) pts.push(p); }
+    while (pts.length > 1 && dist(pts[0], pts.at(-1)!) < 0.01) pts.pop();
     // drop straight-through points
     const clean = pts.filter((p, i) => {
       const a = pts[(i + pts.length - 1) % pts.length], b = pts[(i + 1) % pts.length];
@@ -741,11 +772,15 @@ export function deleteItem(doc: HouseDocument, uid: string, dropRefs = false) {
 // named "<floor>.motion[k]" / "<floor>.leaks[k]". An HA entity may be left out (bound later with the
 // HA picker); removing one, or deleting a bound thing, needs dropRefs (referenceImpact for items).
 
-export const LAMP_KINDS = ['ceiling', 'spots', 'pendant', 'chandelier', 'crystal', 'floor', 'table', 'mushroom', 'ball', 'window', 'candles', 'wall', 'lantern', 'bollard', 'string'] as const;
+export const LAMP_KINDS = ['ceiling', 'spots', 'pendant', 'chandelier', 'crystal', 'floor', 'table', 'mushroom', 'ball', 'window', 'candles', 'wall', 'lantern', 'bollard', 'string', 'spot'] as const;
 /** Lamp kinds drawn at `points` (the others stand at `at`). */
 export const POINT_LAMPS = ['spots', 'bollard', 'string'];
 /** Lamp kinds that face a side (`out`). */
 export const FACING_LAMPS = ['wall', 'lantern', 'candles'];
+/** Lamp kinds that can hold a second, lower light (`entity_down`). */
+export const TWO_LIGHT_LAMPS = ['wall', 'lantern'];
+export const LAMP_EXTRA_KEYS = ['color', 'sag', 'mesh', 'light', 'entity_down', 'aim', 'h'] as const;
+export const LIGHT_TYPES = ['POINT', 'SPOT', 'AREA', 'SUN'];
 export const DEVICE_KINDS = ['screen', 'speaker', 'running', 'heat', 'fridge', 'meter', 'turntable', 'water', 'charger', 'car', 'lift', 'heatpump', 'mower', 'slide'] as const;
 /** The viewer's extra keys of a device (DEVICE_KEYS in geom/furniture.ts) and its paint, which device.add and device.set pass on. */
 export const DEVICE_EXTRA_KEYS = ['presence', 'lock', 'navigate', 'tap', 'boost', 'hot_water', 'supply', 'label', 'activity', 'location', 'tilt',
@@ -767,6 +802,8 @@ function entityOf(v: unknown, field = 'entity'): string {
 }
 function itemIn(doc: HouseDocument, uid: string, list: 'lamps' | 'devices'): { path: Path; item: any } {
   const hit = itemAt(doc, uid);
+  // a device may stand in the garden: site.outdoor with a kind (#126)
+  if (list === 'devices' && hit.path[0] === 'site' && hit.path[1] === 'outdoor' && typeof hit.item?.kind === 'string') return hit;
   if (hit.path[0] !== 'floors' || hit.path[2] !== list) throw new OpError(`'${uid}' is not a ${list === 'lamps' ? 'lamp' : 'device'}`, 'id');
   return hit;
 }
@@ -786,29 +823,53 @@ function guardEntity(old: unknown, next: unknown, where: string, dropRefs?: bool
 }
 const uidAt = (doc: HouseDocument, fi: number, list: string, i: number) => uids(doc.raw()).get(uidKey(fid(doc.raw(), fi), list, i))!;
 
-export interface LampFields { kind?: string; at?: P2 | null; points?: P2[] | null; entity?: string | null; z?: number | null; out?: string | null; name?: string | null; watts?: number | null }
+export interface LampFields { kind?: string; at?: P2 | null; points?: number[][] | null; entity?: string | null; z?: number | null; out?: string | null; name?: string | null; watts?: number | null;
+  color?: number[] | null; sag?: number | null; mesh?: false | null; light?: string | null; entity_down?: string | null; aim?: number[] | null; h?: number | null }
+
+const r3a = (p: number[]) => p.map(r3);
 
 function lampChecks(f: LampFields) {
   if (f.kind !== undefined && !(LAMP_KINDS as readonly string[]).includes(f.kind)) throw new OpError(`kind is one of ${LAMP_KINDS.join(', ')}`, 'kind');
   if (f.entity !== undefined && f.entity !== null) entityOf(f.entity);
+  if (f.entity_down !== undefined && f.entity_down !== null) entityOf(f.entity_down, 'entity_down');
+  if (f.color !== undefined && f.color !== null && !(Array.isArray(f.color) && f.color.length === 3 && f.color.every((v) => typeof v === 'number' && v >= 0 && v <= 1))) throw new OpError('color is [r, g, b], each 0 to 1', 'color');
+  if (f.aim !== undefined && f.aim !== null && !(Array.isArray(f.aim) && f.aim.length === 3 && f.aim.every((v) => typeof v === 'number' && Number.isFinite(v)) && f.aim.some((v) => v !== 0))) throw new OpError('aim is the direction it shines, [x, y, z] (z up), not all zero', 'aim');
+  if (f.sag !== undefined && f.sag !== null && !(typeof f.sag === 'number' && f.sag >= 0 && f.sag <= 3)) throw new OpError('sag is how far a string hangs between its points, 0 to 3 m', 'sag');
+  if (f.h !== undefined && f.h !== null && !(typeof f.h === 'number' && f.h > 0 && f.h <= 5)) throw new OpError('h is a height in metres', 'h');
+  if (f.mesh !== undefined && f.mesh !== null && f.mesh !== false) throw new OpError('mesh is false (only the light, no fitting) or null', 'mesh');
+  if (f.light !== undefined && f.light !== null && !LIGHT_TYPES.includes(f.light)) throw new OpError(`light is one of ${LIGHT_TYPES.join(', ')}`, 'light');
+  if (f.points) for (const p of f.points) if (!Array.isArray(p) || ![2, 3].includes(p.length) || !p.every(Number.isFinite)) throw new OpError('points are [x, y] or [x, y, z] in metres', 'points');
   if (f.out !== undefined && f.out !== null && !SIDES4.includes(f.out)) throw new OpError('out is the side it faces: n, s, e or w', 'out');
   if (f.name !== undefined && f.name !== null && (typeof f.name !== 'string' || !f.name.trim())) throw new OpError('name must be a non-empty string', 'name');
 }
 
-export function addLamp(doc: HouseDocument, fi: number, f: LampFields & { kind: string }) {
+export function addLamp(doc: HouseDocument, fi: number, f: LampFields & { kind?: string }) {
   lampChecks(f);
-  const pts = POINT_LAMPS.includes(f.kind);
-  if (pts && (!f.points || !f.points.length)) throw new OpError(`a ${f.kind} lamp takes points: [[x, y], ...]`, 'points');
-  if (!pts && !f.at) throw new OpError(`a ${f.kind} lamp takes at: [x, y]`, 'at');
-  if (f.kind === 'string' && f.points!.length < 2) throw new OpError('a string of lights hangs between two or more points', 'points');
+  const lightOnly = f.mesh === false;
+  const kind = f.kind ?? (lightOnly ? undefined : '');
+  if (!lightOnly && !kind) throw new OpError('give a kind', 'kind');
+  const pts = lightOnly || POINT_LAMPS.includes(kind!);
+  if (pts && (!f.points || !f.points.length)) throw new OpError(lightOnly ? 'a light-only lamp takes points: [[x, y, z], ...]' : `a ${kind} lamp takes points: [[x, y], ...]`, 'points');
+  if (!pts && !f.at) throw new OpError(`a ${kind} lamp takes at: [x, y]`, 'at');
+  if (kind === 'string' && f.points!.length < 2) throw new OpError('a string of lights hangs between two or more points', 'points');
+  if (f.entity_down && !lightOnly && !TWO_LIGHT_LAMPS.includes(kind!)) throw new OpError(`only ${TWO_LIGHT_LAMPS.join(' and ')} lamps hold two lights (entity_down)`, 'entity_down');
+  if (f.entity_down && lightOnly) throw new OpError('a light-only lamp is one light: add a second lamp', 'entity_down');
+  if (f.sag !== undefined && f.sag !== null && kind !== 'string') throw new OpError('only a string of lights has a sag', 'sag');
   const e: Record<string, unknown> = {};
   if (f.entity) e.entity = f.entity;
-  e.kind = f.kind;
-  if (pts) e.points = f.points!.map(rp); else e.at = rp(f.at!);
+  if (f.entity_down) e.entity_down = f.entity_down;
+  if (kind) e.kind = kind;
+  if (lightOnly) e.mesh = false;
+  if (pts) e.points = f.points!.map(r3a); else e.at = rp(f.at!);
   if (f.z !== undefined && f.z !== null) e.z = r3(f.z);
-  if (f.out && FACING_LAMPS.includes(f.kind)) e.out = f.out;
+  if (f.out && kind && FACING_LAMPS.includes(kind)) e.out = f.out;
   if (f.name) e.name = f.name;
   if (f.watts !== undefined && f.watts !== null) e.watts = f.watts;
+  if (f.color) e.color = r3a(f.color);
+  if (f.sag !== undefined && f.sag !== null) e.sag = r3(f.sag);
+  if (f.light) e.light = f.light;
+  if (f.aim) e.aim = r3a(f.aim);
+  if (f.h !== undefined && f.h !== null) e.h = r3(f.h);
   const n = ((doc.raw().floors[fi].lamps ?? []) as unknown[]).length;
   doc.insert(['floors', fi, 'lamps'], n, e);
   return { id: uidAt(doc, fi, 'lamps', n) };
@@ -819,10 +880,23 @@ export function setLamp(doc: HouseDocument, uid: string, f: LampFields & { dropR
   const { path, item } = itemIn(doc, uid, 'lamps');
   guardEntity(item.entity, f.entity, uid, f.dropRefs);
   const kind = f.kind ?? item.kind ?? 'ceiling';
-  const next: Record<string, unknown> = { kind: f.kind, entity: f.entity, z: f.z === null ? null : f.z === undefined ? undefined : r3(f.z), out: f.out, name: f.name, watts: f.watts };
+  const next: Record<string, unknown> = { kind: f.kind, entity: f.entity, z: f.z === null ? null : f.z === undefined ? undefined : r3(f.z), out: f.out, name: f.name, watts: f.watts,
+    entity_down: f.entity_down, color: f.color ? r3a(f.color) : f.color, sag: f.sag === null || f.sag === undefined ? f.sag : r3(f.sag), light: f.light, aim: f.aim ? r3a(f.aim) : f.aim,
+    h: f.h === null || f.h === undefined ? f.h : r3(f.h), mesh: f.mesh };
   const wasPts = Array.isArray(item.points) && !Array.isArray(item.at);
-  if (POINT_LAMPS.includes(kind)) {
-    if (f.points) next.points = f.points.map(rp);
+  const lightOnly = f.mesh === undefined ? item.mesh === false : f.mesh === false;
+  if (f.entity_down && !lightOnly && !TWO_LIGHT_LAMPS.includes(kind)) throw new OpError(`only ${TWO_LIGHT_LAMPS.join(' and ')} lamps hold two lights (entity_down)`, 'entity_down');
+  if (f.sag !== undefined && f.sag !== null && kind !== 'string') throw new OpError('only a string of lights has a sag', 'sag');
+  if (lightOnly) {
+    if (f.points) next.points = f.points.map(r3a);
+    else if (f.mesh === false && !Array.isArray(item.points)) {
+      if (!Array.isArray(item.at)) throw new OpError('a light-only lamp takes points: [[x, y, z], ...]', 'points');
+      next.points = [[...item.at, ...(item.z !== undefined ? [Number(item.z)] : [])]];
+    }
+    if (f.mesh === false) { next.kind = null; next.at = null; next.out = null; }
+  } else if (f.mesh === null && item.mesh === false && !f.kind) throw new OpError('give the kind of fitting it gets back', 'kind');
+  else if (POINT_LAMPS.includes(kind)) {
+    if (f.points) next.points = f.points.map(r3a);
     else if (f.at) next.points = [rp(f.at)];
     else if (!wasPts && Array.isArray(item.at)) next.points = [rp(item.at)];
     const points = next.points ?? item.points;
@@ -870,7 +944,8 @@ function deviceChecks(f: DeviceFields) {
   }
 }
 
-export function addDevice(doc: HouseDocument, fi: number, f: DeviceFields & { kind: string; at: P2 }) {
+/** `fi` is a floor index, or 'site': a garden device (site.outdoor, #126). */
+export function addDevice(doc: HouseDocument, fi: number | 'site', f: DeviceFields & { kind: string; at: P2 }) {
   deviceChecks(f);
   const e: Record<string, unknown> = { type: f.type ?? DEVICE_TYPE[f.kind] ?? 'box', kind: f.kind };
   if (f.model) e.model = f.model;
@@ -881,6 +956,13 @@ export function addDevice(doc: HouseDocument, fi: number, f: DeviceFields & { ki
   if (f.size) e.size = f.size.map(r3);
   if (f.z !== undefined && f.z !== null) e.z = r3(f.z);
   for (const [k, v] of Object.entries(f.extra ?? {})) if (v !== null && v !== undefined) e[k] = v;
+  if (fi === 'site') {
+    if (!isObj(doc.raw().site)) doc.set(['site'], {});
+    if (!Array.isArray(doc.raw().site.outdoor)) doc.set(['site', 'outdoor'], []);
+    const n = doc.raw().site.outdoor.length;
+    doc.insert(['site', 'outdoor'], n, e);
+    return { id: uids(doc.raw()).get(uidKey('site', 'outdoor', n))! };
+  }
   const n = ((doc.raw().floors[fi].devices ?? []) as unknown[]).length;
   doc.insert(['floors', fi, 'devices'], n, e);
   return { id: uidAt(doc, fi, 'devices', n) };
@@ -891,6 +973,7 @@ export function setDevice(doc: HouseDocument, uid: string, f: DeviceFields & { d
   const { path, item } = itemIn(doc, uid, 'devices');
   guardEntity(item.entity, f.entity, uid, f.dropRefs);
   setKeys(doc, path, item, { type: f.type, model: f.model, kind: f.kind, entity: f.entity, name: f.name, at: f.at ? rp(f.at) : undefined, rot: f.rot, size: f.size, z: f.z === null || f.z === undefined ? f.z : r3(f.z), ...f.extra });
+  if (path[0] === 'site') return { id: uids(doc.raw()).get(uidKey('site', 'outdoor', path[2] as number))!, from: uid };
   return { id: uidAt(doc, path[1] as number, 'devices', path[3] as number), from: uid };
 }
 
@@ -918,7 +1001,7 @@ function roomKeyAt(doc: HouseDocument, fi: number, at: P2): string | null {
 }
 
 export const POWER_KINDS = ['heat', 'water', 'car', 'appliance', 'cold'];
-export interface SensorFields { kind?: string; entity?: string | null; at?: P2 | null; room?: string; z?: number | null }
+export interface SensorFields { label?: string | null; kind?: string; entity?: string | null; at?: P2 | null; room?: string; z?: number | null }
 
 export function addSensor(doc: HouseDocument, fi: number, kind: SensorKind, f: SensorFields) {
   if (!Object.hasOwn(SENSOR_KINDS, kind)) throw new OpError('kind is motion, leak or power', 'kind');
@@ -937,6 +1020,8 @@ export function addSensor(doc: HouseDocument, fi: number, kind: SensorKind, f: S
     if (!f.at) throw new OpError('give at: [x, y]', 'at');
     e.at = rp(f.at);
     if (kind === 'power' && f.z != null) e.at = [...rp(f.at), r3(f.z)];
+    if (kind === 'power' && f.label) e.label = f.label;
+    else if (f.label) throw new OpError('only a power sensor has a label', 'label');
   }
   const k = ((doc.raw().floors[fi][list] ?? []) as unknown[]).length;
   doc.insert(['floors', fi, list], k, e);
@@ -962,9 +1047,11 @@ export function setSensor(doc: HouseDocument, t: SensorT, f: SensorFields & { dr
     next.room = room;
     next.z = f.z === null || f.z === undefined ? f.z : r3(f.z);
   }
+  if (t.list !== 'power' && f.label !== undefined) throw new OpError('only a power sensor has a label', 'label');
   if (t.list === 'power') {
     if (f.kind !== undefined && !POWER_KINDS.includes(f.kind)) throw new OpError('unknown power sensor kind', 'kind');
     next.kind = f.kind;
+    next.label = f.label;
     if (f.at || f.z !== undefined) {
       const xy = f.at ? rp(f.at) : item.at.slice(0, 2);
       const z = f.z === undefined ? item.at?.[2] : f.z;

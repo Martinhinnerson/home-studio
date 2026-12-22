@@ -62,6 +62,16 @@ export interface BimFloor {
   rooms: { key: string; area?: string | null; label: string; rects: [number, number, number, number][]; points?: [number, number][]; src: string; area_190?: number }[];
   stairs?: unknown[];
   headroom?: unknown;
+  buildup?: BimBuildup[];               // the floor's build-up layers (#37); left out without one
+}
+
+/** One build-up of a floor (#37): its layers top-down (each one part, `object`) and where it lies. */
+export interface BimBuildup {
+  id: string;                           // "floor", "room:<key>" or "zone:<n>"
+  label: string;
+  src?: string;
+  layers: { name: string; thickness: number; material: string; object: string }[];
+  polys: [number, number][][];          // its pieces in plan, counter-clockwise
 }
 
 /** The whole build: what src/build.ts returns. */

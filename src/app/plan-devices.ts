@@ -6,12 +6,13 @@ interface Symbol {
   points: P[];
   uid?: string;
   src?: string;
+  label?: string;
   kind: 'lamp' | 'device' | 'motion' | 'leak' | 'power';
 }
 
 export function deviceSymbols(f: Floor): Symbol[] {
   const symbols: Symbol[] = [];
-  const add = (kind: Symbol['kind'], points: unknown, target: { uid?: string; src?: string }) => {
+  const add = (kind: Symbol['kind'], points: unknown, target: { uid?: string; src?: string; label?: string }) => {
     if (!Array.isArray(points)) return;
     const valid = points.filter(p => Array.isArray(p) && Number.isFinite(p[0]) && Number.isFinite(p[1])) as P[];
     if (valid.length) symbols.push({ kind, points: valid, ...target });
@@ -23,7 +24,7 @@ export function deviceSymbols(f: Floor): Symbol[] {
     add('motion', [mo.at ?? (room && roomGeometry(room).label)], { src: `${f.id}.motion[${i}]` });
   });
   f.leaks.forEach((leak, i) => add('leak', [leak.at], { src: `${f.id}.leaks[${i}]` }));
-  f.power.forEach((power, i) => add('power', [power.at], { src: `${f.id}.power[${i}]` }));
+  f.power.forEach((power, i) => add('power', [power.at], { src: `${f.id}.power[${i}]`, label: power.label }));
   return symbols;
 }
 
@@ -37,7 +38,8 @@ const GLYPHS: Record<Symbol['kind'], string> = {
 export const DEVICE_SYMBOL_RADIUS = 0.11;
 
 export function devicesSvg(floor: Floor): string {
-  return `<g class="plan-devices" stroke="#365268" stroke-width=".017" fill="none">${deviceSymbols(floor).map(({ kind, points }) =>
-    points.map(([x, y]) => `<g transform="translate(${x} ${y})"><circle r="${DEVICE_SYMBOL_RADIUS}" fill="#fff"/><path d="${GLYPHS[kind]}"/></g>`).join('')
+  const esc = (t: string) => t.replace(/&/g, '&amp;').replace(/</g, '&lt;');
+  return `<g class="plan-devices" stroke="#365268" stroke-width=".017" fill="none">${deviceSymbols(floor).map(({ kind, points, label }) =>
+    points.map(([x, y]) => `<g transform="translate(${x} ${y})"><circle r="${DEVICE_SYMBOL_RADIUS}" fill="#fff"/><path d="${GLYPHS[kind]}"/>${label ? `<text transform="translate(${DEVICE_SYMBOL_RADIUS + 0.04} 0.05) scale(1 -1)" font-size=".2" fill="#365268" stroke="none" data-power-label="1">${esc(label)}</text>` : ''}</g>`).join('')
   ).join('')}</g>`;
 }

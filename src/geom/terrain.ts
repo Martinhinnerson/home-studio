@@ -31,7 +31,13 @@ export interface TerrainGrid { x0: number; y0: number; step: number; nx: number;
 
 /** One segment of a retaining wall's centre line (#160): the ground on its left (looking from a to b) is at
  *  `left`, on its right at `right` (absolute heights). */
-export interface Breakline { a: P2; b: P2; left: number; right: number }
+export interface Breakline { a: P2; b: P2; left: number; right: number; left2?: number; right2?: number }
+/** A breakline's heights at the fraction u of its way from a to b: constant, or (a taper, #181) easing to left2/right2. */
+const sideAt = (s: Breakline, u: number, left: boolean) => {
+  const a = left ? s.left : s.right, b = (left ? s.left2 : s.right2) ?? a;
+  return a + (b - a) * u;
+};
+const TAPER = 1, TAPER_PIECES = 4;
 
 /** The retaining walls' centre lines as breaklines (heights above grade), in file order. */
 function walls(site: Site): Breakline[][] {
@@ -43,6 +49,28 @@ function walls(site: Site): Breakline[][] {
     const ring = f.closed ? [...pts, pts[0]] : pts;
     const segs: Breakline[] = [];
     for (let k = 1; k < ring.length; k++) segs.push({ a: ring[k - 1], b: ring[k], left: r.upper, right: r.lower });
+    // an open end: the step eases to zero over TAPER metres past it, so the ground rejoins the slope smoothly (#181)
+    if (!f.closed && segs.length && r.upper !== r.lower) {
+      const mid = (r.upper + r.lower) / 2, first = segs[0], last = segs[segs.length - 1];
+      const tail = (from: P2, to: P2, out: boolean) => {
+        const l = Math.hypot(to[0] - from[0], to[1] - from[1]);
+        if (l < 1e-9) return [];
+        const dx = (to[0] - from[0]) / l, dy = (to[1] - from[1]) / l, e = out ? to : from, sg = out ? 1 : -1;
+        const w = (k: number) => { const t = k / TAPER_PIECES, f = t * t * (3 - 2 * t); return 1 - f; };   // 1 at the wall's end, 0 at the tail's
+        const res: Breakline[] = [];
+        for (let k = 0; k < TAPER_PIECES; k++) {
+          const p0: P2 = [e[0] + sg * dx * TAPER * k / TAPER_PIECES, e[1] + sg * dy * TAPER * k / TAPER_PIECES];
+          const p1: P2 = [e[0] + sg * dx * TAPER * (k + 1) / TAPER_PIECES, e[1] + sg * dy * TAPER * (k + 1) / TAPER_PIECES];
+          const h = (v: number, k2: number) => mid + (v - mid) * w(k2);
+          const [nl, nr, fl, fr] = [h(r.upper, k), h(r.lower, k), h(r.upper, k + 1), h(r.lower, k + 1)];   // near and far from the wall's end
+          // keep the wall's direction (a to b): a tail past the start runs towards the wall, so its heights run the other way
+          res.push(out ? { a: p0, b: p1, left: nl, right: nr, left2: fl, right2: fr } : { a: p1, b: p0, left: fl, right: fr, left2: nl, right2: nr });
+        }
+        return res;
+      };
+      const head = tail(first.a, first.b, false), end = tail(last.a, last.b, true);
+      segs.unshift(...head.reverse()); segs.push(...end);
+    }
     if (segs.length) out.push(segs);
   }
   return out;
@@ -61,7 +89,8 @@ export function solveTerrain(site: Site): TerrainGrid | null {
   const h = new Float32Array(g.h.length);
   for (let k = 0; k < h.length; k++) h[k] = site.grade + g.h[k];
   const out: TerrainGrid = { x0: g.x0, y0: g.y0, step: g.step, nx: g.nx, ny: g.ny, h };
-  if (ws.length) out.breaks = ws.flat().map((s) => ({ a: s.a, b: s.b, left: site.grade + s.left, right: site.grade + s.right }));
+  if (ws.length) out.breaks = ws.flat().map((s) => ({ a: s.a, b: s.b, left: site.grade + s.left, right: site.grade + s.right,
+    ...(s.left2 !== undefined ? { left2: site.grade + s.left2, right2: site.grade + s.right2! } : {}) }));
   cache.set(key, out);
   if (cache.size > 8) cache.delete(cache.keys().next().value!);
   return out;
@@ -101,6 +130,13 @@ function crosses(s: Breakline, px: number, py: number, qx: number, qy: number): 
   if (!((o1 > e && o2 < e) || (o1 < -e && o2 > -e))) return false;
   const pa = (qx - px) * (s.a[1] - py) - (qy - py) * (s.a[0] - px), pb = (qx - px) * (s.b[1] - py) - (qy - py) * (s.b[0] - px);
   return (pa >= 0 && pb <= 0) || (pa <= 0 && pb >= 0);
+}
+
+/** The fraction along the breakline at which the way p to q meets its line (after `crosses`). */
+function crossU(s: Breakline, px: number, py: number, qx: number, qy: number): number {
+  const o1 = orient(s.a, s.b, px, py), o2 = orient(s.a, s.b, qx, qy), t = o1 / (o1 - o2);
+  const dx = s.b[0] - s.a[0], dy = s.b[1] - s.a[1];
+  return Math.min(1, Math.max(0, ((px + (qx - px) * t - s.a[0]) * dx + (py + (qy - py) * t - s.a[1]) * dy) / (dx * dx + dy * dy)));
 }
 
 /** Whether the segment a-b touches the axis-aligned box (Liang-Barsky). */
@@ -146,7 +182,7 @@ const NONE: Breakline[] = [];
 /** Node (i, j)'s height seen from (x, y) with the breaklines `br`: across one of them it is (x, y)'s side's height. */
 function seen(g: TerrainGrid, br: Breakline[], i: number, j: number, x: number, y: number): number {
   const nx0 = g.x0 + i * g.step, ny0 = g.y0 + j * g.step;
-  for (const s of br) if (crosses(s, x, y, nx0, ny0)) return orient(s.a, s.b, x, y) > 0 ? s.left : s.right;
+  for (const s of br) if (crosses(s, x, y, nx0, ny0)) return sideAt(s, crossU(s, x, y, nx0, ny0), orient(s.a, s.b, x, y) > 0);
   return g.h[j * g.nx + i];
 }
 
@@ -246,16 +282,16 @@ function controls(g: Omit<Grid, 'h'>, plot: Site['plot'], t: Terrain, ws: Breakl
     for (const s of segs) for (const c of cellsOf(g, s.a, s.b)) for (const d of [0, 1, g.nx, g.nx + 1]) mine.add(c + d);
     for (const k of [...mine].sort((a, b) => a - b)) {
       const x = g.x0 + (k % g.nx) * g.step, y = g.y0 + Math.floor(k / g.nx) * g.step;
-      let best = Infinity, side = 0;
+      let best = Infinity, side = 0, near = segs[0], nu = 0;
       for (const s of segs) {
         const dx = s.b[0] - s.a[0], dy = s.b[1] - s.a[1], l2 = dx * dx + dy * dy || 1;
         const u = Math.min(1, Math.max(0, ((x - s.a[0]) * dx + (y - s.a[1]) * dy) / l2));
         const d = Math.hypot(x - s.a[0] - u * dx, y - s.a[1] - u * dy);
-        if (d < best - 1e-9) { best = d; side = orient(s.a, s.b, x, y); }
+        if (d < best - 1e-9) { best = d; side = orient(s.a, s.b, x, y); near = s; nu = u; }
       }
       // a node on the line itself is read as either side's height (groundAt): it holds their mean
       const e = 1e-9 * g.step;
-      pin(k % g.nx, Math.floor(k / g.nx), side > e ? segs[0].left : side < -e ? segs[0].right : (segs[0].left + segs[0].right) / 2);
+      pin(k % g.nx, Math.floor(k / g.nx), side > e ? sideAt(near, nu, true) : side < -e ? sideAt(near, nu, false) : (sideAt(near, nu, true) + sideAt(near, nu, false)) / 2);
     }
   }
   const fixed = new Uint8Array(N), val = new Float64Array(N);

@@ -223,7 +223,7 @@ export class LiveSession {
   private drawPop(): void {
     if (this.closed || (!this.popEntity && !this.popElement)) return;
     const id = this.popEntity, s: EntityState | undefined = id ? this.states.snapshot()[id] : undefined;
-    const close = h('button', { type: 'button', class: 'x', 'aria-label': 'Close', 'data-live': 'inspect-close' }, '✕');
+    const close = h('button', { type: 'button', class: 'x', title: 'Close', 'aria-label': 'Close', 'data-live': 'inspect-close' }, '✕');
     close.onclick = () => this.closeInspect();
     const title = (s?.attributes?.friendly_name as string | undefined) ?? (id ? nice(id) : this.popElement ?? '');
     const kids: Node[] = [h('header', {}, h('strong', {}, title), close)];

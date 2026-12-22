@@ -65,6 +65,8 @@ $ hs edit v.yaml --expect Y6AWmSxo… --preview p1.png < b1.json
 {"version":1,"revision":"Y6AWmSxo…","dryRun":true,"units":"m","changes":[{"id":"ground:sofa:sofa","fields":{"at":[2.4,1.2]}},…],"warnings":[],"preview":{"file":"p1.png","view":"plan","floor":"ground","changedIds":[…],"bytes":46063,"width":1226,"height":526,…}}
 ```
 
+A new or empty file has a revision too: `hs inspect seed.yaml` gives `{"revision":…,"result":{"floors":[],"empty":true}}`, so the first `edit --write --expect REV` (`house.init`, `floor.add`, …) needs no hand-made hash. A wall with its own `id` (`wall.add … "id":"chimney"`) is named by it in later ops and needs no `--expect`.
+
 Without `--expect` a derived id fails: `{"error":{"code":"invalid_input","index":0,"target":"ground:sofa:sofa","message":"derived ID requires --expect from inspect"}}` (exit 2).
 A bad batch changes nothing; `index` is the failing operation. Use `--view 3d` for a Chrome render.
 

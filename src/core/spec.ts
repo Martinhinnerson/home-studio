@@ -91,7 +91,24 @@ export interface Room {
   area?: string | null;    // pass-through (HA area)
   temperature?: string | null;
   humidity?: string | null;
+  buildup?: BuildupLayer[]; // its floor's layers, over the floor's own build-up (#37)
   src: string;
+}
+
+/** One layer of a floor's build-up (#37), listed top-down: the floor's surface is the first layer's top. */
+export interface BuildupLayer {
+  name: string;            // "Screed", "Insulation"
+  thickness: number;       // metres
+  material: string;        // a material id (default concrete)
+}
+
+/** A part of a floor with a build-up of its own (a renovated bathroom), over the floor's and rooms' (#37). */
+export interface BuildupZone {
+  name: string;            // default "Zone N"
+  rect?: Rect;
+  points?: P2[];           // a convex outline, counter-clockwise
+  buildup: BuildupLayer[];
+  src: string;             // "ground.buildup_zones[0]"
 }
 
 export interface Stair {
@@ -99,6 +116,7 @@ export interface Stair {
   up: Side;                // the direction of the first flight, going up
   rise?: number;
   steps?: number;
+  flights?: number[];      // the steps of each flight, in the order walked (a landing is the last step of the flight before it); their sum is `steps`
   material?: string;
   z?: number;              // where it starts, above the floor (a landing or a half level); default 0
   shape?: 'straight' | 'l' | 'u';   // default straight
@@ -173,6 +191,8 @@ export interface Floor {
   stairs: Stair[];
   building?: string | null; // a detached building (a garage): its floors stack only among themselves, apart from the house (#122)
   balconies?: Balcony[];   // slabs with a railing against an outer wall (#123)
+  buildup?: BuildupLayer[];         // the layers the floor is built of, top-down (#37)
+  buildup_zones?: BuildupZone[];    // parts with a build-up of their own (#37)
   wells?: Well[];          // stair openings over this floor (from the stairs below; derived, not in the file)
   furniture: Item[];
   devices: Item[];

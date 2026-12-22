@@ -179,3 +179,20 @@ test('setBase is floor-relative, keeps XY and reports the resulting offset', () 
   expect(fur(r)[1]).toMatchObject({at:[2,6], z:0.12});
   expect(r.changes).toEqual([{id:'tv',fields:{z:0.12}}]);
 });
+
+describe('power sensor label', () => {
+  test('sensor.add and sensor.set take a label for a power sensor; null removes; others refuse it', async () => {
+    const add = stage([{ op: 'sensor.add', floor: 'ground', kind: 'power', at: [2, 2], entity: 'sensor.washer_power', label: 'Washer', as: 'p' }]);
+    expect(add.document.raw().floors[0].power[0]).toEqual({ sensor: 'sensor.washer_power', at: [2, 2], label: 'Washer' });
+    const set = stage([{ op: 'sensor.set', sensor: 'ground.power[0]', label: 'Dryer' }], add.document.toString());
+    expect(set.document.raw().floors[0].power[0].label).toBe('Dryer');
+    const off = stage([{ op: 'sensor.set', sensor: 'ground.power[0]', label: null }], set.document.toString());
+    expect(off.document.raw().floors[0].power[0].label).toBeUndefined();
+    fails([{ op: 'sensor.add', floor: 'ground', kind: 'leak', at: [2, 2], label: 'x' }], /only a power sensor/);
+  });
+  test('the plan draws the label beside the symbol', async () => {
+    const { devicesSvg } = await import('../src/app/plan-devices.ts');
+    const svg = devicesSvg({ lamps: [], devices: [], motion: [], leaks: [], power: [{ at: [1, 1], label: 'Washer <1>' }] } as any);
+    expect(svg).toContain('data-power-label="1">Washer &lt;1></text>');
+  });
+});

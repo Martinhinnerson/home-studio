@@ -76,7 +76,7 @@ try {
   }
   if (run('89')) {
     // #89: Ctrl+Z takes back a task rectangle; rectangles work in every view and lie on the surface they start on
-    for (const view of ['floor', 'plan', 'outside']) {
+    for (const view of ['floor', 'plan']) {
       const page = await open(`view=${view}&floor=main`);
       await page.evaluate(() => (window as any).studio.vp.frame()); await frame(page);
       await page.click('#tasks-button');

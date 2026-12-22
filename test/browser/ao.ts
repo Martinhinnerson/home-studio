@@ -22,7 +22,7 @@ try {
     await page.setViewportSize({ width, height: 850 });
     await page.goto(server.url + '?example=workshop&view=floor');
     await page.waitForFunction(() => (window as any).studio?.ed.ready);
-    const menu = page.locator('#show summary'), toggle = page.locator('#ambient-occlusion');
+    const menu = page.locator('#settings-button'), toggle = page.locator('#ambient-occlusion');
     await menu.click();
     assert(!(await toggle.isChecked()));
     await toggle.check();
@@ -30,7 +30,9 @@ try {
     await page.reload();
     await page.waitForFunction(() => (window as any).studio?.vp.ao?.rt.width > 1);
     // the sky must not change with AO on: a patch of it, mean colour, within a few levels
-    await page.locator('[data-view="outside"]').click();
+    await menu.click();                       // close the Settings menu
+    await page.locator('#site').click();      // surroundings off, then on again: the view changes, the sky must not
+    await page.locator('#site').click();
     await page.waitForTimeout(500);
     const on = await patch(page);
     await page.evaluate(() => (window as any).studio.vp.setAO(false));
@@ -41,10 +43,10 @@ try {
     await page.waitForFunction(() => (window as any).studio.vp.ao?.rt.width > 1);
     await page.locator('[data-view="plan"]').click();
     await menu.click();
-    assert(!(await toggle.isVisible()));
+    assert(await toggle.isDisabled(), 'AO is for the 3D views only');
     assert(await page.evaluate(() => !(window as any).studio.vp.ao));
     await menu.click();
-    await page.locator('[data-view="outside"]').click();
+    await page.locator('[data-view="floor"]').click();
     await menu.click();
     await page.waitForFunction(() => (window as any).studio.vp.ao?.rt.width > 1);
     await toggle.uncheck();

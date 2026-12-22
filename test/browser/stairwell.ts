@@ -82,10 +82,12 @@ try {
   assert.equal(st.find((o) => o.name === 'Stairs 1 upper')!.visible, true, 'whole walls show the whole stair');
   await page.screenshot({ path: join(shots, '2-villa-ground-whole.png') });
   await page.click('#whole');                                    // back to cut
-  await view('outside');
+  await page.click('#floors [data-site]');                       // the Site level shows the whole house
+  await page.waitForTimeout(500);
   st = await objects('Stairs 1');
-  assert.equal(st.find((o) => o.name === 'Stairs 1 upper')!.visible, true, 'Outside shows the whole stair');
+  assert.equal(st.find((o) => o.name === 'Stairs 1 upper')!.visible, true, 'the Site level shows the whole stair');
   await page.screenshot({ path: join(shots, '3-villa-outside.png') });
+  await page.click('#floors button:not([data-site])');         // back to a floor
 
   // ---- #132: the upper floor is open over the stair, with a balustrade
   await open('villa', 'view=floor&floor=upper');
@@ -144,6 +146,7 @@ try {
     assert((await objects('Stairwell railing')).length >= 1, 'the three-storey house\'s upper floor has the balustrade');
     await open('rebuild', 'view=floor&floor=ground');
     assert((await objects('Stairwell railing')).length >= 1, 'and its ground floor, round the basement stair');
+    await page.click('#site');                                   // surroundings off: the floors below stand whole, with their stairs
     const parts = await objects('Stairs');
     assert(parts.filter((o) => /upper$/.test(o.name)).every((o) => !o.visible), 'the ground floor\'s stair parts above the cut are hidden');
     console.log('three-storey house: stair hall cut at the view height, wells with balustrades');

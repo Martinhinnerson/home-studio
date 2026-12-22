@@ -130,7 +130,14 @@ export class Editor {
 
   /** Load a house file's text (a new document: history starts over unless keepHistory). */
   load(text: string, source: Source | null, opts: { keepHistory?: boolean; dirty?: boolean; draftId?: string } = {}): void {
-    const doc = HouseDocument.parse(text);
+    let doc: HouseDocument;
+    try { doc = HouseDocument.parse(text); } catch (e) {
+      // the editor refuses this file: say why where tools can read it (studio.ed.error) and on the console (#128)
+      this.error = (e as Error).message || String(e);
+      console.error('Could not read the house file:', this.error);
+      this.emit('status');
+      throw e;
+    }
     if (!opts.keepHistory) this.drafts.open(opts.draftId);
     this.doc = doc;
     if (source || !opts.keepHistory) this.source = source;
@@ -267,7 +274,7 @@ export class Editor {
       this.house = house;
       this.reportBadMaterials();
       this.vp.setFloors(house.floors.map((f) => ({ id: f.id, name: f.name, z: f.z, cut: f.cut, height: f.height, building: f.building ?? null,
-        siteLamps: new Set(f.lamps.filter(l => l.kind === 'bollard' || l.kind === 'lantern').map(l => l.src)),
+        siteLamps: new Set(f.lamps.filter(l => l.kind === 'bollard' || l.kind === 'lantern' || l.kind === 'spot').map(l => l.src)),
         walls: f.walls.map((w) => ({ rect: w.rect, horiz: w.horiz, outer: w.outer, out: w.out })),
       })));
       const t1 = performance.now();
@@ -449,7 +456,7 @@ export class Editor {
       const fi = this.floorOfSrc(s.src);
       const wl = floorWalls(this.raw, fi).find((w) => w.src === s.src);
       const f = this.house?.floors[fi];
-      if (wl && f) return this.overlay.set('selection', selectionPrism(wallPoly(wl.from, wl.to, wl.thickness), f.z, f.z + (this.vp.mode === 'outside' || this.vp.wholeWalls ? f.height : Math.min(f.cut, f.height))));
+      if (wl && f) return this.overlay.set('selection', selectionPrism(wallPoly(wl.from, wl.to, wl.thickness), f.z, f.z + (this.vp.site || this.vp.wholeWalls ? f.height : Math.min(f.cut, f.height))));
     }
     this.overlay.set('selection', null);
   }

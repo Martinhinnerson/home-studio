@@ -13,6 +13,7 @@ import { outlineOf, selfCrossing } from '../geom/opening-shapes.ts';
 import { features, poolPads } from './site-features.ts';
 import { buildingOf, mainFloors, postsOf, ramps } from './outbuild.ts';
 import { terrain } from './terrain.ts';
+import { buildupOf, buildupWarnings, zonesOf } from './buildup.ts';
 
 export class HouseError extends Error {
   constructor(message: string) {
@@ -497,6 +498,10 @@ function room(r: any, i: number, flId: string): Room {
     rr = { ...r, points: pts, rects: [[Math.min(...xs), Math.min(...ys), Math.max(...xs), Math.max(...ys)]] };
   }
   if (!Array.isArray(rr.rects)) throw new HouseError(`floor ${flId}, room ${r.key}: rects must be a list of [x0, y0, x1, y1]`);
+  if (has(rr, 'buildup')) {                                    // its own build-up (#37); null: the floor's
+    const { buildup, ...rest } = rr;
+    rr = buildup === null ? rest : { ...rest, buildup: buildupOf(buildup, `${flId}.rooms[${i}].buildup`, (m) => { throw new HouseError(m); }) };
+  }
   return {
     ...rr,
     key: String(rr.key),
@@ -574,6 +579,15 @@ function stair(s: any, i: number, flId: string): Stair {
   } else if (out.landing !== undefined && along - out.landing < 1.0) {
     throw new HouseError(`${where}: a ${out.landing} m landing leaves less than 1 m for the flights (${along.toFixed(2)} m along)`);
   }
+  if (has(s, 'flights') && s.flights !== null) {
+    const n = shape === 'straight' && out.landing === undefined ? 1 : 2;
+    if (!Array.isArray(s.flights) || s.flights.length !== n) throw new HouseError(`${where}: flights is a list of ${n} step count${n > 1 ? 's' : ''}, one per flight (got ${Array.isArray(s.flights) ? s.flights.length : 'no list'})`);
+    if (!s.flights.every((c: unknown) => Number.isInteger(c) && (c as number) >= 1)) throw new HouseError(`${where}: each of flights is a whole number of steps, 1 or more`);
+    const sum = s.flights.reduce((a: number, c: number) => a + c, 0);
+    if (sum < 2) throw new HouseError(`${where}: flights add up to ${sum} steps, 2 or more`);
+    if (has(s, 'steps') && s.steps !== sum) throw new HouseError(`${where}: steps (${s.steps}) is not the flights' total (${sum}): leave steps out`);
+    out.flights = s.flights.slice();
+  } else delete out.flights;
   return out;
 }
 
@@ -809,6 +823,9 @@ export function normalize(raw: unknown, opts: NormalizeOptions = {}): House {
       rooms: (Array.isArray(fl.rooms) ? fl.rooms : []).map((r: unknown, i: number) => room(r, i, id)),
       stairs: (Array.isArray(fl.stairs) ? fl.stairs : []).map((s: unknown, i: number) => stair(s, i, id)),
       ...(Array.isArray(fl.balconies) && fl.balconies.length ? { balconies: fl.balconies.map((b: unknown, i: number) => balcony(b, i, id)) } : {}),
+      ...(has(fl, 'buildup') && fl.buildup !== null ? { buildup: buildupOf(fl.buildup, `floor ${id} buildup`, (m) => { throw new HouseError(m); }) } : {}),
+      ...(has(fl, 'buildup_zones') && fl.buildup_zones !== null && !(Array.isArray(fl.buildup_zones) && !fl.buildup_zones.length)
+        ? { buildup_zones: zonesOf(fl.buildup_zones, id, (m) => { throw new HouseError(m); }) } : {}),
       furniture: items(fl.furniture, id, 'furniture', ids, `${id}.furniture`),
       devices: items(fl.devices, id, 'devices', ids, `${id}.devices`),
       lamps: items(fl.lamps, id, 'lamps', ids, `${id}.lamps`),
@@ -827,6 +844,12 @@ export function normalize(raw: unknown, opts: NormalizeOptions = {}): House {
   const base = pool.reduce((m, f) => (f.z < m.z ? f : m), pool[0]);
   let outer = base.walls.filter((w) => w.outer).map((w) => w.rect);
   if (!outer.length) outer = base.walls.map((w) => w.rect);
+  // an empty floor is allowed while a batch builds the house (floors first, walls after, #128); with
+  // walls elsewhere the footprint comes from those, and `check --strict` reports the empty floor
+  if (!outer.length) {
+    outer = mainFloors(outFloors).flatMap((f) => f.walls.map((w) => w.rect));
+    if (outer.length) warn(`floor ${base.id} has no walls (the house's footprint comes from the other floors)`);
+  }
   if (!outer.length) throw new HouseError(`floor ${base.id} has no walls`);
   const fp: Rect = [Math.min(...outer.map((r) => r[0])), Math.min(...outer.map((r) => r[1])), Math.max(...outer.map((r) => r[2])), Math.max(...outer.map((r) => r[3]))];
 
@@ -915,5 +938,6 @@ export function normalize(raw: unknown, opts: NormalizeOptions = {}): House {
     extra: house.extra ?? house.twin ?? null,
   };
   if (opts.warnings && result.site.terrain) for (const m of soilWarnings(result)) warn(m);   // soil over a door or window (#158)
+  if (opts.warnings) for (const m of buildupWarnings(result)) warn(m);   // build-up layers that do not fill the slab (#37)
   return result;
 }

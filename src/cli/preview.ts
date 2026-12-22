@@ -6,7 +6,7 @@ import { fileURLToPath } from 'node:url';
 import { planBounds } from '../app/plan.ts';
 import { loadHouse } from '../core/index.ts';
 import { pathOf } from '../geom/furniture-library.ts';
-import { DEFAULT_LAYERS, LAYERS, findFont, floorHasFocus, focusRect, itemRect, planPreview, rasterise, sitePreview, type Layer } from './render-plan.ts';
+import { DEFAULT_LAYERS, LAYERS, findFont, floorHasFocus, focusBox3, focusRect, itemRect, planPreview, rasterise, sitePreview, type Layer } from './render-plan.ts';
 
 const LIBRARY = resolve(dirname(fileURLToPath(import.meta.url)), '../../library');
 const help = `home-studio preview house.yaml --out FILE [--floor ID] [--focus ID] [--view iso|plan] [--fast] [--pixels N] [--layers LIST]
@@ -78,6 +78,8 @@ export async function runPreview(args: string[]) {
   // The viewer wants an item's uid; accept its id too.
   const item = values.focus ? [...f.furniture, ...f.devices, ...f.lamps].find(i => i.uid === values.focus || i.id === values.focus) : undefined;
   const focusUid = item?.uid ?? values.focus;
+  // Anything else the plan can focus (a stair, wall or room) is framed by its own 3D box, not a mesh uid.
+  const focusBox = values.focus && !item ? focusBox3(f, values.focus) : undefined;
   if (values.focus && !item && f.rooms.some(r => r.key === values.focus)) {
     console.error(`--focus ${values.focus} is a room key: room keys need --view plan (iso frames items by id or uid)`);
     process.exitCode = 2;
@@ -131,15 +133,18 @@ export async function runPreview(args: string[]) {
         const { ed } = (window as any).studio;
         return ed.ready || ed.error;
       });
-      const bounds = await page.evaluate(async focus => {
+      const bounds = await page.evaluate(async ({ focus, box }) => {
         const { ed, vp } = (window as any).studio;
         if (ed.error) throw Error(ed.error);
-        if (focus && !vp.focusItem(focus)) throw Error('No visible item with ID ' + focus);
+        // The first model frames the whole house: wait for it so the focus is the last framing.
+        for (let i = 0; i < 300 && !vp.framed; i++) await new Promise(resolve => setTimeout(resolve, 20));
+        if (box) vp.focusBox(box.slice(0, 3), box.slice(3));
+        else if (focus && !vp.focusItem(focus)) throw Error('No visible item with ID ' + focus);
         await new Promise<void>(resolve => requestAnimationFrame(() => requestAnimationFrame(() => resolve())));
         const r = vp.el.getBoundingClientRect();
         return [[r.left,r.top], [r.right,r.top], [r.right,r.bottom], [r.left,r.bottom]].map(([clientX,clientY]) =>
           vp.floorPoint({clientX,clientY})?.map((v: number) => Number(v.toFixed(3))) ?? null);
-      }, focusUid);
+      }, { focus: focusUid, box: focusBox });
       const png = await page.locator('#viewport canvas').screenshot({ type: 'png' });
       await writeFile(values.out, png, { flag: 'wx' });
       const fb = planBounds(f), fr = values.focus ? focusRect(f, values.focus) ?? (item && itemRect(item)) : undefined;

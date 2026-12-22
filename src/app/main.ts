@@ -76,17 +76,19 @@ function updateMaterialList(): void {
   for (const id of [...new Set([...Object.keys(ed.raw?.materials ?? {}), ...Object.keys(LIBRARY)])]) matList.append(h('option', { value: id }));
 }
 
-// --- the Show menu: plan layers, labels, grid (#22: apart from the view switcher) ---------------------
+// --- display options (plan layers, labels, terrain, grid) and the Settings menu (ambient occlusion) ---
 let labelsOn = true, dimsOn = true;
 const labelToggle = $('#room-labels') as HTMLInputElement;
 const dimToggle = $('#dim-labels') as HTMLInputElement;
 const ao = document.querySelector<HTMLInputElement>('#ambient-occlusion')!;
 try { ao.checked = localStorage.getItem('home-studio:ao') === 'true'; } catch { /* storage unavailable */ }
+let aoBroken = false;
 function applyAO() {
   void vp.setAO(ao.checked && vp.mode !== 'plan', () => {
     ao.checked = false;
     ao.disabled = true;
-    ao.parentElement!.append(' (unavailable)');
+    aoBroken = true;
+    $('#settings-menu .ao-note').textContent = '(unavailable)';
     try { localStorage.removeItem('home-studio:ao'); } catch { /* storage unavailable */ }
   });
 }
@@ -96,23 +98,36 @@ ao.onchange = () => {
 };
 if (ao.checked) applyAO();
 
-const gridToggles = () => document.querySelectorAll<HTMLInputElement>('.grid-toggle, #grid-visible');
+const gridButton = $('#grid-visible');
 vp.onGrid = step => {
-  for (const t of gridToggles()) t.checked = !!step;
-  for (const l of document.querySelectorAll('.grid-label')) l.textContent = step ? spacingLabel(step) : 'off';
+  gridButton.classList.toggle('on', !!step);
+  gridButton.setAttribute('aria-pressed', String(!!step));
+  const label = step ? spacingLabel(step) : 'off';
+  for (const l of document.querySelectorAll('.grid-label')) l.textContent = label;
+  gridButton.title = `Grid: ${label}. Click to ${step ? 'hide' : 'show'} it`;
 };
-document.addEventListener('change', e => {
-  const t = e.target as HTMLInputElement;
-  if (!t.matches?.('.grid-toggle, #grid-visible')) return;
-  vp.gridOverride = t.checked;
+gridButton.onclick = () => {
+  vp.gridOverride = gridButton.getAttribute('aria-pressed') !== 'true';
   vp.requestRender();
-});
+};
 const contourToggle = $('#terrain-contours') as HTMLInputElement, reliefToggle = $('#terrain-relief') as HTMLInputElement;
 contourToggle.onchange = reliefToggle.onchange = () => showRooms();
 labelToggle.onchange = () => { labelsOn = labelToggle.checked; showRooms(); };
 dimToggle.onchange = () => { dimsOn = dimToggle.checked; showDims(); };
-const showMenu = $('#plan-layers') as HTMLDetailsElement;
-document.addEventListener('keydown', e => { if (e.key === 'Escape' && showMenu.open && showMenu.contains(document.activeElement)) { showMenu.open = false; e.stopPropagation(); } }, true);
+const layersMenu = $('#plan-layers') as HTMLDetailsElement;
+document.addEventListener('keydown', e => { if (e.key === 'Escape' && layersMenu.open && layersMenu.contains(document.activeElement)) { layersMenu.open = false; e.stopPropagation(); } }, true);
+// Settings (the gear at the right end of the top bar): a small menu that Escape and a click elsewhere close.
+const settingsButton = $('#settings-button'), settingsMenu = $('#settings-menu');
+function showSettings(open = settingsMenu.hidden): void {
+  settingsMenu.hidden = !open;
+  settingsButton.setAttribute('aria-expanded', String(open));
+  if (open) (settingsMenu.querySelector('input:not(:disabled)') as HTMLElement | null)?.focus();
+}
+settingsButton.onclick = () => showSettings();
+document.addEventListener('pointerdown', e => { if (!settingsMenu.hidden && !(e.target as HTMLElement).closest('.settings-wrap')) showSettings(false); });
+document.addEventListener('keydown', e => {
+  if (e.key === 'Escape' && !settingsMenu.hidden) { e.stopPropagation(); showSettings(false); settingsButton.focus(); }
+}, true);
 const LAYER_NAMES: Record<PlanLayer, string> = { walls: 'Walls', openings: 'Doors & windows', rooms: 'Rooms', items: 'Furniture', stairs: 'Stairs', devices: 'Devices' };
 const layerMenu = $('#plan-layers .layer-menu');
 function setLayer(layer: PlanLayer, on: boolean): void {
@@ -156,7 +171,9 @@ function showRooms(): void {
   // Each view shows only its own toggles; the view switcher never changes.
   drawing.hidden = vp.mode !== 'plan';
   $('#show-layers').hidden = !vp.drafting || vp.site;
-  $('#show-ao').hidden = vp.mode === 'plan';
+  layersMenu.hidden = vp.mode !== 'plan';
+  ao.disabled = vp.mode === 'plan' || aoBroken;   // the plan has no lighting to occlude
+  $('#settings-menu .ao-note').textContent = aoBroken ? '(unavailable)' : vp.mode === 'plan' ? '(3D views only)' : '';
   $('#show-labels').hidden = vp.mode !== 'plan';
   $('#show-terrain').hidden = !(vp.site && vp.drafting && ed.house?.site.terrain);
   $('#site').hidden = vp.mode !== 'floor' || vp.site;
@@ -348,12 +365,11 @@ function removeSelection(): void {
 
 // --- views and floors ---------------------------------------------------------------------------
 function setView(mode: ViewMode): void {
-  if (!['floor', 'outside', 'plan'].includes(mode)) return;
+  if (!['floor', 'plan'].includes(mode)) return;
   cancelPointer();
   if (mode !== 'plan' && tool.name === 'dimension') setTool('select');
   if (vp.mode !== mode) {
     tool.deactivate();
-    if (mode === 'outside' || vp.mode === 'outside') ed.select(null);
     const wasPlan = vp.mode === 'plan';
     vp.setMode(mode);
     if (ao.checked && wasPlan !== (mode === 'plan')) applyAO();
@@ -735,6 +751,7 @@ function run(id: string, e?: KeyboardEvent): void {
   const [kind, arg] = id.split(':');
   if (kind === 'tool') return setTool(arg);
   if (kind === 'view') return setView(arg as ViewMode);
+  if (id === 'site') return setSite();
   if (id === 'whole') { if (vp.mode === 'floor') $('#whole').click(); return; }
   if (id === 'fit') return fitView();
   if (id === 'fit-selection') return void fitSelection();
@@ -866,7 +883,7 @@ function confirmDiscard(): boolean {
   return !ed.dirty || confirm('Discard the changes to this house?');
 }
 
-function loadText(text: string, source: files.Source, view: ViewMode = 'outside'): boolean {
+function loadText(text: string, source: files.Source, view: ViewMode = 'floor'): boolean {
   try {
     cancelPointer();
     tool.deactivate();
@@ -1078,7 +1095,9 @@ status();
 const params = new URLSearchParams(location.search);
 const startExample = params.get('example');
 const requestedView = params.get('view');
-const initialView = requestedView === 'floor' || requestedView === 'plan' ? requestedView : 'outside';
+// ?view=outside (an old link) is the site level: the whole house and garden
+const initialView: ViewMode = requestedView === 'plan' ? 'plan' : 'floor';
+const initialSite = requestedView === 'outside';
 if (startExample) {
   files.openExample(startExample).then((r) => {
     if (!loadText(r.text, r.source, initialView)) return;
@@ -1089,6 +1108,7 @@ if (startExample) {
       if (Number.isInteger(n) && n >= 0 && n < ed.raw.floors.length) vp.floor = n;
       panel.render();
     }
+    if (initialSite) setSite();
     const t = params.get('tool');
     if (t) setTool(t);
   }).catch((e) => ed.toast((e as Error).message));

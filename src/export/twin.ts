@@ -5,7 +5,7 @@
 // centre, lift, the roof for rain) is worked out from the house here.
 
 import type { House, Roof } from '../core/spec.ts';
-import type { BimFloor, FloorBuild, SceneNode } from '../geom/scene.ts';
+import type { BimBuildup, BimFloor, FloorBuild, SceneNode } from '../geom/scene.ts';
 import type { V3 } from '../geom/mesh.ts';
 import { groundAt, solveTerrain } from '../geom/terrain.ts';
 import { makeElements, makeWalls, pyRound } from './elements.ts';
@@ -384,6 +384,20 @@ export function twinTerrain(house: House): Obj | null {
 
 const num = (v: unknown) => Number(v);
 
+/** A floor's build-ups for the viewer (#37): each one's layers top-down with their parts' names and
+ *  their bottom and top relative to the floor's level, and the total. */
+function twinBuildup(bs: BimBuildup[]): Obj[] {
+  return bs.map((b) => {
+    let top = 0;
+    const layers = b.layers.map((l) => {
+      const out = { name: l.name, thickness: l.thickness, material: l.material, object: l.object, top: pyRound(top, 4), bottom: pyRound(top - l.thickness, 4) };
+      top -= l.thickness;
+      return out;
+    });
+    return { id: b.id, label: b.label, ...(b.src ? { src: b.src } : {}), total: pyRound(-top, 4), layers };
+  });
+}
+
 /** twin.json: name, build {id, at}, floors, lamps, rooms, motion, leaks, devices, power, grid, car,
  *  site, the house's other card data (`extra`), elements and walls. `rain`: the roof for rain as the
  *  roof builder gave it; left out (undefined), it is worked out from the house (rainRoof). */
@@ -402,6 +416,7 @@ export function makeTwin(house: House, floors: FloorBuild[],
       twin.devices.push(d);
     });
     twin.floors[f.key] = { name: floorName(house, f.key), z: f.z };
+    if (f.bim.buildup?.length) (twin.floors[f.key] as Obj).buildup = twinBuildup(f.bim.buildup);   // #37, additive
     for (const k of ['rooms', 'motion', 'leaks', 'power'] as const)
       for (const x of f.twin[k]) twin[k].push({ ...x, floor: f.key });
     twin.lamps.push(...f.twin.lamps);

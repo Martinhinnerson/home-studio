@@ -116,7 +116,7 @@ try {
 
   // Outside builds them: the posts and the ramp
   await page.keyboard.press('1');
-  await page.waitForFunction(() => (window as any).studio.vp.mode === 'outside');
+  await page.waitForFunction(() => (window as any).studio.vp.site);
   await ready();
   await page.waitForFunction(() => {
     const { vp } = (window as any).studio;

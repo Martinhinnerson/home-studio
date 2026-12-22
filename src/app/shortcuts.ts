@@ -38,7 +38,7 @@ export const SHORTCUTS: Shortcut[] = [
   { id: 'draw:nosnap', group: 'While drawing', label: 'No snapping', show: 'hold [Shift]' },
   { id: 'draw:nowalls', group: 'While drawing', label: 'Not against walls (move)', show: 'hold [Alt]' },
 
-  { id: 'view:outside', group: 'View', label: 'Outside', show: '[1]', key: '1' },
+  { id: 'site', group: 'View', label: 'Site: the whole house and garden', show: '[1]', key: '1' },
   { id: 'view:plan', group: 'View', label: 'Plan', show: '[2]', key: '2' },
   { id: 'view:floor', group: 'View', label: '3D', show: '[3]', key: '3' },
   { id: 'floor', group: 'View', label: 'Floor up · down', show: '[PgUp] [PgDn]' },

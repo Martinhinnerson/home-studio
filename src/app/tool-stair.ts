@@ -74,6 +74,7 @@ export class StairTool extends Tool {
   width = 1.0;
   z = 0;
   railing: 'none' | 'left' | 'right' | 'both' = 'none';
+  flights = '';    // steps per flight, "6, 7" (blank: shared by length)
   private foot: P | null = null;
   private current: number | null = null;          // the stair (index on the viewed floor) with handles
   private grab: { handle: Handle; frame: StairFrame } | null = null;
@@ -95,9 +96,11 @@ export class StairTool extends Tool {
       '<label>Turn <select aria-label="Stair turn"><option value="right">Right</option><option value="left">Left</option></select></label>' +
       '<label>Width <input aria-label="Stair width" type="number" step="0.05" min="0.6" max="3" style="width:4.5em"> m</label>' +
       '<label>Starts at <input aria-label="Stair start height" type="number" step="0.05" min="0" style="width:4.5em"> m</label>' +
-      '<label>Railing <select aria-label="Stair railing"><option value="none">None</option><option value="left">Left</option><option value="right">Right</option><option value="both">Both</option></select></label>';
+      '<label>Railing <select aria-label="Stair railing"><option value="none">None</option><option value="left">Left</option><option value="right">Right</option><option value="both">Both</option></select></label>' +
+      '<label>Steps per flight <input aria-label="Stair flights" type="text" placeholder="auto, e.g. 6, 7" style="width:6em"></label>';
     const [kind, turn, railing] = el.querySelectorAll('select');
-    const [width, z] = el.querySelectorAll('input');
+    const [width, z, flights] = el.querySelectorAll('input');
+    flights.value = this.flights;
     kind.value = this.kind; turn.value = this.turn; railing.value = this.railing;
     width.value = String(this.width); z.value = String(this.z);
     const sync = () => { turn.parentElement!.hidden = this.kind === 'straight' || this.kind === 'landing'; };
@@ -106,7 +109,24 @@ export class StairTool extends Tool {
     railing.onchange = () => { this.railing = railing.value as StairTool['railing']; };
     width.onchange = () => { const v = Number(width.value); if (v >= 0.5 && v <= 4) this.width = v; else width.value = String(this.width); };
     z.onchange = () => { const v = Number(z.value); if (v >= 0) this.z = v; else z.value = String(this.z); };
+    flights.onchange = () => {
+      const list = this.flightList(flights.value);
+      if (list === null) { flights.value = this.flights; this.ov.note('Steps per flight: whole numbers, one per flight, like 6, 7', 'warning', 4000); return; }
+      this.flights = flights.value.trim();
+      const s = this.ed.selection;
+      if (this.current !== null && s?.kind === 'stair') {   // the stair being edited takes it now
+        const changes = this.commit([{ op: 'stair.set', stair: `${this.floorId}.stairs[${this.current}]`, flights: list ?? null } as EditCommand]);
+        if (changes) { const warn = (changes[0]?.warnings as string[] | undefined)?.[0]; if (warn) this.ov.note(warn, 'warning', 6000); }
+      }
+    };
     sync();
+  }
+
+  /** "6, 7" as [6, 7]; undefined for blank; null when it is not a list of whole numbers. */
+  private flightList(text: string): number[] | undefined | null {
+    if (!text.trim()) return undefined;
+    const list = text.split(/[\s,+]+/).filter(Boolean).map(Number);
+    return list.every((n) => Number.isInteger(n) && n >= 1) ? list : null;
   }
 
   activate(): void {
@@ -202,6 +222,8 @@ export class StairTool extends Tool {
     const cmd: Record<string, unknown> = { op: 'stair.add', floor: this.floorId, ...frameKeys(f) };
     if (this.z) cmd.z = this.z;
     if (this.railing !== 'none') cmd.railing = this.railing;
+    const flights = this.flightList(this.flights);
+    if (flights) cmd.flights = flights;
     const changes = this.commit([cmd as EditCommand]);
     if (!changes) return;
     const id = String(changes[0]?.id ?? '');

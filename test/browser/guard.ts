@@ -83,7 +83,15 @@ function guardPage<T extends object>(p: T, label: string): T {
         const ms = k === 'waitForTimeout' ? STEP + (Number(args[0]) || 0) : STEP + (k === 'goto' || k === 'screenshot' ? STEP : 0);
         let to: ReturnType<typeof setTimeout>;
         const stuck = new Promise<never>((_, rej) => { to = setTimeout(() => rej(new Error(`step timed out after ${ms}ms: ${what}`)), ms); });
-        return Promise.race([call, stuck]).then((x) => x, (e) => { if (/step timed out/.test(String(e?.message))) bail(`step hung: ${what}`); throw e; }).finally(() => clearTimeout(to));
+        return Promise.race([call, stuck]).then((x) => x, async (e) => {
+          if (/step timed out/.test(String(e?.message))) bail(`step hung: ${what}`);
+          // a wait for the editor that times out: say why the editor refused the file (studio.ed.error, #128)
+          if (k === 'waitForFunction' && /Timeout|timeout/.test(String(e?.message))) {
+            const why = await Promise.race([(t as any).evaluate(() => (window as any).studio?.ed?.error ?? null).catch(() => null), new Promise((r) => setTimeout(() => r(null), 2000))]);
+            if (why) e.message += `\neditor error (studio.ed.error): ${why}`;
+          }
+          throw e;
+        }).finally(() => clearTimeout(to));
       };
     },
   });

@@ -19,6 +19,8 @@ import type { ReadFile } from '../io/contracts.ts';
 import { readGlb } from '../io/glb-read.ts';
 import { B, GROUND_TYPES, TYPES, sz } from './furniture-shapes.ts';
 import { closetSensorNodes } from './furniture-built-in.ts';
+import { drape } from './terrain-drape.ts';
+import { groundAt, type TerrainGrid } from './terrain.ts';
 import { load, place } from './furniture-library.ts';
 
 export { TYPES, GROUND_TYPES } from './furniture-shapes.ts';
@@ -31,6 +33,7 @@ export interface ThingContext {
   ground: boolean;       // in the garden (site.outdoor): the viewer treats it as the garden whatever its type
   mats: Materials;
   readFile: ReadFile;
+  terrain?: TerrainGrid;  // the sloped ground, for garden paving that drapes on it (#180)
 }
 
 type Pick = string | ((w: number, d: number) => string);
@@ -134,6 +137,12 @@ export async function buildThing(item: Item, ctx: ThingContext): Promise<{ nodes
   const drawn = useLib ? await library(mesh, it, t, ctx) : false;
   if (drawn === false) TYPES[t](new B(mesh, ctx.mats), it);
   const at = (it.at ?? [0, 0]) as number[];
+  if (t === 'paving' && ctx.terrain && drawn === false) {        // #180: garden paving is laid on the slope, as `site.features` paving is
+    const g = ctx.terrain, flat = ctx.z + ctx.zBase + Number(it.z ?? 0), world = new Mesh(), draped = new Mesh();
+    world.add(mesh, [Number(at[0]), Number(at[1]), 0], Number(it.rot ?? 0));
+    drape(draped, world, g, (x, y) => groundAt(g, x, y) - (ctx.z + ctx.zBase));
+    return { nodes: [{ name, mesh: draped, loc: [0, 0, flat], rot: 0, extras: { ...(item.src ? { src: item.src } : {}), role: 'ground_item', ...(it.uid ? { uid: it.uid } : {}) } }] };
+  }
   // a house's own model file: the object's origin is the file's (the mesh in the file's own coordinates,
   // so what the viewer draws from them, a floor's or a roof's pattern, lies as it does in the file)
   let shift: V3 = [0, 0, 0];

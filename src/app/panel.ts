@@ -13,6 +13,8 @@ import { furnitureLibrary } from './library.ts';
 import { materialsLibrary } from './materials-library.ts';
 import { roomSummary } from './room-list.ts';
 import { settleSection } from './panel-settle.ts';
+import { buildupSection } from './panel-buildup.ts';
+import { houseSection } from './panel-house.ts';
 import { infoSection, modelSize } from './element-info.ts';
 import { TYPE_OPTIONS } from './catalogue.ts';
 import YAML from 'yaml';
@@ -328,6 +330,8 @@ export class Panel {
         this.row('Area', this.ha([...p, 'area'], v.area, 'area')),
         this.row('Temperature', this.ha([...p, 'temperature'], v.temperature, 'entity', 'sensor')),
         this.row('Humidity', this.ha([...p, 'humidity'], v.humidity, 'entity', 'sensor')));
+      const bu = typeof p[1] === 'number' && typeof p[3] === 'number' ? buildupSection(ed, p[1], p[3]) : null;   // #37
+      if (bu) this.el.append(bu);
       return true;
     }
     if (isTerrainPath(p)) {
@@ -635,6 +639,7 @@ export class Panel {
     const f = ed.raw?.floors?.[fi];
     this.el.append(h('h3', {}, String(ed.raw?.house ?? 'House')));
     if (ed.error) this.el.append(h('div', { class: 'err' }, ed.error));
+    if (ed.raw) this.el.append(houseSection(ed));        // house name, language, defaults, site scalars (#129)
     if (!f) return;
     this.el.append(h('div', { class: 'sub' }, String(f.name ?? f.id)));
     const rooms = Array.isArray(f.rooms) ? f.rooms : [];
@@ -660,6 +665,8 @@ export class Panel {
     }
     this.addSetting(fs, fi);
     this.el.append(fs, infoSection(ed,['floors',fi],f,null));
+    const bu = buildupSection(ed, fi);                   // the floor's build-up layers (#37)
+    if (bu) this.el.append(bu);
     const act = h('div', { class: 'actions' });
     act.append(btn('Add a floor above', () => {
       const floors = ed.raw?.floors ?? [];

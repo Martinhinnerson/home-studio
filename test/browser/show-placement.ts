@@ -1,3 +1,5 @@
+// The Show menu is gone (#174): Settings is a gear at the right end of the top bar, the grid and the plan layers
+// are in the display options above the zoom buttons. Checked on a desktop, a tablet and a phone.
 import assert from 'node:assert/strict';
 import { join } from 'node:path';
 import { chromium } from './guard.ts';
@@ -9,18 +11,24 @@ try {
     const page = await browser.newPage({ viewport: { width, height: 780 } });
     await page.goto(server.url + '?example=workshop&view=plan');
     await page.waitForFunction(() => (window as any).studio.ed.ready);
-    const show = (await page.locator('#show').boundingBox())!;
-    const views = (await page.locator('#views').boundingBox())!;
-    const vp = (await page.locator('#viewport').boundingBox())!;
-    assert(show.y - vp.y <= 12, `Show stays at top at ${width}`);
-    assert(show.x >= 0 && show.x + show.width <= width);
-    assert(show.x >= views.x + views.width || show.y + show.height <= views.y || views.y + views.height <= show.y, `controls do not overlap at ${width}`);
-    await page.locator('#plan-layers summary').click();
+    assert.equal(await page.locator('#show').count(), 0, 'no Show menu');
+    const gear = (await page.locator('#settings-button').boundingBox())!;
+    const help = (await page.locator('#help-button').boundingBox())!;
+    assert(gear.x >= help.x + help.width - 1 && gear.x + gear.width <= width, `Settings is the right end of the top bar at ${width}`);
+    await page.locator('#settings-button').click();
+    assert(await page.locator('#settings-menu').isVisible());
+    assert(await page.locator('#settings-menu #ambient-occlusion').count() === 1, 'ambient occlusion is in Settings');
+    const menu = (await page.locator('#settings-menu').boundingBox())!;
+    assert(menu.x >= 0 && menu.x + menu.width <= width, 'Settings fits the screen');
+    await page.keyboard.press('Escape');
+    assert(await page.locator('#settings-menu').isHidden(), 'Escape closes Settings');
+    const options = page.locator('#display-options');
+    assert(await options.locator('#grid-visible').isVisible(), 'the grid toggle is in the display options');
+    await options.locator('#plan-layers summary').click();
     assert(await page.locator('.show-menu').isVisible());
-    const menu = (await page.locator('.show-menu').boundingBox())!;
-    assert(menu.x >= 0 && menu.x + menu.width <= width);
-    assert.equal(await page.locator('#show #display-options').count(), 0);
+    const layers = (await page.locator('.show-menu').boundingBox())!;
+    assert(layers.x >= 0 && layers.x + layers.width <= width && layers.y >= 0, 'the layers menu fits the screen');
     await page.close();
   }
-  console.log('Show top placement passed desktop, tablet and phone');
+  console.log('Settings and display options placement passed desktop, tablet and phone');
 } finally { await browser.close(); server.stop(); }

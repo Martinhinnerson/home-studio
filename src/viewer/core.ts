@@ -179,6 +179,7 @@ function roleOf(o) {
   return null;
 }
 const WALL_ROLES = new Set(['walls', 'wall_upper', 'facade']);              // walls you can tap to keep, and that block the figure
+const BUILDUP_GAP = 0.35;      // how far apart a build-up's layers float when lifted apart (#37), metres
 const CUT_ROLES = new Set([...WALL_ROLES, 'window', 'door', 'trim']);       // lowered with the cutaway
 const clamp01 = (v) => Math.min(1, Math.max(0, v));
 const smooth = (a, b, v) => { const t = clamp01((v - a) / (b - a)); return t * t * (3 - 2 * t); };
@@ -1465,7 +1466,8 @@ export class HouseCore {
         let light;
         if (l.kind === 'SPOT' && !(this._low && pts.length > 1)) {
           light = new THREE.SpotLight(0xffffff, 0, 6.5, 0.9, 0.7, 1.6);
-          light.target.position.set(p.x, p.y - 2, p.z);
+          if (Array.isArray(l.aim)) light.target.position.copy(p).add(b2t([l.aim[0], l.aim[1], l.aim[2]]).sub(b2t([0, 0, 0])).multiplyScalar(2));   // twin lamps[].aim: the way it shines
+          else light.target.position.set(p.x, p.y - 2, p.z);
           floor.node.add(light.target);
         } else {
           light = new THREE.PointLight(0xffffff, 0, 6.5, 1.6);
@@ -1550,6 +1552,18 @@ export class HouseCore {
       });
       if (!ext) o.visible = false;
       this._uppers.push(u);
+    });
+
+    // A floor's build-up (#37, extras role floor_layer): its layers, hidden until the build-up is shown
+    // lifted apart (_setBuildup). The floors' own surfaces (role floor, the base slab) hide meanwhile.
+    this._layers = [];
+    this._finishes = [];
+    model.traverse((o) => {
+      const x = o.userData;
+      if (x.role === 'floor_layer') {
+        this._layers.push({ node: o, floor: floorOf(o), i: Number(x.layer) || 0, n: Number(x.layers) || 1, y: o.position.y });
+        o.visible = false;
+      } else if ((x.role === 'floor' || x.role === 'base_slab') && floorOf(o)) this._finishes.push({ node: o, floor: floorOf(o) });
     });
 
     // Smart walls (patchCutaway): walls, façades, windows and door leaves get their own material
@@ -2224,12 +2238,53 @@ export class HouseCore {
       }
     }
     this._xrail.classList.toggle('on', key === 'all' && !this._game && this._explodeOrder().length > 1);
+    this._buildupApply();
     this._adventStars();
     this._wreath();
     this._eaveLights();
     this._applyStates();
     this._shadowDirty = true;
     this._invalidate();
+  }
+
+  // A floor's build-up lifted apart (#37): on the floor looked at, each layer of its build-up floats
+  // above the floor, the top layer highest, BUILDUP_GAP apart, with the floor's surface hidden. Off in
+  // the outside and whole-house views. A toggle in the view's corner while the floor has layers.
+  _setBuildup(on) {
+    this._buildupOn = !!on;
+    this._buildupApply();
+    this._shadowDirty = true;
+    this._invalidate();
+  }
+
+  _buildupApply() {
+    const layers = this._layers || [];
+    const fk = this._floor !== 'all' && this._floor !== 'outdoor' ? this._floor : null;
+    const has = !!fk && layers.some((l) => l.floor === fk);
+    if (layers.length && this._wrap && !this._buildupBtn) {
+      const b = (this._buildupBtn = document.createElement('button'));
+      b.className = 'hv-buildup';
+      b.type = 'button';
+      b.style.cssText = 'position:absolute;right:10px;bottom:10px;z-index:3;padding:6px 12px;border-radius:16px;border:1px solid rgba(0,0,0,.15);' +
+        'background:rgba(255,255,255,.92);color:#222;font:13px system-ui,sans-serif;cursor:pointer;box-shadow:0 1px 4px rgba(0,0,0,.2)';
+      b.addEventListener('click', (ev) => { ev.stopPropagation(); this._setBuildup(!this._buildupOn); });
+      this._wrap.appendChild(b);
+    }
+    if (this._buildupBtn) {
+      this._buildupBtn.style.display = has ? '' : 'none';
+      this._buildupBtn.textContent = this._buildupOn ? '▤ ' + tr('Hide build-up') : '▤ ' + tr('Show build-up');
+      this._buildupBtn.setAttribute('aria-pressed', this._buildupOn ? 'true' : 'false');
+    }
+    const show = this._buildupOn && has;
+    for (const l of layers) {
+      const on = show && l.floor === fk;
+      l.node.visible = on;
+      l.node.position.y = on ? l.y + BUILDUP_GAP * (l.n - l.i) : l.y;
+    }
+    for (const f of this._finishes || []) {             // only what this hid shows again
+      if (show && f.floor === fk) { if (f.node.visible) { f.node.visible = false; f.hid = true; } }
+      else if (f.hid) { f.node.visible = true; f.hid = false; }
+    }
   }
 
   // Exploded view ("Sprängvy"): the floors pulled apart, with a rail on the left to step down through

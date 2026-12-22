@@ -117,11 +117,11 @@ async function example(browser: Browser, url: string, house: string, errors: str
       ed.drafts.update = (...a: unknown[]) => { w.autosaves++; return update(...a); };
     });
 
-    const show = await page.locator('#show').boundingBox();
+    const settings = await page.locator('#settings-button').boundingBox();
     const renderButton = await page.locator('#render-button').boundingBox();
-    assert(show && renderButton);
-    assert(show.x >= renderButton.x + renderButton.width ||
-      show.y >= renderButton.y + renderButton.height, 'Show does not overlap Render at 1400px');
+    assert(settings && renderButton);
+    assert(settings.x >= renderButton.x + renderButton.width ||
+      settings.y >= renderButton.y + renderButton.height, 'Settings does not overlap Render at 1400px');
     const net = watchNetwork(page, new URL(url).origin);
     await page.click('#render-button');
     await waitShown(page);

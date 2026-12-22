@@ -17,6 +17,7 @@ import { OpeningTool } from './tool-openings.ts';
 import { RoomTool } from './tool-rooms.ts';
 import { PaintTool } from './tool-paint.ts';
 import { OpeningSlider, openingUnder } from './tool-opening-drag.ts';
+import { SiteTool } from './tool-site.ts';
 
 export { MoveTool, Tool, WallTool, OpeningTool, RoomTool, PaintTool };
 
@@ -26,6 +27,11 @@ export class SelectTool extends Tool {
   readonly name = 'select';
   readonly hint = 'Click a wall, an opening, a room or an item to select it. Drag a selected door or window to slide it along its wall. Drag to orbit, wheel to zoom, right-drag to pan.';
   readonly slider = new OpeningSlider(this.ed, (cmds) => this.commit(cmds));
+  /** A selected garden feature (path, road, fence, lawn ...) shows its points and they drag here too (#173), as in the Site tools. */
+  private readonly points = new SiteTool(this.ed, 'paths');
+  private grabbing = false;
+
+  activate(): void { super.activate(); this.points.activate(); }
 
   /** The selected opening under the pointer (a drag slides it, #49). */
   private selectedOpeningUnder(ev: PointerEvent): { src: string; j: number } | null {
@@ -40,16 +46,19 @@ export class SelectTool extends Tool {
   }
   down(ev: PointerEvent): boolean {
     this.ov.clearNote();
+    this.grabbing = this.points.down(ev);
+    if (this.grabbing) return true;
     const o = this.selectedOpeningUnder(ev);
     return !!o && this.slider.begin(o.src, o.j, ev);
   }
-  drag(ev: PointerEvent): void { this.slider.move(ev, this.tol(10)); }
+  drag(ev: PointerEvent): void { if (this.grabbing) this.points.drag(ev); else this.slider.move(ev, this.tol(10)); }
   up(ev: PointerEvent, moved: boolean): void {
+    if (this.grabbing) { this.grabbing = false; return this.points.up(ev, moved); }
     if (!moved) { this.slider.cancel(); return this.click(ev); }
     this.slider.end(true);
   }
-  cancel(): void { this.slider.cancel(); }
-  deactivate(): void { this.slider.cancel(); this.vp.el.style.cursor = ''; super.deactivate(); }
+  cancel(): void { this.grabbing = false; this.points.cancel(); this.slider.cancel(); }
+  deactivate(): void { this.grabbing = false; this.points.deactivate(); this.slider.cancel(); this.vp.el.style.cursor = ''; super.deactivate(); }
   click(ev: PointerEvent): void {
     this.ed.select(this.ed.pickSelection(ev));
   }

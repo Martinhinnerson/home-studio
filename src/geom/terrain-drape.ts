@@ -6,7 +6,7 @@
 // come here.
 
 import { Mesh, faceNormal, type V3 } from './mesh.ts';
-import { groundAt, heightSeen, solveTerrain, type TerrainGrid } from './terrain.ts';
+import { breaksIn, groundAt, heightSeen, solveTerrain, type TerrainGrid } from './terrain.ts';
 import type { Site } from '../core/spec.ts';
 import { inside, type P } from './site-shape.ts';
 
@@ -125,6 +125,26 @@ export function cellPieces(g: TerrainGrid, t: V3[]): V3[][] {
   return pieces;
 }
 
+/** The pieces of a ground triangle's piece cut along the retaining walls (breaklines) in its cell (#181), so each
+ *  lies on one side of the step like the ground mesh's own pieces. Returns the piece alone without breaklines. */
+function splitAtBreaks(g: TerrainGrid, piece: V3[]): V3[][] {
+  if (!g.breaks) return [piece];
+  let cx = 0, cy = 0;
+  for (const v of piece) { cx += v[0] / piece.length; cy += v[1] / piece.length; }
+  const i = Math.min(Math.max(Math.floor((cx - g.x0) / g.step), 0), g.nx - 2), j = Math.min(Math.max(Math.floor((cy - g.y0) / g.step), 0), g.ny - 2);
+  let out = [piece];
+  for (const s of breaksIn(g, i, j)) {
+    const f = (v: V3) => (s.b[0] - s.a[0]) * (v[1] - s.a[1]) - (s.b[1] - s.a[1]) * (v[0] - s.a[0]);
+    const next: V3[][] = [];
+    for (const p of out) {
+      const [lo, hi] = cut(p, f, 0);
+      if (lo.length >= 3 && hi.length >= 3) next.push(lo, hi); else next.push(p);
+    }
+    out = next;
+  }
+  return out;
+}
+
 /** `src` draped onto the ground into `dst`: each vertex moved up by lift(x, y, z) (the ground there less the
  *  level it was built at, or 0 for a part that keeps its height). smooth: faces that look up take the ground's
  *  normals; the rest are flat. */
@@ -134,8 +154,11 @@ export function drape(dst: Mesh, src: Mesh, g: TerrainGrid, lift: (x: number, y:
     for (let i = 0; i < pos.length; i += 9) {
       const tri: V3[] = [0, 1, 2].map((k) => [pos[i + 3 * k], pos[i + 3 * k + 1], pos[i + 3 * k + 2]] as V3);
       const up = smooth && nrm[i + 2] + nrm[i + 5] + nrm[i + 8] > 2.7;
-      for (const piece of cellPieces(g, tri)) {
-        const vs = piece.map(([x, y, z]) => [x, y, z + lift(x, y, z)] as V3);
+      for (const piece0 of cellPieces(g, tri)) for (const piece of splitAtBreaks(g, piece0)) {
+        // across a retaining wall each piece reads the ground from just inside its own side
+        let mx = 0, my = 0;
+        if (g.breaks) for (const v of piece) { mx += v[0] / piece.length; my += v[1] / piece.length; }
+        const vs = piece.map(([x, y, z]) => [x, y, z + (g.breaks ? lift(x + (mx - x) * 1e-3, y + (my - y) * 1e-3, z) : lift(x, y, z))] as V3);
         for (let k = 1; k + 1 < vs.length; k++) {
           const [a, b, c] = [vs[0], vs[k], vs[k + 1]];
           const fn = faceNormal([a, b, c]);

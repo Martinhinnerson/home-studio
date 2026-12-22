@@ -1,6 +1,7 @@
 import { readFile } from 'node:fs/promises';
 import { createHash } from 'node:crypto';
 import { dirname } from 'node:path';
+import { parse as parseYaml } from 'yaml';
 import { loadHouse, HouseError, type Loaded } from '../core/index.ts';
 import { editorTargets } from '../core/references.ts';
 import type { Rect } from '../core/spec.ts';
@@ -10,7 +11,7 @@ const kinds = ['furniture','devices','lamps','outdoor','room','wall','opening','
 const flags = ['floor','kind','id','fields','bounds','limit','cursor'];
 export const inspectHelp = `home-studio inspect <house.yaml> [--floor ID] [--kind KIND] [--id ID]
   [--fields LIST] [--bounds xmin,ymin,xmax,ymax] [--limit 1..100] [--cursor TOKEN]
-Summary by default. Any filter requests rows. Coordinates are metres, rot is degrees.
+Summary by default (an empty seed file gives its revision and no floors). Any filter requests rows. Coordinates are metres, rot is degrees.
 Kinds: ${kinds.join(', ')}
 Fields: ${fields.join(', ')}
 Repeat the same filters with --cursor. Bounds use XY intersections. Approximate
@@ -103,9 +104,12 @@ export async function inspect(args: string[]) {
   const { file, opts, select, limit, bounds } = parse(args);
   const bytes = await readFile(file);
   const revision = digest(bytes);
+  const envelope = { version: 1, revision, units: 'm' };
+  // a seed (empty, or without house and floors) has a revision to give edit --expect, and no floors yet (#128)
+  const seed = (() => { try { const r = parseYaml(bytes.toString('utf8')); return r === null || r === undefined || (typeof r === 'object' && !Array.isArray(r) && r.house === undefined && r.floors === undefined); } catch { return false; } })();
+  if (seed) return { ...envelope, result: { floors: [], outdoor: 0, warnings: 0, empty: true } };
   const loaded = loadHouse(bytes.toString('utf8'), { dir: dirname(file) });
   const { house } = loaded;
-  const envelope = { version: 1, revision, units: 'm' };
   if (!Object.keys(opts).length) {
     const terrain = house.site.terrain;
     const site = terrain ? { site: { grade: house.site.grade, plot: house.site.plot, terrain: {

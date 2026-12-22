@@ -58,6 +58,44 @@ describe('retaining wall: the ground', () => {
     expect(Number.isFinite(groundAt(g, 11, -5))).toBe(true);
   });
 
+  test('past an open end the step eases away: no single-cell cliff (#181)', () => {
+    const g = grid(house());
+    // steepest slope of the ground in the 1.2 m past each end (clear of the wall itself), sampled finely
+    const side = (ln: number[][], x: number, y: number) => {
+      const dx = ln[1][0] - ln[0][0], dy = ln[1][1] - ln[0][1], o = (dx * (y - ln[0][1]) - dy * (x - ln[0][0])) / Math.hypot(dx, dy);
+      return Math.abs(o) < 0.03 ? 0 : Math.sign(o);               // 0: on the line (ambiguous), skipped
+    };
+    const steep = (pts: number[][], dir: number[], ln: number[][]) => {
+      let worst = 0;
+      for (const [x, y] of pts) {
+        const x2 = x + dir[0] * 0.02, y2 = y + dir[1] * 0.02;
+        if (side(ln, x, y) === 0 || side(ln, x, y) !== side(ln, x2, y2)) continue;      // not across the easing step itself
+        worst = Math.max(worst, Math.abs(groundAt(g, x2, y2) - groundAt(g, x, y)) / 0.02);
+      }
+      return worst;
+    };
+    const grid2 = (x0: number, x1: number, y0: number, y1: number) => {
+      const out: number[][] = [];
+      for (let x = x0; x <= x1; x += 0.05) for (let y = y0; y <= y1; y += 0.05) out.push([x, y]);
+      return out;
+    };
+    // the terrace wall ends at x = 18 and x = -8 (it runs along y = 7.25)
+    for (const [a, b] of [[18.01, 19.3], [-9.3, -8.01]]) {
+      const pts = grid2(a, b, 6.2, 8.3);
+      for (const dir of [[0, 1], [1, 0]]) expect(steep(pts, dir, [[-8, WALL_Y], [18, WALL_Y]])).toBeLessThan(1.5);
+    }
+    // the same ground at the wall's middle is still a clean step
+    expect(groundAt(g, 5, WALL_Y + 0.001) - groundAt(g, 5, WALL_Y - 0.001)).toBeCloseTo(UPPER - LOWER, 4);
+    // and the difference between its two sides dies out past the end
+    expect(Math.abs(groundAt(g, 18.9, WALL_Y + 0.05) - groundAt(g, 18.9, WALL_Y - 0.05))).toBeLessThan(0.15);
+    // the angled wall's ends too
+    const ang = [12, -4], dir = [4.7, 4.3], l = Math.hypot(dir[0], dir[1]);
+    const t = [dir[0] / l, dir[1] / l];
+    const pts: number[][] = [];
+    for (let d = 0.02; d <= 1.2; d += 0.05) for (let o = -1.2; o <= 1.2; o += 0.05) pts.push([ang[0] - t[0] * d - t[1] * o, ang[1] - t[1] * d + t[0] * o]);
+    for (const dir of [[0, 1], [1, 0]]) expect(steep(pts, dir, [[12, -4], [16.7, 0.3]])).toBeLessThan(1.5);
+  });
+
   test('the far field stays smooth', () => {
     const h = house(), g = grid(h);
     const { nx, ny, step, x0, y0 } = g;

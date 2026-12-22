@@ -97,7 +97,7 @@ try {
   await settle();
   assert.equal((await raw()).floors[0].facade, 'light_brick', 'one undo restores the material and its use');
   assert((await raw()).materials.light_brick);
-  await page.click('#view-outside, [data-view=outside]');
+  await page.click('#floors [data-site]');
   await settle();
   await shot('05-outside-with-material.png');
   assert.deepEqual(errors, []);

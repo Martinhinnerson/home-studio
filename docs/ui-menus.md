@@ -1,7 +1,14 @@
 # Menus and controls: audit and proposal
 
 Tasks #20 (rework the menus), #19 (pictures in the furniture menu), #22 (view toggles apart from the view switcher), #23 (WASD and arrow keys move the camera), and #21 (where outdoor planning goes).
-Status: proposal only. Nothing in src/ has changed. Written 2026-12-21 from the editor as it ran on that date, including the uncommitted work in index.html and style.css at the time.
+**Update (tasks #170, #171, #172, #174, 2026-12-22): the view controls changed.** The sections below describe the audit as it was; the current controls are:
+
+- **Top centre:** `3D · Plan` and Render. There is no Outside view. 3D shows its surroundings (the garden, site, terrain, and the floors below as context) by default; the **Surroundings** toggle (`#site`, C) turns them off to see the floor alone. The whole house with every floor (roofs, upper floors) is the **Site** level at the bottom of the floor switcher, or key **1**. An old `?view=outside` link opens the Site level.
+- **Display options** (`#display-options`, the stack above the zoom buttons): Whole walls, Auto half walls, Surroundings, Drawing (plan), **Layers** (plan only: the layers table, labels, and the Terrain section at the Site level) and **Grid** (on or off; the title shows the spacing).
+- **Settings** (`#settings-button`, a gear at the right end of the top bar): render settings. Today that is **Ambient occlusion** (3D only; disabled in the plan). There is no Show menu any more; nothing it held was dropped.
+- The Garden level (a floor below the entry) shows the outdoor context: the ground and the garden belong to the entry floor's model, so they stay visible when a floor above them is not looked at (#172).
+
+Status of the rest of this document: proposal only. Nothing in src/ has changed. Written 2026-12-21 from the editor as it ran on that date, including the uncommitted work in index.html and style.css at the time.
 
 Mockups: [docs/ui-mockups/editor.html](ui-mockups/editor.html). It is one static page that uses the app's real `style.css` variables, and you pick a state with `?s=wall|item|library|show|plan-walls|file|help|empty`. Screenshots:
 
@@ -34,7 +41,7 @@ Mockups: [docs/ui-mockups/editor.html](ui-mockups/editor.html). It is one static
 **Viewport floats (`#viewport .float`)**
 | Control | Where | Does |
 |---|---|---|
-| 3D · Plan · Outside | `#views [data-view]`, top centre | Switches view (3, 2, E). |
+| 3D · Plan | `#views [data-view]`, top centre | Switches view (3, 2). Outside was removed (#171); 1 is the Site level. |
 | Context | `#site`, same pill | Shows the site and the floors below. Only in 3D. |
 | Whole walls | `#whole`, same pill | Shows full-height walls (H). Only in 3D. |
 | ⤢ | `#frame`, same pill | Fits the house (F). Shift+F fits the selection, but that is shown nowhere. |
@@ -43,7 +50,7 @@ Mockups: [docs/ui-mockups/editor.html](ui-mockups/editor.html). It is one static
 | Furniture | `#plan-items` | Shows or hides furniture. The same as the Furniture layer checkbox. |
 | Layers | `#plan-layers` (details), `.layer-menu` | For each layer: shown, and "pick first". |
 | Room labels | `#room-labels` | Shows or hides room name and area tags. |
-| Grid · 50 cm / Grid off | `#grid-visible` | Shows or hides the grid. It is visible in every view, even on the empty start screen. |
+| Grid · 50 cm / Grid off | `#grid-visible` (a button in `#display-options`) | Shows or hides the grid. It is visible in every view, even on the empty start screen. |
 | Unsaved drafts bar | `#restore`, top centre | Restore, Restore with folder, or Discard a draft. |
 | Start card | `#empty` → `#new-house` | New house. Opening a file or an example is not offered here. |
 | Scale bar | `.scale-bar`, plan | In plan view it sits under the floor switcher. |
@@ -122,8 +129,8 @@ The layout follows the usual pattern of modelling and floor-plan apps (SketchUp,
 ↶ and ↷ as icon buttons, with tooltips that give the shortcut.
 
 ### 3.3 The view: floating on the viewport (#22)
-- **Top centre: the view switcher only.** 3D · Plan · Outside, with an icon and a label. It is a segmented control, has nothing else in it, and never changes width.
-- **Top right: what to show.** Toggles that apply to the current view, followed by **Show ▾**:
+- **Top centre: the view switcher only.** 3D · Plan (Outside was removed in #171), with an icon and a label. It is a segmented control, has nothing else in it, and never changes width.
+- **Top right: what to show.** Toggles that apply to the current view, followed, in the first proposal, by **Show ▾** (replaced in #174 by Layers and Grid in the display options, and Settings in the top bar):
   - 3D: **Whole walls** (H) and **Surroundings** (C; the new name for "Context": the site and the floors below).
   - Plan: **Drawing** (the drawn or the rendered plan).
   - Show ▾ (a popover): the plan layers table (Shown, and "Click picks first", which is today's "Pick first"), Labels (room names and areas, the dimensions of the selection), and Grid visible. Today's `#plan-items` "Furniture" button is the Furniture row here.
@@ -200,7 +207,7 @@ The rule: **letters are tools, digits are views, the camera uses WASD, Q, E and 
 | Area | Keys |
 |---|---|
 | Tools | V Select · M Move · **L Walls** · O Doors & windows · G Rooms · **I Furniture** · P Paint · T Measure |
-| Views | **1 Outside** (was E) · 2 Plan · 3 3D · PageUp and PageDown change floor · H Whole walls · **C Surroundings** · F Fit · Shift+F Fit selection |
+| Views | **1 Site level** (was Outside, E) · 2 Plan · 3 3D · PageUp and PageDown change floor · H Whole walls · **C Surroundings** · F Fit · Shift+F Fit selection |
 | Camera (#23) | **W A S D or the arrow keys pan** (screen-relative: in plan, up, left, down, right; in 3D, along the ground in the camera's direction) · **Shift: faster** · **Q and E orbit left and right** (3D) · **+ and − zoom** · Space-drag, right-drag and middle-drag pan with the mouse. Hold a key to keep moving, at about 40 % of the visible width per second, with a short ease-in. |
 | Selection | Del delete · R and Shift+R turn · **arrows nudge the selected item by one snap step while the Move tool is active** (that is the one place where the arrows do not pan) · Esc cancels a draft, then deselects |
 | Drawing | Enter or double-click finishes · Backspace removes the last point · Esc cancels · hold Shift: no snapping · hold Alt: not against walls |

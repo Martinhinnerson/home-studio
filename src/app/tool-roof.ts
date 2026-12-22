@@ -332,7 +332,7 @@ export class RoofTool extends Tool {
     const src = r?.[0]?.src;
     if (typeof src === 'string') {
       this.ed.select(this.ed.selectionFrom({ src }));
-      if (this.vp.mode !== 'outside') this.ov.note('Roof added. The Outside view (1) shows it built.', 'info', 4000);
+      if (!this.vp.site) this.ov.note('Roof added. The Site level (1) shows it built.', 'info', 4000);
     }
   }
 

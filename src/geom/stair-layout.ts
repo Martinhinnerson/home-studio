@@ -26,14 +26,15 @@ export function pyRound(x: number): number {
 export function stairRise(st: Pick<Stair, 'rise' | 'z'>, floorHeight: number): number {
   return Number(st.rise ?? floorHeight + 0.2 - Number(st.z ?? 0));
 }
-export function stairSteps(st: Pick<Stair, 'steps'>, rise: number): number {
+export function stairSteps(st: Pick<Stair, 'steps'> & { flights?: number[] }, rise: number): number {
+  if (st.flights?.length) return st.flights.reduce((a, c) => a + Math.trunc(c), 0);   // the flights' own counts (a landing is the last step of the flight before it)
   return Math.trunc(st.steps ?? Math.max(3, pyRound(rise / 0.18)));
 }
 
 /** The flights and landings: a straight stair (with a landing halfway), an L turning on a corner
  *  landing, a U turning back on a landing across its end. Flights share the treads by their length;
  *  a landing is one tread. A flight left with no tread gets none (stairChecks reports it). */
-export function stairLayout(st: Pick<Stair, 'rect' | 'up' | 'rise' | 'steps' | 'z' | 'shape' | 'turn' | 'width' | 'landing'>, floorHeight: number): StairLayout {
+export function stairLayout(st: Pick<Stair, 'rect' | 'up' | 'rise' | 'steps' | 'z' | 'shape' | 'turn' | 'width' | 'landing'> & { flights?: number[] }, floorHeight: number): StairLayout {
   const [x0, y0, x1, y1] = st.rect.map(Number);
   const up: Side = st.up ?? 'n';
   const base = Number(st.z ?? 0);
@@ -76,7 +77,8 @@ export function stairLayout(st: Pick<Stair, 'rect' | 'up' | 'rise' | 'steps' | '
   const treads = n - (parts.length - flights.length);
   const total = flights.reduce((a, p) => a + p.len, 0);
   let left = treads;
-  const counts = flights.map((p, i) => {
+  const own = st.flights?.length === flights.length ? st.flights : undefined;   // each flight's steps, its landing the last of them
+  const counts = own ? own.map((c, i) => Math.trunc(c) - (i < flights.length - 1 ? 1 : 0)) : flights.map((p, i) => {
     const c = i === flights.length - 1 ? left : Math.max(1, Math.round((treads * p.len) / total));
     left -= c;
     return c;

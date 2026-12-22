@@ -25,6 +25,7 @@ import { bar, minusRect } from './roof-faces.ts';
 import { stairLayout } from './stair-layout.ts';
 import { minusWells, railLine } from './stairwell.ts';
 import { baseSlabRects } from './base-slab.ts';
+import { buildupRegions, layerExtras, layerMesh } from './buildup.ts';
 import { balconyMeshes } from './balcony.ts';
 import { stackOf } from '../core/outbuild.ts';
 import { plinthGround } from './terrain-mesh.ts';
@@ -908,6 +909,7 @@ class FloorBuilder {
   // ---------------------------------------------------------------- rooms
   rooms(): void {
     this.baseSlab();
+    this.buildup();
     const glow = this.M.get('room_glow');
     for (const r of this.s.rooms) {
       const floorRef = r.floor === undefined ? 'wood_floor' : r.floor;
@@ -927,6 +929,23 @@ class FloorBuilder {
       this.bim.rooms.push({ key: r.key, area: r.area ?? null, label: r.name, rects: r.rects, src: r.src,
                             ...(r.points?.length ? { points: r.points } : {}) });
     }
+  }
+
+  /** The floor's build-up (#37): one part per layer of each build-up (the floor's, a room's, a
+   *  zone's), stacked down from the floor's level, and the layers in the building data. */
+  buildup(): void {
+    const regions = buildupRegions(this.s);
+    if (!regions.length) return;
+    this.bim.buildup = regions.map((reg) => ({
+      id: reg.id, label: reg.label, ...(reg.src ? { src: reg.src } : {}),
+      layers: reg.layers.map((l, i) => {
+        const p = new Part(`Build-up ${reg.label}: ${l.name}`, reg.src);
+        layerMesh(p.mesh, reg, i, this.M.get(l.material));
+        const ob = this.done(p, layerExtras(reg, i));
+        return { name: l.name, thickness: l.thickness, material: l.material, object: ob.name };
+      }),
+      polys: reg.polys.map((poly) => poly.map(([x, y]) => [round(x, 4), round(y, 4)] as [number, number])),
+    }));
   }
 
   /** A plain slab under the walled space no room covers (#144), in the floor's own thickness. */

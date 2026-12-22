@@ -16,7 +16,7 @@ const MATERIAL = /^(#[0-9a-fA-F]{6}|[A-Za-z][\w-]*)$/;
 export interface StairT { fi: number; k: number }
 export const STAIR_REF = /^([^.\s]+)\.stairs\[(\d+)\]$/;
 /** Every key a stair has in the file, in the order stair.add writes them. */
-export const STAIR_KEYS = ['rect', 'up', 'shape', 'turn', 'width', 'landing', 'z', 'rise', 'steps', 'material', 'railing', 'railing_material', 'under', 'under_material'] as const;
+export const STAIR_KEYS = ['rect', 'up', 'shape', 'turn', 'width', 'landing', 'z', 'rise', 'steps', 'flights', 'material', 'railing', 'railing_material', 'under', 'under_material'] as const;
 /** The fields given in metres (lengths: numbers or text like "90 cm"). */
 export const STAIR_LENGTHS = ['width', 'landing', 'z', 'rise'] as const;
 /** stair.add's fields besides `floor`: the keys, and `to` (the floor it climbs to). */
@@ -63,6 +63,12 @@ function check(f: StairFields) {
   if (f.turn != null && f.turn !== 'left' && f.turn !== 'right') bad('turn', 'turn is left or right: the way it turns going up');
   if (f.railing != null && !['left', 'right', 'both', 'none'].includes(f.railing as string)) bad('railing', 'railing is left, right, both or none');
   if (f.steps != null && !(Number.isInteger(f.steps) && (f.steps as number) >= 2 && (f.steps as number) <= 100)) bad('steps', 'steps is a whole number, 2 to 100');
+  if (f.flights != null) {
+    const n = f.shape === 'l' || f.shape === 'u' || f.landing != null ? 2 : 1;
+    const fl = f.flights as unknown[];
+    if (!Array.isArray(fl) || !fl.every((c) => Number.isInteger(c) && (c as number) >= 1)) bad('flights', 'flights is a list of whole step counts, 1 or more, one per flight');
+    if (f.shape !== undefined && fl.length !== n) bad('flights', `flights needs ${n} entr${n > 1 ? 'ies' : 'y'}, one per flight (a straight stair has 1, with a landing or an l or u shape 2)`);
+  }
   for (const k of ['width', 'landing', 'rise'] as const) if (f[k] != null && !((f[k] as number) > 0)) bad(k, `${k} must be more than 0`);
   if (f.z != null && !Number.isFinite(f.z)) bad('z', 'z is a height in metres');
   if (f.under != null && f.under !== 'solid' && !((f.under as number) > 0)) bad('under', 'under is solid or a depth in metres');
@@ -147,6 +153,7 @@ export function setStair(doc: HouseDocument, t: StairT, f: StairFields) {
     if (f[k] === null) delete e[k]; else e[k] = f[k];
     fields.push(k);
   }
+  if (f.flights != null && f.steps === undefined && 'steps' in e) { delete e.steps; fields.push('steps'); }   // the flights' total is the steps
   if (f.to !== undefined) {
     if (f.rise != null) throw new OpError('give rise or to, not both', 'to');
     const rise = riseTo(house(doc), t.fi, Number(e.z ?? 0), f.to ?? undefined);
@@ -182,7 +189,7 @@ export type StairCommand = { op: 'stair.add' | 'stair.set' | 'stair.delete'; flo
 
 /** For COMMANDS in src/app/commands.ts (edit --help). */
 export const STAIR_COMMANDS = [
-  { op: 'stair.add', fields: ['floor', ...STAIR_ADD_FIELDS], summary: 'add a stair on floor from rect [x0,y0,x1,y1], walking `up` (n|s|e|w) on its first flight; shape straight|l|u (turn left|right, width, landing), z (start above the floor), steps, railing left|right|both, under solid|depth. It climbs to the next floor up (or `to`) unless rise is given; warns about steep, shallow or uneven steps and a top that misses the floor above. Alias names it', example: '{"op":"stair.add","floor":"ground","rect":[3.74,6.52,5.89,8.65],"up":"w","shape":"u","turn":"left","width":1.06,"landing":0.93,"steps":16,"railing":"right","as":"hall"}' },
+  { op: 'stair.add', fields: ['floor', ...STAIR_ADD_FIELDS], summary: 'add a stair on floor from rect [x0,y0,x1,y1], walking `up` (n|s|e|w) on its first flight; shape straight|l|u (turn left|right, width, landing), z (start above the floor), steps, flights [n per flight, e.g. [6,7]; a landing is the last step of the flight before it; their total is steps], railing left|right|both, under solid|depth. It climbs to the next floor up (or `to`) unless rise is given; warns about steep, shallow or uneven steps and a top that misses the floor above. Alias names it', example: '{"op":"stair.add","floor":"ground","rect":[3.74,6.52,5.89,8.65],"up":"w","shape":"u","turn":"left","width":1.06,"landing":0.93,"steps":16,"railing":"right","as":"hall"}' },
   { op: 'stair.set', fields: ['stair', ...STAIR_SET_FIELDS], summary: 'change a stair (null removes a key; a shape change drops the keys the new shape does not take; `to` sets the rise to reach that floor; a new z keeps a stair that met the floor above on it)', example: '{"op":"stair.set","stair":"ground.stairs[0]","railing":"both","under":0.2}' },
   { op: 'stair.delete', fields: ['stair'], summary: 'delete a stair', example: '{"op":"stair.delete","stair":"ground.stairs[0]"}' },
 ];

@@ -23,7 +23,7 @@ Owner direction from #25. This is planned work after the editing basics. Today t
 
 | Experience | Behaviour |
 | --- | --- |
-| Plan, 3D and Outside | Keep editing fast and usable offline. Preserve the lightweight deterministic agent previews. |
+| Plan and 3D (with its surroundings) | Keep editing fast and usable offline. Preserve the lightweight deterministic agent previews. |
 | Render · Simulated | Run the card viewer inside Studio against the draft. Adjust daylight, rain, wind, lamps, doors and occupancy without contacting HA. |
 | Render · Live | Use the configured HA instance directly in Studio. Show real weather, lighting, sensors and dashboard views. Inspect entities and follow changes without rebuilding geometry. |
 | Live controls | Explicitly enable control for the session. Show the instance and target before acting. Start with bound lights and expand supported actions as parity tests pass. |

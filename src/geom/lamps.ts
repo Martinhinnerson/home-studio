@@ -9,6 +9,9 @@
 // candles, `w` its width, `z` the sill's height), wall (wall light; `out` the side it faces), lantern
 // (outdoor wall lantern), bollard (garden post lights at `points`, on the garden level; `h` their
 // height), string (festoon lights hung between `points` at height `z`, sagging a little).
+// spot (a garden spike spotlight at `at`: `h` its height, 0.22; `aim` the way it shines, default up).
+// `entity_down` (wall, lantern): a second light in the same fitting, the lower half's: `entity` is then the
+// upper half's (up and down lights). `sag` (string) is how far it hangs between points (0.18 m).
 // `mesh: false`: only the light (the fixture is part of an imported model), at `points` [x, y(, z)].
 
 import { Mesh, type V3 } from './mesh.ts';
@@ -35,8 +38,9 @@ export function buildLamp(spec: Item, ctx: ThingContext): { nodes: SceneNode[]; 
   const watts0 = spec.watts;
   if (spec.mesh === false) {
     const pts = ((spec.points ?? []) as number[][]).map((p) => [r3(Number(p[0])), r3(Number(p[1])), r3(Z + (p.length > 2 ? Number(p[2]) : 2.2))]);
+    const aimed = (spec.light === 'SPOT' && Array.isArray(spec.aim)) ? { aim: (spec.aim as unknown[]).map((v) => r3(Number(v))) } : {};
     return { nodes: [], twinLamps: !e ? [] : [{ entity: e, floor: floor.id, uid: spec.uid ?? null, kind: (spec.light as string | undefined) ?? 'POINT',
-      watts: num(watts0, 60), color: colorOut, points: pts }] };
+      watts: num(watts0, 60), color: colorOut, points: pts, ...aimed }] };
   }
   const M = ctx.mats;
   const kind = (spec.kind as string | undefined) ?? 'ceiling';
@@ -49,6 +53,10 @@ export function buildLamp(spec: Item, ctx: ThingContext): { nodes: SceneNode[]; 
   let haloSize = 0.5;
   let light = 'POINT', watts: number;
   let exterior = false;
+  let aim: number[] | undefined;
+  const e2 = String(spec.entity_down ?? '');       // the lower light of a two-light fitting
+  let split = 0;                                   // its distance from the upper one's
+  const g2 = e2 ? M.glow(e2) : g;
   if (kind === 'spots') {
     for (const [x, y] of (spec.points ?? []) as number[][]) {
       b.cyl(x, y, 0.065, ceil - 0.07, ceil, g, 32);
@@ -187,14 +195,16 @@ export function buildLamp(spec: Item, ctx: ThingContext): { nodes: SceneNode[]; 
         const hw = 0.09;
         const [bx0, by0] = ox ? [x, y - hw] : [x - hw, y];
         const [bx1, by1] = ox ? [x + ox * 0.08, y + hw] : [x + hw, y + oy * 0.08];
-        b.box(bx0, by0, bx1, by1, zz - 0.1, zz + 0.1, g);
+        if (e2) { b.box(bx0, by0, bx1, by1, zz, zz + 0.1, g); b.box(bx0, by0, bx1, by1, zz - 0.1, zz, g2); split = 0.12; }
+        else b.box(bx0, by0, bx1, by1, zz - 0.1, zz + 0.1, g);
         lx = x + ox * 0.25; ly = y + oy * 0.25;
         z = zz; w = 35;
       } else {
         const metal = M.get('roof_metal');
         const cx = x + ox * 0.09, cy = y + oy * 0.09;
         b.box(x - 0.06, y - 0.06, x + 0.06, y + 0.06, zz - 0.02, zz, metal);
-        b.box(cx - 0.05, cy - 0.05, cx + 0.05, cy + 0.05, zz, zz + 0.2, g);
+        if (e2) { b.box(cx - 0.05, cy - 0.05, cx + 0.05, cy + 0.05, zz + 0.1, zz + 0.2, g); b.box(cx - 0.05, cy - 0.05, cx + 0.05, cy + 0.05, zz, zz + 0.1, g2); split = 0.1; }
+        else b.box(cx - 0.05, cy - 0.05, cx + 0.05, cy + 0.05, zz, zz + 0.2, g);
         halo.push([cx, cy, zz + 0.1]);
         haloSize = 0.8;
         b.box(cx - 0.065, cy - 0.065, cx + 0.065, cy + 0.065, zz + 0.2, zz + 0.24, metal);
@@ -202,6 +212,15 @@ export function buildLamp(spec: Item, ctx: ThingContext): { nodes: SceneNode[]; 
         z = zz + 0.1; w = 40;
       }
       x = lx; y = ly;
+    } else if (kind === 'spot') {                     // a spike in the ground with a small lamp head
+      const zg = num(z0, ctx.house.site.grade - Z), h = num(spec.h, 0.22);
+      const post = M.get((spec.material as string | undefined) ?? 'black');
+      b.cyl(x, y, 0.012, zg, zg + h, post, 8);
+      b.cyl(x, y, 0.04, zg + h, zg + h + 0.07, post, 12);
+      b.cyl(x, y, 0.032, zg + h + 0.07, zg + h + 0.085, g, 12);
+      z = zg + h + 0.1; w = 20;
+      light = 'SPOT';
+      aim = Array.isArray(spec.aim) ? (spec.aim as unknown[]).map((v) => r3(Number(v))) : [0, 0, 1];
     } else {
       throw new Error(`lamp ${e}: unknown kind '${kind}'`);
     }
@@ -222,7 +241,12 @@ export function buildLamp(spec: Item, ctx: ThingContext): { nodes: SceneNode[]; 
     twin.halo = halo.map(([px, py, pz]) => [r3(px), r3(py), r3(pz + Z)]);
     twin.halo_size = haloSize;
   }
-  const twinLamps = e ? [twin] : [];
+  if (aim) twin.aim = aim;
+  let twinLamps = e ? [twin] : [];
+  if (e2) {                                         // a two-light fitting: the upper light keeps `entity`, the lower is its own lamp
+    const shift = (dz: number) => (twin.points as number[][]).map(([px, py, pz]) => [px, py, r3(pz + dz)]);
+    twinLamps = [...(e ? [{ ...twin, points: shift(split) }] : []), { ...twin, entity: e2, points: shift(-split) }];
+  }
   return exterior ? { nodes: [], exterior: [node], twinLamps } : { nodes: [node], twinLamps };
 }
 

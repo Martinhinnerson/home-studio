@@ -223,9 +223,20 @@ class Model {
     if (!m) { m = this.e('IFCMATERIAL', name, null, null); this.materials.set(name, m); this.pending.set(name, []); }
     this.pending.get(name)!.push(owner);
   }
+  /** A layered material for a slab (#37): its layers top-down, measured down from the slab's top. */
+  layerSet(owner: Ref, key: string, name: string, layers: { name: string; thickness: number; material: string }[]): void {
+    const ls = layers.map((l) => {
+      let mat = this.materials.get(l.material);
+      if (!mat) { mat = this.e('IFCMATERIAL', l.material, null, null); this.materials.set(l.material, mat); this.pending.set(l.material, []); }
+      return this.e('IFCMATERIALLAYER', mat, l.thickness, null, l.name, null, null, null);
+    });
+    const set = this.e('IFCMATERIALLAYERSET', ls, name, null);
+    const usage = this.e('IFCMATERIALLAYERSETUSAGE', set, en('AXIS3'), en('NEGATIVE'), 0, null);
+    this.root('IFCRELASSOCIATESMATERIAL', `${key}/layers`, null, null, [owner], usage);
+  }
   flushMaterials(): void {
     for (const [name, owners] of this.pending)
-      this.root('IFCRELASSOCIATESMATERIAL', `material/${name}`, null, null, owners, this.materials.get(name)!);
+      if (owners.length) this.root('IFCRELASSOCIATESMATERIAL', `material/${name}`, null, null, owners, this.materials.get(name)!);
   }
 }
 
@@ -399,9 +410,15 @@ export function writeIfc(house: House, built: Pick<BuildResult, 'nodes' | 'build
     const lowest = si === 0;
     const below = storeys[si - 1];
     const gap = below ? z - (below.z + (below.fl.ceiling || 2.4)) : 0;
-    const th = lowest ? SLAB_LOWEST : gap > 0.05 && gap < 0.6 ? gap : SLAB_DEFAULT;
+    const ups = fl.buildup ?? [];                       // build-ups (#37): the slab's layers
+    const own = ups.find((b) => b.id === 'floor');
+    const total = (b: NonNullable<BimFloor['buildup']>[number]) => b.layers.reduce((a, l) => a + l.thickness, 0);
+    const th = own ? total(own) : lowest ? SLAB_LOWEST : gap > 0.05 && gap < 0.6 ? gap : SLAB_DEFAULT;
     const items: Ref[] = [];
-    for (const r of fl.rooms) {
+    const ownUp = new Set(ups.filter((b) => b.id.startsWith('room:')).map((b) => b.id.slice(5)));
+    if (own) for (const p of own.polys) items.push(m.prism(p, -th, 0));
+    else for (const r of fl.rooms) {
+      if (ownUp.has(r.key)) continue;                   // a room with a build-up of its own is a slab of its own
       if (r.points && r.points.length >= 3) items.push(m.prism(r.points, -th, 0));
       else for (const [x0, y0, x1, y1] of r.rects) items.push(m.box(x0, y0, x1, y1, -th, 0));
     }
@@ -414,8 +431,18 @@ export function writeIfc(house: House, built: Pick<BuildResult, 'nodes' | 'build
     if (items.length) {
       const slab = m.root('IFCSLAB', `slab:${key}`, `Slab ${fl.name || key}`, null, null, m.place(place), m.shape(items), null,
         en(lowest ? 'BASESLAB' : 'FLOOR'));
-      props(slab, `slab:${key}`, { ElementId: `slab:${key}`, ThicknessAssumed: { kind: 'IFCLENGTHMEASURE', v: th } });
+      props(slab, `slab:${key}`, { ElementId: `slab:${key}`, ...(own ? { Thickness: { kind: 'IFCLENGTHMEASURE', v: th } } : { ThicknessAssumed: { kind: 'IFCLENGTHMEASURE', v: th } }) });
+      if (own) m.layerSet(slab, `slab:${key}`, `${fl.name || key} build-up`, own.layers);
       add(key, slab);
+    }
+    // a room's or zone's own build-up: a slab of its own with its layers
+    for (const b of ups) {
+      if (b === own || !b.polys.length) continue;
+      const id = `slab:${key}:${b.id}`, t = total(b);
+      const sl = m.root('IFCSLAB', id, `Slab ${b.label}`, null, null, m.place(place), m.shape(b.polys.map((p) => m.prism(p, -t, 0))), null, en('FLOOR'));
+      props(sl, id, { ElementId: id, Source: b.src, Thickness: { kind: 'IFCLENGTHMEASURE', v: t } });
+      m.layerSet(sl, id, `${b.label} build-up`, b.layers);
+      add(key, sl);
     }
 
     // stairs

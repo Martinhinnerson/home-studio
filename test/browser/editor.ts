@@ -500,8 +500,7 @@ async function lowerFloors(browser: import('playwright-core').Browser, errors: s
     });
     const own = await upper();
     assert(own.all > 0 && own.shown === 0, 'the floor looked at is cut ' + JSON.stringify(own));
-    await page.click('#site');
-    await page.keyboard.press('PageUp');
+    await page.keyboard.press('PageUp');                         // the surroundings are on by default
     const below = await upper();
     assert.equal(below.shown, below.all, 'the floor below is whole');
     assert.deepEqual(errors, []);
@@ -543,7 +542,9 @@ async function menuKeys(browser: import('playwright-core').Browser, errors: stri
     await page.keyboard.press('Escape');
     await page.keyboard.press('v');
     await page.keyboard.press('1');
-    assert.equal((await look()).mode, 'outside', '1 is Outside');
+    assert.equal(await page.evaluate(() => (window as any).studio.vp.site), true, '1 is the Site level');
+    await page.locator('#floors button:not([data-site])').last().click();   // back to the main floor
+    assert.equal(await page.evaluate(() => (window as any).studio.vp.site), false);
     await page.keyboard.press('2');
     await page.keyboard.press('?');
     assert(await page.locator('#help').isVisible(), '? opens the sheet');

@@ -765,6 +765,11 @@
           "extend": {
            "type": "boolean",
            "description": "false: the wall ends exactly at from/to (default: it runs on by half its thickness)"
+          },
+          "id": {
+           "type": "string",
+           "pattern": "^[A-Za-z][\\w-]{0,40}$",
+           "description": "a stable name for the wall: commands take it wherever they take a wall like ground.walls[3] (#128). Unique in the house"
           }
          }
         }
@@ -835,7 +840,24 @@
          },
          "minItems": 3,
          "description": "instead of rects: the room's outline as points (for rooms that aren't rectangles)"
-        }
+        },
+        "buildup": {"anyOf": [{"$ref": "#/$defs/buildup"}, {"type": "null"}], "description": "this room's floor build-up, over the floor's (null: the floor's)"}
+       }
+      }
+     },
+     "buildup": {"anyOf": [{"$ref": "#/$defs/buildup"}, {"type": "null"}], "description": "the layers the floor is built of, top-down from its level (#37)"},
+     "buildup_zones": {
+      "type": "array",
+      "description": "parts of the floor with a build-up of their own (a renovated bathroom), over the floor's and the rooms'",
+      "items": {
+       "type": "object",
+       "required": ["buildup"],
+       "additionalProperties": false,
+       "properties": {
+        "name": {"type": "string"},
+        "rect": {"type": "array", "items": {"type": "number"}, "minItems": 4, "maxItems": 4, "description": "[x0, y0, x1, y1] in metres"},
+        "points": {"type": "array", "items": {"type": "array", "items": {"type": "number"}, "minItems": 2, "maxItems": 2}, "minItems": 3, "description": "instead of rect: a convex outline"},
+        "buildup": {"$ref": "#/$defs/buildup"}
        }
       }
      },
@@ -919,6 +941,14 @@
         "landing": {
          "type": "number",
          "description": "a straight stair: a landing this deep halfway up; a u stair: its landing's depth (default: the flights' width)"
+        },
+        "flights": {
+         "type": "array",
+         "items": {
+          "type": "integer",
+          "minimum": 1
+         },
+         "description": "the steps of each flight in the order walked, one entry per flight (a landing is the last step of the flight before it); their sum is the stair's steps and sets the rise per step"
         },
         "railing": {
          "enum": [
@@ -1544,7 +1574,8 @@
           "wall",
           "lantern",
           "bollard",
-          "string"
+          "string",
+          "spot"
          ]
         },
         "at": {
@@ -1606,6 +1637,25 @@
         "mesh": {
          "const": false,
          "description": "only the light (the fitting is part of an imported model): points are [x, y, z]"
+        },
+        "sag": {
+         "type": "number",
+         "minimum": 0,
+         "description": "string: how far it hangs between its points, in metres (0.18)"
+        },
+        "entity_down": {
+         "type": "string",
+         "pattern": "^[a-z_]+\\.[a-z0-9_]+$",
+         "description": "wall, lantern: a second light in the same fitting, the lower half's (entity is the upper half's)"
+        },
+        "aim": {
+         "type": "array",
+         "items": {
+          "type": "number"
+         },
+         "minItems": 3,
+         "maxItems": 3,
+         "description": "spot (and a light-only SPOT): the direction it shines, [x, y, z] with z up (default up for a spot)"
         },
         "light": {
          "enum": [
@@ -1817,6 +1867,21 @@
  },
  "additionalProperties": false,
  "$defs": {
+  "buildup": {
+   "type": "array",
+   "description": "a floor build-up (#37): its layers top-down; the first layer's top is the floor's level",
+   "minItems": 1,
+   "items": {
+    "type": "object",
+    "required": ["name", "thickness"],
+    "additionalProperties": false,
+    "properties": {
+     "name": {"type": "string", "minLength": 1, "description": "Screed, Insulation, Joists ..."},
+     "thickness": {"anyOf": [{"type": "number", "minimum": 0}, {"type": "string"}], "description": "metres, or a length such as \"5 cm\""},
+     "material": {"type": "string", "description": "a material id or #rrggbb (default concrete)"}
+    }
+   }
+  },
   "roof": {
    "type": "object",
    "description": "a roof over the outer walls of a floor (or over rect)",

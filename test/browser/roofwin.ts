@@ -57,7 +57,7 @@ try {
 
   // the Outside view builds the window (cut in the slope) and the balcony
   await page.keyboard.press('1');
-  await page.waitForFunction(() => (window as any).studio.vp.mode === 'outside');
+  await page.waitForFunction(() => (window as any).studio.vp.site);
   await ready();
   await page.waitForFunction(() => (window as any).studio.vp.objectsWhere((x: any) => String(x.src ?? '') === 'site.roofs[0].windows[0]').length > 0);
   await page.waitForFunction(() => (window as any).studio.vp.objectsWhere((x: any) => String(x.src ?? '').endsWith('.balconies[0]')).length > 0);

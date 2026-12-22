@@ -6,6 +6,7 @@ import type { HouseDocument } from '../document.ts';
 import { OpError, floorIndex } from '../edit-ops.ts';
 import { DEFAULTS } from '../normalize.ts';
 import { parseLength } from '../units.ts';
+import { buildupRaw, zonesRaw } from '../buildup.ts';
 
 const isObj = (v: unknown): v is Record<string, any> => !!v && typeof v === 'object' && !Array.isArray(v);
 const r3 = (v: number) => Math.round(v * 1000) / 1000 + 0;
@@ -53,8 +54,9 @@ function put(doc: HouseDocument, path: (string | number)[], value: unknown) {
 // ---- floors ---------------------------------------------------------------------------------------
 
 /** The scalar keys a floor takes besides its lists: [key, kind]. */
-export const FLOOR_FIELDS: Record<string, 'text' | 'z' | 'height' | 'len' | 'facade' | 'facade_from' | 'ceiling' | 'cut'> = {
+export const FLOOR_FIELDS: Record<string, 'text' | 'z' | 'height' | 'len' | 'facade' | 'facade_from' | 'ceiling' | 'cut' | 'buildup' | 'zones'> = {
   name: 'text', z: 'z', height: 'height', facade: 'facade', facade_from: 'facade_from', ceiling: 'ceiling', cut: 'cut',
+  buildup: 'buildup', buildup_zones: 'zones',
   wall: 'len', outer_wall: 'len', sill: 'len', head: 'len', door_height: 'len', door_width: 'len', window_width: 'len',
 };
 
@@ -106,6 +108,8 @@ export function setFloor(doc: HouseDocument, floorId: string, fields: Record<str
       case 'facade_from': next = len(v, k, { max: 20 }); break;
       case 'cut': next = len(v, k, { min: 0.1, max: 20 }); break;
       case 'ceiling': next = ceiling(v, heightNow); break;
+      case 'buildup': next = buildupRaw(v, 'buildup', (m) => { throw new OpError(m, k); }); break;   // #37
+      case 'zones': next = zonesRaw(v, String(f.id), (m) => { throw new OpError(m, k); }); break;
       default: next = len(v, k, { min: 0.01, max: 20 });
     }
     out[k] = next;
@@ -134,6 +138,9 @@ function checkDefaults(v: unknown): Record<string, unknown> {
   }
   return out;
 }
+
+/** The warning when house.set changes the language (the panel shows it before applying). */
+export const LANGUAGE_WARNING = 'the language changed: element ids made from names (windows, floors, doors) are renamed, so references by id may need updating';
 
 export interface HouseSeed { language?: unknown; defaults?: unknown }
 
@@ -173,7 +180,7 @@ export function setHouse(doc: HouseDocument, f: { name?: unknown } & HouseSeed) 
   const before = raw.language ?? 'en';
   Object.assign(out, seedHouse(doc, f));
   const after = doc.raw().language ?? 'en';
-  if (after !== before) warnings.push('the language changed: element ids made from names (windows, floors, doors) are renamed, so references by id may need updating');
+  if (after !== before) warnings.push(LANGUAGE_WARNING);
   return { fields: out, ...(warnings.length ? { warnings } : {}) };
 }
 
@@ -213,5 +220,73 @@ export function setSite(doc: HouseDocument, fields: Record<string, unknown>) {
     const set = Object.fromEntries(keys.filter((k) => out[k] !== null).map((k) => [k, out[k]]));
     if (Object.keys(set).length) doc.set(['site'], set);
   } else for (const k of keys) put(doc, ['site', k], out[k]);
+  return { fields: out };
+}
+
+// ---- viewer data: grid, car, twin (#126) ---------------------------------------------------------
+// The top-level `grid` (the fuse box), `car` and `twin` keys the viewer reads. Each op sets keys of the
+// mapping (null removes one; the mapping goes when it is empty). `twin.set` takes a dotted path.
+
+export const GRID_KEYS = ['sensor', 'at', 'floor', 'street', 'entry'] as const;
+export const CAR_KEYS = ['name', 'charger_mode', 'presence', 'windows', 'doors', 'label', 'cable', 'floor'] as const;
+const ENTITY_RE = /^[a-z_]+\.[a-z0-9_]+$/;
+
+function xyz(v: unknown, field: string): number[] {
+  if (!Array.isArray(v) || ![2, 3].includes(v.length) || !v.every((n) => typeof n === 'number' && Number.isFinite(n))) throw new OpError(`${field} is [x, y] or [x, y, z] in metres`, field);
+  return v.map(r3);
+}
+
+export function setViewerData(doc: HouseDocument, which: 'grid' | 'car' | 'twin', fields: Record<string, unknown>) {
+  const raw = doc.raw();
+  if (which === 'twin') {
+    const path = fields.path;
+    if (typeof path !== 'string' || !/^[A-Za-z_][\w-]*(\.[A-Za-z_][\w-]*)*$/.test(path)) throw new OpError('path is a dotted key like mower.zones', 'path');
+    if (!('value' in fields)) throw new OpError('give a value (null removes the key)', 'value');
+    const keys = path.split('.');
+    const root = raw.twin !== undefined ? 'twin' : raw.extra !== undefined ? 'extra' : 'twin';
+    if (raw[root] !== undefined && !isObj(raw[root])) throw new OpError(`${root} is not a mapping`, 'path');
+    // d: how many keys of the path are mappings already
+    let d = 0, node: any = raw[root];
+    while (d < keys.length - 1 && isObj(node?.[keys[d]])) { node = node[keys[d]]; d++; }
+    if (d < keys.length - 1 && node?.[keys[d]] !== undefined) throw new OpError(`${[root, ...keys.slice(0, d + 1)].join('.')} is not a mapping`, 'path');
+    if (fields.value === null) {
+      if (d === keys.length - 1 && node?.[keys[d]] !== undefined) doc.remove([root, ...keys]);
+      return { path, removed: true };
+    }
+    let value: unknown = fields.value;
+    for (let i = keys.length - 1; i > d; i--) value = { [keys[i]]: value };
+    if (raw[root] === undefined) doc.set([root], { [keys[0]]: value });
+    else doc.set([root, ...keys.slice(0, d + 1)], value);
+    return { path, value: fields.value };
+  }
+  const allowed: readonly string[] = which === 'grid' ? GRID_KEYS : CAR_KEYS;
+  const given = Object.keys(fields).filter((k) => fields[k] !== undefined);
+  if (!given.length) throw new OpError(`give a key to set: ${allowed.join(', ')}`, which);
+  const out: Record<string, unknown> = {};
+  for (const k of given) {
+    const v = fields[k];
+    if (!allowed.includes(k)) throw new OpError(`${which}.set has no key '${k}'; use ${allowed.join(', ')}`, k);
+    if (v === null) { out[k] = null; continue; }
+    if (k === 'sensor' || k === 'presence') {
+      if (typeof v !== 'string' || !ENTITY_RE.test(v)) throw new OpError(`${k} is an HA entity id like sensor.grid_power`, k);
+      out[k] = v;
+    } else if (k === 'at' || k === 'street' || k === 'entry' || (which === 'car' && k === 'label')) out[k] = xyz(v, k);
+    else if (k === 'cable') {
+      if (!Array.isArray(v) || !v.length) throw new OpError('cable is a list of [x, y, z] points', k);
+      out[k] = v.map((p) => xyz(p, k));
+    } else if (k === 'doors' || k === 'windows') {
+      if (typeof v !== 'object') throw new OpError(`${k} is a mapping or list of entities`, k);
+      out[k] = v;
+    } else if (typeof v !== 'string' || !v.trim()) throw new OpError(`${k} is a text`, k);
+    else out[k] = v;
+  }
+  if (raw[which] !== undefined && !isObj(raw[which])) throw new OpError(`${which} is not a mapping`, which);
+  if (raw[which] === undefined) {
+    const set = Object.fromEntries(given.filter((k) => out[k] !== null).map((k) => [k, out[k]]));
+    if (Object.keys(set).length) doc.set([which], set);
+  } else {
+    for (const k of given) put(doc, [which, k], out[k]);
+    if (!Object.keys(doc.raw()[which]).length) doc.remove([which]);
+  }
   return { fields: out };
 }

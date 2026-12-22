@@ -14,7 +14,7 @@ try {
   const view = () => page.evaluate(() => (window as any).studio.vp.mode);
   await page.goto(server.url + '?example=workshop');
   await ready();
-  assert.equal(await view(), 'outside');
+  assert.equal(await view(), 'floor');
   await page.goto(server.url + '?example=workshop&view=plan');
   await ready();
   assert.equal(await view(), 'plan');
@@ -33,7 +33,8 @@ try {
   await page.locator('#file-button').click();
   await page.locator('#examples button').first().click();
   await ready();
-  assert.equal(await view(), 'outside');
+  await page.waitForFunction(() => (window as any).studio.vp.mode === 'floor');
+  assert.equal(await view(), 'floor');
   console.log('Chrome passed outdoor defaults, explicit Plan and inspector widths.');
 } finally {
   await browser.close();

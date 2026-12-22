@@ -63,6 +63,25 @@ export function focusRect(f: Floor, focus: string): Rect | undefined {
 }
 export function floorHasFocus(f: Floor, focus: string) { return focusRect(f, focus) !== undefined; }
 
+/** The 3D box (house metres, z up) of a focus for the iso view: its plan box from focusRect, and its
+ *  height: a stair from where it starts to its rise, an item from its own z (one metre tall unless it
+ *  says otherwise), anything else the floor's full height. */
+export function focusBox3(f: Floor, focus: string): [number, number, number, number, number, number] | undefined {
+  const r = focusRect(f, focus);
+  if (!r) return;
+  let z0 = f.z, z1 = f.z + f.height;
+  const st = f.stairs.find(s => s.src === focus);
+  const it = things(f).find(i => i.uid === focus || i.id === focus || i.src === focus);
+  if (st) {
+    z0 = f.z + Number(st.z ?? 0);
+    z1 = z0 + Number(st.rise ?? f.height + 0.2);
+  } else if (it) {
+    z0 = f.z + Number(it.z ?? 0);
+    z1 = z0 + (typeof it.height === 'number' ? it.height : 1);
+  }
+  return [r[0], r[1], z0, r[2], r[3], z1];
+}
+
 function union(rs: Rect[]): Rect | undefined {
   return rs.length ? [Math.min(...rs.map(r => r[0])), Math.min(...rs.map(r => r[1])),
     Math.max(...rs.map(r => r[2])), Math.max(...rs.map(r => r[3]))] : undefined;

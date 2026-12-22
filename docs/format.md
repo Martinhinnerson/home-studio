@@ -188,6 +188,8 @@ A key a type does not take is an error that names the feature and the types that
 
 **What lies on what.** Everything follows the garden's level. The flat things lie just above it, each a little higher than the last kind so nothing shares a plane: a lawn 1 cm, paving and roads 2 cm, driveways 2.5 cm, paths 3 cm, beds 5 cm. A lawn is its outline minus the house (the base floor's and lower floors' outer walls and rooms), every other feature on it except fences and rails (earlier lawns too), the ramps (`site.ramps`), and flat garden things (`paving`, `water`, `flowerbed`, `stones`, `shed`). A pond or pool is cut out of the ground plate. With `site.terrain` a pool pins the ground round it: the normalizer derives a flat pad from its outline plus 45 cm (the coping and a margin) at height `z` above `site.grade`, so the ground stays level at the rim and the terrain falls away from it. The pad is not written to the file and is not a terrain control (the plan and `terrain.*` commands do not list it); a pool with `level` is not pinned. A pool partly or wholly outside `site.plot` is clipped to it. Paths that cross each other lie a hair apart (the later one higher).
 
+**Paving in `site.outdoor`.** With `site.terrain`, an outdoor `paving` item (`{type: paving, rect, material: asphalt}`, a street or a yard) is draped like the garden's paths: built as a flat plate at `site.grade`, cut along the ground grid's lines and cell diagonals, and each vertex lifted by the ground there, so it follows the slope across the whole rect (the plate keeps its thickness `h` above the ground) instead of standing half-buried at its centre's height. Other outdoor things stand level at their middle's ground. Without terrain nothing changes (byte-identical).
+
 Each feature is one object in the model named by its `name`, with `role: ground_item` (the viewer counts it as the garden) and `src`, `uid` and `feature` (its type) in its extras; a gate is an object of its own with its origin on the hinge (uid `<feature>:gate-1`, src `site.features[3].gates[0]`), and `kind: door`, `entity_id` and `swing` when it has an entity. Paving's pattern goes into its material's `pattern` (`pavers_herringbone`, `pavers`, `slabs` or `gravel`), which the viewer draws.
 
 **Commands.** `feature.add {type, points, ...}` (types: path, road, driveway, kerb, edging, fence, hedge, wall, rail, lawn, paving, deck, bed, water, terrace, pool), `feature.set {feature, ...}` (null removes a key), `feature.delete {feature}`, `gate.add {feature, at, width ...}`, `gate.set {gate, ...}`, `gate.delete {gate}` and `ground.add {surface: grass|gravel, points}` (a lawn, or paving in gravel) change `site.features` through `home-studio edit` and the editor's Site tools (one undo step each). A feature is named by its uid, its name, `site.features[i]` or an alias (`as`); a gate by `<feature>.gates[k]`. The normalizer's messages above are the commands' errors; see `edit --help`.
@@ -270,6 +272,8 @@ On a site with terrain, `building.add` defaults `z` to the highest ground under 
 
 ## Floors
 
+A floor may be empty while a batch builds the house (`floor.add` for every floor, then their walls); the file as a whole needs walls somewhere, and `check --strict` warns about the lowest floor without walls.
+
 ```yaml
 floors:
   - id: ground                 # any key; floors go bottom to top, named by `name`
@@ -318,6 +322,7 @@ walls:
     outer: true                # an outer wall: thicker, gets the façade, shapes the footprint
     thickness: 0.3             # optional
     material: wall             # optional (inside colour)
+    id: chimney                # optional: a stable name; commands take it wherever they take a wall like ground.walls[3] (and chimney.openings[0] for an opening). Unique in the house, a letter then letters, digits, _ or -; wall.add id, wall.set id (null removes)
     facade: render             # optional: this wall's own façade material
     finish: {n: "#c8d6e5", s: wall_tiles}   # optional: each face's colour or material, by side (n/s/e/w, or left/right seen from `from`)
     plinth: "#3d4147"          # optional, outer walls: its plinth (the façade below the floor, down to the garden); the material `plinth` by default
@@ -364,6 +369,13 @@ openings:
 `opening.add` and `opening.set` take `shape` (`round`, `hex` or `arch`; `rect` or null for none) and an arch's `rise`; a polygon is written in the file.
 `opening.add` and `opening.set` also take `shape: polygon` with `points` (`[along, height]`, at least three, inside the opening's width and height; the command's width, sill and head only bound the points and are not written), and any other shape or `null` removes the points.
 
+Commands, friction round B (#128):
+
+- `wall.add` takes `extend`, `top`, `facade` and `out` as `wall.set` does. A `finish` on a chain is applied per segment: `n`/`s` are left out of north-south segments and `e`/`w` out of east-west ones (`left`/`right` apply everywhere), so one `finish: {n: ..., e: ...}` can colour a whole room's walls.
+- `opening.add` takes `at: [x, y]` instead of `centre`/`from_start`/`from_end`: the point is projected onto the wall (refused over 0.5 m from it). A door's `hinge` may be a compass side, `n|s|e|w` (the wall end that lies that way: `n` the end with the smaller y, `e` the larger x), as well as `start|end`; it must suit the wall's axis.
+- The 10 cm clear-wall rule beside a joining wall (a T-join, or a wall that ends on this one) stays. An `open` passage within 10 cm of the joining wall's face, or any opening exactly flush against it (no sliver of wall), is a warning; any other gap under 10 cm is an error, and an opening that overlaps the joining wall is always an error (`occupies this part of the wall`). Crossing walls and wall ends keep the plain 10 cm error.
+- `room.add` with `from_click`: boundary points under 1 cm apart merge (a block that touches the wall leaves no room edge shorter than 1 mm), and walls standing free inside the space (a shaft or pillar) are ignored: the room is the ring round them, not subtracted.
+
 A shaped window or hole under a sloping ceiling (a floor with `ceiling: {knee}`) is cut flat 5 cm under the ceiling's lowest point over its width, as a plain window's head is, so a round window on a knee wall becomes a round window with its top cut off. If less than 0.3 m is left it is left out, like a plain window. An outline that is not convex (a polygon with a notch) and sticks out cannot be cut honestly: the build stops with an error naming the opening; lower it or use a convex outline.
 
 A wall can also run at an angle (`from: [8.4, 0]`, `to: [10, 1.6]`, a corner cut off): it is built along its own axis and turned into place. A door in it opens `left` or `right` (seen from `from` towards `to`).
@@ -400,6 +412,8 @@ rooms:
 | `area` | *(viewer)* The Home Assistant area id: its temperature and humidity sensors label the room. |
 | `temperature`, `humidity` | *(viewer)* Sensors that override the area's. |
 
+`room.set` changes `name`, `material` (the `floor` key), `area`, `temperature` and `humidity` of a room after `room.add` (`null` removes all but the name).
+
 ### Stairs
 
 ```yaml
@@ -428,6 +442,7 @@ stairs:
 | `landing` | A straight stair: a landing this deep halfway up. A `u` stair: the landing's depth (default its width). |
 
 `steps` counts every tread, a landing as one; the flights share the rest by their length.
+`flights` instead gives each flight its own steps, a list with one whole number (1 or more) per flight in the order walked: `flights: [6, 7]` is a 6-step flight, whose last step is the landing, then a 7-step flight, 13 equal risers in all. The list's length must match the stair's flights (1; 2 with a landing, `l` or `u`); the total is the stair's steps and sets the rise per step, so leave `steps` out (or make it equal). Without `flights` the flights share by length.
 
 A stair can have a **railing**:
 
@@ -548,6 +563,8 @@ Devices are furniture with an `entity` and a `kind` *(viewer)*. A device may hav
 | `heatpump` | binary_sensor (heating) | pipes glow; `tap`, `boost`, `hot_water`, `supply`, `label` |
 | `mower` | sensor (activity) | drives its zone while mowing; `location` |
 
+A device can stand in the garden: an entry of `site.outdoor` with a `kind` is a device (`device.add` with `floor: site`; `device.set` and `device.delete` find it by its `site:` id). The viewer keys above (`alert`, `remaining`, `status`, `steam`, `tap`, `boost`, ...) are passed on by `device.add` / `device.set`, null removes one. The top-level `grid`, `car` and `twin` are set with `grid.set` (`sensor`, `at`, `floor`, `street`, `entry`), `car.set` (`name`, `charger_mode`, `presence`, `windows`, `doors`, `label`, `cable`, `floor`) and `twin.set` (`path`: a dotted key like `mower.zones`, `value`; null removes it); null removes a key of `grid` and `car`, and an empty one goes.
+
 Any thing can also carry *(viewer)* `alert` (an entity) and `alert_text`, or `alert: {entity: text, ...}` for several: a red tag over it while the entity is on.
 
 ### Lamps
@@ -560,7 +577,9 @@ lamps:
   - {entity: light.porch, kind: lantern, at: [4.35, 8.17], out: n}
 ```
 
-`entity` *(viewer)* is the light it follows. The kinds are `ceiling`, `spots`, `pendant`, `chandelier`, `crystal`, `floor`, `table`, `mushroom`, `ball`, `window`, `candles`, `wall`, `lantern`, `bollard` and `string`. `wall` and `lantern` take `out`, the side they face. `candles` is an electric candle bridge on a sill at height `z` (default 0.9 m): `out` is the side the window faces, `n` the number of candles (default 7) and `w` the width (default 0.44 m). `bollard` puts garden post lights at `points`, standing on the garden level (`h`, default 0.75 m). `string` hangs festoon lights between `points` at height `z`. Every kind also takes `z`, `watts`, `color` (RGB, 0–1) and `name`; `mesh: false` gives only the light, no fitting.
+`entity` *(viewer)* is the light it follows. The kinds are `ceiling`, `spots`, `pendant`, `chandelier`, `crystal`, `floor`, `table`, `mushroom`, `ball`, `window`, `candles`, `wall`, `lantern`, `bollard`, `string` and `spot`. `wall` and `lantern` take `out`, the side they face. `candles` is an electric candle bridge on a sill at height `z` (default 0.9 m): `out` is the side the window faces, `n` the number of candles (default 7) and `w` the width (default 0.44 m). `bollard` puts garden post lights at `points`, standing on the garden level (`h`, default 0.75 m). `string` hangs festoon lights between `points` at height `z`. `string` takes `sag`, how far it hangs between the points (0.18 m). `spot` is a garden spike spotlight at `at` (`z` the ground, `h` its height, 0.22 m); it shines up unless `aim: [x, y, z]` (z up) says otherwise. A `wall` or `lantern` with `entity_down` is one fitting with two lights: `entity` lights its upper half and `entity_down` its lower (an up/down wall light). Every kind also takes `z`, `watts`, `color` (RGB, 0–1) and `name`; `mesh: false` gives only the light, no fitting (no `kind`; `points` are `[x, y, z]`, `light` is `POINT` or `SPOT`, and a SPOT takes `aim`).
+
+`lamp.add` and `lamp.set` take all of these: `color`, `sag`, `entity_down`, `aim`, `h`, `light`, `mesh: false` (null removes it again, and then needs a `kind`) and 3-D `points`.
 
 A lamp's uid is `<floor>:lamp:<name>`, its name by default the entity without its domain (`hall` for `light.hall`).
 
@@ -572,7 +591,7 @@ leaks:  [{entity: binary_sensor.bathroom_leak, at: [9.3, 6.4]}]     # a puddle w
 power:  [{sensor: sensor.washer_power, label: Washer, kind: appliance, at: [9.6, 7.55, 0.9]}]
 ```
 
-Each `power` item is a consumer in the power-flow overlay, with a line from the fuse box (`grid`) to it. `kind` sets its colour: `heat`, `water`, `car`, `appliance` or `cold`.
+Each `power` item is a consumer in the power-flow overlay, with a line from the fuse box (`grid`) to it. Its `label` is the short text shown beside it in the plan and in the viewer (twin.json `power[].label`; the entity when none). Set it with `sensor.add` / `sensor.set` `label` (null removes). `kind` sets its colour: `heat`, `water`, `car`, `appliance` or `cold`.
 
 ## Materials
 
