@@ -7,7 +7,17 @@ import { spawnSync } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
 import { chromium as pw, type Browser, type LaunchOptions } from 'playwright-core';
 
-const FLAGS = ['--enable-unsafe-swiftshader', '--disable-crash-reporter', '--disable-breakpad', '--noerrdialogs', '--no-first-run',
+// Chrome on macOS copies its own app bundle at every launch (MacAppCodeSignClone). With many launches at once a copy can lack
+// its framework: Chrome aborts ("dyld: Library not loaded") and macOS shows the crash dialog. So that is off. The last
+// --disable-features wins, so Playwright's own list is repeated here; test/chrome.test.ts fails when an upgrade changes it.
+export const PLAYWRIGHT_DISABLED = [
+  'AvoidUnnecessaryBeforeUnloadCheckSync', 'DestroyProfileOnBrowserClose', 'HttpsUpgrades', 'HttpsFirstBalancedModeAutoEnable', 'LensOverlay',
+  'MediaRouter', 'PaintHolding', 'SuppressFullscreenFromUnfocusedView', 'ThirdPartyStoragePartitioning', 'AvoidCorsURLLoaderRestartOnRedirect',
+  'TcpPortRandomizationWin', 'OptimizationHints', 'NetworkTimeServiceQuerying', 'AimEnabled', 'PreconnectToSearch',
+  'msForceBrowserSignIn', 'msEdgeUpdateLaunchServicesPreferredVersion',
+];
+const FLAGS = ['--disable-features=' + [...PLAYWRIGHT_DISABLED, 'MacAppCodeSignClone'].join(','),
+  '--enable-unsafe-swiftshader', '--disable-crash-reporter', '--disable-breakpad', '--noerrdialogs', '--no-first-run',
   '--no-default-browser-check', '--disable-background-networking', '--disable-component-update'];
 const markers = new WeakMap<Browser, string>();
 
