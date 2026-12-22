@@ -7,6 +7,7 @@ import { swatchColor } from './panel.ts';
 import { setItemMaterial, setRoomFloor } from './edits.ts';
 import { DRAW, prismEdges } from './overlay.ts';
 import { faceSide, project, type P, type WallLine } from './snap.ts';
+import { palettePicker } from './palette-picker.ts';
 import { Tool } from './tool-base.ts';
 import type { House, Wall } from '../core/spec.ts';
 import { faceSegmentAt, sideNormal, type FaceSegment, type FaceSide } from '../geom/face-segment.ts';
@@ -92,6 +93,8 @@ export class PaintTool extends Tool {
     sample.onclick = () => this.setSampling(!this.sampling);
     whole.checked = this.wholeLine;
     whole.onchange = () => { this.wholeLine = whole.checked; };
+    const picker = palettePicker(this.ed, { onPick: (id, colour) => { this.take(id, colour.name ?? colour.code); } });
+    el.querySelector('.palettes')!.before(picker.el);
     const buttons = new Map<string, HTMLButtonElement>();
     for (const [name, colours] of Object.entries({
       Linen: ['#f6f3eb', '#e9dfce', '#d2bd9f', '#b09a80', '#665649'],
@@ -274,7 +277,7 @@ export class PaintTool extends Tool {
     this.onPick?.(this.material);
   }
 
-  private take(m: string): void {
+  private take(m: string, label = m): void {
     if (!m) {
       if (this.sampling) this.ed.toast('This object has no explicit material to sample.');
       return;
@@ -283,6 +286,6 @@ export class PaintTool extends Tool {
     this.material = m;
     this.rememberColour(m);
     this.onPick?.(m);
-    this.ed.toast(`Paint with ${m}`);
+    this.ed.toast(`Paint with ${label}`);
   }
 }
