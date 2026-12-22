@@ -23,6 +23,7 @@
     "test": "bun test --parallel=4 --timeout 30000",
     "test:browser": "bun tools/browser.ts",
     "test:browser:all": "bun tools/browser.ts --all",
+    "test:assets-panel": "bun test/browser/assets-panel.ts",
     "test:dimension": "bun test/browser/dimension.ts",
     "test:repeat-row": "bun test/browser/repeat-row.ts",
     "test:tasks": "bun test/browser/tasks.ts",

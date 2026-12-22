@@ -16,7 +16,7 @@ licence and library replacements; library models used; project files nothing ref
 relink changes the references that read X (end X with "/" for a folder) to Y, keeping YAML comments. It prints the preview;
 without --dry-run it then writes, all or nothing. Files are never moved: relink points the house at files you put there.`;
 
-function walk(dir: string, rel = '', out: string[] = []): string[] {
+export function walk(dir: string, rel = '', out: string[] = []): string[] {
   for (const e of readdirSync(join(dir, rel), { withFileTypes: true })) {
     const r = rel ? `${rel}/${e.name}` : e.name;
     if (e.isDirectory()) { if (!e.name.startsWith('.') && e.name !== 'node_modules') walk(dir, r, out); } else if (e.isFile()) out.push(r);
@@ -24,7 +24,7 @@ function walk(dir: string, rel = '', out: string[] = []): string[] {
   return out;
 }
 
-function libraryEntries(): LibraryEntry[] {
+export function libraryEntries(): LibraryEntry[] {
   const root = join(dirname(new URL(import.meta.url).pathname), '../../library/models');
   return libraryModels().map((m) => {
     const f = join(root, m.id, 'model.glb');

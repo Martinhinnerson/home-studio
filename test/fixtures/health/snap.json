@@ -1,0 +1,15 @@
+{"instance": "main", "revision": 7, "fetchedAt": "2026-12-22T12:00:00Z", "connected": true,
+ "areas": [{"area_id": "living_room", "name": "Living room"}, {"area_id": "kitchen", "name": "Kitchen"}],
+ "devices": [
+  {"id": "d_hub", "name": "Living hub", "area_id": "living_room", "integration": "zigbee"},
+  {"id": "d_kitchen", "name": "Kitchen window set", "area_id": "kitchen", "integration": "zigbee"}],
+ "entities": [
+  {"entity_id": "light.living_ceiling", "name": "Living ceiling", "device_id": "d_hub", "platform": "zigbee", "state": "on"},
+  {"entity_id": "sensor.hub_battery", "name": "Hub battery", "device_id": "d_hub", "platform": "zigbee", "state": "90", "device_class": "battery"},
+  {"entity_id": "sensor.hub_linkquality", "name": "Hub link", "device_id": "d_hub", "platform": "zigbee", "state": "80"},
+  {"entity_id": "light.kitchen_spots", "name": "Kitchen spots", "area_id": "kitchen", "platform": "hue", "state": "off"},
+  {"entity_id": "binary_sensor.living_window", "name": "Living window", "device_id": "d_hub", "platform": "zigbee", "state": "unavailable", "device_class": "window"},
+  {"entity_id": "binary_sensor.front_door", "name": "Front door", "area_id": "living_room", "platform": "zigbee", "state": "off", "device_class": "door"},
+  {"entity_id": "binary_sensor.kitchen_window", "name": "Kitchen window", "device_id": "d_kitchen", "platform": "zigbee", "state": "off", "device_class": "window"},
+  {"entity_id": "media_player.tv", "name": "TV", "area_id": "living_room", "platform": "cast", "state": "off"}],
+ "automations": [{"id": "a1", "name": "Evening", "entities": ["light.living_ceiling", "light.nope"]}]}

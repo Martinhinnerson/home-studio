@@ -22,6 +22,7 @@ const USAGE = `usage:
   home-studio palette <import|list|search|remove> ...  (palette --help)
   home-studio pack    <house.yaml|folder> [--out x.hstudio]  /  unpack <x.hstudio> [--out DIR] [--force]
   home-studio assets  <house.yaml> [--json]  /  relink <house.yaml> --from X --to Y [--dry-run]
+  home-studio health  <house.yaml> [--snapshot f] [--since REV] [--json]
   home-studio task    <list|show|add|take|note|done|drop|next> ...  (task --help)
   home-studio check   <house.yaml> [--strict]
   home-studio build   <house.yaml> [--out DIR] [--register register.json] [--strict] [--ifc]
@@ -71,6 +72,7 @@ async function main() {
   if (cmd === 'palette') { process.exitCode = await (await import('./palette.ts')).runPalette(rest); return; }
   if (cmd === 'pack' || cmd === 'unpack') { process.exitCode = await (await import('./archive.ts')).runArchive(cmd, rest); return; }
   if (cmd === 'assets' || cmd === 'relink') { process.exitCode = await (await import('./assets.ts')).runAssets(cmd, rest); return; }
+  if (cmd === 'health') { process.exitCode = await (await import('./health.ts')).runHealth(rest); return; }
   if (cmd === 'task') return (await import('./task.ts')).runTaskCli(rest);
   if (cmd === 'library') return (await import('./library.ts')).runLibrary(rest);
   if (cmd === 'query') return (await import('./query.ts')).runQuery(rest);

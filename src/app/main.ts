@@ -1,4 +1,5 @@
 import { showChanges } from './changes.ts';
+import { showAssets } from './assets-panel.ts';
 import { isDeviceSelection } from './tool-devices.ts';
 // home-studio's editor in the browser: the toolbar, the viewport, the panel and the keys.
 
@@ -1055,6 +1056,7 @@ async function save(as = false, overwriteVersion?: string): Promise<void> {
 }
 $('#save').onclick = () => void save();
 $('#save-as').onclick = () => void save(true);
+$('#menu-assets').onclick = () => { if (panel.commitPending()) void showAssets(ed); };
 $('#changes').onclick = () => {
   cancelPointer();
   showChanges(ed, s => {

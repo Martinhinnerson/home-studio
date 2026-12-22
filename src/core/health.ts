@@ -1,0 +1,126 @@
+// D6 · One project health report. Pure: the checks' plain results go in, one list of issues comes out, so the CLI
+// (`health`) and a later editor Problems list show the same thing. Nothing here reads files or the clock.
+// Each issue: a stable id (to tell new from old), severity, the affected ids, a suggested action and a Go-to target.
+
+export type Severity = 'error' | 'warning' | 'info';
+export type HealthSource = 'load' | 'strict' | 'geometry' | 'clearance' | 'asset' | 'terrain' | 'ha' | 'publish';
+/** Where the editor or an agent should look: an item/wall/room id, a floor, a file, or a YAML path. */
+export interface GoTo { kind: 'id' | 'floor' | 'file' | 'yaml'; id?: string; floor?: string; path?: string }
+export interface HealthIssue {
+  id: string;                    // stable across runs for the same problem: code + affected ids (or message)
+  source: HealthSource;
+  severity: Severity;
+  code: string;
+  message: string;
+  ids: string[];                 // affected item/wall/room/asset ids, sorted
+  action: string;
+  goto: GoTo;
+}
+
+/** The slice of each existing check the report reads (structural, so the real results fit). */
+export interface HealthInput {
+  /** loadHouse warnings; the same ones `check --strict` turns into a failure. */
+  warnings?: string[];
+  /** unknownMaterials() as text lines; `check --strict` fails on these too. */
+  unknownMaterials?: { text: string; at: string }[];
+  /** `query violations` matches. */
+  violations?: {
+    floor: string;
+    overlaps?: { a: string; b: string; depth: number }[];
+    doors?: { door: string; name?: string; by: { id: string; zone: string; depth: number }[] }[];
+    outside?: { id: string; kind: string }[];
+    inWalls?: { id: string; wall: string; depth: number }[];
+    walls?: { code: string; severity: string; walls: string[]; message: string }[];
+  }[];
+  /** inventory() result. */
+  inventory?: {
+    assets: { path: string; usedAt: string[]; status: 'ok' | 'missing' | 'unsafe'; duplicateOf?: string[] }[];
+    library: { model: string; usedAt: string[]; found: boolean }[];
+    unused: string[];
+  };
+  /** findProblems() of the home graph; only given when an HA snapshot was. */
+  graph?: {
+    ambiguous: { from: string; to: string; type: string; ambiguity?: { reason: string; candidates: string[] } }[];
+    unresolved: { from: string; to: string; type: string }[];
+    stale: string[];
+    warnings: string[];
+  };
+  /** Publishing readiness: no check exists yet, so the CLI passes nothing. */
+  publish?: { code: string; message: string; ids?: string[]; action: string; severity: Severity }[];
+}
+
+export interface HealthReport {
+  version: 1;
+  counts: { error: number; warning: number; info: number; total: number };
+  /** `check --strict` would fail: a loader (incl. terrain) warning or an unknown material. */
+  strictFails: boolean;
+  issues: HealthIssue[];
+}
+
+const model = (id: string) => id.replace(/^model:/, '').replace(/^ha:[^:]*:\w+:/, '');
+const yamlPath = (m: string) => /^[\w.[\]]+/.exec(m)?.[0] ?? '';
+const order: Record<Severity, number> = { error: 0, warning: 1, info: 2 };
+
+export function healthReport(input: HealthInput): HealthReport {
+  const out: HealthIssue[] = [];
+  const add = (source: HealthSource, severity: Severity, code: string, message: string, ids: string[], action: string, goto: GoTo, key?: string) => {
+    const sorted = [...new Set(ids)].sort();
+    out.push({ id: `${code}:${sorted.join(',') || key || message}`, source, severity, code, message, ids: sorted, action, goto });
+  };
+
+  for (const w of input.warnings ?? []) {
+    const p = yamlPath(w);
+    if (/terrain/i.test(w)) add('terrain', 'warning', 'terrain-warning', w, [], 'Fix or move the terrain control lines or points named, then run check again.', { kind: 'yaml', path: p }, w);
+    else add('load', 'warning', 'load-warning', w, [], 'Fix the key named (it is not read, or is doubtful), then run check --strict.', { kind: 'yaml', path: p }, w);
+  }
+  for (const m of input.unknownMaterials ?? []) add('strict', 'error', 'unknown-material', m.text, [], 'Use a builder material id or a "#rrggbb" colour, or add the material under materials:.', { kind: 'yaml', path: m.at }, m.text);
+
+  for (const v of input.violations ?? []) {
+    const f: GoTo = { kind: 'floor', floor: v.floor };
+    for (const o of v.overlaps ?? []) add('clearance', 'warning', 'overlap', `${o.a} overlaps ${o.b} by ${o.depth} m`, [o.a, o.b], 'Move one of them apart or mark one as built in.', { kind: 'id', id: o.a, floor: v.floor });
+    for (const d of v.doors ?? []) add('clearance', 'warning', 'door-blocked', `${d.name || d.door} swing or approach is blocked by ${d.by.map(b => b.id).join(', ')}`, [d.door, ...d.by.map(b => b.id)], 'Move the item out of the door zone.', { kind: 'id', id: d.door, floor: v.floor });
+    for (const o of v.outside ?? []) add('geometry', 'warning', 'outside-rooms', `${o.id} (${o.kind}) is not inside any room`, [o.id], 'Move it into a room or add a room around it.', { kind: 'id', id: o.id, floor: v.floor });
+    for (const w of v.inWalls ?? []) add('clearance', 'warning', 'in-wall', `${w.id} intrudes ${w.depth} m into wall ${w.wall}`, [w.id, w.wall], 'Move the item off the wall.', { kind: 'id', id: w.id, floor: v.floor });
+    for (const w of v.walls ?? []) add('geometry', w.severity === 'error' ? 'error' : 'warning', `wall-${w.code}`, w.message, w.walls, 'Fix the wall endpoints or joins named.', w.walls[0] ? { kind: 'id', id: w.walls[0], floor: v.floor } : f, w.message);
+  }
+
+  const inv = input.inventory;
+  if (inv) {
+    const seen = new Set<string>();
+    for (const a of inv.assets) {
+      const at = a.usedAt[0] ?? '';
+      if (a.status === 'missing') add('asset', 'error', 'asset-missing', `${a.path} is missing`, [a.path], 'Put the file in the project, or relink the references to a file that exists.', { kind: 'yaml', path: at });
+      else if (a.status === 'unsafe') add('asset', 'error', 'asset-unsafe', `${a.path} is not a safe project-relative path`, [a.path], 'Point the reference at a file inside the project folder.', { kind: 'yaml', path: at });
+      else if (a.duplicateOf?.length) {
+        const group = [a.path, ...a.duplicateOf].sort();
+        if (seen.has(group.join())) continue;
+        seen.add(group.join());
+        add('asset', 'info', 'asset-duplicate', `${group.join(', ')} have identical content`, group, 'Relink the references to one file and delete the copies.', { kind: 'yaml', path: at });
+      }
+    }
+    for (const l of inv.library) if (!l.found) add('asset', 'warning', 'library-model-unknown', `${l.model} is not in the library`, [l.model], 'Choose a model that is in the library.', { kind: 'yaml', path: l.usedAt[0] ?? '' });
+    for (const u of inv.unused) add('asset', 'info', 'asset-unused', `${u} is not used by the house`, [u], 'Delete it, or use it.', { kind: 'file', path: u });
+  }
+
+  const g = input.graph;
+  if (g) {
+    for (const e of g.unresolved) add('ha', 'warning', 'ha-unknown-entity', `${model(e.from)} is bound to ${model(e.to)}, which is not in the Home Assistant snapshot`, [model(e.from), model(e.to)], 'Rebind it to an existing entity, or refresh the snapshot.', { kind: 'id', id: model(e.from) });
+    for (const e of g.ambiguous) add('ha', 'warning', 'ha-ambiguous-link', `${model(e.from)} -> ${model(e.to)}: ${e.ambiguity?.reason ?? 'several targets fit'}`, [model(e.from), ...(e.ambiguity?.candidates ?? []).map(model)], 'Confirm the link by its id.', { kind: 'id', id: model(e.from) });
+    for (const i of g.stale) add('ha', 'info', 'ha-stale', `Home Assistant instance ${i} is stale or offline in the snapshot`, [i], 'Take a fresh snapshot.', { kind: 'file', path: i });
+    for (const w of g.warnings) add('ha', 'warning', 'ha-graph-warning', w, [], 'Check the snapshot and links named.', { kind: 'file', path: 'snapshot' }, w);
+  }
+
+  for (const p of input.publish ?? []) add('publish', p.severity, p.code, p.message, p.ids ?? [], p.action, { kind: 'id', id: p.ids?.[0] });
+
+  const seenId = new Set<string>();
+  const issues = out.filter(i => !seenId.has(i.id) && !!seenId.add(i.id))
+    .sort((a, b) => order[a.severity] - order[b.severity] || (a.source < b.source ? -1 : a.source > b.source ? 1 : 0) || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
+  const n = (s: Severity) => issues.filter(i => i.severity === s).length;
+  return { version: 1, counts: { error: n('error'), warning: n('warning'), info: n('info'), total: issues.length }, strictFails: issues.some(i => i.source === 'load' || i.source === 'terrain' || i.source === 'strict'), issues };
+}
+
+/** Issues whose id is not in `known` (the ids of an earlier report), and how many earlier ones are gone. */
+export function newSince(report: HealthReport, known: readonly string[]): { issues: HealthIssue[]; resolved: number } {
+  const had = new Set(known), now = new Set(report.issues.map(i => i.id));
+  return { issues: report.issues.filter(i => !had.has(i.id)), resolved: known.filter(k => !now.has(k)).length };
+}

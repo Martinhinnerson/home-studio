@@ -621,3 +621,20 @@ dialog.changes { width: min(520px, 94vw); max-height: 75vh; padding: 14px; }
 .palette-picker .pp-chip { flex: none; white-space: nowrap; padding: 3px 9px; border-radius: 12px; font-size: 12px; background: var(--btn); }
 .palette-picker .pp-chip.on { background: var(--btn-on); color: #fff; border-color: var(--btn-on); }
 .palette-picker .pp-more { grid-column: 1 / -1; }
+
+/* assets dialog (#350) */
+dialog.assets { width: min(980px, 96vw); max-height: 85vh; padding: 14px; overflow: auto; }
+.assets > header { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding-bottom: 6px; }
+.assets button { min-height: 36px; }
+.assets-scroll { overflow-x: auto; }
+.assets table { border-collapse: collapse; width: 100%; font-size: 12px; }
+.assets th, .assets td { text-align: left; padding: 4px 8px; border-bottom: 1px solid var(--line); vertical-align: top; }
+.assets td.path { overflow-wrap: anywhere; min-width: 140px; }
+.assets tr.bad td { color: #a33; }
+.assets-fields { display: flex; gap: 6px; flex-wrap: wrap; }
+.assets-fields input { flex: 1 1 220px; min-height: 36px; }
+.assets-actions { display: flex; gap: 6px; margin: 6px 0; }
+.assets-preview ul { margin: 4px 0; padding-left: 18px; font-size: 12px; overflow-wrap: anywhere; }
+.assets-preview .err { color: #a33; }
+.assets-preview .warn { color: #8a6100; }
+@media (max-width: 600px) { dialog.assets { width: 98vw; padding: 8px; } .assets td.notes { min-width: 120px; } }

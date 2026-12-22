@@ -1,0 +1,77 @@
+// home-studio health <house.yaml> [--snapshot f]... [--since REV] [--json]   (D6, #237)
+// One report from the existing checks: load/strict warnings, geometry and clearance (query violations), the asset
+// inventory, terrain warnings and, with a snapshot, Home Assistant binding problems. The logic is core/health.ts.
+import { createHash } from 'node:crypto';
+import { readFile } from 'node:fs/promises';
+import { readFileSync } from 'node:fs';
+import { dirname, join, resolve } from 'node:path';
+import { loadHouse, problemText } from '../core/index.ts';
+import { healthReport, newSince, type HealthInput, type HealthIssue } from '../core/health.ts';
+import { unknownMaterials, unknownMaterialText } from '../core/ops/material.ts';
+import { inventory } from '../io/asset-inventory.ts';
+import { graphQuery } from './graph-query.ts';
+import { libraryEntries, walk } from './assets.ts';
+import { query } from './query.ts';
+import { loadSnapshot, saveSnapshot, type Snapshot } from './revision-store.ts';
+
+const HELP = `usage: home-studio health <house.yaml> [--snapshot f.json]... [--since REV] [--json]
+One health report: check/--strict warnings, geometry and clearance, assets (missing, unsafe, duplicate, unused),
+terrain warnings and, with --snapshot, Home Assistant binding problems. Each issue has a severity, affected ids,
+a suggested action and a goto target. --since REV lists only issues that are new since that revision's health run
+(health remembers every run, keyed by the file's revision). Never writes the house. Exit 2 when there are errors.
+Publishing readiness has no check yet.`;
+
+const fmtGoto = (g: HealthIssue['goto']) => g.kind === 'id' ? `id ${g.id}${g.floor ? ` (floor ${g.floor})` : ''}` : g.kind === 'floor' ? `floor ${g.floor}` : g.kind === 'file' ? `file ${g.path}` : `yaml ${g.path}`;
+
+export async function runHealth(argv: string[]): Promise<number> {
+  const pos: string[] = [], snaps: string[] = []; let json = false, since = '';
+  for (let i = 0; i < argv.length; i++) {
+    const a = argv[i];
+    if (a === '--json') json = true;
+    else if (a === '--snapshot') snaps.push(argv[++i] ?? '');
+    else if (a === '--since') since = argv[++i] ?? '';
+    else if (a === '--help') { console.log(HELP); return 0; }
+    else if (a.startsWith('-')) { console.error(`health: unknown flag ${a}\n${HELP}`); return 1; }
+    else pos.push(a);
+  }
+  if (pos.length !== 1 || snaps.some(s => !s) || (argv.includes('--since') && !since)) { console.error(HELP); return 1; }
+  const file = resolve(pos[0]), dir = dirname(file);
+  try {
+    const bytes = await readFile(file);
+    const revision = createHash('sha256').update(bytes).digest('base64url');
+    const loaded = loadHouse(bytes.toString('utf8'), { dir, lenient: true });
+    if (loaded.problems.length) { console.error(`${file}: ${problemText(loaded.problems)}`); return 2; }
+    const raw = loaded.document.raw();
+    const input: HealthInput = { warnings: loaded.warnings };
+    input.unknownMaterials = unknownMaterials(raw).map(u => ({ text: unknownMaterialText(u), at: u.at.map((p, i) => (typeof p === 'number' ? `[${p}]` : i ? `.${p}` : p)).join('') }));
+    input.violations = (await query([file, 'violations', '--json', '--limit', '500'])).envelope.result.matches;
+    const names = walk(dir), files = new Map<string, Uint8Array>();
+    for (const p of names) if (/\.(glb|gltf|png|jpe?g|webp|svg|ktx2|hdr|exr|pdf|json|csv|bin)$/i.test(p)) files.set(p, new Uint8Array(readFileSync(join(dir, p))));
+    input.inventory = inventory(raw, files, libraryEntries(), names);
+    if (snaps.length) input.graph = (await graphQuery(loaded.house, raw, revision, { sub: 'problems', snapshots: snaps })).result;
+    const report = healthReport(input);
+
+    let base: Snapshot | undefined, note = '';
+    if (since) {
+      const l = since === revision ? undefined : loadSnapshot(file, since);
+      if (since === revision) note = 'same revision';
+      else if (l && 'found' in l && l.found.health) base = l.found;
+      else note = `no health run remembered for ${since}${l && 'missing' in l ? ` (${l.missing})` : ''}: showing everything`;
+    }
+    // a run of the same revision before this one is the base too: remember it before overwriting
+    const prior = since === revision ? loadSnapshot(file, revision) : undefined;
+    const known = since === revision ? (prior && 'found' in prior ? prior.found.health : undefined) : base?.health;
+    const delta = known ? newSince(report, known) : undefined;
+    const shown = delta ? delta.issues : report.issues;
+
+    try { saveSnapshot({ revision, file, rows: {}, rooms: {}, warnings: [], health: report.issues.map(i => i.id) }); } catch { /* best effort */ }
+
+    if (json) console.log(JSON.stringify({ revision, ...report, issues: shown, ...(since ? { since, mode: delta ? 'delta' : 'full', ...(delta ? { resolved: delta.resolved, totalIssues: report.counts.total } : {}), ...(note ? { note } : {}) } : {}) }));
+    else {
+      const c = report.counts;
+      console.log(`${c.error} error(s), ${c.warning} warning(s), ${c.info} info${report.strictFails ? '; check --strict would fail' : ''}${delta ? `; ${shown.length} new, ${delta.resolved} resolved since ${since}` : ''}${note ? `; ${note}` : ''}`);
+      for (const i of shown) console.log(`${i.severity.toUpperCase().padEnd(7)} ${i.source.padEnd(9)} ${i.code}: ${i.message}\n          -> ${i.action}  [goto ${fmtGoto(i.goto)}]${i.ids.length ? `  ids: ${i.ids.join(', ')}` : ''}`);
+    }
+    return report.counts.error ? 2 : 0;
+  } catch (e) { console.error(e instanceof Error ? e.message : e); return 1; }
+}

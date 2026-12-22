@@ -60,8 +60,10 @@ export const SUITES: Suite[] = [
   { name: 'wall-display', script: 'wall-display', secs: 4, paths: ['src/app/{index.html,style.css,main.ts}', 'test/browser/wall-display.ts'] },
   { name: 'measure-labels', script: 'measure-labels', secs: 8, paths: ['src/app/tool-measure*.ts', 'src/app/tool-dimension*.ts', 'src/app/drawing-guide*.ts', 'src/app/style.css', 'src/app/main.ts', 'test/browser/measure-labels.ts'] },
   { name: 'drawing-feedback', script: 'drawing-feedback', secs: 8, paths: ['src/app/tool-walls.ts', 'src/app/tool-rooms.ts', 'src/app/drawing-guide*.ts', 'src/app/style.css', 'src/app/main.ts', 'test/browser/drawing-feedback.ts'] },
+  { name: 'assets-panel', script: 'assets-panel', secs: 6, paths: ['src/app/assets-panel.ts', 'src/io/asset-inventory.ts', 'src/app/{index.html,style.css,main.ts}', 'test/browser/assets-panel.ts'] },
   { name: 'header', script: 'header', secs: 4, paths: ['src/app/{index.html,style.css,main.ts}', 'test/browser/header.ts'] },
   { name: 'ao', script: 'ao', secs: 4, paths: ['src/viewer/ao.ts', 'src/app/viewport.ts', 'src/app/index.html', 'src/app/main.ts', 'test/browser/ao.ts'] },
+  { name: 'rounds', script: 'rounds', secs: 25, limit: 150, paths: ['test/browser/rounds.ts', 'test/rounds.test.ts', 'test/fixtures/rounds/**'] },
   { name: 'parity', script: 'parity', secs: 60, limit: 240, paths: ['src/viewer/**', 'src/app/render-*.ts', 'src/ha/**', 'test/browser/parity.ts', 'test/ha-fake.ts', 'test/fixtures/viewer/**'] },
   // the slow one (software-rendered WebGL, ~100 s): runs when the viewer itself changes, or with --browser=all
   { name: 'viewer', script: 'viewer', secs: 105, limit: 300, paths: ['src/viewer/**', 'test/fixtures/viewer/**', 'test/browser/viewer.ts'] },

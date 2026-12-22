@@ -8,7 +8,7 @@ import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 
 export type RowSig = { h: string; b?: number[] | null; f: string };   // content hash, bounds, floor
-export type Snapshot = { revision: string; file: string; rows: Record<string, RowSig>; rooms: Record<string, number[] | null>; warnings: string[] };
+export type Snapshot = { revision: string; file: string; rows: Record<string, RowSig>; rooms: Record<string, number[] | null>; warnings: string[]; health?: string[] };   // health: issue ids of the last `health` run (D6)
 type Entry = { revision: string; file: string; key: string };
 type Index = { entries: Entry[]; expired: string[] };
 
@@ -36,7 +36,9 @@ export function saveSnapshot(s: Snapshot) {
     index.expired.push(old.revision);
   }
   index.expired = index.expired.filter(r => !index.entries.some(e => e.revision === r)).slice(-MAX_TOMBSTONES);
-  writeFileSync(join(dir, key + '.json'), JSON.stringify({ ...s, file }));
+  let keep = s.health;
+  if (!keep) { try { keep = JSON.parse(readFileSync(join(dir, key + '.json'), 'utf8')).health; } catch { /* none */ } }   // a later inspect must not drop it
+  writeFileSync(join(dir, key + '.json'), JSON.stringify({ ...s, ...(keep ? { health: keep } : {}), file }));
   const tmp = join(dir, 'index.json.' + process.pid);
   writeFileSync(tmp, JSON.stringify(index));
   renameSync(tmp, join(dir, 'index.json'));
