@@ -352,6 +352,23 @@ export function validateOpening(wall: Wall, op: Opening, ctx: OpeningContext, in
   return { ok: !issues.some((i) => i.severity === 'error'), issues, resolved, span: s, sides };
 }
 
+/** Where a dragged opening may rest: its near edge `off` moved out of any other wall's stretch and, within `jamb` of a joining wall's face,
+ *  flush against it (an opening may go right up to the inner face of a joining wall; only a sliver of wall under `jamb` is refused). A
+ *  crossing wall keeps `jamb` clear. The result is clamped to the wall; validateOpening has the last word. */
+export function settleOffset(solids: readonly Solid[], length: number, off: number, width: number, jamb = DEFAULT_LIMITS.jamb): number {
+  for (let pass = 0; pass < 3; pass++) {
+    for (const q of solids) {
+      const m = q.kind === 'crossing' ? jamb : 0;
+      const lo = q.from - m, hi = q.to + m;
+      const gapBefore = q.from - (off + width), gapAfter = off - q.to;
+      if (off + width > lo + EPS && off < hi - EPS) off = off + width / 2 < (q.from + q.to) / 2 ? lo - width : hi;
+      else if (q.kind !== 'crossing' && gapBefore > -EPS && gapBefore < jamb) off = q.from - width;
+      else if (q.kind !== 'crossing' && gapAfter > -EPS && gapAfter < jamb) off = q.to;
+    }
+  }
+  return Math.max(0, Math.min(length - width, off));
+}
+
 // ---- one host, ready to use ------------------------------------------------------------------
 
 export interface OpeningHost {

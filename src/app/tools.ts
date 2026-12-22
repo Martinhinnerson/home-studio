@@ -25,10 +25,10 @@ export { MoveTool, Tool, WallTool, OpeningTool, RoomTool, PaintTool };
 
 export class SelectTool extends Tool {
   readonly name = 'select';
-  readonly hint = 'Click a wall, an opening, a room or an item to select it. Drag a selected door or window to slide it along its wall. Drag to orbit, wheel to zoom, right-drag to pan.';
+  readonly hint = 'Click a wall, an opening, a room or an item to select it. Drag a selected door or window to slide it along its wall, a selected garden feature to move it, its points to reshape it. Drag to orbit, wheel to zoom, right-drag to pan.';
   readonly slider = new OpeningSlider(this.ed, (cmds) => this.commit(cmds));
   /** A selected garden feature (path, road, fence, lawn ...) shows its points and they drag here too (#173), as in the Site tools. */
-  private readonly points = new SiteTool(this.ed, 'paths');
+  private readonly points = new SiteTool(this.ed, 'paths', true);   // #355: and a drag on the selected feature moves it whole
   private grabbing = false;
 
   activate(): void { super.activate(); this.points.activate(); }

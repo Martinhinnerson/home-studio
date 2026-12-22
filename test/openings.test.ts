@@ -2,7 +2,7 @@ import { describe, expect, test } from 'bun:test';
 import type { Floor, Wall } from '../src/core/spec.ts';
 import { normalize } from '../src/core/normalize.ts';
 import {
-  axisRange, freeSpans, hostsAt, offsetsOf, openingHost, openingSpan, placeOpening, pointAt, positionAlong, resolveOpening,
+  settleOffset, axisRange, freeSpans, hostsAt, offsetsOf, openingHost, openingSpan, placeOpening, pointAt, positionAlong, resolveOpening,
   solidSpans, spansBeside, type Solid, toAxis, toOffset, validateOpening, wallFrame,
 } from '../src/geom/openings.ts';
 
@@ -301,4 +301,23 @@ test('walls are never modified', () => {
   const h = openingHost(f.walls, 0, f);
   h.check({ kind: 'door', width: 0.9, at: { centre: 4 } }); h.free;
   expect(JSON.stringify(f.walls)).toBe(before);
+});
+
+describe('#353: an opening may go right up to a joining wall\'s face', () => {
+  const g = house([w([0, 0], [6, 0], { thickness: 0.2 }), w([0, 0], [0, 4], { thickness: 0.3 })]);
+  const h = openingHost(g.walls, 0, g);
+  test('a door pushed into the corner stops flush with the face and is accepted', () => {
+    const face = h.solids.find((q) => q.kind === 'end-from')!.to;
+    near(face, 0.15);
+    const centreOnJoint = settleOffset(h.solids, 6, 0, 0.9);   // dragged to the centre line of the corner
+    near(centreOnJoint, face);
+    near(settleOffset(h.solids, 6, face + 0.04, 0.9), face);    // a sliver of wall under 10 cm snaps flush
+    near(settleOffset(h.solids, 6, face + 0.3, 0.9), face + 0.3);   // further out it stays
+    const v = h.check({ kind: 'door', width: 0.9, at: { fromStart: centreOnJoint } });
+    expect(v.ok).toBe(true);
+    expect(v.issues.filter((i) => i.severity === 'error')).toEqual([]);
+  });
+  test('inside the joining wall is refused', () => {
+    expect(h.check({ kind: 'door', width: 0.9, at: { fromStart: 0.05 } }).issues.map((i) => i.code)).toContain('blocked');
+  });
 });

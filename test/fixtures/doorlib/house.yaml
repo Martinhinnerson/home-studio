@@ -1,0 +1,59 @@
+# yaml-language-server: $schema=../../../schema/house.schema.json
+# Door and window styles from the openings library (#357, #358). A made-up two-storey box, 9 × 5 m:
+# every built-in style once on the south wall of the ground floor, and an upper-floor balcony door set
+# to half-glass. Public fixture; no real house.
+house: Door library
+
+defaults:
+  outer_wall: 0.3
+  wall: 0.12
+
+materials:
+  frame: {color: "#2b2e31", name: Window frame, rough: 0.5}
+
+site:
+  ground: lawn
+  roof: {type: gable, ridge: x, pitch: 30, overhang: 0.3, material: roof_tiles}
+
+floors:
+  - id: ground
+    name: Ground floor
+    z: 0
+    height: 2.5
+    facade: brick
+    walls:
+      - from: [0, 0]
+        to: [9, 0]
+        outer: true
+        openings:
+          - {type: door, offset: 0.4, width: 0.9, style: flush, door: {name: Flush, opens: n}}
+          - {type: door, offset: 1.7, width: 0.9, style: half-glass, door: {name: Half glass, opens: n}}
+          - {type: door, offset: 3.0, width: 0.9, style: full-glass, door: {name: Full glass, opens: n}}
+          - {type: door, offset: 4.3, width: 0.9, style: panel, door: {name: Panel, opens: n, material: timber}}
+          - {type: window, offset: 5.5, width: 0.9, style: fixed}
+          - {type: window, offset: 6.6, width: 0.9, style: casement}
+          - {type: window, offset: 7.7, width: 1.0, style: two-pane}
+      - {from: [9, 0], to: [9, 5], outer: true}
+      - {from: [9, 5], to: [0, 5], outer: true, openings: [{type: window, offset: 3.5, width: 1.2}]}
+      - {from: [0, 5], to: [0, 0], outer: true}
+    rooms:
+      - {key: hall, name: Hall, rects: [[0, 0, 9, 5]]}
+  - id: upper
+    name: Upper floor
+    z: 2.8
+    height: 2.4
+    facade: brick
+    walls:
+      - from: [0, 0]
+        to: [9, 0]
+        outer: true
+        openings:
+          - {type: window, offset: 1.5, width: 1.6, style: two-pane}
+          - {type: door, offset: 5.0, width: 0.9, style: half-glass, door: {name: Balcony door, opens: n, hinge: end}}
+      - {from: [9, 0], to: [9, 5], outer: true}
+      - {from: [9, 5], to: [0, 5], outer: true}
+      - {from: [0, 5], to: [0, 0], outer: true}
+    rooms:
+      - {key: bedroom, name: Bedroom, rects: [[0, 0, 9, 5]]}
+    balconies:
+      - {rect: [4.4, -1.4, 6.5, -0.15], against: n, railing: {style: bars}}

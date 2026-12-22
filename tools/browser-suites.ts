@@ -32,6 +32,7 @@ export const SUITES: Suite[] = [
   { name: 'tool-chips', script: 'tool-chips', secs: 8, paths: ['src/app/{tool-walls,tool-rooms,tool-openings,tool-stair,option-bar}.ts', 'test/browser/tool-chips.ts'] },
   { name: 'repeat-row', script: 'repeat-row', secs: 3, paths: ['src/app/tool-repeat.ts', 'src/app/tool-move.ts', 'src/app/tool-ui.ts', 'src/app/tool-base.ts'] },
   { name: 'pathpick', script: 'pathpick', secs: 8, paths: ['src/app/tools.ts', 'src/app/tool-site.ts', 'src/app/site-pick.ts', 'test/browser/pathpick.ts'] },
+  { name: 'site-areas', script: 'site-areas', secs: 8, paths: ['src/app/tools.ts', 'src/app/tool-site.ts', 'src/app/site-pick.ts', 'src/app/plan-site.ts', 'src/geom/site-features.ts', 'test/browser/site-areas.ts'] },
   { name: 'garden', script: 'garden', secs: 6, paths: ['src/core/ops/garden.ts', 'src/app/tool-site.ts', 'src/app/panel-site.ts', 'src/geom/site-features.ts', 'src/core/site-features.ts'] },
   { name: 'kerbs', script: 'kerbs', secs: 5, paths: ['src/core/site-features.ts', 'src/geom/site-features.ts', 'src/app/{panel-site,plan-site}.ts', 'test/browser/kerbs.ts'] },
   { name: 'deck-railing', script: 'deck-railing', secs: 6, paths: ['src/core/site-features.ts', 'src/geom/site-features.ts', 'src/app/{panel-site,plan-site}.ts', 'test/browser/deck-railing.ts'] },
@@ -63,6 +64,7 @@ export const SUITES: Suite[] = [
   { name: 'assets-panel', script: 'assets-panel', secs: 6, paths: ['src/app/assets-panel.ts', 'src/io/asset-inventory.ts', 'src/app/{index.html,style.css,main.ts}', 'test/browser/assets-panel.ts'] },
   { name: 'header', script: 'header', secs: 4, paths: ['src/app/{index.html,style.css,main.ts}', 'test/browser/header.ts'] },
   { name: 'ao', script: 'ao', secs: 4, paths: ['src/viewer/ao.ts', 'src/app/viewport.ts', 'src/app/index.html', 'src/app/main.ts', 'test/browser/ao.ts'] },
+  { name: 'liveplan', script: 'liveplan', secs: 30, limit: 170, paths: ['test/browser/liveplan.ts', 'test/liveplan.test.ts', 'src/core/capabilities.ts'] },
   { name: 'rounds', script: 'rounds', secs: 25, limit: 150, paths: ['test/browser/rounds.ts', 'test/rounds.test.ts', 'test/fixtures/rounds/**'] },
   { name: 'parity', script: 'parity', secs: 60, limit: 240, paths: ['src/viewer/**', 'src/app/render-*.ts', 'src/ha/**', 'test/browser/parity.ts', 'test/ha-fake.ts', 'test/fixtures/viewer/**'] },
   // the slow one (software-rendered WebGL, ~100 s): runs when the viewer itself changes, or with --browser=all

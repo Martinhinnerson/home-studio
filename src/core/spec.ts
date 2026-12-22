@@ -32,6 +32,7 @@ export interface Opening {
    *  [u along the wall's axis, z above the floor], counter-clockwise, inside a..b and sill..head. */
   shape?: 'round' | 'hex' | 'arch' | 'polygon';
   outline?: P2[];
+  style?: string;          // a window's style from the openings library (#357): how its frame, sashes and glass are built
 }
 
 /** A band of a wall face's finish: a material over part of the face (tiles from 0.91 m to 1.5 m
@@ -78,6 +79,7 @@ export interface Door {
   outer: boolean;
   material: string;
   glass?: [number, number] | null;   // a glass strip, metres from the hinge
+  style?: string;          // the leaf's style from the openings library (#357): flush, half-glass, full-glass, panel
   entity?: string | null;  // pass-through for Home Assistant
   src: string;
 }

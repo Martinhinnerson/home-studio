@@ -21,6 +21,7 @@ import * as roomOps from '../core/ops/room.ts';
 import * as buildingOps from '../core/ops/building.ts';
 import * as canopyOps from '../core/ops/canopy.ts';
 import * as rampOps from '../core/ops/ramp.ts';
+import * as styleOps from '../core/ops/opening-style.ts';
 import * as terrainOps from '../core/ops/terrain.ts';
 import { setElevation } from './elevation.ts';
 import { itemPlace, moveItem, turnItem } from './edits.ts';
@@ -120,7 +121,7 @@ export const COMMANDS: { op: string; fields: string[]; summary: string; example:
   { op: 'wall.delete', fields: ['wall', 'drop_refs'], summary: 'delete a wall and its openings (drop_refs to lose a door sensor)', example: '{"op":"wall.delete","wall":"ground.walls[3]"}' },
   { op: 'opening.add', fields: ['wall', 'kind', 'width', 'centre', 'from_start', 'from_end', 'sill', 'head', 'frame', 'door', 'shape', 'rise', 'points'], summary: 'add a door, window or open passage; exactly one of centre, from_start (near edge, metres from the wall\'s `from`), from_end (from its `to`); a window or hole may have shape round|hex|arch (rise: the arch\'s height) or polygon (points: [[along, height], ...] from its offset and above the floor, at least three, inside its width and height; no width, sill or head)', example: '{"op":"opening.add","wall":"ground.walls[0]","kind":"window","width":1.2,"centre":3,"sill":0.9,"head":2.1,"as":"win"}' },
   { op: 'opening.move', fields: ['opening', 'centre', 'from_start', 'from_end', 'by'], summary: 'slide an opening along its wall', example: '{"op":"opening.move","opening":"ground.walls[0].openings[0]","from_end":1}' },
-  { op: 'opening.set', fields: ['opening', 'kind', 'width', 'anchor', 'sill', 'head', 'frame', 'door', 'flip', 'drop_refs', 'shape', 'rise', 'points'], summary: 'change kind, width (anchor start|centre|end), sill, head, shape (rect|round|hex|arch|polygon, null: rect), rise (an arch\'s), points (a polygon\'s [[along, height], ...]), door {name, entity, hinge, opens, swing ...}; flip "hinge", "swing" or both', example: '{"op":"opening.set","opening":"ground.walls[2].openings[0]","flip":["hinge","swing"]}' },
+  { op: 'opening.set', fields: ['opening', 'kind', 'width', 'anchor', 'sill', 'head', 'frame', 'door', 'flip', 'drop_refs', 'shape', 'rise', 'points', 'style'], summary: 'change kind, width (anchor start|centre|end), sill, head, shape (rect|round|hex|arch|polygon, null: rect), rise (an arch\'s), points (a polygon\'s [[along, height], ...]), door {name, entity, hinge, opens, swing ...}; flip "hinge", "swing" or both; style: a door\'s flush|half-glass|full-glass|panel or a window\'s fixed|casement|two-pane (null removes)', example: '{"op":"opening.set","opening":"ground.walls[2].openings[0]","flip":["hinge","swing"]}' },
   { op: 'opening.delete', fields: ['opening', 'drop_refs'], summary: 'delete an opening', example: '{"op":"opening.delete","opening":"ground.walls[0].openings[0]"}' },
   { op: 'room.add', fields: ['floor', 'key', 'name', 'rect', 'rects', 'points', 'from_click', 'material', 'area', 'temperature', 'humidity'], summary: 'add a room from rect(s), points, or from_click [x, y] inside walls (fails with the leak position)', example: '{"op":"room.add","floor":"ground","name":"Living room","from_click":[3,2]}' },
   { op: 'room.reshape', fields: ['room', 'floor', 'rect', 'rects', 'points', 'from_click'], summary: 'new outline; keeps rects or points as the room had them', example: '{"op":"room.reshape","room":"living_room","rect":[0,0,5,4]}' },
@@ -499,11 +500,14 @@ class Run {
         if (!flip.every((f: unknown) => f === 'hinge' || f === 'swing')) this.fail('flip is "hinge", "swing" or both', 'flip');
         if (c.door !== undefined && c.door !== null && (typeof c.door !== 'object' || Array.isArray(c.door))) this.fail('door is a mapping (null removes it)', 'door');
         const nul = (k: string) => (c[k] === null ? null : this.optLen(c[k], k, true));
+        // #357 opening styles: the old style off first and the new one on after the rest, so a kind change and its style go together
+        if (c.style === null || (c.style !== undefined && c.kind !== undefined)) styleOps.setOpeningStyle(doc, t, null);
         push(c.op, ops.setOpening(doc, t, {
           kind: c.kind, width: this.optLen(c.width, 'width'), anchor: c.anchor, sill: nul('sill'), head: nul('head'),
           frame: c.frame === null ? null : this.bool(c.frame, 'frame'), door: c.door, flip, dropRefs: this.bool(c.drop_refs, 'drop_refs'),
           shape: c.shape as ops.OpeningFields['shape'], rise: nul('rise'), points: c.points,
         }));
+        if (c.style !== undefined && c.style !== null) styleOps.setOpeningStyle(doc, t, c.style);
         this.stamp('opening', t);
         return this.bind(c, { kind: 'opening', ...t });
       }

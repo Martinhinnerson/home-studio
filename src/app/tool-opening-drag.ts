@@ -10,7 +10,7 @@ import { DRAW, polyline, prismEdges, wallPoly } from './overlay.ts';
 import { dist, type P, type WallLine } from './snap.ts';
 import { alongWallFromRay, slideCentre } from './tool-logic.ts';
 import { ERROR, toolOverlay, type ToolOverlay } from './tool-overlay.ts';
-import { offsetsOf, openingHost, type OpeningHost, type OpeningValidation } from '../geom/openings.ts';
+import { offsetsOf, openingHost, settleOffset, type OpeningHost, type OpeningValidation } from '../geom/openings.ts';
 import type { House } from '../core/spec.ts';
 
 export type OpeningKind = 'window' | 'door' | 'open';
@@ -145,7 +145,11 @@ export class OpeningSlider {
   centreAt(w: WallLine, t: number, width: number, free: boolean, tol = 0): number {
     const L = dist(w.from, w.to);
     if (!free && tol > 0 && Math.abs(t - L / 2) <= tol && width <= L) return L / 2;
-    return slideCentre(L, width, t, free ? 0 : this.ed.gridStep, free);
+    const c = slideCentre(L, width, t, free ? 0 : this.ed.gridStep, free);
+    // up to the inner face of a joining wall, not the centre line of the joint (#353)
+    const h = this.host(w.src);
+    if (!h || !h.solids.length) return c;
+    return Math.round((settleOffset(h.solids, L, c - width / 2, width) + width / 2) * 1e6) / 1e6;
   }
 
   // ---- the slide --------------------------------------------------------------------------------

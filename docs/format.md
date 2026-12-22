@@ -383,6 +383,8 @@ The exports carry the bands too: each wall in `building.json` and in `twin.json`
 
 A window with `frame: false` is only the hole: for a window whose frame and glass come from a model.
 
+**Door and window styles** (#357). `style:` on a door or window names an entry of the openings library: how its leaf or window is built, while `offset`, `width`, `sill` and `head` stay where and how big it is. Doors: `flush` (a plain leaf with a handle), `half-glass` (a panel below, glass above), `full-glass`, `panel` (three raised panels). Windows: `fixed` (glass straight in the frame), `casement` (a sash in the frame), `two-pane` (two sashes either side of a mullion). Glass is the house's `glass`; the handle sits on the free edge. A door's style replaces its `glass` strip. Not for open passages or shaped windows. Set it with `opening.set {opening, style}` (`null` removes it). A file without styles builds exactly as before. See docs/design/openings-library.md.
+
 **Shaped openings.** A window or an open hole (not a door) can have a `shape`: `round` (an ellipse filling its box), `hex` (a hexagon pointing along the wall), `arch` (a half ellipse on top, `rise` high; default half the width) or `polygon`. The box is `offset` to `offset + width` along the wall and `sill` to `head`. A polygon gives its outline as `points`, `[along, height]` (metres along the wall from the opening's `offset`, and above the floor), and takes its width, sill and head from them. The wall is built round the shape (split at the cut like the rest of the wall), and a window's frame and glass follow the outline; an arched window has a sill board, the others no casing.
 
 ```yaml

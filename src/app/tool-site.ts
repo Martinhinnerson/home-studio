@@ -18,6 +18,7 @@ import { ACCENT, DRAW, marker, polyline } from './overlay.ts';
 import { dist, project, r3, snapGrid, type P } from './snap.ts';
 import { optionBar } from './option-bar.ts';
 import { Tool } from './tool-base.ts';
+import { sitePick } from './site-pick.ts';
 import * as THREE from 'three';
 
 export type SiteKind = 'paths' | 'fences' | 'areas';
@@ -83,6 +84,8 @@ export class SiteTool extends Tool {
   private gateMode = false;
   private gateChips: { set(v: string): void } | null = null;
   private grab: { index: number; to: P } | null = null;
+  /** #355: the selected feature dragged whole (the Select tool only): where the press was and the offset so far. */
+  private body: { from: P; by: P } | null = null;
   private cursor: P | null = null;
   private live = false;
   /** #196: Redraw is armed (the next drag sketches the selected feature's new points) or sketching; and the bar's refresh. */
@@ -94,7 +97,8 @@ export class SiteTool extends Tool {
   private fresh: string | null = null;
   private selecting = false;
 
-  constructor(ed: Editor, readonly kind: SiteKind) {
+  /** `move`: a drag on the selected feature itself moves it whole (#355; the Select tool, where a press does not draw). */
+  constructor(ed: Editor, readonly kind: SiteKind, private readonly move = false) {
     super(ed);
     this.name = kind;
     this.baseHint = KINDS[kind].hint;
@@ -189,6 +193,7 @@ export class SiteTool extends Tool {
     this.sketch = null;
     this.rect = null;
     this.grab = null;
+    this.body = null;
     this.cursor = null;
     super.deactivate();
   }
@@ -197,6 +202,7 @@ export class SiteTool extends Tool {
     this.redraw = this.redrawing = false;
     this.barSync?.();
     this.grab = null;
+    this.body = null;
     this.sketch = null;
     this.rect = null;
     this.ov.clear('site-sketch');
@@ -341,6 +347,14 @@ export class SiteTool extends Tool {
       this.grab = { index: i, to: f.points[i] };
       return true;
     }
+    // #355: a press on the selected feature itself (the one picked there, not a bed on top of a lawn) moves it whole
+    if (this.move && f) {
+      const q = this.vp.sitePoint(ev, this.ed.house?.site);
+      if (q && this.ed.house && sitePick(this.ed.house, [q[0], q[1]], this.tol(6)) === f.uid) {
+        this.body = { from: [q[0], q[1]], by: [0, 0] };
+        return true;
+      }
+    }
     // #92: a rectangle or a freehand sketch starts where the press is (a handle of the selection wins)
     if (this.mode === 'points' || (this.mode === 'rect' && this.kind !== 'areas')) return false;
     if (this.mode === 'rect') {
@@ -384,6 +398,18 @@ export class SiteTool extends Tool {
       return this.showSketch();
     }
     const f = this.picked();
+    if (this.body && f) {
+      const q = this.vp.sitePoint(ev, this.ed.house?.site);
+      if (!q) return;
+      // the offset in grid steps (Shift: free), so a feature on the grid stays on it
+      const step = ev.shiftKey ? 0 : this.ed.gridStep, snap = (v: number) => r3(step > 0 ? Math.round(v / step) * step : v);
+      this.body.by = [snap(q[0] - this.body.from[0]), snap(q[1] - this.body.from[1])];
+      const [dx, dy] = this.body.by;
+      this.ov.track(ev);
+      this.ov.set('site-grab', polyline(f.points.map((p) => this.at3([p[0] + dx, p[1] + dy], 0.08)), ACCENT, f.closed));
+      this.ov.tag('site-len', `moved ${Math.hypot(dx, dy).toFixed(2)} m`, this.at3([q[0], q[1]], 0.08), 'dim');
+      return;
+    }
     if (!this.grab || !f) return;
     const p = this.point(ev, { uid: f.uid, index: this.grab.index });
     if (!p) return;
@@ -396,9 +422,18 @@ export class SiteTool extends Tool {
 
   up(ev: PointerEvent, moved: boolean): void {
     if (this.sketch || this.rect) return this.endShape(moved, ev.shiftKey);
-    const g = this.grab, f = this.picked();
+    const g = this.grab, f = this.picked(), body = this.body;
     this.grab = null;
+    this.body = null;
     this.ov.clear('site-grab');
+    if (body) {
+      this.ov.tag('site-len', null);
+      const [dx, dy] = body.by;
+      if (!f || !moved || (!dx && !dy)) return this.handles();
+      // one command, one undo step: every point moved by the same offset (gates sit along the line, so they move with it)
+      this.run({ op: 'feature.set', feature: `site.features[${f.index}]`, points: f.points.map((q) => [r3(q[0] + dx), r3(q[1] + dy)]) });
+      return;
+    }
     if (!g || !f || !moved) return this.handles();
     if (dist(g.to, f.points[g.index]) < 1e-6) return this.handles();
     this.run({ op: 'feature.set', feature: `site.features[${f.index}]`, points: f.points.map((q, i) => i === g.index ? [g.to[0], g.to[1]] : [q[0], q[1]]) });

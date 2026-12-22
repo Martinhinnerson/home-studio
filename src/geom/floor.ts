@@ -21,6 +21,7 @@ import { Mesh, type V2, type V3 } from './mesh.ts';
 import type { Material, Materials } from './materials.ts';
 import { editNew, roundedBox, snapshot, type Snapshot } from './floor-mesh.ts';
 import { between, clipOutline, cutAt, inset } from './opening-shapes.ts';
+import { doorLeaf, OPENING_STYLES, windowBoxes, type DoorStyle, type WindowStyle } from './opening-styles.ts';
 import { bar, minusRect } from './roof-faces.ts';
 import { stairLayout } from './stair-layout.ts';
 import { minusWells, railLine } from './stairwell.ts';
@@ -53,7 +54,7 @@ export const OVERLAP = 0.003;
 export const DOOR_WORD: Record<string, string> = { sv: 'Dörr' };
 
 type Kind = 'window' | 'door' | 'open';
-interface Op { a: number; b: number; kind: Kind; sill?: number; head?: number; frame?: boolean; shape?: string; outline?: V2[] }
+interface Op { a: number; b: number; kind: Kind; sill?: number; head?: number; frame?: boolean; shape?: string; outline?: V2[]; style?: string }
 /** A wall as the builder works on it: a copy (the mitre shortens it), with its mitred ends. */
 type W = Omit<Wall, 'rect'> & { rect: [number, number, number, number]; mitre: [number | null, number | null] };
 type Ceil = (x: number, y: number) => number;
@@ -394,6 +395,7 @@ class FloorBuilder {
       if (o.head != null) op.head = o.head;
       if (o.frame != null) op.frame = o.frame;
       if (o.shape && o.outline) { op.shape = o.shape; op.outline = o.outline; }
+      if (o.style) op.style = o.style;
       return op;
     });
     const ceil = this.ceil;
@@ -542,7 +544,7 @@ class FloorBuilder {
       else if (op.kind === 'window') {
         solid(op.a, op.b, 0, sill);
         solid(op.a, op.b, head, H);
-        if (op.frame ?? true) this.window(horiz, op.a, op.b, mid, sill, Math.min(head, H), null, null, sill, head);
+        if (op.frame ?? true) this.window(horiz, op.a, op.b, mid, sill, Math.min(head, H), null, null, sill, head, op.style);
       }
       cur = op.b;
     }
@@ -575,7 +577,7 @@ class FloorBuilder {
       if (op.kind === 'window' && head > H && (op.frame ?? true)) {
         this.FU ??= new Part('Window frames upper');
         this.GU ??= new Part('Window glass upper');
-        this.window(horiz, op.a, op.b, mid, Math.max(H, sill), head, this.FU, this.GU, sill, head);
+        this.window(horiz, op.a, op.b, mid, Math.max(H, sill), head, this.FU, this.GU, sill, head, op.style);
       }
       cur = op.b;
     }
@@ -881,10 +883,12 @@ class FloorBuilder {
 
   /** A window in an opening from a to b along the wall, centred on c across it. */
   window(horiz: boolean, a: number, b: number, c: number, z0: number, z1: number,
-         F: Part | null = null, G: Part | null = null, sill: number | null = null, head: number | null = null): void {
+         F: Part | null = null, G: Part | null = null, sill: number | null = null, head: number | null = null, style?: string): void {
     const s = sill ?? this.SILL, h = head ?? this.HEAD;
     const Fp = F ?? this.F, Gp = G ?? this.G;
     if (z1 - z0 < 0.05) return;
+    const st = style ? OPENING_STYLES[style] : undefined;
+    if (st?.kind === 'window') return this.styledWindow(st, horiz, a, b, c, z0, z1, Fp, Gp, s, h);
     const t = 0.03, f = 0.06, d = 0.1;
     const bx = (bld: Part, u0: number, u1: number, v0: number, v1: number, za: number, zb: number, m: Material) => {
       if (horiz) bld.mesh.box(u0, c + v0, u1, c + v1, za, zb, m);
@@ -903,6 +907,33 @@ class FloorBuilder {
     if (z1 >= h - 1e-6) bx(Fp, a + f, b - f, -d / 2, d / 2, z1 - f, z1, this.m_frame);
   }
 
+  /** A window from the openings library (#357): its boxes from s..h, the part from z0 to z1 of them (the sill board
+   *  with the lowest part, as window() has it); glass without faces on the cut, like window()'s. */
+  styledWindow(st: WindowStyle, horiz: boolean, a: number, b: number, c: number, z0: number, z1: number, Fp: Part, Gp: Part, s: number, h: number): void {
+    const lo = z0 <= s + 1e-6 ? -Infinity : z0, hi = z1 >= h - 1e-6 ? Infinity : z1;
+    const before = snapshot(Gp.mesh);
+    for (const q of windowBoxes(st, a, b, s, h)) {
+      const za = Math.max(q.z0, lo), zb = Math.min(q.z1, hi);
+      if (zb - za < 1e-5) continue;
+      const [bld, m] = q.part === 'glass' ? [Gp, this.m_glass] : [Fp, this.m_frame];
+      if (horiz) bld.mesh.box(q.u0, c + q.v0, q.u1, c + q.v1, za, zb, m);
+      else bld.mesh.box(c + q.v0, q.u0, c + q.v1, q.u1, za, zb, m);
+    }
+    if (h > this.H && this.H > s) editNew(Gp.mesh, before, (tr) => (tr.p.every((p) => Math.abs(p[2] - this.H) < 1e-4) ? null : undefined));
+  }
+
+  /** A door leaf from the openings library (#357), hinge at the origin: leaf and panels in the door's material,
+   *  glass in the house's glass (so the viewer's glazing applies), the handle in steel. Laid out at its full
+   *  height and pressed into h (the leaf under the cut), so the outside view's stretch gives it back true. */
+  styledLeaf(mesh: Mesh, st: DoorStyle, width: number, fullH: number, h: number, leaf: Material): void {
+    const mat = { leaf, panel: leaf, frame: leaf, glass: this.m_glass, handle: this.M.get('steel') };
+    const k = h / fullH;
+    for (const q of doorLeaf(st, width, fullH)) {
+      if (q.part === 'leaf' && q.u1 - q.u0 >= width - 1e-6 && q.z1 - q.z0 >= fullH - 1e-6) roundedBox(mesh, q.u0, q.v0, q.u1, q.v1, 0, h, leaf, 0.008);
+      else mesh.box(q.u0, q.v0, q.u1, q.v1, q.z0 * k, q.z1 * k, mat[q.part]);
+    }
+  }
+
   // ---------------------------------------------------------------- doors
   /** A door leaf with its origin on the hinge; with an entity (a door contact) the card swings it
    *  while the sensor is on. Outer doors stretch to full height in the outside view. */
@@ -916,8 +947,10 @@ class FloorBuilder {
     const lower = d.name.toLowerCase();
     const name = lower.startsWith('door') || lower.startsWith(word.toLowerCase()) ? d.name : word + ' ' + d.name;
     const b = new Part(name, d.src);
-    roundedBox(b.mesh, 0, -0.022, width, 0.022, 0, h, this.M.get(d.material), 0.008);
-    if (d.glass) {
+    const st = d.style ? OPENING_STYLES[d.style] : undefined;
+    if (st?.kind === 'door') this.styledLeaf(b.mesh, st, width, fullH, h, this.M.get(d.material));
+    else roundedBox(b.mesh, 0, -0.022, width, 0.022, 0, h, this.M.get(d.material), 0.008);
+    if (d.glass && st?.kind !== 'door') {   // a style's own glazing replaces the old glass strip
       const [g0, g1] = d.glass;
       roundedBox(b.mesh, g0, -0.026, g1, 0.026, 0.15 * h, 0.93 * h, this.M.get('door_glass'), 0.004);
     }

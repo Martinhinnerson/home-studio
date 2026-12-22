@@ -724,6 +724,10 @@
              "leaf": {
               "type": "boolean"
              },
+             "style": {
+              "type": "string",
+              "description": "a style from the openings library (#357): a door's leaf flush, half-glass, full-glass or panel; a window's fixed, casement or two-pane (not a shaped window). Without it the opening builds as before"
+             },
              "frame": {
               "const": false,
               "description": "a window without frame and glass: the window itself is part of an imported model"

@@ -10,6 +10,7 @@ import type {
 } from './spec.ts';
 import { paintProblem, type MaterialSpec } from '../geom/materials.ts';
 import { outlineOf, selfCrossing } from '../geom/opening-shapes.ts';
+import { styleProblem } from '../geom/opening-styles.ts';
 import { balconyRailing, features, poolPads } from './site-features.ts';
 import { buildingOf, mainFloors, postsOf, ramps } from './outbuild.ts';
 import { terrain } from './terrain.ts';
@@ -158,6 +159,10 @@ function opening(o: any, ow: string, d: FloorDefaults): { kind: Opening['kind'];
   if (!['window', 'door', 'open'].includes(kind)) throw new HouseError(`${ow}: type must be window, door or open`);
   const width = num(get(o, 'width', kind === 'door' ? d.door_width : d.window_width), `${ow} width`);
   if (!has(o, 'offset')) throw new HouseError(`${ow}: needs offset (metres from the wall's \`from\` point to the opening's near edge)`);
+  if (o.style != null) {                                   // a style from the openings library (#357)
+    const why = styleProblem(o.style, kind, has(o, 'shape') && o.shape !== null && o.shape !== 'rect');
+    if (why) throw new HouseError(`${ow}: ${why}`);
+  }
   return { kind, width, off: num(o.offset, `${ow} offset`) };
 }
 
@@ -220,6 +225,7 @@ function windowExtra(op: Opening, o: Record<string, any>, ow: string) {
   if (op.kind !== 'window') return;
   for (const k of ['sill', 'head'] as const) if (has(o, k)) op[k] = num(o[k], `${ow} ${k}`);
   if (o.frame === false) op.frame = false;                 // the window itself is in an imported model
+  if (o.style != null) op.style = String(o.style);
 }
 
 function doorCommon(dd: Record<string, any>, o: Record<string, any>, outer: boolean, width: number, d: FloorDefaults, ow: string, flId: string, i: number, j: number) {
@@ -235,6 +241,7 @@ function doorCommon(dd: Record<string, any>, o: Record<string, any>, outer: bool
     height: num(get(dd, 'height', d.door_height), `${ow} height`),
     open: num(get(dd, 'open', 0), `${ow} open`),
     src: `${flId}.walls[${i}].openings[${j}]`,
+    ...(o.style != null ? { style: String(o.style) } : {}),
   };
 }
 

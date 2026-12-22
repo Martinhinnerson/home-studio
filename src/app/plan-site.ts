@@ -58,13 +58,14 @@ function colours(house: House) {
   };
 }
 
-const ORDER: Record<string, number> = { lawn: 0, bed: 1, water: 1, pool: 1, paving: 2, road: 3, driveway: 3, path: 4, kerb: 5, edging: 5,
+/** The order the plan draws features in, bottom first (a lawn under paving under a deck); picking follows it (site-pick.ts). */
+export const FEATURE_ORDER: Record<string, number> = { lawn: 0, bed: 1, water: 1, pool: 1, paving: 2, road: 3, driveway: 3, path: 4, kerb: 5, edging: 5,
   deck: 6, terrace: 6, hedge: 7, wall: 8, fence: 9, rail: 9 };
 
 /** The features' markup (no y flip). */
 export function featureSvg(house: House, opt: SitePlanOptions = {}): string {
   const col = colours(house);
-  const feats = [...(house.site.features ?? [])].sort((a, b) => (ORDER[a.type] ?? 5) - (ORDER[b.type] ?? 5));
+  const feats = [...(house.site.features ?? [])].sort((a, b) => (FEATURE_ORDER[a.type] ?? 5) - (FEATURE_ORDER[b.type] ?? 5));
   const out: string[] = [];
   for (const f of feats) {
     const c = col(f.material), line = shapeOf(f), w = f.width ?? 0;
