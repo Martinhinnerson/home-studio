@@ -31,6 +31,7 @@ export const SUITES: Suite[] = [
   { name: 'tools', script: 'tools', secs: 20, paths: ['src/app/tool-*.ts', 'src/app/tools.ts', 'src/app/{snap,gesture,commands,edits,place,viewport,plan*,overlay,cutaway,wire}.ts', 'src/geom/**', 'src/core/**', 'test/browser/tools*.ts'] },
   { name: 'tool-chips', script: 'tool-chips', secs: 8, paths: ['src/app/{tool-walls,tool-rooms,tool-openings,tool-stair,option-bar}.ts', 'test/browser/tool-chips.ts'] },
   { name: 'guides', script: 'guides', secs: 8, paths: ['src/app/{guides,guide-layer,tool-guides,tool-base,tool-walls,tool-rooms,snap}.ts', 'test/browser/guides.ts'] },
+  { name: 'selection', script: 'selection', secs: 10, paths: ['src/app/{selection-*,object-states,tool-group,tool-move,tools,editor,shortcuts,main}.ts', 'src/app/selection.css', 'src/core/ops/group.ts', 'test/browser/selection.ts'] },
   { name: 'repeat-row', script: 'repeat-row', secs: 3, paths: ['src/app/tool-repeat.ts', 'src/app/tool-move.ts', 'src/app/tool-ui.ts', 'src/app/tool-base.ts'] },
   { name: 'pathpick', script: 'pathpick', secs: 8, paths: ['src/app/tools.ts', 'src/app/tool-site.ts', 'src/app/site-pick.ts', 'test/browser/pathpick.ts'] },
   { name: 'site-areas', script: 'site-areas', secs: 8, paths: ['src/app/tools.ts', 'src/app/tool-site.ts', 'src/app/site-pick.ts', 'src/app/plan-site.ts', 'src/geom/site-features.ts', 'test/browser/site-areas.ts'] },

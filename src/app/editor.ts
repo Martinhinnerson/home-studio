@@ -7,7 +7,6 @@ import { Group } from 'three';
 import { deviceSymbols } from './plan-devices.ts';
 import type { House } from '../core/spec.ts';
 import { HouseDocument, type Path } from './document.ts';
-import { findStable, srcOf, type StableKind } from '../core/stable-ids.ts';
 import { unknownMaterials, unknownMaterialText } from '../core/ops/material.ts';
 import { floorId, floorWalls, openingAt, wallLine } from './edits.ts';
 import { DraftQueue, save as writeSource, type Source } from './files.ts';
@@ -15,9 +14,12 @@ import { History } from './history.ts';
 import { ModelBuilder } from './model.ts';
 import { Overlay, outlineOf, selectionPrism, wallPoly } from './overlay.ts';
 import { project, wallUnder, type WallLine } from './snap.ts';
-import { planPick, planScene, type PlanHit, type PlanPickOptions } from './plan-pick.ts';
+import { planPicks, planScene, type PlanHit, type PlanPickOptions } from './plan-pick.ts';
 import { sitePick } from './site-pick.ts';
 import { hitSrc, terrainPick, terrainShape } from './terrain-edit.ts';
+import { anchor, follow, refOf, type SelectionAnchor } from './selection-set.ts';
+import { drawExtras } from './selection-draw.ts';
+import { ObjectStates } from './object-states.ts';
 import type { Viewport } from './viewport.ts';
 
 export type SelKind = 'wall' | 'opening' | 'room' | 'item' | 'stair' | 'roof' | 'entry';
@@ -32,49 +34,16 @@ export interface Selection {
   index?: number;         // an opening: its index in the wall's openings
 }
 
-// A positional src can silently change meaning when a list is reordered. Keep
-// only the containing list and floor identity, never a second house document.
-interface SelectionAnchor {
-  floor: unknown;
-  explicit: boolean;
-  durable: string | null;   // a wall's, opening's or room's own id (D5): followed wherever it moves
-  lists: { index: number; values: string[] }[];
-}
-
-function anchor(doc: HouseDocument, s: Selection): SelectionAnchor {
-  const floor = s.path[0] === 'floors' ? doc.get(['floors', s.path[1], 'id']) : null;
-  const explicit = !!s.uid && doc.get([...s.path, 'id']) === s.uid;
-  const own = s.kind === 'wall' || s.kind === 'opening' || s.kind === 'room' ? doc.get([...s.path, 'id']) : null;
-  const durable = typeof own === 'string' && own ? own : null;
-  const lists: SelectionAnchor['lists'] = [];
-  if (!explicit && !durable) s.path.forEach((index, i) => {
-    if (typeof index !== 'number' || (i === 1 && s.path[0] === 'floors')) return;
-    const path = s.path.slice(0, i);
-    const list = doc.get(path);
-    if (Array.isArray(list)) lists.push({ index, values: list.map(v => JSON.stringify(v)) });
-  });
-  return { floor, explicit, durable, lists };
-}
-
-function samePosition(before: SelectionAnchor, after: SelectionAnchor): boolean {
-  if (before.floor !== after.floor || before.explicit !== after.explicit || before.durable !== after.durable || before.lists.length !== after.lists.length) return false;
-  return before.lists.every(({ index, values }, i) => {
-    const next = after.lists[i];
-    if (index !== next.index || values.length !== next.values.length) return false;
-    const old = values[index], current = next.values[index];
-    if (old === current) return true;
-    // Keep ordinary field edits and connected wall drags, but reject transfers
-    // of either value to or from another slot (including duplicate names).
-    return !next.values.includes(old) && !values.includes(current);
-  });
-}
-
 export class Editor {
   doc: HouseDocument | null = null;
   house: House | null = null;
   source: Source | null = null;
   selection: Selection | null = null;
-  private selectionAnchor: SelectionAnchor | null = null;
+  /** the rest of a multiple selection (#209); `selection` leads it */
+  private extras: Selection[] = [];
+  private anchors = new Map<Selection, SelectionAnchor>();
+  /** hidden and locked objects: this session only, never in the house file */
+  readonly states = new ObjectStates();
   history = new History<Change>();
   builder = new ModelBuilder();
   overlay: Overlay;
@@ -143,6 +112,7 @@ export class Editor {
       throw e;
     }
     if (!opts.keepHistory) this.drafts.open(opts.draftId);
+    const previous = this.doc?.raw();
     this.doc = doc;
     if (source || !opts.keepHistory) this.source = source;
     this.generation++;
@@ -155,9 +125,12 @@ export class Editor {
       this.house = null;
       this.lastBuild = null;
       this.selection = null;
-      this.selectionAnchor = null;
+      this.extras = [];
+      this.anchors.clear();
+      this.states.clear();
       this.vp.reframe();
     }
+    else this.states.sync(doc.raw(), previous);
     this.savedText = opts.dirty ? null : doc.toString();
     this.rebuild(true);
     this.emit('doc');
@@ -189,6 +162,9 @@ export class Editor {
     }
   }
 
+  /** Why the last refused edit was refused. */
+  refusal = '';
+
   /** Make one edit; it becomes one step of undo. False (and nothing changed) when it failed. */
   edit(fn: (doc: HouseDocument) => void): boolean {
     if (!this.doc) return false;
@@ -196,14 +172,16 @@ export class Editor {
     const original = this.raw;
     try {
       fn(this.doc);
+      this.states.guard(this.raw);
     } catch (e) {
       this.doc = HouseDocument.parse(before);
+      this.refusal = (e as Error).message;
       this.toast((e as Error).message);
       return false;
     }
     if (this.doc.toString() === before) return true;
     this.history.push(before, describeChange(original, this.raw));
-    this.changed();
+    this.changed(original);
     return true;
   }
 
@@ -220,11 +198,13 @@ export class Editor {
   }
 
   private restore(text: string): void {
+    const original = this.raw;
     this.doc = HouseDocument.parse(text);
-    this.changed();
+    this.changed(original);
   }
 
-  private changed(): void {
+  private changed(original: any): void {
+    this.states.sync(this.raw, original);
     this.rebuild();
     this.validateSelection();
     this.emit('doc');
@@ -269,7 +249,8 @@ export class Editor {
         return new Uint8Array(await r.arrayBuffer());
       };
       const t0 = performance.now();
-      const built = await this.builder.build(house, readFile);
+      const shown = this.states.shown(house);
+      const built = await this.builder.build(shown, readFile);
       if (obsolete()) {
         // The worker now assumes its last hashes were installed, but we skipped them.
         this.builder.reset();
@@ -277,7 +258,7 @@ export class Editor {
       }
       this.house = house;
       this.reportBadMaterials();
-      this.vp.setFloors(house.floors.map((f) => ({ id: f.id, name: f.name, z: f.z, cut: f.cut, height: f.height, building: f.building ?? null,
+      this.vp.setFloors(shown.floors.map((f) => ({ id: f.id, name: f.name, z: f.z, cut: f.cut, height: f.height, building: f.building ?? null,
         siteLamps: new Set(f.lamps.filter(l => l.kind === 'bollard' || l.kind === 'lantern' || l.kind === 'spot').map(l => l.src)),
         walls: f.walls.map((w) => ({ rect: w.rect, horiz: w.horiz, outer: w.outer, out: w.out })),
       })));
@@ -310,47 +291,27 @@ export class Editor {
 
   // --- selection ---------------------------------------------------------------------------
 
-  select(sel: Selection | null): void {
+  /** Select a thing, and with it the others of a multiple selection. */
+  select(sel: Selection | null, others: Selection[] = []): void {
     this.selection = sel;
-    this.selectionAnchor = sel && this.doc ? anchor(this.doc, sel) : null;
+    const seen = new Set(sel ? [refOf(sel)] : []);
+    this.extras = sel ? others.filter((s) => !seen.has(refOf(s)) && !!seen.add(refOf(s))) : [];
+    this.anchors = new Map(this.doc ? this.selected.map((s) => [s, anchor(this.doc!, s)]) : []);
     this.drawSelection();
     this.emit('selection');
   }
 
+  /** Everything selected, the leading one first. */
+  get selected(): Selection[] { return this.selection ? [this.selection, ...this.extras] : []; }
+
   private validateSelection(): void {
-    const s = this.selection;
-    if (!s || !this.doc) return;
-    const previous = this.selectionAnchor;
-    try {
-      if (!previous) return this.select(null);
-      if (previous.durable) {
-        // its own id, wherever it is now; gone or on two entries (ambiguous): no selection, never a neighbour
-        const hit = findStable(this.doc.raw(), previous.durable, s.kind as StableKind);
-        if (!hit) return this.select(null);
-        s.path = hit.path;
-        const pos = srcOf(this.doc.raw())(hit);
-        if (s.kind === 'opening') { s.wall = pos.replace(/\.openings\[\d+\]$/, ''); s.index = hit.j; s.label = s.label.replace(/ in [^ ]+$/, ` in ${s.wall}`); }
-        else s.src = pos;
-      }
-      if (s.uid) {
-        const hit = this.doc.findItem(s.uid);
-        if (!hit || hit.path.slice(0, -1).join('/') !== s.path.slice(0, -1).join('/')) return this.select(null);
-        s.path = hit.path;
-      }
-      const value = this.doc.get(s.path) as any;
-      if (value === undefined) return this.select(null);
-      const next = anchor(this.doc, s);
-      if (!samePosition(previous, next)) return this.select(null);
-      this.selectionAnchor = next;
-      if (s.kind === 'room') s.label = `Room ${value?.name ?? value?.key ?? ''}`;
-      if (s.kind === 'item') s.label = String(value?.name ?? value?.type ?? value?.entity ?? 'Item');
-    } catch {
-      // Invalid or duplicate IDs cannot safely identify an edit target.
-      return this.select(null);
-    }
-    this.drawSelection();
-    this.emit('selection');
+    if (!this.selection || !this.doc) return;
+    const kept = this.selected.filter((s) => { const a = this.anchors.get(s); return !!a && follow(this.doc!, s, a); });
+    this.select(kept[0] ?? null, kept.slice(1));
   }
+
+  /** The house as it is drawn: without the hidden objects. */
+  get shownHouse(): House | null { return this.house && this.states.shown(this.house); }
 
   /** What a pick in the viewport points at in the house file. */
   selectionFrom(extras: Record<string, any>, point?: [number, number, number]): Selection | null {
@@ -435,6 +396,7 @@ export class Editor {
   /** Outline the selection. */
   drawSelection(): void {
     const s = this.selection;
+    drawExtras(this, this.extras);
     if (!s || !this.doc) return this.overlay.set('selection', null);
     if (s.kind === 'opening') {
       const fi = this.floorOfSrc(s.wall!);
@@ -485,13 +447,18 @@ export class Editor {
       // a terrain control first (#154): the site plan's drawn one (plan-terrain.ts), else its handles and lines
       const terrain = this.terrainPlanPick(ev, p);
       if (terrain) return { layer: 'items', src: terrain, d: 0, p };
-      const uid = sitePick(this.house, p, 6 * this.vp.metresPerPixel());
+      const uid = sitePick(this.shownHouse!, p, 6 * this.vp.metresPerPixel());
       return uid ? { layer: 'items', uid, d: 0, p } : null;
     }
-    const scene = planScene(this.raw, this.house.floors[this.floorIndex] ?? null, this.floorIndex);
-    const hidden = new Set([...this.vp.hiddenLayers, ...(opts.hidden ?? [])]);
-    const hit = planPick(scene, p, { tol: 6 * this.vp.metresPerPixel(), active: this.vp.pickLayer, ...opts, hidden });
+    const hit = this.planPicksAt(p, opts)[0];
     return hit ? { ...hit, p } : null;
+  }
+
+  /** Every plan shape at a floor point, best first (#209: overlapping objects), without the hidden ones. */
+  planPicksAt(p: [number, number], opts: Partial<PlanPickOptions> = {}): PlanHit[] {
+    const scene = planScene(this.raw, this.house?.floors[this.floorIndex] ?? null, this.floorIndex);
+    const hidden = new Set([...this.vp.hiddenLayers, ...(opts.hidden ?? [])]);
+    return planPicks(scene, p, { tol: 6 * this.vp.metresPerPixel(), active: this.vp.pickLayer, ...opts, hidden }).filter((h) => !this.states.hides(h.uid ?? h.src));
   }
 
   /** The terrain control (its src, site.terrain.points[i] or lines[i]) under the pointer in the site plan. */

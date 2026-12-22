@@ -137,7 +137,7 @@ export abstract class Tool {
     const ok = this.ed.edit((d) => {
       try { changes = applyCommands(d, cmds); } catch (e) { error = e as Error; throw e; }
     });
-    if (!ok) { this.ov.note((error as Error | null)?.message ?? 'the change was refused', 'error', 6000); return null; }
+    if (!ok) { this.ov.note((error as Error | null)?.message ?? (this.ed.refusal || 'the change was refused'), 'error', 6000); return null; }
     this.ov.clearNote();
     return changes;
   }

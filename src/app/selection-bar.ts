@@ -1,0 +1,141 @@
+// The Selection menu in the floating tool bar and the notice that says what is hidden or locked, with the
+// buttons that bring it back (#209). The notice stays on screen in every tool and view for as long as
+// anything is hidden or locked. What the entries do is in selection-actions.ts.
+import type { Editor } from './editor.ts';
+import { keyText } from './shortcuts.ts';
+import * as actions from './selection-actions.ts';
+import type { SelectTool } from './tools.ts';
+
+const el = (tag: string, cls = '', text = '') => { const e = document.createElement(tag); if (cls) e.className = cls; if (text) e.textContent = text; return e; };
+const button = (text: string, run: () => void, key = '') => {
+  const b = el('button', '', text) as HTMLButtonElement;
+  b.type = 'button';
+  if (key) b.append(el('kbd', '', key));
+  b.onclick = run;
+  return b;
+};
+
+export class SelectionBar {
+  private open = button('Selection', () => this.show(!!this.menu.hidden));
+  private menu = el('div', 'menu');
+  private notice = el('div', 'float pill');
+  /** where the last click was, for "Next object underneath" (a floor point: it stays right when the view moves) */
+  private last: [number, number] | null = null;
+
+  constructor(private ed: Editor, private select: SelectTool, private tool: () => string, private setTool: (name: string) => void) {
+    this.open.id = 'selection-button';
+    this.open.setAttribute('aria-haspopup', 'menu');
+    this.open.setAttribute('aria-controls', 'selection-menu');
+    this.open.title = 'Select more, hide, isolate, lock or copy the selection';
+    this.menu.id = 'selection-menu';
+    this.menu.setAttribute('role', 'menu');
+    this.menu.setAttribute('aria-label', 'Selection');
+    this.menu.hidden = true;
+    this.notice.id = 'object-states';
+    this.notice.setAttribute('role', 'status');
+    const bar = document.getElementById('context-bar')!;
+    bar.insertBefore(this.open, document.getElementById('tool-options'));
+    ed.vp.el.append(this.menu, this.notice);
+    this.menu.addEventListener('keydown', (e) => this.key(e));
+    document.addEventListener('pointerdown', (e) => {
+      if (!this.menu.hidden && !this.menu.contains(e.target as Node) && !this.open.contains(e.target as Node)) this.show(false);
+      if (e.target === ed.vp.renderer.domElement) this.last = ed.doc ? ed.vp.floorPoint(e) : null;
+    }, true);
+    this.render();
+  }
+
+  /** "4 selected: 2 walls, 2 items" */
+  summary(): string {
+    const words: Record<string, string> = { wall: 'wall', opening: 'opening', room: 'room', item: 'item', stair: 'stair', roof: 'roof', entry: 'other' };
+    const n = new Map<string, number>();
+    for (const s of this.ed.selected) n.set(words[s.kind], (n.get(words[s.kind]) ?? 0) + 1);
+    return `${this.ed.selected.length} selected: ${[...n].map(([w, k]) => `${k} ${w}${k > 1 && w !== 'other' ? 's' : ''}`).join(', ')}`;
+  }
+
+  /** A shortcut's action ("sel:<name>" in shortcuts.ts). */
+  run(name: string): void {
+    const ed = this.ed;
+    this.show(false);
+    if (!ed.doc) return;
+    if (name === 'type') actions.selectSameType(ed);
+    else if (name === 'room') actions.selectInRoom(ed);
+    else if (name === 'hide') actions.hideSelection(ed);
+    else if (name === 'isolate') actions.isolateSelection(ed);
+    else if (name === 'lock') actions.toggleLock(ed);
+    else if (name === 'restore') { actions.showAll(ed); actions.unlockAll(ed); }
+    else if (name === 'next') this.next();
+    else if (name === 'box') {
+      if (this.tool() !== 'select') this.setTool('select');
+      this.select.box.armed = true;
+      ed.toast('Drag a box in the plan: to the right takes what is inside, to the left what it touches too.');
+    } else if (name === 'delete') document.getElementById('delete')!.click();
+  }
+
+  private next(): void {
+    if (!this.last) return this.ed.toast('Click an object first.');
+    const [x, y] = this.ed.vp.toScreen([this.last[0], this.last[1], this.ed.vp.floorZ()]), r = this.ed.vp.el.getBoundingClientRect();
+    actions.cycleAt(this.ed, { clientX: x + r.left, clientY: y + r.top });
+  }
+
+  private show(on: boolean): void {
+    if (on === !this.menu.hidden) return;
+    const focused = this.menu.contains(document.activeElement);
+    if (on) this.fill();
+    this.menu.hidden = !on;
+    this.open.setAttribute('aria-expanded', String(on));
+    if (!on) { if (focused) this.open.focus(); return; }
+    // above its button, inside the view
+    const v = this.ed.vp.el.getBoundingClientRect(), b = this.open.getBoundingClientRect();
+    this.menu.style.left = Math.max(8, Math.min(b.left - v.left, v.width - this.menu.offsetWidth - 8)) + 'px';
+    this.menu.style.bottom = v.bottom - b.top + 6 + 'px';
+    this.menu.style.maxHeight = Math.max(120, b.top - v.top - 14) + 'px';
+    this.menu.querySelector('button')?.focus();
+  }
+
+  private fill(): void {
+    const ed = this.ed, floors = (ed.raw.floors ?? []) as { id: unknown; name?: string }[];
+    const item = (label: string, name: string, on = true) => {
+      const keys = { type: 'Shift T', room: 'Shift G', hide: 'Shift H', isolate: 'Shift I', lock: 'Shift L', next: 'Alt-click', box: 'Shift-drag' }[name] ?? keyText(name);
+      const b = button(label, () => this.run(name), keys);
+      b.setAttribute('role', 'menuitem');
+      b.dataset.action = name;
+      b.disabled = !on;
+      return b;
+    };
+    this.menu.replaceChildren(el('div', 'head', 'Select'), item('All of this type', 'type'), item('Everything in this room', 'room', !!actions.selectionRoom(ed)),
+      item('Add with a box', 'box', ed.vp.mode === 'plan'), item('Next object underneath', 'next', !!this.last),
+      el('hr'), item('Hide', 'hide'), item('Show only this', 'isolate'), item(actions.allLocked(ed) ? 'Unlock' : 'Lock', 'lock'));
+    if (floors.length > 1 && !ed.vp.site) {
+      this.menu.append(el('hr'), el('div', 'head', 'Copy to floor'));
+      floors.forEach((f, i) => {
+        if (i === ed.vp.floor) return;
+        const b = button(String(f.name ?? f.id), () => { this.show(false); actions.copyToFloor(ed, String(f.id)); });
+        b.setAttribute('role', 'menuitem');
+        b.dataset.floor = String(f.id);
+        this.menu.append(b);
+      });
+    }
+  }
+
+  private key(e: KeyboardEvent): void {
+    e.stopPropagation();
+    const all = [...this.menu.querySelectorAll<HTMLButtonElement>('button:not(:disabled)')], i = all.indexOf(document.activeElement as HTMLButtonElement);
+    if (e.key === 'Escape' || e.key === 'Tab') { e.preventDefault(); this.show(false); }
+    else if (e.key === 'ArrowDown' || e.key === 'ArrowUp') { e.preventDefault(); all[(i + (e.key === 'ArrowDown' ? 1 : -1) + all.length) % all.length]?.focus(); }
+  }
+
+  /** main.ts calls this with every status update: another tool, selection, model or lock. */
+  render(): void {
+    const { ed } = this, tool = this.tool();
+    this.open.hidden = !ed.selection || (tool !== 'select' && tool !== 'move');
+    if (this.open.hidden) this.show(false);
+    const { hidden, locked, isolated } = ed.states;
+    this.notice.hidden = !hidden && !locked;
+    const text = `${hidden}|${locked}|${isolated}`;
+    if (this.notice.dataset.state === text) return;
+    this.notice.dataset.state = text;
+    this.notice.replaceChildren();
+    if (hidden) this.notice.append(el('span', '', isolated ? `Showing only a selection · ${hidden} hidden` : `${hidden} hidden`), button('Show all', () => actions.showAll(ed)));
+    if (locked) this.notice.append(el('span', '', `${locked} locked`), button('Unlock all', () => actions.unlockAll(ed)));
+  }
+}

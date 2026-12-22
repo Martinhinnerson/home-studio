@@ -19,6 +19,8 @@ import { RoomTool } from './tool-rooms.ts';
 import { PaintTool } from './tool-paint.ts';
 import { OpeningSlider, openingUnder } from './tool-opening-drag.ts';
 import { SiteTool } from './tool-site.ts';
+import { BoxSelect } from './tool-group.ts';
+import { cycleAt, toggle } from './selection-actions.ts';
 
 export { MoveTool, Tool, WallTool, OpeningTool, RoomTool, PaintTool };
 
@@ -26,11 +28,12 @@ export { MoveTool, Tool, WallTool, OpeningTool, RoomTool, PaintTool };
 
 export class SelectTool extends Tool {
   readonly name = 'select';
-  readonly hint = 'Click a wall, an opening, a room or an item to select it. Drag a selected door or window to slide it along its wall, a selected garden feature to move it, its points to reshape it. Drag to orbit, wheel to zoom, right-drag to pan.';
+  readonly hint = 'Click a wall, an opening, a room or an item to select it. Drag a selected door or window to slide it along its wall, a selected garden feature to move it, its points to reshape it. Shift-click adds, Shift-drag in the plan selects a box, Alt-click takes the next object underneath. Drag to orbit, wheel to zoom, right-drag to pan.';
   readonly slider = new OpeningSlider(this.ed, (cmds) => this.commit(cmds));
   /** A selected garden feature (path, road, fence, lawn ...) shows its points and they drag here too (#173), as in the Site tools. */
   private readonly points = new SiteTool(this.ed, 'paths', true);   // #355: and a drag on the selected feature moves it whole
   private grabbing = false;
+  readonly box = new BoxSelect(this.ed);
 
   activate(): void { super.activate(); this.points.activate(); }
 
@@ -47,21 +50,25 @@ export class SelectTool extends Tool {
   }
   down(ev: PointerEvent): boolean {
     this.ov.clearNote();
-    this.grabbing = this.points.down(ev);
+    this.grabbing = !this.box.armed && this.points.down(ev);
     if (this.grabbing) return true;
     const o = this.selectedOpeningUnder(ev);
-    return !!o && this.slider.begin(o.src, o.j, ev);
+    if (o && !this.box.armed) return this.slider.begin(o.src, o.j, ev);
+    return this.box.begin(ev);
   }
-  drag(ev: PointerEvent): void { if (this.grabbing) this.points.drag(ev); else this.slider.move(ev, this.tol(10)); }
+  drag(ev: PointerEvent): void { if (this.grabbing) this.points.drag(ev); else if (this.box.active) this.box.move(ev); else this.slider.move(ev, this.tol(10)); }
   up(ev: PointerEvent, moved: boolean): void {
     if (this.grabbing) { this.grabbing = false; return this.points.up(ev, moved); }
+    if (this.box.active) { if (moved) return this.box.end(); this.box.cancel(); return this.click(ev); }
     if (!moved) { this.slider.cancel(); return this.click(ev); }
     this.slider.end(true);
   }
-  cancel(): void { this.grabbing = false; this.points.cancel(); this.slider.cancel(); }
-  deactivate(): void { this.grabbing = false; this.points.deactivate(); this.slider.cancel(); this.vp.el.style.cursor = ''; super.deactivate(); }
+  cancel(): void { this.grabbing = false; this.box.cancel(); this.points.cancel(); this.slider.cancel(); }
+  deactivate(): void { this.grabbing = this.box.armed = false; this.box.cancel(); this.points.deactivate(); this.slider.cancel(); this.vp.el.style.cursor = ''; super.deactivate(); }
   click(ev: PointerEvent): void {
-    this.ed.select(this.ed.pickSelection(ev));
+    if (ev.altKey) return cycleAt(this.ed, ev);
+    const s = this.ed.pickSelection(ev);
+    if (!ev.shiftKey) this.ed.select(s); else if (s) toggle(this.ed, s);
   }
 }
 

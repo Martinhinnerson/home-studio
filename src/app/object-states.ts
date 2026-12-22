@@ -1,0 +1,188 @@
+// Hidden and locked objects (#209): editor session state, never written to the house file. Each one is
+// remembered with its value, so it is found again when other edits, undo or redo move it in its list.
+// Locks are kept by comparing the house before and after every edit, so no tool, panel or shortcut
+// can go round them; undo and redo only replay edits that were allowed when they were made. Pure: no DOM.
+import type { House } from '../core/spec.ts';
+import { uidKey, uids } from '../core/normalize.ts';
+import type { Path } from '../core/document.ts';
+import type { Selection } from './editor.ts';
+
+interface Kept { path: Path; floor: string | null; id: string | null; value: unknown; host: unknown; label: string; present: boolean }
+
+const isObj = (v: unknown): v is Record<string, any> => !!v && typeof v === 'object' && !Array.isArray(v);
+const at = (raw: any, path: Path): any => path.reduce<any>((o, k) => (o == null ? undefined : o[k]), raw);
+const key = (p: Path) => p.join('/');
+const FLOOR_LISTS = ['walls', 'rooms', 'stairs', 'blocks', 'balconies', 'furniture', 'devices', 'lamps', 'motion', 'leaks', 'power'];
+const SITE_LISTS = ['outdoor', 'features', 'ramps', 'roofs'];
+const line = (w: any) => (Array.isArray(w) ? w.slice(0, 4) : isObj(w) ? [...(w.from ?? []), ...(w.to ?? [])] : null);
+/** An opening's place is its wall's too. */
+const hostOf = (raw: any, path: Path) => (path[4] === 'openings' ? line(at(raw, path.slice(0, 4))) : null);
+
+/** The same thing, allowing what an edit elsewhere writes into a neighbour: its durable id, a door's generated name. */
+function unchanged(a: any, b: any, under = ''): boolean {
+  if (a === b) return true;
+  if (Array.isArray(a) !== Array.isArray(b) || !a || !b || typeof a !== 'object' || typeof b !== 'object') return false;
+  for (const k of new Set([...Object.keys(a), ...Object.keys(b)])) {
+    if (a[k] === undefined && ((k === 'id' && !under) || (k === 'name' && under === 'door') || (k === 'door' && isObj(b.door) && Object.keys(b.door).every(x => x === 'name')))) continue;
+    if (!unchanged(a[k], b[k], k)) return false;
+  }
+  return true;
+}
+
+export class LockedError extends Error {}
+
+class Marks {
+  list: Kept[] = [];
+  get present(): Kept[] { return this.list.filter(k => k.present); }
+  has(path: Path): boolean { const p = key(path); return this.list.some(k => k.present && key(k.path) === p); }
+
+  add(raw: any, path: Path, label: string): void {
+    const value = at(raw, path);
+    if (value === undefined || this.has(path)) return;
+    this.list.push({ path, floor: path[0] === 'floors' ? String(raw.floors[path[1]]?.id) : null, id: isObj(value) && value.id != null && value.id !== '' ? String(value.id) : null,
+      value: structuredClone(value), host: hostOf(raw, path), label, present: true });
+  }
+  delete(path: Path): void { const p = key(path); this.list = this.list.filter(k => key(k.path) !== p); }
+
+  /** The places where this kind of thing can be, now. */
+  private places(raw: any, k: Kept): Path[] {
+    const p = k.path;
+    let head: Path = [];
+    if (k.floor !== null) {
+      const fi = (raw?.floors ?? []).findIndex((f: any) => String(f?.id) === k.floor);
+      if (fi < 0) return [];
+      head = ['floors', fi];
+    } else if (p[0] !== 'site') return [p];
+    else head = ['site'];
+    const n = head.length, list = [...head, p[n]];
+    const items = at(raw, list);
+    if (!Array.isArray(items)) return [[...head, ...p.slice(n)]];
+    if (p.length === n + 2) return items.map((_, i) => [...list, i]);
+    if (p[n + 2] === 'openings') return items.flatMap((w: any, i) => (isObj(w) ? w.openings ?? [] : []).map((_: unknown, j: number) => [...list, i, 'openings', j]));
+    return [[...head, ...p.slice(n)]];
+  }
+
+  /** Where it is now, unchanged; null when it was changed or is gone. */
+  private find(raw: any, k: Kept, taken: Set<string>): Path | null {
+    const same = this.places(raw, k).filter(p => !taken.has(key(p)) && (k.id === null || String(at(raw, p)?.id ?? '') === k.id)
+      && unchanged(k.value, at(raw, p)) && unchanged(k.host, hostOf(raw, p)));
+    const i = Number(k.path.at(-1));
+    return same.sort((a, b) => Math.abs(Number(a.at(-1)) - i) - Math.abs(Number(b.at(-1)) - i))[0] ?? null;
+  }
+  changedIn(raw: any): Kept[] {
+    const taken = new Set<string>();
+    return this.present.filter(k => { const p = this.find(raw, k, taken); if (p) taken.add(key(p)); return !p; });
+  }
+
+  /** After an edit, undo or redo: follow each one. One that was itself changed is followed by id or by a slot nothing
+   *  shifted past; one that is gone waits, in case undo brings it back. */
+  sync(raw: any, before: any): void {
+    const taken = new Set<string>();
+    const lost: Kept[] = [];
+    for (const k of this.list) {
+      const p = this.find(raw, k, taken);
+      if (p) { taken.add(key(p)); k.path = p; k.present = true; } else lost.push(k);
+    }
+    for (const k of lost) {
+      const own = k.id === null ? null : this.places(raw, k).find(p => String(at(raw, p)?.id ?? '') === k.id);
+      const slot = own ?? (k.present && at(raw, k.path) !== undefined && at(before, k.path.slice(0, -1))?.length === at(raw, k.path.slice(0, -1))?.length ? k.path : null);
+      k.present = !!slot && !taken.has(key(slot));
+      if (k.present) { k.path = slot!; k.value = at(raw, slot!); k.host = hostOf(raw, slot!); taken.add(key(slot!)); }
+    }
+    for (const k of this.list) if (k.present && k.id === null && at(raw, k.path)?.id) { k.id = String(at(raw, k.path).id); k.value = at(raw, k.path); }
+  }
+}
+
+export class ObjectStates {
+  private hiddenMarks = new Marks();
+  private lockedMarks = new Marks();
+  private hiddenRefs = new Set<string>();
+  /** the last hide was "show only the selection" */
+  isolated = false;
+
+  get hidden(): number { return this.hiddenMarks.present.length; }
+  get locked(): number { return this.lockedMarks.present.length; }
+  clear(): void { this.hiddenMarks = new Marks(); this.lockedMarks = new Marks(); this.hiddenRefs.clear(); this.isolated = false; }
+
+  /** Hide things. A door or window belongs to its wall: it is not hidden alone. Returns how many were hidden. */
+  hide(raw: any, sels: Selection[]): number {
+    const own = sels.filter(s => s.kind !== 'opening'), n = this.hidden;
+    for (const s of own) this.hiddenMarks.add(raw, s.path, s.label);
+    this.refresh(raw);
+    return this.hidden - n;
+  }
+  /** Hide everything else in the house as it is now; what is drawn later shows. */
+  isolate(raw: any, sels: Selection[]): void {
+    const keep = new Set(sels.map(s => key(s.kind === 'opening' ? s.path.slice(0, 4) : s.path)));
+    const all: Path[] = [];
+    (raw.floors ?? []).forEach((f: any, fi: number) => { for (const l of FLOOR_LISTS) (Array.isArray(f?.[l]) ? f[l] : []).forEach((_: unknown, i: number) => all.push(['floors', fi, l, i])); });
+    for (const l of SITE_LISTS) (Array.isArray(raw.site?.[l]) ? raw.site[l] : []).forEach((_: unknown, i: number) => all.push(['site', l, i]));
+    if (isObj(raw.site?.roof)) all.push(['site', 'roof']);
+    for (const p of all) if (!keep.has(key(p))) this.hiddenMarks.add(raw, p, '');
+    this.isolated = true;
+    this.refresh(raw);
+  }
+  showAll(): void { this.hiddenMarks = new Marks(); this.hiddenRefs.clear(); this.isolated = false; }
+
+  lock(raw: any, sels: Selection[]): void { for (const s of sels) this.lockedMarks.add(raw, s.path, s.label); }
+  unlock(sels: Selection[]): void { for (const s of sels) this.lockedMarks.delete(s.path); }
+  unlockAll(): void { this.lockedMarks = new Marks(); }
+
+  /** Locked itself, or held by a lock: a door of a locked wall, a wall with a locked door. */
+  isLocked(path: Path): boolean {
+    if (this.lockedMarks.has(path)) return true;
+    if (path[4] === 'openings') return this.lockedMarks.has(path.slice(0, 4));
+    return path[2] === 'walls' && this.lockedMarks.present.some(k => k.path[4] === 'openings' && key(k.path.slice(0, 4)) === key(path));
+  }
+  /** Every wall that may not move (its place, "main.walls[2]"), for group.move's `fixed`. */
+  fixedWalls(raw: any): string[] {
+    const out = new Set<string>();
+    for (const k of this.lockedMarks.present) if (k.path[2] === 'walls') out.add(`${raw.floors[k.path[1]].id}.walls[${k.path[3]}]`);
+    return [...out];
+  }
+
+  /** Throws when an edit changed or removed something locked. */
+  guard(after: any): void {
+    if (!this.locked) return;
+    const hit = this.lockedMarks.changedIn(after);
+    if (hit.length) throw new LockedError(`${hit[0].label || 'An object'}${hit.length > 1 ? ` and ${hit.length - 1} more` : ''} ${hit.length > 1 ? 'are' : 'is'} locked. Unlock to change ${hit.length > 1 ? 'them' : 'it'}.`);
+  }
+  sync(raw: any, before: any): void {
+    if (!this.hiddenMarks.list.length && !this.lockedMarks.list.length) return;
+    this.hiddenMarks.sync(raw, before);
+    this.lockedMarks.sync(raw, before);
+    this.refresh(raw);
+  }
+
+  private refresh(raw: any): void {
+    this.hiddenRefs.clear();
+    if (!this.hiddenMarks.list.length) { this.isolated = false; return; }
+    const ids = uids(raw);
+    for (const { path: p } of this.hiddenMarks.present) {
+      const sec = p[0] === 'site' ? 'site' : String(raw.floors[p[1]].id), [list, i] = p[0] === 'site' ? p.slice(1) : p.slice(2);
+      this.hiddenRefs.add(i === undefined ? `${sec}.${list}` : `${sec}.${list}[${i}]`);
+      const uid = ids.get(uidKey(sec, String(list), Number(i)));
+      if (uid) this.hiddenRefs.add(uid);
+    }
+  }
+  /** Is the thing with this uid or place hidden (a door with its wall)? */
+  hides(ref: string | undefined): boolean {
+    return !!ref && this.hiddenRefs.size > 0 && (this.hiddenRefs.has(ref) || this.hiddenRefs.has(ref.replace(/\.openings\[\d+\]$/, '')));
+  }
+  /** The house without what is hidden, to draw and build. The places in it stay those of the file. */
+  shown(house: House): House {
+    if (!this.hiddenRefs.size) return house;
+    const on = <T extends { src: string; uid?: string }>(l: T[]) => l.filter(x => !this.hides(x.uid) && !this.hides(x.src));
+    const site = house.site;
+    return {
+      ...house,
+      floors: house.floors.map(f => {
+        const nth = <T>(list: string, l: T[]) => l.filter((_, i) => !this.hides(`${f.id}.${list}[${i}]`));
+        return { ...f, walls: on(f.walls), doors: on(f.doors), rooms: on(f.rooms), stairs: on(f.stairs), furniture: on(f.furniture), devices: on(f.devices), lamps: on(f.lamps),
+          ...(f.blocks ? { blocks: on(f.blocks) } : {}), ...(f.balconies ? { balconies: on(f.balconies) } : {}), ...(f.wells ? { wells: on(f.wells) } : {}),
+          motion: nth('motion', f.motion), leaks: nth('leaks', f.leaks), power: nth('power', f.power) };
+      }),
+      site: { ...site, roofs: on(site.roofs), outdoor: on(site.outdoor), ...(site.features ? { features: on(site.features) } : {}), ...(site.ramps ? { ramps: on(site.ramps) } : {}) },
+    };
+  }
+}

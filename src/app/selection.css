@@ -1,0 +1,11 @@
+/* #209: the Selection menu and the hidden / locked notice (selection-bar.ts) */
+#selection-button { flex: none; padding: 3px 12px; }
+#selection-menu { overflow-y: auto; min-width: 230px; box-sizing: border-box; }
+#selection-menu button { display: flex; align-items: center; gap: 14px; border-color: transparent; background: none; padding: 6px 10px; text-align: left; line-height: 1.3; }
+#selection-menu button:not(:disabled):is(:hover, :focus-visible) { background: var(--btn); }
+#selection-menu button:disabled { opacity: .45; }
+#selection-menu kbd { font: inherit; font-size: 11px; }
+#object-states { position: absolute; z-index: 3; top: 66px; left: 50%; transform: translateX(-50%); display: flex; align-items: center; gap: 4px 8px; flex-wrap: wrap; justify-content: center; width: max-content; max-width: calc(100% - 24px); box-sizing: border-box; padding: 4px 6px 4px 14px; border-radius: 16px; background: #fff4e8; border: 1px solid #ff962e; color: #4a2f12; font-size: 12.5px; }
+#object-states button { background: #fff; border: 1px solid #d98a3a; border-radius: 12px; padding: 3px 10px; color: inherit; }
+#object-states button:hover { background: #ffe6cb; }
+.rendering #object-states, .no-house #object-states { display: none; }

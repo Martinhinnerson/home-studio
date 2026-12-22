@@ -313,6 +313,45 @@ export function moveWall(doc: HouseDocument, t: WallT, by: P2, detach = false) {
   return { moved: [...moves.keys()].map((wi) => wallSrc(raw, { fi: t.fi, wi })) };
 }
 
+/** Translate several walls of a floor together (#209). Joints between them stay closed; the ends of other
+ *  walls joined to them follow, and stems on them follow across, as for one wall. Walls in `fixed` never
+ *  change (a locked wall): their joints open. */
+export function moveWalls(doc: HouseDocument, fi: number, wis: number[], by: P2, fixed: Iterable<number> = []) {
+  const raw = doc.raw();
+  const walls: any[] = raw.floors[fi].walls ?? [];
+  const before = floorIssues(house(doc), raw, fi);
+  const own = new Set(wis), stay = new Set([...own, ...fixed]);
+  const moves = new Map<number, EndMove>();
+  const add = (p: P2, d: P2): P2 => [p[0] + d[0], p[1] + d[1]];
+  for (const wi of own) { const [a, b] = line(walls[wi]); moves.set(wi, { from: add(a, by), to: add(b, by), keep: true }); }
+  const stems = new Map<string, () => void>();
+  for (const wi of own) {
+    const [a, b] = line(walls[wi]);
+    const L = dist(a, b), dir: P2 = [(b[0] - a[0]) / L, (b[1] - a[1]) / L];
+    const across = by[0] * -dir[1] + by[1] * dir[0], shift: P2 = [-dir[1] * across, dir[0] * across];
+    walls.forEach((w, k) => {
+      if (stay.has(k)) return;
+      const [p, q] = line(w);
+      for (const [end, e] of [['from', p], ['to', q]] as const) {
+        const set = (d: P2) => moves.set(k, { ...moves.get(k), [end]: add(e, d) });
+        if (dist(e, a) < 0.005 || dist(e, b) < 0.005) { set(by); stems.delete(`${k}:${end}`); continue; }
+        const u = (e[0] - a[0]) * dir[0] + (e[1] - a[1]) * dir[1], d = Math.abs((e[0] - a[0]) * dir[1] - (e[1] - a[1]) * dir[0]);
+        if (d < 0.005 && u > 0.005 && u < L - 0.005 && !moves.get(k)?.[end]) stems.set(`${k}:${end}`, () => set(shift));
+      }
+    });
+  }
+  for (const stem of stems.values()) stem();
+  // a wall carried along at both ends takes its openings with it
+  for (const [k, m] of moves) if (!own.has(k) && m.from && m.to) {
+    const [p, q] = line(walls[k]);
+    if (dist([m.from[0] - p[0], m.from[1] - p[1]], [m.to[0] - q[0], m.to[1] - q[1]]) < 1e-6) m.keep = true;
+  }
+  applyEnds(doc, fi, moves);
+  guard(doc, before, fi);
+  return [...moves.keys()];
+}
+
+
 export const WALL_FIELDS = ['thickness', 'outer', 'material', 'facade', 'plinth', 'top', 'out', 'extend', 'finish', 'id'] as const;
 
 export function setWall(doc: HouseDocument, t: WallT, fields: Record<string, unknown>) {

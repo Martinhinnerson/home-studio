@@ -16,6 +16,7 @@ import * as gardenOps from '../core/ops/garden.ts';
 import * as wellOps from '../core/ops/stairwell.ts';
 import * as underlayOps from '../core/ops/underlay.ts';
 import * as itemOps from '../core/ops/item.ts';
+import * as groupOps from '../core/ops/group.ts';
 import * as settings from '../core/ops/settings.ts';
 import * as materialOps from '../core/ops/material.ts';
 import * as roomOps from '../core/ops/room.ts';
@@ -38,6 +39,7 @@ export type EditCommand = Base & (
   | { op: 'setBase'; id: string; z: Len }
   | { op: 'item.copy'; id: string; at?: Pt; by?: Pt; drop_refs?: boolean }
   | { op: 'item.delete'; id: string; drop_refs?: boolean }
+  | groupOps.GroupCommand
   | { op: 'item.add'; floor?: string; site?: boolean; type?: string; model?: string; at?: Pt; rect?: Len[]; rot?: number; z?: Len; size?: Len[]; material?: string; name?: string; id?: string; entity?: string; [style: string]: unknown }
   | { op: 'item.set'; id: string; at?: Pt; rot?: number | null; z?: Len | null; size?: Len[] | null; material?: string | null; name?: string | null; entity?: string | null; drop_refs?: boolean; [style: string]: unknown }
   | { op: 'house.init'; name: string; language?: 'en' | 'sv'; defaults?: Record<string, unknown> }
@@ -152,6 +154,7 @@ export const COMMANDS: { op: string; fields: string[]; summary: string; example:
   ...canopyOps.CANOPY_COMMANDS,
   ...rampOps.RAMP_COMMANDS,
   ...terrainOps.TERRAIN_COMMANDS,
+  ...groupOps.GROUP_COMMANDS,
 ];
 
 export function commandHelp(): string {
@@ -388,6 +391,16 @@ class Run {
         const id = this.itemId(c.id);
         push(c.op, ops.deleteItem(doc, id, this.bool(c.drop_refs, 'drop_refs')));
         for (const [k, t] of this.aliases) if (t.kind === 'item' && t.id === id) this.aliases.delete(k);
+        return;
+      }
+      case 'group.move': case 'group.copy': case 'group.delete': {      // a whole selection (#209)
+        if (this.explicit) for (const r of [c.refs, c.fixed].flat()) if (r !== undefined && groupOps.groupTarget(raw(), r).derived) this.fail(`derived ID '${r}' requires --expect from inspect`, 'refs');
+        if (c.op === 'group.move') return push(c.op, groupOps.moveGroup(doc, c.refs, this.pt(c.by, 'by'), c.fixed));
+        if (c.op === 'group.copy') return push(c.op, groupOps.copyGroup(doc, c.refs, this.str(c.floor, 'floor'), this.optPt(c.by, 'by')));
+        const r = groupOps.deleteGroup(doc, c.refs, this.bool(c.drop_refs, 'drop_refs'));
+        push(c.op, r.change);
+        for (const p of r.pins) this.changes.push({ ...p });
+        this.aliases.clear();      // places have shifted: name things again
         return;
       }
       case 'house.init': {

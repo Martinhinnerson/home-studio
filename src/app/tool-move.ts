@@ -19,6 +19,9 @@ import { clearanceMove, parseClearance, snapFootprint, snapTurn, wallClearances,
 import { OK } from './tool-overlay.ts';
 import { openRepeat } from './tool-repeat.ts';
 import { OpeningSlider } from './tool-opening-drag.ts';
+import { GroupMover, isMixed } from './tool-group.ts';
+import { byRef, moveSelection, toggle } from './selection-actions.ts';
+import { refOf } from './selection-set.ts';
 import { LISTS, uidKey, uids } from '../core/normalize.ts';
 
 interface Member {
@@ -45,13 +48,13 @@ const rotate = (p: P, c: P, deg: number): P => {
 
 export class MoveTool extends Tool {
   readonly name = 'move';
-  readonly hint = 'Drag an item to move it, or a door or window to slide it along its wall (X/Y locks an axis): it snaps to wall faces and to other items (Shift: free, Alt: not to walls); Ctrl/⌘-drag copies. Drag the blue handle in 3D to lift. Twist with two fingers on a selected item or drag the ring to turn (15° steps, Shift: free). Type a distance to a wall (0.5, 50 cm w). Shift-click adds items; arrows nudge; R turns 90°.';
+  readonly hint = 'Drag an item to move it, or a door or window to slide it along its wall (X/Y locks an axis): it snaps to wall faces and to other items (Shift: free, Alt: not to walls); Ctrl/⌘-drag copies. Drag the blue handle in 3D to lift. Twist with two fingers on a selected item or drag the ring to turn (15° steps, Shift: free). Type a distance to a wall (0.5, 50 cm w). Shift-click adds to the selection; arrows nudge; R turns 90°.';
   private drag0: Drag | null = null;
-  /** items added with Shift-click, besides the editor's selection */
-  private extra: string[] = [];
   private active = false;
   private lift: Lift | null = null;
   private toggleOff = false;
+  /** locked items of the selection that a drag leaves behind */
+  private held = 0;
   private moveCtx: SnapContext | null = null;
   private axis: 'x' | 'y' | null = null;
   private input: FloatInput | null = null;
@@ -65,14 +68,12 @@ export class MoveTool extends Tool {
     super(ed);
     ed.on?.((what) => {
       if (!this.active || this.drag0) return;
-      if (what === 'selection' && !this.keepExtra && this.ed.selection?.uid !== this.primary) this.extra = [];
-      this.primary = this.ed.selection?.uid;
       if (what === 'doc' || what === 'selection') this.closeRepeat?.();
       if (what === 'doc' || what === 'selection' || what === 'model') this.showIdle();
     });
   }
-  private primary?: string;
-  private keepExtra = false;
+  /** a selection that is not only placed items: walls, rooms, stairs ... move together (#209) */
+  readonly group = new GroupMover(this.ed);
   /** a door, window or opening being slid along its wall (#49) */
   readonly slider = new OpeningSlider(this.ed, (cmds) => this.commit(cmds));
 
@@ -85,7 +86,6 @@ export class MoveTool extends Tool {
     this.vp.el.style.cursor = '';
     this.pending = null;
     this.active = false;
-    this.extra = [];
     super.deactivate();
   }
 
@@ -125,11 +125,20 @@ export class MoveTool extends Tool {
 
   // --- the selection ---------------------------------------------------------------------------
 
-  /** The selected items: the editor's selection first, then the Shift-clicked ones. */
+  /** The selected items, the leading one first. */
   get selected(): string[] {
-    const s = this.ed.selection;
-    const first = s?.kind === 'item' && s.uid ? [s.uid] : [];
-    return [...first, ...this.extra.filter((u) => !first.includes(u) && this.ed.doc?.findItem(u))];
+    return this.ed.selected.filter((s) => s.kind === 'item' && s.uid && this.ed.doc?.findItem(s.uid)).map((s) => s.uid!);
+  }
+  private selectItems(uids: string[]): void {
+    const all = uids.map((uid) => byRef(this.ed, uid)).filter((s) => !!s);
+    this.ed.select(all[0] ?? null, all.slice(1));
+  }
+  /** The items that may move: locked ones stay, and the user is told how many. */
+  private free(uids: string[]): string[] {
+    const out = uids.filter((u) => { const hit = this.ed.doc?.findItem(u); return !!hit && !this.ed.states.isLocked(hit.path); });
+    const n = uids.length - out.length;
+    if (n) this.ed.toast(out.length ? `${n} locked, left in place` : n === 1 ? 'This is locked. Unlock it to change it.' : 'Everything selected is locked.');
+    return out;
   }
 
   private member(uid: string): Member | null {
@@ -171,6 +180,7 @@ export class MoveTool extends Tool {
   private ringOf(m: Member): { c: P; R: number } { return { c: m.at, R: Math.hypot(...m.size) / 2 + 0.25 }; }
 
   private onRing(ev: PointerEvent): boolean {
+    if (isMixed(this.ed)) return false;
     const uid = this.selected[0];
     const m = uid && !this.outdoor(uid) ? this.member(uid) : null;
     const p = m && this.vp.floorPoint(ev, this.fz);
@@ -195,36 +205,32 @@ export class MoveTool extends Tool {
       }
     }
     if (!ev.shiftKey && this.onRing(ev)) {
-      const members = this.selected.map((u) => this.member(u)).filter((m): m is Member => !!m);
+      const members = this.free(this.selected).map((u) => this.member(u)).filter((m): m is Member => !!m);
+      if (!members.length) return false;
       const pivot = members[0].at, p = this.vp.floorPoint(ev, this.fz)!;
       this.drag0 = { mode: 'turn', members, pivot, a0: Math.atan2(p[1] - pivot[1], p[0] - pivot[0]), z: this.fz, deg: 0 };
       return true;
     }
     const sel = this.openingPick(ev) ?? this.ed.pickSelection(ev);
+    if (sel && !ev.shiftKey && isMixed(this.ed) && this.ed.selected.some((s) => refOf(s) === refOf(sel) || (sel.kind === 'opening' && refOf(s) === sel.wall))) return this.group.begin(ev);
     if (sel?.kind === 'opening' && sel.wall && sel.index !== undefined && this.walls.some((w) => w.src === sel.wall)) {
+      if (ev.shiftKey) return false;     // a Shift-click adds it (click)
       // a door or window: it slides along its wall
-      this.extra = [];
       this.ed.select(sel);
       return this.slider.begin(sel.wall, sel.index, ev);
     }
     if (!sel || sel.kind !== 'item' || !sel.uid) return false;
+    if (ev.shiftKey && this.ed.selected.some((s) => s.kind !== 'item')) return false;      // click() adds it
     let uids = this.selected;
     this.toggleOff = ev.shiftKey && uids.includes(sel.uid);
-    if (!uids.includes(sel.uid)) {
-      if (ev.shiftKey && uids.length) this.extra = uids;
-      else this.extra = [];
-      this.keepExtra = true;
-      this.ed.select(sel);
-      this.keepExtra = false;
-      uids = ev.shiftKey ? this.selected : [sel.uid];
-    } else if (uids[0] !== sel.uid) {
-      // grab the clicked one: it leads the snapping
-      this.extra = uids.filter((u) => u !== sel.uid);
-      this.keepExtra = true;
-      this.ed.select(sel);
-      this.keepExtra = false;
-      uids = this.selected;
-    }
+    if (!uids.includes(sel.uid)) this.selectItems(ev.shiftKey ? [sel.uid, ...uids] : [sel.uid]);
+    else if (uids[0] !== sel.uid) this.selectItems([sel.uid, ...uids.filter((u) => u !== sel.uid)]);      // grab the clicked one: it leads the snapping
+    uids = this.selected;
+    // a locked item can be selected (and taken out again), never dragged
+    if (this.ed.states.isLocked(sel.path)) { if (!this.toggleOff) this.free([sel.uid]); return this.toggleOff; }
+    this.held = uids.length;
+    uids = uids.filter((u) => !this.ed.states.isLocked(this.ed.doc!.findItem(u)!.path));
+    this.held -= uids.length;
     const members = uids.map((u) => this.member(u)).filter((m): m is Member => !!m);
     if (!members.length) return false;
     // the plane through the grabbed point: no jump on raised things (3D)
@@ -244,6 +250,7 @@ export class MoveTool extends Tool {
 
   drag(ev: PointerEvent): void {
     if (this.slider.slide) return this.slider.move(ev, this.tol(10));
+    if (this.group.active) return this.group.move(ev);
     const d = this.drag0;
     if (!d) return;
     this.lastEv = ev;
@@ -316,17 +323,14 @@ export class MoveTool extends Tool {
     this.showClearances({ id: lead.uid, at: lead.at, size: lead.size, rot: lead.rot + d.deg }, d.z);
   }
 
-  up(_ev: PointerEvent, moved: boolean): void {
+  up(ev: PointerEvent, moved: boolean): void {
     if (this.slider.slide) { this.slider.end(moved); this.showIdle(); return; }
+    if (this.group.active) { this.group.end(moved); if (!moved) this.click(ev); return; }
     const d = this.drag0;
-    if (!d) return;
+    if (!d) { if (!moved && this.toggleOff) this.click(ev); return; }
     if (!moved && this.toggleOff && d.mode === 'move') {
       this.restorePreview();
-      const rest = this.selected.slice(1);
-      this.extra = rest.slice(1);
-      this.keepExtra = true;
-      this.ed.select(rest.length ? this.ed.selectionFrom({uid: rest[0]}) : null);
-      this.keepExtra = false;
+      this.selectItems(this.selected.slice(1));
       this.showIdle();
       return;
     }
@@ -341,12 +345,14 @@ export class MoveTool extends Tool {
     }
     const changes = cmds.length ? this.commitRefs(cmds, d.mode === 'move' && d.copy ? 'copy' : 'move') : null;
     this.restorePreview();
+    if (changes && this.held && d.mode === 'move' && !d.copy) this.ed.toast(`${this.held} locked, left in place`);
     if (changes && d.mode === 'move' && d.copy) this.selectCopies(changes);
     this.showIdle();
   }
 
   cancel(): void {
     this.slider.cancel();
+    this.group.cancel();
     if (this.drag0) this.restorePreview();
     this.ov.clear('mv-');
     this.showIdle();
@@ -354,23 +360,8 @@ export class MoveTool extends Tool {
 
   click(ev: PointerEvent): void {
     const sel = this.ed.pickSelection(ev);
-    if (ev.shiftKey && sel?.kind === 'item' && sel.uid) {
-      const cur = this.selected;
-      if (cur.includes(sel.uid)) {
-        // Shift-click again takes it out
-        const rest = cur.filter((u) => u !== sel.uid);
-        this.extra = rest.slice(1);
-        this.keepExtra = true;
-        this.ed.select(rest.length ? this.ed.selectionFrom({ uid: rest[0] }) : null);
-        this.keepExtra = false;
-      } else if (cur.length) {
-        this.extra = [...cur.slice(1), sel.uid];
-        this.showIdle();
-      } else this.ed.select(sel);
-      return;
-    }
-    this.extra = [];
-    this.ed.select(sel);
+    if (!ev.shiftKey) return this.ed.select(sel);
+    if (sel) toggle(this.ed, sel);
   }
 
   /** #95: a door or window under the plan pointer is taken before an item lying over it (Move picks items first). */
@@ -384,7 +375,7 @@ export class MoveTool extends Tool {
     this.lastEv = ev;
     const on = this.onRing(ev);
     const uid = this.selected[0];
-    const m = uid && !this.outdoor(uid) ? this.member(uid) : null;
+    const m = uid && !isMixed(this.ed) && !this.outdoor(uid) ? this.member(uid) : null;
     if (m) this.drawRing(m, this.fz, on);
     const op = !on && this.openingPick(ev);
     this.vp.el.style.cursor = on ? 'grab' : op && this.walls.some((w) => w.src === op.wall) ? 'ew-resize' : '';
@@ -393,13 +384,20 @@ export class MoveTool extends Tool {
   // --- keys ----------------------------------------------------------------------------------
 
   key(e: KeyboardEvent): boolean {
-    const uids = this.selected;
     const axis = e.key.toLowerCase();
+    if (this.group.active) {
+      if (axis !== 'x' && axis !== 'y') return false;
+      if (!e.repeat) this.group.axis = this.group.axis === axis ? null : axis;
+      return true;
+    }
+    const mixed = isMixed(this.ed);
+    if (mixed && !e.key.startsWith('Arrow')) return false;
+    let uids = this.selected;
     if (this.drag0?.mode === 'move' && (axis === 'x' || axis === 'y')) {
       if (!e.repeat) this.axis = this.axis === axis ? null : axis;
       return true;
     }
-    if (!uids.length || this.drag0) return false;
+    if ((!uids.length && !mixed) || this.drag0) return false;
     if (/^[0-9.]$/.test(e.key)) {
       this.openInput(e.key);
       return true;
@@ -412,20 +410,23 @@ export class MoveTool extends Tool {
       const { right, up } = this.vp.groundAxes();
       const g: P = [right[0] * v[0] + up[0] * v[1], right[1] * v[0] + up[1] * v[1]];
       const ax: P = Math.abs(g[0]) >= Math.abs(g[1]) ? [Math.sign(g[0]), 0] : [0, Math.sign(g[1])];
-      this.moveBy(uids, [ax[0] * step, ax[1] * step]);
+      const by: P = [r3(ax[0] * step), r3(ax[1] * step)];
+      if (mixed) moveSelection(this.ed, by); else this.moveBy(uids, by);
       return true;
     }
     if (e.key.toLowerCase() === 'r' && uids.length > 1) {
-      const ms = uids.map((u) => this.member(u)).filter((m): m is Member => !!m);
-      this.commitRefs(this.turnCommands(ms, ms[0].at, e.shiftKey ? -90 : 90), 'move');
+      const ms = this.free(uids).map((u) => this.member(u)).filter((m): m is Member => !!m);
+      if (ms.length) this.commitRefs(this.turnCommands(ms, ms[0].at, e.shiftKey ? -90 : 90), 'move');
       return true;
     }
     if (e.key === 'Delete' || e.key === 'Backspace') {
       if (e.repeat) return true;
+      uids = this.free(uids);
+      if (!uids.length) return true;
       // Delete back-to-front so removing duplicate names cannot renumber a later target.
       const indices = new Map(uids.map(id => [id, Number(this.ed.doc?.findItem(id)?.path.at(-1))]));
       uids.sort((a,b) => indices.get(b)! - indices.get(a)!);
-      if (this.commitRefs(uids.map((id) => ({ op: 'item.delete' as const, id })), 'delete')) { this.extra = []; this.ed.select(null); }
+      if (this.commitRefs(uids.map((id) => ({ op: 'item.delete' as const, id })), 'delete')) { const left = this.ed.selected.filter((s) => this.ed.states.isLocked(s.path)); this.ed.select(left[0] ?? null, left.slice(1)); }
       return true;
     }
     return false;
@@ -479,7 +480,7 @@ export class MoveTool extends Tool {
 
   private moveBy(uids: string[], by: P): void {
     const cmds: EditCommand[] = [];
-    for (const u of uids) {
+    for (const u of this.free(uids)) {
       const m = this.member(u);
       if (m) cmds.push({ op: 'move', id: u, at: [r3(m.at[0] + by[0]), r3(m.at[1] + by[1])] });
     }
@@ -524,10 +525,7 @@ export class MoveTool extends Tool {
   private selectCopies(changes: Record<string, any>[]): void {
     const ids = changes.filter((c) => c.op === 'item.copy').map((c) => String(c.id));
     if (!ids.length) return;
-    this.extra = ids.slice(1);
-    this.keepExtra = true;
-    this.ed.select(this.ed.selectionFrom({ uid: ids[0] }));
-    this.keepExtra = false;
+    this.selectItems(ids);
   }
 
   // --- previews ------------------------------------------------------------------------------
@@ -617,7 +615,7 @@ export class MoveTool extends Tool {
     if (this.repeatButton) this.repeatButton.hidden = !this.repeatSource();
     this.ov.clear('mv-');
     this.lift = null;
-    const ms = this.selected.map((u) => this.member(u)).filter((m): m is Member => !!m);
+    const ms = isMixed(this.ed) ? [] : this.selected.map((u) => this.member(u)).filter((m): m is Member => !!m);
     if (!ms.length) return;
     const lead = ms[0];
     for (const m of ms.slice(1)) {

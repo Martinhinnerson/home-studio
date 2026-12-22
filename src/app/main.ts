@@ -28,7 +28,7 @@ import { flipDoor, selectedDoor } from './door-flip.ts';
 import { removeAt } from './edits.ts';
 import * as files from './files.ts';
 import { Panel, h } from './panel.ts';
-import { makeTools, MoveTool, PaintTool, type Tool } from './tools.ts';
+import { makeTools, MoveTool, PaintTool, SelectTool, type Tool } from './tools.ts';
 import { Viewport, type ViewMode } from './viewport.ts';
 import { Gesture } from './gesture.ts';
 import * as THREE from 'three';
@@ -39,6 +39,8 @@ import { onToolNote, currentToolNote } from './tool-ui.ts';
 import { SHORTCUTS, barKeyPressed, helpOpen, shortcutFor, tip, toggleHelp } from './shortcuts.ts';
 import { RenderMode } from './render-mode.ts';
 import { UnderlayTool } from './underlay.ts';
+import { deleteSelection, keepVisible } from './selection-actions.ts';
+import { SelectionBar } from './selection-bar.ts';
 import { installPaletteDrop } from './palette-import.ts';
 
 const $ = <T extends HTMLElement = HTMLElement>(sel: string) => document.querySelector(sel) as T;
@@ -139,6 +141,7 @@ const layerMenu = $('#plan-layers .layer-menu');
 function setLayer(layer: PlanLayer, on: boolean): void {
   vp.setLayerVisible(layer, on);
   // Never keep a target the user can't see.
+  if (!on && vp.drafting && ed.selected.length > 1) keepVisible(ed);
   const s = ed.selection;
   if (!on && vp.drafting && s && (layer === 'devices' ? isDeviceSelection(s) : layer === 'items' ? s.kind === 'item' && !isDeviceSelection(s) : layer === 'openings' ? s.kind === 'opening'
     : layer === 'walls' ? s.kind === 'wall' : layer === 'rooms' ? s.kind === 'room' : s.kind === 'stair')) ed.select(null);
@@ -183,11 +186,11 @@ function showRooms(): void {
   $('#show-labels').hidden = vp.mode !== 'plan';
   $('#show-terrain').hidden = !(vp.site && vp.drafting && ed.house?.site.terrain);
   $('#site').hidden = vp.mode !== 'floor' || vp.site;
-  const floor = ed.house?.floors[vp.floor];
-  vp.setDrawing(vp.site && vp.drafting && ed.house ? sitePlanSvg(ed.house, { contours: contourToggle.checked, relief: reliefToggle.checked }) : floor && vp.drafting ? underlay.markup() + planDrawing(floor) : '');
+  const shown = ed.shownHouse, floor = shown?.floors[vp.floor];      // without the hidden objects (#209)
+  vp.setDrawing(vp.site && vp.drafting && shown ? sitePlanSvg(shown, { contours: contourToggle.checked, relief: reliefToggle.checked }) : floor && vp.drafting ? underlay.markup() + planDrawing(floor) : '');
   ed.overlay.clearRoomLabels();
   if (!labelsOn || vp.mode !== 'plan' || vp.site || !ed.doc || (vp.drafting && vp.hiddenLayers.has('rooms'))) return;
-  const rooms = ed.house?.floors[vp.floor]?.rooms ?? [];
+  const rooms = floor?.rooms ?? [];
   for (const room of rooms) {
     try {
       const { label, area } = roomGeometry(room);
@@ -355,6 +358,7 @@ $('#delete').onclick = removeSelection;
 function removeSelection(): void {
   const s = ed.selection;
   if (!s || !ed.doc) return;
+  if (ed.selected.length > 1) return deleteSelection(ed);
   if (tool.name === 'move' && s.kind === 'item' && tool.key(new KeyboardEvent('keydown', { key: 'Delete' }))) return;
   if (isDeviceSelection(s)) {
     const value = ed.doc.get(s.path) as { entity?: string; sensor?: string };
@@ -376,6 +380,9 @@ function removeSelection(): void {
   }
   if (ed.edit((d) => removeAt(d, s.path))) ed.select(null);
 }
+
+// Several things at once (#209): the Selection menu in the tool bar and the hidden / locked notice.
+const selectionBar = new SelectionBar(ed, tools.select as SelectTool, () => tool.name, setTool);
 
 // --- views and floors ---------------------------------------------------------------------------
 function setView(mode: ViewMode): void {
@@ -551,6 +558,7 @@ cancel.onclick = () => drawingAction('Escape');
 $('#tool-options').addEventListener('change', updateGuide);
 
 function status(): void {
+  selectionBar.render();
   updateGuide();
   const hint = $('#hint'), note = currentToolNote();
   hint.textContent = note?.tool === tool.name ? note.text : vp.mode === 'plan' && tool.name === 'select'
@@ -560,7 +568,7 @@ function status(): void {
   $('#context-bar').dataset.tool = tool.name;
   const s = ed.selection;
   const said = s && ed.doc && (tool.name === 'select' || tool.name === 'move') ? describe(ed, s) : null;
-  $('#ctx-sel').textContent = said ? [said.title, said.where].filter(Boolean).join(' · ') : '';
+  $('#ctx-sel').textContent = said && ed.selected.length > 1 ? selectionBar.summary() : said ? [said.title, said.where].filter(Boolean).join(' · ') : '';
   const eng = $('#engine');
   eng.textContent = ed.engine;
   eng.className = ed.engine.includes('(page)') ? 'warn' : '';
@@ -782,6 +790,7 @@ function run(id: string, e?: KeyboardEvent): void {
   if (id === 'whole') { if (vp.mode === 'floor') $('#whole').click(); return; }
   if (id === 'fit') return fitView();
   if (id === 'fit-selection') return void fitSelection();
+  if (kind === 'sel') return selectionBar.run(arg);
   if (id === 'help') return toggleHelp();
   if (id === 'furniture') return openFurniture();
   if (id === 'surroundings') { if (vp.mode === 'floor') $('#site').click(); return; }
@@ -895,6 +904,7 @@ window.addEventListener('keydown', (e) => {
   if (e.key === 'PageUp') { setFloor(vp.site ? vp.floors.length - 1 : vp.floor + 1); return; }
   if (e.key === 'PageDown') { if (!vp.site && vp.floor === 0) setSite(); else setFloor(vp.floor - 1); return; }
   if (e.key === 'Home') return vp.frame(vp.modelBox());
+  if ((k === 'r' || k === 'x') && ed.selected.length > 1) return ed.toast(k === 'r' ? 'Turn several pieces of furniture with the Move tool (M, then R).' : 'Select one door to flip it.');
   if (k === 'x' && selectedDoor(ed)) { flipDoor(ed, e.shiftKey ? 'swing' : 'hinge'); return; }
   if (k === 'r') {
     const s = ed.selection;

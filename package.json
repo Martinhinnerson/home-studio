@@ -27,6 +27,7 @@
     "test:controls": "bun test/browser/controls.ts",
     "test:dimension": "bun test/browser/dimension.ts",
     "test:guides": "bun test/browser/guides.ts",
+    "test:selection": "bun test/browser/selection.ts",
     "test:repeat-row": "bun test/browser/repeat-row.ts",
     "test:tasks": "bun test/browser/tasks.ts",
     "test:cutaway": "bun test/browser/cutaway.ts",

@@ -1,0 +1,105 @@
+// Two gestures for selections of several things (#209): dragging a box round them (Select tool, Shift-drag in
+// the plan, so a plain drag still pans) and dragging a mixed selection (Move tool): walls, rooms, stairs,
+// lamps and furniture together, in steps of the snap grid. Both only draw until the button is released.
+import { Group } from 'three';
+import type { Editor } from './editor.ts';
+import { itemPlace } from './edits.ts';
+import { ACCENT, polyline } from './overlay.ts';
+import { footprints, visibleObjects } from './selection-draw.ts';
+import { moveSelection, selectObjects, unlocked } from './selection-actions.ts';
+import { inBox, refOf, type P } from './selection-set.ts';
+import { toolOverlay } from './tool-overlay.ts';
+
+const r3 = (v: number) => Math.round(v * 1000) / 1000 + 0;
+
+export class BoxSelect {
+  /** the next drag is a box without Shift (the Selection menu's "Select by box", for touch) */
+  armed = false;
+  private from: P | null = null;
+  private to: P | null = null;
+  constructor(private ed: Editor) {}
+
+  get active(): boolean { return !!this.from; }
+
+  begin(ev: PointerEvent): boolean {
+    if (this.ed.vp.mode !== 'plan' || !this.ed.ready || !(ev.shiftKey || this.armed)) return false;
+    this.from = this.ed.vp.floorPoint(ev);
+    this.to = null;
+    return !!this.from;
+  }
+  move(ev: PointerEvent): void {
+    const p = this.ed.vp.floorPoint(ev), a = this.from;
+    if (!p || !a) return;
+    this.to = p;
+    const z = this.ed.vp.floorZ() + 0.04, touch = p[0] < a[0];
+    const ring: [number, number, number][] = [[a[0], a[1], z], [p[0], a[1], z], [p[0], p[1], z], [a[0], p[1], z]];
+    this.ed.overlay.set('select-box', polyline(ring, touch ? '#0b9b6a' : ACCENT, true));
+    const n = inBox(visibleObjects(this.ed), a, p, touch).length;
+    toolOverlay(this.ed.vp).tag('select-box', `${n} ${touch ? 'touched' : 'inside'}`, [p[0], p[1], z], 'plain');
+  }
+  /** Add what the box holds to the selection. */
+  end(): void {
+    const { from, to } = this;
+    this.cancel();
+    this.armed = false;
+    if (!from || !to) return;
+    if (!selectObjects(this.ed, inBox(visibleObjects(this.ed), from, to, to[0] < from[0]), true)) this.ed.toast('Nothing in the box. Drag to the left to take what it touches too.');
+  }
+  cancel(): void {
+    this.from = this.to = null;
+    this.ed.overlay.set('select-box', null);
+    toolOverlay(this.ed.vp).clear('select-box');
+  }
+}
+
+/** Several things of which some are not placed items: the Move tool's own item drag can't take them all. */
+export function isMixed(ed: Editor): boolean {
+  const all = ed.selected;
+  return all.length > 1 && all.some((s) => s.kind !== 'item' || !s.uid || !itemPlace(ed.doc?.findItem(s.uid)?.item));
+}
+
+export class GroupMover {
+  axis: 'x' | 'y' | null = null;
+  private start: P | null = null;
+  private by: P = [0, 0];
+  private shapes: P[][] = [];
+  constructor(private ed: Editor) {}
+
+  get active(): boolean { return !!this.start; }
+
+  begin(ev: PointerEvent): boolean {
+    const p = this.ed.vp.floorPoint(ev);
+    const { free } = unlocked(this.ed);
+    if (!p) return false;
+    if (!free.length) { this.ed.toast('Everything selected is locked.'); return false; }
+    this.start = p;
+    this.by = [0, 0];
+    this.axis = null;
+    // a door or window rides on its wall: only what really moves is drawn moving
+    const refs = new Set(free.map(refOf));
+    this.shapes = [...footprints(this.ed, free.filter((s) => s.kind !== 'opening' || refs.has(s.wall!))).values()].flat();
+    return true;
+  }
+  move(ev: PointerEvent): void {
+    const p = this.ed.vp.floorPoint(ev), a = this.start;
+    if (!p || !a) return;
+    const step = ev.shiftKey ? 0 : this.ed.gridStep;
+    const snap = (v: number) => r3(step ? Math.round(v / step) * step : v);
+    this.by = [this.axis === 'y' ? 0 : snap(p[0] - a[0]), this.axis === 'x' ? 0 : snap(p[1] - a[1])];
+    const z = this.ed.vp.floorZ() + 0.05, group = new Group();
+    for (const s of this.shapes) group.add(polyline(s.map(([x, y]): [number, number, number] => [x + this.by[0], y + this.by[1], z]), ACCENT, true));
+    this.ed.overlay.set('group-move', group);
+    toolOverlay(this.ed.vp).tag('group-move', `moved ${Math.hypot(...this.by).toFixed(2)} m (${this.by[0].toFixed(2)}, ${this.by[1].toFixed(2)})`, [p[0], p[1], z], 'plain');
+  }
+  end(moved: boolean): void {
+    const by = this.by;
+    this.cancel();
+    if (moved && Math.hypot(...by) >= 1e-4) moveSelection(this.ed, by);
+  }
+  cancel(): void {
+    this.start = null;
+    this.shapes = [];
+    this.ed.overlay.set('group-move', null);
+    toolOverlay(this.ed.vp).clear('group-move');
+  }
+}
