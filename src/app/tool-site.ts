@@ -1,6 +1,6 @@
 // The Site level's drawing tools (task #45; moved here from the old separate site editor): Paths and
 // roads, Fences and hedges (line features) and Areas (polygon features). They run in the normal viewer,
-// in the plan and in 3D, on the ground plane. Click points, Enter or double-click ends, Escape drops
+// in the plan and in 3D, on the ground. Click points, Enter or double-click ends, Escape drops
 // the draft. A new feature is selected, and while it is, its points show as handles: drag one to move
 // it, Alt-click a handle to remove it, Alt-click a segment to add a point, or tick "gate" and click a
 // segment of a fence, hedge or wall. Every change is one step of undo, through editor.edit(); the file's
@@ -8,6 +8,7 @@
 // (feature.add, feature.set, gate.add: src/core/ops/garden.ts) through applyCommands, as in `home-studio edit`.
 
 import { applyCommands, type EditCommand } from './commands.ts';
+import { groundAt, solveTerrain } from '../geom/terrain.ts';
 import { FEATURE_TYPES } from '../core/site-features.ts';
 import { uidKey, uids } from '../core/normalize.ts';
 import type { Editor } from './editor.ts';
@@ -124,16 +125,22 @@ export class SiteTool extends Tool {
   }
 
   private handleAt(f: Picked, ev: PointerEvent, px = 10): number {
-    const raw = this.vp.floorPoint(ev);
+    const raw = this.vp.sitePoint(ev, this.ed.house?.site);
     if (!raw) return -1;
     let best = -1, bd = this.tol(px);
     f.points.forEach((p, i) => { const d = dist(raw, p); if (d < bd) { bd = d; best = i; } });
     return best;
   }
 
+  protected at3(p: P, dz = 0.02): [number, number, number] {
+    const site = this.ed.house?.site;
+    const grid = this.vp.mode !== 'plan' && site?.terrain && solveTerrain(site);
+    return grid ? [p[0], p[1], groundAt(grid, p[0], p[1]) + dz] : super.at3(p, dz);
+  }
+
   /** The pointer on the ground: the grid, or a feature's point, the plot's or the house's corner (Shift: free). */
   private point(ev: PointerEvent | MouseEvent, skip?: { uid: string; index: number }): P | null {
-    const raw = this.vp.floorPoint(ev);
+    const raw = this.vp.sitePoint(ev, this.ed.house?.site);
     if (!raw) return null;
     if (ev.shiftKey) return [r3(raw[0]), r3(raw[1])];
     const tol = this.tol();
@@ -255,7 +262,7 @@ export class SiteTool extends Tool {
 
   /** The segment of f nearest the pointer: its index (the new point goes after it), the foot, and the distance along the line. */
   private segmentAt(f: Picked, ev: PointerEvent): { after: number; foot: P; at: number; d: number } | null {
-    const raw = this.vp.floorPoint(ev);
+    const raw = this.vp.sitePoint(ev, this.ed.house?.site);
     if (!raw) return null;
     const n = f.closed ? f.points.length : f.points.length - 1;
     let offset = 0, best: { after: number; foot: P; at: number; d: number } | null = null;

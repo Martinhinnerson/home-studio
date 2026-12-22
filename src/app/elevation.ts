@@ -1,6 +1,9 @@
+import type { Site } from '../core/spec.ts';
+import { groundAt, solveTerrain } from '../geom/terrain.ts';
 import { LIB } from '../geom/furniture.ts';
 import type { Editor, Selection } from './editor.ts';
 import type { HouseDocument, Path } from './document.ts';
+import { itemPlace } from './edits.ts';
 import { r3 } from './snap.ts';
 
 interface Elevation {
@@ -22,14 +25,16 @@ const simple: Record<string, number[]> = {
   sideboard: [1.6, 0.45, 0.75], fridge: [0.6, 0.62, 1.85],
 };
 
-export function elevation(doc: HouseDocument, path: Path): Elevation | null {
+export function elevation(doc: HouseDocument, path: Path, site?: Site): Elevation | null {
   const outdoor = path.length === 3 && path[0] === 'site' && path[1] === 'outdoor';
   if (!outdoor && !(path.length === 4 && path[0] === 'floors' && path[2] === 'furniture')) return null;
   const item = doc.get(path) as any;
   if (!item || item.type === 'import') return null;
   const raw = doc.raw();
   const floor = raw.floors?.[Number(path[1])];
-  const datum = Number((outdoor ? raw.site?.grade : floor?.z) ?? 0);
+  const grid = outdoor && site?.terrain && solveTerrain(site);
+  const at = grid && itemPlace(item)?.at;
+  const datum = grid && at ? groundAt(grid, ...at) : Number((outdoor ? raw.site?.grade : floor?.z) ?? 0);
   const base = Number(item.z ?? 0);
   if (!Number.isFinite(datum) || !Number.isFinite(base)) return null;
   const type = item.type ?? 'box';
@@ -69,11 +74,11 @@ export function setElevation(doc: HouseDocument, path: Path, field: 'base' | 'he
 export function elevationInspector(ed: Editor, s: Selection): HTMLElement | null {
   if (!ed.doc || s.kind !== 'item') return null;
   const path = s.path;
-  const e = elevation(ed.doc, path);
+  const e = elevation(ed.doc, path, ed.house?.site);
   if (!e) return null;
   const group = document.createElement('fieldset');
   const legend = document.createElement('legend');
-  legend.textContent = e.outdoor ? 'Above grade (m)' : 'Above floor (m)';
+  legend.textContent = e.outdoor ? 'Above ground (m)' : 'Above floor (m)';
   group.append(legend);
   const input = (field: 'base' | 'height' | 'top', title: string, value: number) => {
     const row = document.createElement('div');

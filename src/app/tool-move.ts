@@ -1,3 +1,4 @@
+import { groundAt, solveTerrain } from '../geom/terrain.ts';
 // The move tool (F07): drag furniture in the plan or in 3D on the plane through the grabbed point,
 // snapping its footprint to wall faces and to other items' edges and centres (snapFootprint, ranked
 // by bestSnap); a ring round the selected item turns it in 15° steps (Shift: free). While moving, the
@@ -33,7 +34,7 @@ interface Member {
 type Lift = { at: [number, number, number]; base: number };
 type Drag =
   | { mode: 'lift'; members: Member[]; lift: Lift; start: number; by: number }
-  | { mode: 'move'; members: Member[]; grab: P; z: number; to: P; copy: boolean; snap: FootprintSnap | null }
+  | { mode: 'move'; members: Member[]; grab: P; z: number; terrain: boolean; to: P; copy: boolean; snap: FootprintSnap | null }
   | { mode: 'turn'; members: Member[]; pivot: P; a0: number; z: number; deg: number };
 
 const rad = (d: number) => (d * Math.PI) / 180;
@@ -233,10 +234,11 @@ export class MoveTool extends Tool {
       const hit = this.vp.pick(ev);
       if (hit && (hit.extras.uid === sel.uid || String(hit.extras.uid).startsWith(sel.uid + '/'))) z = hit.point[2];
     }
-    const p = this.vp.floorPoint(ev, z);
+    const terrain = outdoor && this.vp.mode !== 'plan' && !!this.ed.house?.site.terrain;
+    const p = terrain ? this.vp.sitePoint(ev, this.ed.house?.site) : this.vp.floorPoint(ev, z);
     if (!p) return false;
     const lead = members[0];
-    this.drag0 = { mode: 'move', members, grab: [lead.at[0] - p[0], lead.at[1] - p[1]], z, to: lead.at, copy: ev.ctrlKey || ev.metaKey, snap: null };
+    this.drag0 = { mode: 'move', members, grab: [lead.at[0] - p[0], lead.at[1] - p[1]], z, terrain, to: lead.at, copy: ev.ctrlKey || ev.metaKey, snap: null };
     return true;
   }
 
@@ -261,7 +263,7 @@ export class MoveTool extends Tool {
     }
     this.ov.clear('mv-lift');
     if (d.mode === 'turn') return this.dragTurn(d, ev);
-    const p = this.vp.floorPoint(ev, d.z);
+    const p = d.terrain ? this.vp.sitePoint(ev, this.ed.house?.site) : this.vp.floorPoint(ev, d.z);
     if (!p) return;
     const lead = d.members[0];
     let at: P = [p[0] + d.grab[0], p[1] + d.grab[1]];
@@ -531,13 +533,17 @@ export class MoveTool extends Tool {
   // --- previews ------------------------------------------------------------------------------
 
   private previewMove(ms: Member[], by: P, copy: boolean): void {
+    const site = this.ed.house?.site;
+    const grid = this.vp.mode !== 'plan' && site?.terrain && solveTerrain(site);
     for (const m of ms) {
+      const ground = this.outdoor(m.uid) ? grid : null;
       const at: P = [m.at[0] + by[0], m.at[1] + by[1]];
       const fp = footprintCorners({ id: m.uid, at, size: m.size, rot: m.rot });
-      this.ov.set('mv-fp-' + m.uid, polyline(fp.map((q) => this.at3(q, 0.04)), copy ? OK : ACCENT, true));
+      this.ov.set('mv-fp-' + m.uid, polyline(fp.map((q): [number, number, number] => ground ? [q[0], q[1], groundAt(ground, q[0], q[1]) + 0.04] : this.at3(q, 0.04)), copy ? OK : ACCENT, true));
       if (copy) { this.vp.moveSymbol(m.uid, 0, 0); for (const { o, x, y, z } of m.objs) o.position.set(x, y, z); continue; }
       this.vp.moveSymbol(m.uid, by[0], by[1]);
-      for (const { o, x, y, z } of m.objs) o.position.set(x + by[0], y + by[1], z);
+      const rise = ground ? groundAt(ground, ...at) - groundAt(ground, ...m.at) : 0;
+      for (const { o, x, y, z } of m.objs) o.position.set(x + by[0], y + by[1], z + rise);
     }
     this.ed.drawSelection();
     this.vp.requestRender();
@@ -619,7 +625,7 @@ export class MoveTool extends Tool {
       this.ov.set('mv-sel-' + m.uid, polyline(fp.map((q) => this.at3(q, 0.04)), ACCENT, true));
     }
     if (ms.length === 1 && this.vp.mode !== 'plan' && this.ed.selection && this.ed.doc) {
-      const e = elevation(this.ed.doc, this.ed.selection.path);
+      const e = elevation(this.ed.doc, this.ed.selection.path, this.ed.house?.site);
       if (e?.worldTop != null) {
         this.lift = { at: [lead.at[0], lead.at[1], e.worldTop + 0.35], base: e.base };
         this.drawLift(this.lift, 0);

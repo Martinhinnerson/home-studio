@@ -1,3 +1,4 @@
+import { groundAt, solveTerrain } from '../geom/terrain.ts';
 import type { Editor } from './editor.ts';
 import { Tool } from './tools.ts';
 import { CATALOGUE, footprint, insertFurniture } from './catalogue.ts';
@@ -57,11 +58,11 @@ export class PlaceTool extends Tool {
   }
 
   private point(ev: PointerEvent): P | null {
-    const p = this.vp.floorPoint(ev, this.fz + this.z);
+    const p = this.vp.site ? this.vp.sitePoint(ev, this.ed.house?.site) : this.vp.floorPoint(ev, this.fz + this.z);
     if (!p) return null;
     let at = snapGrid(p, ev.shiftKey ? 0 : this.ed.gridStep);
     const [w,d] = this.item.size;
-    if (!ev.shiftKey && !ev.altKey) at = snapToWalls(at, [w,d], this.rotation, this.walls, this.tol(14));
+    if (!this.vp.site && !ev.shiftKey && !ev.altKey) at = snapToWalls(at, [w,d], this.rotation, this.walls, this.tol(14));
     return [r3(at[0]),r3(at[1])];
   }
 
@@ -69,7 +70,9 @@ export class PlaceTool extends Tool {
     this.pointer = ev;
     const p = this.point(ev);
     if (!p) return this.ed.overlay.clearTool();
-    const z = this.fz + this.z;
+    const site = this.vp.site ? this.ed.house?.site : undefined;
+    const grid = this.vp.mode !== 'plan' && site?.terrain && solveTerrain(site);
+    const z = (grid ? groundAt(grid, ...p) : this.fz) + this.z;
     const poly = footprint(p, this.item.size, this.rotation);
     const top = z + this.item.size[2];
     const ghost = prismEdges(poly, z, top, DRAW);
@@ -83,7 +86,7 @@ export class PlaceTool extends Tool {
     const p = this.point(ev);
     if (!p) return;
     let uid = '';
-    if (!this.ed.edit(d => { uid = insertFurniture(d, this.vp.floor, this.item.type, p, this.rotation, this.z, this.extra); })) return;
+    if (!this.ed.edit(d => { uid = insertFurniture(d, this.vp.site ? 'site' : this.vp.floor, this.item.type, p, this.rotation, this.z, this.extra); })) return;
     rememberPlaced(this.item.type);
     this.ed.select(this.ed.selectionFrom({ uid }));
     if (!this.repeat) this.finish();

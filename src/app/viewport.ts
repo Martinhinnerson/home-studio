@@ -1,3 +1,5 @@
+import type { Site } from '../core/spec.ts';
+import { groundAt, solveTerrain, type TerrainGrid } from '../geom/terrain.ts';
 import { createAO } from '../viewer/ao.ts';
 // The editor's viewport: a three.js renderer with an orbit camera (the floor view and the outside
 // view) and an orthographic camera from above (the plan, with a metre grid). The model sits under
@@ -21,6 +23,17 @@ const HOUSE_ROLES = new Set(['walls', 'wall_upper', 'floor', 'stairs']);
  *  over the ground plate flickered through it in stripes). */
 export function nearPlane(distance: number): number {
   return Math.max(0.05, distance / 200);
+}
+
+const terrainRanges = new WeakMap<TerrainGrid, [number, number]>();
+function terrainRange(grid: TerrainGrid): [number, number] {
+  const cached = terrainRanges.get(grid);
+  if (cached) return cached;
+  let low = Infinity, high = -Infinity;
+  for (const h of grid.h) { low = Math.min(low, h); high = Math.max(high, h); }
+  const range: [number, number] = [low, high];
+  terrainRanges.set(grid, range);
+  return range;
 }
 
 export interface FloorInfo { id: string; name: string; z: number; cut: number; height: number; building?: string | null; siteLamps?: Set<string>; walls?: CutWall[] }
@@ -660,6 +673,42 @@ export class Viewport {
     const plane = new THREE.Plane(new THREE.Vector3(0, 1, 0), -z);
     const hit = this.raycaster.ray.intersectPlane(plane, new THREE.Vector3());
     return hit ? [hit.x, -hit.z] : null;
+  }
+
+  /** Pointer on the Site's ground. A cutout or hidden mesh uses the continuous terrain instead. */
+  sitePoint(ev: { clientX: number; clientY: number }, site?: Site): [number, number] | null {
+    const grade = site?.grade ?? this.floorZ();
+    const grid = site?.terrain && solveTerrain(site);
+    if (this.mode === 'plan' || !grid) return this.floorPoint(ev, grade);
+
+    this.raycaster.setFromCamera(this.ndc(ev), this.camera);
+    const ground = this.objectsWhere(x => x.role === 'ground').filter(visible);
+    const hit = this.raycaster.intersectObjects(ground, false).find(h => h.face && h.face.normal.z > 0);
+    if (hit) return [hit.point.x, -hit.point.z];
+
+    // Intersect the sampled surface where the ray lies within the grid's height range.
+    const ray = this.raycaster.ray;
+    if (Math.abs(ray.direction.y) < 1e-8) return this.floorPoint(ev, grade);
+    const [low, high] = terrainRange(grid);
+    const a = (low - ray.origin.y) / ray.direction.y, b = (high - ray.origin.y) / ray.direction.y;
+    let near = Math.max(0, Math.min(a, b)), far = Math.max(a, b);
+    if (far < near) return null;
+    const p = new THREE.Vector3();
+    const delta = (t: number) => {
+      ray.at(t, p);
+      return p.y - groundAt(grid, p.x, -p.z);
+    };
+    const start = delta(near), end = delta(far);
+    if (Math.abs(start) < 1e-8) return [ray.at(near, p).x, -p.z];
+    if (Math.abs(end) < 1e-8) return [p.x, -p.z];
+    if (Math.sign(start) === Math.sign(end)) return this.floorPoint(ev, grade);
+    for (let k = 0; k < 24; k++) {
+      const t = (near + far) / 2;
+      if (Math.sign(delta(t)) === Math.sign(start)) near = t;
+      else far = t;
+    }
+    ray.at((near + far) / 2, p);
+    return [p.x, -p.z];
   }
 
   /** The nearest visible object under the pointer that tells what it is (src or uid, or a wall's or
