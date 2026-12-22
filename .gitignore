@@ -10,3 +10,6 @@ tasks/.ids/
 tasks/.locks/
 tasks/*.tmp
 scratchpad/
+
+# screenshots attached to tasks can show a real house: keep new ones on this computer
+tasks/files/

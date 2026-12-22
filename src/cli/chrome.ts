@@ -37,14 +37,22 @@ export async function launchChrome(opts: LaunchOptions = {}): Promise<Browser> {
   return b;
 }
 
-/** Graceful shutdown: close() within `graceMs`, then SIGTERM, then SIGKILL, for this launch's processes only. */
-export async function closeChrome(b: Browser, graceMs = 8000): Promise<void> {
-  const done = await Promise.race([b.close().then(() => true, () => true), wait(graceMs).then(() => false)]);
+/** Graceful shutdown: close(), then SIGTERM, then SIGKILL, for this launch's processes only. Chrome disconnects within
+ *  about 50 ms, but on a busy machine its last process can take over 10 s to exit, and ignores SIGTERM meanwhile (measured
+ *  2026-12-23). That is not a hang: once disconnected it gets `exitMs` to go by itself, silently. A close() that has not
+ *  even disconnected after `graceMs` is one, and is reported. */
+export async function closeChrome(b: Browser, graceMs = 8000, exitMs = 30000): Promise<void> {
+  let gone = !b.isConnected();
+  b.once('disconnected', () => { gone = true; });
+  let closed = false;
+  void b.close().then(() => { closed = true; }, () => { closed = true; });
+  const t0 = Date.now();
+  while (!closed && Date.now() - t0 < (gone ? exitMs : graceMs)) await wait(25);
   const marker = markers.get(b);
   if (!marker) return;
   let left = tree(marker);
   if (!left.length) return;
-  if (!done) console.error(`chrome: close() did not finish in ${graceMs / 1000}s; sending SIGTERM to ${left.length} process(es) of this run`);
+  if (!closed) console.error(`chrome: ${gone ? 'did not exit' : 'close() did not finish'} in ${(gone ? exitMs : graceMs) / 1000}s; sending SIGTERM to ${left.length} process(es) of this run`);
   signal(left, 'SIGTERM');
   for (let i = 0; i < 20 && (left = tree(marker)).length; i++) await wait(250);
   if (left.length) { console.error(`chrome: ${left.length} process(es) ignored SIGTERM; sending SIGKILL`); signal(left, 'SIGKILL'); }
