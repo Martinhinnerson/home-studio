@@ -2,7 +2,7 @@
 // (ha-house3d house-3d-card.js) so the editor looks like the card. A material's `extras.pattern`
 // names one (`herringbone`, `pavers_herringbone`, `wood_floor` ...); it is drawn once on a canvas,
 // tiled in metres, and a material of another colour gets the pattern recoloured, shades kept.
-// The same drawing makes the library's swatches (patternCanvas) and the plan's fills (planPatterns).
+// The same drawing makes library swatches and surface textures.
 
 import * as THREE from 'three';
 
@@ -227,33 +227,4 @@ export function patternOfMaterial(mat: { userData: Record<string, any>; color: T
   if (!def) return null;
   const metres = patternMetres(def, Number(mat.userData.scale) > 0 ? Number(mat.userData.scale) : 1);
   return { def, metres, texture: typeof document === 'undefined' ? null : patternTexture(def) };
-}
-
-// --- the vector plan: room fills as SVG patterns -----------------------------------------------------
-const planUrls = new Map<string, string>();
-
-/** The plan's markup (planDrawing) with each room's fill drawn in its floor's pattern, in metres. `floor` is the
- *  Floor from the build, `custom` the house's materials. Rooms without a patterned floor keep their fill. */
-export function planPatterns(markup: string, rooms: { floor?: string | null }[], custom: Record<string, any> = {}): string {
-  if (typeof document === 'undefined') return markup;
-  const defs: string[] = [];
-  const out = markup.replace(/<path data-room-index="(\d+)"([^>]*?) fill="[^"]*"\/>/g, (all, i: string, rest: string) => {
-    const ref = rooms[+i]?.floor;
-    if (!ref) return all;
-    const spec = custom[ref], like = spec?.like ?? ref;
-    const id = spec?.pattern ?? (patternDef(like) ? like : undefined);
-    const color = spec?.color ?? undefined;
-    const def = id ? (color ? patternFor(id, color) : patternDef(id)) : undefined;
-    if (!def || def.wall) return all;
-    const m = patternMetres(def, Number(spec?.scale) > 0 ? Number(spec.scale) : 1);
-    const k = `${def.id}|${def.colors?.[0]}`;
-    let url = planUrls.get(k);
-    if (!url) { url = patternCanvas(def, false, 256).toDataURL('image/png'); planUrls.set(k, url); }
-    const pid = `pp-${def.id}-${(def.colors?.[0] ?? '').slice(1)}-${m[0]}`;
-    if (!defs.some(x => x.includes(`id="${pid}"`)))
-      // the plan is drawn mirrored (scale 1 -1): the image is flipped back
-      defs.push(`<pattern id="${pid}" patternUnits="userSpaceOnUse" width="${m[0]}" height="${m[1]}"><image href="${url}" width="${m[0]}" height="${m[1]}" preserveAspectRatio="none" transform="translate(0 ${m[1]}) scale(1 -1)"/></pattern>`);
-    return `<path data-room-index="${i}"${rest} fill="url(#${pid})"/>`;
-  });
-  return defs.length ? out.replace('<g transform="scale(1 -1)">', `<defs>${defs.join('')}</defs><g transform="scale(1 -1)">`) : out;
 }

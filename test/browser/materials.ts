@@ -17,7 +17,7 @@ try {
   await page.goto(server.url + '?example=workshop&view=floor');
   await page.waitForFunction(() => (window as any).studio?.ed.ready);
   const studio = () => page.evaluate(() => (window as any).studio.ed.raw);
-  // a room's floor in herringbone: the 3D material carries a texture, the plan fills with a pattern
+  // A room’s herringbone texture survives in 3D while Drawing gives it a plain fill.
   await page.evaluate(() => (window as any).studio.ed.edit((d: any) => d.set(['floors', 0, 'rooms', 0, 'floor'], 'herringbone')));
   await page.waitForFunction(() => (window as any).studio.ed.ready);
   await page.waitForFunction(() => { let n = 0; (window as any).studio.vp.model.traverse((o: any) => { for (const m of Array.isArray(o.material) ? o.material : o.material ? [o.material] : []) if (m.map && m.userData.pattern === 'herringbone') n++; }); return n > 0; });
@@ -33,8 +33,9 @@ try {
   await page.goto(server.url + '?example=workshop&view=plan');
   await page.waitForFunction(() => (window as any).studio?.ed.ready);
   await page.evaluate(() => (window as any).studio.ed.edit((d: any) => d.set(['floors', 0, 'rooms', 0, 'floor'], 'herringbone')));
-  await page.waitForFunction(() => [...document.querySelectorAll('#plan-paper [data-room-index]')].some(p => /url\(#pp-herringbone/.test(p.getAttribute('fill') ?? '')));
-  assert(await page.evaluate(() => [...document.querySelectorAll('#plan-paper [data-room-index]')].some(p => /url\(#pp-herringbone/.test(p.getAttribute('fill') ?? ''))), 'plan fills with the pattern');
+  await page.waitForFunction(() => (window as any).studio.ed.ready);
+  const fill = await page.locator('#plan-paper [data-room-index]').first().getAttribute('fill');
+  assert.match(fill ?? '', /^#[0-9a-f]{6}$/i, 'Drawing uses a plain room fill');
   // the library: categories, search, hover, arming Paint
   await page.click('#panel-tabs [data-tab=materials]');
   assert((await page.locator('.materials .card').count()) > 20);

@@ -4,7 +4,6 @@ import { isDeviceSelection } from './tool-devices.ts';
 import { planDrawing } from './plan.ts';
 import { siteBounds, sitePlanSvg } from './plan-site.ts';
 import { makeSiteTools } from './tool-site.ts';
-import { planPatterns } from './patterns.ts';
 import { PLAN_LAYERS, planScene, type PlanLayer } from './plan-pick.ts';
 import { alongWall, lengthLabel, scaleBar, wallDims } from './plan-dims.ts';
 import { floorWalls, itemPlace } from './edits.ts';
@@ -137,7 +136,7 @@ function showRooms(): void {
   $('#show-labels').hidden = vp.mode !== 'plan';
   $('#site').hidden = vp.mode !== 'floor' || vp.site;
   const floor = ed.house?.floors[vp.floor];
-  vp.setDrawing(vp.site && vp.drafting && ed.house ? sitePlanSvg(ed.house) : floor && vp.drafting ? planPatterns(planDrawing(floor), floor.rooms, ed.raw?.materials) : '');
+  vp.setDrawing(vp.site && vp.drafting && ed.house ? sitePlanSvg(ed.house) : floor && vp.drafting ? planDrawing(floor) : '');
   ed.overlay.clearRoomLabels();
   if (!labelsOn || vp.mode !== 'plan' || vp.site || !ed.doc || (vp.drafting && vp.hiddenLayers.has('rooms'))) return;
   const rooms = ed.house?.floors[vp.floor]?.rooms ?? [];
