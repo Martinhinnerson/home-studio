@@ -1123,7 +1123,14 @@ export class HouseCore {
   }
 
   _fail(code, err) {
-    const e = err instanceof ViewerError ? err : new ViewerError(code, String((err && err.message) || err));
+    // by name, not instanceof: a dev-server hot reload can leave the imported class unset, and the
+    // original error must still come through
+    const msg = String((err && err.message) || err);
+    let e = err;
+    if (!(err && err.name === 'ViewerError')) {
+      try { e = new ViewerError(code, msg); } catch { e = Object.assign(new Error(msg), { name: 'ViewerError', code }); }
+    }
+    if (code === 'internal') console.error('house viewer:', err);
     this._emit('error', { code: e.code, message: e.message });
     this._readyRej(e);
   }
