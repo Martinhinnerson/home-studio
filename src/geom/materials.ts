@@ -133,7 +133,10 @@ export class MaterialError extends Error {}
  *  The same key always gives the same Material object, so meshes group by it. */
 export class Materials {
   private cache = new Map<string, Material>();
-  constructor(private custom: Record<string, MaterialSpec> = {}) {}
+  /** Ids asked for that nothing defines (only collected when `lenient`). */
+  readonly missing = new Set<string>();
+  /** `lenient`: an unknown id gets a magenta stand-in instead of an error (the editor opens such a file). */
+  constructor(private custom: Record<string, MaterialSpec> = {}, private lenient = false) {}
 
   get(ref: string | null | undefined, fallback = 'white'): Material {
     const key = ref == null || ref === '' ? fallback : String(ref);
@@ -182,6 +185,10 @@ export class Materials {
       };
     }
     const e = LIBRARY[key];
+    if (!e && this.lenient) {
+      this.missing.add(key);
+      return { key, name: `Unknown ${key}`, color: '#ff00ff', rough: 0.7, metal: 0, alpha: 1, extras: {} };
+    }
     if (!e) throw new MaterialError(`unknown material "${key}": use a library id, a "#rrggbb" colour, or add it under materials:`);
     return { key, name: e[0], color: e[1], rough: e[2], metal: METALLIC[key] ?? 0, alpha: e[3] ?? 1, extras: extrasFor(key, {}) };
   }

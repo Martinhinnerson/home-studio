@@ -7,6 +7,7 @@ import { Group } from 'three';
 import { deviceSymbols } from './plan-devices.ts';
 import type { House } from '../core/spec.ts';
 import { HouseDocument, type Path } from './document.ts';
+import { unknownMaterials, unknownMaterialText } from '../core/ops/material.ts';
 import { floorId, floorWalls, openingAt, wallLine } from './edits.ts';
 import { DraftQueue, save as writeSource, type Source } from './files.ts';
 import { History } from './history.ts';
@@ -107,6 +108,13 @@ export class Editor {
     for (const fn of this.listeners) fn(what);
   }
 
+  /** Material ids the house does not define (drawn magenta; the panel marks the item). */
+  get badMaterials() {
+    return unknownMaterials(this.raw);
+  }
+
+  private loggedBad = '';
+
   get raw(): any {
     return this.doc?.raw() ?? {};
   }
@@ -128,6 +136,7 @@ export class Editor {
     this.generation++;
     if (!opts.keepHistory) {
       this.history.clear();
+      this.loggedBad = '';
       this.builder.reset();
       this.vp.clearModel();
       if (this.house) this.vp.setFloors([]);
@@ -210,6 +219,17 @@ export class Editor {
     this.drafts.update(this.dirty ? this.doc!.toString() : null, this.source);
   }
 
+  /** The house opened, but names materials it does not define: say so on screen and in the console (once per set). */
+  private reportBadMaterials(): void {
+    const bad = this.badMaterials;
+    const key = bad.map((u) => u.at.join('.') + '=' + u.id).join('|');
+    if (key === this.loggedBad) return;
+    this.loggedBad = key;
+    if (!bad.length) return;
+    for (const u of bad) console.warn(unknownMaterialText(u));
+    this.toast(`${bad.length} unknown material${bad.length === 1 ? '' : 's'} (${[...new Set(bad.map((u) => u.id))].join(', ')}): drawn in magenta. Select the item to see where.`);
+  }
+
   /** Rebuild the model (debounced; one build at a time). */
   rebuild(now = false): void {
     this.buildRevision++;
@@ -244,6 +264,7 @@ export class Editor {
         return;
       }
       this.house = house;
+      this.reportBadMaterials();
       this.vp.setFloors(house.floors.map((f) => ({ id: f.id, name: f.name, z: f.z, cut: f.cut, height: f.height, building: f.building ?? null,
         siteLamps: new Set(f.lamps.filter(l => l.kind === 'bollard' || l.kind === 'lantern').map(l => l.src)),
         walls: f.walls.map((w) => ({ rect: w.rect, horiz: w.horiz, outer: w.outer, out: w.out })),
@@ -265,6 +286,8 @@ export class Editor {
       this.builder.reset();
       if (obsolete()) return;
       this.error = (e as Error).message || String(e);
+      console.error('Build failed:', this.error);
+      if (!this.lastBuild) this.toast(`Could not build this house: ${this.error}`);
       this.engine = this.lastBuild ? 'Outdated model · fix or undo' : 'Build failed · check file';
       this.emit('status');
     } finally {
@@ -468,6 +491,7 @@ export class Editor {
 
   private toastTimer: ReturnType<typeof setTimeout> | null = null;
   toast(msg: string): void {
+    if (typeof document === 'undefined') return;
     const el = document.getElementById('toast');
     if (!el) return;
     el.textContent = msg;

@@ -20,6 +20,7 @@ export interface BuildOptions {
   readFile: ReadFile;
   register?: Record<string, unknown> | null; // sizes people entered in the viewer win over the house file
   now?: Date;
+  lenient?: boolean;                         // an unknown material id is drawn magenta, not an error (the editor)
   floors?: string[];                         // only these floors' nodes (the editor, after an edit)
 }
 
@@ -39,7 +40,7 @@ function registerSizes(reg: Record<string, unknown> | null | undefined): Record<
 }
 
 export async function build(house: House, opts: BuildOptions): Promise<BuildResult> {
-  const mats = new Materials(house.materials);
+  const mats = new Materials(house.materials, opts.lenient);
   const sizes = registerSizes(opts.register);
 
   const floors: FloorBuild[] = [];

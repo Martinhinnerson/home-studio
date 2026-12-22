@@ -87,7 +87,7 @@ export class PairBuilder {
       }
     }
     const t0 = performance.now();
-    const r = await build(house, { readFile });
+    const r = await build(house, { readFile, lenient: true });
     const twin = JSON.parse(JSON.stringify(r.twin)) as Twin;
     return { glb: writeHouseGlb(r), twin, buildId: String(twin.build?.id ?? ''), ms: performance.now() - t0, engine: 'page' };
   }

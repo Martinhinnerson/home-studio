@@ -1,0 +1,15 @@
+house: Bad material
+site: {ground: false}
+floors:
+  - id: main
+    z: 0
+    walls:
+      - {from: [0, 0], to: [6, 0]}
+      - {from: [6, 0], to: [6, 4]}
+      - {from: [6, 4], to: [0, 4]}
+      - {from: [0, 4], to: [0, 0]}
+    rooms:
+      - {key: studio, name: Studio, rects: [[0, 0, 6, 4]], floor: wood_floor}
+    furniture:
+      - {id: cabinet, type: box, name: Cabinet, at: [3, 2], size: [1, 0.6, 0.8], z: 0.12, material: no_such_paint}
+      - {id: shelf, type: box, name: Shelf, at: [1, 1], size: [0.8, 0.3, 1.2], material: "#336699"}

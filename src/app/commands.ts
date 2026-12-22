@@ -56,8 +56,8 @@ export type EditCommand = Base & (
   | { op: 'lamp.add'; floor: string; kind: string; at?: Pt; points?: Pt[]; entity?: string; z?: Len; out?: string; name?: string; watts?: number }
   | { op: 'lamp.set'; id: string; kind?: string; at?: Pt; points?: Pt[]; entity?: string | null; z?: Len | null; out?: string | null; name?: string | null; watts?: number | null; drop_refs?: boolean }
   | { op: 'lamp.delete'; id: string; drop_refs?: boolean }
-  | { op: 'device.add'; floor: string; kind: string; type?: string; at: Pt; rot?: number; entity?: string; name?: string; size?: Len[]; z?: Len }
-  | { op: 'device.set'; id: string; kind?: string; type?: string; at?: Pt; rot?: number | null; entity?: string | null; name?: string | null; size?: Len[] | null; z?: Len | null; drop_refs?: boolean }
+  | { op: 'device.add'; floor: string; kind: string; type?: string; model?: string; at: Pt; rot?: number; entity?: string; name?: string; size?: Len[]; z?: Len }
+  | { op: 'device.set'; id: string; kind?: string; type?: string; model?: string | null; at?: Pt; rot?: number | null; entity?: string | null; name?: string | null; size?: Len[] | null; z?: Len | null; drop_refs?: boolean }
   | { op: 'device.delete'; id: string; drop_refs?: boolean }
   | { op: 'sensor.add'; floor: string; kind: 'motion' | 'leak' | 'power'; at?: Pt; room?: string; entity?: string; z?: Len }
   | { op: 'sensor.set'; sensor: Ref; kind?: string; at?: Pt; room?: string; entity?: string | null; z?: Len | null; drop_refs?: boolean }
@@ -116,8 +116,8 @@ export const COMMANDS: { op: string; fields: string[]; summary: string; example:
   { op: 'lamp.add', fields: ['floor', 'kind', 'at', 'points', 'entity', 'z', 'out', 'name', 'watts'], summary: `add a lamp: kind ${ops.LAMP_KINDS.join('|')}; at [x, y], or points for ${ops.POINT_LAMPS.join(', ')}; out (n|s|e|w) for ${ops.FACING_LAMPS.join(', ')}; entity a light (may come later). Alias names it`, example: '{"op":"lamp.add","floor":"ground","kind":"ceiling","at":[3,2],"entity":"light.living_room","as":"lamp"}' },
   { op: 'lamp.set', fields: ['id', 'kind', 'at', 'points', 'entity', 'z', 'out', 'name', 'watts', 'drop_refs'], summary: 'change a lamp (null removes a key; removing its entity needs drop_refs). Changing kind between at and points kinds converts them', example: '{"op":"lamp.set","id":"ground:lamp:living_room","kind":"pendant","z":1.6}' },
   { op: 'lamp.delete', fields: ['id', 'drop_refs'], summary: 'delete a lamp (drop_refs to lose its light)', example: '{"op":"lamp.delete","id":"ground:lamp:living_room","drop_refs":true}' },
-  { op: 'device.add', fields: ['floor', 'kind', 'type', 'at', 'rot', 'entity', 'name', 'size', 'z'], summary: `add a device: kind ${ops.DEVICE_KINDS.join('|')}; type the furniture it is drawn as (default from the kind: ${Object.entries(ops.DEVICE_TYPE).map(([k, t]) => k + ' ' + t).join(', ')}, else box)`, example: '{"op":"device.add","floor":"ground","kind":"screen","at":[3,0.2],"entity":"media_player.tv","as":"tv"}' },
-  { op: 'device.set', fields: ['id', 'kind', 'type', 'at', 'rot', 'entity', 'name', 'size', 'z', 'drop_refs'], summary: 'change a device (null removes a key; removing its entity needs drop_refs)', example: '{"op":"device.set","id":"ground:tv:tv","entity":"media_player.living_room"}' },
+  { op: 'device.add', fields: ['floor', 'kind', 'type', 'model', 'at', 'rot', 'entity', 'name', 'size', 'z'], summary: `add a device (model lib:<id> or a .glb draws it with that model instead): kind ${ops.DEVICE_KINDS.join('|')}; type the furniture it is drawn as (default from the kind: ${Object.entries(ops.DEVICE_TYPE).map(([k, t]) => k + ' ' + t).join(', ')}, else box)`, example: '{"op":"device.add","floor":"ground","kind":"screen","at":[3,0.2],"entity":"media_player.tv","as":"tv"}' },
+  { op: 'device.set', fields: ['id', 'kind', 'type', 'model', 'at', 'rot', 'entity', 'name', 'size', 'z', 'drop_refs'], summary: 'change a device (model lib:<id> or a .glb; null removes a key; removing its entity needs drop_refs)', example: '{"op":"device.set","id":"ground:tv:tv","entity":"media_player.living_room"}' },
   { op: 'device.delete', fields: ['id', 'drop_refs'], summary: 'delete a device (drop_refs to lose its entity)', example: '{"op":"device.delete","id":"ground:tv:tv","drop_refs":true}' },
   { op: 'sensor.add', fields: ['floor', 'kind', 'at', 'room', 'entity', 'z'], summary: 'add a motion sensor (in the room under `at`, or `room`), a leak sensor or a power sensor; entity may come later. Alias @a names it', example: '{"op":"sensor.add","floor":"ground","kind":"motion","at":[2,1],"entity":"binary_sensor.hall_motion"}' },
   { op: 'sensor.set', fields: ['sensor', 'kind', 'at', 'room', 'entity', 'z', 'drop_refs'], summary: 'move or rebind a sensor; a motion sensor moved into another room takes that room', example: '{"op":"sensor.set","sensor":"ground.leaks[0]","at":[9.3,6.4]}' },
@@ -446,14 +446,14 @@ class Run {
       case 'device.add': {
         const fi = ops.floorIndex(raw(), this.str(c.floor, 'floor'));
         if (c.rot !== undefined && !Number.isFinite(c.rot)) this.fail('rot is degrees', 'rot');
-        const r = ops.addDevice(doc, fi, { kind: this.str(c.kind, 'kind'), type: c.type === undefined ? undefined : this.str(c.type, 'type'), at: this.pt(c.at, 'at'), rot: c.rot,
+        const r = ops.addDevice(doc, fi, { kind: this.str(c.kind, 'kind'), type: c.type === undefined ? undefined : this.str(c.type, 'type'), model: c.model === undefined ? undefined : this.str(c.model, 'model'), at: this.pt(c.at, 'at'), rot: c.rot,
           entity: this.optStr(c.entity, 'entity'), name: this.optStr(c.name, 'name'), size: c.size === undefined ? undefined : this.size(c.size), z: this.optLen(c.z, 'z', true) });
         push(c.op, r);
         return this.bind(c, { kind: 'item', id: r.id });
       }
       case 'device.set': {
         if (c.rot !== undefined && c.rot !== null && !Number.isFinite(c.rot)) this.fail('rot is degrees', 'rot');
-        const r = ops.setDevice(doc, this.itemOrAlias(c.id), { kind: c.kind === undefined ? undefined : this.str(c.kind, 'kind'), type: c.type === undefined ? undefined : this.str(c.type, 'type'),
+        const r = ops.setDevice(doc, this.itemOrAlias(c.id), { kind: c.kind === undefined ? undefined : this.str(c.kind, 'kind'), type: c.type === undefined ? undefined : this.str(c.type, 'type'), model: this.optStr(c.model, 'model'),
           at: this.optPt(c.at, 'at'), rot: c.rot, entity: this.optStr(c.entity, 'entity'), name: this.optStr(c.name, 'name'), size: c.size === undefined || c.size === null ? c.size : this.size(c.size),
           z: this.optNullLen(c.z, 'z', true), dropRefs: this.bool(c.drop_refs, 'drop_refs') });
         push(c.op, r);
@@ -630,6 +630,7 @@ export function applyCommands(doc: HouseDocument, batch: readonly EditCommand[],
     throw new CommandError(-1, '', 'expected an array of 1 to 100 operations');
   }
   const run = new Run(doc, requireExplicit);
+  const unknownBefore = new Set(materialOps.unknownMaterials(doc.raw()).map((u) => `${u.at.join('.')}=${u.id}`));
   batch.forEach((value, i) => {
     if (!value || typeof value !== 'object' || Array.isArray(value)) throw new CommandError(i, '', 'expected command object');
     const c = value as Record<string, unknown>;
@@ -653,6 +654,8 @@ export function applyCommands(doc: HouseDocument, batch: readonly EditCommand[],
   const last = batch.length - 1;
   if (problems.length) throw new CommandError(last, targetOf(batch[last] as any), problemText(problems));
   try { normalize(raw); } catch (e) { throw new CommandError(last, targetOf(batch[last] as any), (e as Error).message); }
+  const badMaterial = materialOps.unknownMaterials(raw).find((u) => !unknownBefore.has(`${u.at.join('.')}=${u.id}`));   // a material the house does not define
+  if (badMaterial) throw new CommandError(last, targetOf(batch[last] as any), materialOps.unknownMaterialText(badMaterial), badMaterial.key);
   const changes: Record<string, unknown>[] = [...run.changes];
   for (const [id, { before, after }] of run.touched) {
     const fields: Record<string, unknown> = {};

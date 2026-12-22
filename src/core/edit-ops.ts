@@ -16,6 +16,7 @@ import { findEnclosure } from '../geom/enclosure.ts';
 import { RoomGeometryError, roomOutline } from '../geom/room-geometry.ts';
 import { referenceImpact, type RefImpact } from './references.ts';
 import { roomAt } from '../ha/match.ts';
+import modelIndex from '../../library/models/index.json';
 
 export class OpError extends Error {
   constructor(message: string, readonly field?: string) { super(message); }
@@ -771,11 +772,15 @@ export function deleteLamp(doc: HouseDocument, uid: string, dropRefs = false) {
   return deleteItem(doc, uid, dropRefs);
 }
 
-export interface DeviceFields { kind?: string; type?: string; at?: P2; rot?: number | null; entity?: string | null; z?: number | null; name?: string | null; size?: number[] | null }
+export interface DeviceFields { kind?: string; type?: string; model?: string | null; at?: P2; rot?: number | null; entity?: string | null; z?: number | null; name?: string | null; size?: number[] | null }
 
 function deviceChecks(f: DeviceFields) {
   if (f.kind !== undefined && !(DEVICE_KINDS as readonly string[]).includes(f.kind)) throw new OpError(`kind is one of ${DEVICE_KINDS.join(', ')}`, 'kind');
   if (f.type !== undefined && (typeof f.type !== 'string' || !/^[a-z_]+$/.test(f.type))) throw new OpError('type is a furniture type like tv, speaker or washer', 'type');
+  if (f.model !== undefined && f.model !== null) {
+    if (typeof f.model !== 'string' || !f.model.trim()) throw new OpError('model is lib:<id> or a .glb path relative to the house file', 'model');
+    if (f.model.startsWith('lib:') && !(modelIndex.models as { model: string }[]).some((m) => m.model === f.model)) throw new OpError(`there is no library model '${f.model}' (see \`library list\`)`, 'model');
+  }
   if (f.entity !== undefined && f.entity !== null) entityOf(f.entity);
   if (f.size !== undefined && f.size !== null && (!Array.isArray(f.size) || f.size.length !== 3 || !f.size.every((v) => Number.isFinite(v) && v > 0))) throw new OpError('size is [width, depth, height] in metres', 'size');
 }
@@ -783,6 +788,7 @@ function deviceChecks(f: DeviceFields) {
 export function addDevice(doc: HouseDocument, fi: number, f: DeviceFields & { kind: string; at: P2 }) {
   deviceChecks(f);
   const e: Record<string, unknown> = { type: f.type ?? DEVICE_TYPE[f.kind] ?? 'box', kind: f.kind };
+  if (f.model) e.model = f.model;
   if (f.entity) e.entity = f.entity;
   if (f.name) e.name = f.name;
   e.at = rp(f.at);
@@ -798,7 +804,7 @@ export function setDevice(doc: HouseDocument, uid: string, f: DeviceFields & { d
   deviceChecks(f);
   const { path, item } = itemIn(doc, uid, 'devices');
   guardEntity(item.entity, f.entity, uid, f.dropRefs);
-  setKeys(doc, path, item, { type: f.type, kind: f.kind, entity: f.entity, name: f.name, at: f.at ? rp(f.at) : undefined, rot: f.rot, size: f.size, z: f.z === null || f.z === undefined ? f.z : r3(f.z) });
+  setKeys(doc, path, item, { type: f.type, model: f.model, kind: f.kind, entity: f.entity, name: f.name, at: f.at ? rp(f.at) : undefined, rot: f.rot, size: f.size, z: f.z === null || f.z === undefined ? f.z : r3(f.z) });
   return { id: uidAt(doc, path[1] as number, 'devices', path[3] as number), from: uid };
 }
 
@@ -906,6 +912,7 @@ export function initHouse(doc: HouseDocument, name: string) {
   const raw = doc.raw();
   if (raw.house !== undefined || raw.floors !== undefined) throw new OpError('house.init is for an empty file; this one already has a house', 'op');
   if (typeof name !== 'string' || !name.trim()) throw new OpError('give the house a name', 'name');
+  doc.set(['format'], 1);
   doc.set(['house'], name.trim());
   return { id: 'house', name: name.trim() };
 }

@@ -88,7 +88,7 @@ export class ModelBuilder {
       }
     }
     const t0 = performance.now();
-    const r = await build(house, { readFile });
+    const r = await build(house, { readFile, lenient: true });
     return { roots: wireRoots(r.nodes, this.sent), engine: 'page', ms: performance.now() - t0, triangles: r.stats.triangles };
   }
 

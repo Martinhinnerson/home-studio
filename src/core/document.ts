@@ -341,9 +341,11 @@ export class HouseDocument {
     return 2;
   }
 
-  /** A value written after `key:` or `-`: " value" on the line, or a block on the lines below. */
-  private afterIndicator(value: unknown, indent: number): string {
-    if (!isCollection(new Document(value).contents) || leafy(value) || (Array.isArray(value) && value.length === 0) || (isObj(value) && !Object.keys(value).length)) {
+  /** A value written after `key:` or `-`: " value" on the line, or a block on the lines below. A section
+   *  (`section`: a top-level key such as `site`) that is a non-empty map is always a block. */
+  private afterIndicator(value: unknown, indent: number, section = false): string {
+    const block = section && isObj(value) && Object.keys(value).length > 0;
+    if (!block && (!isCollection(new Document(value).contents) || leafy(value) || (Array.isArray(value) && value.length === 0) || (isObj(value) && !Object.keys(value).length))) {
       return ' ' + flowString(value);
     }
     return '\n' + ' '.repeat(indent) + this.blockString(value, indent);
@@ -421,8 +423,9 @@ export class HouseDocument {
     const key = path[path.length - 1];
     const ploc = parentPath.length ? this.locate(parentPath) : { node: this.doc.contents as Node | null, parent: null, index: -1 };
     if (!ploc || !ploc.node || (isScalar(ploc.node) && ploc.node.value === null)) {
-      if (!parentPath.length) {                                     // an empty file
-        this.reparse(this.blockString({ [key]: value }, 0) + '\n');
+      if (!parentPath.length) {                                     // an empty file (or only comments): they stay
+        const head = this.text.trimEnd();
+        this.reparse((head ? head + '\n' : '') + this.blockString({ [key]: value }, 0) + '\n');
         return;
       }
       if (typeof key === 'number') {
@@ -453,7 +456,7 @@ export class HouseDocument {
     let at = parent.range![1];
     let pre = '';
     if (at > 0 && this.text[at - 1] !== '\n') pre = '\n';
-    const body = this.afterIndicator(value, Array.isArray(value) && !this.indentSeq ? indent : indent + 2);
+    const body = this.afterIndicator(value, Array.isArray(value) && !this.indentSeq ? indent : indent + 2, parentPath.length === 0);
     this.splice(at, at, `${pre}${' '.repeat(indent)}${k}:${body}\n`);
   }
 

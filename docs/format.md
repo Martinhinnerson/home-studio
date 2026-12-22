@@ -470,7 +470,7 @@ The types are:
 
 ### Devices
 
-Devices are furniture with an `entity` and a `kind` *(viewer)*, which tell the viewer how the thing follows Home Assistant:
+Devices are furniture with an `entity` and a `kind` *(viewer)*. A device may have a `model:` like any furniture (`lib:<id>`, or a `.glb` path relative to the house file; `device.add` and `device.set` take it and refuse an unknown `lib:` id), so it is drawn as that model instead of a box; it keeps its entity. The kinds tell the viewer how the thing follows Home Assistant:
 
 | kind | entity | the viewer shows |
 |---|---|---|

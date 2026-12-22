@@ -8,6 +8,7 @@ import { isDeviceSelection } from './tool-devices.ts';
 import { elevation as itemElevation, elevationInspector } from './elevation.ts';
 import { applyCommands, type EditCommand } from './commands.ts';
 import { ITEM_SET_FIELDS } from '../core/ops/item.ts';
+import { unknownMaterialText } from '../core/ops/material.ts';
 import { furnitureLibrary } from './library.ts';
 import { materialsLibrary } from './materials-library.ts';
 import { roomSummary } from './room-list.ts';
@@ -186,6 +187,9 @@ export class Panel {
     }
     const obj = value && typeof value === 'object' && !Array.isArray(value) ? value : null;
     if (obj && ['opening','room','item'].includes(s.kind)) this.el.append(infoSection(ed,s.path,obj,s));
+    for (const u of ed.badMaterials) {
+      if (s.path.every((p, i) => u.at[i] === p)) this.el.append(h('div', { class: 'err', 'data-bad-material': u.id }, unknownMaterialText(u)));
+    }
     const friendly = obj ? this.sections(s, obj) : false;
     // Advanced: the file's own keys, as they are written, with "add a key" and × to remove a key.
     const adv = h('details', { class: 'adv' }) as HTMLDetailsElement;
@@ -255,6 +259,11 @@ export class Panel {
         update({ entity: value || null, drop_refs: !value });
       };
       add('Home Assistant', this.row('Entity', entity));
+      if (isDevice) {
+        const model = h('input', { type: 'text', value: v.model ?? '', placeholder: 'lib:<id> or a .glb', 'aria-label': 'Model' }) as HTMLInputElement;
+        model.onchange = () => update({ model: model.value.trim() || null });
+        add('Model', this.row('Model', model));
+      }
       if (!isDevice) return true;
     }
     if (s.kind === 'roof') { for (const sec of roofSection(ed, s, () => this.render())) this.el.append(sec); return true; }

@@ -52,7 +52,7 @@ scope.onmessage = (e) => {
     queue = queue.then(async () => {
       const t0 = performance.now();
       try {
-        const r = await build(m.house, { readFile });
+        const r = await build(m.house, { readFile, lenient: true });
         const glb = writeHouseGlb(r);
         const buildId = String((r.twin as { build?: { id?: string } }).build?.id ?? '');
         scope.postMessage({ type: 'paired', id: m.id, glb, twin: JSON.stringify(r.twin), buildId, ms: performance.now() - t0 }, [glb.buffer as ArrayBuffer]);
@@ -64,7 +64,7 @@ scope.onmessage = (e) => {
     queue = queue.then(async () => {
       const t0 = performance.now();
       try {
-        const r = await build(m.house, { readFile });
+        const r = await build(m.house, { readFile, lenient: true });
         const roots = wireRoots(r.nodes, sent);
         const transfer = roots.flatMap((x) => (x.node ? buffers(x.node) : []));
         scope.postMessage({ type: 'built', id: m.id, roots, ms: performance.now() - t0, triangles: r.stats.triangles }, transfer);

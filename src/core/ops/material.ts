@@ -139,3 +139,38 @@ export function materialCommand(doc: HouseDocument, c: MaterialCommand): Record<
   if (op === 'material.set') return { op, ...setMaterial(doc, id, fields) };
   return { op, ...deleteMaterial(doc, id, c.replace_with) };
 }
+
+/** A material id the house does not define: where it is (a path into the file), the id and the key that names it. */
+export interface UnknownMaterial { at: (string | number)[]; id: string; key: string }
+
+/** Every material reference in the file (`material`, `*_material`, `facade`, `plinth`, a room's `floor`, a wall's `finish`
+ *  sides, the site's `ground`) that is neither a builder id, one of the house's `materials`, nor `#rrggbb`. */
+export function unknownMaterials(raw: any): UnknownMaterial[] {
+  const own = isObj(raw?.materials) ? raw.materials : {};
+  const out: UnknownMaterial[] = [];
+  const check = (v: unknown, at: (string | number)[], key: string) => {
+    if (typeof v === 'string' && v && !v.startsWith('#') && !LIBRARY[v] && !own[v]) out.push({ at, id: v, key });
+  };
+  const walk = (v: unknown, at: (string | number)[], key: string, inFinish: boolean) => {
+    if (Array.isArray(v)) return v.forEach((x, i) => walk(x, [...at, i], key, inFinish));
+    if (!isObj(v)) {
+      if (at.length === 0) return;
+      const ref = inFinish || key === 'material' || key.endsWith('_material') || key === 'facade' || key === 'plinth'
+        || (key === 'floor' && at[at.length - 3] === 'rooms') || (key === 'ground' && at[0] === 'site' && at.length === 2);
+      if (ref) check(v, at, key);
+      return;
+    }
+    for (const [k, x] of Object.entries(v)) {
+      if (at.length === 0 && k === 'materials') continue;
+      walk(x, [...at, k], k, inFinish || k === 'finish');
+    }
+  };
+  walk(raw, [], '', false);
+  return out;
+}
+
+/** The text for one: "floors[0].furniture[1].material: unknown material 'x_red' ...". */
+export function unknownMaterialText(u: UnknownMaterial): string {
+  const path = u.at.map((p, i) => (typeof p === 'number' ? `[${p}]` : i ? `.${p}` : p)).join('');
+  return `${path}: unknown material '${u.id}'; use a builder id (brick, wood_floor ...), a "#rrggbb" colour, or add it under materials:`;
+}

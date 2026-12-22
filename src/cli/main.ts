@@ -6,6 +6,7 @@
 //   convert <house3d.yaml> [--out house.yaml]     an ha-house3d house file -> format 1
 
 import { mkdir, readFile, writeFile } from 'node:fs/promises';
+import { unknownMaterials, unknownMaterialText } from '../core/ops/material.ts';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { HouseDocument, loadHouse, problemText } from '../core/index.ts';
@@ -51,6 +52,10 @@ async function load(path: string, strict = false) {
   if (loaded.problems.length) { console.error(`${path}: ${problemText(loaded.problems)}`); process.exit(2); }
   for (const w of loaded.warnings) console.warn(`${path}: ${w}`);
   if (strict && loaded.warnings.length) { console.error(`${path}: --strict: ${loaded.warnings.length} warning(s)`); process.exit(2); }
+  if (strict) {
+    const bad = unknownMaterials(loaded.document.raw());
+    if (bad.length) { console.error(`${path}: --strict: ${bad.length} unknown material(s)\n  ${bad.map(unknownMaterialText).join('\n  ')}`); process.exit(2); }
+  }
   return loaded;
 }
 

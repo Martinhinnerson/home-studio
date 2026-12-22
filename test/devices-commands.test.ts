@@ -85,6 +85,18 @@ describe('devices', () => {
     fails([{ op: 'device.add', floor: 'main', kind: 'toaster', at: [1, 1] }], /kind/);
   });
 
+  test('device.add/set take a model: lib:<id> or a .glb; an unknown library id is refused; the entity stays', () => {
+    const r = stage([{ op: 'device.add', floor: 'main', kind: 'fridge', model: 'lib:cabinet-blue', at: [2, 1], entity: 'sensor.fridge' }]);
+    expect(raw(r).floors[0].devices[0]).toMatchObject({ model: 'lib:cabinet-blue', entity: 'sensor.fridge', kind: 'fridge' });
+    expect(() => loadHouse(r.document.toString())).not.toThrow();
+    const base = r.document.toString();
+    const set = stage([{ op: 'device.set', id: 'main:fridge:fridge', model: 'models/mine.glb' }], base);
+    expect(raw(set).floors[0].devices[0].model).toBe('models/mine.glb');
+    expect(raw(stage([{ op: 'device.set', id: 'main:fridge:fridge', model: null }], set.document.toString())).floors[0].devices[0].model).toBeUndefined();
+    fails([{ op: 'device.add', floor: 'main', kind: 'fridge', model: 'lib:nope', at: [1, 1] }], /no library model 'lib:nope'/);
+    fails([{ op: 'device.set', id: 'main:fridge:fridge', model: 'lib:nope' }], /no library model/, base);
+  });
+
   test('device.set and device.delete; the entity is guarded', () => {
     const base = stage([{ op: 'device.add', floor: 'main', kind: 'speaker', at: [1, 1], entity: 'media_player.kitchen' }]).document.toString();
     const r = stage([{ op: 'device.set', id: 'main:speaker:speaker', name: 'Kitchen', z: 0.9 }], base);

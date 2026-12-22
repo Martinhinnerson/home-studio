@@ -84,9 +84,9 @@ describe('walls', () => {
   test('wall.set changes fields, merges finish sides, null removes', () => {
     const r = stage([
       { op: 'wall.set', wall: 'main.walls[0]', thickness: 0.3, outer: true, finish: { s: 'render', n: 'tiles' } },
-      { op: 'wall.set', wall: 'main.walls[0]', finish: { n: null }, material: 'plaster' },
+      { op: 'wall.set', wall: 'main.walls[0]', finish: { n: null }, material: 'render' },
     ]);
-    expect(walls(r)[0]).toEqual({ from: [0, 0], to: [6, 0], thickness: 0.3, outer: true, finish: { s: 'render' }, material: 'plaster' });
+    expect(walls(r)[0]).toEqual({ from: [0, 0], to: [6, 0], thickness: 0.3, outer: true, finish: { s: 'render' }, material: 'render' });
     fails([{ op: 'wall.set', wall: 'main.walls[0]', thickness: 0 }], /thickness/);
     fails([{ op: 'wall.set', wall: 'main.walls[0]', finish: { e: 'x' } }], /side|finish/);
     fails([{ op: 'wall.set', wall: 'main.walls[0]', colour: 'red' }], /unknown field/);
@@ -209,7 +209,8 @@ describe('batches', () => {
       { op: 'floor.add', id: 'ground', height: 2.6 },
       { op: 'wall.add', floor: 'ground', points: [[0, 0], [4, 0], [4, 3], [0, 3]], closed: true },
     ] as any);
-    expect(r.document.toString()).toBe(`house: Demo
+    expect(r.document.toString()).toBe(`format: 1
+house: Demo
 floors:
   - id: ground
     z: 0
