@@ -49,6 +49,7 @@ const USAGE = `usage:
   home-studio alt create|list|compare|adopt|apply-preview <house.yaml> ...  (design alternatives against a base revision, compare, adopt)
   home-studio coverage <house.yaml> [--floor F] [--kind motion|camera] [--json]  (sensor/camera coverage per room, candidate positions)
   home-studio task    <list|show|add|take|note|done|drop|next> ...  (task --help)
+  home-studio investigate <house.yaml> --history f.json [--traces f.json] why <entity> [--at ISO] | room <R> --from ISO --to ISO [--json]  (K7: recorded vs inferred causes)
   home-studio playback <history.json> [--at TIME] [--tz ZONE] [--changes] [--json]  (read-only replay, playback --help)
   home-studio check   <house.yaml> [--strict]
   home-studio build   <house.yaml> [--out DIR] [--register register.json] [--strict] [--ifc]
@@ -120,6 +121,7 @@ async function main() {
   if (cmd === 'cutfill') { process.exitCode = (await import('./cutfill.ts')).runCutFill(rest); return; }
   if (cmd === 'health') { process.exitCode = await (await import('./health.ts')).runHealth(rest); return; }
   if (cmd === 'playback') { process.exitCode = await (await import('./playback.ts')).runPlayback(rest); return; }
+  if (cmd === 'investigate') { process.exitCode = await (await import('./investigate.ts')).runInvestigate(rest); return; }
   if (cmd === 'runoff') { process.exitCode = (await import('./runoff.ts')).runRunoff(rest); return; }
   if (cmd === 'suggest-walls') { process.exitCode = await (await import('./suggest-walls.ts')).runSuggestWalls(rest); return; }
   if (cmd === 'foundation') { process.exitCode = (await import('./foundation.ts')).runFoundation(rest); return; }
