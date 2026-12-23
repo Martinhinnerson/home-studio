@@ -218,7 +218,7 @@ $ hs propose s.yaml undo brighter-living-room                        # the exact
 ## Recipes: `recipe`
 
 A recipe does a common job in one checked step and gives ordinary edit ops, so undo, proposals and the editor work
-with them. There are two: `kitchen-run` and `stairs` (`recipe list`; `recipe show <name>` for the parameters with
+with them. There are six: `kitchen-run`, `kitchen-corner`, `bathroom`, `stairs`, `terrace` and `garage` (`recipe list`; `recipe show <name>` for the parameters with
 units, defaults and limits). Like `do`, a dry run is the default, `--ops` prints the ops, `--write --expect REV`
 applies them as one batch. The reply adds `creates` (in words) and `problems` (clearance, geometry and load problems
 the change would add). On `test/fixtures/recipes/house.yaml`:
@@ -237,6 +237,16 @@ $ hs recipe run house.yaml kitchen-run --wall west --length 3
   1.85 m the fridge. The sink is drawn at the run's middle and the hob at one end. `--clear` (0.9 m) is kept free in front.
 - **stairs**: a straight or `u` stair along an east-west or north-south wall, with `--clear` to step on and off and
   nothing where the floor above opens. The opening and balustrade follow from the stair (`notes.opening`).
+- **kitchen-corner**: an L of two `kitchen` items in an inside corner (`--walls a,b` when several fit). The hob's leg takes the
+  corner square and the hob is at its far end; the sink is on the other leg. `--hob-length`, `--sink-length` run from the corner.
+- **bathroom**: `--fixtures` (toilet, washbasin, shower, bathtub, washer) on a room's walls with `--clear` (0.6 m) free in front;
+  a shower stands in a corner. One layout of the possible ones is chosen (`notes.choice`). `--floor-material` also sets the room's floor.
+- **terrace**: a `terrace` or `deck` feature against an outer wall, level with the floor, centred on the door; steps above
+  0.2 m, a railing from 0.5 m. Sloped ground needs `--height`. North-south and east-west walls only.
+- **garage**: a detached building (`--side`, or `--at` with `--faces`), its car opening (an open passage: there is no overhead
+  door in the format), a side door and a roof, on clear ground with a `--apron` (5 m) drive.
+
+The new recipes only add: nothing already in the file moves, so `confirmed` measurements stay.
 
 Exit codes are those of `do`: 5 ambiguous (`error.candidates`), 6 impossible (the message says what is missing or in
 the way), 3 stale revision. Code calls `planRecipe` / `runRecipe` in `src/core/recipes/`.

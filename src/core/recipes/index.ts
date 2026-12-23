@@ -10,12 +10,16 @@ import { healthReport, newSince, type HealthInput, type HealthIssue } from '../h
 import { CommandError, stageCommands } from '../../app/commands.ts';
 import { floorViolations } from '../../geom/violations.ts';
 import { fail, parseParams, readHouse, roomsOf, type Recipe, type RecipePlan } from './common.ts';
+import { bathroom } from './bathroom.ts';
+import { kitchenCorner } from './corner.ts';
+import { garage } from './garage.ts';
 import { kitchenRun } from './kitchen.ts';
+import { terrace } from './terrace.ts';
 import { stairsRecipe } from './stairs.ts';
 
 export { RecipeError, type Param, type Recipe, type RecipeCode, type RecipePlan } from './common.ts';
 
-export const RECIPES: Recipe[] = [kitchenRun, stairsRecipe];
+export const RECIPES: Recipe[] = [kitchenRun, kitchenCorner, bathroom, stairsRecipe, terrace, garage];
 
 export const recipeList = () => RECIPES.map(r => ({ name: r.name, summary: r.summary }));
 

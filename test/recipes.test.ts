@@ -7,6 +7,7 @@ import { applyCommands } from '../src/app/commands.ts';
 import { History } from '../src/app/history.ts';
 import { HouseDocument } from '../src/core/index.ts';
 
+const NAMES = ['kitchen-run', 'kitchen-corner', 'bathroom', 'stairs', 'terrace', 'garage'];
 const fixture = join(import.meta.dir, 'fixtures/recipes/house.yaml');
 const text = readFileSync(fixture, 'utf8');
 const err = (f: () => unknown) => { try { f(); } catch (e) { if (e instanceof RecipeError) return e; throw e; } throw new Error('expected a RecipeError'); };
@@ -16,12 +17,12 @@ const op = (p: { ops: unknown[] }, i = 0) => p.ops[i] as Record<string, any>;
 
 describe('declarations', () => {
   test('list and show: typed parameters with units, defaults, limits, prerequisites, what it creates', () => {
-    expect(recipeList().map(r => r.name)).toEqual(['kitchen-run', 'stairs']);
+    expect(recipeList().map(r => r.name)).toEqual(NAMES);
     const k = recipeInfo('kitchen-run');
     expect(k.params.find(p => p.name === 'depth')).toMatchObject({ type: 'length', unit: 'm', default: 0.62, min: 0.4, max: 0.9 });
     expect(k.prerequisites.length).toBeGreaterThan(0);
     expect(k.creates.length).toBeGreaterThan(0);
-    expect(err(() => recipeInfo('garage')).candidates!.map(c => c.name)).toEqual(['kitchen-run', 'stairs']);
+    expect(err(() => recipeInfo('pergola')).candidates!.map(c => c.name)).toEqual(NAMES);
   });
   test('bad input is refused: unknown parameter, out of limits, unknown appliance, not a length', () => {
     expect(err(() => kitchen({ colour: 'red' })).message).toMatch(/no parameter 'colour'/);
@@ -113,8 +114,99 @@ describe('stairs', () => {
   });
 });
 
+const run = (name: string, p: Record<string, unknown> = {}, src = text) => runRecipe(src, name, p);
+const items = (yaml: string, floor = 0) => HouseDocument.parse(yaml).house().floors[floor].furniture;
+
+describe('bathroom', () => {
+  test('fixtures on the walls of the named room, a shower in a corner, nothing new wrong', () => {
+    const r = run('bathroom', { room: 'landing' });
+    expect(r.ops.map(o => (o as any).type)).toEqual(['shower', 'toilet', 'washbasin']);
+    expect(r.ops[0]).toMatchObject({ floor: 'upper', at: [0.6, 0.6], size: [0.9, 0.9, 2] });   // the walls' inner faces are at 0.15
+    expect(r.problems).toEqual([]);
+  });
+  test('bath and washer beside things already there; the floor material only when asked', () => {
+    const r = run('bathroom', { room: 'living', fixtures: 'toilet,washbasin,bathtub,washer', 'floor-material': 'floor_tiles' });
+    expect(r.ops.at(-1)).toMatchObject({ op: 'room.set', material: 'floor_tiles' });
+    expect(r.problems).toEqual([]);
+    expect(items(r.text).length).toBe(5);
+    expect(run('bathroom', { room: 'landing' }).ops.map(o => o.op)).not.toContain('room.set');
+  });
+  test('two rooms: ambiguous; a room too small: says what has no wall', () => {
+    expect(err(() => run('bathroom')).candidates).toEqual([{ room: 'ground/living' }, { room: 'upper/landing' }].map(c => expect.objectContaining(c)));
+    const tiny = 'house: Tiny\nfloors:\n  - {id: main, z: 0, height: 2.4, walls: [{from: [0, 0], to: [1.2, 0]}, {from: [1.2, 0], to: [1.2, 1.2]}, {from: [1.2, 1.2], to: [0, 1.2]}, {from: [0, 1.2], to: [0, 0]}], rooms: [{key: wc, rects: [[0, 0, 1.2, 1.2]]}]}\n';
+    const e = err(() => run('bathroom', {}, tiny));
+    expect(e.code).toBe('impossible');
+    expect(e.message).toMatch(/main\/wc/);
+    expect(run('bathroom', { fixtures: 'washbasin', clear: 0.3 }, tiny).problems).toEqual([]);
+  });
+});
+
+describe('kitchen-corner', () => {
+  test('two runs meeting in the corner: the hob at the far end of its leg, the sink on the other, a fridge', () => {
+    const r = run('kitchen-corner', { walls: 'north,east', appliances: 'sink,hob,fridge' });
+    expect(r.ops[0]).toMatchObject({ type: 'kitchen', hob: true, sink: false, rot: 180, size: [2.4, 0.62, 2.2], at: [6.65, 5.54] });
+    expect(r.ops[1]).toMatchObject({ type: 'kitchen', hob: false, sink: true, rot: 90, size: [1.18, 0.62, 2.2] });
+    expect(r.ops[2]).toMatchObject({ type: 'fridge', rot: 90 });
+    expect(r.problems).toEqual([]);
+  });
+  test('several corners are listed; walls that do not meet and legs too short are refused', () => {
+    const e = err(() => run('kitchen-corner'));
+    expect(e.code).toBe('ambiguous');
+    expect(e.candidates!.every(c => typeof c.walls === 'string')).toBe(true);
+    expect(err(() => run('kitchen-corner', { walls: 'north,south' })).message).toMatch(/do not form/);
+    expect(err(() => run('kitchen-corner', { walls: 'north,east', 'sink-length': 1 })).message).toMatch(/at least 1.22 m/);
+    expect(err(() => run('kitchen-corner', { walls: 'south,west', 'sink-length': 4 })).message).toMatch(/window/);
+  });
+});
+
+describe('terrace', () => {
+  test('against the door wall, outside it, at floor level', () => {
+    const r = run('terrace', { wall: 'east' });
+    expect(r.ops).toEqual([expect.objectContaining({ op: 'feature.add', type: 'terrace', height: 0.05, points: [[8.15, -0.15], [11.15, -0.15], [11.15, 5.85], [8.15, 5.85]] })]);
+    expect(r.notes).toMatchObject({ facing: 'e', door: true });
+    expect(r.problems).toEqual([]);
+  });
+  test('high: steps down and a railing; a taken side is refused; sloped ground needs a height', () => {
+    expect(run('terrace', { wall: 'south', height: 0.8 }).ops[0]).toMatchObject({ railing: true, steps: { side: 's', width: 1.2 } });
+    expect(err(() => run('terrace')).candidates!.map(c => c.facing)).toEqual(['s', 'e', 'n', 'w']);
+    const once = run('terrace', { wall: 'east' }).text;
+    expect(err(() => run('terrace', { wall: 'east' }, once)).message).toMatch(/terrace Terrace/);
+    const sloped = text.replace('site: {ground: false}', 'site: {ground: false, terrain: {points: [{at: [-5, -5], h: 0}, {at: [12, 8], h: 1}]}}');
+    expect(err(() => run('terrace', { wall: 'east' }, sloped)).message).toMatch(/--height/);
+  });
+});
+
+describe('garage', () => {
+  test('beside the house with car opening, side door and roof', () => {
+    const r = run('garage', { side: 'e', cars: '2' });
+    expect(r.ops.map(o => o.op)).toEqual(['building.add', 'opening.add', 'opening.add', 'roof.add']);
+    expect(r.ops[0]).toMatchObject({ building: 'Garage', rect: [10.15, -0.1, 16.15, 6.1] });
+    expect(r.ops[1]).toMatchObject({ kind: 'open', width: 5 });
+    expect(r.problems).toEqual([]);
+    expect(run('garage', { side: 'n' }, r.text).ops[0]).toMatchObject({ building: 'Garage 2', id: 'garage-2' });
+  });
+  test('where it goes is asked, never guessed; occupied ground and a plot too small are refused', () => {
+    expect(err(() => run('garage')).code).toBe('ambiguous');
+    expect(err(() => run('garage', { at: '4,3' })).candidates).toContainEqual({ faces: 'n' });
+    expect(err(() => run('garage', { at: '4,3', faces: 's' })).message).toMatch(/room ground\/living/);
+    const small = text.replace('site: {ground: false}', 'site: {ground: false, plot: [-1, -1, 9, 7]}');
+    expect(err(() => run('garage', { side: 'e' }, small)).message).toMatch(/outside the plot/);
+    expect(err(() => run('garage', { side: 'e', 'door-width': 4 })).message).toMatch(/at least 4.6 m/);
+  });
+});
+
+test('confirmed measurements are left as they are: the recipes only add', () => {
+  const marked = text.replace('{id: south, from: [0, 0]', '{id: south, confirmed: all, from: [0, 0]').replace('{id: north, from', '{id: north, confirmed: all, from');
+  expect(marked).not.toBe(text);
+  for (const [name, p] of [['kitchen-corner', { walls: 'north,east' }], ['bathroom', { room: 'living' }], ['terrace', { wall: 'south' }], ['garage', { side: 'n' }]] as const) {
+    const after = run(name, p, marked).text;
+    for (const line of marked.split('\n').filter(l => l.includes('confirmed'))) expect(after).toContain(line);
+  }
+});
+
 test('a recipe is one undo step: undo gives the exact bytes back, and comments stay', () => {
-  for (const [name, params] of [['kitchen-run', { wall: 'south', appliances: 'sink,fridge' }], ['stairs', { wall: 'north', up: 'w', balustrade: 'no' }]] as const) {
+  for (const [name, params] of [['kitchen-run', { wall: 'south', appliances: 'sink,fridge' }], ['stairs', { wall: 'north', up: 'w', balustrade: 'no' }],
+    ['bathroom', { room: 'living' }], ['kitchen-corner', { walls: 'north,east' }], ['terrace', { wall: 'east' }], ['garage', { side: 'e' }]] as const) {
     const doc = HouseDocument.parse(text), before = doc.toString();
     expect(before).toBe(text);
     const history = new History();
@@ -136,7 +228,7 @@ describe('CLI', () => {
   test('list, show, dry run, --ops, write with --expect, stale revision, atomic failure', () => {
     const file = join(dir, 'house.yaml');
     copyFileSync(fixture, file);
-    expect(run('list').body.recipes.length).toBe(2);
+    expect(run('list').body.recipes.length).toBe(NAMES.length);
     expect(run('show', 'stairs').body.params.map((p: any) => p.name)).toContain('wall');
     const args = ['run', file, 'kitchen-run', '--wall', 'south'];
     const dry = run(...args);
@@ -164,7 +256,7 @@ describe('CLI', () => {
     expect([stale.status, stale.body.error.code, stale.body.error.revision]).toEqual([3, 'stale_revision', w.body.revision]);
 
     expect(run('run', file, 'stairs').status).toBe(5);
-    expect(run('run', file, 'garage').status).toBe(4);
+    expect(run('run', file, 'pergola').status).toBe(4);
     writeFileSync(file, text);
     expect(run('run', file, 'kitchen-run', '--wall', 'west', '--length', '5').status).toBe(6);
     rmSync(dir, { recursive: true, force: true });

@@ -17,12 +17,12 @@ export const WORKTOP = 0.91;
 const SINK_AND_HOB = 2.0;
 const STEP = 0.01;
 
-interface Face { room: RoomRef; wi: number; side: 'left' | 'right'; wall: string; base: WallFaceSpans['spans']; tall: WallFaceSpans['spans']; upper: WallFaceSpans['spans']; blockers: WallFaceSpans['blockers'] }
+export interface Face { room: RoomRef; wi: number; side: 'left' | 'right'; wall: string; base: WallFaceSpans['spans']; tall: WallFaceSpans['spans']; upper: WallFaceSpans['spans']; blockers: WallFaceSpans['blockers'] }
 
-const inSpan = (spans: { from: number; to: number }[], a: number, b: number) => spans.some(s => a >= s.from - 1e-3 && b <= s.to + 1e-3);
+export const inSpan = (spans: { from: number; to: number }[], a: number, b: number) => spans.some(s => a >= s.from - 1e-3 && b <= s.to + 1e-3);
 
 /** The strip `depth` off the face between u = a and b. */
-function strip(f: Floor, face: Face, a: number, b: number, depth: number): Poly {
+export function strip(f: Floor, face: Face, a: number, b: number, depth: number): Poly {
   const t = wallSegment(f.walls[face.wi], face.wi).thickness;
   const mid = wallPoint(f, face.wi, face.side, (a + b) / 2, t / 2 + depth / 2), N = inward(f, face.wi, face.side);
   return rotatedRect(mid, b - a, depth, Math.atan2(-N[0], N[1]) * 180 / Math.PI);
@@ -40,11 +40,11 @@ function inFront(ctx: Ctx, face: Face, a: number, b: number, depth: number, clea
   if (![a + 0.02, (a + b) / 2, b - 0.02].every(u => face.room.geom.contains(wallPoint(f, face.wi, face.side, u, t / 2 + depth + clear - 0.02)))) hit.push('the room ends');
   return [...new Set(hit)];
 }
-const onStairs = (f: Floor, poly: Poly): string[] => [...f.stairs.map(s => ({ id: s.src, rects: [s.rect] })), ...(f.wells ?? []).map(w => ({ id: w.src, rects: w.rects }))]
+export const onStairs = (f: Floor, poly: Poly): string[] => [...f.stairs.map(s => ({ id: s.src, rects: [s.rect] })), ...(f.wells ?? []).map(w => ({ id: w.src, rects: w.rects }))]
   .filter(s => s.rects.some(r => (penetration(poly, [[r[0], r[1]], [r[2], r[1]], [r[2], r[3]], [r[0], r[3]]]) ?? 0) > TOL)).map(s => s.id);
 
 /** Why a stretch is not free, in words: the openings with the heights that decide, and the things. */
-function why(face: Face, blockers: WallFaceSpans['blockers']): string {
+export function why(face: Face, blockers: WallFaceSpans['blockers']): string {
   const f = face.room.floor, w = f.walls[face.wi], frame = wallFrame(w, face.wi);
   const words = blockers.filter(b => b.kind !== 'wall').map(b => {
     if (b.kind === 'item') return b.id;

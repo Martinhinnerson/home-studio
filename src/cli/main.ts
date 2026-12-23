@@ -18,7 +18,7 @@ const USAGE = `usage:
   home-studio edit    <house.yaml> [--expect REV] [--dry-run | --write] < batch.json
   home-studio do      <house.yaml> <centre-window|against|match-pad> ...  (do --help)
   home-studio propose <house.yaml> <create|list|show|check|accept|reject|undo> ...  (propose --help)
-  home-studio recipe  <list|show|run>  (kitchen run, stairs; recipe --help)
+  home-studio recipe  <list|show|run>  (kitchen, bathroom, stairs, terrace, garage; recipe --help)
   home-studio register <house.yaml> --control "x,y=E,N" ...   |   import-parcel <house.yaml> <outline>  (register --help)
   home-studio terrain import <house.yaml> <file> --origin E,N  (terrain --help)
   home-studio preview <house.yaml> --out view.png [--floor ID] [--focus UID] [--view iso|plan] [--fast]
