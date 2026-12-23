@@ -32,6 +32,11 @@ export class History<T = unknown> {
     return next.text;
   }
 
+  /** Rewrite every kept version: the house's file references moved (#398). */
+  map(fn: (text: string) => string): void {
+    for (const step of [...this.undoStack, ...this.redoStack]) step.text = fn(step.text);
+  }
+
   clear(): void {
     this.undoStack = [];
     this.redoStack = [];

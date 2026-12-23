@@ -51,6 +51,9 @@ import { PRACTICE_LABEL } from './lesson-steps.ts';
 import { mountDraftOffer } from './draft-offer.ts';
 import { mountRecent } from './recent-ui.ts';
 import { rememberRecent } from './recent.ts';
+import { saveProjectDialog } from './save-project-ui.ts';
+import { canImportFolder, importFolder } from './folder-import.ts';
+import { askPosition, exportArchive, hasPosition } from './project-export.ts';
 import { lang, t, chooseLanguage, translatePage, type Lang } from './i18n.ts';
 
 const $ = <T extends HTMLElement = HTMLElement>(sel: string) => document.querySelector(sel) as T;
@@ -1071,7 +1074,7 @@ $('#open').onclick = () => void openFile();
 $('#open-folder').onclick = async () => {
   if (!confirmDiscard()) return;
   try {
-    const r = await files.openFolder();
+    const r = files.canPickDir ? await files.openFolder() : await importFolder();
     if (r) openHouse(r);
   } catch (e) { ed.toast((e as Error).message); }
 };
@@ -1087,13 +1090,26 @@ $('#export-archive').onclick = async () => {
   const source = ed.source, doc = ed.doc;
   if (!source || !doc) return ed.toast(t('Open a house first.'));
   try {
-    const r = await files.buildArchive(source, doc.toString());
-    files.downloadBytes(source.name.replace(/\.ya?ml$/i, '') + '.hstudio', r.bytes);
-    const note = [r.missing.length ? t('{length} referenced file(s) not found', { length: r.missing.length }) : '', r.skipped.length ? t('{length} credential file(s) left out', { length: r.skipped.length }) : ''].filter(Boolean).join('; ');
+    const text = doc.toString();
+    const answer = hasPosition(text) ? await askPosition() : { position: false };
+    if (!answer) return;
+    const r = await exportArchive(source, text, answer);
+    files.downloadBytes(r.file, r.bytes);
+    const note = [r.missing.length ? t('{length} referenced file(s) not found', { length: r.missing.length }) : '', r.skipped.length ? t('{length} credential file(s) left out', { length: r.skipped.length }) : '',
+      r.unreadable.length ? t('{length} unreadable file(s) left out', { length: r.unreadable.length }) : '', r.hidden ? t('position left out') : ''].filter(Boolean).join('; ');
     ed.toast(t('Exported project archive') + (note ? ` (${note})` : ''));
   } catch (e) { ed.toast(t('Could not export: {n}', { n: (e as Error).message })); }
 };
-if (!files.canPickDir) { $('#open-folder').classList.add('hidden'); $('#start-folder').classList.add('hidden'); }
+if (!files.canPickDir && !canImportFolder) { $('#open-folder').classList.add('hidden'); $('#start-folder').classList.add('hidden'); }
+// Save as project (#398): needs a folder to pick, and Home Assistant keeps its own draft
+$('#menu-save-project').hidden = !files.canPickDir || new URLSearchParams(location.search).get('host') === 'ha';
+$('#menu-save-project').onclick = () => {
+  if (!panel.commitPending()) return;
+  saveProjectDialog(ed, {
+    moved: (source) => { draftOffer.hide(); panel.render(); void rememberRecent(source).then(recent.fillStart).catch(console.warn); },
+    toast: (m) => ed.toast(m),
+  });
+};
 $('#start-open').onclick = () => void openFile();
 $('#start-folder').onclick = () => $('#open-folder').click();
 

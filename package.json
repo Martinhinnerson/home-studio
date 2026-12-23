@@ -52,6 +52,7 @@
     "test:palette-import": "bun test/browser/palette-import.ts",
     "test:palette-filter": "bun test/browser/palette-filter.ts",
     "test:recent": "bun test/browser/recent.ts",
+    "test:save-project": "bun test/browser/save-project.ts",
     "test:archive": "bun test/browser/archive.ts",
     "test:underlay": "bun test/browser/underlay.ts",
     "test:tools": "bun test/browser/tools.ts",

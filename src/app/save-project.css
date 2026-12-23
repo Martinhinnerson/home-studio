@@ -1,0 +1,18 @@
+/* "Save as project…" and the read-only folder import (#398). */
+.pj-dialog { width: min(420px, calc(100vw - 24px)); max-height: calc(100dvh - 24px); overflow: auto; padding: 18px 20px; border: 1px solid var(--line); border-radius: 14px; background: var(--panel); color: var(--fg); box-shadow: 0 16px 50px #0004; }
+.pj-dialog::backdrop { background: #1d232966; }
+.pj-dialog h3 { margin: 0 0 12px; font-size: 17px; }
+.pj-dialog p { margin: 10px 0 0; overflow-wrap: anywhere; }
+.pj-dialog label { display: block; margin-bottom: 4px; color: var(--muted); }
+.pj-dialog input { width: 100%; padding: 7px 9px; }
+.pj-dialog .pj-note { color: var(--muted); font-size: 12px; }
+.pj-note code { display: block; margin-top: 4px; color: var(--fg); font-size: 12px; user-select: all; }
+.pj-dialog .pj-error { color: var(--danger, #a32b25); }
+.pj-dialog :is(.pj-error, .pj-note):empty { display: none; }
+.pj-missing { margin: 6px 0 0; padding-left: 18px; max-height: 120px; overflow: auto; overflow-wrap: anywhere; font-size: 12px; }
+.pj-missing:empty { display: none; }
+.pj-dialog .pj-check { display: flex; align-items: center; gap: 8px; margin: 12px 0 0; color: var(--fg); min-height: 32px; }
+.pj-dialog .pj-check input { width: auto; }
+.pj-acts { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px; margin-top: 16px; }
+.pj-acts button { min-height: 36px; }
+.pj-dialog button.primary { background: var(--btn-on); border-color: var(--btn-on); color: #fff; }

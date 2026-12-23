@@ -183,6 +183,23 @@ export class Editor {
     }
   }
 
+  /** The same house, now kept in another place (Save as project, #398). `written` is what the new house file holds;
+   *  `relink` rewrites the file references of every version, so undo and unsaved edits work there too. */
+  moveTo(source: Source, written: string, relink: (text: string) => string): void {
+    if (!this.doc) return;
+    const now = this.doc.toString(), next = relink(now), original = this.raw;
+    this.history.map(relink);
+    if (next !== now) this.doc = HouseDocument.parse(next);
+    this.source = source;
+    this.generation++;          // a save still running belongs to the old place
+    this.savedText = HouseDocument.parse(written).toString();
+    this.base = baseHash(written);
+    this.builder.reset();
+    this.changed(original);
+    void this.drafts.flush();
+    this.emit('status');
+  }
+
   /** Why the last refused edit was refused. */
   refusal = '';
 

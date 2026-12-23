@@ -13,24 +13,25 @@ export function imageKind(b: Uint8Array): ImageKind | null {
   return b[0] === 0x89 ? 'png' : b[0] === 0xff ? 'jpg' : 'webp';
 }
 
-export function underlayName(fileName: string, kind: ImageKind, n = 1): string {
+/** `base`: "assets/" in a project folder, where the house's files live (#398). */
+export function underlayName(fileName: string, kind: ImageKind, n = 1, base = ''): string {
   const stem = fileName.replace(/\.[^.]*$/, '').toLowerCase().normalize('NFKD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 60);
   // a name that reads as a credential would be left out of project archives
   const name = stem && !/(^|-)(token|tokens|secret|secrets|credential|credentials|password|passwords)(-|$)/.test(stem) ? stem : 'plan';
-  return `references/${name}${n > 1 ? `-${n}` : ''}.${kind}`;
+  return `${base}references/${name}${n > 1 ? `-${n}` : ''}.${kind}`;
 }
 
 const same = (a: Uint8Array, b: Uint8Array) => a.length === b.length && a.every((v, i) => v === b[i]);
 
 export interface Stored { path: string; written: boolean; why?: string }
 
-/** Puts the picked image beside the house under references/. Never overwrites a different file. */
+/** Puts the picked image beside the house under references/ (assets/references/ in a project). Never overwrites a different file. */
 export async function storeImage(source: Source, fileName: string, bytes: Uint8Array): Promise<Stored> {
   const kind = imageKind(bytes);
   if (!kind) throw new Error(t('Choose a PNG, JPEG or WebP image. PDF pages are not supported yet: export the page as an image.'));
   let path = '', existing = false;
   for (let n = 1; ; n++) {
-    path = underlayName(fileName, kind, n);
+    path = underlayName(fileName, kind, n, source.project ? 'assets/' : '');
     let at: Uint8Array | null = null;
     try { at = await source.readFile(path); } catch { /* free */ }
     if (!at) break;

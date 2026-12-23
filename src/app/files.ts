@@ -21,7 +21,7 @@ export interface Source {
   writeFile?: (path: string, bytes: Uint8Array) => Promise<void>;   // only where the house's folder is open (#224)
   held?: Record<string, string>;        // underlay images only in this page's memory (#224): path -> the picked file's name
   example?: string;                     // the name of the house on the dev server: its folder holds palettes/ (#205)
-  project?: ProjectInfo & { root?: FileSystemDirectoryHandle };   // a project folder's manifest (#398)
+  project?: ProjectInfo & { root?: FileSystemDirectoryHandle; text?: string };   // a project folder's manifest (#398); text: project.yaml where there is no root
 }
 
 const w = globalThis as any;
@@ -110,7 +110,7 @@ async function projectFiles(root: FileSystemDirectoryHandle, project: ProjectInf
 }
 
 /** Every file of a project folder below the house, without private, hidden and built files. */
-async function projectList(dir: FileSystemDirectoryHandle, root: string, depth = 0, prefix = ''): Promise<string[]> {
+export async function projectList(dir: FileSystemDirectoryHandle, root: string, depth = 0, prefix = ''): Promise<string[]> {
   const out: string[] = [];
   for await (const [name, h] of (dir as any).entries() as AsyncIterable<[string, any]>) {
     const path = prefix + name, full = root + path;
@@ -300,12 +300,20 @@ export async function openArchive(): Promise<{ text: string; source: Source } | 
 export async function archiveSource(bytes: Uint8Array, label: string): Promise<{ text: string; source: Source }> {
   const { manifest, files } = await unpackArchive(bytes);
   const text = new TextDecoder().decode(files.get(manifest.house)!);
-  const names = [...files.keys()].filter((n) => n !== 'hstudio.json');
-  return { text, source: { name: manifest.house.split('/').pop()!, label, handle: null, readFile: memoryReader(files), list: async () => names } };
+  const name = manifest.house.split('/').pop()!;
+  let names = [...files.keys()].filter((n) => n !== 'hstudio.json');
+  const yaml = manifest.project === undefined ? null : new TextDecoder().decode(files.get(manifest.project)!);
+  const info = yaml === null ? null : readProjectManifest(yaml, label.replace(/\.hstudio$/i, ''));
+  if (!info) return { text, source: { name, label, handle: null, readFile: memoryReader(files), list: async () => names } };
+  // a project folder's archive (#398): the house's files are beside the house, private ones stay unread
+  const prefix = manifest.house.slice(0, manifest.house.length - name.length);
+  names = names.filter((n) => n.startsWith(prefix) && n !== manifest.project && !isPrivateName(n)).map((n) => n.slice(prefix.length));
+  const own = new Map(names.map((n) => [n, files.get(prefix + n)!]));
+  return { text, source: { name, label: info.name, handle: null, readFile: memoryReader(own), list: async () => names, project: { ...info, text: yaml! } } };
 }
 
 /** The project as an archive: the house text as it is now, the files it names, and the project folders when the source can list them. */
-export async function buildArchive(source: Source, text: string): Promise<{ bytes: Uint8Array; skipped: string[]; missing: string[] }> {
+export async function buildArchive(source: Source, text: string, rewrite?: (files: Map<string, Uint8Array>) => void): Promise<{ bytes: Uint8Array; skipped: string[]; missing: string[] }> {
   const house = source.name;
   const files = new Map<string, Uint8Array>([[house, new TextEncoder().encode(text)]]);
   let raw: unknown = null;
@@ -317,6 +325,7 @@ export async function buildArchive(source: Source, text: string): Promise<{ byte
     if (p === house) continue;
     try { files.set(p, await source.readFile(p)); } catch { missing.push(p); }
   }
+  rewrite?.(files);
   const { bytes, skipped } = await packArchive({ house, files });
   return { bytes, skipped, missing };
 }

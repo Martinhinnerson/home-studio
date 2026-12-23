@@ -58,7 +58,8 @@ export class ModelBuilder {
       const reply = (msg: ToWorker, t: Transferable[] = []) => w.postMessage(msg, t);
       const rf = this.readFile ?? (async (p: string) => { throw new Error(`no file ${p}`); });
       rf(m.path).then(
-        (data) => reply({ type: 'file', rid: m.rid, data }, [data.buffer as ArrayBuffer]),
+        // a copy is handed over: an archive's source gives the same bytes again (export, Save as project)
+        (data) => { const copy = new Uint8Array(data); reply({ type: 'file', rid: m.rid, data: copy }, [copy.buffer]); },
         (e) => reply({ type: 'file', rid: m.rid, error: (e as Error).message }),
       );
       return;
