@@ -10,6 +10,8 @@ import { loadHouse, problemText, type Loaded } from '../core/index.ts';
 import { healthReport, newSince, type HealthInput, type HealthIssue, type HealthReport } from '../core/health.ts';
 import { unknownMaterials, unknownMaterialText } from '../core/ops/material.ts';
 import { inventory } from '../io/asset-inventory.ts';
+import { drift, driftHealth } from '../core/drift.ts';
+import { modelFromHouse } from '../core/home-graph-model.ts';
 import { graphQuery } from './graph-query.ts';
 import { libraryEntries, walk } from './assets.ts';
 import { violationsOf } from './query.ts';
@@ -37,6 +39,9 @@ export async function reportOf(loaded: Loaded, dir: string, revision: string, sn
   if (sb) input.parcel = sb.buildings.map(b => { const e = b.edges.reduce((m, x) => (x.short > m.short ? x : m), b.edges[0]); return { building: b.building, status: b.status, minDistance: b.minDistance, nearestEdge: b.nearestEdge, short: e.short, setback: e.setback }; });
   input.inventory = inventory(raw, files, libraryEntries(), names);
   if (snapshots.length) input.graph = (await graphQuery(loaded.house, raw, revision, { sub: 'problems', snapshots })).result;
+  if (snapshots.length) {
+    try { input.drift = driftHealth(drift({ model: modelFromHouse(loaded.house, raw, revision), snapshot: JSON.parse(readFileSync(snapshots[0], 'utf8')) })); } catch { /* an unreadable snapshot is reported by the graph */ }
+  }
   return healthReport(input);
 }
 

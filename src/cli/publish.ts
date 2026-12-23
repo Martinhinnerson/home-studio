@@ -4,6 +4,8 @@ import { readFile, writeFile } from 'node:fs/promises';
 import { dirname, join, resolve } from 'node:path';
 import { build, writeHouseGlb } from '../build.ts';
 import { HouseDocument, loadHouse } from '../core/index.ts';
+import { drift, driftSummary } from '../core/drift.ts';
+import { modelFromHouse } from '../core/home-graph-model.ts';
 import { planHash, planPreviewHtml, planText, sha256, type BuildManifest } from '../core/publish-plan.ts';
 import { referencedFiles } from '../io/project-deps.ts';
 import { applyPlan, makePlan, PublishError, rollback, status, type Draft } from '../io/publish-flow.ts';
@@ -19,7 +21,7 @@ const HELP = `usage:
   home-studio publish <house.yaml> plan     --target dir:<path> [--viewer house-viewer.js] [--preview plan.html] [--json]
   home-studio publish <house.yaml> apply    --target dir:<path> --approve <plan hash> [--viewer F] [--keep N]
   home-studio publish <house.yaml> rollback --target dir:<path>
-  home-studio publish <house.yaml> status   --target dir:<path>
+  home-studio publish <house.yaml> status   --target dir:<path> [--snapshot f.json]   (with a snapshot: drift summary)
 plan builds the draft in memory and compares it with what the target serves; it writes nothing (except --preview). apply refuses
 without the exact hash the plan printed. Versions go to <target>/versions/<id>/, <target>/active.json points at the live one.`;
 
@@ -76,7 +78,12 @@ export async function runPublish(argv: string[]): Promise<number> {
     const t = parseTarget(String(opt.target));
     if (sub === 'status') {
       const s = await status(t);
-      console.log(opt.json ? JSON.stringify(s, null, 2) : `active: ${s.active ? `${s.active.version} (previous ${s.active.previous ?? 'none'}, at ${s.active.at})` : 'nothing'}\nversions: ${s.versions.join(', ') || 'none'}`);
+      let ds: ReturnType<typeof driftSummary> | undefined;
+      if (typeof opt.snapshot === 'string') {   // K12: HA and model drift against the deployed build
+        const file = resolve(house), text = await readFile(file, 'utf8'), l = loadHouse(text, { dir: dirname(file), lenient: true });
+        ds = driftSummary(drift({ model: modelFromHouse(l.house, l.document.raw(), sha256(text)), snapshot: JSON.parse(await readFile(resolve(opt.snapshot), 'utf8')), draft: (await makeDraft(file)).manifest, deployed: s.manifest }));
+      }
+      console.log(opt.json ? JSON.stringify({ ...s, ...(ds ? { drift: ds } : {}) }, null, 2) : `active: ${s.active ? `${s.active.version} (previous ${s.active.previous ?? 'none'}, at ${s.active.at})` : 'nothing'}\nversions: ${s.versions.join(', ') || 'none'}${ds ? `\ndrift: ${ds.text}` : ''}`);
       return 0;
     }
     if (sub === 'rollback') {

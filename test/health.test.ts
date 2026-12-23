@@ -47,11 +47,11 @@ test('core: severity, ids, action and goto for each source; duplicates are folde
 test('cli: the fixture with known failures; --json and text agree; HA only with a snapshot', () => {
   const j = JSON.parse(hs(['health', file, '--snapshot', snap, '--json']).out);
   const codes = j.issues.map((i: any) => i.code).sort();
-  expect(codes).toEqual(['asset-missing', 'ha-graph-warning', 'ha-unknown-entity', 'ha-unknown-entity', 'outside-rooms', 'overlap', 'terrain-warning', 'unknown-material']);
-  expect(j.counts).toMatchObject({ error: 2, warning: 6 });
+  expect(codes).toEqual(['asset-missing', 'drift-new', 'drift-new', 'drift-removed', 'drift-removed', 'ha-graph-warning', 'ha-unknown-entity', 'ha-unknown-entity', 'outside-rooms', 'overlap', 'terrain-warning', 'unknown-material']);
+  expect(j.counts).toMatchObject({ error: 2, warning: 8 });
   const text = hs(['health', file, '--snapshot', snap]);
   expect(text.status).toBe(2);
-  expect(text.out).toContain('2 error(s), 6 warning(s)');
+  expect(text.out).toContain('2 error(s), 8 warning(s)');
   for (const c of codes) expect(text.out).toContain(c);
   const noHa = JSON.parse(hs(['health', file, '--json']).out);
   expect(noHa.issues.some((i: any) => i.source === 'ha')).toBe(false);

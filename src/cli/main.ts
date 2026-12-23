@@ -33,6 +33,7 @@ const USAGE = `usage:
   home-studio confirm|guess|unmark <house.yaml> <id> <q,q|all> [--dry-run]  (mark how sure a measurement is; certainty --help)
   home-studio records <house.yaml> list|show <id>|set <id> key=value...|orphans [--json]  (private object records in <house>.records.yaml)
   home-studio mcp     <project folder> [--write]  (MCP server on stdio, docs/mcp.md)
+  home-studio drift   <house.yaml> --snapshot f.json [--target dir:<path>|--manifest m.json] [--json]  (model vs HA vs deployed build)
   home-studio health  <house.yaml> [--snapshot f] [--since REV] [--json]
   home-studio troubleshoot <house.yaml> --snapshot f.json [--json]  (unavailable/stale/low-battery devices: where, observations, likely causes)
   home-studio views <house.yaml> list | export-path <id> [--fps 30] [--json]  (saved views and walkthrough keyframes, views --help)
@@ -119,6 +120,7 @@ async function main() {
   if (cmd === 'feasible') { process.exitCode = await (await import('./feasible.ts')).runFeasible(rest); return; }
   if (cmd === 'lighting') { process.exitCode = await (await import('./lighting.ts')).runLighting(rest); return; }
   if (cmd === 'cutfill') { process.exitCode = (await import('./cutfill.ts')).runCutFill(rest); return; }
+  if (cmd === 'drift') { process.exitCode = await (await import('./drift.ts')).runDrift(rest); return; }
   if (cmd === 'health') { process.exitCode = await (await import('./health.ts')).runHealth(rest); return; }
   if (cmd === 'playback') { process.exitCode = await (await import('./playback.ts')).runPlayback(rest); return; }
   if (cmd === 'investigate') { process.exitCode = await (await import('./investigate.ts')).runInvestigate(rest); return; }
