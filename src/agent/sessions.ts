@@ -9,7 +9,9 @@ import { mkdir, mkdtemp, readdir, readFile, rename, rm, writeFile } from 'node:f
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { parseProposal } from '../app/proposals.ts';
+import { parse as parseYaml } from 'yaml';
 import { syncAssets, type Copied } from './assets.ts';
+import { parsePhotos, photoBytes, photoContext, photoProblems } from './photos.ts';
 import { AgentFailure, type Provider, type ProviderEvent } from './provider.ts';
 import { LIMITS, type AgentEvent, type AgentInfo, type ChatContext, type ChatRequest, type ProposalDecision, type ProviderId } from './protocol.ts';
 
@@ -23,8 +25,8 @@ const text = (v: unknown, field: string, max: number) => (typeof v === 'string' 
 
 /** Checks a POST /api/agent/chat body; unknown fields are refused, so nothing is sent that the page did not show. */
 export function parseChatRequest(v: unknown, providers: readonly ProviderId[]): ChatRequest {
-  if (!isObj(v)) return bad('expected {provider, conversation, message, draft: {text}, context?, house?, decisions?}');
-  for (const k of Object.keys(v)) if (!['provider', 'conversation', 'message', 'draft', 'context', 'house', 'decisions'].includes(k)) bad(`unknown field '${k}'`);
+  if (!isObj(v)) return bad('expected {provider, conversation, message, draft: {text}, context?, house?, decisions?, photos?}');
+  for (const k of Object.keys(v)) if (!['provider', 'conversation', 'message', 'draft', 'context', 'house', 'decisions', 'photos'].includes(k)) bad(`unknown field '${k}'`);
   if (!providers.includes(v.provider)) bad(`provider is one of ${providers.join(', ') || '(none)'}`);
   if (typeof v.conversation !== 'string' || !CONVERSATION.test(v.conversation)) bad('conversation is 8 to 64 of a-z, 0-9 and -');
   const message = text(v.message, 'message', LIMITS.message);
@@ -49,6 +51,7 @@ export function parseChatRequest(v: unknown, providers: readonly ProviderId[]): 
     out.context = ctx;
   }
   if (v.house !== undefined) out.house = text(v.house, 'house', 200);
+  if (v.photos !== undefined) out.photos = parsePhotos(v.photos);
   if (v.decisions !== undefined) {
     if (!Array.isArray(v.decisions) || v.decisions.length > LIMITS.decisions) bad(`decisions is a list of at most ${LIMITS.decisions}`);
     out.decisions = v.decisions.map((d: unknown): ProposalDecision => {
@@ -78,6 +81,15 @@ export function contextText(ctx: ChatContext = {}, changed = false, decisions: P
   return rows.length ? `[Editor]\n${rows.join('\n')}\n[/Editor]\n\n` : '';
 }
 
+/** The name of the room with this key in the draft, if it has one. */
+function roomName(draft: string, key?: string): string | undefined {
+  if (!key) return undefined;
+  try {
+    for (const f of parseYaml(draft)?.floors ?? []) for (const r of f?.rooms ?? []) if (String(r?.key) === key && typeof r?.name === 'string') return r.name;
+  } catch { /* the agent's tools say what is wrong with the draft */ }
+  return undefined;
+}
+
 /** As `inspect` reports it: sha256 of the file's bytes, base64url. */
 export const revisionOf = (text: string) => createHash('sha256').update(Buffer.from(text, 'utf8')).digest('base64url');
 
@@ -87,6 +99,8 @@ interface Conversation {
   files: Copied;
   /** messages of stopped turns that no session of the agent holds, told with the next one */
   unheard: string[];
+  /** photos were sent in this conversation: from then on its proposals follow the photo rules (#403) */
+  photos?: boolean;
 }
 export interface Turn { run(emit: (e: AgentEvent) => void, signal: AbortSignal): Promise<void> }
 export interface SessionsOptions {
@@ -180,7 +194,9 @@ export class AgentSessions {
     let heard = false;   // the provider's session holds this turn's message
     const timer = setTimeout(() => ac.abort(new AgentFailure('timeout', `no answer within ${Math.round((this.opt.turnMs ?? LIMITS.turnMs) / 1000)} s`)), this.opt.turnMs ?? LIMITS.turnMs);
     try {
-      if (!(await provider.info()).available) throw new AgentFailure('unavailable', `${provider.id} is not available on this computer`);
+      const about = await provider.info();
+      if (!about.available) throw new AgentFailure('unavailable', `${provider.id} is not available on this computer`);
+      if (req.photos && !about.photos) throw new AgentFailure('invalid_input', `${about.label} cannot look at photos`);
       const houseDir = join(c.folder, 'house'), house = join(houseDir, 'house.yaml'), proposals = join(houseDir, '.home-studio', 'proposals');
       const tmp = `${house}.${randomBytes(6).toString('hex')}.tmp`;
       await writeFile(tmp, req.draft.text, { mode: 0o600 });
@@ -189,11 +205,14 @@ export class AgentSessions {
       const notes = await syncAssets(req.draft.text, source, houseDir, c.files);
       if (c.provider !== provider.id) c.unheard = [];
       const resume = c.provider === provider.id ? c.session : undefined;
-      const revision = revisionOf(req.draft.text), context = contextText(req.context, !!resume && c.revision !== revision, req.decisions, notes);
+      const revision = revisionOf(req.draft.text);
+      const context = contextText(req.context, !!resume && c.revision !== revision, req.decisions, notes) + (req.photos ? photoContext(req.photos, roomName(req.draft.text, req.photos.room)) : '');
+      if (req.photos) c.photos = true;
       const earlier = c.unheard.length
         ? `[Earlier in this conversation]\nThe person wrote the following and stopped you before you answered:\n${c.unheard.join('\n---\n')}\n[/Earlier]\n\n` : '';
       c.provider = provider.id;
-      emit({ type: 'start', revision, sent: { message: req.message.length, draft: req.draft.text.length, context: context.length } });
+      emit({ type: 'start', revision, sent: { message: req.message.length, draft: req.draft.text.length, context: context.length,
+        ...(req.photos ? { photos: { count: req.photos.images.length, bytes: photoBytes(req.photos) } } : {}) } });
 
       const seen = new Map<string, string>();
       const read = async () => {
@@ -213,12 +232,17 @@ export class AgentSessions {
           seen.set(n, s);
           try {
             const p = parseProposal(JSON.parse(s));
-            if (p.revision === revision && p.status === 'open' && p.house === 'house.yaml') emit({ type: 'proposal', proposal: p });
+            if (p.revision !== revision || p.status !== 'open' || p.house !== 'house.yaml') continue;
+            // the MCP server applied the photo rules; anything else that reached the folder is not shown
+            const problems = c.photos ? photoProblems(p.groups, { needGuesses: true }) : [];
+            if (problems.length) emit({ type: 'text', delta: `\n\n(Proposal "${p.title}" was set aside: ${problems.slice(0, 3).join('; ')}.)\n\n` });
+            else emit({ type: 'proposal', proposal: p });
           } catch { /* half written or not a proposal: the next scan sees it again if it changes */ }
         }
       }));
 
-      const result = await provider.turn({ folder: c.folder, house, revision, prompt: earlier + context + req.message, message: req.message, resume, signal: ac.signal },
+      const result = await provider.turn({ folder: c.folder, house, revision, prompt: earlier + context + req.message, message: req.message, resume, signal: ac.signal,
+        ...(req.photos ? { images: req.photos.images } : {}), ...(c.photos ? { photoRules: true } : {}) },
         (e: ProviderEvent) => {
           // kept even when stopped, so the next message continues from here
           if (e.type === 'session') { heard = true; c.session = e.session; c.revision = revision; c.unheard = []; return; }

@@ -5,7 +5,7 @@ import { realpathSync, rmSync } from 'node:fs';
 import { writeFile } from 'node:fs/promises';
 import { homedir } from 'node:os';
 import { join, resolve } from 'node:path';
-import { AgentFailure, toolSummary, type Provider, type ProviderEvent, type TurnRequest, type TurnResult } from './provider.ts';
+import { AgentFailure, PHOTO_RULES_ENV, toolSummary, type Provider, type ProviderEvent, type TurnRequest, type TurnResult } from './provider.ts';
 import type { ProviderInfo } from './protocol.ts';
 
 const MAIN = resolve(import.meta.dir, '../cli/main.ts');
@@ -24,16 +24,24 @@ Answer briefly, in the person's language, in plain sentences and short lists (no
 things by name. Metres and degrees.`;
 
 /** The MCP configuration: only home-studio, read-only, for the conversation's house folder. */
-export function mcpConfig(houseDir: string, bun = process.execPath, main = MAIN) {
-  return { mcpServers: { 'home-studio': { command: bun, args: [main, 'mcp', houseDir] } } };
+export function mcpConfig(houseDir: string, bun = process.execPath, main = MAIN, env?: Record<string, string>) {
+  return { mcpServers: { 'home-studio': { command: bun, args: [main, 'mcp', houseDir], ...(env ? { env } : {}) } } };
+}
+
+/** The message as Claude Code's stream-json input: the photos (#403), then the text. One line, on stdin. */
+export function imageMessage(prompt: string, images: { type: string; data: string }[]): string {
+  const content = [...images.map((p) => ({ type: 'image', source: { type: 'base64', media_type: p.type, data: p.data } })), { type: 'text', text: prompt }];
+  return JSON.stringify({ type: 'user', message: { role: 'user', content } }) + '\n';
 }
 
 /** The command line, without the message (sent on stdin). */
-export function claudeArgs(o: { bin: string; model: string; mcpConfig: string; resume?: string; systemPrompt?: string }): string[] {
+export function claudeArgs(o: { bin: string; model: string; mcpConfig: string; resume?: string; systemPrompt?: string; images?: boolean }): string[] {
   return [
     o.bin, '-p',
     '--model', o.model,
     '--output-format', 'stream-json', '--verbose', '--include-partial-messages',
+    // with photos the message is one stream-json line (imageMessage) instead of plain text
+    ...(o.images ? ['--input-format', 'stream-json'] : []),
     '--mcp-config', o.mcpConfig, '--strict-mcp-config',
     '--tools', '',
     '--allowedTools', 'mcp__home-studio',
@@ -107,15 +115,16 @@ export function createClaudeProvider(opt: ClaudeOptions = {}): Provider {
       if (!b) return { ...base, available: false, note: 'Install Claude Code and sign in (claude), then reload.' };
       const v = await probe(b);
       if (v.error) return { ...base, available: false, note: v.error };
-      return { ...base, available: true, version: v.version, note: 'It can read the draft and propose changes for you to review; it cannot save, publish or reach Home Assistant.' };
+      return { ...base, available: true, photos: true, version: v.version, note: 'It can read the draft and propose changes for you to review; it cannot save, publish or reach Home Assistant.' };
     },
 
     async turn(req: TurnRequest, emit: (e: ProviderEvent) => void): Promise<TurnResult> {
       const b = bin();
       if (!b) throw new AgentFailure('unavailable', 'Claude Code is not installed');
       const config = join(req.folder, 'mcp.json');
-      await writeFile(config, JSON.stringify(mcpConfig(join(req.folder, 'house'))), { mode: 0o600 });
-      const argv = claudeArgs({ bin: b, model: model(), mcpConfig: config, resume: req.resume });
+      await writeFile(config, JSON.stringify(mcpConfig(join(req.folder, 'house'), undefined, undefined, req.photoRules ? { ...PHOTO_RULES_ENV } : undefined)), { mode: 0o600 });
+      const images = req.images?.length ? req.images : undefined;
+      const argv = claudeArgs({ bin: b, model: model(), mcpConfig: config, resume: req.resume, images: !!images });
       const proc = Bun.spawn(argv, { cwd: req.folder, stdin: 'pipe', stdout: 'pipe', stderr: 'pipe', env: childEnv(req.folder) });
       let killTimer: Timer | undefined;
       const stop = () => {
@@ -124,7 +133,7 @@ export function createClaudeProvider(opt: ClaudeOptions = {}): Provider {
       };
       if (req.signal.aborted) stop(); else req.signal.addEventListener('abort', stop, { once: true });
       try {
-        proc.stdin.write(req.prompt);
+        proc.stdin.write(images ? imageMessage(req.prompt, images) : req.prompt);
         await proc.stdin.end();
       } catch { /* it ended already; its status says why */ }
 

@@ -4,6 +4,7 @@
 // only ever set as textContent.
 import { LIMITS, type AgentErrorCode, type AgentEvent, type AgentInfo, type ChatContext, type ChatRequest, type ContextRef, type ProposalDecision, type ProviderInfo } from '../agent/protocol.ts';
 import { chatMarks } from './chat-marks.ts';
+import { kb, photoTray } from './chat-photos.ts';
 import type { Editor, Selection } from './editor.ts';
 import { proposalCard } from './proposal-review.ts';
 import { refOf } from './selection-set.ts';
@@ -75,7 +76,9 @@ export async function mountAgentPanel(ed: Editor, vp: Viewport, opts: AgentPanel
   const input = el('textarea', { class: 'chat-input', rows: '3', maxlength: String(LIMITS.message), placeholder: 'Ask about this house…', 'aria-label': 'Message' });
   const send = el('button', { type: 'submit', class: 'chat-send primary' }, 'Send');
   const stop = el('button', { type: 'button', class: 'chat-stop' }, 'Stop');
-  const form = el('form', { class: 'chat-form' }, chips, sends, input, el('div', { class: 'chat-actions' }, send, stop));
+  const photos = photoTray(() => { placeholder(); renderContext(); }, (t) => notice(t));
+  const placeholder = () => { input.placeholder = photos.count() ? 'What should it draft from these photos? Empty: furniture, doors, windows and finishes' : 'Ask about this house…'; };
+  const form = el('form', { class: 'chat-form' }, photos.element, chips, sends, input, el('div', { class: 'chat-actions' }, photos.button, el('span', { class: 'chat-gap' }), send, stop));
   dock.replaceChildren(head, connect, log, activity, form);
 
   // --- connect -------------------------------------------------------------------------------------
@@ -180,8 +183,9 @@ export async function mountAgentPanel(ed: Editor, vp: Viewport, opts: AgentPanel
       shown.push(back);
     }
     chips.replaceChildren(...shown);
+    const pics = photos.summary();
     sends.textContent = !ed.doc || !connected ? 'Open a house to ask about it.'
-      : `Sends your message, the unsaved draft (${count(draftChars)} characters)`
+      : `Sends your message, ${pics ? pics + ', ' : ''}the unsaved draft (${count(draftChars)} characters)`
         + (news().length ? ', what you did with its proposals' : '')
         + (kept.length ? ' and the context above.' : '. No other context.')
         + (over > 0 ? ` Only the first ${LIMITS.selection} selected objects are sent.` : '')
@@ -201,7 +205,11 @@ export async function mountAgentPanel(ed: Editor, vp: Viewport, opts: AgentPanel
     send.hidden = !!turn;
     stop.hidden = !turn;
     send.disabled = !ed.doc;
-    if (talking) { measureDraft(); renderContext(); }
+    photos.offer(talking && !!connected!.photos);
+    if (talking) {
+      photos.rooms((ed.raw?.floors?.[vp.floor]?.rooms ?? []).filter((r: any) => r?.key !== undefined).map((r: any) => ({ key: String(r.key), name: String(r.name ?? r.key) })));
+      measureDraft(); renderContext();
+    }
   }
 
   // --- the conversation ------------------------------------------------------------------------------
@@ -225,6 +233,7 @@ export async function mountAgentPanel(ed: Editor, vp: Viewport, opts: AgentPanel
     forget();
     conversation = crypto.randomUUID();
     removed.clear();
+    photos.clear();
     cards.clear();
     decided.clear();
     told.clear();
@@ -235,7 +244,7 @@ export async function mountAgentPanel(ed: Editor, vp: Viewport, opts: AgentPanel
   }
 
   async function ask(): Promise<void> {
-    const message = input.value.trim();
+    const message = input.value.trim() || (photos.count() ? 'Plan this room from the photos: propose its furniture, doors and windows, and finishes.' : '');
     if (!message || turn || !connected || !ed.doc) return;
     if (opts.commit && !opts.commit()) return;
     const text = ed.doc.toString();
@@ -244,8 +253,10 @@ export async function mountAgentPanel(ed: Editor, vp: Viewport, opts: AgentPanel
     if (ed.source?.example) request.house = ed.source.example;
     const decisions = news();
     if (decisions.length) request.decisions = decisions;
+    const pics = connected.photos ? photos.take() : null;
+    if (pics) request.photos = pics.set;
     const reply = el('div', { class: 'chat-msg agent' });
-    const asked = el('div', { class: 'chat-msg you' }, message);
+    const asked = el('div', { class: 'chat-msg you' }, ...(pics ? [el('div', { class: 'chat-sent-photos' }, ...pics.urls.map((src, i) => el('img', { src, alt: `Photo ${i + 1}` })))] : []), message);
     add(asked);
     add(reply);
     log.scrollTop = log.scrollHeight;
@@ -261,11 +272,14 @@ export async function mountAgentPanel(ed: Editor, vp: Viewport, opts: AgentPanel
       ended = true;
       add(el('p', { class: 'chat-error', role: 'alert' }, `${title}. ${detail}`), reply);
       if (!started && !input.value) input.value = message;      // nothing was answered: the message is not lost
+      if (!started && pics) photos.restore();                    // nor the photos
     };
     const handle = (event: AgentEvent) => {
       if (event.type === 'start') {
         activity.textContent = 'Thinking…';
-        add(el('p', { class: 'chat-sent' }, `Sent ${count(event.sent.message)} characters of message, ${count(event.sent.draft)} of draft, ${count(event.sent.context)} of context.`), asked);
+        const p = event.sent.photos;
+        add(el('p', { class: 'chat-sent' }, `Sent ${count(event.sent.message)} characters of message, ${count(event.sent.draft)} of draft, ${count(event.sent.context)} of context`
+          + (p ? `, ${p.count} photo${p.count > 1 ? 's' : ''} (${kb(p.bytes)}).` : '.')), asked);
         return;
       }
       if (event.type === 'error') return fail(ERRORS[event.code] ?? 'The agent failed', String(event.message));

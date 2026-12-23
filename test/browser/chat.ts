@@ -148,6 +148,40 @@ async function endToEnd(): Promise<void> {
   await say(page, 'Fresh start');
   await idle(page);
   assert.match(await last(page).innerText(), /Fake answer 1\./);
+
+  // room photos (#403): a JPEG with camera and location data goes out re-encoded without it; the proposal marks guesses
+  const jpeg = Buffer.from(await page.evaluate(async () => {
+    const c = Object.assign(document.createElement('canvas'), { width: 2400, height: 1600 });
+    const g = c.getContext('2d')!; g.fillStyle = '#d8c8b0'; g.fillRect(0, 0, 2400, 1600); g.fillStyle = '#556'; g.fillRect(300, 900, 1200, 400);
+    const b = await new Promise<Blob>((done) => c.toBlob((x) => done(x!), 'image/jpeg', 0.9));
+    return [...new Uint8Array(await b.arrayBuffer())];
+  }));
+  const app1 = Buffer.concat([Buffer.from([0xff, 0xe1, 0, 16]), Buffer.from('Exif\0\0GPS-59.3N')]);
+  const withExif = Buffer.concat([jpeg.subarray(0, 2), app1, jpeg.subarray(2)]);
+  await page.setInputFiles('.chat-photos input[type=file]', [{ name: 'IMG_0042.jpg', mimeType: 'image/jpeg', buffer: withExif }, { name: 'b.jpg', mimeType: 'image/jpeg', buffer: jpeg }]);
+  await page.waitForSelector('.chat-thumb:nth-child(2) img');
+  await page.selectOption('.chat-known select', 'studio');
+  await page.fill('.chat-known input >> nth=0', '6');
+  await page.locator('.chat-known input >> nth=0').dispatchEvent('change');
+  assert.match(await page.locator('.chat-sends').innerText(), /2 photos \(JPEG, 1600 px, [\d.]+ [KM]B; saved again here, so no camera or location data\), the room Studio, the sizes you know \(width 6 m\)/);
+  await shot(page, 'photos-attached');
+  const photoReq = page.waitForRequest((r) => r.url().endsWith('/api/agent/chat') && r.method() === 'POST');
+  await say(page, 'Please propose furniture from these');
+  const sentPhotos = JSON.parse((await photoReq).postData()!).photos;
+  await idle(page);
+  assert.equal(sentPhotos.images.length, 2);
+  assert.deepEqual([sentPhotos.room, sentPhotos.known], ['studio', { width: 6 }]);
+  for (const p of sentPhotos.images) {
+    const b = Buffer.from(p.data, 'base64');
+    assert(!b.includes(Buffer.from('Exif')) && !b.includes(Buffer.from('GPS-59')), 'no camera or location data leaves the page');
+  }
+  assert.equal(JSON.stringify(sentPhotos).includes('IMG_0042'), false, 'nor the file name');
+  assert.match(await last(page).innerText(), /I got 2 photos\.[\s\S]*Furniture from your photos/);
+  assert.equal(await page.locator('.chat-msg.you').last().locator('img').count(), 2);
+  assert(await page.locator('.chat-photos').isHidden(), 'sent photos leave the tray');
+  await shot(page, 'photos-proposal');
+  await page.locator('.proposal-card button', { hasText: /^Accept/ }).last().click();
+  await page.waitForFunction(() => /type: sofa.*guessed: all/.test((window as any).studio.ed.doc.toString()));
   await page.close();
   await real.stop(true);
 }

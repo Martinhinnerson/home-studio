@@ -105,6 +105,38 @@ Tests: `test/agent.test.ts` (requests, conversations, the fake, the Claude provi
 `test/fixtures/agent/fake-claude.ts`, Stop and timeouts kill the process) and `test/agent-api.test.ts` (routes and access
 checks). Neither calls a real model. `test/agent-context.test.ts` covers the house's files, decisions and Stop.
 
+## Photos (#403)
+
+Plan a room from photos: in the dock, **Photos** (shown when the provider can look at pictures) adds up to
+`LIMITS.photos` (6) pictures, with the room they show and the width, depth and ceiling height if known. The page draws
+each one onto a canvas and saves it again as a JPEG (upright, at most 1600 px, at most 700 KB, 3 MB in all), so no
+camera, time or location data and no file name leaves it; the "Sends …" line names the photos, their size, the room and
+the known sizes before Send. With photos and no text the message asks for furniture, doors and windows, and finishes.
+Photos go with one message and leave the tray; an unanswered message puts them back.
+
+- **Server**: `ChatRequest.photos` = `{images: [{type: "image/jpeg", data: base64}], room?, known?: {width?, depth?, height?}}`,
+  checked by `parsePhotos` (`src/agent/photos.ts`): JPEG only, no Exif, XMP or other application blocks (a colour profile
+  is allowed), within the limits. A `[Photos]` block before the message says what they are, the known sizes and the
+  rules below. `start` reports `sent.photos` (count, bytes). A provider without `photos: true` refuses them.
+- **No new tools**: Claude Code gets them inside the message (`--input-format stream-json`, one user message on stdin
+  with image blocks, `imageMessage`); they are held only in its transcript of the conversation's folder, removed with it.
+  Codex gets them as `-i` files in `<folder>/photos/`, outside the house folder its tools reach, deleted when the turn
+  ends (its image tool `view_image` stays off; `codex debug prompt-input` with `-i` and these settings still offers only
+  `exec` and `wait`). The fake provider answers "I got N photos" and, asked to propose, proposes a sofa.
+- **The photo rules** (`withPhotoRules`, `photoProblems`), for every proposal in a conversation once photos were sent:
+  only `item.add` (indoor catalogue types, or `box` with a `lib:` model from the library), `opening.add`, `wall.paint`,
+  `room.set` material and `guess`; no `entity`, no other fields, nothing that looks like a URL or a file, at most 40 new
+  items. Every new item and opening gets a batch alias and `{"op":"guess","id":"@alias","quantities":"all"}` after it
+  (certainty ops accept aliases of the same batch), so accepting marks its size and place guessed. The MCP server
+  applies them when the provider starts it with `HOME_STUDIO_PROPOSAL_RULES=photos` (Claude: `env` in `mcp.json`;
+  Codex: `mcp_servers.home-studio.env`), so the agent hears why a proposal is refused; the chat server checks again
+  before showing a card and sets aside one that breaks them (a note in the answer). A refusal, a timeout or an invalid
+  reply leaves the draft as it was: proposals only change it when the person accepts, as one undo step.
+
+Checked with real turns (Claude Code 2.1.357, sonnet, 2026-12-23): three rendered views of small-villa's living room
+against a draft with that room emptied gave one proposal of six guessed items; asked to use a URL model and an entity
+binding, the agent declined both. Not checked with a real Codex turn (no Home Studio Codex login).
+
 ## Codex (#274)
 
 `codex exec --json --ephemeral` in the conversation's folder; `codexArgs` is the whole command line (pinned by

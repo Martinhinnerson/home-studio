@@ -14,6 +14,8 @@ import { editHouse } from '../edit.ts';
 import { doHouse, DO_HELP, VALUE_FLAGS } from '../do.ts';
 import { COMMANDS } from '../../app/commands.ts';
 import { dispatch, parseArgs, proposalFailure } from '../propose.ts';
+import { withPhotoRules } from '../../agent/photos.ts';
+import { AgentFailure } from '../../agent/provider.ts';
 import { recipeFailure, recipeRun } from '../recipe.ts';
 import { recipeInfo, recipeList } from '../../core/recipes/index.ts';
 import { adoptTrial, compareTrialSet, discardTrials, listTrialSets, parseLayouts, proposeTrial, runTrials, trialFailure, trialReportText } from '../trial.ts';
@@ -136,6 +138,11 @@ async function proposals(args: Record<string, any>, root: string): Promise<Conte
   if ((args.proposal !== undefined) !== (action === 'create')) throw invalidInput('proposal={...} goes with action create, and only that; show and check take the stored id');
   if (args.preview && action !== 'show') throw invalidInput('preview is for show');
   if (args.proposal !== undefined && Buffer.byteLength(JSON.stringify(args.proposal)) > 65536) throw invalidInput('the proposal exceeds 64 KiB');
+  // a chat that plans from photos (#403) starts this server with these rules: narrower proposals, new things guessed
+  if (action === 'create' && process.env.HOME_STUDIO_PROPOSAL_RULES === 'photos') {
+    try { args = { ...args, proposal: withPhotoRules(args.proposal) }; }
+    catch (e) { throw e instanceof AgentFailure ? new CliFailure(2, { code: 'invalid_input', message: e.message.slice(0, 1200) }) : e; }
+  }
   const argv = [file, action, ...(id === undefined ? [] : [id]), ...flags(args, ['expect', 'groups', 'note', 'floor']),
     ...(['all', 'ops', 'rebase', 'drop_refs'] as const).flatMap((k) => (args[k] ? [`--${k.replace('_', '-')}`] : []))];
   const run = async (more: string[] = []) => {

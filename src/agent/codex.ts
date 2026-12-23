@@ -16,10 +16,10 @@
 //   - During a turn anything else (a command, a file change, a web search, another server) stops the turn (allowedItem).
 // codexArgs is the whole command line; test/agent-codex.test.ts pins it.
 import { existsSync, mkdirSync, readdirSync, rmSync } from 'node:fs';
-import { mkdir, readFile, writeFile } from 'node:fs/promises';
+import { mkdir, readFile, rm, writeFile } from 'node:fs/promises';
 import { homedir, tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
-import { AgentFailure, toolSummary, type Provider, type ProviderEvent, type TurnRequest, type TurnResult } from './provider.ts';
+import { AgentFailure, PHOTO_RULES_ENV, toolSummary, type Provider, type ProviderEvent, type TurnRequest, type TurnResult } from './provider.ts';
 import type { ProviderInfo } from './protocol.ts';
 import { SYSTEM_PROMPT } from './claude.ts';
 
@@ -53,7 +53,7 @@ export function allowedItem(item: any): boolean {
 const toml = (s: string) => JSON.stringify(s);   // a TOML basic string is a JSON string for what we put in it
 
 /** The settings, shared by the turn and the tool check. */
-export function codexConfig(o: { model: string; catalog: string; houseDir: string; bun?: string; main?: string; systemPrompt?: string }): string[] {
+export function codexConfig(o: { model: string; catalog: string; houseDir: string; bun?: string; main?: string; systemPrompt?: string; photoRules?: boolean }): string[] {
   const kv = [
     `model=${toml(o.model)}`,
     `model_catalog_json=${toml(o.catalog)}`,
@@ -75,12 +75,14 @@ export function codexConfig(o: { model: string; catalog: string; houseDir: strin
     `mcp_servers.${SERVER}.required=true`,
     // its tools cannot write the draft (no --write); proposals are files in the conversation's folder
     `mcp_servers.${SERVER}.default_tools_approval_mode="approve"`,
+    // a conversation that plans from photos (#403): its proposals follow the photo rules
+    ...(o.photoRules ? Object.entries(PHOTO_RULES_ENV).map(([k, v]) => `mcp_servers.${SERVER}.env.${k}=${toml(v)}`) : []),
   ];
   return [...DISABLED_FEATURES.flatMap((f) => ['--disable', f]), ...kv.flatMap((s) => ['-c', s])];
 }
 
 /** The command line; the message goes on stdin (`-`). */
-export function codexArgs(o: { bin: string; model: string; catalog: string; folder: string; bun?: string; main?: string; systemPrompt?: string }): string[] {
+export function codexArgs(o: { bin: string; model: string; catalog: string; folder: string; bun?: string; main?: string; systemPrompt?: string; photoRules?: boolean; images?: string[] }): string[] {
   return [
     o.bin, 'exec',
     '--json', '--ephemeral', '--skip-git-repo-check',
@@ -89,6 +91,8 @@ export function codexArgs(o: { bin: string; model: string; catalog: string; fold
     '--color', 'never',
     '-C', o.folder,
     ...codexConfig({ ...o, houseDir: join(o.folder, 'house') }),
+    // photos (#403) attach to the message; the image tool (view_image) stays off
+    ...(o.images ?? []).flatMap((f) => ['-i', f]),
     '-',
   ];
 }
@@ -270,7 +274,7 @@ export function createCodexProvider(opt: CodexOptions = {}): Provider {
       if (c.error) return { ...base, destination: destination(c.model), available: false, ...(c.version ? { version: c.version } : {}), note: c.error };
       const problem = await loginProblem(b);
       if (problem) return { ...base, destination: destination(c.model), available: false, version: c.version, note: problem };
-      return { ...base, destination: destination(c.model), available: true, version: c.version,
+      return { ...base, destination: destination(c.model), available: true, photos: true, version: c.version,
         note: 'It can read the draft and propose changes for you to review; it has no shell, files or web, and cannot save, publish or reach Home Assistant.' };
     },
 
@@ -289,7 +293,25 @@ export function createCodexProvider(opt: CodexOptions = {}): Provider {
       let history: Exchange[] = [];
       if (req.resume) try { history = JSON.parse(await readFile(historyFile, 'utf8')); } catch { history = []; }
 
-      const argv = codexArgs({ bin: b, model: c.model, catalog, folder: req.folder });
+      // photos go to Codex as files in the conversation's folder (outside the house the tools reach), only for this turn
+      const photoDir = join(req.folder, 'photos'), images: string[] = [];
+      await rm(photoDir, { recursive: true, force: true });
+      if (req.images?.length) {
+        await mkdir(photoDir, { mode: 0o700 });
+        for (const [i, p] of req.images.entries()) {
+          const f = join(photoDir, `${i + 1}.jpg`);
+          await writeFile(f, Buffer.from(p.data, 'base64'), { mode: 0o600, flag: 'wx' });
+          images.push(f);
+        }
+      }
+      try { return await answer(req, emit, { b, model: c.model, catalog, historyFile, history, own, images }); }
+      finally { await rm(photoDir, { recursive: true, force: true }); }
+    },
+  };
+
+  async function answer(req: TurnRequest, emit: (e: ProviderEvent) => void, t: { b: string; model: string; catalog: string; historyFile: string; history: Exchange[]; own: string; images: string[] }): Promise<TurnResult> {
+      const { b, catalog, historyFile, history, own, images } = t;
+      const argv = codexArgs({ bin: b, model: t.model, catalog, folder: req.folder, photoRules: req.photoRules, images });
       const proc = Bun.spawn(argv, { cwd: req.folder, stdin: 'pipe', stdout: 'pipe', stderr: 'pipe',
         env: codexEnv({ home: join(own, 'home'), codexHome: codexHome(), folder: req.folder }) });
       let killTimer: Timer | undefined, broken: string | undefined;
@@ -349,6 +371,5 @@ export function createCodexProvider(opt: CodexOptions = {}): Provider {
       history.push({ person: req.prompt, answer: answer.join('\n\n') });
       await writeFile(historyFile, JSON.stringify(history.slice(-20)), { mode: 0o600 });
       return { session: `codex-${history.length}`, usage };
-    },
-  };
+  }
 }

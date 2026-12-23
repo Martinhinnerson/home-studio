@@ -1,7 +1,7 @@
 // What a chat provider does for one turn (#274). A provider gets a folder holding the draft as house/house.yaml and a
 // prompt, streams what it says and does, and returns the session to continue from. src/agent/sessions.ts owns folders,
 // limits and proposals; providers only talk to their agent.
-import type { AgentErrorCode, ProviderId, ProviderInfo } from './protocol.ts';
+import type { AgentErrorCode, Photo, ProviderId, ProviderInfo } from './protocol.ts';
 
 export interface TurnRequest {
   /** the conversation's folder: house/house.yaml is the draft, the provider may keep its own files beside it */
@@ -16,7 +16,13 @@ export interface TurnRequest {
   /** the session returned by the previous turn of this conversation */
   resume?: string;
   signal: AbortSignal;
+  /** photos sent with this message (#403): passed to the model as part of the message, never as files it can open */
+  images?: Photo[];
+  /** this conversation plans from photos: its MCP server applies the photo rules to proposals (src/agent/photos.ts) */
+  photoRules?: boolean;
 }
+/** The MCP server's environment for a conversation with photo rules. */
+export const PHOTO_RULES_ENV = { HOME_STUDIO_PROPOSAL_RULES: 'photos' } as const;
 export type ProviderEvent =
   | { type: 'text'; delta: string }
   | { type: 'tool'; name: string; summary: string }

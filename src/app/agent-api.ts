@@ -30,7 +30,8 @@ export interface AgentApiOptions {
 /** The peer and listener, as Bun's server gives them. */
 interface Peer { requestIP(req: Request): { address: string } | null; port?: number }
 
-const MAX_BODY = LIMITS.draft * 4 + 65_536;   // bytes: UTF-8 and JSON escapes make a draft longer than its characters
+// bytes: UTF-8 and JSON escapes make a draft longer than its characters; photos are base64 (4 characters for 3 bytes)
+const MAX_BODY = LIMITS.draft * 4 + Math.ceil(LIMITS.photosBytes / 3) * 4 + 65_536;
 const STATUS: Record<AgentErrorCode, number> = { invalid_input: 400, unavailable: 503, busy: 409, timeout: 504, provider_failed: 502 };
 
 export function isLoopbackAddress(a: string | undefined | null): boolean {

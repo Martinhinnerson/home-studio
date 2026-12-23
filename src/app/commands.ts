@@ -257,6 +257,15 @@ class Run {
     }
     return ops.findRoom(raw, s, c.floor === undefined ? undefined : this.str(c.floor, 'floor'));
   }
+  /** What a certainty mark names for an alias of this batch: an item's uid, or a wall's, opening's or room's place. */
+  markRef(s: string): string {
+    const t = this.aliases.get(s), floor = (fi: number) => String(this.doc.raw().floors[fi].id);
+    if (t?.kind === 'item') return t.id;
+    if (t?.kind === 'wall') return `${floor(t.fi)}.walls[${t.wi}]`;
+    if (t?.kind === 'opening') return `${floor(t.fi)}.walls[${t.wi}].openings[${t.j}]`;
+    if (t?.kind === 'room') return `${floor(t.fi)}/${t.key}`;
+    return this.fail(`${s} is not an item, wall, opening or room alias from this batch`, 'id');
+  }
   bind(c: Record<string, unknown>, t: Target | Target[]) {
     if (c.as === undefined) return;
     const list = Array.isArray(t) ? t : [t];
@@ -708,8 +717,12 @@ class Run {
         push(c.op, r.change);
         return r.target && this.bind(c, r.target);
       }
-      case 'confirm': case 'guess': case 'unmark': case 'unlock':      // how sure a measurement is (#362)
-        return push(c.op, certaintyOps.certaintyCommand(doc, c as certaintyOps.CertaintyCommand).change);
+      case 'confirm': case 'guess': case 'unmark': case 'unlock': {   // how sure a measurement is (#362)
+        let cc = c as certaintyOps.CertaintyCommand;
+        // an item, wall, opening or room added earlier in this batch, by its alias (#403: new things marked guessed)
+        if (cc.op !== 'unlock' && typeof cc.id === 'string' && cc.id.startsWith('@')) cc = { ...cc, id: this.markRef(cc.id) };
+        return push(c.op, certaintyOps.certaintyCommand(doc, cc).change);
+      }
       case 'ramp.add': case 'ramp.set': case 'ramp.delete': {
         const r = rampOps.rampCommand(doc, c as rampOps.RampCommand, this.aliases as any, (v, f, signed) => this.len(v, f, signed));
         push(c.op, r.change);
