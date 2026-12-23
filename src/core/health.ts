@@ -45,6 +45,8 @@ export interface HealthInput {
     stale: string[];
     warnings: string[];
   };
+  /** Parcel setback check (`site.parcel`, #253): each building's status against the parcel and its setbacks. */
+  parcel?: { building: string | null; status: 'ok' | 'setback' | 'outside'; minDistance: number; nearestEdge: number; short: number; setback: number }[];
   /** Publishing readiness: no check exists yet, so the CLI passes nothing. */
   publish?: { code: string; message: string; ids?: string[]; action: string; severity: Severity }[];
 }
@@ -82,6 +84,16 @@ export function healthReport(input: HealthInput): HealthReport {
     for (const o of v.outside ?? []) add('geometry', 'warning', 'outside-rooms', `${o.id} (${o.kind}) is not inside any room`, [o.id], 'Move it into a room or add a room around it.', { kind: 'id', id: o.id, floor: v.floor });
     for (const w of v.inWalls ?? []) add('clearance', 'warning', 'in-wall', `${w.id} intrudes ${w.depth} m into wall ${w.wall}`, [w.id, w.wall], 'Move the item off the wall.', { kind: 'id', id: w.id, floor: v.floor });
     for (const w of v.walls ?? []) add('geometry', w.severity === 'error' ? 'error' : 'warning', `wall-${w.code}`, w.message, w.walls, 'Fix the wall endpoints or joins named.', w.walls[0] ? { kind: 'id', id: w.walls[0], floor: v.floor } : f, w.message);
+  }
+
+  for (const b of input.parcel ?? []) {
+    if (b.status === 'ok') continue;
+    const who = b.building ?? 'the house', id = `building:${b.building ?? 'house'}`;
+    const msg = b.status === 'outside'
+      ? `${who} crosses or lies outside the parcel boundary`
+      : `${who} is ${b.minDistance} m from parcel edge ${b.nearestEdge}, ${b.short} m inside its ${b.setback} m setback`;
+    add('geometry', b.status === 'outside' ? 'error' : 'warning', b.status === 'outside' ? 'parcel-outside' : 'setback-encroachment', msg, [id],
+      'Move the building, or change site.parcel.setbacks. Details: query <house> setbacks.', { kind: 'yaml', path: 'site.parcel' });
   }
 
   const inv = input.inventory;

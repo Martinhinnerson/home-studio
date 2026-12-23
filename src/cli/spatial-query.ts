@@ -5,9 +5,10 @@ import { CATALOGUE } from '../app/catalogue.ts';
 import { roomGeometry, type RoomGeometry } from '../geom/room-geometry.ts';
 import { floorScene, type FloorScene } from '../geom/clearance.ts';
 import { footprintBounds, freeWallSpans, facesInRoom, roomAdjacency, validPlacements, type WallFaceSpans } from '../geom/spatial.ts';
+import { setbackReport } from '../geom/setbacks.ts';
 import { wallId } from '../geom/wall-graph.ts';
 
-export const SPATIAL_SUBS = ['spans', 'adjacent', 'place', 'footprint'];
+export const SPATIAL_SUBS = ['spans', 'adjacent', 'place', 'footprint', 'setbacks'];
 export const SPATIAL_FLAGS = ['fields', 'size', 'rot', 'grid', 'clear', 'width', 'depth', 'height'];
 export interface SpatialArgs { sub: string; target?: string; floor?: string; opts: Record<string, string> }
 
@@ -71,6 +72,14 @@ export function spatialQuery(house: House, a: SpatialArgs): { result: any; text:
   const scenes = new Map<string, FloorScene>();
   const scene = (f: Floor) => { if (!scenes.has(f.id)) scenes.set(f.id, floorScene(f, { nominal })); return scenes.get(f.id)!; };
   const bound = <T>(list: T[], picked = true) => ({ items: list.slice(0, limit).map(x => (picked ? pick(x as any, fields) : x) as any), total: list.length, truncated: list.length > limit || undefined });
+
+  if (a.sub === 'setbacks') {
+    const rep = setbackReport(house);
+    if (!rep) throw new SpatialError('the house has no site.parcel (outline and setbacks)', 4);
+    const text = [`parcel: ${rep.outline.length} corners, setback ${rep.setbacks.default} m${Object.keys(rep.setbacks.edges).length ? ' (edges ' + Object.entries(rep.setbacks.edges).map(([k, v]) => `${k}: ${v}`).join(', ') + ')' : ''}${rep.guide ? '' : '; the setback guide folds (distances too large)'}`,
+      ...rep.buildings.map(b => `${b.building ?? 'house'}: ${b.status}, nearest parcel edge ${b.nearestEdge} at ${b.minDistance} m` + b.edges.filter(e => e.short > 0).map(e => `; edge ${e.edge} ${e.distance} m < ${e.setback} m (${e.short} m short)`).join(''))].join('\n');
+    return { result: rep, text };
+  }
 
   if (a.sub === 'spans') {
     if (!a.target) throw new SpatialError('spans needs a wall id (main.walls[0]) or a room key');

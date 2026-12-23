@@ -401,6 +401,13 @@ export interface Terrain {
   tension: number;         // 0 smoothest (may overshoot) .. 1 tight (no overshoot); 0.35
 }
 
+/** The property outline and its setbacks (site.parcel, #253): a polygon with a default setback and per-edge overrides
+ *  (edge i runs from point i to point i+1). Guides and checks only; nothing is built from it. */
+export interface Parcel {
+  outline: P2[];
+  setbacks: { default: number; edges: Record<number, number> };
+}
+
 export interface Site {
   grade: number;           // the garden's level relative to z = 0
   plot: Rect;
@@ -410,6 +417,7 @@ export interface Site {
   outdoor: Item[];
   features?: SiteFeature[];   // paths, roads, fences, hedges, lawns, paving ... (site.features)
   ramps?: Ramp[];          // driveway ramps with retaining walls (site.ramps, #122)
+  parcel?: Parcel;         // the property outline and setbacks (site.parcel, #253)
   terrain?: Terrain;       // sloped ground (site.terrain, #151); absent: flat at grade
   latitude?: number;
   longitude?: number;
