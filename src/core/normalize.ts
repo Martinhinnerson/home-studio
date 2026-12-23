@@ -5,6 +5,7 @@
 
 import { checkMarks, MarkError } from './certainty-format.ts';
 import { underlayPathProblem, UNDERLAY_OPACITY } from './underlay.ts';
+import { lightingProblem } from '../geom/photometry.ts';
 import { addWells } from '../geom/stairwell.ts';
 import { soilWarnings } from '../geom/settle.ts';
 import type {
@@ -687,6 +688,7 @@ function items(list: unknown, sec: string, lst: string, ids: Map<string, string>
       const d = e.sensor_doors;
       if (!Array.isArray(d) || !d.every((k) => Number.isInteger(k) && k >= 1)) throw new HouseError(`${where}[${i}]: sensor_doors is a list of door numbers counted from the left, 1 or more (e.g. [2, 3])`);
     }
+    if (lst === 'lamps') { const lp = lightingProblem(e); if (lp) throw new HouseError(`${where}[${i}]: ${lp}`); }
     return { ...e, type, uid: ids.get(uidKey(sec, lst, i))!, src: `${sec}.${lst}[${i}]` } as Item;
   });
 }

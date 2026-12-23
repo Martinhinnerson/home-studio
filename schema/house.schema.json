@@ -1647,7 +1647,8 @@
           "lantern",
           "bollard",
           "string",
-          "spot"
+          "spot",
+          "strip"
          ]
         },
         "at": {
@@ -1741,6 +1742,60 @@
          "type": "string",
          "minLength": 1,
          "description": "optional stable id for the card's edits (default: floor:type:name); unique in the house"
+        },
+        "lumens": {
+         "type": "number",
+         "exclusiveMinimum": 0,
+         "description": "spots: the luminous flux of each spot, lm (the `lighting` command; the viewer's brightness when no watts)"
+        },
+        "lm_m": {
+         "type": "number",
+         "exclusiveMinimum": 0,
+         "description": "strip: lumens per metre"
+        },
+        "kelvin": {
+         "type": "number",
+         "minimum": 1000,
+         "maximum": 20000,
+         "description": "colour temperature, K (the light's colour when `color` is not given)"
+        },
+        "beam": {
+         "type": "number",
+         "exclusiveMinimum": 0,
+         "maximum": 180,
+         "description": "spots: the beam angle in degrees (full angle at half the peak intensity)"
+        },
+        "profile": {
+         "description": "spots: a photometric profile, a built-in name (downlight-36, downlight-60, wallwasher) or a table [[angle in degrees from the axis, candela], ...] ascending; rescaled to `lumens`",
+         "oneOf": [
+          {
+           "enum": [
+            "downlight-36",
+            "downlight-60",
+            "wallwasher"
+           ]
+          },
+          {
+           "type": "array",
+           "minItems": 2,
+           "items": {
+            "type": "array",
+            "items": {
+             "type": "number"
+            },
+            "minItems": 2,
+            "maxItems": 2
+           }
+          }
+         ]
+        },
+        "dir": {
+         "enum": [
+          "up",
+          "down",
+          "out"
+         ],
+         "description": "strip: which way it shines (default down); out faces the side given by `out`"
         }
        }
       }

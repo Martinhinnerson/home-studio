@@ -1476,7 +1476,7 @@ export class HouseCore {
       const lights = sources.map((p) => {
         let light;
         if (l.kind === 'SPOT' && !(this._low && pts.length > 1)) {
-          light = new THREE.SpotLight(0xffffff, 0, 6.5, 0.9, 0.7, 1.6);
+          light = new THREE.SpotLight(0xffffff, 0, 6.5, l.beam ? THREE.MathUtils.clamp(THREE.MathUtils.degToRad(l.beam) * 0.6, 0.1, 1.3) : 0.9, l.beam ? 0.4 : 0.7, 1.6);   // twin lamps[].beam (#257): the cone's half angle from the fixture's beam angle (a little wide: the soft edge)
           if (Array.isArray(l.aim)) light.target.position.copy(p).add(b2t([l.aim[0], l.aim[1], l.aim[2]]).sub(b2t([0, 0, 0])).multiplyScalar(2));   // twin lamps[].aim: the way it shines
           else light.target.position.set(p.x, p.y - 2, p.z);
           floor.node.add(light.target);

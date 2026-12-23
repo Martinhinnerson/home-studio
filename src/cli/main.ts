@@ -36,6 +36,7 @@ const USAGE = `usage:
   home-studio health  <house.yaml> [--snapshot f] [--since REV] [--json]
   home-studio troubleshoot <house.yaml> --snapshot f.json [--json]  (unavailable/stale/low-battery devices: where, observations, likely causes)
   home-studio views <house.yaml> list | export-path <id> [--fps 30] [--json]  (saved views and walkthrough keyframes, views --help)
+  home-studio lighting <house.yaml> [--floor F] [--room R] [--plane 0.8] [--json]  (room lux min/avg/max/uniformity from lamps with lumens, advisory targets)
   home-studio feasible <house.yaml> island --room R --size 2.0x0.9 [--clearance 1.1] | widen-door <opening id> --width 1.0 [--json]  (renovation feasibility, proposed ops, feasible --help)
   home-studio cutfill <from.yaml> <to.yaml> [--boundary "x,y;..."] [--step M] [--json]  (cut and fill m³, cutfill --help)
   home-studio commission <house.yaml> --snapshot f [--json] [--approve id,id|--approve-all-above 0.8] [--dry-run]  (commission --help)
@@ -113,6 +114,7 @@ async function main() {
   if (cmd === 'troubleshoot') { process.exitCode = await (await import('./troubleshoot.ts')).runTroubleshoot(rest); return; }
   if (cmd === 'views') { process.exitCode = await (await import('./views.ts')).runViews(rest); return; }
   if (cmd === 'feasible') { process.exitCode = await (await import('./feasible.ts')).runFeasible(rest); return; }
+  if (cmd === 'lighting') { process.exitCode = await (await import('./lighting.ts')).runLighting(rest); return; }
   if (cmd === 'cutfill') { process.exitCode = (await import('./cutfill.ts')).runCutFill(rest); return; }
   if (cmd === 'health') { process.exitCode = await (await import('./health.ts')).runHealth(rest); return; }
   if (cmd === 'playback') { process.exitCode = await (await import('./playback.ts')).runPlayback(rest); return; }

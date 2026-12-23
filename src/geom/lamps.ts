@@ -18,6 +18,7 @@ import { Mesh, type V3 } from './mesh.ts';
 import type { SceneNode } from './scene.ts';
 import type { Item } from '../core/spec.ts';
 import type { ThingContext } from './furniture.ts';
+import { kelvinToRgb } from './photometry.ts';
 
 export const WARM: V3 = [1.0, 0.78, 0.52];
 const OUT: Record<string, [number, number]> = { n: [0, 1], s: [0, -1], e: [1, 0], w: [-1, 0] };
@@ -33,7 +34,7 @@ export function buildLamp(spec: Item, ctx: ThingContext): { nodes: SceneNode[]; 
   // a lamp not yet bound to a light (#38): its fitting is drawn, unlit, and the viewer gets no light
   const e = String(spec.entity ?? '');
   const Z = ctx.z;
-  const color = ((spec.color as number[] | undefined) ?? WARM).map(Number);
+  const color = ((spec.color as number[] | undefined) ?? (spec.kelvin ? kelvinToRgb(Number(spec.kelvin)) : WARM)).map(Number);
   const colorOut = color.map(r3);
   const watts0 = spec.watts;
   if (spec.mesh === false) {
@@ -63,7 +64,32 @@ export function buildLamp(spec: Item, ctx: ThingContext): { nodes: SceneNode[]; 
       points.push([x, y, ceil - 0.11]);
     }
     light = 'SPOT';
-    watts = num(watts0, 35);
+    watts = num(watts0, spec.lumens ? Number(spec.lumens) / 90 : 35);   // lumens (#257): about 90 lm/W, when no watts
+  } else if (kind === 'strip') {                      // an LED strip along `points` (#257): a thin glowing bar, a few lights along it
+    const z0 = num(spec.z, ceil - 0.1), w = 0.012;
+    const pts = ((spec.points ?? []) as number[][]).map((p) => [Number(p[0]), Number(p[1])]);
+    if (pts.length < 2) throw new Error(`lamp ${e}: a strip needs at least 2 points`);
+    let total = 0;
+    for (let k = 0; k + 1 < pts.length; k++) {
+      const [xa, ya] = pts[k], [xb, yb] = pts[k + 1];
+      const L = Math.hypot(xb - xa, yb - ya);
+      if (L < 1e-6) continue;
+      total += L;
+      const ux = -(yb - ya) / L * w / 2, uy = (xb - xa) / L * w / 2;
+      const vs: V3[] = [];
+      for (const dz of [0, 0.01]) for (const [qx, qy, sx] of [[xa, ya, -1], [xb, yb, -1], [xb, yb, 1], [xa, ya, 1]]) vs.push([qx + sx * ux, qy + sx * uy, z0 + dz]);
+      b.poly(vs, [[3, 2, 1, 0], [4, 5, 6, 7], [0, 1, 5, 4], [1, 2, 6, 5], [2, 3, 7, 6], [3, 0, 4, 7]], g);
+    }
+    const n = Math.min(8, Math.max(1, Math.round(total / 0.8)));   // preview: n point lights evenly along the run
+    for (let i = 0; i < n; i++) {
+      let d = ((i + 0.5) / n) * total;
+      for (let k = 0; k + 1 < pts.length; k++) {
+        const [xa, ya] = pts[k], [xb, yb] = pts[k + 1], L = Math.hypot(xb - xa, yb - ya);
+        if (d <= L || k + 2 === pts.length) { const t = L ? Math.min(1, d / L) : 0; points.push([xa + (xb - xa) * t, ya + (yb - ya) * t, z0 + (spec.dir === 'up' ? 0.08 : -0.08)]); break; }
+        d -= L;
+      }
+    }
+    watts = num(watts0, spec.lm_m ? (Number(spec.lm_m) * total) / 90 : 8 * total);
   } else if (kind === 'bollard') {
     const z0 = num(spec.z, ctx.house.site.grade - Z);
     const h = num(spec.h, 0.75);
@@ -242,6 +268,7 @@ export function buildLamp(spec: Item, ctx: ThingContext): { nodes: SceneNode[]; 
     twin.halo_size = haloSize;
   }
   if (aim) twin.aim = aim;
+  if (spec.beam) twin.beam = Number(spec.beam);   // a spot's full beam angle, degrees (#257); the viewer sets the cone from it
   let twinLamps = e ? [twin] : [];
   if (e2) {                                         // a two-light fitting: the upper light keeps `entity`, the lower is its own lamp
     const shift = (dz: number) => (twin.points as number[][]).map(([px, py, pz]) => [px, py, r3(pz + dz)]);
