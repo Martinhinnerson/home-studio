@@ -167,6 +167,8 @@ export class UnderlayTool extends Tool {
     const el = this.el;
     if (!el || !this.active || !el.isConnected) return;
     const u = this.underlay;
+    if (this.mode) el.dataset.mode = this.mode;          // a narrow screen then shows only that mode's controls
+    else delete el.dataset.mode;
     el.replaceChildren(this.button(u ? 'Replace image…' : 'Add image…', () => this.pickFile(), { id: 'add' }));
     if (u) {
       const locked = u.locked;
@@ -338,6 +340,11 @@ export class UnderlayTool extends Tool {
     this.reset();
     this.render();
     return true;
+  }
+
+  /** The corners of the image as drawn now, for Fit; null when none is shown. */
+  get shownOutline(): Pt[] | null {
+    return this.vp.mode === 'plan' && this.vp.drafting && !this.vp.site && !this.hidden ? this.outline : null;
   }
 
   /** The image's corners in house metres (for checks). */

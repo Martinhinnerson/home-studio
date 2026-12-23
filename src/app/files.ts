@@ -12,6 +12,7 @@ export interface Source {
   name: string;                         // the file's name ("house.yaml")
   label: string;                        // what the title bar shows
   handle?: FileSystemFileHandle | null; // to save back to
+  dir?: FileSystemDirectoryHandle;      // the house's folder, where it was opened as one
   readFile: ReadFile;                   // files relative to the house file
   list?: () => Promise<string[]>;       // every file of the project folder, relative paths (for project archives)
   writeFile?: (path: string, bytes: Uint8Array) => Promise<void>;   // only where the house's folder is open (#224)
@@ -83,7 +84,7 @@ export async function openFolder(): Promise<{ text: string; source: Source } | n
     for await (const [name, h] of (dir as any).entries()) if (h.kind === 'file' && /\.ya?ml$/i.test(name)) { handle = h; break; }
   }
   if (!handle) throw new Error(`no .yaml house file in ${dir.name}`);
-  return { text: await readHouse(handle), source: { name: handle.name, label: `${dir.name}/${handle.name}`, handle, readFile: dirReader(dir), writeFile: dirWriter(dir), list: () => dirList(dir) } };
+  return { text: await readHouse(handle), source: { name: handle.name, label: `${dir.name}/${handle.name}`, handle, dir, readFile: dirReader(dir), writeFile: dirWriter(dir), list: () => dirList(dir) } };
 }
 
 export function dirReader(dir: FileSystemDirectoryHandle): ReadFile {

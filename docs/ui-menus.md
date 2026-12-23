@@ -30,12 +30,12 @@ Mockups: [docs/ui-mockups/editor.html](ui-mockups/editor.html). It is one static
 | Folder | `#open-folder` | Opens the house's folder: the file and its models. |
 | Examples… | `#examples` (select) | Opens an example house. |
 | Save | `#save` | Saves (Ctrl+S). It is always green, even when there is nothing to save. |
-| Save as | `#save-as` | Save as, or download (Ctrl+Shift+S). |
+| Save as | `#save-as` | Save as, or download (Ctrl+Shift+S). Saved to another folder, a house with an underlay image offers to copy the image there (choose that folder); if it is not copied, or the file is downloaded, a dialog says which file is missing (#377). |
 | Tasks | `#tasks-button` (dev only) | Opens the tasks drawer. |
 | ↶ ↷ | `#undo` `#redo` | Undo and redo (Ctrl+Z, Ctrl+Shift+Z, Ctrl+Y). |
 | Select · Move · Walls · Openings · Rooms · Paint · Measure | `#tools [data-tool]` | The tools: V M W O G P T. |
 | Delete | `#delete` | Deletes the selection (Del or Backspace). |
-| (tool options) | `#tool-options` | Walls: "outer" checkbox and thickness. Openings: kind and width. Rooms: rectangle or outline, and floor material. Place: item name, Rotate, Base, Repeat, Cancel. |
+| (tool options) | `#tool-options` | Walls: "outer" checkbox and thickness. Openings: kind and width. Rooms: rectangle or outline, and floor material. Place: item name, Rotate, Base, Repeat, Cancel. Underlay: Add or Replace image, Set scale, Make horizontal or vertical, Move, Fade, Lock, Hide, Remove. On a phone these sit in four columns across the whole width, the properties panel is hidden while the tool is on, zoom and Fit move above the bar, and while points are picked only that mode's button shows (#377). |
 | Snap | `#grid-step` | The snap grid: off, 1, 5, 10, 25 or 50 cm. |
 
 **Viewport floats (`#viewport .float`)**
@@ -44,7 +44,7 @@ Mockups: [docs/ui-mockups/editor.html](ui-mockups/editor.html). It is one static
 | 3D · Plan | `#views [data-view]`, top centre | Switches view (3, 2). Outside was removed (#171); 1 is the Site level. |
 | Context | `#site`, same pill | Shows the site and the floors below. Only in 3D. |
 | Whole walls | `#whole`, same pill | Shows full-height walls (H). Only in 3D. |
-| ⤢ | `#frame`, same pill | Fits the house (F). Shift+F fits the selection, but that is shown nowhere. |
+| ⤢ | `#frame`, same pill | Fits the house (F); in the plan, also the underlay image while it is shown (#377). Shift+F fits the selection, but that is shown nowhere. |
 | Floor buttons | `#floors`, bottom left | Changes floor (PageUp, PageDown). |
 | Drawing | `#drawing`, bottom right, plan only | Switches between the drawn and the rendered plan. |
 | Walls and rooms | Drag in the plan | Dragging a wall takes the rooms on it along (Alt at the press: the wall alone). In the Rooms tool, dragging an edge (or a corner of a one-rectangle room) takes its walls and the rooms on them along |

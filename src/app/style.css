@@ -645,7 +645,40 @@ dialog.assets { width: min(980px, 96vw); max-height: 85vh; padding: 14px; overfl
 .underlay-options { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; }
 .underlay-options form { display: flex; align-items: center; gap: 6px; margin: 0; }
 .underlay-options label { display: flex; align-items: center; gap: 4px; }
+dialog.underlay-save { max-width: min(420px, calc(100vw - 24px)); }
+dialog.underlay-save p { overflow-wrap: anywhere; }
+dialog.underlay-save button { margin-right: 8px; min-height: 40px; }
 .underlay-note { flex: 1 1 100%; font-size: 12px; line-height: 1.3; white-space: normal; max-width: 60ch; }
+/* #377: tracing needs the room: the properties panel (nothing to show for this tool) steps aside on a narrow screen */
+@media (max-width: 820px) {
+  main:has(#context-bar[data-tool=underlay]) { grid-template-rows: 1fr; }
+  main:has(#context-bar[data-tool=underlay]) > #panel { display: none; }
+}
+/* #377: on a phone the underlay's options take the viewer's full width, in four columns of finger-sized
+   controls; zoom, fit and the display buttons move above them. While points are picked only that mode shows. */
+@container vp (max-width: 700px) {
+  #context-bar[data-tool=underlay] { right: 10px; max-height: 60%; overflow: hidden auto; }
+  #context-bar[data-tool=underlay] #ctx-tool { display: none; }
+  #context-bar[data-tool=underlay] #tool-options,
+  #context-bar[data-tool=underlay]:has(#drawing-guide:not([hidden])) #tool-options { flex: 1 1 100%; min-width: 0; overflow: visible; }
+  #context-bar[data-tool=underlay] #drawing-guide span { display: block; font-size: 12px; }
+  #context-bar[data-tool=underlay] #drawing-guide button { min-height: 40px; padding: 3px 12px; }
+  #context-bar[data-tool=underlay] #drawing-guide button:disabled { display: none; }
+  #context-bar .underlay-options { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 6px; width: 100%; white-space: normal; }
+  #context-bar .underlay-options button { min-height: 40px; min-width: 0; padding: 2px 4px; white-space: normal; line-height: 1.15; }
+  #context-bar .underlay-options label { min-height: 40px; min-width: 0; justify-content: center; }
+  #context-bar .underlay-options input[type=checkbox] { width: 20px; height: 20px; }
+  #context-bar .underlay-options label:has([type=range]) { grid-column: 1 / -1; order: 1; }
+  #context-bar .underlay-options input[type=range] { flex: 1; min-width: 0; height: 40px; }
+  #context-bar .underlay-options form { grid-column: 1 / -1; min-width: 0; }
+  #context-bar .underlay-options form label { flex: 1; }
+  #context-bar .underlay-options form input { flex: 1; min-width: 0; height: 40px; box-sizing: border-box; font-size: 16px; }
+  #context-bar .underlay-options .underlay-note { grid-column: 1 / -1; order: 2; }
+  #context-bar .underlay-options[data-mode] > :not(.on, form) { display: none; }
+  #context-bar .underlay-options[data-mode] > .on { grid-column: 1 / -1; }
+  #viewport:has(#context-bar[data-tool=underlay])[style*="--ctx-h"] :is(#nav, #floors) { bottom: calc(var(--ctx-h) + 18px); }
+  #viewport:has(#context-bar[data-tool=underlay])[style*="--ctx-h"] #display-options { bottom: calc(var(--ctx-h) + 68px); }
+}
 
 /* a selected wall's handles with the Select tool (#354): the same size at any zoom; the press is the canvas's */
 .wall-handles { position: absolute; inset: 0; overflow: hidden; pointer-events: none; z-index: 1; }

@@ -347,7 +347,7 @@ A scan or picture of a drawing, shown under the plan in the editor so walls can 
 | `opacity` | 0.05 to 1. Default 0.5. |
 | `locked` | `true`: the editor does not move or recalibrate it. |
 
-In the editor: Plan view, More → Underlay. A missing file keeps its calibration; put it back to see it again. Commands: `underlay.set` and `underlay.remove`. Project archives (`.hstudio`) carry the image.
+In the editor: Plan view, More → Underlay. A missing file keeps its calibration; put it back to see it again. Commands: `underlay.set` and `underlay.remove`. Project archives (`.hstudio`) carry the image. Save As into another folder offers to copy it there. PDF pages are not supported: export the page as an image.
 
 ### Plan dimensions
 

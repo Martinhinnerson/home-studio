@@ -38,6 +38,7 @@ import { onToolNote, currentToolNote } from './tool-ui.ts';
 import { SHORTCUTS, barKeyPressed, helpOpen, shortcutFor, tip, toggleHelp } from './shortcuts.ts';
 import { RenderMode } from './render-mode.ts';
 import { UnderlayTool } from './underlay.ts';
+import { keepUnderlayImages } from './underlay-save.ts';
 import { type Clip, copySelection, deleteSelection, keepVisible, pasteClip } from './selection-actions.ts';
 import { SelectionBar } from './selection-bar.ts';
 import { installPaletteDrop } from './palette-import.ts';
@@ -256,7 +257,13 @@ function showToolLevel(): void {
 }
 /** Frame the whole garden at the Site level, else the floor. */
 function fitView(): void {
-  if (!vp.site || !ed.house) return vp.frame();
+  if (!vp.site || !ed.house) {
+    const image = underlay.shownOutline;             // a shown plan image is part of what Fit frames (#377)
+    if (!image) return vp.frame();
+    const box = vp.modelBox(true);
+    for (const [x, y] of image) box.expandByPoint(new THREE.Vector3(x, y, vp.floorZ()));
+    return vp.frame(box);
+  }
   const [x0, y0, x1, y1] = siteBounds(ed.house);
   vp.frame(new THREE.Box3(new THREE.Vector3(x0, y0, 0), new THREE.Vector3(x1, y1, 3)));
 }
@@ -1063,6 +1070,7 @@ async function save(as = false, overwriteVersion?: string): Promise<void> {
   try {
     const outcome = await ed.save(as, overwriteVersion === undefined ? undefined :
       (s, text) => files.save(s, text, false, { download: files.download, overwriteVersion }));
+    if (source && (outcome === 'written' || outcome === 'downloaded')) void keepUnderlayImages(ed, source, outcome).catch((e) => ed.toast(`Could not check the plan image: ${(e as Error).message}`));
     if (outcome === 'written') ed.toast(ed.dirty ? 'Saved snapshot. Newer edits are unsaved.' : `Saved ${ed.source!.name}`);
     if (outcome === 'downloaded') ed.toast('Download requested. Check your downloads before closing.');
     if (outcome === 'busy') ed.toast('Save already in progress. Try again when it finishes.');

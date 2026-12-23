@@ -2,6 +2,8 @@
 // from the browser's private file system), written next to it, scaled from two clicked points, straightened,
 // moved, locked, hidden and removed; reopening keeps the calibration, a deleted file is reported and comes
 // back when restored. On the server example, where nothing can be written, the editor says what to do.
+// #377: Fit frames a shown image, Save As to another folder copies it (or says so), and the options fit a phone.
+// Screenshots go to $UNDERLAY_SHOTS when set.
 import { strict as assert } from 'node:assert';
 import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -37,6 +39,8 @@ const yaml = '# a comment that must survive\n' + readFileSync(join(import.meta.d
 const house = join(tmp, 'house');
 mkdirSync(house);
 writeFileSync(join(house, 'house.yaml'), yaml);
+const shots = process.env.UNDERLAY_SHOTS ?? tmp;
+mkdirSync(shots, { recursive: true });
 const server = serveEditor(() => new Map([['workshop', house]]));
 const errors: string[] = [];
 const browser = await chromium.launch({ args: ['--enable-unsafe-swiftshader'] }).catch(e => { server.stop(true); throw e; });
@@ -59,15 +63,30 @@ const addImage = async (page: Page) => {
   await imageShown(page);
   await ready(page);
 };
-const onDisk = (page: Page, path: string) => page.evaluate(async (path) => {
-  let d = await (await navigator.storage.getDirectory()).getDirectoryHandle('house');
+/** Whether every corner of the (unturned enough) image lies inside the plan view. */
+const imageInView = async (page: Page) => {
+  const u = await underlay(page), h = u.width * 0.75 / 2, w = u.width / 2, a = u.rot * Math.PI / 180;
+  const box = (await page.locator('#viewport').boundingBox())!;
+  for (const [x, y] of [[-w, -h], [w, -h], [w, h], [-w, h]]) {
+    const [cx, cy] = await at(page, u.at[0] + x * Math.cos(a) - y * Math.sin(a), u.at[1] + x * Math.sin(a) + y * Math.cos(a));
+    if (cx < box.x || cx > box.x + box.width || cy < box.y || cy > box.y + box.height) return false;
+  }
+  return true;
+};
+const place = (page: Page, where: [number, number]) => page.evaluate((where) => {
+  const ed = (window as any).studio.ed;
+  ed.edit((d: any) => d.doc.setIn(['floors', 0, 'underlay', 'at'], d.doc.createNode(where, { flow: true })));
+}, where);
+const onDisk = (page: Page, path: string, folder = 'house') => page.evaluate(async ([path, folder]) => {
+  let d = await (await navigator.storage.getDirectory()).getDirectoryHandle(folder);
   const parts = path.split('/');
   try {
     for (const p of parts.slice(0, -1)) d = await d.getDirectoryHandle(p);
     return (await (await d.getFileHandle(parts.at(-1)!)).getFile()).size;
   } catch { return -1; }
-}, path);
+}, [path, folder]);
 const openFolder = async (page: Page) => {
+  await page.evaluate(() => { (window as any).pickFolder = 'house'; });
   await page.click('#file-button');
   await page.click('#open-folder');
   await page.waitForFunction(() => /house\/house\.yaml/.test((window as any).studio.ed.source?.label ?? ''));
@@ -77,7 +96,7 @@ const openFolder = async (page: Page) => {
 
 try {
   const ctx = await browser.newContext({ viewport: { width: 1280, height: 900 } });
-  await ctx.addInitScript(() => { (window as any).showDirectoryPicker = async () => (await navigator.storage.getDirectory()).getDirectoryHandle('house', { create: true }); });
+  await ctx.addInitScript(() => { (window as any).showDirectoryPicker = async () => (await navigator.storage.getDirectory()).getDirectoryHandle((window as any).pickFolder ?? 'house', { create: true }); });
   const page = await ctx.newPage();
   page.on('pageerror', e => errors.push(e.message));
   page.on('dialog', d => d.accept());
@@ -132,7 +151,22 @@ try {
   await page.locator('[data-underlay=opacity]').fill('0.8');
   await page.waitForFunction(() => (window as any).studio.ed.raw.floors[0].underlay.opacity === 0.8);
   assert.equal(await page.getAttribute('#plan-paper .underlay-image', 'opacity'), '0.8');
-  await page.screenshot({ path: process.env.UNDERLAY_SHOT ?? join(tmp, 'underlay.png') });
+  await page.screenshot({ path: join(shots, 'desktop.png') });
+
+  // Fit frames the image too while it is shown, and only then
+  const home = u.at;
+  await place(page, [30, 20]);
+  await ready(page);
+  assert.ok(!await imageInView(page));
+  await page.click('#frame');
+  assert.ok(await imageInView(page), 'Fit shows the whole image');
+  await page.click('[data-underlay=hidden]');
+  await page.click('#frame');
+  assert.ok(!await imageInView(page), 'a hidden image is not framed');
+  await page.click('[data-underlay=hidden]');
+  await place(page, home);
+  await ready(page);
+  await page.click('#frame');
 
   // locked: the calibration buttons are off, a drag moves nothing
   await page.click('[data-underlay=locked]');
@@ -178,6 +212,59 @@ try {
   await openTool(page);
   await imageShown(page);
 
+  // Save As into another folder (#377): the editor offers to copy the image there
+  const saveAs = async (folder: string) => {
+    await page.evaluate((folder) => {
+      (window as any).showSaveFilePicker = async () =>
+        (await (await navigator.storage.getDirectory()).getDirectoryHandle(folder, { create: true })).getFileHandle('copy.yaml', { create: true });
+    }, folder);
+    await page.click('#file-button');
+    await page.click('#save-as');
+  };
+  const dialogSays = (re: RegExp) => page.waitForFunction((s) => new RegExp(s).test(document.querySelector('dialog.underlay-save p')?.textContent ?? ''), re.source);
+  const choose = async (folder: string) => {
+    await page.evaluate((folder) => { (window as any).pickFolder = folder; }, folder);
+    await page.click('dialog.underlay-save button:has-text("Choose folder")');
+  };
+  const closeDialog = () => page.click('dialog.underlay-save button:last-child');
+  // declined: told plainly what is missing
+  await saveAs('declined');
+  await dialogSays(/references\/my-plan\.png/);
+  await closeDialog();
+  await dialogSays(/Not copied\. copy\.yaml needs references\/my-plan\.png/);
+  await closeDialog();
+  assert.equal(await onDisk(page, 'references/my-plan.png', 'declined'), -1);
+  // the wrong folder is refused, the right one gets the image
+  await openFolder(page);
+  await saveAs('other');
+  await choose('house');
+  await dialogSays(/is not the folder copy\.yaml was saved in/);
+  await page.screenshot({ path: join(shots, 'desktop-save-as.png') });
+  await choose('other');
+  await dialogSays(/Copied references\/my-plan\.png/);
+  assert.equal(await onDisk(page, 'references/my-plan.png', 'other'), picture().length);
+  await closeDialog();
+  // a different file of that name there is kept, and said
+  await openFolder(page);
+  await page.evaluate(async () => {
+    const d = await (await (await navigator.storage.getDirectory()).getDirectoryHandle('taken', { create: true })).getDirectoryHandle('references', { create: true });
+    const w = await (await d.getFileHandle('my-plan.png', { create: true })).createWritable();
+    await w.write('mine'); await w.close();
+  });
+  await saveAs('taken');
+  await choose('taken');
+  await dialogSays(/a different file of that name is already there/);
+  await closeDialog();
+  assert.equal(await onDisk(page, 'references/my-plan.png', 'taken'), 4);
+  // saving again in the house's own folder asks nothing
+  await openFolder(page);
+  await saveAs('house');
+  await page.waitForFunction(() => /copy\.yaml/.test((window as any).studio.ed.source.label));
+  assert.equal(await page.$('dialog.underlay-save'), null);
+  await openFolder(page);
+  await openTool(page);
+  await imageShown(page);
+
   // hide, then remove
   await page.click('[data-underlay=hidden]');
   await page.waitForFunction(() => !document.querySelector('#plan-paper .plan-underlay'));
@@ -197,6 +284,47 @@ try {
   assert.match(note!, /could not be saved next to the house.*references\/my-plan\.png/);
   assert.ok(!(await text(page)).includes('data:'));
   assert.equal((await underlay(page)).image, 'references/my-plan.png');
+
+  // a phone (#377): every control on screen, finger sized, none over another
+  const phone = await browser.newContext({ viewport: { width: 375, height: 740 }, hasTouch: true, isMobile: true });
+  const small = await phone.newPage();
+  small.on('pageerror', e => errors.push(e.message));
+  await small.goto(server.url + '?example=workshop&view=plan');
+  await ready(small);
+  await openTool(small);
+  await addImage(small);
+  const layout = () => small.evaluate(() => {
+    const bar = document.querySelector('#context-bar')!;
+    const boxes = [...document.querySelectorAll('.underlay-options :is(button, label, input[type=text]), #drawing-guide button')]
+      .map((e) => ({ name: e.textContent || e.tagName, r: e.getBoundingClientRect(), e })).filter((b) => b.r.width);
+    const bad: string[] = [];
+    for (const [i, a] of boxes.entries()) {
+      if (a.r.left < 0 || a.r.right > 375 || a.r.top < 0 || a.r.bottom > innerHeight) bad.push('off screen: ' + a.name);
+      if (a.r.height < 39.5) bad.push(`small: ${a.name} ${a.r.height}`);
+      for (const b of boxes.slice(i + 1)) if (!a.e.contains(b.e) && !b.e.contains(a.e)
+        && a.r.left < b.r.right - 1 && b.r.left < a.r.right - 1 && a.r.top < b.r.bottom - 1 && b.r.top < a.r.bottom - 1) bad.push(`overlap: ${a.name} / ${b.name}`);
+    }
+    if (bar.scrollWidth > bar.clientWidth + 1 || bar.scrollHeight > bar.clientHeight + 1) bad.push('the bar scrolls');
+    return { bad, count: boxes.length };
+  });
+  await small.waitForFunction(() => document.querySelector('#panel')!.getBoundingClientRect().height === 0);
+  let l = await layout();
+  assert.deepEqual(l.bad, []);
+  assert.ok(l.count >= 9, `controls ${l.count}`);
+  await small.screenshot({ path: join(shots, 'phone.png') });
+  await small.click('#frame');
+  assert.ok(await imageInView(small), 'Fit on a phone shows the whole image');
+  await small.screenshot({ path: join(shots, 'phone-fit.png') });
+  await small.click('[data-underlay=scale]');
+  await clickAt(small, 1, 2);
+  await clickAt(small, 5, 2);
+  await small.waitForSelector('[data-underlay=distance]');
+  l = await layout();
+  assert.deepEqual(l.bad, []);
+  assert.ok(!await small.isVisible('[data-underlay=move]'), 'only the running mode shows');
+  await small.screenshot({ path: join(shots, 'phone-scale.png') });
+  await small.click('[data-tool=select]');
+  await small.waitForFunction(() => document.querySelector('#panel')!.getBoundingClientRect().height > 0);
   assert.deepEqual(errors, []);
   console.log('underlay: ok');
 } finally {

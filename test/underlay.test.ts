@@ -4,6 +4,10 @@ import { describe, expect, test } from 'bun:test';
 import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
+import { mkdirSync, mkdtempSync, readFileSync as read, rmSync, statSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { dirReader, dirWriter } from '../src/app/files.ts';
+import { copyImages, underlayImages } from '../src/app/underlay-save.ts';
 import { alignLine, corners, moveBy, scaleByPoints, underlayPathProblem, type Placement, type Pt } from '../src/core/underlay.ts';
 import { HouseDocument, normalize, validate } from '../src/core/index.ts';
 import { applyCommands, type EditCommand } from '../src/app/commands.ts';
@@ -166,5 +170,54 @@ describe('storing the picked image', () => {
     expect(await s.readFile('references/plan.png')).toBe(PNG);
     expect((await storeImage(s, 'plan.png', PNG)).written).toBe(false);      // still only in memory
     expect(files.size).toBe(0);
+  });
+});
+
+// #377: no server route writes a house's files, and a browser asks a person before it writes a real folder, so
+// the app's folder reader and writer run here over a real folder on disk, through a handle backed by node:fs.
+function diskDir(path: string): FileSystemDirectoryHandle {
+  const missing = () => Object.assign(new Error('not found'), { name: 'NotFoundError' });
+  const is = (p: string, kind: 'isFile' | 'isDirectory') => { try { return statSync(p)[kind](); } catch { return false; } };
+  return {
+    async getDirectoryHandle(name: string, o?: { create?: boolean }) {
+      const p = join(path, name);
+      if (o?.create) mkdirSync(p, { recursive: true });
+      if (!is(p, 'isDirectory')) throw missing();
+      return diskDir(p);
+    },
+    async getFileHandle(name: string, o?: { create?: boolean }) {
+      const p = join(path, name);
+      if (!is(p, 'isFile')) { if (!o?.create) throw missing(); writeFileSync(p, ''); }
+      return {
+        getFile: async () => new Blob([read(p)]),
+        createWritable: async () => ({ write: async (b: Uint8Array) => writeFileSync(p, b), close: async () => {} }),
+      };
+    },
+  } as unknown as FileSystemDirectoryHandle;
+}
+
+describe('underlay images in a folder on disk', () => {
+  const bytes = new Uint8Array([137, 80, 78, 71, 1, 2, 3]);
+
+  test('each floor\'s image once, refused paths left out', () => {
+    const u = (image: string) => ({ underlay: { image } });
+    expect(underlayImages({ floors: [u('references/a.png'), {}, u('references/a.png'), u('../x.png'), u('b.jpg')] })).toEqual(['references/a.png', 'b.jpg']);
+  });
+
+  test('written, read back, copied to another folder; a different file there is never overwritten', async () => {
+    const root = mkdtempSync(join(tmpdir(), 'hs-under-disk-'));
+    try {
+      for (const d of ['from', 'to', 'taken/references']) mkdirSync(join(root, d), { recursive: true });
+      writeFileSync(join(root, 'taken/references/plan.png'), 'mine');
+      await dirWriter(diskDir(join(root, 'from')))('references/plan.png', bytes);
+      expect(new Uint8Array(read(join(root, 'from/references/plan.png')))).toEqual(bytes);
+      const from = dirReader(diskDir(join(root, 'from')));
+      expect(await copyImages(['references/plan.png'], from, diskDir(join(root, 'to')))).toEqual({ copied: ['references/plan.png'], failed: [] });
+      expect(new Uint8Array(read(join(root, 'to/references/plan.png')))).toEqual(bytes);
+      const taken = await copyImages(['references/plan.png', 'gone.png'], from, diskDir(join(root, 'taken')));
+      expect(taken.copied).toEqual([]);
+      expect(taken.failed.map((f) => f.why)).toEqual(['a different file of that name is already there', 'the image cannot be read here']);
+      expect(read(join(root, 'taken/references/plan.png'), 'utf8')).toBe('mine');
+    } finally { rmSync(root, { recursive: true, force: true }); }
   });
 });
