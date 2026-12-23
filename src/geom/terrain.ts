@@ -142,7 +142,7 @@ function crossU(s: Breakline, px: number, py: number, qx: number, qy: number): n
 }
 
 /** Whether the segment a-b touches the axis-aligned box (Liang-Barsky). */
-function segInBox(a: P2, b: P2, bx0: number, by0: number, bx1: number, by1: number): boolean {
+export function segInBox(a: P2, b: P2, bx0: number, by0: number, bx1: number, by1: number): boolean {
   let t0 = 0, t1 = 1;
   const dx = b[0] - a[0], dy = b[1] - a[1];
   for (const [p, q] of [[-dx, a[0] - bx0], [dx, bx1 - a[0]], [-dy, a[1] - by0], [dy, by1 - a[1]]]) {

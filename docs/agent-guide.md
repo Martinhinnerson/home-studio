@@ -334,7 +334,13 @@ Plan +y is north unless `--north` gives its compass bearing. Not modelled yet: r
 Code: `src/core/solar.ts` (NOAA position, sunrise/sunset), `src/core/sun-study.ts`, `src/cli/sun.ts`.
 
 ## Cut and fill: `cutfill`
-`hs cutfill before.yaml after.yaml [--boundary "x,y;x,y;x,y"] [--step 0.25] [--json]` compares the two houses' solved ground inside a boundary (default: the second house's plot) and reports excavation (cut) and fill separately in m³, with net, area, grid resolution and an error estimate. Read-only. Pure core: `src/geom/cut-fill.ts`. Retaining-wall steps are sampled like any height, so use a finer `--step` near them.
+`hs cutfill before.yaml after.yaml [--boundary B] [--step 0.25] [--depth 4] [--zones] [--swell F] [--shrink F] [--json]` compares the two houses' solved ground inside a boundary and reports excavation (cut) and fill separately in m³, with net, area, grid resolution and an error estimate. Read-only. Pure core: `src/geom/cut-fill.ts`.
+
+- **Boundary** `--boundary`: `"x,y;x,y;x,y"`, `plot` (default: the second house's plot), `lawn` (all lawns), or `feature:<id|name>` (a site feature's outline; a line such as a path is taken at its width). JSON `boundary` is one polygon, or a list of pieces for a region.
+- **Retaining walls and accuracy:** a wall (#160) is a breakline. Cells whose height change is not planar, changes sign (the cut/fill line) or is crossed by a wall are quartered up to `--depth` times (default 4: 0.25 m cells reach 1.6 cm), and a piece on a wall is cut exactly along it. `errorEstimate` is |V(step) - V(2 step)| with both runs adaptive, so it now measures what is left after refinement; `--depth 0` gives the plain grid. `leaves` counts the pieces evaluated.
+- **Revisions:** `hs cutfill house.yaml --from git:<rev>` compares the house as committed at that git revision (`git show`) with the file now. Revisions stored for `inspect --since` keep summaries, not text, so a plain `--from REV` is refused.
+- **Zones** `--zones`: also splits the boundary by site feature type in priority order (terraces, paving, decks, pools and water, beds, paths/driveways/roads, lawn) and `rest`; zones are disjoint and add up to the whole.
+- **Swell/shrink** `--swell 1.25 --shrink 0.9` (default 1): `volumes` gives cut as bank/loose/compacted and the fill as compacted, bank and loose; `haul` is the net quantity to move off site (export, positive) or bring in (import), in bank m³ and loose m³. Fill needs `fill / shrink` bank m³; haul = cut - that.
 
 ## Path and driveway profiles (`query ... profile`, F4 #249)
 
