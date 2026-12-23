@@ -1,11 +1,17 @@
 import { describe, expect, test } from 'bun:test';
-import { appendFileSync, existsSync, mkdtempSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
+import { appendFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { parse } from 'yaml';
 import { HouseDocument } from '../src/core/document.ts';
 import { appendEntries, applyOps, checks, loadSession, makeMeasurement, MockLaser, nextTarget, parseLog, plan, rankTargets, recordFromDevice, resolveTarget, sidecarPath } from '../src/core/measure.ts';
 import { runMeasure } from '../src/cli/measure.ts';
+import { runArchive } from '../src/cli/archive.ts';
+import { photosDir } from '../src/core/measure-photos.ts';
+import { createHash } from 'node:crypto';
+import { BleLaser, type BleLink } from '../src/io/laser-ble.ts';
+import { mergeEntries } from '../src/core/measure-merge.ts';
+import { unpackArchive } from '../src/io/archive.ts';
 
 const HOUSE = `house: T
 floors:
@@ -135,11 +141,12 @@ describe('H3 measurement sessions', () => {
 
   test('CLI: start, next, record with photo, status, apply dry-run and write, resume', async () => {
     const { house } = tmp();
+    mkdirSync(join(house, '..', 'photos')); writeFileSync(join(house, '..', 'photos', 'south.jpg'), 'jpegbytes');
     let q = await quiet(() => runMeasure([house, 'start']));
     expect(q.r).toBe(0); expect(q.out).toContain('next: south:wall.length');
     q = await quiet(() => runMeasure([house, 'next']));
     expect(q.out).toContain('score');
-    q = await quiet(() => runMeasure([house, 'record', 'south', '5.9m', '--photo', 'photos/south.jpg']));
+    q = await quiet(() => runMeasure([house, 'record', 'south', '5.9m', '--photo', join(house, '..', 'photos', 'south.jpg')]));
     expect(q.r).toBe(0); expect(q.out).toContain('update');
     q = await quiet(() => runMeasure([house, 'record', 'east', '9']));
     expect(q.out).toContain('conflict');
@@ -149,7 +156,7 @@ describe('H3 measurement sessions', () => {
     q = await quiet(() => runMeasure([house, 'start']));   // resume: no new targets
     expect(q.out).toContain('(0 new)');
     q = await quiet(() => runMeasure([house, 'status']));
-    expect(q.out).toContain('photos/south.jpg'); expect(q.out).toContain('skipped');
+    expect(q.out).toContain(createHash('sha256').update('jpegbytes').digest('hex') + '.jpg'); expect(q.out).toContain('skipped');
     q = await quiet(() => runMeasure([house, 'apply', '--dry-run']));
     expect(q.out).toContain('"wall.move-end"'); expect(q.out).toContain('conflicts');
     expect(readFileSync(house, 'utf8')).toBe(HOUSE);
@@ -159,5 +166,121 @@ describe('H3 measurement sessions', () => {
     q = await quiet(() => runMeasure([house, 'apply']));
     expect(q.out).toContain('model already agrees');
     expect(existsSync(sidecarPath(house))).toBe(true);
+  });
+
+  test('start stamps stable ids once; a session survives a wall inserted before the target', async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'measure-'));
+    const house = join(dir, 'h.yaml');
+    writeFileSync(house, `house: T
+floors:
+  - id: g
+    walls:
+      - [0, 0, 6, 0]
+      - {from: [6, 0], to: [6, 4], openings: [{type: window, offset: 1, width: 1}]}
+      - [6, 4, 0, 4]
+      - [0, 4, 0, 0]
+`);
+    let q = await quiet(() => runMeasure([house, 'start']));
+    expect(q.out).toContain('stamped 5 stable id(s)');
+    const after = parse(readFileSync(house, 'utf8'));
+    const ids = after.floors[0].walls.map((w: any) => w.id);
+    expect(ids.every((i: string) => /^w-/.test(i))).toBe(true);
+    expect(after.floors[0].walls[1].openings[0].id).toMatch(/^o-/);
+    q = await quiet(() => runMeasure([house, 'start']));
+    expect(q.out).not.toContain('stamped');
+    q = await quiet(() => runMeasure([house, 'record', ids[2], '5.9']));
+    expect(q.r).toBe(0);
+    // a wall inserted before the target: positions shift, ids do not
+    const text = readFileSync(house, 'utf8').replace('    walls:\n', '    walls:\n      - {id: extra, from: [20, 0], to: [22, 0]}\n');
+    writeFileSync(house, text);
+    const s = loadSession(house);
+    expect(s.measurements[0].target).toBe(ids[2]);
+    const p = plan(parse(text), s);
+    expect(p.skipped.filter((x) => x.why.includes('stale'))).toEqual([]);
+    expect(p.ops.length).toBe(1);
+    q = await quiet(() => runMeasure([house, 'apply']));
+    expect(q.r).toBe(0);
+    const w = parse(readFileSync(house, 'utf8')).floors[0].walls;
+    expect(w.find((x: any) => x.id === ids[2]).to).toEqual([0.1, 4]);
+  });
+
+  test('room width: apply moves the wall that is not confirmed; both confirmed is a conflict', () => {
+    const { house, raw } = tmp();
+    const s = appendEntries(house, [makeMeasurement(resolveTarget(raw, loadSession(house), 'studio', 'room.width'), '3.9')]);
+    const p = plan(raw, s);
+    expect(p.ops.map((o) => o.op)).toEqual([{ op: 'wall.move', wall: 'north', by: [0, -0.1] }]);
+    const doc = HouseDocument.parse(HOUSE);
+    applyOps(doc, p.ops.map((o) => o.op));
+    const w = doc.raw().floors[0].walls;
+    expect(w.find((x: any) => x.id === 'north')).toMatchObject({ from: [6, 3.9], to: [0, 3.9] });
+    expect(w.find((x: any) => x.id === 'east').to).toEqual([6, 3.9]);   // the joined walls follow
+    // the far wall is confirmed: the near (south) wall moves the other way
+    const mk = (ids: string[]) => { let t = HOUSE; for (const id of ids) t = t.replace(`{id: ${id}, `, `{id: ${id}, confirmed: [length], `); return parse(t); };
+    expect(plan(mk(['north']), s).ops.map((o) => o.op)).toEqual([{ op: 'wall.move', wall: 'south', by: [0, 0.1] }]);
+    const both = plan(mk(['north', 'south']), s);
+    expect(both.ops).toEqual([]);
+    expect(both.skipped[0].why).toContain('conflict');
+    expect(both.skipped[0].why).toContain('north');
+  });
+
+  test('photos: private copy named by hash, listed per target, packed only with --private', async () => {
+    const { house } = tmp();
+    const dir = join(house, '..');
+    writeFileSync(join(dir, 'a.JPG'), 'same'); writeFileSync(join(dir, 'b.jpg'), 'same'); writeFileSync(join(dir, 'c.png'), 'other');
+    const hash = createHash('sha256').update('same').digest('hex');
+    let q = await quiet(() => runMeasure([house, 'record', 'south', '5.9', '--photo', join(dir, 'a.JPG')]));
+    expect(q.r).toBe(0);
+    await quiet(() => runMeasure([house, 'record', 'south', '5.91', '--photo', join(dir, 'b.jpg')]));   // identical bytes: one copy
+    await quiet(() => runMeasure([house, 'record', 'east', '4', '--photo', join(dir, 'c.png')]));
+    expect(readdirSync(photosDir(house)).sort()).toEqual([`${hash}.jpg`, `${createHash('sha256').update('other').digest('hex')}.png`].sort());
+    expect(loadSession(house).measurements[0].photo).toBe(`${hash}.jpg`);
+    q = await quiet(() => runMeasure([house, 'photos', 'south']));
+    expect(q.out.trim().split('\n').length).toBe(2); expect(q.out).toContain(hash); expect(q.out).not.toContain('missing');
+    q = await quiet(() => runMeasure([house, 'record', 'south', '5', '--photo', join(dir, 'nope.jpg')]));
+    expect(q.r).toBe(1);
+    // pack: the private folder stays out unless asked
+    const names = async (args: string[]) => {
+      const out = join(dir, 'p.hstudio');
+      await quiet(() => runArchive('pack', [house, '--out', out, ...args]));
+      const { files } = await unpackArchive(new Uint8Array(readFileSync(out)));
+      return [...files.keys()];
+    };
+    expect((await names([])).some((n) => n.includes('.measure/'))).toBe(false);
+    expect((await names(['--private'])).filter((n) => n.includes('.measure/photos/')).length).toBe(2);
+  });
+
+  test('merge: union of two device logs, duplicates once, disagreements kept and flagged, idempotent and symmetric', async () => {
+    const a = tmp(), b = tmp();
+    const t = (h: { house: string; raw: any }, id: string, what: any) => resolveTarget(h.raw, loadSession(h.house), id, what);
+    const same = makeMeasurement(t(a, 'south', 'wall.length'), '5.9', { now: new Date('2026-01-01T10:00:00Z') });
+    appendEntries(a.house, [{ k: 'target', ...t(a, 'south', 'wall.length') }, same, makeMeasurement(t(a, 'east', 'wall.length'), '4.0', { now: new Date('2026-01-01T10:05:00Z') })]);
+    appendEntries(b.house, [{ k: 'target', ...t(b, 'south', 'wall.length') }, same, makeMeasurement(t(b, 'east', 'wall.length'), '4.1', { source: 'laser', now: new Date('2026-01-01T10:06:00Z') }),
+      makeMeasurement(t(b, 'win1', 'opening.width'), '1.2', { now: new Date('2026-01-01T09:00:00Z') })]);
+    const q = await quiet(() => runMeasure([a.house, 'merge', sidecarPath(b.house)]));
+    expect(q.r).toBe(0);
+    expect(q.out).toContain('2 new entries'); expect(q.out).toContain('2 duplicate(s)');
+    expect(q.out).toContain('DISAGREE east:wall.length');
+    const s = loadSession(a.house);
+    expect(s.measurements.map((m) => `${m.target}:${m.value}`)).toEqual(['win1:1.2', 'south:5.9', 'east:4', 'east:4.1']);
+    expect(s.targets.map((x) => x.id).sort()).toEqual(['south']);
+    expect(checks(a.raw, s).find((c) => c.target.id === 'east')!.notes[0]).toContain('readings disagree');
+    // merging again changes nothing; the other direction gives the same entries
+    const before = readFileSync(sidecarPath(a.house), 'utf8');
+    await quiet(() => runMeasure([a.house, 'merge', sidecarPath(b.house)]));
+    expect(readFileSync(sidecarPath(a.house), 'utf8')).toBe(before);
+    const ab = mergeEntries(loadSession(a.house).entries, loadSession(b.house).entries).entries;
+    const ba = mergeEntries(loadSession(b.house).entries, loadSession(a.house).entries).entries;
+    expect(ba).toEqual(ab);
+    expect((await quiet(() => runMeasure([a.house, 'merge', join(a.house, '..', 'nope.measure.yaml')]))).r).toBe(1);
+  });
+
+  test('laser-ble skeleton: no link fails clearly; a fake link yields readings through MeasureDevice', async () => {
+    const profile = { name: 'fake', service: 's', measurement: 'm', decode: (f: Uint8Array) => (f[0] === 1 ? { value: f[1] * 10, unit: 'cm' as const } : null) };
+    await expect(new BleLaser(profile).connect()).rejects.toThrow(/skeleton/);
+    const frames = [new Uint8Array([0, 0]), new Uint8Array([1, 13])];
+    const link: BleLink = { open: async () => {}, nextFrame: async () => frames.shift()!, close: async () => {} };
+    const { raw } = tmp();
+    const e = (await recordFromDevice(new BleLaser(profile, link), resolveTarget(raw, loadSession('/x/y.yaml'), 'win1', 'opening.width'))) as any;
+    expect(e).toMatchObject({ source: 'laser', value: 1.3, unit: 'cm' });
   });
 });

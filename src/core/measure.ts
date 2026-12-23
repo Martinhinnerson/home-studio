@@ -11,10 +11,10 @@
 // a photo-only reading changes no mark.
 import { existsSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
 import { parseLength, type Unit } from './units.ts';
-import { fingerprint, stableIdAt } from './stable-ids.ts';
+import { ensureStableId, fingerprint, stableIdAt } from './stable-ids.ts';
 import type { HouseDocument } from './document.ts';
 import { DEFAULTS } from './normalize.ts';
-import { moveWallEnd, OpError, setOpening, parseWallRef, parseOpeningRef } from './edit-ops.ts';
+import { moveWall, moveWallEnd, OpError, setOpening, parseWallRef, parseOpeningRef } from './edit-ops.ts';
 import { CertaintyError, certaintyGuard, findMarked, markOf, type Mark } from './certainty.ts';
 import { certaintyCommand } from './ops/certainty.ts';
 
@@ -37,7 +37,7 @@ export const sidecarPath = (house: string) => house.replace(/\.(ya?ml)$/i, '') +
 // ---- the log ------------------------------------------------------------------------------------------
 
 export interface Session { entries: Entry[]; targets: Target[]; measurements: Measurement[]; skipped: Set<string>; dropped: number }
-const HEADER = '# home-studio measurement session (append-only log; one entry per line)\n';
+export const HEADER = '# home-studio measurement session (append-only log; one entry per line)\n';
 
 export function parseLog(text: string): Session {
   const entries: Entry[] = []; let dropped = 0;
@@ -181,6 +181,24 @@ export function buildTargets(raw: any): Ranked[] {
   return out.sort((x, y) => y.score - x.score);
 }
 
+/** Gives every wall and opening without a durable id one (a short-form wall becomes {from, to, id}), so a session's
+ *  targets name ids and survive walls inserted or removed later. Rooms are named by their key already. Returns how
+ *  many entries were stamped; the caller writes the document (one write, one undo step). Changes no quantity. */
+export function stampTargetIds(doc: HouseDocument): number {
+  let n = 0;
+  const floors: any[] = Array.isArray(doc.raw()?.floors) ? doc.raw().floors : [];
+  floors.forEach((f, fi) => {
+    const walls: any[] = Array.isArray(f?.walls) ? f.walls : [];
+    walls.forEach((_w, wi) => {
+      const path = ['floors', fi, 'walls', wi];
+      if (!stableIdAt(doc.raw(), path) && ensureStableId(doc, 'wall', path, true)) n++;
+      const ops: any[] = Array.isArray(doc.raw().floors[fi].walls[wi]?.openings) ? doc.raw().floors[fi].walls[wi].openings : [];
+      ops.forEach((_o, j) => { const op = [...path, 'openings', j]; if (!stableIdAt(doc.raw(), op) && ensureStableId(doc, 'opening', op, true)) n++; });
+    });
+  });
+  return n;
+}
+
 /** Targets in rank order with their status from the session: confirmed quantities left out (#362), guessed ones
  *  first, then by score. The sort is stable: ties keep file order. */
 export function rankTargets(raw: any, s: Session): Ranked[] {
@@ -274,7 +292,6 @@ export function checks(raw: any, s: Session): Check[] {
       const ad = Math.abs(delta);
       verdict = ad <= AGREE ? 'confirms' : ad > Math.max(CONFLICT, 0.25 * (t.model || 0)) ? 'conflict' : 'update';
     }
-    if (t.what === 'room.width') { notes.push('advisory: a room is outlined by its walls; measure the walls to change it'); }
     out.push({ target: { ...t, status: 'measured' }, measured: m.value, model: t.model, delta, verdict, notes, measurement: m });
   }
   return out;
@@ -304,6 +321,36 @@ export function opFor(raw: any, c: Check): MeasureOp | null {
   }
 }
 
+/**
+ * A room's width (its shorter side) as wall moves. The two walls bounding the shorter axis are the candidates: a side whose
+ * walls are not confirmed (#362, wall length) moves; the far (max) side is preferred, and when only the near side is free it
+ * moves the other way. Both sides confirmed: a conflict is reported and nothing moves. Only a one-rectangle room is handled.
+ * Joined walls follow (as for any wall move); the certainty guard still refuses when that would change a confirmed length.
+ */
+export function roomWidthOps(raw: any, c: Check): { ops: MeasureOp[] } | { why: string } {
+  const t = c.target, f = (raw.floors as any[]).find((x) => String(x.id) === t.floor);
+  const room = (f?.rooms ?? []).find((r: any) => String(r.key) === t.id);
+  if (!room || !Array.isArray(room.rects) || room.rects.length !== 1) return { why: 'room width can only be applied to a room made of one rectangle' };
+  const bx = roomBox(room)!, [x0, y0, x1, y1] = bx;
+  const alongX = x1 - x0 <= y1 - y0;
+  const delta = r3(c.measured - (alongX ? x1 - x0 : y1 - y0));
+  if (Math.abs(delta) < 1e-6) return { why: 'no edit needed' };
+  const walls: any[] = f.walls ?? [];
+  const side = (at: number) => walls.map((w, wi) => ({ w, wi, l: line(w) })).filter(({ l: [a, b] }) =>
+    alongX ? Math.abs(a[0] - at) < 0.02 && Math.abs(b[0] - at) < 0.02 && Math.min(a[1], b[1]) < y1 - 0.2 && Math.max(a[1], b[1]) > y0 + 0.2
+           : Math.abs(a[1] - at) < 0.02 && Math.abs(b[1] - at) < 0.02 && Math.min(a[0], b[0]) < x1 - 0.2 && Math.max(a[0], b[0]) > x0 + 0.2);
+  const lo = side(alongX ? x0 : y0), hi = side(alongX ? x1 : y1);
+  if (!lo.length || !hi.length) return { why: 'the room is not bounded by walls on both sides of its width' };
+  const id = (fi: number, e: { w: any; wi: number }) => (isObj(e.w) && stableIdAt(raw, ['floors', fi, 'walls', e.wi])) || `${t.floor}.walls[${e.wi}]`;
+  const fi = (raw.floors as any[]).indexOf(f);
+  const confirmed = (list: typeof lo) => list.filter((e) => markFor(raw, { id: id(fi, e), what: 'wall.length', floor: t.floor, label: '' }) === 'confirmed').map((e) => id(fi, e));
+  const cLo = confirmed(lo), cHi = confirmed(hi);
+  if (cLo.length && cHi.length) return { why: `conflict: both bounding walls are confirmed (${[...cLo, ...cHi].join(', ')}); unlock one or re-measure the walls` };
+  const [free, sign] = cHi.length ? [lo, -1] : [hi, 1];
+  const by: [number, number] = alongX ? [sign * delta, 0] : [0, sign * delta];
+  return { ops: free.map((e) => ({ op: 'wall.move', wall: id(fi, e), by })) };
+}
+
 export interface Plan { ops: { op: MeasureOp; check: Check }[]; skipped: { check: Check; why: string }[]; confirm: { id: string; quantity: string; check: Check }[] }
 /** What `apply` would do. Conflicts and stale targets are held back unless `force`; nothing is written here. */
 export function plan(raw: any, s: Session, o: { force?: boolean } = {}): Plan {
@@ -315,6 +362,11 @@ export function plan(raw: any, s: Session, o: { force?: boolean } = {}): Plan {
     if (c.verdict === 'conflict' && !o.force) { p.skipped.push({ check: c, why: `conflicts with the model by ${c.delta} m (use --force if the model is wrong)` }); continue; }
     if (c.target.fp && c.target.fp !== currentFp(raw, c.target) && applied.get(c.target.id) !== currentFp(raw, c.target)) { p.skipped.push({ check: c, why: 'the house changed since the session started (stale target)' }); continue; }
     let op: MeasureOp | null = null;
+    if (c.target.what === 'room.width') {
+      const r = roomWidthOps(raw, c);
+      if ('why' in r) p.skipped.push({ check: c, why: r.why }); else for (const o of r.ops) p.ops.push({ op: o, check: c });
+      continue;
+    }
     try { op = opFor(raw, c); } catch (e) { p.skipped.push({ check: c, why: (e as Error).message }); continue; }
     if (op) p.ops.push({ op, check: c }); else p.skipped.push({ check: c, why: c.notes.find((n) => n.startsWith('advisory')) ?? 'no edit needed' });
   }
@@ -351,6 +403,7 @@ function runOps(doc: HouseDocument, ops: MeasureOp[]) {
   for (const o of ops) {
     const raw = doc.raw();
     if (o.op === 'wall.move-end') moveWallEnd(doc, parseWallRef(raw, o.wall as string), 'to', o.at as P2);
+    else if (o.op === 'wall.move') moveWall(doc, parseWallRef(raw, o.wall as string), o.by as P2);
     else if (o.op === 'opening.set') { const { op: _o, opening, ...f } = o; setOpening(doc, parseOpeningRef(raw, opening as string), f as any); }
     else if (o.op === 'floor.set') {
       const fi = (raw.floors as any[]).findIndex((f) => String(f.id) === o.floor);

@@ -1,25 +1,35 @@
 // home-studio measure <house.yaml> start|next|record|skip|status|apply   (H3, #262, first slice)
-import { existsSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
+import { existsSync, readdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
+import { createHash } from 'node:crypto';
 import { resolve } from 'node:path';
+import { mergeEntries, readOtherLog } from '../core/measure-merge.ts';
+import { copyFileSync, mkdirSync } from 'node:fs';
+import { listPhotos, photosDir, PHOTO_NAME, storePhoto } from '../core/measure-photos.ts';
+import { commitHouse } from './commit.ts';
+import { recordRevision } from './inspect.ts';
 import { parse } from 'yaml';
 import { HouseDocument } from '../core/document.ts';
 import { OpError } from '../core/edit-ops.ts';
 import {
-  appendEntries, appliedEntries, applyOps, checks, loadSession, makeMeasurement, MeasureError, nextTarget, plan, rankTargets, resolveTarget,
-  sidecarPath, targetKey, type Entry, type Source, type What,
+  appendEntries, appliedEntries, HEADER, applyOps, checks, loadSession, makeMeasurement, MeasureError, nextTarget, plan, rankTargets, resolveTarget,
+  sidecarPath, stampTargetIds, targetKey, type Entry, type Source, type What,
 } from '../core/measure.ts';
 
 const HELP = `usage:
-  home-studio measure <house.yaml> start                         list the targets (ranked) and open the session <house>.measure.yaml
+  home-studio measure <house.yaml> start                         list the targets (ranked) and open the session <house>.measure.yaml;
+                                                                 first gives walls/openings a stable id (one write; --no-stamp skips)
   home-studio measure <house.yaml> next                          the open target that resolves the most; what to measure
   home-studio measure <house.yaml> record <target> <value>[mm|cm|m] [--photo FILE] [--source manual|laser|photo] [--note TEXT]
   home-studio measure <house.yaml> skip <target>
+  home-studio measure <house.yaml> merge <other.measure.yaml>    union of two logs from two devices: duplicates once, disagreeing readings both kept and flagged
+  home-studio measure <house.yaml> photos <target>               the photos logged for a target (private copies, see below)
   home-studio measure <house.yaml> status [--json]               every target, its status, score, reason, and measurement vs model
   home-studio measure <house.yaml> apply [--dry-run] [--force]   edit ops that make the house match its measurements;
     a manual or laser reading marks its quantity confirmed (#362; a photo-only one changes no mark).
     Ranking skips quantities already confirmed and puts guessed ones first.
 <target> is a wall, opening (stable id or floor.walls[i].openings[j]) or room key, floor id for the ceiling; add :<what> when
 it has several (wall.length opening.width opening.sill opening.height room.width floor.ceiling). A bare number is metres.
+--photo copies the file to <house>.measure/photos/<sha256>.<ext>: private, never exported; pack leaves it out unless --private.
 The session is an append-only log that survives a crash; nothing changes the house until apply (without --dry-run).`;
 
 const WHATS: What[] = ['wall.length', 'opening.width', 'opening.sill', 'opening.height', 'room.width', 'floor.ceiling'];
@@ -43,7 +53,20 @@ export async function runMeasure(argv: string[]): Promise<number> {
   const [house0, sub, ...rest] = pos, house = resolve(house0), json = !!flags.json;
   try {
     if (!existsSync(house)) throw new MeasureError(`no such house file: ${house0}`);
-    const text = readFileSync(house, 'utf8');
+    let text = readFileSync(house, 'utf8');
+    if (sub === 'start' && !flags['no-stamp']) {
+      // stable ids first, in one write through the edit path's commit (recorded as a revision: one undo step)
+      const doc = HouseDocument.parse(text);
+      const n = stampTargetIds(doc);
+      if (n) {
+        const bytes = Buffer.from(text), updated = doc.toString();
+        recordRevision(house, text, createHash('sha256').update(bytes).digest('base64url'));
+        await commitHouse(house, bytes, updated);
+        recordRevision(house, updated, createHash('sha256').update(updated).digest('base64url'));
+        text = updated;
+        console.log(`stamped ${n} stable id(s) on walls/openings in ${house0} (so targets survive later edits)`);
+      }
+    }
     const raw = parse(text) ?? {};
     let s = loadSession(house);
     if (sub === 'start') {
@@ -67,12 +90,39 @@ export async function runMeasure(argv: string[]): Promise<number> {
       const now = new Date();
       if (sub === 'skip') { appendEntries(house, [{ k: 'skip', target: t.id, what: t.what, at: now.toISOString() }]); console.log(`${t.id}:${t.what} skipped`); return 0; }
       const source = (typeof flags.source === 'string' ? flags.source : flags.photo ? 'photo' : 'manual') as Source;
-      const e = makeMeasurement(t, value, { source, photo: typeof flags.photo === 'string' ? flags.photo : undefined, note: typeof flags.note === 'string' ? flags.note : undefined, now });
+      const photo = typeof flags.photo === 'string' && flags.photo ? storePhoto(house, resolve(flags.photo)) : undefined;   // private copy, named by its hash
+      const e = makeMeasurement(t, value, { source, photo, note: typeof flags.note === 'string' ? flags.note : undefined, now });
       if (!s.targets.some((x) => targetKey(x) === targetKey(t))) appendEntries(house, [{ k: 'target', ...t }]);
       s = appendEntries(house, [e]);
       const c = checks(raw, s).find((x) => targetKey(x.target) === targetKey(t));
       console.log(`${t.id}:${t.what} = ${(e as any).value} m (${source}) recorded${c ? `; model ${cm(c.model)} → ${c.verdict}${c.verdict === 'conflict' ? ' (check the target and the value)' : ''}` : ''}`);
       for (const n of c?.notes ?? []) console.log(`  note: ${n}`);
+    } else if (sub === 'merge') {
+      const [other0] = rest;
+      if (!other0) { console.error(HELP); return 1; }
+      const other = resolve(other0);
+      const r = mergeEntries(s.entries, readOtherLog(other));
+      // photos named by hash travel with the log: copy the other device's folder next to its log, where missing
+      const theirPhotos = other.replace(/\.measure\.ya?ml$/i, '') + '.measure/photos';
+      let photos = 0;
+      if (existsSync(theirPhotos)) for (const n of readdirSync(theirPhotos)) {
+        const dest = resolve(photosDir(house), n);
+        if (PHOTO_NAME.test(n) && !existsSync(dest)) { mkdirSync(photosDir(house), { recursive: true }); copyFileSync(resolve(theirPhotos, n), dest + '.tmp'); renameSync(dest + '.tmp', dest); photos++; }
+      }
+      if (r.added > 0 || r.entries.length !== s.entries.length) {
+        const p = sidecarPath(house), tmp = `${p}.${process.pid}.tmp`;
+        writeFileSync(tmp, HEADER + r.entries.map((e) => `- ${JSON.stringify(e)}`).join('\n') + '\n'); renameSync(tmp, p);
+      }
+      console.log(`merged ${other0}: ${r.added} new entr${r.added === 1 ? 'y' : 'ies'}, ${r.duplicates} duplicate(s) skipped${photos ? `, ${photos} photo(s) copied` : ''}`);
+      for (const d of r.disagreements) console.log(`DISAGREE ${d.target}:${d.what}: ${d.readings.map((x) => `${x.value} m (${x.source})`).join(' vs ')} - spread ${Math.round(d.spread * 1000) / 10} cm; both kept, the latest is used; re-measure or skip`);
+    } else if (sub === 'photos') {
+      const [ref] = rest;
+      if (!ref) { console.error(HELP); return 1; }
+      const [id, what] = splitRef(ref);
+      const list = listPhotos(house, s, id, what);
+      if (json) { console.log(JSON.stringify(list, null, 2)); return 0; }
+      if (!list.length) console.log(`no photos for ${ref}`);
+      for (const p of list) console.log(`${p.target}:${p.what}  ${p.photo}  ${p.present ? p.path : '(file missing)'}  ${p.source} ${p.taken_at}${p.note ? `  - ${p.note}` : ''}`);
     } else if (sub === 'status') {
       const ranked = rankTargets(raw, s), cs = checks(raw, s);
       if (json) { console.log(JSON.stringify({ session: sidecarPath(house), damaged_lines: s.dropped, targets: ranked, checks: cs.map(({ target, measured, model, delta, verdict, notes, measurement }) => ({ target: targetKey(target), measured, model, delta, verdict, notes, source: measurement.source, photo: measurement.photo, taken_at: measurement.taken_at })) }, null, 2)); return 0; }
@@ -89,7 +139,7 @@ export async function runMeasure(argv: string[]): Promise<number> {
       for (const { check, why } of p.skipped) console.log(`skip ${check.target.id}:${check.target.what}: ${why}`);
       if (json) console.log(JSON.stringify(p.ops.map((x) => x.op)));
       for (const c of p.confirm) console.log(`${flags['dry-run'] ? 'would mark' : 'mark'} ${c.id}:${c.quantity} confirmed (${c.check.measurement.source} reading)`);
-      if (!p.ops.length && !p.confirm.length) { console.log('nothing to apply'); return p.skipped.some((x) => x.check.verdict === 'conflict') ? 3 : 0; }
+      if (!p.ops.length && !p.confirm.length) { console.log('nothing to apply'); return p.skipped.some((x) => x.check.verdict === 'conflict' || x.why.startsWith('conflict')) ? 3 : 0; }
       if (flags['dry-run']) return 0;
       const doc = HouseDocument.parse(text);
       applyOps(doc, p.ops.map((x) => x.op), p.confirm);
