@@ -284,3 +284,6 @@ Recipes against the same job by hand (by hand is given the right coordinates wit
 | Stairs with opening | 8 / 4 | 31175 / 4172 (27914 of the by-hand bytes are `edit --help`) |
 
 A recipe saves calls and the geometry work, not always bytes: `recipe show` (about 2 kB) and the reply's notes add some.
+
+## Cut and fill: `cutfill`
+`hs cutfill before.yaml after.yaml [--boundary "x,y;x,y;x,y"] [--step 0.25] [--json]` compares the two houses' solved ground inside a boundary (default: the second house's plot) and reports excavation (cut) and fill separately in m³, with net, area, grid resolution and an error estimate. Read-only. Pure core: `src/geom/cut-fill.ts`. Retaining-wall steps are sampled like any height, so use a finer `--step` near them.
