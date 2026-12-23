@@ -153,6 +153,8 @@ export interface ViewerEvents {
   error: { code: ViewerErrorCode; message: string };
   /** An action the viewer sent (a tap): 'pending' when sent, then its result. Not allowed: 'denied' only. (1.1) */
   action: { action: Action; result: 'pending' | ActionResult };
+  /** The layers on now, after setLayers() or the host's own menu changed them. (1.4) */
+  layers: { layers: TwinLayer[] };
 }
 
 // ------------------------------------------------------------------------------------------------
@@ -167,8 +169,15 @@ export interface ViewerFeatures {
   decorations?: { advent_stars?: boolean; advent_candles?: boolean; wreath?: boolean; eave_lights?: boolean | string };
 }
 
+/** A switchable digital twin layer (1.4, #242): lighting (lamps glow as they are), temperature (each room's own
+ *  sensor, with unit and time; rooms without one show nothing) and availability (unavailable, unknown and stale
+ *  devices marked). Several can be on at once. */
+export type TwinLayer = 'lighting' | 'temperature' | 'availability';
+
 export interface MountOptions {
   model: ModelSource;
+  /** The layers on at start (1.4); absent: ['lighting'] plus whatever the host remembered. Unknown ids are ignored. */
+  layers?: readonly TwinLayer[];
   states?: StateSource;            // absent: 'offline'
   actions?: ActionAdapter;         // absent: no actions at all, every tap only selects
   register?: RegisterAdapter;      // absent: only the model's own data
@@ -198,6 +207,11 @@ export interface HouseViewer {
   /** Swap the state source (house switch, Simulated <-> Live): the old one is unsubscribed first. */
   setStates(src: StateSource | null): void;
   setActions(a: ActionAdapter | null): void;
+  /** Switch the twin layers: exactly these are on afterwards (unknown ids ignored). Temperature turns the power
+   *  overlay off, as the card's menu does. Optional so older viewers and stand-ins still fit. (1.4) */
+  setLayers?(layers: readonly TwinLayer[]): void;
+  /** The layers on now, in menu order. (1.4) */
+  getLayers?(): TwinLayer[];
   on<K extends keyof ViewerEvents>(type: K, cb: (e: ViewerEvents[K]) => void): () => void;
   /** Ask for a frame (after the host changed something the viewer cannot see). */
   invalidate(): void;

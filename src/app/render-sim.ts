@@ -110,6 +110,11 @@ export class SimulatedStates extends FakeStateSource {
     return t;
   };
 
+  /** A made-up state is made at the simulated clock's time, so the twin layers' ages and staleness (#242) read sensibly. */
+  override set(entity_id: string, state: string | number, attributes?: Record<string, unknown>, at?: string): EntityState {
+    return super.set(entity_id, state, attributes, at ?? (this.settings ? this.now().toISOString() : undefined));
+  }
+
   /** Change the sky settings and send sun.sun and the weather again. */
   update(s: Partial<SimSettings>): void {
     this.settings = { ...this.settings, ...s };

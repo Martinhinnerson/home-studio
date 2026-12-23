@@ -10,7 +10,7 @@
 
 import type { Editor } from './editor.ts';
 import type { ReadFile } from '../io/contracts.ts';
-import type { CameraState, HouseViewer, ViewerError } from '../viewer/contract.ts';
+import type { CameraState, HouseViewer, TwinLayer, ViewerError } from '../viewer/contract.ts';
 import { buildId } from '../export/twin.ts';
 import { h } from './panel.ts';
 import { PairBuilder, type Pair } from './render-build.ts';
@@ -81,6 +81,8 @@ export class RenderMode {
   private camera: CameraState | null = null;
   private floor = 'all';
   private focusBack: Element | null = null;
+  /** The twin layers on (#242); kept across rebuilds while Render is open. */
+  layers: TwinLayer[] = ['lighting'];
 
   constructor(private host: RenderHost) {
     // a change to the draft while Render is shown (an autosave restore, a script): build again
@@ -198,11 +200,41 @@ export class RenderMode {
         h('p', { class: 'render-live-why muted', hidden: '' }, ''),
         h('p', { class: 'render-info muted' }, ''),
         h('label', { class: 'r' }, 'Graphics', graphics),
+        this.layerButtons(),
         h('div', { class: 'render-controls' })),
       h('div', { class: 'render-msg', role: 'status' }, 'Building the draft…'));
     // keys typed in Render stay in Render
     stage.addEventListener('keydown', (e) => { if (e.key !== 'Escape') e.stopPropagation(); });
     return stage;
+  }
+
+  // twin layers (#242): one toggle each; the viewer's setLayers() does the rest
+  private layerButtons(): HTMLElement {
+    const names: [TwinLayer, string, string][] = [['lighting', 'Lighting', 'Lamps glow as their states say'],
+      ['temperature', 'Temperature', 'Each room\'s own sensor, with unit and time; rooms without one show nothing'],
+      ['availability', 'Availability', 'Marks devices that are unavailable, unknown or stale']];
+    const box = h('div', { class: 'seg render-layers', role: 'group', 'aria-label': 'Layers' },
+      ...names.map(([id, text, title]) => {
+        const b = h('button', { type: 'button', 'data-layer': id, title, 'aria-pressed': String(this.layers.includes(id)), class: this.layers.includes(id) ? 'on' : '' }, text);
+        b.onclick = () => this.setLayers(this.layers.includes(id) ? this.layers.filter((l) => l !== id) : [...this.layers, id]);
+        return b;
+      }));
+    return box;
+  }
+
+  /** Switch Render's twin layers (and the viewer's). */
+  setLayers(layers: TwinLayer[]): void {
+    this.viewer?.setLayers?.(layers);
+    this.layers = this.viewer?.getLayers?.() ?? layers;
+    this.drawLayers();
+  }
+
+  private drawLayers(): void {
+    for (const b of this.stage?.querySelectorAll<HTMLButtonElement>('.render-layers button') ?? []) {
+      const on = this.layers.includes(b.dataset.layer as TwinLayer);
+      b.classList.toggle('on', on);
+      b.setAttribute('aria-pressed', String(on));
+    }
   }
 
   private message(text: string | null, error = false): void {
@@ -311,11 +343,12 @@ export class RenderMode {
       ...GRAPHICS[graphics],
       model: { glbUrl: this.url, twin: pair.twin, buildId: expect },
       states: live ? live.states : sim, actions: live?.controlOn ? live.adapter : undefined,
-      strict: true, place, now: () => (this.source === 'live' ? new Date() : sim.now()),
+      strict: true, place, now: () => (this.source === 'live' ? new Date() : sim.now()), layers: this.layers,
       camera: this.camera ? { ...this.camera, floor: this.floor } : this.floor !== 'all' ? { floor: this.floor } : undefined,
     });
     this.viewer = v;
     this.mounts++;
+    v.on('layers', (e) => { if (this.viewer === v) { this.layers = e.layers; this.drawLayers(); } });
     live?.attach(v);
     try {
       await v.ready;

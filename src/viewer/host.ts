@@ -87,7 +87,11 @@ const CSS = `
 .hv-wrap .label.pw { background: rgba(10,14,20,0.78); font-weight: 500; transform: translate(-50%, -130%); }
 .hv-wrap .label.pw b { font-weight: 700; } .hv-wrap .label.pw.grid { background: rgba(250,200,60,0.9); color: #222; }
 .hv-wrap .label.pw small { opacity: 0.75; font-weight: 400; }
-.hv-wrap .label.act { display: none; }`;
+.hv-wrap .label.act { display: none; }
+.hv-wrap .label.tunk { background: rgba(60,60,66,0.78); color: #ddd; } .hv-wrap .label.tstale { background: rgba(70,60,40,0.78); }
+.hv-wrap .label.avail { background: rgba(110,40,40,0.88); font-weight: 500; }
+.hv-wrap .label.avail[data-freshness=stale] { background: rgba(110,85,30,0.88); }
+.hv-wrap .label.avail[data-freshness=unknown] { background: rgba(70,70,78,0.88); }`;
 
 /** The config the card's code reads, from MountOptions (the card's defaults, setConfig). */
 export function bareConfig(opts: MountOptions): Obj {

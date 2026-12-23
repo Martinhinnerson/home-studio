@@ -129,11 +129,14 @@ import { forwardNames, disposeTree, disposeAny } from './host.ts';
 import { HOST_NAMES } from './host-names.ts';
 import { grassFor } from '../geom/grass-colour.ts';
 import { groundFn, isTwinTerrain } from './terrain.ts';
+import { age, availabilityMarks, DEFAULT_LAYERS, lampReading, layerList, roomTemperatures, STALE_AFTER_MS } from './layers.ts';
 
 
 // Icons from Material Design Icons (Apache 2.0, pictogrammers.com), the set Home Assistant uses; inline
 // so they also show outside Home Assistant (the preview, the stand-alone viewer)
 const ICONS = {
+  'lightbulb-outline': 'M12,2A7,7 0 0,1 19,9C19,11.38 17.81,13.47 16,14.74V17A1,1 0 0,1 15,18H9A1,1 0 0,1 8,17V14.74C6.19,13.47 5,11.38 5,9A7,7 0 0,1 12,2M9,21V20H15V21A1,1 0 0,1 14,22H10A1,1 0 0,1 9,21M12,4A5,5 0 0,0 7,9C7,11.05 8.23,12.81 10,13.58V16H14V13.58C15.77,12.81 17,11.05 17,9A5,5 0 0,0 12,4Z',
+  'alert-circle-outline': 'M11,15H13V17H11V15M11,7H13V13H11V7M12,2C6.47,2 2,6.5 2,12A10,10 0 0,0 12,22A10,10 0 0,0 22,12A10,10 0 0,0 12,2M12,20A8,8 0 0,1 4,12A8,8 0 0,1 12,4A8,8 0 0,1 20,12A8,8 0 0,1 12,20Z',
   'cog-outline': 'M12,8A4,4 0 0,1 16,12A4,4 0 0,1 12,16A4,4 0 0,1 8,12A4,4 0 0,1 12,8M12,10A2,2 0 0,0 10,12A2,2 0 0,0 12,14A2,2 0 0,0 14,12A2,2 0 0,0 12,10M10,22C9.75,22 9.54,21.82 9.5,21.58L9.13,18.93C8.5,18.68 7.96,18.34 7.44,17.94L4.95,18.95C4.73,19.03 4.46,18.95 4.34,18.73L2.34,15.27C2.21,15.05 2.27,14.78 2.46,14.63L4.57,12.97L4.5,12L4.57,11L2.46,9.37C2.27,9.22 2.21,8.95 2.34,8.73L4.34,5.27C4.46,5.05 4.73,4.96 4.95,5.05L7.44,6.05C7.96,5.66 8.5,5.32 9.13,5.07L9.5,2.42C9.54,2.18 9.75,2 10,2H14C14.25,2 14.46,2.18 14.5,2.42L14.87,5.07C15.5,5.32 16.04,5.66 16.56,6.05L19.05,5.05C19.27,4.96 19.54,5.05 19.66,5.27L21.66,8.73C21.79,8.95 21.73,9.22 21.54,9.37L19.43,11L19.5,12L19.43,13L21.54,14.63C21.73,14.78 21.79,15.05 21.66,15.27L19.66,18.73C19.54,18.95 19.27,19.04 19.05,18.95L16.56,17.95C16.04,18.34 15.5,18.68 14.87,18.93L14.5,21.58C14.46,21.82 14.25,22 14,22H10M11.25,4L10.88,6.61C9.68,6.86 8.62,7.5 7.85,8.39L5.44,7.35L4.69,8.65L6.8,10.2C6.4,11.37 6.4,12.64 6.8,13.8L4.68,15.36L5.43,16.66L7.86,15.62C8.63,16.5 9.68,17.14 10.87,17.38L11.24,20H12.76L13.13,17.39C14.32,17.14 15.37,16.5 16.14,15.62L18.57,16.66L19.32,15.36L17.2,13.81C17.6,12.64 17.6,11.37 17.2,10.2L19.31,8.65L18.56,7.35L16.15,8.39C15.38,7.5 14.32,6.86 13.12,6.62L12.75,4H11.25Z',
   'layers-outline': 'M12,18.54L19.37,12.8L21,14.07L12,21.07L3,14.07L4.62,12.81L12,18.54M12,16L3,9L12,2L21,9L12,16M12,4.53L6.26,9L12,13.47L17.74,9L12,4.53Z',
   'wall': 'M3,16H12V21H3V16M2,10H8V15H2V10M9,10H15V15H9V10M16,10H22V15H16V10M13,16H21V21H13V16M3,4H11V9H3V4M12,4H21V9H12V4Z',
@@ -342,14 +345,6 @@ function floorTexture(p, fine) {
   t.anisotropy = fine ? 8 : 4;
   t.userData = { metres: [cols * p.size[0], p.rows * p.size[1]] };    // how many metres one texture covers
   return t;
-}
-
-function kelvinToRgb(k) {                              // rough black-body colour, 0-1 per channel
-  const t = k / 100;
-  const r = t <= 66 ? 255 : 329.7 * Math.pow(t - 60, -0.1332);
-  const g = t <= 66 ? 99.47 * Math.log(t) - 161.1 : 288.1 * Math.pow(t - 60, -0.0755);
-  const b = t >= 66 ? 255 : t <= 19 ? 0 : 138.5 * Math.log(t - 10) - 305.0;
-  return [r, g, b].map((v) => clamp01(v / 255));
 }
 
 // Weather: condition -> [clouds, rain, snow, fog] (0-1) and thunder
@@ -724,6 +719,7 @@ function tempColor(v, [mid, span]) {
   const t = THREE.MathUtils.clamp((v - mid) / span, -1, 1);
   return TEMP.mid.clone().lerp(t < 0 ? TEMP.cold : TEMP.warm, Math.abs(t));
 }
+const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
 const OVERLAY_KEY = 'house3d-overlays2';     // v2: all overlays off by default (the first key saved temperature on)
 
 // Smart walls, two techniques (as games do it):
@@ -1023,6 +1019,12 @@ export class HouseCore {
     this._showTemps = this._config.temperatures === true;
     this._showBat = this._config.batteries === true;
     this._showDev = false;
+    // twin layers (#242): lighting and availability here, temperature is _showTemps (the host may replace them)
+    const startLayers = layerList(this._opts.layers ?? this._config.layers ?? DEFAULT_LAYERS);
+    this._lightLayer = startLayers.includes('lighting');
+    this._showAvail = startLayers.includes('availability');
+    if (startLayers.includes('temperature')) this._showTemps = true;
+    this._availTags = [];
     this._site = siteFrom({});
     this._floor = this._config.floor;
     if (host._attachCore) host._attachCore(this);
@@ -1286,6 +1288,7 @@ export class HouseCore {
     if (this._camDue) cancelAnimationFrame(this._camDue);
     this._raf = 0;
     clearInterval(this._simTimer);
+    clearInterval(this._layerTimer);
     if (this._unsubStates) { this._unsubStates(); this._unsubStates = null; }
     if (this._unsubReg) { this._unsubReg(); this._unsubReg = null; }
     this._stateSrc = null; this._actions = null;
@@ -1700,7 +1703,7 @@ export class HouseCore {
     // Temperature labels (HTML, so they stay sharp)
     this._labels = [];
     for (const r of twin.rooms || []) {
-      if (!r.temperature || !this._floors[r.floor]) continue;
+      if (!(r.temperature || r.area) || !this._floors[r.floor]) continue;   // an area's sensor may come with the states
       const el = document.createElement('div');
       el.className = 'label';
       this._labelLayer.appendChild(el);
@@ -2008,7 +2011,7 @@ export class HouseCore {
     if (on && this._powerOn) this._setPower(false);
     this._saveOverlays();
     if (this._hass && this._ready) this._applyTemps(this._hass);
-    this._invalidate();
+    this._layersChanged();
   }
 
   // Temperature overlay: each room's floor tinted by its temperature (the room's sensor, or its area's
@@ -2016,13 +2019,18 @@ export class HouseCore {
   _applyTemps(hass) {
     const num = (e) => { const st = e && hass.states[e]; const v = st ? parseFloat(st.state) : NaN; return Number.isFinite(v) ? v : NaN; };
     const areaTemp = (a) => a && hass.areas && hass.areas[a] && hass.areas[a].temperature_entity_id;
+    // each room's own reading (#242): its sensor or its area's; none, unavailable or unknown: not coloured, never guessed
+    const reads = this._tempReads(hass);
     for (const r of Object.values(this._rooms)) {
       if (!r.temp) continue;
-      r.temp.v = num(r.def.temperature || areaTemp(r.def.area));
+      const rd = reads[r.def.key];
+      r.temp.v = rd && rd.value != null ? rd.value : NaN;
+      r.temp.unit = rd ? rd.unit : '';
       if (Number.isFinite(r.temp.v)) {
-        r.temp.mat.color.copy(tempColor(r.temp.v, TEMP.inside));
-        // stronger the further from the comfortable middle, so a normal room stays calm
-        r.temp.mat.opacity = 0.3 + 0.45 * Math.min(1, Math.abs(r.temp.v - TEMP.inside[0]) / TEMP.inside[1]);
+        const c = /F$/i.test(r.temp.unit) ? (r.temp.v - 32) * 5 / 9 : r.temp.v;      // the scale is in °C
+        r.temp.mat.color.copy(tempColor(c, TEMP.inside));
+        // stronger the further from the comfortable middle, so a normal room stays calm; a stale reading stays faint
+        r.temp.mat.opacity = rd.freshness === 'stale' ? 0.18 : 0.3 + 0.45 * Math.min(1, Math.abs(c - TEMP.inside[0]) / TEMP.inside[1]);
       }
     }
     const outE = this._config.outdoor_temperature || areaTemp('outdoor');
@@ -2039,21 +2047,147 @@ export class HouseCore {
     // legend: the two scales and the values now
     const grad = ([mid, span]) => `linear-gradient(90deg, #${tempColor(mid - span, [mid, span]).getHexString()}, #${tempColor(mid, [mid, span]).getHexString()}, #${tempColor(mid + span, [mid, span]).getHexString()})`;
     const d = (v) => fnum(v, 1) + '°';
-    const ins = Object.values(this._rooms).filter((r) => r.temp && Number.isFinite(r.temp.v));
+    const ins = Object.values(this._rooms).filter((r) => r.temp && Number.isFinite(r.temp.v) && !/F$/i.test(r.temp.unit || ''));
     const [im, is] = TEMP.inside, [om, os] = TEMP.outside;
     const html = `<b>${tr('Temperature')}</b>
       <div class="row">${tr('Inside')}${ins.length ? ` · ${d(Math.min(...ins.map((r) => r.temp.v)))}–${d(Math.max(...ins.map((r) => r.temp.v)))}` : ''}</div>
       <div class="bar2" style="background:${grad(TEMP.inside)}"></div><div class="ticks"><span>${d(im - is)}</span><span>${d(im)}</span><span>${d(im + is)}</span></div>
       <div class="row">${tr('Outside')}${Number.isFinite(out) ? ` · ${d(out)}` : ''}</div>
       <div class="bar2" style="background:${grad(TEMP.outside)}"></div><div class="ticks"><span>${d(om - os)}</span><span>${d(om)}</span><span>${d(om + os)}</span></div>
-      <div class="tnote">${tr('Rooms without a temperature sensor are not coloured.')}</div>`;
+      <div class="tnote">${tr('Rooms without a temperature sensor are not coloured.')} ${tr('Each value is its own sensor\'s reading.')}</div>`;
     if (html !== this._tLegendHtml) { this._tLegendHtml = html; this._tLegend.innerHTML = html; }
+  }
+
+  // ------------------------------------------------------------ twin layers (#242, src/viewer/layers.ts)
+  // When a reading counts as stale: the source is stale or disconnected, or not heard of for `stale_after` minutes.
+  _freshOpts() {
+    const m = Number(this._config.stale_after);
+    return { connectionStale: this._status === 'stale' || this._status === 'disconnected',
+      staleAfterMs: Number.isFinite(m) && this._config.stale_after != null ? m * 60e3 : STALE_AFTER_MS, now: this._now().getTime() };
+  }
+
+  // room key -> its temperature reading (rooms with a sensor only)
+  _tempReads(hass) {
+    const unit = hass.config && hass.config.unit_system && hass.config.unit_system.temperature;
+    const rooms = (this._twin && this._twin.rooms) || [];
+    return Object.fromEntries(roomTemperatures(rooms, hass.states, hass.areas || {}, { ...this._freshOpts(), unit }).map((r) => [r.room, r]));
+  }
+
+  // '5 min ago', or '' without a time
+  _ago(iso) {
+    const a = age(iso, this._now().getTime());
+    if (!a) return '';
+    return a.unit === 's' ? tr('just now') : tr(`{n} ${a.unit} ago`, { n: a.n });
+  }
+
+  // the temperature labels: value and unit, humidity, when it was read; unavailable, unknown and stale said in words
+  _applyTempLabels(hass, fmt) {
+    if (!this._labels) return;
+    const reads = this._tempReads(hass);
+    for (const lab of this._labels) {
+      const rd = reads[lab.def.key];
+      let text = '', cls = '';
+      if (rd) {
+        const when = this._ago(rd.updated);
+        const h = rd.value != null ? fmt(lab.def.humidity, ' %', 0) : null;
+        if (rd.value == null) {
+          cls = 'tunk';
+          text = `${lab.def.label} <small>${tr(rd.freshness === 'unavailable' ? 'unavailable' : 'unknown')}${when ? ' · ' + when : ''}</small>`;
+        } else {
+          if (rd.freshness === 'stale') cls = 'tstale';
+          const v = fnum(rd.value, 1, 1) + (rd.unit.length > 1 ? ' ' : '') + rd.unit;
+          const small = [h, rd.freshness === 'stale' ? tr('stale') : '', when].filter(Boolean).join(' · ');
+          text = `${lab.def.label} ${v}${small ? ` <small>${small}</small>` : ''}`;
+        }
+      }
+      lab.el.classList.toggle('tunk', cls === 'tunk');
+      lab.el.classList.toggle('tstale', cls === 'tstale');
+      if (text !== lab.text) { lab.text = text; lab.el.innerHTML = text; }
+    }
+  }
+
+  // the availability layer: a mark on every device the house binds that is unavailable, unknown or stale
+  _applyAvail(hass) {
+    if (!this._where || (!this._showAvail && !this._availTags.length)) return;
+    // a room's temperature sensor already says how it is on its label while temperature is shown: no second mark there
+    const told = new Set(this._showTemps && !this._powerOn ? Object.values(this._tempReads(hass)).map((r) => r.entity) : []);
+    const marks = this._showAvail ? availabilityMarks(Object.keys(this._where).filter((e) => !told.has(e)), hass.states, this._freshOpts()) : [];
+    const key = marks.map((m) => m.entity + ':' + m.freshness + ':' + this._ago(m.updated)).join();
+    if (key === this._availKey) return;
+    this._availKey = key;
+    const byEntity = new Map(this._availTags.map((t) => [t.entity, t]));
+    const keep = new Set();
+    for (const m of marks) {
+      const w = this._where[m.entity];
+      let t = byEntity.get(m.entity);
+      if (!t) { t = this._addTag('avail', w.floor, w.pos.clone().add(new THREE.Vector3(0, 0.15, 0))); t.avail = true; t.entity = m.entity; this._availTags.push(t); }
+      keep.add(t);
+      t.el.dataset.entity = m.entity;
+      t.el.dataset.freshness = m.freshness;
+      const word = tr(m.freshness === 'unavailable' ? 'unavailable' : m.freshness === 'stale' ? 'stale' : 'unknown');
+      const when = this._ago(m.updated);
+      this._setTag(t, `${m.freshness === 'stale' ? '◷' : '⚠'} ${esc(m.name)} <small>${word}${when ? ' · ' + when : ''}</small>`, true);
+    }
+    for (const t of this._availTags) if (!keep.has(t)) { t.el.remove(); this._tags.splice(this._tags.indexOf(t), 1); }
+    this._availTags = this._availTags.filter((t) => keep.has(t));
+    this._invalidate();
+  }
+
+  // Which layers are on, in menu order. Temperature is off while the power overlay is (they exclude each other).
+  layers() {
+    const on = [];
+    if (this._lightLayer !== false) on.push('lighting');
+    if (this._showTemps && !this._powerOn) on.push('temperature');
+    if (this._showAvail) on.push('availability');
+    return on;
+  }
+
+  // Exactly these layers on (unknown ids ignored); the host's buttons follow through _saveOverlays.
+  setLayers(ids) {
+    const want = layerList(ids);
+    this._lightLayer = want.includes('lighting');
+    this._showAvail = want.includes('availability');
+    const temps = want.includes('temperature');
+    if (temps && this._powerOn) this._setPower(false);
+    this._showTemps = temps;
+    this._availKey = null;
+    if (this._saveOverlays) this._saveOverlays(false);
+    this._layersChanged();
+  }
+
+  // after a layer changed (setLayers or the host's menu): apply, refresh the ages while shown, tell the host
+  _layersChanged() {
+    if (this._hass && this._ready) this._applyStates();
+    this._layerClock();
+    this._emitLayers();
+    this._invalidate();
+  }
+
+  // while temperature or availability is shown, their ages ('5 min ago') and staleness are refreshed every 30 s
+  _layerClock() {
+    const want = !!(this._showTemps || this._showAvail) && !this._disposed;
+    if (want === !!this._layerTimer) return;
+    clearInterval(this._layerTimer);
+    this._layerTimer = want ? setInterval(() => {
+      if (this._disposed || !this._hass || !this._ready) return;
+      const h = this._simHass();
+      this._applyTemps(h);
+      this._applyTempLabels(h, (e, unit, dec) => { const st = e && h.states[e]; const v = st ? parseFloat(st.state) : NaN; return Number.isFinite(v) ? fnum(v, dec, dec) + unit : null; });
+      this._applyAvail(h);
+      this._invalidate();
+    }, 30000) : null;
+  }
+
+  _emitLayers() {
+    const now = this.layers();
+    if (now.join() !== this._layersKey) { this._layersKey = now.join(); this._emit('layers', { layers: now }); }
   }
 
   _setPower(on) {
     this._powerOn = on;
     this._powerBtn.classList.toggle('on', on);
     if (this._saveOverlays) this._saveOverlays(this._ready);
+    if (this._events) this._emitLayers();
     if (!this._power) return;
     this._power.group.visible = on;
     this._legend.style.display = on ? 'block' : 'none';
@@ -2738,16 +2872,12 @@ export class HouseCore {
     if (!hass || !this._ready) return;
     this._alarmHook(hass);
     if (typeof this._config.eave_lights === 'string') this._eaveLights();
+    // the lighting layer (#242): each lamp as its state says (E3's light kind); dark while the layer is off
+    const fresh = this._freshOpts();
     for (const [eid, lamp] of Object.entries(this._lamps)) {
-      const st = hass.states[eid];
-      const on = st && st.state === 'on';
-      const a = (st && st.attributes) || {};
-      lamp.to.i = on ? (a.brightness != null ? Math.max(0.12, a.brightness / 255) : 1) : 0;
-      if (on) {
-        lamp.to.c = a.rgb_color ? a.rgb_color.map((v) => v / 255)
-          : a.color_temp_kelvin ? kelvinToRgb(a.color_temp_kelvin)
-          : lamp.def.color || WARM;
-      }
+      const r = lampReading(eid, hass.states[eid], this._lightLayer !== false, fresh);
+      lamp.to.i = r.level;
+      if (r.level > 0) lamp.to.c = r.color || lamp.def.color || WARM;
       if (instant) { lamp.cur.i = lamp.to.i; lamp.cur.c = [...lamp.to.c]; }
     }
     const isOn = (e) => hass.states[e] && hass.states[e].state === 'on';
@@ -2851,12 +2981,9 @@ export class HouseCore {
       const v = st ? parseFloat(st.state) : NaN;
       return Number.isFinite(v) ? fnum(v, dec, dec) + unit : null;
     };
-    for (const lab of this._labels) {
-      const t = fmt(lab.def.temperature, '°', 1);
-      const h = fmt(lab.def.humidity, ' %', 0);
-      const text = t ? `${lab.def.label} ${t}${h ? ` <small>${h}</small>` : ''}` : '';
-      if (text !== lab.text) { lab.text = text; lab.el.innerHTML = text; }
-    }
+    this._applyTempLabels(hass, fmt);
+    this._applyAvail(hass);
+    this._layerClock();
     const persons = this._persons();
     const people = persons.map((e) => hass.states[e]).filter(Boolean)
       .map((st) => `${st.entity_id}|${st.state}|${st.attributes.entity_picture || ''}`).join(',');
@@ -4813,7 +4940,7 @@ void main() {
     const shownTags = [];
     for (const tg of this._tags) {
       // power labels show in any view (with the overlay); the others only on their own floor
-      const shown = !fp && tg.show && (!tg.bat || this._showBat) && (tg.any ? this._powerOn && this._shows(tg.floor) : tg.view ? !this._powerOn && this._shows(tg.floor) : !this._powerOn && this._floor === tg.floor) &&
+      const shown = !fp && tg.show && (!tg.bat || this._showBat) && (!tg.avail || this._showAvail) && (tg.any ? this._powerOn && this._shows(tg.floor) : tg.view ? !this._powerOn && this._shows(tg.floor) : !this._powerOn && this._floor === tg.floor) &&
                     (!this._info || this._info.isoContains(tg.pos));
       if (!shown) { tg.el.style.display = 'none'; continue; }
       v.copy(tg.pos);
@@ -6001,6 +6128,7 @@ void main() {
     this._saveOverlays(false);
     this._loadDevices();
     if (this._hass && this._ready) { this._applyBatteries(this._simHass()); this._applyTemps(this._simHass()); }
+    this._emitLayers();
     this._invalidate();
   }
 

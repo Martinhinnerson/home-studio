@@ -87,8 +87,10 @@ describe('parity with the viewer', () => {
     climate: (st: any) => (st && st.attributes.hvac_action === 'heating' ? 1 : 0),
   };
   test('viewer source still reads states the way the table assumes', () => {
-    for (const needle of ["st.state === 'on'", 'Math.max(0.12, a.brightness / 255)', 'a.rgb_color', 'a.color_temp_kelvin',
+    // lamps: the viewer draws them through the catalogue itself since #242 (layers.ts lampReading -> normalise('light'))
+    for (const needle of ['lampReading(eid, hass.states[eid]',
       "hass.states[e].state === 'on'", "st.attributes.hvac_action === 'heating'"]) expect(src).toContain(needle);
+    expect(readFileSync(new URL('../src/viewer/layers.ts', import.meta.url), 'utf8')).toContain("normalise('light'");
   });
   const rows: [string, 'light' | 'contact' | 'climate', any][] = [
     ['light on', 'light', s('on')], ['light dim', 'light', s('on', { brightness: 1 })], ['light 50%', 'light', s('on', { brightness: 128 })],

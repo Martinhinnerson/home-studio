@@ -5,14 +5,14 @@
 // Built for ha-house3d with `bun run build:viewer` (out/viewer/house-viewer.js, three external).
 
 import { VIEWER_API, ViewerError, type ActionAdapter, type CameraState, type HouseViewer, type HTMLElementLike,
-  type MountOptions, type StateSource, type ViewerEvents, type ViewerModule } from './contract.ts';
+  type MountOptions, type StateSource, type TwinLayer, type ViewerEvents, type ViewerModule } from './contract.ts';
 import { HouseCore, internals } from './core.ts';
 import { BareHost } from './host.ts';
 import { CORE_NAMES, HOST_NAMES } from './host-names.ts';
 import { addWords, languageFromHass, setLanguage } from './i18n.ts';
 
 export const apiVersion = VIEWER_API;
-export const version = '1.3.0';   // 1.2: site.terrain (#159); 1.3: floor build-up lifted apart (#37)
+export const version = '1.4.0';   // 1.2: site.terrain (#159); 1.3: floor build-up lifted apart (#37); 1.4: twin layers (#242)
 
 /** MountOptions plus the card's extension: `host`, the object that owns HOST_NAMES (section 6 of the doc). */
 type MountExt = MountOptions & { host?: object };
@@ -48,6 +48,8 @@ class Viewer implements HouseViewer {
   }
   setStates(src: StateSource | null): void { this.live(); this.core._setStates(src); }
   setActions(a: ActionAdapter | null): void { this.live(); this.core._actions = a; }
+  setLayers(layers: readonly TwinLayer[]): void { this.live(); this.core.setLayers(layers); }
+  getLayers(): TwinLayer[] { this.live(); return this.core.layers(); }
   on<K extends keyof ViewerEvents>(type: K, cb: (e: ViewerEvents[K]) => void): () => void {
     this.live();
     const m: Map<string, Set<(e: unknown) => void>> = this.core._events;
