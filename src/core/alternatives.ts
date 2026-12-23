@@ -1,0 +1,128 @@
+// H1 (#260) · Design alternatives. An alternative is a named change set against one recorded base revision of the
+// house, kept in a sidecar `<house>.alts/<name>.yaml` (never in the house file): the base revision hash and text,
+// plus either edit `ops` (replayed on the base) or a full `text` (a snapshot, used for the saved original).
+// Adopting one three-way merges base -> alternative into the current house per element (wall, opening, room, item,
+// floor's own keys, top-level keys), keyed by stable id (`id:`, rooms by `key`), else by position. An element
+// changed on both sides to different results is a conflict and nothing is written. Pure: text in, text out.
+import { parse, stringify } from 'yaml';
+import { HouseDocument } from './document.ts';
+
+export interface Alternative {
+  name: string; created: string;
+  base: { revision: string; text: string };
+  ops?: unknown[];
+  text?: string;               // the alternative's full file text when it is a snapshot instead of ops
+  costs?: Record<string, unknown>;
+  adopted?: { at: string; revision: string };
+}
+export const ALT_NAME = /^[A-Za-z0-9][\w.-]{0,60}$/;
+export class AltError extends Error { constructor(message: string, readonly code: 'invalid_input' | 'not_found' | 'exists' | 'stale' | 'conflict') { super(message); } }
+
+export const altDir = (house: string) => house.replace(/\.ya?ml$/i, '') + '.alts';
+export const parseAlt = (text: string): Alternative => {
+  const a = parse(text);
+  if (!a || typeof a.name !== 'string' || typeof a.base?.revision !== 'string' || typeof a.base?.text !== 'string') throw new AltError('not an alternative file', 'invalid_input');
+  return a;
+};
+export const stringifyAlt = (a: Alternative) => stringify(a, { lineWidth: 0 });
+
+type Obj = Record<string, any>;
+const isObj = (v: unknown): v is Obj => !!v && typeof v === 'object' && !Array.isArray(v);
+const canon = (v: unknown): string => JSON.stringify(v, (_k, x) => (isObj(x) ? Object.fromEntries(Object.entries(x).sort(([a], [b]) => (a < b ? -1 : 1))) : x));
+const same = (a: unknown, b: unknown) => canon(a) === canon(b);
+
+export interface Element { value: any; path: (string | number)[]; parent?: string; list?: (string | number)[] }
+const idOf = (o: Obj, i: number) => (typeof o.key === 'string' && o.key ? o.key : typeof o.id === 'string' && o.id ? o.id : `#${i}`);   // a room's key outlives the id an edit stamps on it
+
+/** Every element of a house, by key. Walls drop their openings (those are elements of their own). */
+export function elements(raw: any): Map<string, Element> {
+  const out = new Map<string, Element>();
+  for (const [k, v] of Object.entries(isObj(raw) ? raw : {})) if (k !== 'floors') out.set(`top/${k}`, { value: v, path: [k] });
+  (raw?.floors ?? []).forEach((f: Obj, fi: number) => {
+    if (!isObj(f)) return;
+    const fid = String(f.id ?? `#${fi}`), meta: Obj = {};
+    for (const [k, v] of Object.entries(f)) {
+      if (Array.isArray(v) && v.some(isObj)) {
+        v.forEach((o, i) => {
+          if (!isObj(o)) return;
+          const wk = `${fid}/${k}/${idOf(o, i)}`, { openings, ...rest } = o;
+          out.set(wk, { value: k === 'walls' ? rest : o, path: ['floors', fi, k, i], list: ['floors', fi, k] });
+          if (k === 'walls' && Array.isArray(openings)) openings.forEach((p, j) => isObj(p) && out.set(`${wk}/o/${idOf(p, j)}`, { value: p, path: ['floors', fi, k, i, 'openings', j], list: ['floors', fi, k, i, 'openings'], parent: wk }));
+        });
+      } else meta[k] = v;
+    }
+    out.set(`${fid}/floor`, { value: meta, path: ['floors', fi] });
+  });
+  return out;
+}
+
+export interface Change { key: string; op: 'add' | 'change' | 'remove' }
+export interface Conflict { key: string; base: unknown; alternative: unknown; current: unknown }
+export interface MergeResult { mode: 'direct' | 'rebased' | 'conflict'; changes: Change[]; conflicts: Conflict[]; text?: string }
+
+/** Which elements `to` changes against `from`. */
+export function diffElements(from: any, to: any): Change[] {
+  const a = elements(from), b = elements(to), out: Change[] = [];
+  for (const [k, e] of b) { const o = a.get(k); if (!o) out.push({ key: k, op: 'add' }); else if (!same(o.value, e.value)) out.push({ key: k, op: 'change' }); }
+  for (const k of a.keys()) if (!b.has(k)) out.push({ key: k, op: 'remove' });
+  return out;
+}
+
+/** Take the changes base -> alt onto `currentText`. `baseText`, `altText` and `currentText` are house files. */
+export function mergeAlt(baseText: string, altText: string, currentText: string): MergeResult {
+  const B = parse(baseText), A = parse(altText), C = parse(currentText);
+  const changes = diffElements(B, A);
+  if (currentText === baseText) return { mode: 'direct', changes, conflicts: [], text: altText };
+  const eb = elements(B), ea = elements(A), ec = elements(C), conflicts: Conflict[] = [];
+  const todo: Change[] = [];
+  for (const ch of changes) {
+    const b = eb.get(ch.key)?.value, a = ea.get(ch.key)?.value, c = ec.get(ch.key)?.value;
+    if (same(b, c)) todo.push(ch);                  // current did not touch it
+    else if (same(a, c)) continue;                  // both made the same change
+    else conflicts.push({ key: ch.key, base: b ?? null, alternative: a ?? null, current: c ?? null });
+  }
+  if (conflicts.length) return { mode: 'conflict', changes, conflicts };
+  const doc = HouseDocument.parse(currentText), fresh = () => elements(parse(doc.toString()));
+  const added = new Set<string>();
+  const order = (c: Change) => (c.op === 'remove' ? 0 : c.op === 'change' ? 1 : c.key.endsWith('/floor') ? 2 : 3);
+  const idx = (k: string) => { const m = /#(\d+)$/.exec(k); return m ? +m[1] : -1; };
+  // removals last index first, so positions of the earlier ones hold
+  todo.sort((x, y) => order(x) - order(y) || (x.op === 'remove' ? idx(y.key) - idx(x.key) : 0));
+  for (const ch of todo) {
+    const now = fresh(), tgt = now.get(ch.key), want = ea.get(ch.key);
+    if (ch.op === 'remove') { if (tgt) doc.remove(tgt.path); continue; }
+    if (!want) continue;
+    if (ch.op === 'change') {
+      if (!tgt) continue;
+      const cur = tgt.value, wv = want.value;
+      if (!isObj(wv)) { doc.set(tgt.path, wv); continue; }
+      for (const [k, v] of Object.entries(wv)) if (!same(cur?.[k], v)) doc.set([...tgt.path, k], v);
+      for (const k of Object.keys(cur ?? {})) if (!(k in wv)) doc.remove([...tgt.path, k]);
+      continue;
+    }
+    // add
+    if (added.has(ch.key) || (want.parent && added.has(want.parent))) continue;      // came with its new wall
+    const listFor = (key: string, e: Element): (string | number)[] | null => {
+      if (e.parent) { const w = now.get(e.parent); return w ? [...w.path, 'openings'] : null; }
+      if (key.startsWith('top/')) return null;
+      const fid = key.split('/')[0], floor = [...now.entries()].find(([k]) => k === `${fid}/floor`);
+      return floor ? [...floor[1].path, e.list![2] as string] : null;
+    };
+    if (ch.key.startsWith('top/')) { doc.set(want.path, want.value); continue; }
+    if (ch.key.endsWith('/floor')) {
+      const fl = parse(altText).floors?.[want.path[1] as number];
+      doc.insert(['floors'], Infinity, fl);
+      for (const k of ea.keys()) if (k.startsWith(ch.key.split('/')[0] + '/') && k !== ch.key) added.add(k);   // the whole floor came with it
+      continue;
+    }
+    const list = listFor(ch.key, want);
+    if (!list) continue;
+    let value = want.value;
+    if (ch.key.split('/')[1] === 'walls' && !want.parent) {
+      const full = parse(altText).floors[want.path[1] as number].walls[want.path[3] as number];
+      value = full; added.add(ch.key);
+    }
+    if (Array.isArray(doc.get(list))) doc.insert(list, Infinity, value); else doc.set(list, [value]);
+  }
+  return { mode: 'rebased', changes, conflicts: [], text: doc.toString() };
+}
