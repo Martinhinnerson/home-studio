@@ -1,21 +1,17 @@
 // Project resolver (#398, docs/design/project-folder.md §3): where every file of a house lives. A project is either a
 // folder `Name.hstudio/` with project.yaml (house.yaml, alts/, assets/, private/, history/) or a loose house file with
 // its sidecars beside it (`<stem>.records.yaml`, `<stem>.alts/` ...). No caller derives a sidecar path itself.
-import { existsSync, readFileSync, readdirSync, realpathSync, statSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, readdirSync, realpathSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { dirname, isAbsolute, join, relative, resolve } from 'node:path';
-import { parse, stringify } from 'yaml';
+import { parse } from 'yaml';
 import { PRIVATE_DIR, PRIVATE_FILE } from './project-deps.ts';
+import {
+  MANIFEST, parseManifest, PROJECT_FORMAT, privatePrefixes as pathPrefixes, ProjectError, projectName,
+  projectFiles, type NewProject, type ProjectKind, type ProjectManifest, type ProjectWriter, writeProjectFiles,
+} from './project-format.ts';
 
-export const MANIFEST = 'project.yaml';
-export const PROJECT_FORMAT = 'home-studio-project';
-export const PROJECT_VERSION = 1;
-export class ProjectError extends Error {}
-
-export interface ProjectManifest {
-  format: typeof PROJECT_FORMAT; version: number; id: string; name: string; house: string;
-  units: 'metric' | 'imperial'; settings: Record<string, unknown>; created?: string;
-  [key: string]: unknown;
-}
+export { GITIGNORE, MANIFEST, manifestText, newHouseText, parseManifest, PROJECT_EXT, PROJECT_FORMAT, PROJECT_VERSION, ProjectError, projectFiles, relinkAssets } from './project-format.ts';
+export type { NewProject, ProjectFile, ProjectKind, ProjectManifest, ProjectWriter } from './project-format.ts';
 export interface ProjectPaths {
   records: string; alts: string; measure: string; measureDir: string; photos: string; links: string; annotations: string;
   capture: string; attachments: string; history: string; assets: string; palettes: string;
@@ -23,7 +19,6 @@ export interface ProjectPaths {
   private: string | null;
   proposals: string; out: string; tasks: string | null;
 }
-export type ProjectKind = 'folder' | 'loose';
 export interface Project { kind: ProjectKind; root: string; housePath: string; manifest: ProjectManifest | null; paths: ProjectPaths; warnings: string[] }
 
 /** A loose house's sidecar stem: the house path minus `.yaml`/`.yml`. */
@@ -52,41 +47,7 @@ export function folderPaths(root: string): ProjectPaths {
   };
 }
 
-const KNOWN = ['format', 'version', 'id', 'name', 'house', 'units', 'settings', 'created'];
 const isObj = (v: unknown): v is Record<string, any> => !!v && typeof v === 'object' && !Array.isArray(v);
-/** A relative path that stays inside the folder: no `..`, not absolute, `/` separators. */
-const safeRel = (p: string) => !!p && !isAbsolute(p) && !p.includes('\\') && !p.split('/').some((s) => s === '..' || s === '');
-
-/** Read and check project.yaml (v1). Unknown keys are kept with a warning; a newer version is refused. Pure. */
-export function parseManifest(text: string, defaultName = 'project'): { manifest: ProjectManifest; warnings: string[] } {
-  let v: unknown;
-  try { v = parse(text); } catch (e) { throw new ProjectError(`project.yaml is not YAML: ${e instanceof Error ? e.message : e}`); }
-  if (!isObj(v)) throw new ProjectError('project.yaml is not a mapping');
-  if (v.format !== PROJECT_FORMAT) throw new ProjectError(`project.yaml: format must be "${PROJECT_FORMAT}"`);
-  if (!Number.isInteger(v.version) || v.version < 1) throw new ProjectError('project.yaml: version must be a positive integer');
-  if (v.version > PROJECT_VERSION) throw new ProjectError(`project.yaml is version ${v.version}; this Home Studio reads up to ${PROJECT_VERSION} (update it)`);
-  if (typeof v.id !== 'string' || !v.id.trim()) throw new ProjectError('project.yaml: id is required');
-  const house = v.house ?? 'house.yaml';
-  if (typeof house !== 'string' || !safeRel(house) || !/\.ya?ml$/i.test(house)) throw new ProjectError(`project.yaml: house must be a .yaml path inside the folder, got ${JSON.stringify(house)}`);
-  if (v.name !== undefined && typeof v.name !== 'string') throw new ProjectError('project.yaml: name must be text');
-  if (v.units !== undefined && v.units !== 'metric' && v.units !== 'imperial') throw new ProjectError('project.yaml: units must be metric or imperial');
-  if (v.settings !== undefined && !isObj(v.settings)) throw new ProjectError('project.yaml: settings must be a mapping');
-  if (v.created !== undefined && typeof v.created !== 'string' && !(v.created instanceof Date)) throw new ProjectError('project.yaml: created must be a time');
-  const warnings: string[] = [];
-  for (const k of Object.keys(v)) if (!KNOWN.includes(k)) warnings.push(k === 'location' || k === 'north'
-    ? `project.yaml: "${k}" is ignored; the site location lives in house.yaml`
-    : `project.yaml: unknown key "${k}" kept`);
-  const created = v.created instanceof Date ? v.created.toISOString() : v.created;
-  return { manifest: { ...v, format: PROJECT_FORMAT, version: v.version, id: v.id, name: v.name ?? defaultName, house, units: v.units ?? 'metric', settings: v.settings ?? {}, ...(created ? { created } : {}) }, warnings };
-}
-
-/** project.yaml text: a comment header and the keys in the documented order (unknown keys after). */
-export function manifestText(m: ProjectManifest): string {
-  const ordered: Record<string, unknown> = {};
-  for (const k of KNOWN) if (m[k] !== undefined) ordered[k] = m[k];
-  for (const k of Object.keys(m)) if (!KNOWN.includes(k)) ordered[k] = m[k];
-  return '# Home Studio project. Paths are relative to this folder.\n' + stringify(ordered);
-}
 
 const isDir = (p: string) => { try { return statSync(p).isDirectory(); } catch { return false; } };
 
@@ -110,7 +71,7 @@ function findRoot(file: string): string | null {
 }
 
 function folderProject(root: string, house?: string): Project {
-  const name = root.replace(/[/\\]+$/, '').split(/[/\\]/).pop()!.replace(/\.hstudio$/i, '');
+  const name = projectName(root);
   let text: string;
   try { text = readFileSync(join(root, MANIFEST), 'utf8'); } catch (e) { throw new ProjectError(`cannot read ${join(root, MANIFEST)}: ${e instanceof Error ? e.message : e}`); }
   const { manifest, warnings } = parseManifest(text, name);
@@ -148,10 +109,7 @@ export const houseArgs = (argv: string[]): string[] => argv.map((a, i) => (i > 0
 
 /** Relative paths (`/`, directories end in `/`) an export, archive or file route must leave out. */
 export function privatePrefixes(p: Project): string[] {
-  if (p.kind === 'folder') return ['private/', 'history/'];
-  const rel = (f: string) => relative(resolve(p.root), resolve(f)).split('\\').join('/');
-  const { records, measure, links, annotations, measureDir, capture, attachments, history } = p.paths;
-  return [records, measure, links, annotations].map(rel).concat([measureDir, capture, attachments, history].map((d) => rel(d) + '/'));
+  return pathPrefixes(p.kind, relative(resolve(p.root), resolve(p.housePath)).split('\\').join('/'));
 }
 
 /** The real path, resolving symlinks of the deepest part that exists (the rest is appended as written). */
@@ -208,3 +166,30 @@ export function exportReader(house: string, read: (p: string) => Promise<Uint8Ar
 
 /** True when `path` (relative to the project root, or absolute) must never be exported, packed or served. */
 export const isPrivatePath = (project: Project | string, path: string): boolean => privateMatch(project, path) !== null;
+
+/** A ProjectWriter onto a folder with node:fs (parents made as needed). */
+export function nodeWriter(root: string): ProjectWriter {
+  return {
+    dir: (p) => { mkdirSync(join(root, p), { recursive: true }); },
+    file: (p, bytes) => { mkdirSync(dirname(join(root, p)), { recursive: true }); writeFileSync(join(root, p), bytes); },
+  };
+}
+
+/**
+ * Make a project folder `folder` (#398 step 3) from projectFiles, the same files the editor's Save as project writes.
+ * Refuses a folder that exists and is not empty. Written beside it first and renamed into place, so a failure
+ * leaves nothing behind.
+ */
+export async function createProject(folder: string, opts: NewProject): Promise<Project> {
+  const to = resolve(folder);
+  if (existsSync(to) && (!isDir(to) || readdirSync(to).length)) throw new ProjectError(`${folder} already exists and is not empty`);
+  const files = projectFiles(opts);
+  const tmp = `${to}.new-${process.pid}`;
+  try {
+    rmSync(tmp, { recursive: true, force: true });
+    await writeProjectFiles(files, nodeWriter(tmp));
+    if (existsSync(to)) rmSync(to, { recursive: true });
+    renameSync(tmp, to);
+  } finally { rmSync(tmp, { recursive: true, force: true }); }
+  return openProject(to);
+}

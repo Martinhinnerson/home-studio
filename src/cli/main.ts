@@ -28,7 +28,9 @@ const USAGE = `usage:
   home-studio inspect <house.yaml> [filters]  (inspect --help for examples)
   home-studio query   <house.yaml> <contents|near|clearance|violations|ground|profile> ...  (query --help)
   home-studio palette <import|list|search|remove> ...  (palette --help)
-  home-studio pack    <house.yaml|folder> [--out x.hstudio]  /  unpack <x.hstudio> [--out DIR] [--force]
+  home-studio project new <Name.hstudio> [--name N] [--from house.yaml] | info <path> [--json]  (a project folder; project --help)
+  home-studio project migrate <house.yaml> [--to Name.hstudio] [--dry-run] [--move] | unmigrate <Name.hstudio> [--to DIR]
+  home-studio pack    <house.yaml|folder> [--out x.hstudio] [--private] [--history]  /  unpack <x.hstudio> [--out DIR] [--force]
   home-studio assets  <house.yaml> [--json]  /  relink <house.yaml> --from X --to Y [--dry-run]
   home-studio entities <house.yaml> [--snapshot f.json] [--target dir:<path>] [--json]  (opt-in HA entities the house exposes, K8)
   home-studio publish <house.yaml> plan|apply --approve HASH|rollback|status --target dir:<path>  (matched model + viewer; publish --help)
@@ -121,6 +123,7 @@ async function main() {
   if (cmd === 'marks') { process.exitCode = await (await import('./mark-refs.ts')).runMarks(rest); return; }
   if (cmd === 'preview') return (await import('./preview.ts')).runPreview(rest);
   if (cmd === 'palette') { process.exitCode = await (await import('./palette.ts')).runPalette(rest); return; }
+  if (cmd === 'project') { process.exitCode = await (await import('./project.ts')).runProject(rest); return; }
   if (cmd === 'pack' || cmd === 'unpack') { process.exitCode = await (await import('./archive.ts')).runArchive(cmd, rest); return; }
   if (cmd === 'assets' || cmd === 'relink') { process.exitCode = await (await import('./assets.ts')).runAssets(cmd, rest); return; }
   if (cmd === 'entities') { process.exitCode = await (await import('./entities.ts')).runEntities(rest); return; }

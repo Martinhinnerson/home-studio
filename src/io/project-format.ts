@@ -1,0 +1,188 @@
+// The project folder format, pure (#398, docs/design/project-folder.md §2, §4): no node imports, so the editor can
+// make and read a `Name.hstudio/` folder through a FileSystemDirectoryHandle exactly as the CLI does with node:fs.
+// src/io/project.ts adds the fs parts (openProject, the realpath side of isPrivatePath, createProject).
+import { parse, stringify } from 'yaml';
+import { applyRelink, assetRefs, type RelinkChange } from './asset-inventory.ts';
+import { isCredentialPath, safeRelativePath } from './project-deps.ts';
+
+export { isPrivateName, PRIVATE_DIR, PRIVATE_FILE } from './project-deps.ts';
+
+export const MANIFEST = 'project.yaml';
+export const PROJECT_FORMAT = 'home-studio-project';
+export const PROJECT_VERSION = 1;
+export const PROJECT_EXT = '.hstudio';
+/**
+ * Stable error codes, so the editor can translate without matching English text. `field` names the project.yaml key
+ * (or the path) concerned; `value` is the offending value where one helps (`newer`: the file's version).
+ */
+export type ProjectErrorCode =
+  | 'not-yaml' | 'not-mapping' | 'bad-format' | 'bad-version' | 'newer' | 'no-id' | 'bad-house' | 'bad-field'
+  | 'unsafe-path' | 'credential' | 'relink' | 'exists' | 'other';
+export class ProjectError extends Error {
+  constructor(message: string, readonly code: ProjectErrorCode = 'other', readonly field?: string, readonly value?: unknown) {
+    super(message);
+    this.name = 'ProjectError';
+  }
+}
+
+export interface ProjectManifest {
+  format: typeof PROJECT_FORMAT; version: number; id: string; name: string; house: string;
+  units: 'metric' | 'imperial'; settings: Record<string, unknown>; created?: string;
+  [key: string]: unknown;
+}
+export type ProjectKind = 'folder' | 'loose';
+
+const KNOWN = ['format', 'version', 'id', 'name', 'house', 'units', 'settings', 'created'];
+const isObj = (v: unknown): v is Record<string, any> => !!v && typeof v === 'object' && !Array.isArray(v);
+/** A relative path that stays inside the folder: no `..`, not absolute, `/` separators. */
+const safeRel = (p: string) => !!p && !p.startsWith('/') && !/^[a-z]:/i.test(p) && !p.includes('\\') && !p.split('/').some((s) => s === '..' || s === '');
+
+/** Read and check project.yaml (v1). Unknown keys are kept with a warning; a newer version is refused. */
+export function parseManifest(text: string, defaultName = 'project'): { manifest: ProjectManifest; warnings: string[] } {
+  let v: unknown;
+  try { v = parse(text); } catch (e) { throw new ProjectError(`project.yaml is not YAML: ${e instanceof Error ? e.message : e}`, 'not-yaml'); }
+  if (!isObj(v)) throw new ProjectError('project.yaml is not a mapping', 'not-mapping');
+  if (v.format !== PROJECT_FORMAT) throw new ProjectError(`project.yaml: format must be "${PROJECT_FORMAT}"`, 'bad-format', 'format', v.format);
+  if (!Number.isInteger(v.version) || v.version < 1) throw new ProjectError('project.yaml: version must be a positive integer', 'bad-version', 'version', v.version);
+  if (v.version > PROJECT_VERSION) throw new ProjectError(`project.yaml is version ${v.version}; this Home Studio reads up to ${PROJECT_VERSION} (update it)`, 'newer', 'version', v.version);
+  if (typeof v.id !== 'string' || !v.id.trim()) throw new ProjectError('project.yaml: id is required', 'no-id', 'id');
+  const house = v.house ?? 'house.yaml';
+  if (typeof house !== 'string' || !safeRel(house) || !/\.ya?ml$/i.test(house)) throw new ProjectError(`project.yaml: house must be a .yaml path inside the folder, got ${JSON.stringify(house)}`, 'bad-house', 'house', house);
+  if (v.name !== undefined && typeof v.name !== 'string') throw new ProjectError('project.yaml: name must be text', 'bad-field', 'name', v.name);
+  if (v.units !== undefined && v.units !== 'metric' && v.units !== 'imperial') throw new ProjectError('project.yaml: units must be metric or imperial', 'bad-field', 'units', v.units);
+  if (v.settings !== undefined && !isObj(v.settings)) throw new ProjectError('project.yaml: settings must be a mapping', 'bad-field', 'settings');
+  if (v.created !== undefined && typeof v.created !== 'string' && !(v.created instanceof Date)) throw new ProjectError('project.yaml: created must be a time', 'bad-field', 'created', v.created);
+  const warnings: string[] = [];
+  for (const k of Object.keys(v)) if (!KNOWN.includes(k)) warnings.push(k === 'location' || k === 'north'
+    ? `project.yaml: "${k}" is ignored; the site location lives in house.yaml`
+    : `project.yaml: unknown key "${k}" kept`);
+  const created = v.created instanceof Date ? v.created.toISOString() : v.created;
+  return { manifest: { ...v, format: PROJECT_FORMAT, version: v.version, id: v.id, name: v.name ?? defaultName, house, units: v.units ?? 'metric', settings: v.settings ?? {}, ...(created ? { created } : {}) }, warnings };
+}
+
+/** project.yaml text: a comment header and the keys in the documented order (unknown keys after). */
+export function manifestText(m: ProjectManifest, comment?: string): string {
+  const ordered: Record<string, unknown> = {};
+  for (const k of KNOWN) if (m[k] !== undefined) ordered[k] = m[k];
+  for (const k of Object.keys(m)) if (!KNOWN.includes(k)) ordered[k] = m[k];
+  return '# Home Studio project. Paths are relative to this folder.\n' + (comment ? `# ${comment}\n` : '') + stringify(ordered);
+}
+
+/** A new manifest: random id, created now. */
+export function newManifest(name: string, now = new Date()): ProjectManifest {
+  return { format: PROJECT_FORMAT, version: PROJECT_VERSION, id: crypto.randomUUID(), name, house: 'house.yaml', units: 'metric', settings: {}, created: now.toISOString().replace(/\.\d{3}Z$/, 'Z') };
+}
+
+/** The folder's display name: the last path part without `.hstudio`. */
+export const projectName = (folder: string) => folder.replace(/[/\\]+$/, '').split(/[/\\]/).pop()!.replace(/\.hstudio$/i, '') || 'project';
+
+/** The generated .gitignore (§4): personal and machine-local files stay on this computer. */
+export const GITIGNORE = `# Home Studio: personal and machine-local files stay on this computer
+private/
+history/
+.home-studio/
+out/
+*.home-studio.lock
+*.tmp
+`;
+
+/** Folders every new project has. */
+export const PROJECT_FOLDERS = ['alts', 'assets', 'private', 'history'] as const;
+
+/** A new house: an empty lot (the editor's New house, untranslated). */
+export const newHouseText = (name = 'New house') => `# A new house. Metres; x east, y north, origin at the south-west corner.
+house: ${JSON.stringify(name)}
+defaults: {outer_wall: 0.3, wall: 0.12}
+site: {ground: grass, grade: -0.3, plot: [-12, -10, 12, 10]}
+floors:
+  - id: ground
+    name: Ground floor
+    z: 0
+`;
+
+/**
+ * Relative paths (`/`, directories end in `/`) that an export, archive or file route must leave out. A folder has
+ * private/ and history/; a loose house the private sidecars of its file name (`houseName`, relative to its folder).
+ */
+export function privatePrefixes(kind: ProjectKind, houseName = 'house.yaml'): string[] {
+  if (kind === 'folder') return ['private/', 'history/'];
+  const s = houseName.replace(/\.(ya?ml)$/i, '');
+  return [`${s}.records.yaml`, `${s}.measure.yaml`, `${s}.links.json`, `${s}.annotations.json`, `${s}.measure/`, `${s}.capture/`, `${s}.attachments/`, `${s}.history/`];
+}
+
+/** House references to project files, moved into or out of `assets/`. */
+export interface AssetRelink { text: string; changes: RelinkChange[]; error?: string }
+
+/**
+ * Rewrite a house text's file references for the folder layout: `models/x.glb` → `assets/models/x.glb` (`'in'`), or
+ * back (`'out'`). `include(path)` picks which references move (default: every safe one); library, URL, unsafe and
+ * private references are never touched. Comments and layout stay (applyRelink). Pure; all or nothing.
+ */
+export function relinkAssets(text: string, dir: 'in' | 'out', include: (path: string) => boolean = () => true): AssetRelink {
+  let raw: unknown;
+  try { raw = parse(text); } catch (e) { return { text, changes: [], error: e instanceof Error ? e.message : String(e) }; }
+  const changes: RelinkChange[] = [];
+  for (const r of assetRefs(raw)) {
+    if (r.file === null || !safeRelativePath(r.file) || isCredentialPath(r.file)) continue;
+    const inAssets = r.file.startsWith('assets/');
+    if (dir === 'in' ? inAssets || /^(private|history)\//.test(r.file) : !inAssets) continue;
+    if (!include(r.file)) continue;
+    changes.push({ at: r.at, path: r.path, from: r.value, to: dir === 'in' ? `assets/${r.file}` : r.file.slice('assets/'.length) });
+  }
+  if (!changes.length) return { text, changes };
+  const out = applyRelink(text, { changes, warnings: [] });
+  return { text: out.text, changes: out.error ? [] : changes, ...(out.error ? { error: out.error } : {}) };
+}
+
+/** One entry of a project: a file, or (path ending in `/`, no bytes) a folder to create. */
+export interface ProjectFile { path: string; bytes: Uint8Array }
+export interface NewProject {
+  /** Display name, stored in project.yaml. */
+  name: string;
+  /** house.yaml text; default an empty lot. Its references to files given in `assets` are rewritten to `assets/...`. */
+  houseText?: string;
+  /** Files the house uses, by their path relative to the house (`models/x.glb`); stored under `assets/`. */
+  assets?: Map<string, Uint8Array>;
+  /** A manifest to use instead of a new one (id kept, e.g. by migrate). */
+  manifest?: ProjectManifest;
+  /** A comment line for project.yaml (migrate records the original house name). */
+  comment?: string;
+}
+
+const te = new TextEncoder();
+const assetPath = (p: string) => (p.startsWith('assets/') ? p : `assets/${p}`);
+
+/**
+ * Every file of a new project folder, in write order (folders first, the house last): project.yaml (a new uuid),
+ * .gitignore, alts/ assets/ private/ history/, the assets under assets/, house.yaml with its references relinked.
+ * Throws ProjectError on an unsafe asset path, a credential file or a house that cannot be relinked.
+ */
+export function projectFiles(opts: NewProject): ProjectFile[] {
+  const assets = opts.assets ?? new Map<string, Uint8Array>();
+  for (const p of assets.keys()) {
+    if (!safeRelativePath(p)) throw new ProjectError(`${p}: not a path inside the project`, 'unsafe-path', p);
+    if (isCredentialPath(p)) throw new ProjectError(`${p}: credentials are never copied into a project`, 'credential', p);
+  }
+  const given = new Set([...assets.keys()].map(assetPath));
+  const r = relinkAssets(opts.houseText ?? newHouseText(opts.name), 'in', (p) => given.has(assetPath(p)));
+  if (r.error) throw new ProjectError(`house.yaml: references could not be moved to assets/: ${r.error}`, 'relink', 'house.yaml');
+  const manifest = opts.manifest ?? newManifest(opts.name);
+  return [
+    ...PROJECT_FOLDERS.map((d) => ({ path: `${d}/`, bytes: new Uint8Array() })),
+    { path: MANIFEST, bytes: te.encode(manifestText({ ...manifest, name: opts.name }, opts.comment)) },
+    { path: '.gitignore', bytes: te.encode(GITIGNORE) },
+    ...[...assets].sort(([a], [b]) => a.localeCompare(b)).map(([p, bytes]) => ({ path: assetPath(p), bytes })),
+    { path: manifest.house, bytes: te.encode(r.text) },
+  ];
+}
+
+/** Where projectFiles are written: node:fs in the CLI, a FileSystemDirectoryHandle in the editor. */
+export interface ProjectWriter { dir(path: string): void | Promise<void>; file(path: string, bytes: Uint8Array): void | Promise<void> }
+
+/** Write a project's files in order through `w` (folders end in `/`). */
+export async function writeProjectFiles(files: ProjectFile[], w: ProjectWriter): Promise<void> {
+  for (const f of files) {
+    if (f.path.endsWith('/')) await w.dir(f.path.slice(0, -1));
+    else await w.file(f.path, f.bytes);
+  }
+}
