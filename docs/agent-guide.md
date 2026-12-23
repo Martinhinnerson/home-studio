@@ -338,6 +338,16 @@ $ hs preview house.yaml --view elevation --wall 'ground.walls[1]' --side w --mar
 Items within 0.15 m of the face are listed (`gap` is the distance). Floor coverings, lamps, sloped ceilings and
 gables are not drawn.
 
+## The owner's spatial instructions (`annotations`, P5 #314, first slice)
+
+The owner can draw circles, arrows and notes on the model in the editor's task drawer ("Instructions for agents"),
+each with a written instruction. They are saved beside the house (`<house>.annotations.json`, in a project folder
+`private/annotations.json`), never in the house file. `hs annotations house.yaml [--json]` lists the open ones
+(`--all` the done ones too, `show a3` one with its camera): the text, shape and coordinates in metres, the camera, the
+revision it was drawn on (`stale`: the house has changed since) and each target: `ok` or `changed` with `now`, its
+current ref (it follows the same object by id, key or unchanged content), or `missing` / `ambiguous`. A missing target
+is gone: ask the owner; never act on another object in its place. Read-only: the owner marks them done in the editor.
+
 ## Benchmarks
 `bun tools/bench-agent.ts [scenario] [--json]` replays scripted agent sessions (villa with and without `--since`, tracing, kitchen, hillside, fake-HA commissioning, broken-project repair, and each recipe against the same job by hand) and prints correctness, unintended edits, calls, ops, response bytes, previews and time. The baseline is `test/fixtures/bench/baseline.json` (`--update` rewrites it); `test/bench-agent.test.ts` compares exactly except bytes (±10%); time is never compared.
 

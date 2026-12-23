@@ -19,7 +19,9 @@ export function rectangle(a: P3, b: P3, normal: P3): P3[] {
   return [a, xyz(vector(a).add(u)), xyz(vector(a).add(delta)), xyz(vector(a).add(delta).sub(u))];
 }
 
-function startAt(ed: Editor, ev: PointerEvent) {
+/** What the pointer is on: its floor, the point and the surface (with the object's src or uid). Also used by the
+ *  annotations (#314). */
+export function startAt(ed: Editor, ev: PointerEvent) {
   const vp = ed.vp;
   const hit = vp.mode === 'plan' ? null : vp.pick(ev, undefined, true);
   const p = vp.floorPoint(ev);
@@ -44,7 +46,8 @@ function startAt(ed: Editor, ev: PointerEvent) {
   return { floor, point, surface };
 }
 
-function planePoint(ed: Editor, ev: PointerEvent, stroke: Stroke) {
+/** Where the pointer meets the plane of the stroke's first point and surface. */
+export function planePoint(ed: Editor, ev: PointerEvent, stroke: Pick<Stroke, 'surface' | 'points'>) {
   const vp = ed.vp, r = vp.renderer.domElement.getBoundingClientRect();
   const ray = new Raycaster();
   ray.setFromCamera(new Vector2(2*(ev.clientX-r.left)/r.width-1, 1-2*(ev.clientY-r.top)/r.height),vp.camera);

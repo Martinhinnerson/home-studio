@@ -1174,6 +1174,7 @@ document.addEventListener('visibilitychange', () => { if (document.hidden) void 
 window.addEventListener('beforeunload', (e) => { if (ed.dirty) e.preventDefault(); });
 
 initViews({ ed, vp, setView, setFloor, setSite });
+Object.assign((window as any).studio, { setView, setFloor, setSite, fitSelection });   // the annotations (#314) show their target
 
 // --- start: ?example=<name>, else offer the autosaved working copy -------------------------------
 setTool('select');

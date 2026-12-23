@@ -41,6 +41,7 @@
     "test:preview-marks": "bun test/browser/preview-marks.ts",
     "test:mcp-preview": "bun test/browser/mcp-preview.ts",
     "test:tasks": "bun test/browser/tasks.ts",
+    "test:annotations": "bun test/browser/annotations.ts",
     "test:cutaway": "bun test/browser/cutaway.ts",
     "test:materials": "bun test/browser/materials.ts",
     "test:badmat": "bun test/browser/badmat.ts",

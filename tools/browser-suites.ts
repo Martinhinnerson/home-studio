@@ -72,6 +72,7 @@ export const SUITES: Suite[] = [
   { name: 'ha', script: 'ha', secs: 2, paths: ['src/ha/**', 'src/app/ha-*.ts', 'test/ha-fake.ts', 'test/fixtures/ha/**'] },
   { name: 'chat', script: 'chat', secs: 8, paths: ['src/app/agent-panel.{ts,css}', 'src/agent/**', 'src/app/agent-api.ts', 'src/app/{proposal-review,editor,selection-set}.ts', 'src/app/{index.html,style.css,main.ts}', 'test/browser/chat.ts'] },
   { name: 'tasks', script: 'tasks', secs: 4, paths: ['src/tasks/**', 'src/app/tasks-*.ts', 'src/app/task-marks.ts', 'src/cli/task.ts'] },
+  { name: 'annotations', script: 'annotations', secs: 4, paths: ['src/tasks/annotations.ts', 'src/app/annotations-*.ts', 'src/app/task-marks.ts', 'src/app/tasks-panel.ts', 'src/app/tasks.css', 'src/app/house-track.ts', 'src/app/views-camera.ts', 'test/browser/annotations.ts'] },
   { name: 'show-placement', script: 'show-placement', secs: 4, paths: ['src/app/{index.html,style.css,main.ts}', 'test/browser/show-placement.ts'] },
   { name: 'wall-display', script: 'wall-display', secs: 4, paths: ['src/app/{index.html,style.css,main.ts}', 'test/browser/wall-display.ts'] },
   { name: 'measure-labels', script: 'measure-labels', secs: 8, paths: ['src/app/tool-measure*.ts', 'src/app/tool-dimension*.ts', 'src/app/drawing-guide*.ts', 'src/app/style.css', 'src/app/main.ts', 'test/browser/measure-labels.ts'] },

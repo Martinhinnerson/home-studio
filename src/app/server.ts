@@ -12,6 +12,7 @@ import { basename, delimiter, dirname, join, normalize, resolve, sep } from 'nod
 import { parse as parseYaml } from 'yaml';
 import index from './index.html';
 import { handleTasks } from './tasks-api.ts';
+import { handleAnnotations } from './annotations-api.ts';
 import { createHaApi } from './ha-api.ts';
 import { handleImport, handlePalettes, handleTemplate } from './palettes-api.ts';
 import { handleProjectFiles } from './project-files-api.ts';
@@ -133,6 +134,9 @@ export function serveEditor(houses: () => Map<string, string>, port = 0, dev = f
       // The task list is a development tool: no routes in a production run.
       '/api/tasks': (req: Request) => dev ? handleTasks(req, tasksDir) : new Response('not found', { status: 404 }),
       '/api/tasks/*': (req: Request) => dev ? handleTasks(req, tasksDir) : new Response('not found', { status: 404 }),
+      // The owner's spatial instructions for agents (#314): the house's annotations sidecar, development only.
+      '/api/annotations': (req: Request) => dev ? handleAnnotations(req, houseDirOf(req)) : new Response('not found', { status: 404 }),
+      '/api/annotations/*': (req: Request) => dev ? handleAnnotations(req, houseDirOf(req)) : new Response('not found', { status: 404 }),
       // Home Assistant entities and settings: development only, like the task list.
       '/api/ha/*': (req: Request, srv: any) => ha ? ha.handle(req, srv) : new Response('not found', { status: 404 }),
       // The editor chat with a local agent (#274): loopback, same-origin, development only.

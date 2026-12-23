@@ -1,5 +1,6 @@
 import { PRIORITIES, taskPriority } from '../tasks/priority.ts';
 import { mountMarks } from './task-marks.ts';
+import { mountAnnotations } from './annotations-panel.ts';
 import { describeAnchor, type Anchor } from '../tasks/sketch.ts';
 // The editor's task drawer (development server only): quick-add form, the task list and a task's log.
 // Mounted from index.html on its own, so it needs nothing from main.ts except what window.studio already
@@ -137,12 +138,17 @@ async function mount(): Promise<void> {
   }, () => String(captureContext().house ?? ''),
     name => api('/marks?house=' + encodeURIComponent(name)), () => saveDraft());
   body.after(marks.controls);
+  // Instructions for agents (#314): their own section under the form, saved beside the house.
+  const annotations = mountAnnotations((window as any).studio.ed, drawer, () => String(captureContext().house ?? ''));
+  form.after(annotations.section);
+  (window as any).studio.annotations = annotations;
 
   const say = (t: string, bad = false) => { message.textContent = t; message.classList.toggle('bad', bad); };
   const fmt = (iso: string) => iso.replace('T', ' ').slice(0, 16);
 
   async function refresh() {
     void marks.refresh();
+    void annotations.refresh();
     void updateCount();
     try {
       const tasks = await api<TaskView[]>(filter.value ? `?status=${filter.value}` : '');
@@ -236,6 +242,7 @@ async function mount(): Promise<void> {
     drawer.classList.toggle('hidden', !on);
     button.classList.toggle('on', on);
     marks.draw();
+    annotations.draw();
     if (on) { detail.classList.add('hidden'); list.classList.remove('hidden'); form.classList.remove('hidden'); say(''); refresh(); title.focus(); }
   };
   button.onclick = () => setOpen(drawer.classList.contains('hidden'));
