@@ -12,6 +12,7 @@ import { applyPlan, makePlan, PublishError, rollback, status, type Draft } from 
 import { parseTarget } from '../io/publish-target.ts';
 import { VIEWER_API } from '../viewer/contract.ts';
 import { version as VIEWER_VERSION } from '../viewer/index.ts';
+import { derivedPayload, DERIVED_FILE } from '../core/derived-entities.ts';
 import { fileURLToPath } from 'node:url';
 
 const LIBRARY = resolve(dirname(fileURLToPath(import.meta.url)), '../../library');
@@ -49,6 +50,8 @@ export async function makeDraft(housePath: string, opts: { viewer?: string; at?:
     const f = join(base, d.path);
     if (existsSync(f)) files.set(`assets/${d.path}`, new Uint8Array(await readFile(f))); else missing.push(d.path);
   }
+  // K8 (#285): only an opt-in house ships the derived-entity list, deterministic (no clock) so it never changes the version alone
+  if (house.ha_entities) files.set(DERIVED_FILE, new TextEncoder().encode(JSON.stringify(derivedPayload(house, HouseDocument.parse(text).raw(), { draft: true }), null, 1)));
   if (opts.viewer) files.set('house-viewer.js', new Uint8Array(await readFile(resolve(opts.viewer))));
   const twin = r.twin as unknown as Record<string, unknown>;
   const list = [...files].sort(([a], [b]) => a.localeCompare(b)).map(([path, b]) => ({ path, size: b.length, sha256: sha256(b) }));

@@ -18,6 +18,7 @@ import { balconyRailing, features, poolPads } from './site-features.ts';
 import { buildingOf, mainFloors, postsOf, ramps } from './outbuild.ts';
 import { terrain } from './terrain.ts';
 import { pathsOf, viewsOf } from './views.ts';
+import { haEntitiesOf } from './derived-entities.ts';
 import { outlineProblem } from '../geom/setbacks.ts';
 import { buildupOf, buildupWarnings, zonesOf } from './buildup.ts';
 
@@ -1057,6 +1058,7 @@ export function normalize(raw: unknown, opts: NormalizeOptions = {}): House {
   const foundation = has(house, 'foundation') && house.foundation !== null ? foundationOf(house.foundation) : null;
   let views: ReturnType<typeof viewsOf> = [], paths: ReturnType<typeof pathsOf> = [];
   try { views = viewsOf(house.views); paths = pathsOf(house.paths, views); } catch (e) { throw new HouseError((e as Error).message); }
+  const haEnt = haEntitiesOf(house.ha_entities);
   const result: House = {
     format: 1,
     name: truthy(house.house) ? String(house.house) : truthy(house.name) ? String(house.name) : 'House',
@@ -1069,6 +1071,7 @@ export function normalize(raw: unknown, opts: NormalizeOptions = {}): House {
     ...(Object.keys(localStyles).length ? { openingStyles: localStyles } : {}),
     ...(views.length ? { views } : {}),
     ...(paths.length ? { paths } : {}),
+    ...(haEnt ? { ha_entities: haEnt } : {}),
     grid: house.grid ?? null,
     car: house.car ?? null,
     extra: house.extra ?? house.twin ?? null,

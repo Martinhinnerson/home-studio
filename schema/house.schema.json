@@ -2190,6 +2190,16 @@
     "keyframes": {"type": "array", "items": {"type": "object", "required": ["at", "camera"], "additionalProperties": false, "properties": {"at": {"type": "number", "minimum": 0}, "camera": {"type": "object", "required": ["position", "target"], "additionalProperties": false, "properties": {"position": {"$ref": "#/$defs/xyz"}, "target": {"$ref": "#/$defs/xyz"}, "fov": {"type": "number", "description": "vertical field of view, degrees"}, "ortho": {"type": "number", "description": "orthographic view: visible height, m"}}}, "floor": {"type": "string"}, "cutaway": {"type": "boolean"}, "layers": {"type": "array", "items": {"enum": ["lighting", "temperature", "availability"]}}}}}
    }}
   },
+  "ha_entities": {
+   "type": "object",
+   "description": "opt-in model-derived Home Assistant sensors (K8, #285); default none. Which values Studio computes for the HA integration",
+   "additionalProperties": false,
+   "properties": {
+    "room": {"type": "array", "uniqueItems": true, "items": {"enum": ["area", "volume", "ceiling_height", "open_windows"]}},
+    "floor": {"type": "array", "uniqueItems": true, "items": {"enum": ["area", "open_windows"]}},
+    "house": {"type": "array", "uniqueItems": true, "items": {"enum": ["floor_area", "open_windows", "model_freshness"]}}
+   }
+  },
   "twin": {
    "type": "object",
    "description": "extra data passed through to the viewer (House.extra)"

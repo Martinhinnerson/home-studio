@@ -471,6 +471,7 @@ export interface House {
   floors: Floor[];         // bottom up
   views?: import('../viewer/contract.ts').SavedView[];   // saved views, project scope (#258); only when the file has any
   paths?: import('./views.ts').WalkPath[];               // walkthroughs over them (#258)
+  ha_entities?: import('./derived-entities.ts').HaEntitiesSpec;   // opt-in model-derived HA entities (K8, #285); absent: none
   grid?: Record<string, unknown> | null;     // pass-through: the fuse box (HA)
   car?: Record<string, unknown> | null;      // pass-through
   extra?: Record<string, unknown> | null;    // pass-through card data (old `twin:`)
