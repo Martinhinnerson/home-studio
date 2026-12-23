@@ -18,6 +18,7 @@ import { handleProjectFiles } from './project-files-api.ts';
 import haHarness from './ha-harness.html';
 import designer from './designer.html';
 import { handleCard } from './designer-api.ts';
+import { createAgentApi, type AgentApiOptions } from './agent-api.ts';
 
 const LIBRARY = resolve(import.meta.dir, '../../library');
 const EXAMPLES = resolve(process.env.HOME_STUDIO_EXAMPLES ?? join(homedir(), 'Projects', 'ha-house3d', 'examples'));
@@ -93,8 +94,10 @@ function liveTimings(): { live?: { heartbeatMs: number; reconnectMs: number[] };
   return ms > 0 ? { live: { heartbeatMs: ms, reconnectMs: [ms * 2] }, timeoutMs: ms * 4 } : {};
 }
 
-export function serveEditor(houses: () => Map<string, string>, port = 0, dev = false, tasksDir?: string, hmr = dev) {
+/** options.agent: the editor chat (docs/agent-chat.md), development only; `{fake: true}` offers scripted answers for tests. */
+export function serveEditor(houses: () => Map<string, string>, port = 0, dev = false, tasksDir?: string, hmr = dev, options: { agent?: AgentApiOptions } = {}) {
   let worker: Promise<string> | null = null;
+  const agent = dev ? createAgentApi(options.agent) : null;
   const ha = dev ? createHaApi({ houseRaw: (name) => {     // Home Assistant: reads, plus registered light commands (docs/ha-connection.md)
     const dir = houses().get(name);
     return dir ? parseYaml(readFileSync(join(dir, 'house.yaml'), 'utf8')) : null;
@@ -103,7 +106,7 @@ export function serveEditor(houses: () => Map<string, string>, port = 0, dev = f
     const name = new URL(req.url).searchParams.get('house');
     return name ? houses().get(name) : undefined;
   };
-  return Bun.serve({
+  const server = Bun.serve({
     hostname: process.env.HOME_STUDIO_HOST ?? '127.0.0.1',
     port,
     development: dev ? { hmr } : false,
@@ -126,12 +129,15 @@ export function serveEditor(houses: () => Map<string, string>, port = 0, dev = f
       },
       // Features of this server, so the page can ask without provoking a failed request.
       '/api/project-files': (req: Request) => handleProjectFiles(req, houseDirOf(req)),   // names of palettes/, models/ ... for .hstudio export (#304)
-      '/api/features': () => Response.json({ tasks: dev, ha: dev }),
+      '/api/features': () => Response.json({ tasks: dev, ha: dev, agent: !!agent?.enabled }),
       // The task list is a development tool: no routes in a production run.
       '/api/tasks': (req: Request) => dev ? handleTasks(req, tasksDir) : new Response('not found', { status: 404 }),
       '/api/tasks/*': (req: Request) => dev ? handleTasks(req, tasksDir) : new Response('not found', { status: 404 }),
       // Home Assistant entities and settings: development only, like the task list.
       '/api/ha/*': (req: Request, srv: any) => ha ? ha.handle(req, srv) : new Response('not found', { status: 404 }),
+      // The editor chat with a local agent (#274): loopback, same-origin, development only.
+      '/api/agent': (req: Request, srv: any) => agent ? agent.handle(req, srv) : new Response('not found', { status: 404 }),
+      '/api/agent/chat': (req: Request, srv: any) => agent ? agent.handle(req, srv) : new Response('not found', { status: 404 }),
       '/dev/ha': dev ? haHarness : new Response('not found', { status: 404 }),   // a test page for the entity picker
       // The dashboard designer (L9): saved views previewed in the card at phone, tablet and desktop sizes. Development only.
       '/designer': dev ? designer : new Response('not found', { status: 404 }),
@@ -141,6 +147,11 @@ export function serveEditor(houses: () => Map<string, string>, port = 0, dev = f
       '/examples/*': (req) => serveFile(houseFile(new URL(req.url).pathname.slice('/examples/'.length), houses()), req),
     },
   });
+  if (agent) {   // stopping the server stops the chat's agents and removes their folders
+    const stop = server.stop.bind(server);
+    server.stop = async (force?: boolean) => { await agent.close(); return stop(force); };
+  }
+  return server;
 }
 
 if (import.meta.main) {
