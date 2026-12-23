@@ -1,7 +1,7 @@
 // home-studio capture <house.yaml> import <file>|list|confirm <id> [value]|adopt   (H2, #261, first slice)
 // Suggestions from a room-scan JSON or a measured-plan CSV become a #260 alternative `<house>.alts/capture-<date>.yaml`
 // (the suggestion set, with sources, confidences and confirmations, is its `capture:` block). Logic: core/capture-suggest.ts, io/capture-import.ts.
-import { existsSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import { readFile, writeFile } from 'node:fs/promises';
 import { basename, join, resolve } from 'node:path';
 import { parse } from 'yaml';
@@ -44,7 +44,7 @@ async function pick(house: string, name?: string): Promise<Alternative> {
 /** Take guided measurements into account, rebuild the alternative's ops from the confirmed values and save. */
 async function refresh(house: string, a: Alternative): Promise<{ set: CaptureSet; measured: Dim[] }> {
   const set = get(a)!, measured = syncMeasurements(set, loadSession(house));
-  a.ops = allOps(set);
+  a.ops = allOps(set, (() => { try { return parse(readFileSync(house, 'utf8')); } catch { return undefined; } })());
   await save(house, a);
   return { set, measured };
 }
@@ -102,7 +102,7 @@ export async function runCapture(argv: string[]): Promise<number> {
       const raw = parse(await readFile(house, 'utf8'));
       let set: CaptureSet;
       try { set = suggest(raw, cap, { threshold: num('threshold', 0, 1), tolerance: num('tolerance', 0, 5), floor: flags.floor }); } catch (e) { throw new CaptureError((e as Error).message); }
-      const ops = allOps(set);
+      const ops = allOps(set, raw);
       if (!ops.length) { show({ suggestions: set.suggestions.length, ops: 0 }, describe(set) + '\nnothing to change: the house already matches the capture'); return 0; }
       let name = flags.name ?? `capture-${new Date().toISOString().slice(0, 10)}`;
       if (!flags.name) for (let n = 2; existsSync(altFile(house, name)); n++) name = `capture-${new Date().toISOString().slice(0, 10)}-${n}`;

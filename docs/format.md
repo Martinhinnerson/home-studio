@@ -673,6 +673,31 @@ materials:
 
 Plain colours: `wall`, `render`, `concrete`, `carpet`, `oak`, `walnut`, `white`, `black`, `grey`, `steel`, `brass`, `fabric`, `fabric_light`, `fabric_warm`, `cushion`, `bedding`, `rug`, `cabinet`, `worktop`, `plant`, `pot`, `shade`, `porcelain`, `leaves`, `hedge`, `trunk`, `water`, `asphalt`, `plinth`, `conifer`, `birch_bark`, `soil`, `bark_mulch`, `stone`, `roof_metal`, `timber`, `shrub_dark`, `shrub_red`, `grass_tall`, `door`, `door_inner`, `door_dark`, `chimney`. Window frames use `frame`; give it a colour under `materials:` for black frames. The list is in `src/geom/materials.ts`.
 
+## Confirmed and guessed measurements
+
+Any wall (the mapping form), opening, floor, room, furniture, device, lamp, outdoor thing or garden feature can say how sure the file is of its measurements (#362):
+
+```yaml
+walls:
+  - {from: [0, 0], to: [6.2, 0], id: w-south, confirmed: [length, height]}   # the owner measured these
+  - {from: [6.2, 0], to: [6.2, 4], guessed: all}                            # traced from a photo
+floors:
+  - {id: ground, z: 0, height: 2.5, confirmed: [height]}
+```
+
+`confirmed` lists what a person measured or confirmed: it is the truth, and an edit that changes it (directly or through a joined wall, a moved end, a changed default …) is refused unless the batch unlocks it. `guessed` lists rough estimates, expected to be corrected. A quantity in neither list is unmarked. Either key is `all` or a list; a quantity is never in both. Leaving both out changes nothing (files without them are read exactly as before).
+
+| Element | Quantities |
+|---|---|
+| wall | `length`, `height` (its `top`, else the floor's height), `thickness`, `position` (both ends), `angle` |
+| opening | `width`, `height` (head − sill; a door's leaf height), `sill`, `offset` (along the wall from `from`) |
+| floor | `z`, `height` |
+| room | `size` (its outline's width and depth), `area` (named by its key, `floor/key` or its `id`) |
+| item (furniture, devices, lamps, `site.outdoor`) | `size`, `position` (its `at`/`rect` centre and `z`), `rot` |
+| garden feature (`site.features`) | `position` (its points), `width`, `height` |
+
+Edit ops: `confirm`, `guess`, `unmark` (`{"op":"confirm","id":"w-south","quantities":["length"]}`; confirming a wall or opening without an `id` gives it one, a short-form wall becomes a mapping) and `unlock` (`{"op":"unlock","quantities":["w-south:length"],"reconfirm":true}`: for the whole batch; the changed quantity becomes unmarked, or stays confirmed with its new value with `reconfirm`). Taking the mark off a confirmed quantity (`guess`, `unmark`) needs the same unlock. Deleting an element is allowed; the edit's `changes` lists the confirmed quantities that went with it (`{"op":"certainty","deleted":[…]}`). A copy (`item.copy`, `group.copy`) is unmarked. CLI: `certainty <house>` (what is confirmed, guessed, and what to measure next), `confirm|guess|unmark <house> <id> <q,q|all>`, `edit --unlock id:qty [--reconfirm]`. `measure apply` marks what a manual or laser reading settled as confirmed. See docs/agent-guide.md, "Certainty".
+
 ## Where things are: `src`
 
 Every wall, door, room, stair and movable thing in the built model knows where it comes from in the house file, as a short path: `ground.walls[3]` (the fourth wall of the floor with id `ground`), `ground.walls[3].openings[0]`, `ground.rooms[1]`, `ground.furniture[4]`, `site.outdoor[2]`, `site.features[1]` (`site.features[1].gates[0]`), `site.roofs[0]` (`site.roof` for the old single roof). The editor finds the lines to change by it.

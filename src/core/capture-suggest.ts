@@ -5,6 +5,7 @@
 // a confirmation is `capture confirm` or a guided measurement (#262) of the same target. Pure: no files here.
 import { DEFAULTS, ITEM_TYPES_FALLBACK } from './capture-defaults.ts';
 import { stableIdAt } from './stable-ids.ts';
+import { findMarked } from './certainty.ts';
 import type { Session } from './measure.ts';
 import type { Capture, CapOpening, CapWall, P2, Src } from '../io/capture-import.ts';
 
@@ -239,7 +240,25 @@ export function opsOf(s: Suggestion): Record<string, unknown>[] {
   if (Z) size[0] = effective(Z);
   return [{ op: 'item.add', floor: D.floor, type: D.type, name: D.name, at: D.at, rot: D.rot, size }];
 }
-export const allOps = (set: CaptureSet) => set.suggestions.flatMap(opsOf);
+/** The certainty marks (#362) a suggestion leaves on the house once adopted: dimensions a person confirmed (`capture confirm`
+ *  or a #262 measurement) become `confirmed`; scan values taken on the scan's confidence or within the tolerance `guessed`.
+ *  Only for walls (new ones by their new id, updated ones by their ref) and updated openings: a new opening or object has no
+ *  id yet to mark. A quantity the house (`raw`) already confirms is never guessed. Matches give none. */
+export function markOpsOf(s: Suggestion, raw?: any): Record<string, unknown>[] {
+  if (s.action === 'match') return [];
+  const id = s.kind === 'wall' ? (s.action === 'new' ? s.data.id : s.data.ref) : s.kind === 'opening' && s.action === 'update' ? s.data.existing : null;
+  if (typeof id !== 'string' || !id) return [];
+  let held = new Set<string>();
+  if (raw) { try { held = findMarked(raw, id)?.confirmed ?? held; } catch { /* not there yet */ } }
+  const confirmed: string[] = [], guessed: string[] = [];
+  for (const d of s.dims) {
+    const q = d.what.split('.')[1];
+    if (d.confirmed) confirmed.push(q);
+    else if (d.status !== 'needs_confirmation' && !held.has(q)) guessed.push(q);
+  }
+  return [...(confirmed.length ? [{ op: 'confirm', id, quantities: confirmed }] : []), ...(guessed.length ? [{ op: 'guess', id, quantities: guessed }] : [])];
+}
+export const allOps = (set: CaptureSet, raw?: any) => set.suggestions.flatMap((s) => [...opsOf(s), ...markOpsOf(s, raw)]);
 
 // ---- confirmation ----------------------------------------------------------------------------------------
 

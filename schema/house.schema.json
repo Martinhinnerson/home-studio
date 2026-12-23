@@ -112,6 +112,8 @@
        "type"
       ],
       "properties": {
+       "confirmed": {"$ref": "#/$defs/certainty", "description": "quantities a person measured or confirmed (#362): the truth, never changed without unlock"},
+       "guessed": {"$ref": "#/$defs/certainty", "description": "quantities that are rough estimates (#362): to be corrected when better information appears"},
        "type": {
         "type": "string",
         "description": "box; cylinder; parts; sofa; armchair; rug; sideboard; bookcase; piano; plant; tv; speaker; table; round_table; chair; desk; wardrobe; closet; bed; kitchen; island; fridge; toilet; washbasin; bathtub; shower; washer; radiator; car; tree; bush; hedge; paving; pergola; fence; water; flowerbed; planter; shed; parasol; trampoline; mailbox; lamppost; stones",
@@ -470,6 +472,8 @@
      "z"
     ],
     "properties": {
+     "confirmed": {"$ref": "#/$defs/certainty", "description": "quantities a person measured or confirmed (#362): the truth, never changed without unlock"},
+     "guessed": {"$ref": "#/$defs/certainty", "description": "quantities that are rough estimates (#362): to be corrected when better information appears"},
      "id": {
       "type": "string",
       "description": "any key; the card's floor buttons go bottom to top"
@@ -573,6 +577,8 @@
           "to"
          ],
          "properties": {
+          "confirmed": {"$ref": "#/$defs/certainty", "description": "quantities a person measured or confirmed (#362): the truth, never changed without unlock"},
+          "guessed": {"$ref": "#/$defs/certainty", "description": "quantities that are rough estimates (#362): to be corrected when better information appears"},
           "from": {
            "type": "array",
            "items": {
@@ -661,6 +667,8 @@
              "offset"
             ],
             "properties": {
+             "confirmed": {"$ref": "#/$defs/certainty", "description": "quantities a person measured or confirmed (#362): the truth, never changed without unlock"},
+             "guessed": {"$ref": "#/$defs/certainty", "description": "quantities that are rough estimates (#362): to be corrected when better information appears"},
              "id": {
               "type": "string",
               "pattern": "^[A-Za-z][\\w-]{0,40}$",
@@ -819,6 +827,8 @@
         "key"
        ],
        "properties": {
+        "confirmed": {"$ref": "#/$defs/certainty", "description": "quantities a person measured or confirmed (#362): the truth, never changed without unlock"},
+        "guessed": {"$ref": "#/$defs/certainty", "description": "quantities that are rough estimates (#362): to be corrected when better information appears"},
         "key": {
          "type": "string"
         },
@@ -1064,6 +1074,8 @@
         "type"
        ],
        "properties": {
+        "confirmed": {"$ref": "#/$defs/certainty", "description": "quantities a person measured or confirmed (#362): the truth, never changed without unlock"},
+        "guessed": {"$ref": "#/$defs/certainty", "description": "quantities that are rough estimates (#362): to be corrected when better information appears"},
         "type": {
          "type": "string",
          "description": "box; cylinder; parts; sofa; armchair; rug; sideboard; bookcase; piano; plant; tv; speaker; table; round_table; chair; desk; wardrobe; bed; kitchen; island; fridge; toilet; washbasin; bathtub; shower; washer; radiator; car; tree; bush; hedge; paving; pergola; fence; water; flowerbed; planter; shed; parasol; trampoline; mailbox; lamppost; stones",
@@ -1377,6 +1389,8 @@
         "type"
        ],
        "properties": {
+        "confirmed": {"$ref": "#/$defs/certainty", "description": "quantities a person measured or confirmed (#362): the truth, never changed without unlock"},
+        "guessed": {"$ref": "#/$defs/certainty", "description": "quantities that are rough estimates (#362): to be corrected when better information appears"},
         "type": {
          "type": "string",
          "description": "box; cylinder; parts; sofa; armchair; rug; sideboard; bookcase; piano; plant; tv; speaker; table; round_table; chair; desk; wardrobe; bed; kitchen; island; fridge; toilet; washbasin; bathtub; shower; washer; radiator; car; tree; bush; hedge; paving; pergola; fence; water; flowerbed; planter; shed; parasol; trampoline; mailbox; lamppost; stones",
@@ -1609,6 +1623,8 @@
       "items": {
        "type": "object",
        "properties": {
+        "confirmed": {"$ref": "#/$defs/certainty", "description": "quantities a person measured or confirmed (#362): the truth, never changed without unlock"},
+        "guessed": {"$ref": "#/$defs/certainty", "description": "quantities that are rough estimates (#362): to be corrected when better information appears"},
         "entity": {
          "description": "the light it follows; may be left out until it is bound",
          "type": "string",
@@ -2126,6 +2142,7 @@
  },
  "additionalProperties": false,
  "$defs": {
+  "certainty": {"description": "how sure the file is of an element's measurements (#362): `all` or a list of quantity names (wall: length, height, thickness, position, angle; opening: width, height, sill, offset; floor: z, height; item: size, position, rot; garden feature: position, width, height; room: size, area)", "anyOf": [{"const": "all"}, {"type": "array", "items": {"enum": ["length", "height", "thickness", "position", "angle", "width", "sill", "offset", "z", "size", "rot", "area"]}}]},
   "xyz": {"type": "array", "minItems": 3, "maxItems": 3, "items": {"type": "number"}, "description": "x east, y north, z up, metres"},
   "buildup": {
    "type": "array",
@@ -2570,6 +2587,8 @@
    ],
    "additionalProperties": false,
    "properties": {
+    "confirmed": {"$ref": "#/$defs/certainty", "description": "quantities a person measured or confirmed (#362): the truth, never changed without unlock"},
+    "guessed": {"$ref": "#/$defs/certainty", "description": "quantities that are rough estimates (#362): to be corrected when better information appears"},
     "type": {
      "enum": [
       "path",

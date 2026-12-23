@@ -3,15 +3,20 @@
 // it. Every append rewrites the file through a temp file and a rename, and loading skips a line that is
 // cut off (a crash mid-write), so a session resumes offline from whatever reached the disk.
 //
-// The house format has no "estimated" or "uncertain" marker, so every wall length, opening width/sill/height,
-// room width and floor ceiling height is a *candidate*; one is *unresolved* until a measurement is logged
-// for it. Candidates are ranked by how many derived quantities a measurement would settle (see rankTargets).
+// Every wall length, opening width/sill/height, room width and floor ceiling height is a *candidate*; one is
+// *unresolved* until a measurement is logged for it. Candidates are ranked by how many derived quantities a
+// measurement would settle (see rankTargets). Certainty marks (#362) come first: a quantity the file marks
+// `confirmed` is left out of the ranking (a person measured it already), `guessed` ones come before unmarked
+// ones. `apply` marks what a manual or laser reading settled `confirmed` (also when the model already agreed);
+// a photo-only reading changes no mark.
 import { existsSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
 import { parseLength, type Unit } from './units.ts';
 import { fingerprint, stableIdAt } from './stable-ids.ts';
 import type { HouseDocument } from './document.ts';
 import { DEFAULTS } from './normalize.ts';
 import { moveWallEnd, OpError, setOpening, parseWallRef, parseOpeningRef } from './edit-ops.ts';
+import { CertaintyError, certaintyGuard, findMarked, markOf, type Mark } from './certainty.ts';
+import { certaintyCommand } from './ops/certainty.ts';
 
 export type What = 'wall.length' | 'opening.width' | 'opening.sill' | 'opening.height' | 'room.width' | 'floor.ceiling';
 export type Source = 'manual' | 'laser' | 'photo';
@@ -69,7 +74,15 @@ export function appendEntries(house: string, add: Entry[]): Session {
 
 // ---- targets and ranking ------------------------------------------------------------------------------
 
-export interface Ranked extends Target { score: number; reason: string; model: number | null; status: Status }
+export interface Ranked extends Target { score: number; reason: string; model: number | null; status: Status; mark?: Mark }
+
+/** The certainty quantity (#362) a target measures; null for a room's width (rooms carry no marks). */
+export const QUANTITY_OF: Record<What, string | null> = { 'wall.length': 'length', 'opening.width': 'width', 'opening.sill': 'sill', 'opening.height': 'height', 'room.width': null, 'floor.ceiling': 'height' };
+function markFor(raw: any, t: Target): Mark {
+  const q = QUANTITY_OF[t.what];
+  if (!q) return 'unmarked';
+  try { const el = findMarked(raw, t.id); return el ? markOf(el, q) : 'unmarked'; } catch { return 'unmarked'; }
+}
 
 const isObj = (v: unknown): v is Record<string, any> => !!v && typeof v === 'object' && !Array.isArray(v);
 const r3 = (v: number) => Math.round(v * 1000) / 1000;
@@ -168,9 +181,14 @@ export function buildTargets(raw: any): Ranked[] {
   return out.sort((x, y) => y.score - x.score);
 }
 
-/** Targets in rank order with their status from the session. The sort is stable: ties keep file order. */
+/** Targets in rank order with their status from the session: confirmed quantities left out (#362), guessed ones
+ *  first, then by score. The sort is stable: ties keep file order. */
 export function rankTargets(raw: any, s: Session): Ranked[] {
-  return buildTargets(raw).map((t) => ({ ...t, status: statusFor(s, t) }));
+  const order: Record<Mark, number> = { guessed: 0, unmarked: 1, confirmed: 2 };
+  return buildTargets(raw)
+    .map((t) => ({ ...t, status: statusFor(s, t), mark: markFor(raw, t) }))
+    .filter((t) => t.mark !== 'confirmed')
+    .sort((a, b) => order[a.mark] - order[b.mark]);
 }
 function statusFor(s: Session, t: Target): Status {
   if (s.measurements.some((m) => m.target === t.id && m.what === t.what)) return 'measured';
@@ -286,10 +304,10 @@ export function opFor(raw: any, c: Check): MeasureOp | null {
   }
 }
 
-export interface Plan { ops: { op: MeasureOp; check: Check }[]; skipped: { check: Check; why: string }[] }
+export interface Plan { ops: { op: MeasureOp; check: Check }[]; skipped: { check: Check; why: string }[]; confirm: { id: string; quantity: string; check: Check }[] }
 /** What `apply` would do. Conflicts and stale targets are held back unless `force`; nothing is written here. */
 export function plan(raw: any, s: Session, o: { force?: boolean } = {}): Plan {
-  const p: Plan = { ops: [], skipped: [] };
+  const p: Plan = { ops: [], skipped: [], confirm: [] };
   const applied = new Map<string, string | undefined>();
   for (const e of s.entries) if (e.k === 'applied') applied.set(e.target, e.fp);
   for (const c of checks(raw, s)) {
@@ -299,6 +317,14 @@ export function plan(raw: any, s: Session, o: { force?: boolean } = {}): Plan {
     let op: MeasureOp | null = null;
     try { op = opFor(raw, c); } catch (e) { p.skipped.push({ check: c, why: (e as Error).message }); continue; }
     if (op) p.ops.push({ op, check: c }); else p.skipped.push({ check: c, why: c.notes.find((n) => n.startsWith('advisory')) ?? 'no edit needed' });
+  }
+  // a person's reading (manual or laser, not a photo) settles the quantity: confirmed (#362), applied or already agreeing
+  const settled = new Set(p.ops.map((x) => x.check));
+  for (const c of checks(raw, s)) {
+    const q = QUANTITY_OF[c.target.what];
+    if (!q || c.measurement.source === 'photo' || !(settled.has(c) || c.verdict === 'confirms')) continue;
+    if (c.verdict === 'confirms' && markFor(raw, c.target) === 'confirmed') continue;
+    p.confirm.push({ id: c.target.id, quantity: q, check: c });
   }
   return p;
 }
@@ -310,8 +336,18 @@ function currentFp(raw: any, t: Target): string | undefined {
   return undefined;
 }
 
-/** Runs the ops on the document (in memory; the caller saves). Throws OpError on the first op that fails. */
-export function applyOps(doc: HouseDocument, ops: MeasureOp[]) {
+/** Runs the ops on the document (in memory; the caller saves), then marks `confirm` confirmed (#362). Throws OpError
+ *  on the first op that fails, and when an op would change a quantity already confirmed (the guard of every edit). */
+export function applyOps(doc: HouseDocument, ops: MeasureOp[], confirm: { id: string; quantity: string }[] = []) {
+  const guard = certaintyGuard(doc);
+  runOps(doc, ops);
+  try { guard.finish(doc); } catch (e) { if (e instanceof CertaintyError) throw new OpError(e.message); throw e; }
+  // a target's positional id still names it (the ops keep wall and opening order); group by element
+  const by = new Map<string, string[]>();
+  for (const c of confirm) (by.get(c.id) ?? by.set(c.id, []).get(c.id)!).push(c.quantity);
+  for (const [id, quantities] of by) certaintyCommand(doc, { op: 'confirm', id, quantities });
+}
+function runOps(doc: HouseDocument, ops: MeasureOp[]) {
   for (const o of ops) {
     const raw = doc.raw();
     if (o.op === 'wall.move-end') moveWallEnd(doc, parseWallRef(raw, o.wall as string), 'to', o.at as P2);

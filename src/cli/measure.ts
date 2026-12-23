@@ -15,7 +15,9 @@ const HELP = `usage:
   home-studio measure <house.yaml> record <target> <value>[mm|cm|m] [--photo FILE] [--source manual|laser|photo] [--note TEXT]
   home-studio measure <house.yaml> skip <target>
   home-studio measure <house.yaml> status [--json]               every target, its status, score, reason, and measurement vs model
-  home-studio measure <house.yaml> apply [--dry-run] [--force]   edit ops that make the house match its measurements
+  home-studio measure <house.yaml> apply [--dry-run] [--force]   edit ops that make the house match its measurements;
+    a manual or laser reading marks its quantity confirmed (#362; a photo-only one changes no mark).
+    Ranking skips quantities already confirmed and puts guessed ones first.
 <target> is a wall, opening (stable id or floor.walls[i].openings[j]) or room key, floor id for the ceiling; add :<what> when
 it has several (wall.length opening.width opening.sill opening.height room.width floor.ceiling). A bare number is metres.
 The session is an append-only log that survives a crash; nothing changes the house until apply (without --dry-run).`;
@@ -86,14 +88,15 @@ export async function runMeasure(argv: string[]): Promise<number> {
       for (const { op, check } of p.ops) console.log(`${flags['dry-run'] ? 'would apply' : 'apply'}: ${JSON.stringify(op)}   # ${check.target.label}: ${cm(check.model)} → ${cm(check.measured)}`);
       for (const { check, why } of p.skipped) console.log(`skip ${check.target.id}:${check.target.what}: ${why}`);
       if (json) console.log(JSON.stringify(p.ops.map((x) => x.op)));
-      if (!p.ops.length) { console.log('nothing to apply'); return p.skipped.some((x) => x.check.verdict === 'conflict') ? 3 : 0; }
+      for (const c of p.confirm) console.log(`${flags['dry-run'] ? 'would mark' : 'mark'} ${c.id}:${c.quantity} confirmed (${c.check.measurement.source} reading)`);
+      if (!p.ops.length && !p.confirm.length) { console.log('nothing to apply'); return p.skipped.some((x) => x.check.verdict === 'conflict') ? 3 : 0; }
       if (flags['dry-run']) return 0;
       const doc = HouseDocument.parse(text);
-      applyOps(doc, p.ops.map((x) => x.op));
+      applyOps(doc, p.ops.map((x) => x.op), p.confirm);
       const tmp = `${house}.${process.pid}.tmp`;
       writeFileSync(tmp, doc.toString()); renameSync(tmp, house);
       appendEntries(house, appliedEntries(doc.raw(), p));
-      console.log(`${p.ops.length} edit(s) written to ${house0}`);
+      console.log(`${p.ops.length} edit(s)${p.confirm.length ? ` and ${p.confirm.length} confirmed mark(s)` : ''} written to ${house0}`);
     } else { console.error(`measure: unknown command ${sub}\n${HELP}`); return 1; }
     return 0;
   } catch (e) {

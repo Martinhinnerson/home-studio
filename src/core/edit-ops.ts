@@ -846,6 +846,7 @@ export function copyItem(doc: HouseDocument, uid: string, to: { at: P2 } | { by:
   }
   const copy: Record<string, any> = structuredClone(item);
   for (const r of blocking) delete copy[r.at.slice(r.at.lastIndexOf('.') + 1)];
+  delete copy.confirmed; delete copy.guessed;   // a copy is a new thing nobody has measured (#362): unmarked
   if (copy.id !== undefined && copy.id !== null && copy.id !== '') {
     const taken = new Set(uids(doc.raw()).values());
     const base = String(copy.id).replace(/_\d+$/, '');

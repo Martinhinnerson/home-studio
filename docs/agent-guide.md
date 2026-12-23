@@ -10,6 +10,22 @@ The house is 24.8 KB; the whole loop below costs about 2 KB of output.
 hs() { bun src/cli/main.ts "$@"; }
 ```
 
+## 0. Certainty: what is true, and what you may change
+House measurements carry marks (#362; docs/format.md "Confirmed and guessed measurements"). `inspect` rows show them as
+`certainty` (`{"length":"confirmed","height":"guessed"}`; `--fields id,certainty,dims` gives `"dims":"len 4.2✓ h 2.5~ t 0.3"`), and
+`query` text puts ✓ (confirmed) or ~ (guessed) after a size, with a legend line. `hs certainty v.yaml` counts them per floor.
+
+- **confirmed** ✓: a person measured or confirmed it. It is the truth. Never change it without the owner's say-so. Edits that
+  change it, even indirectly (moving a joined wall end, changing a default), are refused with
+  `Wall w1 length is confirmed (4.20 m); unlock to change …`. When the owner asks for the change, add `--unlock w1:length`
+  (or `{"op":"unlock",…}`; `--reconfirm` only when the owner gives the new value as measured). Do not route around a refusal.
+- **guessed** ~: a rough estimate. Correct it whenever better information appears (a drawing, a photo, the owner's words), and
+  say in your reply what you changed and why.
+- **unmarked**: neither. Change it when the task needs it, and mention what changed. Do not treat the current value as
+  sacred just because it is in the file.
+
+Never `confirm` a quantity yourself unless the owner told you the value was measured; `guess` what you estimate.
+
 ## 1. Inspect
 Start with the summary, never the file. It also gives the **revision** you need for every write.
 

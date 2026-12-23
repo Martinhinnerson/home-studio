@@ -3,6 +3,7 @@
 // A port of ha-house3d's builder/house3d_builder/spec.py (normalize, _wall, _diagonal_wall, _finish,
 // uids, slug): the same uids, the same `src` strings, the same defaults. Runs in Bun and the browser.
 
+import { checkMarks, MarkError } from './certainty-format.ts';
 import { underlayPathProblem, UNDERLAY_OPACITY } from './underlay.ts';
 import { addWells } from '../geom/stairwell.ts';
 import { soilWarnings } from '../geom/settle.ts';
@@ -909,6 +910,7 @@ export function normalize(raw: unknown, opts: NormalizeOptions = {}): House {
   const floors = house.floors;
   if (!Array.isArray(floors) || floors.length === 0) throw new HouseError('the house needs at least one floor');
   const ids = uids(house);
+  try { checkMarks(house); } catch (e) { if (e instanceof MarkError) throw new HouseError(e.message); throw e; }   // confirmed:/guessed: (#362)
   const { styles: localStyles, problems: styleProblems } = resolveStyles(house.opening_styles);   // the house's own door and window styles (#357)
   if (styleProblems.length) throw new HouseError(styleProblems.join('\n'));
 

@@ -29,6 +29,8 @@ const USAGE = `usage:
   home-studio assets  <house.yaml> [--json]  /  relink <house.yaml> --from X --to Y [--dry-run]
   home-studio publish <house.yaml> plan|apply --approve HASH|rollback|status --target dir:<path>  (matched model + viewer; publish --help)
   home-studio measure <house.yaml> start|next|record <target> <value>|skip|status|apply [--dry-run]  (guided measurement session in <house>.measure.yaml)
+  home-studio certainty <house.yaml> [--floor F] [--json]  (confirmed / guessed / unmarked measurements; what to measure next)
+  home-studio confirm|guess|unmark <house.yaml> <id> <q,q|all> [--dry-run]  (mark how sure a measurement is; certainty --help)
   home-studio records <house.yaml> list|show <id>|set <id> key=value...|orphans [--json]  (private object records in <house>.records.yaml)
   home-studio mcp     <project folder> [--write]  (MCP server on stdio, docs/mcp.md)
   home-studio health  <house.yaml> [--snapshot f] [--since REV] [--json]
@@ -104,6 +106,8 @@ async function main() {
   if (cmd === 'assets' || cmd === 'relink') { process.exitCode = await (await import('./assets.ts')).runAssets(cmd, rest); return; }
   if (cmd === 'publish') { process.exitCode = await (await import('./publish.ts')).runPublish(rest); return; }
   if (cmd === 'measure') { process.exitCode = await (await import('./measure.ts')).runMeasure(rest); return; }
+  if (cmd === 'certainty') { process.exitCode = await (await import('./certainty.ts')).runCertainty(rest); return; }
+  if (cmd === 'confirm' || cmd === 'guess' || cmd === 'unmark') { process.exitCode = await (await import('./certainty.ts')).runMark(cmd, rest); return; }
   if (cmd === 'records') { process.exitCode = await (await import('./records.ts')).runRecords(rest); return; }
   if (cmd === 'commission') { process.exitCode = await (await import('./commission.ts')).runCommission(rest); return; }
   if (cmd === 'troubleshoot') { process.exitCode = await (await import('./troubleshoot.ts')).runTroubleshoot(rest); return; }

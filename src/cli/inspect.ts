@@ -5,11 +5,12 @@ import { parse as parseYaml } from 'yaml';
 import { loadHouse, HouseError, type Loaded } from '../core/index.ts';
 import { editorTargets } from '../core/references.ts';
 import { stableIdAt } from '../core/stable-ids.ts';
+import { certaintyField, compactDims, markedElements, type MarkedElement } from '../core/certainty.ts';
 import type { Rect } from '../core/spec.ts';
 import { CliFailure } from './failure.ts';
 import { loadSnapshot, saveSnapshot, type Lookup, type Snapshot, type RowSig } from './revision-store.ts';
 
-const fields = ['id','kind','floor','type','name','at','size','z','rot','bounds','approx','ref','material','offset','width','src'];
+const fields = ['id','kind','floor','type','name','at','size','z','rot','bounds','approx','ref','material','offset','width','src','certainty','dims'];
 const kinds = ['furniture','devices','lamps','outdoor','room','wall','opening','stair'];
 const flags = ['floor','kind','id','fields','bounds','limit','cursor','since'];
 export const inspectHelp = `home-studio inspect <house.yaml> [--floor ID] [--kind KIND] [--id ID]
@@ -21,6 +22,9 @@ Fields: ${fields.join(', ')}
 A wall or opening with a durable id (D5: edits give one to what they change) is listed by it; src is
 its position ("main.walls[3]"), and --id takes either. Repeat the same filters with --cursor. Bounds use XY intersections. Approximate
 items use declared dimensions or anchors. Opening bounds use the host wall.
+certainty (shown by default when there is any): {quantity: confirmed|guessed} for the marked quantities (#362);
+confirmed is the truth a person measured: never change it without the owner's say-so (edit --unlock). dims: the
+main sizes in short, marked: "len 4.2✓ h 2.5~ t 0.3" (✓ confirmed, ~ guessed, nothing: unmarked).
 --since REV returns a bounded delta from a revision this machine has seen (inspect, edit): added, changed,
 removed and renamed references (renamed: the same content under a new reference, a renumbered position
 or a newly given id; changed and added carry current refs; each list holds at most --limit, default 20),
@@ -56,7 +60,7 @@ function parse(args: string[]) {
   if (pos.length !== 1) throw new QueryError('expected one house file. See inspect --help');
   if (opts.since && Object.keys(opts).some(k => k !== 'since' && k !== 'limit')) throw new QueryError('--since only combines with --limit');
   if (opts.kind && !kinds.includes(opts.kind)) throw new QueryError('unknown kind ' + opts.kind);
-  const select = opts.fields?.split(',') ?? ['id','kind','floor','type','at','bounds','approx'];
+  const select = opts.fields?.split(',') ?? ['id','kind','floor','type','at','bounds','approx','certainty'];
   if (select.some(k => !fields.includes(k))) throw new QueryError('unknown field. See inspect --help');
   const limit = Number(opts.limit ?? 20);
   if (!Number.isInteger(limit) || limit < 1 || limit > 100) throw new QueryError('limit must be 1..100');
@@ -86,6 +90,15 @@ function itemBox(item: any): Rect | undefined {
 // opening identity and offsets must come from the original YAML index.
 function* rows({ house, document }: Loaded, revision: string) {
   const raw = document.raw();
+  const marked = new Map<string, MarkedElement>();
+  try { for (const el of markedElements(raw)) marked.set(el.path.join('/'), el); } catch { /* bad marks: normalize reports them */ }
+  const mark = (path: (string | number)[]) => {
+    const el = marked.get(path.join('/'));
+    if (!el) return {};
+    let dims: string | undefined;
+    try { dims = compactDims(raw, house, el) || undefined; } catch { dims = undefined; }
+    return { certainty: certaintyField(el), dims };
+  };
   for (const { ref, path } of editorTargets(document, revision)) {
     const f = path[0] === 'floors' ? house.floors[Number(path[1])] : undefined;
     const floor = f?.id ?? 'site';
@@ -93,19 +106,19 @@ function* rows({ house, document }: Loaded, revision: string) {
     if (ref.kind === 'item') {
       yield { ref, floor, id: ref.id, kind: String(path.at(-2)), type: value.type ?? (path.at(-2) === 'lamps' ? 'lamp' : 'box'),
         name: value.name, at: value.at, size: value.size, z: value.z, rot: value.rot,
-        material: value.material, bounds: itemBox(value), approx: !value.rect };
+        material: value.material, bounds: itemBox(value), approx: !value.rect, ...mark(path) };
     } else if (ref.kind === 'room') {
       const room = f!.rooms[Number(path.at(-1))];
-      yield { ref, floor, kind: ref.kind, id: ref.key, name: room.name, bounds: union(room.rects), material: room.floor };
+      yield { ref, floor, kind: ref.kind, id: ref.key, name: room.name, bounds: union(room.rects), material: room.floor, ...mark(path) };
     } else if (ref.kind === 'wall') {
       const wall = f!.walls[ref.index];
-      yield { ref, floor, kind: ref.kind, id: ref.id ?? wall.src, src: wall.src, bounds: wall.rect, material: wall.material };
+      yield { ref, floor, kind: ref.kind, id: ref.id ?? wall.src, src: wall.src, bounds: wall.rect, material: wall.material, ...mark(path) };
     } else {
       // durable first (D5): the opening's own id, else its index on a wall with an id, else its position
       const wall = f!.walls[ref.wall], src = wall.src + '.openings[' + ref.index + ']';
       const wid = stableIdAt(raw, path.slice(0, -2));
       yield { ref, floor, kind: ref.kind, id: ref.id ?? (wid ? `${wid}.openings[${ref.index}]` : src), src, type: value.type,
-        offset: value.offset, width: value.width, bounds: wall.rect, approx: true };
+        offset: value.offset, width: value.width, bounds: wall.rect, approx: true, ...mark(path) };
     }
   }
   // stairs (#120): "<floor>.stairs[k]", for stair.set and stair.delete

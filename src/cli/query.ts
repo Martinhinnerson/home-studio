@@ -1,5 +1,6 @@
 // Focused spatial queries (A09): what is in a room, what is near a point or an item, what clears what, what is wrong.
 // Compact text by default, `--json` for machines. The geometry is src/geom/clearance.ts.
+import { certaintyField, LEGEND, MARK_SIGN, markedElements, type Mark, type MarkedElement } from '../core/certainty.ts';
 import { readFile } from 'node:fs/promises';
 import { createHash } from 'node:crypto';
 import { dirname } from 'node:path';
@@ -125,11 +126,13 @@ interface Ctx {
   floors: Map<string, Floor | null>;
   rooms: Map<string, { key: string; name: string; geom: RoomGeometry | null; area: number | null; bounds: number[] | null }[]>;
   items: Map<string, { item: Item; kind: 'furniture' | 'device' | 'lamp' | 'outdoor'; floor: string }[]>;
+  marks: Map<string, MarkedElement>;   // by every ref (uid, id, position): how sure each measurement is (#362)
 }
 
 function context(house: House, raw: any): Ctx {
   const nominal = (type: string) => CATALOGUE.find(c => c.type === type)?.size;
-  const ctx: Ctx = { house, raw, nominal, scenes: new Map(), floors: new Map(), rooms: new Map(), items: new Map() };
+  const ctx: Ctx = { house, raw, nominal, scenes: new Map(), floors: new Map(), rooms: new Map(), items: new Map(), marks: new Map() };
+  try { for (const el of markedElements(raw)) if (el.confirmed.size || el.guessed.size) for (const r of el.refs) ctx.marks.set(r, el); } catch { /* bad marks: check reports them */ }
   for (const f of house.floors) {
     ctx.floors.set(f.id, f);
     ctx.scenes.set(f.id, floorScene(f, { nominal }));
@@ -184,7 +187,7 @@ function contents(ctx: Ctx, target: string, floor?: string) {
       const also = roomsAt(ctx, fid, c).filter(r => r.key !== room.key).map(r => r.key);
       const body = ctx.scenes.get(fid)!.bodies.find(b => b.uid === e.item.uid);
       items.push({ id: idOf(e.item), kind: e.kind, type: e.item.type, at: c.map(r3), rot: e.item.rot || undefined, size: body ? body.size.map(r3) : undefined,
-        z: e.item.z || undefined, boundary: also.length ? also : undefined, approx: flagsOf(body?.flags ?? []) });
+        z: e.item.z || undefined, boundary: also.length ? also : undefined, approx: flagsOf(body?.flags ?? []), certainty: certaintyField(ctx.marks.get(e.item.uid)) });
     }
     const openings: any[] = [];
     f.walls.forEach((w, wi) => {
@@ -195,7 +198,8 @@ function contents(ctx: Ctx, target: string, floor?: string) {
         const probes: P2[] = [mid, [mid[0] + n[0] * reach, mid[1] + n[1] * reach], [mid[0] - n[0] * reach, mid[1] - n[1] * reach]];
         if (!probes.some(p => room.geom!.contains(p))) return;
         const also = ctx.rooms.get(fid)!.filter(r => r.key !== room.key && probes.some(p => r.geom?.contains(p))).map(r => r.key);
-        openings.push({ id: `${w.src}.openings[${k}]`, type: o.type, offset: r3(o.offset), width: r3(o.width), also: also.length ? also : undefined });
+        const src = `${w.src}.openings[${k}]`;
+        openings.push({ id: src, type: o.type, offset: r3(o.offset), width: r3(o.width), also: also.length ? also : undefined, certainty: certaintyField(ctx.marks.get(src)) });
       });
     });
     matches.push({ floor: fid, room: room.key, name: room.name, area: room.area, bounds: room.bounds, items, openings });
@@ -263,7 +267,7 @@ function clearance(ctx: Ctx, target: string, floor: string | undefined, radius: 
     const c = bodyClearance(scene, body, radius);
     matches.push({
       floor: e.floor, id: body.id, kind: body.kind, type: body.type, at: body.at.map(r3), rot: body.rot, size: body.size.map(r3), z: [r3(body.z0), r3(body.z1)],
-      rooms: roomsAt(ctx, e.floor, body.at).map(r => r.key), approx: flagsOf(body.flags),
+      rooms: roomsAt(ctx, e.floor, body.at).map(r => r.key), approx: flagsOf(body.flags), certainty: certaintyField(ctx.marks.get(e.item.uid)),
       walls: c.walls.map(w => ({ wall: w.wall.id, face: w.side, facing: w.facing, distance: r3(w.distance) })),
       inWalls: c.inWalls.map(w => ({ wall: w.wall.id, depth: r3(w.depth) })),
       overlaps: c.pairs.filter(p => p.kind !== 'contact').map(pairJson), contacts: c.pairs.filter(p => p.kind === 'contact').map(p => p.b),
@@ -335,7 +339,15 @@ function ground(site: Site, points: P2[]) {
 
 const tilde = (a: string[] | undefined) => (a?.length ? ' ~' + a.join(',') : '');
 
+/** ✓ (confirmed) or ~ (guessed) after a printed quantity (#362); nothing when unmarked. */
+const sg = (m: any, q: string) => { const v = m?.certainty?.[q]; if (v) marked = true; return v ? MARK_SIGN[v as Mark] : ''; };
+let marked = false;
 function text(command: string, r: any): string {
+  marked = false;
+  const body = textBody(command, r);
+  return marked ? body + '\n' + LEGEND : body;
+}
+function textBody(command: string, r: any): string {
   if (command === 'ground') {
     const m3 = (v: number) => String(+v.toFixed(3));
     return r.points.map((p: any) => `${pt([p.x, p.y])} z ${m3(p.z)} above ${m3(p.above_grade)}${p.outside ? ' OUTSIDE' : ''}${p.control ? ' on ' + p.control : ''}`).join('\n');
@@ -344,8 +356,8 @@ function text(command: string, r: any): string {
   for (const m of r.matches) {
     if (command === 'contents') {
       out.push(`${m.floor}/${m.room} "${m.name}" ${m.area ?? '?'} m² [${m.bounds?.map(f2).join(',')}]`);
-      for (const i of m.items) out.push(`  ${i.id} ${i.kind} ${i.type} @${pt(i.at)}${i.rot ? ' rot' + i.rot : ''}${i.size ? ' ' + f2(i.size[0]) + 'x' + f2(i.size[1]) + 'x' + f2(i.size[2]) : ''}${i.z ? ' z' + f2(i.z) : ''}${i.boundary ? ' also ' + i.boundary.join(',') : ''}${tilde(i.approx)}`);
-      for (const o of m.openings) out.push(`  ${o.id} ${o.type} off ${f2(o.offset)} w ${f2(o.width)}${o.also ? ' also ' + o.also.join(',') : ''}`);
+      for (const i of m.items) out.push(`  ${i.id} ${i.kind} ${i.type} @${pt(i.at)}${sg(i, 'position')}${i.rot ? ' rot' + i.rot + sg(i, 'rot') : ''}${i.size ? ' ' + f2(i.size[0]) + 'x' + f2(i.size[1]) + 'x' + f2(i.size[2]) + sg(i, 'size') : ''}${i.z ? ' z' + f2(i.z) : ''}${i.boundary ? ' also ' + i.boundary.join(',') : ''}${tilde(i.approx)}`);
+      for (const o of m.openings) out.push(`  ${o.id} ${o.type} off ${f2(o.offset)}${sg(o, 'offset')} w ${f2(o.width)}${sg(o, 'width')}${o.also ? ' also ' + o.also.join(',') : ''}`);
       if (!m.items.length && !m.openings.length) out.push('  (empty)');
     } else if (command === 'near') {
       out.push(`${m.floor} ${m.from.id ? m.from.id + ' ' : ''}@${pt(m.from.at)}${m.rooms.length ? ' in ' + m.rooms.join(',') : ''} r=${f2(m.radius)} m${tilde(m.from.approx)}`);
@@ -355,7 +367,7 @@ function text(command: string, r: any): string {
       if (!m.walls.length && !m.items.length) out.push('  nothing in range');
     } else if (command === 'clearance') {
       if (m.unmeasured) { out.push(`${m.floor} ${m.id}: ${m.unmeasured}`); continue; }
-      out.push(`${m.floor} ${m.id} ${m.type} @${pt(m.at)} rot${m.rot} ${f2(m.size[0])}x${f2(m.size[1])}x${f2(m.size[2])} z${f2(m.z[0])}..${f2(m.z[1])}${m.rooms.length ? ' in ' + m.rooms.join(',') : ''}${tilde(m.approx)}`);
+      out.push(`${m.floor} ${m.id} ${m.type} @${pt(m.at)}${sg(m, 'position')} rot${m.rot}${sg(m, 'rot')} ${f2(m.size[0])}x${f2(m.size[1])}x${f2(m.size[2])}${sg(m, 'size')} z${f2(m.z[0])}..${f2(m.z[1])}${m.rooms.length ? ' in ' + m.rooms.join(',') : ''}${tilde(m.approx)}`);
       for (const w of m.walls) out.push(`  wall ${w.wall} ${w.face}${w.facing ? ' ' + w.facing : ''} ${f2(w.distance)} m`);
       for (const w of m.inWalls) out.push(`  IN WALL ${w.wall} ${f2(w.depth)} m deep`);
       for (const o of m.overlaps) out.push(`  ${o.kind.toUpperCase()} ${o.with}${o.above ? ' (above: ' + o.above + (o.assumed ? ', assumed' : '') + ')' : ''} depth ${f2(o.depth)} m area ${f2(o.area)} m² vert ${f2(o.vertical)} m${tilde(o.approx)}`);

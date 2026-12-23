@@ -25,6 +25,8 @@ import * as canopyOps from '../core/ops/canopy.ts';
 import * as rampOps from '../core/ops/ramp.ts';
 import * as styleOps from '../core/ops/opening-style.ts';
 import * as terrainOps from '../core/ops/terrain.ts';
+import * as certaintyOps from '../core/ops/certainty.ts';
+import { CertaintyError, certaintyChange, certaintyGuard, parseUnlock } from '../core/certainty.ts';
 import { setElevation } from './elevation.ts';
 import { itemPlace, moveItem, turnItem } from './edits.ts';
 import { firstTree, nextTree, pathKey, type Tree } from './house-track.ts';
@@ -156,6 +158,7 @@ export const COMMANDS: { op: string; fields: string[]; summary: string; example:
   ...rampOps.RAMP_COMMANDS,
   ...terrainOps.TERRAIN_COMMANDS,
   ...groupOps.GROUP_COMMANDS,
+  ...certaintyOps.CERTAINTY_COMMANDS,
 ];
 
 export function commandHelp(): string {
@@ -664,6 +667,8 @@ class Run {
         push(c.op, r.change);
         return r.target && this.bind(c, r.target);
       }
+      case 'confirm': case 'guess': case 'unmark': case 'unlock':      // how sure a measurement is (#362)
+        return push(c.op, certaintyOps.certaintyCommand(doc, c as certaintyOps.CertaintyCommand).change);
       case 'ramp.add': case 'ramp.set': case 'ramp.delete': {
         const r = rampOps.rampCommand(doc, c as rampOps.RampCommand, this.aliases as any, (v, f, signed) => this.len(v, f, signed));
         push(c.op, r.change);
@@ -808,6 +813,7 @@ export function applyCommands(doc: HouseDocument, batch: readonly EditCommand[],
     throw new CommandError(-1, '', 'expected an array of 1 to 100 operations');
   }
   const run = new Run(doc, requireExplicit);
+  const certainty = certaintyGuard(doc);   // confirmed measurements (#362): refused below when changed without unlock
   // With unknown materials already in the file, follow each entry through the batch: its position may change.
   let tree = materialOps.unknownMaterials(doc.raw()).length ? firstTree(doc.raw()) : undefined;
   const unknownBefore = new Map<string, number>();
@@ -844,6 +850,17 @@ export function applyCommands(doc: HouseDocument, batch: readonly EditCommand[],
     return left < 1;
   })?.use;
   if (badMaterial) throw new CommandError(last, targetOf(batch[last] as any), materialOps.unknownMaterialText(badMaterial), badMaterial.key);
+  try {
+    const unlocks = batch.flatMap((c: any) => c.op !== 'unlock' ? [] : (Array.isArray(c.quantities) ? c.quantities : [c.quantities]).map((q: unknown) => parseUnlock(q, c.reconfirm === true)));
+    const done = certaintyChange(certainty.finish(doc, unlocks));
+    if (done) run.changes.push(done);
+  } catch (e) {
+    if (!(e instanceof CertaintyError)) throw e;
+    const ids = new Set(e.result.violations.map((v) => v.id));
+    const at = batch.findIndex((c) => ids.has(targetOf(c as any)));
+    const i = at >= 0 ? at : last;
+    throw new CommandError(i, targetOf(batch[i] as any), e.message);
+  }
   const changes: Record<string, unknown>[] = [...run.changes];
   for (const [id, { before, after }] of run.touched) {
     const fields: Record<string, unknown> = {};

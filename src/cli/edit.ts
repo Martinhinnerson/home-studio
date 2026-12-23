@@ -8,7 +8,7 @@ import { CliFailure } from './failure.ts';
 import { CommandError, commandHelp, stageCommands } from '../app/commands.ts';
 
 const help = `home-studio edit <house.yaml> [--expect REV] [--dry-run | --write]
-  [--preview OUT.png [--view plan|3d] [--floor ID]]
+  [--preview OUT.png [--view plan|3d] [--floor ID]] [--unlock ID:QTY[,ID:QTY...] [--reconfirm]]
 Read 1..100 JSON operations (at most 64 KiB) on stdin. Default is dry run.
 To commit, pass --write --expect REV using the revision from inspect. Cooperating
 writers use a lock. Avoid concurrent external saves during the final rename.
@@ -20,6 +20,10 @@ after earlier operations. "as" binds a target for later operations via "@alias".
 Lengths are metres or text ("90 cm", "2,4 m"). Points are [x, y] metres.
 Losing a Home Assistant binding (door sensor, room area, motion) needs "drop_refs": true.
 A file may start empty: house.init, then floor.add.
+Confirmed measurements (#362, docs/agent-guide.md "Certainty"): a batch that changes a quantity marked
+confirmed (directly, or through a joined wall, a default ...) is refused. Only with the owner's say-so:
+--unlock w1:length (or w1:all) allows it (the same as an "unlock" op in the batch); the quantity becomes
+unmarked, or stays confirmed with its new value with --reconfirm.
 --preview stages the batch in memory and writes OUT.png: BEFORE | AFTER side by side, same framing around the
 changed ids (changed items highlighted in AFTER). Dry run only; the file is never touched. plan (default) needs
 no Chrome; 3d uses headless Chrome. OUT must not exist. JSON gains a "preview" summary.
@@ -34,6 +38,8 @@ Exit 1 I/O failure, 2 invalid input, 3 stale revision (error.revision has the cu
 export interface EditRequest {
   file: string; expected?: string; write?: boolean;
   preview?: string; view?: string; floor?: string;
+  /** "<id>:<quantity>" a confirmed quantity this batch may change (#362); reconfirm keeps it confirmed. */
+  unlock?: string[]; reconfirm?: boolean;
   /** The operations, read only once the revision has been checked. Errors count as invalid input. */
   batch: () => Promise<unknown>;
 }
@@ -49,7 +55,7 @@ async function failure(e: unknown, status: number, file?: string): Promise<CliFa
 }
 
 /** Stage a batch on a house file, and commit it with `write`. Throws CliFailure. */
-export async function editHouse({ file, expected, write = false, preview, view = 'plan', floor, batch }: EditRequest) {
+export async function editHouse({ file, expected, write = false, preview, view = 'plan', floor, batch, unlock, reconfirm }: EditRequest) {
   let status = 1;
   try {
     status = 2;
@@ -63,7 +69,8 @@ export async function editHouse({ file, expected, write = false, preview, view =
     }
     recordRevision(file, bytes.toString('utf8'), revision);   // so inspect --since can diff against the state before this edit
     status = 2;
-    const commands = await batch() as Parameters<typeof stageCommands>[1];
+    let commands = await batch() as Parameters<typeof stageCommands>[1];
+    if (unlock?.length && Array.isArray(commands)) commands = [...commands, { op: 'unlock', quantities: unlock, ...(reconfirm ? { reconfirm: true } : {}) } as any];
     const { document, changes, warnings } = stageCommands(bytes.toString('utf8'), commands, !expected);
     let resultRevision = revision;
     if (write) {
@@ -100,7 +107,7 @@ export async function runEdit(args: string[]) {
   let file: string | undefined;
   try {
     let expected: string | undefined, dry = false, write = false;
-    let preview: string | undefined, view = 'plan', floor: string | undefined;
+    let preview: string | undefined, view = 'plan', floor: string | undefined, unlock: string[] | undefined, reconfirm = false;
     for (let i=0; i<args.length; i++) {
       const arg = args[i];
       if (arg === '--json') continue;   // output is always JSON
@@ -110,9 +117,11 @@ export async function runEdit(args: string[]) {
       else if (arg === '--preview' && !preview && args[i+1] && !args[i+1].startsWith('--')) preview = args[++i];
       else if (arg === '--view' && args[i+1] && !args[i+1].startsWith('--')) view = args[++i];
       else if (arg === '--floor' && !floor && args[i+1] && !args[i+1].startsWith('--')) floor = args[++i];
+      else if (arg === '--unlock' && args[i+1] && !args[i+1].startsWith('--')) unlock = [...(unlock ?? []), ...args[++i].split(',').map((x) => x.trim()).filter(Boolean)];
+      else if (arg === '--reconfirm' && !reconfirm) reconfirm = true;
       else if (!arg.startsWith('-') && !file) file = arg;
       else if (!arg.startsWith('-') && file) throw new Error(`invalid arguments: unexpected argument ${arg}. See edit --help`);
-      else if (['--expect','--preview','--view','--floor'].includes(arg)) throw new Error(`invalid arguments: ${arg} needs a value, given once. See edit --help`);
+      else if (['--expect','--preview','--view','--floor','--unlock'].includes(arg)) throw new Error(`invalid arguments: ${arg} needs a value, given once. See edit --help`);
       else throw new Error(`invalid arguments: unknown or repeated flag ${arg}. See edit --help`);
     }
     if (write && !expected) throw new Error('--write requires --expect REV from inspect');
@@ -120,8 +129,9 @@ export async function runEdit(args: string[]) {
     if (preview && !preview.toLowerCase().endsWith('.png')) throw new Error('--preview needs a .png file');
     if (!preview && (floor || view !== 'plan')) throw new Error('--view and --floor need --preview');
     if (view !== 'plan' && view !== '3d') throw new Error('--view is plan or 3d');
+    if (reconfirm && !unlock) throw new Error('--reconfirm needs --unlock');
     if (!file) throw new Error('expected a house file. See edit --help');
-    console.log(JSON.stringify(await editHouse({ file, expected, write, preview, view, floor, batch: readBatch })));
+    console.log(JSON.stringify(await editHouse({ file, expected, write, preview, view, floor, batch: readBatch, unlock, reconfirm })));
   } catch (e) {
     const f = e instanceof CliFailure ? e : await failure(e, 2, file);
     console.log(JSON.stringify(f.body));
