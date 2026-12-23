@@ -29,6 +29,7 @@ const USAGE = `usage:
   home-studio assets  <house.yaml> [--json]  /  relink <house.yaml> --from X --to Y [--dry-run]
   home-studio mcp     <project folder> [--write]  (MCP server on stdio, docs/mcp.md)
   home-studio health  <house.yaml> [--snapshot f] [--since REV] [--json]
+  home-studio troubleshoot <house.yaml> --snapshot f.json [--json]  (unavailable/stale/low-battery devices: where, observations, likely causes)
   home-studio cutfill <from.yaml> <to.yaml> [--boundary "x,y;..."] [--step M] [--json]  (cut and fill m³, cutfill --help)
   home-studio commission <house.yaml> --snapshot f [--json] [--approve id,id|--approve-all-above 0.8] [--dry-run]  (commission --help)
   home-studio runoff  <house.yaml> [--step M] [--json]  (slope, downhill flow, depressions, doors at risk from runoff)
@@ -93,6 +94,7 @@ async function main() {
   if (cmd === 'pack' || cmd === 'unpack') { process.exitCode = await (await import('./archive.ts')).runArchive(cmd, rest); return; }
   if (cmd === 'assets' || cmd === 'relink') { process.exitCode = await (await import('./assets.ts')).runAssets(cmd, rest); return; }
   if (cmd === 'commission') { process.exitCode = await (await import('./commission.ts')).runCommission(rest); return; }
+  if (cmd === 'troubleshoot') { process.exitCode = await (await import('./troubleshoot.ts')).runTroubleshoot(rest); return; }
   if (cmd === 'cutfill') { process.exitCode = (await import('./cutfill.ts')).runCutFill(rest); return; }
   if (cmd === 'health') { process.exitCode = await (await import('./health.ts')).runHealth(rest); return; }
   if (cmd === 'playback') { process.exitCode = await (await import('./playback.ts')).runPlayback(rest); return; }
