@@ -7,9 +7,10 @@ import {
   type HaGraphSnapshot, type HomeGraph,
 } from '../core/home-graph.ts';
 import { modelFromHouse } from '../core/home-graph-model.ts';
+import { askGraph, KnowledgeError, type Question } from '../core/home-knowledge.ts';
 
-export const GRAPH_SUBS = ['summary', 'room', 'windows', 'entity', 'thing', 'duplicates', 'problems'];
-export interface GraphArgs { sub: string; arg?: string; snapshots: string[]; links?: string; now?: string }
+export const GRAPH_SUBS = ['summary', 'room', 'windows', 'entity', 'thing', 'duplicates', 'problems', 'find'];
+export interface GraphArgs { sub: string; arg?: string; snapshots: string[]; links?: string; now?: string; ask?: Omit<Question, 'topic'> }
 
 class GraphArgError extends Error { status = 2; }
 const readJson = async (path: string, what: string) => {
@@ -27,9 +28,16 @@ export async function graphQuery(house: House, raw: any, revision: string, a: Gr
   }
   let links: ConfirmedLink[] = [];
   if (a.links) { const l = await readJson(a.links, 'links'); links = Array.isArray(l) ? l : l?.links ?? []; }
-  const g = buildGraph(modelFromHouse(house, raw, revision), snaps, { now: a.now, links });
+  // a bounded question judges freshness against the clock: an old snapshot must not pass for a current one
+  const now = a.now ?? (a.sub === 'find' ? new Date().toISOString() : undefined);
+  const g = buildGraph(modelFromHouse(house, raw, revision), snaps, { now, links });
   const need = (what: string) => { if (!a.arg) throw new GraphArgError(`graph ${a.sub} needs ${what}`); return a.arg; };
 
+  if (a.sub === 'find') {
+    const result = askGraph(g, { ...a.ask, topic: need('what to find: windows, batteries or links') });
+    return { result, text: [`${result.topic}: ${result.total} (${Object.entries(result.counts).map(([k, n]) => `${n} ${k}`).join(', ') || 'none'})`,
+      ...result.rows.map((r) => '  ' + JSON.stringify(r)), ...(result.next ? [`more: --cursor ${result.next}`] : []), ...(result.note ? [result.note] : [])].join('\n') };
+  }
   if (a.sub === 'summary') {
     const result = { ...graphStats(g), digest: graphDigest(g), warnings: g.warnings };
     return { result, text: `${result.nodes} nodes, ${result.edges} edges (${Object.entries(result.byKind).map(([k, n]) => `${n} ${k}`).join(', ')}) digest ${result.digest}\n` +

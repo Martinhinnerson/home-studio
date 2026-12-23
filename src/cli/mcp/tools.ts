@@ -28,8 +28,23 @@ const B: Schema = { type: 'boolean' };
 /** `proposal` actions; the second list changes the house (or decides a proposal) and needs --write. */
 export const PROPOSAL_ACTIONS = ['create', 'list', 'show', 'check'], PROPOSAL_WRITES = ['accept', 'reject', 'undo'];
 
+/** `recipe` actions; 'apply' needs --write. */
+export const RECIPE_ACTIONS = ['list', 'show', 'dry_run', 'propose'];
+const recipe = (write: boolean): Tool => ({
+  name: 'recipe',
+  description: `Modelling recipes: list, show (params), dry_run, propose (for review)${write ? ', apply' : ''}. propose${write ? '/apply' : ''}: expect.`,
+  inputSchema: object({ action: { type: 'string', enum: write ? [...RECIPE_ACTIONS, 'apply'] : RECIPE_ACTIONS }, name: S, params: { type: 'object' }, expect: S, offset: I }, ['action']),
+  annotations: { readOnlyHint: false, destructiveHint: write },
+});
+
+/** Read-only questions about the model joined to Home Assistant snapshot files (core/home-knowledge.ts). */
+const knowledge = read('knowledge', 'Model + HA snapshot files: window contacts, batteries, links. answer: present|absent|unknown.',
+  object({ ask: { type: 'string', enum: ['windows', 'batteries', 'links'] }, snapshot: d({ type: 'array', items: S }, '.json'), links: S,
+    floor: S, room: S, rel: S, answer: S, fresh: S, fields: S, limit: I, cursor: S }, ['ask']));
+
 /** Whether a call writes any file: such a call is never killed halfway. */
 export const writes = (tool: string, args: Record<string, unknown>) => tool === 'apply'
+  || (tool === 'recipe' && (args.action === 'propose' || args.action === 'apply'))
   || (tool === 'proposal' && !(args.action === 'list' || args.action === 'show' || (args.action === 'check' && !args.rebase)));
 
 // It stores files of its own even without --write, so it is never readOnlyHint.
@@ -55,6 +70,8 @@ export function tools(write: boolean): Tool[] {
     read('dry_run', 'Try a change, not written. First call help="ops" (or an op name, or "do"). preview=true adds a before/after plan.',
       object({ ...CHANGE, expect: d(S, 'revision; needed for ids like main.walls[0]'), preview: B, floor: S, help: S, offset: I })),
     proposal(write),
+    recipe(write),
+    knowledge,
     ...(write ? [{
       name: 'apply', description: 'Write a change to the house file. ops or do exactly as in dry_run; expect = current revision.',
       // `do` is checked against the full schema above, without paying for it twice

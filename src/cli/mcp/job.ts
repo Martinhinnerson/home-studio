@@ -13,7 +13,9 @@ import { editHouse } from '../edit.ts';
 import { doHouse, DO_HELP, VALUE_FLAGS } from '../do.ts';
 import { COMMANDS } from '../../app/commands.ts';
 import { dispatch, parseArgs, proposalFailure } from '../propose.ts';
-import { checkProposalDir, housePath } from './paths.ts';
+import { recipeFailure, recipeRun } from '../recipe.ts';
+import { recipeInfo, recipeList } from '../../core/recipes/index.ts';
+import { checkProposalDir, dataPath, housePath } from './paths.ts';
 import { CHANGE, invalid, writes } from './tools.ts';
 
 export type Content = { type: 'text'; text: string } | { type: 'image'; data: string; mimeType: 'image/png' };
@@ -123,11 +125,57 @@ async function proposals(args: Record<string, any>, root: string): Promise<Conte
   return [picture, ...out({ ...shown, preview })];
 }
 
+/** `home-studio recipe`, from the same code. The recipes and their parameters come from the registry. */
+async function recipes(args: Record<string, any>, root: string): Promise<Content[]> {
+  const { action, name, expect } = args;
+  const runs = action === 'dry_run' || action === 'propose' || action === 'apply';
+  if (!runs && (args.params !== undefined || expect !== undefined)) throw invalidInput('params and expect are for dry_run, propose and apply');
+  if (action !== 'list' && !name) throw invalidInput(`${action} needs name; action "list" shows them`);
+  if (action === 'list') return page({ version: 1, recipes: recipeList() }, args.offset);
+  if (action === 'show') {
+    try { return page({ version: 1, ...recipeInfo(name) }, args.offset); }
+    catch (e) { throw await recipeFailure(e); }
+  }
+  const params: Record<string, unknown> = args.params ?? {};
+  const scalar = (v: unknown) => typeof v === 'string' || typeof v === 'number';
+  const wrong = Object.keys(params).find((k) => !scalar(params[k]) && !(Array.isArray(params[k]) && (params[k] as unknown[]).every(scalar)));
+  if (wrong !== undefined) throw invalidInput(`params.${wrong.slice(0, 40)} must be a string, number or list`);
+  if (Buffer.byteLength(JSON.stringify(params)) > 65536) throw invalidInput('params exceed 64 KiB');
+  if (action !== 'dry_run' && !expect) throw invalidInput(`${action} needs expect: the current revision from inspect`);
+  const file = await housePath(root, args.house, action === 'apply');
+  if (action === 'propose') await checkProposalDir(root, file);
+  const { out } = await recipeRun({ file, name, params, expect, write: action === 'apply', stage: action === 'propose' });
+  return page(out, args.offset, action === 'dry_run' ? undefined : `It is done; do not repeat it. ${action === 'apply' ? `inspect {"since": "${expect}"}` : 'proposal {"action": "list"}'} shows the result.`);
+}
+
+/** `query <house> graph find`, with snapshot and links files only from inside the folder. */
+async function knowledge(args: Record<string, any>, root: string): Promise<Content[]> {
+  const file = await housePath(root, args.house);
+  const names: string[] = args.snapshot ?? [];
+  if (names.length > 4) throw invalidInput('at most 4 snapshots');
+  const argv = [file, 'graph', 'find', args.ask, ...flags(args, ['floor', 'room', 'rel', 'answer', 'fresh', 'fields', 'limit', 'cursor']), '--json'];
+  const data = new Map<string, string>();
+  for (const [flag, name] of [...names.map((n) => ['--snapshot', n]), ...(args.links === undefined ? [] : [['--links', args.links]])]) {
+    const real = await dataPath(root, name);
+    data.set(real, name);
+    argv.push(flag, real);
+  }
+  const r = await query(argv).catch((e) => {
+    const failure = queryFailure(e);
+    // a reading error would quote the file's full path and some of its content: name the file only
+    for (const [real, name] of data) if (String((e as Error).message).includes(real)) throw invalidInput(`'${name.slice(0, 200)}' is not a readable snapshot or links file`);
+    throw failure;
+  });
+  return page(r.envelope, 0);
+}
+
 export async function runJob({ tool, args, root }: Job): Promise<Result> {
   try {
     for (const [k, v] of Object.entries(args)) if (typeof v === 'string' && v.startsWith('--')) throw invalidInput(`${k} cannot start with --`);
     if (tool === 'dry_run' || tool === 'apply') return { content: await change(args, root, tool === 'apply') };
     if (tool === 'proposal') return { content: await proposals(args, root) };
+    if (tool === 'recipe') return { content: await recipes(args, root) };
+    if (tool === 'knowledge') return { content: await knowledge(args, root) };
     const file = await housePath(root, args.house);
     if (tool === 'inspect') {
       const argv = [file, ...flags(args, ['floor', 'kind', 'id', 'fields', 'bounds', 'limit', 'cursor', 'since'])];

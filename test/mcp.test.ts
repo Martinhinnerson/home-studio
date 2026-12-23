@@ -118,13 +118,13 @@ describe('protocol', () => {
   test('the tool list is small, and apply exists only with --write', async () => {
     const readOnly = await start().init(), writing = await start(project, '--write').init();
     const list = (await readOnly.request('tools/list')).result, all = (await writing.request('tools/list')).result;
-    expect(list.tools.map((t: any) => t.name)).toEqual(['inspect', 'query', 'health', 'preview', 'dry_run', 'proposal']);
-    expect(all.tools.map((t: any) => t.name)).toEqual(['inspect', 'query', 'health', 'preview', 'dry_run', 'proposal', 'apply']);
-    // proposal stores files of its own, so it never claims to be read-only; with --write it also changes the house
-    expect(list.tools.filter((t: any) => !t.annotations.readOnlyHint).map((t: any) => [t.name, t.annotations.destructiveHint])).toEqual([['proposal', false]]);
-    expect(all.tools.filter((t: any) => !t.annotations.readOnlyHint).map((t: any) => [t.name, t.annotations.destructiveHint])).toEqual([['proposal', true], ['apply', true]]);
-    expect(JSON.stringify(list).length).toBeLessThan(4000);    // every agent session pays for this
-    expect(JSON.stringify(all).length).toBeLessThan(4600);
+    expect(list.tools.map((t: any) => t.name)).toEqual(['inspect', 'query', 'health', 'preview', 'dry_run', 'proposal', 'recipe', 'knowledge']);
+    expect(all.tools.map((t: any) => t.name)).toEqual(['inspect', 'query', 'health', 'preview', 'dry_run', 'proposal', 'recipe', 'knowledge', 'apply']);
+    // proposal and recipe store files of their own, so they never claim to be read-only; with --write they also change the house
+    expect(list.tools.filter((t: any) => !t.annotations.readOnlyHint).map((t: any) => [t.name, t.annotations.destructiveHint])).toEqual([['proposal', false], ['recipe', false]]);
+    expect(all.tools.filter((t: any) => !t.annotations.readOnlyHint).map((t: any) => [t.name, t.annotations.destructiveHint])).toEqual([['proposal', true], ['recipe', true], ['apply', true]]);
+    expect(JSON.stringify(list).length).toBeLessThan(5200);    // every agent session pays for this
+    expect(JSON.stringify(all).length).toBeLessThan(5750);
     const before = await readFile(house(), 'utf8');
     const r = await readOnly.request('tools/call', { name: 'apply', arguments: { ops: [], expect: 'x' } });
     expect(r.error).toEqual({ code: -32602, message: 'unknown tool: apply' });
@@ -372,6 +372,67 @@ describe('proposals', () => {
       await c.close();
     }
     expect(await readdir(elsewhere, { recursive: true })).toEqual(['proposals']);
+  });
+});
+
+describe('recipes and house knowledge', () => {
+  const RECIPE_HOUSE = resolve(import.meta.dir, 'fixtures/recipes/house.yaml');   // public
+  const GRAPH = resolve(import.meta.dir, 'fixtures/graph');                       // public, synthetic
+  async function folder(name: string, files: Record<string, string>) {
+    const dir = join(base, name);
+    await mkdir(dir, { recursive: true });
+    for (const [to, from] of Object.entries(files)) await copyFile(from, join(dir, to));
+    return dir;
+  }
+
+  test('recipe: the CLI results, proposals without --write, writing only with it', async () => {
+    const dir = await folder('recipes', { 'house.yaml': RECIPE_HOUSE }), file = join(dir, 'house.yaml');
+    const before = await readFile(file, 'utf8');
+    const readOnly = await start(dir).init(), writing = await start(dir, '--write').init();
+    expect(textOf(await readOnly.call('recipe', { action: 'list' }))).toBe((await cli('recipe', 'list')).out);
+    expect(textOf(await readOnly.call('recipe', { action: 'show', name: 'stairs' }))).toBe((await cli('recipe', 'show', 'stairs')).out);
+    const params = { wall: 'south' };
+    expect(textOf(await readOnly.call('recipe', { action: 'dry_run', name: 'kitchen-run', params }))).toBe((await cli('recipe', 'run', file, 'kitchen-run', '--wall', 'south')).out);
+    const revision = json(await readOnly.call('inspect')).revision;
+    for (const [args, code] of [
+      [{ action: 'apply', name: 'kitchen-run', params, expect: revision }, 'invalid_input'],   // not offered without --write
+      [{ action: 'propose', name: 'kitchen-run', params }, 'invalid_input'],
+      [{ action: 'propose', name: 'kitchen-run', params, expect: 'old' }, 'stale_revision'],
+      [{ action: 'dry_run', name: 'nope' }, 'not_found'],
+      [{ action: 'dry_run', name: 'kitchen-run', params: { wall: { a: 1 } } }, 'invalid_input'],
+    ] as const) expect(json(await readOnly.call('recipe', args)).error.code).toBe(code);
+    const staged = json(await readOnly.call('recipe', { action: 'propose', name: 'kitchen-run', params, expect: revision }));
+    expect(staged.dryRun).toBe(true);
+    expect(json(await readOnly.call('proposal', { action: 'check', id: staged.proposal })).ok).toBe(true);
+    expect(await readFile(file, 'utf8')).toBe(before);
+    expect(json(await writing.call('recipe', { action: 'apply', name: 'kitchen-run', params })).error.code).toBe('invalid_input');
+    const done = json(await writing.call('recipe', { action: 'apply', name: 'kitchen-run', params, expect: revision }));
+    expect(done.dryRun).toBe(false);
+    expect(json(await writing.call('inspect')).revision).toBe(done.revision);
+    await readOnly.close(); await writing.close();
+  });
+
+  test('knowledge: the CLI answers, snapshot files only from the folder', async () => {
+    const dir = await folder('graph', { 'house.yaml': join(GRAPH, 'house.yaml'), 'snap.json': join(GRAPH, 'snap-main.json'), 'links.json': join(GRAPH, 'links.json') });
+    await copyFile(join(GRAPH, 'snap-main.json'), join(outside, 'snap.json'));
+    await symlink(join(outside, 'snap.json'), join(dir, 'link.json'));
+    await writeFile(join(dir, 'broken.json'), 'SECRET-not-json');
+    const c = await start(dir).init();
+    const args = { ask: 'windows', snapshot: ['snap.json'], links: 'links.json', limit: 2 };
+    const got = json(await c.call('knowledge', args));
+    expect(got.result.rows.length).toBe(2);
+    const same = JSON.parse((await cli('query', join(dir, 'house.yaml'), 'graph', 'find', 'windows', '--limit', '2',
+      '--snapshot', join(dir, 'snap.json'), '--links', join(dir, 'links.json'), '--json')).out);
+    expect(got).toEqual(same);
+    expect(json(await c.call('knowledge', { ...args, cursor: got.result.next })).result.rows[0].id).not.toBe(got.result.rows[0].id);
+    for (const snapshot of ['../outside/snap.json', join(outside, 'snap.json'), 'link.json', 'house.yaml'])
+      for (const key of ['snapshot', 'links']) expect(json(await c.call('knowledge', { ask: 'windows', [key]: key === 'links' ? snapshot : [snapshot] })).error.code).toBe('path_refused');
+    const broken = textOf(await c.call('knowledge', { ask: 'windows', snapshot: ['broken.json'] }));
+    expect(broken).toContain('not a readable');
+    expect(broken).not.toContain('SECRET');
+    expect(broken).not.toContain(dir);
+    expect(json(await c.call('knowledge', { ask: 'batteries', room: '--write' })).error.code).toBe('invalid_input');
+    await c.close();
   });
 });
 

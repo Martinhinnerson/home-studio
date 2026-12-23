@@ -44,6 +44,8 @@ args = ["/path/to/home-studio/src/cli/main.ts", "mcp", "/path/to/project"]
 | `preview` | Floor or site plan as a PNG image; `marks: true` numbers the objects | `preview --view plan` |
 | `dry_run` | Edit operations or a semantic command, not written; `preview: true` adds before/after | `edit`, `do` |
 | `proposal` | Edits staged for the owner to review, see [Proposals](#proposals) | `propose` |
+| `recipe` | [Modelling recipes](#recipes): list, show, dry run, propose, apply | `recipe` |
+| `knowledge` | [Questions about the house and Home Assistant](#house-knowledge), from snapshot files | `query graph find` |
 | `apply` | The same, written. Only with `--write`, and only with the current revision in `expect` | `edit --write`, `do --write` |
 
 Every tool takes `house`, a file in the project folder (default `house.yaml`). The edit operations are not listed in
@@ -63,7 +65,7 @@ how much there is and which `offset` continues it; after `apply`, use `inspect` 
 written twice.
 
 A client can cancel a call: a reading call's process is stopped and no answer is sent, and at most four run at once.
-A call that writes any file (`apply`, and every `proposal` action but `list`, `show` and a plain `check`) is left to finish once started, so that it cannot leave a lock file or a half-done state behind.
+A call that writes any file (`apply`, `recipe` `propose` and `apply`, and every `proposal` action but `list`, `show` and a plain `check`) is left to finish once started, so that it cannot leave a lock file or a half-done state behind.
 
 ## Proposals
 
@@ -95,15 +97,61 @@ lists them in `lost`. A `check` that finds groups that no longer apply is a norm
 sets its exit status). The proposals folder is refused (`path_refused`) if `.home-studio` or `proposals` leads outside
 the project, or if anything in `proposals` is a symlink. The CLI's `--snapshot` and `--view 3d` are not offered here.
 
+## Recipes
+
+`recipe` is `home-studio recipe` with one `action`; the recipes and their parameters come from the program's registry,
+so `list` and `show` are how to find them.
+
+| `action` | Arguments | Without `--write` |
+| --- | --- | --- |
+| `list` | | yes |
+| `show` | `name` | yes |
+| `dry_run` | `name`, `params`, optionally `expect` | yes |
+| `propose` | `name`, `params`, `expect`: stored as a [proposal](#proposals), the house is not changed (CLI: `recipe run … --propose`) | yes |
+| `apply` | `name`, `params`, `expect` (required) | no |
+
+```json
+{"name": "recipe", "arguments": {"action": "propose", "name": "kitchen-run", "params": {"wall": "south"}, "expect": "<revision>"}}
+```
+
+## House knowledge
+
+`knowledge` asks the model joined to Home Assistant **snapshot files** that are inside the project folder. It never
+connects to Home Assistant and writes nothing. CLI: `query house.yaml graph find <ask> [--snapshot f.json]… --json`.
+
+| `ask` | One row per |
+| --- | --- |
+| `windows` | window: is a contact sensor bound to it |
+| `batteries` | modelled device or bound thing: does it run on a battery; also battery devices in a room's area that nothing binds |
+| `links` | relationship (`rel`: `contains`, `binds`, `room_area`, `in_area`, `of_device`, `by_integration`, `used_by`) |
+
+Arguments: `snapshot` (up to 4 `.json` files), `links` (confirmed links), `floor`, `room`, `rel`, `answer`, `fresh`
+(`fresh` or `stale`), `fields`, `limit` (20, at most 100) and `cursor` (the `next` of the page before). A snapshot
+older than 5 minutes is stale.
+
+`answer` is `present`, `absent` or `unknown`. `absent` is only said when every snapshot given is connected, fresh and
+complete; anything not read is `unknown`. For batteries, `absent` means Home Assistant reports no battery entity for
+the device, which is not proof that it has none. Rows carry `evidence`: the relationships behind the answer, each with
+who says so (`model`, `ha`, `confirmed` or `inferred`). Entity states are not returned.
+
+```json
+{"name": "knowledge", "arguments": {"ask": "batteries", "floor": "upstairs", "answer": "present", "snapshot": ["ha.json"]}}
+```
+
+The answers go to your agent and so to whatever model provider it uses, including names of rooms, devices and
+entities. A snapshot file also holds states, and the other tools' folder rules let an agent with file access read it:
+put one in the project folder only if that is all right.
+
 ## Limits
 
 - Only `.yaml`/`.yml` house files inside the given folder. `..`, outside paths and symlinks that lead out are refused,
   and `apply`, `accept` and `undo` do not write through a symlink. Any such file in the folder can be read, so give it the project folder,
   not your home folder.
+- `knowledge` also opens `.json` snapshot and links files (16 MiB at most) inside the folder, with the same refusals.
 - This limits what the tools will open. It is not a sandbox: your agent may have other ways to read files, and it does
   not guard against another program swapping links while a call runs.
-- No Home Assistant control, no publishing and no live connection. No 3D or iso preview, no `build`, no HA snapshot
-  queries (`query graph`, `health --snapshot`); use the CLI for those.
+- No Home Assistant control, no publishing and no live connection. No 3D or iso preview, no `build`, no
+  `health --snapshot` and no other `query graph` commands; use the CLI for those.
 - Like the CLI, `inspect` and edits remember revision summaries in `$HOME_STUDIO_CACHE` or the temporary folder.
 - Each call starts a Bun process, about 0.4 s on a current Mac.
 

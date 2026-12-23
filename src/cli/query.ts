@@ -34,6 +34,10 @@ export const queryHelp = `home-studio query <house.yaml> <command> [args] [--jso
                                   the house joined to Home Assistant: rooms, things, entities, devices, integrations, areas; edges are
                                   model, ha, confirmed or inferred, with source, freshness and ambiguity. Reads snapshot files (fixtures
                                   or K1 exports), never a live HA. --snapshot repeats for several instances.
+  graph find windows|batteries|links [--floor ID] [--room R] [--answer present|absent|unknown] [--fresh fresh|stale]
+        [--rel TYPE] [--fields a,b] [--limit n] [--cursor C] [--snapshot ha.json]... [--links f.json] [--now ISO]
+                                  bounded answers with evidence: window contacts, battery devices, relationships. absent is only
+                                  said of fresh, complete snapshots; otherwise unknown. JSON with --json.
   automations --snapshot ha.json [--configs f.json] [--traces f.json] [--room R] [--entity E]
                                   per room: sensors -> the automations they trigger -> what those affect. Every link says where it comes
                                   from: trace (recorded execution), config (declared in a supplied config) or inferred (names/areas only,
@@ -51,7 +55,7 @@ class QueryError extends Error {
   constructor(message: string, readonly status = 2) { super(message); }
 }
 
-const flags = ['floor', 'radius', 'limit', 'json', 'fail', 'snapshot', 'links', 'now', 'configs', 'traces', 'room', 'entity', ...SPATIAL_FLAGS];
+const flags = ['floor', 'radius', 'limit', 'json', 'fail', 'snapshot', 'links', 'now', 'configs', 'traces', 'room', 'entity', 'rel', 'answer', 'fresh', 'cursor', ...SPATIAL_FLAGS];
 const COMMANDS = ['contents', 'near', 'clearance', 'violations', 'ground', 'graph', 'automations', ...SPATIAL_SUBS];
 /** A ground point lies on a spot height within this distance (m). */
 const SPOT_TOLERANCE = 0.05;
@@ -81,12 +85,19 @@ function parse(args: string[]) {
     return { file, command, target: undefined, points: [] as P2[], floor: undefined, radius: undefined, limit: 0, json: 'json' in opts, fail: false,
       automations: { snapshot: snapshots[0], configs: opts.configs, traces: opts.traces, room: opts.room, entity: opts.entity, now: opts.now } };
   }
-  if (opts.configs || opts.traces || opts.room || opts.entity) throw new QueryError('--configs, --traces, --room and --entity are for automations only');
+  const finds = ['floor', 'room', 'rel', 'answer', 'fresh', 'fields', 'limit', 'cursor'];
+  const asking = command === 'graph' && target === 'find';
+  if (!asking && ['rel', 'answer', 'fresh', 'cursor'].some((k) => k in opts)) throw new QueryError('--rel, --answer, --fresh and --cursor are for graph find only');
+  if (opts.configs || opts.traces || (opts.room && !asking) || opts.entity) throw new QueryError('--configs, --traces, --room and --entity are for automations only');
   if (command === 'graph') {
     if (!target || !GRAPH_SUBS.includes(target)) throw new QueryError('graph needs one of: ' + GRAPH_SUBS.join(', '));
     if (extra.length > 1) throw new QueryError('too many arguments');
+    const stray = Object.keys(opts).find((k) => !['json', 'links', 'now', ...(asking ? finds : ['floor', 'limit'])].includes(k));
+    if (stray) throw new QueryError(`graph ${target} does not take --${stray}`);
     return { file, command, target, points: [] as P2[], floor: undefined, radius: undefined, limit: 0, json: 'json' in opts, fail: false,
-      graph: { sub: target, arg: extra[0], snapshots, links: opts.links, now: opts.now } };
+      graph: { sub: target, arg: extra[0], snapshots, links: opts.links, now: opts.now,
+        ...(asking ? { ask: { floor: opts.floor, room: opts.room, rel: opts.rel, answer: opts.answer, fresh: opts.fresh, fields: opts.fields, cursor: opts.cursor,
+          limit: opts.limit === undefined ? undefined : Number(opts.limit) } } : {}) } };
   }
   if (SPATIAL_SUBS.includes(command)) {
     if (extra.length) throw new QueryError('too many arguments');

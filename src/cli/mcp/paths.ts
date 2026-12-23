@@ -26,6 +26,21 @@ export async function housePath(root: string, name = 'house.yaml', write = false
   return real;
 }
 
+/** The real path of a JSON file (a Home Assistant snapshot or confirmed links) inside `root`, for reading. */
+export async function dataPath(root: string, name: string): Promise<string> {
+  const path = resolve(root, name), short = name.slice(0, 200);
+  if (name.includes('\0') || (!isAbsolute(name) && name.split(/[\\/]/).includes('..')) || !inside(root, path))
+    throw refuse(`'${short}' is outside the project folder. Name a file inside it, without '..'`);
+  if (!/\.json$/i.test(path)) throw refuse('a snapshot or links file ends in .json');
+  const real = await realpath(path).catch(() => { throw new CliFailure(1, { code: 'read_failed', message: `no file '${short}' in the project folder` }); });
+  if (!inside(root, real)) throw refuse(`'${short}' is a link that leads outside the project folder`);
+  const there = await lstat(real);
+  if (!/\.json$/i.test(real) || !there.isFile()) throw refuse('a snapshot or links file is a regular .json file');
+  if (there.size > MAX_DATA) throw refuse(`'${short}' is larger than ${MAX_DATA} bytes`);
+  return real;
+}
+const MAX_DATA = 16 << 20;
+
 /** Proposals are read and written only through real folders inside the project, and no file among them is a link:
  *  .home-studio/proposals of a house from housePath, which may not exist yet. */
 export async function checkProposalDir(root: string, house: string): Promise<void> {
