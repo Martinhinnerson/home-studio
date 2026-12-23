@@ -6,6 +6,7 @@ import type { House } from '../core/spec.ts';
 import { uidKey, uids } from '../core/normalize.ts';
 import type { Path } from '../core/document.ts';
 import type { Selection } from './editor.ts';
+import { t } from './i18n.ts';
 
 interface Kept { path: Path; floor: string | null; id: string | null; value: unknown; host: unknown; label: string; present: boolean }
 
@@ -147,7 +148,7 @@ export class ObjectStates {
   guard(after: any): void {
     if (!this.locked) return;
     const hit = this.lockedMarks.changedIn(after);
-    if (hit.length) throw new LockedError(`${hit[0].label || 'An object'}${hit.length > 1 ? ` and ${hit.length - 1} more` : ''} ${hit.length > 1 ? 'are' : 'is'} locked. Unlock to change ${hit.length > 1 ? 'them' : 'it'}.`);
+    if (hit.length) throw new LockedError(hit.length > 1 ? t('{what} and {n} more are locked. Unlock to change them.', { what: hit[0].label || t('An object'), n: hit.length - 1 }) : t('{what} is locked. Unlock to change it.', { what: hit[0].label || t('An object') }));
   }
   sync(raw: any, before: any): void {
     if (!this.hiddenMarks.list.length && !this.lockedMarks.list.length) return;

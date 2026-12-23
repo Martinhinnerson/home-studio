@@ -4,15 +4,16 @@
 import type { Editor, Selection } from './editor.ts';
 import { isTerrainPath } from './terrain-edit.ts';
 import { wallLine } from './edits.ts';
+import { t } from './i18n.ts';
 
 export interface Described { icon: string; title: string; where: string }
 
-const KIND_NAMES: Record<string, string> = { window: 'Window', door: 'Door', open: 'Opening' };
+const KIND_NAMES: Record<string, string> = { window: t('Window'), door: t('Door'), open: t('Opening') };
 
 function floorName(ed: Editor, s: Selection): string {
   const fi = s.path[0] === 'floors' ? Number(s.path[1]) : -1;
   const f = ed.raw?.floors?.[fi];
-  return f ? String(f.name ?? f.id ?? 'Floor ' + (fi + 1)) : s.path[0] === 'site' ? 'Site' : '';
+  return f ? String(f.name ?? f.id ?? t('Floor ') + (fi + 1)) : s.path[0] === 'site' ? t('Site') : '';
 }
 
 /** The side of the floor an outer wall faces: its normal pointing away from the floor's middle. */
@@ -30,11 +31,11 @@ export function wallSide(ed: Editor, fi: number, wall: unknown): string {
 }
 
 export function wallTitle(wall: any): string {
-  return Array.isArray(wall) ? 'Wall' : wall?.outer ? 'Outer wall' : 'Inner wall';
+  return Array.isArray(wall) ? t('Wall') : wall?.outer ? t('Outer wall') : t('Inner wall');
 }
 
 export function openingTitle(op: any): string {
-  return String(op?.door?.name || KIND_NAMES[op?.type] || (op?.type ? String(op.type) : 'Window'));
+  return String(op?.door?.name || KIND_NAMES[op?.type] || (op?.type ? String(op.type) : t('Window')));
 }
 
 /** What the selection is, in the house's words. */
@@ -56,21 +57,21 @@ export function describe(ed: Editor, s: Selection): Described {
   }
   if (s.kind === 'room') {
     const key = String(value?.key ?? '');
-    return { icon: 'room', title: String(value?.name || key.replaceAll('_', ' ').replace(/^./, c => c.toUpperCase()) || 'Room'), where: join('Room', floor) };
+    return { icon: 'room', title: String(value?.name || key.replaceAll('_', ' ').replace(/^./, c => c.toUpperCase()) || t('Room')), where: join(t('Room'), floor) };
   }
   if (s.kind === 'item' && s.path[0] === 'site' && s.path[1] === 'features') {
     const type = String(value?.type ?? 'feature');
     const area = ['lawn', 'paving', 'deck', 'bed', 'water', 'terrace', 'pool'].includes(type);
-    return { icon: area ? 'lawn' : ['fence', 'hedge', 'wall', 'rail'].includes(type) ? 'fence' : 'road', title: String(value?.name || type.charAt(0).toUpperCase() + type.slice(1)), where: join('Site', type) };
+    return { icon: area ? 'lawn' : ['fence', 'hedge', 'wall', 'rail'].includes(type) ? 'fence' : 'road', title: String(value?.name || type.charAt(0).toUpperCase() + type.slice(1)), where: join(t('Site'), type) };
   }
   if (isTerrainPath(s.path)) {           // a spot height, contour line or pad (#154)
     const point = s.path[2] === 'points', h = Number(value?.h ?? 0);
-    const what = point ? 'Spot height' : value?.flat ? 'Pad' : 'Contour line';
-    return { icon: 'terrain', title: String(value?.name || what), where: join('Site', what.toLowerCase(), `${h > 0 ? '+' : ''}${fmt(h)} m`) };
+    const what = point ? t('Spot height') : value?.flat ? t('Pad') : t('Contour line');
+    return { icon: 'terrain', title: String(value?.name || what), where: join(t('Site'), what.toLowerCase(), `${h > 0 ? '+' : ''}${fmt(h)} m`) };
   }
   if (s.path[0] === 'floors') {
     const list = String(s.path[2]);
-    const titles: Record<string, string> = { lamps: 'Lamp', devices: 'Device', motion: 'Motion sensor', leaks: 'Leak sensor', power: 'Power sensor' };
+    const titles: Record<string, string> = { lamps: t('Lamp'), devices: t('Device'), motion: t('Motion sensor'), leaks: t('Leak sensor'), power: t('Power sensor') };
     if (titles[list]) return { icon: 'layers', title: String(value?.name || value?.label || value?.entity || value?.sensor || titles[list]), where: join(titles[list], floor) };
   }
   if (s.kind === 'item') {
@@ -79,8 +80,8 @@ export function describe(ed: Editor, s: Selection): Described {
     const name = String(value?.name ?? '');
     return { icon: 'sofa', title: name || typeName, where: join(name && name !== typeName ? typeName : '', floor) };
   }
-  if (s.kind === 'stair') return { icon: 'stairs', title: 'Stairs', where: floor };
-  if (s.kind === 'roof') return { icon: 'house', title: s.path[3] === 'windows' ? 'Roof window' : 'Roof', where: 'Site' };
+  if (s.kind === 'stair') return { icon: 'stairs', title: t('Stairs'), where: floor };
+  if (s.kind === 'roof') return { icon: 'house', title: s.path[3] === 'windows' ? t('Roof window') : t('Roof'), where: t('Site') };
   return { icon: 'layers', title: s.label, where: floor };
 }
 

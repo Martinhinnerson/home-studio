@@ -3,6 +3,7 @@ import type { Editor } from './editor.ts';
 import { ACCENT, polyline } from './overlay.ts';
 import { dist, r3, type P } from './snap.ts';
 import { Tool } from './tool-base.ts';
+import { t } from './i18n.ts';
 
 // Fixed plan coordinates in metres. No model objects or twin bindings.
 type Dimension = { a: P; b: P; offset: number };
@@ -51,12 +52,12 @@ export function showDimensions(ed: Editor, visible: boolean): number {
 
 export class DimensionTool extends Tool {
   get guidance() {
-    return { step: this.index >= 0 ? 'Drag to move or Delete to remove.' :
-      ['Choose a start point.', 'Choose an end point.', 'Place the line to finish and save.'][this.points.length],
+    return { step: this.index >= 0 ? t('Drag to move or Delete to remove.') :
+      [t('Choose a start point.'), t('Choose an end point.'), t('Place the line to finish and save.')][this.points.length],
       finish: false, cancel: !!(this.points.length || this.draft) };
   }
   readonly name = 'dimension';
-  readonly hint = 'Saved annotation in Plan. Click two points, then place the line. Drag a saved line to move it or click it and press Delete. Escape cancels.';
+  readonly hint = t('Saved annotation in Plan. Click two points, then place the line. Drag a saved line to move it or click it and press Delete. Escape cancels.');
   private points: P[] = [];
   private index = -1;
   private draft?: Dimension;

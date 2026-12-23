@@ -10,6 +10,7 @@ import { moveSelection, selectObjects, unlocked } from './selection-actions.ts';
 import { inBox, refOf, type P } from './selection-set.ts';
 import { onAxis } from './tool-base.ts';
 import { toolOverlay } from './tool-overlay.ts';
+import { t } from './i18n.ts';
 
 const r3 = (v: number) => Math.round(v * 1000) / 1000 + 0;
 
@@ -44,7 +45,7 @@ export class BoxSelect {
     this.cancel();
     this.armed = false;
     if (!from || !to) return;
-    if (!selectObjects(this.ed, inBox(visibleObjects(this.ed), from, to, to[0] < from[0]), true)) this.ed.toast('Nothing in the box. Drag to the left to take what it touches too.');
+    if (!selectObjects(this.ed, inBox(visibleObjects(this.ed), from, to, to[0] < from[0]), true)) this.ed.toast(t('Nothing in the box. Drag to the left to take what it touches too.'));
   }
   cancel(): void {
     this.from = this.to = null;
@@ -76,7 +77,7 @@ export class GroupMover {
     const p = this.ed.vp.floorPoint(ev);
     const { free } = unlocked(this.ed);
     if (!p) return false;
-    if (!free.length) { this.ed.toast('Everything selected is locked.'); return false; }
+    if (!free.length) { this.ed.toast(t('Everything selected is locked.')); return false; }
     this.start = p;
     this.by = [0, 0];
     this.axis = null;
@@ -95,7 +96,7 @@ export class GroupMover {
     const z = this.ed.vp.floorZ() + 0.05, group = new Group();
     for (const s of this.shapes) group.add(polyline(s.map(([x, y]): [number, number, number] => [x + this.by[0], y + this.by[1], z]), ACCENT, true));
     this.ed.overlay.set('group-move', group);
-    toolOverlay(this.ed.vp).tag('group-move', `moved ${Math.hypot(...this.by).toFixed(2)} m (${this.by[0].toFixed(2)}, ${this.by[1].toFixed(2)})`, [p[0], p[1], z], 'plain');
+    toolOverlay(this.ed.vp).tag('group-move', t('moved {d} m', { d: Math.hypot(...this.by).toFixed(2) }) + ` (${this.by[0].toFixed(2)}, ${this.by[1].toFixed(2)})`, [p[0], p[1], z], 'plain');
   }
   end(moved: boolean): void {
     const by = this.by;

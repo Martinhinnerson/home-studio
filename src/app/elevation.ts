@@ -6,6 +6,7 @@ import type { HouseDocument, Path } from './document.ts';
 import { editRefusal, numberField } from './controls.ts';
 import { itemPlace } from './edits.ts';
 import { r3 } from './snap.ts';
+import { t } from './i18n.ts';
 
 interface Elevation {
   base: number;
@@ -57,16 +58,16 @@ export function elevation(doc: HouseDocument, path: Path, site?: Site): Elevatio
 }
 
 export function setElevation(doc: HouseDocument, path: Path, field: 'base' | 'height' | 'top', metres: number): void {
-  if (!Number.isFinite(metres)) throw new Error('Enter a finite distance in metres.');
+  if (!Number.isFinite(metres)) throw new Error(t('Enter a finite distance in metres.'));
   const e = elevation(doc, path);
-  if (!e) throw new Error('This item has no editable elevation.');
+  if (!e) throw new Error(t('This item has no editable elevation.'));
   const value = r3(metres);
   if (field === 'base') return doc.set([...path, 'z'], value);
-  if (e.height === null) throw new Error('Height is unavailable for this model.');
+  if (e.height === null) throw new Error(t('Height is unavailable for this model.'));
   if (field === 'top') return doc.set([...path, 'z'], r3(value - e.height));
-  if (value <= 0) throw new Error('Height must be at least 0.001 m.');
+  if (value <= 0) throw new Error(t('Height must be at least 0.001 m.'));
   if (e.cylinder) return doc.set([...path, 'h'], value);
-  if (!e.size) throw new Error('Unknown footprint.');
+  if (!e.size) throw new Error(t('Unknown footprint.'));
   const current = doc.get([...path, 'size']);
   if (Array.isArray(current) && current.length >= 3) doc.set([...path, 'size', 2], value);
   else doc.set([...path, 'size'], [e.size[0], e.size[1], value]);
@@ -79,7 +80,7 @@ export function elevationInspector(ed: Editor, s: Selection): HTMLElement | null
   if (!e) return null;
   const group = document.createElement('fieldset');
   const legend = document.createElement('legend');
-  legend.textContent = e.outdoor ? 'Above ground (m)' : 'Above floor (m)';
+  legend.textContent = e.outdoor ? t('Above ground (m)') : t('Above floor (m)');
   group.append(legend);
   const input = (field: 'base' | 'height' | 'top', title: string, value: number) => {
     const row = document.createElement('div');
@@ -99,21 +100,21 @@ export function elevationInspector(ed: Editor, s: Selection): HTMLElement | null
     group.append(row);
     return vals;
   };
-  const base = input('base', 'Base', e.base);
+  const base = input('base', t('Base'), e.base);
   if (ed.doc.get([...path, 'z']) !== undefined) {
     const reset = document.createElement('button');
-    reset.textContent = 'Reset';
-    reset.title = 'Remove the base offset';
+    reset.textContent = t('Reset');
+    reset.title = t('Remove the base offset');
     reset.onclick = () => ed.edit(d => d.remove([...path, 'z']));
     base.querySelector('input')!.after(reset);
   }
   const note = document.createElement('div');
   note.className = 'sub';
   if (e.height !== null && e.top !== null) {
-    input('height', 'Height', e.height);
-    input('top', 'Top', e.top);
-    note.textContent = 'World top ' + e.worldTop + ' m';
-  } else note.textContent = 'World placement ' + r3(e.datum + e.base) + ' m · model-specific height';
+    input('height', t('Height'), e.height);
+    input('top', t('Top'), e.top);
+    note.textContent = t('World top ') + e.worldTop + ' m';
+  } else note.textContent = t('World placement ') + r3(e.datum + e.base) + t(' m · model-specific height');
   group.append(note);
   return group;
 }

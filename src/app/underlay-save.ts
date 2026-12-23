@@ -4,6 +4,7 @@ import { underlayPathProblem } from '../core/underlay.ts';
 import type { ReadFile } from '../io/contracts.ts';
 import { canPickDir, dirReader, dirWriter, type Source } from './files.ts';
 import type { Editor } from './editor.ts';
+import { t } from './i18n.ts';
 
 /** Every floor's underlay image, once each. */
 export function underlayImages(raw: any): string[] {
@@ -18,11 +19,11 @@ export async function copyImages(paths: string[], read: ReadFile, dir: FileSyste
   const out: Copied = { copied: [], failed: [] }, there = dirReader(dir), write = dirWriter(dir);
   for (const path of paths) {
     let bytes: Uint8Array;
-    try { bytes = await read(path); } catch { out.failed.push({ path, why: 'the image cannot be read here' }); continue; }
+    try { bytes = await read(path); } catch { out.failed.push({ path, why: t('the image cannot be read here') }); continue; }
     try {
       let old: Uint8Array | null = null;
       try { old = await there(path); } catch (e) { if ((e as Error).name !== 'NotFoundError') throw e; }
-      if (old && !(old.length === bytes.length && old.every((v, i) => v === bytes[i]))) out.failed.push({ path, why: 'a different file of that name is already there' });
+      if (old && !(old.length === bytes.length && old.every((v, i) => v === bytes[i]))) out.failed.push({ path, why: t('a different file of that name is already there') });
       else {
         if (!old) await write(path, bytes);
         out.copied.push(path);
@@ -41,7 +42,7 @@ export async function keepUnderlayImages(ed: Editor, before: Source, outcome: 'w
   if (!source) return;
   const list = images.join(', ');
   if (outcome === 'downloaded') {
-    if (images.length) tell(`The downloaded house file does not include its plan image: ${list}. Keep it at that path next to the file, or use File > Export project archive, which includes it.`);
+    if (images.length) tell(t('The downloaded house file does not include its plan image: {list}. Keep it at that path next to the file, or use File > Export project archive, which includes it.', { list }));
     return;
   }
   const handle = source.handle;
@@ -52,27 +53,27 @@ export async function keepUnderlayImages(ed: Editor, before: Source, outcome: 'w
   if (!inFolder) { source.writeFile = undefined; source.dir = undefined; }
   if (!images.length) return;
 
-  const left = `Not copied. ${source.name} needs ${list} in the same folder: copy it there yourself.`;
+  const left = t('Not copied. {name} needs {list} in the same folder: copy it there yourself.', { name: source.name, list });
   if (!canPickDir) { tell(left); return; }
-  const dialog = tell(`Saved ${source.name}. Its plan image is a separate file (${list}). To copy it along, choose the folder you saved ${source.name} in.`, 'Not now');
+  const dialog = tell(t('Saved {name}. Its plan image is a separate file ({list}). To copy it along, choose the folder you saved {name2} in.', { name: source.name, list, name2: source.name }), t('Not now'));
   const text = dialog.querySelector('p')!, close = dialog.querySelector('button')!;
   const pick = document.createElement('button');
   pick.type = 'button';
-  pick.textContent = 'Choose folder and copy';
+  pick.textContent = t('Choose folder and copy');
   close.before(pick);
   let done = false;
   dialog.addEventListener('close', () => { if (!done) tell(left); });
   pick.onclick = async () => {
     try {
       const dir: FileSystemDirectoryHandle = await (globalThis as any).showDirectoryPicker({ mode: 'readwrite' });
-      if (!await holds(dir, handle)) { text.textContent = `${dir.name} is not the folder ${source.name} was saved in. Choose that folder.`; return; }
+      if (!await holds(dir, handle)) { text.textContent = t('{name} is not the folder {name2} was saved in. Choose that folder.', { name: dir.name, name2: source.name }); return; }
       const read = before.readFile, result = await copyImages(images, read, dir);
       done = true;
       pick.remove();
-      close.textContent = 'Close';
+      close.textContent = t('Close');
       text.textContent = result.failed.length
-        ? `Not copied: ${result.failed.map((f) => `${f.path} (${f.why})`).join(', ')}. Put the right file there yourself, next to ${source.name}.`
-        : `Copied ${result.copied.join(', ')} next to ${source.name}.`;
+        ? t('Not copied: {n}. Put the right file there yourself, next to {name}.', { n: result.failed.map((f) => `${f.path} (${f.why})`).join(', '), name: source.name })
+        : t('Copied {n} next to {name}.', { n: result.copied.join(', '), name: source.name });
       if (result.failed.length || source !== ed.source) return;
       // the house lives in this folder now: read it first, and write new images there
       const here = dirReader(dir), old = source.readFile;
@@ -81,7 +82,7 @@ export async function keepUnderlayImages(ed: Editor, before: Source, outcome: 'w
       source.dir = dir;
       for (const p of result.copied) delete source.held?.[p];
     } catch (e) {
-      if ((e as Error).name !== 'AbortError') text.textContent = `Could not copy: ${(e as Error).message}`;
+      if ((e as Error).name !== 'AbortError') text.textContent = t('Could not copy: {n}', { n: (e as Error).message });
     }
   };
 }
@@ -89,7 +90,7 @@ export async function keepUnderlayImages(ed: Editor, before: Source, outcome: 'w
 function tell(message: string, closeLabel = 'OK'): HTMLDialogElement {
   const dialog = document.createElement('dialog'), p = document.createElement('p'), close = document.createElement('button');
   dialog.className = 'underlay-save';
-  dialog.setAttribute('aria-label', 'Plan image');
+  dialog.setAttribute('aria-label', t('Plan image'));
   p.textContent = message;
   p.setAttribute('role', 'status');
   close.type = 'button';

@@ -1,5 +1,6 @@
 import { parseLength } from '../core/units.ts';
 import { r3, type P } from './snap.ts';
+import { t } from './i18n.ts';
 
 const MAX_COPIES = 50;
 
@@ -14,20 +15,20 @@ export function openRepeat(
   dialog.setAttribute('aria-labelledby', 'repeat-title');
   dialog.innerHTML = `
     <form novalidate>
-      <h3 id="repeat-title">Repeat in row</h3>
-      <label>Axis
+      <h3 id="repeat-title">${t('Repeat in row')}</h3>
+      <label>${t('Axis')}
         <select name="axis">
           <option value="x+">+X</option><option value="x-">−X</option>
           <option value="y+">+Y</option><option value="y-">−Y</option>
         </select>
       </label>
-      <label>Centre spacing <input name="spacing" type="text" value="60 cm" autofocus></label>
-      <label>Additional copies <input name="count" type="number" min="1" max="${MAX_COPIES}" value="3"></label>
-      <p class="sub">Copies omit Home Assistant bindings.</p>
+      <label>${t('Centre spacing')} <input name="spacing" type="text" value="60 cm" autofocus></label>
+      <label>${t('Additional copies')} <input name="count" type="number" min="1" max="${MAX_COPIES}" value="3"></label>
+      <p class="sub">${t('Copies omit Home Assistant bindings.')}</p>
       <div role="alert"></div>
       <div class="actions">
-        <button type="button">Cancel</button>
-        <button type="submit">Create copies</button>
+        <button type="button">${t('Cancel')}</button>
+        <button type="submit">${t('Create copies')}</button>
       </div>
     </form>`;
 
@@ -49,7 +50,7 @@ export function openRepeat(
     const length = parseLength(spacing.value, { min: 0.001 });
     const copies = count.valueAsNumber;
     const validCount = Number.isInteger(copies) && copies >= 1 && copies <= MAX_COPIES;
-    alert.textContent = !length.ok ? length.message : validCount ? '' : `Enter 1 to ${MAX_COPIES} additional copies.`;
+    alert.textContent = !length.ok ? length.message : validCount ? '' : t('Enter 1 to {max} additional copies.', { max: MAX_COPIES });
     positions = [];
     if (length.ok && validCount) {
       const alongX = axis.value.startsWith('x');

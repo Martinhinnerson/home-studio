@@ -9,6 +9,7 @@ import { project, r3, wallAt, type P } from './snap.ts';
 import { Tool } from './tool-base.ts';
 import { FloatInput } from './tool-input.ts';
 import { parseLength } from '../core/units.ts';
+import { msg, t } from './i18n.ts';
 
 const REACH = 8;      // screen pixels to a wall's edge or a guide
 
@@ -17,12 +18,12 @@ interface Draft { id?: string; spec: GuideSpec }
 
 export class GuideTool extends Tool {
   get guidance() {
-    return { step: this.selected ? 'Drag the guide or type its distance. Delete removes it.'
-      : this.edge ? 'Type a distance, or drag from the edge.' : 'Drag a wall edge, or click it and type a distance.',
+    return { step: this.selected ? t('Drag the guide or type its distance. Delete removes it.')
+      : this.edge ? t('Type a distance, or drag from the edge.') : t('Drag a wall edge, or click it and type a distance.'),
       finish: false, cancel: !!(this.selected || this.edge) };
   }
   readonly name = 'guides';
-  readonly hint = 'Drag a wall edge to pull out a guide, or click the edge and type a distance. Walls and Rooms snap to guides and their crossings; hold Alt to suspend snapping. Guides are never saved in the house.';
+  readonly hint = t('Drag a wall edge to pull out a guide, or click the edge and type a distance. Walls and Rooms snap to guides and their crossings; hold Alt to suspend snapping. Guides are never saved in the house.');
   private from: GuideFrom = 'face';
   private grab: Draft | null = null;
   /** The clicked wall edge a typed distance starts from. */
@@ -41,16 +42,16 @@ export class GuideTool extends Tool {
 
   options(el: HTMLElement): void {
     const bar = optionBar(el);
-    const from = bar.chips({ id: 'guide-from', label: 'Measure from', value: this.from,
-      options: [{ value: 'face', label: 'Wall face' }, { value: 'centre', label: 'Centre line', title: 'Where the house file places its walls' }],
+    const from = bar.chips({ id: 'guide-from', label: t('Measure from'), value: this.from,
+      options: [{ value: 'face', label: t('Wall face') }, { value: 'centre', label: t('Centre line'), title: t('Where the house file places its walls') }],
       onPick: (v) => this.measureFrom(v as GuideFrom) });
     const distance = bar.number({ id: 'guide-distance', label: 'distance', unit: 'm', step: 0.01, min: 0, onInput: () => {} }).input;
     distance.onchange = () => {
       const problem = distance.value.trim() ? this.setDistance(distance.value) : null;
       if (problem) this.ov.note(problem, 'error', 4000);
     };
-    const remove = bar.button({ id: 'guide-remove', label: 'Remove', title: 'Remove the selected guide (Delete)', onClick: () => this.remove() }).el;
-    const clear = bar.button({ id: 'guide-clear', label: 'Clear all', title: 'Remove the guides of every floor', onClick: () => { this.edge = null; this.layer.clear(); this.sync(); } }).el;
+    const remove = bar.button({ id: 'guide-remove', label: t('Remove'), title: t('Remove the selected guide (Delete)'), onClick: () => this.remove() }).el;
+    const clear = bar.button({ id: 'guide-clear', label: t('Clear all'), title: t('Remove the guides of every floor'), onClick: () => { this.edge = null; this.layer.clear(); this.sync(); } }).el;
     this.bar = { distance, remove, clear, from };
     this.sync();
   }
@@ -68,13 +69,13 @@ export class GuideTool extends Tool {
 
   /** Bring the bar, the drawing and the step text up to date with what is selected. */
   private sync(): void {
-    const t = this.target, b = this.bar, n = this.layer.guides.count;
+    const target = this.target, b = this.bar, n = this.layer.guides.count;
     if (b) {
-      b.distance.disabled = !t;
+      b.distance.disabled = !target;
       b.distance.value = this.selected ? String(this.selected.offset) : '';
       b.remove.disabled = !this.selected;
       b.clear.disabled = !n;
-      b.clear.textContent = n ? `Clear all (${n})` : 'Clear all';
+      b.clear.textContent = n ? t('Clear all ({n})', { n }) : t('Clear all');
     }
     this.ov.set('guide-edge', this.edge ? this.edgeLine(this.edge) : null);
     this.layer.draw();
@@ -92,7 +93,7 @@ export class GuideTool extends Tool {
     this.ov.set('guide-new', s && guideStroke(s, this.fz + 0.05, true, () => this.vp.metresPerPixel()));
     const w = s?.wall;
     const p = s && w ? toLine(at ?? [(w.from[0] + w.to[0]) / 2, (w.from[1] + w.to[1]) / 2], guideLine(s)).foot : null;
-    this.ov.tag('guide-tag', s && `${s.offset.toFixed(3)} m from the ${s.from === 'face' ? 'wall face' : 'centre line'}`, p ? this.at3(p, 0.05) : undefined, 'dim');
+    this.ov.tag('guide-tag', s && t(s.from === 'face' ? msg('{d} m from the wall face') : msg('{d} m from the centre line'), { d: s.offset.toFixed(3) }), p ? this.at3(p, 0.05) : undefined, 'dim');
   }
 
   /** The guide or the wall edge under p: within a few screen pixels at any zoom. */
@@ -110,13 +111,13 @@ export class GuideTool extends Tool {
     this.lastEv = ev;
     this.ov.track(ev);
     if (this.input?.isOpen) return;
-    const p = this.vp.floorPoint(ev), t = p && this.under(p);
-    this.vp.el.style.cursor = t ? 'move' : '';
-    this.layer.highlight(t?.id ? [t.id] : []);
-    const edge = t && !t.id ? t.spec : this.edge;
+    const p = this.vp.floorPoint(ev), hit = p && this.under(p);
+    this.vp.el.style.cursor = hit ? 'move' : '';
+    this.layer.highlight(hit?.id ? [hit.id] : []);
+    const edge = hit && !hit.id ? hit.spec : this.edge;
     this.ov.set('guide-edge', edge && this.edgeLine(edge));
-    const s = t?.id ? t.spec : null;
-    this.ov.tag('guide-tag', s && `${s.offset.toFixed(3)} m from the ${s.from === 'face' ? 'wall face' : 'centre line'}`, p ? this.at3(p, 0.05) : undefined, 'dim');
+    const s = hit?.id ? hit.spec : null;
+    this.ov.tag('guide-tag', s && t(s.from === 'face' ? msg('{d} m from the wall face') : msg('{d} m from the centre line'), { d: s.offset.toFixed(3) }), p ? this.at3(p, 0.05) : undefined, 'dim');
   }
 
   down(ev: PointerEvent): boolean {
@@ -186,18 +187,18 @@ export class GuideTool extends Tool {
 
   /** Give the selected guide, or a new one from the clicked edge, a typed distance; why not, or null. */
   private setDistance(text: string): string | null {
-    const t = this.target, r = parseLength(text);
+    const target = this.target, r = parseLength(text);
     if (!r.ok) return r.message;
-    if (t) this.put({ id: t.id, spec: { ...t.spec, offset: r3(r.metres) } });
+    if (target) this.put({ id: target.id, spec: { ...target.spec, offset: r3(r.metres) } });
     return null;
   }
 
   private get inp(): FloatInput {
-    this.input ??= new FloatInput(this.vp.el, 'distance: 1.25 · 80 cm', {
+    this.input ??= new FloatInput(this.vp.el, t('distance: 1.25 · 80 cm'), {
       input: (text) => {
-        const t = this.target, r = parseLength(text);
+        const target = this.target, r = parseLength(text);
         this.input?.error(null);
-        this.preview(t && r.ok ? { ...t.spec, offset: r3(r.metres) } : null);
+        this.preview(target && r.ok ? { ...target.spec, offset: r3(r.metres) } : null);
       },
       enter: (text) => {
         const problem = this.setDistance(text);

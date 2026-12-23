@@ -1,6 +1,7 @@
 // The tools' pure logic: numeric draft input (G07), segment checks (W02), opening offsets (W04) and
 // room handles (R05). No DOM, no house document: tested in test/tool-logic.test.ts.
 import { parseLength } from '../core/units.ts';
+import { t } from './i18n.ts';
 
 export type P = [number, number];
 export type R = [number, number, number, number];
@@ -31,50 +32,50 @@ function tokens(text: string): string[] {
  *  "3.5" (toward the pointer), "3.5 90" / "3.5<90" / "3.5@90" (degrees counter-clockwise from east),
  *  "x 2", "y -1.5" or "x 2 y 1" (distances along the axes). Lengths take m, cm or mm. */
 export function parseDraft(text: string, from: P, toward: P | null): Draft {
-  const t = tokens(text);
-  if (!t.length) return { ok: false, message: 'type a length: 3.5, 3.5 < 90, x 2 or x 2 y 1' };
+  const parts0 = tokens(text);
+  if (!parts0.length) return { ok: false, message: t('type a length: 3.5, 3.5 < 90, x 2 or x 2 y 1') };
   const done = (p: P): Draft => {
     const q = rp(p);
     return { ok: true, p: q, length: r3(dist(from, q)), angle: r3(((Math.atan2(q[1] - from[1], q[0] - from[0]) * 180) / Math.PI + 360) % 360) };
   };
-  if (/^d?[xy]/i.test(t[0])) {
+  if (/^d?[xy]/i.test(parts0[0])) {
     // axis distances: x 2, y -1, x 2 y 1 (also "x2")
     const flat: string[] = [];
-    for (const s of t) { const m = /^(d?[xy])(.+)$/i.exec(s); if (m && !UNIT.test(m[2])) flat.push(m[1], m[2]); else flat.push(s); }
+    for (const s of parts0) { const m = /^(d?[xy])(.+)$/i.exec(s); if (m && !UNIT.test(m[2])) flat.push(m[1], m[2]); else flat.push(s); }
     const d: Record<'x' | 'y', number | undefined> = { x: undefined, y: undefined };
     for (let i = 0; i < flat.length; i += 2) {
       const axis = flat[i].toLowerCase().replace(/^d/, '');
-      if (axis !== 'x' && axis !== 'y') return { ok: false, message: `"${flat[i]}": use x and y, as in x 2 y 1` };
+      if (axis !== 'x' && axis !== 'y') return { ok: false, message: t('"{word}": use x and y, as in x 2 y 1', { word: flat[i]! }) };
       if (d[axis] !== undefined) return { ok: false, message: `${axis} given twice` };
-      if (flat[i + 1] === undefined) return { ok: false, message: `${axis} needs a distance` };
+      if (flat[i + 1] === undefined) return { ok: false, message: t('{axis} needs a distance', { axis: axis! }) };
       const v = parseLength(flat[i + 1], { signed: true });
       if (!v.ok) return { ok: false, message: `${axis}: ${v.message}` };
       d[axis] = v.metres;
     }
     return done([from[0] + (d.x ?? 0), from[1] + (d.y ?? 0)]);
   }
-  const parts = t.filter((s) => s !== '<');
-  if (parts.length > 2 || (t.includes('<') && parts.length !== 2)) return { ok: false, message: 'type a length and at most an angle: 3.5 < 90' };
+  const parts = parts0.filter((s) => s !== '<');
+  if (parts.length > 2 || (parts0.includes('<') && parts.length !== 2)) return { ok: false, message: t('type a length and at most an angle: 3.5 < 90') };
   const len = parseLength(parts[0]);
   if (!len.ok) return { ok: false, message: len.message };
   if (parts.length === 2) {
     const deg = Number(parts[1].replace(',', '.'));
-    if (!Number.isFinite(deg) || !/^[+-]?\d*[.,]?\d+$/.test(parts[1])) return { ok: false, message: `"${parts[1]}" is not an angle in degrees` };
+    if (!Number.isFinite(deg) || !/^[+-]?\d*[.,]?\d+$/.test(parts[1])) return { ok: false, message: t('"{word}" is not an angle in degrees', { word: parts[1]! }) };
     const a = (deg * Math.PI) / 180;
     return done([from[0] + len.metres * Math.cos(a), from[1] + len.metres * Math.sin(a)]);
   }
   if (len.metres === 0) return done(from);      // refused later as zero length, whatever the direction
-  if (!toward || dist(from, toward) < 1e-6) return { ok: false, message: 'point the way with the pointer, or give an angle: 3.5 < 90' };
+  if (!toward || dist(from, toward) < 1e-6) return { ok: false, message: t('point the way with the pointer, or give an angle: 3.5 < 90') };
   const L = dist(from, toward);
   return done([from[0] + ((toward[0] - from[0]) / L) * len.metres, from[1] + ((toward[1] - from[1]) / L) * len.metres]);
 }
 
 /** Why a wall from a to b can't be drawn (before asking the command), or null. */
 export function segmentProblem(a: P, b: P, walls: readonly { from: P; to: P }[]): string | null {
-  if (dist(a, b) < 0.01) return 'zero length: a wall needs two different points';
+  if (dist(a, b) < 0.01) return t('zero length: a wall needs two different points');
   const same = (p: P, q: P) => dist(p, q) < 0.001;
   const k = walls.findIndex((w) => (same(w.from, a) && same(w.to, b)) || (same(w.from, b) && same(w.to, a)));
-  return k >= 0 ? `there is already a wall from [${rp(a)}] to [${rp(b)}]` : null;
+  return k >= 0 ? t('there is already a wall from [{a}] to [{b}]', { a: String(rp(a)), b: String(rp(b)) }) : null;
 }
 
 // ---- opening offsets -------------------------------------------------------------------------
@@ -88,7 +89,7 @@ export function parseOffset(text: string): { ok: true; at: OffsetAt } | { ok: fa
   const post = pre ? null : new RegExp(`^(.*?\\d\\s*(?:mm|cm|m)?)\\s+${WORD}\\s*$`, 'i').exec(text);
   const which = (pre?.[1] ?? post?.[2] ?? 's').toLowerCase()[0];
   const rest = (pre?.[2] ?? post?.[1] ?? text).trim();
-  if (!rest) return { ok: false, message: 'type an offset: 1.2 (from the start), 0.8 e (from the end) or 2.4 c (centre)' };
+  if (!rest) return { ok: false, message: t('type an offset: 1.2 (from the start), 0.8 e (from the end) or 2.4 c (centre)') };
   const v = parseLength(rest);
   if (!v.ok) return { ok: false, message: v.message };
   return { ok: true, at: which === 'e' ? { from_end: v.metres } : which === 'c' || which === 'm' ? { centre: v.metres } : { from_start: v.metres } };
@@ -219,9 +220,9 @@ export function dragHandle(s: RoomShape, h: Handle, from: P, to: P): RoomShape {
 
 /** Remove corner i (a single rect becomes points); a string says why not. */
 export function removeVertex(s: RoomShape, i: number): RoomShape | string {
-  if ('rects' in s && s.rects.length > 1) return 'a room of several rectangles keeps its corners; drag an edge instead';
+  if ('rects' in s && s.rects.length > 1) return t('a room of several rectangles keeps its corners; drag an edge instead');
   const pts = 'rects' in s ? corners(s.rects[0]) : s.points;
-  if (pts.length <= 3) return 'a room needs at least three corners';
+  if (pts.length <= 3) return t('a room needs at least three corners');
   return { points: pts.filter((_, j) => j !== i).map(rp) };
 }
 

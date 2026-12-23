@@ -13,6 +13,7 @@ import { Tool } from './tool-base.ts';
 import type { House, Wall } from '../core/spec.ts';
 import { faceSegmentAt, sideNormal, type FaceSegment, type FaceSide } from '../geom/face-segment.ts';
 import { analyzeWalls, type WallGraph } from '../geom/wall-graph.ts';
+import { t } from './i18n.ts';
 
 const RECENT_COLOURS = 'studio-recent-colours';
 const RECENT_LIMIT = 8;
@@ -50,7 +51,7 @@ function materialAt(v: unknown, t: number): string | null {
 
 export class PaintTool extends Tool {
   readonly name = 'paint';
-  readonly hint = "Click a wall face to paint the section bounded by wall junctions and full-height openings (Alt-click: the whole wall line), a room's floor to set its floor, an item to set its material. Shift-click picks a material up.";
+  readonly hint = t('Click a wall face to paint the section bounded by wall junctions and full-height openings (Alt-click: the whole wall line), a room\'s floor to set its floor, an item to set its material. Shift-click picks a material up.');
   material = '#c8d6e5';
   /** Paint whole wall faces (the wall line through every room), as Alt-click does. */
   wholeLine = false;
@@ -64,7 +65,7 @@ export class PaintTool extends Tool {
     if (active) {
       this.ov.set('paint-face', null);
       this.ov.tag('paint-face', null);
-      this.ed.toast('Click a wall, floor or object to sample its material.');
+      this.ed.toast(t('Click a wall, floor or object to sample its material.'));
     }
   }
 
@@ -78,22 +79,22 @@ export class PaintTool extends Tool {
   onPick: ((m: string) => void) | null = null;
 
   options(el: HTMLElement): void {
-    el.innerHTML = `<h3>Paint</h3>
-      <p>Choose a colour, then click a wall face, floor or item. A wall face is painted up to wall junctions and full-height openings; Alt-click paints the whole wall line. Shift-click or touch and hold to sample.</p>
-      <button type="button" id="paint-sample" aria-pressed="false">Sample material</button>
-      <label class="check"><input type="checkbox" id="paint-whole"> Whole wall line</label>
-      <div class="palettes"><fieldset class="paint-recent"><legend>Recent</legend><div></div></fieldset></div>
-      <label for="paint-mat">Material or hex colour</label>
+    el.innerHTML = `<h3>${t('Paint')}</h3>
+      <p>${t('Choose a colour, then click a wall face, floor or item. A wall face is painted up to wall junctions and full-height openings; Alt-click paints the whole wall line. Shift-click or touch and hold to sample.')}</p>
+      <button type="button" id="paint-sample" aria-pressed="false">${t('Sample material')}</button>
+      <label class="check"><input type="checkbox" id="paint-whole"> ${t('Whole wall line')}</label>
+      <div class="palettes"><fieldset class="paint-recent"><legend>${t('Recent')}</legend><div></div></fieldset></div>
+      <label for="paint-mat">${t('Material or hex colour')}</label>
       <div class="paint-input">
-      <input type="color" id="paint-color" title="Custom colour"></div>`;
-    const field = materialField(this.ed, { id: 'paint-mat', label: 'Material or hex colour', value: this.material, size: 12,
+      <input type="color" id="paint-color" title="${t('Custom colour')}"></div>`;
+    const field = materialField(this.ed, { id: 'paint-mat', label: t('Material or hex colour'), value: this.material, size: 12,
       commit: (value) => {
         this.material = HEX.test(value) ? value.toLowerCase() : value || this.material;
         this.rememberColour(this.material);
         sync();
       } });
     const m = field.input, c = el.querySelector<HTMLInputElement>('#paint-color')!;
-    m.title = 'A material, or a colour as #rrggbb';
+    m.title = t('A material, or a colour as #rrggbb');
     el.querySelector('.paint-input')!.prepend(field.nodes[0]!);
     el.querySelector('.paint-input')!.append(field.nodes[1]!);
     const whole = el.querySelector<HTMLInputElement>('#paint-whole')!;
@@ -274,13 +275,13 @@ export class PaintTool extends Tool {
 
   private take(m: string, label = m): void {
     if (!m) {
-      if (this.sampling) this.ed.toast('This object has no explicit material to sample.');
+      if (this.sampling) this.ed.toast(t('This object has no explicit material to sample.'));
       return;
     }
     if (this.sampling) this.setSampling(false);
     this.material = m;
     this.rememberColour(m);
     this.onPick?.(m);
-    this.ed.toast(`Paint with ${label}`);
+    this.ed.toast(t('Paint with {label}', { label }));
   }
 }

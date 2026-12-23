@@ -196,6 +196,7 @@ main { grid-template-columns: 64px minmax(0, 1fr) 320px; }
 #tool-options:empty { display: none; }
 #tool-options label { display: flex; gap: 5px; align-items: center; color: var(--muted); }
 #tool-options strong::before { content: 'Place: '; }
+html[lang=sv] #tool-options strong::before { content: 'Placera: '; }
 #tool-options input[type=number] { width: 70px; }
 #tool-options select, #tool-options input { padding: 3px 6px; }
 #tool-options button { padding: 3px 9px; }
@@ -337,6 +338,7 @@ details.adv .path { font-size: 12px; }
   #tools button .txt { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%; }
   #tools [data-tool=openings] .txt { font-size: 0; }
   #tools [data-tool=openings] .txt::after { content: 'Openings'; font-size: 9.5px; }
+  html[lang=sv] #tools [data-tool=openings] .txt::after { content: 'Öppning'; }   /* "Öppningar" does not fit the phone's button */
   #status { display: none; }
   #views { left: 10px; top: 10px; transform: none; }
   #views .txt { display: none; }

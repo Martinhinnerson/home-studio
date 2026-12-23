@@ -17,7 +17,7 @@
     "library:build": "bun tools/library/build.ts",
     "build": "bun src/cli/main.ts build",
     "check": "bun src/cli/main.ts check",
-    "build:app": "bun build src/app/index.html src/app/build-worker.ts --outdir out/app --target browser --entry-naming '[name].[ext]'",
+    "build:app": "bun build src/app/index.html src/app/build-worker.ts --outdir out/app --target browser --splitting --entry-naming '[name].[ext]'",
     "build:site": "bun tools/site.ts",
     "build:viewer": "bun build src/viewer/index.ts --format esm --target browser --external three --external 'three/*' --outfile out/viewer/house-viewer.js",
     "dev": "bun --hot src/app/server.ts",
@@ -77,6 +77,7 @@
     "test:views-panel": "bun test/browser/views-panel.ts",
     "test:first-room": "bun test/browser/first-room.ts",
     "test:tour": "bun test/browser/tour.ts",
+    "test:swedish": "bun test/browser/swedish.ts",
     "typecheck": "bun --bun tsc --noEmit"
   },
   "dependencies": {

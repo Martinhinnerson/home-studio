@@ -16,9 +16,10 @@ import { dist, r3, snapGrid, type P } from './snap.ts';
 import { onAxis, Tool } from './tool-base.ts';
 import { hitSrc, isTerrainPath, terrainPick, terrainShape, type TerrainHit, type TerrainShape } from './terrain-edit.ts';
 import * as THREE from 'three';
+import { msg, t, tn } from './i18n.ts';
 
 export type TerrainMode = 'point' | 'line' | 'pad';
-const MODES: [TerrainMode, string][] = [['point', 'Point'], ['line', 'Contour line'], ['pad', 'Pad']];
+const MODES: [TerrainMode, string][] = [['point', t('Point')], ['line', t('Contour line')], ['pad', t('Pad')]];
 const MUTED = '#8a6d3b';
 
 type Grab = { hit: Extract<TerrainHit, { kind: 'point' | 'line' }>; from: P; to: P };
@@ -49,16 +50,16 @@ export class TerrainTool extends Tool {
 
   get hint(): string {
     return this.mode === 'point'
-      ? 'Click to place a spot height, then type its height and Enter. Drag a handle to move a point or a line\'s vertex; click one to select it; Alt-click a vertex removes it, Alt-click a line adds one. Shift: along an axis, Alt: no snapping.'
+      ? t('Click to place a spot height, then type its height and Enter. Drag a handle to move a point or a line\'s vertex; click one to select it; Alt-click a vertex removes it, Alt-click a line adds one. Shift: along an axis, Alt: no snapping.')
       : this.mode === 'line'
-        ? 'Click points of a contour line (every point on it is at its height); Enter or double-click ends it, Esc drops it. Alt-click a vertex removes it, Alt-click a line adds one. Shift: along an axis, Alt: no snapping.'
-        : 'Click the corners of a flat pad; Enter or double-click closes it, Esc drops it. Alt-click a vertex removes it, Alt-click an edge adds one. Shift: along an axis, Alt: no snapping.';
+        ? t('Click points of a contour line (every point on it is at its height); Enter or double-click ends it, Esc drops it. Alt-click a vertex removes it, Alt-click a line adds one. Shift: along an axis, Alt: no snapping.')
+        : t('Click the corners of a flat pad; Enter or double-click closes it, Esc drops it. Alt-click a vertex removes it, Alt-click an edge adds one. Shift: along an axis, Alt: no snapping.');
   }
 
   get guidance() {
     if (!this.pts.length) return null;
-    const min = this.minPoints, what = this.mode === 'pad' ? 'Pad' : this.ring ? 'Ring' : 'Contour line';
-    return { step: `${what} at ${fmtH(this.height)}: ${this.pts.length} point${this.pts.length === 1 ? '' : 's'}${this.pts.length < min ? `, ${min} needed` : '. Enter or double-click ends it'}.`, finish: this.pts.length >= min, cancel: true };
+    const min = this.minPoints, what = this.mode === 'pad' ? t('Pad') : this.ring ? t('Ring') : t('Contour line');
+    return { step: tn(this.pts.length, '{what} at {height}: {n} point', '{what} at {height}: {n} points', { what, height: fmtH(this.height) }) + (this.pts.length < min ? t(', {min} needed.', { min }) : t('. Enter or double-click ends it.')), finish: this.pts.length >= min, cancel: true };
   }
 
   private get closed(): boolean { return this.mode === 'pad' || (this.mode === 'line' && this.ring); }
@@ -68,10 +69,10 @@ export class TerrainTool extends Tool {
 
   options(el: HTMLElement): void {
     // segment buttons, and the native select on narrow screens (the style sheet shows one of them)
-    el.innerHTML = `<span class="seg" role="group" aria-label="Terrain tool" id="terrain-mode">${MODES.map(([k, t]) => `<button type="button" data-mode="${k}">${t}</button>`).join('')}</span>
-      <label class="native-option">make <select id="terrain-kind">${MODES.map(([k, t]) => `<option value="${k}">${t}</option>`).join('')}</select></label>
-      <label>height <input type="number" id="terrain-h" step="0.05" style="width:5em" aria-label="Height above the garden's level"> m</label>
-      <label id="terrain-ring-l"><input type="checkbox" id="terrain-ring"> ring</label>`;
+    el.innerHTML = `<span class="seg" role="group" aria-label="${t('Terrain tool')}" id="terrain-mode">${MODES.map(([k, l]) => `<button type="button" data-mode="${k}">${l}</button>`).join('')}</span>
+      <label class="native-option">${t('make')} <select id="terrain-kind">${MODES.map(([k, l]) => `<option value="${k}">${l}</option>`).join('')}</select></label>
+      <label>${t('height')} <input type="number" id="terrain-h" step="0.05" style="width:5em" aria-label="${t('Height above the garden\'s level')}"> m</label>
+      <label id="terrain-ring-l"><input type="checkbox" id="terrain-ring"> ${t('ring')}</label>`;
     const h = el.querySelector<HTMLInputElement>('#terrain-h')!, ring = el.querySelector<HTMLInputElement>('#terrain-ring')!;
     const kind = el.querySelector<HTMLSelectElement>('#terrain-kind')!;
     const sync = () => {
@@ -275,7 +276,7 @@ export class TerrainTool extends Tool {
   /** The draft as a contour line or a pad: one command, one undo step. */
   private finish(): void {
     if (this.pts.length < this.minPoints) {
-      if (this.pts.length) this.ov.note(`A ${this.mode === 'pad' ? 'pad' : this.ring ? 'ring' : 'contour line'} needs at least ${this.minPoints} points.`, 'warning', 3000);
+      if (this.pts.length) this.ov.note(t(this.mode === 'pad' ? msg('A pad needs at least {n} points.') : this.ring ? msg('A ring needs at least {n} points.') : msg('A contour line needs at least {n} points.'), { n: this.minPoints }), 'warning', 3000);
       return;
     }
     const n = this.terrain?.lines.length ?? 0;
@@ -289,13 +290,13 @@ export class TerrainTool extends Tool {
 
   /** Alt-click: a line's vertex is removed, a point on a line's segment is added. */
   private altClick(ev: PointerEvent): void {
-    const hit = this.hitAt(ev, true, 12), t = this.terrain;
-    if (!hit || !t) return this.ov.note('Alt-click a vertex of a contour line to remove it, or the line to add one.', 'info', 3000);
-    if (hit.kind === 'point') return this.ov.note('A spot height has no vertices; select it and press Delete to remove it.', 'info', 3000);
-    const l = t.lines[hit.i], src = hitSrc(hit);
+    const hit = this.hitAt(ev, true, 12), ground = this.terrain;
+    if (!hit || !ground) return this.ov.note(t('Alt-click a vertex of a contour line to remove it, or the line to add one.'), 'info', 3000);
+    if (hit.kind === 'point') return this.ov.note(t('A spot height has no vertices; select it and press Delete to remove it.'), 'info', 3000);
+    const l = ground.lines[hit.i], src = hitSrc(hit);
     if (hit.kind === 'line') {
       const min = l.closed ? 3 : 2;
-      if (l.points.length <= min) return this.ov.note(`A ${l.closed ? 'closed line' : 'contour line'} keeps at least ${min} points. Delete the line instead.`, 'warning', 3000);
+      if (l.points.length <= min) return this.ov.note(t(l.closed ? msg('A closed line keeps at least {n} points. Delete the line instead.') : msg('A contour line keeps at least {n} points. Delete the line instead.'), { n: min }), 'warning', 3000);
       if (this.run({ op: 'terrain.line.set', line: src, points: l.points.filter((_, k) => k !== hit.vertex) })) this.selectSrc(src);
       return;
     }

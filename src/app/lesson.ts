@@ -3,6 +3,7 @@
 import type { Editor } from './editor.ts';
 import { houseSteps, PRACTICE_HOUSE, PRACTICE_LABEL, STEPS, type StepId } from './lesson-steps.ts';
 import { openRoomDialog } from './room-dialog.ts';
+import { t } from './i18n.ts';
 
 const KEY = 'home-studio:lesson';
 interface Saved { open: boolean; text?: string; seen3d?: boolean }
@@ -31,7 +32,7 @@ export function mountLesson(host: LessonHost): void {
   const practising = () => !!ed.doc && ed.source?.label === PRACTICE_LABEL;
 
   const card = el('aside', { id: 'lesson' });
-  card.setAttribute('aria-label', 'Practice lesson');
+  card.setAttribute('aria-label', t('Practice lesson'));
   let drawn = '';
 
   function done(): Record<StepId, boolean> {
@@ -72,8 +73,8 @@ export function mountLesson(host: LessonHost): void {
     drawn = key;
     const count = STEPS.filter((s) => state[s.id]).length;
     const focused = card.contains(document.activeElement) ? (document.activeElement as HTMLElement).id : '';
-    const close = el('button', { type: 'button', id: 'lesson-close', className: 'ghost', textContent: '×', title: 'Close the lesson (resume it from Help or the start screen)' });
-    close.setAttribute('aria-label', 'Close the lesson');
+    const close = el('button', { type: 'button', id: 'lesson-close', className: 'ghost', textContent: '×', title: t('Close the lesson (resume it from Help or the start screen)') });
+    close.setAttribute('aria-label', t('Close the lesson'));
     close.onclick = () => { saved.open = false; keep(); render(); };
     const list = el('ol');
     for (const s of STEPS) {
@@ -82,23 +83,23 @@ export function mountLesson(host: LessonHost): void {
       li.dataset.done = String(state[s.id]);
       if (s === next) {
         li.setAttribute('aria-current', 'step');
-        const go = el('button', { type: 'button', id: 'lesson-show', textContent: 'Show me' });
+        const go = el('button', { type: 'button', id: 'lesson-show', textContent: t('Show me') });
         go.onclick = () => show(s.id);
         li.append(el('p', { textContent: s.text }), go);
       }
       list.append(li);
     }
-    const status = el('span', { className: 'fr-count', textContent: `${count} of ${STEPS.length}` });
+    const status = el('span', { className: 'fr-count', textContent: t('{count} of {total}', { count, total: STEPS.length }) });
     status.setAttribute('role', 'status');
-    const restart = el('button', { type: 'button', id: 'lesson-restart', className: 'link', textContent: 'Start over' });
+    const restart = el('button', { type: 'button', id: 'lesson-restart', className: 'link', textContent: t('Start over') });
     restart.onclick = () => {
-      if (!confirm('Start the lesson over? The practice house is emptied.')) return;
+      if (!confirm(t('Start the lesson over? The practice house is emptied.'))) return;
       saved = { open: true };
       keep();
       if (host.open(PRACTICE_HOUSE, PRACTICE_LABEL)) render();
     };
-    card.replaceChildren(el('header', {}, el('strong', { textContent: 'Practice lesson' }), status, close), list,
-      ...(next ? [] : [el('p', { className: 'fr-well', textContent: 'That is all of it. Start your own from File › New house.' })]),
+    card.replaceChildren(el('header', {}, el('strong', { textContent: t('Practice lesson') }), status, close), list,
+      ...(next ? [] : [el('p', { className: 'fr-well', textContent: t('That is all of it. Start your own from File › New house.') })]),
       restart);
     if (!card.isConnected) { document.getElementById('work')!.prepend(card); ed.vp.resize(); }
     if (focused) card.querySelector<HTMLElement>(`#${focused}`)?.focus();

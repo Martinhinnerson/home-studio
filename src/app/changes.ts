@@ -1,5 +1,6 @@
 import { uidKey, uids } from '../core/normalize.ts';
 import type { Editor, Selection } from './editor.ts';
+import { t } from './i18n.ts';
 
 export interface Change {
   label: string;
@@ -89,28 +90,28 @@ function resolve(ed: Editor, t: Change['target'], shifted: Set<string>): Selecti
 export function showChanges(ed: Editor, go: (s: Selection) => void): void {
   const dialog = document.createElement('dialog');
   dialog.className = 'sheet-dialog changes';
-  dialog.setAttribute('aria-label', 'Changes');
+  dialog.setAttribute('aria-label', t('Changes'));
   dialog.innerHTML = '<header><strong>Changes</strong><button>Close</button></header>';
   dialog.querySelector('button')!.onclick = () => dialog.close();
   dialog.onkeydown = e => e.stopPropagation();
   dialog.onclose = () => dialog.remove();
   const changes = ed.history.changes;
   const shifted = new Set<string>();
-  if (!changes.length) dialog.append('No edits to undo.');
+  if (!changes.length) dialog.append(t('No edits to undo.'));
   changes.forEach((change, i) => {
     const row = document.createElement('div');
     const link = document.createElement('button');
-    link.textContent = change?.label ?? 'Edited YAML';
+    link.textContent = change?.label ?? t('Edited YAML');
     const selection = resolve(ed, change?.target, shifted);
     link.disabled = !selection;
-    link.title = selection ? 'Select and frame' : 'No unique current target';
+    link.title = selection ? t('Select and frame') : t('No unique current target');
     link.onclick = () => {
       dialog.close();
       if (selection && ed.history.changes[0] === changes[0]) go(selection);
     };
     const undo = document.createElement('button');
-    undo.textContent = i ? 'Undo ' + (i + 1) + ' edits' : 'Undo';
-    undo.title = 'Undo this edit and all newer edits';
+    undo.textContent = i ? t('Undo {n} edits', { n: i + 1 }) : t('Undo');
+    undo.title = t('Undo this edit and all newer edits');
     undo.onclick = () => {
       dialog.close();
       if (ed.history.changes[0] === changes[0]) ed.undo(i + 1);

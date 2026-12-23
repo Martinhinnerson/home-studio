@@ -33,12 +33,12 @@ export const PLACE_DEFAULTS: Record<string, Record<string, unknown>> = {
 export type TypeOption = [key: string, label: string, kind: 'num' | 'seg' | 'bool' | 'list', extra?: string | [string, string][]];
 export const TYPE_OPTIONS: Record<string, TypeOption[]> = {
   kitchen: [
-    ['units', 'Base units', 'num', 'units'], ['handle', 'Handles', 'seg', [['bar', 'Bar'], ['none', 'None']]],
-    ['sink', 'Sink', 'bool'], ['hob', 'Hob', 'bool'], ['upper', 'Wall units', 'bool'],
+    ['units', t('Base units'), 'num', t('units')], ['handle', t('Handles'), 'seg', [['bar', t('Bar')], ['none', t('None')]]],
+    ['sink', t('Sink'), 'bool'], ['hob', t('Hob'), 'bool'], ['upper', t('Wall units'), 'bool'],
   ],
   closet: [
-    ['doors', 'Doors', 'num', 'doors'], ['door_style', 'Door style', 'seg', [['sliding', 'Sliding'], ['hinged', 'Hinged']]],
-    ['sensor_doors', 'Sensor doors', 'list', 'e.g. 2, 3'],   // 1-based from the left; the item's entity opens them
+    ['doors', t('Doors'), 'num', t('doors')], ['door_style', t('Door style'), 'seg', [['sliding', t('Sliding')], ['hinged', t('Hinged')]]],
+    ['sensor_doors', t('Sensor doors'), 'list', t('e.g. 2, 3')],   // 1-based from the left; the item's entity opens them
   ],
 };
 
@@ -49,8 +49,8 @@ export const CATALOGUE = Object.entries(groups).flatMap(([category, types]) => t
 
 export function searchCatalogue(query: string) {
   const words = query.toLowerCase().trim().split(/\s+/);
-  return CATALOGUE.filter(({ type, category, size }) =>
-    words.every(word => (type + ' ' + category.toLowerCase() + ' ' + size.join(' ')).includes(word)));
+  return CATALOGUE.filter(({ type, category, size, name }) =>
+    words.every(word => (type + ' ' + category.toLowerCase() + ' ' + size.join(' ') + (lang === 'en' ? '' : ` ${t(name)} ${t(category)}`.toLowerCase())).includes(word)));
 }
 
 export function footprint(at: P2, [w,d]: P3, rot: number): P2[] {
@@ -76,6 +76,7 @@ export function insertFurniture(doc: HouseDocument, target: number | 'site', typ
 
 // The open model library (library/models/index.json): measured models placed as {type: box, model: lib:<id>, size}.
 import modelIndex from '../../library/models/index.json';
+import { lang, t } from './i18n.ts';
 export interface LibraryModel { id: string; name: string; category: string; size: P3; model: string }
 export const LIBRARY_MODELS: LibraryModel[] = modelIndex.models.map(({ id, name, category, size, model }) => ({ id, name, category, size: size as P3, model }));
 

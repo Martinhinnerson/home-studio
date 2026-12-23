@@ -12,6 +12,7 @@ import { ACCENT, DRAW, marker, polyline } from './overlay.ts';
 import { optionBar } from './option-bar.ts';
 import { r3, type P } from './snap.ts';
 import { Tool } from './tool-base.ts';
+import { t } from './i18n.ts';
 
 export type StairKind = 'straight' | 'landing' | 'l' | 'u';
 const DIRS: Record<Side, V2> = { n: [0, 1], s: [0, -1], e: [1, 0], w: [-1, 0] };
@@ -69,7 +70,7 @@ type Handle = 'run' | 'width' | 'turn';
 
 export class StairTool extends Tool {
   readonly name = 'stairs';
-  readonly hint = 'Click the foot of the stair, then where its first flight ends: it climbs to the floor above. Drag a stair\'s handles to change its run, width and turn. Shift: along an axis, Alt: no snapping. Escape cancels.';
+  readonly hint = t('Click the foot of the stair, then where its first flight ends: it climbs to the floor above. Drag a stair\'s handles to change its run, width and turn. Shift: along an axis, Alt: no snapping. Escape cancels.');
   kind: StairKind = 'straight';
   turn: 'left' | 'right' = 'right';
   width = 1.0;
@@ -82,7 +83,7 @@ export class StairTool extends Tool {
   private draft: StairFrame | null = null;
 
   get guidance() {
-    return { step: this.foot ? 'Click where the first flight ends.' : this.current !== null ? 'Drag a handle, or click the foot of a new stair.' : 'Click the foot of the stair.',
+    return { step: this.foot ? t('Click where the first flight ends.') : this.current !== null ? t('Drag a handle, or click the foot of a new stair.') : t('Click the foot of the stair.'),
       finish: false, cancel: !!this.foot || this.current !== null };
   }
 
@@ -93,33 +94,33 @@ export class StairTool extends Tool {
 
   options(el: HTMLElement): void {
     const bar = optionBar(el);
-    const kind = bar.chips({ id: 'stair-kinds', label: 'Stair shape', value: this.kind, native: { id: 'stair-kind', label: 'kind' },
-      options: [{ value: 'straight', label: 'Straight' }, { value: 'landing', label: 'Landing', title: 'Straight, landing halfway' },
-        { value: 'l', label: 'L', title: 'L (quarter turn)' }, { value: 'u', label: 'U', title: 'U (half turn)' }],
+    const kind = bar.chips({ id: 'stair-kinds', label: t('Stair shape'), value: this.kind, native: { id: 'stair-kind', label: 'kind' },
+      options: [{ value: 'straight', label: t('Straight') }, { value: 'landing', label: t('Landing'), title: t('Straight, landing halfway') },
+        { value: 'l', label: 'L', title: t('L (quarter turn)') }, { value: 'u', label: 'U', title: t('U (half turn)') }],
       onPick: (v) => { this.kind = v as StairKind; sync(); } });
-    const turn = bar.chips({ id: 'stair-turns', label: 'Turn direction', value: this.turn, native: { id: 'stair-turn', label: 'turn' },
-      options: [{ value: 'right', label: 'Turn right' }, { value: 'left', label: 'Turn left' }],
+    const turn = bar.chips({ id: 'stair-turns', label: t('Turn direction'), value: this.turn, native: { id: 'stair-turn', label: 'turn' },
+      options: [{ value: 'right', label: t('Turn right') }, { value: 'left', label: t('Turn left') }],
       onPick: (v) => { this.turn = v as 'left' | 'right'; } });
-    const width = bar.number({ id: 'stair-width', label: 'Width', unit: 'm', step: 0.05, min: 0.5, max: 4, required: true, width: '4.5em', value: String(this.width), onInput: (v) => { this.width = Number(v); } });
-    const z = bar.number({ id: 'stair-z', label: 'Starts at', unit: 'm', step: 0.05, min: 0, width: '4.5em', value: String(this.z), onInput: (v) => { this.z = Number(v); } });
-    const railing = bar.chips({ id: 'stair-railings', label: 'Railing sides', value: this.railing, native: { id: 'stair-railing', label: 'railing' },
-      options: [{ value: 'none', label: 'No rail' }, { value: 'left', label: 'Left' }, { value: 'right', label: 'Right' }, { value: 'both', label: 'Both' }],
+    const width = bar.number({ id: 'stair-width', label: t('Width'), unit: 'm', step: 0.05, min: 0.5, max: 4, required: true, width: '4.5em', value: String(this.width), onInput: (v) => { this.width = Number(v); } });
+    const z = bar.number({ id: 'stair-z', label: t('Starts at'), unit: 'm', step: 0.05, min: 0, width: '4.5em', value: String(this.z), onInput: (v) => { this.z = Number(v); } });
+    const railing = bar.chips({ id: 'stair-railings', label: t('Railing sides'), value: this.railing, native: { id: 'stair-railing', label: 'railing' },
+      options: [{ value: 'none', label: t('No rail') }, { value: 'left', label: t('Left') }, { value: 'right', label: t('Right') }, { value: 'both', label: t('Both') }],
       onPick: (v) => { this.railing = v as StairTool['railing']; } });
-    const fl = Object.assign(document.createElement('label'), { id: 'stair-flights-l', textContent: 'Steps per flight ' });
-    const flights = fl.appendChild(Object.assign(document.createElement('input'), { id: 'stair-flights', type: 'text', placeholder: 'auto, e.g. 6, 7', value: this.flights }));
+    const fl = Object.assign(document.createElement('label'), { id: 'stair-flights-l', textContent: t('Steps per flight ') });
+    const flights = fl.appendChild(Object.assign(document.createElement('input'), { id: 'stair-flights', type: 'text', placeholder: t('auto, e.g. 6, 7'), value: this.flights }));
     flights.style.width = '6em';
     el.append(fl);
     // keep the aria names the native controls always had
-    kind.native!.setAttribute('aria-label', 'Stair kind');
-    turn.native!.setAttribute('aria-label', 'Stair turn');
-    railing.native!.setAttribute('aria-label', 'Stair railing');
-    width.input.setAttribute('aria-label', 'Stair width');
-    z.input.setAttribute('aria-label', 'Stair start height');
-    flights.setAttribute('aria-label', 'Stair flights');
+    kind.native!.setAttribute('aria-label', t('Stair kind'));
+    turn.native!.setAttribute('aria-label', t('Stair turn'));
+    railing.native!.setAttribute('aria-label', t('Stair railing'));
+    width.input.setAttribute('aria-label', t('Stair width'));
+    z.input.setAttribute('aria-label', t('Stair start height'));
+    flights.setAttribute('aria-label', t('Stair flights'));
     const sync = () => { turn.el.hidden = this.kind === 'straight' || this.kind === 'landing'; };
     flights.onchange = () => {
       const list = this.flightList(flights.value);
-      if (list === null) { flights.value = this.flights; this.ov.note('Steps per flight: whole numbers, one per flight, like 6, 7', 'warning', 4000); return; }
+      if (list === null) { flights.value = this.flights; this.ov.note(t('Steps per flight: whole numbers, one per flight, like 6, 7'), 'warning', 4000); return; }
       this.flights = flights.value.trim();
       const s = this.ed.selection;
       if (this.current !== null && s?.kind === 'stair') {   // the stair being edited takes it now
@@ -190,7 +191,7 @@ export class StairTool extends Tool {
     const above = this.gap();
     const warn = stairChecks(st, this.floorHeight(), above);
     const top = walk.at(-1);
-    this.ov.tag('stair', `${L.steps} steps · ${(L.riser * 100).toFixed(1)} cm each · rise ${L.rise.toFixed(2)} m${above ? ' → ' + above.id : ''}`,
+    this.ov.tag('stair', t('{steps} steps · {cm} cm each · rise {rise} m', { steps: L.steps, cm: (L.riser * 100).toFixed(1), rise: L.rise.toFixed(2) }) + (above ? ' → ' + above.id : ''),
       top ? [top[0], top[1], top[2] + 0.05] : undefined, 'plain');
     if (warn.length) this.ov.note(warn[0], 'warning'); else this.ov.clearNote();
   }
@@ -205,7 +206,7 @@ export class StairTool extends Tool {
     const f = newFrame(this.kind, this.foot, s.p, this.width, this.turn);
     this.draft = f;
     if (f) this.preview(this.entry(f));
-    else { this.ed.overlay.set('tool-stair', null); this.ov.tag('stair', 'at least 0.6 m', this.at3(s.p)); }
+    else { this.ed.overlay.set('tool-stair', null); this.ov.tag('stair', t('at least 0.6 m'), this.at3(s.p)); }
   }
 
   click(ev: PointerEvent): void {

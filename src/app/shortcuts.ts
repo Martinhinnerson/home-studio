@@ -4,6 +4,7 @@
 
 import { TOOL_KEYS } from './tool-ui.ts';
 import { pressBarKey } from './option-bar.ts';
+import { t } from './i18n.ts';
 
 export type Group = 'Tools' | 'While drawing' | 'Drawing tools' | 'View' | 'Move the camera' | 'Selection' | 'File' | 'Help';
 
@@ -21,75 +22,75 @@ export interface Shortcut {
 }
 
 export const SHORTCUTS: Shortcut[] = [
-  { id: 'tool:select', group: 'Tools', label: 'Select, move and turn', show: '[V]', key: 'v' },
+  { id: 'tool:select', group: 'Tools', label: t('Select, move and turn'), show: '[V]', key: 'v' },
   { id: 'tool:select', group: 'Tools', label: '', show: '', key: 'm' },      // the Move tool's old key (#360)
-  { id: 'tool:walls', group: 'Tools', label: 'Walls', show: '[L]', key: 'l', shift: false },
-  { id: 'tool:openings', group: 'Tools', label: 'Doors & windows', show: '[O]', key: 'o' },
-  { id: 'tool:rooms', group: 'Tools', label: 'Rooms', show: '[G]', key: 'g', shift: false },
-  { id: 'tool:stairs', group: 'Tools', label: 'Stairs', show: '[U]', key: 'u', shift: false },
-  { id: 'furniture', group: 'Tools', label: 'Furniture (opens the library)', show: '[I]', key: 'i', shift: false },
-  { id: 'tool:devices', group: 'Tools', label: 'Devices', show: '[B]', key: 'b' },
-  { id: 'tool:roof', group: 'Tools', label: 'Roof', show: '[K]', key: 'k' },
-  { id: 'tool:paint', group: 'Tools', label: 'Paint · pick a material · whole wall line', show: '[P] · [Shift]-click · [Alt]-click', key: 'p' },
-  { id: 'tool:measure', group: 'Tools', label: 'Measure (temporary)', show: '[T]', key: 't', shift: false },
+  { id: 'tool:walls', group: 'Tools', label: t('Walls'), show: '[L]', key: 'l', shift: false },
+  { id: 'tool:openings', group: 'Tools', label: t('Doors & windows'), show: '[O]', key: 'o' },
+  { id: 'tool:rooms', group: 'Tools', label: t('Rooms'), show: '[G]', key: 'g', shift: false },
+  { id: 'tool:stairs', group: 'Tools', label: t('Stairs'), show: '[U]', key: 'u', shift: false },
+  { id: 'furniture', group: 'Tools', label: t('Furniture (opens the library)'), show: '[I]', key: 'i', shift: false },
+  { id: 'tool:devices', group: 'Tools', label: t('Devices'), show: '[B]', key: 'b' },
+  { id: 'tool:roof', group: 'Tools', label: t('Roof'), show: '[K]', key: 'k' },
+  { id: 'tool:paint', group: 'Tools', label: t('Paint · pick a material · whole wall line'), show: t('[P] · [Shift]-click · [Alt]-click'), key: 'p' },
+  { id: 'tool:measure', group: 'Tools', label: t('Measure (temporary)'), show: '[T]', key: 't', shift: false },
 
-  { id: 'draw:finish', group: 'While drawing', label: 'Finish', show: '[Enter] · double-click' },
-  { id: 'draw:back', group: 'While drawing', label: 'Undo the last point', show: '[Backspace]' },
-  { id: 'draw:cancel', group: 'While drawing', label: 'Cancel, then deselect', show: '[Esc]' },
-  { id: 'draw:axis', group: 'While drawing', label: 'Drawing or dragging: keep to an axis', show: 'hold [Shift]' },
-  { id: 'draw:nosnap', group: 'While drawing', label: 'Suspend all snapping: grid, walls, guides', show: 'hold [Alt]' },
-  { id: 'draw:copy', group: 'While drawing', label: 'Copy furniture instead of moving it', show: 'hold [Ctrl] or [⌘]' },
+  { id: 'draw:finish', group: 'While drawing', label: t('Finish'), show: t('[Enter] · double-click') },
+  { id: 'draw:back', group: 'While drawing', label: t('Undo the last point'), show: '[Backspace]' },
+  { id: 'draw:cancel', group: 'While drawing', label: t('Cancel, then deselect'), show: '[Esc]' },
+  { id: 'draw:axis', group: 'While drawing', label: t('Drawing or dragging: keep to an axis'), show: t('hold [Shift]') },
+  { id: 'draw:nosnap', group: 'While drawing', label: t('Suspend all snapping: grid, walls, guides'), show: t('hold [Alt]') },
+  { id: 'draw:copy', group: 'While drawing', label: t('Copy furniture instead of moving it'), show: t('hold [Ctrl] or [⌘]') },
   // #199: the option bar's keys (option-bar.ts). No `key`, so the table never runs them itself.
-  { id: 'bar:chip', group: 'While drawing', label: 'Pick a type chip (first row of the bar)', show: '[Shift] [1]–[3] · [4]–[9]' },
-  { id: 'bar:mode', group: 'While drawing', label: 'Draw mode: Points · Rectangle · Freehand', show: '[J] · [Y] · [Z]' },
+  { id: 'bar:chip', group: 'While drawing', label: t('Pick a type chip (first row of the bar)'), show: t('[Shift] [1]–[3] · [4]–[9]') },
+  { id: 'bar:mode', group: 'While drawing', label: t('Draw mode: Points · Rectangle · Freehand'), show: '[J] · [Y] · [Z]' },
 
-  { id: 'site', group: 'View', label: 'Site: the whole house and garden', show: '[1]', key: '1' },
-  { id: 'view:plan', group: 'View', label: 'Plan', show: '[2]', key: '2' },
+  { id: 'site', group: 'View', label: t('Site: the whole house and garden'), show: '[1]', key: '1' },
+  { id: 'view:plan', group: 'View', label: t('Plan'), show: '[2]', key: '2' },
   { id: 'view:floor', group: 'View', label: '3D', show: '[3]', key: '3' },
-  { id: 'floor', group: 'View', label: 'Floor up · down', show: '[PgUp] [PgDn]' },
-  { id: 'whole', group: 'View', label: 'Whole walls (3D)', show: '[H]', key: 'h', shift: false },
-  { id: 'surroundings', group: 'View', label: 'Surroundings (3D)', show: '[C]', key: 'c' },
-  { id: 'fit', group: 'View', label: 'Fit the floor', show: '[F]', key: 'f', shift: false },
-  { id: 'fit-selection', group: 'View', label: 'Fit the selection', show: '[Shift] [F]', key: 'f', shift: true },
-  { id: 'fit-house', group: 'View', label: 'Fit the whole house', show: '[Home]' },
+  { id: 'floor', group: 'View', label: t('Floor up · down'), show: '[PgUp] [PgDn]' },
+  { id: 'whole', group: 'View', label: t('Whole walls (3D)'), show: '[H]', key: 'h', shift: false },
+  { id: 'surroundings', group: 'View', label: t('Surroundings (3D)'), show: '[C]', key: 'c' },
+  { id: 'fit', group: 'View', label: t('Fit the floor'), show: '[F]', key: 'f', shift: false },
+  { id: 'fit-selection', group: 'View', label: t('Fit the selection'), show: '[Shift] [F]', key: 'f', shift: true },
+  { id: 'fit-house', group: 'View', label: t('Fit the whole house'), show: '[Home]' },
 
-  { id: 'cam:pan', group: 'Move the camera', label: 'Pan (arrows: with nothing selected)', show: '[W] [A] [S] [D] · arrows' },
-  { id: 'cam:fast', group: 'Move the camera', label: 'Pan faster', show: 'hold [Shift]' },
-  { id: 'cam:orbit', group: 'Move the camera', label: 'Orbit (3D)', show: '[Q] [E] · drag' },
-  { id: 'zoom-in', group: 'Move the camera', label: 'Zoom in · out', show: '[+] [−] · wheel', key: '+' },
+  { id: 'cam:pan', group: 'Move the camera', label: t('Pan (arrows: with nothing selected)'), show: t('[W] [A] [S] [D] · arrows') },
+  { id: 'cam:fast', group: 'Move the camera', label: t('Pan faster'), show: t('hold [Shift]') },
+  { id: 'cam:orbit', group: 'Move the camera', label: t('Orbit (3D)'), show: t('[Q] [E] · drag') },
+  { id: 'zoom-in', group: 'Move the camera', label: t('Zoom in · out'), show: t('[+] [−] · wheel'), key: '+' },
   { id: 'zoom-in', group: 'Move the camera', label: '', show: '', key: '=' },
   { id: 'zoom-out', group: 'Move the camera', label: '', show: '', key: '-' },
-  { id: 'cam:mouse', group: 'Move the camera', label: 'Pan with the mouse', show: '[Space]-drag · right-drag' },
+  { id: 'cam:mouse', group: 'Move the camera', label: t('Pan with the mouse'), show: t('[Space]-drag · right-drag') },
 
   // several things at once (#209)
-  { id: 'sel:add', group: 'Selection', label: 'Add or take out', show: '[Shift]-click' },
-  { id: 'sel:surface', group: 'Selection', label: 'Select a floor or the ground (Select) · or a room’s name', show: 'double-click' },
-  { id: 'sel:box', group: 'Selection', label: 'Box (Select, plan): to the right inside · to the left touched', show: '[Shift]-drag' },
-  { id: 'sel:next', group: 'Selection', label: 'Next object underneath (Select)', show: '[Alt]-click' },
-  { id: 'sel:type', group: 'Selection', label: 'All of this type · all in this room', show: '[Shift] [T] · [Shift] [G]', key: 't', shift: true },
+  { id: 'sel:add', group: 'Selection', label: t('Add or take out'), show: t('[Shift]-click') },
+  { id: 'sel:surface', group: 'Selection', label: t('Select a floor or the ground (Select) · or a room’s name'), show: t('double-click') },
+  { id: 'sel:box', group: 'Selection', label: t('Box (Select, plan): to the right inside · to the left touched'), show: t('[Shift]-drag') },
+  { id: 'sel:next', group: 'Selection', label: t('Next object underneath (Select)'), show: t('[Alt]-click') },
+  { id: 'sel:type', group: 'Selection', label: t('All of this type · all in this room'), show: t('[Shift] [T] · [Shift] [G]'), key: 't', shift: true },
   { id: 'sel:room', group: 'Selection', label: '', show: '', key: 'g', shift: true },
-  { id: 'sel:hide', group: 'Selection', label: 'Hide · show only the selection', show: '[Shift] [H] · [Shift] [I]', key: 'h', shift: true },
+  { id: 'sel:hide', group: 'Selection', label: t('Hide · show only the selection'), show: t('[Shift] [H] · [Shift] [I]'), key: 'h', shift: true },
   { id: 'sel:isolate', group: 'Selection', label: '', show: '', key: 'i', shift: true },
-  { id: 'sel:lock', group: 'Selection', label: 'Lock or unlock', show: '[Shift] [L]', key: 'l', shift: true },
-  { id: 'sel:restore', group: 'Selection', label: 'Show and unlock everything', show: '[Shift] [U]', key: 'u', shift: true },
-  { id: 'delete', group: 'Selection', label: 'Delete', show: '[Del]' },
-  { id: 'turn', group: 'Selection', label: 'Turn 90° · back', show: '[R] · [Shift] [R]' },
-  { id: 'flip-door', group: 'Selection', label: 'Flip a door: hinge · swing', show: '[X] · [Shift] [X]' },
-  { id: 'nudge', group: 'Selection', label: 'Nudge · ten steps · 1 cm', show: 'arrows · [Shift] · [Alt]' },
-  { id: 'copy', group: 'Selection', label: 'Copy · paste at the pointer', show: '[Ctrl] [C] · [Ctrl] [V]' },
-  { id: 'duplicate', group: 'Selection', label: 'Duplicate', show: '[Ctrl] [D]' },
-  { id: 'clearance', group: 'Selection', label: 'Type a distance to a wall', show: '[Enter]' },
-  { id: 'deselect', group: 'Selection', label: 'Deselect', show: '[Esc]' },
+  { id: 'sel:lock', group: 'Selection', label: t('Lock or unlock'), show: '[Shift] [L]', key: 'l', shift: true },
+  { id: 'sel:restore', group: 'Selection', label: t('Show and unlock everything'), show: '[Shift] [U]', key: 'u', shift: true },
+  { id: 'delete', group: 'Selection', label: t('Delete'), show: '[Del]' },
+  { id: 'turn', group: 'Selection', label: t('Turn 90° · back'), show: t('[R] · [Shift] [R]') },
+  { id: 'flip-door', group: 'Selection', label: t('Flip a door: hinge · swing'), show: t('[X] · [Shift] [X]') },
+  { id: 'nudge', group: 'Selection', label: t('Nudge · ten steps · 1 cm'), show: t('arrows · [Shift] · [Alt]') },
+  { id: 'copy', group: 'Selection', label: t('Copy · paste at the pointer'), show: t('[Ctrl] [C] · [Ctrl] [V]') },
+  { id: 'duplicate', group: 'Selection', label: t('Duplicate'), show: '[Ctrl] [D]' },
+  { id: 'clearance', group: 'Selection', label: t('Type a distance to a wall'), show: '[Enter]' },
+  { id: 'deselect', group: 'Selection', label: t('Deselect'), show: '[Esc]' },
 
-  { id: 'open', group: 'File', label: 'Open', show: '[Ctrl] [O]' },
-  { id: 'save', group: 'File', label: 'Save · Save as', show: '[Ctrl] [S] · [Ctrl] [Shift] [S]' },
-  { id: 'undo', group: 'File', label: 'Undo · Redo', show: '[Ctrl] [Z] · [Ctrl] [Shift] [Z]' },
+  { id: 'open', group: 'File', label: t('Open'), show: '[Ctrl] [O]' },
+  { id: 'save', group: 'File', label: t('Save · Save as'), show: t('[Ctrl] [S] · [Ctrl] [Shift] [S]') },
+  { id: 'undo', group: 'File', label: t('Undo · Redo'), show: t('[Ctrl] [Z] · [Ctrl] [Shift] [Z]') },
 
-  { id: 'help', group: 'Help', label: 'This sheet', show: '[?]', key: '?' },
-  { id: 'task', group: 'Help', label: 'Add a task (development)', show: '[N]', key: 'n' },
+  { id: 'help', group: 'Help', label: t('This sheet'), show: '[?]', key: '?' },
+  { id: 'task', group: 'Help', label: t('Add a task (development)'), show: '[N]', key: 'n' },
 ];
 
-const TOOL_NAMES: Record<string, string> = { walls: 'Walls', openings: 'Doors & windows', rooms: 'Rooms', guides: 'Guides' };
+const TOOL_NAMES: Record<string, string> = { walls: t('Walls'), openings: t('Doors & windows'), rooms: t('Rooms'), guides: t('Guides') };
 const COLUMNS: Group[][] = [['Tools', 'While drawing'], ['View', 'Move the camera', 'Help'], ['Selection', 'File', 'Drawing tools']];
 
 /** The shortcut a key press runs (no Ctrl, Cmd or Alt), if any. */
@@ -150,21 +151,21 @@ export function toggleHelp(show = !sheet): void {
   root.id = 'help';
   root.setAttribute('role', 'dialog');
   root.setAttribute('aria-modal', 'true');
-  root.setAttribute('aria-label', 'Keyboard shortcuts');
+  root.setAttribute('aria-label', t('Keyboard shortcuts'));
   const card = document.createElement('div');
   card.className = 'sheet';
   const head = document.createElement('div');
   head.className = 'help-head';
   const h = document.createElement('h2');
-  h.textContent = 'Keyboard shortcuts';
+  h.textContent = t('Keyboard shortcuts');
   const close = document.createElement('button');
   close.type = 'button';
-  close.textContent = 'Close';
+  close.textContent = t('Close');
   close.onclick = () => toggleHelp(false);
   const lesson = document.createElement('button');        // the practice lesson (lesson.ts, #402)
   lesson.type = 'button';
   lesson.id = 'help-lesson';
-  lesson.textContent = 'Practice lesson';
+  lesson.textContent = t('Practice lesson');
   lesson.onclick = () => { toggleHelp(false); window.dispatchEvent(new Event('home-studio:lesson')); };
   head.append(h, lesson, close);
   const cols = document.createElement('div');
@@ -173,10 +174,10 @@ export function toggleHelp(show = !sheet): void {
     const col = document.createElement('div');
     for (const g of groups) {
       const h4 = document.createElement('h4');
-      h4.textContent = g;
+      h4.textContent = t(g);
       col.append(h4);
       const rows = SHORTCUTS.filter(x => x.group === g && x.label).map(x => ({ label: x.label, show: x.show }));
-      if (g === 'Drawing tools') rows.push(...TOOL_KEYS.map(t => ({ label: (TOOL_NAMES[t.tool] ?? t.tool) + ': ' + t.label, show: t.show })));
+      if (g === 'Drawing tools') rows.push(...TOOL_KEYS.map(x => ({ label: (TOOL_NAMES[x.tool] ?? x.tool) + ': ' + x.label, show: x.show })));
       for (const s of rows) {
         const row = document.createElement('div');
         row.className = 'k';

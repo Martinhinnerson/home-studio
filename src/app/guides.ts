@@ -2,6 +2,7 @@
 // centre line. Pure geometry in house metres, plus the session's list of guides. Guides are editor state:
 // they are never written to the house file, never an undo step and never exported.
 import { dist, project, r3, snapAxis, snapKey, type P, type SnapCandidate, type WallLine } from './snap.ts';
+import { t } from './i18n.ts';
 
 /** What a guide's distance is measured from. */
 export type GuideFrom = 'face' | 'centre';
@@ -142,7 +143,7 @@ export function guidesOf(c: SnapCandidate | null | undefined): string[] {
 /** How the active snap reads beside the pointer. */
 export function snapName(c: SnapCandidate): string {
   if (c.kind !== 'guide-intersection') return c.kind;
-  return 'guide × ' + ({ guide: 'guide', square: 'square to wall', axis: 'axis' }[c.detail ?? ''] ?? 'wall');
+  return t('guide × ') + ({ guide: 'guide', square: t('square to wall'), axis: 'axis' }[c.detail ?? ''] ?? 'wall');
 }
 
 const same = (a: Line, b: Line) => Math.abs(a.u[0] * b.u[1] - a.u[1] * b.u[0]) < EPS && Math.abs(toLine(b.o, a).d) < 5e-4;

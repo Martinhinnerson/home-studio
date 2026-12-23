@@ -20,6 +20,7 @@ import { sunSection, type SunSection } from './render-sun.ts';
 import { viewerModule, viewerKind } from './render-viewer.ts';
 import { LiveSession, haAvailability, houseKey, type HaAvailability } from './render-live.ts';
 import { houseEntities } from './ha-live.ts';
+import { t } from './i18n.ts';
 
 const GRAPHICS = {
   Auto: { quality: 'auto', features: {} },
@@ -90,7 +91,7 @@ export class RenderMode {
     host.ed.on((what) => {
       if (what !== 'doc' || !this.active) return;
       // another house opened: Live (its stream and any control) ends; the person chooses Live again
-      if (this.live && this.houseKey() !== this.liveHouse) this.setSource('simulated', 'Another house was opened, so Live was closed and control turned off.');
+      if (this.live && this.houseKey() !== this.liveHouse) this.setSource('simulated', t('Another house was opened, so Live was closed and control turned off.'));
       else this.live?.rescope(this.entities());
       void this.rebuild();
     });
@@ -177,33 +178,33 @@ export class RenderMode {
 
   private makeStage(): HTMLElement {
     const sim = h('button', { type: 'button', class: 'on', 'aria-pressed': 'true', 'data-source': 'simulated',
-      title: 'Simulated: made-up states you set in this panel. Never contacts Home Assistant.' }, 'Simulated');
+      title: t('Simulated: made-up states you set in this panel. Never contacts Home Assistant.') }, t('Simulated'));
     const live = h('button', { type: 'button', disabled: '', 'aria-pressed': 'false', 'data-source': 'live',
-      title: 'Live: your Home Assistant\'s real states. Checking the connection…' }, 'Live');
+      title: t('Live: your Home Assistant\'s real states. Checking the connection…') }, t('Live'));
     sim.onclick = () => this.setSource('simulated');
     live.onclick = () => this.setSource('live');
-    const back = h('button', { type: 'button', class: 'render-back', title: 'Back to editing (Esc)' }, 'Back to editing');
+    const back = h('button', { type: 'button', class: 'render-back', title: t('Back to editing (Esc)') }, t('Back to editing'));
     back.onclick = () => this.leave();
-    const graphics = h('select', { 'aria-label': 'Graphics' }) as HTMLSelectElement;
-    graphics.replaceChildren(...Object.keys(GRAPHICS).map(value => new Option(value, value)));
+    const graphics = h('select', { 'aria-label': t('Graphics') }) as HTMLSelectElement;
+    graphics.replaceChildren(...Object.keys(GRAPHICS).map(value => new Option(t(value), value)));
     graphics.value = this.graphics;
     graphics.onchange = () => {
       this.graphics = graphics.value as Graphics;
       try { localStorage.setItem(GRAPHICS_KEY, this.graphics); } catch { /* storage unavailable */ }
       void this.rebuild();
     };
-    const stage = h('div', { id: 'render-stage', class: 'render-stage', role: 'region', 'aria-label': 'Render' },
+    const stage = h('div', { id: 'render-stage', class: 'render-stage', role: 'region', 'aria-label': t('Render') },
       h('div', { class: 'render-canvas' }),
-      h('div', { class: 'render-floors float pill', role: 'group', 'aria-label': 'Render floors' }),
-      h('aside', { class: 'render-panel', 'aria-label': 'Simulated states' },
-        h('header', {}, h('h4', {}, 'Render'), back),
-        h('div', { class: 'seg render-source', role: 'group', 'aria-label': 'State source' }, sim, live),
+      h('div', { class: 'render-floors float pill', role: 'group', 'aria-label': t('Render floors') }),
+      h('aside', { class: 'render-panel', 'aria-label': t('Simulated states') },
+        h('header', {}, h('h4', {}, t('Render')), back),
+        h('div', { class: 'seg render-source', role: 'group', 'aria-label': t('State source') }, sim, live),
         h('p', { class: 'render-live-why muted', hidden: '' }, ''),
         h('p', { class: 'render-info muted' }, ''),
-        h('label', { class: 'r' }, 'Graphics', graphics),
+        h('label', { class: 'r' }, t('Graphics'), graphics),
         this.layerButtons(),
         h('div', { class: 'render-controls' })),
-      h('div', { class: 'render-msg', role: 'status' }, 'Building the draft…'));
+      h('div', { class: 'render-msg', role: 'status' }, t('Building the draft…')));
     // keys typed in Render stay in Render
     stage.addEventListener('keydown', (e) => { if (e.key !== 'Escape') e.stopPropagation(); });
     return stage;
@@ -211,10 +212,10 @@ export class RenderMode {
 
   // twin layers (#242): one toggle each; the viewer's setLayers() does the rest
   private layerButtons(): HTMLElement {
-    const names: [TwinLayer, string, string][] = [['lighting', 'Lighting', 'Lamps glow as their states say'],
-      ['temperature', 'Temperature', 'Each room\'s own sensor, with unit and time; rooms without one show nothing'],
-      ['availability', 'Availability', 'Marks devices that are unavailable, unknown or stale']];
-    const box = h('div', { class: 'seg render-layers', role: 'group', 'aria-label': 'Layers' },
+    const names: [TwinLayer, string, string][] = [['lighting', t('Lighting'), t('Lamps glow as their states say')],
+      ['temperature', t('Temperature'), t('Each room\'s own sensor, with unit and time; rooms without one show nothing')],
+      ['availability', t('Availability'), t('Marks devices that are unavailable, unknown or stale')]];
+    const box = h('div', { class: 'seg render-layers', role: 'group', 'aria-label': t('Layers') },
       ...names.map(([id, text, title]) => {
         const b = h('button', { type: 'button', 'data-layer': id, title, 'aria-pressed': String(this.layers.includes(id)), class: this.layers.includes(id) ? 'on' : '' }, text);
         b.onclick = () => this.setLayers(this.layers.includes(id) ? this.layers.filter((l) => l !== id) : [...this.layers, id]);
@@ -270,7 +271,7 @@ export class RenderMode {
         this.again = false;
         const text: string = ed.doc!.toString(), rev: number = ed.revision;
         if (this.shownPair && text === this.shownText) {
-          this.message('Applying graphics settings…');
+          this.message(t('Applying graphics settings…'));
           await this.show(this.shownPair, this.shownPair.buildId, text);
           if (session !== this.session || (!this.again && ed.doc?.toString() === text)) return;
           continue;
@@ -278,17 +279,17 @@ export class RenderMode {
         let house;
         try { house = ed.doc!.house({ dir: '.' }); }
         catch (e) {
-          this.message(`The draft has an error, so it cannot be rendered: ${(e as Error).message}`, true);
+          this.message(t('The draft has an error, so it cannot be rendered: {n}', { n: (e as Error).message }), true);
           if (this.again) continue;
           return;
         }
         const expect = buildId(house);
-        this.message(this.viewer ? 'Updating to the changed draft…' : 'Building the draft…');
+        this.message(this.viewer ? t('Updating to the changed draft…') : t('Building the draft…'));
         let pair: Pair;
         try { pair = await this.builder!.build(house, this.readFile()); }
         catch (e) {
           if (session !== this.session) return;
-          this.message(`The draft could not be built: ${(e as Error).message}`, true);
+          this.message(t('The draft could not be built: {n}', { n: (e as Error).message }), true);
           if (this.again) continue;
           return;
         }
@@ -356,7 +357,7 @@ export class RenderMode {
     } catch (e) {
       if (session !== this.session || this.viewer !== v) return;
       const err = e as ViewerError;
-      this.message(err.code === 'pair' ? `Not shown: ${err.message}` : err.code === 'webgl' ? 'Render needs WebGL, which this browser does not offer.' : `The viewer could not show the draft: ${err.message}`, true);
+      this.message(err.code === 'pair' ? t('Not shown: {message}', { message: err.message }) : err.code === 'webgl' ? t('Render needs WebGL, which this browser does not offer.') : t('The viewer could not show the draft: {message}', { message: err.message }), true);
       return;
     }
     if (session !== this.session || this.viewer !== v) return;
@@ -366,7 +367,7 @@ export class RenderMode {
     this.shownGraphics = graphics;
     this.shownPair = pair;
     this.message(null);
-    this.buildInfo = `Draft build ${expect} · ${Math.round(pair.ms)} ms${this.kind === 'stub' ? ' · preview renderer' : ''}`;
+    this.buildInfo = t('Draft build {expect} · {ms} ms', { expect, ms: Math.round(pair.ms) }) + (this.kind === 'stub' ? t(' · preview renderer') : '');
     this.drawSource();
     this.floors(pair.twin.floors as Record<string, { name?: string }>, v);
   }
@@ -388,7 +389,7 @@ export class RenderMode {
     this.ha = a;
     const b = this.q<HTMLButtonElement>('[data-source=live]'), why = this.q('.render-live-why');
     b.disabled = !a.ok;
-    b.title = a.ok ? `Live: the real states of ${a.url}. Observe only until you enable control.` : a.why;
+    b.title = a.ok ? t('Live: the real states of {url}. Observe only until you enable control.', { url: a.url }) : a.why;
     why.hidden = a.ok;
     why.textContent = a.ok ? '' : a.why;
   }
@@ -434,13 +435,13 @@ export class RenderMode {
       b.classList.toggle('on', on);
       b.setAttribute('aria-pressed', String(on));
     }
-    this.q('.render-panel').setAttribute('aria-label', live ? 'Live states' : 'Simulated states');
+    this.q('.render-panel').setAttribute('aria-label', live ? t('Live states') : t('Simulated states'));
     const info = this.q('.render-info');
     info.replaceChildren();
     if (this.buildInfo) {
       info.append(this.buildInfo);
-      if (live && this.ha?.ok) info.append(h('span', { class: 'render-address', title: this.ha.url }, `Live from ${this.ha.url}`));
-      else info.append(' · Simulated');
+      if (live && this.ha?.ok) info.append(h('span', { class: 'render-address', title: this.ha.url }, t('Live from {url}', { url: this.ha.url })));
+      else info.append(t(' · Simulated'));
     }
     const box = this.q('.render-controls');
     if (live && this.live) box.replaceChildren(this.live.panel);
@@ -461,7 +462,7 @@ export class RenderMode {
     el.replaceChildren();
     if (this.floor !== 'outdoor' && !(this.floor in floors)) this.floor = 'all';
     for (const k of ['all', ...Object.keys(floors)]) {
-      const b = h('button', { type: 'button', 'data-floor': k, class: k === this.floor ? 'on' : '' }, k === 'all' ? 'All floors' : floors[k]?.name || k);
+      const b = h('button', { type: 'button', 'data-floor': k, class: k === this.floor ? 'on' : '' }, k === 'all' ? t('All floors') : floors[k]?.name || k);
       b.onclick = () => {
         this.floor = k;
         v.setFloor(k);

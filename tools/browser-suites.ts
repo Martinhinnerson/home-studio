@@ -84,6 +84,7 @@ export const SUITES: Suite[] = [
   { name: 'header', script: 'header', secs: 4, paths: ['src/app/{index.html,style.css,main.ts}', 'test/browser/header.ts'] },
   { name: 'ao', script: 'ao', secs: 4, paths: ['src/viewer/ao.ts', 'src/app/viewport.ts', 'src/app/index.html', 'src/app/main.ts', 'test/browser/ao.ts'] },
   { name: 'layers', script: 'layers', secs: 60, limit: 240, weight: 2, paths: ['src/viewer/**', 'src/app/render-mode.ts', 'src/core/capabilities.ts', 'test/browser/layers.ts', 'test/viewer-layers.test.ts'] },
+  { name: 'swedish', script: 'swedish', secs: 10, paths: ['src/app/i18n.ts', 'src/app/lang/**', 'src/app/{index.html,main.ts,room-dialog.ts,lesson.ts,panel.ts}', 'test/browser/swedish.ts'] },
   { name: 'views-panel', script: 'views-panel', secs: 8, paths: ['src/app/views-*', 'src/core/ops/view.ts', 'src/core/views.ts', 'src/app/{index.html,main.ts}', 'test/browser/views-panel.ts'] },
   { name: 'tour', script: 'tour', secs: 40, limit: 270, paths: ['src/app/film*', 'src/app/views-*', 'src/app/viewport.ts', 'test/browser/tour.ts'] },
   { name: 'views', script: 'views', secs: 30, limit: 150, paths: ['src/viewer/**', 'src/core/views.ts', 'test/browser/views.ts', 'test/views.test.ts'] },

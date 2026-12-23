@@ -6,6 +6,7 @@ import type { House } from '../core/spec.ts';
 import { studyDay, type DayStudy, type WindowSun } from '../core/sun-study.ts';
 import { h } from './panel.ts';
 import { SUN, type SimulatedStates } from './render-sim.ts';
+import { t } from './i18n.ts';
 
 const COMPASS = ['N', 'NE', 'E', 'SE', 'S', 'SW', 'W', 'NW'];
 /** The viewer draws the sun's light from no lower than this (viewer/core.ts). */
@@ -25,24 +26,24 @@ export function sunSection(src: SimulatedStates, house: House | null, located: b
   let floor = 'all';
   let study: DayStudy | null = null;
 
-  const date = h('input', { type: 'date', 'data-sim': 'date', 'aria-label': 'Date' }) as HTMLInputElement;
+  const date = h('input', { type: 'date', 'data-sim': 'date', 'aria-label': t('Date') }) as HTMLInputElement;
   date.value = src.settings.date;
   const readout = h('span', { class: 'muted sun-readout' });
-  const time = h('input', { type: 'range', min: '0', max: '1435', step: '5', 'data-sim': 'time', 'aria-label': 'Time of day' }) as HTMLInputElement;
+  const time = h('input', { type: 'range', min: '0', max: '1435', step: '5', 'data-sim': 'time', 'aria-label': t('Time of day') }) as HTMLInputElement;
   time.value = String(src.settings.minutes);
   const track = h('div', { class: 'sun-track', 'aria-hidden': 'true' });
   const marks = h('p', { class: 'sun-marks muted', 'data-sun': 'marks' }, '');
   const low = h('p', { class: 'sun-note muted', 'data-sun': 'low', hidden: '' },
-    `Low sun: the 3D view draws its shadows as from ${LOWEST_LIGHT}° up. The hours below use its true height.`);
+    t('Low sun: the 3D view draws its shadows as from {LOWEST_LIGHT}° up. The hours below use its true height.', { LOWEST_LIGHT }));
   const windows = h('div', { class: 'sun-windows', 'data-sun': 'windows' });
   const about = h('p', { class: 'sun-note muted' },
-    `Walls and roofs shade; terrain, trees, neighbours, balconies and weather do not. +y is north.${timeZone ? ` Times in ${timeZone}.` : ''}`
-    + (located ? '' : ` The house has no latitude and longitude: ${Math.round(latitude)}° N is assumed.`));
+    t('Walls and roofs shade; terrain, trees, neighbours, balconies and weather do not. +y is north.') + (timeZone ? t(' Times in {timeZone}.', { timeZone }) : '')
+    + (located ? '' : t(' The house has no latitude and longitude: {lat}° N is assumed.', { lat: Math.round(latitude) })));
 
   const showSun = () => {
     const a = src.state(SUN)?.attributes ?? {};
     const el = Number(a.elevation), az = Number(a.azimuth);
-    const sun = `sun ${el > 0 ? `${Math.round(el)}° up` : 'down'}, ${COMPASS[Math.round(az / 45) % 8]}`;
+    const sun = t('sun {where}, {direction}', { where: el > 0 ? t('{deg}° up', { deg: Math.round(el) }) : t('down'), direction: t(COMPASS[Math.round(az / 45) % 8]!) });
     readout.textContent = `${hhmm(src.settings.minutes)} · ${sun}`;
     time.setAttribute('aria-valuetext', `${hhmm(src.settings.minutes)}, ${sun}`);
     low.hidden = !(el > 0 && el < LOWEST_LIGHT);
@@ -51,16 +52,16 @@ export function sunSection(src: SimulatedStates, house: House | null, located: b
   const showMarks = () => {
     const rise = study?.sunrise, set = study?.sunset;
     marks.textContent = !study ? ''
-      : study.state === 'polar-night' ? 'The sun does not rise.'
-      : study.state === 'midnight-sun' ? 'The sun does not set.'
-      : `Sunrise ${rise ?? '–'} · Sunset ${set ?? '–'}`;
+      : study.state === 'polar-night' ? t('The sun does not rise.')
+      : study.state === 'midnight-sun' ? t('The sun does not set.')
+      : t('Sunrise {n} · Sunset {n2}', { n: rise ?? '–', n2: set ?? '–' });
     // the daylight on the slider's own scale; the insets are half the thumb
     const at = (m: number) => `calc(8px + (100% - 16px) * ${(Math.min(1435, m) / 1435).toFixed(4)})`;
     const from = rise ? minutesOf(rise) : 0, to = set ? minutesOf(set) : 1440;
     const spans: [number, number][] = !study || study.state === 'polar-night' ? []
       : study.state === 'midnight-sun' ? [[0, 1440]] : from <= to ? [[from, to]] : [[0, to], [from, 1440]];
     track.replaceChildren(...spans.map(([a, b]) => h('span', { class: 'day', style: `left:${at(a)};width:calc(${at(b)} - ${at(a)})` })),
-      ...[[rise, 'Sunrise'], [set, 'Sunset']].flatMap(([t, name]) => (t ? [h('span', { class: 'mark', 'data-sun': name!.toLowerCase(), title: `${name} ${t}`, style: `left:${at(minutesOf(t))}` })] : [])));
+      ...[[rise, t('Sunrise')], [set, t('Sunset')]].flatMap(([t, name]) => (t ? [h('span', { class: 'mark', 'data-sun': name!.toLowerCase(), title: `${name} ${t}`, style: `left:${at(minutesOf(t))}` })] : [])));
   };
 
   const showWindows = () => {
@@ -73,15 +74,15 @@ export function sunSection(src: SimulatedStates, house: House | null, located: b
       if (floors.length > 1) windows.append(h('h6', {}, f.name || f.id));
       const seen = new Map<string, number>();
       windows.append(h('ul', {}, ...list.map((w: WindowSun) => {
-        const base = `${w.room ?? 'Window'}, ${w.facing}`, n = (seen.get(base) ?? 0) + 1;
+        const base = `${w.room ?? t('Window')}, ${t(w.facing)}`, n = (seen.get(base) ?? 0) + 1;
         seen.set(base, n);
-        return h('li', { 'data-window': w.id, title: `${w.id} · faces ${w.bearing}°` },
+        return h('li', { 'data-window': w.id, title: t('{id} · faces {bearing}°', { id: w.id, bearing: w.bearing }) },
           h('span', {}, n > 1 ? `${base} (${n})` : base),
           h('b', {}, `${w.hours.toFixed(1)} h`),
-          h('small', { class: 'muted' }, w.first ? `between ${w.first} and ${w.last}` : 'no direct sun'));
+          h('small', { class: 'muted' }, w.first ? t('between {first} and {last}', { first: w.first, last: w.last! }) : t('no direct sun')));
       })));
     }
-    if (!windows.children.length) windows.append(h('p', { class: 'muted' }, 'No windows in outer walls here.'));
+    if (!windows.children.length) windows.append(h('p', { class: 'muted' }, t('No windows in outer walls here.')));
   };
 
   const restudy = () => {
@@ -96,8 +97,8 @@ export function sunSection(src: SimulatedStates, house: House | null, located: b
   showSun();
   restudy();
 
-  const el = h('section', { class: 'render-sec sun' }, h('h5', {}, 'Sun and time'),
+  const el = h('section', { class: 'render-sec sun' }, h('h5', {}, t('Sun and time')),
     h('div', { class: 'row' }, date, readout), time, track, marks, low,
-    h('details', { open: '' }, h('summary', {}, h('h5', {}, 'Direct sun by window')), windows), about);
+    h('details', { open: '' }, h('summary', {}, h('h5', {}, t('Direct sun by window'))), windows), about);
   return { el, setFloor: (f) => { if (f !== floor) { floor = f; showWindows(); } } };
 }

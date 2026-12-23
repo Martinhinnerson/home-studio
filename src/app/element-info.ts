@@ -1,6 +1,7 @@
 import { Box3, Vector3 } from 'three';
 import type { Editor, Selection } from './editor.ts';
 import type { Path } from './document.ts';
+import { t } from './i18n.ts';
 
 export function webLink(value: string) {
   try {
@@ -18,7 +19,7 @@ export function modelSize(ed: Editor, s: Selection | null): string {
   if (!ed.ready || !ed.house) return '';
   const floor = ed.house.floors[ed.floorIndex];
   if (!floor) return '';
-  if (!s) return 'Level ' + floor.z + ' m · Ceiling ' + floor.height + ' m';
+  if (!s) return t('Level ') + floor.z + t(' m · Ceiling ') + floor.height + ' m';
   if (s.kind === 'opening') {
     const v = ed.doc!.get(s.path) as any;
     const defaults = {...ed.raw.defaults, ...ed.raw.floors[ed.floorIndex]};
@@ -27,7 +28,7 @@ export function modelSize(ed: Editor, s: Selection | null): string {
     const height = door ? v.door?.height ?? floor.door_height :
       v.type === 'open' ? floor.height : (v.head ?? floor.head) - (v.sill ?? floor.sill);
     if (![width,height].every(Number.isFinite)) return '';
-    return 'Width × height · ' + dimensions(width,height);
+    return t('Width × height · ') + dimensions(width,height);
   }
   if (s.kind !== 'item' || !s.uid) return '';
   ed.vp.root.updateMatrixWorld(true);
@@ -35,7 +36,7 @@ export function modelSize(ed: Editor, s: Selection | null): string {
   for (const o of ed.vp.objectsWhere(x => x.uid === s.uid || String(x.uid ?? '').startsWith(s.uid + '/'))) box.expandByObject(o, true);
   if (box.isEmpty()) return '';
   const size = box.getSize(new Vector3());
-  return 'Model extents X × Y × Z · ' + dimensions(size.x,size.z,size.y);
+  return t('Model extents X × Y × Z · ') + dimensions(size.x,size.z,size.y);
 }
 
 // User annotations live on the selected YAML mapping and never enter HA bindings.
@@ -50,14 +51,14 @@ export function infoSection(ed: Editor, path: Path, raw: any, s: Selection | nul
   if (typeof info !== 'object' || Array.isArray(info)) return section;
   const details = document.createElement('details');
   const summary = document.createElement('summary');
-  summary.textContent = 'Properties, links & notes';
+  summary.textContent = t('Properties, links & notes');
   details.open = !!raw.info;
   details.append(summary);
   section.append(details);
   const root = [...path,'info'];
   const notes = document.createElement('textarea');
-  notes.setAttribute('aria-label','Element notes');
-  notes.placeholder = 'Notes';
+  notes.setAttribute('aria-label',t('Element notes'));
+  notes.placeholder = t('Notes');
   notes.value = info.notes ?? '';
   notes.onchange = () => ed.edit(d => {
     if (notes.value.trim()) d.set([...root,'notes'],notes.value);
@@ -92,7 +93,7 @@ export function infoSection(ed: Editor, path: Path, raw: any, s: Selection | nul
       field.value = String(value);
       field.onchange = () => {
         if (links && !webLink(field.value)) {
-          ed.toast('Enter an http or https URL');
+          ed.toast(t('Enter an http or https URL'));
           field.value = String(value);
           return;
         }
@@ -100,23 +101,23 @@ export function infoSection(ed: Editor, path: Path, raw: any, s: Selection | nul
       };
       const remove = document.createElement('button');
       remove.textContent = '×';
-      remove.title = 'Remove ' + label;
+      remove.title = t('Remove ') + label;
       remove.onclick = () => ed.edit(d => d.remove([...root,kind,label]));
       row.append(title,field,remove);
       details.append(row);
     }
     const form = document.createElement('form');
-    const key = input(links ? 'Link name' : 'Property');
-    const value = input(links ? 'https://…' : 'Value');
+    const key = input(links ? t('Link name') : t('Property'));
+    const value = input(links ? 'https://…' : t('Value'));
     const add = document.createElement('button');
     add.textContent = '+';
-    add.title = links ? 'Add link' : 'Add property';
+    add.title = links ? t('Add link') : t('Add property');
     form.append(key,value,add);
     form.onsubmit = e => {
       e.preventDefault();
       const label = key.value.trim(), text = value.value.trim();
-      if (!label || !text || label in entries) return ed.toast('Enter a unique name and a value');
-      if (links && !webLink(text)) return ed.toast('Enter an http or https URL');
+      if (!label || !text || label in entries) return ed.toast(t('Enter a unique name and a value'));
+      if (links && !webLink(text)) return ed.toast(t('Enter an http or https URL'));
       ed.edit(d => d.set([...root,kind,label],text));
     };
     details.append(form);

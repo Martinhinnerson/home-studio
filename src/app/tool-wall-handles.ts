@@ -10,6 +10,7 @@ import { FloatInput } from './tool-input.ts';
 import { parseDraft } from './tool-logic.ts';
 import { toolOverlay } from './tool-overlay.ts';
 import { WallTool } from './tool-walls.ts';
+import { t } from './i18n.ts';
 
 const PARTS = ['from', 'to', 'mid'] as const;
 export type WallPart = (typeof PARTS)[number];
@@ -136,7 +137,7 @@ export class WallHandles {
   private askLength(end: 'from' | 'to', at: { clientX: number; clientY: number }): void {
     const w = this.wall();
     if (!w) return;
-    this.input ??= new FloatInput(this.ed.vp.el, 'length · 3.5 < 90 · x 2 y 1', {
+    this.input ??= new FloatInput(this.ed.vp.el, t('length · 3.5 < 90 · x 2 y 1'), {
       input: (text) => { const d = this.typed(text); this.input?.error(d && !d.ok ? d.message : null); },
       enter: (text) => this.enter(text),
       close: () => { this.typing = null; },

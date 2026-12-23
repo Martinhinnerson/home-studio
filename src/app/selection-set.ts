@@ -9,6 +9,7 @@ import type { Selection } from './editor.ts';
 import { floorWalls } from './edits.ts';
 import { itemFootprint } from './plan-items.ts';
 import { planScene, type PlanLayer } from './plan-pick.ts';
+import { t } from './i18n.ts';
 
 export type P = [number, number];
 
@@ -75,8 +76,8 @@ export function follow(doc: HouseDocument, s: Selection, previous: SelectionAnch
     }
     const value = doc.get(s.path) as any;
     if (value === undefined || !samePosition(previous, anchor(doc, s))) return false;
-    if (s.kind === 'room') s.label = `Room ${value?.name ?? value?.key ?? ''}`;
-    if (s.kind === 'item') s.label = String(value?.name ?? value?.type ?? value?.entity ?? 'Item');
+    if (s.kind === 'room') s.label = t('Room {name}', { name: value?.name ?? value?.key ?? '' });
+    if (s.kind === 'item') s.label = String(value?.name ?? value?.type ?? value?.entity ?? t('Item'));
     return true;
   } catch {
     return false;       // Invalid or duplicate IDs cannot safely identify an edit target.

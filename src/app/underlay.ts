@@ -11,6 +11,7 @@ import { Tool } from './tool-base.ts';
 import { heldMessage, storeImage } from './underlay-files.ts';
 import type { ReadFile } from '../io/contracts.ts';
 import type { Editor } from './editor.ts';
+import { msg, t } from './i18n.ts';
 
 export interface Picture { url: string; aspect: number }     // aspect: height / width
 type Loaded = Picture | 'loading' | 'missing';
@@ -42,7 +43,7 @@ type Mode = 'scale' | 'horizontal' | 'vertical' | 'move' | null;
 
 export class UnderlayTool extends Tool {
   readonly name = 'underlay';
-  readonly hint = 'Trace over a plan image or scan. It is never part of the model or exported drawings.';
+  readonly hint = t('Trace over a plan image or scan. It is never part of the model or exported drawings.');
   private mode: Mode = null;
   private pts: Pt[] = [];
   private grab: { from: Pt; place: Placement; to: Placement } | null = null;
@@ -90,7 +91,7 @@ export class UnderlayTool extends Tool {
       byPath.set(path, p);
       if (p === 'missing' && !this.told.has(path)) {
         this.told.add(path);
-        this.ed.toast(`Plan image missing: ${path}. The calibration is kept; put the file back and reopen, or choose Replace image.`);
+        this.ed.toast(t('Plan image missing: {path}. The calibration is kept; put the file back and reopen, or choose Replace image.', { path }));
       }
       this.redraw();
       this.render();
@@ -101,13 +102,13 @@ export class UnderlayTool extends Tool {
   get guidance() {
     const u = this.underlay, n = this.pts.length;
     let step: string;
-    if (!u) step = 'Add a picture of a floor plan to trace over.';
-    else if (!this.vp.drafting) step = 'Show the plan with Drawing on to see the image.';
-    else if (u.locked) step = 'The image is locked. Unlock it to calibrate or move it.';
-    else if (this.mode === 'scale') step = n === 0 ? 'Set scale: click the first end of a known distance.' : n === 1 ? 'Click the other end.' : 'Enter the real distance and press Apply.';
-    else if (this.mode === 'horizontal' || this.mode === 'vertical') step = `Make ${this.mode}: click ${n ? 'a second point' : 'two points'} along a line that should be ${this.mode}.`;
-    else if (this.mode === 'move') step = 'Drag the image into place.';
-    else step = 'Set the scale first, then straighten and move the image, and lock it.';
+    if (!u) step = t('Add a picture of a floor plan to trace over.');
+    else if (!this.vp.drafting) step = t('Show the plan with Drawing on to see the image.');
+    else if (u.locked) step = t('The image is locked. Unlock it to calibrate or move it.');
+    else if (this.mode === 'scale') step = n === 0 ? t('Set scale: click the first end of a known distance.') : n === 1 ? t('Click the other end.') : t('Enter the real distance and press Apply.');
+    else if (this.mode === 'horizontal' || this.mode === 'vertical') step = t(this.mode === 'vertical' ? (n ? msg('Make vertical: click a second point along a line that should be vertical.') : msg('Make vertical: click two points along a line that should be vertical.')) : (n ? msg('Make horizontal: click a second point along a line that should be horizontal.') : msg('Make horizontal: click two points along a line that should be horizontal.')));
+    else if (this.mode === 'move') step = t('Drag the image into place.');
+    else step = t('Set the scale first, then straighten and move the image, and lock it.');
     return { step, finish: false, cancel: this.mode !== null };
   }
 
@@ -169,7 +170,7 @@ export class UnderlayTool extends Tool {
     const u = this.underlay;
     if (this.mode) el.dataset.mode = this.mode;          // a narrow screen then shows only that mode's controls
     else delete el.dataset.mode;
-    el.replaceChildren(this.button(u ? 'Replace image…' : 'Add image…', () => this.pickFile(), { id: 'add' }));
+    el.replaceChildren(this.button(u ? t('Replace image…') : t('Add image…'), () => this.pickFile(), { id: 'add' }));
     if (u) {
       const locked = u.locked;
       const mode = (label: string, m: Exclude<Mode, null>) => this.button(label, () => {
@@ -181,21 +182,21 @@ export class UnderlayTool extends Tool {
       const fade = document.createElement('input');
       Object.assign(fade, { type: 'range', min: '0.05', max: '1', step: '0.05', value: String(u.opacity) });
       fade.dataset.underlay = 'opacity';
-      fade.setAttribute('aria-label', 'Image opacity');
+      fade.setAttribute('aria-label', t('Image opacity'));
       fade.oninput = () => this.vp.el.querySelector('#plan-paper .underlay-image')?.setAttribute('opacity', fade.value);
       fade.onchange = () => this.set({ opacity: Number(fade.value) });
       const fadeLabel = document.createElement('label');
-      fadeLabel.append('Fade ', fade);
-      el.append(mode('Set scale', 'scale'), mode('Make horizontal', 'horizontal'), mode('Make vertical', 'vertical'), mode('Move', 'move'), fadeLabel,
-        this.check('Lock', 'locked', locked, (on) => { this.reset(); this.set({ locked: on }); }),
-        this.check('Hide', 'hidden', this.hidden, (on) => { this.reset(); this.hidden = on; this.redraw(); this.render(); }),
-        this.button('Remove', () => { this.reset(); this.commit([{ op: 'underlay.remove', floor: this.floorId }]); this.note = ''; this.redraw(); this.render(); }, { id: 'remove' }));
+      fadeLabel.append(t('Fade '), fade);
+      el.append(mode(t('Set scale'), 'scale'), mode(t('Make horizontal'), 'horizontal'), mode(t('Make vertical'), 'vertical'), mode(t('Move'), 'move'), fadeLabel,
+        this.check(t('Lock'), 'locked', locked, (on) => { this.reset(); this.set({ locked: on }); }),
+        this.check(t('Hide'), 'hidden', this.hidden, (on) => { this.reset(); this.hidden = on; this.redraw(); this.render(); }),
+        this.button(t('Remove'), () => { this.reset(); this.commit([{ op: 'underlay.remove', floor: this.floorId }]); this.note = ''; this.redraw(); this.render(); }, { id: 'remove' }));
       if (this.mode === 'scale' && this.pts.length === 2) el.append(this.distanceForm());
     }
     const held = u && this.ed.source?.held?.[u.image];
     const message = u && held ? heldMessage(u.image, held)
       : u && this.ed.source && this.cache.get(this.ed.source.readFile)?.get(u.image) === 'missing'
-        ? `Image missing: ${u.image}. The calibration is kept: put the file back and reopen the house, or choose Replace image.` : this.note;
+        ? t('Image missing: {image}. The calibration is kept: put the file back and reopen the house, or choose Replace image.', { image: u.image }) : this.note;
     if (message) {
       const s = document.createElement('span');
       s.className = 'underlay-note';
@@ -213,15 +214,15 @@ export class UnderlayTool extends Tool {
     input.size = 8;
     input.placeholder = 'e.g. 3.6 m';
     input.dataset.underlay = 'distance';
-    label.append('Real distance ', input);
+    label.append(t('Real distance '), input);
     const apply = document.createElement('button');
-    apply.textContent = 'Apply';
+    apply.textContent = t('Apply');
     apply.dataset.underlay = 'apply';
     form.append(label, apply);
     form.onsubmit = (e) => {
       e.preventDefault();
       const r = parseLength(input.value);
-      if (!r.ok || !(r.metres > 0)) return this.ed.toast(r.ok ? 'The distance must be more than 0.' : r.message);
+      if (!r.ok || !(r.metres > 0)) return this.ed.toast(r.ok ? t('The distance must be more than 0.') : r.message);
       this.calibrate((p) => scaleByPoints(p, this.pts[0], this.pts[1], r.metres));
     };
     queueMicrotask(() => input.focus());
@@ -271,11 +272,11 @@ export class UnderlayTool extends Tool {
         const [x0, y0, x1, y1] = planBounds(f);
         Object.assign(fields, { at: [(x0 + x1) / 2, (y0 + y1) / 2], width: Math.max(10, x1 - x0 + 2) });
       }
-      this.note = stored.written ? `Image kept as ${stored.path}. Save the house to keep its placement.` : '';
+      this.note = stored.written ? t('Image kept as {path}. Save the house to keep its placement.', { path: stored.path }) : '';
       if (!stored.written) this.ed.toast(heldMessage(stored.path, file.name));
       this.set(fields);
     } catch (e) {
-      this.ed.toast((e as Error).message || 'Could not read that image.');
+      this.ed.toast((e as Error).message || t('Could not read that image.'));
     }
   }
 

@@ -11,7 +11,8 @@ export async function buildSite(out: string): Promise<void> {
   mkdirSync(out, { recursive: true });
   const app = await Bun.build({
     entrypoints: [join(root, 'src/app/index.html'), join(root, 'src/app/build-worker.ts')],
-    outdir: out, target: 'browser', minify: true, naming: { entry: '[name].[ext]' },
+    outdir: out, target: 'browser', minify: true, splitting: true,   // the language packs are their own files (#405)
+    naming: { entry: '[name].[ext]' },
   });
   if (!app.success) throw new Error(app.logs.map(String).join('\n'));
   cpSync(join(root, 'library'), join(out, 'library'), { recursive: true, filter: (p) => !p.endsWith('.ts') });

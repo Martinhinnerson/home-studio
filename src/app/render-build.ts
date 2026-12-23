@@ -8,6 +8,7 @@ import type { House } from '../core/spec.ts';
 import type { ReadFile } from '../io/contracts.ts';
 import type { Twin } from '../viewer/contract.ts';
 import type { FromWorker, FromWorkerPair, ToWorker } from './build-worker.ts';
+import { t } from './i18n.ts';
 
 export interface Pair {
   glb: Uint8Array;
@@ -38,7 +39,7 @@ export class PairBuilder {
       w.onmessage = (e: MessageEvent<FromWorker | FromWorkerPair>) => this.message(w, e.data);
       w.onerror = (e) => {
         e.preventDefault?.();
-        this.stop(new Error(`the build worker stopped: ${e.message || 'it could not be loaded'}`));
+        this.stop(new Error(t('the build worker stopped: {why}', { why: e.message || t('it could not be loaded') })));
       };
       this.worker = w;
     } catch { this.failed = true; }

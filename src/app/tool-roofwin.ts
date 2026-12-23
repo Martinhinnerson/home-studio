@@ -11,6 +11,7 @@ import type { P } from './snap.ts';
 import { dryRun } from './tool-dry.ts';
 import { toolOverlay } from './tool-overlay.ts';
 import { docHouse } from './tool-roof.ts';
+import { t } from './i18n.ts';
 
 type P3 = [number, number, number];
 const r2 = (v: number) => Math.round(v * 100) / 100;
@@ -96,7 +97,7 @@ export class RoofWindowPlacer {
     const pts = s.corners.map(([x, y, z]) => [x, y, flat ? this.ed.vp.floorZ() + 0.05 : z] as P3);
     this.ov.set('roofwin-ghost', polyline(pts, bad ? ACCENT : DRAW, true));
     const top = pts[2];
-    this.ov.tag('roofwin', bad ? `Roof window: ${bad.replace(/^site\.roofs\[\d+\]\.windows\[\d+\]: /, '')}` : `Roof window · ${s.roof.name} · ${s.side} slope · at ${r2(s.at)} m · up ${r2(s.up)} m`, [top[0], top[1], top[2] + 0.2], bad ? 'warning' : 'plain');
+    this.ov.tag('roofwin', bad ? t('Roof window: {why}', { why: bad.replace(/^site\.roofs\[\d+\]\.windows\[\d+\]: /, '') }) : t('Roof window · {name} · {side} slope · at {at} m · up {up} m', { name: s.roof.name, side: t(s.side), at: r2(s.at), up: r2(s.up) }), [top[0], top[1], top[2] + 0.2], bad ? 'warning' : 'plain');
     return true;
   }
 

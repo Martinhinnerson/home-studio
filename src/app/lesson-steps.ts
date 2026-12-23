@@ -2,15 +2,16 @@
 // however it was made. Pure.
 import { floorWalls } from './edits.ts';
 import { insideShape, roomShape, shapeRings } from './tool-logic.ts';
+import { t } from './i18n.ts';
 
 export type StepId = 'room' | 'second' | 'door' | 'window' | 'furniture' | 'view3d';
 export const STEPS: { id: StepId; title: string; text: string }[] = [
-  { id: 'room', title: 'Add a room', text: 'Give a room a name, a width and a depth.' },
-  { id: 'second', title: 'Add a second room beside it', text: 'Select the first room, then add another one next to it.' },
-  { id: 'door', title: 'Cut a door between them', text: 'Choose Door and click the wall the two rooms share.' },
-  { id: 'window', title: 'Place a window', text: 'Choose Window and click an outside wall.' },
-  { id: 'furniture', title: 'Place a piece of furniture', text: 'Pick something from the library and click in a room.' },
-  { id: 'view3d', title: 'Look in 3D', text: 'Switch to 3D and drag to look around.' },
+  { id: 'room', title: t('Add a room'), text: t('Give a room a name, a width and a depth.') },
+  { id: 'second', title: t('Add a second room beside it'), text: t('Select the first room, then add another one next to it.') },
+  { id: 'door', title: t('Cut a door between them'), text: t('Choose Door and click the wall the two rooms share.') },
+  { id: 'window', title: t('Place a window'), text: t('Choose Window and click an outside wall.') },
+  { id: 'furniture', title: t('Place a piece of furniture'), text: t('Pick something from the library and click in a room.') },
+  { id: 'view3d', title: t('Look in 3D'), text: t('Switch to 3D and drag to look around.') },
 ];
 
 type Edge = [[number, number], [number, number]];
@@ -56,12 +57,12 @@ export function houseSteps(raw: any): Record<Exclude<StepId, 'view3d'>, boolean>
 
 /** The made-up house the lesson runs on: an empty lot, no Home Assistant bindings. */
 export const PRACTICE_HOUSE = `# A made-up house for the practice lesson. Metres; x east, y north.
-house: Practice house
+house: ${t('Practice house')}
 defaults: {outer_wall: 0.3, wall: 0.12}
 site: {ground: grass, grade: -0.3, plot: [-12, -10, 12, 10]}
 floors:
   - id: ground
-    name: Ground floor
+    name: ${t('Ground floor')}
     z: 0
 `;
 export const PRACTICE_LABEL = 'practice house';

@@ -8,6 +8,7 @@ import type { Floor } from '../core/spec.ts';
 import { roomGeometry } from '../geom/room-geometry.ts';
 import { coverageView } from './coverage-overlay.ts';
 import type { Editor } from './editor.ts';
+import { t } from './i18n.ts';
 
 export const LIGHT_KEY = 'home-studio:light-levels';
 const PLANE = 0.8;
@@ -18,13 +19,13 @@ const BAND_NAMES = ['under 50', '50–100', '100–200', '200–300', '300–500
 export const bandOf = (lux: number) => { let i = 0; while (i < BAND_EDGES.length && lux >= BAND_EDGES[i]!) i++; return i; };
 
 export const lightAssumptions = [
-  `Light falling on a level ${Math.round(PLANE * 100)} cm above the floor, straight from the lamps.`,
-  'No light bounced off ceilings or walls and no daylight, so real rooms are somewhat brighter.',
-  'Walls block light. Windows let it through between sill and head; open passages let it through.',
-  'A door blocks light unless it is drawn open (an opening angle above 0°).',
-  'Furniture, stairs and beams cast no shadow.',
-  `A lamp with watts but no lumens counts as ${LIGHT_EFFICACY} lm per watt; with neither it is left out.`,
-  'Targets are typical average values, not a standard. “High” means over 1.5 times the target.',
+  t('Light falling on a level {cm} cm above the floor, straight from the lamps.', { cm: Math.round(PLANE * 100) }),
+  t('No light bounced off ceilings or walls and no daylight, so real rooms are somewhat brighter.'),
+  t('Walls block light. Windows let it through between sill and head; open passages let it through.'),
+  t('A door blocks light unless it is drawn open (an opening angle above 0°).'),
+  t('Furniture, stairs and beams cast no shadow.'),
+  t('A lamp with watts but no lumens counts as {n} lm per watt; with neither it is left out.', { n: LIGHT_EFFICACY }),
+  t('Targets are typical average values, not a standard. “High” means over 1.5 times the target.'),
 ];
 
 /** The floor's grids as a picture: filled bands, a line where the band changes, a lux value here and there. */
@@ -96,7 +97,7 @@ export class LightingView {
     try { this.on = localStorage.getItem(LIGHT_KEY) === '1'; } catch { /* storage unavailable */ }
     this.card = document.createElement('section');
     this.card.className = 'light-card';
-    this.card.setAttribute('aria-label', 'Light levels');
+    this.card.setAttribute('aria-label', t('Light levels'));
     this.card.hidden = true;
     ed.vp.el.appendChild(this.card);
     // the two plan fills would hide each other: showing one switches the other off
@@ -198,9 +199,9 @@ export class LightingView {
     const head = el('header');
     const close = el('button', '×') as HTMLButtonElement;
     close.type = 'button';
-    close.setAttribute('aria-label', 'Hide light levels');
+    close.setAttribute('aria-label', t('Hide light levels'));
     close.onclick = () => this.set(false);
-    head.append(el('h4', 'Light levels (lux)'), close);
+    head.append(el('h4', t('Light levels (lux)')), close);
     const legend = el('div', '', 'light-legend');
     BAND_NAMES.forEach((name, i) => {
       const item = el('span'), chip = el('i');
@@ -212,7 +213,7 @@ export class LightingView {
     rooms.open = this.listOpen;
     rooms.ontoggle = () => { this.listOpen = rooms.open; };
     const table = el('table'), thead = el('thead'), titles = el('tr'), body = el('tbody');
-    for (const t of ['Room', 'Average', 'Lowest', 'Target']) titles.append(el('th', t));
+    for (const title of [t('Room'), t('Average'), t('Lowest'), t('Target')]) titles.append(el('th', title));
     thead.append(titles);
     for (const r of result.rooms) {
       const row = el('tr');
@@ -225,17 +226,17 @@ export class LightingView {
       body.append(row);
     }
     table.append(thead, body);
-    rooms.append(el('summary', 'Rooms'), table);
+    rooms.append(el('summary', t('Rooms')), table);
     const about = el('details') as HTMLDetailsElement;
     about.open = this.assumptionsOpen;
     about.ontoggle = () => { this.assumptionsOpen = about.open; };
     const list = el('ul');
     for (const a of lightAssumptions) list.append(el('li', a));
-    about.append(el('summary', 'What this assumes'), list);
+    about.append(el('summary', t('What this assumes')), list);
     const counted = floor.lamps.length - result.unrated.length;
     const notes: HTMLElement[] = [];
-    if (!floor.lamps.length) notes.push(el('p', 'No lamps on this floor. Place one with the Devices tool (B).'));
-    else if (result.unrated.length) notes.push(el('p', `${result.unrated.length} of ${floor.lamps.length} lamps have no output set and are not counted. Select one and give it lumens.`));
+    if (!floor.lamps.length) notes.push(el('p', t('No lamps on this floor. Place one with the Devices tool (B).')));
+    else if (result.unrated.length) notes.push(el('p', t('{n} of {total} lamps have no output set and are not counted. Select one and give it lumens.', { n: result.unrated.length, total: floor.lamps.length })));
     this.card.replaceChildren(head, rooms, legend, ...notes, about);   // rooms first: on a phone the card is short
     this.card.hidden = false;
     this.card.dataset.lamps = String(counted);

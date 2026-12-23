@@ -34,9 +34,10 @@ import { featureSections, isFeaturePath, siteOverview } from './panel-site.ts';
 import { terrainSections } from './panel-terrain.ts';
 import { isTerrainPath } from './terrain-edit.ts';
 import { roofSection } from './tool-roof.ts';
+import { t } from './i18n.ts';
 
-const KIND_WORD: Record<string, string> = { wall: 'Wall', room: 'Room', item: 'Item', stair: 'Stairs', roof: 'Roof' };
-const SIDES: Record<string, string> = { n: 'North face', s: 'South face', e: 'East face', w: 'West face', left: 'Left face', right: 'Right face' };
+const KIND_WORD: Record<string, string> = { wall: t('Wall'), room: t('Room'), item: t('Item'), stair: t('Stairs'), roof: t('Roof') };
+const SIDES: Record<string, string> = { n: t('North face'), s: t('South face'), e: t('East face'), w: t('West face'), left: t('Left face'), right: t('Right face') };
 
 const MATERIAL_KEYS = new Set(['material', 'floor', 'facade', 'plinth', 'frame', 'fabric', 'soft', 'metal', 'legs', 'bedding', 'gables', 'gutters', 'ground', 'roof']);
 /** The file keys that hold metres: their fields under Advanced take units ("35 cm"). */
@@ -90,10 +91,10 @@ export class Panel {
     // Some specialized controls (elevation, HA search) restore the previous
     // value themselves. Never overwrite that feedback with a save success.
     if (!this.rejected && field.isConnected && field.value !== typed) {
-      this.reject('Edit reverted. Check the field before saving.');
+      this.reject(t('Edit reverted. Check the field before saving.'));
     }
     // A shared control keeps a refused value in the field, with its message beside it (#207).
-    if (!this.rejected && field.isConnected && field.getAttribute('aria-invalid') === 'true') this.reject('Check the marked field before saving.');
+    if (!this.rejected && field.isConnected && field.getAttribute('aria-invalid') === 'true') this.reject(t('Check the marked field before saving.'));
     return !this.rejected;
   }
 
@@ -169,9 +170,9 @@ export class Panel {
     if (this.tab === 'house') return this.renderHouse();
     if (!s) {
       if (tool !== 'paint') {
-        const go = btn('House', () => this.setTab('house'));
+        const go = btn(t('House'), () => this.setTab('house'));
         go.className = 'link';
-        this.el.append(h('p', { class: 'sub empty-hint' }, 'Select a wall, an opening, a room or an item to see its properties here, or open the ', go, '.'));
+        this.el.append(h('p', { class: 'sub empty-hint' }, t('Select a wall, an opening, a room or an item to see its properties here, or open the '), go, '.'));
       }
       return;
     }
@@ -186,9 +187,9 @@ export class Panel {
     const room = s.kind === 'room' ? roomSummary(value) : null;
     if (room) {
       const crumbs = h('div', { class: 'crumbs' });
-      const house = btn('House', () => { ed.select(null); this.setTab('house'); });
+      const house = btn(t('House'), () => { ed.select(null); this.setTab('house'); });
       house.className = 'link';
-      crumbs.append(house, ' › Rooms › ', room.name);
+      crumbs.append(house, t(' › Rooms › '), room.name);
       this.el.append(crumbs);
     }
     const ic = h('span', { class: 'ic' });
@@ -197,7 +198,7 @@ export class Panel {
     if (room) {
       this.el.append(h('div', { class: 'room-details' },
         h('strong', {}, room.measured),
-        h('span', {}, 'Home Assistant area · ' + (room.haArea || 'Unassigned'))));
+        h('span', {}, t('Home Assistant area · ') + (room.haArea || t('Unassigned')))));
       if (room.error) this.el.append(h('div', { class: 'err' }, room.error));
     }
     const obj = value && typeof value === 'object' && !Array.isArray(value) ? value : null;
@@ -210,7 +211,7 @@ export class Panel {
     const adv = h('details', { class: 'adv' }) as HTMLDetailsElement;
     adv.dataset.path = s.path.join('.');
     adv.open = !friendly || this.advancedOpen === adv.dataset.path;
-    adv.append(h('summary', {}, 'Advanced · file keys'), h('div', { class: 'sub path' }, s.path.join(' › ')));
+    adv.append(h('summary', {}, t('Advanced · file keys')), h('div', { class: 'sub path' }, s.path.join(' › ')));
     const elevation = s.kind === 'item' && !!itemElevation(doc, s.path);
     if (obj) this.fields(adv, s.path, elevation ? Object.fromEntries(Object.entries(obj).filter(([k]) => k !== 'z')) : obj, s);
     else this.field(adv, s.path, s.kind === 'wall' ? 'line' : String(s.path[s.path.length - 1]), value);
@@ -218,13 +219,13 @@ export class Panel {
     this.el.append(adv);
     const act = h('div', { class: 'actions' });
     if (s.kind === 'item' && s.uid && itemPlace(value)) {
-      act.append(iconBtn('turn', 'Turn 90°', () => ed.edit((d) => applyCommands(d, [{op:'turn',id:s.uid!,deg:90}]))), btn('Turn −90°', () => ed.edit((d) => applyCommands(d, [{op:'turn',id:s.uid!,deg:-90}]))));
+      act.append(iconBtn('turn', t('Turn 90°'), () => ed.edit((d) => applyCommands(d, [{op:'turn',id:s.uid!,deg:90}]))), btn(t('Turn −90°'), () => ed.edit((d) => applyCommands(d, [{op:'turn',id:s.uid!,deg:-90}]))));
     }
-    if (s.kind === 'opening') act.append(btn('Select wall', () => ed.select(ed.selectionFrom({ src: s.wall }))));
-    const del = iconBtn('trash', 'Delete ' + (s.kind === 'opening' || (s.kind === 'roof' && s.path[3] === 'windows') ? d.title : KIND_WORD[s.kind] ?? 'this').toLowerCase(), () => this.actions.remove());
+    if (s.kind === 'opening') act.append(btn(t('Select wall'), () => ed.select(ed.selectionFrom({ src: s.wall }))));
+    const del = iconBtn('trash', t('Delete {what}', { what: (s.kind === 'opening' || (s.kind === 'roof' && s.path[3] === 'windows') ? d.title : KIND_WORD[s.kind] ?? t('this')).toLowerCase() }), () => this.actions.remove());
     del.classList.add('danger');
-    del.title = 'Delete (Del)';
-    del.append(h('kbd', {}, 'Del'));
+    del.title = t('Delete (Del)');
+    del.append(h('kbd', {}, t('Del')));
     act.append(del);
     this.el.append(act);
   }
@@ -258,15 +259,15 @@ export class Panel {
       const kinds = isLamp ? LAMP_KINDS : isDevice ? DEVICE_KINDS : isPower ? POWER_KINDS : null;
       if (kinds) {
         const current = v.kind ?? (isLamp ? 'ceiling' : isPower ? 'appliance' : '');
-        add('Device',
-          choose('Kind', kinds, current, kind => update({ kind, ...(isDevice && v.type === (DEVICE_TYPE[current] ?? 'box') ? { type: DEVICE_TYPE[kind] ?? 'box' } : {}) })),
-          isLamp && FACING_LAMPS.includes(current) && choose('Faces', ['n', 'e', 's', 'w'], v.out ?? 's', out => update({ out })));
+        add(t('Device'),
+          choose(t('Kind'), kinds, current, kind => update({ kind, ...(isDevice && v.type === (DEVICE_TYPE[current] ?? 'box') ? { type: DEVICE_TYPE[kind] ?? 'box' } : {}) })),
+          isLamp && FACING_LAMPS.includes(current) && choose(t('Faces'), ['n', 'e', 's', 'w'], v.out ?? 's', out => update({ out })));
       }
-      if (list === 'motion') add('Position', this.row('Room', String(v.room ?? '')),
-        this.row('Height', this.num([...p, 'z'], v.z, 'm')));
+      if (list === 'motion') add(t('Position'), this.row(t('Room'), String(v.room ?? '')),
+        this.row(t('Height'), this.num([...p, 'z'], v.z, 'm')));
       const view = sensorViewSection(ed, s, v, update);   // field of view, range, direction (#392)
       if (view) this.el.append(view);
-      if (isLamp) add('Mounting', this.row('Height', this.num([...p, 'z'], v.z, 'm')));
+      if (isLamp) add(t('Mounting'), this.row(t('Height'), this.num([...p, 'z'], v.z, 'm')));
       if (isLamp) this.el.append(lampLightSection(ed, v, update));
       const key = isPower ? 'sensor' : 'entity';
       const domain = isLamp ? 'light' : isPower ? 'sensor' : isDevice ? undefined : 'binary_sensor';
@@ -274,14 +275,14 @@ export class Panel {
       entity.onchange = () => {
         const value = entity.value.trim();
         if (value === (v[key] ?? '')) return;
-        if (!value && v[key] && !confirm(`Remove the binding to ${v[key]}?`)) { entity.value = v[key]; return; }
+        if (!value && v[key] && !confirm(t('Remove the binding to {n}?', { n: v[key] }))) { entity.value = v[key]; return; }
         update({ entity: value || null, drop_refs: !value });
       };
-      add('Home Assistant', this.row('Entity', entity));
+      add(t('Home Assistant'), this.row(t('Entity'), entity));
       if (isDevice) {
-        const model = h('input', { type: 'text', value: v.model ?? '', placeholder: 'lib:<id> or a .glb', 'aria-label': 'Model' }) as HTMLInputElement;
+        const model = h('input', { type: 'text', value: v.model ?? '', placeholder: t('lib:<id> or a .glb'), 'aria-label': t('Model') }) as HTMLInputElement;
         model.onchange = () => update({ model: model.value.trim() || null });
-        add('Model', this.row('Model', model));
+        add(t('Model'), this.row(t('Model'), model));
       }
       if (!isDevice) return true;
     }
@@ -289,61 +290,61 @@ export class Panel {
     if (s.kind === 'wall') {
       const l = wallLine(v);
       const len = l ? Math.hypot(l[1][0] - l[0][0], l[1][1] - l[0][1]) : null;
-      add('Size',
-        len !== null && this.row('Length', h('span', { class: 'ro' }, fmt(Math.round(len * 1000) / 1000) + ' m')),
-        this.row('Thickness', this.num([...p, 'thickness'], v.thickness, 'm', fmt(v.outer ? defs.outer_wall ?? 0.3 : defs.wall ?? 0.12))),
-        v.outer && this.row('Top', this.num([...p, 'top'], v.top, 'm', 'next floor')),
-        this.row('Kind', this.seg([['inner', 'Inner'], ['outer', 'Outer']], v.outer ? 'outer' : 'inner', k => this.set([...p, 'outer'], k === 'outer'))));
-      if (Array.isArray(v.from) && Array.isArray(v.to)) add('Position',
-        this.row('Start', this.num([...p, 'from', 0], v.from[0], 'x'), this.num([...p, 'from', 1], v.from[1], 'y')),
-        this.row('End', this.num([...p, 'to', 0], v.to[0], 'x'), this.num([...p, 'to', 1], v.to[1], 'y')));
+      add(t('Size'),
+        len !== null && this.row(t('Length'), h('span', { class: 'ro' }, fmt(Math.round(len * 1000) / 1000) + ' m')),
+        this.row(t('Thickness'), this.num([...p, 'thickness'], v.thickness, 'm', fmt(v.outer ? defs.outer_wall ?? 0.3 : defs.wall ?? 0.12))),
+        v.outer && this.row(t('Top'), this.num([...p, 'top'], v.top, 'm', 'next floor')),
+        this.row(t('Kind'), this.seg([['inner', t('Inner')], ['outer', t('Outer')]], v.outer ? 'outer' : 'inner', k => this.set([...p, 'outer'], k === 'outer'))));
+      if (Array.isArray(v.from) && Array.isArray(v.to)) add(t('Position'),
+        this.row(t('Start'), this.num([...p, 'from', 0], v.from[0], 'x'), this.num([...p, 'from', 1], v.from[1], 'y')),
+        this.row(t('End'), this.num([...p, 'to', 0], v.to[0], 'x'), this.num([...p, 'to', 1], v.to[1], 'y')));
       const faces = v.finish && typeof v.finish === 'object' && !Array.isArray(v.finish) ? Object.entries(v.finish).filter(([, m]) => typeof m === 'string') : [];
-      add('Finish',
-        this.row('Inside', ...this.mat([...p, 'material'], v.material, 'wall')),
-        v.outer && this.row('Façade', ...this.mat([...p, 'facade'], v.facade, 'house façade', ed.house?.floors[Number(p[1])]?.facade || '')),
+      add(t('Finish|surface'),
+        this.row(t('Inside'), ...this.mat([...p, 'material'], v.material, 'wall')),
+        v.outer && this.row(t('Façade'), ...this.mat([...p, 'facade'], v.facade, 'house façade', ed.house?.floors[Number(p[1])]?.facade || '')),
         ...faces.map(([side, m]) => this.row(SIDES[side] ?? side + ' face', ...this.mat([...p, 'finish', side], m as string))));
       const ops: any[] = Array.isArray(v.openings) ? v.openings : [];
       const list = h('div', { class: 'oplist' });
       ops.forEach((op, i) => {
         const b = btn('', () => ed.select(ed.openingSel(s.src!, i)));
-        b.append(h('span', {}, openingTitle(op)), h('small', {}, `at ${fmt(Number(op?.offset ?? 0))} m · ${op?.width !== undefined ? fmt(Number(op.width)) + ' m wide' : 'default width'}`));
+        b.append(h('span', {}, openingTitle(op)), h('small', {}, t('at {at} m · {width}', { at: fmt(Number(op?.offset ?? 0)), width: op?.width !== undefined ? t('{w} m wide', { w: fmt(Number(op.width)) }) : t('default width') })));
         list.append(b);
       });
-      if (!ops.length) list.append(h('div', { class: 'sub' }, 'None. Use Doors & windows (O) to add one.'));
-      add('Doors & windows · ' + ops.length, list);
+      if (!ops.length) list.append(h('div', { class: 'sub' }, t('None. Use Doors & windows (O) to add one.')));
+      add(t('Doors & windows · ') + ops.length, list);
       return true;
     }
     if (s.kind === 'opening') {
       const door = v.door && typeof v.door === 'object' ? v.door : null;
-      add('Kind', this.row('Kind', this.seg([['window', 'Window'], ['door', 'Door'], ['open', 'Opening']], v.type ?? 'window', k => this.set([...p, 'type'], k))));
-      add('Size',
-        this.row('Width', this.num([...p, 'width'], v.width, 'm', fmt(v.type === 'door' ? defs.door_width ?? 0.9 : defs.window_width ?? 1.2))),
-        v.type !== 'door' && this.row('Sill', this.num([...p, 'sill'], v.sill, 'm', fmt(v.type === 'open' ? 0 : defs.sill ?? 0.9))),
-        this.row('Head', this.num([...p, 'head'], v.head, 'm', fmt(v.type === 'door' ? defs.door_height ?? 2.05 : defs.head ?? 2.1))));
-      add('Position', this.row('From the start', this.num([...p, 'offset'], v.offset, 'm', '0')));
+      add(t('Kind'), this.row(t('Kind'), this.seg([['window', t('Window')], ['door', t('Door')], ['open', t('Opening')]], v.type ?? 'window', k => this.set([...p, 'type'], k))));
+      add(t('Size'),
+        this.row(t('Width'), this.num([...p, 'width'], v.width, 'm', fmt(v.type === 'door' ? defs.door_width ?? 0.9 : defs.window_width ?? 1.2))),
+        v.type !== 'door' && this.row(t('Sill'), this.num([...p, 'sill'], v.sill, 'm', fmt(v.type === 'open' ? 0 : defs.sill ?? 0.9))),
+        this.row(t('Head'), this.num([...p, 'head'], v.head, 'm', fmt(v.type === 'door' ? defs.door_height ?? 2.05 : defs.head ?? 2.1))));
+      add(t('Position'), this.row(t('From the start'), this.num([...p, 'offset'], v.offset, 'm', '0')));
       this.el.append(openingPresets(ed, s));   // #49: type, width, height, sill presets and centre on wall
-      if (door) add('Door',
-        this.row('Name', this.text([...p, 'door', 'name'], door.name, 'Door')),
-        this.row('Hinge', this.text([...p, 'door', 'hinge'], door.hinge, 'start')),
-        this.row('Opens to', this.text([...p, 'door', 'opens'], door.opens, 'side')),
+      if (door) add(t('Door'),
+        this.row(t('Name'), this.text([...p, 'door', 'name'], door.name, t('Door'))),
+        this.row(t('Hinge'), this.text([...p, 'door', 'hinge'], door.hinge, 'start')),
+        this.row(t('Opens to'), this.text([...p, 'door', 'opens'], door.opens, 'side')),
         this.flipRow());
-      if (v.type === 'door') add('Home Assistant', this.row('Sensor', this.ha([...p, 'door', 'entity'], door?.entity, 'entity', 'binary_sensor')));
+      if (v.type === 'door') add(t('Home Assistant'), this.row(t('Sensor'), this.ha([...p, 'door', 'entity'], door?.entity, 'entity', 'binary_sensor')));
       return true;
     }
     if (s.kind === 'room') {
-      add('Room',
-        this.row('Name', this.text([...p, 'name'], v.name, v.key)),
-        this.row('Key', this.text([...p, 'key'], v.key, '')));
+      add(t('Room'),
+        this.row(t('Name'), this.text([...p, 'name'], v.name, v.key)),
+        this.row(t('Key'), this.text([...p, 'key'], v.key, '')));
       const summary = roomSummary(v);
-      add('Measurements',
-        this.row('Area', h('span', {}, summary.measured)),
-        this.row('Boundary length', h('span', { title: 'Geometric perimeter including door spans; not installed trim quantity' }, summary.perimeter)),
-        h('small', {}, 'Includes door spans; not installed trim.'));
-      add('Finish', this.row('Floor', ...this.mat([...p, 'floor'], v.floor, 'none')));
-      add('Home Assistant',
-        this.row('Area', this.ha([...p, 'area'], v.area, 'area')),
-        this.row('Temperature', this.ha([...p, 'temperature'], v.temperature, 'entity', 'sensor')),
-        this.row('Humidity', this.ha([...p, 'humidity'], v.humidity, 'entity', 'sensor')));
+      add(t('Measurements'),
+        this.row(t('Area'), h('span', {}, summary.measured)),
+        this.row(t('Boundary length'), h('span', { title: t('Geometric perimeter including door spans; not installed trim quantity') }, summary.perimeter)),
+        h('small', {}, t('Includes door spans; not installed trim.')));
+      add(t('Finish|surface'), this.row(t('Floor|surface'), ...this.mat([...p, 'floor'], v.floor, 'none')));
+      add(t('Home Assistant'),
+        this.row(t('Area|ha'), this.ha([...p, 'area'], v.area, 'area')),
+        this.row(t('Temperature'), this.ha([...p, 'temperature'], v.temperature, 'entity', 'sensor')),
+        this.row(t('Humidity'), this.ha([...p, 'humidity'], v.humidity, 'entity', 'sensor')));
       const bu = typeof p[1] === 'number' && typeof p[3] === 'number' ? buildupSection(ed, p[1], p[3]) : null;   // #37
       if (bu) this.el.append(bu);
       return true;
@@ -359,34 +360,34 @@ export class Panel {
         mat: (...a) => this.mat(...a), seg: (...a) => this.seg(...a), set: (...a) => this.set(...a) }, s, v);
     }
     if (s.kind === 'item') {
-      add('Item', this.row('Name', this.text([...p, 'name'], v.name, String(v.type ?? ''))), this.row('Type', h('span', { class: 'ro' }, String(v.type ?? '—'))));
-      const pos = this.el.appendChild(h('div', { class: 'sec' }, h('h4', {}, 'Position')));
-      if (Array.isArray(v.at)) pos.append(this.row('At', this.num([...p, 'at', 0], v.at[0], 'x'), this.num([...p, 'at', 1], v.at[1], 'y')),
-        this.row('Turned', this.num([...p, 'rot'], v.rot, '°', '0')));
+      add(t('Item'), this.row(t('Name'), this.text([...p, 'name'], v.name, String(v.type ?? ''))), this.row(t('Type'), h('span', { class: 'ro' }, String(v.type ?? '—'))));
+      const pos = this.el.appendChild(h('div', { class: 'sec' }, h('h4', {}, t('Position'))));
+      if (Array.isArray(v.at)) pos.append(this.row(t('At'), this.num([...p, 'at', 0], v.at[0], 'x'), this.num([...p, 'at', 1], v.at[1], 'y')),
+        this.row(t('Turned'), this.num([...p, 'rot'], v.rot, '°', '0')));
       const elevation = elevationInspector(ed, s);
       if (elevation) pos.append(elevation);
       if (pos.childElementCount === 1) pos.remove();
-      if (Array.isArray(v.size)) add('Size', this.row('W × D × H', ...v.size.slice(0, 3).map((x: number, i: number) => this.num([...p, 'size', i], x, ['w', 'd', 'h'][i]))));
+      if (Array.isArray(v.size)) add(t('Size'), this.row('W × D × H', ...v.size.slice(0, 3).map((x: number, i: number) => this.num([...p, 'size', i], x, ['w', 'd', 'h'][i]))));
       const options = TYPE_OPTIONS[String(v.type)];
-      if (options) add('Options', ...options.map(([key, label, kind, extra]) => {
+      if (options) add(t('Options'), ...options.map(([key, label, kind, extra]) => {
         const path = [...p, key];
         if (kind === 'num') return this.row(label, this.num(path, v[key], String(extra ?? ''), 'default'));
         if (kind === 'list') {                       // whole numbers, comma separated; empty removes the key
           return this.row(label, ...textField<number[]>({
             id: fieldIdOf(path), label, value: Array.isArray(v[key]) ? v[key].join(', ') : '', placeholder: String(extra ?? ''),
-            parse: (t) => {
-              const xs = t.split(/[\s,;]+/).filter(Boolean).map(Number);
-              return xs.every((x) => Number.isInteger(x) && x > 0) ? { ok: true, value: xs } : { ok: false, message: 'Whole numbers, like 2, 3' };
+            parse: (typed) => {
+              const xs = typed.split(/[\s,;]+/).filter(Boolean).map(Number);
+              return xs.every((x) => Number.isInteger(x) && x > 0) ? { ok: true, value: xs } : { ok: false, message: t('Whole numbers, like 2, 3') };
             },
             commit: (xs) => (xs.length ? this.set(path, xs) : v[key] !== undefined ? this.unset(path) : undefined),
           }).nodes);
         }
-        const choices: [string, string][] = kind === 'bool' ? [['true', 'On'], ['false', 'Off']] : (extra as [string, string][]);
+        const choices: [string, string][] = kind === 'bool' ? [['true', t('On')], ['false', t('Off')]] : (extra as [string, string][]);
         const now = kind === 'bool' ? String(v[key] !== false && v[key] !== undefined && v[key] !== null) : String(v[key] ?? choices[0][0]);
         return this.row(label, this.seg(choices, now, k => this.set(path, kind === 'bool' ? k === 'true' : k)));
       }));
-      add('Look', this.row('Material', ...this.mat([...p, 'material'], v.material, 'default')));
-      if (!isDeviceSelection(s)) add('Home Assistant', this.row('Entity', this.ha([...p, 'entity'], v.entity, 'entity')));
+      add(t('Look'), this.row(t('Material'), ...this.mat([...p, 'material'], v.material, 'default')));
+      if (!isDeviceSelection(s)) add(t('Home Assistant'), this.row(t('Entity'), this.ha([...p, 'entity'], v.entity, 'entity')));
       return true;
     }
     return false;
@@ -401,7 +402,7 @@ export class Panel {
       b.title = title;
       return b;
     };
-    return this.row('Flip', one('Hinge', 'hinge', 'Hang the door on the other end of its gap (X)'), one('Swing', 'swing', 'Open the door to the other side of the wall (Shift+X)'));
+    return this.row(t('Flip'), one(t('Hinge'), 'hinge', t('Hang the door on the other end of its gap (X)')), one(t('Swing'), 'swing', t('Open the door to the other side of the wall (Shift+X)')));
   }
 
   private row(label: string, ...controls: (Node | string)[]): HTMLElement {
@@ -411,7 +412,7 @@ export class Panel {
     inputs.forEach((input, i) => {
       if (!input.id) input.id = `inspector-field-${++this.fieldId}`;
       if (inputs.length > 1) {
-        const part = input.getAttribute('aria-label') || (input.getAttribute('type') === 'color' ? 'colour' : i + 1);
+        const part = input.getAttribute('aria-label') || (input.getAttribute('type') === 'color' ? t('colour') : i + 1);
         input.setAttribute('aria-label', `${label} ${part}`);
       } else if (input.closest('.unit')) input.removeAttribute('aria-label');
     });
@@ -435,7 +436,7 @@ export class Panel {
         if (n !== value) return this.set(path, n);
       },
     });
-    const box = h('span', { class: 'unit' }, field.input, h('i', {}, unit));
+    const box = h('span', { class: 'unit' }, field.input, h('i', {}, t(unit)));
     const out = document.createDocumentFragment();
     out.append(box, field.nodes[field.nodes.length - 1]!);       // the message goes outside the box
     return out;
@@ -449,13 +450,13 @@ export class Panel {
 
   /** A Home Assistant field: the entity or area picker (task #31, ha-picker.ts) on a text input. */
   private ha(path: Path, value: unknown, kind: 'area' | 'entity', domain?: string): HTMLInputElement {
-    const t = this.text(path, value, kind === 'area' ? 'area id' : (domain ?? 'domain') + '.…');
-    t.dataset.ha = kind;
-    if (domain) t.dataset.domain = domain;
-    t.classList.add('ha-field');
+    const input = this.text(path, value, kind === 'area' ? t('area id') : (domain ?? t('domain')) + '.…');
+    input.dataset.ha = kind;
+    if (domain) input.dataset.domain = domain;
+    input.classList.add('ha-field');
     // Mounted on first focus: the list is fetched from Home Assistant only when someone wants it.
-    t.addEventListener('focus', () => { if (mountHaField(t, () => this.ed.raw, path)) t.dispatchEvent(new FocusEvent('focus')); }, { once: true });
-    return t;
+    input.addEventListener('focus', () => { if (mountHaField(input, () => this.ed.raw, path)) input.dispatchEvent(new FocusEvent('focus')); }, { once: true });
+    return input;
   }
 
   private mat(path: Path, value: unknown, placeholder = '', inherited = placeholder): HTMLElement[] {
@@ -542,23 +543,23 @@ export class Panel {
     const f = this.ed.raw?.floors?.[fi] ?? {};
     const dflt = this.ed.raw?.defaults ?? {};
     const OPTIONS: [string, string, () => unknown][] = [
-      ['facade', 'Façade (outer skin)', () => 'brick'],
-      ['facade_from', 'Plinth start (façade from a height)', () => 1],
-      ['cut', 'Plan cut height', () => dflt.cut ?? 1.25],
-      ['ceiling', 'Sloped ceiling (knee wall)', () => ({ knee: 1 })],
-      ['height', 'Ceiling height', () => dflt.height ?? 2.5],
-      ['wall', 'Inner wall thickness', () => dflt.wall ?? 0.12],
-      ['outer_wall', 'Outer wall thickness', () => dflt.outer_wall ?? 0.3],
-      ['sill', 'Window sill height', () => dflt.sill ?? 0.9],
-      ['head', 'Window/door head height', () => dflt.head ?? 2.1],
-      ['door_height', 'Door height', () => dflt.door_height ?? 2.05],
-      ['door_width', 'Door width', () => dflt.door_width ?? 0.9],
-      ['window_width', 'Window width', () => dflt.window_width ?? 1.2],
+      ['facade', t('Façade (outer skin)'), () => 'brick'],
+      ['facade_from', t('Plinth start (façade from a height)'), () => 1],
+      ['cut', t('Plan cut height'), () => dflt.cut ?? 1.25],
+      ['ceiling', t('Sloped ceiling (knee wall)'), () => ({ knee: 1 })],
+      ['height', t('Ceiling height'), () => dflt.height ?? 2.5],
+      ['wall', t('Inner wall thickness'), () => dflt.wall ?? 0.12],
+      ['outer_wall', t('Outer wall thickness'), () => dflt.outer_wall ?? 0.3],
+      ['sill', t('Window sill height'), () => dflt.sill ?? 0.9],
+      ['head', t('Window/door head height'), () => dflt.head ?? 2.1],
+      ['door_height', t('Door height'), () => dflt.door_height ?? 2.05],
+      ['door_width', t('Door width'), () => dflt.door_width ?? 0.9],
+      ['window_width', t('Window width'), () => dflt.window_width ?? 1.2],
     ];
     const open = OPTIONS.filter(([k]) => f[k] === undefined);
     if (!open.length) return;
-    const sel = h('select', { 'aria-label': 'Add setting', 'data-add-setting': '' }) as HTMLSelectElement;
-    sel.append(h('option', { value: '' }, 'Add setting…'));
+    const sel = h('select', { 'aria-label': t('Add setting'), 'data-add-setting': '' }) as HTMLSelectElement;
+    sel.append(h('option', { value: '' }, t('Add setting…')));
     for (const [k, label] of open) sel.append(h('option', { value: k }, label));
     sel.onchange = () => {
       const o = open.find(([k]) => k === sel.value);
@@ -570,7 +571,7 @@ export class Panel {
 
   private field(parent: HTMLElement, path: Path, key: string, v: unknown): void {
     const row = h('div', { class: 'row' });
-    const label = h('label', { title: path.join('.') }, key === 'area' && path.at(-3) === 'rooms' ? 'HA area ID' : key);
+    const label = h('label', { title: path.join('.') }, key === 'area' && path.at(-3) === 'rooms' ? t('HA area ID') : key);
     const vals = h('div', { class: 'vals' });
     row.append(label, vals);
     const inFinish = path[path.length - 2] === 'finish';
@@ -629,7 +630,7 @@ export class Panel {
       }
     });
     const x = btn('×', () => this.ed.edit((d) => d.remove(path)));
-    x.title = `Remove ${key}`;
+    x.title = t('Remove {key}', { key });
     x.style.padding = '1px 6px';
     vals.append(x, ...vals.querySelectorAll(':scope > .ctl-error'));
     parent.append(row);
@@ -650,10 +651,10 @@ export class Panel {
   materialInput(value: string, set: (m: string) => void): HTMLElement[] {
     const sw = h('span', { class: 'swatch' });
     sw.style.background = swatchColor(this.ed, value);
-    const field = materialField(this.ed, { id: `inspector-field-${++this.fieldId}`, label: 'Material', value, size: 10, commit: set });
+    const field = materialField(this.ed, { id: `inspector-field-${++this.fieldId}`, label: t('Material'), value, size: 10, commit: set });
     field.input.removeAttribute('aria-label');     // the row names it
     const [menu, error] = field.nodes;
-    const c = h('input', { type: 'color', title: 'A colour' }) as HTMLInputElement;
+    const c = h('input', { type: 'color', title: t('A colour') }) as HTMLInputElement;
     const col = swatchColor(this.ed, value);
     if (/^#[0-9a-f]{6}$/i.test(col)) c.value = col;
     c.onchange = () => set(c.value);
@@ -665,8 +666,8 @@ export class Panel {
 
   private addKey(parent: HTMLElement, path: Path): void {
     const row = h('div', { class: 'row' });
-    const k = h('input', { type: 'text', placeholder: 'key' }) as HTMLInputElement;
-    const v = h('input', { type: 'text', placeholder: 'value (YAML)' }) as HTMLInputElement;
+    const k = h('input', { type: 'text', placeholder: t('key') }) as HTMLInputElement;
+    const v = h('input', { type: 'text', placeholder: t('value (YAML)') }) as HTMLInputElement;
     const go = () => {
       if (!k.value.trim()) return;
       try { this.set([...path, k.value.trim()], YAML.parse(v.value)); } catch (e) { this.reject((e as Error).message); }
@@ -676,7 +677,7 @@ export class Panel {
     vals.append(v);
     row.append(k, vals);
     const fs = h('fieldset');
-    fs.append(h('legend', {}, 'add a key'), row);
+    fs.append(h('legend', {}, t('add a key')), row);
     parent.append(fs);
   }
 
@@ -685,15 +686,15 @@ export class Panel {
     if (ed.vp.site) return siteOverview(this.el, ed);
     const fi = ed.floorIndex;
     const f = ed.raw?.floors?.[fi];
-    this.el.append(h('h3', {}, String(ed.raw?.house ?? 'House')));
+    this.el.append(h('h3', {}, String(ed.raw?.house ?? t('House'))));
     if (ed.error) this.el.append(h('div', { class: 'err' }, ed.error));
     if (ed.raw) this.el.append(houseSection(ed));        // house name, language, defaults, site scalars (#129)
     if (!f) return;
     this.el.append(h('div', { class: 'sub' }, String(f.name ?? f.id)));
     const rooms = Array.isArray(f.rooms) ? f.rooms : [];
-    const list = h('section', { class: 'room-list', 'aria-label': 'Rooms' });
-    list.append(h('h4', {}, 'Rooms · ' + rooms.length));
-    if (!rooms.length) list.append(h('div', { class: 'sub' }, 'Use Rooms (G) to draw the first room.'));
+    const list = h('section', { class: 'room-list', 'aria-label': t('Rooms') });
+    list.append(h('h4', {}, t('Rooms · ') + rooms.length));
+    if (!rooms.length) list.append(h('div', { class: 'sub' }, t('Use Rooms (G) to draw the first room.')));
     for (const [i, raw] of rooms.entries()) {
       const room = roomSummary(raw);
       const src = String(f.id ?? 'floor' + fi) + '.rooms[' + i + ']';
@@ -706,7 +707,7 @@ export class Panel {
     const settle = settleSection(ed, f);                  // sit on the ground, pad, soil warnings (#158)
     if (settle) this.el.append(settle);
     const fs = h('fieldset');
-    fs.append(h('legend', {}, 'floor'));
+    fs.append(h('legend', {}, t('floor')));
     for (const [k, v] of Object.entries(f)) {
       if (v === null || typeof v !== 'object') this.field(fs, ['floors', fi, k], k, v);
       else if (k === 'ceiling' && !Array.isArray(v)) this.field(fs, ['floors', fi, k, 'knee'], 'ceiling knee', (v as any).knee);
@@ -716,14 +717,14 @@ export class Panel {
     const bu = buildupSection(ed, fi);                   // the floor's build-up layers (#37)
     if (bu) this.el.append(bu);
     const act = h('div', { class: 'actions' });
-    act.append(btn('Add a floor above', () => {
+    act.append(btn(t('Add a floor above'), () => {
       const floors = ed.raw?.floors ?? [];
       const top = floors[floors.length - 1] ?? {};
       const ids = new Set(floors.map((x: any) => String(x.id)));
       let k = floors.length + 1;
       while (ids.has(`floor${k}`)) k++;
       const z = Math.round(((top.z ?? 0) + (top.height ?? ed.raw?.defaults?.height ?? 2.5) + 0.25) * 100) / 100;
-      ed.edit((d) => d.insert(['floors'], floors.length, { id: `floor${k}`, name: `Floor ${k}`, z, walls: [], rooms: [] }));
+      ed.edit((d) => d.insert(['floors'], floors.length, { id: `floor${k}`, name: t('Floor {k}', { k }), z, walls: [], rooms: [] }));
     }));
     this.el.append(act);
   }

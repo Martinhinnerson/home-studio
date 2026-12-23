@@ -6,24 +6,25 @@ import { deviceSymbols } from './plan-devices.ts';
 import { coverageView } from './coverage-overlay.ts';
 import { lightingView } from './lighting-overlay.ts';
 import { Tool } from './tool-base.ts';
+import { t } from './i18n.ts';
 
 export const DEVICE_LISTS = ['lamps', 'devices', 'motion', 'leaks', 'power'];
 export const isDeviceSelection = (s: Selection) => s.path[0] === 'floors' && DEVICE_LISTS.includes(String(s.path[2]));
 
 export class DevicesTool extends Tool {
   readonly name = 'devices';
-  readonly hint = 'Click to place. In Plan, drag a lamp, device or sensor to move it. For string lights and strips, click both ends. Alt disables snapping.';
+  readonly hint = t('Click to place. In Plan, drag a lamp, device or sensor to move it. For string lights and strips, click both ends. Alt disables snapping.');
   private category = 'lamp';
   private kind = 'ceiling';
   private first: P | null = null;
   private grabbed: { id: string; offset: P } | null = null;
 
   options(el: HTMLElement): void {
-    el.innerHTML = '<label>Place <select aria-label="Device category"><option value="lamp">Lamp</option><option value="device">Device</option><option value="motion">Motion sensor</option><option value="leak">Leak sensor</option><option value="power">Power sensor</option></select></label><label>Kind <select aria-label="Placement kind"></select></label>';
+    el.innerHTML = `<label>${t('Place')} <select aria-label="${t('Device category')}"><option value="lamp">${t('Lamp')}</option><option value="device">${t('Device')}</option><option value="motion">${t('Motion sensor')}</option><option value="leak">${t('Leak sensor')}</option><option value="power">${t('Power sensor')}</option></select></label><label>${t('Kind')} <select aria-label="${t('Placement kind')}"></select></label>`;
     const [category, kind] = el.querySelectorAll('select');
     const sync = () => {
       const kinds = this.category === 'lamp' ? LAMP_KINDS : this.category === 'device' ? DEVICE_KINDS : [];
-      kind.replaceChildren(...kinds.map(k => new Option(k, k)));
+      kind.replaceChildren(...kinds.map(k => new Option(t(k), k)));
       kind.parentElement!.hidden = !kinds.length;
       kind.value = kinds.some(k => k === this.kind) ? this.kind : kinds[0] ?? '';
       this.kind = kind.value;
@@ -33,10 +34,10 @@ export class DevicesTool extends Tool {
     kind.onchange = () => { this.kind = kind.value; this.first = null; };
     sync();
     const coverage = coverageView(this.ed);
-    el.append(coverage.toggle('Show coverage'));
+    el.append(coverage.toggle(t('Show coverage')));
     coverage.setTool(true);
     const light = lightingView(this.ed);
-    el.append(light.toggle('Show light levels'));
+    el.append(light.toggle(t('Show light levels')));
     light.setTool(true);
   }
 
@@ -90,7 +91,7 @@ export class DevicesTool extends Tool {
     if (this.category === 'lamp') {
       if (LINE_LAMPS.includes(kind) && !this.first) {
         this.first = at;
-        this.ov.note(kind === 'strip' ? 'Click the other end of the strip.' : 'Click the other end of the string lights.', 'info');
+        this.ov.note(kind === 'strip' ? t('Click the other end of the strip.') : t('Click the other end of the string lights.'), 'info');
         return;
       }
       cmd = { op: 'lamp.add', floor, kind, ...(POINT_LAMPS.includes(kind) ? { points: this.first ? [this.first, at] : [at] } : { at }) };

@@ -15,6 +15,7 @@ import { FloatInput } from './tool-input.ts';
 import { parseDraft, roomChanges, segmentProblem, type Draft } from './tool-logic.ts';
 import { ERROR, OK, WARN } from './tool-overlay.ts';
 import * as THREE from 'three';
+import { t, tn } from './i18n.ts';
 
 type Grab =
   | { kind: 'end'; src: string; end: 'from' | 'to'; to: P; detach: boolean }
@@ -26,11 +27,11 @@ const wallNotes = (changes: Record<string, any>[]): string[] => changes.flatMap(
 export class WallTool extends Tool {
   get guidance() {
     const n = this.chain.length;
-    return { step: !n ? 'Choose a wall start.' : n === 1 ? 'Pick an end or type a length.' : 'Continue or finish. Drawn walls stay.',
+    return { step: !n ? t('Choose a wall start.') : n === 1 ? t('Pick an end or type a length.') : t('Continue or finish. Drawn walls stay.'),
       finish: n > 1, cancel: n > 0 };
   }
   readonly name = 'walls';
-  readonly hint = 'Click points to draw walls, or type a length (3.5, 3.5 < 90, x 2 y 1) and Enter. Enter, Esc or double-click ends. Drag a wall end or a wall to move it and the rooms on it (press Alt first: on its own). While drawing or dragging, Shift: along an axis, Alt: no snapping.';
+  readonly hint = t('Click points to draw walls, or type a length (3.5, 3.5 < 90, x 2 y 1) and Enter. Enter, Esc or double-click ends. Drag a wall end or a wall to move it and the rooms on it (press Alt first: on its own). While drawing or dragging, Shift: along an axis, Alt: no snapping.');
   /** The chain being drawn: its points so far. */
   chain: P[] = [];
   private grab: Grab | null = null;
@@ -51,16 +52,16 @@ export class WallTool extends Tool {
   options(el: HTMLElement): void {
     const bar = optionBar(el);
     const type = this.block ? 'block' : this.outer ? 'outer' : 'inner';
-    bar.chips({ id: 'wall-types', label: 'Wall type', value: type, native: { id: 'wall-type', label: 'type' },
-      options: [{ value: 'inner', label: 'Inner' }, { value: 'outer', label: 'Outer' },
-        { value: 'block', label: 'Solid block', title: 'Two clicks, opposite corners: a solid block (a chimney or closet core), not a ring of walls' }],
+    bar.chips({ id: 'wall-types', label: t('Wall type'), value: type, native: { id: 'wall-type', label: 'type' },
+      options: [{ value: 'inner', label: t('Inner') }, { value: 'outer', label: t('Outer') },
+        { value: 'block', label: t('Solid block'), title: t('Two clicks, opposite corners: a solid block (a chimney or closet core), not a ring of walls') }],
       onPick: (v) => { this.outer = v === 'outer'; this.block = v === 'block'; modes.el.hidden = this.block; this.finish(); } });
-    const modes = bar.chips({ id: 'wall-modes', label: 'Draw', value: this.drawMode,
-      options: [{ value: 'chain', label: 'Chain', title: 'Click points; walls join end to end' }, { value: 'rect', label: 'Rectangle', title: 'Two clicks, opposite corners: four walls' }],
+    const modes = bar.chips({ id: 'wall-modes', label: t('Draw'), value: this.drawMode,
+      options: [{ value: 'chain', label: t('Chain'), title: t('Click points; walls join end to end') }, { value: 'rect', label: t('Rectangle'), title: t('Two clicks, opposite corners: four walls') }],
       onPick: (v) => { this.drawMode = v as 'chain' | 'rect'; this.finish(); } });
     modes.el.hidden = this.block;
-    const presets = bar.chips({ id: 'wall-presets', label: 'Thickness', value: this.thickness,
-      options: [{ value: '', label: 'Auto', title: "The floor's wall thickness" }, ...['0.08', '0.12', '0.2', '0.3'].map((v) => ({ value: v, label: `${Math.round(+v * 100)} cm` }))],
+    const presets = bar.chips({ id: 'wall-presets', label: t('Thickness'), value: this.thickness,
+      options: [{ value: '', label: t('Auto'), title: t('The floor\'s wall thickness') }, ...['0.08', '0.12', '0.2', '0.3'].map((v) => ({ value: v, label: `${Math.round(+v * 100)} cm` }))],
       onPick: (v) => { this.thickness = v; custom.input.value = v; } });
     const custom = bar.number({ id: 'wall-t', label: 'custom', unit: 'm', step: 0.01, min: 0.02, value: this.thickness,
       onInput: (v) => { this.thickness = v; presets.set(v); } });
@@ -185,18 +186,18 @@ export class WallTool extends Tool {
       if (!r) { this.ov.clear('wall'); return; }
       const bad = r[2] - r[0] < 0.05 || r[3] - r[1] < 0.05;
       this.ov.set('wall-line', prismEdges([[r[0], r[1]], [r[2], r[1]], [r[2], r[3]], [r[0], r[3]]], this.fz, this.fz + 0.05, bad ? ERROR : DRAW));
-      this.ov.tag('wall-len', `${(r[2] - r[0]).toFixed(2)} × ${(r[3] - r[1]).toFixed(2)} m${this.block ? ' · solid block' : ' · four walls'}`, this.at3([(r[0] + r[2]) / 2, (r[1] + r[3]) / 2]), 'dim');
+      this.ov.tag('wall-len', `${(r[2] - r[0]).toFixed(2)} × ${(r[3] - r[1]).toFixed(2)} m${this.block ? t(' · solid block') : t(' · four walls')}`, this.at3([(r[0] + r[2]) / 2, (r[1] + r[3]) / 2]), 'dim');
       return;
     }
     const seg = this.pending();
     if (!seg) { this.ov.clear('wall'); return; }
     const [a, b] = seg;
-    const t = this.defaultThickness;
+    const thick = this.defaultThickness;
     const problem = segmentProblem(a, b, this.allWalls);
     const typed = !!this.typed?.ok;
-    this.ov.set('wall-line', prismEdges(wallPoly(a, b, t), this.fz, this.fz + 0.05, problem ? ERROR : typed ? ACCENT : DRAW));
+    this.ov.set('wall-line', prismEdges(wallPoly(a, b, thick), this.fz, this.fz + 0.05, problem ? ERROR : typed ? ACCENT : DRAW));
     const L = dist(a, b), deg = ((Math.atan2(b[1] - a[1], b[0] - a[0]) * 180) / Math.PI + 360) % 360;
-    this.ov.tag('wall-len', `${L.toFixed(2)} m · ${deg.toFixed(0)}°${typed ? ' (typed)' : ''}`, this.at3([(a[0] + b[0]) / 2, (a[1] + b[1]) / 2]), 'dim');
+    this.ov.tag('wall-len', `${L.toFixed(2)} m · ${deg.toFixed(0)}°${typed ? t(' (typed)') : ''}`, this.at3([(a[0] + b[0]) / 2, (a[1] + b[1]) / 2]), 'dim');
     if (problem) {
       this.ov.clear('wall-join');
       this.ov.note(problem, 'error');
@@ -209,7 +210,7 @@ export class WallTool extends Tool {
       const r = dryRun(this.ed.doc!.toString(), [this.addCmd(a, b)]);
       if (!r.ok) {
         this.ov.clear('wall-join');
-        this.ov.set('wall-line', prismEdges(wallPoly(a, b, t), this.fz, this.fz + 0.05, ERROR));
+        this.ov.set('wall-line', prismEdges(wallPoly(a, b, thick), this.fz, this.fz + 0.05, ERROR));
         this.ov.note(r.message, 'error');
         return;
       }
@@ -218,7 +219,7 @@ export class WallTool extends Tool {
       const g = new THREE.Group();
       for (const w of this.allWalls) if (joins.includes(w.src)) g.add(prismEdges(wallPoly(w.from, w.to, w.thickness + 0.04), this.fz, this.fz + 0.08, OK));
       this.ov.set('wall-joins', joins.length ? g : null);
-      this.ov.tag('wall-join-tag', joins.length ? `joins ${joins.map((s) => s.replace(/^.*\./, '')).join(', ')}` : null, this.at3(b, 0.1), 'ok');
+      this.ov.tag('wall-join-tag', joins.length ? t('joins {list}', { list: joins.map((s) => s.replace(/^.*\./, '')).join(', ') }) : null, this.at3(b, 0.1), 'ok');
       const warnings = wallNotes([c]);
       this.ov.note(warnings.length ? warnings.join('; ') : null, 'warning');
     }, 30);
@@ -369,13 +370,13 @@ export class WallTool extends Tool {
     this.ov.track(ev);
     const w0 = this.walls.find((w) => w.src === g.src);
     if (!w0) return;
-    let f: P, t: P;
+    let f: P, to: P;
     if (g.kind === 'end') {
       const s0 = this.snap(ev, g.src);
       if (!s0) return;
       const other = g.end === 'from' ? w0.to : w0.from, s = this.levelOnGuide(s0, other);
       g.to = ev.shiftKey ? this.lock(s, ev, other)!.p : this.unsnapped(ev) || (s.kind !== 'grid' && s.kind !== 'none') ? s.p : (snapAxis(other, s.p) as P);
-      [f, t] = g.end === 'from' ? [g.to, w0.to] : [w0.from, g.to];
+      [f, to] = g.end === 'from' ? [g.to, w0.to] : [w0.from, g.to];
       this.showSnap(s);
     } else {
       const p = this.vp.floorPoint(ev);
@@ -391,12 +392,12 @@ export class WallTool extends Tool {
       }
       g.by = d;
       f = [w0.from[0] + d[0], w0.from[1] + d[1]];
-      t = [w0.to[0] + d[0], w0.to[1] + d[1]];
+      to = [w0.to[0] + d[0], w0.to[1] + d[1]];
     }
-    this.preview = [f, t];
-    this.ov.set('move-wall', prismEdges(wallPoly(f, t, w0.thickness), this.fz, this.fz + 0.05, DRAW));
-    const label = g.kind === 'end' ? `${dist(f, t).toFixed(2)} m` : `moved ${Math.hypot(g.by[0], g.by[1]).toFixed(2)} m`;
-    this.ov.tag('move-len', label + (g.detach ? ' · on its own' : ''), this.at3([(f[0] + t[0]) / 2, (f[1] + t[1]) / 2]), 'dim');
+    this.preview = [f, to];
+    this.ov.set('move-wall', prismEdges(wallPoly(f, to, w0.thickness), this.fz, this.fz + 0.05, DRAW));
+    const label = g.kind === 'end' ? `${dist(f, to).toFixed(2)} m` : t('moved {d} m', { d: Math.hypot(g.by[0], g.by[1]).toFixed(2) });
+    this.ov.tag('move-len', label + (g.detach ? t(' · on its own') : ''), this.at3([(f[0] + to[0]) / 2, (f[1] + to[1]) / 2]), 'dim');
     clearTimeout(this.timer);
     const cmd = this.moveCmd(g);
     this.timer = setTimeout(() => { if (this.grab === g) this.previewMove(g, cmd, w0); }, 30);
@@ -437,7 +438,7 @@ export class WallTool extends Tool {
     this.ov.set('move-openings', ops.children.length ? ops : null);
     const others = moved.filter((s) => s !== g.src).length;
     const nRooms = this.previewRooms(raw, r.changes[0].rooms ?? []);
-    this.ov.tag('move-state', [others ? `${others} joined wall${others > 1 ? 's' : ''} follow` : g.detach ? 'on its own' : 'nothing joined', nOps ? `${nOps} opening${nOps > 1 ? 's go' : ' goes'} along` : '', nRooms ? `${nRooms} room${nRooms > 1 ? 's follow' : ' follows'}` : ''].filter(Boolean).join(' · '),
+    this.ov.tag('move-state', [others ? tn(others, '{n} joined wall follows', '{n} joined walls follow') : g.detach ? t('on its own') : t('nothing joined'), nOps ? tn(nOps, '{n} opening goes along', '{n} openings go along') : '', nRooms ? tn(nRooms, '{n} room follows', '{n} rooms follow') : ''].filter(Boolean).join(' · '),
       this.at3(g.kind === 'end' ? g.to : [(w0.from[0] + w0.to[0]) / 2 + g.by[0], (w0.from[1] + w0.to[1]) / 2 + g.by[1]], 0.1), 'ok');
     this.ov.clearNote();
   }

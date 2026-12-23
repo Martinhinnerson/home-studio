@@ -5,6 +5,7 @@ import type { Editor } from './editor.ts';
 import { keyText } from './shortcuts.ts';
 import * as actions from './selection-actions.ts';
 import type { SelectTool } from './tools.ts';
+import { msg, t, tn } from './i18n.ts';
 
 const el = (tag: string, cls = '', text = '') => { const e = document.createElement(tag); if (cls) e.className = cls; if (text) e.textContent = text; return e; };
 const button = (text: string, run: () => void, key = '') => {
@@ -16,7 +17,7 @@ const button = (text: string, run: () => void, key = '') => {
 };
 
 export class SelectionBar {
-  private open = button('Selection', () => this.show(!!this.menu.hidden));
+  private open = button(t('Selection'), () => this.show(!!this.menu.hidden));
   private menu = el('div', 'menu');
   private notice = el('div', 'float pill');
   /** where the last click was, for "Next object underneath" (a floor point: it stays right when the view moves) */
@@ -26,10 +27,10 @@ export class SelectionBar {
     this.open.id = 'selection-button';
     this.open.setAttribute('aria-haspopup', 'menu');
     this.open.setAttribute('aria-controls', 'selection-menu');
-    this.open.title = 'Select more, hide, isolate, lock or copy the selection';
+    this.open.title = t('Select more, hide, isolate, lock or copy the selection');
     this.menu.id = 'selection-menu';
     this.menu.setAttribute('role', 'menu');
-    this.menu.setAttribute('aria-label', 'Selection');
+    this.menu.setAttribute('aria-label', t('Selection'));
     this.menu.hidden = true;
     this.notice.id = 'object-states';
     this.notice.setAttribute('role', 'status');
@@ -49,7 +50,8 @@ export class SelectionBar {
     const words: Record<string, string> = { wall: 'wall', opening: 'opening', room: 'room', item: 'item', stair: 'stair', roof: 'roof', entry: 'other' };
     const n = new Map<string, number>();
     for (const s of this.ed.selected) n.set(words[s.kind], (n.get(words[s.kind]) ?? 0) + 1);
-    return `${this.ed.selected.length} selected: ${[...n].map(([w, k]) => `${k} ${w}${k > 1 && w !== 'other' ? 's' : ''}`).join(', ')}`;
+    const NAMES: Record<string, [string, string]> = { wall: [msg('{n} wall'), msg('{n} walls')], opening: [msg('{n} opening'), msg('{n} openings')], room: [msg('{n} room'), msg('{n} rooms')], item: [msg('{n} item'), msg('{n} items')], stair: [msg('{n} stair'), msg('{n} stairs')], roof: [msg('{n} roof'), msg('{n} roofs')], other: [msg('{n} other'), msg('{n} other|many')] };
+    return t('{count} selected: {list}', { count: this.ed.selected.length, list: [...n].map(([w, k]) => tn(k, ...NAMES[w]!)).join(', ') });
   }
 
   /** A shortcut's action ("sel:<name>" in shortcuts.ts). */
@@ -68,12 +70,12 @@ export class SelectionBar {
     else if (name === 'box') {
       if (this.tool() !== 'select') this.setTool('select');
       this.select.box.armed = true;
-      ed.toast('Drag a box in the plan: to the right takes what is inside, to the left what it touches too.');
+      ed.toast(t('Drag a box in the plan: to the right takes what is inside, to the left what it touches too.'));
     } else if (name === 'delete') document.getElementById('delete')!.click();
   }
 
   private next(): void {
-    if (!this.last) return this.ed.toast('Click an object first.');
+    if (!this.last) return this.ed.toast(t('Click an object first.'));
     const [x, y] = this.ed.vp.toScreen([this.last[0], this.last[1], this.ed.vp.floorZ()]), r = this.ed.vp.el.getBoundingClientRect();
     actions.cycleAt(this.ed, { clientX: x + r.left, clientY: y + r.top });
   }
@@ -103,12 +105,12 @@ export class SelectionBar {
       b.disabled = !on;
       return b;
     };
-    this.menu.replaceChildren(el('div', 'head', 'Select'), item('All of this type', 'type'), item('Everything in this room', 'room', !!actions.selectionRoom(ed)),
-      item('Add with a box', 'box', ed.vp.mode === 'plan'), item('Next object underneath', 'next', !!this.last),
-      el('hr'), item('Hide', 'hide'), item('Show only this', 'isolate'), item(actions.allLocked(ed) ? 'Unlock' : 'Lock', 'lock'));
-    if (ed.selected.some((s) => s.kind === 'wall')) this.menu.append(el('hr'), item('Split at joints', 'split'));
+    this.menu.replaceChildren(el('div', 'head', t('Select')), item(t('All of this type'), 'type'), item(t('Everything in this room'), 'room', !!actions.selectionRoom(ed)),
+      item(t('Add with a box'), 'box', ed.vp.mode === 'plan'), item(t('Next object underneath'), 'next', !!this.last),
+      el('hr'), item(t('Hide'), 'hide'), item(t('Show only this'), 'isolate'), item(actions.allLocked(ed) ? t('Unlock') : t('Lock'), 'lock'));
+    if (ed.selected.some((s) => s.kind === 'wall')) this.menu.append(el('hr'), item(t('Split at joints'), 'split'));
     if (floors.length > 1 && !ed.vp.site) {
-      this.menu.append(el('hr'), el('div', 'head', 'Copy to floor'));
+      this.menu.append(el('hr'), el('div', 'head', t('Copy to floor')));
       floors.forEach((f, i) => {
         if (i === ed.vp.floor) return;
         const b = button(String(f.name ?? f.id), () => { this.show(false); actions.copyToFloor(ed, String(f.id)); });
@@ -137,7 +139,7 @@ export class SelectionBar {
     if (this.notice.dataset.state === text) return;
     this.notice.dataset.state = text;
     this.notice.replaceChildren();
-    if (hidden) this.notice.append(el('span', '', isolated ? `Showing only a selection · ${hidden} hidden` : `${hidden} hidden`), button('Show all', () => actions.showAll(ed)));
-    if (locked) this.notice.append(el('span', '', `${locked} locked`), button('Unlock all', () => actions.unlockAll(ed)));
+    if (hidden) this.notice.append(el('span', '', isolated ? t('Showing only a selection · {hidden} hidden', { hidden }) : t('{hidden} hidden', { hidden })), button(t('Show all'), () => actions.showAll(ed)));
+    if (locked) this.notice.append(el('span', '', t('{locked} locked', { locked })), button(t('Unlock all'), () => actions.unlockAll(ed)));
   }
 }

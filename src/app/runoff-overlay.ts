@@ -11,6 +11,7 @@ import type { House, P2 } from '../core/spec.ts';
 import { houseRunoff } from '../geom/runoff-barriers.ts';
 import { DIRS, type Depression, type DoorRunoff, type Runoff } from '../geom/runoff.ts';
 import type { Editor } from './editor.ts';
+import { t, tn } from './i18n.ts';
 
 export const RUNOFF_KEY = 'home-studio:runoff';
 const WATER = '#14508c', RISK = '#a3360f';
@@ -18,11 +19,11 @@ const WATER = '#14508c', RISK = '#a3360f';
 /** At most about 20 000 points over the plot, 0.5 m apart or more. */
 export const runoffStep = ([x0, y0, x1, y1]: number[]) => Math.max(0.5, Math.ceil(Math.sqrt(((x1 - x0) * (y1 - y0)) / 20000) * 10) / 10);
 
-export const basinText = (d: Depression) => d.enclosed ? `${d.area.toFixed(0)} m², walled in: no way out`
-  : `${d.area.toFixed(0)} m², ${(d.depth! * 100).toFixed(0)} cm deep, about ${d.volume! < 0.1 ? 'under 0.1' : d.volume!.toFixed(1)} m³`;
+export const basinText = (d: Depression) => d.enclosed ? t('{area} m², walled in: no way out', { area: d.area.toFixed(0) })
+  : t('{area} m², {depth} cm deep, about {volume} m³', { area: d.area.toFixed(0), depth: (d.depth! * 100).toFixed(0), volume: d.volume! < 0.1 ? t('under 0.1') : d.volume!.toFixed(1) });
 
 export const doorName = (house: House, d: DoorRunoff) =>
-  `${d.name ?? 'Door'} (${house.floors.find(f => f.id === d.floor)?.name ?? d.floor}, faces ${compass(d.facing)})`;
+  t('{name} ({floor}, faces {direction})', { name: d.name ?? t('Door'), floor: house.floors.find(f => f.id === d.floor)?.name ?? d.floor, direction: t(compass(d.facing)!) });
 
 /** A diagonally hatched square, so a basin reads without its colour. */
 let hatchTexture: THREE.Texture | null = null;
@@ -118,7 +119,7 @@ export class RunoffView {
     try { this.on = localStorage.getItem(RUNOFF_KEY) === '1'; } catch { /* storage unavailable */ }
     this.card = document.createElement('section');
     this.card.className = 'runoff-card';
-    this.card.setAttribute('aria-label', 'Rain runoff');
+    this.card.setAttribute('aria-label', t('Rain runoff'));
     this.card.hidden = true;
     ed.vp.el.appendChild(this.card);
     // the switch sits with the site plan's other terrain layers, shown only when there is terrain
@@ -224,11 +225,11 @@ export class RunoffView {
     const head = el('header');
     const close = el('button', '×') as HTMLButtonElement;
     close.type = 'button';
-    close.setAttribute('aria-label', 'Hide rain runoff');
+    close.setAttribute('aria-label', t('Hide rain runoff'));
     close.onclick = () => this.set(false);
-    head.append(el('h4', 'Rain runoff'), close);
+    head.append(el('h4', t('Rain runoff')), close);
     const legend = el('div', '', 'runoff-legend');
-    for (const [cls, mark, text] of [['arrow', '→', 'Downhill'], ['channel', '', 'Much water'], ['basin', '', 'B: water stays'], ['door', '▲', 'D: door at risk']]) {
+    for (const [cls, mark, text] of [['arrow', '→', t('Downhill')], ['channel', '', t('Much water')], ['basin', '', t('B: water stays')], ['door', '▲', t('D: door at risk')]]) {
       const item = el('span');
       const icon = el('i', mark, cls);
       icon.setAttribute('aria-hidden', 'true');
@@ -239,8 +240,9 @@ export class RunoffView {
     const list = el('details', '', 'runoff-lists') as HTMLDetailsElement;
     list.open = this.listOpen;
     list.ontoggle = () => { this.listOpen = list.open; };
-    const count = (n: number, what: string) => `${n || 'No'} ${what}${n === 1 ? '' : 's'}`;
-    list.append(el('summary', `${count(r.depressions.length, 'basin')}, ${count(risk.length, 'door')} at risk`));
+    const basins = (n: number) => n ? tn(n, '{n} basin', '{n} basins') : t('No basins');
+    const doors = (n: number) => n ? tn(n, '{n} door at risk', '{n} doors at risk') : t('No doors at risk');
+    list.append(el('summary', `${basins(r.depressions.length)}, ${doors(risk.length)}`));
     const rows = (title: string, cls: string, items: string[], none: string) => {
       list.append(el('h5', title));
       if (!items.length) return list.append(el('p', none));
@@ -248,15 +250,15 @@ export class RunoffView {
       for (const t of items) ul.append(el('li', t));
       list.append(ul);
     };
-    rows('Basins', 'runoff-basins', r.depressions.map((b, i) => `B${i + 1}: ${basinText(b)}`), 'Nowhere on the plot holds water.');
-    rows('Doors at risk', 'runoff-doors', risk.map((d, i) => `D${i + 1}: ${doorName(house, d)}: ${d.reason}.`),
-      r.doors.length ? `None of the ${r.doors.length} outer doors near the ground.` : 'There are no outer doors near the ground.');
+    rows(t('Basins'), 'runoff-basins', r.depressions.map((b, i) => `B${i + 1}: ${basinText(b)}`), t('Nowhere on the plot holds water.'));
+    rows(t('Doors at risk'), 'runoff-doors', risk.map((d, i) => `D${i + 1}: ${doorName(house, d)}: ${d.reason}.`),
+      r.doors.length ? t('None of the {n} outer doors near the ground.', { n: r.doors.length }) : t('There are no outer doors near the ground.'));
     const about = el('details', '', 'runoff-about') as HTMLDetailsElement;
     about.open = this.assumptionsOpen;
     about.ontoggle = () => { this.assumptionsOpen = about.open; };
     const ul = el('ul');
     for (const a of r.assumptions) ul.append(el('li', a));
-    about.append(el('summary', 'What this assumes'), ul);
+    about.append(el('summary', t('What this assumes')), ul);
     this.card.replaceChildren(head, legend, list, about);
     this.card.hidden = false;
     this.card.dataset.basins = String(r.depressions.length);

@@ -5,6 +5,7 @@ import { parse } from 'yaml';
 import modelIndex from '../../library/models/index.json';
 import { applyRelink, inventory, planRelink, type Inventory, type LibraryEntry, type RelinkPlan } from '../io/asset-inventory.ts';
 import type { Editor } from './editor.ts';
+import { lang, t, tn } from './i18n.ts';
 
 const READ = /\.(glb|gltf|png|jpe?g|webp|svg|ktx2|hdr|exr|pdf|json|csv|bin)$/i;
 const MAX_FILES = 300;
@@ -38,15 +39,15 @@ export function applyPlan(ed: Editor, plan: RelinkPlan): string | null {
   if (!ed.doc || !plan.changes.length) return null;
   const checked = applyRelink(ed.doc.toString(), plan);
   if (checked.error) return checked.error;
-  return ed.edit((d) => { for (const c of plan.changes) d.set(c.path, c.to); }) ? null : 'The relink could not be applied.';
+  return ed.edit((d) => { for (const c of plan.changes) d.set(c.path, c.to); }) ? null : t('The relink could not be applied.');
 }
 
 export async function showAssets(ed: Editor): Promise<void> {
   const dialog = el('dialog', { className: 'sheet-dialog assets' });
-  dialog.setAttribute('aria-label', 'Assets');
-  const close = el('button', { textContent: 'Close', onclick: () => dialog.close() });
-  const body = el('div', { className: 'assets-body' }, 'Reading files…');
-  dialog.append(el('header', {}, el('strong', {}, 'Assets'), close), body);
+  dialog.setAttribute('aria-label', t('Assets'));
+  const close = el('button', { textContent: t('Close'), onclick: () => dialog.close() });
+  const body = el('div', { className: 'assets-body' }, t('Reading files…'));
+  dialog.append(el('header', {}, el('strong', {}, t('Assets')), close), body);
   dialog.onkeydown = (e) => e.stopPropagation();
   dialog.onclose = () => dialog.remove();
   document.body.append(dialog);
@@ -54,14 +55,14 @@ export async function showAssets(ed: Editor): Promise<void> {
 
   const render = async () => {
     let data;
-    try { data = await loadInventory(ed); } catch (e) { body.textContent = `Could not read the project: ${(e as Error).message}`; return; }
-    const { inv } = data, t = inv.totals;
+    try { data = await loadInventory(ed); } catch (e) { body.textContent = t('Could not read the project: {n}', { n: (e as Error).message }); return; }
+    const { inv } = data, totals = inv.totals;
     body.replaceChildren();
-    if (!inv.assets.length && !inv.library.length) body.append(el('p', { className: 'assets-empty' }, 'This house refers to no model or texture files.'));
+    if (!inv.assets.length && !inv.library.length) body.append(el('p', { className: 'assets-empty' }, t('This house refers to no model or texture files.')));
     else {
       body.append(el('p', { className: 'assets-sum' },
-        `${t.files} file${t.files === 1 ? '' : 's'}, ${t.missing} missing, ${fmtBytes(t.bytes)}, ${t.triangles.toLocaleString('en')} triangles, ${fmtBytes(t.textureBytes)} texture memory` +
-        (t.duplicateBytes ? `, ${fmtBytes(t.duplicateBytes)} in duplicates` : '')));
+        t('{files} files, {missing} missing, {size}, {triangles} triangles, {memory} texture memory', { files: totals.files, missing: totals.missing, size: fmtBytes(totals.bytes), triangles: totals.triangles.toLocaleString(lang), memory: fmtBytes(totals.textureBytes) }) +
+        (totals.duplicateBytes ? t(', {size} in duplicates', { size: fmtBytes(totals.duplicateBytes) }) : '')));
       const rows = inv.assets.map((a) => {
         const notes = [a.status !== 'ok' ? a.status : '', a.duplicateOf ? `same as ${a.duplicateOf.join(', ')}` : '',
           a.replacement ? `library: ${a.replacement.model} (${a.replacement.licence}${a.replacement.why === 'identical' ? ', identical' : ''})` : ''].filter(Boolean).join('; ');
@@ -73,25 +74,25 @@ export async function showAssets(ed: Editor): Promise<void> {
           el('td', {}, a.textureBytes ? fmtBytes(a.textureBytes) : '–'),
           el('td', {}, a.licence ?? '–'),
           el('td', { className: 'notes' }, notes));
-        const use = el('button', { textContent: 'Relink…', className: 'assets-pick', onclick: () => { from.value = a.path; to.focus(); void preview(); } });
+        const use = el('button', { textContent: t('Relink…'), className: 'assets-pick', onclick: () => { from.value = a.path; to.focus(); void preview(); } });
         tr.append(el('td', {}, use));
         return tr;
       });
-      const head = el('tr', {}, ...['File', 'Uses', 'Size', 'Triangles', 'Textures', 'Licence', 'Notes', ''].map((h) => el('th', {}, h)));
+      const head = el('tr', {}, ...[t('File|column'), t('Uses'), t('Size'), t('Triangles'), t('Textures'), t('Licence'), t('Notes'), ''].map((h) => el('th', {}, h)));
       body.append(el('div', { className: 'assets-scroll' }, el('table', {}, el('thead', {}, head), el('tbody', {}, ...rows))));
-      if (inv.library.length) body.append(el('p', { className: 'assets-lib' }, 'Library models: ' + inv.library.map((l) => `${l.model}${l.found ? ` (${l.licence})` : ' (not in library)'} ×${l.usedAt.length}`).join(', ')));
-      if (inv.unused.length) body.append(el('p', { className: 'assets-unused' }, 'Unused files: ' + inv.unused.join(', ')));
+      if (inv.library.length) body.append(el('p', { className: 'assets-lib' }, t('Library models: ') + inv.library.map((l) => `${l.model}${l.found ? ` (${l.licence})` : t(' (not in library)')} ×${l.usedAt.length}`).join(', ')));
+      if (inv.unused.length) body.append(el('p', { className: 'assets-unused' }, t('Unused files: ') + inv.unused.join(', ')));
     }
     body.append(relinkForm);
   };
 
   // ---- bulk relink ----
-  const from = el('input', { type: 'text', placeholder: 'From: models/old.glb or folder/', ariaLabel: 'Relink from' } as Partial<HTMLInputElement>);
-  const to = el('input', { type: 'text', placeholder: 'To: models/new.glb, lib:id or folder/', ariaLabel: 'Relink to' } as Partial<HTMLInputElement>);
+  const from = el('input', { type: 'text', placeholder: t('From: models/old.glb or folder/'), ariaLabel: t('Relink from') } as Partial<HTMLInputElement>);
+  const to = el('input', { type: 'text', placeholder: t('To: models/new.glb, lib:id or folder/'), ariaLabel: t('Relink to') } as Partial<HTMLInputElement>);
   const out = el('div', { className: 'assets-preview', role: 'status' } as Partial<HTMLDivElement>);
-  const apply = el('button', { textContent: 'Apply relink', disabled: true, className: 'assets-apply' });
-  const cancel = el('button', { textContent: 'Cancel', className: 'assets-cancel' });
-  const relinkForm = el('section', { className: 'assets-relink' }, el('h4', {}, 'Bulk relink'), el('div', { className: 'assets-fields' }, from, to), el('div', { className: 'assets-actions' }, apply, cancel), out);
+  const apply = el('button', { textContent: t('Apply relink'), disabled: true, className: 'assets-apply' });
+  const cancel = el('button', { textContent: t('Cancel'), className: 'assets-cancel' });
+  const relinkForm = el('section', { className: 'assets-relink' }, el('h4', {}, t('Bulk relink')), el('div', { className: 'assets-fields' }, from, to), el('div', { className: 'assets-actions' }, apply, cancel), out);
   let plan: RelinkPlan | null = null;
   const reset = () => { plan = null; apply.disabled = true; out.replaceChildren(); };
   const preview = async () => {
@@ -103,7 +104,7 @@ export async function showAssets(ed: Editor): Promise<void> {
       p = planRelink(parse(ed.doc!.toString()) ?? {}, from.value.trim(), to.value.trim(), (f) => known.has(f));
     } catch (e) { out.append(el('p', { className: 'err' }, (e as Error).message)); return; }
     plan = p;
-    out.append(el('p', {}, p.changes.length ? `${p.changes.length} reference${p.changes.length === 1 ? '' : 's'} would change:` : 'Nothing would change.'));
+    out.append(el('p', {}, p.changes.length ? tn(p.changes.length, '{n} reference would change:', '{n} references would change:') : t('Nothing would change.')));
     if (p.changes.length) out.append(el('ul', {}, ...p.changes.map((c) => el('li', {}, `${c.at}: ${c.from} → ${c.to}`))));
     for (const w of p.warnings) out.append(el('p', { className: 'warn' }, w));
     apply.disabled = !p.changes.length;
@@ -113,8 +114,8 @@ export async function showAssets(ed: Editor): Promise<void> {
   apply.onclick = () => {
     if (!plan) return;
     const err = applyPlan(ed, plan);
-    if (err) { out.replaceChildren(el('p', { className: 'err' }, `Cancelled, nothing changed: ${err}`)); return; }
-    ed.toast(`Relinked ${plan.changes.length} reference${plan.changes.length === 1 ? '' : 's'}`);
+    if (err) { out.replaceChildren(el('p', { className: 'err' }, t('Cancelled, nothing changed: {err}', { err }))); return; }
+    ed.toast(tn(plan.changes.length, 'Relinked {n} reference', 'Relinked {n} references'));
     from.value = to.value = '';
     reset();
     void render();

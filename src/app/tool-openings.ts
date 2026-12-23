@@ -11,6 +11,7 @@ import { FloatInput } from './tool-input.ts';
 import { centreOf, parseOffset, type OffsetAt } from './tool-logic.ts';
 import { OpeningSlider } from './tool-opening-drag.ts';
 import { RoofWindowPlacer } from './tool-roofwin.ts';
+import { t } from './i18n.ts';
 
 /** The wall under the pointer, how far along it (t, metres from `from`) and which face the pointer
  *  is on (side: +1 left, -1 right, seen from `from`; in 3D the face hit or the camera's side). */
@@ -48,7 +49,7 @@ type Kind = 'window' | 'door' | 'open';
 
 export class OpeningTool extends Tool {
   readonly name = 'openings';
-  readonly hint = 'Click a wall to add a window, door or opening (a door opens towards the side you point at); drag one along its wall. It snaps to the grid and the wall\'s middle. Type an offset (1.2 from the start, 0.8 e from the end, 2 c centre). X flips a door\'s hinge, Shift+X its swing. Roof window: click a roof\'s slope. Alt: no snapping.';
+  readonly hint = t('Click a wall to add a window, door or opening (a door opens towards the side you point at); drag one along its wall. It snaps to the grid and the wall\'s middle. Type an offset (1.2 from the start, 0.8 e from the end, 2 c centre). X flips a door\'s hinge, Shift+X its swing. Roof window: click a roof\'s slope. Alt: no snapping.');
   private kind: Kind = 'window';
   private width = '';
   readonly slider = new OpeningSlider(this.ed, (cmds) => this.commit(cmds));
@@ -62,11 +63,11 @@ export class OpeningTool extends Tool {
 
   options(el: HTMLElement): void {
     const bar = optionBar(el);
-    bar.chips({ id: 'op-kinds', label: 'Opening type', value: this.onRoof ? 'roofwin' : this.kind, native: { id: 'op-kind', label: 'type' },
-      options: [{ value: 'door', label: 'Door' }, { value: 'window', label: 'Window' }, { value: 'open', label: 'Opening' }, { value: 'roofwin', label: 'Roof window', title: 'A window in a roof\'s slope: point at the roof' }],
+    bar.chips({ id: 'op-kinds', label: t('Opening type'), value: this.onRoof ? 'roofwin' : this.kind, native: { id: 'op-kind', label: 'type' },
+      options: [{ value: 'door', label: t('Door') }, { value: 'window', label: t('Window') }, { value: 'open', label: t('Opening') }, { value: 'roofwin', label: t('Roof window'), title: t('A window in a roof\'s slope: point at the roof') }],
       onPick: (v) => { this.onRoof = v === 'roofwin'; if (!this.onRoof) this.kind = v as Kind; this.clearHover(); } });
-    const presets = bar.chips({ id: 'op-presets', label: 'Width', value: this.width,
-      options: [{ value: '', label: 'Auto', title: "The kind's usual width" }, ...['0.6', '0.8', '0.9', '1.2', '1.5'].map((v) => ({ value: v, label: `${Math.round(+v * 100)} cm` }))],
+    const presets = bar.chips({ id: 'op-presets', label: t('Width'), value: this.width,
+      options: [{ value: '', label: t('Auto'), title: t('The kind\'s usual width') }, ...['0.6', '0.8', '0.9', '1.2', '1.5'].map((v) => ({ value: v, label: `${Math.round(+v * 100)} cm` }))],
       onPick: (v) => { this.width = v; custom.input.value = v; } });
     const custom = bar.number({ id: 'op-w', label: 'custom', unit: 'm', step: 0.05, min: 0.2, value: this.width,
       onInput: (v) => { this.width = v; presets.set(v); } });
@@ -109,7 +110,7 @@ export class OpeningTool extends Tool {
       this.spot = null;
       const o = raw.openings[j], kind = (o.type ?? 'window') as Kind, width = +(o.width ?? this.widthFor(kind));
       this.slider.preview(h.wall, +(o.offset ?? 0) + width / 2, width, kind, this.slider.opsIndex(h.wall.src, j), 0, o);
-      this.ov.tag('op-at', `drag to slide${kind === 'door' ? ' · select it, then X flips' : ''}`, this.at3(h.wall.from, 0.1), 'plain');
+      this.ov.tag('op-at', kind === 'door' ? t('drag to slide · select it, then X flips') : t('drag to slide'), this.at3(h.wall.from, 0.1), 'plain');
       this.vp.el.style.cursor = 'ew-resize';
       return;
     }

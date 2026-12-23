@@ -5,10 +5,11 @@ import { clock, DEFAULT_HOLD, DEFAULT_TRAVEL, planTour, tooLong, tourAt, TURNTAB
 import { download, record, type Recorder } from './film-record.ts';
 import { borrowView, houseOrbit } from './film-stage.ts';
 import type { ViewsHost } from './views-panel.ts';
+import { t } from './i18n.ts';
 
 type Kind = 'tour' | 'turntable';
 const SIZES: Record<string, [number, number]> = { '720': [1280, 720], '1080': [1920, 1080] };
-const NAMES: Record<Kind, string> = { tour: 'Tour', turntable: 'Turntable' };
+const NAMES: Record<Kind, string> = { tour: t('Tour'), turntable: t('Turntable') };
 /** Keys that move the camera (main.ts): pressing one during a film hands the camera to the person. */
 const CAMERA_KEYS = new Set(['w', 'a', 's', 'd', 'q', 'e', '+', '-', '=', 'arrowup', 'arrowdown', 'arrowleft', 'arrowright', 'home', 'f']);
 
@@ -32,8 +33,8 @@ export function timingFields(view: SavedView, first: boolean, save: (key: 'trave
     label.append(text, input, 's');
     box.append(label);
   };
-  if (!first) field('travel', 'Fly here', DEFAULT_TRAVEL, 'Seconds to fly here from the view before; 0 cuts. A change of floor always cuts.');
-  field('hold', 'Pause', DEFAULT_HOLD, 'Seconds to stay on this view');
+  if (!first) field('travel', t('Fly here'), DEFAULT_TRAVEL, t('Seconds to fly here from the view before; 0 cuts. A change of floor always cuts.'));
+  field('hold', t('Pause'), DEFAULT_HOLD, t('Seconds to stay on this view'));
   return box;
 }
 
@@ -42,24 +43,24 @@ export function initFilm(host: ViewsHost, menu: HTMLElement, views: () => SavedV
   const section = document.createElement('div');
   section.className = 'film';
   section.setAttribute('role', 'group');
-  section.setAttribute('aria-label', 'Film');
+  section.setAttribute('aria-label', t('Film'));
   const icon = (d: string) => `<svg class="i" viewBox="0 0 24 24" aria-hidden="true">${d}</svg>`;
-  section.innerHTML = `<span class="head">Film</span>
+  section.innerHTML = `<span class="head">${t('Film')}</span>
     <div class="film-start">
-      <button type="button" id="film-play">${icon('<path d="M7 5l12 7-12 7z"/>')}Play tour</button>
-      <button type="button" id="film-turn">${icon('<path d="M20 12a8 8 0 1 1-2.4-5.7M18 3v4h-4"/>')}Turntable</button>
+      <button type="button" id="film-play">${icon('<path d="M7 5l12 7-12 7z"/>')}${t('Play tour')}</button>
+      <button type="button" id="film-turn">${icon('<path d="M20 12a8 8 0 1 1-2.4-5.7M18 3v4h-4"/>')}${t('Turntable')}</button>
     </div>
     <div class="film-transport" hidden>
       <p><strong class="film-what"></strong><span class="film-clock" role="timer"></span></p>
-      <progress max="1" value="0" aria-label="Film progress"></progress>
-      <button type="button" id="film-pause">Pause</button>
-      <button type="button" id="film-stop">Stop</button>
+      <progress max="1" value="0" aria-label="${t('Film progress')}"></progress>
+      <button type="button" id="film-pause">${t('Pause|button')}</button>
+      <button type="button" id="film-stop">${t('Stop')}</button>
     </div>
     <p class="film-note muted" role="status"></p>
     <div class="film-save">
-      <select id="film-kind" aria-label="What to record"><option value="tour">Tour</option><option value="turntable">Turntable</option></select>
-      <select id="film-size" aria-label="Video size"><option value="720">720p</option><option value="1080">1080p</option></select>
-      <button type="button" id="film-record">${icon('<circle cx="12" cy="12" r="6" fill="currentColor"/>')}Record video</button>
+      <select id="film-kind" aria-label="${t('What to record')}"><option value="tour">${t('Tour')}</option><option value="turntable">${t('Turntable')}</option></select>
+      <select id="film-size" aria-label="${t('Video size')}"><option value="720">720p</option><option value="1080">1080p</option></select>
+      <button type="button" id="film-record">${icon('<circle cx="12" cy="12" r="6" fill="currentColor"/>')}${t('Record video')}</button>
     </div>`;
   const q = <T extends HTMLElement = HTMLButtonElement>(s: string) => section.querySelector<T>(s)!;
   const playButton = q('#film-play'), turnButton = q('#film-turn'), pauseButton = q('#film-pause'), stopButton = q('#film-stop');
@@ -81,10 +82,10 @@ export function initFilm(host: ViewsHost, menu: HTMLElement, views: () => SavedV
     const seconds = length(kind), long = tooLong(seconds);
     recordButton.disabled = !type || !!long || !ed.ready || !!recorder;
     sizeSelect.disabled = kindSelect.disabled = !type;
-    note.textContent = !type ? 'This browser cannot record video. Play still works.'
-      : long || [`${NAMES[kind]} ${clock(seconds)} · ${type.startsWith('video/mp4') ? 'MP4' : 'WebM'}, no sound.`,
-        tour ? '' : 'Save two views to make a tour.',
-        kind === 'tour' && views().some((v) => v.camera.ortho !== undefined) ? 'Plan views are filmed from above.' : ''].filter(Boolean).join(' ');
+    note.textContent = !type ? t('This browser cannot record video. Play still works.')
+      : long || [t('{kind} {length} · {format}, no sound.', { kind: NAMES[kind], length: clock(seconds), format: type.startsWith('video/mp4') ? 'MP4' : 'WebM' }),
+        tour ? '' : t('Save two views to make a tour.'),
+        kind === 'tour' && views().some((v) => v.camera.ortho !== undefined) ? t('Plan views are filmed from above.') : ''].filter(Boolean).join(' ');
     note.classList.toggle('film-warn', !!type && !!long);
   }
 
@@ -111,22 +112,22 @@ export function initFilm(host: ViewsHost, menu: HTMLElement, views: () => SavedV
     if (running || recorder || !ed.ready) return;
     const back = kind === 'tour' ? playButton : turnButton;
     const { stage, frame, seconds } = director(kind, vp.el.clientWidth / Math.max(1, vp.el.clientHeight));
-    let t = 0, last = performance.now(), paused = false, request = 0;
+    let time = 0, last = performance.now(), paused = false, request = 0;
     const draw = () => {
-      frame(t);
-      bar.value = seconds ? t / seconds : 1;
-      q('.film-clock').textContent = `${clock(t)} / ${clock(seconds)}`;
+      frame(time);
+      bar.value = seconds ? time / seconds : 1;
+      q('.film-clock').textContent = `${clock(time)} / ${clock(seconds)}`;
     };
     const tick = () => {
       const now = performance.now();
-      if (!paused) { t = Math.min(seconds, t + Math.min(0.25, (now - last) / 1000)); draw(); }
+      if (!paused) { time = Math.min(seconds, time + Math.min(0.25, (now - last) / 1000)); draw(); }
       last = now;
-      if (t >= seconds) return end();
+      if (time >= seconds) return end();
       request = requestAnimationFrame(tick);
     };
     const pause = () => {
       paused = !paused;
-      pauseButton.textContent = paused ? 'Resume' : 'Pause';
+      pauseButton.textContent = paused ? t('Resume') : t('Pause|button');
     };
     // Anything the person does outside the transport ends the film. Moving the camera (a press or the wheel on
     // the view, a camera key) keeps it where they take it; everything else puts it back first.
@@ -158,7 +159,7 @@ export function initFilm(host: ViewsHost, menu: HTMLElement, views: () => SavedV
     window.addEventListener('wheel', press, { capture: true, passive: true });
     window.addEventListener('keydown', key, true);
     q('.film-what').textContent = NAMES[kind];
-    pauseButton.textContent = 'Pause';
+    pauseButton.textContent = t('Pause|button');
     pauseButton.onclick = pause;
     stopButton.onclick = () => end();
     playing(true);
@@ -180,10 +181,10 @@ export function initFilm(host: ViewsHost, menu: HTMLElement, views: () => SavedV
       if (blob) {
         const name = videoName(String(ed.raw.house ?? 'house'), kind, type);
         download(blob, name);
-        message = `Saved ${name} (${(blob.size / 1e6).toFixed(1)} MB).`;
-      } else message = 'Recording cancelled.';
+        message = t('Saved {name} ({n} MB).', { name, n: (blob.size / 1e6).toFixed(1) });
+      } else message = t('Recording cancelled.');
     } catch (e) {
-      message = `Could not record: ${(e as Error).message}`;
+      message = t('Could not record: {n}', { n: (e as Error).message });
     } finally {
       recorder = null;
       stage.restore();

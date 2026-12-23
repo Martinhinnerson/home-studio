@@ -5,18 +5,19 @@ import type { EditCommand } from './commands.ts';
 import { applyCommands } from './commands.ts';
 import type { Editor, Selection } from './editor.ts';
 import { wallLine } from './edits.ts';
+import { t } from './i18n.ts';
 
 type Kind = 'window' | 'door' | 'open';
 export interface OpeningTypePreset { label: string; kind: Kind; width: number; sill?: number; head?: number }
 
 export const TYPE_PRESETS: readonly OpeningTypePreset[] = [
-  { label: 'Door', kind: 'door', width: 0.9, head: 2.1 },
-  { label: 'Wide door', kind: 'door', width: 1.0, head: 2.1 },
-  { label: 'Double door', kind: 'door', width: 1.6, head: 2.1 },
-  { label: 'Window', kind: 'window', width: 1.2, sill: 0.9, head: 2.1 },
-  { label: 'Small window', kind: 'window', width: 0.6, sill: 1.5, head: 2.1 },
-  { label: 'French window', kind: 'window', width: 1.4, sill: 0.1, head: 2.1 },
-  { label: 'Opening', kind: 'open', width: 1.0, head: 2.1 },
+  { label: t('Door'), kind: 'door', width: 0.9, head: 2.1 },
+  { label: t('Wide door'), kind: 'door', width: 1.0, head: 2.1 },
+  { label: t('Double door'), kind: 'door', width: 1.6, head: 2.1 },
+  { label: t('Window'), kind: 'window', width: 1.2, sill: 0.9, head: 2.1 },
+  { label: t('Small window'), kind: 'window', width: 0.6, sill: 1.5, head: 2.1 },
+  { label: t('French window'), kind: 'window', width: 1.4, sill: 0.1, head: 2.1 },
+  { label: t('Opening'), kind: 'open', width: 1.0, head: 2.1 },
 ];
 export const WIDTHS = [0.6, 0.8, 0.9, 1.0, 1.2, 1.6, 2.4];
 export const DOOR_HEIGHTS = [2.0, 2.1, 2.3];
@@ -99,20 +100,20 @@ export function openingPresets(ed: Editor, s: Selection): HTMLElement {
   };
   const near = (a: number, b: number) => Math.abs(a - b) < 0.0005;
   const m = (v: number) => (Math.round(v * 100) / 100).toString();
-  sec.append(el('h4', '', 'Quick settings'));
-  sec.append(row('Type', TYPE_PRESETS.map((t) => [t.label, { type: t }, t.kind === now.kind && near(t.width, now.width)
+  sec.append(el('h4', '', t('Quick settings')));
+  sec.append(row(t('Type'), TYPE_PRESETS.map((t) => [t.label, { type: t }, t.kind === now.kind && near(t.width, now.width)
     && (t.kind !== 'window' || (near(t.sill ?? 0.9, now.sill) && near(t.head ?? 2.1, now.head)))] as [string, Preset, boolean])));
-  sec.append(row('Width', WIDTHS.map((w) => [m(w), { width: w }, near(w, now.width)] as [string, Preset, boolean])));
+  sec.append(row(t('Width'), WIDTHS.map((w) => [m(w), { width: w }, near(w, now.width)] as [string, Preset, boolean])));
   const height = now.head - now.sill;
-  sec.append(row('Height', (now.kind === 'window' ? WINDOW_HEIGHTS : DOOR_HEIGHTS).map((v) => [m(v), { height: v }, near(v, height)] as [string, Preset, boolean])));
-  if (now.kind === 'window') sec.append(row('Sill', SILLS.map((v) => [m(v), { sill: v }, near(v, now.sill)] as [string, Preset, boolean])));
+  sec.append(row(t('Height'), (now.kind === 'window' ? WINDOW_HEIGHTS : DOOR_HEIGHTS).map((v) => [m(v), { height: v }, near(v, height)] as [string, Preset, boolean])));
+  if (now.kind === 'window') sec.append(row(t('Sill'), SILLS.map((v) => [m(v), { sill: v }, near(v, now.sill)] as [string, Preset, boolean])));
   const centred = near(now.offset + now.width / 2, now.wallLength / 2);
-  const c = el('button', 'centre-on-wall', centred ? 'Centred on the wall' : 'Centre on wall') as HTMLButtonElement;
+  const c = el('button', 'centre-on-wall', centred ? t('Centred on the wall') : t('Centre on wall')) as HTMLButtonElement;
   c.type = 'button';
   c.disabled = centred;
   c.onclick = () => apply({ centre: true });
   const r = el('div', 'f');
-  r.append(el('span', '', 'Position'), c);
+  r.append(el('span', '', t('Position')), c);
   sec.append(r);
   return sec;
 }

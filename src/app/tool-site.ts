@@ -20,47 +20,48 @@ import { optionBar } from './option-bar.ts';
 import { onAxis, Tool } from './tool-base.ts';
 import { sitePick } from './site-pick.ts';
 import * as THREE from 'three';
+import { t } from './i18n.ts';
 
 export type SiteKind = 'paths' | 'fences' | 'areas';
 
 const KINDS: Record<SiteKind, { types: string[]; hint: string }> = {
   paths: { types: ['path', 'road', 'driveway', 'kerb', 'edging'],
-    hint: 'Click points to draw a path or road; Enter or double-click ends, Esc drops it. Select a feature (V) to drag its points with this tool; Alt-click a point removes it, Alt-click a segment adds one. Shift: along an axis, Alt: no snapping.' },
+    hint: t('Click points to draw a path or road; Enter or double-click ends, Esc drops it. Select a feature (V) to drag its points with this tool; Alt-click a point removes it, Alt-click a segment adds one. Shift: along an axis, Alt: no snapping.') },
   fences: { types: ['fence', 'hedge', 'wall', 'rail'],
-    hint: 'Click points to draw a fence, hedge or garden wall; Enter or double-click ends. Pick Add gate, then click a segment of the selected line to add a gate. Alt-click a point removes it, Alt-click a segment adds one. Shift: along an axis, Alt: no snapping.' },
+    hint: t('Click points to draw a fence, hedge or garden wall; Enter or double-click ends. Pick Add gate, then click a segment of the selected line to add a gate. Alt-click a point removes it, Alt-click a segment adds one. Shift: along an axis, Alt: no snapping.') },
   areas: { types: ['lawn', 'paving', 'deck', 'bed', 'water', 'terrace', 'pool'],
-    hint: 'Click corners to draw a lawn, paving, deck, bed, pond, terrace or pool; Enter or double-click closes it, Esc drops it. Select an area (V) to drag its corners with this tool; Alt-click a corner removes it, Alt-click an edge adds one. Shift: along an axis, Alt: no snapping.' },
+    hint: t('Click corners to draw a lawn, paving, deck, bed, pond, terrace or pool; Enter or double-click closes it, Esc drops it. Select an area (V) to drag its corners with this tool; Alt-click a corner removes it, Alt-click an edge adds one. Shift: along an axis, Alt: no snapping.') },
 };
 
 /** #92: the chips' names for the types (the file's type names where they read well). */
-const TYPE_LABEL: Record<string, string> = { water: 'Pond', wall: 'Garden wall', kerb: 'Kerb', edging: 'Edging' };
-const typeLabel = (t: string) => TYPE_LABEL[t] ?? t.charAt(0).toUpperCase() + t.slice(1);
+const TYPE_LABEL: Record<string, string> = { water: t('Pond'), wall: t('Garden wall'), kerb: t('Kerb'), edging: t('Edging') };
+const typeLabel = (k: string) => TYPE_LABEL[k] ?? t(k.charAt(0).toUpperCase() + k.slice(1));
 
 /** #92: how the Areas tool draws an outline: click corners, drag a rectangle, or sketch it freehand. */
 export type DrawMode = 'points' | 'rect' | 'freehand';
 const DRAW_MODES: [DrawMode, string, string][] = [
-  ['points', 'Points', 'Click corners; Enter or double-click closes the outline'],
-  ['rect', 'Rectangle', 'Drag from corner to corner'],
-  ['freehand', 'Freehand', 'Drag to sketch the outline; it is simplified to a clean shape when you let go'],
+  ['points', t('Points'), t('Click corners; Enter or double-click closes the outline')],
+  ['rect', t('Rectangle'), t('Drag from corner to corner')],
+  ['freehand', t('Freehand'), t('Drag to sketch the outline; it is simplified to a clean shape when you let go')],
 ];
 /** #199: the draw mode keys. P, R and F are taken (paint, turn, fit), with Shift too, so these are free letters. */
 const MODE_KEY: Record<DrawMode, string> = { points: 'j', rect: 'y', freehand: 'z' };
 const MODE_HINT: Record<DrawMode, string> = {
   points: KINDS.areas.hint,
-  rect: 'Drag from one corner to the opposite one to draw a rectangular lawn, paving, deck, bed, pond, terrace or pool. Select an area (V) to drag its corners. Shift: along an axis, Alt: no snapping.',
-  freehand: 'Drag to sketch the outline of a lawn, bed, pond or other area; let go to close it. It becomes a clean shape with fewer corners the further you zoom out; drag its corners after. Esc drops the sketch.',
+  rect: t('Drag from one corner to the opposite one to draw a rectangular lawn, paving, deck, bed, pond, terrace or pool. Select an area (V) to drag its corners. Shift: along an axis, Alt: no snapping.'),
+  freehand: t('Drag to sketch the outline of a lawn, bed, pond or other area; let go to close it. It becomes a clean shape with fewer corners the further you zoom out; drag its corners after. Esc drops the sketch.'),
 };
 
 /** #194: the line tools draw Points or Freehand (a rectangle is for areas). */
 const LINE_FREEHAND_HINT: Record<SiteKind, string> = {
-  paths: 'Drag to sketch a path or road along the ground; let go to place it, simplified to a few points. Its ends and bends snap to nearby points and edges. Esc drops the sketch. Shift: along an axis, Alt: no snapping.',
-  fences: 'Drag to sketch a fence, hedge or garden wall; let go to place it, simplified to a few points. Its ends and bends snap to nearby points and edges. Esc drops the sketch. Shift: along an axis, Alt: no snapping.',
+  paths: t('Drag to sketch a path or road along the ground; let go to place it, simplified to a few points. Its ends and bends snap to nearby points and edges. Esc drops the sketch. Shift: along an axis, Alt: no snapping.'),
+  fences: t('Drag to sketch a fence, hedge or garden wall; let go to place it, simplified to a few points. Its ends and bends snap to nearby points and edges. Esc drops the sketch. Shift: along an axis, Alt: no snapping.'),
   areas: '',
 };
 
 /** #193: the width chips; other line types have the field only. */
 const WIDTH_PRESETS: Record<string, number[]> = { path: [0.8, 1.2, 1.5], driveway: [3], road: [5] };
-const FENCE_STYLES: [string, string][] = [['', 'Picket'], ['board', 'Board'], ['panel', 'Panel'], ['mesh', 'Mesh'], ['glass', 'Glass']];
+const FENCE_STYLES: [string, string][] = [['', t('Picket')], ['board', t('Board')], ['panel', t('Panel|fence')], ['mesh', t('Mesh')], ['glass', t('Glass')]];
 const GATED = ['fence', 'hedge', 'wall'];
 const STEPPED = ['terrace', 'deck'];
 
@@ -109,7 +110,7 @@ export class SiteTool extends Tool {
   }
 
   get hint(): string {
-    if (this.redraw) return 'Drag to sketch the new shape of the selected feature; let go to replace its points. Esc cancels.';
+    if (this.redraw) return t('Drag to sketch the new shape of the selected feature; let go to replace its points. Esc cancels.');
     if (this.kind === 'areas') return MODE_HINT[this.mode];
     return this.mode === 'freehand' ? LINE_FREEHAND_HINT[this.kind] : this.baseHint;
   }
@@ -123,13 +124,13 @@ export class SiteTool extends Tool {
   options(el: HTMLElement): void {
     // #92, #197: the types as chips (the native select stays for the keyboard and scripts, out of sight), and
     // for areas the draw mode; the controls come from the shared option bar
-    const types = KINDS[this.kind].types, noun = this.kind === 'areas' ? 'Area' : this.kind === 'paths' ? 'Path' : 'Line';
+    const types = KINDS[this.kind].types, noun = this.kind === 'areas' ? t('Area') : this.kind === 'paths' ? t('Path') : t('Line');
     const bar = optionBar(el);
-    const chips = bar.chips({ id: 'site-types', label: `${noun} type`, scroll: true, native: { id: 'site-type', label: 'type' },
+    const chips = bar.chips({ id: 'site-types', label: t('{noun} type', { noun }), scroll: true, native: { id: 'site-type', label: t('type') },
       options: types.map((t) => ({ value: t, label: typeLabel(t) })), value: this.type,
       onPick: (t) => { const f = this.target(); if (f) return void this.retype(f, t); this.type = t; this.width = ''; width.input.value = ''; this.steps = ''; steps.input.value = ''; sync(); } });
     if (this.kind !== 'areas' && this.mode === 'rect') this.mode = 'points';
-    const modes = bar.chips({ id: 'site-mode', label: 'Draw', value: this.mode,
+    const modes = bar.chips({ id: 'site-mode', label: t('Draw'), value: this.mode,
       options: DRAW_MODES.filter(([k]) => this.kind === 'areas' || k !== 'rect').map(([k, t, tip]) => ({ value: k, label: t, title: tip, id: `site-${k}`, key: MODE_KEY[k] })),
       onPick: (m) => {
         this.mode = m as DrawMode;
@@ -138,28 +139,28 @@ export class SiteTool extends Tool {
       } });
     // #193: width presets as chips (path 0.8/1.2/1.5 m, driveway 3 m, road 5 m) beside a custom field
     const effective = () => parseFloat(this.width) || (this.def.width ?? 0);
-    const presetRows = Object.entries(WIDTH_PRESETS).map(([t, ws]) => {
-      const row = bar.chips({ id: `site-width-${t}`, label: `${typeLabel(t)} width`, value: '',
-        options: ws.map((w) => ({ value: String(w), label: `${w} m`, title: `${w} m wide` })),
+    const presetRows = Object.entries(WIDTH_PRESETS).map(([k, ws]) => {
+      const row = bar.chips({ id: `site-width-${k}`, label: t('{type} width', { type: typeLabel(k) }), value: '',
+        options: ws.map((w) => ({ value: String(w), label: `${w} m`, title: t('{w} m wide', { w }) })),
         onPick: (v) => { this.width = v; width.input.value = v; sync(); } });
-      return { type: t, row };
+      return { type: k, row };
     });
-    const width = bar.number({ id: 'site-width', label: 'width', unit: 'm', step: 0.01, min: 0.01, value: this.width, onInput: (v) => { this.width = v; sync(); } });
-    const steps = bar.select({ id: 'site-steps', label: 'steps', value: this.steps, onChange: (v) => { this.steps = v; },
-      options: [['', 'none'], ['n', 'north'], ['e', 'east'], ['s', 'south'], ['w', 'west']] });
+    const width = bar.number({ id: 'site-width', label: t('width'), unit: 'm', step: 0.01, min: 0.01, value: this.width, onInput: (v) => { this.width = v; sync(); } });
+    const steps = bar.select({ id: 'site-steps', label: t('steps'), value: this.steps, onChange: (v) => { this.steps = v; },
+      options: [['', t('none')], ['n', t('north')], ['e', t('east')], ['s', t('south')], ['w', t('west')]] });
     // #193: the fence style as chips (the native select #site-style stays, out of sight)
-    const style = bar.chips({ id: 'site-styles', label: 'Fence style', scroll: true, value: this.style, native: { id: 'site-style', label: 'style' },
+    const style = bar.chips({ id: 'site-styles', label: t('Fence style'), scroll: true, value: this.style, native: { id: 'site-style', label: t('style') },
       options: FENCE_STYLES.map(([v, t]) => ({ value: v, label: t })), onPick: (v) => { this.style = v; } });
     const styleBox = style.el.nextElementSibling as HTMLElement;
     // #193: gate is a mode, Draw | Add gate, not a checkbox
-    const gate = bar.chips({ id: 'site-gate-mode', label: 'Gate', value: this.gateMode ? 'gate' : 'draw',
-      options: [{ value: 'draw', label: 'Draw', id: 'site-draw', title: 'Draw the line' }, { value: 'gate', label: 'Add gate', id: 'site-gate', title: 'Click a segment of the selected line to add a gate' }],
+    const gate = bar.chips({ id: 'site-gate-mode', label: t('Gate'), value: this.gateMode ? 'gate' : 'draw',
+      options: [{ value: 'draw', label: t('Draw'), id: 'site-draw', title: t('Draw the line') }, { value: 'gate', label: t('Add gate'), id: 'site-gate', title: t('Click a segment of the selected line to add a gate') }],
       onPick: (v) => { this.gateMode = v === 'gate'; } });
     this.gateChips = gate;
     // #196: with a feature of this tool's shape selected, the type chips show and change its type, and
     // Redraw / Simplify edit its points; each is one command, one undo step, the id unchanged
-    const redrawBtn = bar.button({ id: 'site-redraw', label: 'Redraw', title: 'Sketch a new outline for the selected feature (same id, name and properties)', onClick: () => { this.redraw = !this.redraw; sync(); } });
-    const simplifyBtn = bar.button({ id: 'site-simplify', label: 'Simplify', title: 'Fewer corners: removes the points that barely change the shape', onClick: () => { const f = this.editTarget(); if (f) this.simplify(f); } });
+    const redrawBtn = bar.button({ id: 'site-redraw', label: t('Redraw'), title: t('Sketch a new outline for the selected feature (same id, name and properties)'), onClick: () => { this.redraw = !this.redraw; sync(); } });
+    const simplifyBtn = bar.button({ id: 'site-simplify', label: t('Simplify'), title: t('Fewer corners: removes the points that barely change the shape'), onClick: () => { const f = this.editTarget(); if (f) this.simplify(f); } });
     const sync = () => {
       const sel = this.target(), edit = this.editTarget();
       if (!edit) this.redraw = false;
@@ -255,7 +256,7 @@ export class SiteTool extends Tool {
       this.run({ op: 'feature.set', feature: `site.features[${f.index}]`, points: out });
       return;
     }
-    this.ov.note('Nothing more to simplify.', 'info', 2500);
+    this.ov.note(t('Nothing more to simplify.'), 'info', 2500);
   }
 
   private handles(): void {
@@ -454,7 +455,7 @@ export class SiteTool extends Tool {
     const f = this.picked();
     if (this.gateMode && f && !this.pts.length) return this.addGate(f, ev);
     if (ev.altKey && !this.pts.length) {
-      if (!f) return this.ov.note('Select a feature (V) first, then Alt-click its points.', 'info', 3000);
+      if (!f) return this.ov.note(t('Select a feature (V) first, then Alt-click its points.'), 'info', 3000);
       const i = this.handleAt(f, ev);
       if (i >= 0) return this.removePoint(f, i);
       return this.insertPoint(f, ev);
@@ -486,28 +487,28 @@ export class SiteTool extends Tool {
     this.ov.clear('site-sketch');
     this.ov.tag('site-len', null);
     this.showSnap(null);
-    if (!moved) return this.ov.note(this.mode === 'rect' ? 'Drag from one corner to the opposite one.' : 'Drag to sketch the outline.', 'info', 2500);
+    if (!moved) return this.ov.note(this.mode === 'rect' ? t('Drag from one corner to the opposite one.') : t('Drag to sketch the outline.'), 'info', 2500);
     let pts: P[] = [];
     if (rect) {
       const { from: a, to: b } = rect;
-      if (Math.abs(b[0] - a[0]) < 0.05 || Math.abs(b[1] - a[1]) < 0.05) return this.ov.note('Drag a larger rectangle.', 'info', 2500);
+      if (Math.abs(b[0] - a[0]) < 0.05 || Math.abs(b[1] - a[1]) < 0.05) return this.ov.note(t('Drag a larger rectangle.'), 'info', 2500);
       pts = [[a[0], a[1]], [b[0], a[1]], [b[0], b[1]], [a[0], b[1]]];
     } else if (sketch) {
       // the simplification's reach is a few screen pixels: zoomed out, fewer corners
       const tol = Math.max(0.02, this.tol(4));
       if (this.isLine) {
         pts = freehandLine(sketch, tol);
-        if (!pts.length) return this.ov.note('That sketch is too short; drag along the line.', 'warning', 3000);
+        if (!pts.length) return this.ov.note(t('That sketch is too short; drag along the line.'), 'warning', 3000);
         // #195: the ends and each bend snap to nearby points and edges (Alt: none)
         if (!free) pts = snapSketch(pts, siteTargets(this.snapSite), this.tol(8), false);
-        if (pts.length < 2) return this.ov.note('That sketch is too short; drag along the line.', 'warning', 3000);
+        if (pts.length < 2) return this.ov.note(t('That sketch is too short; drag along the line.'), 'warning', 3000);
       } else {
         pts = freehandOutline(sketch, tol);
-        if (!pts.length) return this.ov.note('That sketch has no area; drag round the outline.', 'warning', 3000);
+        if (!pts.length) return this.ov.note(t('That sketch has no area; drag round the outline.'), 'warning', 3000);
         if (!free) pts = snapSketch(pts, siteTargets(this.snapSite), this.tol(8), true);
-        if (pts.length < 3) return this.ov.note('That sketch has no area; drag round the outline.', 'warning', 3000);
+        if (pts.length < 3) return this.ov.note(t('That sketch has no area; drag round the outline.'), 'warning', 3000);
       }
-      if (!this.isLine && selfCrossing(pts)) return this.ov.note('The outline crosses itself; sketch it again without crossing.', 'warning', 3500);
+      if (!this.isLine && selfCrossing(pts)) return this.ov.note(t('The outline crosses itself; sketch it again without crossing.'), 'warning', 3500);
     }
     this.pts = pts;
     this.finish();
@@ -520,18 +521,18 @@ export class SiteTool extends Tool {
     this.sketch = null;
     this.redrawing = false;
     this.ov.clear('site-sketch');
-    if (!moved || !sketch || !f) return void this.ov.note('Drag to sketch the new shape.', 'info', 2500);
+    if (!moved || !sketch || !f) return void this.ov.note(t('Drag to sketch the new shape.'), 'info', 2500);
     const line = this.isLineOf(f), tol = Math.max(0.02, this.tol(4));
     const pts = line ? freehandLine(sketch, tol) : freehandOutline(sketch, tol);
-    if (!pts.length) return void this.ov.note(line ? 'That stroke is too short; drag along the new line.' : 'That sketch has no area; drag round the outline.', 'warning', 3000);
-    if (!line && selfCrossing(pts)) return void this.ov.note('The outline crosses itself; sketch it again without crossing.', 'warning', 3500);
+    if (!pts.length) return void this.ov.note(line ? t('That stroke is too short; drag along the new line.') : t('That sketch has no area; drag round the outline.'), 'warning', 3000);
+    if (!line && selfCrossing(pts)) return void this.ov.note(t('The outline crosses itself; sketch it again without crossing.'), 'warning', 3500);
     if (this.run({ op: 'feature.set', feature: `site.features[${f.index}]`, points: pts })) { this.redraw = false; this.barSync?.(); }
   }
 
   /** Make the draft a feature: one step of undo. */
   private finish(): void {
     if (this.pts.length < this.minPoints) {
-      if (this.pts.length) this.ov.note(`A ${this.type} needs at least ${this.minPoints} points.`, 'warning', 3000);
+      if (this.pts.length) this.ov.note(t('A {type} needs at least {n} points.', { type: typeLabel(this.type).toLowerCase(), n: this.minPoints }), 'warning', 3000);
       return;
     }
     const entry: Record<string, unknown> = { op: 'feature.add', type: this.type, points: this.pts.map((p) => [p[0], p[1]]) };
@@ -555,7 +556,7 @@ export class SiteTool extends Tool {
 
   private removePoint(f: Picked, i: number): void {
     const min = this.isLineOf(f) ? 2 : 3;
-    if (f.points.length <= min) return this.ov.note(`A ${f.raw.type} keeps at least ${min} points. Delete the feature instead.`, 'warning', 3000);
+    if (f.points.length <= min) return this.ov.note(t('A {type} keeps at least {n} points. Delete the feature instead.', { type: typeLabel(String(f.raw.type)).toLowerCase(), n: min }), 'warning', 3000);
     this.run({ op: 'feature.set', feature: `site.features[${f.index}]`, points: f.points.filter((_, k) => k !== i) });
   }
 
@@ -580,7 +581,7 @@ export class SiteTool extends Tool {
 
   private insertPoint(f: Picked, ev: PointerEvent): void {
     const s = this.segmentAt(f, ev);
-    if (!s) return this.ov.note('Alt-click closer to a segment.', 'info', 2500);
+    if (!s) return this.ov.note(t('Alt-click closer to a segment.'), 'info', 2500);
     const p = this.pointOn(s, f, ev);
     const pts = [...f.points];
     pts.splice(s.after + 1, 0, p);
@@ -594,9 +595,9 @@ export class SiteTool extends Tool {
   }
 
   private addGate(f: Picked, ev: PointerEvent): void {
-    if (!GATED.includes(String(f.raw.type))) return this.ov.note('Gates go in a fence, hedge or garden wall.', 'info', 3000);
+    if (!GATED.includes(String(f.raw.type))) return this.ov.note(t('Gates go in a fence, hedge or garden wall.'), 'info', 3000);
     const s = this.segmentAt(f, ev);
-    if (!s) return this.ov.note('Click closer to a segment of the selected line.', 'info', 2500);
+    if (!s) return this.ov.note(t('Click closer to a segment of the selected line.'), 'info', 2500);
     if (this.run({ op: 'gate.add', feature: `site.features[${f.index}]`, at: r3(s.at), width: 1 })) {
       this.gateMode = false;
       this.gateChips?.set('draw');
@@ -612,7 +613,7 @@ export class SiteTool extends Tool {
     const ok = this.ed.edit((doc) => {
       try { fn(doc); doc.house(); } catch (e) { message = (e as Error).message; throw e; }
     });
-    if (!ok) this.ov.note(message || 'the change was refused', 'error', 6000);
+    if (!ok) this.ov.note(message || t('the change was refused'), 'error', 6000);
     else this.ov.clearNote();
     return ok;
   }

@@ -6,8 +6,9 @@ import type { Editor } from './editor.ts';
 import { addRoomBySize, planRoom, SIDES, type RoomRequest, type Side } from './room-by-size.ts';
 import { DEFAULTS } from '../core/normalize.ts';
 import * as THREE from 'three';
+import { t } from './i18n.ts';
 
-const SIDE_LABEL: Record<Side, string> = { east: 'Right', south: 'Below', west: 'Left', north: 'Above' };
+const SIDE_LABEL: Record<Side, string> = { east: t('Right'), south: t('Below'), west: t('Left'), north: t('Above') };
 
 function el<K extends keyof HTMLElementTagNameMap>(tag: K, props: Record<string, unknown> = {}, ...kids: (Node | string)[]): HTMLElementTagNameMap[K] {
   const e = document.createElement(tag);
@@ -69,10 +70,10 @@ export function openRoomDialog(ed: Editor): void {
       el('span', { className: 'fr-val' }, input, ...(unit ? [el('span', { className: 'fr-unit', textContent: unit })] : [])), error.el);
     return { input, error, row };
   };
-  const name = field('room-size-name', 'Name', rooms.length ? `Room ${rooms.length + 1}` : 'Living room');
-  const width = field('room-size-width', 'Width', '4', 'm');
-  const depth = field('room-size-depth', 'Depth', '3', 'm');
-  const ceiling = empty ? field('room-size-height', 'Ceiling height', String(height), 'm') : null;
+  const name = field('room-size-name', t('Name'), rooms.length ? t('Room {n}', { n: rooms.length + 1 }) : t('Living room'));
+  const width = field('room-size-width', t('Width'), '4', 'm');
+  const depth = field('room-size-depth', t('Depth'), '3', 'm');
+  const ceiling = empty ? field('room-size-height', t('Ceiling height'), String(height), 'm') : null;
   const walls = el('input', { type: 'checkbox', id: 'room-size-walls', checked: true });
   const note = el('p', { className: 'fr-note' });
   const message = el('p', { className: 'fr-error', id: 'room-size-error' });
@@ -96,8 +97,8 @@ export function openRoomDialog(ed: Editor): void {
   const buttons = new Map<Side, HTMLButtonElement>();
   const show = () => {
     for (const [s, b] of buttons) { b.classList.toggle('on', s === side); b.setAttribute('aria-pressed', String(s === side)); }
-    note.textContent = walls.checked ? 'Width and depth are inside sizes, wall face to wall face. Width runs left to right on the plan.'
-      : 'Without walls, width and depth are the room’s outline. Width runs left to right on the plan.';
+    note.textContent = walls.checked ? t('Width and depth are inside sizes, wall face to wall face. Width runs left to right on the plan.')
+      : t('Without walls, width and depth are the room’s outline. Width runs left to right on the plan.');
   };
   /** Until a side is picked: the first one with room for this size. */
   const suggest = () => {
@@ -106,7 +107,7 @@ export function openRoomDialog(ed: Editor): void {
     show();
   };
   if (beside !== null) {
-    const label = `Place beside ${rooms[beside]?.name || rooms[beside]?.key}`;
+    const label = t('Place beside {name}', { name: rooms[beside]?.name || rooms[beside]?.key });
     sides.setAttribute('aria-label', label);
     for (const s of ['west', 'north', 'south', 'east'] as Side[]) {
       const b = el('button', { type: 'button', textContent: SIDE_LABEL[s] });
@@ -118,15 +119,15 @@ export function openRoomDialog(ed: Editor): void {
   }
   form.oninput = () => { message.textContent = ''; suggest(); };
 
-  const cancel = el('button', { type: 'button', textContent: 'Cancel' });
+  const cancel = el('button', { type: 'button', textContent: t('Cancel') });
   cancel.onclick = () => dialog.close();
   form.append(
-    el('h3', { id: 'room-size-title', textContent: 'Add room by dimensions' }),
+    el('h3', { id: 'room-size-title', textContent: t('Add room by dimensions') }),
     name.row, width.row, depth.row, ...(ceiling ? [ceiling.row] : []),
-    ...(beside !== null ? [el('div', { className: 'fr-row' }, el('span', { textContent: `Beside ${rooms[beside]?.name || rooms[beside]?.key}` }), sides)] : []),
-    el('label', { className: 'fr-check' }, walls, ' Build walls around it'),
+    ...(beside !== null ? [el('div', { className: 'fr-row' }, el('span', { textContent: t('Beside {name}', { name: rooms[beside]?.name || rooms[beside]?.key }) }), sides)] : []),
+    el('label', { className: 'fr-check' }, walls, t(' Build walls around it')),
     note, message,
-    el('div', { className: 'fr-acts' }, cancel, el('button', { type: 'submit', className: 'primary', textContent: 'Add room' })),
+    el('div', { className: 'fr-acts' }, cancel, el('button', { type: 'submit', className: 'primary', textContent: t('Add room') })),
   );
   form.onsubmit = (e) => {
     e.preventDefault();
@@ -160,9 +161,9 @@ export function openRoomDialog(ed: Editor): void {
 
 /** The card on a floor with neither rooms nor walls. */
 export function mountFirstRoomCard(ed: Editor): void {
-  const button = el('button', { type: 'button', textContent: 'Add your first room', className: 'primary' });
+  const button = el('button', { type: 'button', textContent: t('Add your first room'), className: 'primary' });
   button.onclick = () => openRoomDialog(ed);
-  const card = el('div', { id: 'first-room', hidden: true }, el('span', { textContent: 'This floor is empty.' }), button);
+  const card = el('div', { id: 'first-room', hidden: true }, el('span', { textContent: t('This floor is empty.') }), button);
   document.getElementById('viewport')!.append(card);
   const render = () => {
     const f = ed.doc && !ed.error && !ed.vp.site ? ed.raw?.floors?.[ed.vp.floor] : null;

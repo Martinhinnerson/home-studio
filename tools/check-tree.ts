@@ -38,7 +38,7 @@ export async function checkTree(o: CheckOptions): Promise<boolean> {
       // one build of the app and of the viewer for every suite that serves them (they would otherwise each build into out/)
       if (suites.some((x) => x.name === 'static' || x.name === 'render')) {
         const out = join(tmp, 'out/app');
-        if (!run(['bun', 'build', 'src/app/index.html', 'src/app/build-worker.ts', '--outdir', out, '--target', 'browser', '--entry-naming', '[name].[ext]'], tmp, true)) throw new Error('the app build failed');
+        if (!run(['bun', 'build', 'src/app/index.html', 'src/app/build-worker.ts', '--outdir', out, '--target', 'browser', '--splitting', '--entry-naming', '[name].[ext]'], tmp, true)) throw new Error('the app build failed');
         env.HS_APP_DIR = out;
       }
       if (suites.some((x) => x.name === 'viewer')) {

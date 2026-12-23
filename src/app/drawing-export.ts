@@ -5,6 +5,7 @@
 import type { House } from '../core/spec.ts';
 import { DEFAULT_LAYERS, drawingSvg, measurementCsv, measurementList, type Drawing, type DrawingLayer, type DrawingOptions, type Units } from '../export/drawing.ts';
 import { svgToPdf } from '../export/pdf.ts';
+import { t } from './i18n.ts';
 
 export type DrawingFormat = 'svg' | 'png' | 'pdf';
 export interface DrawingExportOptions extends DrawingOptions {
@@ -28,13 +29,13 @@ export async function drawingFile(house: House, opts: DrawingExportOptions = {})
   const url = URL.createObjectURL(new Blob([d.svg], { type: 'image/svg+xml' }));
   try {
     const img = new Image();
-    await new Promise<void>((ok, fail) => { img.onload = () => ok(); img.onerror = () => fail(Error('could not draw the sheet')); img.src = url; });
+    await new Promise<void>((ok, fail) => { img.onload = () => ok(); img.onerror = () => fail(Error(t('could not draw the sheet'))); img.src = url; });
     const c = document.createElement('canvas');
     c.width = w; c.height = h;
     const g = c.getContext('2d')!;
     g.fillStyle = '#fff'; g.fillRect(0, 0, w, h);
     g.drawImage(img, 0, 0, w, h);
-    const blob = await new Promise<Blob>((ok, fail) => c.toBlob((b) => b ? ok(b) : fail(Error('could not encode the PNG')), 'image/png'));
+    const blob = await new Promise<Blob>((ok, fail) => c.toBlob((b) => b ? ok(b) : fail(Error(t('could not encode the PNG'))), 'image/png'));
     return { drawing: d, name, blob };
   } finally { URL.revokeObjectURL(url); }
 }
@@ -53,9 +54,9 @@ export async function downloadDrawing(house: House, opts: DrawingExportOptions =
 }
 
 const LAYER_LABELS: [DrawingLayer, string][] = [
-  ['furniture', 'Furniture'], ['rooms', 'Room fills'], ['walls', 'Walls, doors and windows'], ['labels', 'Room names'], ['areas', 'Room areas'],
-  ['dims', 'Outer dimensions'], ['openings', 'Opening widths'], ['codes', 'Door and window codes'], ['grid', 'Grid (1 m)'],
-  ['north', 'North arrow'], ['scalebar', 'Scale bar'],
+  ['furniture', t('Furniture')], ['rooms', t('Room fills')], ['walls', t('Walls, doors and windows')], ['labels', t('Room names')], ['areas', t('Room areas')],
+  ['dims', t('Outer dimensions')], ['openings', t('Opening widths')], ['codes', t('Door and window codes')], ['grid', t('Grid (1 m)')],
+  ['north', t('North arrow')], ['scalebar', t('Scale bar')],
 ];
 const KEY = 'home-studio.drawing-export';
 
@@ -75,30 +76,30 @@ export function drawingDialog(house: House, floor: string) {
   try { saved = JSON.parse(localStorage.getItem(KEY) ?? '{}'); } catch { /* none saved */ }
   const dialog = document.createElement('dialog');
   dialog.className = 'sheet-dialog drawing-dialog';
-  dialog.innerHTML = `<form><h2>Export drawing</h2>
+  dialog.innerHTML = `<form><h2>${t('Export drawing')}</h2>
     <div style="display:flex;gap:24px;align-items:flex-start;flex-wrap:wrap">
     <div style="min-width:17em">
-    <label>Plan<select name="plan"></select></label>
-    <label>Paper<select name="paper"><option>A3</option><option>A4</option></select></label>
-    <label>Orientation<select name="orientation"><option value="">Automatic</option><option value="landscape">Landscape</option><option value="portrait">Portrait</option></select></label>
-    <label>Scale<select name="ratio"><option value="">Best fit</option>${[50,100,200,500].map(n => '<option value="'+n+'">1:'+n+'</option>').join('')}</select></label>
-    <label>Dimensions in<select name="units"><option value="mm">mm</option><option value="m">m</option></select></label>
-    <label>Title<input name="title" placeholder="House name"></label>
-    <label>Note<input name="note" placeholder="Shown in the title block"></label>
-    <label><span>Level and height in the title block</span><input type="checkbox" name="levels"></label>
-    <fieldset style="border:1px solid var(--line);border-radius:8px;margin:8px 0"><legend>Show</legend>
+    <label>${t('Plan')}<select name="plan"></select></label>
+    <label>${t('Paper')}<select name="paper"><option>A3</option><option>A4</option></select></label>
+    <label>${t('Orientation')}<select name="orientation"><option value="">${t('Automatic')}</option><option value="landscape">${t('Landscape')}</option><option value="portrait">${t('Portrait')}</option></select></label>
+    <label>${t('Scale')}<select name="ratio"><option value="">${t('Best fit')}</option>${[50,100,200,500].map(n => '<option value="'+n+'">1:'+n+'</option>').join('')}</select></label>
+    <label>${t('Dimensions in')}<select name="units"><option value="mm">mm</option><option value="m">m</option></select></label>
+    <label>${t('Title')}<input name="title" placeholder="${t('House name')}"></label>
+    <label>${t('Note')}<input name="note" placeholder="${t('Shown in the title block')}"></label>
+    <label><span>${t('Level and height in the title block')}</span><input type="checkbox" name="levels"></label>
+    <fieldset style="border:1px solid var(--line);border-radius:8px;margin:8px 0"><legend>${t('Show')}</legend>
     ${LAYER_LABELS.map(([l, t]) => `<label><span>${t}</span><input type="checkbox" data-layer="${l}"></label>`).join('')}</fieldset>
-    <label>Format<select name="format"><option>PDF</option><option>SVG</option><option>PNG</option></select></label>
+    <label>${t('Format')}<select name="format"><option>PDF</option><option>SVG</option><option>PNG</option></select></label>
     </div>
-    <div style="flex:1 1 22em;min-width:16em"><img alt="Preview of the drawing" class="drawing-preview" style="width:100%;max-height:60vh;object-fit:contain;border:1px solid var(--line);background:#fff"><p class="drawing-info"></p></div></div>
-    <p>Print at 100% for accurate measurements.</p><p role="alert"></p>
-    <button type="button" data-cancel>Cancel</button> <button type="button" data-list>Measurement list (CSV)</button> <button type="submit" class="on">Download</button></form>`;
+    <div style="flex:1 1 22em;min-width:16em"><img alt="${t('Preview of the drawing')}" class="drawing-preview" style="width:100%;max-height:60vh;object-fit:contain;border:1px solid var(--line);background:#fff"><p class="drawing-info"></p></div></div>
+    <p>${t('Print at 100% for accurate measurements.')}</p><p role="alert"></p>
+    <button type="button" data-cancel>${t('Cancel')}</button> <button type="button" data-list>${t('Measurement list (CSV)')}</button> <button type="submit" class="on">${t('Download')}</button></form>`;
   const q = <T extends Element>(sel: string) => dialog.querySelector<T>(sel)!;
   const field = (n: string) => q<HTMLSelectElement | HTMLInputElement>(`[name=${n}]`);
   const boxes = [...dialog.querySelectorAll<HTMLInputElement>('[data-layer]')];
   const plan = field('plan') as HTMLSelectElement;
   for (const f of house.floors) plan.add(new Option(f.name || f.id, f.id));
-  plan.add(new Option('Site plan', 'site'));
+  plan.add(new Option(t('Site plan'), 'site'));
   plan.value = floor;
   const on = new Set<DrawingLayer>((saved.layers as DrawingLayer[] | undefined) ?? DEFAULT_LAYERS);
   for (const b of boxes) b.checked = on.has(b.dataset.layer as DrawingLayer);

@@ -5,10 +5,11 @@ import { CATALOGUE, footprint, insertFurniture } from './catalogue.ts';
 import { snapGrid, snapToWalls, r3, type P } from './snap.ts';
 import { rememberPlaced } from './library.ts';
 import { prismEdges, polyline, DRAW } from './overlay.ts';
+import { t } from './i18n.ts';
 
 export class PlaceTool extends Tool {
   readonly name = 'place';
-  readonly hint = 'Click to place · R rotates · Alt disables snapping · Esc cancels';
+  readonly hint = t('Click to place · R rotates · Alt disables snapping · Esc cancels');
   private item = CATALOGUE[0];
   private rotation = 0;
   private z = 0;
@@ -29,8 +30,8 @@ export class PlaceTool extends Tool {
   deactivate(): void { this.pointer = null; super.deactivate(); }
 
   options(el: HTMLElement): void {
-    el.innerHTML = '<strong></strong><button>Rotate</button><label>Base (m) <input type="number" step="0.01"></label><label><input type="checkbox"> Repeat</label><button>Cancel</button>';
-    el.querySelector('strong')!.textContent = this.item.name;
+    el.innerHTML = `<strong></strong><button>${t('Rotate')}</button><label>${t('Base (m)')} <input type="number" step="0.01"></label><label><input type="checkbox"> ${t('Repeat')}</label><button>${t('Cancel')}</button>`;
+    el.querySelector('strong')!.textContent = t(this.item.name);
     const [rotate, cancel] = el.querySelectorAll('button');
     rotate.onclick = () => this.rotate(90);
     cancel.onclick = () => this.finish();

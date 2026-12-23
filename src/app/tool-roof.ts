@@ -14,6 +14,7 @@ import type { Editor, Selection } from './editor.ts';
 import { ACCENT, DRAW, marker, polyline } from './overlay.ts';
 import type { P } from './snap.ts';
 import { Tool } from './tool-base.ts';
+import { t } from './i18n.ts';
 
 type P3 = [number, number, number];
 type Handle = { kind: 'pitch' | 'overhang' | 'dormer' | 'chimney'; at: P3; k?: number };
@@ -102,7 +103,7 @@ export function roofWindowCommand(h: House, i: number): EditCommand | null {
 
 export class RoofTool extends Tool {
   readonly name = 'roof';
-  readonly hint = 'Click inside the floor\'s outer walls to put a roof on them (or choose Outline and click two corners). Drag the ridge marker up or down for the pitch, the eave marker for the overhang, a dormer or the chimney to move it. Alt: no snapping.';
+  readonly hint = t('Click inside the floor\'s outer walls to put a roof on them (or choose Outline and click two corners). Drag the ridge marker up or down for the pitch, the eave marker for the overhang, a dormer or the chimney to move it. Alt: no snapping.');
   private type: RoofType = 'gable';
   private pitch = 35;
   private overhang = 0.4;
@@ -119,7 +120,7 @@ export class RoofTool extends Tool {
   private active = false;
 
   get guidance() {
-    return { step: this.corner ? 'Click the opposite corner of the roof.' : this.mode === 'outline' ? 'Click the first corner of the roof\'s outline.' : 'Click inside the outer walls to put a roof on them.', finish: false, cancel: !!this.corner };
+    return { step: this.corner ? t('Click the opposite corner of the roof.') : this.mode === 'outline' ? t('Click the first corner of the roof\'s outline.') : t('Click inside the outer walls to put a roof on them.'), finish: false, cancel: !!this.corner };
   }
 
   activate(): void { super.activate(); this.active = true; this.draw(); }
@@ -188,7 +189,7 @@ export class RoofTool extends Tool {
     if (preview) for (const line of roofWire(preview.roof, preview.info, this.fz)) g.add(polyline(line.map((p) => this.flat(p)), DRAW));
     this.ov.set('roofs', g.children.length ? g : null);
     const c = cur !== null ? this.house?.site.roofs[cur] : null, ci = cur !== null && this.house ? roofInfo(this.house, cur) : null;
-    this.ov.tag('roof', c && ci ? `${c.name} · ${c.type}${c.type !== 'flat' ? ` · ${r2(c.pitch)}° · ridge ${r2(ci.ridgeHeight)} m` : ''} · overhang ${r2(c.overhang)} m` : null,
+    this.ov.tag('roof', c && ci ? `${c.name} · ${t(c.type)}${c.type !== 'flat' ? t(' · {pitch}° · ridge {height} m', { pitch: r2(c.pitch), height: r2(ci.ridgeHeight) }) : ''} ${t('· overhang {o} m', { o: r2(c.overhang) })}` : null,
       c && ci ? this.flat([ci.rect[2] + c.overhang, ci.rect[3] + c.overhang + 0.3, this.fz + ci.eave]) : undefined, 'plain');   // beside the roof, clear of its handles
   }
 
@@ -269,7 +270,7 @@ export class RoofTool extends Tool {
       g.now = Math.round(Math.min(75, Math.max(3, g.value + (g.sy - ev.clientY) * 0.25)) * 2) / 2;
       const rh = info.eave + info.half * Math.tan(((g.now as number) * Math.PI) / 180);
       this.draw({ roof: { ...roof, pitch: g.now as number }, info: { ...info, ridgeHeight: rh } });
-      this.ov.tag('grab', `${g.now}° · ridge ${r2(rh)} m`, this.flat([g.h.at[0], g.h.at[1], this.fz + rh]), 'dim');
+      this.ov.tag('grab', t('{pitch}° · ridge {height} m', { pitch: g.now, height: r2(rh) }), this.flat([g.h.at[0], g.h.at[1], this.fz + rh]), 'dim');
       return;
     }
     if (!p) return;
@@ -316,15 +317,15 @@ export class RoofTool extends Tool {
     const s = this.snap(ev);
     if (!s) return;
     if (this.mode === 'outline') {
-      if (!this.corner) { this.corner = s.p; this.ov.note('Click the opposite corner.', 'info'); return; }
-      if (Math.abs(this.corner[0] - s.p[0]) < 0.3 || Math.abs(this.corner[1] - s.p[1]) < 0.3) { this.ov.note('The outline is too narrow: click a corner further away.', 'warning', 3000); return; }
+      if (!this.corner) { this.corner = s.p; this.ov.note(t('Click the opposite corner.'), 'info'); return; }
+      if (Math.abs(this.corner[0] - s.p[0]) < 0.3 || Math.abs(this.corner[1] - s.p[1]) < 0.3) { this.ov.note(t('The outline is too narrow: click a corner further away.'), 'warning', 3000); return; }
       const cmd = this.addCommand(s.p);
       this.corner = null;
       return this.place(cmd);
     }
     const under = this.roofUnder(s.p);
     if (under !== null) { this.ed.select(this.ed.selectionFrom({ src: `site.roofs[${under}]` })); return; }
-    if (!this.insideWalls(s.p)) { this.ov.note('Click inside the outer walls of this floor (or choose Outline).', 'warning', 3000); return; }
+    if (!this.insideWalls(s.p)) { this.ov.note(t('Click inside the outer walls of this floor (or choose Outline).'), 'warning', 3000); return; }
     this.place(this.addCommand(null));
   }
 
@@ -333,7 +334,7 @@ export class RoofTool extends Tool {
     const src = r?.[0]?.src;
     if (typeof src === 'string') {
       this.ed.select(this.ed.selectionFrom({ src }));
-      if (!this.vp.site) this.ov.note('Roof added. The Site level (1) shows it built.', 'info', 4000);
+      if (!this.vp.site) this.ov.note(t('Roof added. The Site level (1) shows it built.'), 'info', 4000);
     }
   }
 
@@ -345,14 +346,14 @@ export class RoofTool extends Tool {
   // ---- the tool bar -------------------------------------------------------------------------------------
 
   options(el: HTMLElement): void {
-    el.innerHTML = `<label>Roof <select aria-label="Roof type">${ROOF_TYPES.map((t) => `<option value="${t}">${t}</option>`).join('')}</select></label>`
-      + '<label>Pitch <input aria-label="Pitch" type="number" min="0" max="75" step="0.5" style="width:4.5em"> °</label>'
-      + '<label>Overhang <input aria-label="Overhang" type="number" min="0" max="2" step="0.05" style="width:4.5em"> m</label>'
-      + '<label>Ridge <select aria-label="Ridge direction"><option value="">along the long side</option><option value="x">along x</option><option value="y">along y</option></select></label>'
-      + '<label>On <select aria-label="Roof outline"><option value="walls">the outer walls</option><option value="outline">an outline</option></select></label>'
-      + '<button type="button" data-act="dormer" title="Add a dormer to the selected roof">+ Dormer</button>'
-      + '<button type="button" data-act="window" title="Add a roof window to the selected roof">+ Roof window</button>'
-      + '<button type="button" data-act="chimney" title="Add a chimney to the selected roof (drag it into place)">+ Chimney</button>';
+    el.innerHTML = `<label>${t('Roof')} <select aria-label="${t('Roof type')}">${ROOF_TYPES.map((kind) => `<option value="${kind}">${t(kind)}</option>`).join('')}</select></label>`
+      + `<label>${t('Pitch')} <input aria-label="${t('Pitch')}" type="number" min="0" max="75" step="0.5" style="width:4.5em"> °</label>`
+      + `<label>${t('Overhang')} <input aria-label="${t('Overhang')}" type="number" min="0" max="2" step="0.05" style="width:4.5em"> m</label>`
+      + `<label>${t('Ridge')} <select aria-label="${t('Ridge direction')}"><option value="">${t('along the long side')}</option><option value="x">${t('along x')}</option><option value="y">${t('along y')}</option></select></label>`
+      + `<label>${t('On')} <select aria-label="${t('Roof outline')}"><option value="walls">${t('the outer walls')}</option><option value="outline">${t('an outline')}</option></select></label>`
+      + `<button type="button" data-act="dormer" title="${t('Add a dormer to the selected roof')}">${t('+ Dormer')}</button>`
+      + `<button type="button" data-act="window" title="${t('Add a roof window to the selected roof')}">${t('+ Roof window')}</button>`
+      + `<button type="button" data-act="chimney" title="${t('Add a chimney to the selected roof (drag it into place)')}">${t('+ Chimney')}</button>`;
     this.bar = el;
     const [type, ridge, mode] = el.querySelectorAll('select');
     const [pitch, over] = el.querySelectorAll('input');
@@ -388,13 +389,13 @@ export class RoofTool extends Tool {
   addDormer(): void {
     const i = this.current, h = this.house;
     const cmd = i !== null && h ? dormerCommand(h, i) : null;
-    if (cmd && this.commit([cmd])) this.ov.note('Dormer added: drag it along the roof; Properties has its size and window.', 'info', 4000);
+    if (cmd && this.commit([cmd])) this.ov.note(t('Dormer added: drag it along the roof; Properties has its size and window.'), 'info', 4000);
   }
 
   addWindow(): void {
     const i = this.current, h = this.house;
     const cmd = i !== null && h ? roofWindowCommand(h, i) : null;
-    if (cmd && this.commit([cmd])) this.ov.note('Roof window added: Properties (roof_window.set) has its position and size.', 'info', 4000);
+    if (cmd && this.commit([cmd])) this.ov.note(t('Roof window added: Properties (roof_window.set) has its position and size.'), 'info', 4000);
   }
 
   addChimney(): void {
@@ -419,11 +420,11 @@ function row(label: string, control: HTMLElement): HTMLElement {
 /** The Roof (or Dormer) section of Properties: type, pitch, ridge height, overhang, eaves, ridge direction; a
  *  dormer's side, position and size; buttons for a dormer and a chimney. Each change is one command. */
 export function roofSection(ed: Editor, s: Selection, done: () => void): HTMLElement[] {
-  const t = roofOfSelection(s), h = docHouse(ed);
-  if (!t || !h) return [];
-  const roof = h.site.roofs[t.i], info = roofInfo(h, t.i);
+  const target = roofOfSelection(s), h = docHouse(ed);
+  if (!target || !h) return [];
+  const roof = h.site.roofs[target.i], info = roofInfo(h, target.i);
   if (!roof) return [];
-  const name = `site.roofs[${t.i}]`;
+  const name = `site.roofs[${target.i}]`;
   const run = (cmd: Record<string, unknown>) => { ed.edit((d) => { applyCommands(d, [cmd as EditCommand]); }); done(); };
   const num = (label: string, value: number | null | undefined, unit: string, onSet: (v: number | null) => void) => {
     const i = el('input', { type: 'text', inputmode: 'decimal', 'aria-label': label, value: value === null || value === undefined ? '' : String(r2(value)) }) as HTMLInputElement;
@@ -437,10 +438,10 @@ export function roofSection(ed: Editor, s: Selection, done: () => void): HTMLEle
     sel.onchange = () => onSet(sel.value);
     return row(label, sel);
   };
-  if (t.w !== undefined) {               // a roof window (#202)
-    const w = roof.windows?.[t.w];
+  if (target.w !== undefined) {               // a roof window (#202)
+    const w = roof.windows?.[target.w];
     if (!w) return [];
-    const ws = `${name}.windows[${t.w}]`;
+    const ws = `${name}.windows[${target.w}]`;
     const set = (f: Record<string, unknown>) => run({ op: 'roof_window.set', window: ws, ...f });
     const text = (label: string, value: string | null | undefined, hint: string, onSet: (v: string | null) => void) => {
       const i = el('input', { type: 'text', 'aria-label': label, placeholder: hint, value: value ?? '' }) as HTMLInputElement;
@@ -448,58 +449,58 @@ export function roofSection(ed: Editor, s: Selection, done: () => void): HTMLEle
       return row(label, i);
     };
     const slopes = roof.type === 'shed' ? [roof.low ?? 's'] : info?.axis === 'y' ? ['e', 'w'] : ['n', 's'];
-    const rm = el('button', { type: 'button', 'data-act': 'remove-roof-window' }, 'Remove roof window') as HTMLButtonElement;
+    const rm = el('button', { type: 'button', 'data-act': 'remove-roof-window' }, t('Remove roof window')) as HTMLButtonElement;
     rm.onclick = () => { run({ op: 'roof_window.remove', window: ws }); const sel = ed.selectionFrom({ src: name }); if (sel) ed.select(sel); };
-    return [el('div', { class: 'sec' }, el('h4', {}, `Roof window · ${roof.name}`),
-      choose('Slope', slopes.map((x) => [x, x] as [string, string]), w.side, (v) => set({ side: v })),
-      num('Middle at', w.at, 'm', (v) => v !== null && set({ at: v })),
-      num('Up the slope', w.up, 'm', (v) => v !== null && set({ up: v })),
-      num('Width', w.width, 'm', (v) => v !== null && set({ width: v })),
-      num('Height', w.height, 'm', (v) => v !== null && set({ height: v })),
-      text('Frame', w.frame, 'frame', (v) => set({ frame: v })),
-      text('Entity', w.entity, 'binary_sensor.…', (v) => set({ entity: v })),
+    return [el('div', { class: 'sec' }, el('h4', {}, t('Roof window · {name}', { name: roof.name })),
+      choose(t('Slope'), slopes.map((x) => [x, t(x)] as [string, string]), w.side, (v) => set({ side: v })),
+      num(t('Middle at'), w.at, 'm', (v) => v !== null && set({ at: v })),
+      num(t('Up the slope'), w.up, 'm', (v) => v !== null && set({ up: v })),
+      num(t('Width'), w.width, 'm', (v) => v !== null && set({ width: v })),
+      num(t('Height'), w.height, 'm', (v) => v !== null && set({ height: v })),
+      text(t('Frame'), w.frame, 'frame', (v) => set({ frame: v })),
+      text(t('Entity'), w.entity, 'binary_sensor.…', (v) => set({ entity: v })),
       el('div', { class: 'actions' }, rm))];
   }
-  if (t.k !== undefined) {
-    const d = roof.dormers?.[t.k];
+  if (target.k !== undefined) {
+    const d = roof.dormers?.[target.k];
     if (!d) return [];
-    const ds = `${name}.dormers[${t.k}]`;
+    const ds = `${name}.dormers[${target.k}]`;
     const set = (f: Record<string, unknown>) => run({ op: 'dormer.set', dormer: ds, ...f });
-    return [el('div', { class: 'sec' }, el('h4', {}, 'Dormer'),
-      choose('Type', [['gable', 'gable'], ['shed', 'shed']], d.type, (v) => set({ type: v })),
-      choose('Slope', (info?.axis === 'y' ? ['e', 'w'] : ['n', 's']).map((x) => [x, x] as [string, string]), d.side, (v) => set({ side: v })),
-      num('Middle at', d.at, 'm', (v) => v !== null && set({ at: v })),
-      num('Width', d.width, 'm', (v) => v !== null && set({ width: v })),
-      num('Setback', d.setback, 'm', (v) => set({ setback: v })),
-      num('Pitch', d.pitch, '°', (v) => set({ pitch: v })),
-      num('Window width', d.window?.width ?? null, 'm', (v) => set({ window: v === null ? false : { width: v } })))];
+    return [el('div', { class: 'sec' }, el('h4', {}, t('Dormer')),
+      choose(t('Type'), [['gable', t('gable')], ['shed', t('shed')]], d.type, (v) => set({ type: v })),
+      choose(t('Slope'), (info?.axis === 'y' ? ['e', 'w'] : ['n', 's']).map((x) => [x, t(x)] as [string, string]), d.side, (v) => set({ side: v })),
+      num(t('Middle at'), d.at, 'm', (v) => v !== null && set({ at: v })),
+      num(t('Width'), d.width, 'm', (v) => v !== null && set({ width: v })),
+      num(t('Setback'), d.setback, 'm', (v) => set({ setback: v })),
+      num(t('Pitch'), d.pitch, '°', (v) => set({ pitch: v })),
+      num(t('Window width'), d.window?.width ?? null, 'm', (v) => set({ window: v === null ? false : { width: v } })))];
   }
   const set = (f: Record<string, unknown>) => run({ op: 'roof.set', roof: name, ...f });
-  const raw = ed.raw?.site?.roofs?.[t.i];
+  const raw = ed.raw?.site?.roofs?.[target.i];
   const rows = [
-    choose('Type', ROOF_TYPES.map((x) => [x, x] as [string, string]), roof.type, (v) => set({ type: v })),
-    roof.type !== 'flat' && num('Pitch', roof.pitch, '°', (v) => v !== null && set({ pitch: v })),
-    roof.type !== 'flat' && info && num('Ridge height', info.ridgeHeight, 'm', (v) => v !== null && set({ ridge_height: v })),
-    num('Overhang', roof.overhang, 'm', (v) => set({ overhang: v === null ? null : raw && typeof raw.overhang === 'object' ? { ...raw.overhang, eaves: v } : v })),
-    roof.type === 'gable' && num('Gable overhang', roof.verge ?? null, 'm', (v) => set({ overhang: v === null ? roof.overhang : { eaves: roof.overhang, gables: v } })),
-    num('Eaves height', roof.eave ?? info?.eave ?? null, 'm', (v) => set({ eave: v })),
-    (roof.type === 'gable' || roof.type === 'hip') && choose('Ridge', [['', 'along the long side'], ['x', 'along x'], ['y', 'along y']], roof.ridge && raw?.ridge ? roof.ridge : '', (v) => set({ ridge: v || null })),
-    roof.type === 'shed' && choose('Low side', ['n', 's', 'e', 'w'].map((x) => [x, x] as [string, string]), roof.low ?? 's', (v) => set({ low: v })),
+    choose(t('Type'), ROOF_TYPES.map((x) => [x, t(x)] as [string, string]), roof.type, (v) => set({ type: v })),
+    roof.type !== 'flat' && num(t('Pitch'), roof.pitch, '°', (v) => v !== null && set({ pitch: v })),
+    roof.type !== 'flat' && info && num(t('Ridge height'), info.ridgeHeight, 'm', (v) => v !== null && set({ ridge_height: v })),
+    num(t('Overhang'), roof.overhang, 'm', (v) => set({ overhang: v === null ? null : raw && typeof raw.overhang === 'object' ? { ...raw.overhang, eaves: v } : v })),
+    roof.type === 'gable' && num(t('Gable overhang'), roof.verge ?? null, 'm', (v) => set({ overhang: v === null ? roof.overhang : { eaves: roof.overhang, gables: v } })),
+    num(t('Eaves height'), roof.eave ?? info?.eave ?? null, 'm', (v) => set({ eave: v })),
+    (roof.type === 'gable' || roof.type === 'hip') && choose(t('Ridge'), [['', t('along the long side')], ['x', t('along x')], ['y', t('along y')]], roof.ridge && raw?.ridge ? roof.ridge : '', (v) => set({ ridge: v || null })),
+    roof.type === 'shed' && choose(t('Low side'), ['n', 's', 'e', 'w'].map((x) => [x, t(x)] as [string, string]), roof.low ?? 's', (v) => set({ low: v })),
   ].filter(Boolean) as HTMLElement[];
   const parts = el('div', { class: 'actions' });
   if (roof.type !== 'flat') {
-    const b = el('button', { type: 'button' }, '+ Dormer') as HTMLButtonElement;
-    b.onclick = () => { const cmd = dormerCommand(h, t.i); if (cmd) run(cmd as Record<string, unknown>); };
+    const b = el('button', { type: 'button' }, t('+ Dormer')) as HTMLButtonElement;
+    b.onclick = () => { const cmd = dormerCommand(h, target.i); if (cmd) run(cmd as Record<string, unknown>); };
     parts.append(b);
   }
   if (roof.type !== 'flat') {
-    const w = el('button', { type: 'button' }, '+ Roof window') as HTMLButtonElement;
-    w.onclick = () => { const cmd = roofWindowCommand(h, t.i); if (cmd) run(cmd as Record<string, unknown>); };
+    const w = el('button', { type: 'button' }, t('+ Roof window')) as HTMLButtonElement;
+    w.onclick = () => { const cmd = roofWindowCommand(h, target.i); if (cmd) run(cmd as Record<string, unknown>); };
     parts.append(w);
   }
-  const c = el('button', { type: 'button' }, roof.chimney ? '− Chimney' : '+ Chimney') as HTMLButtonElement;
+  const c = el('button', { type: 'button' }, roof.chimney ? t('− Chimney') : t('+ Chimney')) as HTMLButtonElement;
   c.onclick = () => set({ chimney: roof.chimney ? null : true });
   parts.append(c);
-  return [el('div', { class: 'sec' }, el('h4', {}, `Roof · ${roof.name}`), ...rows,
-    row('Dormers', el('span', { class: 'ro' }, String(roof.dormers?.length ?? 0))), row('Roof windows', el('span', { class: 'ro' }, String(roof.windows?.length ?? 0))), parts)];
+  return [el('div', { class: 'sec' }, el('h4', {}, t('Roof · {name}', { name: roof.name })), ...rows,
+    row(t('Dormers'), el('span', { class: 'ro' }, String(roof.dormers?.length ?? 0))), row(t('Roof windows'), el('span', { class: 'ro' }, String(roof.windows?.length ?? 0))), parts)];
 }

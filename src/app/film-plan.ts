@@ -5,6 +5,7 @@
 //   Turntable: one full orbit round the house at a constant speed.
 import type { ViewCamera } from '../viewer/contract.ts';
 import { tweenCamera } from '../viewer/view-tween.ts';
+import { t } from './i18n.ts';
 
 export const DEFAULT_TRAVEL = 3;
 export const DEFAULT_HOLD = 1;
@@ -91,7 +92,7 @@ export function clock(seconds: number): string {
 
 export function tooLong(seconds: number): string {
   return seconds > MAX_VIDEO_SECONDS
-    ? `This is ${clock(seconds)} long; a video can be up to ${clock(MAX_VIDEO_SECONDS)}. Shorten the times or remove views.` : '';
+    ? t('This is {length} long; a video can be up to {max}. Shorten the times or remove views.', { length: clock(seconds), max: clock(MAX_VIDEO_SECONDS) }) : '';
 }
 
 const TYPES = ['video/mp4;codecs=avc1.640028', 'video/mp4;codecs=avc1.4d0028', 'video/mp4', 'video/webm;codecs=vp9', 'video/webm;codecs=vp8', 'video/webm'];

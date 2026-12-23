@@ -6,6 +6,7 @@
 //    #hint by subscribing: onToolNote((n) => n ? showHint(n.text, n.kind) : restoreHint()).
 // 2. Keys: tool.key(e) runs before the shortcut table, so a tool may take these while it is active.
 //    The `?` sheet can list TOOL_KEYS. No tool binds W, A, S, D or the arrow keys.
+import { t } from './i18n.ts';
 
 export type ToolNoteKind = 'error' | 'warning' | 'info';
 export interface ToolNote { tool: string; kind: ToolNoteKind; text: string }
@@ -32,13 +33,13 @@ export function onToolNote(fn: Listener): () => void {
 
 /** Keys the drawing tools take while active (for the shortcut sheet). */
 export const TOOL_KEYS: { tool: string; show: string; label: string }[] = [
-  { tool: 'walls', show: '[0-9] · [X] [Y]', label: 'Type a length (3.5, 3.5 < 90, x 2 y 1), Enter draws it' },
-  { tool: 'walls', show: 'hold [Alt]', label: 'Drag an end or a wall without its joined walls' },
-  { tool: 'walls', show: '[Enter] · [Esc]', label: 'End the chain · drop the pending segment' },
-  { tool: 'openings', show: '[0-9]', label: 'Type an offset: 1.2 from the start, 0.8 e from the end, 2 c centre' },
-  { tool: 'openings', show: '[X] · [Shift] [X]', label: 'Flip the selected door\'s hinge · its swing' },
-  { tool: 'rooms', show: '[Backspace] · [Enter]', label: 'Remove the last corner · finish the outline' },
-  { tool: 'rooms', show: '[Del]', label: 'Remove the room corner under the pointer' },
-  { tool: 'guides', show: '[0-9]', label: 'Type the distance of the clicked edge or guide' },
-  { tool: 'guides', show: '[Del]', label: 'Remove the selected guide' },
+  { tool: 'walls', show: '[0-9] · [X] [Y]', label: t('Type a length (3.5, 3.5 < 90, x 2 y 1), Enter draws it') },
+  { tool: 'walls', show: 'hold [Alt]', label: t('Drag an end or a wall without its joined walls') },
+  { tool: 'walls', show: t('[Enter] · [Esc]'), label: t('End the chain · drop the pending segment') },
+  { tool: 'openings', show: '[0-9]', label: t('Type an offset: 1.2 from the start, 0.8 e from the end, 2 c centre') },
+  { tool: 'openings', show: t('[X] · [Shift] [X]'), label: t('Flip the selected door\'s hinge · its swing') },
+  { tool: 'rooms', show: t('[Backspace] · [Enter]'), label: t('Remove the last corner · finish the outline') },
+  { tool: 'rooms', show: '[Del]', label: t('Remove the room corner under the pointer') },
+  { tool: 'guides', show: '[0-9]', label: t('Type the distance of the clicked edge or guide') },
+  { tool: 'guides', show: '[Del]', label: t('Remove the selected guide') },
 ];

@@ -9,6 +9,7 @@ import { LineMaterial } from 'three/examples/jsm/lines/LineMaterial.js';
 import { floorCoverage, visibleFan, type FloorCoverage, type PlacedSensor } from '../core/coverage.ts';
 import type { Floor, P2 } from '../core/spec.ts';
 import type { Editor, Selection } from './editor.ts';
+import { t } from './i18n.ts';
 
 export const COVERAGE_KEY = 'home-studio:coverage';
 const SEEN = '#10805f', UNSEEN = '#a85400';
@@ -19,11 +20,11 @@ export function isCoverageSensor(ed: Editor, s: Selection | null): boolean {
 }
 
 export const coverageAssumptions = (cell: number) => [
-  'Seen from above only: furniture, ceiling height and how high the sensor sits are ignored.',
-  'Walls and windows block the view. Doors and open passages are taken as open.',
-  'Unless set on the sensor: PIR motion 90° and 7 m, mmWave presence 120° and 6 m, camera 100° and 10 m.',
-  'A sensor without a direction points at the middle of its room.',
-  `Measured on ${Math.round(cell * 100)} cm squares of this floor only; percentages are estimates.`,
+  t('Seen from above only: furniture, ceiling height and how high the sensor sits are ignored.'),
+  t('Walls and windows block the view. Doors and open passages are taken as open.'),
+  t('Unless set on the sensor: PIR motion 90° and 7 m, mmWave presence 120° and 6 m, camera 100° and 10 m.'),
+  t('A sensor without a direction points at the middle of its room.'),
+  t('Measured on {n} cm squares of this floor only; percentages are estimates.', { n: Math.round(cell * 100) }),
 ];
 
 /** Runs of neighbouring cells as rectangles [x0, y0, x1, y1]. */
@@ -94,7 +95,7 @@ export class CoverageView {
     try { this.on = localStorage.getItem(COVERAGE_KEY) === '1'; } catch { /* storage unavailable */ }
     this.card = document.createElement('section');
     this.card.className = 'coverage-card';
-    this.card.setAttribute('aria-label', 'Sensor coverage');
+    this.card.setAttribute('aria-label', t('Sensor coverage'));
     this.card.hidden = true;
     ed.vp.el.appendChild(this.card);
     ed.on(what => { if (what !== 'status') this.update(); });
@@ -209,11 +210,11 @@ export class CoverageView {
     const head = el('header');
     const close = el('button', '×') as HTMLButtonElement;
     close.type = 'button';
-    close.setAttribute('aria-label', 'Hide coverage');
+    close.setAttribute('aria-label', t('Hide coverage'));
     close.onclick = () => this.set(false);
-    head.append(el('h4', 'Sensor coverage'), close);
+    head.append(el('h4', t('Sensor coverage')), close);
     const legend = el('div', '', 'coverage-legend');
-    for (const [cls, text] of [['seen', 'Seen'], ['unseen', 'Not seen'], ['outline', 'A sensor’s reach']]) {
+    for (const [cls, text] of [['seen', t('Seen')], ['unseen', t('Not seen')], ['outline', t('A sensor’s reach')]]) {
       const item = el('span');
       item.append(el('i', '', cls), text);
       legend.append(item);
@@ -222,7 +223,7 @@ export class CoverageView {
     rooms.open = this.listOpen;
     rooms.ontoggle = () => { this.listOpen = rooms.open; };
     const total = result.rooms.reduce((a, r) => a + r.area, 0), covered = result.rooms.reduce((a, r) => a + r.covered, 0);
-    rooms.append(el('summary', `Rooms: ${total ? Math.round(100 * covered / total) : 0} % of the floor seen`));
+    rooms.append(el('summary', t('Rooms: {n} % of the floor seen', { n: total ? Math.round(100 * covered / total) : 0 })));
     const table = el('table');
     for (const r of result.rooms) {
       const row = el('tr');
@@ -236,10 +237,10 @@ export class CoverageView {
     about.ontoggle = () => { this.assumptionsOpen = about.open; };
     const list = el('ul');
     for (const a of coverageAssumptions(result.cell)) list.append(el('li', a));
-    about.append(el('summary', 'What this assumes'), list);
+    about.append(el('summary', t('What this assumes')), list);
     const notes: HTMLElement[] = [];
-    if (!result.sensors.length) notes.push(el('p', 'No motion sensors or cameras on this floor. Place one with the Devices tool (B).'));
-    if (result.skipped.length) notes.push(el('p', `${result.skipped.length} without a position, not counted.`));
+    if (!result.sensors.length) notes.push(el('p', t('No motion sensors or cameras on this floor. Place one with the Devices tool (B).')));
+    if (result.skipped.length) notes.push(el('p', t('{length} without a position, not counted.', { length: result.skipped.length })));
     this.card.replaceChildren(head, legend, ...notes, rooms, about);
     this.card.hidden = false;
     this.card.dataset.sensors = String(result.sensors.length);

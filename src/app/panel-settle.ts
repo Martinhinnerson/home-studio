@@ -5,6 +5,7 @@ import { applyCommands, type EditCommand } from './commands.ts';
 import type { Editor } from './editor.ts';
 import { h } from './panel.ts';
 import { soilWarnings } from '../geom/settle.ts';
+import { t } from './i18n.ts';
 
 /** The section for floor `f` (its raw entry), or null when it is not the base floor of its building or the house. */
 export function settleSection(ed: Editor, f: any): HTMLElement | null {
@@ -17,12 +18,12 @@ export function settleSection(ed: Editor, f: any): HTMLElement | null {
   if (base.id !== String(f.id)) return null;
   const run = (c: Record<string, unknown>) => ed.edit((d) => { applyCommands(d, [c as EditCommand]); });
   const ref = building ?? 'house';
-  const sit = h('button', { 'data-settle': '', title: 'Move the floors so the base floor sits on the highest ground under it' }, 'Sit on ground') as HTMLButtonElement;
+  const sit = h('button', { 'data-settle': '', title: t('Move the floors so the base floor sits on the highest ground under it') }, t('Sit on ground')) as HTMLButtonElement;
   sit.onclick = () => run({ op: 'building.settle', building: ref });
-  const pad = h('button', { 'data-pad': '', title: 'Add a flat pad of ground round the footprint at the base floor\'s level' }, 'Pad round this building') as HTMLButtonElement;
+  const pad = h('button', { 'data-pad': '', title: t('Add a flat pad of ground round the footprint at the base floor\'s level') }, t('Pad round this building')) as HTMLButtonElement;
   pad.onclick = () => run({ op: 'building.pad', building: ref });
-  const sec = h('section', { class: 'room-list', 'aria-label': 'Building and ground' });
-  sec.append(h('h4', {}, building ? `Building · ${building}` : 'House and ground'), h('div', { class: 'actions' }, sit, pad));
+  const sec = h('section', { class: 'room-list', 'aria-label': t('Building and ground') });
+  sec.append(h('h4', {}, building ? t('Building · {building}', { building }) : t('House and ground')), h('div', { class: 'actions' }, sit, pad));
   const warns = soilWarnings(house).filter((m) => stack.some((x) => m.includes(`on ${x.id}.`)));
   for (const m of warns) sec.append(h('div', { class: 'err', 'data-soil': '' }, m));
   return sec;

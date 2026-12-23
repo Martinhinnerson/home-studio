@@ -7,6 +7,7 @@ import { parse as parseYaml } from 'yaml';
 import type { ReadFile } from '../io/contracts.ts';
 import { ARCHIVE_EXT, packArchive, memoryReader, unpackArchive } from '../io/archive.ts';
 import { PROJECT_DIRS, dependencyPaths, safeRelativePath } from '../io/project-deps.ts';
+import { t } from './i18n.ts';
 
 export interface Source {
   name: string;                         // the file's name ("house.yaml")
@@ -39,7 +40,7 @@ export async function readHouse(handle: FileSystemFileHandle, accept?: (text: st
 
 export class DiskConflict extends Error {
   constructor(readonly diskText: string) {
-    super('This house changed on disk since you opened or saved it.');
+    super(t('This house changed on disk since you opened or saved it.'));
   }
 }
 

@@ -23,6 +23,7 @@ import { BoxSelect } from './tool-group.ts';
 import { cycleAt, toggle } from './selection-actions.ts';
 import { isSurface } from './selection-draw.ts';
 import { refOf } from './selection-set.ts';
+import { t } from './i18n.ts';
 
 export { MoveTool, Tool, WallTool, OpeningTool, RoomTool, PaintTool };
 
@@ -30,7 +31,7 @@ export { MoveTool, Tool, WallTool, OpeningTool, RoomTool, PaintTool };
 
 export class SelectTool extends MoveTool {
   readonly name = 'select';
-  readonly hint = 'Click to select, drag to move: furniture, lamps, stairs, doors and windows (along their wall) and, in the plan, walls. Shift keeps to an axis, Alt turns snapping off, Ctrl/⌘ copies. Drag the ring to turn. Arrows nudge; Enter types a distance to a wall. Floors and ground: double-click selects one (or click a room’s name). Shift-click adds, Shift-drag in the plan selects a box, Alt-click takes the next object underneath.';
+  readonly hint = t('Click to select, drag to move: furniture, lamps, stairs, doors and windows (along their wall) and, in the plan, walls. Shift keeps to an axis, Alt turns snapping off, Ctrl/⌘ copies. Drag the ring to turn. Arrows nudge; Enter types a distance to a wall. Floors and ground: double-click selects one (or click a room’s name). Shift-click adds, Shift-drag in the plan selects a box, Alt-click takes the next object underneath.');
   /** A selected garden feature (path, road, fence, lawn ...) shows its points and they drag here too (#173), as in the Site tools. */
   private readonly points = new SiteTool(this.ed, 'paths', true);   // #355: and a drag on the selected feature moves it whole
   private grabbing = false;
@@ -143,12 +144,12 @@ export class SelectTool extends MoveTool {
 export class MeasureTool extends Tool {
   get guidance() {
     const n = this.pts.length;
-    return { step: this.done ? 'Temporary measurement. Start a new measurement or clear this one.' : !n ? 'Choose a start point.' :
-      n === 1 ? 'Choose an end point.' : 'Add a point or finish measuring.',
+    return { step: this.done ? t('Temporary measurement. Start a new measurement or clear this one.') : !n ? t('Choose a start point.') :
+      n === 1 ? t('Choose an end point.') : t('Add a point or finish measuring.'),
       finish: n > 1 && !this.done, cancel: n > 0 };
   }
   readonly name = 'measure';
-  readonly hint = 'Temporary measurement, never saved. Click points to measure a chain of distances and its total (snaps to wall ends, faces and the grid). Double-click or Enter ends, Escape clears. Never changes the house.';
+  readonly hint = t('Temporary measurement, never saved. Click points to measure a chain of distances and its total (snaps to wall ends, faces and the grid). Double-click or Enter ends, Escape clears. Never changes the house.');
   private pts: P[] = [];
   private done = false;
 
@@ -177,7 +178,7 @@ export class MeasureTool extends Tool {
     }
     if (pts.length < 2) return;
     const a = pts[pts.length - 2], b = pts[pts.length - 1];
-    const text = pts.length > 2 ? `total ${total.toFixed(3)} m · ${pts.length - 1} parts`
+    const text = pts.length > 2 ? t('total {n} m · {n2} parts', { n: total.toFixed(3), n2: pts.length - 1 })
       : `${total.toFixed(3)} m  (Δx ${Math.abs(b[0] - a[0]).toFixed(2)}, Δy ${Math.abs(b[1] - a[1]).toFixed(2)})`;
     this.ed.overlay.label('tool-measure', text, this.at3(pts.length > 2 ? b : [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2], 0.05));
   }

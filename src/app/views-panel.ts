@@ -10,6 +10,7 @@ import type { Viewport, ViewMode } from './viewport.ts';
 import { cameraNow, moveCamera } from './views-camera.ts';
 import { initFilm, timingFields } from './film-panel.ts';
 import { cameraKey, readLast, writeLast } from './views-memory.ts';
+import { t } from './i18n.ts';
 
 export interface ViewsHost { ed: Editor; vp: Viewport; setView(mode: ViewMode): void; setFloor(i: number): void; setSite(): void }
 
@@ -26,9 +27,9 @@ function storage(): Storage | null { try { return localStorage; } catch { return
 
 export function initViews(host: ViewsHost): void {
   const { ed, vp } = host;
-  const button = el('button', { type: 'button', id: 'views-button', title: 'Saved views', 'aria-label': 'Saved views', 'aria-haspopup': 'dialog', 'aria-expanded': 'false', 'aria-controls': 'views-menu' });
+  const button = el('button', { type: 'button', id: 'views-button', title: t('Saved views'), 'aria-label': t('Saved views'), 'aria-haspopup': 'dialog', 'aria-expanded': 'false', 'aria-controls': 'views-menu' });
   button.innerHTML = ICON;
-  const menu = el('div', { id: 'views-menu', class: 'menu views-menu', role: 'dialog', 'aria-label': 'Saved views' });
+  const menu = el('div', { id: 'views-menu', class: 'menu views-menu', role: 'dialog', 'aria-label': t('Saved views') });
   menu.hidden = true;
   document.querySelector('#display-options')!.prepend(button);
   vp.el.append(menu);
@@ -91,11 +92,11 @@ export function initViews(host: ViewsHost): void {
     input.value = value;
     const error = inlineError(input);
     const cancel = () => { form = null; render(); focus(back); };
-    const f = el('form', { class: 'views-form' }, input, el('button', { type: 'submit', class: 'primary' }, 'Save'), act('views-cancel', 'Cancel', 'Cancel', cancel), error.el);
+    const f = el('form', { class: 'views-form' }, input, el('button', { type: 'submit', class: 'primary' }, t('Save')), act('views-cancel', t('Cancel'), t('Cancel'), cancel), error.el);
     f.onsubmit = (e) => {
       e.preventDefault();
       const name = input.value.trim();
-      if (!name) return error.set('Give the view a name');
+      if (!name) return error.set(t('Give the view a name'));
       if (!done(name)) error.set(ed.refusal);
     };
     f.onkeydown = (e) => { if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); cancel(); } };
@@ -105,14 +106,14 @@ export function initViews(host: ViewsHost): void {
   function defaultName(list: SavedView[]): string {
     const used = new Set(list.map(nameOf));
     let n = list.length + 1;
-    while (used.has(`View ${n}`)) n++;
-    return `View ${n}`;
+    while (used.has(t('View {n}', { n }))) n++;
+    return t('View {n}', { n });
   }
 
   function row(v: SavedView, i: number, list: SavedView[]): HTMLLIElement {
     const li = el('li', { 'data-view-id': v.id });
     if (form && 'rename' in form && form.rename === v.id) {
-      li.append(nameForm(nameOf(v), `New name for ${nameOf(v)}`, (name) => {
+      li.append(nameForm(nameOf(v), t('New name for {name}', { name: nameOf(v) }), (name) => {
         form = null;
         const ok = command({ op: 'view.set', view: v.id, name });
         if (!ok) form = { rename: v.id };
@@ -121,32 +122,32 @@ export function initViews(host: ViewsHost): void {
       }, `vw-more-${v.id}`));
       return li;
     }
-    const where = v.floor === 'all' || v.floor === 'outdoor' ? 'Whole house' : vp.floors.find((f) => f.id === v.floor)?.name ?? '';
-    const name = el('button', { type: 'button', class: 'views-name', id: `vw-show-${v.id}`, title: 'Show this view' },
-      el('span', {}, nameOf(v)), el('small', {}, [v.camera.ortho !== undefined ? 'Plan' : '3D', where].filter(Boolean).join(' · ')));
+    const where = v.floor === 'all' || v.floor === 'outdoor' ? t('Whole house') : vp.floors.find((f) => f.id === v.floor)?.name ?? '';
+    const name = el('button', { type: 'button', class: 'views-name', id: `vw-show-${v.id}`, title: t('Show this view') },
+      el('span', {}, nameOf(v)), el('small', {}, [v.camera.ortho !== undefined ? t('Plan') : '3D', where].filter(Boolean).join(' · ')));
     name.onclick = () => show(v);
-    const more = act(`vw-more-${v.id}`, `Actions for ${nameOf(v)}`, '⋯', () => { actions = actions === v.id ? '' : v.id; render(); });
+    const more = act(`vw-more-${v.id}`, t('Actions for {name}', { name: nameOf(v) }), '⋯', () => { actions = actions === v.id ? '' : v.id; render(); });
     more.className = 'views-more';
     more.setAttribute('aria-expanded', String(actions === v.id));
     li.append(el('div', { class: 'views-row' }, name, more));
     if (actions !== v.id) return li;
     const move = (to: number, key: string) => { if (command({ op: 'view.move', view: v.id, to })) { render(); focus(`vw-${key}-${v.id}`); if (document.activeElement?.id !== `vw-${key}-${v.id}`) focus(`vw-more-${v.id}`); } };
-    li.append(el('div', { class: 'views-acts', role: 'group', 'aria-label': `Actions for ${nameOf(v)}` },
-      act(`vw-rename-${v.id}`, `Rename ${nameOf(v)}`, 'Rename', () => { form = { rename: v.id }; render(); document.querySelector<HTMLInputElement>('#views-input')?.select(); }),
-      act(`vw-update-${v.id}`, `Update ${nameOf(v)} to the current camera`, 'Update to current', () => {
-        if (command({ op: 'view.set', view: v.id, ...current() })) ed.toast(`Updated ${nameOf(v)}`);
+    li.append(el('div', { class: 'views-acts', role: 'group', 'aria-label': t('Actions for {name}', { name: nameOf(v) }) },
+      act(`vw-rename-${v.id}`, t('Rename {name}', { name: nameOf(v) }), t('Rename'), () => { form = { rename: v.id }; render(); document.querySelector<HTMLInputElement>('#views-input')?.select(); }),
+      act(`vw-update-${v.id}`, t('Update {name} to the current camera', { name: nameOf(v) }), t('Update to current'), () => {
+        if (command({ op: 'view.set', view: v.id, ...current() })) ed.toast(t('Updated {n}', { n: nameOf(v) }));
       }),
-      act(`vw-up-${v.id}`, `Move ${nameOf(v)} up`, '↑', () => move(i - 1, 'up'), i === 0),
-      act(`vw-down-${v.id}`, `Move ${nameOf(v)} down`, '↓', () => move(i + 1, 'down'), i === list.length - 1),
-      act(`vw-delete-${v.id}`, `Delete ${nameOf(v)}`, 'Delete', () => {
+      act(`vw-up-${v.id}`, t('Move {name} up', { name: nameOf(v) }), '↑', () => move(i - 1, 'up'), i === 0),
+      act(`vw-down-${v.id}`, t('Move {name} down', { name: nameOf(v) }), '↓', () => move(i + 1, 'down'), i === list.length - 1),
+      act(`vw-delete-${v.id}`, t('Delete {name}', { name: nameOf(v) }), t('Delete'), () => {
         const paths = (ed.raw.paths ?? []).filter((p: any) => p?.views?.map(String).includes(v.id)).map((p: any) => p.name ?? p.id);
-        if (paths.length && !confirm(`The walkthrough ${paths.join(', ')} uses this view. Delete it and take it out of the walkthrough?`)) return;
+        if (paths.length && !confirm(t('The walkthrough {n} uses this view. Delete it and take it out of the walkthrough?', { n: paths.join(', ') }))) return;
         actions = '';
         if (!command({ op: 'view.delete', view: v.id, ...(paths.length ? { drop_refs: true } : {}) })) return;
         render();
         const next = views()[Math.min(i, views().length - 1)];
         focus(next ? `vw-show-${next.id}` : 'views-add');
-        ed.toast(`Deleted ${nameOf(v)}. Undo brings it back.`);
+        ed.toast(t('Deleted {n}. Undo brings it back.', { n: nameOf(v) }));
       }),
       timingFields(v, i === 0, (key, value) => { if (command({ op: 'view.set', view: v.id, [key]: value })) render(); })));
     return li;
@@ -156,16 +157,16 @@ export function initViews(host: ViewsHost): void {
     if (menu.hidden) return;
     const restore = keepFocus(menu);
     const list = views();
-    const close = act('views-close', 'Close saved views', '×', () => { open(false); button.focus(); });
-    const add = act('views-add', 'Save the current view', 'Save current view', () => {
+    const close = act('views-close', t('Close saved views'), '×', () => { open(false); button.focus(); });
+    const add = act('views-add', t('Save the current view'), t('Save current view'), () => {
       form = { save: true }; actions = ''; render();
       document.querySelector<HTMLInputElement>('#views-input')?.select();
     });
     add.className = 'views-add';
     menu.replaceChildren(
-      el('div', { class: 'views-head' }, el('span', { class: 'head' }, 'Views'), close),
-      list.length ? el('ul', {}, ...list.map(row)) : el('p', { class: 'muted' }, 'No saved views yet.'),
-      form && 'save' in form ? nameForm(defaultName(list), 'Name of the new view', (name) => {
+      el('div', { class: 'views-head' }, el('span', { class: 'head' }, t('Views')), close),
+      list.length ? el('ul', {}, ...list.map(row)) : el('p', { class: 'muted' }, t('No saved views yet.')),
+      form && 'save' in form ? nameForm(defaultName(list), t('Name of the new view'), (name) => {
         const before = new Set(views().map((v) => v.id));
         form = null;
         const ok = command({ op: 'view.add', name, ...current() });

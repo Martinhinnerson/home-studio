@@ -4,8 +4,9 @@
 
 import { h } from './panel.ts';
 import { WEATHERS, type SimulatedStates, type Weather } from './render-sim.ts';
+import { t } from './i18n.ts';
 
-const WEATHER_LABEL: Record<Weather, string> = { clear: 'Clear', cloudy: 'Cloudy', rain: 'Rain', snow: 'Snow' };
+const WEATHER_LABEL: Record<Weather, string> = { clear: t('Clear'), cloudy: t('Cloudy'), rain: t('Rain'), snow: t('Snow') };
 const COMPASS = ['N', 'NE', 'E', 'SE', 'S', 'SW', 'W', 'NW'];
 
 function section(title: string, ...kids: (string | Node)[]): HTMLElement {
@@ -28,7 +29,7 @@ export function simPanel(src: SimulatedStates, sun: HTMLElement): HTMLElement {
   root.append(sun);
 
   // weather
-  const wx = h('div', { class: 'seg', role: 'radiogroup', 'aria-label': 'Weather' });
+  const wx = h('div', { class: 'seg', role: 'radiogroup', 'aria-label': t('Weather') });
   for (const w of WEATHERS) {
     const b = h('button', { type: 'button', role: 'radio', 'data-sim': `weather:${w}`, 'aria-checked': String(w === s.weather) }, WEATHER_LABEL[w]);
     b.onclick = () => {
@@ -37,20 +38,20 @@ export function simPanel(src: SimulatedStates, sun: HTMLElement): HTMLElement {
     };
     wx.append(b);
   }
-  const wind = h('input', { type: 'range', min: '0', max: '25', step: '1', 'data-sim': 'wind', 'aria-label': 'Wind speed' }) as HTMLInputElement;
+  const wind = h('input', { type: 'range', min: '0', max: '25', step: '1', 'data-sim': 'wind', 'aria-label': t('Wind speed') }) as HTMLInputElement;
   wind.value = String(s.wind);
   const windOut = h('span', { class: 'muted' }, `${s.wind} m/s`);
   wind.oninput = () => { src.update({ wind: Number(wind.value) }); windOut.textContent = `${wind.value} m/s`; };
-  const bearing = h('select', { 'data-sim': 'bearing', 'aria-label': 'Wind from' }) as HTMLSelectElement;
-  COMPASS.forEach((c, i) => bearing.add(new Option(`from ${c}`, String(i * 45), false, i * 45 === Math.round(s.bearing / 45) * 45 % 360)));
+  const bearing = h('select', { 'data-sim': 'bearing', 'aria-label': t('Wind from') }) as HTMLSelectElement;
+  COMPASS.forEach((c, i) => bearing.add(new Option(t('from {direction}', { direction: t(c) }), String(i * 45), false, i * 45 === Math.round(s.bearing / 45) * 45 % 360)));
   bearing.onchange = () => src.update({ bearing: Number(bearing.value) });
-  root.append(section('Weather', wx, h('div', { class: 'row' }, h('span', {}, 'Wind'), wind, windOut, bearing)));
+  root.append(section(t('Weather'), wx, h('div', { class: 'row' }, h('span', {}, t('Wind')), wind, windOut, bearing)));
 
   // lamps
   if (e.lamps.length) {
     const boxes: HTMLInputElement[] = [];
     const all = (on: boolean) => { src.setAll(e.lamps, on); for (const b of boxes) b.checked = on; };
-    const allOn = h('button', { type: 'button', 'data-sim': 'lamps-on' }, 'All on'), allOff = h('button', { type: 'button', 'data-sim': 'lamps-off' }, 'All off');
+    const allOn = h('button', { type: 'button', 'data-sim': 'lamps-on' }, t('All on')), allOff = h('button', { type: 'button', 'data-sim': 'lamps-off' }, t('All off'));
     allOn.onclick = () => all(true);
     allOff.onclick = () => all(false);
     const list = h('div', { class: 'render-list' });
@@ -60,14 +61,14 @@ export function simPanel(src: SimulatedStates, sun: HTMLElement): HTMLElement {
       boxes.push(row.querySelector('input')!);
       list.append(row);
     }
-    root.append(section(`Lamps (${e.lamps.length})`, h('div', { class: 'row' }, allOn, allOff), list));
+    root.append(section(t('Lamps ({length})', { length: e.lamps.length }), h('div', { class: 'row' }, allOn, allOff), list));
   }
 
   // doors and windows
   if (e.openings.length) {
     const boxes: HTMLInputElement[] = [];
     const all = (on: boolean) => { src.setAll(e.openings, on); for (const b of boxes) b.checked = on; };
-    const open = h('button', { type: 'button', 'data-sim': 'openings-open' }, 'Open all'), shut = h('button', { type: 'button', 'data-sim': 'openings-close' }, 'Close all');
+    const open = h('button', { type: 'button', 'data-sim': 'openings-open' }, t('Open all')), shut = h('button', { type: 'button', 'data-sim': 'openings-close' }, t('Close all'));
     open.onclick = () => all(true);
     shut.onclick = () => all(false);
     const list = h('div', { class: 'render-list' });
@@ -77,8 +78,8 @@ export function simPanel(src: SimulatedStates, sun: HTMLElement): HTMLElement {
       boxes.push(row.querySelector('input')!);
       list.append(row);
     }
-    root.append(section('Doors and windows', h('div', { class: 'row' }, open, shut), list));
-  } else root.append(section('Doors and windows', h('p', { class: 'muted' }, 'No door or window has a sensor bound.')));
+    root.append(section(t('Doors and windows'), h('div', { class: 'row' }, open, shut), list));
+  } else root.append(section(t('Doors and windows'), h('p', { class: 'muted' }, t('No door or window has a sensor bound.'))));
 
   // rooms: occupancy and sensors
   const rooms = h('div', { class: 'render-list' });
@@ -90,6 +91,6 @@ export function simPanel(src: SimulatedStates, sun: HTMLElement): HTMLElement {
     rooms.append(h('label', { class: 'r num', title: t.entity }, h('span', {}, t.label), n, h('span', { class: 'muted' }, '°C')));
   }
   for (const l of e.leaks) rooms.append(check(`${l.label}: water`, `leak:${l.entity}`, isOn(l.entity), (on) => src.toggle(l.entity, on)));
-  if (rooms.children.length) root.append(section('Rooms and sensors', rooms));
+  if (rooms.children.length) root.append(section(t('Rooms and sensors'), rooms));
   return root;
 }

@@ -12,6 +12,7 @@ import { alongWallFromRay, slideCentre } from './tool-logic.ts';
 import { ERROR, toolOverlay, type ToolOverlay } from './tool-overlay.ts';
 import { offsetsOf, openingHost, settleOffset, type OpeningHost, type OpeningValidation } from '../geom/openings.ts';
 import type { House } from '../core/spec.ts';
+import { t } from './i18n.ts';
 
 export type OpeningKind = 'window' | 'door' | 'open';
 interface Slide { src: string; j: number; ops: number; grab: number; centre: number; start: number; width: number; kind: OpeningKind; mid: number }
@@ -125,7 +126,7 @@ export class OpeningSlider {
       this.ov.tag('op-after', after.width > 0.005 ? `${after.width.toFixed(2)} m` : null, this.at3(along((after.from + after.to) / 2, face), dz), 'dim');
     }
     const centred = Math.abs(centre - L / 2) < 0.0005;
-    this.ov.tag('op-at', `${off.toFixed(2)} m from the start · ${(L - off - width).toFixed(2)} m from the end${centred ? ' · centred' : ''}`, this.at3(along(centre), head + 0.2), ok ? 'plain' : 'error');
+    this.ov.tag('op-at', t('{a} m from the start · {b} m from the end', { a: off.toFixed(2), b: (L - off - width).toFixed(2) }) + (centred ? t(' · centred') : ''), this.at3(along(centre), head + 0.2), ok ? 'plain' : 'error');
     const errors = v?.issues.filter((i) => i.severity === 'error') ?? [];
     const warnings = v?.issues.filter((i) => i.severity === 'warning') ?? [];
     this.ov.note(errors.length ? errors.map((i) => i.message).join('; ') : warnings.length ? warnings.map((i) => i.message).join('; ') : null, errors.length ? 'error' : 'warning');

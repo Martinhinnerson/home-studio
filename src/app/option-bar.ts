@@ -35,6 +35,7 @@
 // no new CSS. Keep this API small: add a control kind only when two tools need it.
 
 import { focusKey, inlineError, readNumber } from './controls.ts';
+import { t } from './i18n.ts';
 
 export interface ChipOption { value: string; label: string; title?: string; id?: string; key?: string }
 export interface Chips { el: HTMLElement; native?: HTMLSelectElement; value: string; set(v: string): void }
@@ -156,7 +157,7 @@ export function optionBar(el: HTMLElement): OptionBar {
       const error = inlineError(input);
       // What is wrong with the field, or ''. A number input gives '' for text it cannot read.
       const wrong = () => {
-        if (input.validity.badInput) return 'Enter a number';
+        if (input.validity.badInput) return t('Enter a number');
         const r = readNumber(input.value, { min, max, required });
         return r.ok ? '' : r.message + (unit ? ` ${unit}` : '');
       };

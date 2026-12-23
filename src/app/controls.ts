@@ -6,6 +6,7 @@
 
 import { confirmedRefusal } from '../core/certainty.ts';
 import { parseLength } from '../core/units.ts';
+import { t } from './i18n.ts';
 
 /** Several values that differ (multiple selection). */
 export const MIXED: unique symbol = Symbol('mixed');
@@ -13,7 +14,7 @@ export type FieldValue = string | number | null | undefined | typeof MIXED;
 
 /** What a field shows: a mixed or absent value is an empty field with a placeholder. */
 export function fieldState(value: FieldValue, placeholder = ''): { text: string; placeholder: string; state: 'set' | 'absent' | 'mixed' } {
-  if (value === MIXED) return { text: '', placeholder: 'Mixed', state: 'mixed' };
+  if (value === MIXED) return { text: '', placeholder: t('Mixed'), state: 'mixed' };
   if (value === undefined || value === null || value === '') return { text: '', placeholder, state: 'absent' };
   return { text: String(value), placeholder, state: 'set' };
 }
@@ -30,26 +31,26 @@ export type Refusal = string | { message: string; revert: true };
 export function editRefusal(ed: { refusal: string }, ok: boolean): Refusal | undefined {
   if (ok) return;
   const confirmed = confirmedRefusal(ed.refusal);
-  return confirmed ? { message: confirmed, revert: true } : ed.refusal || 'The change was not applied';
+  return confirmed ? { message: confirmed, revert: true } : ed.refusal || t('The change was not applied');
 }
 
 /** A typed number. Metres take units ("90 cm") and a decimal comma; degrees a trailing °. Empty is null. */
 export function readNumber(text: string, o: NumberRule = {}): Parsed<number | null> {
-  const t = text.trim();
-  if (!t) return o.required ? { ok: false, message: 'Enter a number' } : { ok: true, value: null };
+  const s0 = text.trim();
+  if (!s0) return o.required ? { ok: false, message: t('Enter a number') } : { ok: true, value: null };
   let n: number;
   if (o.unit === 'm') {
-    const r = parseLength(t, { signed: true, ambiguousAbove: o.ambiguousAbove });
+    const r = parseLength(s0, { signed: true, ambiguousAbove: o.ambiguousAbove });
     if (!r.ok) return { ok: false, message: r.message };
     n = r.metres;
   } else {
-    const s = (o.unit === '°' ? t.replace(/\s*°$/, '') : t).replace(',', '.').replace('−', '-');
-    if (!/^[-+]?(\d+\.?\d*|\.\d+)$/.test(s)) return { ok: false, message: `"${t}" is not a number` };
+    const s = (o.unit === '°' ? s0.replace(/\s*°$/, '') : s0).replace(',', '.').replace('−', '-');
+    if (!/^[-+]?(\d+\.?\d*|\.\d+)$/.test(s)) return { ok: false, message: t('"{text}" is not a number', { text: s0 }) };
     n = Number(s);
   }
   const u = o.unit ? (o.unit === '°' ? '°' : ` ${o.unit}`) : '';
-  if (o.min !== undefined && n < o.min) return { ok: false, message: `At least ${o.min}${u}` };
-  if (o.max !== undefined && n > o.max) return { ok: false, message: `At most ${o.max}${u}` };
+  if (o.min !== undefined && n < o.min) return { ok: false, message: t('At least {min}{u}', { min: o.min, u }) };
+  if (o.max !== undefined && n > o.max) return { ok: false, message: t('At most {max}{u}', { max: o.max, u }) };
   return { ok: true, value: n };
 }
 
@@ -177,9 +178,9 @@ export function searchMenu(o: SearchMenuOptions): Field {
   const known = (t: string) => items().some((i) => i.value === t);
   const field = textField<string>({
     id: o.id, label: o.label, value: o.value, size: o.size, placeholder: o.placeholder,
-    parse: (t) => {
-      const v = t.trim();
-      const message = known(v) ? '' : o.check ? o.check(v) : `No such choice: "${v}"`;
+    parse: (typed) => {
+      const v = typed.trim();
+      const message = known(v) ? '' : o.check ? o.check(v) : t('No such choice: "{v}"', { v });
       return message ? { ok: false, message } : { ok: true, value: v };
     },
     commit: (v) => o.commit(v),
@@ -245,7 +246,7 @@ export function searchMenu(o: SearchMenuOptions): Field {
       const li = document.createElement('li');
       li.className = 'empty';
       li.setAttribute('role', 'presentation');
-      li.textContent = 'No matches';
+      li.textContent = t('No matches');
       list.append(li);
     }
     list.hidden = false;

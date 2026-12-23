@@ -23,6 +23,7 @@ import { GroupMover, isMixed } from './tool-group.ts';
 import { byRef, moveSelection } from './selection-actions.ts';
 import { refOf } from './selection-set.ts';
 import { LISTS, uidKey, uids } from '../core/normalize.ts';
+import { t } from './i18n.ts';
 
 interface Member {
   uid: string;
@@ -88,7 +89,7 @@ export abstract class MoveTool extends Tool {
   options(el: HTMLElement): void {
     const button = document.createElement('button');
     button.type = 'button';
-    button.textContent = 'Repeat in row';
+    button.textContent = t('Repeat in row');
     button.onclick = () => this.repeatRow();
     button.hidden = !this.repeatSource();
     this.repeatButton = button;
@@ -133,7 +134,7 @@ export abstract class MoveTool extends Tool {
   private free(uids: string[]): string[] {
     const out = uids.filter((u) => { const hit = this.ed.doc?.findItem(u); return !!hit && !this.ed.states.isLocked(hit.path); });
     const n = uids.length - out.length;
-    if (n) this.ed.toast(out.length ? `${n} locked, left in place` : n === 1 ? 'This is locked. Unlock it to change it.' : 'Everything selected is locked.');
+    if (n) this.ed.toast(out.length ? t('{n} locked, left in place', { n }) : n === 1 ? t('This is locked. Unlock it to change it.') : t('Everything selected is locked.'));
     return out;
   }
 
@@ -296,7 +297,7 @@ export abstract class MoveTool extends Tool {
     this.showGuides(d.snap);
     this.showClearances({ id: lead.uid, at: d.to, size: lead.size, rot: lead.rot }, d.z);
     const dx = d.to[0] - lead.at[0], dy = d.to[1] - lead.at[1];
-    this.ov.tag('mv-pos', `${d.copy ? 'copy · ' : ''}${d.to[0].toFixed(2)}, ${d.to[1].toFixed(2)} · moved ${Math.hypot(dx, dy).toFixed(2)} m`, [d.to[0], d.to[1], d.z + 0.3], 'plain');
+    this.ov.tag('mv-pos', `${d.copy ? t('copy · ') : ''}${d.to[0].toFixed(2)}, ${d.to[1].toFixed(2)} · ${t('moved {d} m', { d: Math.hypot(dx, dy).toFixed(2) })}`, [d.to[0], d.to[1], d.z + 0.3], 'plain');
   }
 
   private dragTurn(d: Extract<Drag, { mode: 'turn' }>, ev: PointerEvent): void {
@@ -350,7 +351,7 @@ export abstract class MoveTool extends Tool {
     }
     const changes = cmds.length ? this.commitRefs(cmds, d.mode === 'move' && d.copy ? 'copy' : 'move') : null;
     this.restorePreview();
-    if (changes && this.held && d.mode === 'move' && !d.copy) this.ed.toast(`${this.held} locked, left in place`);
+    if (changes && this.held && d.mode === 'move' && !d.copy) this.ed.toast(t('{held} locked, left in place', { held: this.held }));
     if (changes && d.mode === 'move' && d.copy) this.selectCopies(changes);
     this.showIdle();
   }
@@ -445,7 +446,7 @@ export abstract class MoveTool extends Tool {
   private nudgeOther(e: KeyboardEvent): boolean {
     const s = this.ed.selection, by = this.arrow(e);
     if (!s || !by || !['wall', 'opening', 'stair', 'entry'].includes(s.kind)) return false;
-    if (this.ed.states.isLocked(s.path)) { this.ed.toast('This is locked. Unlock it to change it.'); return true; }
+    if (this.ed.states.isLocked(s.path)) { this.ed.toast(t('This is locked. Unlock it to change it.')); return true; }
     if (s.kind === 'entry') {
       if (!/^[^.\s]+\.\w+\[\d+\]$/.test(s.src ?? '')) return false;
       return moveSelection(this.ed, by), true;
@@ -462,7 +463,7 @@ export abstract class MoveTool extends Tool {
 
   private openInput(seed: string): void {
     if (!this.input) {
-      this.input = new FloatInput(this.vp.el, 'to a wall: 0.5 · 50 cm w', {
+      this.input = new FloatInput(this.vp.el, t('to a wall: 0.5 · 50 cm w'), {
         input: (t) => this.previewTyped(t),
         enter: (t) => this.enterTyped(t),
         close: () => { this.ov.clear('mv-typed'); this.showIdle(); },
@@ -544,8 +545,8 @@ export abstract class MoveTool extends Tool {
       const ents = (this.ov.noteText ?? '').match(/[a-z_]+\.[\w-]+/g) ?? [];
       this.pending = { key, until: Date.now() + 10000 };
       this.ov.note(what === 'copy'
-        ? `${ents.join(', ') || 'an HA entity'} is linked to this item: Ctrl/⌘-drag again to copy it without the link.`
-        : `${ents.join(', ') || 'an HA entity'} is linked to this item: press Delete again to delete it and drop the link.`, 'warning', 10000);
+        ? t('{what} is linked to this item: Ctrl/⌘-drag again to copy it without the link.', { what: ents.join(', ') || t('an HA entity') })
+        : t('{what} is linked to this item: press Delete again to delete it and drop the link.', { what: ents.join(', ') || t('an HA entity') }), 'warning', 10000);
     }
     return changes;
   }

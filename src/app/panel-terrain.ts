@@ -10,6 +10,7 @@ import { fmt } from './inspector.ts';
 import { h } from './panel.ts';
 import type { SiteUi } from './panel-site.ts';
 import { cornersSlope, DIR_NAMES, DIRS, slopeCorners, type Dir } from './terrain-edit.ts';
+import { t } from './i18n.ts';
 
 const CORNERS = ['SW', 'SE', 'NE', 'NW'];
 
@@ -36,31 +37,31 @@ export function terrainSections(ui: SiteUi, s: Selection, v: any): boolean {
   const set = (fields: Record<string, unknown>) => run(ed, point ? { op: 'terrain.point.set', point: src, ...fields } : { op: 'terrain.line.set', line: src, ...fields });
   const typed = (fields: Record<string, unknown>) => editRefusal(ed, set(fields));
   const built = point ? ed.house?.site.terrain?.points[Number(s.path[3])] : ed.house?.site.terrain?.lines[Number(s.path[3])];
-  const name = h('input', { type: 'text', value: typeof v.name === 'string' ? v.name : '', placeholder: built?.name ?? (point ? `Point ${Number(s.path[3]) + 1}` : v.flat ? `Pad ${Number(s.path[3]) + 1}` : `Line ${Number(s.path[3]) + 1}`), 'data-terrain-name': '' }) as HTMLInputElement;
+  const name = h('input', { type: 'text', value: typeof v.name === 'string' ? v.name : '', placeholder: built?.name ?? (point ? t('Point {n}', { n: Number(s.path[3]) + 1 }) : v.flat ? t('Pad {n}', { n: Number(s.path[3]) + 1 }) : t('Line {n}', { n: Number(s.path[3]) + 1 })), 'data-terrain-name': '' }) as HTMLInputElement;
   name.onchange = () => { const x = name.value.trim(); if (x !== (v.name ?? '')) set({ name: x || null }); };
-  const what = point ? 'Spot height' : v.flat ? 'Pad' : 'Contour line';
+  const what = point ? t('Spot height') : v.flat ? t('Pad') : t('Contour line');
   ui.add(what,
-    ui.row('Name', name),
-    ui.row('Height', ...numField(Number(v.h), 'Height above the garden\'s level', `${src}-h`, (n) => typed({ h: n }))),
-    h('div', { class: 'sub' }, `Metres above the garden's level (grade ${fmt(ed.house?.site.grade ?? 0)} m).${point ? '' : ' Every point on the line is at this height.'}`));
+    ui.row(t('Name'), name),
+    ui.row(t('Height'), ...numField(Number(v.h), t('Height above the garden\'s level'), `${src}-h`, (n) => typed({ h: n }))),
+    h('div', { class: 'sub' }, t('Metres above the garden\'s level (grade {g} m).', { g: fmt(ed.house?.site.grade ?? 0) }) + (point ? '' : t(' Every point on the line is at this height.'))));
   if (point) {
     const at: number[] = Array.isArray(v.at) ? v.at.map(Number) : [0, 0];
-    ui.add('Where',
-      ui.row('At', ...numField(at[0], 'x', `${src}-x`, (n) => typed({ at: [n, at[1]] })), ...numField(at[1], 'y', `${src}-y`, (n) => typed({ at: [at[0], n] }))));
+    ui.add(t('Where'),
+      ui.row(t('At'), ...numField(at[0], 'x', `${src}-x`, (n) => typed({ at: [n, at[1]] })), ...numField(at[1], 'y', `${src}-y`, (n) => typed({ at: [at[0], n] }))));
     return true;
   }
   const closed = v.closed === true, flat = v.flat === true, pts: number[][] = Array.isArray(v.points) ? v.points : [];
-  ui.add('Shape',
-    ui.row('Line', ui.seg([['open', 'Open'], ['closed', 'Closed']], closed ? 'closed' : 'open', (k) => {
+  ui.add(t('Shape'),
+    ui.row(t('Line'), ui.seg([['open', t('Open|line')], ['closed', t('Closed')]], closed ? 'closed' : 'open', (k) => {
       if ((k === 'closed') === closed) return;
-      if (k === 'closed' && pts.length < 3) return void ed.toast('A closed line needs at least three points.');
+      if (k === 'closed' && pts.length < 3) return void ed.toast(t('A closed line needs at least three points.'));
       set(k === 'closed' ? { closed: true } : { closed: null, flat: null });
     })),
-    closed && ui.row('Inside', ui.seg([['slope', 'Slopes'], ['flat', 'Flat']], flat ? 'flat' : 'slope', (k) => {
+    closed && ui.row(t('Inside'), ui.seg([['slope', t('Slopes')], ['flat', t('Flat')]], flat ? 'flat' : 'slope', (k) => {
       if ((k === 'flat') !== flat) set({ flat: k === 'flat' ? true : null });
     })),
-    ui.row('Points', h('span', { class: 'ro' }, String(pts.length))),
-    h('div', { class: 'sub' }, 'With the Terrain tool: drag a vertex, Alt-click a vertex to remove it, Alt-click the line to add one.'));
+    ui.row(t('Points'), h('span', { class: 'ro' }, String(pts.length))),
+    h('div', { class: 'sub' }, t('With the Terrain tool: drag a vertex, Alt-click a vertex to remove it, Alt-click the line to add one.')));
   return true;
 }
 
@@ -68,10 +69,10 @@ export function terrainSections(ui: SiteUi, s: Selection, v: any): boolean {
 export function terrainOverview(el: HTMLElement, ed: Editor): void {
   const site = ed.house?.site, raw = ed.raw?.site?.terrain;
   if (!site) return;
-  const sec = h('section', { class: 'room-list terrain-ground', 'aria-label': 'Ground' });
-  sec.append(h('h4', {}, 'Ground'));
+  const sec = h('section', { class: 'room-list terrain-ground', 'aria-label': t('Ground') });
+  sec.append(h('h4', {}, t('Ground')));
   const corners: number[] | null = Array.isArray(raw?.corners) && raw.corners.length === 4 ? raw.corners.map(Number) : null;
-  sec.append(h('div', { class: 'sub' }, `Heights in metres above the garden's level (grade ${fmt(site.grade)} m) at the plot's corners: a plain slope. Points, contour lines and pads: the Terrain tool.`));
+  sec.append(h('div', { class: 'sub' }, t('Heights in metres above the garden\'s level (grade {g} m) at the plot\'s corners: a plain slope. Points, contour lines and pads: the Terrain tool.', { g: fmt(site.grade) })));
   // the four corners, laid out as the plot is: north above south
   const cornerField = (k: number) => {
     const [box, error] = numField(corners?.[k], `${CORNERS[k]} corner height`, `terrain-corner-${CORNERS[k].toLowerCase()}`, (n) => {
@@ -88,33 +89,33 @@ export function terrainOverview(el: HTMLElement, ed: Editor): void {
   // the slope helper: falls X m towards a side, level at the house
   const now = cornersSlope(corners);
   const fallRule = { unit: 'm', required: true } as const;
-  const fallField = numberField({ ...fallRule, id: 'terrain-fall', label: 'Fall across the plot', value: now ? fmt(now.fall) : '', placeholder: '1', commit: () => {} });
+  const fallField = numberField({ ...fallRule, id: 'terrain-fall', label: t('Fall across the plot'), value: now ? fmt(now.fall) : '', placeholder: '1', commit: () => {} });
   const fall = fallField.input, fallError = fallField.nodes[fallField.nodes.length - 1]!;
   fall.style.width = '4em';
-  const dir = h('select', { 'aria-label': 'Towards', id: 'terrain-towards' }) as HTMLSelectElement;
+  const dir = h('select', { 'aria-label': t('Towards'), id: 'terrain-towards' }) as HTMLSelectElement;
   for (const d of DIRS) dir.append(new Option(DIR_NAMES[d], d));
   dir.value = now?.dir ?? 's';
-  const apply = h('button', { id: 'terrain-slope-apply', title: 'Set the corners to this slope; the ground stays level with the garden at the house' }, 'Apply') as HTMLButtonElement;
+  const apply = h('button', { id: 'terrain-slope-apply', title: t('Set the corners to this slope; the ground stays level with the garden at the house') }, t('Apply')) as HTMLButtonElement;
   apply.onclick = () => {
     const r = readNumber(fall.value, fallRule);
-    if (!r.ok) return fallField.error('Give the fall in metres, for example 1.5.');
+    if (!r.ok) return fallField.error(t('Give the fall in metres, for example 1.5.'));
     const n = r.value!;
     const fp = site.footprint, anchor: [number, number] = [(fp[0] + fp[2]) / 2, (fp[1] + fp[3]) / 2];
     run(ed, { op: 'terrain.set', corners: slopeCorners(site.plot, n, dir.value as Dir, anchor) });
   };
   sec.append(h('div', { class: 'terrain-slope', style: 'display:flex;flex-wrap:wrap;align-items:center;gap:6px;margin:6px 0' },
-    h('span', {}, 'Falls'), h('span', { class: 'unit' }, fall, h('i', {}, 'm')), h('span', {}, 'towards'), dir, apply, fallError));
+    h('span', {}, t('Falls')), h('span', { class: 'unit' }, fall, h('i', {}, 'm')), h('span', {}, 'towards'), dir, apply, fallError));
   if (corners) {
-    const flat = h('button', { id: 'terrain-flat', title: 'Remove the corner heights' }, 'Level the corners') as HTMLButtonElement;
+    const flat = h('button', { id: 'terrain-flat', title: t('Remove the corner heights') }, t('Level the corners')) as HTMLButtonElement;
     flat.onclick = () => run(ed, { op: 'terrain.set', corners: null });
     sec.append(flat);
   }
   // the controls
-  const t = site.terrain;
-  const controls = [...(t?.points ?? []).map((c, i) => ({ src: `site.terrain.points[${i}]`, name: c.name, what: 'point', h: c.h })),
-    ...(t?.lines ?? []).map((c, i) => ({ src: `site.terrain.lines[${i}]`, name: c.name, what: c.flat ? 'pad' : 'line', h: c.h }))];
-  sec.append(h('h4', {}, 'Points and lines · ' + controls.length));
-  if (!controls.length) sec.append(h('div', { class: 'sub' }, 'None yet. Choose Terrain and click on the plan.'));
+  const ground = site.terrain;
+  const controls = [...(ground?.points ?? []).map((c, i) => ({ src: `site.terrain.points[${i}]`, name: c.name, what: 'point', h: c.h })),
+    ...(ground?.lines ?? []).map((c, i) => ({ src: `site.terrain.lines[${i}]`, name: c.name, what: c.flat ? 'pad' : 'line', h: c.h }))];
+  sec.append(h('h4', {}, t('Points and lines · ') + controls.length));
+  if (!controls.length) sec.append(h('div', { class: 'sub' }, t('None yet. Choose Terrain and click on the plan.')));
   for (const c of controls) {
     const b = h('button', { 'data-terrain-src': c.src }) as HTMLButtonElement;
     b.onclick = () => ed.select(ed.selectionFrom({ src: c.src }));

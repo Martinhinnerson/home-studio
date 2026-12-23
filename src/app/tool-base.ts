@@ -10,6 +10,7 @@ import { guideLayer } from './guide-layer.ts';
 import { guideCandidates, guidesOf, snapName } from './guides.ts';
 import { roomShape, shapeRings } from './tool-logic.ts';
 import { toolOverlay, type ToolOverlay } from './tool-overlay.ts';
+import { t } from './i18n.ts';
 
 /** A snapped pointer: the point, its old-style kind (for colours) and the ranked candidate (G03/G04). */
 export type ToolSnap = Snapped & { cand?: SnapCandidate };
@@ -161,7 +162,7 @@ export abstract class Tool {
     const ok = this.ed.edit((d) => {
       try { changes = applyCommands(d, cmds); } catch (e) { error = e as Error; throw e; }
     });
-    if (!ok) { this.ov.note((error as Error | null)?.message ?? (this.ed.refusal || 'the change was refused'), 'error', 6000); return null; }
+    if (!ok) { this.ov.note((error as Error | null)?.message ?? (this.ed.refusal || t('the change was refused')), 'error', 6000); return null; }
     this.ov.clearNote();
     return changes;
   }

@@ -9,6 +9,7 @@ import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import { checkPair, VIEWER_API, ViewerError, type CameraState, type GlbJson, type HouseViewer, type HTMLElementLike,
   type MountOptions, type StateMap, type StateSource, type Twin, type ViewerEvents, type ViewerModule, type ActionAdapter } from '../viewer/contract.ts';
+import { t } from './i18n.ts';
 
 export const apiVersion = VIEWER_API;
 export const version = '0.0.0-stub';
@@ -23,13 +24,13 @@ export function mount(elLike: HTMLElementLike, opts: MountOptions): HouseViewer 
   let disposed = false;
   const listeners: { [K in keyof ViewerEvents]?: Set<(e: ViewerEvents[K]) => void> } = {};
   const emit = <K extends keyof ViewerEvents>(k: K, e: ViewerEvents[K]) => { for (const cb of [...(listeners[k] ?? [])]) (cb as (x: ViewerEvents[K]) => void)(e); };
-  const alive = () => { if (disposed) throw new ViewerError('disposed', 'The viewer was disposed.'); };
+  const alive = () => { if (disposed) throw new ViewerError('disposed', t('The viewer was disposed.')); };
 
   let renderer: THREE.WebGLRenderer;
   try {
     renderer = new THREE.WebGLRenderer({ antialias: true, preserveDrawingBuffer: true });
   } catch (e) {
-    const err = new ViewerError('webgl', `No WebGL: ${(e as Error).message}`);
+    const err = new ViewerError('webgl', t('No WebGL: {n}', { n: (e as Error).message }));
     const ready = Promise.reject(err);
     ready.catch(() => {});
     return { apiVersion: VIEWER_API, ready, getCamera: () => ({ floor: 'all', target: [0, 0, 0], distance: 1, azimuth: 0, polar: 45 }),
@@ -301,27 +302,27 @@ export function mount(elLike: HTMLElementLike, opts: MountOptions): HouseViewer 
 
   // --- load ------------------------------------------------------------------------------------
   const ready = (async () => {
-    let t: Twin;
+    let twin: Twin;
     try {
-      t = opts.model.twin ?? (await (await fetch(opts.model.twinUrl!)).json());
-    } catch (e) { throw new ViewerError('load', `twin.json could not be loaded: ${(e as Error).message}`); }
+      twin = opts.model.twin ?? (await (await fetch(opts.model.twinUrl!)).json());
+    } catch (e) { throw new ViewerError('load', t('twin.json could not be loaded: {n}', { n: (e as Error).message })); }
     let gltf: { scene: THREE.Group; parser: { json: GlbJson } };
     try {
       gltf = await new GLTFLoader().loadAsync(opts.model.glbUrl) as unknown as typeof gltf;
-    } catch (e) { throw new ViewerError('load', `house.glb could not be loaded: ${(e as Error).message}`); }
-    if (disposed) throw new ViewerError('disposed', 'The viewer was disposed while loading.');
-    const pair = checkPair(gltf.parser.json, t, { expect: opts.model.buildId, strict: opts.strict });
-    if (!pair.ok) throw new ViewerError('pair', pair.error ?? 'house.glb and twin.json are not a pair.');
-    twin = t;
+    } catch (e) { throw new ViewerError('load', t('house.glb could not be loaded: {n}', { n: (e as Error).message })); }
+    if (disposed) throw new ViewerError('disposed', t('The viewer was disposed while loading.'));
+    const pair = checkPair(gltf.parser.json, twin, { expect: opts.model.buildId, strict: opts.strict });
+    if (!pair.ok) throw new ViewerError('pair', pair.error ?? t('house.glb and twin.json are not a pair.'));
+    twin = twin;
     model = gltf.scene;
     model.traverse((o) => { if ((o as THREE.Mesh).isMesh) { o.castShadow = true; o.receiveShadow = true; } });
     scene.add(model);
-    floors = Object.entries(t.floors).map(([key, f]) => ({ key, z: Number((f as Row).z) || 0 })).sort((a, b) => a.z - b.z);
-    buildFx(t);
+    floors = Object.entries(twin.floors).map(([key, f]) => ({ key, z: Number((f as Row).z) || 0 })).sort((a, b) => a.z - b.z);
+    buildFx(twin);
     // frame the house
     const box = new THREE.Box3().setFromObject(model), size = box.getSize(new THREE.Vector3());
     const c = box.getCenter(new THREE.Vector3());
-    const s = (t.site as Row | undefined)?.footprint as number[] | undefined;
+    const s = (twin.site as Row | undefined)?.footprint as number[] | undefined;
     const target: [number, number, number] = s ? [(s[0] + s[2]) / 2, (s[1] + s[3]) / 2, 1] : [c.x, -c.z, 1];
     const sc = s ? Math.max(s[2] - s[0], s[3] - s[1]) : Math.max(size.x, size.z) / 3;
     sun.shadow.camera.left = sun.shadow.camera.bottom = -sc * 1.5;

@@ -3,6 +3,7 @@
 // side (as the old HA card's gizmo showed it), a typed clearance, and the turn steps.
 import { parseLength } from '../core/units.ts';
 import { footprintCorners, project, snapCandidates, type P, type SnapCandidate, type SnapContext, type SnapItem, type WallLine } from './snap.ts';
+import { t } from './i18n.ts';
 
 const clean = (v: number): number => Math.round(v * 1e9) / 1e9 + 0;
 
@@ -157,7 +158,7 @@ export function wallClearances(it: SnapItem, walls: readonly WallLine[], max = 8
 export function parseClearance(text: string): { d: number; side?: Side } | { error: string } {
   const m = /^\s*(.*?)\s*(?:\b([nsewNSEW]))?\s*$/.exec(text);
   const len = (m?.[1] ?? '').trim();
-  if (!len) return { error: 'type a distance to a wall: 0.5, 50 cm w, 1.2 n' };
+  if (!len) return { error: t('type a distance to a wall: 0.5, 50 cm w, 1.2 n') };
   const r = parseLength(len);
   if (!r.ok) return { error: r.message };
   return m?.[2] ? { d: r.metres, side: m[2].toLowerCase() as Side } : { d: r.metres };
@@ -167,7 +168,7 @@ export function parseClearance(text: string): { d: number; side?: Side } | { err
 export function clearanceMove(it: SnapItem, walls: readonly WallLine[], want: { d: number; side?: Side }): { at: P; side: Side } | { error: string } {
   const all = wallClearances(it, walls, Infinity);
   const c = want.side ? all.find((x) => x.side === want.side) : [...all].sort((a, b) => a.d - b.d)[0];
-  if (!c) return { error: want.side ? `no wall faces the ${({ e: 'east', w: 'west', n: 'north', s: 'south' })[want.side]} side` : 'no wall faces the item' };
+  if (!c) return { error: want.side ? t('no wall faces the {side} side', { side: t(({ e: 'east', w: 'west', n: 'north', s: 'south' })[want.side]) }) : t('no wall faces the item') };
   const by = c.d - want.d;
   const at: P = c.side === 'e' ? [it.at[0] + by, it.at[1]] : c.side === 'w' ? [it.at[0] - by, it.at[1]]
     : c.side === 'n' ? [it.at[0], it.at[1] + by] : [it.at[0], it.at[1] - by];

@@ -20,6 +20,7 @@ import { showSelection } from './selection-draw.ts';
 import { ObjectStates } from './object-states.ts';
 import { applyUnlocks, assertCertainty, parseUnlock, takeGrantedUnlocks } from '../core/certainty.ts';
 import type { Viewport } from './viewport.ts';
+import { t, tn } from './i18n.ts';
 
 export type SelKind = 'wall' | 'opening' | 'room' | 'item' | 'stair' | 'roof' | 'entry';
 
@@ -70,7 +71,7 @@ export class Editor {
   private building = false;
   private again = false;
   readonly drafts = new DraftQueue(undefined, e => {
-    if (typeof document !== 'undefined') this.toast(`Local recovery unavailable: ${String(e)}`);
+    if (typeof document !== 'undefined') this.toast(t('Local recovery unavailable: {n}', { n: String(e) }));
   });
 
   constructor(readonly vp: Viewport) {
@@ -234,7 +235,7 @@ export class Editor {
     this.loggedBad = key;
     if (!bad.length) return;
     for (const u of bad) console.warn(unknownMaterialText(u));
-    this.toast(`${bad.length} unknown material${bad.length === 1 ? '' : 's'} (${[...new Set(bad.map((u) => u.id))].join(', ')}): drawn in magenta. Select the item to see where.`);
+    this.toast(tn(bad.length, '{n} unknown material ({ids}): drawn in magenta. Select the item to see where.', '{n} unknown materials ({ids}): drawn in magenta. Select the item to see where.', { ids: [...new Set(bad.map((u) => u.id))].join(', ') }));
   }
 
   /** Rebuild the model (debounced; one build at a time). */
@@ -242,7 +243,7 @@ export class Editor {
     this.buildRevision++;
     this.again = false;
     this.error = null;
-    this.engine = this.lastBuild ? 'Updating · previous model' : 'Building…';
+    this.engine = this.lastBuild ? t('Updating · previous model') : t('Building…');
     if (this.rebuildTimer) clearTimeout(this.rebuildTimer);
     this.rebuildTimer = setTimeout(() => void this.runBuild(), now ? 0 : 80);
   }
@@ -285,7 +286,7 @@ export class Editor {
         return;
       }
       const changed = built.roots.filter((r) => r.node).length;
-      this.engine = `build${built.engine === 'worker' ? '' : ' (page)'} · ${Math.round(built.ms)} ms · ${changed}/${built.roots.length} floors · ${Math.round(performance.now() - t1)} ms`;
+      this.engine = `build${built.engine === 'worker' ? '' : ' (page)'} · ${Math.round(built.ms)} ms · ${changed}/${built.roots.length} ${t('floors')} · ${Math.round(performance.now() - t1)} ms`;
       this.lastBuild = { revision, generation, ms: built.ms, total: performance.now() - t0, show: performance.now() - t1, changed: built.roots.filter((r) => r.node).map((r) => r.key), engine: built.engine };
       this.hovered = null;
       this.drawSelection();
@@ -296,8 +297,8 @@ export class Editor {
       if (obsolete()) return;
       this.error = (e as Error).message || String(e);
       console.error('Build failed:', this.error);
-      if (!this.lastBuild) this.toast(`Could not build this house: ${this.error}`);
-      this.engine = this.lastBuild ? 'Outdated model · fix or undo' : 'Build failed · check file';
+      if (!this.lastBuild) this.toast(t('Could not build this house: {error}', { error: this.error }));
+      this.engine = this.lastBuild ? t('Outdated model · fix or undo') : t('Build failed · check file');
       this.emit('status');
     } finally {
       this.building = false;
@@ -336,7 +337,7 @@ export class Editor {
     if (extras.uid) {
       const uid = String(extras.uid);
       const hit = this.doc.findItem(uid) ?? (uid.includes('/') ? this.doc.findItem(uid.split('/')[0]) : null);
-      if (hit) return { kind: 'item', path: hit.path, uid: this.doc.findItem(uid) ? uid : uid.split('/')[0], label: String(hit.item?.name ?? hit.item?.type ?? hit.item?.entity ?? 'Item') };
+      if (hit) return { kind: 'item', path: hit.path, uid: this.doc.findItem(uid) ? uid : uid.split('/')[0], label: String(hit.item?.name ?? hit.item?.type ?? hit.item?.entity ?? t('Item')) };
     }
     if (extras.wallPart) return point ? this.wallSelAt(String(extras.floor), point) : null;
     if (!extras.src) return null;
@@ -349,7 +350,7 @@ export class Editor {
         const op = this.openingAtPoint(src, w, point);
         if (op >= 0) return this.openingSel(src, op);
       }
-      return { kind: 'wall', path, src, label: `Wall ${src}` };
+      return { kind: 'wall', path, src, label: t('Wall {src}', { src }) };
     }
     if (/\.walls\[\d+\]\.openings\[\d+\]$/.test(src)) {
       const m = src.match(/^(.*\.walls\[\d+\])\.openings\[(\d+)\]$/)!;
@@ -357,10 +358,10 @@ export class Editor {
     }
     if (/\.rooms\[\d+\]$/.test(src)) {
       const r = this.doc.get(path) as any;
-      return { kind: 'room', path, src, label: `Room ${r?.name ?? r?.key ?? ''}` };
+      return { kind: 'room', path, src, label: t('Room {n}', { n: r?.name ?? r?.key ?? '' }) };
     }
-    if (/\.stairs\[\d+\]$/.test(src)) return { kind: 'stair', path, src, label: 'Stairs' };
-    if (/^site\.roofs?/.test(src)) return { kind: 'roof', path, src, label: 'Roof' };
+    if (/\.stairs\[\d+\]$/.test(src)) return { kind: 'stair', path, src, label: t('Stairs') };
+    if (/^site\.roofs?/.test(src)) return { kind: 'roof', path, src, label: t('Roof') };
     return { kind: 'entry', path, src, label: src };
   }
 
@@ -372,7 +373,7 @@ export class Editor {
     const src = hit.wall.src;
     const op = this.openingAtPoint(src, this.doc!.get(this.doc!.pathOf(src)), point);
     if (op >= 0) return this.openingSel(src, op);
-    return { kind: 'wall', path: this.doc!.pathOf(src), src, label: `Wall ${src}` };
+    return { kind: 'wall', path: this.doc!.pathOf(src), src, label: t('Wall {src}', { src }) };
   }
 
   /** The wall of a floor (by id) nearest a point of the model, and how far along it the point is. */
@@ -385,7 +386,7 @@ export class Editor {
   openingSel(wallSrc: string, index: number): Selection {
     const path = [...this.doc!.pathOf(wallSrc), 'openings', index];
     const op = this.doc!.get(path) as any;
-    const name = op?.door?.name ?? (op?.type === 'door' ? 'Door' : op?.type === 'open' ? 'Opening' : 'Window');
+    const name = op?.door?.name ?? (op?.type === 'door' ? t('Door') : op?.type === 'open' ? t('Opening') : t('Window'));
     return { kind: 'opening', path, wall: wallSrc, index, label: `${name} in ${wallSrc}` };
   }
 

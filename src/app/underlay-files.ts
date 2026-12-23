@@ -3,6 +3,7 @@
 import { imageSize } from '../io/asset-inventory.ts';
 import { safeRelativePath } from '../io/project-deps.ts';
 import type { Source } from './files.ts';
+import { t } from './i18n.ts';
 
 export type ImageKind = 'png' | 'jpg' | 'webp';
 
@@ -26,7 +27,7 @@ export interface Stored { path: string; written: boolean; why?: string }
 /** Puts the picked image beside the house under references/. Never overwrites a different file. */
 export async function storeImage(source: Source, fileName: string, bytes: Uint8Array): Promise<Stored> {
   const kind = imageKind(bytes);
-  if (!kind) throw new Error('Choose a PNG, JPEG or WebP image. PDF pages are not supported yet: export the page as an image.');
+  if (!kind) throw new Error(t('Choose a PNG, JPEG or WebP image. PDF pages are not supported yet: export the page as an image.'));
   let path = '', existing = false;
   for (let n = 1; ; n++) {
     path = underlayName(fileName, kind, n);
@@ -34,7 +35,7 @@ export async function storeImage(source: Source, fileName: string, bytes: Uint8A
     try { at = await source.readFile(path); } catch { /* free */ }
     if (!at) break;
     if (same(at, bytes)) { existing = true; break; }
-    if (n > 99) throw new Error('too many images of that name in references/');
+    if (n > 99) throw new Error(t('too many images of that name in references/'));
   }
   if (!safeRelativePath(path)) throw new Error(`cannot store ${path}`);
   if (existing) return { path, written: !source.held?.[path] };
@@ -57,4 +58,4 @@ function hold(source: Source, path: string, bytes: Uint8Array, fileName: string)
 }
 
 export const heldMessage = (path: string, fileName: string) =>
-  `The image could not be saved next to the house. Copy ${fileName} to ${path} in the house's folder (or File > Export project archive, which includes it), else it is gone when the page closes.`;
+  t('The image could not be saved next to the house. Copy {fileName} to {path} in the house\'s folder (or File > Export project archive, which includes it), else it is gone when the page closes.', { fileName, path });

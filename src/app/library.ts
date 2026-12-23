@@ -5,6 +5,7 @@
 import { CATALOGUE, LIBRARY_MODELS, searchCatalogue, searchLibraryModels, libraryPlacement, type LibraryModel } from './catalogue.ts';
 import { thumbUrl } from './thumbs.ts';
 import { icon } from './icons.ts';
+import { t } from './i18n.ts';
 
 export const DRAG_TYPE = 'application/x-home-studio-furniture';
 type Entry = (typeof CATALOGUE)[number];
@@ -35,13 +36,13 @@ function el<K extends keyof HTMLElementTagNameMap>(tag: K, cls = '', text = ''):
 
 function picture(e: Entry, cls: string): HTMLElement {
   const url = thumbUrl(e.type);
-  if (!url) return el('div', cls + ' noimg', 'no picture');
+  if (!url) return el('div', cls + ' noimg', t('no picture'));
   const img = el('img', cls);
   img.src = url;
   img.alt = '';
   img.loading = 'lazy';
   img.draggable = false;
-  img.onerror = () => img.replaceWith(el('div', cls + ' noimg', 'no picture'));
+  img.onerror = () => img.replaceWith(el('div', cls + ' noimg', t('no picture')));
   return img;
 }
 
@@ -62,10 +63,10 @@ function showPreview(card: HTMLElement, e: Entry): void {
   box.setAttribute('role', 'tooltip');
   const dl = el('dl');
   const row = (k: string, v: string) => dl.append(el('dt', '', k), el('dd', '', v));
-  row('Size', e.size.map(m).join(' × ') + ' m');
-  row('Category', e.category);
-  row('Model', e.kit ? 'Kit (simple shape)' : 'Built-in model');
-  box.append(picture(e, 'big'), el('h4', '', e.name), dl, el('p', 'muted', 'Click, then click in the view to place it. Or drag it onto the view.'));
+  row(t('Size'), e.size.map(m).join(' × ') + ' m');
+  row(t('Category'), t(e.category));
+  row(t('Model'), e.kit ? t('Kit (simple shape)') : t('Built-in model'));
+  box.append(picture(e, 'big'), el('h4', '', t(e.name)), dl, el('p', 'muted', t('Click, then click in the view to place it. Or drag it onto the view.')));
   document.body.append(box);
   const r = card.getBoundingClientRect(), panel = card.closest('#panel')?.getBoundingClientRect() ?? r;
   const h = box.offsetHeight;
@@ -78,8 +79,8 @@ function card(e: Entry, place: (type: string) => void): HTMLButtonElement {
   const b = el('button', 'card');
   b.type = 'button';
   b.dataset.place = e.type;
-  b.title = `${e.name} · ${e.category} · ${e.size.map(m).join(' × ')} m`;
-  b.append(picture(e, 'pic'), el('b', '', e.name), el('small', '', sizeText(e)));
+  b.title = `${t(e.name)} · ${t(e.category)} · ${e.size.map(m).join(' × ')} m`;
+  b.append(picture(e, 'pic'), el('b', '', t(e.name)), el('small', '', sizeText(e)));
   b.onclick = () => { hidePreview(); place(e.type); };
   b.draggable = true;
   b.ondragstart = ev => {
@@ -101,11 +102,11 @@ function houseCard(m: ReturnType<typeof houseModels>[number], place: (type: stri
   const b = el('button', 'card');
   b.type = 'button';
   b.dataset.model = m.model;
-  b.title = `${m.name} · ${m.model} · used ${m.count}×`;
+  b.title = t('{name} · {model} · used {count}×', { name: m.name, model: m.model, count: m.count });
   const url = thumbUrl('kenney:' + m.model);
   const img = el('img', 'pic');
   if (url) { img.src = url; img.alt = ''; img.loading = 'lazy'; img.draggable = false; }
-  b.append(url ? img : e ? picture(e, 'pic') : el('div', 'pic noimg', 'model'), el('b', '', m.name), el('small', '', m.model.startsWith('lib:') ? 'Library model' : m.model.endsWith('.glb') ? 'Own model file' : 'Kit model'));
+  b.append(url ? img : e ? picture(e, 'pic') : el('div', 'pic noimg', t('model')), el('b', '', m.name), el('small', '', m.model.startsWith('lib:') ? t('Library model') : m.model.endsWith('.glb') ? t('Own model file') : t('Kit model')));
   b.onclick = () => place(m.type, { model: m.model, ...(m.size ? { size: m.size } : {}) });
   return b;
 }
@@ -116,11 +117,11 @@ function libraryCard(lm: LibraryModel, place: (type: string, extra?: Record<stri
   b.dataset.model = lm.model;
   b.title = `${lm.name} · ${lm.category} · ${lm.size.map(m).join(' × ')} m`;
   const url = thumbUrl(lm.model);
-  let pic: HTMLElement = el('div', 'pic noimg', 'no picture');
+  let pic: HTMLElement = el('div', 'pic noimg', t('no picture'));
   if (url) {
     const img = el('img', 'pic');
     img.src = url; img.alt = ''; img.loading = 'lazy'; img.draggable = false;
-    img.onerror = () => img.replaceWith(el('div', 'pic noimg', 'no picture'));
+    img.onerror = () => img.replaceWith(el('div', 'pic noimg', t('no picture')));
     pic = img;
   }
   b.append(pic, el('b', '', lm.name), el('small', '', `${m(lm.size[0])} × ${m(lm.size[1])} m`));
@@ -135,19 +136,19 @@ export function furnitureLibrary(place: (type: string, extra?: Record<string, un
   const searchBox = el('div', 'search');
   const search = el('input');
   search.type = 'search';
-  search.placeholder = 'Search furniture, e.g. sofa, 2 m, kitchen';
-  search.setAttribute('aria-label', 'Search furniture');
+  search.placeholder = t('Search furniture, e.g. sofa, 2 m, kitchen');
+  search.setAttribute('aria-label', t('Search furniture'));
   search.value = query;
   searchBox.append(icon('search'), search);
   const chips = el('div', 'chips');
   chips.setAttribute('role', 'group');
-  chips.setAttribute('aria-label', 'Categories');
+  chips.setAttribute('aria-label', t('Categories'));
   const results = el('div', 'lib-results');
   const cats = ['All', ...new Set(CATALOGUE.map(c => c.category)), ...(LIBRARY_MODELS.length ? ['Library'] : [])];
   const drawChips = () => {
     chips.replaceChildren();
     for (const c of cats) {
-      const b = el('button', c === category ? 'on' : '', c);
+      const b = el('button', c === category ? 'on' : '', t(c));
       b.type = 'button';
       b.setAttribute('aria-pressed', String(c === category));
       b.onclick = () => { category = c; drawChips(); update(); };
@@ -183,23 +184,23 @@ export function furnitureLibrary(place: (type: string, extra?: Record<string, un
       for (const lm of libFound) g.append(libraryCard(lm, place));
       return g;
     };
-    if (!found.length && !own.length && !libFound.length) { results.append(el('p', 'muted', 'No matching items')); return; }
-    if (own.length) results.append(head(`This house · ${own.length}`, 'own models'), ownGrid());
+    if (!found.length && !own.length && !libFound.length) { results.append(el('p', 'muted', t('No matching items'))); return; }
+    if (own.length) results.append(head(t('This house · {n}', { n: own.length }), t('own models')), ownGrid());
     if (query.trim() || category !== 'All') {
       if (found.length) results.append(grid(found));
-      if (libFound.length) results.append(head(`Library · ${libFound.length}`, 'measured models'), libGrid());
+      if (libFound.length) results.append(head(t('Library · {n}', { n: libFound.length }), t('measured models')), libGrid());
       return;
     }
     const last = recent().map(t => CATALOGUE.find(c => c.type === t)!).filter(Boolean);
-    if (last.length) results.append(head('Recently placed'), grid(last));
+    if (last.length) results.append(head(t('Recently placed')), grid(last));
     let first = true;
     for (const c of cats.slice(1)) {
       const items = found.filter(e => e.category === c);
       if (!items.length) continue;
-      results.append(head(`${c} · ${items.length}`, first ? 'W × D' : ''), grid(items));
+      results.append(head(`${t(c)} · ${items.length}`, first ? t('W × D') : ''), grid(items));
       first = false;
     }
-    if (libFound.length) results.append(head(`Library · ${libFound.length}`, 'measured models'), libGrid());
+    if (libFound.length) results.append(head(t('Library · {n}', { n: libFound.length }), 'measured models'), libGrid());
   };
   search.oninput = update;
   search.onkeydown = e => {

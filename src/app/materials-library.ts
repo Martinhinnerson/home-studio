@@ -12,6 +12,7 @@ import { icon } from './icons.ts';
 import { applyCommands, type EditCommand } from './commands.ts';
 import { MATERIAL_COVERS, materialUses } from '../core/ops/material.ts';
 import type { HouseDocument } from '../core/document.ts';
+import { t, tn } from './i18n.ts';
 
 export const MATERIAL_CATEGORIES = ['floor', 'wall', 'façade', 'roof', 'outdoor'] as const;
 export type MaterialCategory = (typeof MATERIAL_CATEGORIES)[number];
@@ -103,6 +104,8 @@ function el<K extends keyof HTMLElementTagNameMap>(tag: K, cls = '', text = ''):
   return x;
 }
 
+const capital = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
+
 const swatches = new Map<string, string>();
 /** A swatch picture (data URL): the pattern in the material's colour, or the plain colour. */
 export function swatchUrl(e: Pick<MaterialEntry, 'color' | 'pattern'>): string {
@@ -130,8 +133,8 @@ function card(e: MaterialEntry, armed: string, choose: (id: string) => void): HT
   b.setAttribute('aria-pressed', String(e.id === armed));
   const img = el('img', 'pic');
   img.src = swatchUrl(e); img.alt = ''; img.draggable = false;
-  b.append(img, el('b', '', e.name), el('small', '', e.paint ? `${e.paint.vendor} ${e.paint.code}` : e.pattern ? PATTERN_DEFS[e.pattern]?.name ?? e.pattern : 'Plain colour'));
-  b.title = `${e.name} · ${e.paint ? `${e.paint.vendor} ${e.paint.code}` : e.pattern ?? 'plain'} · ${e.color}`;
+  b.append(img, el('b', '', e.name), el('small', '', e.paint ? `${e.paint.vendor} ${e.paint.code}` : e.pattern ? PATTERN_DEFS[e.pattern]?.name ?? e.pattern : t('Plain colour')));
+  b.title = `${e.name} · ${e.paint ? `${e.paint.vendor} ${e.paint.code}` : e.pattern ?? t('plain')} · ${e.color}`;
   b.onclick = () => { hideHover(); choose(e.id); };
   const show = () => {
     hideHover();
@@ -140,16 +143,16 @@ function card(e: MaterialEntry, armed: string, choose: (id: string) => void): HT
     const big = el('img', 'big'); big.src = swatchUrl(e); big.alt = '';
     const dl = el('dl');
     const row = (k: string, v: string) => dl.append(el('dt', '', k), el('dd', '', v));
-    row('Pattern', e.pattern ? PATTERN_DEFS[e.pattern]?.name ?? e.pattern : 'none');
-    row('Colour', e.color);
-    row('Category', e.category);
+    row(t('Pattern'), e.pattern ? PATTERN_DEFS[e.pattern]?.name ?? e.pattern : t('none'));
+    row(t('Colour'), e.color);
+    row(t('Category'), t(e.category));
     if (e.paint) {
-      row('Paint', `${e.paint.vendor} ${e.paint.code}`);
-      if (e.paint.name) row('Paint name', e.paint.name);
+      row(t('Paint|colour'), `${e.paint.vendor} ${e.paint.code}`);
+      if (e.paint.name) row(t('Paint name'), e.paint.name);
       if (e.paint.ncs) row('NCS', e.paint.ncs);
     }
-    if (e.scale) row('Scale', '× ' + e.scale);
-    box.append(big, el('h4', '', e.name), dl, el('p', 'muted', 'Click to paint with it, then click a wall, floor or item.'));
+    if (e.scale) row(t('Scale'), '× ' + e.scale);
+    box.append(big, el('h4', '', e.name), dl, el('p', 'muted', t('Click to paint with it, then click a wall, floor or item.')));
     document.body.append(box);
     const r = b.getBoundingClientRect(), panel = b.closest('#panel')?.getBoundingClientRect() ?? r, h = box.offsetHeight;
     box.style.left = Math.max(8, panel.left - box.offsetWidth - 8) + 'px';
@@ -169,24 +172,24 @@ export function materialsLibrary(ed: Editor, arm: (id: string) => void, armed: (
   const root = el('section', 'catalogue library materials');
   const searchBox = el('div', 'search');
   const search = el('input');
-  search.type = 'search'; search.placeholder = 'Search materials, e.g. herringbone, brick, grey';
-  search.setAttribute('aria-label', 'Search materials');
+  search.type = 'search'; search.placeholder = t('Search materials, e.g. herringbone, brick, grey');
+  search.setAttribute('aria-label', t('Search materials'));
   search.value = query;
   searchBox.append(icon('search'), search);
-  const add = el('button', 'new-material', 'New material…');
+  const add = el('button', 'new-material', t('New material…'));
   add.type = 'button';
   add.onclick = () => materialDialog(ed, {}, changed);
   const chips = el('div', 'chips');
-  const fromPalette = el('button', 'from-palette', 'From palette…');
+  const fromPalette = el('button', 'from-palette', t('From palette…'));
   fromPalette.type = 'button';
   fromPalette.onclick = () => paletteDialog(ed, changed);
-  chips.setAttribute('role', 'group'); chips.setAttribute('aria-label', 'Categories');
+  chips.setAttribute('role', 'group'); chips.setAttribute('aria-label', t('Categories'));
   const results = el('div', 'lib-results');
   const cats = ['All', ...MATERIAL_CATEGORIES, 'paint'];
   const drawChips = () => {
     chips.replaceChildren();
     for (const c of cats) {
-      const b = el('button', c === category ? 'on' : '', c[0].toUpperCase() + c.slice(1));
+      const b = el('button', c === category ? 'on' : '', capital(t(c)));
       b.type = 'button'; b.setAttribute('aria-pressed', String(c === category)); b.dataset.category = c;
       b.onclick = () => { category = c; drawChips(); update(); };
       chips.append(b);
@@ -204,9 +207,9 @@ export function materialsLibrary(ed: Editor, arm: (id: string) => void, armed: (
         const b = el('button', '', label); b.type = 'button'; b.dataset.act = key; b.setAttribute('aria-label', `${label} ${e.name}`);
         b.onclick = fn; return b;
       };
-      bar.append(act('Edit', 'edit', () => materialDialog(ed, { id: e.id }, changed)),
-        act('Copy', 'copy', () => materialDialog(ed, { copyOf: e.id }, changed)),
-        act('Delete', 'delete', () => deleteDialog(ed, e.id, changed)));
+      bar.append(act(t('Edit'), 'edit', () => materialDialog(ed, { id: e.id }, changed)),
+        act(t('Copy'), 'copy', () => materialDialog(ed, { copyOf: e.id }, changed)),
+        act(t('Delete'), 'delete', () => deleteDialog(ed, e.id, changed)));
       wrap.append(c, bar);
       g.append(wrap);
     }
@@ -218,13 +221,13 @@ export function materialsLibrary(ed: Editor, arm: (id: string) => void, armed: (
     query = search.value;
     results.replaceChildren();
     const found = searchMaterials(materialEntries(ed.raw?.materials ?? {}), query).filter(e => category === 'All' || (category === 'paint' ? !!e.paint : e.category === category));
-    if (!found.length) { results.append(el('p', 'muted', 'No matching materials')); return; }
+    if (!found.length) { results.append(el('p', 'muted', t('No matching materials'))); return; }
     const own = found.filter(e => e.source === 'house');
-    if (own.length) results.append(head(`${category === 'paint' ? 'Paint' : 'This house'} · ${own.length}`), grid(own));
+    if (own.length) results.append(head(`${category === 'paint' ? t('Paint|colour') : t('This house')} · ${own.length}`), grid(own));
     if (category === 'paint') return;   // the "This house" group above is the Paint list
     for (const c of MATERIAL_CATEGORIES) {
       const items = found.filter(e => e.source === 'library' && e.category === c);
-      if (items.length) results.append(head(`${c[0].toUpperCase() + c.slice(1)} · ${items.length}`), grid(items));
+      if (items.length) results.append(head(`${capital(t(c))} · ${items.length}`), grid(items));
     }
   };
   search.oninput = update;
@@ -240,9 +243,9 @@ export function paletteDialog(ed: Editor, done: () => void): void {
   const dialog = el('dialog', 'sheet-dialog');
   dialog.id = 'palette-dialog';
   const form = el('form'); form.method = 'dialog';
-  const picker = palettePicker(ed, { onPick: (id, colour) => { dialog.close(); done(); ed.toast(`Added ${colour.name ?? colour.code} (${id}) to This house`); } });
+  const picker = palettePicker(ed, { onPick: (id, colour) => { dialog.close(); done(); ed.toast(t('Added {n} ({id}) to This house', { n: colour.name ?? colour.code, id })); } });
   const actions = el('div', 'actions');
-  const cancel = el('button', '', 'Cancel'); cancel.type = 'button'; cancel.onclick = () => dialog.close();
+  const cancel = el('button', '', t('Cancel')); cancel.type = 'button'; cancel.onclick = () => dialog.close();
   actions.append(cancel);
   form.append(picker.el, actions);
   dialog.append(form);
@@ -269,21 +272,21 @@ export function materialDialog(ed: Editor, o: { id?: string; copyOf?: string }, 
   const dialog = el('dialog', 'sheet-dialog');
   dialog.id = 'new-material';
   const patterns = Object.values(PATTERN_DEFS);
-  const title = o.id ? 'Edit material' : o.copyOf ? 'Copy material' : 'New material';
+  const title = o.id ? t('Edit material') : o.copyOf ? t('Copy material') : t('New material');
   const own = Object.keys(ed.raw?.materials ?? {}).filter(k => k !== o.id);
   dialog.innerHTML = `<form method="dialog"><h3>${title}</h3>
-    <label>Name <input name="name" required placeholder="Red brick" value=""></label>
-    <label>Base colour <input name="color" type="color" value="#b0634c"></label>
-    <label>Pattern <select name="pattern"><option value="">None (plain colour)</option>${patterns.map(p => `<option value="${p.id}">${p.name}</option>`).join('')}</select></label>
-    <label>Scale <input name="scale" type="number" min="0.1" max="10" step="0.1" value="1"></label>
-    <label>Roughness <input name="rough" type="range" min="0" max="1" step="0.05" value="0.8"><output></output></label>
-    <label>Metalness <input name="metal" type="range" min="0" max="1" step="0.05" value="0"><output></output></label>
-    <label>Opacity <input name="alpha" type="range" min="0.05" max="1" step="0.05" value="1"><output></output></label>
-    <label>Weathers like <select name="cover"><option value="">Automatic</option>${MATERIAL_COVERS.map(c => `<option value="${c}">${c}</option>`).join('')}</select></label>
-    ${own.length ? `<label>Based on <select name="like"><option value="">Nothing</option>${own.map(k => `<option value="${k}">${k}</option>`).join('')}</select></label>` : ''}
-    <div class="preview"><img alt="preview" width="96" height="96"><span class="ball" aria-hidden="true"></span></div>
+    <label>${t('Name')} <input name="name" required placeholder="${t('Red brick')}" value=""></label>
+    <label>${t('Base colour')} <input name="color" type="color" value="#b0634c"></label>
+    <label>${t('Pattern')} <select name="pattern"><option value="">${t('None (plain colour)')}</option>${patterns.map(p => `<option value="${p.id}">${p.name}</option>`).join('')}</select></label>
+    <label>${t('Scale')} <input name="scale" type="number" min="0.1" max="10" step="0.1" value="1"></label>
+    <label>${t('Roughness')} <input name="rough" type="range" min="0" max="1" step="0.05" value="0.8"><output></output></label>
+    <label>${t('Metalness')} <input name="metal" type="range" min="0" max="1" step="0.05" value="0"><output></output></label>
+    <label>${t('Opacity')} <input name="alpha" type="range" min="0.05" max="1" step="0.05" value="1"><output></output></label>
+    <label>${t('Weathers like')} <select name="cover"><option value="">${t('Automatic')}</option>${MATERIAL_COVERS.map(c => `<option value="${c}">${t(c)}</option>`).join('')}</select></label>
+    ${own.length ? `<label>${t('Based on')} <select name="like"><option value="">${t('Nothing')}</option>${own.map(k => `<option value="${k}">${k}</option>`).join('')}</select></label>` : ''}
+    <div class="preview"><img alt="${t('preview')}" width="96" height="96"><span class="ball" aria-hidden="true"></span></div>
     <p role="alert"></p>
-    <div class="actions"><button type="button" data-cancel>Cancel</button><button type="submit" class="primary">${o.id ? 'Save' : 'Add to This house'}</button></div></form>`;
+    <div class="actions"><button type="button" data-cancel>${t('Cancel')}</button><button type="submit" class="primary">${o.id ? t('Save') : t('Add to This house')}</button></div></form>`;
   const q = <T extends HTMLElement>(s: string) => dialog.querySelector<T>(s)!;
   const form = q<HTMLFormElement>('form'), preview = q<HTMLImageElement>('.preview img'), ball = q('.ball'), alert = q('[role=alert]');
   const field = (n: string) => form.elements.namedItem(n) as HTMLInputElement | HTMLSelectElement | null;
@@ -308,7 +311,7 @@ export function materialDialog(ed: Editor, o: { id?: string; copyOf?: string }, 
   form.onsubmit = ev => {
     ev.preventDefault();
     const v = values();
-    if (!v.name.trim()) { alert.textContent = 'Give the material a name.'; return; }
+    if (!v.name.trim()) { alert.textContent = t('Give the material a name.'); return; }
     // only what differs from the defaults is written
     const extra: Record<string, unknown> = {};
     if (v.rough !== 0.8 || cur.rough !== undefined) extra.rough = v.rough;
@@ -320,7 +323,7 @@ export function materialDialog(ed: Editor, o: { id?: string; copyOf?: string }, 
       const fields: Record<string, unknown> = { name: v.name.trim(), color: v.color, ...extra, pattern: v.pattern || null, scale, cover: v.cover || null, like: v.like || null };
       if (!own.length) delete fields.like;
       ok = ed.edit(d => { applyCommands(d, [{ op: 'material.set', id: o.id!, ...fields } as EditCommand]); });
-      if (ok) { done(); ed.toast(`Saved material ${o.id}`); dialog.close(); return; }
+      if (ok) { done(); ed.toast(t('Saved material {id}', { id: o.id })); dialog.close(); return; }
     } else {
       const taken = [...Object.keys(ed.raw?.materials ?? {}), ...Object.keys(LIBRARY)];
       const { id, spec } = o.copyOf ? { id: copyId(o.copyOf, taken), spec: {} as MaterialSpec } : newMaterial(v, taken);
@@ -329,9 +332,9 @@ export function materialDialog(ed: Editor, o: { id?: string; copyOf?: string }, 
       if (v.cover) spec.cover = v.cover;
       if (v.like) spec.like = v.like;
       ok = ed.edit(d => { applyCommands(d, [{ op: 'material.add', id, ...spec } as EditCommand]); });
-      if (ok) { dialog.close(); done(); ed.toast(`Added material ${id} to This house`); return; }
+      if (ok) { dialog.close(); done(); ed.toast(t('Added material {id} to This house', { id })); return; }
     }
-    alert.textContent = 'The material could not be saved.';
+    alert.textContent = t('The material could not be saved.');
   };
   dialog.onkeydown = e => e.stopPropagation();
   dialog.onclose = () => dialog.remove();
@@ -347,24 +350,24 @@ export const newMaterialDialog = (ed: Editor, done: () => void) => materialDialo
 export function deleteDialog(ed: Editor, id: string, done: () => void): void {
   const uses = materialUses(ed.raw, id).length;
   if (!uses) {
-    if (ed.edit(d => { applyCommands(d, [{ op: 'material.delete', id }]); })) { done(); ed.toast(`Deleted material ${id}`); }
+    if (ed.edit(d => { applyCommands(d, [{ op: 'material.delete', id }]); })) { done(); ed.toast(t('Deleted material {id}', { id })); }
     return;
   }
   const dialog = el('dialog', 'sheet-dialog');
   dialog.id = 'delete-material';
   const options = [...Object.keys(ed.raw?.materials ?? {}).filter(k => k !== id), ...Object.keys(LIBRARY)];
-  dialog.innerHTML = `<form method="dialog"><h3>Delete ${id}?</h3>
-    <p>${uses} place${uses === 1 ? ' uses' : 's use'} it. Choose what takes its place.</p>
-    <label>Replace with <select name="with">${[...new Set(options)].map(k => `<option value="${k}">${k}</option>`).join('')}</select></label>
+  dialog.innerHTML = `<form method="dialog"><h3>${t('Delete {id}?', { id })}</h3>
+    <p>${tn(uses, '{n} place uses it. Choose what takes its place.', '{n} places use it. Choose what takes its place.')}</p>
+    <label>${t('Replace with')} <select name="with">${[...new Set(options)].map(k => `<option value="${k}">${k}</option>`).join('')}</select></label>
     <p role="alert"></p>
-    <div class="actions"><button type="button" data-cancel>Cancel</button><button type="submit" class="primary">Replace and delete</button></div></form>`;
+    <div class="actions"><button type="button" data-cancel>${t('Cancel')}</button><button type="submit" class="primary">${t('Replace and delete')}</button></div></form>`;
   const form = dialog.querySelector('form')!;
   dialog.querySelector<HTMLElement>('[data-cancel]')!.onclick = () => dialog.close();
   form.onsubmit = ev => {
     ev.preventDefault();
     const w = (form.elements.namedItem('with') as HTMLSelectElement).value;
-    if (ed.edit(d => { applyCommands(d, [{ op: 'material.delete', id, replace_with: w }]); })) { dialog.close(); done(); ed.toast(`Deleted ${id}; ${uses} use${uses === 1 ? '' : 's'} now ${w}`); }
-    else dialog.querySelector('[role=alert]')!.textContent = 'It could not be deleted.';
+    if (ed.edit(d => { applyCommands(d, [{ op: 'material.delete', id, replace_with: w }]); })) { dialog.close(); done(); ed.toast(tn(uses, 'Deleted {id}; {n} use now {w}', 'Deleted {id}; {n} uses now {w}', { id, w })); }
+    else dialog.querySelector('[role=alert]')!.textContent = t('It could not be deleted.');
   };
   dialog.onkeydown = e => e.stopPropagation();
   dialog.onclose = () => dialog.remove();
