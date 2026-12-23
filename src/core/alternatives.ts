@@ -6,6 +6,8 @@
 // changed on both sides to different results is a conflict and nothing is written. Pure: text in, text out.
 import { parse, stringify } from 'yaml';
 import { HouseDocument } from './document.ts';
+import { LISTS, uidKey, uids } from './normalize.ts';
+import { ensureStableId, fingerprint } from './stable-ids.ts';
 
 export interface Alternative {
   name: string; created: string;
@@ -14,6 +16,7 @@ export interface Alternative {
   text?: string;               // the alternative's full file text when it is a snapshot instead of ops
   costs?: Record<string, unknown>;
   adopted?: { at: string; revision: string };
+  partial?: { at: string; revision: string; adopted: string[] };   // some elements adopted (--only); the rest remain, rebased on that revision
 }
 export const ALT_NAME = /^[A-Za-z0-9][\w.-]{0,60}$/;
 export class AltError extends Error { constructor(message: string, readonly code: 'invalid_input' | 'not_found' | 'exists' | 'stale' | 'conflict') { super(message); } }
@@ -58,7 +61,7 @@ export function elements(raw: any): Map<string, Element> {
 
 export interface Change { key: string; op: 'add' | 'change' | 'remove' }
 export interface Conflict { key: string; base: unknown; alternative: unknown; current: unknown }
-export interface MergeResult { mode: 'direct' | 'rebased' | 'conflict'; changes: Change[]; conflicts: Conflict[]; text?: string }
+export interface MergeResult { mode: 'direct' | 'rebased' | 'partial' | 'conflict'; changes: Change[]; conflicts: Conflict[]; text?: string; skipped?: Change[] }
 
 /** Which elements `to` changes against `from`. */
 export function diffElements(from: any, to: any): Change[] {
@@ -68,14 +71,35 @@ export function diffElements(from: any, to: any): Change[] {
   return out;
 }
 
+/** The changes an `--only` list names (by element id, room key, or full element key), plus what they depend on: an
+ *  opening's new wall, a new floor for what stands on it. The rest is `skipped`. */
+export function selectChanges(changes: Change[], only: string[]): { chosen: Change[]; skipped: Change[] } {
+  const byKey = new Map(changes.map((c) => [c.key, c]));
+  const want = new Set<string>();
+  for (const id of only) {
+    const hits = changes.filter((c) => c.key === id || c.key.split('/').pop() === id);
+    if (!hits.length) throw new AltError(`--only ${id}: the alternative changes no element with that id (see apply-preview for the changed elements)`, 'invalid_input');
+    for (const h of hits) want.add(h.key);
+  }
+  for (const k of [...want]) {
+    const wall = k.includes('/o/') ? k.slice(0, k.indexOf('/o/')) : null;
+    if (wall && byKey.get(wall)?.op === 'add') want.add(wall);
+    const floor = k.startsWith('top/') ? null : k.split('/')[0] + '/floor';
+    if (floor && byKey.get(floor)?.op === 'add') want.add(floor);
+  }
+  return { chosen: changes.filter((c) => want.has(c.key)), skipped: changes.filter((c) => !want.has(c.key)) };
+}
+
 /** Take the changes base -> alt onto `currentText`. `baseText`, `altText` and `currentText` are house files. */
-export function mergeAlt(baseText: string, altText: string, currentText: string): MergeResult {
+export function mergeAlt(baseText: string, altText: string, currentText: string, opts: { only?: string[] } = {}): MergeResult {
   const B = parse(baseText), A = parse(altText), C = parse(currentText);
   const changes = diffElements(B, A);
-  if (currentText === baseText) return { mode: 'direct', changes, conflicts: [], text: altText };
+  let chosen = changes, skipped: Change[] | undefined;
+  if (opts.only?.length) { const sel = selectChanges(changes, opts.only); chosen = sel.chosen; skipped = sel.skipped; }
+  else if (currentText === baseText) return { mode: 'direct', changes, conflicts: [], text: altText };
   const eb = elements(B), ea = elements(A), ec = elements(C), conflicts: Conflict[] = [];
   const todo: Change[] = [];
-  for (const ch of changes) {
+  for (const ch of chosen) {
     const b = eb.get(ch.key)?.value, a = ea.get(ch.key)?.value, c = ec.get(ch.key)?.value;
     if (same(b, c)) todo.push(ch);                  // current did not touch it
     else if (same(a, c)) continue;                  // both made the same change
@@ -124,5 +148,62 @@ export function mergeAlt(baseText: string, altText: string, currentText: string)
     }
     if (Array.isArray(doc.get(list))) doc.insert(list, Infinity, value); else doc.set(list, [value]);
   }
-  return { mode: 'rebased', changes, conflicts: [], text: doc.toString() };
+  return { mode: skipped ? 'partial' : 'rebased', changes, conflicts: [], text: doc.toString(), ...(skipped ? { skipped } : {}) };
+}
+
+// ---- stable ids (#388) -------------------------------------------------------------------------------------------
+
+/** Gives every wall, opening, room (without a key) and floor item that lacks an `id:` one, so a later merge matches them
+ *  by id and not by position. An item gets the id it already answers to (its uid), so nothing it is bound to changes.
+ *  Short-form walls and everything else stay as they are. Returns the text unchanged when nothing needed one. */
+export function stampIds(text: string): string {
+  const doc = HouseDocument.parse(text);
+  const raw: any = doc.raw();
+  const ids = uids(raw);
+  (raw.floors ?? []).forEach((f: Obj, fi: number) => {
+    if (!isObj(f)) return;
+    const bare = (v: unknown) => isObj(v) && !(typeof v.id === 'string' && v.id);
+    (Array.isArray(f.walls) ? f.walls : []).forEach((w: unknown, wi: number) => {
+      if (!isObj(w)) return;
+      if (bare(w)) ensureStableId(doc, 'wall', ['floors', fi, 'walls', wi]);
+      (Array.isArray(w.openings) ? w.openings : []).forEach((o: unknown, j: number) => { if (bare(o)) ensureStableId(doc, 'opening', ['floors', fi, 'walls', wi, 'openings', j]); });
+    });
+    (Array.isArray(f.rooms) ? f.rooms : []).forEach((r: unknown, ri: number) => { if (bare(r) && !(isObj(r) && typeof r.key === 'string' && r.key)) ensureStableId(doc, 'room', ['floors', fi, 'rooms', ri]); });
+    for (const l of LISTS) (Array.isArray(f[l]) ? f[l] : []).forEach((it: unknown, i: number) => {
+      const uid = ids.get(uidKey(String(f.id), l, i));
+      if (bare(it) && uid) doc.set(['floors', fi, l, i, 'id'], uid);
+    });
+  });
+  const out = doc.toString();
+  return out === text ? text : out;
+}
+
+/** Copies ids from `from` (a stamped house) onto the same elements of `text` (an alternative's snapshot, derived from the
+ *  unstamped `original`): by identical content first, then by position among what is left; then stamps what remains. */
+export function carryIds(text: string, original: string, from: string): string {
+  const doc = HouseDocument.parse(text), raw: any = doc.raw(), O: any = parse(original), F: any = parse(from);
+  const pair = (mine: Obj[], theirs: Obj[], theirsStamped: Obj[], put: (i: number, id: string) => void) => {
+    const used = new Set<number>(), done = new Set<number>();
+    mine.forEach((m, i) => {
+      if (!isObj(m) || m.id) return;
+      const k = theirs.findIndex((t, j) => !used.has(j) && isObj(t) && fingerprint(t) === fingerprint(m));
+      if (k >= 0 && isObj(theirsStamped[k]) && theirsStamped[k].id) { used.add(k); done.add(i); put(i, String(theirsStamped[k].id)); }
+    });
+    mine.forEach((m, i) => {
+      if (!isObj(m) || m.id || done.has(i) || used.has(i) || !isObj(theirs[i]) || !isObj(theirsStamped[i]) || !theirsStamped[i].id) return;
+      used.add(i); put(i, String(theirsStamped[i].id));
+    });
+  };
+  (raw.floors ?? []).forEach((f: Obj, fi: number) => {
+    const of = (O.floors ?? []).find((x: Obj) => x?.id === f?.id), ff = (F.floors ?? []).find((x: Obj) => x?.id === f?.id);
+    if (!isObj(f) || !of || !ff) return;
+    const walls = (Array.isArray(f.walls) ? f.walls : []) as Obj[];
+    pair(walls, of.walls ?? [], ff.walls ?? [], (i, id) => doc.set(['floors', fi, 'walls', i, 'id'], id));
+    walls.forEach((w, wi) => {
+      const j = (of.walls ?? []).findIndex((t: Obj, x: number) => isObj(t) && (ff.walls?.[x]?.id) === (doc.get(['floors', fi, 'walls', wi, 'id']) as unknown));
+      if (j < 0 || !isObj(w) || !Array.isArray(w.openings)) return;
+      pair(w.openings, of.walls[j].openings ?? [], ff.walls[j].openings ?? [], (i, id) => doc.set(['floors', fi, 'walls', wi, 'openings', i, 'id'], id));
+    });
+  });
+  return stampIds(doc.toString());
 }

@@ -1,8 +1,10 @@
 // H1 (#260) · Compare layouts. Pure: a loaded house (plus its clearance-violation count, which lives in the CLI layer)
 // goes in, plain metrics come out; `compareAlts` lines up base, A, B and gives each metric's delta against the first.
 import type { House, Item, Wall } from './spec.ts';
+import { CATALOGUE } from '../app/catalogue.ts';
 
-export interface Costs { floor_m2?: number; wall_m?: number; wall_m2?: number; opening?: number; currency?: string }
+export interface Costs { floor_m2?: number; wall_m?: number; wall_m2?: number; opening?: number; currency?: string;
+  finishes?: Record<string, number> }   // per m2 of each finish material (room floors, wall faces and bands)
 export interface RoomMetric { floor: string; key: string; name: string; area: number }
 export interface Metrics {
   floors: { id: string; area: number; rooms: number; wallLength: number; wallArea: number }[];
@@ -11,12 +13,15 @@ export interface Metrics {
   openings: { door: number; window: number; open: number; total: number };
   clearanceViolations: number;
   storage: { items: number; volume: number };
+  finishes: Record<string, number>;         // m2 per finish material: room floors, wall faces (`finish`) and bands, openings cut out
   quantities: Record<string, number>;       // furniture/device/lamp count by type
   cost?: { total: number; currency?: string; parts: Record<string, number> };
 }
 
 const r3 = (n: number) => Math.round(n * 1000) / 1000;
 const STORAGE = /^(closet|wardrobe|shelf|shelves|bookcase|cabinet|kitchen|drawer|dresser|sideboard|cupboard|storage)/i;
+/** An item's own `size`, else its library/catalogue size by type (the nominal envelope). */
+export const itemSize = (it: Item): number[] | undefined => (it.size?.length ? it.size : CATALOGUE.find((c) => c.type === it.type)?.size);
 export const isStorage = (it: Item) => it.storage === true || STORAGE.test(it.type);
 
 function polyArea(p: number[][]) { let s = 0; for (let i = 0; i < p.length; i++) { const a = p[i], b = p[(i + 1) % p.length]; s += a[0] * b[1] - b[0] * a[1]; } return Math.abs(s) / 2; }
@@ -31,11 +36,12 @@ export function wallLength(w: Wall) {
 
 export function metricsOf(house: House, clearanceViolations: number, costs?: Costs): Metrics {
   const rooms: RoomMetric[] = [], openings = { door: 0, window: 0, open: 0, total: 0 };
-  const quantities: Record<string, number> = {};
+  const quantities: Record<string, number> = {}, finishes: Record<string, number> = {};
+  const fin = (m: string | null | undefined, a: number) => { if (m && a > 0) finishes[m] = (finishes[m] ?? 0) + a; };
   let storageItems = 0, storageVolume = 0;
   const floors = house.floors.map((f) => {
     let area = 0, wl = 0, wa = 0;
-    for (const r of f.rooms) { const a = r3(roomArea(r)); area += a; rooms.push({ floor: f.id, key: r.key, name: r.name, area: a }); }
+    for (const r of f.rooms) { const a = r3(roomArea(r)); area += a; rooms.push({ floor: f.id, key: r.key, name: r.name, area: a }); fin(r.floor, a); }
     for (const w of f.walls) {
       const len = wallLength(w); let cut = 0;
       for (const o of w.ops) {
@@ -43,24 +49,36 @@ export function metricsOf(house: House, clearanceViolations: number, costs?: Cos
         const sill = o.sill ?? (o.kind === 'window' ? f.sill : 0), head = o.head ?? (o.kind === 'window' ? f.head : f.door_height);
         cut += Math.max(0, o.b - o.a) * Math.max(0, head - sill);
       }
-      wl += len; wa += Math.max(0, len * f.height - cut);
+      const face = Math.max(0, len * f.height - cut);
+      wl += len; wa += face;
+      for (const side of new Set([...Object.keys(w.finish ?? {}), ...Object.keys(w.bands ?? {})]) as Set<'n' | 's' | 'e' | 'w'>) {
+        let banded = 0;
+        for (const b of w.bands?.[side] ?? []) {
+          const lo = w.angle ? 0 : w.horiz ? w.rect[0] : w.rect[1], hi = w.angle ? len : w.horiz ? w.rect[2] : w.rect[3];   // a, b are on the wall's axis
+          const a = Math.min(len, Math.max(0, Math.min(b.b ?? hi, hi) - Math.max(b.a ?? lo, lo))) * Math.max(0, Math.min(b.z1 ?? f.height, f.height) - Math.max(b.z0 ?? 0, 0));
+          banded += a; fin(b.material, a);
+        }
+        fin(w.finish?.[side], Math.max(0, face - Math.min(banded, face)));
+      }
     }
     for (const it of [...f.furniture, ...f.devices, ...f.lamps]) {
       quantities[it.type] = (quantities[it.type] ?? 0) + 1;
-      if (it.size && isStorage(it)) { storageItems++; storageVolume += (it.size[0] ?? 0) * (it.size[1] ?? 0) * (it.size[2] ?? 0); }
+      const size = itemSize(it);
+      if (size && isStorage(it)) { storageItems++; storageVolume += (size[0] ?? 0) * (size[1] ?? 0) * (size[2] ?? 0); }
     }
     return { id: f.id, area: r3(area), rooms: f.rooms.length, wallLength: r3(wl), wallArea: r3(wa) };
   });
   const sum = (k: 'area' | 'rooms' | 'wallLength' | 'wallArea') => r3(floors.reduce((s, f) => s + f[k], 0));
   const m: Metrics = {
     floors, rooms, area: sum('area'), roomCount: sum('rooms'), wallLength: sum('wallLength'), wallArea: sum('wallArea'), openings,
-    clearanceViolations, storage: { items: storageItems, volume: r3(storageVolume) }, quantities,
+    clearanceViolations, finishes: Object.fromEntries(Object.entries(finishes).map(([k, v]) => [k, r3(v)])), storage: { items: storageItems, volume: r3(storageVolume) }, quantities,
   };
   if (costs) {
     const parts: Record<string, number> = {};
     if (costs.floor_m2 != null) parts.floor = r3(m.area * costs.floor_m2);
     if (costs.wall_m != null) parts.walls = r3(m.wallLength * costs.wall_m);
     if (costs.wall_m2 != null) parts.wallSurface = r3(m.wallArea * costs.wall_m2);
+    for (const [mat, rate] of Object.entries(costs.finishes ?? {})) if (m.finishes[mat]) parts[`finish ${mat}`] = r3(m.finishes[mat] * rate);
     if (costs.opening != null) parts.openings = r3(openings.total * costs.opening);
     m.cost = { total: r3(Object.values(parts).reduce((s, v) => s + v, 0)), ...(costs.currency ? { currency: costs.currency } : {}), parts };
   }
