@@ -1,0 +1,105 @@
+// home-studio publish <house.yaml> plan|apply|rollback|status --target dir:<path> (E7, #245)
+import { existsSync } from 'node:fs';
+import { readFile, writeFile } from 'node:fs/promises';
+import { dirname, join, resolve } from 'node:path';
+import { build, writeHouseGlb } from '../build.ts';
+import { HouseDocument, loadHouse } from '../core/index.ts';
+import { planHash, planPreviewHtml, planText, sha256, type BuildManifest } from '../core/publish-plan.ts';
+import { referencedFiles } from '../io/project-deps.ts';
+import { applyPlan, makePlan, PublishError, rollback, status, type Draft } from '../io/publish-flow.ts';
+import { parseTarget } from '../io/publish-target.ts';
+import { VIEWER_API } from '../viewer/contract.ts';
+import { version as VIEWER_VERSION } from '../viewer/index.ts';
+import { fileURLToPath } from 'node:url';
+
+const LIBRARY = resolve(dirname(fileURLToPath(import.meta.url)), '../../library');
+const fileReader = (dir: string) => async (p: string) => new Uint8Array(await readFile(p.startsWith('library:') ? join(LIBRARY, p.slice(8)) : resolve(dir, p)));
+
+const HELP = `usage:
+  home-studio publish <house.yaml> plan     --target dir:<path> [--viewer house-viewer.js] [--preview plan.html] [--json]
+  home-studio publish <house.yaml> apply    --target dir:<path> --approve <plan hash> [--viewer F] [--keep N]
+  home-studio publish <house.yaml> rollback --target dir:<path>
+  home-studio publish <house.yaml> status   --target dir:<path>
+plan builds the draft in memory and compares it with what the target serves; it writes nothing (except --preview). apply refuses
+without the exact hash the plan printed. Versions go to <target>/versions/<id>/, <target>/active.json points at the live one.`;
+
+/** Oldest viewer that reads this twin: 1.2 terrain, 1.3 floor build-up, else 1.0. */
+export function requiredViewer(twin: Record<string, unknown>): string {
+  const floors = Object.values((twin.floors ?? {}) as Record<string, Record<string, unknown>>);
+  if (floors.some((f) => f && f.buildup)) return '1.3.0';
+  if ((twin.site as Record<string, unknown> | undefined)?.terrain) return '1.2.0';
+  return '1.0.0';
+}
+
+export async function makeDraft(housePath: string, opts: { viewer?: string; at?: string } = {}): Promise<Draft> {
+  const file = resolve(housePath), base = dirname(file);
+  const text = await readFile(file, 'utf8');
+  const { house, problems } = loadHouse(text, { dir: base, lenient: true });
+  if (problems.length) throw new Error(`${file}: house has problems; run check`);
+  const r = await build(house, { readFile: fileReader(base), register: null });
+  const files = new Map<string, Uint8Array>();
+  files.set('house.glb', writeHouseGlb(r));
+  files.set('twin.json', new TextEncoder().encode(JSON.stringify(r.twin, null, 1)));
+  files.set('building.json', new TextEncoder().encode(JSON.stringify(r.building, null, 1)));
+  const missing: string[] = [];
+  for (const d of referencedFiles(HouseDocument.parse(text).raw())) {
+    if (!d.safe) continue;
+    const f = join(base, d.path);
+    if (existsSync(f)) files.set(`assets/${d.path}`, new Uint8Array(await readFile(f))); else missing.push(d.path);
+  }
+  if (opts.viewer) files.set('house-viewer.js', new Uint8Array(await readFile(resolve(opts.viewer))));
+  const twin = r.twin as unknown as Record<string, unknown>;
+  const list = [...files].sort(([a], [b]) => a.localeCompare(b)).map(([path, b]) => ({ path, size: b.length, sha256: sha256(b) }));
+  const buildId = (twin.build as { id: string }).id;
+  const bindings = [...new Set(((twin.devices ?? []) as { entity?: string }[]).map((d) => d.entity).concat(((twin.lamps ?? []) as { entity?: string }[]).map((l) => l.entity)).filter(Boolean) as string[])].sort();
+  const manifest: BuildManifest = {
+    format: 'home-studio-publish', buildId, at: opts.at ?? new Date().toISOString(), files: list, bindings,
+    version: `${buildId}-${sha256(JSON.stringify(list)).slice(0, 6)}`,
+    requires: { apiVersion: VIEWER_API, version: requiredViewer(twin) },
+    ...(opts.viewer ? { viewer: { apiVersion: VIEWER_API, version: VIEWER_VERSION } } : {}),
+    ...(missing.length ? { missing } : {}),
+  };
+  return { manifest, files };
+}
+
+export async function runPublish(argv: string[]): Promise<number> {
+  const opt: Record<string, string | true> = {}, pos: string[] = [];
+  for (let i = 0; i < argv.length; i++) {
+    const a = argv[i];
+    if (a === '--json') opt.json = true;
+    else if (a.startsWith('--')) opt[a.slice(2)] = argv[++i];
+    else pos.push(a);
+  }
+  if (pos.length < 2 || opt.help !== undefined || !opt.target) { console.log(HELP); return pos.length < 2 && !opt.target ? 1 : 1; }
+  const [house, sub] = pos;
+  try {
+    const t = parseTarget(String(opt.target));
+    if (sub === 'status') {
+      const s = await status(t);
+      console.log(opt.json ? JSON.stringify(s, null, 2) : `active: ${s.active ? `${s.active.version} (previous ${s.active.previous ?? 'none'}, at ${s.active.at})` : 'nothing'}\nversions: ${s.versions.join(', ') || 'none'}`);
+      return 0;
+    }
+    if (sub === 'rollback') {
+      const r = await rollback(t);
+      console.log(`rolled back ${r.from} -> ${r.to}`);
+      return 0;
+    }
+    const draft = await makeDraft(house, { viewer: opt.viewer as string | undefined });
+    if (sub === 'plan') {
+      const plan = await makePlan(t, draft);
+      if (opt.preview) await writeFile(resolve(String(opt.preview)), planPreviewHtml(plan));
+      console.log(opt.json ? JSON.stringify({ ...plan, hash: planHash(plan) }, null, 2) : planText(plan));
+      return plan.blocked ? 3 : 0;
+    }
+    if (sub === 'apply') {
+      const r = await applyPlan(t, draft, typeof opt.approve === 'string' ? opt.approve : undefined, { keep: opt.keep ? Number(opt.keep) : undefined });
+      console.log(`published ${r.version}: ${r.uploaded} uploaded, ${r.resumed} resumed${r.pruned.length ? `, pruned ${r.pruned.join(', ')}` : ''}`);
+      return 0;
+    }
+    console.log(HELP);
+    return 1;
+  } catch (e) {
+    console.error(e instanceof Error ? e.message : e);
+    return e instanceof PublishError ? 3 : 1;
+  }
+}
