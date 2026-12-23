@@ -141,3 +141,16 @@ describe('Home Assistant API', () => {
     } finally { prod.stop(true); dev.stop(true); }
   });
 });
+
+describe('GET /api/ha/location (#406)', () => {
+  test('reads HA\'s configured position, read only; refuses other origins and no connection', async () => {
+    const full = startFakeHa(FAKE_TOKEN, { full: true });
+    const { api } = fresh({ HA_URL: full.url, HA_TOKEN: FAKE_TOKEN });
+    try {
+      expect(await body(await api.handle(get('/api/ha/location')))).toEqual({ latitude: 1, longitude: 2 });
+      expect(full.received.every((m) => READ_ONLY.has(m.type))).toBe(true);
+      expect((await api.handle(get('/api/ha/location', { 'sec-fetch-site': 'cross-site' }))).status).toBe(403);
+      expect((await fresh().api.handle(get('/api/ha/location'))).status).toBe(503);
+    } finally { api.close(); full.stop(); }
+  });
+});

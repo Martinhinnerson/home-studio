@@ -1,5 +1,6 @@
 // The Home Assistant HTTP API of the dev server (development only, like the task list):
 //   GET  /api/ha/status               configured?, where from, the URL, connected?, last error; never the token
+//   GET  /api/ha/location             {latitude, longitude} from HA's own configuration, read when asked (#406)
 //   GET  /api/ha/entities[?refresh=1] {entities, areas, fetchedAt}: the trimmed list (cached; refresh re-reads)
 //   POST /api/ha/refresh              re-reads and answers as /entities
 //   POST /api/ha/test     {url, token?} tries a connection without saving (no token: the saved one)
@@ -229,6 +230,21 @@ export function createHaApi(opts: HaApiOptions = {}) {
     return fail(500, 'Home Assistant request failed');
   }
 
+  /** GET /api/ha/location (#406): where HA's configuration says the home is. Read when asked, over its own
+   *  connection; never cached, logged or put in an error. */
+  async function location(): Promise<Response> {
+    const cfg = loadConfig(opts);
+    if (!cfg) return fail(503, NOT_CONFIGURED, 'not-configured');
+    const c = new HaConnection(cfg.url, cfg.token);
+    try {
+      await c.connect({ timeoutMs: opts.timeoutMs });
+      const { latitude, longitude } = (await c.request('get_config', {}, opts.timeoutMs)) ?? {};
+      // HA's unset location is 0, 0
+      if (typeof latitude !== 'number' || typeof longitude !== 'number' || (!latitude && !longitude)) return fail(404, 'Home Assistant has no location set', 'no-location');
+      return json({ latitude, longitude });
+    } catch (e) { return failure(e, cfg.token); } finally { c.close(); }
+  }
+
   async function handle(req: Request, server?: { timeout(r: Request, s: number): void }): Promise<Response> {
     const refused = haOriginProblem(req);
     if (refused) return refused;
@@ -236,6 +252,7 @@ export function createHaApi(opts: HaApiOptions = {}) {
     const rest = url.pathname.replace(/^\/api\/ha\/?/, '');
     try {
       if (rest === 'status' && req.method === 'GET') return json(status());
+      if (rest === 'location' && req.method === 'GET') return await location();
       if (rest === 'control' || rest.startsWith('control/')) return await controlRoute(req, url, rest.slice('control'.length).replace(/^\//, ''));
       if (rest === 'live' && req.method === 'GET') return live(req, url, server);
       if (['snapshot', 'capabilities', 'history', 'statistics'].includes(rest) && req.method === 'GET') return await snapshotRoute(rest, url);
@@ -262,7 +279,7 @@ export function createHaApi(opts: HaApiOptions = {}) {
         lastError = null;
         return json(status());
       }
-      return ['status', 'entities', 'refresh', 'test', 'settings', 'live', 'snapshot', 'capabilities', 'history', 'statistics'].includes(rest) ? fail(405, 'method not allowed') : fail(404, 'not found');
+      return ['status', 'location', 'entities', 'refresh', 'test', 'settings', 'live', 'snapshot', 'capabilities', 'history', 'statistics'].includes(rest) ? fail(405, 'method not allowed') : fail(404, 'not found');
     } catch (e) {
       let token: string | undefined;
       try { token = loadConfig(opts)?.token; } catch { /* invalid config: no token to hide */ }

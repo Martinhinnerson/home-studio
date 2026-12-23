@@ -520,9 +520,13 @@ export function drawingSvg(house: House, opts: DrawingOptions = {}): Drawing {
   const by = H - FRAME - STRIP / 2;
   const nx = FRAME + 9;
   if (layers.has('north')) {
-    S.push(`<g data-north=""><circle cx="${nx}" cy="${by + 1}" r="5.5" fill="none" stroke="${INK}" stroke-width=".25"/>` +
+    // true north on the sheet: up is the plan's +y, which points site.geo's bearing east of north (#406)
+    const north = house.site.geo?.north ?? 0, a = -north * Math.PI / 180;
+    const turn = north ? ` transform="rotate(${f2(-north)} ${nx} ${by + 1})"` : '';
+    S.push(`<g data-north=""${turn}><circle cx="${nx}" cy="${by + 1}" r="5.5" fill="none" stroke="${INK}" stroke-width=".25"/>` +
     `<path d="M${nx} ${by - 5.5} L${nx + 2.6} ${by + 4} L${nx} ${by + 2.4} L${nx - 2.6} ${by + 4} Z" fill="${INK}"/></g>`);
-  S.text([nx, by - 7.2], 'N', 3, { weight: 700 });
+    // the letter stays upright, past the arrow's tip
+    S.text(north ? [nx + 8.2 * Math.sin(a), by + 2 - 8.2 * Math.cos(a)] : [nx, by - 7.2], 'N', 3, { weight: 700 });
   }
   if (layers.has('scalebar')) {
     const unit = ({ 50: 1, 100: 1, 200: 2, 500: 5 } as Record<number, number>)[scale], n = scale === 50 ? 3 : 5;

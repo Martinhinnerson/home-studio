@@ -374,7 +374,7 @@ A recipe saves calls and the geometry work, not always bytes: `recipe show` (abo
 ## Sun study (`sun`, H6 #265)
 
 `bun src/cli/main.ts sun <house.yaml> [--date YYYY-MM-DD[,..]] [--lat N --lon E] [--north DEG] [--tz ZONE|H] [--json]` prints, per outer-wall window,
-the hours of direct sun on a day (default: the four equinox/solstice dates). Location comes from `site.latitude`/`site.longitude`, else `--lat/--lon`.
+the hours of direct sun on a day (default: the four equinox/solstice dates). Location comes from `site.geo` (set with `{"op":"site.set","geo":{"lat":59.32507,"lon":18.07078,"north_deg":12}}`; the old `site.latitude`/`site.longitude` still load), else `--lat/--lon`.
 `--tz Europe/Stockholm` gives clock times with daylight saving; a number is a fixed UTC offset (default: longitude/15, rounded, no daylight saving).
 A window is lit when the sun is above the horizon, in front of the facade and not blocked by the house's own walls (angled ones too) or roof slopes (overhangs).
 One ray from the middle of each window, sampled every 10 minutes. Plan +y is north unless `--north` gives its compass bearing.

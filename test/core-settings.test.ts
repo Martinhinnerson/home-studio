@@ -89,3 +89,30 @@ describe('site.set', () => {
     fails([{ op: 'site.set', grade: 'low' }], /grade/);
   });
 });
+
+describe('site.set geo (#406)', () => {
+  const HOUSE = 'house: T\nsite:\n  # the garden\n  grade: -0.5   # measured\n  latitude: 59.3\n  longitude: 18.1\nfloors:\n  - id: g\n    z: 0\n    walls: [{from: [0, 0], to: [4, 0], outer: true}]\n';
+  const site = (r: ReturnType<typeof stage>) => r.document.raw().site;
+
+  test('merges into the old latitude/longitude and replaces them; comments and other keys stay', () => {
+    const r = stage([{ op: 'site.set', geo: { north_deg: -10 } }], HOUSE);
+    expect(site(r)).toEqual({ grade: -0.5, geo: { lat: 59.3, lon: 18.1, north_deg: 350 } });
+    const text = r.document.toString();
+    expect(text).toContain('# the garden');
+    expect(text).toContain('# measured');
+  });
+  test('partial changes keep the other keys and full precision; old latitude updates geo', () => {
+    const r = stage([{ op: 'site.set', geo: { lat: 59.3250712, lon: 18.0707834, anchor: [1, 2] } }, { op: 'site.set', latitude: 59.3251234 }, { op: 'site.set', geo: { north_deg: 12 } }], HOUSE);
+    expect(site(r).geo).toEqual({ lat: 59.3251234, lon: 18.0707834, anchor: [1, 2], north_deg: 12 });
+    expect(site(r).latitude).toBeUndefined();
+  });
+  test('null removes the position, old keys too', () => {
+    expect(site(stage([{ op: 'site.set', geo: null }], HOUSE))).toEqual({ grade: -0.5 });
+  });
+  test('refuses what is not a position', () => {
+    fails([{ op: 'site.set', geo: { lat: 99, lon: 0 } }], /latitude 99/);
+    fails([{ op: 'site.set', geo: { north_deg: 3 } }], /both geo.lat and geo.lon/);
+    fails([{ op: 'site.set', geo: { bearing: 3 } }], /no key/);
+    fails([{ op: 'site.set', geo: { lat: 1, lon: 2 }, latitude: 3 }], /not both/);
+  });
+});

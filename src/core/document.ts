@@ -59,9 +59,12 @@ function quoteAmbiguous(doc: Document) {
   });
 }
 
+/** A bare number was rounded (or kept, for degrees) by whoever knew its key: rounding it again here would not. */
+const rounded = (v: unknown): any => (typeof v === 'number' ? v : roundMm(v));
+
 /** One value as flow-style YAML on one line. */
 export function flowString(value: unknown): string {
-  const doc = new Document(roundMm(value));
+  const doc = new Document(rounded(value));
   visit(doc, { Collection(_, n) { n.flow = true; } });
   quoteAmbiguous(doc);
   return doc.toString({ lineWidth: 0, flowCollectionPadding: false }).replace(/\n+$/, '');
@@ -388,7 +391,7 @@ export class HouseDocument {
 
   /** A value as block YAML, its first line not indented, the others indented by `indent`. */
   private blockString(value: unknown, indent: number): string {
-    const doc = new Document(roundMm(value));
+    const doc = new Document(rounded(value));
     visit(doc, {
       Collection: (_, n) => {
         if (n !== doc.contents) n.flow = leafy(n.toJSON());

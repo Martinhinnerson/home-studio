@@ -57,6 +57,7 @@ task list's API.
 | Route | |
 |---|---|
 | `GET /api/ha/status` | `{configured, source: env\|file, url, tokenSaved, connected, fetchedAt, count, haVersion, error}` |
+| `GET /api/ha/location` | `{latitude, longitude}` from Home Assistant's own configuration (`get_config`), read only when **Use Home Assistant's location** is pressed (#406); 404 when none is set |
 | `GET /api/ha/entities` | `{entities: [{entity_id, name, domain, device_class, area_id, area, device, state, unit}], areas: [{area_id, name}], fetchedAt}`; `?refresh=1` re-reads |
 | `POST /api/ha/refresh` | re-reads, answers as `/entities` |
 | `POST /api/ha/test` `{url, token}` | tries the connection without saving; no token: the saved one |

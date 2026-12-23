@@ -41,12 +41,12 @@ try {
   await page.keyboard.press('Escape');
   await grade.fill('');
   assert.equal(await grade.getAttribute('aria-invalid'), null);
-  // a value the command refuses shows its reason the same way
+  // a value out of range shows its reason the same way (a map position ends at 85°, #406)
   const lat = page.locator('#hs-site-latitude');
   await lat.fill('120');
   await lat.blur();
   assert.equal(await lat.getAttribute('aria-invalid'), 'true');
-  assert.match((await page.locator(`#${await lat.getAttribute('aria-describedby')}`).textContent())!, /±90/);
+  assert.match((await page.locator(`#${await lat.getAttribute('aria-describedby')}`).textContent())!, /At most 85°/);
   assert.equal(await yaml(), before);
 
   // Tab commits, the panel rebuilds, and the focus is on the next field

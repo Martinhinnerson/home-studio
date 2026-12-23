@@ -6,6 +6,7 @@ import type { House } from '../core/spec.ts';
 import { studyDay, type DayStudy, type WindowSun } from '../core/sun-study.ts';
 import { h } from './panel.ts';
 import { SUN, type SimulatedStates } from './render-sim.ts';
+import { upFaces } from './panel-place.ts';
 import { t } from './i18n.ts';
 
 const COMPASS = ['N', 'NE', 'E', 'SE', 'S', 'SW', 'W', 'NW'];
@@ -23,6 +24,7 @@ export interface SunSection {
 /** `located` is false when the house file gives no latitude or longitude and the place is assumed. */
 export function sunSection(src: SimulatedStates, house: House | null, located: boolean): SunSection {
   const { latitude, longitude, timeZone } = src.place;
+  const north = house?.site.geo?.north ?? 0;         // the bearing of +y (#406)
   let floor = 'all';
   let study: DayStudy | null = null;
 
@@ -37,7 +39,8 @@ export function sunSection(src: SimulatedStates, house: House | null, located: b
     t('Low sun: the 3D view draws its shadows as from {LOWEST_LIGHT}° up. The hours below use its true height.', { LOWEST_LIGHT }));
   const windows = h('div', { class: 'sun-windows', 'data-sun': 'windows' });
   const about = h('p', { class: 'sun-note muted' },
-    t('Walls and roofs shade; terrain, trees, neighbours, balconies and weather do not. +y is north.') + (timeZone ? t(' Times in {timeZone}.', { timeZone }) : '')
+    t('Walls and roofs shade; terrain, trees, neighbours, balconies and weather do not.') + ' ' + (north ? upFaces(north) : t('+y is north.'))
+    + (timeZone ? t(' Times in {timeZone}.', { timeZone }) : '')
     + (located ? '' : t(' The house has no latitude and longitude: {lat}° N is assumed.', { lat: Math.round(latitude) })));
 
   const showSun = () => {
@@ -86,7 +89,7 @@ export function sunSection(src: SimulatedStates, house: House | null, located: b
   };
 
   const restudy = () => {
-    try { study = house ? studyDay(house, src.settings.date, { latitude, longitude, north: 0, tz: timeZone ?? 0 }) : null; }
+    try { study = house ? studyDay(house, src.settings.date, { latitude, longitude, north, tz: timeZone ?? 0 }) : null; }
     catch { study = null; }
     showMarks();
     showWindows();

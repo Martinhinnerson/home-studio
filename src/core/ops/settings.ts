@@ -5,6 +5,7 @@
 import type { HouseDocument } from '../document.ts';
 import { OpError, floorIndex } from '../edit-ops.ts';
 import { DEFAULTS } from '../normalize.ts';
+import { bearing, geoProblem } from '../geo.ts';
 import { parseLength } from '../units.ts';
 import { buildupRaw, zonesRaw } from '../buildup.ts';
 
@@ -186,7 +187,42 @@ export function setHouse(doc: HouseDocument, f: { name?: unknown } & HouseSeed) 
 
 // ---- site -----------------------------------------------------------------------------------------
 
-export const SITE_FIELDS = ['grade', 'plot', 'ground', 'latitude', 'longitude', 'center', 'outdoor_center', 'lift'] as const;
+export const SITE_FIELDS = ['grade', 'plot', 'ground', 'geo', 'latitude', 'longitude', 'center', 'outdoor_center', 'lift'] as const;
+
+const GEO_KEYS = ['lat', 'lon', 'north_deg', 'anchor'] as const;
+
+/** site.set geo (#406): the keys given, checked; a null north_deg or anchor goes back to its default. */
+function geoChange(v: unknown): Record<string, unknown> {
+  if (!isObj(v)) throw new OpError('geo is {lat, lon, north_deg, anchor}, or null to remove the position', 'geo');
+  const out: Record<string, unknown> = {};
+  for (const [k, x] of Object.entries(v)) {
+    if (x === undefined) continue;
+    if (!(GEO_KEYS as readonly string[]).includes(k)) throw new OpError(`geo has no key '${k}'; use ${GEO_KEYS.join(', ')}`, 'geo');
+    if (x === null) {
+      if (k === 'lat' || k === 'lon') throw new OpError(`geo.${k} cannot be removed alone; geo: null removes the position`, `geo.${k}`);
+      out[k] = null;
+    } else if (k === 'anchor') out[k] = point(x, 'geo.anchor');
+    else {
+      if (typeof x !== 'number' || !Number.isFinite(x)) throw new OpError(`geo.${k} is a number in degrees`, `geo.${k}`);
+      out[k] = k === 'north_deg' ? bearing(x) : x;
+    }
+  }
+  if (!Object.keys(out).length) throw new OpError(`give geo a key: ${GEO_KEYS.join(', ')}`, 'geo');
+  return out;
+}
+
+/** What site.geo becomes: the change merged into what is there (site.geo, else the old latitude/longitude). Returns
+ *  null to remove the position. */
+function mergeGeo(site: Record<string, any>, change: Record<string, unknown> | null): Record<string, unknown> | null {
+  if (!change) return null;
+  const cur: Record<string, unknown> = isObj(site.geo) ? { ...site.geo }
+    : { ...(site.latitude != null && { lat: site.latitude }), ...(site.longitude != null && { lon: site.longitude }) };
+  for (const [k, v] of Object.entries(change)) { if (v === null) delete cur[k]; else cur[k] = v; }
+  if (cur.lat === undefined || cur.lon === undefined) throw new OpError('a position needs both geo.lat and geo.lon', 'geo');
+  const why = geoProblem(Number(cur.lat), Number(cur.lon), Number(cur.north_deg ?? 0));
+  if (why) throw new OpError(`geo: ${why}`, 'geo');
+  return cur;
+}
 
 /** site.set: the site's scalar settings. Roofs, features and outdoor things have their own commands. */
 export function setSite(doc: HouseDocument, fields: Record<string, unknown>) {
@@ -199,6 +235,7 @@ export function setSite(doc: HouseDocument, fields: Record<string, unknown>) {
     let next: unknown;
     if (!(SITE_FIELDS as readonly string[]).includes(k)) throw new OpError(`site.set has no setting '${k}'; use ${SITE_FIELDS.join(', ')}`, k);
     if (v === null) next = null;
+    else if (k === 'geo') next = geoChange(v);
     else if (k === 'grade') next = len(v, k, { signed: true, min: -20, max: 20 });
     else if (k === 'lift') next = len(v, k, { signed: true, min: -50, max: 200 });
     else if (k === 'ground') next = material(v, k, true);
@@ -216,10 +253,35 @@ export function setSite(doc: HouseDocument, fields: Record<string, unknown>) {
     out[k] = next;
   }
   if (raw.site !== undefined && !isObj(raw.site)) throw new OpError('site is not a mapping', 'site');
+  const site: Record<string, any> = raw.site ?? {};
+  // The position has one home, site.geo (#406): latitude/longitude from old callers change it there once it exists.
+  const old = keys.filter((k) => k === 'latitude' || k === 'longitude');
+  let change = out.geo as Record<string, unknown> | null | undefined;
+  if (old.length && change !== undefined) throw new OpError('give geo or latitude/longitude, not both', 'geo');
+  if (old.length && isObj(site.geo)) {
+    if (old.every((k) => out[k] === null)) {
+      if (old.length < 2) throw new OpError(`${old[0]} cannot be removed alone; geo: null removes the position`, old[0]!);
+      change = null;
+    } else {
+      if (old.some((k) => out[k] === null)) throw new OpError('give both latitude and longitude, or remove both', 'latitude');
+      change = Object.fromEntries(old.map((k) => [k === 'latitude' ? 'lat' : 'lon', out[k]]));
+    }
+  }
+  const geo = change === undefined ? undefined : mergeGeo(site, change);
+  const rest = keys.filter((k) => k !== 'geo' && !(change !== undefined && (old as string[]).includes(k)));
   if (raw.site === undefined) {
-    const set = Object.fromEntries(keys.filter((k) => out[k] !== null).map((k) => [k, out[k]]));
+    const set = Object.fromEntries(rest.filter((k) => out[k] !== null).map((k) => [k, out[k]]));
+    if (geo) set.geo = geo;
     if (Object.keys(set).length) doc.set(['site'], set);
-  } else for (const k of keys) put(doc, ['site', k], out[k]);
+    return { fields: out };
+  }
+  for (const k of rest) put(doc, ['site', k], out[k]);
+  if (geo === null) put(doc, ['site', 'geo'], null);
+  else if (geo) {
+    if (!isObj(site.geo)) doc.set(['site', 'geo'], geo);
+    else for (const [k, v] of Object.entries(change!)) put(doc, ['site', 'geo', k], v);   // key by key: its comments stay
+  }
+  if (change !== undefined) for (const k of ['latitude', 'longitude']) put(doc, ['site', k], null);   // folded into site.geo
   return { fields: out };
 }
 

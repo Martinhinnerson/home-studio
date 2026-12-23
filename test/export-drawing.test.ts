@@ -254,3 +254,9 @@ test('the CLI flags switch the options', () => {
   run('p.pdf', '--no-furniture', '--grid', '--codes');
   checkPdf(new Uint8Array(readFileSync(join(dir, 'p.pdf'))));
 });
+
+test('the north arrow turns with site.geo, and only then (#406)', () => {
+  const placed = loadHouse(YAML.replace('site: {', 'site: {geo: {lat: 59.32507, lon: 18.07078, north_deg: 90}, '), { lenient: true }).house;
+  expect(drawingSvg(placed, { date: DATE }).svg).toMatch(/data-north="" transform="rotate\(-90(\.0+)? /);
+  expect(drawingSvg(house(), { date: DATE }).svg).toContain('<g data-north=""><circle');
+});

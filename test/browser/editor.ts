@@ -654,7 +654,7 @@ try {
       });
       const canvasCall = (js: string) => page.evaluate(js);
       assert.match(await page.locator('.room-tag').innerText(), /24.00 m²/);
-      await page.locator('.room-list button').first().click();
+      await page.locator('.room-list[aria-label=Rooms] button').first().click();
       assert.match(await page.locator('.room-details').innerText(), /24.00 m²/);
       await page.keyboard.press('Escape');
       const initial = await state();

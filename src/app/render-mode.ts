@@ -20,6 +20,7 @@ import { sunSection, type SunSection } from './render-sun.ts';
 import { viewerModule, viewerKind } from './render-viewer.ts';
 import { LiveSession, haAvailability, houseKey, type HaAvailability } from './render-live.ts';
 import { houseEntities } from './ha-live.ts';
+import { mapCredit, surroundingsKey, surroundingsOptions, surroundingsSection } from './render-map.ts';
 import { t } from './i18n.ts';
 
 const GRAPHICS = {
@@ -78,7 +79,7 @@ export class RenderMode {
   private session = 0;
   private shownText: string | null = null;
   private graphics = graphicsPreference();
-  private shownGraphics: Graphics | null = null;
+  private shownView: string | null = null;
   private shownPair: Pair | null = null;
   private camera: CameraState | null = null;
   private floor = 'all';
@@ -161,7 +162,7 @@ export class RenderMode {
     this.url = null;
     this.shown = null;
     this.shownText = null;
-    this.shownGraphics = null;
+    this.shownView = null;
     this.shownPair = null;
     this.building = false;
     this.again = false;
@@ -203,11 +204,42 @@ export class RenderMode {
         h('p', { class: 'render-info muted' }, ''),
         h('label', { class: 'r' }, t('Graphics'), graphics),
         this.layerButtons(),
+        h('div', { class: 'render-surroundings' }),
         h('div', { class: 'render-controls' })),
       h('div', { class: 'render-msg', role: 'status' }, t('Building the draft…')));
     // keys typed in Render stay in Render
     stage.addEventListener('keydown', (e) => { if (e.key !== 'Escape') e.stopPropagation(); });
     return stage;
+  }
+
+  /** The graphics and surroundings choices: a change mounts the view again. */
+  private viewKey(): string { return `${this.graphics}|${surroundingsKey()}`; }
+
+  // map and neighbours (#406): the panel part and the map's credit over the view
+  private drawSurroundings(): void {
+    if (!this.stage) return;
+    const house = this.host.ed.house ?? undefined;
+    const open = this.q('.render-surroundings').querySelector('details')?.open;
+    const section = surroundingsSection({ house, changed: () => void this.rebuild(), place: () => this.place() });
+    if (open) section.querySelector('details')!.open = true;
+    const focused = (document.activeElement as HTMLElement | null)?.dataset.surround;
+    this.q('.render-surroundings').replaceChildren(section);
+    if (focused) section.querySelector<HTMLElement>(`[data-surround=${focused}]`)?.focus({ preventScroll: true });
+    this.stage.querySelector('.render-map-credit')?.remove();
+    const credit = mapCredit(house);
+    if (credit) this.stage.append(credit);
+  }
+
+  /** Leave Render for House ▸ Place on map. */
+  private place(): void {
+    const { ed } = this.host;
+    this.leave();
+    ed.select(null);
+    if (ed.vp.site) document.querySelector<HTMLButtonElement>('#floors button:not([data-site])')?.click();
+    document.querySelector<HTMLButtonElement>('#panel-tabs [data-tab=house]')?.click();
+    const group = document.querySelector('[data-place-map]');
+    group?.scrollIntoView({ block: 'start' });
+    group?.querySelector('input')?.focus({ preventScroll: true });
   }
 
   // twin layers (#242): one toggle each; the viewer's setLayers() does the rest
@@ -262,7 +294,7 @@ export class RenderMode {
   async rebuild(): Promise<void> {
     const { ed } = this.host;
     if (!this.active || !ed.doc) return;
-    if (ed.doc.toString() === this.shownText && this.graphics === this.shownGraphics) return;
+    if (ed.doc.toString() === this.shownText && this.viewKey() === this.shownView) return;
     if (this.building) { this.again = true; return; }
     this.building = true;
     const session = this.session;
@@ -340,9 +372,10 @@ export class RenderMode {
     const live = this.source === 'live' ? this.live : null;
     const canvas = this.q('.render-canvas');
     canvas.replaceChildren();
-    const graphics = this.graphics;
+    const view = this.viewKey(), around = surroundingsOptions(this.host.ed.house ?? undefined);
+    const look = GRAPHICS[this.graphics];
     const v = viewerModule().mount(canvas, {
-      ...GRAPHICS[graphics],
+      ...look, features: { ...look.features, ...(around.neighbours === false && { neighbours: false }) }, map: around.map,
       model: { glbUrl: this.url, twin: pair.twin, buildId: expect },
       states: live ? live.states : sim, actions: live?.controlOn ? live.adapter : undefined,
       strict: true, place, now: () => (this.source === 'live' ? new Date() : sim.now()), layers: this.layers,
@@ -364,11 +397,12 @@ export class RenderMode {
     this.shown = expect;
     this.history.push(expect);
     this.shownText = text;
-    this.shownGraphics = graphics;
+    this.shownView = view;
     this.shownPair = pair;
     this.message(null);
     this.buildInfo = t('Draft build {expect} · {ms} ms', { expect, ms: Math.round(pair.ms) }) + (this.kind === 'stub' ? t(' · preview renderer') : '');
     this.drawSource();
+    this.drawSurroundings();
     this.floors(pair.twin.floors as Record<string, { name?: string }>, v);
   }
 

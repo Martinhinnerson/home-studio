@@ -5,6 +5,7 @@ import { applyCommands, type EditCommand } from './commands.ts';
 import type { Editor } from './editor.ts';
 import { editRefusal, numberField, textField, type Field, type Refusal } from './controls.ts';
 import { h } from './panel.ts';
+import { placeSection } from './panel-place.ts';
 import { DEFAULT_KEYS, LANGUAGE_WARNING } from '../core/ops/settings.ts';
 import { lang, t } from './i18n.ts';
 
@@ -89,8 +90,6 @@ export function houseSection(ed: Editor, confirmFn: (m: string) => boolean = (m)
     }, placeholder);
   ['x0', 'y0', 'x1', 'y1'].forEach((a, i) => ss.append(coord(t('Plot {a}', { a }), `site-plot-${a}`, 'plot', 4, i)));
   ['x', 'y'].forEach((a, i) => ss.append(coord(t('Centre {a}', { a }), `site-center-${a}`, 'center', 2, i, '0')));
-  ss.append(num(t('Latitude'), 'site-latitude', site.latitude, '°', (v) => refusal({ op: 'site.set', latitude: v }), '°N'));
-  ss.append(num(t('Longitude'), 'site-longitude', site.longitude, '°', (v) => refusal({ op: 'site.set', longitude: v }), '°E'));
-  root.append(ss);
+  root.append(ss, placeSection(ed));                        // latitude, longitude, north, the point (#406)
   return root;
 }
