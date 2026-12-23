@@ -30,6 +30,7 @@ const USAGE = `usage:
   home-studio health  <house.yaml> [--snapshot f] [--since REV] [--json]
   home-studio cutfill <from.yaml> <to.yaml> [--boundary "x,y;..."] [--step M] [--json]  (cut and fill m³, cutfill --help)
   home-studio commission <house.yaml> --snapshot f [--json] [--approve id,id|--approve-all-above 0.8] [--dry-run]  (commission --help)
+  home-studio runoff  <house.yaml> [--step M] [--json]  (slope, downhill flow, depressions, doors at risk from runoff)
   home-studio sun     <house.yaml> [--date YYYY-MM-DD] [--lat N --lon E] [--north DEG] [--json]  (hours of direct sun per window)
   home-studio task    <list|show|add|take|note|done|drop|next> ...  (task --help)
   home-studio playback <history.json> [--at TIME] [--tz ZONE] [--changes] [--json]  (read-only replay, playback --help)
@@ -92,6 +93,7 @@ async function main() {
   if (cmd === 'cutfill') { process.exitCode = (await import('./cutfill.ts')).runCutFill(rest); return; }
   if (cmd === 'health') { process.exitCode = await (await import('./health.ts')).runHealth(rest); return; }
   if (cmd === 'playback') { process.exitCode = await (await import('./playback.ts')).runPlayback(rest); return; }
+  if (cmd === 'runoff') { process.exitCode = (await import('./runoff.ts')).runRunoff(rest); return; }
   if (cmd === 'sun') { process.exitCode = await (await import('./sun.ts')).runSun(rest); return; }
   if (cmd === 'task') return (await import('./task.ts')).runTaskCli(rest);
   if (cmd === 'library') return (await import('./library.ts')).runLibrary(rest);

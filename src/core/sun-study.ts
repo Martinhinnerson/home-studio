@@ -17,7 +17,7 @@ export const compass = (b: number) => COMPASS[Math.round(((b % 360) + 360) % 360
 type Box = [number, number, number, number, number, number];   // x0 y0 z0 x1 y1 z1
 
 /** A wall's outward normal in house axes, and the centre of an opening on its outer face. */
-function wallFrame(w: Wall, box: [number, number, number, number]) {
+export function wallFrame(w: Wall, box: [number, number, number, number]) {
   const [x0, y0, x1, y1] = w.rect;
   const cx = (box[0] + box[2]) / 2, cy = (box[1] + box[3]) / 2;
   if (w.angle != null && w.origin && w.length != null) {
@@ -59,7 +59,7 @@ function wallBoxes(h: House): Box[] {
   return out;
 }
 
-function houseBox(f: Floor): [number, number, number, number] {
+export function houseBox(f: Floor): [number, number, number, number] {
   const ws = f.walls.length ? f.walls : [];
   let b: [number, number, number, number] = [Infinity, Infinity, -Infinity, -Infinity];
   for (const w of ws) b = [Math.min(b[0], w.rect[0]), Math.min(b[1], w.rect[1]), Math.max(b[2], w.rect[2]), Math.max(b[3], w.rect[3])];
