@@ -102,7 +102,7 @@ export function roofWindowCommand(h: House, i: number): EditCommand | null {
 
 export class RoofTool extends Tool {
   readonly name = 'roof';
-  readonly hint = 'Click inside the floor\'s outer walls to put a roof on them (or choose Outline and click two corners). Drag the ridge marker up or down for the pitch, the eave marker for the overhang, a dormer or the chimney to move it. Shift: no snapping.';
+  readonly hint = 'Click inside the floor\'s outer walls to put a roof on them (or choose Outline and click two corners). Drag the ridge marker up or down for the pitch, the eave marker for the overhang, a dormer or the chimney to move it. Alt: no snapping.';
   private type: RoofType = 'gable';
   private pitch = 35;
   private overhang = 0.4;
@@ -281,7 +281,7 @@ export class RoofTool extends Tool {
       this.ov.tag('grab', `overhang ${g.now} m`, this.flat(g.h.at), 'dim');
       return;
     }
-    const s = ev.shiftKey ? p : this.snap(ev)?.p ?? p;
+    const s = ev.altKey ? p : this.snap(ev)?.p ?? p;
     g.now = [r2(s[0]), r2(s[1])];
     this.ov.set('grab', marker(this.flat([s[0], s[1], g.h.at[2]]), ACCENT, Math.max(0.09, this.tol(8))));
     this.ov.tag('grab', g.h.kind === 'dormer' ? `at ${info.axis === 'x' ? r2(s[0]) : r2(s[1])}` : `${r2(s[0])}, ${r2(s[1])}`, this.flat([s[0], s[1], g.h.at[2]]), 'dim');

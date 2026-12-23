@@ -388,7 +388,7 @@ try {
     await h.ready();
     assert.deepEqual(await h.raw('floors.0.walls.2.from'), [7, 5]);
     // F07: duplicate, add the source to the selection, nudge together and undo once.
-    await h.tool('move');
+    await h.tool('select');
     await page.keyboard.down('Control');
     await h.drag([3,2], [4.5,2]);
     await page.keyboard.up('Control');
@@ -399,7 +399,7 @@ try {
     await page.keyboard.down('Shift');
     await h.click(3,2);
     await page.keyboard.up('Shift');
-    assert.equal(await page.evaluate(() => (window as any).studio.tools.move.selected.length), 2);
+    assert.equal(await page.evaluate(() => (window as any).studio.tools.select.selected.length), 2);
     await page.keyboard.press('ArrowRight');
     await h.ready();
     const moved = await h.raw('floors.0.furniture');
@@ -418,7 +418,7 @@ try {
     await h.frame();
     const knob = await page.evaluate(() => {
       const {vp,tools} = (window as any).studio;
-      const [x,y] = vp.toScreen(tools.move.lift.at);
+      const [x,y] = vp.toScreen(tools.select.lift.at);
       const rect = vp.el.getBoundingClientRect();
       return { x: x + rect.left, y: y + rect.top };
     });

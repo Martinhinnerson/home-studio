@@ -109,9 +109,10 @@ function report(done: number, verb: string, locked: number, skipped: { ref: stri
   return out.join(' · ');
 }
 
-function run(ed: Editor, cmd: EditCommand): Record<string, any> | null {
-  let change: Record<string, any> | null = null;
-  return ed.edit((d) => { change = applyCommands(d, [cmd])[0] as Record<string, any>; }) ? change : null;
+function run(ed: Editor, cmd: EditCommand): Record<string, any> | null { return runAll(ed, [cmd])?.[0] ?? null; }
+function runAll(ed: Editor, cmds: EditCommand[]): Record<string, any>[] | null {
+  let changes: Record<string, any>[] | null = null;
+  return ed.edit((d) => { changes = applyCommands(d, cmds) as Record<string, any>[]; }) ? changes : null;
 }
 
 /** Move everything selected that may move; the selection stays. */
@@ -134,6 +135,57 @@ export function copyToFloor(ed: Editor, floor: string): string[] {
   const name = ed.raw.floors.find((f: any) => String(f.id) === floor)?.name ?? floor;
   ed.toast(report(r.copies.length, `copied to ${name}`, 0, r.skipped ?? []) + (r.dropped ? ` · ${r.dropped.length} Home Assistant link${r.dropped.length === 1 ? '' : 's'} not copied` : ''));
   return r.copies.map((c: { id: string }) => c.id);
+}
+
+// --- copy, paste, duplicate (#360) -----------------------------------------------------------------
+
+/** What Ctrl/⌘+C took: names, not contents, so a paste copies the things as they are by then. */
+export interface Clip { floor: number; things: { ref: string; site: boolean; was: string }[]; center: P | null; pastes: number }
+
+const at = (ed: Editor, s: Selection) => JSON.stringify(ed.doc!.get(s.path) ?? null);
+/** The middle of what is selected, on the ground. */
+function centreOf(ed: Editor, sels: Selection[]): P | null {
+  const refs = new Set(sels.map(refOf)), pts = visibleObjects(ed).filter((o) => refs.has(o.ref)).flatMap((o) => o.polys.flat());
+  if (!pts.length) return null;
+  const xs = pts.map((p) => p[0]), ys = pts.map((p) => p[1]);
+  return [(Math.min(...xs) + Math.max(...xs)) / 2, (Math.min(...ys) + Math.max(...ys)) / 2];
+}
+
+export function copySelection(ed: Editor, quiet = false): Clip | null {
+  const sels = ed.selected.filter(nameable), walls = new Set(sels.filter((s) => s.kind === 'wall').map(refOf));
+  const own = sels.filter((s) => s.kind !== 'opening' || walls.has(s.wall!));
+  if (!own.length) {
+    ed.toast(sels.length ? 'A door or window copies with its wall: select the wall.' : ed.selected.length ? 'This cannot be copied.' : 'Select something to copy first.');
+    return null;
+  }
+  if (!quiet) ed.toast(`${count(own.length)} copied`);
+  return { floor: ed.vp.floor, things: own.map((s) => ({ ref: refOf(s), site: s.path[0] === 'site', was: at(ed, s) })), center: centreOf(ed, own), pastes: 0 };
+}
+
+/** Paste with the middle at `to`, else a step beside the original (on another floor: at the same place). One undo step;
+ *  Home Assistant links are never copied. */
+export function pasteClip(ed: Editor, clip: Clip, to: P | null): boolean {
+  if (!ed.doc) return false;
+  // a place in a list ("ground.walls[2]") may name another thing by now
+  const here = clip.things.filter((t) => { const s = byRef(ed, t.ref); return !!s && (!/\]$/.test(t.ref) || at(ed, s) === t.was); });
+  if (!here.length) { ed.toast('What was copied is no longer in the house.'); return false; }
+  const inside = here.filter((t) => !t.site), outside = here.filter((t) => t.site);
+  if (inside.length && ed.vp.site) { ed.toast('Open a floor to paste this.'); return false; }
+  const g = ed.gridStep, snap = (v: number) => Math.round((g ? Math.round(v / g) * g : v) * 1000) / 1000 + 0;
+  const aside = 0.5 * (clip.pastes + 1);
+  const by: P = to && clip.center ? [snap(to[0] - clip.center[0]), snap(to[1] - clip.center[1])]
+    : inside.length && clip.floor !== ed.vp.floor ? [0.5 * clip.pastes + 0, -0.5 * clip.pastes + 0] : [aside, -aside];
+  const cmds: EditCommand[] = outside.map((t) => ({ op: 'item.copy', id: t.ref, by, drop_refs: true }));
+  if (inside.length) cmds.push({ op: 'group.copy', refs: inside.map((t) => t.ref), floor: String(ed.raw.floors[ed.vp.floor].id), by });
+  const changes = runAll(ed, cmds);
+  if (!changes) return false;
+  clip.pastes++;
+  const group = changes.find((c) => c.copies) ?? { copies: [] };
+  const ids: string[] = [...changes.filter((c) => c.op === 'item.copy').map((c) => String(c.id)), ...group.copies.map((c: { id: string }) => c.id)];
+  selectObjects(ed, ids.map((ref) => ({ ref })));
+  const gone = clip.things.length - here.length, lost = group.dropped?.length ?? 0;
+  if (gone || lost || group.skipped) ed.toast(report(ids.length, 'pasted', 0, group.skipped ?? []) + (gone ? ` · ${gone} no longer in the house` : '') + (lost ? ` · ${lost} Home Assistant link${lost === 1 ? '' : 's'} not copied` : ''));
+  return true;
 }
 
 export function deleteSelection(ed: Editor): void {

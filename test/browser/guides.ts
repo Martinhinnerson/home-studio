@@ -99,10 +99,10 @@ try {
   assert.match((await tag())!, /^guide × guide · 5\.90, 1\.35$/);
   assert.equal((await layer()).hot.split('|').length, 2, 'both guides light up');
   await page.screenshot({ path: join(shots, 'snap.png') });
-  await page.keyboard.down('Shift');
-  assert.equal(await tag(), null, 'Shift suspends the snap at once');
+  await page.keyboard.down('Alt');
+  assert.equal(await tag(), null, 'Alt suspends the snap at once');
   assert.equal((await layer()).hot, '');
-  await page.keyboard.up('Shift');
+  await page.keyboard.up('Alt');
   assert.match((await tag())!, /^guide × guide/);
   await click([5.9, 1.35], 5, -5);
   await click([8, 1.35], -3, 4);                           // the guide × the east wall
@@ -116,11 +116,11 @@ try {
   await page.keyboard.press('Escape');
   w = (await floor()).walls.at(-1);
   assert.deepEqual([w.from, w.to], [[4, 3], [5.9, 3]], 'level, and exactly on the guide');
-  // the same six pixels off with Shift held: no snap to anything
-  await page.keyboard.down('Shift');
+  // the same six pixels off with Alt held: no snap to anything
+  await page.keyboard.down('Alt');
   await click([4, 4.013]);
   await click([5.9, 4.013], 6, 0);
-  await page.keyboard.up('Shift');
+  await page.keyboard.up('Alt');
   await ready();
   await page.keyboard.press('Escape');
   w = (await floor()).walls.at(-1);
@@ -197,7 +197,7 @@ try {
 
   // the sheet says how to suspend snapping
   await page.keyboard.press('?');
-  assert.match(await page.locator('#help').innerText(), /Suspend all snapping[^\n]*\n?\s*hold\s*Shift/);
+  assert.match(await page.locator('#help').innerText(), /Suspend all snapping[^\n]*\n?\s*hold\s*Alt/);
   await page.keyboard.press('Escape');
 
   // ---- a phone: the tool is in More and its bar stays inside the screen --------------------------------

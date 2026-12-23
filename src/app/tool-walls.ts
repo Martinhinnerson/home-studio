@@ -27,7 +27,7 @@ export class WallTool extends Tool {
       finish: n > 1, cancel: n > 0 };
   }
   readonly name = 'walls';
-  readonly hint = 'Click points to draw walls, or type a length (3.5, 3.5 < 90, x 2 y 1) and Enter. Enter, Esc or double-click ends. Drag a wall end or a wall to move it (Alt: on its own). Shift: no snapping.';
+  readonly hint = 'Click points to draw walls, or type a length (3.5, 3.5 < 90, x 2 y 1) and Enter. Enter, Esc or double-click ends. Drag a wall end or a wall to move it (press Alt first: on its own). While drawing or dragging, Shift: along an axis, Alt: no snapping.';
   /** The chain being drawn: its points so far. */
   chain: P[] = [];
   private grab: Grab | null = null;
@@ -113,11 +113,12 @@ export class WallTool extends Tool {
    *  rooms the segment keeps to the axes. */
   private point(ev: PointerEvent | MouseEvent, exclude?: string): ToolSnap | null {
     const s = this.snap(ev, exclude, this.chain[this.chain.length - 1]);
-    if (s && this.chain.length && !ev.shiftKey && (s.kind === 'grid' || s.kind === 'none')) {
+    if (s && this.chain.length && !ev.altKey && (s.kind === 'grid' || s.kind === 'none')) {
       const a = this.chain[this.chain.length - 1];
       const q = snapAxis(a, s.p);
       if (q !== s.p) return { p: [r3(q[0]), r3(q[1])], kind: 'axis' };
     }
+    if (ev.shiftKey && this.chain.length) return this.lock(s, ev, this.chain[this.chain.length - 1]);
     return s && this.chain.length ? this.levelOnGuide(s, this.chain[this.chain.length - 1]) : s;
   }
 
@@ -320,16 +321,19 @@ export class WallTool extends Tool {
     if (this.chain.length || (this.vp.drafting && this.vp.hiddenLayers.has('walls'))) return false;
     const p = this.vp.floorPoint(ev);
     if (!p) return false;
+    this.pressAlt = false;
     const tol = this.tol();
     for (const w of this.walls)
       for (const end of ['from', 'to'] as const)
         if (dist(p, w[end]) <= tol) {
           this.grab = { kind: 'end', src: w.src, end, to: w[end], detach: ev.altKey };
+          this.pressAlt = ev.altKey;     // Alt at the press detaches; Alt pressed later turns snapping off
           return true;
         }
     const hit = wallAt(p, this.walls, tol * 0.5);
     if (hit) {
       this.grab = { kind: 'wall', src: hit.wall.src, start: p, by: [0, 0], detach: ev.altKey };
+      this.pressAlt = ev.altKey;
       return true;
     }
     return false;
@@ -340,6 +344,7 @@ export class WallTool extends Tool {
     this.ov.clearNote();
     const p = this.vp.floorPoint(ev);
     if (!p) return false;
+    this.pressAlt = ev.altKey;
     this.grab = part === 'mid' ? { kind: 'wall', src: w.src, start: p, by: [0, 0], detach: ev.altKey }
       : { kind: 'end', src: w.src, end: part, to: w[part], detach: ev.altKey };
     return true;
@@ -358,20 +363,19 @@ export class WallTool extends Tool {
     this.ov.track(ev);
     const w0 = this.walls.find((w) => w.src === g.src);
     if (!w0) return;
-    g.detach = ev.altKey;
     let f: P, t: P;
     if (g.kind === 'end') {
       const s0 = this.snap(ev, g.src);
       if (!s0) return;
       const other = g.end === 'from' ? w0.to : w0.from, s = this.levelOnGuide(s0, other);
-      g.to = ev.shiftKey || (s.kind !== 'grid' && s.kind !== 'none') ? s.p : (snapAxis(other, s.p) as P);
+      g.to = ev.shiftKey ? this.lock(s, ev, other)!.p : this.unsnapped(ev) || (s.kind !== 'grid' && s.kind !== 'none') ? s.p : (snapAxis(other, s.p) as P);
       [f, t] = g.end === 'from' ? [g.to, w0.to] : [w0.from, g.to];
       this.showSnap(s);
     } else {
       const p = this.vp.floorPoint(ev);
       if (!p) return;
       let d: P = [p[0] - g.start[0], p[1] - g.start[1]];
-      if (!ev.shiftKey) {
+      if (!this.unsnapped(ev)) {
         // across the wall only, so the walls joined to it stay straight; in grid steps
         const L = dist(w0.from, w0.to) || 1;
         const nx = -(w0.to[1] - w0.from[1]) / L, ny = (w0.to[0] - w0.from[0]) / L;

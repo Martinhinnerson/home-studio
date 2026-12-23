@@ -22,7 +22,7 @@ export class GuideTool extends Tool {
       finish: false, cancel: !!(this.selected || this.edge) };
   }
   readonly name = 'guides';
-  readonly hint = 'Drag a wall edge to pull out a guide, or click the edge and type a distance. Walls and Rooms snap to guides and their crossings; hold Shift to suspend snapping. Guides are never saved in the house.';
+  readonly hint = 'Drag a wall edge to pull out a guide, or click the edge and type a distance. Walls and Rooms snap to guides and their crossings; hold Alt to suspend snapping. Guides are never saved in the house.';
   private from: GuideFrom = 'face';
   private grab: Draft | null = null;
   /** The clicked wall edge a typed distance starts from. */
@@ -131,7 +131,7 @@ export class GuideTool extends Tool {
   drag(ev: PointerEvent): void {
     const p = this.vp.floorPoint(ev), g = this.grab;
     if (!p || !g) return;
-    g.spec = pull(p, g.spec.wall, g.spec.from, ev.shiftKey ? 0 : this.ed.gridStep);
+    g.spec = pull(p, g.spec.wall, g.spec.from, ev.altKey ? 0 : this.ed.gridStep);
     this.ov.set('guide-edge', this.edgeLine(g.spec));
     this.preview(g.spec, p);
   }

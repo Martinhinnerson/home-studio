@@ -52,7 +52,7 @@ const only = process.argv[2];
 const run = (n: string) => !only || only === n;
 try {
   if (run('95')) {
-    // #95: with Move, a door can be picked and slid along its wall, like with Select
+    // #95: a door can be picked and slid along its wall: in the plan at once, in 3D once it is selected (#360)
     for (const view of ['plan', 'floor']) {
       const page = await open(`view=${view}&floor=main`);
       await addDoor(page);
@@ -61,9 +61,10 @@ try {
         d.insert(['floors', 0, 'furniture'], 1, { id: 'mat', type: 'box', name: 'Doormat', at: [3.55, 3.8], size: [1.4, 0.6, 0.02], z: 0 })));
       await ready(page);
       await page.evaluate(() => (window as any).studio.vp.frame()); await frame(page);
-      await page.click('[data-tool=move]'); await frame(page);
+      await page.click('[data-tool=select]'); await frame(page);
       const was = await raw(page, 'floors.0.walls.2.openings.0.offset');
       const depth = await undoDepth(page);
+      if (view === 'floor') await page.evaluate(() => { const { ed } = (window as any).studio; ed.select(ed.openingSel('main.walls[2]', 0)); });
       await drag(page, [3.55, 4], [3.05, 4]);
       await ready(page);
       assert.equal(await page.evaluate(() => (window as any).studio.ed.selection?.kind), 'opening', `${view}: the door is selected`);
@@ -193,7 +194,7 @@ try {
     assert.equal(await undoDepth(page), depth + 2, 'one undo step each');
     assert.equal(await page.evaluate(() => (window as any).studio.ed.selection?.kind), 'opening', 'still selected');
     await page.waitForSelector('button[data-flip=hinge]');     // the panel is still there for the next flip
-    for (const tool of ['select', 'move']) {
+    for (const tool of ['select', 'walls']) {
       await page.click(`[data-tool=${tool}]`); await sel();
       await page.keyboard.press('x');
       assert.equal((await door()).hinge, 'start', `${tool}: X flips the hinge back`);

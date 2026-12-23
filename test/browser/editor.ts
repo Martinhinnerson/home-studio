@@ -83,6 +83,7 @@ async function touch(browser: import('playwright-core').Browser, errors: string[
       return [u + r.left, v + r.top];
     });
     const initial = await look();
+    await page.touchscreen.tap(x, y);      // by touch a drag moves only what is selected; else it pans (#360)
     const cdp = await context.newCDPSession(page);
     const t = (type: 'touchStart' | 'touchMove' | 'touchEnd', touchPoints: { x: number; y: number; id: number }[]) => cdp.send('Input.dispatchTouchEvent', { type, touchPoints });
     await t('touchStart', [{ x, y, id: 0 }]);

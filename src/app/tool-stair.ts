@@ -69,7 +69,7 @@ type Handle = 'run' | 'width' | 'turn';
 
 export class StairTool extends Tool {
   readonly name = 'stairs';
-  readonly hint = 'Click the foot of the stair, then where its first flight ends: it climbs to the floor above. Drag a stair\'s handles to change its run, width and turn. Shift: no snapping. Escape cancels.';
+  readonly hint = 'Click the foot of the stair, then where its first flight ends: it climbs to the floor above. Drag a stair\'s handles to change its run, width and turn. Shift: along an axis, Alt: no snapping. Escape cancels.';
   kind: StairKind = 'straight';
   turn: 'left' | 'right' = 'right';
   width = 1.0;
@@ -201,7 +201,7 @@ export class StairTool extends Tool {
 
   hover(ev: PointerEvent): void {
     if (this.grab) return;
-    const s = this.snap(ev);
+    const s = this.lock(this.snap(ev), ev, this.foot ?? undefined);
     this.showSnap(s);
     if (!s || !this.foot) { this.vp.el.style.cursor = this.handleAt(ev) ? 'grab' : ''; return; }
     const f = newFrame(this.kind, this.foot, s.p, this.width, this.turn);
@@ -211,7 +211,7 @@ export class StairTool extends Tool {
   }
 
   click(ev: PointerEvent): void {
-    const s = this.snap(ev);
+    const s = this.lock(this.snap(ev), ev, this.foot ?? undefined);
     if (!s) return;
     if (!this.foot) {
       // a stair under the pointer gets the handles; elsewhere a new stair starts

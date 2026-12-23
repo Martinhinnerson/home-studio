@@ -8,7 +8,7 @@ import { prismEdges, polyline, DRAW } from './overlay.ts';
 
 export class PlaceTool extends Tool {
   readonly name = 'place';
-  readonly hint = 'Click to place · R rotates · Shift disables snapping · Esc cancels';
+  readonly hint = 'Click to place · R rotates · Alt disables snapping · Esc cancels';
   private item = CATALOGUE[0];
   private rotation = 0;
   private z = 0;
@@ -60,9 +60,9 @@ export class PlaceTool extends Tool {
   private point(ev: PointerEvent): P | null {
     const p = this.vp.site ? this.vp.sitePoint(ev, this.ed.house?.site) : this.vp.floorPoint(ev, this.fz + this.z);
     if (!p) return null;
-    let at = snapGrid(p, ev.shiftKey ? 0 : this.ed.gridStep);
+    let at = snapGrid(p, ev.altKey ? 0 : this.ed.gridStep);
     const [w,d] = this.item.size;
-    if (!this.vp.site && !ev.shiftKey && !ev.altKey) at = snapToWalls(at, [w,d], this.rotation, this.walls, this.tol(14));
+    if (!this.vp.site && !ev.altKey) at = snapToWalls(at, [w,d], this.rotation, this.walls, this.tol(14));
     return [r3(at[0]),r3(at[1])];
   }
 

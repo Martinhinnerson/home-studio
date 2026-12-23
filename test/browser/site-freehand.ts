@@ -98,15 +98,15 @@ try {
     // #194: freehand for the line tools. Draw modes Points and Freehand (no rectangle), a path with a width chip, a hedge
     const added = async (type: string) => { await p.waitForFunction((t) => { const { ed } = (window as any).studio; return ed.raw.site.features[ed.selection?.path[2]]?.type === t && ed.ready; }, type); return p.evaluate(() => { const { ed } = (window as any).studio; return ed.raw.site.features[ed.selection.path[2]]; }); };
     const mpp = () => p.evaluate(() => (window as any).studio.vp.metresPerPixel() as number);
-    const stroke = async (pts: [number, number][], opts: { shift?: boolean } = {}) => {
+    const stroke = async (pts: [number, number][], opts: { alt?: boolean } = {}) => {
       const px: [number, number][] = [];
       for (const q of pts) px.push(await at(q[0], q[1]));
-      if (opts.shift) await p.keyboard.down('Shift');
+      if (opts.alt) await p.keyboard.down('Alt');
       await p.mouse.move(...px[0]);
       await p.mouse.down();
       for (const q of px.slice(1)) await p.mouse.move(...q);
       await p.mouse.up();
-      if (opts.shift) await p.keyboard.up('Shift');
+      if (opts.alt) await p.keyboard.up('Alt');
     };
     const sCurve = (x: number, y: number, w: number, h: number): [number, number][] =>
       Array.from({ length: 61 }, (_, i) => { const t = i / 60; return [x + w * t, y + h * Math.sin(t * Math.PI * 2)] as [number, number]; });
@@ -145,7 +145,7 @@ try {
     await p.keyboard.press('z');
     assert.equal(await p.getAttribute('#site-freehand', 'aria-pressed'), 'true');
 
-    // #195: a freehand bed whose start/end lies 3 px from a corner of the pond closes exactly on it; Shift does not snap
+    // #195: a freehand bed whose start/end lies 3 px from a corner of the pond closes exactly on it; Alt does not snap
     const m = await mpp();
     const corner = pond.points[0] as [number, number];
     const tri = (dx: number, dy: number): [number, number][] => {
@@ -164,11 +164,11 @@ try {
     assert.ok(bed.points.some((q: number[]) => q[0] === corner[0] && q[1] === corner[1]), `the bed closes exactly on the pond corner ${corner}: ${JSON.stringify(bed.points)}`);
     await shot('freehand-snap');
     n++;
-    await stroke(tri(-3 * m, 4 * m).map(([x, y]) => [x + 9, y] as [number, number]), { shift: true });
+    await stroke(tri(-3 * m, 4 * m).map(([x, y]) => [x + 9, y] as [number, number]), { alt: true });
     await count(n + 1);
-    // (no snapping with Shift: no corner of this one lies exactly on a feature corner)
+    // (no snapping with Alt: no corner of this one lies exactly on a feature corner)
     const free = await added('bed');
-    assert.ok(free.points.every((q: number[]) => !(Math.abs(q[0] - (corner[0] + 9)) < 1e-9 && q[1] === corner[1])), 'Shift: no snapping');
+    assert.ok(free.points.every((q: number[]) => !(Math.abs(q[0] - (corner[0] + 9)) < 1e-9 && q[1] === corner[1])), 'Alt: no snapping');
     n++;
 
     // a rectangle flush with the house wall: its corner 3 px off the footprint's east wall lands on it

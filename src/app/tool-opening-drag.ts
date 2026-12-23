@@ -1,4 +1,4 @@
-// Sliding a door, window or opening along its wall (#49), shared by the Select, Move and Openings
+// Sliding a door, window or opening along its wall (#49), shared by the Select and Openings
 // tools: the press on an opening takes the drag (the camera stays put), the pointer's ray is followed
 // over the wall's line (in 3D where the pointer is on the wall, not on the floor behind it), the
 // ghost shows with the free wall either side and its distances from both ends, and the release
@@ -169,7 +169,7 @@ export class OpeningSlider {
     return true;
   }
 
-  /** Follow the pointer; Shift: off the grid. `tol`: the reach of the wall's middle. */
+  /** Follow the pointer; Alt: off the grid. `tol`: the reach of the wall's middle. */
   move(ev: PointerEvent, tol: number): void {
     const s = this.slide;
     if (!s) return;
@@ -178,7 +178,7 @@ export class OpeningSlider {
     const w = this.walls.find((x) => x.src === s.src);
     const t = w && this.alongWall(ev, w, s.mid - 0.3, s.mid + 0.3);
     if (!w || t === null || t === undefined) return;
-    s.centre = this.centreAt(w, t - s.grab, s.width, ev.shiftKey, ev.shiftKey ? 0 : tol);
+    s.centre = this.centreAt(w, t - s.grab, s.width, ev.altKey, ev.altKey ? 0 : tol);
     const o = this.ed.doc!.get([...this.ed.doc!.pathOf(s.src), 'openings', s.j]) as any;
     this.preview(w, s.centre, s.width, s.kind, s.ops, 0, o);
   }

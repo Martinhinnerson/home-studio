@@ -41,7 +41,7 @@ try {
     assert.ok(await p.locator('#tools [data-tool=fences]').isVisible());
     assert.ok(!(await p.locator('#tools [data-tool=walls]').isVisible()));
     assert.ok(await p.locator('#tools [data-tool=select]').isVisible());
-    assert.ok(await p.locator('#tools [data-tool=move]').isVisible());
+    assert.ok(await p.locator('#tools [data-tool=select]').isVisible());
     // the plan draws the plot and the house
     assert.ok(await p.locator('#plan-paper path[data-room]').count() > 0, 'house rooms in the site plan');
     assert.ok(await p.locator('#plan-paper rect').count() > 0, 'the plot');

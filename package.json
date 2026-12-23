@@ -31,6 +31,7 @@
     "test:guides": "bun test/browser/guides.ts",
     "test:wall-handles": "bun test/browser/wall-handles.ts",
     "test:selection": "bun test/browser/selection.ts",
+    "test:one-select": "bun test/browser/one-select.ts",
     "test:repeat-row": "bun test/browser/repeat-row.ts",
     "test:tasks": "bun test/browser/tasks.ts",
     "test:cutaway": "bun test/browser/cutaway.ts",

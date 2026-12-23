@@ -107,7 +107,7 @@ export class DimensionTool extends Tool {
   hover(ev: PointerEvent) {
     if (this.index >= 0) return;
     if (this.points.length === 2) return this.drag(ev);
-    const s = this.snap(ev);
+    const s = this.lock(this.snap(ev), ev, this.points[0]);
     this.showSnap(s);
     if (s && this.points.length && dist(this.points[0], s.p) >= 0.001)
       this.preview({ a: this.points[0], b: s.p, offset: 0 });
@@ -125,7 +125,7 @@ export class DimensionTool extends Tool {
       this.reset();
       return;
     }
-    const s = this.snap(ev);
+    const s = this.lock(this.snap(ev), ev, this.points[0]);
     if (!s || (this.points.length && dist(this.points[0], s.p) < 0.001)) return;
     this.points.push(s.p);
     this.showSnap(null);

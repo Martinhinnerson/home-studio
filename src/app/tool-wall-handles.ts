@@ -106,6 +106,13 @@ export class WallHandles {
     this.held = { part: hit.part };
     return true;
   }
+  /** Take the drag that starts anywhere on the selected wall (#360): the middle handle's drag. */
+  body(ev: PointerEvent): boolean {
+    const w = this.wall();
+    if (!w || !this.drag0.beginHandle(w, 'mid', ev)) return false;
+    this.held = { part: 'mid' };
+    return true;
+  }
   get dragging(): boolean { return !!this.held; }
   drag(ev: PointerEvent): void { this.drag0.drag(ev); this.ed.vp.requestRender(); }
   up(ev: PointerEvent, moved: boolean): void {

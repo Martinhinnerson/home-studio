@@ -1,13 +1,14 @@
 // Two gestures for selections of several things (#209): dragging a box round them (Select tool, Shift-drag in
-// the plan, so a plain drag still pans) and dragging a mixed selection (Move tool): walls, rooms, stairs,
+// the plan, so a plain drag still pans) and dragging a mixed selection: walls, rooms, stairs,
 // lamps and furniture together, in steps of the snap grid. Both only draw until the button is released.
 import { Group } from 'three';
-import type { Editor } from './editor.ts';
+import type { Editor, Selection } from './editor.ts';
 import { itemPlace } from './edits.ts';
 import { ACCENT, polyline } from './overlay.ts';
 import { footprints, visibleObjects } from './selection-draw.ts';
 import { moveSelection, selectObjects, unlocked } from './selection-actions.ts';
 import { inBox, refOf, type P } from './selection-set.ts';
+import { onAxis } from './tool-base.ts';
 import { toolOverlay } from './tool-overlay.ts';
 
 const r3 = (v: number) => Math.round(v * 1000) / 1000 + 0;
@@ -52,7 +53,7 @@ export class BoxSelect {
   }
 }
 
-/** Several things of which some are not placed items: the Move tool's own item drag can't take them all. */
+/** Several things of which some are not placed items: the item drag can't take them all. */
 export function isMixed(ed: Editor): boolean {
   const all = ed.selected;
   return all.length > 1 && all.some((s) => s.kind !== 'item' || !s.uid || !itemPlace(ed.doc?.findItem(s.uid)?.item));
@@ -66,6 +67,10 @@ export class GroupMover {
   constructor(private ed: Editor) {}
 
   get active(): boolean { return !!this.start; }
+
+  /** One thing on a floor that drags on its own through here: a solid block, a balcony, a sensor. Garden features drag by
+   *  their points (tool-site.ts), and a room's outline does not leave its walls behind (#214). */
+  takes(s: Selection): boolean { return s.kind === 'entry' && s.path[0] === 'floors' && /^[^.\s]+\.(blocks|balconies|motion|leaks|power)\[\d+\]$/.test(refOf(s)); }
 
   begin(ev: PointerEvent): boolean {
     const p = this.ed.vp.floorPoint(ev);
@@ -83,9 +88,10 @@ export class GroupMover {
   move(ev: PointerEvent): void {
     const p = this.ed.vp.floorPoint(ev), a = this.start;
     if (!p || !a) return;
-    const step = ev.shiftKey ? 0 : this.ed.gridStep;
+    const step = ev.altKey ? 0 : this.ed.gridStep;
     const snap = (v: number) => r3(step ? Math.round(v / step) * step : v);
-    this.by = [this.axis === 'y' ? 0 : snap(p[0] - a[0]), this.axis === 'x' ? 0 : snap(p[1] - a[1])];
+    const q = ev.shiftKey && !this.axis ? onAxis(a, p) : p;
+    this.by = [this.axis === 'y' ? 0 : snap(q[0] - a[0]), this.axis === 'x' ? 0 : snap(q[1] - a[1])];
     const z = this.ed.vp.floorZ() + 0.05, group = new Group();
     for (const s of this.shapes) group.add(polyline(s.map(([x, y]): [number, number, number] => [x + this.by[0], y + this.by[1], z]), ACCENT, true));
     this.ed.overlay.set('group-move', group);

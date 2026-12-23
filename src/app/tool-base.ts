@@ -5,7 +5,7 @@ import { applyCommands, type EditCommand } from './commands.ts';
 import { dryRun } from './tool-dry.ts';
 import { floorId, floorWalls } from './edits.ts';
 import { ACCENT, DRAW, marker } from './overlay.ts';
-import { bestSnap, buildSnapContext, r3, type P, type SnapCandidate, type SnapContext, type Snapped, type WallLine } from './snap.ts';
+import { bestSnap, buildSnapContext, dist, r3, type P, type SnapCandidate, type SnapContext, type Snapped, type WallLine } from './snap.ts';
 import { guideLayer } from './guide-layer.ts';
 import { guideCandidates, guidesOf, snapName } from './guides.ts';
 import { roomShape, shapeRings } from './tool-logic.ts';
@@ -19,7 +19,26 @@ const SNAPPED_KIND: Record<SnapCandidate['kind'], Snapped['kind']> = {
   guide: 'line', 'guide-intersection': 'end',
 };
 
+/** Shift during a drag or while drawing: `p` on the line through `a` along x or y, whichever it is nearer. */
+export function onAxis(a: P, p: P): P {
+  return Math.abs(p[0] - a[0]) >= Math.abs(p[1] - a[1]) ? [p[0], a[1]] : [a[0], p[1]];
+}
+
 export abstract class Tool {
+  /** Alt was held when the drag began and still is: that press had a meaning of its own (detach a wall, add a corner). */
+  protected pressAlt = false;
+  /** One rule in every tool (#360): Alt suspends all snapping, Shift keeps to an axis, Ctrl/⌘ copies. */
+  protected unsnapped(ev: { altKey: boolean }): boolean {
+    if (!ev.altKey) this.pressAlt = false;
+    return ev.altKey && !this.pressAlt;
+  }
+  /** A snapped point kept on the axis through `a` while Shift is held. */
+  protected lock<S extends ToolSnap | null>(s: S, ev: { shiftKey: boolean }, a: P | undefined): S | ToolSnap {
+    if (!s || !a || !ev.shiftKey) return s;
+    const q = onAxis(a, s.p);
+    return dist(q, s.p) < 1e-6 ? s : { p: [r3(q[0]), r3(q[1])], kind: 'axis' };
+  }
+
   private snapCtx: { floor: number; grid: number; ctx: SnapContext } | null = null;
   private prevSnap: SnapCandidate | null = null;
 
@@ -100,12 +119,12 @@ export abstract class Tool {
   }
 
   /** The pointer on the floor, snapped by the ranked snap (bestSnap: wall ends, crossings, mid points,
-   *  faces, room corners, construction guides, the grid); Shift: no snapping. The same point is previewed
+   *  faces, room corners, construction guides, the grid); Alt: no snapping. The same point is previewed
    *  and committed. */
   protected snap(ev: PointerEvent | MouseEvent, exclude?: string | string[], anchor?: P, useGuides = true): ToolSnap | null {
     const p = this.pointerPoint(ev);
     if (!p) return null;
-    if (ev.shiftKey) { this.prevSnap = null; return { p: [r3(p[0]), r3(p[1])], kind: 'none' }; }
+    if (this.unsnapped(ev)) { this.prevSnap = null; return { p: [r3(p[0]), r3(p[1])], kind: 'none' }; }
     const ctx = this.snapContext(), opts = { tolerance: this.tolAt(p), exclude: exclude === undefined ? undefined : Array.isArray(exclude) ? exclude : [exclude], anchor, previous: this.prevSnap };
     const extra = useGuides ? guideCandidates(p, guideLayer(this.ed).shown(), { ...opts, walls: ctx.walls, grid: ctx.grid.step, toCentre: this.guidesToCentre }) : [];
     const c = bestSnap(p, ctx, { ...opts, extra });

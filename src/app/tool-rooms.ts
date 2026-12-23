@@ -133,7 +133,7 @@ export class RoomTool extends Tool {
 
   hover(ev: PointerEvent): void {
     this.ov.track(ev);
-    const s = this.snap(ev);
+    const s = this.lock(this.snap(ev), ev, this.pts.at(-1));
     this.showSnap(s);
     const raw = this.vp.floorPoint(ev);
     const sel = this.selectedRoom();
@@ -199,10 +199,12 @@ export class RoomTool extends Tool {
 
   down(ev: PointerEvent): boolean {
     this.ov.clearNote();
+    this.pressAlt = false;
     const p = this.vp.floorPoint(ev);
     const sel = this.selectedRoom();
     const h = sel && p ? handleAt(sel.shape, p, this.tol(8), ev.altKey) : null;
     if (sel && h && p) {
+      this.pressAlt = ev.altKey;       // Alt at the press adds a corner; Alt pressed later turns snapping off
       const s = this.snap(ev, undefined, undefined, false);
       this.hd = { room: sel, h, from: h.kind === 'vertex' ? h.at : (s?.p ?? p), shape: sel.shape };
       this.ov.clear('room-handles');
@@ -219,7 +221,7 @@ export class RoomTool extends Tool {
 
   drag(ev: PointerEvent): void {
     this.ov.track(ev);
-    const s = this.hd ? this.snap(ev, shapeRings(this.hd.room.shape).map((_, k) => `${this.hd!.room.key}#${k}`)) : this.snap(ev);
+    const s = this.hd ? this.lock(this.snap(ev, shapeRings(this.hd.room.shape).map((_, k) => `${this.hd!.room.key}#${k}`)), ev, this.hd.h.kind === 'edge' ? undefined : this.hd.from) : this.snap(ev);
     if (!s) return;
     this.showSnap(s);
     if (this.hd) {
@@ -277,7 +279,7 @@ export class RoomTool extends Tool {
   }
 
   click(ev: PointerEvent): void {
-    const s = this.snap(ev);
+    const s = this.lock(this.snap(ev), ev, this.mode === 'outline' ? this.pts.at(-1) : undefined);
     if (!s) return;
     if (this.mode === 'outline') {
       if (this.pts.length >= 3 && dist(this.pts[0], s.p) < this.tol()) return this.close();

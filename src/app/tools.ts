@@ -9,7 +9,7 @@ import { RoofTool } from './tool-roof.ts';
 // through the command layer (applyCommands), one undo step per commit.
 
 import { MoveTool } from './tool-move.ts';
-import type { Editor } from './editor.ts';
+import type { Editor, Selection } from './editor.ts';
 import { ACCENT, polyline } from './overlay.ts';
 import { dist, type P } from './snap.ts';
 import { Tool } from './tool-base.ts';
@@ -18,61 +18,86 @@ import { WallHandles } from './tool-wall-handles.ts';
 import { OpeningTool } from './tool-openings.ts';
 import { RoomTool } from './tool-rooms.ts';
 import { PaintTool } from './tool-paint.ts';
-import { OpeningSlider, openingUnder } from './tool-opening-drag.ts';
 import { SiteTool } from './tool-site.ts';
 import { BoxSelect } from './tool-group.ts';
 import { cycleAt, toggle } from './selection-actions.ts';
+import { refOf } from './selection-set.ts';
 
 export { MoveTool, Tool, WallTool, OpeningTool, RoomTool, PaintTool };
 
 // --- Select ----------------------------------------------------------------------------------
 
-export class SelectTool extends Tool {
+export class SelectTool extends MoveTool {
   readonly name = 'select';
-  readonly hint = 'Click a wall, an opening, a room or an item to select it. Drag a selected wall\'s handles to move its ends or all of it (tap an end to type a length). Drag a selected door or window to slide it along its wall, a selected garden feature to move it, its points to reshape it. Shift-click adds, Shift-drag in the plan selects a box, Alt-click takes the next object underneath. Drag to orbit, wheel to zoom, right-drag to pan.';
-  readonly slider = new OpeningSlider(this.ed, (cmds) => this.commit(cmds));
+  readonly hint = 'Click to select, drag to move: furniture, lamps, stairs, doors and windows (along their wall) and, in the plan, walls. Shift keeps to an axis, Alt turns snapping off, Ctrl/⌘ copies. Drag the ring to turn. Arrows nudge; Enter types a distance to a wall. Shift-click adds, Shift-drag in the plan selects a box, Alt-click takes the next object underneath.';
   /** A selected garden feature (path, road, fence, lawn ...) shows its points and they drag here too (#173), as in the Site tools. */
   private readonly points = new SiteTool(this.ed, 'paths', true);   // #355: and a drag on the selected feature moves it whole
   private grabbing = false;
   readonly box = new BoxSelect(this.ed);
   /** A selected wall's ends and middle drag (#354). */
   private readonly handles = new WallHandles(this.ed, (cmds) => this.commit(cmds));
+  /** What was selected before the press: an Alt-click goes on from there. */
+  private before: Selection[] = [];
 
   activate(): void { super.activate(); this.points.activate(); this.handles.show(true); }
 
-  /** The selected opening under the pointer (a drag slides it, #49). */
-  private selectedOpeningUnder(ev: PointerEvent): { src: string; j: number } | null {
-    const s = this.ed.selection;
-    if (s?.kind !== 'opening') return null;
-    const o = openingUnder(this.ed, ev);
-    return o && o.src === s.wall && o.j === s.index ? o : null;
+  private isSelected(s: Selection): boolean {
+    return this.ed.selected.some((x) => refOf(x) === refOf(s));
   }
-  hover(ev: PointerEvent): void {
-    if (this.ed.selection?.kind === 'wall') { if (!this.handles.hover(ev)) this.vp.el.style.cursor = ''; return; }
-    if (this.ed.selection?.kind !== 'opening') { this.vp.el.style.cursor = ''; return; }
-    this.vp.el.style.cursor = this.selectedOpeningUnder(ev) ? 'ew-resize' : '';
+  /** May a drag from here move `s` at once? By touch, and in 3D for walls and openings, only once it is selected:
+   *  there most of the screen is something, and a drag has to be able to move the view. */
+  private grabs(s: Selection, ev: PointerEvent): boolean {
+    if (this.isSelected(s) || (s.kind === 'opening' && this.isSelected({ ...s, kind: 'wall', src: s.wall }) && this.ed.selected.length > 1)) return true;
+    if (ev.pointerType === 'touch') return false;
+    return s.kind === 'item' || this.vp.mode === 'plan';
   }
+  protected canGrab(ev: PointerEvent): boolean {
+    if (this.vp.mode !== 'plan') return false;
+    const s = this.ed.pickSelection(ev);
+    return !!s && !ev.shiftKey && !this.ed.states.isLocked(s.path) && (['item', 'wall', 'stair'].includes(s.kind) || this.group.takes(s));
+  }
+  hover(ev: PointerEvent): void { if (!this.handles.hover(ev)) super.hover(ev); }
+
   down(ev: PointerEvent): boolean {
     this.ov.clearNote();
-    this.grabbing = !this.box.armed && this.points.down(ev);
-    if (this.grabbing) return true;
-    if (!this.box.armed && this.handles.down(ev)) return true;
-    const o = this.selectedOpeningUnder(ev);
-    if (o && !this.box.armed) return this.slider.begin(o.src, o.j, ev);
-    return this.box.begin(ev);
+    this.before = this.ed.selected;
+    // Shift at the press is about what is selected: a box in the plan, or adding with a click
+    if (ev.shiftKey || this.box.armed) return this.box.begin(ev);
+    this.grabbing = this.points.down(ev);
+    if (this.grabbing || this.handles.down(ev) || this.pressHandle(ev)) return true;
+    const s = this.pressed(ev);
+    if (!s || !this.grabs(s, ev)) return false;
+    if (super.down(ev)) return true;
+    if (this.vp.mode !== 'plan' || this.ed.states.isLocked(s.path)) return false;
+    if (s.kind === 'wall' && this.ed.selected.length <= 1 + Number(!this.isSelected(s))) {
+      this.ed.select(s);
+      return this.handles.body(ev);
+    }
+    if (s.kind === 'stair' || this.group.takes(s)) {
+      if (!this.isSelected(s)) this.ed.select(s);
+      return this.group.begin(ev);
+    }
+    return false;
   }
-  drag(ev: PointerEvent): void { if (this.handles.dragging) this.handles.drag(ev); else if (this.grabbing) this.points.drag(ev); else if (this.box.active) this.box.move(ev); else this.slider.move(ev, this.tol(10)); }
+  drag(ev: PointerEvent): void {
+    if (this.handles.dragging) this.handles.drag(ev);
+    else if (this.grabbing) this.points.drag(ev);
+    else if (this.box.active) this.box.move(ev);
+    else super.drag(ev);
+  }
   up(ev: PointerEvent, moved: boolean): void {
-    if (this.handles.dragging) return this.handles.up(ev, moved);
+    if (this.handles.dragging) { this.handles.up(ev, moved); if (!moved && ev.altKey) this.click(ev); return; }
     if (this.grabbing) { this.grabbing = false; return this.points.up(ev, moved); }
     if (this.box.active) { if (moved) return this.box.end(); this.box.cancel(); return this.click(ev); }
-    if (!moved) { this.slider.cancel(); return this.click(ev); }
-    this.slider.end(true);
+    super.up(ev, moved);
   }
-  cancel(): void { this.grabbing = false; this.handles.cancel(); this.box.cancel(); this.points.cancel(); this.slider.cancel(); }
-  deactivate(): void { this.handles.show(false); this.grabbing = this.box.armed = false; this.box.cancel(); this.points.deactivate(); this.slider.cancel(); this.vp.el.style.cursor = ''; super.deactivate(); }
+  cancel(): void { this.grabbing = false; this.handles.cancel(); this.box.cancel(); this.points.cancel(); super.cancel(); }
+  deactivate(): void { this.handles.show(false); this.grabbing = this.box.armed = false; this.box.cancel(); this.points.deactivate(); super.deactivate(); }
   click(ev: PointerEvent): void {
-    if (ev.altKey) return cycleAt(this.ed, ev);
+    if (ev.altKey) {
+      this.ed.select(this.before[0] ?? null, this.before.slice(1));      // the press may have selected the thing on top
+      return cycleAt(this.ed, ev);
+    }
     const s = this.ed.pickSelection(ev);
     if (!ev.shiftKey) this.ed.select(s); else if (s) toggle(this.ed, s);
   }
@@ -93,7 +118,7 @@ export class MeasureTool extends Tool {
   private done = false;
 
   hover(ev: PointerEvent): void {
-    const s = this.snap(ev);
+    const s = this.lock(this.snap(ev), ev, this.done ? undefined : this.pts.at(-1));
     this.showSnap(s);
     if (s && this.pts.length && !this.done) this.show([...this.pts, s.p]);
   }
@@ -130,7 +155,7 @@ export class MeasureTool extends Tool {
   }
 
   click(ev: PointerEvent): void {
-    const s = this.snap(ev);
+    const s = this.lock(this.snap(ev), ev, this.done ? undefined : this.pts.at(-1));
     if (!s) return;
     if (this.done) this.clear();
     if (this.pts.length && dist(this.pts[this.pts.length - 1], s.p) < 1e-4) return;
@@ -155,7 +180,7 @@ export class MeasureTool extends Tool {
 }
 
 export function makeTools(ed: Editor): Record<string, Tool> {
-  const list = [new SelectTool(ed), new MoveTool(ed), new WallTool(ed), new OpeningTool(ed), new RoomTool(ed), new PaintTool(ed), new MeasureTool(ed), new DimensionTool(ed), new DevicesTool(ed), new RoofTool(ed)];
+  const list = [new SelectTool(ed), new WallTool(ed), new OpeningTool(ed), new RoomTool(ed), new PaintTool(ed), new MeasureTool(ed), new DimensionTool(ed), new DevicesTool(ed), new RoofTool(ed)];
   (list as Tool[]).push(new StairTool(ed), new GuideTool(ed));
   return Object.fromEntries(list.map((t) => [t.name, t]));
 }

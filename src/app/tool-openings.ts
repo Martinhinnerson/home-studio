@@ -48,7 +48,7 @@ type Kind = 'window' | 'door' | 'open';
 
 export class OpeningTool extends Tool {
   readonly name = 'openings';
-  readonly hint = 'Click a wall to add a window, door or opening (a door opens towards the side you point at); drag one along its wall. It snaps to the grid and the wall\'s middle. Type an offset (1.2 from the start, 0.8 e from the end, 2 c centre). X flips a door\'s hinge, Shift+X its swing. Roof window: click a roof\'s slope. Shift: no snapping.';
+  readonly hint = 'Click a wall to add a window, door or opening (a door opens towards the side you point at); drag one along its wall. It snaps to the grid and the wall\'s middle. Type an offset (1.2 from the start, 0.8 e from the end, 2 c centre). X flips a door\'s hinge, Shift+X its swing. Roof window: click a roof\'s slope. Alt: no snapping.';
   private kind: Kind = 'window';
   private width = '';
   readonly slider = new OpeningSlider(this.ed, (cmds) => this.commit(cmds));
@@ -115,7 +115,7 @@ export class OpeningTool extends Tool {
     }
     this.vp.el.style.cursor = '';
     const L = dist(h.wall.from, h.wall.to), width = Math.min(this.widthFor(), L);
-    const centre = this.slider.centreAt(h.wall, h.t, width, ev.shiftKey, this.tol(10));
+    const centre = this.slider.centreAt(h.wall, h.t, width, ev.altKey, this.tol(10));
     this.spot = { src: h.wall.src, centre, side: h.side };
     this.preview(h.wall, centre, width, this.kind, undefined, h.side);
   }
@@ -149,7 +149,7 @@ export class OpeningTool extends Tool {
     const j = openingAt(raw, h.t);
     if (j >= 0) return this.ed.select(this.ed.openingSel(h.wall.src, j));
     const L = dist(h.wall.from, h.wall.to), width = Math.min(this.widthFor(), L);
-    this.add(h.wall.src, { centre: +this.slider.centreAt(h.wall, h.t, width, ev.shiftKey, this.tol(10)).toFixed(3) }, width, h.side);
+    this.add(h.wall.src, { centre: +this.slider.centreAt(h.wall, h.t, width, ev.altKey, this.tol(10)).toFixed(3) }, width, h.side);
   }
 
   private add(src: string, at: OffsetAt, width: number, side = 0): boolean {

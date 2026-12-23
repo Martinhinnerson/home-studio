@@ -34,9 +34,9 @@ try {
   }, [x, y]);
   const click = async (x: number, y: number, shift = true) => {
     const p = await point(x, y);
-    if (shift) await page.keyboard.down('Shift');        // no snapping: the exact points
+    if (shift) await page.keyboard.down('Alt');        // no snapping: the exact points
     await page.mouse.click(p.x, p.y);
-    if (shift) await page.keyboard.up('Shift');
+    if (shift) await page.keyboard.up('Alt');
   };
   const initial = await text();
   assert.equal((await stairs()).length, 1, 'small-villa has its hall stair');
@@ -51,9 +51,9 @@ try {
   await page.selectOption('[aria-label="Stair railing"]', 'both');
   await click(5.5, 4.0);
   const end = await point(3.2, 4.0);
-  await page.keyboard.down('Shift');
+  await page.keyboard.down('Alt');
   await page.mouse.move(end.x, end.y, { steps: 4 });
-  await page.keyboard.up('Shift');
+  await page.keyboard.up('Alt');
   const tag = await page.evaluate(() => document.querySelector('.tool-labels')?.textContent ?? '');
   assert.match(tag, /\d+ steps · [\d.]+ cm each · rise 2\.70 m → upper/, 'the preview shows the steps and the rise');
   await page.screenshot({ path: join(shots, '1-preview.png') });

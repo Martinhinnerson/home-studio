@@ -70,10 +70,10 @@ try {
         const site = ed.house.site, before = ed.raw.site.outdoor[0].at;
         vp.scene.updateMatrixWorld(true);
         const from = vp.sitePoint(grab, site), to = vp.sitePoint(target, site);
-        const down = tools.move.down({ ...grab, shiftKey: false });
-        const drag = { ...target, shiftKey: true };
-        tools.move.drag(drag);
-        tools.move.up(drag, true);
+        const down = tools.select.down({ ...grab, shiftKey: false, altKey: false });
+        const drag = { ...target, shiftKey: false, altKey: true };      // Alt: no snapping
+        tools.select.drag(drag);
+        tools.select.up(drag, true);
         return { down, item: ed.raw.site.outdoor[0], expected: [before[0] + to[0] - from[0], before[1] + to[1] - from[1]] };
       }, { grab, target });
       assert(moved.down, 'outdoor item is draggable');

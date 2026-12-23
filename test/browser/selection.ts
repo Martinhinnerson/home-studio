@@ -92,7 +92,7 @@ try {
   const notice = page.locator('#object-states');
   const original = (await state()).yaml;
 
-  // --- a plain drag still pans, even from an object; Shift-drag is a box
+  // --- a plain drag on the floor pans; Shift-drag is a box
   const t0 = (await state()).target;
   await (await drag([5, 1], [5.5, 1.5]))();
   assert.notDeepEqual((await state()).target, t0, 'a plain drag pans');
@@ -115,10 +115,13 @@ try {
   assert.equal((await state()).refs.length, 4);
   assert.match(await page.textContent('#ctx-sel') ?? '', /^4 selected: 4 items/);
 
-  // R in the Select tool does not turn one of them behind the user's back
+  // R turns them together about the first (#360: Select is the Move tool too)
   await page.keyboard.press('r');
+  await ready();
+  assert.equal((await state()).undo, 1);
+  await page.keyboard.press('Control+z');
+  await ready();
   assert.equal((await state()).yaml, original);
-  assert.match(await page.textContent('#toast') ?? '', /Move tool/);
 
   // --- type and room
   await click(1, 2);

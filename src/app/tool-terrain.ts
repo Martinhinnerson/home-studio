@@ -13,7 +13,7 @@ import type { Editor } from './editor.ts';
 import { solveTerrain, groundAt } from '../geom/terrain.ts';
 import { ACCENT, DRAW, marker, polyline } from './overlay.ts';
 import { dist, r3, snapGrid, type P } from './snap.ts';
-import { Tool } from './tool-base.ts';
+import { onAxis, Tool } from './tool-base.ts';
 import { hitSrc, isTerrainPath, terrainPick, terrainShape, type TerrainHit, type TerrainShape } from './terrain-edit.ts';
 import * as THREE from 'three';
 
@@ -49,10 +49,10 @@ export class TerrainTool extends Tool {
 
   get hint(): string {
     return this.mode === 'point'
-      ? 'Click to place a spot height, then type its height and Enter. Drag a handle to move a point or a line\'s vertex; click one to select it; Alt-click a vertex removes it, Alt-click a line adds one. Shift: no snapping.'
+      ? 'Click to place a spot height, then type its height and Enter. Drag a handle to move a point or a line\'s vertex; click one to select it; Alt-click a vertex removes it, Alt-click a line adds one. Shift: along an axis, Alt: no snapping.'
       : this.mode === 'line'
-        ? 'Click points of a contour line (every point on it is at its height); Enter or double-click ends it, Esc drops it. Alt-click a vertex removes it, Alt-click a line adds one. Shift: no snapping.'
-        : 'Click the corners of a flat pad; Enter or double-click closes it, Esc drops it. Alt-click a vertex removes it, Alt-click an edge adds one. Shift: no snapping.';
+        ? 'Click points of a contour line (every point on it is at its height); Enter or double-click ends it, Esc drops it. Alt-click a vertex removes it, Alt-click a line adds one. Shift: along an axis, Alt: no snapping.'
+        : 'Click the corners of a flat pad; Enter or double-click closes it, Esc drops it. Alt-click a vertex removes it, Alt-click an edge adds one. Shift: along an axis, Alt: no snapping.';
   }
 
   get guidance() {
@@ -157,11 +157,11 @@ export class TerrainTool extends Tool {
   }
 
   /** The pointer on the ground: a control's point, a feature's point, the plot's or the house's corner, else the
-   *  grid (Shift: free). `skip` leaves out the point being dragged. */
+   *  grid (Alt: free). `skip` leaves out the point being dragged. */
   private point(ev: PointerEvent | MouseEvent, skip?: P): P | null {
     const raw = this.vp.floorPoint(ev);
     if (!raw) return null;
-    if (ev.shiftKey) return [r3(raw[0]), r3(raw[1])];
+    if (ev.altKey) return [r3(raw[0]), r3(raw[1])];
     const site = this.ed.house?.site, t = this.terrain;
     const cands: P[] = [];
     for (const q of t?.points ?? []) cands.push(q.at);
@@ -174,11 +174,14 @@ export class TerrainTool extends Tool {
     return best ?? snapGrid(raw, this.ed.gridStep);
   }
 
+  /** Shift: along x or y from `a`. */
+  private axis(p: P | null, ev: { shiftKey: boolean }, a: P | undefined): P | null { return p && a && ev.shiftKey ? onAxis(a, p) : p; }
+
   // ---- drawing -----------------------------------------------------------------------------------
 
   hover(ev: PointerEvent): void {
     this.ov.track(ev);
-    const p = this.point(ev);
+    const p = this.axis(this.point(ev), ev, this.pts.at(-1));
     this.cursor = p;
     this.showSnap(p ? { p, kind: 'none' } : null);
     this.preview();
@@ -205,7 +208,7 @@ export class TerrainTool extends Tool {
   drag(ev: PointerEvent): void {
     const g = this.grab, t = this.terrain;
     if (!g || !t) return;
-    const p = this.point(ev, g.from);
+    const p = this.axis(this.point(ev, g.from), ev, g.from);
     if (!p) return;
     g.to = p;
     this.ov.track(ev);
@@ -237,7 +240,7 @@ export class TerrainTool extends Tool {
 
   click(ev: PointerEvent): void {
     if (ev.altKey && !this.pts.length) return this.altClick(ev);
-    const p = this.point(ev);
+    const p = this.axis(this.point(ev), ev, this.pts.at(-1));
     if (!p) return;
     if (this.mode === 'point') return this.addPoint(p);
     if (this.pts.length && dist(this.pts[this.pts.length - 1], p) < 1e-4) return;
@@ -296,7 +299,7 @@ export class TerrainTool extends Tool {
       if (this.run({ op: 'terrain.line.set', line: src, points: l.points.filter((_, k) => k !== hit.vertex) })) this.selectSrc(src);
       return;
     }
-    const g = ev.shiftKey ? null : this.point(ev);
+    const g = this.point({ clientX: ev.clientX, clientY: ev.clientY, altKey: false } as PointerEvent);   // Alt is the click that adds it
     const p: P = g && dist(g, hit.foot) < this.tol(14) ? g : hit.foot;
     const pts: number[][] = l.points.map((q) => [q[0], q[1]]);
     pts.splice(hit.after + 1, 0, [p[0], p[1]]);

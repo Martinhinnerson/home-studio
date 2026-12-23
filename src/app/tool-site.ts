@@ -17,7 +17,7 @@ import type { Editor } from './editor.ts';
 import { ACCENT, DRAW, marker, polyline } from './overlay.ts';
 import { dist, project, r3, snapGrid, type P } from './snap.ts';
 import { optionBar } from './option-bar.ts';
-import { Tool } from './tool-base.ts';
+import { onAxis, Tool } from './tool-base.ts';
 import { sitePick } from './site-pick.ts';
 import * as THREE from 'three';
 
@@ -25,11 +25,11 @@ export type SiteKind = 'paths' | 'fences' | 'areas';
 
 const KINDS: Record<SiteKind, { types: string[]; hint: string }> = {
   paths: { types: ['path', 'road', 'driveway', 'kerb', 'edging'],
-    hint: 'Click points to draw a path or road; Enter or double-click ends, Esc drops it. Select a feature (V) to drag its points with this tool; Alt-click a point removes it, Alt-click a segment adds one. Shift: no snapping.' },
+    hint: 'Click points to draw a path or road; Enter or double-click ends, Esc drops it. Select a feature (V) to drag its points with this tool; Alt-click a point removes it, Alt-click a segment adds one. Shift: along an axis, Alt: no snapping.' },
   fences: { types: ['fence', 'hedge', 'wall', 'rail'],
-    hint: 'Click points to draw a fence, hedge or garden wall; Enter or double-click ends. Pick Add gate, then click a segment of the selected line to add a gate. Alt-click a point removes it, Alt-click a segment adds one. Shift: no snapping.' },
+    hint: 'Click points to draw a fence, hedge or garden wall; Enter or double-click ends. Pick Add gate, then click a segment of the selected line to add a gate. Alt-click a point removes it, Alt-click a segment adds one. Shift: along an axis, Alt: no snapping.' },
   areas: { types: ['lawn', 'paving', 'deck', 'bed', 'water', 'terrace', 'pool'],
-    hint: 'Click corners to draw a lawn, paving, deck, bed, pond, terrace or pool; Enter or double-click closes it, Esc drops it. Select an area (V) to drag its corners with this tool; Alt-click a corner removes it, Alt-click an edge adds one. Shift: no snapping.' },
+    hint: 'Click corners to draw a lawn, paving, deck, bed, pond, terrace or pool; Enter or double-click closes it, Esc drops it. Select an area (V) to drag its corners with this tool; Alt-click a corner removes it, Alt-click an edge adds one. Shift: along an axis, Alt: no snapping.' },
 };
 
 /** #92: the chips' names for the types (the file's type names where they read well). */
@@ -47,14 +47,14 @@ const DRAW_MODES: [DrawMode, string, string][] = [
 const MODE_KEY: Record<DrawMode, string> = { points: 'j', rect: 'y', freehand: 'z' };
 const MODE_HINT: Record<DrawMode, string> = {
   points: KINDS.areas.hint,
-  rect: 'Drag from one corner to the opposite one to draw a rectangular lawn, paving, deck, bed, pond, terrace or pool. Select an area (V) to drag its corners. Shift: no snapping.',
+  rect: 'Drag from one corner to the opposite one to draw a rectangular lawn, paving, deck, bed, pond, terrace or pool. Select an area (V) to drag its corners. Shift: along an axis, Alt: no snapping.',
   freehand: 'Drag to sketch the outline of a lawn, bed, pond or other area; let go to close it. It becomes a clean shape with fewer corners the further you zoom out; drag its corners after. Esc drops the sketch.',
 };
 
 /** #194: the line tools draw Points or Freehand (a rectangle is for areas). */
 const LINE_FREEHAND_HINT: Record<SiteKind, string> = {
-  paths: 'Drag to sketch a path or road along the ground; let go to place it, simplified to a few points. Its ends and bends snap to nearby points and edges. Esc drops the sketch. Shift: no snapping.',
-  fences: 'Drag to sketch a fence, hedge or garden wall; let go to place it, simplified to a few points. Its ends and bends snap to nearby points and edges. Esc drops the sketch. Shift: no snapping.',
+  paths: 'Drag to sketch a path or road along the ground; let go to place it, simplified to a few points. Its ends and bends snap to nearby points and edges. Esc drops the sketch. Shift: along an axis, Alt: no snapping.',
+  fences: 'Drag to sketch a fence, hedge or garden wall; let go to place it, simplified to a few points. Its ends and bends snap to nearby points and edges. Esc drops the sketch. Shift: along an axis, Alt: no snapping.',
   areas: '',
 };
 
@@ -285,11 +285,11 @@ export class SiteTool extends Tool {
     return [p[0], p[1], (site?.grade ?? this.fz) + dz];
   }
 
-  /** The pointer on the ground: the grid, or a feature's point, the plot's or the house's corner (Shift: free). */
+  /** The pointer on the ground: the grid, or a feature's point, the plot's or the house's corner (Alt: free). */
   private point(ev: PointerEvent | MouseEvent, skip?: { uid: string; index: number }): P | null {
     const raw = this.vp.sitePoint(ev, this.ed.house?.site);
     if (!raw) return null;
-    if (ev.shiftKey) return [r3(raw[0]), r3(raw[1])];
+    if (ev.altKey) return [r3(raw[0]), r3(raw[1])];
     const tol = this.tol();
     const site = this.ed.house?.site;
     const cands: P[] = [];
@@ -302,20 +302,23 @@ export class SiteTool extends Tool {
   }
 
   /** #195: a rectangle's corner: a feature or plot point, else aligned to the house's and plot's edges and the
-   *  axis-aligned edges of features, else onto another edge, else the grid (Shift: free). */
+   *  axis-aligned edges of features, else onto another edge, else the grid (Alt: free). */
   private rectPoint(ev: PointerEvent): P | null {
     const raw = this.vp.sitePoint(ev, this.ed.house?.site);
     if (!raw) return null;
-    if (ev.shiftKey) return [r3(raw[0]), r3(raw[1])];
+    if (ev.altKey) return [r3(raw[0]), r3(raw[1])];
     const s = snapRectCorner([raw[0], raw[1]], siteTargets(this.ed.house?.site), this.tol(8), (q) => snapGrid(q, this.ed.gridStep));
     return s.p;
   }
+
+  /** Shift: along x or y from `a`. */
+  private axis(p: P | null, ev: { shiftKey: boolean }, a: P | undefined): P | null { return p && a && ev.shiftKey ? onAxis(a, p) : p; }
 
   // ---- drawing -----------------------------------------------------------------------------------
 
   hover(ev: PointerEvent): void {
     this.ov.track(ev);
-    const p = this.point(ev);
+    const p = this.axis(this.point(ev), ev, this.pts.at(-1));
     this.cursor = p;
     this.showSnap(p ? { p, kind: 'none' } : null);
     this.preview();
@@ -333,7 +336,11 @@ export class SiteTool extends Tool {
   }
 
   down(ev: PointerEvent): boolean {
-    if (this.pts.length || ev.altKey) return false;
+    if (this.pts.length) return false;
+    if (ev.altKey) {      // Alt on the selected feature edits its points (click); else it draws without snapping
+      const f = this.picked();
+      if (this.move || this.mode === 'points' || (f && (this.handleAt(f, ev) >= 0 || this.segmentAt(f, ev)))) return false;
+    }
     if (this.redraw) {
       const q = this.editTarget() && this.vp.sitePoint(ev, this.ed.house?.site);
       if (!q) return false;
@@ -348,7 +355,7 @@ export class SiteTool extends Tool {
       return true;
     }
     // #355: a press on the selected feature itself (the one picked there, not a bed on top of a lawn) moves it whole;
-    // a press with Shift is the selection's (#209: the box, adding), Shift during the drag still means off the grid
+    // a press with Shift is the selection's (#209: the box, adding), Shift during the drag keeps to an axis
     if (this.move && f && !ev.shiftKey) {
       const q = this.vp.sitePoint(ev, this.ed.house?.site);
       if (q && this.ed.house && sitePick(this.ed.house, [q[0], q[1]], this.tol(6)) === f.uid) {
@@ -386,8 +393,8 @@ export class SiteTool extends Tool {
       const p = this.vp.sitePoint(ev, this.ed.house?.site);
       if (p) this.sketch.push([p[0], p[1]]);
       this.ov.track(ev);
-      // #195: the marker shows where the end of the sketch would snap to (Shift: nowhere)
-      const near = p && !ev.shiftKey ? snapCorner([p[0], p[1]], siteTargets(this.ed.house?.site), this.tol(8)) : null;
+      // #195: the marker shows where the end of the sketch would snap to (Alt: nowhere)
+      const near = p && !ev.altKey ? snapCorner([p[0], p[1]], siteTargets(this.ed.house?.site), this.tol(8)) : null;
       this.showSnap(near ? { p: near.p, kind: 'none' } : null);
       return this.showSketch();
     }
@@ -402,9 +409,10 @@ export class SiteTool extends Tool {
     if (this.body && f) {
       const q = this.vp.sitePoint(ev, this.ed.house?.site);
       if (!q) return;
-      // the offset in grid steps (Shift: free), so a feature on the grid stays on it
-      const step = ev.shiftKey ? 0 : this.ed.gridStep, snap = (v: number) => r3(step > 0 ? Math.round(v / step) * step : v);
-      this.body.by = [snap(q[0] - this.body.from[0]), snap(q[1] - this.body.from[1])];
+      // the offset in grid steps (Alt: free), so a feature on the grid stays on it
+      const step = ev.altKey ? 0 : this.ed.gridStep, snap = (v: number) => r3(step > 0 ? Math.round(v / step) * step : v);
+      const to = ev.shiftKey ? onAxis(this.body.from, [q[0], q[1]]) : q;
+      this.body.by = [snap(to[0] - this.body.from[0]), snap(to[1] - this.body.from[1])];
       const [dx, dy] = this.body.by;
       this.ov.track(ev);
       this.ov.set('site-grab', polyline(f.points.map((p) => this.at3([p[0] + dx, p[1] + dy], 0.08)), ACCENT, f.closed));
@@ -412,7 +420,7 @@ export class SiteTool extends Tool {
       return;
     }
     if (!this.grab || !f) return;
-    const p = this.point(ev, { uid: f.uid, index: this.grab.index });
+    const o = f.points[this.grab.index]!, p = this.axis(this.point(ev, { uid: f.uid, index: this.grab.index }), ev, [o[0], o[1]]);
     if (!p) return;
     this.grab.to = p;
     this.ov.track(ev);
@@ -422,7 +430,7 @@ export class SiteTool extends Tool {
   }
 
   up(ev: PointerEvent, moved: boolean): void {
-    if (this.sketch || this.rect) return this.endShape(moved, ev.shiftKey);
+    if (this.sketch || this.rect) return this.endShape(moved, ev.altKey);
     const g = this.grab, f = this.picked(), body = this.body;
     this.grab = null;
     this.body = null;
@@ -449,7 +457,7 @@ export class SiteTool extends Tool {
       if (i >= 0) return this.removePoint(f, i);
       return this.insertPoint(f, ev);
     }
-    const p = this.point(ev);
+    const p = this.axis(this.point(ev), ev, this.pts.at(-1));
     if (!p) return;
     if (this.pts.length && dist(this.pts[this.pts.length - 1], p) < 1e-4) return;
     this.pts.push(p);
@@ -488,7 +496,7 @@ export class SiteTool extends Tool {
       if (this.isLine) {
         pts = freehandLine(sketch, tol);
         if (!pts.length) return this.ov.note('That sketch is too short; drag along the line.', 'warning', 3000);
-        // #195: the ends and each bend snap to nearby points and edges (Shift: none)
+        // #195: the ends and each bend snap to nearby points and edges (Alt: none)
         if (!free) pts = snapSketch(pts, siteTargets(this.ed.house?.site), this.tol(8), false);
         if (pts.length < 2) return this.ov.note('That sketch is too short; drag along the line.', 'warning', 3000);
       } else {
@@ -571,7 +579,7 @@ export class SiteTool extends Tool {
   private insertPoint(f: Picked, ev: PointerEvent): void {
     const s = this.segmentAt(f, ev);
     if (!s) return this.ov.note('Alt-click closer to a segment.', 'info', 2500);
-    const p = ev.shiftKey ? s.foot : this.pointOn(s, f, ev);
+    const p = this.pointOn(s, f, ev);
     const pts = [...f.points];
     pts.splice(s.after + 1, 0, p);
     this.run({ op: 'feature.set', feature: `site.features[${f.index}]`, points: pts });
@@ -579,7 +587,7 @@ export class SiteTool extends Tool {
 
   /** The new point: where the pointer is, on the grid, unless that leaves the segment (then the foot). */
   private pointOn(s: { foot: P }, _f: Picked, ev: PointerEvent): P {
-    const g = this.point(ev);
+    const g = this.point({ clientX: ev.clientX, clientY: ev.clientY, altKey: false, shiftKey: false } as PointerEvent);   // Alt is the click that adds it
     return g && dist(g, s.foot) < this.tol(14) ? g : s.foot;
   }
 

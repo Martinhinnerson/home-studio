@@ -12,7 +12,7 @@ import { makeTerrainTool } from './tool-terrain.ts';
 import { isTerrainPath } from './terrain-edit.ts';
 import { PLAN_LAYERS, planScene, type PlanLayer } from './plan-pick.ts';
 import { alongWall, lengthLabel, scaleBar, wallDims } from './plan-dims.ts';
-import { floorWalls, itemPlace } from './edits.ts';
+import { floorWalls } from './edits.ts';
 import { showDimensions } from './tool-dimension.ts';
 import { guideLayer } from './guide-layer.ts';
 import { polyline } from './overlay.ts';
@@ -38,7 +38,7 @@ import { onToolNote, currentToolNote } from './tool-ui.ts';
 import { SHORTCUTS, barKeyPressed, helpOpen, shortcutFor, tip, toggleHelp } from './shortcuts.ts';
 import { RenderMode } from './render-mode.ts';
 import { UnderlayTool } from './underlay.ts';
-import { deleteSelection, keepVisible } from './selection-actions.ts';
+import { type Clip, copySelection, deleteSelection, keepVisible, pasteClip } from './selection-actions.ts';
 import { SelectionBar } from './selection-bar.ts';
 import { installPaletteDrop } from './palette-import.ts';
 
@@ -262,7 +262,7 @@ function fitView(): void {
 function setSite(): void {
   if (vp.site || !ed.doc) return;
   cancelPointer();
-  const keep = ['select', 'move', 'paint', 'measure'].includes(tool.name) ? tool.name : 'select';
+  const keep = ['select', 'paint', 'measure'].includes(tool.name) ? tool.name : 'select';
   tool.deactivate();
   vp.setSite(true);
   vp.siteZ = ed.house?.site.grade ?? 0;
@@ -281,6 +281,7 @@ function setSite(): void {
 }
 
 function setTool(name: string): void {
+  if (name === 'move') name = 'select';      // one tool since #360; old links and habits still work
   const next = tools[name];
   if (!next || !toolAtLevel(name)) return;
   cancelPointer();
@@ -319,7 +320,7 @@ function setTool(name: string): void {
   tool.options(name === 'paint' ? paint : opts);
   if (name === 'paint') panel.setTab('properties');
   vp.showGrid = ['walls', 'rooms', 'measure', 'dimension', 'openings', 'paths', 'fences', 'areas', 'terrain', 'devices', 'stairs', 'guides'].includes(name);
-  vp.autoLayer = ({ walls: 'walls', openings: 'openings', rooms: 'rooms', move: 'items', devices: 'devices' } as Record<string, PlanLayer>)[name] ?? null;
+  vp.autoLayer = ({ walls: 'walls', openings: 'openings', rooms: 'rooms', devices: 'devices' } as Record<string, PlanLayer>)[name] ?? null;
   vp.updateVisibility();
   status();
 }
@@ -349,11 +350,29 @@ function openFurniture(): void {
 }
 $('#delete').onclick = removeSelection;
 
+/** Ctrl/⌘ with C, V or D (#360). False leaves the key to the browser: text that is marked, or nothing to paste. */
+let clip: Clip | null = null;
+function clipboardKey(k: string): boolean {
+  if (k === 'c') {
+    if (!ed.selection || String(getSelection() ?? '')) return false;
+    clip = copySelection(ed) ?? clip;
+    return true;
+  }
+  if (k === 'd') {
+    const own = copySelection(ed, true);
+    if (own) pasteClip(ed, own, null);
+    return true;
+  }
+  if (!clip) return false;
+  const p = hovered && (vp.site ? vp.sitePoint(hovered, ed.house?.site) : vp.floorPoint(hovered));
+  if (pasteClip(ed, clip, p ? [p[0], p[1]] : null) && tool.name !== 'select') setTool('select');
+  return true;
+}
+
 function removeSelection(): void {
   const s = ed.selection;
   if (!s || !ed.doc) return;
   if (ed.selected.length > 1) return deleteSelection(ed);
-  if (tool.name === 'move' && s.kind === 'item' && tool.key(new KeyboardEvent('keydown', { key: 'Delete' }))) return;
   if (isDeviceSelection(s)) {
     const value = ed.doc.get(s.path) as { entity?: string; sensor?: string };
     const binding = value.entity ?? value.sensor;
@@ -363,6 +382,7 @@ function removeSelection(): void {
       : { op: 'sensor.delete', sensor: s.src!, drop_refs: !!binding }]))) ed.select(null);
     return;
   }
+  if (s.kind === 'item' && s.uid && tool instanceof SelectTool && tool.selected.length) return tool.deleteItems();
   if (isTerrainPath(s.path)) {      // a spot height or a contour line: its command (tidies an empty terrain away)
     const point = s.path[2] === 'points', src = `site.terrain.${s.path[2]}[${s.path[3]}]`;
     if (ed.edit(d => applyCommands(d, [point ? { op: 'terrain.point.delete', point: src } : { op: 'terrain.line.delete', line: src }]))) ed.select(null);
@@ -556,12 +576,12 @@ function status(): void {
   updateGuide();
   const hint = $('#hint'), note = currentToolNote();
   hint.textContent = note?.tool === tool.name ? note.text : vp.mode === 'plan' && tool.name === 'select'
-    ? 'Click to select · drag, Space-drag or middle-drag pans · wheel zooms · F fits the floor, Shift+F the selection'
+    ? 'Click to select, drag to move · drag the floor to pan · Shift: along an axis · Alt: no snapping · Ctrl/⌘: copy · Shift-drag selects a box'
     : tool.hint + ' Space-drag pans.';
   hint.title = hint.textContent;
   $('#context-bar').dataset.tool = tool.name;
   const s = ed.selection;
-  const said = s && ed.doc && (tool.name === 'select' || tool.name === 'move') ? describe(ed, s) : null;
+  const said = s && ed.doc && tool.name === 'select' ? describe(ed, s) : null;
   $('#ctx-sel').textContent = said && ed.selected.length > 1 ? selectionBar.summary() : said ? [said.title, said.where].filter(Boolean).join(' · ') : '';
   const eng = $('#engine');
   eng.textContent = ed.engine;
@@ -713,12 +733,17 @@ vpEl.addEventListener('pointermove', (ev) => {
     if (d.move(ev.clientX, ev.clientY) && d.taken) d.owner.drag(ev);
   } else if (!d && ev.pointerType === 'mouse' && !ev.buttons && !spaceHeld) { hovered = ev; tool.hover(ev); }
 }, true);
-// Shift suspends snapping: show it at once, without waiting for the pointer to move (#211).
+// Alt suspends snapping, Shift keeps to an axis, Ctrl/⌘ copies: show it at once, without waiting for the pointer to move (#211, #360).
 let hovered: PointerEvent | null = null;
 vpEl.addEventListener('pointerleave', () => { hovered = null; });
 for (const type of ['keydown', 'keyup'] as const) window.addEventListener(type, e => {
-  if (e.key !== 'Shift' || e.repeat || !hovered || downAt || !ed.doc || ed.error || !['walls', 'rooms'].includes(tool.name)) return;
-  tool.hover(new PointerEvent('pointermove', { clientX: hovered.clientX, clientY: hovered.clientY, pointerType: 'mouse', shiftKey: type === 'keydown' }));
+  if (!['Shift', 'Alt', 'Control', 'Meta'].includes(e.key) || e.repeat || !ed.doc || ed.error) return;
+  const now = (at: { clientX: number; clientY: number }) => new PointerEvent('pointermove', { clientX: at.clientX, clientY: at.clientY, pointerType: 'mouse',
+    shiftKey: e.shiftKey, altKey: e.altKey, ctrlKey: e.ctrlKey, metaKey: e.metaKey });
+  if (e.key === 'Alt' && (downAt || hovered) && !(e.target as HTMLElement)?.closest?.('input, select, textarea')) e.preventDefault();     // Windows would open the browser's menu
+  if (downAt) { if (downAt.taken && downAt.dragging && !twist) downAt.owner.drag(now({ clientX: downAt.x, clientY: downAt.y })); return; }
+  if (!hovered || !['walls', 'rooms', 'openings', 'place', 'measure', 'dimension', 'paths', 'fences', 'areas', 'terrain'].includes(tool.name)) return;
+  tool.hover(now(hovered));
 });
 vpEl.addEventListener('pointerup', (ev) => {
   const d = downAt;
@@ -833,20 +858,6 @@ function holdCamera(k: string, on: boolean): void {
 window.addEventListener('keyup', e => { fast = e.shiftKey; holdCamera(e.key.toLowerCase(), false); });
 window.addEventListener('blur', () => held.clear());
 
-/** Arrows with the Move tool and an item selected: nudge it by one snap step (5 cm with snapping off). */
-function nudge(k: string, big: boolean): boolean {
-  const s = ed.selection, dir = PAN_KEYS[k];
-  if (tool.name !== 'move' || s?.kind !== 'item' || !s.uid || !k.startsWith('arrow') || !ed.doc) return false;
-  const hit = ed.doc.findItem(s.uid), place = hit && itemPlace(hit.item);
-  if (!place) return true;
-  const step = (ed.gridStep || 0.05) * (big ? 10 : 1), { right, up } = vp.groundAxes();
-  // In 3D, along the ground axis nearest the screen direction.
-  const v: [number, number] = [right[0] * dir[0] + up[0] * dir[1], right[1] * dir[0] + up[1] * dir[1]];
-  const ax: [number, number] = Math.abs(v[0]) >= Math.abs(v[1]) ? [Math.sign(v[0]), 0] : [0, Math.sign(v[1])];
-  const at: [number, number] = [Math.round((place.at[0] + ax[0] * step) * 1000) / 1000, Math.round((place.at[1] + ax[1] * step) * 1000) / 1000];
-  ed.edit((d) => applyCommands(d, [{ op: 'move', id: s.uid!, at }]));
-  return true;
-}
 // Tooltips take their keys from the same table.
 for (const b of document.querySelectorAll<HTMLButtonElement>('#tools [data-tool]')) {
   const s = SHORTCUTS.find(x => x.id === 'tool:' + b.dataset.tool || x.id === b.dataset.tool);
@@ -870,6 +881,7 @@ window.addEventListener('keydown', (e) => {
   if (!fileMenu.hidden || (moreTools.getAttribute('aria-expanded') === 'true' && moreTools.parentElement?.contains(document.activeElement))) return;
   if (downAt && !typing) {
     if (e.key === 'Escape') { e.preventDefault(); cancelPointer(); return; }
+    if (['Shift', 'Alt', 'Control', 'Meta'].includes(e.key)) return;      // they change the drag, never end it (below)
     if (mod || e.key === 'Delete' || e.key === 'Backspace' || k === 'r') cancelPointer();
   }
   if (guide.contains(e.target as Node) && (e.key === 'Enter' || e.code === 'Space')) return;
@@ -884,12 +896,13 @@ window.addEventListener('keydown', (e) => {
   if (typing) return;
   if (mod && k === 'z') { e.preventDefault(); e.shiftKey ? ed.redo() : ed.undo(); return; }
   if (mod && k === 'y') { e.preventDefault(); ed.redo(); return; }
+  if (mod && 'cvd'.includes(k) && !e.shiftKey && !e.altKey && ed.doc && !ed.error && clipboardKey(k)) { e.preventDefault(); return; }
   if (mod) return;
-  if (tool.key(e)) { updateGuide(); e.preventDefault(); return; }
+  // Enter presses a focused button; it is the tool's only when nothing else has the focus
+  if (!(e.key === 'Enter' && (e.target as HTMLElement)?.closest?.('button, a, summary, [role=button], [role=tab]')) && tool.key(e)) { updateGuide(); e.preventDefault(); return; }
   if (PAN_KEYS[k] || (ORBIT_KEYS[k] && vp.mode !== 'plan')) {
     e.preventDefault();
     fast = e.shiftKey;
-    if (PAN_KEYS[k] && nudge(k, e.shiftKey)) return;
     if (ed.doc && !e.repeat) holdCamera(k, true);
     return;
   }
@@ -898,7 +911,7 @@ window.addEventListener('keydown', (e) => {
   if (e.key === 'PageUp') { setFloor(vp.site ? vp.floors.length - 1 : vp.floor + 1); return; }
   if (e.key === 'PageDown') { if (!vp.site && vp.floor === 0) setSite(); else setFloor(vp.floor - 1); return; }
   if (e.key === 'Home') return vp.frame(vp.modelBox());
-  if ((k === 'r' || k === 'x') && ed.selected.length > 1) return ed.toast(k === 'r' ? 'Turn several pieces of furniture with the Move tool (M, then R).' : 'Select one door to flip it.');
+  if ((k === 'r' || k === 'x') && ed.selected.length > 1) return ed.toast(k === 'r' ? 'Turn several pieces of furniture with the Select tool (V, then R).' : 'Select one door to flip it.');
   if (k === 'x' && selectedDoor(ed)) { flipDoor(ed, e.shiftKey ? 'swing' : 'hinge'); return; }
   if (k === 'r') {
     const s = ed.selection;

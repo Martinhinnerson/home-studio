@@ -21,8 +21,8 @@ export interface Shortcut {
 }
 
 export const SHORTCUTS: Shortcut[] = [
-  { id: 'tool:select', group: 'Tools', label: 'Select', show: '[V]', key: 'v' },
-  { id: 'tool:move', group: 'Tools', label: 'Move and turn items', show: '[M]', key: 'm' },
+  { id: 'tool:select', group: 'Tools', label: 'Select, move and turn', show: '[V]', key: 'v' },
+  { id: 'tool:select', group: 'Tools', label: '', show: '', key: 'm' },      // the Move tool's old key (#360)
   { id: 'tool:walls', group: 'Tools', label: 'Walls', show: '[L]', key: 'l', shift: false },
   { id: 'tool:openings', group: 'Tools', label: 'Doors & windows', show: '[O]', key: 'o' },
   { id: 'tool:rooms', group: 'Tools', label: 'Rooms', show: '[G]', key: 'g', shift: false },
@@ -36,8 +36,9 @@ export const SHORTCUTS: Shortcut[] = [
   { id: 'draw:finish', group: 'While drawing', label: 'Finish', show: '[Enter] · double-click' },
   { id: 'draw:back', group: 'While drawing', label: 'Undo the last point', show: '[Backspace]' },
   { id: 'draw:cancel', group: 'While drawing', label: 'Cancel, then deselect', show: '[Esc]' },
-  { id: 'draw:nosnap', group: 'While drawing', label: 'Suspend all snapping: grid, walls, guides', show: 'hold [Shift]' },
-  { id: 'draw:nowalls', group: 'While drawing', label: 'Not against walls (move)', show: 'hold [Alt]' },
+  { id: 'draw:axis', group: 'While drawing', label: 'Drawing or dragging: keep to an axis', show: 'hold [Shift]' },
+  { id: 'draw:nosnap', group: 'While drawing', label: 'Suspend all snapping: grid, walls, guides', show: 'hold [Alt]' },
+  { id: 'draw:copy', group: 'While drawing', label: 'Copy furniture instead of moving it', show: 'hold [Ctrl] or [⌘]' },
   // #199: the option bar's keys (option-bar.ts). No `key`, so the table never runs them itself.
   { id: 'bar:chip', group: 'While drawing', label: 'Pick a type chip (first row of the bar)', show: '[Shift] [1]–[3] · [4]–[9]' },
   { id: 'bar:mode', group: 'While drawing', label: 'Draw mode: Points · Rectangle · Freehand', show: '[J] · [Y] · [Z]' },
@@ -52,7 +53,7 @@ export const SHORTCUTS: Shortcut[] = [
   { id: 'fit-selection', group: 'View', label: 'Fit the selection', show: '[Shift] [F]', key: 'f', shift: true },
   { id: 'fit-house', group: 'View', label: 'Fit the whole house', show: '[Home]' },
 
-  { id: 'cam:pan', group: 'Move the camera', label: 'Pan', show: '[W] [A] [S] [D] · arrows' },
+  { id: 'cam:pan', group: 'Move the camera', label: 'Pan (arrows: with nothing selected)', show: '[W] [A] [S] [D] · arrows' },
   { id: 'cam:fast', group: 'Move the camera', label: 'Pan faster', show: 'hold [Shift]' },
   { id: 'cam:orbit', group: 'Move the camera', label: 'Orbit (3D)', show: '[Q] [E] · drag' },
   { id: 'zoom-in', group: 'Move the camera', label: 'Zoom in · out', show: '[+] [−] · wheel', key: '+' },
@@ -73,7 +74,10 @@ export const SHORTCUTS: Shortcut[] = [
   { id: 'delete', group: 'Selection', label: 'Delete', show: '[Del]' },
   { id: 'turn', group: 'Selection', label: 'Turn 90° · back', show: '[R] · [Shift] [R]' },
   { id: 'flip-door', group: 'Selection', label: 'Flip a door: hinge · swing', show: '[X] · [Shift] [X]' },
-  { id: 'nudge', group: 'Selection', label: 'Nudge an item (Move tool)', show: 'arrows' },
+  { id: 'nudge', group: 'Selection', label: 'Nudge · ten steps · 1 cm', show: 'arrows · [Shift] · [Alt]' },
+  { id: 'copy', group: 'Selection', label: 'Copy · paste at the pointer', show: '[Ctrl] [C] · [Ctrl] [V]' },
+  { id: 'duplicate', group: 'Selection', label: 'Duplicate', show: '[Ctrl] [D]' },
+  { id: 'clearance', group: 'Selection', label: 'Type a distance to a wall', show: '[Enter]' },
   { id: 'deselect', group: 'Selection', label: 'Deselect', show: '[Esc]' },
 
   { id: 'open', group: 'File', label: 'Open', show: '[Ctrl] [O]' },

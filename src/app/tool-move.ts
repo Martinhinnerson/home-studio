@@ -1,26 +1,26 @@
 import { groundAt, solveTerrain } from '../geom/terrain.ts';
-// The move tool (F07): drag furniture in the plan or in 3D on the plane through the grabbed point,
+// Moving, turning and copying furniture (F07), part of the Select tool since #360 (tools.ts): drag furniture in the plan or in 3D on the plane through the grabbed point,
 // snapping its footprint to wall faces and to other items' edges and centres (snapFootprint, ranked
-// by bestSnap); a ring round the selected item turns it in 15° steps (Shift: free). While moving, the
+// by bestSnap); a ring round the selected item turns it in 15° steps (Alt: free). While moving, the
 // distance to the nearest wall on each side shows; type one ("0.5", "50 cm w") to set it. Shift-click
 // adds items to the selection, which then move, turn, nudge and delete together. Ctrl/⌘-drag copies.
 // Every commit is one batch of commands (move, turn, item.copy, item.delete): one undo step.
 import * as THREE from 'three';
 import { CATALOGUE } from './catalogue.ts';
 import type { EditCommand } from './commands.ts';
-import type { Editor } from './editor.ts';
+import type { Editor, Selection } from './editor.ts';
 import { elevation } from './elevation.ts';
 import { itemPlace, itemSize } from './edits.ts';
 import { ACCENT, DRAW, marker, polyline } from './overlay.ts';
 import { buildSnapContext, footprintCorners, r3, type P, type SnapContext, type SnapItem } from './snap.ts';
-import { Tool } from './tool-base.ts';
+import { onAxis, Tool } from './tool-base.ts';
 import { FloatInput } from './tool-input.ts';
 import { clearanceMove, parseClearance, snapFootprint, snapTurn, wallClearances, type FootprintSnap } from './tool-item-snap.ts';
 import { OK } from './tool-overlay.ts';
 import { openRepeat } from './tool-repeat.ts';
 import { OpeningSlider } from './tool-opening-drag.ts';
 import { GroupMover, isMixed } from './tool-group.ts';
-import { byRef, moveSelection, toggle } from './selection-actions.ts';
+import { byRef, moveSelection } from './selection-actions.ts';
 import { refOf } from './selection-set.ts';
 import { LISTS, uidKey, uids } from '../core/normalize.ts';
 
@@ -46,13 +46,10 @@ const rotate = (p: P, c: P, deg: number): P => {
   return [c[0] + x * k - y * s, c[1] + x * s + y * k];
 };
 
-export class MoveTool extends Tool {
-  readonly name = 'move';
-  readonly hint = 'Drag an item to move it, or a door or window to slide it along its wall (X/Y locks an axis): it snaps to wall faces and to other items (Shift: free, Alt: not to walls); Ctrl/⌘-drag copies. Drag the blue handle in 3D to lift. Twist with two fingers on a selected item or drag the ring to turn (15° steps, Shift: free). Type a distance to a wall (0.5, 50 cm w). Shift-click adds to the selection; arrows nudge; R turns 90°.';
+export abstract class MoveTool extends Tool {
   private drag0: Drag | null = null;
   private active = false;
   private lift: Lift | null = null;
-  private toggleOff = false;
   /** locked items of the selection that a drag leaves behind */
   private held = 0;
   private moveCtx: SnapContext | null = null;
@@ -80,7 +77,6 @@ export class MoveTool extends Tool {
   activate(): void { super.activate(); this.active = true; this.showIdle(); }
   deactivate(): void {
     this.closeRepeat?.();
-    this.repeatButton = undefined;
     this.cancel();
     this.input?.close();
     this.vp.el.style.cursor = '';
@@ -186,12 +182,20 @@ export class MoveTool extends Tool {
     const p = m && this.vp.floorPoint(ev, this.fz);
     if (!m || !p) return false;
     const { c, R } = this.ringOf(m);
-    return Math.abs(Math.hypot(p[0] - c[0], p[1] - c[1]) - R) < this.tol(9);
+    if (Math.abs(Math.hypot(p[0] - c[0], p[1] - c[1]) - R) >= this.tol(9)) return false;
+    // the knob always turns; elsewhere a smaller thing standing on the ring (a chair at the table) is what the press means
+    const k = rad(m.rot + 45);
+    if (Math.hypot(p[0] - c[0] - R * Math.cos(k), p[1] - c[1] - R * Math.sin(k)) < this.tol(10)) return true;
+    const s = this.ed.pickSelection(ev), other = s?.kind === 'item' && s.uid && !this.selected.includes(s.uid) ? this.member(s.uid) : null;
+    return !other || other.size[0] * other.size[1] >= m.size[0] * m.size[1];
   }
 
-  down(ev: PointerEvent): boolean {
+  /** What a press here is on: a door or window before an item lying over it (plan). */
+  protected pressed(ev: PointerEvent): Selection | null { return this.openingPick(ev) ?? this.ed.pickSelection(ev); }
+
+  /** A press on the lift handle (3D) or the ring round the selected furniture. */
+  protected pressHandle(ev: PointerEvent): boolean {
     this.input?.close();
-    this.toggleOff = false;
     this.moveCtx = null;
     this.axis = null;
     if (this.lift && this.vp.mode !== 'plan' && this.selected.length === 1) {
@@ -204,30 +208,31 @@ export class MoveTool extends Tool {
         return true;
       }
     }
-    if (!ev.shiftKey && this.onRing(ev)) {
+    if (this.onRing(ev)) {
       const members = this.free(this.selected).map((u) => this.member(u)).filter((m): m is Member => !!m);
       if (!members.length) return false;
       const pivot = members[0].at, p = this.vp.floorPoint(ev, this.fz)!;
       this.drag0 = { mode: 'turn', members, pivot, a0: Math.atan2(p[1] - pivot[1], p[0] - pivot[0]), z: this.fz, deg: 0 };
       return true;
     }
-    const sel = this.openingPick(ev) ?? this.ed.pickSelection(ev);
-    if (sel && !ev.shiftKey && isMixed(this.ed) && this.ed.selected.some((s) => refOf(s) === refOf(sel) || (sel.kind === 'opening' && refOf(s) === sel.wall))) return this.group.begin(ev);
+    return false;
+  }
+
+  down(ev: PointerEvent): boolean {
+    const sel = this.pressed(ev);
+    if (sel && isMixed(this.ed) && this.ed.selected.some((s) => refOf(s) === refOf(sel) || (sel.kind === 'opening' && refOf(s) === sel.wall))) return this.group.begin(ev);
     if (sel?.kind === 'opening' && sel.wall && sel.index !== undefined && this.walls.some((w) => w.src === sel.wall)) {
-      if (ev.shiftKey) return false;     // a Shift-click adds it (click)
       // a door or window: it slides along its wall
       this.ed.select(sel);
       return this.slider.begin(sel.wall, sel.index, ev);
     }
     if (!sel || sel.kind !== 'item' || !sel.uid) return false;
-    if (ev.shiftKey && this.ed.selected.some((s) => s.kind !== 'item')) return false;      // click() adds it
     let uids = this.selected;
-    this.toggleOff = ev.shiftKey && uids.includes(sel.uid);
-    if (!uids.includes(sel.uid)) this.selectItems(ev.shiftKey ? [sel.uid, ...uids] : [sel.uid]);
+    if (!uids.includes(sel.uid)) this.selectItems([sel.uid]);
     else if (uids[0] !== sel.uid) this.selectItems([sel.uid, ...uids.filter((u) => u !== sel.uid)]);      // grab the clicked one: it leads the snapping
     uids = this.selected;
-    // a locked item can be selected (and taken out again), never dragged
-    if (this.ed.states.isLocked(sel.path)) { if (!this.toggleOff) this.free([sel.uid]); return this.toggleOff; }
+    // a locked item can be selected, never dragged: the drag is the camera's
+    if (this.ed.states.isLocked(sel.path)) return false;
     this.held = uids.length;
     uids = uids.filter((u) => !this.ed.states.isLocked(this.ed.doc!.findItem(u)!.path));
     this.held -= uids.length;
@@ -260,7 +265,7 @@ export class MoveTool extends Tool {
       const pixels = this.vp.toScreen([x,y,z])[1] - this.vp.toScreen([x,y,z+1])[1];
       const unit = Math.abs(pixels) < 5 ? this.vp.metresPerPixel() : 1 / pixels;
       const dz = (d.start - ev.clientY) * unit;
-      const step = ev.shiftKey ? 0 : this.ed.gridStep;
+      const step = ev.altKey ? 0 : this.ed.gridStep;
       d.by = r3(step ? Math.round(dz / step) * step : dz);
       for (const part of d.members[0].objs) part.o.position.z = part.z + d.by;
       this.drawLift(d.lift, d.by);
@@ -275,15 +280,16 @@ export class MoveTool extends Tool {
     const lead = d.members[0];
     let at: P = [p[0] + d.grab[0], p[1] + d.grab[1]];
     d.snap = null;
-    if (!ev.shiftKey) {
+    if (!ev.altKey) {
       const ids = d.members.map((m) => m.uid);
       this.moveCtx ??= this.outdoor(lead.uid) ? buildSnapContext({ grid: this.ed.gridStep }) : this.itemContext(ids);
-      const ctx = ev.altKey ? { ...this.moveCtx, walls: [] } : this.moveCtx;
-      d.snap = snapFootprint({ id: lead.uid, at, size: lead.size, rot: lead.rot }, ctx, { tolerance: this.tol(12), exclude: ids });
+      d.snap = snapFootprint({ id: lead.uid, at, size: lead.size, rot: lead.rot }, this.moveCtx, { tolerance: this.tol(12), exclude: ids });
       at = d.snap.at;
     }
-    if (this.axis === 'x') { at[1] = lead.at[1]; if (d.snap) d.snap.y = undefined; }
-    if (this.axis === 'y') { at[0] = lead.at[0]; if (d.snap) d.snap.x = undefined; }
+    const free: P = [p[0] + d.grab[0], p[1] + d.grab[1]];
+    const axis = this.axis ?? (ev.shiftKey ? (onAxis(lead.at, free)[1] === lead.at[1] ? 'x' : 'y') : null);
+    if (axis === 'x') { at[1] = lead.at[1]; if (d.snap) d.snap.y = undefined; }
+    if (axis === 'y') { at[0] = lead.at[0]; if (d.snap) d.snap.x = undefined; }
     d.to = [r3(at[0]), r3(at[1])];
     d.copy = ev.ctrlKey || ev.metaKey;
     this.previewMove(d.members, [d.to[0] - lead.at[0], d.to[1] - lead.at[1]], d.copy);
@@ -297,7 +303,7 @@ export class MoveTool extends Tool {
     const p = this.vp.floorPoint(ev, d.z);
     if (!p) return;
     const deg = ((Math.atan2(p[1] - d.pivot[1], p[0] - d.pivot[0]) - d.a0) * 180) / Math.PI;
-    this.updateTurn(d, deg, ev.shiftKey);
+    this.updateTurn(d, deg, ev.altKey);
   }
 
   beginTwist(uid: string): boolean {
@@ -327,11 +333,10 @@ export class MoveTool extends Tool {
     if (this.slider.slide) { this.slider.end(moved); this.showIdle(); return; }
     if (this.group.active) { this.group.end(moved); if (!moved) this.click(ev); return; }
     const d = this.drag0;
-    if (!d) { if (!moved && this.toggleOff) this.click(ev); return; }
-    if (!moved && this.toggleOff && d.mode === 'move') {
+    if (!d) return;
+    if (!moved) {
       this.restorePreview();
-      this.selectItems(this.selected.slice(1));
-      this.showIdle();
+      if (d.mode !== 'lift') this.click(ev); else this.showIdle();
       return;
     }
     let cmds: EditCommand[] = [];
@@ -358,18 +363,15 @@ export class MoveTool extends Tool {
     this.showIdle();
   }
 
-  click(ev: PointerEvent): void {
-    const sel = this.ed.pickSelection(ev);
-    if (!ev.shiftKey) return this.ed.select(sel);
-    if (sel) toggle(this.ed, sel);
-  }
-
   /** #95: a door or window under the plan pointer is taken before an item lying over it (Move picks items first). */
   private openingPick(ev: PointerEvent) {
     if (!this.vp.drafting) return null;
     const hit = this.ed.planPick(ev, { only: ['openings'] });
     return hit ? this.ed.selectionFromPlan(hit) : null;
   }
+
+  /** Would a drag from here move something? (the cursor) */
+  protected canGrab(_ev: PointerEvent): boolean { return false; }
 
   hover(ev: PointerEvent): void {
     this.lastEv = ev;
@@ -378,7 +380,7 @@ export class MoveTool extends Tool {
     const m = uid && !isMixed(this.ed) && !this.outdoor(uid) ? this.member(uid) : null;
     if (m) this.drawRing(m, this.fz, on);
     const op = !on && this.openingPick(ev);
-    this.vp.el.style.cursor = on ? 'grab' : op && this.walls.some((w) => w.src === op.wall) ? 'ew-resize' : '';
+    this.vp.el.style.cursor = on ? 'grab' : op && this.walls.some((w) => w.src === op.wall) ? 'ew-resize' : this.canGrab(ev) ? 'move' : '';
   }
 
   // --- keys ----------------------------------------------------------------------------------
@@ -392,25 +394,21 @@ export class MoveTool extends Tool {
     }
     const mixed = isMixed(this.ed);
     if (mixed && !e.key.startsWith('Arrow')) return false;
-    let uids = this.selected;
+    const uids = this.selected;
     if (this.drag0?.mode === 'move' && (axis === 'x' || axis === 'y')) {
       if (!e.repeat) this.axis = this.axis === axis ? null : axis;
       return true;
     }
-    if ((!uids.length && !mixed) || this.drag0) return false;
-    if (/^[0-9.]$/.test(e.key)) {
-      this.openInput(e.key);
+    if (this.drag0) return false;
+    if (!uids.length && !mixed) return e.key.startsWith('Arrow') && this.nudgeOther(e);
+    // the digits 1-3 are views: Enter opens the field, 0 and . start a distance at once
+    if (uids.length && !mixed && (e.key === 'Enter' || e.key === '0' || e.key === '.')) {
+      this.openInput(e.key === 'Enter' ? '' : e.key);
       return true;
     }
     if (e.key.startsWith('Arrow')) {
-      const dir: Record<string, P> = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, 1], ArrowDown: [0, -1] };
-      const v = dir[e.key];
-      if (!v) return false;
-      const step = (e.altKey ? 0.01 : this.ed.gridStep || 0.05) * (e.shiftKey ? 10 : 1);
-      const { right, up } = this.vp.groundAxes();
-      const g: P = [right[0] * v[0] + up[0] * v[1], right[1] * v[0] + up[1] * v[1]];
-      const ax: P = Math.abs(g[0]) >= Math.abs(g[1]) ? [Math.sign(g[0]), 0] : [0, Math.sign(g[1])];
-      const by: P = [r3(ax[0] * step), r3(ax[1] * step)];
+      const by = this.arrow(e);
+      if (!by) return false;
       if (mixed) moveSelection(this.ed, by); else this.moveBy(uids, by);
       return true;
     }
@@ -419,17 +417,47 @@ export class MoveTool extends Tool {
       if (ms.length) this.commitRefs(this.turnCommands(ms, ms[0].at, e.shiftKey ? -90 : 90), 'move');
       return true;
     }
-    if (e.key === 'Delete' || e.key === 'Backspace') {
-      if (e.repeat) return true;
-      uids = this.free(uids);
-      if (!uids.length) return true;
+    return false;
+  }
+
+  /** Delete the selected furniture; one with an HA entity asks for a second press. */
+  deleteItems(): void {
+      const uids = this.free(this.selected);
+      if (!uids.length) return;
       // Delete back-to-front so removing duplicate names cannot renumber a later target.
       const indices = new Map(uids.map(id => [id, Number(this.ed.doc?.findItem(id)?.path.at(-1))]));
       uids.sort((a,b) => indices.get(b)! - indices.get(a)!);
       if (this.commitRefs(uids.map((id) => ({ op: 'item.delete' as const, id })), 'delete')) { const left = this.ed.selected.filter((s) => this.ed.states.isLocked(s.path)); this.ed.select(left[0] ?? null, left.slice(1)); }
-      return true;
+  }
+
+  /** One arrow press on the ground: a snap step (Shift: ten, Alt: 1 cm), along the axis nearest the key on the screen. */
+  private arrow(e: KeyboardEvent): P | null {
+    const v = ({ ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, 1], ArrowDown: [0, -1] } as Record<string, P>)[e.key];
+    if (!v) return null;
+    const step = (e.altKey ? 0.01 : this.ed.gridStep || 0.05) * (e.shiftKey ? 10 : 1);
+    const { right, up } = this.vp.groundAxes();
+    const g: P = [right[0] * v[0] + up[0] * v[1], right[1] * v[0] + up[1] * v[1]];
+    const ax: P = Math.abs(g[0]) >= Math.abs(g[1]) ? [Math.sign(g[0]), 0] : [0, Math.sign(g[1])];
+    return [r3(ax[0] * step), r3(ax[1] * step)];
+  }
+
+  /** Arrows on one selected thing that is not furniture. A room's outline alone does not move (#214). */
+  private nudgeOther(e: KeyboardEvent): boolean {
+    const s = this.ed.selection, by = this.arrow(e);
+    if (!s || !by || !['wall', 'opening', 'stair', 'entry'].includes(s.kind)) return false;
+    if (this.ed.states.isLocked(s.path)) { this.ed.toast('This is locked. Unlock it to change it.'); return true; }
+    if (s.kind === 'entry') {
+      if (!/^[^.\s]+\.\w+\[\d+\]$/.test(s.src ?? '')) return false;
+      return moveSelection(this.ed, by), true;
     }
-    return false;
+    if (s.kind === 'stair') return moveSelection(this.ed, by), true;
+    const w = this.walls.find((x) => x.src === (s.kind === 'wall' ? s.src : s.wall));
+    if (!w) return false;
+    if (s.kind === 'wall') { if (this.commit([{ op: 'wall.move', wall: w.src, by }])) this.ed.select(this.ed.selectionFrom({ src: w.src })); return true; }
+    const L = Math.hypot(w.to[0] - w.from[0], w.to[1] - w.from[1]) || 1;
+    const along = (by[0] * (w.to[0] - w.from[0]) + by[1] * (w.to[1] - w.from[1])) / L;
+    if (Math.abs(along) > 1e-3 && this.commit([{ op: 'opening.move', opening: `${w.src}.openings[${s.index}]`, by: r3(along) }])) this.ed.select(this.ed.openingSel(w.src, s.index!));
+    return true;
   }
 
   private openInput(seed: string): void {

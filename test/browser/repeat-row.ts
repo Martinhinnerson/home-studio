@@ -25,7 +25,7 @@ try {
   const page = await browser.newPage({ viewport: { width: 1280, height: 800 } });
   const errors: string[] = [];
   page.on('pageerror', (e) => errors.push(e.message));
-  await page.goto(server.url + '?example=small-villa&view=plan&floor=ground&tool=move');
+  await page.goto(server.url + '?example=small-villa&view=plan&floor=ground');
   await page.waitForFunction(() => (window as any).studio?.ed.ready);
   const position = await page.evaluate(() => {
     const { vp } = (window as any).studio;
@@ -40,7 +40,7 @@ try {
     return { yaml: ed.doc.toString(), items: ed.raw.floors[0].furniture, undo: ed.history.undoStack.length };
   });
   const centers = () => page.evaluate(() => {
-    const { ov } = (window as any).studio.tools.move;
+    const { ov } = (window as any).studio.tools.select;
     return ov.names().filter((name: string) => name.startsWith('repeat-row-')).map((name: string) => {
       const corners = ov.parts.get(name).geometry.getAttribute('position');
       return [0, 1].map((axis) => Math.round(Array.from({ length: 4 }, (_, i) =>

@@ -16,7 +16,7 @@ How each tool worked:
   context bar (#142) shows the tool name, a `type` dropdown, and per type: width (lines), steps (deck,
   terrace), fence style, a `gate` checkbox. Click points; Enter or double-click ends; Esc drops the draft;
   Backspace removes the last point. Snaps to the grid, feature points, the plot's and the house's corners;
-  Shift turns snapping off. A new feature is selected; its points show as handles: drag one, Alt-click a
+  Alt turns snapping off, Shift keeps to an axis (#360). A new feature is selected; its points show as handles: drag one, Alt-click a
   handle removes it, Alt-click a segment adds one. Every change is one command (feature.add, feature.set,
   gate.add) and one undo step. Select (V) also drags points (#173).
 - **Terrain** (tool-terrain.ts) already used segment buttons: Point / Contour line / Pad, a height field and
@@ -75,11 +75,11 @@ Each drawing tool owns the floating context bar at the bottom of the viewer whil
   `tol` is 4 screen pixels in metres (`tool.tol(4)`, at least 2 cm): zoomed in a sketch keeps its detail,
   zoomed out it gets few corners. A wobbly hand-drawn circle comes out at roughly 12-20 corners. The code is
   src/geom/freehand.ts (pure, unit-tested in test/freehand.test.ts).
-- **Snapping**: Points snaps to the grid, feature points and plot and house corners (Shift off). Rectangle
+- **Snapping**: Points snaps to the grid, feature points and plot and house corners (Alt off). Rectangle
   corners also align to the house's and plot's edges and axis-aligned feature edges (so a rectangle can sit
   flush with a wall) and snap onto other edges (#195). Freehand snaps the simplified corners, including
   the ends, within 8 px to feature points, then edges, the plot and the house (the marker shows the end's
-  snap while dragging; Shift: none). Pure code: src/geom/sketch-snap.ts, test/sketch-snap.test.ts.
+  snap while dragging; Alt: none). Pure code: src/geom/sketch-snap.ts, test/sketch-snap.test.ts.
 - **Freehand lines** (#194): Paths & roads and Fences & hedges have Points | Freehand; the stroke is thinned and
   run through `simplifyLine` at 4 px of zoom (`freehandLine`). One feature, one undo step, with the chosen
   type, width and style. A corner radius is not fitted (optional in the task).

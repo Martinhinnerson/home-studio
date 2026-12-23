@@ -206,11 +206,11 @@ The rule: **letters are tools, digits are views, the camera uses WASD, Q, E and 
 
 | Area | Keys |
 |---|---|
-| Tools | V Select · M Move · **L Walls** · O Doors & windows · G Rooms · **I Furniture** · P Paint · T Measure |
+| Tools | V Select, which also moves and turns things (#360; M is its old key) · **L Walls** · O Doors & windows · G Rooms · **I Furniture** · P Paint · T Measure |
 | Views | **1 Site level** (was Outside, E) · 2 Plan · 3 3D · PageUp and PageDown change floor · H Whole walls · **C Surroundings** · F Fit · Shift+F Fit selection |
 | Camera (#23) | **W A S D or the arrow keys pan** (screen-relative: in plan, up, left, down, right; in 3D, along the ground in the camera's direction) · **Shift: faster** · **Q and E orbit left and right** (3D) · **+ and − zoom** · Space-drag, right-drag and middle-drag pan with the mouse. Hold a key to keep moving, at about 40 % of the visible width per second, with a short ease-in. |
-| Selection | Del delete · R and Shift+R turn · **arrows nudge the selected item by one snap step while the Move tool is active** (that is the one place where the arrows do not pan) · Esc cancels a draft, then deselects |
-| Drawing | Enter or double-click finishes · Backspace removes the last point · Esc cancels · hold Shift: no snapping · hold Alt: not against walls |
+| Selection | Del delete · R and Shift+R turn · **arrows nudge what is selected by one snap step** (Shift: ten, Alt: 1 cm; with nothing or a room selected they pan) · **Ctrl/⌘+C, V, D copy, paste at the pointer, duplicate** · Enter types a distance to a wall · Esc cancels a draft, then deselects |
+| Drawing | Enter or double-click finishes · Backspace removes the last point · Esc cancels · the same while drawing and dragging (#360): hold Shift: along an axis · hold Alt: no snapping · hold Ctrl/⌘: copy furniture. Alt already held at the press keeps its own meaning: a wall leaves its neighbours, a room edge gets a corner |
 | File | Ctrl+O · Ctrl+S · Ctrl+Shift+S · Ctrl+Z · Ctrl+Shift+Z or Ctrl+Y |
 | Help | **? shortcut sheet** · **N add a task** (dev; opens the drawer with the title focused) |
 

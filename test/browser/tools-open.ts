@@ -162,12 +162,17 @@ try {
     assert.equal(await h.raw('floors.0.walls.2.openings.0.offset'), 3, '3D slide follows the pointer on the wall');
     assert.equal(await h.undo(), u + 1);
     assert.deepEqual(await h.camera(), cam, '3D: the camera stayed put');
-    // the Move tool slides it too, without selecting it first
+    // unselected, a drag on it turns the view in 3D and changes nothing (#360); selected, it slides
+    const kept = await h.undo();
     await page.evaluate(() => (window as any).studio.ed.select(null));
-    await h.tool('move');
+    await h.tool('select');
+    await h.drag([2.55, 4, 1.0], [2.75, 4, 1.0]);
+    assert.equal(await h.undo(), kept, 'an unselected door stays');
+    await page.evaluate(() => { const { ed, vp } = (window as any).studio; vp.frame(); ed.select(ed.openingSel('main.walls[2]', 0)); });
+    await h.frame();
     await h.drag([2.55, 4, 1.0], [3.55, 4, 1.0]);
     await h.ready();
-    assert.equal(await h.raw('floors.0.walls.2.openings.0.offset'), 2, 'Move tool slide');
+    assert.equal(await h.raw('floors.0.walls.2.openings.0.offset'), 2, 'Select slide');
     assert.equal(await page.evaluate(() => (window as any).studio.ed.selection?.kind), 'opening');
 
     // ---- #49 inspector: quick settings --------------------------------------------------------------

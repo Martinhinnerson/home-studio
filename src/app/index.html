@@ -57,7 +57,6 @@
   <main>
     <nav id="tools" aria-label="Tools">
       <button data-tool="select" title="Select"><svg class="i"><use href="#i-select"/></svg><span class="txt">Select</span><span class="k">V</span></button>
-      <button data-tool="move" title="Move and turn items (R turns 90°)"><svg class="i"><use href="#i-move"/></svg><span class="txt">Move</span><span class="k">M</span></button>
       <span class="rule"></span>
       <button data-level="floor" data-tool="walls" title="Draw and drag walls"><svg class="i"><use href="#i-wall"/></svg><span class="txt">Walls</span><span class="k">L</span></button>
       <button data-level="floor" data-tool="openings" title="Add and slide windows, doors and openings"><svg class="i"><use href="#i-door"/></svg><span class="txt">Doors &amp; windows</span><span class="k">O</span></button>
@@ -152,7 +151,7 @@
     <span id="coords"></span>
     <span class="spacer"></span>
     <label class="chip" title="Show the grid (its spacing follows the zoom)"><input type="checkbox" class="grid-toggle"> Grid <span class="grid-label"></span></label>
-    <label class="chip" title="Snap step: points and items snap to this grid (hold Shift: no snapping)">Snap <select id="grid-step">
+    <label class="chip" title="Snap step: points and items snap to this grid (hold Alt: no snapping)">Snap <select id="grid-step">
       <option value="0">off</option><option value="0.01">1 cm</option><option value="0.05" selected>5 cm</option>
       <option value="0.1">10 cm</option><option value="0.25">25 cm</option><option value="0.5">50 cm</option></select></label>
     <span id="file"></span>

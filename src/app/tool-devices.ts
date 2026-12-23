@@ -10,7 +10,7 @@ export const isDeviceSelection = (s: Selection) => s.path[0] === 'floors' && DEV
 
 export class DevicesTool extends Tool {
   readonly name = 'devices';
-  readonly hint = 'Click to place. In Plan, drag a lamp, device or sensor to move it. For string lights, click both ends. Shift disables snapping.';
+  readonly hint = 'Click to place. In Plan, drag a lamp, device or sensor to move it. For string lights, click both ends. Alt disables snapping.';
   private category = 'lamp';
   private kind = 'ceiling';
   private first: P | null = null;

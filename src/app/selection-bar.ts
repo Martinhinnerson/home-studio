@@ -127,7 +127,7 @@ export class SelectionBar {
   /** main.ts calls this with every status update: another tool, selection, model or lock. */
   render(): void {
     const { ed } = this, tool = this.tool();
-    this.open.hidden = !ed.selection || (tool !== 'select' && tool !== 'move');
+    this.open.hidden = !ed.selection || tool !== 'select';
     if (this.open.hidden) this.show(false);
     const { hidden, locked, isolated } = ed.states;
     this.notice.hidden = !hidden && !locked;
