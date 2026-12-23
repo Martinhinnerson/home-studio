@@ -1,0 +1,172 @@
+import { afterEach, expect, test } from 'bun:test';
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { loadHouse } from '../src/core/index.ts';
+import { modelFromHouse } from '../src/core/home-graph-model.ts';
+import { buildSnapshot, CAPABILITIES, type CapabilityReport, type RawHaData } from '../src/ha/snapshot.ts';
+import { applyEvent, reconcile, RegistrySync, type HaEvent, type SyncTransport } from '../src/ha/registry-sync.ts';
+import { runHaSync } from '../src/cli/ha-sync.ts';
+
+const HOUSE = `house: Sync fixture
+site: {ground: false}
+floors:
+  - id: ground
+    z: 0
+    walls:
+      - {from: [0, 0], to: [8, 0]}
+      - {from: [8, 0], to: [8, 5]}
+      - {from: [8, 5], to: [0, 5]}
+      - {from: [0, 5], to: [0, 0]}
+    rooms:
+      - {key: kitchen, name: Kitchen, area: kitchen, rects: [[0, 0, 8, 5]]}
+    lamps:
+      - {entity: light.kitchen_spots, kind: spots, at: [2, 2], name: Spots}
+      - {entity: light.old_lamp, kind: ceiling, at: [4, 2], name: Old}
+      - {entity: light.pendant, kind: ceiling, at: [6, 2], name: Pendant}
+`;
+const T0 = '2026-12-22T12:00:00Z';
+const meta = (revision = 1) => ({
+  instance: { id: 'ha:test', url: 'http://fake', haVersion: null, name: null, timeZone: null }, revision, fetchedAt: T0, updatedAt: T0,
+  connection: { status: 'connected' as const, since: T0, reason: null },
+  capabilities: Object.fromEntries(CAPABILITIES.map(c => [c, { status: 'available' }])) as CapabilityReport,
+});
+const st = (entity_id: string, state: string) => ({ entity_id, state, attributes: {} });
+const base = (): RawHaData => ({
+  areas: [{ area_id: 'kitchen', name: 'Kitchen' }, { area_id: 'hall', name: 'Hall' }],
+  devices: [{ id: 'd1', name: 'Pendant device', area_id: 'kitchen' }],
+  entities: [
+    { entity_id: 'light.kitchen_spots', id: 'r1', unique_id: 'u1', platform: 'hue', area_id: 'kitchen' },
+    { entity_id: 'light.old_lamp', id: 'r2', unique_id: 'u2', platform: 'hue', area_id: 'kitchen' },
+    { entity_id: 'light.pendant', id: 'r3', unique_id: 'u3', platform: 'hue', device_id: 'd1' },
+    { entity_id: 'sensor.temp', id: 'r4', unique_id: 'u4', platform: 'mqtt', area_id: 'kitchen' },
+  ],
+  states: [st('light.kitchen_spots', 'on'), st('light.old_lamp', 'off'), st('light.pendant', 'off'), st('sensor.temp', '20')],
+});
+const snap = (f: (r: RawHaData) => void = () => {}, rev = 1) => { const r = base(); f(r); return buildSnapshot(r, meta(rev)); };
+const model = () => { const l = loadHouse(HOUSE, { dir: '.', lenient: true }); return modelFromHouse(l.house, l.document.raw(), 'r1'); };
+const lampId = (r: ReturnType<typeof reconcile>, ent: string) => r.proposals.find(p => p.entity === ent)!;
+
+test('rename matched by unique_id (and registry id) proposes a rebind with E2 ops and undo', () => {
+  const prev = snap();
+  const byReg = snap(r => { r.entities![1].entity_id = 'light.new_lamp'; r.states![1].entity_id = 'light.new_lamp'; }, 2);
+  const rec = reconcile(prev, byReg, model());
+  expect(rec.renamed).toEqual([{ from: 'light.old_lamp', to: 'light.new_lamp', by: 'registry-id', registryId: 'r2', uniqueId: 'u2' }]);
+  expect(rec.removed).toEqual([]); expect(rec.added).toEqual([]);
+  const p = lampId(rec, 'light.old_lamp');
+  expect(p).toMatchObject({ kind: 'rebind', to: 'light.new_lamp' });
+  expect(p.ops).toEqual([{ op: 'lamp.set', id: 'ground:lamp:old', entity: 'light.new_lamp' }]);
+  expect(p.undo).toEqual([{ op: 'lamp.set', id: 'ground:lamp:old', entity: 'light.old_lamp' }]);
+  // registry id changed too (entity re-created by the integration): unique_id + platform still matches
+  const byUnique = snap(r => { Object.assign(r.entities![1], { entity_id: 'light.other', id: 'r99' }); r.states![1].entity_id = 'light.other'; }, 2);
+  expect(reconcile(prev, byUnique, model()).renamed[0]).toMatchObject({ to: 'light.other', by: 'unique-id' });
+  expect(rec.graph?.digest).toMatch(/^[0-9a-f]{16}$/);
+});
+
+test('a device moved to another area shows as a moved device and moved entities; a bound entity leaving its room is a review', () => {
+  const rec = reconcile(snap(), snap(r => { r.devices![0].area_id = 'hall'; r.entities![0].area_id = 'hall'; }, 2), model());
+  expect(rec.movedDevices).toEqual([{ device: 'd1', name: 'Pendant device', area: { from: 'kitchen', to: 'hall' } }]);
+  expect(rec.moved.map(m => m.entity).sort()).toEqual(['light.kitchen_spots', 'light.pendant']);
+  const kinds = rec.proposals.map(p => `${p.kind}:${p.entity}`).sort();
+  expect(kinds).toEqual(['review-area:light.kitchen_spots', 'review-area:light.pendant']);
+  expect(rec.proposals.every(p => p.ops.length === 0)).toBe(true);
+});
+
+test('a removed entity flags its binding; a new one is a discovery candidate; a stale snapshot judges nothing', () => {
+  const next = snap(r => {
+    r.entities = r.entities!.filter(e => e.entity_id !== 'light.pendant');
+    r.entities!.push({ entity_id: 'light.hall', id: 'r9', unique_id: 'u9', platform: 'hue', area_id: 'hall' });
+    r.states = r.states!.filter(s => s.entity_id !== 'light.pendant').concat(st('light.hall', 'on'));
+  }, 2);
+  const rec = reconcile(snap(), next, model());
+  expect(rec.removed).toEqual(['light.pendant']);
+  expect(lampId(rec, 'light.pendant')).toMatchObject({ kind: 'flag-removed', ops: [] });
+  expect(rec.added).toEqual(['light.hall']);
+  expect(rec.discovery.map(d => d.entity)).toEqual(['light.hall']);
+  expect(rec.stateChanges.find(s => s.entity === 'light.pendant')).toMatchObject({ to: null });
+  const stale = { ...next, stale: true };
+  const r2 = reconcile(snap(), stale, model());
+  expect(r2.removed).toEqual([]); expect(r2.proposals).toEqual([]); expect(r2.warnings.length).toBeGreaterThan(0);
+});
+
+test('applyEvent folds registry events; a rename keeps the unique_id and the state', () => {
+  const s = snap();
+  const ren = applyEvent(s, { type: 'entity_registry_updated', action: 'update', entity_id: 'light.renamed', old_entity_id: 'light.old_lamp' });
+  expect(ren.needsRefresh).toBe(false);
+  expect(ren.snapshot.entities.find(e => e.entity_id === 'light.renamed')).toMatchObject({ unique_id: 'u2', id: 'r2' });
+  expect(ren.snapshot.states.some(x => x.entity_id === 'light.renamed')).toBe(true);
+  expect(reconcile(s, ren.snapshot, model()).renamed[0]).toMatchObject({ from: 'light.old_lamp', to: 'light.renamed' });
+  expect(applyEvent(s, { type: 'entity_registry_updated', action: 'create', entity_id: 'light.x' }).needsRefresh).toBe(true);
+  const dev = applyEvent(s, { type: 'device_registry_updated', action: 'update', device_id: 'd1', changes: { area_id: 'kitchen' } });
+  expect(dev.needsRefresh).toBe(false);
+});
+
+class Fake implements SyncTransport {
+  fetches = 0; push: (e: HaEvent) => void = () => {}; events = true; current = snap();
+  subscribe(cb: (e: HaEvent) => void) { this.push = cb; return this.events; }
+  async fetchSnapshot() { this.fetches++; return this.current; }
+}
+const mk = (t: Fake, clock: { t: number }, out: unknown[] = []) => new RegistrySync({ transport: t, now: () => clock.t, minRefreshMs: 60_000, onReconcile: r => out.push(r), model });
+
+test('a gap triggers one bounded refresh, not a storm', async () => {
+  const t = new Fake(), clock = { t: 100_000 }, out: any[] = [];
+  const s = mk(t, clock, out);
+  await s.start();
+  expect(t.fetches).toBe(1);
+  t.push({ type: 'state_changed', entity_id: 'sensor.temp', new_state: { state: '21' }, seq: 1 });
+  t.push({ type: 'state_changed', entity_id: 'sensor.temp', new_state: { state: '22' }, seq: 5 });   // gap
+  clock.t += 10_000;
+  await s.tick();
+  expect(t.fetches).toBe(1);            // refresh needed but too soon: kept, not done
+  for (let i = 0; i < 20; i++) { t.push({ type: 'reconnect' }); clock.t += 1000; await s.tick(); }
+  expect(t.fetches).toBe(1);            // still within 60 s of the first read
+  t.current = snap(r => { r.states![3].state = '23'; }, 3);
+  clock.t += 60_000;
+  await s.tick();
+  expect(t.fetches).toBe(2);
+  await s.tick(); clock.t += 1000; await s.tick();
+  expect(t.fetches).toBe(2);            // nothing dirty any more
+  expect(s.snapshot!.states.find(x => x.entity_id === 'sensor.temp')!.state).toBe('23');
+});
+
+test('without events the driver polls at most once per interval', async () => {
+  const t = new Fake(), clock = { t: 0 }; t.events = false;
+  const s = mk(t, clock);
+  await s.start();
+  for (let i = 0; i < 10; i++) { clock.t += 5000; await s.tick(); }
+  expect(t.fetches).toBe(1);
+  clock.t += 20_000; await s.tick();
+  expect(t.fetches).toBe(2);
+});
+
+test('many state_changed events coalesce into one reconciliation with the last value', async () => {
+  const t = new Fake(), clock = { t: 0 }, out: any[] = [];
+  const s = mk(t, clock, out);
+  await s.start();
+  for (let i = 0; i < 500; i++) t.push({ type: 'state_changed', entity_id: 'sensor.temp', new_state: { state: String(i) } });
+  t.push({ type: 'state_changed', entity_id: 'light.pendant', new_state: { state: 'on' } });
+  expect(s.pending).toBe(501);
+  await s.tick();
+  expect(out.length).toBe(1);
+  expect(out[0].stateChanges).toEqual([{ entity: 'light.pendant', from: 'off', to: 'on' }, { entity: 'sensor.temp', from: '20', to: '499' }]);
+  expect(t.fetches).toBe(1);
+  expect(await s.tick()).toBeNull();
+});
+
+const dirs: string[] = [];
+afterEach(() => { while (dirs.length) rmSync(dirs.pop()!, { recursive: true, force: true }); });
+
+test('ha sync CLI prints JSON with proposals and writes nothing', async () => {
+  const d = mkdtempSync(join(tmpdir(), 'hasync-')); dirs.push(d);
+  writeFileSync(join(d, 'house.yaml'), HOUSE);
+  writeFileSync(join(d, 'a.json'), JSON.stringify(snap()));
+  writeFileSync(join(d, 'b.json'), JSON.stringify(snap(r => { r.entities![1].entity_id = 'light.new_lamp'; r.states![1].entity_id = 'light.new_lamp'; }, 2)));
+  const lines: string[] = [], log = console.log; console.log = (x: string) => { lines.push(String(x)); };
+  let code: number;
+  try { code = await runHaSync([join(d, 'house.yaml'), '--from', join(d, 'a.json'), '--to', join(d, 'b.json'), '--json']); } finally { console.log = log; }
+  expect(code).toBe(0);
+  const j = JSON.parse(lines[0]);
+  expect(j.renamed[0]).toMatchObject({ from: 'light.old_lamp', to: 'light.new_lamp' });
+  expect(j.proposals[0]).toMatchObject({ kind: 'rebind' });
+  expect(await Bun.file(join(d, 'house.yaml')).text()).toBe(HOUSE);
+});
