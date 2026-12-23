@@ -32,7 +32,7 @@ export interface Opening {
    *  [u along the wall's axis, z above the floor], counter-clockwise, inside a..b and sill..head. */
   shape?: 'round' | 'hex' | 'arch' | 'polygon';
   outline?: P2[];
-  style?: string;          // a window's style from the openings library (#357): how its frame, sashes and glass are built
+  style?: string;          // a window's or door's style from the openings library (#357): how its frame, sashes and glass are built
 }
 
 /** A band of a wall face's finish: a material over part of the face (tiles from 0.91 m to 1.5 m
@@ -432,4 +432,5 @@ export interface House {
   grid?: Record<string, unknown> | null;     // pass-through: the fuse box (HA)
   car?: Record<string, unknown> | null;      // pass-through
   extra?: Record<string, unknown> | null;    // pass-through card data (old `twin:`)
+  openingStyles?: Record<string, import('../geom/opening-styles.ts').OpeningStyle>;   // the house's own door and window styles, resolved (#357); only when it has any
 }

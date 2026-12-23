@@ -56,7 +56,7 @@ export type EditCommand = Base & (
   | { op: 'wall.delete'; wall: Ref; drop_refs?: boolean }
   | { op: 'wall.split'; wall: Ref; at?: Len; point?: Pt }
   | { op: 'wall.paint'; wall: Ref; side: string; material: string; at?: Len }
-  | { op: 'opening.add'; wall: Ref; kind: 'door' | 'window' | 'open'; width?: Len; centre?: Len; from_start?: Len; from_end?: Len; sill?: Len; head?: Len; frame?: boolean; door?: Record<string, unknown>; shape?: 'rect' | 'round' | 'hex' | 'arch' | 'polygon'; rise?: Len; points?: unknown[] }
+  | { op: 'opening.add'; wall: Ref; kind: 'door' | 'window' | 'open'; width?: Len; centre?: Len; from_start?: Len; from_end?: Len; sill?: Len; head?: Len; frame?: boolean; door?: Record<string, unknown>; shape?: 'rect' | 'round' | 'hex' | 'arch' | 'polygon'; rise?: Len; points?: unknown[]; style?: string }
   | { op: 'opening.move'; opening: Ref; centre?: Len; from_start?: Len; from_end?: Len; by?: Len }
   | { op: 'opening.set'; opening: Ref; [field: string]: unknown }
   | { op: 'opening.delete'; opening: Ref; drop_refs?: boolean }
@@ -124,7 +124,7 @@ export const COMMANDS: { op: string; fields: string[]; summary: string; example:
   { op: 'wall.paint', fields: ['wall', 'side', 'material', 'at'], summary: 'paint a wall face; with `at` (metres from the wall\'s `from`) only the segment holding it, bounded by wall junctions and opening edges, as a full-height finish band; repainting replaces it, equal neighbours merge', example: '{"op":"wall.paint","wall":"ground.walls[3]","side":"s","material":"#c8d6e5","at":6}' },
   { op: 'wall.split', fields: ['wall', 'at', 'point'], summary: 'split a wall at `at` (metres from its from) or the `point` [x, y] nearest on it: it keeps its id and the openings before the cut; a new wall (appended, with its own id) takes the rest. Every opening keeps its id. Alias @a names the new wall', example: '{"op":"wall.split","wall":"ground.walls[0]","at":2.5}' },
   { op: 'wall.delete', fields: ['wall', 'drop_refs'], summary: 'delete a wall and its openings (drop_refs to lose a door sensor)', example: '{"op":"wall.delete","wall":"ground.walls[3]"}' },
-  { op: 'opening.add', fields: ['wall', 'kind', 'width', 'centre', 'from_start', 'from_end', 'sill', 'head', 'frame', 'door', 'shape', 'rise', 'points'], summary: 'add a door, window or open passage; exactly one of centre, from_start (near edge, metres from the wall\'s `from`), from_end (from its `to`); a window or hole may have shape round|hex|arch (rise: the arch\'s height) or polygon (points: [[along, height], ...] from its offset and above the floor, at least three, inside its width and height; no width, sill or head)', example: '{"op":"opening.add","wall":"ground.walls[0]","kind":"window","width":1.2,"centre":3,"sill":0.9,"head":2.1,"as":"win"}' },
+  { op: 'opening.add', fields: ['wall', 'kind', 'width', 'centre', 'from_start', 'from_end', 'sill', 'head', 'frame', 'door', 'shape', 'rise', 'points', 'style'], summary: 'add a door, window or open passage; exactly one of centre, from_start (near edge, metres from the wall\'s `from`), from_end (from its `to`); a window or hole may have shape round|hex|arch (rise: the arch\'s height) or polygon (points: [[along, height], ...] from its offset and above the floor, at least three, inside its width and height; no width, sill or head); style: a door or window style from the library or the house\'s opening_styles', example: '{"op":"opening.add","wall":"ground.walls[0]","kind":"window","width":1.2,"centre":3,"sill":0.9,"head":2.1,"as":"win"}' },
   { op: 'opening.move', fields: ['opening', 'centre', 'from_start', 'from_end', 'by'], summary: 'slide an opening along its wall', example: '{"op":"opening.move","opening":"ground.walls[0].openings[0]","from_end":1}' },
   { op: 'opening.set', fields: ['opening', 'kind', 'width', 'anchor', 'sill', 'head', 'frame', 'door', 'flip', 'drop_refs', 'shape', 'rise', 'points', 'style'], summary: 'change kind, width (anchor start|centre|end), sill, head, shape (rect|round|hex|arch|polygon, null: rect), rise (an arch\'s), points (a polygon\'s [[along, height], ...]), door {name, entity, hinge, opens, swing ...}; flip "hinge", "swing" or both; style: a door\'s flush|half-glass|full-glass|panel or a window\'s fixed|casement|two-pane (null removes)', example: '{"op":"opening.set","opening":"ground.walls[2].openings[0]","flip":["hinge","swing"]}' },
   { op: 'opening.delete', fields: ['opening', 'drop_refs'], summary: 'delete an opening', example: '{"op":"opening.delete","opening":"ground.walls[0].openings[0]"}' },
@@ -494,11 +494,16 @@ class Run {
         const t = this.wall(c.wall);
         if (!['door', 'window', 'open'].includes(c.kind)) this.fail('kind is door, window or open', 'kind');
         if (c.door !== undefined && (c.kind !== 'door' || typeof c.door !== 'object' || Array.isArray(c.door) || c.door === null)) this.fail('door {name, entity, hinge, opens, swing ...} is for a door', 'door');
+        if (c.style !== undefined) {   // #357: checked before the opening goes in
+          const why = styleOps.openingStyleProblem(doc, c.style, c.kind, !!c.shape && c.shape !== 'rect');
+          if (why) this.fail(why, 'style');
+        }
         const r = ops.addOpening(doc, t, c.kind, this.position(c) as ops.At, {
           width: this.optLen(c.width, 'width'), sill: this.optLen(c.sill, 'sill', true), head: this.optLen(c.head, 'head', true), frame: this.bool(c.frame, 'frame'), door: c.door,
           shape: c.shape, rise: this.optLen(c.rise, 'rise'), points: c.points,
         });
         const { j, ...change } = r;
+        if (c.style !== undefined) styleOps.setOpeningStyle(doc, { ...t, j }, c.style);
         push(c.op, change);
         this.stamp('opening', { ...t, j });
         return this.bind(c, { kind: 'opening', fi: t.fi, wi: t.wi, j });

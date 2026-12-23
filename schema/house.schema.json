@@ -752,7 +752,7 @@
              },
              "style": {
               "type": "string",
-              "description": "a style from the openings library (#357): a door's leaf flush, half-glass, full-glass or panel; a window's fixed, casement or two-pane (not a shaped window). Without it the opening builds as before"
+              "description": "a style from the openings library (#357): a door's flush, half-glass, full-glass, panel, glass-strip or transom-door; a window's fixed, casement, two-pane or transom; or one of the house's own opening_styles (not a shaped window). Without it the opening builds as before"
              },
              "frame": {
               "const": false,
@@ -1834,6 +1834,169 @@
     }
    },
    "minItems": 1
+  },
+  "opening_styles": {
+   "type": "object",
+   "description": "the house's own door and window styles by id, looked up before the built-in ones (an opening's `style:` names one)",
+   "additionalProperties": {
+    "type": "object",
+    "additionalProperties": false,
+    "description": "a door or window style of this house (#357): `like` starts from another style (this house's or a built-in), the other keys override its fields; or `kind` door|window with the fields. A cycle, an unknown like or a bad field is refused with its place",
+    "properties": {
+     "like": {
+      "type": "string",
+      "description": "the id of the style to start from"
+     },
+     "kind": {
+      "enum": [
+       "door",
+       "window"
+      ]
+     },
+     "label": {
+      "type": "string"
+     },
+     "stile": {
+      "type": "number",
+      "minimum": 0,
+      "maximum": 0.4,
+      "description": "door: side width of the leaf, metres"
+     },
+     "rail": {
+      "type": "number",
+      "minimum": 0,
+      "maximum": 0.5,
+      "description": "door: top and middle rail height"
+     },
+     "bottom": {
+      "type": "number",
+      "minimum": 0,
+      "maximum": 1,
+      "description": "door: bottom rail height"
+     },
+     "bands": {
+      "type": "array",
+      "maxItems": 8,
+      "description": "door: bands bottom to top, each glass or panel",
+      "items": {
+       "type": "object",
+       "additionalProperties": false,
+       "properties": {
+        "fill": {
+         "enum": [
+          "glass",
+          "panel"
+         ]
+        },
+        "share": {
+         "type": "number",
+         "exclusiveMinimum": 0,
+         "maximum": 100
+        },
+        "cols": {
+         "type": "integer",
+         "minimum": 1,
+         "maximum": 8
+        },
+        "rows": {
+         "type": "integer",
+         "minimum": 1,
+         "maximum": 8
+        }
+       },
+       "required": [
+        "fill",
+        "share"
+       ]
+      }
+     },
+     "handle": {
+      "type": "boolean"
+     },
+     "strip": {
+      "type": [
+       "object",
+       "null"
+      ],
+      "additionalProperties": false,
+      "description": "door: a narrow vertical glass strip in a flush leaf (no bands): centre `at` (share of the width from the hinge), `width`, `bottom` above the floor, `top` under the leaf's top",
+      "properties": {
+       "at": {
+        "type": "number",
+        "minimum": 0,
+        "maximum": 1
+       },
+       "width": {
+        "type": "number",
+        "minimum": 0.05,
+        "maximum": 0.6
+       },
+       "bottom": {
+        "type": "number",
+        "minimum": 0,
+        "maximum": 1.5
+       },
+       "top": {
+        "type": "number",
+        "minimum": 0,
+        "maximum": 1
+       }
+      }
+     },
+     "frame": {
+      "type": "number",
+      "minimum": 0.01,
+      "maximum": 0.2,
+      "description": "window: outer frame width"
+     },
+     "depth": {
+      "type": "number",
+      "minimum": 0.02,
+      "maximum": 0.4,
+      "description": "window: frame depth across the wall"
+     },
+     "cols": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 8
+     },
+     "rows": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 8
+     },
+     "mullion": {
+      "type": "number",
+      "minimum": 0,
+      "maximum": 0.2
+     },
+     "sash": {
+      "type": "number",
+      "minimum": 0,
+      "maximum": 0.15
+     },
+     "transom": {
+      "type": [
+       "object",
+       "null"
+      ],
+      "additionalProperties": false,
+      "description": "a fixed light over the sashes (window) or over the leaf (door): `height` of glass over a `bar` wide cross bar; null removes an inherited one",
+      "properties": {
+       "height": {
+        "type": "number",
+        "minimum": 0.1,
+        "maximum": 1.2
+       },
+       "bar": {
+        "type": "number",
+        "minimum": 0,
+        "maximum": 0.15
+       }
+      }
+     }
+    }
+   }
   },
   "materials": {
    "type": "object",

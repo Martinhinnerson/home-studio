@@ -34,7 +34,16 @@ export interface DoorStyle {
   /** none: a flush leaf */
   bands: DoorBand[];
   handle: boolean;
+  /** a narrow vertical glass strip in a flush leaf (bands: none): its centre `at` as a share of the width from the
+   *  hinge, `width` metres, from `bottom` above the floor to `top` under the leaf's top */
+  strip?: DoorStrip;
+  /** a fixed light over the leaf: the leaf is that much lower, the light fills the rest of the hole */
+  transom?: Transom;
 }
+
+export interface DoorStrip { at: number; width: number; bottom: number; top: number }
+/** A fixed light over a window's sashes or a door's leaf: `height` of glass over a `bar` wide cross bar. */
+export interface Transom { height: number; bar: number }
 
 export interface WindowStyle {
   kind: 'window';
@@ -48,6 +57,8 @@ export interface WindowStyle {
   mullion: number;
   /** each pane's sash profile width; 0: fixed glazing straight in the frame */
   sash: number;
+  /** a fixed light across the top, over the panes */
+  transom?: Transom;
 }
 
 export type OpeningStyle = DoorStyle | WindowStyle;
@@ -58,23 +69,149 @@ export const OPENING_STYLES: Readonly<Record<string, OpeningStyle>> = {
   'half-glass': { kind: 'door', label: 'Half-glass door', stile: 0.12, rail: 0.12, bottom: 0.2, bands: [{ fill: 'panel', share: 1 }, { fill: 'glass', share: 1 }], handle: true },
   'full-glass': { kind: 'door', label: 'Full-glass door', stile: 0.12, rail: 0.12, bottom: 0.2, bands: [{ fill: 'glass', share: 1 }], handle: true },
   panel: { kind: 'door', label: 'Panel door', stile: 0.12, rail: 0.12, bottom: 0.2, bands: [{ fill: 'panel', share: 1 }, { fill: 'panel', share: 1 }, { fill: 'panel', share: 1 }], handle: true },
+  'glass-strip': { kind: 'door', label: 'Door with glass strip', stile: 0, rail: 0, bottom: 0, bands: [], handle: true, strip: { at: 0.4, width: 0.14, bottom: 0.3, top: 0.25 } },
+  'transom-door': { kind: 'door', label: 'Door with transom', stile: 0.12, rail: 0.12, bottom: 0.2, bands: [{ fill: 'panel', share: 1 }, { fill: 'glass', share: 1 }], handle: true, transom: { height: 0.4, bar: 0.05 } },
   fixed: { kind: 'window', label: 'Fixed window', frame: 0.05, depth: 0.1, cols: 1, rows: 1, mullion: 0, sash: 0 },
   casement: { kind: 'window', label: 'Casement window', frame: 0.05, depth: 0.1, cols: 1, rows: 1, mullion: 0, sash: 0.05 },
   'two-pane': { kind: 'window', label: 'Two-pane window', frame: 0.05, depth: 0.1, cols: 2, rows: 1, mullion: 0.06, sash: 0.045 },
+  transom: { kind: 'window', label: 'Window with transom', frame: 0.05, depth: 0.1, cols: 2, rows: 1, mullion: 0.06, sash: 0.045, transom: { height: 0.4, bar: 0.05 } },
 };
 
-/** The ids of the built-in styles for one kind of opening, in library order. */
-export const styleIds = (kind: 'door' | 'window'): string[] => Object.keys(OPENING_STYLES).filter((k) => OPENING_STYLES[k].kind === kind);
+/** The styles in force: the house's own (opening_styles:) over the built-in ones. */
+export type StyleLib = Readonly<Record<string, OpeningStyle>>;
+export const lookupStyle = (id: string, local?: StyleLib): OpeningStyle | undefined => local?.[id] ?? OPENING_STYLES[id];
 
-/** Why a style can't go on an opening, or null. */
-export function styleProblem(style: unknown, kind: string, shaped = false): string | null {
+/** The ids of the styles for one kind of opening, the house's own first, then the built-in ones. */
+export const styleIds = (kind: 'door' | 'window', local?: StyleLib): string[] => {
+  const mine = Object.keys(local ?? {}).filter((k) => local![k].kind === kind);
+  return [...mine, ...Object.keys(OPENING_STYLES).filter((k) => OPENING_STYLES[k].kind === kind && !mine.includes(k))];
+};
+
+/** Why a style can't go on an opening, or null. `local`: the house's resolved styles (resolveStyles). */
+export function styleProblem(style: unknown, kind: string, shaped = false, local?: StyleLib): string | null {
   if (typeof style !== 'string' || !style.trim()) return 'style is the id of a door or window style';
   if (kind !== 'door' && kind !== 'window') return `an open passage has no style (style "${style}")`;
-  const s = OPENING_STYLES[style];
-  if (!s) return `unknown ${kind} style "${style}": use one of ${styleIds(kind).join(', ')}`;
-  if (s.kind !== kind) return `"${style}" is a ${s.kind} style; a ${kind} takes ${styleIds(kind).join(', ')}`;
+  const s = lookupStyle(style, local);
+  if (!s) return `unknown ${kind} style "${style}": use one of ${styleIds(kind, local).join(', ')}`;
+  if (s.kind !== kind) return `"${style}" is a ${s.kind} style; a ${kind} takes ${styleIds(kind, local).join(', ')}`;
   if (shaped) return `a shaped window takes no style yet (style "${style}")`;
   return null;
+}
+
+// ---------------------------------------------------------------- house-local styles
+// A house file's `opening_styles:` map: id → {like?: <style id>, kind?, label?, ...the fields of its kind}.
+// `like` starts from another style (the house's own or a built-in); the other keys override its fields. A null
+// removes an optional field (strip, transom). The house's id wins over a built-in one of the same name.
+
+const DOOR_KEYS = ['stile', 'rail', 'bottom', 'bands', 'handle', 'strip', 'transom'];
+const WINDOW_KEYS = ['frame', 'depth', 'cols', 'rows', 'mullion', 'sash', 'transom'];
+/** The keys an `opening_styles` entry may have, by kind (for the schema check). */
+export const STYLE_KEYS = { door: DOOR_KEYS, window: WINDOW_KEYS, common: ['like', 'kind', 'label'] } as const;
+const RANGE: Record<string, [number, number]> = {
+  stile: [0, 0.4], rail: [0, 0.5], bottom: [0, 1], frame: [0.01, 0.2], depth: [0.02, 0.4], mullion: [0, 0.2], sash: [0, 0.15],
+};
+const COUNT = ['cols', 'rows'];
+const isObj = (v: unknown): v is Record<string, unknown> => !!v && typeof v === 'object' && !Array.isArray(v);
+
+/** The value of one field, or the reason (with the field's own path) it is wrong. */
+function fieldValue(key: string, v: unknown, at: string): { ok: true; v: unknown } | { ok: false; why: string } {
+  const bad = (why: string) => ({ ok: false as const, why: `${at}: ${why}` });
+  const num = (x: unknown, lo: number, hi: number, name = at) =>
+    typeof x === 'number' && Number.isFinite(x) && x >= lo && x <= hi ? null : `${name} is a number from ${lo} to ${hi} (got ${JSON.stringify(x)})`;
+  const count = (x: unknown, name: string) =>
+    Number.isInteger(x) && (x as number) >= 1 && (x as number) <= 8 ? null : `${name} is a whole number from 1 to 8 (got ${JSON.stringify(x)})`;
+  const objKeys = (o: Record<string, unknown>, known: string[], name: string) => {
+    const k = Object.keys(o).find((x) => !known.includes(x));
+    return k ? `${name}.${k} is not a key here (${known.join(', ')})` : null;
+  };
+  let why: string | null = null;
+  if (key in RANGE) why = num(v, ...RANGE[key]);
+  else if (COUNT.includes(key)) why = count(v, at);
+  else if (key === 'handle') why = typeof v === 'boolean' ? null : `handle is true or false (got ${JSON.stringify(v)})`;
+  else if (key === 'bands') {
+    if (!Array.isArray(v) || v.length > 8) why = 'bands is a list of up to 8 {fill: glass|panel, share, cols, rows}, bottom to top';
+    else for (let i = 0; i < v.length && !why; i++) {
+      const b = v[i], n = `${at}[${i}]`;
+      if (!isObj(b)) why = `${n} is {fill: glass|panel, share, cols, rows}`;
+      else why = objKeys(b, ['fill', 'share', 'cols', 'rows'], n)
+        ?? (b.fill === 'glass' || b.fill === 'panel' ? null : `${n}.fill is glass or panel (got ${JSON.stringify(b.fill)})`)
+        ?? (typeof b.share === 'number' && b.share > 0 && b.share <= 100 ? null : `${n}.share is a number above 0 (got ${JSON.stringify(b.share)})`)
+        ?? (b.cols === undefined ? null : count(b.cols, `${n}.cols`)) ?? (b.rows === undefined ? null : count(b.rows, `${n}.rows`));
+    }
+  } else if (key === 'strip') {
+    if (!isObj(v)) why = 'strip is {at, width, bottom, top}';
+    else why = objKeys(v, ['at', 'width', 'bottom', 'top'], at) ?? num(v.at, 0, 1, `${at}.at`) ?? num(v.width, 0.05, 0.6, `${at}.width`)
+      ?? num(v.bottom, 0, 1.5, `${at}.bottom`) ?? num(v.top, 0, 1, `${at}.top`);
+  } else if (key === 'transom') {
+    if (!isObj(v)) why = 'transom is {height, bar}';
+    else why = objKeys(v, ['height', 'bar'], at) ?? num(v.height, 0.1, 1.2, `${at}.height`) ?? num(v.bar, 0, 0.15, `${at}.bar`);
+  }
+  if (why) return { ok: false, why: why.startsWith(at) ? why.replace(/^(\S+) /, '$1: ') : `${at}: ${why}` };
+  return { ok: true, v };
+}
+
+/** The house's `opening_styles` resolved (like + overrides). Every problem is returned with its place, e.g.
+ *  `opening_styles.my-door.like: unknown style "x"`; a style with a problem is left out. */
+export function resolveStyles(raw: unknown): { styles: Record<string, OpeningStyle>; problems: string[] } {
+  const styles: Record<string, OpeningStyle> = {}, problems: string[] = [];
+  if (raw === undefined || raw === null) return { styles, problems };
+  if (!isObj(raw)) return { styles, problems: ['opening_styles: a mapping of a style id to its entry ({like, ...fields})'] };
+  const state = new Map<string, OpeningStyle | null>();
+  const build = (id: string, chain: string[]): OpeningStyle | null => {
+    if (state.has(id)) return state.get(id)!;
+    const at = `opening_styles.${id}`;
+    const fail = (key: string, why: string): null => { problems.push(`${at}${key ? '.' + key : ''}: ${why}`); state.set(id, null); return null; };
+    const e = raw[id];
+    if (!isObj(e)) return fail('', 'a style is {like: <style>, ...overrides} or {kind: door|window, ...fields}');
+    let base: OpeningStyle | undefined;
+    if (e.like !== undefined) {
+      const like = e.like;
+      if (typeof like !== 'string' || !like.trim()) return fail('like', 'like is the id of the style to start from');
+      if (chain.includes(like) || like === id) {
+        const loop = [...chain.slice(Math.max(0, chain.indexOf(like))), id, like];
+        problems.push(`opening_styles.${loop[0]}.like: a cycle: ${loop.join(' → ')}`);   // at the first style of the ring
+        state.set(id, null);
+        return null;
+      }
+      if (Object.hasOwn(raw, like)) { const b = build(like, [...chain, id]); if (!b) { state.set(id, null); return null; } base = b; }
+      else base = OPENING_STYLES[like];
+      if (!base) return fail('like', `unknown style "${like}": use one of ${[...Object.keys(raw), ...Object.keys(OPENING_STYLES)].join(', ')}`);
+    }
+    let kind: 'door' | 'window' | undefined = base?.kind;
+    if (e.kind !== undefined) {
+      if (e.kind !== 'door' && e.kind !== 'window') return fail('kind', `kind is door or window (got ${JSON.stringify(e.kind)})`);
+      if (base && e.kind !== base.kind) return fail('kind', `"${e.like}" is a ${base.kind} style, not a ${e.kind} one`);
+      kind = e.kind;
+    }
+    if (!kind) return fail('', 'needs like (a style to start from) or kind (door or window)');
+    const defaults: OpeningStyle = kind === 'door'
+      ? { kind: 'door', label: id, stile: 0, rail: 0, bottom: 0, bands: [], handle: true }
+      : { kind: 'window', label: id, frame: 0.05, depth: 0.1, cols: 1, rows: 1, mullion: 0, sash: 0 };
+    const out: Record<string, unknown> = { ...defaults, ...(base ? structuredClone(base) : {}), label: id };
+    const known = kind === 'door' ? DOOR_KEYS : WINDOW_KEYS;
+    let ok = true;
+    for (const [k, v] of Object.entries(e)) {
+      if (k === 'like' || k === 'kind') continue;
+      if (k === 'label') {
+        if (typeof v === 'string' && v.trim()) out.label = v; else { problems.push(`${at}.label: label is a name`); ok = false; }
+        continue;
+      }
+      if (!known.includes(k)) { problems.push(`${at}.${k}: not a ${kind} style key (${[...known, 'like', 'label'].join(', ')})`); ok = false; continue; }
+      if (v === null && (k === 'strip' || k === 'transom')) { delete out[k]; continue; }
+      const r = fieldValue(k, v, `${at}.${k}`);
+      if (r.ok) out[k] = r.v; else { problems.push(r.why); ok = false; }
+    }
+    if (ok && kind === 'door' && out.strip && (out.bands as unknown[]).length) {
+      problems.push(`${at}.strip: a strip goes in a leaf without bands (set bands: [] or strip: null)`);
+      ok = false;
+    }
+    const res = ok ? (out as unknown as OpeningStyle) : null;
+    state.set(id, res);
+    if (res) styles[id] = res;
+    return res;
+  };
+  for (const id of Object.keys(raw)) build(id, []);
+  return { styles, problems };
 }
 
 const LEAF = 0.022, PANEL = 0.01, PANE = 0.004, BAR = 0.03, FIELD = 0.04;
@@ -94,7 +231,17 @@ export function doorLeaf(style: DoorStyle, width: number, h: number): StyleBox[]
   const { stile: st, rail, bottom } = style;
   const bands = style.bands;
   const avail = h - bottom - rail * bands.length;
-  if (!bands.length || avail < 0.2 || width - 2 * st < 0.15) box(0, width, 0, h, 'leaf');
+  const sp = style.strip;
+  const sz0 = sp ? sp.bottom : 0, sz1 = sp ? h - sp.top : 0;
+  const su0 = sp ? Math.max(0.05, width * sp.at - sp.width / 2) : 0, su1 = sp ? Math.min(width - 0.05, width * sp.at + sp.width / 2) : 0;
+  if (!bands.length && sp && su1 - su0 >= 0.05 && sz1 - sz0 >= 0.3) {
+    // a flush leaf with a vertical glass strip: leaf round it, glass in it
+    box(0, su0, 0, h, 'leaf');
+    box(su1, width, 0, h, 'leaf');
+    box(su0, su1, 0, sz0, 'leaf');
+    box(su0, su1, sz1, h, 'leaf');
+    box(su0, su1, sz0, sz1, 'glass', PANE);
+  } else if (!bands.length || avail < 0.2 || width - 2 * st < 0.15) box(0, width, 0, h, 'leaf');
   else {
     box(0, st, 0, h, 'leaf');
     box(width - st, width, 0, h, 'leaf');
@@ -142,9 +289,17 @@ export function windowBoxes(style: WindowStyle, a: number, b: number, sill: numb
   box(a + f, b - f, head - f, head, 'frame');
   out.push({ u0: a - 0.03, u1: b + 0.03, v0: -0.175, v1: 0.175, z0: sill - 0.03, z1: sill + 0.004, part: 'frame' });   // sill board
   const fit = (n: number, span: number) => Math.max(1, Math.min(n, Math.floor((span + style.mullion) / (0.15 + style.mullion))));
+  // a transom: a fixed light across the top (glass straight in the frame), a bar under it
+  let top = head - f;
+  const tr = style.transom;
+  if (tr && head - sill - 2 * f - tr.height - tr.bar >= 0.3) {
+    top = head - f - tr.height - tr.bar;
+    box(a + f, b - f, top, top + tr.bar, 'frame');
+    box(a + f, b - f, top + tr.bar, head - f, 'glass', 0.012);
+  }
   const us = cells(a + f, b - f, fit(style.cols, b - a - 2 * f), style.mullion);
-  const zs = cells(sill + f, head - f, fit(style.rows, head - sill - 2 * f), style.mullion);
-  for (let i = 1; i < us.length; i++) box(us[i - 1][1], us[i][0], sill + f, head - f, 'frame');
+  const zs = cells(sill + f, top, fit(style.rows, top - sill - f), style.mullion);
+  for (let i = 1; i < us.length; i++) box(us[i - 1][1], us[i][0], sill + f, top, 'frame');
   for (let k = 1; k < zs.length; k++) for (const [u0, u1] of us) box(u0, u1, zs[k - 1][1], zs[k][0], 'frame');
   const sd = Math.max(0.02, d - 0.015), s = style.sash;
   for (const [u0, u1] of us) for (const [z0, z1] of zs) {
@@ -158,4 +313,16 @@ export function windowBoxes(style: WindowStyle, a: number, b: number, sill: numb
     box(u0 + sash, u1 - sash, z0 + sash, z1 - sash, 'glass', 0.012);
   }
   return out;
+}
+
+/** The fixed light over a door's leaf, in the wall's own frame (it does not swing): a..b along the wall, the hole's top
+ *  at `top`; the leaf under it is `height + bar` lower. A bar over the leaf, glass above, a thin frame round it. */
+export function transomBoxes(t: Transom, a: number, b: number, top: number): StyleBox[] {
+  const d = 0.05, f = 0.04, z0 = top - t.height - t.bar;
+  const bx = (u0: number, u1: number, za: number, zb: number, part: StyleBox['part'], v = d): StyleBox => ({ u0, u1, v0: -v, v1: v, z0: za, z1: zb, part });
+  return ([
+    bx(a, b, z0, z0 + t.bar, 'frame'),
+    bx(a, a + f, z0 + t.bar, top, 'frame'), bx(b - f, b, z0 + t.bar, top, 'frame'), bx(a + f, b - f, top - f, top, 'frame'),
+    bx(a + f, b - f, z0 + t.bar, top - f, 'glass', 0.012),
+  ] as StyleBox[]).filter((q) => q.u1 - q.u0 > 1e-6 && q.z1 - q.z0 > 1e-6);
 }

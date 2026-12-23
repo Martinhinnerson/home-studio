@@ -1,10 +1,15 @@
 // An opening's style from the openings library (#357): `style` on opening.set. A door's style says how its leaf
 // is built (flush, half-glass, full-glass, panel), a window's how its frame, sashes and glass are (fixed, casement,
-// two-pane); null removes it. Placement stays the opening's own (offset, width, sill, head). The normalizer
+// two-pane, the house's own ...); null removes it. Placement stays the opening's own (offset, width, sill, head). The normalizer
 // checks the style against the opening's kind too, so a later kind change that leaves a wrong style is refused.
 import type { HouseDocument } from '../document.ts';
 import { OpError, type OpeningT } from '../edit-ops.ts';
-import { styleProblem } from '../../geom/opening-styles.ts';
+import { resolveStyles, styleProblem } from '../../geom/opening-styles.ts';
+
+/** Why a style can't go on an opening of this kind, with the house's own styles (opening_styles:) counted, or null. */
+export function openingStyleProblem(doc: HouseDocument, style: unknown, kind: string, shaped: boolean): string | null {
+  return styleProblem(style, kind, shaped, resolveStyles((doc.raw() as any).opening_styles).styles);
+}
 
 /** Set (or with null remove) the style of an opening, checked against its kind and shape as the file has them. */
 export function setOpeningStyle(doc: HouseDocument, t: OpeningT, style: unknown) {
@@ -15,7 +20,7 @@ export function setOpeningStyle(doc: HouseDocument, t: OpeningT, style: unknown)
     if (o.style !== undefined) doc.remove([...path, 'style']);
     return { style: null };
   }
-  const why = styleProblem(style, o.type ?? 'window', !!o.shape && o.shape !== 'rect');
+  const why = openingStyleProblem(doc, style, o.type ?? 'window', !!o.shape && o.shape !== 'rect');
   if (why) throw new OpError(why, 'style');
   if (o.style !== style) doc.set([...path, 'style'], style);
   return { style };

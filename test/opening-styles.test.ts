@@ -79,11 +79,11 @@ describe('the parametric boxes', () => {
   });
 
   test('styleProblem names the styles a kind takes', () => {
-    expect(styleIds('door')).toEqual(['flush', 'half-glass', 'full-glass', 'panel']);
-    expect(styleIds('window')).toEqual(['fixed', 'casement', 'two-pane']);
+    expect(styleIds('door')).toEqual(['flush', 'half-glass', 'full-glass', 'panel', 'glass-strip', 'transom-door']);
+    expect(styleIds('window')).toEqual(['fixed', 'casement', 'two-pane', 'transom']);
     expect(styleProblem('half-glass', 'door')).toBeNull();
     expect(styleProblem('two-pane', 'door')).toContain('is a window style');
-    expect(styleProblem('nope', 'window')).toContain('fixed, casement, two-pane');
+    expect(styleProblem('nope', 'window')).toContain('fixed, casement, two-pane, transom');
     expect(styleProblem('fixed', 'open')).toContain('open passage');
     expect(styleProblem('fixed', 'window', true)).toContain('shaped');
   });
@@ -93,7 +93,7 @@ describe('normalizing', () => {
   test('a door keeps its style on the door, a window on the opening', () => {
     const h = normalize(HouseDocument.parse(text).raw());
     expect(h.floors[1].doors.map((d) => [d.name, d.style])).toEqual([['Balcony door', 'half-glass']]);
-    expect(h.floors[0].doors.map((d) => d.style)).toEqual(['flush', 'half-glass', 'full-glass', 'panel']);
+    expect(h.floors[0].doors.map((d) => d.style).slice(0, 4)).toEqual(['flush', 'half-glass', 'full-glass', 'panel']);
     expect(h.floors[0].walls[0].ops.filter((o) => o.kind === 'window').map((o) => o.style)).toEqual(['fixed', 'casement', 'two-pane']);
   });
 

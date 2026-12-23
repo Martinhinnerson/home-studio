@@ -11,7 +11,7 @@ import type {
 } from './spec.ts';
 import { paintProblem, type MaterialSpec } from '../geom/materials.ts';
 import { outlineOf, selfCrossing } from '../geom/opening-shapes.ts';
-import { styleProblem } from '../geom/opening-styles.ts';
+import { resolveStyles, styleProblem, type StyleLib } from '../geom/opening-styles.ts';
 import { balconyRailing, features, poolPads } from './site-features.ts';
 import { buildingOf, mainFloors, postsOf, ramps } from './outbuild.ts';
 import { terrain } from './terrain.ts';
@@ -154,14 +154,14 @@ export function uidOfObject(entryUid: string, name: string): string {
 
 type FloorDefaults = Defaults & Record<string, any>;
 
-function opening(o: any, ow: string, d: FloorDefaults): { kind: Opening['kind']; width: number; off: number } {
+function opening(o: any, ow: string, d: FloorDefaults, styles?: StyleLib): { kind: Opening['kind']; width: number; off: number } {
   if (!isObj(o)) throw new HouseError(`${ow}: an opening is a mapping ({type, offset, width ...})`);
   const kind = get(o, 'type', 'window');
   if (!['window', 'door', 'open'].includes(kind)) throw new HouseError(`${ow}: type must be window, door or open`);
   const width = num(get(o, 'width', kind === 'door' ? d.door_width : d.window_width), `${ow} width`);
   if (!has(o, 'offset')) throw new HouseError(`${ow}: needs offset (metres from the wall's \`from\` point to the opening's near edge)`);
   if (o.style != null) {                                   // a style from the openings library (#357)
-    const why = styleProblem(o.style, kind, has(o, 'shape') && o.shape !== null && o.shape !== 'rect');
+    const why = styleProblem(o.style, kind, has(o, 'shape') && o.shape !== null && o.shape !== 'rect', styles);
     if (why) throw new HouseError(`${ow}: ${why}`);
   }
   return { kind, width, off: num(o.offset, `${ow} offset`) };
@@ -223,6 +223,7 @@ function openings(w: Record<string, any>, where: string): unknown[] {
 }
 
 function windowExtra(op: Opening, o: Record<string, any>, ow: string) {
+  if (op.kind === 'door' && o.style != null) op.style = String(o.style);   // its transom is built with the wall
   if (op.kind !== 'window') return;
   for (const k of ['sill', 'head'] as const) if (has(o, k)) op[k] = num(o[k], `${ow} ${k}`);
   if (o.frame === false) op.frame = false;                 // the window itself is in an imported model
@@ -317,7 +318,7 @@ function finishAndBands(w: Record<string, any>, a: number[], b: number[], horiz:
   return out;
 }
 
-function wall(w0: unknown, i: number, flId: string, d: FloorDefaults): [Wall, Door[]] {
+function wall(w0: unknown, i: number, flId: string, d: FloorDefaults, styles?: StyleLib): [Wall, Door[]] {
   const where = `floor ${flId}, wall ${i + 1}`;
   let w: Record<string, any>;
   if (Array.isArray(w0)) w = { from: w0.slice(0, 2), to: w0.slice(2, 4) };
@@ -325,7 +326,7 @@ function wall(w0: unknown, i: number, flId: string, d: FloorDefaults): [Wall, Do
   else throw new HouseError(`${where}: a wall is {from, to, ...} or [x0, y0, x1, y1]`);
   const a = pt(w.from, `${where} from`);
   const b = pt(w.to, `${where} to`);
-  if (Math.abs(a[0] - b[0]) > 1e-6 && Math.abs(a[1] - b[1]) > 1e-6) return diagonalWall(w, i, flId, d, a, b, where);
+  if (Math.abs(a[0] - b[0]) > 1e-6 && Math.abs(a[1] - b[1]) > 1e-6) return diagonalWall(w, i, flId, d, a, b, where, styles);
   const horiz = Math.abs(a[1] - b[1]) < 1e-6;
   const outer = truthy(get(w, 'outer', false));
   const t = num(get(w, 'thickness', outer ? d.outer_wall : d.wall), `${where} thickness`);
@@ -344,7 +345,7 @@ function wall(w0: unknown, i: number, flId: string, d: FloorDefaults): [Wall, Do
   const doors: Door[] = [];
   openings(w, where).forEach((o: any, j: number) => {
     const ow = `${where}, opening ${j + 1}`;
-    const { kind, width: w0, off } = opening(o, ow, d);
+    const { kind, width: w0, off } = opening(o, ow, d, styles);
     const sh = shapeSpec(o, ow, kind);
     const width = sh?.points ? Math.max(...sh.points.map((p) => p[0])) : w0;
     const lo = sign > 0 ? a[axis] + off : a[axis] - off - width;
@@ -400,7 +401,7 @@ function wall(w0: unknown, i: number, flId: string, d: FloorDefaults): [Wall, Do
 
 /** A wall at an angle: built along its own axis (local x from `from`, 0 .. length) and turned into
  *  place. Its rect is the bounding box. */
-function diagonalWall(w: Record<string, any>, i: number, flId: string, d: FloorDefaults, a: number[], b: number[], where: string): [Wall, Door[]] {
+function diagonalWall(w: Record<string, any>, i: number, flId: string, d: FloorDefaults, a: number[], b: number[], where: string, styles?: StyleLib): [Wall, Door[]] {
   const outer = truthy(get(w, 'outer', false));
   const t = num(get(w, 'thickness', outer ? d.outer_wall : d.wall), `${where} thickness`);
   const dx = b[0] - a[0];
@@ -418,7 +419,7 @@ function diagonalWall(w: Record<string, any>, i: number, flId: string, d: FloorD
   const doors: Door[] = [];
   openings(w, where).forEach((o: any, j: number) => {
     const ow = `${where}, opening ${j + 1}`;
-    const { kind, width: w0, off } = opening(o, ow, d);
+    const { kind, width: w0, off } = opening(o, ow, d, styles);
     const sh = shapeSpec(o, ow, kind);
     const width = sh?.points ? Math.max(...sh.points.map((p) => p[0])) : w0;
     const lo = off;
@@ -846,6 +847,8 @@ export function normalize(raw: unknown, opts: NormalizeOptions = {}): House {
   const floors = house.floors;
   if (!Array.isArray(floors) || floors.length === 0) throw new HouseError('the house needs at least one floor');
   const ids = uids(house);
+  const { styles: localStyles, problems: styleProblems } = resolveStyles(house.opening_styles);   // the house's own door and window styles (#357)
+  if (styleProblems.length) throw new HouseError(styleProblems.join('\n'));
 
   const outFloors: Floor[] = floors.map((fl: any, k: number) => {
     if (!isObj(fl)) throw new HouseError(`floor ${k + 1} must be a mapping`);
@@ -853,7 +856,7 @@ export function normalize(raw: unknown, opts: NormalizeOptions = {}): House {
     const id = pyStr(fl.id);
     const fd: FloorDefaults = { ...d };
     for (const x of ['wall', 'outer_wall', 'sill', 'head', 'door_height', 'cut', 'height'] as const) if (has(fl, x)) (fd as any)[x] = fl[x];
-    const built = (Array.isArray(fl.walls) ? fl.walls : []).map((w: unknown, i: number) => wall(w, i, id, fd));
+    const built = (Array.isArray(fl.walls) ? fl.walls : []).map((w: unknown, i: number) => wall(w, i, id, fd, localStyles));
     const z = num(get(fl, 'z', 0), `floor ${id} z`);
     const building = buildingOf(fl, id);           // a detached building's floor (#122): it has a façade down to the garden
     let facade = has(fl, 'facade') ? fl.facade : z >= (building ? Number(site0.grade ?? 0) - 1e-6 : 0) ? get(house, 'facade', 'brick') : false;
@@ -989,6 +992,7 @@ export function normalize(raw: unknown, opts: NormalizeOptions = {}): House {
     site,
     materials: mats,
     floors: outFloors,
+    ...(Object.keys(localStyles).length ? { openingStyles: localStyles } : {}),
     grid: house.grid ?? null,
     car: house.car ?? null,
     extra: house.extra ?? house.twin ?? null,

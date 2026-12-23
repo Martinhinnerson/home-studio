@@ -15,6 +15,17 @@ site:
   ground: lawn
   roof: {type: gable, ridge: x, pitch: 30, overhang: 0.3, material: roof_tiles}
 
+# the house's own door and window styles, looked up before the built-in ones
+opening_styles:
+  front:                     # a front door made from the built-in glass-strip
+    like: glass-strip
+    label: Front door
+    strip: {at: 0.65, width: 0.12, bottom: 0.25, top: 0.2}
+  wide-transom:
+    like: transom
+    cols: 3
+    transom: {height: 0.3, bar: 0.04}
+
 floors:
   - id: ground
     name: Ground floor
@@ -33,7 +44,15 @@ floors:
           - {type: window, offset: 5.5, width: 0.9, style: fixed}
           - {type: window, offset: 6.6, width: 0.9, style: casement}
           - {type: window, offset: 7.7, width: 1.0, style: two-pane}
-      - {from: [9, 0], to: [9, 5], outer: true}
+      - from: [9, 0]
+        to: [9, 5]
+        outer: true
+        openings:
+          - {type: door, offset: 0.3, width: 0.9, style: glass-strip, door: {name: Strip door, opens: e}}
+          - {type: door, offset: 1.5, width: 0.95, style: front, door: {name: House front door, opens: e, material: timber}}
+          - {type: door, offset: 2.8, width: 0.9, style: transom-door, door: {name: Transom door, opens: e}}
+          - {type: window, offset: 3.9, width: 0.5, style: transom}
+          - {type: window, offset: 4.4, width: 0.5, style: wide-transom, sill: 0.6, head: 2.1}
       - {from: [9, 5], to: [0, 5], outer: true, openings: [{type: window, offset: 3.5, width: 1.2}]}
       - {from: [0, 5], to: [0, 0], outer: true}
     rooms:

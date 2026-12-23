@@ -1,7 +1,9 @@
 # Openings library: door and window styles (#357, #358)
 
-Status: the first slice is built (the `style:` key, 4 door styles, 3 window styles, `opening.set style`). The rest of this
-note is the plan for the next slices.
+Status: the first slice is built (the `style:` key, 4 door styles, 3 window styles, `opening.set style`). The second slice
+adds house-local `opening_styles:` (like + overrides, validated with the problem's place), `opening.add style`, and
+the styles `glass-strip`, `transom-door` and `transom` (one id per kind). Personal styles (~/.config) are designed, not built.
+Left: threshold, sliding-patio, double, GLB models, the inspector picker, `style.add/set/delete` ops.
 
 ## How openings work today
 
