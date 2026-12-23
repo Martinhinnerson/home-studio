@@ -34,6 +34,7 @@ const USAGE = `usage:
   home-studio cutfill <from.yaml> <to.yaml> [--boundary "x,y;..."] [--step M] [--json]  (cut and fill m³, cutfill --help)
   home-studio commission <house.yaml> --snapshot f [--json] [--approve id,id|--approve-all-above 0.8] [--dry-run]  (commission --help)
   home-studio runoff  <house.yaml> [--step M] [--json]  (slope, downhill flow, depressions, doors at risk from runoff)
+  home-studio foundation <house.yaml> [--compare slab,piers] [--json]  (house meets sloping ground: exposed height, cut/fill, door thresholds, piers)
   home-studio sun     <house.yaml> [--date YYYY-MM-DD] [--lat N --lon E] [--north DEG] [--json]  (hours of direct sun per window)
   home-studio coverage <house.yaml> [--floor F] [--kind motion|camera] [--json]  (sensor/camera coverage per room, candidate positions)
   home-studio task    <list|show|add|take|note|done|drop|next> ...  (task --help)
@@ -101,6 +102,7 @@ async function main() {
   if (cmd === 'health') { process.exitCode = await (await import('./health.ts')).runHealth(rest); return; }
   if (cmd === 'playback') { process.exitCode = await (await import('./playback.ts')).runPlayback(rest); return; }
   if (cmd === 'runoff') { process.exitCode = (await import('./runoff.ts')).runRunoff(rest); return; }
+  if (cmd === 'foundation') { process.exitCode = (await import('./foundation.ts')).runFoundation(rest); return; }
   if (cmd === 'sun') { process.exitCode = await (await import('./sun.ts')).runSun(rest); return; }
   if (cmd === 'coverage') { process.exitCode = await (await import('./coverage.ts')).runCoverage(rest); return; }
   if (cmd === 'task') return (await import('./task.ts')).runTaskCli(rest);

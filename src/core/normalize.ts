@@ -80,6 +80,23 @@ function rect(v: unknown, where: string): Rect {
 }
 
 /** site.registration (#255): {units, rigid?, datum, controls: [{name?, local: [x, y], survey: [E, N], local_z?, survey_z?}]}. */
+function foundationOf(v: unknown): import('./spec.ts').Foundation {
+  const bad = (m: string) => { throw new HouseError(`foundation: ${m}`); };
+  if (!isObj(v)) return bad('must be a mapping {type, level, steps, spacing, crawl, sill}');
+  const types = ['slab', 'stepped', 'walkout', 'piers', 'raised'] as const;
+  const type = has(v, 'type') ? String(v.type) : 'slab';
+  if (!(types as readonly string[]).includes(type)) return bad(`type must be one of ${types.join(', ')}, got ${JSON.stringify(v.type)}`);
+  const out: import('./spec.ts').Foundation = { type: type as (typeof types)[number] };
+  if (has(v, 'level')) out.level = num(v.level, 'foundation.level');
+  if (has(v, 'axis')) { if (v.axis !== 'x' && v.axis !== 'y') return bad('axis must be x or y'); out.axis = v.axis; }
+  if (has(v, 'steps')) {
+    if (!Array.isArray(v.steps)) return bad('steps must be a list of {at, level}');
+    out.steps = v.steps.map((s, i) => { if (!isObj(s)) return bad(`steps[${i}] must be {at, level}`); return { at: num(s.at, `foundation.steps[${i}].at`), level: num(s.level, `foundation.steps[${i}].level`) }; }).sort((a, b) => a.at - b.at);
+  }
+  for (const k of ['spacing', 'crawl', 'sill'] as const) if (has(v, k)) { const n = num(v[k], `foundation.${k}`); if (n < 0 || (k === 'spacing' && n === 0)) return bad(`${k} must be ${k === 'spacing' ? 'above' : 'at least'} 0`); out[k] = n; }
+  return out;
+}
+
 function registrationOf(v: unknown): import('./spec.ts').SiteRegistration {
   if (!isObj(v)) throw new HouseError('site.registration must be a mapping {units, controls}');
   const units = v.units === undefined ? 'm' : String(v.units);
@@ -1032,12 +1049,14 @@ export function normalize(raw: unknown, opts: NormalizeOptions = {}): House {
     mats[k] = v as MaterialSpec;
   }
   const language = get(house, 'language', 'en');
+  const foundation = has(house, 'foundation') && house.foundation !== null ? foundationOf(house.foundation) : null;
   const result: House = {
     format: 1,
     name: truthy(house.house) ? String(house.house) : truthy(house.name) ? String(house.name) : 'House',
     language: language === null ? 'en' : String(language),
     defaults: d,
     site,
+    ...(foundation ? { foundation } : {}),
     materials: mats,
     floors: outFloors,
     ...(Object.keys(localStyles).length ? { openingStyles: localStyles } : {}),

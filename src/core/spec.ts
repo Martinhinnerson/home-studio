@@ -449,12 +449,24 @@ export interface Site {
   rain?: Record<string, number | string>;
 }
 
+/** How the house meets sloping ground (#248, roadmap F3). Absent = slab: the floors stay where they are. */
+export interface Foundation {
+  type: 'slab' | 'stepped' | 'walkout' | 'piers' | 'raised';
+  level?: number;                          // the lowest house floor's level (default: its z)
+  axis?: 'x' | 'y';                        // stepped: the axis the steps run along (default x)
+  steps?: { at: number; level: number }[]; // stepped: from `at` on the floor is `level` m from the base level
+  spacing?: number;                        // piers: grid spacing, m
+  crawl?: number;                          // piers, raised: least clear height under the floor, m
+  sill?: number;                           // walkout: floor above the lowest ground under the footprint, m
+}
+
 export interface House {
   format: 1;
   name: string;
   language: string;        // 'en' | 'sv': names and element ids
   defaults: Defaults;
   site: Site;
+  foundation?: Foundation;   // only when the file has one (#248)
   materials: Record<string, import('../geom/materials.ts').MaterialSpec>;
   floors: Floor[];         // bottom up
   grid?: Record<string, unknown> | null;     // pass-through: the fuse box (HA)

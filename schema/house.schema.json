@@ -2091,6 +2091,20 @@
   "car": {
    "type": "object"
   },
+  "foundation": {
+   "type": "object",
+   "description": "how the house meets a sloping plot (#248): slab (default, the floors where they are), stepped, walkout, piers, raised",
+   "additionalProperties": false,
+   "properties": {
+    "type": {"enum": ["slab", "stepped", "walkout", "piers", "raised"]},
+    "level": {"type": "number", "description": "the lowest house floor's level, m (default: its z)"},
+    "axis": {"enum": ["x", "y"], "description": "stepped: the axis the steps run along"},
+    "steps": {"type": "array", "description": "stepped: where the floor changes level, along axis", "items": {"type": "object", "additionalProperties": false, "required": ["at", "level"], "properties": {"at": {"type": "number"}, "level": {"type": "number", "description": "m relative to the base level, from `at` on"}}}},
+    "spacing": {"type": "number", "description": "piers: grid spacing, m (default 2.4)"},
+    "crawl": {"type": "number", "description": "piers, raised: the least clear height under the floor, m (default 0.4)"},
+    "sill": {"type": "number", "description": "walkout: floor height above the lowest ground under the footprint, m (default 0.15)"}
+   }
+  },
   "twin": {
    "type": "object",
    "description": "extra data passed through to the viewer (House.extra)"

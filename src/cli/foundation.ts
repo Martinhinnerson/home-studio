@@ -1,0 +1,51 @@
+// home-studio foundation <house.yaml> [--compare slab,piers] [--json]   (#248, F3)
+import { readFileSync } from 'node:fs';
+import { dirname, resolve } from 'node:path';
+import { loadHouse, problemText } from '../core/index.ts';
+import { analyseFoundation, compareFoundations, FOUNDATION_TYPES, type FoundationReport, type FoundationType } from '../geom/foundation.ts';
+
+const HELP = `usage: home-studio foundation <house.yaml> [--compare slab,piers] [--json]
+How the house meets the solved ground under its footprint (the house's \`foundation:\`, default slab): exposed foundation height
+round the perimeter, cut and fill, door thresholds against the ground outside (level, step, stairs, buried), piers, and ground above
+the floor inside the footprint (needs excavation). --compare lists strategies (${FOUNDATION_TYPES.join(', ')}) side by side. Read-only.`;
+
+function show(r: FoundationReport): string[] {
+  const o = [`foundation ${r.type}: floor ${r.floor.min.toFixed(2)}..${r.floor.max.toFixed(2)} m, footprint ${r.footprint.area} m²`];
+  o.push(`  exposed height ${r.exposed.min.toFixed(2)}..${r.exposed.max.toFixed(2)} m (buried ${r.exposed.buriedLength} m of ${r.exposed.perimeter} m perimeter)`);
+  o.push(`  cut ${r.cut} m³, fill ${r.fill} m³, net ${r.net} m³`);
+  o.push(r.holes.needsExcavation ? `  ground above floor: ${r.holes.area} m², up to ${r.holes.maxDepth} m (needs excavation)` : '  no ground above the floor');
+  for (const d of r.doors) o.push(`  door ${d.id}: ${d.kind}, rise ${d.rise.toFixed(2)} m${d.steps ? `, ${d.steps} step(s)` : ''}${d.ramp ? `, or a ${d.rampLength} m ramp` : ''}`);
+  if (r.piers) o.push(`  piers ${r.piers.count} at ~${r.piers.spacing} m, height ${r.piers.min.toFixed(2)}..${r.piers.max.toFixed(2)} m${r.piers.short ? `, ${r.piers.short} too short` : ''}`);
+  for (const w of r.warnings) o.push(`  ! ${w}`);
+  return o;
+}
+
+export function runFoundation(argv: string[]): number {
+  const pos: string[] = []; let json = false, compare: string | null = null;
+  for (let i = 0; i < argv.length; i++) {
+    const a = argv[i];
+    if (a === '--json') json = true;
+    else if (a === '--help' || a === '-h') { console.log(HELP); return 0; }
+    else if (a === '--compare') compare = argv[++i] ?? '';
+    else pos.push(a);
+  }
+  if (pos.length !== 1) { console.error(HELP); return 1; }
+  try {
+    const path = resolve(pos[0]);
+    const l = loadHouse(readFileSync(path, 'utf8'), { dir: dirname(path), lenient: true });
+    if (l.problems.length) throw new Error(`${pos[0]}: ${problemText(l.problems)}`);
+    if (compare !== null) {
+      const types = compare.split(',').map((s) => s.trim()).filter(Boolean);
+      const bad = types.filter((t) => !(FOUNDATION_TYPES as string[]).includes(t));
+      if (bad.length || types.length < 1) { console.error(`--compare takes strategies from ${FOUNDATION_TYPES.join(', ')}`); return 1; }
+      const c = compareFoundations(l.house, types as FoundationType[]);
+      if (!c) { console.error('the house has no outer walls to put a foundation under'); return 2; }
+      if (json) console.log(JSON.stringify(c.rows, null, 2)); else { console.log(c.table); for (const r of c.rows) for (const w of r.warnings) console.log(`! ${r.type}: ${w}`); }
+      return 0;
+    }
+    const r = analyseFoundation(l.house);
+    if (!r) { console.error('the house has no outer walls to put a foundation under'); return 2; }
+    if (json) console.log(JSON.stringify(r, null, 2)); else console.log(show(r).join('\n'));
+    return 0;
+  } catch (e) { console.error(e instanceof Error ? e.message : String(e)); return 2; }
+}
