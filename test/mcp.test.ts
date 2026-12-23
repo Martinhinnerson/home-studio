@@ -118,13 +118,13 @@ describe('protocol', () => {
   test('the tool list is small, and apply exists only with --write', async () => {
     const readOnly = await start().init(), writing = await start(project, '--write').init();
     const list = (await readOnly.request('tools/list')).result, all = (await writing.request('tools/list')).result;
-    expect(list.tools.map((t: any) => t.name)).toEqual(['inspect', 'query', 'health', 'preview', 'dry_run', 'proposal', 'recipe', 'knowledge']);
-    expect(all.tools.map((t: any) => t.name)).toEqual(['inspect', 'query', 'health', 'preview', 'dry_run', 'proposal', 'recipe', 'knowledge', 'apply']);
+    expect(list.tools.map((t: any) => t.name)).toEqual(['inspect', 'query', 'health', 'preview', 'dry_run', 'proposal', 'recipe', 'trial', 'knowledge']);
+    expect(all.tools.map((t: any) => t.name)).toEqual(['inspect', 'query', 'health', 'preview', 'dry_run', 'proposal', 'recipe', 'trial', 'knowledge', 'apply']);
     // proposal and recipe store files of their own, so they never claim to be read-only; with --write they also change the house
-    expect(list.tools.filter((t: any) => !t.annotations.readOnlyHint).map((t: any) => [t.name, t.annotations.destructiveHint])).toEqual([['proposal', false], ['recipe', false]]);
-    expect(all.tools.filter((t: any) => !t.annotations.readOnlyHint).map((t: any) => [t.name, t.annotations.destructiveHint])).toEqual([['proposal', true], ['recipe', true], ['apply', true]]);
-    expect(JSON.stringify(list).length).toBeLessThan(5200);    // every agent session pays for this
-    expect(JSON.stringify(all).length).toBeLessThan(5750);
+    expect(list.tools.filter((t: any) => !t.annotations.readOnlyHint).map((t: any) => [t.name, t.annotations.destructiveHint])).toEqual([['proposal', false], ['recipe', false], ['trial', false]]);
+    expect(all.tools.filter((t: any) => !t.annotations.readOnlyHint).map((t: any) => [t.name, t.annotations.destructiveHint])).toEqual([['proposal', true], ['recipe', true], ['trial', true], ['apply', true]]);
+    expect(JSON.stringify(list).length).toBeLessThan(5850);    // every agent session pays for this
+    expect(JSON.stringify(all).length).toBeLessThan(6450);
     const before = await readFile(house(), 'utf8');
     const r = await readOnly.request('tools/call', { name: 'apply', arguments: { ops: [], expect: 'x' } });
     expect(r.error).toEqual({ code: -32602, message: 'unknown tool: apply' });
@@ -199,7 +199,7 @@ describe('same results as the CLI', () => {
     expect(summary.extentMetres).toEqual([-1, -1, 20, 20]);
     expect(summary.marks.length).toBeGreaterThan(0);
     expect(summary.marks[0]).toMatchObject({ n: expect.any(Number), id: expect.any(String) });
-    expect(summary.legend).toBeUndefined();   // that file is gone by now
+    expect(summary.legend).toMatch(/^@[\w-]{12}$/);   // a handle to this session's copy, not the temporary file
   });
 
   test('long output comes in pages that join to the whole', async () => {

@@ -21,7 +21,9 @@ export type ProviderEvent =
   | { type: 'text'; delta: string }
   | { type: 'tool'; name: string; summary: string }
   /** a tool call finished: its files (proposals) can be read now */
-  | { type: 'tool_done' };
+  | { type: 'tool_done' }
+  /** the agent's session now holds this turn's message: resume it even if the turn is stopped */
+  | { type: 'session'; session: string };
 export interface TurnResult { session?: string; usage?: { inputTokens: number; outputTokens: number; costUsd?: number } }
 
 export interface Provider {
@@ -45,6 +47,7 @@ export function toolSummary(name: string, input: Record<string, unknown> = {}): 
     case 'health': return 'Checking the house for problems';
     case 'preview': return input.view === 'iso' ? 'Drawing a 3D view' : 'Drawing a plan';
     case 'dry_run': return 'Trying an edit without saving it';
+    case 'trial': return 'Comparing layouts';
     case 'proposal': return input.action === 'create' ? 'Writing a proposal for you to review' : `Proposal: ${short(input.action ?? 'list')}`;
     default: return `Using ${short(name)}`;
   }

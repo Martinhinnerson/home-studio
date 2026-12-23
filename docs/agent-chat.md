@@ -43,6 +43,20 @@ aborted), `unavailable` (not installed).
 When the draft differs from the one of the last finished turn, the block also says `draft: edited since your last answer,
 inspect again` (a model otherwise answers from what it read before).
 
+**The house's files.** When the draft was opened from a served house, the request names it (`house`), and the files the
+draft refers to (models, textures, images) are copied read-only from that house's folder into the conversation's
+(`src/agent/assets.ts`), so `health` and 3D previews see them. Copies, not links; only referenced asset types, never
+JSON, YAML, hidden or credential-like files; a link leading out of the house folder is refused; at most 32 MB a file,
+128 MB and 300 files in all. What was left out is named in the context. A house opened from disk in the browser, or a
+recovered draft, has no folder the server can read: the agent is told its copy lacks the files.
+
+**Decisions.** The page sends what the person did with proposal cards since the last finished turn (`decisions`:
+accepted with groups, rejected, or undone), and the context block tells the agent.
+
+**Stop.** The provider reports its session as soon as it holds the message (`session` event: Claude Code once the model
+starts answering; Codex by saving the stopped exchange to its history), so the next message continues from it. Stopped
+before that, the message is repeated to the agent with the next one, under `[Earlier in this conversation]`.
+
 **Older proposals.** A proposal is bound to the revision it was made against. When the next message brings a changed
 draft, earlier proposals stay in the folder as stale (the agent sees them so in `proposal list`); they are not sent
 again. If the agent rebases one (`proposal check --rebase`) onto the new draft it is sent again with the new revision.
@@ -89,7 +103,7 @@ are refused, and nothing logs a message, a draft or an answer.
 
 Tests: `test/agent.test.ts` (requests, conversations, the fake, the Claude provider against
 `test/fixtures/agent/fake-claude.ts`, Stop and timeouts kill the process) and `test/agent-api.test.ts` (routes and access
-checks). Neither calls a real model.
+checks). Neither calls a real model. `test/agent-context.test.ts` covers the house's files, decisions and Stop.
 
 ## Codex (#274)
 

@@ -21,7 +21,7 @@ export const QUERY_COMMANDS = ['contents', 'near', 'clearance', 'violations', 'g
 
 export const CHANGE: Record<'ops' | 'do', Schema> = {
   ops: d({ type: 'array', items: { type: 'object' } }, 'edit operations'),
-  do: d({ type: 'object', properties: { command: { type: 'string', enum: ['centre-window', 'against', 'match-pad'] }, target: S, options: { type: 'object' } }, required: ['command'], additionalProperties: false }, 'semantic command, instead of ops'),
+  do: d({ type: 'object', properties: { command: { type: 'string', enum: ['centre-window', 'against', 'match-pad'] }, target: S, options: { type: 'object' } }, required: ['command'], additionalProperties: false }, 'instead of ops'),
 };
 
 const B: Schema = { type: 'boolean' };
@@ -38,6 +38,19 @@ const recipe = (write: boolean): Tool => ({
   annotations: { readOnlyHint: false, destructiveHint: write },
 });
 
+/** `trial` actions (design trials, cli/trial.ts); the second list changes the house or removes layouts and needs --write. */
+export const TRIAL_ACTIONS = ['run', 'compare', 'list', 'propose'], TRIAL_WRITES = ['adopt', 'discard'];
+// `run` and `propose` store files beside the house even without --write, so it is never readOnlyHint.
+const trial = (write: boolean): Tool => ({
+  name: 'trial',
+  description: `Try layouts: run (set, expect, layouts={name:[ops]}), compare, list, propose${write ? ', adopt, discard' : ''}.`,
+  inputSchema: object({ action: { type: 'string', enum: write ? [...TRIAL_ACTIONS, ...TRIAL_WRITES] : TRIAL_ACTIONS }, set: S, layout: S, expect: S, layouts: { type: 'object' }, title: S, reason: S, json: B, offset: I }, ['action']),
+  annotations: { readOnlyHint: false, destructiveHint: write },
+});
+
+/** Numbered references (#313): "#7" as an op's target, read from these marks legends. */
+const REFS: Record<string, Schema> = { legends: { type: 'array', items: S }, image: S };
+
 /** Read-only questions about the model joined to Home Assistant snapshot files (core/home-knowledge.ts). */
 const knowledge = read('knowledge', 'Model + HA snapshot files: window contacts, batteries, links. answer: present|absent|unknown.',
   object({ ask: { type: 'string', enum: ['windows', 'batteries', 'links'] }, snapshot: SNAPSHOTS, links: S,
@@ -49,6 +62,7 @@ export const browses = (tool: string, args: Record<string, unknown>) => tool ===
 /** Whether a call writes any file: such a call is never killed halfway. */
 export const writes = (tool: string, args: Record<string, unknown>) => tool === 'apply'
   || (tool === 'recipe' && (args.action === 'propose' || args.action === 'apply'))
+  || (tool === 'trial' && args.action !== 'compare' && args.action !== 'list')
   || (tool === 'proposal' && !(args.action === 'list' || args.action === 'show' || (args.action === 'check' && !args.rebase)));
 
 // It stores files of its own even without --write, so it is never readOnlyHint.
@@ -70,16 +84,17 @@ export function tools(write: boolean): Tool[] {
       object({ since: S, snapshot: SNAPSHOTS, json: B, offset: I })),
     read('preview', 'Floor plan PNG; view "iso" is 3D. floor "site" = garden; focus frames.',
       object({ view: { type: 'string', enum: ['plan', 'iso'] }, floor: S, focus: S, layers: d(S, 'comma list: rooms,walls,furniture,devices,labels,ids,relief'), pixels: I,
-        bounds: d(S, 'crop x0,y0,x1,y1'), marks: d({ type: 'boolean' }, 'number objects; text maps them to ids') })),
+        bounds: d(S, 'crop x0,y0,x1,y1'), marks: d({ type: 'boolean' }, 'number objects; ops take "#7" with legends') })),
     read('dry_run', 'Try a change, not written. First call help="ops" (or an op name, or "do"). preview=true: before/after plan.',
-      object({ ...CHANGE, expect: d(S, 'revision; needed for ids like main.walls[0]'), preview: B, floor: S, help: S, offset: I })),
+      object({ ...CHANGE, ...REFS, expect: d(S, 'for ids like main.walls[0]'), preview: B, floor: S, help: S, offset: I })),
     proposal(write),
     recipe(write),
+    trial(write),
     knowledge,
     ...(write ? [{
-      name: 'apply', description: 'Write a change to the house file. ops or do exactly as in dry_run; expect = current revision.',
+      name: 'apply', description: 'Write a change, as in dry_run; expect = current revision.',
       // `do` is checked against the full schema above, without paying for it twice
-      inputSchema: object({ ops: { type: 'array', items: { type: 'object' } }, do: { type: 'object' }, expect: S }, ['expect']),
+      inputSchema: object({ ops: { type: 'array', items: { type: 'object' } }, do: { type: 'object' }, ...REFS, expect: S }, ['expect']),
       annotations: { readOnlyHint: false, destructiveHint: true },
     }] : []),
   ];

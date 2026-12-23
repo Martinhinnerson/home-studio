@@ -2,7 +2,7 @@
 // read the streamed answer and review proposals. The contract is src/agent/protocol.ts; the server side is elsewhere.
 // Nothing here edits or saves the house: proposals are reviewed by proposal-review.ts. Model and server text is
 // only ever set as textContent.
-import { LIMITS, type AgentErrorCode, type AgentEvent, type AgentInfo, type ChatContext, type ChatRequest, type ContextRef, type ProviderInfo } from '../agent/protocol.ts';
+import { LIMITS, type AgentErrorCode, type AgentEvent, type AgentInfo, type ChatContext, type ChatRequest, type ContextRef, type ProposalDecision, type ProviderInfo } from '../agent/protocol.ts';
 import { chatMarks } from './chat-marks.ts';
 import type { Editor, Selection } from './editor.ts';
 import { proposalCard } from './proposal-review.ts';
@@ -56,6 +56,8 @@ export async function mountAgentPanel(ed: Editor, vp: Viewport, opts: AgentPanel
   let turn: AbortController | null = null;
   let session = ed.session;
   const cards = new Map<string, HTMLElement>();   // by proposal id: a repeated one replaces its card
+  // What was done with the cards, and what the agent has already been told of it (by proposal id).
+  const decided = new Map<string, ProposalDecision>(), told = new Map<string, string>();
   const removed = new Set<string>();       // context chips taken away: 'view', 'floor', 'sel:<id>'
   let selectionKey = '';
 
@@ -138,6 +140,23 @@ export async function mountAgentPanel(ed: Editor, vp: Viewport, opts: AgentPanel
     return c;
   }
 
+  /** What the next message tells about the cards. An accepted card that is open again was undone. */
+  function news(): ProposalDecision[] {
+    return [...decided.values()].map((d): ProposalDecision => (d.decision === 'accepted' && cards.get(d.id)?.dataset.state !== 'accepted'
+      ? { id: d.id, decision: 'undone' } : d)).filter((d) => told.get(d.id) !== d.decision).slice(0, LIMITS.decisions);
+  }
+  log.addEventListener('proposal-accepted', (e) => {
+    const d = (e as CustomEvent<{ groups: string[]; proposal: { id: string } }>).detail;
+    told.delete(d.proposal.id);
+    decided.set(d.proposal.id, { id: d.proposal.id, decision: 'accepted', groups: d.groups.slice(0, LIMITS.decisions) });
+    renderContext();
+  });
+  log.addEventListener('proposal-rejected', (e) => {
+    const { id } = (e as CustomEvent<{ proposal: { id: string } }>).detail.proposal;
+    decided.set(id, { id, decision: 'rejected' });
+    renderContext();
+  });
+
   let draftChars = 0;
   let contextSignature = '';
   function renderContext(): void {
@@ -163,6 +182,7 @@ export async function mountAgentPanel(ed: Editor, vp: Viewport, opts: AgentPanel
     chips.replaceChildren(...shown);
     sends.textContent = !ed.doc || !connected ? 'Open a house to ask about it.'
       : `Sends your message, the unsaved draft (${count(draftChars)} characters)`
+        + (news().length ? ', what you did with its proposals' : '')
         + (kept.length ? ' and the context above.' : '. No other context.')
         + (over > 0 ? ` Only the first ${LIMITS.selection} selected objects are sent.` : '')
         + ` Destination: ${connected.destination}`;
@@ -206,6 +226,8 @@ export async function mountAgentPanel(ed: Editor, vp: Viewport, opts: AgentPanel
     conversation = crypto.randomUUID();
     removed.clear();
     cards.clear();
+    decided.clear();
+    told.clear();
     log.replaceChildren();
     activity.textContent = '';
     if (why) notice(why);
@@ -219,6 +241,9 @@ export async function mountAgentPanel(ed: Editor, vp: Viewport, opts: AgentPanel
     const text = ed.doc.toString();
     if (text.length > LIMITS.draft) return void add(el('p', { class: 'chat-error', role: 'alert' }, `The draft is too large to send (${count(text.length)} of at most ${count(LIMITS.draft)} characters).`));
     const request: ChatRequest = { provider: connected.id, conversation, message, draft: { text }, context: context() };
+    if (ed.source?.example) request.house = ed.source.example;
+    const decisions = news();
+    if (decisions.length) request.decisions = decisions;
     const reply = el('div', { class: 'chat-msg agent' });
     const asked = el('div', { class: 'chat-msg you' }, message);
     add(asked);
@@ -257,12 +282,15 @@ export async function mountAgentPanel(ed: Editor, vp: Viewport, opts: AgentPanel
         activity.textContent = event.summary || event.name;
       } else if (event.type === 'proposal') {
         words = null;
+        decided.delete(event.proposal.id);      // a rebased proposal is a new question
+        told.delete(event.proposal.id);
         const card = proposalCard(ed, event.proposal, { goTo: opts.goTo }), old = cards.get(event.proposal.id);
         if (old?.isConnected) old.replaceWith(card);
         else add(card, reply);
         cards.set(event.proposal.id, card);
       } else if (event.type === 'done') {
         ended = true;
+        for (const d of decisions) told.set(d.id, d.decision);
         const u = event.usage;
         const parts = [
           ...(tools ? [`${tools} tool call${tools > 1 ? 's' : ''}`] : []),

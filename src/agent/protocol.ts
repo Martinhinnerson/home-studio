@@ -19,6 +19,9 @@ export interface ContextRef { kind: string; id: string; label: string }
 export interface ChatContext { view?: 'plan' | '3d' | 'site'; floor?: string; selection?: ContextRef[] }
 
 /** POST /api/agent/chat (application/json). The answer streams as one AgentEvent per line. Aborting the request stops the turn. */
+/** What the person did with a proposal card since the last turn; 'undone' = accepted and then undone. */
+export interface ProposalDecision { id: string; decision: 'accepted' | 'rejected' | 'undone'; groups?: string[] }
+
 export interface ChatRequest {
   provider: ProviderId;
   /** chosen by the page, [a-z0-9-]{8,64}; the same value continues a conversation */
@@ -27,6 +30,9 @@ export interface ChatRequest {
   /** the unsaved draft as it is now; the agent sees only this copy */
   draft: { text: string };
   context?: ChatContext;
+  /** the served house the draft was opened from (GET /api/examples): its model files are copied for the agent */
+  house?: string;
+  decisions?: ProposalDecision[];
 }
 /** DELETE /api/agent/chat?conversation=ID forgets the conversation and its temporary folder. */
 
@@ -39,4 +45,4 @@ export type AgentEvent =
   | { type: 'error'; code: AgentErrorCode; message: string };
 
 export type AgentErrorCode = 'invalid_input' | 'unavailable' | 'busy' | 'timeout' | 'provider_failed';
-export const LIMITS = { message: 8_000, draft: 2_000_000, selection: 50, turnMs: 300_000, running: 2 } as const;
+export const LIMITS = { message: 8_000, draft: 2_000_000, selection: 50, decisions: 50, turnMs: 300_000, running: 2 } as const;

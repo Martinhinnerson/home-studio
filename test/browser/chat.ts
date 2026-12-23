@@ -101,6 +101,21 @@ async function endToEnd(): Promise<void> {
   assert.equal(await page.evaluate(() => (window as any).studio.ed.doc.toString()), draft, 'a proposal edits nothing by itself');
   await shot(page, 'server-proposal');
 
+  // the agent is told what was done with its card, once
+  const sent = async (message: string) => {
+    const request = page.waitForRequest((r) => r.url().endsWith('/api/agent/chat') && r.method() === 'POST');
+    await say(page, message);
+    const body = JSON.parse((await request).postData()!);
+    await idle(page);
+    return body;
+  };
+  await page.locator('.proposal-card button', { hasText: /^Reject/ }).first().click();
+  assert.match(await page.locator('.chat-sends').innerText(), /what you did with its proposals/);
+  const told = await sent('I said no');
+  assert.equal(told.house, 'workshop', 'the served house is named, for its model files');
+  assert.deepEqual(told.decisions.map((d: any) => d.decision), ['rejected']);
+  assert.equal((await sent('anything else?')).decisions, undefined);
+
   // Stop mid-answer, then ask again at once
   await say(page, 'slow');
   await page.waitForFunction(() => [...document.querySelectorAll('.chat-text')].at(-1)!.textContent!.includes('..'));

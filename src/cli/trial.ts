@@ -159,6 +159,16 @@ export async function discardTrials(house: string, set: string, layout?: string)
   return { set, removed: layouts.map((a) => a.trial!.layout), house: { before, after, untouched: before === after, atBase: after === layouts[0].base.revision } };
 }
 
+export const trialReportText = (r: TrialReport) =>
+  trialTable(r.comparison) + `\nhouse ${r.house.untouched ? 'untouched' : 'CHANGED meanwhile'} (${r.house.revision.slice(0, 12)})${r.stale ? '; the house is no longer at this revision: adopt is refused' : ''}`;
+
+/** The code and exit status of a trial command's error, the same for the CLI and MCP. */
+export function trialFailure(e: unknown): { code: string; status: number; message: string } {
+  const code = e instanceof AltError || e instanceof ProposalError ? e.code : e instanceof CommitConflict ? 'stale' : 'invalid_input';
+  const status = e instanceof ProposalError ? PROPOSAL_EXIT[e.code] : code === 'stale' || code === 'conflict' ? 3 : code === 'not_found' ? 4 : 2;
+  return { code, status, message: (e as Error).message };
+}
+
 export async function runTrial(argv: string[]): Promise<number> {
   const json = argv.includes('--json'), flags: Record<string, string> = {}, pos: string[] = [], layoutFlags: string[] = [];
   for (let i = 0; i < argv.length; i++) {
@@ -174,7 +184,6 @@ export async function runTrial(argv: string[]): Promise<number> {
   if (!sub || !houseArg) { console.log(HELP); return sub ? 2 : 0; }
   const house = resolve(houseArg);
   const show = (v: unknown, text: string) => console.log(json ? JSON.stringify(v, null, 2) : text);
-  const houseLine = (r: TrialReport) => `house ${r.house.untouched ? 'untouched' : 'CHANGED meanwhile'} (${r.house.revision.slice(0, 12)})${r.stale ? '; the house is no longer at this revision: adopt is refused' : ''}`;
   try {
     const needSet = () => { if (!set) throw new AltError(`trial ${sub} needs a set name`, 'invalid_input'); return set; };
     const needLayout = () => { if (!layout) throw new AltError(`trial ${sub} needs a layout name`, 'invalid_input'); return layout; };
@@ -194,10 +203,10 @@ export async function runTrial(argv: string[]): Promise<number> {
         else { let ops: unknown; try { ops = JSON.parse(body); } catch (e) { throw new AltError(`--layout ${m[1]}: ${(e as Error).message}`, 'invalid_input'); } layouts.push(...parseLayouts([{ name: m[1], ops }])); }
       }
       const r = await runTrials(house, needSet(), flags.from, layouts);
-      show(r, trialTable(r.comparison) + '\n' + houseLine(r));
+      show(r, trialReportText(r));
     } else if (sub === 'compare') {
       const r = await compareTrialSet(house, needSet());
-      show(r, trialTable(r.comparison) + '\n' + houseLine(r));
+      show(r, trialReportText(r));
     } else if (sub === 'list') {
       const r = await listTrialSets(house);
       show(r, r.sets.length ? r.sets.map((s) => `${s.set.padEnd(24)} ${s.layouts.join(', ')}  base ${s.base.slice(0, 10)}${s.stale ? ' (house changed since)' : ''}${s.adopted ? ` adopted ${s.adopted}` : ''}`).join('\n') : 'no trial sets');
@@ -214,9 +223,8 @@ export async function runTrial(argv: string[]): Promise<number> {
     } else throw new AltError(`unknown trial command '${sub}'. See trial --help`, 'invalid_input');
     return 0;
   } catch (e) {
-    const code = e instanceof AltError || e instanceof ProposalError ? e.code : e instanceof CommitConflict ? 'stale' : 'invalid_input';
-    const status = e instanceof ProposalError ? PROPOSAL_EXIT[e.code] : code === 'stale' || code === 'conflict' ? 3 : code === 'not_found' ? 4 : 2;
-    if (json) console.log(JSON.stringify({ version: 1, error: { code, message: (e as Error).message } })); else console.error((e as Error).message);
+    const { code, status, message } = trialFailure(e);
+    if (json) console.log(JSON.stringify({ version: 1, error: { code, message } })); else console.error(message);
     return status;
   }
 }

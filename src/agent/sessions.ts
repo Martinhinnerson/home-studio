@@ -9,8 +9,9 @@ import { mkdir, mkdtemp, readdir, readFile, rename, rm, writeFile } from 'node:f
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { parseProposal } from '../app/proposals.ts';
+import { syncAssets, type Copied } from './assets.ts';
 import { AgentFailure, type Provider, type ProviderEvent } from './provider.ts';
-import { LIMITS, type AgentEvent, type AgentInfo, type ChatContext, type ChatRequest, type ProviderId } from './protocol.ts';
+import { LIMITS, type AgentEvent, type AgentInfo, type ChatContext, type ChatRequest, type ProposalDecision, type ProviderId } from './protocol.ts';
 
 export const CONVERSATION = /^[a-z0-9-]{8,64}$/;
 const FOLDER = /^home-studio-chat-(\d+)-[A-Za-z0-9]+$/;
@@ -22,8 +23,8 @@ const text = (v: unknown, field: string, max: number) => (typeof v === 'string' 
 
 /** Checks a POST /api/agent/chat body; unknown fields are refused, so nothing is sent that the page did not show. */
 export function parseChatRequest(v: unknown, providers: readonly ProviderId[]): ChatRequest {
-  if (!isObj(v)) return bad('expected {provider, conversation, message, draft: {text}, context?}');
-  for (const k of Object.keys(v)) if (!['provider', 'conversation', 'message', 'draft', 'context'].includes(k)) bad(`unknown field '${k}'`);
+  if (!isObj(v)) return bad('expected {provider, conversation, message, draft: {text}, context?, house?, decisions?}');
+  for (const k of Object.keys(v)) if (!['provider', 'conversation', 'message', 'draft', 'context', 'house', 'decisions'].includes(k)) bad(`unknown field '${k}'`);
   if (!providers.includes(v.provider)) bad(`provider is one of ${providers.join(', ') || '(none)'}`);
   if (typeof v.conversation !== 'string' || !CONVERSATION.test(v.conversation)) bad('conversation is 8 to 64 of a-z, 0-9 and -');
   const message = text(v.message, 'message', LIMITS.message);
@@ -47,15 +48,30 @@ export function parseChatRequest(v: unknown, providers: readonly ProviderId[]): 
     }
     out.context = ctx;
   }
+  if (v.house !== undefined) out.house = text(v.house, 'house', 200);
+  if (v.decisions !== undefined) {
+    if (!Array.isArray(v.decisions) || v.decisions.length > LIMITS.decisions) bad(`decisions is a list of at most ${LIMITS.decisions}`);
+    out.decisions = v.decisions.map((d: unknown): ProposalDecision => {
+      if (!isObj(d) || Object.keys(d).some((k) => !['id', 'decision', 'groups'].includes(k))) return bad('a decision is {id, decision, groups?}');
+      if (!['accepted', 'rejected', 'undone'].includes(d.decision)) bad('decision is accepted, rejected or undone');
+      if (d.groups !== undefined && (!Array.isArray(d.groups) || d.groups.length > LIMITS.decisions)) bad('groups is a list');
+      return { id: text(d.id, 'id', 200), decision: d.decision as ProposalDecision['decision'], ...(d.groups ? { groups: d.groups.map((g: unknown) => text(g, 'group', 200)) } : {}) };
+    });
+  }
   return out;
 }
 
 /** The context as the agent reads it: a short block before the message. Empty without context. */
-export function contextText(ctx: ChatContext = {}, changed = false): string {
+export function contextText(ctx: ChatContext = {}, changed = false, decisions: ProposalDecision[] = [], notes: string[] = []): string {
   const one = (s: string) => s.replace(/\s+/g, ' ').trim();
   const rows: string[] = [];
   // without this a model answers from what it read before, such as names that an accepted proposal has changed
   if (changed) rows.push('draft: edited since your last answer, inspect again');
+  for (const d of decisions) {
+    const groups = d.groups?.length ? `, groups ${d.groups.map(one).join(', ')}` : '';
+    rows.push(`proposal ${one(d.id)}: ${d.decision === 'undone' ? 'accepted and then undone by the person, so the draft does not have it' : `${d.decision} by the person${groups}`}`);
+  }
+  rows.push(...notes.map(one));
   if (ctx.view) rows.push(`view: ${ctx.view}`);
   if (ctx.floor) rows.push(`floor: ${one(ctx.floor)}`);
   if (ctx.selection?.length) rows.push(`selected: ${ctx.selection.map((r) => `${one(r.kind)} ${one(r.id)} "${one(r.label)}"`).join('; ')}`);
@@ -65,7 +81,13 @@ export function contextText(ctx: ChatContext = {}, changed = false): string {
 /** As `inspect` reports it: sha256 of the file's bytes, base64url. */
 export const revisionOf = (text: string) => createHash('sha256').update(Buffer.from(text, 'utf8')).digest('base64url');
 
-interface Conversation { id: string; folder: string; provider?: ProviderId; session?: string; revision?: string; busy: boolean; used: number }
+interface Conversation {
+  id: string; folder: string; provider?: ProviderId; session?: string; revision?: string; busy: boolean; used: number;
+  /** the house's files as copied into the folder */
+  files: Copied;
+  /** messages of stopped turns that no session of the agent holds, told with the next one */
+  unheard: string[];
+}
 export interface Turn { run(emit: (e: AgentEvent) => void, signal: AbortSignal): Promise<void> }
 export interface SessionsOptions {
   providers: Provider[];
@@ -76,6 +98,8 @@ export interface SessionsOptions {
   maxConversations?: number;
   turnMs?: number;
   running?: number;
+  /** the folder of a served house, by its name */
+  houseDir?: (name: string) => string | undefined;
 }
 
 export class AgentSessions {
@@ -139,7 +163,7 @@ export class AgentSessions {
       const folder = await mkdtemp(join(this.root, `home-studio-chat-${process.pid}-`));
       if (!FOLDER.test(folder.slice(this.root.length + 1))) { await rm(folder, { recursive: true, force: true }); throw new AgentFailure('unavailable', 'could not make a private folder'); }
       await mkdir(join(folder, 'house'), { recursive: true, mode: 0o700 });
-      conv = { id: req.conversation, folder, busy: false, used: Date.now() };
+      conv = { id: req.conversation, folder, busy: false, used: Date.now(), files: new Map(), unheard: [] };
       this.conversations.set(conv.id, conv);
     }
     const c = conv;
@@ -153,6 +177,7 @@ export class AgentSessions {
   private async run(c: Conversation, provider: Provider, req: ChatRequest, ac: AbortController, emit: (e: AgentEvent) => void, signal: AbortSignal) {
     const stopped = () => ac.abort(new AgentFailure('provider_failed', 'stopped'));
     if (signal.aborted) stopped(); else signal.addEventListener('abort', stopped, { once: true });
+    let heard = false;   // the provider's session holds this turn's message
     const timer = setTimeout(() => ac.abort(new AgentFailure('timeout', `no answer within ${Math.round((this.opt.turnMs ?? LIMITS.turnMs) / 1000)} s`)), this.opt.turnMs ?? LIMITS.turnMs);
     try {
       if (!(await provider.info()).available) throw new AgentFailure('unavailable', `${provider.id} is not available on this computer`);
@@ -160,8 +185,14 @@ export class AgentSessions {
       const tmp = `${house}.${randomBytes(6).toString('hex')}.tmp`;
       await writeFile(tmp, req.draft.text, { mode: 0o600 });
       await rename(tmp, house);
+      const source = req.house === undefined ? undefined : this.opt.houseDir?.(req.house);
+      const notes = await syncAssets(req.draft.text, source, houseDir, c.files);
+      if (c.provider !== provider.id) c.unheard = [];
       const resume = c.provider === provider.id ? c.session : undefined;
-      const revision = revisionOf(req.draft.text), context = contextText(req.context, !!resume && c.revision !== revision);
+      const revision = revisionOf(req.draft.text), context = contextText(req.context, !!resume && c.revision !== revision, req.decisions, notes);
+      const earlier = c.unheard.length
+        ? `[Earlier in this conversation]\nThe person wrote the following and stopped you before you answered:\n${c.unheard.join('\n---\n')}\n[/Earlier]\n\n` : '';
+      c.provider = provider.id;
       emit({ type: 'start', revision, sent: { message: req.message.length, draft: req.draft.text.length, context: context.length } });
 
       const seen = new Map<string, string>();
@@ -187,8 +218,10 @@ export class AgentSessions {
         }
       }));
 
-      const result = await provider.turn({ folder: c.folder, house, revision, prompt: context + req.message, message: req.message, resume, signal: ac.signal },
+      const result = await provider.turn({ folder: c.folder, house, revision, prompt: earlier + context + req.message, message: req.message, resume, signal: ac.signal },
         (e: ProviderEvent) => {
+          // kept even when stopped, so the next message continues from here
+          if (e.type === 'session') { heard = true; c.session = e.session; c.revision = revision; c.unheard = []; return; }
           if (ac.signal.aborted) return;
           if (e.type === 'tool_done') void scan();
           // behind any scan in progress, so a tool's proposal is sent before what the agent says next
@@ -196,11 +229,12 @@ export class AgentSessions {
         }).finally(() => scanning);   // nothing queued may arrive after `done` or `error`
       await scan();
       if (ac.signal.aborted) throw ac.signal.reason;
-      c.provider = provider.id;
+      c.unheard = [];
       c.session = result.session;
       c.revision = revision;
       emit({ type: 'done', ...(result.usage ? { usage: result.usage } : {}) });
     } catch (e) {
+      if (ac.signal.aborted && !heard) c.unheard = [...c.unheard, req.message].slice(-3);
       const f = ac.signal.aborted && ac.signal.reason instanceof AgentFailure ? ac.signal.reason : e;
       emit(f instanceof AgentFailure ? { type: 'error', code: f.code, message: f.message }
         : { type: 'error', code: 'provider_failed', message: `the turn failed: ${String((f as Error)?.message ?? f).split('\n')[0]!.slice(0, 200)}` });

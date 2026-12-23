@@ -337,6 +337,11 @@ export function createCodexProvider(opt: CodexOptions = {}): Provider {
       await errDone;
       clearTimeout(killTimer);
       req.signal.removeEventListener('abort', stop);
+      if (req.signal.aborted && !broken) {   // Stop: what was asked and said so far is replayed next time
+        history.push({ person: req.prompt, answer: [...answer, '(stopped before finishing)'].join('\n\n') });
+        await writeFile(historyFile, JSON.stringify(history.slice(-20)), { mode: 0o600 });
+        emit({ type: 'session', session: `codex-${history.length}` });
+      }
       if (broken) throw new AgentFailure('provider_failed', `Codex tried to use something besides Home Studio's tools (${broken}), so the turn was stopped`);
       if (req.signal.aborted) throw req.signal.reason ?? new AgentFailure('provider_failed', 'stopped');
       if (failed) throw new AgentFailure('provider_failed', `codex: ${failed.slice(0, 300)}`);

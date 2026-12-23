@@ -97,7 +97,7 @@ function liveTimings(): { live?: { heartbeatMs: number; reconnectMs: number[] };
 /** options.agent: the editor chat (docs/agent-chat.md), development only; `{fake: true}` offers scripted answers for tests. */
 export function serveEditor(houses: () => Map<string, string>, port = 0, dev = false, tasksDir?: string, hmr = dev, options: { agent?: AgentApiOptions } = {}) {
   let worker: Promise<string> | null = null;
-  const agent = dev ? createAgentApi(options.agent) : null;
+  const agent = dev ? createAgentApi({ houseDir: (name) => houses().get(name), ...options.agent }) : null;
   const ha = dev ? createHaApi({ houseRaw: (name) => {     // Home Assistant: reads, plus registered light commands (docs/ha-connection.md)
     const dir = houses().get(name);
     return dir ? parseYaml(readFileSync(join(dir, 'house.yaml'), 'utf8')) : null;

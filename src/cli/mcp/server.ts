@@ -1,6 +1,8 @@
 // `home-studio mcp <project folder> [--write]` (#238): a Model Context Protocol server on stdio, JSON-RPC 2.0 with
 // one message per line. No network. Only protocol messages go to stdout; notes go to stderr. See docs/mcp.md.
-import { realpath, stat } from 'node:fs/promises';
+import { randomUUID } from 'node:crypto';
+import { realpath, rm, stat } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { StringDecoder } from 'node:string_decoder';
 import { fileURLToPath } from 'node:url';
@@ -29,6 +31,8 @@ export async function runMcp(argv: string[]) {
   const root = rest.length === 1 && !rest[0].startsWith('-') ? await realpath(resolve(rest[0])).catch(() => '') : '';
   if (!root || !(await stat(root)).isDirectory()) { console.error(HELP); process.exitCode = 2; return; }
   const list = tools(write);
+  // made by the first marked preview, removed when the server ends
+  const legendDir = join(tmpdir(), `hs-mcp-legends-${randomUUID()}`);
   const calls = new Map<Id, Call>(), waiting: Call[] = [];
   let running = 0, initialized = false, closed = false;
 
@@ -115,7 +119,7 @@ export async function runMcp(argv: string[]) {
     const bad = invalid(tool.inputSchema, args);
     if (bad) return toolError(id, 'invalid_input', bad);
     if (waiting.length >= MAX_WAITING) return toolError(id, 'busy', 'too many calls waiting. Retry when one has answered');
-    const call: Call = { id, job: { tool: tool.name, args, root } };
+    const call: Call = { id, job: { tool: tool.name, args, root, legendDir } };
     calls.set(id, call);
     waiting.push(call);
     next();
@@ -150,4 +154,5 @@ export async function runMcp(argv: string[]) {
   await new Promise<void>((done) => { process.stdin.on('end', done); process.stdin.on('close', done); });
   stop();
   await Promise.all([...calls.values()].map((c) => c.done));   // a started write finishes
+  await rm(legendDir, { recursive: true, force: true });
 }

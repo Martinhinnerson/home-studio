@@ -18,7 +18,8 @@ from inspect, groups of edit operations; dry_run help="ops" lists them). The per
 The draft can change between messages: inspect again before relying on earlier answers or proposing.
 Each message may start with an [Editor] block saying what the person is looking at and has selected.
 The editor shows each proposal as a card with Accept and Reject under your answer; you cannot accept or withdraw one.
-You are not told what they decided: an older, now stale proposal may be one they accepted, so check the draft first.
+The [Editor] block says which proposals they accepted, rejected or undid since your last answer; do not propose a
+rejected change again unless asked. An older proposal shown as stale may be one they accepted: check the draft first.
 Answer briefly, in the person's language, in plain sentences and short lists (no headings or tables). Call rooms and
 things by name. Metres and degrees.`;
 
@@ -127,7 +128,7 @@ export function createClaudeProvider(opt: ClaudeOptions = {}): Provider {
         await proc.stdin.end();
       } catch { /* it ended already; its status says why */ }
 
-      let session: string | undefined, result: any, stderr = '';
+      let session: string | undefined, result: any, stderr = '', told = false;
       const tools = new Set<string>();
       const take = (line: string) => {
         let m: any;
@@ -135,6 +136,8 @@ export function createClaudeProvider(opt: ClaudeOptions = {}): Provider {
         if (!m || typeof m !== 'object') return;
         if (typeof m.session_id === 'string') session = m.session_id;
         if (m.parent_tool_use_id) return;   // no subagents are possible; ignore them all the same
+        // the model has begun, so the transcript has the message and --resume will find it (at init it may not yet)
+        if (!told && session && (m.type === 'stream_event' || m.type === 'assistant')) { told = true; emit({ type: 'session', session }); }
         if (m.type === 'stream_event') {
           const d = m.event?.type === 'content_block_delta' ? m.event.delta : null;
           if (d?.type === 'text_delta' && typeof d.text === 'string' && d.text) emit({ type: 'text', delta: d.text });

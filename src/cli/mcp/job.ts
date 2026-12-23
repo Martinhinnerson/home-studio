@@ -1,7 +1,8 @@
 // One `mcp` tool call in its own process: the server can kill it to cancel, however busy it is, and nothing the
 // shared code prints can reach the protocol stream. Reads {tool, args, root} on stdin, writes the result on stdout.
 // The work is the CLI's own functions, so results and errors are the CLI's.
-import { mkdtemp, readFile, rm } from 'node:fs/promises';
+import { createHash } from 'node:crypto';
+import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { CliFailure } from '../failure.ts';
@@ -15,16 +16,20 @@ import { COMMANDS } from '../../app/commands.ts';
 import { dispatch, parseArgs, proposalFailure } from '../propose.ts';
 import { recipeFailure, recipeRun } from '../recipe.ts';
 import { recipeInfo, recipeList } from '../../core/recipes/index.ts';
-import { checkProposalDir, dataPath, housePath } from './paths.ts';
+import { adoptTrial, compareTrialSet, discardTrials, listTrialSets, parseLayouts, proposeTrial, runTrials, trialFailure, trialReportText } from '../trial.ts';
+import { checkAltDir, checkProposalDir, dataPath, housePath, imagePath } from './paths.ts';
 import { browses, CHANGE, invalid, writes } from './tools.ts';
 
 export type Content = { type: 'text'; text: string } | { type: 'image'; data: string; mimeType: 'image/png' };
 export interface Result { content: Content[]; isError?: boolean }
-export interface Job { tool: string; args: Record<string, any>; root: string }
+/** `legendDir`: the server's own temporary folder for the legends of this session's marked previews. */
+export interface Job { tool: string; args: Record<string, any>; root: string; legendDir?: string }
 
 /** Characters of text one call returns. */
 export const PAGE = 16_000;
-const MAX_PIXELS = 1_000_000, ISO_MS = 120_000;
+const MAX_PIXELS = 1_000_000, ISO_MS = 120_000, MAX_LEGENDS = 8, MAX_LAYOUT_BYTES = 256 << 10;
+/** A legend of this session, as a marked preview names it: the start of its image's hash. */
+const HANDLE = /^@([A-Za-z0-9_-]{12})$/;
 
 const invalidInput = (message: string) => new CliFailure(2, { code: 'invalid_input', message: message.slice(0, 400) });
 const text = (value: unknown): Content => ({ type: 'text', text: typeof value === 'string' ? value : JSON.stringify(value) });
@@ -47,14 +52,16 @@ async function image(make: (out: string) => Promise<object>): Promise<Content[]>
   const dir = await mkdtemp(join(tmpdir(), 'home-studio-mcp-'));
   try {
     const out = join(dir, 'view.png');
-    const { file: _file, ms: _ms, legend: _legend, ...summary } = await make(out) as Record<string, unknown>;
+    const { file: _file, ms: _ms, legend, ...summary } = await make(out) as Record<string, unknown>;
+    // the legend file beside the temporary image goes with it; a handle to the session's copy stays
+    if (typeof legend === 'string' && HANDLE.test(legend)) summary.legend = legend;
     return [{ type: 'image', data: (await readFile(out)).toString('base64'), mimeType: 'image/png' }, text(summary)];
   } finally { await rm(dir, { recursive: true, force: true }); }
 }
 
 function help(topic: string): string {
   if (topic === 'do') return DO_HELP;
-  if (topic === 'ops') return 'Operations (dry_run {help: "<op>"} shows an example):\n' + COMMANDS.map((c) => `${c.op}: ${c.fields.join(',')}`).join('\n');
+  if (topic === 'ops') return 'Operations (dry_run {help: "<op>"} shows an example). A target may be "#7" from a marked preview, with legends=[its legend or a *.marks.json]:\n' + COMMANDS.map((c) => `${c.op}: ${c.fields.join(',')}`).join('\n');
   const c = COMMANDS.find((x) => x.op === topic);
   if (!c) throw invalidInput(`no op '${topic}'. help: "ops" lists them`);
   return `${c.op}: ${c.summary}\nfields: ${c.fields.join(', ')}\n${c.example}`;
@@ -73,26 +80,45 @@ function doOptions(spec: Record<string, any>, expect?: string): Record<string, s
   return opts;
 }
 
+/** The legend files a dry_run or apply names: a handle of this session's, or a file inside the folder. */
+async function legendFiles({ args, root, legendDir }: Job): Promise<{ legends: string[]; image?: string }> {
+  const names: string[] = args.legends ?? [];
+  if (args.image !== undefined && !names.length) throw invalidInput('image needs legends');
+  if (!names.length) return { legends: [] };
+  if (args.ops === undefined) throw invalidInput('legends go with ops');
+  if (names.length > MAX_LEGENDS) throw invalidInput(`at most ${MAX_LEGENDS} legends`);
+  const legends: string[] = [];
+  for (const name of names) {
+    const handle = HANDLE.exec(name)?.[1];
+    if (!handle) { legends.push(await dataPath(root, name)); continue; }
+    const file = legendDir && join(legendDir, handle + '.marks.json');
+    if (!file || !await Bun.file(file).exists()) throw new CliFailure(1, { code: 'read_failed', message: `no legend ${name} in this session: preview with marks again` });
+    legends.push(file);
+  }
+  return { legends, image: args.image === undefined ? undefined : await imagePath(root, args.image) };
+}
+
 /** dry_run and apply: ops or a semantic command, on the same code as `edit` and `do`. */
-async function change(args: Record<string, any>, root: string, write: boolean): Promise<Content[]> {
+async function change(job: Job): Promise<Content[]> {
+  const { args, root } = job, write = job.tool === 'apply';
   if (args.help !== undefined) return page(help(args.help), args.offset);
   if ((args.ops === undefined) === (args.do === undefined)) throw invalidInput('give exactly one of ops and do');
   if (write && !args.expect) throw invalidInput('--write requires --expect REV from inspect');
   if (args.ops !== undefined && Buffer.byteLength(JSON.stringify(args.ops)) > 65536) throw invalidInput('batch exceeds 64 KiB');
   if (args.floor !== undefined && !args.preview) throw invalidInput('floor needs preview');
-  const file = await housePath(root, args.house, write);
+  const file = await housePath(root, args.house, write), refs = await legendFiles(job);
   const rest = write ? `The change is written; do not repeat it. inspect {"since": "${args.expect}"} shows it.` : undefined;
   let done: any, ops = args.ops;
   if (args.do) {
     done = await doHouse({ file, command: args.do.command, target: args.do.target, opts: doOptions(args.do, args.expect), write });
     ops = done.ops;
   }
-  if (!args.preview) return page(done ?? await editHouse({ file, expected: args.expect, write, batch: async () => ops }), args.offset, rest);
+  if (!args.preview) return page(done ?? await editHouse({ file, expected: args.expect, write, ...refs, batch: async () => ops }), args.offset, rest);
   if (done && !ops.length) return page(done, args.offset);
   let edited: any;
   const [picture] = await image(async (out) => {
     // a `do` plan was made from the revision it reports: preview exactly that one
-    edited = await editHouse({ file, expected: args.expect ?? done?.revision, preview: out, floor: args.floor, batch: async () => ops });
+    edited = await editHouse({ file, expected: args.expect ?? done?.revision, preview: out, floor: args.floor, ...refs, batch: async () => ops });
     return edited.preview;
   });
   const { file: _file, ms: _ms, ...preview } = edited.preview;
@@ -150,6 +176,34 @@ async function recipes(args: Record<string, any>, root: string): Promise<Content
   return page(out, args.offset, action === 'dry_run' ? undefined : `It is done; do not repeat it. ${action === 'apply' ? `inspect {"since": "${expect}"}` : 'proposal {"action": "list"}'} shows the result.`);
 }
 
+/** `home-studio trial`, from the same functions. Layouts are edit operations; `expect` is the CLI's --from. */
+async function trials(args: Record<string, any>, root: string): Promise<Content[]> {
+  const { action, set, layout, expect } = args;
+  if (action !== 'list' && !set) throw invalidInput(`${action} needs set, the name of the trial set; action "list" shows them`);
+  if ((action === 'adopt' || action === 'propose') && !layout) throw invalidInput(`${action} needs layout`);
+  if (action === 'run' ? !expect || !args.layouts : args.layouts !== undefined || expect !== undefined) throw invalidInput('run, and only run, takes expect (the revision from inspect) and layouts');
+  if (args.layouts !== undefined && Buffer.byteLength(JSON.stringify(args.layouts)) > MAX_LAYOUT_BYTES) throw invalidInput('layouts exceed 256 KiB');
+  const file = await housePath(root, args.house, action === 'adopt');
+  await checkAltDir(root, file);
+  if (action === 'propose') await checkProposalDir(root, file);
+  const rest = writes('trial', args) ? 'It is done; do not repeat it. trial {"action": "list"} shows the sets.' : undefined;
+  const out = (value: object) => page({ version: 1, ...value }, args.offset, rest);
+  try {
+    if (action === 'run' || action === 'compare') {
+      const r = action === 'run' ? await runTrials(file, set, expect, parseLayouts(args.layouts)) : await compareTrialSet(file, set);
+      return page(args.json ? r : trialReportText(r), args.offset, rest);
+    }
+    if (action === 'list') return out(await listTrialSets(file));
+    if (action === 'adopt') return out(await adoptTrial(file, set, layout));
+    if (action === 'propose') return out(await proposeTrial(file, set, layout, { title: args.title, reason: args.reason }));
+    return out(await discardTrials(file, set, layout));
+  } catch (e) {
+    if (e instanceof CliFailure) throw e;
+    const { code, status, message } = trialFailure(e);
+    throw new CliFailure(status, { code, message: message.slice(0, 400) });
+  }
+}
+
 /** The real paths of the snapshot and links files a call names, each inside the folder. */
 async function dataFiles(root: string, names: string[]): Promise<string[]> {
   if (names.length > 4) throw invalidInput('at most 4 snapshots');
@@ -183,7 +237,7 @@ async function knowledge(args: Record<string, any>, root: string): Promise<Conte
 }
 
 /** `home-studio preview`: the plan, or the 3D view (CLI: --view iso --fast, or --width for a pixel budget). */
-async function preview(args: Record<string, any>, file: string, signal?: AbortSignal): Promise<Content[]> {
+async function preview({ args, legendDir }: Job, file: string, signal?: AbortSignal): Promise<Content[]> {
   if (args.pixels !== undefined && !(args.pixels > 0 && args.pixels <= MAX_PIXELS)) throw invalidInput(`pixels must be 1..${MAX_PIXELS}`);
   const iso = args.view === 'iso';
   const size = !iso ? [] : args.pixels === undefined ? ['--fast'] : [`--width=${Math.max(1, Math.floor(Math.sqrt(args.pixels * 4 / 3)))}`];
@@ -191,7 +245,7 @@ async function preview(args: Record<string, any>, file: string, signal?: AbortSi
   if (args.marks) argv.push('--marks');
   const limit = iso && signal ? AbortSignal.any([signal, AbortSignal.timeout(ISO_MS)]) : signal;
   return image(async (out) => {
-    let summary: object | undefined;
+    let summary: Record<string, any> | undefined;
     await runPreview([file, '--view', iso ? 'iso' : 'plan', '--out', out, ...size, ...argv], (s) => { summary = s; }, limit).catch((e) => {
       if (limit?.aborted) throw new CliFailure(1, { code: 'render_failed', message: signal?.aborted ? 'stopped' : `the 3D view took more than ${ISO_MS / 1000} s` });
       if (/^browserType\.|start Chrome/.test(e.message)) throw new CliFailure(1, { code: 'render_failed', message: `the 3D view needs Chrome: ${e.message}`.slice(0, 400) });
@@ -199,16 +253,25 @@ async function preview(args: Record<string, any>, file: string, signal?: AbortSi
     });
     // the CLI says this on stderr and draws nothing
     if (!summary) throw invalidInput(`'${String(args.focus).slice(0, 100)}' is a room: the 3D view frames items. Use view "plan"`);
-    return summary;
+    // Keep the legend for this session: dry_run and apply read "#7" from it.
+    const { legend, ...rest } = summary;
+    if (!args.marks || !legendDir || !legend) return rest;
+    const data = await readFile(legend, 'utf8');
+    const handle = String(JSON.parse(data).image.sha256).slice(0, 12);
+    await mkdir(legendDir, { recursive: true, mode: 0o700 });
+    await writeFile(join(legendDir, handle + '.marks.json'), data);
+    return { ...rest, legend: '@' + handle };
   });
 }
 
-export async function runJob({ tool, args, root }: Job, signal?: AbortSignal): Promise<Result> {
+export async function runJob(job: Job, signal?: AbortSignal): Promise<Result> {
+  const { tool, args, root } = job;
   try {
     for (const [k, v] of Object.entries(args)) if (typeof v === 'string' && v.startsWith('--')) throw invalidInput(`${k} cannot start with --`);
-    if (tool === 'dry_run' || tool === 'apply') return { content: await change(args, root, tool === 'apply') };
+    if (tool === 'dry_run' || tool === 'apply') return { content: await change(job) };
     if (tool === 'proposal') return { content: await proposals(args, root) };
     if (tool === 'recipe') return { content: await recipes(args, root) };
+    if (tool === 'trial') return { content: await trials(args, root) };
     if (tool === 'knowledge') return { content: await knowledge(args, root) };
     const file = await housePath(root, args.house);
     if (tool === 'inspect') {
@@ -228,7 +291,7 @@ export async function runJob({ tool, args, root }: Job, signal?: AbortSignal): P
       const r = await healthOf({ file, snaps, since: args.since }).catch((e) => { unreadable(e, snaps, names); throw e; });
       return { content: page(args.json ? r.json : r.text, args.offset) };
     }
-    if (tool === 'preview') return { content: await preview(args, file, signal) };
+    if (tool === 'preview') return { content: await preview(job, file, signal) };
     throw invalidInput(`unknown tool ${tool}`);
   } catch (e) {
     const failure = e instanceof CliFailure ? e : new CliFailure(1, { code: 'read_failed', message: String(e instanceof Error ? e.message : e).slice(0, 400) });

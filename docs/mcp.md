@@ -45,6 +45,7 @@ args = ["/path/to/home-studio/src/cli/main.ts", "mcp", "/path/to/project"]
 | `dry_run` | Edit operations or a semantic command, not written; `preview: true` adds before/after | `edit`, `do` |
 | `proposal` | Edits staged for the owner to review, see [Proposals](#proposals) | `propose` |
 | `recipe` | [Modelling recipes](#recipes): list, show, dry run, propose, apply | `recipe` |
+| `trial` | [Design trials](#design-trials): run, compare, list, propose; `adopt` and `discard` with `--write` | `trial` |
 | `knowledge` | [Questions about the house and Home Assistant](#house-knowledge), from snapshot files | `query graph find` |
 | `apply` | The same, written. Only with `--write`, and only with the current revision in `expect` | `edit --write`, `do --write` |
 
@@ -65,7 +66,7 @@ how much there is and which `offset` continues it; after `apply`, use `inspect` 
 written twice.
 
 A client can cancel a call: a reading call's process is stopped and no answer is sent, and at most four run at once. A 3D preview's process is asked to stop first, so that it closes its Chrome (it is killed after a minute if it does not); closing the server does the same.
-A call that writes any file (`apply`, `recipe` `propose` and `apply`, and every `proposal` action but `list`, `show` and a plain `check`) is left to finish once started, so that it cannot leave a lock file or a half-done state behind.
+A call that writes any file (`apply`, `recipe` `propose` and `apply`, `trial` but `compare` and `list`, and every `proposal` action but `list`, `show` and a plain `check`) is left to finish once started, so that it cannot leave a lock file or a half-done state behind.
 
 ## Previews and health
 
@@ -134,6 +135,42 @@ so `list` and `show` are how to find them.
 {"name": "recipe", "arguments": {"action": "propose", "name": "kitchen-run", "params": {"wall": "south"}, "expect": "<revision>"}}
 ```
 
+## Design trials
+
+`trial` is [`home-studio trial`](agent-guide.md): 2 to 12 layouts from one revision of the house, compared on clearance,
+collisions, storage and structural changes.
+
+| `action` | Arguments | Without `--write` |
+| --- | --- | --- |
+| `run` | `set`, `expect` (revision, the CLI's `--from`), `layouts` (`{name: [ops]}`, 256 KiB at most) | yes |
+| `compare` | `set` | yes |
+| `list` | | yes |
+| `propose` | `set`, `layout`, `title`, `reason`: stored as a [proposal](#proposals) | yes |
+| `adopt` | `set`, `layout`: writes the house, only while it is at the set's revision | no |
+| `discard` | `set`, `layout` for one only | no |
+
+`run` and `compare` answer with the CLI's table, or its JSON report with `json: true`; the rest answer in JSON. Error codes
+are the CLI's (`stale` for a house that changed since the trial). `run` and `propose` write only `house.alts/` and
+`.home-studio/proposals/` beside the house, so they are allowed read-only. A linked `.alts` folder, or a symlink in it, is
+refused. Layouts over MCP are edit operations; whole changed house files (`--layout name=file.yaml`) are CLI only.
+
+```json
+{"name": "trial", "arguments": {"action": "run", "set": "sofa", "expect": "<revision>", "layouts": {"left": [{"op": "move", "id": "sofa", "at": [1.5, 2]}], "right": [{"op": "move", "id": "sofa", "at": [4, 2]}]}}}
+```
+
+## Numbered references
+
+`preview` with `marks: true` returns the numbered objects and a `legend` such as `"@ykTPLV4HayXv"`. Give it to `dry_run`
+or `apply` in `legends` and an operation's target may be `"#7"`, as with
+[`edit --legend`](agent-guide.md). The legend is kept in a temporary folder of this server, not in the project, and is gone
+when the server ends. `legends` also takes `*.marks.json` files inside the project folder, and `image` (`.png` or `.svg`
+there) keeps only the legend of exactly that picture. With legends of two images write `"#7@<first 6+ characters>"`.
+A house changed since the picture was drawn is `mark_stale`: preview again. Not for `do` or trial layouts.
+
+```json
+{"name": "dry_run", "arguments": {"ops": [{"op": "move", "id": "#7", "at": [2, 1]}], "legends": ["@ykTPLV4HayXv"], "preview": true}}
+```
+
 ## House knowledge
 
 `knowledge` asks the model joined to Home Assistant **snapshot files** that are inside the project folder. It never
@@ -167,7 +204,8 @@ put one in the project folder only if that is all right.
 - Only `.yaml`/`.yml` house files inside the given folder. `..`, outside paths and symlinks that lead out are refused,
   and `apply`, `accept` and `undo` do not write through a symlink. Any such file in the folder can be read, so give it the project folder,
   not your home folder.
-- `knowledge` and `health` also open `.json` snapshot and links files (16 MiB at most) inside the folder, with the same refusals.
+- `knowledge` and `health` also open `.json` snapshot and links files, and `dry_run` and `apply` legends and marked images,
+  inside the folder (16 MiB at most), with the same refusals.
 - This limits what the tools will open. It is not a sandbox: your agent may have other ways to read files, and it does
   not guard against another program swapping links while a call runs.
 - No Home Assistant control, no publishing and no live connection. No elevation preview, no `build` and no other

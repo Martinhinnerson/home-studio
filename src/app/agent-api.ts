@@ -24,6 +24,8 @@ export interface AgentApiOptions {
   /** replaces the providers (tests) */
   providers?: Provider[];
   sessions?: Omit<SessionsOptions, 'providers'>;
+  /** the folder of a served house, so the agent gets its model files */
+  houseDir?: SessionsOptions['houseDir'];
 }
 /** The peer and listener, as Bun's server gives them. */
 interface Peer { requestIP(req: Request): { address: string } | null; port?: number }
@@ -74,7 +76,7 @@ export function createAgentApi(opt: AgentApiOptions = {}) {
   const fake = opt.fake ?? process.env.HOME_STUDIO_AGENT_FAKE === '1';
   const codex = opt.codex ?? (fake ? false : {});
   const providers = opt.providers ?? [createClaudeProvider(opt.claude), ...(codex ? [createCodexProvider(codex)] : []), ...(fake ? [createFakeProvider()] : [])];
-  const sessions = new AgentSessions({ ...opt.sessions, providers });
+  const sessions = new AgentSessions({ houseDir: opt.houseDir, ...opt.sessions, providers });
 
   async function info(): Promise<AgentInfo> {
     const i = await sessions.info();
