@@ -1,4 +1,5 @@
 import { describeChange, type Change } from './changes.ts';
+import { baseHash } from './draft-match.ts';
 // The editor's state: the house document, the selection, undo and redo, rebuilding the model after
 // each edit (debounced), autosave. Tools and the panel change the house only through edit().
 import type { ReadFile } from '../io/contracts.ts';
@@ -51,6 +52,8 @@ export class Editor {
   overlay: Overlay;
   gridStep = 0.05;
   private savedText: string | null = null;
+  /** fingerprint of the file's text this house started from or was last saved as (#398: whose draft is whose) */
+  base: string | undefined;
   private generation = 0;
   /** counts the houses opened; a reload or edit of the same one keeps it */
   session = 0;
@@ -110,7 +113,7 @@ export class Editor {
   }
 
   /** Load a house file's text (a new document: history starts over unless keepHistory). */
-  load(text: string, source: Source | null, opts: { keepHistory?: boolean; dirty?: boolean; draftId?: string } = {}): void {
+  load(text: string, source: Source | null, opts: { keepHistory?: boolean; dirty?: boolean; draftId?: string; base?: string } = {}): void {
     let doc: HouseDocument;
     try { doc = HouseDocument.parse(text); } catch (e) {
       // the editor refuses this file: say why where tools can read it (studio.ed.error) and on the console (#128)
@@ -142,6 +145,8 @@ export class Editor {
     }
     else this.states.sync(doc.raw(), previous);
     this.savedText = opts.dirty ? null : doc.toString();
+    // a restored draft keeps the base it came with (none for drafts made before bases were kept)
+    if (!opts.keepHistory) this.base = opts.dirty ? opts.base : baseHash(text);
     this.rebuild(true);
     this.emit('doc');
     this.validateSelection();
@@ -160,9 +165,15 @@ export class Editor {
       if (this.generation !== generation) return 'obsolete';
       if (result.kind === 'written') {
         this.savedText = text;
+        this.base = baseHash(text);
         const { handle } = result;
-        if (handle !== source.handle) this.source = { ...source, handle, name: handle.name, label: handle.name };
-        this.drafts.update(this.dirty ? this.doc.toString() : null, this.source);
+        if (handle !== source.handle) {
+          // Save As to another file is no longer the project's house (#398)
+          const same = !!await source.handle?.isSameEntry?.(handle);
+          if (this.generation !== generation) return 'obsolete';
+          this.source = same ? { ...source, handle } : { ...source, handle, name: handle.name, label: handle.name, project: undefined };
+        }
+        this.drafts.update(this.dirty ? this.doc.toString() : null, this.source, this.base);
         void this.drafts.flush();
         this.emit('status');
       }
@@ -224,7 +235,7 @@ export class Editor {
     this.rebuild();
     this.validateSelection();
     this.emit('doc');
-    this.drafts.update(this.dirty ? this.doc!.toString() : null, this.source);
+    this.drafts.update(this.dirty ? this.doc!.toString() : null, this.source, this.base);
   }
 
   /** The house opened, but names materials it does not define: say so on screen and in the console (once per set). */

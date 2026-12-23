@@ -17,6 +17,7 @@
   <link rel="stylesheet" href="./views.css">
   <link rel="stylesheet" href="./film.css">
   <link rel="stylesheet" href="./first-room.css">
+  <link rel="stylesheet" href="./recent.css">
 </head>
 <body>
   <header id="toolbar">
@@ -28,6 +29,7 @@
         <button id="open" role="menuitem"><svg class="i"><use href="#i-open"/></svg>Open file…<kbd data-shortcut="O">Ctrl+O</kbd></button>
         <button id="open-folder" role="menuitem" title="Open the house's folder: the house file and its models"><svg class="i"><use href="#i-file"/></svg>Open house folder…</button>
         <button id="open-archive" role="menuitem" title="Open a .hstudio project archive: the house with its models, textures and palettes in one file"><svg class="i"><use href="#i-open"/></svg>Open project archive…</button>
+        <div id="menu-recent"></div>
         <div class="head" id="examples-head">Examples</div>
         <div id="examples" role="group" aria-labelledby="examples-head"></div>
         <hr>
@@ -141,6 +143,7 @@
             <button id="start-folder"><svg class="i"><use href="#i-file"/></svg>Open folder…</button>
           </div>
           <button id="start-lesson">New here? Try the practice lesson</button>
+          <div id="start-recent"></div>
           <h4 id="start-examples-head">Examples</h4>
           <div id="start-examples" role="group" aria-labelledby="start-examples-head"></div>
           <div id="restore" class="hidden"></div>

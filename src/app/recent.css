@@ -1,0 +1,24 @@
+/* Open recent (File menu and start screen) and the draft offer (#398). */
+.recent-text { display: grid; min-width: 0; text-align: left; line-height: 1.3; }
+.menu button .recent-text small, .recent-text small { margin-left: 0; color: var(--muted); font-size: 11px; white-space: normal; overflow-wrap: anywhere; }
+#menu-recent-toggle .i:last-child { margin-left: auto; width: 14px; height: 14px; }
+#menu-recent-toggle[aria-expanded=true] .i:last-child { transform: rotate(180deg); }
+#menu-recent .recent-list { display: grid; padding-left: 14px; }
+#file-menu .recent-clear { color: var(--muted); padding-left: 38px; }
+.recent-head { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; margin: 14px 0 6px; }
+.start-card .recent-head h4 { margin: 0; }
+.recent-head .recent-clear { border: 0; background: none; padding: 2px 4px; color: var(--muted); font-size: 12px; }
+#start-recent .recent-list { display: grid; gap: 4px; max-height: 190px; overflow: auto; padding: 2px; }
+#start-recent .recent-item { display: flex; align-items: center; gap: 10px; flex: none; text-align: left; padding: 7px 10px; border-radius: 6px; min-height: 44px; }
+#start-recent .recent-item .i { flex: none; }
+.recent-missing { max-width: min(360px, calc(100vw - 32px)); border: 1px solid var(--line); border-radius: 12px; background: var(--panel); color: var(--fg); }
+.recent-missing h3 { margin: 0 0 6px; overflow-wrap: anywhere; }
+.recent-acts, .draft-acts { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px; }
+
+/* a row of its own above the drawing: it covers no control */
+#work:has(> #draft-offer) { grid-template-rows: auto minmax(0, 1fr); }
+#draft-offer { grid-column: 1 / -1; display: flex; flex-wrap: wrap; align-items: center; gap: 6px 16px; padding: 10px 14px; background: var(--soft); border-bottom: 1px solid var(--line); }
+#draft-offer > div:first-child { flex: 1 1 260px; min-width: 0; }
+#draft-offer p { margin: 2px 0 0; color: var(--muted); font-size: 13px; }
+#draft-offer .draft-acts { margin-left: auto; }
+#draft-offer .primary { background: var(--btn-on); color: var(--on-accent); }

@@ -48,6 +48,9 @@ import { mountAgentPanel } from './agent-panel.ts';
 import { mountFirstRoomCard } from './room-dialog.ts';
 import { mountLesson } from './lesson.ts';
 import { PRACTICE_LABEL } from './lesson-steps.ts';
+import { mountDraftOffer } from './draft-offer.ts';
+import { mountRecent } from './recent-ui.ts';
+import { rememberRecent } from './recent.ts';
 import { lang, t, chooseLanguage, translatePage, type Lang } from './i18n.ts';
 
 const $ = <T extends HTMLElement = HTMLElement>(sel: string) => document.querySelector(sel) as T;
@@ -960,6 +963,7 @@ function loadText(text: string, source: files.Source, view: ViewMode = 'floor'):
     tool.deactivate();
     tool.activate();
     ed.load(text, source);
+    draftOffer.hide();
     guideLayer(ed).clear();
     // Merely opening an example must not overwrite an existing recovery draft.
     $('#restore').classList.add('hidden');
@@ -981,11 +985,23 @@ function setFloorDefault(): void {
   vp.floor = (levels.find((f: any) => f.z >= -0.01) ?? levels.at(-1))?.i ?? 0;
 }
 
+/** A house the person opened: offer its draft back and put it in Open recent (#398). */
+function openHouse(r: { text: string; source: files.Source }, view?: ViewMode): boolean {
+  if (!loadText(r.text, r.source, view)) return false;
+  void draftOffer.offer(r.text, r.source);
+  void rememberRecent(r.source).then(recent.fillStart).catch(console.warn);
+  return true;
+}
+const draftOffer = mountDraftOffer(ed, $('#work'), (a) => {
+  if (confirmDiscard() && ed.source) void restoreDraft(a, false, ed.source);
+});
+const recent = mountRecent({ confirmDiscard, open: openHouse, toast: (m) => ed.toast(m) }, $('#menu-recent'), $('#start-recent'));
+
 async function openFile(): Promise<void> {
   if (!confirmDiscard()) return;
   try {
     const r = await files.openFile();
-    if (r) loadText(r.text, r.source);
+    if (r) openHouse(r);
   } catch (e) { ed.toast((e as Error).message); }
 }
 
@@ -1001,7 +1017,7 @@ for (const hint of fileMenu.querySelectorAll<HTMLElement>('[data-shortcut]')) {
 function showFileMenu(open = fileMenu.hidden): void {
   fileMenu.hidden = !open;
   fileButton.setAttribute('aria-expanded', String(open));
-  if (open) { void fillDraftMenu(); (fileMenu.querySelector('button:not([hidden])') as HTMLElement | null)?.focus(); }
+  if (open) { void fillDraftMenu(); void recent.fillMenu(); (fileMenu.querySelector('button:not([hidden])') as HTMLElement | null)?.focus(); }
 }
 fileButton.onclick = () => showFileMenu();
 // Any choice closes the menu; so do a click elsewhere and Escape.
@@ -1056,14 +1072,14 @@ $('#open-folder').onclick = async () => {
   if (!confirmDiscard()) return;
   try {
     const r = await files.openFolder();
-    if (r) loadText(r.text, r.source);
+    if (r) openHouse(r);
   } catch (e) { ed.toast((e as Error).message); }
 };
 $('#open-archive').onclick = async () => {
   if (!confirmDiscard()) return;
   try {
     const r = await files.openArchive();      // fully checked before the current draft is replaced
-    if (r) loadText(r.text, r.source);
+    if (r) openHouse(r);
   } catch (e) { ed.toast(t('Could not open the archive: {n}', { n: (e as Error).message })); }
 };
 $('#export-archive').onclick = async () => {
@@ -1089,6 +1105,8 @@ async function save(as = false, overwriteVersion?: string): Promise<void> {
     const outcome = await ed.save(as, overwriteVersion === undefined ? undefined :
       (s, text) => files.save(s, text, false, { download: files.download, overwriteVersion }));
     if (source && (outcome === 'written' || outcome === 'downloaded')) void keepUnderlayImages(ed, source, outcome).catch((e) => ed.toast(t('Could not check the plan image: {n}', { n: (e as Error).message })));
+    // saved under a new file: that is now the one to reopen
+    if (source && outcome === 'written' && ed.source && ed.source.handle !== source.handle && source.label !== PRACTICE_LABEL) void rememberRecent(ed.source).then(recent.fillStart).catch(console.warn);
     if (outcome === 'written') ed.toast(ed.dirty ? t('Saved snapshot. Newer edits are unsaved.') : t('Saved {name}', { name: ed.source!.name }));
     if (outcome === 'downloaded') ed.toast(t('Download requested. Check your downloads before closing.'));
     if (outcome === 'busy') ed.toast(t('Save already in progress. Try again when it finishes.'));
@@ -1148,8 +1166,7 @@ const exampleLabel = (n: string) => n.replace(/[-_]+/g, ' ').replace(/^./, c => 
 async function openExample(n: string): Promise<void> {
   if (!confirmDiscard()) return;
   try {
-    const r = await files.openExample(n);
-    loadText(r.text, r.source);
+    openHouse(await files.openExample(n));
   } catch (e) { ed.toast((e as Error).message); }
 }
 void files.listExamples().then((list) => {
@@ -1203,7 +1220,7 @@ const initialView: ViewMode = requestedView === 'plan' ? 'plan' : 'floor';
 const initialSite = requestedView === 'outside';
 if (startExample) {
   files.openExample(startExample).then((r) => {
-    if (!loadText(r.text, r.source, initialView)) return;
+    if (!openHouse(r, initialView)) return;
     const fl = params.get('floor');
     if (fl) {
       const index = ed.raw.floors.findIndex((f: any) => f.id === fl);
@@ -1219,15 +1236,18 @@ if (startExample) {
   void showDrafts();
 }
 
-/** Open an autosaved draft (with the house's folder for its models when relink). */
-async function restoreDraft(a: files.Autosave, relink: boolean): Promise<boolean> {
+/** Open an autosaved draft (with the house's folder for its models when relink). `into`: the opened file it
+ *  belongs to, so that Save writes there (#398). */
+async function restoreDraft(a: files.Autosave, relink: boolean, into?: files.Source): Promise<boolean> {
   try {
-    const readFile = relink ? await files.relinkFolder() : async (p: string) => { throw new Error(t('Missing model {p}. Restore with folder to link assets.', { p })); };
+    const readFile = into ? into.readFile : relink ? await files.relinkFolder() : async (p: string) => { throw new Error(t('Missing model {p}. Restore with folder to link assets.', { p })); };
     if (!readFile) return false;
+    const project = a.projectId ? { id: a.projectId, name: a.label || a.name, house: a.house ?? a.name } : undefined;
     cancelPointer();
     tool.deactivate();
     tool.activate();
-    ed.load(a.text, { name: a.name, label: a.label || a.name, handle: null, readFile }, { dirty: true, draftId: a.id });
+    ed.load(a.text, into ?? { name: a.name, label: a.label || a.name, handle: null, readFile, project }, { dirty: true, draftId: a.id, base: a.base });
+    draftOffer.hide();
     guideLayer(ed).clear();
     $('#restore').classList.add('hidden');
     setFloorDefault();

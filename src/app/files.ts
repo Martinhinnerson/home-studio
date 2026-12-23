@@ -6,7 +6,9 @@
 import { parse as parseYaml } from 'yaml';
 import type { ReadFile } from '../io/contracts.ts';
 import { ARCHIVE_EXT, packArchive, memoryReader, unpackArchive } from '../io/archive.ts';
-import { PROJECT_DIRS, dependencyPaths, safeRelativePath } from '../io/project-deps.ts';
+import { PROJECT_DIRS, cleanPath, dependencyPaths, isPrivateName, safeRelativePath } from '../io/project-deps.ts';
+import { tx } from './idb.ts';
+import { readProjectManifest, type ProjectInfo } from './project-manifest.ts';
 import { t } from './i18n.ts';
 
 export interface Source {
@@ -19,6 +21,7 @@ export interface Source {
   writeFile?: (path: string, bytes: Uint8Array) => Promise<void>;   // only where the house's folder is open (#224)
   held?: Record<string, string>;        // underlay images only in this page's memory (#224): path -> the picked file's name
   example?: string;                     // the name of the house on the dev server: its folder holds palettes/ (#205)
+  project?: ProjectInfo & { root?: FileSystemDirectoryHandle };   // a project folder's manifest (#398)
 }
 
 const w = globalThis as any;
@@ -68,24 +71,79 @@ export async function openFile(): Promise<{ text: string; source: Source } | nul
   });
 }
 
-/** Pick the house's folder: its house file (house.yaml, else the first .yaml) and the models next to it. */
+/** Pick the house's folder: its house file (a project's, else house.yaml, else the first .yaml) and the models next to it. */
 export async function openFolder(): Promise<{ text: string; source: Source } | null> {
   if (!canPickDir) return null;
-  let dir: FileSystemDirectoryHandle;
   try {
-    dir = await w.showDirectoryPicker({ mode: 'readwrite' });
+    return await openDirectory(await w.showDirectoryPicker({ mode: 'readwrite' }));
   } catch (e) {
     if ((e as Error).name === 'AbortError') return null;
     throw e;
   }
+}
+
+/** A folder's project.yaml when it is a Home Studio project, else null. Throws for one that cannot be read (#398). */
+async function projectIn(dir: FileSystemDirectoryHandle): Promise<ProjectInfo | null> {
+  let file: FileSystemFileHandle;
+  try { file = await dir.getFileHandle('project.yaml'); } catch (e) {
+    if (['NotFoundError', 'TypeMismatchError'].includes((e as Error).name)) return null;
+    throw e;
+  }
+  return readProjectManifest(await (await file.getFile()).text(), dir.name);
+}
+
+/** A project folder as the house file sees it: rooted at its folder, never reading or writing private/ and history/. */
+async function projectFiles(root: FileSystemDirectoryHandle, project: ProjectInfo) {
+  const parts = project.house.split('/'), file = parts.pop()!;
+  let dir = root;
+  for (const p of parts) dir = await dir.getDirectoryHandle(p);
+  const prefix = parts.map((p) => p + '/').join('');
+  const secret = (path: string) => isPrivateName(cleanPath(prefix + path));
+  const read = dirReader(dir), write = dirWriter(dir);
+  const check = (path: string) => { if (secret(path)) throw new Error(`${path}: private files are not read or written`); };
+  return {
+    dir, file,
+    readFile: (async (path) => { check(path); return read(path); }) as ReadFile,
+    writeFile: async (path: string, bytes: Uint8Array) => { check(path); await write(path, bytes); },
+    list: () => projectList(dir, prefix),
+  };
+}
+
+/** Every file of a project folder below the house, without private, hidden and built files. */
+async function projectList(dir: FileSystemDirectoryHandle, root: string, depth = 0, prefix = ''): Promise<string[]> {
+  const out: string[] = [];
+  for await (const [name, h] of (dir as any).entries() as AsyncIterable<[string, any]>) {
+    const path = prefix + name, full = root + path;
+    if (name.startsWith('.') || full === 'out' || full === 'project.yaml') continue;
+    if (isPrivateName(h.kind === 'file' ? full : full + '/x')) continue;
+    if (h.kind === 'file') out.push(path);
+    else if (depth < 6) out.push(...await projectList(h, root, depth + 1, path + '/'));
+  }
+  return out;
+}
+
+/** Open a folder already picked. `prefer` names the house file of a plain folder (Open recent). */
+export async function openDirectory(dir: FileSystemDirectoryHandle, prefer?: string): Promise<{ text: string; source: Source }> {
+  const project = await projectIn(dir);
+  if (project) {
+    const f = await projectFiles(dir, project);
+    const handle = await f.dir.getFileHandle(f.file);
+    return { text: await readHouse(handle), source: { name: handle.name, label: project.name, handle, dir: f.dir, readFile: f.readFile, writeFile: f.writeFile, list: f.list, project: { ...project, root: dir } } };
+  }
   let handle: FileSystemFileHandle | null = null;
-  try {
+  if (prefer) handle = await dir.getFileHandle(prefer);
+  else try {
     handle = await dir.getFileHandle('house.yaml');
   } catch {
     for await (const [name, h] of (dir as any).entries()) if (h.kind === 'file' && /\.ya?ml$/i.test(name)) { handle = h; break; }
   }
   if (!handle) throw new Error(`no .yaml house file in ${dir.name}`);
   return { text: await readHouse(handle), source: { name: handle.name, label: `${dir.name}/${handle.name}`, handle, dir, readFile: dirReader(dir), writeFile: dirWriter(dir), list: () => dirList(dir) } };
+}
+
+export const openRecentFolder = openDirectory;
+export async function openRecentFile(handle: FileSystemFileHandle): Promise<{ text: string; source: Source }> {
+  return { text: await readHouse(handle), source: { name: handle.name, label: handle.name, handle, readFile: noFiles } };
 }
 
 export function dirReader(dir: FileSystemDirectoryHandle): ReadFile {
@@ -273,42 +331,28 @@ export function downloadBytes(name: string, bytes: Uint8Array, type = 'applicati
 
 // --- autosave -----------------------------------------------------------------------------------
 
-export interface Autosave { id: string; text: string; name: string; label: string; time: number }
-
-function idb(): Promise<IDBDatabase> {
-  return new Promise((resolve, reject) => {
-    const r = indexedDB.open('home-studio', 1);
-    r.onupgradeneeded = () => r.result.createObjectStore('autosave');
-    r.onsuccess = () => resolve(r.result);
-    r.onerror = () => reject(r.error);
-  });
-}
-
-async function tx<T>(mode: IDBTransactionMode, fn: (s: IDBObjectStore) => IDBRequest): Promise<T> {
-  const db = await idb();
-  try {
-    return await new Promise<T>((resolve, reject) => {
-      const transaction = db.transaction('autosave', mode);
-      const request = fn(transaction.objectStore('autosave'));
-      transaction.oncomplete = () => resolve(request.result);
-      transaction.onabort = () => reject(transaction.error ?? new Error('Draft transaction aborted'));
-    });
-  } finally { db.close(); }
+export interface Autosave {
+  id: string; text: string; name: string; label: string; time: number;
+  base?: string;          // fingerprint of the file's text the draft started from (draft-match.ts)
+  projectId?: string; house?: string;   // the project and its house file (#398)
 }
 
 export const autosave = {
-  write: (a: Autosave) => tx<void>('readwrite', s => s.put(a, a.id)),
-  clear: (id: string) => tx<void>('readwrite', s => s.delete(id)),
+  write: (a: Autosave) => tx<void>('autosave', 'readwrite', s => s.put(a, a.id)),
+  clear: (id: string) => tx<void>('autosave', 'readwrite', s => s.delete(id)),
   async list() {
-    const drafts = await tx<Autosave[]>('readonly', s => s.getAll());
+    const drafts = await tx<Autosave[]>('autosave', 'readonly', s => s.getAll());
     // Older versions used a single "working" key without an id.
     return drafts.map(a => ({ ...a, id: a.id || 'working' })).sort((a,b) => b.time - a.time);
   },
 };
 
+/** A folder for a restored draft's models. A project folder keeps its private files unread. */
 export async function relinkFolder(): Promise<ReadFile | null> {
   try {
-    return dirReader(await w.showDirectoryPicker({ mode: 'read' }));
+    const dir = await w.showDirectoryPicker({ mode: 'read' });
+    const project = await projectIn(dir);
+    return project ? (await projectFiles(dir, project)).readFile : dirReader(dir);
   } catch (e) {
     if ((e as Error).name === 'AbortError') return null;
     throw e;
@@ -331,7 +375,7 @@ export class DraftQueue {
     this.id = restoredId ?? crypto.getRandomValues(new Uint32Array(4)).join('-');
   }
 
-  update(text: string | null, source: Source | null): void {
+  update(text: string | null, source: Source | null, base?: string): void {
     clearTimeout(this.timer);
     this.pending = null;
     if (text === null) {
@@ -339,7 +383,8 @@ export class DraftQueue {
       this.tail = this.tail.then(() => this.store.clear(id)).catch(this.onError);
       return;
     }
-    this.pending = { id: this.id, text, name: source?.name ?? 'house.yaml', label: source?.label ?? '', time: Date.now() };
+    this.pending = { id: this.id, text, name: source?.name ?? 'house.yaml', label: source?.label ?? '', time: Date.now(),
+      ...(base ? { base } : {}), ...(source?.project ? { projectId: source.project.id, house: source.project.house } : {}) };
     this.timer = setTimeout(() => void this.flush(), 600);
   }
 
