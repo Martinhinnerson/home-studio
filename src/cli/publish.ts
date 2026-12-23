@@ -1,6 +1,6 @@
 // home-studio publish <house.yaml> plan|apply|rollback|status --target dir:<path> (E7, #245)
 import { existsSync } from 'node:fs';
-import { readFile, writeFile } from 'node:fs/promises';
+import { readFile, stat, writeFile } from 'node:fs/promises';
 import { dirname, join, resolve } from 'node:path';
 import { build, writeHouseGlb } from '../build.ts';
 import { HouseDocument, loadHouse } from '../core/index.ts';
@@ -39,7 +39,9 @@ export async function makeDraft(housePath: string, opts: { viewer?: string; at?:
   const text = await readFile(file, 'utf8');
   const { house, problems } = loadHouse(text, { dir: base, lenient: true });
   if (problems.length) throw new Error(`${file}: house has problems; run check`);
-  const r = await build(house, { readFile: fileReader(base), register: null });
+  // the build time inside house.glb and twin.json is the house file's own time, not the clock, so two drafts of an
+  // unchanged house have the same bytes and version; the publish time stays in the manifest's `at`.
+  const r = await build(house, { readFile: fileReader(base), register: null, now: (await stat(file)).mtime });
   const files = new Map<string, Uint8Array>();
   files.set('house.glb', writeHouseGlb(r));
   files.set('twin.json', new TextEncoder().encode(JSON.stringify(r.twin, null, 1)));

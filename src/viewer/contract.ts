@@ -85,8 +85,9 @@ export interface ActionSpec { domain: string; service: string; entities?: string
 export interface Action { domain: string; service: string; data: { entity_id: string; [k: string]: unknown } }
 
 /** done: the host made the call. denied: not allowed (not listed, view-only, controls off, disconnected).
- *  timeout: sent, no answer in time; never retried by the viewer or the host. */
-export type ActionResult = 'done' | 'denied' | 'timeout';
+ *  timeout: sent, no answer in time; never retried by the viewer or the host.
+ *  dry-run: blocked by the viewer's dry run (1.7, #407); nothing was sent and no state was faked. */
+export type ActionResult = 'done' | 'denied' | 'timeout' | 'dry-run';
 
 export interface ActionAdapter {
   readonly allowed: readonly ActionSpec[];
@@ -178,6 +179,8 @@ export interface ViewerEvents {
   action: { action: Action; result: 'pending' | ActionResult };
   /** The layers on now, after setLayers() or the host's own menu changed them. (1.4) */
   layers: { layers: TwinLayer[] };
+  /** Dry run switched on or off, or at start. `pinned`: the switch must be disabled. (1.7) */
+  dryrun: { on: boolean; pinned: boolean };
 }
 
 // ------------------------------------------------------------------------------------------------
@@ -220,6 +223,9 @@ export interface MountOptions {
   /** The viewer's own pill for a stale or disconnected source: false hides it (the host shows the status),
    *  `top` moves it below the host's bars (px, default 10). (1.1) */
   statusBadge?: boolean | { top?: number };
+  /** Dry run (1.7, #407): true pins it on (and the switch off); `?dry_run=1` in the page URL does the same. Else this
+   *  browser's stored choice (key `house3d-dry-run`). While on, every device command is blocked and answers 'dry-run'. */
+  dryRun?: boolean;
 }
 
 export interface HouseViewer {
@@ -252,6 +258,9 @@ export interface HouseViewer {
   setStyle?(style: ViewerStyle, opts?: { reducedMotion?: boolean }): void;
   /** The style now. (1.6) */
   getStyle?(): ViewerStyle;
+  /** Dry run now (1.7, #407). setDryRun is ignored while pinned (option or `?dry_run=1`). Stored per browser. */
+  getDryRun?(): { on: boolean; pinned: boolean };
+  setDryRun?(on: boolean): void;
   on<K extends keyof ViewerEvents>(type: K, cb: (e: ViewerEvents[K]) => void): () => void;
   /** Ask for a frame (after the host changed something the viewer cannot see). */
   invalidate(): void;

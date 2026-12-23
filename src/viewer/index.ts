@@ -56,6 +56,8 @@ class Viewer implements HouseViewer {
   }
   setStates(src: StateSource | null): void { this.live(); this.core._setStates(src); }
   setActions(a: ActionAdapter | null): void { this.live(); this.core._actions = a; }
+  getDryRun(): { on: boolean; pinned: boolean } { this.live(); return this.core.getDryRun(); }
+  setDryRun(on: boolean): void { this.live(); this.core.setDryRun(on); }
   setLayers(layers: readonly TwinLayer[]): void { this.live(); this.core.setLayers(layers); }
   getLayers(): TwinLayer[] { this.live(); return this.core.layers(); }
   setStyle(style: ViewerStyle, opts: { reducedMotion?: boolean } = {}): void {

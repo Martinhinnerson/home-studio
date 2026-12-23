@@ -1,10 +1,19 @@
 # Home Studio
 
-Draw your house in the browser, walk through it in 3D, and keep the whole thing in one readable text file.
+One measured model of your home, for you, your AI agent and Home Assistant.
 
-**[Try it online](https://martinhinnerson.github.io/home-studio/)**: nothing to install, no account. Open a sample house and start changing it: [Small villa](https://martinhinnerson.github.io/home-studio/?example=small-villa) · [Bungalow](https://martinhinnerson.github.io/home-studio/?example=bungalow) · [Hillside house](https://martinhinnerson.github.io/home-studio/?example=hillside-house)
+Draw the house in your browser, keep it in one readable YAML file, let an agent make checked changes, and show the same model live on a Home Assistant dashboard.
 
-![The small villa in the 3D editor](docs/images/editor-3d.jpg)
+**[Open the editor](https://martinhinnerson.github.io/home-studio/)** (nothing to install, no account) · **[Project page](https://martinhinnerson.github.io/home-studio/about/)** · [Quick start](#run-it-on-your-computer) · [Docs](#more-documentation)
+
+Try a sample house: [Small villa](https://martinhinnerson.github.io/home-studio/?example=small-villa) · [Bungalow](https://martinhinnerson.github.io/home-studio/?example=bungalow) · [Hillside house](https://martinhinnerson.github.io/home-studio/?example=hillside-house)
+
+```sh
+git clone https://github.com/Martinhinnerson/home-studio.git
+cd home-studio && bun install && bun run dev    # needs Bun 1.5 or later
+```
+
+![The small villa, a fictional example house, in the 3D editor](docs/images/editor-3d.jpg)
 
 ## What you can do
 
@@ -13,7 +22,9 @@ Draw your house in the browser, walk through it in 3D, and keep the whole thing 
 - **Shape the garden** with paths, fences, lawns, decks, ponds and sloping terrain.
 - **See it at any hour** in Render, with simulated sun, weather and lamps.
 - **Export** drawings as PDF, SVG or PNG, and the model as GLB or IFC for other 3D and BIM tools.
-- **Connect Home Assistant** (optional) to link lamps and sensors to the house and see their live state.
+- **Connect Home Assistant** (optional) to link lamps and sensors to the house and see their live state, find faulty devices by room, and spot drift between the model and HA.
+- **Let agents edit** through checked commands, dry runs and proposals, over the CLI or the optional [MCP server](docs/mcp.md). Measurements marked confirmed are protected from changes.
+- **Study the house**: hours of sun per window, room lighting, runoff, cut and fill, and design alternatives side by side.
 
 | Plan | Render |
 |---|---|
@@ -72,6 +83,7 @@ bun src/cli/main.ts query   examples/small-villa/house.yaml contents living   # 
 
 ## More documentation
 
+- [Project page](site/index.html) (`site/`, published as `about/` with the online editor)
 - [House file format](docs/format.md)
 - [MCP server for agents](docs/mcp.md)
 - [Home Assistant connection](docs/ha-connection.md)

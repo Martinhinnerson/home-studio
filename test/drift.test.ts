@@ -182,3 +182,16 @@ describe('cli', () => {
     expect(readFileSync(file, 'utf8')).toBe(HOUSE);
   });
 });
+
+test('two drafts of an unchanged house a second apart have the same version', async () => {
+  const { mkdtempSync, writeFileSync } = await import('node:fs');
+  const { join } = await import('node:path');
+  const { tmpdir } = await import('node:os');
+  const dir = mkdtempSync(join(tmpdir(), 'hs-clock-'));
+  const file = join(dir, 'house.yaml');
+  writeFileSync(file, HOUSE);
+  const a = await makeDraft(file);
+  await new Promise((r) => setTimeout(r, 1100));
+  const b = await makeDraft(file);
+  expect(b.manifest.version).toBe(a.manifest.version);
+});

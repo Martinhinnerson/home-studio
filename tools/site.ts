@@ -1,5 +1,5 @@
-// The online demo: `bun run build:site [folder]` (default out/site) writes the editor, the model library and the
-// example houses as plain files. .github/workflows/pages.yml publishes it on GitHub Pages. It works in any subfolder.
+// The online demo: `bun run build:site [folder]` (default out/site) writes the editor, the model library, the
+// example houses and the project page (site/, as about/) as plain files. .github/workflows/pages.yml publishes it on GitHub Pages. It works in any subfolder.
 // The few answers the page asks a server for (src/app/server.ts) are files here: no tasks, no Home Assistant, no palettes.
 import { cpSync, mkdirSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
@@ -17,6 +17,8 @@ export async function buildSite(out: string): Promise<void> {
   cpSync(join(root, 'library'), join(out, 'library'), { recursive: true, filter: (p) => !p.endsWith('.ts') });
   const examples = listExamples(join(root, 'examples'));
   for (const n of examples) cpSync(join(root, 'examples', n), join(out, 'examples', n), { recursive: true });
+  // the project page (site/, plain files) at <out>/about/
+  cpSync(join(root, 'site'), join(out, 'about'), { recursive: true });
   mkdirSync(join(out, 'api'), { recursive: true });
   const answer = (name: string, body: unknown) => writeFileSync(join(out, 'api', name), JSON.stringify(body));
   answer('examples', examples);

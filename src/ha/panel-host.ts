@@ -1,0 +1,238 @@
+// Studio inside Home Assistant (#409): the editor runs in an iframe of the integration's admin-only
+// "Home Studio" panel (ha-house3d: custom_components/home_studio/frontend/home-studio-panel.js). This
+// script is loaded next to the editor's bundle when it is served by the integration (?host=ha). It talks
+// to Home Assistant only through the panel, which answers with the signed-in user's session: no token.
+//
+// - Open: the draft kept in Home Assistant (home_studio/studio/draft), else the published house.yaml,
+//   else a starter house.
+// - Save (the editor's own Save, Ctrl+S): the draft goes to Home Assistant with the revision it was read
+//   at (home_studio/studio/save); a save from a stale tab is refused and says so.
+// - Publish: saves, builds house.glb and twin.json in the browser (the editor's build worker) and posts
+//   them with house.yaml and the draft revision; the integration switches to the new version only when
+//   everything was stored, so a failed publish keeps the last good one. Versions lists them, with Use to
+//   go back to an earlier one.
+//
+// The editor is reached through `window.studio` (src/app/main.ts). The source's `handle` is a small
+// stand-in for a FileSystemFileHandle, so the editor's save path (src/app/files.ts save) writes to Home
+// Assistant without knowing about it.
+
+import { PairBuilder } from '../app/render-build.ts';
+import type { Source } from '../app/files.ts';
+
+type Reply = { hs: 'res'; id: number; ok: boolean; result?: any; error?: { code: string; message: string } };
+
+const pending = new Map<number, { resolve: (v: any) => void; reject: (e: Error) => void }>();
+let nextId = 1;
+
+export class HostError extends Error {
+  constructor(readonly code: string, message: string) { super(message); }
+}
+
+/** One request to the panel (the parent window), answered with the HA session. */
+export function request<T = any>(op: 'ws' | 'publish' | 'user', body: Record<string, unknown> = {}, timeoutMs = 120_000): Promise<T> {
+  return new Promise<T>((resolve, reject) => {
+    const id = nextId++;
+    const timer = setTimeout(() => { pending.delete(id); reject(new HostError('timeout', `Home Assistant did not answer (${op})`)); }, timeoutMs);
+    pending.set(id, { resolve: (v) => { clearTimeout(timer); resolve(v); }, reject: (e) => { clearTimeout(timer); reject(e); } });
+    parent.postMessage({ hs: 'req', id, op, ...body }, location.origin);
+  });
+}
+
+function onReply(e: MessageEvent<Reply>): void {
+  const m = e.data;
+  if (e.source !== parent || e.origin !== location.origin || !m || m.hs !== 'res') return;
+  const p = pending.get(m.id);
+  if (!p) return;
+  pending.delete(m.id);
+  if (m.ok) p.resolve(m.result);
+  else p.reject(new HostError(m.error?.code ?? 'error', m.error?.message ?? 'failed'));
+}
+
+const ws = <T = any>(msg: Record<string, unknown>) => request<T>('ws', { msg });
+
+export interface Draft { text: string | null; revision: number; saved_at: string | null; source: 'draft' | 'published' | 'none' }
+
+/** The draft in Home Assistant, shaped like the FileSystemFileHandle the editor saves to. */
+export class HaDraftHandle {
+  readonly kind = 'file';
+  readonly name = 'house.yaml';
+  /** The revision this tab last read or wrote; a save names it, and Home Assistant refuses it when stale. */
+  revision: number;
+  private seen: number | null = null;
+  onSaved: (revision: number) => void = () => {};
+  onStale: (message: string) => void = () => {};
+
+  constructor(revision: number) { this.revision = revision; }
+
+  /** The draft as it is in Home Assistant now. files.save compares it with what was opened; when they
+   *  match (or the owner chose Overwrite), the write below uses the revision read here. */
+  async getFile(): Promise<File> {
+    const d = await ws<Draft>({ type: 'home_studio/studio/draft' });
+    this.seen = d.revision;
+    return new File([d.text ?? ''], this.name, { type: 'text/yaml' });
+  }
+
+  async isSameEntry(other: unknown): Promise<boolean> { return other === this; }
+
+  async createWritable(): Promise<{ write(text: string): Promise<void>; close(): Promise<void> }> {
+    let text = '';
+    const base = this.seen ?? this.revision;
+    this.seen = null;
+    return {
+      write: async (t: string) => { text += t; },
+      close: async () => {
+        try {
+          const r = await ws<{ revision: number }>({ type: 'home_studio/studio/save', text, revision: base });
+          this.revision = r.revision;
+          this.onSaved(r.revision);
+        } catch (e) {
+          if ((e as HostError).code === 'stale') this.onStale((e as Error).message);
+          throw e;
+        }
+      },
+    };
+  }
+}
+
+export const STARTER = `# A new house. Metres; x east, y north, origin at the south-west corner.
+house: New house
+defaults: {outer_wall: 0.3, wall: 0.12}
+site: {ground: grass, grade: -0.3, plot: [-12, -10, 12, 10]}
+floors:
+  - id: ground
+    name: Ground floor
+    z: 0
+`;
+
+/** Models and images next to the house file are not kept in Home Assistant yet; library models are served with the editor. */
+const readFile = async (path: string): Promise<Uint8Array> => {
+  if (path.startsWith('library:')) {
+    const r = await fetch(new URL('library/' + path.slice('library:'.length), location.href));
+    if (r.ok) return new Uint8Array(await r.arrayBuffer());
+  }
+  throw new Error(`${path}: files next to the house are not kept in Home Assistant yet`);
+};
+
+interface Studio { ed: any; open?: (text: string, source: Source) => boolean }
+
+async function studioReady(): Promise<Studio> {
+  for (let i = 0; i < 600; i++) {
+    const s = (window as any).studio as Studio | undefined;
+    if (s?.ed) return s;
+    await new Promise((r) => setTimeout(r, 50));
+  }
+  throw new Error('the editor did not start');
+}
+
+function open(studio: Studio, text: string, handle: HaDraftHandle): void {
+  const source: Source = { name: 'house.yaml', label: 'Home Assistant', handle: handle as unknown as FileSystemFileHandle, readFile };
+  // studio.open is main.ts's loadText (resets the tool, the floor and the panel); older editors: load directly
+  if (studio.open) { studio.open(text, source); return; }
+  studio.ed.load(text, source);
+  document.getElementById('restore')?.classList.add('hidden');
+}
+
+// --- the bar: where the draft is, Publish and Versions ---------------------------------------------
+
+function el<K extends keyof HTMLElementTagNameMap>(tag: K, props: Partial<HTMLElementTagNameMap[K]> = {}, ...kids: (Node | string)[]) {
+  const e = Object.assign(document.createElement(tag), props);
+  e.append(...kids);
+  return e;
+}
+
+export async function startPanelHost(): Promise<void> {
+  window.addEventListener('message', onReply);
+  const studio = await studioReady();
+  const ed = studio.ed;
+  const status = el('span', { className: 'ha-host-status' });
+  const publishBtn = el('button', { className: 'ghost', title: 'Save, build and show this house on the dashboards' }, 'Publish');
+  const versionsBtn = el('button', { className: 'ghost', title: 'Published versions; go back to an earlier one' }, 'Versions');
+  const reloadBtn = el('button', { className: 'ghost', hidden: true, title: 'Open the draft as it is in Home Assistant now' }, 'Reload draft');
+  const bar = el('span', { className: 'ha-host' }, status, reloadBtn, publishBtn, versionsBtn);
+  bar.style.cssText = 'display:inline-flex;align-items:center;gap:6px;margin-left:8px;font-size:12px;opacity:.9';
+  (document.getElementById('host-actions') ?? document.getElementById('toolbar') ?? document.body).append(bar);
+
+  let handle: HaDraftHandle;
+  let stored = false;            // is the open house the draft kept in Home Assistant (not a starter or the published copy)?
+  const say = (t: string) => { status.textContent = t; };
+  const load = async () => {
+    const d = await ws<Draft>({ type: 'home_studio/studio/draft' });
+    handle = new HaDraftHandle(d.revision);
+    stored = d.source === 'draft';
+    handle.onSaved = (r) => { stored = true; say(`Saved in Home Assistant · revision ${r}`); reloadBtn.hidden = true; };
+    handle.onStale = () => { say('Saved elsewhere since you opened it'); reloadBtn.hidden = false; };
+    open(studio, d.text ?? STARTER, handle);
+    say(d.source === 'draft' ? `Draft in Home Assistant · revision ${d.revision}` : d.source === 'published' ? 'Opened the published house' : 'New house');
+  };
+  reloadBtn.onclick = () => {
+    if (ed.dirty && !confirm('Discard the edits in this tab and open the draft from Home Assistant?')) return;
+    void load().catch((e) => ed.toast(`Could not read the draft: ${(e as Error).message}`));
+  };
+
+  const builder = new PairBuilder('build-worker.js');
+  publishBtn.onclick = async () => {
+    publishBtn.disabled = true;
+    try {
+      // a house opened from a file in this tab becomes the draft in Home Assistant (its models stay in this tab)
+      if (ed.source && ed.source.handle !== handle) ed.source = { ...ed.source, handle, name: 'house.yaml', label: 'Home Assistant' };
+      if (ed.dirty || !stored) {
+        say('Saving…');
+        const outcome = await ed.save();
+        if (outcome !== 'written') throw new Error(outcome === 'busy' ? 'a save is running, try again' : `the draft was not saved (${outcome})`);
+      }
+      if (!ed.house) throw new Error(ed.error ? `the house file has an error: ${ed.error}` : 'the house has not built yet');
+      say('Building…');
+      const pair = await builder.build(ed.house, ed.source?.readFile ?? readFile);
+      say('Publishing…');
+      const r = await request<{ version: string }>('publish', {
+        files: {
+          'house.glb': new Blob([pair.glb as BlobPart], { type: 'model/gltf-binary' }),
+          'twin.json': new Blob([JSON.stringify(pair.twin)], { type: 'application/json' }),
+          'house.yaml': new Blob([ed.doc.toString()], { type: 'text/yaml' }),
+        },
+        fields: { revision: String(handle.revision) },
+      }, 300_000);
+      say(`Published ${r.version}`);
+      ed.toast('Published: the dashboards show this house on their next load.');
+    } catch (e) {
+      say('Publish failed; the last published house stays');
+      ed.toast(`Could not publish: ${(e as Error).message}`);
+    } finally { publishBtn.disabled = false; }
+  };
+
+  versionsBtn.onclick = async () => {
+    try {
+      const v = await ws<{ active: string | null; previous: string | null; versions: { version: string; at: string; revision: number | null }[] }>({ type: 'home_studio/studio/versions' });
+      const dialog = el('dialog');
+      dialog.setAttribute('aria-label', 'Published versions');
+      dialog.append(el('h3', {}, 'Published versions'));
+      if (!v.versions.length) dialog.append(el('p', {}, 'Nothing published yet.'));
+      for (const x of v.versions) {
+        const row = el('div', {}, `${new Date(x.at).toLocaleString()} · ${x.version}${x.revision != null ? ` · draft ${x.revision}` : ''} `);
+        if (x.version === v.active) row.append(el('strong', {}, 'active'));
+        else {
+          const use = el('button', {}, 'Use');
+          use.onclick = async () => {
+            try { await ws({ type: 'home_studio/studio/activate', version: x.version }); ed.toast(`Now showing ${x.version}`); dialog.close(); }
+            catch (e) { ed.toast((e as Error).message); }
+          };
+          row.append(use);
+        }
+        dialog.append(row);
+      }
+      const close = el('button', {}, 'Close');
+      close.onclick = () => dialog.close();
+      dialog.append(close);
+      dialog.onclose = () => dialog.remove();
+      document.body.append(dialog);
+      dialog.showModal();
+    } catch (e) { ed.toast((e as Error).message); }
+  };
+
+  try { await load(); } catch (e) {
+    say('Not connected to Home Assistant');
+    ed.toast(`Could not read the draft from Home Assistant: ${(e as Error).message}`);
+  }
+}
+
+if (typeof window !== 'undefined' && window.parent !== window && new URLSearchParams(location.search).get('host') === 'ha') void startPanelHost();

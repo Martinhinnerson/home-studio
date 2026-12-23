@@ -130,6 +130,7 @@ import { HOST_NAMES } from './host-names.ts';
 import { grassFor } from '../geom/grass-colour.ts';
 import { groundFn, isTwinTerrain } from './terrain.ts';
 import { categoryOf, explodedOffsets, overrideFor, isTransparent } from './styles.ts';
+import { DRY_RUN_KEY, dryRunNote, dryRunState, guardAction } from './dry-run.ts';
 import { age, availabilityMarks, DEFAULT_LAYERS, lampReading, layerList, roomTemperatures, STALE_AFTER_MS } from './layers.ts';
 
 
@@ -1012,10 +1013,12 @@ export class HouseCore {
     this._stateSrc = null;
     this._unsubStates = null;
     this._actions = this._opts.actions || null;
+    this._dry = { on: false, pinned: false };
     this._status = 'offline';
     forwardNames(this, host, HOST_NAMES);
     // what the card's setConfig and DOM set before the scene started (a host's own values replace them)
     this._fullWalls = true;
+    this._dryLoad();
     this._smartWalls = this._config.smart_walls !== false;
     this._showTemps = this._config.temperatures === true;
     this._showBat = this._config.batteries === true;
@@ -1092,12 +1095,53 @@ export class HouseCore {
   }
 
   // things only the host can do: Home Assistant's dialogs and navigation, Studio's panels
-  _request(r) { this._emit('request', r); return true; }
+  _request(r) {
+    if (r.type === 'more-info' && this._dry.on) {    // a detail dialog could expose controls (locks, covers): not in a dry run
+      const act = { domain: String(r.entityId).split('.')[0], service: 'more-info', data: { entity_id: r.entityId } };
+      this._dryNote(dryRunNote(act));
+      this._emit('action', { action: act, result: 'dry-run' });
+      return false;
+    }
+    this._emit('request', r); return true;
+  }
+
+  // dry run (#407): per browser, pinned by the option or ?dry_run=1
+  _dryLoad() {
+    let stored = null, search = '';
+    try { stored = localStorage.getItem(DRY_RUN_KEY); } catch (e) { /* no storage */ }
+    try { search = location.search; } catch (e) { /* no location */ }
+    this._dry = dryRunState(this._opts.dryRun === true || this._config.dry_run === true ? true : undefined, search, stored);
+  }
+  getDryRun() { return { ...this._dry }; }
+  setDryRun(on) {
+    if (this._dry.pinned) return;
+    this._dry = { ...this._dry, on: !!on };
+    try { localStorage.setItem(DRY_RUN_KEY, on ? 'on' : 'off'); } catch (e) { /* private mode */ }
+    this._emit('dryrun', this.getDryRun());
+  }
+  _dryNote(text) {
+    if (!this._wrap) return;
+    if (!this._dryEl) {
+      const d = (this._dryEl = document.createElement('div'));
+      d.className = 'hv-dryrun';
+      d.style.cssText = 'position:absolute;left:50%;bottom:14px;transform:translateX(-50%);padding:4px 12px;border-radius:999px;' +
+        'background:rgba(20,20,20,0.85);color:#fff;font:500 12px sans-serif;pointer-events:none;z-index:4;max-width:90%';
+      this._wrap.appendChild(d);
+    }
+    this._dryEl.textContent = text; this._dryEl.style.display = '';
+    clearTimeout(this._dryTimer);
+    this._dryTimer = setTimeout(() => { if (this._dryEl) this._dryEl.style.display = 'none'; }, 3000);
+  }
 
   // an action, through the host's ActionAdapter: only what it allows (otherwise the tap only selected, which
   // the pointer already said). 'action' events: pending, then the result; not allowed: denied only
   _perform(domain, service, data) {
     const a = this._actions, act = { domain, service, data };
+    if (this._dry.on) {                              // dry run (#407): the single guard; nothing is sent, nothing faked
+      this._dryNote(dryRunNote(act));
+      this._emit('action', { action: act, result: 'dry-run' });
+      return guardAction(true, act, () => Promise.resolve('done'));
+    }
     if (!a || !actionAllowed(a.allowed, act)) {
       this._emit('action', { action: act, result: 'denied' });
       return Promise.resolve('denied');
@@ -1290,7 +1334,7 @@ export class HouseCore {
     if (this._camDue) cancelAnimationFrame(this._camDue);
     this._raf = 0;
     clearInterval(this._simTimer);
-    clearInterval(this._layerTimer);
+    clearInterval(this._layerTimer); clearTimeout(this._dryTimer);
     if (this._unsubStates) { this._unsubStates(); this._unsubStates = null; }
     if (this._unsubReg) { this._unsubReg(); this._unsubReg = null; }
     this._stateSrc = null; this._actions = null;
