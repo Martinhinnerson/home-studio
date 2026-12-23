@@ -27,7 +27,7 @@ longer used.
 4. Check the layout at 1280 px and 375 px (`bun run test:swedish` shows how).
 
 `tn()` knows one and several only. A language with more plural forms, or written right to left, needs more work
-first. Packs are separate files in builds (`--splitting`), fetched only when chosen.
+first. Packs are imported, never awaited: a top-level `await` in i18n.ts stopped the editor from starting under `bun run dev` (test/browser/dev-start.ts).
 
 ## Still English
 

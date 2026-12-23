@@ -81,6 +81,7 @@
     "test:views-panel": "bun test/browser/views-panel.ts",
     "test:first-room": "bun test/browser/first-room.ts",
     "test:tour": "bun test/browser/tour.ts",
+    "test:dev-start": "bun test/browser/dev-start.ts",
     "test:swedish": "bun test/browser/swedish.ts",
     "typecheck": "bun --bun tsc --noEmit"
   },

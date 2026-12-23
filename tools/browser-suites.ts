@@ -11,6 +11,7 @@ export const SUITES: Suite[] = [
   { name: 'room-perimeter', script: 'room-perimeter', secs: 2, smoke: true, paths: ['src/geom/room-geometry.ts'] },
   { name: 'inspector-edits', script: 'inspector-edits', secs: 2, smoke: true, paths: ['src/app/inspector.ts', 'src/app/panel*.ts'] },
   { name: 'static', script: 'static', secs: 2, smoke: true, paths: ['src/app/build-worker.ts', 'src/app/index.html', 'src/app/main.ts'] },
+  { name: 'dev-start', script: 'dev-start', secs: 6, smoke: true, paths: ['src/app/server.ts', 'test/browser/dev-start.ts'] },   // as `bun run dev` serves it
   // the rest, by what they cover
   { name: 'demo', script: 'demo', secs: 8, paths: ['tools/site.ts', 'examples/**', 'src/app/{index.html,files.ts,main.ts,palette-picker.ts,server.ts}', 'test/browser/demo.ts'] },
   { name: 'editor', script: 'editor', secs: 18, paths: [APP, 'src/core/**', 'src/geom/**', 'test/fixtures/editor/**', 'test/browser/devices.ts', 'test/browser/editor.ts'] },
