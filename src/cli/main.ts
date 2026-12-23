@@ -21,6 +21,7 @@ const USAGE = `usage:
   home-studio propose <house.yaml> <create|list|show|check|accept|reject|undo> ...  (propose --help)
   home-studio recipe  <list|show|run>  (kitchen, bathroom, stairs, terrace, garage; recipe --help)
   home-studio register <house.yaml> --control "x,y=E,N" ...   |   import-parcel <house.yaml> <outline>  (register --help)
+  home-studio geo     <house.yaml> <show|set|from-registration|fetch-context>  (place it on the map; geo --help)
   home-studio terrain import <house.yaml> <file> --origin E,N  (terrain --help)
   home-studio preview <house.yaml> --out view.png [--floor ID] [--focus UID] [--view iso|plan] [--fast]
   home-studio marks   <legend.marks.json...> [--house house.yaml] [N...]  (what the numbers on a marked preview are)
@@ -111,6 +112,7 @@ async function main() {
   if (!FOLDER_AWARE.has(cmd)) rest.splice(0, rest.length, ...houseArgs(rest));   // a project folder names its house (#398)
   if (cmd === 'mcp') return (await import('./mcp/server.ts')).runMcp(rest);
   if (cmd === 'terrain') return (await import('./terrain-import.ts')).runTerrainImport(rest);
+  if (cmd === 'geo') { process.exitCode = await (await import('./geo.ts')).runGeo(rest); return; }
   if (cmd === 'register' || cmd === 'import-parcel') { process.exitCode = await (await import('./register.ts')).runRegister(rest, cmd); return; }
   if (cmd === 'do') return (await import('./do.ts')).runDo(rest);
   if (cmd === 'propose') { process.exitCode = await (await import('./propose.ts')).runPropose(rest); return; }

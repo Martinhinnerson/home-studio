@@ -74,6 +74,7 @@
     "test:runoff": "bun test/browser/runoff.ts",
     "test:sun": "bun test/browser/sun.ts",
     "test:styles": "bun test/browser/styles.ts",
+    "test:map": "bun test/browser/map.ts",
     "test:views-panel": "bun test/browser/views-panel.ts",
     "test:first-room": "bun test/browser/first-room.ts",
     "test:tour": "bun test/browser/tour.ts",

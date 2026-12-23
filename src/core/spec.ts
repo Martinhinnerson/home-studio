@@ -440,8 +440,13 @@ export interface Site {
   registration?: SiteRegistration;   // survey control points (site.registration, #255)
   parcel?: Parcel;         // the property outline and setbacks (site.parcel, #253)
   terrain?: Terrain;       // sloped ground (site.terrain, #151); absent: flat at grade
-  latitude?: number;
-  longitude?: number;
+  /** Where the house is on the earth (site.geo, #406): lat/lon of `anchor`, the bearing of +y. Legacy
+   *  site.latitude/longitude load as a geo with north 0 at the origin. */
+  geo?: import('./geo.ts').SiteGeo;
+  /** Neighbouring building footprints (site.context, #406): a GeoJSON file next to the house; context only. */
+  context?: string;
+  latitude?: number;       // = geo.lat, kept for the sun and the viewer
+  longitude?: number;      // = geo.lon
   center?: P2;
   outdoor_center?: P2;
   lift?: number;

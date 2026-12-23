@@ -62,6 +62,10 @@
 //            Perseids' and Geminids' peak nights)
 //   wreath: true: a Christmas wreath on the front door from Advent to 6 January
 //   compass: false: no compass under the view's buttons (its needle points north; a tap turns north up)
+//   map:     a map under the house and round the plot (#406): {tiles: URL template with {z}/{x}/{y}, radius: 150 (m),
+//            opacity, attribution} or just the URL. Needs twin.json site.geo. Default off: nothing is fetched
+//            unless it is set, and then the tile provider sees which area is shown
+//   neighbours: false: no grey blocks for the neighbouring buildings (twin.json site.context; shown when there)
 //   view_from: where the usual view looks from: a compass point (n, ne, e, se, s, sw, w, nw) or degrees
 //            clockwise from north (default sw); e.g. the street side. The start view and ⌂ use it
 //   chimney_smoke: smoke rises from the chimney in the outside view. Default: while it is below 5 °C
@@ -129,6 +133,7 @@ import { forwardNames, disposeTree, disposeAny } from './host.ts';
 import { HOST_NAMES } from './host-names.ts';
 import { grassFor } from '../geom/grass-colour.ts';
 import { groundFn, isTwinTerrain } from './terrain.ts';
+import { latLonToTile, modelToLatLon, tilesAround, tileUrl, zoomFor } from '../core/geo.ts';
 import { categoryOf, explodedOffsets, overrideFor, isTransparent } from './styles.ts';
 import { DRY_RUN_KEY, dryRunNote, dryRunState, guardAction } from './dry-run.ts';
 import { age, availabilityMarks, DEFAULT_LAYERS, lampReading, layerList, roomTemperatures, STALE_AFTER_MS } from './layers.ts';
@@ -389,6 +394,11 @@ function siteFrom(twin) {
     lift: s.lift ?? 4.5,
     roof: s.roof,             // {axis: x|y (the ridge's direction), ridge (its y or x), half, eave, slope, low}
     latitude: s.latitude, longitude: s.longitude,
+    // where it is on the earth (#406): {lat, lon, north (the bearing of +y), anchor}; the neighbours' outlines
+    geo: s.geo && Number.isFinite(Number(s.geo.lat)) && Number.isFinite(Number(s.geo.lon))
+      ? { lat: Number(s.geo.lat), lon: Number(s.geo.lon), north: Number(s.geo.north) || 0, anchor: Array.isArray(s.geo.anchor) ? s.geo.anchor : [0, 0] } : null,
+    north: (s.geo && Number(s.geo.north)) || 0,
+    context: Array.isArray(s.context) ? s.context : null,
   };
 }
 
@@ -1330,6 +1340,7 @@ export class HouseCore {
     if (this._disposed) return;
     this._disposed = true;
     this._ready = false;
+    if (this._map) { for (const img of this._map.tiles) { img.onload = null; img.src = ''; } if (this._map.attr) this._map.attr.remove(); this._map = null; }
     if (this._raf) cancelAnimationFrame(this._raf);
     if (this._camDue) cancelAnimationFrame(this._camDue);
     this._raf = 0;
@@ -1481,6 +1492,7 @@ export class HouseCore {
       if (k) this._navSrc.push({ mesh: o, floor: k, stairs, wall: WALL_ROLES.has(roleOf(o)) || WALL_ROLES.has(roleOf(o.parent)) });
     });
     if (this._config.surroundings !== false) this._surround(model);
+    this._mapAndContext();
     this._tags = [];            // HTML labels pinned to a point on a floor (heat pump, batteries, power)
     // Where each entity in the model is (for battery markers): objects, doors, leaks, lamps and rooms
     this._where = {};
@@ -2934,7 +2946,7 @@ export class HouseCore {
     if (this._game) return;
     const t = this._controls.target, cam = this._camera, d = cam.position.clone().sub(t);
     const from = Math.atan2(d.x, d.z), r = Math.hypot(d.x, d.z);
-    let turn = -from;                                   // to 0: the camera due south (+z) of the target
+    let turn = THREE.MathUtils.degToRad(this._site.north) - from;   // the camera due (true) south of the target
     turn = Math.atan2(Math.sin(turn), Math.cos(turn));
     if (Math.abs(turn) < 0.01) return;
     const t0 = performance.now(), dur = 450;
@@ -3125,8 +3137,8 @@ export class HouseCore {
     if (el !== this._sunEl || az !== this._sunAz) {
       this._sunEl = el; this._sunAz = az;
       const day = smooth(-6, 12, el);                  // 0 at night, 1 in full daylight
-      const e = THREE.MathUtils.degToRad(Math.max(el, 14)), a = THREE.MathUtils.degToRad(az);
-      // sun.sun azimuth is clockwise from north; +x is east and -z is north
+      const e = THREE.MathUtils.degToRad(Math.max(el, 14)), a = THREE.MathUtils.degToRad(az - this._site.north);
+      // sun.sun azimuth is clockwise from north; +x is the model's x and -z its y, which points `north` degrees east of north
       this._sunDir = new THREE.Vector3(Math.sin(a) * Math.cos(e), Math.sin(e), -Math.cos(a) * Math.cos(e));
       this._day = day;
       for (const g of this._ground) {
@@ -3267,6 +3279,132 @@ export class HouseCore {
           s.yAt ? (x, z) => s.yAt(s.ax === 'x' ? x : z) : q.max.y, -2);
       this._streetLamps(s, gb);
     }
+  }
+
+  // ---------------------------------------------------------------- the map and the neighbours (#406)
+  // Both need twin.json site.geo. The map (config `map: {tiles, radius, opacity, attribution}` or a tile URL; off unless
+  // given, and only then is anything fetched: the tile provider sees which area is shown) lies on the ground round the
+  // plot, out to `radius` metres (default 150), fading out at its edge; the model's own ground covers the plot. The
+  // neighbours (site.context, outlines from OpenStreetMap or a survey) stand round it as plain grey blocks; context
+  // only, `neighbours: false` hides them. Both are children of the ground plate, so they hide with it.
+  _mapAndContext() {
+    const geo = this._site.geo;
+    if (!geo) return;
+    const m = this._config.map, mc = typeof m === 'string' ? { tiles: m } : m && typeof m === 'object' && typeof m.tiles === 'string' ? m : null;
+    if (mc && /\{z\}/.test(mc.tiles) && /^(https?:)?\/\//.test(mc.tiles)) this._buildMap(geo, mc);
+    if (this._site.context && this._config.neighbours !== false) this._buildNeighbours(this._site.context);
+  }
+
+  // A group in world coordinates under the ground plate (or the scene)
+  _worldGroup(name) {
+    const grp = new THREE.Group();
+    grp.name = name;
+    const g = this._ground[0];
+    if (g) {
+      g.mesh.updateMatrixWorld(true);
+      grp.matrixAutoUpdate = false;
+      grp.matrix.copy(g.mesh.matrixWorld).invert();
+      g.mesh.add(grp);
+    } else this._scene.add(grp);
+    return grp;
+  }
+
+  _buildMap(geo, mc) {
+    const R = THREE.MathUtils.clamp(Number(mc.radius) || 150, 20, 1000), S = this._site;
+    const z = Math.min(Number(mc.zoom) || 19, zoomFor(geo.lat, R, this._low ? 16 : 36));
+    const tiles = tilesAround(geo, R, z);
+    if (!tiles.length) return;
+    const tx0 = Math.min(...tiles.map((t) => t.tile.x)), ty0 = Math.min(...tiles.map((t) => t.tile.y));
+    const nx = Math.max(...tiles.map((t) => t.tile.x)) - tx0 + 1, ny = Math.max(...tiles.map((t) => t.tile.y)) - ty0 + 1;
+    const cv = document.createElement('canvas');
+    cv.width = nx * 256; cv.height = ny * 256;
+    const cx = cv.getContext('2d');
+    cx.fillStyle = '#d8d6cf'; cx.fillRect(0, 0, cv.width, cv.height);      // plain until the tiles come
+    const tex = new THREE.CanvasTexture(cv);
+    tex.colorSpace = THREE.SRGBColorSpace;
+    tex.anisotropy = this._renderer ? Math.min(8, this._renderer.capabilities.getMaxAnisotropy()) : 1;
+    // a grid round the anchor (three.js x/z), its lines through the plot's edges, the plot cut out; on the ground
+    const P = S.plot, ax = geo.anchor[0], az = -geo.anchor[1], STEP = 6;
+    const lines = (a0, a1, e0, e1) => [...new Set([a0, a1, e0, e1].concat(Array.from({ length: Math.ceil((a1 - a0) / STEP) }, (_, i) => a0 + i * STEP)))]
+      .filter((v) => v >= a0 && v <= a1).sort((p, q) => p - q);
+    const XS = lines(ax - R, ax + R, P.x0, P.x1), ZS = lines(az - R, az + R, P.z0, P.z1), w = XS.length;
+    const pos = [], uv = [], col = [], idx = [], fade = (Number(mc.opacity) || 1);
+    for (const zz of ZS) for (const xx of XS) {
+      pos.push(xx, S.ground(xx, zz) + 0.04, zz);
+      const [la, lo] = modelToLatLon(geo, [xx, -zz]), t = latLonToTile(la, lo, z);
+      uv.push((t.x - tx0) / nx, 1 - (t.y - ty0) / ny);
+      const d = Math.hypot(xx - ax, zz - az) / R, k = THREE.MathUtils.clamp((1 - d) / 0.35, 0, 1);
+      col.push(1, 1, 1, fade * k * k * (3 - 2 * k));
+    }
+    for (let j = 0; j < ZS.length - 1; j++) for (let i = 0; i < w - 1; i++) {
+      const mx = (XS[i] + XS[i + 1]) / 2, mz = (ZS[j] + ZS[j + 1]) / 2;
+      if (mx > P.x0 && mx < P.x1 && mz > P.z0 && mz < P.z1) continue;   // the plot: the model's own ground
+      const a = j * w + i;
+      idx.push(a, a + w, a + w + 1, a, a + w + 1, a + 1);
+    }
+    const geom = new THREE.BufferGeometry();
+    geom.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+    geom.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
+    geom.setAttribute('color', new THREE.Float32BufferAttribute(col, 4));
+    geom.setIndex(idx);
+    geom.computeVertexNormals();
+    const mat = new THREE.MeshLambertMaterial({ map: tex, vertexColors: true, transparent: true, depthWrite: false,
+      polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -2 });
+    const mesh = new THREE.Mesh(geom, mat);
+    mesh.name = 'Map';
+    mesh.renderOrder = -1;                              // over the land and the streets carried on past the plot
+    mesh.receiveShadow = true;
+    mesh.raycast = () => {};
+    this._worldGroup('Map').add(mesh);
+    this._map = { mesh, tiles: [] };
+    for (const t of tiles) {
+      const img = new Image();
+      img.crossOrigin = 'anonymous';
+      img.decoding = 'async';
+      img.onload = () => {
+        if (this._disposed) return;
+        cx.drawImage(img, (t.tile.x - tx0) * 256, (t.tile.y - ty0) * 256, 256, 256);
+        tex.needsUpdate = true;
+        this._invalidate();
+      };
+      img.src = tileUrl(mc.tiles, t.tile);
+      this._map.tiles.push(img);
+    }
+    const attr = typeof mc.attribution === 'string' ? mc.attribution : /openstreetmap/i.test(mc.tiles) ? '© OpenStreetMap contributors' : '';
+    if (attr && this._labelLayer) {
+      const el = document.createElement('div');
+      el.className = 'map-attribution';
+      el.textContent = attr;
+      el.style.cssText = 'position:absolute;right:4px;bottom:2px;padding:1px 5px;border-radius:3px;font:10px/1.4 sans-serif;'
+        + 'color:#333;background:rgba(255,255,255,0.7);pointer-events:none';
+      this._labelLayer.appendChild(el);
+      this._map.attr = el;
+    }
+  }
+
+  _buildNeighbours(list) {
+    const S = this._site, parts = [];
+    for (const b of list) {
+      const p = Array.isArray(b && b.p) ? b.p.filter((q) => Array.isArray(q) && Number.isFinite(q[0]) && Number.isFinite(q[1])) : [];
+      if (p.length < 3) continue;
+      const h = THREE.MathUtils.clamp(Number(b.h) || 6, 2, 200);
+      const shape = new THREE.Shape(p.map((q) => new THREE.Vector2(q[0], q[1])));
+      const g = new THREE.ExtrudeGeometry(shape, { depth: h, bevelEnabled: false });
+      g.rotateX(-Math.PI / 2);                          // shape x/y -> three.js x/-z, the extrusion up
+      const base = Math.min(...p.map((q) => S.ground(q[0], -q[1]))) - 0.1;
+      g.translate(0, base, 0);
+      parts.push(g.index ? g.toNonIndexed() : g);
+    }
+    if (!parts.length) return;
+    const geom = mergeGeometries(parts.map((g) => { g.deleteAttribute('uv'); return g; }));
+    for (const g of parts) g.dispose();
+    if (!geom) return;
+    geom.computeVertexNormals();
+    const mesh = new THREE.Mesh(geom, new THREE.MeshLambertMaterial({ color: 0xc4c3bf }));
+    mesh.name = 'Neighbours';
+    mesh.castShadow = mesh.receiveShadow = true;
+    mesh.raycast = () => {};
+    this._worldGroup('Neighbours').add(mesh);
   }
 
   // Street lamps along a street that runs across the plot, on its far side, every 30 m out to 45 m
@@ -3591,7 +3729,7 @@ export class HouseCore {
     w.thunder = !!row[4];
     w.ms = ms;
     w.temp = Number(a.temperature);
-    const b = THREE.MathUtils.degToRad(Number(a.wind_bearing) || 0);   // where the wind comes from, clockwise from north
+    const b = THREE.MathUtils.degToRad((Number(a.wind_bearing) || 0) - this._site.north);   // where the wind comes from, clockwise from north
     w.wind.set(-Math.sin(b), Math.cos(b)).multiplyScalar(ms);         // where it blows to, in three.js x/z
     // ground cover: from the sensor (it remembers snow that has fallen); without it, only while it snows or rains
     w.gTo = ga ? { snow: Number(ga.snow) || 0, frost: Number(ga.frost) || 0, wet: Number(ga.wet) || 0 }
@@ -5095,7 +5233,7 @@ void main() {
     if (this._compassEl) {                              // the compass: the camera's heading (from its turn, which is up to date
       // before the frame is drawn, unlike its matrices), clockwise from north (-z); north on screen is that much anticlockwise
       const f = v.set(0, 0, -1).applyQuaternion(this._camera.quaternion);
-      const deg = Math.hypot(f.x, f.z) < 1e-4 ? (this._compassDeg ?? 0) : -THREE.MathUtils.radToDeg(Math.atan2(f.x, -f.z));
+      const deg = Math.hypot(f.x, f.z) < 1e-4 ? (this._compassDeg ?? 0) : -THREE.MathUtils.radToDeg(Math.atan2(f.x, -f.z)) - this._site.north;
       if (this._compassDeg == null || Math.abs(deg - this._compassDeg) > 0.5) {
         this._compassDeg = deg;
         this._compassEl.style.transform = `rotate(${deg.toFixed(1)}deg)`;

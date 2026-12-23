@@ -103,6 +103,8 @@ export function bareConfig(opts: MountOptions): Obj {
     ...(f.seasons === false && { seasons: false }),
     ...(f.surroundings === false && { surroundings: false }),
     ...(f.traffic === false && { traffic: false }),
+    ...(f.neighbours === false && { neighbours: false }),
+    ...(opts.map && { map: opts.map }),
     ...(f.ao === false && { ao: false }),
     ...(f.cutaway === false && { smart_walls: false }),
     ...(f.temperatures === true && { temperatures: true }),

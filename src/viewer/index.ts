@@ -15,7 +15,7 @@ import { styleName } from './styles.ts';
 import { addWords, languageFromHass, setLanguage } from './i18n.ts';
 
 export const apiVersion = VIEWER_API;
-export const version = '1.6.0';   // 1.2: site.terrain (#159); 1.3: floor build-up lifted apart (#37); 1.4: twin layers (#242); 1.5: saved views and paths (#258); 1.6: styles (#259)
+export const version = '1.8.0';   // 1.2: site.terrain (#159); 1.3: floor build-up lifted apart (#37); 1.4: twin layers (#242); 1.5: saved views and paths (#258); 1.6: styles (#259); 1.7: dry run (#407); 1.8: map and neighbours (#406)
 
 /** The user's reduced-motion setting: views then jump instead of moving. */
 function reducedMotion(): boolean {

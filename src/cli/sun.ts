@@ -7,8 +7,8 @@ class CliFailure extends Error {}
 
 const HELP = `usage: home-studio sun <house.yaml> [--date YYYY-MM-DD] [--lat N --lon E] [--north DEG] [--tz HOURS|ZONE] [--json]
 Hours of direct sun per window on a day (default: both solstices and equinoxes of this year; --date repeatable as a
-comma list). Location: site.latitude/longitude in the house file, else --lat/--lon. --north: compass bearing of the plan's
-+y axis (default 0: y is north). --tz: a time zone such as Europe/Stockholm (daylight saving followed) or a fixed UTC
+comma list). Location: site.geo (or site.latitude/longitude) in the house file, else --lat/--lon. --north: compass bearing of the
+plan's +y axis (default site.geo.north_deg, else 0: y is north). --tz: a time zone such as Europe/Stockholm (daylight saving followed) or a fixed UTC
 offset in hours (default: the offset longitude/15, rounded, no daylight saving).
 A window counts as lit when the sun is above the horizon, in front of the facade and not blocked by the house's own walls
 or roofs. Gable triangles, balconies, terrain, neighbours, terrace shade and weather are not modelled yet.`;
@@ -35,7 +35,7 @@ async function run(argv: string[]): Promise<number> {
   const latitude = opt.lat !== undefined ? Number(opt.lat) : site.latitude, longitude = opt.lon !== undefined ? Number(opt.lon) : site.longitude;
   if (latitude == null || longitude == null || !Number.isFinite(latitude) || !Number.isFinite(longitude))
     throw new CliFailure('no location: the house has no site.latitude/longitude; pass --lat and --lon');
-  const north = opt.north ? Number(opt.north) : 0;
+  const north = opt.north ? Number(opt.north) : site.geo?.north ?? 0;
   if (!Number.isFinite(north)) throw new CliFailure('--north must be a number');
   let tz: string | number = Math.round(longitude / 15);
   if (opt.tz !== undefined) {

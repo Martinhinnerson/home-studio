@@ -50,13 +50,30 @@ site:
     - {name: Main roof, type: gable, ridge: x, pitch: 35, overhang: 0.4, material: roof_tiles, gables: brick,
        chimney: {at: [7.6, 5.4], size: [0.6, 0.6]}}
     - {name: Bay, type: shed, floor: ground, rect: [2, -1.2, 5, 0], eave: 2.45, low: s, pitch: 12, material: roof_seam}
-  latitude: 52.1               # only for the simulated sun when Home Assistant gives none
-  longitude: 5.1
+  geo: {lat: 59.32507, lon: 18.07078, north_deg: 12}   # where it is on the earth (see Place on the map)
+  context: house.context.geojson   # neighbouring buildings, for context only
   outdoor: [...]               # trees, paving, hedges ... (see Furniture; `at` in house coordinates)
   features: [...]              # paths, roads, fences, lawns, ponds ... drawn as lines and areas (see Garden features)
 ```
 
 Optional, for the viewer: `center` (`[x, y]`, the middle of the house it turns round), `outdoor_center` (`[x, y]`, the same for the garden view) and `lift` (how high it looks at, metres). `rain` (`{axis, ridge, half, eave, slope, low}`, a gable) says by hand where rain stops; without it, it is worked out from the main roof in `roofs`. It is needed when the roof is a model of its own.
+
+### Place on the map
+
+`site.geo: {lat, lon, north_deg, anchor}` says where the house is on the earth: `lat`/`lon` (WGS84 degrees) is where the model point `anchor` (`[x, y]`, default `[0, 0]`) stands, and `north_deg` is the compass bearing of the model's +y axis, degrees clockwise from true north (default 0: +y is north; a house drawn square to a street that runs 20° east of north has `north_deg: 20`). The sun (simulated sun, `home-studio sun`, the viewer's shadows, wind and compass) and the viewer's map use it. The older `site.latitude`/`site.longitude` still load, as a `geo` with north 0 at the origin; `geo set` replaces them. Conversions are on a local tangent plane at the anchor (`src/core/geo.ts`), good to centimetres across a plot and its neighbourhood.
+
+`site.context: file.geojson` (relative to the house file) holds neighbouring building footprints (GeoJSON Polygons and MultiPolygons; `height` or `building:levels` give the height, else 6 m). The build turns them into model metres for the viewer, which draws them as plain grey blocks. They are context only, never part of the model: footprints whose middle lies on the plot (the house itself) are left out, and nothing is fetched while loading.
+
+```
+home-studio geo house.yaml show                                     # the placement, the plot's corners as lat/lon, a map link
+home-studio geo house.yaml set --lat 59.32507 --lon 18.07078 --north 12 [--anchor x,y] --write
+home-studio geo house.yaml from-registration [--crs sweref99tm|utm33n ...] --write   # from site.registration's survey E/N
+home-studio geo house.yaml fetch-context --radius 150 --write       # OpenStreetMap buildings through Overpass
+```
+
+Every command is a dry run without `--write`. `from-registration` converts the registration's projected coordinates (SWEREF 99 TM by default, or an ETRS89 UTM zone) to WGS84 and measures the true bearing of +y (the grid rotation plus the meridian convergence). `fetch-context` is the only command that goes on the network, and only when run: it sends the house's position and the radius to the Overpass API (`--endpoint` for another server), writes `<house>.context.geojson` next to the house (map data © OpenStreetMap contributors, ODbL) and, with `--write`, points `site.context` at it.
+
+The map under the house in the viewer is a viewer setting, not part of the house file: `map: {tiles: "https://tile.openstreetmap.org/{z}/{x}/{y}.png"}` (see docs/viewer-contract.md, 1.8). It is off by default. Privacy: once it is on, the tile server learns which area is being looked at (from the tile coordinates) and the viewer's IP address.
 
 ### Balconies
 

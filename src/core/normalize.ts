@@ -21,6 +21,7 @@ import { terrain } from './terrain.ts';
 import { pathsOf, viewsOf } from './views.ts';
 import { haEntitiesOf } from './derived-entities.ts';
 import { outlineProblem } from '../geom/setbacks.ts';
+import { bearing, geoProblem, type SiteGeo } from './geo.ts';
 import { buildupOf, buildupWarnings, zonesOf } from './buildup.ts';
 
 export class HouseError extends Error {
@@ -120,6 +121,26 @@ function registrationOf(v: unknown): import('./spec.ts').SiteRegistration {
 }
 
 /** site.parcel (#253): {outline: [[x, y] ...], setbacks: 4 | {default: 4, edges: {0: 6}}}. */
+/** site.geo {lat, lon, north_deg, anchor} (#406); legacy site.latitude/longitude fold into it (north 0, the origin). */
+function geoOf(site0: Record<string, unknown>, site: { latitude?: number; longitude?: number }, warn: (m: string) => void): SiteGeo | null {
+  const g = site0.geo;
+  if (g === undefined || g === null) {
+    if (site.latitude === undefined || site.longitude === undefined) return null;
+    const why = geoProblem(site.latitude, site.longitude);
+    if (why) throw new HouseError(`site.${why}`);
+    return { lat: site.latitude, lon: site.longitude, north: 0, anchor: [0, 0] };
+  }
+  if (!isObj(g)) throw new HouseError('site.geo must be a mapping {lat, lon, north_deg, anchor}');
+  for (const k of Object.keys(g)) if (!['lat', 'lon', 'north_deg', 'anchor'].includes(k)) throw new HouseError(`site.geo.${k}: unknown key (lat, lon, north_deg, anchor)`);
+  if (!has(g, 'lat') || !has(g, 'lon')) throw new HouseError('site.geo needs lat and lon (degrees, WGS84)');
+  const lat = num(g.lat, 'site.geo.lat'), lon = num(g.lon, 'site.geo.lon'), north = has(g, 'north_deg') && g.north_deg !== null ? num(g.north_deg, 'site.geo.north_deg') : 0;
+  const why = geoProblem(lat, lon, north);
+  if (why) throw new HouseError(`site.geo: ${why}`);
+  if ((site.latitude !== undefined && site.latitude !== lat) || (site.longitude !== undefined && site.longitude !== lon))
+    warn('site.latitude/longitude differ from site.geo: site.geo is used (remove the old keys)');
+  return { lat, lon, north: bearing(north), anchor: has(g, 'anchor') && g.anchor !== null ? pt(g.anchor, 'site.geo.anchor') as P2 : [0, 0] };
+}
+
 function parcelOf(v: unknown): import('./spec.ts').Parcel {
   if (!isObj(v)) throw new HouseError('site.parcel must be a mapping {outline, setbacks}');
   if (!Array.isArray(v.outline)) throw new HouseError('site.parcel.outline: a list of [x, y] corners');
@@ -1051,7 +1072,15 @@ export function normalize(raw: unknown, opts: NormalizeOptions = {}): House {
   }
   if (site.terrain && site.features?.some((f) => f.type === 'pool')) site.terrain.lines.push(...poolPads(site.features, site.plot));   // a pool pins the ground round it (#161)
   for (const k of ['center', 'outdoor_center'] as const) if (has(site0, k)) site[k] = pt(site0[k], `site.${k}`) as P2;
-  for (const k of ['latitude', 'longitude', 'lift'] as const) if (has(site0, k)) site[k] = num(site0[k], `site.${k}`);
+  for (const k of ['latitude', 'longitude', 'lift'] as const) if (has(site0, k) && site0[k] !== null) site[k] = num(site0[k], `site.${k}`);
+  const geo = geoOf(site0, site, warn);
+  delete (site as any).geo;
+  if (geo) { site.geo = geo; site.latitude = geo.lat; site.longitude = geo.lon; }
+  delete (site as any).context;
+  if (has(site0, 'context') && site0.context !== null) {
+    if (typeof site0.context !== 'string' || !site0.context.trim()) throw new HouseError('site.context: the path of a GeoJSON file of neighbouring buildings');
+    site.context = site0.context;
+  }
   if (has(site0, 'rain')) {
     const r = site0.rain;
     if (!isObj(r)) throw new HouseError('site.rain must be a mapping {axis, ridge, half, eave, slope, low}');

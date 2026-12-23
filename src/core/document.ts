@@ -23,9 +23,11 @@ export function roundMm(v: unknown): any {
     return Object.is(r, -0) ? 0 : r;
   }
   if (Array.isArray(v)) return v.map(roundMm);
-  if (isObj(v)) return Object.fromEntries(Object.entries(v).map(([k, x]) => [k, roundMm(x)]));
+  if (isObj(v)) return Object.fromEntries(Object.entries(v).map(([k, x]) => [k, DEGREES.has(k) ? x : roundMm(x)]));
   return v;
 }
+/** Keys whose numbers are degrees on the earth, not metres: millimetre rounding would move them by 100 m (#406). */
+const DEGREES = new Set(['lat', 'lon', 'latitude', 'longitude']);
 
 function deepEqual(a: unknown, b: unknown): boolean {
   if (a === b) return true;
@@ -166,7 +168,7 @@ export class HouseDocument {
   set(path: Path, value: unknown): void {
     const before = this.text;
     try {
-      this.assign(path, roundMm(value));
+      this.assign(path, DEGREES.has(String(path[path.length - 1])) ? value : roundMm(value));
     } catch (e) {
       this.reparse(before);
       throw e;

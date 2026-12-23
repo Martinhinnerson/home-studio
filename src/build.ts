@@ -12,6 +12,7 @@ import { buildThing, type ThingContext } from './geom/furniture.ts';
 import { buildLamp } from './geom/lamps.ts';
 import { buildId, floorRoots, makeBuilding, makeTwin } from './export/twin.ts';
 import { writeGlb } from './export/glb.ts';
+import { contextBuildings, type ContextBuilding } from './core/geo.ts';
 import { mainFloors } from './core/outbuild.ts';
 import { buildOutbuild } from './geom/outbuild.ts';
 import { riseAt } from './geom/terrain-drape.ts';
@@ -24,6 +25,18 @@ export interface BuildOptions {
   now?: Date;
   lenient?: boolean;                         // an unknown material id is drawn magenta, not an error (the editor)
   floors?: string[];                         // only these floors' nodes (the editor, after an edit)
+}
+
+/** site.context (#406): the neighbours' footprints from the GeoJSON file next to the house, in model metres, for the
+ *  viewer. Context only: never part of the model. A file that cannot be read (the editor without the folder) or a house
+ *  without site.geo gives none, with a console note. */
+async function neighbours(house: House, readFile: ReadFile): Promise<ContextBuilding[] | null> {
+  const { context, geo, plot } = house.site;
+  if (!context) return null;
+  if (!geo) { console.warn(`site.context ${context}: needs site.geo to place it; left out`); return null; }
+  try {
+    return contextBuildings(JSON.parse(new TextDecoder().decode(await readFile(context))), geo, { plot });
+  } catch (e) { console.warn(`site.context ${context}: ${(e as Error).message}; left out`); return null; }
 }
 
 /** Door sizes people entered in the viewer's register (mm), by element id, in metres. */
@@ -100,7 +113,8 @@ export async function build(house: House, opts: BuildOptions): Promise<BuildResu
   const id = buildId(house);
   const at = (opts.now ?? new Date()).toISOString().replace(/\.\d+Z$/, 'Z');
   // the rain roof for the viewer is worked out from site.roofs in twin.ts (the main roof, `low` from the others)
-  const twin = makeTwin(house, floors, { build: { id, at }, ...(house.site.rain ? { rain: house.site.rain } : {}) });
+  const context = await neighbours(house, opts.readFile);
+  const twin = makeTwin(house, floors, { build: { id, at }, ...(house.site.rain ? { rain: house.site.rain } : {}), ...(context ? { context } : {}) });
   const building = makeBuilding(house, floors);
   const shown = opts.floors ? floors.filter((f) => opts.floors!.includes(f.key)) : floors;
   const nodes = floorRoots(shown);

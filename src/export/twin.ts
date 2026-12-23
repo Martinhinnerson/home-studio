@@ -6,6 +6,7 @@
 
 import { exportHidden } from '../core/hidden.ts';
 import type { House, Roof } from '../core/spec.ts';
+import type { ContextBuilding } from '../core/geo.ts';
 import type { BimBuildup, BimFloor, FloorBuild, SceneNode } from '../geom/scene.ts';
 import type { V3 } from '../geom/mesh.ts';
 import { groundAt, solveTerrain } from '../geom/terrain.ts';
@@ -340,7 +341,7 @@ export function outdoorCenter(house: House, floors: FloorBuild[]): [number, numb
   return [pyRound((x0 + x1) / 2, 2), pyRound((y0 + y1) / 2, 2)];
 }
 
-function makeSite(house: House, floors: FloorBuild[], rain: Record<string, unknown> | null): Obj {
+function makeSite(house: House, floors: FloorBuild[], rain: Record<string, unknown> | null, context?: ContextBuilding[]): Obj {
   const st = house.site, fp = st.footprint;
   const site: Obj = {
     footprint: fp, plot: st.plot, grade: st.grade,
@@ -350,6 +351,9 @@ function makeSite(house: House, floors: FloorBuild[], rain: Record<string, unkno
   };
   if (st.latitude !== undefined && st.latitude !== null) site.latitude = st.latitude;
   if (st.longitude !== undefined && st.longitude !== null) site.longitude = st.longitude;
+  // where it is on the map (#406): additive, the card ignores it; north is the bearing of +y
+  if (st.geo) site.geo = { lat: st.geo.lat, lon: st.geo.lon, north: st.geo.north, anchor: st.geo.anchor };
+  if (context?.length) site.context = context;
   if (rain) site.roof = rain;
   const terrain = twinTerrain(house);
   if (terrain) site.terrain = terrain;
@@ -405,7 +409,7 @@ function twinBuildup(bs: BimBuildup[]): Obj[] {
  *  site, the house's other card data (`extra`), elements and walls. `rain`: the roof for rain as the
  *  roof builder gave it; left out (undefined), it is worked out from the house (rainRoof). */
 export function makeTwin(house: House, floors: FloorBuild[],
-                         extra: { rain?: Record<string, unknown> | null; build: { id: string; at: string } }): Record<string, unknown> {
+                         extra: { rain?: Record<string, unknown> | null; build: { id: string; at: string }; context?: ContextBuilding[] }): Record<string, unknown> {
   const twin: Obj & { floors: Obj; lamps: unknown[]; rooms: unknown[]; motion: unknown[]; leaks: unknown[]; devices: Obj[]; power: unknown[] } = {
     name: house.name, build: extra.build, floors: {}, lamps: [], rooms: [], motion: [], leaks: [], devices: [], power: [],
   };
@@ -435,7 +439,7 @@ export function makeTwin(house: House, floors: FloorBuild[],
   }
   if (house.car) twin.car = { ...house.car, floor: (house.car as Obj).floor ?? base?.key };
   const rain = extra.rain === undefined ? rainRoof(house, floors) : extra.rain;
-  twin.site = makeSite(house, floors, rain);
+  twin.site = makeSite(house, floors, rain, extra.context);
   for (const [k, v] of Object.entries(house.extra ?? {}))   // other card data the builder doesn't make (the mower ...)
     if (!(k in twin)) twin[k] = v;
   const bim: Record<string, BimFloor> = {};

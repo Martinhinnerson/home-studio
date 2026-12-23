@@ -89,6 +89,7 @@ export const SUITES: Suite[] = [
   { name: 'tour', script: 'tour', secs: 40, limit: 270, paths: ['src/app/film*', 'src/app/views-*', 'src/app/viewport.ts', 'test/browser/tour.ts'] },
   { name: 'views', script: 'views', secs: 30, limit: 150, paths: ['src/viewer/**', 'src/core/views.ts', 'test/browser/views.ts', 'test/views.test.ts'] },
   { name: 'styles', script: 'styles', secs: 30, limit: 150, paths: ['src/viewer/**', 'test/browser/styles.ts', 'test/viewer-styles.test.ts'] },
+  { name: 'map', script: 'map', secs: 30, limit: 180, weight: 2, paths: ['src/viewer/core.ts', 'src/viewer/host.ts', 'src/core/geo.ts', 'test/browser/map.ts'] },
   { name: 'liveplan', script: 'liveplan', secs: 30, limit: 170, paths: ['test/browser/liveplan.ts', 'test/liveplan.test.ts', 'src/core/capabilities.ts'] },
   { name: 'rounds', script: 'rounds', secs: 25, limit: 150, paths: ['test/browser/rounds.ts', 'test/rounds.test.ts', 'test/fixtures/rounds/**'] },
   { name: 'designer', script: 'designer', secs: 30, limit: 170, paths: ['src/app/designer*', 'test/browser/designer.ts', 'test/presets.test.ts', 'test/fixtures/rounds/**'] },

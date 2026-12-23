@@ -193,6 +193,8 @@ export interface ViewerEvents {
  *  (tabs, room sheet, alarm, kiosk, editor) is never a viewer feature: it lives in the host. */
 export interface ViewerFeatures {
   weather?: boolean; sky?: boolean; seasons?: boolean; surroundings?: boolean; traffic?: boolean;
+  /** The neighbours from twin.json site.context as grey blocks (1.8, #406; default on when the twin has them). */
+  neighbours?: boolean;
   shadows?: boolean; ao?: boolean; cutaway?: boolean; labels?: boolean; power?: boolean; temperatures?: boolean;
   /** Opt-in decorations (the twin shows only what is real unless the owner asks). */
   decorations?: { advent_stars?: boolean; advent_candles?: boolean; wreath?: boolean; eave_lights?: boolean | string };
@@ -229,6 +231,11 @@ export interface MountOptions {
   /** Dry run (1.7, #407): true pins it on (and the switch off); `?dry_run=1` in the page URL does the same. Else this
    *  browser's stored choice (key `house3d-dry-run`). While on, every device command is blocked and answers 'dry-run'. */
   dryRun?: boolean;
+  /** A map under the house (1.8, #406): raster tiles from `tiles`, a URL template with {z}/{x}/{y} (and {s}); placed by
+   *  twin.json site.geo, out to `radius` metres (default 150). Absent: no map, and nothing is fetched. Privacy: the tile
+   *  provider sees which area is shown (and the viewer's address). `attribution` is shown in a corner (default for
+   *  openstreetmap.org: "© OpenStreetMap contributors"). */
+  map?: { tiles: string; radius?: number; zoom?: number; opacity?: number; attribution?: string };
 }
 
 export interface HouseViewer {
