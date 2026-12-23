@@ -133,6 +133,29 @@ export interface CameraState {
   mode?: 'perspective' | 'plan';
 }
 
+/** A saved view (#258, G3): where the camera is and what is shown. House coordinates, metres and degrees. (1.5) */
+export interface ViewCamera {
+  position: [number, number, number];
+  target: [number, number, number];
+  /** Vertical field of view, degrees; absent: the viewer's own. */
+  fov?: number;
+  /** Orthographic (plan) view: the visible height in metres; absent: perspective. Stored and interpolated, not applied by 1.5. */
+  ortho?: number;
+}
+export interface SavedView {
+  id: string;
+  name?: string;
+  camera: ViewCamera;
+  /** A twin floor key, 'outdoor' or 'all'; absent: leave the floor as it is. */
+  floor?: string;
+  /** true: walls near the camera are cut away; false: whole walls; absent: leave as it is. */
+  cutaway?: boolean;
+  /** Exactly these layers on; absent: leave as they are. */
+  layers?: TwinLayer[];
+}
+/** A view reached `at` seconds into a walkthrough. */
+export interface Waypoint { at: number; view: SavedView }
+
 export type ViewerErrorCode =
   | 'load'          // house.glb or twin.json could not be fetched or parsed
   | 'pair'          // checkPair refused them
@@ -212,6 +235,15 @@ export interface HouseViewer {
   setLayers?(layers: readonly TwinLayer[]): void;
   /** The layers on now, in menu order. (1.4) */
   getLayers?(): TwinLayer[];
+  /** Camera, floor, cutaway and layers now, as a saved view (id 'current'). (1.5) */
+  getView?(): SavedView;
+  /** Show a saved view. transition (ms, default 0) eases the camera there; 0, or the user's reduced-motion setting,
+   *  jumps. Floor, cutaway and layers switch at once. Resolves when the camera is there (or the move was replaced). (1.5) */
+  setView?(view: SavedView, opts?: { transition?: number; reducedMotion?: boolean }): Promise<void>;
+  /** Fly through the waypoints, each reached at its `at` seconds. Resolves at the end or when stopped. (1.5) */
+  playPath?(waypoints: readonly Waypoint[], opts?: { reducedMotion?: boolean }): Promise<void>;
+  /** Stop a running setView or playPath where it is. (1.5) */
+  stopPath?(): void;
   on<K extends keyof ViewerEvents>(type: K, cb: (e: ViewerEvents[K]) => void): () => void;
   /** Ask for a frame (after the host changed something the viewer cannot see). */
   invalidate(): void;

@@ -2105,6 +2105,20 @@
     "sill": {"type": "number", "description": "walkout: floor height above the lowest ground under the footprint, m (default 0.15)"}
    }
   },
+  "views": {
+   "type": "array",
+   "description": "saved views, project scope (#258): camera, floor, cutaway and layers to recall",
+   "items": {"type": "object", "required": ["id", "camera"], "additionalProperties": false, "properties": {"id": {"type": "string", "minLength": 1}, "name": {"type": "string"}, "camera": {"type": "object", "required": ["position", "target"], "additionalProperties": false, "properties": {"position": {"$ref": "#/$defs/xyz"}, "target": {"$ref": "#/$defs/xyz"}, "fov": {"type": "number", "description": "vertical field of view, degrees"}, "ortho": {"type": "number", "description": "orthographic view: visible height, m"}}}, "floor": {"type": "string", "description": "a floor id, outdoor or all"}, "cutaway": {"type": "boolean", "description": "true: walls near the camera cut away"}, "layers": {"type": "array", "items": {"enum": ["lighting", "temperature", "availability"]}, "description": "exactly these twin layers on"}}}
+  },
+  "paths": {
+   "type": "array",
+   "description": "walkthroughs (#258): the views in order (views: ids) or own keyframes, over `duration` seconds",
+   "items": {"type": "object", "required": ["id"], "additionalProperties": false, "properties": {
+    "id": {"type": "string", "minLength": 1}, "name": {"type": "string"}, "duration": {"type": "number", "exclusiveMinimum": 0},
+    "views": {"type": "array", "items": {"type": "string"}},
+    "keyframes": {"type": "array", "items": {"type": "object", "required": ["at", "camera"], "additionalProperties": false, "properties": {"at": {"type": "number", "minimum": 0}, "camera": {"type": "object", "required": ["position", "target"], "additionalProperties": false, "properties": {"position": {"$ref": "#/$defs/xyz"}, "target": {"$ref": "#/$defs/xyz"}, "fov": {"type": "number", "description": "vertical field of view, degrees"}, "ortho": {"type": "number", "description": "orthographic view: visible height, m"}}}, "floor": {"type": "string"}, "cutaway": {"type": "boolean"}, "layers": {"type": "array", "items": {"enum": ["lighting", "temperature", "availability"]}}}}}
+   }}
+  },
   "twin": {
    "type": "object",
    "description": "extra data passed through to the viewer (House.extra)"
@@ -2112,6 +2126,7 @@
  },
  "additionalProperties": false,
  "$defs": {
+  "xyz": {"type": "array", "minItems": 3, "maxItems": 3, "items": {"type": "number"}, "description": "x east, y north, z up, metres"},
   "buildup": {
    "type": "array",
    "description": "a floor build-up (#37): its layers top-down; the first layer's top is the floor's level",

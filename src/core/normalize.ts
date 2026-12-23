@@ -15,6 +15,7 @@ import { resolveStyles, styleProblem, type StyleLib } from '../geom/opening-styl
 import { balconyRailing, features, poolPads } from './site-features.ts';
 import { buildingOf, mainFloors, postsOf, ramps } from './outbuild.ts';
 import { terrain } from './terrain.ts';
+import { pathsOf, viewsOf } from './views.ts';
 import { outlineProblem } from '../geom/setbacks.ts';
 import { buildupOf, buildupWarnings, zonesOf } from './buildup.ts';
 
@@ -1050,6 +1051,8 @@ export function normalize(raw: unknown, opts: NormalizeOptions = {}): House {
   }
   const language = get(house, 'language', 'en');
   const foundation = has(house, 'foundation') && house.foundation !== null ? foundationOf(house.foundation) : null;
+  let views: ReturnType<typeof viewsOf> = [], paths: ReturnType<typeof pathsOf> = [];
+  try { views = viewsOf(house.views); paths = pathsOf(house.paths, views); } catch (e) { throw new HouseError((e as Error).message); }
   const result: House = {
     format: 1,
     name: truthy(house.house) ? String(house.house) : truthy(house.name) ? String(house.name) : 'House',
@@ -1060,6 +1063,8 @@ export function normalize(raw: unknown, opts: NormalizeOptions = {}): House {
     materials: mats,
     floors: outFloors,
     ...(Object.keys(localStyles).length ? { openingStyles: localStyles } : {}),
+    ...(views.length ? { views } : {}),
+    ...(paths.length ? { paths } : {}),
     grid: house.grid ?? null,
     car: house.car ?? null,
     extra: house.extra ?? house.twin ?? null,
