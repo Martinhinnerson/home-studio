@@ -1,0 +1,21 @@
+# A raised pad on a plot that is level east-west and is held at 1.5 m on its east and west sides and falls to 0 m at contours 2 m from its north and south edges: its north and south edges
+# stand above a steep drop, its east and west edges run along the contour. Used by test/retaining-suggest.test.ts.
+house: Raised terrace
+site:
+  grade: 0
+  plot: [-10, -10, 20, 10]
+  ground: grass
+  terrain:
+    corners: [1.5, 1.5, 1.5, 1.5]
+    step: 0.5
+    lines:
+      - {id: south-foot, name: South foot, points: [[-10, -5], [10, -5]], h: 0}
+      - {id: north-foot, name: North foot, points: [[-10, 5], [10, 5]], h: 0}
+      - {id: pad, name: Terrace, points: [[-6, -3], [6, -3], [6, 3], [-6, 3]], closed: true, flat: true, h: 1.5}
+floors:
+  - id: ground
+    z: 0
+    walls:
+      - {from: [20, 20], to: [21, 20], outer: true}
+      - {from: [21, 20], to: [21, 21], outer: true}
+      - {from: [21, 21], to: [20, 20], outer: true}
