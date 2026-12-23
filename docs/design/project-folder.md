@@ -1,6 +1,6 @@
 # Project folder format: `Name.hstudio/` (#398)
 
-Status: design, not built. Decision (owner, 2026-12-23): a project **folder** `Name.hstudio/` is the working format;
+Status: reviewed (editor session, 2026-12-23, §11); steps 1, 2 and 6 built, 3–5 wait for the owner. Decision (owner, 2026-12-23): a project **folder** `Name.hstudio/` is the working format;
 the `.hstudio` zip (N1 #304: src/io/archive.ts, src/io/project-deps.ts, src/cli/archive.ts) stays the transport and
 export form. Loose single-file houses (`house.yaml` with sidecars beside it) keep working exactly as today.
 
@@ -70,15 +70,13 @@ house: house.yaml               # the main house file (default house.yaml)
 #   - { id: main, file: house.yaml }
 #   - { id: annex, file: annex/house.yaml }
 units: metric                   # display preference only; house.yaml is always metres
-location: { lat: 59.33, lon: 18.06, north: 12.5 }   # optional; house.yaml's site keys win when both are set
 settings: {}                    # editor/project settings that are not model data (grid, default view ...)
 created: 2026-12-23T10:00:00Z
 ```
 
 Rules
-- The house file stays the source of truth for model data. `location` here is only a default for new houses and a
-  place for projects without a site yet; when `house.yaml` has site/location keys they win, and `project info` warns
-  on a mismatch. (Avoids two truths; see Q3.)
+- The house file stays the source of truth for model data. There is no location/north in the manifest: house.yaml's
+  site keys are the only truth (Q3 resolved). A `location` key in project.yaml is kept as an unknown key with a warning.
 - Multiple houses/variants later: `houses:` replaces `house:`; each entry gets its own `alts/<id>/`,
   `private/<id>/` subtree only if needed. v1 does not create it; the resolver API already takes an optional house id.
 - A file is a project when it is a directory containing `project.yaml` with `format: home-studio-project`. The
@@ -187,6 +185,10 @@ modules (src/core) must stay fs-free where they are pure today: the wrappers mov
 - A house file reference into `private/` or `history/` (e.g. a model path) is a `check`/`health` problem and is
   skipped by `publish` and `pack` with a warning; `referencedFiles` marks it `safe: false`.
 - Records leave only through `records.exportFilter()` (as today).
+- Alternatives are shareable: a loose house's `<house>.alts/` stays packed (as today), a folder's `alts/` is packed.
+  `pack` prints what it left out (records, measure log, photos, links, annotations, history).
+- `isPrivatePath(project, path)` checks the real path: it resolves symlinks (a link inside the folder must not lead
+  out of it or into private/) and compares case-insensitively (macOS). A path outside the root counts as private.
 - Archives: `pack` leaves out `private/` (and loose private sidecars) unless `--private`, and `history/` unless
   `--history`. `.home-studio/`, `out/`, locks and `*.tmp` are never packed. The editor's Export archive never packs
   private data (no option in the UI in v1).
@@ -216,7 +218,7 @@ Open
   gives a loose source with no folder access (as today); the toast suggests "Open folder" for assets.
 - Safari/Firefox (no directory picker): **Open archive** (exists) and, new, a read-only folder import through
   `<input type=file webkitdirectory>` that builds an in-memory Source like `archiveSource` (private/ skipped while
-  reading). Saving there downloads `house.yaml` or exports an archive; it never claims to write the folder.
+  reading: `webkitdirectory` lists private files too; they are skipped unread and the dialog text says so). Saving there downloads `house.yaml` or exports an archive; it never claims to write the folder.
 
 Save
 - Save writes `house.yaml` through the file handle as today (with DiskConflict). Nothing else is written by Save.
@@ -225,21 +227,23 @@ Save
 - Save As:
   - "Save house file as…" (today's `showSaveFilePicker`): writes a loose YAML copy. From a folder project it warns
     that `assets/...` references only resolve if the copy sits in a project folder; recommend Export archive instead.
-    It also fixes today's bug that after Save As the Source keeps the old folder's readFile/writeFile with the new
-    name: a Save As to a different file drops `readFile`/`writeFile`/`list` (the browser cannot tell whether the new
-    file sits in the same folder), so assets then read as missing instead of silently from the old folder.
+    Save As works as #377 does it: the Source keeps `Source.dir`, src/app/underlay-save.ts copies the plan images
+    the house names, and `writeFile` is cleared when the new place is unknown (so nothing is written to the old
+    folder under the new name).
   - "Save as project…" (new; Chrome): pick a parent directory, create `<Name>.hstudio/`, write project.yaml,
     house.yaml (relinked), .gitignore, and copy every referenced file readable through the current Source into
     `assets/`. Private sidecars are not copied by the browser (it cannot see them); the dialog says to use
     `home-studio project migrate` for a house with records, measurements or alternatives.
 - Drafts/autosave: stay in IndexedDB (fast, works without permission, Safari too). Each draft gains `projectId?`
   and `house?` (relative path) so "Unsaved drafts" can show the project name and, on reopening that project, offer
-  its draft first. Drafts are never written into the project folder by autosave; N3 checkpoints (#306) are written
+  its draft first. The project id only finds candidate drafts: the editor offers a draft first only when its base
+  text also matches the opened house.yaml (editor session). Drafts are never written into the project folder by autosave; N3 checkpoints (#306) are written
   to `history/` only on explicit events (before import, agent apply, publish) when the folder is writable.
 - Recent files (new): IndexedDB store `recent` of `{projectId?, name, kind, handle}` (directory or file handles are
   structured-cloneable in Chromium), max 10; reopening calls `requestPermission`. Safari: no recent list.
 - Dev server: `houseFolders`/`hasHouse` accept a folder with project.yaml (house = manifest.house); `houseRaw` and
-  palettes use the resolver; `/examples/<name>/<file>` refuses private/, history/ and dot paths; the list endpoint
+  palettes use the resolver; `/examples/<name>/<file>` refuses private paths (`isPrivatePath`), dot paths,
+  credential files and links leaving the folder (editor session, in server.ts); the list endpoint
   shows the manifest name. The server stays read-only for houses (no save route in this design).
 - tasks/: recommendation — **repo dev tasks stay where they are** (`tasks/` of the home-studio checkout,
   `HOME_STUDIO_TASKS`, screenshots in gitignored `tasks/files/`); they are about the program. Owner notes about one
@@ -299,14 +303,13 @@ home-studio project unmigrate <Name.hstudio> [--to dir] [--dry-run]             
 - The HA integration (`ha-house3d/custom_components/home_studio`) only ever receives `house.glb`, `twin.json`,
   `building.json` (and `register.json`) by upload; it never sees house.yaml or the project. **No change.**
 - The card (vendored viewer) loads those files from `/home_studio_house/`; device-scope views use
-  `deviceKey(project)` — the published twin may carry the manifest `id` (non-personal UUID) as `project` so device
+  `deviceKey(project)` — #387's per-house camera memory is keyed by the project id when there is one (editor side); the published twin may carry the manifest `id` (non-personal UUID) as `project` so device
   views survive renames; optional, behind the viewer contract (docs/viewer-contract.md).
 - ha-house3d's `home-studio-ha` (`home-studio.toml house = ...`, `publish [house.yaml|DIR]`, out beside the house)
   works unchanged with `house = "Villa.hstudio/house.yaml"`; accepting a project folder there is an ha-house3d change
   for its owner, not this repo (it can call `home-studio project info --json`).
-- `publish` (src/cli/publish.ts makeDraft): takes a folder or house; draft `assets/` keeps referenced paths verbatim
-  (a folder project gives `assets/assets/models/...` inside the draft — harmless, or strip one leading `assets/`;
-  Q4); skips private/history references (§4); records never enter (already true).
+- `publish` (src/cli/publish.ts makeDraft): takes a folder or house; draft `assets/` strips one leading `assets/` from
+  a folder project's references (Q4 decided: `assets/models/x.glb` lands at draft `assets/models/x.glb`); skips private/history references (§4); records never enter (already true).
 
 ## 9. Implementation plan
 
@@ -365,12 +368,27 @@ sessions to call the resolver wrappers instead).
   distinct archive name like `Villa.hstudio.zip`? Recommendation: keep `.hstudio` for both, tell apart by stat.
 - Q2. `assets/` subfolder (rewrites references on migrate) vs keeping models/, textures/ ... at the project root
   (no rewrite, root less tidy). This design follows the owner's layout: `assets/`.
-- Q3. Location/north in project.yaml as a default only (house.yaml wins) — or only in house.yaml? Recommendation:
-  default only; drop the key if it causes confusion.
-- Q4. Publish draft paths for folder projects: keep `assets/assets/...` or strip the leading `assets/`?
+- Q3. Resolved: no location/north in project.yaml; house.yaml's site keys are the only truth.
+- Q4. Decided: publish drafts strip the leading `assets/` of a folder project's references.
 - Q5. Should the owner's house tasks (now in the repo's tasks/, some with real-house screenshots) move to the
   project's `private/tasks/` once the task panel is a user feature?
 - Q6. macOS package display: confirm it stays off unless a native wrapper exists.
-- Q7. Proposals: stay in `.home-studio/proposals` (machine-local, unpacked) or move to `private/proposals`?
-  Recommendation: stay (MCP path checks already use it).
+- Q7. Decided: proposals stay in `.home-studio/proposals` (machine-local, never packed).
 - Q8. Should `migrate` default to `--move` once trusted? Recommendation: copy stays the default.
+
+## 11. Review (editor session, 2026-12-23)
+
+1. Alternatives are shareable: loose `<house>.alts/` stays packed, a folder's `alts/` is packed; `pack` prints what it
+   left out (records, measure log, photos, links, history). (§4)
+2. No location/north in project.yaml (Q3). (§2)
+3. Drafts: the project id only finds candidates; a draft is offered first only when its base text matches the opened
+   house.yaml (editor session). (§5)
+4. `isPrivatePath` checks the realpath and compares case-insensitively. (§4)
+5. Save As as #377 does it (Source.dir + src/app/underlay-save.ts; writeFile cleared when the new place is unknown). (§5)
+6. #387's per-house camera memory is keyed by the project id when there is one (editor side). (§8)
+7. `/examples/*` guard: the editor session adds it in server.ts with `isPrivatePath` (private, dot paths, credential
+   files, links leaving the folder). (§5)
+8. `webkitdirectory` lists private files too: skipped unread, the dialog says so (editor side). (§5)
+9. Q4: publish drafts strip the leading `assets/`. Q7: proposals stay in `.home-studio/proposals`.
+
+Owner direction (2026-12-23): the project is unreleased, breaking changes are fine; tests stay light.

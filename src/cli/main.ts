@@ -13,6 +13,7 @@ import { fileURLToPath } from 'node:url';
 import { HouseDocument, loadHouse, problemText } from '../core/index.ts';
 import { build, writeHouseGlb } from '../build.ts';
 import { stringify } from 'yaml';
+import { exportReader, houseArgs, openProject } from '../io/project.ts';
 
 const USAGE = `usage:
   home-studio edit    <house.yaml> [--expect REV] [--dry-run | --write] < batch.json
@@ -61,7 +62,8 @@ const USAGE = `usage:
   home-studio check   <house.yaml> [--strict]
   home-studio build   <house.yaml> [--out DIR] [--register register.json] [--strict] [--ifc]
   home-studio library [--json]   (materials and furniture types, for ha-house3d)
-  home-studio convert <house3d.yaml> [--out house.yaml]`;
+  home-studio convert <house3d.yaml> [--out house.yaml]
+A project folder (Name.hstudio/ with project.yaml) can stand wherever <house.yaml> does.`;
 
 function args(argv: string[]) {
   const pos: string[] = [], opt: Record<string, string> = {};
@@ -101,8 +103,12 @@ async function load(path: string, strict = false) {
   return loaded;
 }
 
+/** Commands that take a folder as a folder; every other command reads a project folder argument as its house file. */
+const FOLDER_AWARE = new Set(['mcp', 'pack', 'unpack', 'task', 'library', 'project']);
+
 async function main() {
   const [cmd, ...rest] = process.argv.slice(2);
+  if (!FOLDER_AWARE.has(cmd)) rest.splice(0, rest.length, ...houseArgs(rest));   // a project folder names its house (#398)
   if (cmd === 'mcp') return (await import('./mcp/server.ts')).runMcp(rest);
   if (cmd === 'terrain') return (await import('./terrain-import.ts')).runTerrainImport(rest);
   if (cmd === 'register' || cmd === 'import-parcel') { process.exitCode = await (await import('./register.ts')).runRegister(rest, cmd); return; }
@@ -165,11 +171,11 @@ async function main() {
 
   if (cmd === 'build') {
     const { house } = await load(file, 'strict' in opt);
-    const out = resolve(opt.out ?? join(dirname(file), 'out'));
+    const out = resolve(opt.out ?? openProject(file).paths.out);
     const register = opt.register ? JSON.parse(await readFile(opt.register, 'utf8')) : null;
     const base = dirname(file);
     const t0 = performance.now();
-    const r = await build(house, { readFile: fileReader(base), register });
+    const r = await build(house, { readFile: exportReader(file, fileReader(base)), register });
     await mkdir(out, { recursive: true });
     const glb = writeHouseGlb(r);
     await writeFile(join(out, 'house.glb'), glb);

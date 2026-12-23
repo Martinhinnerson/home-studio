@@ -8,6 +8,7 @@ import { drift, driftSummary } from '../core/drift.ts';
 import { modelFromHouse } from '../core/home-graph-model.ts';
 import { planHash, planPreviewHtml, planText, sha256, type BuildManifest } from '../core/publish-plan.ts';
 import { referencedFiles } from '../io/project-deps.ts';
+import { exportReader, isPrivatePath, openProject } from '../io/project.ts';
 import { applyPlan, makePlan, PublishError, rollback, status, type Draft } from '../io/publish-flow.ts';
 import { parseTarget } from '../io/publish-target.ts';
 import { VIEWER_API } from '../viewer/contract.ts';
@@ -41,16 +42,19 @@ export async function makeDraft(housePath: string, opts: { viewer?: string; at?:
   if (problems.length) throw new Error(`${file}: house has problems; run check`);
   // the build time inside house.glb and twin.json is the house file's own time, not the clock, so two drafts of an
   // unchanged house have the same bytes and version; the publish time stays in the manifest's `at`.
-  const r = await build(house, { readFile: fileReader(base), register: null, now: (await stat(file)).mtime });
+  const project = openProject(file);
+  const r = await build(house, { readFile: exportReader(file, fileReader(base)), register: null, now: (await stat(file)).mtime });
   const files = new Map<string, Uint8Array>();
   files.set('house.glb', writeHouseGlb(r));
   files.set('twin.json', new TextEncoder().encode(JSON.stringify(r.twin, null, 1)));
   files.set('building.json', new TextEncoder().encode(JSON.stringify(r.building, null, 1)));
-  const missing: string[] = [];
+  const missing: string[] = [], skipped: string[] = [];
   for (const d of referencedFiles(HouseDocument.parse(text).raw())) {
-    if (!d.safe) continue;
     const f = join(base, d.path);
-    if (existsSync(f)) files.set(`assets/${d.path}`, new Uint8Array(await readFile(f))); else missing.push(d.path);
+    if (!d.safe || isPrivatePath(project, f)) { if (!skipped.includes(d.path)) skipped.push(d.path); continue; }   // private, outside or a link out (#398)
+    // a folder project's references start with assets/; the draft keeps one assets/ level (Q4)
+    const to = `assets/${project.kind === 'folder' ? d.path.replace(/^assets\//, '') : d.path}`;
+    if (existsSync(f)) files.set(to, new Uint8Array(await readFile(f))); else missing.push(d.path);
   }
   // K8 (#285): only an opt-in house ships the derived-entity list, deterministic (no clock) so it never changes the version alone
   if (house.ha_entities) files.set(DERIVED_FILE, new TextEncoder().encode(JSON.stringify(derivedPayload(house, HouseDocument.parse(text).raw(), { draft: true }), null, 1)));
@@ -66,7 +70,7 @@ export async function makeDraft(housePath: string, opts: { viewer?: string; at?:
     ...(opts.viewer ? { viewer: { apiVersion: VIEWER_API, version: VIEWER_VERSION } } : {}),
     ...(missing.length ? { missing } : {}),
   };
-  return { manifest, files };
+  return { manifest, files, ...(skipped.length ? { skipped } : {}) };
 }
 
 export async function runPublish(argv: string[]): Promise<number> {
@@ -97,6 +101,7 @@ export async function runPublish(argv: string[]): Promise<number> {
       return 0;
     }
     const draft = await makeDraft(house, { viewer: opt.viewer as string | undefined });
+    for (const p of draft.skipped ?? []) console.warn(`left out of the draft (private, outside the folder or unsafe): ${p}`);
     if (sub === 'plan') {
       const plan = await makePlan(t, draft);
       if (opt.preview) await writeFile(resolve(String(opt.preview)), planPreviewHtml(plan));

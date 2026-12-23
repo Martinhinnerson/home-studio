@@ -1,7 +1,7 @@
 // home-studio measure <house.yaml> start|next|record|skip|status|apply   (H3, #262, first slice)
 import { existsSync, readdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
 import { createHash } from 'node:crypto';
-import { resolve } from 'node:path';
+import { dirname, join, resolve } from 'node:path';
 import { mergeEntries, readOtherLog } from '../core/measure-merge.ts';
 import { copyFileSync, mkdirSync } from 'node:fs';
 import { listPhotos, photosDir, PHOTO_NAME, storePhoto } from '../core/measure-photos.ts';
@@ -103,7 +103,7 @@ export async function runMeasure(argv: string[]): Promise<number> {
       const other = resolve(other0);
       const r = mergeEntries(s.entries, readOtherLog(other));
       // photos named by hash travel with the log: copy the other device's folder next to its log, where missing
-      const theirPhotos = other.replace(/\.measure\.ya?ml$/i, '') + '.measure/photos';
+      const theirPhotos = /(^|[/\\])measure\.ya?ml$/i.test(other) ? join(dirname(other), 'measure', 'photos') : other.replace(/\.measure\.ya?ml$/i, '') + '.measure/photos';   // a project's private/measure.yaml keeps them in private/measure/photos
       let photos = 0;
       if (existsSync(theirPhotos)) for (const n of readdirSync(theirPhotos)) {
         const dest = resolve(photosDir(house), n);

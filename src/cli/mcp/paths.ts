@@ -4,13 +4,15 @@ import { dirname, isAbsolute, resolve, sep } from 'node:path';
 import { CliFailure } from '../failure.ts';
 import { proposalDir } from '../proposal-store.ts';
 import { altDir } from '../../core/alternatives.ts';
+import { isProjectFolder, openProject } from '../../io/project.ts';
 
 const refuse = (message: string) => new CliFailure(2, { code: 'path_refused', message });
 const inside = (root: string, path: string) => path.startsWith(root.endsWith(sep) ? root : root + sep);
 
 /** The real path of a house file named relative to `root` (itself a real path). Refuses anything that leaves the
  *  folder, lexically or through a symlink, and for writing also a file that is itself a symlink (as `edit` does). */
-export async function housePath(root: string, name = 'house.yaml', write = false): Promise<string> {
+export async function housePath(root: string, name?: string, write = false): Promise<string> {
+  name ??= isProjectFolder(root) ? openProject(root).manifest!.house : 'house.yaml';   // a project folder's manifest names it (#398)
   const path = resolve(root, name);
   if (name.includes('\0') || (!isAbsolute(name) && name.split(/[\\/]/).includes('..')) || !inside(root, path))
     throw refuse(`'${name.slice(0, 200)}' is outside the project folder. Name a file inside it, without '..'`);

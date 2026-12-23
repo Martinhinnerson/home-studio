@@ -10,12 +10,13 @@ import { commitHouse, CommitConflict } from './commit.ts';
 import { recordRevision } from './inspect.ts';
 import { reportOf } from './health.ts';
 import { renderEditPreview, type PreviewSummary } from './edit-preview.ts';
+import { openProject } from '../io/project.ts';
 import {
   changeMarks, createProposal, droppedRefs, healthChange, ID, parseProposal, parseProposalInput, ProposalError, recheckProposal, selectGroups, stageProposal,
   type BindingRef, type Proposal, type ProposalReview, type ProposalStatus, type RecheckResult,
 } from '../app/proposals.ts';
 
-export const proposalDir = (house: string) => join(dirname(resolve(house)), '.home-studio', 'proposals');
+export const proposalDir = (house: string) => openProject(resolve(house)).paths.proposals;
 const digest = (b: Buffer | string) => createHash('sha256').update(b).digest('base64url');
 const jsonPath = (house: string, id: string) => join(proposalDir(house), id + '.json');
 const undoPath = (house: string, id: string) => join(proposalDir(house), id + '.undo');

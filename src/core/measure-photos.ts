@@ -7,10 +7,11 @@ import { copyFileSync, existsSync, mkdirSync, readFileSync, readdirSync, renameS
 import { createHash } from 'node:crypto';
 import { extname, join } from 'node:path';
 import { MeasureError, type Measurement, type Session } from './measure.ts';
+import { openProject } from '../io/project.ts';
 
 /** The private folder next to the house file: `<house>.measure/` (its `photos/` holds the images). */
-export const privateDir = (house: string) => house.replace(/\.(ya?ml)$/i, '') + '.measure';
-export const photosDir = (house: string) => join(privateDir(house), 'photos');
+export const privateDir = (house: string) => openProject(house).paths.measureDir;
+export const photosDir = (house: string) => openProject(house).paths.photos;
 export const PHOTO_NAME = /^[0-9a-f]{64}\.[a-z0-9]{1,5}$/;
 
 /** Copies `file` into the photo folder (atomically: temp name, then rename) and returns its log name `<sha256>.<ext>`. */

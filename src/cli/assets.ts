@@ -5,6 +5,7 @@ import { dirname, join, resolve } from 'node:path';
 import { parse } from 'yaml';
 import { applyRelink, inventory, planRelink, type LibraryEntry } from '../io/asset-inventory.ts';
 import { crc32 } from '../io/archive.ts';
+import { isPrivateName } from '../io/project-deps.ts';
 import { libraryModels } from './library.ts';
 import { commitHouse, CommitConflict } from './commit.ts';
 
@@ -54,7 +55,7 @@ export async function runAssets(cmd: 'assets' | 'relink', argv: string[]): Promi
     const text = bytes.toString('utf8');
     const raw = parse(text) ?? {};
     if (cmd === 'assets') {
-      const names = walk(dir);
+      const names = walk(dir).filter((p) => !isPrivateName(p));   // never private files (#398)
       const files = new Map<string, Uint8Array>();
       for (const p of names) if (/\.(glb|gltf|png|jpe?g|webp|svg|ktx2|hdr|exr|pdf|json|csv|bin)$/i.test(p)) files.set(p, new Uint8Array(readFileSync(join(dir, p))));
       const inv = inventory(raw, files, libraryEntries(), names);

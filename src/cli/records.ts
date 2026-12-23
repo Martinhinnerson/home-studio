@@ -1,7 +1,7 @@
 // home-studio records <house.yaml> list | show <id> | set <id> key=value... | orphans [--json]   (H4, #263)
 import { existsSync } from 'node:fs';
-import { readFile, writeFile } from 'node:fs/promises';
-import { resolve } from 'node:path';
+import { mkdir, readFile, writeFile } from 'node:fs/promises';
+import { dirname, resolve } from 'node:path';
 import { parse } from 'yaml';
 import { instanceIds, orphans, parseRecords, setField, sidecarPath, writeRecords, RecordsError, type ObjectRecord } from '../core/records.ts';
 
@@ -43,6 +43,7 @@ export async function runRecords(argv: string[]): Promise<number> {
       if (!force && !instanceIds(raw).has(id)) { console.error(`'${id}' is not an instance of the house (use --force to record it anyway)`); return 1; }
       let r: ObjectRecord = { ...(recs[id] ?? {}) };
       for (const a of assigns) r = setField(r, a);
+      await mkdir(dirname(side), { recursive: true });
       await writeFile(side, writeRecords(file, { ...recs, [id]: r }));
       console.log(`${id}: saved to ${side}${r.private === false ? '' : ' (private: keep it out of version control and shared folders)'}`);
     } else { console.error(`records: unknown command ${sub}\n${HELP}`); return 1; }

@@ -1,0 +1,9 @@
+# Home Studio project. Paths are relative to this folder.
+format: home-studio-project
+version: 1
+id: 00000000-0000-4000-8000-000000000398
+name: Demo
+house: house.yaml
+units: metric
+settings: {}
+created: 2026-12-23T10:00:00Z

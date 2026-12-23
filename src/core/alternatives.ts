@@ -8,6 +8,7 @@ import { parse, stringify } from 'yaml';
 import { HouseDocument } from './document.ts';
 import { LISTS, uidKey, uids } from './normalize.ts';
 import { ensureStableId, fingerprint } from './stable-ids.ts';
+import { openProject } from '../io/project.ts';
 
 export interface Alternative {
   name: string; created: string;
@@ -22,7 +23,8 @@ export interface Alternative {
 export const ALT_NAME = /^[A-Za-z0-9][\w.-]{0,60}$/;
 export class AltError extends Error { constructor(message: string, readonly code: 'invalid_input' | 'not_found' | 'exists' | 'stale' | 'conflict') { super(message); } }
 
-export const altDir = (house: string) => house.replace(/\.ya?ml$/i, '') + '.alts';
+/** `<house>.alts/` beside a loose house; alts/ in a project folder (#398). */
+export const altDir = (house: string) => openProject(house).paths.alts;
 export const parseAlt = (text: string): Alternative => {
   const a = parse(text);
   if (!a || typeof a.name !== 'string' || typeof a.base?.revision !== 'string' || typeof a.base?.text !== 'string') throw new AltError('not an alternative file', 'invalid_input');

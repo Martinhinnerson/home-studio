@@ -9,7 +9,8 @@
 // `confirmed` is left out of the ranking (a person measured it already), `guessed` ones come before unmarked
 // ones. `apply` marks what a manual or laser reading settled `confirmed` (also when the model already agreed);
 // a photo-only reading changes no mark.
-import { existsSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
+import { dirname } from 'node:path';
 import { parseLength, type Unit } from './units.ts';
 import { ensureStableId, fingerprint, stableIdAt } from './stable-ids.ts';
 import type { HouseDocument } from './document.ts';
@@ -17,6 +18,7 @@ import { DEFAULTS } from './normalize.ts';
 import { moveWall, moveWallEnd, OpError, setOpening, parseWallRef, parseOpeningRef } from './edit-ops.ts';
 import { CertaintyError, certaintyGuard, findMarked, markOf, type Mark } from './certainty.ts';
 import { certaintyCommand } from './ops/certainty.ts';
+import { openProject } from '../io/project.ts';
 
 export type What = 'wall.length' | 'opening.width' | 'opening.sill' | 'opening.height' | 'room.width' | 'floor.ceiling';
 export type Source = 'manual' | 'laser' | 'photo';
@@ -32,7 +34,8 @@ export type Entry =
   | { k: 'applied'; target: string; at: string; fp?: string };
 
 export class MeasureError extends Error {}
-export const sidecarPath = (house: string) => house.replace(/\.(ya?ml)$/i, '') + '.measure.yaml';
+/** `<house>.measure.yaml` beside a loose house; private/measure.yaml in a project folder (#398). */
+export const sidecarPath = (house: string) => openProject(house).paths.measure;
 
 // ---- the log ------------------------------------------------------------------------------------------
 
@@ -67,6 +70,7 @@ export function appendEntries(house: string, add: Entry[]): Session {
   const cur = parseLog(existsSync(p) ? readFileSync(p, 'utf8') : '');
   const lines = [...cur.entries, ...add].map((e) => `- ${JSON.stringify(e)}`);
   const tmp = `${p}.${process.pid}.tmp`;
+  mkdirSync(dirname(p), { recursive: true });   // a project folder's private/ may not exist yet
   writeFileSync(tmp, HEADER + lines.join('\n') + '\n');
   renameSync(tmp, p);
   return parseLog(HEADER + lines.join('\n'));

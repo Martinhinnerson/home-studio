@@ -8,7 +8,7 @@ export const PROJECT_DIRS = ['palettes', 'references', 'views', 'textures', 'mod
 export interface Dependency {
   path: string;      // cleaned relative path ("models/chair.glb")
   at: string;        // where in the YAML ("floors.0.items.2.model")
-  safe: boolean;     // false: absolute, outside the folder or otherwise not allowed in an archive
+  safe: boolean;     // false: absolute, outside the folder, private (#398) or otherwise not allowed in an archive
 }
 
 /** A relative path that stays inside the project folder: no "..", no absolute or drive paths, no backslashes. */
@@ -29,6 +29,16 @@ export function isCredentialPath(p: string): boolean {
   return /(^|[-_.])(token|tokens|secret|secrets|credential|credentials|password|passwords)([-_.]|$)/.test(name);
 }
 
+// Private files of a project (#398): a folder's private/ and history/, and loose sidecars of any house beside it.
+export const PRIVATE_FILE = /\.(records\.ya?ml|measure\.ya?ml|links\.json|annotations\.json)$/;
+export const PRIVATE_DIR = /\.(measure|capture|attachments|history)$/;
+/** Lexical, case-insensitive: a relative path names a private file. src/io/project.ts isPrivatePath also follows links. */
+export function isPrivateName(p: string): boolean {
+  const segs = p.toLowerCase().split('/');
+  if (segs[0] === 'private' || segs[0] === 'history') return true;
+  return segs.some((s, i) => (i < segs.length - 1 ? PRIVATE_DIR.test(s) : PRIVATE_FILE.test(s)));
+}
+
 /** Collapses "./" and "a//b"; leaves ".." in place so safeRelativePath can refuse it. */
 export function cleanPath(p: string): string {
   return p.split('/').filter((s) => s !== '' && s !== '.').join('/');
@@ -44,7 +54,7 @@ export function referencedFiles(raw: unknown): Dependency[] {
       const path = cleanPath(v);
       if (seen.has(path + '\0' + at)) return;
       seen.add(path + '\0' + at);
-      out.push({ path, at, safe: safeRelativePath(path) && !isCredentialPath(path) });
+      out.push({ path, at, safe: safeRelativePath(path) && !isCredentialPath(path) && !isPrivateName(path) });
     } else if (Array.isArray(v)) v.forEach((x, i) => walk(x, at ? `${at}.${i}` : String(i)));
     else if (v && typeof v === 'object') for (const [k, x] of Object.entries(v)) walk(x, at ? `${at}.${k}` : k);
   };

@@ -5,10 +5,11 @@ import { existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, w
 import { dirname, extname, join } from 'node:path';
 import { configDir, type HaConfigOptions } from '../ha/config.ts';
 import { PALETTE_CSV_TEMPLATE, PALETTE_FORMAT, formatIssues, mergePalettes, paletteDrift, parsePalette, searchPalettes, type Palette, type PaletteIssue } from '../core/palette.ts';
+import { openProject } from '../io/project.ts';
 
 export const palettesDir = (o: HaConfigOptions = {}) => join(configDir(o), 'palettes');
 /** The palettes folder beside a house file (task #205): <house folder>/palettes. */
-export const housePalettesDir = (houseFile: string) => join(dirname(houseFile), 'palettes');
+export const housePalettesDir = (houseFile: string) => openProject(houseFile).paths.palettes;
 
 /** A row as read, before validation. `skipped` rows carry the reason. */
 export interface RawRow { code?: string; name?: string; hex?: string; ncs?: string; lrv?: number; collection?: string }

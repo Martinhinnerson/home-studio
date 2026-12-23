@@ -5,6 +5,7 @@
 import { isMap, parseDocument, Document, YAMLMap } from 'yaml';
 import { uids } from './normalize.ts';
 import { hiddenIds } from './hidden.ts';
+import { openProject } from '../io/project.ts';
 
 export interface Size { w: number; d: number; h: number }
 export interface Purchase { date?: string; shop?: string; price?: number; currency?: string }
@@ -30,7 +31,8 @@ export const PUBLIC_FIELDS = ['model', 'maker', 'size', 'manuals'] as const;
 export const FIELDS = ['model', 'maker', 'serial', 'size', 'purchase', 'warranty_until', 'manuals', 'spares', 'service', 'ha', 'notes', 'photos', 'receipts', 'private', 'public'] as const;
 export type ExportTarget = 'house' | 'glb' | 'viewer' | 'snapshot' | 'twin' | (string & {});
 
-export const sidecarPath = (house: string): string => house.replace(/\.(ya?ml)$/i, '') + '.records.yaml';
+/** `<house>.records.yaml` beside a loose house; private/records.yaml in a project folder (#398). */
+export const sidecarPath = (house: string): string => openProject(house).paths.records;
 
 export class RecordsError extends Error {}
 

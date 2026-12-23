@@ -1,10 +1,12 @@
 // Publish flow (E7, #245): apply an approved plan to a target, verify, switch, roll back.
 import { planHash, planPublish, sha256, type BuildManifest, type PublishPlan } from '../core/publish-plan.ts';
 import type { PublishTarget } from './publish-target.ts';
+import { isPrivateName } from './project-deps.ts';
 
 export class PublishError extends Error {}
 
-export interface Draft { manifest: BuildManifest; files: Map<string, Uint8Array> }
+/** `skipped`: referenced files left out because they are private, outside the folder or unsafe (#398). */
+export interface Draft { manifest: BuildManifest; files: Map<string, Uint8Array>; skipped?: string[] }
 
 export async function deployedManifest(t: PublishTarget): Promise<BuildManifest | null> {
   const a = await t.readActive();
@@ -29,6 +31,9 @@ export async function applyPlan(t: PublishTarget, d: Draft, approve: string | un
   await t.cleanStaging(v);
   const staged = new Set(await t.stagedFiles(v));
   let uploaded = 0, resumed = 0;
+  for (const f of d.manifest.files) {
+    if (isPrivateName(f.path.replace(/^assets\//, ''))) throw new PublishError(`the draft holds a private file, ${f.path}; nothing was uploaded`);   // #398
+  }
   for (const f of d.manifest.files) {
     const bytes = d.files.get(f.path);
     if (!bytes) throw new PublishError(`draft is missing ${f.path}`);
