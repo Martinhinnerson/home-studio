@@ -196,6 +196,8 @@ export interface ViewerFeatures {
  *  sensor, with unit and time; rooms without one show nothing) and availability (unavailable, unknown and stale
  *  devices marked). Several can be on at once. */
 export type TwinLayer = 'lighting' | 'temperature' | 'availability';
+/** How the house is drawn (#259, G4). 'material' is as built. (1.6) */
+export type ViewerStyle = 'material' | 'white' | 'clay' | 'xray' | 'exploded';
 
 export interface MountOptions {
   model: ModelSource;
@@ -244,6 +246,12 @@ export interface HouseViewer {
   playPath?(waypoints: readonly Waypoint[], opts?: { reducedMotion?: boolean }): Promise<void>;
   /** Stop a running setView or playPath where it is. (1.5) */
   stopPath?(): void;
+  /** Draw the house in a style: white model, clay, transparent structure, exploded floors, or `material` (as built).
+   *  Never changes the model's own materials; switching back restores them exactly. Unknown names are ignored.
+   *  Exploded floors ease apart (jump with reducedMotion, default the user's setting). (1.6) */
+  setStyle?(style: ViewerStyle, opts?: { reducedMotion?: boolean }): void;
+  /** The style now. (1.6) */
+  getStyle?(): ViewerStyle;
   on<K extends keyof ViewerEvents>(type: K, cb: (e: ViewerEvents[K]) => void): () => void;
   /** Ask for a frame (after the host changed something the viewer cannot see). */
   invalidate(): void;

@@ -129,6 +129,7 @@ import { forwardNames, disposeTree, disposeAny } from './host.ts';
 import { HOST_NAMES } from './host-names.ts';
 import { grassFor } from '../geom/grass-colour.ts';
 import { groundFn, isTwinTerrain } from './terrain.ts';
+import { categoryOf, explodedOffsets, overrideFor, isTransparent } from './styles.ts';
 import { age, availabilityMarks, DEFAULT_LAYERS, lampReading, layerList, roomTemperatures, STALE_AFTER_MS } from './layers.ts';
 
 
@@ -1233,6 +1234,7 @@ export class HouseCore {
     this._splitOutside();
     this._ready = true;
     this._floorButtons();                               // the card: one button per floor, bottom to top
+    if (this._style && this._style !== 'material') this.setStyle(this._style, true);   // asked for before the model was there
     if (!this._floor || (this._floor !== 'outdoor' && this._floor !== 'all' && !this._floors[this._floor])) this._floor = this._base;
     const vm = viewMod && await viewMod;
     if (vm) { this._view = new vm.View(this); this._floor = this._view.startFloor(); }
@@ -1390,6 +1392,7 @@ export class HouseCore {
         o.material = cache.get(m);
       });
     }
+    this._styleCur = new Map();
     this._floors = {};          // key -> { node, z, lift (current extra height), liftTo, show (0-1), showTo }
     this._glow = {};            // entity -> its glowing materials (a lamp can have fittings in several places)
     this._hits = [];            // meshes that can be tapped
@@ -2134,6 +2137,59 @@ export class HouseCore {
   }
 
   // Which layers are on, in menu order. Temperature is off while the power overlay is (they exclude each other).
+  // ---- styles (#259, G4): swap shared override materials onto meshes; the model's own materials are never edited.
+  style() { return this._style || 'material'; }
+
+  setStyle(name, instant) {
+    this._style = name;
+    if (!this._ready || !this._model) return;
+    this._styleOrig = this._styleOrig || new Map();          // mesh -> its own material, kept until it is put back
+    this._styleMats = this._styleMats || new Map();          // override key -> shared material (one per look)
+    this._model.traverse((m) => {
+      if (!m.isMesh) return;
+      // put the mesh's own material back first (unless someone else replaced it meanwhile: then theirs stands)
+      if (this._styleOrig.has(m)) {
+        if (m.material === this._styleCur.get(m)) m.material = this._styleOrig.get(m);
+        this._styleOrig.delete(m); this._styleCur.delete(m);
+      }
+      const o = overrideFor(name, this._styleCategory(m));
+      if (!o || Array.isArray(m.material)) return;
+      let mat = this._styleMats.get(o.key);
+      if (!mat) {
+        const P = this._low ? THREE.MeshLambertMaterial : THREE.MeshStandardMaterial;
+        mat = new P({ color: o.color, side: THREE.DoubleSide, transparent: isTransparent(o), opacity: o.opacity, depthWrite: !isTransparent(o) });
+        if (!this._low) mat.roughness = o.roughness;
+        mat.name = 'style-' + o.key;
+        this._styleMats.set(o.key, mat);
+      }
+      this._styleOrig.set(m, m.material);
+      this._styleCur.set(m, mat);
+      m.material = mat;
+    });
+    // exploded: each floor group rises by its offset on top of its own lift; off again, the offset eases to exactly 0
+    const list = Object.keys(this._floors).map((k) => ({ key: k, z: this._floors[k].z }));
+    const off = explodedOffsets(list, name === 'exploded');
+    for (const k of Object.keys(this._floors)) {
+      const f = this._floors[k];
+      f.slTo = off[k] || 0;
+      if (instant) f.sl = f.slTo;
+      else f.sl = f.sl || 0;
+      if (instant) f.node.position.y = f.lift + f.sl;
+    }
+    this._shadowDirty = true;
+    this._invalidate();
+  }
+
+  _styleCategory(m) {
+    let role = null, ent = false;
+    for (let p = m; p; p = p.parent) {
+      if (p.userData.entity_id) ent = true;
+      if (!role) role = roleOf(p);
+      if (p.userData.floor) break;
+    }
+    return categoryOf(role, ent);
+  }
+
   layers() {
     const on = [];
     if (this._lightLayer !== false) on.push('lighting');
@@ -2539,7 +2595,7 @@ export class HouseCore {
   }
 
   _clipPlanes(mat) {
-    const u = mat.userData, f = this._floors[u.cutFloor], lift = f ? f.lift || 0 : 0;
+    const u = mat.userData, f = this._floors[u.cutFloor], lift = f ? (f.lift || 0) + (f.sl || 0) : 0;
     if (u.cutTop != null) u.cut.constant = u.cutTop + lift;
     if (u.cutBottom != null) u.cutB.constant = -(u.cutBottom + lift);
   }
@@ -4684,7 +4740,8 @@ void main() {
 
     for (const f of Object.values(this._floors)) {
       f.lift = ease(f.lift, f.liftTo, 5);
-      f.node.position.y = f.lift;
+      if (f.slTo !== undefined) f.sl = ease(f.sl || 0, f.slTo, 5);   // the style's own exploded offset
+      f.node.position.y = f.lift + (f.sl || 0);
       if (this._floor === 'all' && !this._game && this._peelH) {   // exploded view: a floor lifted away hides on its way up
         const vis = f.lift - (f.base || 0) < 0.45 * this._peelH;
         if (f.node.visible !== vis) { f.node.visible = vis; this._shadowDirty = true; }

@@ -5,16 +5,17 @@
 // Built for ha-house3d with `bun run build:viewer` (out/viewer/house-viewer.js, three external).
 
 import { VIEWER_API, ViewerError, type ActionAdapter, type CameraState, type HouseViewer, type HTMLElementLike,
-  type MountOptions, type SavedView, type StateSource, type TwinLayer, type ViewerEvents, type ViewerModule, type Waypoint } from './contract.ts';
+  type MountOptions, type SavedView, type StateSource, type TwinLayer, type ViewerEvents, type ViewerStyle, type ViewerModule, type Waypoint } from './contract.ts';
 import { fromOrbit, pathAt, tweenCamera, toOrbit, transitionMs } from './view-tween.ts';
 import { HouseCore, internals } from './core.ts';
 import { BareHost } from './host.ts';
 import { CORE_NAMES, HOST_NAMES } from './host-names.ts';
 import { layerList } from './layers.ts';
+import { styleName } from './styles.ts';
 import { addWords, languageFromHass, setLanguage } from './i18n.ts';
 
 export const apiVersion = VIEWER_API;
-export const version = '1.5.0';   // 1.2: site.terrain (#159); 1.3: floor build-up lifted apart (#37); 1.4: twin layers (#242); 1.5: saved views and paths (#258)
+export const version = '1.6.0';   // 1.2: site.terrain (#159); 1.3: floor build-up lifted apart (#37); 1.4: twin layers (#242); 1.5: saved views and paths (#258); 1.6: styles (#259)
 
 /** The user's reduced-motion setting: views then jump instead of moving. */
 function reducedMotion(): boolean {
@@ -57,6 +58,12 @@ class Viewer implements HouseViewer {
   setActions(a: ActionAdapter | null): void { this.live(); this.core._actions = a; }
   setLayers(layers: readonly TwinLayer[]): void { this.live(); this.core.setLayers(layers); }
   getLayers(): TwinLayer[] { this.live(); return this.core.layers(); }
+  setStyle(style: ViewerStyle, opts: { reducedMotion?: boolean } = {}): void {
+    this.live();
+    const s = styleName(style);
+    if (s) this.core.setStyle(s, opts.reducedMotion ?? reducedMotion());
+  }
+  getStyle(): ViewerStyle { this.live(); return this.core.style(); }
   getView(): SavedView {
     this.live();
     const c = this.core, cam = c._getCam();
