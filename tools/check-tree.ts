@@ -5,10 +5,11 @@ import { mkdtempSync, readFileSync, rmSync, symlinkSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import type { Suite } from './browser-suites.ts';
+import { indexKey, openPasses } from './passes.ts';
 import { JOBS, runAll, type Job } from './run-checks.ts';
-import { loadSuiteTable } from './suite-table.ts';
+import { loadSuiteTable, suitesFor } from './suite-table.ts';
 
-export interface CheckOptions { /** the worktree whose index is checked */ from: string; /** the checkout whose node_modules to use */ modules: string; changed: string[]; browser?: boolean; all?: boolean }
+export interface CheckOptions { /** the worktree whose index is checked */ from: string; /** the checkout whose node_modules to use */ modules: string; changed: string[]; /** the commit `changed` is counted from, in `from`: to see what changed in package.json and the suite table */ base?: string; browser?: boolean; all?: boolean }
 
 export function run(cmd: string[], cwd: string, quiet = false): boolean {
   const r = spawnSync(cmd[0], cmd.slice(1), { cwd, encoding: 'utf8' });
@@ -20,16 +21,19 @@ const lockOf = (dir: string) => { try { return readFileSync(join(dir, 'bun.lock'
 export async function checkTree(o: CheckOptions): Promise<boolean> {
   const tmp = mkdtempSync(join(tmpdir(), 'hs-checkpoint-'));
   try {
+    const key = indexKey(o.from);
     if (!run(['git', 'checkout-index', '-a', `--prefix=${tmp}/`], o.from)) throw new Error('cannot copy the tree');
+    const files = key === indexKey(o.from) ? key : null;              // something was staged meanwhile: remember nothing
     if (lockOf(tmp) === lockOf(o.modules)) symlinkSync(join(o.modules, 'node_modules'), join(tmp, 'node_modules'));
     else if (!run(['bun', 'install', '--frozen-lockfile'], tmp, true)) throw new Error('bun install failed (bun.lock changed)');
     const jobs: Job[] = [
       { name: 'typecheck', cmd: ['bun', 'run', 'typecheck'], secs: 5, limit: 180 },
-      { name: 'unit tests', cmd: ['bun', 'test', '--parallel=4', '--timeout', '30000'], secs: 8, limit: 240 },
+      { name: 'unit tests', cmd: ['bun', 'test', '--parallel=4', '--timeout', '30000'], secs: 55, limit: 240, weight: 3, first: true },
     ];
-    const env: Record<string, string> = {};
+    const env: Record<string, string> = {}, browser: Job[] = [];
+    let passes = openPasses(null, []);
     if (o.browser) {
-      const suites: Suite[] = (await loadSuiteTable(tmp)).select(o.changed, !!o.all);
+      const suites: Suite[] = await suitesFor(await loadSuiteTable(tmp), tmp, o.changed, !!o.all, o.base ? (p) => { const r = spawnSync('git', ['show', `${o.base}:${p}`], { cwd: o.from, encoding: 'utf8' }); return r.status === 0 ? r.stdout : null; } : undefined);
       console.log(`checkpoint: browser suites: ${suites.map((x) => x.name).join(', ')}${o.all ? ' (all)' : ''}`);
       // one build of the app and of the viewer for every suite that serves them (they would otherwise each build into out/)
       if (suites.some((x) => x.name === 'static' || x.name === 'render')) {
@@ -42,10 +46,14 @@ export async function checkTree(o: CheckOptions): Promise<boolean> {
         if (!run(['bun', 'build', 'src/viewer/index.ts', '--format', 'esm', '--target', 'browser', '--external', 'three', '--external', 'three/*', '--outfile', out], tmp, true)) throw new Error('the viewer build failed');
         env.HS_VIEWER_JS = out;
       }
-      for (const x of suites) jobs.push({ name: `browser ${x.name}`, cmd: ['bun', `test/browser/${x.script}.ts`], secs: x.secs, limit: x.limit ?? 150, env: { ...env, ...x.env } });
+      for (const x of suites) browser.push({ name: `browser ${x.name}`, cmd: ['bun', `test/browser/${x.script}.ts`], secs: x.secs, limit: x.limit ?? 150, weight: x.weight, env: { ...env, ...x.env } });
+      passes = openPasses(files, browser);
+      const known = new Set(browser.filter((j) => passes.has(j.name)));
+      jobs.push(...browser.filter((j) => !known.has(j)));
+      if (known.size) console.log(`checkpoint: ${known.size} of ${browser.length} browser suites already passed on exactly these files, skipped (CHECKPOINT_FRESH=1 runs them): ${[...known].map((j) => j.name.replace('browser ', '')).join(', ')}`);
     }
     console.log(`checkpoint: running ${jobs.length} checks ${JOBS} at a time …`);
-    const ok = await runAll(jobs, tmp);
+    const ok = await runAll(jobs, tmp, undefined, (j) => passes.add(j.name));
     if (!ok) console.error('checkpoint: a check failed in the isolated tree');
     return ok;
   } catch (e) { console.error(`checkpoint: ${(e as Error).message}`); return false; } finally { rmSync(tmp, { recursive: true, force: true }); }

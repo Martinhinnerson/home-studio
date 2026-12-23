@@ -14,7 +14,7 @@ export class LandError extends Error { constructor(message: string, readonly cod
 export interface LandOptions {
   root: string; branches: string[]; message: string;
   /** Checks the merged tree (a worktree whose index holds it). */
-  check: (tree: string, changed: string[]) => Promise<boolean>;
+  check: (tree: string, changed: string[], base: string) => Promise<boolean>;
   log?: (s: string) => void;
 }
 const MAIN = 'refs/heads/main';
@@ -98,7 +98,7 @@ export async function land(o: LandOptions): Promise<string> {
       refuseIfBlocked(base, next);                                 // before the slow part
       const changed = nul(must(tree, 'diff', '--name-only', '--no-renames', '-z', base, next));
       log(`land: ${o.branches.join(', ')} on main ${base.slice(0, 7)}: ${changed.length} files`);
-      if (!await o.check(tree, changed)) throw new LandError('a check failed; main is unchanged', 1);
+      if (!await o.check(tree, changed, base)) throw new LandError('a check failed; main is unchanged', 1);
       if (head() === base) {
         const checkout = refuseIfBlocked(base, next);
         const r = checkout
@@ -129,7 +129,7 @@ if (import.meta.main) {
     else branches.push(a);
   }
   if (bad || !branches.length || !message) { console.error(`${bad ? `unknown flag ${bad}\n` : ''}usage: bun run land <branch...> -m "message" [--browser[=all]]`); process.exit(2); }
-  try { await land({ root, branches, message, check: (tree, changed) => checkTree({ from: tree, modules: mainModules(), changed, browser, all }) }); }
+  try { await land({ root, branches, message, check: (tree, changed, base) => checkTree({ from: tree, modules: mainModules(), changed, base, browser, all }) }); }
   catch (e) { if (!(e instanceof LandError)) throw e; console.error(`land: ${e.message}`); process.exit(e.code); }
 
   /** This worktree's node_modules, else the main checkout's. */

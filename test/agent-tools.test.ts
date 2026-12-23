@@ -1,5 +1,6 @@
 // The tools several agents share: tasks across worktrees, worker start, land, handoff, check slots.
 // Everything runs in temporary repositories; the real checkout is never touched.
+import { Database } from 'bun:sqlite';
 import { afterEach, beforeEach, expect, test } from 'bun:test';
 import { cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -8,6 +9,7 @@ import { caseClashes, git, mainCheckout, sharedTasksDir } from '../src/tasks/rep
 import { createTask, getTask } from '../src/tasks/store.ts';
 import { compact } from '../tools/handoff.ts';
 import { land, LandError } from '../tools/land.ts';
+import { onlyTimeouts } from '../tools/run-checks.ts';
 import { acquireSlot, openSlots } from '../tools/slots.ts';
 import { startWorker } from '../tools/worker.ts';
 
@@ -257,6 +259,81 @@ test('check slots: a dead holder and one far over its limit lose their slot', as
   expect(db.query('select count(*) as n from slots').get()).toEqual({ n: 0 });
   db.close();
 });
+
+test('check slots: a heavy check takes several, waits for them, and is not passed by light ones', async () => {
+  const dir = join(tmp, 'slots'), said: string[] = [], o = { dir, slots: 3, limit: 60, log: (s: string) => { said.push(s); } }, order: string[] = [];
+  const get = (name: string, weight?: number) => acquireSlot(name, { ...o, weight }).then((r) => { order.push(name); return r!; });
+  const a = await get('light'), heavy = get('heavy', 3);
+  await Bun.sleep(50);
+  const late = get('late');
+  await Bun.sleep(600);
+  expect(order).toEqual(['light']);
+  a();
+  const h = await heavy;
+  await Bun.sleep(600);
+  expect(order).toEqual(['light', 'heavy']);
+  h(); (await late)();
+  const all = await get('more than there are', 9);     // capped, so it can still run
+  all();
+}, 15_000);
+
+test('check slots: a queue file from before weights still works', async () => {
+  const dir = join(tmp, 'slots');
+  mkdirSync(dir, { recursive: true });
+  const db = new Database(join(dir, 'slots-v1.sqlite'), { create: true });
+  db.exec('create table slots (id integer primary key autoincrement, pid int, what text, cwd text, held int, at int, seen int, expires int)');
+  db.run('insert into slots (pid, what, cwd, held, at, seen, expires) values (?, ?, ?, 1, 0, 0, ?)', [process.pid, 'old', '/', Date.now() + 1e6]);
+  db.close();
+  await expect(acquireSlot('heavy', { dir, slots: 3, limit: 60, weight: 3, wait: 0.2 })).rejects.toThrow('in use: old');
+  (await acquireSlot('fits', { dir, slots: 3, limit: 60, weight: 2, wait: 1 }))!();
+});
+
+/** Runs jobs through runAll in a process of its own (its limits come from the environment). */
+function checks(jobs: object[], env: Record<string, string> = {}) {
+  const code = `import { runAll } from ${JSON.stringify(join(repo, 'tools/run-checks.ts'))}; process.exit(await runAll(${JSON.stringify(jobs)}, ${JSON.stringify(tmp)}) ? 0 : 1);`;
+  const r = Bun.spawnSync(['bun', '-e', code], { env: { ...process.env, HOME_STUDIO_SLOTS_DIR: join(tmp, 'slots'), HOME_STUDIO_CHECK_SLOTS: '4', CHECKPOINT_JOBS: '3', CHECKPOINT_LIMIT_S: '', CHECKPOINT_KEEP_GOING: '', ...env } });
+  return { code: r.exitCode, text: r.stdout.toString() + r.stderr.toString() };
+}
+const sh = (name: string, script: string, o: object = {}) => ({ name, cmd: ['sh', '-c', script], secs: 1, limit: 20, ...o });
+
+test('checks: a timeout runs once more alone and is reported; a wrong result is not repeated', () => {
+  mkdirSync(tmp, { recursive: true });
+  const once = checks([sh('slow', 'echo x >> slow; [ $(wc -l < slow) -gt 1 ] || { echo "BROWSER TEST TIMEOUT: slow.ts: step hung"; exit 1; }'), sh('fine', 'true')]);
+  expect(once.text).toContain('TIMEOUT slow');
+  expect(once.text).toContain('once more, alone');
+  expect(once.text).toContain('ran out of time once, passed alone: slow');
+  expect(once.code).toBe(0);
+  const always = checks([sh('stuck', 'echo x >> stuck; echo "BROWSER TEST TIMEOUT: stuck.ts: step hung"; exit 1')]);
+  expect(always.code).toBe(1);
+  expect(readFileSync(join(tmp, 'stuck'), 'utf8')).toBe('x\nx\n');
+  const over = checks([sh('limit', 'echo x >> limit; [ $(wc -l < limit) -gt 1 ] || exec sleep 9', { limit: 1 })]);
+  expect(over.text).toContain('over its limit of 1s; once more, alone');
+  expect(over.code).toBe(0);
+  const wrong = checks([sh('wrong', 'echo x >> wrong; echo AssertionError; exit 1')]);
+  expect(wrong.code).toBe(1);
+  expect(readFileSync(join(tmp, 'wrong'), 'utf8')).toBe('x\n');
+}, 60_000);
+
+test('checks: unit tests count as out of time only when every failure is a time limit', () => {
+  const late = '(fail) a > b [30001.28ms]\n  ^ this test timed out after 30000ms.\n', wrong = '(fail) c [1.00ms]\n';
+  expect(onlyTimeouts(`${late}\n 9 pass\n 1 fail\n`)).toBe(true);
+  expect(onlyTimeouts(late + late)).toBe(true);
+  expect(onlyTimeouts(late + wrong)).toBe(false);
+  expect(onlyTimeouts(wrong)).toBe(false);
+  expect(onlyTimeouts(`${late}\n 1 fail\n 1 error\n`)).toBe(false);
+  expect(onlyTimeouts(' 9 pass\n 0 fail\n')).toBe(false);
+});
+
+test('checks: one heavy check of a run at a time, light ones beside it', () => {
+  mkdirSync(tmp, { recursive: true });
+  const mark = (n: string, w: number, first = false) => sh(n, `echo +${n} >> log; sleep 0.4; echo -${n} >> log`, { weight: w, first });
+  const r = checks([mark('h1', 3), mark('h2', 3, true), mark('l1', 1), mark('l2', 1)]);
+  expect(r.code).toBe(0);
+  const live = new Set<string>(), log = readFileSync(join(tmp, 'log'), 'utf8').trim().split('\n');
+  expect(log).toHaveLength(8);
+  for (const l of log) { if (l[0] === '+') live.add(l.slice(1)); else live.delete(l.slice(1)); expect(live.has('h1') && live.has('h2')).toBe(false); }
+  expect(log.indexOf('+h2')).toBeLessThan(log.indexOf('+h1'));
+}, 30_000);
 
 test('check slots: separate processes never hold more than the limit', async () => {
   const dir = join(tmp, 'slots'), log = join(tmp, 'log');

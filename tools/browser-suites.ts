@@ -2,7 +2,7 @@
 // the smoke suites plus every suite whose globs match a changed path; `--browser=all` runs every suite.
 // Add a suite here when you add a test/browser file. `secs` is the typical run time, used to start the
 // slowest first; `limit` (seconds) is how long checkpoint lets it run before killing it.
-export type Suite = { name: string; script: string; secs: number; limit?: number; smoke?: boolean; env?: Record<string, string>; paths: string[] };
+export type Suite = { name: string; script: string; secs: number; limit?: number; /** machine slots it takes (tools/slots.ts), default 1: more for software-rendered 3D */ weight?: number; smoke?: boolean; env?: Record<string, string>; paths: string[] };
 
 const APP = 'src/app/**';
 export const SUITES: Suite[] = [
@@ -71,17 +71,18 @@ export const SUITES: Suite[] = [
   { name: 'assets-panel', script: 'assets-panel', secs: 6, paths: ['src/app/assets-panel.ts', 'src/io/asset-inventory.ts', 'src/app/{index.html,style.css,main.ts}', 'test/browser/assets-panel.ts'] },
   { name: 'header', script: 'header', secs: 4, paths: ['src/app/{index.html,style.css,main.ts}', 'test/browser/header.ts'] },
   { name: 'ao', script: 'ao', secs: 4, paths: ['src/viewer/ao.ts', 'src/app/viewport.ts', 'src/app/index.html', 'src/app/main.ts', 'test/browser/ao.ts'] },
-  { name: 'layers', script: 'layers', secs: 60, limit: 240, paths: ['src/viewer/**', 'src/app/render-mode.ts', 'src/core/capabilities.ts', 'test/browser/layers.ts', 'test/viewer-layers.test.ts'] },
+  { name: 'layers', script: 'layers', secs: 60, limit: 240, weight: 2, paths: ['src/viewer/**', 'src/app/render-mode.ts', 'src/core/capabilities.ts', 'test/browser/layers.ts', 'test/viewer-layers.test.ts'] },
   { name: 'views', script: 'views', secs: 30, limit: 150, paths: ['src/viewer/**', 'src/core/views.ts', 'test/browser/views.ts', 'test/views.test.ts'] },
   { name: 'liveplan', script: 'liveplan', secs: 30, limit: 170, paths: ['test/browser/liveplan.ts', 'test/liveplan.test.ts', 'src/core/capabilities.ts'] },
   { name: 'rounds', script: 'rounds', secs: 25, limit: 150, paths: ['test/browser/rounds.ts', 'test/rounds.test.ts', 'test/fixtures/rounds/**'] },
   { name: 'designer', script: 'designer', secs: 30, limit: 170, paths: ['src/app/designer*', 'test/browser/designer.ts', 'test/presets.test.ts', 'test/fixtures/rounds/**'] },
-  { name: 'parity', script: 'parity', secs: 60, limit: 240, paths: ['src/viewer/**', 'src/app/render-*.ts', 'src/ha/**', 'test/browser/parity.ts', 'test/ha-fake.ts', 'test/fixtures/viewer/**'] },
+  { name: 'parity', script: 'parity', secs: 60, limit: 240, weight: 2, paths: ['src/viewer/**', 'src/app/render-*.ts', 'src/ha/**', 'test/browser/parity.ts', 'test/ha-fake.ts', 'test/fixtures/viewer/**'] },
   // the slow one (software-rendered WebGL, ~100 s): runs when the viewer itself changes, or with --browser=all
-  { name: 'viewer', script: 'viewer', secs: 105, limit: 300, paths: ['src/viewer/**', 'test/fixtures/viewer/**', 'test/browser/viewer.ts'] },
+  { name: 'viewer', script: 'viewer', secs: 105, limit: 300, weight: 4, paths: ['src/viewer/**', 'test/fixtures/viewer/**', 'test/browser/viewer.ts'] },
 ];
 
-/** Paths that change what every browser test does. */
+/** Paths that change what every browser test does. Of package.json only what is outside `scripts`, and of this
+ *  file only the rows that changed, count when the version before is known (tools/suite-table.ts). */
 export const EVERYTHING = ['test/browser/guard.ts', 'test/browser/build.ts', 'tools/browser-suites.ts', 'package.json', 'bun.lock', 'tsconfig.json'];
 
 const rx = (glob: string): RegExp => {

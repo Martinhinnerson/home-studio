@@ -42,7 +42,7 @@ if (git('diff', '--cached', '--quiet').status === 0) {
 }
 console.log(git('diff', '--cached', '--stat').stdout);
 
-const ok = await checkTree({ from: root, modules: root, changed: as.length ? as : mine.split('\n').filter(Boolean), browser, all });
+const ok = await checkTree({ from: root, modules: root, changed: as.length ? as : mine.split('\n').filter(Boolean), base: as.length ? undefined : 'HEAD', browser, all });
 
 if (!ok || dry) {
   git('reset', '-q', '--', ...paths);
