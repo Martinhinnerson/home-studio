@@ -190,8 +190,9 @@ export class AgentSessions {
         (e: ProviderEvent) => {
           if (ac.signal.aborted) return;
           if (e.type === 'tool_done') void scan();
-          else emit(e);
-        });
+          // behind any scan in progress, so a tool's proposal is sent before what the agent says next
+          else scanning = scanning.then(() => { if (!ac.signal.aborted) emit(e); });
+        }).finally(() => scanning);   // nothing queued may arrive after `done` or `error`
       await scan();
       if (ac.signal.aborted) throw ac.signal.reason;
       c.provider = provider.id;

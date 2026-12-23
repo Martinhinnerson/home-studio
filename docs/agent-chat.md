@@ -1,7 +1,7 @@
 # Chat in the editor
 
 A docked chat that asks a local agent about the draft you are editing (#273–#275). The contract is
-`src/agent/protocol.ts`; the server side (#274) is built, the dock and the review are being built against it.
+`src/agent/protocol.ts`; the server (#274) and the dock (#273) are built, the review is being built against them.
 
 - **Server** (`src/agent/`, `src/app/agent-api.ts`, development server only). Each conversation gets a temporary folder
   holding a copy of the draft as `house.yaml`. The provider runs there with `home-studio mcp <folder>`, without `--write`.
@@ -12,6 +12,9 @@ A docked chat that asks a local agent about the draft you are editing (#273–#2
   the login Claude Code already has. A **fake** provider with scripted answers serves tests.
 - **Page**: the dock (`src/app/agent-panel.ts`) shows the destination and removable context chips before sending, streams
   the answer and offers Stop. Connecting is an explicit click.
+  The Chat button appears only when `/api/features` says `agent: true` and `GET /api/agent` answers. Opening another house starts a new conversation.
+  A proposal with an id already shown replaces that card. `bun run test:chat` checks the dock against a scripted agent
+  in the page, then against this server with the fake provider; neither calls a model.
 - **Review** (`src/app/proposal-review.ts`): groups are checked against the draft as it is now, and accepted groups are one
   undo step. A draft edited meanwhile marks the proposal stale and rechecks it. Accepting never saves or publishes.
 - **Access**: loopback only, same-origin requests with a JSON body, size and time limits, no Home Assistant or publishing.

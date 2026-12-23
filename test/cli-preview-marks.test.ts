@@ -10,6 +10,7 @@ import { idColour, placeBadges, resolveMark, MarkError, type MarkLegend, type Ta
 import { elevationPreview } from '../src/cli/render-elevation.ts';
 import { findFont, planPreview } from '../src/cli/render-plan.ts';
 import { idMap, markPlan, numbered, planObjects } from '../src/cli/render-marks.ts';
+import { isoTargets, markIso } from '../src/cli/render-iso-marks.ts';
 
 const fixture = join(import.meta.dir, 'fixtures/editor/house.yaml');
 const cli = join(import.meta.dir, '../src/cli/main.ts');
@@ -170,7 +171,7 @@ test.skipIf(!font)('cli refuses taken names before writing and flags in the wron
   expect(run('preview', fixture, '--view', 'plan', '--marks', '--out', out).exitCode).not.toBe(0);
   expect(existsSync(out)).toBe(false);
   expect(readFileSync(join(dir, 'a.marks.json'), 'utf8')).toBe('keep');
-  for (const args of [['--marks'], ['--view', 'iso', '--idmap', 'x.png'], ['--view', 'plan', '--wall', 'w'], ['--view', 'plan', '--max-marks', '3'],
+  for (const args of [['--marks', '--mark-kinds', 'rooms'], ['--view', 'iso', '--idmap', 'x.png'], ['--view', 'plan', '--wall', 'w'], ['--view', 'plan', '--max-marks', '3'],
     ['--view', 'plan', '--bounds', '1,1,0,0'], ['--view', 'plan', '--marks', '--mark-kinds', 'nope'], ['--view', 'elevation']]) {
     expect(run('preview', fixture, ...args, '--out', join(dir, 'b.png')).exitCode).not.toBe(0);
   }
@@ -227,4 +228,53 @@ test.skipIf(!font)('cli elevation writes an SVG or PNG with its legend, without 
   expect([png.readUInt32BE(16), png.readUInt32BE(20), png.length]).toEqual([j.width, j.height, j.bytes]);
   const l = JSON.parse(readFileSync(join(dir, 'north.marks.json'), 'utf8'));
   expect(resolveMark(l, 2, sha(HOUSE), sha(png)).id).toBe('shelf');
+});
+
+const garden = join(import.meta.dir, 'fixtures/site/garden.yaml');
+
+test('the site plan marks features and outdoor things with the ids inspect gives, and maps them', () => {
+  const dir = tmp(), out = join(dir, 'site.png'), ids = join(dir, 'ids.png');
+  const r = run('preview', garden, '--view', 'plan', '--floor', 'site', '--marks', '--idmap', ids, '--out', out);
+  expect(r.exitCode).toBe(0);
+  const summary = JSON.parse(r.stdout.toString());
+  const legend = JSON.parse(readFileSync(join(dir, 'site.marks.json'), 'utf8')) as MarkLegend;
+  expect(legend.floor).toBe('site');
+  expect(legend.marks.map(m => m.id)).toContain('lawn');
+  // outdoor things as inspect names them, features as feature.set takes them (their uid)
+  const inspected = JSON.parse(run('inspect', garden, '--floor', 'site', '--limit', '100').stdout.toString()).result.map((x: { id: string }) => x.id);
+  const site = loadHouse(readFileSync(garden, 'utf8'), { lenient: true }).house.site;
+  for (const m of legend.marks) expect([...inspected, ...site.features!.map(f => f.uid)]).toContain(m.id);
+  const image = pixels(readFileSync(out)), map = pixels(readFileSync(ids));
+  expect([image.width, image.height, map.width, map.height]).toEqual([summary.width, summary.height, summary.width, summary.height]);
+  expect(resolveMark(legend, legend.marks[0].n, legend.revision, sha(readFileSync(out))).floor).toBe('site');
+  // the house covers the lawn under it: its middle is black in the ID map, not the lawn's colour
+  const [x0, y0, x1, y1] = loadHouse(readFileSync(garden, 'utf8'), { lenient: true }).house.site.footprint, [a, b, c, d] = legend.crop;
+  const k = summary.width / (c - a);
+  expect(map.at(Math.round(((x0 + x1) / 2 - a) * k), Math.round((d - (y0 + y1) / 2) * (summary.height / (d - b))))).toBe('#000000');
+});
+
+test('the site plan takes --bounds', () => {
+  const dir = tmp();
+  const r = run('preview', garden, '--view', 'plan', '--floor', 'site', '--bounds=0,0,10,5', '--out', join(dir, 'crop.svg'));
+  expect(JSON.parse(r.stdout.toString()).extentMetres).toEqual([0, 0, 10, 5]);
+});
+
+test('3D targets carry the plan ids; windows are found by their place, doors by the position they are built with', () => {
+  const house = loadHouse(HOUSE, { lenient: true }).house;
+  const targets = isoTargets(house.floors[0], raw);
+  expect(targets.find(t => t.id === 'table')).toMatchObject({ key: 'table' });
+  const east = targets.find(t => t.id === 'east-window')!;
+  expect([east.window!.a, east.window!.b]).toEqual([[4.3, 4], [5.5, 4]]);
+  expect(targets.filter(t => t.group === 'openings')).toHaveLength(3);
+  expect(isoTargets(house.floors[0], raw, ['items']).every(t => t.group === 'items')).toBe(true);
+});
+
+test('3D marks number what was seen in reading order at any width, and count what was not', () => {
+  const targets = isoTargets(floor(), raw);
+  const seen = (w: number) => targets.slice(0, 3).map((t, i) => ({ id: t.id, kind: t.kind, anchor: [w * (.8 - i * .3), w * .3] as [number, number], box: [0, 0, 0, 0] as [number, number, number, number] }));
+  const png = readFileSync(join(import.meta.dir, 'fixtures/editor/house.yaml'));   // any bytes: only embedded
+  const a = markIso(png, 400, 300, targets, seen(400), { family: 'x' }), b = markIso(png, 800, 600, targets, seen(800), { family: 'x' });
+  expect(a.marks).toEqual(b.marks);
+  expect(a.marks.map(m => m.id)).toEqual(targets.slice(0, 3).map(t => t.id).reverse());
+  expect(a.hidden!.count).toBe(targets.length - 3);
 });

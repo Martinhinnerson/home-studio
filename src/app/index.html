@@ -10,6 +10,7 @@
   <link rel="stylesheet" href="./help.css">
   <link rel="stylesheet" href="./theme.css">
   <link rel="stylesheet" href="./selection.css">
+  <link rel="stylesheet" href="./agent-panel.css">
 </head>
 <body>
   <header id="toolbar">
@@ -43,6 +44,7 @@
     <button id="redo" class="ghost icon-btn" title="Redo (Ctrl+Shift+Z)" aria-label="Redo"><svg class="i"><use href="#i-redo"/></svg></button>
     <div class="spacer"></div>
     <button id="tasks-button" class="ghost icon-btn" hidden title="Tasks: add a task, issue or idea (development server only)"><svg class="i"><use href="#i-list"/></svg><span class="txt">Tasks</span></button>
+    <button id="chat-button" class="ghost icon-btn" hidden aria-expanded="false" aria-controls="chat" title="Chat: ask an agent about this house (development server only)" aria-label="Chat"><svg class="i" viewBox="0 0 24 24"><path d="M4 5h16v11H10l-5 4v-4H4z"/></svg><span class="txt">Chat</span></button>
     <button id="help-button" class="ghost icon-btn" title="Keyboard shortcuts (?)" aria-label="Keyboard shortcuts"><svg class="i"><use href="#i-help"/></svg></button>
     <div class="file-wrap settings-wrap">
       <button id="settings-button" class="ghost icon-btn" aria-haspopup="menu" aria-expanded="false" aria-controls="settings-menu" title="Settings: render quality and theme" aria-label="Settings"><svg class="i"><use href="#i-gear"/></svg></button>
@@ -146,6 +148,7 @@
       </div>
       <div id="panel-body"><section id="paint-options"></section><section id="properties" role="tabpanel"></section></div>
     </aside>
+    <aside id="chat" aria-label="Chat" hidden></aside>
   </main>
   <footer id="status">
     <span id="coords"></span>

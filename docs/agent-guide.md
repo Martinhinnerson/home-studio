@@ -266,7 +266,7 @@ Measured on small-villa, moving one sofa: delta 590 B vs 13.5 KB for re-reading 
 
 ## Numbered views, ID maps and elevations
 
-No Chrome. Outputs from `examples/small-villa` (trimmed with `…`); no file is overwritten.
+Plans, site plans and elevations need no Chrome; 3D marks do. Outputs from `examples/small-villa` (trimmed with `…`); no file is overwritten.
 
 ```console
 $ hs preview house.yaml --view plan --focus kitchen --marks --idmap ids.png --out kitchen.png
@@ -289,6 +289,15 @@ maps each flat colour to an object (`"#3c6ef2":{"id":"kitchen","kind":"room"}`);
 under others has an entry but no pixels. To turn "move 7" back into an id, use `resolveMark(legend, 7, revision,
 imageSha256?)` from `src/cli/marks.ts`: it refuses a stale revision, another image or an unlabelled number. Edit
 commands do not accept mark numbers yet (#313).
+
+The site plan takes the same `--marks`, `--idmap` and `--bounds`; it labels `features` and `items` (outdoor
+things), legend `floor` is `site`, and the house is black in the ID map. MCP `preview` with `floor: "site"`,
+`marks: true` works too.
+
+In 3D (`preview --floor ground --marks`, no `--view`) `items`, `openings` and `stairs` are numbered top to bottom,
+only where the fixed camera actually sees them; the rest are counted in `hidden` (behind walls, above the cut, out of
+frame). The picture under the badges is the unmarked preview. Numbers hold for the same house, `--floor` and
+`--focus`. No ID map in 3D.
 
 A wall from one side, with sill, head and item heights above the floor (`z0`, `z1`) and `left` in metres from the
 left end of the face as you see it. The face includes the corners. `offset` is the opening's, from the wall's `from`.

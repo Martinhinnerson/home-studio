@@ -1,0 +1,352 @@
+// The editor's chat dock (#273, development server only): connect to an agent, choose what goes with a message,
+// read the streamed answer and review proposals. The contract is src/agent/protocol.ts; the server side is elsewhere.
+// Nothing here edits or saves the house: proposals are reviewed by proposal-review.ts. Model and server text is
+// only ever set as textContent.
+import { LIMITS, type AgentErrorCode, type AgentEvent, type AgentInfo, type ChatContext, type ChatRequest, type ContextRef, type ProviderInfo } from '../agent/protocol.ts';
+import type { Editor, Selection } from './editor.ts';
+import { proposalCard } from './proposal-review.ts';
+import { refOf } from './selection-set.ts';
+import type { Viewport } from './viewport.ts';
+
+export interface AgentPanelOptions {
+  /** finishes a half-typed panel field, so the draft sent is what the person sees; false = it is invalid */
+  commit?: () => boolean;
+  /** show an object a proposal changes: switch floor, select, frame it */
+  goTo?: (s: Selection) => void;
+}
+
+const el = <K extends keyof HTMLElementTagNameMap>(tag: K, props: Record<string, string> = {}, ...kids: (Node | string)[]): HTMLElementTagNameMap[K] => {
+  const e = document.createElement(tag);
+  for (const [k, v] of Object.entries(props)) e.setAttribute(k, v);
+  e.append(...kids);
+  return e;
+};
+const count = (n: number) => n.toLocaleString('en-US');
+
+const ERRORS: Record<AgentErrorCode, string> = {
+  invalid_input: 'The server refused the message',
+  unavailable: 'The agent is not available',
+  busy: 'The agent is busy',
+  timeout: 'The agent took too long',
+  provider_failed: 'The agent failed',
+};
+
+/** Shows the toolbar button and the dock, if this server offers an agent. */
+export async function mountAgentPanel(ed: Editor, vp: Viewport, opts: AgentPanelOptions = {}): Promise<void> {
+  const button = document.querySelector<HTMLButtonElement>('#chat-button');
+  const dock = document.querySelector<HTMLElement>('#chat');
+  const main = dock?.parentElement;
+  if (!button || !dock || !main) return;
+  let providers: ProviderInfo[];
+  try {
+    // Ask only a server that says it has an agent: elsewhere the request would just log a 404 in the console.
+    const features = await fetch('api/features', { signal: AbortSignal.timeout(10_000) });
+    if (!features.ok) return;
+    if ((await features.json() as { agent?: boolean }).agent !== true) return;
+    const r = await fetch('api/agent', { signal: AbortSignal.timeout(10_000) });
+    if (!r.ok) return;
+    providers = ((await r.json()) as AgentInfo).providers;
+    if (!Array.isArray(providers)) return;
+  } catch { return; }          // a static build, or no agent: no button
+
+  let connected: ProviderInfo | null = null;
+  let conversation = crypto.randomUUID();
+  let used = false;            // the server holds something for this conversation
+  let turn: AbortController | null = null;
+  let session = ed.session;
+  const cards = new Map<string, HTMLElement>();   // by proposal id: a repeated one replaces its card
+  const removed = new Set<string>();       // context chips taken away: 'view', 'floor', 'sel:<id>'
+  let selectionKey = '';
+
+  // --- the dock ----------------------------------------------------------------------------------
+  const who = el('span', { class: 'chat-who' });
+  const fresh = el('button', { type: 'button', class: 'chat-new', title: 'Forget this conversation and start another' }, 'New conversation');
+  const close = el('button', { type: 'button', class: 'chat-close ghost', 'aria-label': 'Close chat', title: 'Close chat' }, '×');
+  const head = el('div', { class: 'chat-head' }, el('strong', {}, 'Chat'), who, fresh, close);
+
+  const connect = el('div', { class: 'chat-connect' });
+  const log = el('div', { class: 'chat-log', role: 'log', 'aria-label': 'Conversation', 'aria-live': 'off', tabindex: '0' });
+  const activity = el('div', { class: 'chat-activity', role: 'status' });
+  const chips = el('div', { class: 'chat-chips', role: 'group', 'aria-label': 'Context sent with the message' });
+  const sends = el('p', { class: 'chat-sends' });
+  const input = el('textarea', { class: 'chat-input', rows: '3', maxlength: String(LIMITS.message), placeholder: 'Ask about this house…', 'aria-label': 'Message' });
+  const send = el('button', { type: 'submit', class: 'chat-send primary' }, 'Send');
+  const stop = el('button', { type: 'button', class: 'chat-stop' }, 'Stop');
+  const form = el('form', { class: 'chat-form' }, chips, sends, input, el('div', { class: 'chat-actions' }, send, stop));
+  dock.replaceChildren(head, connect, log, activity, form);
+
+  // --- connect -------------------------------------------------------------------------------------
+  function renderConnect(): void {
+    const usable = providers.filter((p) => p.available);
+    let chosen = usable.find((p) => p.id === connected?.id) ?? usable[0];
+    const facts = el('div', { class: 'chat-facts' });
+    const show = () => facts.replaceChildren(...(chosen ? [
+      el('dl', {}, el('dt', {}, 'Provider'), el('dd', {}, chosen.label + (chosen.version ? ' ' + chosen.version : '')),
+        el('dt', {}, 'Messages go to'), el('dd', {}, chosen.destination)),
+      ...(chosen.note ? [el('p', { class: 'muted' }, chosen.note)] : []),
+    ] : []));
+    const list = el('fieldset', {}, el('legend', {}, 'Provider'), ...providers.map((p) => {
+      const radio = el('input', { type: 'radio', name: 'chat-provider', value: p.id });
+      radio.checked = p === chosen;
+      radio.disabled = !p.available;
+      radio.onchange = () => { chosen = p; show(); };
+      return el('label', {}, radio, ' ', p.label, ...(p.available ? [] : [el('small', {}, ' — unavailable' + (p.note ? ': ' + p.note : ''))]));
+    }));
+    const go = el('button', { type: 'button', class: 'chat-go primary' }, 'Connect');
+    go.disabled = !chosen;
+    go.onclick = () => {
+      if (!chosen) return;
+      if (connected && connected.id !== chosen.id) reset(`Switched to ${chosen.label}. This is a new conversation.`);
+      connected = chosen;
+      choosing = false;
+      refresh();
+      input.focus();
+    };
+    connect.replaceChildren(
+      el('p', {}, 'Ask an agent about the house you are editing. It reads a copy of the draft and can suggest changes for you to review. It cannot save, publish or control devices.'),
+      list, facts,
+      el('p', { class: 'muted' }, 'With each message: what you type, the whole unsaved house draft, and the context chips you keep. Nothing is sent until you connect and press Send.'),
+      ...(chosen ? [] : [el('p', { class: 'chat-error' }, 'No provider is available.')]),
+      go);
+    show();
+  }
+
+  let choosing = false;
+  const change = el('button', { type: 'button', class: 'chat-change link' }, 'Change');
+  change.onclick = () => { stopTurn(); choosing = true; refresh(); };
+
+  // --- context -------------------------------------------------------------------------------------
+  const view = (): NonNullable<ChatContext['view']> => (vp.site ? 'site' : vp.mode === 'plan' ? 'plan' : '3d');
+
+  function contextParts(): { key: string; label: string }[] {
+    if (!ed.doc) return [];
+    const parts: { key: string; label: string }[] = [];
+    for (const s of ed.selected) parts.push({ key: 'sel:' + refOf(s), label: s.label });
+    parts.push({ key: 'view', label: 'View: ' + ({ plan: 'plan', '3d': '3D', site: 'site' })[view()] });
+    if (!vp.site) parts.push({ key: 'floor', label: 'Floor: ' + (ed.raw.floors?.[vp.floor]?.name ?? ed.floorId) });
+    return parts;
+  }
+
+  function context(): ChatContext {
+    const c: ChatContext = {};
+    if (!removed.has('view')) c.view = view();
+    if (!vp.site && !removed.has('floor')) c.floor = ed.floorId;
+    const selection: ContextRef[] = ed.selected.filter((s) => !removed.has('sel:' + refOf(s)))
+      .slice(0, LIMITS.selection).map((s) => ({ kind: s.kind, id: refOf(s), label: s.label.slice(0, 200) }));
+    if (selection.length) c.selection = selection;
+    return c;
+  }
+
+  let draftChars = 0;
+  let contextSignature = '';
+  function renderContext(): void {
+    const selected = ed.selected.map(refOf).join(' ');
+    if (selected !== selectionKey) {      // a new selection is offered again
+      selectionKey = selected;
+      for (const k of removed) if (k.startsWith('sel:')) removed.delete(k);
+    }
+    const parts = contextParts();
+    contextSignature = `${ed.doc ? view() : ''}|${vp.floor}`;
+    const kept = parts.filter((p) => !removed.has(p.key));
+    const over = kept.filter((p) => p.key.startsWith('sel:')).length - LIMITS.selection;
+    const shown = kept.map((p) => {
+      const x = el('button', { type: 'button', 'aria-label': 'Remove ' + p.label, title: 'Do not send this' }, '×');
+      x.onclick = () => { removed.add(p.key); renderContext(); input.focus(); };
+      return el('span', { class: 'chat-chip', 'data-key': p.key }, p.label, x);
+    });
+    if (kept.length < parts.length) {
+      const back = el('button', { type: 'button', class: 'chat-restore link' }, `Restore removed (${parts.length - kept.length})`);
+      back.onclick = () => { removed.clear(); renderContext(); };
+      shown.push(back);
+    }
+    chips.replaceChildren(...shown);
+    sends.textContent = !ed.doc || !connected ? 'Open a house to ask about it.'
+      : `Sends your message, the unsaved draft (${count(draftChars)} characters)`
+        + (kept.length ? ' and the context above.' : '. No other context.')
+        + (over > 0 ? ` Only the first ${LIMITS.selection} selected objects are sent.` : '')
+        + ` Destination: ${connected.destination}`;
+  }
+
+  function measureDraft(): void {
+    draftChars = ed.doc ? ed.doc.toString().length : 0;
+  }
+
+  function refresh(): void {
+    const talking = !!connected && !choosing;
+    who.replaceChildren(...(talking ? [el('span', { title: connected!.destination }, connected!.label), change] : []));
+    connect.hidden = talking;
+    log.hidden = activity.hidden = form.hidden = fresh.hidden = !talking;
+    if (!talking) renderConnect();
+    send.hidden = !!turn;
+    stop.hidden = !turn;
+    send.disabled = !ed.doc;
+    if (talking) { measureDraft(); renderContext(); }
+  }
+
+  // --- the conversation ------------------------------------------------------------------------------
+  const atBottom = () => log.scrollHeight - log.scrollTop - log.clientHeight < 40;
+  function add(node: Node, into: HTMLElement = log): void {
+    const follow = atBottom();
+    into.append(node);
+    if (follow) log.scrollTop = log.scrollHeight;
+  }
+  const notice = (text: string) => add(el('p', { class: 'chat-note' }, text));
+
+  function forget(): void {
+    if (!used) return;
+    used = false;
+    void fetch('api/agent/chat?conversation=' + encodeURIComponent(conversation), { method: 'DELETE', keepalive: true, headers: { 'content-type': 'application/json' } }).catch(() => {});
+  }
+  function stopTurn(): void { turn?.abort(); }
+  function reset(why = ''): void {
+    stopTurn();
+    turn = null;
+    forget();
+    conversation = crypto.randomUUID();
+    removed.clear();
+    cards.clear();
+    log.replaceChildren();
+    activity.textContent = '';
+    if (why) notice(why);
+    refresh();
+  }
+
+  async function ask(): Promise<void> {
+    const message = input.value.trim();
+    if (!message || turn || !connected || !ed.doc) return;
+    if (opts.commit && !opts.commit()) return;
+    const text = ed.doc.toString();
+    if (text.length > LIMITS.draft) return void add(el('p', { class: 'chat-error', role: 'alert' }, `The draft is too large to send (${count(text.length)} of at most ${count(LIMITS.draft)} characters).`));
+    const request: ChatRequest = { provider: connected.id, conversation, message, draft: { text }, context: context() };
+    const reply = el('div', { class: 'chat-msg agent' });
+    const asked = el('div', { class: 'chat-msg you' }, message);
+    add(asked);
+    add(reply);
+    log.scrollTop = log.scrollHeight;
+    input.value = '';
+    const own = turn = new AbortController();
+    const mine = () => turn === own;
+    let timedOut = false;
+    const watchdog = setTimeout(() => { timedOut = true; own.abort(); }, LIMITS.turnMs + 30_000);
+    activity.textContent = 'Waiting for the agent…';
+    refresh();
+    let started = false, ended = false, words: HTMLElement | null = null, tools = 0;
+    const fail = (title: string, detail: string) => {
+      ended = true;
+      add(el('p', { class: 'chat-error', role: 'alert' }, `${title}. ${detail}`), reply);
+      if (!started && !input.value) input.value = message;      // nothing was answered: the message is not lost
+    };
+    const handle = (event: AgentEvent) => {
+      if (event.type === 'start') {
+        activity.textContent = 'Thinking…';
+        add(el('p', { class: 'chat-sent' }, `Sent ${count(event.sent.message)} characters of message, ${count(event.sent.draft)} of draft, ${count(event.sent.context)} of context.`), asked);
+        return;
+      }
+      if (event.type === 'error') return fail(ERRORS[event.code] ?? 'The agent failed', String(event.message));
+      started = true;
+      if (event.type === 'text') {
+        if (!words) add((words = el('div', { class: 'chat-text' })), reply);
+        const follow = atBottom();
+        words.append(event.delta);
+        if (follow) log.scrollTop = log.scrollHeight;
+        activity.textContent = 'Answering…';
+      } else if (event.type === 'tool') {
+        tools++;
+        words = null;
+        activity.textContent = event.summary || event.name;
+      } else if (event.type === 'proposal') {
+        words = null;
+        const card = proposalCard(ed, event.proposal, { goTo: opts.goTo }), old = cards.get(event.proposal.id);
+        if (old?.isConnected) old.replaceWith(card);
+        else add(card, reply);
+        cards.set(event.proposal.id, card);
+      } else if (event.type === 'done') {
+        ended = true;
+        const u = event.usage;
+        const parts = [
+          ...(tools ? [`${tools} tool call${tools > 1 ? 's' : ''}`] : []),
+          ...(u ? [`${count(u.inputTokens)} tokens in, ${count(u.outputTokens)} out`] : []),
+          ...(u?.costUsd ? [`$${u.costUsd.toFixed(u.costUsd < 0.01 ? 4 : 2)}`] : []),
+        ];
+        if (parts.length) add(el('p', { class: 'chat-sent' }, parts.join(' · ')), reply);
+      }
+    };
+    try {
+      used = true;
+      const response = await fetch('api/agent/chat', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(request), signal: own.signal });
+      if (!response.ok || !response.body) {
+        const body = await response.text().catch(() => '');
+        let data: any = null;
+        try { data = JSON.parse(body.split('\n')[0]!); } catch { /* not JSON */ }
+        const why = data?.message ?? data?.error?.message ?? data?.error ?? `HTTP ${response.status}`;
+        if (mine()) fail(ERRORS[(data?.code ?? data?.error?.code) as AgentErrorCode] ?? 'The server refused the message', String(why));
+      } else {
+        const reader = response.body.pipeThrough(new TextDecoderStream()).getReader();
+        let rest = '';
+        while (mine() && !ended) {
+          const { value, done } = await reader.read();
+          const lines = (rest + (value ?? '')).split('\n');
+          rest = done ? '' : lines.pop()!;
+          for (const line of lines) if (line.trim() && mine() && !ended) handle(JSON.parse(line) as AgentEvent);
+          if (done) break;
+        }
+        void reader.cancel().catch(() => {});
+        if (mine() && !ended) fail('The answer stopped early', 'The connection closed before the agent finished.');
+      }
+    } catch (e) {
+      if (!mine()) return;
+      if (timedOut) fail(ERRORS.timeout, 'The turn was stopped.');
+      else if (own.signal.aborted) add(el('p', { class: 'chat-note' }, 'Stopped.'), reply);
+      else fail('Could not get an answer', `${(e as Error).message}. Editing still works.`);
+    } finally {
+      clearTimeout(watchdog);
+      if (mine()) {
+        turn = null;
+        activity.textContent = '';
+        refresh();
+      }
+    }
+  }
+
+  form.onsubmit = (e) => { e.preventDefault(); void ask(); };
+  input.onkeydown = (e) => { if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) { e.preventDefault(); void ask(); } };
+  stop.onclick = () => { stopTurn(); input.focus(); };
+  fresh.onclick = () => { reset(); input.focus(); };
+
+  // --- opening, closing and following the editor --------------------------------------------------------
+  function open(on: boolean): void {
+    dock!.hidden = !on;
+    main!.classList.toggle('chat-open', on);
+    button!.setAttribute('aria-expanded', String(on));
+    button!.classList.toggle('on', on);
+    if (!on) return;
+    refresh();
+    (connected && !choosing ? input : connect.querySelector<HTMLElement>('.chat-go'))?.focus();
+  }
+  button.onclick = () => open(!!dock.hidden);
+  close.onclick = () => { open(false); button.focus(); };
+  // Keys typed in the dock are not the editor's shortcuts; Ctrl/⌘ with S or Z still reach it outside the text box.
+  dock.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape') { e.stopPropagation(); open(false); button.focus(); }
+    else if (!e.ctrlKey && !e.metaKey) e.stopPropagation();
+  });
+  ed.on((what) => {
+    if (ed.session !== session) {          // another house: the agent's copy and the answers were about the old one
+      const had = used;
+      session = ed.session;
+      reset(had ? 'Another house was opened, so this is a new conversation.' : '');
+      return;
+    }
+    if (dock.hidden || !connected || choosing) return;
+    if (what === 'doc' || what === 'model') { measureDraft(); send.disabled = !ed.doc; }
+    if (what !== 'status') renderContext();
+  });
+  // The view and the floor change without an editor event; they always redraw.
+  const afterRender = vp.onRender;
+  vp.onRender = () => {
+    afterRender?.();
+    if (!dock.hidden && connected && !choosing && ed.doc && contextSignature !== `${view()}|${vp.floor}`) renderContext();
+  };
+  window.addEventListener('pagehide', forget);
+  button.hidden = false;
+}

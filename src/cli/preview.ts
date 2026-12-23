@@ -9,7 +9,8 @@ import { planBounds } from '../app/plan.ts';
 import { loadHouse } from '../core/index.ts';
 import { pathOf } from '../geom/furniture-library.ts';
 import { DEFAULT_LAYERS, LAYERS, findFont, floorHasFocus, focusBox3, focusRect, itemRect, planPreview, rasterise, sitePreview, type Layer, type PlanResult } from './render-plan.ts';
-import { DEFAULT_MARK_KINDS, DEFAULT_MAX_MARKS, MARK_KINDS, idMap, markPlan, type MarkKind } from './render-marks.ts';
+import { DEFAULT_MARK_KINDS, DEFAULT_MAX_MARKS, MARK_KINDS, SITE_MARK_KINDS, idMap, markPlan, markSite, siteIdMap, type MarkKind } from './render-marks.ts';
+import { ISO_MARK_KINDS, isoTargets, markIso, seenInPage } from './render-iso-marks.ts';
 import { elevationPreview } from './render-elevation.ts';
 import type { MarkLegend } from './marks.ts';
 import type { Floor, Rect, Side } from '../core/spec.ts';
@@ -24,8 +25,9 @@ const help = `home-studio preview house.yaml --out FILE [--floor ID] [--focus ID
   --layers rooms,walls,furniture,devices,labels,ids,relief (plan; relief = hill-shade of a sloped site; default ${DEFAULT_LAYERS.join(',')}; ids = item uids on the plan)
   --view elevation --wall ID --side n|s|e|w: one face of a wall with its openings, the things against it and their heights (.svg or .png, no Chrome)
   --bounds x0,y0,x1,y1 (plan) crop to exactly these metres (--bounds=-1,0,4,3 when x0 is negative)
-  --marks (plan, elevation) number the visible objects and write the legend beside the image (FILE.marks.json, or --legend FILE)
-  --mark-kinds items,openings,stairs,sensors,walls,rooms (default ${DEFAULT_MARK_KINDS.join(',')})   --max-marks N (default ${DEFAULT_MAX_MARKS})
+  --marks number the visible objects (3D: only what the camera sees) and write the legend beside the image (FILE.marks.json, or --legend FILE)
+  --mark-kinds items,openings,stairs,sensors,walls,rooms,features (default ${DEFAULT_MARK_KINDS.join(',')}; site ${SITE_MARK_KINDS.join(',')};
+    iso ${ISO_MARK_KINDS.join(',')}, no others)   --max-marks N (default ${DEFAULT_MAX_MARKS})
   --idmap FILE (plan) a second image, each object one flat colour, with the colour-to-id lookup in the legend file
 Prints one JSON line: size, extent/bounds in metres, and items omitted or drawn approximately (plan) or missing models (iso).`;
 
@@ -34,7 +36,14 @@ async function exists(p: string) { try { await access(p); return true; } catch {
 const sha = (data: string | Uint8Array) => createHash('sha256').update(data).digest('base64url');
 const revisionOf = sha;   // the revision inspect and edit --expect use
 const sidecar = (out: string) => out.replace(/\.(png|svg)$/i, '') + '.marks.json';
-const imageInfo = (file: string, data: Uint8Array, width: number, height: number) => ({ file, width, height, bytes: data.byteLength, sha256: sha(data) });
+/** What the legend says of the image; a PNG's own header must agree with it. */
+function imageInfo(file: string, data: Uint8Array, width: number, height: number) {
+  if (file.toLowerCase().endsWith('.png')) {
+    const png = Buffer.from(data.buffer, data.byteOffset, data.byteLength), w = png.readUInt32BE(16), h = png.readUInt32BE(20);
+    if (w !== width || h !== height) throw Error(`The image came out ${w}x${h}, not ${width}x${height}`);
+  }
+  return { file, width, height, bytes: data.byteLength, sha256: sha(data) };
+}
 const writeLegend = (file: string, legend: MarkLegend) => writeFile(file, JSON.stringify(legend) + '\n', { flag: 'wx' });
 /** Refuse before writing anything, so a taken name never leaves half of the outputs behind. */
 async function fresh(files: (string | undefined)[]) {
@@ -63,13 +72,12 @@ export async function runPreview(args: string[], emit: (summary: object) => void
     const used = flags.find(k => values[k as keyof typeof values] !== undefined);
     if (used && !ok) throw Error(`--${used} needs ${views}`);
   };
-  only(['idmap', 'bounds', 'mark-kinds', 'max-marks'], plan, '--view plan');
+  only(['idmap', 'bounds'], plan, '--view plan');
   only(['wall', 'side'], elevation, '--view elevation');
-  only(['marks'], plan || elevation, '--view plan or elevation');
+  only(['mark-kinds', 'max-marks'], !elevation, '--view plan or iso');
   only(['mark-kinds', 'max-marks'], !!values.marks, '--marks');
   only(['legend'], !!(values.marks || values.idmap), '--marks or --idmap');
   only(['focus', 'layers'], !elevation, '--view plan or iso');
-  if (values.floor === 'site') only(['marks', 'idmap', 'bounds', 'wall'], false, 'a house floor (the site has no marks or ID map yet)');
   if (elevation && (!values.wall || !['n','s','e','w'].includes(values.side!))) throw Error('--view elevation needs --wall ID and --side n|s|e|w');
   let bounds: Rect | undefined;
   if (values.bounds !== undefined) {
@@ -81,6 +89,8 @@ export async function runPreview(args: string[], emit: (summary: object) => void
   const kinds = values['mark-kinds']?.split(',').filter(Boolean) as MarkKind[] | undefined;
   const badKind = kinds?.find(k => !MARK_KINDS.includes(k));
   if (badKind) throw Error(`Unknown mark kind '${badKind}'. Kinds: ${MARK_KINDS.join(', ')}`);
+  const notInIso = values.view === 'iso' ? kinds?.find(k => !ISO_MARK_KINDS.includes(k)) : undefined;
+  if (notInIso) throw Error(`The 3D view marks ${ISO_MARK_KINDS.join(', ')} only: use --view plan for '${notInIso}'`);
   const layers = (values.layers?.split(',').filter(Boolean) ?? DEFAULT_LAYERS) as Layer[];
   const bad = layers.find(l => !LAYERS.includes(l));
   if (bad) throw Error(`Unknown layer '${bad}'. Layers: ${LAYERS.join(', ')}`);
@@ -110,14 +120,42 @@ export async function runPreview(args: string[], emit: (summary: object) => void
       floor: r.floor, view: 'elevation', wall: r.wall, side: r.side, face: r.face, objects: r.objects, legend: legendFile,
       approximate: r.approximate, ms: Math.round(performance.now() - t0), warnings: warnings.slice(0,3) });
   }
+  async function printMarked(r: PlanResult, floorId: string, font: ReturnType<typeof findFont>, extra: object,
+    mark: (family: string) => ReturnType<typeof markPlan>, colour: (marks: MarkLegend['marks']) => ReturnType<typeof idMap>) {
+    const svgOut = out.endsWith('.svg');
+    if (values.marks && !svgOut && !font) throw Error('No font for the mark numbers (set HOME_STUDIO_FONT)');
+    const idmapOut = values.idmap?.toLowerCase();
+    if (idmapOut && !/\.(png|svg)$/.test(idmapOut)) throw Error('--idmap FILE is .png or .svg');
+    const marked = values.marks ? mark(font?.family ?? 'sans-serif') : undefined;
+    const svg = marked?.svg ?? r.svg;
+    const image = svgOut ? Buffer.from(svg) : await rasterise(svg, r.width, font);
+    const map = idmapOut ? colour(marked?.marks ?? []) : undefined;
+    const mapImage = map && (idmapOut!.endsWith('.svg') ? Buffer.from(map.svg) : await rasterise(map.svg, r.width, undefined));
+    const legendFile = values.legend ?? sidecar(values.out!);
+    await fresh([values.out!, values.idmap, legendFile]);
+    const info = imageInfo(values.out!, image, r.width, r.height);
+    const mapInfo = map && (({ sha256: _, ...rest }) => rest)(imageInfo(values.idmap!, mapImage!, r.width, r.height));
+    await writeFile(values.out!, image, { flag: 'wx' });
+    if (mapImage) await writeFile(values.idmap!, mapImage, { flag: 'wx' });
+    await writeLegend(legendFile, { version: 1, view: 'plan', revision: revisionOf(text), floor: floorId, crop: r.extent,
+      image: info, marks: marked?.marks ?? [], unlabelled: marked?.unlabelled,
+      ...(map ? { idmap: { ...mapInfo!, background: map.background, colours: map.colours } } : {}) });
+    emit({ file: values.out, bytes: image.byteLength, width: r.width, height: r.height, pxPerMetre: r.pxPerMetre,
+      floor: floorId, view: 'plan', focus: values.focus, extentMetres: r.extent, layers: r.layers, ...extra, revision: revisionOf(text), legend: legendFile,
+      marks: marked?.marks, unlabelled: marked?.unlabelled, idmap: map && { ...mapInfo, colours: Object.keys(map.colours).length },
+      omitted: r.omitted, approximate: r.approximate, ms: Math.round(performance.now() - t0), warnings: warnings.slice(0,3) });
+  }
   if (values.floor === 'site') {
     if (!plan) throw Error('The site has a plan view only: use --view plan with --floor site');
     const font = findFont();
-    const r = sitePreview(house, { layers, pixels, focus: values.focus, font: out.endsWith('.svg') || !!font });
+    const r = sitePreview(house, { layers, pixels, focus: values.focus, bounds, font: out.endsWith('.svg') || !!font });
+    const extra = { features: house.site.features?.length ?? 0 };
+    if (values.marks || values.idmap) return printMarked(r, 'site', font, extra,
+      (family) => markSite(r, house, { kinds, max: maxMarks, family }), (marks) => siteIdMap(r, house, marks));
     const bytes = out.endsWith('.svg') ? (await writeFile(values.out, r.svg, { flag: 'wx' }), Buffer.byteLength(r.svg))
       : await rasterise(r.svg, r.width, font).then(async (png) => (await writeFile(values.out!, png, { flag: 'wx' }), png.byteLength));
     return emit({ file: values.out, bytes, width: r.width, height: r.height, pxPerMetre: r.pxPerMetre,
-      floor: 'site', view: 'plan', focus: values.focus, extentMetres: r.extent, layers: r.layers, features: house.site.features?.length ?? 0,
+      floor: 'site', view: 'plan', focus: values.focus, extentMetres: r.extent, layers: r.layers, ...extra,
       omitted: r.omitted, approximate: r.approximate, ms: Math.round(performance.now() - t0), warnings: warnings.slice(0,3) });
   }
   const floors = [...house.floors].sort((a,b) => a.z - b.z);
@@ -127,34 +165,13 @@ export async function runPreview(args: string[], emit: (summary: object) => void
   if (!floor || !floors.some(f => f.id === floor)) throw Error(floorList);
   const f = floors.find(x => x.id === floor)!;
   if (values.focus && !floorHasFocus(f, values.focus)) throw Error(`No item, room or wall '${values.focus}' on floor ${floor}`);
-  async function printMarked(r: PlanResult, f: Floor, font: ReturnType<typeof findFont>) {
-    const svgOut = out.endsWith('.svg');
-    if (values.marks && !svgOut && !font) throw Error('No font for the mark numbers (set HOME_STUDIO_FONT)');
-    const idmapOut = values.idmap?.toLowerCase();
-    if (idmapOut && !/\.(png|svg)$/.test(idmapOut)) throw Error('--idmap FILE is .png or .svg');
-    const raw = parseYaml(text);
-    const marked = values.marks ? markPlan(r, f, raw, { kinds, max: maxMarks, family: font?.family ?? 'sans-serif' }) : undefined;
-    const svg = marked?.svg ?? r.svg;
-    const image = svgOut ? Buffer.from(svg) : await rasterise(svg, r.width, font);
-    const map = idmapOut ? idMap(r, f, raw, marked?.marks) : undefined;
-    const mapImage = map && (idmapOut!.endsWith('.svg') ? Buffer.from(map.svg) : await rasterise(map.svg, r.width, undefined));
-    const legendFile = values.legend ?? sidecar(values.out!);
-    await fresh([values.out!, values.idmap, legendFile]);
-    await writeFile(values.out!, image, { flag: 'wx' });
-    if (mapImage) await writeFile(values.idmap!, mapImage, { flag: 'wx' });
-    const mapInfo = map && { file: values.idmap!, width: r.width, height: r.height, bytes: mapImage!.byteLength };
-    await writeLegend(legendFile, { version: 1, view: 'plan', revision: revisionOf(text), floor: f.id, crop: r.extent,
-      image: imageInfo(values.out!, image, r.width, r.height), marks: marked?.marks ?? [], unlabelled: marked?.unlabelled,
-      ...(map ? { idmap: { ...mapInfo!, background: map.background, colours: map.colours } } : {}) });
-    emit({ file: values.out, bytes: image.byteLength, width: r.width, height: r.height, pxPerMetre: r.pxPerMetre,
-      floor: f.id, view: 'plan', focus: values.focus, extentMetres: r.extent, layers: r.layers, revision: revisionOf(text), legend: legendFile,
-      marks: marked?.marks, unlabelled: marked?.unlabelled, idmap: map && { ...mapInfo, colours: Object.keys(map.colours).length },
-      omitted: r.omitted, approximate: r.approximate, ms: Math.round(performance.now() - t0), warnings: warnings.slice(0,3) });
-  }
   if (plan) {
     const font = findFont();
     const r = planPreview(f, { layers, pixels, focus: values.focus, bounds, font: out.endsWith('.svg') || !!font });
-    if (values.marks || values.idmap) return printMarked(r, f, font);
+    if (values.marks || values.idmap) {
+      const raw = parseYaml(text);
+      return printMarked(r, f.id, font, {}, (family) => markPlan(r, f, raw, { kinds, max: maxMarks, family }), (marks) => idMap(r, f, raw, marks));
+    }
     let bytes: number;
     if (out.endsWith('.svg')) { await writeFile(values.out, r.svg, { flag: 'wx' }); bytes = Buffer.byteLength(r.svg); }
     else {
@@ -188,6 +205,11 @@ export async function runPreview(args: string[], emit: (summary: object) => void
     if (!await exists(file)) missingModels.push(`${i.uid}: ${i.model}`);
   }
   if (missingModels.length) throw Error('Missing models (the scene cannot be built): ' + missingModels.join('; '));
+  const font = values.marks ? findFont() : undefined;
+  if (values.marks && !font) throw Error('No font for the mark numbers (set HOME_STUDIO_FONT)');
+  const targets = values.marks ? isoTargets(f, parseYaml(text), kinds) : [];
+  const legendFile = values.marks ? values.legend ?? sidecar(values.out) : undefined;
+  if (legendFile) await fresh([values.out, legendFile]);
   const { launchChrome, closeChrome } = await import('./chrome.ts');
   const { serveEditor } = await import('../app/server.ts');
   const width = Math.round(widthArg ?? (values.fast ? 720 : 1280)), height = Math.round(width * 0.75);
@@ -236,14 +258,21 @@ export async function runPreview(args: string[], emit: (summary: object) => void
         return [[r.left,r.top], [r.right,r.top], [r.right,r.bottom], [r.left,r.bottom]].map(([clientX,clientY]) =>
           vp.floorPoint({clientX,clientY})?.map((v: number) => Number(v.toFixed(3))) ?? null);
       }, { focus: focusUid, box: focusBox });
-      const png = await page.locator('#viewport canvas').screenshot({ type: 'png' });
+      const seen = values.marks ? await page.evaluate(seenInPage, targets) : [];
+      let png: Uint8Array = await page.locator('#viewport canvas').screenshot({ type: 'png' });
+      const marked = values.marks ? markIso(png, width, height, targets, seen, { max: maxMarks, family: font!.family }) : undefined;
+      if (marked) png = await rasterise(marked.svg, width, font);
+      const image = imageInfo(values.out, png, width, height);
       await writeFile(values.out, png, { flag: 'wx' });
+      if (marked) await writeLegend(legendFile!, { version: 1, view: 'iso', revision: revisionOf(text), floor, focus: values.focus,
+        crop: [0, 0, width, height], image, marks: marked.marks, unlabelled: marked.unlabelled, hidden: marked.hidden });
       const fb = planBounds(f), fr = values.focus ? focusRect(f, values.focus) ?? (item && itemRect(item)) : undefined;
       const m = (n: number) => Number(n.toFixed(3));
       emit({ file: values.out, bytes: png.byteLength, width, height, floor, view: 'iso', focus: values.focus,
         dimensionsMetres: { floorWidth: m(fb[2]-fb[0]), floorDepth: m(fb[3]-fb[1]), height: f.height, z: f.z,
           ...(fr ? { focusWidth: m(fr[2]-fr[0]), focusDepth: m(fr[3]-fr[1]) } : {}) },
         floorBoundsMetres: fb.map(m), focusBoundsMetres: fr?.map(m), viewCornersOnFloorMetres: bounds,
+        ...(marked ? { revision: revisionOf(text), legend: legendFile, marks: marked.marks, unlabelled: marked.unlabelled, hidden: marked.hidden } : {}),
         missingModels, shadows: false, ms: Math.round(performance.now() - t0), warnings: warnings.slice(0, 3) });
     } finally { await closeChrome(browser); }
   } finally { server.stop(true); }

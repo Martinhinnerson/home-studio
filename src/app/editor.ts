@@ -52,6 +52,8 @@ export class Editor {
   gridStep = 0.05;
   private savedText: string | null = null;
   private generation = 0;
+  /** counts the houses opened; a reload or edit of the same one keeps it */
+  session = 0;
   private saving = false;
 
   get dirty(): boolean {
@@ -78,6 +80,10 @@ export class Editor {
 
   on(fn: (what: 'doc' | 'selection' | 'model' | 'status') => void): void {
     this.listeners.add(fn);
+  }
+
+  off(fn: (what: 'doc' | 'selection' | 'model' | 'status') => void): void {
+    this.listeners.delete(fn);
   }
 
   emit(what: 'doc' | 'selection' | 'model' | 'status'): void {
@@ -119,6 +125,7 @@ export class Editor {
     if (source || !opts.keepHistory) this.source = source;
     this.generation++;
     if (!opts.keepHistory) {
+      this.session++;
       this.history.clear();
       this.loggedBad = '';
       this.builder.reset();

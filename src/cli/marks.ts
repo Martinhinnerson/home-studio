@@ -5,14 +5,16 @@ import type { Rect } from '../core/spec.ts';
 export interface Mark { n: number; id: string; kind: string; name: string }
 export interface MarkLegend {
   version: 1;
-  view: 'plan' | 'elevation';
+  view: 'plan' | 'elevation' | 'iso';
   revision: string;                 // the house file's, as inspect and edit --expect give it
-  floor: string;
-  crop: Rect;                       // plan: metres x0,y0,x1,y1; elevation: metres along the face and above the floor
+  floor: string;                    // a floor id, or 'site'
+  focus?: string;                   // iso only: the framing
+  crop: Rect;                       // plan: metres x0,y0,x1,y1; elevation: metres along the face and above the floor; iso: image pixels
   wall?: string; side?: string;     // elevation only
   image: { file: string; width: number; height: number; bytes: number; sha256: string };
   marks: Mark[];
   unlabelled?: Unlabelled;
+  hidden?: { count: number; ids: string[] };   // iso: in the floor but not seen from the camera
   idmap?: { file: string; width: number; height: number; bytes: number; background: string; colours: Record<string, { id: string; kind: string; n?: number }> };
 }
 export interface Unlabelled { count: number; ids: string[]; hint: string }

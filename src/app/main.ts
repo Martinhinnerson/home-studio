@@ -41,6 +41,7 @@ import { UnderlayTool } from './underlay.ts';
 import { type Clip, copySelection, deleteSelection, keepVisible, pasteClip } from './selection-actions.ts';
 import { SelectionBar } from './selection-bar.ts';
 import { installPaletteDrop } from './palette-import.ts';
+import { mountAgentPanel } from './agent-panel.ts';
 
 const $ = <T extends HTMLElement = HTMLElement>(sel: string) => document.querySelector(sel) as T;
 
@@ -1008,6 +1009,16 @@ async function fillDraftMenu(): Promise<void> {
     }
   } catch { /* no local storage: no drafts */ }
 }
+// The chat dock (#273): only where the server offers an agent.
+void mountAgentPanel(ed, vp, {
+  commit: () => panel.commitPending(),
+  goTo: (s) => {
+    const fi = s.path[0] === 'floors' ? Number(s.path[1]) : vp.floor;   // setFloor also leaves the site view
+    if (s.path[0] === 'floors' && (vp.site || fi !== vp.floor)) setFloor(fi);
+    ed.select(s);
+    fitSelection();
+  },
+});
 // Home Assistant settings (#31): only where the server offers the connection.
 $('#menu-ha').onclick = () => void openHaSettings();
 void fetch('api/features').then(r => r.ok ? r.json() : null).then(f => {
