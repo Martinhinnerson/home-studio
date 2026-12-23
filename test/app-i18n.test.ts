@@ -15,8 +15,11 @@ const unquote = (s: string) => s.slice(1, -1).replace(/\\u([0-9a-fA-F]{4})/g, (_
 function keys(): Map<string, string> {
   const out = new Map<string, string>();
   const add = (key: string, where: string) => { if (!out.has(key)) out.set(key, where); };
-  for (const file of readdirSync(APP).filter((f) => f.endsWith('.ts') && f !== 'i18n.ts')) {
-    const src = readFileSync(join(APP, file), 'utf8');
+  // src/ha/panel-host.ts (Studio inside Home Assistant, #409) is part of the editor's text too
+  const files = [...readdirSync(APP).filter((f) => f.endsWith('.ts') && f !== 'i18n.ts').map((f) => join(APP, f)), join(APP, '../ha/panel-host.ts')];
+  for (const path of files) {
+    const file = path.slice(path.lastIndexOf('/') + 1);
+    const src = readFileSync(path, 'utf8');
     // t('…'), msg('…') and both forms of tn(n, '…', '…'); a literal picked by a condition is marked with msg()
     for (const m of src.matchAll(new RegExp(String.raw`(?<![\w.$])(?:t|msg)\(\s*(${STR})`, 'g'))) add(unquote(m[1]!), file);
     for (const m of src.matchAll(new RegExp(String.raw`(?<![\w.$])tn\((?:[^'"()]|\([^()]*\))*?,\s*(${STR}),\s*(${STR})`, 'g'))) { add(unquote(m[1]!), file); add(unquote(m[2]!), file); }

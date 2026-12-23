@@ -18,6 +18,7 @@
 
 import { PairBuilder } from '../app/render-build.ts';
 import type { Source } from '../app/files.ts';
+import { t } from '../app/i18n.ts';
 
 type Reply = { hs: 'res'; id: number; ok: boolean; result?: any; error?: { code: string; message: string } };
 
@@ -32,7 +33,7 @@ export class HostError extends Error {
 export function request<T = any>(op: 'ws' | 'publish' | 'user', body: Record<string, unknown> = {}, timeoutMs = 120_000): Promise<T> {
   return new Promise<T>((resolve, reject) => {
     const id = nextId++;
-    const timer = setTimeout(() => { pending.delete(id); reject(new HostError('timeout', `Home Assistant did not answer (${op})`)); }, timeoutMs);
+    const timer = setTimeout(() => { pending.delete(id); reject(new HostError('timeout', t('Home Assistant did not answer ({op})', { op }))); }, timeoutMs);
     pending.set(id, { resolve: (v) => { clearTimeout(timer); resolve(v); }, reject: (e) => { clearTimeout(timer); reject(e); } });
     parent.postMessage({ hs: 'req', id, op, ...body }, location.origin);
   });
@@ -110,7 +111,7 @@ const readFile = async (path: string): Promise<Uint8Array> => {
     const r = await fetch(new URL('library/' + path.slice('library:'.length), location.href));
     if (r.ok) return new Uint8Array(await r.arrayBuffer());
   }
-  throw new Error(`${path}: files next to the house are not kept in Home Assistant yet`);
+  throw new Error(t('{path}: files next to the house are not kept in Home Assistant yet', { path }));
 };
 
 interface Studio { ed: any; open?: (text: string, source: Source) => boolean }
@@ -121,7 +122,7 @@ async function studioReady(): Promise<Studio> {
     if (s?.ed) return s;
     await new Promise((r) => setTimeout(r, 50));
   }
-  throw new Error('the editor did not start');
+  throw new Error(t('the editor did not start'));
 }
 
 function open(studio: Studio, text: string, handle: HaDraftHandle): void {
@@ -145,9 +146,9 @@ export async function startPanelHost(): Promise<void> {
   const studio = await studioReady();
   const ed = studio.ed;
   const status = el('span', { className: 'ha-host-status' });
-  const publishBtn = el('button', { className: 'ghost', title: 'Save, build and show this house on the dashboards' }, 'Publish');
-  const versionsBtn = el('button', { className: 'ghost', title: 'Published versions; go back to an earlier one' }, 'Versions');
-  const reloadBtn = el('button', { className: 'ghost', hidden: true, title: 'Open the draft as it is in Home Assistant now' }, 'Reload draft');
+  const publishBtn = el('button', { className: 'ghost', title: t('Save, build and show this house on the dashboards') }, t('Publish'));
+  const versionsBtn = el('button', { className: 'ghost', title: t('Published versions; go back to an earlier one') }, t('Versions'));
+  const reloadBtn = el('button', { className: 'ghost', hidden: true, title: t('Open the draft as it is in Home Assistant now') }, t('Reload draft'));
   const bar = el('span', { className: 'ha-host' }, status, reloadBtn, publishBtn, versionsBtn);
   bar.style.cssText = 'display:inline-flex;align-items:center;gap:6px;margin-left:8px;font-size:12px;opacity:.9';
   (document.getElementById('host-actions') ?? document.getElementById('toolbar') ?? document.body).append(bar);
@@ -159,14 +160,14 @@ export async function startPanelHost(): Promise<void> {
     const d = await ws<Draft>({ type: 'home_studio/studio/draft' });
     handle = new HaDraftHandle(d.revision);
     stored = d.source === 'draft';
-    handle.onSaved = (r) => { stored = true; say(`Saved in Home Assistant · revision ${r}`); reloadBtn.hidden = true; };
-    handle.onStale = () => { say('Saved elsewhere since you opened it'); reloadBtn.hidden = false; };
+    handle.onSaved = (r) => { stored = true; say(t('Saved in Home Assistant · revision {r}', { r })); reloadBtn.hidden = true; };
+    handle.onStale = () => { say(t('Saved elsewhere since you opened it')); reloadBtn.hidden = false; };
     open(studio, d.text ?? STARTER, handle);
-    say(d.source === 'draft' ? `Draft in Home Assistant · revision ${d.revision}` : d.source === 'published' ? 'Opened the published house' : 'New house');
+    say(d.source === 'draft' ? t('Draft in Home Assistant · revision {r}', { r: d.revision }) : d.source === 'published' ? t('Opened the published house') : t('New house'));
   };
   reloadBtn.onclick = () => {
-    if (ed.dirty && !confirm('Discard the edits in this tab and open the draft from Home Assistant?')) return;
-    void load().catch((e) => ed.toast(`Could not read the draft: ${(e as Error).message}`));
+    if (ed.dirty && !confirm(t('Discard the edits in this tab and open the draft from Home Assistant?'))) return;
+    void load().catch((e) => ed.toast(t('Could not read the draft: {message}', { message: (e as Error).message })));
   };
 
   const builder = new PairBuilder('build-worker.js');
@@ -176,14 +177,14 @@ export async function startPanelHost(): Promise<void> {
       // a house opened from a file in this tab becomes the draft in Home Assistant (its models stay in this tab)
       if (ed.source && ed.source.handle !== handle) ed.source = { ...ed.source, handle, name: 'house.yaml', label: 'Home Assistant' };
       if (ed.dirty || !stored) {
-        say('Saving…');
+        say(t('Saving…'));
         const outcome = await ed.save();
-        if (outcome !== 'written') throw new Error(outcome === 'busy' ? 'a save is running, try again' : `the draft was not saved (${outcome})`);
+        if (outcome !== 'written') throw new Error(outcome === 'busy' ? t('a save is running, try again') : t('the draft was not saved ({outcome})', { outcome }));
       }
-      if (!ed.house) throw new Error(ed.error ? `the house file has an error: ${ed.error}` : 'the house has not built yet');
-      say('Building…');
+      if (!ed.house) throw new Error(ed.error ? t('the house file has an error: {error}', { error: ed.error }) : t('the house has not built yet'));
+      say(t('Building…'));
       const pair = await builder.build(ed.house, ed.source?.readFile ?? readFile);
-      say('Publishing…');
+      say(t('Publishing…'));
       const r = await request<{ version: string }>('publish', {
         files: {
           'house.glb': new Blob([pair.glb as BlobPart], { type: 'model/gltf-binary' }),
@@ -192,11 +193,11 @@ export async function startPanelHost(): Promise<void> {
         },
         fields: { revision: String(handle.revision) },
       }, 300_000);
-      say(`Published ${r.version}`);
-      ed.toast('Published: the dashboards show this house on their next load.');
+      say(t('Published {version}', { version: r.version }));
+      ed.toast(t('Published: the dashboards show this house on their next load.'));
     } catch (e) {
-      say('Publish failed; the last published house stays');
-      ed.toast(`Could not publish: ${(e as Error).message}`);
+      say(t('Publish failed; the last published house stays'));
+      ed.toast(t('Could not publish: {message}', { message: (e as Error).message }));
     } finally { publishBtn.disabled = false; }
   };
 
@@ -204,23 +205,23 @@ export async function startPanelHost(): Promise<void> {
     try {
       const v = await ws<{ active: string | null; previous: string | null; versions: { version: string; at: string; revision: number | null }[] }>({ type: 'home_studio/studio/versions' });
       const dialog = el('dialog');
-      dialog.setAttribute('aria-label', 'Published versions');
-      dialog.append(el('h3', {}, 'Published versions'));
-      if (!v.versions.length) dialog.append(el('p', {}, 'Nothing published yet.'));
+      dialog.setAttribute('aria-label', t('Published versions'));
+      dialog.append(el('h3', {}, t('Published versions')));
+      if (!v.versions.length) dialog.append(el('p', {}, t('Nothing published yet.')));
       for (const x of v.versions) {
-        const row = el('div', {}, `${new Date(x.at).toLocaleString()} · ${x.version}${x.revision != null ? ` · draft ${x.revision}` : ''} `);
-        if (x.version === v.active) row.append(el('strong', {}, 'active'));
+        const row = el('div', {}, `${new Date(x.at).toLocaleString()} · ${x.version}${x.revision != null ? ` · ${t('draft {r}', { r: x.revision })}` : ''} `);
+        if (x.version === v.active) row.append(el('strong', {}, t('active')));
         else {
-          const use = el('button', {}, 'Use');
+          const use = el('button', {}, t('Use'));
           use.onclick = async () => {
-            try { await ws({ type: 'home_studio/studio/activate', version: x.version }); ed.toast(`Now showing ${x.version}`); dialog.close(); }
+            try { await ws({ type: 'home_studio/studio/activate', version: x.version }); ed.toast(t('Now showing {version}', { version: x.version })); dialog.close(); }
             catch (e) { ed.toast((e as Error).message); }
           };
           row.append(use);
         }
         dialog.append(row);
       }
-      const close = el('button', {}, 'Close');
+      const close = el('button', {}, t('Close'));
       close.onclick = () => dialog.close();
       dialog.append(close);
       dialog.onclose = () => dialog.remove();
@@ -230,8 +231,8 @@ export async function startPanelHost(): Promise<void> {
   };
 
   try { await load(); } catch (e) {
-    say('Not connected to Home Assistant');
-    ed.toast(`Could not read the draft from Home Assistant: ${(e as Error).message}`);
+    say(t('Not connected to Home Assistant'));
+    ed.toast(t('Could not read the draft from Home Assistant: {message}', { message: (e as Error).message }));
   }
 }
 
