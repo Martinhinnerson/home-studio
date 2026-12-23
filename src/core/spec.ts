@@ -408,6 +408,15 @@ export interface Parcel {
   setbacks: { default: number; edges: Record<number, number> };
 }
 
+/** Survey registration (site.registration, #255): control points tying project-local coordinates to survey/world ones.
+ *  Only inputs are stored; the transform is refitted on load (src/io/registration.ts). z_local = z_survey - datum. */
+export interface SiteRegistration {
+  units: 'm' | 'mm' | 'cm' | 'ft';   // units of the survey coordinates and heights
+  rigid?: boolean;                    // true: rotation and translation only, scale fixed at 1
+  datum: number;                      // metres subtracted from survey heights to get project z
+  controls: { name?: string; local: P2; survey: P2; local_z?: number; survey_z?: number }[];
+}
+
 export interface Site {
   grade: number;           // the garden's level relative to z = 0
   plot: Rect;
@@ -417,6 +426,7 @@ export interface Site {
   outdoor: Item[];
   features?: SiteFeature[];   // paths, roads, fences, hedges, lawns, paving ... (site.features)
   ramps?: Ramp[];          // driveway ramps with retaining walls (site.ramps, #122)
+  registration?: SiteRegistration;   // survey control points (site.registration, #255)
   parcel?: Parcel;         // the property outline and setbacks (site.parcel, #253)
   terrain?: Terrain;       // sloped ground (site.terrain, #151); absent: flat at grade
   latitude?: number;

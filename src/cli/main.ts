@@ -19,6 +19,7 @@ const USAGE = `usage:
   home-studio do      <house.yaml> <centre-window|against|match-pad> ...  (do --help)
   home-studio propose <house.yaml> <create|list|show|check|accept|reject|undo> ...  (propose --help)
   home-studio recipe  <list|show|run>  (kitchen run, stairs; recipe --help)
+  home-studio register <house.yaml> --control "x,y=E,N" ...   |   import-parcel <house.yaml> <outline>  (register --help)
   home-studio terrain import <house.yaml> <file> --origin E,N  (terrain --help)
   home-studio preview <house.yaml> --out view.png [--floor ID] [--focus UID] [--view iso|plan] [--fast]
   home-studio inspect <house.yaml> [filters]  (inspect --help for examples)
@@ -82,6 +83,7 @@ async function main() {
   const [cmd, ...rest] = process.argv.slice(2);
   if (cmd === 'mcp') return (await import('./mcp/server.ts')).runMcp(rest);
   if (cmd === 'terrain') return (await import('./terrain-import.ts')).runTerrainImport(rest);
+  if (cmd === 'register' || cmd === 'import-parcel') { process.exitCode = await (await import('./register.ts')).runRegister(rest, cmd); return; }
   if (cmd === 'do') return (await import('./do.ts')).runDo(rest);
   if (cmd === 'propose') { process.exitCode = await (await import('./propose.ts')).runPropose(rest); return; }
   if (cmd === 'recipe') return (await import('./recipe.ts')).runRecipeCli(rest);

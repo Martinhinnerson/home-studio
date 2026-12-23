@@ -79,6 +79,24 @@ function rect(v: unknown, where: string): Rect {
   return [Math.min(x0, x1), Math.min(y0, y1), Math.max(x0, x1), Math.max(y0, y1)];
 }
 
+/** site.registration (#255): {units, rigid?, datum, controls: [{name?, local: [x, y], survey: [E, N], local_z?, survey_z?}]}. */
+function registrationOf(v: unknown): import('./spec.ts').SiteRegistration {
+  if (!isObj(v)) throw new HouseError('site.registration must be a mapping {units, controls}');
+  const units = v.units === undefined ? 'm' : String(v.units);
+  if (!['m', 'mm', 'cm', 'ft'].includes(units)) throw new HouseError(`site.registration.units: m, mm, cm or ft, got ${JSON.stringify(v.units)}`);
+  if (!Array.isArray(v.controls) || v.controls.length < 2) throw new HouseError('site.registration.controls: a list of at least 2 control points');
+  const controls = v.controls.map((c, i) => {
+    const w = `site.registration.controls[${i}]`;
+    if (!isObj(c)) throw new HouseError(`${w} must be a mapping {local, survey}`);
+    return {
+      ...(c.name !== undefined ? { name: String(c.name) } : {}),
+      local: pt(c.local, `${w}.local`) as P2, survey: pt(c.survey, `${w}.survey`) as P2,
+      ...(has(c, 'local_z') ? { local_z: num(c.local_z, `${w}.local_z`) } : {}), ...(has(c, 'survey_z') ? { survey_z: num(c.survey_z, `${w}.survey_z`) } : {}),
+    };
+  });
+  return { units: units as any, ...(v.rigid ? { rigid: true } : {}), datum: v.datum === undefined ? 0 : num(v.datum, 'site.registration.datum'), controls };
+}
+
 /** site.parcel (#253): {outline: [[x, y] ...], setbacks: 4 | {default: 4, edges: {0: 6}}}. */
 function parcelOf(v: unknown): import('./spec.ts').Parcel {
   if (!isObj(v)) throw new HouseError('site.parcel must be a mapping {outline, setbacks}');
@@ -986,6 +1004,8 @@ export function normalize(raw: unknown, opts: NormalizeOptions = {}): House {
   delete (site as any).ramps;
   delete (site as any).terrain;
   delete (site as any).parcel;
+  delete (site as any).registration;
+  if (has(site0, 'registration') && site0.registration !== null) site.registration = registrationOf(site0.registration);
   if (has(site0, 'parcel') && site0.parcel !== null) site.parcel = parcelOf(site0.parcel);
   const tr = terrain(site0.terrain, site.plot, (m) => { throw new HouseError(m); }, warn);
   if (tr) site.terrain = tr;
