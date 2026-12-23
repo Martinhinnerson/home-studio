@@ -23,7 +23,7 @@ const USAGE = `usage:
   home-studio terrain import <house.yaml> <file> --origin E,N  (terrain --help)
   home-studio preview <house.yaml> --out view.png [--floor ID] [--focus UID] [--view iso|plan] [--fast]
   home-studio inspect <house.yaml> [filters]  (inspect --help for examples)
-  home-studio query   <house.yaml> <contents|near|clearance|violations|ground> ...  (query --help)
+  home-studio query   <house.yaml> <contents|near|clearance|violations|ground|profile> ...  (query --help)
   home-studio palette <import|list|search|remove> ...  (palette --help)
   home-studio pack    <house.yaml|folder> [--out x.hstudio]  /  unpack <x.hstudio> [--out DIR] [--force]
   home-studio assets  <house.yaml> [--json]  /  relink <house.yaml> --from X --to Y [--dry-run]

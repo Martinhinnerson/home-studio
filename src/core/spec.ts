@@ -317,6 +317,15 @@ export interface Railing {
   gaps?: { side: Side; width: number; offset: number }[];   // openings, centred on the side's edge and moved `offset` along it
 }
 
+/** A path's or driveway's vertical profile (#249): heights (above site.grade) at stations along the centre line.
+ *  A station sits `at` metres along the line (its start is 0; bends count along the curve) or at a `point` index of
+ *  `points`. A landing is a flat stretch of `length` metres from `at` at height `z` (default: the profile's there). */
+export interface PathProfile {
+  stations: { at?: number; point?: number; z: number }[];
+  maxSlope?: number;       // the steepest allowed fall or rise, in percent
+  landings: { at: number; length: number; z?: number }[];
+}
+
 export interface SiteFeature {
   uid: string;             // its `id`, else site:<type>:<slug of name>
   src: string;             // "site.features[3]"
@@ -342,6 +351,7 @@ export interface SiteFeature {
   retain?: { upper: number; lower: number } | null;   // wall: a retaining wall (#160), the ground's height above grade on its left (upper) and right (lower), looking along it
   railing?: Railing | null;   // deck, terrace: a railing on its free sides
   kerbs?: { material: string; width: number; height: number } | null;   // path, driveway: thin strips along both edges
+  profile?: PathProfile | null;   // path, driveway: the vertical profile along the centre line (#249)
   centre?: 'dashed' | 'solid' | 'none';   // road: its centre marking (dashed)
   spacing?: number;        // fence, rail: the most between posts (2.0, panel 1.8, rail 1.5)
   [key: string]: unknown;  // entity, kind, alert ... pass through to the viewer

@@ -6,10 +6,12 @@ import { roomGeometry, type RoomGeometry } from '../geom/room-geometry.ts';
 import { floorScene, type FloorScene } from '../geom/clearance.ts';
 import { footprintBounds, freeWallSpans, facesInRoom, roomAdjacency, validPlacements, type WallFaceSpans } from '../geom/spatial.ts';
 import { setbackReport } from '../geom/setbacks.ts';
+import { pathProfile } from '../geom/path-profile.ts';
+import { groundAt, solveTerrain } from '../geom/terrain.ts';
 import { wallId } from '../geom/wall-graph.ts';
 
-export const SPATIAL_SUBS = ['spans', 'adjacent', 'place', 'footprint', 'setbacks'];
-export const SPATIAL_FLAGS = ['fields', 'size', 'rot', 'grid', 'clear', 'width', 'depth', 'height'];
+export const SPATIAL_SUBS = ['spans', 'adjacent', 'place', 'footprint', 'setbacks', 'profile'];
+export const SPATIAL_FLAGS = ['fields', 'size', 'rot', 'grid', 'clear', 'width', 'depth', 'height', 'step'];
 export interface SpatialArgs { sub: string; target?: string; floor?: string; opts: Record<string, string> }
 
 class SpatialError extends Error { constructor(message: string, readonly status = 2) { super(message); } }
@@ -27,6 +29,9 @@ export const spatialHelp = `  spans <wall id|room key|floor/key> [--width w] [--
   place <room key|floor/key> --size w,d [--rot 0,90] [--grid 0.1] [--clear m] [--height h] [--limit n] [--fields a,b]
                                   where a w x d footprint fits inside the room clear of walls, items and door zones; count and centre
                                   min/max per turn, the --limit tightest-to-a-wall candidates first
+  profile <path|driveway id|name> [--step m]
+                                  vertical profile along a path or driveway with a profile: chainage, height z (above grade), slope % and
+                                  max_slope violations every --step metres (1) and at every station, landing and point
   footprint <id|uid|room key|floor/key>   the footprint's bounds: min and max corner and the extent on x and y (turned items included)`;
 
 function fieldList(opts: Record<string, string>): string[] | undefined {
@@ -72,6 +77,21 @@ export function spatialQuery(house: House, a: SpatialArgs): { result: any; text:
   const scenes = new Map<string, FloorScene>();
   const scene = (f: Floor) => { if (!scenes.has(f.id)) scenes.set(f.id, floorScene(f, { nominal })); return scenes.get(f.id)!; };
   const bound = <T>(list: T[], picked = true) => ({ items: list.slice(0, limit).map(x => (picked ? pick(x as any, fields) : x) as any), total: list.length, truncated: list.length > limit || undefined });
+
+  if (a.sub === 'profile') {
+    if (!a.target) throw new SpatialError('profile needs a path or driveway id or name (inspect --fields to list site features)');
+    const lines = (house.site.features ?? []).filter(f => f.type === 'path' || f.type === 'driveway');
+    const f = lines.find(x => x.uid === a.target || x.src === a.target) ?? lines.find(x => x.name === a.target);
+    if (!f) throw new SpatialError(`no path or driveway ${a.target}. Paths: ${lines.map(x => x.uid).join(', ') || 'none'}`, 4);
+    const grid = house.site.terrain ? solveTerrain(house.site) : null;
+    const rep = pathProfile(f, grid ? (x, y) => groundAt(grid, x, y) - house.site.grade : undefined, num(a.opts, 'step', 1, 0.05));
+    const rows = rep.rows.map(r => ({ chainage: r3(r.s), x: r3(r.x), y: r3(r.y), z: r3(r.z), slope: r.slope === null ? null : r3(r.slope), source: r.source, violation: r.violation || undefined }));
+    const text = [`${rep.id} (${rep.type}): ${f2(rep.length)} m, ${rep.controls} controls${rep.maxSlope !== null ? `, max slope ${rep.maxSlope}%` : ''}${rep.steepest !== null ? `, steepest ${f2(rep.steepest)}%` : ''}`,
+      '  chainage      z   slope%  source',
+      ...rows.map(r => `  ${f2(r.chainage).padStart(8)} ${f2(r.z).padStart(6)} ${(r.slope === null ? '-' : f2(r.slope)).padStart(8)}  ${r.source}${r.violation ? '  ** steeper than ' + rep.maxSlope + '%' : ''}`),
+      rep.violations.length ? `${rep.violations.length} violation(s): ` + rep.violations.map(v => `${f2(v.from)}..${f2(v.to)} m at ${f2(v.slope)}% (limit ${v.limit}%)`).join('; ') : rep.maxSlope !== null ? 'within max slope' : 'no max_slope set'].join('\n');
+    return { result: { id: rep.id, type: rep.type, length: r3(rep.length), maxSlope: rep.maxSlope, steepest: rep.steepest === null ? null : r3(rep.steepest), rows, violations: rep.violations.map(v => ({ from: r3(v.from), to: r3(v.to), slope: r3(v.slope), limit: v.limit })) }, text };
+  }
 
   if (a.sub === 'setbacks') {
     const rep = setbackReport(house);

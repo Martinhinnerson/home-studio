@@ -296,6 +296,13 @@ Code: `src/core/solar.ts` (NOAA position, sunrise/sunset), `src/core/sun-study.t
 ## Cut and fill: `cutfill`
 `hs cutfill before.yaml after.yaml [--boundary "x,y;x,y;x,y"] [--step 0.25] [--json]` compares the two houses' solved ground inside a boundary (default: the second house's plot) and reports excavation (cut) and fill separately in m³, with net, area, grid resolution and an error estimate. Read-only. Pure core: `src/geom/cut-fill.ts`. Retaining-wall steps are sampled like any height, so use a finer `--step` near them.
 
+## Path and driveway profiles (`query ... profile`, F4 #249)
+
+A `path` or `driveway` may carry a vertical profile: `profile: {stations: [{at: 0, z: 0}, {at: 12, z: 0.9}, {point: 3, z: 1.2}], max_slope: 8, landings: [{at: 12, length: 1.5}]}`.
+`at` is metres along the centre line (bends and rounded corners count along the curve), `point` an index of `points`; `z` is the height above `site.grade`, linear between stations; a landing is a flat stretch (z defaults to the profile's there); `max_slope` is in percent.
+`bun src/cli/main.ts query <house.yaml> profile <path id|name> [--step 1] [--json]` prints chainage, z, slope % and violations (rows at every `--step` m and at each station, landing and point). Outside the first and last station the path follows the solved terrain.
+With `site.terrain` the graded stretch is also a ground control (the centre line and both edges, so the ground is level across the path) and the terrain meets it with side slopes. Not yet: edit ops for `profile`, cross-slope, editor UI, retaining walls generated beside a path. Code: `src/geom/path-profile.ts`.
+
 ## Sensor coverage (`coverage`, H5 #264, first slice)
 
 `bun src/cli/main.ts coverage <house.yaml> [--floor F] [--kind motion|camera] [--threshold PCT] [--cell M] [--json]` reports per room the share of floor

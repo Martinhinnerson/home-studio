@@ -23,6 +23,7 @@
 // randomness, a fixed order everywhere.
 import type { P2, Site, Terrain } from '../core/spec.ts';
 import { fillet } from './site-shape.ts';
+import { pathSprings } from './path-profile.ts';
 
 /** The solved ground: absolute heights (site.grade + terrain), row-major, h[j*nx+i] at (x0+i*step, y0+j*step).
  *  It covers site.plot (its last row and column may lie up to a step past the plot's north and east edges).
@@ -80,12 +81,13 @@ function walls(site: Site): Breakline[][] {
 export function solveTerrain(site: Site): TerrainGrid | null {
   const t = site.terrain;
   const ws = t ? walls(site) : [];
-  if (!t || (!t.corners && !t.points.length && !t.lines.length && !ws.length)) return null;
+  const ps = t ? pathSprings(site.features, t.step / 2) : [];   // graded paths and driveways (#249)
+  if (!t || (!t.corners && !t.points.length && !t.lines.length && !ws.length && !ps.length)) return null;
   const key = JSON.stringify([site.plot, site.grade, t.corners, t.points.map((p) => [p.at, p.h]), t.lines.map((l) => [l.points, l.h, l.closed, l.flat]), t.step, t.tension,
-    ...(ws.length ? [ws] : [])]);
+    ...(ws.length ? [ws] : []), ...(ps.length ? [ps] : [])]);
   const hit = cache.get(key);
   if (hit) return hit;
-  const g = solve(site.plot, t, ws);
+  const g = solve(site.plot, t, ws, ps);
   const h = new Float32Array(g.h.length);
   for (let k = 0; k < h.length; k++) h[k] = site.grade + g.h[k];
   const out: TerrainGrid = { x0: g.x0, y0: g.y0, step: g.step, nx: g.nx, ny: g.ny, h };
@@ -247,7 +249,7 @@ function samples(pts: P2[], closed: boolean, d: number): P2[] {
   return out;
 }
 
-function controls(g: Omit<Grid, 'h'>, plot: Site['plot'], t: Terrain, ws: Breakline[][]): Controls {
+function controls(g: Omit<Grid, 'h'>, plot: Site['plot'], t: Terrain, ws: Breakline[][], ps: number[] = []): Controls {
   const N = g.nx * g.ny;
   const sum = new Float64Array(N), cnt = new Float64Array(N);
   const springs: number[] = [];
@@ -260,6 +262,7 @@ function controls(g: Omit<Grid, 'h'>, plot: Site['plot'], t: Terrain, ws: Breakl
     ([[x0, y0], [x1, y0], [x1, y1], [x0, y1]] as P2[]).forEach(([x, y], k) => springs.push(x, y, t.corners![k], SPOT));
   }
   for (const p of t.points) springs.push(p.at[0], p.at[1], p.h, SPOT);
+  for (let k = 0; k < ps.length; k += 3) springs.push(ps[k], ps[k + 1], ps[k + 2], 1);
   for (const l of t.lines) {
     if (!(l.flat && l.closed)) { for (const [x, y] of samples(l.points, l.closed, g.step / 2)) springs.push(x, y, l.h, 1); continue; }
     // a pad: every node inside, and every node of a cell its outline crosses
@@ -582,13 +585,13 @@ function pcg(levels: Level[], rhs: Float64Array): number {
   return steps;
 }
 
-function solve(plot: Site['plot'], t: Terrain, ws: Breakline[][]): Grid {
+function solve(plot: Site['plot'], t: Terrain, ws: Breakline[][], ps: number[] = []): Grid {
   const [x0, y0, x1, y1] = plot;
   const step = t.step;
   const nx = Math.max(3, Math.ceil((x1 - x0) / step - 1e-9) + 1);
   const ny = Math.max(3, Math.ceil((y1 - y0) / step - 1e-9) + 1);
   const g: Grid = { x0, y0, step, nx, ny, h: new Float64Array(nx * ny) };
-  const c = controls(g, plot, t, ws);
+  const c = controls(g, plot, t, ws, ps);
   // the plot's corners give a base (bilinear between them: a plane for a plain slope); the spline carries the
   // rest, the controls' heights over that base, and is 0 at the corners
   const [cx0, cy0, cx1, cy1] = plot;

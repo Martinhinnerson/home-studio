@@ -2,7 +2,7 @@
 // (lawns, paving, decks, beds, ponds, terraces). Reads the house file's list into SiteFeature
 // (src/core/spec.ts) with every default filled in, and says clearly what is wrong with an entry.
 
-import type { AreaFeatureType, Gate, Railing, LineFeatureType, P2, Side, SiteFeature } from './spec.ts';
+import type { AreaFeatureType, Gate, PathProfile, Railing, LineFeatureType, P2, Side, SiteFeature } from './spec.ts';
 import { selfCrossing } from '../geom/opening-shapes.ts';
 import { ccw, clean, lengthOf } from '../geom/site-shape.ts';
 
@@ -60,6 +60,7 @@ export const ONLY: Record<string, string[]> = {
   steps: ['deck', 'terrace', 'pool'],
   railing: ['deck', 'terrace'],
   kerbs: ['path', 'driveway'],
+  profile: ['path', 'driveway'],
   retain: ['wall'],
 };
 /** How far the ground round a pool is held flat past its outline: the coping (0.35 m) and a little more. */
@@ -197,7 +198,7 @@ function feature(e: unknown, src: string, uid: string, floorIds: string[], fail0
   }
   out.material = str('material', out.material) ?? fail('material cannot be none');
 
-  if (type === 'path' || type === 'driveway') out.kerbs = kerbs(e.kerbs, fail);
+  if (type === 'path' || type === 'driveway') { out.kerbs = kerbs(e.kerbs, fail); out.profile = profile(e.profile, out.points.length, fail); }
   if (e.gates !== undefined && e.gates !== null) out.gates = gates(e.gates, out, fail);
   for (const k of PASS) if (e[k] !== undefined) out[k] = e[k];
   return out;
@@ -257,6 +258,46 @@ export function balconyRailing(v: unknown, fail: Fail): boolean | { style: Raili
   for (const k of ['sides', 'gaps']) if ((v as Record<string, unknown>)[k] !== undefined) fail(`railing: '${k}' is for a deck's railing; a balcony's runs the three free sides (style, height, material)`);
   const r = railing({ style: 'glass', ...(v as object) }, fail)!;
   return { style: r.style, height: r.height, material: r.material };
+}
+
+/** `profile: {stations: [{at, z} | {point, z}], max_slope, landings: [{at, length, z}]}` (#249). */
+function profile(v: unknown, nPoints: number, fail: Fail): PathProfile | null {
+  if (v === undefined || v === null || v === false) return null;
+  if (!isObj(v)) fail('profile must be {stations: [{at: 0, z: 0}, ...], max_slope: 8, landings: [{at, length}]}');
+  const o = v as Record<string, unknown>;
+  for (const k of Object.keys(o)) if (!['stations', 'max_slope', 'landings'].includes(k)) fail(`profile: '${k}' is not a key (stations, max_slope, landings)`);
+  const nn = (x: unknown, what: string, min = -Infinity) => {
+    if (typeof x !== 'number' || !Number.isFinite(x) || x < min) fail(`${what} must be a number${min > -Infinity ? ` of at least ${min}` : ''}, got ${JSON.stringify(x)}`);
+    return x as number;
+  };
+  const st = o.stations ?? [];
+  if (!Array.isArray(st)) fail('profile.stations must be a list of {at, z} (metres along the path, height above the garden\'s level) or {point, z}');
+  const stations = (st as unknown[]).map((s, k) => {
+    if (!isObj(s)) fail(`profile.stations[${k}] must be {at, z} or {point, z}`);
+    for (const key of Object.keys(s)) if (!['at', 'point', 'z'].includes(key)) fail(`profile.stations[${k}]: '${key}' is not a key (at, point, z)`);
+    if ((s.at === undefined) === (s.point === undefined)) fail(`profile.stations[${k}]: give 'at' (metres along the path) or 'point' (an index of points), not both`);
+    const z = nn(s.z, `profile.stations[${k}].z`);
+    if (s.point !== undefined) {
+      const i = nn(s.point, `profile.stations[${k}].point`, 0);
+      if (!Number.isInteger(i) || i >= nPoints) fail(`profile.stations[${k}].point must be an index 0..${nPoints - 1}, got ${i}`);
+      return { point: i, z };
+    }
+    return { at: nn(s.at, `profile.stations[${k}].at`, 0), z };
+  });
+  const ln = o.landings ?? [];
+  if (!Array.isArray(ln)) fail('profile.landings must be a list of {at, length, z}');
+  const landings = (ln as unknown[]).map((l, k) => {
+    if (!isObj(l)) fail(`profile.landings[${k}] must be {at, length, z}`);
+    for (const key of Object.keys(l)) if (!['at', 'length', 'z'].includes(key)) fail(`profile.landings[${k}]: '${key}' is not a key (at, length, z)`);
+    const out: { at: number; length: number; z?: number } = { at: nn(l.at, `profile.landings[${k}].at`, 0), length: nn(l.length, `profile.landings[${k}].length`, 0) };
+    if (!(out.length > 0)) fail(`profile.landings[${k}].length must be more than 0`);
+    if (l.z !== undefined) out.z = nn(l.z, `profile.landings[${k}].z`);
+    return out;
+  });
+  if (!stations.length && !landings.some((l) => l.z !== undefined)) fail('profile needs at least one station (or a landing with a z)');
+  const out: PathProfile = { stations, landings };
+  if (o.max_slope !== undefined && o.max_slope !== null) { out.maxSlope = nn(o.max_slope, 'profile.max_slope', 0); if (!(out.maxSlope > 0)) fail('profile.max_slope must be more than 0 (percent)'); }
+  return out;
 }
 
 function steps(v: unknown, fail: Fail): SiteFeature['steps'] {
