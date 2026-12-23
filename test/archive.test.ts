@@ -135,3 +135,36 @@ describe('cli pack / unpack', () => {
     } finally { console.log = log; console.warn = warn; }
   });
 });
+
+describe('location privacy (#411)', () => {
+  const house = '# plan for 1 Example Street\nsite:\n  # 1 Example Street, Town\n  geo: {lat: 59.3, lon: 18.0, north_deg: 12}   # exact spot\n  context: n.context.geojson\n  plot: [0, 0, 10, 10]\nname: x\n';
+  test('stripLocation removes keys and their comments, reports the context file', async () => {
+    const { stripLocation } = await import('../src/io/project-format.ts');
+    const r = stripLocation(house);
+    expect(r.removed).toEqual(['site.geo', 'site.context']);
+    expect(r.contextFile).toBe('n.context.geojson');
+    expect(r.text).toContain('plan for 1 Example Street');
+    expect(r.text).toContain('plot');
+    expect(r.text).not.toMatch(/59\.3|exact spot|Town|context/);
+  });
+  test('pack leaves coordinates out unless --location; build --share has none in twin.json', async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'loc-'));
+    const src = join(dir, 'house.yaml');
+    writeFileSync(src, readFileSync('test/fixtures/editor/house.yaml', 'utf8').replace(/^site: \{/m, 'site: {geo: {lat: 59.3, lon: 18.0}, context: n.context.geojson, '));
+    writeFileSync(join(dir, 'n.context.geojson'), '{"type":"FeatureCollection","features":[]}');
+    for (const [flag, has] of [[[], false], [['--location'], true]] as const) {
+      const out = join(dir, `a${has}.hstudio`);
+      expect(await runArchive('pack', [src, '--out', out, ...flag])).toBe(0);
+      const u = await unpackArchive(new Uint8Array(readFileSync(out)));
+      expect(new TextDecoder().decode(u.files.get('house.yaml')!).includes('59.3')).toBe(has);
+      expect(u.files.has('n.context.geojson')).toBe(has);
+    }
+    const { build } = await import('../src/build.ts');
+    const { loadHouse } = await import('../src/core/index.ts');
+    const { stripLocation } = await import('../src/io/project-format.ts');
+    const text = readFileSync(src, 'utf8');
+    const twinOf = async (t: string) => (await build(loadHouse(t, { dir, lenient: true }).house, { readFile: async () => new TextEncoder().encode('{"type":"FeatureCollection","features":[]}') })).twin as any;
+    expect(JSON.stringify((await twinOf(text)).site.geo)).toContain('59.3');
+    expect((await twinOf(stripLocation(text).text)).site.geo).toBeUndefined();
+  });
+});

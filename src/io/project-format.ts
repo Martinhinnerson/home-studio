@@ -1,7 +1,7 @@
 // The project folder format, pure (#398, docs/design/project-folder.md §2, §4): no node imports, so the editor can
 // make and read a `Name.hstudio/` folder through a FileSystemDirectoryHandle exactly as the CLI does with node:fs.
 // src/io/project.ts adds the fs parts (openProject, the realpath side of isPrivatePath, createProject).
-import { parse, stringify } from 'yaml';
+import { parse, parseDocument, stringify, isMap, isScalar } from 'yaml';
 import { applyRelink, assetRefs, type RelinkChange } from './asset-inventory.ts';
 import { isCredentialPath, safeRelativePath } from './project-deps.ts';
 
@@ -185,4 +185,29 @@ export async function writeProjectFiles(files: ProjectFile[], w: ProjectWriter):
     if (f.path.endsWith('/')) await w.dir(f.path.slice(0, -1));
     else await w.file(f.path, f.bytes);
   }
+}
+
+/**
+ * Exact coordinates identify a home (#411): leaves `site.geo` (lat, lon, anchor; the loader needs lat/lon, so north_deg
+ * goes with it), `site.latitude`/`longitude` and `site.context` out of a house file's text. YAML comments elsewhere and the
+ * formatting stay; a removed key takes its own comments with it (they may name an address). `removed` lists the dotted
+ * keys taken out, `contextFile` is the exact site.context path, so callers leave out that file and no other.
+ */
+export function stripLocation(text: string): { text: string; removed: string[]; contextFile?: string } {
+  const doc = parseDocument(text);
+  const site = doc.get('site', true);
+  const removed: string[] = [];
+  let contextFile: string | undefined;
+  if (!isMap(site)) return { text, removed };
+  for (const key of ['geo', 'latitude', 'longitude', 'context']) {
+    if (!site.has(key)) continue;
+    if (key === 'context') { const c = site.get('context'); if (typeof c === 'string') contextFile = c; }
+    if (site.items[0] && isScalar(site.items[0].key) && site.items[0].key.value === key) site.commentBefore = undefined;   // a note above the first key lands on the map
+    site.delete(key);
+    removed.push(`site.${key}`);
+  }
+  if (!removed.length) return { text, removed };
+  // a comment line that was only a note on the last removed key can be left in the map's own comment: drop that too
+  if (isScalar(site) || site.comment) site.comment = undefined;
+  return { text: String(doc), removed, ...(contextFile ? { contextFile } : {}) };
 }

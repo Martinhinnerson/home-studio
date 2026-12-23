@@ -4,17 +4,18 @@ import { basename, dirname, join, relative, resolve } from 'node:path';
 import { parse } from 'yaml';
 import { ARCHIVE_EXT, ArchiveError, packArchive, unpackArchive } from '../io/archive.ts';
 import { dependencyPaths, isCredentialPath } from '../io/project-deps.ts';
-import { MANIFEST as PROJECT_MANIFEST, parseManifest, PROJECT_FOLDERS, projectName } from '../io/project-format.ts';
+import { MANIFEST as PROJECT_MANIFEST, parseManifest, PROJECT_FOLDERS, projectName, stripLocation } from '../io/project-format.ts';
 import { openProject, privateMatch } from '../io/project.ts';
 
 const HELP = `usage:
-  home-studio pack   <house.yaml | folder> [--out Name-YYYY-MM-DD.hstudio] [--private] [--history]
+  home-studio pack   <house.yaml | folder> [--out Name-YYYY-MM-DD.hstudio] [--private] [--history] [--location]
   home-studio unpack <Name.hstudio> [--out DIR] [--force]
 A .hstudio archive is a zip of the project (a Name.hstudio/ project folder, or a loose house with its models,
 textures, palettes/, references/, views/) and a hstudio.json manifest. Credentials, dot-folders, out/, locks and *.tmp
 are never packed. Private files (a project folder's private/; a loose house's records, measuring log and photos,
 links, annotations) are left out unless --private, history unless --history; pack lists what it left out.
-Alternatives are packed. The archive is named Name-<date>.hstudio beside the source unless --out.
+Exact coordinates identify a home: site.geo, site.latitude/longitude and site.context (and its file) are left out
+unless --location. Alternatives are packed. The archive is named Name-<date>.hstudio beside the source unless --out.
 Unpacking checks everything before it writes; a project archive becomes Name.hstudio/ (its project name), and unpack
 never writes over the archive itself.`;
 
@@ -34,13 +35,14 @@ export async function runArchive(cmd: 'pack' | 'unpack', argv: string[]): Promis
     if (argv[i] === '--force') opt.force = '1';
     else if (argv[i] === '--private') opt.private = '1';
     else if (argv[i] === '--history') opt.history = '1';
+    else if (argv[i] === '--location') opt.location = '1';
     else if (argv[i] === '--out') opt.out = argv[++i] ?? '';
     else if (argv[i] === '--help') { console.log(HELP); return 0; }
     else pos.push(argv[i]);
   }
   if (!pos[0]) { console.error(HELP); return 1; }
   try {
-    return cmd === 'pack' ? await pack(resolve(pos[0]), opt.out, !!opt.private, !!opt.history) : await unpack(resolve(pos[0]), opt.out, !!opt.force);
+    return cmd === 'pack' ? await pack(resolve(pos[0]), opt.out, !!opt.private, !!opt.history, !!opt.location) : await unpack(resolve(pos[0]), opt.out, !!opt.force);
   } catch (e) {
     console.error(`${cmd}: ${e instanceof Error ? e.message : e}`);
     return 2;
@@ -50,7 +52,7 @@ export async function runArchive(cmd: 'pack' | 'unpack', argv: string[]): Promis
 const today = () => new Date().toISOString().slice(0, 10);
 const isHistory = (why: string) => /(^|\.)history\/$/.test(why);
 
-async function pack(src: string, out?: string, priv = false, history = false): Promise<number> {
+async function pack(src: string, out?: string, priv = false, history = false, location = false): Promise<number> {
   let project;
   try { project = openProject(src); } catch (e) { throw new ArchiveError(e instanceof Error ? e.message : String(e)); }
   const dir = resolve(project.root), house = relative(dir, resolve(project.housePath)).split('\\').join('/');
@@ -60,7 +62,16 @@ async function pack(src: string, out?: string, priv = false, history = false): P
     if (why && !(isHistory(why) ? history : priv)) { left.set(why, (left.get(why) ?? 0) + 1); continue; }
     files.set(p, new Uint8Array(readFileSync(join(dir, p))));
   }
-  const missing = dependencyPaths(parse(readFileSync(join(dir, house), 'utf8'))).filter((p) => !files.has(p));
+  let stripped: string[] = [];
+  if (!location) {
+    const s = stripLocation(new TextDecoder().decode(files.get(house)!));
+    if (s.removed.length) {
+      stripped = s.removed;
+      files.set(house, new TextEncoder().encode(s.text));
+      if (s.contextFile) { const f = s.contextFile.split('/').filter((x) => x && x !== '.'); const k = [...dirname(house).split('/').filter((x) => x && x !== '.'), ...f].join('/'); if (files.delete(k)) stripped.push(k); }
+    }
+  }
+  const missing = dependencyPaths(parse(new TextDecoder().decode(files.get(house)!))).filter((p) => !files.has(p));
   const folder = project.kind === 'folder';
   const { bytes, manifest, skipped } = await packArchive({ house, files, ...(folder ? { project: PROJECT_MANIFEST } : {}), private: priv, history });
   // a folder Villa.hstudio/ and an archive Villa.hstudio cannot share a directory: the archive carries the date (Q1)
@@ -70,6 +81,7 @@ async function pack(src: string, out?: string, priv = false, history = false): P
   console.log(`packed ${manifest.files.length} files (${bytes.length} bytes) -> ${to}`);
   for (const p of skipped) console.warn(`skipped (credentials): ${p}`);
   for (const [p, n] of left) console.log(`left out (${isHistory(p) ? 'history, --history' : 'private, --private'} packs it): ${p}${p.endsWith('/') ? ` (${n} file${n === 1 ? '' : 's'})` : ''}`);
+  if (stripped.length) console.log(`left out (location, --location packs it): ${stripped.join(', ')}`);
   for (const p of missing) console.warn(`warning: referenced file not found, not packed: ${p}`);
   return 0;
 }

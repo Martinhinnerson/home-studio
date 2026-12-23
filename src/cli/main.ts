@@ -11,6 +11,7 @@ import { unrecognized } from '../core/unrecognized.ts';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { HouseDocument, loadHouse, problemText } from '../core/index.ts';
+import { stripLocation } from '../io/project-format.ts';
 import { build, writeHouseGlb } from '../build.ts';
 import { stringify } from 'yaml';
 import { exportReader, houseArgs, openProject } from '../io/project.ts';
@@ -63,7 +64,7 @@ const USAGE = `usage:
   home-studio investigate <house.yaml> --history f.json [--traces f.json] why <entity> [--at ISO] | room <R> --from ISO --to ISO [--json]  (K7: recorded vs inferred causes)
   home-studio playback <history.json> [--at TIME] [--tz ZONE] [--changes] [--json]  (read-only replay, playback --help)
   home-studio check   <house.yaml> [--strict]
-  home-studio build   <house.yaml> [--out DIR] [--register register.json] [--strict] [--ifc]
+  home-studio build   <house.yaml> [--out DIR] [--register register.json] [--strict] [--ifc] [--share]
   home-studio library [--json]   (materials and furniture types, for ha-house3d)
   home-studio convert <house3d.yaml> [--out house.yaml]
 A project folder (Name.hstudio/ with project.yaml) can stand wherever <house.yaml> does.`;
@@ -73,6 +74,7 @@ function args(argv: string[]) {
   for (let i = 0; i < argv.length; i++) {
     if (argv[i] === '--strict') opt.strict = '';
     else if (argv[i] === '--ifc') opt.ifc = '';
+    else if (argv[i] === '--share') opt.share = '';
     else if (argv[i].startsWith('--')) opt[argv[i].slice(2)] = argv[++i] ?? '';
     else pos.push(argv[i]);
   }
@@ -175,7 +177,11 @@ async function main() {
   }
 
   if (cmd === 'build') {
-    const { house } = await load(file, 'strict' in opt);
+    let { house } = await load(file, 'strict' in opt);
+    if ('share' in opt) {   // for sharing (#411): no coordinates in twin.json, house.glb or house.ifc
+      const s = stripLocation(await readFile(file, 'utf8'));
+      if (s.removed.length) house = loadHouse(s.text, { dir: dirname(file), lenient: true }).house;
+    }
     const out = resolve(opt.out ?? openProject(file).paths.out);
     const register = opt.register ? JSON.parse(await readFile(opt.register, 'utf8')) : null;
     const base = dirname(file);
