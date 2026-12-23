@@ -3,7 +3,7 @@ import { join } from 'node:path';
 import { readFileSync, writeFileSync, mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { loadHouse } from '../src/core/index.ts';
-import { troubleInput, troubleshoot, troubleText } from '../src/core/troubleshoot.ts';
+import { troubleInput, troubleshoot, troubleText, unavailableSince } from '../src/core/troubleshoot.ts';
 
 const fx = join(import.meta.dir, 'fixtures/troubleshoot/house.yaml');
 const loaded = loadHouse(readFileSync(fx, 'utf8'), { dir: join(import.meta.dir, 'fixtures/troubleshoot'), lenient: true });
@@ -109,4 +109,58 @@ test('cli: --json from a snapshot file, no network', () => {
     expect(j.incidents[0].cause).toBe('integration outage');
     expect(j.devices).toHaveLength(2);
   } finally { rmSync(dir, { recursive: true, force: true }); }
+});
+
+test('history: unavailable-since is the last transition, not last_changed', () => {
+  const snap = { devices: [dev('g1', 'tuya')], entities: [{ ...down('light.garage_a', 'g1', 'tuya', 5) }] };   // last_changed 5 min ago (a heartbeat)
+  const pts = (a: [number, string][]) => a.map(([m, state]) => ({ state, at: iso(m) }));
+  const h = { 'light.garage_a': pts([[300, 'on'], [200, 'unavailable'], [120, 'on'], [90, 'unavailable'], [60, 'unavailable'], [5, 'unavailable']]) };
+  const r = troubleshoot(loaded.house, loaded.document.raw(), troubleInput({ instance: 'x', fetchedAt: new Date(NOW).toISOString(), areas: [], ...snap }, NOW), { history: h });
+  const o = r.devices[0].observations[0];
+  expect(o).toMatchObject({ since: iso(90), ageSec: 90 * 60, sinceSource: 'history' });
+  expect(o.text).toContain('from the history');
+  // the run reaches the first point: only a lower bound
+  const r2 = troubleshoot(loaded.house, loaded.document.raw(), troubleInput({ instance: 'x', fetchedAt: new Date(NOW).toISOString(), areas: [], ...snap }, NOW), { history: { 'light.garage_a': pts([[100, 'unavailable'], [50, 'unavailable']]) } });
+  expect(r2.devices[0].observations[0]).toMatchObject({ since: iso(100), sinceAtLeast: true });
+  expect(r2.devices[0].observations[0].text).toContain('since at least');
+  // no history for it: last_changed, flagged as such
+  const r3 = troubleshoot(loaded.house, loaded.document.raw(), troubleInput({ instance: 'x', fetchedAt: new Date(NOW).toISOString(), areas: [], ...snap }, NOW), { history: { 'other.x': [] } });
+  expect(r3.devices[0].observations[0]).toMatchObject({ since: iso(5), sinceSource: 'last_changed' });
+  expect(unavailableSince(pts([[10, 'on']]))).toBeNull();
+});
+
+test('history shifts the outage window: devices out together by history form one incident', () => {
+  const snap = { devices: [dev('g1', 'tuya'), dev('g2', 'tuya')], entities: [down('light.garage_a', 'g1', 'tuya', 1), down('light.garage_b', 'g2', 'tuya', 2)] };
+  const h = { 'light.garage_a': [{ state: 'on', at: iso(500) }, { state: 'unavailable', at: iso(300) }], 'light.garage_b': [{ state: 'on', at: iso(500) }, { state: 'unavailable', at: iso(299) }] };
+  const r = troubleshoot(loaded.house, loaded.document.raw(), troubleInput({ instance: 'x', fetchedAt: new Date(NOW).toISOString(), areas: [], ...snap }, NOW), { history: h });
+  expect(r.incidents[0].evidence.join(' ')).toContain('5 h ago');
+});
+
+test('cli: --history', () => {
+  const dir = mkdtempSync(join(tmpdir(), 'ts-'));
+  try {
+    writeFileSync(join(dir, 'snap.json'), JSON.stringify({ instance: 'x', fetchedAt: new Date(NOW).toISOString(), areas: [], devices: [dev('g1', 'tuya')], entities: [down('light.garage_a', 'g1', 'tuya', 5)] }));
+    writeFileSync(join(dir, 'h.json'), JSON.stringify({ start: iso(600), end: iso(0), history: { 'light.garage_a': [{ state: 'on', at: iso(400) }, { state: 'unavailable', at: iso(240) }] } }));
+    const p = Bun.spawnSync([process.execPath, join(import.meta.dir, '../src/cli/main.ts'), 'troubleshoot', fx, '--snapshot', join(dir, 'snap.json'), '--history', join(dir, 'h.json'), '--now', new Date(NOW).toISOString(), '--json'], { env: { ...process.env, HOME: dir } });
+    expect(JSON.parse(p.stdout.toString()).devices[0].observations[0]).toMatchObject({ since: iso(240), sinceSource: 'history' });
+  } finally { rmSync(dir, { recursive: true, force: true }); }
+});
+
+test('mesh topology: devices behind a down Zigbee router are one "router down" incident (parent by ieee, id, neighbor list)', () => {
+  const r = troubleshoot(loaded.house, loaded.document.raw(), troubleInput(JSON.parse(readFileSync(join(import.meta.dir, 'fixtures/troubleshoot/mesh.json'), 'utf8')), NOW));
+  expect(r.incidents).toHaveLength(1);
+  expect(r.incidents[0]).toMatchObject({ id: 'router:r1', cause: 'hub/router down', confidence: 'high', devices: ['e1', 'e2', 'r1'] });
+  expect(r.incidents[0].evidence.join(' ')).toContain('router Garage router itself is unavailable');
+  expect(r.incidents[0].summary).toContain('router Garage router');
+  expect(r.devices.map((d) => d.device).sort()).toEqual(['e1', 'e2', 'r1']);
+  for (const d of r.devices.filter((x) => x.device !== 'r1')) expect(d.causes[0]).toMatchObject({ cause: 'hub/router down', incident: 'router:r1' });
+  // e3 prefers the better route (r2, up); e4 names r2: neither is a problem
+  expect(r.devices.some((d) => d.device === 'e3' || d.device === 'e4')).toBe(false);
+});
+
+test('mesh topology: without parent info the coordinator (via_device) is still the hub', () => {
+  const snap = JSON.parse(readFileSync(join(import.meta.dir, 'fixtures/troubleshoot/mesh.json'), 'utf8'));
+  for (const e of snap.entities) delete e.attributes;
+  const r = troubleshoot(loaded.house, loaded.document.raw(), troubleInput(snap, NOW));
+  expect(r.incidents.every((i) => i.id.startsWith('hub:'))).toBe(true);
 });

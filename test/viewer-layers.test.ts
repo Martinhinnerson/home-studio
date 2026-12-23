@@ -1,7 +1,7 @@
 // Twin layers (#242): the layer data mapping in src/viewer/layers.ts. Values are only a sensor's own reading in its
 // own room, with unit and time; rooms without a sensor get nothing; unavailable, unknown and stale are kept apart.
 import { describe, expect, test } from 'bun:test';
-import { age, availabilityMarks, DEFAULT_LAYERS, freshness, lampReading, layerList, PLANNED_LAYERS, roomTemperatures,
+import { age, availabilityMarks, DEFAULT_LAYERS, groupByIncident, problemMarks, freshness, lampReading, layerList, PLANNED_LAYERS, roomTemperatures,
   STALE_AFTER_MS, TWIN_LAYERS, updatedAt } from '../src/viewer/layers.ts';
 
 const NOW = Date.parse('2026-12-23T12:00:00Z');
@@ -143,5 +143,21 @@ describe('lighting', () => {
     expect(r.level).toBe(0);
     expect(r.color).toBeUndefined();
     expect(r.freshness).toBe('ok');
+  });
+});
+
+describe('problem marks (troubleshooting incidents, #395)', () => {
+  const st = (state: string, extra: object = {}) => ({ state, last_updated: new Date(NOW - 60e3).toISOString(), attributes: extra });
+  const states = { 'light.a': st('unavailable', { friendly_name: 'A' }), 'light.b': st('unavailable'), 'sensor.bat': st('20') } as any;
+  test('entities keep their incident; fine ones with a problem are marked too; grouped by incident', () => {
+    const m = problemMarks([
+      { entities: ['light.a', 'light.b'], incident: 'integration:tuya', reason: 'integration outage' },
+      { entities: ['sensor.bat', 'light.a'], reason: 'battery 8%' },
+      { entities: ['sensor.gone'], reason: 'single device offline' },
+    ], states, { now: NOW });
+    expect(m.map((x) => [x.entity, x.freshness, x.incident])).toEqual([['light.a', 'unavailable', 'integration:tuya'], ['light.b', 'unavailable', 'integration:tuya'], ['sensor.bat', 'ok', null], ['sensor.gone', 'unknown', null]]);
+    expect(m[0]!.name).toBe('A');
+    const g = groupByIncident(m);
+    expect(g.map((x) => [x.incident, x.marks.length])).toEqual([['integration:tuya', 2], [null, 2]]);
   });
 });

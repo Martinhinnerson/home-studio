@@ -10,6 +10,7 @@ import { loadHouse, problemText, type Loaded } from '../core/index.ts';
 import { healthReport, newSince, type HealthInput, type HealthIssue, type HealthReport } from '../core/health.ts';
 import { unknownMaterials, unknownMaterialText } from '../core/ops/material.ts';
 import { inventory } from '../io/asset-inventory.ts';
+import { troubleInput, troubleshoot } from '../core/troubleshoot.ts';
 import { drift, driftHealth } from '../core/drift.ts';
 import { modelFromHouse } from '../core/home-graph-model.ts';
 import { graphQuery } from './graph-query.ts';
@@ -40,6 +41,12 @@ export async function reportOf(loaded: Loaded, dir: string, revision: string, sn
   input.inventory = inventory(raw, files, libraryEntries(), names);
   if (snapshots.length) input.graph = (await graphQuery(loaded.house, raw, revision, { sub: 'problems', snapshots })).result;
   if (snapshots.length) {
+    // the same snapshots through the spatial troubleshooter; a snapshot it cannot read is the graph check's to report
+    const parts: NonNullable<HealthInput['troubleshoot']>[] = [];
+    for (const f of snapshots) {
+      try { const r = troubleshoot(loaded.house, raw, troubleInput(JSON.parse(await readFile(f, 'utf8')))); parts.push({ incidents: r.incidents, devices: r.devices }); } catch { /* not a troubleshoot-readable snapshot */ }
+    }
+    if (parts.length) input.troubleshoot = { incidents: parts.flatMap(p => p.incidents), devices: parts.flatMap(p => p.devices) };
     try { input.drift = driftHealth(drift({ model: modelFromHouse(loaded.house, raw, revision), snapshot: JSON.parse(readFileSync(snapshots[0], 'utf8')) })); } catch { /* an unreadable snapshot is reported by the graph */ }
   }
   return healthReport(input);

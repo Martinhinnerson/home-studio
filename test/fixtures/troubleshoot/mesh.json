@@ -1,0 +1,30 @@
+{
+  "instance": "x",
+  "fetchedAt": "2026-12-23T12:00:00.000Z",
+  "areas": [{ "area_id": "garage", "name": "Garage" }],
+  "devices": [
+    { "id": "coord", "name": "Zigbee coordinator", "integration": "zha", "attributes": { "ieee": "00:00:00:00:00:00:00:01" } },
+    { "id": "r1", "name": "Garage router", "integration": "zha", "via_device_id": "coord", "attributes": { "ieee": "00:00:00:00:00:00:00:02" } },
+    { "id": "r2", "name": "Hall router", "integration": "zha", "via_device_id": "coord", "attributes": { "ieee": "00:00:00:00:00:00:00:03" } },
+    { "id": "e1", "name": "Sensor 1", "integration": "zha", "via_device_id": "coord" },
+    { "id": "e2", "name": "Sensor 2", "integration": "zha", "via_device_id": "coord" },
+    { "id": "e3", "name": "Sensor 3", "integration": "zha", "via_device_id": "coord", "attributes": { "routes": [{ "ieee": "00:00:00:00:00:00:00:03", "lqi": 200 }, { "ieee": "00:00:00:00:00:00:00:02", "lqi": 90 }] } },
+    { "id": "e4", "name": "Sensor 4", "integration": "zha", "via_device_id": "coord", "attributes": { "parent": "r2" } }
+  ],
+  "entities": [
+    { "entity_id": "binary_sensor.r1", "device_id": "r1", "platform": "zha" },
+    { "entity_id": "binary_sensor.r2", "device_id": "r2", "platform": "zha" },
+    { "entity_id": "sensor.e1", "device_id": "e1", "platform": "zha", "attributes": { "parent": "00:00:00:00:00:00:00:02", "linkquality": 120 } },
+    { "entity_id": "sensor.e2", "device_id": "e2", "platform": "zha", "attributes": { "neighbors": [{ "device": "r1", "lqi": 150 }] } },
+    { "entity_id": "sensor.e3", "device_id": "e3", "platform": "zha" },
+    { "entity_id": "sensor.e4", "device_id": "e4", "platform": "zha" }
+  ],
+  "states": [
+    { "entity_id": "binary_sensor.r1", "state": "unavailable", "last_changed": "2026-12-23T11:00:00.000Z" },
+    { "entity_id": "binary_sensor.r2", "state": "on", "last_changed": "2026-12-23T11:00:00.000Z", "last_reported": "2026-12-23T11:59:00.000Z" },
+    { "entity_id": "sensor.e1", "state": "unavailable", "last_changed": "2026-12-23T11:00:00.000Z" },
+    { "entity_id": "sensor.e2", "state": "unavailable", "last_changed": "2026-12-23T11:01:00.000Z" },
+    { "entity_id": "sensor.e3", "state": "20", "last_changed": "2026-12-23T11:00:00.000Z", "last_reported": "2026-12-23T11:59:00.000Z" },
+    { "entity_id": "sensor.e4", "state": "21", "last_changed": "2026-12-23T11:00:00.000Z", "last_reported": "2026-12-23T11:59:00.000Z" }
+  ]
+}

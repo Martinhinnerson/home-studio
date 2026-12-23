@@ -127,6 +127,32 @@ export function availabilityMarks(entities: Iterable<string>, states: States, o:
   return out;
 }
 
+/** A problem found elsewhere (the spatial troubleshooter, #267): its entities, the shared incident they belong to, a short reason. */
+export interface ProblemInput { entities: readonly string[]; incident?: string | null; reason?: string | null }
+export interface ProblemMark { entity: string; name: string; freshness: Freshness; updated: string | null; incident: string | null; reason: string | null }
+
+/** Marks for the entities a troubleshooting report names, each with its incident (so a viewer can draw one outage as one group).
+ *  Unlike availabilityMarks it also marks entities that report fine (low battery, weak signal); their freshness stays `ok`.
+ *  An entity named by several problems keeps the first; one that has an incident wins over one without. */
+export function problemMarks(problems: readonly ProblemInput[], states: States, o: FreshnessOptions = {}): ProblemMark[] {
+  const by = new Map<string, ProblemMark>();
+  for (const p of problems) for (const e of p.entities) {
+    if (!e) continue;
+    const raw = states[e], n = raw?.attributes?.friendly_name;
+    const m: ProblemMark = { entity: e, name: typeof n === 'string' && n ? n : e, freshness: freshness(raw, o), updated: updatedAt(raw), incident: p.incident ?? null, reason: p.reason ?? null };
+    const had = by.get(e);
+    if (!had || (!had.incident && m.incident)) by.set(e, m);
+  }
+  return [...by.values()];
+}
+
+/** The marks grouped by incident (key null: no shared incident), largest group first, then by key. */
+export function groupByIncident(marks: readonly ProblemMark[]): { incident: string | null; marks: ProblemMark[] }[] {
+  const g = new Map<string | null, ProblemMark[]>();
+  for (const m of marks) (g.get(m.incident) ?? g.set(m.incident, []).get(m.incident)!).push(m);
+  return [...g].map(([incident, ms]) => ({ incident, marks: ms })).sort((a, b) => b.marks.length - a.marks.length || String(a.incident).localeCompare(String(b.incident)));
+}
+
 // ---------------------------------------------------------------------------------------------- lighting
 
 export interface LampReading {

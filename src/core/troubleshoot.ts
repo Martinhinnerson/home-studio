@@ -17,11 +17,42 @@ export interface TEntity {
   area_id: string | null; device_class: string | null; state: string; attributes: Record<string, unknown>;
   last_changed: string | null; last_updated: string | null; last_reported: string | null; disabled: boolean;
 }
-export interface TDevice { id: string; name: string; area_id: string | null; integration: string | null; config_entry: string | null; via_device_id: string | null; disabled: boolean }
-export interface TroubleInput { now: number; areas: { area_id: string; name: string }[]; devices: TDevice[]; entities: TEntity[] }
+export interface TDevice { id: string; name: string; area_id: string | null; integration: string | null; config_entry: string | null; via_device_id: string | null; disabled: boolean; mesh_parent?: string | null }
+/** State history in K1's /api/ha/history shape (and K7's input): {entity: [{state, at}]}. */
+export type TroubleHistory = Record<string, readonly { state: string; at: string }[]>;
+/** When `entity` last went unavailable, from its history: the start of the unbroken unavailable run that ends the history.
+ *  `atLeast` is set when the run reaches the first recorded point (it began before the window). Null when it is not unavailable at the end. */
+export function unavailableSince(points: readonly { state: string; at: string }[] | undefined): { ms: number; atLeast: boolean } | null {
+  const pts = (points ?? []).map((p) => ({ state: p.state, ms: Date.parse(p.at) })).filter((p) => Number.isFinite(p.ms)).sort((a, b) => a.ms - b.ms);
+  if (!pts.length || pts[pts.length - 1].state !== 'unavailable') return null;
+  let i = pts.length - 1;
+  while (i > 0 && pts[i - 1].state === 'unavailable') i--;
+  return { ms: pts[i].ms, atLeast: i === 0 };
+}
+export interface TroubleInput { history?: TroubleHistory; now: number; areas: { area_id: string; name: string }[]; devices: TDevice[]; entities: TEntity[] }
 
 const s = (v: unknown): string | null => (v === null || v === undefined || v === '' ? null : String(v));
 const n = (v: unknown): number | null => { const x = typeof v === 'number' ? v : typeof v === 'string' && v.trim() !== '' ? Number(v) : NaN; return Number.isFinite(x) ? x : null; };
+
+/** The mesh parent (the router a Zigbee/Z-Wave/Thread device talks through) named in attributes, as a raw reference: `parent`,
+ *  `parent_ieee`, `router`, or the best-link entry of `routes` / `neighbors` (`lqi`/`linkquality`, highest wins). Null when none. */
+export function meshParentRef(a: Record<string, any> | undefined): string | null {
+  if (!a) return null;
+  const ref = (v: any): string | null => v && typeof v === 'object' ? s(v.device_id ?? v.device ?? v.id ?? v.ieee ?? v.ieee_address ?? v.entity_id ?? v.name) : s(v);
+  const direct = ref(a.parent ?? a.parent_ieee ?? a.parent_id ?? a.router ?? a.parent_device);
+  if (direct) return direct;
+  for (const k of ['routes', 'neighbors', 'neighbours']) {
+    const list = Array.isArray(a[k]) ? a[k] : [];
+    let best: { r: string; q: number } | null = null;
+    for (const x of list) {
+      if (!x || typeof x !== 'object') continue;
+      const q = n(x.lqi ?? x.linkquality ?? x.link_quality ?? x.quality) ?? 0, r = ref(x);
+      if (r && (!best || q > best.q)) best = { r, q };
+    }
+    if (best) return best.r;
+  }
+  return null;
+}
 
 /** Reads K1's versioned snapshot (home-studio/ha-snapshot) or the flat fixture format (devices/entities with inline state). */
 export function troubleInput(snap: any, now?: number): TroubleInput {
@@ -44,12 +75,26 @@ export function troubleInput(snap: any, now?: number): TroubleInput {
       disabled: !!(e.disabled ?? e.disabled_by),
     };
   });
+  // mesh parents: from device attributes (`attributes`/`mesh`), else from its entities' attributes; a reference is a device id, entity id, ieee address or name
+  const ieee = new Map<string, string>(), byName = new Map<string, string>();
+  for (const d of snap?.devices ?? []) { const a = { ...(d.attributes ?? {}), ...(d.mesh ?? {}) }; const i = s(a.ieee ?? a.ieee_address ?? d.ieee); if (i) ieee.set(i.toLowerCase(), String(d.id)); }
+  for (const d of devices) byName.set(d.name.toLowerCase(), d.id);
+  for (const e of entities) { const i = s(e.attributes.ieee ?? e.attributes.ieee_address); if (i && e.device_id) ieee.set(i.toLowerCase(), e.device_id); }
+  const entDev = new Map(entities.map((e) => [e.entity_id, e.device_id]));
+  const resolve = (r: string | null): string | null => r === null ? null : devInt.has(r) ? r : entDev.get(r) ?? ieee.get(r.toLowerCase()) ?? byName.get(r.toLowerCase()) ?? null;
+  for (const d of devices) {
+    const raw = (snap?.devices ?? []).find((x: any) => String(x.id) === d.id);
+    const own = meshParentRef({ ...(raw?.attributes ?? {}), ...(raw?.mesh ?? {}) });
+    const fromEnt = entities.filter((e) => e.device_id === d.id).map((e) => meshParentRef(e.attributes)).find(Boolean) ?? null;
+    const p = resolve(own ?? fromEnt);
+    if (p && p !== d.id) d.mesh_parent = p;
+  }
   const t = Date.parse(String(snap?.updatedAt ?? snap?.fetchedAt ?? ''));
   return { now: now ?? (Number.isFinite(t) ? t : Date.now()), areas: (snap?.areas ?? []).map((a: any) => ({ area_id: String(a.area_id), name: String(a.name ?? a.area_id) })), devices, entities };
 }
 
 export interface Place { floor: string | null; floorName: string | null; room: string | null; roomName: string | null; position: P2 | null; source: 'house' | 'ha-area' | 'unknown'; area?: string }
-export interface Observation { entity: string; kind: 'unavailable' | 'stale' | 'battery' | 'signal'; text: string; since?: string; ageSec?: number; value?: number }
+export interface Observation { entity: string; kind: 'unavailable' | 'stale' | 'battery' | 'signal'; text: string; since?: string; ageSec?: number; value?: number; sinceSource?: 'history' | 'last_changed'; sinceAtLeast?: boolean }
 export interface Cause { cause: string; confidence: Confidence; evidence: string[]; incident?: string }
 export interface DeviceFinding { device: string; name: string; integration: string | null; place: Place; observations: Observation[]; causes: Cause[] }
 export interface Incident { id: string; cause: 'integration outage' | 'hub/router down'; confidence: Confidence; summary: string; evidence: string[]; devices: string[] }
@@ -110,7 +155,7 @@ function bindings(house: House, raw: any) {
   return { placeOf, roomsByArea };
 }
 
-export interface TroubleOptions { staleAfterMs?: number }
+export interface TroubleOptions { staleAfterMs?: number; history?: TroubleHistory }
 
 export function troubleshoot(house: House, raw: any, input: TroubleInput, o: TroubleOptions = {}): TroubleReport {
   const staleMs = o.staleAfterMs ?? STALE_AFTER_MS, { now } = input;
@@ -122,7 +167,9 @@ export function troubleshoot(house: House, raw: any, input: TroubleInput, o: Tro
   for (const e of live) (byDev.get(key(e)) ?? byDev.set(key(e), []).get(key(e))!).push(e);
 
   const unavailable = (e: TEntity) => e.state === 'unavailable';
-  const since = (e: TEntity) => { const t = Date.parse(e.last_changed ?? e.last_updated ?? ''); return Number.isFinite(t) ? t : null; };
+  const hist = o.history ?? input.history;
+  const fromHistory = (e: TEntity) => unavailable(e) ? unavailableSince(hist?.[e.entity_id]) : null;
+  const since = (e: TEntity) => { const h = fromHistory(e); if (h) return h.ms; const t = Date.parse(e.last_changed ?? e.last_updated ?? ''); return Number.isFinite(t) ? t : null; };
   const heard = (e: TEntity) => { const t = Date.parse(e.last_reported ?? e.last_updated ?? e.last_changed ?? ''); return Number.isFinite(t) ? t : null; };
   const staleEligible = (e: TEntity) => e.domain === 'sensor' || (e.domain === 'binary_sensor' && !!e.last_reported);
   const isStale = (e: TEntity) => { if (unavailable(e) || e.state === 'unknown' || !staleEligible(e)) return false; const t = heard(e); return t !== null && now - t > staleMs; };
@@ -147,18 +194,22 @@ export function troubleshoot(house: House, raw: any, input: TroubleInput, o: Tro
   const hubbed = new Set<string>();   // devices a hub outage already explains
   // 1. hub/router down: devices that sit behind (via_device) a hub that is out, or most children of a hub out
   const children = new Map<string, string[]>();
-  for (const d of input.devices) if (d.via_device_id && byDev.has(d.id)) (children.get(d.via_device_id) ?? children.set(d.via_device_id, []).get(d.via_device_id)!).push(d.id);
+  const viaOf = (d: TDevice) => d.mesh_parent ?? d.via_device_id;     // the router a device really talks through beats the registry's coordinator
+  const isMesh = new Set<string>();
+  for (const d of input.devices) { const p = viaOf(d); if (p && byDev.has(d.id)) { if (d.mesh_parent) isMesh.add(p); (children.get(p) ?? children.set(p, []).get(p)!).push(d.id); } }
   for (const [hub, kids] of children) {
     const out = kids.filter((k) => byDev.get(k)!.some(unavailable));
     const hubL = byDev.get(hub), hubOut = !!hubL && hubL.every(unavailable);
     if (!out.length) continue;
     if (!(hubOut || (out.length >= 2 && out.length / kids.length >= 0.6))) continue;
-    const id = `hub:${hub}`;
-    const ev = [hubOut ? `the hub ${devName(hub)} itself is unavailable` : `${devName(hub)} is not unavailable, but ${out.length} of ${kids.length} devices behind it are`,
-      `${out.length} of ${kids.length} devices connected via ${devName(hub)} are unavailable`];
+    const mesh = isMesh.has(hub), noun = mesh ? 'router' : 'hub', id = `${mesh ? 'router' : 'hub'}:${hub}`;
+    const up = devById.get(hub), upOut = up && viaOf(up) && byDev.get(viaOf(up)!)?.every(unavailable);
+    const ev = [hubOut ? `the ${noun} ${devName(hub)} itself is unavailable` : `${devName(hub)} is not unavailable, but ${out.length} of ${kids.length} devices behind it are`,
+      `${out.length} of ${kids.length} devices ${mesh ? 'routed through' : 'connected via'} ${devName(hub)} are unavailable`,
+      ...(upOut ? [`${devName(hub)} itself sits behind ${devName(viaOf(up!)!)}, which is unavailable too: that is the more likely root cause`] : [])];
     const conf: Confidence = hubOut ? 'high' : kids.length >= 3 && out.length === kids.length ? 'medium' : 'low';
     const members = [...new Set([...(hubOut ? [hub] : []), ...out])].sort();
-    incidents.push({ id, cause: 'hub/router down', confidence: conf, summary: `${devName(hub)}: ${out.length} of ${kids.length} devices behind it unavailable`, evidence: ev, devices: members });
+    incidents.push({ id, cause: 'hub/router down', confidence: conf, summary: `${mesh ? 'router ' : ''}${devName(hub)}: ${out.length} of ${kids.length} devices behind it unavailable`, evidence: ev, devices: members });
     for (const k of members) if (k !== hub) hubbed.add(k), addCause(k, { cause: 'hub/router down', confidence: conf, evidence: ev, incident: id });
   }
 
@@ -195,8 +246,8 @@ export function troubleshoot(house: House, raw: any, input: TroubleInput, o: Tro
     const obs: Observation[] = [], causes: Cause[] = [...(causeOf.get(k) ?? [])];
     const outs = l.filter(unavailable), stales = l.filter(isStale);
     for (const e of outs) {
-      const t = since(e);
-      obs.push({ entity: e.entity_id, kind: 'unavailable', text: t !== null ? `${e.name} unavailable since ${new Date(t).toISOString()} (${ago((now - t) / 1000)} ago)` : `${e.name} unavailable (since when is not known)`, ...(t !== null ? { since: new Date(t).toISOString(), ageSec: Math.round((now - t) / 1000) } : {}) });
+      const t = since(e), h = fromHistory(e);
+      obs.push({ entity: e.entity_id, kind: 'unavailable', text: t !== null ? `${e.name} unavailable ${h?.atLeast ? 'since at least' : 'since'} ${new Date(t).toISOString()} (${ago((now - t) / 1000)} ago${h ? ', from the history' : ''})` : `${e.name} unavailable (since when is not known)`, ...(t !== null ? { since: new Date(t).toISOString(), ageSec: Math.round((now - t) / 1000), sinceSource: h ? 'history' as const : 'last_changed' as const, ...(h?.atLeast ? { sinceAtLeast: true } : {}) } : {}) });
     }
     for (const e of stales) {
       const t = heard(e)!;

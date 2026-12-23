@@ -47,11 +47,11 @@ test('core: severity, ids, action and goto for each source; duplicates are folde
 test('cli: the fixture with known failures; --json and text agree; HA only with a snapshot', () => {
   const j = JSON.parse(hs(['health', file, '--snapshot', snap, '--json']).out);
   const codes = j.issues.map((i: any) => i.code).sort();
-  expect(codes).toEqual(['asset-missing', 'drift-new', 'drift-new', 'drift-removed', 'drift-removed', 'ha-graph-warning', 'ha-unknown-entity', 'ha-unknown-entity', 'outside-rooms', 'overlap', 'terrain-warning', 'unknown-material']);
-  expect(j.counts).toMatchObject({ error: 2, warning: 8 });
+  expect(codes).toEqual(['asset-missing', 'drift-new', 'drift-new', 'ha-device-problem', 'ha-graph-warning', 'ha-unknown-entity', 'ha-unknown-entity', 'outside-rooms', 'overlap', 'terrain-warning', 'unknown-material']);
+  expect(j.counts).toMatchObject({ error: 2, warning: 6 });
   const text = hs(['health', file, '--snapshot', snap]);
   expect(text.status).toBe(2);
-  expect(text.out).toContain('2 error(s), 8 warning(s)');
+  expect(text.out).toContain('2 error(s), 6 warning(s)');
   for (const c of codes) expect(text.out).toContain(c);
   const noHa = JSON.parse(hs(['health', file, '--json']).out);
   expect(noHa.issues.some((i: any) => i.source === 'ha')).toBe(false);
@@ -71,4 +71,31 @@ test('cli: --since lists only new issues, and says so when the revision is unkno
   expect(u).toMatchObject({ mode: 'full' });
   expect(u.note).toContain('unknown');
   expect(u.issues.length).toBe(u.counts.total);
+});
+
+const inc = { id: 'integration:tuya', cause: 'integration outage', confidence: 'high', summary: 'tuya: 2 of 2 devices unavailable', evidence: [], devices: ['g1', 'g2'] };
+const tdev = (device: string, entity: string, incident?: string) => ({ device, name: device, place: { floor: 'ground', room: 'garage' }, observations: [{ entity, kind: 'unavailable', text: `${entity} unavailable` }], causes: [{ cause: 'x', confidence: 'low', ...(incident ? { incident } : {}) }] });
+
+test('troubleshoot source: one issue per incident, a lone device its own, no double report of a missing entity', () => {
+  const r = healthReport({
+    troubleshoot: { incidents: [inc], devices: [tdev('g1', 'light.a', inc.id), tdev('g2', 'light.b', inc.id), tdev('s1', 'sensor.c'), tdev('s2', 'sensor.gone')] },
+    graph: { ambiguous: [], stale: [], warnings: [], unresolved: [{ from: 'model:lamp', to: 'ha:x:entity:sensor.gone', type: 'binds' }] },
+  });
+  const t = r.issues.filter(i => i.source === 'troubleshoot');
+  expect(t.map(i => i.code).sort()).toEqual(['ha-device-problem', 'ha-incident']);
+  expect(t.find(i => i.code === 'ha-incident')!.ids).toEqual(['light.a', 'light.b']);
+  expect(t.find(i => i.code === 'ha-device-problem')!.ids).toEqual(['sensor.c']);
+  expect(r.issues.filter(i => i.code === 'ha-unknown-entity')).toHaveLength(1);
+  expect(r.strictFails).toBe(false);
+  // an incident whose every entity is already reported missing is dropped
+  const only = healthReport({ troubleshoot: { incidents: [{ ...inc, devices: ['s2'] }], devices: [tdev('s2', 'sensor.gone', inc.id)] }, graph: { ambiguous: [], stale: [], warnings: [], unresolved: [{ from: 'model:lamp', to: 'sensor.gone', type: 'binds' }] } });
+  expect(only.issues.some(i => i.source === 'troubleshoot')).toBe(false);
+});
+
+test('cli: health with a snapshot adds the troubleshoot issues', () => {
+  const now = Date.now(), iso = (m: number) => new Date(now - m * 60e3).toISOString();
+  const st = (id: string, dev: string, m: number) => ({ entity_id: id, device_id: dev, platform: 'tuya', state: 'unavailable', last_changed: iso(m), last_updated: iso(m) });
+  writeFileSync(snap, JSON.stringify({ instance: 'x', fetchedAt: iso(0), areas: [], devices: [{ id: 'g1', name: 'g1', integration: 'tuya' }, { id: 'g2', name: 'g2', integration: 'tuya' }], entities: [st('light.t1', 'g1', 30), st('light.t2', 'g2', 31)] }));
+  const j = JSON.parse(hs(['health', file, '--snapshot', snap, '--json']).out);
+  expect(j.issues.filter((i: any) => i.source === 'troubleshoot').map((i: any) => i.code)).toEqual(['ha-incident']);
 });

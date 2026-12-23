@@ -3,7 +3,7 @@
 // Each issue: a stable id (to tell new from old), severity, the affected ids, a suggested action and a Go-to target.
 
 export type Severity = 'error' | 'warning' | 'info';
-export type HealthSource = 'load' | 'strict' | 'geometry' | 'clearance' | 'asset' | 'terrain' | 'ha' | 'publish' | 'drift';
+export type HealthSource = 'load' | 'strict' | 'geometry' | 'clearance' | 'asset' | 'terrain' | 'ha' | 'troubleshoot' | 'publish' | 'drift';
 /** Where the editor or an agent should look: an item/wall/room id, a floor, a file, or a YAML path. */
 export interface GoTo { kind: 'id' | 'floor' | 'file' | 'yaml'; id?: string; floor?: string; path?: string }
 export interface HealthIssue {
@@ -44,6 +44,11 @@ export interface HealthInput {
     unresolved: { from: string; to: string; type: string }[];
     stale: string[];
     warnings: string[];
+  };
+  /** troubleshoot() of the same snapshot (H8, #267): problem devices and shared incidents. Only given when an HA snapshot was. */
+  troubleshoot?: {
+    incidents: { id: string; cause: string; confidence: string; summary: string; evidence: string[]; devices: string[] }[];
+    devices: { device: string; name: string; place: { floor: string | null; room: string | null }; observations: { entity: string; kind: string; text: string }[]; causes: { cause: string; confidence: string; incident?: string }[] }[];
   };
   /** Parcel setback check (`site.parcel`, #253): each building's status against the parcel and its setbacks. */
   parcel?: { building: string | null; status: 'ok' | 'setback' | 'outside'; minDistance: number; nearestEdge: number; short: number; setback: number }[];
@@ -124,7 +129,34 @@ export function healthReport(input: HealthInput): HealthReport {
     for (const w of g.warnings) add('ha', 'warning', 'ha-graph-warning', w, [], 'Check the snapshot and links named.', { kind: 'file', path: 'snapshot' }, w);
   }
 
-  for (const p of input.drift ?? []) add('drift', p.severity, p.code, p.message, p.ids ?? [], p.action, { kind: 'id', id: p.ids?.[0] });
+  // troubleshooting: one issue per incident (not per device), one per problem device no incident explains. An entity the
+  // graph already reports as missing from the snapshot (ha-unknown-entity) is not reported a second time.
+  const t = input.troubleshoot;
+  if (t) {
+    const missing = new Set(out.filter(i => i.code === 'ha-unknown-entity').flatMap(i => i.ids));
+    const byDevice = new Map(t.devices.map(d => [d.device, d]));
+    const entitiesOf = (devs: string[]) => [...new Set(devs.flatMap(k => byDevice.get(k)?.observations.filter(o => o.kind !== 'battery' && o.kind !== 'signal').map(o => o.entity) ?? []))];
+    const covered = new Set<string>();
+    const goto = (devs: string[]): GoTo => { const p = byDevice.get(devs[0] ?? '')?.place; return p?.floor ? { kind: 'floor', floor: p.floor } : { kind: 'file', path: 'snapshot' }; };
+    for (const inc of t.incidents) {
+      inc.devices.forEach(k => covered.add(k));
+      const ents = entitiesOf(inc.devices).filter(e => !missing.has(e));
+      if (!ents.length && inc.devices.some(k => byDevice.has(k))) continue;
+      add('troubleshoot', inc.confidence === 'high' ? 'warning' : 'info', 'ha-incident', `${inc.cause}: ${inc.summary} (${inc.confidence} confidence)`, ents.length ? ents : inc.devices,
+        'Check the hub, router or integration named; details: troubleshoot <house> --snapshot <file>.', goto(inc.devices), inc.id);
+    }
+    for (const d of t.devices) {
+      if (covered.has(d.device) || d.causes.some(c => c.incident)) continue;
+      const ents = [...new Set(d.observations.filter(o => o.kind !== 'battery' && o.kind !== 'signal').map(o => o.entity))].filter(e => !missing.has(e));
+      if (!ents.length) continue;
+      add('troubleshoot', 'info', 'ha-device-problem', `${d.name}: ${d.observations.map(o => o.text).join('; ')}${d.causes[0] ? ` (likely: ${d.causes[0].cause})` : ''}`, ents,
+        'Check the device; details: troubleshoot <house> --snapshot <file>.', goto([d.device]), d.device);
+    }
+  }
+
+  // a binding the graph already reports as missing (ha-unknown-entity) is not reported again as drift-removed.
+  const missingAll = new Set(out.filter(i => i.code === 'ha-unknown-entity').flatMap(i => i.ids));
+  for (const p of input.drift ?? []) if (!(p.code === 'drift-removed' && (p.ids ?? []).some(x => missingAll.has(x)))) add('drift', p.severity, p.code, p.message, p.ids ?? [], p.action, { kind: 'id', id: p.ids?.[0] });
   for (const p of input.publish ?? []) add('publish', p.severity, p.code, p.message, p.ids ?? [], p.action, { kind: 'id', id: p.ids?.[0] });
 
   const seenId = new Set<string>();
