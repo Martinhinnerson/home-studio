@@ -8,7 +8,7 @@ import { drift, driftSummary } from '../core/drift.ts';
 import { modelFromHouse } from '../core/home-graph-model.ts';
 import { planHash, planPreviewHtml, planText, sha256, type BuildManifest } from '../core/publish-plan.ts';
 import { referencedFiles } from '../io/project-deps.ts';
-import { exportReader, isPrivatePath, openProject } from '../io/project.ts';
+import { exportReader, isPrivatePath, openProject, privateMatch } from '../io/project.ts';
 import { applyPlan, makePlan, PublishError, rollback, status, type Draft } from '../io/publish-flow.ts';
 import { parseTarget } from '../io/publish-target.ts';
 import { VIEWER_API } from '../viewer/contract.ts';
@@ -101,7 +101,12 @@ export async function runPublish(argv: string[]): Promise<number> {
       return 0;
     }
     const draft = await makeDraft(house, { viewer: opt.viewer as string | undefined });
-    for (const p of draft.skipped ?? []) console.warn(`left out of the draft (private, outside the folder or unsafe): ${p}`);
+    const project = openProject(resolve(house)), base = dirname(resolve(house));
+    for (const p of draft.skipped ?? []) {
+      const why = privateMatch(project, resolve(base, p));
+      console.warn(why === 'outside' ? `left out of the draft: ${p} is outside the project folder; move it into ${project.kind === 'folder' ? 'assets/' : "the house's folder"}`
+        : `left out of the draft (${why ? `private, ${why}` : 'unsafe path'}): ${p}`);
+    }
     if (sub === 'plan') {
       const plan = await makePlan(t, draft);
       if (opt.preview) await writeFile(resolve(String(opt.preview)), planPreviewHtml(plan));

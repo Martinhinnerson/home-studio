@@ -11,7 +11,7 @@ import {
 } from './project-format.ts';
 
 export { GITIGNORE, MANIFEST, manifestText, newHouseText, parseManifest, PROJECT_EXT, PROJECT_FORMAT, PROJECT_VERSION, ProjectError, projectFiles, relinkAssets } from './project-format.ts';
-export type { NewProject, ProjectFile, ProjectKind, ProjectManifest, ProjectWriter } from './project-format.ts';
+export type { NewProject, ProjectErrorCode, ProjectFile, ProjectKind, ProjectManifest, ProjectWriter } from './project-format.ts';
 export interface ProjectPaths {
   records: string; alts: string; measure: string; measureDir: string; photos: string; links: string; annotations: string;
   capture: string; attachments: string; history: string; assets: string; palettes: string;
@@ -158,7 +158,8 @@ export function exportReader(house: string, read: (p: string) => Promise<Uint8Ar
   return (p) => {
     if (!p.startsWith('library:')) {
       const why = privateMatch(project, resolve(base, p));
-      if (why) return Promise.reject(new ProjectError(why === 'outside' ? `${p} leads outside the project folder; exports do not read it` : `${p} is private (${why}); exports never read it`));
+      if (why) return Promise.reject(new ProjectError(why !== 'outside' ? `${p} is private (${why}); exports never read it`
+        : `${p} ${within(resolve(project.root), resolve(base, p)) === null ? 'is' : 'is a link to a file'} outside the project folder; move it into ${project.kind === 'folder' ? 'assets/' : 'the house\'s folder'}`));
     }
     return read(p);
   };
@@ -182,7 +183,7 @@ export function nodeWriter(root: string): ProjectWriter {
  */
 export async function createProject(folder: string, opts: NewProject): Promise<Project> {
   const to = resolve(folder);
-  if (existsSync(to) && (!isDir(to) || readdirSync(to).length)) throw new ProjectError(`${folder} already exists and is not empty`);
+  if (existsSync(to) && (!isDir(to) || readdirSync(to).length)) throw new ProjectError(`${folder} already exists and is not empty`, 'exists', folder);
   const files = projectFiles(opts);
   const tmp = `${to}.new-${process.pid}`;
   try {

@@ -26,6 +26,17 @@ House measurements carry marks (#362; docs/format.md "Confirmed and guessed meas
 
 Never `confirm` a quantity yourself unless the owner told you the value was measured; `guess` what you estimate.
 
+## Project folders (`project`, #398)
+A project folder `Name.hstudio/` holds `project.yaml`, `house.yaml`, `alts/`, `assets/` (models, textures, palettes,
+references, views), `private/` (records, measuring log and photos, links, annotations) and `history/`; any command
+that takes `<house.yaml>` takes the folder. `hs project new Name.hstudio` makes an empty lot; `hs project info <path>
+[--json]` shows kind, paths, private files and warnings. `hs project migrate v.yaml [--dry-run]` copies a loose house
+and its sidecars into one (references become `assets/...`, alternatives included; `--move` removes the loose files
+after checking the copies); `hs project unmigrate Name.hstudio [--to DIR]` puts the loose layout back. A house file
+must only name files inside the folder: build and publish refuse others ("… is outside the project folder; move it
+into assets/"). `pack` writes `Name-<date>.hstudio` and leaves `private/` and `history/` out unless `--private` /
+`--history`.
+
 ## 1. Inspect
 Start with the summary, never the file. It also gives the **revision** you need for every write.
 
@@ -438,7 +449,7 @@ Assumptions: rectangular footprint (bounding box of the outer walls), floor top 
 `hs records house.yaml list|show <id>|set <id> key=value...|orphans [--json]` keeps what you know about a thing you own: model, maker, serial, exact `size` (WxDxH m), `purchase.{date,shop,price,currency}`, `warranty_until`, `manuals` (paths/urls), `spares`, `service` (`service+="2026-03-01: new filter"`), `ha.entity_id`/`ha.device_id`, `notes`.
 Records live in a sidecar `<house>.records.yaml` (`house.yaml` -> `house.records.yaml`) as `records: {<instance id>: {...}}`, keyed by the instance's stable id (explicit `id:` or the derived uid, see `inspect`). The house file never holds them, and no build, GLB, twin, viewer bundle or snapshot reads the sidecar. `set` refuses an id that is not an instance (`--force` overrides); `orphans` lists records whose instance was deleted (exit 3 if any). YAML comments in the sidecar are kept.
 Privacy: every record is private by default. `private: false` releases, and `public: [model, maker]` lists, only the fields `core/records.ts PUBLIC_FIELDS` allows (model, maker, size, manuals); serial, purchase, warranty, spares, service, HA mapping and notes can never be exported. Any export that wants record data must use `exportFilter(records, target)`.
-**Version control:** the sidecar may hold private data (serials, prices, receipts). Add `*.records.yaml` to the project's `.gitignore` (and keep it out of shared folders and `pack` archives) unless you want it shared; home-studio does not edit your `.gitignore`.
+**Version control:** the sidecar may hold private data (serials, prices, receipts). In a project folder it is `private/records.yaml`, and the `.gitignore` that `project new`/`migrate` write keeps `private/` out of git; beside a loose house add `*.records.yaml` to your `.gitignore` yourself. `pack` leaves it out unless `--private`.
 Not yet: editor panel, merging the public subset into a viewer/card export, attaching manual files into `pack`, warranty/service reminders, bulk import from receipts, per-field `private` flags (today per record plus the `public` list).
 
 ## Guided measurement sessions (`measure`, H3 #262, first slice)

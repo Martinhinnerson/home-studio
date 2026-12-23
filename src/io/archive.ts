@@ -2,6 +2,7 @@
 // and a manifest "hstudio.json" first. Dependency-free: deflate through CompressionStream (Bun, Chrome, Safari 16.4+).
 //
 //   hstudio.json  {"format":"hstudio","version":1,"house":"house.yaml","files":[{"path","size"}...]}
+//                 a project folder adds "project":"project.yaml", and "private"/"history": true when packed (#398 §7)
 //   house.yaml    the house file, bytes as written (comments kept)
 //   models/ textures/ palettes/ references/ views/ ...   any other files of the folder, relative paths
 //
@@ -22,6 +23,11 @@ export interface Manifest {
   format: typeof ARCHIVE_FORMAT;
   version: number;
   house: string;
+  /** A project folder archive (#398): its project.yaml. Absent for a loose house. */
+  project?: string;
+  /** Whether private/ (or a loose house's private sidecars) and history/ were packed (--private, --history). */
+  private?: boolean;
+  history?: boolean;
   files: { path: string; size: number }[];
 }
 
@@ -73,7 +79,7 @@ async function inflate(data: Uint8Array, max: number, name: string): Promise<Uin
 }
 
 // --- writing --------------------------------------------------------------------------------------
-export interface PackInput { house: string; files: Map<string, Uint8Array> }
+export interface PackInput { house: string; files: Map<string, Uint8Array>; project?: string; private?: boolean; history?: boolean }
 
 /** Builds the archive. `files` holds the project (paths relative to the folder, including `house`). Credentials are dropped. */
 export async function packArchive(input: PackInput): Promise<{ bytes: Uint8Array; manifest: Manifest; skipped: string[] }> {
@@ -86,7 +92,12 @@ export async function packArchive(input: PackInput): Promise<{ bytes: Uint8Array
     if (isCredentialPath(p)) { skipped.push(p); continue; }
     paths.push(p);
   }
-  const manifest: Manifest = { format: ARCHIVE_FORMAT, version: ARCHIVE_VERSION, house: input.house, files: paths.map((p) => ({ path: p, size: input.files.get(p)!.length })) };
+  if (input.project !== undefined && !input.files.has(input.project)) throw new ArchiveError(`${input.project} is not in the project`);
+  const manifest: Manifest = {
+    format: ARCHIVE_FORMAT, version: ARCHIVE_VERSION, house: input.house,
+    ...(input.project !== undefined ? { project: input.project } : {}),
+    ...(input.private ? { private: true } : {}), ...(input.history ? { history: true } : {}),
+    files: paths.map((p) => ({ path: p, size: input.files.get(p)!.length })) };
   const entries: [string, Uint8Array][] = [[MANIFEST, te.encode(JSON.stringify(manifest, null, 2) + '\n')], ...paths.map((p) => [p, input.files.get(p)!] as [string, Uint8Array])];
   return { bytes: await zipEntries(entries), manifest, skipped };
 }
@@ -195,6 +206,7 @@ export async function unpackArchive(bytes: Uint8Array, limits: Partial<ArchiveLi
   if (!Number.isInteger(manifest.version) || manifest.version < 1) throw new ArchiveError(`${MANIFEST}: bad version`);
   if (manifest.version > ARCHIVE_VERSION) throw new ArchiveError(`archive version ${manifest.version} is newer than this editor reads (${ARCHIVE_VERSION}): update home-studio`);
   if (typeof manifest.house !== 'string' || !files.has(manifest.house)) throw new ArchiveError(`missing required entry: the house file ${JSON.stringify(manifest.house)}`);
+  if (manifest.project !== undefined && (typeof manifest.project !== 'string' || !files.has(manifest.project))) throw new ArchiveError(`missing required entry: the project file ${JSON.stringify(manifest.project)}`);
   if (!Array.isArray(manifest.files)) throw new ArchiveError(`${MANIFEST}: no file list`);
   for (const f of manifest.files) if (!files.has(f?.path)) throw new ArchiveError(`missing required entry: ${f?.path}`);
   return { manifest, files };
