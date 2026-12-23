@@ -51,10 +51,11 @@ export function parseChatRequest(v: unknown, providers: readonly ProviderId[]): 
 }
 
 /** The context as the agent reads it: a short block before the message. Empty without context. */
-export function contextText(ctx?: ChatContext): string {
-  if (!ctx) return '';
+export function contextText(ctx: ChatContext = {}, changed = false): string {
   const one = (s: string) => s.replace(/\s+/g, ' ').trim();
   const rows: string[] = [];
+  // without this a model answers from what it read before, such as names that an accepted proposal has changed
+  if (changed) rows.push('draft: edited since your last answer, inspect again');
   if (ctx.view) rows.push(`view: ${ctx.view}`);
   if (ctx.floor) rows.push(`floor: ${one(ctx.floor)}`);
   if (ctx.selection?.length) rows.push(`selected: ${ctx.selection.map((r) => `${one(r.kind)} ${one(r.id)} "${one(r.label)}"`).join('; ')}`);
@@ -64,7 +65,7 @@ export function contextText(ctx?: ChatContext): string {
 /** As `inspect` reports it: sha256 of the file's bytes, base64url. */
 export const revisionOf = (text: string) => createHash('sha256').update(Buffer.from(text, 'utf8')).digest('base64url');
 
-interface Conversation { id: string; folder: string; provider?: ProviderId; session?: string; busy: boolean; used: number }
+interface Conversation { id: string; folder: string; provider?: ProviderId; session?: string; revision?: string; busy: boolean; used: number }
 export interface Turn { run(emit: (e: AgentEvent) => void, signal: AbortSignal): Promise<void> }
 export interface SessionsOptions {
   providers: Provider[];
@@ -159,7 +160,8 @@ export class AgentSessions {
       const tmp = `${house}.${randomBytes(6).toString('hex')}.tmp`;
       await writeFile(tmp, req.draft.text, { mode: 0o600 });
       await rename(tmp, house);
-      const revision = revisionOf(req.draft.text), context = contextText(req.context);
+      const resume = c.provider === provider.id ? c.session : undefined;
+      const revision = revisionOf(req.draft.text), context = contextText(req.context, !!resume && c.revision !== revision);
       emit({ type: 'start', revision, sent: { message: req.message.length, draft: req.draft.text.length, context: context.length } });
 
       const seen = new Map<string, string>();
@@ -185,7 +187,6 @@ export class AgentSessions {
         }
       }));
 
-      const resume = c.provider === provider.id ? c.session : undefined;
       const result = await provider.turn({ folder: c.folder, house, revision, prompt: context + req.message, message: req.message, resume, signal: ac.signal },
         (e: ProviderEvent) => {
           if (ac.signal.aborted) return;
@@ -197,6 +198,7 @@ export class AgentSessions {
       if (ac.signal.aborted) throw ac.signal.reason;
       c.provider = provider.id;
       c.session = result.session;
+      c.revision = revision;
       emit({ type: 'done', ...(result.usage ? { usage: result.usage } : {}) });
     } catch (e) {
       const f = ac.signal.aborted && ac.signal.reason instanceof AgentFailure ? ac.signal.reason : e;

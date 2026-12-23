@@ -40,8 +40,8 @@ args = ["/path/to/home-studio/src/cli/main.ts", "mcp", "/path/to/project"]
 | --- | --- | --- |
 | `inspect` | Summary and revision, element rows, `since` a revision | `inspect` |
 | `query` | `contents`, `near`, `clearance`, `violations`, `ground`, `spans`, `adjacent`, `place`, `footprint` | `query` |
-| `health` | Load warnings, geometry, clearance, assets, terrain; `since` lists new issues | `health` |
-| `preview` | Floor or site plan as a PNG image; `marks: true` numbers the objects | `preview --view plan` |
+| `health` | Load warnings, geometry, clearance, assets, terrain; with `snapshot` files also Home Assistant bindings; `since` lists new issues | `health` |
+| `preview` | Floor or site plan as a PNG image, or the floor in 3D with `view: "iso"` (needs Chrome); `marks: true` numbers the objects | `preview` |
 | `dry_run` | Edit operations or a semantic command, not written; `preview: true` adds before/after | `edit`, `do` |
 | `proposal` | Edits staged for the owner to review, see [Proposals](#proposals) | `propose` |
 | `recipe` | [Modelling recipes](#recipes): list, show, dry run, propose, apply | `recipe` |
@@ -64,8 +64,28 @@ as `invalid_input`, `stale_revision` (with the current `revision`), `not_found`,
 how much there is and which `offset` continues it; after `apply`, use `inspect` with `since` instead, so nothing is
 written twice.
 
-A client can cancel a call: a reading call's process is stopped and no answer is sent, and at most four run at once.
+A client can cancel a call: a reading call's process is stopped and no answer is sent, and at most four run at once. A 3D preview's process is asked to stop first, so that it closes its Chrome (it is killed after a minute if it does not); closing the server does the same.
 A call that writes any file (`apply`, `recipe` `propose` and `apply`, and every `proposal` action but `list`, `show` and a plain `check`) is left to finish once started, so that it cannot leave a lock file or a half-done state behind.
+
+## Previews and health
+
+`preview` draws the plan unless `view` is `"iso"`, the same image as `preview <house> --fast` (720 px wide); `pixels`
+sets another size. It starts headless Chrome on your computer, which only reaches the preview's own local page and the
+models in the house's folder, and gives up after two minutes. `floor`, `focus` (an item, stair or wall, not a room) and
+`marks` work in both views; `layers` and `bounds` are for the plan. Without Chrome the call fails with `render_failed`.
+
+```json
+{"name": "preview", "arguments": {"view": "iso", "floor": "upstairs", "marks": true}}
+{"name": "health", "arguments": {"snapshot": ["ha.json"]}}
+```
+
+`health` takes up to 4 `snapshot` files, `.json` inside the project folder, as `knowledge` does (CLI:
+`health house.yaml --snapshot ha.json`).
+
+The [editor chat](agent-chat.md) runs this server read-only and may use both, the 3D view included: it sees the
+conversation's copy of the draft and can change nothing with it. That copy is only
+`house.yaml`, so for a house with model files of its own the chat's 3D preview fails with "Missing models" (the plan
+works), and its `health` calls those files missing.
 
 ## Proposals
 
@@ -147,11 +167,11 @@ put one in the project folder only if that is all right.
 - Only `.yaml`/`.yml` house files inside the given folder. `..`, outside paths and symlinks that lead out are refused,
   and `apply`, `accept` and `undo` do not write through a symlink. Any such file in the folder can be read, so give it the project folder,
   not your home folder.
-- `knowledge` also opens `.json` snapshot and links files (16 MiB at most) inside the folder, with the same refusals.
+- `knowledge` and `health` also open `.json` snapshot and links files (16 MiB at most) inside the folder, with the same refusals.
 - This limits what the tools will open. It is not a sandbox: your agent may have other ways to read files, and it does
   not guard against another program swapping links while a call runs.
-- No Home Assistant control, no publishing and no live connection. No 3D or iso preview, no `build`, no
-  `health --snapshot` and no other `query graph` commands; use the CLI for those.
+- No Home Assistant control, no publishing and no live connection. No elevation preview, no `build` and no other
+  `query graph` commands; use the CLI for those.
 - Like the CLI, `inspect` and edits remember revision summaries in `$HOME_STUDIO_CACHE` or the temporary folder.
 - Each call starts a Bun process, about 0.4 s on a current Mac.
 

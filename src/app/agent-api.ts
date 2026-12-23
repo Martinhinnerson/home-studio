@@ -6,6 +6,7 @@
 // this server (no cross-site requests) and a POST is JSON (so a plain form cannot send one). When HOME_STUDIO_HOST is
 // not a loopback address the chat is off. Bodies, messages and drafts are never logged.
 import { createClaudeProvider, type ClaudeOptions } from '../agent/claude.ts';
+import { createCodexProvider, type CodexOptions } from '../agent/codex.ts';
 import { createFakeProvider } from '../agent/fake.ts';
 import { AgentFailure, type Provider } from '../agent/provider.ts';
 import { AgentSessions, CONVERSATION, parseChatRequest, type SessionsOptions } from '../agent/sessions.ts';
@@ -17,6 +18,9 @@ export interface AgentApiOptions {
   /** offer the fake provider (default: HOME_STUDIO_AGENT_FAKE=1) */
   fake?: boolean;
   claude?: ClaudeOptions;
+  /** the Codex provider's options, or false for none. A server with the fake provider (tests, browser checks) offers
+   *  Codex only when this is given, so a check never reaches a real model. */
+  codex?: CodexOptions | false;
   /** replaces the providers (tests) */
   providers?: Provider[];
   sessions?: Omit<SessionsOptions, 'providers'>;
@@ -68,7 +72,8 @@ export function createAgentApi(opt: AgentApiOptions = {}) {
   const host = opt.host ?? process.env.HOME_STUDIO_HOST ?? '127.0.0.1';
   const enabled = isLoopbackHost(host);
   const fake = opt.fake ?? process.env.HOME_STUDIO_AGENT_FAKE === '1';
-  const providers = opt.providers ?? [createClaudeProvider(opt.claude), ...(fake ? [createFakeProvider()] : [])];
+  const codex = opt.codex ?? (fake ? false : {});
+  const providers = opt.providers ?? [createClaudeProvider(opt.claude), ...(codex ? [createCodexProvider(codex)] : []), ...(fake ? [createFakeProvider()] : [])];
   const sessions = new AgentSessions({ ...opt.sessions, providers });
 
   async function info(): Promise<AgentInfo> {

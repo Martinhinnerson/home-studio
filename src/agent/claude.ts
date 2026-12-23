@@ -17,7 +17,10 @@ You cannot change the draft. To suggest changes, create a proposal (tool proposa
 from inspect, groups of edit operations; dry_run help="ops" lists them). The person reviews proposals in the editor.
 The draft can change between messages: inspect again before relying on earlier answers or proposing.
 Each message may start with an [Editor] block saying what the person is looking at and has selected.
-Answer briefly, in the person's language. Metres and degrees.`;
+The editor shows each proposal as a card with Accept and Reject under your answer; you cannot accept or withdraw one.
+You are not told what they decided: an older, now stale proposal may be one they accepted, so check the draft first.
+Answer briefly, in the person's language, in plain sentences and short lists (no headings or tables). Call rooms and
+things by name. Metres and degrees.`;
 
 /** The MCP configuration: only home-studio, read-only, for the conversation's house folder. */
 export function mcpConfig(houseDir: string, bun = process.execPath, main = MAIN) {
@@ -86,7 +89,7 @@ export function createClaudeProvider(opt: ClaudeOptions = {}): Provider {
         const timer = setTimeout(() => p.kill('SIGKILL'), 10_000);
         const [out, status] = await Promise.all([new Response(p.stdout).text(), p.exited]);
         clearTimeout(timer);
-        return status === 0 ? { version: out.trim().split('\n')[0]!.slice(0, 80) } : { error: `claude --version ended with status ${status}` };
+        return status === 0 ? { version: out.trim().split('\n')[0]!.replace(/\s*\(Claude Code\)$/, '').slice(0, 80) } : { error: `claude --version ended with status ${status}` };
       } catch (e) { return { error: `claude could not start: ${(e as Error).message.slice(0, 120)}` }; }
     })() };
     return checked.info;

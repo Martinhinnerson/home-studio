@@ -60,7 +60,7 @@ function parse(args: string[]) {
   if (pos.length !== 1) throw new QueryError('expected one house file. See inspect --help');
   if (opts.since && Object.keys(opts).some(k => k !== 'since' && k !== 'limit')) throw new QueryError('--since only combines with --limit');
   if (opts.kind && !kinds.includes(opts.kind)) throw new QueryError('unknown kind ' + opts.kind);
-  const select = opts.fields?.split(',') ?? ['id','kind','floor','type','at','bounds','approx','certainty'];
+  const select = opts.fields?.split(',') ?? ['id','kind','floor','type','name','at','bounds','approx','certainty'];
   if (select.some(k => !fields.includes(k))) throw new QueryError('unknown field. See inspect --help');
   const limit = Number(opts.limit ?? 20);
   if (!Number.isInteger(limit) || limit < 1 || limit > 100) throw new QueryError('limit must be 1..100');

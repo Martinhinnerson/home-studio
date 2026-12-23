@@ -25,6 +25,7 @@ export const CHANGE: Record<'ops' | 'do', Schema> = {
 };
 
 const B: Schema = { type: 'boolean' };
+const SNAPSHOTS: Schema = { type: 'array', items: S };
 /** `proposal` actions; the second list changes the house (or decides a proposal) and needs --write. */
 export const PROPOSAL_ACTIONS = ['create', 'list', 'show', 'check'], PROPOSAL_WRITES = ['accept', 'reject', 'undo'];
 
@@ -39,8 +40,11 @@ const recipe = (write: boolean): Tool => ({
 
 /** Read-only questions about the model joined to Home Assistant snapshot files (core/home-knowledge.ts). */
 const knowledge = read('knowledge', 'Model + HA snapshot files: window contacts, batteries, links. answer: present|absent|unknown.',
-  object({ ask: { type: 'string', enum: ['windows', 'batteries', 'links'] }, snapshot: d({ type: 'array', items: S }, '.json'), links: S,
+  object({ ask: { type: 'string', enum: ['windows', 'batteries', 'links'] }, snapshot: SNAPSHOTS, links: S,
     floor: S, room: S, rel: S, answer: S, fresh: S, fields: S, limit: I, cursor: S }, ['ask']));
+
+/** Whether a call starts Chrome (the 3D preview): such a process is asked to stop, so that it can close Chrome. */
+export const browses = (tool: string, args: Record<string, unknown>) => tool === 'preview' && args.view === 'iso';
 
 /** Whether a call writes any file: such a call is never killed halfway. */
 export const writes = (tool: string, args: Record<string, unknown>) => tool === 'apply'
@@ -62,12 +66,12 @@ export function tools(write: boolean): Tool[] {
       object({ house: d(S, 'file in the project (default house.yaml)'), floor: S, kind: S, id: S, fields: d(S, 'comma list, e.g. id,type,at,ref'), bounds: d(S, 'xmin,ymin,xmax,ymax'), limit: I, cursor: S, since: S, offset: I })),
     read('query', 'Spatial questions, compact text (metres). target: contents/adjacent/place=room, near=id or x,y, clearance/footprint=id, spans=wall or room, ground="x,y x,y". place needs size "w,d".',
       object({ command: { type: 'string', enum: QUERY_COMMANDS }, target: S, floor: S, radius: N, limit: I, size: S, rot: S, grid: N, clear: N, width: N, depth: N, height: N, fields: S, json: { type: 'boolean' }, offset: I }, ['command'])),
-    read('health', 'Check load warnings, geometry, clearance, assets, terrain. since=REV lists only new issues.',
-      object({ since: S, json: { type: 'boolean' }, offset: I })),
-    read('preview', 'Floor plan PNG. floor "site" is the garden; focus frames an element.',
-      object({ floor: S, focus: S, layers: d(S, 'comma list: rooms,walls,furniture,devices,labels,ids,relief'), pixels: I,
-        bounds: d(S, 'crop x0,y0,x1,y1'), marks: d({ type: 'boolean' }, 'number the objects; the text maps numbers to ids') })),
-    read('dry_run', 'Try a change, not written. First call help="ops" (or an op name, or "do"). preview=true adds a before/after plan.',
+    read('health', 'Load warnings, geometry, clearance, assets, terrain, HA (snapshot). since=REV: only new.',
+      object({ since: S, snapshot: SNAPSHOTS, json: B, offset: I })),
+    read('preview', 'Floor plan PNG; view "iso" is 3D. floor "site" = garden; focus frames.',
+      object({ view: { type: 'string', enum: ['plan', 'iso'] }, floor: S, focus: S, layers: d(S, 'comma list: rooms,walls,furniture,devices,labels,ids,relief'), pixels: I,
+        bounds: d(S, 'crop x0,y0,x1,y1'), marks: d({ type: 'boolean' }, 'number objects; text maps them to ids') })),
+    read('dry_run', 'Try a change, not written. First call help="ops" (or an op name, or "do"). preview=true: before/after plan.',
       object({ ...CHANGE, expect: d(S, 'revision; needed for ids like main.walls[0]'), preview: B, floor: S, help: S, offset: I })),
     proposal(write),
     recipe(write),

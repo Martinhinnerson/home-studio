@@ -22,6 +22,7 @@ const USAGE = `usage:
   home-studio register <house.yaml> --control "x,y=E,N" ...   |   import-parcel <house.yaml> <outline>  (register --help)
   home-studio terrain import <house.yaml> <file> --origin E,N  (terrain --help)
   home-studio preview <house.yaml> --out view.png [--floor ID] [--focus UID] [--view iso|plan] [--fast]
+  home-studio marks   <legend.marks.json...> [--house house.yaml] [N...]  (what the numbers on a marked preview are)
   home-studio inspect <house.yaml> [filters]  (inspect --help for examples)
   home-studio query   <house.yaml> <contents|near|clearance|violations|ground|profile> ...  (query --help)
   home-studio palette <import|list|search|remove> ...  (palette --help)
@@ -50,6 +51,7 @@ const USAGE = `usage:
   home-studio sun     <house.yaml> [--date YYYY-MM-DD] [--lat N --lon E] [--north DEG] [--json]  (hours of direct sun per window)
   home-studio capture <house.yaml> import <scan.json|plan.csv>|list|confirm <id> [value]|adopt  (assisted capture: suggestions from a room scan or measured plan, adopted as an alternative)
   home-studio alt create|list|compare|adopt|apply-preview <house.yaml> ...  (design alternatives against a base revision, compare, adopt)
+  home-studio trial run|compare|list|adopt|propose|discard <house.yaml> <set> ...  (isolated layout trials from one revision: compare clearance, collisions, storage, structure)
   home-studio coverage <house.yaml> [--floor F] [--kind motion|camera] [--json]  (sensor/camera coverage per room, candidate positions)
   home-studio task    <list|show|add|take|note|done|drop|next> ...  (task --help)
   home-studio investigate <house.yaml> --history f.json [--traces f.json] why <entity> [--at ISO] | room <R> --from ISO --to ISO [--json]  (K7: recorded vs inferred causes)
@@ -106,6 +108,7 @@ async function main() {
   if (cmd === 'propose') { process.exitCode = await (await import('./propose.ts')).runPropose(rest); return; }
   if (cmd === 'recipe') return (await import('./recipe.ts')).runRecipeCli(rest);
   if (cmd === 'edit') return (await import('./edit.ts')).runEdit(rest);
+  if (cmd === 'marks') { process.exitCode = await (await import('./mark-refs.ts')).runMarks(rest); return; }
   if (cmd === 'preview') return (await import('./preview.ts')).runPreview(rest);
   if (cmd === 'palette') { process.exitCode = await (await import('./palette.ts')).runPalette(rest); return; }
   if (cmd === 'pack' || cmd === 'unpack') { process.exitCode = await (await import('./archive.ts')).runArchive(cmd, rest); return; }
@@ -134,6 +137,7 @@ async function main() {
   if (cmd === 'sun') { process.exitCode = await (await import('./sun.ts')).runSun(rest); return; }
   if (cmd === 'capture') { process.exitCode = await (await import('./capture.ts')).runCapture(rest); return; }
   if (cmd === 'alt') { process.exitCode = await (await import('./alt.ts')).runAlt(rest); return; }
+  if (cmd === 'trial') { process.exitCode = await (await import('./trial.ts')).runTrial(rest); return; }
   if (cmd === 'coverage') { process.exitCode = await (await import('./coverage.ts')).runCoverage(rest); return; }
   if (cmd === 'task') return (await import('./task.ts')).runTaskCli(rest);
   if (cmd === 'library') return (await import('./library.ts')).runLibrary(rest);

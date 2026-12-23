@@ -20,7 +20,7 @@ export interface MarkLegend {
 export interface Unlabelled { count: number; ids: string[]; hint: string }
 
 export class MarkError extends Error {
-  constructor(readonly code: 'invalid' | 'stale' | 'image' | 'unknown', message: string) { super(message); }
+  constructor(readonly code: 'invalid' | 'stale' | 'image' | 'unknown' | 'ambiguous', message: string) { super(message); }
 }
 
 /** What "move 7" means: the object numbered n in this image of this house revision. `revision` is the

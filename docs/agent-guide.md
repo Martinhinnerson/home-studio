@@ -286,9 +286,25 @@ image size. At most 40 are labelled (`--max-marks`); the rest are counted and ca
 
 The legend file records the view, crop, floor, revision and the image's size and SHA-256. With `--idmap` it also
 maps each flat colour to an object (`"#3c6ef2":{"id":"kitchen","kind":"room"}`); black is nothing. An object wholly
-under others has an entry but no pixels. To turn "move 7" back into an id, use `resolveMark(legend, 7, revision,
-imageSha256?)` from `src/cli/marks.ts`: it refuses a stale revision, another image or an unlabelled number. Edit
-commands do not accept mark numbers yet (#313).
+under others has an entry but no pixels.
+
+"Move 7" goes straight into an edit: write `"#7"` as the target and name the image's legend. `marks` is the compact
+lookup, to check what a number is first:
+
+```console
+$ hs marks kitchen.marks.json --house house.yaml 7
+{"version":1,"legends":[{"image":"ykTPLV4HayXv","view":"plan","floor":"ground","revision":"Y6AWmSxo…","stale":false,
+ "marks":{"7":["ground:fridge:fridge","device","fridge"]}}]}
+$ echo '[{"op":"move","id":"#7","at":[5.2,4.1]}]' | hs edit house.yaml --legend kitchen.marks.json --image kitchen.png
+{"version":1,…,"dryRun":true,"changes":[{"id":"ground:fridge:fridge",…}],"resolved":[{"ref":"#7","n":7,"id":"ground:fridge:fridge",…,"image":"ykTPLV4HayXv"}]}
+```
+
+`--image` is optional and proves the legend is the one of the picture you are looking at. With several `--legend`
+flags write `"#7@ykTPLV"` (6 or more characters of the image hash). Nothing is guessed: an unqualified number over
+two images is `mark_ambiguous`, another image's legend `mark_image`, a number the image does not show `mark_unknown`
+(all exit 2), and a house changed since the image was drawn is `mark_stale` (exit 3; render again). A matched legend
+stands in for `--expect` on a dry run; `--write` still needs it. A number that resolves to an index id
+(`ground.walls[2]`) is refused after an earlier operation that may renumber it. The MCP tools do not take `#7` yet.
 
 The site plan takes the same `--marks`, `--idmap` and `--bounds`; it labels `features` and `items` (outdoor
 things), legend `floor` is `site`, and the house is black in the ID map. MCP `preview` with `floor: "site"`,

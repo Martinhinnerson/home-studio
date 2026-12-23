@@ -5,10 +5,13 @@ import { dirname } from 'node:path';
 import { renderEditPreview } from './edit-preview.ts';
 import { recordRevision } from './inspect.ts';
 import { CliFailure } from './failure.ts';
+import { loadLegends, resolveBatch, type Resolved } from './mark-refs.ts';
+import { MarkError } from './marks.ts';
 import { CommandError, commandHelp, stageCommands } from '../app/commands.ts';
 
 const help = `home-studio edit <house.yaml> [--expect REV] [--dry-run | --write]
   [--preview OUT.png [--view plan|3d] [--floor ID]] [--unlock ID:QTY[,ID:QTY...] [--reconfirm]]
+  [--legend FILE.marks.json]... [--image FILE]
 Read 1..100 JSON operations (at most 64 KiB) on stdin. Default is dry run.
 To commit, pass --write --expect REV using the revision from inspect. Cooperating
 writers use a lock. Avoid concurrent external saves during the final rename.
@@ -20,6 +23,11 @@ after earlier operations. "as" binds a target for later operations via "@alias".
 Lengths are metres or text ("90 cm", "2,4 m"). Points are [x, y] metres.
 Losing a Home Assistant binding (door sensor, room area, motion) needs "drop_refs": true.
 A file may start empty: house.init, then floor.add.
+Numbered references (preview --marks): with --legend, a target field (id, wall, opening, room, sensor, stair,
+feature, gate, refs) may be "#7", the object numbered 7 in that image. With several legends write "#7@<image>",
+the first characters (6 or more) of the image's SHA-256 as the legend records it; --image FILE keeps only the
+legend of exactly that file. Refused: ambiguous, another image's legend, or a house changed since it was drawn
+(exit 3). A matched legend stands in for --expect on a dry run; --write still needs it. JSON gains "resolved".
 Confirmed measurements (#362, docs/agent-guide.md "Certainty"): a batch that changes a quantity marked
 confirmed (directly, or through a joined wall, a default ...) is refused. Only with the owner's say-so:
 --unlock w1:length (or w1:all) allows it (the same as an "unlock" op in the batch); the quantity becomes
@@ -40,13 +48,16 @@ export interface EditRequest {
   preview?: string; view?: string; floor?: string;
   /** "<id>:<quantity>" a confirmed quantity this batch may change (#362); reconfirm keeps it confirmed. */
   unlock?: string[]; reconfirm?: boolean;
+  /** Marks legends that "#7" references in the batch are read from (#313); `image` picks the one of that file. */
+  legends?: string[]; image?: string;
   /** The operations, read only once the revision has been checked. Errors count as invalid input. */
   batch: () => Promise<unknown>;
 }
 
 async function failure(e: unknown, status: number, file?: string): Promise<CliFailure> {
   if (e instanceof CommitConflict) status = 3;
-  const code = status === 3 ? 'stale_revision' : status === 1 ? 'io_failed' : 'invalid_input';
+  if (e instanceof MarkError) status = e.code === 'stale' ? 3 : 2;
+  const code = e instanceof MarkError ? 'mark_' + e.code : status === 3 ? 'stale_revision' : status === 1 ? 'io_failed' : 'invalid_input';
   const details = e instanceof CommandError ? {index:e.index,target:e.target.slice(0,128),field:e.field?.slice(0,64)} : {};
   // A stale write names the current revision so the agent can retry without another inspect.
   let current: string | undefined;
@@ -55,7 +66,7 @@ async function failure(e: unknown, status: number, file?: string): Promise<CliFa
 }
 
 /** Stage a batch on a house file, and commit it with `write`. Throws CliFailure. */
-export async function editHouse({ file, expected, write = false, preview, view = 'plan', floor, batch, unlock, reconfirm }: EditRequest) {
+export async function editHouse({ file, expected, write = false, preview, view = 'plan', floor, batch, unlock, reconfirm, legends = [], image }: EditRequest) {
   let status = 1;
   try {
     status = 2;
@@ -70,8 +81,12 @@ export async function editHouse({ file, expected, write = false, preview, view =
     recordRevision(file, bytes.toString('utf8'), revision);   // so inspect --since can diff against the state before this edit
     status = 2;
     let commands = await batch() as Parameters<typeof stageCommands>[1];
+    let resolved: Resolved[] = [];
+    const marked = await loadLegends(legends, image);
+    ({ commands, resolved } = resolveBatch(commands, marked, revision) as { commands: typeof commands; resolved: Resolved[] });
     if (unlock?.length && Array.isArray(commands)) commands = [...commands, { op: 'unlock', quantities: unlock, ...(reconfirm ? { reconfirm: true } : {}) } as any];
-    const { document, changes, warnings } = stageCommands(bytes.toString('utf8'), commands, !expected);
+    const { document, changes, warnings } = // a legend that matched proves which revision a dry run's index and derived ids belong to; --write needs --expect anyway
+    stageCommands(bytes.toString('utf8'), commands, !expected && !resolved.length);
     let resultRevision = revision;
     if (write) {
       status = 1;
@@ -85,7 +100,7 @@ export async function editHouse({ file, expected, write = false, preview, view =
       status = 1;
       summary = await renderEditPreview(changes, document, { out: preview, view: view as 'plan'|'3d', floor, source: bytes.toString('utf8'), dir: dirname(file) });
     }
-    return {version:1, revision:resultRevision, dryRun:!write, units:'m', changes, warnings:warnings.slice(0,5), ...(summary ? {preview:{...summary, sourceBytes:bytes.length}} : {})};
+    return {version:1, revision:resultRevision, dryRun:!write, units:'m', changes, warnings:warnings.slice(0,5), ...(resolved.length ? {resolved} : {}), ...(summary ? {preview:{...summary, sourceBytes:bytes.length}} : {})};
   } catch (e) {
     throw await failure(e, status, file);
   }
@@ -108,6 +123,8 @@ export async function runEdit(args: string[]) {
   try {
     let expected: string | undefined, dry = false, write = false;
     let preview: string | undefined, view = 'plan', floor: string | undefined, unlock: string[] | undefined, reconfirm = false;
+    const legends: string[] = [];
+    let image: string | undefined;
     for (let i=0; i<args.length; i++) {
       const arg = args[i];
       if (arg === '--json') continue;   // output is always JSON
@@ -119,9 +136,11 @@ export async function runEdit(args: string[]) {
       else if (arg === '--floor' && !floor && args[i+1] && !args[i+1].startsWith('--')) floor = args[++i];
       else if (arg === '--unlock' && args[i+1] && !args[i+1].startsWith('--')) unlock = [...(unlock ?? []), ...args[++i].split(',').map((x) => x.trim()).filter(Boolean)];
       else if (arg === '--reconfirm' && !reconfirm) reconfirm = true;
+      else if (arg === '--legend' && args[i+1] && !args[i+1].startsWith('--')) legends.push(args[++i]);
+      else if (arg === '--image' && !image && args[i+1] && !args[i+1].startsWith('--')) image = args[++i];
       else if (!arg.startsWith('-') && !file) file = arg;
       else if (!arg.startsWith('-') && file) throw new Error(`invalid arguments: unexpected argument ${arg}. See edit --help`);
-      else if (['--expect','--preview','--view','--floor','--unlock'].includes(arg)) throw new Error(`invalid arguments: ${arg} needs a value, given once. See edit --help`);
+      else if (['--expect','--preview','--view','--floor','--unlock','--legend','--image'].includes(arg)) throw new Error(`invalid arguments: ${arg} needs a value, given once. See edit --help`);
       else throw new Error(`invalid arguments: unknown or repeated flag ${arg}. See edit --help`);
     }
     if (write && !expected) throw new Error('--write requires --expect REV from inspect');
@@ -130,8 +149,9 @@ export async function runEdit(args: string[]) {
     if (!preview && (floor || view !== 'plan')) throw new Error('--view and --floor need --preview');
     if (view !== 'plan' && view !== '3d') throw new Error('--view is plan or 3d');
     if (reconfirm && !unlock) throw new Error('--reconfirm needs --unlock');
+    if (image && !legends.length) throw new Error('--image needs --legend');
     if (!file) throw new Error('expected a house file. See edit --help');
-    console.log(JSON.stringify(await editHouse({ file, expected, write, preview, view, floor, batch: readBatch, unlock, reconfirm })));
+    console.log(JSON.stringify(await editHouse({ file, expected, write, preview, view, floor, batch: readBatch, unlock, reconfirm, legends, image })));
   } catch (e) {
     const f = e instanceof CliFailure ? e : await failure(e, 2, file);
     console.log(JSON.stringify(f.body));

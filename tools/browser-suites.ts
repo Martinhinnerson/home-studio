@@ -40,6 +40,7 @@ export const SUITES: Suite[] = [
   { name: 'wall-handles', script: 'wall-handles', secs: 8, paths: ['src/app/{tool-wall-handles,tool-walls,tools,tool-input,object-states}.ts', 'src/core/edit-ops.ts', 'test/browser/wall-handles.ts'] },
   { name: 'repeat-row', script: 'repeat-row', secs: 3, paths: ['src/app/tool-repeat.ts', 'src/app/tool-move.ts', 'src/app/tool-ui.ts', 'src/app/tool-base.ts'] },
   { name: 'preview-marks', script: 'preview-marks', secs: 8, paths: ['src/cli/{preview,render-marks,render-iso-marks,marks}.ts', 'src/app/{viewport,cutaway,three-scene}.ts', 'test/browser/preview-marks.ts'] },
+  { name: 'mcp-preview', script: 'mcp-preview', secs: 20, paths: ['src/cli/mcp/**', 'src/cli/{preview,chrome}.ts', 'test/browser/mcp-preview.ts'] },
   { name: 'pathpick', script: 'pathpick', secs: 8, paths: ['src/app/tools.ts', 'src/app/tool-site.ts', 'src/app/site-pick.ts', 'test/browser/pathpick.ts'] },
   { name: 'site-areas', script: 'site-areas', secs: 8, paths: ['src/app/tools.ts', 'src/app/tool-site.ts', 'src/app/site-pick.ts', 'src/app/plan-site.ts', 'src/geom/site-features.ts', 'test/browser/site-areas.ts'] },
   { name: 'garden', script: 'garden', secs: 6, paths: ['src/core/ops/garden.ts', 'src/app/tool-site.ts', 'src/app/panel-site.ts', 'src/geom/site-features.ts', 'src/core/site-features.ts'] },

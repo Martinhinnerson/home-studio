@@ -54,7 +54,8 @@ async function fresh(files: (string | undefined)[]) {
 const modelReader = (dir: string) => async (p: string) =>
   new Uint8Array(await readFile(p.startsWith('library:') ? join(LIBRARY, p.slice(8)) : resolve(dir, p)));
 
-export async function runPreview(args: string[], emit: (summary: object) => void = (o) => console.log(JSON.stringify(o))) {
+/** `signal` (3D view): abort closes this call's Chrome and rejects. The caller then handles SIGINT and SIGTERM itself. */
+export async function runPreview(args: string[], emit: (summary: object) => void = (o) => console.log(JSON.stringify(o)), signal?: AbortSignal) {
   const { values, positionals } = parseArgs({ args, allowPositionals: true, options: {
     view: { type: 'string', default: 'iso' }, floor: { type: 'string' }, focus: { type: 'string' },
     out: { type: 'string' }, fast: { type: 'boolean' }, help: { type: 'boolean' },
@@ -216,8 +217,14 @@ export async function runPreview(args: string[], emit: (summary: object) => void
   // Only serve editor code. Supply the document and local models privately to this tab.
   const server = serveEditor(() => new Map());
   try {
-    const browser = await launchChrome();
+    signal?.throwIfAborted();
+    // without the handlers playwright would close Chrome itself on a signal and leave this process waiting
+    const browser = await launchChrome(signal ? { handleSIGINT: false, handleSIGTERM: false, handleSIGHUP: false } : {});
+    let closing: Promise<void> | undefined;
+    const close = () => (closing ??= closeChrome(browser));
+    signal?.addEventListener('abort', close, { once: true });
     try {
+      signal?.throwIfAborted();   // aborted while Chrome was starting
       const page = await browser.newPage({ viewport: { width, height } });
       await page.route('**/*', async route => {
         const url = new URL(route.request().url());
@@ -274,6 +281,6 @@ export async function runPreview(args: string[], emit: (summary: object) => void
         floorBoundsMetres: fb.map(m), focusBoundsMetres: fr?.map(m), viewCornersOnFloorMetres: bounds,
         ...(marked ? { revision: revisionOf(text), legend: legendFile, marks: marked.marks, unlabelled: marked.unlabelled, hidden: marked.hidden } : {}),
         missingModels, shadows: false, ms: Math.round(performance.now() - t0), warnings: warnings.slice(0, 3) });
-    } finally { await closeChrome(browser); }
+    } finally { signal?.removeEventListener('abort', close); await close(); }
   } finally { server.stop(true); }
 }

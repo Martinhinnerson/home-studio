@@ -33,7 +33,7 @@ elements (rebased by stable id, else position). A conflict reports both sides an
 alternative original-<date>. 'apply-preview' shows what adopt would do. Exit 2 invalid input, 3 stale or conflict.`;
 
 const digest = (b: Buffer | string) => createHash('sha256').update(b).digest('base64url');
-const altPath = (house: string, name: string) => join(altDir(house), name + '.yaml');
+export const altPath = (house: string, name: string) => join(altDir(house), name + '.yaml');
 const checkName = (n: string) => { if (!ALT_NAME.test(n)) throw new AltError(`'${n}' is not an alternative name (letters, digits, . _ -)`, 'invalid_input'); };
 
 export async function loadAlt(house: string, name: string): Promise<Alternative> {
@@ -42,7 +42,7 @@ export async function loadAlt(house: string, name: string): Promise<Alternative>
   try { t = await readFile(altPath(house, name), 'utf8'); } catch { throw new AltError(`no alternative '${name}'. See alt list`, 'not_found'); }
   return parseAlt(t);
 }
-const saveAlt = async (house: string, a: Alternative) => { await mkdir(altDir(house), { recursive: true }); await writeFile(altPath(house, a.name), stringifyAlt(a)); };
+export const saveAlt = async (house: string, a: Alternative) => { await mkdir(altDir(house), { recursive: true }); await writeFile(altPath(house, a.name), stringifyAlt(a)); };
 
 /** The alternative's own house text: its snapshot, or its ops replayed on its base. */
 export function altText(a: Alternative): string {
@@ -108,6 +108,8 @@ export async function adoptAlt(house: string, name: string, write = true, o: Ado
   const { a, bytes, current, revision, merge } = await planAdopt(house, name, o.only);
   const cap = (a as any).capture;   // a capture alternative (#261) is adopted only once its uncertain dimensions are confirmed
   if (write && cap && pending(cap).length) throw new AltError(`alternative '${name}' has ${pending(cap).length} unconfirmed capture dimension(s): ${pending(cap).map((d) => d.id).join(', ')} (capture confirm)`, 'conflict');
+  // a trial layout (#312) was compared on its base only: it is never rebased onto a house that changed since
+  if (a.trial && a.base.revision !== revision) throw new AltError(`trial ${a.trial.set}/${a.trial.layout} was made from revision ${a.base.revision} and the house is now ${revision}; nothing was written. Run the trials again from the current revision`, 'stale');
   const chosen = o.only?.length ? merge.changes.filter((c) => !merge.skipped?.some((s) => s.key === c.key)) : merge.changes;
   const base = { alternative: name, mode: merge.mode, baseRevision: a.base.revision, revision, changes: chosen, conflicts: merge.conflicts, ...(merge.skipped ? { remaining: merge.skipped } : {}) };
   if (merge.mode === 'conflict') return { ...base, written: false };

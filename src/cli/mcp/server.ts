@@ -5,12 +5,14 @@ import { dirname, join, resolve } from 'node:path';
 import { StringDecoder } from 'node:string_decoder';
 import { fileURLToPath } from 'node:url';
 import pkg from '../../../package.json';
-import { invalid, tools, writes } from './tools.ts';
+import { browses, invalid, tools, writes } from './tools.ts';
 import type { Job, Result } from './job.ts';
 
 /** Protocol revisions with the initialize handshake, newest first. A client asking for another gets the newest. */
 export const PROTOCOL_VERSIONS = ['2025-11-25', '2025-06-18'];
 const MAX_MESSAGE = 1 << 20, MAX_RUNNING = 4, MAX_WAITING = 32;
+/** How long a cancelled 3D preview may take to close its Chrome (closeChrome's own limits are inside this). */
+const CLOSE_MS = 60_000;
 
 const HELP = `usage: home-studio mcp <project folder> [--write]
 A Model Context Protocol server on stdin/stdout for the house files in one folder. Read-only without --write.
@@ -18,7 +20,7 @@ Setup for Claude Code and Codex: docs/mcp.md`;
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 type Id = string | number;
-interface Call { id: Id; job: Job; child?: ReturnType<typeof Bun.spawn>; cancelled?: boolean; done?: Promise<void> }
+interface Call { id: Id; job: Job; child?: ReturnType<typeof Bun.spawn>; killer?: ReturnType<typeof setTimeout>; cancelled?: boolean; done?: Promise<void> }
 
 export async function runMcp(argv: string[]) {
   if (argv.includes('--help')) return console.log(HELP);
@@ -45,6 +47,7 @@ export async function runMcp(argv: string[]) {
       child.stdin.write(JSON.stringify(call.job));
       child.stdin.end();
       const [out, status] = await Promise.all([new Response(child.stdout as ReadableStream).text(), child.exited]);
+      clearTimeout(call.killer);
       if (call.cancelled) return;
       let result: Result;
       try { result = JSON.parse(out); }
@@ -61,13 +64,18 @@ export async function runMcp(argv: string[]) {
   function next() { while (!closed && running < MAX_RUNNING && waiting.length) { const c = waiting.shift()!; c.done = run(c); } }
 
   /** Drop a waiting call, or kill a running read. A write that has started is left to finish: killing it could leave
-   *  the writer lock behind. */
+   *  the writer lock behind. A 3D preview is asked first: it closes its Chrome and ends. */
   function cancel(id: Id) {
     const call = calls.get(id);
     if (!call || call.cancelled) return;
     const i = waiting.indexOf(call);
     if (i >= 0) { waiting.splice(i, 1); calls.delete(id); }
-    else if (!writes(call.job.tool, call.job.args)) { call.cancelled = true; call.child?.kill('SIGKILL'); }
+    else if (!writes(call.job.tool, call.job.args)) {
+      call.cancelled = true;
+      const child = call.child;
+      if (!browses(call.job.tool, call.job.args)) child?.kill('SIGKILL');
+      else { child?.kill('SIGTERM'); call.killer = setTimeout(() => child?.kill('SIGKILL'), CLOSE_MS); }
+    }
     else return;
     console.error(`mcp: cancelled ${call.job.tool} ${JSON.stringify(id)}${call.child ? ` (process ${call.child.pid})` : ' (not started)'}`);
   }
@@ -125,6 +133,7 @@ export async function runMcp(argv: string[]) {
   };
   process.on('SIGTERM', stop);
   process.on('SIGINT', stop);
+  process.on('SIGHUP', stop);
   process.stdout.on('error', stop);   // the client has gone
   process.stdin.on('data', (chunk: Buffer) => {
     buffer += decoder.write(chunk);

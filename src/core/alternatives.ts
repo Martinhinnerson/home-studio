@@ -17,6 +17,7 @@ export interface Alternative {
   costs?: Record<string, unknown>;
   adopted?: { at: string; revision: string };
   partial?: { at: string; revision: string; adopted: string[] };   // some elements adopted (--only); the rest remain, rebased on that revision
+  trial?: { set: string; layout: string };   // one layout of a trial set (P3, #312): adopted only onto its own base revision
 }
 export const ALT_NAME = /^[A-Za-z0-9][\w.-]{0,60}$/;
 export class AltError extends Error { constructor(message: string, readonly code: 'invalid_input' | 'not_found' | 'exists' | 'stale' | 'conflict') { super(message); } }

@@ -3,6 +3,7 @@
 // Nothing here edits or saves the house: proposals are reviewed by proposal-review.ts. Model and server text is
 // only ever set as textContent.
 import { LIMITS, type AgentErrorCode, type AgentEvent, type AgentInfo, type ChatContext, type ChatRequest, type ContextRef, type ProviderInfo } from '../agent/protocol.ts';
+import { chatMarks } from './chat-marks.ts';
 import type { Editor, Selection } from './editor.ts';
 import { proposalCard } from './proposal-review.ts';
 import { refOf } from './selection-set.ts';
@@ -230,7 +231,7 @@ export async function mountAgentPanel(ed: Editor, vp: Viewport, opts: AgentPanel
     const watchdog = setTimeout(() => { timedOut = true; own.abort(); }, LIMITS.turnMs + 30_000);
     activity.textContent = 'Waiting for the agent…';
     refresh();
-    let started = false, ended = false, words: HTMLElement | null = null, tools = 0;
+    let started = false, ended = false, words: HTMLElement | null = null, said = '', tools = 0;
     const fail = (title: string, detail: string) => {
       ended = true;
       add(el('p', { class: 'chat-error', role: 'alert' }, `${title}. ${detail}`), reply);
@@ -245,9 +246,9 @@ export async function mountAgentPanel(ed: Editor, vp: Viewport, opts: AgentPanel
       if (event.type === 'error') return fail(ERRORS[event.code] ?? 'The agent failed', String(event.message));
       started = true;
       if (event.type === 'text') {
-        if (!words) add((words = el('div', { class: 'chat-text' })), reply);
+        if (!words) { add((words = el('div', { class: 'chat-text' })), reply); said = ''; }
         const follow = atBottom();
-        words.append(event.delta);
+        words.replaceChildren(...chatMarks(said += event.delta).map((m) => (m.tag ? el(m.tag, {}, m.text) : m.text)));
         if (follow) log.scrollTop = log.scrollHeight;
         activity.textContent = 'Answering…';
       } else if (event.type === 'tool') {

@@ -198,6 +198,10 @@ describe('the Claude Code provider, against a stand-in claude', () => {
       const ev2 = await turn(s, creq({ message: 'and now?' }));
       expect(textOf(ev2)).toBe('Hello again.');
       expect((await calls()).at(-1).argv.slice(-2)).toEqual(['--resume', 'fake-session-1']);
+      expect((await calls()).at(-1).stdin).toBe('and now?');
+      await turn(s, creq({ message: 'and after an edit?', draft: { text: DRAFT + '# more\n' } }));
+      expect((await calls()).at(-1).stdin).toBe(contextText({}, true) + 'and after an edit?');
+      expect(contextText({}, true)).toContain('draft: edited');
     } finally { if (prev === undefined) delete process.env.CLAUDECODE; else process.env.CLAUDECODE = prev; }
   }, 20_000);
 

@@ -2,7 +2,7 @@
 // server, the chat dock and the tests share it. docs/agent-chat.md says how the parts fit together.
 import type { Proposal } from '../app/proposals.ts';
 
-export type ProviderId = 'claude' | 'fake';
+export type ProviderId = 'claude' | 'codex' | 'fake';
 export interface ProviderInfo {
   id: ProviderId; label: string; available: boolean;
   /** where a message goes, in words the person can read before sending */

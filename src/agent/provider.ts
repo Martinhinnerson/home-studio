@@ -43,7 +43,7 @@ export function toolSummary(name: string, input: Record<string, unknown> = {}): 
     case 'inspect': return input.id ? `Inspecting ${short(input.id)}` : input.kind ? `Listing ${short(input.kind)}s` : 'Inspecting the house';
     case 'query': return input.command ? `Asking ${short(input.command)}${input.target ? ` about ${short(input.target)}` : ''}` : 'Asking about the house';
     case 'health': return 'Checking the house for problems';
-    case 'preview': return 'Drawing a plan';
+    case 'preview': return input.view === 'iso' ? 'Drawing a 3D view' : 'Drawing a plan';
     case 'dry_run': return 'Trying an edit without saving it';
     case 'proposal': return input.action === 'create' ? 'Writing a proposal for you to review' : `Proposal: ${short(input.action ?? 'list')}`;
     default: return `Using ${short(name)}`;

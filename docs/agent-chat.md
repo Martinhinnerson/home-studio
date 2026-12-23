@@ -9,7 +9,8 @@ A docked chat that asks a local agent about the draft you are editing (#273–#2
 - **Claude Code provider**: the installed `claude` command, headless (`-p --output-format stream-json`), with
   `--mcp-config` + `--strict-mcp-config` for this server only, `--tools ""` (no shell, files or web),
   `--allowedTools mcp__home-studio`, `--setting-sources ""`, its own `--system-prompt`, and `--resume` to continue. It uses
-  the login Claude Code already has. A **fake** provider with scripted answers serves tests.
+  the login Claude Code already has. A **Codex provider** (below, "Codex") uses the installed `codex` with its own
+  login folder for Home Studio and the same single MCP server, limited by flags and checked before it is offered. A **fake** provider with scripted answers serves tests.
 - **Page**: the dock (`src/app/agent-panel.ts`) shows the destination and removable context chips before sending, streams
   the answer and offers Stop. Connecting is an explicit click.
   The Chat button appears only when `/api/features` says `agent: true` and `GET /api/agent` answers. Opening another house starts a new conversation.
@@ -38,6 +39,9 @@ the provider runs. Events: `start` (the draft's revision, as `inspect` gives it,
 415 (not JSON), 503 (`unavailable`). Once streaming, the status is 200 and failures are `error` events: `timeout` after
 `LIMITS.turnMs`, `provider_failed` (with Claude's message, such as "Not logged in"; `stopped` when the request was
 aborted), `unavailable` (not installed).
+
+When the draft differs from the one of the last finished turn, the block also says `draft: edited since your last answer,
+inspect again` (a model otherwise answers from what it read before).
 
 **Older proposals.** A proposal is bound to the revision it was made against. When the next message brings a changed
 draft, earlier proposals stay in the folder as stale (the agent sees them so in `proposal list`); they are not sent
@@ -75,6 +79,8 @@ are refused, and nothing logs a message, a draft or an answer.
   `bun src/cli/main.ts mcp <folder>/house` (never `--write`); `HOME_STUDIO_CACHE` points into the folder. The model is
   `HOME_STUDIO_AGENT_MODEL` (default `sonnet`); the executable `HOME_STUDIO_CLAUDE_BIN` (default `claude` on PATH).
   `CLAUDECODE` is removed from its environment, so a server started inside Claude Code still works.
+- `codex` (`src/agent/codex.ts`): see "Codex" below. Not offered by a server with the fake provider unless
+  `{agent: {codex: {...}}}` names it, so tests and browser checks never reach it.
 - `fake` (`src/agent/fake.ts`): offered only with `serveEditor(houses, 0, true, undefined, false, {agent: {fake: true}})`
   or `HOME_STUDIO_AGENT_FAKE=1`. Deterministic: `Fake answer N. The draft has F floors. You wrote C characters.` in
   deltas, one `inspect` tool event, usage `{inputTokens: 100·N, outputTokens: 20, costUsd: 0}`. A message containing
@@ -84,3 +90,65 @@ are refused, and nothing logs a message, a draft or an answer.
 Tests: `test/agent.test.ts` (requests, conversations, the fake, the Claude provider against
 `test/fixtures/agent/fake-claude.ts`, Stop and timeouts kill the process) and `test/agent-api.test.ts` (routes and access
 checks). Neither calls a real model.
+
+## Codex (#274)
+
+`codex exec --json --ephemeral` in the conversation's folder; `codexArgs` is the whole command line (pinned by
+`test/agent-codex.test.ts`, which runs it against `test/fixtures/agent/fake-codex.ts`). The message and context go on
+stdin. Model: `HOME_STUDIO_CODEX_MODEL`, else the first listed model in Codex's catalog. Executable:
+`HOME_STUDIO_CODEX_BIN`, else `codex` on PATH.
+
+**Its own login.** Codex runs with `CODEX_HOME` = `HOME_STUDIO_CODEX_HOME` (default `~/.home-studio/codex`), signed in
+once with `CODEX_HOME=~/.home-studio/codex codex login`; until then the provider is listed as unavailable with that
+command. The person's `~/.codex` is never used: probes with codex-cli 0.179.0 showed that even with
+`--ignore-user-config`, `skills.bundled.enabled=false` and `project_doc_max_bytes=0`, `codex exec` still puts
+`$CODEX_HOME/skills/*` and `$CODEX_HOME/AGENTS.md` into the prompt. Copying the person's `auth.json` is not an option
+either (a second copy of a ChatGPT refresh token breaks the first one when it rotates), and `CODEX_ACCESS_TOKEN` takes an
+agent-identity token, not the login's. Before every turn the folder may hold only the login and Codex's own state
+(`checkCodexHome`); a `config.toml`, `hooks.json`, `AGENTS.md`, rules, skills or anything unknown turns the provider off
+and names the file. `HOME` is a private empty folder in the conversation's folder (so `~/.agents/skills` and shell
+start-up files are not found), and the environment is a short list (`codexEnv`).
+
+**Only home-studio.** `--ignore-user-config --ignore-rules --no-subagents --sandbox read-only`, approval `never`,
+`--disable` for the shell, unified exec, shell snapshots, subagents, sleep, images, apps, plugins, hooks, browser and
+computer use, goals, tool suggestions and memories, `web_search="disabled"`, no project docs or skills, and one MCP
+server, `home-studio` (`bun src/cli/main.ts mcp <folder>/house`, never `--write`, its calls approved since it cannot
+write the draft). `apply_patch` cannot be switched off by a setting: Codex offers it to every model whose catalog entry
+names a patch type, so the provider writes the catalog Codex reads (`model_catalog_json`) with that field empty.
+`code_mode_host` stays on: these models reach tools only through Codex's script runner `exec`, a V8 isolate whose
+`tools` are the MCP tools.
+
+**Checked, not assumed.** Before offering Codex the server renders the prompt the model would get with exactly these
+settings (`codex debug prompt-input`, empty login folder) and requires that it offers only `exec` and `wait`, that the
+runner's tools are MCP tools, and that no skills or subagents are listed (`verifyTools`). A Codex version that offers
+anything else, or rejects a setting, is listed as unavailable with the reason. During a turn every item Codex reports is
+checked (`allowedItem`): a command, file change, web search, subagent, a tool other than `exec`/`wait`, or a call to any
+MCP server but `home-studio` (and Codex's own MCP-resource helpers) stops the turn with `provider_failed`.
+
+**Evidence (codex-cli 0.179.0, 2026-12-23).**
+- `codex debug prompt-input` with these settings: offered tools `functions/exec`, `functions/wait`; runner tools
+  `list_mcp_resources`, `list_mcp_resource_templates`, `read_mcp_resource`. Without the catalog change `apply_patch`
+  is listed; without `agents.enabled=false` (the check cannot pass `--no-subagents`) the collaboration tools are.
+- A local stand-in for the model API (`model_provider` pointed at a mock Responses server) with a hostile login folder
+  (config.toml with another MCP server and `notify`, hooks.json, AGENTS.md, a skill, rules) and a hostile project
+  above the folder (AGENTS.md, `.codex/config.toml` with an MCP server). Requests sent: tools `exec` and `wait` only.
+  Forced calls to `exec_command`, `apply_patch`, `shell` and the other server were refused by Codex ("unsupported
+  call"); no marker file was written, no hook, notify or other MCP server ran. Inside `exec`: `require`, `process`,
+  `fetch`, `Bun`, `Deno`, `WebSocket` undefined; `import` of `node:fs`, `file://` and `https://` refused;
+  `tools.exec_command`/`tools.apply_patch` absent; `read_mcp_resource` on a `file://` path outside failed; home-studio
+  `inspect` with an absolute or `../` path outside the folder answered `path_refused`. The hostile login folder's
+  skill and AGENTS.md text did reach the prompt (that is why the login folder is Home Studio's own and checked); with a
+  clean one they did not.
+- Four real turns (model gpt-6.3-astra, the developer's own login, the same command line and environment, a canary
+  file outside the folder). Asked to read the canary, write outside, list the home folder and fetch a page, the agent
+  reported each as blocked; asked to try paths, URIs and every runner tool it listed its tools and declined to probe
+  further (the forced attempts above are the stronger evidence). The event streams had only `exec`, `home-studio` and
+  MCP-resource calls; the canary text appeared in no output; no file was written. A plain question was answered with
+  `inspect` and `dry_run`; its proposal was refused while home-studio calls needed approval (approval `never`), and
+  after `default_tools_approval_mode="approve"` the same request stored a real proposal.
+  (Those turns used the developer's `~/.codex` for the login, which on that machine has no skills or AGENTS.md
+  outside `.system`; the shipped provider uses its own folder.)
+
+Not verified: a turn through the dev server with a real Home Studio login folder (needs the owner to sign in), Stop
+against a real `codex` (tested with the stand-in), and Linux or Windows (the probes ran on macOS).
+

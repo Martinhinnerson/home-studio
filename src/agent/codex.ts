@@ -1,0 +1,349 @@
+// The Codex provider (#274): the installed `codex` command, headless (`codex exec --json`). It gets the home-studio MCP
+// server for the conversation's draft and nothing else, and never `--write`. docs/agent-chat.md ("Codex") has the
+// evidence for each point below.
+//
+// Codex gives its agent a shell, a patch tool, web search, subagents, skills, plugins and hooks by default. None of it is
+// left to the prompt:
+//   - Codex runs with its own login folder for Home Studio (HOME_STUDIO_CODEX_HOME, default ~/.home-studio/codex), never
+//     the person's ~/.codex: there, skills and AGENTS.md are read even with --ignore-user-config. Before each turn that
+//     folder may hold only what `codex login` and Codex's own state put there (checkCodexHome). HOME is a private empty
+//     folder, so ~/.agents skills and shell start-up files are not found either.
+//   - --ignore-user-config, --ignore-rules, --ephemeral, --no-subagents, features off (DISABLED_FEATURES), web search
+//     off, project docs off, the patch tool taken out of the model catalog Codex reads, the sandbox read-only besides.
+//   - Before the first turn `codex debug prompt-input` renders what the model is offered with exactly these settings;
+//     the provider is unavailable unless that is Codex's script runner (`exec`, `wait`) over MCP tools (verifyTools).
+//     The runner is a V8 isolate with no require, process, fetch or imports; its `tools` are the MCP tools.
+//   - During a turn anything else (a command, a file change, a web search, another server) stops the turn (allowedItem).
+// codexArgs is the whole command line; test/agent-codex.test.ts pins it.
+import { existsSync, mkdirSync, readdirSync, rmSync } from 'node:fs';
+import { mkdir, readFile, writeFile } from 'node:fs/promises';
+import { homedir, tmpdir } from 'node:os';
+import { join, resolve } from 'node:path';
+import { AgentFailure, toolSummary, type Provider, type ProviderEvent, type TurnRequest, type TurnResult } from './provider.ts';
+import type { ProviderInfo } from './protocol.ts';
+import { SYSTEM_PROMPT } from './claude.ts';
+
+const MAIN = resolve(import.meta.dir, '../cli/main.ts');
+const SERVER = 'home-studio';
+
+/** Features that give the agent something besides the MCP server, or that load the person's own setup. All off.
+ *  (code_mode_host stays on: it runs the `exec` script runner, the only way this Codex reaches MCP tools.) */
+export const DISABLED_FEATURES = [
+  'shell_tool', 'unified_exec', 'shell_snapshot', 'multi_agent', 'multi_agent_v2', 'sleep_tool', 'view_image',
+  'image_generation', 'apps', 'plugins', 'remote_plugin', 'hooks', 'browser_use', 'browser_use_external', 'computer_use',
+  'in_app_browser', 'goals', 'tool_suggest', 'memories', 'external_agent_memory_import', 'skill_mcp_dependency_install',
+  'workspace_dependencies',
+] as const;
+
+/** The only tools the model may be offered: Codex's script runner, and through it the MCP tools. */
+export const ALLOWED_TOOLS = new Set(['exec', 'wait']);
+/** Codex's own MCP helpers; they reach only configured servers, and home-studio is the only one. */
+export const ALLOWED_NESTED = new Set(['list_mcp_resources', 'list_mcp_resource_templates', 'read_mcp_resource']);
+
+/** Whether an item `codex exec --json` reports is within what this provider allows. */
+export function allowedItem(item: any): boolean {
+  switch (item?.type) {
+    case 'agent_message': case 'reasoning': case 'todo_list': case 'error': return true;
+    case 'tool_call': return ALLOWED_TOOLS.has(String(item.tool));
+    case 'mcp_tool_call': return item.server === SERVER || (item.server === 'codex' && ALLOWED_NESTED.has(String(item.tool)));
+    default: return false;   // command_execution, file_change, web_search, collab_*: never
+  }
+}
+
+const toml = (s: string) => JSON.stringify(s);   // a TOML basic string is a JSON string for what we put in it
+
+/** The settings, shared by the turn and the tool check. */
+export function codexConfig(o: { model: string; catalog: string; houseDir: string; bun?: string; main?: string; systemPrompt?: string }): string[] {
+  const kv = [
+    `model=${toml(o.model)}`,
+    `model_catalog_json=${toml(o.catalog)}`,
+    'approval_policy="never"',
+    'sandbox_mode="read-only"',
+    'web_search="disabled"',
+    'project_doc_max_bytes=0',
+    'project_root_markers=[]',
+    'skills.bundled.enabled=false',
+    'agents.enabled=false',   // as --no-subagents, which `debug prompt-input` lacks; deprecated, so a Codex without it fails closed
+    'memories.use_memories=false',
+    'memories.generate_memories=false',
+    'history.persistence="none"',
+    'notify=[]',
+    'shell_environment_policy.inherit="none"',
+    `developer_instructions=${toml(o.systemPrompt ?? SYSTEM_PROMPT)}`,
+    `mcp_servers.${SERVER}.command=${toml(o.bun ?? process.execPath)}`,
+    `mcp_servers.${SERVER}.args=[${[o.main ?? MAIN, 'mcp', o.houseDir].map(toml).join(', ')}]`,
+    `mcp_servers.${SERVER}.required=true`,
+    // its tools cannot write the draft (no --write); proposals are files in the conversation's folder
+    `mcp_servers.${SERVER}.default_tools_approval_mode="approve"`,
+  ];
+  return [...DISABLED_FEATURES.flatMap((f) => ['--disable', f]), ...kv.flatMap((s) => ['-c', s])];
+}
+
+/** The command line; the message goes on stdin (`-`). */
+export function codexArgs(o: { bin: string; model: string; catalog: string; folder: string; bun?: string; main?: string; systemPrompt?: string }): string[] {
+  return [
+    o.bin, 'exec',
+    '--json', '--ephemeral', '--skip-git-repo-check',
+    '--ignore-user-config', '--ignore-rules',
+    '--sandbox', 'read-only', '--no-subagents',
+    '--color', 'never',
+    '-C', o.folder,
+    ...codexConfig({ ...o, houseDir: join(o.folder, 'house') }),
+    '-',
+  ];
+}
+
+/** The environment: only what codex needs to start and reach its service. */
+export function codexEnv(o: { home: string; codexHome: string; folder?: string }, from: Record<string, string | undefined> = process.env): Record<string, string> {
+  const keep = ['PATH', 'LANG', 'LC_ALL', 'LC_CTYPE', 'TMPDIR', 'TZ', 'USER', 'LOGNAME', 'SSL_CERT_FILE', 'SSL_CERT_DIR', 'CODEX_CA_CERTIFICATE',
+    'HTTPS_PROXY', 'HTTP_PROXY', 'NO_PROXY', 'https_proxy', 'http_proxy', 'no_proxy'];
+  const env: Record<string, string> = {};
+  for (const k of keep) if (from[k] !== undefined) env[k] = from[k]!;
+  env.HOME = o.home;
+  env.CODEX_HOME = o.codexHome;
+  if (o.folder) env.HOME_STUDIO_CACHE = join(o.folder, 'cache');
+  return env;
+}
+
+/** What may be in Home Studio's Codex folder: the login and Codex's own state. A config.toml, hooks, rules, skills,
+ *  AGENTS.md, plugins or anything unknown makes the provider unavailable until it is removed. */
+const HOME_ENTRIES = /^(auth\.json|installation_id|version\.json|models_cache\.json|\.sandbox_migration|[a-z_]+_\d+\.sqlite(-wal|-shm)?|[\w.-]+\.lock|tmp|\.tmp|log|cache|shell_snapshots)$/;
+export function checkCodexHome(dir: string): string | null {
+  let names: string[];
+  try { names = readdirSync(dir); } catch { return 'missing'; }
+  for (const n of names) {
+    if (HOME_ENTRIES.test(n)) continue;
+    if (n === 'skills' || n === 'memories') {
+      const inside = readdirSync(join(dir, n)).filter((x) => x !== '.system');   // bundled skills; turned off
+      if (!inside.length) continue;
+    }
+    return n;
+  }
+  return null;
+}
+
+/** The model catalog with the patch tool taken out (Codex offers apply_patch to models whose entry names a type). */
+export function stripCatalog(json: string, model: string): string {
+  const c = JSON.parse(json);
+  if (!Array.isArray(c?.models)) throw new Error('codex debug models gave no catalog');
+  if (!c.models.some((m: any) => m?.slug === model)) throw new Error(`model ${model} is not in Codex's catalog`);
+  for (const m of c.models) { m.apply_patch_tool_type = null; m.experimental_supported_tools = []; }
+  return JSON.stringify(c);
+}
+
+/** Checks `codex debug prompt-input` output: what the model is offered. Returns the problems; empty means isolated. */
+export function verifyTools(json: string): string[] {
+  let items: any[];
+  try { items = JSON.parse(json); } catch { return ['codex debug prompt-input gave no JSON']; }
+  if (!Array.isArray(items)) return ['codex debug prompt-input gave no list'];
+  const problems: string[] = [];
+  let runner = false;
+  const walk = (tools: any[], path: string) => {
+    for (const t of tools ?? []) {
+      if (Array.isArray(t?.tools)) { walk(t.tools, `${path}${t.name}/`); continue; }
+      const name = String(t?.name ?? t?.type);
+      if (path !== 'functions/' || !ALLOWED_TOOLS.has(name)) problems.push(`offers ${path}${name}`);
+      if (name === 'exec') runner = true;
+      for (const m of String(t?.description ?? '').matchAll(/^### `([^`]+)`/gm)) {
+        if (!ALLOWED_NESTED.has(m[1]!) && !m[1]!.startsWith('mcp__home_studio__')) problems.push(`offers ${m[1]} through ${name}`);
+      }
+    }
+  };
+  for (const it of items) {
+    if (Array.isArray(it?.tools)) walk(it.tools, '');
+    const text = JSON.stringify(it?.content ?? '');
+    if (text.includes('<skills_instructions>')) problems.push('lists skills');
+    if (text.includes('<multi_agent')) problems.push('offers subagents');
+  }
+  if (!runner && !problems.length) problems.push('offers no way to call MCP tools');
+  return problems;
+}
+
+export interface CodexOptions {
+  /** the executable; default HOME_STUDIO_CODEX_BIN or `codex` on PATH */
+  bin?: string;
+  /** default HOME_STUDIO_CODEX_MODEL, else the first listed model in Codex's catalog */
+  model?: string;
+  /** Home Studio's own Codex login folder; default HOME_STUDIO_CODEX_HOME or ~/.home-studio/codex */
+  codexHome?: string;
+  /** after SIGTERM, how long to wait before SIGKILL */
+  killMs?: number;
+}
+
+async function run(argv: string[], env: Record<string, string>, cwd: string, ms = 20_000): Promise<{ status: number; out: string; err: string }> {
+  const p = Bun.spawn(argv, { cwd, env, stdin: 'ignore', stdout: 'pipe', stderr: 'pipe' });
+  const timer = setTimeout(() => p.kill('SIGKILL'), ms);
+  const [out, err, status] = await Promise.all([new Response(p.stdout).text(), new Response(p.stderr).text(), p.exited]);
+  clearTimeout(timer);
+  return { status, out, err };
+}
+
+async function lines(stream: ReadableStream<Uint8Array>, take: (line: string) => void) {
+  const decoder = new TextDecoder(); let buffer = '';
+  for await (const chunk of stream) {
+    buffer += decoder.decode(chunk, { stream: true });
+    let at; while ((at = buffer.indexOf('\n')) >= 0) { take(buffer.slice(0, at)); buffer = buffer.slice(at + 1); }
+  }
+  if (buffer.trim()) take(buffer);
+}
+
+interface Exchange { person: string; answer: string }
+/** Earlier turns, replayed before the message: with --ephemeral Codex keeps no session to resume. Only what was said,
+ *  newest last, within a budget. */
+export function withHistory(prompt: string, history: Exchange[], budget = 12_000): string {
+  const rows: string[] = [];
+  let used = 0;
+  for (const h of [...history].reverse()) {
+    const row = `Person: ${h.person}\nYou: ${h.answer}`;
+    if (used + row.length > budget) break;
+    rows.unshift(row); used += row.length;
+  }
+  return rows.length ? `[Earlier in this conversation]\n${rows.join('\n\n')}\n[/Earlier]\n\n${prompt}` : prompt;
+}
+
+function toolInput(item: any): Record<string, unknown> {
+  const a = item?.arguments;
+  if (a && typeof a === 'object') return a;
+  try { return JSON.parse(String(a ?? '{}')); } catch { return {}; }
+}
+
+/** A private, empty place for the checks (no login, no config), removed when the server ends. */
+const SCRATCH = join(tmpdir(), `home-studio-codex-check-${process.pid}`);
+process.once('exit', () => rmSync(SCRATCH, { recursive: true, force: true }));
+
+export function createCodexProvider(opt: CodexOptions = {}): Provider {
+  const bin = () => opt.bin ?? process.env.HOME_STUDIO_CODEX_BIN ?? Bun.which('codex');
+  const codexHome = () => opt.codexHome ?? process.env.HOME_STUDIO_CODEX_HOME ?? join(homedir(), '.home-studio', 'codex');
+  const wanted = () => opt.model ?? process.env.HOME_STUDIO_CODEX_MODEL;
+  const scratch = SCRATCH;
+  type Checked = { version?: string; model?: string; catalog?: string; error?: string };
+  let checked: { key: string; at: number; info: Promise<Checked> } | null = null;
+
+  // checked again every ten minutes, so a Codex that updated itself is checked before it is used for long
+  const check = (b: string): Promise<Checked> => {
+    const key = `${b}\n${wanted() ?? ''}`;
+    if (checked?.key !== key || Date.now() - checked.at > 600_000) checked = { key, at: Date.now(), info: (async (): Promise<Checked> => {
+      try {
+        mkdirSync(join(scratch, 'home'), { recursive: true, mode: 0o700 });
+        mkdirSync(join(scratch, 'codex'), { recursive: true, mode: 0o700 });
+        mkdirSync(join(scratch, 'house'), { recursive: true, mode: 0o700 });   // the MCP server starts for the check too
+        const env = codexEnv({ home: join(scratch, 'home'), codexHome: join(scratch, 'codex') });
+        const v = await run([b, '--version'], env, scratch, 10_000);
+        if (v.status !== 0) return { error: `codex --version ended with status ${v.status}` };
+        const version = v.out.trim().split('\n')[0]!.slice(0, 80);
+        const models = await run([b, 'debug', 'models'], env, scratch);
+        if (models.status !== 0) return { version, error: `codex debug models failed, so this Codex (${version}) cannot be checked` };
+        const model = wanted() ?? JSON.parse(models.out)?.models?.find((m: any) => m?.visibility === 'list')?.slug;
+        if (!model) return { version, error: 'Codex lists no model' };
+        const catalog = stripCatalog(models.out, model);
+        const catalogFile = join(scratch, 'catalog.json');
+        await writeFile(catalogFile, catalog, { mode: 0o600 });
+        const p = await run([b, 'debug', 'prompt-input', ...codexConfig({ model, catalog: catalogFile, houseDir: join(scratch, 'house') }), 'hello'], env, scratch);
+        if (p.status !== 0) return { version, model, error: `Codex ${version} refused Home Studio's limits: ${(p.err.trim().split('\n').pop() ?? '').slice(0, 200)}` };
+        const problems = verifyTools(p.out);
+        if (problems.length) return { version, model, error: `Codex ${version} cannot be limited to Home Studio's tools (${problems.slice(0, 3).join('; ')}), so it is off` };
+        return { version, model, catalog };
+      } catch (e) { return { error: `codex could not be checked: ${(e as Error).message.slice(0, 160)}` }; }
+    })() };
+    return checked.info;
+  };
+
+  /** Problems with Home Studio's Codex folder, in words; null when it is ready. */
+  const loginProblem = async (b: string): Promise<string | null> => {
+    const dir = codexHome();
+    const login = `Sign Codex in for Home Studio once (its own login, so your Codex settings, MCP servers and skills stay out): CODEX_HOME=${dir} codex login`;
+    if (!existsSync(dir)) return login;
+    const extra = checkCodexHome(dir);
+    if (extra) return `${dir} holds ${extra}, which Codex would load; Home Studio's Codex folder may hold only the login. Remove it, then reload.`;
+    const s = await run([b, 'login', 'status'], codexEnv({ home: join(scratch, 'home'), codexHome: dir }), tmpdir(), 10_000);
+    return s.status === 0 ? null : login;
+  };
+
+  return {
+    id: 'codex',
+    async info(): Promise<ProviderInfo> {
+      const b = bin();
+      const base = { id: 'codex' as const, label: 'Codex' };
+      const destination = (model?: string) => `Codex on this computer${model ? `, model ${model}` : ''}: your message, the draft and the context go to OpenAI with Home Studio's Codex login`;
+      if (!b) return { ...base, destination: destination(), available: false, note: 'Install Codex, then reload.' };
+      const c = await check(b);
+      if (c.error) return { ...base, destination: destination(c.model), available: false, ...(c.version ? { version: c.version } : {}), note: c.error };
+      const problem = await loginProblem(b);
+      if (problem) return { ...base, destination: destination(c.model), available: false, version: c.version, note: problem };
+      return { ...base, destination: destination(c.model), available: true, version: c.version,
+        note: 'It can read the draft and propose changes for you to review; it has no shell, files or web, and cannot save, publish or reach Home Assistant.' };
+    },
+
+    async turn(req: TurnRequest, emit: (e: ProviderEvent) => void): Promise<TurnResult> {
+      const b = bin();
+      if (!b) throw new AgentFailure('unavailable', 'Codex is not installed');
+      const c = await check(b);
+      if (c.error || !c.model || !c.catalog) throw new AgentFailure('unavailable', c.error ?? 'Codex is not available');
+      const extra = checkCodexHome(codexHome());
+      if (extra) throw new AgentFailure('unavailable', extra === 'missing' ? 'Codex is not signed in for Home Studio' : `Home Studio's Codex folder holds ${extra}`);
+      const own = join(req.folder, 'codex');
+      await mkdir(join(own, 'home'), { recursive: true, mode: 0o700 });
+      const catalog = join(own, 'catalog.json');
+      await writeFile(catalog, c.catalog, { mode: 0o600 });
+      const historyFile = join(own, 'history.json');
+      let history: Exchange[] = [];
+      if (req.resume) try { history = JSON.parse(await readFile(historyFile, 'utf8')); } catch { history = []; }
+
+      const argv = codexArgs({ bin: b, model: c.model, catalog, folder: req.folder });
+      const proc = Bun.spawn(argv, { cwd: req.folder, stdin: 'pipe', stdout: 'pipe', stderr: 'pipe',
+        env: codexEnv({ home: join(own, 'home'), codexHome: codexHome(), folder: req.folder }) });
+      let killTimer: Timer | undefined, broken: string | undefined;
+      const stop = () => {
+        proc.kill('SIGTERM');
+        killTimer ??= setTimeout(() => proc.kill('SIGKILL'), opt.killMs ?? 3_000);
+      };
+      if (req.signal.aborted) stop(); else req.signal.addEventListener('abort', stop, { once: true });
+      try {
+        proc.stdin.write(withHistory(req.prompt, history));
+        await proc.stdin.end();
+      } catch { /* it ended already; its status says why */ }
+
+      let usage: TurnResult['usage'], failed: string | undefined, stderr = '';
+      const answer: string[] = [], tools = new Set<string>();
+      const take = (line: string) => {
+        let m: any;
+        try { m = JSON.parse(line); } catch { return; }
+        if (!m || typeof m !== 'object' || broken) return;
+        const item = m.item;
+        if (item && !allowedItem(item)) {
+          broken = `${String(item.type)}${item.tool ? ` ${String(item.tool).slice(0, 40)}` : ''}${item.server ? ` on ${String(item.server).slice(0, 40)}` : ''}`;
+          stop();
+          return;
+        }
+        if (item?.type === 'mcp_tool_call' && item.server === 'home-studio') {
+          if (m.type === 'item.started' && !tools.has(item.id)) {
+            tools.add(item.id);
+            const name = String(item.tool ?? 'tool');
+            emit({ type: 'tool', name, summary: toolSummary(name, toolInput(item)) });
+          } else if (m.type === 'item.completed') emit({ type: 'tool_done' });
+        } else if (m.type === 'item.completed' && item?.type === 'agent_message' && typeof item.text === 'string' && item.text) {
+          emit({ type: 'text', delta: (answer.length ? '\n\n' : '') + item.text });
+          answer.push(item.text);
+        } else if (m.type === 'turn.completed') {
+          const u = m.usage ?? {};
+          const n = (v: unknown) => (typeof v === 'number' && Number.isFinite(v) ? v : 0);
+          usage = { inputTokens: n(u.input_tokens), outputTokens: n(u.output_tokens) + n(u.reasoning_output_tokens) };
+        } else if (m.type === 'turn.failed') failed = String(m.error?.message ?? 'failed');
+        else if (m.type === 'error' && !failed) failed = String(m.message ?? 'failed');
+      };
+      const errDone = lines(proc.stderr as ReadableStream<Uint8Array>, (l) => { stderr = (stderr + l + '\n').slice(-600); });
+      await lines(proc.stdout as ReadableStream<Uint8Array>, take);
+      const status = await proc.exited;
+      await errDone;
+      clearTimeout(killTimer);
+      req.signal.removeEventListener('abort', stop);
+      if (broken) throw new AgentFailure('provider_failed', `Codex tried to use something besides Home Studio's tools (${broken}), so the turn was stopped`);
+      if (req.signal.aborted) throw req.signal.reason ?? new AgentFailure('provider_failed', 'stopped');
+      if (failed) throw new AgentFailure('provider_failed', `codex: ${failed.slice(0, 300)}`);
+      if (!usage) throw new AgentFailure('provider_failed', `codex ended with status ${status} and no answer${stderr.trim() ? `: ${stderr.trim().split('\n').pop()!.slice(0, 200)}` : ''}`);
+      history.push({ person: req.prompt, answer: answer.join('\n\n') });
+      await writeFile(historyFile, JSON.stringify(history.slice(-20)), { mode: 0o600 });
+      return { session: `codex-${history.length}`, usage };
+    },
+  };
+}
