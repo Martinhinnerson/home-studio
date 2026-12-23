@@ -7,6 +7,7 @@ import { loadHouse, HouseError } from '../core/index.ts';
 import { CliFailure } from './failure.ts';
 import { floorViolations } from '../geom/violations.ts';
 import { graphQuery, GRAPH_SUBS } from './graph-query.ts';
+import { automationQuery } from './automation-query.ts';
 import { spatialQuery, spatialHelp, SPATIAL_SUBS, SPATIAL_FLAGS } from './spatial-query.ts';
 import type { Floor, House, Item, P2, Site, Terrain } from '../core/spec.ts';
 import { CATALOGUE } from '../app/catalogue.ts';
@@ -32,6 +33,10 @@ export const queryHelp = `home-studio query <house.yaml> <command> [args] [--jso
                                   the house joined to Home Assistant: rooms, things, entities, devices, integrations, areas; edges are
                                   model, ha, confirmed or inferred, with source, freshness and ambiguity. Reads snapshot files (fixtures
                                   or K1 exports), never a live HA. --snapshot repeats for several instances.
+  automations --snapshot ha.json [--configs f.json] [--traces f.json] [--room R] [--entity E]
+                                  per room: sensors -> the automations they trigger -> what those affect. Every link says where it comes
+                                  from: trace (recorded execution), config (declared in a supplied config) or inferred (names/areas only,
+                                  never recorded execution). Reads files only; never contacts or writes HA.
 ${spatialHelp}
 Metres and degrees. --floor site is the garden. A key or id that matches on several floors, and an item on
 the boundary of two rooms, return every match. A trailing ~ or "approx" lists what was only nominal
@@ -45,8 +50,8 @@ class QueryError extends Error {
   constructor(message: string, readonly status = 2) { super(message); }
 }
 
-const flags = ['floor', 'radius', 'limit', 'json', 'fail', 'snapshot', 'links', 'now', ...SPATIAL_FLAGS];
-const COMMANDS = ['contents', 'near', 'clearance', 'violations', 'ground', 'graph', ...SPATIAL_SUBS];
+const flags = ['floor', 'radius', 'limit', 'json', 'fail', 'snapshot', 'links', 'now', 'configs', 'traces', 'room', 'entity', ...SPATIAL_FLAGS];
+const COMMANDS = ['contents', 'near', 'clearance', 'violations', 'ground', 'graph', 'automations', ...SPATIAL_SUBS];
 /** A ground point lies on a spot height within this distance (m). */
 const SPOT_TOLERANCE = 0.05;
 const r3 = (v: number) => Math.round(v * 1e3) / 1e3;
@@ -69,6 +74,13 @@ function parse(args: string[]) {
   const [file, command, target, ...extra] = pos;
   if (!file) throw new QueryError('expected a house file. See query --help');
   if (!command || !COMMANDS.includes(command)) throw new QueryError('expected one of: ' + COMMANDS.join(', '));
+  if (command === 'automations') {
+    if (target || extra.length) throw new QueryError('automations takes no target; use --room or --entity');
+    if (snapshots.length !== 1) throw new QueryError('automations needs exactly one --snapshot ha.json');
+    return { file, command, target: undefined, points: [] as P2[], floor: undefined, radius: undefined, limit: 0, json: 'json' in opts, fail: false,
+      automations: { snapshot: snapshots[0], configs: opts.configs, traces: opts.traces, room: opts.room, entity: opts.entity, now: opts.now } };
+  }
+  if (opts.configs || opts.traces || opts.room || opts.entity) throw new QueryError('--configs, --traces, --room and --entity are for automations only');
   if (command === 'graph') {
     if (!target || !GRAPH_SUBS.includes(target)) throw new QueryError('graph needs one of: ' + GRAPH_SUBS.join(', '));
     if (extra.length > 1) throw new QueryError('too many arguments');
@@ -373,6 +385,10 @@ export async function query(args: string[]) {
   const bytes = await readFile(p.file).catch(e => { throw new QueryError(`cannot read ${p.file}: ${e.message}`, 1); });
   const revision = createHash('sha256').update(bytes).digest('base64url');
   const loaded = loadHouse(bytes.toString('utf8'), { dir: dirname(p.file), lenient: true });
+  if (p.command === 'automations') {
+    const g = await automationQuery(loaded.house, loaded.document.raw(), revision, (p as any).automations);
+    return { json: p.json, fail: false, problems: 0, command: p.command, envelope: { version: 1, revision, units: 'm', result: g.result }, text: g.text };
+  }
   if (p.command === 'graph') {
     const g = await graphQuery(loaded.house, loaded.document.raw(), revision, (p as any).graph);
     return { json: p.json, fail: false, problems: 0, command: p.command, envelope: { version: 1, revision, units: 'm', result: g.result }, text: g.text };
