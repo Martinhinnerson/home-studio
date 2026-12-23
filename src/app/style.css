@@ -73,7 +73,6 @@ main { display: grid; grid-template-columns: minmax(0, 1fr) 320px; min-height: 0
 .float button:not(.on):hover { background: var(--btn); }
 #floors { max-height: 55%; overflow: auto; }
 #restore { z-index: 3; }
-#empty { max-width: 94%; }
 #paint-options:not(:empty) { padding-bottom: 20px; margin-bottom: 16px; border-bottom: 1px solid var(--line); }
 #paint-options p { color: var(--muted); margin: 6px 0 14px; }
 .palettes { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; margin-bottom: 18px; }
@@ -699,3 +698,5 @@ dialog.underlay-save button { margin-right: 8px; min-height: 40px; }
 .wall-handle { position: absolute; left: -7px; top: -7px; width: 14px; height: 14px; box-sizing: border-box; border: 2px solid #1769e0; border-radius: 50%; background: #fff; box-shadow: 0 1px 3px #0004; }
 .wall-handle[data-part=mid] { border-radius: 3px; }
 .wall-handle[hidden] { display: none; }
+#host-actions { display: inline-flex; align-items: center; gap: 6px; }   /* a host page's own buttons (#409) */
+#host-actions:empty { display: none; }

@@ -1,0 +1,28 @@
+# Made-up house for the rain runoff study (#382). The ground falls 1 in 10 towards the south. Known answers:
+# the north and north-east (angled) doors are at risk, the south door is not; one basin, the sunken corner south-east;
+# the board fence turns water aside, the mesh fence does not.
+house: Runoff cottage
+site:
+  grade: 0
+  plot: [0, 0, 20, 16]
+  terrain:
+    corners: [0, 0, 1.6, 1.6]
+    lines:
+      - {name: Rim, points: [[14, 0.5], [19, 0.5], [19, 5], [14, 5]], closed: true, h: 0.3}
+      - {name: Sunken corner, points: [[15, 1.5], [18, 1.5], [18, 4], [15, 4]], closed: true, flat: true, h: 0}
+    step: 0.5
+  features:
+    - {id: board, type: fence, name: Board fence, style: board, points: [[1, 8], [4, 8]]}
+    - {id: mesh, type: fence, name: Mesh fence, style: mesh, points: [[1, 4], [4, 4]]}
+floors:
+  - id: main
+    name: Ground floor
+    z: 0.8
+    walls:
+      - {from: [6, 6], to: [12, 6], outer: true, openings: [{type: door, offset: 2.5, width: 1, door: {name: Garden door}}]}
+      - {from: [12, 6], to: [12, 8], outer: true}
+      - {from: [12, 8], to: [10, 10], outer: true, out: n, openings: [{type: door, offset: 0.9, width: 1, door: {name: Corner door}}]}
+      - {from: [10, 10], to: [6, 10], outer: true, openings: [{type: door, offset: 1.5, width: 1, door: {name: Back door}}]}
+      - {from: [6, 10], to: [6, 6], outer: true}
+    rooms:
+      - {key: living, name: Living room, points: [[6, 6], [12, 6], [12, 8], [10, 10], [6, 10]]}

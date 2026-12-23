@@ -161,7 +161,12 @@ export function toggleHelp(show = !sheet): void {
   close.type = 'button';
   close.textContent = 'Close';
   close.onclick = () => toggleHelp(false);
-  head.append(h, close);
+  const lesson = document.createElement('button');        // the practice lesson (lesson.ts, #402)
+  lesson.type = 'button';
+  lesson.id = 'help-lesson';
+  lesson.textContent = 'Practice lesson';
+  lesson.onclick = () => { toggleHelp(false); window.dispatchEvent(new Event('home-studio:lesson')); };
+  head.append(h, lesson, close);
   const cols = document.createElement('div');
   cols.className = 'cols';
   for (const groups of COLUMNS) {
@@ -189,7 +194,7 @@ export function toggleHelp(show = !sheet): void {
   document.body.append(root);
   sheet = root;
   root.addEventListener('keydown', e => {
-    if (e.key === 'Tab') { e.preventDefault(); close.focus(); }
+    if (e.key === 'Tab') { e.preventDefault(); (document.activeElement === close ? lesson : close).focus(); }
   });
   close.focus();
 }

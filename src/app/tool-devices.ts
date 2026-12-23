@@ -1,9 +1,10 @@
-import { DEVICE_KINDS, LAMP_KINDS, POINT_LAMPS } from '../core/edit-ops.ts';
+import { DEVICE_KINDS, LAMP_KINDS, LINE_LAMPS, POINT_LAMPS } from '../core/edit-ops.ts';
 import type { EditCommand } from './commands.ts';
 import type { Selection } from './editor.ts';
 import type { P } from './snap.ts';
 import { deviceSymbols } from './plan-devices.ts';
 import { coverageView } from './coverage-overlay.ts';
+import { lightingView } from './lighting-overlay.ts';
 import { Tool } from './tool-base.ts';
 
 export const DEVICE_LISTS = ['lamps', 'devices', 'motion', 'leaks', 'power'];
@@ -11,7 +12,7 @@ export const isDeviceSelection = (s: Selection) => s.path[0] === 'floors' && DEV
 
 export class DevicesTool extends Tool {
   readonly name = 'devices';
-  readonly hint = 'Click to place. In Plan, drag a lamp, device or sensor to move it. For string lights, click both ends. Alt disables snapping.';
+  readonly hint = 'Click to place. In Plan, drag a lamp, device or sensor to move it. For string lights and strips, click both ends. Alt disables snapping.';
   private category = 'lamp';
   private kind = 'ceiling';
   private first: P | null = null;
@@ -34,6 +35,9 @@ export class DevicesTool extends Tool {
     const coverage = coverageView(this.ed);
     el.append(coverage.toggle('Show coverage'));
     coverage.setTool(true);
+    const light = lightingView(this.ed);
+    el.append(light.toggle('Show light levels'));
+    light.setTool(true);
   }
 
   hover(ev: PointerEvent): void {
@@ -74,7 +78,7 @@ export class DevicesTool extends Tool {
     this.ov.clearNote();
     return true;
   }
-  deactivate(): void { this.cancel(); this.first = null; coverageView(this.ed).setTool(false); super.deactivate(); }
+  deactivate(): void { this.cancel(); this.first = null; coverageView(this.ed).setTool(false); lightingView(this.ed).setTool(false); super.deactivate(); }
 
   click(ev: PointerEvent): void {
     const selection = !this.first && this.ed.pickSelection(ev, { only: ['devices'] });
@@ -84,9 +88,9 @@ export class DevicesTool extends Tool {
     const floor = this.floorId, kind = this.kind;
     let cmd: EditCommand;
     if (this.category === 'lamp') {
-      if (kind === 'string' && !this.first) {
+      if (LINE_LAMPS.includes(kind) && !this.first) {
         this.first = at;
-        this.ov.note('Click the other end of the string lights.', 'info');
+        this.ov.note(kind === 'strip' ? 'Click the other end of the strip.' : 'Click the other end of the string lights.', 'info');
         return;
       }
       cmd = { op: 'lamp.add', floor, kind, ...(POINT_LAMPS.includes(kind) ? { points: this.first ? [this.first, at] : [at] } : { at }) };

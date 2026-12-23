@@ -10,6 +10,7 @@ import type { Editor } from './editor.ts';
 import type { EditCommand } from './commands.ts';
 import { floorWalls } from './edits.ts';
 import { optionBar } from './option-bar.ts';
+import { openRoomDialog } from './room-dialog.ts';
 import { roomOutline } from '../geom/room-geometry.ts';
 import { findEnclosure, type Enclosure } from '../geom/enclosure.ts';
 import { blockWalls, inBlock } from '../geom/block.ts';
@@ -68,6 +69,7 @@ export class RoomTool extends Tool {
       options: [{ value: 'detect', label: 'Enclosure', title: 'Click inside walls' }, { value: 'rect', label: 'Rectangle', title: 'Drag a rectangle' },
         { value: 'outline', label: 'Points', title: 'Click corners; Enter or double-click finishes' }],
       onPick: (v) => { this.mode = v as RoomTool['mode']; this.reset(); } });
+    bar.button({ id: 'room-by-size', label: 'By size…', title: 'Add room by dimensions: name, width and depth', onClick: () => openRoomDialog(this.ed) });
     const f = el.appendChild(Object.assign(document.createElement('label'), { id: 'room-floor-l', textContent: 'floor ' }));
     const field = materialField(this.ed, { id: 'room-floor', label: 'Floor material', value: this.material, size: 8,
       commit: (v) => { this.material = v || 'wood_floor'; if (!v) field.set(this.material); } });

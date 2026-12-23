@@ -1,0 +1,23 @@
+/* Light levels (#386): the card over the plan and its switches. The plan stays light in both themes. */
+.light-card { position: absolute; right: 10px; top: 62px; z-index: 3; width: 250px; max-width: calc(100% - 20px); max-height: calc(100% - 250px); min-height: 90px; overflow: auto; padding: 8px 10px; background: var(--panel); color: var(--fg); border: 1px solid var(--line); border-radius: 10px; box-shadow: 0 4px 16px #1c2a2230; font-size: 13px; }
+.light-card[hidden] { display: none; }
+.light-card header { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+.light-card h4 { margin: 0; font-size: 13px; }
+.light-card header button { padding: 0 8px; }
+.light-card summary { cursor: pointer; margin: 4px 0; }
+.light-card table { width: 100%; border-collapse: collapse; }
+.light-card th, .light-card td { text-align: right; padding: 1px 0 1px 6px; font-weight: 400; font-variant-numeric: tabular-nums; white-space: nowrap; vertical-align: top; }
+.light-card thead th { color: var(--muted); font-size: 11px; }
+.light-card th:first-child { text-align: left; padding-left: 0; white-space: normal; }
+.light-card td small { display: block; color: var(--muted); }
+.light-card ul { margin: 4px 0; padding-left: 18px; color: var(--muted); }
+.light-card p { margin: 6px 0; }
+.light-legend { display: flex; flex-wrap: wrap; gap: 2px 8px; margin: 6px 0; color: var(--muted); font-variant-numeric: tabular-nums; }
+.light-legend span { display: inline-flex; align-items: center; gap: 4px; }
+.light-legend i { width: 14px; height: 12px; border-radius: 2px; border: 1px solid #0004; }
+.light-toggle { display: flex; align-items: center; gap: 6px; }
+#panel .lamp-light small { display: block; color: var(--muted); margin: 2px 0 6px; }
+@media (max-width: 700px) {
+  .light-card { right: 6px; top: 62px; width: 232px; max-height: 38%; padding: 6px 8px; font-size: 12px; }
+  .light-card th, .light-card td { padding-left: 4px; }
+}

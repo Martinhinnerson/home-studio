@@ -5,6 +5,7 @@
 // Identity: a wall is "<floor>.walls[i]", an opening "<floor>.walls[i].openings[j]" with j its YAML
 // index (openings are appended, never re-sorted), a room its key. Opening checks rebuild the wall's
 // ops in YAML order, so geom/openings.ts' `ignore` and indexes are YAML indexes here.
+import { lightingProblem } from '../geom/photometry.ts';
 import type { HouseDocument, Path } from './document.ts';
 import { DEFAULTS, HouseError, uidKey, uids } from './normalize.ts';
 import type { House, Opening, P2, Wall } from './spec.ts';
@@ -1041,14 +1042,20 @@ export function deleteItem(doc: HouseDocument, uid: string, dropRefs = false) {
 // named "<floor>.motion[k]" / "<floor>.leaks[k]". An HA entity may be left out (bound later with the
 // HA picker); removing one, or deleting a bound thing, needs dropRefs (referenceImpact for items).
 
-export const LAMP_KINDS = ['ceiling', 'spots', 'pendant', 'chandelier', 'crystal', 'floor', 'table', 'mushroom', 'ball', 'window', 'candles', 'wall', 'lantern', 'bollard', 'string', 'spot'] as const;
+export const LAMP_KINDS = ['ceiling', 'spots', 'pendant', 'chandelier', 'crystal', 'floor', 'table', 'mushroom', 'ball', 'window', 'candles', 'wall', 'lantern', 'bollard', 'string', 'spot', 'strip'] as const;
 /** Lamp kinds drawn at `points` (the others stand at `at`). */
-export const POINT_LAMPS = ['spots', 'bollard', 'string'];
+export const POINT_LAMPS = ['spots', 'bollard', 'string', 'strip'];
+/** Point lamps that are a line: at least two points. */
+export const LINE_LAMPS = ['string', 'strip'];
+/** Lighting design keys of a lamp (#257; lightingProblem in geom/photometry.ts). `dir` is a strip's. */
+export const LAMP_LIGHT_KEYS = ['lumens', 'lm_m', 'kelvin', 'beam', 'profile', 'dir'] as const;
 /** Lamp kinds that face a side (`out`). */
 export const FACING_LAMPS = ['wall', 'lantern', 'candles'];
 /** Lamp kinds that can hold a second, lower light (`entity_down`). */
 export const TWO_LIGHT_LAMPS = ['wall', 'lantern'];
-export const LAMP_EXTRA_KEYS = ['color', 'sag', 'mesh', 'light', 'entity_down', 'aim', 'h'] as const;
+export const LAMP_EXTRA_KEYS = ['color', 'sag', 'mesh', 'light', 'entity_down', 'aim', 'h', ...LAMP_LIGHT_KEYS] as const;
+/** Does a lamp of this kind face a side? A strip does (`dir: out`). */
+const faces = (kind: string) => FACING_LAMPS.includes(kind) || kind === 'strip';
 export const LIGHT_TYPES = ['POINT', 'SPOT', 'AREA', 'SUN'];
 export const DEVICE_KINDS = ['screen', 'speaker', 'running', 'heat', 'fridge', 'meter', 'turntable', 'water', 'charger', 'car', 'lift', 'heatpump', 'mower', 'slide', 'camera'] as const;
 /** The viewer's extra keys of a device (DEVICE_KEYS in geom/furniture.ts) and its paint, which device.add and device.set pass on. */
@@ -1093,11 +1100,16 @@ function guardEntity(old: unknown, next: unknown, where: string, dropRefs?: bool
 const uidAt = (doc: HouseDocument, fi: number, list: string, i: number) => uids(doc.raw()).get(uidKey(fid(doc.raw(), fi), list, i))!;
 
 export interface LampFields { kind?: string; at?: P2 | null; points?: number[][] | null; entity?: string | null; z?: number | null; out?: string | null; name?: string | null; watts?: number | null;
-  color?: number[] | null; sag?: number | null; mesh?: false | null; light?: string | null; entity_down?: string | null; aim?: number[] | null; h?: number | null }
+  color?: number[] | null; sag?: number | null; mesh?: false | null; light?: string | null; entity_down?: string | null; aim?: number[] | null; h?: number | null;
+  lumens?: number | null; lm_m?: number | null; kelvin?: number | null; beam?: number | null; profile?: string | [number, number][] | null; dir?: string | null }
 
 const r3a = (p: number[]) => p.map(r3);
 
 function lampChecks(f: LampFields) {
+  for (const k of LAMP_LIGHT_KEYS) {
+    const why = lightingProblem({ [k]: f[k] });
+    if (why) throw new OpError(why, k);
+  }
   if (f.kind !== undefined && !(LAMP_KINDS as readonly string[]).includes(f.kind)) throw new OpError(`kind is one of ${LAMP_KINDS.join(', ')}`, 'kind');
   if (f.entity !== undefined && f.entity !== null) entityOf(f.entity);
   if (f.entity_down !== undefined && f.entity_down !== null) entityOf(f.entity_down, 'entity_down');
@@ -1121,6 +1133,8 @@ export function addLamp(doc: HouseDocument, fi: number, f: LampFields & { kind?:
   if (pts && (!f.points || !f.points.length)) throw new OpError(lightOnly ? 'a light-only lamp takes points: [[x, y, z], ...]' : `a ${kind} lamp takes points: [[x, y], ...]`, 'points');
   if (!pts && !f.at) throw new OpError(`a ${kind} lamp takes at: [x, y]`, 'at');
   if (kind === 'string' && f.points!.length < 2) throw new OpError('a string of lights hangs between two or more points', 'points');
+  if (kind === 'strip' && f.points!.length < 2) throw new OpError('a strip runs along two or more points', 'points');
+  if (f.dir && kind !== 'strip') throw new OpError('only a strip has a dir', 'dir');
   if (f.entity_down && !lightOnly && !TWO_LIGHT_LAMPS.includes(kind!)) throw new OpError(`only ${TWO_LIGHT_LAMPS.join(' and ')} lamps hold two lights (entity_down)`, 'entity_down');
   if (f.entity_down && lightOnly) throw new OpError('a light-only lamp is one light: add a second lamp', 'entity_down');
   if (f.sag !== undefined && f.sag !== null && kind !== 'string') throw new OpError('only a string of lights has a sag', 'sag');
@@ -1131,7 +1145,7 @@ export function addLamp(doc: HouseDocument, fi: number, f: LampFields & { kind?:
   if (lightOnly) e.mesh = false;
   if (pts) e.points = f.points!.map(r3a); else e.at = rp(f.at!);
   if (f.z !== undefined && f.z !== null) e.z = r3(f.z);
-  if (f.out && kind && FACING_LAMPS.includes(kind)) e.out = f.out;
+  if (f.out && kind && faces(kind)) e.out = f.out;
   if (f.name) e.name = f.name;
   if (f.watts !== undefined && f.watts !== null) e.watts = f.watts;
   if (f.color) e.color = r3a(f.color);
@@ -1139,6 +1153,7 @@ export function addLamp(doc: HouseDocument, fi: number, f: LampFields & { kind?:
   if (f.light) e.light = f.light;
   if (f.aim) e.aim = r3a(f.aim);
   if (f.h !== undefined && f.h !== null) e.h = r3(f.h);
+  for (const k of LAMP_LIGHT_KEYS) if (f[k] !== undefined && f[k] !== null) e[k] = f[k];
   const n = ((doc.raw().floors[fi].lamps ?? []) as unknown[]).length;
   doc.insert(['floors', fi, 'lamps'], n, e);
   return { id: uidAt(doc, fi, 'lamps', n) };
@@ -1152,6 +1167,9 @@ export function setLamp(doc: HouseDocument, uid: string, f: LampFields & { dropR
   const next: Record<string, unknown> = { kind: f.kind, entity: f.entity, z: f.z === null ? null : f.z === undefined ? undefined : r3(f.z), out: f.out, name: f.name, watts: f.watts,
     entity_down: f.entity_down, color: f.color ? r3a(f.color) : f.color, sag: f.sag === null || f.sag === undefined ? f.sag : r3(f.sag), light: f.light, aim: f.aim ? r3a(f.aim) : f.aim,
     h: f.h === null || f.h === undefined ? f.h : r3(f.h), mesh: f.mesh };
+  for (const k of LAMP_LIGHT_KEYS) next[k] = f[k];
+  if (f.dir && kind !== 'strip') throw new OpError('only a strip has a dir', 'dir');
+  if (kind !== 'strip' && item.dir !== undefined) next.dir = null;
   const wasPts = Array.isArray(item.points) && !Array.isArray(item.at);
   const lightOnly = f.mesh === undefined ? item.mesh === false : f.mesh === false;
   if (f.entity_down && !lightOnly && !TWO_LIGHT_LAMPS.includes(kind)) throw new OpError(`only ${TWO_LIGHT_LAMPS.join(' and ')} lamps hold two lights (entity_down)`, 'entity_down');
@@ -1169,14 +1187,14 @@ export function setLamp(doc: HouseDocument, uid: string, f: LampFields & { dropR
     else if (f.at) next.points = [rp(f.at)];
     else if (!wasPts && Array.isArray(item.at)) next.points = [rp(item.at)];
     const points = next.points ?? item.points;
-    if (!Array.isArray(points) || points.length < (kind === 'string' ? 2 : 1)) throw new OpError(kind === 'string' ? 'a string of lights needs at least two points' : 'a lamp needs at least one point', 'points');
+    if (!Array.isArray(points) || points.length < (LINE_LAMPS.includes(kind) ? 2 : 1)) throw new OpError(kind === 'string' ? 'a string of lights needs at least two points' : kind === 'strip' ? 'a strip needs at least two points' : 'a lamp needs at least one point', 'points');
     if (next.points) next.at = null;
   } else {
     if (f.at) next.at = rp(f.at);
     else if (wasPts && item.points.length) next.at = rp(item.points[0]);
     if (next.at) next.points = null;
   }
-  if (!FACING_LAMPS.includes(kind) && f.out === undefined && item.out !== undefined) next.out = null;
+  if (!faces(kind) && f.out === undefined && item.out !== undefined) next.out = null;
   // keys in a readable order: the new ones go after the old
   setKeys(doc, path, item, next);
   const i = path[3] as number;

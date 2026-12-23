@@ -1,9 +1,11 @@
 // Room lighting report (G2, #257): per room lux min/avg/max/uniformity from the lamps that state their output
-// (`lumens`, `lm_m`, or `watts` at LIGHT_EFFICACY lm/W when a lamp has neither). Direct light only; see geom/photometry.ts.
+// (`lumens`, `lm_m`, or `watts` at LIGHT_EFFICACY lm/W when a lamp has neither). Direct light only, blocked by walls
+// (geom/light-blocking.ts, #386); see geom/photometry.ts. The plan overlay draws the same grids.
 import type { Floor, House, Item, P2 } from './spec.ts';
 import { loadHouse, problemText } from './index.ts';
 import { roomGeometry } from '../geom/room-geometry.ts';
-import { advise, candelaFunction, roomIlluminance, roomTarget, type Advice, type PointSource, type Scene, type StripSource, type V3 } from '../geom/photometry.ts';
+import { blockersFor, floorBlockers, insideSolid, rayBlocked } from '../geom/light-blocking.ts';
+import { advise, candelaFunction, illuminancePoint, roomTarget, sceneEmitters, type Advice, type PointSource, type Scene, type StripSource, type V3 } from '../geom/photometry.ts';
 
 export const LIGHT_EFFICACY = 90;   // lm/W assumed for a lamp that gives watts but no lumens
 const OUT: Record<string, [number, number]> = { n: [0, 1], s: [0, -1], e: [1, 0], w: [-1, 0] };
@@ -59,36 +61,76 @@ export function lampScene(l: Item, floor: Floor): { scene: Scene; lumens: number
 
 export interface LightingOptions { floor?: string; room?: string; plane?: number; step?: number }
 
+/** A room's lighting with its grid: cell centres and the lux at each. */
+export interface RoomLightGrid extends RoomLighting { cells: P2[]; values: number[] }
+export interface FloorLight { plane: number; step: number; rooms: RoomLightGrid[]; unrated: string[] }
+/** Strips are split into pieces this long for the grids, m. */
+const STRIP_STEP = 0.1;
+/** A piece of light under this many lux at a point is left out (and its shadow not traced). */
+const FAINT = 0.005;
+
+/** Every room of a floor on a `step` m grid, `plane` m above the floor, from all the floor's rated lamps. */
+export function floorLight(f: Floor, o: { plane?: number; step?: number; room?: string } = {}): FloorLight {
+  const plane = o.plane ?? 0, step = o.step && o.step > 0 ? o.step : 0.2;
+  const walls = floorBlockers(f);
+  const unrated: string[] = [];
+  const rated = f.lamps.flatMap((l) => {
+    const s = lampScene(l, f);
+    if (!s) unrated.push(`${f.id}: ${l.uid}`);
+    return s ? [{ l, s }] : [];
+  });
+  const emitters = rated.flatMap(({ s }) => sceneEmitters(s.scene, STRIP_STEP))
+    .map((e) => ({ e, shade: blockersFor([e.pos[0], e.pos[1]], walls) }));
+  const at = (p: V3): number => {
+    let sum = 0;
+    for (const { e, shade } of emitters) {
+      const lux = illuminancePoint(e, p);
+      if (lux > FAINT && !rayBlocked(e.pos, p, shade)) sum += lux;
+    }
+    return sum;
+  };
+  const rooms: RoomLightGrid[] = [];
+  for (const r of f.rooms) {
+    if (o.room && ![r.key, `${f.id}/${r.key}`, r.name].includes(o.room)) continue;
+    const g = roomGeometry(r);
+    const cells: P2[] = [], values: number[] = [];
+    const [x0, y0, x1, y1] = g.bounds;
+    for (let y = y0 + step / 2; y < y1; y += step) for (let x = x0 + step / 2; x < x1; x += step) {
+      if (!g.contains([x, y]) || insideSolid([x, y], walls)) continue;
+      cells.push([x, y]); values.push(at([x, y, plane]));
+    }
+    let lumens = 0, lamps = 0, watts = 0, anyWatts = false;
+    const notes: string[] = [];
+    for (const { l, s } of rated) {
+      if (!s.at.some((p) => g.contains(p))) continue;   // counted in the room it stands in; its light goes where walls let it
+      lumens += s.lumens; lamps++; notes.push(...s.notes);
+      if (l.watts !== undefined) { watts += Number(l.watts) * (Array.isArray(l.points) && l.kind === 'spots' ? (l.points as unknown[]).length : 1); anyWatts = true; }
+    }
+    let min = Infinity, max = 0, sum = 0;
+    for (const v of values) { min = Math.min(min, v); max = Math.max(max, v); sum += v; }
+    const avg = values.length ? sum / values.length : 0;
+    // a room with no lamp of its own and no light from elsewhere has nothing to report
+    const lux = values.length && (lamps || max >= 1) ? { min, avg, max, uniformity: avg > 0 ? min / avg : 0 } : null;
+    const target = roomTarget(r.key, r.name);
+    rooms.push({
+      floor: f.id, room: r.key, name: r.name, area: g.area, lamps, lumens, watts: anyWatts ? watts : null, wattsPerM2: anyWatts ? watts / g.area : null,
+      lux, target, advice: lux ? advise(lux.avg, target) : 'no-target', notes: [...new Set(notes)], cells, values,
+    });
+  }
+  return { plane, step, rooms, unrated };
+}
+
 export function lightingReport(house: House, o: LightingOptions = {}): LightingReport {
   const plane = o.plane ?? 0;
   const floors = o.floor ? house.floors.filter((f) => f.id === o.floor) : house.floors;
   if (o.floor && !floors.length) throw new LightingError('not_found', `no floor '${o.floor}' (${house.floors.map((f) => f.id).join(', ')})`);
   const rooms: RoomLighting[] = [], unrated: string[] = [];
   for (const f of floors) {
-    const rated = f.lamps.map((l) => ({ l, s: lampScene(l, f) }));
-    for (const { l, s } of rated) if (!s) unrated.push(`${f.id}: ${l.uid}`);
-    for (const r of f.rooms) {
-      if (o.room && ![r.key, `${f.id}/${r.key}`, r.name].includes(o.room)) continue;
-      const g = roomGeometry(r);
-      const scene: Scene = { points: [], strips: [] };
-      let lumens = 0, lamps = 0, watts = 0, anyWatts = false;
-      const notes: string[] = [];
-      for (const { l, s } of rated) {
-        if (!s || !s.at.some((p) => g.contains(p))) continue;   // a lamp lights the room it stands in (walls are not modelled)
-        scene.points.push(...s.scene.points); scene.strips.push(...s.scene.strips);
-        lumens += s.lumens; lamps++; notes.push(...s.notes);
-        if (l.watts !== undefined) { watts += Number(l.watts) * (Array.isArray(l.points) && l.kind === 'spots' ? (l.points as unknown[]).length : 1); anyWatts = true; }
-      }
-      const lux = lamps ? roomIlluminance(scene, { bounds: g.bounds, contains: (p) => g.contains(p) }, { plane, step: o.step }) : null;
-      const target = roomTarget(r.key, r.name);
-      rooms.push({
-        floor: f.id, room: r.key, name: r.name, area: g.area, lamps, lumens, watts: anyWatts ? watts : null, wattsPerM2: anyWatts ? watts / g.area : null,
-        lux: lux && { min: lux.min, avg: lux.avg, max: lux.max, uniformity: lux.uniformity }, target, advice: lux ? advise(lux.avg, target) : 'no-target',
-        notes: [...new Set(notes)],
-      });
-    }
+    const r = floorLight(f, { plane, step: o.step, room: o.room });
+    rooms.push(...r.rooms.map(({ cells: _c, values: _v, ...room }) => room));
+    unrated.push(...r.unrated);
   }
-  return { plane, rooms, unrated, notes: ['advisory: direct light only (no walls, reflections or daylight); targets are typical values, not a standard'] };
+  return { plane, rooms, unrated, notes: ['advisory: direct light only, blocked by walls and closed doors (no reflections or daylight); targets are typical values, not a standard'] };
 }
 
 export function loadForLighting(source: string): House {
@@ -104,7 +146,7 @@ export function lightingText(r: LightingReport): string {
     const t = x.target ? ` target ${x.target.label} ${x.target.lux[0]}-${x.target.lux[1]} lx` : '';
     if (!x.lux) { out.push(`${x.floor}/${x.room}: ${x.name} ${x.area.toFixed(1)} m²: no rated lamps${t}`); continue; }
     const w = x.wattsPerM2 === null ? '' : `, ${x.watts!.toFixed(0)} W = ${x.wattsPerM2.toFixed(1)} W/m²`;
-    out.push(`${x.floor}/${x.room}: ${x.name} ${x.area.toFixed(1)} m²: min ${f0(x.lux.min)} avg ${f0(x.lux.avg)} max ${f0(x.lux.max)} lx, uniformity ${x.lux.uniformity.toFixed(2)}, ${f0(x.lumens)} lm in ${x.lamps} lamp(s)${w}${t} -> ${x.advice}`);
+    out.push(`${x.floor}/${x.room}: ${x.name} ${x.area.toFixed(1)} m²: min ${f0(x.lux.min)} avg ${f0(x.lux.avg)} max ${f0(x.lux.max)} lx, uniformity ${x.lux.uniformity.toFixed(2)}, ${x.lamps ? `${f0(x.lumens)} lm in ${x.lamps} lamp(s)` : 'light from other rooms only'}${w}${t} -> ${x.advice}`);
     for (const n of x.notes) out.push(`    note: ${n}`);
   }
   if (r.unrated.length) out.push(`${r.unrated.length} lamp(s) without lumens, lm_m or watts (or without a fitting): not counted`);

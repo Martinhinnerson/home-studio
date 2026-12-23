@@ -12,7 +12,10 @@
   <link rel="stylesheet" href="./selection.css">
   <link rel="stylesheet" href="./agent-panel.css">
   <link rel="stylesheet" href="./coverage.css">
+  <link rel="stylesheet" href="./lighting.css">
+  <link rel="stylesheet" href="./runoff.css">
   <link rel="stylesheet" href="./views.css">
+  <link rel="stylesheet" href="./first-room.css">
 </head>
 <body>
   <header id="toolbar">
@@ -45,6 +48,7 @@
     <button id="undo" class="ghost icon-btn" title="Undo (Ctrl+Z)" aria-label="Undo"><svg class="i"><use href="#i-undo"/></svg></button>
     <button id="redo" class="ghost icon-btn" title="Redo (Ctrl+Shift+Z)" aria-label="Redo"><svg class="i"><use href="#i-redo"/></svg></button>
     <div class="spacer"></div>
+    <span id="host-actions"></span>
     <button id="tasks-button" class="ghost icon-btn" hidden title="Tasks: add a task, issue or idea (development server only)"><svg class="i"><use href="#i-list"/></svg><span class="txt">Tasks</span></button>
     <button id="chat-button" class="ghost icon-btn" hidden aria-expanded="false" aria-controls="chat" title="Chat: ask an agent about this house (development server only)" aria-label="Chat"><svg class="i" viewBox="0 0 24 24"><path d="M4 5h16v11H10l-5 4v-4H4z"/></svg><span class="txt">Chat</span></button>
     <button id="help-button" class="ghost icon-btn" title="Keyboard shortcuts (?)" aria-label="Keyboard shortcuts"><svg class="i"><use href="#i-help"/></svg></button>
@@ -134,6 +138,7 @@
             <button id="start-open"><svg class="i"><use href="#i-open"/></svg>Open file…</button>
             <button id="start-folder"><svg class="i"><use href="#i-file"/></svg>Open folder…</button>
           </div>
+          <button id="start-lesson">New here? Try the practice lesson</button>
           <h4 id="start-examples-head">Examples</h4>
           <div id="start-examples" role="group" aria-labelledby="start-examples-head"></div>
           <div id="restore" class="hidden"></div>

@@ -982,7 +982,13 @@ export function normalize(raw: unknown, opts: NormalizeOptions = {}): House {
     outer = mainFloors(outFloors).flatMap((f) => f.walls.map((w) => w.rect));
     if (outer.length) warn(`floor ${base.id} has no walls (the house's footprint comes from the other floors)`);
   }
-  if (!outer.length) throw new HouseError(`floor ${base.id} has no walls`);
+  if (!outer.length) {
+    // an empty lot (#402): with a plot given and nothing built yet, the footprint is a spot at its middle
+    if (!has(site0, 'plot')) throw new HouseError(`floor ${base.id} has no walls`);
+    const [x0, y0, x1, y1] = rect(site0.plot, 'site.plot'), cx = (x0 + x1) / 2, cy = (y0 + y1) / 2;
+    warn(`floor ${base.id} has no walls (nothing is built on the plot yet)`);
+    outer = [[cx - 0.5, cy - 0.5, cx + 0.5, cy + 0.5]];
+  }
   const fp: Rect = [Math.min(...outer.map((r) => r[0])), Math.min(...outer.map((r) => r[1])), Math.max(...outer.map((r) => r[2])), Math.max(...outer.map((r) => r[3]))];
 
   // roofs: site.roofs, or the old single site.roof

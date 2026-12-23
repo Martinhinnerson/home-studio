@@ -6,6 +6,7 @@ import { isDeviceSelection } from './tool-devices.ts';
 
 import { planDrawing } from './plan.ts';
 import { siteBounds, sitePlanSvg } from './plan-site.ts';
+import { runoffView } from './runoff-overlay.ts';
 import { heightAbove } from './plan-terrain.ts';
 import { makeSiteTools } from './tool-site.ts';
 import { makeTerrainTool } from './tool-terrain.ts';
@@ -44,6 +45,8 @@ import { type Clip, copySelection, deleteSelection, keepVisible, pasteClip } fro
 import { SelectionBar } from './selection-bar.ts';
 import { installPaletteDrop } from './palette-import.ts';
 import { mountAgentPanel } from './agent-panel.ts';
+import { mountFirstRoomCard } from './room-dialog.ts';
+import { mountLesson } from './lesson.ts';
 
 const $ = <T extends HTMLElement = HTMLElement>(sel: string) => document.querySelector(sel) as T;
 
@@ -937,6 +940,7 @@ function confirmDiscard(): boolean {
   return !ed.dirty || confirm('Discard the changes to this house?');
 }
 
+(window as any).studio.open = loadText;    // a host page opens its house as the File menu does (src/ha/panel-host.ts, #409)
 function loadText(text: string, source: files.Source, view: ViewMode = 'floor'): boolean {
   try {
     cancelPointer();
@@ -1078,10 +1082,11 @@ async function save(as = false, overwriteVersion?: string): Promise<void> {
   } catch (e) {
     if (source !== ed.source || doc !== ed.doc) return;
     if (!(e instanceof files.DiskConflict) || !source?.handle) return ed.toast((e as Error).message);
+    const inHA = source.label === 'Home Assistant';        // the draft kept there (#409)
     const dialog = document.createElement('dialog');
-    dialog.setAttribute('aria-label', 'File changed on disk');
-    dialog.append(h('h3', {}, source.name), h('p', {}, e.message),
-      h('p', {}, 'Reload discards local edits. Overwrite replaces the changed file.'));
+    dialog.setAttribute('aria-label', inHA ? 'Draft changed in Home Assistant' : 'File changed on disk');
+    dialog.append(h('h3', {}, source.name), h('p', {}, inHA ? 'This house changed in Home Assistant (another tab) since you opened or saved it.' : e.message),
+      h('p', {}, `Reload discards local edits. Overwrite replaces the changed ${inHA ? 'draft' : 'file'}.`));
     const action = (label: string, run: () => void) => {
       const button = h('button', {}, label);
       button.onclick = () => {
@@ -1092,7 +1097,7 @@ async function save(as = false, overwriteVersion?: string): Promise<void> {
     };
     action('Cancel', () => {});
     action('Save a copy', () => void save(true));
-    action('Reload from disk', () => {
+    action(inHA ? 'Reload from Home Assistant' : 'Reload from disk', () => {
       const before = doc?.toString();
       void files.readHouse(source.handle!, text => {
         if (source !== ed.source || doc !== ed.doc) return false;
@@ -1151,18 +1156,11 @@ void files.listExamples().then((list) => {
 const NEW_HOUSE = `# A new house. Metres; x east, y north, origin at the south-west corner.
 house: New house
 defaults: {outer_wall: 0.3, wall: 0.12}
-site: {ground: grass}
+site: {ground: grass, grade: -0.3, plot: [-12, -10, 12, 10]}
 floors:
   - id: ground
     name: Ground floor
     z: 0
-    walls:
-      - {from: [0, 0], to: [8, 0], outer: true}
-      - {from: [8, 0], to: [8, 6], outer: true}
-      - {from: [8, 6], to: [0, 6], outer: true}
-      - {from: [0, 6], to: [0, 0], outer: true}
-    rooms: []
-    furniture: []
 `;
 function newHouse(): void {
   loadText(NEW_HOUSE, { name: 'house.yaml', label: 'new house', handle: null, readFile: async (p) => { throw new Error(`no file ${p}`); } }, 'plan');
@@ -1174,6 +1172,10 @@ document.addEventListener('visibilitychange', () => { if (document.hidden) void 
 window.addEventListener('beforeunload', (e) => { if (ed.dirty) e.preventDefault(); });
 
 initViews({ ed, vp, setView, setFloor, setSite });
+mountFirstRoomCard(ed);                    // "Add your first room" on an empty floor (#402)
+mountLesson({ ed, setTool, setView, furniture: openFurniture,
+  open: (text, label) => confirmDiscard() && loadText(text, { name: 'practice.yaml', label, handle: null, readFile: async (p) => { throw new Error(`no file ${p}`); } }, 'plan') });
+runoffView(ed);                            // rain runoff on the site plan (#382)
 Object.assign((window as any).studio, { setView, setFloor, setSite, fitSelection });   // the annotations (#314) show their target
 
 // --- start: ?example=<name>, else offer the autosaved working copy -------------------------------
@@ -1200,7 +1202,7 @@ if (startExample) {
     const t = params.get('tool');
     if (t) setTool(t);
   }).catch((e) => ed.toast((e as Error).message));
-} else {
+} else if (params.get('host') !== 'ha') {   // in Home Assistant the draft kept there opens; browser drafts stay in the File menu
   void showDrafts();
 }
 

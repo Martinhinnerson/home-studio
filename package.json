@@ -70,9 +70,12 @@
     "test:layers": "bun test/browser/layers.ts",
     "test:views": "bun test/browser/views.ts",
     "test:coverage": "bun test/browser/coverage.ts",
+    "test:lighting": "bun test/browser/lighting.ts",
+    "test:runoff": "bun test/browser/runoff.ts",
     "test:sun": "bun test/browser/sun.ts",
     "test:styles": "bun test/browser/styles.ts",
     "test:views-panel": "bun test/browser/views-panel.ts",
+    "test:first-room": "bun test/browser/first-room.ts",
     "typecheck": "bun --bun tsc --noEmit"
   },
   "dependencies": {

@@ -7,7 +7,7 @@ const HELP = `usage: home-studio lighting <house.yaml> [--floor F] [--room R] [-
 Per room: lux min/avg/max and uniformity (min/avg) on a horizontal plane (--plane metres above the floor, default 0 = floor; 0.8 = work plane),
 total lumens, W/m² when lamps give watts, and an advisory flag (ok|low|high|no-target) against typical targets
 (kitchen 300-500, bathroom 200-300, office 300-500, living 100-150, dining 150-200, bedroom 100-150, hallway 100-150, utility 100-200 lx).
-Counts lamps with lumens (spots: per spot; beam, profile), lm_m (strip), or watts (90 lm/W). Direct light only. Exit 0, 2 bad input, 4 not found.`;
+Counts lamps with lumens (spots: per spot; beam, profile), lm_m (strip), or watts (90 lm/W). Direct light only: walls block it, windows pass it between sill and head, open passages and doors drawn open (open > 0) pass it, closed doors do not. Exit 0, 2 bad input, 4 not found.`;
 
 export async function runLighting(argv: string[]): Promise<number> {
   const pos: string[] = [], o: Record<string, string> = {}; let json = false;

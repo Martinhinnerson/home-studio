@@ -1,0 +1,24 @@
+/* Rain runoff (#382): the card over the site plan and the marks' labels. The plan stays light in both themes. */
+.runoff-card { position: absolute; right: 10px; top: 62px; z-index: 3; width: 250px; max-width: calc(100% - 20px); max-height: calc(100% - 190px); overflow: auto; padding: 8px 10px; background: var(--panel); color: var(--fg); border: 1px solid var(--line); border-radius: 10px; box-shadow: 0 4px 16px #1c2a2230; font-size: 13px; }
+.runoff-card[hidden] { display: none; }
+.runoff-card header { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+.runoff-card h4 { margin: 0; font-size: 13px; }
+.runoff-card h5 { margin: 6px 0 2px; font-size: 12px; }
+.runoff-card header button { padding: 0 8px; }
+.runoff-card summary { cursor: pointer; margin: 4px 0; }
+.runoff-card ul { margin: 2px 0; padding-left: 16px; }
+.runoff-about ul { color: var(--muted); }
+.runoff-card p { margin: 2px 0; }
+.runoff-legend { display: flex; flex-wrap: wrap; gap: 2px 10px; margin: 6px 0; color: var(--muted); }
+.runoff-legend span { display: inline-flex; align-items: center; gap: 4px; }
+/* the swatches keep the plan's light ground, so they look the same in the dark theme */
+.runoff-legend i { display: inline-grid; place-items: center; width: 16px; height: 13px; border-radius: 2px; background: #fff; font-style: normal; font-size: 11px; line-height: 1; color: #14508c; }
+.runoff-legend .channel { background: linear-gradient(#fff 0 4px, #14508c 4px 9px, #fff 9px); }
+.runoff-legend .basin { background: repeating-linear-gradient(135deg, #14508c 0 2px, #cfe3f5 2px 5px); }
+.runoff-legend .door { color: #a3360f; }
+.label.runoff-basin, .label.runoff-door { font-weight: 700; background: #fff; color: #14508c; border: 1px solid #14508c; }
+.label.runoff-door { color: #fff; background: #a3360f; border-color: #fff; }
+@media (max-width: 700px) {
+  .runoff-card { right: 6px; width: 210px; max-height: 34%; }
+  .runoff-card .runoff-legend { display: none; }
+}

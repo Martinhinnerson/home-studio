@@ -80,6 +80,7 @@ const flat = (o: THREE.MeshBasicMaterialParameters) => new THREE.MeshBasicMateri
 
 export class CoverageView {
   on = false;
+  onShown: () => void = () => {};   // another plan overlay switches itself off (lighting-overlay.ts)
   private tool = false;
   private shown = '';
   private cache = new WeakMap<Floor, FloorCoverage>();
@@ -118,6 +119,7 @@ export class CoverageView {
 
   set(on: boolean): void {
     this.on = on;
+    if (on) this.onShown();
     try { if (on) localStorage.setItem(COVERAGE_KEY, '1'); else localStorage.removeItem(COVERAGE_KEY); } catch { /* storage unavailable */ }
     for (const i of this.inputs) { if (i.isConnected) i.checked = on; else this.inputs.delete(i); }
     this.update();

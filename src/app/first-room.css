@@ -1,0 +1,67 @@
+/* "Add room by dimensions", the empty floor card and the practice lesson (#402). */
+.fr-dialog { width: min(360px, calc(100vw - 24px)); padding: 18px 20px; border: 1px solid var(--line); border-radius: 14px; background: var(--panel); color: var(--fg); box-shadow: 0 16px 50px #0004; }
+.fr-dialog::backdrop { background: #1d232966; }
+.fr-dialog h3 { margin: 0 0 12px; font-size: 17px; }
+.fr-row { display: grid; grid-template-columns: 7.5em minmax(0, 1fr); gap: 4px 10px; align-items: center; margin: 7px 0; }
+.fr-row > label, .fr-row > span:first-child { color: var(--muted); }
+.fr-val { display: flex; align-items: center; gap: 6px; }
+.fr-val input { flex: 1; padding: 6px 8px; }
+.fr-unit { color: var(--muted); width: 1em; }
+.fr-row .ctl-error { grid-column: 2; }
+.fr-sides { display: grid; grid-template-columns: repeat(4, 1fr); gap: 4px; }
+.fr-sides button { padding: 6px 2px; }
+.fr-check { display: flex; align-items: center; gap: 8px; margin: 10px 0 0; }
+.fr-note { margin: 8px 0 0; color: var(--muted); font-size: 12px; }
+.fr-error { margin: 8px 0 0; color: var(--danger); }
+.fr-error:empty { display: none; }
+.fr-acts { display: flex; justify-content: flex-end; gap: 8px; margin-top: 14px; }
+:is(.fr-dialog, #first-room) button.primary, #lesson li.now button { background: var(--btn-on); border-color: var(--btn-on); color: #fff; }
+
+#first-room { position: absolute; z-index: 2; left: 50%; top: 78px; transform: translateX(-50%); display: flex; align-items: center; gap: 10px; padding: 8px 8px 8px 14px; width: max-content; max-width: calc(100% - 20px); background: var(--panel); border: 1px solid var(--line); border-radius: 14px; box-shadow: 0 3px 14px #242b2317; }
+#first-room[hidden] { display: none; }
+#first-room span { color: var(--muted); }
+
+#start-lesson { width: 100%; margin-top: 8px; padding: 10px; border-radius: 8px; }
+
+/* a column beside the drawing, so it never lies over it */
+#work:has(> #lesson) { grid-template-columns: 250px minmax(0, 1fr); }
+#lesson { overflow: auto; padding: 14px 10px; background: var(--panel); border-right: 1px solid var(--line); }
+#lesson header { display: flex; align-items: center; gap: 8px; margin-bottom: 6px; }
+#lesson .fr-count { color: var(--muted); font-size: 12px; margin-right: auto; }
+#lesson #lesson-close { padding: 0 8px; font-size: 18px; line-height: 1.4; background: none; border-color: transparent; }
+#lesson ol { list-style: none; margin: 0; padding: 0; }
+#lesson li { display: grid; grid-template-columns: 18px minmax(0, 1fr); gap: 2px 8px; align-items: center; padding: 5px 6px; border-radius: 8px; }
+#lesson li b { font-weight: 500; }
+#lesson li.done b { color: var(--muted); }
+#lesson li.now { background: var(--soft); }
+#lesson li.now b { font-weight: 650; }
+#lesson li p, #lesson li button { grid-column: 2; margin: 0; justify-self: start; }
+#lesson li button { margin-top: 4px; }
+#lesson .fr-tick { display: grid; place-items: center; width: 17px; height: 17px; border: 1px solid var(--muted); border-radius: 50%; font-size: 11px; }
+#lesson li.done .fr-tick { background: var(--btn-on); border-color: var(--btn-on); color: #fff; }
+#lesson .fr-well { margin: 8px 6px; }
+#lesson #lesson-restart { background: none; border: 0; padding: 4px 6px; color: var(--muted); text-decoration: underline; font-size: 12px; }
+
+@media (max-width: 820px) {
+  /* a strip above the drawing, with the current step only, so it covers nothing */
+  #work:has(> #lesson) { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto minmax(0, 1fr); }
+  #lesson { border-width: 0 0 1px; padding: 6px 10px; }
+  #lesson header { margin: 0; }
+  #lesson li:not(.now), #lesson #lesson-restart { display: none; }
+  #lesson li.now { grid-template-columns: 18px minmax(0, 1fr) auto; }
+  #lesson li.now p { grid-column: 2; grid-row: 2; font-size: 12px; }
+  #lesson li.now button { grid-column: 3; grid-row: 1 / span 2; margin: 0; align-self: center; }
+  #lesson .fr-well { margin: 2px 0; }
+  #first-room { top: 66px; }
+  #first-room span { display: none; }
+  #first-room { padding: 6px; }
+}
+
+@media (max-width: 520px) {
+  /* the Rooms options wrap into rows, with the modes side by side, so "By size" is in sight */
+  #context-bar #tool-options:has(#room-by-size) { flex: 1 1 100%; flex-wrap: wrap; row-gap: 4px; min-width: 0; white-space: normal; overflow: visible; }
+  #context-bar #tool-options #room-modes { flex-wrap: nowrap; }
+  #context-bar:has(#room-by-size) { flex-wrap: wrap; row-gap: 4px; padding-block: 6px; }
+  #context-bar:has(#room-by-size) .ctx-tool { display: none; }       /* the tool is lit in the rail below */
+  #context-bar #tool-options #room-modes button { padding: 4px 6px; font-size: 12px; }
+}

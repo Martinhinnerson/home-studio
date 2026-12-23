@@ -2,6 +2,7 @@ import { DEVICE_KINDS, DEVICE_TYPE, FACING_LAMPS, LAMP_KINDS, POWER_KINDS } from
 import { FLOOR_FIELDS } from '../core/ops/settings.ts';
 import { isDeviceSelection } from './tool-devices.ts';
 import { sensorViewSection } from './panel-coverage.ts';
+import { lampLightSection } from './panel-lighting.ts';
 // The properties panel: the selected entry's keys from the house file, editable in place (numbers,
 // lists of numbers, materials as a picker of library ids and colours, true/false, text). With
 // nothing selected: the current floor's settings, adding an item or a floor.
@@ -266,6 +267,7 @@ export class Panel {
       const view = sensorViewSection(ed, s, v, update);   // field of view, range, direction (#392)
       if (view) this.el.append(view);
       if (isLamp) add('Mounting', this.row('Height', this.num([...p, 'z'], v.z, 'm')));
+      if (isLamp) this.el.append(lampLightSection(ed, v, update));
       const key = isPower ? 'sensor' : 'entity';
       const domain = isLamp ? 'light' : isPower ? 'sensor' : isDevice ? undefined : 'binary_sensor';
       const entity = this.ha([...p, key], v[key], 'entity', domain);

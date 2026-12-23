@@ -34,7 +34,8 @@ try {
  await page.setViewportSize({width:375,height:800});
  await page.locator('#help-button').click();
  const close = page.getByRole('button', {name:'Close', exact:true});
- for (const key of ['Tab','Shift+Tab']) { await page.keyboard.press(key); assert(await close.evaluate(el=>el===document.activeElement)); }
+ // the sheet keeps the focus: Tab goes round its two buttons, the practice lesson (#402) and Close
+ for (const [key, on] of [['Tab', 'Practice lesson'], ['Tab', 'Close'], ['Shift+Tab', 'Practice lesson'], ['Shift+Tab', 'Close']]) { await page.keyboard.press(key!); assert(await page.getByRole('button', {name:on, exact:true}).evaluate(el=>el===document.activeElement)); }
  const box = await close.boundingBox(); assert(box && box.x >= 0 && box.x+box.width <= 375 && box.y+box.height <= 800);
  await close.click(); assert(await page.locator('#help-button:focus').count());
  await page.locator('#help-button').click(); await page.keyboard.press('Escape'); assert(await page.locator('#help-button:focus').count());
