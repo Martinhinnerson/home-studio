@@ -285,5 +285,13 @@ Recipes against the same job by hand (by hand is given the right coordinates wit
 
 A recipe saves calls and the geometry work, not always bytes: `recipe show` (about 2 kB) and the reply's notes add some.
 
+## Sun study (`sun`, H6 #265)
+
+`bun src/cli/main.ts sun <house.yaml> [--date YYYY-MM-DD[,..]] [--lat N --lon E] [--north DEG] [--tz H] [--json]` prints, per outer-wall window,
+the hours of direct sun on a day (default: the four equinox/solstice dates). Location comes from `site.latitude`/`site.longitude`, else `--lat/--lon`.
+A window is lit when the sun is above the horizon, in front of the facade and not blocked by the house's own walls (box ray test).
+Plan +y is north unless `--north` gives its compass bearing. Not modelled yet: roofs, terrain, neighbours, terrace shade, weather/production.
+Code: `src/core/solar.ts` (NOAA position, sunrise/sunset), `src/core/sun-study.ts`, `src/cli/sun.ts`.
+
 ## Cut and fill: `cutfill`
 `hs cutfill before.yaml after.yaml [--boundary "x,y;x,y;x,y"] [--step 0.25] [--json]` compares the two houses' solved ground inside a boundary (default: the second house's plot) and reports excavation (cut) and fill separately in m³, with net, area, grid resolution and an error estimate. Read-only. Pure core: `src/geom/cut-fill.ts`. Retaining-wall steps are sampled like any height, so use a finer `--step` near them.
