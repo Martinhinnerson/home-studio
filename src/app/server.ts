@@ -16,6 +16,8 @@ import { createHaApi } from './ha-api.ts';
 import { handleImport, handlePalettes, handleTemplate } from './palettes-api.ts';
 import { handleProjectFiles } from './project-files-api.ts';
 import haHarness from './ha-harness.html';
+import designer from './designer.html';
+import { handleCard } from './designer-api.ts';
 
 const LIBRARY = resolve(import.meta.dir, '../../library');
 const EXAMPLES = resolve(process.env.HOME_STUDIO_EXAMPLES ?? join(homedir(), 'Projects', 'ha-house3d', 'examples'));
@@ -131,6 +133,10 @@ export function serveEditor(houses: () => Map<string, string>, port = 0, dev = f
       // Home Assistant entities and settings: development only, like the task list.
       '/api/ha/*': (req: Request, srv: any) => ha ? ha.handle(req, srv) : new Response('not found', { status: 404 }),
       '/dev/ha': dev ? haHarness : new Response('not found', { status: 404 }),   // a test page for the entity picker
+      // The dashboard designer (L9): saved views previewed in the card at phone, tablet and desktop sizes. Development only.
+      '/designer': dev ? designer : new Response('not found', { status: 404 }),
+      '/designer/*': (req: Request) => dev ? handleCard(req, houses()) : new Response('not found', { status: 404 }),
+      '/card/*': (req: Request) => dev ? handleCard(req, houses()) : new Response('not found', { status: 404 }),
       '/library/*': (req) => serveFile(exampleFile(new URL(req.url).pathname.slice('/library/'.length), LIBRARY), req),
       '/examples/*': (req) => serveFile(houseFile(new URL(req.url).pathname.slice('/examples/'.length), houses()), req),
     },

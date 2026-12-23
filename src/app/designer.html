@@ -1,0 +1,81 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>home-studio: dashboard designer</title>
+  <link rel="icon" href="data:,">
+  <style>
+    :root { --bg: #f4f6f4; --fg: #1d241f; --muted: #5d6b62; --line: #cdd6d0; --panel: #fff; --accent: #1d6e53; --danger: #b3261e; color-scheme: light; }
+    * { box-sizing: border-box; }
+    body { font: 13px/1.4 system-ui, sans-serif; margin: 0; color: var(--fg); background: var(--bg); display: grid; grid-template-columns: 340px 1fr; height: 100vh; }
+    aside { background: var(--panel); border-right: 1px solid var(--line); padding: 12px 14px; overflow: auto; }
+    h1 { font-size: 16px; margin: 0 0 2px; }
+    .sub { color: var(--muted); margin: 0 0 10px; font-size: 12px; }
+    h2 { font-size: 12px; text-transform: uppercase; letter-spacing: .04em; color: var(--muted); margin: 14px 0 6px; }
+    #views { list-style: none; margin: 0; padding: 0; border: 1px solid var(--line); border-radius: 8px; overflow: hidden; }
+    #views li { display: flex; align-items: center; gap: 6px; padding: 6px 8px; cursor: pointer; border-top: 1px solid var(--line); }
+    #views li:first-child { border-top: 0; }
+    #views li[aria-selected=true] { background: #e2eee7; font-weight: 600; }
+    #views li small { color: var(--muted); font-weight: 400; margin-left: auto; font-family: ui-monospace, monospace; }
+    .row { display: flex; gap: 6px; flex-wrap: wrap; margin: 6px 0; }
+    button { font: inherit; padding: 4px 9px; border: 1px solid var(--line); border-radius: 6px; background: #f7f9f7; color: inherit; cursor: pointer; }
+    button.primary { background: var(--accent); border-color: var(--accent); color: #fff; }
+    button:disabled { opacity: .5; cursor: default; }
+    label.f { display: grid; grid-template-columns: 105px 1fr; align-items: center; gap: 6px; margin: 5px 0; }
+    label.f span { color: var(--muted); }
+    input, select, textarea { font: inherit; padding: 3px 6px; border: 1px solid var(--line); border-radius: 5px; background: #fff; color: inherit; min-width: 0; }
+    textarea { width: 100%; font: 11px/1.35 ui-monospace, monospace; min-height: 220px; resize: vertical; }
+    textarea[aria-invalid=true] { border-color: var(--danger); }
+    #problems { color: var(--danger); font-size: 12px; margin: 4px 0; padding-left: 16px; }
+    #problems:empty { display: none; }
+    #problems code { font-size: 11px; }
+    #state { font-size: 12px; color: var(--muted); }
+    #state.dirty { color: #a15c00; }
+    main { overflow: auto; padding: 14px; display: flex; flex-wrap: wrap; gap: 18px; align-items: flex-start; align-content: flex-start; }
+    figure { margin: 0; display: flex; flex-direction: column; gap: 6px; }
+    figcaption { font-size: 12px; color: var(--muted); display: flex; gap: 8px; }
+    figcaption b { color: var(--fg); }
+    figcaption .ok { color: var(--accent); }
+    figcaption .bad { color: var(--danger); }
+    .frame { position: relative; overflow: hidden; border: 1px solid var(--line); border-radius: 14px; background: #1c1c1e; box-shadow: 0 4px 16px #1c2a2220; }
+    .frame iframe { position: absolute; left: 0; top: 0; border: 0; transform-origin: 0 0; background: #1c1c1e; }
+    #missing { padding: 20px; color: var(--danger); }
+  </style>
+</head>
+<body>
+  <aside>
+    <h1>Dashboard designer</h1>
+    <p class="sub">Saved views for the Home Studio card. They are personal settings: they go in the card's configuration (<code>views:</code>), never in the house file.</p>
+    <h2>Views</h2>
+    <ul id="views" role="listbox" aria-label="Views"></ul>
+    <div class="row">
+      <button id="add" type="button">New</button>
+      <button id="duplicate" type="button">Duplicate</button>
+      <button id="up" type="button" aria-label="Move up">↑</button>
+      <button id="down" type="button" aria-label="Move down">↓</button>
+      <button id="remove" type="button">Delete</button>
+    </div>
+    <h2>This view</h2>
+    <label class="f"><span>Name</span><input id="f-name" autocomplete="off"></label>
+    <label class="f"><span>Shows</span><select id="f-representation"><option value="3d">3D house</option><option value="plan">2D plan</option><option value="list">Checklist</option></select></label>
+    <label class="f"><span>Layer</span><select id="f-layer"><option value="">None</option><option value="lights">Lights</option><option value="openings">Doors and windows</option><option value="climate">Climate</option><option value="alerts">Alerts</option></select></label>
+    <label class="f"><span>Labels</span><select id="f-labels"><option value="exceptions">Only exceptions</option><option value="all">All</option><option value="none">None</option></select></label>
+    <label class="f"><span>Floor</span><select id="f-floor"><option value="">Start view</option></select></label>
+    <label class="f"><span>Rooms</span><input id="f-rooms" placeholder="all rooms (keys, comma separated)" autocomplete="off"></label>
+    <h2>Preset JSON</h2>
+    <textarea id="json" spellcheck="false" aria-label="Preset JSON"></textarea>
+    <ul id="problems" aria-live="polite"></ul>
+    <div class="row">
+      <button id="save" class="primary" type="button">Save</button>
+      <button id="reset" type="button" title="Back to the last saved views">Reset</button>
+      <button id="export" type="button">Export…</button>
+      <button id="import" type="button">Import…</button>
+      <input id="import-file" type="file" accept="application/json,.json" hidden>
+    </div>
+    <div id="state" aria-live="polite"></div>
+  </aside>
+  <main id="previews"></main>
+  <script type="module" src="./designer.ts"></script>
+</body>
+</html>
