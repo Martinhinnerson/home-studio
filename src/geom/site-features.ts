@@ -321,10 +321,22 @@ function post(mesh: Mesh, p: P, d: P, size: number, z0: number, z1: number, m: M
 }
 
 const PATTERNED = new WeakMap<Materials, Map<string, Material>>();
-/** A material drawn with another pattern (paving: herringbone, stretcher bond, slabs, gravel). */
+const LAID = new Set(Object.values(PAVING));
+/** Whether an area of this material is laid in pieces and so takes the paving pattern (#365): pavers, slabs, gravel, a plain colour, an unpatterned material that is not marked paved. Asphalt, concrete and stone stay plain; decking or brick keep their own pattern. The plan hatch and the site panel use the same rule. */
+export function takesPavingPattern(material: string, mats: Materials): boolean {
+  const base = mats.get(material);
+  const own = base.extras.pattern;
+  return own !== undefined ? LAID.has(String(own)) : base.extras.cover !== 'paved';
+}
+
+/** A material drawn with another pattern (paving: herringbone, stretcher bond, slabs, gravel). Only laid
+ *  materials take a paving's laying pattern: a plain colour, the house's own material without a surface of
+ *  its own, or one already drawn as pavers, slabs or gravel. A material with its own surface keeps it (#365):
+ *  asphalt, concrete and stone (paved, no pattern) stay plain, decking or brick keep their pattern. */
 export function patterned(mats: Materials, key: string, pattern: string): Material {
   const base = mats.get(key);
   if (base.extras.pattern === pattern) return base;
+  if (!takesPavingPattern(key, mats)) return base;
   let cache = PATTERNED.get(mats);
   if (!cache) PATTERNED.set(mats, (cache = new Map()));
   const k = `${key}|${pattern}`;

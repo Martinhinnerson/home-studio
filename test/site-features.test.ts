@@ -204,6 +204,22 @@ describe('building features', () => {
     expect(m.name).toBe('Pavers herringbone');
   });
 
+  test('herringbone paving changed to asphalt looks like asphalt (#365)', () => {
+    const doc = HouseDocument.parse(HOUSE([{ type: 'paving', pattern: 'herringbone', points: [[0, -5], [3, -5], [3, -2], [0, -2]] }]));
+    applyCommands(doc, [{ op: 'feature.set', feature: 'site.features[0]', material: 'asphalt' }]);
+    const h = loadHouse(doc.toString()).house, own = new Materials();
+    const look = (f: SiteFeature) => [...buildFeature(h, f, own)[0].mesh!.groups.keys()][0];
+    const m = look(h.site.features![0]);
+    expect(m.name).toBe('Asphalt');
+    expect(m.extras.pattern).toBeUndefined();
+    // a laid material or a plain colour still takes the laying pattern; decking keeps its own boards
+    const with_ = (material: string) => look({ ...h.site.features![0], material });
+    expect(with_('slabs').extras.pattern).toBe('pavers_herringbone');
+    expect(with_('#884422').extras.pattern).toBe('pavers_herringbone');
+    expect(with_('decking').extras.pattern).toBe('decking');
+    expect(with_('concrete').extras.pattern).toBeUndefined();
+  });
+
   test('hedges, walls, terraces with steps and decks flush with a floor', () => {
     const h = load([
       { type: 'hedge', points: [[0, -6], [8, -6]], height: 1.5, width: 0.8 },
@@ -322,4 +338,13 @@ describe('railing on decks and terraces', () => {
     applyCommands(doc, [{ op: 'feature.set', feature: 'site.features[0]', railing: { style: 'mesh' } }]);
     expect((doc.get(['site', 'features', 0, 'railing']) as any).style).toBe('mesh');
   });
+});
+
+test('takesPavingPattern: laid materials take the paving pattern, poured and own-patterned ones do not (#365)', async () => {
+  const { takesPavingPattern } = await import('../src/geom/site-features.ts');
+  const { Materials } = await import('../src/geom/materials.ts');
+  const mats = new Materials({});
+  expect(takesPavingPattern('pavers', mats)).toBe(true);
+  expect(takesPavingPattern('asphalt', mats)).toBe(false);
+  expect(takesPavingPattern('#808080', mats)).toBe(true);
 });
