@@ -25,6 +25,7 @@ export interface RoomCoverage {
   room: string; name: string; area: number; covered: number; pct: number; sensors: number;
   uncoveredCount: number; uncovered: P2[];           // cell centres, at most UNCOVERED_CAP of them
   candidate?: Candidate;
+  grid?: { cells: P2[]; seen: Uint8Array };   // every floor cell and whether it is seen (option `full`, the editor overlay)
 }
 export interface FloorCoverage { floor: string; cell: number; threshold: number; sensors: PlacedSensor[]; rooms: RoomCoverage[]; skipped: string[]; assumptions: string[] }
 export const UNCOVERED_CAP = 200;
@@ -112,13 +113,50 @@ function sees(s: Cam, c: P2, pieces: Piece[]): boolean {
   if (d > s.range) return false;
   if (d > 1e-9) {
     let da = Math.atan2(dy, dx) / D2R - s.facing;
-    da = ((da + 540) % 360) - 180;
+    da = ((da % 360) + 540) % 360 - 180;
     if (Math.abs(da) > s.fov / 2 + 1e-6) return false;
   }
   return !blocked(s.at, c, pieces);
 }
 
-export interface CoverageOptions { floor?: string; kind?: SensorKindFilter; cell?: number; threshold?: number }
+/** The pieces a sensor at `at` is not blocked by: those it is inside. On a wall's face it is not inside, so the wall still blocks. */
+const deepIn = (p: P2, q: Quad): boolean => {
+  const d = q.map((a, i) => { const b = q[(i + 1) % q.length]; return ((b[0] - a[0]) * (p[1] - a[1]) - (b[1] - a[1]) * (p[0] - a[0])) / (Math.hypot(b[0] - a[0], b[1] - a[1]) || 1); });
+  return d.every(v => v > 1e-3) || d.every(v => v < -1e-3);
+};
+const mountsOf = (at: P2, pieces: Piece[]) => pieces.filter(p => deepIn(at, p.quad));
+
+/** The outline of what one sensor sees (its fan, cut off at walls), for drawing: the sensor first, then the arc. */
+export function visibleFan(floor: Floor, s: { at: P2; facing: number; fov: number; range: number }): P2[] {
+  const all = floor.walls.flatMap(wallPieces), mount = mountsOf(s.at, all);
+  const pieces = all.filter(p => !mount.includes(p) && p.box[0] <= s.at[0] + s.range && p.box[2] >= s.at[0] - s.range && p.box[1] <= s.at[1] + s.range && p.box[3] >= s.at[1] - s.range);
+  const half = Math.min(s.fov, 360) / 2;
+  const angles: number[] = [];
+  for (let a = -half; a < half; a += 1.5) angles.push(a);
+  angles.push(half);
+  // a ray to each side of every wall corner, so the shadow edges are sharp
+  for (const pc of pieces) for (const v of pc.quad) {
+    const rel = (((Math.atan2(v[1] - s.at[1], v[0] - s.at[0]) / D2R - s.facing) % 360) + 540) % 360 - 180;
+    for (const a of [rel - 0.02, rel + 0.02]) if (Math.abs(a) < half) angles.push(a);
+  }
+  angles.sort((a, b) => a - b);
+  const out: P2[] = s.fov < 360 ? [[s.at[0], s.at[1]]] : [];
+  for (const a of angles) {
+    const r = (s.facing + a) * D2R, dx = Math.cos(r), dy = Math.sin(r);
+    let t = s.range;
+    for (const pc of pieces) for (let i = 0; i < 4; i++) {
+      const p = pc.quad[i], q = pc.quad[(i + 1) % 4];
+      const ex = q[0] - p[0], ey = q[1] - p[1], den = dx * ey - dy * ex;
+      if (Math.abs(den) < 1e-12) continue;
+      const u = ((p[0] - s.at[0]) * ey - (p[1] - s.at[1]) * ex) / den, w = ((p[0] - s.at[0]) * dy - (p[1] - s.at[1]) * dx) / den;
+      if (u > 1e-6 && u < t && w >= 0 && w <= 1) t = u;
+    }
+    out.push([s.at[0] + dx * t, s.at[1] + dy * t]);
+  }
+  return out;
+}
+
+export interface CoverageOptions { floor?: string; kind?: SensorKindFilter; cell?: number; threshold?: number; full?: boolean }
 
 export function floorCoverage(floor: Floor, opts: CoverageOptions = {}): FloorCoverage {
   const cell = opts.cell ?? 0.1, threshold = opts.threshold ?? 80;
@@ -128,7 +166,7 @@ export function floorCoverage(floor: Floor, opts: CoverageOptions = {}): FloorCo
     `2D plan view: a sensor sees every floor cell in its fan regardless of height, furniture or the sensor's mounting height (${cell} m cells)`,
     'walls block sight; doors and open passages let it through (doors are taken as open); windows block it',
     'defaults when not given: PIR 90°/7 m, mmWave presence 120°/6 m, camera 100°/10 m (fov/range); a sensor with no facing looks at the middle of its room',
-    'angles are degrees counter-clockwise from east (+x); a sensor inside a wall footprint is not blocked by that wall',
+    'angles are degrees counter-clockwise from east (+x); a sensor inside a wall (not just on its face) is not blocked by that wall',
     `a candidate is the best wall/corner position (0.15 m inside the room, facing 8 directions) for a room under ${threshold}%; it adds to the sensors already there`,
     'not modelled yet: lighting, wireless signal, contact placement, vacuum access, multi-floor sight',
   ];
@@ -175,10 +213,9 @@ export function floorCoverage(floor: Floor, opts: CoverageOptions = {}): FloorCo
     add(d.uid ?? d.src, 'camera', null, [d.at[0], d.at[1]], { ...d, facing: typeof d.facing === 'number' ? d.facing : undefined });
   }
 
-  const mountOf = (at: P2) => pieces.filter(p => inQuad(at, p.quad));
   const seen = rooms.map(r => new Uint8Array(r.cells.length));
   sensors.forEach(s => {
-    const mount = mountOf(s.at);
+    const mount = mountsOf(s.at, pieces);
     const visible = pieces.filter(p => !mount.includes(p));
     rooms.forEach((r, ri) => r.cells.forEach((c, ci) => {
       if (sees(s, c, visible)) { seen[ri][ci] = 1; s.covered += cell * cell; }
@@ -197,6 +234,7 @@ export function floorCoverage(floor: Floor, opts: CoverageOptions = {}): FloorCo
       pct: Math.round(1000 * covered / r.cells.length) / 10, sensors: sensors.filter(s => s.room === r.room.key).length,
       uncoveredCount: unc.length, uncovered: unc.slice(0, UNCOVERED_CAP).map(c => [round2(c[0]), round2(c[1])] as P2),
     };
+    if (opts.full) rc.grid = { cells: r.cells, seen: seen[ri] };
     if (rc.pct < threshold) rc.candidate = bestCandidate(r.room, r.cells, seen[ri], pieces, wantCam && !wantMotion ? 'camera' : 'pir', centroid(r.cells));
     out.push(rc);
   });

@@ -108,8 +108,10 @@ try {
   await click([8, 1.35], -3, 4);                           // the guide × the east wall
   await ready();
   await page.keyboard.press('Escape');
-  let w = (await floor()).walls.at(-1);
+  // the drawn wall follows the five there were; after it, the rest of the east wall it splits (#363)
+  let w = (await floor()).walls[5];
   assert.deepEqual([w.from, w.to], [[5.9, 1.35], [8, 1.35]], 'a wall from the crossing to the wall it meets');
+  assert.deepEqual((await floor()).walls.slice(6).map((x: any) => [x.from, x.to]), [[[8, 1.35], [8, 6]]], 'which is split there');
   await click([4, 3]);
   await click([5.9, 3], 4, 6);                             // near the upright guide, a little off level
   await ready();

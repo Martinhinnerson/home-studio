@@ -146,6 +146,15 @@ try {
   };
   await pickIn({ src: 'main.walls[0]' }, 'Inside', '', async () => (await raw()).floors[0].walls[0].material);
   await pickIn({ uid: 'patio' }, 'Material', 'slabs', async () => (await raw()).site.features[0].material);
+  // #399: the Pattern control is there only for a material that takes a laying pattern; the saved pattern stays
+  const patioLook = async (material: string) => {
+    await page.evaluate((m) => { (window as any).studio.ed.edit((d: any) => { d.set(['site', 'features', 0, 'pattern'], 'herringbone'); d.set(['site', 'features', 0, 'material'], m); }); }, material);
+    await ready();
+    return page.locator('#properties .f', { has: page.locator('span', { hasText: /^Pattern$/ }) }).count();
+  };
+  assert.equal(await patioLook('asphalt'), 0, 'no Pattern for asphalt');
+  assert.equal((await raw()).site.features[0].pattern, 'herringbone', 'the pattern is kept');
+  assert.equal(await patioLook('pavers'), 1, 'Pattern for pavers');
   await pickIn({ src: 'site.ramps[0]' }, 'Material', 'concrete', async () => (await raw()).site.ramps[0].material);
   // the option bar's and Paint's fields too
   for (const [tool, id] of [['rooms', '#room-floor'], ['paint', '#paint-mat']] as const) {

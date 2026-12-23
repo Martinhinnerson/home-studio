@@ -26,8 +26,9 @@ import * as rampOps from '../core/ops/ramp.ts';
 import * as styleOps from '../core/ops/opening-style.ts';
 import * as terrainOps from '../core/ops/terrain.ts';
 import * as certaintyOps from '../core/ops/certainty.ts';
+import { CertaintyError, certaintyChange, certaintyGuard, parseUnlock, type Unlock } from '../core/certainty.ts';
+import { splitJoints } from '../core/ops/wall-split.ts';
 import * as viewOps from '../core/ops/view.ts';
-import { CertaintyError, certaintyChange, certaintyGuard, parseUnlock } from '../core/certainty.ts';
 import { setElevation } from './elevation.ts';
 import { itemPlace, moveItem, turnItem } from './edits.ts';
 import { firstTree, nextTree, pathKey, type Tree } from './house-track.ts';
@@ -52,12 +53,13 @@ export type EditCommand = Base & (
   | { op: 'site.set'; [setting: string]: unknown }
   | { op: 'grid.set' | 'car.set' | 'twin.set'; [key: string]: unknown }
   | { op: 'floor.add'; id: string; z?: Len; height?: Len; name?: string }
-  | { op: 'wall.add'; floor: string; from?: Pt; to?: Pt; points?: Pt[]; closed?: boolean; thickness?: Len; outer?: boolean; material?: string; finish?: Record<string, string> }
+  | { op: 'wall.add'; floor: string; from?: Pt; to?: Pt; points?: Pt[]; closed?: boolean; thickness?: Len; outer?: boolean; material?: string; finish?: Record<string, string>; split?: boolean }
   | { op: 'wall.move-end'; wall: Ref; end: 'from' | 'to'; at: Pt; detach?: boolean; keep_rooms?: boolean }
   | { op: 'wall.move'; wall: Ref; by: Pt; detach?: boolean; keep_rooms?: boolean }
   | { op: 'wall.set'; wall: Ref; [field: string]: unknown }
   | { op: 'wall.delete'; wall: Ref; drop_refs?: boolean }
   | { op: 'wall.split'; wall: Ref; at?: Len; point?: Pt }
+  | { op: 'wall.split-joints'; wall?: Ref; floor?: string }
   | { op: 'wall.paint'; wall: Ref; side: string; material: string; at?: Len }
   | { op: 'opening.add'; wall: Ref; kind: 'door' | 'window' | 'open'; width?: Len; centre?: Len; from_start?: Len; from_end?: Len; sill?: Len; head?: Len; frame?: boolean; door?: Record<string, unknown>; shape?: 'rect' | 'round' | 'hex' | 'arch' | 'polygon'; rise?: Len; points?: unknown[]; style?: string }
   | { op: 'opening.move'; opening: Ref; centre?: Len; from_start?: Len; from_end?: Len; by?: Len }
@@ -75,8 +77,8 @@ export type EditCommand = Base & (
   | { op: 'device.add'; floor: string; kind: string; type?: string; model?: string; at: Pt; rot?: number; entity?: string; name?: string; size?: Len[]; z?: Len; [extra: string]: unknown }
   | { op: 'device.set'; id: string; kind?: string; type?: string; model?: string | null; at?: Pt; rot?: number | null; entity?: string | null; name?: string | null; size?: Len[] | null; z?: Len | null; drop_refs?: boolean; [extra: string]: unknown }
   | { op: 'device.delete'; id: string; drop_refs?: boolean }
-  | { op: 'sensor.add'; floor: string; kind: 'motion' | 'leak' | 'power'; at?: Pt; room?: string; entity?: string; z?: Len }
-  | { op: 'sensor.set'; sensor: Ref; kind?: string; at?: Pt; room?: string; entity?: string | null; z?: Len | null; drop_refs?: boolean }
+  | { op: 'sensor.add'; floor: string; kind: 'motion' | 'leak' | 'power'; at?: Pt; room?: string; entity?: string; z?: Len; fov?: number; range?: Len; facing?: number }
+  | { op: 'sensor.set'; sensor: Ref; kind?: string | null; at?: Pt; room?: string; entity?: string | null; z?: Len | null; fov?: number | null; range?: Len | null; facing?: number | null; drop_refs?: boolean }
   | { op: 'sensor.delete'; sensor: Ref; drop_refs?: boolean }
   | { op: 'stair.add' | 'stair.set' | 'stair.delete'; floor?: string; stair?: string; [field: string]: unknown }
   | { op: 'stairwell.set'; stair?: string; [field: string]: unknown }
@@ -122,12 +124,13 @@ export const COMMANDS: { op: string; fields: string[]; summary: string; example:
   { op: 'twin.set', fields: ['path', 'value'], summary: 'other data passed to the viewer as it is: path (dotted, e.g. mower.zones) and value (null removes it)', example: '{"op":"twin.set","path":"mower.zones","value":[1,2]}' },
   { op: 'site.set', fields: [...settings.SITE_FIELDS], summary: 'set the site\'s grade, plot [x0,y0,x1,y1], ground (material or false), latitude, longitude, center, outdoor_center, lift; null removes a key (roofs and features have their own commands)', example: '{"op":"site.set","grade":-0.8,"ground":false,"plot":[-5,-5,20,15]}' },
   { op: 'floor.add', fields: ['id', 'z', 'height', 'name'], summary: 'add a floor (z defaults to on top of the last one)', example: '{"op":"floor.add","id":"ground","height":2.6}' },
-  { op: 'wall.add', fields: ['floor', 'from', 'to', 'points', 'closed', 'thickness', 'outer', 'material', 'finish'], summary: 'draw one wall (from, to) or a chain (points, closed); reports the walls it joins. Alias @a is the first, @a.N the Nth (0-based)', example: '{"op":"wall.add","floor":"ground","points":[[0,0],[6,0],[6,4],[0,4]],"closed":true,"outer":true,"thickness":"30 cm","as":"shell"}' },
+  { op: 'wall.add', fields: ['floor', 'from', 'to', 'points', 'closed', 'thickness', 'outer', 'material', 'finish', 'split'], summary: 'draw one wall (from, to) or a chain (points, closed); reports the walls it joins. split: true also splits walls where a new one meets or crosses them (split; a joint inside a door or window, or a confirmed length, is left whole: skipped). Alias @a is the first, @a.N the Nth (0-based)', example: '{"op":"wall.add","floor":"ground","points":[[0,0],[6,0],[6,4],[0,4]],"closed":true,"outer":true,"thickness":"30 cm","as":"shell"}' },
   { op: 'wall.move-end', fields: ['wall', 'end', 'at', 'detach', 'keep_rooms'], summary: 'drag one end; joined ends and the rooms along the walls follow (detach: neither; keep_rooms: rooms stay)', example: '{"op":"wall.move-end","wall":"ground.walls[0]","end":"to","at":[6.5,0]}' },
   { op: 'wall.move', fields: ['wall', 'by', 'detach', 'keep_rooms'], summary: 'translate a wall; joined walls and T-stems stretch, its openings go along, the rooms along it follow (detach: none of the others; keep_rooms: rooms stay)', example: '{"op":"wall.move","wall":"ground.walls[1]","by":[0.5,0]}' },
   { op: 'wall.set', fields: ['wall', ...ops.WALL_FIELDS], summary: 'set thickness, outer, material, facade, plinth, top, out, extend, finish {side: material, a list of bands [{material, z: [from, to], offset, width}] or null}; null removes', example: '{"op":"wall.set","wall":"ground.walls[0]","thickness":0.3,"finish":{"n":"wall_tiles"}}' },
   { op: 'wall.paint', fields: ['wall', 'side', 'material', 'at'], summary: 'paint a wall face; with `at` (metres from the wall\'s `from`) only the segment holding it, bounded by wall junctions and opening edges, as a full-height finish band; repainting replaces it, equal neighbours merge', example: '{"op":"wall.paint","wall":"ground.walls[3]","side":"s","material":"#c8d6e5","at":6}' },
   { op: 'wall.split', fields: ['wall', 'at', 'point'], summary: 'split a wall at `at` (metres from its from) or the `point` [x, y] nearest on it: it keeps its id and the openings before the cut; a new wall (appended, with its own id) takes the rest. Every opening keeps its id. Alias @a names the new wall', example: '{"op":"wall.split","wall":"ground.walls[0]","at":2.5}' },
+  { op: 'wall.split-joints', fields: ['wall', 'floor'], summary: 'split a `wall`, or every wall of a `floor`, where other walls end on it or cross it: each piece is a wall of its own, keeping openings, finishes and ids. Reports split, and skipped with why (a joint inside a door or window, a confirmed length without unlock)', example: '{"op":"wall.split-joints","wall":"ground.walls[0]"}' },
   { op: 'wall.delete', fields: ['wall', 'drop_refs'], summary: 'delete a wall and its openings (drop_refs to lose a door sensor)', example: '{"op":"wall.delete","wall":"ground.walls[3]"}' },
   { op: 'opening.add', fields: ['wall', 'kind', 'width', 'centre', 'from_start', 'from_end', 'sill', 'head', 'frame', 'door', 'shape', 'rise', 'points', 'style'], summary: 'add a door, window or open passage; exactly one of centre, from_start (near edge, metres from the wall\'s `from`), from_end (from its `to`); a window or hole may have shape round|hex|arch (rise: the arch\'s height) or polygon (points: [[along, height], ...] from its offset and above the floor, at least three, inside its width and height; no width, sill or head); style: a door or window style from the library or the house\'s opening_styles', example: '{"op":"opening.add","wall":"ground.walls[0]","kind":"window","width":1.2,"centre":3,"sill":0.9,"head":2.1,"as":"win"}' },
   { op: 'opening.move', fields: ['opening', 'centre', 'from_start', 'from_end', 'by'], summary: 'slide an opening along its wall', example: '{"op":"opening.move","opening":"ground.walls[0].openings[0]","from_end":1}' },
@@ -142,11 +145,11 @@ export const COMMANDS: { op: string; fields: string[]; summary: string; example:
   { op: 'lamp.add', fields: ['floor', 'kind', 'at', 'points', 'entity', 'z', 'out', 'name', 'watts', ...ops.LAMP_EXTRA_KEYS], summary: `add a lamp: kind ${ops.LAMP_KINDS.join('|')}; at [x, y], or points for ${ops.POINT_LAMPS.join(', ')}; out (n|s|e|w) for ${ops.FACING_LAMPS.join(', ')}; entity a light (may come later); color [r,g,b] 0-1; sag (string); entity_down: the lower light of a ${ops.TWO_LIGHT_LAMPS.join('/')} fitting (entity is the upper); mesh false: only the light (no kind; points [x,y,z], light POINT|SPOT, aim); spot: a garden spike spotlight (h, aim). Alias names it`, example: '{"op":"lamp.add","floor":"ground","kind":"ceiling","at":[3,2],"entity":"light.living_room","as":"lamp"}' },
   { op: 'lamp.set', fields: ['id', 'kind', 'at', 'points', 'entity', 'z', 'out', 'name', 'watts', 'drop_refs', ...ops.LAMP_EXTRA_KEYS], summary: 'change a lamp (the keys of lamp.add; null removes a key; removing its entity needs drop_refs). Changing kind between at and points kinds converts them', example: '{"op":"lamp.set","id":"ground:lamp:living_room","kind":"pendant","z":1.6}' },
   { op: 'lamp.delete', fields: ['id', 'drop_refs'], summary: 'delete a lamp (drop_refs to lose its light)', example: '{"op":"lamp.delete","id":"ground:lamp:living_room","drop_refs":true}' },
-  { op: 'device.add', fields: ['floor', 'kind', 'type', 'model', 'at', 'rot', 'entity', 'name', 'size', 'z', ...ops.DEVICE_EXTRA_KEYS], summary: `add a device (model lib:<id> or a .glb draws it with that model instead): kind ${ops.DEVICE_KINDS.join('|')}; type the furniture it is drawn as (default from the kind: ${Object.entries(ops.DEVICE_TYPE).map(([k, t]) => k + ' ' + t).join(', ')}, else box); the viewer's keys of its kind (alert, remaining, status, steam, presence, lock, tap, boost, supply, hot_water, label, lift, slide ...) and its paint (material, frame ...)`, example: '{"op":"device.add","floor":"ground","kind":"screen","at":[3,0.2],"entity":"media_player.tv","as":"tv"}' },
+  { op: 'device.add', fields: ['floor', 'kind', 'type', 'model', 'at', 'rot', 'entity', 'name', 'size', 'z', ...ops.DEVICE_EXTRA_KEYS], summary: `add a device (model lib:<id> or a .glb draws it with that model instead): kind ${ops.DEVICE_KINDS.join('|')}; type the furniture it is drawn as (default from the kind: ${Object.entries(ops.DEVICE_TYPE).map(([k, t]) => k + ' ' + t).join(', ')}, else box); the viewer's keys of its kind (alert, remaining, status, steam, presence, lock, tap, boost, supply, hot_water, label, lift, slide ...) and its paint (material, frame ...). A camera takes fov (degrees), range (m) and facing (degrees ccw from east)`, example: '{"op":"device.add","floor":"ground","kind":"screen","at":[3,0.2],"entity":"media_player.tv","as":"tv"}' },
   { op: 'device.set', fields: ['id', 'kind', 'type', 'model', 'at', 'rot', 'entity', 'name', 'size', 'z', 'drop_refs', ...ops.DEVICE_EXTRA_KEYS], summary: 'change a device (model lib:<id> or a .glb; the keys of device.add; null removes a key; removing its entity needs drop_refs)', example: '{"op":"device.set","id":"ground:tv:tv","entity":"media_player.living_room"}' },
   { op: 'device.delete', fields: ['id', 'drop_refs'], summary: 'delete a device (drop_refs to lose its entity)', example: '{"op":"device.delete","id":"ground:tv:tv","drop_refs":true}' },
-  { op: 'sensor.add', fields: ['floor', 'kind', 'at', 'room', 'entity', 'z'], summary: 'add a motion sensor (in the room under `at`, or `room`), a leak sensor or a power sensor; entity may come later. Alias @a names it', example: '{"op":"sensor.add","floor":"ground","kind":"motion","at":[2,1],"entity":"binary_sensor.hall_motion"}' },
-  { op: 'sensor.set', fields: ['sensor', 'kind', 'at', 'room', 'entity', 'z', 'drop_refs'], summary: 'move or rebind a sensor; a motion sensor moved into another room takes that room', example: '{"op":"sensor.set","sensor":"ground.leaks[0]","at":[9.3,6.4]}' },
+  { op: 'sensor.add', fields: ['floor', 'kind', 'at', 'room', 'entity', 'z', 'fov', 'range', 'facing'], summary: 'add a motion sensor (in the room under `at`, or `room`), a leak sensor or a power sensor; entity may come later. A motion sensor takes fov (degrees), range (m) and facing (degrees ccw from east) for coverage. Alias @a names it', example: '{"op":"sensor.add","floor":"ground","kind":"motion","at":[2,1],"entity":"binary_sensor.hall_motion"}' },
+  { op: 'sensor.set', fields: ['sensor', 'kind', 'at', 'room', 'entity', 'z', 'fov', 'range', 'facing', 'drop_refs'], summary: 'move or rebind a sensor; a motion sensor moved into another room takes that room. A motion sensor takes kind pir|mmwave|presence, fov (degrees), range (m) and facing (degrees ccw from east); null removes one', example: '{"op":"sensor.set","sensor":"ground.leaks[0]","at":[9.3,6.4]}' },
   { op: 'sensor.delete', fields: ['sensor', 'drop_refs'], summary: 'delete a sensor (drop_refs to lose its entity)', example: '{"op":"sensor.delete","sensor":"ground.motion[0]","drop_refs":true}' },
   ...stairOps.STAIR_COMMANDS,
   ...wellOps.STAIRWELL_COMMANDS,
@@ -201,6 +204,8 @@ class Run {
   aliases = new Map<string, Target>();
   changes: Record<string, unknown>[] = [];
   touched = new Map<string, { before: any; after: any }>();
+  /** what the batch's unlock ops allow (#362) */
+  unlocks: Unlock[] = [];
   constructor(readonly doc: HouseDocument, readonly explicit: boolean) {}
 
   fail(message: string, field?: string): never { throw new ops.OpError(message, field); }
@@ -443,6 +448,13 @@ class Run {
         if (Object.keys(extras).length) added.forEach((_, k) => ops.setWall(doc, { fi, wi: n0 + k }, extras));
         if (c.id !== undefined) ops.setWall(doc, { fi, wi: n0 }, { id: c.id });   // its stable id (#128)
         added.forEach((a, k) => { const id = stableIds.ensureStableId(doc, 'wall', ['floors', fi, 'walls', n0 + k]); if (id) (a as Record<string, unknown>).stable = id; });   // durable ids (D5)
+        if (this.bool(c.split, 'split')) {                 // walls split where the new ones meet them (#363)
+          const change = this.changes[this.changes.length - added.length];
+          const r = splitJoints(doc, fi, (raw().floors[fi].walls as unknown[]).map((_, i) => i), this.unlocks, new Set(added.map((_, k) => n0 + k)));
+          if (r.split.length) change.split = r.split;
+          if (r.skipped.length) change.skipped = r.skipped;
+          for (const p of r.pins) this.changes.push({ ...p });
+        }
         return this.bind(c, added.map((_, k) => ({ kind: 'wall' as const, fi, wi: n0 + k })));
       }
       case 'wall.move-end': {
@@ -491,6 +503,16 @@ class Run {
         push(c.op, r.change);
         for (const p of r.pins) this.changes.push({ ...p });
         return this.bind(c, { kind: 'wall', fi: t.fi, wi: r.wi });
+      }
+      case 'wall.split-joints': {
+        if ((c.wall === undefined) === (c.floor === undefined)) this.fail('give wall or floor', 'wall');
+        const t = c.wall === undefined ? null : this.wall(c.wall);
+        const fi = t ? t.fi : ops.floorIndex(raw(), this.str(c.floor, 'floor'));
+        const r = splitJoints(doc, fi, t ? [t.wi] : ((raw().floors[fi].walls ?? []) as unknown[]).map((_, i) => i), this.unlocks);
+        push(c.op, { ...(t ? { id: ops.wallSrc(raw(), t) } : {}), split: r.split, skipped: r.skipped });
+        for (const p of r.pins) this.changes.push({ ...p });
+        if (t) this.bind(c, { kind: 'wall', ...t });
+        return;
       }
       case 'wall.delete': {
         const t = this.wall(c.wall);
@@ -615,7 +637,7 @@ class Run {
       case 'sensor.add': {
         const fi = ops.floorIndex(raw(), this.str(c.floor, 'floor'));
         if (c.kind !== 'motion' && c.kind !== 'leak' && c.kind !== 'power') this.fail('kind is motion, leak or power', 'kind');
-        const r = ops.addSensor(doc, fi, c.kind, { at: this.optPt(c.at, 'at'), room: c.room === undefined ? undefined : this.str(c.room, 'room'), entity: this.optStr(c.entity, 'entity'), z: this.optLen(c.z, 'z', true) });
+        const r = ops.addSensor(doc, fi, c.kind, { at: this.optPt(c.at, 'at'), room: c.room === undefined ? undefined : this.str(c.room, 'room'), entity: this.optStr(c.entity, 'entity'), z: this.optLen(c.z, 'z', true), fov: c.fov as number, range: this.optLen(c.range, 'range'), facing: c.facing as number });
         if (c.label !== undefined) ops.setSensor(doc, r.t, { label: this.str(c.label, 'label') });
         push(c.op, r.change);
         return this.bind(c, { kind: 'sensor', ...r.t });
@@ -623,7 +645,7 @@ class Run {
       case 'sensor.set': {
         const t = this.sensor(c.sensor);
         if (c.label !== undefined) ops.setSensor(doc, t, { label: c.label === null ? null : this.str(c.label, 'label') });
-        push(c.op, ops.setSensor(doc, t, { kind: c.kind === undefined ? undefined : this.str(c.kind, 'kind'), at: this.optPt(c.at, 'at'), room: c.room === undefined ? undefined : this.str(c.room, 'room'), entity: this.optStr(c.entity, 'entity'),
+        push(c.op, ops.setSensor(doc, t, { fov: c.fov as number | null | undefined, range: this.optNullLen(c.range, 'range'), facing: c.facing as number | null | undefined, kind: c.kind === undefined || c.kind === null ? c.kind : this.str(c.kind, 'kind'), at: this.optPt(c.at, 'at'), room: c.room === undefined ? undefined : this.str(c.room, 'room'), entity: this.optStr(c.entity, 'entity'),
           z: this.optNullLen(c.z, 'z', true), dropRefs: this.bool(c.drop_refs, 'drop_refs') }));
         return this.bind(c, { kind: 'sensor', ...t });
       }
@@ -832,6 +854,8 @@ export function applyCommands(doc: HouseDocument, batch: readonly EditCommand[],
     throw new CommandError(-1, '', 'expected an array of 1 to 100 operations');
   }
   const run = new Run(doc, requireExplicit);
+  const unlocks = () => batch.flatMap((c: any) => c?.op !== 'unlock' ? [] : (Array.isArray(c.quantities) ? c.quantities : [c.quantities]).map((q: unknown) => parseUnlock(q, c.reconfirm === true)));
+  try { run.unlocks = unlocks(); } catch { /* a bad entry is refused by its own op, or below */ }
   const certainty = certaintyGuard(doc);   // confirmed measurements (#362): refused below when changed without unlock
   // With unknown materials already in the file, follow each entry through the batch: its position may change.
   let tree = materialOps.unknownMaterials(doc.raw()).length ? firstTree(doc.raw()) : undefined;
@@ -870,8 +894,7 @@ export function applyCommands(doc: HouseDocument, batch: readonly EditCommand[],
   })?.use;
   if (badMaterial) throw new CommandError(last, targetOf(batch[last] as any), materialOps.unknownMaterialText(badMaterial), badMaterial.key);
   try {
-    const unlocks = batch.flatMap((c: any) => c.op !== 'unlock' ? [] : (Array.isArray(c.quantities) ? c.quantities : [c.quantities]).map((q: unknown) => parseUnlock(q, c.reconfirm === true)));
-    const done = certaintyChange(certainty.finish(doc, unlocks));
+    const done = certaintyChange(certainty.finish(doc, unlocks()));
     if (done) run.changes.push(done);
   } catch (e) {
     if (!(e instanceof CertaintyError)) throw e;

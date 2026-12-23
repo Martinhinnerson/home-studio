@@ -72,10 +72,12 @@ try {
   await click(-4.5, -4.8);
   await click(-4.5, -2.5);
   await page.keyboard.press('Escape');
-  await page.waitForFunction(() => (window as any).studio.ed.raw.floors[2].walls.length === 5);
+  await page.waitForFunction(() => (window as any).studio.ed.raw.floors[2].walls.length === 6);      // and the south wall in two (#363)
   await ready();
   const w = (await raw()).floors[2].walls[4];
   assert.deepEqual([w.from, w.to].map((p: number[]) => p.map((v) => Math.round(v * 10) / 10)), [[-4.5, -4.9], [-4.5, -2.5]]);   // the start snaps onto the south wall's centre line
+  const south = (await raw()).floors[2].walls[5];
+  assert.deepEqual([south.from, south.to], [[-4.5, -4.9], [-2.1, -4.9]], 'which is split there');
 
   // Doors & windows: a door in the garage's north wall
   await page.click('[data-tool=openings]');

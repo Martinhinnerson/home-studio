@@ -137,6 +137,21 @@ export function copyToFloor(ed: Editor, floor: string): string[] {
   return r.copies.map((c: { id: string }) => c.id);
 }
 
+/** Split the selected walls where other walls meet them (#363), one undo step. */
+export function splitAtJoints(ed: Editor): void {
+  const walls = unlocked(ed, ed.selected.filter((s) => s.kind === 'wall'));
+  if (!walls.free.length) return ed.toast(walls.locked ? 'The wall is locked.' : 'Select a wall first.');
+  const refs = walls.free.map(refOf);
+  const before = ed.selected.map(refOf);
+  const changes = runAll(ed, refs.map((wall) => ({ op: 'wall.split-joints', wall })));
+  if (!changes) return;
+  selectObjects(ed, before.map((ref) => ({ ref })));      // splitting appends walls: every place stays
+  const n = changes.reduce((a, c) => a + (c.split?.length ?? 0), 0), skipped: { why: string }[] = changes.flatMap((c) => c.skipped ?? []);
+  const why = skipped.length ? `${skipped.length} joint${skipped.length === 1 ? '' : 's'} left whole: ${skipped[0]!.why}` : '';
+  const done = n ? `${refs.length === 1 ? 'Wall' : `${refs.length} walls`} split into ${n + refs.length}` : why ? '' : 'Nothing to split: no other wall meets it between its ends';
+  ed.toast([done, why].filter(Boolean).join(' · '));
+}
+
 // --- copy, paste, duplicate (#360) -----------------------------------------------------------------
 
 /** What Ctrl/⌘+C took: names, not contents, so a paste copies the things as they are by then. */

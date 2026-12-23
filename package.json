@@ -68,6 +68,7 @@
     "test:live": "bun test/browser/live.ts",
     "test:layers": "bun test/browser/layers.ts",
     "test:views": "bun test/browser/views.ts",
+    "test:coverage": "bun test/browser/coverage.ts",
     "test:sun": "bun test/browser/sun.ts",
     "test:styles": "bun test/browser/styles.ts",
     "test:views-panel": "bun test/browser/views-panel.ts",

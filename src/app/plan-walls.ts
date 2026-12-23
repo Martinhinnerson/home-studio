@@ -1,5 +1,6 @@
 import type { Door, Floor, P2, Side, Wall } from '../core/spec.ts';
 import { INK, PAPER, WEIGHT } from './plan-style.ts';
+import { butted } from '../geom/butt.ts';
 
 const n = (value: number) => Number(value.toFixed(5));
 const directions: Record<Side, P2> = { n: [0,1], s: [0,-1], e: [1,0], w: [-1,0] };
@@ -84,6 +85,6 @@ function diagonalJoin(floor: Floor, w: Wall, px: number, py: number, dx: number,
 export function wallSvg(f: Floor): string {
   // solid blocks (#87) are drawn filled like a wall's cut
   const blocks = (f.blocks ?? []).map(b => `<path data-src="${b.src}" d="M${b.points.map(p => `${n(p[0])} ${n(p[1])}`).join('L')}Z"/>`).join('');
-  return `<g class="plan-walls" fill="${INK}" stroke="none">${f.walls.map(w => wallParts(w,f)).join('')}${blocks}</g>` +
+  return `<g class="plan-walls" fill="${INK}" stroke="none">${butted(f.walls).map(w => wallParts(w,f)).join('')}${blocks}</g>` +
     f.doors.map(swingSvg).join('');
 }

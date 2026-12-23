@@ -111,7 +111,7 @@ async function library(mesh: Mesh, it: Item, t: string, ctx: ThingContext): Prom
   // a library model that came in with its own materials (model.json: keep_materials) keeps them unless the item says `keep_materials: false`;
   // its plain "Glow" material becomes the glow of the item's `lamp: light.x`
   const keep = it.keep_materials === undefined ? l.info?.keep_materials === true : it.keep_materials === true;
-  const origin = place(mesh, l, model, [-w / 2, -d / 2, w / 2, d / 2, 0, h], paint, it.facing as string | undefined, ctx.mats, keep, ownFile, lampLink(it.lamp) ?? undefined);
+  const origin = place(mesh, l, model, [-w / 2, -d / 2, w / 2, d / 2, 0, h], paint, typeof it.facing === 'string' ? it.facing : undefined, ctx.mats, keep, ownFile, lampLink(it.lamp) ?? undefined);
   return ownFile ? origin : null;
 }
 

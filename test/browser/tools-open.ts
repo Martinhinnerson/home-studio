@@ -70,7 +70,9 @@ try {
     await page.click('#zoom-out'); await page.waitForTimeout(300);   // the taller view (#142) fits closer; keep the east side on screen
     await h.frame();
     const source: string = await page.evaluate(() => (window as any).studio.ed.doc.toString());
-    const newWall = async () => (await h.raw('floors.0.walls')).at(-1);
+    // the drawn wall follows the ones there were; after it come the pieces of walls it split (#363)
+    const before = (await h.raw('floors.0.walls')).length;
+    const newWall = async () => (await h.raw('floors.0.walls'))[before];
 
     // ---- #46 plan: a wall started just off the east wall's centre line (x 6, 0.12 thick) -------------
     await h.tool('walls');
@@ -83,6 +85,8 @@ try {
     await page.keyboard.press('Escape');
     await h.ready();
     assert.deepEqual(await newWall(), { from: [6, 2.6], to: [8.02, 2.6] }, 'joined at the centre line, square from it');
+    const east = (await h.raw('floors.0.walls')).slice(before + 1);
+    assert.deepEqual(east.map((w: any) => [w.from[0], w.to[0]]), [[6, 6]], 'the wall it ends on is split there');
     // zoomed far in: the reach in pixels is under the wall's half thickness; inside the wall it still snaps
     await h.reset(source);
     await page.evaluate(() => { const { vp } = (window as any).studio; vp.ortho.zoom *= 6; vp.ortho.updateProjectionMatrix(); vp.controls.target.set(6, 0, -2); vp.ortho.position.set(6, 100, -2); vp.controls.update(); vp.requestRender(); });

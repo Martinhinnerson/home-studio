@@ -20,6 +20,9 @@ type Grab =
   | { kind: 'end'; src: string; end: 'from' | 'to'; to: P; detach: boolean }
   | { kind: 'wall'; src: string; start: P; by: P; detach: boolean };
 
+/** What to tell about drawn walls: the graph's warnings and the joints where a wall stayed whole. */
+const wallNotes = (changes: Record<string, any>[]): string[] => changes.flatMap((c) => [...c.warnings ?? [], ...(c.skipped ?? []).map((s: { wall: string; why: string }) => `${s.wall} stays whole: ${s.why}`)]);
+
 export class WallTool extends Tool {
   get guidance() {
     const n = this.chain.length;
@@ -216,13 +219,13 @@ export class WallTool extends Tool {
       for (const w of this.allWalls) if (joins.includes(w.src)) g.add(prismEdges(wallPoly(w.from, w.to, w.thickness + 0.04), this.fz, this.fz + 0.08, OK));
       this.ov.set('wall-joins', joins.length ? g : null);
       this.ov.tag('wall-join-tag', joins.length ? `joins ${joins.map((s) => s.replace(/^.*\./, '')).join(', ')}` : null, this.at3(b, 0.1), 'ok');
-      const warnings: string[] = c.warnings ?? [];
+      const warnings = wallNotes([c]);
       this.ov.note(warnings.length ? warnings.join('; ') : null, 'warning');
     }, 30);
   }
 
   private addCmd(a: P, b: P): EditCommand {
-    const cmd: EditCommand = { op: 'wall.add', floor: this.floorId, from: a, to: b };
+    const cmd: EditCommand = { op: 'wall.add', floor: this.floorId, from: a, to: b, split: true };     // walls split where it meets them (#363)
     const t = parseFloat(this.thickness);
     if (t > 0) cmd.thickness = t;
     if (this.outer) cmd.outer = true;
@@ -243,7 +246,8 @@ export class WallTool extends Tool {
     this.typed = null;
     if (dist(this.chain[0], b) < 0.02) { this.finish(); return true; }     // closed
     this.chain.push(b);
-    if (c.warnings?.length) this.ov.note(c.warnings.join('; '), 'warning', 5000);
+    const notes = wallNotes(changes);
+    if (notes.length) this.ov.note(notes.join('; '), 'warning', 5000);
     this.showPending();
     return true;
   }
@@ -262,6 +266,8 @@ export class WallTool extends Tool {
       const [x0, y0, x1, y1] = r.map(r3), ring: P[] = [[x0, y0], [x1, y0], [x1, y1], [x0, y1]];
       const changes = this.commit(ring.map((a, i) => this.addCmd(a, ring[(i + 1) % 4])));
       this.finish();
+      const notes = changes ? wallNotes(changes) : [];
+      if (notes.length) this.ov.note(notes.join('; '), 'warning', 5000);
       const sel = changes ? this.ed.selectionFrom({ src: changes[0].id }) : null;
       if (sel) this.ed.select(sel);
       return;

@@ -54,6 +54,7 @@ Mockups: [docs/ui-mockups/editor.html](ui-mockups/editor.html). It is one static
 | Walls and rooms | Drag in the plan | Dragging a wall takes the rooms on it along (Alt at the press: the wall alone). In the Rooms tool, dragging an edge (or a corner of a one-rectangle room) takes its walls and the rooms on them along |
 | Furniture | `#plan-items` | Shows or hides furniture. The same as the Furniture layer checkbox. |
 | Layers | `#plan-layers` (details), `.layer-menu` | For each layer: shown, and "pick first". |
+| Show coverage | Devices tool options; "Show coverage on the plan" in a sensor's Coverage section (`[data-coverage-toggle]`) | Plan only, off by default, kept in this browser. With the Devices tool or a motion sensor or camera selected: seen floor tinted, unseen hatched, each sensor's reach outlined (the selected one solid), and a card (`.coverage-card`, top right) with percent per room and the assumptions. Not in drawing exports. The Coverage section also sets type, field of view, range and direction. |
 | Room labels | `#room-labels` | Shows or hides room name and area tags. |
 | Grid · 50 cm / Grid off | `#grid-visible` (a button in `#display-options`) | Shows or hides the grid. It is visible in every view, even on the empty start screen. |
 | Unsaved drafts bar | `#restore`, top centre | Restore, Restore with folder, or Discard a draft. |

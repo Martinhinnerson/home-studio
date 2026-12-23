@@ -62,6 +62,7 @@ export class SelectionBar {
     else if (name === 'hide') actions.hideSelection(ed);
     else if (name === 'isolate') actions.isolateSelection(ed);
     else if (name === 'lock') actions.toggleLock(ed);
+    else if (name === 'split') actions.splitAtJoints(ed);
     else if (name === 'restore') { actions.showAll(ed); actions.unlockAll(ed); }
     else if (name === 'next') this.next();
     else if (name === 'box') {
@@ -105,6 +106,7 @@ export class SelectionBar {
     this.menu.replaceChildren(el('div', 'head', 'Select'), item('All of this type', 'type'), item('Everything in this room', 'room', !!actions.selectionRoom(ed)),
       item('Add with a box', 'box', ed.vp.mode === 'plan'), item('Next object underneath', 'next', !!this.last),
       el('hr'), item('Hide', 'hide'), item('Show only this', 'isolate'), item(actions.allLocked(ed) ? 'Unlock' : 'Lock', 'lock'));
+    if (ed.selected.some((s) => s.kind === 'wall')) this.menu.append(el('hr'), item('Split at joints', 'split'));
     if (floors.length > 1 && !ed.vp.site) {
       this.menu.append(el('hr'), el('div', 'head', 'Copy to floor'));
       floors.forEach((f, i) => {

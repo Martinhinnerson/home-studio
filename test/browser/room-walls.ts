@@ -156,6 +156,48 @@ try {
   assert.equal(s.yaml, original);
   assert.equal(s.undo, u);
   assert.deepEqual(s.refs, ['main.rooms[0]']);
+
+  // --- a wall drawn from one wall to another splits both (#363); one part then moves on its own
+  await page.keyboard.press('Escape');
+  await page.click('#tools [data-tool=walls]');
+  await click(3, 9);
+  await click(3, 6);
+  await page.keyboard.press('Escape');
+  await ready();
+  const drawn = await state();
+  assert.equal(drawn.undo, u + 1, 'the wall and its splits are one undo step');
+  assert.equal(drawn.f.walls.length, 11, 'the new wall and two split pieces');
+  const piece = (s: Awaited<ReturnType<typeof state>>, from: XY, to: XY) => s.f.walls.findIndex((w: any) => [[w.from, w.to], [w.to, w.from]].some(([a, b]) => Math.hypot(a[0] - from[0], a[1] - from[1]) < 0.06 && Math.hypot(b[0] - to[0], b[1] - to[1]) < 0.06));
+  const left = piece(drawn, [0, 9], [3, 9]), rightPart = piece(drawn, [3, 9], [9, 9]), stem = piece(drawn, [3, 9], [3, 6]);
+  assert.ok(left >= 0 && rightPart >= 0 && stem >= 0, JSON.stringify(drawn.f.walls));
+  await hold([6, 9], [6, 9.5]);
+  await page.mouse.up();
+  await ready();
+  const dragged = await state();
+  assert.equal(dragged.undo, u + 2);
+  near(dragged.f.walls[rightPart].from.concat(dragged.f.walls[rightPart].to), [3, 9.5, 9, 9.5]);
+  near(dragged.f.walls[left].from.concat(dragged.f.walls[left].to), [0, 9, 3, 9]);
+  near(dragged.f.walls[stem].from.concat(dragged.f.walls[stem].to), [3, 9.5, 3, 6]);
+  await shot('part-drag');
+  await page.keyboard.press('Control+z');
+  await ready();
+  assert.equal((await state()).yaml, drawn.yaml, 'drag undone');
+  await page.keyboard.press('Control+z');
+  await ready();
+  assert.equal((await state()).yaml, original, 'drawing undone');
+
+  // --- “Split at joints” for a selected wall
+  await page.click('#tools [data-tool=select]');
+  await once('split at joints', async () => {
+    await click(2, 0);
+    await page.click('#selection-button');
+    await page.click('#selection-menu [data-action=split]');
+  }, (s) => {
+    assert.equal(s.f.walls.length, 9);
+    near(s.f.walls[0].to, [5, 0]);
+    near(s.f.walls[8].from.concat(s.f.walls[8].to), [5, 0, 9, 0]);
+    assert.deepEqual(s.refs, ['main.walls[0]'], 'the wall stays selected');
+  });
   assert.deepEqual(errors, []);
   console.log('Walls and rooms move together passed');
 } finally {

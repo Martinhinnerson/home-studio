@@ -206,12 +206,32 @@
         "description": "a library model (lib:<id>), a Kenney Furniture Kit model name, or a .glb path relative to the house file"
        },
        "facing": {
-        "enum": [
-         "n",
-         "s",
-         "e",
-         "w"
+        "description": "n, s, e or w turns a model; a camera: the direction it points, degrees counter-clockwise from east",
+        "anyOf": [
+         {
+          "enum": [
+           "n",
+           "s",
+           "e",
+           "w"
+          ]
+         },
+         {
+          "type": "number"
+         }
         ]
+       },
+       "fov": {
+        "description": "a camera's field of view in degrees",
+        "type": "number",
+        "minimum": 0,
+        "maximum": 360
+       },
+       "range": {
+        "description": "how far a camera sees, in metres",
+        "type": "number",
+        "minimum": 0,
+        "maximum": 100
        },
        "style": {
         "enum": [
@@ -266,7 +286,8 @@
          "car",
          "lift",
          "heatpump",
-         "mower"
+         "mower",
+         "camera"
         ]
        },
        "r": {
@@ -1196,12 +1217,32 @@
          "description": "a library model (lib:<id>), a Kenney Furniture Kit model name, or a .glb path relative to the house file"
         },
         "facing": {
-         "enum": [
-          "n",
-          "s",
-          "e",
-          "w"
+         "description": "n, s, e or w turns a model; a camera: the direction it points, degrees counter-clockwise from east",
+         "anyOf": [
+          {
+           "enum": [
+            "n",
+            "s",
+            "e",
+            "w"
+           ]
+          },
+          {
+           "type": "number"
+          }
          ]
+        },
+        "fov": {
+         "description": "a camera's field of view in degrees",
+         "type": "number",
+         "minimum": 0,
+         "maximum": 360
+        },
+        "range": {
+         "description": "how far a camera sees, in metres",
+         "type": "number",
+         "minimum": 0,
+         "maximum": 100
         },
         "style": {
          "enum": [
@@ -1256,7 +1297,8 @@
           "car",
           "lift",
           "heatpump",
-          "mower"
+          "mower",
+          "camera"
          ]
         },
         "r": {
@@ -1510,12 +1552,32 @@
          "description": "a library model (lib:<id>), a Kenney Furniture Kit model name, or a .glb path relative to the house file"
         },
         "facing": {
-         "enum": [
-          "n",
-          "s",
-          "e",
-          "w"
+         "description": "n, s, e or w turns a model; a camera: the direction it points, degrees counter-clockwise from east",
+         "anyOf": [
+          {
+           "enum": [
+            "n",
+            "s",
+            "e",
+            "w"
+           ]
+          },
+          {
+           "type": "number"
+          }
          ]
+        },
+        "fov": {
+         "description": "a camera's field of view in degrees",
+         "type": "number",
+         "minimum": 0,
+         "maximum": 360
+        },
+        "range": {
+         "description": "how far a camera sees, in metres",
+         "type": "number",
+         "minimum": 0,
+         "maximum": 100
         },
         "style": {
          "enum": [
@@ -1570,7 +1632,8 @@
           "car",
           "lift",
           "heatpump",
-          "mower"
+          "mower",
+          "camera"
          ]
         },
         "r": {
@@ -1853,6 +1916,26 @@
         },
         "z": {
          "description": "its height above the floor",
+         "type": "number"
+        },
+        "kind": {
+         "description": "the technology, for coverage (default pir)",
+         "enum": ["pir", "mmwave", "presence"]
+        },
+        "fov": {
+         "description": "field of view in degrees, for coverage",
+         "type": "number",
+         "minimum": 0,
+         "maximum": 360
+        },
+        "range": {
+         "description": "how far it senses, in metres",
+         "type": "number",
+         "minimum": 0,
+         "maximum": 100
+        },
+        "facing": {
+         "description": "direction it points, degrees counter-clockwise from east; default: the middle of its room",
          "type": "number"
         }
        }

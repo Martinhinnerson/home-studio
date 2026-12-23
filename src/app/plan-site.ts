@@ -5,7 +5,7 @@
 
 import type { Floor, House, Item, Rect, SiteFeature } from '../core/spec.ts';
 import { Materials } from '../geom/materials.ts';
-import { footprint, fencePosts, gateFrames, itemFootprint, levels, railingRuns, runsOf, shapeOf, stepEdge } from '../geom/site-features.ts';
+import { footprint, fencePosts, gateFrames, itemFootprint, levels, railingRuns, runsOf, shapeOf, stepEdge, takesPavingPattern } from '../geom/site-features.ts';
 import { boundsOf, type P } from '../geom/site-shape.ts';
 import { wallSvg } from './plan-walls.ts';
 import { mainFloors } from '../core/outbuild.ts';
@@ -50,6 +50,12 @@ export function featureBounds(f: SiteFeature): Rect {
   return [b[0] - w, b[1] - w, b[2] + w, b[3] + w];
 }
 
+/** Whether a feature of this material shows its laying pattern: the model's own rule (#365, #399). */
+export function laysPattern(material: string | null | undefined, mats: Materials): boolean {
+  if (!material) return true;
+  try { return takesPavingPattern(material, mats); } catch { return true; }      // an unknown material: check names it
+}
+
 function colours(house: House) {
   const mats = new Materials(house.materials);
   return (key: string | null | undefined, fallback = '#bbbbbb') => {
@@ -64,7 +70,7 @@ export const FEATURE_ORDER: Record<string, number> = { lawn: 0, bed: 1, water: 1
 
 /** The features' markup (no y flip). */
 export function featureSvg(house: House, opt: SitePlanOptions = {}): string {
-  const col = colours(house);
+  const col = colours(house), mats = new Materials(house.materials);
   const feats = [...(house.site.features ?? [])].sort((a, b) => (FEATURE_ORDER[a.type] ?? 5) - (FEATURE_ORDER[b.type] ?? 5));
   const out: string[] = [];
   for (const f of feats) {
@@ -76,7 +82,7 @@ export function featureSvg(house: House, opt: SitePlanOptions = {}): string {
         break;
       case 'bed': case 'paving':
         out.push(`<path ${at} d="${d(line, true)}" fill="${c}" stroke="#00000040" stroke-width=".03"/>`);
-        if (f.type === 'paving') out.push(hatch(line, f.pattern === 'herringbone' ? 45 : 0, f.pattern === 'gravel' ? 0 : 0.3, '#0000002a'));
+        if (f.type === 'paving' && laysPattern(f.material, mats)) out.push(hatch(line, f.pattern === 'herringbone' ? 45 : 0, f.pattern === 'gravel' ? 0 : 0.3, '#0000002a'));
         break;
       case 'water':
         if (f.rim) out.push(`<path d="${d(line, true)}" fill="none" stroke="${col(f.rim)}" stroke-width=".3" stroke-linejoin="round"/>`);

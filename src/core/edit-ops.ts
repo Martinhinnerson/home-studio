@@ -16,6 +16,7 @@ import { selfCrossing } from '../geom/opening-shapes.ts';
 import { findEnclosure } from '../geom/enclosure.ts';
 import { blockWalls, inBlock } from '../geom/block.ts';
 import { RoomGeometryError, roomOutline } from '../geom/room-geometry.ts';
+import { markValue, marksOf } from './certainty-format.ts';
 import { backsEdge, followRooms, roomRing, signedArea, type WallMove } from './ops/room-follow.ts';
 import { generatedDoorName, referenceImpact, type RefImpact } from './references.ts';
 import { ensureStableId, findStable, newStableId, type StableHit, type StableKind } from './stable-ids.ts';
@@ -321,41 +322,83 @@ export function moveWallEnd(doc: HouseDocument, t: WallT, end: 'from' | 'to', at
 export function moveWall(doc: HouseDocument, t: WallT, by: P2, detach = false, keepRooms = false) {
   const raw = doc.raw();
   const segments = detach || keepRooms ? null : wallSegments(doc, t.fi);
-  const [a, b] = line(raw.floors[t.fi].walls[t.wi]);
-  const na: P2 = [a[0] + by[0], a[1] + by[1]], nb: P2 = [b[0] + by[0], b[1] + by[1]];
-  const before = floorIssues(house(doc), raw, t.fi);
-  const moves = new Map<number, EndMove>([[t.wi, { from: na, to: nb, keep: true }]]);
-  if (!detach) {
-    const self = new Set([t.wi]);
-    for (const e of endsAt(raw, t.fi, a, self)) moves.set(e.wi, { ...moves.get(e.wi), [e.end]: na });
-    for (const e of endsAt(raw, t.fi, b, self)) moves.set(e.wi, { ...moves.get(e.wi), [e.end]: nb });
-    // stems standing on the wall's body follow its move across the wall
-    const L = dist(a, b), dir: P2 = [(b[0] - a[0]) / L, (b[1] - a[1]) / L];
-    const across = by[0] * -dir[1] + by[1] * dir[0];
-    const shift: P2 = [-dir[1] * across, dir[0] * across];
-    (raw.floors[t.fi].walls ?? []).forEach((w: any, wi: number) => {
-      if (wi === t.wi) return;
-      const [p, q] = line(w);
-      for (const [end, e] of [['from', p], ['to', q]] as const) {
-        const u = (e[0] - a[0]) * dir[0] + (e[1] - a[1]) * dir[1];
-        const d = Math.abs((e[0] - a[0]) * dir[1] - (e[1] - a[1]) * dir[0]);
-        if (d < 0.005 && u > 0.005 && u < L - 0.005) moves.set(wi, { ...moves.get(wi), [end]: [e[0] + shift[0], e[1] + shift[1]] });
-      }
-    });
+  let moved = [t.wi];
+  if (!detach) moved = moveWalls(doc, t.fi, [t.wi], by);
+  else {
+    const [a, b] = line(raw.floors[t.fi].walls[t.wi]);
+    const before = floorIssues(house(doc), raw, t.fi);
+    applyEnds(doc, t.fi, new Map([[t.wi, { from: [a[0] + by[0], a[1] + by[1]], to: [b[0] + by[0], b[1] + by[1]], keep: true }]]));
+    guard(doc, before, t.fi);
   }
-  applyEnds(doc, t.fi, moves);
-  guard(doc, before, t.fi);
-  return { moved: [...moves.keys()].map((wi) => wallSrc(raw, { fi: t.fi, wi })), ...(segments ? followWalls(doc, t.fi, segments) : {}) };
+  return { moved: moved.map((wi) => wallSrc(raw, { fi: t.fi, wi })), ...(segments ? followWalls(doc, t.fi, segments) : {}) };
+}
+
+/** Where the point lies along the line a-b (metres from a), how far off it, and the line's length. */
+function onLine(p: P2, a: P2, b: P2): { u: number; d: number; L: number } {
+  const L = dist(a, b) || 1, x = (b[0] - a[0]) / L, y = (b[1] - a[1]) / L;
+  return { u: (p[0] - a[0]) * x + (p[1] - a[1]) * y, d: Math.abs((p[0] - a[0]) * y - (p[1] - a[1]) * x), L };
+}
+const collinear = (a: [P2, P2], b: [P2, P2]) => b.every((p) => onLine(p, a[0], a[1]).d < 0.005);
+/** Whether the wall runs in the direction of the move. */
+function runsAlong(l: [P2, P2], by: P2): boolean {
+  const L = dist(l[0], l[1]) || 1;
+  return Math.abs((l[1][0] - l[0][0]) * by[1] - (l[1][1] - l[0][1]) * by[0]) / L / Math.hypot(by[0], by[1]) < 0.01;
+}
+const touches = (l: [P2, P2], at: P2) => { const h = onLine(at, l[0], l[1]); return h.d < 0.005 && h.u > -0.005 && h.u < h.L + 0.005; };
+
+/** Keeps a straight line of walls straight when part of it moves across it (#363). `own` are the walls
+ *  moving. Where a collinear neighbour is joined at an end of one and a wall running along the move ends
+ *  there or passes through, the neighbour can stay: that joint is returned, to be stretched. Without such
+ *  a wall the neighbour is added to `own`, and so on along the line. */
+function heldJoints(walls: [P2, P2][], own: Set<number>, by: P2, fixed: Set<number>): P2[] {
+  const held: P2[] = [];
+  if (Math.hypot(by[0], by[1]) < 1e-9) return held;
+  for (const wi of own) {                                  // a Set also visits what is added meanwhile
+    if (runsAlong(walls[wi], by)) continue;                // it slides along its own line: its neighbours stretch
+    for (const at of walls[wi]) {
+      const next = walls.flatMap((l, k) => (!own.has(k) && !fixed.has(k) && l.some((p) => dist(p, at) < 0.005) && collinear(walls[wi], l) ? [k] : []));
+      if (!next.length) continue;
+      const crossing = walls.some((l, k) => !own.has(k) && runsAlong(l, by) && !collinear(walls[wi], l) && touches(l, at));
+      if (crossing) held.push(at);
+      else for (const k of next) own.add(k);
+    }
+  }
+  return held;
+}
+
+/** The walls of a held joint that run along the move: together they reach both the joint and the moved
+ *  end. One from behind the move is pulled along; one that already reaches ahead stays, unless it must be
+ *  lengthened or one behind has taken over the joint. */
+function stretchJoint(walls: [P2, P2][], at: P2, by: P2, skip: Set<number>, moves: Map<number, EndMove>, src: (k: number) => string) {
+  const step = Math.hypot(by[0], by[1]), to: P2 = [at[0] + by[0], at[1] + by[1]];
+  const reach = (p: P2) => ((p[0] - at[0]) * by[0] + (p[1] - at[1]) * by[1]) / step;   // how far ahead of the joint
+  const hits = walls.flatMap((l, k) => (!skip.has(k) && touches(l, at) && runsAlong(l, by)
+    ? [{ k, l, end: dist(l[0], at) < 0.005 ? 0 : dist(l[1], at) < 0.005 ? 1 : -1 }] : []));
+  const behind = hits.some((h) => h.end < 0 || reach(h.l[1 - h.end]) < 0);
+  const set = (k: number, end: number) => moves.set(k, { ...moves.get(k), [end ? 'to' : 'from']: to });
+  const extend = (k: number, l: [P2, P2], end: number) => {
+    if (walls.some((o, i) => i !== k && !skip.has(i) && o.some((p) => dist(p, l[end]) < 0.005))) throw new OpError(`the wall would move past the end of ${src(k)}, where other walls are joined`);
+    set(k, end);
+  };
+  for (const { k, l, end } of hits) {
+    if (end < 0) {                                         // passes through: only lengthened when it ends short
+      const far = reach(l[1]) > reach(l[0]) ? 1 : 0;
+      if (reach(l[far]) < step - 0.005) extend(k, l, far);
+    } else if (behind) set(k, end);
+    else if (reach(l[1 - end]) < step - 0.005) extend(k, l, 1 - end);
+  }
 }
 
 /** Translate several walls of a floor together (#209). Joints between them stay closed; the ends of other
- *  walls joined to them follow, and stems on them follow across, as for one wall. Walls in `fixed` never
- *  change (a locked wall): their joints open. */
+ *  walls joined to them follow, and stems on them follow across. Walls in `fixed` never change (a locked
+ *  wall): their joints open. A straight line of walls stays straight (heldJoints). */
 export function moveWalls(doc: HouseDocument, fi: number, wis: number[], by: P2, fixed: Iterable<number> = []) {
   const raw = doc.raw();
   const walls: any[] = raw.floors[fi].walls ?? [];
   const before = floorIssues(house(doc), raw, fi);
-  const own = new Set(wis), stay = new Set([...own, ...fixed]);
+  const lines: [P2, P2][] = walls.map(line);
+  const own = new Set(wis), locked = new Set(fixed);
+  const held = heldJoints(lines, own, by, locked), stay = new Set([...own, ...locked]);
   const moves = new Map<number, EndMove>();
   const add = (p: P2, d: P2): P2 => [p[0] + d[0], p[1] + d[1]];
   for (const wi of own) { const [a, b] = line(walls[wi]); moves.set(wi, { from: add(a, by), to: add(b, by), keep: true }); }
@@ -369,13 +412,14 @@ export function moveWalls(doc: HouseDocument, fi: number, wis: number[], by: P2,
       const [p, q] = line(w);
       for (const [end, e] of [['from', p], ['to', q]] as const) {
         const set = (d: P2) => moves.set(k, { ...moves.get(k), [end]: add(e, d) });
-        if (dist(e, a) < 0.005 || dist(e, b) < 0.005) { set(by); stems.delete(`${k}:${end}`); continue; }
+        if (dist(e, a) < 0.005 || dist(e, b) < 0.005) { if (!held.some((h) => dist(h, e) < 0.005)) set(by); stems.delete(`${k}:${end}`); continue; }
         const u = (e[0] - a[0]) * dir[0] + (e[1] - a[1]) * dir[1], d = Math.abs((e[0] - a[0]) * dir[1] - (e[1] - a[1]) * dir[0]);
         if (d < 0.005 && u > 0.005 && u < L - 0.005 && !moves.get(k)?.[end]) stems.set(`${k}:${end}`, () => set(shift));
       }
     });
   }
   for (const stem of stems.values()) stem();
+  for (const at of held) stretchJoint(lines, at, by, stay, moves, (k) => wallSrc(raw, { fi, wi: k }));
   // a wall carried along at both ends takes its openings with it
   for (const [k, m] of moves) if (!own.has(k) && m.from && m.to) {
     const [p, q] = line(walls[k]);
@@ -481,19 +525,37 @@ function refuse(refs: RefImpact[], what: string) {
   if (b.length) throw new OpError(`${what} would drop ${b.map((r) => `${r.ref} (${r.at})`).join(', ')}; pass drop_refs: true to drop them`, 'drop_refs');
 }
 
+/** A wall's finish on one side of a cut `at` metres from its `from` (0: before it, 1: after): colours stay,
+ *  bands keep their place on the wall. */
+function cutFinish(finish: Record<string, unknown>, at: number, half: 0 | 1): Record<string, unknown> {
+  const out: Record<string, unknown> = {};
+  for (const [side, v] of Object.entries(finish)) {
+    if (!Array.isArray(v)) { out[side] = v; continue; }
+    const list = v.flatMap((band) => {
+      if (!isObj(band) || (band.offset === undefined && band.width === undefined)) return [band];
+      const lo = +(band.offset ?? 0), hi = band.width === undefined ? Infinity : lo + +band.width;
+      const { offset, width, ...rest } = band;
+      if (half === 0) return lo < at - 1e-6 ? [{ ...rest, ...(offset === undefined ? {} : { offset }), ...(hi < at - 1e-6 ? { width } : {}) }] : [];
+      if (hi <= at + 1e-6) return [];
+      return [{ ...rest, ...(lo > at + 1e-6 ? { offset: r3(lo - at) } : {}), ...(hi < Infinity ? { width: r3(hi - Math.max(lo, at)) } : {}) }];
+    });
+    if (list.length) out[side] = list;
+  }
+  return out;
+}
+
 /** Splits a wall `at` metres from its `from` (D5). The wall keeps its place, its id and every opening
  *  before the cut; a new wall with the rest is appended to the floor's walls (no other wall moves) and
  *  takes the openings after the cut. Ids are stamped first on the wall and all its openings, so every
  *  durable reference keeps its target; a door with a generated name and an HA contact keeps its name.
- *  An opening across the cut, or finish bands, are refused. */
+ *  Finish bands are cut with it; the new wall's length and position are not confirmed. An opening across
+ *  the cut is refused. */
 export function splitWall(doc: HouseDocument, t: WallT, at: number) {
   let raw = doc.raw();
   const path = wallPath(t);
   const [a, b] = line(raw.floors[t.fi].walls[t.wi]);
   const L = dist(a, b);
   if (!(at > 0.05 && at < L - 0.05)) throw new OpError(`at must be between 0.05 and ${r3(L - 0.05)} m from the wall's from`, 'at');
-  const w0 = raw.floors[t.fi].walls[t.wi];
-  if (isObj(w0?.finish) && Object.values(w0.finish).some(Array.isArray)) throw new OpError(`${wallSrc(raw, t)} has finish bands; splitting it is not supported yet`, 'wall');
   const ops0 = rawOpenings(raw, t);
   const side = ops0.map((o, j) => {
     const lo = +o.offset, hi = lo + widthOf(raw, o);
@@ -513,21 +575,36 @@ export function splitWall(doc: HouseDocument, t: WallT, at: number) {
   const { id: _id, from: _f, to: _t, openings: _o, ...keys } = w;
   const moved = (w.openings ?? []).filter((_: unknown, j: number) => side[j] === 1).map((o: any) => ({ ...o, offset: r3(+o.offset - at) }));
   const second: Record<string, unknown> = { from: p, to: rp(b), ...keys, ...(moved.length ? { openings: moved } : {}) };
+  // the new wall's length and place were never measured (#362)
+  const sure = marksOf(w, 'wall', wallSrc(raw, t)).confirmed;
+  if (sure.has('length') || sure.has('position')) {
+    const rest = markValue('wall', [...sure].filter((q) => q !== 'length' && q !== 'position'));
+    if (rest) second.confirmed = rest; else delete second.confirmed;
+  }
+  const banded = isObj(w.finish) && Object.values(w.finish).some(Array.isArray);
+  const rest = banded ? cutFinish(w.finish, r3(at), 1) : null;
+  if (rest) { if (Object.keys(rest).length) second.finish = rest; else delete second.finish; }
   second.id = newStableId(raw, 'wall', doc.toString() + '|split|' + path.join('/'));
   doc.insert(['floors', t.fi, 'walls'], ni, second);
   for (let j = ops0.length - 1; j >= 0; j--) if (side[j] === 1) doc.remove([...path, 'openings', j]);
   if (side.length && side.every((s) => s === 1)) doc.remove([...path, 'openings']);
   doc.set([...path, 'to'], p);
+  if (banded) {
+    const first = cutFinish(w.finish, r3(at), 0);
+    if (Object.keys(first).length) doc.set([...path, 'finish'], first); else doc.remove([...path, 'finish']);
+  }
   // a door that moved to another place and has a generated name keeps it (its HA binding goes by name)
   const pins: Pin[] = [];
   const kept = side.map((s, j) => side.slice(0, j).filter((x) => x === s).length);
+  const known = new Map(before);        // what was already wrong with an opening goes with it
+  side.forEach((s, j) => { const issues = before.get(`${t.wi}:${j}`); if (issues) known.set(`${s ? ni : t.wi}:${kept[j]}`, issues); });
   doors.forEach((d, j) => {
     const nw = side[j] === 1 ? ni : t.wi, nj = kept[j];
     if (!d.name || !d.entity || (nw === t.wi && nj === j)) return;
     doc.set(['floors', t.fi, 'walls', nw, 'openings', nj, 'door', 'name'], d.name);
     pins.push({ op: 'door.pin', id: `${floor}.walls[${nw}].openings[${nj}]`, name: d.name });
   });
-  guard(doc, before, t.fi);
+  guard(doc, known, t.fi);
   house(doc);
   raw = doc.raw();
   return { change: { id: wallSrc(raw, t), stable: id, at: p, new: wallSrc(raw, { fi: t.fi, wi: ni }), new_stable: String(second.id),
@@ -844,24 +921,9 @@ export function reshapeRoom(doc: HouseDocument, t: RoomT, shape: Shape) {
 export interface SideMove { side: string | number; by: number }
 const FACING: Record<string, P2> = { n: [0, 1], e: [1, 0], s: [0, -1], w: [-1, 0] };
 
-/** The walls `wis` with every wall that carries on in the same straight line from their ends: moved
- *  alone, a side would leave the next wall of its line slanted. */
-function straightRun(segments: Segment[], wis: number[]): number[] {
-  const run = new Set(wis);
-  for (const wi of run) {                                  // a Set also visits what is added meanwhile
-    const [a, b] = segments[wi].line, L = dist(a, b) || 1;
-    const off = (p: P2) => Math.abs((p[0] - a[0]) * (b[1] - a[1]) - (p[1] - a[1]) * (b[0] - a[0])) / L;
-    segments.forEach((w, k) => {
-      const joined = w.line.some((p) => dist(p, a) < 0.005 || dist(p, b) < 0.005);
-      if (joined && w.line.every((p) => off(p) < 0.005)) run.add(k);
-    });
-  }
-  return [...run];
-}
-
-/** Move one or two sides of a room, positive outward (#214): the walls along a side, and those
- *  that carry on its straight line, move with it (unless keepWalls) and the rooms follow; a side without a wall moves as a line, with the rooms
- *  that share it. Both sides are found in the outline as it was. */
+/** Move one or two sides of a room, positive outward (#214): the walls along a side move with it (unless
+ *  keepWalls; their straight line as moveWalls keeps it) and the rooms follow; a side without a wall moves
+ *  as a line, with the rooms that share it. Both sides are found in the outline as it was. */
 export function moveRoomSide(doc: HouseDocument, t: RoomT, sides: SideMove[], keepWalls = false) {
   const raw = doc.raw();
   const room = raw.floors[t.fi].rooms[t.ri];
@@ -892,7 +954,7 @@ export function moveRoomSide(doc: HouseDocument, t: RoomT, sides: SideMove[], ke
   const segments = wallSegments(doc, t.fi);
   const open: WallMove[] = [];
   const steps = chosen.map((e) => {
-    const wis = keepWalls ? [] : straightRun(segments, segments.flatMap((w, wi) => (backsEdge({ old: w.line, thickness: w.thickness }, e.a, e.b) ? [wi] : [])));
+    const wis = keepWalls ? [] : segments.flatMap((w, wi) => (backsEdge({ old: w.line, thickness: w.thickness }, e.a, e.b) ? [wi] : []));
     const add = (p: P2): P2 => [p[0] + e.by[0], p[1] + e.by[1]];
     if (!wis.length) open.push({ old: [e.a, e.b], next: [add(e.a), add(e.b)], thickness: 0 });
     return { wis, by: e.by };
@@ -1154,6 +1216,7 @@ function deviceChecks(f: DeviceFields) {
 /** `fi` is a floor index, or 'site': a garden device (site.outdoor, #126). */
 export function addDevice(doc: HouseDocument, fi: number | 'site', f: DeviceFields & { kind: string; at: P2 }) {
   deviceChecks(f);
+  const extra = cameraExtra(f.extra, f.kind);
   const e: Record<string, unknown> = { type: f.type ?? DEVICE_TYPE[f.kind] ?? 'box', kind: f.kind };
   if (f.model) e.model = f.model;
   if (f.entity) e.entity = f.entity;
@@ -1162,7 +1225,7 @@ export function addDevice(doc: HouseDocument, fi: number | 'site', f: DeviceFiel
   if (f.rot) e.rot = f.rot;
   if (f.size) e.size = f.size.map(r3);
   if (f.z !== undefined && f.z !== null) e.z = r3(f.z);
-  for (const [k, v] of Object.entries(f.extra ?? {})) if (v !== null && v !== undefined) e[k] = v;
+  for (const [k, v] of Object.entries(extra ?? {})) if (v !== null && v !== undefined) e[k] = v;
   if (fi === 'site') {
     if (!isObj(doc.raw().site)) doc.set(['site'], {});
     if (!Array.isArray(doc.raw().site.outdoor)) doc.set(['site', 'outdoor'], []);
@@ -1179,7 +1242,8 @@ export function setDevice(doc: HouseDocument, uid: string, f: DeviceFields & { d
   deviceChecks(f);
   const { path, item } = itemIn(doc, uid, 'devices');
   guardEntity(item.entity, f.entity, uid, f.dropRefs);
-  setKeys(doc, path, item, { type: f.type, model: f.model, kind: f.kind, entity: f.entity, name: f.name, at: f.at ? rp(f.at) : undefined, rot: f.rot, size: f.size, z: f.z === null || f.z === undefined ? f.z : r3(f.z), ...f.extra });
+  const extra = cameraExtra(f.extra, f.kind ?? item.kind);
+  setKeys(doc, path, item, { type: f.type, model: f.model, kind: f.kind, entity: f.entity, name: f.name, at: f.at ? rp(f.at) : undefined, rot: f.rot, size: f.size, z: f.z === null || f.z === undefined ? f.z : r3(f.z), ...extra });
   if (path[0] === 'site') return { id: uids(doc.raw()).get(uidKey('site', 'outdoor', path[2] as number))!, from: uid };
   return { id: uidAt(doc, path[1] as number, 'devices', path[3] as number), from: uid };
 }
@@ -1208,7 +1272,44 @@ function roomKeyAt(doc: HouseDocument, fi: number, at: P2): string | null {
 }
 
 export const POWER_KINDS = ['heat', 'water', 'car', 'appliance', 'cold'];
-export interface SensorFields { label?: string | null; kind?: string; entity?: string | null; at?: P2 | null; room?: string; z?: number | null }
+export interface SensorFields { label?: string | null; kind?: string | null; entity?: string | null; at?: P2 | null; room?: string; z?: number | null; fov?: number | null; range?: number | null; facing?: number | null }
+/** Motion sensor technologies (the coverage planner's defaults differ, core/coverage.ts). */
+export const MOTION_KINDS = ['pir', 'mmwave', 'presence'];
+const VIEW_KEYS = ['fov', 'range', 'facing'] as const;
+/** A sensor's or camera's field of view (degrees), range (metres) and direction (degrees ccw from east), checked; null and undefined pass. */
+function viewValue(key: (typeof VIEW_KEYS)[number], v: unknown): number | null | undefined {
+  if (v === undefined || v === null) return v;
+  if (typeof v !== 'number' || !Number.isFinite(v)) throw new OpError(`${key} is a number`, key);
+  if (key === 'fov' && !(v > 0 && v <= 360)) throw new OpError('fov is the field of view, over 0 to 360 degrees', key);
+  if (key === 'range' && !(v > 0 && v <= 100)) throw new OpError('range is how far it sees, over 0 to 100 m', key);
+  return r3(key === 'facing' ? ((v % 360) + 360) % 360 : v);
+}
+/** The view keys of a motion entry; refused on a leak or power sensor. */
+function viewFields(list: SensorT['list'], f: SensorFields): Record<string, number | null | undefined> {
+  const out: Record<string, number | null | undefined> = {};
+  for (const k of VIEW_KEYS) {
+    if (f[k] === undefined) continue;
+    if (list !== 'motion') throw new OpError(`only a motion sensor or a camera has ${k}`, k);
+    out[k] = viewValue(k, f[k]);
+  }
+  return out;
+}
+/** fov, range and a numeric facing belong to a camera; a facing of n/s/e/w turns a model. */
+function cameraExtra(extra: Record<string, unknown> | undefined, kind: unknown): Record<string, unknown> | undefined {
+  if (!extra) return extra;
+  const out = { ...extra };
+  for (const k of VIEW_KEYS) {
+    const v = out[k];
+    if (v === undefined || v === null) continue;
+    if (k === 'facing' && typeof v === 'string') {
+      if (!SIDES4.includes(v)) throw new OpError('facing is n, s, e or w, or for a camera degrees from east', k);
+      continue;
+    }
+    if (kind !== 'camera') throw new OpError(`only a camera or a motion sensor takes ${k} in numbers`, k);
+    out[k] = viewValue(k, v);
+  }
+  return out;
+}
 
 export function addSensor(doc: HouseDocument, fi: number, kind: SensorKind, f: SensorFields) {
   if (!Object.hasOwn(SENSOR_KINDS, kind)) throw new OpError('kind is motion, leak or power', 'kind');
@@ -1216,6 +1317,7 @@ export function addSensor(doc: HouseDocument, fi: number, kind: SensorKind, f: S
   const list = SENSOR_KINDS[kind];
   const e: Record<string, unknown> = {};
   if (f.entity) e[kind === 'power' ? 'sensor' : 'entity'] = f.entity;
+  const view = viewFields(list, f);
   if (kind === 'motion') {
     const room = f.room ?? (f.at ? roomKeyAt(doc, fi, f.at) : null);
     if (!room) throw new OpError(f.at ? `no room at ${fmt(f.at)}: a motion sensor belongs to a room (draw the room first, or give room)` : 'give at or room', f.at ? 'at' : 'room');
@@ -1223,6 +1325,7 @@ export function addSensor(doc: HouseDocument, fi: number, kind: SensorKind, f: S
     e.room = room;
     if (f.at) e.at = rp(f.at);
     if (f.z !== undefined && f.z !== null) e.z = r3(f.z);
+    for (const [k, v] of Object.entries(view)) if (v !== null) e[k] = v;
   } else {
     if (!f.at) throw new OpError('give at: [x, y]', 'at');
     e.at = rp(f.at);
@@ -1245,7 +1348,7 @@ export function setSensor(doc: HouseDocument, t: SensorT, f: SensorFields & { dr
   guardEntity(item[key], f.entity, src, f.dropRefs);
   if (t.list === 'leaks' && f.at === null) throw new OpError('a leak sensor needs at', 'at');
   if (t.list === 'leaks' && (f.room !== undefined || f.z !== undefined)) throw new OpError('a leak sensor lies on the floor: it takes entity and at', f.room !== undefined ? 'room' : 'z');
-  const next: Record<string, unknown> = { [key]: f.entity, at: f.at ? rp(f.at) : f.at };
+  const next: Record<string, unknown> = { [key]: f.entity, at: f.at ? rp(f.at) : f.at, ...viewFields(t.list, f) };
   if (t.list === 'motion') {
     // moved into another room: the room follows (an explicit room wins)
     let room = f.room;
@@ -1253,10 +1356,12 @@ export function setSensor(doc: HouseDocument, t: SensorT, f: SensorFields & { dr
     if (room !== undefined && !(doc.raw().floors[t.fi].rooms ?? []).some((r: any) => String(r?.key) === room)) throw new OpError(`there is no room '${room}' on floor ${fid(doc.raw(), t.fi)}`, 'room');
     next.room = room;
     next.z = f.z === null || f.z === undefined ? f.z : r3(f.z);
+    if (f.kind !== undefined && f.kind !== null && !MOTION_KINDS.includes(f.kind)) throw new OpError(`a motion sensor's kind is ${MOTION_KINDS.join(', ')}`, 'kind');
+    next.kind = f.kind;
   }
   if (t.list !== 'power' && f.label !== undefined) throw new OpError('only a power sensor has a label', 'label');
   if (t.list === 'power') {
-    if (f.kind !== undefined && !POWER_KINDS.includes(f.kind)) throw new OpError('unknown power sensor kind', 'kind');
+    if (f.kind !== undefined && !POWER_KINDS.includes(f.kind!)) throw new OpError('unknown power sensor kind', 'kind');
     next.kind = f.kind;
     next.label = f.label;
     if (f.at || f.z !== undefined) {

@@ -26,6 +26,7 @@ import { bar, minusRect } from './roof-faces.ts';
 import { stairLayout } from './stair-layout.ts';
 import { minusWells, railLine } from './stairwell.ts';
 import { baseSlabRects } from './base-slab.ts';
+import { butted } from './butt.ts';
 import { buildupRegions, layerExtras, layerMesh } from './buildup.ts';
 import { balconyMeshes } from './balcony.ts';
 import { stackOf } from '../core/outbuild.ts';
@@ -199,7 +200,7 @@ class FloorBuilder {
     this.H = s.cut; this.FULL = s.height;
     this.SILL = s.sill; this.HEAD = s.head; this.DOOR_H = s.door_height;
     this.ceil = o.ceil ?? null;
-    this.walls = s.walls.map((w) => ({ ...w, rect: [...w.rect] as W['rect'], ops: w.ops.map((op) => ({ ...op })), mitre: [null, null] }));
+    this.walls = butted(s.walls).map((w) => ({ ...w, rect: [...w.rect] as W['rect'], ops: w.ops.map((op) => ({ ...op })), mitre: [null, null] }));
     this.bim = { z: this.Z, ceiling: this.FULL, sloped: false, sill: this.SILL, head: this.HEAD, door_h: this.DOOR_H, walls: [], doors: [], rooms: [] };
     this.m_wall = M.get('wall'); this.m_cap = M.get('wall_cap'); this.m_frame = M.get('frame'); this.m_glass = M.get('glass');
   }
@@ -471,6 +472,20 @@ class FloorBuilder {
     try { this.straight(w); } finally { this.cuts = { u: [], z: [] }; }
   }
 
+  /** The straight wall that carries on from this one's low or high end, in one line and as thick. */
+  private next(w: W, high: boolean): W | undefined {
+    const u = w.horiz ? 0 : 1, v = 1 - u, same = (a: number, b: number) => Math.abs(a - b) < 1e-6;
+    return this.walls.find((o) => o !== w && o.angle == null && o.horiz === w.horiz && same(o.rect[v], w.rect[v]) && same(o.rect[v + 2], w.rect[v + 2]) &&
+      same(o.rect[u + (high ? 0 : 2)], w.rect[u + (high ? 2 : 0)]));
+  }
+
+  /** The wall with every piece that carries on from its ends: a wall split at its joints (#363). */
+  private line(w: W): W[] {
+    const out = [w];
+    for (const high of [false, true]) for (let o = this.next(w, high); o && !out.includes(o); o = this.next(o, high)) out.push(o);
+    return out;
+  }
+
   // At a T the branch can extend exactly through the trunk. Its end then competes
   // with the painted face for depth. Recess only the hidden end of the solid,
   // leaving the wall record, finish coordinates, trims and openings untouched.
@@ -478,11 +493,11 @@ class FloorBuilder {
     if (!this.walls.includes(w)) return; // diagonal in its local frame
     const u = w.horiz ? 0 : 1, v = 1 - u;
     const end = w.rect[u + (high ? 2 : 0)], a = w.rect[v], b = w.rect[v + 2];
-    const trunk = this.walls.find(t => t.angle == null && t.horiz !== w.horiz &&
-      Math.abs(t.rect[u + (high ? 2 : 0)] - end) < 1e-6 &&
-      t.rect[v] <= a + 1e-6 && t.rect[v + 2] >= b - 1e-6 &&
-      !t.ops.some(op => op.a < b && op.b > a));
-    if (trunk) return trunk.rect[v] < a - 1e-6 && trunk.rect[v + 2] > b + 1e-6 ? "tee" : "corner";
+    for (const t of this.walls) {
+      if (t.angle != null || t.horiz === w.horiz || Math.abs(t.rect[u + (high ? 2 : 0)] - end) >= 1e-6) continue;
+      const line = this.line(t), lo = Math.min(...line.map(p => p.rect[v])), hi = Math.max(...line.map(p => p.rect[v + 2]));
+      if (lo <= a + 1e-6 && hi >= b - 1e-6 && !line.some(p => p.ops.some(op => op.a < b && op.b > a))) return lo < a - 1e-6 && hi > b + 1e-6 ? "tee" : "corner";
+    }
   }
 
   straight(w: W): void {
@@ -736,7 +751,9 @@ class FloorBuilder {
     // At an outward corner where this wall butts against the other one, the façade goes on over
     // that wall's end (whose own layer closes the corner); elsewhere it ends t past the wall.
     const [mLo, mHi] = w.mitre ?? [null, null];
-    let cLo = lo - (mLo == null ? t : 0), cHi = hi + (mHi == null ? t : 0);
+    // where the wall carries on in another piece the façade stops at the joint, and the next one's starts
+    const onLo = !w.origin && !!this.next(w, false), onHi = !w.origin && !!this.next(w, true);
+    let cLo = lo - (mLo == null && !onLo ? t : 0), cHi = hi + (mHi == null && !onHi ? t : 0);
     const face = { n: y1, s: y0, w: x0, e: x1 }[side];
     for (const o of this.walls) {
       // (o === w never holds for an angled wall's local copy: floor.py compares it with the floor's
@@ -745,8 +762,8 @@ class FloorBuilder {
       const [a0, a1] = horiz ? [o.rect[0], o.rect[2]] : [o.rect[1], o.rect[3]];
       const [e0, e1] = horiz ? [o.rect[1], o.rect[3]] : [o.rect[0], o.rect[2]];
       if (Math.abs((side === 'n' || side === 'e' ? e1 : e0) - face) > 0.02) continue;
-      if (Math.abs(a1 - lo) < 0.02) cLo = Math.min(cLo, a0);
-      if (Math.abs(a0 - hi) < 0.02) cHi = Math.max(cHi, a1);
+      if (!onLo && Math.abs(a1 - lo) < 0.02) cLo = Math.min(cLo, a0);
+      if (!onHi && Math.abs(a0 - hi) < 0.02) cHi = Math.max(cHi, a1);
     }
     const sk = horiz ? [cLo, v0, cHi, v1] : [v0, cLo, v1, cHi];
     const plinth = this.M.get(w.plinth || 'plinth');      // its own plinth's material

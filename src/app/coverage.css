@@ -1,0 +1,24 @@
+/* Sensor coverage (#392): the card over the plan and its switches. The plan stays light in both themes. */
+.coverage-card { position: absolute; right: 10px; top: 62px; z-index: 3; width: 230px; max-width: calc(100% - 20px); max-height: calc(100% - 250px); min-height: 90px; overflow: auto; padding: 8px 10px; background: var(--panel); color: var(--fg); border: 1px solid var(--line); border-radius: 10px; box-shadow: 0 4px 16px #1c2a2230; font-size: 13px; }
+.coverage-card[hidden] { display: none; }
+.coverage-card header { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+.coverage-card h4 { margin: 0; font-size: 13px; }
+.coverage-card header button { padding: 0 8px; }
+.coverage-card summary { cursor: pointer; margin: 4px 0; }
+.coverage-card table { width: 100%; border-collapse: collapse; }
+.coverage-card th { text-align: left; font-weight: 400; padding: 1px 0; }
+.coverage-card td { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.coverage-card ul { margin: 4px 0; padding-left: 18px; color: var(--muted); }
+.coverage-card p { margin: 6px 0; }
+.coverage-legend { display: flex; flex-wrap: wrap; gap: 2px 10px; margin: 6px 0; color: var(--muted); }
+.coverage-legend span { display: inline-flex; align-items: center; gap: 4px; }
+.coverage-legend i { width: 14px; height: 12px; border-radius: 2px; }
+.coverage-legend .seen { background: #bfe0d4; border: 1px solid #10805f; }
+.coverage-legend .unseen { background: repeating-linear-gradient(135deg, #a85400 0 2px, #f3e3cf 2px 5px); }
+.coverage-legend .outline { border: 1.5px dashed #10a070; }
+.coverage-toggle { display: flex; align-items: center; gap: 6px; }
+#panel .coverage-fields small { display: block; color: var(--muted); margin: 2px 0 6px; }
+@media (max-width: 700px) {
+  .coverage-card { right: 6px; top: 62px; width: 190px; max-height: 35%; }
+  .coverage-card .coverage-legend { display: none; }
+}

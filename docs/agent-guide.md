@@ -146,6 +146,15 @@ Change it later with `opening.move`, `opening.set` (width, `flip`) or `opening.d
 (`changes[].rooms` names them; `"keep_rooms":true` or `detach` leaves them). To resize a room, move a side:
 `{"op":"room.move-side","room":"kitchen","side":"e","by":0.5}` (positive is outward; `side` is n, e, s, w or an edge index,
 `sides:[{side,by},…]` drags a corner, `keep_walls:true` reshapes the room only). A move that would close a room is refused.
+Moving one part of a straight line of walls never slants the rest: where a wall running along the move stands at the
+joint, the next part stays and that wall stretches (the room outline takes a jog); with none, the whole line moves.
+`detach` moves the wall alone.
+
+**Split walls at joints:** `wall.add` with `"split":true` also splits the walls the new one meets or crosses (the editor
+always sends it; without it nothing else changes). For walls already there: `{"op":"wall.split-joints","wall":"ground.walls[0]"}`
+or `"floor":"ground"`. Each part keeps openings, finishes and bands; the first keeps the wall's id, the rest are appended.
+`split` lists the cuts, `skipped` the joints left whole and why (inside a door or window, or a confirmed length without
+`unlock`). A split-off part's length is not confirmed. One wall at one place: `wall.split` with `at` or `point`.
 
 **Move / turn furniture:** `{"op":"move","id":"…","at":[x,y]}`, `{"op":"turn","id":"…","deg":90}` (counter-clockwise).
 Things standing on it (cushions, books) don't follow; move them in the same batch. Check `query clearance <id>` before and after.
@@ -376,7 +385,11 @@ Rooms under the threshold (default 80 %) get the best wall/corner position for o
 (`at`, `room`, optional `kind: pir|mmwave`, `fov`°, `range` m, `facing`°) and devices of `kind: camera` (`at`, optional `fov`, `range`, numeric `facing`, else `rot`).
 Defaults: PIR 90°/7 m, mmWave 120°/6 m, camera 100°/10 m; no facing means toward the room's middle. Angles run counter-clockwise from east.
 Output lists its assumptions (2D, no furniture/height, doors open). Not yet: lighting, wireless, contact placement, vacuum access, multi-floor.
-Code: `src/core/coverage.ts`, `src/cli/coverage.ts`.
+Set them with commands, never by hand: `{"op":"sensor.set","sensor":"ground.motion[0]","kind":"mmwave","fov":120,"range":5,"facing":90}` (also on
+`sensor.add`, except `kind`, which there means motion|leak|power) and `{"op":"device.set","id":"<camera>","fov":90,"range":8,"facing":225}` (also
+`device.add`). `fov` is over 0 to 360, `range` over 0 to 100 m, `facing` is stored as 0..360; null removes a key and the default applies.
+In the editor: "Show coverage" in the Devices tool, or in a selected sensor's Coverage section, draws it on the plan (docs/ui-menus.md).
+Code: `src/core/coverage.ts`, `src/cli/coverage.ts`, `src/app/coverage-overlay.ts`.
 
 ## Slope and rain runoff: `runoff` (F6, #251)
 `hs runoff house.yaml [--step 0.5] [--json]` samples the solved ground over the plot and reports max/mean slope (% and degrees), depressions (priority-flood fill depth and area), and which exterior doors (ground-floor outer-wall doors) are at risk: in a depression, or ground rising towards the door by at least 1% with at least 5 m² draining within 1 m. `--json` adds D8 flow/accumulation summary and the `assumptions` list. Assumes no drains or gutters, an impermeable surface, uniform rainfall; the house does not block flow. Pure core: `src/geom/runoff.ts` (`runoff`, `exteriorDoors`); CLI `src/cli/runoff.ts`. Not yet: gutters/downpipes, soil infiltration, rainfall intensity, flow around the house and walls, plan overlay.

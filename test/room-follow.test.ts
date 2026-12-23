@@ -145,10 +145,11 @@ describe('room.move-side', () => {
   });
 
   test('walls that carry on the straight line of a side move with it, so none is left slanted', () => {
-    const split = VILLA.replace(w(0, 4.6, 10, 4.6), w(0, 4.6, 6, 4.6)).replace('    rooms:', `      - ${w(6, 4.6, 10, 4.6)}\n    rooms:`);
+    // the joint at x=8 has no crossing wall (where one stands, the next wall stays: test/wall-split.test.ts)
+    const split = VILLA.replace(w(0, 4.6, 10, 4.6), w(0, 4.6, 8, 4.6)).replace('    rooms:', `      - ${w(8, 4.6, 10, 4.6)}\n    rooms:`);
     const r = stage(split, { op: 'room.move-side', room: 'living', side: 'n', by: 0.3 });
-    expect(r.walls[4]).toEqual(expect.objectContaining({ from: [0, 4.9], to: [6, 4.9] }));
-    expect(r.walls[8]).toEqual(expect.objectContaining({ from: [6, 4.9], to: [10, 4.9] }));
+    expect(r.walls[4]).toEqual(expect.objectContaining({ from: [0, 4.9], to: [8, 4.9] }));
+    expect(r.walls[8]).toEqual(expect.objectContaining({ from: [8, 4.9], to: [10, 4.9] }));
     expect(Object.values(r.rooms).every((x: any) => x.rects)).toBe(true);
     expect(Object.values(r.rooms).reduce((n: number, x) => n + area(x), 0)).toBeCloseTo(80, 3);
   });

@@ -3,6 +3,7 @@ import type { EditCommand } from './commands.ts';
 import type { Selection } from './editor.ts';
 import type { P } from './snap.ts';
 import { deviceSymbols } from './plan-devices.ts';
+import { coverageView } from './coverage-overlay.ts';
 import { Tool } from './tool-base.ts';
 
 export const DEVICE_LISTS = ['lamps', 'devices', 'motion', 'leaks', 'power'];
@@ -30,6 +31,9 @@ export class DevicesTool extends Tool {
     category.onchange = () => { this.category = category.value; this.first = null; sync(); };
     kind.onchange = () => { this.kind = kind.value; this.first = null; };
     sync();
+    const coverage = coverageView(this.ed);
+    el.append(coverage.toggle('Show coverage'));
+    coverage.setTool(true);
   }
 
   hover(ev: PointerEvent): void {
@@ -70,7 +74,7 @@ export class DevicesTool extends Tool {
     this.ov.clearNote();
     return true;
   }
-  deactivate(): void { this.cancel(); this.first = null; super.deactivate(); }
+  deactivate(): void { this.cancel(); this.first = null; coverageView(this.ed).setTool(false); super.deactivate(); }
 
   click(ev: PointerEvent): void {
     const selection = !this.first && this.ed.pickSelection(ev, { only: ['devices'] });

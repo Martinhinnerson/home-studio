@@ -220,6 +220,15 @@ describe('building features', () => {
     expect(with_('concrete').extras.pattern).toBeUndefined();
   });
 
+  test('the plan hatches paving only where the model lays a pattern (#399)', () => {
+    const lines = (material?: string) => {
+      const h = load([{ type: 'paving', pattern: 'herringbone', ...(material ? { material } : {}), points: [[0, -5], [3, -5], [3, -2], [0, -2]] }]);
+      return sitePlanSvg(h).includes('#0000002a');
+    };
+    for (const laid of [undefined, 'pavers', 'slabs', '#884422']) expect({ laid, hatched: lines(laid) }).toEqual({ laid, hatched: true });
+    for (const plain of ['asphalt', 'concrete', 'decking']) expect({ plain, hatched: lines(plain) }).toEqual({ plain, hatched: false });
+  });
+
   test('hedges, walls, terraces with steps and decks flush with a floor', () => {
     const h = load([
       { type: 'hedge', points: [[0, -6], [8, -6]], height: 1.5, width: 0.8 },
