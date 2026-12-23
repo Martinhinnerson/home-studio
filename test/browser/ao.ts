@@ -11,7 +11,7 @@ const patch = (p: any) => p.evaluate(() => {
   for (let i = 0; i < d.length; i += 4) for (let k = 0; k < 3; k++) m[k] += d[i + k] / (d.length / 4);
   return m;
 });
-const server = serveEditor(() => new Map([['workshop', join(import.meta.dir, '../fixtures/editor')]]));
+const server = serveEditor(() => new Map([['workshop', join(import.meta.dir, '../fixtures/editor')], ['small-villa', join(import.meta.dir, '../../examples/small-villa')]]));
 const browser = await chromium.launch({ args: ['--enable-unsafe-swiftshader'] });
 try {
   const page = await browser.newPage({ reducedMotion: 'reduce' });
@@ -99,6 +99,47 @@ try {
     if (shots) await page.screenshot({ path: join(shots, 'on.png') });
     console.log('glass patch off', off.map(Math.round), 'on', on.map(Math.round));
     off.forEach((v: number, k: number) => assert(Math.abs(v - on[k]) < 6, `glass channel ${k}: ${v} with AO off, ${on[k]} with AO on`));
+    await page.close();
+  }
+  // #370: with AO on, a room's floor (herringbone in the small villa's living room) kept its pattern. The AO
+  // pass hid the opaque materials and then showed them all again, the room's pick plate (never drawn) too:
+  // a white plate over every floor from the second frame on.
+  {
+    const page = await browser.newPage({ reducedMotion: 'reduce', viewport: { width: 1000, height: 700 } });
+    await page.goto(server.url + '?example=small-villa&view=floor');
+    await page.waitForFunction(() => (window as any).studio?.ed.ready);
+    await page.evaluate(() => {
+      const { vp } = (window as any).studio;
+      vp.camera.position.set(3.258, 6.723, 4.043); vp.controls.target.set(4.595, 0.375, -3.544);
+      vp.camera.zoom = 4; vp.camera.updateProjectionMatrix(); vp.controls.update(); vp.requestRender();
+    });
+    const floor = () => page.evaluate(() => {
+      const c = (window as any).studio.vp.renderer.domElement as HTMLCanvasElement, t = document.createElement('canvas');
+      t.width = c.width; t.height = c.height;
+      const x = t.getContext('2d')!;
+      x.drawImage(c, 0, 0);
+      const d = x.getImageData(c.width * 0.35, c.height * 0.4, 120, 120).data, m = [0, 0, 0];
+      for (let i = 0; i < d.length; i += 4) for (let k = 0; k < 3; k++) m[k] += d[i + k] / (d.length / 4);
+      return m;
+    });
+    await page.waitForTimeout(500);
+    const off = await floor();
+    await page.evaluate(() => (window as any).studio.vp.setAO(true));
+    await page.waitForFunction(() => (window as any).studio.vp.ao?.rt.width > 1);
+    for (let i = 0; i < 3; i++) {             // several AO frames: the first one drew right, the next ones not
+      await page.evaluate(() => (window as any).studio.vp.requestRender());
+      await page.waitForTimeout(300);
+    }
+    const on = await floor();
+    const hidden = await page.evaluate(() => {
+      const out: string[] = [];
+      (window as any).studio.vp.scene.traverse((o: any) => { if (o.isMesh && o.userData.room !== undefined && (Array.isArray(o.material) ? o.material : [o.material]).some((m: any) => m.visible)) out.push(o.name); });
+      return out;
+    });
+    assert.deepEqual(hidden, [], 'room pick plates stay undrawn with AO on');
+    console.log('herringbone patch off', off.map(Math.round), 'on', on.map(Math.round));
+    assert(off[0] - off[2] > 30, `the floor is herringbone (brown) without AO: ${off.map(Math.round)}`);
+    assert(on[0] - on[2] > 30, `the floor is herringbone (brown) with AO, not white: ${on.map(Math.round)}`);
     await page.close();
   }
 } finally {

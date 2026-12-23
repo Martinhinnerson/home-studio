@@ -234,8 +234,10 @@ export class Viewport {
           const clear = new Set<THREE.Material>(), opaque = new Set<THREE.Material>();
           this.scene.traverseVisible((o) => {
             const m = (o as THREE.Mesh).material as THREE.Material | THREE.Material[] | undefined;
-            if (m) for (const x of Array.isArray(m) ? m : [m]) (x.transparent ? clear : opaque).add(x);
+            // a material that is never drawn (a room's pick plate) stays out: hiding and showing it again drew it (#370)
+            if (m) for (const x of Array.isArray(m) ? m : [m]) if (x.visible) (x.transparent ? clear : opaque).add(x);
           });
+          for (const x of clear) if (!x.colorWrite) clear.delete(x);   // nor turn colour on where it was off
           const set = (ms: Set<THREE.Material>, f: (m: THREE.Material) => void) => ms.forEach(f);
           set(clear, (m) => { m.colorWrite = false; });
           try {
