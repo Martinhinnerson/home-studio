@@ -889,10 +889,10 @@ export const FACING_LAMPS = ['wall', 'lantern', 'candles'];
 export const TWO_LIGHT_LAMPS = ['wall', 'lantern'];
 export const LAMP_EXTRA_KEYS = ['color', 'sag', 'mesh', 'light', 'entity_down', 'aim', 'h'] as const;
 export const LIGHT_TYPES = ['POINT', 'SPOT', 'AREA', 'SUN'];
-export const DEVICE_KINDS = ['screen', 'speaker', 'running', 'heat', 'fridge', 'meter', 'turntable', 'water', 'charger', 'car', 'lift', 'heatpump', 'mower', 'slide'] as const;
+export const DEVICE_KINDS = ['screen', 'speaker', 'running', 'heat', 'fridge', 'meter', 'turntable', 'water', 'charger', 'car', 'lift', 'heatpump', 'mower', 'slide', 'camera'] as const;
 /** The viewer's extra keys of a device (DEVICE_KEYS in geom/furniture.ts) and its paint, which device.add and device.set pass on. */
 export const DEVICE_EXTRA_KEYS = ['presence', 'lock', 'navigate', 'tap', 'boost', 'hot_water', 'supply', 'label', 'activity', 'location', 'tilt',
-  'alert', 'alert_text', 'steam', 'remaining', 'status', 'lift', 'slide', 'dir', 'charging', 'material', 'facing', 'frame', 'soft', 'metal', 'dark', 'glass'] as const;
+  'alert', 'alert_text', 'steam', 'remaining', 'status', 'lift', 'slide', 'dir', 'charging', 'fov', 'range', 'material', 'facing', 'frame', 'soft', 'metal', 'dark', 'glass'] as const;
 /** Extra keys whose value is an HA entity id. */
 const DEVICE_ENTITY_KEYS = ['presence', 'lock', 'tap', 'boost', 'hot_water', 'supply', 'remaining', 'status'];
 /** The furniture type a device kind is drawn as, unless it names one. */

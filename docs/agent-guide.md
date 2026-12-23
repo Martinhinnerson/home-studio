@@ -296,5 +296,15 @@ Code: `src/core/solar.ts` (NOAA position, sunrise/sunset), `src/core/sun-study.t
 ## Cut and fill: `cutfill`
 `hs cutfill before.yaml after.yaml [--boundary "x,y;x,y;x,y"] [--step 0.25] [--json]` compares the two houses' solved ground inside a boundary (default: the second house's plot) and reports excavation (cut) and fill separately in m³, with net, area, grid resolution and an error estimate. Read-only. Pure core: `src/geom/cut-fill.ts`. Retaining-wall steps are sampled like any height, so use a finer `--step` near them.
 
+## Sensor coverage (`coverage`, H5 #264, first slice)
+
+`bun src/cli/main.ts coverage <house.yaml> [--floor F] [--kind motion|camera] [--threshold PCT] [--cell M] [--json]` reports per room the share of floor
+that motion/presence sensors and cameras see: a fan clipped by field of view and range, blocked by walls (doors open, windows block).
+Rooms under the threshold (default 80 %) get the best wall/corner position for one more sensor. Sensors: `floor.motion[]` entries
+(`at`, `room`, optional `kind: pir|mmwave`, `fov`°, `range` m, `facing`°) and devices of `kind: camera` (`at`, optional `fov`, `range`, numeric `facing`, else `rot`).
+Defaults: PIR 90°/7 m, mmWave 120°/6 m, camera 100°/10 m; no facing means toward the room's middle. Angles run counter-clockwise from east.
+Output lists its assumptions (2D, no furniture/height, doors open). Not yet: lighting, wireless, contact placement, vacuum access, multi-floor.
+Code: `src/core/coverage.ts`, `src/cli/coverage.ts`.
+
 ## Slope and rain runoff: `runoff` (F6, #251)
 `hs runoff house.yaml [--step 0.5] [--json]` samples the solved ground over the plot and reports max/mean slope (% and degrees), depressions (priority-flood fill depth and area), and which exterior doors (ground-floor outer-wall doors) are at risk: in a depression, or ground rising towards the door by at least 1% with at least 5 m² draining within 1 m. `--json` adds D8 flow/accumulation summary and the `assumptions` list. Assumes no drains or gutters, an impermeable surface, uniform rainfall; the house does not block flow. Pure core: `src/geom/runoff.ts` (`runoff`, `exteriorDoors`); CLI `src/cli/runoff.ts`. Not yet: gutters/downpipes, soil infiltration, rainfall intensity, flow around the house and walls, plan overlay.
