@@ -4,6 +4,7 @@
 //   GET /card/<house>/<file>            the card's own files (ha-house3d custom_components/home_studio/frontend)
 //   GET /designer/sample.json           the public Rounds fixture (test/fixtures/rounds/states.json): made-up states
 // The card is found in HOME_STUDIO_FRONTEND, else a sibling or ~/Projects checkout of ha-house3d. Nothing is written.
+import { exportReader } from '../io/project.ts';
 import { existsSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { join, normalize, resolve, sep } from 'node:path';
@@ -24,11 +25,11 @@ function buildHouse(dir: string) {
   let p = built.get(dir);
   if (!p) {
     p = (async () => {
-      const readFile = async (f: string): Promise<Uint8Array> => {
+      const readFile = exportReader(join(dir, 'house.yaml'), async (f: string): Promise<Uint8Array> => {
         const file = Bun.file(f.startsWith('library:') ? join(ROOT, 'library', f.slice(8)) : join(dir, f));
         if (!(await file.exists())) throw new Error(`no file ${f}`);
         return new Uint8Array(await file.arrayBuffer());
-      };
+      });
       const { house } = loadHouse(await Bun.file(join(dir, 'house.yaml')).text(), { dir, lenient: true });
       const r = await build(house, { readFile });
       return { glb: writeHouseGlb(r), twin: JSON.stringify(r.twin) };

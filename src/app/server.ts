@@ -6,9 +6,9 @@
 // GET /api/examples lists them; /examples/<name>/<file> serves a house file and its models;
 // /library/<file> the model library ("library:" paths). The app itself needs no server once bundled.
 
-import { readFileSync, readdirSync, statSync } from 'node:fs';
+import { existsSync, readFileSync, readdirSync, realpathSync, statSync } from 'node:fs';
 import { homedir } from 'node:os';
-import { basename, delimiter, dirname, join, normalize, resolve, sep } from 'node:path';
+import { basename, delimiter, dirname, join, normalize, relative, resolve, sep } from 'node:path';
 import { parse as parseYaml } from 'yaml';
 import index from './index.html';
 import { handleTasks } from './tasks-api.ts';
@@ -19,6 +19,7 @@ import { handleProjectFiles } from './project-files-api.ts';
 import haHarness from './ha-harness.html';
 import designer from './designer.html';
 import { handleCard } from './designer-api.ts';
+import { isPrivatePath, openProject } from '../io/project.ts';
 import { createAgentApi, type AgentApiOptions } from './agent-api.ts';
 
 const LIBRARY = resolve(import.meta.dir, '../../library');
@@ -70,6 +71,22 @@ export function houseFile(rel: string, houses: Map<string, string>): string | nu
   try { name = decodeURIComponent(rel.slice(0, i)); } catch { return null; }
   const dir = houses.get(name);
   return dir ? exampleFile(rel.slice(i + 1), dir) : null;
+}
+
+/** Names never served from a house folder, whatever the project says: hidden files and credentials. */
+const SECRET = /^(\.|secrets?\.ya?ml$|credentials?(\.|$)|id_(rsa|ed25519|ecdsa))|\.(pem|key|p12|pfx)$/i;
+
+/** houseFile without what is private to the project (records, measurements, history ...), hidden files,
+ *  credentials and links that lead out of the house's folder (#398): null, as when the file is not there. */
+export function servedHouseFile(rel: string, houses: Map<string, string>): string | null {
+  const p = houseFile(rel, houses);
+  if (!p) return null;
+  const dir = houses.get(decodeURIComponent(rel.slice(0, rel.indexOf('/'))))!;
+  try {
+    if (isPrivatePath(openProject(dir), p)) return null;
+    const real = existsSync(p) ? relative(realpathSync(dir), realpathSync(p)) : '';      // a harmless name can link to a secret one
+    return [relative(dir, p), real].some((r) => r.split(sep).some((name) => SECRET.test(name))) ? null : p;
+  } catch { return null; }
 }
 
 async function serveFile(p: string | null, req: Request): Promise<Response> {
@@ -148,7 +165,7 @@ export function serveEditor(houses: () => Map<string, string>, port = 0, dev = f
       '/designer/*': (req: Request) => dev ? handleCard(req, houses()) : new Response('not found', { status: 404 }),
       '/card/*': (req: Request) => dev ? handleCard(req, houses()) : new Response('not found', { status: 404 }),
       '/library/*': (req) => serveFile(exampleFile(new URL(req.url).pathname.slice('/library/'.length), LIBRARY), req),
-      '/examples/*': (req) => serveFile(houseFile(new URL(req.url).pathname.slice('/examples/'.length), houses()), req),
+      '/examples/*': (req) => serveFile(servedHouseFile(new URL(req.url).pathname.slice('/examples/'.length), houses()), req),
     },
   });
   if (agent) {   // stopping the server stops the chat's agents and removes their folders
