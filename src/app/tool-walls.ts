@@ -4,7 +4,7 @@
 // command's error when it would be refused.
 import type { EditCommand } from './commands.ts';
 import { floorSetting, floorWalls } from './edits.ts';
-import { DRAW, ACCENT, prismEdges, wallPoly } from './overlay.ts';
+import { DRAW, ACCENT, polyline, prismEdges, wallPoly } from './overlay.ts';
 import { dist, endToCentre, r3, snapAxis, wallAt, type P, type WallLine } from './snap.ts';
 import { optionBar } from './option-bar.ts';
 import { guideLayer } from './guide-layer.ts';
@@ -12,7 +12,7 @@ import { axisOnGuide } from './guides.ts';
 import { Tool, type ToolSnap } from './tool-base.ts';
 import { dryRun } from './tool-dry.ts';
 import { FloatInput } from './tool-input.ts';
-import { parseDraft, segmentProblem, type Draft } from './tool-logic.ts';
+import { parseDraft, roomChanges, segmentProblem, type Draft } from './tool-logic.ts';
 import { ERROR, OK, WARN } from './tool-overlay.ts';
 import * as THREE from 'three';
 
@@ -27,7 +27,7 @@ export class WallTool extends Tool {
       finish: n > 1, cancel: n > 0 };
   }
   readonly name = 'walls';
-  readonly hint = 'Click points to draw walls, or type a length (3.5, 3.5 < 90, x 2 y 1) and Enter. Enter, Esc or double-click ends. Drag a wall end or a wall to move it (press Alt first: on its own). While drawing or dragging, Shift: along an axis, Alt: no snapping.';
+  readonly hint = 'Click points to draw walls, or type a length (3.5, 3.5 < 90, x 2 y 1) and Enter. Enter, Esc or double-click ends. Drag a wall end or a wall to move it and the rooms on it (press Alt first: on its own). While drawing or dragging, Shift: along an axis, Alt: no snapping.';
   /** The chain being drawn: its points so far. */
   chain: P[] = [];
   private grab: Grab | null = null;
@@ -405,6 +405,7 @@ export class WallTool extends Tool {
       const own = this.ov;
       own.set('move-follow', null);
       own.set('move-openings', null);
+      own.clear('move-room');
       own.note(r.message, 'error');
       own.tag('move-state', 'refused', this.at3(g.kind === 'end' ? g.to : w0.from, 0.1), 'error');
       return;
@@ -429,9 +430,23 @@ export class WallTool extends Tool {
     this.ov.set('move-follow', follow.children.length ? follow : null);
     this.ov.set('move-openings', ops.children.length ? ops : null);
     const others = moved.filter((s) => s !== g.src).length;
-    this.ov.tag('move-state', [others ? `${others} joined wall${others > 1 ? 's' : ''} follow` : g.detach ? 'on its own' : 'nothing joined', nOps ? `${nOps} opening${nOps > 1 ? 's go' : ' goes'} along` : ''].filter(Boolean).join(' · '),
+    const nRooms = this.previewRooms(raw, r.changes[0].rooms ?? []);
+    this.ov.tag('move-state', [others ? `${others} joined wall${others > 1 ? 's' : ''} follow` : g.detach ? 'on its own' : 'nothing joined', nOps ? `${nOps} opening${nOps > 1 ? 's go' : ' goes'} along` : '', nRooms ? `${nRooms} room${nRooms > 1 ? 's follow' : ' follows'}` : ''].filter(Boolean).join(' · '),
       this.at3(g.kind === 'end' ? g.to : [(w0.from[0] + w0.to[0]) / 2 + g.by[0], (w0.from[1] + w0.to[1]) / 2 + g.by[1]], 0.1), 'ok');
     this.ov.clearNote();
+  }
+
+  /** The new outlines of the rooms that follow, each with its area before and after. */
+  private previewRooms(raw: any, keys: string[]): number {
+    const fi = this.vp.floor, rooms = roomChanges(this.ed.raw.floors[fi].rooms ?? [], raw.floors[fi].rooms ?? [], keys);
+    const g = new THREE.Group();
+    this.ov.clear('move-room');
+    for (const r of rooms) {
+      for (const ring of r.rings) g.add(polyline(ring.map((p) => this.at3(p, 0.03)), OK, true));
+      this.ov.tag(`move-room-${r.key}`, `${r.from.toFixed(2)} → ${r.to.toFixed(2)} m²`, this.at3(r.at, 0.1), 'plain');
+    }
+    this.ov.set('move-rooms', rooms.length ? g : null);
+    return rooms.length;
   }
 
   up(ev: PointerEvent, moved: boolean): void {

@@ -252,3 +252,46 @@ export function insideShape(s: RoomShape, p: P): boolean {
     return inside;
   });
 }
+
+/** What a room handle drag sends (without room and floor). */
+export type RoomDrag =
+  | { op: 'room.move-side'; side: number; by: number }
+  | { op: 'room.move-side'; sides: { side: number; by: number }[] }
+  | ({ op: 'room.reshape' } & ({ rects: R[] } | { points: P[] }));
+
+/** How far edge i of a ring moved along its outward normal. */
+function outward(ring: readonly P[], i: number, d: P): number {
+  const a = ring[i], b = ring[(i + 1) % ring.length];
+  const turn = ring.reduce((t, p, k) => { const q = ring[(k + 1) % ring.length]; return t + p[0] * q[1] - q[0] * p[1]; }, 0) < 0 ? -1 : 1;
+  return r3((turn * (d[0] * (b[1] - a[1]) - d[1] * (b[0] - a[0]))) / (dist(a, b) || 1));
+}
+
+/** The command for dragging handle h from `from` to `to` (both already snapped), or null when nothing
+ *  would change. An edge moves that side, walls and neighbours with it, and so does a corner of a
+ *  one-rect room (its two sides). Other corners, a new corner and rooms of several rects (their edges
+ *  are not the outline's) reshape this room only. */
+export function roomDragCommand(s: RoomShape, h: Handle, from: P, to: P): RoomDrag | null {
+  const one = !('rects' in s) || s.rects.length === 1;
+  if (one && (h.kind === 'edge' || (h.kind === 'vertex' && 'rects' in s))) {
+    const ring = shapeRings(s)[0]!, d: P = [to[0] - from[0], to[1] - from[1]];
+    // corner i lies between edge i - 1 and edge i
+    const sides = (h.kind === 'edge' ? [h.i] : [(h.i + ring.length - 1) % ring.length, h.i])
+      .map((side) => ({ side, by: outward(ring, side, d) })).filter((x) => Math.abs(x.by) > 1e-6);
+    if (!sides.length) return null;
+    return sides.length === 1 ? { op: 'room.move-side', ...sides[0]! } : { op: 'room.move-side', sides };
+  }
+  const next = shapeCommand(dragHandle(s, h, from, to));
+  return JSON.stringify(next) === JSON.stringify(shapeCommand(s)) ? null : { op: 'room.reshape', ...next };
+}
+
+/** The rooms of `keys` as they are before and after a change, for its preview: where to put the tag,
+ *  the new outlines and the areas. */
+export function roomChanges(before: readonly any[], after: readonly any[], keys: readonly string[]): { key: string; at: P; rings: P[][]; from: number; to: number }[] {
+  return keys.flatMap((key) => {
+    const a = roomShape(before.find((r) => String(r?.key) === key)), b = roomShape(after.find((r) => String(r?.key) === key));
+    if (!a || !b) return [];
+    const rings = shapeRings(b), ring = rings[0]!;
+    const at: P = [ring.reduce((t, p) => t + p[0], 0) / ring.length, ring.reduce((t, p) => t + p[1], 0) / ring.length];
+    return [{ key, at, rings, from: shapeArea(a), to: shapeArea(b) }];
+  });
+}

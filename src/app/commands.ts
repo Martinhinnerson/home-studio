@@ -52,8 +52,8 @@ export type EditCommand = Base & (
   | { op: 'grid.set' | 'car.set' | 'twin.set'; [key: string]: unknown }
   | { op: 'floor.add'; id: string; z?: Len; height?: Len; name?: string }
   | { op: 'wall.add'; floor: string; from?: Pt; to?: Pt; points?: Pt[]; closed?: boolean; thickness?: Len; outer?: boolean; material?: string; finish?: Record<string, string> }
-  | { op: 'wall.move-end'; wall: Ref; end: 'from' | 'to'; at: Pt; detach?: boolean }
-  | { op: 'wall.move'; wall: Ref; by: Pt; detach?: boolean }
+  | { op: 'wall.move-end'; wall: Ref; end: 'from' | 'to'; at: Pt; detach?: boolean; keep_rooms?: boolean }
+  | { op: 'wall.move'; wall: Ref; by: Pt; detach?: boolean; keep_rooms?: boolean }
   | { op: 'wall.set'; wall: Ref; [field: string]: unknown }
   | { op: 'wall.delete'; wall: Ref; drop_refs?: boolean }
   | { op: 'wall.split'; wall: Ref; at?: Len; point?: Pt }
@@ -64,6 +64,7 @@ export type EditCommand = Base & (
   | { op: 'opening.delete'; opening: Ref; drop_refs?: boolean }
   | { op: 'room.add'; floor: string; key?: string; name?: string; rect?: Len[]; rects?: Len[][]; points?: Pt[]; from_click?: Pt; material?: string | null; area?: string; temperature?: string; humidity?: string }
   | { op: 'room.reshape'; room: string; floor?: string; rect?: Len[]; rects?: Len[][]; points?: Pt[]; from_click?: Pt }
+  | { op: 'room.move-side'; room: string; floor?: string; side?: string | number; by?: Len; sides?: { side: string | number; by: Len }[]; keep_walls?: boolean }
   | { op: 'room.rename'; room: string; floor?: string; name: string }
   | { op: 'room.set'; room: string; floor?: string; name?: string; material?: string | null; area?: string | null; temperature?: string | null; humidity?: string | null }
   | { op: 'room.delete'; room: string; floor?: string; drop_refs?: boolean }
@@ -120,8 +121,8 @@ export const COMMANDS: { op: string; fields: string[]; summary: string; example:
   { op: 'site.set', fields: [...settings.SITE_FIELDS], summary: 'set the site\'s grade, plot [x0,y0,x1,y1], ground (material or false), latitude, longitude, center, outdoor_center, lift; null removes a key (roofs and features have their own commands)', example: '{"op":"site.set","grade":-0.8,"ground":false,"plot":[-5,-5,20,15]}' },
   { op: 'floor.add', fields: ['id', 'z', 'height', 'name'], summary: 'add a floor (z defaults to on top of the last one)', example: '{"op":"floor.add","id":"ground","height":2.6}' },
   { op: 'wall.add', fields: ['floor', 'from', 'to', 'points', 'closed', 'thickness', 'outer', 'material', 'finish'], summary: 'draw one wall (from, to) or a chain (points, closed); reports the walls it joins. Alias @a is the first, @a.N the Nth (0-based)', example: '{"op":"wall.add","floor":"ground","points":[[0,0],[6,0],[6,4],[0,4]],"closed":true,"outer":true,"thickness":"30 cm","as":"shell"}' },
-  { op: 'wall.move-end', fields: ['wall', 'end', 'at', 'detach'], summary: 'drag one end; joined ends follow unless detach', example: '{"op":"wall.move-end","wall":"ground.walls[0]","end":"to","at":[6.5,0]}' },
-  { op: 'wall.move', fields: ['wall', 'by', 'detach'], summary: 'translate a wall; joined walls and T-stems stretch, its openings go along', example: '{"op":"wall.move","wall":"ground.walls[1]","by":[0.5,0]}' },
+  { op: 'wall.move-end', fields: ['wall', 'end', 'at', 'detach', 'keep_rooms'], summary: 'drag one end; joined ends and the rooms along the walls follow (detach: neither; keep_rooms: rooms stay)', example: '{"op":"wall.move-end","wall":"ground.walls[0]","end":"to","at":[6.5,0]}' },
+  { op: 'wall.move', fields: ['wall', 'by', 'detach', 'keep_rooms'], summary: 'translate a wall; joined walls and T-stems stretch, its openings go along, the rooms along it follow (detach: none of the others; keep_rooms: rooms stay)', example: '{"op":"wall.move","wall":"ground.walls[1]","by":[0.5,0]}' },
   { op: 'wall.set', fields: ['wall', ...ops.WALL_FIELDS], summary: 'set thickness, outer, material, facade, plinth, top, out, extend, finish {side: material, a list of bands [{material, z: [from, to], offset, width}] or null}; null removes', example: '{"op":"wall.set","wall":"ground.walls[0]","thickness":0.3,"finish":{"n":"wall_tiles"}}' },
   { op: 'wall.paint', fields: ['wall', 'side', 'material', 'at'], summary: 'paint a wall face; with `at` (metres from the wall\'s `from`) only the segment holding it, bounded by wall junctions and opening edges, as a full-height finish band; repainting replaces it, equal neighbours merge', example: '{"op":"wall.paint","wall":"ground.walls[3]","side":"s","material":"#c8d6e5","at":6}' },
   { op: 'wall.split', fields: ['wall', 'at', 'point'], summary: 'split a wall at `at` (metres from its from) or the `point` [x, y] nearest on it: it keeps its id and the openings before the cut; a new wall (appended, with its own id) takes the rest. Every opening keeps its id. Alias @a names the new wall', example: '{"op":"wall.split","wall":"ground.walls[0]","at":2.5}' },
@@ -131,6 +132,7 @@ export const COMMANDS: { op: string; fields: string[]; summary: string; example:
   { op: 'opening.set', fields: ['opening', 'kind', 'width', 'anchor', 'sill', 'head', 'frame', 'door', 'flip', 'drop_refs', 'shape', 'rise', 'points', 'style'], summary: 'change kind, width (anchor start|centre|end), sill, head, shape (rect|round|hex|arch|polygon, null: rect), rise (an arch\'s), points (a polygon\'s [[along, height], ...]), door {name, entity, hinge, opens, swing ...}; flip "hinge", "swing" or both; style: a door\'s flush|half-glass|full-glass|panel or a window\'s fixed|casement|two-pane (null removes)', example: '{"op":"opening.set","opening":"ground.walls[2].openings[0]","flip":["hinge","swing"]}' },
   { op: 'opening.delete', fields: ['opening', 'drop_refs'], summary: 'delete an opening', example: '{"op":"opening.delete","opening":"ground.walls[0].openings[0]"}' },
   { op: 'room.add', fields: ['floor', 'key', 'name', 'rect', 'rects', 'points', 'from_click', 'material', 'area', 'temperature', 'humidity'], summary: 'add a room from rect(s), points, or from_click [x, y] inside walls (fails with the leak position)', example: '{"op":"room.add","floor":"ground","name":"Living room","from_click":[3,2]}' },
+  { op: 'room.move-side', fields: ['room', 'floor', 'side', 'by', 'sides', 'keep_walls'], summary: 'move a side of a room by metres (positive outward): the walls along it, and those carrying on its straight line, move and every room follows. side is n, e, s, w or an edge index (edge i runs from corner i to i+1; a rect is (x0,y0),(x1,y0),(x1,y1),(x0,y1)); sides [{side, by}, ...] drags a corner; keep_walls reshapes this room only', example: '{"op":"room.move-side","room":"kitchen","side":"e","by":0.5}' },
   { op: 'room.reshape', fields: ['room', 'floor', 'rect', 'rects', 'points', 'from_click'], summary: 'new outline; keeps rects or points as the room had them', example: '{"op":"room.reshape","room":"living_room","rect":[0,0,5,4]}' },
   { op: 'room.rename', fields: ['room', 'floor', 'name'], summary: 'change the display name (key and HA area stay)', example: '{"op":"room.rename","room":"living_room","name":"Lounge"}' },
   { op: 'room.set', fields: ['room', 'floor', ...roomOps.ROOM_SET_FIELDS], summary: 'change a room\'s name, floor material, HA area, temperature and humidity entities, and buildup (its floor layers [{name, thickness, material}] top-down, over the floor\'s) (null removes all but name)', example: '{"op":"room.set","room":"living_room","material":"oak","area":"living_room"}' },
@@ -442,13 +444,13 @@ class Run {
       case 'wall.move-end': {
         const t = this.wall(c.wall);
         if (c.end !== 'from' && c.end !== 'to') this.fail('end is "from" or "to"', 'end');
-        push(c.op, { id: ops.wallSrc(raw(), t), ...ops.moveWallEnd(doc, t, c.end, this.pt(c.at, 'at'), this.bool(c.detach, 'detach')) });
+        push(c.op, { id: ops.wallSrc(raw(), t), ...ops.moveWallEnd(doc, t, c.end, this.pt(c.at, 'at'), this.bool(c.detach, 'detach'), this.bool(c.keep_rooms, 'keep_rooms')) });
         this.stamp('wall', t);
         return this.bind(c, { kind: 'wall', ...t });
       }
       case 'wall.move': {
         const t = this.wall(c.wall);
-        push(c.op, { id: ops.wallSrc(raw(), t), ...ops.moveWall(doc, t, this.pt(c.by, 'by'), this.bool(c.detach, 'detach')) });
+        push(c.op, { id: ops.wallSrc(raw(), t), ...ops.moveWall(doc, t, this.pt(c.by, 'by'), this.bool(c.detach, 'detach'), this.bool(c.keep_rooms, 'keep_rooms')) });
         this.stamp('wall', t);
         return this.bind(c, { kind: 'wall', ...t });
       }
@@ -553,6 +555,19 @@ class Run {
         return this.bind(c, { kind: 'room', fi, key: r.id });
       }
       case 'room.reshape': { const t = this.room(c); push(c.op, ops.reshapeRoom(doc, t, this.shape(c))); this.stamp('room', t); return this.bind(c, { kind: 'room', fi: t.fi, key: t.key }); }
+      case 'room.move-side': {
+        const t = this.room(c);
+        if ((c.sides !== undefined) === (c.side !== undefined || c.by !== undefined)) this.fail('give side and by, or sides', 'side');
+        const list: any[] = c.sides === undefined ? [{ side: c.side, by: c.by }] : c.sides;
+        if (!Array.isArray(list) || list.length < 1 || list.length > 2 || list.some((s) => !s || typeof s !== 'object')) this.fail('sides is one or two of {side, by}', 'sides');
+        const sides = list.map((s) => {
+          if (typeof s.side !== 'string' && typeof s.side !== 'number') this.fail('side is n, e, s, w or an edge index', 'side');
+          return { side: s.side as string | number, by: this.len(s.by, 'by', true) };
+        });
+        push(c.op, ops.moveRoomSide(doc, t, sides, this.bool(c.keep_walls, 'keep_walls')));
+        this.stamp('room', t);
+        return this.bind(c, { kind: 'room', fi: t.fi, key: t.key });
+      }
       case 'room.rename': { const t = this.room(c); push(c.op, ops.renameRoom(doc, t, c.name)); this.stamp('room', t); return this.bind(c, { kind: 'room', fi: t.fi, key: t.key }); }
       case 'room.set': { const t = this.room(c); const { op: _o, as: _a, room: _r, floor: _f, ...fields } = c; push(c.op, roomOps.setRoom(doc, t, fields)); this.stamp('room', t); return this.bind(c, { kind: 'room', fi: t.fi, key: t.key }); }
       case 'room.delete': { const t = this.room(c); return push(c.op, ops.deleteRoom(doc, t, this.bool(c.drop_refs, 'drop_refs'))); }

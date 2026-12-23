@@ -142,6 +142,11 @@ Closing the ring first matters; the error names the click point.
 `{"op":"opening.add","wall":"ground.walls[2]","kind":"door","width":0.9,"from_start":2}` (use `from_end` to measure from the other end).
 Change it later with `opening.move`, `opening.set` (width, `flip`) or `opening.delete`.
 
+**Move walls and rooms:** rooms drawn along a wall follow `wall.move`, `wall.move-end` and `group.move` in the same step
+(`changes[].rooms` names them; `"keep_rooms":true` or `detach` leaves them). To resize a room, move a side:
+`{"op":"room.move-side","room":"kitchen","side":"e","by":0.5}` (positive is outward; `side` is n, e, s, w or an edge index,
+`sides:[{side,by},…]` drags a corner, `keep_walls:true` reshapes the room only). A move that would close a room is refused.
+
 **Move / turn furniture:** `{"op":"move","id":"…","at":[x,y]}`, `{"op":"turn","id":"…","deg":90}` (counter-clockwise).
 Things standing on it (cushions, books) don't follow; move them in the same batch. Check `query clearance <id>` before and after.
 

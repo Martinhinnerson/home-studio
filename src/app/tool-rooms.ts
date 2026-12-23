@@ -2,21 +2,24 @@
 // previewed with its outline and area, or the gaps where the walls leak), drag a rectangle, or click
 // corners (Backspace removes the last, Enter or a double click finishes). A selected room shows
 // handles: drag a corner or an edge, Alt-drag an edge to insert a corner, Delete removes the corner
-// under the pointer; the area change is previewed and room.reshape commits.
+// under the pointer. An edge (and a corner of a one-rect room) takes its walls and the rooms on them
+// along (room.move-side); the rest reshape only this room (room.reshape). The change is previewed from a
+// dry run of the command that commits.
 import { materialField } from './materials-library.ts';
 import type { Editor } from './editor.ts';
 import type { EditCommand } from './commands.ts';
+import { floorWalls } from './edits.ts';
 import { optionBar } from './option-bar.ts';
 import { roomOutline } from '../geom/room-geometry.ts';
 import { findEnclosure, type Enclosure } from '../geom/enclosure.ts';
 import { blockWalls, inBlock } from '../geom/block.ts';
-import { ACCENT, DRAW, marker, polyline } from './overlay.ts';
+import { ACCENT, DRAW, marker, polyline, prismEdges, wallPoly } from './overlay.ts';
 import { guidesOf } from './guides.ts';
 import { dist, project, type P } from './snap.ts';
 import { Tool } from './tool-base.ts';
 import { dryRun } from './tool-dry.ts';
 import {
-  dragHandle, insideShape, pickHandle, polygonArea, removeVertex, roomShape, shapeArea, shapeCommand, shapeHandles, shapeRings,
+  dragHandle, insideShape, pickHandle, polygonArea, removeVertex, roomChanges, roomDragCommand, roomShape, shapeArea, shapeCommand, shapeHandles, shapeRings,
   type Handle, type RoomShape,
 } from './tool-logic.ts';
 import { ERROR, OK } from './tool-overlay.ts';
@@ -30,7 +33,7 @@ function handleAt(shape: RoomShape, p: P, tol: number, alt: boolean): Handle | n
   return h;
 }
 
-interface HandleDrag { room: RoomRef; h: Handle; from: P; shape: RoomShape }
+interface HandleDrag { room: RoomRef; h: Handle; from: P; cmd: EditCommand | null }
 
 const m2 = (a: number) => `${a.toFixed(2)} m²`;
 
@@ -42,7 +45,7 @@ export class RoomTool extends Tool {
       finish: n >= 3, cancel: n > 0 };
   }
   readonly name = 'rooms';
-  readonly hint = 'Click inside walls to add a room there, or drag a rectangle. Outline: click corners, Backspace removes the last, Enter or double-click finishes. A selected room has handles: drag corners and edges, Alt-drag an edge to add a corner, Delete removes the corner under the pointer.';
+  readonly hint = 'Click inside walls to add a room there, or drag a rectangle. Outline: click corners, Backspace removes the last, Enter or double-click finishes. A selected room has handles: drag corners and edges (an edge takes its walls along), Alt-drag an edge to add a corner, Delete removes the corner under the pointer.';
   private mode: 'detect' | 'rect' | 'outline' = 'detect';
   private material = 'wood_floor';
   private start: P | null = null;
@@ -76,7 +79,7 @@ export class RoomTool extends Tool {
   deactivate(): void { this.active = false; this.reset(); this.hd = null; super.deactivate(); }
 
   cancel(): void {
-    if (this.hd) { this.hd = null; this.ov.clear('room-drag'); this.drawHandles(); }
+    if (this.hd) { this.hd = null; clearTimeout(this.timer); this.ov.clear('room-drag'); this.ov.note(null); this.drawHandles(); }
     if (this.start) this.reset();
   }
 
@@ -139,7 +142,7 @@ export class RoomTool extends Tool {
     const sel = this.selectedRoom();
     const h = sel && raw ? handleAt(sel.shape, raw, this.tol(8), ev.altKey) : null;
     if (h?.kind !== this.hoverHandle?.kind || h?.i !== this.hoverHandle?.i) { this.hoverHandle = h; this.drawHandles(); }
-    this.ov.tag('room-handle-tag', h ? (h.kind === 'vertex' ? 'drag the corner · Delete removes it' : h.kind === 'mid' ? 'drag to add a corner here' : 'drag the edge · Alt-drag adds a corner') : null, raw ? this.at3(raw, 0.1) : undefined, 'plain');
+    this.ov.tag('room-handle-tag', h ? (h.kind === 'vertex' ? 'drag the corner · Delete removes it' : h.kind === 'mid' ? 'drag to add a corner here' : 'rects' in sel!.shape && sel!.shape.rects.length > 1 ? 'drag the edge · this room only' : 'drag the edge · its walls come along · Alt-drag adds a corner') : null, raw ? this.at3(raw, 0.1) : undefined, 'plain');
     if (h) { this.ov.clear('room-find'); return; }
     if (this.mode === 'outline') {
       if (s && this.pts.length) this.showOutline([...this.pts, s.p]);
@@ -206,8 +209,8 @@ export class RoomTool extends Tool {
     if (sel && h && p) {
       this.pressAlt = ev.altKey;       // Alt at the press adds a corner; Alt pressed later turns snapping off
       const s = this.snap(ev, undefined, undefined, false);
-      this.hd = { room: sel, h, from: h.kind === 'vertex' ? h.at : (s?.p ?? p), shape: sel.shape };
-      this.ov.clear('room-handles');
+      this.hd = { room: sel, h, from: h.kind === 'vertex' ? h.at : (s?.p ?? p), cmd: null };
+      this.ov.clear('room-handle');      // the outline's handles and the hint beside them
       this.ov.clear('room-find');
       return true;
     }
@@ -228,21 +231,7 @@ export class RoomTool extends Tool {
       const d = this.hd;
       // onto a guide the edge itself lands on it, wherever along its wall it was grabbed (#211)
       const from = d.h.kind === 'edge' && guidesOf(s.cand).length ? project(d.from, { from: d.h.a, to: d.h.b }).foot : d.from;
-      d.shape = dragHandle(d.room.shape, d.h, from, s.p);
-      const a0 = shapeArea(d.room.shape), a1 = shapeArea(d.shape), delta = a1 - a0;
-      const g = new THREE.Group();
-      for (const ring of shapeRings(d.room.shape)) g.add(this.ring(ring, '#9aa5ad', 0.02));
-      for (const ring of shapeRings(d.shape)) g.add(this.ring(ring, ACCENT));
-      this.ov.set('room-drag', g);
-      this.ov.tag('room-drag-area', `${m2(a0)} → ${m2(a1)} (${delta >= 0 ? '+' : '−'}${Math.abs(delta).toFixed(2)})`, this.at3(s.p, 0.1), 'plain');
-      clearTimeout(this.timer);
-      const shape = d.shape;
-      this.timer = setTimeout(() => {
-        if (this.hd !== d || d.shape !== shape) return;
-        const r = dryRun(this.ed.doc!.toString(), [this.reshapeCmd(d)]);
-        this.ov.note(r.ok ? null : r.message, 'error');
-        if (!r.ok) this.ov.tag('room-drag-area', this.ov.tagText('room-drag-area'), this.at3(s.p, 0.1), 'error');
-      }, 30);
+      this.previewDrag(d, from, s.p);
       return;
     }
     if (!this.start) return;
@@ -253,8 +242,52 @@ export class RoomTool extends Tool {
     this.ov.tag('room-draft-area', `${w.toFixed(2)} × ${d.toFixed(2)} m · ${m2(w * d)}`, this.at3([(a[0] + b[0]) / 2, (a[1] + b[1]) / 2]), 'dim');
   }
 
-  private reshapeCmd(d: HandleDrag): EditCommand {
-    return { op: 'room.reshape', room: d.room.key, floor: this.floorId, ...shapeCommand(d.shape) } as EditCommand;
+  /** The dragged outline at once; then what the command would really do (a dry run): this room, the
+   *  other rooms and the walls that move with it, or why it is refused. */
+  private previewDrag(d: HandleDrag, from: P, to: P): void {
+    const cmd = roomDragCommand(d.room.shape, d.h, from, to);
+    d.cmd = cmd && ({ ...cmd, room: d.room.key, floor: this.floorId } as EditCommand);
+    this.drawDragged(d, dragHandle(d.room.shape, d.h, from, to), to);
+    clearTimeout(this.timer);
+    if (!d.cmd) {
+      this.ov.clear('room-drag-room');
+      this.ov.clear('room-drag-walls');
+      this.ov.note(null);
+      return;
+    }
+    const sent = d.cmd;
+    this.timer = setTimeout(() => {
+      if (this.hd !== d || d.cmd !== sent) return;
+      const r = dryRun(this.ed.doc!.toString(), [sent]);
+      this.ov.clear('room-drag-room');
+      this.ov.clear('room-drag-walls');
+      this.ov.note(r.ok ? null : r.message, 'error');
+      if (!r.ok) { this.ov.tag('room-drag-area', this.ov.tagText('room-drag-area'), this.at3(to, 0.1), 'error'); return; }
+      const fi = this.vp.floor, before = this.ed.raw.floors[fi].rooms ?? [], raw = r.doc.raw() as any;
+      const after = raw.floors[fi].rooms ?? [];
+      const own = roomShape(after.find((x: any) => String(x?.key) === d.room.key));
+      if (own) this.drawDragged(d, own, to);
+      const others = roomChanges(before, after, (r.changes[0].rooms ?? []).filter((k: string) => k !== d.room.key));
+      const rooms = new THREE.Group(), walls = new THREE.Group();
+      for (const o of others) {
+        for (const ring of o.rings) rooms.add(this.ring(ring, OK));
+        this.ov.tag(`room-drag-room-${o.key}`, `${m2(o.from)} → ${m2(o.to)}`, this.at3(o.at, 0.1), 'plain');
+      }
+      const moving: string[] = r.changes[0].walls ?? [];
+      for (const w of floorWalls(raw, fi)) if (moving.includes(w.src)) walls.add(prismEdges(wallPoly(w.from, w.to, w.thickness + 0.02), this.fz, this.fz + 0.06, OK));
+      this.ov.set('room-drag-rooms', others.length ? rooms : null);
+      this.ov.set('room-drag-walls', walls.children.length ? walls : null);
+    }, 30);
+  }
+
+  /** The selected room's outline as it was and as dragged, with its area. */
+  private drawDragged(d: HandleDrag, shape: RoomShape, at: P): void {
+    const a0 = shapeArea(d.room.shape), a1 = shapeArea(shape), delta = a1 - a0;
+    const g = new THREE.Group();
+    for (const ring of shapeRings(d.room.shape)) g.add(this.ring(ring, '#9aa5ad', 0.02));
+    for (const ring of shapeRings(shape)) g.add(this.ring(ring, ACCENT, 0.05));      // above the neighbours' shared edges
+    this.ov.set('room-drag', g);
+    this.ov.tag('room-drag-area', `${m2(a0)} → ${m2(a1)} (${delta >= 0 ? '+' : '−'}${Math.abs(delta).toFixed(2)})`, this.at3(at, 0.1), 'plain');
   }
 
   up(ev: PointerEvent, moved: boolean): void {
@@ -264,9 +297,7 @@ export class RoomTool extends Tool {
       this.hd = null;
       this.ov.clear('room-drag');
       if (!moved) { this.drawHandles(); return this.click(ev); }
-      if (moved && JSON.stringify(shapeCommand(d.shape)) !== JSON.stringify(shapeCommand(d.room.shape))) {
-        if (this.commit([this.reshapeCmd(d)])) this.selectRoom(d.room.key);
-      }
+      if (d.cmd && this.commit([d.cmd])) this.selectRoom(d.room.key);
       this.drawHandles();
       return;
     }

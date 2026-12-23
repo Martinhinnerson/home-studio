@@ -88,10 +88,17 @@ export function moveGroup(doc: HouseDocument, refs: unknown, by: P2, fixed: unkn
   const skipped: Skipped[] = [], moved: string[] = [];
   const list = all.filter((t) => { const s = stayKeys.has(t.path.join('/')); if (s) skipped.push({ ref: t.ref, why: 'fixed' }); return !s; });
   const walls = list.filter((t) => t.list === 'walls'), moving = new Set(walls.map((t) => wallKey(t.path)));
+  const rooms: string[] = [], left: string[] = [];
   for (const fi of new Set(walls.map(floorOf))) {
     const own = walls.filter((t) => floorOf(t) === fi);
+    const segments = ops.wallSegments(doc, fi);
     ops.moveWalls(doc, fi, own.map((t) => t.path[3] as number), by, stay.filter((t) => t.list === 'walls' && floorOf(t) === fi).map((t) => t.path[3] as number));
     moved.push(...own.map((t) => t.ref));
+    // rooms along the moved walls follow (#214); the selected ones are translated below, fixed ones stay
+    const skip = new Set([...list, ...stay].filter((t) => t.list === 'rooms' && floorOf(t) === fi).map((t) => t.path[3] as number));
+    const followed = ops.followWalls(doc, fi, segments, skip);
+    rooms.push(...followed.rooms ?? []);
+    left.push(...followed.rooms_left ?? []);
   }
   const rest = list.filter((t) => t.list !== 'walls');
   // sensors last: a motion sensor takes the room it ends up in
@@ -107,7 +114,7 @@ export function moveGroup(doc: HouseDocument, refs: unknown, by: P2, fixed: unkn
   }
   for (const t of list) if (['walls', 'rooms'].includes(t.list)) ensureStableId(doc, t.list === 'walls' ? 'wall' : 'room', t.path);
   if (moved.length) check(doc);
-  return { moved, by: [r3(by[0]), r3(by[1])], ...(skipped.length ? { skipped } : {}) };
+  return { moved, by: [r3(by[0]), r3(by[1])], ...(rooms.length ? { rooms } : {}), ...(left.length ? { rooms_left: left } : {}), ...(skipped.length ? { skipped } : {}) };
 }
 
 function check(doc: HouseDocument) { try { normalize(doc.raw()); } catch (e) { throw new OpError((e as Error).message); } }
@@ -248,7 +255,7 @@ export type GroupCommand =
   | { op: 'group.delete'; refs: string[]; drop_refs?: boolean };
 
 export const GROUP_COMMANDS: { op: string; fields: string[]; summary: string; example: string }[] = [
-  { op: 'group.move', fields: ['refs', 'by', 'fixed'], summary: 'move several things together by [dx, dy]: walls (joints stay closed, other joined walls stretch), rooms, stairs, blocks, items, sensors and garden features, named by id or place; `fixed` things never change (a wall there does not stretch). A door or window moves only with its wall: what stays is in `skipped`', example: '{"op":"group.move","refs":["cabinet","ground.walls[0]"],"by":[0.5,0]}' },
+  { op: 'group.move', fields: ['refs', 'by', 'fixed'], summary: 'move several things together by [dx, dy]: walls (joints stay closed, other joined walls stretch, and rooms drawn along them follow), rooms, stairs, blocks, items, sensors and garden features, named by id or place; `fixed` things never change (a wall there does not stretch). A door or window moves only with its wall: what stays is in `skipped`', example: '{"op":"group.move","refs":["cabinet","ground.walls[0]"],"by":[0.5,0]}' },
   { op: 'group.copy', fields: ['refs', 'floor', 'by'], summary: 'copy several things to another floor at the same coordinates (or moved `by`), with new ids and without any Home Assistant entity or area (`dropped`). A wall or room already there, or a window without its wall, is `skipped`', example: '{"op":"group.copy","refs":["cabinet","ground.rooms[0]"],"floor":"upper"}' },
   { op: 'group.delete', fields: ['refs', 'drop_refs'], summary: 'delete several things in one step (drop_refs to lose their Home Assistant bindings)', example: '{"op":"group.delete","refs":["cabinet","ground.walls[3]"]}' },
 ];

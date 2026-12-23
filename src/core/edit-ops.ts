@@ -16,6 +16,7 @@ import { selfCrossing } from '../geom/opening-shapes.ts';
 import { findEnclosure } from '../geom/enclosure.ts';
 import { blockWalls, inBlock } from '../geom/block.ts';
 import { RoomGeometryError, roomOutline } from '../geom/room-geometry.ts';
+import { backsEdge, followRooms, roomRing, signedArea, type WallMove } from './ops/room-follow.ts';
 import { generatedDoorName, referenceImpact, type RefImpact } from './references.ts';
 import { ensureStableId, findStable, newStableId, type StableHit, type StableKind } from './stable-ids.ts';
 import { roomAt } from '../ha/match.ts';
@@ -272,8 +273,41 @@ export function addWalls(doc: HouseDocument, fi: number, points: P2[], opts: Wal
   });
 }
 
-export function moveWallEnd(doc: HouseDocument, t: WallT, end: 'from' | 'to', at: P2, detach = false) {
+// ---- rooms follow walls (#214) ------------------------------------------------------------------
+
+type Segment = { line: [P2, P2]; thickness: number };
+/** Every wall of the floor as it is now: take this before moving walls, for followWalls. */
+export function wallSegments(doc: HouseDocument, fi: number): Segment[] {
+  const walls = house(doc).floors[fi].walls;
+  return (doc.raw().floors[fi].walls ?? []).map((w: any, wi: number) => ({ line: line(w), thickness: walls[wi].line?.[2] ?? walls[wi].thickness ?? DEFAULTS.wall }));
+}
+const wallMoves = (doc: HouseDocument, fi: number, before: Segment[]): WallMove[] =>
+  (doc.raw().floors[fi].walls ?? []).map((w: any, wi: number) => ({ old: before[wi].line, next: line(w), thickness: before[wi].thickness }));
+
+/** Writes the new shapes of the rooms in `moves`' way; only rooms that change are touched. */
+function writeRooms(doc: HouseDocument, fi: number, moves: WallMove[], skip?: Set<number>, only?: number): { rooms?: string[]; rooms_left?: string[] } {
+  const rooms: any[] = doc.raw().floors[fi].rooms ?? [];
+  const r = followRooms(rooms, moves, { skip: only === undefined ? skip : new Set(rooms.map((_, i) => i).filter((i) => i !== only)) });
+  for (const { index, shape } of r.changed) {
+    const path: Path = ['floors', fi, 'rooms', index];
+    if ('rects' in shape) doc.set([...path, 'rects'], shape.rects);
+    else {
+      doc.set([...path, 'points'], shape.points);
+      if (rooms[index].rects !== undefined) doc.remove([...path, 'rects']);
+    }
+  }
+  if (r.changed.length) house(doc);
+  const keys = (list: number[]) => list.map((i) => String(rooms[i].key));
+  return { ...(r.changed.length ? { rooms: keys(r.changed.map((c) => c.index)) } : {}), ...(r.left.length ? { rooms_left: keys(r.left) } : {}) };
+}
+/** After walls of a floor moved (from `before`), the rooms drawn along them follow, except those in `skip`. */
+export function followWalls(doc: HouseDocument, fi: number, before: Segment[], skip?: Set<number>) {
+  return writeRooms(doc, fi, wallMoves(doc, fi, before), skip);
+}
+
+export function moveWallEnd(doc: HouseDocument, t: WallT, end: 'from' | 'to', at: P2, detach = false, keepRooms = false) {
   const raw = doc.raw();
+  const segments = detach || keepRooms ? null : wallSegments(doc, t.fi);
   const [a, b] = line(raw.floors[t.fi].walls[t.wi]);
   const old = end === 'from' ? a : b;
   const before = floorIssues(house(doc), raw, t.fi);
@@ -281,11 +315,12 @@ export function moveWallEnd(doc: HouseDocument, t: WallT, end: 'from' | 'to', at
   if (!detach) for (const e of endsAt(raw, t.fi, old, new Set([t.wi]))) moves.set(e.wi, { ...moves.get(e.wi), [e.end]: at });
   applyEnds(doc, t.fi, moves);
   guard(doc, before, t.fi);
-  return { moved: [...moves.keys()].map((wi) => wallSrc(raw, { fi: t.fi, wi })) };
+  return { moved: [...moves.keys()].map((wi) => wallSrc(raw, { fi: t.fi, wi })), ...(segments ? followWalls(doc, t.fi, segments) : {}) };
 }
 
-export function moveWall(doc: HouseDocument, t: WallT, by: P2, detach = false) {
+export function moveWall(doc: HouseDocument, t: WallT, by: P2, detach = false, keepRooms = false) {
   const raw = doc.raw();
+  const segments = detach || keepRooms ? null : wallSegments(doc, t.fi);
   const [a, b] = line(raw.floors[t.fi].walls[t.wi]);
   const na: P2 = [a[0] + by[0], a[1] + by[1]], nb: P2 = [b[0] + by[0], b[1] + by[1]];
   const before = floorIssues(house(doc), raw, t.fi);
@@ -310,7 +345,7 @@ export function moveWall(doc: HouseDocument, t: WallT, by: P2, detach = false) {
   }
   applyEnds(doc, t.fi, moves);
   guard(doc, before, t.fi);
-  return { moved: [...moves.keys()].map((wi) => wallSrc(raw, { fi: t.fi, wi })) };
+  return { moved: [...moves.keys()].map((wi) => wallSrc(raw, { fi: t.fi, wi })), ...(segments ? followWalls(doc, t.fi, segments) : {}) };
 }
 
 /** Translate several walls of a floor together (#209). Joints between them stay closed; the ends of other
@@ -804,6 +839,69 @@ export function reshapeRoom(doc: HouseDocument, t: RoomT, shape: Shape) {
   else { doc.set([...path, 'points'], points); if (room.rects !== undefined) doc.remove([...path, 'rects']); }
   house(doc);
   return { id: t.key, area: r3(area(rects ? { rects } : { points: points! })) };
+}
+
+export interface SideMove { side: string | number; by: number }
+const FACING: Record<string, P2> = { n: [0, 1], e: [1, 0], s: [0, -1], w: [-1, 0] };
+
+/** The walls `wis` with every wall that carries on in the same straight line from their ends: moved
+ *  alone, a side would leave the next wall of its line slanted. */
+function straightRun(segments: Segment[], wis: number[]): number[] {
+  const run = new Set(wis);
+  for (const wi of run) {                                  // a Set also visits what is added meanwhile
+    const [a, b] = segments[wi].line, L = dist(a, b) || 1;
+    const off = (p: P2) => Math.abs((p[0] - a[0]) * (b[1] - a[1]) - (p[1] - a[1]) * (b[0] - a[0])) / L;
+    segments.forEach((w, k) => {
+      const joined = w.line.some((p) => dist(p, a) < 0.005 || dist(p, b) < 0.005);
+      if (joined && w.line.every((p) => off(p) < 0.005)) run.add(k);
+    });
+  }
+  return [...run];
+}
+
+/** Move one or two sides of a room, positive outward (#214): the walls along a side, and those
+ *  that carry on its straight line, move with it (unless keepWalls) and the rooms follow; a side without a wall moves as a line, with the rooms
+ *  that share it. Both sides are found in the outline as it was. */
+export function moveRoomSide(doc: HouseDocument, t: RoomT, sides: SideMove[], keepWalls = false) {
+  const raw = doc.raw();
+  const room = raw.floors[t.fi].rooms[t.ri];
+  const ring = roomRing(room);
+  if (!ring) throw new OpError(`room '${t.key}' has rects that make no single outline: reshape it first`, 'room');
+  const turn = signedArea(ring) < 0 ? -1 : 1;
+  const edges = ring.map((a, i) => {
+    const b = ring[(i + 1) % ring.length], L = dist(a, b) || 1;
+    return { a, b, out: [turn * (b[1] - a[1]) / L, -turn * (b[0] - a[0]) / L] as P2 };
+  });
+  const taken = new Set<number>();
+  const chosen = sides.map(({ side, by }) => {
+    let i: number;
+    if (typeof side === 'number') {
+      if (!Number.isInteger(side) || side < 0 || side >= edges.length) throw new OpError(`side ${side}: room '${t.key}' has edges 0 to ${edges.length - 1}`, 'side');
+      i = side;
+    } else {
+      const f = Object.hasOwn(FACING, side) ? FACING[side] : null;
+      if (!f) throw new OpError('side is n, e, s, w or an edge index', 'side');
+      const hits = edges.map((e, k) => (e.out[0] * f[0] + e.out[1] * f[1] > 0.999 ? k : -1)).filter((k) => k >= 0);
+      if (hits.length !== 1) throw new OpError(`${hits.length ? 'more than one edge' : 'no edge'} of room '${t.key}' faces ${side}: give the edge index`, 'side');
+      i = hits[0];
+    }
+    if (taken.has(i)) throw new OpError('the two sides are the same edge', 'sides');
+    taken.add(i);
+    return { ...edges[i], by: [edges[i].out[0] * by, edges[i].out[1] * by] as P2 };
+  });
+  const segments = wallSegments(doc, t.fi);
+  const open: WallMove[] = [];
+  const steps = chosen.map((e) => {
+    const wis = keepWalls ? [] : straightRun(segments, segments.flatMap((w, wi) => (backsEdge({ old: w.line, thickness: w.thickness }, e.a, e.b) ? [wi] : [])));
+    const add = (p: P2): P2 => [p[0] + e.by[0], p[1] + e.by[1]];
+    if (!wis.length) open.push({ old: [e.a, e.b], next: [add(e.a), add(e.b)], thickness: 0 });
+    return { wis, by: e.by };
+  });
+  const moved = new Set<number>();
+  for (const s of steps) if (s.wis.length) for (const wi of moveWalls(doc, t.fi, s.wis, s.by)) moved.add(wi);
+  // keepWalls: this room's own lines only. Otherwise the moved walls, and the open sides as lines.
+  const changed = keepWalls ? writeRooms(doc, t.fi, open, undefined, t.ri) : writeRooms(doc, t.fi, [...wallMoves(doc, t.fi, segments), ...open]);
+  return { id: t.key, walls: [...moved].sort((a, b) => a - b).map((wi) => wallSrc(raw, { fi: t.fi, wi })), rooms: [], ...changed };
 }
 
 export function renameRoom(doc: HouseDocument, t: RoomT, name: string) {

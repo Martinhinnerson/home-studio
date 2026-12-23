@@ -47,6 +47,7 @@ Mockups: [docs/ui-mockups/editor.html](ui-mockups/editor.html). It is one static
 | ⤢ | `#frame`, same pill | Fits the house (F). Shift+F fits the selection, but that is shown nowhere. |
 | Floor buttons | `#floors`, bottom left | Changes floor (PageUp, PageDown). |
 | Drawing | `#drawing`, bottom right, plan only | Switches between the drawn and the rendered plan. |
+| Walls and rooms | Drag in the plan | Dragging a wall takes the rooms on it along (Alt at the press: the wall alone). In the Rooms tool, dragging an edge (or a corner of a one-rectangle room) takes its walls and the rooms on them along |
 | Furniture | `#plan-items` | Shows or hides furniture. The same as the Furniture layer checkbox. |
 | Layers | `#plan-layers` (details), `.layer-menu` | For each layer: shown, and "pick first". |
 | Room labels | `#room-labels` | Shows or hides room name and area tags. |
