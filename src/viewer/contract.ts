@@ -153,6 +153,9 @@ export interface SavedView {
   cutaway?: boolean;
   /** Exactly these layers on; absent: leave as they are. */
   layers?: TwinLayer[];
+  /** Seconds the editor's tour takes to fly here (0: cut) and pauses here (#404). The viewer ignores both. */
+  travel?: number;
+  hold?: number;
 }
 /** A view reached `at` seconds into a walkthrough. */
 export interface Waypoint { at: number; view: SavedView }

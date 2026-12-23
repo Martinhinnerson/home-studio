@@ -101,6 +101,14 @@ export class Viewport {
   readonly cutaway = new Cutaway();
   private cutAt = 0;
   private framed = false;
+  /** A tour or video is showing (film-stage.ts): no tool overlay, selection or grid; `size` draws that many pixels. */
+  filming: { size?: [number, number] } | null = null;
+  setFilming(filming: Viewport['filming']): void {
+    this.filming = filming;
+    this.overlay.visible = !filming;
+    this.renderer.setPixelRatio(filming?.size ? 1 : Math.min(2, window.devicePixelRatio || 1));
+    this.resize();
+  }
   private look: Look;
   /** The outlines of the selection and of what the pointer is over. */
   readonly highlight: Highlight;
@@ -158,7 +166,7 @@ export class Viewport {
       if (!moving) this.fitNear();
       try { this.draw(moving ?? this.camera); }
       finally { this.model.visible = true; this.scene.background = background; }
-      this.highlight.render(moving ?? this.camera, this.drafting && !moving);
+      if (!this.filming) this.highlight.render(moving ?? this.camera, this.drafting && !moving);
       this.onRender?.();
     };
     loop();
@@ -317,8 +325,9 @@ export class Viewport {
   }
 
   resize(): void {
-    const w = this.el.clientWidth || 1, h = this.el.clientHeight || 1;
-    this.renderer.setSize(w, h);
+    const size = this.filming?.size;
+    const [w, h] = size ?? [this.el.clientWidth || 1, this.el.clientHeight || 1];
+    this.renderer.setSize(w, h, !size);                  // a video's size leaves the canvas's place on screen
     this.persp.aspect = w / h;
     this.persp.updateProjectionMatrix();
     this.fitOrtho();
@@ -662,7 +671,7 @@ export class Viewport {
 
   private updateGrid(): void {
     const plan = this.mode === 'plan';
-    const show = this.gridOverride ?? (plan || this.showGrid);
+    const show = !this.filming && (this.gridOverride ?? (plan || this.showGrid));
     const t = this.controls.target, mpp = this.metresPerPixel();
     // The plan: a square over the view. 3D: round the target, fading out, on the floor and under the furniture.
     const half = plan ? mpp * Math.max(this.el.clientWidth, this.el.clientHeight) * 0.62 + 1 :

@@ -11,6 +11,14 @@ Editors that read JSON Schema (VS Code with the YAML extension, for example) che
 
 Keys marked *(viewer)* are not used to build the model: they are passed through to the viewer (the Home Assistant card) unchanged, which uses them to follow Home Assistant entities.
 
+## Saved views
+
+`views:` holds the saved cameras of the editor's Views panel, in list order (metres, house coordinates):
+`{id, name, camera: {position: [x, y, z], target: [x, y, z], fov?, ortho?}, floor?, cutaway?, layers?, travel?, hold?}`.
+`travel` and `hold` (0 to 60 seconds) time the editor's tour: the seconds to fly to this view from the one before
+(default 3; `0` cuts) and to pause on it (default 1). A change of `floor` is always a cut, and a view reached by a
+cut is shown for at least 1 s. The viewer and `paths:` ignore both. Walkthrough paths: docs/agent-guide.md.
+
 ## Coordinates
 
 Metres. x runs east, y north, z up. Put the origin at the house's south-west corner. Heights inside a floor are measured from that floor's level. Walls usually run east–west or north–south; see Walls for walls at an angle.

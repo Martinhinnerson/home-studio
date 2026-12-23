@@ -4,13 +4,13 @@ import type { HouseDocument } from '../document.ts';
 import { OpError } from '../edit-ops.ts';
 import { viewOf } from '../views.ts';
 
-export const VIEW_FIELDS = ['name', 'camera', 'floor', 'cutaway', 'layers'] as const;
+export const VIEW_FIELDS = ['name', 'camera', 'floor', 'cutaway', 'layers', 'travel', 'hold'] as const;
 export type ViewCommand = { op: 'view.add' | 'view.set' | 'view.move' | 'view.delete'; view?: string; [field: string]: unknown };
 
 /** For COMMANDS in src/app/commands.ts (edit --help). */
 export const VIEW_COMMANDS = [
-  { op: 'view.add', fields: ['id', ...VIEW_FIELDS], summary: 'save a camera view: camera {position: [x,y,z], target: [x,y,z], fov?, ortho?} in metres; name; id (from the name when not given); floor (a floor id, or all: the whole house and garden); cutaway (false: whole walls); layers (lighting, temperature, availability)', example: '{"op":"view.add","name":"From the south","camera":{"position":[4,-12,9],"target":[4,3,0]},"floor":"ground"}' },
-  { op: 'view.set', fields: ['view', ...VIEW_FIELDS], summary: 'rename a saved view or give it a new camera, floor, cutaway or layers; null removes all but the camera. The id stays', example: '{"op":"view.set","view":"from-the-south","name":"Garden side"}' },
+  { op: 'view.add', fields: ['id', ...VIEW_FIELDS], summary: 'save a camera view: camera {position: [x,y,z], target: [x,y,z], fov?, ortho?} in metres; name; id (from the name when not given); floor (a floor id, or all: the whole house and garden); cutaway (false: whole walls); layers (lighting, temperature, availability); travel (seconds the tour flies here, 0 cuts) and hold (seconds it pauses)', example: '{"op":"view.add","name":"From the south","camera":{"position":[4,-12,9],"target":[4,3,0]},"floor":"ground"}' },
+  { op: 'view.set', fields: ['view', ...VIEW_FIELDS], summary: 'rename a saved view or give it a new camera, floor, cutaway, layers, travel or hold; null removes all but the camera. The id stays', example: '{"op":"view.set","view":"from-the-south","name":"Garden side"}' },
   { op: 'view.move', fields: ['view', 'to'], summary: 'put a saved view at place `to` in the list (0 is first)', example: '{"op":"view.move","view":"from-the-south","to":0}' },
   { op: 'view.delete', fields: ['view', 'drop_refs'], summary: 'delete a saved view (drop_refs to take it out of the walkthrough paths that use it; a path left empty goes too)', example: '{"op":"view.delete","view":"from-the-south"}' },
 ];

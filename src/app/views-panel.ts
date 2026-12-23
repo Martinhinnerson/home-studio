@@ -8,6 +8,7 @@ import { keepFocus, inlineError } from './controls.ts';
 import type { Editor } from './editor.ts';
 import type { Viewport, ViewMode } from './viewport.ts';
 import { cameraNow, moveCamera } from './views-camera.ts';
+import { initFilm, timingFields } from './film-panel.ts';
 import { cameraKey, readLast, writeLast } from './views-memory.ts';
 
 export interface ViewsHost { ed: Editor; vp: Viewport; setView(mode: ViewMode): void; setFloor(i: number): void; setSite(): void }
@@ -47,6 +48,8 @@ export function initViews(host: ViewsHost): void {
   /** What saving or updating stores now. Cutaway is the 3D view's: false with whole walls. */
   const current = () => ({ camera: cameraNow(vp), ...(floorId() ? { floor: floorId()! } : {}), ...(vp.mode === 'floor' ? { cutaway: !vp.wholeWalls } : {}) });
 
+  const film = initFilm(host, menu, () => views());
+
   function show(view: SavedView, animate = true): void {
     const mode: ViewMode = view.camera.ortho !== undefined ? 'plan' : 'floor';
     const switched = mode !== vp.mode;
@@ -68,6 +71,7 @@ export function initViews(host: ViewsHost): void {
     menu.hidden = !on;
     button.setAttribute('aria-expanded', String(on));
     form = null; actions = '';
+    if (!on) film.stop();
     if (!on) return;
     render();
     (menu.querySelector<HTMLElement>('.views-name') ?? menu.querySelector<HTMLElement>('.views-add'))?.focus();
@@ -143,7 +147,8 @@ export function initViews(host: ViewsHost): void {
         const next = views()[Math.min(i, views().length - 1)];
         focus(next ? `vw-show-${next.id}` : 'views-add');
         ed.toast(`Deleted ${nameOf(v)}. Undo brings it back.`);
-      })));
+      }),
+      timingFields(v, i === 0, (key, value) => { if (command({ op: 'view.set', view: v.id, [key]: value })) render(); })));
     return li;
   }
 
@@ -168,16 +173,18 @@ export function initViews(host: ViewsHost): void {
         else { render(); const added = views().find((v) => !before.has(v.id)); if (added) focus(`vw-show-${added.id}`); }
         return ok;
       }, 'views-add') : add,
+      film.section,
     );
+    film.refresh();
     if (form) document.getElementById('views-input')?.focus(); else restore();
   }
 
   button.onclick = () => open(!!menu.hidden);
-  ed.on((what) => { if (what === 'doc') render(); });
+  ed.on((what) => { if (what === 'doc') { film.stop(); render(); } else if (what === 'model') film.refresh(); });
   // The editor's one-letter keys and Delete stay out of the panel; Ctrl and Cmd (undo) pass.
   menu.addEventListener('keydown', (e) => { if (!e.ctrlKey && !e.metaKey && e.key !== 'Tab') e.stopPropagation(); });
   document.addEventListener('keydown', (e) => {
-    if (e.key !== 'Escape' || menu.hidden) return;
+    if (e.key !== 'Escape' || menu.hidden || film.recording) return;
     if (form && menu.contains(e.target as Node)) return;       // the form's own Escape
     e.stopPropagation();
     open(false);
@@ -186,7 +193,7 @@ export function initViews(host: ViewsHost): void {
   // A press elsewhere closes it, but not on the view itself: the camera can be set with the list open.
   document.addEventListener('pointerdown', (e) => {
     const t = e.target as Node;
-    if (!menu.hidden && !menu.contains(t) && !button.contains(t) && t !== vp.renderer.domElement) open(false);
+    if (!menu.hidden && !film.recording && !menu.contains(t) && !button.contains(t) && t !== vp.renderer.domElement) open(false);
   }, true);
 
   // --- the last camera, per house ----------------------------------------------------------------
@@ -206,7 +213,7 @@ export function initViews(host: ViewsHost): void {
     if (last) show(last, false);
   });
   const remember = () => {
-    if (!key || generation !== ed.lastBuild?.generation || document.body.classList.contains('rendering')) return;
+    if (!key || vp.filming || generation !== ed.lastBuild?.generation || document.body.classList.contains('rendering')) return;
     writeLast(storage(), key, { id: 'last', camera: cameraNow(vp), ...(floorId() ? { floor: floorId()! } : {}) });
   };
   let timer = 0;

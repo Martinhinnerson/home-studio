@@ -76,6 +76,7 @@
     "test:styles": "bun test/browser/styles.ts",
     "test:views-panel": "bun test/browser/views-panel.ts",
     "test:first-room": "bun test/browser/first-room.ts",
+    "test:tour": "bun test/browser/tour.ts",
     "typecheck": "bun --bun tsc --noEmit"
   },
   "dependencies": {

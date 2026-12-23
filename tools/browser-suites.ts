@@ -85,6 +85,7 @@ export const SUITES: Suite[] = [
   { name: 'ao', script: 'ao', secs: 4, paths: ['src/viewer/ao.ts', 'src/app/viewport.ts', 'src/app/index.html', 'src/app/main.ts', 'test/browser/ao.ts'] },
   { name: 'layers', script: 'layers', secs: 60, limit: 240, weight: 2, paths: ['src/viewer/**', 'src/app/render-mode.ts', 'src/core/capabilities.ts', 'test/browser/layers.ts', 'test/viewer-layers.test.ts'] },
   { name: 'views-panel', script: 'views-panel', secs: 8, paths: ['src/app/views-*', 'src/core/ops/view.ts', 'src/core/views.ts', 'src/app/{index.html,main.ts}', 'test/browser/views-panel.ts'] },
+  { name: 'tour', script: 'tour', secs: 40, limit: 270, paths: ['src/app/film*', 'src/app/views-*', 'src/app/viewport.ts', 'test/browser/tour.ts'] },
   { name: 'views', script: 'views', secs: 30, limit: 150, paths: ['src/viewer/**', 'src/core/views.ts', 'test/browser/views.ts', 'test/views.test.ts'] },
   { name: 'styles', script: 'styles', secs: 30, limit: 150, paths: ['src/viewer/**', 'test/browser/styles.ts', 'test/viewer-styles.test.ts'] },
   { name: 'liveplan', script: 'liveplan', secs: 30, limit: 170, paths: ['test/browser/liveplan.ts', 'test/liveplan.test.ts', 'src/core/capabilities.ts'] },

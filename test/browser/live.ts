@@ -210,6 +210,22 @@ try {
   await page.waitForSelector('[data-live=outcome][data-outcome=done]');
   await shot(page, 'live-7-brightness');
 
+  // 7b. dry run (#407): neither a tap nor the inspector's own button and slider sends anything
+  const callsDry = fake.calls.length, performDry = perform.length;
+  await page.click('[data-live=dry-run]');
+  await page.waitForSelector('[data-live=badge]:has-text("Dry run")');
+  await page.click('[data-live=inspect-toggle]');
+  await page.waitForSelector('[data-live=outcome][data-outcome="dry-run"]');
+  await page.locator('[data-live=brightness]').evaluate((el: HTMLInputElement) => { el.value = '20'; el.dispatchEvent(new Event('change')); });
+  await tapLamp(page, 'light.living_room_ceiling');
+  await page.waitForFunction(() => (window as any).studio.render.live.log.filter((x: any) => x.outcome === 'dry-run').length === 3);
+  await shot(page, 'live-7b-dry-run');
+  assert.equal(fake.calls.length, callsDry);
+  assert.equal(perform.length, performDry);
+  assert.equal(fake.state('light.living_room_ceiling').state, 'on');
+  await page.click('[data-live=dry-run]');
+  await page.waitForSelector('[data-live=badge]:has-text("Control on")');
+
   // 8. the fake stays silent: pending, then timeout; nothing retried
   fake.controlMode('silent');
   const calls8 = fake.calls.length, perform8 = perform.length;

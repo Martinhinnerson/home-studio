@@ -1,5 +1,5 @@
 // Saved views and walkthrough paths (#258, G3), project scope: `views:` and `paths:` in the house file. Pure.
-//   views: [{id, name, camera: {position: [x,y,z], target: [x,y,z], fov?, ortho?}, floor?, cutaway?, layers?: [lighting|temperature|availability]}]
+//   views: [{id, name, camera: {position: [x,y,z], target: [x,y,z], fov?, ortho?}, floor?, cutaway?, layers?: [lighting|temperature|availability], travel?: seconds, hold?: seconds}]
 //   paths: [{id, name, duration?: seconds, views?: [view id ...] | keyframes?: [{at: seconds, camera, floor?, cutaway?, layers?}]}]
 // Device scope (this browser only) lives in src/viewer/view-store.ts and has the same shape.
 import type { SavedView, TwinLayer, ViewCamera, Waypoint } from '../viewer/contract.ts';
@@ -10,6 +10,8 @@ export interface WalkPath { id: string; name: string; duration: number; views?: 
 /** Seconds per leg when a path names no duration. */
 export const DEFAULT_LEG_SECONDS = 3;
 const LAYER_IDS = ['lighting', 'temperature', 'availability'];
+/** The longest travel or pause a view can ask of the editor's tour (#404). */
+const MAX_VIEW_SECONDS = 60;
 
 const isObj = (v: unknown): v is Record<string, any> => typeof v === 'object' && v !== null && !Array.isArray(v);
 const fin = (v: unknown): v is number => typeof v === 'number' && Number.isFinite(v);
@@ -41,6 +43,12 @@ export function viewOf(v: unknown, at: string): SavedView {
     const bad = v.layers.find((l) => !LAYER_IDS.includes(String(l)));
     if (bad !== undefined) throw new Error(`${at}.layers: '${bad}' is not a layer (${LAYER_IDS.join(', ')})`);
     out.layers = LAYER_IDS.filter((l) => v.layers.map(String).includes(l)) as TwinLayer[];
+  }
+  for (const key of ['travel', 'hold'] as const) {
+    const s = v[key];
+    if (s === undefined || s === null) continue;
+    if (!fin(s) || s < 0 || s > MAX_VIEW_SECONDS) throw new Error(`${at}.${key} must be 0 to ${MAX_VIEW_SECONDS} seconds`);
+    out[key] = s;
   }
   return out;
 }

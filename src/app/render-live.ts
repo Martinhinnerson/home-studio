@@ -6,6 +6,7 @@
 // it turns off on leaving Live or Render, a house switch, a disconnect or a reload, and nothing is ever
 // queued or replayed (ha-actions.ts, src/ha/control.ts).
 
+import { DRY_RUN_KEY, dryRunState, type DryRunState } from '../viewer/dry-run.ts';
 import type { Action, ActionAdapter, ActionResult, EntityState, HouseViewer, StateEvent } from '../viewer/contract.ts';
 import { actionAllowed } from '../viewer/contract.ts';
 import { createHaLive, type HaLive } from './ha-live.ts';
@@ -45,6 +46,7 @@ export interface LiveHost {
   controlChanged(on: boolean): void;
 }
 
+const outcomeText = (o: Outcome) => o === 'pending' ? 'sending…' : o === 'dry-run' ? 'dry run, nothing sent' : o;
 const ago = (iso: string | undefined) => {
   if (!iso) return '';
   const t = new Date(iso);
@@ -72,6 +74,8 @@ export class LiveSession {
   private offs: (() => void)[] = [];
   private viewerOffs: (() => void)[] = [];
   private notice: string | null = null;
+  private viewer: HouseViewer | null = null;
+  private dryBox = h('input', { type: 'checkbox', 'data-live': 'dry-run' }) as HTMLInputElement;
 
   constructor(readonly house: string, entities: string[], readonly instance: string, private host: LiveHost) {
     this.states = createHaLive();
@@ -88,6 +92,7 @@ export class LiveSession {
     host.stage.append(this.badge, this.flag, this.pop);
     this.offs.push(this.states.subscribe((e) => this.onStates(e)));
     this.offs.push(this.actions.onChange(() => { this.host.controlChanged(this.actions.enabled); this.draw(); this.drawPop(); }));
+    this.dryBox.onchange = () => { this.viewer?.setDryRun?.(this.dryBox.checked); this.draw(); this.drawPop(); };
     this.states.setScope(house, entities);
     void this.actions.refresh(house);
     this.draw();
@@ -99,13 +104,30 @@ export class LiveSession {
   /** A newly mounted viewer: listen to its taps. */
   attach(v: HouseViewer): void {
     for (const off of this.viewerOffs) off();
+    this.viewer = v;
     this.viewerOffs = [
+      v.on('dryrun', () => { this.draw(); this.drawPop(); }),
+      // a tap the viewer itself stopped: shown like the ones stopped in perform()
+      v.on('action', (e) => {
+        if (e.result !== 'dry-run' || e.action.service === 'more-info') return;
+        this.log.push({ entity: e.action.data.entity_id, service: e.action.service, outcome: 'dry-run' });
+        this.draw(); this.drawPop();
+      }),
       v.on('select', (e) => { if (e.entityId || e.elementId) this.inspect(e.entityId, e.elementId); }),
       v.on('request', (r) => { if (r.type === 'more-info') this.inspect(r.entityId, null); else if (r.type === 'element') this.inspect(null, r.elementId); }),
     ];
   }
 
   get controlOn(): boolean { return this.actions.enabled; }
+
+  /** Dry run (#407): the viewer's; without a viewer, what the address or this browser asks for. */
+  get dry(): DryRunState {
+    const v = this.viewer?.getDryRun?.();
+    if (v) return v;
+    let stored: string | null = null;
+    try { stored = localStorage.getItem(DRY_RUN_KEY); } catch { /* storage unavailable */ }
+    return dryRunState(undefined, location.search, stored);
+  }
 
   /** Ends control (if on) and the stream. Nothing is left queued: perform() answers from the server or not at all. */
   close(): void {
@@ -162,8 +184,9 @@ export class LiveSession {
     const n = Object.keys(this.states.snapshot()).length, miss = this.states.missing;
     const counts = h('p', { class: 'muted render-live-count', 'data-live': 'count' },
       `${n} entities followed${miss.length ? ` · ${miss.length} unknown to Home Assistant: ${miss.slice(0, 4).join(', ')}${miss.length > 4 ? '…' : ''}` : ''}`);
+    const dry = this.dry;
     const observe = h('p', { class: 'muted' }, this.actions.enabled
-      ? 'Taps on a bound light switch it. Other taps open the inspector.'
+      ? dry.on ? 'Dry run: taps show what would be sent. Nothing reaches Home Assistant.' : 'Taps on a bound light switch it. Other taps open the inspector.'
       : 'Observing only: taps select and inspect, nothing is sent to Home Assistant.');
     const ctl = h('section', { class: 'render-sec' }, h('h5', {}, 'Control'), observe);
     if (this.actions.enabled) {
@@ -176,18 +199,23 @@ export class LiveSession {
       on.onclick = () => void this.openDialog();
       ctl.append(on);
     }
+    this.dryBox.checked = dry.on;
+    this.dryBox.disabled = dry.pinned;
+    ctl.append(h('label', { class: 'r', title: dry.pinned ? 'Dry run is fixed on by the page address' : 'Try the controls without sending anything to Home Assistant' }, this.dryBox, ' Dry run'));
     if (this.notice) ctl.append(h('p', { class: 'render-live-notice', 'data-live': 'notice' }, this.notice));
     const last = this.log.at(-1);
     if (last) ctl.append(h('p', { class: `render-outcome o-${last.outcome}`, 'data-live': 'outcome', 'data-outcome': last.outcome },
-      `${nice(last.entity)} ${last.service}: ${last.outcome === 'pending' ? 'sending…' : last.outcome}`));
+      `${nice(last.entity)} ${last.service}: ${outcomeText(last.outcome)}`));
+    const focused = document.activeElement === this.dryBox;
     this.panel.replaceChildren(h('section', { class: 'render-sec' }, h('h5', {}, 'Home Assistant'), status, counts), ctl);
+    if (focused) this.dryBox.focus();
 
     // on the view: the control badge and the stale flag
     this.badge.hidden = !this.actions.enabled;
     if (this.actions.enabled) {
       const off = h('button', { type: 'button', 'data-live': 'badge-disable' }, 'Disable');
       off.onclick = () => void this.disableControl();
-      this.badge.replaceChildren(h('span', {}, `Control on · ${this.actions.instance ?? this.instance}`), off);
+      this.badge.replaceChildren(h('span', {}, `${dry.on ? 'Dry run, nothing is sent' : 'Control on'} · ${this.actions.instance ?? this.instance}`), off);
     }
     const bad = word !== 'live' && word !== 'connecting';
     this.flag.hidden = !bad;
@@ -199,6 +227,12 @@ export class LiveSession {
   private async perform(a: Action): Promise<ActionResult> {
     const entry = { entity: a.data.entity_id, service: a.service, outcome: 'pending' as Outcome };
     if (this.closed || !this.actions.enabled || this.states.status !== 'live') return 'denied';
+    if (this.dry.on) {                                       // also for the inspector's buttons, which do not go through the viewer
+      entry.outcome = 'dry-run';
+      this.log.push(entry);
+      this.draw(); this.drawPop();
+      return 'dry-run';
+    }
     this.log.push(entry);
     this.draw(); this.drawPop();
     const r = await this.actions.perform(a);
@@ -254,7 +288,7 @@ export class LiveSession {
     const last = [...this.log].reverse().find((x) => x.entity === id);
     const b = h('button', { type: 'button', 'data-live': 'inspect-toggle' }, s?.state === 'on' ? 'Turn off' : 'Turn on');
     b.onclick = () => void this.adapter.perform(toggle);
-    out.push(h('div', { class: 'row' }, b, last ? h('span', { class: `render-outcome o-${last.outcome}`, 'data-live': 'inspect-outcome' }, last.outcome === 'pending' ? 'sending…' : last.outcome) : ''));
+    out.push(h('div', { class: 'row' }, b, last ? h('span', { class: `render-outcome o-${last.outcome}`, 'data-live': 'inspect-outcome' }, outcomeText(last.outcome)) : ''));
     if (actionAllowed(allowed, { domain: 'light', service: 'turn_on', data: { entity_id: id } })) {
       const r = h('input', { type: 'range', min: '0', max: '255', step: '1', 'data-live': 'brightness', 'aria-label': 'Brightness' }) as HTMLInputElement;
       r.value = String(Number(s?.attributes?.brightness ?? (s?.state === 'on' ? 255 : 0)));
