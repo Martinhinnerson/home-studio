@@ -27,6 +27,7 @@ const USAGE = `usage:
   home-studio palette <import|list|search|remove> ...  (palette --help)
   home-studio pack    <house.yaml|folder> [--out x.hstudio]  /  unpack <x.hstudio> [--out DIR] [--force]
   home-studio assets  <house.yaml> [--json]  /  relink <house.yaml> --from X --to Y [--dry-run]
+  home-studio measure <house.yaml> start|next|record <target> <value>|skip|status|apply [--dry-run]  (guided measurement session in <house>.measure.yaml)
   home-studio records <house.yaml> list|show <id>|set <id> key=value...|orphans [--json]  (private object records in <house>.records.yaml)
   home-studio mcp     <project folder> [--write]  (MCP server on stdio, docs/mcp.md)
   home-studio health  <house.yaml> [--snapshot f] [--since REV] [--json]
@@ -98,6 +99,7 @@ async function main() {
   if (cmd === 'palette') { process.exitCode = await (await import('./palette.ts')).runPalette(rest); return; }
   if (cmd === 'pack' || cmd === 'unpack') { process.exitCode = await (await import('./archive.ts')).runArchive(cmd, rest); return; }
   if (cmd === 'assets' || cmd === 'relink') { process.exitCode = await (await import('./assets.ts')).runAssets(cmd, rest); return; }
+  if (cmd === 'measure') { process.exitCode = await (await import('./measure.ts')).runMeasure(rest); return; }
   if (cmd === 'records') { process.exitCode = await (await import('./records.ts')).runRecords(rest); return; }
   if (cmd === 'commission') { process.exitCode = await (await import('./commission.ts')).runCommission(rest); return; }
   if (cmd === 'troubleshoot') { process.exitCode = await (await import('./troubleshoot.ts')).runTroubleshoot(rest); return; }
