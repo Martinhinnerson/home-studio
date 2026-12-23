@@ -4,7 +4,7 @@ import { basename, dirname, join, relative, resolve } from 'node:path';
 import { parse } from 'yaml';
 import { ARCHIVE_EXT, ArchiveError, packArchive, unpackArchive } from '../io/archive.ts';
 import { dependencyPaths, isCredentialPath } from '../io/project-deps.ts';
-import { MANIFEST as PROJECT_MANIFEST, parseManifest, PROJECT_FOLDERS, projectName, stripLocation } from '../io/project-format.ts';
+import { MANIFEST as PROJECT_MANIFEST, parseManifest, PROJECT_FOLDERS, projectName, stripAnyLocation } from '../io/project-format.ts';
 import { openProject, privateMatch } from '../io/project.ts';
 
 const HELP = `usage:
@@ -15,7 +15,7 @@ textures, palettes/, references/, views/) and a hstudio.json manifest. Credentia
 are never packed. Private files (a project folder's private/; a loose house's records, measuring log and photos,
 links, annotations) are left out unless --private, history unless --history; pack lists what it left out.
 Exact coordinates identify a home: site.geo, site.latitude/longitude and site.context (and its file) are left out
-unless --location. Alternatives are packed. The archive is named Name-<date>.hstudio beside the source unless --out.
+unless --location (the house and every alternative lose their position). Alternatives are packed. The archive is named Name-<date>.hstudio beside the source unless --out.
 Unpacking checks everything before it writes; a project archive becomes Name.hstudio/ (its project name), and unpack
 never writes over the archive itself.`;
 
@@ -62,13 +62,18 @@ async function pack(src: string, out?: string, priv = false, history = false, lo
     if (why && !(isHistory(why) ? history : priv)) { left.set(why, (left.get(why) ?? 0) + 1); continue; }
     files.set(p, new Uint8Array(readFileSync(join(dir, p))));
   }
-  let stripped: string[] = [];
+  // every house file in the archive (the house and its alternatives) loses its position; one that cannot be read is left out
+  const stripped: string[] = [];
   if (!location) {
-    const s = stripLocation(new TextDecoder().decode(files.get(house)!));
-    if (s.removed.length) {
-      stripped = s.removed;
-      files.set(house, new TextEncoder().encode(s.text));
-      if (s.contextFile) { const f = s.contextFile.split('/').filter((x) => x && x !== '.'); const k = [...dirname(house).split('/').filter((x) => x && x !== '.'), ...f].join('/'); if (files.delete(k)) stripped.push(k); }
+    for (const p of [...files.keys()]) {
+      if (p === PROJECT_MANIFEST || !/\.ya?ml$/i.test(p)) continue;
+      const raw = new TextDecoder().decode(files.get(p)!);
+      let s;
+      try { s = stripAnyLocation(raw); } catch { if (p !== house) { files.delete(p); stripped.push(`${p} (unreadable)`); } continue; }
+      if (!s.removed.length) continue;
+      stripped.push(p === house ? s.removed.join(', ') : `${p}: ${s.removed.join(', ')}`);
+      files.set(p, new TextEncoder().encode(s.text));
+      if (s.contextFile) { const f = s.contextFile.split('/').filter((x) => x && x !== '.'); const k = [...dirname(p).split('/').filter((x) => x && x !== '.'), ...f].join('/'); if (files.delete(k)) stripped.push(k); }
     }
   }
   const missing = dependencyPaths(parse(new TextDecoder().decode(files.get(house)!))).filter((p) => !files.has(p));
@@ -111,3 +116,4 @@ async function unpack(src: string, out: string | undefined, force: boolean): Pro
   console.log(`unpacked ${files.size - 1} files (${manifest.house}) -> ${to}`);
   return 0;
 }
+

@@ -152,12 +152,15 @@ describe('location privacy (#411)', () => {
     const src = join(dir, 'house.yaml');
     writeFileSync(src, readFileSync('test/fixtures/editor/house.yaml', 'utf8').replace(/^site: \{/m, 'site: {geo: {lat: 59.3, lon: 18.0}, context: n.context.geojson, '));
     writeFileSync(join(dir, 'n.context.geojson'), '{"type":"FeatureCollection","features":[]}');
+    mkdirSync(join(dir, 'house.alts'), { recursive: true });
+    writeFileSync(join(dir, 'house.alts', 'b.yaml'), 'name: b\ncreated: x\nbase:\n  revision: r\n  text: "site: {latitude: 59.3, longitude: 18.0}\\n"\nops:\n  - {op: site.set, latitude: 59.3}\n');
     for (const [flag, has] of [[[], false], [['--location'], true]] as const) {
       const out = join(dir, `a${has}.hstudio`);
       expect(await runArchive('pack', [src, '--out', out, ...flag])).toBe(0);
       const u = await unpackArchive(new Uint8Array(readFileSync(out)));
       expect(new TextDecoder().decode(u.files.get('house.yaml')!).includes('59.3')).toBe(has);
       expect(u.files.has('n.context.geojson')).toBe(has);
+      expect(new TextDecoder().decode(u.files.get('house.alts/b.yaml') ?? new Uint8Array()).includes('59.3')).toBe(has);
     }
     const { build } = await import('../src/build.ts');
     const { loadHouse } = await import('../src/core/index.ts');

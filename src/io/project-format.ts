@@ -211,3 +211,37 @@ export function stripLocation(text: string): { text: string; removed: string[]; 
   if (isScalar(site) || site.comment) site.comment = undefined;
   return { text: String(doc), removed, ...(contextFile ? { contextFile } : {}) };
 }
+/** An alternative's file (#260) wraps house texts (base.text, text) and edit ops; it is told apart by those keys. */
+export function isAltFile(text: string): boolean {
+  try { const a = parse(text); return !!a && typeof a === 'object' && typeof a.base?.text === 'string' && typeof a.name === 'string'; } catch { return false; }
+}
+
+/** The position out of every house text in an alternative, and out of its site ops. The base revision then no longer
+ *  matches; adopting such an alternative rebases it, as after any other change to the house. */
+export function stripAltLocation(text: string): { text: string; removed: string[]; contextFile?: string } {
+  const a = parse(text) as { base: { text: string }; text?: string; ops?: unknown[] };
+  const removed = new Set<string>();
+  let contextFile: string | undefined;
+  const one = (t: string) => { const s = stripLocation(t); s.removed.forEach((r) => removed.add(r)); contextFile ??= s.contextFile; return s.text; };
+  a.base.text = one(a.base.text);
+  if (typeof a.text === 'string') a.text = one(a.text);
+  const LOC = ['geo', 'latitude', 'longitude', 'context'];
+  const scrub = (v: unknown): void => {
+    if (Array.isArray(v)) { v.forEach(scrub); return; }
+    if (!v || typeof v !== 'object') return;
+    const o = v as Record<string, unknown>;
+    for (const k of LOC) if (k in o && (k !== 'context' || typeof o[k] === 'string')) { delete o[k]; removed.add(`ops: site.${k}`); }
+    Object.values(o).forEach(scrub);
+  };
+  for (const op of a.ops ?? []) if (op && typeof op === 'object' && /^site/.test(String((op as { op?: unknown }).op ?? ''))) scrub(op);
+  return { text: removed.size ? stringify(a, { lineWidth: 0 }) : text, removed: [...removed], ...(contextFile ? { contextFile } : {}) };
+}
+
+/** Any YAML text in a project, as a house, an alternative or neither: the position out of it (#411). Both the CLI's
+ *  pack and the editor's archive export call this once per file. Throws on text that is not YAML. */
+export function stripAnyLocation(text: string): { kind: 'house' | 'alt' | 'other'; text: string; removed: string[]; contextFile?: string } {
+  const v = parse(text);
+  if (isAltFile(text)) return { kind: 'alt', ...stripAltLocation(text) };
+  if (v && typeof v === 'object' && !Array.isArray(v) && ('floors' in v || 'site' in v || 'house' in v)) return { kind: 'house', ...stripLocation(text) };
+  return { kind: 'other', text, removed: [] };
+}
