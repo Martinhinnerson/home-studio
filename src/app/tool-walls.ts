@@ -189,7 +189,7 @@ export class WallTool extends Tool {
     if (!seg) { this.ov.clear('wall'); return; }
     const [a, b] = seg;
     const t = this.defaultThickness;
-    const problem = segmentProblem(a, b, this.walls);
+    const problem = segmentProblem(a, b, this.allWalls);
     const typed = !!this.typed?.ok;
     this.ov.set('wall-line', prismEdges(wallPoly(a, b, t), this.fz, this.fz + 0.05, problem ? ERROR : typed ? ACCENT : DRAW));
     const L = dist(a, b), deg = ((Math.atan2(b[1] - a[1], b[0] - a[0]) * 180) / Math.PI + 360) % 360;
@@ -213,7 +213,7 @@ export class WallTool extends Tool {
       const c = r.changes[0];
       const joins: string[] = c.joins ?? [];
       const g = new THREE.Group();
-      for (const w of this.walls) if (joins.includes(w.src)) g.add(prismEdges(wallPoly(w.from, w.to, w.thickness + 0.04), this.fz, this.fz + 0.08, OK));
+      for (const w of this.allWalls) if (joins.includes(w.src)) g.add(prismEdges(wallPoly(w.from, w.to, w.thickness + 0.04), this.fz, this.fz + 0.08, OK));
       this.ov.set('wall-joins', joins.length ? g : null);
       this.ov.tag('wall-join-tag', joins.length ? `joins ${joins.map((s) => s.replace(/^.*\./, '')).join(', ')}` : null, this.at3(b, 0.1), 'ok');
       const warnings: string[] = c.warnings ?? [];
@@ -233,7 +233,7 @@ export class WallTool extends Tool {
   private addSegment(a0: P, b0: P, typed = false): boolean {
     const [a, b] = this.joined(a0, b0, !typed);
     if (this.chain.length === 1) this.chain[0] = a;
-    const problem = segmentProblem(a, b, this.walls);
+    const problem = segmentProblem(a, b, this.allWalls);
     if (problem) { this.ov.note(problem, 'error', 5000); return false; }
     const changes = this.commit([this.addCmd(a, b)]);
     if (!changes) return false;

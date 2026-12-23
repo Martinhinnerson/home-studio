@@ -158,6 +158,8 @@ async function example(browser: Browser, url: string, house: string, errors: str
     await page.evaluate(() => { const v = (window as any).studio.render.viewer; v.setCamera({ polar: 20, distance: v.getCamera().distance * 0.8 }); });
     await control(page, house, 'doors-open', () => page.click('[data-sim=openings-open]'), 0.00002);
     await control(page, house, 'occupancy', () => page.locator('[data-sim^="motion:"]').first().check(), 0.00002);
+    // the reading shows in the panel's field, not in the 3D view with only Lighting on: keep the field in the shot
+    await page.locator('[data-sim^="temp:"]').first().scrollIntoViewIfNeeded();
     await control(page, house, 'temperature', () => set('[data-sim^="temp:"] >> nth=0', '30'), 0.00002);
     await control(page, house, 'leak', () => page.locator('[data-sim^="leak:"]').first().check(), 0.00002);
     await page.screenshot({ path: join(shots, `${house}-render-ground.png`) });

@@ -48,6 +48,14 @@ try {
   await page.selectOption('[aria-label="Stair turn"]', 'left');
   await page.fill('[aria-label="Stair width"]', '1');
   await page.locator('[aria-label="Stair width"]').press('Tab');
+  // a width the tool cannot use is named beside the field, not silently reverted; the tool keeps the last good one
+  await page.fill('[aria-label="Stair width"]', '9');
+  await page.locator('[aria-label="Stair width"]').press('Tab');
+  assert.equal(await page.inputValue('[aria-label="Stair width"]'), '9');
+  assert.match((await page.locator('#stair-width-l [role=alert]').textContent())!, /At most 4 m/);
+  assert.equal(await page.evaluate(() => (window as any).studio.tools.stairs.width), 1);
+  await page.fill('[aria-label="Stair width"]', '1');
+  await page.locator('[aria-label="Stair width"]').press('Tab');
   await page.selectOption('[aria-label="Stair railing"]', 'both');
   await click(5.5, 4.0);
   const end = await point(3.2, 4.0);

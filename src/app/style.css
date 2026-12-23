@@ -350,7 +350,8 @@ details.adv .path { font-size: 12px; }
   #tasks-drawer { top: 0; bottom: 0; }
 }
 
-#panel .f .unit:only-child input { width: 110px; min-width: 110px; flex: none; }
+#panel .f .unit:only-child input, #panel .f .unit:first-child:nth-last-child(2):has(+ .ctl-error) input { width: 110px; min-width: 110px; flex: none; }
+#panel .vals input.num { flex: none; width: 64px; }
 .task-count { background: var(--btn-on); color: white; border-radius: 12px; font-size: 11px; padding: 1px 5px; }
 #tools #tools-more { display: none; }
 #extra-tools { display: contents; }
@@ -445,7 +446,20 @@ details.adv .path { font-size: 12px; }
 .render-list .r.num span:first-child { flex: 1; }
 .render-msg { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); z-index: 6; background: var(--panel); border-radius: 12px; padding: 12px 18px; max-width: min(460px, 70%); box-shadow: 0 6px 24px #0004; }
 .render-msg.error { color: #a32b25; }
-@container vp (max-width: 700px) { .render-panel { top: auto; left: 12px; width: auto; height: 45%; } }
+/* Sun and time (#393): the daylight under the slider, and each window's hours */
+.sun-track { position: relative; height: 8px; margin: 0 2px; }
+.sun-track::before { content: ''; position: absolute; left: 8px; right: 8px; top: 2px; height: 4px; border-radius: 2px; background: var(--btn); }
+.sun-track .day { position: absolute; top: 2px; height: 4px; background: #e8b23c; }
+.sun-track .mark { position: absolute; top: 0; width: 2px; height: 8px; margin-left: -1px; background: #8a5a00; }
+.sun-marks { margin: 2px 0; }
+.sun-note { font-size: 11px; margin: 4px 0; }
+.sun summary { cursor: pointer; }
+.sun summary h5 { display: inline-block; }
+.sun-windows h6 { margin: 6px 0 2px; font-size: 11px; }
+.sun-windows ul { list-style: none; margin: 0; padding: 0; }
+.sun-windows li { display: grid; grid-template-columns: 1fr auto; column-gap: 8px; padding: 2px; }
+.sun-windows li small { grid-column: 1 / -1; font-size: 11px; }
+@container vp (max-width: 700px) { .render-panel { top: auto; left: 12px; width: auto; height: 45%; } .render-floors { top: 64px; } }
 /* Render · Live (#81) and control (#82): status, the stale flag and control badge on the view, the inspector, the enable dialog */
 .render-live-why { font-size: 11px; margin: 4px 0; }
 .render-live-status { margin: 4px 0; line-height: 1.35; }

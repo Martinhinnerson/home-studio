@@ -1,6 +1,6 @@
 // #207: the pure parts of the shared controls and the theme choice.
 import { expect, test } from 'bun:test';
-import { MIXED, fieldState, filterItems, readNumber } from '../src/app/controls.ts';
+import { MIXED, editRefusal, fieldState, filterItems, readNumber } from '../src/app/controls.ts';
 import { readThickness } from '../src/app/panel-buildup.ts';
 import { resolveTheme, themeChoice } from '../src/app/theme.ts';
 
@@ -20,6 +20,18 @@ test('readNumber: units, decimal comma, empty, limits', () => {
   expect(readNumber('12 m', { unit: '°' }).ok).toBe(false);
   expect(readNumber('0.1', { min: 0.2 })).toEqual({ ok: false, message: 'At least 0.2' });
   expect(readNumber('91', { unit: '°', max: 90 })).toEqual({ ok: false, message: 'At most 90°' });
+});
+
+test('editRefusal: a confirmed measurement puts the old value back, other refusals keep what was typed', () => {
+  expect(editRefusal({ refusal: 'x' }, true)).toBeUndefined();
+  expect(editRefusal({ refusal: 'Too thick' }, false)).toBe('Too thick');
+  expect(editRefusal({ refusal: 'Wall w1 length is confirmed (4.20 m); unlock to change. Confirmed measurements would change: w1:length 4.20 m → 5.00 m.' }, false))
+    .toEqual({ message: 'Wall w1 length is confirmed (4.20 m); unlock to change', revert: true });
+});
+
+test('readNumber: a coordinate may be over 50 m', () => {
+  expect(readNumber('62', { unit: 'm' }).ok).toBe(false);
+  expect(readNumber('62', { unit: 'm', ambiguousAbove: 1000 })).toEqual({ ok: true, value: 62 });
 });
 
 test('filterItems: every word, starts-with first', () => {

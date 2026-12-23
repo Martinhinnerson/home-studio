@@ -157,14 +157,16 @@ export class Cutaway {
     this.clones.delete(root);
   }
 
-  private patch(mat: THREE.Material): void {
+  /** Make a material discard what lies in a lowered wall (highlight.ts draws its mask with this too). */
+  patch(mat: THREE.Material): void {
     const u = this.uniforms;
     mat.customProgramCacheKey = () => PATCH_KEY;
     mat.onBeforeCompile = (shader) => {
       Object.assign(shader.uniforms, u);
-      shader.vertexShader = 'varying vec3 vCutPos;\n' + shader.vertexShader.replace('#include <begin_vertex>',
+      // centroid: at an antialiased edge a position outside the triangle would slip past the box
+      shader.vertexShader = 'centroid varying vec3 vCutPos;\n' + shader.vertexShader.replace('#include <begin_vertex>',
         '#include <begin_vertex>\n  vCutPos = (modelMatrix * vec4(transformed, 1.0)).xyz;');
-      shader.fragmentShader = `varying vec3 vCutPos;
+      shader.fragmentShader = `centroid varying vec3 vCutPos;
 uniform vec4 uCutLow[${MAX_BOXES}]; uniform vec4 uCutLowY[${MAX_BOXES}]; uniform int uCutLowN;\n` + shader.fragmentShader.replace('#include <clipping_planes_fragment>',
         `#include <clipping_planes_fragment>
   for (int i = 0; i < ${MAX_BOXES}; i++) {

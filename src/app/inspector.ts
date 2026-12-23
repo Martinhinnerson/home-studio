@@ -88,10 +88,3 @@ export function describe(ed: Editor, s: Selection): Described {
 export function fmt(n: number): string {
   return Math.abs(n * 100 - Math.round(n * 100)) < 1e-9 ? n.toFixed(2) : String(n);
 }
-
-/** A typed number: a comma or a point, spaces and a trailing unit are fine ("2,5", "0.3 m"). */
-export function parseNum(text: string): number | null {
-  const t = text.trim().replace(/\s*(m|cm|°)$/i, '').replace(',', '.');
-  if (!/^[-+]?(\d+\.?\d*|\.\d+)$/.test(t)) return null;
-  return Number(t);
-}

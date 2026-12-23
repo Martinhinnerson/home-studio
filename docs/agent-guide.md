@@ -327,11 +327,14 @@ A recipe saves calls and the geometry work, not always bytes: `recipe show` (abo
 
 ## Sun study (`sun`, H6 #265)
 
-`bun src/cli/main.ts sun <house.yaml> [--date YYYY-MM-DD[,..]] [--lat N --lon E] [--north DEG] [--tz H] [--json]` prints, per outer-wall window,
+`bun src/cli/main.ts sun <house.yaml> [--date YYYY-MM-DD[,..]] [--lat N --lon E] [--north DEG] [--tz ZONE|H] [--json]` prints, per outer-wall window,
 the hours of direct sun on a day (default: the four equinox/solstice dates). Location comes from `site.latitude`/`site.longitude`, else `--lat/--lon`.
-A window is lit when the sun is above the horizon, in front of the facade and not blocked by the house's own walls (box ray test).
-Plan +y is north unless `--north` gives its compass bearing. Not modelled yet: roofs, terrain, neighbours, terrace shade, weather/production.
-Code: `src/core/solar.ts` (NOAA position, sunrise/sunset), `src/core/sun-study.ts`, `src/cli/sun.ts`.
+`--tz Europe/Stockholm` gives clock times with daylight saving; a number is a fixed UTC offset (default: longitude/15, rounded, no daylight saving).
+A window is lit when the sun is above the horizon, in front of the facade and not blocked by the house's own walls (angled ones too) or roof slopes (overhangs).
+One ray from the middle of each window, sampled every 10 minutes. Plan +y is north unless `--north` gives its compass bearing.
+Not modelled yet: gable triangles, balconies, dormers' own roofs, terrain, neighbours, terrace shade, weather/production.
+The editor's Render view has the same study under "Sun and time": date, time slider with sunrise and sunset, and hours per window of the viewed floor, in the browser's time zone (+y north).
+Code: `src/core/solar.ts` (NOAA position, sunrise/sunset, time zones), `src/core/sun-study.ts`, `src/cli/sun.ts`, `src/app/render-sun.ts`.
 
 ## Cut and fill: `cutfill`
 `hs cutfill before.yaml after.yaml [--boundary B] [--step 0.25] [--depth 4] [--zones] [--swell F] [--shrink F] [--json]` compares the two houses' solved ground inside a boundary and reports excavation (cut) and fill separately in m³, with net, area, grid resolution and an error estimate. Read-only. Pure core: `src/geom/cut-fill.ts`.
@@ -429,9 +432,10 @@ Not yet: photo/image registration (underlay calibration #224 is the starting poi
 
 ## Saved views and walkthrough paths (`views`, G3 #258, first slice)
 Project scope, in the house file: `views: [{id, name, camera: {position: [x,y,z], target: [x,y,z], fov?, ortho?}, floor?, cutaway?, layers?: [lighting|temperature|availability]}]` (house coordinates, metres; `cutaway: true` = walls near the camera cut away; `layers` = exactly these on) and `paths: [{id, name, duration?: seconds, views: [view id ...]}]` or `keyframes: [{at: seconds, camera, floor?, cutaway?, layers?}]` (one of the two). Views are evenly spaced over `duration` (default 3 s a leg); keyframes keep their `at`, stretched to `duration`. Schema and normalize check them (unknown layer, duplicate id, a path naming a missing view, `at` not increasing).
-`hs views house.yaml list [--json]` shows them. `hs views house.yaml export-path <id> [--fps 30]` prints JSON `{path, fps, duration, frames, keyframes:[{frame, t, camera:{position,target,fov?}, floor?, cutaway?, layers?, view}]}` sampled for a renderer: each leg eases in and out (smoothstep), the target moves straight, the camera turns about it by the shortest arc, floor/cutaway/layers switch at a leg's halfway point. Exit 4 for an unknown path.
+Change views with edit commands (`hs edit`, one batch, comments and ids kept): `view.add {name, camera, id?, floor?, cutaway?, layers?}`, `view.set {view, name?, camera?, floor?, cutaway?, layers?}` (null removes all but the camera), `view.move {view, to}` (0 is first) and `view.delete {view, drop_refs?}` (refused while a walkthrough uses the view; `drop_refs` takes it out, and removes a path left empty). `floor` is a floor id or `all` (the whole house and garden). `hs views house.yaml list [--json]` shows them. `hs views house.yaml export-path <id> [--fps 30]` prints JSON `{path, fps, duration, frames, keyframes:[{frame, t, camera:{position,target,fov?}, floor?, cutaway?, layers?, view}]}` sampled for a renderer: each leg eases in and out (smoothstep), the target moves straight, the camera turns about it by the shortest arc, floor/cutaway/layers switch at a leg's halfway point. Exit 4 for an unknown path.
 Viewer 1.5 (`getView()`, `setView(view, {transition: ms})`, `playPath(waypoints)`, `stopPath()`; maths in `src/viewer/view-tween.ts`, shape in `src/core/views.ts`): a transition of 0 or `prefers-reduced-motion: reduce` jumps; `fov`/`ortho` are stored and interpolated but not applied by the viewer yet. Device scope (this browser, `localStorage` key `house3d-views:<project>`, same shape; `src/viewer/view-store.ts`): on an id or name clash the project's view wins unless the device view has `override: true`.
-Not yet: editor UI (save, rename, recall, reorder), card integration (presets/`views`, #298), applying fov/ortho, remembering the last view across reopen, per-leg holds and easing, exporting to a video renderer.
+The editor (#387) has a Views button in the display column: save the camera, show, rename, update, reorder and delete, one undo step each. It applies `fov`, shows an `ortho` view in the Plan (`ortho` = metres shown top to bottom) and remembers each house's last camera in the browser (`localStorage` `home-studio:camera:<house>`, never in the file). It neither sets nor changes `layers`.
+Not yet: card integration (presets/`views`, #298), fov/ortho in the viewer, per-leg holds and easing, exporting to a video renderer.
 
 ## Architectural lighting (`lighting`, G2 #257, first slice)
 `hs lighting house.yaml [--floor F] [--room R] [--plane 0.8] [--step 0.2] [--json]` gives, per room, illuminance (lux) min/avg/max and uniformity (min/avg) on a horizontal plane `--plane` m above the floor (default 0; 0.8 = work plane), total lumens, W/m² when the room's lamps give `watts`, and an advisory flag `ok|low|high|no-target`.

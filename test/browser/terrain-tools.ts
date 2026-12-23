@@ -118,7 +118,10 @@ try {
     // the line's height in the inspector
     await props.locator('.ihead h3', { hasText: 'Contour line' }).waitFor();
     const hField = props.locator('.f', { hasText: 'Height' }).locator('input');
-    await hField.fill('0.45'); await hField.press('Enter');
+    await hField.fill(''); await hField.press('Enter');
+    assert.equal(await hField.getAttribute('aria-invalid'), 'true');
+    assert.equal((await terrain()).lines[lines0].h, 0.3, 'an empty height changes nothing');
+    await hField.fill('45 cm'); await hField.press('Enter');
     await p.waitForFunction((n) => (window as any).studio.ed.raw.site.terrain.lines[n].h === 0.45, lines0);
     await step();
     await ready();

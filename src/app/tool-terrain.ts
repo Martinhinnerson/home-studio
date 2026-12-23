@@ -162,7 +162,7 @@ export class TerrainTool extends Tool {
     const raw = this.vp.floorPoint(ev);
     if (!raw) return null;
     if (ev.altKey) return [r3(raw[0]), r3(raw[1])];
-    const site = this.ed.house?.site, t = this.terrain;
+    const site = this.snapSite, t = this.terrain;
     const cands: P[] = [];
     for (const q of t?.points ?? []) cands.push(q.at);
     for (const l of t?.lines ?? []) cands.push(...l.points);

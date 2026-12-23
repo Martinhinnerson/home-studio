@@ -99,10 +99,12 @@ export class ObjectStates {
   private hiddenRefs = new Set<string>();
   /** the last hide was "show only the selection" */
   isolated = false;
+  /** counts changes of what is hidden, for caches made from it */
+  version = 0;
 
   get hidden(): number { return this.hiddenMarks.present.length; }
   get locked(): number { return this.lockedMarks.present.length; }
-  clear(): void { this.hiddenMarks = new Marks(); this.lockedMarks = new Marks(); this.hiddenRefs.clear(); this.isolated = false; }
+  clear(): void { this.hiddenMarks = new Marks(); this.lockedMarks = new Marks(); this.hiddenRefs.clear(); this.isolated = false; this.version++; }
 
   /** Hide things. A door or window belongs to its wall: it is not hidden alone. Returns how many were hidden. */
   hide(raw: any, sels: Selection[]): number {
@@ -122,7 +124,7 @@ export class ObjectStates {
     this.isolated = true;
     this.refresh(raw);
   }
-  showAll(): void { this.hiddenMarks = new Marks(); this.hiddenRefs.clear(); this.isolated = false; }
+  showAll(): void { this.hiddenMarks = new Marks(); this.hiddenRefs.clear(); this.isolated = false; this.version++; }
 
   lock(raw: any, sels: Selection[]): void { for (const s of sels) this.lockedMarks.add(raw, s.path, s.label); }
   unlock(sels: Selection[]): void { for (const s of sels) this.lockedMarks.delete(s.path); }
@@ -155,6 +157,7 @@ export class ObjectStates {
   }
 
   private refresh(raw: any): void {
+    this.version++;
     this.hiddenRefs.clear();
     if (!this.hiddenMarks.list.length) { this.isolated = false; return; }
     const ids = uids(raw);

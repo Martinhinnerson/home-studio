@@ -14,7 +14,7 @@ export interface SiteUi {
   ed: Editor;
   add: (title: string, ...rows: (HTMLElement | null | false)[]) => void;
   row: (label: string, ...controls: (Node | string)[]) => HTMLElement;
-  num: (path: Path, value: unknown, unit: string, placeholder?: string) => HTMLElement;
+  num: (path: Path, value: unknown, unit: string, placeholder?: string) => Node;
   text: (path: Path, value: unknown, placeholder: string) => HTMLElement;
   mat: (path: Path, value: unknown, placeholder?: string, inherited?: string) => HTMLElement[];
   seg: (options: [string, string][], current: string, pick: (k: string) => void) => HTMLElement;

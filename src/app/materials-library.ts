@@ -7,7 +7,7 @@ import { palettePicker } from './palette-picker.ts';
 import { PATTERN_DEFS, patternCanvas, patternDef, patternFor } from './patterns.ts';
 import type { Doc } from './edits.ts';
 import type { Editor } from './editor.ts';
-import { searchMenu, type Field, type MenuItem } from './controls.ts';
+import { searchMenu, type Field, type MenuItem, type Refusal } from './controls.ts';
 import { icon } from './icons.ts';
 import { applyCommands, type EditCommand } from './commands.ts';
 import { MATERIAL_COVERS, materialUses } from '../core/ops/material.ts';
@@ -62,7 +62,7 @@ export function materialItems(custom: Record<string, MaterialSpec> = {}): MenuIt
   return [...own, ...lib].map(({ id, name, color }) => ({ value: id, label: name, color, ...(name === id ? {} : { hint: id }) }));
 }
 
-export interface MaterialFieldOptions { id: string; label: string; value: string; size?: number; placeholder?: string; commit: (value: string) => string | void }
+export interface MaterialFieldOptions { id: string; label: string; value: string; size?: number; placeholder?: string; commit: (value: string) => Refusal | void }
 
 /** A material field: the searchable menu of every material, or a typed #rrggbb. Empty is committed as ''. */
 export function materialField(ed: Editor, o: MaterialFieldOptions): Field {

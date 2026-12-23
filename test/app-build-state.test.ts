@@ -12,7 +12,7 @@ function fixture() {
   Object.defineProperty(globalThis, 'document', { configurable: true, value: { createElement: () => ({}) } });
   try {
     const ed = new Editor({
-      el: { appendChild() {} }, clearModel() {}, reframe() {}, requestRender() {},
+      el: { appendChild() {} }, clearModel() {}, reframe() {}, requestRender() {}, highlight: { set() {} },
       setFloors(floors: {id:string}[]) { calls.push(floors.map(f=>f.id).join(',')); },
       applyRoots() { calls.push('apply'); return true; },
     } as unknown as Viewport);

@@ -3,6 +3,7 @@ import { groundAt, solveTerrain } from '../geom/terrain.ts';
 import { LIB } from '../geom/furniture.ts';
 import type { Editor, Selection } from './editor.ts';
 import type { HouseDocument, Path } from './document.ts';
+import { editRefusal, numberField } from './controls.ts';
 import { itemPlace } from './edits.ts';
 import { r3 } from './snap.ts';
 
@@ -85,29 +86,15 @@ export function elevationInspector(ed: Editor, s: Selection): HTMLElement | null
     row.className = 'row';
     const label = document.createElement('label');
     label.textContent = title;
-    const control = document.createElement('input');
-    label.htmlFor = control.id = 'elevation-' + field;
-    // Text with a decimal keyboard: "2.50" in every locale; a comma is read as a point.
-    control.type = 'text';
-    control.inputMode = 'decimal';
-    control.required = true;
-    control.value = String(value);
-    control.onkeydown = ev => {
-      if (ev.key === 'Escape') control.value = String(value);
-      if (ev.key === 'Enter' || ev.key === 'Escape') control.blur();
-    };
-    control.onchange = () => {
-      const n = Number(control.value.trim().replace(/\s*m$/i, '').replace(',', '.'));
-      if (control.value.trim() === '' || !Number.isFinite(n) || (field === 'height' && n < 0.001)) {
-        ed.toast(`Enter ${field === 'height' ? 'a height of at least 0.001' : 'a distance in'} metres.`);
-        control.value = String(value);
-        return;
-      }
-      if (n !== value && !ed.edit(d => setElevation(d, path, field, n))) control.value = String(value);
-    };
+    const f = numberField({
+      unit: 'm', id: 'elevation-' + field, label: title, value: String(value), required: true, ambiguousAbove: 1000,
+      min: field === 'height' ? 0.001 : undefined,
+      commit: (n) => (n === value ? undefined : editRefusal(ed, ed.edit(d => setElevation(d, path, field, n!)))),
+    });
+    label.htmlFor = f.input.id;
     const vals = document.createElement('div');
     vals.className = 'vals';
-    vals.append(control);
+    vals.append(f.input, f.nodes[f.nodes.length - 1]!);
     row.append(label, vals);
     group.append(row);
     return vals;
@@ -118,7 +105,7 @@ export function elevationInspector(ed: Editor, s: Selection): HTMLElement | null
     reset.textContent = 'Reset';
     reset.title = 'Remove the base offset';
     reset.onclick = () => ed.edit(d => d.remove([...path, 'z']));
-    base.append(reset);
+    base.querySelector('input')!.after(reset);
   }
   const note = document.createElement('div');
   note.className = 'sub';

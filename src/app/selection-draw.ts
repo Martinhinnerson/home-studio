@@ -1,8 +1,13 @@
-// The outlines of a multiple selection's other things (#209): their footprints, in the selection's own
-// stroke. They are drawn again only when something changed, not at every step of a drag.
-import { Group } from 'three';
+// What the selection and the hover are drawn as (#373): the meshes highlight.ts outlines, or a stand-in
+// solid where the model has no mesh of its own (a wall, a door or window in its wall). Device symbols and
+// an area in the drawn site plan keep their strokes. Also the objects a box or a list selects from.
+import { ExtrudeGeometry, Group, Mesh, Object3D, Shape, ShapeGeometry, Vector2 } from 'three';
+import { FEATURE_TYPES } from '../core/site-features.ts';
 import type { Editor, Selection } from './editor.ts';
-import { selectionPrism } from './overlay.ts';
+import { floorWalls } from './edits.ts';
+import type { Mark } from './highlight.ts';
+import { selectionPrism, wallPoly } from './overlay.ts';
+import { deviceSymbols } from './plan-devices.ts';
 import { floorObjects, refOf, siteObjects, type P, type PlanObject } from './selection-set.ts';
 
 /** The objects of the level being viewed, without the hidden ones and the plan's hidden layers. */
@@ -20,16 +25,103 @@ export function footprints(ed: Editor, sels: Selection[]): Map<string, P[][]> {
   return new Map(want.size ? visibleObjects(ed).filter((o) => want.has(o.ref)).map((o) => [o.ref, o.polys]) : []);
 }
 
-const drawn = new WeakMap<Editor, string>();
-export function drawExtras(ed: Editor, extras: Selection[]): void {
-  const vp = ed.vp;
-  const key = extras.length && ed.house ? [ed.revision, ed.lastBuild?.revision, vp.mode, vp.site, vp.floor, ed.states.hidden, ...extras.map(refOf)].join('|') : '';
-  if ((drawn.get(ed) ?? '') === key) return;
-  drawn.set(ed, key);
-  if (!key) return ed.overlay.set('selection-extra', null);
-  const z = (vp.site ? ed.house!.site.grade : vp.floorZ()) + 0.02;
-  const cut = vp.mode === 'plan' ? 0 : ed.house!.floors[vp.floor]?.cut ?? 0;
-  const group = new Group();
-  for (const [ref, polys] of footprints(ed, extras)) for (const p of polys) group.add(selectionPrism(p, z, /\.walls\[\d+\]$/.test(ref) ? z + cut : z));
-  ed.overlay.set('selection-extra', group);
+/** Garden areas and ways that are ground to stand on, not things (#366). */
+const GROUND = new Set(['lawn', 'paving', 'bed', 'path', 'road', 'driveway']);
+
+/** A floor or ground surface: a room, or garden ground (a feature, or paving among the garden things).
+ *  The Select tool takes one by a double click. */
+export function isSurface(ed: Editor, s: Selection | null): boolean {
+  if (!s) return false;
+  if (s.kind === 'room') return true;
+  return s.path[0] === 'site' && (s.path[1] === 'features' || s.path[1] === 'outdoor') && s.path.length === 3 && GROUND.has(String((ed.doc?.get(s.path) as any)?.type));
+}
+
+/** A solid on a footprint, from z0 to z1 (flat when they are equal), standing in for a mesh. */
+function solid(poly: [number, number][], z0: number, z1: number, lowered = false): Mesh {
+  const shape = new Shape(poly.map(([x, y]) => new Vector2(x, y)));
+  const geometry = z1 > z0 ? new ExtrudeGeometry(shape, { depth: z1 - z0, bevelEnabled: false }) : new ShapeGeometry(shape);
+  geometry.translate(0, 0, z0);
+  const mesh = new Mesh(geometry);
+  mesh.userData = { solid: true, cutPatched: lowered };
+  return mesh;
+}
+
+function meshesOf(objs: Object3D[]): Mesh[] {
+  const out = new Set<Mesh>();
+  for (const o of objs) o.traverse((c) => {
+    const m = c as Mesh;
+    if (m.isMesh && [m.material].flat().some((x) => x.visible)) out.add(m);
+  });
+  return [...out];
+}
+
+/** The meshes to outline for one selected thing; strokes go into `strokes` instead. */
+function markOf(ed: Editor, s: Selection, strokes: Group): Mark | null {
+  const vp = ed.vp, doc = ed.doc!;
+  /** How high a wall (or what is in it) is drawn above its floor. */
+  const top = (f: { cut: number; height: number }) => vp.site || vp.wholeWalls || vp.mode === 'plan' ? f.height : Math.min(f.cut, f.height);
+  if (s.kind === 'opening') {
+    const fi = ed.floorOfSrc(s.wall!);
+    const wl = floorWalls(ed.raw, fi).find((w) => w.src === s.wall);
+    const op = doc.get(s.path) as any;
+    const f = ed.house?.floors[fi];
+    if (!wl || !op || !f) return null;
+    const width = op.width ?? (op.type === 'door' ? ed.house!.defaults.door_width : ed.house!.defaults.window_width);
+    const sill = op.type === 'door' || op.type === 'open' ? 0 : op.sill ?? f.sill;
+    const head = op.head ?? (op.type === 'door' ? f.door_height : f.head);
+    const poly = wallPoly(wl.from, wl.to, wl.thickness + 0.04, op.offset ?? 0, (op.offset ?? 0) + width);
+    return { meshes: [solid(poly, f.z + Math.min(sill, top(f)), f.z + Math.min(head, top(f)), vp.wholeWalls)] };
+  }
+  const floor = ed.house?.floors[ed.floorIndex];
+  if (vp.drafting && floor && s.path[0] === 'floors' && s.path[1] === ed.floorIndex) {
+    const symbol = deviceSymbols(floor).find(d => s.uid ? d.uid === s.uid : s.src && d.src === s.src);
+    if (symbol) {
+      for (const [x, y] of symbol.points) {
+        const ring = Array.from({ length: 24 }, (_, i): [number, number] => {
+          const angle = i * Math.PI / 12;
+          return [x + 0.14 * Math.cos(angle), y + 0.14 * Math.sin(angle)];
+        });
+        strokes.add(selectionPrism(ring, floor.z + 0.02, floor.z + 0.02));
+      }
+      return null;
+    }
+  }
+  // an area in the site plan: its own shape
+  const area = vp.site && vp.mode === 'plan' && s.uid ? ed.house?.site.features?.find((f) => f.uid === s.uid) : undefined;
+  if (area && FEATURE_TYPES[area.type]?.shape === 'area') {
+    const z = ed.house!.site.grade + 0.02, group = new Group();
+    group.name = 'selection-area';
+    group.add(selectionPrism(area.points as [number, number][], z, z));
+    strokes.add(group);
+    return null;
+  }
+  const surface = isSurface(ed, s);
+  let objs = vp.objectsWhere((x) => (s.uid ? x.uid === s.uid || String(x.uid ?? '').startsWith(s.uid + '/') : !!s.src && x.src === s.src));
+  // a room is its floor, not the unseen plate over it
+  if (s.kind === 'room') objs = objs.filter((o) => o.userData.role === 'floor');
+  const meshes = meshesOf(objs);
+  if (meshes.length) return { meshes, surface };
+  const fi = s.src ? ed.floorOfSrc(s.src) : 0, f = ed.house?.floors[fi];
+  if (s.kind === 'wall' && f) {
+    const wl = floorWalls(ed.raw, fi).find((w) => w.src === s.src);
+    if (wl) return { meshes: [solid(wallPoly(wl.from, wl.to, wl.thickness), f.z, f.z + top(f), vp.wholeWalls)] };
+  }
+  // anything else without a mesh (a room with no floor material): its footprint
+  const polys = footprints(ed, [s]).get(refOf(s));
+  if (!polys) return null;
+  const z = vp.site ? ed.house!.site.grade : vp.floorZ();
+  return { meshes: polys.map((p) => solid(p, z + 0.01, z + 0.01)), surface };
+}
+
+/** Outline the selection and what the pointer is over. */
+export function showSelection(ed: Editor): void {
+  const strokes = new Group(), marks: Mark[] = [];
+  let hover: Mark | null = null;
+  if (ed.doc) {
+    for (const s of ed.selected) { const m = markOf(ed, s, strokes); if (m) marks.push(m); }
+    const m = ed.hovered && markOf(ed, ed.hovered, new Group());
+    if (m) hover = { ...m, hover: true };
+  }
+  ed.vp.highlight.set(marks, hover);
+  ed.overlay.set('selection', strokes.children.length ? strokes : null);
 }

@@ -26,6 +26,7 @@ import * as rampOps from '../core/ops/ramp.ts';
 import * as styleOps from '../core/ops/opening-style.ts';
 import * as terrainOps from '../core/ops/terrain.ts';
 import * as certaintyOps from '../core/ops/certainty.ts';
+import * as viewOps from '../core/ops/view.ts';
 import { CertaintyError, certaintyChange, certaintyGuard, parseUnlock } from '../core/certainty.ts';
 import { setElevation } from './elevation.ts';
 import { itemPlace, moveItem, turnItem } from './edits.ts';
@@ -80,6 +81,7 @@ export type EditCommand = Base & (
   | { op: 'stair.add' | 'stair.set' | 'stair.delete'; floor?: string; stair?: string; [field: string]: unknown }
   | { op: 'stairwell.set'; stair?: string; [field: string]: unknown }
   | underlayOps.UnderlayCommand
+  | viewOps.ViewCommand
   | { op: 'feature.add' | 'feature.set' | 'feature.delete' | 'gate.add' | 'gate.set' | 'gate.delete' | 'ground.add'; feature?: string; gate?: string; [field: string]: unknown }
   | { op: 'roof.add' | 'roof.set'; roof?: string; [field: string]: unknown }
   | { op: 'roof.delete'; roof: string }
@@ -149,6 +151,7 @@ export const COMMANDS: { op: string; fields: string[]; summary: string; example:
   ...stairOps.STAIR_COMMANDS,
   ...wellOps.STAIRWELL_COMMANDS,
   ...underlayOps.UNDERLAY_COMMANDS,
+  ...viewOps.VIEW_COMMANDS,
   ...roofOps.ROOF_COMMANDS,
   ...roofWinOps.ROOFWIN_COMMANDS,
   ...balconyOps.BALCONY_COMMANDS,
@@ -417,6 +420,7 @@ class Run {
       case 'house.set': return push(c.op, settings.setHouse(doc, { name: c.name, language: c.language, defaults: c.defaults }));
       case 'floor.set': { const { op: _o, as: _a, floor, ...fields } = c; return push(c.op, settings.setFloor(doc, this.str(floor, 'floor'), fields)); }
       case 'site.set': { const { op: _o, as: _a, ...fields } = c; return push(c.op, settings.setSite(doc, fields)); }
+      case 'view.add': case 'view.set': case 'view.move': case 'view.delete': { const { as: _a, ...rest } = c; return push(c.op, viewOps.viewCommand(doc, rest as viewOps.ViewCommand)); }
       case 'floor.add':
         return push(c.op, ops.addFloor(doc, { id: c.id, z: this.optLen(c.z, 'z', true), height: this.optLen(c.height, 'height'), name: c.name === undefined ? undefined : this.str(c.name, 'name') }));
       case 'wall.add': {
@@ -803,7 +807,7 @@ function deviceExtra(c: Record<string, unknown>): Record<string, unknown> | unde
 }
 
 function targetOf(c: Record<string, unknown>): string {
-  for (const k of ['id', 'wall', 'opening', 'sensor', 'room', 'floor', 'name']) if (typeof c[k] === 'string') return c[k] as string;
+  for (const k of ['id', 'wall', 'opening', 'sensor', 'room', 'view', 'floor', 'name']) if (typeof c[k] === 'string') return c[k] as string;
   return '';
 }
 

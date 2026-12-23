@@ -1,0 +1,19 @@
+/* The Views control (#387): a list beside the display buttons, whose column holds its button. Colours are the theme's variables. */
+.views-menu { right: 64px; bottom: 60px; width: 300px; max-width: calc(100% - 72px); max-height: calc(100% - 72px); overflow: auto; z-index: 31; gap: 4px; align-content: start; color: var(--fg); text-align: left; }
+.views-menu ul { list-style: none; margin: 0; padding: 0; display: grid; gap: 2px; }
+.views-head, .views-row { display: flex; align-items: center; gap: 4px; }
+.views-head .head { flex: 1; }
+.views-menu button { border-color: transparent; background: transparent; }
+.views-menu button:hover:not(:disabled) { background: var(--btn); }
+.views-menu .views-name { flex: 1; min-width: 0; display: flex; align-items: baseline; justify-content: space-between; gap: 8px; text-align: left; }
+.views-name span { overflow-wrap: anywhere; }
+.views-name small { color: var(--muted); white-space: nowrap; }
+.views-more { flex: none; min-width: 32px; }
+.views-acts { display: flex; flex-wrap: wrap; gap: 4px; padding: 0 4px 6px; }
+.views-menu .views-acts button, .views-menu .views-add, .views-menu .views-form button { border-color: var(--line); }
+.views-menu .views-form button.primary { background: var(--btn-on); color: var(--on-accent); }
+.views-form { display: flex; flex-wrap: wrap; gap: 4px; padding: 2px; }
+.views-form input { flex: 1 1 100%; min-width: 0; }
+.views-menu p { margin: 4px 10px; }
+.rendering .views-menu { display: none; }
+@media (max-width: 820px) { .views-menu { right: 60px; bottom: 58px; } }

@@ -3,7 +3,7 @@
 // Nothing here writes the file directly; an empty field removes the setting (null).
 import { applyCommands, type EditCommand } from './commands.ts';
 import type { Editor } from './editor.ts';
-import { numberField, textField, type Field } from './controls.ts';
+import { editRefusal, numberField, textField, type Field, type Refusal } from './controls.ts';
 import { h } from './panel.ts';
 import { DEFAULT_KEYS, LANGUAGE_WARNING } from '../core/ops/settings.ts';
 
@@ -36,11 +36,7 @@ export function houseSection(ed: Editor, confirmFn: (m: string) => boolean = (m)
   const site = raw.site && typeof raw.site === 'object' ? raw.site : {};
   const eff = ed.house?.defaults as Record<string, unknown> | undefined;
   /** Run one command; why it was refused, or nothing. */
-  const refusal = (c: Record<string, unknown>): string | undefined => {
-    let why = 'The change was not applied';
-    const ok = ed.edit((d) => { try { applyCommands(d, [c as EditCommand]); } catch (e) { why = (e as Error).message; throw e; } });
-    return ok ? undefined : why;
-  };
+  const refusal = (c: Record<string, unknown>) => editRefusal(ed, ed.edit((d) => { applyCommands(d, [c as EditCommand]); }));
   const run = (c: Record<string, unknown>): boolean => refusal(c) === undefined;
   const root = h('details', { class: 'room-list house-site', 'data-house-site': '', open: '' });
   root.append(h('summary', {}, 'House & site'));
@@ -48,7 +44,7 @@ export function houseSection(ed: Editor, confirmFn: (m: string) => boolean = (m)
   const fieldRow = (label: string, f: Field) => { const { r, l } = row(label, ...f.nodes); l.setAttribute('for', f.input.id); return r; };
   const opts = (label: string, name: string, value: unknown, placeholder = '') =>
     ({ label, name, id: `hs-${name}`, placeholder, value: value === undefined || value === null ? undefined : String(value) });
-  const num = (label: string, name: string, value: unknown, unit: string, apply: (v: number | null) => string | undefined, placeholder = '') =>
+  const num = (label: string, name: string, value: unknown, unit: string, apply: (v: number | null) => Refusal | undefined, placeholder = '') =>
     fieldRow(label, numberField({ ...opts(label, name, value, placeholder), unit, commit: apply }));
 
   const hs = h('fieldset'); hs.append(h('legend', {}, 'house'));

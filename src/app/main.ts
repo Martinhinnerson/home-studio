@@ -29,6 +29,7 @@ import * as files from './files.ts';
 import { Panel, h } from './panel.ts';
 import { makeTools, MoveTool, PaintTool, SelectTool, type Tool } from './tools.ts';
 import { Viewport, type ViewMode } from './viewport.ts';
+import { initViews } from './views-panel.ts';
 import { Gesture } from './gesture.ts';
 import * as THREE from 'three';
 import { icon, mountIcons } from './icons.ts';
@@ -584,7 +585,7 @@ function status(): void {
   updateGuide();
   const hint = $('#hint'), note = currentToolNote();
   hint.textContent = note?.tool === tool.name ? note.text : vp.mode === 'plan' && tool.name === 'select'
-    ? 'Click to select, drag to move · drag the floor to pan · Shift: along an axis · Alt: no snapping · Ctrl/⌘: copy · Shift-drag selects a box'
+    ? 'Click to select, drag to move · drag the floor to pan · Shift: along an axis · Alt: no snapping · Ctrl/⌘: copy · Shift-drag selects a box · floors: double-click or the name tag'
     : tool.hint + ' Space-drag pans.';
   hint.title = hint.textContent;
   $('#context-bar').dataset.tool = tool.name;
@@ -743,7 +744,7 @@ vpEl.addEventListener('pointermove', (ev) => {
 }, true);
 // Alt suspends snapping, Shift keeps to an axis, Ctrl/⌘ copies: show it at once, without waiting for the pointer to move (#211, #360).
 let hovered: PointerEvent | null = null;
-vpEl.addEventListener('pointerleave', () => { hovered = null; });
+vpEl.addEventListener('pointerleave', () => { hovered = null; if (tool instanceof SelectTool) tool.leave(); });
 for (const type of ['keydown', 'keyup'] as const) window.addEventListener(type, e => {
   if (!['Shift', 'Alt', 'Control', 'Meta'].includes(e.key) || e.repeat || !ed.doc || ed.error) return;
   const now = (at: { clientX: number; clientY: number }) => new PointerEvent('pointermove', { clientX: at.clientX, clientY: at.clientY, pointerType: 'mouse',
@@ -1171,6 +1172,8 @@ $('#new-house').onclick = newHouse;
 window.addEventListener('pagehide', () => void ed.drafts.flush());
 document.addEventListener('visibilitychange', () => { if (document.hidden) void ed.drafts.flush(); });
 window.addEventListener('beforeunload', (e) => { if (ed.dirty) e.preventDefault(); });
+
+initViews({ ed, vp, setView, setFloor, setSite });
 
 // --- start: ?example=<name>, else offer the autosaved working copy -------------------------------
 setTool('select');

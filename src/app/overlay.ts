@@ -1,11 +1,12 @@
 // What the tools draw over the model: lines, boxes, markers and labels, in house coordinates,
-// always on top. Also the selection outline (the edges of the selected objects).
+// always on top. Also the strokes of a selection that has no mesh to outline (highlight.ts does the rest).
 
 import * as THREE from 'three';
 import { LineMaterial } from 'three/examples/jsm/lines/LineMaterial.js';
 import { LineSegments2 } from 'three/examples/jsm/lines/LineSegments2.js';
 import { LineSegmentsGeometry } from 'three/examples/jsm/lines/LineSegmentsGeometry.js';
 import type { Viewport } from './viewport.ts';
+import { HIGHLIGHT } from './highlight.ts';
 
 export const ACCENT = '#ff7a1a';
 export const DRAW = '#1769e0';
@@ -84,6 +85,16 @@ export class Overlay {
     for (const k of [...this.labels.keys()]) if (k.startsWith('room:')) this.label(k, null);
   }
 
+  /** The room (its src) whose name tag is under a client point, or null. */
+  roomTagAt(x: number, y: number): string | null {
+    for (const [name, { el }] of this.labels) {
+      if (!name.startsWith('room:') || el.style.visibility === 'hidden') continue;
+      const r = el.getBoundingClientRect();
+      if (x >= r.left && x <= r.right && y >= r.top && y <= r.bottom) return name.slice(5);
+    }
+    return null;
+  }
+
   private placeLabels(): void {
     const placed: {x: number; y: number; w: number; h: number}[] = [];
     const dims: {x: number; y: number; w: number; h: number}[] = [];
@@ -159,8 +170,8 @@ function selectionStroke(segments: number[]): THREE.Group {
   const group = new THREE.Group();
   if (!segments.length) return group;
   // Screen-space strokes keep their width through zoom and on high-DPI screens.
-  // The dark border gives the orange edge contrast over both light and dark materials.
-  for (const [order, color, linewidth] of [[8, '#312116', 6], [9, '#ff962e', 3]] as const) {
+  // The white border gives the line contrast over both light and dark materials.
+  for (const [order, color, linewidth] of [[8, '#ffffff', 4], [9, HIGHLIGHT, 2]] as const) {
     const geometry = new LineSegmentsGeometry().setPositions(segments);
     const material = new LineMaterial({ color, linewidth, depthTest: false, depthWrite: false, transparent: true, toneMapped: false });
     const line = new LineSegments2(geometry, material);
@@ -184,34 +195,4 @@ export function marker(p: [number, number, number], color = DRAW, size = 0.09): 
   const m = new THREE.Mesh(new THREE.SphereGeometry(size, 12, 8), new THREE.MeshBasicMaterial({ color, depthTest: false, transparent: true }));
   m.position.set(p[0], p[1], p[2]);
   return m;
-}
-
-/** The edges of these objects (their parts), placed in house coordinates. */
-export function outlineOf(objs: THREE.Object3D[], root: THREE.Object3D): THREE.Group {
-  root.updateMatrixWorld(true);
-  const inv = new THREE.Matrix4().copy(root.matrixWorld).invert();
-  const transform = new THREE.Matrix4();
-  const vertex = new THREE.Vector3();
-  const segments: number[] = [];
-  const seen = new Set<THREE.Object3D>();
-  for (const o of objs)
-    o.traverse((c) => {
-      const m = c as THREE.Mesh;
-      if (!m.isMesh || seen.has(m) || !visibleUp(c)) return;
-      seen.add(m);
-      const edges = new THREE.EdgesGeometry(m.geometry, 25);
-      const positions = edges.getAttribute('position');
-      transform.multiplyMatrices(inv, m.matrixWorld);
-      for (let i = 0; i < positions.count; i++) {
-        vertex.fromBufferAttribute(positions, i).applyMatrix4(transform);
-        segments.push(vertex.x, vertex.y, vertex.z);
-      }
-      edges.dispose();
-    });
-  return selectionStroke(segments);
-}
-
-function visibleUp(o: THREE.Object3D | null): boolean {
-  for (; o; o = o.parent) if (!o.visible) return false;
-  return true;
 }

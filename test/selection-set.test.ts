@@ -5,6 +5,7 @@ import { applyCommands, type EditCommand } from '../src/app/commands.ts';
 import { Editor, type Selection } from '../src/app/editor.ts';
 import { ObjectStates } from '../src/app/object-states.ts';
 import { copyToFloor, deleteSelection, moveSelection, selectObjects, toggle, toggleLock } from '../src/app/selection-actions.ts';
+import { Tool } from '../src/app/tool-base.ts';
 import { floorObjects, inBox, inRoom, refOf, roomUnder } from '../src/app/selection-set.ts';
 import type { Viewport } from '../src/app/viewport.ts';
 import { HouseDocument } from '../src/core/document.ts';
@@ -164,6 +165,35 @@ describe('hidden', () => {
     expect(shown().furniture.map((f) => f.at)).toEqual([[4.5, 2]]);
     ed.states.showAll();
     expect(shown().furniture).toHaveLength(2);
+  });
+  test('hidden things are no snap or grab targets until shown again (#375)', () => {
+    class Probe extends Tool {
+      readonly name = 'probe';
+      readonly hint = '';
+      lines() { return this.walls.map((w) => w.src); }
+      at(x: number, y: number, alt = false) { this.p = [x, y]; const s = this.snap({ altKey: alt } as PointerEvent, undefined, undefined, false)!; return [s.kind, ...s.p]; }
+      private p: [number, number] = [0, 0];
+      protected pointerPoint() { return this.p; }
+    }
+    ed.gridStep = 0.5;
+    Object.assign(ed.vp, { mode: 'plan', floor: 0, metresPerPixel: () => 0.01 });
+    const probe = new Probe(ed);
+    expect(probe.at(6.02, 0.03)).toEqual(['end', 6, 0]);
+    pick('main.walls[0]', 'main.walls[1]', 'main.rooms[0]', 'main.rooms[1]');
+    ed.states.hide(ed.raw, ed.selected);
+    expect(probe.lines()).toEqual(['main.walls[2]', 'main.walls[3]']);
+    expect(probe.at(6.02, 0.03)).toEqual(['grid', 6, 0]);
+    expect(probe.at(6.02, 0.03, true)).toEqual(['none', 6.02, 0.03]);
+    // a hidden wall still stretches with the one it is joined to
+    cmd({ op: 'wall.move', wall: 'main.walls[2]', by: [0, 1] });
+    expect(floor().walls[1].to).toEqual([6, 5]);
+    ed.states.showAll();
+    expect(probe.at(6.02, 0.03)).toEqual(['end', 6, 0]);
+    // isolating hides too
+    selectObjects(ed, [{ ref: 'oak' }]);
+    ed.states.isolate(ed.raw, ed.selected);
+    expect(probe.lines()).toEqual([]);
+    expect(probe.at(6.02, 0.03)[0]).toBe('grid');
   });
   test('a window is not hidden alone', () => {
     ed.select(ed.openingSel('main.walls[0]', 0));

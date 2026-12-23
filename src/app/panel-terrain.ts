@@ -4,6 +4,7 @@
 // is one terrain.* command (src/core/ops/terrain.ts) through applyCommands: one undo step.
 
 import { applyCommands, type EditCommand } from './commands.ts';
+import { editRefusal, numberField, readNumber, type Refusal } from './controls.ts';
 import type { Editor, Selection } from './editor.ts';
 import { fmt } from './inspector.ts';
 import { h } from './panel.ts';
@@ -15,34 +16,37 @@ const CORNERS = ['SW', 'SE', 'NE', 'NW'];
 /** Run one command: one undo step (a refusal shows as the editor's toast and changes nothing). */
 const run = (ed: Editor, c: Record<string, unknown>): boolean => ed.edit((d) => { applyCommands(d, [c as EditCommand]); });
 
-/** A number field that runs `apply` with the new number (blank or not a number puts the old value back). */
-function numField(value: number | undefined, label: string, apply: (n: number) => void, placeholder = ''): HTMLElement {
+/** A shared number field in metres (controls.ts) that runs `apply` with the new number, rounded to mm. A
+ *  coordinate may be over 50 m, so only a unit says cm. */
+function numField(value: number | undefined, label: string, id: string, apply: (n: number) => Refusal | undefined, placeholder = ''): HTMLElement[] {
   const shown = value === undefined || !Number.isFinite(value) ? '' : fmt(value);
-  const i = h('input', { type: 'text', inputmode: 'decimal', value: shown, placeholder, 'aria-label': label }) as HTMLInputElement;
-  i.onchange = () => {
-    const n = parseFloat(i.value.replace(',', '.').replace(/\s*m$/, ''));
-    if (!Number.isFinite(n)) { i.value = shown; return; }
-    if (n !== value) apply(Math.round(n * 1000) / 1000);
-  };
-  return h('span', { class: 'unit' }, i, h('i', {}, 'm'));
+  const field = numberField({
+    unit: 'm', id, label, value: shown, placeholder, required: true, ambiguousAbove: 1000,
+    commit: (v) => {
+      const n = Math.round(v! * 1000) / 1000;
+      return n === value ? undefined : apply(n);
+    },
+  });
+  return [h('span', { class: 'unit' }, field.input, h('i', {}, 'm')), field.nodes[field.nodes.length - 1]!];
 }
 
 /** The sections of a selected terrain control (site.terrain.points[i] or lines[i]). */
 export function terrainSections(ui: SiteUi, s: Selection, v: any): boolean {
   const ed = ui.ed, point = s.path[2] === 'points', src = `site.terrain.${s.path[2]}[${s.path[3]}]`;
   const set = (fields: Record<string, unknown>) => run(ed, point ? { op: 'terrain.point.set', point: src, ...fields } : { op: 'terrain.line.set', line: src, ...fields });
+  const typed = (fields: Record<string, unknown>) => editRefusal(ed, set(fields));
   const built = point ? ed.house?.site.terrain?.points[Number(s.path[3])] : ed.house?.site.terrain?.lines[Number(s.path[3])];
   const name = h('input', { type: 'text', value: typeof v.name === 'string' ? v.name : '', placeholder: built?.name ?? (point ? `Point ${Number(s.path[3]) + 1}` : v.flat ? `Pad ${Number(s.path[3]) + 1}` : `Line ${Number(s.path[3]) + 1}`), 'data-terrain-name': '' }) as HTMLInputElement;
   name.onchange = () => { const x = name.value.trim(); if (x !== (v.name ?? '')) set({ name: x || null }); };
   const what = point ? 'Spot height' : v.flat ? 'Pad' : 'Contour line';
   ui.add(what,
     ui.row('Name', name),
-    ui.row('Height', numField(Number(v.h), 'Height above the garden\'s level', (n) => set({ h: n }))),
+    ui.row('Height', ...numField(Number(v.h), 'Height above the garden\'s level', `${src}-h`, (n) => typed({ h: n }))),
     h('div', { class: 'sub' }, `Metres above the garden's level (grade ${fmt(ed.house?.site.grade ?? 0)} m).${point ? '' : ' Every point on the line is at this height.'}`));
   if (point) {
     const at: number[] = Array.isArray(v.at) ? v.at.map(Number) : [0, 0];
     ui.add('Where',
-      ui.row('At', numField(at[0], 'x', (n) => set({ at: [n, at[1]] })), numField(at[1], 'y', (n) => set({ at: [at[0], n] }))));
+      ui.row('At', ...numField(at[0], 'x', `${src}-x`, (n) => typed({ at: [n, at[1]] })), ...numField(at[1], 'y', `${src}-y`, (n) => typed({ at: [at[0], n] }))));
     return true;
   }
   const closed = v.closed === true, flat = v.flat === true, pts: number[][] = Array.isArray(v.points) ? v.points : [];
@@ -70,32 +74,36 @@ export function terrainOverview(el: HTMLElement, ed: Editor): void {
   sec.append(h('div', { class: 'sub' }, `Heights in metres above the garden's level (grade ${fmt(site.grade)} m) at the plot's corners: a plain slope. Points, contour lines and pads: the Terrain tool.`));
   // the four corners, laid out as the plot is: north above south
   const cornerField = (k: number) => {
-    const f = numField(corners?.[k], `${CORNERS[k]} corner height`, (n) => {
+    const [box, error] = numField(corners?.[k], `${CORNERS[k]} corner height`, `terrain-corner-${CORNERS[k].toLowerCase()}`, (n) => {
       const next = (corners ?? [0, 0, 0, 0]).slice();
       next[k] = n;
-      run(ed, { op: 'terrain.set', corners: next });
+      return editRefusal(ed, run(ed, { op: 'terrain.set', corners: next }));
     }, '0');
-    f.querySelector('input')!.setAttribute('data-corner', CORNERS[k].toLowerCase());
-    return h('label', { class: 'corner' }, h('span', {}, CORNERS[k]), f);
+    box!.querySelector('input')!.setAttribute('data-corner', CORNERS[k].toLowerCase());
+    return h('label', { class: 'corner' }, h('span', {}, CORNERS[k]), box!, error!);
   };
   const grid = h('div', { class: 'terrain-corners', style: 'display:grid;grid-template-columns:1fr 1fr;gap:4px 10px;margin:4px 0' },
     cornerField(3), cornerField(2), cornerField(0), cornerField(1));
   sec.append(grid);
   // the slope helper: falls X m towards a side, level at the house
   const now = cornersSlope(corners);
-  const fall = h('input', { type: 'text', inputmode: 'decimal', value: now ? fmt(now.fall) : '', placeholder: '1', 'aria-label': 'Fall across the plot', id: 'terrain-fall', style: 'width:4em' }) as HTMLInputElement;
+  const fallRule = { unit: 'm', required: true } as const;
+  const fallField = numberField({ ...fallRule, id: 'terrain-fall', label: 'Fall across the plot', value: now ? fmt(now.fall) : '', placeholder: '1', commit: () => {} });
+  const fall = fallField.input, fallError = fallField.nodes[fallField.nodes.length - 1]!;
+  fall.style.width = '4em';
   const dir = h('select', { 'aria-label': 'Towards', id: 'terrain-towards' }) as HTMLSelectElement;
   for (const d of DIRS) dir.append(new Option(DIR_NAMES[d], d));
   dir.value = now?.dir ?? 's';
   const apply = h('button', { id: 'terrain-slope-apply', title: 'Set the corners to this slope; the ground stays level with the garden at the house' }, 'Apply') as HTMLButtonElement;
   apply.onclick = () => {
-    const n = parseFloat(fall.value.replace(',', '.'));
-    if (!Number.isFinite(n)) return void ed.toast('Give the fall in metres, for example 1.5.');
+    const r = readNumber(fall.value, fallRule);
+    if (!r.ok) return fallField.error('Give the fall in metres, for example 1.5.');
+    const n = r.value!;
     const fp = site.footprint, anchor: [number, number] = [(fp[0] + fp[2]) / 2, (fp[1] + fp[3]) / 2];
     run(ed, { op: 'terrain.set', corners: slopeCorners(site.plot, n, dir.value as Dir, anchor) });
   };
   sec.append(h('div', { class: 'terrain-slope', style: 'display:flex;flex-wrap:wrap;align-items:center;gap:6px;margin:6px 0' },
-    h('span', {}, 'Falls'), h('span', { class: 'unit' }, fall, h('i', {}, 'm')), h('span', {}, 'towards'), dir, apply));
+    h('span', {}, 'Falls'), h('span', { class: 'unit' }, fall, h('i', {}, 'm')), h('span', {}, 'towards'), dir, apply, fallError));
   if (corners) {
     const flat = h('button', { id: 'terrain-flat', title: 'Remove the corner heights' }, 'Level the corners') as HTMLButtonElement;
     flat.onclick = () => run(ed, { op: 'terrain.set', corners: null });

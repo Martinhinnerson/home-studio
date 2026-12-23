@@ -27,6 +27,7 @@ floors:
       - {key: living, name: Living, rects: [[0, 0, 9, 6]], floor: wood_floor}
     furniture:
       - {id: chair, type: chair, name: Chair, at: [2, 2]}
+      - {id: bench, type: box, name: Bench, at: [6, 4], size: [1.2, 0.4, 0.5], confirmed: [size]}
 `;
 const folder = await mkdtemp(join(tmpdir(), 'certainty-'));
 await Bun.write(join(folder, 'house.yaml'), HOUSE);
@@ -68,6 +69,27 @@ try {
   await ready();
   assert.match(await toast(), /Floor main height is confirmed \(2\.50 m\); unlock to change/);
   assert.deepEqual(await state(), original, 'a refused inspector edit changes neither the file nor the history');
+  /** A refused field: the old value again, the reason beside it, and nothing changed. */
+  const refusedAt = async (input: ReturnType<typeof field>, value: string, message: RegExp) => {
+    assert.equal(await input.inputValue(), value, 'the old value is back');
+    assert.match((await page.locator(`#${await input.getAttribute('aria-describedby')}`).textContent())!, message);
+    assert.equal(await input.getAttribute('aria-invalid'), null, 'what it shows is the file\'s value');
+    assert.deepEqual(await state(), original);
+  };
+  await refusedAt(field('height'), '2.5', /^Floor main height is confirmed \(2\.50 m\); unlock to change$/);
+  // the sections of a wall (a raw set) and of an item (item.set)
+  await page.evaluate(() => { const { ed } = (window as any).studio; ed.select(ed.selectionFrom({ src: 'main.walls[0]' })); });
+  await field('End x').fill('10');
+  await page.keyboard.press('Tab');
+  await ready();
+  await refusedAt(field('End x'), '9.00', /Wall south length is confirmed \(9\.00 m\); unlock to change$/);
+  await page.evaluate(() => { const { ed } = (window as any).studio; ed.select(ed.selectionFrom({ uid: 'bench' })); });
+  await field('W × D × H w').fill('150 cm');
+  await page.keyboard.press('Tab');
+  await ready();
+  await refusedAt(field('W × D × H w'), '1.20', /bench size is confirmed.*unlock to change$/);
+  await page.evaluate(() => (window as any).studio.ed.select(null));
+  await page.click('#panel-tabs [data-tab=house]');
   await panel.getByText('z', { exact: true }).first().click();
   await field('z').fill('0.1');
   await page.keyboard.press('Enter');

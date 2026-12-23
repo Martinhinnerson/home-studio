@@ -3,8 +3,6 @@ import { describeChange, type Change } from './changes.ts';
 // each edit (debounced), autosave. Tools and the panel change the house only through edit().
 import type { ReadFile } from '../io/contracts.ts';
 
-import { Group } from 'three';
-import { deviceSymbols } from './plan-devices.ts';
 import type { House } from '../core/spec.ts';
 import { HouseDocument, type Path } from './document.ts';
 import { unknownMaterials, unknownMaterialText } from '../core/ops/material.ts';
@@ -12,17 +10,16 @@ import { floorId, floorWalls, openingAt, wallLine } from './edits.ts';
 import { DraftQueue, save as writeSource, type Source } from './files.ts';
 import { History } from './history.ts';
 import { ModelBuilder } from './model.ts';
-import { Overlay, outlineOf, selectionPrism, wallPoly } from './overlay.ts';
+import { Overlay } from './overlay.ts';
 import { project, wallUnder, type WallLine } from './snap.ts';
 import { planPicks, planScene, type PlanHit, type PlanPickOptions } from './plan-pick.ts';
 import { sitePick } from './site-pick.ts';
 import { hitSrc, terrainPick, terrainShape } from './terrain-edit.ts';
 import { anchor, follow, refOf, type SelectionAnchor } from './selection-set.ts';
-import { drawExtras } from './selection-draw.ts';
+import { showSelection } from './selection-draw.ts';
 import { ObjectStates } from './object-states.ts';
 import { applyUnlocks, assertCertainty, parseUnlock, takeGrantedUnlocks } from '../core/certainty.ts';
 import type { Viewport } from './viewport.ts';
-import { FEATURE_TYPES } from '../core/site-features.ts';
 
 export type SelKind = 'wall' | 'opening' | 'room' | 'item' | 'stair' | 'roof' | 'entry';
 
@@ -44,6 +41,8 @@ export class Editor {
   /** the rest of a multiple selection (#209); `selection` leads it */
   private extras: Selection[] = [];
   private anchors = new Map<Selection, SelectionAnchor>();
+  /** what the pointer is over (the Select tool), outlined faintly */
+  hovered: Selection | null = null;
   /** hidden and locked objects: this session only, never in the house file */
   readonly states = new ObjectStates();
   history = new History<Change>();
@@ -134,6 +133,7 @@ export class Editor {
       this.house = null;
       this.lastBuild = null;
       this.selection = null;
+      this.hovered = null;
       this.extras = [];
       this.anchors.clear();
       this.states.clear();
@@ -287,6 +287,7 @@ export class Editor {
       const changed = built.roots.filter((r) => r.node).length;
       this.engine = `build${built.engine === 'worker' ? '' : ' (page)'} · ${Math.round(built.ms)} ms · ${changed}/${built.roots.length} floors · ${Math.round(performance.now() - t1)} ms`;
       this.lastBuild = { revision, generation, ms: built.ms, total: performance.now() - t0, show: performance.now() - t1, changed: built.roots.filter((r) => r.node).map((r) => r.key), engine: built.engine };
+      this.hovered = null;
       this.drawSelection();
       this.emit('model');
       this.emit('status');
@@ -309,6 +310,7 @@ export class Editor {
   /** Select a thing, and with it the others of a multiple selection. */
   select(sel: Selection | null, others: Selection[] = []): void {
     this.selection = sel;
+    this.hovered = null;
     const seen = new Set(sel ? [refOf(sel)] : []);
     this.extras = sel ? others.filter((s) => !seen.has(refOf(s)) && !!seen.add(refOf(s))) : [];
     this.anchors = new Map(this.doc ? this.selected.map((s) => [s, anchor(this.doc!, s)]) : []);
@@ -408,55 +410,17 @@ export class Editor {
     return Math.max(0, (this.raw.floors ?? []).findIndex((f: any) => String(f?.id) === id));
   }
 
-  /** Outline the selection. */
+  /** Outline the selection (and what the pointer is over). */
   drawSelection(): void {
-    const s = this.selection;
-    drawExtras(this, this.extras);
-    if (!s || !this.doc) return this.overlay.set('selection', null);
-    if (s.kind === 'opening') {
-      const fi = this.floorOfSrc(s.wall!);
-      const wl = floorWalls(this.raw, fi).find((w) => w.src === s.wall);
-      const op = this.doc.get(s.path) as any;
-      const f = this.house?.floors[fi];
-      if (!wl || !op || !f) return this.overlay.set('selection', null);
-      const width = op.width ?? (op.type === 'door' ? this.house!.defaults.door_width : this.house!.defaults.window_width);
-      const sill = op.type === 'door' || op.type === 'open' ? 0 : op.sill ?? f.sill;
-      const head = op.head ?? (op.type === 'door' ? f.door_height : f.head);
-      const poly = wallPoly(wl.from, wl.to, wl.thickness + 0.04, op.offset ?? 0, (op.offset ?? 0) + width);
-      return this.overlay.set('selection', selectionPrism(poly, f.z + sill, f.z + head));
-    }
-    const floor = this.house?.floors[this.floorIndex];
-    if (this.vp.drafting && floor && s.path[0] === 'floors' && s.path[1] === this.floorIndex) {
-      const symbol = deviceSymbols(floor).find(d => s.uid ? d.uid === s.uid : s.src && d.src === s.src);
-      if (symbol) {
-        const group = new Group();
-        for (const [x, y] of symbol.points) {
-          const ring = Array.from({ length: 24 }, (_, i): [number, number] => {
-            const angle = i * Math.PI / 12;
-            return [x + 0.14 * Math.cos(angle), y + 0.14 * Math.sin(angle)];
-          });
-          group.add(selectionPrism(ring, floor.z + 0.02, floor.z + 0.02));
-        }
-        return this.overlay.set('selection', group);
-      }
-    }
-    // an area in the site plan: its own shape (its model is many strips, each of which would get an outline)
-    const area = this.vp.site && this.vp.mode === 'plan' && s.uid ? this.house?.site.features?.find((f) => f.uid === s.uid) : undefined;
-    if (area && FEATURE_TYPES[area.type]?.shape === 'area') {
-      const z = this.house!.site.grade + 0.02, group = new Group();
-      group.name = 'selection-area';
-      group.add(selectionPrism(area.points as [number, number][], z, z));
-      return this.overlay.set('selection', group);
-    }
-    const objs = this.vp.objectsWhere((x) => (s.uid ? x.uid === s.uid || String(x.uid ?? '').startsWith(s.uid + '/') : !!s.src && x.src === s.src));
-    if (objs.length) return this.overlay.set('selection', outlineOf(objs, this.vp.root));
-    if (s.kind === 'wall' && s.src) {
-      const fi = this.floorOfSrc(s.src);
-      const wl = floorWalls(this.raw, fi).find((w) => w.src === s.src);
-      const f = this.house?.floors[fi];
-      if (wl && f) return this.overlay.set('selection', selectionPrism(wallPoly(wl.from, wl.to, wl.thickness), f.z, f.z + (this.vp.site || this.vp.wholeWalls ? f.height : Math.min(f.cut, f.height))));
-    }
-    this.overlay.set('selection', null);
+    showSelection(this);
+  }
+
+  hover(sel: Selection | null): void {
+    const ref = (s: Selection | null) => (s ? refOf(s) : '');
+    if (this.selected.some((s) => ref(s) === ref(sel))) sel = null;
+    if (ref(sel) === ref(this.hovered)) return;
+    this.hovered = sel;
+    this.drawSelection();
   }
 
   /** The plan shape under the pointer, from the plan geometry (screen tolerance, visible layers,

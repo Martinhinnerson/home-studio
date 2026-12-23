@@ -1,13 +1,12 @@
 // Render (#79): the Simulated panel. Sun and time of day, weather, wind, lamps, doors and windows,
-// room occupancy and sensors, each driving the SimulatedStates source (render-sim.ts). Nothing here
+// room occupancy and sensors (the sun's controls: render-sun.ts), each driving the SimulatedStates source (render-sim.ts). Nothing here
 // talks to Home Assistant. Every control carries data-sim="..." so tests can find it.
 
 import { h } from './panel.ts';
-import { WEATHERS, SUN, type SimulatedStates, type Weather } from './render-sim.ts';
+import { WEATHERS, type SimulatedStates, type Weather } from './render-sim.ts';
 
 const WEATHER_LABEL: Record<Weather, string> = { clear: 'Clear', cloudy: 'Cloudy', rain: 'Rain', snow: 'Snow' };
 const COMPASS = ['N', 'NE', 'E', 'SE', 'S', 'SW', 'W', 'NW'];
-const hhmm = (m: number) => `${String(Math.floor(m / 60) % 24).padStart(2, '0')}:${String(m % 60).padStart(2, '0')}`;
 
 function section(title: string, ...kids: (string | Node)[]): HTMLElement {
   return h('section', { class: 'render-sec' }, h('h5', {}, title), ...kids);
@@ -20,27 +19,13 @@ function check(label: string, sim: string, on: boolean, change: (on: boolean) =>
   return h('label', { class: 'r' }, box, ' ', label);
 }
 
-/** The panel's element; rebuild it when the source changes (a new build of the draft). */
-export function simPanel(src: SimulatedStates): HTMLElement {
+/** The panel's element (`sun`: the Sun and time section, render-sun.ts); rebuild it when the source changes (a new build of the draft). */
+export function simPanel(src: SimulatedStates, sun: HTMLElement): HTMLElement {
   const s = src.settings, e = src.entities;
   const isOn = (id: string) => src.state(id)?.state === 'on';
   const root = h('div', { class: 'render-sim' });
 
-  // sun and time of day
-  const time = h('input', { type: 'range', min: '0', max: '1435', step: '5', 'data-sim': 'time', 'aria-label': 'Time of day' }) as HTMLInputElement;
-  time.value = String(s.minutes);
-  const date = h('input', { type: 'date', 'data-sim': 'date', 'aria-label': 'Date' }) as HTMLInputElement;
-  date.value = s.date;
-  const readout = h('span', { class: 'muted sun-readout' });
-  const showSun = () => {
-    const a = src.state(SUN)?.attributes ?? {};
-    const el = Number(a.elevation), az = Number(a.azimuth);
-    readout.textContent = `${hhmm(src.settings.minutes)} · sun ${el > 0 ? `${Math.round(el)}° up` : 'down'}, ${COMPASS[Math.round(az / 45) % 8]}`;
-  };
-  time.oninput = () => { src.update({ minutes: Number(time.value) }); showSun(); };
-  date.onchange = () => { if (date.value) { src.update({ date: date.value }); showSun(); } };
-  showSun();
-  root.append(section('Sun and time', h('div', { class: 'row' }, date, readout), time));
+  root.append(sun);
 
   // weather
   const wx = h('div', { class: 'seg', role: 'radiogroup', 'aria-label': 'Weather' });
@@ -49,7 +34,6 @@ export function simPanel(src: SimulatedStates): HTMLElement {
     b.onclick = () => {
       src.update({ weather: w });
       for (const x of wx.children) x.setAttribute('aria-checked', String(x === b));
-      showSun();
     };
     wx.append(b);
   }

@@ -114,7 +114,10 @@ try {
     const t = await state();
     assert.equal(t.yaml, original);
     assert.notEqual(t.view, s.view, 'the floor pans');
+    // a click on the floor is a click on empty space, a double click selects its room (#366)
     await click(3.5, 1);
+    assert.deepEqual((await state()).refs, []);
+    await page.mouse.dblclick(...await at(3.5, 1));
     assert.deepEqual((await state()).refs, ['main.rooms[0]']);
   }
 

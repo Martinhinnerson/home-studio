@@ -53,7 +53,7 @@ try {
   await page.waitForFunction(() => (window as any).studio.ed.raw.floors[0].facade_from === 1);
   await ready();
   // the new rows are editable; the plinth start goes through floor.set too
-  const row = panel.locator('.row', { has: page.locator('label', { hasText: /^facade_from$/ }) }).locator('input[type=number]');
+  const row = panel.locator('.row', { has: page.locator('label', { hasText: /^facade_from$/ }) }).locator('input');
   await row.fill('0.6');
   await row.press('Enter');
   await page.waitForFunction(() => (window as any).studio.ed.raw.floors[0].facade_from === 0.6);
@@ -77,6 +77,8 @@ try {
   await row.fill('-3');
   await row.press('Enter');
   assert.equal(await text(), sofar);
+  assert.equal(await row.getAttribute('aria-invalid'), 'true', 'the refusal shows at the field');
+  assert((await panel.locator(`#${await row.getAttribute('aria-describedby')}`).textContent())!.length > 0);
 
   for (let i = 0; i < 4; i++) await page.click('#undo');
   await page.waitForFunction(() => (window as any).studio.ed.raw.floors[0].facade === undefined);

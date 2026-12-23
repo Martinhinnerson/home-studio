@@ -4,6 +4,7 @@
 // Fields return their nodes side by side (no wrapper), so the panel's row layout styles them as before.
 // An invalid value is never committed: it stays in the field with the message beside it.
 
+import { confirmedRefusal } from '../core/certainty.ts';
 import { parseLength } from '../core/units.ts';
 
 /** Several values that differ (multiple selection). */
@@ -18,7 +19,19 @@ export function fieldState(value: FieldValue, placeholder = ''): { text: string;
 }
 
 export type Parsed<T> = { ok: true; value: T } | { ok: false; message: string };
-export interface NumberRule { unit?: string; min?: number; max?: number; required?: boolean }
+/** `ambiguousAbove`: a unitless length over this many metres is refused as a likely cm or mm (default 50). */
+export interface NumberRule { unit?: string; min?: number; max?: number; required?: boolean; ambiguousAbove?: number }
+
+/** Why a commit was refused. `revert` also puts the old value back in the field. */
+export type Refusal = string | { message: string; revert: true };
+
+/** What a field's commit returns after `ed.edit`: nothing when it went through, else why not. A change to a
+ *  confirmed measurement (#362) also puts the old value back. */
+export function editRefusal(ed: { refusal: string }, ok: boolean): Refusal | undefined {
+  if (ok) return;
+  const confirmed = confirmedRefusal(ed.refusal);
+  return confirmed ? { message: confirmed, revert: true } : ed.refusal || 'The change was not applied';
+}
 
 /** A typed number. Metres take units ("90 cm") and a decimal comma; degrees a trailing °. Empty is null. */
 export function readNumber(text: string, o: NumberRule = {}): Parsed<number | null> {
@@ -26,7 +39,7 @@ export function readNumber(text: string, o: NumberRule = {}): Parsed<number | nu
   if (!t) return o.required ? { ok: false, message: 'Enter a number' } : { ok: true, value: null };
   let n: number;
   if (o.unit === 'm') {
-    const r = parseLength(t, { signed: true });
+    const r = parseLength(t, { signed: true, ambiguousAbove: o.ambiguousAbove });
     if (!r.ok) return { ok: false, message: r.message };
     n = r.metres;
   } else {
@@ -62,8 +75,8 @@ export interface FieldOptions<T> {
   id?: string; name?: string; label: string; value: FieldValue; placeholder?: string; unit?: string;
   inputMode?: string; size?: number;
   parse: (text: string) => Parsed<T>;
-  /** Apply a valid value. A returned string is why it was refused; it shows beside the field. */
-  commit: (value: T, text: string) => string | void;
+  /** Apply a valid value. A returned refusal shows beside the field. */
+  commit: (value: T, text: string) => Refusal | void;
 }
 export interface Field {
   input: HTMLInputElement; nodes: HTMLElement[]; error(message: string): void;
@@ -103,6 +116,11 @@ export function textField<T>(o: FieldOptions<T>): Field {
     committed = input.value;              // the commit may re-render and remove this field
     const refused = o.commit(r.value, input.value);
     if (typeof refused === 'string') { committed = before; error.set(refused); }
+    else if (refused) {
+      committed = input.value = before;
+      error.set(refused.message);
+      input.removeAttribute('aria-invalid');            // the value shown is the file's again
+    }
   };
   const unit = o.unit ? document.createElement('span') : null;
   if (unit) { unit.className = 'unit'; unit.textContent = o.unit!; }
@@ -144,7 +162,7 @@ export interface SearchMenuOptions {
   items: MenuItem[] | (() => MenuItem[]);
   /** Refuse typed text that is not an item (a message), or accept it (''). Default: items only. */
   check?: (text: string) => string;
-  commit: (value: string) => string | void;
+  commit: (value: string) => Refusal | void;
 }
 
 /** A field with a list that filters as you type: arrows move, Enter picks, Escape closes (ARIA combobox). */

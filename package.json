@@ -33,6 +33,7 @@
     "test:wall-handles": "bun test/browser/wall-handles.ts",
     "test:selection": "bun test/browser/selection.ts",
     "test:proposal-review": "bun test/browser/proposal-review.ts",
+    "test:selection-highlight": "bun test/browser/selection-highlight.ts",
     "test:one-select": "bun test/browser/one-select.ts",
     "test:room-walls": "bun test/browser/room-walls.ts",
     "test:certainty": "bun test/browser/certainty.ts",
@@ -66,7 +67,9 @@
     "test:live": "bun test/browser/live.ts",
     "test:layers": "bun test/browser/layers.ts",
     "test:views": "bun test/browser/views.ts",
+    "test:sun": "bun test/browser/sun.ts",
     "test:styles": "bun test/browser/styles.ts",
+    "test:views-panel": "bun test/browser/views-panel.ts",
     "typecheck": "bun --bun tsc --noEmit"
   },
   "dependencies": {

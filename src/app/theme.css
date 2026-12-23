@@ -57,3 +57,8 @@ input[aria-invalid=true] { border-color: var(--danger); }
 :root[data-theme=dark] #panel button.link { color: var(--link); }
 :root[data-theme=dark] #toast { border: 1px solid var(--line); }
 :root[data-theme=dark] .task-marks span { background: #1b201df0; }
+/* the Home Assistant dialog's own style (ha-settings.ts) writes its colours out */
+:root[data-theme=dark] dialog.ha-settings { background: var(--panel); color: var(--fg); border-color: var(--line); }
+:root[data-theme=dark] dialog.ha-settings .ha-hint { color: var(--muted); }
+:root[data-theme=dark] dialog.ha-settings .ha-msg.ok { color: var(--accent-text); }
+:root[data-theme=dark] dialog.ha-settings .ha-msg.err { color: var(--danger); }

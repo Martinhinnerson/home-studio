@@ -16,6 +16,7 @@ import { h } from './panel.ts';
 import { PairBuilder, type Pair } from './render-build.ts';
 import { SimulatedStates } from './render-sim.ts';
 import { simPanel } from './render-panel.ts';
+import { sunSection, type SunSection } from './render-sun.ts';
 import { viewerModule, viewerKind } from './render-viewer.ts';
 import { LiveSession, haAvailability, houseKey, type HaAvailability } from './render-live.ts';
 import { houseEntities } from './ha-live.ts';
@@ -372,6 +373,7 @@ export class RenderMode {
 
   // --- the state source: Simulated or Live ------------------------------------------------------------
   private simEl: HTMLElement | null = null;
+  private sun: SunSection | null = null;
   private buildInfo = '';
 
   /** The house name the dev server knows the draft by. */
@@ -442,9 +444,16 @@ export class RenderMode {
     }
     const box = this.q('.render-controls');
     if (live && this.live) box.replaceChildren(this.live.panel);
-    else if (this.sim && this.viewer) box.replaceChildren(this.simEl ??= simPanel(this.sim));
+    else if (this.sim && this.viewer) box.replaceChildren(this.simEl ??= this.makeSimPanel(this.sim));
     else box.replaceChildren();
     if (notice) box.prepend(h('p', { class: 'render-live-notice', 'data-live': 'notice' }, notice));
+  }
+
+  private makeSimPanel(sim: SimulatedStates): HTMLElement {
+    const site = this.host.ed.house?.site;
+    this.sun = sunSection(sim, this.host.ed.house ?? null, site?.latitude != null && site.longitude != null);
+    this.sun.setFloor(this.floor);
+    return simPanel(sim, this.sun.el);
   }
 
   private floors(floors: Record<string, { name?: string }>, v: HouseViewer): void {
@@ -456,9 +465,11 @@ export class RenderMode {
       b.onclick = () => {
         this.floor = k;
         v.setFloor(k);
+        this.sun?.setFloor(k);
         for (const x of el.children) x.classList.toggle('on', x === b);
       };
       el.append(b);
     }
+    this.sun?.setFloor(this.floor);
   }
 }

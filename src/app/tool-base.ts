@@ -39,7 +39,7 @@ export abstract class Tool {
     return dist(q, s.p) < 1e-6 ? s : { p: [r3(q[0]), r3(q[1])], kind: 'axis' };
   }
 
-  private snapCtx: { floor: number; grid: number; ctx: SnapContext } | null = null;
+  private snapCtx: { floor: number; grid: number; hidden: number; ctx: SnapContext } | null = null;
   private prevSnap: SnapCandidate | null = null;
 
   abstract readonly name: string;
@@ -77,7 +77,12 @@ export abstract class Tool {
 
   protected get vp() { return this.ed.vp; }
   protected get ov(): ToolOverlay { return toolOverlay(this.ed.vp); }
-  protected get walls(): WallLine[] { return floorWalls(this.ed.raw, this.vp.floor); }
+  // What the tools snap to and take hold of leaves out what is hidden or isolated away (#375). Validation,
+  // commands, joined walls, saving and exports use the whole house (ed.raw, ed.house).
+  protected get walls(): WallLine[] { return this.allWalls.filter((w) => !this.ed.states.hides(w.src)); }
+  /** Every wall of the floor, hidden ones too: for checks of what is there, not for snapping. */
+  protected get allWalls(): WallLine[] { return floorWalls(this.ed.raw, this.vp.floor); }
+  protected get snapSite() { return this.ed.shownHouse?.site; }
   protected get fz(): number { return this.vp.floorZ(); }
   protected get floorId(): string { return floorId(this.ed.raw, this.vp.floor); }
   protected tol(px = 12): number { return Math.max(0.05, px * this.vp.metresPerPixel()); }
@@ -105,16 +110,16 @@ export abstract class Tool {
 
   /** The snap context of the viewed floor: its walls (house file lines), rooms and the grid. */
   protected snapContext(): SnapContext {
-    const floor = this.vp.floor, grid = this.ed.gridStep;
+    const floor = this.vp.floor, grid = this.ed.gridStep, hidden = this.ed.states.version;
     const c = this.snapCtx;
-    if (c && c.floor === floor && c.grid === grid) return c.ctx;
+    if (c && c.floor === floor && c.grid === grid && c.hidden === hidden) return c.ctx;
     const raw = this.ed.raw;
-    const rooms = (raw?.floors?.[floor]?.rooms ?? []).flatMap((r: any) => {
-      const s = roomShape(r);
+    const rooms = (raw?.floors?.[floor]?.rooms ?? []).flatMap((r: any, i: number) => {
+      const s = this.ed.states.hides(`${this.floorId}.rooms[${i}]`) ? null : roomShape(r);
       return s ? shapeRings(s).map((points, k) => ({ id: `${r.key}#${k}`, points })) : [];
     });
     const ctx = buildSnapContext({ walls: this.walls, rooms, grid: grid > 0 ? grid : 0 });
-    this.snapCtx = { floor, grid, ctx };
+    this.snapCtx = { floor, grid, hidden, ctx };
     return ctx;
   }
 

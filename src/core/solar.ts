@@ -1,6 +1,31 @@
 // Solar position (NOAA's approximation, good to a fraction of a degree) and sunrise/sunset. Pure; no house knowledge.
 // Azimuth is degrees clockwise from north (0 N, 90 E, 180 S); elevation is degrees above the horizon.
+import { utcOffset } from './playback.ts';
+
 const RAD = Math.PI / 180;
+
+/** A local time zone: an IANA name ('Europe/Stockholm', daylight saving included) or a fixed UTC offset in hours. */
+export type Zone = string | number;
+
+/** The zone's UTC offset in minutes at instant `t` (ms). */
+export const zoneOffset = (t: number, zone: Zone): number => (typeof zone === 'number' ? zone * 60 : utcOffset(t, zone));
+
+/** The instant (ms UTC) the clock in `zone` shows `minutes` after midnight on `date` (YYYY-MM-DD). `minutes` may
+ *  run past the day (1440: the next midnight). A time the clock skips in spring is taken an hour later. */
+export function zonedTime(date: string, minutes: number, zone: Zone): number {
+  const [y, m, d] = date.split('-').map(Number);
+  const wall = Date.UTC(y, m - 1, d, 0, minutes);
+  const at = (offset: number) => wall - offset * 60000;
+  // the offsets a day before and after differ only round a change; take the one that reads back as `wall`
+  const a = zoneOffset(wall - 86400000, zone), b = zoneOffset(wall + 86400000, zone);
+  if (a !== b && zoneOffset(at(a), zone) !== a && zoneOffset(at(b), zone) === b) return at(b);
+  return at(a);
+}
+
+/** Minutes after local midnight that the clock in `zone` shows at instant `t`. */
+export function zonedMinutes(t: number, zone: Zone): number {
+  return ((((t / 60000 + zoneOffset(t, zone)) % 1440) + 1440) % 1440);
+}
 
 export interface SunPos { elevation: number; azimuth: number }
 

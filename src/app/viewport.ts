@@ -14,6 +14,7 @@ import { MaterialCache, dispose, floorOf, pickInfo, toThree } from './three-scen
 import type { WireNode, WireRoot } from './wire.ts';
 import type { PlanLayer } from './plan-pick.ts';
 import { Cutaway, type CutWall } from './cutaway.ts';
+import { Highlight } from './highlight.ts';
 import { LOOK, createLook, type Look } from './look.ts';
 
 export type ViewMode = 'floor' | 'plan';
@@ -101,6 +102,8 @@ export class Viewport {
   private cutAt = 0;
   private framed = false;
   private look: Look;
+  /** The outlines of the selection and of what the pointer is over. */
+  readonly highlight: Highlight;
   private views = new Map<ViewMode, { target: THREE.Vector3; position: THREE.Vector3; floorZ: number; fov: number }>();
   onRender: (() => void) | null = null;
 
@@ -114,9 +117,11 @@ export class Viewport {
     this.paper.setAttribute('preserveAspectRatio', 'none');
     el.prepend(this.paper);
     el.appendChild(this.renderer.domElement);
+    this.renderer.domElement.addEventListener('webglcontextrestored', () => this.requestRender());
     this.root.rotation.x = -Math.PI / 2;
     this.root.add(this.model, this.overlay, this.grid.mesh);
     this.scene.add(this.root);
+    this.highlight = new Highlight(this.renderer, this.model, this.root, (m) => this.cutaway.patch(m));
     this.look = createLook(this.renderer, this.scene);
     this.look.setMode(this.mode);
     this.persp = new THREE.PerspectiveCamera(LOOK.fov, 1, 0.05, 2000);
@@ -153,6 +158,7 @@ export class Viewport {
       if (!moving) this.fitNear();
       try { this.draw(moving ?? this.camera); }
       finally { this.model.visible = true; this.scene.background = background; }
+      this.highlight.render(moving ?? this.camera, this.drafting && !moving);
       this.onRender?.();
     };
     loop();
@@ -368,6 +374,7 @@ export class Viewport {
       dispose(v.obj);
     }
     this.roots.clear();
+    this.highlight.set([], null);
     this.mats.prune([]);
     this.requestRender();
   }
@@ -505,6 +512,8 @@ export class Viewport {
   // The actual controls always belong to the destination. A render-only camera
   // lets a second switch or an edit interrupt without saving a partial pose.
   private glide: (() => THREE.PerspectiveCamera | null) | null = null;
+  /** Drop a running view-mode glide (a saved view takes over the camera). */
+  stopGlide(): void { this.glide = null; }
 
   private pose() {
     return {

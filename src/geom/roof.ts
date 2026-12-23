@@ -15,7 +15,7 @@ import { Mesh, type V2, type V3 } from './mesh.ts';
 import type { Material, Materials } from './materials.ts';
 import type { FloorBuild, SceneNode } from './scene.ts';
 import type { Dormer, Floor, House, Rect, Roof, Side } from '../core/spec.ts';
-import { outerBox, topFloor } from './site.ts';
+import { ceilingOf, outerBox, topFloor } from './site.ts';
 import { bar, lift, minusRect, notUnder, slab, slab3, zAt, type Face, type Plane } from './roof-faces.ts';
 import { DORMER_WALL, dormerFrame, type DormerFrame } from './dormer.ts';
 import { roofWindowFrames, roofWindowMesh, type WinFrame } from './roofwin.ts';
@@ -459,6 +459,25 @@ function facesOf(c: Ctx): { faces: Face[]; top: number; foot: Rect } {
   }
   const P = gableGeom(c, [null, null]);
   return { faces: P.faces, top: dt, foot: footOf(P.axis, P.a0 - P.o0, P.a1 + P.o1, P.w0, P.w1) };
+}
+
+/** Every roof's slopes as flat polygons in house coordinates, with their undersides as planes (z absolute).
+ *  For shadow tests (core/sun-study.ts): no mesh, no dormers, window holes or gable triangles. */
+export function roofFaces(house: House): Face[] {
+  const out: Face[] = [];
+  const top = house.floors.length ? topFloor(house) : null;
+  for (const roof of house.site.roofs ?? []) {
+    const floor = house.floors.find((f) => f.id === (roof.floor ?? top?.id));
+    const rect = floor && (roof.rect ?? outerBox(floor));
+    if (!floor || !rect) continue;
+    const [x0, y0, x1, y1] = rect;
+    const pitch = (Number(roof.pitch) * Math.PI) / 180, over = Number(roof.overhang ?? 0.4);
+    // only the fields facesOf() reads
+    const ctx = { roof, floor, x0, y0, x1, y1, over, pitch, slope: Math.tan(pitch), verge: roof.verge ?? over,
+      eave: roof.eave ?? (ceilingOf(floor, house)?.knee || floor.height), against: new Set(roof.against ?? []) } as unknown as Ctx;
+    for (const f of facesOf(ctx).faces) out.push({ poly: f.poly, plane: lift(f.plane, floor.z) });
+  }
+  return out;
 }
 
 const rectPoly = (r: Rect): V2[] => [[r[0], r[1]], [r[2], r[1]], [r[2], r[3]], [r[0], r[3]]];

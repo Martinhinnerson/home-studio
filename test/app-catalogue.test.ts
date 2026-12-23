@@ -37,6 +37,7 @@ test('placement stays transient until click, rotates, snaps and exits', () => {
     overlay: { set() {}, label() {} }, raw: doc.raw(), gridStep: .5,
     edit(fn: (d: HouseDocument) => void) { fn(doc); return true; },
     selectionFrom: ({uid}: {uid:string}) => uid, select(uid: string) { selected = uid; },
+    states: { hides: () => false, version: 0 },
   };
   const tool = new PlaceTool(ed as any, () => { finished++; });
   tool.choose('chair');

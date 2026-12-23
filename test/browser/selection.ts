@@ -195,6 +195,55 @@ try {
   await ready();
   assert.equal((await state()).yaml, original);
 
+  // --- a hidden wall is no snap target (#375): the same drag and the same clicks, before, hidden and shown again
+  await still();
+  const bedAt = async () => {
+    await click(6, 3.5);
+    await (await drag([6, 3.5], [7, 3.5]))();
+    const x = (await state()).raw.floors[0].furniture[4].at[0] as number;
+    await page.keyboard.press('Control+z');
+    await ready();
+    await page.keyboard.press('Escape');
+    return x;
+  };
+  const wallFrom = async () => {
+    await page.keyboard.press('l');
+    await click(7.93, 1.23);
+    await click(6, 1.23);
+    await ready();
+    const from = (await state()).raw.floors[0].walls[5].from as number[];
+    await page.keyboard.press('Escape');
+    await page.keyboard.press('v');
+    await page.keyboard.press('Control+z');
+    await ready();
+    await page.keyboard.press('Escape');
+    return from[0];
+  };
+  const seen0 = [await bedAt(), await wallFrom()];
+  assert.equal(seen0[1], 8, 'a new wall starts on the wall it was pointed at');
+  await click(8, 2.5);
+  assert.deepEqual((await state()).refs, ['main.walls[1]']);
+  await page.keyboard.press('Shift+H');
+  await ready();
+  const unsnapped = [await bedAt(), await wallFrom()];
+  assert(unsnapped[0] !== seen0[0] && unsnapped[1] !== 8, `no snapping to the hidden wall: ${unsnapped} (shown: ${seen0})`);
+  // but a wall cannot be drawn on top of it: the check for a wall already there sees hidden ones
+  const count = async () => (await state()).raw.floors[0].walls.length as number, before = await count();
+  const [end0, end1] = await page.evaluate(() => { const w = (window as any).studio.ed.raw.floors[0].walls[1]; return [w.from, w.to] as [number, number][]; });
+  await page.keyboard.press('l');
+  await click(end0[0], end0[1]);
+  await click(end1[0], end1[1]);
+  await ready();
+  assert.equal(await count(), before, 'no second wall on the hidden one');
+  assert.match(await page.locator('body').innerText(), /already/i);
+  await page.keyboard.press('Escape');
+  await page.keyboard.press('Escape');
+  await page.keyboard.press('v');
+  await notice.getByRole('button', { name: 'Show all' }).click();
+  await ready();
+  assert.deepEqual([await bedAt(), await wallFrom()], seen0, 'shown again, it snaps again');
+  assert.equal((await state()).yaml, original);
+
   // --- hide and isolate, in the plan and in 3D; nothing is written
   const drawn = (uid: string) => page.locator(`#plan-paper [data-uid="${uid}"]`).count();
   const built = (uid: string) => page.evaluate((uid) => (window as any).studio.vp.objectsWhere((x: any) => x.uid === uid).length, uid);

@@ -21,6 +21,7 @@ import { PaintTool } from './tool-paint.ts';
 import { SiteTool } from './tool-site.ts';
 import { BoxSelect } from './tool-group.ts';
 import { cycleAt, toggle } from './selection-actions.ts';
+import { isSurface } from './selection-draw.ts';
 import { refOf } from './selection-set.ts';
 
 export { MoveTool, Tool, WallTool, OpeningTool, RoomTool, PaintTool };
@@ -29,7 +30,7 @@ export { MoveTool, Tool, WallTool, OpeningTool, RoomTool, PaintTool };
 
 export class SelectTool extends MoveTool {
   readonly name = 'select';
-  readonly hint = 'Click to select, drag to move: furniture, lamps, stairs, doors and windows (along their wall) and, in the plan, walls. Shift keeps to an axis, Alt turns snapping off, Ctrl/⌘ copies. Drag the ring to turn. Arrows nudge; Enter types a distance to a wall. Shift-click adds, Shift-drag in the plan selects a box, Alt-click takes the next object underneath.';
+  readonly hint = 'Click to select, drag to move: furniture, lamps, stairs, doors and windows (along their wall) and, in the plan, walls. Shift keeps to an axis, Alt turns snapping off, Ctrl/⌘ copies. Drag the ring to turn. Arrows nudge; Enter types a distance to a wall. Floors and ground: double-click selects one (or click a room’s name). Shift-click adds, Shift-drag in the plan selects a box, Alt-click takes the next object underneath.';
   /** A selected garden feature (path, road, fence, lawn ...) shows its points and they drag here too (#173), as in the Site tools. */
   private readonly points = new SiteTool(this.ed, 'paths', true);   // #355: and a drag on the selected feature moves it whole
   private grabbing = false;
@@ -38,8 +39,21 @@ export class SelectTool extends MoveTool {
   private readonly handles = new WallHandles(this.ed, (cmds) => this.commit(cmds));
   /** What was selected before the press: an Alt-click goes on from there. */
   private before: Selection[] = [];
+  /** The pointer's last place, waiting for the next frame to be outlined. */
+  private over: PointerEvent | null = null;
 
   activate(): void { super.activate(); this.points.activate(); this.handles.show(true); }
+
+  /** A floor or the ground is not a thing to the Select tool (#366), except at the Site level, or a room when the
+   *  plan's layers say rooms are picked first. */
+  private passes(s: Selection | null): boolean { return !this.vp.site && isSurface(this.ed, s) && !(s!.kind === 'room' && this.vp.activeLayer === 'rooms'); }
+  /** What a click here takes: a floor or ground surface is as empty space, but a room's name tag takes its room. */
+  private target(ev: PointerEvent | MouseEvent): Selection | null {
+    const s = this.ed.pickSelection(ev);
+    if (s && !this.passes(s)) return s;
+    const room = this.ed.overlay.roomTagAt(ev.clientX, ev.clientY);
+    return room ? this.ed.selectionFrom({ src: room }) : null;
+  }
 
   private isSelected(s: Selection): boolean {
     return this.ed.selected.some((x) => refOf(x) === refOf(s));
@@ -54,19 +68,34 @@ export class SelectTool extends MoveTool {
   protected canGrab(ev: PointerEvent): boolean {
     if (this.vp.mode !== 'plan') return false;
     const s = this.ed.pickSelection(ev);
-    return !!s && !ev.shiftKey && !this.ed.states.isLocked(s.path) && (['item', 'wall', 'stair'].includes(s.kind) || this.group.takes(s));
+    return !!s && !ev.shiftKey && !this.passes(s) && !this.ed.states.isLocked(s.path) && (['item', 'wall', 'stair'].includes(s.kind) || this.group.takes(s));
   }
-  hover(ev: PointerEvent): void { if (!this.handles.hover(ev)) super.hover(ev); }
+  hover(ev: PointerEvent): void {
+    if (this.handles.hover(ev)) return this.leave();
+    super.hover(ev);
+    // once a frame: in 3D each look under the pointer casts a ray through the model
+    if (!this.over) requestAnimationFrame(() => {
+      const at = this.over;
+      this.over = null;
+      if (at) this.ed.hover(this.target(at));
+    });
+    this.over = ev;
+  }
+  leave(): void { this.over = null; this.ed.hover(null); }
 
   down(ev: PointerEvent): boolean {
     this.ov.clearNote();
+    this.leave();
     this.before = this.ed.selected;
     // Shift at the press is about what is selected: a box in the plan, or adding with a click
     if (ev.shiftKey || this.box.armed) return this.box.begin(ev);
+    // a floor or the ground selected from a floor view does not move with a drag: that moves the view (#366)
+    this.points.bodyDrags = !this.passes(this.ed.selection);
     this.grabbing = this.points.down(ev);
     if (this.grabbing || this.handles.down(ev) || this.pressHandle(ev)) return true;
     const s = this.pressed(ev);
-    if (!s || !this.grabs(s, ev)) return false;
+    // a floor or the ground is never dragged: the drag moves the view (in a box selection it takes the group along)
+    if (!s || (this.passes(s) && this.ed.selected.length <= 1) || !this.grabs(s, ev)) return false;
     if (super.down(ev)) return true;
     if (this.vp.mode !== 'plan' || this.ed.states.isLocked(s.path)) return false;
     if (s.kind === 'wall' && this.ed.selected.length <= 1 + Number(!this.isSelected(s))) {
@@ -92,14 +121,20 @@ export class SelectTool extends MoveTool {
     super.up(ev, moved);
   }
   cancel(): void { this.grabbing = false; this.handles.cancel(); this.box.cancel(); this.points.cancel(); super.cancel(); }
-  deactivate(): void { this.handles.show(false); this.grabbing = this.box.armed = false; this.box.cancel(); this.points.deactivate(); super.deactivate(); }
+  deactivate(): void { this.leave(); this.handles.show(false); this.grabbing = this.box.armed = false; this.box.cancel(); this.points.deactivate(); super.deactivate(); }
   click(ev: PointerEvent): void {
     if (ev.altKey) {
       this.ed.select(this.before[0] ?? null, this.before.slice(1));      // the press may have selected the thing on top
       return cycleAt(this.ed, ev);
     }
-    const s = this.ed.pickSelection(ev);
-    if (!ev.shiftKey) this.ed.select(s); else if (s) toggle(this.ed, s);
+    if (!ev.shiftKey) return this.ed.select(this.target(ev));
+    const s = this.ed.pickSelection(ev);        // adding is deliberate: floors and ground too
+    if (s) toggle(this.ed, s);
+  }
+  dblclick(ev: MouseEvent): void {
+    if (ev.shiftKey || ev.altKey) return;
+    const s = this.ed.pickSelection(ev as PointerEvent);
+    if (s && this.passes(s)) this.ed.select(s);
   }
 }
 

@@ -18,7 +18,7 @@
 //   Without `native` the buttons are the control. onPick(value) runs for either route. `.set(v)` moves the
 //   pressed chip without calling onPick; `.value` reads it. `scroll: true` is for long rows (see below).
 // - number(), select(), toggle(): a labelled <input type=number>, <select> or checkbox. number() refuses an
-//   unreadable or too small value with a message beside it (controls.ts); onInput then keeps the old one. Each returns
+//   unreadable or out of range value with a message beside it (controls.ts); onInput then keeps the old one. Each returns
 //   { el, input|select, hidden } style handles: `.el` is the label, so a tool shows or hides a field with
 //   `ctl.el.hidden = ...`.
 // - button(): a push button for an action (Redraw, Simplify); `.el` is the button.
@@ -78,7 +78,7 @@ export interface Field<T extends HTMLElement> { el: HTMLLabelElement; input: T }
 export interface OptionBar {
   chips(o: { id: string; label: string; options: ChipOption[]; value: string; onPick: (v: string) => void;
     native?: { id: string; label: string }; scroll?: boolean }): Chips;
-  number(o: { id: string; label: string; unit?: string; step?: number; min?: number; width?: string; value?: string;
+  number(o: { id: string; label: string; unit?: string; step?: number; min?: number; max?: number; required?: boolean; width?: string; value?: string;
     onInput: (v: string) => void }): Field<HTMLInputElement>;
   select(o: { id: string; label: string; options: [string, string][]; value?: string; onChange: (v: string) => void }): Field<HTMLSelectElement>;
   toggle(o: { id: string; label: string; checked?: boolean; onChange: (on: boolean) => void }): Field<HTMLInputElement>;
@@ -146,17 +146,18 @@ export function optionBar(el: HTMLElement): OptionBar {
       api.set(value);
       return api;
     },
-    number({ id, label, unit, step, min, width = '5em', value = '', onInput }) {
+    number({ id, label, unit, step, min, max, required, width = '5em', value = '', onInput }) {
       const input = make('input', { type: 'number', id, value });
       if (step !== undefined) input.step = String(step);
       if (min !== undefined) input.min = String(min);
+      if (max !== undefined) input.max = String(max);
       input.style.width = width;
       input.setAttribute('aria-label', unit ? `${label} (${unit})` : label);
       const error = inlineError(input);
       // What is wrong with the field, or ''. A number input gives '' for text it cannot read.
       const wrong = () => {
         if (input.validity.badInput) return 'Enter a number';
-        const r = readNumber(input.value, { min });
+        const r = readNumber(input.value, { min, max, required });
         return r.ok ? '' : r.message + (unit ? ` ${unit}` : '');
       };
       // Only a valid value reaches the tool. The message waits until the typing is done.

@@ -100,8 +100,8 @@ export class StairTool extends Tool {
     const turn = bar.chips({ id: 'stair-turns', label: 'Turn direction', value: this.turn, native: { id: 'stair-turn', label: 'turn' },
       options: [{ value: 'right', label: 'Turn right' }, { value: 'left', label: 'Turn left' }],
       onPick: (v) => { this.turn = v as 'left' | 'right'; } });
-    const width = bar.number({ id: 'stair-width', label: 'Width', unit: 'm', step: 0.05, min: 0.6, width: '4.5em', value: String(this.width), onInput: () => {} });
-    const z = bar.number({ id: 'stair-z', label: 'Starts at', unit: 'm', step: 0.05, min: 0, width: '4.5em', value: String(this.z), onInput: () => {} });
+    const width = bar.number({ id: 'stair-width', label: 'Width', unit: 'm', step: 0.05, min: 0.5, max: 4, required: true, width: '4.5em', value: String(this.width), onInput: (v) => { this.width = Number(v); } });
+    const z = bar.number({ id: 'stair-z', label: 'Starts at', unit: 'm', step: 0.05, min: 0, width: '4.5em', value: String(this.z), onInput: (v) => { this.z = Number(v); } });
     const railing = bar.chips({ id: 'stair-railings', label: 'Railing sides', value: this.railing, native: { id: 'stair-railing', label: 'railing' },
       options: [{ value: 'none', label: 'No rail' }, { value: 'left', label: 'Left' }, { value: 'right', label: 'Right' }, { value: 'both', label: 'Both' }],
       onPick: (v) => { this.railing = v as StairTool['railing']; } });
@@ -117,8 +117,6 @@ export class StairTool extends Tool {
     z.input.setAttribute('aria-label', 'Stair start height');
     flights.setAttribute('aria-label', 'Stair flights');
     const sync = () => { turn.el.hidden = this.kind === 'straight' || this.kind === 'landing'; };
-    width.input.onchange = () => { const v = Number(width.input.value); if (v >= 0.5 && v <= 4) this.width = v; else width.input.value = String(this.width); };
-    z.input.onchange = () => { const v = Number(z.input.value); if (v >= 0) this.z = v; else z.input.value = String(this.z); };
     flights.onchange = () => {
       const list = this.flightList(flights.value);
       if (list === null) { flights.value = this.flights; this.ov.note('Steps per flight: whole numbers, one per flight, like 6, 7', 'warning', 4000); return; }

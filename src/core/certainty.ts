@@ -260,6 +260,13 @@ export function certaintyCheck(before: any, after: any, unlocks: Unlock[] = []):
 
 const KIND_NAME: Record<CertaintyKind, string> = { wall: 'Wall', opening: 'Opening', floor: 'Floor', room: 'Room', item: 'Item', feature: 'Feature' };
 
+const WOULD_CHANGE = '. Confirmed measurements would change: ';
+/** The short first sentence of a refusal by the guard (for beside a field); null when `message` is some other error. */
+export function confirmedRefusal(message: string): string | null {
+  const at = message.indexOf(WOULD_CHANGE);
+  return at < 0 ? null : message.slice(0, at);
+}
+
 /** The refusal: short first sentence for the editor ("Wall w1 length is confirmed (4.2 m); unlock to change"), then every hit and how to go on. */
 export function refusalText(r: CertaintyResult): string {
   const v = r.violations;
@@ -269,7 +276,7 @@ export function refusalText(r: CertaintyResult): string {
     : `${KIND_NAME[first.kind]} ${first.id} ${first.quantity} is confirmed; unlock to take its mark off`;
   const all = v.map((x) => `${x.id}:${x.quantity} ${x.why === 'changed' ? `${x.from} → ${x.to}` : 'confirmed → not confirmed'}`);
   const ids = [...new Set(v.map((x) => `${x.id}:${x.quantity}`))];
-  return `${head}. Confirmed measurements would change: ${all.join('; ')}. A person measured these: change them only when the owner says so, ` +
+  return `${head}${WOULD_CHANGE}${all.join('; ')}. A person measured these: change them only when the owner says so, ` +
     `by adding {"op":"unlock","quantities":${JSON.stringify(ids)}} to the batch (CLI: edit --unlock ${ids.join(',')}); ` +
     `add "reconfirm":true to keep them confirmed with the new value, else they become unmarked.`;
 }

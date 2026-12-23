@@ -63,6 +63,7 @@ export const SHORTCUTS: Shortcut[] = [
 
   // several things at once (#209)
   { id: 'sel:add', group: 'Selection', label: 'Add or take out', show: '[Shift]-click' },
+  { id: 'sel:surface', group: 'Selection', label: 'Select a floor or the ground (Select) · or a room’s name', show: 'double-click' },
   { id: 'sel:box', group: 'Selection', label: 'Box (Select, plan): to the right inside · to the left touched', show: '[Shift]-drag' },
   { id: 'sel:next', group: 'Selection', label: 'Next object underneath (Select)', show: '[Alt]-click' },
   { id: 'sel:type', group: 'Selection', label: 'All of this type · all in this room', show: '[Shift] [T] · [Shift] [G]', key: 't', shift: true },

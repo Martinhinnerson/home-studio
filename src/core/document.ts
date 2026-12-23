@@ -198,6 +198,39 @@ export class HouseDocument {
     this.changed(before);
   }
 
+  /** Moves the entry at `from` of the list at `path` to `to`, with the comments on and above it. */
+  move(path: Path, from: number, to: number): void {
+    const seq = this.locate(path)?.node;
+    if (!seq || !isSeq(seq)) throw new HouseError(`${pathText(path)} is not a list`);
+    const items = seq.items as Node[];
+    if (!items[from] || !items[to]) throw new HouseError(`${pathText(path)}: there is no such entry`);
+    if (from === to) return;
+    const before = this.text;
+    let text = this.text.endsWith('\n') ? this.text : this.text + '\n';
+    const spans = items.map((item) => {
+      if (seq.flow) return [item.range![0], item.range![1]];
+      const dash = this.dashPos(item);
+      if (dash < 0) throw new HouseError(`${pathText(path)}: cannot find where its entries start`);
+      let start = lineStart(text, dash), end = item.range![1];
+      while (start > 0) {                                  // the comment lines right above it
+        const above = lineStart(text, start - 1);
+        if (!/^[ \t]*#/.test(text.slice(above, start))) break;
+        start = above;
+      }
+      if (text[end - 1] !== '\n') end = lineEndAfter(text, end);
+      return [start, end];
+    });
+    const order = spans.map((_, i) => i);
+    order.splice(to, 0, ...order.splice(from, 1));
+    let out = text.slice(0, spans[0][0]);
+    spans.forEach(([, end], i) => {
+      const [a, b] = spans[order[i]];
+      out += text.slice(a, b) + text.slice(end, spans[i + 1]?.[0] ?? text.length);
+    });
+    try { this.reparse(out); } catch (e) { this.reparse(before); throw e; }
+    this.changed(before);
+  }
+
   /** Where a normalized house's `src` is in the file: "ground.walls[3]" -> ["floors", 1, "walls", 3]. */
   pathOf(src: string): Path {
     const parts: Path = [];

@@ -3,7 +3,7 @@
 // floor.set or room.set command with the whole list (one undo step); the room's list is over the floor's.
 import { applyCommands, type EditCommand } from './commands.ts';
 import type { Editor } from './editor.ts';
-import { swatch, textField, type Parsed } from './controls.ts';
+import { editRefusal, swatch, textField, type Parsed, type Refusal } from './controls.ts';
 import { materialField } from './materials-library.ts';
 import { h, swatchColor } from './panel.ts';
 import { buildupTotal, slabUnder, BUILDUP_TOLERANCE } from '../core/buildup.ts';
@@ -38,14 +38,10 @@ export function buildupSection(ed: Editor, fi: number, ri?: number): HTMLElement
   const own = layersOf(room ? room.buildup : f.buildup);
   const inherited = room && !own.length ? layersOf(f.buildup) : [];
   /** One command with the whole list; why it was refused, or nothing. */
-  const run = (list: Layer[] | null): string | undefined => {
-    let why = 'The change was not applied';
-    const ok = ed.edit((d) => {
-      const c = room ? { op: 'room.set', room: String(room.key), floor: String(f.id), buildup: list }
-                     : { op: 'floor.set', floor: String(f.id), buildup: list };
-      try { applyCommands(d, [c as EditCommand]); } catch (e) { why = (e as Error).message; throw e; }
-    });
-    return ok ? undefined : why;
+  const run = (list: Layer[] | null): Refusal | undefined => {
+    const c = room ? { op: 'room.set', room: String(room.key), floor: String(f.id), buildup: list }
+                   : { op: 'floor.set', floor: String(f.id), buildup: list };
+    return editRefusal(ed, ed.edit((d) => { applyCommands(d, [c as EditCommand]); }));
   };
   const sec = h('section', { class: 'room-list buildup', 'aria-label': 'Floor build-up', 'data-buildup': '' });
   sec.append(h('h4', {}, `Floor build-up · ${own.length ? own.length + ' layers' : inherited.length ? 'the floor\'s' : 'none'}`));

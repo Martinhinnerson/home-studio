@@ -40,11 +40,17 @@ try {
   await page.keyboard.press('Escape');
   await page.keyboard.press('Tab');
   assert.deepEqual(await state(), initial);
+  // an unusable number is named beside the field and changes nothing; Escape puts the file's value back
+  const message = async (input: ReturnType<typeof field>) => page.locator(`#${await input.getAttribute('aria-describedby')}`).textContent();
   await field('height').fill('');
   await page.keyboard.press('Tab');
-  assert.equal(await field('height').inputValue(), '2.5');
-  assert.match(await page.locator('#toast').innerText(), /restored/i);
+  assert.equal(await field('height').getAttribute('aria-invalid'), 'true');
+  assert.equal(await message(field('height')), 'Enter a number');
   assert.deepEqual(await state(), initial);
+  await field('height').focus();
+  await page.keyboard.press('Escape');
+  assert.equal(await field('height').inputValue(), '2.5');
+  assert.equal(await field('height').getAttribute('aria-invalid'), null);
   for (const value of ['', '-1']) {
     await field('height').fill(value);
     await page.keyboard.press('Control+s');
@@ -89,6 +95,38 @@ try {
   await panel.locator('#elevation-height').fill('-1');
   await page.keyboard.press('Meta+Shift+s');
   assert.deepEqual(await state(), beforeInvalid);
+  assert.match((await message(panel.locator('#elevation-height')))!, /At least 0\.001 m/);
+
+  // Properties numbers: units, one undo step, the focus on the next field after the panel is rebuilt
+  await field('At x').fill('250 cm');
+  await page.keyboard.press('Tab');
+  await ready();
+  assert.deepEqual(await page.evaluate(() => (window as any).studio.ed.raw.floors[0].furniture[0].at), [2.5, 2]);
+  await page.waitForFunction(() => document.activeElement?.getAttribute('aria-label') === 'At y');
+  assert.match((await state()).text, /# preserve/);
+  await page.click('#undo');
+  await ready();
+  assert.equal((await state()).text, beforeInvalid.text, 'one edit, one undo step');
+  await field('At x').fill('wide');
+  await page.keyboard.press('Tab');
+  assert.equal(await field('At x').inputValue(), 'wide', 'kept to be corrected');
+  assert.match((await message(field('At x')))!, /has no digits/);
+  assert.equal((await state()).text, beforeInvalid.text);
+  await field('At x').focus();
+  await page.keyboard.press('Escape');
+  assert.equal(await field('At x').inputValue(), '3.00');
+  // a wall's thickness: cm in, empty takes the default again
+  await page.evaluate(() => { const { ed } = (window as any).studio; ed.select(ed.selectionFrom({ src: 'main.walls[0]' })); });
+  const wall = () => page.evaluate(() => (window as any).studio.ed.raw.floors[0].walls[0]);
+  await field('Thickness').fill('35 cm');
+  await page.keyboard.press('Tab');
+  await ready();
+  assert.equal((await wall()).thickness, 0.35);
+  await field('Thickness').fill('');
+  await page.keyboard.press('Tab');
+  await ready();
+  assert.equal((await wall()).thickness, undefined);
+  await page.evaluate(() => { const { ed } = (window as any).studio; ed.select(ed.selectionFrom({ uid: 'cabinet' })); });
   await panel.locator('details.adv > summary').click();
   assert.equal(await field('at 1').inputValue(), '3');
   assert.equal(await field('at 2').inputValue(), '2');

@@ -262,7 +262,11 @@ async function planPicking(browser: import('playwright-core').Browser, errors: s
     const inner = await page.evaluate(() => 0.06 / (window as any).studio.vp.metresPerPixel());
     await click(3, 0, 0, -(inner + 4));
     assert.deepEqual(await sel(), { kind: 'wall', src: 'main.walls[0]', uid: null, wall: null });
+    // further in it is the floor: a click passes it, a double click selects the room (#366)
     await click(3, 0, 0, -(inner + 20));
+    assert.equal(await sel(), null);
+    const floor = await pt(3, 0);
+    await page.mouse.dblclick(floor.x, floor.y - (inner + 20));
     assert.equal((await sel())?.kind, 'room');
     await page.evaluate(() => (window as any).studio.ed.edit((d: any) => d.set(['floors', 0, 'walls', 0, 'openings'], [{ type: 'door', offset: 1, width: 0.9 }])));
     await ready();
@@ -277,7 +281,8 @@ async function planPicking(browser: import('playwright-core').Browser, errors: s
     await page.check('[name=active-layer]:not([data-active])');
     await page.uncheck('[data-layer=walls]');
     await page.uncheck('[data-layer=openings]');
-    await click(3, 0);
+    const hidden = await pt(3, 0);
+    await page.mouse.dblclick(hidden.x, hidden.y);
     await page.screenshot({ path: join(tmpdir(), 'plan-hidden.png') });
     assert.equal((await sel())?.kind, 'room', 'hidden walls are not picked ' + JSON.stringify(await page.evaluate(() => { const { vp, ed } = (window as any).studio; return [[...vp.hiddenLayers], vp.drafting, ed.ready, document.elementFromPoint(640, 600)?.tagName]; })));
     await page.keyboard.press('o');
@@ -850,7 +855,7 @@ try {
       await furniture();
       await frame();
       const centre = await point(3, 2);
-      await page.mouse.click(centre.x, centre.y);
+      await page.mouse.dblclick(centre.x, centre.y);      // the floor takes a double click (#366)
       assert.equal(await page.evaluate(() => (window as any).studio.ed.selection?.kind), 'room');
       await furniture();
       await page.mouse.click(centre.x, centre.y);

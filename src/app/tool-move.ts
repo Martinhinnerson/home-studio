@@ -162,7 +162,7 @@ export abstract class MoveTool extends Tool {
     for (const list of LISTS) (f?.[list] ?? []).forEach((it: any, i: number) => {
       const uid = ids.get(uidKey(String(f.id), list, i));
       const place = itemPlace(it);
-      if (!uid || !place || exclude.includes(uid)) return;
+      if (!uid || !place || exclude.includes(uid) || this.ed.states.hides(uid)) return;
       const nominal = CATALOGUE.find(c => c.type === it.type)?.size;
       const size: P = nominal && !it.rect && !it.size && it.r === undefined ? [nominal[0], nominal[1]] : itemSize(it);
       items.push({ id: uid, at: place.at, size, rot: place.rot });
@@ -637,7 +637,7 @@ export abstract class MoveTool extends Tool {
     }
   }
 
-  /** With nothing dragged: the ring, the other selected items' outlines and the clearances. */
+  /** With nothing dragged: the ring and the clearances. */
   private showIdle(): void {
     if (!this.active || this.drag0) return;
     if (this.repeatButton) this.repeatButton.hidden = !this.repeatSource();
@@ -646,10 +646,6 @@ export abstract class MoveTool extends Tool {
     const ms = isMixed(this.ed) ? [] : this.selected.map((u) => this.member(u)).filter((m): m is Member => !!m);
     if (!ms.length) return;
     const lead = ms[0];
-    for (const m of ms.slice(1)) {
-      const fp = footprintCorners({ id: m.uid, at: m.at, size: m.size, rot: m.rot });
-      this.ov.set('mv-sel-' + m.uid, polyline(fp.map((q) => this.at3(q, 0.04)), ACCENT, true));
-    }
     if (ms.length === 1 && this.vp.mode !== 'plan' && this.ed.selection && this.ed.doc) {
       const e = elevation(this.ed.doc, this.ed.selection.path, this.ed.house?.site);
       if (e?.worldTop != null) {

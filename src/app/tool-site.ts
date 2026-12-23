@@ -86,6 +86,8 @@ export class SiteTool extends Tool {
   private grab: { index: number; to: P } | null = null;
   /** #355: the selected feature dragged whole (the Select tool only): where the press was and the offset so far. */
   private body: { from: P; by: P } | null = null;
+  /** Off: a drag on the selected feature is the camera's (the Select tool, a ground surface outside the Site level, #366). */
+  bodyDrags = true;
   private cursor: P | null = null;
   private live = false;
   /** #196: Redraw is armed (the next drag sketches the selected feature's new points) or sketching; and the bar's refresh. */
@@ -307,7 +309,7 @@ export class SiteTool extends Tool {
     const raw = this.vp.sitePoint(ev, this.ed.house?.site);
     if (!raw) return null;
     if (ev.altKey) return [r3(raw[0]), r3(raw[1])];
-    const s = snapRectCorner([raw[0], raw[1]], siteTargets(this.ed.house?.site), this.tol(8), (q) => snapGrid(q, this.ed.gridStep));
+    const s = snapRectCorner([raw[0], raw[1]], siteTargets(this.snapSite), this.tol(8), (q) => snapGrid(q, this.ed.gridStep));
     return s.p;
   }
 
@@ -356,7 +358,7 @@ export class SiteTool extends Tool {
     }
     // #355: a press on the selected feature itself (the one picked there, not a bed on top of a lawn) moves it whole;
     // a press with Shift is the selection's (#209: the box, adding), Shift during the drag keeps to an axis
-    if (this.move && f && !ev.shiftKey) {
+    if (this.move && this.bodyDrags && f && !ev.shiftKey) {
       const q = this.vp.sitePoint(ev, this.ed.house?.site);
       if (q && this.ed.house && sitePick(this.ed.house, [q[0], q[1]], this.tol(6)) === f.uid) {
         this.body = { from: [q[0], q[1]], by: [0, 0] };
@@ -394,7 +396,7 @@ export class SiteTool extends Tool {
       if (p) this.sketch.push([p[0], p[1]]);
       this.ov.track(ev);
       // #195: the marker shows where the end of the sketch would snap to (Alt: nowhere)
-      const near = p && !ev.altKey ? snapCorner([p[0], p[1]], siteTargets(this.ed.house?.site), this.tol(8)) : null;
+      const near = p && !ev.altKey ? snapCorner([p[0], p[1]], siteTargets(this.snapSite), this.tol(8)) : null;
       this.showSnap(near ? { p: near.p, kind: 'none' } : null);
       return this.showSketch();
     }
@@ -497,12 +499,12 @@ export class SiteTool extends Tool {
         pts = freehandLine(sketch, tol);
         if (!pts.length) return this.ov.note('That sketch is too short; drag along the line.', 'warning', 3000);
         // #195: the ends and each bend snap to nearby points and edges (Alt: none)
-        if (!free) pts = snapSketch(pts, siteTargets(this.ed.house?.site), this.tol(8), false);
+        if (!free) pts = snapSketch(pts, siteTargets(this.snapSite), this.tol(8), false);
         if (pts.length < 2) return this.ov.note('That sketch is too short; drag along the line.', 'warning', 3000);
       } else {
         pts = freehandOutline(sketch, tol);
         if (!pts.length) return this.ov.note('That sketch has no area; drag round the outline.', 'warning', 3000);
-        if (!free) pts = snapSketch(pts, siteTargets(this.ed.house?.site), this.tol(8), true);
+        if (!free) pts = snapSketch(pts, siteTargets(this.snapSite), this.tol(8), true);
         if (pts.length < 3) return this.ov.note('That sketch has no area; drag round the outline.', 'warning', 3000);
       }
       if (!this.isLine && selfCrossing(pts)) return this.ov.note('The outline crosses itself; sketch it again without crossing.', 'warning', 3500);

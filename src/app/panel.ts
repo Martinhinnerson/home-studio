@@ -23,9 +23,9 @@ import type { Path } from './document.ts';
 import type { Editor, Selection } from './editor.ts';
 import { itemPlace, wallLine } from './edits.ts';
 import { icon } from './icons.ts';
-import { keepFocus, watchFocus } from './controls.ts';
+import { editRefusal, keepFocus, numberField, textField, watchFocus, type NumberRule, type Refusal } from './controls.ts';
 import { mountHaField } from './ha-picker.ts';
-import { describe, fmt, openingTitle, parseNum } from './inspector.ts';
+import { describe, fmt, openingTitle } from './inspector.ts';
 import { openingPresets } from './tool-opening-presets.ts';
 import { flipDoor } from './door-flip.ts';
 import { featureSections, isFeaturePath, siteOverview } from './panel-site.ts';
@@ -37,6 +37,10 @@ const KIND_WORD: Record<string, string> = { wall: 'Wall', room: 'Room', item: 'I
 const SIDES: Record<string, string> = { n: 'North face', s: 'South face', e: 'East face', w: 'West face', left: 'Left face', right: 'Right face' };
 
 const MATERIAL_KEYS = new Set(['material', 'floor', 'facade', 'plinth', 'frame', 'fabric', 'soft', 'metal', 'legs', 'bedding', 'gables', 'gutters', 'ground', 'roof']);
+/** The file keys that hold metres: their fields under Advanced take units ("35 cm"). */
+const METRE_KEYS = new Set(['thickness', 'top', 'offset', 'width', 'sill', 'head', 'z', 'height', 'cut', 'knee', 'wall', 'outer_wall', 'door_height', 'door_width', 'window_width', 'facade_from', 'slab', 'from', 'to', 'at', 'size', 'rect', 'points']);
+/** Units after a Properties field that are counts, not metres. */
+const COUNTS = new Set(['units', 'doors']);
 const TEXT_KEYS = new Set(['name', 'key', 'id', 'entity', 'area', 'label', 'type', 'kind', 'model', 'house', 'sensor', 'hinge', 'opens', 'up', 'ridge', 'low', 'out']);
 
 export function materialIds(ed: Editor): string[] {
@@ -71,6 +75,7 @@ export class Panel {
   private shown: Selection | null = null;
   private rejected = false;
   private fieldId = 0;
+  private advancedOpen: string | null = null;
 
   // Native blur commits through the same change handlers as Tab, synchronously,
   // while the keyboard gesture can still open the browser's file picker.
@@ -93,18 +98,6 @@ export class Panel {
   private reject(message: string): void {
     this.rejected = true;
     this.ed.toast(message);
-  }
-
-  private numberField(v: number, set: (n: number) => void, positive = false): HTMLInputElement {
-    const i = h('input', { type: 'number', step: '0.01', value: String(v) }) as HTMLInputElement;
-    i.onchange = () => {
-      const n = i.valueAsNumber;
-      if (!Number.isFinite(n) || (positive && n <= 0)) {
-        i.value = String(v);
-        this.reject(positive ? 'Enter a height greater than zero. Previous height restored.' : 'Enter a number. Previous value restored.');
-      } else if (n !== v) set(n);
-    };
-    return i;
   }
 
   constructor(private el: HTMLElement, private ed: Editor, private actions: PanelActions) {
@@ -163,7 +156,11 @@ export class Panel {
     }
     const paint = document.getElementById('paint-options');
     if (paint) paint.hidden = this.tab !== 'properties';
+    // an opened Advanced stays open over a re-render of the same entry, so its field can keep the focus
+    const adv = this.el.querySelector<HTMLDetailsElement>('details.adv');
+    this.advancedOpen = adv?.open ? adv.dataset.path! : null;
     this.el.innerHTML = '';
+    this.fieldId = 0;                        // the same ids after a re-render: keepFocus finds the field
     if (!ed.doc) return;
     if (this.tab === 'furniture') return this.renderLibrary();
     if (this.tab === 'materials') return void this.el.append(materialsLibrary(ed, m => { this.actions.paint(m); this.render(); }, this.actions.armed, () => this.render()));
@@ -209,7 +206,8 @@ export class Panel {
     const friendly = obj ? this.sections(s, obj) : false;
     // Advanced: the file's own keys, as they are written, with "add a key" and × to remove a key.
     const adv = h('details', { class: 'adv' }) as HTMLDetailsElement;
-    adv.open = !friendly;
+    adv.dataset.path = s.path.join('.');
+    adv.open = !friendly || this.advancedOpen === adv.dataset.path;
     adv.append(h('summary', {}, 'Advanced · file keys'), h('div', { class: 'sub path' }, s.path.join(' › ')));
     const elevation = s.kind === 'item' && !!itemElevation(doc, s.path);
     if (obj) this.fields(adv, s.path, elevation ? Object.fromEntries(Object.entries(obj).filter(([k]) => k !== 'z')) : obj, s);
@@ -369,14 +367,14 @@ export class Panel {
         const path = [...p, key];
         if (kind === 'num') return this.row(label, this.num(path, v[key], String(extra ?? ''), 'default'));
         if (kind === 'list') {                       // whole numbers, comma separated; empty removes the key
-          const t = h('input', { type: 'text', value: Array.isArray(v[key]) ? v[key].join(', ') : '', placeholder: String(extra ?? ''), 'aria-label': label }) as HTMLInputElement;
-          t.onchange = () => {
-            const xs = t.value.split(/[\s,;]+/).filter(Boolean).map(Number);
-            if (xs.length && xs.every((x) => Number.isInteger(x) && x > 0)) this.set(path, xs);
-            else if (!xs.length && v[key] !== undefined) this.unset(path);
-            else t.value = Array.isArray(v[key]) ? v[key].join(', ') : '';
-          };
-          return this.row(label, t);
+          return this.row(label, ...textField<number[]>({
+            id: fieldIdOf(path), label, value: Array.isArray(v[key]) ? v[key].join(', ') : '', placeholder: String(extra ?? ''),
+            parse: (t) => {
+              const xs = t.split(/[\s,;]+/).filter(Boolean).map(Number);
+              return xs.every((x) => Number.isInteger(x) && x > 0) ? { ok: true, value: xs } : { ok: false, message: 'Whole numbers, like 2, 3' };
+            },
+            commit: (xs) => (xs.length ? this.set(path, xs) : v[key] !== undefined ? this.unset(path) : undefined),
+          }).nodes);
         }
         const choices: [string, string][] = kind === 'bool' ? [['true', 'On'], ['false', 'Off']] : (extra as [string, string][]);
         const now = kind === 'bool' ? String(v[key] !== false && v[key] !== undefined && v[key] !== null) : String(v[key] ?? choices[0][0]);
@@ -412,26 +410,34 @@ export class Panel {
         input.setAttribute('aria-label', `${label} ${part}`);
       } else if (input.closest('.unit')) input.removeAttribute('aria-label');
     });
+    vals.append(...vals.querySelectorAll(':scope > .ctl-error'));   // messages last: they never split a pair
     return h('div', { class: 'f' }, h('label', { for: inputs[0].id }, label), vals);
   }
 
-  /** A number with its unit; empty removes the key (the default applies again). */
-  private num(path: Path, value: unknown, unit: string, placeholder = ''): HTMLElement {
-    const box = h('span', { class: 'unit' });
+  /** A number with its unit (controls.ts); empty removes the key (the default applies again), except where the
+   *  number has a place in a list or the entry needs it. */
+  private num(path: Path, value: unknown, unit: string, placeholder = ''): DocumentFragment {
+    const last = path[path.length - 1];
     const shown = typeof value === 'number' ? (unit === '°' ? String(value) : fmt(value)) : value == null ? '' : String(value);
-    const i = h('input', { type: 'text', inputmode: 'decimal', value: shown, placeholder, 'aria-label': unit }) as HTMLInputElement;
-    i.onchange = () => {
-      if (i.value.trim() === '') { if (value !== undefined) this.unset(path); return; }
-      const n = parseNum(i.value);
-      if (n === null) { this.reject(`"${i.value}" is not a number`); i.value = shown; return; }
-      if (n !== value) this.set(path, n);
-    };
-    box.append(i, h('i', {}, unit));
-    return box;
+    const rule: NumberRule = unit === '°' ? { unit } : COUNTS.has(unit) ? {} : { unit: 'm' };
+    // a coordinate or a distance along something may well be over 50 m
+    if (unit === 'x' || unit === 'y' || unit === 'm along' || last === 'offset') rule.ambiguousAbove = 1000;
+    const field = numberField({
+      ...rule, id: fieldIdOf(path), label: unit, value: shown, placeholder,
+      required: typeof last === 'number' || last === 'offset' || last === 'at',
+      commit: (n) => {
+        if (n === null) return value === undefined ? undefined : this.unset(path);
+        if (n !== value) return this.set(path, n);
+      },
+    });
+    const box = h('span', { class: 'unit' }, field.input, h('i', {}, unit));
+    const out = document.createDocumentFragment();
+    out.append(box, field.nodes[field.nodes.length - 1]!);       // the message goes outside the box
+    return out;
   }
 
   private text(path: Path, value: unknown, placeholder: string): HTMLInputElement {
-    const t = h('input', { type: 'text', value: value == null ? '' : String(value), placeholder }) as HTMLInputElement;
+    const t = h('input', { type: 'text', id: fieldIdOf(path), value: value == null ? '' : String(value), placeholder }) as HTMLInputElement;
     t.onchange = () => { const x = t.value.trim(); if (x) this.set(path, x); else if (value !== undefined) this.unset(path); };
     return t;
   }
@@ -477,24 +483,31 @@ export class Panel {
   }
 
   /** Remove a key (the default applies again). */
-  private unset(path: Path): void {
-    if (!this.viaItemSet(path, null)) this.ed.edit((d) => d.remove(path));
+  private unset(path: Path): Refusal | undefined {
+    const item = this.viaItemSet(path, null);
+    return item ? item.why : this.outcome(this.ed.edit((d) => d.remove(path)));
+  }
+
+  /** Why an edit was refused, if it was; a save waiting on it must not go ahead. */
+  private outcome(ok: boolean): Refusal | undefined {
+    if (!ok) this.rejected = true;
+    return editRefusal(this.ed, ok);
   }
 
   /** A key of the selected furniture or garden item (a whole key, or one number of `at` / `size`) is written by
-   *  `item.set` (#118), like the CLI does. Returns false for anything else (walls, rooms, devices, features ...). */
-  private viaItemSet(path: Path, value: unknown): boolean {
+   *  `item.set` (#118), like the CLI does. Returns null for anything else (walls, rooms, devices, features ...). */
+  private viaItemSet(path: Path, value: unknown): { why?: Refusal } | null {
     const s = this.ed.selection, base = s?.path;
-    if (!s || s.kind !== 'item' || !s.uid || !base || isDeviceSelection(s) || isFeaturePath(base)) return false;
+    if (!s || s.kind !== 'item' || !s.uid || !base || isDeviceSelection(s) || isFeaturePath(base)) return null;
     const outdoor = base[0] === 'site' && base[1] === 'outdoor';
-    if (!outdoor && !(base[0] === 'floors' && base[2] === 'furniture')) return false;
-    if (path.length <= base.length || path.length > base.length + 2 || !base.every((k, i) => path[i] === k)) return false;
+    if (!outdoor && !(base[0] === 'floors' && base[2] === 'furniture')) return null;
+    if (path.length <= base.length || path.length > base.length + 2 || !base.every((k, i) => path[i] === k)) return null;
     const key = String(path[base.length]);
-    if (!(ITEM_SET_FIELDS as readonly string[]).includes(key)) return false;
+    if (!(ITEM_SET_FIELDS as readonly string[]).includes(key)) return null;
     let next: unknown = value;
     if (path.length === base.length + 2) {
       const current = this.ed.doc!.get([...base, key]);
-      if (!Array.isArray(current) || value === null) return false;
+      if (!Array.isArray(current) || value === null) return null;
       next = [...current];
       (next as unknown[])[Number(path[path.length - 1])] = value;
     }
@@ -502,21 +515,21 @@ export class Panel {
     if (next === null && key === 'entity') fields.drop_refs = true;
     let id = s.uid;
     const ok = this.ed.edit(d => { id = String(applyCommands(d, [{ op: 'item.set', id: s.uid!, ...fields } as EditCommand])[0]?.id ?? id); });
-    if (!ok) this.rejected = true;
-    else if (id !== s.uid) this.ed.select(this.ed.selectionFrom({ uid: id }));
-    return true;
+    const why = this.outcome(ok);
+    if (ok && id !== s.uid) this.ed.select(this.ed.selectionFrom({ uid: id }));
+    return { why };
   }
 
-  private set(path: Path, value: unknown): void {
-    if (this.viaItemSet(path, value)) return;
+  private set(path: Path, value: unknown): Refusal | undefined {
+    const item = this.viaItemSet(path, value);
+    if (item) return item.why;
     // a floor's own settings (and its sloped ceiling's knee) go through floor.set: one validated path
     const fl = path[0] === 'floors' && typeof path[1] === 'number' ? this.ed.raw?.floors?.[path[1]] : undefined;
     if (fl && ((path.length === 3 && typeof path[2] === 'string' && path[2] in FLOOR_FIELDS) || (path.length === 4 && path[2] === 'ceiling' && path[3] === 'knee' && typeof fl.ceiling === 'object'))) {
       const fields = path.length === 3 ? { [path[2]]: value } : { ceiling: { ...fl.ceiling, knee: value } };
-      if (!this.ed.edit((d) => { applyCommands(d, [{ op: 'floor.set', floor: String(fl.id), ...fields } as EditCommand]); })) this.rejected = true;
-      return;
+      return this.outcome(this.ed.edit((d) => { applyCommands(d, [{ op: 'floor.set', floor: String(fl.id), ...fields } as EditCommand]); }));
     }
-    if (!this.ed.edit((d) => d.set(path, value))) this.rejected = true;
+    return this.outcome(this.ed.edit((d) => d.set(path, value)));
   }
 
   /** The "Add setting" menu of a floor: the settings it does not have yet, each added with a sensible value. */
@@ -557,25 +570,28 @@ export class Panel {
     row.append(label, vals);
     const inFinish = path[path.length - 2] === 'finish';
     if (typeof v === 'number') {
-      vals.append(this.numberField(v, (x) => this.set(path, x), key === 'height' && path[0] === 'floors' && path.length === 3));
+      const positive = key === 'height' && path[0] === 'floors' && path.length === 3;
+      vals.append(...this.fileNumber(path, label.textContent!, v, (x) => this.set(path, x), positive));
     } else if (typeof v === 'boolean') {
       const c = h('input', { type: 'checkbox' }) as HTMLInputElement;
       c.checked = v;
       c.onchange = () => this.set(path, c.checked);
       vals.append(c);
     } else if (Array.isArray(v) && v.every((x) => typeof x === 'number')) {
-      const cur = [...v];
-      cur.forEach((x, i) => vals.append(this.numberField(x, (n) => { cur[i] = n; this.set(path, [...cur]); })));
+      let cur = [...v];
+      cur.forEach((x, i) => vals.append(...this.fileNumber([...path, i], key, x, (n) => {
+        const next = cur.map((was, k) => (k === i ? n : was));
+        const why = this.set(path, next);
+        if (!why) cur = next;
+        return why;
+      })));
     } else if (Array.isArray(v) && v.every((x) => Array.isArray(x) && x.every((y) => typeof y === 'number'))) {
       const fs = h('fieldset');
       fs.append(h('legend', {}, key));
       (v as number[][]).forEach((p, i) => {
         const r = h('div', { class: 'vals' });
-        p.forEach((x, j) => {
-          const field = this.numberField(x, n => this.set([...path, i, j], n));
-          field.setAttribute('aria-label', `${key} ${i + 1}.${j + 1}`);
-          r.append(field);
-        });
+        p.forEach((x, j) => r.append(...this.fileNumber([...path, i, j], `${key} ${i + 1}.${j + 1}`, x, n => this.set([...path, i, j], n))));
+        r.append(...r.querySelectorAll(':scope > .ctl-error'));
         fs.append(r);
       });
       parent.append(fs);
@@ -600,18 +616,30 @@ export class Panel {
     }
     const inputs = vals.querySelectorAll('input');
     inputs.forEach((input, i) => {
-      input.id = `inspector-field-${++this.fieldId}`;
+      if (!input.id) input.id = `inspector-field-${++this.fieldId}`;
       if (!i) label.setAttribute('for', input.id);
       if (inputs.length > 1) {
-        const part = input.type === 'color' ? 'colour' : input.type === 'number' ? String(i + 1) : 'material';
+        const part = input.type === 'color' ? 'colour' : input.classList.contains('num') ? String(i + 1) : 'material';
         input.setAttribute('aria-label', `${label.textContent} ${part}`);
       }
     });
     const x = btn('×', () => this.ed.edit((d) => d.remove(path)));
     x.title = `Remove ${key}`;
     x.style.padding = '1px 6px';
-    vals.append(x);
+    vals.append(x, ...vals.querySelectorAll(':scope > .ctl-error'));
     parent.append(row);
+  }
+
+  /** A number under Advanced: the file's own key, so it is never emptied here (× removes the key). */
+  private fileNumber(path: Path, label: string, v: number, set: (n: number) => Refusal | undefined, positive = false): HTMLElement[] {
+    const key = String([...path].reverse().find((k) => typeof k === 'string'));
+    const unit = METRE_KEYS.has(key) ? 'm' : key === 'rot' || key === 'pitch' ? '°' : undefined;
+    const field = numberField({
+      unit, id: `adv-${path.join('-')}`, label, value: v, required: true, ambiguousAbove: 1000, min: positive ? 0.001 : undefined,
+      commit: (n) => (n === v ? undefined : set(n!)),
+    });
+    field.input.classList.add('num');
+    return [field.input, field.nodes[field.nodes.length - 1]!];
   }
 
   materialInput(value: string, set: (m: string) => void): HTMLElement[] {
@@ -707,6 +735,9 @@ function parseScalar(s: string): unknown {
   if (s === 'true' || s === 'false') return s === 'true';
   return s;
 }
+
+/** A Properties field's id: the same after a re-render, so it keeps the focus (#207). */
+const fieldIdOf = (path: Path): string => `prop-${path.join('-')}`;
 
 export function h(tag: string, attrs: Record<string, string> = {}, ...kids: (string | Node)[]): HTMLElement {
   const e = document.createElement(tag);

@@ -5,6 +5,7 @@
 
 import { FakeStateSource } from '../viewer/fakes.ts';
 import type { EntityState, Twin } from '../viewer/contract.ts';
+import { sunPosition, zonedTime } from '../core/solar.ts';
 
 export type Weather = 'clear' | 'cloudy' | 'rain' | 'snow';
 export const WEATHERS: Weather[] = ['clear', 'cloudy', 'rain', 'snow'];
@@ -41,31 +42,6 @@ export function simEntities(twin: Twin): SimEntities {
   };
 }
 
-/** Where the sun is (degrees): elevation above the horizon, azimuth clockwise from north (NOAA's
- *  approximation; good to a fraction of a degree, plenty for a preview). */
-export function sunPosition(at: Date, latitude: number, longitude: number): { elevation: number; azimuth: number } {
-  const rad = Math.PI / 180;
-  const jd = at.getTime() / 86400000 + 2440587.5, t = (jd - 2451545) / 36525;
-  const l0 = (280.46646 + t * (36000.76983 + t * 0.0003032)) % 360;
-  const m = 357.52911 + t * (35999.05029 - 0.0001537 * t);
-  const e = 0.016708634 - t * (0.000042037 + 0.0000001267 * t);
-  const c = Math.sin(m * rad) * (1.914602 - t * (0.004817 + 0.000014 * t)) + Math.sin(2 * m * rad) * (0.019993 - 0.000101 * t) + Math.sin(3 * m * rad) * 0.000289;
-  const lambda = l0 + c - 0.00569 - 0.00478 * Math.sin((125.04 - 1934.136 * t) * rad);
-  const eps = 23 + (26 + (21.448 - t * (46.815 + t * (0.00059 - t * 0.001813))) / 60) / 60 + 0.00256 * Math.cos((125.04 - 1934.136 * t) * rad);
-  const decl = Math.asin(Math.sin(eps * rad) * Math.sin(lambda * rad));
-  const y = Math.tan((eps / 2) * rad) ** 2;
-  const eqt = 4 / rad * (y * Math.sin(2 * l0 * rad) - 2 * e * Math.sin(m * rad) + 4 * e * y * Math.sin(m * rad) * Math.cos(2 * l0 * rad)
-    - 0.5 * y * y * Math.sin(4 * l0 * rad) - 1.25 * e * e * Math.sin(2 * m * rad));
-  const minutes = at.getUTCHours() * 60 + at.getUTCMinutes() + at.getUTCSeconds() / 60;
-  const ha = ((minutes + eqt + 4 * longitude) / 4 - 180) * rad;
-  const lat = latitude * rad;
-  const cosZ = Math.sin(lat) * Math.sin(decl) + Math.cos(lat) * Math.cos(decl) * Math.cos(ha);
-  const zen = Math.acos(Math.max(-1, Math.min(1, cosZ)));
-  let az = Math.atan2(Math.sin(ha), Math.cos(ha) * Math.sin(lat) - Math.tan(decl) * Math.cos(lat)) / rad + 180;
-  az = ((az % 360) + 360) % 360;
-  return { elevation: 90 - zen / rad, azimuth: az };
-}
-
 export interface SimSettings {
   /** Minutes after local midnight on `date`. */
   minutes: number;
@@ -84,7 +60,7 @@ export class SimulatedStates extends FakeStateSource {
   readonly entities: SimEntities;
   settings: SimSettings;
 
-  constructor(twin: Twin, readonly place: { latitude: number; longitude: number }, start = new Date()) {
+  constructor(twin: Twin, readonly place: { latitude: number; longitude: number; timeZone?: string }, start = new Date()) {
     super({}, { status: 'simulated' });
     this.entities = simEntities(twin);
     const d = start;
@@ -103,12 +79,8 @@ export class SimulatedStates extends FakeStateSource {
   }
 
   /** The simulated clock: the chosen date and time of day (the viewer's `now`). */
-  now = (): Date => {
-    const [y, m, d] = this.settings.date.split('-').map(Number);
-    const t = new Date(y, (m || 1) - 1, d || 1, 0, 0, 0);
-    t.setMinutes(this.settings.minutes);
-    return t;
-  };
+  now = (): Date => new Date(zonedTime(this.settings.date, this.settings.minutes,
+    this.place.timeZone ?? Intl.DateTimeFormat().resolvedOptions().timeZone));
 
   /** A made-up state is made at the simulated clock's time, so the twin layers' ages and staleness (#242) read sensibly. */
   override set(entity_id: string, state: string | number, attributes?: Record<string, unknown>, at?: string): EntityState {

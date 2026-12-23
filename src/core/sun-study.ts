@@ -1,12 +1,15 @@
 // Sun study (H6, #265): for each window, how many hours a day direct sun can reach it. A window is lit when the
 // sun is above the horizon, in front of the facade's outward normal, and a ray from the window to the sun misses
-// the house's own walls (boxes). Not yet: roofs, terrain, neighbours, terrace shade, weather.
-import type { House, Wall, Floor } from './spec.ts';
-import { sunPosition, sunTimes, sunVector } from './solar.ts';
+// the house's own walls (boxes, angled ones turned) and its roofs' slopes. Not yet: gable triangles, balconies,
+// terrain, neighbours, terrace shade, weather.
+import type { House, Wall, Floor, P2 } from './spec.ts';
+import { sunPosition, sunTimes, sunVector, zonedMinutes, zonedTime, type Zone } from './solar.ts';
+import { roofFaces } from '../geom/roof.ts';
+import { zAt, type Face } from '../geom/roof-faces.ts';
 
-export interface Place { latitude: number; longitude: number; north: number; tz: number }
+export interface Place { latitude: number; longitude: number; north: number; tz: Zone }
 export interface WindowSun {
-  id: string; floor: string; wall: string; facing: string; bearing: number;
+  id: string; floor: string; wall: string; facing: string; bearing: number; room: string | null;
   hours: number; first: string | null; last: string | null; unobstructedHours: number;
 }
 export interface DayStudy { date: string; sunrise: string | null; sunset: string | null; state: string; windows: WindowSun[] }
@@ -50,36 +53,59 @@ function hits(o: [number, number, number], d: [number, number, number], b: Box):
   return true;
 }
 
-function wallBoxes(h: House): Box[] {
-  const out: Box[] = [];
-  for (const f of h.floors) for (const w of f.walls) {
-    if (w.angle != null) continue;       // angled walls: only their bounding box, which over-shades; skipped
-    out.push([w.rect[0], w.rect[1], f.z, w.rect[2], w.rect[3], f.z + f.height]);
+/** The ray from `o` towards `d` against a wall: an angled wall is tested in its own frame (along, across). */
+function wallHits(o: [number, number, number], d: [number, number, number], w: Wall, z0: number, z1: number): boolean {
+  if (w.angle == null || !w.origin || w.length == null) return hits(o, d, [w.rect[0], w.rect[1], z0, w.rect[2], w.rect[3], z1]);
+  const a = w.angle * Math.PI / 180, c = Math.cos(a), s = Math.sin(a), half = (w.thickness ?? 0.2) / 2;
+  const x = o[0] - w.origin[0], y = o[1] - w.origin[1];
+  return hits([x * c + y * s, y * c - x * s, o[2]], [d[0] * c + d[1] * s, d[1] * c - d[0] * s, d[2]], [0, -half, z0, w.length, half, z1]);
+}
+
+function inPoly(x: number, y: number, poly: [number, number][]): boolean {
+  let inside = false;
+  for (let i = 0, j = poly.length - 1; i < poly.length; j = i++) {
+    const [ax, ay] = poly[i], [bx, by] = poly[j];
+    if ((ay > y) !== (by > y) && x < ax + ((y - ay) / (by - ay)) * (bx - ax)) inside = !inside;
   }
-  return out;
+  return inside;
+}
+
+/** Does the ray cross a roof slope? */
+function roofHits(o: [number, number, number], d: [number, number, number], f: Face): boolean {
+  const den = d[2] - f.plane.a * d[0] - f.plane.b * d[1];
+  if (Math.abs(den) < 1e-9) return false;
+  const t = (zAt(f.plane, o[0], o[1]) - o[2]) / den;
+  return t > 0.01 && inPoly(o[0] + d[0] * t, o[1] + d[1] * t, f.poly);
+}
+
+/** The room a point lies in, or null. */
+function roomAt(f: Floor, p: P2): string | null {
+  return f.rooms.find((r) => r.points ? inPoly(p[0], p[1], r.points) : r.rects.some(([x0, y0, x1, y1]) => p[0] >= x0 && p[0] <= x1 && p[1] >= y0 && p[1] <= y1))?.name ?? null;
 }
 
 export function houseBox(f: Floor): [number, number, number, number] {
-  const ws = f.walls.length ? f.walls : [];
+  // the outer walls say where the house is (a free-standing wall in the yard must not turn a facade round)
+  const outer = f.walls.filter((w) => w.outer), ws = outer.length ? outer : f.walls;
   let b: [number, number, number, number] = [Infinity, Infinity, -Infinity, -Infinity];
   for (const w of ws) b = [Math.min(b[0], w.rect[0]), Math.min(b[1], w.rect[1]), Math.max(b[2], w.rect[2]), Math.max(b[3], w.rect[3])];
   return b;
 }
 
 const pad = (n: number) => String(n).padStart(2, '0');
-const hhmm = (min: number) => `${pad(Math.floor(min / 60) % 24)}:${pad(Math.round(min % 60) % 60)}`;
+const hhmm = (min: number) => { const m = Math.round(min); return `${pad(Math.floor(m / 60) % 24)}:${pad(m % 60)}`; };
 
-/** `date` is YYYY-MM-DD in local time at UTC offset place.tz hours; samples every `step` minutes. */
+/** `date` is YYYY-MM-DD in the local time of place.tz (a zone name or a UTC offset in hours); samples every
+ *  `step` minutes of real time, so a day on which the clocks change is 23 or 25 hours long. */
 export function studyDay(h: House, date: string, place: Place, step = 10): DayStudy {
-  const [Y, M, D] = date.split('-').map(Number);
-  const localMidnightUtc = Date.UTC(Y, M - 1, D) - place.tz * 3600000;
-  const times = sunTimes(new Date(localMidnightUtc), place.latitude, place.longitude);
-  const local = (d: Date | null) => d ? hhmm((d.getTime() - localMidnightUtc) / 60000) : null;
-  const boxes = wallBoxes(h);
-  const samples: { m: number; v: [number, number, number] }[] = [];
-  for (let m = 0; m < 1440; m += step) {
-    const pos = sunPosition(new Date(localMidnightUtc + m * 60000), place.latitude, place.longitude);
-    if (pos.elevation > 0) samples.push({ m, v: sunVector(pos, place.north) });
+  const start = zonedTime(date, 0, place.tz), end = zonedTime(date, 1440, place.tz);
+  const times = sunTimes(new Date(start), place.latitude, place.longitude);
+  const clock = (t: number) => hhmm(zonedMinutes(t, place.tz));
+  const faces = roofFaces(h);
+  const walls = h.floors.flatMap((f) => f.walls.map((w) => ({ w, z0: f.z, z1: f.z + f.height })));
+  const samples: { t: number; v: [number, number, number] }[] = [];
+  for (let t = start; t < end; t += step * 60000) {
+    const pos = sunPosition(new Date(t), place.latitude, place.longitude);
+    if (pos.elevation > 0) samples.push({ t, v: sunVector(pos, place.north) });
   }
   const windows: WindowSun[] = [];
   for (const f of h.floors) {
@@ -96,15 +122,16 @@ export function studyDay(h: House, date: string, place: Place, step = 10): DaySt
         for (const s of samples) {
           if (s.v[0] * fr.n[0] + s.v[1] * fr.n[1] <= 0.02) continue;
           free++;
-          if (boxes.some(b => hits([px, py, z], s.v, b))) continue;
-          lit++; if (first < 0) first = s.m; last = s.m + step;
+          if (walls.some((b) => wallHits([px, py, z], s.v, b.w, b.z0, b.z1)) || faces.some((r) => roofHits([px, py, z], s.v, r))) continue;
+          lit++; if (first < 0) first = s.t; last = s.t + step * 60000;
         }
         windows.push({ id: `${f.id}.walls[${wi}].ops[${oi}]`, floor: f.id, wall: w.src, facing: compass(bearing), bearing: Math.round(bearing),
-          hours: +(lit * step / 60).toFixed(2), first: first < 0 ? null : hhmm(first), last: last < 0 ? null : hhmm(last), unobstructedHours: +(free * step / 60).toFixed(2) });
+          room: roomAt(f, [px - fr.n[0] * ((w.thickness ?? 0.3) + 0.3), py - fr.n[1] * ((w.thickness ?? 0.3) + 0.3)]),
+          hours: +(lit * step / 60).toFixed(2), first: first < 0 ? null : clock(first), last: last < 0 ? null : clock(last), unobstructedHours: +(free * step / 60).toFixed(2) });
       });
     });
   }
-  return { date, sunrise: local(times.sunrise), sunset: local(times.sunset), state: times.state, windows };
+  return { date, sunrise: times.sunrise && clock(times.sunrise.getTime()), sunset: times.sunset && clock(times.sunset.getTime()), state: times.state, windows };
 }
 
 export function defaultDates(year: number): string[] { return [`${year}-03-20`, `${year}-06-21`, `${year}-09-22`, `${year}-12-21`]; }

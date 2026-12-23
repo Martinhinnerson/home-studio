@@ -16,7 +16,7 @@
     "unintendedPaths": [],
     "calls": 10,
     "ops": 3,
-    "bytes": 7761,
+    "bytes": 7786,
     "previews": 1
   },
   "tracing": {
@@ -26,7 +26,7 @@
     "unintendedPaths": [],
     "calls": 8,
     "ops": 7,
-    "bytes": 3829,
+    "bytes": 3931,
     "previews": 1
   },
   "kitchen": {
@@ -36,7 +36,7 @@
     "unintendedPaths": [],
     "calls": 9,
     "ops": 3,
-    "bytes": 9099,
+    "bytes": 9124,
     "previews": 1
   },
   "hillside": {
@@ -46,7 +46,7 @@
     "unintendedPaths": [],
     "calls": 9,
     "ops": 3,
-    "bytes": 3895,
+    "bytes": 3942,
     "previews": 1
   },
   "ha-commissioning": {
@@ -56,7 +56,7 @@
     "unintendedPaths": [],
     "calls": 7,
     "ops": 3,
-    "bytes": 3570,
+    "bytes": 3609,
     "previews": 1
   },
   "repair": {
@@ -96,7 +96,7 @@
     "unintendedPaths": [],
     "calls": 8,
     "ops": 1,
-    "bytes": 31175,
+    "bytes": 34346,
     "previews": 1
   },
   "stairs-recipe": {
