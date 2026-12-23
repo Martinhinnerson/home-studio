@@ -12,6 +12,7 @@ import { stageCommands } from '../app/commands.ts';
 import { commitHouse, CommitConflict } from './commit.ts';
 import { recordRevision } from './inspect.ts';
 import { violationsOf } from './query.ts';
+import { pending } from '../core/capture-suggest.ts';
 
 const HELP = `usage:
   home-studio alt create <house.yaml> <name> [--from REV] [--ops ops.json|-] [--text changed.yaml] [--json]
@@ -77,6 +78,8 @@ export async function planAdopt(house: string, name: string) {
 export interface AdoptResult { alternative: string; mode: MergeResult['mode']; baseRevision: string; revision: string; changes: MergeResult['changes']; conflicts: MergeResult['conflicts']; written: boolean; dryRun?: boolean; note?: string; newRevision?: string; original?: string }
 export async function adoptAlt(house: string, name: string, write = true): Promise<AdoptResult> {
   const { a, bytes, current, revision, merge } = await planAdopt(house, name);
+  const cap = (a as any).capture;   // a capture alternative (#261) is adopted only once its uncertain dimensions are confirmed
+  if (write && cap && pending(cap).length) throw new AltError(`alternative '${name}' has ${pending(cap).length} unconfirmed capture dimension(s): ${pending(cap).map((d) => d.id).join(', ')} (capture confirm)`, 'conflict');
   const base = { alternative: name, mode: merge.mode, baseRevision: a.base.revision, revision, changes: merge.changes, conflicts: merge.conflicts };
   if (merge.mode === 'conflict') return { ...base, written: false };
   if (merge.text === current) return { ...base, written: false, note: 'nothing to adopt: the house already matches' };
