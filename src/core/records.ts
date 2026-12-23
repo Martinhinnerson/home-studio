@@ -4,6 +4,7 @@
 // reads the sidecar. Anything that wants to publish a record must go through exportFilter().
 import { isMap, parseDocument, Document, YAMLMap } from 'yaml';
 import { uids } from './normalize.ts';
+import { hiddenIds } from './hidden.ts';
 
 export interface Size { w: number; d: number; h: number }
 export interface Purchase { date?: string; shop?: string; price?: number; currency?: string }
@@ -15,6 +16,8 @@ export interface ObjectRecord {
   purchase?: Purchase; warranty_until?: string;
   manuals?: string[]; spares?: string[]; service?: Service[];
   ha?: HaMapping; notes?: string;
+  /** Photos and receipts of a hidden run (#268), keyed by the run's id. Never exported (not in PUBLIC_FIELDS). */
+  photos?: string[]; receipts?: string[];
   /** Default true: nothing of the record leaves the machine. `false` releases the PUBLIC_FIELDS; see also `public`. */
   private?: boolean;
   /** Field names (of PUBLIC_FIELDS) that may be merged into an export even while the record is private. */
@@ -24,7 +27,7 @@ export type Records = Record<string, ObjectRecord>;
 
 /** The only fields an export may ever carry. Serial, purchase, notes, service, spares, warranty and the HA mapping never leave. */
 export const PUBLIC_FIELDS = ['model', 'maker', 'size', 'manuals'] as const;
-export const FIELDS = ['model', 'maker', 'serial', 'size', 'purchase', 'warranty_until', 'manuals', 'spares', 'service', 'ha', 'notes', 'private', 'public'] as const;
+export const FIELDS = ['model', 'maker', 'serial', 'size', 'purchase', 'warranty_until', 'manuals', 'spares', 'service', 'ha', 'notes', 'photos', 'receipts', 'private', 'public'] as const;
 export type ExportTarget = 'house' | 'glb' | 'viewer' | 'snapshot' | 'twin' | (string & {});
 
 export const sidecarPath = (house: string): string => house.replace(/\.(ya?ml)$/i, '') + '.records.yaml';
@@ -68,7 +71,7 @@ export function writeRecords(file: RecordsFile, next: Records): string {
 }
 
 /** Ids of every furniture, device, lamp, outdoor or feature instance in the (raw) house. */
-export function instanceIds(raw: unknown): Set<string> { return new Set(uids(raw).values()); }
+export function instanceIds(raw: unknown): Set<string> { return new Set([...uids(raw).values(), ...hiddenIds(raw)]); }
 
 /** Records whose instance no longer exists in the house. */
 export function orphans(records: Records, raw: unknown): string[] {
@@ -100,7 +103,7 @@ export function exportFilter(records: Records, _target: ExportTarget = 'house'):
 
 // ---- editing ------------------------------------------------------------------------------------------------------------
 
-const LIST_KEYS = new Set(['manuals', 'spares', 'service', 'public']);
+const LIST_KEYS = new Set(['manuals', 'spares', 'service', 'public', 'photos', 'receipts']);
 const num = (v: string, k: string): number => { const n = Number(v); if (!Number.isFinite(n)) throw new RecordsError(`${k}: '${v}' is not a number`); return n; };
 
 /** Applies one `key=value` (or `key+=value` to append to a list) to a record. Keys: model maker serial size (WxDxH metres)

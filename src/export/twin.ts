@@ -4,6 +4,7 @@
 // unchanged. What the old house files set by hand under `site.card` (footprint, centre, outdoor
 // centre, lift, the roof for rain) is worked out from the house here.
 
+import { exportHidden } from '../core/hidden.ts';
 import type { House, Roof } from '../core/spec.ts';
 import type { BimBuildup, BimFloor, FloorBuild, SceneNode } from '../geom/scene.ts';
 import type { V3 } from '../geom/mesh.ts';
@@ -439,6 +440,8 @@ export function makeTwin(house: House, floors: FloorBuild[],
     if (!(k in twin)) twin[k] = v;
   const bim: Record<string, BimFloor> = {};
   for (const f of floors) bim[f.key] = f.bim;
+  const hid = exportHidden(house);   // only with `hidden_export: true`, never attachments (#268)
+  if (hid) twin.hidden = hid;
   twin.elements = makeElements(bim, house.language || 'en');
   twin.walls = makeWalls(bim);
   return twin;

@@ -3,6 +3,7 @@
 // A port of ha-house3d's builder/house3d_builder/spec.py (normalize, _wall, _diagonal_wall, _finish,
 // uids, slug): the same uids, the same `src` strings, the same defaults. Runs in Bun and the browser.
 
+import { HiddenError, parseHidden } from './hidden.ts';
 import { checkMarks, MarkError } from './certainty-format.ts';
 import { underlayPathProblem, UNDERLAY_OPACITY } from './underlay.ts';
 import { lightingProblem } from '../geom/photometry.ts';
@@ -159,6 +160,10 @@ function defaultName(entry: Record<string, any>, lst: string): string {
   }
   if (truthy(entry.name)) return entry.name;
   return capitalize(pyStr(get(entry, 'type', 'box')).replace(/_/g, ' '));
+}
+
+function hiddenOf(list: unknown, floor: string, seen: Set<string>) {
+  try { return parseHidden(list, floor, seen); } catch (e) { if (e instanceof HiddenError) throw new HouseError(e.message); throw e; }
 }
 
 /** The key of one movable thing in uids(): "<section>|<list>|<index>". */
@@ -917,6 +922,7 @@ export function normalize(raw: unknown, opts: NormalizeOptions = {}): House {
   const { styles: localStyles, problems: styleProblems } = resolveStyles(house.opening_styles);   // the house's own door and window styles (#357)
   if (styleProblems.length) throw new HouseError(styleProblems.join('\n'));
 
+  const hiddenSeen = new Set<string>();
   const outFloors: Floor[] = floors.map((fl: any, k: number) => {
     if (!isObj(fl)) throw new HouseError(`floor ${k + 1} must be a mapping`);
     if (!has(fl, 'id')) throw new HouseError(`floor ${k + 1} needs an id (basement, ground, upper ...)`);
@@ -951,6 +957,7 @@ export function normalize(raw: unknown, opts: NormalizeOptions = {}): House {
       ...(has(fl, 'buildup') && fl.buildup !== null ? { buildup: buildupOf(fl.buildup, `floor ${id} buildup`, (m) => { throw new HouseError(m); }) } : {}),
       ...(has(fl, 'buildup_zones') && fl.buildup_zones !== null && !(Array.isArray(fl.buildup_zones) && !fl.buildup_zones.length)
         ? { buildup_zones: zonesOf(fl.buildup_zones, id, (m) => { throw new HouseError(m); }) } : {}),
+      ...(Array.isArray(fl.hidden) && fl.hidden.length ? { hidden: hiddenOf(fl.hidden, id, hiddenSeen) } : {}),
       furniture: items(fl.furniture, id, 'furniture', ids, `${id}.furniture`),
       devices: items(fl.devices, id, 'devices', ids, `${id}.devices`),
       lamps: items(fl.lamps, id, 'lamps', ids, `${id}.lamps`),
@@ -1068,6 +1075,7 @@ export function normalize(raw: unknown, opts: NormalizeOptions = {}): House {
     ...(foundation ? { foundation } : {}),
     materials: mats,
     floors: outFloors,
+    ...(house.hidden_export === true ? { hiddenExport: true } : {}),
     ...(Object.keys(localStyles).length ? { openingStyles: localStyles } : {}),
     ...(views.length ? { views } : {}),
     ...(paths.length ? { paths } : {}),

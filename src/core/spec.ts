@@ -201,6 +201,7 @@ export interface Floor {
   buildup_zones?: BuildupZone[];    // parts with a build-up of their own (#37)
   underlay?: Underlay;     // drafting aid (#224)
   wells?: Well[];          // stair openings over this floor (from the stairs below; derived, not in the file)
+  hidden?: import('./hidden.ts').HiddenRun[];   // wiring, pipes, studs behind walls (H9, #268); private unless house.hiddenExport
   furniture: Item[];
   devices: Item[];
   lamps: Item[];
@@ -466,6 +467,7 @@ export interface House {
   language: string;        // 'en' | 'sv': names and element ids
   defaults: Defaults;
   site: Site;
+  hiddenExport?: boolean;    // `hidden_export: true`: public exports may carry the hidden runs (#268)
   foundation?: Foundation;   // only when the file has one (#248)
   materials: Record<string, import('../geom/materials.ts').MaterialSpec>;
   floors: Floor[];         // bottom up
