@@ -32,6 +32,7 @@ export const SUITES: Suite[] = [
   { name: 'tool-chips', script: 'tool-chips', secs: 8, paths: ['src/app/{tool-walls,tool-rooms,tool-openings,tool-stair,option-bar}.ts', 'test/browser/tool-chips.ts'] },
   { name: 'guides', script: 'guides', secs: 8, paths: ['src/app/{guides,guide-layer,tool-guides,tool-base,tool-walls,tool-rooms,snap}.ts', 'test/browser/guides.ts'] },
   { name: 'selection', script: 'selection', secs: 10, paths: ['src/app/{selection-*,object-states,tool-group,tool-move,tools,editor,shortcuts,main}.ts', 'src/app/selection.css', 'src/core/ops/group.ts', 'test/browser/selection.ts'] },
+  { name: 'certainty', script: 'certainty', secs: 6, paths: ['src/app/editor.ts', 'src/core/certainty*.ts', 'src/core/ops/certainty.ts', 'test/browser/certainty.ts'] },
   { name: 'one-select', script: 'one-select', secs: 12, paths: ['src/app/{tools,tool-move,tool-group,tool-base,tool-wall-handles,tool-walls,tool-opening-drag,selection-actions,shortcuts,main}.ts', 'src/core/ops/group.ts', 'test/browser/one-select.ts'] },
   { name: 'wall-handles', script: 'wall-handles', secs: 8, paths: ['src/app/{tool-wall-handles,tool-walls,tools,tool-input,object-states}.ts', 'src/core/edit-ops.ts', 'test/browser/wall-handles.ts'] },
   { name: 'repeat-row', script: 'repeat-row', secs: 3, paths: ['src/app/tool-repeat.ts', 'src/app/tool-move.ts', 'src/app/tool-ui.ts', 'src/app/tool-base.ts'] },

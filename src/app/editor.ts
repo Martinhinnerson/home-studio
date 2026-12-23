@@ -20,6 +20,7 @@ import { hitSrc, terrainPick, terrainShape } from './terrain-edit.ts';
 import { anchor, follow, refOf, type SelectionAnchor } from './selection-set.ts';
 import { drawExtras } from './selection-draw.ts';
 import { ObjectStates } from './object-states.ts';
+import { applyUnlocks, assertCertainty, parseUnlock, takeGrantedUnlocks } from '../core/certainty.ts';
 import type { Viewport } from './viewport.ts';
 import { FEATURE_TYPES } from '../core/site-features.ts';
 
@@ -166,14 +167,20 @@ export class Editor {
   /** Why the last refused edit was refused. */
   refusal = '';
 
-  /** Make one edit; it becomes one step of undo. False (and nothing changed) when it failed. */
-  edit(fn: (doc: HouseDocument) => void): boolean {
+  /** Make one edit; it becomes one step of undo. False (and nothing changed) when it failed. A change to a measurement
+   *  marked confirmed (#362) is refused unless `unlock` names it ("w1:length", "w1:all"; the owner's say-so) or a command
+   *  batch in `fn` unlocked it; an unlocked quantity stays confirmed with `reconfirm`, else it becomes unmarked. */
+  edit(fn: (doc: HouseDocument) => void, opts: { unlock?: string[]; reconfirm?: boolean } = {}): boolean {
     if (!this.doc) return false;
     const before = this.doc.toString();
     const original = this.raw;
     try {
       fn(this.doc);
       this.states.guard(this.raw);
+      // confirmed measurements (#362): whatever changed the document (a command batch, the inspector's doc.set, a
+      // removal) may not change a confirmed quantity unless a batch in this edit unlocked it
+      const unlocks = [...takeGrantedUnlocks(this.doc), ...(opts.unlock ?? []).map((u) => parseUnlock(u, !!opts.reconfirm))];
+      applyUnlocks(this.doc, assertCertainty(original, this.raw, unlocks));
     } catch (e) {
       this.doc = HouseDocument.parse(before);
       this.refusal = (e as Error).message;
