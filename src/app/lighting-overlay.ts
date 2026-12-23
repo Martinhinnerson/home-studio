@@ -18,7 +18,8 @@ const BAND_COLOURS = ['#4b5596', '#5b82b4', '#62aca6', '#93c67a', '#dcd75e', '#f
 const BAND_NAMES = ['under 50', '50–100', '100–200', '200–300', '300–500', '500 +'];
 export const bandOf = (lux: number) => { let i = 0; while (i < BAND_EDGES.length && lux >= BAND_EDGES[i]!) i++; return i; };
 
-export const lightAssumptions = [
+// a function, not a list: t() must not run while the modules load (the i18n module may not be ready yet), and the text follows the language
+export const lightAssumptions = () => [
   t('Light falling on a level {cm} cm above the floor, straight from the lamps.', { cm: Math.round(PLANE * 100) }),
   t('No light bounced off ceilings or walls and no daylight, so real rooms are somewhat brighter.'),
   t('Walls block light. Windows let it through between sill and head; open passages let it through.'),
@@ -231,7 +232,7 @@ export class LightingView {
     about.open = this.assumptionsOpen;
     about.ontoggle = () => { this.assumptionsOpen = about.open; };
     const list = el('ul');
-    for (const a of lightAssumptions) list.append(el('li', a));
+    for (const a of lightAssumptions()) list.append(el('li', a));
     about.append(el('summary', t('What this assumes')), list);
     const counted = floor.lamps.length - result.unrated.length;
     const notes: HTMLElement[] = [];

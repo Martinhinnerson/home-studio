@@ -1,9 +1,12 @@
 // The editor's languages (#405). The English text is the key: English needs no dictionary, and a language
-// pack (lang/sv.ts) is fetched only when it is chosen, before anything that imports this file runs.
+// pack (lang/sv.ts) is part of the editor bundle.
 // The choice is kept in this browser; the house file's own `language` key is something else (generated ids).
 // Never translate what code compares or sends, nor the user's own names. See docs/languages.md.
 
 import { addWords } from '../viewer/i18n.ts';
+// imported, not awaited: a top-level await made this module arrive empty in modules that call t() while loading
+// (Bun's dev server), so the editor did not start. The pack is small next to the editor.
+import { words as SV } from './lang/sv.ts';
 
 export type Lang = 'en' | 'sv';
 export type Vars = Record<string, string | number>;
@@ -16,8 +19,7 @@ export const lang: Lang = stored();
 
 let words: Record<string, string> = {};
 if (lang !== 'en') {
-  const pack = await import('./lang/sv.ts');
-  words = pack.words;
+  words = SV;
   addWords(lang, words);      // the shared viewer (Render) looks its few words up in its own table
   if (typeof document !== 'undefined') document.documentElement.lang = lang;
 }
