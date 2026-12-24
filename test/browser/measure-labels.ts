@@ -63,6 +63,11 @@ try {
     await choose('rooms');
     if (width === 375) await page.selectOption('#room-mode', 'outline');
     else await page.click('#room-modes button[data-value=outline]');
+    if (width === 375) {
+      // #481: the floor chip leaves the plan free while drawing, and its name still opens the list
+      assert(!await page.locator('#floor-up').isVisible());
+      assert(await page.locator('#floor-current').isVisible());
+    }
     await click(1, 1);
     await click(5, 1);
     assert(await finish.isDisabled());

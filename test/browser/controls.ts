@@ -100,7 +100,7 @@ try {
   await width.fill('0.001');
   await width.blur();
   assert.equal(await width.getAttribute('aria-invalid'), 'true');
-  assert.match((await page.locator('#wall-t-l [role=alert]').textContent())!, /At least 0\.02 m/);
+  assert.match((await page.locator('#wall-t-l [role=alert]').textContent())!, /At least 0\.01 m/);
   await width.fill('0.2');
   assert.equal(await width.getAttribute('aria-invalid'), null);
   if (shots) await page.screenshot({ path: join(shots, 'optionbar-light.png') });

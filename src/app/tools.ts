@@ -35,7 +35,7 @@ export { MoveTool, Tool, WallTool, OpeningTool, RoomTool, PaintTool };
 
 export class SelectTool extends MoveTool {
   readonly name = 'select';
-  readonly hint = t('Click to select, drag to move: furniture, lamps, stairs, doors and windows (along their wall) and, in the plan, walls. Shift keeps to an axis, Alt turns snapping off, Ctrl/⌘ copies. Drag the ring to turn. Arrows nudge; Enter types a distance to a wall. Floors and ground: double-click selects one (or click a room’s name). Shift-click adds, Shift-drag in the plan selects a box, Alt-click takes the next object underneath.');
+  readonly hint = t('Click to select, then drag to move: furniture, lamps, stairs, doors and windows (along their wall) and, in the plan, walls. Shift keeps to an axis, Alt turns snapping off, Ctrl/⌘ copies. Dragging anything that is not selected moves the view. Drag the ring to turn. Arrows nudge; Enter types a distance to a wall. Floors and ground: double-click selects one (or click a room’s name). Shift-click adds, Shift-drag in the plan selects a box, Alt-click takes the next object underneath.');
   /** A selected garden feature (path, road, fence, lawn ...) shows its points and they drag here too (#173), as in the Site tools. */
   private readonly points = new SiteTool(this.ed, 'paths', true);   // #355: and a drag on the selected feature moves it whole
   private grabbing = false;
@@ -63,17 +63,27 @@ export class SelectTool extends MoveTool {
   private isSelected(s: Selection): boolean {
     return this.ed.selected.some((x) => refOf(x) === refOf(s));
   }
-  /** May a drag from here move `s` at once? By touch, and in 3D for walls and openings, only once it is selected:
-   *  there most of the screen is something, and a drag has to be able to move the view. */
+  /** Whether a drag also moves what is not selected (Settings, off by default). */
+  static dragsAny = false;
+  /** May a drag from here move `s`? Only once it is selected (#483): a drag that starts on anything else moves the
+   *  view, as on empty floor, so panning never moves a thing. With the setting on: anything in the plan, and things in
+   *  3D; by touch never, and in 3D not walls and openings, for there most of the screen is something. */
   private grabs(s: Selection, ev: PointerEvent): boolean {
     if (this.isSelected(s) || (s.kind === 'opening' && this.isSelected({ ...s, kind: 'wall', src: s.wall }) && this.ed.selected.length > 1)) return true;
-    if (ev.pointerType === 'touch') return false;
+    if (!SelectTool.dragsAny || ev.pointerType === 'touch') return false;
     return s.kind === 'item' || this.vp.mode === 'plan';
+  }
+  /** A finger held on a thing that is not selected: select it, so that the same press can move it. */
+  holdPress(ev: PointerEvent): boolean {
+    const s = !this.vp.roof && this.target(ev);
+    if (!s || this.passes(s) || this.isSelected(s) || this.ed.states.isLocked(s.path)) return false;
+    this.ed.select(s);
+    return this.down(ev);
   }
   protected canGrab(ev: PointerEvent): boolean {
     if (this.vp.mode !== 'plan') return false;
     const s = this.ed.pickSelection(ev);
-    return !!s && !ev.shiftKey && !this.passes(s) && !this.ed.states.isLocked(s.path) && (['item', 'wall', 'stair'].includes(s.kind) || this.group.takes(s));
+    return !!s && !ev.shiftKey && !this.passes(s) && this.grabs(s, ev) && !this.ed.states.isLocked(s.path) && (['item', 'wall', 'stair'].includes(s.kind) || this.group.takes(s));
   }
   hover(ev: PointerEvent): void {
     if (this.vp.roof) return this.ed.hover(this.ed.pickSelection(ev));

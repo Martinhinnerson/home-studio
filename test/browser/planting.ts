@@ -47,6 +47,7 @@ async function open(size: { width: number; height: number }, language = 'en', to
   await page.route('**/api/ha/**', (r) => r.fulfill({ status: 404, body: '{}' }));   // never a real Home Assistant
   await page.goto(server.url + '?example=planted&view=plan');
   await page.waitForFunction(() => (window as any).studio?.ed.ready);
+  if (size.width <= 820) await page.locator('#floor-current').click();   // the phone's floor list is behind its chip (#481)
   await page.locator('#floors [data-site]').click();
   await page.waitForFunction(() => (window as any).studio.vp.site);
   await page.locator('#frame').click();

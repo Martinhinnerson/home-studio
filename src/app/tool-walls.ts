@@ -4,6 +4,7 @@
 // command's error when it would be refused.
 import type { EditCommand } from './commands.ts';
 import { floorSetting, floorWalls } from './edits.ts';
+import { WALL_THICKNESS } from '../core/edit-ops.ts';
 import { DRAW, ACCENT, polyline, prismEdges, wallPoly } from './overlay.ts';
 import { dist, endToCentre, r3, snapAxis, wallAt, type P, type WallLine } from './snap.ts';
 import { optionBar } from './option-bar.ts';
@@ -67,7 +68,7 @@ export class WallTool extends Tool {
     const presets = bar.chips({ id: 'wall-presets', label: t('Thickness'), value: this.thickness,
       options: [{ value: '', label: t('Auto'), title: t('The floor\'s wall thickness') }, ...['0.08', '0.12', '0.2', '0.3'].map((v) => ({ value: v, label: `${Math.round(+v * 100)} cm` }))],
       onPick: (v) => { this.thickness = v; custom.input.value = v; } });
-    const custom = bar.number({ id: 'wall-t', label: 'custom', unit: 'm', step: 0.01, min: 0.02, value: this.thickness,
+    const custom = bar.number({ id: 'wall-t', label: t('custom'), unit: 'm', step: 0.01, min: WALL_THICKNESS.min, max: WALL_THICKNESS.max, value: this.thickness,
       onInput: (v) => { this.thickness = v; presets.set(v); } });
   }
 
@@ -243,7 +244,7 @@ export class WallTool extends Tool {
     const [a, b] = this.joined(a0, b0, !typed);
     if (this.chain.length === 1) this.chain[0] = a;
     const problem = segmentProblem(a, b, this.allWalls);
-    if (problem) { this.ov.note(problem, 'error', 5000); return false; }
+    if (problem) { this.refused(problem); return false; }
     const changes = this.commit([this.addCmd(a, b)]);
     if (!changes) return false;
     const c = changes[0];

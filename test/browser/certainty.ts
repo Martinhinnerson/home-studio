@@ -155,6 +155,7 @@ try {
   await clearToast();
   const before = await state();
   const p = await at(9, 3), q = await at(9.6, 3);
+  await page.mouse.click(...p);   // a drag moves what is selected (#483)
   await page.mouse.move(...p);
   await page.mouse.down();
   await page.mouse.move((p[0] + q[0]) / 2, p[1], { steps: 3 });
@@ -169,6 +170,7 @@ try {
   assert.equal(after.undo, before.undo);
   // the same drag of the unmarked interior: dragging the chair still works
   const c0 = await at(2, 2), c1 = await at(3, 2);
+  await page.mouse.click(...c0);
   await page.mouse.move(...c0); await page.mouse.down(); await page.mouse.move(...c1, { steps: 4 }); await page.mouse.up();
   await ready();
   assert.equal((await state()).undo, before.undo + 1, 'an unmarked thing still drags');

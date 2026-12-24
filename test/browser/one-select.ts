@@ -1,4 +1,4 @@
-// One Select tool (#360): dragging furniture, walls, doors, stairs and lamps without another tool; Shift, Alt and
+// One Select tool (#360): click then drag furniture, walls, doors, stairs and lamps without another tool, and never by accident (#483); Shift, Alt and
 // Ctrl during a drag; arrows; copy, paste and duplicate; what still moves the view (the floor, touch, walls in 3D).
 // Run with bun run test:one-select (installed Chrome or CHROME_PATH). SHOTS=<folder> saves screenshots.
 import { strict as assert } from 'node:assert';
@@ -96,17 +96,56 @@ try {
   };
   const near = (a: number[], b: number[], tol = 0.06) => assert.ok(a.every((v, i) => Math.abs(v - b[i]) <= tol), `${JSON.stringify(a)} is not ${JSON.stringify(b)}`);
 
-  // --- one drag moves anything, selected before or not
+  // --- click first, then drag; a drag on what is not selected moves the view and nothing else (#483)
+  const pans = async (what: string, act: () => Promise<void>) => {
+    const s = await state();
+    await act();
+    const t = await state();
+    assert.equal(t.yaml, original, `${what}: nothing moved`);
+    assert.deepEqual([t.undo, t.refs], [s.undo, s.refs], `${what}: no step, the selection stays`);
+    assert.notEqual(t.view, s.view, `${what}: the view moved`);
+  };
+  const back = (a: XY, b: XY) => async () => { await drag(a, b); };
+  for (const [what, from, to, tap, check] of [
+    ['chair', [2, 2], [3, 3], [2, 2], (s) => { near(s.f.furniture[0].at, [3, 3]); assert.deepEqual(s.refs, ['chair']); }],
+    ['lamp', [1, 5], [1.5, 4.5], [1, 5], (s) => near(s.f.lamps[0].at, [1.5, 4.5])],
+    ['wall', [5, 1.5], [4.5, 1.5], [5, 2.5], (s) => { near(s.f.walls[4].from, [4.5, 0]); near(s.f.walls[4].to, [4.5, 6]); }],
+    ['door', [5, 4.45], [5, 3.45], [5, 4.45], (s) => near([s.f.walls[4].openings[0].offset], [3])],
+    ['stair', [7.2, 1], [7.2, 2], [7.2, 1], (s) => near(s.f.stairs[0].rect, [6, 1.5, 8.5, 2.4])],
+  ] as [string, XY, XY, XY, (s: Awaited<ReturnType<typeof state>>) => void][]) {
+    await none();
+    await pans(what, back(from, to));
+    await click(...tap);
+    assert.equal((await state()).refs.length, 1, `${what} selected`);
+    await once(what, () => drag(from, to), check);
+  }
+  // another thing selected: it stays selected, and neither moves
+  await click(2, 2);
+  await pans('TV beside a selected chair', back([2, 4], [2.6, 4.4]));
+  // the middle button and Space move the view from the selected thing too
+  await pans('middle button', async () => {
+    const p = await at(2, 2);
+    await page.mouse.move(...p); await page.mouse.down({ button: 'middle' }); await page.mouse.move(p[0] + 60, p[1] + 30, { steps: 4 }); await page.mouse.up({ button: 'middle' });
+  });
+  await pans('Space', async () => { await page.keyboard.down('Space'); await drag([2, 2], [2.5, 2.4]); await page.keyboard.up('Space'); });
+  // an unsteady click on the selected thing moves nothing
+  {
+    const p = await at(2, 2);
+    await page.mouse.move(...p); await page.mouse.down(); await page.mouse.move(p[0] + 7, p[1], { steps: 3 }); await page.mouse.up();
+    assert.equal((await state()).yaml, original);
+  }
+  // the setting for those who want the old way
+  await page.locator('#settings-button').click();
+  await page.locator('#drag-any').check();
+  await page.keyboard.press('Escape');
   await none();
-  await once('chair', () => drag([2, 2], [3, 3]), (s) => { near(s.f.furniture[0].at, [3, 3]); assert.deepEqual(s.refs, ['chair']); });
+  await once('chair, with the setting', () => drag([2, 2], [3, 3]), (s) => near(s.f.furniture[0].at, [3, 3]));
+  await page.locator('#settings-button').click();
+  await shot('setting');
+  await page.locator('#drag-any').uncheck();
+  await page.keyboard.press('Escape');
   await none();
-  await once('lamp', () => drag([1, 5], [1.5, 4.5]), (s) => near(s.f.lamps[0].at, [1.5, 4.5]));
-  await none();
-  await once('wall', () => drag([5, 1.5], [4.5, 1.5]), (s) => { near(s.f.walls[4].from, [4.5, 0]); near(s.f.walls[4].to, [4.5, 6]); });
-  await none();
-  await once('door', () => drag([5, 4.45], [5, 3.45]), (s) => near([s.f.walls[4].openings[0].offset], [3]));
-  await none();
-  await once('stair', () => drag([7.2, 1], [7.2, 2]), (s) => near(s.f.stairs[0].rect, [6, 1.5, 8.5, 2.4]));
+  await pans('chair, setting off again', back([2, 2], [2.4, 2.4]));
   // the floor is what moves the view, whether its room is selected or not
   for (let i = 0; i < 2; i++) {
     const s = await state();
@@ -122,7 +161,7 @@ try {
   }
 
   // --- the modifiers, pressed once the drag is under way
-  await none();
+  await click(2, 2);
   await once('Shift', () => drag([2, 2], [3, 2.4], ['Shift']), (s) => { near([s.f.furniture[0].at[0]], [3]); assert.equal(s.f.furniture[0].at[1], 2, 'level'); });
   await once('Alt', () => drag([2, 2], [3.013, 2.987], ['Alt']), (s) => assert.ok(s.f.furniture[0].at.some((v: number) => Math.abs(v * 20 - Math.round(v * 20)) > 0.02), 'off the grid'));
   await once('Control', () => drag([2, 2], [3, 3], ['Control']), (s) => {
@@ -130,6 +169,7 @@ try {
     near(s.f.furniture[3].at, [3, 3]);
   });
   // a key alone changes the drag under a still pointer
+  await click(2, 2);
   const p = await at(2, 2), q = await at(3, 2.4);
   await page.mouse.move(...p); await page.mouse.down(); await page.mouse.move(...q, { steps: 4 });
   const ghost = () => page.evaluate(() => (window as any).studio.tools.select.drag0.to as number[]);
@@ -141,7 +181,7 @@ try {
   await page.mouse.up();
   assert.equal((await state()).yaml, original, 'Escape drops the drag');
   // Alt held at the press on a wall still takes it away from its neighbours
-  await none();
+  await click(5, 2.5);
   await page.keyboard.down('Alt');
   await once('detach', async () => { await drag([5, 1.5], [4.5, 1.5]); await page.keyboard.up('Alt'); }, (s) => near(s.f.walls[4].from, [4.5, 0]));
 
@@ -206,10 +246,11 @@ try {
   // --- by touch: a drag moves what is selected, else the view
   await none();
   const cdp = await context.newCDPSession(page);
-  const swipe = async (a: XY, b: XY) => {
+  const swipe = async (a: XY, b: XY, hold = 0) => {
     const p = await at(...a), q = await at(...b);
     const send = (type: any, t?: XY) => cdp.send('Input.dispatchTouchEvent', { type, touchPoints: t ? [{ x: t[0], y: t[1], id: 1 }] : [] });
     await send('touchStart', p);
+    if (hold) await page.waitForTimeout(hold);
     for (let i = 1; i <= 5; i++) await send('touchMove', [p[0] + ((q[0] - p[0]) * i) / 5, p[1] + ((q[1] - p[1]) * i) / 5]);
     await send('touchEnd');
     await ready();
@@ -220,15 +261,28 @@ try {
   assert.notEqual((await state()).view, v0, 'a finger on an unselected chair pans');
   await page.touchscreen.tap(...await at(2, 2));
   await once('touch', () => swipe([2, 2], [3, 3]), (s) => near(s.f.furniture[0].at, [3, 3], 0.05));
+  // held for a moment, an unselected thing is taken with the same press
+  await none();
+  await once('long press', () => swipe([2, 4], [3, 4.5], 600), (s) => { near(s.f.furniture[1].at, [3, 4.5], 0.05); assert.deepEqual(s.refs, ['tv']); });
+  await none();
+  const v1 = (await state()).view;
+  await swipe([3.5, 1], [3.8, 1.4], 600);
+  assert.equal((await state()).yaml, original);
+  assert.notEqual((await state()).view, v1, 'held on the floor, a finger still pans');
 
-  // --- 3D: furniture drags at once, a wall only when it is selected
+  // --- 3D: the same: what is selected moves, anything else orbits
   await page.keyboard.press('3');
   await ready();
   await page.keyboard.press('Escape');
   await page.keyboard.press('f');
   await page.waitForTimeout(700);
   await shot('3d');
-  const chair = await at(2, 2, 0.4), moved = await at(3, 2.5, 0.4);
+  const chair = await at(2, 2, 0.4), moved = await at(3, 2.5, 0.4), v3 = (await state()).view;
+  await page.mouse.move(...chair); await page.mouse.down(); await page.mouse.move(chair[0] + 40, chair[1] + 5, { steps: 5 }); await page.mouse.move(...chair, { steps: 5 }); await page.mouse.up();
+  assert.equal((await state()).yaml, original, 'an unselected chair stays in 3D');
+  assert.ok(v3);
+  await page.mouse.click(...chair);
+  assert.deepEqual((await state()).refs, ['chair']);
   await page.mouse.move(...chair); await page.mouse.down(); await page.mouse.move(...moved, { steps: 5 }); await page.mouse.up();
   await ready();
   assert.notDeepEqual((await state()).f.furniture[0].at, [2, 2]);

@@ -41,6 +41,9 @@ const r3 = (v: number) => Math.round(v * 1000) / 1000 + 0;
 const isObj = (v: unknown): v is Record<string, any> => !!v && typeof v === 'object' && !Array.isArray(v);
 const fail = (message: string, field?: string): never => { throw new OpError(message, field); };
 
+/** A roof's pitch is 0 to under this many degrees. */
+export const ROOF_PITCH_LIMIT = 80;
+
 // ---- values -------------------------------------------------------------------------------------
 
 function len(v: unknown, field: string, signed = false): number {
@@ -52,7 +55,7 @@ function pt(v: unknown, field: string): [number, number] {
   if (!Array.isArray(v) || v.length !== 2) fail(`${field} must be [x, y] in metres`, field);
   return [r3(len((v as unknown[])[0], field, true)), r3(len((v as unknown[])[1], field, true))];
 }
-function deg(v: unknown, field: string, max = 80): number {
+function deg(v: unknown, field: string, max: number = ROOF_PITCH_LIMIT): number {
   if (typeof v !== 'number' || !Number.isFinite(v) || v < 0 || v >= max) fail(`${field} is degrees, 0 to under ${max}`, field);
   return v as number;
 }

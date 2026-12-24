@@ -15,6 +15,7 @@ try {
       page.on('pageerror', error => errors.push(error.message));
       await page.goto(server.url + '?example=terrain&view=outside');
       await page.waitForFunction(() => (window as any).studio.ed.ready);
+      if (width <= 820) await page.click('#floor-current');   // the phone's floor list is behind its chip (#481)
       await page.click('#floors [data-site]');
       const site: Site = await page.evaluate(() => (window as any).studio.ed.house.site);
       const grid = solveTerrain(site)!;

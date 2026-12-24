@@ -13,6 +13,7 @@ export const SUITES: Suite[] = [
   { name: 'static', script: 'static', secs: 2, smoke: true, paths: ['src/app/build-worker.ts', 'src/app/index.html', 'src/app/main.ts'] },
   { name: 'dev-start', script: 'dev-start', secs: 6, smoke: true, paths: ['src/app/server.ts', 'test/browser/dev-start.ts'] },   // as `bun run dev` serves it
   // the rest, by what they cover
+  { name: 'floor-chip', script: 'floor-chip', secs: 10, paths: ['src/app/floor-chip.ts', 'src/app/{index.html,main.ts,style.css}', 'test/browser/floor-chip.ts'] },
   { name: 'drawing-export', script: 'drawing-export', secs: 6, paths: ['src/app/{drawing-set-export,drawing-export}.ts', 'src/export/{drawing-set,drawing,pdf}.ts', 'src/app/{index.html,main.ts}', 'test/browser/drawing-export.ts'] },
   { name: 'demo', script: 'demo', secs: 8, paths: ['tools/site.ts', 'examples/**', 'src/app/{index.html,files.ts,main.ts,palette-picker.ts,server.ts}', 'test/browser/demo.ts'] },
   { name: 'editor', script: 'editor', secs: 18, paths: [APP, 'src/core/**', 'src/geom/**', 'test/fixtures/editor/**', 'test/browser/devices.ts', 'test/browser/editor.ts'] },
@@ -35,10 +36,13 @@ export const SUITES: Suite[] = [
   { name: 'bugs', script: 'bugs', secs: 10, paths: [APP, 'src/tasks/**'] },
   { name: 'tools', script: 'tools', secs: 20, paths: ['src/app/tool-*.ts', 'src/app/tools.ts', 'src/app/{snap,gesture,commands,edits,place,viewport,plan*,overlay,cutaway,wire}.ts', 'src/geom/**', 'src/core/**', 'test/browser/tools*.ts'] },
   { name: 'tool-chips', script: 'tool-chips', secs: 8, paths: ['src/app/{tool-walls,tool-rooms,tool-openings,tool-stair,option-bar}.ts', 'test/browser/tool-chips.ts'] },
+  { name: 'option-bar', script: 'option-bar', secs: 10, paths: ['src/app/{option-bar,tool-base,tool-walls,tool-roof,tool-openings,tool-stair,plan-site,main}.ts', 'src/geom/site-features.ts', 'test/browser/option-bar.ts'] },
   { name: 'section-line', script: 'section-line', secs: 12, paths: ['src/app/{section-line,section-view,tool-section,tools}.ts', 'src/export/{section,elevation}.ts', 'src/core/{sections,ops/section}.ts', 'test/browser/section-line.ts'] },
   { name: 'sheets', script: 'sheets', secs: 10, paths: ['src/app/{sheet-layout,sheet-model,drawing-picker,drawing-choices,drawing-export,drawing-set-export,commands,main}.ts', 'src/app/{sheets.css,index.html}', 'src/core/{sheets,ops/sheet}.ts', 'src/export/{sheets,presets}.ts', 'test/browser/sheets.ts'] },
-  { name: 'inventory', script: 'inventory', secs: 15, paths: ['src/app/{panel,panel-records,panel-history,records-form,records-store,records-api}.ts', 'src/app/history.css', 'src/core/{records,inventory}.ts', 'src/io/records-path.ts'] },
+  { name: 'disk-watch', script: 'disk-watch', secs: 20, paths: ['src/app/{disk-watch,disk-merge,files,editor,main,history,changes}.ts', 'src/app/recent.css', 'src/core/alternatives.ts'] },
   { name: 'install-history', script: 'install-history', secs: 15, paths: ['src/app/{panel,panel-history,install-logic,provenance-logic}.ts', 'src/app/history.css', 'src/core/{installs,provenance,certainty-format,confidence}.ts', 'src/core/ops/install.ts', 'test/browser/install-history.ts'] },
+  { name: 'canvas-keys', script: 'canvas-keys', secs: 12, paths: ['src/app/{canvas-keys,canvas-order,selection-draw,selection-set,selection-actions,inspector,panel,shortcuts,tools,viewport,editor,main}.ts', 'src/app/style.css', 'test/browser/canvas-keys.ts'] },
+  { name: 'inventory', script: 'inventory', secs: 15, paths: ['src/app/{panel,panel-records,panel-history,records-form,records-store,records-api}.ts', 'src/app/history.css', 'src/core/{records,inventory}.ts', 'src/io/records-path.ts'] },
   { name: 'fits', script: 'fits', secs: 30, paths: ['src/app/{fits,fits-logic,fits-search,panel,build-worker,renovation-view,controls}.ts', 'src/app/fits.css', 'src/core/{feasibility,feasibility-checks,feasibility-compare}.ts', 'test/browser/fits.ts'] },
   { name: 'find', script: 'find', secs: 10, paths: ['src/app/{find,find-query,find-select,collection-data,collection-list,panel,main}.ts', 'src/app/find.css', 'src/core/{spatial-filter,collections}.ts', 'test/browser/find.ts'] },
   { name: 'related', script: 'related', secs: 20, paths: ['src/app/{related-panel,related-rows,missing-panel,missing-rows,look-history,twin-data,twin-words,plan-devices,tool-devices,panel,main,commands}.ts', 'src/core/{related,nav-history,completeness,home-graph,home-graph-model}.ts', 'src/core/ops/ha-none.ts', 'src/export/audio-plan.ts', 'src/app/{index.html,style.css}', 'test/browser/related.ts'] },

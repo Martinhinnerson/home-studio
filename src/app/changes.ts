@@ -7,6 +7,8 @@ export interface Change {
   target?: { floor: string; list: string; index: number; uid?: string };
   // Later insertions, removals and reorders can invalidate positional references.
   shifted: string[];
+  /** Taken from the file on disk (#473), not made here. */
+  disk?: boolean;
 }
 
 const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);

@@ -329,7 +329,7 @@ export class RoomTool extends Tool {
   /** The room and the walls it still needs, as one edit. */
   private addWithWalls(rect: Rect): void {
     const fi = this.vp.floor, planned = planRect(this.ed.raw, fi, rect);
-    if (!planned.ok) { this.ov.note(planned.message, 'error', 5000); return; }
+    if (!planned.ok) { this.refused(planned.message); return; }
     let key = '';
     const done = this.ed.edit((doc) => {
       key = addRoomBySize(doc, { floor: fi, name: t('Room {n}', { n: this.rooms().length + 1 }), walls: true, material: this.material }, planned.plan);

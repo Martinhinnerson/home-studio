@@ -112,6 +112,7 @@ try {
   await page.evaluate(() => (window as any).studio.ed.select(null));
   await page.waitForFunction(() => (window as any).studio.ed.ready);
   const before = await state();
+  await page.mouse.click(...await at(1, 2));   // a drag moves what is selected (#483)
   await page.mouse.move(...await at(1, 2));
   await page.mouse.down();
   await page.mouse.move(...await at(1, 1.6), { steps: 4 });

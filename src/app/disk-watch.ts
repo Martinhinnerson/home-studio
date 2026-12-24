@@ -1,0 +1,140 @@
+// Notices when the open house file is changed by something else, such as an agent's `home-studio edit --write` (#473),
+// instead of only when saving. Without edits of one's own the new text is taken in place (view, floor and selection
+// stay) as one undo step; with edits a card asks, and nothing is replaced until one is chosen. Looks at the file every
+// few seconds while the page is visible, and when it is returned to. Merging: disk-merge.ts.
+import { combine, changesOnDisk, readable, type Combined } from './disk-merge.ts';
+import type { Editor } from './editor.ts';
+import { lastText, readHouse, type Source } from './files.ts';
+import { t, tn } from './i18n.ts';
+import { h } from './panel.ts';
+import { describeDiff } from './versions-words.ts';
+
+const EVERY = 4000, SETTLED = 250;
+const none = { added: [], removed: [], changed: [] };
+
+export interface DiskWatch {
+  /** The house was opened from `source` with this text (null: a draft, not the file's own text). */
+  opened(source: Source, text: string | null): void;
+  /** Ask about this text now (a save found it). */
+  ask(disk: string): void;
+  check(): Promise<void>;
+}
+
+/** busy: something is under way that a new text would break (a drag, a drawing, a dialog, a field being typed in). */
+export function watchDisk(ed: Editor, host: HTMLElement, busy: () => boolean): DiskWatch {
+  const seen = new WeakMap<Source, string>();                 // houses of the dev server; files keep theirs in files.ts
+  const stamps = new WeakMap<Source, string>();
+  let served: Promise<boolean> | null = null, checking = false, kept: string | null = null;
+  let card: { el: HTMLElement; disk: string; session: number } | null = null;
+
+  const baseOf = (s: Source): string | undefined => (s.handle ? lastText(s.handle) : seen.get(s));
+  const hide = () => { card?.el.remove(); card = null; };
+
+  /** The file's text now; null when there is nothing to watch, or it has not been touched since the last look. */
+  async function read(s: Source, again = false): Promise<string | null> {
+    if (s.handle) {
+      if (s.label === 'Home Assistant') return null;           // a draft kept there, not a file
+      const file = await s.handle.getFile(), stamp = `${file.lastModified} ${file.size}`;
+      if (!again && stamps.get(s) === stamp) return null;
+      const text = await file.text();
+      if (!again && text === baseOf(s)) stamps.set(s, stamp);  // only once it is dealt with
+      return text;
+    }
+    if (!s.example) return null;
+    served ??= fetch('api/features').then((r) => (r.ok ? r.json() : null)).then((f) => !!f?.versions).catch(() => false);
+    if (!await served) return null;
+    const r = await fetch(`examples/${encodeURIComponent(s.example)}/${encodeURIComponent(s.name)}`, { cache: 'no-store' });
+    return r.ok ? r.text() : null;
+  }
+
+  /** Put `text` in place of the open house; `disk` is what the file holds and what saving compares with. */
+  async function take(source: Source, text: string, disk: string, mine: string): Promise<boolean> {
+    let done = false;
+    const apply = (): boolean => {
+      if (ed.source !== source || ed.doc?.toString() !== mine) return false;
+      try { ed.takeFromDisk(text, disk); } catch (e) { console.warn(e); return false; }
+      return done = true;
+    };
+    if (source.handle) await readHouse(source.handle, (now) => now === disk && apply());
+    else if (apply()) seen.set(source, disk);
+    return done;
+  }
+
+  const words = (base: string, disk: string, keys?: Set<string>): string[] => {
+    const changes = changesOnDisk(base, disk).filter((c) => !keys || keys.has(c.key));
+    const d = describeDiff({ changes, added: 0, changed: 0, removed: 0, alts: none, assets: none }, base, disk);
+    return [...d.added.map((what) => t('Added: {what}', { what })), ...d.changed.map((what) => t('Changed: {what}', { what })), ...d.removed.map((what) => t('Removed: {what}', { what }))];
+  };
+
+  function offer(disk: string): void {
+    const source = ed.source!, base = baseOf(source);
+    if (base === undefined || !ed.doc) return;
+    hide();
+    const both: Combined = combine(base, ed.doc.toString(), disk), list = words(base, disk);
+    const choose = async (pick: (c: Combined) => string | null) => {
+      const mine = ed.doc!.toString(), now = combine(base, mine, disk);
+      // edits made since the card was drawn may meet the file's changes: ask again with those
+      if (JSON.stringify(now.kind === 'conflict' ? now.keys : now.kind) !== JSON.stringify(both.kind === 'conflict' ? both.keys : both.kind)) return offer(disk);
+      const text = pick(now);
+      let ok = false;
+      try { ok = text !== null && await take(source, text, disk, mine); } catch (e) { return ed.toast((e as Error).message); }
+      if (!ok) { ed.toast(t('The file changed again. Look once more.')); return void check(); }
+      hide();
+      ed.toast(t('Done. Undo takes it back. Save to keep it in the file.'));
+    };
+    const button = (label: string, act: string, run: () => void, primary = false) => {
+      const b = h('button', { type: 'button', 'data-act': act, ...(primary ? { class: 'primary' } : {}) }, label);
+      b.onclick = run;
+      return b;
+    };
+    const ul = (items: string[]) => h('ul', {}, ...items.slice(0, 12).map((x) => h('li', {}, x)), ...(items.length > 12 ? [h('li', {}, t('and {n} more', { n: items.length - 12 }))] : []));
+    const review = h('details', {}, h('summary', {}, t('What changed in the file')), list.length ? ul(list) : h('p', {}, t('Only the writing of the file differs')));
+    const el = h('div', { id: 'disk-offer', class: 'offer-card', role: 'region', 'aria-labelledby': 'disk-offer-title' },
+      h('div', {}, h('strong', { id: 'disk-offer-title' }, t('The house file was changed by something else')),
+        h('p', { role: 'status' }, both.kind === 'ok' ? t('You also have unsaved edits. The two can be combined.')
+          : both.kind === 'conflict' ? t('You also have unsaved edits, and these were changed in both places:') : t('You also have unsaved edits, and the two cannot be combined.')),
+        ...(both.kind === 'conflict' ? [ul(words(base, disk, new Set(both.keys)))] : []), review),
+      h('div', { class: 'draft-acts' },
+        ...(both.kind === 'ok' ? [button(t('Combine both'), 'combine', () => void choose((c) => (c.kind === 'ok' ? c.text : null)), true)] : []),
+        ...(both.kind === 'conflict' ? [
+          button(t('Combine, mine for these'), 'mine-wins', () => void choose((c) => (c.kind === 'conflict' ? c.mineWins : null))),
+          button(t('Combine, the file’s for these'), 'disk-wins', () => void choose((c) => (c.kind === 'conflict' ? c.diskWins : null)))] : []),
+        button(t('Use the file'), 'disk', () => void choose(() => disk)),
+        button(t('Keep mine for now'), 'keep', () => { kept = disk; hide(); ed.toast(t('Nothing was changed. Saving will ask before it replaces the file.')); })));
+    card = { el, disk, session: ed.session };
+    host.prepend(el);
+  }
+
+  async function check(): Promise<void> {
+    const source = ed.source;
+    if (checking || !source || !ed.doc || document.visibilityState === 'hidden') return;
+    checking = true;
+    try {
+      const disk = await read(source);
+      if (disk === null || ed.source !== source) return;
+      const base = baseOf(source);
+      if (base === undefined) { seen.set(source, disk); return; }
+      if (disk === base) { kept = null; if (card) hide(); return; }
+      if (disk === kept || (card?.disk === disk && ed.dirty) || busy()) return;
+      // another program may be in the middle of writing it
+      await new Promise((r) => setTimeout(r, SETTLED));
+      if (await read(source, true) !== disk || !readable(disk) || ed.source !== source || !ed.doc || busy() || baseOf(source) !== base) return;
+      if (ed.dirty) return offer(disk);
+      const n = changesOnDisk(base, disk).length;
+      if (await take(source, disk, disk, ed.doc.toString())) {
+        hide();
+        ed.toast(n ? tn(n, 'Updated from the file: {n} change. Undo takes it back.', 'Updated from the file: {n} changes. Undo takes them back.') : t('Updated from the file.'));
+      }
+    } catch { /* not readable now (moved, permission, server away): saving says why */ } finally { checking = false; }
+  }
+
+  ed.on((what) => { if (card && (ed.session !== card.session || (what === 'status' && ed.source && baseOf(ed.source) === card.disk))) hide(); });
+  setInterval(() => void check(), EVERY);
+  addEventListener('focus', () => void check());
+  document.addEventListener('visibilitychange', () => void check());
+  return {
+    opened: (source, text) => { kept = null; hide(); if (!source.handle && source.example && text !== null) seen.set(source, text); },
+    ask: (disk) => { kept = null; offer(disk); },
+    check,
+  };
+}

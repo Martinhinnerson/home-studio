@@ -33,7 +33,7 @@ try {
     await page.goto(server.url + `?example=${name}&view=plan`);
     await page.waitForFunction(() => (window as any).studio?.ed.ready, null, { timeout: 60000 });
   };
-  const site = async () => { await page.locator('#floors [data-site]').click(); await page.waitForFunction(() => (window as any).studio.vp.site); };
+  const site = async () => { if (await page.locator('#floor-current').isVisible()) await page.locator('#floor-current').click();   /* a phone (#481) */ await page.locator('#floors [data-site]').click(); await page.waitForFunction(() => (window as any).studio.vp.site); };
   const card = page.locator('.runoff-card');
   const box = page.locator('#terrain-runoff');
   const text = () => page.evaluate(() => (window as any).studio.ed.doc.toString() as string);

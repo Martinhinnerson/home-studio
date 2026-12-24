@@ -16,6 +16,7 @@ const PATHS: Record<string, string> = {
   undo: '<path d="M9 7L4 12l5 5M4 12h11a5 5 0 010 10h-2"/>',
   redo: '<path d="M15 7l5 5-5 5M20 12H9a5 5 0 000 10h2"/>',
   down: '<path d="M7 10l5 5 5-5"/>',
+  up: '<path d="M7 14l5-5 5 5"/>',
   right: '<path d="M10 7l5 5-5 5"/>',
   cube: '<path d="M12 3l8 4.5v9L12 21l-8-4.5v-9zM12 12l8-4.5M12 12v9M12 12L4 7.5"/>',
   plan: '<path d="M3 4h18v16H3zM3 12h8V4M11 20v-4h10"/>',

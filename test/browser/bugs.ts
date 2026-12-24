@@ -52,7 +52,7 @@ const only = process.argv[2];
 const run = (n: string) => !only || only === n;
 try {
   if (run('95')) {
-    // #95: a door can be picked and slid along its wall: in the plan at once, in 3D once it is selected (#360)
+    // #95: a door can be picked and slid along its wall once it is selected (#483)
     for (const view of ['plan', 'floor']) {
       const page = await open(`view=${view}&floor=main`);
       await addDoor(page);
@@ -65,6 +65,12 @@ try {
       const was = await raw(page, 'floors.0.walls.2.openings.0.offset');
       const depth = await undoDepth(page);
       if (view === 'floor') await page.evaluate(() => { const { ed } = (window as any).studio; ed.select(ed.openingSel('main.walls[2]', 0)); });
+      else {
+        // in the plan a click on the door takes the door, not the mat (#483: select, then drag)
+        const door = await screen(page, 3.55, 4);
+        await page.mouse.click(door.x, door.y);
+        await ready(page);
+      }
       await drag(page, [3.55, 4], [3.05, 4]);
       await ready(page);
       assert.equal(await page.evaluate(() => (window as any).studio.ed.selection?.kind), 'opening', `${view}: the door is selected`);

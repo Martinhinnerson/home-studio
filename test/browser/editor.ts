@@ -129,6 +129,7 @@ async function recovery(browser: import('playwright-core').Browser, errors: stri
     }, [x, y]);
     const drag = async (from: [number, number], to: [number, number], wait = true) => {
       const a = await pt(...from), b = await pt(...to);
+      if ((await look()).uid !== 'cabinet') await page.mouse.click(a.x, a.y);   // a drag moves what is selected (#483)
       await page.mouse.move(a.x, a.y);
       await page.mouse.down();
       await page.mouse.move(b.x, b.y, { steps: 4 });

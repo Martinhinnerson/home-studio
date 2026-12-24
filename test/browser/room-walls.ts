@@ -87,6 +87,7 @@ try {
   const door = (s: Awaited<ReturnType<typeof state>>) => assert.deepEqual(s.f.walls[4].openings, [{ type: 'door', offset: 4, width: 0.9 }], 'the door stays');
 
   // --- the shared wall with Select: both rooms, shown during the drag
+  await click(5, 1.5);   // a drag moves what is selected (#483)
   await hold([5, 1.5], [4, 1.5]);
   await reads('move-room-living', '30.00 → 24.00 m²');
   let o = await ov();
@@ -99,7 +100,7 @@ try {
   assert.deepEqual((await ov()).names.filter((n) => n.startsWith('move')), [], 'Escape clears the preview');
   assert.equal((await state()).yaml, original);
   await page.keyboard.press('Escape');
-  await once('wall', async () => { await hold([5, 1.5], [4, 1.5]); await page.mouse.up(); }, (s) => {
+  await once('wall', async () => { await click(5, 1.5); await hold([5, 1.5], [4, 1.5]); await page.mouse.up(); }, (s) => {
     near(s.f.walls[4].from, [4, 0]);
     near(rects(s)[0], [0, 0, 4, 6]);
     near(rects(s)[1], [4, 0, 9, 6]);

@@ -498,6 +498,9 @@ function acrossIfJoined(walls: any[], wi: number, by: P2): P2 {
 }
 
 
+/** How thick a wall may be (metres): wall.add, wall.set and the editor's fields. */
+export const WALL_THICKNESS = { min: 0.01, max: 2, message: 'thickness must be 0.01 to 2 m' } as const;
+
 export const WALL_FIELDS = ['thickness', 'outer', 'material', 'facade', 'plinth', 'top', 'out', 'extend', 'finish', 'id'] as const;
 
 export function setWall(doc: HouseDocument, t: WallT, fields: Record<string, unknown>) {
@@ -508,7 +511,7 @@ export function setWall(doc: HouseDocument, t: WallT, fields: Record<string, unk
   if (Array.isArray(w)) { const [a, b] = line(w); doc.set(path, { from: a, to: b }); w = { from: a, to: b }; }
   const out: Record<string, unknown> = {};
   for (const [k, v] of Object.entries(fields)) {
-    if (k === 'thickness' && v !== null && !(typeof v === 'number' && v >= 0.01 && v <= 2)) throw new OpError('thickness must be 0.01 to 2 m', k);
+    if (k === 'thickness' && v !== null && !(typeof v === 'number' && v >= WALL_THICKNESS.min && v <= WALL_THICKNESS.max)) throw new OpError(WALL_THICKNESS.message, k);
     if ((k === 'outer' || k === 'extend') && v !== null && typeof v !== 'boolean') throw new OpError(`${k} is true or false`, k);
     if (k === 'id' && v !== null) checkWallId(raw, v, t);
     if (k === 'top' && v !== null && typeof v !== 'number') throw new OpError('top is a height in metres or null', k);

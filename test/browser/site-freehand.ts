@@ -200,7 +200,7 @@ try {
     assert.ok(await p.locator('#site-freehand').isVisible(), 'the draw modes at 375 px');
     const clip = await p.evaluate(() => { const bar = document.querySelector('#context-bar')!.getBoundingClientRect(), m = document.querySelector('#site-mode')!.getBoundingClientRect(); return { bar: bar.right, mode: m.right }; });
     assert.ok(clip.mode <= clip.bar + 1, `the draw modes fit the bar: ${JSON.stringify(clip)}`);
-    const floors = await p.evaluate(() => [document.querySelector('#floors')!.getBoundingClientRect().bottom, document.querySelector('#context-bar')!.getBoundingClientRect().top]);
+    const floors = await p.evaluate(() => [document.querySelector('#floor-chip')!.getBoundingClientRect().bottom, document.querySelector('#context-bar')!.getBoundingClientRect().top]);
     assert.ok(floors[0] <= floors[1] + 1, `the floor switcher clears the bar: ${floors}`);
     await shot('freehand-375');
 

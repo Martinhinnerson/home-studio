@@ -16,9 +16,11 @@
 .recent-acts, .draft-acts { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px; }
 
 /* a row of its own above the drawing: it covers no control */
-#work:has(> #draft-offer) { grid-template-rows: auto minmax(0, 1fr); }
-#draft-offer { grid-column: 1 / -1; display: flex; flex-wrap: wrap; align-items: center; gap: 6px 16px; padding: 10px 14px; background: var(--soft); border-bottom: 1px solid var(--line); }
-#draft-offer > div:first-child { flex: 1 1 260px; min-width: 0; }
-#draft-offer p { margin: 2px 0 0; color: var(--muted); font-size: 13px; }
-#draft-offer .draft-acts { margin-left: auto; }
-#draft-offer .primary { background: var(--btn-on); color: var(--on-accent); }
+#work:has(> :is(#draft-offer, #disk-offer)) { grid-template-rows: auto minmax(0, 1fr); }
+:is(#draft-offer, #disk-offer) { grid-column: 1 / -1; display: flex; flex-wrap: wrap; align-items: center; gap: 6px 16px; padding: 10px 14px; background: var(--soft); border-bottom: 1px solid var(--line); }
+:is(#draft-offer, #disk-offer) > div:first-child { flex: 1 1 260px; min-width: 0; }
+:is(#draft-offer, #disk-offer) p { margin: 2px 0 0; color: var(--muted); font-size: 13px; }
+:is(#draft-offer, #disk-offer) .draft-acts { display: flex; flex-wrap: wrap; gap: 6px; margin-left: auto; }
+:is(#draft-offer, #disk-offer) .primary { background: var(--btn-on); color: var(--on-accent); }
+#disk-offer ul { margin: 4px 0; padding-left: 18px; font-size: 13px; max-height: 30vh; overflow: auto; }
+#disk-offer summary { cursor: pointer; font-size: 13px; }

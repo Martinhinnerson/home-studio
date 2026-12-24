@@ -350,6 +350,8 @@ try {
     await page.evaluate(() => (window as any).studio.ed.edit((d: any) => d.set(['floors', 0, 'walls', 0, 'openings'], [{ type: 'window', offset: 4.5, width: 1.2 }])));
     await h.ready();
     await h.tool('walls');
+    // the refused window's toast (#464) may still be up: below, only a toast from the moves counts
+    await page.evaluate(() => document.getElementById('toast')!.classList.add('hidden'));
     const file = await page.evaluate(() => (window as any).studio.ed.doc.toString());
     const u3 = await h.undo();
     await h.drag([6, 2], [5, 2], { check: async () => {
@@ -390,6 +392,7 @@ try {
     assert.deepEqual(await h.raw('floors.0.walls.2.from'), [7, 5]);
     // F07: duplicate, add the source to the selection, nudge together and undo once.
     await h.tool('select');
+    await h.click(3, 2);   // a drag moves what is selected (#483)
     await page.keyboard.down('Control');
     await h.drag([3,2], [4.5,2]);
     await page.keyboard.up('Control');

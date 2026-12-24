@@ -5,7 +5,7 @@
 
 import type { Floor, House, Item, Rect, SiteFeature } from '../core/spec.ts';
 import { Materials } from '../geom/materials.ts';
-import { footprint, fencePosts, gateFrames, itemFootprint, levels, railingRuns, runsOf, shapeOf, stepEdge, takesPavingPattern } from '../geom/site-features.ts';
+import { footprint, fencePosts, gateFrames, itemFootprint, levels, railingRuns, runsOf, shapeOf, stepEdge, takesPavingPattern, widthSides } from '../geom/site-features.ts';
 import { boundsOf, type P } from '../geom/site-shape.ts';
 import { plantingItems } from '../geom/planting.ts';
 import { wallSvg } from './plan-walls.ts';
@@ -47,7 +47,7 @@ export function siteBounds(house: House): Rect {
 /** A feature's box (for a focus). */
 export function featureBounds(f: SiteFeature): Rect {
   const b = boundsOf([f.points as P[]])!;
-  const w = (f.width ?? 0) / 2;
+  const w = Math.max(f.width ?? 0, ...(f.widths ?? []).map((s) => s.width)) / 2;
   return [b[0] - w, b[1] - w, b[2] + w, b[3] + w];
 }
 
@@ -108,12 +108,17 @@ export function featureSvg(house: House, opt: SitePlanOptions = {}): string {
         for (const run of railingRuns(house, f)) out.push(`<path d="${d(run, false)}" fill="none" stroke="#5b5f63" stroke-width=".05"/>`);
         break;
       }
-      case 'path': case 'road': case 'driveway':
+      case 'path': case 'road': case 'driveway': {
+        const sides = widthSides(f);
+        if (sides) out.push(ribbonSvg(f, sides, c, col, at));
+        else {
         if (f.kerbs) out.push(`<path data-kerbs="${esc(f.uid)}" d="${d(line, f.closed)}" fill="none" stroke="${col(f.kerbs.material)}" stroke-width="${f3(w + 2 * f.kerbs.width)}" stroke-linejoin="round"/>`);
         else out.push(`<path d="${d(line, f.closed)}" fill="none" stroke="#00000033" stroke-width="${f3(w + 0.06)}" stroke-linejoin="round"/>`);
         out.push(`<path ${at} d="${d(line, f.closed)}" fill="none" stroke="${c}" stroke-width="${f3(w)}" stroke-linejoin="round"/>`);
+        }
         if (f.type === 'road' && f.centre !== 'none') out.push(`<path d="${d(line, f.closed)}" fill="none" stroke="#f2f2f2" stroke-width=".1"${f.centre === 'solid' ? '' : ' stroke-dasharray="1.5 1.5"'}/>`);
         break;
+      }
       case 'kerb': case 'edging': case 'wall':
         for (const run of runsOrLine(f)) {
           out.push(`<path ${at} d="${d(run.p, run.closed)}" fill="none" stroke="${f.type === 'wall' ? '#4a4540' : '#555'}" stroke-width="${f3(w + 0.03)}"/>`);
@@ -142,6 +147,14 @@ export function featureSvg(house: House, opt: SitePlanOptions = {}): string {
     }
   }
   return out.join('');
+}
+
+/** A path whose width varies (#380, #463): its real outline filled, with the kerbs or edge along both sides. */
+function ribbonSvg(f: SiteFeature, { left, right }: { left: P[]; right: P[] }, fill: string, col: (key: string) => string, at: string): string {
+  const edges = `${d(left, f.closed)} ${d(right, f.closed)}`;
+  const shape = f.closed ? `${d(left, true)} ${d(right, true)}` : d([...left, ...[...right].reverse()], true);
+  const edge = f.kerbs ? `data-kerbs="${esc(f.uid)}" stroke="${col(f.kerbs.material)}" stroke-width="${f3(2 * f.kerbs.width)}"` : 'stroke="#00000033" stroke-width=".06"';
+  return `<path d="${edges}" fill="none" ${edge} stroke-linejoin="round"/><path ${at} d="${shape}" fill="${fill}"${f.closed ? ' fill-rule="evenodd"' : ''}/>`;
 }
 
 /** A line feature's runs between its gates (the whole line without gates). */

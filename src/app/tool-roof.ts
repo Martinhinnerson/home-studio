@@ -5,7 +5,7 @@
 // Properties (roofSection). Every change is a roof.* or dormer.* command through the command layer
 // (this.commit: ed.edit + applyCommands), one undo step each.
 import * as THREE from 'three';
-import { ROOF_TYPES, roofInfo, type RoofInfo, type RoofType } from '../core/ops/roof.ts';
+import { ROOF_PITCH_LIMIT, ROOF_TYPES, roofInfo, type RoofInfo, type RoofType } from '../core/ops/roof.ts';
 import { HouseDocument } from '../core/document.ts';
 import type { House, Roof } from '../core/spec.ts';
 import { rawRoofs, roofAt, roofRef } from '../core/roof-level.ts';
@@ -17,6 +17,7 @@ import { ACCENT, DRAW, marker, polyline } from './overlay.ts';
 import type { P } from './snap.ts';
 import { Tool } from './tool-base.ts';
 import { t } from './i18n.ts';
+import { inlineError } from './controls.ts';
 
 type P3 = [number, number, number];
 type Handle = { kind: 'pitch' | 'overhang' | 'dormer' | 'chimney'; at: P3; k?: number };
@@ -111,6 +112,7 @@ export class RoofTool extends Tool {
   private corner: P | null = null;
   private grab: { h: Handle; i: number; sy: number; start: P; value: number; now: number | P } | null = null;
   private bar: HTMLElement | null = null;
+  private errors: { set(message: string): void }[] = [];
 
   constructor(ed: Editor) {
     super(ed);
@@ -361,8 +363,8 @@ export class RoofTool extends Tool {
 
   options(el: HTMLElement): void {
     el.innerHTML = `<label>${t('Roof')} <select aria-label="${t('Roof type')}">${ROOF_TYPES.map((kind) => `<option value="${kind}">${t(kind)}</option>`).join('')}</select></label>`
-      + `<label>${t('Pitch')} <input aria-label="${t('Pitch')}" type="number" min="0" max="75" step="0.5" style="width:4.5em"> °</label>`
-      + `<label>${t('Overhang')} <input aria-label="${t('Overhang')}" type="number" min="0" max="2" step="0.05" style="width:4.5em"> m</label>`
+      + `<label>${t('Pitch')} <input aria-label="${t('Pitch')}" type="number" min="0" max="${ROOF_PITCH_LIMIT}" step="0.5" style="width:4.5em"> °</label>`
+      + `<label>${t('Overhang')} <input aria-label="${t('Overhang')}" type="number" min="0" step="0.05" style="width:4.5em"> m</label>`
       + `<label>${t('Ridge')} <select aria-label="${t('Ridge direction')}"><option value="">${t('along the long side')}</option><option value="x">${t('along x')}</option><option value="y">${t('along y')}</option></select></label>`
       + `<label>${t('On')} <select aria-label="${t('Roof outline')}"><option value="walls">${t('the outer walls')}</option><option value="outline">${t('an outline')}</option></select></label>`
       + `<button type="button" data-act="dormer" title="${t('Add a dormer to the selected roof')}">${t('+ Dormer')}</button>`
@@ -385,8 +387,19 @@ export class RoofTool extends Tool {
     const cur = () => this.current;
     const set = (fields: Record<string, unknown>) => { const i = cur(); if (i !== null) this.commit([{ op: 'roof.set', roof: this.ref(i), ...fields } as EditCommand]); };
     type.onchange = () => { this.type = type.value as RoofType; set({ type: this.type }); };
-    pitch.onchange = () => { const v = Number(pitch.value); if (!Number.isFinite(v)) return; this.pitch = v; set({ pitch: v }); };
-    over.onchange = () => { const v = Number(over.value); if (!Number.isFinite(v) || v < 0) return; this.overhang = v; const i = cur(); if (i !== null) this.overhangTo(i, v); };
+    // a value the core would refuse is said beside the field and never used (#464)
+    const checked = (input: HTMLInputElement, problem: (v: number) => string, use: (v: number) => void) => {
+      const error = inlineError(input);
+      input.parentElement!.append(error.el);
+      const wrong = () => (input.validity.badInput || !input.value.trim() ? t('Enter a number') : problem(Number(input.value)));
+      input.oninput = () => { if (!wrong()) error.set(''); };
+      input.onchange = () => { const message = wrong(); error.set(message); if (!message) use(Number(input.value)); };
+      return error;
+    };
+    this.errors = [
+      checked(pitch, (v) => (v < 0 ? t('At least {min}{u}', { min: 0, u: '°' }) : v >= ROOF_PITCH_LIMIT ? t('Under {max}°', { max: ROOF_PITCH_LIMIT }) : ''), (v) => { this.pitch = v; set({ pitch: v }); }),
+      checked(over, (v) => (v < 0 ? t('At least {min}{u}', { min: 0, u: ' m' }) : ''), (v) => { this.overhang = v; const i = cur(); if (i !== null) this.overhangTo(i, v); }),
+    ];
     ridge.onchange = () => { this.ridge = ridge.value as '' | 'x' | 'y'; set({ ridge: this.ridge || null }); };
     mode.onchange = () => { this.mode = mode.value as 'walls' | 'outline'; this.corner = null; };
     el.querySelector<HTMLButtonElement>('[data-act="dormer"]')!.onclick = () => this.addDormer();
@@ -408,6 +421,7 @@ export class RoofTool extends Tool {
     over.value = String(roof ? roof.overhang : this.overhang);
     ridge.value = roof ? (roof.ridge ?? '') : this.ridge;
     mode.value = this.mode;
+    for (const e of this.errors) e.set('');
     for (const b of el.querySelectorAll<HTMLButtonElement>('button[data-act]')) b.disabled = !roof || ((b.dataset.act === 'dormer' || b.dataset.act === 'window') && roof.type === 'flat') || (b.dataset.act === 'chimney' && !!roof.chimney);
   }
 

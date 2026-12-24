@@ -51,12 +51,14 @@ import { Panel, h } from './panel.ts';
 import { makeTools, MoveTool, PaintTool, SelectTool, type Tool } from './tools.ts';
 import { Viewport, type ViewMode } from './viewport.ts';
 import { initViews } from './views-panel.ts';
-import { Gesture } from './gesture.ts';
+import { Gesture, HOLD_PX, LONG_PRESS_MS } from './gesture.ts';
 import * as THREE from 'three';
 import { icon, mountIcons } from './icons.ts';
 import { describe } from './inspector.ts';
 import { openHaSettings } from './ha-settings.ts';
 import { onToolNote, currentToolNote } from './tool-ui.ts';
+import { mountCanvasKeys } from './canvas-keys.ts';
+import { barFieldKeys } from './option-bar.ts';
 import { SHORTCUTS, barKeyPressed, helpOpen, shortcutFor, tip, toggleHelp } from './shortcuts.ts';
 import { RenderMode } from './render-mode.ts';
 import { RealisticView } from './realistic.ts';
@@ -73,9 +75,11 @@ import { roofOutlinesSvg, roofPlanSvg, roofShapes } from './plan-roof.ts';
 import { PRACTICE_LABEL } from './lesson-steps.ts';
 import { mountDraftOffer } from './draft-offer.ts';
 import { mountRecent } from './recent-ui.ts';
+import { mountFloorChip } from './floor-chip.ts';
 import { rememberRecent } from './recent.ts';
 import { saveProjectDialog } from './save-project-ui.ts';
 import { beforeSave } from './versions-store.ts';
+import { watchDisk } from './disk-watch.ts';
 import { canImportFolder, importFolder } from './folder-import.ts';
 import { askPosition, exportArchive, hasPosition } from './project-export.ts';
 import { lang, t, chooseLanguage, translatePage, type Lang } from './i18n.ts';
@@ -187,6 +191,9 @@ dimToggle.onchange = () => { dimsOn = dimToggle.checked; showDims(); };
 const layersMenu = $('#plan-layers') as HTMLDetailsElement;
 document.addEventListener('keydown', e => { if (e.key === 'Escape' && layersMenu.open && layersMenu.contains(document.activeElement)) { layersMenu.open = false; e.stopPropagation(); } }, true);
 // Settings (the gear at the right end of the top bar): a small menu that Escape and a click elsewhere close.
+const dragAny = $('#drag-any') as HTMLInputElement;      // #483
+try { SelectTool.dragsAny = dragAny.checked = localStorage.getItem('home-studio:drag-any') === '1'; } catch { /* storage unavailable */ }
+dragAny.onchange = () => { SelectTool.dragsAny = dragAny.checked; try { localStorage.setItem('home-studio:drag-any', dragAny.checked ? '1' : '0'); } catch { /* for this page only */ } };
 const settingsButton = $('#settings-button'), settingsMenu = $('#settings-menu');
 function showSettings(open = settingsMenu.hidden): void {
   settingsMenu.hidden = !open;
@@ -654,10 +661,11 @@ function setRoof(): void {
 /** A floor by its place in the file (the roof level is the last one there, not one of the viewport's). */
 const goToFloor = (i: number): void => (i === roofLevelIndex(ed.raw) ? setRoof() : setFloor(i));
 
+const updateFloorChip = mountFloorChip();
 function renderFloors(): void {
   const el = $('#floors');
   el.innerHTML = '';
-  if (!vp.floors.length) return;
+  if (!vp.floors.length) return updateFloorChip();
   // Like a lift panel: the highest floor on top.
   el.append(h('span', { class: 'lbl' }, t('Floor')));
   const order = vp.floors.map((f, i) => ({ f, i })).sort((a, b) => b.f.z - a.f.z || b.i - a.i);
@@ -686,6 +694,7 @@ function renderFloors(): void {
   site.setAttribute('aria-pressed', String(vp.site));
   site.onclick = () => setSite();
   el.append(site);
+  updateFloorChip();
 }
 
 /** The two labels the editor gives a source itself; a file's or a folder's name is shown as it is. */
@@ -720,13 +729,15 @@ function drawingAction(key: 'Enter' | 'Escape') {
 finish.onclick = () => drawingAction('Enter');
 cancel.onclick = () => drawingAction('Escape');
 $('#tool-options').addEventListener('change', updateGuide);
+barFieldKeys($('#tool-options'));
 
 function status(): void {
+  canvasKeys?.label();
   selectionBar.render();
   updateGuide();
   const hint = $('#hint'), note = currentToolNote();
   hint.textContent = note?.tool === tool.name ? note.text : vp.roof && tool.name === 'select' ? t('Click a roof, dormer or roof window to select it. The Roof tool (K) adds and drags.') : vp.mode === 'plan' && tool.name === 'select'
-    ? t('Click to select, drag to move · drag the floor to pan · Shift: along an axis · Alt: no snapping · Ctrl/⌘: copy · Shift-drag selects a box · floors: double-click or the name tag')
+    ? t('Click to select, then drag to move · drag anything else to pan · Shift: along an axis · Alt: no snapping · Ctrl/⌘: copy · Shift-drag selects a box · floors: double-click or the name tag')
     : tool.hint + t(' Space-drag pans.');
   hint.title = hint.textContent;
   $('#context-bar').dataset.tool = tool.name;
@@ -760,6 +771,12 @@ function status(): void {
   document.body.classList.toggle('no-house', !ed.doc);
   for (const b of document.querySelectorAll<HTMLButtonElement>('#tools [data-tool]')) b.disabled = !ed.doc;
 }
+// #482: the canvas from the keyboard, and the selection said aloud (canvas-keys.ts)
+const canvasKeys = mountCanvasKeys(ed, {
+  ready: () => tool.name === 'select' && !downAt && !render.active && !tool.guidance && !typeLength(ed).isOpen,
+  busy: () => !!downAt?.dragging,
+  openProperties: () => panel.setTab('properties'),
+});
 onToolNote(() => status());
 ed.on((what) => {
   if (what === 'model') { renderFloors(); showRooms(); }
@@ -842,8 +859,20 @@ vpEl.addEventListener('pointerdown', (ev) => {
   if (downAt || ev.button !== 0 || !ev.isPrimary || spaceHeld) return;
   selectedAtPress = ed.selection?.kind === 'item' ? ed.selection.uid : undefined;
   const taken = tool.down(ev);
-  downAt = new Gesture(tool, ev.pointerId, ev.clientX, ev.clientY, taken, ev.pointerType === 'touch');
+  const touch = ev.pointerType === 'touch';
+  downAt = new Gesture(tool, ev.pointerId, ev.clientX, ev.clientY, taken, touch, taken && tool instanceof SelectTool ? HOLD_PX[touch ? 'touch' : 'mouse'] : undefined);
   if (!taken && downAt.touch) {
+    if (tool instanceof SelectTool) {
+      const press = downAt, select = tool;
+      window.setTimeout(() => {
+        if (downAt !== press || press.dragging || tool !== select || ed.error || !select.holdPress(ev)) return;
+        // the finger stays down: from here the tool has it, not the camera
+        downAt = new Gesture(select, press.id, press.x, press.y, true, true, HOLD_PX.touch);
+        taps = 0;
+        vp.controls.enabled = false;
+        canvas.setPointerCapture(press.id);
+      }, LONG_PRESS_MS);
+    }
     if (tool instanceof PaintTool) {
       const press = downAt, paint = tool;
       window.setTimeout(() => {
@@ -1083,12 +1112,19 @@ function confirmDiscard(): boolean {
 }
 
 (window as any).studio.open = loadText;    // a host page opens its house as the File menu does (src/ha/panel-host.ts, #409)
+// the house file changed by something else while it is open (#473)
+let typing: EventTarget | null = null;       // a field with something typed in it that is not taken yet
+addEventListener('input', (e) => { typing = e.target; }, true);
+for (const done of ['change', 'focusout']) addEventListener(done, () => { typing = null; }, true);
+const disk = watchDisk(ed, $('#work'), () => !!downAt || ed.saving || !!tool.guidance?.cancel || !!document.querySelector('dialog[open]')
+  || (!!typing && typing === document.activeElement));
 function loadText(text: string, source: files.Source, view: ViewMode = 'floor', dirty = false): boolean {
   try {
     cancelPointer();
     tool.deactivate();
     tool.activate();
     ed.load(text, source, { dirty });
+    disk.opened(source, dirty ? null : text);
     looked.reset();
     draftOffer.hide();
     guideLayer(ed).clear();
@@ -1282,6 +1318,7 @@ async function save(as = false, overwriteVersion?: string): Promise<void> {
         return loadText(text, source);
       }).catch(err => ed.toast(err.message));
     });
+    if (!inHA && doc && ed.dirty) action(t('Combine…'), () => disk.ask(e.diskText));
     action(t('Overwrite'), () => void save(false, e.diskText));
     dialog.onclose = () => dialog.remove();
     document.body.append(dialog);

@@ -3,6 +3,10 @@
 
 /** Travel (CSS pixels) beyond which a press is a drag, measured as the maximum distance reached. */
 export const MOVE_PX = 5;
+/** The Select tool moves things only after a little more (#483): a click with an unsteady hand moves nothing. */
+export const HOLD_PX = { mouse: 8, touch: 12 };
+/** A finger held this long on a thing that is not selected takes it. */
+export const LONG_PRESS_MS = 400;
 
 /** What a release does: a tap (click), a drop (commit the drag), an abort (a drag that came back
  *  to where it started: nothing changes) or nothing (the camera had it). */
@@ -22,6 +26,8 @@ export class Gesture<T> {
     /** The tool took the drag (the camera stays put). */
     readonly taken: boolean,
     readonly touch = false,
+    /** Travel beyond which this press is a drag. */
+    readonly slack = MOVE_PX,
   ) {
     this.x = x0;
     this.y = y0;
@@ -35,7 +41,7 @@ export class Gesture<T> {
     return this.dragging;
   }
 
-  get dragging(): boolean { return this.travel > MOVE_PX; }
+  get dragging(): boolean { return this.travel > this.slack; }
 
   release(x: number, y: number): Release {
     this.move(x, y);

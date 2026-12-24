@@ -499,7 +499,7 @@ class Run {
         const pts: P2[] = c.points !== undefined ? c.points.map((p: unknown) => this.pt(p, 'points')) : [this.pt(c.from, 'from'), this.pt(c.to, 'to')];
         if (pts.length < 2) this.fail('a wall needs two points', 'points');
         const thickness = this.optLen(c.thickness, 'thickness');
-        if (thickness !== undefined && (thickness < 0.01 || thickness > 2)) this.fail('thickness must be 0.01 to 2 m', 'thickness');
+        if (thickness !== undefined && (thickness < ops.WALL_THICKNESS.min || thickness > ops.WALL_THICKNESS.max)) this.fail(ops.WALL_THICKNESS.message, 'thickness');
         if (c.material !== undefined) this.str(c.material, 'material');
         if (c.finish !== undefined && (typeof c.finish !== 'object' || c.finish === null || Array.isArray(c.finish))) this.fail('finish is a mapping of side to material', 'finish');
         const n0 = (raw().floors[fi].walls ?? []).length;

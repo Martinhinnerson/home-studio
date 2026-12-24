@@ -152,12 +152,23 @@ export abstract class Tool {
     return [p[0], p[1], this.fz + dz];
   }
 
+  /** Something drawn was refused: say why beside the pointer and as a toast (#464). The toast outlives the
+   *  draft, which the next click, Enter or a finished rectangle clears along with the pointer's note. */
+  protected refused(message: string): void {
+    this.ov.note(message, 'error', 6000);
+    this.ed.toast(message);
+  }
+
   /** Commit a batch through the command layer: one undo step. A refused batch changes nothing and its
-   *  message shows beside the pointer; returns the changes, or null. */
+   *  message shows beside the pointer (and, for something new, as a toast); returns the changes, or null. */
   protected commit(cmds: EditCommand[]): Record<string, any>[] | null {
-    // asked first on a copy, so a refusal shows once, beside the pointer (not also as the editor's toast)
+    // asked first on a copy: a refused change to something there shows once, beside the pointer
     const dry = this.ed.doc ? dryRun(this.ed.doc.toString(), cmds) : null;
-    if (dry && !dry.ok) { this.ov.note(dry.message, 'error', 6000); return null; }
+    if (dry && !dry.ok) {
+      if (cmds.some((c) => c.op.endsWith('.add'))) this.refused(dry.message);
+      else this.ov.note(dry.message, 'error', 6000);
+      return null;
+    }
     let changes: Record<string, any>[] | null = null, error: Error | null = null;
     const ok = this.ed.edit((d) => {
       try { changes = applyCommands(d, cmds); } catch (e) { error = e as Error; throw e; }

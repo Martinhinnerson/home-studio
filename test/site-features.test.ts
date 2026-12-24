@@ -15,6 +15,8 @@ import { build } from '../src/build.ts';
 import { applyCommands } from '../src/app/commands.ts';
 import { sitePlanSvg } from '../src/app/plan-site.ts';
 import { sitePreview } from '../src/cli/render-plan.ts';
+import { featureSvg } from '../src/app/plan-site.ts';
+import { widthSides } from '../src/geom/site-features.ts';
 
 const FIX = join(import.meta.dir, 'fixtures/site/garden.yaml');
 const garden = () => loadHouse(readFileSync(FIX, 'utf8')).house;
@@ -356,4 +358,16 @@ test('takesPavingPattern: laid materials take the paving pattern, poured and own
   expect(takesPavingPattern('pavers', mats)).toBe(true);
   expect(takesPavingPattern('asphalt', mats)).toBe(false);
   expect(takesPavingPattern('#808080', mats)).toBe(true);
+});
+
+// #463: the plan draws a path with varying width with its real outline
+test('a path with widths has two edges at the widths given, and the plan fills them', () => {
+  const base = { uid: 'a', src: 'site.features[0]', name: 'A', type: 'path', shape: 'line', material: 'slabs', points: [[0, 0], [10, 0]], width: 1, radius: 0, closed: false } as any;
+  expect(widthSides(base)).toBeNull();
+  const f = { ...base, widths: [{ at: 0, width: 1 }, { at: 10, width: 3 }] };
+  const { left, right } = widthSides(f)!;
+  expect([left[0], left.at(-1), right[0], right.at(-1)]).toEqual([[0, 0.5], [10, 1.5], [0, -0.5], [10, -1.5]]);
+  const house = (features: any[]) => ({ materials: {}, site: { features } }) as any;
+  expect(featureSvg(house([f]))).toContain('d="M0 0.5 ');
+  expect(featureSvg(house([base]))).toContain('d="M0 0 L10 0" fill="none"');
 });

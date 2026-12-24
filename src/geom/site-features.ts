@@ -324,6 +324,15 @@ function widened(f: SiteFeature, line: P[]): { line: P[]; du: number[] } {
   return { line: pts, du: cum.map((c) => (widthAt(f, cl, c) - (f.width ?? 0)) / 2) };
 }
 
+/** The two edges of a path whose width varies along it (#380), at the points the model sweeps: the plan draws
+ *  this outline (#463). Null when the feature has one width. `closed` features give two rings. */
+export function widthSides(f: SiteFeature): { left: P[]; right: P[] } | null {
+  if (!f.widths?.length) return null;
+  const { line, du } = widened(f, shapeOf(f)), mit = mitres(line, f.closed), half = (f.width ?? 0) / 2;
+  const side = (k: 1 | -1): P[] => line.map((p, i) => [p[0] + mit[i][0] * k * (half + du[i]), p[1] + mit[i][1] * k * (half + du[i])]);
+  return { left: side(1), right: side(-1) };
+}
+
 /** A box along a short line from a to b (a post, a picket, a step). */
 function obox(mesh: Mesh, a: P, b: P, u0: number, u1: number, z0: number, z1: number, m: Material, top?: Material): void {
   sweep(mesh, [a, b], false, rectProfile(u0, u1, z0, z1), m, top);

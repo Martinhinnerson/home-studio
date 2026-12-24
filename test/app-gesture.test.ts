@@ -1,5 +1,5 @@
 import { expect, test } from 'bun:test';
-import { Gesture, MOVE_PX } from '../src/app/gesture.ts';
+import { Gesture, HOLD_PX, MOVE_PX } from '../src/app/gesture.ts';
 
 test('a press that never leaves the threshold is a tap', () => {
   const g = new Gesture('tool', 1, 100, 100, true);
@@ -37,4 +37,14 @@ test('the gesture keeps its owner and the last pointer position', () => {
   g.move(30, 40);
   expect(g.owner).toBe(owner);
   expect([g.id, g.x, g.y, g.touch]).toEqual([7, 30, 40, true]);
+});
+
+test('a press with its own threshold: an unsteady click is still a click, and the drop is as precise as before (#483)', () => {
+  const g = new Gesture('select', 1, 0, 0, true, false, HOLD_PX.mouse);
+  expect(g.move(HOLD_PX.mouse, 0)).toBe(false);
+  expect(g.release(HOLD_PX.mouse, 0)).toBe('tap');
+  const far = new Gesture('select', 1, 0, 0, true, false, HOLD_PX.mouse);
+  expect(far.move(20, 0)).toBe(true);
+  expect(far.release(MOVE_PX + 1, 0)).toBe('drop');
+  expect(HOLD_PX.touch).toBeGreaterThan(HOLD_PX.mouse);
 });

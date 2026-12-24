@@ -69,7 +69,7 @@ export class OpeningTool extends Tool {
     const presets = bar.chips({ id: 'op-presets', label: t('Width'), value: this.width,
       options: [{ value: '', label: t('Auto'), title: t('The kind\'s usual width') }, ...['0.6', '0.8', '0.9', '1.2', '1.5'].map((v) => ({ value: v, label: `${Math.round(+v * 100)} cm` }))],
       onPick: (v) => { this.width = v; custom.input.value = v; } });
-    const custom = bar.number({ id: 'op-w', label: 'custom', unit: 'm', step: 0.05, min: 0.2, value: this.width,
+    const custom = bar.number({ id: 'op-w', label: t('custom'), unit: 'm', step: 0.05, min: 0.2, value: this.width,
       onInput: (v) => { this.width = v; presets.set(v); } });
   }
 

@@ -75,13 +75,16 @@ export const SHORTCUTS: Shortcut[] = [
   { id: 'sel:isolate', group: 'Selection', label: '', show: '', key: 'i', shift: true },
   { id: 'sel:lock', group: 'Selection', label: t('Lock or unlock'), show: '[Shift] [L]', key: 'l', shift: true },
   { id: 'sel:restore', group: 'Selection', label: t('Show and unlock everything'), show: '[Shift] [U]', key: 'u', shift: true },
+  // the canvas from the keyboard (#482, canvas-keys.ts); no `key`: the canvas takes them itself
+  { id: 'canvas:step', group: 'Selection', label: t('On the drawing: next · previous thing'), show: t('[Tab] · [Shift] [Tab]') },
+  { id: 'canvas:open', group: 'Selection', label: t('Its properties (after Tab) · back'), show: t('[Enter] · [Esc]') },
   { id: 'delete', group: 'Selection', label: t('Delete'), show: '[Del]' },
   { id: 'turn', group: 'Selection', label: t('Turn 90° · back'), show: t('[R] · [Shift] [R]') },
   { id: 'flip-door', group: 'Selection', label: t('Flip a door: hinge · swing'), show: t('[X] · [Shift] [X]') },
   { id: 'nudge', group: 'Selection', label: t('Nudge · ten steps · 1 cm'), show: t('arrows · [Shift] · [Alt]') },
   { id: 'copy', group: 'Selection', label: t('Copy · paste at the pointer'), show: t('[Ctrl] [C] · [Ctrl] [V]') },
   { id: 'duplicate', group: 'Selection', label: t('Duplicate'), show: '[Ctrl] [D]' },
-  { id: 'clearance', group: 'Selection', label: t('Type a distance to a wall'), show: '[Enter]' },
+  { id: 'clearance', group: 'Selection', label: t('Type a distance to a wall (Enter: after a click)'), show: t('[Enter] · [0]') },
   { id: 'deselect', group: 'Selection', label: t('Deselect'), show: '[Esc]' },
 
   { id: 'open', group: 'File', label: t('Open'), show: '[Ctrl] [O]' },

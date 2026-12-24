@@ -66,7 +66,7 @@ export class Editor {
   private generation = 0;
   /** counts the houses opened; a reload or edit of the same one keeps it */
   session = 0;
-  private saving = false;
+  saving = false;
 
   get dirty(): boolean {
     return !!this.doc && this.doc.toString() !== this.savedText;
@@ -246,8 +246,11 @@ export class Editor {
 
   undo(count = 1): void {
     if (!this.doc) return;
-    const t = this.history.undo(this.doc.toString(), count);
-    if (t !== null) this.restore(t);
+    const disk = this.history.changes.slice(0, count).some((c) => c?.disk);
+    const text = this.history.undo(this.doc.toString(), count);
+    if (text === null) return;
+    this.restore(text);
+    if (disk) this.toast(t('This took back what changed in the file. Saving now replaces it.'));
   }
 
   redo(): void {
@@ -260,6 +263,23 @@ export class Editor {
     const original = this.raw;
     this.doc = HouseDocument.parse(text);
     this.changed(original);
+  }
+
+  /** The file was changed by something else (#473): `text` becomes the open house, one undo step, and `disk` is what
+   *  counts as saved. Throws, changing nothing, when either cannot be read. */
+  takeFromDisk(text: string, disk: string): void {
+    const doc = HouseDocument.parse(text), saved = HouseDocument.parse(disk).toString();
+    const before = this.doc!.toString(), original = this.raw, floor = this.floorId;
+    this.doc = doc;
+    this.savedText = saved;
+    this.base = baseHash(disk);
+    if (doc.toString() !== before) {
+      this.history.push(before, { label: t('Updated from the file'), shifted: ['*'], disk: true });
+      const i = (this.raw?.floors ?? []).findIndex((_: any, k: number) => floorId(this.raw, k) === floor);
+      if (i >= 0 && i !== this.vp.floor && !this.vp.site && !this.vp.roof) this.vp.floor = i;
+      this.changed(original);
+    }
+    this.emit('status');
   }
 
   private changed(original: any): void {

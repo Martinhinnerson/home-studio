@@ -29,6 +29,8 @@
 //   activeChipGroups() lists the chip groups in the bar on screen now, first first.
 // The tool's name is not built here: main.ts puts it in #ctx-tool before options() runs.
 //
+// Enter and Escape in a number or text field give the keyboard back (#465): barFieldKeys, once, in main.ts.
+//
 // 375 px: the bar wraps onto more rows (never hides options past its edge); a chips row marked `scroll`
 // (class "scroll") stays on one line and scrolls sideways with its right edge fading out. Chip labels never
 // wrap. The CSS is the "option bar" block in style.css; this file only sets classes, so a new control needs
@@ -93,6 +95,33 @@ function make<K extends keyof HTMLElementTagNameMap>(tag: K, props: Partial<HTML
   Object.assign(e, props);
   e.append(...kids);
   return e;
+}
+
+/** Keys in the bar's number and text fields (#465), however a tool built them: Enter commits the value and
+ *  Escape puts back the one the field had, and both hand the keyboard back, so V, 3, Delete work again. Tab
+ *  walks on as usual. Call once on the element the bars are built in. */
+export function barFieldKeys(el: HTMLElement): void {
+  const before = new WeakMap<EventTarget, string>();
+  const field = (t: EventTarget | null): HTMLInputElement | HTMLSelectElement | null =>
+    t instanceof HTMLSelectElement || (t instanceof HTMLInputElement && (t.type === 'number' || t.type === 'text')) ? t : null;
+  // what Escape restores: the value on entering the field, or as last committed
+  for (const type of ['focusin', 'change']) el.addEventListener(type, (e) => { const f = field(e.target); if (f) before.set(f, f.value); });
+  el.addEventListener('keydown', (e) => {
+    const f = field(e.target);
+    if (!f || e.isComposing || (e.key !== 'Enter' && e.key !== 'Escape') || (e.key === 'Enter' && f instanceof HTMLSelectElement)) return;
+    // a field with its own meaning for the key (the wall offset distance) has already acted
+    if (!e.defaultPrevented) {
+      e.preventDefault();
+      if (e.key === 'Escape') {
+        const value = before.get(f);
+        if (value !== undefined && f instanceof HTMLInputElement) {
+          f.value = value;
+          f.dispatchEvent(new Event('input', { bubbles: true }));     // a live field takes the old value back
+        }
+      }
+    }
+    f.blur();        // a changed field fires `change` here, which commits it
+  });
 }
 
 /** Start an option bar in `el` (which is emptied). */
@@ -163,7 +192,8 @@ export function optionBar(el: HTMLElement): OptionBar {
       };
       // Only a valid value reaches the tool. The message waits until the typing is done.
       input.oninput = () => { if (!wrong()) { error.set(''); onInput(input.value); } };
-      input.onchange = input.onblur = () => error.set(wrong());
+      // a tall bar on a phone scrolls (#198): bring the message into it
+      input.onchange = input.onblur = () => { const message = wrong(); error.set(message); if (message) error.el.scrollIntoView({ block: 'nearest' }); };
       const lab = labelled(id, label, input, unit);
       lab.append(error.el);
       el.append(lab);
