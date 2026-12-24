@@ -103,3 +103,17 @@ test('edit --help lists op families; --help <family|op> gives the details (#443)
   expect(bad.exitCode).toBe(2);
   expect(JSON.parse(bad.stdout.toString()).error.message).toContain('garden: feature.add');
 });
+
+test('edit errors name the field as sent, speak metres and suggest the closest name (#480)', () => {
+  const err = (c: unknown) => run([c]).error;
+  const win = run([{ op: 'opening.add', wall: 'main.walls[0]', kind: 'window', width: 1.2, from_start: 5.5 }], '--expect', revision).error;
+  expect(win.field).toBe('from_start');
+  expect(win.message).toMatch(/1\.20 m window/);
+  expect(win.message).toMatch(/from_start must be 0–/);
+  expect(win.message).not.toMatch(/\d cm/);
+  expect(err({ op: 'item.add', floor: 'main', type: 'sofa', at: [1, 1], rotation: 90 }).message).toContain("did you mean 'rot'");
+  expect(err({ op: 'wall.ad' }).message).toContain("did you mean 'wall.add'");
+  const t = err({ op: 'item.add', floor: 'main', type: 'sofaa', at: [1, 1] }).message;
+  expect(t).toContain("did you mean 'sofa'");
+  expect(t.length).toBeLessThan(200);
+});

@@ -6,6 +6,7 @@ import { createRequire } from 'node:module';
 import type { Floor, Item, Rect } from '../core/spec.ts';
 import { roomGeometry } from '../geom/room-geometry.ts';
 import { planBounds, roomLabelSvg } from '../app/plan.ts';
+import { placeRoomLabels } from '../geom/plan-labels.ts';
 import { OUTSIDE, PAPER, ROOM } from '../app/plan-style.ts';
 import { deviceSymbols, devicesSvg } from '../app/plan-devices.ts';
 import { itemFootprint as floorItemFootprint, itemSvg, planItemSymbol } from '../app/plan-items.ts';
@@ -96,7 +97,7 @@ function audit(f: Floor, layers: Layer[]) {
       const id = it.uid, footprint = floorItemFootprint(it);
       if (!footprint) omitted.push({ kind: 'item', id, reason: 'no position or size' });
       else if (it.model) approximate.push({ kind: 'item', id, reason: 'drawn as a dashed footprint, not the model' });
-      else if (planItemSymbol(it.type, footprint.w, footprint.d) === undefined) approximate.push({ kind: 'item', id, reason: `no plan symbol for type '${it.type}': plain box` });
+      else if (planItemSymbol(it.type, footprint.w, footprint.d, it) === undefined) approximate.push({ kind: 'item', id, reason: `no plan symbol for type '${it.type}': plain box` });
     }
   }
   if (f.walls.some(w => w.angle != null)) approximate.push({ kind: 'walls', id: f.walls.filter(w => w.angle != null).map(w => w.src).join(','), reason: 'angled wall joins are mitred approximately' });
@@ -118,6 +119,7 @@ function group(notes: Note[]): Group[] {
 export function planLayers(f: Floor, layers: Layer[]): string {
   const rooms: string[] = [], names: string[] = [];
   const has = (l: Layer) => layers.includes(l);
+  const places = has('labels') ? placeRoomLabels(f) : [];
   for (const [index, room] of f.rooms.entries()) {
     if (has('rooms')) {
       const path = room.points ? 'M' + room.points.join(' L') + 'Z' :
@@ -125,8 +127,8 @@ export function planLayers(f: Floor, layers: Layer[]): string {
       rooms.push(`<path data-room-index="${index}" d="${path}" fill="${room.floor === null ? OUTSIDE : ROOM}"/>`);
     }
     if (has('labels')) {
-      const {label:[x,y], area} = roomGeometry(room);
-      names.push(roomLabelSvg(room.name || room.key, x, y, area));
+      const { area } = roomGeometry(room), pl = places[index];
+      names.push(roomLabelSvg(room.name || room.key, pl.x, pl.y, area, pl.scale, pl.area));
     }
   }
   if (has('ids')) {

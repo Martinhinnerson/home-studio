@@ -38,8 +38,6 @@ site:
         closed: true
         flat: true
         h: 0
-  roofs:
-    - {name: Main roof, type: gable, floor: entry, ridge: x, pitch: 24, overhang: 0.45}
   ramps:
     # Two sloped segments descend 1.23 m to a level landing at the walk-out terrace.
     - name: Lower approach
@@ -89,6 +87,11 @@ floors:
       - {from: [0, 8], to: [0, 0], outer: true, openings: [{type: window, offset: 2.2, width: 1.6}]}
     rooms:
       - {key: living, name: Living room, rects: [[0, 0, 10, 8]], floor: wood_floor}
+  - id: roof
+    name: Roof
+    kind: roof
+    roofs:
+      - {name: Main roof, type: gable, floor: entry, ridge: x, pitch: 24, overhang: 0.45}
 sections:
   # A-A runs south to north through the walk-out window and the entry door's wall; B-B crosses the ramp first.
   - {id: a, name: A–A, from: [3, -9], to: [3, 13]}

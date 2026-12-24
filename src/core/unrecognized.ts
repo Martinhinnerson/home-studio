@@ -35,8 +35,11 @@ function distance(a: string, b: string): number {
   return d[a.length][b.length];
 }
 
-function didYouMean(word: string, known: string[]): string {
+export function didYouMean(word: string, known: string[]): string {
   let best = '', score = Math.min(3, word.length);      // at most two edits, and something of the word must remain
+  // a word that begins with a known one (rotation: rot) or the other way round is the near-miss too
+  const prefix = known.find((k) => k.length >= 3 && word.length >= 3 && k !== word && (word.startsWith(k) || k.startsWith(word)));
+  if (prefix) return `; did you mean '${prefix}'?`;
   for (const k of known) {
     const n = distance(word, k);
     if (n < score) { best = k; score = n; }

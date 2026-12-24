@@ -129,3 +129,24 @@ describe('CLI', () => {
     } finally { rmSync(dir, { recursive: true, force: true }); }
   });
 });
+
+test('templates write the roofs on a roof level, never in the old site.roofs (#469)', async () => {
+  const { parse } = await import('yaml');
+  for (const t of templates()) {
+    const raw = parse(planHouse(t.id).text);
+    expect(raw.site?.roofs).toBeUndefined();
+    expect(raw.site?.roof).toBeUndefined();
+    const levels = (raw.floors as any[]).filter((f) => f.kind === 'roof');
+    expect(levels.length).toBe(t.id === 'apartment' || t.id === 'empty' ? 0 : 1);
+  }
+});
+
+test('the example houses keep their roofs on the roof level (#469)', async () => {
+  const { parse } = await import('yaml');
+  for (const e of ['small-villa', 'bungalow', 'hillside-house']) {
+    const raw = parse(readFileSync(join(import.meta.dir, '../examples', e, 'house.yaml'), 'utf8'));
+    expect(raw.site?.roofs).toBeUndefined();
+    expect(raw.site?.roof).toBeUndefined();
+    expect((raw.floors as any[]).some((f) => f.kind === 'roof')).toBe(true);
+  }
+});

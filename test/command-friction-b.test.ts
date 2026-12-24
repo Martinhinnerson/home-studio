@@ -42,13 +42,13 @@ describe('friction B: openings', () => {
   const tee = (extra: unknown[]) => stage([{ op: 'wall.add', floor: 'main', from: [3, 0], to: [3, 2], thickness: 0.1 }, ...extra]);
   test('an opening flush against a T-join is a warning; a sliver of wall is an error; an overlap is an error', () => {
     const flush = tee([{ op: 'opening.add', wall: 'main.walls[0]', kind: 'door', width: 0.9, from_start: 3.05 }]);
-    expect((flush.changes.find((c: any) => c.op === 'opening.add') as any).warnings?.[0]).toMatch(/need 10\.0 cm/);
-    expect(() => tee([{ op: 'opening.add', wall: 'main.walls[0]', kind: 'window', width: 0.9, from_start: 3.1 }])).toThrow(/need 10\.0 cm/);
+    expect((flush.changes.find((c: any) => c.op === 'opening.add') as any).warnings?.[0]).toMatch(/need 0\.10 m/);
+    expect(() => tee([{ op: 'opening.add', wall: 'main.walls[0]', kind: 'window', width: 0.9, from_start: 3.1 }])).toThrow(/need 0\.10 m/);
     expect(() => tee([{ op: 'opening.add', wall: 'main.walls[0]', kind: 'window', width: 0.9, from_start: 2.5 }])).toThrow(/occupies/);
   });
   test('an open passage within 10 cm of a joining wall is a warning', () => {
     const r = tee([{ op: 'opening.add', wall: 'main.walls[0]', kind: 'open', width: 0.9, from_start: 3.1 }]);
-    expect((r.changes.find((c: any) => c.op === 'opening.add') as any).warnings?.[0]).toMatch(/need 10\.0 cm/);
+    expect((r.changes.find((c: any) => c.op === 'opening.add') as any).warnings?.[0]).toMatch(/need 0\.10 m/);
   });
 });
 

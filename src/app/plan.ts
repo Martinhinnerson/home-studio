@@ -1,6 +1,7 @@
 import { DEVICE_SYMBOL_RADIUS, deviceSymbols, devicesSvg } from './plan-devices.ts';
 import type { Floor, Rect } from '../core/spec.ts';
 import { roomGeometry } from '../geom/room-geometry.ts';
+import { placeRoomLabels } from '../geom/plan-labels.ts';
 import { itemSvg } from './plan-items.ts';
 import { wallSvg } from './plan-walls.ts';
 import { LABEL, OUTSIDE, PAPER, ROOM } from './plan-style.ts';
@@ -28,21 +29,22 @@ export function planBounds(f: Floor): Rect {
 }
 
 /** A room's label (the card's: the name 600 12 px, the area 500 11 px beneath, left off a tiny room, a white halo). */
-export function roomLabelSvg(name: string, x: number, y: number, area: number): string {
-  const tiny = area <= .5;
-  return `<text transform="translate(${x} ${y}) scale(1 -1)" text-anchor="middle" font-family="Helvetica Neue, Helvetica, Arial, sans-serif" font-size=".18" font-weight="600" stroke="white" stroke-width=".06" paint-order="stroke" fill="${LABEL}">${text(name)}${tiny ? '' : `<tspan x="0" dy=".23" font-size=".165" font-weight="500">${area.toFixed(2)} m²</tspan>`}</text>`;
+export function roomLabelSvg(name: string, x: number, y: number, area: number, scale = 1, showArea = true): string {
+  const tiny = area <= .5 || !showArea;
+  return `<text transform="translate(${x} ${y}) scale(1 -1)" text-anchor="middle" font-family="Helvetica Neue, Helvetica, Arial, sans-serif" font-size="${+(.18*scale).toFixed(4)}" font-weight="600" stroke="white" stroke-width=".06" paint-order="stroke" fill="${LABEL}">${text(name)}${tiny ? '' : `<tspan x="0" dy="${+(.23*scale).toFixed(4)}" font-size="${+(.165*scale).toFixed(4)}" font-weight="500">${area.toFixed(2)} m²</tspan>`}</text>`;
 }
 
 /** House coordinates stay north-up until the single SVG reflection. */
 export function planDrawing(f: Floor, labels = false): string {
   const rooms: string[] = [], names: string[] = [];
+  const places = labels ? placeRoomLabels(f) : [];
   for (const [index, room] of f.rooms.entries()) {
     const path = room.points ? 'M' + room.points.join(' L') + 'Z' :
       room.rects.map(([x,y,u,v]) => 'M'+x+' '+y+'H'+u+'V'+v+'H'+x+'Z').join(' ');
     rooms.push(`<path data-room-index="${index}" d="${path}" fill="${room.floor === null ? OUTSIDE : ROOM}"/>`);
     if (labels) {
-      const {label:[x,y], area} = roomGeometry(room);
-      names.push(roomLabelSvg(room.name || room.key, x, y, area));
+      const { area } = roomGeometry(room), pl = places[index];
+      names.push(roomLabelSvg(room.name || room.key, pl.x, pl.y, area, pl.scale, pl.area));
     }
   }
   return `<g transform="scale(1 -1)">${rooms.join('')}${itemSvg(f)}${wallSvg(f)}${devicesSvg(f)}${names.join('')}</g>`;

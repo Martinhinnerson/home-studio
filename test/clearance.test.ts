@@ -113,3 +113,13 @@ test('point to segment', () => {
   near(polySegDistance(rotatedRect([0, 0], 1, 1, 0), [2, -5], [2, 5]), 1.5);
   expect(polySegDistance(rotatedRect([0, 0], 1, 1, 0), [-5, 0], [5, 0])).toBe(0);
 });
+
+test('a kitchen run with upper: false is worktop height, so a hood above it is no clash (#466)', () => {
+  const nominal = (t: string) => (t === 'kitchen' ? [2.4, 0.62, 2.2] : undefined);
+  const mk = (o: Record<string, unknown>) => bodyOf(item(o as any), 'furniture', 'main', { nominal })!;
+  const low = mk({ id: 'k', type: 'kitchen', at: [0, 0], size: [3.2, 0.62], upper: false });
+  expect(low.z1).toBeCloseTo(0.9);
+  expect(comparePair(low, mk({ id: 'hood', at: [0, 0], size: [0.7, 0.5, 0.75], z: 1.5 }))?.kind).not.toBe('collision');
+  expect(comparePair(low, mk({ id: 'in', at: [0, 0.4], size: [0.3, 0.3, 0.3], z: 0.3 }))?.kind).toBe('collision');
+  expect(mk({ id: 'k2', type: 'kitchen', at: [0, 0], size: [3.2, 0.62] }).z1).toBeCloseTo(2.2);
+});

@@ -2,8 +2,8 @@
 // (Name.hstudio, through projectFiles) or a loose house file.
 
 import { existsSync } from 'node:fs';
-import { writeFile } from 'node:fs/promises';
-import { resolve } from 'node:path';
+import { mkdir, writeFile } from 'node:fs/promises';
+import { dirname, resolve } from 'node:path';
 import { planHouse, TemplateError, templates } from '../core/templates.ts';
 import { createProject } from '../io/project.ts';
 import { projectName } from '../io/project-format.ts';
@@ -57,6 +57,7 @@ export async function runNew(argv: string[]): Promise<number> {
       const file = resolve(target);
       if (existsSync(file) && !('force' in opt)) { console.error(`new: ${target} already exists (--force overwrites it)`); return 2; }
       const made = planHouse(template, params, { name: opt.name ?? projectName(target.replace(/\.ya?ml$/i, '')) });
+      await mkdir(dirname(file), { recursive: true });
       await writeFile(file, made.text);
       report({ path: file, template, params: made.params, notes: made.notes }, 'json' in opt);
     } else {

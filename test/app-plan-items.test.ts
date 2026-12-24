@@ -1,5 +1,5 @@
 import { expect, test } from 'bun:test';
-import { itemSvg } from '../src/app/plan-items.ts';
+import { itemSvg, planItemSymbol } from '../src/app/plan-items.ts';
 import type { Floor, Item } from '../src/core/spec.ts';
 
 function render(furniture: Partial<Item>[], extra: Partial<Floor> = {}) {
@@ -43,4 +43,18 @@ test('treads and direction stay in house coordinates', () => {
     expect(svg).toContain('rotate(' + {n:0,e:-90,s:180,w:90}[up] + ')');
     expect(svg.match(/h[13]/g)?.length).toBe(4);
   }
+});
+
+test('kitchen, island, fridge, washer, dryer, tv and radiator have their own symbols, not a plain box', () => {
+  for (const type of ['kitchen','island','fridge','washer','dryer','tv','radiator']) {
+    expect(planItemSymbol(type, 1.2, .6)).toBeDefined();
+  }
+  const run = planItemSymbol('kitchen', 2.4, .62, { sink: true, hob: true, units: 4 } as Partial<Item>)!;
+  expect(run).toContain('<circle');
+  expect(run.match(/<circle/g)!.length).toBe(1 + 4);
+  expect(planItemSymbol('kitchen', 2.4, .62, { sink: false, hob: false } as Partial<Item>)!).not.toContain('<circle');
+  const svg = render([{ type: 'island', uid: 'isl', at: [1,1], rot: 90, size: [1.8,.9] }]);
+  expect(svg).toContain('rotate(90)');
+  expect(svg).not.toContain('<rect x="0" y="0" width="1.8" height="0.9" rx=".025"');
+  expect(planItemSymbol('radiator', 1, .1)).toContain('<path');
 });

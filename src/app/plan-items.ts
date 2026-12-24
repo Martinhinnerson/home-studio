@@ -11,7 +11,31 @@ function attr(value: string) {
   return String(value).replaceAll('&', '&amp;').replaceAll('"', '&quot;').replaceAll('<', '&lt;').replaceAll('>', '&gt;');
 }
 const n = (v: number) => Number(v.toFixed(5));
-export function planItemSymbol(type: string, w: number, d: number): string | undefined {
+const flag = (v: unknown, d: boolean) => (v === undefined || v === null ? d : v !== false && v !== 0 && v !== 'false');
+
+/** A kitchen run or island: worktop outline, front line, unit joints, sink bowl and hob rings in metres, as the 3D kitchen puts them. */
+function kitchenSymbol(w: number, d: number, it: Partial<Item> | undefined, island: boolean): string {
+  const rr = (X: number, Y: number, W: number, H: number, r = .02) => `<rect x="${n(X)}" y="${n(Y)}" width="${n(W)}" height="${n(H)}" rx="${r}" fill="none"/>`;
+  const circ = (cx: number, cy: number, r: number) => `<circle cx="${n(cx)}" cy="${n(cy)}" r="${n(r)}" fill="none"/>`;
+  let out = `<rect x="0" y="0" width="${n(w)}" height="${n(d)}" rx=".02" fill="#faf9f5"/>` + rr(.03, .03, w-.06, d-.06, .015);
+  const units = Math.max(1, Math.round(Number(it?.units) || w/.6));
+  if (!island) for (let k = 1; k < units && k < 40; k++) out += `<path d="M${n(k*w/units)} ${n(d-.03)}V${n(d)}" fill="none"/>`;
+  const sink = flag(it?.sink, !island), hob = flag(it?.hob, !island && w > 1.4);
+  const cy = island ? d/2 : d*.45;
+  const bw = Math.min(.5, w*.28), bh = Math.min(.4, d*.5);
+  if (sink) {
+    const cx = w/2;
+    out += rr(cx-bw/2, cy-bh/2, bw, bh, .04) + circ(cx, cy, .025) + `<path d="M${n(cx)} ${n(cy-bh/2)}v-.05" fill="none"/>`;
+  }
+  if (hob) {
+    const cx = Math.min(w-.35, Math.max(.35, w - .45)), hw = Math.min(.6, w*.4), hh = Math.min(.5, d*.7), r = Math.min(.07, hw*.2, hh*.2);
+    out += rr(cx-hw/2, cy-hh/2, hw, hh, .02);
+    for (const sx of [-1, 1]) for (const sy of [-1, 1]) out += circ(cx+sx*hw*.23, cy+sy*hh*.23, r);
+  }
+  return out;
+}
+
+export function planItemSymbol(type: string, w: number, d: number, it?: Partial<Item>): string | undefined {
   const x = (u: number) => n(u*w), y = (v: number) => n(v*d);
   const rect = (u=0, v=0, a=1, b=1, fill='#faf9f5', radius=.025) =>
     `<rect x="${x(u)}" y="${y(v)}" width="${x(a)}" height="${y(b)}" rx="${radius}" fill="${fill}"/>`;
@@ -41,6 +65,22 @@ export function planItemSymbol(type: string, w: number, d: number): string | und
     case 'wardrobe': case 'closet': case 'bookcase': case 'sideboard':
       return rect(0,0,1,1,wood) + line(.5,0,.5,1) + line(0,.9,1,.9);
     case 'plant': return oval(.5,.5,.5,.5,'#c9d9c2') + oval(.5,.5,.26,.26,'#aac1a5');
+    case 'kitchen': return kitchenSymbol(w, d, it, false);
+    case 'island': return kitchenSymbol(w, d, it, true);
+    case 'fridge': case 'freezer':
+      return rect(0,0,1,1,'#faf9f5',.05) + line(0,.4,1,.4) + line(.15,.5,.15,.8) + line(.15,.12,.15,.3) + line(.3,.2,.7,.2) + line(.3,.7,.7,.7);
+    case 'washer': case 'dryer': case 'washing_machine': case 'dishwasher': {
+      const r = Math.min(w, d)*.34;
+      return rect(0,0,1,1,'#faf9f5',.05) + rect(.1,.06,.8,.1,'none',.01) +
+        `<circle cx="${x(.5)}" cy="${y(.58)}" r="${n(r)}" fill="none"/><circle cx="${x(.5)}" cy="${y(.58)}" r="${n(r*.55)}" fill="none" stroke-dasharray=".03 .03"/>`;
+    }
+    case 'tv': return rect(0,0,1,1,'#e3e3e3',.1) + line(.06,.5,.94,.5);
+    case 'radiator': {
+      const fins = Math.max(3, Math.min(30, Math.round(w/.08)));
+      let p = '';
+      for (let i = 1; i < fins; i++) p += `M${n(i*w/fins)} ${n(d*.15)}V${n(d*.85)}`;
+      return rect(0,0,1,1,'#f4f4f2',.05) + `<path d="${p}" fill="none" stroke-opacity=".6"/>`;
+    }
     case 'rug': return rect(0,0,1,1,'#eee8df') + rect(.035,.05,.93,.9,'none');
   }
 }
@@ -68,7 +108,7 @@ function furniture(it: Item) {
   const { x, y, w, d, rot } = f;
   const proxy = it.model || !entry ? ' data-proxy="true" stroke-dasharray=".055 .035"' : '';
   return `<g data-uid="${attr(it.uid)}" transform="translate(${x} ${y}) rotate(${rot})"${proxy}>` +
-    `<g transform="translate(${-w/2} ${-d/2})">${planItemSymbol(it.type,w,d) ?? `<rect x="0" y="0" width="${n(w)}" height="${n(d)}" rx=".025" fill="#faf9f5"/>`}</g></g>`;
+    `<g transform="translate(${-w/2} ${-d/2})">${planItemSymbol(it.type,w,d,it) ?? `<rect x="0" y="0" width="${n(w)}" height="${n(d)}" rx=".025" fill="#faf9f5"/>`}</g></g>`;
 }
 
 /** A stair that turns or has a landing (#120): each tread and landing outlined, and a walking line

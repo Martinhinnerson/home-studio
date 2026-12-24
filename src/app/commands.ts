@@ -2,6 +2,7 @@
 // file through applyCommands. Each operation is parsed, applied to the document and checked; a failing
 // operation throws CommandError (with its index), and the caller drops the staged text, so a batch is
 // all or nothing. Wall, opening and room operations live in src/core/edit-ops.ts.
+import { didYouMean } from '../core/unrecognized.ts';
 import { HouseDocument, normalize, validate, problemText } from '../core/index.ts';
 import { lengthInput } from './length-input.ts';
 import type { P2 } from '../core/spec.ts';
@@ -27,6 +28,7 @@ import * as foundationOps from '../core/ops/foundation.ts';
 import * as materialOps from '../core/ops/material.ts';
 import * as modelOps from '../core/ops/model.ts';
 import * as roomOps from '../core/ops/room.ts';
+import * as floorOps from '../core/ops/floor.ts';
 import { setHa } from '../core/ops/ha-none.ts';
 
 /** A set command that only marks or unmarks `ha` (#318): the rest of the thing stays as it is. */
@@ -69,6 +71,7 @@ export type EditCommand = Base & (
   | { op: 'foundation.set'; [setting: string]: unknown }
   | { op: 'grid.set' | 'car.set' | 'twin.set'; [key: string]: unknown }
   | { op: 'floor.add'; id: string; z?: Len; height?: Len; name?: string }
+  | floorOps.FloorCommand
   | { op: 'wall.add'; floor: string; from?: Pt; to?: Pt; points?: Pt[]; closed?: boolean; thickness?: Len; outer?: boolean; material?: string; finish?: Record<string, string>; split?: boolean }
   | { op: 'wall.move-end'; wall: Ref; end: 'from' | 'to'; at: Pt; detach?: boolean; keep_rooms?: boolean }
   | { op: 'wall.move'; wall: Ref; by: Pt; detach?: boolean; keep_rooms?: boolean }
@@ -150,6 +153,9 @@ export const COMMANDS: { op: string; fields: string[]; summary: string; example:
   { op: 'site.set', fields: [...settings.SITE_FIELDS], summary: 'set the site\'s grade, plot [x0,y0,x1,y1], ground (material or false), geo {lat, lon, north_deg, anchor} (where the house is on the earth: lat/lon in WGS84 degrees of the model point anchor [x, y], default 0,0; north_deg the compass bearing of +y; keys given merge into what is there; null removes the position), center, outdoor_center, lift, latitude, longitude (old names: they update geo when it exists); null removes a key (roofs and features have their own commands)', example: '{"op":"site.set","grade":-0.8,"ground":false,"plot":[-5,-5,20,15]}' },
   { op: 'foundation.set', fields: [...foundationOps.FOUNDATION_FIELDS], summary: 'how the house meets the ground: type slab|stepped|walkout|piers|raised, level, axis, steps [{at, level}], spacing, crawl, sill, slab (thickness, default 15 cm), wall (perimeter wall thickness); null removes a key', example: '{"op":"foundation.set","type":"raised","slab":"20 cm"}' },
   { op: 'floor.add', fields: ['id', 'z', 'height', 'name'], summary: 'add a floor (z defaults to on top of the last one)', example: '{"op":"floor.add","id":"ground","height":2.6}' },
+  { op: 'floor.insert', fields: ['above', 'below', 'id', 'name', 'height', 'shift'], summary: 'insert a floor above or below one; the floors over it move up (under the lowest: a basement, the rest stay unless shift)', example: '{"op":"floor.insert","below":"ground","id":"basement","height":2.3}' },
+  { op: 'floor.delete', fields: ['floor', 'force'], summary: 'delete a floor (the floors over it come down); refused, with a list, while stairs, sheets, views, roofs, refs or HA bindings name it, unless force (drops or repairs them)', example: '{"op":"floor.delete","floor":"attic"}' },
+  { op: 'floor.move', fields: ['floor', 'to', 'above', 'below'], summary: 'reorder a floor: to a position (0 the lowest), up or down, or above/below a floor; levels restack', example: '{"op":"floor.move","floor":"upper","to":"down"}' },
   { op: 'wall.add', fields: ['floor', 'from', 'to', 'points', 'closed', 'thickness', 'outer', 'material', 'finish', 'split'], summary: 'draw one wall (from, to) or a chain (points, closed); reports the walls it joins. split: true also splits walls where a new one meets or crosses them (split; a joint inside a door or window, or a confirmed length, is left whole: skipped). Alias @a is the first, @a.N the Nth (0-based)', example: '{"op":"wall.add","floor":"ground","points":[[0,0],[6,0],[6,4],[0,4]],"closed":true,"outer":true,"thickness":"30 cm","as":"shell"}' },
   { op: 'wall.move-end', fields: ['wall', 'end', 'at', 'detach', 'keep_rooms'], summary: 'drag one end; joined ends and the rooms along the walls follow (detach: neither; keep_rooms: rooms stay)', example: '{"op":"wall.move-end","wall":"ground.walls[0]","end":"to","at":[6.5,0]}' },
   { op: 'wall.move', fields: ['wall', 'by', 'detach', 'keep_rooms'], summary: 'translate a wall; joined walls and T-stems stretch, its openings go along, the rooms along it follow (detach: none of the others; keep_rooms: rooms stay)', example: '{"op":"wall.move","wall":"ground.walls[1]","by":[0.5,0]}' },
@@ -482,6 +488,8 @@ class Run {
       case 'section.add': case 'section.set': case 'section.delete': { const { as: _a, ...rest } = c as any; return push(c.op, sectionOps.sectionCommand(doc, rest as sectionOps.SectionCommand)); }
       case 'sheet.add': case 'sheet.set': case 'sheet.delete': case 'sheet.view.add': case 'sheet.view.set': case 'sheet.view.delete': { const { as: _a, ...rest } = c as any; return push(c.op, sheetOps.sheetCommand(doc, rest as sheetOps.SheetCommand)); }
       case 'view.add': case 'view.set': case 'view.move': case 'view.delete': { const { as: _a, ...rest } = c; return push(c.op, viewOps.viewCommand(doc, rest as viewOps.ViewCommand)); }
+      case 'floor.insert': case 'floor.delete': case 'floor.move':
+        return push(c.op, floorOps.floorCommand(doc, c as floorOps.FloorCommand, (v, f) => this.optLen(v, f)));
       case 'floor.add':
         return push(c.op, ops.addFloor(doc, { id: c.id, z: this.optLen(c.z, 'z', true), height: this.optLen(c.height, 'height'), name: c.name === undefined ? undefined : this.str(c.name, 'name') }));
       case 'wall.add': {
@@ -952,6 +960,14 @@ export interface CommandHooks {
   after?(index: number, doc: HouseDocument): void;
 }
 
+/** The message for an op that does not exist: the closest name, else the ops of the same family. */
+function unknownOp(op: string): string {
+  const names = COMMANDS.map((x) => x.op), hint = didYouMean(op, names);
+  if (hint) return `unknown op '${op}'${hint}`;
+  const family = op.split('.')[0], same = names.filter((n) => n.startsWith(family + '.'));
+  return `unknown op '${op}'; ${same.length ? `${family} ops: ${same.join(', ')}` : 'see edit --help'} (edit --help <family> lists the rest)`;
+}
+
 // Caller owns the transaction. Use inside Editor.edit or on a temporary document.
 export function applyCommands(doc: HouseDocument, batch: readonly EditCommand[], requireExplicit = false, hooks: CommandHooks = {}) {
   if (!Array.isArray(batch) || !batch.length || batch.length > 100) {
@@ -970,8 +986,8 @@ export function applyCommands(doc: HouseDocument, batch: readonly EditCommand[],
     const c = value as Record<string, unknown>;
     const target = targetOf(c);
     const fields = FIELDS[String(c.op)];
-    if (!fields) throw new CommandError(i, target, `unknown op. Use one of: ${COMMANDS.map((x) => x.op).join(', ')}`, 'op');
-    for (const key of Object.keys(c)) if (!fields.includes(key)) throw new CommandError(i, target, 'unknown field', key);
+    if (!fields) throw new CommandError(i, target, unknownOp(String(c.op)), 'op');
+    for (const key of Object.keys(c)) if (!fields.includes(key)) throw new CommandError(i, target, `unknown field '${key}' for ${c.op}${didYouMean(key, fields) || '; fields: ' + fields.join(', ')}`, key);
     if (c.as !== undefined && (typeof c.as !== 'string' || !/^[a-zA-Z][\w-]{0,40}$/.test(c.as))) {
       throw new CommandError(i, target, 'expected a short alias starting with a letter', 'as');
     }
@@ -981,7 +997,7 @@ export function applyCommands(doc: HouseDocument, batch: readonly EditCommand[],
       if (tree) tree = nextTree(tree, doc.raw(), String(i)).tree;
     } catch (e) {
       if (e instanceof ItemError) throw new CommandError(i, e.target, e.message, e.field);
-      if (e instanceof ops.OpError) throw new CommandError(i, target, e.message, e.field);
+      if (e instanceof ops.OpError) throw new CommandError(i, target, e.message, e.field === 'at' && c.at === undefined ? (['centre', 'from_start', 'from_end'].find((k) => c[k] !== undefined) ?? e.field) : e.field);
       throw new CommandError(i, target, (e as Error).message);
     }
   });

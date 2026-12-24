@@ -3,6 +3,7 @@
 // Lamps, devices and site features have their own commands. Same rules as edit-ops.ts: validate, change
 // the file through the document (comments and order stay), throw OpError and leave the caller to drop
 // the staged text.
+import { didYouMean } from '../unrecognized.ts';
 import type { HouseDocument, Path } from '../document.ts';
 import { uidKey, uids } from '../normalize.ts';
 import type { P2 } from '../spec.ts';
@@ -68,7 +69,7 @@ export function addItem(doc: HouseDocument, target: number | 'site', f: ItemFiel
   const own = f.model === undefined ? undefined : modelSize(doc, f.model, f.type);
   const type = f.type ?? (f.model ? 'box' : undefined);
   if (!type) throw new OpError('give a type (or a model)', 'type');
-  if (ITEM_TYPES.length && !ITEM_TYPES.includes(type)) throw new OpError(`unknown type '${type}'; types are ${ITEM_TYPES.join(', ')}`, 'type');
+  if (ITEM_TYPES.length && !ITEM_TYPES.includes(type)) throw new OpError(`unknown type '${type}'${didYouMean(type, ITEM_TYPES) || '; types are ' + ITEM_TYPES.join(', ')}`, 'type');
   const placed = [f.at, f.rect, f.extra?.points].filter((v) => v !== undefined).length;
   if (placed !== 1) throw new OpError('give at [x, y] or rect [x0, y0, x1, y1] (or points)', 'at');
   if (f.at !== undefined) checkAt(f.at);

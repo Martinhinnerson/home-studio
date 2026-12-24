@@ -24,8 +24,6 @@ site:
   grade: -1.0                  # the bungalow stands on its basement, 1 m above the garden
   plot: [-12, -14, 26, 26]
   ground: lawn
-  roof: {type: hip, ridge: x, pitch: 25, overhang: 0.6, material: roof_tiles,
-         chimney: {at: [8.6, 7.2], size: [0.5, 0.5], material: render}}
   outdoor:
     # the street to the north, the drive to the carport, the front path and steps
     - {type: paving, rect: [-12, 20.5, 26, 26], material: asphalt, name: Street}
@@ -278,3 +276,14 @@ floors:
     power:
       - {sensor: sensor.oven_power, label: Oven, kind: heat, at: [11.5, 7.0, 0.9]}
       - {sensor: sensor.fridge_power, label: Fridge, kind: cold, at: [7.6, 8.55, 1.0]}
+  - id: roof
+    name: Roof
+    kind: roof
+    roofs:
+      - name: Roof
+        type: hip
+        ridge: x
+        pitch: 25
+        overhang: 0.6
+        material: roof_tiles
+        chimney: {at: [8.6, 7.2], size: [0.5, 0.5], material: render}

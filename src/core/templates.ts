@@ -8,6 +8,7 @@
 // so the same parameters give the same file. No Home Assistant bindings, no personal data: a template is made up.
 
 import { flowString } from './document.ts';
+import { migrateRoofLevel } from '../migrate/roof-level.ts';
 
 export interface TemplateParam {
   name: string;
@@ -608,5 +609,7 @@ export function planHouse(id: string, given: Record<string, unknown> = {}, opts:
   if (mats.length) lines.push(`# the look: ${def.style.look}`, 'materials:', ...mats.map(([k, m]) => `  ${k}: ${f(m)}`), '');
   lines.push(...site, '', 'floors:');
   for (const fl of floors) lines.push(...floorText(fl), '');
-  return { text: lines.join('\n').replace(/\n+$/, '\n'), params: { ...v, depth: D }, notes };
+  // the roofs go on the roof level (#368/#469), not the old site.roofs
+  const text = migrateRoofLevel(lines.join('\n').replace(/\n+$/, '\n')).text;
+  return { text, params: { ...v, depth: D }, notes };
 }

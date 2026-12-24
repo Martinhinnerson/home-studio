@@ -7,6 +7,7 @@ import { editorTargets } from '../core/references.ts';
 import { stableIdAt } from '../core/stable-ids.ts';
 import { certaintyField, compactDims, markedElements, type MarkedElement } from '../core/certainty.ts';
 import type { Rect } from '../core/spec.ts';
+import { didYouMean } from '../core/unrecognized.ts';
 import { CliFailure } from './failure.ts';
 import { loadSnapshot, saveSnapshot, type Lookup, type Snapshot, type RowSig } from './revision-store.ts';
 
@@ -17,7 +18,7 @@ export const inspectHelp = `home-studio inspect <house.yaml> [--floor ID] [--kin
   [--fields LIST] [--bounds xmin,ymin,xmax,ymax] [--limit 1..100] [--cursor TOKEN]
   home-studio inspect <house.yaml> --since REV [--limit 1..100]
 Summary by default (an empty seed file gives its revision and no floors). Any filter requests rows. Coordinates are metres, rot is degrees.
-Kinds: ${kinds.join(', ')}
+Kinds: ${kinds.join(', ')} (comma list; plurals ok)
 Fields: ${fields.join(', ')}
 A wall or opening with a durable id (D5: edits give one to what they change) is listed by it; src is
 its position ("main.walls[3]"), and --id takes either. Repeat the same filters with --cursor. Bounds use XY intersections. Approximate
@@ -45,6 +46,18 @@ function digest(data: string | Buffer) {
   return createHash('sha256').update(data).digest('base64url');
 }
 
+/** `--kind` takes a comma list; a singular or plural is understood (walls, device). Returns the canonical comma list. */
+export function normalizeKinds(text: string): string {
+  const out: string[] = [];
+  for (const raw of text.split(',').map(k => k.trim().toLowerCase()).filter(Boolean)) {
+    const k = kinds.find(x => x === raw || x === raw + 's' || x + 's' === raw || (raw.endsWith('es') && x === raw.slice(0, -2)));
+    if (!k) throw new QueryError(`unknown kind ${raw}${didYouMean(raw, kinds) || '; kinds: ' + kinds.join(', ')}`);
+    if (!out.includes(k)) out.push(k);
+  }
+  if (!out.length) throw new QueryError('--kind needs a kind. Kinds: ' + kinds.join(', '));
+  return out.join(',');
+}
+
 function parse(args: string[]) {
   const pos: string[] = [];
   const opts: Record<string, string> = Object.create(null);
@@ -59,7 +72,7 @@ function parse(args: string[]) {
   }
   if (pos.length !== 1) throw new QueryError('expected one house file. See inspect --help');
   if (opts.since && Object.keys(opts).some(k => k !== 'since' && k !== 'limit')) throw new QueryError('--since only combines with --limit');
-  if (opts.kind && !kinds.includes(opts.kind)) throw new QueryError('unknown kind ' + opts.kind);
+  if (opts.kind) opts.kind = normalizeKinds(opts.kind);
   const select = opts.fields?.split(',') ?? ['id','kind','floor','type','name','at','bounds','approx','certainty'];
   if (select.some(k => !fields.includes(k))) throw new QueryError('unknown field. See inspect --help');
   const limit = Number(opts.limit ?? 20);
@@ -227,7 +240,7 @@ export async function inspect(args: string[]) {
   const result = [];
   let seen = 0;
   for (const row of rows(loaded, revision)) {
-    if (opts.floor && row.floor !== opts.floor || opts.kind && row.kind !== opts.kind || opts.id && row.id !== opts.id && (row as { src?: string }).src !== opts.id) continue;
+    if (opts.floor && row.floor !== opts.floor || opts.kind && !opts.kind.split(',').includes(row.kind) || opts.id && row.id !== opts.id && (row as { src?: string }).src !== opts.id) continue;
     const b = row.bounds;
     if (bounds && (!b || b[2] < bounds[0] || b[3] < bounds[1] || b[0] > bounds[2] || b[1] > bounds[3])) continue;
     if (seen++ < start) continue;

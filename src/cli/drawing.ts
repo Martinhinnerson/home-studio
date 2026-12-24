@@ -13,7 +13,7 @@ import { svgToPdf } from '../export/pdf.ts';
 import { PRESET_NAMES, overrideLayers, presetOptions } from '../export/presets.ts';
 import { findFont, rasterise } from './render-plan.ts';
 
-const HELP = `usage: home-studio drawing <house.yaml> --out FILE.svg|.png|.pdf [options]
+const HELP = `usage: home-studio drawing <house.yaml> --out FILE.svg|.png|.pdf|.dxf [options]
   --floor ID|site        a floor id (default the first) or the site plan
   --sheet A4|A3          default A3
   --scale 50|100|200|500 default: the most detailed that fits; a scale that does not fit is an error
@@ -39,6 +39,9 @@ const HELP = `usage: home-studio drawing <house.yaml> --out FILE.svg|.png|.pdf [
                          as it stands; demolition marks what the alternative demolishes (cross-hatched, dashed);
                          proposed draws the house with the alternative taken on and marks what is new
   --alt NAME             the alternative for --phase (see alt list)
+  --format dxf           (or --out x.dxf) CAD file in metres instead of a sheet: --floor F or --site; layers WALLS, DOORS,
+                         WINDOWS, ROOMS, ROOM-LABELS, FURNITURE, DIMENSIONS, ...; same layer toggles; --units for figures
+  --site                 the site plan (same as --floor site)
   --list FILE.csv        also write the measurement list: every door, window and room with its size, and empty
                          columns for what you measure on site (all floors; with --floor only that one)
 The sheet is in real millimetres: print at 100 % (no fit-to-page) and measure with a ruler.`;
@@ -51,14 +54,18 @@ export async function runDrawing(argv: string[]) {
     if (a.startsWith('--') && DRAWING_LAYERS.includes(name as DrawingLayer)) {   // --furniture, --no-furniture, --furniture off
       const next = argv[i + 1], word = next && /^(on|off|true|false|yes|no)$/.test(next) ? argv[++i] : '';
       toggles.set(name as DrawingLayer, !a.startsWith('--no-') && !/^(off|false|no)$/.test(word));
-    } else if (a === '--electrical') opt.electrical = 'on';
+    } else if (a === '-o') opt.out = argv[++i] ?? '';
+    else if (a === '--site') opt.floor = 'site';
+    else if (a === '--electrical') opt.electrical = 'on';
     else if (a === '--levels') opt.levels = /^(off|false|no)$/.test(argv[i + 1] ?? '') ? (i++, '') : 'on';
     else if (a.startsWith('--')) opt[a.slice(2)] = argv[++i] ?? '';
     else pos.push(argv[i]);
   }
   if (!pos[0] || !opt.out) { console.error(HELP); process.exit(1); }
   const file = resolve(pos[0]), out = resolve(opt.out), ext = extname(out).toLowerCase();
-  if (!['.svg', '.png', '.pdf'].includes(ext)) { console.error(`--out: use a .svg, .png or .pdf file, not '${ext || out}'`); process.exit(1); }
+  const dxf = opt.format === 'dxf' || (!opt.format && ext === '.dxf');
+  if (opt.format && opt.format !== 'dxf') { console.error('--format: dxf (svg, png and pdf follow --out)'); process.exit(1); }
+  if (!dxf && !['.svg', '.png', '.pdf'].includes(ext)) { console.error(`--out: use a .svg, .png, .pdf or .dxf file, not '${ext || out}'`); process.exit(1); }
   const phase = opt.phase;
   if (phase && !['existing', 'demolition', 'proposed'].includes(phase)) { console.error('--phase: existing, demolition or proposed'); process.exit(1); }
   if ((phase === 'demolition' || phase === 'proposed') && !opt.alt) { console.error(`--phase ${phase}: name the alternative with --alt NAME (see alt list)`); process.exit(1); }
@@ -110,6 +117,11 @@ export async function runDrawing(argv: string[]) {
   if (opt.levels) o.levels = true;
   if (opt.note) o.note = opt.note;
   if (opt.date) o.date = opt.date;
+  if (dxf) {
+    const x = (await import('../export/dxf.ts')).drawingDxf(house, { floor: o.floor, layers: o.layers, units: o.units, electrical: o.electrical });
+    await writeFile(out, x.dxf);
+    return console.log(`${x.floor === 'site' ? 'site plan' : `floor ${x.floor}`}: DXF in metres -> ${out}\nlayers: ${Object.entries(x.layers).map(([n, c]) => `${n} ${c}`).join(', ')}`);
+  }
   let d;
   try { d = drawingSvg(house, o); }
   catch (e) {

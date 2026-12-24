@@ -156,9 +156,9 @@ try {
   const made = await raw(page);
   assert.equal(made.house, 'Test: "house" #1');
   assert.deepEqual(size(made), [12.5, 9]);
-  assert.equal(made.floors.length, 2);
+  assert.equal(made.floors.filter((f: any) => f.kind !== 'roof').length, 2, 'two storeys (roofs sit on their own roof level, #469)');
   assert.equal(await page.evaluate(() => (window as any).studio.ed.error ?? null), null);
-  assert.equal(await page.evaluate(() => (window as any).studio.ed.house.floors.length), 2);
+  assert.equal(await page.evaluate(() => (window as any).studio.ed.house.floors.filter((f: any) => f.kind !== 'roof').length), 2);
   assert.equal(asked, 1, 'the open template house was unsaved');
   asked = 0;
   answer = false;

@@ -187,9 +187,9 @@ describe('validation on a plain wall', () => {
     const v = openingHost(odd.walls, 0, odd).check({ kind: 'door', width: 0.9, at: { centre: 3 } });
     expect(v.ok).toBe(true); expect(codes(v)).toEqual(['leaf-above-head']);
   });
-  test('messages are in centimetres and name the problem', () => {
+  test('messages are in metres and name the problem', () => {
     const v = host.check({ kind: 'door', width: 0.9, at: { fromStart: 0.05 } });
-    expect(v.issues[0].message).toContain('5.0 cm');
+    expect(v.issues[0].message).toContain('0.05 m');
     expect(v.issues[0].field).toBe('position');
   });
   test('validateOpening works without a host helper', () => {

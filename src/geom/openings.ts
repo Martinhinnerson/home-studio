@@ -294,7 +294,7 @@ export function validateOpening(wall: Wall, op: Opening, ctx: OpeningContext, in
   const issues: OpeningIssue[] = [];
   const err = (code: OpeningIssueCode, field: OpeningIssue['field'], message: string, other?: OpeningIssue['other']) => issues.push({ code, severity: 'error', field, message, ...(other !== undefined ? { other } : {}) });
   const warn = (code: OpeningIssueCode, field: OpeningIssue['field'], message: string) => issues.push({ code, severity: 'warning', field, message });
-  const m = (v: number) => `${(v * 100).toFixed(1)} cm`;
+  const m = (v: number) => `${v.toFixed(2)} m`;
 
   const nums = [op.a, op.b, op.sill, op.head].filter((v): v is number => v !== undefined);
   if (nums.some((v) => !Number.isFinite(v))) {
@@ -307,7 +307,8 @@ export function validateOpening(wall: Wall, op: Opening, ctx: OpeningContext, in
 
   // along the host
   if (s.from < -EPS || s.to > f.length + EPS) {
-    err('outside-host', 'position', `the opening runs ${s.from < 0 ? m(-s.from) + ' before the start' : m(s.to - f.length) + ' past the end'} of its ${m(f.length)} host wall`);
+    const room = f.length - s.width;
+    err('outside-host', 'position', `the ${m(s.width)} ${op.kind} ends ${s.from < 0 ? m(-s.from) + ' before the start' : m(s.to - f.length) + ' past the end'} of the ${m(f.length)} wall; from_start must be 0–${m(Math.max(0, room))}`);
   } else {
     for (const sol of ctx.solids ?? []) {
       if (s.to > sol.from + EPS && s.from < sol.to - EPS) err('blocked', 'position', `${sol.by.id} occupies this part of the wall`, sol.by);

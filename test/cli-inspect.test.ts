@@ -60,3 +60,14 @@ test('invalid arguments fail with bounded JSON errors', async () => {
     await expect(inspect([fixture,...pair])).rejects.toThrow();
   }
 });
+
+test('--kind takes a comma list and plurals; an unknown kind gets a hint (#468)', async () => {
+  const kindsOf = async (k: string) => [...new Set(((await inspect([fixture, '--kind', k, '--limit', '100'])) as any).result.map((r: any) => r.kind))].sort();
+  const walls = await kindsOf('wall');
+  expect(walls).toEqual(['wall']);
+  expect(await kindsOf('walls')).toEqual(['wall']);
+  const both = await kindsOf('wall,opening');
+  expect(both).toContain('wall');
+  expect(await inspect([fixture, '--kind', 'wall,room'])).toMatchObject({ result: expect.any(Array) });
+  await expect(inspect([fixture, '--kind', 'wal'])).rejects.toThrow("did you mean 'wall'");
+});

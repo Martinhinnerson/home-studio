@@ -155,6 +155,9 @@ export interface BodyOptions {
 // Lamps that hang or sit in the ceiling take no room; the others stand on the floor or a surface.
 const LAMP_BODY: Record<string, [number, number]> = { floor: [0.35, 1.6], table: [0.25, 0.4], mushroom: [0.25, 0.4], ball: [0.3, 0.3], candles: [0.15, 0.2], bollard: [0.2, 0.6] };
 
+/** A kitchen run's base-unit height (worktop), metres. */
+const KITCHEN_BASE_HEIGHT = 0.9;
+
 const num = (v: unknown): v is number => typeof v === 'number' && Number.isFinite(v);
 
 /** The body of an item, or null when it has no position (or hangs from the ceiling) and so cannot be measured. */
@@ -189,6 +192,8 @@ export function bodyOf(item: Item, kind: BodyKind, floor: string, opts: BodyOpti
 
   if (h == null) {
     h = kind === 'lamp' ? h : nominal?.[2];
+    // a kitchen run without wall units is only worktop height (the catalogue's height includes the wall units)
+    if (item.type === 'kitchen' && raw.upper === false) h = KITCHEN_BASE_HEIGHT;
     if (h == null) h = 0.5;
     if (kind !== 'lamp') flags.push('height-nominal');
   }

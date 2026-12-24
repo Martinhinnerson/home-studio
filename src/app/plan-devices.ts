@@ -1,6 +1,7 @@
 import type { Floor } from '../core/spec.ts';
 import { roomGeometry } from '../geom/room-geometry.ts';
 import type { P } from './snap.ts';
+import { labelObstacles, placePowerLabel } from '../geom/plan-labels.ts';
 
 interface Symbol {
   points: P[];
@@ -41,7 +42,13 @@ export const DEVICE_SYMBOL_RADIUS = 0.11;
 
 export function devicesSvg(floor: Floor): string {
   const esc = (t: string) => t.replace(/&/g, '&amp;').replace(/</g, '&lt;');
+  const obstacles = deviceSymbols(floor).some(s => s.label) ? labelObstacles(floor) : undefined;
   return `<g class="plan-devices" stroke="#365268" stroke-width=".017" fill="none">${deviceSymbols(floor).map(({ kind, points, label, glyph }) =>
-    points.map(([x, y]) => `<g transform="translate(${x} ${y})"><circle r="${DEVICE_SYMBOL_RADIUS}" fill="#fff"/><path d="${glyph ?? GLYPHS[kind]}"/>${label ? `<text transform="translate(${DEVICE_SYMBOL_RADIUS + 0.04} 0.05) scale(1 -1)" font-size=".2" fill="#365268" stroke="none" data-power-label="1">${esc(label)}</text>` : ''}</g>`).join('')
+    points.map(([x, y]) => `<g transform="translate(${x} ${y})"><circle r="${DEVICE_SYMBOL_RADIUS}" fill="#fff"/><path d="${glyph ?? GLYPHS[kind]}"/>${label ? powerLabel(floor, label, x, y, esc, obstacles) : ''}</g>`).join('')
   ).join('')}</g>`;
+}
+
+function powerLabel(floor: Floor, label: string, x: number, y: number, esc: (t: string) => string, obstacles?: ReturnType<typeof labelObstacles>): string {
+  const p = placePowerLabel(floor, label, x, y, obstacles);
+  return `<text transform="translate(${p.dx} ${p.baseline}) scale(1 -1)" text-anchor="${p.anchor}" font-size="${p.size}" fill="#365268" stroke="none" data-power-label="1">${esc(label)}</text>`;
 }

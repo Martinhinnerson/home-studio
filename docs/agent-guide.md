@@ -214,6 +214,16 @@ terrace is refused (release first: `constraint.remove {id}`), as are two constra
 closes a loop. `home-studio constraints <house>` lists them with whether each holds. Ops between two constraint ops cannot
 use each other's `as` aliases. Code: `src/core/constraints.ts`.
 
+**Floors: insert, delete, reorder (#472).** Each floor keeps its pitch (the next floor's `z` minus its own; the top
+one's: its height) and the levels restack. `floor.insert {above|below: F, id?, name?, height?, shift?}`: the floors
+over it move up; under the lowest it is a basement and the rest keep their levels (`shift: true` lifts them instead).
+`floor.delete {floor, force?}`: the floors over it come down. It is refused with a list while anything names it:
+stairs climbing to it, saved views, sheet views, roofs on it, constraints, refs like `upper.walls[0]` or its things'
+ids, HA bindings on it. `force: true` drops the list entries (a sheet view, a constraint), removes `floor` keys, puts its
+roofs on the floor below and decks on its `level` back on the garden at the same height; the result's `refs` says what
+happened to each. `floor.move {floor, to: n|up|down}` or `{floor, above|below: F}` reorders the file. Every op reports
+`moved` (new levels) and `stairs` whose top floor changed (`now: null`: it reaches none). Code: `src/core/ops/floor.ts`.
+
 **Don't:** read or rewrite the YAML by hand (comments, HA bindings and ids are preserved by `edit`); drop an HA binding
 without `"drop_refs":true` and the owner's say-so; write to a house you were not given.
 

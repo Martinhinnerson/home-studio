@@ -24,8 +24,6 @@ site:
   grade: -0.3
   plot: [-15, -15, 27, 25]
   ground: lawn
-  roof: {type: gable, ridge: x, pitch: 35, overhang: 0.45, material: roof_seam, gables: boards_black,
-         chimney: {at: [7.6, 5.4], size: [0.6, 0.6], material: boards_black}}
   outdoor:
     # the street along the north side, the pavement with street trees, the driveway and the path
     - {type: paving, rect: [-15, 18.2, 27, 23.5], material: asphalt, name: Street}
@@ -346,3 +344,15 @@ floors:
       - {entity: light.upstairs_bathroom, kind: ceiling, at: [8.3, 6.3]}
     motion:
       - {entity: binary_sensor.landing_motion, room: landing}
+  - id: roof
+    name: Roof
+    kind: roof
+    roofs:
+      - name: Roof
+        type: gable
+        ridge: x
+        pitch: 35
+        overhang: 0.45
+        material: roof_seam
+        gables: boards_black
+        chimney: {at: [7.6, 5.4], size: [0.6, 0.6], material: boards_black}
