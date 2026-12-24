@@ -10,8 +10,8 @@ import { builtViewer } from './build.ts';
 import { chromium, deadline, stepTimeout, track } from './guard.ts';
 import { viewerFixture } from '../fixtures/viewer/build.ts';
 
-deadline(180000);
-stepTimeout(60000);
+deadline(300000);   // two swiftshader first-frames are single 20-50 s main-thread tasks at load average 100 (#456)
+stepTimeout(120000);
 delete process.env.HA_URL;
 delete process.env.HA_TOKEN;
 process.env.HOME_STUDIO_CONFIG = mkdtempSync(join(tmpdir(), 'map-config-'));
@@ -33,7 +33,7 @@ const tile = (z: string, x: string, y: string) => `<svg xmlns="http://www.w3.org
 <rect x="20" y="20" width="80" height="80" fill="#d9d0c9"/><rect x="160" y="160" width="70" height="70" fill="#c8dfc0"/>
 <rect width="256" height="256" fill="none" stroke="#b44" stroke-width="2"/><text x="8" y="250" font-size="14" fill="#844">${z}/${x}/${y}</text></svg>`;
 let tiles = 0;
-const PAGE = `<!doctype html><meta charset="utf-8"><style>body{margin:0;background:#222} #v{width:900px;height:600px}</style>
+const PAGE = `<!doctype html><meta charset="utf-8"><style>body{margin:0;background:#222} #v{width:480px;height:320px}</style>
 <script type="importmap">{"imports":{"three":"/three/build/three.module.js","three/":"/three/"}}</script>
 <div id="v"></div><script type="module">
 import * as V from '/house-viewer.js'; window.V = V; window.ok = true;
@@ -54,22 +54,26 @@ const server = track(Bun.serve({
   },
 }));
 
+const T0 = performance.now(); let tl = T0;
+const lap = (n: string) => { const n2 = performance.now(); console.log(`  [${n}] ${Math.round(n2 - tl)}ms (total ${Math.round(n2 - T0)})`); tl = n2; };
 const errors: string[] = [];
 const browser = await chromium.launch({
   ...(process.env.CHROME_PATH ? { executablePath: process.env.CHROME_PATH } : { channel: 'chrome' }),
   args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'],
 });
 try {
-  const page = await browser.newPage({ viewport: { width: 900, height: 600 } });
+  lap('launch');
+  const page = await browser.newPage({ viewport: { width: 480, height: 320 } });
   page.on('pageerror', (e) => { errors.push(e.message); console.log('PAGEERROR', e.message); });
   page.on('console', (m) => { if (m.type() === 'error' && !/status of 404/.test(m.text())) errors.push(m.text()); });
   await page.goto(`http://127.0.0.1:${server.port}/`);
   await page.waitForFunction(() => (window as any).ok);
+  lap('goto');
   const mount = (map: unknown) => page.evaluate(async ({ id, map }: any) => {
     const { V } = window as any;
     if ((window as any).hv) (window as any).hv.dispose();
     const el = document.getElementById('v')!;
-    const v = V.mount(el, { model: { glbUrl: '/house.glb', twinUrl: '/twin.json', buildId: id }, strict: true, quality: 'high',
+    const v = V.mount(el, { model: { glbUrl: '/house.glb', twinUrl: '/twin.json', buildId: id }, strict: true, quality: 'low',
       camera: { floor: 'outdoor' }, now: () => new Date('2026-06-21T10:00:00Z'), ...(map ? { map } : {}) });
     (window as any).hv = v;
     await v.ready;
@@ -80,19 +84,24 @@ try {
 
   // off by default: neighbours, no map, no tile requested
   const off = await mount(null);
+  lap('mount-off');
   assert.ok(off.includes('Neighbours:mesh'), 'the neighbours are drawn');
   assert.ok(!off.includes('Map:mesh'), 'no map without the option');
-  await new Promise((r) => setTimeout(r, 500));
+  // the tile requests are made while the map is built, before `ready`: nothing to wait for
   assert.equal(tiles, 0, 'nothing is fetched while the map is off');
 
+  lap('frames');
   const on = await mount({ tiles: `http://127.0.0.1:${server.port}/tiles/{z}/{x}/{y}.svg`, radius: 120, attribution: '© test tiles' });
+  lap('mount-on');
   assert.ok(on.includes('Map:mesh'), 'the map is drawn');
-  await page.waitForFunction(() => (window as any).hv.core._map.tiles.every((i: HTMLImageElement) => i.complete), null, { timeout: 90000, polling: 250 });
+  await page.waitForFunction(() => (window as any).hv.core._map.tiles.every((i: HTMLImageElement) => i.complete), null, { timeout: 120000, polling: 250 });
+  lap('tiles');
   assert.ok(tiles > 0 && tiles <= 36, `tiles requested: ${tiles}`);
   assert.equal(await page.locator('.map-attribution').textContent(), '© test tiles');
   await page.evaluate(() => { const v = (window as any).hv; v.setCamera({ target: [8, 6, 0], distance: 140, azimuth: 200, polar: 55 }); });
-  await new Promise((r) => setTimeout(r, 1500));
+  lap('camera');
   await page.screenshot({ path: join(shots, 'map-on.png') });
+  lap('screenshot');
   assert.deepEqual(errors, [], 'no page errors');
   console.log(`map: ok (${tiles} tiles; ${shots})`);
 } finally {

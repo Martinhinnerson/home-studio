@@ -370,6 +370,7 @@ export interface PathProfile {
   stations: { at?: number; point?: number; z: number }[];
   maxSlope?: number;       // the steepest allowed fall or rise, in percent
   landings: { at: number; length: number; z?: number }[];
+  runout?: number;         // metres past each end of the graded stretch over which the ground eases from the end height to the natural ground (default 3, 0 = none)
 }
 
 export interface SiteFeature {
@@ -397,6 +398,7 @@ export interface SiteFeature {
   retain?: { upper: number; lower: number } | null;   // wall: a retaining wall (#160), the ground's height above grade on its left (upper) and right (lower), looking along it
   railing?: Railing | null;   // deck, terrace: a railing on its free sides
   kerbs?: { material: string; width: number; height: number } | null;   // path, driveway: thin strips along both edges
+  widths?: { at?: number; point?: number; width: number }[] | null;   // path, driveway, road: the width at stations along the centre line, linear between (#380)
   profile?: PathProfile | null;   // path, driveway: the vertical profile along the centre line (#249)
   centre?: 'dashed' | 'solid' | 'none';   // road: its centre marking (dashed)
   spacing?: number;        // fence, rail: the most between posts (2.0, panel 1.8, rail 1.5)

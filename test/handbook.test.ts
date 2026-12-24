@@ -8,7 +8,7 @@ import { createAlt } from '../src/cli/alt.ts';
 import { CONTRACTOR_RULES } from '../src/export/handbook.ts';
 
 const FIXTURE = join(import.meta.dir, 'fixtures/handbook/Fiction.hstudio');
-let tmp = '', owner = '', contractor = '';
+let tmp = '', owner = '', contractor = '', plain = '';
 
 const files = (dir: string): string[] => readdirSync(dir).flatMap((f) => { const p = join(dir, f); return statSync(p).isDirectory() ? files(p) : [p]; });
 const textOf = (paths: string[]) => paths.map((p) => readFileSync(p).toString('latin1') + '\n' + readFileSync(p, 'utf8')).join('\n');
@@ -19,10 +19,11 @@ beforeAll(async () => {
   cpSync(FIXTURE, proj, { recursive: true });
   const house = join(proj, 'house.yaml');
   await createAlt(house, 'wider-window', { text: readFileSync(house, 'utf8').replace('offset: 4.5, width: 1.4', 'offset: 4.5, width: 2.0') });
-  owner = join(tmp, 'owner'); contractor = join(tmp, 'contractor');
+  owner = join(tmp, 'owner'); plain = join(tmp, 'plain'); contractor = join(tmp, 'contractor');
   const log = console.log; console.log = () => {};
   try {
-    expect(await runHandbook([proj, '-o', owner, '--pdf', join(tmp, 'owner.pdf'), '--date', '2026-12-24'])).toBe(0);
+    expect(await runHandbook([proj, '-o', plain, '--date', '2026-12-24'])).toBe(0);
+    expect(await runHandbook([proj, '-o', owner, '--include-private', '--pdf', join(tmp, 'owner.pdf'), '--date', '2026-12-24'])).toBe(0);
     expect(await runHandbook([proj, '-o', contractor, '--pdf', join(tmp, 'contractor.pdf'), '--copy', 'contractor', '--date', '2026-12-24'])).toBe(0);
   } finally { console.log = log; }
 }, 60000);
@@ -59,6 +60,17 @@ test('every redaction rule has forbidden fixture values, and none reaches the co
   for (const s of ['Living room', 'HeatBox 3000', 'Quiet Sage', 'security device', 'W1']) expect(all).toContain(s);
   expect(existsSync(join(contractor, 'assets/photos/01-boiler.png'))).toBe(true);
   expect(existsSync(join(contractor, 'assets/manuals/boiler.pdf'))).toBe(true);
+});
+
+test('the default handbook carries the public record fields only; --include-private adds the rest', async () => {
+  const all = textOf(files(plain));
+  for (const s of ['HeatBox 3000', 'Example Heating', 'heatbox-manual']) expect(all).toContain(s);
+  for (const s of ['SN-SECRET', 'CAM-SECRET', '2031-05-01', 'new filter', 'rating-plate', 'camera-manual']) expect(all).not.toContain(s);
+  expect(existsSync(join(plain, 'assets/manuals/boiler.pdf'))).toBe(true);
+  expect(files(plain).some((p) => relative(plain, p).startsWith('private'))).toBe(false);
+  const own = textOf(files(owner));
+  for (const s of ['SN-SECRET-998877', '2031-05-01', 'new filter']) expect(own).toContain(s);
+  expect(await runHandbook([join(tmp, 'Fiction.hstudio'), '-o', join(tmp, 'x'), '--copy', 'contractor', '--include-private'])).toBe(1);
 });
 
 test('every relative href and src resolves to a file in the output, and nothing loads from the network', () => {

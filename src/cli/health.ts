@@ -1,6 +1,8 @@
 // home-studio health <house.yaml> [--snapshot f]... [--since REV] [--json]   (D6, #237)
 // One report from the existing checks: load/strict warnings, geometry and clearance (query violations), the asset
 // inventory, terrain warnings and, with a snapshot, Home Assistant binding problems. The logic is core/health.ts.
+import { slopeProblems } from '../geom/path-profile.ts';
+import { groundAt, solveTerrain } from '../geom/terrain.ts';
 import { setbackReport } from '../geom/setbacks.ts';
 import { createHash } from 'node:crypto';
 import { readFile } from 'node:fs/promises';
@@ -39,6 +41,8 @@ export async function reportOf(loaded: Loaded, dir: string, revision: string, sn
   for (const p of names) if (/\.(glb|gltf|png|jpe?g|webp|svg|ktx2|hdr|exr|pdf|json|csv|bin)$/i.test(p)) files.set(p, new Uint8Array(readFileSync(join(dir, p))));
   const sb = setbackReport(loaded.house);
   if (sb) input.parcel = sb.buildings.map(b => { const e = b.edges.reduce((m, x) => (x.short > m.short ? x : m), b.edges[0]); return { building: b.building, status: b.status, minDistance: b.minDistance, nearestEdge: b.nearestEdge, short: e.short, setback: e.setback }; });
+  const grid = solveTerrain(loaded.house.site), sl = slopeProblems(loaded.house.site.features, grid ? (x, y) => groundAt(grid, x, y) - loaded.house.site.grade : undefined);
+  if (sl.length) input.slopes = sl;
   input.inventory = inventory(raw, files, libraryEntries(), names);
   if (snapshots.length) input.graph = (await graphQuery(loaded.house, raw, revision, { sub: 'problems', snapshots })).result;
   if (snapshots.length) {

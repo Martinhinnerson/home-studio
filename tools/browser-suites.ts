@@ -118,7 +118,7 @@ export const SUITES: Suite[] = [
   { name: 'tour', script: 'tour', secs: 40, limit: 270, paths: ['src/app/film*', 'src/app/views-*', 'src/app/viewport.ts', 'test/browser/tour.ts'] },
   { name: 'views', script: 'views', secs: 30, limit: 150, paths: ['src/viewer/**', 'src/core/views.ts', 'test/browser/views.ts', 'test/views.test.ts'] },
   { name: 'styles', script: 'styles', secs: 30, limit: 150, paths: ['src/viewer/**', 'test/browser/styles.ts', 'test/viewer-styles.test.ts'] },
-  { name: 'map', script: 'map', secs: 30, limit: 180, weight: 2, paths: ['src/viewer/core.ts', 'src/viewer/host.ts', 'src/core/geo.ts', 'test/browser/map.ts'] },
+  { name: 'map', script: 'map', secs: 30, limit: 300, weight: 2, paths: ['src/viewer/core.ts', 'src/viewer/host.ts', 'src/core/geo.ts', 'test/browser/map.ts'] },
   { name: 'map-panel', script: 'map-panel', secs: 30, limit: 270, weight: 2, paths: ['src/app/{panel-place,panel-house,geo-pick,render-map,render-mode,ha-api}.ts', 'src/core/ops/settings.ts', 'test/browser/map-panel.ts'] },
   { name: 'liveplan', script: 'liveplan', secs: 30, limit: 170, paths: ['test/browser/liveplan.ts', 'test/liveplan.test.ts', 'src/core/capabilities.ts'] },
   { name: 'rounds', script: 'rounds', secs: 25, limit: 150, paths: ['test/browser/rounds.ts', 'test/rounds.test.ts', 'test/fixtures/rounds/**'] },

@@ -10,6 +10,7 @@ import type { House, Item, Wall } from '../core/spec.ts';
 import { roomsSchedule, finishesSchedule } from '../core/schedules.ts';
 import { circuitReport, findLamp, lampAt, pointLabel, wallAxis } from '../core/electrical.ts';
 import { resolveInstalls, type InstallRecord } from '../core/installs.ts';
+import { instanceInfo } from '../core/inventory.ts';
 import { exportFilter, type ObjectRecord, type Records } from '../core/records.ts';
 import type { Renovation } from '../core/renovation.ts';
 import { roomGeometry } from '../geom/room-geometry.ts';
@@ -40,6 +41,8 @@ export interface Handbook {
 export interface HandbookInput {
   house: House; raw: any; date?: string; address?: string;
   records?: Records;
+  /** Owner's own copy: every record field (serial, price, warranty, notes ...). Default: only the public subset (#391). */
+  includePrivate?: boolean;
   renovations?: { name: string; r: Renovation }[];
   sections?: readonly SectionId[];
   /** A path the house file names (relative to it) as an absolute file and whether it is private, or null (missing,
@@ -113,8 +116,8 @@ export function handbook(input: HandbookInput): Handbook {
   const mats = new Materials(h.materials ?? {}, true);
   const matName = (id: string) => (id.startsWith('#') ? id : mats.get(id).name);
   const roomOf = roomFinder(h);
-  const records = input.records ?? {};
-  const released = exportFilter(records);
+  const released = exportFilter(input.records ?? {});
+  const records = input.includePrivate ? input.records ?? {} : released;
   const resolve = input.resolveFile ?? (() => null);
   const installs = new Map<string, InstallRecord>(resolveInstalls(raw).records.map((r) => [r.src, r]));
   const sections: Section[] = [];
@@ -187,7 +190,7 @@ export function handbook(input: HandbookInput): Handbook {
       const security = SECURITY.test(`${kind} ${it.type ?? ''} ${domainOf(ent)}`);
       const sec: Sensitive[] = security ? ['security'] : [];
       const inst = installs.get(it.src);
-      const manuals: Link[] = (rec?.manuals ?? []).map((m) => manualLink(m, resolve));
+      const manuals: Link[] = (rec?.manuals ?? []).map((m) => manualLink(m, resolve, input.includePrivate));
       const manualTags: Sensitive[] = [...recTags(rec, it.uid, 'manuals'), ...(manuals.some((l) => l.from && resolve(l.text)?.private) ? ['private-file' as const] : [])];
       const details: string[] = [], dTags = new Set<Sensitive>();
       for (const [k, v] of Object.entries(it)) {
@@ -205,8 +208,20 @@ export function handbook(input: HandbookInput): Handbook {
           val(details.join('; '), [...dTags, ...sec])],
       });
     }
+    // every object with linked manuals (furniture and appliances too), one row per manual
+    const info = instanceInfo(raw), manualRows: Row[] = [];
+    for (const [id, rec] of Object.entries(records)) {
+      const i = info.get(id);
+      if (!i) continue;
+      const model = [rec.maker, rec.model].filter(Boolean).join(' ');
+      for (const m of rec.manuals?.length ? rec.manuals : model ? [''] : []) {
+        const l = m ? manualLink(m, resolve, input.includePrivate) : null;
+        manualRows.push({ ...(SECURITY.test(`${id} ${i.name}`) ? { tags: ['security' as const] } : {}), cells: [val(i.name), val(i.category), val(model), l ? val(l.text, [...recTags(rec, id, 'manuals'), ...(l.from && resolve(m)?.private ? ['private-file' as const] : [])], { links: [l] }) : val('')] });
+      }
+    }
     sections.push({ id: 'devices', title: 'Devices and lamps', intro: 'What is fitted in each room: model, when it was installed and its manuals.', facts: [],
-      tables: [{ title: 'Devices and lamps by room', columns: ['Floor', 'Room', 'Kind', 'Name', 'Model', 'Installed', 'Manuals', 'Entity', 'Serial', 'Warranty until', 'Details'], rows: sortRows(rows, [0, 1, 2]) }], figures: [] });
+      tables: [{ title: 'Devices and lamps by room', columns: ['Floor', 'Room', 'Kind', 'Name', 'Model', 'Installed', 'Manuals', 'Entity', 'Serial', 'Warranty until', 'Details'], rows: sortRows(rows, [0, 1, 2]) },
+        ...(manualRows.length ? [{ title: 'Objects with records', columns: ['Object', 'Category', 'Model', 'Manual'], rows: sortRows(manualRows, [0, 3]), note: 'Files are copied into the handbook only when they are inside the project folder; links out stay links.' }] : [])], figures: [] });
   }
 
   // maintenance
@@ -221,7 +236,7 @@ export function handbook(input: HandbookInput): Handbook {
       }
     }
     for (const [id, rec] of Object.entries(records)) {
-      const t = things.find((x) => x.it.uid === id), what = t ? nameOf(t) : id, room = t ? roomAt(t) : '';
+      const t = things.find((x) => x.it.uid === id), what = t ? nameOf(t) : instanceInfo(raw).get(id)?.name ?? id, room = t ? roomAt(t) : '';
       for (const s of rec.service ?? []) service.push({ tags: ['private-record'], cells: [val(what), val(room), val(s.date), val('Service'), val(s.note, ['private-note'])] });
       if (rec.warranty_until) service.push({ tags: ['private-record'], cells: [val(what), val(room), val(rec.warranty_until), val('Warranty ends'), val('')] });
       for (const s of rec.spares ?? []) service.push({ tags: ['private-record'], cells: [val(what), val(room), val(''), val('Spare'), val(s)] });
@@ -310,9 +325,10 @@ export function handbook(input: HandbookInput): Handbook {
   return { title: h.name || 'House', date, copy: 'owner', cover, sections };
 }
 
-function manualLink(m: string, resolve: NonNullable<HandbookInput['resolveFile']>): Link {
+function manualLink(m: string, resolve: NonNullable<HandbookInput['resolveFile']>, includePrivate = true): Link {
   if (isUrl(m)) return { text: m.replace(/^https?:\/\//, '').slice(0, 60), href: m };
   const f = resolve(m);
+  if (f?.private && !includePrivate) return { text: 'private file (owner copy with --include-private)', href: '' };
   return f ? { text: m.split('/').pop()!, href: `assets/manuals/${slug(m.split('/').pop()!)}`, from: f.abs } : { text: `${m} (missing)`, href: '' };
 }
 

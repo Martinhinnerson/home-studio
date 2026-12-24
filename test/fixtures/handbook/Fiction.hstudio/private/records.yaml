@@ -7,9 +7,7 @@ records:
     manuals: [assets/manuals/boiler.pdf, https://example.com/heatbox-manual]
     service: [{date: 2026-10-01, note: "new filter, Robin paid 120"}]
     photos: [private/photos/rating-plate.png]
-    private: false
   hall-camera:
     model: SpyCam X
     serial: CAM-SECRET-1234
     manuals: [private/camera-manual.pdf]
-    private: false

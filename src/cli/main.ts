@@ -49,6 +49,7 @@ const USAGE = `usage:
   home-studio confidence <house.yaml> [--floor F] [--top N] [--json]  (share of wall lengths/heights/openings confirmed or measured, with denominators; most uncertain geometry)
   home-studio confirm|guess|unmark <house.yaml> <id> <q,q|all> [--dry-run]  (mark how sure a measurement is; certainty --help)
   home-studio replace <house.yaml> <element> --entity light.new [--date D] [--note T]  /  confirm <house.yaml> <element>  /  history <house.yaml> <element>  (a device replaced in a fixture's place; replace --help)
+  home-studio inventory due <house.yaml> [--within 90d]  (warranties ending, services due)
   home-studio records <house.yaml> list|show <id>|set <id> key=value...|orphans [--json]  (private object records in <house>.records.yaml)
   home-studio mcp     <project folder> [--write]  (MCP server on stdio, docs/mcp.md)
   home-studio drift   <house.yaml> --snapshot f.json [--target dir:<path>|--manifest m.json] [--json]  (model vs HA vs deployed build)
@@ -168,6 +169,7 @@ async function main() {
     process.exitCode = await (await import('./install.ts')).runInstall(cmd as 'replace' | 'confirm' | 'history', rest); return;   // installation history (#319)
   }
   if (cmd === 'confirm' || cmd === 'guess' || cmd === 'unmark') { process.exitCode = await (await import('./certainty.ts')).runMark(cmd, rest); return; }
+  if (cmd === 'inventory') { process.exitCode = await (await import('./inventory.ts')).runInventory(rest); return; }
   if (cmd === 'records') { process.exitCode = await (await import('./records.ts')).runRecords(rest); return; }
   if (cmd === 'ha' && rest[0] === 'sync') { process.exitCode = await (await import('./ha-sync.ts')).runHaSync(rest.slice(1)); return; }
   if (cmd === 'place-guide') { process.exitCode = await (await import('./place-guide.ts')).runPlaceGuide(rest); return; }

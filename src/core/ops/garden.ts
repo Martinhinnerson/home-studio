@@ -19,10 +19,10 @@ import { areaOf, lengthOf } from '../../geom/site-shape.ts';
 export const GARDEN_TYPES = Object.keys(FEATURE_TYPES);
 /** Every key feature.add takes besides `type`; feature.set takes them all but `type` and `id`. */
 export const FEATURE_FIELDS = ['name', 'id', 'points', 'width', 'thickness', 'height', 'material', 'z', 'level', 'radius', 'closed', 'style', 'pattern', 'fill',
-  'depth', 'rim', 'sides', 'steps', 'railing', 'kerbs', 'spacing', 'centre', 'retain', 'entity', 'kind', 'alert', 'alert_text'];
+  'depth', 'rim', 'sides', 'steps', 'railing', 'kerbs', 'profile', 'widths', 'spacing', 'centre', 'retain', 'entity', 'kind', 'alert', 'alert_text'];
 export const GATE_FIELDS = ['at', 'width', 'hinge', 'opens', 'swing', 'open', 'height', 'material', 'name', 'entity'];
 const ORDER = ['type', 'name', 'id', 'points', 'closed', 'width', 'thickness', 'height', 'material', 'style', 'pattern', 'fill', 'depth', 'rim', 'sides',
-  'steps', 'railing', 'kerbs', 'spacing', 'centre', 'retain', 'radius', 'z', 'level', 'gates', 'entity', 'kind', 'alert', 'alert_text'];
+  'steps', 'railing', 'kerbs', 'profile', 'widths', 'spacing', 'centre', 'retain', 'radius', 'z', 'level', 'gates', 'entity', 'kind', 'alert', 'alert_text'];
 
 export type GardenCommand = { op: string; [k: string]: unknown };
 export type GardenTarget = { kind: 'feature'; i: number; gate?: number };
@@ -31,7 +31,7 @@ type Len = (v: unknown, field: string, signed?: boolean) => number;
 
 /** For COMMANDS in src/app/commands.ts (edit --help). */
 export const GARDEN_COMMANDS = [
-  { op: 'feature.add', fields: ['type', ...FEATURE_FIELDS, 'as'], summary: `add a garden feature to site.features: type ${GARDEN_TYPES.join('|')}; points (a line's centre line, at least 2, or an area's outline, at least 3), width, height, material, z/level (base), radius (rounded corners), closed; style (fence: picket|board|panel|mesh|glass), pattern (paving), kerbs (path, driveway: true or {material, width 0.05, height 0.03}), fill (bed), centre (road: dashed|solid|none, default dashed), depth and rim (pond; pool: depth 1.4, rim = coping; a pool's z is its rim level above the garden, and with terrain the ground round it is held flat there), sides and steps (deck, terrace: "s" or {side, width, offset}; pool: steps down inside), railing (deck, terrace: true or {style, height, material, sides, gaps}; free sides only), retain (wall: {upper, lower}, a retaining wall: the ground's height above grade on its left and right, looking along it; height is then the parapet above the upper side, default 0). Without an id the uid is site:<type>:<name>. Alias names it`, example: '{"op":"feature.add","type":"path","name":"Garden path","points":[[3,-9],[3,-4.5],[5,-2.5]],"width":1.1,"material":"gravel","as":"path"}' },
+  { op: 'feature.add', fields: ['type', ...FEATURE_FIELDS, 'as'], summary: `add a garden feature to site.features: type ${GARDEN_TYPES.join('|')}; points (a line's centre line, at least 2, or an area's outline, at least 3), width, height, material, z/level (base), radius (rounded corners), closed; style (fence: picket|board|panel|mesh|glass), pattern (paving), kerbs (path, driveway: true or {material, width 0.05, height 0.03}), fill (bed), centre (road: dashed|solid|none, default dashed), depth and rim (pond; pool: depth 1.4, rim = coping; a pool's z is its rim level above the garden, and with terrain the ground round it is held flat there), sides and steps (deck, terrace: "s" or {side, width, offset}; pool: steps down inside), railing (deck, terrace: true or {style, height, material, sides, gaps}; free sides only), profile (path, driveway: {stations: [{at|point, z}], max_slope, landings, runout}), widths (path, driveway, road: [{at|point, width}]), retain (wall: {upper, lower}, a retaining wall: the ground's height above grade on its left and right, looking along it; height is then the parapet above the upper side, default 0). Without an id the uid is site:<type>:<name>. Alias names it`, example: '{"op":"feature.add","type":"path","name":"Garden path","points":[[3,-9],[3,-4.5],[5,-2.5]],"width":1.1,"material":"gravel","as":"path"}' },
   { op: 'feature.set', fields: ['feature', 'type', ...FEATURE_FIELDS.filter((k) => k !== 'id')], summary: 'change a feature (its uid, name, "site.features[i]" or an alias): points and any key of feature.add; null removes a key (back to the type\'s default). type retypes it within its shape (line to line, area to area); its id and name stay, and keys the new type does not take are dropped', example: '{"op":"feature.set","feature":"Garden path","width":1.4}' },
   { op: 'feature.delete', fields: ['feature'], summary: 'delete a feature with its gates', example: '{"op":"feature.delete","feature":"Garden path"}' },
   { op: 'gate.add', fields: ['feature', ...GATE_FIELDS, 'as'], summary: 'add a gate to a fence, garden wall or hedge: at (metres along the line from its first point to the gate\'s middle), width (1.0), hinge start|end, opens left|right, swing (90), open (degrees drawn open), height, material, name, entity (a contact sensor)', example: '{"op":"gate.add","feature":"Back fence","at":30,"width":1.0,"entity":"binary_sensor.garden_gate"}' },
@@ -149,6 +149,14 @@ function keys(c: GardenCommand, fields: string[], len: Len): Record<string, unkn
     for (const k of Object.keys(v)) if (k !== 'upper' && k !== 'lower') fail(`retain: '${k}' is not a key (upper, lower)`, 'retain');
     return out;
   });
+  // the normalizer (read) checks the contents; here only the shape and the numbers' rounding
+  const prof = (v: unknown, name: string): unknown => {
+    if (v === false) return null;
+    if (!isObj(v)) return fail(`${name} must be an object`, name);
+    return JSON.parse(JSON.stringify(v), (_k, x) => (typeof x === 'number' ? r3(x) : x));
+  };
+  put('profile', (v) => prof(v, 'profile'));
+  put('widths', (v) => (v === false ? null : Array.isArray(v) ? JSON.parse(JSON.stringify(v), (_k, x) => (typeof x === 'number' ? r3(x) : x)) : fail('widths is a list of {at, width} or {point, width}', 'widths')));
   put('railing', (v) => (v === false ? null : v === true || isObj(v) ? v : fail('railing is true or {style, height, material, sides, gaps}', 'railing')));
   for (const k of ['style', 'centre', 'pattern', 'fill', 'entity', 'kind', 'alert', 'alert_text']) put(k, (v) => v);
   return out;

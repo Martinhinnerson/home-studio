@@ -2,6 +2,8 @@
 import { existsSync } from 'node:fs';
 import { readFile, stat, writeFile } from 'node:fs/promises';
 import { dirname, join, resolve } from 'node:path';
+import { publicView, mergePublic } from '../core/inventory.ts';
+import { parseRecords } from '../core/records.ts';
 import { build, neighbours, writeHouseGlb } from '../build.ts';
 import { HouseDocument, loadHouse } from '../core/index.ts';
 import { drift, driftSummary } from '../core/drift.ts';
@@ -49,6 +51,11 @@ export async function makeDraft(housePath: string, opts: { viewer?: string; at?:
   // unchanged house have the same bytes and version; the publish time stays in the manifest's `at`.
   const project = openProject(file);
   const r = await build(house, { readFile: exportReader(file, fileReader(base)), register: null, now: (await stat(file)).mtime });
+  // the public subset of the inventory records (#391): name, category, model, maker, size, manuals, installed; never the private fields
+  if (existsSync(project.paths.records)) {
+    const view = publicView(parseRecords(await readFile(project.paths.records, 'utf8')).records, HouseDocument.parse(text).raw());
+    if (Object.keys(view).length) { mergePublic(r.nodes as any, view); (r.twin as any).records = view; }
+  }
   const files = new Map<string, Uint8Array>();
   files.set('house.glb', writeHouseGlb(r));
   files.set('twin.json', new TextEncoder().encode(JSON.stringify(r.twin, null, 1)));

@@ -70,6 +70,19 @@ function interp(c: Control[], s: number): number | null {
 }
 const isLanding = (f: SiteFeature, s: number) => !!f.profile?.landings.some((l) => s >= l.at - 1e-9 && s <= l.at + l.length + 1e-9);
 
+/** The width at chainage s: linear between `widths` stations, held past the first and last; the feature's width without any. */
+export function widthAt(f: SiteFeature, line: Line, s: number): number {
+  const ws = f.widths;
+  if (!ws?.length) return f.width ?? 0;
+  const c = ws.map((w) => ({ s: w.point !== undefined ? chainageOf(line, f.points[w.point]) : Math.min(w.at!, line.length), w: w.width })).sort((a, b) => a.s - b.s);
+  if (s <= c[0].s) return c[0].w;
+  for (let k = 1; k < c.length; k++) if (s <= c[k].s) return c[k].s - c[k - 1].s < 1e-9 ? c[k].w : c[k - 1].w + ((c[k].w - c[k - 1].w) * (s - c[k - 1].s)) / (c[k].s - c[k - 1].s);
+  return c[c.length - 1].w;
+}
+
+/** How far a path eases from a graded stretch's end height onto the ground, in the profile report (metres, #380). */
+export const RUNOUT = 3;
+
 export type GroundFn = (x: number, y: number) => number;
 
 /** Chainage, height, slope (percent, from the row before) and max-slope violations along the path. `step` is the row spacing (1 m);
@@ -82,10 +95,18 @@ export function pathProfile(f: SiteFeature, ground?: GroundFn, step = 1): PathPr
   for (const q of f.points) at.add(Math.round(chainageOf(line, q) * 1e6) / 1e6);
   const ss = [...at].sort((a, b) => a - b).filter((s, k, a) => k === 0 || s - a[k - 1] > 1e-6);
   const rows: ProfileRow[] = [];
+  // past the first or last control the path follows the ground, but eases onto it over the run-out (smoothstep from the
+  // end height) so the end is not a step that reads as a violation (#380). The solved terrain already meets the end: no offset then.
+  const ro = f.profile?.runout ?? RUNOUT, gnd = (s: number) => { const q = pointAt(line, s).p; return ground ? ground(q[0], q[1]) : 0; };
+  const runOut = (s: number): number => {
+    if (!ctl.length) return gnd(s);
+    const end = s < ctl[0].s ? ctl[0] : ctl[ctl.length - 1], d = Math.abs(s - end.s), off = end.z - gnd(end.s), t = ro > 0 ? Math.min(1, d / ro) : 1;
+    return gnd(s) + off * (1 - t * t * (3 - 2 * t));
+  };
   for (const s of ss) {
     const { p } = pointAt(line, s), z = interp(ctl, s);
     const onCtl = ctl.some((c) => Math.abs(c.s - s) < 1e-6);
-    const row: ProfileRow = { s, x: p[0], y: p[1], z: z ?? (ground ? ground(p[0], p[1]) : 0), slope: null, violation: false,
+    const row: ProfileRow = { s, x: p[0], y: p[1], z: z ?? runOut(s), slope: null, violation: false,
       source: z === null ? (ground ? 'terrain' : 'flat') : onCtl ? (isLanding(f, s) && !f.profile!.stations.some((t) => t.at !== undefined && Math.abs(Math.min(t.at, line.length) - s) < 1e-6) ? 'landing' : 'station') : 'between' };
     const prev = rows[rows.length - 1];
     if (prev) { row.slope = ((row.z - prev.z) / (s - prev.s)) * 100; row.violation = limit !== null && Math.abs(row.slope) > limit + 1e-9; }
@@ -103,22 +124,46 @@ export function pathProfile(f: SiteFeature, ground?: GroundFn, step = 1): PathPr
 }
 
 /** Spot controls for the terrain solver: x, y, h (above grade), flat. Samples along each graded stretch (between its first and last
- *  control) at most `d` apart, on the centre line and at both edges (half the width out), so the ground is level across the path. */
-export function pathSprings(features: SiteFeature[] | undefined, d: number): number[] {
+ *  control) at most `d` apart, on the centre line and at both edges (half the width there out), so the ground is level across the path.
+ *  With `natural` (the ground without the paths, above grade) and an explicit `profile.runout`, past each end the controls ease, by smoothstep over
+ *  that many metres, from the end height to the natural ground. */
+export function pathSprings(features: SiteFeature[] | undefined, d: number, natural?: GroundFn): number[] {
   const out: number[] = [];
   for (const f of features ?? []) {
     if ((f.type !== 'path' && f.type !== 'driveway') || !f.profile) continue;
     const line = centreLine(f), ctl = controlsOf(f, line);
     if (!ctl.length) continue;
-    const s0 = ctl[0].s, s1 = ctl[ctl.length - 1].s, half = (f.width ?? 0) / 2;
+    const s0 = ctl[0].s, s1 = ctl[ctl.length - 1].s;
+    const put = (s: number, z: number | null, blend?: (x: number, y: number) => number) => {
+      const { p, dir } = pointAt(line, s), half = widthAt(f, line, s) / 2;
+      const pts: P2[] = [p];
+      if (half > 0) for (const sg of [-1, 1]) pts.push([p[0] - dir[1] * half * sg, p[1] + dir[0] * half * sg]);
+      for (const q of pts) { const h = blend ? blend(q[0], q[1]) : z; if (h !== null) out.push(q[0], q[1], h); }
+    };
     const n = Math.max(1, Math.ceil((s1 - s0) / d));
-    for (let k = 0; k <= n; k++) {
-      const s = s0 + ((s1 - s0) * k) / n, z = interp(ctl, s);
-      if (z === null) continue;
-      const { p, dir } = pointAt(line, s);
-      out.push(p[0], p[1], z);
-      if (half > 0) for (const sg of [-1, 1]) out.push(p[0] - dir[1] * half * sg, p[1] + dir[0] * half * sg, z);
+    for (let k = 0; k <= n; k++) { const s = s0 + ((s1 - s0) * k) / n; put(s, interp(ctl, s)); }
+    const ro = natural ? f.profile.runout ?? 0 : 0;   // opt-in: the ground's own smoothing already blends (a thin-plate surface); a run-out only helps where hard controls crowd the end
+    if (ro > 0 && natural) {
+      for (const [end, sg] of [[s0, -1], [s1, 1]] as const) {
+        // the natural ground, raised or lowered by the end's offset from it, the offset fading out by smoothstep: no step, and the ground's own fall is kept
+        const z = interp(ctl, end)!, e = pointAt(line, end).p, off = z - natural(e[0], e[1]), m = Math.ceil(ro / d);
+        for (let k = 1; k <= m; k++) {
+          const t = k / m, w = 1 - t * t * (3 - 2 * t), s = end + sg * ro * t;
+          if (s < 0 || s > line.length) continue;
+          put(s, null, (x, y) => natural(x, y) + off * w);
+        }
+      }
     }
+  }
+  return out;
+}
+
+/** The max-slope violations of every path and driveway, for the health report (#380): the stretch's chainage range and the steepest slope found. */
+export function slopeProblems(features: SiteFeature[] | undefined, ground?: GroundFn): { id: string; name: string; type: string; from: number; to: number; slope: number; limit: number }[] {
+  const out: ReturnType<typeof slopeProblems> = [];
+  for (const f of features ?? []) {
+    if ((f.type !== 'path' && f.type !== 'driveway') || f.profile?.maxSlope === undefined) continue;
+    for (const v of pathProfile(f, ground).violations) out.push({ id: f.uid, name: f.name, type: f.type, from: v.from, to: v.to, slope: v.slope, limit: v.limit });
   }
   return out;
 }

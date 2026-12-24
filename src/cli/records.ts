@@ -12,7 +12,8 @@ const HELP = `usage:
   home-studio records <house.yaml> orphans [--json]
 Private records live in <house>.records.yaml beside the house file, never in it, keyed by the instance id.
 Keys: model maker serial size=WxDxH(m) purchase.date|shop|price|currency warranty_until manuals spares service+="2026-01-02: note"
-ha.entity_id ha.device_id notes private=true|false public=model,maker (fields an export may carry)`;
+ha.entity_id ha.device_id notes service_every=12m installed=DATE
+private=true|false (whole record) private.serial=false (one field; model maker size manuals installed are public by kind, the rest private)`;
 
 export async function runRecords(argv: string[]): Promise<number> {
   const json = argv.includes('--json'), force = argv.includes('--force');
@@ -28,7 +29,7 @@ export async function runRecords(argv: string[]): Promise<number> {
     if (sub === 'list') {
       const gone = new Set(orphans(recs, raw));
       out(Object.entries(recs).map(([id, r]) => ({ id, ...r, orphan: gone.has(id) })), Object.entries(recs).map(([id, r]) =>
-        `${id}${gone.has(id) ? ' (orphan)' : ''}  ${[r.maker, r.model].filter(Boolean).join(' ')}${r.private === false ? '  [public]' : ''}`).join('\n') || 'no records');
+        `${id}${gone.has(id) ? ' (orphan)' : ''}  ${[r.maker, r.model].filter(Boolean).join(' ')}${r.private ? '  [private]' : ''}`).join('\n') || 'no records');
     } else if (sub === 'show') {
       const r = recs[rest[0]];
       if (!r) { console.error(`no record for '${rest[0]}'`); return 1; }
@@ -45,7 +46,7 @@ export async function runRecords(argv: string[]): Promise<number> {
       for (const a of assigns) r = setField(r, a);
       await mkdir(dirname(side), { recursive: true });
       await writeFile(side, writeRecords(file, { ...recs, [id]: r }));
-      console.log(`${id}: saved to ${side}${r.private === false ? '' : ' (private: keep it out of version control and shared folders)'}`);
+      console.log(`${id}: saved to ${side} (keep it out of version control and shared folders)`);
     } else { console.error(`records: unknown command ${sub}\n${HELP}`); return 1; }
     return 0;
   } catch (e) { console.error(`records: ${e instanceof Error ? e.message : e}`); return e instanceof RecordsError ? 1 : 2; }

@@ -1,7 +1,7 @@
 // Personal inventory and object records (H4, #263). Private facts about an instance (serial, purchase, manuals, service
 // history, HA mapping) live in a sidecar next to the house file, `<house>.records.yaml`, keyed by the instance's stable id
 // (the uid of normalize.ts: an explicit `id:` or the derived one). The house file never holds them and no build or export
-// reads the sidecar. Anything that wants to publish a record must go through exportFilter().
+// reads the sidecar except through exportFilter() / publicView() (inventory.ts), which keep private fields out.
 import { isMap, parseDocument, Document, YAMLMap } from 'yaml';
 import { uids } from './normalize.ts';
 import { hiddenIds } from './hidden.ts';
@@ -19,16 +19,23 @@ export interface ObjectRecord {
   ha?: HaMapping; notes?: string;
   /** Photos and receipts of a hidden run (#268), keyed by the run's id. Never exported (not in PUBLIC_FIELDS). */
   photos?: string[]; receipts?: string[];
-  /** Default true: nothing of the record leaves the machine. `false` releases the PUBLIC_FIELDS; see also `public`. */
+  /** Installed date (YYYY-MM-DD) when it differs from the house's install history. Public by kind. */
+  installed?: string;
+  /** How often it is serviced, e.g. `12m`, `1y`, `90d`; the next service is due from the last `service` date (#391). */
+  service_every?: string;
+  /** `true` keeps the whole record out of every export. */
   private?: boolean;
-  /** Field names (of PUBLIC_FIELDS) that may be merged into an export even while the record is private. */
-  public?: string[];
+  /** Per-field override of the kind default: `{serial: false}` releases it, `{model: true}` keeps it in the sidecar. */
+  field_private?: Record<string, boolean>;
 }
 export type Records = Record<string, ObjectRecord>;
 
-/** The only fields an export may ever carry. Serial, purchase, notes, service, spares, warranty and the HA mapping never leave. */
-export const PUBLIC_FIELDS = ['model', 'maker', 'size', 'manuals'] as const;
-export const FIELDS = ['model', 'maker', 'serial', 'size', 'purchase', 'warranty_until', 'manuals', 'spares', 'service', 'ha', 'notes', 'photos', 'receipts', 'private', 'public'] as const;
+/** Public by kind (an export carries them unless the field is marked private). Everything else (serial, purchase and price,
+ *  receipts, notes, warranty, service, spares, the HA mapping) is private by kind and leaves only with `field_private: {f: false}`.
+ *  The object's name and category come from the house, not the record. */
+export const PUBLIC_FIELDS = ['model', 'maker', 'size', 'manuals', 'installed'] as const;
+export const DATA_FIELDS = ['model', 'maker', 'serial', 'size', 'purchase', 'warranty_until', 'manuals', 'spares', 'service', 'service_every', 'ha', 'notes', 'photos', 'receipts', 'installed'] as const;
+export const FIELDS = [...DATA_FIELDS, 'private', 'field_private'] as const;
 export type ExportTarget = 'house' | 'glb' | 'viewer' | 'snapshot' | 'twin' | (string & {});
 
 /** `<house>.records.yaml` beside a loose house; private/records.yaml in a project folder (#398). */
@@ -50,6 +57,7 @@ export function parseRecords(text: string): RecordsFile {
   for (const [id, r] of Object.entries(recs)) {
     if (!isObj(r)) throw new RecordsError(`records file: record '${id}' must be a map`);
     for (const k of Object.keys(r)) if (!(FIELDS as readonly string[]).includes(k)) throw new RecordsError(`record '${id}': unknown field '${k}'`);
+    for (const f of Object.keys((r as any).field_private ?? {})) if (!(DATA_FIELDS as readonly string[]).includes(f)) throw new RecordsError(`record '${id}': field_private names unknown field '${f}'`);
     records[id] = r as ObjectRecord;
   }
   return { doc, records };
@@ -87,17 +95,23 @@ export function attach(records: Records, raw: unknown): Map<string, ObjectRecord
   return new Map(Object.entries(records).filter(([id]) => ids.has(id)));
 }
 
+/** Whether a field of a record may leave the sidecar: the record is not `private: true`, and the field's own flag, else its kind. */
+export function fieldReleased(r: ObjectRecord, field: string): boolean {
+  if (r.private === true) return false;
+  const own = r.field_private?.[field];
+  return own !== undefined ? own === false : (PUBLIC_FIELDS as readonly string[]).includes(field);
+}
+
 /**
- * What an export may carry of the records: only PUBLIC_FIELDS, only for a record that is `private: false` (all of them) or
- * lists them in `public`. Everything else, including whole records with nothing public, is removed. The same for every target:
- * no target gets more than another, so a new export path cannot leak by being forgotten.
+ * What an export may carry of the records: per field, the flag in `field_private` or else the kind default (PUBLIC_FIELDS
+ * public, the rest private); a `private: true` record carries nothing. The same for every target: no target gets more than
+ * another, so a new export path cannot leak by being forgotten.
  */
 export function exportFilter(records: Records, _target: ExportTarget = 'house'): Records {
   const out: Records = {};
   for (const [id, r] of Object.entries(records)) {
-    const allow: readonly string[] = r.private === false ? PUBLIC_FIELDS : (r.public ?? []).filter((f) => (PUBLIC_FIELDS as readonly string[]).includes(f));
     const pub: Record<string, unknown> = {};
-    for (const f of allow) if ((r as any)[f] !== undefined) pub[f] = (r as any)[f];
+    for (const f of DATA_FIELDS) if ((r as any)[f] !== undefined && fieldReleased(r, f)) pub[f] = (r as any)[f];
     if (Object.keys(pub).length) out[id] = pub as ObjectRecord;
   }
   return out;
@@ -105,11 +119,12 @@ export function exportFilter(records: Records, _target: ExportTarget = 'house'):
 
 // ---- editing ------------------------------------------------------------------------------------------------------------
 
-const LIST_KEYS = new Set(['manuals', 'spares', 'service', 'public', 'photos', 'receipts']);
+const LIST_KEYS = new Set(['manuals', 'spares', 'service', 'photos', 'receipts']);
 const num = (v: string, k: string): number => { const n = Number(v); if (!Number.isFinite(n)) throw new RecordsError(`${k}: '${v}' is not a number`); return n; };
 
 /** Applies one `key=value` (or `key+=value` to append to a list) to a record. Keys: model maker serial size (WxDxH metres)
- *  purchase.date|shop|price|currency warranty_until manuals spares service ("DATE: note") ha.entity_id ha.device_id notes private public. */
+ *  purchase.date|shop|price|currency warranty_until manuals spares service ("DATE: note") service_every installed ha.entity_id ha.device_id notes
+ *  private=true|false (whole record) private.FIELD=true|false (one field). */
 export function setField(rec: ObjectRecord, assign: string): ObjectRecord {
   const m = /^([a-z_.]+?)(\+?)=(.*)$/s.exec(assign);
   if (!m) throw new RecordsError(`'${assign}': expected key=value`);
@@ -128,14 +143,18 @@ export function setField(rec: ObjectRecord, assign: string): ObjectRecord {
     r[head] = { ...(r[head] ?? {}), [sub]: sub === 'price' ? num(value, key) : value };
   } else if (head === 'private') {
     if (value !== 'true' && value !== 'false') throw new RecordsError('private: true or false');
-    r.private = value === 'true';
+    if (sub) {
+      if (!(DATA_FIELDS as readonly string[]).includes(sub)) throw new RecordsError(`private.${sub}: not a record field (${DATA_FIELDS.join(', ')})`);
+      r.field_private = { ...(r.field_private ?? {}), [sub]: value === 'true' };
+    } else r.private = value === 'true';
+  } else if (head === 'field_private') {
+    throw new RecordsError('use private.FIELD=true|false');
   } else if (head === 'service') {
     const s = /^(\d{4}-\d{2}-\d{2})\s*[:,]\s*(.*)$/.exec(value);
     if (!plus || !s) throw new RecordsError('service+=YYYY-MM-DD: what was done');
     r.service = [...(r.service ?? []), { date: s[1], note: s[2] }];
   } else if (LIST_KEYS.has(head)) {
     const items = value.split(',').map((s) => s.trim()).filter(Boolean);
-    if (head === 'public') for (const f of items) if (!(PUBLIC_FIELDS as readonly string[]).includes(f)) throw new RecordsError(`public: '${f}' can never be exported (allowed: ${PUBLIC_FIELDS.join(', ')})`);
     r[head] = plus ? [...(r[head] ?? []), ...items] : items;
   } else r[head] = value;
   return r as ObjectRecord;

@@ -14,6 +14,7 @@ const HELP = `usage: home-studio handbook <house> -o DIR [--pdf FILE] [--copy ow
 The house handbook: plans, rooms and finishes, devices, maintenance, renovation, electrical, materials, photos.
 DIR gets an offline HTML folder (open index.html); --pdf one PDF. --copy contractor (default owner) leaves out the
 address, people, HA entity ids, network details, codes, security devices' details, private/ files and notes.
+Records: only name, model, maker, size, manuals, installed unless --include-private (owner copy: serial, price, warranty, notes).
 The address: --address, else the house file's _address or project.yaml's address.`;
 
 export async function runHandbook(argv: string[]): Promise<number> {
@@ -21,13 +22,15 @@ export async function runHandbook(argv: string[]): Promise<number> {
   for (let i = 0; i < argv.length; i++) {
     const a = argv[i];
     if (a === '--help' || a === '-h') { console.log(HELP); return 0; }
-    if (a === '-o') opt.out = argv[++i] ?? '';
+    if (a === '--include-private') opt['include-private'] = '1';
+    else if (a === '-o') opt.out = argv[++i] ?? '';
     else if (a.startsWith('--')) opt[a.slice(2)] = argv[++i] ?? '';
     else pos.push(a);
   }
   if (!pos[0] || (!opt.out && !opt.pdf)) { console.error(HELP); return 1; }
   const copy = (opt.copy ?? 'owner') as Copy;
   if (copy !== 'owner' && copy !== 'contractor') { console.error('--copy: owner or contractor'); return 1; }
+  if (copy === 'contractor' && opt['include-private']) { console.error('--include-private is for the owner copy only'); return 1; }
   const sections = opt.sections ? opt.sections.split(',').map((s) => s.trim()).filter(Boolean) : [...SECTION_IDS];
   const bad = sections.filter((s) => !(SECTION_IDS as readonly string[]).includes(s));
   if (bad.length) { console.error(`--sections: unknown ${bad.join(', ')} (${SECTION_IDS.join(', ')})`); return 1; }
@@ -65,7 +68,7 @@ export async function runHandbook(argv: string[]): Promise<number> {
     return { abs, private: why !== null };
   };
 
-  const full = handbook({ house: loaded.house, raw, records, renovations, sections: sections as SectionId[], address, date: opt.date, resolveFile });
+  const full = handbook({ house: loaded.house, raw, records, includePrivate: copy === 'owner' && 'include-private' in opt, renovations, sections: sections as SectionId[], address, date: opt.date, resolveFile });
   const hb = copy === 'contractor' ? redact(full) : full;
 
   if (opt.out) {

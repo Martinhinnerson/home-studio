@@ -83,7 +83,7 @@ describe('pathProfile', () => {
     expect(r.rows.find((x) => x.s === 5)!.slope).toBeCloseTo(0, 9);
     expect(r.rows.find((x) => x.s === 6)!.z).toBeCloseTo(0.4, 9);
     expect(r.rows.find((x) => x.s === 7)!.slope).toBeCloseTo(15, 6);
-    expect(r.violations.map((v) => [v.from, v.to])).toEqual([[0, 4], [6, 10], [10, 11]]);   // 10 % either side of the landing; the last: the jump from the station's 1 m down to the ground
+    expect(r.violations.map((v) => [v.from, v.to])).toEqual([[0, 4], [6, 10], [10, 13]]);   // 10 % either side of the landing; the last: the end 0.5 m above the ground eased down over the 3 m run-out
     expect(r.rows.find((x) => x.s === 15)).toMatchObject({ source: 'terrain' });
     expect(r.rows.find((x) => x.s === 15)!.z).toBeCloseTo(0.65, 9);
   });

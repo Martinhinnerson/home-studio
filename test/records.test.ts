@@ -45,7 +45,8 @@ describe('H4 records', () => {
     expect(await quiet(() => runRecords([t.house, 'show', 'fridge']))).toBe(0);
     expect(await quiet(() => runRecords([t.house, 'set', 'nope', 'model=x']))).toBe(1);
     expect(() => setField({}, 'bogus=1')).toThrow();
-    expect(() => setField({}, 'public=serial')).toThrow();
+    expect(() => setField({}, 'private.bogus=true')).toThrow();
+    expect(setField({}, 'private.serial=false')).toEqual({ field_private: { serial: false } });
   });
 
   test('orphan after the instance is deleted', async () => {
@@ -58,10 +59,10 @@ describe('H4 records', () => {
   });
 
   test('export filter strips private, keeps public', () => {
-    const recs = { a: { model: 'M', serial: 'S', notes: 'n', private: false }, b: { model: 'M2', maker: 'K', serial: 'S2', public: ['model', 'serial' as any] }, c: { serial: 'S3', purchase: { price: 5 } } };
+    const recs = { a: { model: 'M', serial: 'S', notes: 'n' }, b: { model: 'M2', maker: 'K', serial: 'S2', field_private: { serial: false, maker: true } }, c: { serial: 'S3', purchase: { price: 5 } }, d: { model: 'hidden', private: true } };
     const out = exportFilter(recs);
-    expect(out).toEqual({ a: { model: 'M' }, b: { model: 'M2' } });
-    expect(JSON.stringify(out)).not.toMatch(/S2|S3|"n"/);
+    expect(out).toEqual({ a: { model: 'M' }, b: { model: 'M2', serial: 'S2' } });
+    expect(JSON.stringify(out)).not.toMatch(/S3|"n"|hidden|"K"/);
     for (const t of ['house', 'glb', 'viewer', 'snapshot']) expect(exportFilter(recs, t)).toEqual(out);
   });
 

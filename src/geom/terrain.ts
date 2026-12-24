@@ -81,12 +81,16 @@ function walls(site: Site): Breakline[][] {
 export function solveTerrain(site: Site): TerrainGrid | null {
   const t = site.terrain;
   const ws = t ? walls(site) : [];
-  const ps = t ? pathSprings(site.features, t.step / 2) : [];   // graded paths and driveways (#249)
+  let ps = t ? pathSprings(site.features, t.step / 2) : [];   // graded paths and driveways (#249)
   if (!t || (!t.corners && !t.points.length && !t.lines.length && !ws.length && !ps.length)) return null;
   const key = JSON.stringify([site.plot, site.grade, t.corners, t.points.map((p) => [p.at, p.h]), t.lines.map((l) => [l.points, l.h, l.closed, l.flat]), t.step, t.tension,
-    ...(ws.length ? [ws] : []), ...(ps.length ? [ps] : [])]);
+    ...(ws.length ? [ws] : []), ...(ps.length ? [ps, site.features!.map((f) => f.profile?.runout ?? null)] : [])]);
   const hit = cache.get(key);
   if (hit) return hit;
+  if (ps.length && site.features!.some((f) => (f.profile?.runout ?? 0) > 0)) {
+    const g0 = solve(site.plot, t, ws, []), grid0 = { x0: g0.x0, y0: g0.y0, step: g0.step, nx: g0.nx, ny: g0.ny, h: g0.h as unknown as Float32Array };
+    ps = pathSprings(site.features, t.step / 2, (x, y) => groundAt(grid0, x, y));   // the run-out eases to the ground without the paths (#380)
+  }
   const g = solve(site.plot, t, ws, ps);
   const h = new Float32Array(g.h.length);
   for (let k = 0; k < h.length; k++) h[k] = site.grade + g.h[k];

@@ -52,6 +52,8 @@ export interface HealthInput {
   };
   /** Parcel setback check (`site.parcel`, #253): each building's status against the parcel and its setbacks. */
   parcel?: { building: string | null; status: 'ok' | 'setback' | 'outside'; minDistance: number; nearestEdge: number; short: number; setback: number }[];
+  /** Paths and driveways steeper than their profile's max_slope (#380): the chainage range and the slope found (percent). */
+  slopes?: { id: string; name: string; type: string; from: number; to: number; slope: number; limit: number }[];
   /** K12 drift findings (core/drift.ts driftHealth); only given with a snapshot. */
   drift?: { code: string; message: string; ids?: string[]; action: string; severity: Severity }[];
   /** O3 twin completeness (core/completeness.ts completenessHealth); only given with a snapshot. */
@@ -103,6 +105,15 @@ export function healthReport(input: HealthInput): HealthReport {
       : `${who} is ${b.minDistance} m from parcel edge ${b.nearestEdge}, ${b.short} m inside its ${b.setback} m setback`;
     add('geometry', b.status === 'outside' ? 'error' : 'warning', b.status === 'outside' ? 'parcel-outside' : 'setback-encroachment', msg, [id],
       'Move the building, or change site.parcel.setbacks. Details: query <house> setbacks.', { kind: 'yaml', path: 'site.parcel' });
+  }
+
+  const slopeBy = new Map<string, NonNullable<HealthInput['slopes']>>();
+  for (const v of input.slopes ?? []) slopeBy.set(v.id, [...(slopeBy.get(v.id) ?? []), v]);
+  for (const [id, vs] of slopeBy) {   // one issue per path, every stretch in it
+    const r = (x: number) => Math.round(x * 10) / 10;
+    const parts = vs.map((v) => `${r(Math.abs(v.slope))} % ${v.slope > 0 ? 'uphill' : 'downhill'} from ${r(v.from)} to ${r(v.to)} m along it`);
+    add('geometry', 'warning', 'path-too-steep', `${vs[0].type} ${vs[0].name} is steeper than its ${vs[0].limit} % limit: ${parts.join('; ')}`, [id],
+      'Move its stations (profile.stations), lengthen the path, or add a landing; details: query <house> profile <id>.', { kind: 'id', id });
   }
 
   const inv = input.inventory;

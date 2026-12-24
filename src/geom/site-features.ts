@@ -12,6 +12,7 @@ import { PAVING, growRing } from '../core/site-features.ts';
 import { buildings, mainFloors } from '../core/outbuild.ts';
 import { rampCuts } from './outbuild.ts';
 import { groundAt, solveTerrain, type TerrainGrid } from './terrain.ts';
+import { centreLine, widthAt } from './path-profile.ts';
 import { drape, highestUnder, lowestOnOutline } from './terrain-drape.ts';
 import {
   type P, areaMinus, between, ccw, fillet, lengthOf, mitres, pointAt, runs, stripQuads,
@@ -268,12 +269,12 @@ export function groundCuts(house: House): P[][] {
 
 /** A profile [(u across, z up)], counter-clockwise (u to the left of the line), swept along a line
  *  with mitred bends. `top`: the material of faces that look up. `caps`: close the ends. `dz`: raised by
- *  this much at each point of the line (a fence raked along a slope). */
-export function sweep(mesh: Mesh, line: P[], closed: boolean, profile: [number, number][], m: Material, top?: Material, caps = true, dz?: number[]): void {
+ *  this much at each point of the line (a fence raked along a slope). `du`: each side moved out by this much at each point. */
+export function sweep(mesh: Mesh, line: P[], closed: boolean, profile: [number, number][], m: Material, top?: Material, caps = true, dz?: number[], du?: number[]): void {
   if (line.length < 2) return;
   const mit = mitres(line, closed), n = line.length, k = profile.length;
   const at = (i: number, j: number): V3 => {
-    const [u, z] = profile[j % k];
+    const [u0, z] = profile[j % k], u = du ? u0 + Math.sign(u0) * du[i] : u0;   // du: half-width added at each point (a path that widens)
     return [line[i][0] + mit[i][0] * u, line[i][1] + mit[i][1] * u, dz ? z + dz[i] : z];
   };
   const segs = closed ? n : n - 1;
@@ -308,6 +309,20 @@ function face(mesh: Mesh, pts: V3[], want: V3, m: Material): void {
 const sweepLine = sweep;
 
 const rectProfile = (u0: number, u1: number, z0: number, z1: number): [number, number][] => [[u0, z0], [u1, z0], [u1, z1], [u0, z1]];
+
+/** The line with a point at least every half metre, and how much further out each side lies there than at the feature's own width (#380). */
+function widened(f: SiteFeature, line: P[]): { line: P[]; du: number[] } {
+  const ring = f.closed ? [...line, line[0]] : line, pts: P[] = [], cum: number[] = [];
+  let s = 0;
+  for (let i = 0; i < ring.length - 1; i++) {
+    const a = ring[i], b = ring[i + 1], l = Math.hypot(b[0] - a[0], b[1] - a[1]), k = Math.max(1, Math.ceil(l / 0.5));
+    for (let j = 0; j < k; j++) { pts.push([a[0] + ((b[0] - a[0]) * j) / k, a[1] + ((b[1] - a[1]) * j) / k]); cum.push(s + (l * j) / k); }
+    s += l;
+  }
+  if (!f.closed) { pts.push(ring[ring.length - 1]); cum.push(s); }
+  const cl = centreLine(f);
+  return { line: pts, du: cum.map((c) => (widthAt(f, cl, c) - (f.width ?? 0)) / 2) };
+}
 
 /** A box along a short line from a to b (a post, a picket, a step). */
 function obox(mesh: Mesh, a: P, b: P, u0: number, u1: number, z0: number, z1: number, m: Material, top?: Material): void {
@@ -394,11 +409,13 @@ export function buildFeature(house: House, f: SiteFeature, mats: Materials, k = 
   const gateLift = ground ? (p: P) => groundAt(ground, p[0], p[1]) - G : undefined;
   switch (f.type) {
     case 'path': case 'road': case 'driveway':
-      sweep(mesh, line, f.closed, rectProfile(-w / 2, w / 2, base - 0.06, base + lift), m);
+      // a width that varies along the line (#380): the line gets a point every half metre, each side moves out by its half-width less the feature's
+      const vary = f.widths?.length ? widened(f, line) : null, pl = vary?.line ?? line, du = vary?.du;
+      sweep(mesh, pl, f.closed, rectProfile(-w / 2, w / 2, base - 0.06, base + lift), m, undefined, true, undefined, du);
       if (f.kerbs) {                                   // thin strips just outside both edges
         const km = mats.get(f.kerbs.material), kw = f.kerbs.width, kt = base + lift + f.kerbs.height;
-        sweep(mesh, line, f.closed, rectProfile(w / 2, w / 2 + kw, base - 0.06, kt), km);
-        sweep(mesh, line, f.closed, rectProfile(-w / 2 - kw, -w / 2, base - 0.06, kt), km);
+        sweep(mesh, pl, f.closed, rectProfile(w / 2, w / 2 + kw, base - 0.06, kt), km, undefined, true, undefined, du);
+        sweep(mesh, pl, f.closed, rectProfile(-w / 2 - kw, -w / 2, base - 0.06, kt), km, undefined, true, undefined, du);
       }
       if (f.type === 'road') centreMarks(mesh, f, line, base + lift, mats.get('#f2f2f2'));
       break;

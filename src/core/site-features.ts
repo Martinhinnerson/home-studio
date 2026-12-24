@@ -61,6 +61,7 @@ export const ONLY: Record<string, string[]> = {
   railing: ['deck', 'terrace'],
   kerbs: ['path', 'driveway'],
   profile: ['path', 'driveway'],
+  widths: ['path', 'road', 'driveway'],
   retain: ['wall'],
 };
 /** How far the ground round a pool is held flat past its outline: the coping (0.35 m) and a little more. */
@@ -198,6 +199,7 @@ function feature(e: unknown, src: string, uid: string, floorIds: string[], fail0
   }
   out.material = str('material', out.material) ?? fail('material cannot be none');
 
+  if (type === 'path' || type === 'road' || type === 'driveway') out.widths = widths(e.widths, out.points.length, fail);
   if (type === 'path' || type === 'driveway') { out.kerbs = kerbs(e.kerbs, fail); out.profile = profile(e.profile, out.points.length, fail); }
   if (e.gates !== undefined && e.gates !== null) out.gates = gates(e.gates, out, fail);
   for (const k of PASS) if (e[k] !== undefined) out[k] = e[k];
@@ -265,7 +267,7 @@ function profile(v: unknown, nPoints: number, fail: Fail): PathProfile | null {
   if (v === undefined || v === null || v === false) return null;
   if (!isObj(v)) fail('profile must be {stations: [{at: 0, z: 0}, ...], max_slope: 8, landings: [{at, length}]}');
   const o = v as Record<string, unknown>;
-  for (const k of Object.keys(o)) if (!['stations', 'max_slope', 'landings'].includes(k)) fail(`profile: '${k}' is not a key (stations, max_slope, landings)`);
+  for (const k of Object.keys(o)) if (!['stations', 'max_slope', 'landings', 'runout'].includes(k)) fail(`profile: '${k}' is not a key (stations, max_slope, landings, runout)`);
   const nn = (x: unknown, what: string, min = -Infinity) => {
     if (typeof x !== 'number' || !Number.isFinite(x) || x < min) fail(`${what} must be a number${min > -Infinity ? ` of at least ${min}` : ''}, got ${JSON.stringify(x)}`);
     return x as number;
@@ -297,7 +299,27 @@ function profile(v: unknown, nPoints: number, fail: Fail): PathProfile | null {
   if (!stations.length && !landings.some((l) => l.z !== undefined)) fail('profile needs at least one station (or a landing with a z)');
   const out: PathProfile = { stations, landings };
   if (o.max_slope !== undefined && o.max_slope !== null) { out.maxSlope = nn(o.max_slope, 'profile.max_slope', 0); if (!(out.maxSlope > 0)) fail('profile.max_slope must be more than 0 (percent)'); }
+  if (o.runout !== undefined && o.runout !== null) out.runout = nn(o.runout, 'profile.runout', 0);
   return out;
+}
+
+/** `widths: [{at, width} | {point, width}]`: the width at stations along the centre line (#380). */
+function widths(v: unknown, nPoints: number, fail: Fail): SiteFeature['widths'] {
+  if (v === undefined || v === null || v === false) return null;
+  if (!Array.isArray(v) || !v.length) fail('widths must be a list of {at, width} (metres along the path) or {point, width}');
+  return (v as unknown[]).map((s, k) => {
+    if (!isObj(s)) fail(`widths[${k}] must be {at, width} or {point, width}`);
+    const o = s as Record<string, any>;
+    for (const key of Object.keys(o)) if (!['at', 'point', 'width'].includes(key)) fail(`widths[${k}]: '${key}' is not a key (at, point, width)`);
+    if ((o.at === undefined) === (o.point === undefined)) fail(`widths[${k}]: give 'at' (metres along the path) or 'point' (an index of points), not both`);
+    if (typeof o.width !== 'number' || !(o.width > 0)) fail(`widths[${k}].width must be a number above 0, got ${JSON.stringify(o.width)}`);
+    if (o.point !== undefined) {
+      if (!Number.isInteger(o.point) || o.point < 0 || o.point >= nPoints) fail(`widths[${k}].point must be an index 0..${nPoints - 1}, got ${JSON.stringify(o.point)}`);
+      return { point: o.point as number, width: o.width as number };
+    }
+    if (typeof o.at !== 'number' || !(o.at >= 0)) fail(`widths[${k}].at must be a number of at least 0, got ${JSON.stringify(o.at)}`);
+    return { at: o.at as number, width: o.width as number };
+  });
 }
 
 function steps(v: unknown, fail: Fail): SiteFeature['steps'] {

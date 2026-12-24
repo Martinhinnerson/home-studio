@@ -3373,6 +3373,23 @@
      ],
      "description": "a path or driveway: thin strips along both edges"
     },
+    "profile": {
+     "type": "object",
+     "additionalProperties": false,
+     "description": "a path or driveway: its heights along the centre line (#249); the ground follows it with terrain",
+     "properties": {
+      "stations": {"type": "array", "items": {"type": "object", "additionalProperties": false, "properties": {"at": {"type": "number", "minimum": 0, "description": "metres along the line"}, "point": {"type": "integer", "minimum": 0, "description": "or an index of points"}, "z": {"type": "number", "description": "height above the garden's level, metres"}}}},
+      "max_slope": {"type": "number", "exclusiveMinimum": 0, "description": "the steepest allowed fall or rise, percent (health warns above it)"},
+      "landings": {"type": "array", "items": {"type": "object", "additionalProperties": false, "properties": {"at": {"type": "number", "minimum": 0}, "length": {"type": "number", "exclusiveMinimum": 0}, "z": {"type": "number"}}}},
+      "runout": {"type": "number", "minimum": 0, "description": "metres past each end over which the path eases onto the ground (report: 3; terrain: opt-in)"}
+     }
+    },
+    "widths": {
+     "type": "array",
+     "minItems": 1,
+     "description": "a path, driveway or road: the width at stations along the line, linear between (#380)",
+     "items": {"type": "object", "additionalProperties": false, "properties": {"at": {"type": "number", "minimum": 0, "description": "metres along the line"}, "point": {"type": "integer", "minimum": 0, "description": "or an index of points"}, "width": {"type": "number", "exclusiveMinimum": 0}}}
+    },
     "retain": {
      "anyOf": [
       {
