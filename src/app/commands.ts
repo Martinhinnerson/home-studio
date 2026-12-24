@@ -257,7 +257,7 @@ class Run {
 
   len(v: unknown, field: string, signed = false): number {
     if (typeof v === 'number') { if (!Number.isFinite(v) || (!signed && v < 0)) this.fail(`${field} must be a ${signed ? '' : 'non-negative '}length in metres`, field); return v; }
-    if (typeof v === 'string') { const r = lengthInput(v, { signed }); if (!r.ok) this.fail(`${field}: ${r.message}`, field); return r.metres; }
+    if (typeof v === 'string') { const r = lengthInput(v, { signed, defaultUnit: 'm' }); if (!r.ok) this.fail(`${field}: ${r.message}`, field); return r.metres; }
     return this.fail(`${field} must be a length: metres or text like "90 cm"`, field);
   }
   optLen(v: unknown, field: string, signed = false) { return v === undefined ? undefined : this.len(v, field, signed); }

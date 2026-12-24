@@ -58,7 +58,11 @@ export function translatePage(root: Element = document.body): void {
  *  choice is stored only when the page really goes. */
 export function chooseLanguage(next: Lang): void {
   if (next === lang) return;
-  const keep = () => { try { localStorage.setItem(KEY, next); } catch { /* storage unavailable */ } };
+  reloadKeeping(() => { try { localStorage.setItem(KEY, next); } catch { /* storage unavailable */ } });
+}
+
+/** Load the page again, running `keep` only when it really goes (the browser may ask about unsaved edits). */
+export function reloadKeeping(keep: () => void): void {
   const stayed = () => {
     removeEventListener('pagehide', keep);
     for (const e of ['pointerdown', 'keydown']) removeEventListener(e, stayed, true);

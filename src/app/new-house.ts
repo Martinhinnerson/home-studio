@@ -2,6 +2,7 @@
 // questions and a plan that redraws as they are answered. Built in the page, so it works in the static demo.
 // A template is one house file and nothing else; main.ts opens it exactly like the empty house.
 
+import { displayUnits, fieldUnit, showLength } from '../core/display-units.ts';
 import { HouseDocument } from '../core/document.ts';
 import { mainFloors } from '../core/outbuild.ts';
 import type { House } from '../core/spec.ts';
@@ -53,9 +54,10 @@ export function readParam(p: TemplateParam, text: string): Parsed<number | strin
     if (!r.ok) return r;
     n = r.value!;
   }
-  const u = p.unit === 'm' ? ' m' : p.unit === 'deg' ? '°' : '';
-  if (p.min !== undefined && n < p.min) return { ok: false, message: t('At least {min}{u}', { min: p.min, u }) };
-  if (p.max !== undefined && n > p.max) return { ok: false, message: t('At most {max}{u}', { max: p.max, u }) };
+  const length = p.unit === 'm' && displayUnits() !== 'm', limit = (v: number) => (length ? showLength(v) : v);
+  const u = length ? '' : p.unit === 'm' ? ' m' : p.unit === 'deg' ? '°' : '';
+  if (p.min !== undefined && n < p.min) return { ok: false, message: t('At least {min}{u}', { min: limit(p.min), u }) };
+  if (p.max !== undefined && n > p.max) return { ok: false, message: t('At most {max}{u}', { max: limit(p.max), u }) };
   if (p.type === 'integer' && !Number.isInteger(n)) return { ok: false, message: t('Enter a whole number') };
   return { ok: true, value: n };
 }
@@ -206,8 +208,8 @@ export function newHouseDialog(emptyText: (name: string) => string, create: (tex
     }
     const error = inlineError(input);
     fields.push({ p, input, error });
-    const unit = p.unit === 'm' ? 'm' : p.unit === 'deg' ? '°' : '';
-    const range = p.type === 'choice' ? '' : `${p.min}–${p.max}${unit === 'm' ? ' m' : unit}`;
+    const unit = p.unit === 'm' ? fieldUnit() : p.unit === 'deg' ? '°' : '';
+    const range = p.type === 'choice' ? '' : p.unit === 'm' ? (displayUnits() === 'm' ? `${p.min}–${p.max} m` : `${showLength(p.min!)} – ${showLength(p.max!)}`) : `${p.min}–${p.max}${unit}`;
     const answer = (now: boolean) => { (typed[chosen] ??= {})[p.name] = input.value; if (now) update(); else later(); };
     if (p.type === 'choice') input.onchange = () => answer(true);
     else input.oninput = () => answer(false);

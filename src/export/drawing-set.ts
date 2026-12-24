@@ -5,7 +5,7 @@
 
 import type { House } from '../core/spec.ts';
 import { schedules, SCHEDULE_IDS, type Schedule } from '../core/schedules.ts';
-import { DEFAULT_LAYERS, DrawingFitError, SHEETS, drawingSvg, textWidth, type DrawingLayer, type DrawingScale, type SheetSize } from './drawing.ts';
+import { DEFAULT_LAYERS, DrawingFitError, SHEETS, drawingSvg, textWidth, type DrawingLayer, type DrawingScale, type SheetSize, type Units } from './drawing.ts';
 import { svgsToPdf } from './pdf.ts';
 import { overrideLayers, presetOptions } from './presets.ts';
 import type { PhaseMarks, Renovation } from '../core/renovation.ts';
@@ -20,7 +20,7 @@ export interface DrawingSetOptions {
   raw?: unknown;             // the document's raw data (the schedules need it)
   date?: string;
   title?: string;
-  units?: 'mm' | 'm';
+  units?: Units;
   /** Also a demolition and a proposed page for each floor the renovation touches (#231), after the floor pages. */
   renovation?: Renovation;
   /** An electrical plan page per floor (#232), after the floor pages. Default: on when the house has electrical

@@ -8,6 +8,7 @@
 // line's vertex to remove it, Alt-click a line's segment to add one. Every change is one command (terrain.*:
 // src/core/ops/terrain.ts) through applyCommands, so one undo step, the same ops `home-studio edit` runs.
 
+import { showLength } from '../core/display-units.ts';
 import type { EditCommand } from './commands.ts';
 import type { Editor } from './editor.ts';
 import { solveTerrain, groundAt } from '../geom/terrain.ts';
@@ -316,6 +317,6 @@ export class TerrainTool extends Tool {
   private run(c: EditCommand): boolean { return this.commit([c]) !== null; }
 }
 
-const fmtH = (h: number) => `${h > 0 ? '+' : ''}${(Math.round(h * 100) / 100).toFixed(2)} m`;
+const fmtH = (h: number) => `${h > 0 ? '+' : ''}${showLength((Math.round(h * 100) / 100))}`;
 
 export function makeTerrainTool(ed: Editor): Record<string, Tool> { return { terrain: new TerrainTool(ed) }; }

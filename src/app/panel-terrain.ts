@@ -3,6 +3,7 @@
 // (the plot's corner heights, the "falls X m towards ..." slope helper and the list of controls). Every change
 // is one terrain.* command (src/core/ops/terrain.ts) through applyCommands: one undo step.
 
+import { fieldUnit, showLength } from '../core/display-units.ts';
 import { applyCommands, type EditCommand } from './commands.ts';
 import { editRefusal, numberField, readNumber, type Refusal } from './controls.ts';
 import type { Editor, Selection } from './editor.ts';
@@ -28,7 +29,7 @@ function numField(value: number | undefined, label: string, id: string, apply: (
       return n === value ? undefined : apply(n);
     },
   });
-  return [h('span', { class: 'unit' }, field.input, h('i', {}, 'm')), field.nodes[field.nodes.length - 1]!];
+  return [h('span', { class: 'unit' }, field.input, h('i', {}, fieldUnit())), field.nodes[field.nodes.length - 1]!];
 }
 
 /** The sections of a selected terrain control (site.terrain.points[i] or lines[i]). */
@@ -104,7 +105,7 @@ export function terrainOverview(el: HTMLElement, ed: Editor): void {
     run(ed, { op: 'terrain.set', corners: slopeCorners(site.plot, n, dir.value as Dir, anchor) });
   };
   sec.append(h('div', { class: 'terrain-slope', style: 'display:flex;flex-wrap:wrap;align-items:center;gap:6px;margin:6px 0' },
-    h('span', {}, t('Falls')), h('span', { class: 'unit' }, fall, h('i', {}, 'm')), h('span', {}, 'towards'), dir, apply, fallError));
+    h('span', {}, t('Falls')), h('span', { class: 'unit' }, fall, h('i', {}, fieldUnit())), h('span', {}, 'towards'), dir, apply, fallError));
   if (corners) {
     const flat = h('button', { id: 'terrain-flat', title: t('Remove the corner heights') }, t('Level the corners')) as HTMLButtonElement;
     flat.onclick = () => run(ed, { op: 'terrain.set', corners: null });
@@ -119,7 +120,7 @@ export function terrainOverview(el: HTMLElement, ed: Editor): void {
   for (const c of controls) {
     const b = h('button', { 'data-terrain-src': c.src }) as HTMLButtonElement;
     b.onclick = () => ed.select(ed.selectionFrom({ src: c.src }));
-    b.append(h('span', {}, c.name), h('span', {}, `${c.what} · ${c.h > 0 ? '+' : ''}${fmt(c.h)} m`));
+    b.append(h('span', {}, c.name), h('span', {}, `${c.what} · ${c.h > 0 ? '+' : ''}${showLength(c.h, (m) => `${fmt(m)} m`)}`));
     sec.append(b);
   }
   el.append(sec);

@@ -1,3 +1,5 @@
+import { mountUnits } from './units-setting.ts';      // first: labels and fields are made in the chosen units (#474)
+import { displayUnits, showArea, showLength } from '../core/display-units.ts';
 import { showChanges } from './changes.ts';
 import './theme.ts';
 import { AutoDims } from './plan-autodims.ts';
@@ -95,6 +97,7 @@ languageChoice.onchange = () => {
   languageChoice.value = lang;            // until the page really goes
   if (panel.commitPending()) chooseLanguage(next);
 };
+mountUnits($<HTMLSelectElement>('#units-choice'), $<HTMLSelectElement>('#grid-step'), () => panel.commitPending());
 const vpEl = $('#viewport');
 const vp = new Viewport(vpEl);
 const ed = new Editor(vp);
@@ -273,7 +276,7 @@ function showRooms(): void {
   for (const room of rooms) {
     try {
       const { label, area } = roomGeometry(room);
-      ed.overlay.label('room:' + room.src, (room.name || room.key) + '\n' + area.toFixed(2) + ' m²', [label[0], label[1], vp.floorZ()]);
+      ed.overlay.label('room:' + room.src, (room.name || room.key) + '\n' + showArea(area), [label[0], label[1], vp.floorZ()]);
     } catch { /* Invalid drafts have a repair message in the inspector. */ }
   }
 }
@@ -897,7 +900,7 @@ vpEl.addEventListener('pointermove', (ev) => {
   if (!ed.doc || ed.error || ev.target !== canvas) return;
   const p = vp.floorPoint(ev);
   const ground = p && vp.mode === 'plan' && ed.house?.site.terrain ? heightAbove(ed.house.site, p[0], p[1]) : null;   // the terrain's height here (#153)
-  $('#coords').textContent = p ? `x ${p[0].toFixed(3)}  y ${p[1].toFixed(3)} m` + (ground === null ? '' : `  ${t('ground')} ${ground >= 0.005 ? '+' : ground <= -0.005 ? '−' : ''}${Math.abs(ground).toFixed(2)} m`) : '';
+  $('#coords').textContent = p ? (displayUnits() === 'm' ? `x ${p[0].toFixed(3)}  y ${p[1].toFixed(3)} m` : `x ${showLength(p[0])}  y ${showLength(p[1])}`) + (ground === null ? '' : `  ${t('ground')} ${ground >= 0.005 ? '+' : ground <= -0.005 ? '−' : ''}${showLength(Math.abs(ground))}`) : '';
   const d = downAt;
   if (d && twist) {
     if (ev.pointerId === d.id) d.move(ev.clientX, ev.clientY);
@@ -1408,6 +1411,7 @@ $('#changes').onclick = () => {
 $('#undo').onclick = () => ed.undo();
 $('#redo').onclick = () => ed.redo();
 ($('#grid-step') as HTMLSelectElement).onchange = (e) => { ed.gridStep = parseFloat((e.target as HTMLSelectElement).value); vp.gridStep = ed.gridStep; vp.requestRender(); };
+$('#grid-step').dispatchEvent(new Event('change'));      // the usual step of the chosen units
 
 const exampleNames: string[] = [];
 const exampleLabel = (n: string) => n.replace(/[-_]+/g, ' ').replace(/^./, c => c.toUpperCase());

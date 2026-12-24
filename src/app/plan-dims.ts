@@ -3,6 +3,7 @@
 // distance to the nearest parallel wall on each side. Pure, in house metres; nothing here edits the
 // house. Tested in test/plan-dims.test.ts.
 
+import { showLength, stepUnit } from '../core/display-units.ts';
 import type { PlanOpening } from './plan-pick.ts';
 import { project, type P, type WallLine } from './snap.ts';
 
@@ -98,15 +99,15 @@ export function alongWall(w: WallLine, t: number, s = 0): P {
   return [w.from[0] + ux * t - uy * s, w.from[1] + uy * t + ux * s];
 }
 
-/** A length as a label: centimetres under 1 m, else metres with two decimals. */
+/** A length as a label: centimetres under 1 m, else metres with two decimals; or the units chosen (#474). */
 export function lengthLabel(m: number): string {
-  return m < 1 ? `${Math.round(m * 100)} cm` : `${m.toFixed(2)} m`;
+  return showLength(m, (v) => (v < 1 ? `${Math.round(v * 100)} cm` : `${v.toFixed(2)} m`));
 }
 
 /** A round scale-bar length (1, 2 or 5 × 10^n metres) whose bar is near `px` pixels. */
 export function scaleBar(metresPerPixel: number, px = 100): { metres: number; px: number } {
-  const target = metresPerPixel * px;
+  const unit = stepUnit(), target = (metresPerPixel * px) / unit;
   const p = 10 ** Math.floor(Math.log10(target));
   const metres = [1, 2, 5, 10].map(k => k * p).reduce((a, b) => Math.abs(Math.log(b / target)) < Math.abs(Math.log(a / target)) ? b : a);
-  return { metres, px: metres / metresPerPixel };
+  return { metres: metres * unit, px: (metres * unit) / metresPerPixel };
 }

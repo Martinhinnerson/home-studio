@@ -1,5 +1,6 @@
 // The base of the editor's tools: what every tool can react to, and the helpers they share (snapping,
 // the tools' overlay, committing a command batch as one undo step).
+import { displayUnits, showLength } from '../core/display-units.ts';
 import type { Editor } from './editor.ts';
 import { applyCommands, type EditCommand } from './commands.ts';
 import { dryRun } from './tool-dry.ts';
@@ -144,7 +145,7 @@ export abstract class Tool {
     this.ed.overlay.set('tool-snap', s ? marker([s.p[0], s.p[1], this.fz + 0.02], color, this.vp.mode === 'plan' ? 5 * this.vp.metresPerPixel() : Math.max(0.04, this.tol(5))) : null);
     // candidate type and coordinate before the click (G04)
     const c = s?.cand;
-    this.ov.tag('snap', s && c && c.kind !== 'grid' ? `${snapName(c)} · ${s.p[0].toFixed(2)}, ${s.p[1].toFixed(2)}` : null, s ? this.at3(s.p, 0.02) : undefined, 'plain');
+    this.ov.tag('snap', s && c && c.kind !== 'grid' ? `${snapName(c)} · ${displayUnits() === 'm' ? `${s.p[0].toFixed(2)}, ${s.p[1].toFixed(2)}` : `${showLength(s.p[0])}, ${showLength(s.p[1])}`}` : null, s ? this.at3(s.p, 0.02) : undefined, 'plain');
     guideLayer(this.ed).highlight(guidesOf(c));
   }
 

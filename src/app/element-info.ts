@@ -1,3 +1,4 @@
+import { displayUnits, showLength } from '../core/display-units.ts';
 import { Box3, Vector3 } from 'three';
 import type { Editor, Selection } from './editor.ts';
 import type { Path } from './document.ts';
@@ -12,14 +13,14 @@ export function webLink(value: string) {
 }
 
 function dimensions(...values: number[]) {
-  return values.map(n => Number(n.toFixed(3))).join(' × ') + ' m';
+  return displayUnits() === 'm' ? values.map(n => Number(n.toFixed(3))).join(' × ') + ' m' : values.map((n) => showLength(n)).join(' × ');
 }
 
 export function modelSize(ed: Editor, s: Selection | null): string {
   if (!ed.ready || !ed.house) return '';
   const floor = ed.house.floors[ed.floorIndex];
   if (!floor) return '';
-  if (!s) return t('Level ') + floor.z + t(' m · Ceiling ') + floor.height + ' m';
+  if (!s) return displayUnits() === 'm' ? t('Level ') + floor.z + t(' m · Ceiling ') + floor.height + ' m' : `${t('Level ')}${showLength(floor.z)} · ${t('Ceiling height')} ${showLength(floor.height)}`;
   if (s.kind === 'opening') {
     const v = ed.doc!.get(s.path) as any;
     const defaults = {...ed.raw.defaults, ...ed.raw.floors[ed.floorIndex]};

@@ -4,6 +4,7 @@
 // Fields return their nodes side by side (no wrapper), so the panel's row layout styles them as before.
 // An invalid value is never committed: it stays in the field with the message beside it.
 
+import { displayUnits, fieldLength, fieldUnit, showLength } from '../core/display-units.ts';
 import { confirmedRefusal } from '../core/certainty.ts';
 import { t } from './i18n.ts';
 import { lengthInput } from './length-input.ts';
@@ -48,9 +49,10 @@ export function readNumber(text: string, o: NumberRule = {}): Parsed<number | nu
     if (!/^[-+]?(\d+\.?\d*|\.\d+)$/.test(s)) return { ok: false, message: t('"{text}" is not a number', { text: s0 }) };
     n = Number(s);
   }
-  const u = o.unit ? (o.unit === '°' ? '°' : ` ${o.unit}`) : '';
-  if (o.min !== undefined && n < o.min) return { ok: false, message: t('At least {min}{u}', { min: o.min, u }) };
-  if (o.max !== undefined && n > o.max) return { ok: false, message: t('At most {max}{u}', { max: o.max, u }) };
+  const converted = o.unit === 'm' && displayUnits() !== 'm';       // #474: the limit in the units shown
+  const u = converted ? '' : o.unit ? (o.unit === '°' ? '°' : ` ${o.unit}`) : '', limit = (v: number) => (converted ? showLength(v) : v);
+  if (o.min !== undefined && n < o.min) return { ok: false, message: t('At least {min}{u}', { min: limit(o.min), u }) };
+  if (o.max !== undefined && n > o.max) return { ok: false, message: t('At most {max}{u}', { max: limit(o.max), u }) };
   return { ok: true, value: n };
 }
 
@@ -85,6 +87,12 @@ export interface Field {
   set(value: string): void;
 }
 
+/** A length in metres as a field shows it in the chosen units (#474); anything else, and metres mode, as it is. */
+export function lengthText(v: FieldValue, unit?: string): FieldValue {
+  if (unit !== 'm' || displayUnits() === 'm' || (typeof v !== 'string' && typeof v !== 'number') || v === '' || !Number.isFinite(Number(v))) return v;
+  return fieldLength(Number(v));
+}
+
 /** A text field that commits on change (Enter, Tab, leaving it); Escape puts the file's value back. */
 export function textField<T>(o: FieldOptions<T>): Field {
   const input = document.createElement('input');
@@ -94,7 +102,8 @@ export function textField<T>(o: FieldOptions<T>): Field {
   input.setAttribute('aria-label', o.label);
   if (o.inputMode) input.inputMode = o.inputMode;
   if (o.size) input.size = o.size;
-  const s = fieldState(o.value, o.placeholder);
+  const shown = (v: FieldValue) => lengthText(v, o.unit);
+  const s = fieldState(shown(o.value), shown(o.placeholder) as string | undefined);
   input.value = s.text;
   input.placeholder = s.placeholder;
   input.dataset.state = s.state;
@@ -115,7 +124,7 @@ export function textField<T>(o: FieldOptions<T>): Field {
     error.set('');
     const before = committed;
     committed = input.value;              // the commit may re-render and remove this field
-    const refused = o.commit(r.value, input.value);
+    const refused = o.commit(r.value, o.unit === 'm' && displayUnits() !== 'm' && typeof r.value === 'number' ? String(r.value) : input.value);
     if (typeof refused === 'string') { committed = before; error.set(refused); }
     else if (refused) {
       committed = input.value = before;
@@ -124,8 +133,8 @@ export function textField<T>(o: FieldOptions<T>): Field {
     }
   };
   const unit = o.unit ? document.createElement('span') : null;
-  if (unit) { unit.className = 'unit'; unit.textContent = o.unit!; }
-  const set = (v: string) => { committed = input.value = v; input.dataset.state = v ? 'set' : 'absent'; error.set(''); };
+  if (unit) { unit.className = 'unit'; unit.textContent = o.unit === 'm' ? fieldUnit() : o.unit!; }
+  const set = (v: string) => { committed = input.value = shown(v) as string; input.dataset.state = v ? 'set' : 'absent'; error.set(''); };
   return { input, nodes: [input, ...(unit ? [unit] : []), error.el], error: error.set, set };
 }
 

@@ -1,6 +1,7 @@
 // The Guides tool (#211): drag a wall's edge to pull out a construction guide parallel to it, or click the
 // edge and type the distance. A guide drags to a new distance, takes a typed one, and Delete removes it.
 // Session state only (guide-layer.ts): no command, no undo step, nothing in the house file.
+import { lengthsIn } from '../core/display-units.ts';
 import { guideLayer, guideStroke } from './guide-layer.ts';
 import { guideAt, guideLine, parallel, pull, toLine, type Guide, type GuideFrom, type GuideSpec } from './guides.ts';
 import { optionBar } from './option-bar.ts';
@@ -30,7 +31,7 @@ export class GuideTool extends Tool {
   private edge: GuideSpec | null = null;
   private input: FloatInput | null = null;
   private lastEv: PointerEvent | null = null;
-  private bar: { distance: HTMLInputElement; remove: HTMLButtonElement; clear: HTMLButtonElement; from: { set(v: string): void } } | null = null;
+  private bar: { distance: HTMLInputElement; show(metres: string): void; remove: HTMLButtonElement; clear: HTMLButtonElement; from: { set(v: string): void } } | null = null;
 
   private get layer() { return guideLayer(this.ed); }
   private get selected(): Guide | null { return this.layer.shown().find((g) => g.id === this.layer.selected) ?? null; }
@@ -45,14 +46,14 @@ export class GuideTool extends Tool {
     const from = bar.chips({ id: 'guide-from', label: t('Measure from'), value: this.from,
       options: [{ value: 'face', label: t('Wall face') }, { value: 'centre', label: t('Centre line'), title: t('Where the house file places its walls') }],
       onPick: (v) => this.measureFrom(v as GuideFrom) });
-    const distance = bar.number({ id: 'guide-distance', label: 'distance', unit: 'm', step: 0.01, min: 0, onInput: () => {} }).input;
+    const field = bar.number({ id: 'guide-distance', label: 'distance', unit: 'm', step: 0.01, min: 0, onInput: () => {} }), distance = field.input;
     distance.onchange = () => {
       const problem = distance.value.trim() ? this.setDistance(distance.value) : null;
       if (problem) this.ov.note(problem, 'error', 4000);
     };
     const remove = bar.button({ id: 'guide-remove', label: t('Remove'), title: t('Remove the selected guide (Delete)'), onClick: () => this.remove() }).el;
     const clear = bar.button({ id: 'guide-clear', label: t('Clear all'), title: t('Remove the guides of every floor'), onClick: () => { this.edge = null; this.layer.clear(); this.sync(); } }).el;
-    this.bar = { distance, remove, clear, from };
+    this.bar = { distance, show: field.set, remove, clear, from };
     this.sync();
   }
 
@@ -72,7 +73,7 @@ export class GuideTool extends Tool {
     const target = this.target, b = this.bar, n = this.layer.guides.count;
     if (b) {
       b.distance.disabled = !target;
-      b.distance.value = this.selected ? String(this.selected.offset) : '';
+      b.show(this.selected ? String(this.selected.offset) : '');
       b.remove.disabled = !this.selected;
       b.clear.disabled = !n;
       b.clear.textContent = n ? t('Clear all ({n})', { n }) : t('Clear all');
@@ -93,7 +94,7 @@ export class GuideTool extends Tool {
     this.ov.set('guide-new', s && guideStroke(s, this.fz + 0.05, true, () => this.vp.metresPerPixel()));
     const w = s?.wall;
     const p = s && w ? toLine(at ?? [(w.from[0] + w.to[0]) / 2, (w.from[1] + w.to[1]) / 2], guideLine(s)).foot : null;
-    this.ov.tag('guide-tag', s && t(s.from === 'face' ? msg('{d} m from the wall face') : msg('{d} m from the centre line'), { d: s.offset.toFixed(3) }), p ? this.at3(p, 0.05) : undefined, 'dim');
+    this.ov.tag('guide-tag', s && lengthsIn(t(s.from === 'face' ? msg('{d} m from the wall face') : msg('{d} m from the centre line'), { d: s.offset.toFixed(3) }), [s.offset], 3), p ? this.at3(p, 0.05) : undefined, 'dim');
   }
 
   /** The guide or the wall edge under p: within a few screen pixels at any zoom. */
@@ -117,7 +118,7 @@ export class GuideTool extends Tool {
     const edge = hit && !hit.id ? hit.spec : this.edge;
     this.ov.set('guide-edge', edge && this.edgeLine(edge));
     const s = hit?.id ? hit.spec : null;
-    this.ov.tag('guide-tag', s && t(s.from === 'face' ? msg('{d} m from the wall face') : msg('{d} m from the centre line'), { d: s.offset.toFixed(3) }), p ? this.at3(p, 0.05) : undefined, 'dim');
+    this.ov.tag('guide-tag', s && lengthsIn(t(s.from === 'face' ? msg('{d} m from the wall face') : msg('{d} m from the centre line'), { d: s.offset.toFixed(3) }), [s.offset], 3), p ? this.at3(p, 0.05) : undefined, 'dim');
   }
 
   down(ev: PointerEvent): boolean {

@@ -13,7 +13,7 @@ import { roomGeometry } from '../geom/room-geometry.ts';
 import { footprint, itemFootprint } from '../geom/site-features.ts';
 import { setbackReport } from '../geom/setbacks.ts';
 import { itemRect } from '../cli/render-plan.ts';
-import { defaultLayers, lengthText, type DrawingLayer, type Units } from './drawing.ts';
+import { areaLabel, defaultLayers, lengthText, type DrawingLayer, type Units } from './drawing.ts';
 
 export interface DxfOptions { floor?: string; site?: boolean; layers?: DrawingLayer[]; units?: Units; electrical?: boolean }
 export interface Dxf { dxf: string; layers: Record<string, number>; floor: string }
@@ -85,7 +85,7 @@ function floorPlan(W: Writer, house: House, f: Floor, on: Set<DrawingLayer>, uni
     if (rooms) for (const ring of room.points ? [room.points as P[]] : room.rects.map(([x, y, u, v]) => [[x, y], [u, y], [u, v], [x, v]] as P[])) W.poly('ROOMS', ring);
     if (on.has('labels') || on.has('areas')) {
       const { label, area } = roomGeometry(room);
-      const lines = [on.has('labels') ? room.name || room.key : '', on.has('areas') ? `${area.toFixed(1)} m\u00b2` : ''].filter(Boolean);
+      const lines = [on.has('labels') ? room.name || room.key : '', on.has('areas') ? areaLabel(area, units) : ''].filter(Boolean);
       lines.forEach((s, i) => W.text('ROOM-LABELS', [label[0], label[1] - (i - (lines.length - 1) / 2) * .25], s, .2));
     }
   }

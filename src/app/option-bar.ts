@@ -36,7 +36,8 @@
 // wrap. The CSS is the "option bar" block in style.css; this file only sets classes, so a new control needs
 // no new CSS. Keep this API small: add a control kind only when two tools need it.
 
-import { focusKey, inlineError, readNumber } from './controls.ts';
+import { displayUnits, fieldUnit } from '../core/display-units.ts';
+import { focusKey, inlineError, lengthText, readNumber } from './controls.ts';
 import { t } from './i18n.ts';
 
 export interface ChipOption { value: string; label: string; title?: string; id?: string; key?: string }
@@ -78,11 +79,14 @@ export function pressBarKey(e: KeyboardEvent): boolean {
 }
 export interface Field<T extends HTMLElement> { el: HTMLLabelElement; input: T }
 
+/** A number in the bar. A length is metres to the tool, whatever units the field shows (#474): use get and set, not
+ *  input.value. */
+export interface LengthField extends Field<HTMLInputElement> { get(): string; set(metres: string): void }
 export interface OptionBar {
   chips(o: { id: string; label: string; options: ChipOption[]; value: string; onPick: (v: string) => void;
     native?: { id: string; label: string }; scroll?: boolean }): Chips;
   number(o: { id: string; label: string; unit?: string; step?: number; min?: number; max?: number; required?: boolean; width?: string; value?: string;
-    onInput: (v: string) => void }): Field<HTMLInputElement>;
+    onInput: (v: string) => void }): LengthField;
   select(o: { id: string; label: string; options: [string, string][]; value?: string; onChange: (v: string) => void }): Field<HTMLSelectElement>;
   toggle(o: { id: string; label: string; checked?: boolean; onChange: (on: boolean) => void }): Field<HTMLInputElement>;
   /** A push button (an action, not a choice; #196): `.el` is the button, set `.hidden`, `.disabled` or `aria-pressed` on it. */
@@ -177,27 +181,37 @@ export function optionBar(el: HTMLElement): OptionBar {
       return api;
     },
     number({ id, label, unit, step, min, max, required, width = '5em', value = '', onInput }) {
-      const input = make('input', { type: 'number', id, value });
-      if (step !== undefined) input.step = String(step);
-      if (min !== undefined) input.min = String(min);
-      if (max !== undefined) input.max = String(max);
+      // Metres mode keeps the browser's number field. In other units (#474) the field takes any length as text; the tool
+      // still gets and gives metres.
+      const converted = unit === 'm' && displayUnits() !== 'm';
+      const shown = (metres: string) => (converted ? String(lengthText(metres, 'm') ?? '') : metres);
+      const input = make('input', { type: converted ? 'text' : 'number', id, value: shown(value) });
+      if (converted) { input.inputMode = displayUnits() === 'ft-in' ? 'text' : 'decimal'; if (displayUnits() === 'ft-in') width = `max(${width}, 7em)`; }
+      else {
+        if (step !== undefined) input.step = String(step);
+        if (min !== undefined) input.min = String(min);
+        if (max !== undefined) input.max = String(max);
+      }
+      const unitText = unit === 'm' ? fieldUnit() || undefined : unit;
       input.style.width = width;
-      input.setAttribute('aria-label', unit ? `${label} (${unit})` : label);
+      input.setAttribute('aria-label', unitText ? `${label} (${unitText})` : label);
       const error = inlineError(input);
+      const read = () => readNumber(input.value, { min, max, required, ...(converted ? { unit: 'm' } : {}) });
       // What is wrong with the field, or ''. A number input gives '' for text it cannot read.
       const wrong = () => {
         if (input.validity.badInput) return t('Enter a number');
-        const r = readNumber(input.value, { min, max, required });
-        return r.ok ? '' : r.message + (unit ? ` ${unit}` : '');
+        const r = read();
+        return r.ok ? '' : r.message + (unit && !converted ? ` ${unit}` : '');
       };
+      const get = () => { if (!converted) return input.value; const r = read(); return r.ok && r.value !== null ? String(r.value) : ''; };
       // Only a valid value reaches the tool. The message waits until the typing is done.
-      input.oninput = () => { if (!wrong()) { error.set(''); onInput(input.value); } };
+      input.oninput = () => { if (!wrong()) { error.set(''); onInput(get()); } };
       // a tall bar on a phone scrolls (#198): bring the message into it
       input.onchange = input.onblur = () => { const message = wrong(); error.set(message); if (message) error.el.scrollIntoView({ block: 'nearest' }); };
-      const lab = labelled(id, label, input, unit);
+      const lab = labelled(id, label, input, unitText);
       lab.append(error.el);
       el.append(lab);
-      return { el: lab, input };
+      return { el: lab, input, get, set: (metres: string) => { input.value = shown(metres); } };
     },
     select({ id, label, options, value = '', onChange }) {
       const input = make('select', { id });

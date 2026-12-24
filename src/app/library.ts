@@ -2,6 +2,7 @@
 // the catalogue. A card's picture comes from thumbs.ts (or the item's plan symbol when it has none).
 // Click a card, then click in the view; or drag the card onto the view. Arrows move through the grid.
 
+import { displayUnits, showLength } from '../core/display-units.ts';
 import { CATALOGUE, LIBRARY_MODELS, searchCatalogue, searchLibraryModels, libraryPlacement, type LibraryModel } from './catalogue.ts';
 import { thumbUrl } from './thumbs.ts';
 import { icon } from './icons.ts';
@@ -46,7 +47,9 @@ export function rememberPlaced(type: string): void {
 }
 
 const m = (n: number) => String(Math.round(n * 100) / 100);
-const sizeText = (e: Entry) => `${m(e.size[0])} × ${m(e.size[1])} m`;
+/** Sizes side by side, the unit once in metres. */
+const sizes = (v: number[]) => (displayUnits() === 'm' ? v.map(m).join(' × ') + ' m' : v.map((x) => showLength(x)).join(' × '));
+const sizeText = (e: Entry) => sizes(e.size.slice(0, 2));
 
 function el<K extends keyof HTMLElementTagNameMap>(tag: K, cls = '', text = ''): HTMLElementTagNameMap[K] {
   const x = document.createElement(tag);
@@ -84,7 +87,7 @@ function showPreview(card: HTMLElement, e: Entry): void {
   box.setAttribute('role', 'tooltip');
   const dl = el('dl');
   const row = (k: string, v: string) => dl.append(el('dt', '', k), el('dd', '', v));
-  row(t('Size'), e.size.map(m).join(' × ') + ' m');
+  row(t('Size'), sizes(e.size));
   row(t('Category'), t(e.category));
   row(t('Model'), e.kit ? t('Kit (simple shape)') : t('Built-in model'));
   box.append(picture(e, 'big'), el('h4', '', t(e.name)), dl, el('p', 'muted', t('Click, then click in the view to place it. Or drag it onto the view.')));
@@ -100,7 +103,7 @@ function card(e: Entry, place: (type: string) => void): HTMLButtonElement {
   const b = el('button', 'card');
   b.type = 'button';
   b.dataset.place = e.type;
-  b.title = `${t(e.name)} · ${t(e.category)} · ${e.size.map(m).join(' × ')} m`;
+  b.title = `${t(e.name)} · ${t(e.category)} · ${sizes(e.size)}`;
   b.append(picture(e, 'pic'), el('b', '', t(e.name)), el('small', '', sizeText(e)));
   b.onclick = () => { hidePreview(); place(e.type); };
   b.draggable = true;
@@ -138,7 +141,7 @@ function libraryCard(lm: LibraryModel, place: (type: string, extra?: Record<stri
   const b = el('button', 'card');
   b.type = 'button';
   b.dataset.model = lm.model;
-  b.title = `${lm.name} · ${lm.category} · ${lm.size.map(m).join(' × ')} m`;
+  b.title = `${lm.name} · ${lm.category} · ${sizes(lm.size)}`;
   const url = thumbUrl(lm.model);
   let pic: HTMLElement = el('div', 'pic noimg', t('no picture'));
   if (url) {
@@ -147,7 +150,7 @@ function libraryCard(lm: LibraryModel, place: (type: string, extra?: Record<stri
     img.onerror = () => img.replaceWith(el('div', 'pic noimg', t('no picture')));
     pic = img;
   }
-  b.append(pic, el('b', '', lm.name), el('small', '', `${m(lm.size[0])} × ${m(lm.size[1])} m`));
+  b.append(pic, el('b', '', lm.name), el('small', '', sizes(lm.size.slice(0, 2))));
   b.onclick = () => { const p = libraryPlacement(lm); place(p.type, p.extra); };
   return b;
 }
@@ -157,11 +160,11 @@ function myCard(e: LibraryEntry, place: PlaceItem): HTMLElement {
   const wrap = el('div', 'my-card'), b = el('button', 'card'), edit = el('button', 'my-edit');
   b.type = edit.type = 'button';
   b.dataset.mine = e.id;
-  b.title = `${e.spec.name} · ${e.spec.size.map(m).join(' × ')} m`;
+  b.title = `${e.spec.name} · ${sizes(e.spec.size)}`;
   const url = modelPicture(e.spec);
   let pic: HTMLElement = el('div', 'pic noimg', t('no picture'));
   if (url) { const img = el('img', 'pic'); img.src = url; img.alt = ''; img.draggable = false; pic = img; }
-  b.append(pic, el('b', '', e.spec.name), el('small', '', `${m(e.spec.size[0])} × ${m(e.spec.size[1])} m`));
+  b.append(pic, el('b', '', e.spec.name), el('small', '', sizes(e.spec.size.slice(0, 2))));
   b.onclick = () => place('box', undefined, { id: e.id, spec: e.spec });
   edit.append(icon('pencil'));
   edit.title = t('Change or delete');

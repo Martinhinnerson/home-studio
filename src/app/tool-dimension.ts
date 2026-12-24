@@ -1,3 +1,4 @@
+import { showLength } from '../core/display-units.ts';
 import * as THREE from 'three';
 import type { Editor } from './editor.ts';
 import { ACCENT, marker, polyline } from './overlay.ts';
@@ -38,7 +39,7 @@ function draw(ed: Editor, group: THREE.Group, d: Dimension, key: string, color: 
   line(d.b, end);
   const dx = (x - y) * tick, dy = (y + x) * tick;
   for (const [u, v] of [start, end]) line([u - dx, v - dy], [u + dx, v + dy]);
-  ed.overlay.label(key, length.toFixed(3) + ' m', [(start[0] + end[0]) / 2, (start[1] + end[1]) / 2, z], { className: 'dim' });
+  ed.overlay.label(key, showLength(length, (m) => m.toFixed(3) + ' m'), [(start[0] + end[0]) / 2, (start[1] + end[1]) / 2, z], { className: 'dim' });
 }
 
 export function showDimensions(ed: Editor, visible: boolean): number {

@@ -3,7 +3,7 @@
 // 45° ticks, and hatching as plain clipped lines (pdf.ts draws no SVG patterns). Sheet millimetres, y down.
 // Pure.
 
-import { DrawingFitError, SCALES, SHEETS, lengthText, textWidth, type DrawingScale, type Orientation, type SheetSize, type Units } from './drawing.ts';
+import { DrawingFitError, SCALES, SHEETS, lengthText, textWidth, unitsText, type DrawingScale, type Orientation, type SheetSize, type Units } from './drawing.ts';
 
 export type Pt = [number, number];
 export const FRAME = 10, PAD = 5, TB: [number, number] = [100, 30], STRIP = 30;
@@ -157,7 +157,7 @@ export function frame(S: Ink, p: Placement, o: { sheet: SheetSize; title: string
     S.text([tx + 3, ty + 28.4], o.note, nsz, { anchor: 'start', fill: THIN, data: 'data-tb="note"' });
   }
   S.text([tx + 61, ty + 25], `${o.sheet} ${p.orientation}`, 2.4, { anchor: 'start', data: 'data-tb="sheet"' });
-  S.text([tx + 61, ty + 28.3], `Dimensions in ${o.units}`, 2.2, { anchor: 'start', fill: THIN });
+  S.text([tx + 61, ty + 28.3], `Dimensions in ${unitsText(o.units)}`, 2.2, { anchor: 'start', fill: THIN });
   if (!o.number) S.text([tx + TB[0] - 2, ty + 3.6], 'home-studio', 1.8, { anchor: 'end', fill: THIN });
   S.push('</g>');
   // the scale bar, in the bottom band left of the title block

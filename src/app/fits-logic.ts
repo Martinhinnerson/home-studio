@@ -1,6 +1,7 @@
 // "Does it fit?" (#462): the DOM-free half. What the core's answers (core/feasibility*.ts, #266/#394) look like in
 // plain words and in plan geometry: names instead of ids, how much is missing and where, the layout findings with what
 // each one points at, and the comparison of an alternative's checks. Geometry only, never building rules.
+import { showArea, showLength } from '../core/display-units.ts';
 import { CATALOGUE } from './catalogue.ts';
 import { assess, type Assessment } from '../core/feasibility-checks.ts';
 import { compareFeasibility, type FeasColumn } from '../core/feasibility-compare.ts';
@@ -20,7 +21,7 @@ export const DEFAULT_WALKING = 1.1;
 export const ISLAND_SIZE: [number, number] = (() => { const s = CATALOGUE.find((c) => c.type === 'island')!.size; return [s[0], s[1]]; })();
 
 const nominal = (type: string) => CATALOGUE.find((c) => c.type === type)?.size;
-export const metres = (v: number): string => `${(Math.round(v * 100) / 100 + 0).toFixed(2)} m`;
+export const metres = (v: number): string => showLength(v, (m) => `${(Math.round(m * 100) / 100 + 0).toFixed(2)} m`);
 export const cm = (v: number): string => `${Math.round(v * 100)} cm`;
 
 // ---- names and shapes ----------------------------------------------------------------------------------------
@@ -215,7 +216,7 @@ export function compareRows(now: { house: House; clearance: number }, alt: { hou
     both(t('Appliance doors without room'), (x) => x.checks.appliances),
     both(t('Windows blocked, or rooms without one'), (x) => x.checks.windows),
     both(t('Things overlapping'), (x) => x.checks.clearance),
-    both(t('Floor area'), (x) => `${x.area.toFixed(1)} m²`),
+    both(t('Floor area'), (x) => showArea(x.area, (a) => `${a.toFixed(1)} m²`)),
     both(t('Rooms'), (x) => x.rooms),
     alone(t('Furniture to move or remove'), c[1]!.furniture.moved.length + c[1]!.furniture.removed.length),
     ...(scope ? [alone(t('Wall taken down'), metres(scope.wallsDemolished)), alone(t('Wall built'), metres(scope.wallsNew))] : []),

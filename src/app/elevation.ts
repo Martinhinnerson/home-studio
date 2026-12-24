@@ -1,3 +1,4 @@
+import { showLength } from '../core/display-units.ts';
 import type { Site } from '../core/spec.ts';
 import { groundAt, solveTerrain } from '../geom/terrain.ts';
 import { LIB } from '../geom/furniture.ts';
@@ -113,7 +114,7 @@ export function elevationInspector(ed: Editor, s: Selection): HTMLElement | null
   if (e.height !== null && e.top !== null) {
     input('height', t('Height'), e.height);
     input('top', t('Top'), e.top);
-    note.textContent = t('World top ') + e.worldTop + ' m';
+    note.textContent = t('World top ') + showLength(e.worldTop ?? 0, (m) => m + ' m');
   } else note.textContent = t('World placement ') + r3(e.datum + e.base) + t(' m · model-specific height');
   group.append(note);
   return group;

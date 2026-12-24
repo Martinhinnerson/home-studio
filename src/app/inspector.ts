@@ -1,6 +1,7 @@
 // Plain words for what is selected: a friendly name, where it is in the house, and an icon. The
 // inspector's header and the context bar use them; the file path stays under Advanced.
 
+import { showLength } from '../core/display-units.ts';
 import { allPlants, houseNow, isPlantingPath, plantingTitle } from './planting-logic.ts';
 import type { Editor, Selection } from './editor.ts';
 import { roofAt } from '../core/roof-level.ts';
@@ -75,7 +76,7 @@ export function describe(ed: Editor, s: Selection): Described {
   if (isTerrainPath(s.path)) {           // a spot height, contour line or pad (#154)
     const point = s.path[2] === 'points', h = Number(value?.h ?? 0);
     const what = point ? t('Spot height') : value?.flat ? t('Pad') : t('Contour line');
-    return { icon: 'terrain', title: String(value?.name || what), where: join(t('Site'), what.toLowerCase(), `${h > 0 ? '+' : ''}${fmt(h)} m`) };
+    return { icon: 'terrain', title: String(value?.name || what), where: join(t('Site'), what.toLowerCase(), `${h > 0 ? '+' : ''}${showLength(h, (m) => `${fmt(m)} m`)}`) };
   }
   if (s.path[0] === 'floors') {
     const list = String(s.path[2]);

@@ -1,6 +1,7 @@
 // The editor's "Export drawing set" (File menu, #426): the current draft as one PDF, a page per floor
 // (src/export/drawing-set.ts). Built in the page, so it needs no server and works in the static demo.
 
+import { imperial } from '../core/display-units.ts';
 import type { House } from '../core/spec.ts';
 import type { Alternative } from '../core/alternatives.ts';
 import type { PresetName } from '../export/presets.ts';
@@ -101,7 +102,7 @@ export function drawingSetDialog(draft: () => { house: House; raw: any; text?: s
         if ('error' in plan) { alert.textContent = t('This alternative cannot be shown: {n}', { n: plan.error }); return; }
         phases = plan.renovation;
       }
-      const set = drawingSet(now.house, { paper: choice.paper, scale: choice.scale, site: !!choice.site, schedules: !!choice.schedules,
+      const set = drawingSet(now.house, { ...(imperial() ? { units: 'ft-in' as const } : {}), paper: choice.paper, scale: choice.scale, site: !!choice.site, schedules: !!choice.schedules,
         // the electrical preset already is the electrical plan
         electrical: !!choice.electrical && choice.preset !== 'electrical', sections: !!choice.sections, raw: now.raw,
         preset: choice.preset || undefined, layers: choice.layers, renovation: phases });

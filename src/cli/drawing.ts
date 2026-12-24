@@ -1,13 +1,13 @@
 // home-studio drawing <house.yaml> --out FILE.svg|.png|.pdf [--floor ID|site] [--sheet A4|A3]
 //   [--scale 50|100|200|500] [--orientation landscape|portrait] [--title TEXT] [--dpi N] [--layers a,b]
-//   [--no-furniture] [--grid] [--codes] [--units mm|m] [--levels] [--note TEXT] [--list FILE.csv] ...
+//   [--no-furniture] [--grid] [--codes] [--units mm|m|ft-in] [--levels] [--note TEXT] [--list FILE.csv] ...
 // A measured floor plan (or the site plan) on a sheet at a standard scale: print it at 100 %.
 
 import { readFile, writeFile } from 'node:fs/promises';
 import { dirname, extname, resolve } from 'node:path';
 import { loadHouse, problemText } from '../core/index.ts';
 import type { House } from '../core/spec.ts';
-import { defaultLayers, DRAWING_LAYERS, DrawingFitError, drawingSvg, measurementCsv, measurementList, type DrawingLayer, type DrawingOptions } from '../export/drawing.ts';
+import { defaultLayers, DRAWING_LAYERS, DrawingFitError, drawingSvg, measurementCsv, measurementList, UNITS, type DrawingLayer, type DrawingOptions, type Units } from '../export/drawing.ts';
 import { parseOverlay } from '../core/overlay.ts';
 import { svgToPdf } from '../export/pdf.ts';
 import { PRESET_NAMES, overrideLayers, presetOptions } from '../export/presets.ts';
@@ -27,7 +27,7 @@ const HELP = `usage: home-studio drawing <house.yaml> --out FILE.svg|.png|.pdf|.
                          --no-labels (room names), --no-dims (outer dimension chains), --no-openings (opening
                          widths), --no-north, --no-scalebar, --no-rooms, --no-walls, --grid (1 m grid),
                          --codes (door and window codes D1, W1 ... as in the list). Also --furniture off|on.
-  --units mm|m           the figures on the dimensions (default mm)
+  --units mm|m|ft-in     the figures on the dimensions (default mm); ft-in also gives areas in ft²
   --overlay above:0.3    another level as a faint reference (above, below, floor id; :opacity)
   --levels               the title block also gives the floor's level and height
   --note TEXT            a free line in the title block
@@ -108,8 +108,8 @@ export async function runDrawing(argv: string[]) {
     o.layers = DRAWING_LAYERS.filter((l) => on.has(l));
   }
   if (opt.units) {
-    if (opt.units !== 'mm' && opt.units !== 'm') { console.error('--units: mm or m'); process.exit(1); }
-    o.units = opt.units;
+    if (!UNITS.includes(opt.units as Units)) { console.error('--units: mm, m or ft-in'); process.exit(1); }
+    o.units = opt.units as Units;
   }
   if (opt.overlay) {
     try { o.overlay = parseOverlay(opt.overlay); } catch (e) { console.error(`--overlay: ${(e as Error).message}`); process.exit(1); }

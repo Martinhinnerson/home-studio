@@ -1,3 +1,4 @@
+import { displayUnits, lengthsIn, showLength } from '../core/display-units.ts';
 import { groundAt, solveTerrain } from '../geom/terrain.ts';
 // Moving, turning and copying furniture (F07), part of the Select tool since #360 (tools.ts): drag furniture in the plan or in 3D on the plane through the grabbed point,
 // snapping its footprint to wall faces and to other items' edges and centres (snapFootprint, ranked
@@ -303,7 +304,7 @@ export abstract class MoveTool extends Tool {
     this.showGuides(d.snap);
     this.showClearances({ id: lead.uid, at: d.to, size: lead.size, rot: lead.rot }, d.z);
     const dx = d.to[0] - lead.at[0], dy = d.to[1] - lead.at[1];
-    this.ov.tag('mv-pos', `${d.copy ? t('copy · ') : ''}${d.to[0].toFixed(2)}, ${d.to[1].toFixed(2)} · ${t('moved {d} m', { d: Math.hypot(dx, dy).toFixed(2) })}`, [d.to[0], d.to[1], d.z + 0.3], 'plain');
+    this.ov.tag('mv-pos', `${d.copy ? t('copy · ') : ''}${displayUnits() === 'm' ? `${d.to[0].toFixed(2)}, ${d.to[1].toFixed(2)}` : `${showLength(d.to[0])}, ${showLength(d.to[1])}`} · ${lengthsIn(t('moved {d} m', { d: Math.hypot(dx, dy).toFixed(2) }), [Math.hypot(dx, dy)])}`, [d.to[0], d.to[1], d.z + 0.3], 'plain');
   }
 
   private dragTurn(d: Extract<Drag, { mode: 'turn' }>, ev: PointerEvent): void {
@@ -622,7 +623,7 @@ export abstract class MoveTool extends Tool {
     const knob: [number, number, number] = [x,y,z+by];
     this.ov.set('mv-lift-line', polyline([[x,y,z+by-0.35], knob], '#1868bb'));
     this.ov.set('mv-lift-knob', marker(knob, '#1868bb', this.vp.metresPerPixel() * 7));
-    this.ov.tag('mv-lift-base', 'Z ' + r3(lift.base + by) + ' m', knob);
+    this.ov.tag('mv-lift-base', 'Z ' + showLength(lift.base + by, (m) => r3(m) + ' m'), knob);
   }
 
   private drawRing(m: Member, z: number, hot: boolean): void {
@@ -648,7 +649,7 @@ export abstract class MoveTool extends Tool {
     if (this.outdoor(it.id)) return;
     for (const c of wallClearances(it, this.walls)) {
       this.ov.set('mv-gap-' + c.side, polyline([[c.from[0], c.from[1], z + 0.05], [c.to[0], c.to[1], z + 0.05]], '#5f6b73'));
-      this.ov.tag('mv-gap-' + c.side, `${c.d.toFixed(2)} m`, [(c.from[0] + c.to[0]) / 2, (c.from[1] + c.to[1]) / 2, z + 0.05], 'dim');
+      this.ov.tag('mv-gap-' + c.side, `${showLength(c.d)}`, [(c.from[0] + c.to[0]) / 2, (c.from[1] + c.to[1]) / 2, z + 0.05], 'dim');
     }
   }
 

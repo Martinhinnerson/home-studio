@@ -3,6 +3,7 @@
 // will grow are shown, from the core's own generator, so what is left out (the house, paths, decks, water) shows
 // before letting go. The logic is in planting-logic.ts.
 
+import { displayUnits, showLength } from '../core/display-units.ts';
 import * as THREE from 'three';
 import { groundAt, solveTerrain } from '../geom/terrain.ts';
 import { obstacles, type Obstacles } from '../geom/planting.ts';
@@ -47,7 +48,7 @@ export class PlantingTool extends Tool {
       onPick: (v) => { this.mode = v as 'plant' | 'erase'; sync(); } });
     const kind = bar.select({ id: 'plant-kind', label: t('Plants'), value: this.preset, options: PRESETS.map((p) => [p.id, t(p.label)]), onChange: (v) => { this.preset = v; } });
     bar.chips({ id: 'plant-widths', label: t('Brush width'), value: String(this.width),
-      options: WIDTHS.map((w) => ({ value: String(w), label: `${w} m`, title: t('{w} m wide', { w }) })),
+      options: WIDTHS.map((w) => ({ value: String(w), label: showLength(w, (m) => `${m} m`), title: displayUnits() === 'm' ? t('{w} m wide', { w }) : '' })),
       onPick: (v) => { this.width = Number(v); } });
     const density = bar.select({ id: 'plant-density', label: t('Density'), value: String(this.density), options: DENSITIES, onChange: (v) => { this.density = Number(v); } });
     const sync = () => {

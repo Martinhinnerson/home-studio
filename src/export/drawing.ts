@@ -6,6 +6,7 @@
 // north up: y north). Pure: no file system, no DOM; the CLI (src/cli/drawing.ts) and the editor
 // (src/app/drawing-export.ts) call it. Tested in test/export-drawing.test.ts.
 
+import { feetInches, showArea } from '../core/display-units.ts';
 import type { Door, Floor, House, Rect, Side, Wall } from '../core/spec.ts';
 import { planLayers, type Layer } from '../cli/render-plan.ts';
 import { planBounds } from '../app/plan.ts';
@@ -32,7 +33,10 @@ export type DrawingScale = 50 | 100 | 200 | 500;
 export const SCALES: DrawingScale[] = [50, 100, 200, 500];
 /** Landscape width x height, mm. */
 export const SHEETS: Record<SheetSize, [number, number]> = { A4: [297, 210], A3: [420, 297], A2: [594, 420], A1: [841, 594] };
-export type Units = 'mm' | 'm';
+export type Units = 'mm' | 'm' | 'ft-in';
+export const UNITS: readonly Units[] = ['mm', 'm', 'ft-in'];
+/** The units as the title block names them. */
+export const unitsText = (u: Units): string => (u === 'ft-in' ? 'feet and inches' : u);
 /** What can be on a sheet. rooms: the floor fills; walls: walls, openings and door swings; furniture:
  *  furniture symbols (site: outdoor things); labels: room names (site: feature names); areas: room areas;
  *  dims: the outer dimension chains; openings: widths of the inner openings; codes: door/window codes
@@ -52,7 +56,7 @@ export interface DrawingOptions {
   scale?: DrawingScale;      // default: the most detailed standard scale that fits
   title?: string;            // default the house's name
   layers?: DrawingLayer[];   // default DEFAULT_LAYERS (all but grid and codes)
-  units?: Units;             // the figures on the dimensions: mm (default) or m
+  units?: Units;             // the figures on the dimensions: mm (default), m, or ft-in (areas then in ft²)
   levels?: boolean;          // the title block also gives the floor level and ceiling height (floors)
   note?: string;             // a free line in the title block (e.g. 'Drawn from the model, not measured')
   date?: Date | string;      // the title block's date (default today)
@@ -115,7 +119,8 @@ const INK = '#1d2321', THIN = '#56605c', DIM = '#1d2321', OPEN = '#0b4f8a', HEAD
 const f2 = (n: number) => String(Math.round(n * 100) / 100);
 const esc = (s: string) => s.replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;').replaceAll('"', '&quot;');
 /** A length as a figure: millimetres, or metres with two decimals. */
-export const lengthText = (m: number, units: Units = 'mm') => units === 'm' ? m.toFixed(2) : mmText(m);
+export const lengthText = (m: number, units: Units = 'mm') => units === 'm' ? m.toFixed(2) : units === 'ft-in' ? feetInches(m) : mmText(m);
+export const areaLabel = (a: number, units: Units = 'mm') => showArea(a, (v) => `${v.toFixed(1)} m²`, units === 'ft-in' ? 'ft-in' : 'm');
 /** Millimetres, grouped in thousands with a thin space: 12 345. */
 export const mmText = (m: number) => { const v = String(Math.round(m * 1000)); return v.length <= 4 ? v : v.slice(0, -3) + ' ' + v.slice(-3); };
 /** Rough Helvetica/Arial width of a text, in units of its font size. */
@@ -534,7 +539,7 @@ export function drawingSvg(house: House, opts: DrawingOptions = {}): Drawing {
   if (!SHEETS[sheet]) throw Error(`Sheet '${sheet}': use A4, A3, A2 or A1`);
   const layers = new Set(opts.layers ?? defaultLayers(opts.floor === 'site'));
   const units: Units = opts.units ?? 'mm';
-  if (units !== 'mm' && units !== 'm') throw Error(`Units '${units}': use mm or m`);
+  if (!UNITS.includes(units)) throw Error(`Units '${units}': use mm, m or ft-in`);
   const site = opts.floor === 'site';
   const floor = site ? undefined : opts.floor ? house.floors.find((f) => f.id === opts.floor) : house.floors[0];
   if (!site && !floor) throw Error(`No floor '${opts.floor}'; floors: ${house.floors.map((f) => f.id).join(', ')}, site`);
@@ -729,12 +734,12 @@ export function drawingSvg(house: House, opts: DrawingOptions = {}): Drawing {
       const into = (g: string[]) => (t: () => void) => { const n = S.parts.length; t(); g.push(...S.parts.splice(n)); };
       for (const room of floor!.rooms) {
         const g = roomGeometry(room), at = toSheet(g.label as P);
-        const name = room.name || room.key, roomW = (g.bounds[2] - g.bounds[0]) * K - 2, areaText = `${g.area.toFixed(1)} m²`;
+        const name = room.name || room.key, roomW = (g.bounds[2] - g.bounds[0]) * K - 2, areaText = areaLabel(g.area, units);
         const bw = g.bounds[2] - g.bounds[0], bh = g.bounds[3] - g.bounds[1];
         const sizeText = sizes && Math.abs(bw * bh - g.area) < 0.005 * Math.max(1, g.area) ? `${lengthText(bw, units)} × ${lengthText(bh, units)}` : '';
         let size = 3 * ts;
         while (size > 1.6 && textWidth(name, size, true) > roomW) size -= .1;
-        const usable = headroom?.areas.get(room.key), usableText = usable === undefined ? '' : `≥ 1.9 m: ${usable.toFixed(1)} m²`;
+        const usable = headroom?.areas.get(room.key), usableText = usable === undefined ? '' : `≥ ${units === 'ft-in' ? feetInches(1.9) : '1.9 m'}: ${areaLabel(usable, units)}`;
         const plate = Math.max(names ? textWidth(name, size, true) : 0, areas ? textWidth(areaText, size * .8) : 0, textWidth(usableText, size * .7), textWidth(sizeText, size * .7)) + 2;
         const top = names ? at[1] - size * 1.05 : at[1] - size * .5, h = (names && areas ? size * 2.35 : names ? size * 1.4 : size * 1.1) + (sizeText ? size * .9 : 0) + (usableText ? size * .9 : 0);
         plates.push(`<rect x="${f2(at[0] - plate / 2)}" y="${f2(top)}" width="${f2(plate)}" height="${f2(h)}" rx=".6" fill="#fff" fill-opacity=".85"/>`);
@@ -891,7 +896,7 @@ export function drawingSvg(house: House, opts: DrawingOptions = {}): Drawing {
     S.text([tx + 3, ty + 17], floorName, 3.4, { weight: 600, anchor: 'start', data: 'data-tb="floor"' });
     S.text([tx + 61, ty + 17], `Scale 1:${scale}`, 3.2, { weight: 600, anchor: 'start', data: 'data-tb="scale"' });
     const phaseNote = opts.phase ? (opts.phase.view === 'demolition' ? 'Demolition plan' : 'Proposed plan') : '';
-    const extra = [phaseNote, opts.levels && floor ? `Level ${floor.z >= 0 ? '+' : ''}${floor.z.toFixed(2)} m · height ${floor.height.toFixed(2)} m` : '', opts.note ?? ''].filter(Boolean).join(' · ');
+    const extra = [phaseNote, opts.levels && floor ? `Level ${floor.z >= 0 ? '+' : ''}${units === 'ft-in' ? `${feetInches(floor.z)} · height ${feetInches(floor.height)}` : `${floor.z.toFixed(2)} m · height ${floor.height.toFixed(2)} m`}` : '', opts.note ?? ''].filter(Boolean).join(' · ');
     S.text([tx + 3, extra ? ty + 24.4 : ty + 26.5], dateText(opts.date), 2.6, { anchor: 'start', data: 'data-tb="date"' });
     if (extra) {
       let nsz = 2.2;
@@ -899,7 +904,7 @@ export function drawingSvg(house: House, opts: DrawingOptions = {}): Drawing {
       S.text([tx + 3, ty + 28.4], extra, nsz, { anchor: 'start', fill: THIN, data: 'data-tb="note"' });
     }
     S.text([tx + 61, ty + 25], `${sheet} ${orientation}`, 2.4, { anchor: 'start', data: 'data-tb="sheet"' });
-    S.text([tx + 61, ty + 28.3], `Dimensions in ${units}`, 2.2, { anchor: 'start', fill: THIN });
+    S.text([tx + 61, ty + 28.3], `Dimensions in ${unitsText(units)}`, 2.2, { anchor: 'start', fill: THIN });
     S.text([tx + TB[0] - 2, ty + 3.6], 'home-studio', 1.8, { anchor: 'end', fill: THIN });
     S.push('</g>');
 

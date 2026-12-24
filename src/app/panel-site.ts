@@ -2,6 +2,7 @@
 // (type, size, material, height, steps, gates), and the Site level's overview in the House tab. The
 // panel passes its own row and field builders (SiteUi) so these look like the rest of the inspector.
 
+import { showArea, showLength } from '../core/display-units.ts';
 import { FEATURE_TYPES } from '../core/site-features.ts';
 import { applyCommands, type EditCommand } from './commands.ts';
 import type { Path } from './document.ts';
@@ -60,7 +61,7 @@ export function featureSections(ui: SiteUi, s: Selection, v: any): boolean {
   const thick = v.thickness !== undefined ? 'thickness' : 'width';
   ui.add(t('Size'),
     line && ui.row(t('Width'), ui.num([...p, thick], v[thick], 'm', fmt(Number(home?.width ?? def.width ?? 0)))),
-    ui.row(line ? t('Length') : t('Area'), h('span', { class: 'ro' }, line ? fmt(Math.round(featureSize(pts, false, !!home?.closed) * 100) / 100) + ' m' : fmt(Math.round(featureSize(pts, true) * 100) / 100) + ' m²')),
+    ui.row(line ? t('Length') : t('Area'), h('span', { class: 'ro' }, line ? showLength(featureSize(pts, false, !!home?.closed), (m) => fmt(Math.round(m * 100) / 100) + ' m') : showArea(featureSize(pts, true), (a) => fmt(Math.round(a * 100) / 100) + ' m²'))),
     HEIGHT_TYPES.includes(type) && ui.row(type === 'deck' || type === 'terrace' ? t('Height above ground') : type === 'wall' && v.retain ? t('Parapet') : t('Height'), ui.num([...p, 'height'], v.height, 'm', fmt(Number(home?.height ?? def.height ?? 0)))),
     type === 'pool' && ui.row(t('Depth'), ui.num([...p, 'depth'], v.depth, 'm', '1.4')),
     ui.row(type === 'pool' ? t('Rim level above ground') : t('Raised by'), ui.num([...p, 'z'], v.z, 'm', '0')));
@@ -140,7 +141,7 @@ export function siteOverview(el: HTMLElement, ed: Editor): void {
     const b = h('button', { 'data-feature': f.uid }) as HTMLButtonElement;
     b.title = f.src;
     b.onclick = () => ed.select(ed.selectionFrom({ uid: f.uid }));
-    b.append(h('span', {}, f.name), h('span', {}, f.shape === 'line' ? fmt(Math.round(featureSize(f.points, false, f.closed) * 10) / 10) + ' m' : fmt(Math.round(featureSize(f.points, true) * 10) / 10) + ' m²'));
+    b.append(h('span', {}, f.name), h('span', {}, f.shape === 'line' ? showLength(featureSize(f.points, false, f.closed), (m) => fmt(Math.round(m * 10) / 10) + ' m') : showArea(featureSize(f.points, true), (a) => fmt(Math.round(a * 10) / 10) + ' m²')));
     list.append(b);
   }
   el.append(list);

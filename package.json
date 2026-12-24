@@ -31,6 +31,7 @@
     "test:chat": "bun test/browser/chat.ts",
     "test:assets-panel": "bun test/browser/assets-panel.ts",
     "test:controls": "bun test/browser/controls.ts",
+    "test:units": "bun test/browser/units.ts",
     "test:canvas-keys": "bun test/browser/canvas-keys.ts",
     "test:find": "bun test/browser/find.ts",
     "test:fits": "bun test/browser/fits.ts",

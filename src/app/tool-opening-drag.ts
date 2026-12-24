@@ -3,6 +3,7 @@
 // over the wall's line (in 3D where the pointer is on the wall, not on the floor behind it), the
 // ghost shows with the free wall either side and its distances from both ends, and the release
 // commits one opening.move (one undo step). Also the ghost and its spans for the Openings tool.
+import { lengthsIn, showLength } from '../core/display-units.ts';
 import type { Editor } from './editor.ts';
 import type { EditCommand } from './commands.ts';
 import { floorSetting, floorWalls } from './edits.ts';
@@ -123,11 +124,11 @@ export class OpeningSlider {
       const { before, after } = v.sides;
       this.ov.set('op-dim-before', before.width > 0.005 ? polyline(dim(before.from, before.to), col) : null);
       this.ov.set('op-dim-after', after.width > 0.005 ? polyline(dim(after.from, after.to), col) : null);
-      this.ov.tag('op-before', before.width > 0.005 ? `${before.width.toFixed(2)} m` : null, this.at3(along((before.from + before.to) / 2, face), dz), 'dim');
-      this.ov.tag('op-after', after.width > 0.005 ? `${after.width.toFixed(2)} m` : null, this.at3(along((after.from + after.to) / 2, face), dz), 'dim');
+      this.ov.tag('op-before', before.width > 0.005 ? `${showLength(before.width)}` : null, this.at3(along((before.from + before.to) / 2, face), dz), 'dim');
+      this.ov.tag('op-after', after.width > 0.005 ? `${showLength(after.width)}` : null, this.at3(along((after.from + after.to) / 2, face), dz), 'dim');
     }
     const centred = Math.abs(centre - L / 2) < 0.0005;
-    this.ov.tag('op-at', t('{a} m from the start · {b} m from the end', { a: off.toFixed(2), b: (L - off - width).toFixed(2) }) + (centred ? t(' · centred') : ''), this.at3(along(centre), head + 0.2), ok ? 'plain' : 'error');
+    this.ov.tag('op-at', lengthsIn(t('{a} m from the start · {b} m from the end', { a: off.toFixed(2), b: (L - off - width).toFixed(2) }), [off, L - off - width]) + (centred ? t(' · centred') : ''), this.at3(along(centre), head + 0.2), ok ? 'plain' : 'error');
     const errors = v?.issues.filter((i) => i.severity === 'error') ?? [];
     const warnings = v?.issues.filter((i) => i.severity === 'warning') ?? [];
     this.ov.note(errors.length ? errors.map((i) => i.message).join('; ') : warnings.length ? warnings.map((i) => i.message).join('; ') : null, errors.length ? 'error' : 'warning');

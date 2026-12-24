@@ -1,3 +1,4 @@
+import { showArea as areaLabel } from '../core/display-units.ts';
 import { DEVICE_SYMBOL_RADIUS, deviceSymbols, devicesSvg } from './plan-devices.ts';
 import type { Floor, Rect } from '../core/spec.ts';
 import { roomGeometry } from '../geom/room-geometry.ts';
@@ -32,7 +33,7 @@ export function planBounds(f: Floor): Rect {
 /** A room's label (the card's: the name 600 12 px, the area 500 11 px beneath, left off a tiny room, a white halo). */
 export function roomLabelSvg(name: string, x: number, y: number, area: number, scale = 1, showArea = true): string {
   const tiny = area <= .5 || !showArea;
-  return `<text transform="translate(${x} ${y}) scale(1 -1)" text-anchor="middle" font-family="Helvetica Neue, Helvetica, Arial, sans-serif" font-size="${+(.18*scale).toFixed(4)}" font-weight="600" stroke="white" stroke-width=".06" paint-order="stroke" fill="${LABEL}">${text(name)}${tiny ? '' : `<tspan x="0" dy="${+(.23*scale).toFixed(4)}" font-size="${+(.165*scale).toFixed(4)}" font-weight="500">${area.toFixed(2)} m²</tspan>`}</text>`;
+  return `<text transform="translate(${x} ${y}) scale(1 -1)" text-anchor="middle" font-family="Helvetica Neue, Helvetica, Arial, sans-serif" font-size="${+(.18*scale).toFixed(4)}" font-weight="600" stroke="white" stroke-width=".06" paint-order="stroke" fill="${LABEL}">${text(name)}${tiny ? '' : `<tspan x="0" dy="${+(.23*scale).toFixed(4)}" font-size="${+(.165*scale).toFixed(4)}" font-weight="500">${areaLabel(area)}</tspan>`}</text>`;
 }
 
 /** House coordinates stay north-up until the single SVG reflection. */

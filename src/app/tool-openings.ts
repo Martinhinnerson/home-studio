@@ -1,6 +1,7 @@
 // The openings tool (W04): hover a wall for a ghost of the opening with the free wall either side
 // (openingHost), click to add it (opening.add), drag one along its wall (opening.move), type an
 // exact offset from either end, X / Shift+X flip a door's hinge / swing (opening.set flip).
+import { showLength } from '../core/display-units.ts';
 import type { Editor } from './editor.ts';
 import type { EditCommand } from './commands.ts';
 import { openingAt } from './edits.ts';
@@ -67,8 +68,8 @@ export class OpeningTool extends Tool {
       options: [{ value: 'door', label: t('Door') }, { value: 'window', label: t('Window') }, { value: 'open', label: t('Opening') }, { value: 'roofwin', label: t('Roof window'), title: t('A window in a roof\'s slope: point at the roof') }],
       onPick: (v) => { this.onRoof = v === 'roofwin'; if (!this.onRoof) this.kind = v as Kind; this.clearHover(); } });
     const presets = bar.chips({ id: 'op-presets', label: t('Width'), value: this.width,
-      options: [{ value: '', label: t('Auto'), title: t('The kind\'s usual width') }, ...['0.6', '0.8', '0.9', '1.2', '1.5'].map((v) => ({ value: v, label: `${Math.round(+v * 100)} cm` }))],
-      onPick: (v) => { this.width = v; custom.input.value = v; } });
+      options: [{ value: '', label: t('Auto'), title: t('The kind\'s usual width') }, ...['0.6', '0.8', '0.9', '1.2', '1.5'].map((v) => ({ value: v, label: showLength(+v, (m) => `${Math.round(m * 100)} cm`) }))],
+      onPick: (v) => { this.width = v; custom.set(v); } });
     const custom = bar.number({ id: 'op-w', label: t('custom'), unit: 'm', step: 0.05, min: 0.2, value: this.width,
       onInput: (v) => { this.width = v; presets.set(v); } });
   }

@@ -4,6 +4,7 @@
 // or clicked stair gets handles: run (the far end), width (the first flight's inner edge) and, for an
 // L or U stair, turn (the far side across: drag it over the first flight to turn the other way).
 // Everything goes through the command layer (stair.add / stair.set), one undo step per commit.
+import { displayUnits, showLength } from '../core/display-units.ts';
 import * as THREE from 'three';
 import type { Side, Stair } from '../core/spec.ts';
 import { stairChecks, stairLayout, type V2 } from '../geom/stair-layout.ts';
@@ -191,7 +192,7 @@ export class StairTool extends Tool {
     const above = this.gap();
     const warn = stairChecks(st, this.floorHeight(), above);
     const top = walk.at(-1);
-    this.ov.tag('stair', t('{steps} steps · {cm} cm each · rise {rise} m', { steps: L.steps, cm: (L.riser * 100).toFixed(1), rise: L.rise.toFixed(2) }) + (above ? ' → ' + above.id : ''),
+    this.ov.tag('stair', (displayUnits() === 'm' ? t('{steps} steps · {cm} cm each · rise {rise} m', { steps: L.steps, cm: (L.riser * 100).toFixed(1), rise: L.rise.toFixed(2) }) : t('{steps} steps · {each} each · rise {rise}', { steps: L.steps, each: showLength(L.riser), rise: showLength(L.rise) })) + (above ? ' → ' + above.id : ''),
       top ? [top[0], top[1], top[2] + 0.05] : undefined, 'plain');
     if (warn.length) this.ov.note(warn[0], 'warning'); else this.ov.clearNote();
   }

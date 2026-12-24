@@ -1,6 +1,7 @@
 // The Materials tab's "where used" page and safe replace (#449). The places a material is on walls and floors come
 // from a preview of material.replace itself, so what the list and the dialog say is what the command does; the other
 // places that name it (furniture, roofs, the site …) are listed beside them.
+import { showArea } from '../core/display-units.ts';
 import type { HouseDocument, Path } from '../core/document.ts';
 import { materialRefs } from '../core/material-catalogue.ts';
 import { replaceMaterial, type ReplaceChange, type ReplaceResult, type ReplaceSkip } from '../core/ops/material-replace.ts';
@@ -108,7 +109,7 @@ const el = <K extends keyof HTMLElementTagNameMap>(tag: K, cls = '', text = ''):
   if (text) x.textContent = text;
   return x;
 };
-const areaText = (a?: number) => (a ? `${a.toFixed(1)} m²` : '');
+const areaText = (a?: number) => (a ? showArea(a, (v) => `${v.toFixed(1)} m²`) : '');
 
 /** Rows grouped under where they are; `choose` makes the selectable ones buttons; `note` adds a second line. */
 export function placeList(places: Place[], choose?: (p: Place) => (() => void) | null, note?: (p: Place) => string): HTMLElement {

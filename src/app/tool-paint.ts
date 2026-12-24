@@ -3,6 +3,7 @@
 // full-height band of the wall's finish (never a part of its own), through the command layer
 // (`wall.paint`, one undo step). Alt-click, or "Whole wall line", paints the whole face as before.
 // Shift-click picks a material up.
+import { displayUnits, showLength } from '../core/display-units.ts';
 import { materialField } from './materials-library.ts';
 import { swatchColor } from './panel.ts';
 import { setItemMaterial, setRoomFloor } from './edits.ts';
@@ -209,7 +210,7 @@ export class PaintTool extends Tool {
     const poly = [at(a, t / 2), at(e, t / 2), at(e, t / 2 + 0.03), at(a, t / 2 + 0.03)];
     this.ov.set('paint-face', prismEdges(poly, this.fz + 0.01, this.fz + b.floor.height - 0.01, DRAW));
     const mid = at((a + e) / 2, t / 2 + 0.05);
-    this.ov.tag('paint-face', `${seg.whole ? 'whole face' : 'this part'} · ${(e - a).toFixed(2)} m`, [mid[0], mid[1], this.fz + 0.1], 'plain');
+    this.ov.tag('paint-face', `${seg.whole ? 'whole face' : 'this part'} · ${showLength((e - a))}`, [mid[0], mid[1], this.fz + 0.1], 'plain');
   }
 
   /** The face segment last painted (for checks). */
@@ -227,7 +228,7 @@ export class PaintTool extends Tool {
     const c = changes[0] ?? {};
     this.lastPainted = { src: h.wall.src, side: h.side, a: c.a, b: c.b, whole: !!c.whole };
     this.ed.select(this.ed.selectionFrom({ src: h.wall.src }));
-    this.ed.toast(`${h.wall.src}: ${h.side} ${c.whole ? 'face' : `${(+c.a).toFixed(2)}–${(+c.b).toFixed(2)} m`} = ${this.material}`);
+    this.ed.toast(`${h.wall.src}: ${h.side} ${c.whole ? 'face' : `${displayUnits() === 'm' ? `${(+c.a).toFixed(2)}–${(+c.b).toFixed(2)} m` : `${showLength(+c.a)}–${showLength(+c.b)}`}`} = ${this.material}`);
   }
 
   sampleAt(ev: PointerEvent): void {

@@ -1,4 +1,5 @@
 // What the Devices tool places electrical points with (#435): the chosen kind and height, and the wall face they take.
+import { fieldUnit } from '../core/display-units.ts';
 import { DEFAULT_HEIGHT } from '../core/electrical.ts';
 import type { ElectricalType } from '../core/spec.ts';
 import { numberField } from './controls.ts';
@@ -36,7 +37,7 @@ export class PointPlacer {
       commit: (v) => { this.typed = v; },
     });
     field.input.size = 5;
-    label.append(t('Height above floor') + ' ', field.input, ' m', field.nodes[field.nodes.length - 1]!);
+    label.append(t('Height above floor') + ' ', field.input, ` ${fieldUnit()}`, field.nodes[field.nodes.length - 1]!);
     el.append(label);
     return {
       sync: (shown, reset) => {

@@ -5,6 +5,7 @@
 // under the pointer. An edge (and a corner of a one-rect room) takes its walls and the rooms on them
 // along (room.move-side); the rest reshape only this room (room.reshape). The change is previewed from a
 // dry run of the command that commits.
+import { displayUnits, pairText, showArea, showLength } from '../core/display-units.ts';
 import { materialField } from './materials-library.ts';
 import type { Editor } from './editor.ts';
 import type { EditCommand } from './commands.ts';
@@ -38,7 +39,7 @@ function handleAt(shape: RoomShape, p: P, tol: number, alt: boolean): Handle | n
 
 interface HandleDrag { room: RoomRef; h: Handle; from: P; cmd: EditCommand | null }
 
-const m2 = (a: number) => `${a.toFixed(2)} m²`;
+const m2 = (a: number) => showArea(a);
 
 export class RoomTool extends Tool {
   get guidance() {
@@ -202,7 +203,7 @@ export class RoomTool extends Tool {
         g.add(marker(this.at3(l.at, 0.05), ERROR, Math.max(0.04, this.tol(5))));
       }
       this.ov.set('room-find-gap', g);
-      (e.leaks ?? []).slice(0, 4).forEach((l, k) => this.ov.tag('room-find-gap-' + k, `gap ${l.width.toFixed(2)} m`, this.at3(l.at, 0.1), 'error'));
+      (e.leaks ?? []).slice(0, 4).forEach((l, k) => this.ov.tag('room-find-gap-' + k, `gap ${showLength(l.width)}`, this.at3(l.at, 0.1), 'error'));
       this.ov.tag('room-find-tag', t('the walls round here leak'), this.at3(p, 0.1), 'error');
     } else {
       this.ov.tag('room-find-tag', null);
@@ -255,7 +256,7 @@ export class RoomTool extends Tool {
     // too small may still grow: only what is in the way is said while dragging
     const small = x1 - x0 < 0.8 || y1 - y0 < 0.8;
     this.ov.note(plan && !plan.ok && !small ? plan.message : null, 'error');
-    this.ov.tag('room-draft-area', `${(x1 - x0).toFixed(2)} × ${(y1 - y0).toFixed(2)} m · ${m2((x1 - x0) * (y1 - y0))}`, mid, 'dim');
+    this.ov.tag('room-draft-area', `${pairText(x1 - x0, y1 - y0)} · ${m2((x1 - x0) * (y1 - y0))}`, mid, 'dim');
   }
 
   /** The dragged outline at once; then what the command would really do (a dry run): this room, the
@@ -303,7 +304,7 @@ export class RoomTool extends Tool {
     for (const ring of shapeRings(d.room.shape)) g.add(this.ring(ring, '#9aa5ad', 0.02));
     for (const ring of shapeRings(shape)) g.add(this.ring(ring, ACCENT, 0.05));      // above the neighbours' shared edges
     this.ov.set('room-drag', g);
-    this.ov.tag('room-drag-area', `${m2(a0)} → ${m2(a1)} (${delta >= 0 ? '+' : '−'}${Math.abs(delta).toFixed(2)})`, this.at3(at, 0.1), 'plain');
+    this.ov.tag('room-drag-area', `${m2(a0)} → ${m2(a1)} (${delta >= 0 ? '+' : '−'}${displayUnits() === 'm' ? Math.abs(delta).toFixed(2) : m2(Math.abs(delta))})`, this.at3(at, 0.1), 'plain');
   }
 
   up(ev: PointerEvent, moved: boolean): void {

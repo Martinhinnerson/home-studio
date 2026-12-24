@@ -7,6 +7,7 @@
 // own validation (doc.house()) refuses a bad shape and the draft stays. Every change is a command
 // (feature.add, feature.set, gate.add: src/core/ops/garden.ts) through applyCommands, as in `home-studio edit`.
 
+import { displayUnits, pairText, showLength } from '../core/display-units.ts';
 import { applyCommands, type EditCommand } from './commands.ts';
 import { groundAt, solveTerrain } from '../geom/terrain.ts';
 import { FEATURE_TYPES } from '../core/site-features.ts';
@@ -128,7 +129,7 @@ export class SiteTool extends Tool {
     const bar = optionBar(el);
     const chips = bar.chips({ id: 'site-types', label: t('{noun} type', { noun }), scroll: true, native: { id: 'site-type', label: t('type') },
       options: types.map((t) => ({ value: t, label: typeLabel(t) })), value: this.type,
-      onPick: (t) => { const f = this.target(); if (f) return void this.retype(f, t); this.type = t; this.width = ''; width.input.value = ''; this.steps = ''; steps.input.value = ''; sync(); } });
+      onPick: (t) => { const f = this.target(); if (f) return void this.retype(f, t); this.type = t; this.width = ''; width.set(''); this.steps = ''; steps.input.value = ''; sync(); } });
     if (this.kind !== 'areas' && this.mode === 'rect') this.mode = 'points';
     const modes = bar.chips({ id: 'site-mode', label: t('Draw'), value: this.mode,
       options: DRAW_MODES.filter(([k]) => this.kind === 'areas' || k !== 'rect').map(([k, t, tip]) => ({ value: k, label: t, title: tip, id: `site-${k}`, key: MODE_KEY[k] })),
@@ -141,8 +142,8 @@ export class SiteTool extends Tool {
     const effective = () => parseFloat(this.width) || (this.def.width ?? 0);
     const presetRows = Object.entries(WIDTH_PRESETS).map(([k, ws]) => {
       const row = bar.chips({ id: `site-width-${k}`, label: t('{type} width', { type: typeLabel(k) }), value: '',
-        options: ws.map((w) => ({ value: String(w), label: `${w} m`, title: t('{w} m wide', { w }) })),
-        onPick: (v) => { this.width = v; width.input.value = v; sync(); } });
+        options: ws.map((w) => ({ value: String(w), label: showLength(w, (m) => `${m} m`), title: displayUnits() === 'm' ? t('{w} m wide', { w }) : '' })),
+        onPick: (v) => { this.width = v; width.set(v); sync(); } });
       return { type: k, row };
     });
     const width = bar.number({ id: 'site-width', label: t('width'), unit: 'm', step: 0.01, min: 0.01, value: this.width, onInput: (v) => { this.width = v; sync(); } });
@@ -334,7 +335,7 @@ export class SiteTool extends Tool {
     this.ov.set('site-draft', polyline(pts.map((p) => this.at3(p, 0.06)), DRAW, closed));
     if (this.cursor && this.pts.length) {
       const a = this.pts[this.pts.length - 1];
-      this.ov.tag('site-len', `${dist(a, this.cursor).toFixed(2)} m`, this.at3([(a[0] + this.cursor[0]) / 2, (a[1] + this.cursor[1]) / 2], 0.06), 'dim');
+      this.ov.tag('site-len', `${showLength(dist(a, this.cursor))}`, this.at3([(a[0] + this.cursor[0]) / 2, (a[1] + this.cursor[1]) / 2], 0.06), 'dim');
     }
   }
 
@@ -387,7 +388,7 @@ export class SiteTool extends Tool {
       const { from: a, to: b } = this.rect;
       this.ov.set('site-sketch', polyline(([[a[0], a[1]], [b[0], a[1]], [b[0], b[1]], [a[0], b[1]]] as P[]).map((p) => this.at3(p, 0.06)), DRAW, true));
       const w = Math.abs(b[0] - a[0]), d = Math.abs(b[1] - a[1]);
-      this.ov.tag('site-len', `${w.toFixed(2)} × ${d.toFixed(2)} m`, this.at3([(a[0] + b[0]) / 2, (a[1] + b[1]) / 2], 0.06), 'dim');
+      this.ov.tag('site-len', pairText(w, d), this.at3([(a[0] + b[0]) / 2, (a[1] + b[1]) / 2], 0.06), 'dim');
     }
   }
 
@@ -419,7 +420,7 @@ export class SiteTool extends Tool {
       const [dx, dy] = this.body.by;
       this.ov.track(ev);
       this.ov.set('site-grab', polyline(f.points.map((p) => this.at3([p[0] + dx, p[1] + dy], 0.08)), ACCENT, f.closed));
-      this.ov.tag('site-len', `moved ${Math.hypot(dx, dy).toFixed(2)} m`, this.at3([q[0], q[1]], 0.08), 'dim');
+      this.ov.tag('site-len', `moved ${showLength(Math.hypot(dx, dy))}`, this.at3([q[0], q[1]], 0.08), 'dim');
       return;
     }
     if (!this.grab || !f) return;

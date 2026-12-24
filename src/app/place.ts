@@ -1,3 +1,4 @@
+import { displayUnits, showLength } from '../core/display-units.ts';
 import { groundAt, solveTerrain } from '../geom/terrain.ts';
 import type { Editor } from './editor.ts';
 import { Tool } from './tools.ts';
@@ -86,7 +87,7 @@ export class PlaceTool extends Tool {
     // The front of a built-in piece faces local +Y.
     ghost.add(polyline([poly[2],poly[3]].map(([x,y]) => [x,y,top])));
     this.ed.overlay.set('tool-place', ghost);
-    this.ed.overlay.label('tool-pos', this.item.name + ' · ' + this.rotation + '° · ' + p.join(', ') + ' m', [p[0],p[1],top]);
+    this.ed.overlay.label('tool-pos', this.item.name + ' · ' + this.rotation + '° · ' + (displayUnits() === 'm' ? p.join(', ') + ' m' : p.map((v) => showLength(v)).join(', ')), [p[0],p[1],top]);
   }
 
   click(ev: PointerEvent): void {

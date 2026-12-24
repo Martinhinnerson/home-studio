@@ -1,6 +1,7 @@
 // Two gestures for selections of several things (#209): dragging a box round them (Select tool, Shift-drag in
 // the plan, so a plain drag still pans) and dragging a mixed selection: walls, rooms, stairs,
 // lamps and furniture together, in steps of the snap grid. Both only draw until the button is released.
+import { displayUnits, lengthsIn, showLength } from '../core/display-units.ts';
 import { Group } from 'three';
 import type { Editor, Selection } from './editor.ts';
 import { itemPlace } from './edits.ts';
@@ -102,7 +103,7 @@ export class GroupMover {
     this.ed.overlay.set('group-move', group);
     if (Math.hypot(...this.by) < 1e-4) this.follows.clear();
     else this.follows.show([{ op: 'group.move', refs: this.refs, by: this.by, fixed: this.ed.states.fixedWalls(this.ed.raw) }]);
-    toolOverlay(this.ed.vp).tag('group-move', t('moved {d} m', { d: Math.hypot(...this.by).toFixed(2) }) + ` (${this.by[0].toFixed(2)}, ${this.by[1].toFixed(2)})`, [p[0], p[1], z], 'plain');
+    toolOverlay(this.ed.vp).tag('group-move', lengthsIn(t('moved {d} m', { d: Math.hypot(...this.by).toFixed(2) }), [Math.hypot(...this.by)]) + (displayUnits() === 'm' ? ` (${this.by[0].toFixed(2)}, ${this.by[1].toFixed(2)})` : ` (${showLength(this.by[0])}, ${showLength(this.by[1])})`), [p[0], p[1], z], 'plain');
   }
   end(moved: boolean): void {
     const by = this.by;

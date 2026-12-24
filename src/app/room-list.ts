@@ -1,3 +1,4 @@
+import { showArea, showLength } from '../core/display-units.ts';
 import type { Rect, Room } from '../core/spec.ts';
 import { roomGeometry, RoomGeometryError } from '../geom/room-geometry.ts';
 import { t } from './i18n.ts';
@@ -12,8 +13,8 @@ export function roomSummary(room: Partial<Room> | null) {
     const rects = room?.points ? undefined : room?.rects?.map(([x,y,u,v]): Rect =>
       [Math.min(x,u), Math.min(y,v), Math.max(x,u), Math.max(y,v)]);
     const { area, perimeter } = roomGeometry({ rects, points: room?.points });
-    const measured = area < 0.01 ? '< 0.01 m²' : area.toFixed(2) + ' m²';
-    return { key, name, haArea, measured, perimeter: perimeter < 0.01 ? '< 0.01 m' : perimeter.toFixed(2) + ' m', error: null };
+    const measured = area < 0.01 ? '< 0.01 m²' : showArea(area);
+    return { key, name, haArea, measured, perimeter: perimeter < 0.01 ? '< 0.01 m' : showLength(perimeter), error: null };
   } catch (e) {
     const error = e instanceof RoomGeometryError ? e.message : t('Invalid room coordinates');
     return { key, name, haArea, measured: t('Check shape'), perimeter: t('Check shape'), error };

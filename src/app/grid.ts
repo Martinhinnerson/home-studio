@@ -2,6 +2,7 @@
 // by how far apart they are on the screen. The snap step, 0.5 m, 1 m, 10 m and 100 m lines each fade in
 // when they are 8 to 20 pixels apart, so the grid never turns into grey blur when zoomed out and gains
 // detail as you zoom in. Every metre is a darker line.
+import { imperial, showLength, stepUnit } from '../core/display-units.ts';
 import * as THREE from 'three';
 
 const LINE = 0x16222e;                       // the card's grid ink
@@ -19,6 +20,7 @@ const VERT = `
 // lines `px` pixels wide every `s` metres; fwidth gives metres per pixel here
 const FRAG = `
   uniform float uFine;
+  uniform float uUnit;                       // metres in a "1" of the levels below: 1, or a foot (#474)
   uniform vec3 uCol;
   uniform vec3 uFade;                        // x, y of the centre, and the radius the grid fades out to (0: no fade)
   uniform float uAlpha;
@@ -34,10 +36,10 @@ const FRAG = `
     vec2 fw = fwidth(vP);
     float mpp = max(max(fw.x, fw.y) * uPixelRatio, 1e-6);
     float fine = uFine > 0.0 ? lines(vP, uFine, 1.0) * smoothstep(8.0, 20.0, uFine / mpp) * 0.32 : 0.0;
-    float half_ = lines(vP, 0.5, 1.0) * smoothstep(8.0, 20.0, 0.5 / mpp) * 0.45;
-    float one = lines(vP, 1.0, 1.5) * mix(0.25, 0.7, smoothstep(10.0, 40.0, 1.0 / mpp)) * smoothstep(2.5, 7.0, 1.0 / mpp);
-    float ten = lines(vP, 10.0, 1.5) * smoothstep(8.0, 20.0, 10.0 / mpp) * 0.6;
-    float hundred = lines(vP, 100.0, 1.5) * smoothstep(8.0, 20.0, 100.0 / mpp) * 0.7;
+    float half_ = lines(vP, 0.5 * uUnit, 1.0) * smoothstep(8.0, 20.0, 0.5 * uUnit / mpp) * 0.45;
+    float one = lines(vP, uUnit, 1.5) * mix(0.25, 0.7, smoothstep(10.0, 40.0, uUnit / mpp)) * smoothstep(2.5, 7.0, uUnit / mpp);
+    float ten = lines(vP, 10.0 * uUnit, 1.5) * smoothstep(8.0, 20.0, 10.0 * uUnit / mpp) * 0.6;
+    float hundred = lines(vP, 100.0 * uUnit, 1.5) * smoothstep(8.0, 20.0, 100.0 * uUnit / mpp) * 0.7;
     float a = max(max(max(fine, half_), max(one, ten)), hundred) * uAlpha;
     if (uFade.z > 0.0) a *= 1.0 - smoothstep(uFade.z * 0.55, uFade.z, length(vP - uFade.xy));
     if (a < 0.01) discard;
@@ -47,12 +49,12 @@ const FRAG = `
 /** The spacing of the finest line drawn at `mpp` metres per pixel, for the status bar ("Grid 50 cm"). Lines
  *  closer than 14 px do not count; a snap step finer than 0.5 m counts only when it is drawn. */
 export function gridSpacing(fine: number, mpp: number): number {
-  const px = 14;
-  return Math.min(...[fine, ...LEVELS].filter(s => s / mpp >= px), 100);
+  const px = 14, unit = stepUnit();
+  return Math.min(...[fine, ...LEVELS.map((s) => s * unit)].filter(s => s / mpp >= px), 100 * unit);
 }
 
 export function spacingLabel(step: number): string {
-  return step >= 1 ? step + ' m' : step >= 0.01 ? Math.round(step * 100) + ' cm' : Math.round(step * 1000) + ' mm';
+  return imperial() ? showLength(step) : step >= 1 ? step + ' m' : step >= 0.01 ? Math.round(step * 100) + ' cm' : Math.round(step * 1000) + ' mm';
 }
 
 /** The grid plane. Parent it to the house root (Z up); `update` places it on the floor under the view. */
@@ -62,7 +64,7 @@ export class MetricGrid {
 
   constructor(pixelRatio = 1) {
     const mat = new THREE.ShaderMaterial({
-      uniforms: { uFine: { value: 0.1 }, uCol: { value: new THREE.Color(LINE) }, uFade: { value: new THREE.Vector3() }, uAlpha: { value: 0.5 }, uPixelRatio: { value: pixelRatio } },
+      uniforms: { uFine: { value: 0.1 }, uUnit: { value: stepUnit() }, uCol: { value: new THREE.Color(LINE) }, uFade: { value: new THREE.Vector3() }, uAlpha: { value: 0.5 }, uPixelRatio: { value: pixelRatio } },
       vertexShader: VERT, fragmentShader: FRAG, transparent: true, depthWrite: false,
       polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -4,
     });

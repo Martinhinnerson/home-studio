@@ -1,3 +1,4 @@
+import { fieldUnit, showLength } from '../core/display-units.ts';
 import { wallActions } from './tool-wall-edit.ts';
 import { relatedSection } from './related-panel.ts';
 import { inventoryOverview, inventorySection } from './panel-records.ts';
@@ -338,7 +339,7 @@ export class Panel {
       const l = wallLine(v);
       const len = l ? Math.hypot(l[1][0] - l[0][0], l[1][1] - l[0][1]) : null;
       add(t('Size'),
-        len !== null && this.row(t('Length'), h('span', { class: 'ro' }, fmt(Math.round(len * 1000) / 1000) + ' m')),
+        len !== null && this.row(t('Length'), h('span', { class: 'ro' }, showLength(len, (m) => fmt(Math.round(m * 1000) / 1000) + ' m'))),
         this.row(t('Thickness'), this.num([...p, 'thickness'], v.thickness, 'm', fmt(v.outer ? defs.outer_wall ?? 0.3 : defs.wall ?? 0.12))),
         v.outer && this.row(t('Top'), this.num([...p, 'top'], v.top, 'm', 'next floor')),
         this.row(t('Kind'), this.seg([['inner', t('Inner')], ['outer', t('Outer')]], v.outer ? 'outer' : 'inner', k => this.set([...p, 'outer'], k === 'outer'))));
@@ -517,7 +518,7 @@ export class Panel {
         if (n !== value) return this.set(path, n);
       },
     });
-    const box = h('span', { class: 'unit' }, field.input, h('i', {}, t(unit)));
+    const box = h('span', { class: 'unit' }, field.input, h('i', {}, unit === 'm' ? fieldUnit() : t(unit)));
     const out = document.createDocumentFragment();
     out.append(box, field.nodes[field.nodes.length - 1]!);       // the message goes outside the box
     return out;

@@ -4,10 +4,10 @@
 import { readFile, writeFile } from 'node:fs/promises';
 import { dirname, resolve } from 'node:path';
 import { loadHouse, problemText } from '../core/index.ts';
-import { SCALES, SHEETS, type DrawingScale, type SheetSize } from '../export/drawing.ts';
+import { SCALES, SHEETS, type DrawingScale, type SheetSize, type Units } from '../export/drawing.ts';
 import { drawingSet } from '../export/drawing-set.ts';
 
-const HELP = `usage: home-studio drawings <house.yaml> --pdf OUT.pdf [--paper A3|A4] [--scale 50] [--site] [--schedules] [--sections] [--units mm|m] [--date TEXT] [--alt NAME] [--no-electrical] [--preset NAME] [--layers +a,-b]
+const HELP = `usage: home-studio drawings <house.yaml> --pdf OUT.pdf [--paper A3|A4] [--scale 50] [--site] [--schedules] [--sections] [--units mm|m|ft-in] [--date TEXT] [--alt NAME] [--no-electrical] [--preset NAME] [--layers +a,-b]
 One PDF, a page per floor (then the site plan with --site, the schedules with --schedules), each with a title
 block (house, floor, scale, date, north arrow) and every room's name, area and, if rectangular, inner width x depth.
 When the house has electrical points or circuits, an electrical plan per floor follows the floor pages
@@ -41,7 +41,7 @@ export async function runDrawings(argv: string[]): Promise<number> {
     try { (await import('../export/presets.ts')).presetOptions(opt.preset ?? 'drawing', opt.layers); } catch (e) { console.error((e as Error).message); return 1; }
   }
   const set = drawingSet(loaded.house, { preset: opt.preset, layers: opt.layers, renovation, paper, scale, site: flags.has('site'), schedules: flags.has('schedules'), sections: flags.has('sections'), ...(flags.has('no-electrical') ? { electrical: false } : {}), raw: loaded.document.raw(),
-    date: opt.date, units: opt.units as 'mm' | 'm' | undefined });
+    date: opt.date, units: opt.units as Units | undefined });
   await writeFile(resolve(opt.pdf), set.pdf);
   for (const [i, p] of set.pages.entries()) console.log(`page ${i + 1}: ${p.name}${p.scale ? ` 1:${p.scale}` : ''}${p.reason ? ` (${p.reason})` : ''}`);
   console.log(`${set.pages.length} page${set.pages.length === 1 ? '' : 's'}, ${paper} -> ${resolve(opt.pdf)}`);

@@ -2,6 +2,7 @@
 // (wall.move-end) or a whole wall (wall.move). Previews come from a dry run of the same command:
 // the walls a segment joins and its warnings, the walls and openings that follow a move, and the
 // command's error when it would be refused.
+import { displayUnits, pairText, showArea, showLength } from '../core/display-units.ts';
 import type { EditCommand } from './commands.ts';
 import { floorSetting, floorWalls } from './edits.ts';
 import { WALL_THICKNESS } from '../core/edit-ops.ts';
@@ -66,8 +67,8 @@ export class WallTool extends Tool {
       onPick: (v) => { this.drawMode = v as 'chain' | 'rect'; this.finish(); } });
     modes.el.hidden = this.block;
     const presets = bar.chips({ id: 'wall-presets', label: t('Thickness'), value: this.thickness,
-      options: [{ value: '', label: t('Auto'), title: t('The floor\'s wall thickness') }, ...['0.08', '0.12', '0.2', '0.3'].map((v) => ({ value: v, label: `${Math.round(+v * 100)} cm` }))],
-      onPick: (v) => { this.thickness = v; custom.input.value = v; } });
+      options: [{ value: '', label: t('Auto'), title: t('The floor\'s wall thickness') }, ...['0.08', '0.12', '0.2', '0.3'].map((v) => ({ value: v, label: showLength(+v, (m) => `${Math.round(m * 100)} cm`) }))],
+      onPick: (v) => { this.thickness = v; custom.set(v); } });
     const custom = bar.number({ id: 'wall-t', label: t('custom'), unit: 'm', step: 0.01, min: WALL_THICKNESS.min, max: WALL_THICKNESS.max, value: this.thickness,
       onInput: (v) => { this.thickness = v; presets.set(v); } });
   }
@@ -192,7 +193,7 @@ export class WallTool extends Tool {
       if (!r) { this.ov.clear('wall'); return; }
       const bad = r[2] - r[0] < 0.05 || r[3] - r[1] < 0.05;
       this.ov.set('wall-line', prismEdges([[r[0], r[1]], [r[2], r[1]], [r[2], r[3]], [r[0], r[3]]], this.fz, this.fz + 0.05, bad ? ERROR : DRAW));
-      this.ov.tag('wall-len', `${(r[2] - r[0]).toFixed(2)} × ${(r[3] - r[1]).toFixed(2)} m${this.block ? t(' · solid block') : t(' · four walls')}`, this.at3([(r[0] + r[2]) / 2, (r[1] + r[3]) / 2]), 'dim');
+      this.ov.tag('wall-len', `${pairText(r[2] - r[0], r[3] - r[1])}${this.block ? t(' · solid block') : t(' · four walls')}`, this.at3([(r[0] + r[2]) / 2, (r[1] + r[3]) / 2]), 'dim');
       return;
     }
     const seg = this.pending();
@@ -203,7 +204,7 @@ export class WallTool extends Tool {
     const typed = !!this.typed?.ok;
     this.ov.set('wall-line', prismEdges(wallPoly(a, b, thick), this.fz, this.fz + 0.05, problem ? ERROR : typed ? ACCENT : DRAW));
     const L = dist(a, b), deg = ((Math.atan2(b[1] - a[1], b[0] - a[0]) * 180) / Math.PI + 360) % 360;
-    this.ov.tag('wall-len', `${L.toFixed(2)} m · ${deg.toFixed(0)}°${typed ? t(' (typed)') : ''}`, this.at3([(a[0] + b[0]) / 2, (a[1] + b[1]) / 2]), 'dim');
+    this.ov.tag('wall-len', `${showLength(L)} · ${deg.toFixed(0)}°${typed ? t(' (typed)') : ''}`, this.at3([(a[0] + b[0]) / 2, (a[1] + b[1]) / 2]), 'dim');
     if (problem) {
       this.ov.clear('wall-join');
       this.ov.note(problem, 'error');
@@ -404,7 +405,7 @@ export class WallTool extends Tool {
     }
     this.preview = [f, to];
     this.ov.set('move-wall', prismEdges(wallPoly(f, to, w0.thickness), this.fz, this.fz + 0.05, DRAW));
-    const label = g.kind === 'end' ? `${dist(f, to).toFixed(2)} m` : t('moved {d} m', { d: Math.hypot(g.by[0], g.by[1]).toFixed(2) });
+    const label = g.kind === 'end' ? `${showLength(dist(f, to))}` : displayUnits() === 'm' ? t('moved {d} m', { d: Math.hypot(g.by[0], g.by[1]).toFixed(2) }) : t('moved {length}', { length: showLength(Math.hypot(g.by[0], g.by[1])) });
     this.ov.tag('move-len', label + (g.detach ? t(' · on its own') : ''), this.at3([(f[0] + to[0]) / 2, (f[1] + to[1]) / 2]), 'dim');
     clearTimeout(this.timer);
     const cmd = this.moveCmd(g);
@@ -462,7 +463,7 @@ export class WallTool extends Tool {
     this.ov.clear('move-room');
     for (const r of rooms) {
       for (const ring of r.rings) g.add(polyline(ring.map((p) => this.at3(p, 0.03)), OK, true));
-      this.ov.tag(`move-room-${r.key}`, `${r.from.toFixed(2)} → ${r.to.toFixed(2)} m²`, this.at3(r.at, 0.1), 'plain');
+      this.ov.tag(`move-room-${r.key}`, displayUnits() === 'm' ? `${r.from.toFixed(2)} → ${r.to.toFixed(2)} m²` : `${showArea(r.from)} → ${showArea(r.to)}`, this.at3(r.at, 0.1), 'plain');
     }
     this.ov.set('move-rooms', rooms.length ? g : null);
     return rooms.length;

@@ -3,6 +3,7 @@
 // wall.extend and wall.trim (src/core/ops/wall-edit.ts). What is shown is a trial of the very command a click
 // commits, run on a copy with the editor's own checks (rules, locks, confirmed measurements), so the preview
 // is the result, and a refusal is said in plain words before anything is clicked.
+import { showLength } from '../core/display-units.ts';
 import * as THREE from 'three';
 import { applyCommands, type EditCommand } from './commands.ts';
 import { HouseDocument } from './document.ts';
@@ -16,7 +17,7 @@ import { floorWalls } from './edits.ts';
 import { extendedWallPlan, planNeedsAsk, trimmedWallPlan } from './room-choices.ts';
 import { roomsFollow } from './room-ask.ts';
 import { ACCENT, polyline, prismEdges, wallPoly } from './overlay.ts';
-import { optionBar, type Field } from './option-bar.ts';
+import { optionBar, type LengthField } from './option-bar.ts';
 import { dist, project, r3, wallAt, type P, type WallLine } from './snap.ts';
 import { Tool } from './tool-base.ts';
 import { FloatInput } from './tool-input.ts';
@@ -129,7 +130,7 @@ export class WallEditTool extends Tool {
   private dragging = false;
   private active = false;
   private bar: HTMLElement | null = null;
-  private field: Field<HTMLInputElement> | null = null;
+  private field: LengthField | null = null;
   private input: FloatInput | null = null;
   private lastEv: { clientX: number; clientY: number } | null = null;
   private cache: { text: string; key: string; trial: Trial } | null = null;
@@ -257,7 +258,7 @@ export class WallEditTool extends Tool {
     if (d < 0.01) return this.blank(tagAt);
     const cmd: EditCommand = { op: 'wall.offset', wall: w.src, distance: d, side: this.side, ...(this.chain ? { chain: true } : {}), ...(this.copy ? {} : { copy: false }) };
     const plan = { ...this.blank(tagAt), cmd, trial: this.trial(cmd) };
-    plan.tag = `${d.toFixed(2)} m`;
+    plan.tag = `${showLength(d)}`;
     if (!plan.trial.ok) return { ...plan, refusal: plainRefusal(plan.trial.message), ghost: [[[w.from[0] + by[0], w.from[1] + by[1]], [w.to[0] + by[0], w.to[1] + by[1]]]] };
     const raw = this.ed.raw.floors[this.vp.floor], walls = this.chain ? c.walls.map((x) => x.wi) : [w.index];
     if (this.copy) {
@@ -306,7 +307,7 @@ export class WallEditTool extends Tool {
     const plan = { ...this.blank(w[end]), cmd, trial: this.trial(cmd) };
     if (!plan.trial.ok) return { ...plan, refusal: plainRefusal(plan.trial.message), ghost: [[target.from, target.to]] };
     const change = plan.trial.change;
-    plan.tag = `+${Number(change.by).toFixed(2)} m`;
+    plan.tag = `+${showLength(Number(change.by))}`;
     plan.tagAt = change.at;
     const others = (change.moved?.length ?? 1) - 1;
     if (others > 0) plan.says.push(tn(others, '{n} joined wall follows', '{n} joined walls follow'));
@@ -340,7 +341,7 @@ export class WallEditTool extends Tool {
       if (bound) { cmd.drop_refs = true; trial = this.trial(cmd); }
     }
     const length = dist(...gone);
-    const plan: Plan = { ...this.blank([(gone[0][0] + gone[1][0]) / 2, (gone[0][1] + gone[1][1]) / 2]), cmd, trial, bound, tag: `−${length.toFixed(2)} m`, ghost: [gone] };
+    const plan: Plan = { ...this.blank([(gone[0][0] + gone[1][0]) / 2, (gone[0][1] + gone[1][1]) / 2]), cmd, trial, bound, tag: `−${showLength(length)}`, ghost: [gone] };
     if (!trial.ok) return { ...plan, refusal: plainRefusal(trial.message) };
     plan.rooms = trimmedWallPlan(this.ed.doc!, this.floorId, w.index, gone);
     try { plan.lost = trimConflicts(this.ed.doc!, { fi: this.vp.floor, wi: w.index }, { fi: this.vp.floor, wi: cut.o.index }, keep); } catch { /* the trial speaks for itself */ }
@@ -507,7 +508,7 @@ export class WallEditTool extends Tool {
           const r = text.trim() ? lengthInput(text, { min: 0.01 }) : null;
           this.input?.error(r && !r.ok ? r.message : null);
           this.distance = r?.ok ? r.metres : null;
-          if (this.field) this.field.input.value = this.distance === null ? '' : String(this.distance);
+          if (this.field) this.field.set(this.distance === null ? '' : String(this.distance));
           this.refresh();
         },
         enter: (text) => { const r = lengthInput(text, { min: 0.01 }); if (r.ok) this.apply(); else this.input?.error(r.message); return false; },

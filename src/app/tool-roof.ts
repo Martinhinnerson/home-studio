@@ -4,6 +4,7 @@
 // for the overhang, a dormer or the chimney to move it) and with the fields in the tool bar and in
 // Properties (roofSection). Every change is a roof.* or dormer.* command through the command layer
 // (this.commit: ed.edit + applyCommands), one undo step each.
+import { showLength } from '../core/display-units.ts';
 import * as THREE from 'three';
 import { ROOF_PITCH_LIMIT, ROOF_TYPES, roofInfo, type RoofInfo, type RoofType } from '../core/ops/roof.ts';
 import { HouseDocument } from '../core/document.ts';
@@ -289,7 +290,7 @@ export class RoofTool extends Tool {
       const out = ax ? g.start[1] - p[1] : g.start[0] - p[0];
       g.now = Math.round(Math.max(0, g.value + out) * 100) / 100;
       this.draw({ roof: { ...roof, overhang: g.now as number, verge: roof.verge }, info });
-      this.ov.tag('grab', `overhang ${g.now} m`, this.flat(g.h.at), 'dim');
+      this.ov.tag('grab', `overhang ${typeof g.now === 'number' ? showLength(g.now, (m) => `${m} m`) : g.now}`, this.flat(g.h.at), 'dim');
       return;
     }
     const s = ev.altKey || (this.vp.roof && this.vp.mode !== 'plan') ? p : this.snap(ev)?.p ?? p;

@@ -2,6 +2,7 @@
 // (src/export/drawing.ts), downloaded as SVG, PNG (the SVG drawn on a canvas) or a vector PDF
 // (src/export/pdf.ts). The sheet is in real millimetres: print it at 100 %.
 
+import { imperial } from '../core/display-units.ts';
 import type { House } from '../core/spec.ts';
 import { drawingSvg, measurementCsv, measurementList, type Drawing, type DrawingLayer, type DrawingOptions, type Units } from '../export/drawing.ts';
 import { svgToPdf } from '../export/pdf.ts';
@@ -80,7 +81,7 @@ export function drawingDialog(house: House, floor: string) {
     <label>${t('Paper')}<select name="paper"><option>A4</option><option selected>A3</option><option>A2</option><option>A1</option></select></label>
     <label>${t('Orientation')}<select name="orientation"><option value="">${t('Automatic')}</option><option value="landscape">${t('Landscape')}</option><option value="portrait">${t('Portrait')}</option></select></label>
     <label>${t('Scale')}<select name="ratio"><option value="">${t('Best fit')}</option>${[50,100,200,500].map(n => '<option value="'+n+'">1:'+n+'</option>').join('')}</select></label>
-    <label>${t('Dimensions in')}<select name="units"><option value="mm">mm</option><option value="m">m</option></select></label>
+    <label>${t('Dimensions in')}<select name="units"><option value="mm">mm</option><option value="m">m</option><option value="ft-in">${t('Feet and inches')}</option></select></label>
     <label>${t('Title')}<input name="title" placeholder="${t('House name')}"></label>
     <label>${t('Note')}<input name="note" placeholder="${t('Shown in the title block')}"></label>
     <label><span>${t('Level and height in the title block')}</span><input type="checkbox" name="levels"></label>
@@ -100,6 +101,7 @@ export function drawingDialog(house: House, floor: string) {
   const wanted = PRESET_NAMES.includes(saved.preset as PresetName) ? saved.preset as PresetName : 'drawing';
   const picker = presetPicker({ preset: wanted, layers: saved.layers as DrawingLayer[] | undefined, onChange: () => preview() });
   q('[data-picker]').replaceWith(picker.el);
+  if (imperial()) field('units').value = 'ft-in';                 // #474: the editor's units, until a choice was saved
   for (const n of ['paper', 'orientation', 'ratio', 'units', 'format', 'title', 'note']) if (typeof saved[n] === 'string') field(n).value = saved[n] as string;
   (field('levels') as HTMLInputElement).checked = !!saved.levels;
 

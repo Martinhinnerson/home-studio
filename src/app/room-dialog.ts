@@ -1,7 +1,8 @@
 // The "Add room by dimensions" dialog (#402) and the "Add your first room" card on an empty floor.
+import { fieldUnit } from '../core/display-units.ts';
 import { HouseDocument } from '../core/document.ts';
 import { confirmedRefusal } from '../core/certainty.ts';
-import { inlineError, readNumber } from './controls.ts';
+import { inlineError, readNumber, lengthText } from './controls.ts';
 import type { Editor } from './editor.ts';
 import { addRoomBySize, planRoom, SIDES, type RoomRequest, type Side } from './room-by-size.ts';
 import { DEFAULTS } from '../core/normalize.ts';
@@ -63,11 +64,11 @@ export function openRoomDialog(ed: Editor): void {
   dialog.setAttribute('aria-labelledby', 'room-size-title');
   const form = el('form', { noValidate: true });
   const field = (id: string, label: string, value: string, unit?: string) => {
-    const input = el('input', { id, type: 'text', value, autocomplete: 'off' });
+    const input = el('input', { id, type: 'text', value: String(lengthText(value, unit) ?? ''), autocomplete: 'off' });
     if (unit) input.inputMode = 'decimal';
     const error = inlineError(input);
     const row = el('div', { className: 'fr-row' }, el('label', { htmlFor: id, textContent: label }),
-      el('span', { className: 'fr-val' }, input, ...(unit ? [el('span', { className: 'fr-unit', textContent: unit })] : [])), error.el);
+      el('span', { className: 'fr-val' }, input, ...(unit ? [el('span', { className: 'fr-unit', textContent: unit === 'm' ? fieldUnit() : unit })] : [])), error.el);
     return { input, error, row };
   };
   const name = field('room-size-name', t('Name'), rooms.length ? t('Room {n}', { n: rooms.length + 1 }) : t('Living room'));

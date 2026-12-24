@@ -1,3 +1,4 @@
+import { showLength } from '../core/display-units.ts';
 import { DimensionTool } from './tool-dimension.ts';
 import { GuideTool } from './tool-guides.ts';
 import { DevicesTool } from './tool-devices.ts';
@@ -217,7 +218,7 @@ export class MeasureTool extends Tool {
     for (let i = 1; i < pts.length; i++) {
       const a = pts[i - 1], b = pts[i], d = dist(a, b);
       total += d;
-      if (pts.length > 2) this.ed.overlay.label('tool-measure-' + i, d.toFixed(3) + ' m', this.at3([(a[0] + b[0]) / 2, (a[1] + b[1]) / 2], 0.05),
+      if (pts.length > 2) this.ed.overlay.label('tool-measure-' + i, showLength(d, (m) => m.toFixed(3) + ' m'), this.at3([(a[0] + b[0]) / 2, (a[1] + b[1]) / 2], 0.05),
         { className: 'dim', span: [this.at3(a, 0.05), this.at3(b, 0.05)] });
     }
     if (pts.length < 2) return;

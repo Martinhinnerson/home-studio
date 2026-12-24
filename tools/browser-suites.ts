@@ -37,6 +37,7 @@ export const SUITES: Suite[] = [
   { name: 'bugs', script: 'bugs', secs: 10, paths: [APP, 'src/tasks/**'] },
   { name: 'tools', script: 'tools', secs: 20, paths: ['src/app/tool-*.ts', 'src/app/tools.ts', 'src/app/{snap,gesture,commands,edits,place,viewport,plan*,overlay,cutaway,wire}.ts', 'src/geom/**', 'src/core/**', 'test/browser/tools*.ts'] },
   { name: 'tool-chips', script: 'tool-chips', secs: 8, paths: ['src/app/{tool-walls,tool-rooms,tool-openings,tool-stair,option-bar}.ts', 'test/browser/tool-chips.ts'] },
+  { name: 'units', script: 'units', secs: 20, paths: ['src/core/{display-units,units,length-expr}.ts', 'src/app/{units-setting,length-input,controls,option-bar,plan-dims,room-dialog,grid,main}.ts', 'test/browser/units.ts'] },
   { name: 'option-bar', script: 'option-bar', secs: 10, paths: ['src/app/{option-bar,tool-base,tool-walls,tool-roof,tool-openings,tool-stair,plan-site,main}.ts', 'src/geom/site-features.ts', 'test/browser/option-bar.ts'] },
   { name: 'section-line', script: 'section-line', secs: 12, paths: ['src/app/{section-line,section-view,tool-section,tools}.ts', 'src/export/{section,elevation}.ts', 'src/core/{sections,ops/section}.ts', 'test/browser/section-line.ts'] },
   { name: 'sheets', script: 'sheets', secs: 10, paths: ['src/app/{sheet-layout,sheet-model,drawing-picker,drawing-choices,drawing-export,drawing-set-export,commands,main}.ts', 'src/app/{sheets.css,index.html}', 'src/core/{sheets,ops/sheet}.ts', 'src/export/{sheets,presets}.ts', 'test/browser/sheets.ts'] },
