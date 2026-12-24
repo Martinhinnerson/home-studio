@@ -7,6 +7,8 @@ import type { ReadFile } from '../io/contracts.ts';
 import type { House } from '../core/spec.ts';
 import { HouseDocument, type Path } from './document.ts';
 import { unknownMaterials, unknownMaterialText } from '../core/ops/material.ts';
+import { roofIndexOfSrc } from '../core/roof-level.ts';
+import { roofPick } from './plan-roof.ts';
 import { floorId, floorWalls, openingAt, wallLine } from './edits.ts';
 import { DraftQueue, save as writeSource, type Source } from './files.ts';
 import { History } from './history.ts';
@@ -134,6 +136,7 @@ export class Editor {
       this.loggedBad = '';
       this.builder.reset();
       this.vp.clearModel();
+      this.vp.roof = false;
       if (this.house) this.vp.setFloors([]);
       this.house = null;
       this.lastBuild = null;
@@ -394,7 +397,7 @@ export class Editor {
       return { kind: 'room', path, src, label: t('Room {n}', { n: r?.name ?? r?.key ?? '' }) };
     }
     if (/\.stairs\[\d+\]$/.test(src)) return { kind: 'stair', path, src, label: t('Stairs') };
-    if (/^site\.roofs?/.test(src)) return { kind: 'roof', path, src, label: t('Roof') };
+    if (roofIndexOfSrc(src) !== null) return { kind: 'roof', path, src, label: t('Roof') };
     return { kind: 'entry', path, src, label: src };
   }
 
@@ -463,6 +466,10 @@ export class Editor {
     if (!this.vp.drafting || !this.house || !this.doc) return null;
     const p = this.vp.floorPoint(ev);
     if (!p) return null;
+    if (this.vp.roof) {                  // the roof plan: only roofs and what is on them (plan-roof.ts)
+      const src = roofPick(this.shownHouse!, [p[0], p[1]]);
+      return src ? { layer: 'items', src, d: 0, p } : null;
+    }
     // the Site level: the garden's features and things (site-pick.ts), as items
     if (this.vp.site) {
       // a terrain control first (#154): the site plan's drawn one (plan-terrain.ts), else its handles and lines
@@ -477,6 +484,7 @@ export class Editor {
 
   /** Every plan shape at a floor point, best first (#209: overlapping objects), without the hidden ones. */
   planPicksAt(p: [number, number], opts: Partial<PlanPickOptions> = {}): PlanHit[] {
+    if (this.vp.roof) return [];
     const scene = planScene(this.raw, this.house?.floors[this.floorIndex] ?? null, this.floorIndex);
     const hidden = new Set([...this.vp.hiddenLayers, ...(opts.hidden ?? [])]);
     return planPicks(scene, p, { tol: 6 * this.vp.metresPerPixel(), active: this.vp.pickLayer, ...opts, hidden }).filter((h) => !this.states.hides(h.uid ?? h.src));
@@ -506,7 +514,7 @@ export class Editor {
   pickSelection(ev: { clientX: number; clientY: number }, opts: Partial<PlanPickOptions> = {}): Selection | null {
     if (!this.ready) return null;
     if (this.vp.drafting) return this.selectionFromPlan(this.planPick(ev, opts));
-    const hit = this.vp.pick(ev);
+    const hit = this.vp.pick(ev, this.vp.roof ? (x) => roofIndexOfSrc(String(x.src ?? '')) !== null : undefined);
     if (!hit) return null;
     return this.selectionFrom(hit.extras, hit.point);
   }

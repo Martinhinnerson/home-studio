@@ -138,7 +138,7 @@ export class LightingView {
   private visible(): boolean {
     const { vp, selection } = this.ed;
     const lamp = selection?.path[0] === 'floors' && selection.path[2] === 'lamps';
-    return this.on && vp.mode === 'plan' && !vp.site && !!this.ed.house?.floors[vp.floor] && (this.tool || lamp);
+    return this.on && vp.mode === 'plan' && !vp.site && !vp.roof && !!this.ed.house?.floors[vp.floor] && (this.tool || lamp);
   }
 
   private key(): string { return this.visible() ? `${this.ed.lastBuild?.revision}/${this.ed.vp.floor}` : ''; }

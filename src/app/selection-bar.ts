@@ -1,6 +1,7 @@
 // The Selection menu in the floating tool bar and the notice that says what is hidden or locked, with the
 // buttons that bring it back (#209). The notice stays on screen in every tool and view for as long as
 // anything is hidden or locked. What the entries do is in selection-actions.ts.
+import { isRoofLevel } from '../core/roof-level.ts';
 import { ArrangeMenu } from './arrange-menu.ts';
 import type { Editor } from './editor.ts';
 import { keyText } from './shortcuts.ts';
@@ -99,7 +100,7 @@ export class SelectionBar {
   }
 
   private fill(): void {
-    const ed = this.ed, floors = (ed.raw.floors ?? []) as { id: unknown; name?: string }[];
+    const ed = this.ed, floors = (ed.raw.floors ?? []).filter((f: unknown) => !isRoofLevel(f)) as { id: unknown; name?: string }[];
     const item = (label: string, name: string, on = true) => {
       const keys = { type: 'Shift T', room: 'Shift G', hide: 'Shift H', isolate: 'Shift I', lock: 'Shift L', next: 'Alt-click', box: 'Shift-drag' }[name] ?? keyText(name);
       const b = button(label, () => this.run(name), keys);
@@ -112,7 +113,7 @@ export class SelectionBar {
       item(t('Add with a box'), 'box', ed.vp.mode === 'plan'), item(t('Next object underneath'), 'next', !!this.last),
       el('hr'), item(t('Hide'), 'hide'), item(t('Show only this'), 'isolate'), item(actions.allLocked(ed) ? t('Unlock') : t('Lock'), 'lock'));
     if (ed.selected.some((s) => s.kind === 'wall')) this.menu.append(el('hr'), item(t('Split at joints'), 'split'));
-    if (floors.length > 1 && !ed.vp.site) {
+    if (floors.length > 1 && !ed.vp.site && !ed.vp.roof) {
       this.menu.append(el('hr'), el('div', 'head', t('Copy to floor')));
       floors.forEach((f, i) => {
         if (i === ed.vp.floor) return;

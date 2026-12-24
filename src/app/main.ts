@@ -5,6 +5,7 @@ import { isDeviceSelection } from './tool-devices.ts';
 // home-studio's editor in the browser: the toolbar, the viewport, the panel and the keys.
 
 import { planDrawing } from './plan.ts';
+import { flowString } from '../core/document.ts';
 import { siteBounds, sitePlanSvg } from './plan-site.ts';
 import { runoffView } from './runoff-overlay.ts';
 import { heightAbove } from './plan-terrain.ts';
@@ -48,6 +49,8 @@ import { installPaletteDrop } from './palette-import.ts';
 import { mountAgentPanel } from './agent-panel.ts';
 import { mountFirstRoomCard } from './room-dialog.ts';
 import { mountLesson } from './lesson.ts';
+import { isRoofLevel, roofAt, roofLevelIndex, roofRef } from '../core/roof-level.ts';
+import { roofOutlinesSvg, roofPlanSvg, roofShapes } from './plan-roof.ts';
 import { PRACTICE_LABEL } from './lesson-steps.ts';
 import { mountDraftOffer } from './draft-offer.ts';
 import { mountRecent } from './recent-ui.ts';
@@ -198,17 +201,21 @@ drawing.onclick = () => {
 function showRooms(): void {
   // Each view shows only its own toggles; the view switcher never changes.
   drawing.hidden = vp.mode !== 'plan';
-  $('#show-layers').hidden = !vp.drafting || vp.site;
+  $('#show-layers').hidden = !vp.drafting || vp.site || vp.roof;
   layersMenu.hidden = vp.mode !== 'plan';
   ao.disabled = vp.mode === 'plan' || aoBroken;   // the plan has no lighting to occlude
   $('#settings-menu .ao-note').textContent = aoBroken ? t('(unavailable)') : vp.mode === 'plan' ? t('(3D views only)') : '';
   $('#show-labels').hidden = vp.mode !== 'plan';
   $('#show-terrain').hidden = !(vp.site && vp.drafting && ed.house?.site.terrain);
-  $('#site').hidden = vp.mode !== 'floor' || vp.site;
+  $('#site').hidden = vp.mode !== 'floor' || vp.site || vp.roof;
   const shown = ed.shownHouse, floor = shown?.floors[vp.floor];      // without the hidden objects (#209)
-  vp.setDrawing(vp.site && vp.drafting && shown ? sitePlanSvg(shown, { contours: contourToggle.checked, relief: reliefToggle.checked }) : floor && vp.drafting ? underlay.markup() + planDrawing(floor) : '');
+  vp.setDrawing(vp.site && vp.drafting && shown ? sitePlanSvg(shown, { contours: contourToggle.checked, relief: reliefToggle.checked }) : floor && shown && vp.drafting ? vp.roof ? roofPlanSvg(shown, floor) : underlay.markup() + planDrawing(floor) + (shown.roofLevel?.on === floor.id ? roofOutlinesSvg(shown) : '') : '');
   ed.overlay.clearRoomLabels();
   if (!labelsOn || vp.mode !== 'plan' || vp.site || !ed.doc || (vp.drafting && vp.hiddenLayers.has('rooms'))) return;
+  if (vp.roof) {
+    for (const s of shown ? roofShapes(shown) : []) ed.overlay.label('room:' + s.i, s.roof.name, [(s.outline[0] + s.outline[2]) / 2, (s.outline[1] + s.outline[3]) / 2, vp.floorZ()]);
+    return;
+  }
   const rooms = floor?.rooms ?? [];
   for (const room of rooms) {
     try {
@@ -274,6 +281,7 @@ const DRAWING_LAYERS: Partial<Record<string, PlanLayer>> = {
   walls: 'walls', rooms: 'rooms', openings: 'openings', place: 'items', devices: 'devices', stairs: 'stairs',
 };
 let revealedLayer = '';
+const ROOF_TOOLS = ['select', 'roof', 'measure'];
 const toolAtLevel = (name: string) => !(vp.site ? FLOOR_TOOLS : SITE_TOOLS).includes(name);
 function showToolLevel(): void {
   for (const b of document.querySelectorAll<HTMLElement>('#tools [data-level]')) b.hidden = b.dataset.level !== (vp.site ? 'site' : 'floor');
@@ -293,6 +301,7 @@ function fitView(): void {
 function setSite(): void {
   if (vp.site || !ed.doc) return;
   cancelPointer();
+  vp.setRoof(false);
   const keep = ['select', 'paint', 'measure'].includes(tool.name) ? tool.name : 'select';
   tool.deactivate();
   vp.setSite(true);
@@ -315,6 +324,7 @@ function setTool(name: string): void {
   if (name === 'move') name = 'select';      // one tool since #360; old links and habits still work
   const next = tools[name];
   if (!next || !toolAtLevel(name)) return;
+  if (vp.roof && !ROOF_TOOLS.includes(name)) setFloor(vp.floor);   // it needs a floor: the top one, under the roof
   cancelPointer();
   revealedLayer = '';
   if (name === 'dimension') {
@@ -390,11 +400,13 @@ function clipboardKey(k: string): boolean {
     return true;
   }
   if (k === 'd') {
+    if (vp.roof) return true;
     const own = copySelection(ed, true);
     if (own) pasteClip(ed, own, null);
     return true;
   }
   if (!clip) return false;
+  if (vp.roof) setFloor(vp.floor);
   const p = hovered && (vp.site ? vp.sitePoint(hovered, ed.house?.site) : vp.floorPoint(hovered));
   if (pasteClip(ed, clip, p ? [p[0], p[1]] : null) && tool.name !== 'select') setTool('select');
   return true;
@@ -419,8 +431,9 @@ function removeSelection(): void {
     if (ed.edit(d => applyCommands(d, [point ? { op: 'terrain.point.delete', point: src } : { op: 'terrain.line.delete', line: src }]))) ed.select(null);
     return;
   }
-  if (s.kind === 'roof' && s.path[3] === 'windows' && typeof s.path[4] === 'number') {   // a roof window: its command (#202)
-    if (ed.edit(d => applyCommands(d, [{ op: 'roof_window.remove', window: `site.roofs[${s.path[2]}].windows[${s.path[4]}]` }]))) ed.select(null);
+  const at = s.kind === 'roof' ? roofAt(s.path) : null;
+  if (at?.w !== undefined) {   // a roof window: its command (#202)
+    if (ed.edit(d => applyCommands(d, [{ op: 'roof_window.remove', window: `${roofRef(ed.house!, at.i)}.windows[${at.w}]` }]))) ed.select(null);
     return;
   }
   if (ed.edit((d) => removeAt(d, s.path))) ed.select(null);
@@ -443,8 +456,8 @@ function setView(mode: ViewMode): void {
   }
   status();
   showRooms();
-  $('#whole').hidden = mode !== 'floor';
-  $('#auto-half-walls').hidden = mode !== 'floor';
+  $('#whole').hidden = mode !== 'floor' || vp.roof;
+  $('#auto-half-walls').hidden = mode !== 'floor' || vp.roof;
 
   for (const b of document.querySelectorAll<HTMLButtonElement>('#views [data-view]')) b.classList.toggle('on', b.dataset.view === mode);
   realistic.sync();
@@ -540,7 +553,14 @@ function setFloor(i: number): void {
     $('#whole').hidden = vp.mode !== 'floor';
     $('#auto-half-walls').hidden = vp.mode !== 'floor';
   }
+  const wasRoof = vp.roof;
+  vp.setRoof(false);
   vp.changeFloor(i);
+  if (wasRoof) {                                            // the tool bar and the view's buttons come back
+    setTool(tool.name);
+    $('#whole').hidden = vp.mode !== 'floor';
+    $('#auto-half-walls').hidden = vp.mode !== 'floor';
+  }
   showDims();
   showRooms();
   ed.select(null);
@@ -551,6 +571,26 @@ function setFloor(i: number): void {
   panel.render();
 }
 
+/** The roof level (#423), the floor list's entry over the top floor: the floor under it stays the viewed one. */
+function setRoof(): void {
+  const i = vp.floors.findIndex((f) => f.id === ed.house?.roofLevel?.on);
+  if (vp.roof || i < 0) return;
+  const keep = ROOF_TOOLS.includes(tool.name) ? tool.name : 'select';
+  setFloor(i);
+  tool.deactivate();
+  vp.setRoof(true);
+  tool = tools.select;
+  setTool(keep);
+  $('#whole').hidden = true;
+  $('#auto-half-walls').hidden = true;
+  showRooms();
+  renderFloors();
+  ed.select(null);
+  panel.render();
+}
+/** A floor by its place in the file (the roof level is the last one there, not one of the viewport's). */
+const goToFloor = (i: number): void => (i === roofLevelIndex(ed.raw) ? setRoof() : setFloor(i));
+
 function renderFloors(): void {
   const el = $('#floors');
   el.innerHTML = '';
@@ -558,10 +598,22 @@ function renderFloors(): void {
   // Like a lift panel: the highest floor on top.
   el.append(h('span', { class: 'lbl' }, t('Floor')));
   const order = vp.floors.map((f, i) => ({ f, i })).sort((a, b) => b.f.z - a.f.z || b.i - a.i);
+  const level = ed.house?.roofLevel;
+  if (vp.roof && level) {                                   // floors may have changed under the roof
+    const on = vp.floors.findIndex((f) => f.id === level.on);
+    if (on >= 0 && on !== vp.floor) vp.changeFloor(on);
+  }
+  if (level || vp.roof) {
+    const b = h('button', { 'data-roof': '', title: t('The roofs, seen from above') }, level && level.name !== 'Roof' ? level.name : t('Roof')) as HTMLButtonElement;
+    b.classList.toggle('on', vp.roof);
+    b.setAttribute('aria-pressed', String(vp.roof));
+    b.onclick = () => setRoof();
+    el.append(b);
+  }
   for (const { f, i } of order) {
     const b = h('button', { title: t('{id} · z {z} m · floor up, down: PageUp, PageDown', { id: f.id, z: f.z }) }, f.name) as HTMLButtonElement;
-    b.classList.toggle('on', i === vp.floor && !vp.site);
-    b.setAttribute('aria-pressed', String(i === vp.floor && !vp.site));
+    b.classList.toggle('on', i === vp.floor && !vp.site && !vp.roof);
+    b.setAttribute('aria-pressed', String(i === vp.floor && !vp.site && !vp.roof));
     b.onclick = () => setFloor(i);
     el.append(b);
   }
@@ -610,7 +662,7 @@ function status(): void {
   selectionBar.render();
   updateGuide();
   const hint = $('#hint'), note = currentToolNote();
-  hint.textContent = note?.tool === tool.name ? note.text : vp.mode === 'plan' && tool.name === 'select'
+  hint.textContent = note?.tool === tool.name ? note.text : vp.roof && tool.name === 'select' ? t('Click a roof, dormer or roof window to select it. The Roof tool (K) adds and drags.') : vp.mode === 'plan' && tool.name === 'select'
     ? t('Click to select, drag to move · drag the floor to pan · Shift: along an axis · Alt: no snapping · Ctrl/⌘: copy · Shift-drag selects a box · floors: double-click or the name tag')
     : tool.hint + t(' Space-drag pans.');
   hint.title = hint.textContent;
@@ -946,8 +998,8 @@ window.addEventListener('keydown', (e) => {
   }
   if (e.key === 'Delete' || e.key === 'Backspace') { e.preventDefault(); removeSelection(); return; }
   if (e.key === 'Escape') { ed.select(null); return; }
-  if (e.key === 'PageUp') { setFloor(vp.site ? vp.floors.length - 1 : vp.floor + 1); return; }
-  if (e.key === 'PageDown') { if (!vp.site && vp.floor === 0) setSite(); else setFloor(vp.floor - 1); return; }
+  if (e.key === 'PageUp') { if (!vp.site && vp.floor === vp.floors.length - 1 && ed.house?.roofLevel) setRoof(); else setFloor(vp.site ? vp.floors.length - 1 : vp.floor + 1); return; }
+  if (e.key === 'PageDown') { if (vp.roof) setFloor(vp.floor); else if (!vp.site && vp.floor === 0) setSite(); else setFloor(vp.floor - 1); return; }
   if (e.key === 'Home') return vp.frame(vp.modelBox());
   if ((k === 'r' || k === 'x') && ed.selected.length > 1) return ed.toast(k === 'r' ? t('Turn several pieces of furniture with the Select tool (V, then R).') : t('Select one door to flip it.'));
   if (k === 'x' && selectedDoor(ed)) { flipDoor(ed, e.shiftKey ? 'swing' : 'hinge'); return; }
@@ -967,12 +1019,12 @@ function confirmDiscard(): boolean {
 }
 
 (window as any).studio.open = loadText;    // a host page opens its house as the File menu does (src/ha/panel-host.ts, #409)
-function loadText(text: string, source: files.Source, view: ViewMode = 'floor'): boolean {
+function loadText(text: string, source: files.Source, view: ViewMode = 'floor', dirty = false): boolean {
   try {
     cancelPointer();
     tool.deactivate();
     tool.activate();
-    ed.load(text, source);
+    ed.load(text, source, { dirty });
     draftOffer.hide();
     guideLayer(ed).clear();
     // Merely opening an example must not overwrite an existing recovery draft.
@@ -990,7 +1042,7 @@ function loadText(text: string, source: files.Source, view: ViewMode = 'floor'):
 function setFloorDefault(): void {
   // start on the lowest floor at or above ground
   const floors = ed.raw?.floors ?? [];
-  const levels = floors.map((f: any, i: number) => ({ z: Number(f.z ?? 0), i }));
+  const levels = floors.flatMap((f: any, i: number) => (isRoofLevel(f) ? [] : [{ z: Number(f.z ?? 0), i }]));
   levels.sort((a: any, b: any) => a.z - b.z);
   vp.floor = (levels.find((f: any) => f.z >= -0.01) ?? levels.at(-1))?.i ?? 0;
 }
@@ -1066,7 +1118,7 @@ void mountAgentPanel(ed, vp, {
   commit: () => panel.commitPending(),
   goTo: (s) => {
     const fi = s.path[0] === 'floors' ? Number(s.path[1]) : vp.floor;   // setFloor also leaves the site view
-    if (s.path[0] === 'floors' && (vp.site || fi !== vp.floor)) setFloor(fi);
+    if (s.path[0] === 'floors' && (vp.site || fi !== vp.floor)) goToFloor(fi);
     ed.select(s);
     fitSelection();
   },
@@ -1076,7 +1128,7 @@ $('#menu-ha').onclick = () => void openHaSettings();
 void fetch('api/features').then(r => r.ok ? r.json() : null).then(f => {
   if (f?.ha === true) for (const x of document.querySelectorAll<HTMLElement>('.ha-only')) x.hidden = false;
 }).catch(() => {});
-$('#menu-new').onclick = () => { if (confirmDiscard()) newHouse(); };
+$('#menu-new').onclick = () => { fileButton.focus(); void newHouse(); };   // closing the dialog returns focus here
 $('#menu-save').onclick = () => void save();
 $('#open').onclick = () => void openFile();
 $('#open-folder').onclick = async () => {
@@ -1175,7 +1227,7 @@ $('#menu-assets').onclick = () => { if (panel.commitPending()) void showAssets(e
 $('#changes').onclick = () => {
   cancelPointer();
   showChanges(ed, s => {
-    if (s.path[0] === 'site') setSite(); else setFloor(Number(s.path[1]));
+    if (s.path[0] === 'site') setSite(); else goToFloor(Number(s.path[1]));
     setTool('select');
     ed.select(s);
     fitSelection();
@@ -1207,8 +1259,8 @@ void files.listExamples().then((list) => {
   }
 });
 
-const NEW_HOUSE = `# A new house. Metres; x east, y north, origin at the south-west corner.
-house: ${t('New house')}
+const emptyHouse = (name: string) => `# A new house. Metres; x east, y north, origin at the south-west corner.
+house: ${flowString(name)}
 defaults: {outer_wall: 0.3, wall: 0.12}
 site: {ground: grass, grade: -0.3, plot: [-12, -10, 12, 10]}
 floors:
@@ -1216,10 +1268,16 @@ floors:
     name: ${t('Ground floor')}
     z: 0
 `;
-function newHouse(): void {
-  loadText(NEW_HOUSE, { name: 'house.yaml', label: 'new house', handle: null, readFile: async (p) => { throw new Error(`no file ${p}`); } }, 'plan');
+/** An empty house or one from a template (#425). Unsaved changes are asked about when it is to be replaced. */
+async function newHouse(): Promise<void> {
+  const { newHouseDialog } = await import('./new-house.ts');
+  newHouseDialog(emptyHouse, (text, template) => {
+    if (!confirmDiscard() || !loadText(text, { name: 'house.yaml', label: 'new house', handle: null, readFile: async (p) => { throw new Error(`no file ${p}`); } }, 'plan', template)) return false;
+    if (template) ed.drafts.update(ed.doc!.toString(), ed.source, ed.base);   // the answers are work: closing the tab keeps them
+    return true;
+  });
 }
-$('#new-house').onclick = newHouse;
+$('#new-house').onclick = () => void newHouse();
 
 window.addEventListener('pagehide', () => void ed.drafts.flush());
 document.addEventListener('visibilitychange', () => { if (document.hidden) void ed.drafts.flush(); });
@@ -1249,7 +1307,7 @@ if (startExample) {
     if (fl) {
       const index = ed.raw.floors.findIndex((f: any) => f.id === fl);
       const n = index >= 0 ? index : Number(fl);
-      if (Number.isInteger(n) && n >= 0 && n < ed.raw.floors.length) vp.floor = n;
+      if (Number.isInteger(n) && n >= 0 && n < ed.raw.floors.length && n !== roofLevelIndex(ed.raw)) vp.floor = n;
       panel.render();
     }
     if (initialSite) setSite();

@@ -8,6 +8,8 @@ import * as THREE from 'three';
 import { ROOF_TYPES, roofInfo, type RoofInfo, type RoofType } from '../core/ops/roof.ts';
 import { HouseDocument } from '../core/document.ts';
 import type { House, Roof } from '../core/spec.ts';
+import { rawRoofs, roofAt, roofRef } from '../core/roof-level.ts';
+import { roofPick } from './plan-roof.ts';
 import { outerBox } from '../geom/site.ts';
 import { applyCommands, type EditCommand } from './commands.ts';
 import type { Editor, Selection } from './editor.ts';
@@ -55,13 +57,9 @@ export function roofWire(r: Pick<Roof, 'type' | 'pitch' | 'overhang' | 'verge' |
     [pt(u0 - g, v0 - o, lo), a, pt(u0 - g, v1 + o, lo)], [pt(u1 + g, v0 - o, lo), b, pt(u1 + g, v1 + o, lo)]];
 }
 
-/** The roof (and dormer) a selection is: its index in site.roofs. */
+/** The roof (and dormer) a selection is: its index among the roofs. */
 export function roofOfSelection(s: Selection | null): { i: number; k?: number; w?: number } | null {
-  if (!s || s.kind !== 'roof' || s.path[0] !== 'site') return null;
-  if (s.path[1] === 'roof') return { i: 0 };
-  if (s.path[1] !== 'roofs' || typeof s.path[2] !== 'number') return null;
-  return { i: s.path[2], ...(s.path[3] === 'dormers' && typeof s.path[4] === 'number' ? { k: s.path[4] } : {}),
-    ...(s.path[3] === 'windows' && typeof s.path[4] === 'number' ? { w: s.path[4] } : {}) };
+  return s?.kind === 'roof' ? roofAt(s.path) : null;
 }
 
 const r2 = (v: number) => Math.round(v * 100) / 100;
@@ -87,7 +85,7 @@ export function dormerCommand(h: House, i: number): EditCommand | null {
   const taken = (roof.dormers ?? []).map((d) => d.at);
   let at = (u0 + u1) / 2;
   for (let n = 1; taken.some((t) => Math.abs(t - at) < 2.2) && n < 8; n++) at = (u0 + u1) / 2 + (n % 2 ? 1 : -1) * Math.ceil(n / 2) * 2.4;
-  return { op: 'dormer.add', roof: `site.roofs[${i}]`, at: r2(at) } as EditCommand;
+  return { op: 'dormer.add', roof: roofRef(h, i), at: r2(at) } as EditCommand;
 }
 
 /** A roof_window.add for roof i: in the middle of its first slope, beside the windows already there. */
@@ -98,7 +96,7 @@ export function roofWindowCommand(h: House, i: number): EditCommand | null {
   const taken = (roof.windows ?? []).map((w) => w.at);
   let at = (u0 + u1) / 2;
   for (let n = 1; taken.some((t) => Math.abs(t - at) < 1) && n < 8; n++) at = (u0 + u1) / 2 + (n % 2 ? 1 : -1) * Math.ceil(n / 2) * 1.0;
-  return { op: 'roof_window.add', roof: `site.roofs[${i}]`, at: r2(at) } as EditCommand;
+  return { op: 'roof_window.add', roof: roofRef(h, i), at: r2(at) } as EditCommand;
 }
 
 export class RoofTool extends Tool {
@@ -109,6 +107,7 @@ export class RoofTool extends Tool {
   private overhang = 0.4;
   private ridge: '' | 'x' | 'y' = '';
   private mode: 'walls' | 'outline' = 'walls';
+  private on: string | null = null;          // on the roof level: the floor a new roof rests on (null: the top one)
   private corner: P | null = null;
   private grab: { h: Handle; i: number; sy: number; start: P; value: number; now: number | P } | null = null;
   private bar: HTMLElement | null = null;
@@ -131,11 +130,17 @@ export class RoofTool extends Tool {
   private get house(): House | null { return docHouse(this.ed); }
   /** The selected roof's index (a roof or one of its dormers). */
   private get current(): number | null { return roofOfSelection(this.ed.selection)?.i ?? null; }
-  /** The roofs on the viewed floor with what they come to. */
+  /** Roof i's place in the file, as commands and selections name it. */
+  private ref(i: number): string { return roofRef(this.house!, i); }
+  /** The floor a new roof rests on. */
+  private get restsOn(): string { return this.vp.roof && this.on && this.house?.floors.some((f) => f.id === this.on) ? this.on : this.floorId; }
+  /** The level of the floor a roof rests on. */
+  private base(info: RoofInfo): number { return this.house?.floors.find((f) => f.id === info.floor)?.z ?? this.fz; }
+  /** The roofs on the viewed floor with what they come to (on the roof level: all of them). */
   private roofsHere(): { i: number; roof: Roof; info: RoofInfo }[] {
     const h = this.house;
     if (!h) return [];
-    return h.site.roofs.map((roof, i) => ({ i, roof, info: roofInfo(h, i)! })).filter((x) => x.info && x.info.floor === this.floorId);
+    return h.site.roofs.map((roof, i) => ({ i, roof, info: roofInfo(h, i)! })).filter((x) => x.info && (this.vp.roof || x.info.floor === this.floorId));
   }
   private z(): number { return this.vp.mode === 'plan' ? this.fz + 0.05 : this.fz; }
   private flat(p: P3): P3 { return this.vp.mode === 'plan' ? [p[0], p[1], this.fz + 0.05] : p; }
@@ -143,7 +148,7 @@ export class RoofTool extends Tool {
   private handles(i: number): Handle[] {
     const h = this.house, info = h && roofInfo(h, i);
     if (!h || !info) return [];
-    const roof = h.site.roofs[i], z0 = this.fz;
+    const roof = h.site.roofs[i], z0 = this.base(info);
     const [x0, y0, x1, y1] = info.rect, ax = info.axis === 'x';
     const out: Handle[] = [];
     if (roof.type !== 'flat') {
@@ -183,14 +188,14 @@ export class RoofTool extends Tool {
     const cur = this.current;
     for (const { i, roof, info } of this.roofsHere()) {
       const color = i === cur ? ACCENT : '#7a7f87';
-      for (const line of roofWire(roof, info, this.fz)) g.add(polyline(line.map((p) => this.flat(p)), color));
+      for (const line of roofWire(roof, info, this.base(info))) g.add(polyline(line.map((p) => this.flat(p)), color));
     }
     if (cur !== null) for (const h of this.handles(cur)) g.add(marker(this.flat(h.at), h.kind === 'pitch' || h.kind === 'overhang' ? ACCENT : DRAW, Math.max(0.07, this.tol(6))));
-    if (preview) for (const line of roofWire(preview.roof, preview.info, this.fz)) g.add(polyline(line.map((p) => this.flat(p)), DRAW));
+    if (preview) for (const line of roofWire(preview.roof, preview.info, this.base(preview.info))) g.add(polyline(line.map((p) => this.flat(p)), DRAW));
     this.ov.set('roofs', g.children.length ? g : null);
     const c = cur !== null ? this.house?.site.roofs[cur] : null, ci = cur !== null && this.house ? roofInfo(this.house, cur) : null;
     this.ov.tag('roof', c && ci ? `${c.name} · ${t(c.type)}${c.type !== 'flat' ? t(' · {pitch}° · ridge {height} m', { pitch: r2(c.pitch), height: r2(ci.ridgeHeight) }) : ''} ${t('· overhang {o} m', { o: r2(c.overhang) })}` : null,
-      c && ci ? this.flat([ci.rect[2] + c.overhang, ci.rect[3] + c.overhang + 0.3, this.fz + ci.eave]) : undefined, 'plain');   // beside the roof, clear of its handles
+      c && ci ? this.flat([ci.rect[2] + c.overhang, ci.rect[3] + c.overhang + 0.3, this.base(ci) + ci.eave]) : undefined, 'plain');   // beside the roof, clear of its handles
   }
 
   /** What roof.add would make from here (staged on a copy), for the preview; null when it would be refused. */
@@ -214,7 +219,7 @@ export class RoofTool extends Tool {
 
   /** The roof.add a click at p would commit. */
   private addCommand(p: P | null): EditCommand {
-    const cmd: Record<string, unknown> = { op: 'roof.add', floor: this.floorId, type: this.type, overhang: this.overhang };
+    const cmd: Record<string, unknown> = { op: 'roof.add', floor: this.restsOn, type: this.type, overhang: this.overhang };
     if (this.type !== 'flat') cmd.pitch = this.pitch;
     if (this.ridge) cmd.ridge = this.ridge;
     if (this.mode === 'outline' && this.corner && p) {
@@ -225,7 +230,7 @@ export class RoofTool extends Tool {
   }
 
   private insideWalls(p: P): boolean {
-    const f = this.house?.floors[this.vp.floor];
+    const f = this.house?.floors.find((x) => x.id === this.restsOn);
     const q = f && outerBox(f);
     return !!q && p[0] >= q[0] && p[0] <= q[2] && p[1] >= q[1] && p[1] <= q[3];
   }
@@ -251,9 +256,12 @@ export class RoofTool extends Tool {
     this.draw();
   }
 
+  /** Where the pointer is for a handle: at its height in 3D on the roof level, else on the viewed floor. */
+  private pointAt(ev: PointerEvent, h: Handle): P | null { return this.vp.floorPoint(ev, this.vp.roof && this.vp.mode !== 'plan' ? h.at[2] : this.fz); }
+
   down(ev: PointerEvent): boolean {
     const h = this.handleAt(ev), i = this.current;
-    const p = this.vp.floorPoint(ev);
+    const p = h ? this.pointAt(ev, h) : null;
     if (!h || i === null || !p || !this.house) return false;
     const roof = this.house.site.roofs[i];
     const value = h.kind === 'pitch' ? roof.pitch : h.kind === 'overhang' ? roof.overhang : 0;
@@ -265,12 +273,12 @@ export class RoofTool extends Tool {
     const g = this.grab, h = this.house;
     if (!g || !h) return;
     const info = roofInfo(h, g.i)!, roof = h.site.roofs[g.i];
-    const p = this.vp.floorPoint(ev);
+    const p = this.pointAt(ev, g.h);
     if (g.h.kind === 'pitch') {
       g.now = Math.round(Math.min(75, Math.max(3, g.value + (g.sy - ev.clientY) * 0.25)) * 2) / 2;
       const rh = info.eave + info.half * Math.tan(((g.now as number) * Math.PI) / 180);
       this.draw({ roof: { ...roof, pitch: g.now as number }, info: { ...info, ridgeHeight: rh } });
-      this.ov.tag('grab', t('{pitch}° · ridge {height} m', { pitch: g.now, height: r2(rh) }), this.flat([g.h.at[0], g.h.at[1], this.fz + rh]), 'dim');
+      this.ov.tag('grab', t('{pitch}° · ridge {height} m', { pitch: g.now, height: r2(rh) }), this.flat([g.h.at[0], g.h.at[1], this.base(info) + rh]), 'dim');
       return;
     }
     if (!p) return;
@@ -282,7 +290,7 @@ export class RoofTool extends Tool {
       this.ov.tag('grab', `overhang ${g.now} m`, this.flat(g.h.at), 'dim');
       return;
     }
-    const s = ev.altKey ? p : this.snap(ev)?.p ?? p;
+    const s = ev.altKey || (this.vp.roof && this.vp.mode !== 'plan') ? p : this.snap(ev)?.p ?? p;
     g.now = [r2(s[0]), r2(s[1])];
     this.ov.set('grab', marker(this.flat([s[0], s[1], g.h.at[2]]), ACCENT, Math.max(0.09, this.tol(8))));
     this.ov.tag('grab', g.h.kind === 'dormer' ? `at ${info.axis === 'x' ? r2(s[0]) : r2(s[1])}` : `${r2(s[0])}, ${r2(s[1])}`, this.flat([s[0], s[1], g.h.at[2]]), 'dim');
@@ -295,7 +303,7 @@ export class RoofTool extends Tool {
     this.ov.tag('grab', null);
     if (!g) return;
     if (!moved) return this.click(ev);
-    const name = `site.roofs[${g.i}]`;
+    const name = this.ref(g.i);
     const info = this.house && roofInfo(this.house, g.i);
     if (g.h.kind === 'pitch' && g.now !== g.value) this.commit([{ op: 'roof.set', roof: name, pitch: g.now } as EditCommand]);
     else if (g.h.kind === 'overhang' && g.now !== g.value) this.overhangTo(g.i, g.now as number);
@@ -306,14 +314,20 @@ export class RoofTool extends Tool {
 
   /** Change the eaves' overhang (a roof with its own gables' overhang keeps that). */
   private overhangTo(i: number, v: number): void {
-    const raw = this.ed.raw?.site?.roofs?.[i];
+    const raw = rawRoofs(this.ed.raw)[i];
     const value = raw && typeof raw.overhang === 'object' && raw.overhang ? { ...raw.overhang, eaves: v } : v;
-    this.commit([{ op: 'roof.set', roof: `site.roofs[${i}]`, overhang: value } as EditCommand]);
+    this.commit([{ op: 'roof.set', roof: this.ref(i), overhang: value } as EditCommand]);
   }
 
   cancel(): void { this.grab = null; this.ov.set('grab', null); this.ov.tag('grab', null); this.draw(); }
 
   click(ev: PointerEvent): void {
+    if (this.vp.roof && this.mode !== 'outline') {      // the roof level: take the roof, dormer or roof window itself
+      const p = this.vp.mode === 'plan' ? this.vp.floorPoint(ev) : null;
+      const src = this.vp.mode === 'plan' ? p && this.house && roofPick(this.house, [p[0], p[1]]) : String(this.ed.pickSelection(ev)?.src ?? '');
+      if (src) { this.ed.select(this.ed.selectionFrom({ src })); return; }
+      if (this.vp.mode !== 'plan') return;
+    }
     const s = this.snap(ev);
     if (!s) return;
     if (this.mode === 'outline') {
@@ -324,7 +338,7 @@ export class RoofTool extends Tool {
       return this.place(cmd);
     }
     const under = this.roofUnder(s.p);
-    if (under !== null) { this.ed.select(this.ed.selectionFrom({ src: `site.roofs[${under}]` })); return; }
+    if (under !== null) { this.ed.select(this.ed.selectionFrom({ src: this.ref(under) })); return; }
     if (!this.insideWalls(s.p)) { this.ov.note(t('Click inside the outer walls of this floor (or choose Outline).'), 'warning', 3000); return; }
     this.place(this.addCommand(null));
   }
@@ -334,7 +348,7 @@ export class RoofTool extends Tool {
     const src = r?.[0]?.src;
     if (typeof src === 'string') {
       this.ed.select(this.ed.selectionFrom({ src }));
-      if (!this.vp.site) this.ov.note(t('Roof added. The Site level (1) shows it built.'), 'info', 4000);
+      if (!this.vp.site && !this.vp.roof) this.ov.note(t('Roof added. The Site level (1) shows it built.'), 'info', 4000);
     }
   }
 
@@ -356,9 +370,20 @@ export class RoofTool extends Tool {
       + `<button type="button" data-act="chimney" title="${t('Add a chimney to the selected roof (drag it into place)')}">${t('+ Chimney')}</button>`;
     this.bar = el;
     const [type, ridge, mode] = el.querySelectorAll('select');
+    const floors = this.house?.floors ?? [];
+    if (this.vp.roof && floors.length > 1) {
+      const on = document.createElement('select');
+      on.setAttribute('aria-label', t('Rests on'));
+      on.replaceChildren(...floors.map((f) => new Option(f.name, f.id)));
+      on.value = this.restsOn;
+      on.onchange = () => { this.on = on.value; };
+      const label = document.createElement('label');
+      label.append(t('Rests on') + ' ', on);
+      el.querySelector('[data-act="dormer"]')!.before(label);
+    }
     const [pitch, over] = el.querySelectorAll('input');
     const cur = () => this.current;
-    const set = (fields: Record<string, unknown>) => { const i = cur(); if (i !== null) this.commit([{ op: 'roof.set', roof: `site.roofs[${i}]`, ...fields } as EditCommand]); };
+    const set = (fields: Record<string, unknown>) => { const i = cur(); if (i !== null) this.commit([{ op: 'roof.set', roof: this.ref(i), ...fields } as EditCommand]); };
     type.onchange = () => { this.type = type.value as RoofType; set({ type: this.type }); };
     pitch.onchange = () => { const v = Number(pitch.value); if (!Number.isFinite(v)) return; this.pitch = v; set({ pitch: v }); };
     over.onchange = () => { const v = Number(over.value); if (!Number.isFinite(v) || v < 0) return; this.overhang = v; const i = cur(); if (i !== null) this.overhangTo(i, v); };
@@ -401,7 +426,7 @@ export class RoofTool extends Tool {
   addChimney(): void {
     const i = this.current;
     if (i === null) return;
-    this.commit([{ op: 'roof.set', roof: `site.roofs[${i}]`, chimney: true } as EditCommand]);
+    this.commit([{ op: 'roof.set', roof: this.ref(i), chimney: true } as EditCommand]);
   }
 }
 
@@ -424,7 +449,7 @@ export function roofSection(ed: Editor, s: Selection, done: () => void): HTMLEle
   if (!target || !h) return [];
   const roof = h.site.roofs[target.i], info = roofInfo(h, target.i);
   if (!roof) return [];
-  const name = `site.roofs[${target.i}]`;
+  const name = roofRef(h, target.i);
   const run = (cmd: Record<string, unknown>) => { ed.edit((d) => { applyCommands(d, [cmd as EditCommand]); }); done(); };
   const num = (label: string, value: number | null | undefined, unit: string, onSet: (v: number | null) => void) => {
     const i = el('input', { type: 'text', inputmode: 'decimal', 'aria-label': label, value: value === null || value === undefined ? '' : String(r2(value)) }) as HTMLInputElement;
@@ -476,7 +501,7 @@ export function roofSection(ed: Editor, s: Selection, done: () => void): HTMLEle
       num(t('Window width'), d.window?.width ?? null, 'm', (v) => set({ window: v === null ? false : { width: v } })))];
   }
   const set = (f: Record<string, unknown>) => run({ op: 'roof.set', roof: name, ...f });
-  const raw = ed.raw?.site?.roofs?.[target.i];
+  const raw = rawRoofs(ed.raw)[target.i];
   const rows = [
     choose(t('Type'), ROOF_TYPES.map((x) => [x, t(x)] as [string, string]), roof.type, (v) => set({ type: v })),
     roof.type !== 'flat' && num(t('Pitch'), roof.pitch, '°', (v) => v !== null && set({ pitch: v })),

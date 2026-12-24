@@ -84,6 +84,18 @@ try {
   await page.waitForSelector('.drawing-set-dialog', { state: 'detached' });
   if (shots) writeFileSync(join(shots, 'set.pdf'), pdf.bytes);
 
+  // a section cut in the house: sections are offered, on, and add its page
+  assert.equal(await page.locator('.drawing-set-dialog').count(), 0);
+  await openDialog(page);
+  assert.equal(await page.locator('.drawing-set-dialog [name=sections]').count(), 0, 'nothing to show yet');
+  await page.keyboard.press('Escape');
+  await page.waitForSelector('.drawing-set-dialog', { state: 'detached' });
+  await page.evaluate(() => (window as any).studio.ed.edit((d: any) => d.set(['sections'], [{ id: 'a', from: [-1, 2], to: [7, 2] }])));
+  await openDialog(page);
+  assert.equal(await page.getByLabel(/^Sections/).isChecked(), true);
+  assert.equal((await exportPdf(page)).pages, 3);
+  await page.evaluate(() => (window as any).studio.ed.undo());
+
   // schedules add pages
   await openDialog(page);
   await page.getByLabel(/^Schedules/).check();

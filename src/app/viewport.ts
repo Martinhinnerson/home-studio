@@ -71,6 +71,7 @@ export class Viewport {
   floor = 0;
   /** The Site level of the floor switcher: the whole house and the garden, drawn and edited at ground level (siteZ). */
   site = false;
+  roof = false;                        // the roof level (setRoof)
   siteZ = 0;
   showContext = true;                         // 3D shows the surroundings (garden, terrain, floors below) round the floor; off: the floor alone
   wholeWalls = false;
@@ -312,7 +313,7 @@ export class Viewport {
     return this.cutaway.update({
       model: this.model, floors: this.floors, dt, cam: this.persp.position, target: this.controls.target,
       // Only the viewed floor's walls stand in the way; the floors below shown as surroundings keep theirs (the Site level: all).
-      shown: (id) => shown.has(id) && (this.site ? (idx.get(id) ?? Infinity) <= this.floor : idx.get(id) === this.floor),
+      shown: (id) => shown.has(id) && (this.site || this.roof ? (idx.get(id) ?? Infinity) <= this.floor : idx.get(id) === this.floor),
       active: this.mode === 'floor' && this.wholeWalls && this.autoHalfWalls,
     });
   }
@@ -515,7 +516,7 @@ export class Viewport {
   /** The cut plane for the furniture of the floor looked at: on in the floor view without whole walls. */
   private cutItems(): void {
     const f = this.floors[this.floor];
-    const on = this.mode === 'floor' && !this.wholeWalls && !this.site && !!f && f.cut !== undefined;
+    const on = this.mode === 'floor' && !this.wholeWalls && !this.site && !this.roof && !!f && f.cut !== undefined;
     if (on) {
       this.root.updateMatrixWorld(true);
       this.cutPlane.constant = new THREE.Vector3(0, 0, f.z + f.cut).applyMatrix4(this.root.matrixWorld).y;
@@ -612,6 +613,13 @@ export class Viewport {
   }
 
   /** Choose the Site level (on) or go back to the floor looked at (off). */
+  /** Choose the roof level (#423): the floor under it stays the viewed floor, the house shows whole with its roofs. */
+  setRoof(on: boolean): void {
+    if (on === this.roof) return;
+    this.roof = on;
+    this.updateVisibility();
+  }
+
   setSite(on: boolean): void {
     if (on === this.site) return;
     const z = this.floorZ();
@@ -643,7 +651,7 @@ export class Viewport {
    *  floors below the one looked at stand whole (no ceilings); the floors above it are hidden; a floor's exterior (roofs, gables) and the outer
    *  walls' upper parts (shell) show only from outside, where outer doors stand at full height (stretch). */
   updateVisibility(): void {
-    const outside = this.site;
+    const outside = this.site || this.roof;
     const index = new Map(this.floors.map((x, i) => [x.id, i]));
     const isolated = !outside && (this.drafting || !this.showContext) && this.floors.length > 0;
     const below = this.floorZ() >= -0.01;
@@ -828,7 +836,7 @@ export class Viewport {
       this.fitOrtho();
       this.ortho.position.set(target.x, target.y + 100, target.z);
     } else {
-      const outside = this.site;
+      const outside = this.site || this.roof;
       this.persp.fov = LOOK.fov;
       this.persp.updateProjectionMatrix();
       if (outside) {
@@ -920,7 +928,7 @@ export class Viewport {
       const info = pickInfo(h.object) ?? (surfaces ? { obj: h.object, extras: h.object.userData } : null);
       if (!info) continue;
       if (this.drafting && (info.extras.role === 'lamp' || (info.extras.uid && this.hiddenLayers.has('items')))) continue;
-      if (!this.site && info.extras.role !== 'ground_item' && floorOf(info.obj) !== fid) continue;
+      if (!this.site && !this.roof && info.extras.role !== 'ground_item' && floorOf(info.obj) !== fid) continue;
       if (filter && !filter(info.extras)) continue;
       const n = (h.face?.normal.clone() ?? new THREE.Vector3(0,1,0)).applyNormalMatrix(new THREE.Matrix3().getNormalMatrix(h.object.matrixWorld));
       return { ...info, normal: [n.x,-n.z,n.y], point: [h.point.x, -h.point.z, h.point.y] };

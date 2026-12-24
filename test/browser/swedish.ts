@@ -28,6 +28,7 @@ async function language(page: Page, lang: 'en' | 'sv'): Promise<void> {
 }
 async function addRoom(page: Page): Promise<string> {
   await page.locator('#new-house').click();
+  await page.locator('.new-house-dialog [type=submit]').click();
   await ready(page);
   await page.locator('#first-room button').click();
   await page.locator('#room-size-name').fill('Studio');

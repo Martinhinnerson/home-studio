@@ -62,3 +62,27 @@ export function freeLevelId(raw: any): string {
   if (!ids.has(ROOF_LEVEL_ID)) return ROOF_LEVEL_ID;
   for (let n = 2; ; n++) if (!ids.has(`roof_level${n === 2 ? '' : n}`)) return `roof_level${n === 2 ? '' : n}`;
 }
+
+/** What a house path into the roofs points at: ['floors', k, 'roofs', i, ...] (the roof level),
+ *  ['site', 'roofs', i, ...] or ['site', 'roof', ...] (an older file). Null for anything else. */
+export function roofAt(path: readonly (string | number)[]): { i: number; k?: number; w?: number } | null {
+  if (path[0] === 'site' && path[1] === 'roof') return { i: 0 };
+  const n = path[0] === 'site' ? 1 : path[0] === 'floors' ? 2 : 0;
+  const i = path[n + 1];
+  if (!n || path[n] !== 'roofs' || typeof i !== 'number') return null;
+  const part = path[n + 2], j = path[n + 3];
+  return { i, ...(part === 'dormers' && typeof j === 'number' ? { k: j } : {}), ...(part === 'windows' && typeof j === 'number' ? { w: j } : {}) };
+}
+
+/** The roof's index of a src in the roofs ("roof.roofs[1].windows[0]", "site.roofs[1]", "site.roof"), else null.
+ *  Only the roof level (and `site`) holds roofs, so the head needs no checking. */
+export function roofIndexOfSrc(src: string): number | null {
+  if (/^site\.roof(?![\w[])/.test(src)) return 0;
+  const m = /^[^.[\]]+\.roofs\[(\d+)\]/.exec(src);
+  return m ? Number(m[1]) : null;
+}
+
+/** Roof i's src in a normalized house, as the file keeps it: "<level id>.roofs[i]", else "site.roofs[i]". */
+export function roofRef(house: { roofLevel?: { id: string; src: string | null } }, i: number): string {
+  return `${house.roofLevel?.src ? house.roofLevel.id : 'site'}.roofs[${i}]`;
+}

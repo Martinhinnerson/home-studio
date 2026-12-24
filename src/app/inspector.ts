@@ -2,6 +2,7 @@
 // inspector's header and the context bar use them; the file path stays under Advanced.
 
 import type { Editor, Selection } from './editor.ts';
+import { roofAt } from '../core/roof-level.ts';
 import { isTerrainPath } from './terrain-edit.ts';
 import { wallLine } from './edits.ts';
 import { t } from './i18n.ts';
@@ -81,7 +82,7 @@ export function describe(ed: Editor, s: Selection): Described {
     return { icon: 'sofa', title: name || typeName, where: join(name && name !== typeName ? typeName : '', floor) };
   }
   if (s.kind === 'stair') return { icon: 'stairs', title: t('Stairs'), where: floor };
-  if (s.kind === 'roof') return { icon: 'house', title: s.path[3] === 'windows' ? t('Roof window') : t('Roof'), where: t('Site') };
+  if (s.kind === 'roof') return { icon: 'house', title: roofAt(s.path)?.w !== undefined ? t('Roof window') : roofAt(s.path)?.k !== undefined ? t('Dormer') : t('Roof'), where: s.path[0] === 'floors' ? floor : t('Site') };
   return { icon: 'layers', title: s.label, where: floor };
 }
 

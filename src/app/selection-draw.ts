@@ -5,6 +5,8 @@ import { ExtrudeGeometry, Group, Mesh, Object3D, Shape, ShapeGeometry, Vector2 }
 import { FEATURE_TYPES } from '../core/site-features.ts';
 import type { Editor, Selection } from './editor.ts';
 import { floorWalls } from './edits.ts';
+import { roofAt } from '../core/roof-level.ts';
+import { boxRing, roofShapes } from './plan-roof.ts';
 import type { Mark } from './highlight.ts';
 import { selectionPrism, wallPoly } from './overlay.ts';
 import { deviceSymbols } from './plan-devices.ts';
@@ -14,6 +16,7 @@ import { floorObjects, refOf, siteObjects, type P, type PlanObject } from './sel
 export function visibleObjects(ed: Editor): PlanObject[] {
   const house = ed.house, vp = ed.vp;
   if (!house || !ed.doc) return [];
+  if (vp.roof) return [];                                 // the roof level: roofs are picked one by one
   const floor = house.floors[vp.floor];
   const all = vp.site ? siteObjects(house) : floor ? floorObjects(ed.raw, floor, vp.floor) : [];
   return all.filter((o) => !ed.states.hides(o.ref) && !(vp.mode === 'plan' && o.layer !== 'site' && vp.hiddenLayers.has(o.layer)));
@@ -71,6 +74,14 @@ function markOf(ed: Editor, s: Selection, strokes: Group): Mark | null {
     const head = op.head ?? (op.type === 'door' ? f.door_height : f.head);
     const poly = wallPoly(wl.from, wl.to, wl.thickness + 0.04, op.offset ?? 0, (op.offset ?? 0) + width);
     return { meshes: [solid(poly, f.z + Math.min(sill, top(f)), f.z + Math.min(head, top(f)), vp.wholeWalls)] };
+  }
+  if (vp.roof && vp.drafting && s.kind === 'roof') {     // the roof plan has no meshes to outline
+    const at = roofAt(s.path), shape = at && ed.house ? roofShapes(ed.house).find((x) => x.i === at.i) : null;
+    if (!at || !shape) return null;
+    const part = at.w !== undefined ? 'windows' : at.k !== undefined ? 'dormers' : null;
+    const box = part ? shape.parts.find((p) => p.src.endsWith(`.${part}[${at.w ?? at.k}]`))?.box : shape.outline;
+    if (box) strokes.add(selectionPrism(boxRing(box), vp.floorZ() + 0.03, vp.floorZ() + 0.03));
+    return null;
   }
   const floor = ed.house?.floors[ed.floorIndex];
   if (vp.drafting && floor && s.path[0] === 'floors' && s.path[1] === ed.floorIndex) {

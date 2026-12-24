@@ -3,6 +3,7 @@
 // the window centred on the pointer in the slope it is over, and a click writes roof_window.add.
 import type { House, Roof } from '../core/spec.ts';
 import { roofInfo } from '../core/ops/roof.ts';
+import { roofIndexOfSrc, roofRef } from '../core/roof-level.ts';
 import { slopeOf } from '../geom/dormer.ts';
 import type { EditCommand } from './commands.ts';
 import type { Editor } from './editor.ts';
@@ -45,7 +46,7 @@ export function roofWindowSpot(h: House, i: number, p: P, size = ROOF_WINDOW_SIZ
     return [x, y, z0 + ss * cos * tan];
   };
   const corners = [corner(at - width / 2, up), corner(at + width / 2, up), corner(at + width / 2, up + height), corner(at - width / 2, up + height)];
-  const cmd = { op: 'roof_window.add', roof: `site.roofs[${i}]`, side, at, up, width, height } as EditCommand;
+  const cmd = { op: 'roof_window.add', roof: roofRef(h, i), side, at, up, width, height } as EditCommand;
   return { i, roof, side, at, up, width, height, corners, cmd };
 }
 
@@ -63,9 +64,8 @@ export class RoofWindowPlacer {
     const size = { width: width && width > 0.3 ? width : ROOF_WINDOW_SIZE.width, height: ROOF_WINDOW_SIZE.height };
     const vp = this.ed.vp;
     if (vp.mode !== 'plan' && this.ed.ready) {
-      const hit = vp.pick(ev, (x) => /^site\.roofs\[\d+\]/.test(String(x.src ?? '')));
-      const m = hit && /^site\.roofs\[(\d+)\]/.exec(String(hit.extras.src));
-      if (hit && m) return roofWindowSpot(h, Number(m[1]), [hit.point[0], hit.point[1]], size);
+      const hit = vp.pick(ev, (x) => roofIndexOfSrc(String(x.src ?? '')) !== null);
+      if (hit) return roofWindowSpot(h, roofIndexOfSrc(String(hit.extras.src))!, [hit.point[0], hit.point[1]], size);
     }
     const p = vp.floorPoint(ev);
     if (!p) return null;
@@ -97,7 +97,7 @@ export class RoofWindowPlacer {
     const pts = s.corners.map(([x, y, z]) => [x, y, flat ? this.ed.vp.floorZ() + 0.05 : z] as P3);
     this.ov.set('roofwin-ghost', polyline(pts, bad ? ACCENT : DRAW, true));
     const top = pts[2];
-    this.ov.tag('roofwin', bad ? t('Roof window: {why}', { why: bad.replace(/^site\.roofs\[\d+\]\.windows\[\d+\]: /, '') }) : t('Roof window · {name} · {side} slope · at {at} m · up {up} m', { name: s.roof.name, side: t(s.side), at: r2(s.at), up: r2(s.up) }), [top[0], top[1], top[2] + 0.2], bad ? 'warning' : 'plain');
+    this.ov.tag('roofwin', bad ? t('Roof window: {why}', { why: bad.replace(/^[^.\s]+\.roofs\[\d+\]\.windows\[\d+\]: /, '') }) : t('Roof window · {name} · {side} slope · at {at} m · up {up} m', { name: s.roof.name, side: t(s.side), at: r2(s.at), up: r2(s.up) }), [top[0], top[1], top[2] + 0.2], bad ? 'warning' : 'plain');
     return true;
   }
 

@@ -166,7 +166,7 @@ export function mountFirstRoomCard(ed: Editor): void {
   const card = el('div', { id: 'first-room', hidden: true }, el('span', { textContent: t('This floor is empty.') }), button);
   document.getElementById('viewport')!.append(card);
   const render = () => {
-    const f = ed.doc && !ed.error && !ed.vp.site ? ed.raw?.floors?.[ed.vp.floor] : null;
+    const f = ed.doc && !ed.error && !ed.vp.site && !ed.vp.roof ? ed.raw?.floors?.[ed.vp.floor] : null;
     card.hidden = !f || !!f.rooms?.length || !!f.walls?.length;
   };
   ed.on(render);

@@ -131,7 +131,7 @@ export class CoverageView {
 
   private visible(): boolean {
     const { vp, selection } = this.ed;
-    return this.on && vp.mode === 'plan' && !vp.site && !!this.ed.house?.floors[vp.floor] && (this.tool || isCoverageSensor(this.ed, selection));
+    return this.on && vp.mode === 'plan' && !vp.site && !vp.roof && !!this.ed.house?.floors[vp.floor] && (this.tool || isCoverageSensor(this.ed, selection));
   }
 
   private key(): string {

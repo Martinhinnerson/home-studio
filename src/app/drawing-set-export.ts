@@ -3,13 +3,14 @@
 
 import type { House } from '../core/spec.ts';
 import { drawingSet, type SetPage } from '../export/drawing-set.ts';
+import { elevationFaces } from '../export/elevation.ts';
 import { DrawingFitError, SCALES, type DrawingScale, type SheetSize } from '../export/drawing.ts';
 import { downloadBytes } from './files.ts';
 import { h } from './panel.ts';
 import { t, tn } from './i18n.ts';
 
 const KEY = 'home-studio.drawing-set';
-interface Choice { paper?: SheetSize; scale?: DrawingScale; site?: boolean; schedules?: boolean; electrical?: boolean }
+interface Choice { paper?: SheetSize; scale?: DrawingScale; site?: boolean; schedules?: boolean; electrical?: boolean; sections?: boolean }
 
 /** The house's name as a file name: only what file systems refuse is replaced. */
 export const setFileName = (name: string): string => `${name.replace(/[\\/:*?"<>|\u0000-\u001f]+/g, '-').replace(/^[\s.]+|\s+$/g, '') || 'house'}-drawings.pdf`;
@@ -25,10 +26,11 @@ export function drawingSetDialog(draft: () => { house: House; raw: any }, done: 
   try { saved = JSON.parse(localStorage.getItem(KEY) ?? '{}') ?? {}; } catch { /* none saved */ }
 
   // only the extras this house has something for
-  const extras: ['site' | 'schedules' | 'electrical', string, boolean][] = [];
+  const extras: ['site' | 'schedules' | 'electrical' | 'sections', string, boolean][] = [];
   if (house.floors.some((f) => f.electrical?.length || f.lamps.length)) {
     extras.push(['electrical', t('Electrical plans'), saved.electrical ?? (house.floors.some((f) => f.electrical?.length) || !!house.circuits?.length)]);
   }
+  if (house.sections?.length || elevationFaces(house, raw).length) extras.push(['sections', t('Sections and wall elevations'), saved.sections ?? !!house.sections?.length]);
   if (raw.site) extras.push(['site', t('Site plan'), !!saved.site]);
   if (house.floors.some((f) => f.rooms.length || f.walls.length)) extras.push(['schedules', t('Schedules (rooms, finishes, openings, items)'), !!saved.schedules]);
 
@@ -65,7 +67,7 @@ export function drawingSetDialog(draft: () => { house: House; raw: any }, done: 
     try { localStorage.setItem(KEY, JSON.stringify({ ...saved, ...choice })); } catch { /* private mode */ }
     try {
       const now = draft();
-      const set = drawingSet(now.house, { paper: choice.paper, scale: choice.scale, site: !!choice.site, schedules: !!choice.schedules, electrical: !!choice.electrical, raw: now.raw });
+      const set = drawingSet(now.house, { paper: choice.paper, scale: choice.scale, site: !!choice.site, schedules: !!choice.schedules, electrical: !!choice.electrical, sections: !!choice.sections, raw: now.raw });
       const name = setFileName(now.house.name ?? '');
       downloadBytes(name, set.pdf, 'application/pdf');
       const message = tn(set.pages.length, 'Exported {name} ({n} page)', 'Exported {name} ({n} pages)', { name });

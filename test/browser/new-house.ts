@@ -1,0 +1,212 @@
+// #425: New house opens a dialog. The empty house is one click and as before; a template takes a few answers, draws
+// them as they change and opens the house; a bad value is said beside its field; Cancel and unsaved changes keep the
+// open house; keyboard and phone width work.
+// bun test/browser/new-house.ts (installed Chrome or CHROME_PATH). Screenshots go to KEEP_PNG when set.
+import { strict as assert } from 'node:assert';
+import { mkdirSync } from 'node:fs';
+import { join } from 'node:path';
+import { chromium, serveEditor, type Page } from './guard.ts';
+
+const shots = process.env.KEEP_PNG;
+if (shots) mkdirSync(shots, { recursive: true });
+const shot = async (page: Page, name: string) => { if (shots) await page.screenshot({ path: join(shots, name + '.png') }); };
+const server = serveEditor(() => new Map());
+const errors: string[] = [];
+const browser = await chromium.launch({ args: ['--enable-unsafe-swiftshader'] }).catch((e) => { server.stop(true); throw e; });
+
+const DIALOG = '.new-house-dialog';
+const ready = (page: Page) => page.waitForFunction(() => (window as any).studio.ed.ready);
+const raw = (page: Page) => page.evaluate(() => (window as any).studio.ed.raw ?? {});
+const closed = (page: Page) => page.waitForSelector(DIALOG, { state: 'detached' });
+const picture = (page: Page) => page.locator(`${DIALOG} img`).getAttribute('src');
+const changed = (page: Page, before: string | null) => page.waitForFunction((src) => document.querySelector('.new-house-dialog img')!.getAttribute('src') !== src, before);
+/** The outer size of the lowest floor, from its walls. */
+const size = (house: any) => {
+  const floor = house.floors.find((f: any) => f.id === 'ground') ?? house.floors[0];
+  const points = floor.walls.flatMap((w: any) => [w.from, w.to]);
+  return [0, 1].map((i) => Math.max(...points.map((p: any) => p[i])) - Math.min(...points.map((p: any) => p[i])));
+};
+const start = async (page: Page) => {
+  await page.goto(String(server.url));
+  await page.locator('#start-lesson').waitFor();
+};
+const fromMenu = async (page: Page) => {
+  await page.click('#file-button');
+  await page.click('#menu-new');
+  await page.waitForSelector(`${DIALOG}[open]`);
+};
+const card = (page: Page, name: string) => page.locator(`${DIALOG} .nh-card`, { hasText: name }).click();
+
+try {
+  const page = await browser.newPage({ viewport: { width: 1280, height: 800 } });
+  page.on('pageerror', (e) => errors.push(e.message));
+  let asked = 0, answer = false;
+  page.on('dialog', (d) => { asked++; void (answer ? d.accept() : d.dismiss()); });
+  await start(page);
+
+  // Cancel and Escape open nothing
+  await page.click('#new-house');
+  await page.waitForSelector(`${DIALOG}[open]`);
+  assert.equal(await page.getByRole('dialog', { name: 'New house' }).count(), 1);
+  assert.equal(await page.locator(`${DIALOG} [name=template]:checked`).inputValue(), 'empty-house');
+  await shot(page, '01-empty');
+  await page.getByRole('button', { name: 'Cancel' }).click();
+  await closed(page);
+  await page.click('#new-house');
+  await page.keyboard.press('Escape');
+  await closed(page);
+  assert.equal((await raw(page)).floors, undefined);
+
+  // the empty house: one click more, the same house as before
+  await page.click('#new-house');
+  await page.getByRole('button', { name: 'Create' }).click();
+  await closed(page);
+  await ready(page);
+  const empty = await raw(page);
+  assert.equal(empty.house, 'New house');
+  assert.deepEqual(empty.site.plot, [-12, -10, 12, 10]);
+  assert.equal(empty.floors.length, 1);
+  assert.equal(empty.floors[0].walls, undefined);
+  assert.equal(await page.evaluate(() => (window as any).studio.ed.dirty), false);
+
+  // a house from a template is unsaved work: its draft survives a reload without one edit
+  {
+    const p = await (await browser.newContext({ viewport: { width: 1280, height: 800 } })).newPage();
+    p.on('pageerror', (e) => errors.push(e.message));
+    p.on('dialog', (d) => void d.accept());
+    await p.goto(page.url());
+    await p.click('#new-house');
+    await p.locator('.nh-card input[value=cottage]').check();
+    await p.fill('.new-house-dialog [name=name]', 'Kept cottage');
+    await p.getByRole('button', { name: 'Create' }).click();
+    await closed(p);
+    await ready(p);
+    assert.equal(await p.evaluate(() => (window as any).studio.ed.dirty), true);
+    await p.evaluate(() => (window as any).studio.ed.drafts.flush());
+    await p.reload();
+    await p.waitForFunction(() => /Kept cottage|unsaved/i.test(document.body.innerText) && !!document.querySelector('#new-house'));
+    const found = await p.evaluate(() => new Promise<string>((done) => {
+      const open = indexedDB.open('home-studio');
+      open.onsuccess = () => { const db = open.result, all: Promise<unknown>[] = [...db.objectStoreNames].map((n) => new Promise((ok) => { const r = db.transaction(n).objectStore(n).getAll(); r.onsuccess = () => ok(r.result); r.onerror = () => ok(null); })); void Promise.all(all).then((v) => done(JSON.stringify(v))); };
+    }));
+    assert.match(found, /Kept cottage/, 'the draft is kept');
+    await p.context().close();
+  }
+
+  // keyboard: focus on the chosen card, arrows choose another, Enter creates; focus returns to File on Escape
+  await fromMenu(page);
+  assert.equal(await page.evaluate(() => (document.activeElement as HTMLInputElement).value), 'empty-house');
+  await page.keyboard.press('Escape');
+  await closed(page);
+  assert.equal(await page.evaluate(() => document.activeElement?.id), 'file-button');
+  await fromMenu(page);
+  await page.keyboard.press('ArrowRight');
+  assert.equal(await page.locator(`${DIALOG} [name=template]:checked`).inputValue(), 'villa');
+  await page.keyboard.press('Enter');
+  await closed(page);
+  await ready(page);
+  assert.deepEqual(size(await raw(page)), [14, 9]);
+
+  // a template with other answers: the picture and notes follow, and the house is that size
+  await fromMenu(page);
+  await page.locator(`${DIALOG} [name=name]`).fill('Test: "house" #1');
+  await card(page, 'Two-storey house');
+  let before = await picture(page);
+  await page.locator(`${DIALOG} [name=width]`).fill('12,5 m');
+  await changed(page, before);
+  before = await picture(page);
+  await page.locator(`${DIALOG} [name=depth]`).fill('900 cm');
+  await changed(page, before);
+  before = await picture(page);
+  await page.locator(`${DIALOG} [name=roof]`).selectOption('flat');
+  assert.equal(await page.locator(`${DIALOG} [name=pitch]`).isDisabled(), true);
+  await page.getByRole('button', { name: 'Upper floor' }).click();
+  await changed(page, before);
+  await shot(page, '02-two-storey');
+  before = await picture(page);
+  await page.getByRole('button', { name: 'Plot' }).click();
+  await changed(page, before);
+  await shot(page, '03-plot');
+  // answers are kept while looking at another template
+  await card(page, 'Cottage');
+  await card(page, 'Two-storey house');
+  assert.equal(await page.locator(`${DIALOG} [name=width]`).inputValue(), '12,5 m');
+  await page.locator(`${DIALOG} [name=bedrooms]`).fill('8');
+  await page.waitForFunction(() => /bedrooms? fits?, not 8/.test(document.querySelector('.new-house-dialog .nh-notes')!.textContent!));
+  await shot(page, '04-notes');
+
+  // bad values: said beside the field, and Create does nothing but go there
+  for (const [value, message] of [['60', /At most 24 m/], ['2', /At least 6 m/], ['wide', /"wide" is not a number/]] as const) {
+    await page.locator(`${DIALOG} [name=width]`).fill(value);
+    await page.getByRole('button', { name: 'Create' }).click();
+    assert.match((await page.locator(`${DIALOG} .ctl-error:not(:empty)`).textContent())!, message);
+    assert.equal(await page.evaluate(() => (document.activeElement as HTMLInputElement).name), 'width');
+    assert.equal(await page.locator(DIALOG).count(), 1);
+  }
+  await page.locator(`${DIALOG} [name=storeys]`).fill('1.5');
+  await page.waitForFunction(() => document.querySelector('.new-house-dialog [name=storeys]')!.getAttribute('aria-invalid'));
+  await shot(page, '05-bad-value');
+  await page.locator(`${DIALOG} [name=storeys]`).fill('2');
+  await page.locator(`${DIALOG} [name=width]`).fill('12,5');
+  await page.locator(`${DIALOG} [name=bedrooms]`).fill('3');
+  answer = true;
+  await page.getByRole('button', { name: 'Create' }).click();
+  await closed(page);
+  await ready(page);
+  const made = await raw(page);
+  assert.equal(made.house, 'Test: "house" #1');
+  assert.deepEqual(size(made), [12.5, 9]);
+  assert.equal(made.floors.length, 2);
+  assert.equal(await page.evaluate(() => (window as any).studio.ed.error ?? null), null);
+  assert.equal(await page.evaluate(() => (window as any).studio.ed.house.floors.length), 2);
+  assert.equal(asked, 1, 'the open template house was unsaved');
+  asked = 0;
+  answer = false;
+
+  // unsaved changes: asked when the house is to be replaced; saying no keeps it and the dialog
+  await page.evaluate(() => (window as any).studio.ed.edit((d: any) => d.set(['house'], 'Mine')));
+  await fromMenu(page);
+  assert.equal(asked, 0);
+  await page.getByRole('button', { name: 'Create' }).click();
+  assert.equal(asked, 1);
+  assert.equal(await page.locator(DIALOG).count(), 1);
+  await page.getByRole('button', { name: 'Cancel' }).click();
+  await closed(page);
+  assert.equal((await raw(page)).house, 'Mine');
+  answer = true;
+  await fromMenu(page);
+  await card(page, 'Empty plot');
+  await shot(page, '06-empty-plot');
+  await page.getByRole('button', { name: 'Create' }).click();
+  await closed(page);
+  await ready(page);
+  assert.equal(asked, 2);
+  assert.equal((await raw(page)).house, 'New house');
+
+  // a phone: one column, nothing wider than the screen, Create always in reach
+  await page.setViewportSize({ width: 390, height: 740 });
+  await start(page);
+  await page.click('#new-house');
+  await page.waitForSelector(`${DIALOG}[open]`);
+  await shot(page, '07-phone-empty');
+  await card(page, 'Hillside house');
+  const fits = () => page.evaluate(() => {
+    const d = document.querySelector('.new-house-dialog')!, body = d.querySelector('.nh-body')!;
+    const b = d.getBoundingClientRect(), go = d.querySelector('[type=submit]')!.getBoundingClientRect();
+    return b.left >= 0 && b.right <= innerWidth && body.scrollWidth <= body.clientWidth && go.bottom <= innerHeight;
+  });
+  assert.equal(await fits(), true);
+  await shot(page, '08-phone-hillside');
+  await page.locator(`${DIALOG} .nh-picture`).scrollIntoViewIfNeeded();
+  await shot(page, '09-phone-picture');
+  await page.getByRole('button', { name: 'Create' }).click();
+  await closed(page);
+  await ready(page);
+  assert.deepEqual(size(await raw(page)), [11, 8]);
+
+  assert.deepEqual(errors, []);
+  console.log('new-house: ok');
+} finally {
+  await browser.close();
+  server.stop(true);
+}

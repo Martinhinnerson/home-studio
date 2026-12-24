@@ -72,6 +72,7 @@ export class SelectTool extends MoveTool {
     return !!s && !ev.shiftKey && !this.passes(s) && !this.ed.states.isLocked(s.path) && (['item', 'wall', 'stair'].includes(s.kind) || this.group.takes(s));
   }
   hover(ev: PointerEvent): void {
+    if (this.vp.roof) return this.ed.hover(this.ed.pickSelection(ev));
     if (this.handles.hover(ev)) return this.leave();
     super.hover(ev);
     // once a frame: in 3D each look under the pointer casts a ray through the model
@@ -85,6 +86,7 @@ export class SelectTool extends MoveTool {
   leave(): void { this.over = null; this.ed.hover(null); }
 
   down(ev: PointerEvent): boolean {
+    if (this.vp.roof) return false;          // the roof level: a tap takes a roof, a drag moves the view (the Roof tool has the handles)
     this.ov.clearNote();
     this.leave();
     this.before = this.ed.selected;
@@ -124,6 +126,7 @@ export class SelectTool extends MoveTool {
   cancel(): void { this.grabbing = false; this.handles.cancel(); this.box.cancel(); this.points.cancel(); super.cancel(); }
   deactivate(): void { this.leave(); this.handles.show(false); this.grabbing = this.box.armed = false; this.box.cancel(); this.points.deactivate(); super.deactivate(); }
   click(ev: PointerEvent): void {
+    if (this.vp.roof) return this.ed.select(this.ed.pickSelection(ev));
     if (ev.altKey) {
       this.ed.select(this.before[0] ?? null, this.before.slice(1));      // the press may have selected the thing on top
       return cycleAt(this.ed, ev);
@@ -133,6 +136,7 @@ export class SelectTool extends MoveTool {
     if (s) toggle(this.ed, s);
   }
   dblclick(ev: MouseEvent): void {
+    if (this.vp.roof) return;
     if (ev.shiftKey || ev.altKey) return;
     const s = this.ed.pickSelection(ev as PointerEvent);
     if (s && this.passes(s)) this.ed.select(s);

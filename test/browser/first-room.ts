@@ -43,6 +43,7 @@ try {
 
   // a new, empty house: the card offers the first room
   await page.locator('#new-house').click();
+  await page.locator('.new-house-dialog [type=submit]').click();
   await ready(page);
   assert.deepEqual(await floor(page), { rooms: 0, walls: 0 });
   await page.locator('#first-room button').click();
@@ -145,6 +146,7 @@ try {
   await page.locator('#file-button').click();
   page.once('dialog', (d) => void d.accept());          // the practice house has changes of its own
   await page.locator('#menu-new').click();
+  await page.locator('.new-house-dialog [type=submit]').click();
   await page.waitForFunction(() => (window as any).studio.ed.raw.house === 'New house');
   await ready(page);
   await page.locator('#first-room button').click();

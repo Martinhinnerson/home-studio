@@ -34,7 +34,8 @@ import { flipDoor } from './door-flip.ts';
 import { featureSections, isFeaturePath, siteOverview } from './panel-site.ts';
 import { terrainSections } from './panel-terrain.ts';
 import { isTerrainPath } from './terrain-edit.ts';
-import { roofSection } from './tool-roof.ts';
+import { docHouse, roofSection } from './tool-roof.ts';
+import { roofAt, roofLevelIndex, roofRef } from '../core/roof-level.ts';
 import { t } from './i18n.ts';
 
 const KIND_WORD: Record<string, string> = { wall: t('Wall'), room: t('Room'), item: t('Item'), stair: t('Stairs'), roof: t('Roof') };
@@ -223,7 +224,7 @@ export class Panel {
       act.append(iconBtn('turn', t('Turn 90°'), () => ed.edit((d) => applyCommands(d, [{op:'turn',id:s.uid!,deg:90}]))), btn(t('Turn −90°'), () => ed.edit((d) => applyCommands(d, [{op:'turn',id:s.uid!,deg:-90}]))));
     }
     if (s.kind === 'opening') act.append(btn(t('Select wall'), () => ed.select(ed.selectionFrom({ src: s.wall }))));
-    const del = iconBtn('trash', t('Delete {what}', { what: (s.kind === 'opening' || (s.kind === 'roof' && s.path[3] === 'windows') ? d.title : KIND_WORD[s.kind] ?? t('this')).toLowerCase() }), () => this.actions.remove());
+    const del = iconBtn('trash', t('Delete {what}', { what: (s.kind === 'opening' || (s.kind === 'roof' && (roofAt(s.path)?.w ?? roofAt(s.path)?.k) !== undefined) ? d.title : KIND_WORD[s.kind] ?? t('this')).toLowerCase() }), () => this.actions.remove());
     del.classList.add('danger');
     del.title = t('Delete (Del)');
     del.append(h('kbd', {}, t('Del')));
@@ -683,9 +684,28 @@ export class Panel {
     parent.append(fs);
   }
 
+  /** The roof level with nothing selected: its roofs. */
+  private renderRoofLevel(): void {
+    const ed = this.ed, house = docHouse(ed);
+    this.el.append(h('h3', {}, String(ed.raw?.house ?? t('House'))));
+    if (ed.error) this.el.append(h('div', { class: 'err' }, ed.error));
+    this.el.append(h('div', { class: 'sub' }, t('Roof')));
+    if (!house) return;
+    const list = h('section', { class: 'room-list', 'aria-label': t('Roofs') });
+    list.append(h('h4', {}, t('Roofs') + ' · ' + house.site.roofs.length));
+    if (!house.site.roofs.length) list.append(h('div', { class: 'sub' }, t('Use the Roof tool (K) to add a roof.')));
+    for (const [i, roof] of house.site.roofs.entries()) {
+      const b = btn('', () => ed.select(ed.selectionFrom({ src: roofRef(house, i) })));
+      b.append(h('span', {}, roof.name), h('span', {}, t(roof.type)));
+      list.append(b);
+    }
+    this.el.append(list);
+  }
+
   private renderHouse(): void {
     const ed = this.ed;
     if (ed.vp.site) return siteOverview(this.el, ed);
+    if (ed.vp.roof) return this.renderRoofLevel();
     const fi = ed.floorIndex;
     const f = ed.raw?.floors?.[fi];
     this.el.append(h('h3', {}, String(ed.raw?.house ?? t('House'))));
@@ -720,9 +740,10 @@ export class Panel {
     if (bu) this.el.append(bu);
     const act = h('div', { class: 'actions' });
     act.append(btn(t('Add a floor above'), () => {
-      const floors = ed.raw?.floors ?? [];
+      const all: any[] = ed.raw?.floors ?? [], level = roofLevelIndex(ed.raw);
+      const floors = level < 0 ? all : all.slice(0, level);      // the roof level stays last
       const top = floors[floors.length - 1] ?? {};
-      const ids = new Set(floors.map((x: any) => String(x.id)));
+      const ids = new Set(all.map((x: any) => String(x.id)));
       let k = floors.length + 1;
       while (ids.has(`floor${k}`)) k++;
       const z = Math.round(((top.z ?? 0) + (top.height ?? ed.raw?.defaults?.height ?? 2.5) + 0.25) * 100) / 100;

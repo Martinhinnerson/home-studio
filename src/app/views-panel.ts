@@ -39,7 +39,7 @@ export function initViews(host: ViewsHost): void {
   let actions = '';                                    // the view whose action row is open
 
   const views = (): SavedView[] => { try { return viewsOf(ed.raw.views); } catch { return []; } };
-  const floorId = () => (vp.site ? 'all' : vp.floors[vp.floor]?.id);
+  const floorId = () => (vp.site || vp.roof ? 'all' : vp.floors[vp.floor]?.id);
   const nameOf = (v: SavedView) => v.name || v.id;
 
   function command(c: EditCommand): boolean {
@@ -59,7 +59,7 @@ export function initViews(host: ViewsHost): void {
     if (view.floor === 'all' || view.floor === 'outdoor') { if (!vp.site) host.setSite(); }
     else if (view.floor !== undefined) {
       const i = vp.floors.findIndex((f) => f.id === view.floor);
-      if (i >= 0 && (vp.site || i !== vp.floor)) host.setFloor(i);
+      if (i >= 0 && (vp.site || vp.roof || i !== vp.floor)) host.setFloor(i);
     }
     if (mode === 'floor' && view.cutaway !== undefined && vp.wholeWalls === view.cutaway) document.querySelector<HTMLButtonElement>('#whole')!.click();
     moveCamera(vp, view.camera, from);

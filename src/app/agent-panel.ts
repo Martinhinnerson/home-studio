@@ -129,7 +129,7 @@ export async function mountAgentPanel(ed: Editor, vp: Viewport, opts: AgentPanel
     const parts: { key: string; label: string }[] = [];
     for (const s of ed.selected) parts.push({ key: 'sel:' + refOf(s), label: s.label });
     parts.push({ key: 'view', label: 'View: ' + ({ plan: 'plan', '3d': '3D', site: 'site' })[view()] });
-    if (!vp.site) parts.push({ key: 'floor', label: 'Floor: ' + (ed.raw.floors?.[vp.floor]?.name ?? ed.floorId) });
+    if (!vp.site) parts.push({ key: 'floor', label: 'Floor: ' + (vp.roof ? ed.house?.roofLevel?.name ?? 'Roof' : ed.raw.floors?.[vp.floor]?.name ?? ed.floorId) });
     return parts;
   }
 

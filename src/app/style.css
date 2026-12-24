@@ -381,6 +381,45 @@ details.adv .path { font-size: 12px; }
 .sheet-dialog::backdrop { background:#102a2355; }
 .sheet-dialog label { display:flex; gap:1em; justify-content:space-between; margin-block:8px; align-items:center; }
 .sheet-dialog [role=alert] { color:#a32b25; max-width:32em; }
+/* New house (#425): the questions on the left, the plan they give on the right; one column on a phone */
+.new-house-dialog { box-sizing:border-box; width:min(900px, calc(100vw - 24px)); max-width:none; max-height:calc(100dvh - 24px); padding:0; background:var(--surface); overflow:hidden; }
+.new-house-dialog[open] { display:flex; flex-direction:column; }
+.new-house-dialog form { display:flex; flex-direction:column; min-height:0; }
+.new-house-dialog h2 { margin:0; padding:18px 24px 10px; font-size:20px; }
+.new-house-dialog .nh-body { display:grid; grid-template-columns:minmax(0, 1fr) minmax(0, 1fr); gap:20px; padding:0 24px 8px; min-height:0; overflow:auto; }
+.new-house-dialog fieldset { border:0; padding:0; margin:10px 0 0; min-width:0; }
+.new-house-dialog legend { padding:0; margin-bottom:6px; }
+.new-house-dialog .nh-cards { display:grid; grid-template-columns:1fr 1fr; gap:6px; }
+.new-house-dialog .nh-card { position:relative; margin:0; min-height:36px; padding:4px 10px; box-sizing:border-box; justify-content:center; text-align:center; border:1px solid var(--line); border-radius:8px; cursor:pointer; }
+.new-house-dialog .nh-card input { position:absolute; opacity:0; inset:0; margin:0; cursor:pointer; }
+.new-house-dialog .nh-card:has(:checked) { border-color:var(--btn-on); box-shadow:inset 0 0 0 1px var(--btn-on); background:var(--soft); font-weight:600; }
+.new-house-dialog .nh-card:has(:focus-visible) { outline:2px solid var(--link); outline-offset:2px; }
+.new-house-dialog .nh-desc { margin:8px 0; color:var(--muted); min-height:2.8em; }
+.new-house-dialog .nh-fields { display:grid; grid-template-columns:1fr 1fr; gap:8px 12px; align-items:start; }
+.new-house-dialog .nh-field { min-width:0; }
+.new-house-dialog .nh-field label, .new-house-dialog label.nh-field { flex-direction:column; align-items:stretch; gap:2px; margin:0; }
+.new-house-dialog .nh-field :is(input, select) { box-sizing:border-box; width:100%; min-width:0; min-height:34px; }
+.new-house-dialog .nh-field :disabled { opacity:.45; }
+.new-house-dialog .nh-field [aria-invalid=true] { border-color:#a32b25; }
+.new-house-dialog .nh-field small { display:block; color:var(--muted); }
+.new-house-dialog .ctl-error { display:block; }
+.new-house-dialog .ctl-error:empty, .new-house-dialog [role=alert]:empty { display:none; }
+.new-house-dialog .nh-preview { display:flex; flex-direction:column; min-width:0; align-self:start; position:sticky; top:0; }
+.new-house-dialog .nh-tabs { display:flex; flex-wrap:wrap; gap:6px; margin-bottom:6px; min-height:32px; }
+.new-house-dialog .nh-picture { height:min(380px, 45dvh); border:1px solid var(--line); border-radius:8px; background:#f1efe9; padding:6px; box-sizing:border-box; }
+.new-house-dialog .nh-picture img { display:block; width:100%; height:100%; object-fit:contain; }
+.new-house-dialog.stale .nh-picture img { opacity:.35; }
+.new-house-dialog .nh-notes { margin:8px 0 0; padding-left:18px; }
+.new-house-dialog [role=alert] { margin:0; padding:0 24px; max-width:none; }
+.new-house-dialog .nh-field [role=alert] { padding:0; }
+.new-house-dialog .acts { display:flex; justify-content:flex-end; gap:8px; padding:12px 24px 16px; border-top:1px solid var(--line); }
+.new-house-dialog .acts button { min-height:36px; min-width:6em; }
+@media (max-width: 640px) {
+  .new-house-dialog .nh-body { grid-template-columns:minmax(0, 1fr); padding:0 14px 8px; gap:12px; }
+  .new-house-dialog h2, .new-house-dialog .acts { padding-left:14px; padding-right:14px; }
+  .new-house-dialog .nh-preview { position:static; }
+  .new-house-dialog .nh-picture { height:260px; }
+}
 .drawing-set-dialog { box-sizing:border-box; width:min(420px, calc(100vw - 24px)); max-width:none; max-height:calc(100dvh - 24px); overflow:auto; }
 .drawing-set-dialog h2 { margin-top:0; }
 .drawing-set-dialog label { min-height:32px; }
