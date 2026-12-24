@@ -190,6 +190,9 @@ export interface Item {
   [key: string]: unknown;
 }
 
+/** A thing with no body: a listening position is a plan/CLI annotation (#325), never built in 3D and never measured for clipping. */
+export const isMarker = (it: Item) => it.kind === 'listening';
+
 export interface Ceiling {           // a floor under the roof
   knee?: number;
   slope?: number;

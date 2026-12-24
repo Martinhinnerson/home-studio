@@ -125,6 +125,8 @@ $ hs preview v.yaml --view plan --out after.png --floor ground --focus ground:so
 $ hs check v.yaml --strict       # before handing over; exit 0 = ok
 ```
 
+`hs preview v.yaml --out outside.png --floor all` (iso) draws the whole house from outside with its roofs, like the editor's Outside view; it takes no `--focus` or `--marks`.
+
 `preview` (no `--view`) is iso and needs Chrome; add `--fast` for a quicker 720 px image. `--focus <room key>` works only with `--view plan`.
 For a small sensor check, use `--view plan --layers walls,devices --focus "ground.power[0]" --pixels 60000`. Substitute the floor ID and zero-based index from the current file. Motion and leak references use `motion` and `leaks`. The devices layer also shows lamps and device footprints.
 

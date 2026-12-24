@@ -1,98 +1,397 @@
-# Fictional hillside property. Coordinates and heights are in metres.
+# yaml-language-server: $schema=../../schema/house.schema.json
+# A made-up house set into a south-facing hillside. Metres; x east, y north, origin at the house's south-west
+# corner. The street runs along the top of the plot; the entrance level (z 0) opens onto a forecourt cut into
+# the slope, and the lower level (z -2.7) walks out onto a terrace and the garden on the downhill side.
+# Terrain heights, path profiles and retaining walls are metres above site.grade (-1.35).
 format: 1
 house: Hillside House
+
+defaults:
+  outer_wall: 0.3
+  wall: 0.12
+
+materials:
+  frame: {color: "#2b2e31", name: Window frame, rough: 0.5}
+  larch: {name: Larch cladding, like: boards, color: "#a07a55"}
+  plinth_concrete: {name: Board-formed concrete, color: "#a9a59c"}
+  stone_wall: {name: Granite wall, like: brick, color: "#8d8a83"}
+  sofa_oat: {color: "#c9bfae", name: Sofa fabric}
+  sofa_moss: {color: "#6f7a5a", name: Moss fabric}
+  rug_wool: {color: "#ddd2bf", name: Rug wool}
+  outdoor_dark: {color: "#34373b", name: Garden furniture}
+  outdoor_fabric: {color: "#b9b2a4", name: Outdoor fabric}
+  pond: {color: "#4d7f96", name: Pond water, rough: 0.2}
+
+foundation:
+  # the lower floor is a walk-out: a slab on the cut terrace level, the perimeter wall holds the hill on three sides
+  type: walkout
+  level: -2.7
+  slab: 0.2
+  wall: 0.3
+
 site:
   grade: -1.35
-  plot: [-17, -15, 22, 16]
+  plot: [-18, -16, 24, 21]
   ground: grass
+  parcel:
+    # the property line; the street side (edge 2) keeps 6 m, the other sides 4 m
+    outline: [[-16.5, -14.5], [22.5, -14.5], [22.5, 16.4], [-16.5, 16.8]]
+    setbacks: {default: 4, edges: {2: 6}}
   terrain:
-    # Heights are relative to grade. Corners are SW, SE, NE, NW.
-    corners: [-2.5, -2.9, 2.9, 3.3]
-    step: 0.5
+    # Heights are above grade. Corners are SW, SE, NE, NW: the hill rises about 5.5 m from the meadow to the street.
+    corners: [-3.1, -3.4, 2.6, 2.3]
+    step: 0.25
     tension: 0.35
     points:
-      - {name: Rocky knoll, at: [16, 11], h: 3.45}
-      - {name: Rain garden hollow, at: [15, -9], h: -2.15}
-      - {name: Approach start, at: [-12, -6], h: -0.15}
-      - {name: Approach bend, at: [-7, -7], h: -0.75}
+      - {name: West knoll, at: [-11, 3], h: 0.7}
+      - {name: Rain garden hollow, at: [16.5, -11.5], h: -2.95}
+      - {name: Meadow brow, at: [4, -8], h: -1.95}
     lines:
+      - name: Street
+        points: [[-18, 19], [24, 19]]
+        h: 2.05
+      - name: Street verge
+        points: [[-18, 17.2], [24, 17.2]]
+        h: 2.0
       - name: Upper bank
-        points: [[-17, 11], [-8, 10], [0, 12], [10, 11], [22, 12]]
-        h: 2.4
+        points: [[0.5, 15.0], [8, 14.8], [16, 15.1], [24, 15.0]]
+        h: 1.85
       - name: Lower meadow
-        points: [[-17, -13], [-8, -11], [3, -12], [12, -11], [22, -13]]
-        h: -2.25
-      # Both terrace pads sit 4 cm below the terrace tops to keep grass clear of the paving.
-      - name: Entry terrace pad
-        points: [[0, 8], [10, 8], [10, 10], [0, 10]]
+        points: [[-18, -10.6], [-8, -9.8], [2, -10.4], [10, -9.6], [24, -10.4]]
+        h: -2.35
+      # flat pads cut into the slope: the forecourt at the entrance level, the walk-out terrace at the
+      # lower level (4 cm under its paving) and the orchard bench half-way between them
+      - name: Forecourt pad
+        points: [[-7.2, 9.3], [13.0, 9.3], [13.0, 13.2], [-7.2, 13.2]]
         closed: true
         flat: true
-        h: 1.28
-      - name: Walk-out terrace pad
-        points: [[0, -6], [10, -6], [10, 0], [0, 0]]
+        h: 1.31
+      - name: Terrace pad
+        points: [[-0.1, -4.6], [12.05, -4.6], [12.05, -0.2], [-0.1, -0.2]]
         closed: true
         flat: true
         h: -1.42
       - name: Orchard bench
-        points: [[11.5, -4], [19, -4], [19, 2], [12, 3]]
+        points: [[12.75, -2.4], [21.8, -2.4], [21.8, 4.4], [12.75, 4.4]]
         closed: true
         flat: true
-        h: 0
-  ramps:
-    # Two sloped segments descend 1.23 m to a level landing at the walk-out terrace.
-    - name: Lower approach
-      points: [[-12, -6], [-7, -7], [-2, -5], [0, -5]]
-      levels: [-0.15, -0.75, -1.38, -1.38]
-      width: 1.5
-      walls: {height: 0.25, material: brick}
+        h: -0.35
   features:
-    - {id: entry-terrace, type: terrace, name: Entry terrace, points: [[0.4, 8.08], [9.6, 8.08], [9.6, 9.85], [0.4, 9.85]], level: entry, z: -0.03}
-    - {id: walkout-terrace, type: terrace, name: Walk-out terrace, points: [[0, -5.9], [9.8, -5.9], [9.8, -0.08], [0, -0.08]], level: garden, z: -0.03}
-    - {id: orchard-path, type: path, name: Orchard path, points: [[12.2, -2.9], [15.2, -2.2], [18, -1]], material: gravel, width: 0.9}
-    - {id: orchard-bed, type: bed, name: Orchard underplanting, points: [[13.4, 0], [18, 0], [18, 1.8], [13.4, 2.4]], radius: 0.35, fill: mulch}
-    - {id: orchard-wall, type: wall, name: Orchard garden wall, points: [[12, -3.8], [18.8, -3.8]], height: 0.6, material: brick}
-    - {id: garden-pond, type: water, name: Rain garden pond, points: [[13.5, -9.5], [16, -10.2], [18, -8.7], [16.4, -7.5], [14, -7.9]], radius: 0.4, depth: 0.45}
+    - {id: street, type: road, name: Hillside Lane, points: [[-18, 19], [24, 19]], width: 4.5}
+    # the drive falls straight from the street to the parking space at a steady 8 %, under its 10 % limit;
+    # wide at the street for the turn in, one lane on the slope, wide again where it meets the parking
+    - id: driveway
+      type: driveway
+      name: Driveway
+      points: [[-12.6, 16.85], [-5.5, 12.6]]
+      width: 3.4
+      material: pavers
+      kerbs: true
+      profile:
+        stations: [{at: 0, z: 2.0}, {point: 1, z: 1.31}]
+        max_slope: 10
+      widths: [{at: 0, width: 4.4}, {at: 2.0, width: 3.4}, {at: 6.0, width: 3.4}, {point: 1, width: 4.4}]
+    - {id: parking, type: paving, name: Parking, points: [[-7.0, 9.4], [-1.0, 9.4], [-1.0, 13.0], [-7.0, 13.0]], material: pavers, pattern: stretcher}
+    - {id: front-walk, type: paving, name: Front walk, points: [[-1.0, 9.4], [12.8, 9.4], [12.8, 11.0], [-1.0, 11.0]], material: slabs, pattern: slabs}
+    - {id: forecourt-bed, type: bed, name: Forecourt bed, points: [[0.4, 11.3], [12.6, 11.3], [12.6, 12.9], [0.4, 12.9]], fill: mulch, radius: 0.3}
+    - id: walkout-terrace
+      type: terrace
+      name: Walk-out terrace
+      points: [[0, -4.4], [12, -4.4], [12, -0.15], [0, -0.15]]
+      level: garden
+      z: -0.03
+      material: slabs
+    # retaining walls (#160, #383) with heights that vary along them: the west wing wall holds the slope beside
+    # the terrace and dies out where the ground meets the paving; the orchard wall turns the corner from the
+    # terrace to the lawn and holds the orchard bench
+    - id: forecourt-wall
+      type: wall
+      name: Forecourt wall
+      points: [[-3.8, 13.45], [3.5, 13.45]]
+      thickness: 0.3
+      material: stone_wall
+      retain: {upper: 1.6, lower: 1.31, stations: [{at: 0, upper: 1.5, lower: 1.31}, {at: 2.6, upper: 1.85, lower: 1.31}, {at: 7.3, upper: 1.45, lower: 1.31}]}
+    - id: west-wing-wall
+      type: wall
+      name: West wing wall
+      points: [[-0.45, -4.9], [-0.45, -0.15]]
+      thickness: 0.3
+      material: stone_wall
+      retain: {upper: -1.42, lower: -1.42, stations: [{at: 0, upper: -1.42, lower: -1.45}, {at: 4.75, upper: -0.75, lower: -1.42}]}
+    - id: orchard-wall
+      type: wall
+      name: Orchard wall
+      points: [[12.45, -0.15], [12.45, -2.75], [18.6, -2.75]]
+      thickness: 0.3
+      material: stone_wall
+      retain: {upper: -0.35, lower: -1.42, stations: [{at: 0, upper: -0.35, lower: -1.42}, {at: 2.6, upper: -0.35, lower: -1.45}, {at: 8.75, upper: -0.35, lower: -1.1}]}
+    # the garden path: from the forecourt along the east side down to the orchard bench (level across it),
+    # then on down to the lawn beside the terrace
+    - id: garden-path
+      type: path
+      name: Garden path
+      points: [[13.2, 11.0], [19.6, 11.0], [20.6, 9.8], [20.6, 3.6], [20.0, -2.0], [17.4, -6.0], [13.6, -6.4], [12.4, -5.0]]
+      width: 1.1
+      material: slabs
+      kerbs: true
+      profile:
+        stations: [{point: 0, z: 1.31}, {point: 3, z: -0.35}, {point: 4, z: -0.35}, {point: 7, z: -1.42}]
+        max_slope: 12
+    - {id: orchard-deck, type: deck, name: Orchard deck, points: [[15.2, 1.0], [18.2, 1.0], [18.2, 3.8], [15.2, 3.8]], z: -0.35, height: 0.2, material: decking}
+    - {id: orchard-bed, type: bed, name: Orchard underplanting, points: [[15.0, -2.4], [19.2, -2.4], [19.2, 0.4], [15.0, 0.4]], radius: 0.4, fill: mulch}
+    - {id: garden-pond, type: water, name: Rain garden pond, points: [[14.5, -12.5], [17, -13.2], [19, -11.7], [17.4, -10.5], [15, -10.9]], radius: 0.5, depth: 0.45, material: pond}
+    - {id: street-hedge, type: hedge, name: Street hedge, points: [[-9.0, 16.55], [22.2, 16.2]], height: 1.2}
+    - {id: boundary-fence, type: fence, name: Boundary fence, points: [[-16.4, 16.3], [-16.4, -14.4], [22.4, -14.4], [22.4, 16.0]], style: mesh, height: 1.0}
+  plantings:
+    - {id: west-bank, mix: [{species: shrub, weight: 3}, {species: grass, weight: 2}, {species: column, weight: 1}], area: {stroke: [[-3.2, 8.4], [-4.2, 4.0], [-3.8, -1.5], [-2.6, -6.0]], width: 2.6}, spacing: 1.2, density: 0.85, seed: 7}
+    - {id: birch-grove, species: birch, area: [[14.2, 12.4], [22, 12.4], [22, 15.8], [14.2, 15.8]], spacing: 2.8, density: 0.8, seed: 3}
+    - {id: forecourt-planting, mix: [{species: boxwood, weight: 2}, {species: grass, weight: 3}], area: [[0.6, 11.5], [12.4, 11.5], [12.4, 12.7], [0.6, 12.7]], spacing: 0.9, density: 0.9, seed: 5}
+    - {id: spruce-screen, species: conifer, area: {stroke: [[-15.2, 14.5], [-15.2, -12.5]], width: 2}, spacing: 3.4, density: 0.75, seed: 9}
   outdoor:
-    - {type: tree, name: West orchard tree, at: [14.2, 1.2], r: 1.15}
-    - {type: tree, name: East orchard tree, at: [17.4, 0.8], r: 1.3}
+    # the walk-out terrace: a table under the balcony, a lounge corner, planters (standing on the paving)
+    - {type: table, at: [2.2, -2.4], z: 0.04, size: [1.9, 0.95, 0.74], frame: timber, name: Terrace table}
+    - {type: chair, model: chair, at: [1.6, -1.65], rot: 180, z: 0.04, size: [0.46, 0.5, 0.9], frame: outdoor_dark, name: Terrace chair 1}
+    - {type: chair, model: chair, at: [2.8, -1.65], rot: 180, z: 0.04, size: [0.46, 0.5, 0.9], frame: outdoor_dark, name: Terrace chair 2}
+    - {type: chair, model: chair, at: [1.6, -3.15], z: 0.04, size: [0.46, 0.5, 0.9], frame: outdoor_dark, name: Terrace chair 3}
+    - {type: chair, model: chair, at: [2.8, -3.15], z: 0.04, size: [0.46, 0.5, 0.9], frame: outdoor_dark, name: Terrace chair 4}
+    - {type: sofa, model: loungeSofaCorner, at: [10.6, -2.9], rot: 90, z: 0.04, size: [1.9, 1.9, 0.75], fabric: outdoor_fabric, soft: outdoor_fabric, frame: outdoor_dark, metal: outdoor_dark, name: Lounge sofa}
+    - {type: table, model: tableCoffeeSquare, at: [9.2, -3.0], z: 0.04, size: [0.75, 0.75, 0.38], frame: timber, name: Lounge table}
+    - {type: planter, at: [0.45, -3.95], z: 0.04, size: [0.6, 0.6, 0.5], material: outdoor_dark, name: Terrace planter 1}
+    - {type: bush, shape: grass, at: [0.45, -3.95], z: 0.54, r: 0.3}
+    - {type: planter, at: [8.0, -0.55], z: 0.04, size: [0.6, 0.5, 0.45], material: outdoor_dark, name: Terrace planter 2}
+    - {type: bush, at: [8.0, -0.55], z: 0.49, r: 0.3}
+    - {type: car, at: [-3.4, 11.8], rot: 90, material: "#4a5a50", name: Car}
+    - {type: mailbox, at: [1.4, 16.9], rot: 0, material: "#2b2e31"}
+    - {type: tree, at: [16.2, -1.0], r: 1.2, trunk: 1.4, name: Apple tree 1}
+    - {type: tree, at: [18.6, -1.3], r: 1.1, trunk: 1.4, name: Apple tree 2}
+    - {type: tree, at: [19.0, 2.6], r: 1.0, trunk: 1.4, name: Pear tree}
+    - {type: tree, at: [5.5, -11.5], r: 2.6, trunk: 2.0, name: Oak}
+    - {type: tree, at: [-8.5, -7.5], r: 1.4, name: Cherry tree}
+    - {type: tree, shape: birch, at: [-9.5, 7.5], r: 1.1, name: Birch by the drive}
+    - {type: bush, at: [13.8, -7.8], r: 0.6, material: shrub_dark}
+    - {type: bush, shape: grass, at: [19.4, -9.6], r: 0.45}
+    - {type: bush, shape: grass, at: [14.0, -10.0], r: 0.4}
+    - {type: bush, at: [-1.0, -4.9], r: 0.55, material: shrub_red, alt: shrub_dark}
 floors:
   - id: garden
     name: Garden level
     z: -2.7
     height: 2.5
-    facade: brick
+    facade: plinth_concrete
     walls:
       - from: [0, 0]
-        to: [10, 0]
+        to: [12, 0]
         outer: true
         openings:
-          - {type: window, offset: 2, width: 2}
-          - {type: door, offset: 5.2, width: 1.6, door: {name: Walk-out doors}}
-      - {from: [10, 0], to: [10, 8], outer: true}
-      - {from: [10, 8], to: [0, 8], outer: true}
-      - {from: [0, 8], to: [0, 0], outer: true}
+          - {type: window, offset: 0.8, width: 2.0, sill: 0.9}
+          - {type: door, offset: 4.2, width: 1.0, style: full-glass, door: {name: Walk-out door, hinge: start, opens: s}}
+          - {type: window, offset: 5.2, width: 1.4, sill: 0.05, style: fixed}
+          - {type: window, offset: 6.8, width: 1.2, sill: 0.9}
+          - {type: window, offset: 9.2, width: 2.0, sill: 0.9}
+      - from: [12, 0]
+        to: [12, 9]
+        outer: true
+        openings:
+          - {type: window, offset: 1.0, width: 1.4, sill: 1.35}
+      - {from: [12, 9], to: [0, 9], outer: true}
+      - from: [0, 9]
+        to: [0, 0]
+        outer: true
+        openings:
+          - {type: window, offset: 6.8, width: 1.2, sill: 1.0}
+      - from: [3.6, 0]
+        to: [3.6, 9]
+        openings:
+          - {type: door, offset: 4.55, width: 0.8, door: {name: West bedroom door, hinge: end, opens: w}}
+          - {type: door, offset: 6.6, width: 0.8, door: {name: Utility door, hinge: start, opens: w}}
+      - from: [8.4, 0]
+        to: [8.4, 9]
+        openings:
+          - {type: door, offset: 4.55, width: 0.8, door: {name: East bedroom door, hinge: end, opens: e}}
+          - {type: door, offset: 6.4, width: 0.8, door: {name: Bathroom door, hinge: end, opens: e}}
+      - from: [3.6, 4.4]
+        to: [8.4, 4.4]
+        openings:
+          - {type: open, offset: 1.0, width: 1.6}
+      - {from: [0, 5.4], to: [3.6, 5.4]}
+      - {from: [8.4, 5.4], to: [12, 5.4]}
     rooms:
-      - {key: studio, name: Garden studio, rects: [[0, 0, 10, 8]], floor: wood_floor}
+      - {key: west_bedroom, name: West bedroom, rects: [[0, 0, 3.6, 5.4]], floor: wood_floor}
+      - {key: garden_room, name: Garden room, rects: [[3.6, 0, 8.4, 4.4]], floor: stone_tiles}
+      - {key: east_bedroom, name: East bedroom, rects: [[8.4, 0, 12, 5.4]], floor: wood_floor}
+      - {key: lower_hall, name: Lower hall, rects: [[3.6, 4.4, 8.4, 9]], floor: stone_tiles}
+      - {key: utility, name: Utility and storage, rects: [[0, 5.4, 3.6, 9]], floor: floor_tiles}
+      - {key: bathroom, name: Bathroom, rects: [[8.4, 5.4, 12, 9]], floor: floor_tiles}
     stairs:
-      - {rect: [7.6, 1.2, 8.8, 5.3], up: n, steps: 15}
+      - {rect: [4.9, 6.1, 7.1, 8.83], up: n, shape: u, turn: right, width: 1.05, steps: 15, material: oak, railing: both}
+    furniture:
+      # west bedroom: bed against the west wall, wardrobe on the north wall, desk under the south window
+      - {type: rug, at: [2.2, 3.2], size: [1.6, 2.2], material: rug_wool}
+      - {type: bed, at: [1.15, 3.2], rot: -90, size: [1.6, 2.0], frame: oak, fabric: "#9aa6b2", name: West bed}
+      - {type: sideboard, model: cabinetBedDrawerTable, at: [0.38, 2.15], rot: -90, size: [0.45, 0.4, 0.5], material: oak, name: West bedside table 1}
+      - {type: sideboard, model: cabinetBedDrawerTable, at: [0.38, 4.25], rot: -90, size: [0.45, 0.4, 0.5], material: oak, name: West bedside table 2}
+      - {type: wardrobe, at: [1.4, 5.04], rot: 180, size: [2.4, 0.6, 2.2], name: West wardrobe}
+      - {type: desk, at: [1.8, 0.47], size: [1.2, 0.6], material: oak, name: West desk}
+      - {type: chair, model: chairDesk, at: [1.8, 1.05], rot: 180, size: [0.55, 0.55, 0.9], name: West desk chair}
+      # garden room: TV on the west wall, sofa against the east wall, a clear way from the terrace doors to the stair
+      - {type: rug, at: [6.6, 2.3], size: [2.0, 2.4], material: rug_wool, name: Garden room rug}
+      - {type: sideboard, at: [3.9, 2.3], rot: -90, size: [1.6, 0.42, 0.5], material: walnut, name: TV bench}
+      - {type: sofa, at: [7.85, 2.3], rot: 90, size: [2.2, 0.9], material: sofa_moss, name: Garden room sofa}
+      - {type: table, model: tableCoffee, at: [6.7, 2.3], rot: 90, size: [1.0, 0.6, 0.4], name: Garden room coffee table}
+      - {type: plant, at: [8.05, 0.5], r: 0.22}
+      - {type: plant, at: [3.95, 4.0], r: 0.2}
+      # lower hall
+      - {type: box, model: benchCushion, at: [8.12, 8.2], rot: 90, size: [0.95, 0.38, 0.46], frame: oak, fabric: fabric, name: Hall bench}
+      # utility: washer and dryer on the north wall, shelves on the west wall, the heat pump's indoor unit
+      - {type: washer, at: [0.55, 8.52], rot: 180, name: Washing machine}
+      - {type: washer, model: dryer, at: [1.25, 8.52], rot: 180, name: Dryer}
+      - {type: bookcase, at: [0.33, 6.6], rot: -90, size: [1.8, 0.35, 2.0], name: Storage shelves}
+      - {type: box, at: [2.3, 8.55], size: [0.6, 0.6, 1.8], material: white, name: Heat pump indoor unit}
+      # east bedroom, mirrored
+      - {type: rug, at: [9.8, 3.2], size: [1.6, 2.2], material: rug_wool, name: East rug}
+      - {type: bed, at: [10.85, 3.2], rot: 90, size: [1.6, 2.0], frame: oak, fabric: "#c7b49a", name: East bed}
+      - {type: sideboard, model: cabinetBedDrawerTable, at: [11.62, 2.15], rot: 90, size: [0.45, 0.4, 0.5], material: oak, name: East bedside table 1}
+      - {type: sideboard, model: cabinetBedDrawerTable, at: [11.62, 4.25], rot: 90, size: [0.45, 0.4, 0.5], material: oak, name: East bedside table 2}
+      - {type: wardrobe, at: [10.6, 5.04], rot: 180, size: [2.4, 0.6, 2.2], name: East wardrobe}
+      - {type: desk, at: [10.2, 0.47], size: [1.2, 0.6], material: oak, name: East desk}
+      - {type: chair, model: chairDesk, at: [10.2, 1.05], rot: 180, size: [0.55, 0.55, 0.9], name: East desk chair}
+      # bathroom: bath on the south wall, WC and shower on the east wall, basin on the north wall
+      - {type: bathtub, at: [10.5, 5.85], size: [1.7, 0.75]}
+      - {type: toilet, at: [11.53, 7.0], rot: 90}
+      - {type: shower, at: [11.4, 8.4], size: [0.9, 0.9]}
+      - {type: washbasin, at: [9.7, 8.62], rot: 180}
+      - {type: box, model: bathroomMirror, at: [9.7, 8.82], rot: 180, z: 1.05, size: [0.6, 0.08, 0.75], name: Mirror}
+    devices:
+      - {type: tv, entity: media_player.garden_room_tv, kind: screen, at: [3.75, 2.3], rot: -90, z: 0.5, size: [1.2]}
+    lamps:
+      - {entity: light.west_bedroom, kind: ceiling, at: [1.8, 2.7]}
+      - {entity: light.west_bedside, kind: table, at: [0.38, 4.25], z: 0.5}
+      - {entity: light.garden_room, kind: ceiling, at: [6.0, 2.2]}
+      - {entity: light.garden_room_floor_lamp, kind: floor, at: [8.05, 3.85]}
+      - {entity: light.lower_hall, kind: ceiling, at: [4.3, 5.2]}
+      - {entity: light.utility, kind: ceiling, at: [1.8, 7.2]}
+      - {entity: light.east_bedroom, kind: ceiling, at: [10.2, 2.7]}
+      - {entity: light.east_bedside, kind: table, at: [11.62, 4.25], z: 0.5}
+      - {entity: light.bathroom, kind: ceiling, at: [10.2, 7.2]}
+      - {entity: light.terrace_lantern, kind: lantern, at: [3.6, -0.17], out: s}
+      - {entity: light.terrace_lantern_east, kind: lantern, at: [8.4, -0.17], out: s}
+      - {entity: light.garden_path, kind: bollard, points: [[13.2, -6.9], [17.9, -6.6], [21.3, -1.5], [21.3, 3.0]]}
   - id: entry
     name: Entry level
     z: 0
-    height: 2.55
-    facade: boards
+    height: 2.6
+    facade: larch
     walls:
-      - {from: [0, 0], to: [10, 0], outer: true, openings: [{type: window, offset: 2, width: 2.8}]}
-      - {from: [10, 0], to: [10, 8], outer: true, openings: [{type: window, offset: 2.3, width: 2.1}]}
-      - {from: [10, 8], to: [0, 8], outer: true, openings: [{type: door, offset: 5, width: 1.1, door: {name: Entry door}}]}
-      - {from: [0, 8], to: [0, 0], outer: true, openings: [{type: window, offset: 2.2, width: 1.6}]}
+      - from: [0, 0]
+        to: [12, 0]
+        outer: true
+        openings:
+          - {type: window, offset: 0.6, width: 2.8, sill: 0.45}
+          - {type: door, offset: 3.8, width: 0.9, style: full-glass, door: {name: Balcony door, hinge: start, opens: s}}
+          - {type: window, offset: 4.7, width: 1.0, sill: 0.05, style: fixed}
+          - {type: window, offset: 6.2, width: 3.0, sill: 0.45}
+          - {type: window, offset: 9.8, width: 1.2, sill: 0.9}
+      - from: [12, 0]
+        to: [12, 9]
+        outer: true
+        openings:
+          - {type: window, offset: 1.4, width: 1.6, sill: 1.1}
+      - from: [12, 9]
+        to: [0, 9]
+        outer: true
+        openings:
+          - {type: window, offset: 1.4, width: 1.0, sill: 1.2}
+          - {type: door, offset: 3.75, width: 1.0, door: {name: Front door, hinge: end, opens: s, material: timber, glass: [0.72, 0.86]}}
+          - {type: window, offset: 9.6, width: 1.4, sill: 0.9}
+      - from: [0, 9]
+        to: [0, 0]
+        outer: true
+        openings:
+          - {type: window, offset: 1.4, width: 1.6, sill: 0.9}
+          - {type: window, offset: 5.8, width: 2.2, sill: 0.45}
+      - from: [0, 5]
+        to: [12, 5]
+        openings:
+          - {type: door, offset: 1.0, width: 0.9, door: {name: Study door, hinge: start, opens: n}}
+          - {type: open, offset: 4.4, width: 3.5}
+          - {type: door, offset: 10.5, width: 0.8, door: {name: Pantry door, hinge: end, opens: n}}
+      - {from: [3.6, 5], to: [3.6, 9]}
+      - from: [8.4, 5]
+        to: [8.4, 9]
+        openings:
+          - {type: door, offset: 0.3, width: 0.8, door: {name: WC door, hinge: start, opens: e}}
+          - {type: door, offset: 2.15, width: 0.8, door: {name: Boot room door, hinge: start, opens: e}}
+      - {from: [8.4, 7], to: [12, 7]}
+      - {from: [10.2, 5], to: [10.2, 7]}
     rooms:
-      - {key: living, name: Living room, rects: [[0, 0, 10, 8]], floor: wood_floor}
+      - {key: living, name: Living room and kitchen, rects: [[0, 0, 12, 5]], floor: wood_floor}
+      - {key: study, name: Study, rects: [[0, 5, 3.6, 9]], floor: wood_floor}
+      - {key: hall, name: Hall, rects: [[3.6, 5, 8.4, 9]], floor: stone_tiles}
+      - {key: wc, name: WC, rects: [[8.4, 5, 10.2, 7]], floor: floor_tiles}
+      - {key: pantry, name: Pantry, rects: [[10.2, 5, 12, 7]], floor: floor_tiles}
+      - {key: boot_room, name: Boot room, rects: [[8.4, 7, 12, 9]], floor: stone_tiles}
+    balconies:
+      - {rect: [0.6, -1.8, 6.0, -0.15], against: n, railing: {style: glass}, material: concrete}
+    furniture:
+      # living: the sofa faces the view, an armchair by the west window, books on the west wall
+      - {type: rug, at: [3.0, 2.1], size: [2.8, 2.0], material: rug_wool}
+      - {type: sofa, at: [3.0, 3.3], rot: 180, size: [2.4, 0.95], material: sofa_oat, name: Sofa}
+      - {type: table, model: tableCoffee, at: [3.0, 2.0], size: [1.2, 0.6, 0.4], name: Coffee table}
+      - {type: armchair, at: [1.0, 2.0], rot: -90, material: fabric_warm, name: Armchair}
+      - {type: table, model: sideTable, at: [0.6, 3.0], size: [0.45, 0.45, 0.55], name: Side table}
+      - {type: bookcase, at: [0.33, 4.15], rot: -90, size: [1.3, 0.35, 2.0]}
+      - {type: plant, at: [0.5, 0.5], r: 0.22}
+      # dining under a pendant, kitchen run on the east wall and an island
+      - {type: table, at: [7.4, 2.1], size: [1.8, 0.9], material: oak, name: Dining table}
+      - {type: chair, at: [6.95, 1.3], name: Dining chair 1}
+      - {type: chair, at: [7.85, 1.3], name: Dining chair 2}
+      - {type: chair, at: [6.95, 2.9], rot: 180, name: Dining chair 3}
+      - {type: chair, at: [7.85, 2.9], rot: 180, name: Dining chair 4}
+      - {type: kitchen, at: [11.54, 2.2], rot: 90, size: [3.4, 0.62], upper: false, material: "#59645c", name: Kitchen}
+      - {type: island, at: [9.8, 2.2], rot: 90, size: [2.0, 0.85], material: "#59645c", name: Island}
+      # study: desk under the north window, books, a reading chair
+      - {type: desk, at: [1.7, 8.5], rot: 180, size: [1.4, 0.7], material: oak, name: Study desk}
+      - {type: chair, model: chairDesk, at: [1.7, 7.85], size: [0.6, 0.6, 1.0], fabric: black, name: Study chair}
+      - {type: bookcase, at: [3.37, 6.9], rot: 90, size: [1.6, 0.35, 2.0], name: Study bookcase}
+      - {type: armchair, at: [0.78, 7.0], rot: -60, material: sofa_moss, name: Reading chair}
+      # hall, WC, pantry and boot room
+      - {type: rug, model: rugDoormat, at: [7.75, 8.5], size: [0.95, 0.55, 0.01], frame: "#6b5a48", fabric: "#6b5a48", soft: "#6b5a48", name: Doormat}
+      - {type: plant, at: [4.2, 5.5], r: 0.22}
+      - {type: toilet, at: [9.78, 6.0], rot: 90, name: WC}
+      - {type: washbasin, at: [9.3, 6.72], rot: 180, size: [0.5, 0.4], name: WC basin}
+      - {type: bookcase, at: [10.75, 6.75], rot: 180, size: [0.9, 0.35, 2.0], name: Pantry shelves}
+      - {type: box, model: benchCushion, at: [10.0, 8.62], rot: 180, size: [1.2, 0.4, 0.46], frame: oak, fabric: fabric, name: Boot room bench}
+      - {type: closet, at: [11.55, 7.9], rot: 90, size: [1.6, 0.6, 2.2], doors: 2, door_style: sliding, name: Coat closet}
+      # balcony
+      - {type: round_table, at: [1.6, -1.0], size: [0.7, 0.7, 0.72], material: outdoor_dark, name: Balcony table}
+      - {type: chair, model: chair, at: [1.6, -0.45], rot: 180, size: [0.46, 0.5, 0.9], frame: outdoor_dark, name: Balcony chair 1}
+      - {type: chair, model: chair, at: [2.3, -1.05], rot: 90, size: [0.46, 0.5, 0.9], frame: outdoor_dark, name: Balcony chair 2}
+      - {type: planter, at: [5.6, -1.45], size: [0.5, 0.5, 0.45], material: outdoor_dark, name: Balcony planter}
+      - {type: bush, shape: grass, at: [5.6, -1.45], z: 0.45, r: 0.25}
+    devices:
+      - {type: fridge, entity: binary_sensor.fridge_door, kind: fridge, at: [11.55, 6.4], rot: 90}
+    lamps:
+      - {entity: light.living_room, kind: ceiling, at: [3.0, 2.3]}
+      - {entity: light.reading_lamp, kind: floor, at: [0.5, 1.2]}
+      - {entity: light.dining_pendant, kind: pendant, at: [7.4, 2.1]}
+      - {entity: light.kitchen_spots, kind: spots, points: [[9.8, 1.5], [9.8, 2.9], [11.3, 1.2], [11.3, 3.2]]}
+      - {entity: light.study, kind: ceiling, at: [1.8, 7.0]}
+      - {entity: light.desk_lamp, kind: table, at: [1.15, 8.6], z: 0.74}
+      - {entity: light.hall, kind: ceiling, at: [7.75, 7.4]}
+      - {entity: light.wc, kind: ceiling, at: [9.3, 6.0]}
+      - {entity: light.pantry, kind: ceiling, at: [11.1, 6.0]}
+      - {entity: light.boot_room, kind: ceiling, at: [10.2, 8.0]}
+      - {entity: light.front_door_lantern, kind: lantern, at: [6.95, 9.17], out: n}
+      - {entity: light.balcony, kind: wall, at: [3.4, -0.17], out: s}
+      - {entity: light.driveway, kind: bollard, points: [[-14.2, 15.9], [-11.9, 14.3], [-9.6, 12.8]]}
   - id: roof
     name: Roof
     kind: roof
     roofs:
-      - {name: Main roof, type: gable, floor: entry, ridge: x, pitch: 24, overhang: 0.45}
+      # a mono-pitch roof, low over the entrance and lifting towards the view
+      - {name: Main roof, type: shed, floor: entry, low: n, pitch: 8, overhang: {eaves: 0.6, gables: 0.4}, material: roof_seam, fascia: black}
+      - {name: Entrance canopy, type: flat, floor: entry, rect: [6.2, 9.15, 8.9, 10.5], eave: 2.4, overhang: 0.05, material: roof_seam, against: s, gutters: false}
 sections:
-  # A-A runs south to north through the walk-out window and the entry door's wall; B-B crosses the ramp first.
-  - {id: a, name: A–A, from: [3, -9], to: [3, 13]}
-  - {id: b, name: B–B, from: [-4, -10], to: [4, 12]}
+  # A-A runs south to north through the walk-out doors, the stair and the front door; B-B through the orchard bench.
+  - {id: a, name: A–A, from: [5.6, -12], to: [5.6, 18]}
+  - {id: b, name: B–B, from: [17.5, -13], to: [17.5, 14]}

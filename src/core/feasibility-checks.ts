@@ -20,7 +20,7 @@ export interface Hit { id: string; kind: string; /** how far it reaches into the
 export interface DoorConflict { door: string; name: string; zone: 'swing' | 'passage'; by: Hit }
 export interface SeatConflict { seat: string; at: string; /** pull-out room needed from the surface's edge, metres */ need: number; /** about how much is free */ free: number; by: Hit[] }
 export interface ApplianceConflict { item: string; type: string; need: number; free: number; by: Hit[] }
-export interface WindowBlock { window: string; room: string; by: string; /** share of the window's width covered */ covers: number; height: number }
+export interface WindowBlock { window: string; room: string; by: string; /** share of the window's width covered */ covers: number; height: number; /** the window's width and its middle in plan */ width: number; at: P2 }
 export interface DarkRoom { room: string; name: string }
 export interface Assessment {
   doors: DoorConflict[];
@@ -138,7 +138,7 @@ function applianceConflicts(sc: FloorScene): ApplianceConflict[] {
   return out;
 }
 
-function windowChecks(floor: Floor, sc: FloorScene, habitable: (k: string, n: string) => boolean) {
+export function windowChecks(floor: Floor, sc: FloorScene, habitable: (k: string, n: string) => boolean) {
   const rooms: { key: string; name: string; g: RoomGeometry }[] = [];
   for (const r of floor.rooms) try { rooms.push({ key: r.key, name: r.name, g: roomGeometry(r) }); } catch { /* invalid outline */ }
   const perRoom: Record<string, number> = Object.fromEntries(rooms.map(r => [`${floor.id}/${r.key}`, 0]));
@@ -158,7 +158,7 @@ function windowChecks(floor: Floor, sc: FloorScene, habitable: (k: string, n: st
         for (const b of sc.bodies) {
           if (!standing(b) || b.kind !== 'furniture' || b.z1 <= ro.sill + 0.05 || b.z0 >= ro.head) continue;
           const cover = overlapArea(b.shape, zone) / area;
-          if (cover >= 0.25) blocked.push({ window: `${wallId(w)}:window@${r3(s.from)}`, room: rid, by: b.id, covers: r3(Math.min(1, cover)), height: r3(b.z1) });
+          if (cover >= 0.25) blocked.push({ window: `${wallId(w)}:window@${r3(s.from)}`, room: rid, by: b.id, covers: r3(Math.min(1, cover)), height: r3(b.z1), width: r3(s.width), at: [r3(mid[0]), r3(mid[1])] });
         }
       }
     });

@@ -1,0 +1,99 @@
+# The earlier Hillside House example (before #500), kept as a small walk-out fixture: a ramp with walls, a sunk
+# walk-out terrace, two sections. Used by foundation, terrain-sunk, terrain-ramps, section-elevation and sheets tests.
+format: 1
+house: Hillside House
+site:
+  grade: -1.35
+  plot: [-17, -15, 22, 16]
+  ground: grass
+  terrain:
+    # Heights are relative to grade. Corners are SW, SE, NE, NW.
+    corners: [-2.5, -2.9, 2.9, 3.3]
+    step: 0.5
+    tension: 0.35
+    points:
+      - {name: Rocky knoll, at: [16, 11], h: 3.45}
+      - {name: Rain garden hollow, at: [15, -9], h: -2.15}
+      - {name: Approach start, at: [-12, -6], h: -0.15}
+      - {name: Approach bend, at: [-7, -7], h: -0.75}
+    lines:
+      - name: Upper bank
+        points: [[-17, 11], [-8, 10], [0, 12], [10, 11], [22, 12]]
+        h: 2.4
+      - name: Lower meadow
+        points: [[-17, -13], [-8, -11], [3, -12], [12, -11], [22, -13]]
+        h: -2.25
+      # Both terrace pads sit 4 cm below the terrace tops to keep grass clear of the paving.
+      - name: Entry terrace pad
+        points: [[0, 8], [10, 8], [10, 10], [0, 10]]
+        closed: true
+        flat: true
+        h: 1.28
+      - name: Walk-out terrace pad
+        points: [[0, -6], [10, -6], [10, 0], [0, 0]]
+        closed: true
+        flat: true
+        h: -1.42
+      - name: Orchard bench
+        points: [[11.5, -4], [19, -4], [19, 2], [12, 3]]
+        closed: true
+        flat: true
+        h: 0
+  ramps:
+    # Two sloped segments descend 1.23 m to a level landing at the walk-out terrace.
+    - name: Lower approach
+      points: [[-12, -6], [-7, -7], [-2, -5], [0, -5]]
+      levels: [-0.15, -0.75, -1.38, -1.38]
+      width: 1.5
+      walls: {height: 0.25, material: brick}
+  features:
+    - {id: entry-terrace, type: terrace, name: Entry terrace, points: [[0.4, 8.08], [9.6, 8.08], [9.6, 9.85], [0.4, 9.85]], level: entry, z: -0.03}
+    - {id: walkout-terrace, type: terrace, name: Walk-out terrace, points: [[0, -5.9], [9.8, -5.9], [9.8, -0.08], [0, -0.08]], level: garden, z: -0.03}
+    - {id: orchard-path, type: path, name: Orchard path, points: [[12.2, -2.9], [15.2, -2.2], [18, -1]], material: gravel, width: 0.9}
+    - {id: orchard-bed, type: bed, name: Orchard underplanting, points: [[13.4, 0], [18, 0], [18, 1.8], [13.4, 2.4]], radius: 0.35, fill: mulch}
+    - {id: orchard-wall, type: wall, name: Orchard garden wall, points: [[12, -3.8], [18.8, -3.8]], height: 0.6, material: brick}
+    - {id: garden-pond, type: water, name: Rain garden pond, points: [[13.5, -9.5], [16, -10.2], [18, -8.7], [16.4, -7.5], [14, -7.9]], radius: 0.4, depth: 0.45}
+  outdoor:
+    - {type: tree, name: West orchard tree, at: [14.2, 1.2], r: 1.15}
+    - {type: tree, name: East orchard tree, at: [17.4, 0.8], r: 1.3}
+floors:
+  - id: garden
+    name: Garden level
+    z: -2.7
+    height: 2.5
+    facade: brick
+    walls:
+      - from: [0, 0]
+        to: [10, 0]
+        outer: true
+        openings:
+          - {type: window, offset: 2, width: 2}
+          - {type: door, offset: 5.2, width: 1.6, door: {name: Walk-out doors}}
+      - {from: [10, 0], to: [10, 8], outer: true}
+      - {from: [10, 8], to: [0, 8], outer: true}
+      - {from: [0, 8], to: [0, 0], outer: true}
+    rooms:
+      - {key: studio, name: Garden studio, rects: [[0, 0, 10, 8]], floor: wood_floor}
+    stairs:
+      - {rect: [7.6, 1.2, 8.8, 5.3], up: n, steps: 15}
+  - id: entry
+    name: Entry level
+    z: 0
+    height: 2.55
+    facade: boards
+    walls:
+      - {from: [0, 0], to: [10, 0], outer: true, openings: [{type: window, offset: 2, width: 2.8}]}
+      - {from: [10, 0], to: [10, 8], outer: true, openings: [{type: window, offset: 2.3, width: 2.1}]}
+      - {from: [10, 8], to: [0, 8], outer: true, openings: [{type: door, offset: 5, width: 1.1, door: {name: Entry door}}]}
+      - {from: [0, 8], to: [0, 0], outer: true, openings: [{type: window, offset: 2.2, width: 1.6}]}
+    rooms:
+      - {key: living, name: Living room, rects: [[0, 0, 10, 8]], floor: wood_floor}
+  - id: roof
+    name: Roof
+    kind: roof
+    roofs:
+      - {name: Main roof, type: gable, floor: entry, ridge: x, pitch: 24, overhang: 0.45}
+sections:
+  # A-A runs south to north through the walk-out window and the entry door's wall; B-B crosses the ramp first.
+  - {id: a, name: A–A, from: [3, -9], to: [3, 13]}
+  - {id: b, name: B–B, from: [-4, -10], to: [4, 12]}

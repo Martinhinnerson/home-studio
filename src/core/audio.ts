@@ -118,7 +118,9 @@ export function floorSpeakers(floor: Floor, skipped: string[] = []): SpeakerPlac
     if (!at) { skipped.push(`${it.src}: speaker without at, cannot place it`); continue; }
     const assumed: string[] = [];
     const height = num((it as any).height) ?? (assumed.push('height'), DEFAULT_SPEAKER_HEIGHT);
-    const facing = num((it as any).facing) ?? num(it.rot);
+    // no `facing`: the item's front, as everywhere else (rot 0 faces north, degrees counter-clockwise); facing is from east
+    const rot = num(it.rot);
+    const facing = num((it as any).facing) ?? (rot == null ? null : wrap(90 + rot));
     const entity = (it as any).entity ?? (it as any).entity_id;
     out.push({
       id: it.uid, ...(it.name ? { name: String(it.name) } : {}), src: it.src, at, height, facing, facingAssumed: false,

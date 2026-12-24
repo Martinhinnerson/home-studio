@@ -97,7 +97,11 @@ export function backsEdge(w: { old: [P2, P2]; thickness: number }, a: P2, b: P2,
   return Math.min(Math.max(...s), len(sub(b, a))) - Math.max(Math.min(...s), 0) > min;
 }
 
-interface Piece { edge: number; from: P2; p: P2; u: P2; moved: boolean; backed: boolean }
+interface Piece { edge: number; from: P2; to: P2; p: P2; u: P2; moved: boolean; backed: boolean }
+
+/** An open stretch of a room's outline (no wall behind it) that went along with a moved wall (#514): the
+ *  room next to it, sharing that edge, must take the same new line or the two overlap or leave a gap. */
+interface Shared { a: P2; b: P2; p: P2; u: P2 }
 
 const lineMoved = (w: WallMove) => {
   const n = left(unit(sub(w.old[1], w.old[0])));
@@ -105,7 +109,7 @@ const lineMoved = (w: WallMove) => {
 };
 
 /** The ring cut where walls along its edges start and end, each piece with the line it now has. */
-function pieces(ring: P2[], walls: WallMove[]): Piece[] {
+function pieces(ring: P2[], walls: WallMove[], shared: Shared[] = []): Piece[] {
   const out: Piece[] = [];
   ring.forEach((a, edge) => {
     const b = ring[(edge + 1) % ring.length];
@@ -115,7 +119,8 @@ function pieces(ring: P2[], walls: WallMove[]): Piece[] {
     const near = walls.map((w) => ({ w, hit: backing(w, u) }))
       .filter((c) => c.hit && Math.abs(c.hit.offset(a)) <= c.w.thickness / 2 + TOL);
     const cuts = [0];
-    for (const s of near.flatMap((c) => c.w.old.map((p) => dot(sub(p, a), u))).sort((x, y) => x - y)) {
+    const mates = shared.filter((h) => Math.abs(cross(sub(h.b, h.a), u)) < 0.01 * len(sub(h.b, h.a)) && Math.abs(cross(sub(h.a, a), u)) <= TOL);
+    for (const s of [...near.flatMap((c) => c.w.old.map((p) => dot(sub(p, a), u))), ...mates.flatMap((h) => [h.a, h.b].map((p) => dot(sub(p, a), u)))].sort((x, y) => x - y)) {
       if (s > TOL && s < L - TOL && s - cuts.at(-1)! > TOL) cuts.push(s);
     }
     cuts.push(L);
@@ -126,12 +131,15 @@ function pieces(ring: P2[], walls: WallMove[]): Piece[] {
       const best = near.map((c) => ({ ...c, d: c.hit!.offset(m), s: dot(sub(m, c.w.old[0]), c.hit!.dir), moves: lineMoved(c.w) }))
         .filter((c) => c.s >= c.hit!.span[0] - TOL && c.s <= c.hit!.span[1] + TOL && Math.abs(c.d) <= c.w.thickness / 2 + TOL)
         .sort((x, y) => Number(Math.abs(x.d) > TOL) - Number(Math.abs(y.d) > TOL) || Number(y.moves) - Number(x.moves) || Math.abs(x.d) - Math.abs(y.d))[0];
-      const piece: Piece = { edge, from: k ? along(a, u, cuts[k]) : a, p: a, u, moved: false, backed: !!best };
+      const piece: Piece = { edge, from: k ? along(a, u, cuts[k]) : a, to: along(a, u, cuts[k + 1]), p: a, u, moved: false, backed: !!best };
       if (best?.moves) {
         const dir = unit(sub(best.w.next[1], best.w.next[0]));
         piece.p = along(best.w.next[0], left(dir), best.d);
         piece.u = dot(best.hit!.dir, u) < 0 ? [-dir[0], -dir[1]] : dir;
         piece.moved = true;
+      } else if (!best) {
+        const mate = mates.find((h) => dot(sub(m, h.a), unit(sub(h.b, h.a))) >= -TOL && dot(sub(m, h.b), unit(sub(h.b, h.a))) <= TOL);
+        if (mate) { piece.p = mate.p; piece.u = dot(mate.u, u) < 0 ? [-mate.u[0], -mate.u[1]] : mate.u; piece.moved = true; }
       }
       out.push(piece);
     }
@@ -159,8 +167,8 @@ function corner(a: Piece, b: Piece): P2[] {
 }
 
 /** The ring after the walls moved, or null when nothing of it changes. Throws when the room would close. */
-function followRing(ring: P2[], walls: WallMove[], name: string): P2[] | null {
-  const list = pieces(ring, walls);
+function followRing(ring: P2[], walls: WallMove[], name: string, shared: Shared[] = []): P2[] | null {
+  const list = pieces(ring, walls, shared);
   if (!list.some((p) => p.moved)) return null;
   const joints = list.map((p, i) => corner(list[(i + list.length - 1) % list.length], p));
   const next = tidy(joints.flat());
@@ -195,6 +203,21 @@ function shapeOf(room: RoomIn, ring: P2[]): RoomShape {
 export function followRooms(rooms: RoomIn[], walls: WallMove[], opts: { skip?: Set<number> } = {}): Followed {
   const out: Followed = { changed: [], left: [] };
   if (!walls.some(lineMoved)) return out;
+  // open edges that went along with a wall, and the rooms across them (#514): to a fixpoint, as a moved edge can pull the next
+  const shared: Shared[] = [];
+  const rings = rooms.map((r, i) => (opts.skip?.has(i) ? null : roomRing(r ?? {})));
+  for (let pass = 0; pass < 6; pass++) {
+    const before = shared.length;
+    for (const ring of rings) {
+      if (!ring) continue;
+      for (const pc of pieces(ring, walls, shared)) {
+        if (!pc.moved || pc.backed) continue;
+        if (shared.some((h) => len(sub(h.a, pc.from)) < 1e-6 && len(sub(h.b, pc.to)) < 1e-6)) continue;
+        shared.push({ a: pc.from, b: pc.to, p: pc.p, u: pc.u });
+      }
+    }
+    if (shared.length === before) break;
+  }
   rooms.forEach((room, index) => {
     if (opts.skip?.has(index)) return;
     const name = String(room?.name ?? room?.key);
@@ -203,7 +226,7 @@ export function followRooms(rooms: RoomIn[], walls: WallMove[], opts: { skip?: S
       if ((room.rects ?? []).some((r) => pieces(rectRing(r.map(Number)), walls).some((p) => p.moved))) out.left.push(index);
       return;
     }
-    const next = followRing(ring, walls, name);
+    const next = followRing(ring, walls, name, shared);
     if (next) out.changed.push({ index, shape: shapeOf(room, next) });
   });
   return out;

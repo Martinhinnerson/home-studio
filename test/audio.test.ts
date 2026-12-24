@@ -137,3 +137,12 @@ test('a left-role speaker on the listener\'s right is flagged as swapped for tha
   const text = Bun.spawnSync([process.execPath, join(import.meta.dir, '../src/cli/main.ts'), 'audio', (() => { const d = mkdtempSync(join(tmpdir(), 'audio-')); writeFileSync(join(d, 'h.yaml'), house()); return join(d, 'h.yaml'); })()]).stdout.toString();
   expect(text).toMatch(/left\/right swapped for this seat/);
 });
+
+test('a speaker with rot and no facing looks where its front points: rot 0 is north, like everywhere else (#508)', () => {
+  const y = house().replace(/facing: 60, /, 'rot: 0, ').replace(/facing: 120, /, 'rot: 90, ');
+  const sp = audio(y).estimates.floors[0].speakers;
+  expect(sp.find(s => s.id.includes('spk-l'))!.facing).toBe(90);      // rot 0: north (+y)
+  expect(sp.find(s => s.id.includes('spk-r'))!.facing).toBe(-180);    // rot 90 ccw: west
+  const e = house().replace(/facing: 60, /, 'rot: 0, facing: 0, ');
+  expect(audio(e).estimates.floors[0].speakers.find(s => s.id.includes('spk-l'))!.facing).toBe(0);   // an explicit facing wins
+});

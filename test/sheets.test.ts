@@ -8,7 +8,7 @@ import { composeSheet, sheetSet } from '../src/export/sheets.ts';
 import { textWidth } from '../src/export/drawing.ts';
 import { FRAME, PAD, STRIP } from '../src/export/sheet.ts';
 
-const base = readFileSync(join(import.meta.dir, '../examples/hillside-house/house.yaml'), 'utf8');
+const base = readFileSync(join(import.meta.dir, 'fixtures/terrain/hillside-walkout.yaml'), 'utf8');
 const load = (sheets: string) => { const l = loadHouse(base + sheets, { lenient: true }); return { house: l.house, raw: l.document.raw() }; };
 const ONE = `sheets:
   - number: A-101

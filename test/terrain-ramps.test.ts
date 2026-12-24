@@ -100,8 +100,8 @@ describe('ramps on the terrain', () => {
     expect(Math.min(...z)).toBeCloseTo(0.3, 6);
   });
 
-  test('hillside example: the Lower approach ramp builds with walls following the ground', () => {
-    const h = loadHouse(readFileSync(join(import.meta.dir, '../examples/hillside-house/house.yaml'), 'utf8')).house;
+  test('hillside walk-out fixture: the Lower approach ramp builds with walls following the ground', () => {
+    const h = loadHouse(readFileSync(join(import.meta.dir, 'fixtures/terrain/hillside-walkout.yaml'), 'utf8')).house;
     const r = h.site.ramps!.find((x) => x.name === 'Lower approach')!;
     const g = terrainOf(h.site)!;
     const n = buildOutbuild(h, new Materials(h.materials)).objects.find((o) => o.name === r.name)!;

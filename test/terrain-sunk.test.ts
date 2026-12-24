@@ -12,7 +12,7 @@ import { gridAt, retainingFaces, sunkTerraces, terrainHoles, terrainOf } from '.
 import type { SceneNode } from '../src/geom/scene.ts';
 import { levels } from '../src/geom/site-features.ts';
 
-const hillRaw = (): House => loadHouse(readFileSync(join(import.meta.dir, '../examples/hillside-house/house.yaml'), 'utf8')).house;
+const hillRaw = (): House => loadHouse(readFileSync(join(import.meta.dir, 'fixtures/terrain/hillside-walkout.yaml'), 'utf8')).house;
 /** The Hillside House with the ground over its walk-out terrace left 0.5 m below grade (-1.85 m), above the terrace's -2.73 m top. */
 const hill = (): House => {
   const h = hillRaw();

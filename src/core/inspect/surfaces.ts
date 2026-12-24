@@ -1,7 +1,7 @@
 // Missing surfaces (H10, #269):
 //  - a room without a floor (`floor: null`) or with nothing over it: neither the floor above's slab nor a roof;
 //  - a stretch of a room's edge with no wall on it and no room beyond (a hole in the envelope; an opening is part
-//    of its wall, so a door or window never counts), and the near-misses where two walls almost meet.
+//    of its wall, so a door or window never counts; a floor opening beside it is an open side too), and the near-misses where two walls almost meet.
 import type { Floor, House, P2, Rect } from '../spec.ts';
 import { roomGeometry } from '../../geom/room-geometry.ts';
 import { analyzeWalls, wallSegment, nearestOnSeg } from '../../geom/wall-graph.ts';
@@ -58,6 +58,7 @@ export function surfaceFindings(house: House): Finding[] {
   const roofs = roofRects(house);
   for (const f of house.floors) {
     const segs = f.walls.map((w, i) => wallSegment(w, i));
+    const wellRects = (f.wells ?? []).flatMap(w => w.rects as number[][]);
     const geoms = f.rooms.map(r => { try { return roomGeometry(r); } catch { return null; } });
     const above = stackOf(house.floors, f).filter(o => o.z > f.z + 0.5).sort((a, b) => a.z - b.z)[0];
     const slab = above ? [...baseSlabRects({ walls: above.walls, rooms: above.rooms, wells: [] }), ...(above.wells ?? []).flatMap(w => w.rects)] : [];
@@ -90,7 +91,8 @@ export function surfaceFindings(house: House): Finding[] {
         for (let i = 0; i < n; i++) {
           const t = (i + 0.5) / n, p: P2 = [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t];
           const walled = segs.some(s => nearestOnSeg(s, p).d <= s.thickness / 2 + ON_WALL);
-          const beyond = [1, -1].some(k => { const q: P2 = [p[0] + nrm[0] * 0.15 * k, p[1] + nrm[1] * 0.15 * k]; return geoms.some((o, j) => j !== ri && o?.contains(q)); });
+          // a floor opening (void, hatch, stairwell) is a room's open side too: it has its balustrade or none by choice (#515)
+          const beyond = [1, -1].some(k => { const q: P2 = [p[0] + nrm[0] * 0.15 * k, p[1] + nrm[1] * 0.15 * k]; return geoms.some((o, j) => j !== ri && o?.contains(q)) || wellRects.some(r => inRect(q, r)); });
           if (walled || beyond) { flush(i); continue; }
           if (!run) start = t;
           run++;

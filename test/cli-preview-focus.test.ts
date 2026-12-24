@@ -37,3 +37,11 @@ test('iso focus frames an item in its own height', () => {
   expect(box[2]).toBeCloseTo(floor.z + Number(item.z ?? 0));
   expect(box[5] - box[2]).toBeCloseTo(typeof item.height === 'number' ? item.height : 1);
 });
+
+test('--floor all is the whole-house outside view: iso only, no focus or marks (#509)', async () => {
+  const { runPreview } = await import('../src/cli/preview.ts');
+  const file = join(import.meta.dir, 'fixtures/model/stairs.yaml');
+  const out = join(import.meta.dir, 'never-written.png');
+  await expect(runPreview([file, '--floor', 'all', '--focus', 'x', '--out', out])).rejects.toThrow(/whole house/);
+  await expect(runPreview([file, '--view', 'plan', '--floor', 'all', '--out', out])).rejects.toThrow(/Choose a floor/);
+});

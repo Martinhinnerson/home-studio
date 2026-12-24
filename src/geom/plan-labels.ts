@@ -45,7 +45,9 @@ function inside(room: Room, b: Rect): boolean {
 
 /** Where each room's label goes (same order as f.rooms): the room's own label point if it is clear, else the nearest clear spot, else smaller text, then the name alone. */
 export function placeRoomLabels(f: Floor): LabelPlace[] {
-  const o = labelObstacles(f), taken: Rect[] = [];
+  const base = labelObstacles(f), taken: Rect[] = [];
+  // a floor opening (void, hatch or stairwell) is no floor to write on (#513); the well labels sit inside them, so only room names avoid them
+  const o: Obstacles = { hard: [...base.hard, ...(f.wells ?? []).flatMap(w => w.rects as Rect[])], soft: base.soft };
   return f.rooms.map(room => {
     const g = roomGeometry(room), name = room.name || room.key, [lx, ly] = g.label;
     const variants: [number, boolean][] = [[1, true], [.8, true], [.8, false], [.65, false]];

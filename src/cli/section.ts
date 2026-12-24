@@ -18,8 +18,9 @@ const COMMON = `  -o, --out FILE         .svg, .pdf or .png (default: <house>-<n
   --orientation landscape|portrait
   --title TEXT  --date TEXT  --note TEXT  --units mm|m  --dpi N (PNG)  --json (also print what is drawn)`;
 const SECTION_HELP = `usage: home-studio section <house.yaml> <id> [options]
-A vertical cut along a line of the house's sections: (format.md, Sections): earth, ramps, slabs, walls and roof
-cut and hatched; walls past the cut thin; level marks, heights and the cut walls' positions.
+A vertical cut along a line of the house's sections: (format.md, Sections): earth, ramps, slabs (open over stairs
+and voids), walls, roof, dormers and stairs cut and hatched; sloping ceilings along the roof; walls, stairs,
+balustrades and dormers past the cut thin; level marks, heights and the cut walls' positions.
   --from x,y --to x,y    a cut not in the file (with <id> as its name); --look left|right, --depth M
 ${COMMON}`;
 const ELEVATION_HELP = `usage: home-studio elevation <house.yaml> <wall> [options]

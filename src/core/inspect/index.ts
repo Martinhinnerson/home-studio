@@ -7,10 +7,11 @@ import { itemFindings } from './items.ts';
 import { stairFindings } from './stairs.ts';
 import { terrainFindings } from './terrain.ts';
 import { surfaceFindings } from './surfaces.ts';
+import { layoutFindings } from './layout.ts';
 import type { Detector, Finding } from './types.ts';
 
 export type { Finding, Detector, InspectSeverity, Box3 } from './types.ts';
-export const DETECTORS: Detector[] = ['floating', 'clipping', 'stairs', 'terrain', 'surfaces'];
+export const DETECTORS: Detector[] = ['floating', 'clipping', 'stairs', 'terrain', 'surfaces', 'doors', 'windows', 'walkway', 'placement'];
 
 export interface InspectOptions extends BodyOptions {
   /** refs, ids, places, finding keys or detector names to leave out */
@@ -37,7 +38,11 @@ const ignored = (f: Finding, list: Set<string>) =>
   list.has(f.detector) || list.has(f.key) || list.has(f.ref) || (!!f.place && list.has(f.place)) || f.ids.some(i => list.has(i));
 
 export function inspectHouse(house: House, opts: InspectOptions = {}): InspectReport {
-  const all = [...itemFindings(house, opts), ...stairFindings(house), ...terrainFindings(house), ...surfaceFindings(house)];
+  const layout = layoutFindings(house, opts);
+  // a thing through a wall is one finding (placement), not also its clipping into that wall
+  const through = new Set(layout.filter(f => f.detector === 'placement' && f.ids.length === 2).map(f => f.ids.join('|')));
+  const items = itemFindings(house, opts).filter(f => !(f.detector === 'clipping' && through.has(f.ids.join('|'))));
+  const all = [...items, ...stairFindings(house), ...terrainFindings(house), ...surfaceFindings(house), ...layout];
   const seen = new Set<string>();
   const unique = all.filter(f => !seen.has(f.key) && !!seen.add(f.key));
   const skip = new Set(opts.ignore ?? []);

@@ -288,3 +288,42 @@ describe('the sample houses, split everywhere', () => {
     }, 60000);
   }
 });
+
+describe('splitting a wall with electrical points (#506)', () => {
+  const text = wrap([w(0, 0, 10, 0, `, electrical: [{id: o-a, type: outlet, offset: 2}, {id: o-b, type: outlet, offset: 7}, {id: sw-b, type: switch, offset: 9}]`), w(10, 0, 10, 8), w(10, 8, 0, 8), w(0, 8, 0, 0)])
+    + `circuits:\n  - {id: c1, points: [o-a, o-b], switches: {sw-b: []}}\n`;
+  test('each point goes to the piece it lies on, offset re-based, ids unique', () => {
+    const r = stage(text, { op: 'wall.split', wall: 'main.walls[0]', at: 5 });
+    expect(r.walls[0].electrical.map((q: any) => [q.id, q.offset])).toEqual([['o-a', 2]]);
+    expect(r.walls[4].electrical.map((q: any) => [q.id, q.offset])).toEqual([['o-b', 2], ['sw-b', 4]]);
+    const h = loadHouse(r.text).house;
+    expect(h.floors[0].electrical!.map((q) => q.id).sort()).toEqual(['o-a', 'o-b', 'sw-b']);
+  });
+});
+describe('rooms that share an open edge (#514)', () => {
+  // a gallery and a landing meet along y=4.6 from x=3.5 to 6 with no wall between them
+  const OPEN = wrap([
+    ...SHELL.slice(0, 0), w(0, 0, 10, 0), w(10, 0, 10, 8), w(10, 8, 0, 8), w(0, 8, 0, 0),
+    w(6, 0, 6, 4.6), w(0, 4.6, 3.5, 4.6), w(3.5, 4.6, 3.5, 8), w(6.5, 4.6, 6.5, 8), w(6.5, 4.6, 10, 4.6),
+  ], [
+    '{key: gallery, rects: [[0, 0, 6, 4.6]]}', '{key: bedroom, rects: [[6, 0, 10, 4.6]]}', '{key: kids, rects: [[0, 4.6, 3.5, 8]]}',
+    '{key: landing, rects: [[3.5, 4.6, 6.5, 8]]}', '{key: bath, rects: [[6.5, 4.6, 10, 8]]}',
+  ]);
+  test('moving any wall leaves no two rooms overlapping', () => {
+    const raw = loadHouse(OPEN, { lenient: true }).document.raw();
+    const view = (r: any) => ({ walls: lines(r.floors[0].walls) as Line[], rings: (r.floors[0].rooms ?? []).map(roomRing) as P2[][] });
+    let moved = 0;
+    (lines(raw.floors[0].walls) as Line[]).forEach(([ax, ay, bx, by], wi) => {
+      const L = Math.hypot(bx - ax, by - ay);
+      for (const d of [0.3, -0.3, 0.9, -0.9]) {
+        let r;
+        try { r = stageCommands(OPEN, [{ op: 'wall.move', wall: `main.walls[${wi}]`, by: [(-(by - ay) / L) * d, ((bx - ax) / L) * d] }]); } catch { continue; }
+        const after = view(r.document.raw()), bad: string[] = [];
+        for (let x = 0.0517; x < 12; x += 0.1) for (let y = 0.0517; y < 9; y += 0.1) if (after.rings.filter((ring) => contains(ring, [x, y])).length > 1) { bad.push(`${x.toFixed(2)}, ${y.toFixed(2)}`); x = 99; break; }
+        expect({ move: `walls[${wi}] ${d}`, overlap: bad }).toEqual({ move: `walls[${wi}] ${d}`, overlap: [] });
+        moved++;
+      }
+    });
+    expect(moved).toBeGreaterThan(10);
+  });
+});

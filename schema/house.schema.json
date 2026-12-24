@@ -1099,6 +1099,23 @@
        }
       }
      },
+     "voids": {
+      "type": "array",
+      "description": "floor openings without a stair (#475): a double-height space, a gallery edge or a loft hatch; cuts this floor's slab and room floors",
+      "items": {
+       "type": "object",
+       "additionalProperties": false,
+       "properties": {
+        "id": {"type": "string"},
+        "name": {"type": "string"},
+        "kind": {"enum": ["void", "hatch"], "description": "void (default, balustrade along its open edges) or hatch (no balustrade)"},
+        "rect": {"type": "array", "items": {"type": "number"}, "minItems": 4, "maxItems": 4, "description": "[x0, y0, x1, y1], metres"},
+        "points": {"type": "array", "minItems": 4, "items": {"type": "array", "items": {"type": "number"}, "minItems": 2, "maxItems": 2}, "description": "outline, each edge along x or y (instead of rect)"},
+        "guard": {"type": ["boolean", "null"], "description": "a balustrade along the open edges; default true for a void, false for a hatch"}
+       },
+       "oneOf": [{"required": ["rect"]}, {"required": ["points"]}]
+      }
+     },
      "stairs": {
       "type": "array",
       "items": {

@@ -1,7 +1,7 @@
 // CONTRACT (entry point). A normalized house -> scene, viewer data and building data.
 // Calls src/geom/floor.ts, src/geom/{site,roof,furniture,lamps}.ts and src/export/twin.ts.
 
-import type { House } from './core/spec.ts';
+import { isMarker, type House } from './core/spec.ts';
 import type { BuildResult, FloorBuild, SceneNode } from './geom/scene.ts';
 import type { ReadFile } from './io/contracts.ts';
 import { Materials } from './geom/materials.ts';
@@ -56,6 +56,25 @@ function registerSizes(reg: Record<string, unknown> | null | undefined): Record<
   return out;
 }
 
+/** The errors the geometry build would throw for the structure (floors, roofs and their dormers, outbuildings), without
+ *  furniture, lamps, ground, twin or export, so `check` can report them cheaply (#511). Empty when it builds. */
+export function structureErrors(house: House): string[] {
+  const errors: string[] = [];
+  const mats = new Materials(house.materials, true);
+  const floors: FloorBuild[] = [];
+  try {
+    for (let i = 0; i < house.floors.length; i++) {
+      const fs = house.floors[i];
+      const sl = ceilingOf(fs, house);
+      floors.push(buildFloor(fs, house, mats, { ...floorOptions(house, i), ceil: sl?.ceil ?? null, ceilKinks: sl?.kinks,
+        ...(sl?.holes ? { ceilHoles: sl.holes } : {}), knee: sl?.knee ?? null, registerSizes: {} }));
+    }
+  } catch (e) { errors.push((e as Error).message); return errors; }
+  try { buildRoofs(house, floors, mats); } catch (e) { errors.push((e as Error).message); }
+  try { buildOutbuild(house, mats); } catch (e) { errors.push((e as Error).message); }
+  return errors;
+}
+
 export async function build(house: House, opts: BuildOptions): Promise<BuildResult> {
   const mats = new Materials(house.materials, opts.lenient);
   const sizes = registerSizes(opts.register);
@@ -74,7 +93,7 @@ export async function build(house: House, opts: BuildOptions): Promise<BuildResu
     });
     const ctx: ThingContext = { house, floor: fs, z: fs.z, zBase: 0, ground: false, mats, readFile: opts.readFile };
     for (const it of [...fs.furniture, ...fs.devices]) {
-      if (it.kind === 'listening') continue;   // a listening position is a plan/CLI annotation (#325), never a 3D object
+      if (isMarker(it)) continue;   // a listening position is a plan/CLI annotation (#325), never a 3D object
       const r = await buildThing(it, ctx);
       fb.objects.push(...r.nodes);
       if (r.exterior) fb.exterior.push(...r.exterior);

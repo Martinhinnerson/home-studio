@@ -19,6 +19,7 @@ import type { Floor, Rect, Side } from '../core/spec.ts';
 const LIBRARY = resolve(dirname(fileURLToPath(import.meta.url)), '../../library');
 const help = `home-studio preview house.yaml --out FILE [--floor ID] [--focus ID] [--view iso|plan] [--fast] [--pixels N] [--layers LIST]
   iso (default): one floor from the built scene in a fixed camera, no app chrome; FILE is .png (needs Chrome).
+  --floor all (iso): the whole house from outside, with its roofs, like the editor's Outside view
   --profile draft|studio|presentation (iso; default draft): draft has no shadows and a fixed pixel ratio, so the same
     house gives the same image; studio adds sun shadows; presentation also draws at 2x and scales down (smoother edges)
   plan: FILE is .svg or .png (PNG is rasterised headless by resvg-wasm; no Chrome).
@@ -165,7 +166,9 @@ export async function runPreview(args: string[], emit: (summary: object) => void
   }
   const floors = [...house.floors].sort((a,b) => a.z - b.z);
   const floorList = 'Choose a floor from: ' + floors.map(f => f.id).join(', ');
-  let floor = values.floor ?? (values.focus ? floors.find(f => floorHasFocus(f, values.focus!))?.id : undefined) ??
+  const whole = values.floor === 'all' && !plan;   // iso: the whole house from outside, roofs and all, like the editor's Outside view (#509)
+  if (whole && (values.focus || values.marks)) throw Error('--floor all frames the whole house: it takes no --focus or --marks');
+  let floor = whole ? floors.find(f => f.z >= 0)?.id ?? floors.at(-1)?.id : values.floor ?? (values.focus ? floors.find(f => floorHasFocus(f, values.focus!))?.id : undefined) ??
     (floors.find(f => f.z >= 0) ?? floors.at(-1))?.id;
   if (!floor || !floors.some(f => f.id === floor)) throw Error(floorList);
   const f = floors.find(x => x.id === floor)!;
@@ -242,7 +245,7 @@ export async function runPreview(args: string[], emit: (summary: object) => void
       });
       await page.goto(server.url + '?view=' + (values.view === 'plan' ? 'plan' : 'floor'));
       await page.addStyleTag({ content: '#viewport {position:fixed;inset:0;z-index:100} #viewport > :not(canvas) {display:none!important}' });
-      await page.evaluate(({ text, floor, fast, look }) => {
+      await page.evaluate(({ text, floor, whole, fast, look }) => {
         const { ed, vp } = (window as any).studio;
         vp.drawing = false;
         vp.renderer.shadowMap.enabled = look.shadows;   // draft (the default) is shadowless: faster, and the same every time
@@ -255,7 +258,8 @@ export async function runPreview(args: string[], emit: (summary: object) => void
           return new Uint8Array(await r.arrayBuffer());
         }});
         vp.floor = ed.raw.floors.findIndex((f: any) => f.id === floor);
-      }, { text, floor, fast: values.fast, look });
+        if (whole) { vp.siteZ = ed.house?.site.grade ?? 0; vp.setSite(true); }
+      }, { text, floor, whole, fast: values.fast, look });
       await page.waitForFunction(() => {
         const { ed } = (window as any).studio;
         return ed.ready || ed.error;
@@ -280,9 +284,9 @@ export async function runPreview(args: string[], emit: (summary: object) => void
       await writeFile(values.out, png, { flag: 'wx' });
       if (marked) await writeLegend(legendFile!, { version: 1, view: 'iso', revision: revisionOf(text), floor, focus: values.focus,
         crop: [0, 0, width, height], image, marks: marked.marks, unlabelled: marked.unlabelled, hidden: marked.hidden });
-      const fb = planBounds(f), fr = values.focus ? focusRect(f, values.focus) ?? (item && itemRect(item)) : undefined;
+      const fb = whole ? floors.map(planBounds).reduce((a, b) => [Math.min(a[0], b[0]), Math.min(a[1], b[1]), Math.max(a[2], b[2]), Math.max(a[3], b[3])]) : planBounds(f), fr = values.focus ? focusRect(f, values.focus) ?? (item && itemRect(item)) : undefined;
       const m = (n: number) => Number(n.toFixed(3));
-      emit({ file: values.out, bytes: png.byteLength, width, height, floor, view: 'iso', focus: values.focus,
+      emit({ file: values.out, bytes: png.byteLength, width, height, floor: whole ? 'all' : floor, view: 'iso', focus: values.focus,
         dimensionsMetres: { floorWidth: m(fb[2]-fb[0]), floorDepth: m(fb[3]-fb[1]), height: f.height, z: f.z,
           ...(fr ? { focusWidth: m(fr[2]-fr[0]), focusDepth: m(fr[3]-fr[1]) } : {}) },
         floorBoundsMetres: fb.map(m), focusBoundsMetres: fr?.map(m), viewCornersOnFloorMetres: bounds,

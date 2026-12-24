@@ -1,0 +1,52 @@
+# Made-up object records for the example bungalow (hs records, #263/#391). A real house's records file holds
+# serials, prices and receipts: keep it out of version control. This one is fictional and kept as an example.
+records:
+  fridge:
+    maker: Frostline
+    model: FL 185 NoFrost
+    size:
+      w: 0.6
+      d: 0.62
+      h: 1.85
+    purchase:
+      date: 2023-09-14
+      shop: Kitchen Corner
+      price: 8990
+      currency: SEK
+    warranty_until: 2028-09-14
+    manuals:
+      - https://example.com/manuals/fl-185.pdf
+    notes: Door alarm after 2 minutes.
+  washer:
+    maker: Cleanwave
+    model: CW 8 Eco
+    serial: CW8-0042-1177
+    purchase:
+      date: 2022-03-02
+    warranty_until: 2025-03-02
+    service_every: 12m
+    service:
+      - date: 2026-02-20
+        note: drain filter cleaned
+  heat-pump:
+    maker: Geovarm
+    model: GV 6 kW ground source
+    installed: 2020-10
+    service_every: 12m
+    service:
+      - date: 2026-10-08
+        note: yearly check, brine topped up
+    spares:
+      - filter GV-F12
+    warranty_until: 2027-10-01
+  living-tv:
+    maker: Viewmax
+    model: VX 65" OLED
+    size:
+      w: 1.45
+      d: 0.05
+      h: 0.84
+    purchase:
+      date: 2024-11-29
+      price: 17990
+      currency: SEK

@@ -11,15 +11,15 @@ import { CATALOGUE } from '../app/catalogue.ts';
 import { DETECTORS, houseIgnore, inspectHouse, type Finding, type InspectReport } from '../core/inspect/index.ts';
 
 export const TOUR_HELP = `usage: home-studio tour <house.yaml> [-o DIR] [--json] [--max N] [--ignore id,id] [--no-images] [--width PX]
-Geometric defects, worst first (severity x size): ${DETECTORS.join(', ')}. Repeats of the same thing fold into one
-("and 5 similar"). --ignore (and the house's inspect: {ignore: [...]}) takes refs, places, finding keys or detectors.
+Defects, worst first (severity x size): ${DETECTORS.join(', ')}.
+Repeats of the same thing fold into one ("and 5 similar"). --ignore (and the house's inspect: {ignore: [...]}) takes refs, places, finding keys or detectors.
 -o DIR writes findings.json, index.html (a contact sheet) and one framed PNG per finding (one Chrome session);
 --no-images skips the PNGs. Exit 2 when a high-severity finding is left.`;
 
 const nominal = (type: string) => CATALOGUE.find(c => c.type === type)?.size;
 
 /** How high the camera looks down from, by detector: low enough to see a gap under a floating thing or a slot in a wall. */
-const ELEVATION: Record<Finding['detector'], number> = { floating: 18, clipping: 40, stairs: 30, terrain: 40, surfaces: 20 };
+const ELEVATION: Record<Finding['detector'], number> = { floating: 18, clipping: 40, stairs: 30, terrain: 40, surfaces: 20, doors: 55, windows: 30, walkway: 70, placement: 45 };
 
 /** The finding's things: the first tinted orange, the second blue. */
 const TINTS = [0xff6a00, 0x1e7bff];

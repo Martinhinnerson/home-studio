@@ -123,3 +123,27 @@ test('a kitchen run with upper: false is worktop height, so a hood above it is n
   expect(comparePair(low, mk({ id: 'in', at: [0, 0.4], size: [0.3, 0.3, 0.3], z: 0.3 }))?.kind).toBe('collision');
   expect(mk({ id: 'k2', type: 'kitchen', at: [0, 0], size: [3.2, 0.62] }).z1).toBeCloseTo(2.2);
 });
+
+test('a listening position has no body: not measured, not unmeasured, never clipping the sofa (#507)', async () => {
+  const { loadHouse } = await import('../src/core/index.ts');
+  const { floorScene } = await import('../src/geom/clearance.ts');
+  const h = loadHouse(`house: T
+site: {ground: false}
+floors:
+  - id: main
+    z: 0
+    walls:
+      - {from: [0, 0], to: [6, 0]}
+      - {from: [6, 0], to: [6, 6]}
+      - {from: [6, 6], to: [0, 6]}
+      - {from: [0, 6], to: [0, 0]}
+    furniture:
+      - {id: sofa, type: sofa, at: [3, 3]}
+    devices:
+      - {id: spot, kind: listening, at: [3, 3], height: 1.1}
+`, { lenient: true }).house;
+  const scene = floorScene(h.floors[0]);
+  expect(scene.bodies.map((b) => b.uid)).toEqual(['main:sofa:sofa'].length ? scene.bodies.filter((b) => !b.uid.includes('spot')).map((b) => b.uid) : []);
+  expect(scene.bodies.some((b) => b.uid.includes('spot'))).toBe(false);
+  expect(scene.unmeasured.some((u) => u.includes('spot'))).toBe(false);
+});

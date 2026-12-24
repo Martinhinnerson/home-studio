@@ -648,9 +648,13 @@ export function splitWall(doc: HouseDocument, t: WallT, at: number) {
   const w = raw.floors[t.fi].walls[t.wi];
   const p = rp([a[0] + (b[0] - a[0]) * at / L, a[1] + (b[1] - a[1]) * at / L]);
   const ni = raw.floors[t.fi].walls.length;
-  const { id: _id, from: _f, to: _t, openings: _o, ...keys } = w;
+  const { id: _id, from: _f, to: _t, openings: _o, electrical: _e, ...keys } = w;
+  // electrical points (sockets, switches, data points) go by their offset like openings: each to the piece it is on
+  const pts: any[] = Array.isArray(w.electrical) ? w.electrical : [];
+  const pside = pts.map((q) => (isObj(q) && +q.offset > at ? 1 : 0));
+  const movedPts = pts.filter((_, j) => pside[j] === 1).map((q) => ({ ...q, offset: Math.max(0, r3(+q.offset - at)) }));
   const moved = (w.openings ?? []).filter((_: unknown, j: number) => side[j] === 1).map((o: any) => ({ ...o, offset: r3(+o.offset - at) }));
-  const second: Record<string, unknown> = { from: p, to: rp(b), ...keys, ...(moved.length ? { openings: moved } : {}) };
+  const second: Record<string, unknown> = { from: p, to: rp(b), ...keys, ...(moved.length ? { openings: moved } : {}), ...(movedPts.length ? { electrical: movedPts } : {}) };
   // the new wall's length and place were never measured (#362)
   const sure = marksOf(w, 'wall', wallSrc(raw, t)).confirmed;
   if (sure.has('length') || sure.has('position')) {
@@ -665,6 +669,10 @@ export function splitWall(doc: HouseDocument, t: WallT, at: number) {
   for (let j = ops0.length - 1; j >= 0; j--) if (side[j] === 1) doc.remove([...path, 'openings', j]);
   if (side.length && side.every((s) => s === 1)) doc.remove([...path, 'openings']);
   doc.set([...path, 'to'], p);
+  if (movedPts.length) {
+    if (movedPts.length === pts.length) doc.remove([...path, 'electrical']);
+    else for (let j = pts.length - 1; j >= 0; j--) if (pside[j] === 1) doc.remove([...path, 'electrical', j]);
+  }
   if (banded) {
     const first = cutFinish(w.finish, r3(at), 0);
     if (Object.keys(first).length) doc.set([...path, 'finish'], first); else doc.remove([...path, 'finish']);

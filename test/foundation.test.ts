@@ -4,7 +4,7 @@ import { HouseDocument, loadHouse } from '../src/core/index.ts';
 import { analyseFoundation, compareFoundations } from '../src/geom/foundation.ts';
 import { siteSurface } from '../src/geom/cut-fill.ts';
 
-const TEXT = readFileSync(new URL('../examples/hillside-house/house.yaml', import.meta.url), 'utf8');
+const TEXT = readFileSync(new URL('fixtures/terrain/hillside-walkout.yaml', import.meta.url), 'utf8');
 const load = (t = TEXT) => loadHouse(t).house;
 
 test('default is the current behaviour: no foundation key, slab, floors where they are', () => {

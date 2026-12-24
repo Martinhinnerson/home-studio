@@ -13,7 +13,7 @@ import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { HouseDocument, loadHouse, problemText } from '../core/index.ts';
 import { stripLocation } from '../io/project-format.ts';
-import { build, neighbours, writeHouseGlb } from '../build.ts';
+import { build, neighbours, structureErrors, writeHouseGlb } from '../build.ts';
 import { stringify } from 'yaml';
 import { exportReader, houseArgs, openProject } from '../io/project.ts';
 
@@ -238,7 +238,17 @@ async function main() {
     if (L) console.log(`${L.id.padEnd(10)} ${L.name.padEnd(16)} z ${L.z.toFixed(2).padStart(6)}  roof level: ${house.site.roofs.length} roof(s)${L.src ? '' : ' (site.roofs: home-studio migrate moves them here)'}`);
     const sw = stairwellProblems(house);
     for (const p of sw) console.log(`warning: ${p.message}`);
-    console.log(`site: ${house.site.outdoor.length} outdoor things; ${sw.length ? sw.length + ' warning(s)' : 'ok'}`);
+    // layout (#498): blocked doors and walkways, covered windows, things through walls; all of them: home-studio tour
+    const { layoutFindings } = await import('../core/inspect/layout.ts');
+    const { CATALOGUE } = await import('../app/catalogue.ts');
+    const lay = layoutFindings(house, { nominal: (t: string) => CATALOGUE.find(c => c.type === t)?.size }).sort((a, b) => b.score - a.score);
+    for (const f of lay.slice(0, 20)) console.log(`warning: ${f.reason} [${f.ref}]`);
+    if (lay.length > 20) console.log(`warning: and ${lay.length - 20} more (home-studio tour)`);
+    const n = sw.length + lay.length;
+    console.log(`site: ${house.site.outdoor.length} outdoor things; ${n ? n + ' warning(s)' : 'ok'}`);
+    // what the build would refuse (a dormer window under the roof, a roof with no slope there): errors, not warnings (#511)
+    const broken = structureErrors(house);
+    if (broken.length) { for (const m of broken) console.error(`error: ${m}`); console.error(`${file}: ${broken.length} build error(s)`); process.exit(2); }
     return;
   }
 

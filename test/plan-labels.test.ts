@@ -36,3 +36,24 @@ test('labels are placed by the drawing and power labels stay clear of walls', ()
     for (const h of o.hard) expect(hit(box, h)).toBe(false);   // device symbols too, its own included
   }
 });
+
+test('a room label stays out of a floor void (#513)', () => {
+  const yaml = `house: T
+floors:
+  - id: upper
+    z: 2.7
+    walls:
+      - {from: [0, 0], to: [8, 0], outer: true}
+      - {from: [8, 0], to: [8, 5], outer: true}
+      - {from: [8, 5], to: [0, 5], outer: true}
+      - {from: [0, 5], to: [0, 0], outer: true}
+    voids:
+      - {rect: [0.5, 0.5, 5, 4.5]}
+    rooms:
+      - {key: gallery, name: Gallery, rects: [[0, 0, 8, 5]]}
+`;
+  const f = loadHouse(yaml, { lenient: true }).house.floors[0];
+  const [p] = placeRoomLabels(f);
+  expect(f.wells!.length).toBe(1);
+  for (const r of f.wells![0].rects) expect(hit(p.box, r)).toBe(false);
+});

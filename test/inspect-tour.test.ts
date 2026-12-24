@@ -74,3 +74,22 @@ test('the CLI text run: ranked lines, --max, exit 2 on a high finding', async ()
   expect(j.truncated).toBe(3);
   expect(lines[1]).toStartWith('0 finding(s)');
 });
+
+test('a room edge along a floor void is no hole in the envelope (#515)', () => {
+  const text = (voids: string) => `house: T
+floors:
+  - id: upper
+    z: 2.7
+    walls:
+      - {from: [0, 0], to: [6, 0], outer: true}
+      - {from: [6, 0], to: [6, 4], outer: true}
+      - {from: [6, 4], to: [3, 4], outer: true}
+      - {from: [0, 0], to: [0, 4], outer: true}
+${voids}    rooms:
+      - {key: gallery, name: Gallery, points: [[0, 0], [6, 0], [6, 4], [3, 4], [3, 3], [0, 3]]}
+`;
+  const edges = (t: string) => inspectHouse(load('', t), {}).findings.filter((f: any) => String(f.reason).includes('edge has no wall'));
+  expect(edges(text('')).length).toBeGreaterThan(0);                                    // without the void, the open side is a hole
+  expect(edges(text('    voids:\n      - {rect: [0, 3, 3, 4]}\n'))).toEqual([]);          // along the void: fine, with or without a railing
+  expect(edges(text('    voids:\n      - {rect: [0, 3, 3, 4], guard: false}\n'))).toEqual([]);
+});

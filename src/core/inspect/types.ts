@@ -2,7 +2,7 @@
 // reference an agent can pass to inspect/edit), says in one line what is wrong, how bad it is and how big, and
 // carries a box in house metres (x, y, z absolute) a camera can frame for its thumbnail.
 
-export type Detector = 'floating' | 'clipping' | 'stairs' | 'terrain' | 'surfaces';
+export type Detector = 'floating' | 'clipping' | 'stairs' | 'terrain' | 'surfaces' | 'doors' | 'windows' | 'walkway' | 'placement';
 export type InspectSeverity = 'high' | 'medium' | 'low';
 export type Box3 = [number, number, number, number, number, number];   // x0, y0, z0, x1, y1, z1
 

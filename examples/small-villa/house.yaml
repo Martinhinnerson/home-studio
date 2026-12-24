@@ -1,20 +1,27 @@
 # yaml-language-server: $schema=../../schema/house.schema.json
-# A made-up two-storey house, 10 × 8 m, to show the house file. Metres; x east, y north, origin
-# at the south-west corner. Walls are centre lines; an opening's offset is measured from the
-# wall's `from` point to the opening's near edge. See docs/format.md.
+# A made-up villa, 10 × 8 m, to show the house file: one and a half storeys with the bedrooms in the roof.
+# Metres; x east, y north, origin at the south-west corner. Walls are centre lines; an opening's offset is
+# measured from the wall's `from` point to the opening's near edge. See docs/format.md.
+#
+# Ground floor: the hall with the stair, the office and the bathroom face the street (north); the living room
+# and the kitchen face the garden (south). The living room is open to the roof over its west half (a void), and
+# the stair climbs from the hall through it to a gallery. Upper floor: the main bedroom with a balcony on the
+# east gable, the kids' room, the bathroom and the gallery, lit by dormers.
 house: Small villa
 
 defaults:
   outer_wall: 0.3
   wall: 0.12
 
-# the look: white render on the ground floor, black vertical boards above, black window frames and
-# a black standing-seam roof, with timber for the canopy, the pergola and the front door
+# the look: white render on the ground floor, black vertical boards on the gables and dormers, black window
+# frames and a black standing-seam roof, with oak and timber for the front door, the canopy and the terrace
 materials:
   frame: {color: "#2b2e31", name: Window frame, rough: 0.5}
   sofa_grey: {color: "#8d939a", name: Sofa fabric}
   cushion_rust: {color: "#c46a43", name: Cushion rust}
   rug_wool: {color: "#ddd2bf", name: Rug wool}
+  kitchen_green: {color: "#4f5b54", name: Kitchen fronts}
+  linen: {color: "#e6dfd3", name: Linen}
   outdoor_dark: {color: "#34373b", name: Garden furniture}
   outdoor_fabric: {color: "#b9b2a4", name: Outdoor fabric}
   pond: {color: "#4d7f96", name: Pond water, rough: 0.2}
@@ -25,7 +32,7 @@ site:
   plot: [-15, -15, 27, 25]
   ground: lawn
   outdoor:
-    # the street along the north side, the pavement with street trees, the driveway and the path
+    # the street along the north side, the pavement with street trees, the driveway and the path to the front door
     - {type: paving, rect: [-15, 18.2, 27, 23.5], material: asphalt, name: Street}
     - {type: paving, rect: [-15, 16.6, 27, 18.2], material: slabs, name: Pavement, h: 0.1}
     - {type: tree, at: [-9.0, 17.4], r: 1.3, trunk: 2.0, name: Street tree 1}
@@ -34,13 +41,13 @@ site:
     - {type: paving, rect: [-6.2, 1.0, -2.2, 16.6], material: pavers, name: Driveway}
     - {type: paving, rect: [-2.2, 1.0, -1.8, 16.6], material: slabs, name: Driveway edge, h: 0.06}
     - {type: car, at: [-4.2, 6.2], rot: 180, material: "#2b3a4f", name: Car, entity: sensor.car_battery, kind: car, presence: device_tracker.car}
-    - {type: paving, rect: [4.5, 9.2, 5.7, 16.6], material: slabs, name: Path}
-    - {type: paving, rect: [3.9, 8.15, 6.3, 9.2], material: stone_tiles, name: Front step, h: 0.28}
-    - {type: pergola, rect: [3.8, 8.15, 6.4, 9.6], h: 2.45, roof: solid, open: s, name: Entrance canopy}
-    - {type: mailbox, at: [6.3, 16.2], rot: 180, material: "#2b2e31"}
+    - {type: paving, rect: [4.8, 9.2, 6.0, 16.6], material: slabs, name: Path}
+    - {type: paving, rect: [4.2, 8.15, 6.6, 9.2], material: stone_tiles, name: Front step, h: 0.28}
+    - {type: pergola, rect: [4.1, 8.15, 6.7, 9.6], h: 2.45, roof: solid, open: s, name: Entrance canopy}
+    - {type: mailbox, at: [6.6, 16.2], rot: 180, material: "#2b2e31"}
     # gravel round the plinth
-    - {type: paving, rect: [-0.55, 8.15, 3.9, 8.6], material: gravel, name: Gravel north 1}
-    - {type: paving, rect: [6.3, 8.15, 10.55, 8.6], material: gravel, name: Gravel north 2}
+    - {type: paving, rect: [-0.55, 8.15, 4.2, 8.6], material: gravel, name: Gravel north 1}
+    - {type: paving, rect: [6.6, 8.15, 10.55, 8.6], material: gravel, name: Gravel north 2}
     - {type: paving, rect: [-0.55, -0.55, -0.15, 8.15], material: gravel, name: Gravel west}
     - {type: paving, rect: [10.15, -0.55, 10.55, 8.15], material: gravel, name: Gravel east}
     - {type: paving, rect: [6.6, -0.55, 10.15, -0.15], material: gravel, name: Gravel south}
@@ -48,24 +55,24 @@ site:
     - {type: hedge, at: [1.15, 16.1], size: [6.7, 0.7, 1.1], name: Hedge west}
     - {type: hedge, at: [16.95, 16.1], size: [20.1, 0.7, 1.1], name: Hedge east}
     - {type: hedge, at: [-10.6, 16.1], size: [8.8, 0.7, 1.1], name: Hedge by the drive}
-    - {type: flowerbed, rect: [-0.55, 8.6, 3.9, 10.0], material: bark_mulch, density: 3, colors: ["#f7f4ee", "#b9a6d6"], name: Bed by the office}
+    - {type: flowerbed, rect: [-0.55, 8.6, 4.2, 10.0], material: bark_mulch, density: 3, colors: ["#f7f4ee", "#b9a6d6"], name: Bed by the office}
     - {type: bush, at: [0.4, 9.3], r: 0.55}
     - {type: bush, shape: grass, at: [1.5, 9.4], r: 0.35}
     - {type: bush, shape: grass, at: [2.3, 9.2], r: 0.3}
-    - {type: bush, at: [3.2, 9.4], r: 0.45, material: shrub_dark}
-    - {type: flowerbed, rect: [6.3, 8.6, 10.55, 10.0], material: bark_mulch, density: 3, colors: ["#f2c14e", "#f7f4ee"], name: Bed by the bathroom}
-    - {type: bush, shape: column, at: [6.9, 9.0], r: 0.3, h: 1.8}
-    - {type: bush, shape: grass, at: [7.9, 9.4], r: 0.35}
-    - {type: bush, at: [9.0, 9.3], r: 0.5, material: shrub_red, alt: shrub_dark}
+    - {type: bush, at: [3.3, 9.4], r: 0.45, material: shrub_dark}
+    - {type: flowerbed, rect: [6.6, 8.6, 10.55, 10.0], material: bark_mulch, density: 3, colors: ["#f2c14e", "#f7f4ee"], name: Bed by the bathroom}
+    - {type: bush, shape: column, at: [7.2, 9.0], r: 0.3, h: 1.8}
+    - {type: bush, shape: grass, at: [8.1, 9.4], r: 0.35}
+    - {type: bush, at: [9.1, 9.3], r: 0.5, material: shrub_red, alt: shrub_dark}
     - {type: bush, shape: grass, at: [10.0, 9.2], r: 0.3}
-    - {type: flowerbed, rect: [3.6, 10.6, 4.4, 15.2], material: bark_mulch, density: 6, colors: ["#e2577a", "#f7f4ee", "#9b6fc4"], name: Bed by the path 1}
-    - {type: flowerbed, rect: [5.8, 10.6, 6.6, 15.2], material: bark_mulch, density: 6, colors: ["#f2c14e", "#f7f4ee", "#9b6fc4"], name: Bed by the path 2}
+    - {type: flowerbed, rect: [3.9, 10.6, 4.6, 15.2], material: bark_mulch, density: 6, colors: ["#e2577a", "#f7f4ee", "#9b6fc4"], name: Bed by the path 1}
+    - {type: flowerbed, rect: [6.2, 10.6, 6.9, 15.2], material: bark_mulch, density: 6, colors: ["#f2c14e", "#f7f4ee", "#9b6fc4"], name: Bed by the path 2}
     - {type: tree, shape: birch, at: [-0.4, 12.6], r: 1.1, name: Birch by the drive}
     - {type: tree, shape: birch, at: [0.6, 13.6], r: 0.8, trunk: 1.8, name: Birch by the drive 2}
-    - {type: bush, at: [1.6, 12.4], r: 0.6}
+    - {type: bush, at: [1.8, 12.4], r: 0.6}
     - {type: bush, at: [9.0, 13.0], r: 0.75, material: shrub_dark}
     - {type: bush, shape: grass, at: [8.2, 12.6], r: 0.35}
-    # the terrace outside the living room: dining under a pergola, a lounge sofa, planters
+    # the terrace outside the living room: dining under a pergola, a lounge sofa, a barbecue and planters
     - {type: paving, rect: [0.3, -4.3, 6.6, -0.15], material: decking, name: Terrace, h: 0.25}
     - {type: paving, rect: [3.6, -4.9, 5.0, -4.3], material: decking, name: Terrace step, h: 0.12}
     - {type: pergola, rect: [0.3, -3.6, 3.5, -0.15], z: 0.25, h: 2.3, open: n, name: Pergola}
@@ -78,10 +85,10 @@ site:
     - {type: box, model: pillowBlue, at: [5.95, -1.35], rot: 180, z: 0.62, size: [0.4, 0.13, 0.3], fabric: cushion_rust, soft: cushion_rust, frame: cushion_rust, name: Garden cushion 1}
     - {type: box, model: pillowBlue, at: [6.15, -3.0], rot: 90, z: 0.62, size: [0.4, 0.13, 0.3], fabric: "#5f7d8c", soft: "#5f7d8c", frame: "#5f7d8c", name: Garden cushion 2}
     - {type: table, model: tableCoffeeSquare, at: [4.55, -3.2], z: 0.25, size: [0.75, 0.75, 0.38], frame: timber, name: Garden coffee table}
-    - {type: plant, at: [0.6, -3.95], z: 0.25, r: 0.26}
+    - {type: plant, at: [3.2, -0.5], z: 0.25, r: 0.26}
     - {type: planter, at: [6.25, -0.5], rot: 90, z: 0.25, size: [0.6, 0.5, 0.45], material: outdoor_dark, name: Terrace planter}
     - {type: bush, shape: grass, at: [6.25, -0.5], z: 0.7, r: 0.3}
-    - {type: parts, at: [3.15, -0.55], z: 0.25, material: outdoor_dark, name: Barbecue, parts: [
+    - {type: parts, at: [0.75, -3.95], z: 0.25, material: outdoor_dark, name: Barbecue, parts: [
         {cyl: [-0.18, -0.12, 0.025, 0, 0.62]}, {cyl: [0.18, -0.12, 0.025, 0, 0.62]}, {cyl: [0, 0.2, 0.025, 0, 0.62]},
         {ball: [0, 0, 0.78, 0.3], squash: 0.75}, {cyl: [0, 0, 0.04, 0.98, 1.02], material: steel}]}
     # the back garden: borders along the fences, a shed, vegetable beds, a pond, trees
@@ -140,219 +147,242 @@ floors:
     height: 2.5
     facade: render
     walls:
+      # outer walls: south (garden), east, north (street), west
       - from: [0, 0]
         to: [10, 0]
         outer: true
         openings:
-          - {type: window, offset: 0.6, width: 2.7, sill: 0.25, head: 2.2}
-          - {type: door, offset: 3.8, width: 0.9, door: {name: Terrace door, entity: binary_sensor.terrace_door, hinge: start, opens: s, glass: [0.12, 0.92]}}
-          - {type: window, offset: 6.8, width: 2.0}
+          - {type: window, offset: 0.6, width: 2.6, sill: 0.25, head: 2.2, covering: {type: curtain, material: linen, entity: cover.living_room_curtains}}
+          - {type: door, offset: 4.7, width: 0.9, door: {name: Terrace door, entity: binary_sensor.terrace_door, hinge: end, opens: s, glass: [0.12, 0.78]}}
+          - {type: window, offset: 6.8, width: 2.0, covering: {type: venetian, material: "#d9d4ca"}}
       - from: [10, 0]
         to: [10, 8]
         outer: true
         openings:
-          - {type: window, offset: 1.5, width: 1.2}
-          - {type: window, offset: 5.8, width: 0.8, sill: 1.3}
+          - {type: window, offset: 1.5, width: 1.2, sill: 1.05, covering: {type: roller, material: "#c9c2b4", entity: cover.kitchen_blind}}
+          - {type: window, offset: 5.8, width: 0.8, sill: 1.3, covering: {type: pleated, material: "#f1ede6"}}
       - from: [10, 8]
         to: [0, 8]
         outer: true
         openings:
-          - {type: door, offset: 4.4, width: 1.0, door: {name: Front door, entity: binary_sensor.front_door, hinge: end, opens: n, material: timber, glass: [0.72, 0.86]}}
-          - {type: window, offset: 7.8, width: 1.2}
+          - {type: door, offset: 4.1, width: 1.0, door: {name: Front door, entity: binary_sensor.front_door, hinge: end, opens: n, material: timber, glass: [0.72, 0.86]}}
+          - {type: window, offset: 7.6, width: 1.4, covering: {type: venetian, material: "#2b2e31"}}
       - from: [0, 8]
         to: [0, 0]
         outer: true
         openings:
           - {type: window, offset: 1.3, width: 1.2}
-          - {type: window, offset: 5.0, width: 1.5}
+      # inside: the line between the street rooms and the garden rooms, open from the hall to the living room
       - from: [0, 4.6]
         to: [10, 4.6]
         openings:
-          - {type: door, offset: 1.2, width: 0.9, door: {name: Office door, hinge: start, opens: n}}
-          - {type: open, offset: 3.8, width: 1.6}
-      - {from: [6, 0], to: [6, 4.6], openings: [{type: open, offset: 1.0, width: 2.2}]}
-      - {from: [3.5, 4.6], to: [3.5, 8]}
+          - {type: open, offset: 3.66, width: 2.18}
+      - {from: [6, 0], to: [6, 4.6], openings: [{type: open, offset: 0.6, width: 3.0}]}
+      - from: [3.5, 4.6]
+        to: [3.5, 8]
+        openings:
+          - {type: door, offset: 2.35, width: 0.8, door: {name: Office door, hinge: end, opens: w}}
       - from: [6.5, 4.6]
         to: [6.5, 8]
         openings:
           - {type: door, offset: 1.0, width: 0.8, door: {name: Bathroom door, entity: binary_sensor.bathroom_door, hinge: start, opens: e}}
     rooms:
       - {key: living, name: Living room, area: living_room, temperature: sensor.living_room_temperature, rects: [[0, 0, 6, 4.6]], floor: herringbone}
-      - {key: kitchen, name: Kitchen, area: kitchen, temperature: sensor.kitchen_temperature, rects: [[6, 0, 10, 4.6]], floor: floor_tiles}
+      - {key: kitchen, name: Kitchen and dining, area: kitchen, temperature: sensor.kitchen_temperature, rects: [[6, 0, 10, 4.6]], floor: floor_tiles}
       - {key: hall, name: Hall, area: hallway, rects: [[3.5, 4.6, 6.5, 8]], floor: stone_tiles}
       - {key: bathroom, name: Bathroom, area: bathroom, temperature: sensor.bathroom_temperature, rects: [[6.5, 4.6, 10, 8]], floor: floor_tiles}
       - {key: office, name: Office, area: office, temperature: sensor.office_temperature, rects: [[0, 4.6, 3.5, 8]], floor: wood_floor}
     stairs:
-      - {rect: [3.65, 4.75, 4.55, 7.6], up: n, rise: 2.7}
+      # from the hall up through the living room's open half to the gallery: open oak treads, a steel rail each side
+      - {rect: [3.66, 3.4, 4.66, 6.9], up: s, rise: 2.7, material: oak, railing: both, railing_material: "#2b2e31", well_rail_material: "#2b2e31"}
     furniture:
-      # living room: sofa facing the TV, coffee table on a rug, an armchair, a bookcase between the windows
-      - {type: rug, at: [2.4, 2.15], size: [2.8, 1.9], material: rug_wool}
-      - {type: sofa, at: [2.4, 0.67], size: [2.4, 0.95], material: sofa_grey, name: Sofa}
-      - {type: box, model: pillowBlue, at: [1.55, 0.5], z: 0.42, size: [0.42, 0.13, 0.3], fabric: cushion_rust, soft: cushion_rust, frame: cushion_rust, name: Cushion 1}
-      - {type: box, model: pillowBlue, at: [3.25, 0.5], z: 0.42, size: [0.42, 0.13, 0.3], fabric: fabric_light, soft: fabric_light, frame: fabric_light, name: Cushion 2}
-      - {type: table, model: tableCoffee, at: [2.4, 2.05], size: [1.15, 0.65, 0.4], name: Coffee table}
-      - {type: box, model: books, at: [2.1, 2.05], z: 0.4, size: [0.3, 0.2, 0.08], frame: "#3e5a74", soft: "#c9a86a", fabric: "#8a4b3c", name: Books}
-      - {type: plant, model: plantSmall2, at: [2.75, 2.1], z: 0.4, size: [0.22, 0.22, 0.32]}
-      - {type: armchair, at: [5.05, 2.2], rot: 90, name: Armchair}
-      - {type: table, model: sideTable, at: [0.55, 0.55], size: [0.5, 0.45, 0.55], name: Side table}
-      - {type: bookcase, at: [0.33, 3.8], rot: -90, size: [1.0, 0.35, 2.0]}
-      - {type: sideboard, at: [2.4, 4.32], rot: 180, size: [1.9, 0.42, 0.55], material: walnut, name: TV bench}
-      - {type: plant, at: [5.55, 4.15], r: 0.22}
-      - {type: plant, at: [5.6, 0.5], r: 0.17}
-      # kitchen and dining: worktop along the east wall, an island with stools, a table for four
-      - {type: kitchen, at: [9.54, 2.0], rot: 90, size: [3.2, 0.62], upper: false, material: "#4f5b54", name: Kitchen}
-      - {type: box, model: kitchenCabinetUpperDouble, at: [9.68, 0.85], rot: 90, z: 1.45, size: [0.9, 0.34, 0.7], frame: "#4f5b54", metal: steel, name: Wall cabinet}
-      - {type: box, model: hoodModern, at: [9.6, 3.15], rot: 90, z: 1.5, size: [0.7, 0.5, 0.75], soft_metal: steel, metal: steel, frame: steel, name: Cooker hood}
-      - {type: box, model: kitchenCoffeeMachine, at: [9.62, 0.65], rot: 90, z: 0.91, size: [0.28, 0.32, 0.36], name: Coffee machine}
-      - {type: box, model: toaster, at: [9.66, 1.2], rot: 90, z: 0.91, size: [0.28, 0.16, 0.2], name: Toaster}
-      - {type: island, at: [7.6, 3.75], size: [1.8, 0.8], material: "#4f5b54", name: Island}
-      - {type: plant, model: plantSmall1, at: [8.1, 3.75], z: 0.91, size: [0.24, 0.24, 0.36]}
-      - {type: chair, model: stoolBar, at: [7.15, 3.05], size: [0.4, 0.38, 0.72], name: Stool 1}
-      - {type: chair, model: stoolBar, at: [8.05, 3.05], size: [0.4, 0.38, 0.72], name: Stool 2}
-      - {type: table, at: [7.5, 1.3], size: [1.6, 0.9], material: oak, name: Dining table}
-      - {type: chair, at: [7.05, 0.62], name: Dining chair 1}
-      - {type: chair, at: [7.95, 0.62], name: Dining chair 2}
-      - {type: chair, at: [7.05, 1.98], rot: 180, name: Dining chair 3}
-      - {type: chair, at: [7.95, 1.98], rot: 180, name: Dining chair 4}
-      # hall: coat stand, a bench and a doormat
-      - {type: box, model: coatRackStanding, at: [6.2, 7.63], size: [0.4, 0.4, 1.75], name: Coat stand}
-      - {type: box, model: benchCushion, at: [6.22, 6.95], rot: 90, size: [0.95, 0.38, 0.46], frame: oak, fabric: fabric, name: Hall bench}
-      - {type: rug, model: rugDoormat, at: [5.1, 7.7], size: [0.95, 0.55, 0.01], frame: "#6b5a48", fabric: "#6b5a48", soft: "#6b5a48", name: Doormat}
-      # office: desk under the window with a screen, bookcase, reading chair
-      - {type: desk, at: [1.6, 7.5], rot: 180, size: [1.4, 0.7], material: oak}
-      - {type: box, model: computerScreen, at: [1.6, 7.68], rot: 180, z: 0.74, size: [0.62, 0.16, 0.46], frame: black, soft: black, name: Screen}
-      - {type: box, model: computerKeyboard, at: [1.6, 7.38], rot: 180, z: 0.74, size: [0.45, 0.15, 0.03], name: Keyboard}
-      - {type: chair, model: chairDesk, at: [1.6, 6.85], size: [0.62, 0.62, 1.0], fabric: black, name: Office chair}
-      - {type: bookcase, at: [3.26, 6.6], rot: 90, size: [1.6, 0.35, 2.0]}
-      - {type: armchair, at: [0.65, 5.1], rot: -90, material: fabric_warm, name: Reading chair}
-      - {type: box, model: lampRoundFloor, at: [0.4, 4.8], size: [0.4, 0.4, 1.6], name: Reading lamp}
-      - {type: plant, at: [3.1, 4.95], r: 0.15}
-      # bathroom and laundry
-      - {type: toilet, at: [7.0, 7.6], rot: 180}
-      - {type: washbasin, at: [8.1, 7.6], rot: 180}
-      - {type: box, model: bathroomMirror, at: [8.1, 7.8], rot: 180, z: 1.05, size: [0.6, 0.08, 0.75], name: Mirror}
-      - {type: shower, at: [9.35, 5.25]}
-      - {type: washer, model: dryer, at: [9.6, 6.9], rot: 90, name: Dryer}
+      # living room: the sofa faces the TV wall, an armchair by the big window, the stove in the corner under the void
+      - {type: rug, at: [1.95, 2.3], rot: 90, size: [2.6, 2.1], material: rug_wool}
+      - {type: sofa, at: [3.1, 2.3], rot: 90, size: [2.4, 0.95], material: sofa_grey, name: Sofa}
+      - {type: box, model: pillowBlue, at: [3.32, 1.45], rot: 90, z: 0.42, size: [0.42, 0.13, 0.3], fabric: cushion_rust, soft: cushion_rust, frame: cushion_rust, name: Cushion 1}
+      - {type: box, model: pillowBlue, at: [3.32, 3.15], rot: 90, z: 0.42, size: [0.42, 0.13, 0.3], fabric: linen, soft: linen, frame: linen, name: Cushion 2}
+      - {type: table, model: tableCoffee, at: [1.9, 2.3], rot: 90, size: [1.15, 0.65, 0.4], name: Coffee table}
+      - {type: box, model: books, at: [1.9, 2.0], rot: 90, z: 0.4, size: [0.3, 0.2, 0.08], frame: "#3e5a74", soft: "#c9a86a", fabric: "#8a4b3c", name: Books}
+      - {type: plant, model: plantSmall2, at: [1.85, 2.6], z: 0.4, size: [0.22, 0.22, 0.32]}
+      - {type: armchair, at: [1.9, 0.75], name: Armchair}
+      - {type: table, model: sideTable, at: [3.15, 0.65], size: [0.5, 0.45, 0.55], name: Side table}
+      - {type: sideboard, at: [0.37, 2.3], rot: -90, size: [1.8, 0.42, 0.5], material: walnut, name: TV bench}
+      - {type: bookcase, at: [2.3, 4.36], rot: 180, size: [1.6, 0.35, 2.0], name: Bookcase}
+      - {type: parts, at: [0.6, 4.05], name: Wood stove, parts: [
+          {box: [-0.42, -0.42, 0.42, 0.42, 0, 0.03], material: stone_tiles},
+          {box: [-0.25, -0.22, 0.25, 0.22, 0.03, 1.05], material: black},
+          {box: [0.25, -0.15, 0.26, 0.15, 0.3, 0.8], material: glass},
+          {cyl: [0, 0, 0.075, 1.05, 5.0], material: black}]}
+      - {type: plant, at: [0.45, 0.5], r: 0.22}
+      - {type: plant, at: [4.2, 4.2], r: 0.2, name: Plant under the stair}
+      # kitchen and dining: an L of worktop with the sink under the east window and the hob on the north wall,
+      # the table by the south window with a bench under it
+      - {type: kitchen, at: [9.54, 2.1], rot: 90, size: [3.6, 0.62], upper: false, hob: false, handle: bar, material: kitchen_green, name: Kitchen sink run}
+      - {type: kitchen, at: [7.75, 4.23], rot: 180, size: [2.9, 0.62], upper: false, sink: false, handle: bar, material: kitchen_green, name: Kitchen hob run}
+      - {type: box, model: kitchenCabinetUpperDouble, at: [7.6, 4.37], rot: 180, z: 1.45, size: [0.9, 0.34, 0.7], frame: kitchen_green, metal: steel, name: Wall cabinet 1}
+      - {type: box, model: kitchenCabinetUpperDouble, at: [8.5, 4.37], rot: 180, z: 1.45, size: [0.9, 0.34, 0.7], frame: kitchen_green, metal: steel, name: Wall cabinet 2}
+      - {type: box, model: hoodModern, at: [6.75, 4.29], rot: 180, z: 1.5, size: [0.7, 0.5, 0.75], soft_metal: steel, metal: steel, frame: steel, name: Cooker hood}
+      - {type: box, model: kitchenCoffeeMachine, at: [9.6, 0.7], rot: 90, z: 0.91, size: [0.28, 0.32, 0.36], name: Coffee machine}
+      - {type: box, model: toaster, at: [9.64, 1.15], rot: 90, z: 0.91, size: [0.28, 0.16, 0.2], name: Toaster}
+      - {type: plant, model: plantSmall1, at: [9.62, 3.2], z: 0.91, size: [0.24, 0.24, 0.36]}
+      - {type: table, at: [7.4, 1.35], size: [1.6, 0.9], material: oak, name: Dining table}
+      - {type: box, model: benchCushion, at: [7.4, 0.42], size: [1.4, 0.38, 0.46], frame: oak, fabric: linen, name: Dining bench}
+      - {type: chair, at: [7.0, 2.25], rot: 180, name: Dining chair 1}
+      - {type: chair, at: [7.8, 2.25], rot: 180, name: Dining chair 2}
+      # hall: a bench with coat hooks over it and a doormat
+      - {type: box, model: benchCushion, at: [6.25, 7.2], rot: 90, size: [0.95, 0.38, 0.46], frame: oak, fabric: fabric, name: Hall bench}
+      - {type: box, model: coatRack, at: [6.37, 7.2], rot: 90, z: 1.55, size: [0.9, 0.12, 0.3], name: Coat hooks}
+      - {type: rug, model: rugDoormat, at: [5.4, 7.5], size: [0.95, 0.55, 0.01], frame: "#6b5a48", fabric: "#6b5a48", soft: "#6b5a48", name: Doormat}
+      - {type: plant, at: [6.2, 4.95], r: 0.18, name: Hall plant}
+      # office: the desk under the window, a bookcase on the hall wall, a reading chair in the corner
+      - {type: desk, at: [1.7, 7.5], rot: 180, size: [1.4, 0.7], material: oak}
+      - {type: box, model: computerScreen, at: [1.7, 7.68], rot: 180, z: 0.74, size: [0.62, 0.16, 0.46], frame: black, soft: black, name: Screen}
+      - {type: box, model: computerKeyboard, at: [1.7, 7.38], rot: 180, z: 0.74, size: [0.45, 0.15, 0.03], name: Keyboard}
+      - {type: chair, model: chairDesk, at: [1.7, 6.85], size: [0.62, 0.62, 1.0], fabric: black, name: Office chair}
+      - {type: bookcase, at: [3.26, 5.75], rot: 90, size: [1.6, 0.35, 2.0], name: Office bookcase}
+      - {type: armchair, at: [0.75, 5.15], material: fabric_warm, name: Reading chair}
+      - {type: box, model: lampRoundFloor, at: [1.5, 4.95], size: [0.4, 0.4, 1.6], name: Reading lamp}
+      - {type: plant, at: [2.75, 4.95], r: 0.15}
+      # bathroom and laundry: shower in the corner, washer and dryer under the high window
+      - {type: toilet, at: [7.2, 7.5], rot: 180}
+      - {type: washbasin, at: [8.3, 7.6], rot: 180}
+      - {type: box, model: bathroomMirror, at: [8.3, 7.8], rot: 180, z: 1.05, size: [0.6, 0.08, 0.75], name: Mirror}
+      - {type: shower, at: [9.35, 5.15]}
+      - {type: washer, model: dryer, at: [9.53, 6.9], rot: 90, name: Dryer}
     devices:
-      - {type: tv, entity: media_player.living_room_tv, kind: screen, at: [2.4, 4.42], rot: 180, z: 0.56, size: [1.4]}
-      - {type: speaker, model: speaker, entity: media_player.living_room_speaker, kind: speaker, at: [3.75, 4.3], size: [0.22, 0.22, 0.95]}
-      - {type: radiator, entity: climate.living_room, kind: heat, at: [1.9, 0.3]}
-      - {type: fridge, entity: binary_sensor.fridge_door, kind: fridge, at: [9.54, 4.1], rot: 90}
-      - {type: washer, entity: binary_sensor.washer_running, kind: running, at: [9.6, 7.55], rot: 90, remaining: sensor.washer_time_remaining, alert: binary_sensor.washer_filter, alert_text: Clean the filter}
+      - {type: tv, entity: media_player.living_room_tv, kind: screen, at: [0.19, 2.3], rot: -90, z: 0.9, size: [1.4]}
+      - {type: speaker, model: speaker, entity: media_player.living_room_speaker, kind: speaker, at: [0.35, 3.45], size: [0.22, 0.22, 0.95]}
+      - {type: radiator, entity: climate.living_room, kind: heat, at: [1.9, 0.2]}
+      - {type: fridge, entity: binary_sensor.fridge_door, kind: fridge, at: [9.54, 4.22], rot: 90}
+      - {type: washer, entity: binary_sensor.washer_running, kind: running, at: [9.53, 7.5], rot: 90, remaining: sensor.washer_time_remaining, alert: binary_sensor.washer_filter, alert_text: Clean the filter}
     lamps:
-      - {entity: light.living_room_ceiling, kind: ceiling, at: [2.6, 2.3]}
-      - {entity: light.reading_lamp, kind: floor, at: [0.5, 1.4]}
-      - {entity: light.kitchen_spots, kind: spots, points: [[7.0, 3.75], [8.2, 3.75], [9.3, 1.0], [9.3, 3.0]]}
-      - {entity: light.dining_pendant, kind: pendant, at: [7.5, 1.3]}
-      - {entity: light.hallway, kind: ceiling, at: [5.2, 6.4]}
+      - {entity: light.living_room_ceiling, kind: ceiling, at: [5.0, 2.0]}
+      - {entity: light.living_room_wall, kind: wall, at: [0.17, 1.1], z: 1.9, out: e}
+      - {entity: light.reading_lamp, kind: floor, at: [1.05, 0.45]}
+      - {entity: light.kitchen_spots, kind: spots, points: [[7.0, 3.7], [8.4, 3.7], [8.9, 1.2], [8.9, 2.9]]}
+      - {entity: light.dining_pendant, kind: pendant, at: [7.4, 1.35]}
+      - {entity: light.hallway, kind: ceiling, at: [5.5, 6.3]}
       - {entity: light.terrace_string, kind: string, z: 2.15, points: [[0.45, -0.3], [3.35, -1.2], [0.45, -2.3], [3.35, -3.45]]}
-      - {entity: light.garden_path, kind: bollard, points: [[4.2, 11.2], [6.0, 13.6], [4.2, 16.0], [-1.95, 4.0], [-1.95, 10.0]]}
-      - {entity: light.desk_lamp, kind: table, at: [0.95, 7.65], z: 0.74}
-      - {entity: light.front_door_lantern, kind: lantern, at: [4.35, 8.17], out: n}
-      - {entity: light.bathroom, kind: ceiling, at: [8.3, 6.3]}
+      - {entity: light.garden_path, kind: bollard, points: [[4.45, 11.2], [6.35, 13.6], [4.45, 16.0], [-1.95, 4.0], [-1.95, 10.0]]}
+      - {entity: light.desk_lamp, kind: table, at: [1.15, 7.65], z: 0.74}
+      - {entity: light.front_door_lantern, kind: lantern, at: [4.65, 8.17], out: n}
+      - {entity: light.bathroom, kind: ceiling, at: [8.0, 6.3]}
     motion:
       - {entity: binary_sensor.hallway_motion, room: hall}
     leaks:
       - {entity: binary_sensor.bathroom_leak, at: [9.3, 6.4]}
     power:
-      - {sensor: sensor.washer_power, label: Washer, kind: appliance, at: [9.6, 7.55, 0.9]}
-      - {sensor: sensor.oven_power, label: Oven, kind: heat, at: [9.5, 3.0, 0.9]}
+      - {sensor: sensor.washer_power, label: Washer, kind: appliance, at: [9.53, 7.5, 0.9]}
+      - {sensor: sensor.oven_power, label: Hob, kind: heat, at: [6.75, 4.23, 0.9]}
 
   - id: upper
     name: Upper floor
     z: 2.7
     height: 2.4
+    ceiling: {knee: 1.0}           # the roof rests on 1 m knee walls; the ceiling slopes up to 2.4 m
     facade: boards_black
     walls:
-      - from: [0, 0]
-        to: [10, 0]
-        outer: true
-        openings:
-          - {type: window, offset: 1.3, width: 1.9}
-          - {type: window, offset: 6.6, width: 1.9}
+      - {from: [0, 0], to: [10, 0], outer: true}
       - from: [10, 0]
         to: [10, 8]
         outer: true
         openings:
-          - {type: window, offset: 1.6, width: 1.2}
-          - {type: window, offset: 5.8, width: 0.8, sill: 1.3}
-      - from: [10, 8]
-        to: [0, 8]
-        outer: true
-        openings:
-          - {type: window, offset: 4.5, width: 1.0}
+          - {type: door, offset: 1.7, width: 1.0, door: {name: Balcony door, entity: binary_sensor.balcony_door, hinge: start, opens: e, glass: [0.1, 0.9]}}
+          - {type: window, offset: 5.8, width: 0.8, sill: 1.3, covering: {type: pleated, material: "#f1ede6"}}
+      - {from: [10, 8], to: [0, 8], outer: true}
       - from: [0, 8]
         to: [0, 0]
         outer: true
         openings:
-          - {type: window, offset: 5.2, width: 1.2}
+          - {type: window, offset: 1.3, width: 1.2, covering: {type: shutter, material: "#2b2e31", entity: cover.kids_room_shutters}}
+          - {type: window, offset: 4.6, width: 1.8, sill: 0.4, head: 2.3}
+      # the kids' room; the bedroom and the bathroom; the gallery, the landing and the void are one open space
       - from: [0, 4.6]
-        to: [10, 4.6]
-        openings:
-          - {type: door, offset: 3.8, width: 0.8, door: {name: Bedroom door, hinge: start, opens: s}}
-          - {type: door, offset: 5.4, width: 0.8, door: {name: Kids room door, hinge: end, opens: s}}
-      - {from: [5, 0], to: [5, 4.6]}
+        to: [3.5, 4.6]
       - from: [3.5, 4.6]
         to: [3.5, 8]
         openings:
-          - {type: door, offset: 0.6, width: 0.8, door: {name: Closet door, hinge: start, opens: w}}
+          - {type: door, offset: 2.35, width: 0.8, door: {name: Kids room door, hinge: end, opens: w}}
+      - from: [6, 0]
+        to: [6, 4.6]
+        openings:
+          - {type: door, offset: 3.64, width: 0.8, door: {name: Bedroom door, hinge: end, opens: e}}
+      - {from: [6, 4.6], to: [10, 4.6]}
       - from: [6.5, 4.6]
         to: [6.5, 8]
         openings:
           - {type: door, offset: 1.0, width: 0.8, door: {name: Upstairs bathroom door, hinge: start, opens: e}}
+    voids:
+      # the living room is open to the roof over its west half; a balustrade runs along the gallery
+      - {id: living-void, name: Over the living room, rect: [0.15, 0.15, 3.66, 4.54]}
+    balconies:
+      - {rect: [10.15, 1.2, 11.55, 3.2], against: w, railing: {style: bars, material: "#2b2e31"}, material: concrete}
     rooms:
-      - {key: bedroom, name: Bedroom, area: bedroom, temperature: sensor.bedroom_temperature, rects: [[0, 0, 5, 4.6]], floor: wood_floor}
-      - {key: kids, name: Kids room, area: kids_room, temperature: sensor.kids_room_temperature, rects: [[5, 0, 10, 4.6]], floor: wood_floor}
-      - {key: landing, name: Landing, area: landing, rects: [[3.5, 4.6, 6.5, 8]], floor: wood_floor}
+      - {key: bedroom, name: Bedroom, area: bedroom, temperature: sensor.bedroom_temperature, rects: [[6, 0, 10, 4.6]], floor: wood_floor}
+      - {key: kids, name: Kids room, area: kids_room, temperature: sensor.kids_room_temperature, rects: [[0, 4.6, 3.5, 8]], floor: wood_floor}
+      # one open space: the gallery round the void over the living room and the landing at the top of the stair
+      - {key: landing, name: Landing and gallery, area: landing, points: [[0, 0], [6, 0], [6, 4.6], [6.5, 4.6], [6.5, 8], [3.5, 8], [3.5, 4.6], [0, 4.6]], floor: wood_floor}
       - {key: bathroom_up, name: Upstairs bathroom, area: upstairs_bathroom, rects: [[6.5, 4.6, 10, 8]], floor: floor_tiles}
-      - {key: closet, name: Closet, rects: [[0, 4.6, 3.5, 8]], floor: wood_floor}
     furniture:
-      # bedroom: a double bed against the inner wall, bedside tables, a chest of drawers under the window
-      - {type: rug, at: [2.2, 2.6], size: [2.6, 1.9], material: fabric_light}
-      - {type: bed, at: [2.2, 3.5], rot: 180, size: [1.8, 2.1], frame: walnut, fabric: "#9aa6b2", name: Bed}
-      - {type: sideboard, model: cabinetBedDrawerTable, at: [0.85, 4.32], rot: 180, size: [0.45, 0.4, 0.5], material: walnut, name: Bedside table 1}
-      - {type: sideboard, model: cabinetBedDrawerTable, at: [3.55, 4.32], rot: 180, size: [0.45, 0.4, 0.5], material: walnut, name: Bedside table 2}
-      - {type: box, model: lampRoundTable, at: [3.55, 4.35], z: 0.5, size: [0.26, 0.26, 0.45], name: Bedside lamp}
-      - {type: sideboard, model: sideTableDrawers, at: [2.3, 0.38], size: [1.3, 0.45, 0.8], material: walnut, name: Chest of drawers}
-      - {type: plant, model: plantSmall3, at: [1.85, 0.38], z: 0.8, size: [0.22, 0.22, 0.34]}
-      - {type: armchair, at: [4.35, 0.75], rot: 135, material: fabric_light, name: Bedroom armchair}
-      - {type: plant, at: [0.45, 0.45], r: 0.2}
-      # kids' room: bed, desk, toys, a round rug and a bean bag
-      - {type: rug, model: rugRound, at: [7.3, 2.3], size: [1.7, 1.7, 0.01], frame: "#9cc3e4", fabric: "#9cc3e4", soft: "#9cc3e4", name: Round rug}
-      - {type: bed, at: [8.84, 3.95], rot: 90, size: [0.9, 2.0], bedding: "#cfe3f2", fabric: "#f2c14e"}
-      - {type: box, model: bear, at: [9.45, 3.95], rot: 90, z: 0.5, size: [0.3, 0.2, 0.35], frame: "#a7744a", fabric: "#a7744a", soft: "#e8d9c0", name: Teddy bear}
-      - {type: desk, at: [7.6, 0.45], size: [1.2, 0.6, 0.74]}
-      - {type: chair, model: chairDesk, at: [7.6, 1.05], rot: 180, size: [0.55, 0.55, 0.9], fabric: "#e07a5f", name: Kids desk chair}
-      - {type: box, model: lampSquareTable, at: [7.15, 0.35], z: 0.74, size: [0.2, 0.2, 0.4], name: Desk lamp}
-      - {type: bookcase, model: bookcaseOpenLow, at: [5.25, 2.4], rot: -90, size: [1.0, 0.35, 0.9], name: Toy shelf}
-      - {type: box, model: cardboardBoxOpen, at: [5.45, 0.5], size: [0.5, 0.4, 0.4], name: Toy box}
-      - {type: parts, at: [6.0, 1.7], name: Bean bag, parts: [{ball: [0, 0, 0.25, 0.4], material: "#e07a5f", squash: 0.65}]}
-      # landing, bathroom and walk-in closet
-      - {type: rug, at: [5.4, 6.3], size: [0.8, 2.4], material: rug_wool, name: Runner}
-      - {type: plant, at: [6.15, 7.6], r: 0.2}
+      # bedroom: the bed's head against the gallery wall, facing the balcony door; the wardrobe on the bathroom wall
+      - {type: rug, at: [7.45, 2.1], rot: 90, size: [2.6, 2.0], material: rug_wool}
+      - {type: bed, at: [7.11, 2.1], rot: -90, size: [1.8, 2.1], frame: walnut, fabric: "#9aa6b2", name: Bed}
+      - {type: sideboard, model: cabinetBedDrawerTable, at: [6.28, 0.9], rot: -90, size: [0.45, 0.4, 0.5], material: walnut, name: Bedside table 1}
+      - {type: sideboard, model: cabinetBedDrawerTable, at: [6.28, 3.3], rot: -90, size: [0.45, 0.4, 0.5], material: walnut, name: Bedside table 2}
+      - {type: wardrobe, at: [8.5, 4.24], rot: 180, size: [2.4, 0.6, 2.2], name: Wardrobe}
+      - {type: armchair, at: [9.1, 0.75], rot: 45, material: fabric_light, name: Bedroom armchair}
+      - {type: plant, at: [9.55, 3.55], r: 0.2}
+      # gallery: a reading corner over the living room
+      - {type: armchair, at: [5.2, 0.85], rot: 30, material: fabric_warm, name: Gallery armchair}
+      - {type: bookcase, model: bookcaseOpenLow, at: [5.76, 2.2], rot: 90, size: [1.0, 0.35, 0.9], name: Gallery shelf}
+      - {type: plant, at: [4.1, 0.5], r: 0.2}
+      # kids' room: the bed under the slope, the desk at the gable window, a round rug and a bean bag
+      - {type: rug, model: rugRound, at: [1.8, 6.0], size: [1.6, 1.6, 0.01], frame: "#9cc3e4", fabric: "#9cc3e4", soft: "#9cc3e4", name: Round rug}
+      - {type: bed, at: [1.17, 7.37], rot: -90, size: [0.9, 2.0], bedding: "#cfe3f2", fabric: "#f2c14e", name: Kids bed}
+      - {type: box, model: bear, at: [0.45, 7.37], rot: -90, z: 0.5, size: [0.3, 0.2, 0.35], frame: "#a7744a", fabric: "#a7744a", soft: "#e8d9c0", name: Teddy bear}
+      - {type: desk, at: [0.46, 6.1], rot: -90, size: [1.2, 0.6, 0.74], name: Kids desk}
+      - {type: chair, model: chairDesk, at: [1.05, 6.1], rot: 90, size: [0.55, 0.55, 0.9], fabric: "#e07a5f", name: Kids desk chair}
+      - {type: box, model: lampSquareTable, at: [0.35, 5.6], z: 0.74, size: [0.2, 0.2, 0.4], name: Desk lamp}
+      - {type: bookcase, model: bookcaseOpenLow, at: [1.9, 4.84], size: [1.0, 0.35, 0.9], name: Toy shelf}
+      - {type: wardrobe, at: [3.14, 5.3], rot: 90, size: [1.0, 0.55, 1.9], name: Kids wardrobe}
+      - {type: parts, at: [2.45, 5.75], name: Bean bag, parts: [{ball: [0, 0, 0.25, 0.4], material: "#e07a5f", squash: 0.65}]}
+      # landing and bathroom: the bath under the slope, the basin on the bedroom wall
+      - {type: plant, at: [6.2, 4.85], r: 0.18}
       - {type: bathtub, at: [8.3, 7.45], rot: 180}
-      - {type: toilet, at: [9.6, 5.3], rot: 90}
-      - {type: washbasin, at: [7.0, 4.95]}
-      - {type: box, model: bathroomMirror, at: [7.0, 4.7], z: 1.05, size: [0.6, 0.08, 0.75], name: Upstairs mirror}
-      - {type: wardrobe, at: [1.75, 7.55], rot: 180, size: [3.0, 0.6, 2.2]}
-      - {type: wardrobe, at: [0.45, 5.6], rot: -90, size: [1.8, 0.6, 2.2], name: Wardrobe 2}
+      - {type: toilet, at: [9.53, 5.3], rot: 90}
+      - {type: washbasin, at: [7.4, 4.95]}
+      - {type: box, model: bathroomMirror, at: [7.4, 4.7], z: 1.05, size: [0.6, 0.08, 0.75], name: Upstairs mirror}
     lamps:
-      - {entity: light.bedroom_ceiling, kind: ceiling, at: [2.5, 2.3]}
-      - {entity: light.bedside, kind: table, at: [0.4, 3.6], z: 0.5}
-      - {entity: light.kids_room, kind: ceiling, at: [7.5, 2.3], color: [0.6, 0.75, 1.0]}
-      - {entity: light.landing, kind: ceiling, at: [5.0, 6.3]}
-      - {entity: light.upstairs_bathroom, kind: ceiling, at: [8.3, 6.3]}
+      - {entity: light.bedroom_ceiling, kind: ceiling, at: [7.9, 2.3]}
+      - {entity: light.bedside, kind: table, at: [6.28, 3.3], z: 0.5}
+      - {entity: light.gallery, kind: floor, at: [5.72, 1.45]}
+      - {entity: light.kids_room, kind: ceiling, at: [1.8, 6.0], color: [0.6, 0.75, 1.0]}
+      - {entity: light.landing, kind: ceiling, at: [5.5, 5.8]}
+      - {entity: light.upstairs_bathroom, kind: ceiling, at: [8.2, 6.0]}
     motion:
       - {entity: binary_sensor.landing_motion, room: landing}
+
   - id: roof
     name: Roof
     kind: roof
     roofs:
+      # three gable dormers on the garden side (over the void, the gallery and the bedroom), a wide shed dormer on
+      # the street side for the landing, and the stove's chimney near the west gable
       - name: Roof
         type: gable
         ridge: x
-        pitch: 35
+        pitch: 38
         overhang: 0.45
         material: roof_seam
         gables: boards_black
-        chimney: {at: [7.6, 5.4], size: [0.6, 0.6], material: boards_black}
+        chimney: {at: [0.6, 4.05], size: [0.5, 0.5], material: boards_black}
+        dormers:
+          - {type: gable, side: s, at: 2.0, width: 1.6, setback: 0.15, eave: 2.55, window: {width: 1.1, sill: 1.35, head: 2.4}}
+          - {type: gable, side: s, at: 5.0, width: 1.6, setback: 0.15, eave: 2.55, window: {width: 1.1, sill: 1.35, head: 2.4}}
+          - {type: gable, side: s, at: 8.0, width: 1.6, setback: 0.15, eave: 2.55, window: {width: 1.1, sill: 1.35, head: 2.4}}
+          - {type: shed, side: n, at: 5.0, width: 3.4, setback: 0.15, pitch: 10, eave: 2.55, material: roof_seam, window: {width: 2.6, sill: 1.35, head: 2.4}}
+
+sections:
+  # A–A runs south to north through the void, the office and the kids' room; B–B up the stair
+  - {id: a, name: A–A, from: [2.0, -2], to: [2.0, 10]}
+  - {id: b, name: B–B, from: [4.16, -2], to: [4.16, 10]}

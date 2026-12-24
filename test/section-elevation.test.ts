@@ -10,7 +10,7 @@ import { elevationSvg } from '../src/export/elevation.ts';
 import { drawingSet } from '../src/export/drawing-set.ts';
 import { History } from '../src/app/history.ts';
 
-const hillside = loadHouse(readFileSync(join(import.meta.dir, '../examples/hillside-house/house.yaml'), 'utf8'), { lenient: true }).house;
+const hillside = loadHouse(readFileSync(join(import.meta.dir, 'fixtures/terrain/hillside-walkout.yaml'), 'utf8'), { lenient: true }).house;
 const elecText = readFileSync(join(import.meta.dir, 'fixtures/electrical/house.yaml'), 'utf8')
   .replace('    lamps:\n', '    furniture:\n      - {id: cab, type: sideboard, name: Hall cabinet, at: [3.0, 0.38], z: 0.1}\n    lamps:\n');
 const load = (t: string) => { const l = loadHouse(t, { lenient: true }); return { house: l.house, raw: l.document.raw() }; };
@@ -102,4 +102,77 @@ test('section.add, section.set and section.delete edit the cuts; one undo takes 
   const del = stageCommands(set.document.toString(), [{ op: 'section.delete', id: 'hall-cut' }] as any);
   expect(del.document.toString()).not.toContain('sections');
   expect(h.undo(r.document.toString())).toBe(elecText);
+});
+
+// #512: a made-up one-and-a-half-storey house: a void over the west half of the ground floor, a stair up the east
+// half, the upper floor under the roof on 1 m knee walls, a gable dormer on the south slope
+const loft = loadHouse(`house: Loft test
+floors:
+  - id: ground
+    z: 0
+    height: 2.5
+    walls:
+      - {from: [0, 0], to: [8, 0], outer: true}
+      - {from: [8, 0], to: [8, 6], outer: true}
+      - {from: [8, 6], to: [0, 6], outer: true}
+      - {from: [0, 6], to: [0, 0], outer: true}
+    rooms:
+      - {key: living, name: Living, rects: [[0, 0, 8, 6]]}
+    stairs:
+      - {rect: [5, 1, 6, 5], up: n, rise: 2.7}
+  - id: upper
+    z: 2.7
+    height: 2.4
+    ceiling: {knee: 1.0}
+    walls:
+      - {from: [0, 0], to: [8, 0], outer: true}
+      - {from: [8, 0], to: [8, 6], outer: true}
+      - {from: [8, 6], to: [0, 6], outer: true}
+      - {from: [0, 6], to: [0, 0], outer: true}
+    voids:
+      - {rect: [0.15, 0.15, 3, 5.85]}
+    rooms:
+      - {key: gallery, name: Gallery, rects: [[0, 0, 8, 6]]}
+  - id: roof
+    kind: roof
+    roofs:
+      - {name: Roof, type: gable, ridge: x, pitch: 40, overhang: 0.4, dormers: [{type: gable, side: s, at: 6.5, width: 1.4, setback: 0.2, eave: 2.4, window: {width: 0.9}}]}
+`, { lenient: true }).house;
+const across = (x: number) => ({ id: 'x', name: 'X–X', from: [x, -1] as [number, number], to: [x, 7] as [number, number], look: 'left' as const, depth: 4, src: '' });
+
+test('#512 the upper slab is open over the void; the sloping ceiling follows the roof\'s underside down to the knee walls', () => {
+  const d = sectionSvg(loft, across(1.5), { date: '2026-12-24' });
+  const slab = d.pieces.filter((p) => p.kind === 'slab' && p.floor === 'upper');
+  const s = (y: number) => y + 1;                        // the cut runs north from y = -1
+  // no upper slab over the void's middle, but slab under the outer walls on both sides of it
+  expect(slab.some((p) => p.s0 < s(3) && p.s1 > s(3))).toBe(false);
+  expect(slab.some((p) => p.s1 <= s(0.2))).toBe(true);
+  expect(slab.some((p) => p.s0 >= s(5.8))).toBe(true);
+  // the ceiling: the roof's underside (eaves 1 m over the floor at the outer faces, rising at tan 40°) up to 2.4 m
+  const c = d.ceilings.find((x) => x.floor === 'upper')!;
+  const zAt = (y: number) => { const pts = c.points, i = pts.findIndex((p) => p[0] >= s(y)); const [a, b] = [pts[i - 1] ?? pts[i], pts[i]]; return a[1] + (b[1] - a[1]) * (s(y) - a[0]) / Math.max(1e-9, b[0] - a[0]); };
+  const roofUnder = (y: number) => 2.7 + 1.0 + (y + 0.15) * Math.tan(40 * Math.PI / 180);
+  expect(zAt(0.6)).toBeCloseTo(roofUnder(0.6), 2);
+  expect(zAt(5.4)).toBeCloseTo(2.7 + 1.0 + (6.15 - 5.4) * Math.tan(40 * Math.PI / 180), 2);
+  expect(zAt(3)).toBeCloseTo(5.1, 2);
+  // the knee walls end under the slope, not at the flat ceiling's height
+  const knee = d.pieces.filter((p) => p.kind === 'wall' && p.floor === 'upper' && p.s1 < s(0.5));
+  expect(Math.max(...knee.map((p) => p.z1))).toBeLessThan(2.7 + 1.4);
+  expect(d.notes.join(' ')).not.toMatch(/stairs not drawn|drawn flat/);
+});
+
+test('#512 a cut up the stair shows its treads stepping up and the slab open over it; a cut through the dormer shows its front and roof', () => {
+  const d = sectionSvg(loft, across(5.5), { date: '2026-12-24' });
+  const treads = d.pieces.filter((p) => p.kind === 'stair').sort((a, b) => a.s0 - b.s0);
+  expect(treads.length).toBeGreaterThan(10);
+  for (let i = 1; i < treads.length; i++) { expect(treads[i].z1).toBeGreaterThan(treads[i - 1].z1); expect(treads[i].s0).toBeGreaterThan(treads[i - 1].s0); }
+  expect(treads.at(-1)!.z1).toBeCloseTo(2.7, 2);
+  const slab = d.pieces.filter((p) => p.kind === 'slab' && p.floor === 'upper');
+  expect(slab.some((p) => p.s0 < 3 + 1 && p.s1 > 3 + 1)).toBe(false);                // open over the flight
+  expect(d.seen).toContainEqual({ kind: 'stair', id: 'ground.stairs[0]', cut: true });
+  const dm = sectionSvg(loft, across(6.5), { date: '2026-12-24' });
+  const parts = dm.pieces.filter((p) => p.kind === 'dormer');
+  expect(parts.length).toBeGreaterThanOrEqual(3);                                   // under the sill, over the head, its roof
+  expect(Math.max(...parts.map((p) => p.z1))).toBeGreaterThan(2.7 + 2.4);
+  expect(dm.svg).toContain('data-cut="dormer"');
 });

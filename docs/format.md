@@ -25,7 +25,9 @@ cut is shown for at least 1 s. The viewer and `paths:` ignore both. Walkthrough 
 vertical plane along the line from `from` to `to`; `look` is the side seen, standing at `from` facing `to` (default
 left); `depth` how far past the cut walls are drawn in view (default 4 m). `home-studio section <house> <id> [-o
 f.svg|.pdf|.png] [--scale 1:50]` draws one on a sheet: earth, ramps, slabs, walls (cut through a window: under the sill
-and over the head) and roof hatched, walls past the cut thin, level marks and heights. `--from x,y --to x,y` draws a
+and over the head), roof, dormers and stair treads hatched; slabs open over stairwells and voids; a floor under the
+roof with its sloping ceiling along the roof's underside and its knee walls ending under the slope; walls, stairs,
+balustrades and dormers past the cut thin (their tops under a sloping ceiling following it), level marks and heights. `--from x,y --to x,y` draws a
 cut not in the file. `home-studio elevation <house> <wall> [--face inner|outer|left|right]` draws one face of a wall
 with its openings, finish bands, electrical points at their heights and things against it (footprint within 0.15 m of
 the face; their `z` and height). Edit ops `section.add`, `section.set`, `section.delete`. `drawings --sections` adds both as pages (each cut; each face with points or things).
@@ -815,7 +817,7 @@ Devices are furniture with an `entity` and a `kind` *(viewer)*. A device may hav
 | kind | entity | the viewer shows |
 |---|---|---|
 | `screen` | media_player | the screen glows while playing (use `type: tv`) |
-| `speaker` | media_player | rings of sound while playing. For the audio planner (#325) it also takes `height` (acoustic centre, m; default 1.0), `facing` (degrees ccw from east; else `rot`), `pair` (an id shared by a stereo pair) and `role` (`left`, `right`, `center`, `sub`, `surround`) |
+| `speaker` | media_player | rings of sound while playing. For the audio planner (#325) it also takes `height` (acoustic centre, m; default 1.0), `facing` (degrees ccw from east; else the front given by `rot`, which faces north at 0), `pair` (an id shared by a stereo pair) and `role` (`left`, `right`, `center`, `sub`, `surround`) |
 | `listening` | none | a listening position for the audio planner (`at`, `height` default 1.1 m, `facing`, optional `room`); it needs no `type`. It is never built in 3D and nothing is exported |
 | `running` | binary_sensor / switch | a status light while on; `steam: true` also sends up steam; `remaining: sensor.…` (minutes left) and `status: sensor.…` (its programme's state) |
 | `heat` | climate | a warm glow while heating (`type: radiator`) |

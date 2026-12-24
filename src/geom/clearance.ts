@@ -10,7 +10,7 @@
 //  - items inside a wall.
 // Every result carries the flags of what was approximated (a nominal size, an assumed depth, a model
 // whose bounds are only the catalogue's).
-import type { Door, Floor, Item, P2, Wall } from '../core/spec.ts';
+import { isMarker, type Door, type Floor, type Item, type P2, type Wall } from '../core/spec.ts';
 import { openingSpan, wallFrame } from './openings.ts';
 import { wallId, wallSegment, type WallRef } from './wall-graph.ts';
 
@@ -408,6 +408,7 @@ export function floorScene(floor: Floor, opts: BodyOptions & DoorZoneOptions = {
   const bodies: Body[] = [], unmeasured: string[] = [];
   for (const [list, kind] of [[floor.furniture, 'furniture'], [floor.devices, 'device'], [floor.lamps, 'lamp']] as [Item[], BodyKind][])
     for (const it of list) {
+      if (isMarker(it)) continue;   // a listening position has no body (the 3D build skips it too)
       const b = bodyOf(it, kind, floor.id, opts);
       if (b) bodies.push(b); else if (kind !== 'lamp') unmeasured.push((it as { id?: string }).id || it.uid);
     }
