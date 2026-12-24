@@ -14,6 +14,7 @@ import { alongWall } from '../app/plan-dims.ts';
 import type { PlanOpening } from '../app/plan-pick.ts';
 import { project, wallLinesFromWalls, type P, type WallLine } from '../app/snap.ts';
 import { planDimensions, planOpenings, type DimChain, type PlanDims } from '../core/auto-dims.ts';
+import type { LinkedDim } from '../core/linked-dims.ts';
 import { roomGeometry } from '../geom/room-geometry.ts';
 import { itemFootprint } from '../geom/site-features.ts';
 import { headroomOf } from './headroom.ts';
@@ -245,6 +246,93 @@ export function measurementCsv(rows: MeasureRow[]): string {
 
 // --- the sheet ---------------------------------------------------------------------------------
 
+/** A saved dimension's two ends and the left normal of a→b, house metres (a broken one: from the end that
+ *  still resolves, a metre along). Its line, as stored, is `offset` along the normal. */
+function linkedLine(d: LinkedDim): { a: P; b: P; n: P } | null {
+  const off = (p: P, n: P, k: number): P => [p[0] + n[0] * k, p[1] + n[1] * k];
+  const ends: [P, P] | null = d.p ?? (d.anchor ? [d.anchor.at, off(d.anchor.at, d.anchor.dir, 1)] : null);
+  if (!ends) return null;
+  const [a, b] = ends, l = Math.hypot(b[0] - a[0], b[1] - a[1]);
+  return l < 1e-3 ? null : { a, b, n: [-(b[1] - a[1]) / l, (b[0] - a[0]) / l] };
+}
+/** Where a saved dimension's stored line lies: outside the drawing's extent on a side (how far, metres), or
+ *  inside ('in'). Only lines along x or y have a side; one at an angle (null) is drawn where it is. */
+function linkedSide(d: LinkedDim, ext: Rect): { side: Side; dist: number; ax: 0 | 1; c: number; nAx: number } | 'in' | null {
+  const g = linkedLine(d);
+  if (!g) return null;
+  const ax = Math.abs(g.n[0]) < 1e-6 ? 1 : Math.abs(g.n[1]) < 1e-6 ? 0 : null;
+  if (ax === null) return null;
+  const c = g.a[ax] + g.n[ax] * d.offset;
+  if (c < ext[ax] - 1e-6) return { side: ax === 1 ? 's' : 'w', dist: ext[ax] - c, ax, c, nAx: g.n[ax] };
+  if (c > ext[ax + 2] + 1e-6) return { side: ax === 1 ? 'n' : 'e', dist: c - ext[ax + 2], ax, c, nAx: g.n[ax] };
+  return 'in';
+}
+
+/** Saved associative dimensions (#227, src/core/linked-dims.ts): an aligned dimension between its two ends,
+ *  `offset` metres to the left of a→b; a broken one dashed in red with "?" from the end that still resolves.
+ *  The stored offset is the person's wish: a line that would fall among the automatic chains on its side
+ *  (`rows`: the outermost one's distance from the drawing, mm) is drawn in a tier of its own past them, and
+ *  one inside the building is shifted clear of the inside chains. Only the drawn place moves. */
+function linkedDims(S: Sheet, list: LinkedDim[], toSheet: (p: P) => P, size: number, units: Units, boxes: { what: string; box: Rect }[],
+  textBox: (at: P, s: string, size: number, rot?: number) => Rect, ext: Rect, rows: Record<Side, number>, K: number) {
+  const BROKEN = '#c62828';
+  const off = (p: P, n: P, k: number): P => [p[0] + n[0] * k, p[1] + n[1] * k];
+  const hit = (b: Rect, which: (what: string) => boolean) => boxes.some(({ what, box: r }) => which(what) && r[0] < b[2] && b[0] < r[2] && r[1] < b[3] && b[1] < r[3]);
+  const used: Record<Side, number> = { n: 0, s: 0, e: 0, w: 0 };
+  for (const d of list) {
+    const g = linkedLine(d);
+    if (!g) continue;
+    const { a, b, n } = g;
+    const lineBox = (k: number): Rect => {
+      const p = toSheet(off(a, n, k)), q = toSheet(off(b, n, k));
+      return [Math.min(p[0], q[0]) - .9, Math.min(p[1], q[1]) - .9, Math.max(p[0], q[0]) + .9, Math.max(p[1], q[1]) + .9];
+    };
+    // where to draw it: the stored offset, unless that is among the automatic chains
+    let eff = d.offset;
+    const where = linkedSide(d, ext);
+    if (where && where !== 'in') {
+      const mm = where.dist * K, row = rows[where.side];
+      if (row > 0 && mm < row + TIER / 2) {
+        const sign = where.side === 's' || where.side === 'w' ? -1 : 1;
+        const c2 = (sign < 0 ? ext[where.ax] : ext[where.ax + 2]) + sign * (row + TIER * ++used[where.side]) / K;
+        eff = d.offset + (c2 - where.c) / where.nAx;
+      }
+    } else if (where === 'in') {
+      const inside = (k: number) => { const p = off(a, n, k); return p[0] >= ext[0] - 1e-6 && p[0] <= ext[2] + 1e-6 && p[1] >= ext[1] - 1e-6 && p[1] <= ext[3] + 1e-6; };
+      for (const k of [0, 1, -1, 2, -2, 3, -3, 4, -4, 5, -5, 6, -6]) {
+        const e = d.offset + k * TIER / 2 / K;
+        if (k && !inside(e)) continue;
+        if (!hit(lineBox(e), (w) => w.startsWith('line ') || w.startsWith('dim '))) { eff = e; break; }
+      }
+    }
+    const qa = toSheet(off(a, n, eff)), qb = toSheet(off(b, n, eff)), pa = toSheet(a), pb = toSheet(b);
+    const broken = !d.p, ink = broken ? BROKEN : DIM, dash = broken ? ' stroke-dasharray="1.2 .8"' : '';
+    const sideAttr = where && where !== 'in' ? ` data-side="${where.side}"` : '';
+    S.push(`<g data-dim="linked" data-key="${esc(d.id)}"${sideAttr}${broken ? ` data-broken="${esc(d.broken ?? '')}"` : ''}>`);
+    const L = Math.hypot(qb[0] - qa[0], qb[1] - qa[1]) || 1, u: P = [(qb[0] - qa[0]) / L, (qb[1] - qa[1]) / L];
+    for (const [p, q] of [[pa, qa], [pb, qb]] as [P, P][]) {
+      const e = Math.hypot(q[0] - p[0], q[1] - p[1]);
+      if (e > .3 && !(broken && p === pb)) S.line(off(p, [(q[0] - p[0]) / e, (q[1] - p[1]) / e], .6), off(q, [(q[0] - p[0]) / e, (q[1] - p[1]) / e], 1), .13, broken ? BROKEN : THIN, dash);
+    }
+    S.line(qa, qb, .18, ink, dash + ' data-line=""');
+    const own = `line ${d.id}`;
+    boxes.push({ what: own, box: lineBox(eff) });
+    for (const q of broken ? [qa] : [qa, qb]) S.line(off(q, [u[0] + u[1], u[1] - u[0]], -.64), off(q, [u[0] + u[1], u[1] - u[0]], .64), .35, ink);
+    // the figure above the line, upright; else beside it or pushed along, clear of what is written there
+    let rot = Math.atan2(u[1], u[0]) * 180 / Math.PI;
+    if (rot > 90.01 || rot <= -90) rot += rot > 0 ? -180 : 180;
+    const up: P = [Math.sin(rot * Math.PI / 180), -Math.cos(rot * Math.PI / 180)];
+    const label = broken ? '?' : d.text ?? lengthText(d.value!, units);
+    const mid: P = [(qa[0] + qb[0]) / 2, (qa[1] + qb[1]) / 2], w = textWidth(label, size) + 1, dir: P = [Math.cos(rot * Math.PI / 180), Math.sin(rot * Math.PI / 180)];
+    const tries = [[.8, 0], [-size - .7, 0], ...[1, -1, 2, -2].flatMap((k) => [[.8, k * w], [-size - .7, k * w]])];
+    let at = off(mid, up, .8);
+    for (const [across, along] of tries) { const p = off(off(mid, up, across), dir, along); if (!hit(textBox(p, label, size, rot), (x) => x !== own)) { at = p; break; } }
+    boxes.push({ what: `dim ${d.id}`, box: textBox(at, label, size, rot) });
+    S.text(at, label, size, { rot: rot || undefined, fill: ink, halo: true, weight: broken ? 700 : undefined, data: d.value != null ? `data-len="${Math.round(d.value * 1000)}"` : 'data-len="?"' });
+    S.push('</g>');
+  }
+}
+
 class Sheet {
   parts: string[] = [];
   push(s: string) { this.parts.push(s); }
@@ -392,11 +480,21 @@ export function drawingSvg(house: House, opts: DrawingOptions = {}): Drawing {
   const chained = plan?.chained ?? new Set<string>();
   const outside = chains.filter((c) => c.side);
   // each side: its tiers, and the furthest offset a person gave a chain there
+  // the outermost automatic chain on each side, mm from the drawing (0: none there)
+  const rowsAt = (scale: number): Record<Side, number> => {
+    const rows = { n: 0, e: 0, s: 0, w: 0 };
+    for (const c of outside) rows[c.side!] = Math.max(rows[c.side!], ROW1 + TIER * c.tier! + Math.max(0, c.offset) * 1000 / scale);
+    return rows;
+  };
+  const saved = dims && !site ? floor!.dimensions?.linked ?? [] : [];
   const reserveAt = (scale: number): Reserve => {
-    const r = { n: 4, e: 4, s: 4, w: 4 };
-    for (const c of outside) {
-      const need = ROW1 + TIER * c.tier! + Math.max(0, c.offset) * 1000 / scale + LABEL_ROOM + 1;
-      r[c.side!] = Math.max(r[c.side!], need);
+    const r = { n: 4, e: 4, s: 4, w: 4 }, rows = rowsAt(scale), count = { n: 0, e: 0, s: 0, w: 0 };
+    for (const sd of ['n', 'e', 's', 'w'] as Side[]) if (rows[sd]) r[sd] = Math.max(r[sd], rows[sd] + LABEL_ROOM + 1);
+    for (const d of saved) {           // saved dimensions outside (#227): their own place, or a tier past the chains
+      const w = linkedSide(d, ext);
+      if (!w || w === 'in') continue;
+      const mm = w.dist * 1000 / scale, row = rows[w.side];
+      r[w.side] = Math.max(r[w.side], (row > 0 && mm < row + TIER / 2 ? row + TIER * ++count[w.side] : mm) + LABEL_ROOM + 1);
     }
     return r;
   };
@@ -629,6 +727,7 @@ export function drawingSvg(house: House, opts: DrawingOptions = {}): Drawing {
     }
     if (!done) dropped.push(c.key);
   }
+  if (saved.length) linkedDims(S, saved, toSheet, dimSize, units, boxes, textBox, ext, rowsAt(scale), K);   // saved ones (#227)
 
   // the frame and the title block
   S.push(`<rect x="${FRAME}" y="${FRAME}" width="${W - 2 * FRAME}" height="${H - 2 * FRAME}" fill="none" stroke="${INK}" stroke-width=".5"/>`);

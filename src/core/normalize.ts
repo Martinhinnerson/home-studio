@@ -8,6 +8,7 @@ import { ElectricalError, parseCircuits, parsePoints } from './electrical.ts';
 import { checkMarks, MarkError } from './certainty-format.ts';
 import { underlayPathProblem, UNDERLAY_OPACITY } from './underlay.ts';
 import { dimsSettings } from './dims-settings.ts';
+import { resolveLinked } from './linked-dims.ts';
 import { lightingProblem } from '../geom/photometry.ts';
 import { addWells } from '../geom/stairwell.ts';
 import { soilWarnings } from '../geom/settle.ts';
@@ -23,6 +24,7 @@ import { balconyRailing, features, poolPads } from './site-features.ts';
 import { buildingOf, mainFloors, postsOf, ramps } from './outbuild.ts';
 import { terrain } from './terrain.ts';
 import { pathsOf, viewsOf } from './views.ts';
+import { sectionsOf } from './sections.ts';
 import { haEntitiesOf } from './derived-entities.ts';
 import { haSensorsOf } from './spatial-sensors.ts';
 import { outlineProblem } from '../geom/setbacks.ts';
@@ -1037,6 +1039,11 @@ export function normalize(raw: unknown, opts: NormalizeOptions = {}): House {
     } as Floor;
   });
   const floorIds = outFloors.map((f) => f.id);
+  for (const f of outFloors) {                       // saved associative dimensions, measured now (#227)
+    if (!f.dimensions?.linked?.length) continue;
+    const fi = allFloors.findIndex((x: any) => isObj(x) && pyStr(x.id) === f.id);
+    f.dimensions.linked = resolveLinked(house, fi, f, f.dimensions.linked, { door_width: num(d.door_width, 'door_width'), window_width: num(d.window_width, 'window_width') });
+  }
   if (new Set(floorIds).size !== floorIds.length) throw new HouseError('floor ids must be different');
   addWells(outFloors);                               // the openings stairs leave in the floors they climb to (#132)
 
@@ -1178,8 +1185,8 @@ export function normalize(raw: unknown, opts: NormalizeOptions = {}): House {
   }
   const language = get(house, 'language', 'en');
   const foundation = has(house, 'foundation') && house.foundation !== null ? foundationOf(house.foundation) : null;
-  let views: ReturnType<typeof viewsOf> = [], paths: ReturnType<typeof pathsOf> = [];
-  try { views = viewsOf(house.views); paths = pathsOf(house.paths, views); } catch (e) { throw new HouseError((e as Error).message); }
+  let views: ReturnType<typeof viewsOf> = [], paths: ReturnType<typeof pathsOf> = [], sections: ReturnType<typeof sectionsOf> = [];
+  try { views = viewsOf(house.views); paths = pathsOf(house.paths, views); sections = sectionsOf(house.sections); } catch (e) { throw new HouseError((e as Error).message); }
   const haEnt = haEntitiesOf(house.ha_entities), haSens = haSensorsOf(house.ha_sensors);
   const result: House = {
     format: 1,
@@ -1196,6 +1203,7 @@ export function normalize(raw: unknown, opts: NormalizeOptions = {}): House {
     ...(Object.keys(localStyles).length ? { openingStyles: localStyles } : {}),
     ...(views.length ? { views } : {}),
     ...(paths.length ? { paths } : {}),
+    ...(sections.length ? { sections } : {}),
     ...(haEnt ? { ha_entities: haEnt } : {}),
     ...(haSens ? { ha_sensors: haSens } : {}),
     ...(installs.length ? { installs } : {}),

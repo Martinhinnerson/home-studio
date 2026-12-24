@@ -12,6 +12,7 @@ import * as roofOps from '../core/ops/roof.ts';
 import * as roofWinOps from '../core/ops/roofwin.ts';
 import * as balconyOps from '../core/ops/balcony.ts';
 import * as electricalOps from '../core/ops/electrical.ts';
+import * as dimensionOps from '../core/ops/dimension.ts';
 import * as blockOps from '../core/ops/block.ts';
 import * as gardenOps from '../core/ops/garden.ts';
 import * as wellOps from '../core/ops/stairwell.ts';
@@ -33,6 +34,7 @@ import { CertaintyError, certaintyChange, certaintyGuard, parseUnlock, type Unlo
 import { splitJoints } from '../core/ops/wall-split.ts';
 import * as wallEdit from '../core/ops/wall-edit.ts';
 import * as viewOps from '../core/ops/view.ts';
+import * as sectionOps from '../core/ops/section.ts';
 import { setElevation } from './elevation.ts';
 import { itemPlace, moveItem, turnItem } from './edits.ts';
 import { firstTree, nextTree, pathKey, type Tree } from './house-track.ts';
@@ -100,6 +102,7 @@ export type EditCommand = Base & (
   | { op: 'balcony.add' | 'balcony.set' | 'balcony.delete'; floor?: string; balcony?: string; [field: string]: unknown }
   | { op: 'electrical.add' | 'electrical.set' | 'electrical.delete' | 'circuit.add' | 'circuit.set' | 'circuit.delete' | 'circuit.assign' | 'circuit.link' | 'circuit.unlink'; [field: string]: unknown }
   | { op: 'block.add' | 'block.set' | 'block.delete'; floor?: string; block?: string; [field: string]: unknown }
+  | { op: 'dimension.add' | 'dimension.set' | 'dimension.remove'; [field: string]: unknown }
   | { op: 'material.add' | 'material.set'; id: string; [field: string]: unknown }
   | { op: 'material.delete'; id: string; replace_with?: string }
   | modelOps.ModelCommand
@@ -164,10 +167,12 @@ export const COMMANDS: { op: string; fields: string[]; summary: string; example:
   ...wellOps.STAIRWELL_COMMANDS,
   ...underlayOps.UNDERLAY_COMMANDS,
   ...viewOps.VIEW_COMMANDS,
+  ...sectionOps.SECTION_COMMANDS,
   ...roofOps.ROOF_COMMANDS,
   ...roofWinOps.ROOFWIN_COMMANDS,
   ...balconyOps.BALCONY_COMMANDS,
   ...electricalOps.ELECTRICAL_COMMANDS,
+  ...dimensionOps.DIMENSION_COMMANDS,
   ...blockOps.BLOCK_COMMANDS,
   ...gardenOps.GARDEN_COMMANDS,
   ...materialOps.MATERIAL_COMMANDS,
@@ -451,6 +456,7 @@ class Run {
       case 'house.set': return push(c.op, settings.setHouse(doc, { name: c.name, language: c.language, defaults: c.defaults }));
       case 'floor.set': { const { op: _o, as: _a, floor, ...fields } = c; return push(c.op, settings.setFloor(doc, this.str(floor, 'floor'), fields)); }
       case 'site.set': { const { op: _o, as: _a, ...fields } = c; return push(c.op, settings.setSite(doc, fields)); }
+      case 'section.add': case 'section.set': case 'section.delete': { const { as: _a, ...rest } = c as any; return push(c.op, sectionOps.sectionCommand(doc, rest as sectionOps.SectionCommand)); }
       case 'view.add': case 'view.set': case 'view.move': case 'view.delete': { const { as: _a, ...rest } = c; return push(c.op, viewOps.viewCommand(doc, rest as viewOps.ViewCommand)); }
       case 'floor.add':
         return push(c.op, ops.addFloor(doc, { id: c.id, z: this.optLen(c.z, 'z', true), height: this.optLen(c.height, 'height'), name: c.name === undefined ? undefined : this.str(c.name, 'name') }));
@@ -728,6 +734,10 @@ class Run {
       case 'circuit.assign': case 'circuit.link': case 'circuit.unlink': {   // #432
         const r = electricalOps.electricalCommand(doc, c as electricalOps.ElectricalCommand, (v, f, signed) => this.len(v, f, signed), (v, f) => this.wall(v, f));
         push(c.op, r.change);
+        return;
+      }
+      case 'dimension.add': case 'dimension.set': case 'dimension.remove': {   // #227
+        push(c.op, dimensionOps.dimensionCommand(doc, c, this));
         return;
       }
       case 'block.add': case 'block.set': case 'block.delete': {

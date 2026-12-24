@@ -8,6 +8,8 @@ import { schedules, SCHEDULE_IDS, type Schedule } from '../core/schedules.ts';
 import { DEFAULT_LAYERS, DrawingFitError, SHEETS, drawingSvg, textWidth, type DrawingLayer, type DrawingScale, type SheetSize } from './drawing.ts';
 import { svgsToPdf } from './pdf.ts';
 import type { PhaseMarks, Renovation } from '../core/renovation.ts';
+import { sectionSvg } from './section.ts';
+import { elevationFaces, elevationSvg } from './elevation.ts';
 
 export interface DrawingSetOptions {
   paper?: SheetSize;         // default A3
@@ -23,8 +25,11 @@ export interface DrawingSetOptions {
   /** An electrical plan page per floor (#232), after the floor pages. Default: on when the house has electrical
    *  points or circuits; a floor with neither points nor lamps gets none. */
   electrical?: boolean;
+  /** Also a page per section cut (house.sections) and per wall face with electrical points or things against it
+   *  (#221), after the floor pages. Off by default. Elevations need `raw` for wall ids. */
+  sections?: boolean;
 }
-export interface SetPage { kind: 'floor' | 'site' | 'schedules' | 'demolition' | 'proposed' | 'electrical'; name: string; scale?: DrawingScale; reason?: string }
+export interface SetPage { kind: 'floor' | 'site' | 'schedules' | 'demolition' | 'proposed' | 'electrical' | 'section' | 'elevation'; name: string; scale?: DrawingScale; reason?: string }
 export interface DrawingSet { pdf: Uint8Array; pages: SetPage[]; svgs: string[] }   // svgs: each page's SVG, in page order
 
 const esc = (s: string) => s.replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;');
@@ -98,6 +103,21 @@ export function drawingSet(house: House, o: DrawingSetOptions = {}): DrawingSet 
     }
     const name = phase ? `${d.floorName} · ${phase.view}` : d.floorName;
     svgs.push(d.svg); pages.push({ kind, name, scale: d.scale, ...(reason ? { reason } : {}) });
+  }
+  if (o.sections) {
+    const fitted = <T extends { svg: string; name: string; scale: DrawingScale }>(draw: (scale?: DrawingScale) => T): { d: T; reason?: string } => {
+      try { return { d: draw(want) }; }
+      catch (e) { if (!(e instanceof DrawingFitError)) throw e; const d = draw(); return { d, reason: `${e.message}. Drawn at 1:${d.scale}.` }; }
+    };
+    const base = { sheet: paper, title: o.title, date, units: o.units };
+    for (const cut of house.sections ?? []) {
+      const { d, reason } = fitted((scale) => sectionSvg(house, cut, { ...base, scale }));
+      svgs.push(d.svg); pages.push({ kind: 'section', name: d.name, scale: d.scale, ...(reason ? { reason } : {}) });
+    }
+    for (const f of elevationFaces(house, o.raw)) {
+      const { d, reason } = fitted((scale) => elevationSvg(house, o.raw, f.wall, { ...base, face: f.face, floor: f.floor, scale }));
+      svgs.push(d.svg); pages.push({ kind: 'elevation', name: d.name, scale: d.scale, ...(reason ? { reason } : {}) });
+    }
   }
   if (o.schedules) {
     const list = schedules(o.raw, house, SCHEDULE_IDS);

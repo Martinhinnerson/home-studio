@@ -526,6 +526,7 @@ export interface House {
   roofLevel?: RoofLevel;   // the roof level (#368): when the file has one, or roofs the old way (site.roofs)
   views?: import('../viewer/contract.ts').SavedView[];   // saved views, project scope (#258); only when the file has any
   paths?: import('./views.ts').WalkPath[];               // walkthroughs over them (#258)
+  sections?: import('./sections.ts').SectionCut[];       // section cuts (A8, #221); only when the file has any
   ha_sensors?: import('./spatial-sensors.ts').SensorDef[];   // user-defined spatial aggregate sensors (O5, #320); absent: none
   ha_entities?: import('./derived-entities.ts').HaEntitiesSpec;   // opt-in model-derived HA entities (K8, #285); absent: none
   installs?: import('./installs.ts').InstallRecord[];   // installation histories (#319); only when the file has any

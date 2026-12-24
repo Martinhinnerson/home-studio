@@ -587,7 +587,13 @@
         "key": {"type": "string"},
         "points": {"type": "array", "minItems": 2, "items": {"type": "array", "items": {"type": "number"}, "minItems": 2, "maxItems": 2}},
         "side": {"enum": ["n", "s", "e", "w"], "description": "stand outside the building on this side, in its tiers"},
-        "offset": {"type": "number"}}}}
+        "offset": {"type": "number"}}}},
+       "linked": {"type": "array", "description": "saved dimensions whose ends name walls, openings and rooms by durable id (#227); they re-measure when those move, and are flagged broken when one is gone", "items": {"type": "object", "required": ["id", "a", "b"], "additionalProperties": false, "properties": {
+        "id": {"type": "string"},
+        "a": {"type": "object", "description": "{wall: id, end: start|end, face}, {wall: id, face: n|s|e|w|left|right|inner|outer}, {opening: id, edge: start|end|centre} or {room: key or id, side: n|s|e|w}"},
+        "b": {"type": "object", "description": "{wall: id, end: start|end, face}, {wall: id, face: n|s|e|w|left|right|inner|outer}, {opening: id, edge: start|end|centre} or {room: key or id, side: n|s|e|w}"},
+        "offset": {"type": "number", "description": "metres, + to the left of a to b"},
+        "text": {"type": "string", "description": "written instead of the figure"}}}}
       }
      },
      "underlay": {
@@ -2619,6 +2625,17 @@
     "id": {"type": "string", "minLength": 1}, "name": {"type": "string"}, "duration": {"type": "number", "exclusiveMinimum": 0},
     "views": {"type": "array", "items": {"type": "string"}},
     "keyframes": {"type": "array", "items": {"type": "object", "required": ["at", "camera"], "additionalProperties": false, "properties": {"at": {"type": "number", "minimum": 0}, "camera": {"type": "object", "required": ["position", "target"], "additionalProperties": false, "properties": {"position": {"$ref": "#/$defs/xyz"}, "target": {"$ref": "#/$defs/xyz"}, "fov": {"type": "number", "description": "vertical field of view, degrees"}, "ortho": {"type": "number", "description": "orthographic view: visible height, m"}}}, "floor": {"type": "string"}, "cutaway": {"type": "boolean"}, "layers": {"type": "array", "items": {"enum": ["lighting", "temperature", "availability"]}}}}}
+   }}
+  },
+  "sections": {
+   "type": "array",
+   "description": "section cuts (A8, #221): a vertical cut from `from` to `to`, seen to one side; `home-studio section` draws it",
+   "items": {"type": "object", "required": ["id", "from", "to"], "additionalProperties": false, "properties": {
+    "id": {"type": "string", "minLength": 1}, "name": {"type": "string"},
+    "from": {"type": "array", "items": {"type": "number"}, "minItems": 2, "maxItems": 2},
+    "to": {"type": "array", "items": {"type": "number"}, "minItems": 2, "maxItems": 2},
+    "look": {"enum": ["left", "right"], "description": "the side seen, from `from` towards `to` (default left)"},
+    "depth": {"type": "number", "exclusiveMinimum": 0, "description": "how far past the cut walls are drawn in view, metres (default 4)"}
    }}
   },
   "ha_entities": {

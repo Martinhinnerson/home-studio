@@ -19,6 +19,8 @@
 // A wall's opening chain may be named by the wall's durable `id:` (open:<id>); the loader turns it
 // into the wall's position (normalize.ts, dimsSettings), so the key holds when walls are reordered.
 // Moving a wall keeps every key: the chains regenerate with the new figures and the same tweaks.
+// Saved associative dimensions (`dimensions.linked`, #227, src/core/linked-dims.ts) are drawn apart; a
+// generated chain they repeat (a wall's opening chain they measure, the same span) is dropped.
 // Pure, in house metres; drawing.ts lays the chains on the sheet and avoids labels.
 import type { Floor, Rect, Side, Wall } from './spec.ts';
 import { project, wallLinesFromWalls, type P, type WallLine } from '../app/snap.ts';
@@ -187,6 +189,19 @@ export function planDimensions(f: Floor, settings: DimSettings | undefined = f.d
     if (c.pts.length < 2) return false;
     if (hide.has(c.key)) { hidden.push(c.key); return false; }
     return true;
+  });
+  // saved associative dimensions (#227) give their own figures: a wall whose openings a saved one measures
+  // loses its generated opening chain (the plan's opening widths give the rest), and a generated chain
+  // that only repeats a saved one's span is not drawn again
+  const linked = (set.linked ?? []).filter((l) => l.p);
+  chains = chains.filter((c) => {
+    if (c.kind === 'manual') return true;
+    const by = linked.filter((x) => c.kind === 'openings' ? c.source.some((s) => x.walls.includes(s))
+      : Math.abs(x.p![0][1 - c.axis] - x.p![1][1 - c.axis]) < EPS && same([x.p![0][c.axis], x.p![1][c.axis]].sort((p, q) => p - q), c.pts));
+    if (!by.length) return true;
+    dropped[c.key] = `linked:${by.map((x) => x.id).join(',')}`;
+    if (c.kind === 'openings') for (const s of c.source) chained.delete(s);
+    return false;
   });
   chains = chains.filter((c, i) => {
     if (!c.side || c.kind === 'manual') return true;

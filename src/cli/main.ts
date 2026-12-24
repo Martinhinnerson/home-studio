@@ -30,6 +30,7 @@ const USAGE = `usage:
   home-studio query   <house.yaml> <contents|near|clearance|violations|ground|profile> ...  (query --help)
   home-studio find    <house.yaml> "west-facing open windows" [--snapshot f.json] [--json]  (spatial language, EN/SV; find --help)
   home-studio constraints <house.yaml> [--json]  (kept relationships: centred windows, gaps, terrace offsets; add/release with edit ops constraint.add/remove)
+  home-studio dimensions <house.yaml> [--json]  (saved dimensions on walls, openings, rooms; broken ones flagged; edit ops dimension.add/set/remove)
   home-studio collection <house.yaml> list|save|show|preview|confirm|authorize   saved dynamic collections (collection --help)
   home-studio palette <import|list|search|remove> ...  (palette --help)
   home-studio new     <Name.hstudio|house.yaml> [--template villa] [--width 10 --depth 8 --storeys 2 --roof gable --bedrooms 3 ...]  (new --help)
@@ -57,6 +58,7 @@ const USAGE = `usage:
   home-studio views <house.yaml> list | export-path <id> [--fps 30] [--json]  (saved views and walkthrough keyframes, views --help)
   home-studio annotations <house.yaml> [list|show <id>] [--all] [--json]  (the owner's circles, arrows and notes with their targets, annotations --help)
   home-studio electrical <house.yaml> [--max-points 10] [--json]  (circuits: points, lamps, switch links; warnings; plan: drawing --electrical)
+  home-studio section|elevation <house.yaml> <id|wall> [-o f.pdf] [--scale 1:50]  (measured section, wall elevation)
   home-studio lighting <house.yaml> [--floor F] [--room R] [--plane 0.8] [--json]  (room lux min/avg/max/uniformity from lamps with lumens, advisory targets)
   home-studio feasible <house.yaml> island --room R --size 2.0x0.9 [--clearance 1.1] | widen-door <opening id> --width 1.0 [--json]  (renovation feasibility, proposed ops, feasible --help)
   home-studio cutfill <from.yaml> <to.yaml> [--boundary "x,y;..."] [--step M] [--json]  (cut and fill m³, cutfill --help)
@@ -191,11 +193,14 @@ async function main() {
   if (cmd === 'library') return (await import('./library.ts')).runLibrary(rest);
   if (cmd === 'query') return (await import('./query.ts')).runQuery(rest);
   if (cmd === 'find') { process.exitCode = await (await import('./find.ts')).runFind(rest); return; }
+  if (cmd === 'dimensions') { process.exitCode = await (await import('./dimensions.ts')).runDimensions(rest); return; }
   if (cmd === 'constraints') { process.exitCode = await (await import('./constraints.ts')).runConstraints(rest); return; }
   if (cmd === 'collection') { process.exitCode = await (await import('./collection.ts')).runCollection(rest); return; }
   if (cmd === 'inspect') return (await import('./inspect.ts')).runInspect(rest);
   if (cmd === 'renovation') { process.exitCode = await (await import('./renovation.ts')).runRenovation(rest); return; }
   if (cmd === 'drawing') return (await import('./drawing.ts')).runDrawing(rest);
+  if (cmd === 'section') { process.exitCode = await (await import('./section.ts')).runSection(rest); return; }
+  if (cmd === 'elevation') { process.exitCode = await (await import('./section.ts')).runElevation(rest); return; }
   if (cmd === 'drawings') { process.exitCode = await (await import('./drawings.ts')).runDrawings(rest); return; }
   if (cmd === '--help') return console.log(USAGE);
   const { pos, opt } = args(rest);

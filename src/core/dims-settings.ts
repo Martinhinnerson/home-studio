@@ -1,10 +1,15 @@
 // A floor's `dimensions:` block (#229): manual changes to the automatic plan dimensions
 // (src/core/auto-dims.ts). Checked here, without geometry, so the loader can read it.
 import type { Side } from './spec.ts';
+import { linkedRaw, type LinkedDim, type LinkedDimDef } from './linked-dims.ts';
 
 export interface ManualChain { key: string; points: [number, number][]; side?: Side; offset?: number }
 export interface DimAdjust { tier?: number; offset?: number; at?: number }
-export interface DimSettings { hide: string[]; adjust: Record<string, DimAdjust>; chains: ManualChain[] }
+export interface DimSettings {
+  hide: string[]; adjust: Record<string, DimAdjust>; chains: ManualChain[];
+  /** Saved associative dimensions (#227), measured on the floor by normalize (src/core/linked-dims.ts). */
+  linked?: LinkedDim[];
+}
 
 const isObj = (v: unknown): v is Record<string, any> => !!v && typeof v === 'object' && !Array.isArray(v);
 const KEY_RE = /^[\w:.\-]{1,80}$/;
@@ -12,10 +17,11 @@ const SIDE_SET = new Set(['n', 's', 'e', 'w']);
 
 /** Check a floor's `dimensions:` block as written in the file and return it cleaned (lengths as
  *  numbers). `fail` throws. Used by the loader and by floor.set. */
-export function dimensionsRaw(v: unknown, fail: (m: string) => never): { hide?: string[]; adjust?: Record<string, DimAdjust>; chains?: ManualChain[] } {
-  if (!isObj(v)) fail('dimensions is a mapping: hide, adjust, chains');
+export function dimensionsRaw(v: unknown, fail: (m: string) => never): { hide?: string[]; adjust?: Record<string, DimAdjust>; chains?: ManualChain[]; linked?: LinkedDimDef[] } {
+  if (!isObj(v)) fail('dimensions is a mapping: hide, adjust, chains, linked');
   const out: ReturnType<typeof dimensionsRaw> = {};
-  for (const k of Object.keys(v)) if (!['hide', 'adjust', 'chains'].includes(k)) fail(`dimensions.${k}: use hide, adjust or chains`);
+  for (const k of Object.keys(v)) if (!['hide', 'adjust', 'chains', 'linked'].includes(k)) fail(`dimensions.${k}: use hide, adjust, chains or linked`);
+  if (v.linked !== undefined && v.linked !== null) out.linked = linkedRaw(v.linked, fail);   // #227
   const key = (k: unknown, where: string) => {
     if (typeof k !== 'string' || !KEY_RE.test(k)) fail(`${where}: a chain key like ext:s, open:walls.2 or room:hall:w`);
     return k as string;
@@ -78,5 +84,5 @@ export function dimsSettings(v: unknown, wallIds: (string | undefined)[], fail: 
   };
   const adjust: Record<string, DimAdjust> = {};
   for (const [k, a] of Object.entries(r.adjust ?? {})) adjust[fix(k)] = a;
-  return { hide: (r.hide ?? []).map(fix), adjust, chains: r.chains ?? [] };
+  return { hide: (r.hide ?? []).map(fix), adjust, chains: r.chains ?? [], ...(r.linked?.length ? { linked: r.linked.map((d) => ({ ...d, value: null, walls: [] })) } : {}) };
 }

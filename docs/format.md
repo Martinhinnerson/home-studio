@@ -19,6 +19,17 @@ Keys marked *(viewer)* are not used to build the model: they are passed through 
 (default 3; `0` cuts) and to pause on it (default 1). A change of `floor` is always a cut, and a view reached by a
 cut is shown for at least 1 s. The viewer and `paths:` ignore both. Walkthrough paths: docs/agent-guide.md.
 
+## Sections
+
+`sections:` holds section cuts (A8): `{id, name?, from: [x, y], to: [x, y], look?: left|right, depth?}`. The cut is a
+vertical plane along the line from `from` to `to`; `look` is the side seen, standing at `from` facing `to` (default
+left); `depth` how far past the cut walls are drawn in view (default 4 m). `home-studio section <house> <id> [-o
+f.svg|.pdf|.png] [--scale 1:50]` draws one on a sheet: earth, ramps, slabs, walls (cut through a window: under the sill
+and over the head) and roof hatched, walls past the cut thin, level marks and heights. `--from x,y --to x,y` draws a
+cut not in the file. `home-studio elevation <house> <wall> [--face inner|outer|left|right]` draws one face of a wall
+with its openings, finish bands, electrical points at their heights and things against it (footprint within 0.15 m of
+the face; their `z` and height). Edit ops `section.add`, `section.set`, `section.delete`. `drawings --sections` adds both as pages (each cut; each face with points or things).
+
 ## Collections
 
 `collections:` holds saved filters (O7, #322): `{id, name?, filter, text?, members?, authorized?}`.
@@ -86,6 +97,7 @@ Metres. x runs east, y north, z up. Put the origin at the house's south-west cor
 | `car` | *(viewer)* extra data for a car device: `{name, charger_mode, presence, windows, doors, label: [x, y, z], cable: [[x, y, z], ...], floor}` |
 | `ha_entities` | opt-in model-derived Home Assistant sensors, default none: `{room: [area, volume, ceiling_height, open_windows], floor: [area, open_windows], house: [floor_area, open_windows, model_freshness]}` (any subset); `sun: [windows, terraces, <opening ref>, <terrace id or name>]` gives those elements a sun sensor (K10). See agent-guide, K8 and K10. |
 | `ha_sensors` | user-defined spatial aggregate sensors (O5), default none: list of `{id, name, kind, select, filter, when, minutes, any, unit, device_class, publish}`. `kind`: `count`, `average`, `min`, `max`, `sum`, `over_time`. `select`: `{floor, room, outside, element, domain, role}` (`element`: window, door, lamp, device, furniture, motion, leak, power, outdoor, any; `room` is `<floor>/<key>` or a bare key; `outside` = site things). `filter: occupied` keeps rooms whose bound motion/presence entity is on. `count`/`over_time` test `when` (default on/open/opening); `over_time` needs `minutes` and `any: true` gives on/off. Unbound or unavailable inputs are listed; no usable input gives unavailable, never 0. `publish: true` ships it in `derived-entities.json` (`attributes.spatial.inputs`). `home-studio sensors <house> list\|preview [--snapshot f]`. |
+| `sections` | section cuts (A8): see Sections |
 | `twin` | *(viewer)* other data for the viewer, passed through as it is |
 
 ## Site
@@ -446,6 +458,28 @@ plan_dimensions:
 The endpoints are distinct fixed coordinates in metres. The signed perpendicular offset is positive to the left when facing from `a` toward `b`. Moving a wall leaves these points in place. The editor saves the annotations with the house and omits them from the physical model and twin.
 
 Choose **Dimension**, click the endpoints and click again to place the line. Drag the line to adjust its offset, or select it with Dimension and press Delete. **Measure** remains temporary.
+
+### Saved dimensions (associative)
+
+A floor's `dimensions:` block (the automatic plan dimensions' `hide`, `adjust` and `chains`, #229) also holds `linked`: saved dimensions whose ends name walls, openings and rooms by their durable ids, so they re-measure when the geometry moves (#227).
+
+```yaml
+dimensions:
+  linked:
+    - {id: d1, a: {wall: w-front, end: start, face: outer}, b: {opening: o-win, edge: start}, offset: -0.6}
+    - {id: d2, a: {room: hall, side: w}, b: {room: hall, side: e}, offset: 0.4, text: clear width}
+```
+
+| Reference | |
+|---|---|
+| `{wall, end: start\|end}` | the wall's end, past its half-thickness run-on, on its centre line; with `face` on that face. A point. |
+| `{wall, face}` | a face: `n`, `s`, `e`, `w`, `left`/`right` of from→to, or `outer`/`inner` (its `out`, else away from the floor's middle). A line. |
+| `{opening, edge: start\|end\|centre}` | an opening's edge on its wall's centre line (`start`: nearer the wall's `from`). A point. |
+| `{room, side: n\|s\|e\|w}` | a side of the room's extent (its key or id). A line. |
+
+The figure is the distance between the ends along the first line's normal, else along the first point's wall. `offset` (metres) places the line to the left of a→b; `text` is written instead of the figure. A dimension whose wall, opening or room is gone (or whose id is on two entries) is **broken**: it stays in the file, `home-studio dimensions <house>` lists it with why, and the drawing shows it dashed in red with "?" from the end that still resolves. It is never moved onto something else or dropped; fix it with `dimension.set` or remove it. Undo of the deleting edit brings it back. A generated opening chain of a wall whose openings a saved dimension measures, and a generated chain with a saved one's exact span, are not drawn again (`dims.dropped`: `linked:<id>`).
+
+Ops: `dimension.add {a, b, offset (default 0.5), text, id}` (walls and openings by place, alias or id; the op gives them durable ids and saves those; rooms by key; the id defaults to d1, d2 ...; unique in the house), `dimension.set {id, a, b, offset, text}` (`text: null` removes it), `dimension.remove {id}`.
 
 ### Walls
 
