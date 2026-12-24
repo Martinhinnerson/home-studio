@@ -7,6 +7,7 @@ import type { Floor, House, Item, Rect, SiteFeature } from '../core/spec.ts';
 import { Materials } from '../geom/materials.ts';
 import { footprint, fencePosts, gateFrames, itemFootprint, levels, railingRuns, runsOf, shapeOf, stepEdge, takesPavingPattern } from '../geom/site-features.ts';
 import { boundsOf, type P } from '../geom/site-shape.ts';
+import { plantingItems } from '../geom/planting.ts';
 import { wallSvg } from './plan-walls.ts';
 import { mainFloors } from '../core/outbuild.ts';
 import { outbuildSvg } from './plan-outbuild.ts';
@@ -221,7 +222,7 @@ export function sitePlanSvg(house: House, opt: SitePlanOptions = {}): string {
   parts.push(`<rect x="${x0}" y="${y0}" width="${f3(x1 - x0)}" height="${f3(y1 - y0)}" fill="${s.ground === false ? '#eef0ec' : col(s.ground, '#a9bf8f')}" fill-opacity=".45" stroke="#7a8a70" stroke-width=".05" stroke-dasharray=".4 .2"/>`);
   parts.push(terrainUnderSvg(s, opt));
   parts.push(featureSvg(house, opt));
-  if (opt.items !== false) parts.push(itemsSvg(s.outdoor, col));
+  if (opt.items !== false) parts.push(itemsSvg([...s.outdoor, ...plantingItems(house)], col));   // the plantings' plants too (#254)
   if (opt.house !== false) {
     const f = baseFloor(house);
     for (const r of f.rooms) {

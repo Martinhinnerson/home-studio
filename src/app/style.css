@@ -692,8 +692,8 @@ dialog.changes { width: min(520px, 94vw); max-height: 75vh; padding: 14px; }
 #tool-options .seg.chips button:disabled { opacity: .4; cursor: not-allowed; }
 /* the options sit beside the tool's name and wrap within themselves: one row less over the plan */
 @container vp (min-width: 701px) {
-  #context-bar:is([data-tool=areas], [data-tool=paths], [data-tool=fences]) { max-width: calc(100% - 300px); }
-  #context-bar:is([data-tool=areas], [data-tool=paths], [data-tool=fences]) #tool-options { flex: 1 1 0; min-width: 0; }
+  #context-bar:is([data-tool=areas], [data-tool=paths], [data-tool=fences], [data-tool=planting]) { max-width: calc(100% - 300px); }
+  #context-bar:is([data-tool=areas], [data-tool=paths], [data-tool=fences], [data-tool=planting]) #tool-options { flex: 1 1 0; min-width: 0; }
 }
 @container vp (max-width: 700px) {
   #context-bar { flex-wrap: wrap; white-space: normal; max-height: 45%; overflow-y: auto; }

@@ -9,6 +9,7 @@ import type { Editor, Selection } from './editor.ts';
 import { fmt } from './inspector.ts';
 import { h } from './panel.ts';
 import { terrainOverview } from './panel-terrain.ts';
+import { plantingList } from './panel-planting.ts';
 import { laysPattern } from './plan-site.ts';
 import { Materials } from '../geom/materials.ts';
 import { t } from './i18n.ts';
@@ -141,6 +142,8 @@ export function siteOverview(el: HTMLElement, ed: Editor): void {
     list.append(b);
   }
   el.append(list);
+  const planted = plantingList(ed);
+  if (planted) el.append(planted);
   terrainOverview(el, ed);               // the ground's shape (#154)
   if (site.outdoor.length) {
     const things = h('section', { class: 'room-list', 'aria-label': t('Garden things') });

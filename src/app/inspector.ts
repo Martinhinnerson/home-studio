@@ -1,6 +1,7 @@
 // Plain words for what is selected: a friendly name, where it is in the house, and an icon. The
 // inspector's header and the context bar use them; the file path stays under Advanced.
 
+import { allPlants, houseNow, isPlantingPath, plantingTitle } from './planting-logic.ts';
 import type { Editor, Selection } from './editor.ts';
 import { roofAt } from '../core/roof-level.ts';
 import { isTerrainPath } from './terrain-edit.ts';
@@ -61,6 +62,10 @@ export function describe(ed: Editor, s: Selection): Described {
   if (s.kind === 'room') {
     const key = String(value?.key ?? '');
     return { icon: 'room', title: String(value?.name || key.replaceAll('_', ' ').replace(/^./, c => c.toUpperCase()) || t('Room')), where: join(t('Room'), floor) };
+  }
+  if (isPlantingPath(s.path)) {
+    const house = houseNow(ed), p = house ? allPlants(house)[s.path[2] as number]?.planting : undefined;
+    return { icon: 'plant', title: p ? plantingTitle(p) : t('Planting'), where: join(t('Site'), t('Planting')) };
   }
   if (s.kind === 'item' && s.path[0] === 'site' && s.path[1] === 'features') {
     const type = String(value?.type ?? 'feature');

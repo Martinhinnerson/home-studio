@@ -1,6 +1,7 @@
 // What a selection of several things is made of (#209), without DOM: how a selected thing is followed
 // through edits, and the floor's (or the garden's) objects with their footprints, for the selection box,
 // "all of this type" and "everything in this room". Tested in test/selection-set.test.ts.
+import { isPlantingPath } from './planting-logic.ts';
 import type { Floor, House } from '../core/spec.ts';
 import { findStable, srcOf, type StableKind } from '../core/stable-ids.ts';
 import { DEVICE_SYMBOL_RADIUS, deviceSymbols } from './plan-devices.ts';
@@ -34,7 +35,8 @@ export function anchor(doc: HouseDocument, s: Selection): SelectionAnchor {
   const floor = s.path[0] === 'floors' ? doc.get(['floors', s.path[1], 'id']) : null;
   const explicit = !!s.uid && doc.get([...s.path, 'id']) === s.uid;
   const own = s.kind === 'wall' || s.kind === 'opening' || s.kind === 'room' || isPointPath(s.path) ? doc.get([...s.path, 'id']) : null;
-  const durable = typeof own === 'string' && own ? own : null;
+  const planted = isPlantingPath(s.path) ? doc.get([...s.path, 'id']) : null;
+  const durable = typeof own === 'string' && own ? own : typeof planted === 'string' ? planted : null;
   const lists: SelectionAnchor['lists'] = [];
   if (!explicit && !durable) s.path.forEach((index, i) => {
     if (typeof index !== 'number' || (i === 1 && s.path[0] === 'floors')) return;
@@ -69,6 +71,14 @@ function pointWith(raw: any, id: string): { path: (string | number)[]; src: stri
 /** Points `s` at the same thing in the document as it is now; false when that can't be told. */
 export function follow(doc: HouseDocument, s: Selection, previous: SelectionAnchor): boolean {
   try {
+    if (previous.durable && isPlantingPath(s.path)) {   // a planting, by its id
+      const list = doc.get(['site', 'plantings']);
+      const i = Array.isArray(list) ? list.findIndex((p: any) => p?.id === previous.durable) : -1;
+      if (i < 0) return false;
+      s.path = ['site', 'plantings', i];
+      s.src = `site.plantings[${i}]`;
+      return true;
+    }
     if (previous.durable && isPointPath(s.path)) {     // an electrical point, on whichever wall it is now
       const hit = pointWith(doc.raw(), previous.durable);
       if (!hit) return false;

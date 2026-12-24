@@ -36,6 +36,7 @@ import { splitJoints } from '../core/ops/wall-split.ts';
 import * as wallEdit from '../core/ops/wall-edit.ts';
 import * as viewOps from '../core/ops/view.ts';
 import * as sectionOps from '../core/ops/section.ts';
+import * as sheetOps from '../core/ops/sheet.ts';
 import { setElevation } from './elevation.ts';
 import { itemPlace, moveItem, turnItem } from './edits.ts';
 import { firstTree, nextTree, pathKey, type Tree } from './house-track.ts';
@@ -94,6 +95,7 @@ export type EditCommand = Base & (
   | underlayOps.UnderlayCommand
   | viewOps.ViewCommand
   | sectionOps.SectionCommand
+  | sheetOps.SheetCommand
   | { op: 'feature.add' | 'feature.set' | 'feature.delete' | 'gate.add' | 'gate.set' | 'gate.delete' | 'ground.add'; feature?: string; gate?: string; [field: string]: unknown }
   | { op: 'roof.add' | 'roof.set'; roof?: string; [field: string]: unknown }
   | { op: 'roof.delete'; roof: string }
@@ -173,6 +175,7 @@ export const COMMANDS: { op: string; fields: string[]; summary: string; example:
   ...underlayOps.UNDERLAY_COMMANDS,
   ...viewOps.VIEW_COMMANDS,
   ...sectionOps.SECTION_COMMANDS,
+  ...sheetOps.SHEET_COMMANDS,
   ...roofOps.ROOF_COMMANDS,
   ...roofWinOps.ROOFWIN_COMMANDS,
   ...balconyOps.BALCONY_COMMANDS,
@@ -463,6 +466,7 @@ class Run {
       case 'floor.set': { const { op: _o, as: _a, floor, ...fields } = c; return push(c.op, settings.setFloor(doc, this.str(floor, 'floor'), fields)); }
       case 'site.set': { const { op: _o, as: _a, ...fields } = c; return push(c.op, settings.setSite(doc, fields)); }
       case 'section.add': case 'section.set': case 'section.delete': { const { as: _a, ...rest } = c as any; return push(c.op, sectionOps.sectionCommand(doc, rest as sectionOps.SectionCommand)); }
+      case 'sheet.add': case 'sheet.set': case 'sheet.delete': case 'sheet.view.add': case 'sheet.view.set': case 'sheet.view.delete': { const { as: _a, ...rest } = c as any; return push(c.op, sheetOps.sheetCommand(doc, rest as sheetOps.SheetCommand)); }
       case 'view.add': case 'view.set': case 'view.move': case 'view.delete': { const { as: _a, ...rest } = c; return push(c.op, viewOps.viewCommand(doc, rest as viewOps.ViewCommand)); }
       case 'floor.add':
         return push(c.op, ops.addFloor(doc, { id: c.id, z: this.optLen(c.z, 'z', true), height: this.optLen(c.height, 'height'), name: c.name === undefined ? undefined : this.str(c.name, 'name') }));

@@ -15,6 +15,8 @@ import { siteBounds, sitePlanSvg } from './plan-site.ts';
 import { runoffView } from './runoff-overlay.ts';
 import { heightAbove } from './plan-terrain.ts';
 import { makeSiteTools } from './tool-site.ts';
+import { PlantingTool } from './tool-planting.ts';
+import { isPlantingPath } from './planting-logic.ts';
 import { makeTerrainTool } from './tool-terrain.ts';
 import { isTerrainPath } from './terrain-edit.ts';
 import { PLAN_LAYERS, planScene, type PlanLayer } from './plan-pick.ts';
@@ -90,6 +92,7 @@ tools.place = place;
 tools['wall-edit'] = new WallEditTool(ed, setTool);     // #433: from a selected wall's actions
 tools['room-split'] = new RoomSplitTool(ed, setTool);   // #421: from a selected room's actions
 Object.assign(tools, makeSiteTools(ed));      // the Site level's tools (tool-site.ts)
+tools.planting = new PlantingTool(ed);       // the planting brush (#448)
 Object.assign(tools, makeTerrainTool(ed));    // and its Terrain tool (tool-terrain.ts, #154)
 const underlay = new UnderlayTool(ed, () => showRooms(), () => setView('plan'));   // plan image to trace over (#224)
 tools.underlay = underlay;
@@ -302,7 +305,7 @@ ed.on(what => { if (what === 'selection' || what === 'model') showDims(); });
 
 // --- tools ----------------------------------------------------------------------------------
 // --- the Site level: its own tools in the rail (tool-site.ts); the floor-building tools step aside -----
-const SITE_TOOLS = ['paths', 'fences', 'areas', 'terrain'], FLOOR_TOOLS = ['dimension', 'walls', 'openings', 'rooms', 'place', 'furniture', 'devices', 'stairs'];
+const SITE_TOOLS = ['paths', 'fences', 'areas', 'planting', 'terrain'], FLOOR_TOOLS = ['dimension', 'walls', 'openings', 'rooms', 'place', 'furniture', 'devices', 'stairs'];
 FLOOR_TOOLS.push('roof');                       // the Roof tool (tool-roof.ts) puts roofs on a floor's walls
 FLOOR_TOOLS.push('underlay');
 FLOOR_TOOLS.push('wall-edit', 'room-split');
@@ -461,6 +464,11 @@ function removeSelection(): void {
   if (isTerrainPath(s.path)) {      // a spot height or a contour line: its command (tidies an empty terrain away)
     const point = s.path[2] === 'points', src = `site.terrain.${s.path[2]}[${s.path[3]}]`;
     if (ed.edit(d => applyCommands(d, [point ? { op: 'terrain.point.delete', point: src } : { op: 'terrain.line.delete', line: src }]))) ed.select(null);
+    return;
+  }
+  if (isPlantingPath(s.path)) {      // a planting: its command (drops an empty site.plantings)
+    const id = (ed.doc.get(s.path) as { id: string }).id;
+    if (ed.edit(d => applyCommands(d, [{ op: 'planting.delete', id }]))) ed.select(null);
     return;
   }
   const at = s.kind === 'roof' ? roofAt(s.path) : null;
@@ -863,7 +871,7 @@ for (const type of ['keydown', 'keyup'] as const) window.addEventListener(type, 
     shiftKey: e.shiftKey, altKey: e.altKey, ctrlKey: e.ctrlKey, metaKey: e.metaKey });
   if (e.key === 'Alt' && (downAt || hovered) && !(e.target as HTMLElement)?.closest?.('input, select, textarea')) e.preventDefault();     // Windows would open the browser's menu
   if (downAt) { if (downAt.taken && downAt.dragging && !twist) downAt.owner.drag(now({ clientX: downAt.x, clientY: downAt.y })); return; }
-  if (!hovered || !['walls', 'rooms', 'openings', 'place', 'measure', 'dimension', 'section', 'paths', 'fences', 'areas', 'terrain'].includes(tool.name)) return;
+  if (!hovered || !['walls', 'rooms', 'openings', 'place', 'measure', 'dimension', 'section', 'paths', 'fences', 'areas', 'planting', 'terrain'].includes(tool.name)) return;
   tool.hover(now(hovered));
 });
 vpEl.addEventListener('pointerup', (ev) => {
@@ -1449,10 +1457,17 @@ $('#export-drawing').onclick = async () => {
   const { drawingDialog } = await import('./drawing-export.ts');
   drawingDialog(ed.house, ed.floorId);
 };
+$('#menu-sheets').onclick = async () => {
+  if (!panel.commitPending()) return;
+  if (!ed.doc) return ed.toast(t('Open a house first.'));
+  const { sheetsDialog } = await import('./sheet-layout.ts');
+  fileButton.focus();      // the menu item is hidden by now: closing the dialog returns focus here
+  sheetsDialog(ed);
+};
 $('#export-drawing-set').onclick = async () => {
   if (!panel.commitPending()) return;
   if (!ed.doc) return ed.toast(t('Open a house first.'));
   const { drawingSetDialog } = await import('./drawing-set-export.ts');
   fileButton.focus();      // the menu item is hidden by now: closing the dialog returns focus here
-  drawingSetDialog(() => ({ house: ed.doc!.house({ dir: '.' }), raw: ed.raw }), (m) => ed.toast(m));
+  drawingSetDialog(() => ({ house: ed.doc!.house({ dir: '.' }), raw: ed.raw, text: ed.doc!.toString() }), (m) => ed.toast(m), ed.source);
 };

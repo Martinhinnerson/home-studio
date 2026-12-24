@@ -3,8 +3,10 @@
 // (src/export/pdf.ts). The sheet is in real millimetres: print it at 100 %.
 
 import type { House } from '../core/spec.ts';
-import { DEFAULT_LAYERS, drawingSvg, measurementCsv, measurementList, type Drawing, type DrawingLayer, type DrawingOptions, type Units } from '../export/drawing.ts';
+import { drawingSvg, measurementCsv, measurementList, type Drawing, type DrawingLayer, type DrawingOptions, type Units } from '../export/drawing.ts';
 import { svgToPdf } from '../export/pdf.ts';
+import { presetOptions, PRESET_NAMES, type PresetName } from '../export/presets.ts';
+import { presetPicker } from './drawing-picker.ts';
 import { t } from './i18n.ts';
 
 export type DrawingFormat = 'svg' | 'png' | 'pdf';
@@ -53,11 +55,6 @@ export async function downloadDrawing(house: House, opts: DrawingExportOptions =
   return { drawing, name };
 }
 
-const LAYER_LABELS: [DrawingLayer, string][] = [
-  ['furniture', t('Furniture')], ['rooms', t('Room fills')], ['walls', t('Walls, doors and windows')], ['labels', t('Room names')], ['areas', t('Room areas')], ['sizes', t('Room inner sizes')],
-  ['dims', t('Outer dimensions')], ['openings', t('Opening widths')], ['codes', t('Door and window codes')], ['grid', t('Grid (1 m)')],
-  ['north', t('North arrow')], ['scalebar', t('Scale bar')],
-];
 const KEY = 'home-studio.drawing-export';
 
 /** The measurement list (CSV) for a floor, or all floors, as a download. */
@@ -80,15 +77,14 @@ export function drawingDialog(house: House, floor: string) {
     <div style="display:flex;gap:24px;align-items:flex-start;flex-wrap:wrap">
     <div style="min-width:17em">
     <label>${t('Plan')}<select name="plan"></select></label>
-    <label>${t('Paper')}<select name="paper"><option>A3</option><option>A4</option></select></label>
+    <label>${t('Paper')}<select name="paper"><option>A4</option><option selected>A3</option><option>A2</option><option>A1</option></select></label>
     <label>${t('Orientation')}<select name="orientation"><option value="">${t('Automatic')}</option><option value="landscape">${t('Landscape')}</option><option value="portrait">${t('Portrait')}</option></select></label>
     <label>${t('Scale')}<select name="ratio"><option value="">${t('Best fit')}</option>${[50,100,200,500].map(n => '<option value="'+n+'">1:'+n+'</option>').join('')}</select></label>
     <label>${t('Dimensions in')}<select name="units"><option value="mm">mm</option><option value="m">m</option></select></label>
     <label>${t('Title')}<input name="title" placeholder="${t('House name')}"></label>
     <label>${t('Note')}<input name="note" placeholder="${t('Shown in the title block')}"></label>
     <label><span>${t('Level and height in the title block')}</span><input type="checkbox" name="levels"></label>
-    <fieldset style="border:1px solid var(--line);border-radius:8px;margin:8px 0"><legend>${t('Show')}</legend>
-    ${LAYER_LABELS.map(([l, t]) => `<label><span>${t}</span><input type="checkbox" data-layer="${l}"></label>`).join('')}</fieldset>
+    <div data-picker></div>
     <label>${t('Format')}<select name="format"><option>PDF</option><option>SVG</option><option>PNG</option></select></label>
     </div>
     <div style="flex:1 1 22em;min-width:16em"><img alt="${t('Preview of the drawing')}" class="drawing-preview" style="width:100%;max-height:60vh;object-fit:contain;border:1px solid var(--line);background:#fff"><p class="drawing-info"></p></div></div>
@@ -96,28 +92,33 @@ export function drawingDialog(house: House, floor: string) {
     <button type="button" data-cancel>${t('Cancel')}</button> <button type="button" data-list>${t('Measurement list (CSV)')}</button> <button type="submit" class="on">${t('Download')}</button></form>`;
   const q = <T extends Element>(sel: string) => dialog.querySelector<T>(sel)!;
   const field = (n: string) => q<HTMLSelectElement | HTMLInputElement>(`[name=${n}]`);
-  const boxes = [...dialog.querySelectorAll<HTMLInputElement>('[data-layer]')];
   const plan = field('plan') as HTMLSelectElement;
   for (const f of house.floors) plan.add(new Option(f.name || f.id, f.id));
   plan.add(new Option(t('Site plan'), 'site'));
   plan.value = floor;
-  const on = new Set<DrawingLayer>((saved.layers as DrawingLayer[] | undefined) ?? DEFAULT_LAYERS);
-  for (const b of boxes) b.checked = on.has(b.dataset.layer as DrawingLayer);
+  // what was saved before presets existed is the measured drawing with its ticks
+  const wanted = PRESET_NAMES.includes(saved.preset as PresetName) ? saved.preset as PresetName : 'drawing';
+  const picker = presetPicker({ preset: wanted, layers: saved.layers as DrawingLayer[] | undefined, onChange: () => preview() });
+  q('[data-picker]').replaceWith(picker.el);
   for (const n of ['paper', 'orientation', 'ratio', 'units', 'format', 'title', 'note']) if (typeof saved[n] === 'string') field(n).value = saved[n] as string;
   (field('levels') as HTMLInputElement).checked = !!saved.levels;
 
+  const look = () => {
+    const { preset, style, electrical } = presetOptions(picker.preset || 'drawing');
+    return { preset, style, electrical: !!electrical && plan.value !== 'site' };
+  };
   const options = (): DrawingExportOptions => {
     const v = (n: string) => field(n).value;
-    return { floor: plan.value, sheet: v('paper') as 'A3' | 'A4', orientation: (v('orientation') || undefined) as DrawingOptions['orientation'],
+    return { floor: plan.value, sheet: v('paper') as DrawingOptions['sheet'], orientation: (v('orientation') || undefined) as DrawingOptions['orientation'],
       scale: v('ratio') ? Number(v('ratio')) as DrawingOptions['scale'] : undefined, units: v('units') as Units,
       title: v('title') || undefined, note: v('note') || undefined, levels: (field('levels') as HTMLInputElement).checked,
-      layers: boxes.filter((b) => b.checked).map((b) => b.dataset.layer as DrawingLayer), format: v('format').toLowerCase() as DrawingFormat };
+      ...look(), layers: picker.layers(), format: v('format').toLowerCase() as DrawingFormat };
   };
   const alert = q('[role=alert]'), img = q<HTMLImageElement>('.drawing-preview'), info = q('.drawing-info'), submit = q<HTMLButtonElement>('[type=submit]');
   let url = '';
   const preview = () => {          // the live preview: the same SVG that is downloaded
     const o = options();
-    try { localStorage.setItem(KEY, JSON.stringify({ ...o, floor: undefined, ratio: field('ratio').value, paper: o.sheet, orientation: field('orientation').value, format: field('format').value })); } catch { /* private mode */ }
+    try { localStorage.setItem(KEY, JSON.stringify({ ...o, style: undefined, electrical: undefined, floor: undefined, ratio: field('ratio').value, paper: o.sheet, orientation: field('orientation').value, format: field('format').value })); } catch { /* private mode */ }
     try {
       const d = drawingSvg(house, o);
       if (url) URL.revokeObjectURL(url);

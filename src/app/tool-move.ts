@@ -448,7 +448,7 @@ export abstract class MoveTool extends Tool {
     if (!s || !by || !['wall', 'opening', 'stair', 'entry'].includes(s.kind)) return false;
     if (this.ed.states.isLocked(s.path)) { this.ed.toast(t('This is locked. Unlock it to change it.')); return true; }
     if (s.kind === 'entry') {
-      if (!/^[^.\s]+\.\w+\[\d+\]$/.test(s.src ?? '')) return false;
+      if (s.path[0] === 'site' || !/^[^.\s]+\.\w+\[\d+\]$/.test(s.src ?? '')) return false;     // a planting is painted, not nudged
       return moveSelection(this.ed, by), true;
     }
     if (s.kind === 'stair') return moveSelection(this.ed, by), true;

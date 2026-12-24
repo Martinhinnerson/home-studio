@@ -24,6 +24,7 @@ const PATHS: Record<string, string> = {
   'walls-whole': '<path d="M3 20V8l9-5 9 5v12zM3 13h18"/>',
   site: '<path d="M3 18l6-9 4 6 3-4 5 7zM15 6.5a1.5 1.5 0 11.01 0"/>',
   road: '<path d="M8 3L4 21M16 3l4 18M12 4v3M12 10v4M12 17v3"/>',
+  plant: '<path d="M12 21v-9M12 12c0-4-3-6-7-6 0 4 3 6 7 6zM12 14c0-4 3-6 7-6 0 4-3 6-7 6zM6 21h12"/>',
   lawn: '<path d="M4 6h16v12H4zM8 14c0-3 2-4 2-6M12 14c0-3 2-4 2-6M16 14c0-2 1-3 1-4"/>',
   terrain: '<path d="M2 19c3-6 5-9 8-9s4 4 7 4 3-2 5-3M5 15c2-3 3-4 5-4M14 7.5a1.5 1.5 0 11.01 0"/>',
   fence: '<path d="M4 20V8l2-2 2 2v12M10 20V8l2-2 2 2v12M16 20V8l2-2 2 2v12M3 12h18M3 16h18"/>',

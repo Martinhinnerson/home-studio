@@ -37,6 +37,8 @@ import { openingPresets } from './tool-opening-presets.ts';
 import { keepCentred } from './panel-rules.ts';
 import { flipDoor } from './door-flip.ts';
 import { featureSections, isFeaturePath, siteOverview } from './panel-site.ts';
+import { plantingSections } from './panel-planting.ts';
+import { isPlantingPath } from './planting-logic.ts';
 import { terrainSections } from './panel-terrain.ts';
 import { isTerrainPath } from './terrain-edit.ts';
 import { docHouse, roofSection } from './tool-roof.ts';
@@ -241,7 +243,7 @@ export class Panel {
       act.append(split, merge);
     }
     if (s.kind === 'opening') act.append(btn(t('Select wall'), () => ed.select(ed.selectionFrom({ src: s.wall }))));
-    const del = iconBtn('trash', t('Delete {what}', { what: (s.kind === 'opening' || (s.kind === 'roof' && (roofAt(s.path)?.w ?? roofAt(s.path)?.k) !== undefined) ? d.title : isPointSelection(s) ? t('Point') : KIND_WORD[s.kind] ?? t('this')).toLowerCase() }), () => this.actions.remove());
+    const del = iconBtn('trash', t('Delete {what}', { what: (s.kind === 'opening' || (s.kind === 'roof' && (roofAt(s.path)?.w ?? roofAt(s.path)?.k) !== undefined) ? d.title : isPointSelection(s) ? t('Point') : isPlantingPath(s.path) ? t('Planting') : KIND_WORD[s.kind] ?? t('this')).toLowerCase() }), () => this.actions.remove());
     del.classList.add('danger');
     del.title = t('Delete (Del)');
     del.append(h('kbd', {}, t('Del')));
@@ -377,6 +379,10 @@ export class Panel {
     if (isTerrainPath(p)) {
       // a spot height, contour line or pad (site.terrain): panel-terrain.ts
       return terrainSections({ ed, add, row: (l, ...c) => this.row(l, ...c), num: (...a) => this.num(...a), text: (...a) => this.text(...a),
+        mat: (...a) => this.mat(...a), seg: (...a) => this.seg(...a), set: (...a) => this.set(...a) }, s, v);
+    }
+    if (isPlantingPath(p)) {                 // a planting (#448): panel-planting.ts
+      return plantingSections({ ed, add, row: (l, ...c) => this.row(l, ...c), num: (...a) => this.num(...a), text: (...a) => this.text(...a),
         mat: (...a) => this.mat(...a), seg: (...a) => this.seg(...a), set: (...a) => this.set(...a) }, s, v);
     }
     if (s.kind === 'item' && isFeaturePath(p)) {

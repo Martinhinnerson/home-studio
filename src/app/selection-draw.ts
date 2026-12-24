@@ -10,6 +10,7 @@ import { boxRing, roofShapes } from './plan-roof.ts';
 import type { Mark } from './highlight.ts';
 import { selectionPrism, wallPoly } from './overlay.ts';
 import { isPointPath, SYMBOL_R } from './electrical-mark.ts';
+import { allPlants, isPlantingPath } from './planting-logic.ts';
 import { deviceSymbols } from './plan-devices.ts';
 import { floorObjects, refOf, siteObjects, type P, type PlanObject } from './selection-set.ts';
 
@@ -83,6 +84,19 @@ function markOf(ed: Editor, s: Selection, strokes: Group): Mark | null {
     const box = part ? shape.parts.find((p) => p.src.endsWith(`.${part}[${at.w ?? at.k}]`))?.box : shape.outline;
     if (box) strokes.add(selectionPrism(boxRing(box), vp.floorZ() + 0.03, vp.floorZ() + 0.03));
     return null;
+  }
+  if (isPlantingPath(s.path)) {          // a planting: its plants' meshes, or rings in the drawn plan
+    if (!ed.house) return null;
+    if (vp.drafting) {
+      const z = ed.house.site.grade + 0.03;
+      for (const q of allPlants(ed.house)[s.path[2] as number]?.instances ?? []) {
+        const ring = Array.from({ length: 12 }, (_, i): [number, number] => [q.at[0] + q.r * Math.cos(i * Math.PI / 6), q.at[1] + q.r * Math.sin(i * Math.PI / 6)]);
+        strokes.add(selectionPrism(ring, z, z));
+      }
+      return null;
+    }
+    const meshes = meshesOf(vp.objectsWhere((x) => String(x.src ?? '').startsWith(s.src + '#')));
+    return meshes.length ? { meshes } : null;
   }
   const floor = ed.house?.floors[ed.floorIndex];
   if (vp.drafting && floor && isPointPath(s.path)) {      // a socket or switch: a ring round its symbol

@@ -23,6 +23,7 @@
   <link rel="stylesheet" href="./ai-furniture.css">
   <link rel="stylesheet" href="./find.css">
   <link rel="stylesheet" href="./renovation.css">
+  <link rel="stylesheet" href="./sheets.css">
 </head>
 <body>
   <header id="toolbar">
@@ -47,6 +48,7 @@
         <button id="export-archive" role="menuitem" title="Download the house with its models, textures and palettes as one .hstudio file"><svg class="i"><use href="#i-save"/></svg>Export project archive…</button>
         <button id="export-drawing" role="menuitem"><svg class="i"><use href="#i-plan"/></svg>Export drawing…</button>
         <button id="export-drawing-set" role="menuitem" title="One PDF with a page per floor"><svg class="i"><use href="#i-plan"/></svg>Export drawing set…</button>
+        <button id="menu-sheets" role="menuitem" title="Lay out several views at a scale on one page"><svg class="i"><use href="#i-plan"/></svg>Drawing sheets…</button>
         <button id="menu-assets" role="menuitem" title="Models and textures the house uses: size, triangles, duplicates, bulk relink"><svg class="i"><use href="#i-list"/></svg>Assets…</button>
         <button id="changes" role="menuitem"><svg class="i"><use href="#i-list"/></svg>Changes…</button>
         <div id="menu-drafts"></div>
@@ -91,6 +93,7 @@
       <button data-level="site" data-tool="paths" hidden title="Draw paths, roads, drives, kerbs and edging"><svg class="i"><use href="#i-road"/></svg><span class="txt">Paths &amp; roads</span></button>
       <button data-level="site" data-tool="areas" hidden title="Draw lawns, paving, decks, beds, ponds and terraces"><svg class="i"><use href="#i-lawn"/></svg><span class="txt">Areas</span></button>
       <button data-level="site" data-tool="fences" hidden title="Draw fences, hedges, garden walls and rails; add gates"><svg class="i"><use href="#i-fence"/></svg><span class="txt">Fences &amp; hedges</span></button>
+      <button data-level="site" data-tool="planting" hidden title="Paint trees, shrubs and grasses with a brush, or erase them"><svg class="i"><use href="#i-plant"/></svg><span class="txt">Planting</span></button>
       <button data-level="site" data-tool="terrain" hidden title="Shape the ground: spot heights, contour lines and flat pads"><svg class="i"><use href="#i-terrain"/></svg><span class="txt">Terrain</span></button>
       <span class="rule"></span>
       <button id="tools-more" aria-expanded="false" aria-controls="extra-tools"><span aria-hidden="true">•••</span>More</button>

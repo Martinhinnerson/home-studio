@@ -2,23 +2,35 @@
 // (src/export/drawing-set.ts). Built in the page, so it needs no server and works in the static demo.
 
 import type { House } from '../core/spec.ts';
+import type { Alternative } from '../core/alternatives.ts';
+import type { PresetName } from '../export/presets.ts';
 import { drawingSet, type SetPage } from '../export/drawing-set.ts';
+import type { Renovation } from '../core/renovation.ts';
 import { elevationFaces } from '../export/elevation.ts';
 import { DrawingFitError, SCALES, type DrawingScale, type SheetSize } from '../export/drawing.ts';
-import { downloadBytes } from './files.ts';
+import { presetLayers } from './drawing-choices.ts';
+import { presetPicker } from './drawing-picker.ts';
+import { downloadBytes, type Source } from './files.ts';
+import { phasePlan } from './renovation-logic.ts';
+import { readAlternatives } from './renovation-source.ts';
 import { h } from './panel.ts';
 import { t, tn } from './i18n.ts';
 
 const KEY = 'home-studio.drawing-set';
-interface Choice { paper?: SheetSize; scale?: DrawingScale; site?: boolean; schedules?: boolean; electrical?: boolean; sections?: boolean }
+interface Choice { paper?: SheetSize; scale?: DrawingScale; site?: boolean; schedules?: boolean; electrical?: boolean; sections?: boolean; preset?: PresetName | ''; layers?: string }
+const PAPERS: SheetSize[] = ['A4', 'A3', 'A2', 'A1'];
 
 /** The house's name as a file name: only what file systems refuse is replaced. */
 export const setFileName = (name: string): string => `${name.replace(/[\\/:*?"<>|\u0000-\u001f]+/g, '-').replace(/^[\s.]+|\s+$/g, '') || 'house'}-drawings.pdf`;
 
-const pageName = (p: SetPage) => p.kind === 'site' ? t('Site plan') : p.name.replace(/ · Electrical$/, ` · ${t('Electrical plan')}`);
+const pageName = (p: SetPage) => p.kind === 'site' ? t('Site plan')
+  : p.kind === 'demolition' ? `${p.name.replace(/ · demolition$/, '')} · ${t('Demolition')}`
+  : p.kind === 'proposed' ? `${p.name.replace(/ · proposed$/, '')} · ${t('Proposed')}`
+  : p.name.replace(/ · Electrical$/, ` · ${t('Electrical plan')}`);
 
-/** `draft` gives the house and its raw data as the document is now; it is asked again on every export. */
-export function drawingSetDialog(draft: () => { house: House; raw: any }, done: (message: string) => void): void {
+/** `draft` gives the house, its raw data and its text as the document is now; it is asked again on every export.
+ *  `source` is where the house's design alternatives are, for the renovation pages. */
+export function drawingSetDialog(draft: () => { house: House; raw: any; text?: string }, done: (message: string) => void, source?: Source | null): void {
   let first: { house: House; raw: any };
   try { first = draft(); } catch (e) { done(t('Could not export: {n}', { n: (e as Error).message })); return; }
   const { house, raw } = first;
@@ -34,15 +46,22 @@ export function drawingSetDialog(draft: () => { house: House; raw: any }, done: 
   if (raw.site) extras.push(['site', t('Site plan'), !!saved.site]);
   if (house.floors.some((f) => f.rooms.length || f.walls.length)) extras.push(['schedules', t('Schedules (rooms, finishes, openings, items)'), !!saved.schedules]);
 
-  const paper = h('select', { name: 'paper' }, ...['A3', 'A4'].map((v) => h('option', { value: v }, v))) as HTMLSelectElement;
+  const paper = h('select', { name: 'paper' }, ...PAPERS.map((v) => h('option', { value: v }, v))) as HTMLSelectElement;
   const scale = h('select', { name: 'scale' }, ...SCALES.map((n) => h('option', { value: String(n) }, `1:${n}`))) as HTMLSelectElement;
-  paper.value = saved.paper === 'A4' ? 'A4' : 'A3';
+  paper.value = PAPERS.includes(saved.paper!) ? saved.paper! : 'A3';
   scale.value = String(SCALES.includes(saved.scale!) ? saved.scale : 50);
   const boxes = extras.map(([name, label, checked]) => {
     const box = h('input', { type: 'checkbox', name }) as HTMLInputElement;
     box.checked = checked;
     return { name, box, row: h('label', {}, h('span', {}, label), box) };
   });
+  // a saved preset keeps its ticks; without one the set draws as it always has
+  const picker = presetPicker({ preset: saved.preset ?? '', layers: saved.layers?.split(',').filter(Boolean) as never, none: t('Standard'), hidden: ['north', 'scalebar'], fold: true,
+    onChange: () => form.onchange?.(new Event('change')) });
+  let alts: Alternative[] = [];
+  const alternative = h('select', { name: 'renovation' }, h('option', { value: '' }, t('None'))) as HTMLSelectElement;
+  const renovation = h('label', {}, t('Demolition and proposed pages for'), alternative);
+  renovation.hidden = true;
   const alert = h('p', { role: 'alert' });
   const status = h('div', { role: 'status' });
   const cancel = h('button', { type: 'button' }, t('Cancel'));
@@ -52,6 +71,8 @@ export function drawingSetDialog(draft: () => { house: House; raw: any }, done: 
     h('p', {}, t('One PDF with a page per floor. Print at 100% for accurate measurements.')),
     h('label', {}, t('Paper'), paper),
     h('label', {}, t('Scale'), scale),
+    picker.el,
+    renovation,
     ...(boxes.length ? [h('fieldset', {}, h('legend', {}, t('Also include')), ...boxes.map((b) => b.row))] : []),
     status, alert,
     h('div', { class: 'acts' }, cancel, go)) as HTMLFormElement;
@@ -64,16 +85,34 @@ export function drawingSetDialog(draft: () => { house: House; raw: any }, done: 
     form.onchange!(event);
     const choice: Choice = { paper: paper.value as SheetSize, scale: Number(scale.value) as DrawingScale };
     for (const b of boxes) choice[b.name] = b.box.checked;
+    choice.preset = picker.preset;
+    // only a changed look is kept and sent: untouched, the set draws as it always has
+    const layers = picker.layers(), standard = presetLayers('');
+    const changed = picker.preset !== '' || layers.length !== standard.length || standard.some((l) => !layers.includes(l));
+    choice.layers = changed ? layers.join(',') : undefined;
     try { localStorage.setItem(KEY, JSON.stringify({ ...saved, ...choice })); } catch { /* private mode */ }
     try {
       const now = draft();
-      const set = drawingSet(now.house, { paper: choice.paper, scale: choice.scale, site: !!choice.site, schedules: !!choice.schedules, electrical: !!choice.electrical, sections: !!choice.sections, raw: now.raw });
+      let phases: Renovation | undefined;
+      const alt = alternative.value ? alts[Number(alternative.value) - 1] : undefined;
+      if (alt) {
+        const plan = phasePlan(now.text ?? '', alt);
+        if ('conflicts' in plan) { alert.textContent = t('This alternative and the house have both changed the same things ({n}), so it cannot be shown.', { n: plan.conflicts.join(', ') }); return; }
+        if ('error' in plan) { alert.textContent = t('This alternative cannot be shown: {n}', { n: plan.error }); return; }
+        phases = plan.renovation;
+      }
+      const set = drawingSet(now.house, { paper: choice.paper, scale: choice.scale, site: !!choice.site, schedules: !!choice.schedules,
+        // the electrical preset already is the electrical plan
+        electrical: !!choice.electrical && choice.preset !== 'electrical', sections: !!choice.sections, raw: now.raw,
+        preset: choice.preset || undefined, layers: choice.layers, renovation: phases });
       const name = setFileName(now.house.name ?? '');
       downloadBytes(name, set.pdf, 'application/pdf');
       const message = tn(set.pages.length, 'Exported {name} ({n} page)', 'Exported {name} ({n} pages)', { name });
       const fallbacks = set.pages.filter((p) => p.reason);
-      if (!fallbacks.length) { dialog.close(); done(message); return; }
+      const noPhases = phases && !set.pages.some((p) => p.kind === 'demolition' || p.kind === 'proposed');
+      if (!fallbacks.length && !noPhases) { dialog.close(); done(message); return; }
       // stay open: the person should know which pages are not at the scale they asked for
+      if (noPhases) status.append(h('p', {}, t('This alternative changes no walls, openings, rooms or furniture, so there are no demolition or proposed pages.')));
       status.append(h('p', {}, message), h('ul', {}, ...fallbacks.map((p) => h('li', {},
         t('{page}: too large for {paper} at 1:{want}, so it is drawn at 1:{scale}.', { page: pageName(p), paper: choice.paper!, want: choice.scale!, scale: p.scale! })))));
       cancel.textContent = t('Close');
@@ -88,4 +127,10 @@ export function drawingSetDialog(draft: () => { house: House; raw: any }, done: 
   dialog.onclose = () => dialog.remove();
   document.body.append(dialog);
   dialog.showModal();
+  // read after the dialog is up: a folder or a server answers when it answers
+  if (source) void readAlternatives(source).then((read) => {
+    alts = read.alts;
+    alternative.append(...alts.map((a, i) => h('option', { value: String(i + 1) }, a.name)));
+    renovation.hidden = !alts.length;
+  }).catch(() => { /* none to offer */ });
 }

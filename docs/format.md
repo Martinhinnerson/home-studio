@@ -38,7 +38,8 @@ the face; their `z` and height). Edit ops `section.add`, `section.set`, `section
 (soft room colours, names and areas, faded furniture, no dimensions) and `electrical` (the #232 plan). `--layers
 +dims,-furniture` changes layers on top of the preset for that export only; nothing is written to the house.
 `drawings --preset NAME [--layers ...]` gives the set's floor pages a preset. Each layer is a `data-layer` group in
-the SVG. The editor's Rendered Plan is a 3D view and has no export preset.
+the SVG. The editor's Rendered Plan is a 3D view and has no export preset. File > Export drawing and Export drawing
+set have the same presets (#444), with the layers changeable.
 
 **Sheets** (B7, #230): `sheets:` lists composed drawing sheets, each `{number, title?, id?, size: A4|A3|A2|A1
 (default A3), orientation: landscape|portrait, views}`. A view is `{view: plan|section|elevation, scale: 1:50|1:100|
@@ -49,6 +50,9 @@ it; the title block gives the sheet's number and `Scale 1:n` (or `Scales as show
 -o set.pdf [--sheet ID] [--svg DIR]` writes one PDF, a page per sheet. A view that does not fit inside the frame
 above the title block band at its scale, or overlaps another, is never shrunk: the command lists it and writes
 nothing (exit 3); `--force` writes it outlined in red.
+
+The editor lays sheets out under File > Drawing sheets (#444). Edit ops: `sheet.add`, `sheet.set`, `sheet.delete`,
+`sheet.view.add`, `sheet.view.set`, `sheet.view.delete` (a view is named by its `index` in the sheet's list).
 
 ```yaml
 sheets:

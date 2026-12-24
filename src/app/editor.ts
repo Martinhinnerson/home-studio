@@ -17,6 +17,7 @@ import { Overlay } from './overlay.ts';
 import { project, wallUnder, type WallLine } from './snap.ts';
 import { planPicks, planScene, type PlanHit, type PlanPickOptions } from './plan-pick.ts';
 import { sitePick } from './site-pick.ts';
+import { plantingAt } from './planting-logic.ts';
 import { hitSrc, terrainPick, terrainShape } from './terrain-edit.ts';
 import { anchor, follow, refOf, type SelectionAnchor } from './selection-set.ts';
 import { showSelection } from './selection-draw.ts';
@@ -371,6 +372,8 @@ export class Editor {
   /** What a pick in the viewport points at in the house file. */
   selectionFrom(extras: Record<string, any>, point?: [number, number, number]): Selection | null {
     if (!this.doc) return null;
+    const planted = /^site\.plantings\[(\d+)\](#\d+)?$/.exec(String(extras.src ?? ''));     // a plant of a planting, or the planting
+    if (planted) return this.plantingSel(Number(planted[1]));
     if (extras.uid && extras.role !== 'electrical') {
       const uid = String(extras.uid);
       const hit = this.doc.findItem(uid) ?? (uid.includes('/') ? this.doc.findItem(uid.split('/')[0]) : null);
@@ -401,6 +404,12 @@ export class Editor {
     if (/\.stairs\[\d+\]$/.test(src)) return { kind: 'stair', path, src, label: t('Stairs') };
     if (roofIndexOfSrc(src) !== null) return { kind: 'roof', path, src, label: t('Roof') };
     return { kind: 'entry', path, src, label: src };
+  }
+
+  /** A planting (site.plantings[i]), selected as a whole. */
+  plantingSel(i: number): Selection | null {
+    const path = ['site', 'plantings', i], p = this.doc?.get(path) as { name?: string } | undefined;
+    return p ? { kind: 'entry', path, src: `site.plantings[${i}]`, label: String(p.name ?? t('Planting')) } : null;
   }
 
   /** The wall (or its opening) of a floor at a point of the model: for the walls' shared objects,
@@ -477,6 +486,8 @@ export class Editor {
       // a terrain control first (#154): the site plan's drawn one (plan-terrain.ts), else its handles and lines
       const terrain = this.terrainPlanPick(ev, p);
       if (terrain) return { layer: 'items', src: terrain, d: 0, p };
+      const planted = plantingAt(this.shownHouse!, [p[0], p[1]], 6 * this.vp.metresPerPixel());
+      if (planted >= 0) return { layer: 'items', src: `site.plantings[${planted}]`, d: 0, p };
       const uid = sitePick(this.shownHouse!, p, 6 * this.vp.metresPerPixel());
       return uid ? { layer: 'items', uid, d: 0, p } : null;
     }
