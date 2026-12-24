@@ -139,6 +139,9 @@ async function example(browser: Browser, url: string, house: string, errors: str
     const set = (sel: string, value: string) => page.locator(sel).evaluate((el: HTMLInputElement, v) => {
       el.value = v; el.dispatchEvent(new Event('input', { bubbles: true })); el.dispatchEvent(new Event('change', { bubbles: true }));
     }, value);
+    // the whole house with its roof on, and back to the open floors (#414)
+    await control(page, house, 'whole-house', () => page.click('.render-floors [data-floor=outdoor]'));
+    assert.equal(await page.evaluate(() => (window as any).studio.render.viewer.getCamera().floor), 'outdoor');
     await page.click('.render-floors [data-floor=all]');
     await control(page, house, 'time-evening', () => set('[data-sim=time]', String(21 * 60 + 30)));
     await control(page, house, 'lamps-all-on', () => page.click('[data-sim=lamps-on]'));

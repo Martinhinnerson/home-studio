@@ -495,8 +495,9 @@ export class RenderMode {
     const el = this.q('.render-floors');
     el.replaceChildren();
     if (this.floor !== 'outdoor' && !(this.floor in floors)) this.floor = 'all';
-    for (const k of ['all', ...Object.keys(floors)]) {
-      const b = h('button', { type: 'button', 'data-floor': k, class: k === this.floor ? 'on' : '' }, k === 'all' ? t('All floors') : floors[k]?.name || k);
+    // 'outdoor' is the viewer's whole house: façades and the roof on (#414)
+    for (const k of ['outdoor', 'all', ...Object.keys(floors)]) {
+      const b = h('button', { type: 'button', 'data-floor': k, class: k === this.floor ? 'on' : '' }, k === 'outdoor' ? t('Whole house') : k === 'all' ? t('All floors') : floors[k]?.name || k);
       b.onclick = () => {
         this.floor = k;
         v.setFloor(k);
