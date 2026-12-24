@@ -108,7 +108,8 @@ async function workerScript(): Promise<string> {
 
 /** Local, isolated editor for tests and previews. Only serve explicitly selected examples. */
 /** dev: development features (the task list, fresh bundles). hmr: push reloads to open pages when source
- *  files change; off for a server people work in while agents edit the code (`bun run studio`). */
+ *  files change (`bun run dev:live`). Off otherwise: Bun's live-reload bundler can keep a file it read while git was
+ *  replacing it as an empty module, and the editor then fails to start until the server is restarted (#445). */
 /** Browser tests (test/browser/live.ts) shorten the live stream's heartbeat: HOME_STUDIO_HA_HEARTBEAT_MS. */
 function liveTimings(): { live?: { heartbeatMs: number; reconnectMs: number[] }; timeoutMs?: number } {
   const ms = Number(process.env.HOME_STUDIO_HA_HEARTBEAT_MS);
@@ -200,9 +201,9 @@ if (import.meta.main) {
   const houses = () => houseFolders(EXAMPLES, [...bundled(), ...extra]);
   for (const e of extra) if (!hasHouse(resolve(e))) console.warn(`no house.yaml in ${e}: left out`);
   const dev = process.env.NODE_ENV !== 'production';
-  const hmr = process.env.HOME_STUDIO_HMR !== '0';
+  const hmr = process.env.HOME_STUDIO_HMR === '1';
   const server = serveEditor(houses, PORT, dev, undefined, hmr);
-  if (dev && !hmr) console.log('live reload off: reload the page yourself to see code changes');
+  if (dev && !hmr) console.log('reload the page yourself to see code changes (bun run dev:live reloads it for you)');
   console.log(`home-studio editor: ${server.url}`);
   for (const [n, d] of houses()) console.log(`  ${server.url}?example=${encodeURIComponent(n)}   ${d}`);
 }

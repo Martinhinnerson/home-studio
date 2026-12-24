@@ -5,6 +5,7 @@ import { isRoofLevel } from '../core/roof-level.ts';
 import { ArrangeMenu } from './arrange-menu.ts';
 import type { Editor } from './editor.ts';
 import { keyText } from './shortcuts.ts';
+import { wallActions } from './tool-wall-edit.ts';
 import * as actions from './selection-actions.ts';
 import type { SelectTool } from './tools.ts';
 import { msg, t, tn } from './i18n.ts';
@@ -23,6 +24,7 @@ export class SelectionBar {
   private menu = el('div', 'menu');
   private notice = el('div', 'float pill');
   private arrange: ArrangeMenu;
+  private walls: HTMLElement;     // offset, extend, trim of one selected wall (#433)
   /** where the last click was, for "Next object underneath" (a floor point: it stays right when the view moves) */
   private last: [number, number] | null = null;
 
@@ -40,6 +42,9 @@ export class SelectionBar {
     const bar = document.getElementById('context-bar')!;
     bar.insertBefore(this.open, document.getElementById('tool-options'));
     ed.vp.el.append(this.menu, this.notice);
+    this.walls = wallActions(ed, 'wall-actions');
+    this.walls.hidden = true;
+    this.open.after(this.walls);
     this.arrange = new ArrangeMenu(ed, this.open);
     this.menu.addEventListener('keydown', (e) => this.key(e));
     document.addEventListener('pointerdown', (e) => {
@@ -137,6 +142,7 @@ export class SelectionBar {
     const { ed } = this, tool = this.tool();
     this.open.hidden = !ed.selection || tool !== 'select';
     if (this.open.hidden) this.show(false);
+    this.walls.hidden = this.open.hidden || ed.selected.length !== 1 || ed.selection!.kind !== 'wall';
     this.arrange.render(!this.open.hidden && ed.selected.length > 1);
     const { hidden, locked, isolated } = ed.states;
     this.notice.hidden = !hidden && !locked;

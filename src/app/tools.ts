@@ -24,6 +24,8 @@ import { cycleAt, toggle } from './selection-actions.ts';
 import { isSurface } from './selection-draw.ts';
 import { refOf } from './selection-set.ts';
 import { autoDims } from './plan-autodims.ts';
+import { sectionLines } from './section-line.ts';
+import { SectionTool } from './tool-section.ts';
 import { t } from './i18n.ts';
 
 export { MoveTool, Tool, WallTool, OpeningTool, RoomTool, PaintTool };
@@ -83,11 +85,12 @@ export class SelectTool extends MoveTool {
       if (!at) return;
       const object = this.target(at);
       this.ed.hover(object);
-      if (autoDims(this.ed)?.hover(object ? null : at)) this.vp.el.style.cursor = 'pointer';
+      const line = sectionLines(this.ed)?.hover(object ? null : at);
+      if (autoDims(this.ed)?.hover(object || line ? null : at) || line) this.vp.el.style.cursor = 'pointer';
     });
     this.over = ev;
   }
-  leave(): void { this.over = null; this.ed.hover(null); autoDims(this.ed)?.hover(null); }
+  leave(): void { this.over = null; this.ed.hover(null); autoDims(this.ed)?.hover(null); sectionLines(this.ed)?.hover(null); }
 
   down(ev: PointerEvent): boolean {
     if (this.vp.roof) return false;          // the roof level: a tap takes a roof, a drag moves the view (the Roof tool has the handles)
@@ -100,6 +103,8 @@ export class SelectTool extends MoveTool {
     this.points.bodyDrags = !this.passes(this.ed.selection);
     this.grabbing = this.points.down(ev);
     if (this.grabbing || this.handles.down(ev) || this.pressHandle(ev)) return true;
+    // an end of the selected section line (#439)
+    if (sectionLines(this.ed)?.down(ev, (e, anchor) => this.lock(this.snap(e), e, anchor)?.p ?? null)) return true;
     // an automatic dimension (#434), only where no object is: walls, things and name tags go first
     if (autoDims(this.ed)?.visible && !this.target(ev) && autoDims(this.ed)!.down(ev)) return true;
     const s = this.pressed(ev);
@@ -118,21 +123,23 @@ export class SelectTool extends MoveTool {
     return false;
   }
   drag(ev: PointerEvent): void {
-    if (autoDims(this.ed)?.dragging) autoDims(this.ed)!.drag(ev);
+    if (sectionLines(this.ed)?.dragging) sectionLines(this.ed)!.drag(ev);
+    else if (autoDims(this.ed)?.dragging) autoDims(this.ed)!.drag(ev);
     else if (this.handles.dragging) this.handles.drag(ev);
     else if (this.grabbing) this.points.drag(ev);
     else if (this.box.active) this.box.move(ev);
     else super.drag(ev);
   }
   up(ev: PointerEvent, moved: boolean): void {
+    if (sectionLines(this.ed)?.dragging) { sectionLines(this.ed)!.up(moved); return this.showSnap(null); }
     if (autoDims(this.ed)?.dragging) return autoDims(this.ed)!.up(moved);
     if (this.handles.dragging) { this.handles.up(ev, moved); if (!moved && ev.altKey) this.click(ev); return; }
     if (this.grabbing) { this.grabbing = false; return this.points.up(ev, moved); }
     if (this.box.active) { if (moved) return this.box.end(); this.box.cancel(); return this.click(ev); }
     super.up(ev, moved);
   }
-  cancel(): void { this.grabbing = false; this.handles.cancel(); this.box.cancel(); this.points.cancel(); autoDims(this.ed)?.cancel(); super.cancel(); }
-  deactivate(): void { this.leave(); this.handles.show(false); this.grabbing = this.box.armed = false; this.box.cancel(); this.points.deactivate(); autoDims(this.ed)?.select(null); super.deactivate(); }
+  cancel(): void { this.grabbing = false; this.handles.cancel(); this.box.cancel(); this.points.cancel(); autoDims(this.ed)?.cancel(); sectionLines(this.ed)?.cancel(); super.cancel(); }
+  deactivate(): void { this.leave(); this.handles.show(false); this.grabbing = this.box.armed = false; this.box.cancel(); this.points.deactivate(); autoDims(this.ed)?.select(null); sectionLines(this.ed)?.select(null); super.deactivate(); }
   click(ev: PointerEvent): void {
     if (this.vp.roof) return this.ed.select(this.ed.pickSelection(ev));
     if (ev.altKey) {
@@ -141,14 +148,16 @@ export class SelectTool extends MoveTool {
     }
     if (!ev.shiftKey) {
       const object = this.target(ev);
-      if (object) autoDims(this.ed)?.select(null);
+      // section lines and dimensions only where no object is
+      if (object) { autoDims(this.ed)?.select(null); sectionLines(this.ed)?.select(null); }
+      else if (sectionLines(this.ed)?.click(ev)) return void autoDims(this.ed)?.select(null);
       else if (autoDims(this.ed)?.click(ev)) return;
       return this.ed.select(object);
     }
     const s = this.ed.pickSelection(ev);        // adding is deliberate: floors and ground too
     if (s) toggle(this.ed, s);
   }
-  key(e: KeyboardEvent): boolean { return autoDims(this.ed)?.key(e) || super.key(e); }
+  key(e: KeyboardEvent): boolean { return sectionLines(this.ed)?.key(e) || autoDims(this.ed)?.key(e) || super.key(e); }
   dblclick(ev: MouseEvent): void {
     if (this.vp.roof) return;
     if (ev.shiftKey || ev.altKey) return;
@@ -236,6 +245,6 @@ export class MeasureTool extends Tool {
 
 export function makeTools(ed: Editor): Record<string, Tool> {
   const list = [new SelectTool(ed), new WallTool(ed), new OpeningTool(ed), new RoomTool(ed), new PaintTool(ed), new MeasureTool(ed), new DimensionTool(ed), new DevicesTool(ed), new RoofTool(ed)];
-  (list as Tool[]).push(new StairTool(ed), new GuideTool(ed));
+  (list as Tool[]).push(new StairTool(ed), new GuideTool(ed), new SectionTool(ed));
   return Object.fromEntries(list.map((t) => [t.name, t]));
 }

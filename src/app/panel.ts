@@ -1,3 +1,4 @@
+import { wallActions } from './tool-wall-edit.ts';
 import { DEVICE_KINDS, DEVICE_TYPE, FACING_LAMPS, LAMP_KINDS, POWER_KINDS } from '../core/edit-ops.ts';
 import { FLOOR_FIELDS } from '../core/ops/settings.ts';
 import { isDeviceSelection } from './tool-devices.ts';
@@ -30,6 +31,7 @@ import { icon } from './icons.ts';
 import { editRefusal, keepFocus, numberField, textField, watchFocus, type NumberRule, type Refusal } from './controls.ts';
 import { mountHaField } from './ha-picker.ts';
 import { describe, fmt, openingTitle } from './inspector.ts';
+import { openFrontView } from './section-view.ts';
 import { openingPresets } from './tool-opening-presets.ts';
 import { keepCentred } from './panel-rules.ts';
 import { flipDoor } from './door-flip.ts';
@@ -225,6 +227,7 @@ export class Panel {
     if (s.kind === 'item' && s.uid && itemPlace(value)) {
       act.append(iconBtn('turn', t('Turn 90°'), () => ed.edit((d) => applyCommands(d, [{op:'turn',id:s.uid!,deg:90}]))), btn(t('Turn −90°'), () => ed.edit((d) => applyCommands(d, [{op:'turn',id:s.uid!,deg:-90}]))));
     }
+    if (s.kind === 'wall') act.append(btn(t('Front view'), () => openFrontView(ed, s)));
     if (s.kind === 'opening') act.append(btn(t('Select wall'), () => ed.select(ed.selectionFrom({ src: s.wall }))));
     const del = iconBtn('trash', t('Delete {what}', { what: (s.kind === 'opening' || (s.kind === 'roof' && (roofAt(s.path)?.w ?? roofAt(s.path)?.k) !== undefined) ? d.title : isPointSelection(s) ? t('Point') : KIND_WORD[s.kind] ?? t('this')).toLowerCase() }), () => this.actions.remove());
     del.classList.add('danger');
@@ -306,6 +309,7 @@ export class Panel {
       if (Array.isArray(v.from) && Array.isArray(v.to)) add(t('Position'),
         this.row(t('Start'), this.num([...p, 'from', 0], v.from[0], 'x'), this.num([...p, 'from', 1], v.from[1], 'y')),
         this.row(t('End'), this.num([...p, 'to', 0], v.to[0], 'x'), this.num([...p, 'to', 1], v.to[1], 'y')));
+      if (ed.selected.length === 1) add(t('Change|wall'), wallActions(ed, 'actions'));   // #433
       const faces = v.finish && typeof v.finish === 'object' && !Array.isArray(v.finish) ? Object.entries(v.finish).filter(([, m]) => typeof m === 'string') : [];
       add(t('Finish|surface'),
         this.row(t('Inside'), ...this.mat([...p, 'material'], v.material, 'wall')),

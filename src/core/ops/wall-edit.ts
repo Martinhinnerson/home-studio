@@ -245,7 +245,7 @@ export function offsetWall(doc: HouseDocument, t: WallT, distance: number, o: Of
   const side = { distance: r3(Math.abs(d)), side: d > 0 ? 'left' : 'right' };
   if (o.copy === false) {
     if (c.walls.length === 1) {
-      const by = mul(left(unit(sub(...wallLine(raw, t)))), d);
+      const [a, b] = wallLine(raw, t), by = mul(left(unit(sub(b, a))), d);
       return { id, ...side, ...moveWall(doc, t, rp(by)) };
     }
     return { id, ...side, chain, ...moveChain(doc, t.fi, c, q) };

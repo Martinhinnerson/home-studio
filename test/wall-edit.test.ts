@@ -122,6 +122,13 @@ describe('wall.offset', () => {
     expect(r.change.chain).toHaveLength(4);
   });
 
+  test('copy: false moves a single wall to the side asked for, whichever way it runs', () => {
+    for (const first of [w(0, 0, 10, 0), w(10, 0, 0, 0)]) {
+      const r = stage(wrap([first, ...SHELL.slice(1)]), { op: 'wall.offset', wall: 'main.walls[0]', distance: 1, side: 'n', copy: false });
+      expect([r.walls[0].from[1], r.walls[0].to[1]]).toEqual([1, 1]);
+    }
+  });
+
   test('copy: false moves an open chain with a reversed wall; a stem on it and joined walls follow', () => {
     // C runs from its far end to the corner (reversed in the chain), then A, then B; D is a stem on A;
     // two walls at B's far end stop the chain there and follow it

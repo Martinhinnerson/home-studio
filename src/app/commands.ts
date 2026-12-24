@@ -93,6 +93,7 @@ export type EditCommand = Base & (
   | { op: 'stairwell.set'; stair?: string; [field: string]: unknown }
   | underlayOps.UnderlayCommand
   | viewOps.ViewCommand
+  | sectionOps.SectionCommand
   | { op: 'feature.add' | 'feature.set' | 'feature.delete' | 'gate.add' | 'gate.set' | 'gate.delete' | 'ground.add'; feature?: string; gate?: string; [field: string]: unknown }
   | { op: 'roof.add' | 'roof.set'; roof?: string; [field: string]: unknown }
   | { op: 'roof.delete'; roof: string }

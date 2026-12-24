@@ -145,6 +145,24 @@ main { display: grid; grid-template-columns: minmax(0, 1fr) 320px; min-height: 0
 #autodim-bar[hidden] { display: none; }
 #autodim-bar button { padding: 3px 10px; border-radius: 10px; }
 #auto-dims-show { margin: 2px 0 4px; }
+/* section lines on the plan, their bar, and the drawing over the viewport (#439) */
+#plan-sections { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; overflow: hidden; }
+.gliding #plan-sections, .rendering #plan-sections, .rendering #section-bar { visibility: hidden; }
+#section-bar { position: absolute; z-index: 3; display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; width: max-content; max-width: calc(100% - 16px); box-sizing: border-box; padding: 4px 6px 4px 12px; border-radius: 14px; background: var(--panel); color: var(--fg); border: 1px solid var(--line); box-shadow: 0 4px 16px #1c2a2230; font-size: 12.5px; }
+#section-bar[hidden] { display: none; }
+#section-bar label { display: flex; align-items: center; gap: 6px; }
+#section-bar input { width: 9em; }
+#section-bar button { padding: 3px 10px; border-radius: 10px; }
+#section-view { position: absolute; z-index: 6; left: 8px; right: 8px; bottom: 8px; height: 70%; display: flex; flex-direction: column; background: #fff; color: var(--fg); border: 1px solid var(--line); border-radius: 14px; box-shadow: 0 6px 28px #1c2a2240; overflow: hidden; touch-action: auto; }
+#section-view .head { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; padding: 6px 8px 6px 14px; border-bottom: 1px solid var(--line); background: var(--panel); }
+#section-view h2 { margin: 0 auto 0 0; font-size: 13.5px; }
+#section-view .faces { display: flex; gap: 4px; }
+#section-view .faces:empty { display: none; }
+#section-view button { padding: 3px 10px; border-radius: 10px; }
+#section-view button.on { background: var(--btn-on); color: #fff; }
+#section-view .paper { flex: 1; min-height: 0; overflow: auto; }
+#section-view img { display: block; width: 100%; height: 100%; object-fit: contain; }
+#section-view.zoomed img { width: 300%; height: auto; max-width: none; }
 .label.dim { background: rgba(10,14,20,.82); color: #ffd54f; border-radius: 8px; box-shadow: 0 1px 3px rgba(0,0,0,.35); font-size: 11px; padding: 1px 4px; font-variant-numeric: tabular-nums; }
 .label.dim.clear { color: #ffab91; }
 
@@ -871,4 +889,18 @@ dialog.underlay-save button { margin-right: 8px; min-height: 40px; }
 @media (max-width:620px) {
   .versions-dialog .ver-cols { grid-template-columns:minmax(0, 1fr); }
   .versions-dialog .ver-list { max-height:30dvh; }
+}
+
+/* #433: a selected wall's offset, extend and trim */
+.wall-actions { display: flex; gap: 6px; }
+.wall-actions[hidden] { display: none; }
+/* on a phone the plan is what is pointed at: the properties step aside and the options take the width, as for the underlay (#377) */
+@media (max-width: 820px) {
+  main:has(#context-bar[data-tool=wall-edit]) { grid-template-rows: 1fr; }
+  main:has(#context-bar[data-tool=wall-edit]) > #panel { display: none; }
+}
+@container vp (max-width: 700px) {
+  #context-bar[data-tool=wall-edit] { right: 10px; }
+  #viewport:has(#context-bar[data-tool=wall-edit])[style*="--ctx-h"] :is(#nav, #floors) { bottom: calc(var(--ctx-h) + 18px); }
+  #viewport:has(#context-bar[data-tool=wall-edit])[style*="--ctx-h"] #display-options { bottom: calc(var(--ctx-h) + 68px); }
 }

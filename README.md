@@ -62,7 +62,7 @@ bun install
 bun run dev
 ```
 
-Open the address it prints. To list your own houses next to the samples, name their folders: `bun run dev ~/houses/cabin`.
+Open the address it prints. To list your own houses next to the samples, name their folders: `bun run dev ~/houses/cabin`. Reload the page to see code changes; `bun run dev:live` reloads it for you, but can break the open editor when git replaces files under it.
 
 ### Online or local?
 
