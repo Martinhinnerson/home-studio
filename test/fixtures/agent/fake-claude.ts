@@ -6,7 +6,6 @@
 // resumed, "offers-a-tool" lists one at start.
 import { readFileSync, appendFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { propose } from '../../../src/cli/proposal-store.ts';
 
 const argv = process.argv.slice(2);
 const stdin = await Bun.stdin.text();
@@ -38,6 +37,7 @@ if (stdin.includes('propose')) {
   const house = join(config.mcpServers['home-studio'].args.at(-1), 'house.yaml');
   const text = readFileSync(house);
   const revision = new Bun.CryptoHasher('sha256').update(text).digest('base64url');
+  const { propose } = await import('../../../src/cli/proposal-store.ts');   // only here: it loads the whole house code
   await propose(house, { title: 'Bigger cabinet', reason: 'test', ops: [{ op: 'move', id: 'cabinet', at: [2, 2] }] }, revision);
 }
 out({ type: 'user', parent_tool_use_id: null, message: { content: [{ type: 'tool_result', tool_use_id: 't1', content: 'ok' }] } });

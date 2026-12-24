@@ -195,6 +195,14 @@ MCP server but `home-studio` (and Codex's own MCP-resource helpers) stops the tu
   (Those turns used the developer's `~/.codex` for the login, which on that machine has no skills or AGENTS.md
   outside `.system`; the shipped provider uses its own folder.)
 
+**One-shot tasks (#431).** `codexTaskArgs` has no MCP server, turns off Codex's question tool, and uses a catalog where
+no model has `tool_mode` (the script runner) or tool search (`taskCatalog`). `verifyNoTools` requires that
+`codex debug prompt-input` then offers nothing; otherwise the chat still works and `tasks` is false. The chat's check of
+the same Codex must pass first: it finds the runner in the same place, so a tool would be seen. During a task only
+messages and reasoning are allowed. Evidence (codex-cli 0.179.0, 2026-12-24): the check gives nothing with these settings
+and `functions/exec`, `functions/wait` with the runner left in; against a local stand-in for the model API the request
+held no tools, and a forced call to `exec` was refused by Codex ("unsupported custom tool call"). No real answer was asked for.
+
 Not verified: a turn through the dev server with a real Home Studio login folder (needs the owner to sign in), Stop
 against a real `codex` (tested with the stand-in), and Linux or Windows (the probes ran on macOS).
 

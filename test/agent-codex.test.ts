@@ -8,7 +8,11 @@ import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { SYSTEM_PROMPT } from '../src/agent/claude.ts';
-import { allowedItem, checkCodexHome, codexArgs, codexEnv, createCodexProvider, DISABLED_FEATURES, stripCatalog, verifyTools, withHistory } from '../src/agent/codex.ts';
+import { allowedItem, checkCodexHome, codexArgs, codexEnv, codexTaskArgs, createCodexProvider, DISABLED_FEATURES, stripCatalog, taskCatalog, verifyNoTools, verifyTools, withHistory } from '../src/agent/codex.ts';
+import { parseTaskRequest } from '../src/agent/tasks/index.ts';
+import { EXAMPLE, SYSTEM } from '../src/agent/tasks/furniture.ts';
+import { runTask } from '../src/agent/tasks/run.ts';
+import type { TaskEvent } from '../src/agent/task-protocol.ts';
 import { AgentSessions, contextText, revisionOf } from '../src/agent/sessions.ts';
 import { createAgentApi } from '../src/app/agent-api.ts';
 import type { AgentEvent, ChatRequest } from '../src/agent/protocol.ts';
@@ -23,7 +27,7 @@ const bins: Record<string, string> = {};
 beforeAll(async () => {
   base = await mkdtemp(join(tmpdir(), 'hs-codex-'));
   log = join(base, 'codex.log');
-  for (const mode of ['isolated', 'shell', 'skills']) {
+  for (const mode of ['isolated', 'shell', 'skills', 'tasktool']) {
     bins[mode] = join(base, `codex-${mode}`);
     await writeFile(bins[mode]!, `#!/bin/sh\nexec "${process.execPath}" "${FAKE}" "${log}" ${mode} "$@"\n`, { mode: 0o755 });
   }
@@ -134,21 +138,23 @@ describe('the Codex command', () => {
 
 describe('the Codex provider, against a stand-in codex', () => {
   test('info: offered only when the isolation check passes and Home Studio\'s login is ready', async () => {
-    const ok = await provider().info();
-    expect(ok).toMatchObject({ id: 'codex', available: true, version: 'codex-cli 9.9.9' });
-    expect(ok.destination).toContain('OpenAI');
-    expect(ok.destination).toContain('gpt-test');
-    expect(await provider({ bin: bins.shell }).info()).toMatchObject({ available: false, note: expect.stringContaining('offers exec_command through exec') });
-    expect(await provider({ bin: bins.skills }).info()).toMatchObject({ available: false, note: expect.stringContaining('lists skills') });
-    expect(await provider({ bin: join(base, 'missing') }).info()).toMatchObject({ available: false });
-    expect(await provider({ codexHome: join(base, 'nowhere') }).info()).toMatchObject({ available: false, note: expect.stringContaining('codex login') });
-    const out = join(base, 'signed-out'); mkdirSync(out, { recursive: true });
-    expect(await provider({ codexHome: out }).info()).toMatchObject({ available: false, note: expect.stringContaining('codex login') });
-    const leaky = join(base, 'leaky'); mkdirSync(leaky, { recursive: true }); writeFileSync(join(leaky, 'config.toml'), '');
-    expect(await provider({ codexHome: leaky }).info()).toMatchObject({ available: false, note: expect.stringContaining('config.toml') });
-    expect(await provider({ model: 'gpt-nope' }).info()).toMatchObject({ available: false, note: expect.stringContaining('gpt-nope') });
+    const signedOut = join(base, 'signed-out'), leaky = join(base, 'leaky');
+    for (const d of [signedOut, leaky]) mkdirSync(d, { recursive: true });
+    writeFileSync(join(leaky, 'config.toml'), '');
+    const [ok, shell, skills, missing, nowhere, out, config, model] = await Promise.all([{}, { bin: bins.shell }, { bin: bins.skills }, { bin: join(base, 'missing') },
+      { codexHome: join(base, 'nowhere') }, { codexHome: signedOut }, { codexHome: leaky }, { model: 'gpt-nope' }].map((o) => provider(o).info()));
+    expect(ok!).toMatchObject({ id: 'codex', available: true, version: 'codex-cli 9.9.9' });
+    expect(ok!.destination).toContain('OpenAI');
+    expect(ok!.destination).toContain('gpt-test');
+    expect(shell).toMatchObject({ available: false, note: expect.stringContaining('offers exec_command through exec') });
+    expect(skills).toMatchObject({ available: false, note: expect.stringContaining('lists skills') });
+    expect(missing).toMatchObject({ available: false });
+    expect(nowhere).toMatchObject({ available: false, note: expect.stringContaining('codex login') });
+    expect(out).toMatchObject({ available: false, note: expect.stringContaining('codex login') });
+    expect(config).toMatchObject({ available: false, note: expect.stringContaining('config.toml') });
+    expect(model).toMatchObject({ available: false, note: expect.stringContaining('gpt-nope') });
     // the check ran with an empty login folder and the turn's own settings
-    const check = (await calls()).find((c) => c.argv[0] === 'debug' && c.argv[1] === 'prompt-input');
+    const check = (await calls()).find((c) => c.argv[0] === 'debug' && c.argv[1] === 'prompt-input' && c.argv.some((a: string) => a.startsWith('mcp_servers.')));
     expect(check.argv).toContain('--disable');
     expect(check.argv).toContain('mcp_servers.home-studio.required=true');
     expect(check.env.CODEX_HOME).not.toBe(home);
@@ -234,4 +240,71 @@ describe('the Codex provider, against a stand-in codex', () => {
     expect(await ids({ fake: true, codex: { bin: bins.isolated } })).toEqual(['claude', 'codex', 'fake']);
     expect(await ids({ fake: false, codex: false })).toEqual(['claude']);
   });
+});
+
+describe('one-shot tasks with Codex (#431)', () => {
+  const jpeg = Buffer.from([0xff, 0xd8, 0xff, 0xda, 0x00, 0x02, 0xff, 0xd9]).toString('base64');
+  async function task(input: object, p = provider(), signal = new AbortController().signal) {
+    const events: TaskEvent[] = [];
+    await runTask({ turnMs: 15_000 }, p, parseTaskRequest({ provider: 'codex', kind: 'furniture', input }, ['codex']), await sessions({ providers: [p] }).reserve(), (e) => events.push(e), signal);
+    return events;
+  }
+  beforeAll(() => writeFileSync(join(base, 'answer.json'), JSON.stringify(EXAMPLE)));
+
+  test('exact argv: the chat\'s limits, no MCP server, no question tool', () => {
+    const o = { bin: 'c', model: 'm', catalog: 'x', folder: '/f', systemPrompt: 'S' };
+    const chat = codexArgs(o), one = codexTaskArgs(o);
+    expect(one.join(' ')).not.toContain('mcp_servers');
+    const kept = chat.filter((a, i) => !a.startsWith('mcp_servers.') && !chat[i + 1]?.startsWith('mcp_servers.'));
+    expect(one).toEqual([...kept.slice(0, -1), '-c', 'tools.experimental_request_user_input.enabled=false', '-']);
+  });
+
+  test('verifyNoTools: not one tool, and only on output that shows the message', () => {
+    const user = { type: 'message', role: 'user', content: [{ type: 'input_text', text: 'hello' }] };
+    const offer = (...items: object[]) => verifyNoTools(JSON.stringify([...items, user]), 'hello');
+    expect(offer()).toEqual([]);
+    expect(offer({ type: 'additional_tools', tools: [] })).toEqual([]);
+    expect(offer({ type: 'additional_tools', tools: [{ type: 'tool_search' }, { type: 'namespace', name: 'functions', tools: [{ name: 'exec' }] }] })).toEqual(['offers tool_search', 'offers functions/exec']);
+    expect(offer({ type: 'additional_tools', tools: { exec: {} } })).toEqual(['offers ?']);
+    expect(offer({ type: 'message', role: 'developer', content: [], tools: [{ name: 'x' }] })).toEqual(['offers x']);
+    expect(offer({ type: 'something_new' })).toEqual(['has something_new']);
+    expect(offer({ type: 'message', role: 'developer', content: [{ text: '<skills_instructions>' }] })).toEqual(['lists skills']);
+    expect(verifyNoTools('[]', 'hello')).toEqual(['does not show the message']);
+    expect(verifyNoTools('{}', 'hello')).toHaveLength(1);
+    expect(verifyNoTools('nope', 'hello')).toHaveLength(1);
+  });
+
+  test('the catalog loses the script runner and tool search', () => {
+    expect(JSON.parse(taskCatalog('{"models":[{"slug":"a","tool_mode":"code_mode_only","supports_search_tool":true}]}')).models).toEqual([{ slug: 'a', supports_search_tool: false }]);
+  });
+
+  test('offered only when no tool is left; else chat still works and says so', async () => {
+    const [ok, no] = await Promise.all([provider().info(), provider({ bin: bins.tasktool }).info()]);
+    expect(ok).toMatchObject({ available: true, tasks: true, taskDestination: expect.stringContaining('OpenAI') });
+    expect(ok.note).not.toContain('Claude Code');
+    expect(no).toMatchObject({ available: true, tasks: false, note: expect.stringContaining('need Claude Code') });
+    expect((await task({ text: 'a chair' }, provider({ bin: bins.tasktool }))).at(-1)).toMatchObject({ type: 'error', code: 'unavailable' });
+  }, 20_000);
+
+  test('asked again with what was said and the pictures; the answer is the last message', async () => {
+    const ev = await task({ text: 'bad chair', photos: [{ type: 'image/jpeg', data: jpeg }] });
+    expect(ev.map((e) => (e.type === 'step' ? e.step : e.type))).toEqual(['asking', 'checking', 'fixing', 'checking', 'result', 'done']);
+    expect(ev.at(-1)).toEqual({ type: 'done', usage: { inputTokens: 20, outputTokens: 6 } });
+    const [a, b] = (await calls()).filter((c) => c.argv[0] === 'exec').slice(-2);
+    for (const c of [a, b]) {
+      expect(c.argv).toContain(`developer_instructions=${JSON.stringify(SYSTEM)}`);
+      expect(c.argv.filter((x: string) => x === '-i')).toHaveLength(1);
+      expect(c.argv.join(' ')).not.toContain('bad chair');
+      expect(c.env.CODEX_HOME).toBe(home);
+    }
+    expect(b.stdin).toStartWith('[Earlier in this conversation]');
+    expect(b.stdin).toContain('That answer cannot be used');
+  }, 20_000);
+
+  test('a tool used all the same stops it; Stop ends it', async () => {
+    expect((await task({ text: 'shell' })).at(-1)).toMatchObject({ type: 'error', message: expect.stringContaining('none is allowed (tool_call exec)') });
+    const stop = new AbortController();
+    setTimeout(() => stop.abort(), 400);
+    expect((await task({ text: 'hang' }, provider(), stop.signal)).at(-1)).toEqual({ type: 'error', code: 'provider_failed', message: 'stopped' });
+  }, 20_000);
 });

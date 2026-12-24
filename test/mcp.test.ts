@@ -279,27 +279,33 @@ describe('proposals', () => {
     const c = await start(dir).init(), before = await readFile(file);
     const call = (args: object) => c.call('proposal', args);
     const same = async (args: object, ...argv: string[]) => {
-      const got = json(await call(args)), want = JSON.parse((await cli('propose', other, ...argv)).out);
+      const [got, want] = await Promise.all([call(args).then(json), cli('propose', other, ...argv).then((r) => JSON.parse(r.out))]);
       expect(timeless(got)).toEqual(timeless(want));
       return got;
     };
     const create = { action: 'create', expect: revision, proposal: input };
-    const made = JSON.parse((await cliIn(JSON.stringify(input), 'propose', other, 'create', '--expect', revision)).out);
-    expect(timeless(json(await call(create)))).toEqual(timeless(made));
+    const [made, byTool] = await Promise.all([cliIn(JSON.stringify(input), 'propose', other, 'create', '--expect', revision).then((r) => JSON.parse(r.out)), call(create).then(json)]);
+    expect(timeless(byTool)).toEqual(timeless(made));
     expect(made.id).toBe(id);
     // a model sends what it was looking at: create ignores it
     expect(json(await call({ ...create, expect: 'stale', floor: 'ground', preview: true })).error).toMatchObject({ code: 'stale_revision' });
-    await same({ action: 'list' }, 'list');
-    await same({ action: 'show', id, ops: true }, 'show', id, '--ops');
-    await same({ action: 'show', id, groups: 'widen' }, 'show', id, '--groups', 'widen');
-    await same({ action: 'check', id }, 'check', id);
-    expect((await same({ action: 'show', id, groups: 'after' }, 'show', id, '--groups', 'after')).error).toMatchObject({ code: 'missing_dependency', groups: ['open', 'after'] });
-    expect((await same({ action: 'show', id, groups: 'nope' }, 'show', id, '--groups', 'nope')).error).toMatchObject({ code: 'not_found', groups: ['open', 'widen', 'after'] });
-    expect((await same({ action: 'show', id: 'none' }, 'show', 'none')).error.code).toBe('not_found');
+    // these only read, so they run side by side
+    const [, , , , needs, unknown, none] = await Promise.all([
+      same({ action: 'list' }, 'list'),
+      same({ action: 'show', id, ops: true }, 'show', id, '--ops'),
+      same({ action: 'show', id, groups: 'widen' }, 'show', id, '--groups', 'widen'),
+      same({ action: 'check', id }, 'check', id),
+      same({ action: 'show', id, groups: 'after' }, 'show', id, '--groups', 'after'),
+      same({ action: 'show', id, groups: 'nope' }, 'show', id, '--groups', 'nope'),
+      same({ action: 'show', id: 'none' }, 'show', 'none'),
+    ]);
+    expect(needs.error).toMatchObject({ code: 'missing_dependency', groups: ['open', 'after'] });
+    expect(unknown.error).toMatchObject({ code: 'not_found', groups: ['open', 'widen', 'after'] });
+    expect(none.error.code).toBe('not_found');
     expect(json(await call({ ...create, expect: 'stale' })).error).toMatchObject({ code: 'stale_revision', revision });
 
-    const png = join(base, 'proposal.png'), shown = await call({ action: 'show', id, preview: true });
-    await cli('propose', other, 'show', id, '--preview', png);
+    const png = join(base, 'proposal.png');
+    const [shown] = await Promise.all([call({ action: 'show', id, preview: true }), cli('propose', other, 'show', id, '--preview', png)]);
     expect(shown.content[0]).toMatchObject({ type: 'image', mimeType: 'image/png' });
     expect(Buffer.from(shown.content[0].data, 'base64').equals(await readFile(png))).toBe(true);
     expect(json(shown).preview).toMatchObject({ view: 'plan' });
@@ -325,8 +331,7 @@ describe('proposals', () => {
     const c = await start(dir, '--write').init(), before = await readFile(file);
     const call = async (args: object) => json(await c.call('proposal', args));
     const propose = async (...argv: string[]) => JSON.parse((await cli('propose', other, ...argv)).out);
-    await call({ action: 'create', expect: revision, proposal: input });
-    await cliIn(JSON.stringify(input), 'propose', other, 'create', '--expect', revision);
+    await Promise.all([call({ action: 'create', expect: revision, proposal: input }), cliIn(JSON.stringify(input), 'propose', other, 'create', '--expect', revision)]);
 
     expect((await call({ action: 'accept', id })).error.message).toContain('accept needs expect');
     expect((await call({ action: 'accept', id, expect: 'stale' })).error).toMatchObject({ code: 'stale_revision', revision });

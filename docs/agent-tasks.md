@@ -11,9 +11,8 @@ only, on the development server; the contract is `src/agent/task-protocol.ts`.
 stops it. Refused requests get one `error` line with a status, as the chat's do (`docs/agent-chat.md`). Unknown fields
 are refused. `change` needs `text`; otherwise at least one of text, link and photos. Sizes given must hold in the answer.
 
-`GET /api/agent` says `tasks: true` for providers that can do this: Claude Code and the fake. **Codex cannot yet**: its
-safety check (`verifyTools`) requires its script runner over an MCP server, and a task has neither. Fake answers: a shelf
-of the given size; text with `bad` is wrong once, `never` always, `slow` waits, `fail` fails.
+`GET /api/agent` says `tasks: true` for providers that can do this: Claude Code, the fake, and Codex when its check finds
+no tool left (`verifyNoTools`, `docs/agent-chat.md`, "One-shot tasks"). Fake answers: a shelf of the given size; text with `bad` is wrong once, `never` always, `slow` waits, `fail` fails.
 
 The person's own library needs no AI (`src/app/library-api.ts`): `GET /api/library/models` → `{models, warnings}`,
 `PUT`/`DELETE /api/library/models/<id>`, one file each in `<config>/library/` (`HOME_STUDIO_CONFIG` moves it). A file
@@ -25,6 +24,8 @@ that cannot be read is left out and named in `warnings`. `/api/features` says `l
   this computer. The same limit of answers at once, shared with the chat. Each answer has `TASK_LIMITS.turnMs`.
 - Claude Code runs `claudeTaskArgs`: no MCP server, `--tools ""`, no settings; should it list or call a tool anyway, it
   is stopped. It works in a new private folder. Folder and transcript are removed when the task ends. Nothing is logged.
+- Codex runs `codexTaskArgs`: the chat's limits, no MCP server, and a model catalog without the script runner and tool
+  search. It keeps no session; asking again repeats what was said and the pictures from the task's own folder.
 - The answer is one JSON object that passes the model check, or it is asked for again (`TASK_LIMITS.retries`). Nothing
   else comes back, so text on a page can at most spoil the piece.
 
