@@ -2,7 +2,7 @@
 // (lawns, paving, decks, beds, ponds, terraces). Reads the house file's list into SiteFeature
 // (src/core/spec.ts) with every default filled in, and says clearly what is wrong with an entry.
 
-import type { AreaFeatureType, Gate, PathProfile, Railing, LineFeatureType, P2, Side, SiteFeature } from './spec.ts';
+import type { AreaFeatureType, Gate, PathProfile, Railing, Retain, LineFeatureType, P2, Side, SiteFeature } from './spec.ts';
 import { selfCrossing } from '../geom/opening-shapes.ts';
 import { ccw, clean, lengthOf } from '../geom/site-shape.ts';
 
@@ -209,16 +209,41 @@ function feature(e: unknown, src: string, uid: string, floorIds: string[], fail0
 export const STYLES = ['picket', 'board', 'panel', 'mesh', 'glass', 'bars'] as const;
 
 /** `retain: {upper, lower}` (#160): the ground's height above grade on the wall's left and right side. */
-function retain(v: unknown, fail: Fail): { upper: number; lower: number } {
+function retain(v: unknown, fail: Fail): Retain {
   if (!isObj(v)) fail('retain must be {upper, lower}: the ground\'s height above the garden\'s level on the wall\'s left (upper) and right (lower) side, looking along it');
   const o = v as Record<string, unknown>;
-  for (const k of Object.keys(o)) if (k !== 'upper' && k !== 'lower') fail(`retain: '${k}' is not a key (upper, lower)`);
+  for (const k of Object.keys(o)) if (k !== 'upper' && k !== 'lower' && k !== 'stations') fail(`retain: '${k}' is not a key (upper, lower, stations)`);
   const n = (k: 'upper' | 'lower') => {
     const x = o[k] ?? 0;
     if (typeof x !== 'number' || !Number.isFinite(x)) fail(`retain.${k} must be a number (metres above the garden's level), got ${JSON.stringify(o[k])}`);
     return x as number;
   };
-  return { upper: n('upper'), lower: n('lower') };
+  const out: Retain = { upper: n('upper'), lower: n('lower') };
+  if (o.stations !== undefined && o.stations !== null) {
+    if (!Array.isArray(o.stations) || o.stations.length < 2) fail('retain.stations must be a list of at least 2 {at, upper, lower}: the heights at metres along the wall');
+    const st = (o.stations as unknown[]).map((s, i) => {
+      if (!isObj(s)) return fail(`retain.stations[${i}] must be {at, upper, lower}`);
+      for (const k of Object.keys(s)) if (k !== 'at' && k !== 'upper' && k !== 'lower') fail(`retain.stations[${i}]: '${k}' is not a key (at, upper, lower)`);
+      for (const k of ['at', 'upper', 'lower']) if (typeof s[k] !== 'number' || !Number.isFinite(s[k])) fail(`retain.stations[${i}].${k} must be a number`);
+      if ((s.at as number) < 0) fail(`retain.stations[${i}].at must be 0 or more (metres along the wall)`);
+      return { at: s.at as number, upper: s.upper as number, lower: s.lower as number };
+    });
+    for (let i = 1; i < st.length; i++) if (!(st[i].at > st[i - 1].at)) fail('retain.stations must run along the wall: each "at" greater than the one before');
+    out.stations = st;
+  }
+  return out;
+}
+
+/** A retaining wall's heights at `s` metres along its line: linear between its stations (held beyond the first and last), else constant. */
+export function retainAt(r: Retain, s: number): { upper: number; lower: number } {
+  const st = r.stations;
+  if (!st?.length || s <= st[0].at) return st?.length ? { upper: st[0].upper, lower: st[0].lower } : { upper: r.upper, lower: r.lower };
+  for (let i = 1; i < st.length; i++) if (s <= st[i].at) {
+    const a = st[i - 1], b = st[i], u = (s - a.at) / (b.at - a.at);
+    return { upper: a.upper + (b.upper - a.upper) * u, lower: a.lower + (b.lower - a.lower) * u };
+  }
+  const e = st[st.length - 1];
+  return { upper: e.upper, lower: e.lower };
 }
 
 /** `railing: true`, or {style, height, material, sides, gaps}: fence styles round a deck's or terrace's free sides. */

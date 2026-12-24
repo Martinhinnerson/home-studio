@@ -3,8 +3,10 @@
 // than a limit, and proposes a #160 retaining wall (`retain: {upper, lower}`) along each run, offset slightly outward.
 // Each suggestion carries its height profile and a check at both ends. Insertion is `suggestionCommands`: ordinary
 // `feature.add` ops, so it goes through the edit/undo system and the caller decides which suggestions to accept.
-import type { House, P2 } from '../core/spec.ts';
-import { groundAt, solveTerrain, type TerrainGrid } from './terrain.ts';
+import type { House, P2, Retain } from '../core/spec.ts';
+import { groundAt, segInBox, solveTerrain, type TerrainGrid } from './terrain.ts';
+import { highestUnder } from './terrain-drape.ts';
+import { ccw, inside } from './site-shape.ts';
 
 export interface SuggestOptions {
   /** The steepest ground left alone, rise over run (default 0.5 = 1:2 = 50 %). */
@@ -21,17 +23,19 @@ export interface SuggestOptions {
   splitTol?: number;
   /** Runs shorter than this are dropped, m (default 1). */
   minLength?: number;
+  /** A deck, terrace or ramp edge standing more than this above the ground beside it gets a wall, m (default 0.5). */
+  minDrop?: number;
 }
 
 export interface WallEnd { at: P2; step: number; status: 'meets-ground' | 'open' | 'joins-next' | 'joins-previous' }
 export interface WallSuggestion {
   id: string;
   /** What it stands beside: the pad's name or the path's uid, and which edge of a path. */
-  source: string; kind: 'pad' | 'path';
+  source: string; kind: 'pad' | 'path' | 'deck' | 'ramp';
   /** The wall's centre line: the pad (or path) is on its left; the ground beyond on its right. */
   path: P2[]; closed: boolean;
   /** The #160 heights above grade: upper = the pad side (left), lower = the ground beyond (right). */
-  retain: { upper: number; lower: number };
+  retain: Retain;
   /** The level difference along the run, at each station. */
   profile: { at: number; step: number }[];
   heights: { start: number; end: number; max: number; mean: number };
@@ -40,10 +44,15 @@ export interface WallSuggestion {
   ends: [WallEnd, WallEnd] | null;
   reason: string;
   warnings: string[];
+  /** The wall's parapet above its higher side (#160 `height`, default 0) and its thickness (default: a garden wall's). */
+  parapet?: number; thickness?: number;
+  /** Why it cannot be inserted (outside the parcel, across the house); empty when it can. */
+  rejected: string[];
 }
 
 interface Station { p: P2; q: P2; n: P2; at: number; corner: boolean }
-interface Source { id: string; name: string; kind: 'pad' | 'path'; pts: P2[]; closed: boolean }
+/** `levelAt`: a source that stands above the ground (a deck, a ramp) has its own level at a point, above grade. */
+interface Source { id: string; name: string; kind: 'pad' | 'path' | 'deck' | 'ramp'; pts: P2[]; closed: boolean; levelAt?: (p: P2) => number }
 
 const D = 0.5;   // window the slope is measured over, m (about a grid cell)
 const sub = (a: P2, b: P2): P2 => [a[0] - b[0], a[1] - b[1]];
@@ -67,7 +76,7 @@ function offsetLine(pts: P2[], w: number): P2[] {
   });
 }
 
-function sources(house: House): Source[] {
+function sources(house: House, grid: TerrainGrid): Source[] {
   const out: Source[] = [];
   for (const l of house.site.terrain?.lines ?? []) {
     if (!(l.flat && l.closed) || l.derived || l.points.length < 3) continue;
@@ -81,6 +90,28 @@ function sources(house: House): Source[] {
     // each edge, walked with the path on its left: the right edge forwards, the left edge backwards
     out.push({ id: `${f.uid}:right`, name: `${f.name || f.uid} (right edge)`, kind: 'path', pts: offsetLine(f.points, -w), closed: false });
     out.push({ id: `${f.uid}:left`, name: `${f.name || f.uid} (left edge)`, kind: 'path', pts: offsetLine(f.points, w).reverse(), closed: false });
+  }
+  for (const f of house.site.features ?? []) {
+    if ((f.type !== 'deck' && f.type !== 'terrace') || f.level || f.points.length < 3) continue;
+    const pts = ccw(f.points) as P2[], top = highestUnder(grid, pts) + f.z + (f.height ?? 0) - house.site.grade;
+    out.push({ id: f.uid, name: f.name || f.uid, kind: 'deck', pts, closed: true, levelAt: () => top });
+  }
+  for (const r of house.site.ramps ?? []) {
+    if (r.points.length < 2 || r.levels.length !== r.points.length) continue;
+    const w = r.width / 2, cum = [0];
+    for (let k = 1; k < r.points.length; k++) cum.push(cum[k - 1] + len(sub(r.points[k], r.points[k - 1])));
+    const levelAt = (p: P2) => {   // the surface's height at the nearest point of the centre line
+      let best = Infinity, lv = r.levels[0];
+      for (let k = 1; k < r.points.length; k++) {
+        const a = r.points[k - 1], b = r.points[k], d = sub(b, a), l2 = d[0] * d[0] + d[1] * d[1] || 1;
+        const u = Math.min(1, Math.max(0, ((p[0] - a[0]) * d[0] + (p[1] - a[1]) * d[1]) / l2));
+        const e = len([p[0] - a[0] - u * d[0], p[1] - a[1] - u * d[1]]);
+        if (e < best) { best = e; lv = r.levels[k - 1] + (r.levels[k] - r.levels[k - 1]) * u; }
+      }
+      return lv;
+    };
+    out.push({ id: `${r.uid}:right`, name: `${r.name || r.uid} (right edge)`, kind: 'ramp', pts: offsetLine(r.points, -w), closed: false, levelAt });
+    out.push({ id: `${r.uid}:left`, name: `${r.name || r.uid} (left edge)`, kind: 'ramp', pts: offsetLine(r.points, w).reverse(), closed: false, levelAt });
   }
   return out;
 }
@@ -124,7 +155,7 @@ export function suggestWalls(house: House, opt: SuggestOptions = {}, grid: Terra
   if (!grid) return [];
   const maxSlope = opt.maxSlope ?? 0.5, band = opt.band ?? 2, spacing = opt.spacing ?? 0.5;
   const offset = opt.offset ?? Math.max(0.25, house.site.terrain?.step ?? grid.step);
-  const endTol = opt.endTol ?? 0.15, splitTol = opt.splitTol ?? 0.3, minLength = opt.minLength ?? 1;
+  const minDrop = opt.minDrop ?? 0.5, endTol = opt.endTol ?? 0.15, splitTol = opt.splitTol ?? 0.3, minLength = opt.minLength ?? 1;
   const G = house.site.grade, ground = (x: number, y: number) => groundAt(grid, x, y) - G;
   const existing: P2[][] = (house.site.features ?? []).filter((f) => f.type === 'wall' && f.retain).map((f) => f.closed ? [...f.points, f.points[0]] : f.points);
   const out: WallSuggestion[] = [];
@@ -132,13 +163,18 @@ export function suggestWalls(house: House, opt: SuggestOptions = {}, grid: Terra
   /** An id by where the run starts along its edge (stable when other suggestions are accepted), unused by any feature. */
   const uniq = (id: string) => { let k = id, n = 1; while (used.has(k)) k = `${id}-${++n}`; used.add(k); return k; };
 
-  for (const src of sources(house)) {
+  for (const src of sources(house, grid)) {
     const st = stationsOf(src.pts, src.closed, spacing, offset);
     // per station: the level at the edge, the ground at the band's end, and the steepest slope in between
     const info = st.map((s) => {
       if (nearWall(existing, s.p[0], s.p[1], offset + grid.step)) return null;
       const at = (d: number) => ground(s.p[0] + s.n[0] * d, s.p[1] + s.n[1] * d);
-      const lvl = at(0), outer = at(band);
+      const outer = at(band);
+      if (src.levelAt) {   // a deck or ramp edge standing above the ground beside it
+        const lv = src.levelAt(s.p), drop = lv - at(offset);
+        return drop > minDrop ? { level: lv, outer, slope: Math.max(0, lv - outer) / band } : null;
+      }
+      const lvl = at(0);
       let slope = 0;
       for (let d = D; d <= band + 1e-9; d += D) slope = Math.max(slope, Math.abs(at(d) - at(d - D)) / D);
       return slope > maxSlope ? { level: lvl, outer, slope } : null;
@@ -186,15 +222,22 @@ export function suggestWalls(house: House, opt: SuggestOptions = {}, grid: Terra
       };
       const ends: [WallEnd, WallEnd] | null = closed ? null : [endOf(0, 'first'), endOf(run.length - 1, 'last')];
       const warnings: string[] = [];
-      const spread = Math.max(...inf.map((v) => v.outer)) - Math.min(...inf.map((v) => v.outer));
-      if (spread > 0.2) warnings.push(`the ground beyond varies by ${spread.toFixed(2)} m along the wall; the wall holds the mean (${outer.toFixed(2)} m above grade)`);
+      // heights that vary along the wall (#383): stations at the arcs of the wall line, thinned to where the heights bend
+      const spread = Math.max(...inf.map((v) => v.outer)) - Math.min(...inf.map((v) => v.outer)), lspread = Math.max(...inf.map((v) => v.level)) - Math.min(...inf.map((v) => v.level));
+      const retain: Retain = { upper: r3(level), lower: r3(outer) };
+      if (spread > 0.2 || lspread > 0.2) {
+        const arcs: number[] = [0];
+        for (let k = 1; k < is.length; k++) arcs.push(arcs[k - 1] + len(sub(is[k].q, is[k - 1].q)));
+        retain.stations = thin(arcs, inf.map((v) => v.level), inf.map((v) => v.outer), 0.05).map((k) => ({ at: r3(arcs[k]), upper: r3(inf[k].level), lower: r3(inf[k].outer) }));
+      }
       for (const e of ends ?? []) if (e.status === 'open') warnings.push(`open end at ${e.at[0]}, ${e.at[1]}: a ${e.step.toFixed(2)} m step remains (the ground eases out over 1 m past it)`);
       const slope = Math.max(...inf.map((v) => v.slope));
       out.push({
-        id: uniq(`${src.kind === 'pad' ? 'rw' : 'rwp'}-${slug(src.id)}-${Math.round(is[0].at * 10)}`), source: src.name, kind: src.kind, path, closed, retain: { upper: r3(level), lower: r3(outer) }, profile, heights, length: r3(length),
+        id: uniq(`${{ pad: 'rw', path: 'rwp', deck: 'rwd', ramp: 'rwr' }[src.kind]}-${slug(src.id)}-${Math.round(is[0].at * 10)}`), source: src.name, kind: src.kind, path, closed, retain, profile, heights, length: r3(length),
         slope: r3(slope), ends,
-        reason: `${src.name}: ground beyond the edge is ${(slope * 100).toFixed(0)}% steep (limit ${(maxSlope * 100).toFixed(0)}%), ${heights.max.toFixed(2)} m ${outer < level ? 'below' : 'above'} the ${src.kind === 'pad' ? 'pad' : 'path'}`,
-        warnings,
+        reason: src.levelAt ? `${src.name}: its edge stands ${heights.max.toFixed(2)} m above the ground beside it (limit ${minDrop.toFixed(2)} m)`
+          : `${src.name}: ground beyond the edge is ${(slope * 100).toFixed(0)}% steep (limit ${(maxSlope * 100).toFixed(0)}%), ${heights.max.toFixed(2)} m ${outer < level ? 'below' : 'above'} the ${src.kind === 'pad' ? 'pad' : 'path'}`,
+        warnings, rejected: crossCheck(house, path, closed, undefined),
       });
     });
   }
@@ -203,5 +246,107 @@ export function suggestWalls(house: House, opt: SuggestOptions = {}, grid: Terra
 
 /** The edit op that inserts a suggestion as a #160 retaining wall (`feature.add`). */
 export function suggestionCommand(s: WallSuggestion): Record<string, unknown> {
-  return { op: 'feature.add', type: 'wall', id: s.id, name: `Retaining wall (${s.source})`, points: s.path, closed: s.closed || undefined, material: 'stone', retain: s.retain };
+  return { op: 'feature.add', type: 'wall', id: s.id, name: `Retaining wall (${s.source})`, points: s.path, closed: s.closed || undefined, material: 'stone', retain: s.retain,
+    ...(s.parapet ? { height: s.parapet } : {}), ...(s.thickness ? { width: s.thickness } : {}) };
+}
+
+/** The stations to keep (indices) so the linear interpolation of both series stays within `tol` of every station (Douglas-Peucker). */
+function thin(at: number[], a: number[], b: number[], tol: number): number[] {
+  const keep = new Set([0, at.length - 1]);
+  const go = (i: number, j: number) => {
+    let worst = -1, k0 = -1;
+    for (let k = i + 1; k < j; k++) {
+      const u = (at[k] - at[i]) / ((at[j] - at[i]) || 1);
+      const e = Math.max(Math.abs(a[i] + (a[j] - a[i]) * u - a[k]), Math.abs(b[i] + (b[j] - b[i]) * u - b[k]));
+      if (e > worst) { worst = e; k0 = k; }
+    }
+    if (worst > tol) { keep.add(k0); go(i, k0); go(k0, j); }
+  };
+  go(0, at.length - 1);
+  return [...keep].sort((x, y) => x - y);
+}
+
+const segsCross = (a: P2, b: P2, c: P2, d: P2) => {
+  const o = (p: P2, q: P2, r: P2) => Math.sign((q[0] - p[0]) * (r[1] - p[1]) - (q[1] - p[1]) * (r[0] - p[0]));
+  return o(a, b, c) * o(a, b, d) < 0 && o(c, d, a) * o(c, d, b) < 0;
+};
+
+/** Why a wall along `path` cannot be built: beyond the parcel (site.parcel, #253/#384) or across the house's footprint. Empty when it can. */
+export function crossCheck(house: House, path: P2[], closed: boolean, thickness: number | undefined): string[] {
+  const why: string[] = [], t = (thickness ?? 0.25) / 2;
+  const segs: [P2, P2][] = [];
+  for (let k = 1; k < path.length; k++) segs.push([path[k - 1], path[k]]);
+  if (closed && path.length > 2) segs.push([path[path.length - 1], path[0]]);
+  const out = house.site.parcel?.outline;
+  if (out && out.length >= 3) {
+    const beyond = path.filter((p) => !inside(p, out));
+    const edges = out.map((p, i) => [p, out[(i + 1) % out.length]] as [P2, P2]);
+    if (beyond.length) why.push(`outside the parcel: ${beyond.length} of ${path.length} points lie beyond its outline (first at ${beyond[0][0]}, ${beyond[0][1]})`);
+    else if (segs.some(([a, b]) => edges.some(([c, d]) => segsCross(a, b, c, d)))) why.push('crosses the parcel boundary');
+  }
+  const [x0, y0, x1, y1] = house.site.footprint ?? [0, 0, 0, 0];
+  if (x1 > x0 && y1 > y0 && segs.some(([a, b]) => segInBox(a, b, x0 - t, y0 - t, x1 + t, y1 + t))) why.push('crosses the house footprint');
+  return why;
+}
+
+export interface SuggestionEdit {
+  /** A new centre line (the pad or path on its left, as suggested); the heights are read again along it. */
+  path?: P2[];
+  /** The wall's top above grade, m: the parapet is whatever stands above the higher ground. */
+  top?: number;
+  thickness?: number;
+}
+
+/** A suggestion with the caller's edits applied and re-validated: heights re-read along a new path, ends and cross-checks judged again. */
+export function editSuggestion(house: House, s: WallSuggestion, e: SuggestionEdit, opt: SuggestOptions = {}, grid: TerrainGrid | null = solveTerrain(house.site)): WallSuggestion {
+  const out: WallSuggestion = { ...s, warnings: [...s.warnings], rejected: [] };
+  if (e.thickness !== undefined) {
+    if (!(e.thickness >= 0.1 && e.thickness <= 1)) throw new Error('thickness must be between 0.1 and 1 m');
+    out.thickness = e.thickness;
+  }
+  if (e.path) {
+    if (!grid) throw new Error('a new path needs terrain to read the heights from');
+    if (e.path.length < 2 || e.path.some((p) => p.length !== 2 || !p.every(Number.isFinite))) throw new Error('path needs at least 2 points [x, y]');
+    const spacing = opt.spacing ?? 0.5, band = opt.band ?? 2, offset = opt.offset ?? Math.max(0.25, house.site.terrain?.step ?? grid.step), G = house.site.grade;
+    const closed = s.closed, ring = closed ? [...e.path, e.path[0]] : e.path;
+    const ground = (x: number, y: number) => groundAt(grid, x, y) - G;
+    const pts: { p: P2; at: number; upper: number; lower: number }[] = [];
+    let at = 0;
+    for (let k = 1; k < ring.length; k++) {
+      const a = ring[k - 1], b = ring[k], L = len(sub(b, a));
+      if (L < 1e-6) throw new Error(`path points ${k - 1} and ${k} coincide`);
+      const d = unit(sub(b, a)), nl: P2 = [-d[1], d[0]], n = Math.max(1, Math.ceil(L / spacing - 1e-9));
+      for (let j = 0; j <= n; j++) {
+        if (j === n && k < ring.length - 1) break;   // the next segment starts there
+        const p: P2 = [a[0] + d[0] * L * j / n, a[1] + d[1] * L * j / n];
+        pts.push({ p, at: at + L * j / n, upper: ground(p[0] + nl[0] * offset, p[1] + nl[1] * offset), lower: ground(p[0] - nl[0] * (band - offset), p[1] - nl[1] * (band - offset)) });
+      }
+      at += L;
+    }
+    const length = at;
+    if (length < (opt.minLength ?? 1)) throw new Error(`the path is ${length.toFixed(2)} m long; walls shorter than ${(opt.minLength ?? 1)} m are not suggested`);
+    const steps = pts.map((v) => v.lower - v.upper), abs = steps.map(Math.abs);
+    if (Math.max(...abs) < 0.1) throw new Error('the ground has no level difference along that path (under 0.1 m): a retaining wall holds nothing there');
+    const up = pts.map((v) => v.upper), lo = pts.map((v) => v.lower), keep = thin(pts.map((v) => v.at), up, lo, 0.05);
+    const mean = (v: number[]) => r3(v.reduce((x, y) => x + y, 0) / v.length);
+    out.path = e.path.map((p) => [r3(p[0]), r3(p[1])] as P2);
+    out.length = r3(length);
+    out.retain = { upper: mean(up), lower: mean(lo) };
+    if (Math.max(...up) - Math.min(...up) > 0.2 || Math.max(...lo) - Math.min(...lo) > 0.2) out.retain.stations = keep.map((k) => ({ at: r3(pts[k].at), upper: r3(up[k]), lower: r3(lo[k]) }));
+    out.profile = pts.map((v, k) => ({ at: r3(v.at), step: r3(steps[k]) }));
+    out.heights = { start: abs[0], end: abs[abs.length - 1], max: r3(Math.max(...abs)), mean: mean(abs) };
+    const endTol = opt.endTol ?? 0.15, endOf = (k: number): WallEnd => ({ at: pts[k].p, step: r3(abs[k]), status: abs[k] <= endTol ? 'meets-ground' : 'open' });
+    out.ends = closed ? null : [endOf(0), endOf(pts.length - 1)];
+    out.slope = r3(Math.max(...abs) / band);
+    out.warnings = ['edited path: heights read again from the ground beside it', ...(out.ends ?? []).filter((x) => x.status === 'open').map((x) => `open end at ${x.at[0]}, ${x.at[1]}: a ${x.step.toFixed(2)} m step remains (the ground eases out over 1 m past it)`)];
+    out.reason = `${s.source}: path edited; ${out.heights.max.toFixed(2)} m level difference`;
+  }
+  if (e.top !== undefined) {
+    if (!Number.isFinite(e.top)) throw new Error('top must be a number (m above grade)');
+    const hi = Math.max(out.retain.upper, out.retain.lower, ...(out.retain.stations ?? []).flatMap((t) => [t.upper, t.lower]));
+    if (e.top < hi - 1e-6) throw new Error(`top ${e.top} m is below the higher ground the wall holds (${hi.toFixed(2)} m above grade)`);
+    out.parapet = r3(e.top - hi);
+  }
+  out.rejected = crossCheck(house, out.path, out.closed, out.thickness);
+  return out;
 }

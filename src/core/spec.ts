@@ -395,7 +395,7 @@ export interface SiteFeature {
   sides?: string | null;   // deck, terrace: the material of its sides
   steps?: { side: Side; width: number; offset: number } | null;   // terrace, deck: steps down on a side
   gates?: Gate[];          // fence, wall, hedge
-  retain?: { upper: number; lower: number } | null;   // wall: a retaining wall (#160), the ground's height above grade on its left (upper) and right (lower), looking along it
+  retain?: Retain | null;   // wall: a retaining wall (#160), the ground's height above grade on its left (upper) and right (lower), looking along it
   railing?: Railing | null;   // deck, terrace: a railing on its free sides
   kerbs?: { material: string; width: number; height: number } | null;   // path, driveway: thin strips along both edges
   widths?: { at?: number; point?: number; width: number }[] | null;   // path, driveway, road: the width at stations along the centre line, linear between (#380)
@@ -412,6 +412,10 @@ export interface Posts {
   material: string;        // default white
   base: number;            // their foot above the roof's floor (default: the garden's level)
 }
+
+/** A retaining wall's ground heights above grade (#160): `upper` on its left, `lower` on its right. With `stations`
+ *  (#383) they vary along the wall: linear between stations, `at` metres along its line; upper/lower then summarise. */
+export interface Retain { upper: number; lower: number; stations?: { at: number; upper: number; lower: number }[] }
 
 /** A ramp (#122): a sloping drive down to a garage door, between retaining walls. `points` is its centre
  *  line, `levels` the surface's height at each point above the garden's level (linear between them). */

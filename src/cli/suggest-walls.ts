@@ -3,27 +3,26 @@ import { readFileSync } from 'node:fs';
 import { createHash } from 'node:crypto';
 import { dirname, resolve } from 'node:path';
 import { loadHouse, problemText } from '../core/index.ts';
-import { suggestionCommand, suggestWalls, type WallSuggestion } from '../geom/retaining-suggest.ts';
+import { editSuggestion, suggestionCommand, suggestWalls, type SuggestionEdit, type WallSuggestion } from '../geom/retaining-suggest.ts';
 import { editHouse } from './edit.ts';
 
-const HELP = `usage: home-studio suggest-walls <house.yaml> [--max-slope PCT] [--band M] [--offset M] [--accept ID[,ID]|all] [--dry-run] [--json]
-Finds steep ground beside flat pads and graded paths/driveways (ground beyond the edge steeper than --max-slope %, default 50 = 1:2,
-read over --band m, default 2) and suggests a retaining wall (#160) along each run, offset --offset m outward (default: the grid step),
-with its height profile and a check at both ends ('meets-ground', 'open' or 'joins' a neighbour).
-Default: a preview, nothing is written. --accept inserts the named suggestions (or all) as retaining walls through the edit
-system (one batch: undoable, all or nothing); --accept with --dry-run only shows the edit. Others are simply not inserted.
-Re-running does not suggest a stretch that already has a retaining wall.`;
+const HELP = `usage: home-studio suggest-walls <house.yaml> [--max-slope PCT] [--band M] [--offset M] [--accept ID[,ID]|all] [--path "x,y x,y"] [--top M] [--thickness M] [--dry-run] [--json]
+Suggests a retaining wall (#160) beside steep ground at flat pads, graded paths/driveways, and raised decks, terraces and ramp edges
+(--max-slope % default 50; --band m 2; --offset m: the grid step), with heights (varying along the wall when the ground does) and both ends checked.
+Default: a preview. --accept inserts the named ones (or all) in one undoable edit; --dry-run only shows it.
+With one id, --path (new centre line, pad on its left; heights are read again), --top (wall top above grade, m) and --thickness edit it first.
+A suggestion outside site.parcel or across the house footprint is rejected, with the reason, and not inserted.`;
 
 const fmt = (s: WallSuggestion) => {
   const e = s.ends ? s.ends.map((x) => `${x.status}${x.status === 'meets-ground' || x.status === 'open' ? ` (${x.step.toFixed(2)} m step)` : ''}`).join(' / ') : 'closed loop';
   return [`${s.id}  ${s.kind}  ${s.length.toFixed(1)} m  height ${s.heights.start.toFixed(2)} -> ${s.heights.end.toFixed(2)} (max ${s.heights.max.toFixed(2)}) m`,
-    `    ${s.reason}`, `    retain upper ${s.retain.upper} lower ${s.retain.lower}; path ${s.path.map((p) => `${p[0]},${p[1]}`).join(' ')}`, `    ends: ${e}`,
+    `    ${s.reason}`, ...s.rejected.map((w) => `    REJECTED: ${w}`), `    retain upper ${s.retain.upper} lower ${s.retain.lower}${s.retain.stations ? ` (${s.retain.stations.length} stations)` : ''}; path ${s.path.map((p) => `${p[0]},${p[1]}`).join(' ')}`, `    ends: ${e}`,
     ...s.warnings.map((w) => `    warning: ${w}`)].join('\n');
 };
 
 export async function runSuggestWalls(argv: string[]): Promise<number> {
   const pos: string[] = []; let json = false, dry = false, accept: string | null = null;
-  const o: { maxSlope?: number; band?: number; offset?: number } = {};
+  const o: { maxSlope?: number; band?: number; offset?: number } = {}, edit: SuggestionEdit = {};
   try {
     for (let i = 0; i < argv.length; i++) {
       const a = argv[i], num = () => { const v = Number(argv[++i]); if (!(v > 0)) throw new Error(`${a} needs a positive number`); return v; };
@@ -33,6 +32,12 @@ export async function runSuggestWalls(argv: string[]): Promise<number> {
       else if (a === '--max-slope') o.maxSlope = num() / 100;
       else if (a === '--band') o.band = num();
       else if (a === '--offset') o.offset = num();
+      else if (a === '--top') { const v = Number(argv[++i]); if (!Number.isFinite(v)) throw new Error('--top needs a number'); edit.top = v; }
+      else if (a === '--thickness') edit.thickness = num();
+      else if (a === '--path') {
+        edit.path = (argv[++i] ?? '').trim().split(/\s+/).map((t) => t.split(',').map(Number) as [number, number]);
+        if (edit.path.some((p) => p.length !== 2 || !p.every(Number.isFinite))) throw new Error('--path is "x,y x,y ..." (metres)');
+      }
       else if (a === '--accept') accept = argv[++i] ?? '';
       else pos.push(a);
     }
@@ -50,14 +55,21 @@ export async function runSuggestWalls(argv: string[]): Promise<number> {
         if (!s) throw new Error(`no suggestion '${id}'; the suggestions are ${all.map((x) => x.id).join(', ') || '(none)'}`);
         return s;
       });
-    }
+      if (Object.keys(edit).length) {
+        if (chosen.length !== 1 || ids.includes('all')) throw new Error('--path, --top and --thickness edit one suggestion: give one --accept id');
+        chosen = [editSuggestion(l.house, chosen[0], edit, o)];
+      }
+      const bad = chosen.filter((s) => s.rejected.length);
+      if (chosen.length === 1 && bad.length) throw new Error(`${chosen[0].id} is rejected: ${chosen[0].rejected.join('; ')}`);
+      if (bad.length) { console.error(`skipped rejected: ${bad.map((s) => `${s.id} (${s.rejected.join('; ')})`).join(', ')}`); chosen = chosen.filter((s) => !s.rejected.length); }
+    } else if (Object.keys(edit).length) throw new Error('--path, --top and --thickness need --accept <id>');
     let written = false, revision: string | undefined;
     if (chosen.length) {
       const expected = createHash('sha256').update(bytes).digest('base64url');
       const r = await editHouse({ file, expected, write: !dry, batch: async () => chosen.map(suggestionCommand) });
       written = !dry; revision = (r as { revision?: string } | undefined)?.revision;
     }
-    if (json) { console.log(JSON.stringify({ suggestions: all, accepted: chosen.map((s) => s.id), written, ...(revision ? { revision } : {}) }, null, 2)); return 0; }
+    if (json) { console.log(JSON.stringify({ suggestions: all, accepted: chosen.map((s) => s.id), ...(chosen.length === 1 && Object.keys(edit).length ? { edited: chosen[0] } : {}), written, ...(revision ? { revision } : {}) }, null, 2)); return 0; }
     if (!all.length) console.log('no steep transitions beside pads or graded paths need a retaining wall');
     else { console.log(`${all.length} suggested retaining wall(s):`); for (const s of all) console.log(fmt(s)); }
     if (chosen.length) console.log(written ? `inserted ${chosen.length} retaining wall(s): ${chosen.map((s) => s.id).join(', ')}` : `dry run: would insert ${chosen.map((s) => s.id).join(', ')}`);

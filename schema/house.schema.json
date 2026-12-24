@@ -3399,7 +3399,13 @@
        "additionalProperties": false,
        "properties": {
         "upper": {"type": "number", "description": "the ground's height above the garden's level on the wall's left, looking along it (0)"},
-        "lower": {"type": "number", "description": "the ground's height above the garden's level on the wall's right (0)"}
+        "lower": {"type": "number", "description": "the ground's height above the garden's level on the wall's right (0)"},
+        "stations": {
+         "type": "array",
+         "minItems": 2,
+         "description": "heights that vary along the wall (#383): linear between stations, held beyond the ends; upper and lower then only summarise",
+         "items": {"type": "object", "additionalProperties": false, "properties": {"at": {"type": "number", "minimum": 0, "description": "metres along the wall's line"}, "upper": {"type": "number"}, "lower": {"type": "number"}}}
+        }
        }
       },
       {

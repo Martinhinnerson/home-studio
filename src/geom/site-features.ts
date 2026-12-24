@@ -8,7 +8,7 @@ import { Mesh, faceNormal, type V3 } from './mesh.ts';
 import type { Material, Materials } from './materials.ts';
 import type { SceneNode } from './scene.ts';
 import type { Floor, Gate, House, Item, Side, SiteFeature } from '../core/spec.ts';
-import { PAVING, growRing } from '../core/site-features.ts';
+import { PAVING, growRing, retainAt } from '../core/site-features.ts';
 import { buildings, mainFloors } from '../core/outbuild.ts';
 import { rampCuts } from './outbuild.ts';
 import { groundAt, solveTerrain, type TerrainGrid } from './terrain.ts';
@@ -269,13 +269,13 @@ export function groundCuts(house: House): P[][] {
 
 /** A profile [(u across, z up)], counter-clockwise (u to the left of the line), swept along a line
  *  with mitred bends. `top`: the material of faces that look up. `caps`: close the ends. `dz`: raised by
- *  this much at each point of the line (a fence raked along a slope). `du`: each side moved out by this much at each point. */
-export function sweep(mesh: Mesh, line: P[], closed: boolean, profile: [number, number][], m: Material, top?: Material, caps = true, dz?: number[], du?: number[]): void {
+ *  this much at each point of the line (a fence raked along a slope). `du`: each side moved out by this much at each point. `zmap`: each profile height z at point i becomes zmap(i, z). */
+export function sweep(mesh: Mesh, line: P[], closed: boolean, profile: [number, number][], m: Material, top?: Material, caps = true, dz?: number[], du?: number[], zmap?: (i: number, z: number) => number): void {
   if (line.length < 2) return;
   const mit = mitres(line, closed), n = line.length, k = profile.length;
   const at = (i: number, j: number): V3 => {
     const [u0, z] = profile[j % k], u = du ? u0 + Math.sign(u0) * du[i] : u0;   // du: half-width added at each point (a path that widens)
-    return [line[i][0] + mit[i][0] * u, line[i][1] + mit[i][1] * u, dz ? z + dz[i] : z];
+    return [line[i][0] + mit[i][0] * u, line[i][1] + mit[i][1] * u, zmap ? zmap(i, z) : dz ? z + dz[i] : z];
   };
   const segs = closed ? n : n - 1;
   for (let i = 0; i < segs; i++) {
@@ -434,6 +434,23 @@ export function buildFeature(house: House, f: SiteFeature, mats: Materials, k = 
       // a retaining wall (#160) runs from the lower side's ground up to the upper side's plus its parapet (height)
       const r = f.retain, bot = r ? G + Math.min(r.upper, r.lower) - 0.1 : base - 0.1, wtop = r ? G + Math.max(r.upper, r.lower) + h : base + h;
       const cap = f.rim ? mats.get(f.rim) : null, ch = cap ? Math.min(0.06, (r ? wtop - bot - 0.1 : h) / 4) : 0;
+      if (r?.stations && !f.gates?.length) {
+        // heights that vary along the wall (#383): a point at each station, the foot and top following the heights there
+        const line2 = shapeOf(f), ring = f.closed ? [...line2, line2[0]] : line2, pts: P[] = [], arcs: number[] = [];
+        let s = 0;
+        for (let i = 0; i < ring.length - 1; i++) {
+          const a = ring[i], b = ring[i + 1], L = Math.hypot(b[0] - a[0], b[1] - a[1]);
+          const cuts = [0, ...r.stations.map((t) => (t.at - s) / (L || 1)).filter((u) => u > 1e-6 && u < 1 - 1e-6).sort((x, y) => x - y)];
+          for (const u of cuts) { pts.push([a[0] + (b[0] - a[0]) * u, a[1] + (b[1] - a[1]) * u]); arcs.push(s + L * u); }
+          s += L;
+        }
+        if (!f.closed) { pts.push(ring[ring.length - 1]); arcs.push(s); }
+        const hs = arcs.map((x) => retainAt(r, x));
+        const foot = hs.map((v) => G + Math.min(v.upper, v.lower) - 0.1), crest = hs.map((v) => G + Math.max(v.upper, v.lower) + h);
+        sweep(mesh, pts, !!f.closed, rectProfile(-w / 2, w / 2, 0, 1), m, undefined, true, undefined, undefined, (i, z) => foot[i] + z * (crest[i] - ch - foot[i]));
+        if (cap) sweep(mesh, pts, !!f.closed, rectProfile(-w / 2 - 0.03, w / 2 + 0.03, 0, 1), cap, undefined, true, undefined, undefined, (i, z) => crest[i] - ch + z * ch);
+        break;
+      }
       for (const run of runsOf(f)) {
         const loop = f.closed && !f.gates?.length;
         sweep(mesh, run, loop, rectProfile(-w / 2, w / 2, bot, wtop - ch), m);

@@ -146,7 +146,14 @@ function keys(c: GardenCommand, fields: string[], len: Len): Record<string, unkn
     if (!isObj(v)) return fail('retain is {upper, lower}: heights above grade on the wall\'s left and right side', 'retain');
     const out: Record<string, unknown> = {};
     for (const k of ['upper', 'lower']) if (v[k] !== undefined) out[k] = r3(len(v[k], `retain.${k}`, true));
-    for (const k of Object.keys(v)) if (k !== 'upper' && k !== 'lower') fail(`retain: '${k}' is not a key (upper, lower)`, 'retain');
+    for (const k of Object.keys(v)) if (k !== 'upper' && k !== 'lower' && k !== 'stations') fail(`retain: '${k}' is not a key (upper, lower, stations)`, 'retain');
+    if (v.stations !== undefined) {
+      if (!Array.isArray(v.stations)) return fail('retain.stations is a list of {at, upper, lower}', 'retain');
+      out.stations = v.stations.map((s, i) => {
+        if (!isObj(s)) return fail(`retain.stations[${i}] is {at, upper, lower}`, 'retain');
+        return { at: r3(len(s.at, `retain.stations[${i}].at`)), upper: r3(len(s.upper, `retain.stations[${i}].upper`, true)), lower: r3(len(s.lower, `retain.stations[${i}].lower`, true)) };
+      });
+    }
     return out;
   });
   // the normalizer (read) checks the contents; here only the shape and the numbers' rounding

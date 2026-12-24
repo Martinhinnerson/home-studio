@@ -23,6 +23,7 @@
 // randomness, a fixed order everywhere.
 import type { P2, Site, Terrain } from '../core/spec.ts';
 import { fillet } from './site-shape.ts';
+import { retainAt } from '../core/site-features.ts';
 import { pathSprings } from './path-profile.ts';
 
 /** The solved ground: absolute heights (site.grade + terrain), row-major, h[j*nx+i] at (x0+i*step, y0+j*step).
@@ -49,11 +50,25 @@ function walls(site: Site): Breakline[][] {
     const pts = fillet(f.points, f.radius, f.closed);
     const ring = f.closed ? [...pts, pts[0]] : pts;
     const segs: Breakline[] = [];
-    for (let k = 1; k < ring.length; k++) segs.push({ a: ring[k - 1], b: ring[k], left: r.upper, right: r.lower });
+    let s0 = 0;
+    for (let k = 1; k < ring.length; k++) {
+      const a = ring[k - 1], b = ring[k], L = Math.hypot(b[0] - a[0], b[1] - a[1]);
+      // heights that vary along the wall (#383): the segment is cut at each station, each piece easing from one end's heights to the other's
+      const cuts = [0, ...(r.stations ?? []).map((t) => (t.at - s0) / (L || 1)).filter((u) => u > 1e-6 && u < 1 - 1e-6).sort((x, y) => x - y), 1];
+      for (let c = 1; c < cuts.length; c++) {
+        const u0 = cuts[c - 1], u1 = cuts[c], h0 = retainAt(r, s0 + L * u0), h1 = retainAt(r, s0 + L * u1);
+        const at = (u: number): P2 => [a[0] + (b[0] - a[0]) * u, a[1] + (b[1] - a[1]) * u];
+        const vary = Math.abs(h0.upper - h1.upper) > 1e-9 || Math.abs(h0.lower - h1.lower) > 1e-9;
+        segs.push({ a: at(u0), b: at(u1), left: h0.upper, right: h0.lower, ...(vary ? { left2: h1.upper, right2: h1.lower } : {}) });
+      }
+      s0 += L;
+    }
     // an open end: the step eases to zero over TAPER metres past it, so the ground rejoins the slope smoothly (#181)
-    if (!f.closed && segs.length && r.upper !== r.lower) {
-      const mid = (r.upper + r.lower) / 2, first = segs[0], last = segs[segs.length - 1];
+    if (!f.closed && segs.length && segs.some((q) => q.left !== q.right || (q.left2 ?? q.left) !== (q.right2 ?? q.right))) {
+      const first = segs[0], last = segs[segs.length - 1];
       const tail = (from: P2, to: P2, out: boolean) => {
+        const r = out ? { upper: last.left2 ?? last.left, lower: last.right2 ?? last.right } : { upper: first.left, lower: first.right };
+        const mid = (r.upper + r.lower) / 2;
         const l = Math.hypot(to[0] - from[0], to[1] - from[1]);
         if (l < 1e-9) return [];
         const dx = (to[0] - from[0]) / l, dy = (to[1] - from[1]) / l, e = out ? to : from, sg = out ? 1 : -1;
