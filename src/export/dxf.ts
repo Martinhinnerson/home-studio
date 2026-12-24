@@ -6,6 +6,7 @@
 
 import type { Floor, House, Wall } from '../core/spec.ts';
 import { butted } from '../geom/butt.ts';
+import { wallSpan } from '../geom/plan-walls.ts';
 import { planDimensions, planOpenings, type DimChain } from '../core/auto-dims.ts';
 import { wallLinesFromWalls, type P } from '../app/snap.ts';
 import { roomGeometry } from '../geom/room-geometry.ts';
@@ -61,43 +62,19 @@ class Writer {
   }
 }
 
-// --- walls: the same pieces as the plan draws (src/app/plan-walls.ts), as world coordinates ---
+// --- walls: the same pieces as the plan draws (src/geom/plan-walls.ts), as world coordinates ---
 
 /** A wall's solid pieces and its openings, each in its own axis (u along, v across), and the turn into the world. */
 function wallPieces(w: Wall, floor: Floor) {
-  const [x0, y0, x1, y1] = w.rect;
-  const angled = w.angle != null;
-  const t = angled ? w.thickness! : w.horiz ? y1 - y0 : x1 - x0, half = t / 2;
-  const theta = (angled ? w.angle! : w.horiz ? 0 : 90) * Math.PI / 180, c = Math.cos(theta), s = Math.sin(theta);
-  const [ox, oy] = angled ? w.origin! : w.horiz ? [0, (y0 + y1) / 2] : [(x0 + x1) / 2, 0];
+  const { half, start: s0, end, theta, ox, oy } = wallSpan(w, floor);
+  const c = Math.cos(theta), s = Math.sin(theta);
   const world = (u: number, v: number): P => [ox + u * c - v * s, oy + u * s + v * c];
-  let start = angled ? -half : w.horiz ? x0 : y0, end = angled ? w.length! + half : w.horiz ? x1 : y1;
-  for (const sign of [-1, 1]) {      // mitre at diagonal joins, as plan-walls does
-    const axis = sign < 0 ? (angled ? 0 : start) : (angled ? w.length! : end);
-    const dx = sign * c, dy = sign * s;
-    const past = diagonalJoin(floor, w, ox + sign * axis * dx, oy + sign * axis * dy, dx, dy, half);
-    if (past !== undefined) { if (sign < 0) start = axis - past; else end = axis + past; }
-  }
+  let start = s0;
   const solids: [number, number][] = [];
   const solid = (a: number, b: number) => { if (b > a) solids.push([a, b]); };
   for (const op of w.ops) { solid(start, Math.min(end, op.a)); start = Math.max(start, op.b); }
   solid(start, end);
   return { half, solids, world };
-}
-
-function diagonalJoin(floor: Floor, w: Wall, px: number, py: number, dx: number, dy: number, half: number) {
-  for (const other of floor.walls) {
-    if (other === w || other.angle == null || other.outer !== w.outer) continue;
-    const angle = other.angle * Math.PI / 180, c = Math.cos(angle), s = Math.sin(angle);
-    for (const sign of [-1, 1]) {
-      const pos = sign < 0 ? 0 : other.length!;
-      const x = px - other.origin![0] - c * pos, y = py - other.origin![1] - s * pos;
-      const along = x * dx + y * dy;
-      if (along < -.02 || along > .3 || Math.abs(x * dy - y * dx) > .02) continue;
-      const turn = Math.acos(Math.max(-1, Math.min(1, -sign * (dx * c + dy * s))));
-      if (turn > .05 && turn < 100 * Math.PI / 180) return (half + (w.outer && floor.facade ? .04 : 0)) * Math.tan(turn / 2) - along;
-    }
-  }
 }
 
 const deg = (rad: number) => ((rad * 180 / Math.PI) % 360 + 360) % 360;

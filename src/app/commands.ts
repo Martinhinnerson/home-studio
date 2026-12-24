@@ -16,6 +16,7 @@ import * as electricalOps from '../core/ops/electrical.ts';
 import * as dimensionOps from '../core/ops/dimension.ts';
 import { DIMENSION_EDIT_ROW, dimensionEdit } from '../core/ops/dimension-edit.ts';
 import * as blockOps from '../core/ops/block.ts';
+import * as voidOps from '../core/ops/void.ts';
 import * as gardenOps from '../core/ops/garden.ts';
 import * as plantingOps from '../core/ops/planting.ts';
 import * as wellOps from '../core/ops/stairwell.ts';
@@ -116,6 +117,7 @@ export type EditCommand = Base & (
   | { op: 'balcony.add' | 'balcony.set' | 'balcony.delete'; floor?: string; balcony?: string; [field: string]: unknown }
   | { op: 'electrical.add' | 'electrical.set' | 'electrical.delete' | 'circuit.add' | 'circuit.set' | 'circuit.delete' | 'circuit.assign' | 'circuit.link' | 'circuit.unlink'; [field: string]: unknown }
   | { op: 'block.add' | 'block.set' | 'block.delete'; floor?: string; block?: string; [field: string]: unknown }
+  | { op: 'void.add' | 'void.set' | 'void.delete'; floor?: string; void?: string; [field: string]: unknown }
   | { op: 'dimension.add' | 'dimension.set' | 'dimension.remove' | 'dimension.edit'; [field: string]: unknown }
   | { op: 'material.add' | 'material.set'; id: string; [field: string]: unknown }
   | { op: 'material.delete'; id: string; replace_with?: string }
@@ -197,6 +199,7 @@ export const COMMANDS: { op: string; fields: string[]; summary: string; example:
   ...dimensionOps.DIMENSION_COMMANDS,
   DIMENSION_EDIT_ROW,   // #208
   ...blockOps.BLOCK_COMMANDS,
+  ...voidOps.VOID_COMMANDS,   // #475
   ...gardenOps.GARDEN_COMMANDS,
   ...plantingOps.PLANTING_COMMANDS,
   ...materialOps.MATERIAL_COMMANDS,
@@ -234,6 +237,7 @@ type Target =
   | roofWinOps.RoofWinTarget
   | balconyOps.BalconyTarget
   | blockOps.BlockTarget
+  | voidOps.VoidTarget
   | gardenOps.GardenTarget
   | buildingOps.BuildingTarget
   | terrainOps.TerrainTarget
@@ -793,6 +797,11 @@ class Run {
       }
       case 'block.add': case 'block.set': case 'block.delete': {
         const r = blockOps.blockCommand(doc, c as blockOps.BlockCommand, this.aliases as any, (v, f, signed) => this.len(v, f, signed));
+        push(c.op, r.change);
+        return r.target && this.bind(c, r.target);
+      }
+      case 'void.add': case 'void.set': case 'void.delete': {   // #475
+        const r = voidOps.voidCommand(doc, c as voidOps.VoidCommand, this.aliases as any, (v, f, signed) => this.len(v, f, signed));
         push(c.op, r.change);
         return r.target && this.bind(c, r.target);
       }

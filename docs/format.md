@@ -733,6 +733,16 @@ stairs:
 
 The plan of the upper floor draws the opening (light fill, dashed edge, a cross) and the balustrade as a heavy line. The 3D view cuts the stair, its railing and what is under it at the floor's view height (`cut`) like the walls: the part above is a separate object (`Stairs N upper`, extras `upper`), shown with whole walls and from outside.
 
+**Floor openings without a stair** (#475): a floor's `voids` open it where no stair climbs, for a double-height room under a gallery, a void over a hall or a loft hatch:
+
+```yaml
+voids:
+  - {id: gallery, rect: [1.0, 1.0, 4.0, 3.5]}                           # kind void: a balustrade along its open edges
+  - {kind: hatch, points: [[6, 4], [7, 4], [7, 4.7], [6, 4.7]]}          # a hatch: no balustrade
+```
+
+`rect`, or `points` whose edges run along x or y; `kind` `void` (default) or `hatch`; `guard` a balustrade (0.9 m, steel) along the edges not on a wall (default `true` for a void, `false` for a hatch; none between the void and a stairwell beside it); `id` and `name` are optional. It is cut like a stairwell: that floor's room floors, slab and build-up (the ceiling of the room below, which sees up into the space), drawn in its plan with the dashed edge and cross. A room's area in the room schedule leaves it out; `void.add` and `void.set` report each room's `area`, `open` and `net`. The stairwell check counts a void as an opening: a stair under one is open, and a void beside a stairwell is not that stairwell out of line. Commands `void.add`, `void.set`, `void.delete`.
+
 A stair between two floors climbs from its floor to the next one up: the editor's Stair tool and `stair.add` set `rise` to that gap (less `z`), so a stair on a basement whose floor above is 2.6 m up rises 2.6 m whatever the basement's own height. A **split-level** stair is two stairs: one from the floor to a landing (`rise` to the landing), one from the landing (`z`) to the floor above, or a `u` or `l` stair when its landing is between its flights.
 
 ### Furniture

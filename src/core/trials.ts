@@ -10,7 +10,7 @@ export const MIN_LAYOUTS = 2, MAX_LAYOUTS = 12;
 export const trialAltName = (set: string, layout: string) => `${set}.${layout}`;
 
 /** Element lists whose change alters the building itself rather than what is placed in it. */
-const STRUCTURAL = new Set(['walls', 'blocks', 'stairs', 'roofs', 'roof', 'dormers', 'balconies', 'columns', 'beams', 'slabs', 'buildup_zones', 'buildings', 'floors']);
+const STRUCTURAL = new Set(['walls', 'blocks', 'stairs', 'roofs', 'roof', 'dormers', 'balconies', 'columns', 'beams', 'slabs', 'buildup_zones', 'buildings', 'floors', 'voids']);
 
 /** Which part of the house an alternatives element key (see `elements`) belongs to. */
 export function changeKind(key: string): string {

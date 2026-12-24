@@ -139,12 +139,26 @@ export interface Stair {
 /** The opening a stair leaves in the floor it climbs to (derived by normalize, geom/stairwell.ts):
  *  rects of the floor and room floors to cut away, and the pieces of its edge a balustrade stands on. */
 export interface Well {
-  src: string;             // the stair: "ground.stairs[0]"
-  from: string;            // the floor it climbs from
+  src: string;             // the stair: "ground.stairs[0]", or the void: "upper.voids[0]"
+  from: string;            // the floor it climbs from (a void: its own floor)
+  kind?: 'void' | 'hatch'; // an opening without a stair (#475); absent: a stairwell
   rects: [number, number, number, number][];
   rail: [number, number, number, number][];   // balustrade pieces [x0, y0, x1, y1] (empty without one)
   height: number;
   material?: string;
+}
+
+/** An opening in a floor without a stair (#475): a double-height void, a gallery's edge, a loft hatch.
+ *  Normalize turns each into a Well of its floor, so it is cut and drawn like a stairwell. */
+export interface Void {
+  id?: string;
+  kind: 'void' | 'hatch';
+  rect?: Rect;             // as given
+  points?: P2[];           // as given: an axis-aligned outline
+  rects: Rect[];           // the opening as rects
+  guard: boolean;          // a balustrade along its open edges (default: a void yes, a hatch no)
+  name?: string;
+  src: string;             // "upper.voids[0]"
 }
 
 /** A movable thing: furniture, a device, a lamp or a garden thing (a lamp has type "lamp" and its lamp kind in `kind`). The builder reads the keys it
@@ -201,7 +215,8 @@ export interface Floor {
   buildup_zones?: BuildupZone[];    // parts with a build-up of their own (#37)
   underlay?: Underlay;     // drafting aid (#224)
   dimensions?: import('./dims-settings.ts').DimSettings;   // manual changes to the automatic plan dimensions (#229)
-  wells?: Well[];          // stair openings over this floor (from the stairs below; derived, not in the file)
+  voids?: Void[];          // openings in this floor without a stair (#475)
+  wells?: Well[];          // openings in this floor: the stairs below's and the voids' (derived, not in the file)
   hidden?: import('./hidden.ts').HiddenRun[];   // wiring, pipes, studs behind walls (H9, #268); private unless house.hiddenExport
   electrical?: ElectricalPoint[];   // wall-hosted switches, outlets, sensors ... from the walls' `electrical:` (B9, #232); only when any
   furniture: Item[];

@@ -1,7 +1,8 @@
 // Adjacent-floor overlay (B2, #226): the walls, openings and stairs of the floor above or below as a faint,
 // read-only reference under the current floor, in the current floor's coordinates (all floors share one origin).
 // `overlayGeometry` gives the reference segments and the snap targets (corners, wall faces, stairwell outline) for
-// editors and the plan drawing; `stairwellProblems` warns when a stair and the void over it do not line up.
+// editors and the plan drawing; `stairwellProblems` warns when a stair and the void over it do not line up
+// (a floor's declared voids, #475, count as openings: they are not out-of-line stairwells and they open a stair).
 // Pure. Tested in test/overlay.test.ts.
 
 import type { Floor, House, Rect } from './spec.ts';
@@ -102,6 +103,7 @@ const R4 = (v: number) => Math.round(v * 1e4) / 1e4;
 /** The hole in the rooms of `up` around the open treads `well` of a stair, as a bounding box, or null when `up` has no
  *  hole there (its room floors cover the well: the opening is cut by the stair itself, nothing to compare). */
 function voidAround(up: Floor, well: Rect): Rect | null {
+  // a declared void or hatch (#475) is an opening of its own: the hole round the stair stops at it
   const M = 1, x0 = well[0] - M, y0 = well[1] - M, x1 = well[2] + M, y1 = well[3] + M, C = 0.01;
   const nx = Math.ceil((x1 - x0) / C), ny = Math.ceil((y1 - y0) / C);
   const solid = new Uint8Array(nx * ny);
@@ -112,6 +114,7 @@ function voidAround(up: Floor, well: Rect): Rect | null {
   };
   for (const r of up.rooms) for (const q of r.rects ?? []) fill(q);
   for (const w of up.walls) fill(w.rect);
+  for (const w of up.wells ?? []) if (w.kind) for (const r of w.rects) fill(r as Rect);
   // the empty cells connected to the well's centre, not leaving the window
   const ci = Math.floor(((well[0] + well[2]) / 2 - x0) / C), cj = Math.floor(((well[1] + well[3]) / 2 - y0) / C);
   if (solid[cj * nx + ci]) return null;
@@ -132,6 +135,7 @@ function voidAround(up: Floor, well: Rect): Rect | null {
 export function stairwellProblems(house: House): StairwellProblem[] {
   const out: StairwellProblem[] = blockedStairs(house);
   for (const up of house.floors) for (const w of up.wells ?? []) {
+    if (w.kind) continue;                          // a void (#475) has no stair to line up with
     const rects = w.rects as Rect[];
     const box: Rect = [Math.min(...rects.map((r) => r[0])), Math.min(...rects.map((r) => r[1])), Math.max(...rects.map((r) => r[2])), Math.max(...rects.map((r) => r[3]))];
     const hole = voidAround(up, box);
@@ -153,7 +157,10 @@ export function blockedStairs(house: House): StairwellProblem[] {
       const bi = floorReached(house.floors, fi, st);
       if (bi < 0) continue;
       const B = house.floors[bi], gap = B.z - A.z;
-      const open = stairLayout(st, A.height).parts.flatMap((p) => p.treads).filter((t) => t.z < gap - 0.02).map((t) => t.rect as Rect);
+      const voids = (B.wells ?? []).filter((w) => w.kind).flatMap((w) => w.rects as Rect[]);
+      const inVoid = (t: Rect) => voids.some((v) => t[0] >= v[0] - 0.01 && t[2] <= v[2] + 0.01 && t[1] >= v[1] - 0.01 && t[3] <= v[3] + 0.01);
+      // treads under a void of the floor above (#475) are open: the void is their opening
+      const open = stairLayout(st, A.height).parts.flatMap((p) => p.treads).filter((t) => t.z < gap - 0.02).map((t) => t.rect as Rect).filter((t) => !inVoid(t));
       const covered = open.some((t) => B.rooms.some((r) => (r.rects ?? []).some((q) => Math.min(t[2], q[2]) - Math.max(t[0], q[0]) > 0.05 && Math.min(t[3], q[3]) - Math.max(t[1], q[1]) > 0.05)));
       if (covered) out.push({ stair: st.src, floor: A.id, upper: B.id, offset: 0, message: `No opening in '${B.id}' above stair ${st.src}; the stair runs into the floor` });
     }

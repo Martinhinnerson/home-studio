@@ -1089,7 +1089,7 @@ class FloorBuilder {
     for (const [k, w] of (this.s.wells ?? []).entries()) {
       if (!w.rail.length) continue;
       const m = this.M.get(w.material ?? 'steel');
-      const b = new Part(`Stairwell railing ${k + 1}`, w.src);
+      const b = new Part(w.kind ? `Void railing ${k + 1}` : `Stairwell railing ${k + 1}`, w.src);
       const H = w.height, PW = 0.02;
       for (const piece of w.rail) {
         const [x0, y0, x1, y1] = railLine(piece, w.rects as [number, number, number, number][]);
@@ -1098,7 +1098,7 @@ class FloorBuilder {
         for (let j = 0; j <= n; j++) { const [x, y] = at(j / n); b.mesh.box(x - PW, y - PW, x + PW, y + PW, 0, H, m); }
         for (const [z, r] of [[H - 0.03, 0.03], [H * 0.5, 0.012]]) bar(b.mesh, [x0, y0, z], [x1, y1, z], r, m);   // the handrail's top is the height
       }
-      this.done(b, { role: 'stairs', well: 1 });
+      this.done(b, { role: 'stairs', well: 1, ...(w.kind ? { void: 1 } : {}) });
     }
   }
 

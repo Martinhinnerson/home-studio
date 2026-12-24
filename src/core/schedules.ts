@@ -6,6 +6,7 @@ import type { House, Item, Room, Wall } from './spec.ts';
 import { markedElements, markOf, measureElement, MARK_SIGN, type MarkedElement } from './certainty.ts';
 import type { Mark } from './certainty-format.ts';
 import { roomGeometry } from '../geom/room-geometry.ts';
+import { roomFloorArea } from '../geom/stairwell.ts';
 
 export type ScheduleId = 'rooms' | 'finishes' | 'openings' | 'items';
 export const SCHEDULE_IDS: ScheduleId[] = ['rooms', 'finishes', 'openings', 'items'];
@@ -113,8 +114,9 @@ export function roomsSchedule(raw: any, h: House, cx = context(raw, h)): Schedul
       const el = cx.at.get(pathKey(fi, 'rooms', ri));
       const mark = markIn(el, ['area']);
       const mine = faces.filter((x) => x.room === label).sort((p, q) => q.area - p.area);
-      area += geo?.area ?? 0; perim += geo?.perimeter ?? 0; allMarks.push(mark);
-      rows.push([c(f.name || f.id), c(label), c(geo ? r2(geo.area) : '', mark), c(geo ? r2(geo.perimeter) : ''), c(f.height, fmark), c(room.floor ?? '—'),
+      const open = geo ? roomFloorArea(f, room).open : 0, net = (geo?.area ?? 0) - open;   // less its voids and hatches (#475)
+      area += net; perim += geo?.perimeter ?? 0; allMarks.push(mark);
+      rows.push([c(f.name || f.id), c(label), c(geo ? r2(net) : '', mark), c(geo ? r2(geo.perimeter) : ''), c(f.height, fmark), c(room.floor ?? '—'),
         c(mine.length ? mine.map((x) => x.material).join(', ') : '—', weakest(mine.map((x) => x.mark)))]);
     });
   });
@@ -122,7 +124,7 @@ export function roomsSchedule(raw: any, h: House, cx = context(raw, h)): Schedul
     id: 'rooms', title: 'Room schedule',
     columns: [{ label: 'Floor' }, { label: 'Room' }, { label: 'Area m²', num: true }, { label: 'Perimeter m', num: true }, { label: 'Ceiling m', num: true }, { label: 'Floor finish' }, { label: 'Wall finishes' }],
     rows, totals: [c('Total'), c(`${rows.length} rooms`), c(r2(area), weakest(allMarks)), c(r2(perim)), c(''), c(''), c('')],
-    note: 'Perimeter follows the room outline, door spans included. Ceiling height is the floor height.',
+    note: 'Area leaves out floor voids and hatches. Perimeter follows the room outline, door spans included. Ceiling height is the floor height.',
   };
 }
 

@@ -10,7 +10,7 @@ import { underlayPathProblem, UNDERLAY_OPACITY } from './underlay.ts';
 import { dimsSettings } from './dims-settings.ts';
 import { resolveLinked } from './linked-dims.ts';
 import { lightingProblem } from '../geom/photometry.ts';
-import { addWells } from '../geom/stairwell.ts';
+import { addWells, outlineRects } from '../geom/stairwell.ts';
 import { soilWarnings } from '../geom/settle.ts';
 import type {
   Defaults, Door, FinishBand, Floor, House, Item, Opening, P2, Rect, Roof, RoofLevel, Room, Side, Site, Stair, Underlay, Wall,
@@ -874,6 +874,32 @@ function roofWindow(w: unknown, where: string, roof: Roof): import('./spec.ts').
   return out;
 }
 
+/** One floor opening without a stair (#475): {id, rect | points, kind: void | hatch, guard, name}. */
+function voidOf(v: unknown, i: number, flId: string): import('./spec.ts').Void {
+  const where = `floor ${flId}, voids ${i + 1}`;
+  if (!isObj(v)) throw new HouseError(`${where}: a void is {rect | points, kind: void | hatch, guard}`);
+  if (has(v, 'rect') === has(v, 'points')) throw new HouseError(`${where}: give rect or points (one of them)`);
+  const kind = get(v, 'kind', 'void');
+  if (kind !== 'void' && kind !== 'hatch') throw new HouseError(`${where}: kind must be void or hatch`);
+  let rects: Rect[], r: Rect | null = null, points: P2[] | null = null;
+  if (has(v, 'rect')) {
+    r = rect(v.rect, `${where} rect`);
+    if (!(r[2] - r[0] > 0.05 && r[3] - r[1] > 0.05)) throw new HouseError(`${where}: the rect must be more than 5 cm each way`);
+    rects = [r];
+  } else {
+    if (!Array.isArray(v.points) || v.points.length < 4) throw new HouseError(`${where}: points is a list of at least four [x, y], each edge along x or y`);
+    points = v.points.map((p: unknown, k: number) => pt(p, `${where} point ${k + 1}`) as P2);
+    const got = outlineRects(points!);
+    if (!got) throw new HouseError(`${where}: each edge of the outline must run along x or y`);
+    rects = got as Rect[];
+  }
+  if (has(v, 'guard') && v.guard !== null && typeof v.guard !== 'boolean') throw new HouseError(`${where}: guard must be true or false`);
+  const guard = has(v, 'guard') && v.guard !== null ? v.guard as boolean : kind === 'void';
+  if (has(v, 'id') && v.id !== null && (typeof v.id !== 'string' || !v.id)) throw new HouseError(`${where}: id must be a non-empty string`);
+  return { ...(typeof v.id === 'string' ? { id: v.id } : {}), kind, ...(r ? { rect: r } : {}), ...(points ? { points } : {}), rects, guard,
+    ...(v.name !== undefined && v.name !== null ? { name: String(v.name) } : {}), src: `${flId}.voids[${i}]` };
+}
+
 /** One solid block: {rect | points, height, material, name}. */
 function block(b: unknown, i: number, flId: string): import('./spec.ts').Block {
   const where = `floor ${flId}, blocks ${i + 1}`;
@@ -1029,6 +1055,7 @@ export function normalize(raw: unknown, opts: NormalizeOptions = {}): House {
       stairs: (Array.isArray(fl.stairs) ? fl.stairs : []).map((s: unknown, i: number) => stair(s, i, id)),
       ...(Array.isArray(fl.balconies) && fl.balconies.length ? { balconies: fl.balconies.map((b: unknown, i: number) => balcony(b, i, id)) } : {}),
       ...(Array.isArray(fl.blocks) && fl.blocks.length ? { blocks: fl.blocks.map((b: unknown, i: number) => block(b, i, id)) } : {}),
+      ...(Array.isArray(fl.voids) && fl.voids.length ? { voids: fl.voids.map((v: unknown, i: number) => voidOf(v, i, id)) } : {}),
       ...(has(fl, 'underlay') && fl.underlay !== null ? { underlay: underlayOf(fl.underlay, id) } : {}),
       ...(has(fl, 'dimensions') && fl.dimensions !== null ? { dimensions: dimsSettings(fl.dimensions, (Array.isArray(fl.walls) ? fl.walls : []).map((w: any) => isObj(w) && typeof w.id === 'string' ? w.id : undefined), (m) => { throw new HouseError(`floor ${id}: ${m}`); }) } : {}),
       ...(has(fl, 'buildup') && fl.buildup !== null ? { buildup: buildupOf(fl.buildup, `floor ${id} buildup`, (m) => { throw new HouseError(m); }) } : {}),

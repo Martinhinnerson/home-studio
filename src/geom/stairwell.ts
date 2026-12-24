@@ -1,7 +1,8 @@
 // Stairwell openings (#132). A stair that climbs to a floor leaves that floor open over it: the
 // room floors above the treads are cut away and a balustrade stands round the opening. Derived from
 // the stairs below, not stored: a stair has `well` (false: no opening), `well_rail` (false: no
-// balustrade), `well_rail_height` and `well_rail_material`. One function for the builder (the floors'
+// balustrade), `well_rail_height` and `well_rail_material`. A floor's `voids` (#475) are openings
+// without a stair and become wells of their own floor the same way. One function for the builder (the floors'
 // cut), the plan (the opening and balustrade) and the stair commands' reports.
 import type { Floor, Well } from '../core/spec.ts';
 import { stairLayout } from './stair-layout.ts';
@@ -51,6 +52,80 @@ export function addWells(floors: Floor[]): void {
       (B.wells ??= []).push({ src: st.src, from: A.id, rects, rail, height, ...(st.well_rail_material ? { material: st.well_rail_material } : {}) });
     }
   });
+  // openings without a stair (#475): a void's balustrade runs along its open edges, never along a wall
+  for (const f of floors) for (const v of f.voids ?? []) {
+    const rects = merge(v.rects as R[]);
+    const rail = v.guard ? edges(rects, [], f.walls.map((w) => w.rect as R)) : [];
+    (f.wells ??= []).push({ src: v.src, from: f.id, kind: v.kind, rects, rail, height: WELL_RAIL });
+  }
+  // where two openings meet (a void beside a stairwell) the edge between them is open: no balustrade there
+  for (const f of floors) {
+    const ws = f.wells ?? [];
+    if (ws.length < 2) continue;
+    for (const w of ws) {
+      const others = ws.filter((o) => o !== w).flatMap((o) => o.rects as R[]);
+      w.rail = w.rail.filter((piece) => {
+        const [x0, y0, x1, y1] = railLine(piece, w.rects as R[]);
+        return !others.some((r) => inside([(x0 + x1) / 2, (y0 + y1) / 2], r, 0.005));
+      });
+    }
+  }
+}
+
+/** An axis-aligned outline as rects (#475): the cells of its distinct x and y that lie inside it. */
+export function outlineRects(points: V2[]): R[] | null {
+  for (let i = 0; i < points.length; i++) {
+    const a = points[i], b = points[(i + 1) % points.length];
+    if (Math.abs(a[0] - b[0]) > EPS && Math.abs(a[1] - b[1]) > EPS) return null;
+  }
+  const xs = [...new Set(points.map((p) => p[0]))].sort((a, b) => a - b), ys = [...new Set(points.map((p) => p[1]))].sort((a, b) => a - b);
+  const within = (x: number, y: number) => {
+    let c = false;
+    for (let i = 0, j = points.length - 1; i < points.length; j = i++) {
+      const [xi, yi] = points[i], [xj, yj] = points[j];
+      if ((yi > y) !== (yj > y) && x < ((xj - xi) * (y - yi)) / (yj - yi) + xi) c = !c;
+    }
+    return c;
+  };
+  const cells: R[] = [];
+  for (let j = 0; j + 1 < ys.length; j++) for (let i = 0; i + 1 < xs.length; i++) {
+    if (within((xs[i] + xs[i + 1]) / 2, (ys[j] + ys[j + 1]) / 2)) cells.push([xs[i], ys[j], xs[i + 1], ys[j + 1]]);
+  }
+  return cells.length ? merge(cells) : null;
+}
+
+/** A room's floor area: the whole outline, the part a floor opening without a stair takes (a void,
+ *  a hatch: #475) and what is left. Stairwells stay in the area, as before. */
+export function roomFloorArea(f: Pick<Floor, 'wells'>, r: { rects: number[][]; points?: number[][] }): { area: number; open: number; net: number } {
+  const poly: V2[][] = r.points?.length ? [r.points as V2[]] : r.rects.map(([x0, y0, x1, y1]) => [[x0, y0], [x1, y0], [x1, y1], [x0, y1]]);
+  const area = poly.reduce((a, p) => a + Math.abs(polyArea(p)), 0);
+  let open = 0;
+  for (const w of f.wells ?? []) if (w.kind) for (const h of w.rects) for (const p of poly) open += Math.abs(polyArea(clipRect(p, h as R)));
+  const r4 = (v: number) => Math.round(v * 1e4) / 1e4;
+  return { area: r4(area), open: r4(open), net: r4(area - open) };
+}
+
+function polyArea(p: V2[]): number {
+  let s = 0;
+  for (let i = 0; i < p.length; i++) { const a = p[i], b = p[(i + 1) % p.length]; s += a[0] * b[1] - b[0] * a[1]; }
+  return s / 2;
+}
+
+/** A polygon cut to a rect (Sutherland–Hodgman: any polygon against the convex rect). */
+function clipRect(p: V2[], [x0, y0, x1, y1]: R): V2[] {
+  const sides: [(q: V2) => number][] = [[(q) => q[0] - x0], [(q) => x1 - q[0]], [(q) => q[1] - y0], [(q) => y1 - q[1]]];
+  let out = p;
+  for (const [d] of sides) {
+    const next: V2[] = [];
+    for (let i = 0; i < out.length; i++) {
+      const a = out[i], b = out[(i + 1) % out.length], da = d(a), db = d(b);
+      if (da >= 0) next.push(a);
+      if ((da >= 0) !== (db >= 0)) { const t = da / (da - db); next.push([a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t]); }
+    }
+    out = next;
+    if (!out.length) break;
+  }
+  return out;
 }
 
 /** The grid the rects make: their distinct x and y, and which cells are inside one. */

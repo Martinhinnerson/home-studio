@@ -3,7 +3,7 @@
 // render-plan and the drawing export.
 import type { Floor, Rect, Room } from '../core/spec.ts';
 import { roomGeometry } from './room-geometry.ts';
-import { deviceSymbols, DEVICE_SYMBOL_RADIUS } from '../app/plan-devices.ts';
+import { deviceSymbols, DEVICE_SYMBOL_RADIUS } from './plan-devices.ts';
 import { itemFootprint } from '../app/plan-items.ts';
 
 export interface LabelPlace { x: number; y: number; scale: number; area: boolean; box: Rect }
