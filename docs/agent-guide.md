@@ -517,6 +517,22 @@ Not yet: layouts that reuse existing furniture (move/turn/replace ops with a reu
 `alt apply-preview house.yaml <a>` and `alt adopt house.yaml <a>`: adopt writes only when the base is unchanged, or when edits since touch other elements (merged per wall, opening, room, item, floor keys and top-level keys, by `id:`/room `key`, else by position, keeping YAML comments). A conflict (the same element changed on both sides) lists both and writes nothing (exit 3). `alt adopt house.yaml <a> --only id,id` takes only those elements (wall/opening/room/item ids, or full keys as `apply-preview` lists them) plus what they depend on (an opening's new wall, a new floor) and keeps the rest as the alternative, rebased on the house as it is now (`partial` in its file). The certainty guard (#362) runs across adopt: an alternative that changes a confirmed quantity is refused with the standard message unless `--unlock <id>:<quantity>,...` (`--reconfirm` keeps the mark); `apply-preview` shows the refusal. On a write the previous house is kept as the alternative `original-<date>`, which can itself be adopted to go back.
 Not yet: editor UI, MCP exposure, stacking alternatives, ids for site features and alternatives branched from old git files that predate ids. Code: `src/core/alternatives.ts`, `src/core/compare-alts.ts`, `src/cli/alt.ts`.
 
+## House handbook (`handbook`, Q7 #329, first slice)
+`hs handbook <house> -o DIR [--pdf f.pdf] [--copy owner|contractor] [--sections plans,rooms,devices,maintenance,renovation,electrical,materials,photos] [--address TEXT]`
+writes an offline HTML folder (index.html, a page per section, `style.css`, `assets/`; relative links only, nothing
+loaded from the network, opens from file://) and one PDF (pdf.ts; A4 text pages, wide tables landscape, plans as
+their own pages; photos only in the HTML). Content: cover (name; address from `--address`, the house's `_address` or
+project.yaml `address`, and `site.geo`, owner copy only), the drawing set's floor and site plans and the `sheets:`,
+rooms with finish and every wall face's finish, paint and bands, devices and lamps per room (model and manuals from
+the records sidecar, installed date from `installs`), maintenance (install history; records' service, warranty,
+spares), each unadopted alternative as a renovation (totals, tables, demolition/proposed plans), circuits, points
+and electrical plans, materials with paint, and pictures the house file names (`_photo: assets/...`, the underlay)
+plus, owner only, records' photos. `--copy contractor` runs `redact()` (src/export/handbook.ts `CONTRACTOR_RULES`):
+location, people, HA entity ids, network (IP, MAC, host), codes (code/pin/password keys), security devices (alarm,
+camera, lock: kept as "security device" and its room), private/ files, free-text notes, and record fields outside
+`exportFilter`; then `TEXT_SCRUB` replaces any entity id, IPv4 or MAC left in any text or plan SVG. The cover lists
+what each rule removed. Not yet: photos in the PDF, per-note privacy marks (every note is dropped), cost schedules.
+
 ## Renovation phases: existing, demolition and proposed plans (`renovation`, B8 #231, first slice)
 Phases are derived, never stored: the house file as it stands is `existing`; an alternative taken onto it (the `alt adopt` merge, in memory) is the proposed house. In the existing house but not the proposed one = `demolish`; only in the proposed one = `new`; changed = both. A wall counts as changed when its centre line, thickness, material, `outer`, `top` or angle changes (a finish, a band or an id alone is no demolition). Openings are compared per wall by position, kind, sill and head: moved or resized = removed + added; the openings of a demolished or new wall go with it. Rooms by floor and key, items (furniture, devices, lamps) by uid.
 `hs renovation house.yaml --alt NAME [--json]`: walls demolished and new (count, length, gross area at floor height, by material and thickness), openings removed and added (kind, width x height, wall), rooms whose floor area changes (gone, new or resized) and totals. A conflicting alternative (`alt apply-preview`) is an error.

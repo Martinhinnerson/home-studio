@@ -1,0 +1,71 @@
+# A fictional cottage for the house handbook (#329). Every name, address and number here is made up.
+house: Fiction Cottage
+_address: 12 Imaginary Lane, Nowhere
+site:
+  ground: false
+  geo: {lat: 10.12345, lon: 20.54321}
+grid: {at: [0.6, 0.4, 1.6], floor: ground}
+materials:
+  sage: {name: Sage green, color: "#8fae9c", paint: {vendor: examplepaint, code: "S-101", name: Quiet Sage, ncs: "S 3010-G10Y"}}
+  chalk: {name: Chalk white, color: "#efece4", paint: {vendor: examplepaint, code: "C-001", name: Chalk}}
+floors:
+  - id: ground
+    z: 0
+    walls:
+      - from: [0, 0]
+        to: [8, 0]
+        outer: true
+        out: s
+        finish: {n: sage}
+        openings:
+          - {type: door, offset: 1.2, width: 0.9}
+          - {type: window, offset: 4.5, width: 1.4}
+        electrical:
+          - {id: sw-hall, type: switch, offset: 2.4, gang: 2}
+          - {id: o-hall, type: outlet, offset: 3.4, entity: switch.hall_socket}
+          - {id: o-kitchen1, type: outlet, offset: 6.6, gang: 2, height: 1.1, usb: true}
+      - from: [8, 0]
+        to: [8, 6]
+        outer: true
+        out: e
+        electrical:
+          - {id: th-kitchen, type: thermostat, offset: 1.0}
+      - from: [8, 6]
+        to: [0, 6]
+        outer: true
+        out: n
+        finish: {s: [chalk, {material: wall_tiles, z: [0.9, 1.5], offset: 1.0, width: 2.0}]}
+        openings:
+          - {type: window, offset: 2.0, width: 1.6}
+        electrical:
+          - {id: o-sofa, type: outlet, offset: 4.4, gang: 2}
+      - from: [0, 6]
+        to: [0, 0]
+        outer: true
+        out: w
+      - from: [5, 0]
+        to: [5, 6]
+        openings:
+          - {type: open, offset: 2.6, width: 1.0}
+        electrical:
+          - {id: sw-kitchen, type: switch, offset: 2.3, side: e, dimmer: true}
+    rooms:
+      - {key: living, name: Living room, rects: [[0, 0, 5, 6]], floor: wood_floor}
+      - {key: kitchen, name: Kitchen, rects: [[5, 0, 8, 6]], floor: floor_tiles}
+    devices:
+      - {id: boiler, type: box, kind: running, name: Boiler, entity: binary_sensor.boiler_running, at: [7.4, 5.4], size: [0.5, 0.4, 0.8], _photo: assets/photos/boiler.png, _note: "back panel loose, ask Robin"}
+      - {id: router, type: box, kind: meter, name: Router, entity: sensor.router_uptime, at: [0.4, 5.6], size: [0.3, 0.2, 0.1], _ip: 10.0.0.77, _mac: "aa:bb:cc:11:22:33"}
+      - {id: door-lock, type: box, kind: meter, name: Front door lock, entity: lock.front_door, at: [1.6, 0.3], size: [0.1, 0.1, 0.2], _code: "4711"}
+      - {id: hall-camera, type: box, kind: camera, name: Hall camera, entity: camera.hall_cam, at: [0.3, 0.3], size: [0.1, 0.1, 0.1]}
+      - {id: tracker, type: box, kind: meter, name: Phone, entity: device_tracker.robins_phone, at: [2.0, 3.0], size: [0.1, 0.1, 0.02]}
+    lamps:
+      - name: living
+        kind: ceiling
+        at: [2.5, 3.5]
+        installs:
+          - {entity: light.living_old, to: 2026-03-02}
+          - {entity: light.living_ceiling, device: Example E27 bulb, from: 2026-03-02, note: "private: spare bulbs in the attic"}
+      - {entity: light.kitchen_spots, kind: spots, points: [[6.0, 2.0], [7.0, 2.0], [6.0, 4.0], [7.0, 4.0]]}
+circuits:
+  - {id: W1, name: Living room, fuse: 10, rcd: true, phase: L1, points: [o-sofa, o-hall], lamps: [living], switches: {sw-hall: [living]}}
+  - {id: W2, name: Kitchen, fuse: 16, rcd: true, phase: L2, points: [o-kitchen1, th-kitchen, sw-kitchen], lamps: [light.kitchen_spots], switches: {sw-kitchen: [kitchen_spots]}}

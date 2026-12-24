@@ -60,6 +60,7 @@ const USAGE = `usage:
   home-studio electrical <house.yaml> [--max-points 10] [--json]  (circuits: points, lamps, switch links; warnings; plan: drawing --electrical)
   home-studio section|elevation <house.yaml> <id|wall> [-o f.pdf] [--scale 1:50]  (measured section, wall elevation)
   home-studio sheets  <house.yaml> -o set.pdf  (the sheets: list, views at fixed scales; sheets --help)
+  home-studio handbook <house.yaml> -o DIR [--pdf f.pdf] [--copy contractor]  (house handbook, HTML + PDF)
   home-studio lighting <house.yaml> [--floor F] [--room R] [--plane 0.8] [--json]  (room lux min/avg/max/uniformity from lamps with lumens, advisory targets)
   home-studio feasible <house.yaml> island --room R --size 2.0x0.9 [--clearance 1.1] | widen-door <opening id> --width 1.0 [--json]  (renovation feasibility, proposed ops, feasible --help)
   home-studio cutfill <from.yaml> <to.yaml> [--boundary "x,y;..."] [--step M] [--json]  (cut and fill m³, cutfill --help)
@@ -202,6 +203,7 @@ async function main() {
   if (cmd === 'drawing') return (await import('./drawing.ts')).runDrawing(rest);
   if (cmd === 'section') { process.exitCode = await (await import('./section.ts')).runSection(rest); return; }
   if (cmd === 'elevation') { process.exitCode = await (await import('./section.ts')).runElevation(rest); return; }
+  if (cmd === 'handbook') { process.exitCode = await (await import('./handbook.ts')).runHandbook(rest); return; }
   if (cmd === 'sheets') { process.exitCode = await (await import('./sheets.ts')).runSheets(rest); return; }
   if (cmd === 'drawings') { process.exitCode = await (await import('./drawings.ts')).runDrawings(rest); return; }
   if (cmd === '--help') return console.log(USAGE);
