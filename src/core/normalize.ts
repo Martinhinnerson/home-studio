@@ -99,7 +99,7 @@ function rect(v: unknown, where: string): Rect {
 /** site.registration (#255): {units, rigid?, datum, controls: [{name?, local: [x, y], survey: [E, N], local_z?, survey_z?}]}. */
 function foundationOf(v: unknown): import('./spec.ts').Foundation {
   const bad = (m: string) => { throw new HouseError(`foundation: ${m}`); };
-  if (!isObj(v)) return bad('must be a mapping {type, level, steps, spacing, crawl, sill}');
+  if (!isObj(v)) return bad('must be a mapping {type, level, steps, spacing, crawl, sill, slab, wall}');
   const types = ['slab', 'stepped', 'walkout', 'piers', 'raised'] as const;
   const type = has(v, 'type') ? String(v.type) : 'slab';
   if (!(types as readonly string[]).includes(type)) return bad(`type must be one of ${types.join(', ')}, got ${JSON.stringify(v.type)}`);
@@ -111,6 +111,7 @@ function foundationOf(v: unknown): import('./spec.ts').Foundation {
     out.steps = v.steps.map((s, i) => { if (!isObj(s)) return bad(`steps[${i}] must be {at, level}`); return { at: num(s.at, `foundation.steps[${i}].at`), level: num(s.level, `foundation.steps[${i}].level`) }; }).sort((a, b) => a.at - b.at);
   }
   for (const k of ['spacing', 'crawl', 'sill'] as const) if (has(v, k)) { const n = num(v[k], `foundation.${k}`); if (n < 0 || (k === 'spacing' && n === 0)) return bad(`${k} must be ${k === 'spacing' ? 'above' : 'at least'} 0`); out[k] = n; }
+  for (const k of ['slab', 'wall'] as const) if (has(v, k)) { const n = num(v[k], `foundation.${k}`); if (!(n > 0) || n > 2) return bad(`${k} must be above 0 and at most 2 m`); out[k] = n; }
   return out;
 }
 

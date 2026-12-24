@@ -5,9 +5,14 @@
 import type { Foundation, House, P2 } from '../core/spec.ts';
 import { cutFill, siteSurface, type Surface } from './cut-fill.ts';
 import { exteriorDoors } from './runoff.ts';
+import { Mesh } from './mesh.ts';
+import type { Material } from './materials.ts';
+import { inRing, rectsOutline } from './setbacks.ts';
 
 export type FoundationType = Foundation['type'];
 export const FOUNDATION_TYPES: FoundationType[] = ['slab', 'stepped', 'walkout', 'piers', 'raised'];
+export const SLAB_DEFAULT = 0.15;    // m, slab thickness when the file gives none
+export const WALL_DEFAULT = 0.3;     // m, perimeter foundation wall thickness
 export const RISER = 0.18;           // m, the highest single step at a door
 export const RAMP_RATIO = 12;        // 1:12 ramp length per metre of rise
 const LEVEL_TOL = 0.02;              // m, a threshold this close to the ground is level
@@ -32,20 +37,41 @@ export interface FoundationReport {
   holes: { area: number; maxDepth: number; needsExcavation: boolean };
   doors: DoorThreshold[];
   piers: { count: number; min: number; max: number; short: number; spacing: number } | null;
+  quantities: FoundationQuantities;
   warnings: string[];
+}
+/** Concrete in the foundation proper: the slab under the footprint (slab, stepped, walkout) and the perimeter wall
+ *  standing above the ground (every strategy but piers). Walls below the ground (frost footing) are not counted. */
+export interface FoundationQuantities {
+  slab: { thickness: number; area: number; volume: number };
+  wall: { length: number; height: number; maxHeight: number; thickness: number; volume: number };
+  concrete: number;                  // m³, slab + wall
 }
 export interface FoundationComparison { rows: FoundationReport[]; table: string }
 
 const r3 = (v: number) => Math.round(v * 1e3) / 1e3;
+/** True when (x, y) lies on the polygon's boundary (within a millimetre). */
+function onEdge(poly: P2[], x: number, y: number): boolean {
+  for (let i = 0; i < poly.length; i++) {
+    const a = poly[i], b = poly[(i + 1) % poly.length], dx = b[0] - a[0], dy = b[1] - a[1], l2 = dx * dx + dy * dy;
+    const t = l2 ? Math.max(0, Math.min(1, ((x - a[0]) * dx + (y - a[1]) * dy) / l2)) : 0;
+    if (Math.hypot(a[0] + t * dx - x, a[1] + t * dy - y) < 1e-3) return true;
+  }
+  return false;
+}
 
 /** The lowest floor of the house (not of a detached building) and its outer walls' box. */
-export function baseFootprint(house: House): { floor: House['floors'][number]; rect: [number, number, number, number] } | null {
+export function baseFootprint(house: House): { floor: House['floors'][number]; rect: [number, number, number, number]; poly: P2[] } | null {
   const floor = house.floors.find((f) => !f.building && f.walls.some((w) => w.outer));
   if (!floor) return null;
   let b: [number, number, number, number] = [Infinity, Infinity, -Infinity, -Infinity];
   for (const w of floor.walls) if (w.outer) b = [Math.min(b[0], w.rect[0]), Math.min(b[1], w.rect[1]), Math.max(b[2], w.rect[2]), Math.max(b[3], w.rect[3])];
-  return { floor, rect: b };
+  // the real outline of the outer walls (an L, a T ...), not their bounding box; the box when it cannot be had
+  const poly = rectsOutline(floor.walls.filter((w) => w.outer && !w.angle).map((w) => w.rect as [number, number, number, number]));
+  return { floor, rect: b, poly: poly && poly.length >= 3 ? poly : [[b[0], b[1]], [b[2], b[1]], [b[2], b[3]], [b[0], b[3]]] };
 }
+
+const area = (p: P2[]) => Math.abs(p.reduce((a, q, i) => { const n = p[(i + 1) % p.length]; return a + q[0] * n[1] - n[0] * q[1]; }, 0)) / 2;
 
 /** One strategy's numbers. `override` replaces the house's own foundation (for comparing). */
 export function analyseFoundation(house: House, override?: Partial<Foundation> & { type?: FoundationType }, ground: Surface = siteSurface(house.site)): FoundationReport | null {
@@ -53,14 +79,14 @@ export function analyseFoundation(house: House, override?: Partial<Foundation> &
   if (!base) return null;
   const f: Foundation = { type: 'slab', ...(house.foundation ?? {}), ...(override ?? {}) };
   const [x0, y0, x1, y1] = base.rect;
-  const poly: P2[] = [[x0, y0], [x1, y0], [x1, y1], [x0, y1]];
+  const poly = base.poly;
   const baseZ = base.floor.z;
   const warnings: string[] = [];
 
   // lowest ground under the footprint (walkout), sampled
   let low = Infinity, high = -Infinity;
   const gs = 0.25, nx = Math.max(1, Math.ceil((x1 - x0) / gs)), ny = Math.max(1, Math.ceil((y1 - y0) / gs));
-  for (let j = 0; j <= ny; j++) for (let i = 0; i <= nx; i++) { const g = ground(x0 + (x1 - x0) * i / nx, y0 + (y1 - y0) * j / ny); low = Math.min(low, g); high = Math.max(high, g); }
+  for (let j = 0; j <= ny; j++) for (let i = 0; i <= nx; i++) { const px = x0 + (x1 - x0) * i / nx, py = y0 + (y1 - y0) * j / ny; if (!inRing([px, py], poly) && !onEdge(poly, px, py)) continue; const g = ground(px, py); low = Math.min(low, g); high = Math.max(high, g); }
 
   const crawl = f.crawl ?? 0.4;
   const L0 = f.level ?? (f.type === 'walkout' ? low + (f.sill ?? 0.15) : baseZ);
@@ -81,15 +107,17 @@ export function analyseFoundation(house: House, override?: Partial<Foundation> &
   // perimeter
   const perim: P2[] = [];
   const edge = (a: P2, b: P2) => { const n = Math.max(1, Math.ceil(Math.hypot(b[0] - a[0], b[1] - a[1]) / 0.25)); for (let i = 0; i < n; i++) perim.push([a[0] + (b[0] - a[0]) * (i + 0.5) / n, a[1] + (b[1] - a[1]) * (i + 0.5) / n]); };
-  for (let i = 0; i < 4; i++) edge(poly[i], poly[(i + 1) % 4]);
-  const seg = 2 * ((x1 - x0) + (y1 - y0)) / perim.length;
-  let emin = Infinity, emax = -Infinity, buried = 0, exp = 0;
-  for (const [x, y] of perim) { const e = levelAt(x, y) - ground(x, y); emin = Math.min(emin, e); emax = Math.max(emax, e); if (e < 0) buried += seg; else exp += seg; }
+  for (let i = 0; i < poly.length; i++) edge(poly[i], poly[(i + 1) % poly.length]);
+  const plen = poly.reduce((a, q, i) => { const n = poly[(i + 1) % poly.length]; return a + Math.hypot(n[0] - q[0], n[1] - q[1]); }, 0);
+  const seg = plen / perim.length;
+  let emin = Infinity, emax = -Infinity, buried = 0, exp = 0, wallV = 0, wallH = 0;
+  for (const [x, y] of perim) { const e = levelAt(x, y) - ground(x, y); if (e > 0) { wallV += e * seg; wallH = Math.max(wallH, e); } emin = Math.min(emin, e); emax = Math.max(emax, e); if (e < 0) buried += seg; else exp += seg; }
 
   // holes: ground above where the foundation wants to sit
   let hArea = 0, hMax = 0; const cell = 0.25;
   for (let j = 0; j < ny; j++) for (let i = 0; i < nx; i++) {
     const cx = x0 + (i + 0.5) * (x1 - x0) / nx, cy = y0 + (j + 0.5) * (y1 - y0) / ny;
+    if (!inRing([cx, cy], poly)) continue;
     const d = ground(cx, cy) - bearing(cx, cy);
     if (d > 1e-3) { hArea += ((x1 - x0) / nx) * ((y1 - y0) / ny); hMax = Math.max(hMax, d); }
   }
@@ -121,6 +149,7 @@ export function analyseFoundation(house: House, override?: Partial<Foundation> &
       const interior = i > 0 && i < cx && j > 0 && j < cy;
       if (f.type === 'raised' && !interior) continue;   // a raised floor sits on a perimeter wall; piers carry the middle
       const x = x0 + (x1 - x0) * i / cx, y = y0 + (y1 - y0) * j / cy;
+      if (!inRing([x, y], poly) && !onEdge(poly, x, y)) continue;   // a pier outside an L's notch carries nothing
       hs.push(levelAt(x, y) - ground(x, y));
     }
     const short = hs.filter((h) => h < crawl - 1e-6).length;
@@ -130,11 +159,19 @@ export function analyseFoundation(house: House, override?: Partial<Foundation> &
 
   let fmin = Infinity, fmax = -Infinity;
   for (const [x, y] of [...poly, ...perim]) { const l = levelAt(x, y); fmin = Math.min(fmin, l); fmax = Math.max(fmax, l); }
+  const slabT = f.slab ?? SLAB_DEFAULT, wallT = f.wall ?? WALL_DEFAULT, slabArea = area(poly);
+  const hasSlab = !piered, hasWall = f.type !== 'piers';
+  const slabV = hasSlab ? slabArea * slabT : 0, wv = hasWall ? wallV * wallT : 0;
+  const quantities: FoundationQuantities = {
+    slab: { thickness: slabT, area: r3(hasSlab ? slabArea : 0), volume: r3(slabV) },
+    wall: { length: r3(hasWall ? exp : 0), height: r3(hasWall && exp > 0 ? wallV / exp : 0), maxHeight: r3(hasWall ? wallH : 0), thickness: wallT, volume: r3(wv) },
+    concrete: r3(slabV + wv),
+  };
   return {
-    type: f.type, footprint: { rect: base.rect, area: r3((x1 - x0) * (y1 - y0)) }, baseLevel: baseZ,
+    type: f.type, footprint: { rect: base.rect, area: r3(area(poly)) }, baseLevel: baseZ,
     floor: { min: r3(fmin), max: r3(fmax) },
     exposed: { min: r3(emin), max: r3(emax), buriedLength: r3(buried), exposedLength: r3(exp), perimeter: r3(buried + exp) },
-    cut: r3(cf.cut), fill: r3(cf.fill), net: r3(cf.net), holes, doors, piers, warnings,
+    cut: r3(cf.cut), fill: r3(cf.fill), net: r3(cf.net), holes, doors, piers, quantities, warnings,
   };
 }
 
@@ -147,6 +184,7 @@ export function compareFoundations(house: House, types: FoundationType[] = ['sla
     ['floor m', (r) => r.floor.min === r.floor.max ? r.floor.min.toFixed(2) : `${r.floor.min.toFixed(2)}..${r.floor.max.toFixed(2)}`],
     ['exposed min..max m', (r) => `${r.exposed.min.toFixed(2)}..${r.exposed.max.toFixed(2)}`],
     ['cut m³', (r) => r.cut.toFixed(1)], ['fill m³', (r) => r.fill.toFixed(1)],
+    ['concrete m³', (r) => r.quantities.concrete.toFixed(1)],
     ['hole m²', (r) => r.holes.area.toFixed(1)],
     ['door rises m', (r) => r.doors.map((d) => d.rise.toFixed(2)).join(' ') || '-'],
     ['piers', (r) => r.piers ? `${r.piers.count} (${r.piers.min.toFixed(2)}..${r.piers.max.toFixed(2)} m)` : '-'],
@@ -157,4 +195,32 @@ export function compareFoundations(house: House, types: FoundationType[] = ['sla
   const w = head.map((_, i) => Math.max(...[head, ...body].map((r) => r[i].length)));
   const line = (r: string[]) => r.map((c, i) => c.padEnd(w[i])).join('  ').trimEnd();
   return { rows, table: [line(head), ...body.map(line)].join('\n') };
+}
+
+/** The foundation's concrete as a mesh in the base floor's own frame (z 0 = its floor): the slab of `slab` thickness under
+ *  the real outline (not for piers and raised floors), and the perimeter wall from the ground up to the floor, `wall` thick,
+ *  where the ground is lower than the floor. null without a `foundation:` block (nothing changes then) or outer walls.
+ *  The floors stay where the file has them (a stepped or walk-out level is analysed, not drawn yet). */
+export function foundationMesh(house: House, m: Material, ground: Surface = siteSurface(house.site)): Mesh | null {
+  const base = baseFootprint(house);
+  if (!house.foundation || !base) return null;
+  const f = house.foundation, mesh = new Mesh(), top = -0.04, z = base.floor.z;
+  if (f.type !== 'piers' && f.type !== 'raised') mesh.slab(base.poly, top - (f.slab ?? SLAB_DEFAULT), top, m);
+  if (f.type === 'piers') return mesh.triangles() ? mesh : null;
+  const t = f.wall ?? WALL_DEFAULT, poly = base.poly;
+  const ccw = poly.reduce((a, q, i) => { const n = poly[(i + 1) % poly.length]; return a + q[0] * n[1] - n[0] * q[1]; }, 0) > 0;
+  for (let i = 0; i < poly.length; i++) {
+    const a = poly[i], b = poly[(i + 1) % poly.length], len = Math.hypot(b[0] - a[0], b[1] - a[1]);
+    if (len < 1e-6) continue;
+    const n = Math.max(1, Math.ceil(len / 0.5)), dx = (b[0] - a[0]) / len, dy = (b[1] - a[1]) / len;
+    const ix = (ccw ? -dy : dy) * t, iy = (ccw ? dx : -dx) * t;      // inwards, one wall thickness
+    for (let k = 0; k < n; k++) {
+      const p0: P2 = [a[0] + dx * len * k / n, a[1] + dy * len * k / n], p1: P2 = [a[0] + dx * len * (k + 1) / n, a[1] + dy * len * (k + 1) / n];
+      const g = ground((p0[0] + p1[0]) / 2, (p0[1] + p1[1]) / 2) - z;
+      if (g > top - 0.01) continue;                                  // ground at or above the floor: nothing stands free here
+      const xs = [p0[0], p1[0], p0[0] + ix, p1[0] + ix], ys = [p0[1], p1[1], p0[1] + iy, p1[1] + iy];
+      mesh.box(Math.min(...xs), Math.min(...ys), Math.max(...xs), Math.max(...ys), g, top, m);
+    }
+  }
+  return mesh.triangles() ? mesh : null;
 }

@@ -13,6 +13,7 @@ import { buildingHoles, retainingFaces, terrainGround, terrainHoles, terrainOf }
 import { areaMinus, type P } from './site-shape.ts';
 import { mainFloors } from '../core/outbuild.ts';
 import { rampCuts } from './outbuild.ts';
+import { foundationMesh } from './foundation.ts';
 
 export type CeilingFn = (x: number, y: number) => number;
 /** A hole in a sloping ceiling under a roof window (#202): its plan rectangle and the roof's underside over it. */
@@ -186,6 +187,8 @@ export function without(plot: Rect, holes: Rect[]): Rect[] {
 export function buildGround(house: House, base: FloorBuild, below: Floor[], mats: Materials): SceneNode | null {
   const site = house.site;
   if (site.features?.length) base.objects.push(...buildFeatures(house, mats));
+  const fm = foundationMesh(house, mats.get('concrete'));      // only with a `foundation:` block (#379)
+  if (fm) base.objects.push({ name: 'Foundation', mesh: fm, loc: [0, 0, base.z], extras: { role: 'foundation' } });
   if (site.ground === false) return null;
   const g = site.grade - base.z;
   const e = 0.04;                                     // inside the outer walls' faces, so the edge stays hidden

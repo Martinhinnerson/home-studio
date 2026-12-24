@@ -16,6 +16,8 @@ function show(r: FoundationReport): string[] {
   o.push(r.holes.needsExcavation ? `  ground above floor: ${r.holes.area} m², up to ${r.holes.maxDepth} m (needs excavation)` : '  no ground above the floor');
   for (const d of r.doors) o.push(`  door ${d.id}: ${d.kind}, rise ${d.rise.toFixed(2)} m${d.steps ? `, ${d.steps} step(s)` : ''}${d.ramp ? `, or a ${d.rampLength} m ramp` : ''}`);
   if (r.piers) o.push(`  piers ${r.piers.count} at ~${r.piers.spacing} m, height ${r.piers.min.toFixed(2)}..${r.piers.max.toFixed(2)} m${r.piers.short ? `, ${r.piers.short} too short` : ''}`);
+  const q = r.quantities;
+  o.push(`  concrete ${q.concrete} m³: slab ${q.slab.area} m² × ${q.slab.thickness} m = ${q.slab.volume}; perimeter wall ${q.wall.length} m × ${q.wall.height} m avg (max ${q.wall.maxHeight}) × ${q.wall.thickness} m = ${q.wall.volume}`);
   for (const w of r.warnings) o.push(`  ! ${w}`);
   return o;
 }

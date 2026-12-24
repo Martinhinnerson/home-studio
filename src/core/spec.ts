@@ -515,6 +515,8 @@ export interface Foundation {
   spacing?: number;                        // piers: grid spacing, m
   crawl?: number;                          // piers, raised: least clear height under the floor, m
   sill?: number;                           // walkout: floor above the lowest ground under the footprint, m
+  slab?: number;                           // slab thickness, m (default 0.15): drives the slab mesh and the concrete volume
+  wall?: number;                           // perimeter foundation wall thickness, m (default 0.3)
 }
 
 export interface House {

@@ -29,7 +29,7 @@ function segsCross(a: P2, b: P2, c: P2, d: P2): boolean {
   const d1 = cr(c, d, a), d2 = cr(c, d, b), d3 = cr(a, b, c), d4 = cr(a, b, d);
   return ((d1 > EPS && d2 < -EPS) || (d1 < -EPS && d2 > EPS)) && ((d3 > EPS && d4 < -EPS) || (d3 < -EPS && d4 > EPS));
 }
-function inRing(p: P2, ring: P2[]): boolean {
+export function inRing(p: P2, ring: P2[]): boolean {
   let c = false;
   for (let i = 0, j = ring.length - 1; i < ring.length; j = i++) {
     const a = ring[i], b = ring[j];

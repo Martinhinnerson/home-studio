@@ -2601,7 +2601,9 @@
     "steps": {"type": "array", "description": "stepped: where the floor changes level, along axis", "items": {"type": "object", "additionalProperties": false, "required": ["at", "level"], "properties": {"at": {"type": "number"}, "level": {"type": "number", "description": "m relative to the base level, from `at` on"}}}},
     "spacing": {"type": "number", "description": "piers: grid spacing, m (default 2.4)"},
     "crawl": {"type": "number", "description": "piers, raised: the least clear height under the floor, m (default 0.4)"},
-    "sill": {"type": "number", "description": "walkout: floor height above the lowest ground under the footprint, m (default 0.15)"}
+    "sill": {"type": "number", "description": "walkout: floor height above the lowest ground under the footprint, m (default 0.15)"},
+    "slab": {"type": "number", "description": "slab thickness, m (default 0.15): the slab mesh and the concrete volume"},
+    "wall": {"type": "number", "description": "perimeter foundation wall thickness, m (default 0.3)"}
    }
   },
   "views": {
