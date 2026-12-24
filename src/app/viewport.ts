@@ -384,7 +384,6 @@ export class Viewport {
       if (next.get(k) && !next.get(k)!.node) continue;
       this.model.remove(v.obj);
       this.cutaway.release(v.obj);
-      this.releaseItems(v.obj);
       dispose(v.obj);
       this.roots.delete(k);
     }
@@ -409,7 +408,6 @@ export class Viewport {
   clearModel(): void {
     for (const v of this.roots.values()) {
       this.model.remove(v.obj);
-      this.releaseItems(v.obj);
       dispose(v.obj);
     }
     this.roots.clear();
@@ -441,105 +439,7 @@ export class Viewport {
       m.material = this.plate;
       m.castShadow = m.receiveShadow = false;
     });
-    this.prepareItems(obj);
     return obj;
-  }
-
-  /** Furniture is cut at the floor's cut height like the walls (#138): its meshes get own material copies
-   *  (the cache shares them with walls) carrying one clipping plane, switched on in updateVisibility. */
-  private itemClones = new Map<THREE.Object3D, THREE.Material[]>();
-  private cutPlane = new THREE.Plane(new THREE.Vector3(0, -1, 0), 1e6);
-  private prepareItems(root: THREE.Object3D): void {
-    const own: THREE.Material[] = [];
-    const groups: THREE.Object3D[] = [];
-    const walk = (o: THREE.Object3D, item: boolean) => {
-      const x = o.userData;
-      if (x.exterior !== undefined || x.room !== undefined || x.upper) return;
-      const inItem = item || (!!x.uid && x.role !== 'ground_item' && x.role !== 'ground');
-      if (inItem && !item) groups.push(o);
-      const m = o as THREE.Mesh;
-      if (inItem && m.isMesh && !x.cutItem) {
-        x.cutItem = true;
-        const clone = (mat: THREE.Material) => { const c = mat.clone(); c.clippingPlanes = null; own.push(c); return c; };
-        m.material = Array.isArray(m.material) ? m.material.map(clone) : clone(m.material);
-      }
-      for (const c of o.children) walk(c, inItem);
-    };
-    walk(root, false);
-    if (own.length) this.itemClones.set(root, own);
-    if (groups.length) this.itemGroups.set(root, groups);
-  }
-  private releaseItems(root: THREE.Object3D): void {
-    for (const m of this.itemClones.get(root) ?? []) m.dispose();
-    this.itemClones.delete(root);
-    for (const g of this.itemGroups.get(root) ?? []) {
-      const lid = g.userData.capMesh as THREE.Mesh | undefined;
-      if (lid) { lid.geometry.dispose(); (lid.material as THREE.Material).dispose(); }
-    }
-    this.itemGroups.delete(root);
-  }
-
-  /** A flat lid at the cut (#182): the item's bounding box in its own frame, cut at the cut height, in its main colour,
-   *  a little darker, so cut furniture reads solid like a wall's top. Made on the first cut, hidden otherwise. */
-  private itemGroups = new Map<THREE.Object3D, THREE.Object3D[]>();
-  private liftLid(g: THREE.Object3D, cutWorld: THREE.Vector3, on: boolean): void {
-    let lid = g.userData.capMesh as THREE.Mesh | undefined;
-    if (!on) { if (lid) lid.visible = false; return; }
-    g.updateWorldMatrix(true, true);
-    const inv = g.matrixWorld.clone().invert();
-    const z = cutWorld.clone().applyMatrix4(inv).z;
-    let box = g.userData.lidBox as THREE.Box3 | undefined;
-    if (!box) {
-      box = new THREE.Box3();
-      g.traverse((o) => {
-        const m = o as THREE.Mesh;
-        if (!m.isMesh || o.userData.cap || !m.geometry) return;
-        if (!m.geometry.boundingBox) m.geometry.computeBoundingBox();
-        box!.union(m.geometry.boundingBox!.clone().applyMatrix4(new THREE.Matrix4().multiplyMatrices(inv, m.matrixWorld)));
-      });
-      g.userData.lidBox = box;
-    }
-    if (box.isEmpty() || !(box.min.z + 1e-4 < z && z < box.max.z - 1e-4)) { if (lid) lid.visible = false; return; }
-    if (!lid) {
-      let colour: THREE.Color | null = null, best = 0;   // the main colour: that of the biggest part
-      g.traverse((o) => {
-        const m = o as THREE.Mesh;
-        if (!m.isMesh || o.userData.cap || !m.geometry.boundingBox) return;
-        const mat = (Array.isArray(m.material) ? m.material[0] : m.material) as THREE.MeshStandardMaterial;
-        const v = m.geometry.boundingBox.getSize(new THREE.Vector3());
-        const vol = v.x * v.y * v.z * Math.abs(m.scale.x * m.scale.y * m.scale.z);
-        if (mat?.color && vol >= best) { best = vol; colour = mat.color.clone(); }
-      });
-      const mat = new THREE.MeshLambertMaterial({ color: (colour ?? new THREE.Color(0x888888) as THREE.Color).multiplyScalar(0.8), side: THREE.DoubleSide });
-      lid = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), mat);
-      lid.userData = { cap: true, cutItem: true };
-      lid.raycast = () => {};
-      lid.castShadow = lid.receiveShadow = false;
-      g.add(lid);
-      g.userData.capMesh = lid;
-    }
-    const size = box.getSize(new THREE.Vector3()), mid = box.getCenter(new THREE.Vector3());
-    lid.position.set(mid.x, mid.y, z);
-    lid.scale.set(size.x, size.y, 1);
-    lid.visible = true;
-  }
-
-  /** The cut plane for the furniture of the floor looked at: on in the floor view without whole walls. */
-  private cutItems(): void {
-    const f = this.floors[this.floor];
-    const on = this.mode === 'floor' && !this.wholeWalls && !this.site && !this.roof && !!f && f.cut !== undefined;
-    if (on) {
-      this.root.updateMatrixWorld(true);
-      this.cutPlane.constant = new THREE.Vector3(0, 0, f.z + f.cut).applyMatrix4(this.root.matrixWorld).y;
-      this.renderer.localClippingEnabled = true;
-    }
-    const cutWorld = on ? new THREE.Vector3(0, 0, f.z + f.cut).applyMatrix4(this.root.matrixWorld) : null;
-    for (const [root, mats] of this.itemClones) {
-      const own = on && String(root.userData.floor) === String(f.id);
-      for (const m of mats) m.clippingPlanes = own ? [this.cutPlane] : null;
-      if (own || this.itemGroups.get(root)?.some(g => g.userData.capMesh?.visible))
-        for (const g of this.itemGroups.get(root) ?? []) this.liftLid(g, cutWorld!, own);
-    }
   }
 
   setFloors(floors: FloorInfo[]): void {
@@ -702,7 +602,6 @@ export class Viewport {
       };
       for (const c of root.children) walk(c, false);
     }
-    this.cutItems();
     this.modelVersion++;
     this.requestRender();
   }

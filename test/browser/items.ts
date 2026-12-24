@@ -93,35 +93,29 @@ try {
   await page.click('#undo');
   assert.equal((await furniture()).find(f => f.id === uid)!.name, 'Box 1', 'a Properties edit is one undo step');
 
-  // #138: furniture is cut at the floor's cut height in the floor view, whole with Whole walls and outside
+  // #458: furniture taller than the lowered walls stands whole in the floor view, never sliced or capped
   await page.evaluate(() => (window as any).studio.ed.edit((d: any) => d.insert(['floors', 0, 'furniture'], 0, {
     id: 'tallrobe', type: 'closet', name: 'Tall wardrobe', at: [3, 3.6], size: [1.6, 0.6, 2.4], material: '#ff00ff',
   })));
   await ready();
   await page.click('[data-view=floor]');
   await page.evaluate(() => { const { vp } = (window as any).studio; if (vp.wholeWalls) document.querySelector<HTMLElement>('#whole')!.click(); });
-  const cutState = () => page.evaluate(() => {
+  const parts = () => page.evaluate(() => {
     const { vp } = (window as any).studio;
-    vp.renderer.render(vp.scene, vp.camera);
-    const planes = new Set<string>(); let meshes = 0, clipped = 0, topY = -1e9, cutY = 0;
-    const floor = vp.floors[vp.floor];
-    vp.model.updateMatrixWorld(true);
+    let meshes = 0, clipped = 0, extra = 0;
     vp.model.traverse((o: any) => {
-      let p = o, mine = false;
-      for (; p; p = p.parent) if (p.userData?.uid === 'floor0:tallrobe' || String(p.userData?.uid ?? '').includes('tallrobe')) mine = true;
-      if (!mine || !o.isMesh || o.userData.cap) return;
-      for (const m of ([] as any[]).concat(o.material)) { meshes++; if (m.clippingPlanes?.length) { clipped++; planes.add(String(m.clippingPlanes[0].constant)); cutY = m.clippingPlanes[0].constant; } }
+      let mine = false;
+      for (let p = o; p; p = p.parent) if (String(p.userData?.uid ?? '').includes('tallrobe')) mine = true;
+      if (!mine || !o.isMesh) return;
+      meshes++;
+      if ([o.material].flat().some((m: any) => m.clippingPlanes?.length)) clipped++;
+      if (!o.userData.uid && o.geometry.type === 'PlaneGeometry') extra++;
     });
-    let lids = 0;
-    vp.model.traverse((o: any) => { if (o.userData?.cap && o.visible) { let p = o, mine = false; for (; p; p = p.parent) if (String(p.userData?.uid ?? '').includes('tallrobe')) mine = true; if (mine) lids++; } });
-    return { lids, meshes, clipped, planes: [...planes], mode: vp.mode, whole: vp.wholeWalls, cutY, floorZ: floor.z, cut: floor.cut };
+    return { meshes, clipped, extra };
   });
-  const s1 = await cutState();
-  assert(s1.meshes > 0 && s1.clipped === s1.meshes, 'every wardrobe mesh is clipped in the floor view: ' + JSON.stringify(s1));
-  assert.equal(s1.planes.length, 1);
-  assert.equal(s1.lids, 1, 'the cut wardrobe has one cap (#182): ' + JSON.stringify(s1));
-  assert(Math.abs(s1.cutY - (s1.floorZ + s1.cut)) < 1e-6, 'the plane sits at the floor cut: ' + JSON.stringify(s1));
-  // pixels: the wardrobe's top (2.4 m) is not drawn in the cut view, and is with Whole walls
+  const s1 = await parts();
+  assert(s1.meshes > 0 && !s1.clipped && !s1.extra, 'the wardrobe is not cut: ' + JSON.stringify(s1));
+  // pixels: its top (2.4 m) is drawn with the walls lowered and with Whole walls
   // highest drawn magenta pixel (screen v) against where the cut height and the 2.4 m top of the box project
   const topPixel = () => page.evaluate(() => {
     const { vp } = (window as any).studio;
@@ -138,21 +132,15 @@ try {
     }
     return { top, cutV: Math.min(...corners(cut)), topV: Math.min(...corners(2.4)) };
   });
+  const whole = (px: Awaited<ReturnType<typeof topPixel>>) => px.top < px.cutV - 20 && Math.abs(px.top - px.topV) < 8;
   const cutPx = await topPixel();
-  await page.screenshot({ path: join(shots, '5-furniture-cut.png') });
-  assert(cutPx.top !== 1e9 && cutPx.top >= cutPx.cutV - 4, 'no wardrobe pixels above the cut in the cut view: ' + JSON.stringify(cutPx));
+  await page.screenshot({ path: join(shots, '5-walls-lowered.png') });
+  assert(whole(cutPx), 'drawn to its top over the lowered walls: ' + JSON.stringify(cutPx));
   await page.click('#whole');
-  const s2 = await cutState();
-  assert.equal(s2.lids, 0, 'no cap with Whole walls (#182)');
-  assert.equal(s2.clipped, 0, 'whole with Whole walls: ' + JSON.stringify(s2));
   const wholePx = await topPixel();
   await page.screenshot({ path: join(shots, '6-furniture-whole.png') });
-  assert(wholePx.top < wholePx.cutV - 20 && Math.abs(wholePx.top - wholePx.topV) < 8, 'wardrobe drawn to its top with Whole walls: ' + JSON.stringify(wholePx));
+  assert(whole(wholePx), 'and with Whole walls: ' + JSON.stringify(wholePx));
   await page.click('#whole');
-  await page.evaluate(() => (window as any).studio.vp.setSite(true));
-  const s3 = await cutState();
-  assert.equal(s3.lids, 0, 'no cap in the outside view (#182)');
-  assert.equal(s3.clipped, 0, 'whole in the outside view: ' + JSON.stringify(s3));
   await page.click('#undo');
   assert.deepEqual(errors, []);
   console.log('Furniture tab placement, undo, Properties size/colour/name through item.set passed');

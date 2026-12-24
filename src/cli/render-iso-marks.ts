@@ -53,25 +53,20 @@ export function seenInPage(targets: IsoTarget[]): { id: string; kind: string; an
     const along = ((x - w.a[0]) * dx + (y - w.a[1]) * dy) / L, off = Math.abs((x - w.a[0]) * dy - (y - w.a[1]) * dx) / L;
     return along >= -.02 && along <= L + .02 && off <= w.half + .08 && z >= w.z0 - .05 && z <= w.z1 + .05;
   };
-  // What shows at a screen point: vp.pick's rules, and also the furniture's cut. Its clipping plane
-  // hides geometry a ray still hits: that counts as the item only where the item has its lid on.
+  // What shows at a screen point: vp.pick's rules.
   const here = vp.floors[vp.floor]?.id;
-  const Point = vp.persp.position.clone().set(0, 0, 0).constructor;
   const shows = (x: number, y: number): { extras: any; point: number[] } | null => {
     const r = vp.raycaster;
     r.setFromCamera({ x: x / rect.width * 2 - 1, y: 1 - y / rect.height * 2 }, vp.camera);
     for (const h of r.intersectObjects(vp.model.children, true)) {
-      let info: any = null, floor: string | undefined, lidded = false, visible = true;
+      let info: any = null, floor: string | undefined, visible = true;
       for (let o = h.object; o; o = o.parent) {
         const u = o.userData ?? {};
         if (!o.visible) visible = false;
         if (!info && (u.uid || u.src)) info = u;
-        if (u.capMesh?.visible) lidded = true;
         floor ??= typeof u.exterior === 'string' ? u.exterior : u.floor !== undefined ? String(u.floor) : undefined;
       }
       if (!visible || h.object.userData.cutPatched && vp.cutaway.hides(h.point)) continue;
-      const material = [h.object.material].flat()[0];
-      if (!lidded && material?.clippingPlanes?.some((p: any) => p.distanceToPoint(new Point().copy(h.point)) < 0)) continue;
       const extras = info ?? h.object.userData;
       if (!vp.site && extras.role !== 'ground_item' && floor !== here) continue;
       return { extras, point: [h.point.x, -h.point.z, h.point.y] };
