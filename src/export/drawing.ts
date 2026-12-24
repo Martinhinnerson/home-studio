@@ -7,6 +7,7 @@
 // (src/app/drawing-export.ts) call it. Tested in test/export-drawing.test.ts.
 
 import { feetInches, showArea } from '../core/display-units.ts';
+import { roomFloorArea } from '../geom/stairwell.ts';
 import type { Door, Floor, House, Rect, Side, Wall } from '../core/spec.ts';
 import { planLayers, type Layer } from '../cli/render-plan.ts';
 import { planBounds } from '../app/plan.ts';
@@ -734,7 +735,7 @@ export function drawingSvg(house: House, opts: DrawingOptions = {}): Drawing {
       const into = (g: string[]) => (t: () => void) => { const n = S.parts.length; t(); g.push(...S.parts.splice(n)); };
       for (const room of floor!.rooms) {
         const g = roomGeometry(room), at = toSheet(g.label as P);
-        const name = room.name || room.key, roomW = (g.bounds[2] - g.bounds[0]) * K - 2, areaText = areaLabel(g.area, units);
+        const name = room.name || room.key, roomW = (g.bounds[2] - g.bounds[0]) * K - 2, areaText = areaLabel(roomFloorArea(floor!, room).net, units);
         const bw = g.bounds[2] - g.bounds[0], bh = g.bounds[3] - g.bounds[1];
         const sizeText = sizes && Math.abs(bw * bh - g.area) < 0.005 * Math.max(1, g.area) ? `${lengthText(bw, units)} × ${lengthText(bh, units)}` : '';
         let size = 3 * ts;

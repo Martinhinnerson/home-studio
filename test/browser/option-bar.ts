@@ -100,7 +100,7 @@ try {
   await hideToast();
   await click(12, 0); await click(14, 2);
   assert.equal(await walls(), n, 'the same rectangle again is refused');
-  assert.match((await toast())!, /duplicate/, 'and says why');
+  assert.match((await toast())!, /A wall is already there/, 'and says why');
   await page.screenshot({ path: join(shots, 'wall-refused-1280.png') });
 
   // ---- other bars: Tab walks, Escape restores, the roof's fields refuse ------------------------------

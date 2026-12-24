@@ -56,10 +56,10 @@ export class SelectionBar {
 
   /** "4 selected: 2 walls, 2 items" */
   summary(): string {
-    const words: Record<string, string> = { wall: 'wall', opening: 'opening', room: 'room', item: 'item', stair: 'stair', roof: 'roof', entry: 'other' };
+    const words: Record<string, string> = { wall: 'wall', opening: 'opening', room: 'room', item: 'item', stair: 'stair', void: 'void', roof: 'roof', entry: 'other' };
     const n = new Map<string, number>();
     for (const s of this.ed.selected) n.set(words[s.kind], (n.get(words[s.kind]) ?? 0) + 1);
-    const NAMES: Record<string, [string, string]> = { wall: [msg('{n} wall'), msg('{n} walls')], opening: [msg('{n} opening'), msg('{n} openings')], room: [msg('{n} room'), msg('{n} rooms')], item: [msg('{n} item'), msg('{n} items')], stair: [msg('{n} stair'), msg('{n} stairs')], roof: [msg('{n} roof'), msg('{n} roofs')], other: [msg('{n} other'), msg('{n} other|many')] };
+    const NAMES: Record<string, [string, string]> = { wall: [msg('{n} wall'), msg('{n} walls')], opening: [msg('{n} opening'), msg('{n} openings')], room: [msg('{n} room'), msg('{n} rooms')], item: [msg('{n} item'), msg('{n} items')], stair: [msg('{n} stair'), msg('{n} stairs')], void: [msg('{n} floor opening'), msg('{n} floor openings')], roof: [msg('{n} roof'), msg('{n} roofs')], other: [msg('{n} other'), msg('{n} other|many')] };
     return t('{count} selected: {list}', { count: this.ed.selected.length, list: [...n].map(([w, k]) => tn(k, ...NAMES[w]!)).join(', ') });
   }
 

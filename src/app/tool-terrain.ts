@@ -220,6 +220,14 @@ export class TerrainTool extends Tool {
       const l = t.lines[g.hit.i], v = g.hit.vertex;
       this.ov.set('terrain-grab', polyline(l.points.map((q, k) => this.at3(k === v ? p : q, 0.08)), ACCENT, l.closed));
     }
+    this.ed.live([this.dragCommand(g, t)]);
+  }
+
+  private dragCommand(g: NonNullable<TerrainTool['grab']>, t: NonNullable<TerrainTool['terrain']>): EditCommand {
+    const src = hitSrc(g.hit);
+    if (g.hit.kind === 'point') return { op: 'terrain.point.set', point: src, at: [g.to[0], g.to[1]] };
+    const v = g.hit.vertex;
+    return { op: 'terrain.line.set', line: src, points: t.lines[g.hit.i].points.map((q, k) => k === v ? [g.to[0], g.to[1]] : [q[0], q[1]]) };
   }
 
   up(_ev: PointerEvent, moved: boolean): void {
@@ -232,11 +240,7 @@ export class TerrainTool extends Tool {
       return this.handles();
     }
     const src = hitSrc(g.hit);
-    if (g.hit.kind === 'point') this.run({ op: 'terrain.point.set', point: src, at: [g.to[0], g.to[1]] });
-    else {
-      const v = g.hit.vertex;
-      this.run({ op: 'terrain.line.set', line: src, points: t.lines[g.hit.i].points.map((q, k) => k === v ? [g.to[0], g.to[1]] : [q[0], q[1]]) });
-    }
+    this.run(this.dragCommand(g, t));
     this.selectSrc(src);
   }
 

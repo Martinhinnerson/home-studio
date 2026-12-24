@@ -55,9 +55,8 @@ export class SelectTool extends MoveTool {
   private passes(s: Selection | null): boolean { return !this.vp.site && isSurface(this.ed, s) && !(s!.kind === 'room' && this.vp.activeLayer === 'rooms'); }
   /** What a click here takes: a floor or ground surface is as empty space, but a room's name tag takes its room. */
   private target(ev: PointerEvent | MouseEvent): Selection | null {
-    const s = this.ed.pickSelection(ev);
-    if (s && !this.passes(s)) return s;
-    const room = this.ed.overlay.roomTagAt(ev.clientX, ev.clientY);
+    const s = this.ed.pickSelection(ev), room = this.ed.overlay.roomTagAt(ev.clientX, ev.clientY);
+    if (s && !this.passes(s) && !(s.kind === 'void' && room)) return s;     // a room's name over an opening is the room's
     return room ? this.ed.selectionFrom({ src: room }) : null;
   }
 
@@ -84,7 +83,7 @@ export class SelectTool extends MoveTool {
   protected canGrab(ev: PointerEvent): boolean {
     if (this.vp.mode !== 'plan') return false;
     const s = this.ed.pickSelection(ev);
-    return !!s && !ev.shiftKey && !this.passes(s) && this.grabs(s, ev) && !this.ed.states.isLocked(s.path) && (['item', 'wall', 'stair'].includes(s.kind) || this.group.takes(s));
+    return !!s && !ev.shiftKey && !this.passes(s) && this.grabs(s, ev) && !this.ed.states.isLocked(s.path) && (['item', 'wall', 'stair', 'void'].includes(s.kind) || this.group.takes(s));
   }
   hover(ev: PointerEvent): void {
     if (this.vp.roof) return this.ed.hover(this.ed.pickSelection(ev));
@@ -128,7 +127,7 @@ export class SelectTool extends MoveTool {
       this.ed.select(s);
       return this.handles.body(ev);
     }
-    if (s.kind === 'stair' || this.group.takes(s)) {
+    if (s.kind === 'stair' || s.kind === 'void' || this.group.takes(s)) {
       if (!this.isSelected(s)) this.ed.select(s);
       return this.group.begin(ev);
     }

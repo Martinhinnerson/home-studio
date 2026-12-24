@@ -159,6 +159,7 @@ export function floorObjects(raw: any, floor: Floor, fi: number): PlanObject[] {
   }
   for (const r of floor.rooms) out.push(make(r.src, 'rooms', 'room', r.points?.length ? [r.points as P[]] : r.rects.map(rectPoly)));
   for (const s of floor.stairs) out.push(make(s.src, 'stairs', 'stair', [rectPoly(s.rect)]));
+  for (const v of floor.voids ?? []) out.push(make(v.src, 'stairs', 'void', v.points ? [v.points as P[]] : v.rects.map(rectPoly)));
   for (const b of floor.blocks ?? []) out.push(make(b.src, 'walls', 'block', [b.points as P[]]));
   for (const b of floor.balconies ?? []) out.push(make(b.src, 'walls', 'balcony', [rectPoly(b.rect)]));
   for (const it of floor.furniture) { const p = boxOf(it); if (p) out.push(make(it.uid, 'items', 'item:' + kindOf(it), [p])); }

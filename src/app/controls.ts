@@ -5,6 +5,7 @@
 // An invalid value is never committed: it stays in the field with the message beside it.
 
 import { displayUnits, fieldLength, fieldUnit, showLength } from '../core/display-units.ts';
+import { plainRefusal } from './refusals.ts';
 import { confirmedRefusal } from '../core/certainty.ts';
 import { t } from './i18n.ts';
 import { lengthInput } from './length-input.ts';
@@ -67,6 +68,7 @@ export function inlineError(input: HTMLElement): { el: HTMLElement; set(message:
   return {
     el,
     set(message) {
+      message &&= plainRefusal(message);
       if (el.textContent !== message) el.textContent = message;
       if (message) { input.setAttribute('aria-invalid', 'true'); input.setAttribute('aria-describedby', el.id); }
       else { input.removeAttribute('aria-invalid'); input.removeAttribute('aria-describedby'); }

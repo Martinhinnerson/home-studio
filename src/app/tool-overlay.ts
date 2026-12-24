@@ -1,6 +1,7 @@
 // The drawing tools' own overlay: previews (lines, boxes, markers) in a THREE group of their own under
 // the viewport's overlay, text tags in a label box of their own, and a note beside the pointer for
 // command errors and hints. Separate from overlay.ts (the selection and the other tools use that).
+import { plainRefusal } from './refusals.ts';
 import * as THREE from 'three';
 import type { Viewport } from './viewport.ts';
 import { toolNote, type ToolNoteKind } from './tool-ui.ts';
@@ -71,6 +72,7 @@ export class ToolOverlay {
 
   /** A text tag at a house point (null text removes it). */
   tag(name: string, text: string | null, at?: P3, kind: TagKind = 'plain'): void {
+    if (text && kind === 'error') text = plainRefusal(text);
     let t = this.tags.get(name);
     if (!text || !at) {
       if (t) { t.el.remove(); this.tags.delete(name); }
@@ -107,6 +109,7 @@ export class ToolOverlay {
   /** A note beside the pointer (and for main.ts through tool-ui's toolNote); null hides it. */
   note(text: string | null, kind: ToolNoteKind = 'error', ttl = 0): void {
     const el = this.noteEl;
+    if (text) text = plainRefusal(text);      // #484: what a command refused, in plain words
     if (!text && this.noteSticky) return;     // a refused commit's message stays its time
     clearTimeout(this.noteTimer);
     this.sticky = !!text && ttl > 0;

@@ -454,13 +454,13 @@ export abstract class MoveTool extends Tool {
   /** Arrows on one selected thing that is not furniture. A room's outline alone does not move (#214). */
   private nudgeOther(e: KeyboardEvent): boolean {
     const s = this.ed.selection, by = this.arrow(e);
-    if (!s || !by || !['wall', 'opening', 'stair', 'entry'].includes(s.kind)) return false;
+    if (!s || !by || !['wall', 'opening', 'stair', 'void', 'entry'].includes(s.kind)) return false;
     if (this.ed.states.isLocked(s.path)) { this.ed.toast(t('This is locked. Unlock it to change it.')); return true; }
     if (s.kind === 'entry') {
       if (s.path[0] === 'site' || !/^[^.\s]+\.\w+\[\d+\]$/.test(s.src ?? '')) return false;     // a planting is painted, not nudged
       return moveSelection(this.ed, by), true;
     }
-    if (s.kind === 'stair') return moveSelection(this.ed, by), true;
+    if (s.kind === 'stair' || s.kind === 'void') return moveSelection(this.ed, by), true;
     const w = this.walls.find((x) => x.src === (s.kind === 'wall' ? s.src : s.wall));
     if (!w) return false;
     if (s.kind === 'wall') { if (this.commit([{ op: 'wall.move', wall: w.src, by }])) this.ed.select(this.ed.selectionFrom({ src: w.src })); return true; }

@@ -1,5 +1,6 @@
 // The "Add room by dimensions" dialog (#402) and the "Add your first room" card on an empty floor.
 import { fieldUnit } from '../core/display-units.ts';
+import { plainRefusal } from './refusals.ts';
 import { HouseDocument } from '../core/document.ts';
 import { confirmedRefusal } from '../core/certainty.ts';
 import { inlineError, readNumber, lengthText } from './controls.ts';
@@ -134,7 +135,7 @@ export function openRoomDialog(ed: Editor): void {
     e.preventDefault();
     const req = request(side);
     if (!req || !ed.doc) return void (form.querySelector('[aria-invalid=true]') as HTMLElement | null)?.focus();
-    const refuse = (why: string) => { message.textContent = confirmedRefusal(why) ?? why; };
+    const refuse = (why: string) => { message.textContent = confirmedRefusal(why) ?? plainRefusal(why); };
     const planned = planRoom(ed.raw, req);
     if (!planned.ok) return refuse(planned.message);
     // tried on a copy first, so a refusal shows here and changes nothing

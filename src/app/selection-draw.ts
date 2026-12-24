@@ -132,6 +132,12 @@ function markOf(ed: Editor, s: Selection, strokes: Group): Mark | null {
   }
   const surface = isSurface(ed, s);
   let objs = vp.objectsWhere((x) => (s.uid ? x.uid === s.uid || String(x.uid ?? '').startsWith(s.uid + '/') : !!s.src && x.src === s.src));
+  // a floor opening is its outline, with the balustrade round it where there is one (#486)
+  if (s.kind === 'void') {
+    const at = footprints(ed, [s]).get(refOf(s)), floor = vp.floorZ() + 0.01;
+    const meshes = [...meshesOf(objs), ...(at ?? []).map((p) => solid(p, floor, floor))];
+    return meshes.length ? { meshes } : null;
+  }
   // a room is its floor, not the unseen plate over it
   if (s.kind === 'room') objs = objs.filter((o) => o.userData.role === 'floor');
   const meshes = meshesOf(objs);

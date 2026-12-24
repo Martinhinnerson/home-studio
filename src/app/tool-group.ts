@@ -1,6 +1,7 @@
 // Two gestures for selections of several things (#209): dragging a box round them (Select tool, Shift-drag in
 // the plan, so a plain drag still pans) and dragging a mixed selection: walls, rooms, stairs,
 // lamps and furniture together, in steps of the snap grid. Both only draw until the button is released.
+import type { EditCommand } from './commands.ts';
 import { displayUnits, lengthsIn, showLength } from '../core/display-units.ts';
 import { Group } from 'three';
 import type { Editor, Selection } from './editor.ts';
@@ -69,7 +70,7 @@ export class GroupMover {
   private shapes: P[][] = [];
   private refs: string[] = [];
   readonly follows: FollowPreview;
-  constructor(private ed: Editor) { this.follows = new FollowPreview(ed, 'follow-group'); }
+  constructor(private ed: Editor) { this.follows = new FollowPreview(ed, 'follow-group', true); }
 
   get active(): boolean { return !!this.start; }
 
@@ -101,8 +102,11 @@ export class GroupMover {
     const z = this.ed.vp.floorZ() + 0.05, group = new Group();
     for (const s of this.shapes) group.add(polyline(s.map(([x, y]): [number, number, number] => [x + this.by[0], y + this.by[1], z]), ACCENT, true));
     this.ed.overlay.set('group-move', group);
-    if (Math.hypot(...this.by) < 1e-4) this.follows.clear();
-    else this.follows.show([{ op: 'group.move', refs: this.refs, by: this.by, fixed: this.ed.states.fixedWalls(this.ed.raw) }]);
+    const still = Math.hypot(...this.by) < 1e-4;
+    const cmds: EditCommand[] = [{ op: 'group.move', refs: this.refs, by: this.by, fixed: this.ed.states.fixedWalls(this.ed.raw) }];
+    if (still) this.follows.clear();
+    else this.follows.show(cmds);
+    this.ed.live(still ? [] : cmds);
     toolOverlay(this.ed.vp).tag('group-move', lengthsIn(t('moved {d} m', { d: Math.hypot(...this.by).toFixed(2) }), [Math.hypot(...this.by)]) + (displayUnits() === 'm' ? ` (${this.by[0].toFixed(2)}, ${this.by[1].toFixed(2)})` : ` (${showLength(this.by[0])}, ${showLength(this.by[1])})`), [p[0], p[1], z], 'plain');
   }
   end(moved: boolean): void {

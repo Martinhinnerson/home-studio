@@ -53,7 +53,7 @@ export class WallTool extends Tool {
   private lastEv: PointerEvent | null = null;
   private input: FloatInput | null = null;
   private timer: ReturnType<typeof setTimeout> | undefined;
-  readonly follows = new FollowPreview(this.ed, 'follow-wall');
+  readonly follows = new FollowPreview(this.ed, 'follow-wall', true);
 
   options(el: HTMLElement): void {
     const bar = optionBar(el);
@@ -410,6 +410,7 @@ export class WallTool extends Tool {
     clearTimeout(this.timer);
     const cmd = this.moveCmd(g);
     this.follows.show([cmd]);
+    this.ed.live([cmd]);
     this.timer = setTimeout(() => { if (this.grab === g) this.previewMove(g, cmd, w0); }, 30);
   }
 

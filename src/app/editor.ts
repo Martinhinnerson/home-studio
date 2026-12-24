@@ -1,4 +1,5 @@
 import { describeChange, type Change } from './changes.ts';
+import { plainRefusal } from './refusals.ts';
 import { baseHash } from './draft-match.ts';
 // The editor's state: the house document, the selection, undo and redo, rebuilding the model after
 // each edit (debounced), autosave. Tools and the panel change the house only through edit().
@@ -6,6 +7,7 @@ import type { ReadFile } from '../io/contracts.ts';
 
 import type { House } from '../core/spec.ts';
 import { HouseDocument, type Path } from './document.ts';
+import { applyCommands, type EditCommand } from './commands.ts';
 import { unknownMaterials, unknownMaterialText } from '../core/ops/material.ts';
 import { roofIndexOfSrc } from '../core/roof-level.ts';
 import { roofPick } from './plan-roof.ts';
@@ -27,7 +29,7 @@ import { ConstraintError, constraintSnap, enforceConstraints, releaseGone } from
 import type { Viewport } from './viewport.ts';
 import { t, tn } from './i18n.ts';
 
-export type SelKind = 'wall' | 'opening' | 'room' | 'item' | 'stair' | 'roof' | 'entry';
+export type SelKind = 'wall' | 'opening' | 'room' | 'item' | 'stair' | 'void' | 'roof' | 'entry';
 
 export interface Selection {
   kind: SelKind;
@@ -283,6 +285,8 @@ export class Editor {
   }
 
   private changed(original: any): void {
+    this.endLive();                 // what is shown stays until the model of the change itself is ready
+    this.liveModel = false;
     this.states.sync(this.raw, original);
     this.rebuild();
     this.validateSelection();
@@ -311,14 +315,78 @@ export class Editor {
     this.rebuildTimer = setTimeout(() => void this.runBuild(), now ? 0 : 80);
   }
 
+  // --- what is dragged, drawn where it would land (#487) -----------------------------------------
+  // The release's own commands, tried on a copy: the plan and the 3D model show the copy while the drag lasts. The
+  // document, undo and `house` stay as they are until the release commits, so tools go on measuring from there.
+  private trial: { doc: HouseDocument; house: House } | null = null;
+  private liveKey = '';
+  private liveNext: readonly EditCommand[] | null = null;
+  private liveFrame = 0;
+  /** Told when what is drawn during a drag changes; apart from on(), whose listeners redraw panels. */
+  readonly onLive = new Set<() => void>();
+  private liveModel = false;        // the 3D model may show a trial
+
+  /** Show the house as `cmds` would leave it; null: as it is. What the commands refuse is not drawn: the last place
+   *  that was allowed stays, and the tool says why. At most one trial per frame. */
+  live(cmds: readonly EditCommand[] | null): void {
+    if (!cmds) {
+      const shown = this.trial;
+      this.endLive();
+      if (shown) { for (const f of this.onLive) f(); this.drawSelection(); }
+      if (this.liveModel) { this.liveModel = false; this.rebuild(true); }
+      return;
+    }
+    const key = JSON.stringify(cmds);
+    if (key === this.liveKey) return;
+    this.liveKey = key;
+    this.liveNext = cmds;
+    this.nextTrial();
+  }
+  /** Try the newest commands in the next frame; in 3D not before the model on its way is there. */
+  private nextTrial(): void {
+    if (!this.liveNext || (this.building && !this.vp.drafting)) return;
+    this.liveFrame ||= requestAnimationFrame(() => {
+      this.liveFrame = 0;
+      const cmds = this.liveNext;
+      this.liveNext = null;
+      const next = cmds && this.tryOut(cmds);
+      if (!next) return;
+      this.trial = next;
+      for (const f of this.onLive) f();
+      if (this.vp.drafting) return this.drawSelection();
+      this.liveModel = true;
+      void this.runBuild();
+    });
+  }
+  private endLive(): void {
+    if (this.liveFrame) cancelAnimationFrame(this.liveFrame);
+    this.liveFrame = 0;
+    this.liveKey = '';
+    this.liveNext = this.trial = null;
+  }
+  /** A copy of the house with `cmds` and the rules applied, as edit() would; null when it would be refused. */
+  private tryOut(cmds: readonly EditCommand[]): { doc: HouseDocument; house: House } | null {
+    try {
+      const doc = HouseDocument.parse(this.doc!.toString()), rules = constraintSnap(doc);
+      applyCommands(doc, cmds);
+      if (rules) { releaseGone(doc, rules); enforceConstraints(doc, rules); }
+      this.states.guard(doc.raw());
+      assertCertainty(this.raw, doc.raw(), takeGrantedUnlocks(doc));
+      return { doc, house: doc.house({ dir: '.' }) };
+    } catch { return null; }
+  }
+  /** What the plan draws: the house, or while something is dragged the trial, without the hidden objects. */
+  get drawnHouse(): House | null { return this.trial ? this.states.shown(this.trial.house) : this.shownHouse; }
+
   private async runBuild(): Promise<void> {
     if (!this.doc) return;
     if (this.building) { this.again = true; return; }
     this.building = true;
     const generation = this.generation, revision = this.revision;
-    const obsolete = () => generation !== this.generation || revision !== this.revision;
+    const live = this.trial;         // a trial may be shown a moment late, never in another house
+    const obsolete = () => generation !== this.generation || (!live && revision !== this.revision);
     try {
-      const house = this.doc.house({ dir: '.' });
+      const house = live?.house ?? this.doc.house({ dir: '.' });
       const own: ReadFile = this.source?.readFile ?? (async (p) => { throw new Error(`no file ${p}`); });
       // "library:<path>" is home-studio's model library, served next to the app
       const readFile: ReadFile = async (p) => {
@@ -335,8 +403,10 @@ export class Editor {
         this.builder.reset();
         return;
       }
-      this.house = house;
-      this.reportBadMaterials();
+      if (!live) {
+        this.house = house;
+        this.reportBadMaterials();
+      }
       this.vp.setFloors(shown.floors.map((f) => ({ id: f.id, name: f.name, z: f.z, cut: f.cut, height: f.height, building: f.building ?? null,
         siteLamps: new Set(f.lamps.filter(l => l.kind === 'bollard' || l.kind === 'lantern' || l.kind === 'spot').map(l => l.src)),
         walls: f.walls.map((w) => ({ rect: w.rect, horiz: w.horiz, outer: w.outer, out: w.out })),
@@ -348,6 +418,7 @@ export class Editor {
         this.again = true;
         return;
       }
+      if (live) return this.drawSelection();
       const changed = built.roots.filter((r) => r.node).length;
       this.engine = `build${built.engine === 'worker' ? '' : ' (page)'} · ${Math.round(built.ms)} ms · ${changed}/${built.roots.length} ${t('floors')} · ${Math.round(performance.now() - t1)} ms`;
       this.lastBuild = { revision, generation, ms: built.ms, total: performance.now() - t0, show: performance.now() - t1, changed: built.roots.filter((r) => r.node).map((r) => r.key), engine: built.engine };
@@ -357,7 +428,7 @@ export class Editor {
       this.emit('status');
     } catch (e) {
       this.builder.reset();
-      if (obsolete()) return;
+      if (live || obsolete()) return;
       this.error = (e as Error).message || String(e);
       console.error('Build failed:', this.error);
       if (!this.lastBuild) this.toast(t('Could not build this house: {error}', { error: this.error }));
@@ -366,6 +437,7 @@ export class Editor {
     } finally {
       this.building = false;
       if (this.again) { this.again = false; void this.runBuild(); }
+      else this.nextTrial();
     }
   }
 
@@ -427,6 +499,7 @@ export class Editor {
       return { kind: 'room', path, src, label: t('Room {n}', { n: r?.name ?? r?.key ?? '' }) };
     }
     if (/\.stairs\[\d+\]$/.test(src)) return { kind: 'stair', path, src, label: t('Stairs') };
+    if (/\.voids\[\d+\]$/.test(src)) return { kind: 'void', path, src, label: t('Floor opening') };
     if (roofIndexOfSrc(src) !== null) return { kind: 'roof', path, src, label: t('Roof') };
     return { kind: 'entry', path, src, label: src };
   }
@@ -484,8 +557,15 @@ export class Editor {
   }
 
   /** Outline the selection (and what the pointer is over). */
-  drawSelection(): void {
-    showSelection(this);
+  drawSelection(): void { this.asDrawn(() => showSelection(this)); }
+
+  /** Run `draw` with the house as it is drawn now: while something is dragged, the trial. For marks only, never edits. */
+  asDrawn(draw: () => void): void {
+    const { doc, house, trial } = this;
+    if (!trial) return draw();
+    this.doc = trial.doc;
+    this.house = trial.house;
+    try { draw(); } finally { this.doc = doc; this.house = house; }
   }
 
   hover(sel: Selection | null): void {
@@ -565,7 +645,7 @@ export class Editor {
     if (typeof document === 'undefined') return;
     const el = document.getElementById('toast');
     if (!el) return;
-    el.textContent = msg;
+    el.textContent = plainRefusal(msg);
     el.classList.remove('hidden');
     if (this.toastTimer) clearTimeout(this.toastTimer);
     this.toastTimer = setTimeout(() => el.classList.add('hidden'), 3500);

@@ -1,5 +1,6 @@
 // The field on the plan where a clicked length is typed again (#453): which end stays (a pin), what follows
 // (highlighted, from a trial on a copy), Enter applies as one undo step, Escape or a click elsewhere cancels.
+import { plainRefusal as plainWords } from './refusals.ts';
 import * as THREE from 'three';
 import type { Editor } from './editor.ts';
 import { applyCommands } from './commands.ts';
@@ -146,7 +147,7 @@ export class TypeLength {
   }
 
   private show(message: string, error: boolean, at?: number): void {
-    this.message.textContent = message;
+    this.message.textContent = error ? plainWords(message) : message;
     this.message.classList.toggle('error', error);
     this.input.setAttribute('aria-invalid', String(error));
     this.echo.replaceChildren();

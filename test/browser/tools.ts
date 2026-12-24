@@ -287,7 +287,7 @@ try {
     const before = await page.evaluate(() => (window as any).studio.ed.doc.toString());
     await h.click(11.5, 1.5);
     assert.equal(await page.evaluate(() => (window as any).studio.ed.doc.toString()), before);
-    assert.match((await h.ov('rooms')).note ?? '', /leak/);
+    assert.match((await h.ov('rooms')).note ?? '', /do not close/);
     // a dragged rectangle, without walls
     await page.uncheck('#room-walls');
     await h.drag([8, 1], [9, 2]);

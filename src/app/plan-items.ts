@@ -5,6 +5,8 @@ import { pyRound } from '../geom/floor.ts';
 import { stairLayout } from '../geom/stair-layout.ts';
 import { railLine } from '../geom/stairwell.ts';
 import { CATALOGUE } from './catalogue.ts';
+import { placeWellLabels } from '../geom/plan-labels.ts';
+import { t } from './i18n.ts';
 import { INK, WEIGHT } from './plan-style.ts';
 
 function attr(value: string) {
@@ -147,18 +149,25 @@ function stair(s: Stair, height: number) {
   </g>`;
 }
 
-/** The openings stairs below leave in this floor (#132): the opening in a light fill with a dashed
- *  edge and a cross, and the balustrade round it as a heavy line (data-src names the stair). */
+/** The openings in this floor, those the stairs below leave (#132) and those without a stair (#475): each in a
+ *  light fill with a dashed edge and a cross, and the balustrade round it as a heavy line (data-src names the stair
+ *  or the void). One without a stair says which it is, void or hatch. */
 export function wellSvg(f: Floor): string {
+  const words = placeWellLabels(f, { void: t('void|plan'), hatch: t('hatch|plan') });
   return (f.wells ?? []).map((w) => {
-    const rects = w.rects.map(([x0,y0,x1,y1]) => `M${n(x0)} ${n(y0)}H${n(x1)}V${n(y1)}H${n(x0)}Z`).join('');
-    const cross = w.rects.map(([x0,y0,x1,y1]) => `M${n(x0)} ${n(y0)}L${n(x1)} ${n(y1)}M${n(x0)} ${n(y1)}L${n(x1)} ${n(y0)}`).join('');
+    const box = ([x0,y0,x1,y1]: number[]) => `M${n(x0)} ${n(y0)}H${n(x1)}V${n(y1)}H${n(x0)}Z`;
+    const rects = w.rects.map(box).join('');
+    // a void drawn by its corners is one outline with one cross, not the rects it is cut as
+    const points = f.voids?.find((v) => v.src === w.src)?.points;
+    const edge = points ? 'M' + points.map((p) => `${n(p[0])} ${n(p[1])}`).join('L') + 'Z' : rects;
+    const crossed = points ? [...w.rects].sort((a,b) => (b[2]-b[0])*(b[3]-b[1]) - (a[2]-a[0])*(a[3]-a[1])).slice(0, 1) : w.rects;
+    const cross = crossed.map(([x0,y0,x1,y1]) => `M${n(x0)} ${n(y0)}L${n(x1)} ${n(y1)}M${n(x0)} ${n(y1)}L${n(x1)} ${n(y0)}`).join('');
     const rail = w.rail.map((p) => railLine(p, w.rects)).map(([x0,y0,x1,y1]) => `M${n(x0)} ${n(y0)}L${n(x1)} ${n(y1)}`).join('');
     return `<g data-src="${attr(w.src)}" data-well="1"><path d="${rects}" fill="#e6eaee" stroke="none"/>` +
       `<path d="${cross}" fill="none" stroke="${INK}" stroke-opacity=".28" stroke-width=".01"/>` +
-      `<path d="${rects}" fill="none" stroke="${INK}" stroke-opacity=".6" stroke-width=".012" stroke-dasharray=".07 .05"/>` +
+      `<path d="${edge}" fill="none" stroke="${INK}" stroke-opacity=".6" stroke-width=".012" stroke-dasharray=".07 .05"/>` +
       (rail ? `<path d="${rail}" fill="none" stroke="${INK}" stroke-opacity=".9" stroke-width=".035" stroke-linecap="round"/>` : '') + '</g>';
-  }).join('');
+  }).join('') + words.map((l) => `<text class="well-label" data-src="${attr(l.src)}" transform="translate(${n(l.x)} ${n(l.y - l.size * .34)}) scale(1 -1)" text-anchor="middle" font-family="Helvetica Neue, Helvetica, Arial, sans-serif" font-size="${l.size}" fill="${INK}" fill-opacity=".62" stroke="#e6eaee" stroke-width=".05" paint-order="stroke">${attr(l.text)}</text>`).join('');
 }
 
 /** Balconies (#123): the slab in a light fill and the railing as a heavy line on its three free sides. */

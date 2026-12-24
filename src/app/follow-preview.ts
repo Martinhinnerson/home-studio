@@ -131,7 +131,8 @@ export class FollowPreview {
   private key = '';
   private moved: Moved[] = [];
   private noted = false;
-  constructor(private ed: Editor, private name: string) {}
+  /** `drawn`: the drag itself is shown live (Editor.live), pieces and all; only the marks and the refusal are drawn here. */
+  constructor(private ed: Editor, private name: string, private drawn = false) {}
 
   show(cmds: readonly EditCommand[]): void {
     this.pending = cmds;
@@ -178,11 +179,11 @@ export class FollowPreview {
     if (this.shown.refusal) { this.noted = true; ov.note(this.shown.refusal, 'error'); return void vp.requestRender(); }
     for (const f of this.shown.items) {
       if (f.floor !== null && f.floor !== vp.floor) continue;
-      const own = new Set(vp.objectsWhere((x) => x.uid === f.uid || String(x.uid ?? '').startsWith(f.uid + '/')));
+      const own = this.drawn ? new Set<THREE.Object3D>() : new Set(vp.objectsWhere((x) => x.uid === f.uid || String(x.uid ?? '').startsWith(f.uid + '/')));
       const objs = [...own].filter((o) => { for (let p = o.parent; p; p = p.parent) if (own.has(p)) return false; return true; })
         .map((o) => ({ o, x: o.position.x, y: o.position.y }));
       this.moved.push({ uid: f.uid, objs });
-      vp.moveSymbol(f.uid, f.by[0], f.by[1]);
+      if (!this.drawn) vp.moveSymbol(f.uid, f.by[0], f.by[1]);
       for (const { o, x, y } of objs) { o.position.x = x + f.by[0]; o.position.y = y + f.by[1]; }
       ov.set(`${this.name}-${f.uid}`, polyline(f.ring.map(([x, y]): [number, number, number] => [x, y, z + 0.05]), OK, true));
       const mid = f.ring.reduce((s, p) => [s[0] + p[0] / f.ring.length, s[1] + p[1] / f.ring.length] as P, [0, 0] as P);

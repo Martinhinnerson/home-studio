@@ -1,6 +1,7 @@
 import { mountUnits } from './units-setting.ts';      // first: labels and fields are made in the chosen units (#474)
 import { displayUnits, showArea, showLength } from '../core/display-units.ts';
 import { showChanges } from './changes.ts';
+import { roomFloorArea } from '../geom/stairwell.ts';
 import './theme.ts';
 import { AutoDims } from './plan-autodims.ts';
 import { SectionLines, sectionLines } from './section-line.ts';
@@ -45,7 +46,7 @@ import { CATALOGUE } from './catalogue.ts';
 import { spacingLabel } from './grid.ts';
 import { roomGeometry } from '../geom/room-geometry.ts';
 import { Editor, type Selection } from './editor.ts';
-import { applyCommands } from './commands.ts';
+import { applyCommands, type EditCommand } from './commands.ts';
 import { flipDoor, selectedDoor } from './door-flip.ts';
 import { removeAt } from './edits.ts';
 import * as files from './files.ts';
@@ -216,7 +217,7 @@ function setLayer(layer: PlanLayer, on: boolean): void {
   if (!on && vp.drafting && ed.selected.length > 1) keepVisible(ed);
   const s = ed.selection;
   if (!on && vp.drafting && s && (layer === 'devices' ? isDeviceSelection(s) : layer === 'items' ? s.kind === 'item' && !isDeviceSelection(s) : layer === 'openings' ? s.kind === 'opening'
-    : layer === 'walls' ? s.kind === 'wall' : layer === 'rooms' ? s.kind === 'room' : layer === 'electrical' ? isPointSelection(s) : s.kind === 'stair')) ed.select(null);
+    : layer === 'walls' ? s.kind === 'wall' : layer === 'rooms' ? s.kind === 'room' : layer === 'electrical' ? isPointSelection(s) : s.kind === 'stair' || s.kind === 'void')) ed.select(null);
   renderLayers();
   showRooms();
 }
@@ -264,7 +265,7 @@ function showRooms(): void {
   $('#show-labels').hidden = vp.mode !== 'plan';
   $('#show-terrain').hidden = !(vp.site && vp.drafting && ed.house?.site.terrain);
   $('#site').hidden = vp.mode !== 'floor' || vp.site || vp.roof;
-  const shown = ed.shownHouse, floor = shown?.floors[vp.floor];      // without the hidden objects (#209)
+  const shown = ed.drawnHouse, floor = shown?.floors[vp.floor];      // without the hidden objects (#209)
   vp.setDrawing(vp.site && vp.drafting && shown ? sitePlanSvg(shown, { contours: contourToggle.checked, relief: reliefToggle.checked }) : floor && shown && vp.drafting ? vp.roof ? roofPlanSvg(shown, floor) : underlay.markup() + planDrawing(floor) + (vp.hiddenLayers.has('electrical') ? '' : electricalMarkup(shown, floor)) + (audioOn ? planAudio(floor) : '') + (shown.roofLevel?.on === floor.id ? roofOutlinesSvg(shown) : '') : '');
   ed.overlay.clearRoomLabels();
   if (!labelsOn || vp.mode !== 'plan' || vp.site || !ed.doc || (vp.drafting && vp.hiddenLayers.has('rooms'))) return;
@@ -275,7 +276,9 @@ function showRooms(): void {
   const rooms = floor?.rooms ?? [];
   for (const room of rooms) {
     try {
-      const { label, area } = roomGeometry(room);
+      const { label } = roomGeometry(room);
+      // less voids and hatches (#475), hidden ones too: hiding one does not close the floor
+      const area = roomFloorArea(ed.house?.floors[vp.floor] ?? floor!, room).net;
       ed.overlay.label('room:' + room.src, (room.name || room.key) + '\n' + showArea(area), [label[0], label[1], vp.floorZ()]);
     } catch { /* Invalid drafts have a repair message in the inspector. */ }
   }
@@ -333,6 +336,10 @@ vp.onRender = () => {
   if (dimsScale && Math.abs(mpp / dimsScale - 1) > 0.04) queueMicrotask(showDims);
 };
 ed.on(what => { if (what === 'selection' || what === 'model') showDims(); });
+ed.onLive.add(() => {
+  if (vp.mode === 'plan') showRooms();
+  if (ed.selection?.kind !== 'opening') ed.asDrawn(showDims);     // a sliding opening shows its own (tool-opening-drag.ts)
+});
 
 // --- tools ----------------------------------------------------------------------------------
 // --- the Site level: its own tools in the rail (tool-site.ts); the floor-building tools step aside -----
@@ -495,6 +502,10 @@ function removeSelection(): void {
   if (isTerrainPath(s.path)) {      // a spot height or a contour line: its command (tidies an empty terrain away)
     const point = s.path[2] === 'points', src = `site.terrain.${s.path[2]}[${s.path[3]}]`;
     if (ed.edit(d => applyCommands(d, [point ? { op: 'terrain.point.delete', point: src } : { op: 'terrain.line.delete', line: src }]))) ed.select(null);
+    return;
+  }
+  if (s.kind === 'void') {           // a floor opening: its command (#486)
+    if (ed.edit(d => applyCommands(d, [{ op: 'void.delete', void: s.src! } as unknown as EditCommand]))) ed.select(null);
     return;
   }
   if (isPlantingPath(s.path)) {      // a planting: its command (drops an empty site.plantings)
@@ -817,6 +828,7 @@ function cancelPointer(): void {
   vp.controls.enabled = true;
   if (d.taken) {
     d.owner.cancel();
+    ed.live(null);
     if (canvas.hasPointerCapture(d.id)) canvas.releasePointerCapture(d.id);
   }
 }
@@ -934,7 +946,8 @@ vpEl.addEventListener('pointerup', (ev) => {
     downAt = null;
     releaseTwist(d.id);
     vp.controls.enabled = true;
-    return owner.up(ev, true);
+    owner.up(ev, true);
+    return ed.live(null);
   }
   if (!d || ev.pointerId !== d.id) return;
   downAt = null;
@@ -944,10 +957,11 @@ vpEl.addEventListener('pointerup', (ev) => {
   taps = release === 'tap' && d.owner === tool ? taps + 1 : 0;
   // back where it started: nothing changes; but a freehand sketch (#92) may close where it began
   const loop = release === 'abort' && d.taken && d.owner.sketching;
-  if (release === 'abort' && !loop) return d.owner.cancel();
+  if (release === 'abort' && !loop) { d.owner.cancel(); return ed.live(null); }
   if (!d.taken) { if (release === 'tap') d.owner.click(ev); return; }
   if (release === 'drop' || loop) d.owner.drag(ev);
   d.owner.up(ev, release === 'drop' || loop);
+  ed.live(null);           // refused or back where it was: as before; else the change itself is being built
 }, true);
 for (const event of ['pointercancel', 'lostpointercapture'] as const) {
   canvas.addEventListener(event, ev => { if (downAt?.id === ev.pointerId || twist?.second === ev.pointerId) cancelPointer(); });

@@ -97,12 +97,12 @@ try {
   // an opening would be left outside its wall: refused, nothing changes
   await select(0);
   await press([6, 0], [3.5, 0]);
-  await page.waitForFunction(() => /strand/.test((window as any).studio.vp.el.querySelector('.tool-note')?.textContent ?? ''));
+  await page.waitForFunction(() => /no longer fit/.test((window as any).studio.vp.el.querySelector('.tool-note')?.textContent ?? ''));
   await shot('03-refused');
   await page.mouse.up();
   await ready();
   assert.equal(await yaml(), file);
-  assert.match((await page.locator('.tool-note').textContent())!, /would strand an opening.*does not fit in the wall/);
+  assert.match((await page.locator('.tool-note').textContent())!, /A door or window would no longer fit in its wall/);
   // dragging the start keeps the window where it is
   await select(0);
   await drag([0, 0], [1, 0]);

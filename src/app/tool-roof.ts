@@ -118,6 +118,7 @@ export class RoofTool extends Tool {
   constructor(ed: Editor) {
     super(ed);
     ed.on?.((what) => { if ((what === 'doc' || what === 'selection') && this.active) { this.draw(); this.fill(); } });
+    ed.onLive?.add(() => { if (this.active) ed.asDrawn(() => this.draw()); });      // the outline and handles go along
   }
   private active = false;
 
@@ -269,18 +270,25 @@ export class RoofTool extends Tool {
     const roof = this.house.site.roofs[i];
     const value = h.kind === 'pitch' ? roof.pitch : h.kind === 'overhang' ? roof.overhang : 0;
     this.grab = { h, i, sy: ev.clientY, start: p, value, now: value };
+    this.showSnap(null);
     return true;
   }
 
   drag(ev: PointerEvent): void {
-    const g = this.grab, h = this.house;
-    if (!g || !h) return;
+    const g = this.grab;
+    if (!g) return;
+    this.dragTo(g, ev);
+    const cmd = this.dragged(g);
+    this.ed.live(cmd ? [cmd] : []);
+  }
+  private dragTo(g: NonNullable<RoofTool['grab']>, ev: PointerEvent): void {
+    const h = this.house;
+    if (!h) return;
     const info = roofInfo(h, g.i)!, roof = h.site.roofs[g.i];
     const p = this.pointAt(ev, g.h);
     if (g.h.kind === 'pitch') {
       g.now = Math.round(Math.min(75, Math.max(3, g.value + (g.sy - ev.clientY) * 0.25)) * 2) / 2;
       const rh = info.eave + info.half * Math.tan(((g.now as number) * Math.PI) / 180);
-      this.draw({ roof: { ...roof, pitch: g.now as number }, info: { ...info, ridgeHeight: rh } });
       this.ov.tag('grab', t('{pitch}° · ridge {height} m', { pitch: g.now, height: r2(rh) }), this.flat([g.h.at[0], g.h.at[1], this.base(info) + rh]), 'dim');
       return;
     }
@@ -289,13 +297,11 @@ export class RoofTool extends Tool {
       const ax = info.axis === 'x' || roof.type === 'flat';
       const out = ax ? g.start[1] - p[1] : g.start[0] - p[0];
       g.now = Math.round(Math.max(0, g.value + out) * 100) / 100;
-      this.draw({ roof: { ...roof, overhang: g.now as number, verge: roof.verge }, info });
       this.ov.tag('grab', `overhang ${typeof g.now === 'number' ? showLength(g.now, (m) => `${m} m`) : g.now}`, this.flat(g.h.at), 'dim');
       return;
     }
     const s = ev.altKey || (this.vp.roof && this.vp.mode !== 'plan') ? p : this.snap(ev)?.p ?? p;
     g.now = [r2(s[0]), r2(s[1])];
-    this.ov.set('grab', marker(this.flat([s[0], s[1], g.h.at[2]]), ACCENT, Math.max(0.09, this.tol(8))));
     this.ov.tag('grab', g.h.kind === 'dormer' ? `at ${info.axis === 'x' ? r2(s[0]) : r2(s[1])}` : `${r2(s[0])}, ${r2(s[1])}`, this.flat([s[0], s[1], g.h.at[2]]), 'dim');
   }
 
@@ -306,23 +312,31 @@ export class RoofTool extends Tool {
     this.ov.tag('grab', null);
     if (!g) return;
     if (!moved) return this.click(ev);
-    const name = this.ref(g.i);
-    const info = this.house && roofInfo(this.house, g.i);
-    if (g.h.kind === 'pitch' && g.now !== g.value) this.commit([{ op: 'roof.set', roof: name, pitch: g.now } as EditCommand]);
-    else if (g.h.kind === 'overhang' && g.now !== g.value) this.overhangTo(g.i, g.now as number);
-    else if (g.h.kind === 'dormer' && Array.isArray(g.now) && info) this.commit([{ op: 'dormer.set', dormer: `${name}.dormers[${g.h.k}]`, at: info.axis === 'x' ? g.now[0] : g.now[1] } as EditCommand]);
-    else if (g.h.kind === 'chimney' && Array.isArray(g.now)) this.commit([{ op: 'roof.set', roof: name, chimney: { at: g.now } } as EditCommand]);
+    const cmd = this.dragged(g);
+    if (cmd) this.commit([cmd]);
     this.draw();
   }
 
-  /** Change the eaves' overhang (a roof with its own gables' overhang keeps that). */
-  private overhangTo(i: number, v: number): void {
-    const raw = rawRoofs(this.ed.raw)[i];
-    const value = raw && typeof raw.overhang === 'object' && raw.overhang ? { ...raw.overhang, eaves: v } : v;
-    this.commit([{ op: 'roof.set', roof: this.ref(i), overhang: value } as EditCommand]);
+  /** The command that a drag comes to so far; null when nothing changed. */
+  private dragged(g: NonNullable<RoofTool['grab']>): EditCommand | null {
+    const name = this.ref(g.i), info = this.house && roofInfo(this.house, g.i);
+    if (g.now === g.value) return null;
+    if (g.h.kind === 'pitch') return { op: 'roof.set', roof: name, pitch: g.now } as EditCommand;
+    if (g.h.kind === 'overhang') return this.overhangCommand(g.i, g.now as number);
+    if (!Array.isArray(g.now)) return null;
+    if (g.h.kind === 'dormer') return info && ({ op: 'dormer.set', dormer: `${name}.dormers[${g.h.k}]`, at: info.axis === 'x' ? g.now[0] : g.now[1] } as EditCommand);
+    return { op: 'roof.set', roof: name, chimney: { at: g.now } } as EditCommand;
   }
 
-  cancel(): void { this.grab = null; this.ov.set('grab', null); this.ov.tag('grab', null); this.draw(); }
+  /** Change the eaves' overhang (a roof with its own gables' overhang keeps that). */
+  private overhangTo(i: number, v: number): void { this.commit([this.overhangCommand(i, v)]); }
+  private overhangCommand(i: number, v: number): EditCommand {
+    const raw = rawRoofs(this.ed.raw)[i];
+    const value = raw && typeof raw.overhang === 'object' && raw.overhang ? { ...raw.overhang, eaves: v } : v;
+    return { op: 'roof.set', roof: this.ref(i), overhang: value } as EditCommand;
+  }
+
+  cancel(): void { this.showSnap(null); this.grab = null; this.ov.set('grab', null); this.ov.tag('grab', null); this.draw(); }
 
   click(ev: PointerEvent): void {
     if (this.vp.roof && this.mode !== 'outline') {      // the roof level: take the roof, dormer or roof window itself

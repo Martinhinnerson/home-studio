@@ -420,6 +420,7 @@ export class SiteTool extends Tool {
       const [dx, dy] = this.body.by;
       this.ov.track(ev);
       this.ov.set('site-grab', polyline(f.points.map((p) => this.at3([p[0] + dx, p[1] + dy], 0.08)), ACCENT, f.closed));
+      this.ed.live(dx || dy ? [this.pointsCommand(f, f.points.map((p) => [r3(p[0] + dx), r3(p[1] + dy)]))] : []);
       this.ov.tag('site-len', `moved ${showLength(Math.hypot(dx, dy))}`, this.at3([q[0], q[1]], 0.08), 'dim');
       return;
     }
@@ -431,7 +432,9 @@ export class SiteTool extends Tool {
     this.showSnap({ p, kind: 'none' });
     const pts = f.points.map((q, i) => i === this.grab!.index ? p : q);
     this.ov.set('site-grab', polyline(pts.map((q) => this.at3(q, 0.08)), ACCENT, f.closed));
+    this.ed.live([this.pointsCommand(f, pts.map((q) => [q[0], q[1]]))]);
   }
+  private pointsCommand(f: { index: number }, points: P[]): EditCommand { return { op: 'feature.set', feature: `site.features[${f.index}]`, points } as EditCommand; }
 
   up(ev: PointerEvent, moved: boolean): void {
     if (this.sketch || this.rect) return this.endShape(moved, ev.altKey);
@@ -444,12 +447,12 @@ export class SiteTool extends Tool {
       const [dx, dy] = body.by;
       if (!f || !moved || (!dx && !dy)) return this.handles();
       // one command, one undo step: every point moved by the same offset (gates sit along the line, so they move with it)
-      this.run({ op: 'feature.set', feature: `site.features[${f.index}]`, points: f.points.map((q) => [r3(q[0] + dx), r3(q[1] + dy)]) });
+      this.run(this.pointsCommand(f, f.points.map((q) => [r3(q[0] + dx), r3(q[1] + dy)])));
       return;
     }
     if (!g || !f || !moved) return this.handles();
     if (dist(g.to, f.points[g.index]) < 1e-6) return this.handles();
-    this.run({ op: 'feature.set', feature: `site.features[${f.index}]`, points: f.points.map((q, i) => i === g.index ? [g.to[0], g.to[1]] : [q[0], q[1]]) });
+    this.run(this.pointsCommand(f, f.points.map((q, i) => i === g.index ? [g.to[0], g.to[1]] : [q[0], q[1]])));
   }
 
   click(ev: PointerEvent): void {

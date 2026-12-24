@@ -91,6 +91,7 @@ export function describe(ed: Editor, s: Selection): Described {
     return { icon: 'sofa', title: name || typeName, where: join(name && name !== typeName ? typeName : '', floor) };
   }
   if (s.kind === 'stair') return { icon: 'stairs', title: t('Stairs'), where: floor };
+  if (s.kind === 'void') return { icon: 'stairs', title: String(value?.name || (value?.kind === 'hatch' ? t('Hatch') : t('Floor void'))), where: floor };
   if (s.kind === 'roof') return { icon: 'house', title: roofAt(s.path)?.w !== undefined ? t('Roof window') : roofAt(s.path)?.k !== undefined ? t('Dormer') : t('Roof'), where: s.path[0] === 'floors' ? floor : t('Site') };
   return { icon: 'layers', title: s.label, where: floor };
 }

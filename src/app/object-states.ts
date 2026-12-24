@@ -13,7 +13,7 @@ interface Kept { path: Path; floor: string | null; id: string | null; value: unk
 const isObj = (v: unknown): v is Record<string, any> => !!v && typeof v === 'object' && !Array.isArray(v);
 const at = (raw: any, path: Path): any => path.reduce<any>((o, k) => (o == null ? undefined : o[k]), raw);
 const key = (p: Path) => p.join('/');
-const FLOOR_LISTS = ['walls', 'rooms', 'stairs', 'blocks', 'balconies', 'furniture', 'devices', 'lamps', 'motion', 'leaks', 'power', 'roofs'];
+const FLOOR_LISTS = ['walls', 'rooms', 'stairs', 'voids', 'blocks', 'balconies', 'furniture', 'devices', 'lamps', 'motion', 'leaks', 'power', 'roofs'];
 const SITE_LISTS = ['outdoor', 'features', 'ramps', 'roofs'];
 const line = (w: any) => (Array.isArray(w) ? w.slice(0, 4) : isObj(w) ? [...(w.from ?? []), ...(w.to ?? [])] : null);
 /** An opening's place is its wall's too. */

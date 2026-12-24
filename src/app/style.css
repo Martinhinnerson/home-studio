@@ -748,6 +748,8 @@ dialog.changes { width: min(520px, 94vw); max-height: 75vh; padding: 14px; }
   #context-bar:has(#drawing-guide:not([hidden])) { overflow-y: auto; }
   #context-bar #drawing-guide:not([hidden]) { position: sticky; bottom: -7px; padding: 4px 0 7px; margin-bottom: -7px; background: #fffffff0; z-index: 1; }
   #context-bar[data-tool=guides]:has(#drawing-guide:not([hidden])) #tool-options { flex-basis: 100%; }   /* below its long name, not squeezed beside it (#211) */
+  /* floor openings (#486): three short choices use the bar's width, so it stays low over the plan */
+  #context-bar:has(#void-kinds):has(#drawing-guide:not([hidden])) #tool-options { flex-basis: 100%; gap: 4px 8px; }
 }
 /* #481: on a phone the floor list is a popover over a chip naming the current floor. The chip sits just above the
    bar (at 10px, in line with the zoom buttons, when there is none) and stops short of them. */

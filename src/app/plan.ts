@@ -1,7 +1,7 @@
 import { showArea as areaLabel } from '../core/display-units.ts';
 import { DEVICE_SYMBOL_RADIUS, deviceSymbols, devicesSvg } from './plan-devices.ts';
 import type { Floor, Rect } from '../core/spec.ts';
-import { roomGeometry } from '../geom/room-geometry.ts';
+import { roomFloorArea } from '../geom/stairwell.ts';
 import { placeRoomLabels } from '../geom/plan-labels.ts';
 import { itemSvg } from './plan-items.ts';
 import { coveringSvg } from '../geom/plan-coverings.ts';
@@ -45,7 +45,7 @@ export function planDrawing(f: Floor, labels = false): string {
       room.rects.map(([x,y,u,v]) => 'M'+x+' '+y+'H'+u+'V'+v+'H'+x+'Z').join(' ');
     rooms.push(`<path data-room-index="${index}" d="${path}" fill="${room.floor === null ? OUTSIDE : ROOM}"/>`);
     if (labels) {
-      const { area } = roomGeometry(room), pl = places[index];
+      const { net: area } = roomFloorArea(f, room), pl = places[index];     // less voids and hatches (#475)
       names.push(roomLabelSvg(room.name || room.key, pl.x, pl.y, area, pl.scale, pl.area));
     }
   }

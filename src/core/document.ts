@@ -1,17 +1,25 @@
 // The editable house file. Edits change the YAML text only where they must: everything else (comments,
 // key order, blank lines, how lists and maps are written) stays as it was, byte for byte. The `yaml`
 // package's Document API finds where each node is in the text; an edit splices new text in there and
-// the file is parsed again. Numbers an edit writes are rounded to millimetres; a flow-style list or map
+// the file is parsed again (a number for a number: the parsed file is patched, patchNumbers). Numbers an edit writes are rounded to millimetres; a flow-style list or map
 // (`[1, 2]`, `{type: sofa, at: [1, 2]}`) stays flow style, a block one block style.
 
 import {
-  Document, isCollection, isMap, isScalar, isSeq, parseDocument, Scalar, visit,
+  Document, isCollection, isMap, isNode, isScalar, isSeq, parseDocument, Scalar, visit,
   type Node, type Pair, type YAMLMap, type YAMLSeq,
 } from 'yaml';
 import type { House } from './spec.ts';
 import { HouseError, normalize, uids, uidKey, type NormalizeOptions } from './normalize.ts';
 
 export type Path = (string | number)[];
+
+const NUMBERS = /^[-+0-9.,[\] ]+$/;
+/** A plain number, or a flow list of nothing else, with no anchor, tag or comment. */
+function numeric(n: unknown): boolean {
+  if (!isNode(n) || (n as any).anchor || (n as any).tag || n.comment || n.commentBefore) return false;
+  if (isScalar(n)) return typeof n.value === 'number' && (!n.type || n.type === 'PLAIN');
+  return isSeq(n) && !!n.flow && n.items.length > 0 && n.items.every(numeric);
+}
 
 const isObj = (v: unknown): v is Record<string, any> => typeof v === 'object' && v !== null && !Array.isArray(v);
 
@@ -346,6 +354,36 @@ export class HouseDocument {
     return loc;
   }
 
+  /** Numbers for numbers, on one line (`4.2`, `[1, 2]`, `[[0, 0], [1, 0]]`): the text and the parsed document are
+   *  patched in place, for moving a wall writes many such values and reading the whole file again after each made a
+   *  drag slow (#487). Every node behind the value moves along; test/document-patch.test.ts holds the result against a
+   *  full parse. False: not such a value, nothing done. */
+  private patchNumbers(loc: Loc, insert: string): boolean {
+    const old = loc.node, at = old?.range;
+    if (!old || !at || !loc.parent || !numeric(old)) return false;
+    const [start, end, last] = at;
+    if (!NUMBERS.test(insert) || !NUMBERS.test(this.text.slice(start, end))) return false;
+    const next = parseDocument(insert).contents as Node | null;
+    if (!next || !numeric(next)) return false;
+    const by = insert.length - (end - start);
+    visit(next, { Node: (_, n) => { const r = (n as Node).range; if (r) (n as Node).range = [r[0] + start, r[1] + start, r[2] + start]; } });
+    next.range = [start, end + by, last + by];
+    if (loc.pair) loc.pair.value = next;
+    else (loc.parent.items as Node[])[loc.index] = next;
+    if (by) {
+      const on = (o: number) => (o >= end ? o + by : o);
+      visit(this.doc, { Node: (_, n) => {
+        if (n === next) return visit.SKIP;
+        const r = (n as Node).range;
+        if (r) (n as Node).range = [on(r[0]), on(r[1]), on(r[2])];
+      } });
+      const r = this.doc.range;
+      if (r) this.doc.range = [on(r[0]), on(r[1]), on(r[2])];
+    }
+    this.text = this.text.slice(0, start) + insert + this.text.slice(end);
+    return true;
+  }
+
   private splice(start: number, end: number, insert: string) {
     this.reparse(this.text.slice(0, start) + insert + this.text.slice(end));
   }
@@ -453,7 +491,8 @@ export class HouseDocument {
       this.splice(at, stop, this.afterIndicator(value, this.childIndent(loc, Array.isArray(value))));
       return;
     }
-    this.splice(start, end, flowString(value));
+    const text = flowString(value);
+    if (!this.patchNumbers(loc, text)) this.splice(start, end, text);
   }
 
   private addMissing(path: Path, value: unknown): void {

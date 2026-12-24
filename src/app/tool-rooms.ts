@@ -265,6 +265,7 @@ export class RoomTool extends Tool {
     const cmd = roomDragCommand(d.room.shape, d.h, from, to);
     d.cmd = cmd && ({ ...cmd, room: d.room.key, floor: this.floorId } as EditCommand);
     this.drawDragged(d, dragHandle(d.room.shape, d.h, from, to), to);
+    this.ed.live(d.cmd ? [d.cmd] : []);
     clearTimeout(this.timer);
     if (!d.cmd) {
       this.ov.clear('room-drag-room');

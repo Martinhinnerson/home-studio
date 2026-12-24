@@ -98,3 +98,35 @@ export function placePowerLabel(f: Floor, text: string, px: number, py: number, 
   }
   return best!.p;
 }
+
+export interface WellLabel { src: string; text: string; x: number; y: number; size: number }
+
+/** Where "void" or "hatch" is written in each floor opening without a stair (#486): in its largest part, clear of walls,
+ *  symbols and the room names (where the plan places them and where the editor's name tags sit); furniture if it can.
+ *  An opening too small for the word gets none. */
+export function placeWellLabels(f: Floor, words: Record<'void' | 'hatch', string>): WellLabel[] {
+  const openings = (f.wells ?? []).filter((w) => w.kind);
+  if (!openings.length) return [];
+  const o = labelObstacles(f), taken: Rect[] = [];
+  try {
+    for (const p of placeRoomLabels(f)) taken.push(p.box);
+    for (const room of f.rooms) { const g = roomGeometry(room); taken.push(roomLabelBox(room.name || room.key, g.label[0], g.label[1], g.area)); }
+  } catch { /* a room outline that does not hold: the inspector says so */ }
+  return openings.flatMap((w) => {
+    const [x0, y0, x1, y1] = [...w.rects].sort((a, b) => (b[2] - b[0]) * (b[3] - b[1]) - (a[2] - a[0]) * (a[3] - a[1]))[0]!;
+    const text = words[w.kind!];
+    for (const size of [.16, .12]) {
+      const hw = text.length * size * .3 + .04, hh = size * .6;
+      if (x1 - x0 < 2 * hw || y1 - y0 < 2 * hh) continue;
+      let best: { score: number; x: number; y: number } | undefined;
+      for (const u of [.5, .35, .65, .2, .8, 0, 1]) for (const v of [.5, .3, .7, .15, .85, 0, 1]) {
+        const x = x0 + hw + (x1 - x0 - 2 * hw) * u, y = y0 + hh + (y1 - y0 - 2 * hh) * v;
+        const [hard, soft] = cost([x - hw, y - hh, x + hw, y + hh], o, taken);
+        const score = hard! * 1000 + soft! * 20 + Math.hypot(u - .5, v - .5) * .05;
+        if (!best || score < best.score) best = { score, x, y };
+      }
+      return [{ src: w.src, text, x: best!.x, y: best!.y, size }];
+    }
+    return [];
+  });
+}

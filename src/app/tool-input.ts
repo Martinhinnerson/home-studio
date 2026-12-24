@@ -2,6 +2,8 @@
 // opens it with that digit; Enter hands the text to the tool, Escape closes it. While it has focus the
 // editor's shortcuts stay quiet (main.ts skips keys typed into inputs).
 
+import { plainRefusal } from './refusals.ts';
+
 export interface FloatInputHandlers {
   /** Every change of the text. */
   input(text: string): void;
@@ -79,7 +81,7 @@ export class FloatInput {
   }
 
   error(text: string | null): void {
-    this.msg.textContent = text ?? '';
+    this.msg.textContent = text ? plainRefusal(text) : '';
     this.msg.style.display = text ? 'block' : 'none';
     this.el.style.borderColor = text ? '#c62828' : '#1769e0';
   }

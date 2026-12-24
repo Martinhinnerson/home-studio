@@ -20,6 +20,7 @@ export interface PlanOpening { wall: string; index: number; a: number; b: number
 export interface PlanScene { walls: WallLine[]; openings: PlanOpening[]; floor: Floor | null }
 
 export interface PlanHit {
+  back?: boolean;             // background, as a room is (a floor opening)
   layer: PlanLayer;
   d: number;                  // metres from the shape (0: inside)
   handle?: 'from' | 'to';     // a wall end handle
@@ -126,6 +127,8 @@ export function planPicks(scene: PlanScene, p: P, opts: PlanPickOptions): PlanHi
     add({ layer, uid: it.uid, d: rectDist([u, v], [-fp.w / 2, -fp.d / 2, fp.w / 2, fp.d / 2]) });
   }
   if (f && on('stairs')) for (const s of f.stairs) add({ layer: 'stairs', src: s.src, d: rectDist(p, s.rect) });
+  // a floor opening is background like the room it is cut in (#486): a near miss of a wall or a thing wins
+  if (f && on('stairs')) for (const v of f.voids ?? []) add({ layer: 'stairs', src: v.src, d: Math.min(...v.rects.map(q => rectDist(p, q))), back: true });
   if (f && on('rooms')) for (const r of f.rooms) {
     const d = r.points?.length ? polyDist(p, r.points as P[]) : Math.min(...r.rects.map(q => rectDist(p, q)));
     if (Number.isFinite(d)) add({ layer: 'rooms', src: r.src, d });
@@ -133,7 +136,7 @@ export function planPicks(scene: PlanScene, p: P, opts: PlanPickOptions): PlanHi
   const eps = 1e-9;
   // Rooms are the background: a near miss of a wall or an item beats the room the pointer is in.
   const key = (h: PlanHit) => [h.handle ? 0 : 1, opts.active && h.layer === opts.active ? 0 : 1,
-    h.layer === 'rooms' ? 1 : 0, h.d <= eps ? 0 : 1, ORDER.indexOf(h.layer), h.d];
+    h.layer === 'rooms' || h.back ? 1 : 0, h.d <= eps ? 0 : 1, ORDER.indexOf(h.layer), h.d];
   return hits.sort((a, b) => {
     const ka = key(a), kb = key(b);
     for (let i = 0; i < ka.length; i++) if (ka[i] !== kb[i]) return ka[i] - kb[i];

@@ -5,15 +5,17 @@
 // L or U stair, turn (the far side across: drag it over the first flight to turn the other way).
 // Everything goes through the command layer (stair.add / stair.set), one undo step per commit.
 import { displayUnits, showLength } from '../core/display-units.ts';
+// Its other mode, "Floor opening", cuts the floor without a stair (voids and hatches, tool-void.ts).
 import * as THREE from 'three';
 import type { Side, Stair } from '../core/spec.ts';
 import { stairChecks, stairLayout, type V2 } from '../geom/stair-layout.ts';
 import type { EditCommand } from './commands.ts';
 import { ACCENT, DRAW, marker, polyline } from './overlay.ts';
-import { optionBar } from './option-bar.ts';
+import { optionBar, type OptionBar } from './option-bar.ts';
 import { r3, type P } from './snap.ts';
 import { Tool } from './tool-base.ts';
 import { t } from './i18n.ts';
+import { VoidDraw } from './tool-void.ts';
 
 export type StairKind = 'straight' | 'landing' | 'l' | 'u';
 const DIRS: Record<Side, V2> = { n: [0, 1], s: [0, -1], e: [1, 0], w: [-1, 0] };
@@ -71,7 +73,12 @@ type Handle = 'run' | 'width' | 'turn';
 
 export class StairTool extends Tool {
   readonly name = 'stairs';
-  readonly hint = t('Click the foot of the stair, then where its first flight ends: it climbs to the floor above. Drag a stair\'s handles to change its run, width and turn. Shift: along an axis, Alt: no snapping. Escape cancels.');
+  get hint(): string {
+    return this.mode === 'void' ? this.voids.hint : t('Click the foot of the stair, then where its first flight ends: it climbs to the floor above. Drag a stair\'s handles to change its run, width and turn. Shift: along an axis, Alt: no snapping. Escape cancels.');
+  }
+  /** What is drawn: a stair, or an opening without one. */
+  mode: 'stair' | 'void' = 'stair';
+  private readonly voids = new VoidDraw(this.ed);
   kind: StairKind = 'straight';
   turn: 'left' | 'right' = 'right';
   width = 1.0;
@@ -84,17 +91,33 @@ export class StairTool extends Tool {
   private draft: StairFrame | null = null;
 
   get guidance() {
+    if (this.mode === 'void') return this.voids.guidance;
     return { step: this.foot ? t('Click where the first flight ends.') : this.current !== null ? t('Drag a handle, or click the foot of a new stair.') : t('Click the foot of the stair.'),
       finish: false, cancel: !!this.foot || this.current !== null };
   }
 
   constructor(ed: ConstructorParameters<typeof Tool>[0]) {
     super(ed);
-    ed.on?.((what) => { if (what === 'doc' && !this.grab) this.showHandles(); });
+    ed.on?.((what) => { if (what === 'doc' && !this.grab && this.mode === 'stair') this.showHandles(); });
+  }
+
+  /** The first choice in the bar, put there last so that the digit keys (#199) still pick the shape or the kind. */
+  private modeChips(el: HTMLElement, bar: OptionBar): void {
+    const chips = bar.chips({ id: 'stair-cuts', label: t('Cut the floor with'), value: this.mode,
+      options: [{ value: 'stair', label: t('Stair') }, { value: 'void', label: t('Floor opening'), title: t('A void or loft hatch: an opening without a stair') }],
+      onPick: (v) => {
+        this.cancel(); this.reset(); this.voids.reset(); this.current = null; this.clearHandles();
+        this.mode = v as StairTool['mode'];
+        this.options(el);
+        bar.hint(this.hint);
+        el.dispatchEvent(new Event('change', { bubbles: true }));      // the drawing guide follows the mode
+      } });
+    el.prepend(chips.el);
   }
 
   options(el: HTMLElement): void {
     const bar = optionBar(el);
+    if (this.mode === 'void') { this.voids.bar(bar); return this.modeChips(el, bar); }
     const kind = bar.chips({ id: 'stair-kinds', label: t('Stair shape'), value: this.kind, native: { id: 'stair-kind', label: 'kind' },
       options: [{ value: 'straight', label: t('Straight') }, { value: 'landing', label: t('Landing'), title: t('Straight, landing halfway') },
         { value: 'l', label: 'L', title: t('L (quarter turn)') }, { value: 'u', label: 'U', title: t('U (half turn)') }],
@@ -130,6 +153,7 @@ export class StairTool extends Tool {
       }
     };
     sync();
+    this.modeChips(el, bar);
   }
 
   /** "6, 7" as [6, 7]; undefined for blank; null when it is not a list of whole numbers. */
@@ -143,10 +167,11 @@ export class StairTool extends Tool {
     super.activate();
     const s = this.ed.selection;
     this.current = s?.kind === 'stair' && s.path[1] === this.vp.floor ? Number(s.path[3]) : null;
-    this.showHandles();
+    if (this.mode === 'stair') this.showHandles();
   }
-  deactivate(): void { this.reset(); this.current = null; this.clearHandles(); super.deactivate(); }
+  deactivate(): void { this.voids.reset(); this.reset(); this.current = null; this.clearHandles(); super.deactivate(); }
   cancel(): void {
+    this.voids.cancel();
     if (this.grab) { this.grab = null; this.showHandles(); }
   }
   private reset(): void {
@@ -199,7 +224,10 @@ export class StairTool extends Tool {
 
   // --- placing a new stair -------------------------------------------------------------------
 
+  dblclick(): void { if (this.mode === 'void') this.voids.dblclick(); }
+
   hover(ev: PointerEvent): void {
+    if (this.mode === 'void') return this.voids.hover(ev);
     if (this.grab) return;
     const s = this.lock(this.snap(ev), ev, this.foot ?? undefined);
     this.showSnap(s);
@@ -211,6 +239,7 @@ export class StairTool extends Tool {
   }
 
   click(ev: PointerEvent): void {
+    if (this.mode === 'void') return this.voids.click(ev);
     const s = this.lock(this.snap(ev), ev, this.foot ?? undefined);
     if (!s) return;
     if (!this.foot) {
@@ -250,6 +279,7 @@ export class StairTool extends Tool {
   }
 
   key(e: KeyboardEvent): boolean {
+    if (this.mode === 'void') return this.voids.key(e);
     if (e.key === 'Escape' && (this.foot || this.grab)) { if (this.grab) this.cancel(); this.reset(); this.showHandles(); return true; }
     if (e.key === 'Escape' && this.current !== null) { this.current = null; this.clearHandles(); return true; }
     return false;
@@ -324,6 +354,7 @@ export class StairTool extends Tool {
   }
 
   down(ev: PointerEvent): boolean {
+    if (this.mode === 'void') return this.voids.down(ev);
     if (this.foot) return false;
     const h = this.handleAt(ev);
     const st = this.stair();
@@ -334,23 +365,32 @@ export class StairTool extends Tool {
     return true;
   }
   drag(ev: PointerEvent): void {
+    if (this.mode === 'void') return this.voids.drag(ev);
     const g = this.grab, st = this.stair(), p = this.pointerPoint(ev);
     if (!g || !st || !p) return;
     const f = this.dragged(g.handle, g.frame, p);
     this.draft = f;
     this.preview({ ...st, ...(frameKeys(f) as any) }, ACCENT);
+    const cmd = this.dragCommand(g.frame, f);
+    this.ed.live(cmd ? [cmd] : []);
+  }
+  /** What the drag from `was` to `f` changes in the file; null when nothing. */
+  private dragCommand(was: Parameters<typeof frameKeys>[0], f: Parameters<typeof frameKeys>[0]): EditCommand | null {
+    const keys = frameKeys(f), before = frameKeys(was);
+    const cmd: Record<string, unknown> = { op: 'stair.set', stair: `${this.floorId}.stairs[${this.current}]` };
+    for (const [k, v] of Object.entries(keys)) if (JSON.stringify(before[k]) !== JSON.stringify(v)) cmd[k] = v;
+    return Object.keys(cmd).length > 2 ? cmd as EditCommand : null;
   }
   up(ev: PointerEvent, moved: boolean): void {
+    if (this.mode === 'void') return this.voids.up(ev, moved);
     const g = this.grab, f = this.draft, st = this.stair();
     this.grab = null;
     this.vp.el.style.cursor = '';
     if (!moved || !g || !f || !st) { this.reset(); if (!moved) this.click(ev); else this.showHandles(); return; }
-    const keys = frameKeys(f), before = frameKeys(g.frame);
-    const cmd: Record<string, unknown> = { op: 'stair.set', stair: `${this.floorId}.stairs[${this.current}]` };
-    for (const [k, v] of Object.entries(keys)) if (JSON.stringify(before[k]) !== JSON.stringify(v)) cmd[k] = v;
+    const cmd = this.dragCommand(g.frame, f);
     this.reset();
-    if (Object.keys(cmd).length > 2) {
-      const changes = this.commit([cmd as EditCommand]);
+    if (cmd) {
+      const changes = this.commit([cmd]);
       const warn = (changes?.[0]?.warnings as string[] | undefined)?.[0];
       if (warn) this.ov.note(warn, 'warning', 6000);
     }

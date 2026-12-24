@@ -1,5 +1,6 @@
 import { fieldUnit, showLength } from '../core/display-units.ts';
 import { wallActions } from './tool-wall-edit.ts';
+import { voidSections } from './panel-void.ts';
 import { relatedSection } from './related-panel.ts';
 import { inventoryOverview, inventorySection } from './panel-records.ts';
 import { missingSection } from './missing-panel.ts';
@@ -52,7 +53,7 @@ import { roofAt, roofLevelIndex, roofRef } from '../core/roof-level.ts';
 import { COVERING_COLOURS } from '../geom/coverings.ts';
 import { t } from './i18n.ts';
 
-const KIND_WORD: Record<string, string> = { wall: t('Wall'), room: t('Room'), item: t('Item'), stair: t('Stairs'), roof: t('Roof') };
+const KIND_WORD: Record<string, string> = { wall: t('Wall'), room: t('Room'), item: t('Item'), stair: t('Stairs'), void: t('Floor opening'), roof: t('Roof') };
 const SIDES: Record<string, string> = { n: t('North face'), s: t('South face'), e: t('East face'), w: t('West face'), left: t('Left face'), right: t('Right face') };
 
 const MATERIAL_KEYS = new Set(['material', 'floor', 'facade', 'plinth', 'frame', 'fabric', 'soft', 'metal', 'legs', 'bedding', 'gables', 'gutters', 'ground', 'roof']);
@@ -205,7 +206,7 @@ export class Panel {
     const ed = this.ed, doc = ed.doc!;
     const value: any = doc.get(s.path);
     const d = describe(ed, s);
-    const room = s.kind === 'room' ? roomSummary(value) : null;
+    const room = s.kind === 'room' ? roomSummary(value, ed.house?.floors[Number(s.path[1])]) : null;
     if (room) {
       const crumbs = h('div', { class: 'crumbs' });
       const house = btn(t('House'), () => { ed.select(null); this.setTab('house'); });
@@ -386,13 +387,15 @@ export class Panel {
       if ((v.type ?? 'window') === 'window') this.covering(p, v, add);
       return true;
     }
+    if (s.kind === 'void') return voidSections({ ed, add, row: (l, ...c) => this.row(l, ...c), seg: (...a) => this.seg(...a) }, s, v);
     if (s.kind === 'room') {
       add(t('Room'),
         this.row(t('Name'), this.text([...p, 'name'], v.name, v.key)),
         this.row(t('Key'), this.text([...p, 'key'], v.key, '')));
-      const summary = roomSummary(v);
+      const summary = roomSummary(v, ed.house?.floors[Number(p[1])]);
       add(t('Measurements'),
         this.row(t('Area'), h('span', {}, summary.measured)),
+        'opened' in summary && summary.opened ? h('small', { class: 'room-open' }, summary.opened) : null,
         this.row(t('Boundary length'), h('span', { title: t('Geometric perimeter including door spans; not installed trim quantity') }, summary.perimeter)),
         h('small', {}, t('Includes door spans; not installed trim.')));
       add(t('Finish|surface'), this.row(t('Floor|surface'), ...this.mat([...p, 'floor'], v.floor, 'none')));
