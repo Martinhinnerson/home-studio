@@ -18,6 +18,25 @@ import { Highlight } from './highlight.ts';
 import { LOOK, createLook, type Look } from './look.ts';
 
 export type ViewMode = 'floor' | 'plan';
+/** The realistic view (realistic.ts): lights the scene before a frame and draws it. */
+export interface Realistic {
+  /** Set up this frame's light; false: this frame is the editor's own. `busy`: walls or the view are moving. */
+  prepare(busy: boolean): boolean;
+  draw(camera: THREE.Camera): void;
+}
+type AOPass = Awaited<ReturnType<typeof createAO>>;
+
+/** Make the AO's output go over the sky already on the screen. The sky is drawn first, straight to the screen, as
+ *  without AO (a background is not tone mapped there; the output pass would tone map it). The scene then goes over
+ *  it, premultiplied. */
+export function composeAO(pass: AOPass): void {
+  pass.out.material.transparent = true;
+  pass.out.material.blending = THREE.CustomBlending;
+  pass.out.material.blendSrc = THREE.OneFactor;
+  pass.out.material.blendDst = THREE.OneMinusSrcAlphaFactor;
+  pass.out.material.blendSrcAlpha = THREE.OneFactor;
+  pass.out.material.blendDstAlpha = THREE.OneMinusSrcAlphaFactor;
+}
 const HOUSE_ROLES = new Set(['walls', 'wall_upper', 'floor', 'stairs']);
 /** The perspective camera's near plane for a camera this far from its target: it follows the
  *  distance so a far view keeps its depth precision (from 120 m with a 5 cm near plane, a lawn 1 cm
@@ -109,7 +128,10 @@ export class Viewport {
     this.renderer.setPixelRatio(filming?.size ? 1 : Math.min(2, window.devicePixelRatio || 1));
     this.resize();
   }
-  private look: Look;
+  readonly look: Look;
+  realistic: Realistic | null = null;
+  /** Counts changes of what the model shows (a build, a floor, a toggle). */
+  modelVersion = 0;
   /** The outlines of the selection and of what the pointer is over. */
   readonly highlight: Highlight;
   private views = new Map<ViewMode, { target: THREE.Vector3; position: THREE.Vector3; floorZ: number; fov: number }>();
@@ -147,8 +169,10 @@ export class Viewport {
       requestAnimationFrame(loop);
       if (!this.dirty) return;
       this.dirty = false;
-      if (this.runCutaway()) this.dirty = true;
+      const cutting = this.runCutaway();
+      if (cutting) this.dirty = true;
       this.updateGrid();
+      const real = this.realistic?.prepare(cutting || !!this.glide) ? this.realistic : null;
       this.look.sync(this.controls.target, this.overlay);
       const background = this.scene.background;
       const moving = this.glide?.();
@@ -164,7 +188,7 @@ export class Viewport {
         this.model.visible = false;
       }
       if (!moving) this.fitNear();
-      try { this.draw(moving ?? this.camera); }
+      try { if (real) real.draw(moving ?? this.camera); else this.draw(moving ?? this.camera); }
       finally { this.model.visible = true; this.scene.background = background; }
       if (!this.filming) this.highlight.render(moving ?? this.camera, this.drafting && !moving);
       this.onRender?.();
@@ -198,14 +222,7 @@ export class Viewport {
       if (!this.renderer.extensions.has('EXT_color_buffer_float')) throw new Error('Floating point targets unavailable');
       const pass = await createAO(this.scene, this.persp);
       if (version !== this.aoVersion) return this.disposeAO(pass);
-      // The sky is drawn first, straight to the screen, as without AO (a background is not tone mapped
-      // there; the output pass would tone map it). The scene then goes over it, premultiplied.
-      pass.out.material.transparent = true;
-      pass.out.material.blending = THREE.CustomBlending;
-      pass.out.material.blendSrc = THREE.OneFactor;
-      pass.out.material.blendDst = THREE.OneMinusSrcAlphaFactor;
-      pass.out.material.blendSrcAlpha = THREE.OneFactor;
-      pass.out.material.blendDstAlpha = THREE.OneMinusSrcAlphaFactor;
+      composeAO(pass);
       this.ao = pass;
       this.requestRender();
     } catch (error) {
@@ -214,7 +231,7 @@ export class Viewport {
     }
   }
 
-  private disposeAO(a: Awaited<ReturnType<typeof createAO>>): void {
+  disposeAO(a: AOPass): void {
     a.rt.dispose();
     a.rt2.dispose();
     // Three r170 omits these two materials from GTAOPass.dispose().
@@ -224,8 +241,9 @@ export class Viewport {
     a.out.dispose();
   }
 
-  private draw(camera: THREE.Camera): void {
-    const r = this.renderer, a = this.ao;
+  /** One frame of the scene, with `a`'s ambient occlusion when given (3D through the editor's camera only). */
+  draw(camera: THREE.Camera, a: AOPass | null | undefined = this.ao, failed?: () => void): void {
+    const r = this.renderer;
     if (a && camera === this.persp && this.mode !== 'plan') {
       try {
         const { x, y } = r.getDrawingBufferSize(new THREE.Vector2());
@@ -278,8 +296,8 @@ export class Viewport {
       } catch (error) {
         console.warn('Ambient occlusion unavailable', error);
         r.setRenderTarget(null);
-        this.aoUnavailable?.();
-        void this.setAO(false);
+        if (failed) failed();
+        else { this.aoUnavailable?.(); void this.setAO(false); }
       }
     }
     r.render(this.scene, camera);
@@ -666,6 +684,7 @@ export class Viewport {
       for (const c of root.children) walk(c, false);
     }
     this.cutItems();
+    this.modelVersion++;
     this.requestRender();
   }
 

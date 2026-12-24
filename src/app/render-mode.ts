@@ -16,7 +16,7 @@ import { h } from './panel.ts';
 import { PairBuilder, type Pair } from './render-build.ts';
 import { SimulatedStates } from './render-sim.ts';
 import { simPanel } from './render-panel.ts';
-import { sunSection, type SunSection } from './render-sun.ts';
+import { sunPlace, sunSection, type SunSection } from './render-sun.ts';
 import { viewerModule, viewerKind } from './render-viewer.ts';
 import { LiveSession, haAvailability, houseKey, type HaAvailability } from './render-live.ts';
 import { houseEntities } from './ha-live.ts';
@@ -353,12 +353,7 @@ export class RenderMode {
     if (this.url) URL.revokeObjectURL(this.url);
     this.url = URL.createObjectURL(new Blob([pair.glb as BlobPart], { type: 'model/gltf-binary' }));
     const site = this.host.ed.house?.site;
-    const place = {
-      latitude: site?.latitude ?? 50,
-      // no place in the house file: the longitude of the browser's time zone
-      longitude: site?.longitude ?? -new Date().getTimezoneOffset() / 4,
-      timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone,
-    };
+    const place = sunPlace(site);
     const prev = this.sim;
     const sim = new SimulatedStates(pair.twin, place);
     if (prev) {

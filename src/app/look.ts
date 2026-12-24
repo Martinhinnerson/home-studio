@@ -21,11 +21,24 @@ export const LOOK = {
   plain: '#e9e9e4',                 // the plan's background (and the editor's old one)
 };
 
+/** A sun and sky: colours are linear RGB, `dir` points at the sun (world, y up). */
+export interface Light {
+  dir: [number, number, number];
+  sun: { color: [number, number, number]; intensity: number };
+  hemi: { sky: [number, number, number]; ground: [number, number, number]; intensity: number };
+  fill: number;
+  env: number;
+  exposure: number;
+  sky: THREE.Texture;
+}
+
 export interface Look {
   /** 3D (floor, outside) gets the look; the plan the flat one. */
   setMode(mode: string): void;
   /** Size the sun's shadow to the house (a box in house coordinates). */
   fit(box: THREE.Box3): void;
+  /** The realistic view's light (realistic.ts) instead of the fixed one; null: the fixed one again. */
+  light(l: Light | null): void;
   /** Before each render: the lights follow the orbit target; overlay materials skip tone mapping. */
   sync(target: THREE.Vector3, overlay: THREE.Object3D): void;
 }
@@ -64,6 +77,8 @@ export function createLook(renderer: THREE.WebGLRenderer, scene: THREE.Scene): L
   const sky = skyTexture();
   const dir = new THREE.Vector3(...s.dir).normalize();
   let on = true;
+  let mode = 'floor';
+  let other: THREE.Vector3 | null = null;     // the realistic view's sun direction
   let half = s.minHalf;
   const setHalf = (h: number) => {
     half = h;
@@ -73,7 +88,9 @@ export function createLook(renderer: THREE.WebGLRenderer, scene: THREE.Scene): L
   setHalf(half);
 
   return {
-    setMode(mode) {
+    setMode(to) {
+      mode = to;
+      other = null;
       on = mode !== 'plan';
       renderer.toneMapping = on ? THREE.ACESFilmicToneMapping : THREE.NoToneMapping;
       renderer.toneMappingExposure = LOOK.exposure;
@@ -86,16 +103,27 @@ export function createLook(renderer: THREE.WebGLRenderer, scene: THREE.Scene): L
       if (on) { sun.color.setRGB(...s.color); hemi.color.setRGB(...LOOK.hemi.sky); } else { sun.color.set('#fff6ea'); hemi.color.set('#ffffff'); }
       hemi.groundColor.set(on ? LOOK.hemi.ground : '#b7aba0');
     },
+    light(l) {
+      if (!l) return this.setMode(mode);
+      other = new THREE.Vector3(...l.dir).normalize();
+      renderer.toneMappingExposure = l.exposure;
+      scene.environmentIntensity = l.env;
+      scene.background = l.sky;
+      sun.color.setRGB(...l.sun.color); sun.intensity = l.sun.intensity;
+      hemi.color.setRGB(...l.hemi.sky); hemi.groundColor.setRGB(...l.hemi.ground); hemi.intensity = l.hemi.intensity;
+      fill.intensity = l.fill;
+    },
     fit(box) {
       if (box.isEmpty()) return;
       const size = box.getSize(new THREE.Vector3());
       setHalf(THREE.MathUtils.clamp(Math.max(size.x, size.y) * 0.75 + 4, s.minHalf, s.maxHalf));
     },
     sync(target, overlay) {
+      const d = other ?? dir;
       sun.target.position.copy(target);
-      sun.position.copy(target).addScaledVector(dir, s.distance);
+      sun.position.copy(target).addScaledVector(d, s.distance);
       fill.target.position.copy(target);
-      fill.position.set(target.x - dir.x * s.distance, target.y + LOOK.fill.up, target.z - dir.z * s.distance);
+      fill.position.set(target.x - d.x * s.distance, target.y + LOOK.fill.up, target.z - d.z * s.distance);
       if (!on) return;
       overlay.traverse((o) => {
         const m = (o as THREE.Mesh).material as THREE.Material | THREE.Material[] | undefined;

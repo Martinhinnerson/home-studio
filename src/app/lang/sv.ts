@@ -1666,6 +1666,11 @@ export const words: Record<string, string> = {
   'Point y': 'Punktens y',
   'Give latitude and longitude first.': 'Ange latitud och longitud först.',
   'Latitude runs from -85 to 85, longitude from -180 to 180': 'Latituden går från -85 till 85, longituden från -180 till 180',
+  // Realistic, the editor's 3D view with Render's light (#415)
+  'Realistic': 'Realistisk',
+  'Realistic: the sun at a time of day, soft shadows in corners and the house\'s lamps after dark. Editing works as usual.': 'Realistisk: solen vid en viss tid, mjuka skuggor i hörnen och husets lampor efter mörkrets inbrott. Redigeringen fungerar som vanligt.',
+  'Realistic needs a larger screen, so the plain view is shown.': 'Realistisk kräver en större skärm, så den vanliga vyn visas.',
+  'This device is too weak for Realistic, so the plain view is shown.': 'Den här enheten är för svag för Realistisk, så den vanliga vyn visas.',
   'Drag out a room.': 'Dra upp ett rum.',
   'Drag out a room, or click inside walls.': 'Dra upp ett rum, eller klicka innanför väggar.',
 };

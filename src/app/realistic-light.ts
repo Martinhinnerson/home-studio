@@ -1,0 +1,100 @@
+// The pure parts of the realistic view (realistic.ts, #415): the light of a time of day, which lamps get a
+// real light, and when the plain view is used instead.
+
+import { sunVector, type SunPos } from '../core/solar.ts';
+import type { House } from '../core/spec.ts';
+import { buildLamp } from '../geom/lamps.ts';
+import { Materials } from '../geom/materials.ts';
+import type { Light } from './look.ts';
+
+type RGB = [number, number, number];
+type P3 = [number, number, number];
+
+/** The sun's light comes from no lower than this, so shadows stay readable (as the viewer). */
+export const LOWEST_LIGHT = 14;
+/** Real lights for lamps, at most: every one costs every pixel. */
+export const MAX_LIGHTS = 16;
+
+const clamp01 = (v: number) => Math.min(1, Math.max(0, v));
+const smooth = (a: number, b: number, v: number) => { const x = clamp01((v - a) / (b - a)); return x * x * (3 - 2 * x); };
+const lerp = (a: number, b: number, k: number) => a + (b - a) * k;
+const mix = (a: RGB, b: RGB, k: number): RGB => [lerp(a[0], b[0], k), lerp(a[1], b[1], k), lerp(a[2], b[2], k)];
+const hex = (n: number): RGB => [(n >> 16) / 255, ((n >> 8) & 255) / 255, (n & 255) / 255];
+
+export interface Daylight extends Omit<Light, 'sky'> {
+  /** The sky's gradient, sRGB hex strings, top and bottom. */
+  skyTop: string;
+  skyBottom: string;
+  /** How much the lamps are on: 0 by day, 1 after dusk. */
+  lamps: number;
+}
+
+/** The light for the sun at `pos`, with the house's +y axis at compass bearing `north`. */
+export function daylight(pos: SunPos, north = 0): Daylight {
+  const el = pos.elevation;
+  const day = smooth(-6, 10, el), gold = smooth(-6, -1, el) * (1 - smooth(4, 16, el));
+  let dir: P3;
+  if (el > -1) {
+    const [x, y, z] = sunVector({ azimuth: pos.azimuth, elevation: Math.max(LOWEST_LIGHT, el) }, north);
+    dir = [x, z, -y];                                        // house (x, y, z) is world (x, z, -y)
+  } else dir = [0.3, 0.9, 0.3];                              // a faint glow of the sky from high up
+  const up = smooth(-1, 8, el);
+  const sunColor = mix(mix([0.68, 0.78, 1], [1, 0.95, 0.87], up), [1, 0.62, 0.36], 0.8 * gold);
+  const skyColor = (dayColor: number, night: number, dusk: number) =>
+    '#' + mix(mix(hex(night), hex(dayColor), day), hex(dusk), 0.7 * gold).map((v) => Math.round(v * 255).toString(16).padStart(2, '0')).join('');
+  return {
+    dir,
+    sun: { color: sunColor, intensity: el > -1 ? Math.max(3 * up, 1.6 * gold, 0.2) : 0.25 },
+    hemi: { sky: mix([0.45, 0.56, 0.95], mix([0.88, 0.92, 1], [1, 0.8, 0.72], 0.5 * gold), day), ground: hex(0x8a8478), intensity: lerp(0.3, 0.5, day) },
+    fill: 0.5 * day,
+    env: lerp(0.03, 0.24, day * day),
+    exposure: lerp(1, 0.85, day),
+    skyTop: skyColor(0x84b8e6, 0x0d1524, 0x6f7fae),
+    skyBottom: skyColor(0xd6e8f6, 0x1b2536, 0xf3b07a),
+    lamps: 1 - smooth(-3, 5, el),
+  };
+}
+
+export interface Lamp { floor: string; points: P3[]; watts: number; color: RGB }
+
+/** The house's light sources, placed as Render places them (geom/lamps.ts). A lamp not yet bound to a Home
+ *  Assistant light shines too: the point here is to see the room lit. */
+export function houseLamps(house: House): Lamp[] {
+  const mats = new Materials(house.materials, true);
+  const out: Lamp[] = [];
+  for (const floor of house.floors) for (const item of floor.lamps) {
+    try {
+      const built = buildLamp(item.entity ? item : { ...item, entity: 'light.unbound' }, { house, floor, z: floor.z, zBase: 0, ground: false, mats, readFile: async () => new Uint8Array() });
+      for (const l of built.twinLamps) out.push({ floor: floor.id, points: l.points as P3[], watts: Number(l.watts), color: l.color as RGB });
+    } catch { /* a lamp that cannot be built gives no light */ }
+  }
+  return out;
+}
+
+export interface Source { at: P3; intensity: number; color: RGB }
+
+/** At most `max` lights for the lamps: one a point; past that one a lamp; past that those nearest `near`. */
+export function lampSources(lamps: Lamp[], near: P3, max = MAX_LIGHTS): Source[] {
+  const each = (l: Lamp) => l.watts / 12;                    // as the viewer
+  const whole = lamps.reduce((n, l) => n + l.points.length, 0) <= max;
+  const out = lamps.filter((l) => l.points.length).flatMap((l): Source[] => {
+    if (whole) return l.points.map((at) => ({ at, intensity: each(l), color: l.color }));
+    const n = l.points.length, at = [0, 1, 2].map((k) => l.points.reduce((s, p) => s + p[k]!, 0) / n) as P3;
+    return [{ at, intensity: each(l) * (n > 1 ? Math.sqrt(n) * 1.5 : 1), color: l.color }];
+  });
+  if (out.length <= max) return out;
+  const far = (s: Source) => Math.hypot(s.at[0] - near[0], s.at[1] - near[1], s.at[2] - near[2]);
+  return out.sort((a, b) => far(a) - far(b)).slice(0, max);
+}
+
+export interface Device {
+  width: number; height: number;                             // the window, CSS pixels
+  floatTargets: boolean; maxTexture: number; maxUniforms: number; cores?: number;
+}
+
+/** Why this device gets the plain view, or null. */
+export function plainReason(d: Device): 'small' | 'weak' | null {
+  if (Math.min(d.width, d.height) < 500) return 'small';
+  if (!d.floatTargets || d.maxTexture < 4096 || d.maxUniforms < 512 || (d.cores ?? 8) <= 2) return 'weak';
+  return null;
+}

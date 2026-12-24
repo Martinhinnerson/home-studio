@@ -39,6 +39,7 @@ import { openHaSettings } from './ha-settings.ts';
 import { onToolNote, currentToolNote } from './tool-ui.ts';
 import { SHORTCUTS, barKeyPressed, helpOpen, shortcutFor, tip, toggleHelp } from './shortcuts.ts';
 import { RenderMode } from './render-mode.ts';
+import { RealisticView } from './realistic.ts';
 import { UnderlayTool } from './underlay.ts';
 import { keepUnderlayImages } from './underlay-save.ts';
 import { type Clip, copySelection, deleteSelection, keepVisible, pasteClip } from './selection-actions.ts';
@@ -94,6 +95,8 @@ const panel = new Panel($('#properties'), ed, {
   tool: () => tool.name,
 });
 (window as any).studio = { ed, vp, tools };     // for debugging and headless checks
+const realistic = new RealisticView(ed, vp, $<HTMLButtonElement>('#realistic'));   // the 3D view with Render's light (#415)
+(window as any).studio.realistic = realistic;
 
 // --- item types ------------------------------------------------------------------------------
 const typeList = h('datalist', { id: 'type-list' });
@@ -444,6 +447,7 @@ function setView(mode: ViewMode): void {
   $('#auto-half-walls').hidden = mode !== 'floor';
 
   for (const b of document.querySelectorAll<HTMLButtonElement>('#views [data-view]')) b.classList.toggle('on', b.dataset.view === mode);
+  realistic.sync();
   ed.drawSelection();
   showDims();
 }

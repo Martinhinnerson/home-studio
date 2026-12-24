@@ -12,8 +12,21 @@ import { t } from './i18n.ts';
 const COMPASS = ['N', 'NE', 'E', 'SE', 'S', 'SW', 'W', 'NW'];
 /** The viewer draws the sun's light from no lower than this (viewer/core.ts). */
 const LOWEST_LIGHT = 14;
-const hhmm = (m: number) => `${String(Math.floor(m / 60) % 24).padStart(2, '0')}:${String(m % 60).padStart(2, '0')}`;
+export const hhmm = (m: number) => `${String(Math.floor(m / 60) % 24).padStart(2, '0')}:${String(m % 60).padStart(2, '0')}`;
 const minutesOf = (clock: string) => Number(clock.slice(0, 2)) * 60 + Number(clock.slice(3));
+
+/** Where the house is for the sun; without a position: 50° N and the longitude of the browser's time zone. */
+export function sunPlace(site: { latitude?: number; longitude?: number } | undefined): { latitude: number; longitude: number; timeZone: string } {
+  return {
+    latitude: site?.latitude ?? 50,
+    longitude: site?.longitude ?? -new Date().getTimezoneOffset() / 4,
+    timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone,
+  };
+}
+
+/** 'sun 20° up, S', or 'sun down, N'. */
+export const sunText = (elevation: number, azimuth: number): string =>
+  t('sun {where}, {direction}', { where: elevation > 0 ? t('{deg}° up', { deg: Math.round(elevation) }) : t('down'), direction: t(COMPASS[Math.round(azimuth / 45) % 8]!) });
 
 export interface SunSection {
   el: HTMLElement;
@@ -46,7 +59,7 @@ export function sunSection(src: SimulatedStates, house: House | null, located: b
   const showSun = () => {
     const a = src.state(SUN)?.attributes ?? {};
     const el = Number(a.elevation), az = Number(a.azimuth);
-    const sun = t('sun {where}, {direction}', { where: el > 0 ? t('{deg}° up', { deg: Math.round(el) }) : t('down'), direction: t(COMPASS[Math.round(az / 45) % 8]!) });
+    const sun = sunText(el, az);
     readout.textContent = `${hhmm(src.settings.minutes)} · ${sun}`;
     time.setAttribute('aria-valuetext', `${hhmm(src.settings.minutes)}, ${sun}`);
     low.hidden = !(el > 0 && el < LOWEST_LIGHT);
