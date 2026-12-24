@@ -5,13 +5,30 @@ import { readFile } from 'node:fs/promises';
 import { dirname, resolve } from 'node:path';
 import { loadHouse, problemText } from '../core/index.ts';
 import { related, relatedText, RelatedError } from '../core/related.ts';
-import { defaultLinksFile } from '../io/project.ts';
+import { existsSync, readdirSync, readFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { parse } from 'yaml';
+import { readDraft, NAME_RE, type Draft } from '../core/automation-draft.ts';
+import { defaultLinksFile, openProject } from '../io/project.ts';
 import { buildHouseGraph } from './graph-query.ts';
 
 const HELP = `usage: home-studio related <house.yaml> <id|name> [--snapshot ha.json]... [--links links.json] [--now ISO] [--json]
 Physical (floor, rooms next door via wall or door, openings, what stands in a room), logical (lamp -> HA entity -> device -> area)
 and automations for a room, item, opening, HA entity, device, area or automation. <id> is a model id (ground/living, a uid), an
 HA entity id or a unique name. Follow a result by passing its id again. Exit 4 when nothing matches.`;
+
+/** The project's automation drafts (private/automations); none when the folder is absent; unreadable files are skipped. */
+export function loadDrafts(house: string): Draft[] {
+  let dir: string;
+  try { dir = openProject(house).paths.automations; } catch { return []; }
+  if (!existsSync(dir)) return [];
+  const out: Draft[] = [];
+  for (const f of readdirSync(dir).sort()) {
+    if (!f.endsWith('.yaml') || f.endsWith('.ha.yaml') || !NAME_RE.test(f.slice(0, -5))) continue;
+    try { out.push(readDraft(parse(readFileSync(join(dir, f), 'utf8')), f.slice(0, -5)).draft); } catch { /* skip */ }
+  }
+  return out;
+}
 
 export async function runRelated(argv: string[]): Promise<number> {
   const pos: string[] = [], snapshots: string[] = [], o: Record<string, string> = {}; let json = false;
@@ -31,7 +48,7 @@ export async function runRelated(argv: string[]): Promise<number> {
     if (loaded.problems.length) { console.error(`${file}: ${problemText(loaded.problems)}`); return 2; }
     const revision = createHash('sha256').update(bytes).digest('base64url');
     const g = await buildHouseGraph(loaded.house, loaded.document.raw(), revision, { snapshots, links: o.links || defaultLinksFile(file), now: o.now });
-    const r = related(g, pos[1]);
+    const r = related(g, pos[1], loadDrafts(file));
     console.log(json ? JSON.stringify({ version: 1, revision, result: r }, null, 1) : relatedText(r));
     return 0;
   } catch (e) {

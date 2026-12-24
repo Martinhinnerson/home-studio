@@ -19,7 +19,7 @@ export async function completenessOf(file: string, snapshotFile: string) {
   const loaded = loadHouse(bytes.toString('utf8'), { dir: dirname(file), lenient: true });
   if (loaded.problems.length) throw new Error(`${file}: ${problemText(loaded.problems)}`);
   const model = modelFromHouse(loaded.house, loaded.document.raw(), createHash('sha256').update(bytes).digest('base64url'));
-  return completeness(model, JSON.parse(await readFile(snapshotFile, 'utf8')));
+  return completeness(model, JSON.parse(await readFile(snapshotFile, 'utf8')), loaded.document.raw());
 }
 
 export async function runCompleteness(argv: string[]): Promise<number> {

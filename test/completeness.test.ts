@@ -94,3 +94,16 @@ describe('completeness (O3)', () => {
     expect(JSON.parse(out.join('\n')).categories.length).toBe(12);
   });
 });
+
+// #442: "where to put it" comes from the placement guide when the raw house is given
+test('next steps name the room the placement guide suggests', () => {
+  const l = loadHouse(HOUSE, { dir: '.', lenient: true });
+  const snap = SNAP();
+  snap.entities.push(E('light.stray', { name: 'Kitchen' }), E('light.stray2', { name: 'Kitchen' }), E('light.stray3', { name: 'Kitchen' }));   // no HA area: only the guide can tell where it goes
+  const plain = completeness(modelFromHouse(l.house, l.document.raw(), 'r1'), snap);
+  const guided = completeness(modelFromHouse(l.house, l.document.raw(), 'r1'), snap, l.document.raw());
+  expect(plain.nextSteps.some((s) => s.ids.includes('light.stray') && s.text.includes('no HA area'))).toBe(true);
+  const step = guided.nextSteps.find((s) => s.ids.includes('light.stray'))!;
+  expect(step.text).toContain('in the Kitchen');
+  expect(step.ids).toContain('light.counter');
+});

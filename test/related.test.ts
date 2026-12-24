@@ -85,3 +85,33 @@ test('CLI prints the groups and --json', async () => {
   const err = console.error; console.error = () => {};
   try { expect(await runRelated([join(dir, 'house.yaml'), 'zzz'])).toBe(4); } finally { console.error = err; }
 });
+
+// #442: automation drafts that name the thing or its room are listed with the automations
+import { mkdtempSync, mkdirSync, rmSync, writeFileSync, copyFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { readDraft } from '../src/core/automation-draft.ts';
+import { loadDrafts } from '../src/cli/related.ts';
+
+test('drafts: a draft naming a lamp is related to the lamp, its room and its entity; others are not', () => {
+  const lamp = readDraft({ trigger: [{ sun: 'sunset' }], actions: [{ turn_on: 'ground:lamp:ceiling' }] }, 'evening-lamp').draft;
+  const kitchen = readDraft({ trigger: [{ occupied: 'ground/kitchen' }], actions: [{ turn_on: 'ground:lamp:spots' }] }, 'kitchen-light').draft;
+  const drafts = [lamp, kitchen];
+  const draftIds = (ref: string) => related(g, ref, drafts).groups.automations.filter(x => x.kind === 'draft').map(x => x.id);
+  expect(draftIds('ground:lamp:ceiling')).toEqual(['draft:evening-lamp']);
+  expect(draftIds('ground/living')).toEqual(['draft:evening-lamp']);
+  expect(draftIds('light.living_ceiling')).toEqual(['draft:evening-lamp']);
+  expect(draftIds('ground/kitchen')).toEqual(['draft:kitchen-light']);
+  expect(related(g, 'ground/living').groups.automations.some(x => x.kind === 'draft')).toBe(false);   // drafts are optional
+});
+
+test('loadDrafts: reads <house>.automations/, nothing when the folder is absent', () => {
+  const d = mkdtempSync(join(tmpdir(), 'hs-related-'));
+  try {
+    const house = join(d, 'house.yaml');
+    copyFileSync(join(dir, 'house.yaml'), house);
+    expect(loadDrafts(house)).toEqual([]);
+    mkdirSync(join(d, 'house.automations'));
+    writeFileSync(join(d, 'house.automations', 'evening-lamp.yaml'), 'trigger: [{sun: sunset}]\nactions: [{turn_on: "ground:lamp:ceiling"}]\n');
+    expect(loadDrafts(house).map(x => x.name)).toEqual(['evening-lamp']);
+  } finally { rmSync(d, { recursive: true, force: true }); }
+});

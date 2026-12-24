@@ -49,7 +49,7 @@ export async function reportOf(loaded: Loaded, dir: string, revision: string, sn
     }
     if (parts.length) input.troubleshoot = { incidents: parts.flatMap(p => p.incidents), devices: parts.flatMap(p => p.devices) };
     try { input.drift = driftHealth(drift({ model: modelFromHouse(loaded.house, raw, revision), snapshot: JSON.parse(readFileSync(snapshots[0], 'utf8')) })); } catch { /* an unreadable snapshot is reported by the graph */ }
-    try { input.completeness = completenessHealth(completeness(modelFromHouse(loaded.house, raw, revision), JSON.parse(readFileSync(snapshots[0], 'utf8')))); } catch { /* an unreadable snapshot is reported by the graph */ }
+    try { input.completeness = completenessHealth(completeness(modelFromHouse(loaded.house, raw, revision), JSON.parse(readFileSync(snapshots[0], 'utf8')), raw)); } catch { /* an unreadable snapshot is reported by the graph */ }
   }
   return healthReport(input);
 }

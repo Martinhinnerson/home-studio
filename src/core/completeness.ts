@@ -6,13 +6,14 @@
 //   unbound      modelled, nothing bound, not marked
 //   unresolved   modelled and bound, but the snapshot has no such entity or area (a dead binding)
 //   excluded     modelled and marked `ha: none` (known to have no HA twin): complete, never reported as missing
-//   haOnly       HA entities (areas) of the category no house thing binds (unplaced); the placement guide (#367) will
-//                refine where to put them, here they are the snapshot's unbound entities
+//   haOnly       HA entities (areas) of the category no house thing binds (unplaced); with the raw house given, the
+//                "where to put them" step uses the placement guide's room suggestion (#367) instead of its own grouping
 //   ambiguous    unbound things whose best HA candidate is a near tie or contested (from commission)
 // score = (bound + excluded) / (modelled + haOnly), overall and per category. `nextSteps` ranks the five best fixes.
 import type { GraphModel, ModelNode } from './home-graph.ts';
 import type { HaSnapshotV1, SnapEntity } from '../ha/snapshot.ts';
 import { commission } from './commission.ts';
+import { buildGuide } from './placement-guide.ts';
 
 export const CATEGORIES = ['lamps', 'motion', 'leak', 'climate', 'switches', 'media', 'cameras', 'windows', 'doors', 'rooms', 'areas', 'devices'] as const;
 export type Category = (typeof CATEGORIES)[number];
@@ -77,7 +78,8 @@ function nodeCategory(n: ModelNode, cls: (e: string) => Category | null): Catego
 
 const byStr = (a: string, b: string) => (a < b ? -1 : a > b ? 1 : 0);
 
-export function completeness(model: GraphModel, snap: HaSnapshotV1): CompletenessReport {
+/** `raw` (the house document) is optional: with it, next steps for unplaced entities name the room the placement guide suggests. */
+export function completeness(model: GraphModel, snap: HaSnapshotV1, raw?: any): CompletenessReport {
   const warnings: string[] = [];
   const caps = snap.capabilities ?? ({} as HaSnapshotV1['capabilities']);
   const entitiesRead = (snap.entities ?? []).length > 0 || caps.entities?.status === 'available';
@@ -168,11 +170,17 @@ export function completeness(model: GraphModel, snap: HaSnapshotV1): Completenes
   const steps: NextStep[] = [];
   const areaName = (id: string | null) => (id ? areas.get(id)?.name ?? id : null);
   const nodeName = (id: string) => { const n = nodeById.get(id); const room = n ? roomOf(n) : undefined; return { n, room }; };
-  const groups = new Map<string, { category: Category; area: string | null; ids: string[] }>();
-  for (const p of placed) { const k = `${p.category}|${p.area ?? ''}`; const g = groups.get(k) ?? { category: p.category, area: p.area, ids: [] }; g.ids.push(p.id); groups.set(k, g); }
+  const groups = new Map<string, { category: Category; area: string | null; room?: string; ids: string[] }>();
+  // where to put an entity: the placement guide's room (by area or name) when it has one, else the entity's HA area
+  const guideRoom = new Map<string, string>();
+  if (raw) try { const gd = buildGuide(raw, snap); for (const en of [...gd.queue, ...gd.skipped]) if (en.suggest) for (const x of en.entities) guideRoom.set(x, en.suggest.roomName); } catch { /* the guide cannot read this snapshot */ }
+  for (const p of placed) {
+    const room = guideRoom.get(p.id), k = `${p.category}|${room ? 'room:' + room : p.area ?? ''}`;
+    const g = groups.get(k) ?? { category: p.category, area: p.area, room, ids: [] as string[] }; g.ids.push(p.id); groups.set(k, g);
+  }
   for (const g of groups.values()) {
     if (g.category === 'areas') continue;
-    const where = g.area ? ` in the ${areaName(g.area)}` : ' with no HA area';
+    const where = g.room ? ` in the ${g.room}` : g.area ? ` in the ${areaName(g.area)}` : ' with no HA area';
     const verb = g.category === 'windows' || g.category === 'doors' ? 'bind' : 'place';
     steps.push({ text: `${verb} ${plural(g.category, g.ids.length)}${where}`, category: g.category, weight: g.ids.length, ids: g.ids.sort(byStr) });
   }

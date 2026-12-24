@@ -1,8 +1,9 @@
 // O1 · What is connected to this? Given a node of the home graph (a room, a lamp, an HA entity, a device, an
 // area, an automation ...), the neighbours grouped as physical (where it is, what touches it), logical (what it is
 // bound to in HA) and automations, each with the relationship named. Pure: reads the graph only, writes nothing.
-// Not modelled yet, so never listed: circuits/fuses, attached documents, and automation drafts (ProjectPaths has no
-// automations folder); automations come from the HA snapshot's `used_by` edges.
+// Not modelled yet, so never listed: circuits/fuses and attached documents. Automations come from the HA snapshot's
+// `used_by` edges, plus the project's automation drafts (#286) when the caller passes them (optional, read-only).
+import { draftRefs, type Draft } from './automation-draft.ts';
 import { ancestors, modelId, walk, type EdgeKind, type EdgeType, type GraphEdge, type GraphNode, type HomeGraph } from './home-graph.ts';
 
 export type RelatedGroup = 'physical' | 'logical' | 'automations';
@@ -57,7 +58,21 @@ function flagsOf(g: HomeGraph, e: GraphEdge, other: GraphNode): string[] {
   return f;
 }
 
-export function related(g: HomeGraph, ref: string): RelatedResult {
+/** The graph ids a draft touches: each model thing it names, the room above it and the entities bound to it. */
+function draftTouches(g: HomeGraph, d: Draft): Map<string, string> {
+  const out = new Map<string, string>();   // graph id -> where in the draft
+  const named = [...g.nodes.values()].filter(n => n.side === 'model' && n.name !== undefined);
+  for (const r of draftRefs(d)) {
+    let nid: string | undefined = g.nodes.has(modelId(r.ref)) ? modelId(r.ref) : undefined;
+    if (!nid) { const hit = named.filter(n => n.name!.toLowerCase() === r.ref.toLowerCase()); if (hit.length === 1) nid = hit[0].id; }
+    if (!nid) continue;
+    const ids = [nid, ...ancestors(g, nid, 'room'), ...walk(g, nid, [{ type: 'binds' }]).map(h => h.id)];
+    for (const x of ids) if (!out.has(x)) out.set(x, r.at);
+  }
+  return out;
+}
+
+export function related(g: HomeGraph, ref: string, drafts: Draft[] = []): RelatedResult {
   const id = resolveNode(g, ref), node = g.nodes.get(id)!;
   const groups: Record<RelatedGroup, Related[]> = { physical: [], logical: [], automations: [] };
   const seen = new Set<string>();
@@ -118,7 +133,11 @@ export function related(g: HomeGraph, ref: string): RelatedResult {
       for (const r of ancestors(g, t.id, 'room')) add('physical', row('stands in room', r, { via: shortId(t.id) }));
     }
   }
-  // area: the rooms that use it
+  // automation drafts (not graph nodes: their id is `draft:<name>`)
+  for (const d of drafts) {
+    const at = draftTouches(g, d).get(id);
+    if (at) add('automations', { relation: 'draft automation', id: `draft:${d.name}`, name: d.title ?? d.name, kind: 'draft', via: at });
+  }
   for (const k of Object.keys(groups) as RelatedGroup[]) groups[k].sort((a, b) => byStr(a.relation, b.relation) || byStr(a.id, b.id));
   return { id, name: nameOf(node), kind: String(node.kind), ...(node.type ? { type: node.type } : {}), groups };
 }
