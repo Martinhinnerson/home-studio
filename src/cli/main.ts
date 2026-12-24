@@ -244,7 +244,11 @@ async function main() {
     const lay = layoutFindings(house, { nominal: (t: string) => CATALOGUE.find(c => c.type === t)?.size }).sort((a, b) => b.score - a.score);
     for (const f of lay.slice(0, 20)) console.log(`warning: ${f.reason} [${f.ref}]`);
     if (lay.length > 20) console.log(`warning: and ${lay.length - 20} more (home-studio tour)`);
-    const n = sw.length + lay.length;
+    // a path crossing a flat terrain pad at another height dips or bumps there (#528)
+    const { padPathFindings } = await import('../core/inspect/terrain.ts');
+    const pads = padPathFindings(house);
+    for (const f of pads) console.log(`warning: ${f.reason} [${f.ref}]`);
+    const n = sw.length + lay.length + pads.length;
     console.log(`site: ${house.site.outdoor.length} outdoor things; ${n ? n + ' warning(s)' : 'ok'}`);
     // what the build would refuse (a dormer window under the roof, a roof with no slope there): errors, not warnings (#511)
     const broken = structureErrors(house);

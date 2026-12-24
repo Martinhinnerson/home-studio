@@ -865,7 +865,7 @@
              },
              "style": {
               "type": "string",
-              "description": "a style from the openings library (#357): a door's flush, half-glass, full-glass, panel, glass-strip or transom-door; a window's fixed, casement, two-pane or transom; or one of the house's own opening_styles (not a shaped window). Without it the opening builds as before"
+              "description": "a style from the openings library (#357): a door's flush, half-glass, full-glass, panel, glass-strip, transom-door, or a garage door's sectional, sectional-windows or up-and-over; a window's fixed, casement, two-pane or transom; or one of the house's own opening_styles (not a shaped window). Without it the opening builds as before"
              },
              "frame": {
               "const": false,
@@ -2256,6 +2256,32 @@
         "type": "number",
         "minimum": 0,
         "maximum": 1
+       }
+      }
+     },
+     "overhead": {
+      "type": [
+       "object",
+       "null"
+      ],
+      "additionalProperties": false,
+      "description": "door: a garage door (#527): `sections` horizontal panels with grooves between (1: one panel, up-and-over), `windows` lites in the top section (0: none), vertical `ribs` that far apart in metres (0: none); keys override the base style's one by one; null removes",
+      "properties": {
+       "sections": {
+        "type": "integer",
+        "minimum": 1,
+        "maximum": 8
+       },
+       "windows": {
+        "type": "integer",
+        "minimum": 0,
+        "maximum": 8
+       },
+       "ribs": {
+        "anyOf": [
+         {"const": 0},
+         {"type": "number", "minimum": 0.05, "maximum": 1}
+        ]
        }
       }
      },

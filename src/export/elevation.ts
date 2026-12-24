@@ -9,6 +9,7 @@
 import type { Floor, House, Item, P2, Side, Wall } from '../core/spec.ts';
 import { pointLabel, wallAxis } from '../core/electrical.ts';
 import { resolveOpening } from '../geom/openings.ts';
+import { ceilingOf, type CeilingFn } from '../geom/site.ts';
 import { itemFootprint } from '../app/plan-items.ts';
 import { CATALOGUE } from '../app/catalogue.ts';
 import { wallIds } from '../cli/render-marks.ts';
@@ -31,6 +32,8 @@ export interface ElevationDrawing {
   openings: { id: string; kind: string; x0: number; x1: number; z0: number; z1: number }[];
   points: { id: string; type: string; x: number; z: number }[];
   items: { id: string; name: string; x0: number; x1: number; z0: number; z1: number }[];
+  /** The face's top outline [x, z]: the room's sloping ceiling under a roof, else flat at `top`. */
+  outline: [number, number][];
   notes: string[];
   toSheet(x: number, z: number): Pt;
 }
@@ -99,15 +102,31 @@ export function elevationSvg(house: House, raw: unknown, wallId: string, opts: E
   };
   const top = w.top ?? f.height;
   const notes: string[] = [];
-  if (f.ceiling != null) notes.push('sloped ceiling drawn flat');
-  else if (w.outer && face === 'outer') notes.push('gables not drawn');
+  if (w.outer && face === 'outer') notes.push('gables not drawn');
+  // under a roof slope the room's ceiling follows the roof: a face seen from inside tops out on that outline
+  let ceil: CeilingFn | null = null;
+  if (face !== 'outer') { try { ceil = ceilingOf(f, house)?.ceil ?? null; } catch { /* a ceiling that cannot be built is drawn flat */ } }
+  const inset = t / 2 + 0.02, dr = dot(dir, right) || 1, x0f = sRaw(from) - s0;
+  const topAt = (x: number): number => {
+    if (!ceil) return top;
+    const u = (x - x0f) / dr;
+    return Math.max(0, Math.min(top, ceil(from[0] + dir[0] * u + n[0] * inset, from[1] + dir[1] * u + n[1] * inset)));
+  };
+  /** The face's top outline from x0 to x1: the ceiling's, stepped finely (kinks included), else flat. */
+  const topLine = (x0: number, x1: number): [number, number][] => {
+    if (!ceil) return [[x0, top], [x1, top]];
+    const n2 = Math.max(1, Math.ceil((x1 - x0) / 0.02)), pts: [number, number][] = [];
+    for (let i = 0; i <= n2; i++) { const x = x0 + (x1 - x0) * i / n2; pts.push([x, topAt(x)]); }
+    return pts.filter((p, i) => i === 0 || i === pts.length - 1 || Math.abs((pts[i + 1][1] - p[1]) * (p[0] - pts[i - 1][0]) - (p[1] - pts[i - 1][1]) * (pts[i + 1][0] - p[0])) > 1e-6);
+  };
+  const lowTop = (x0: number, x1: number) => Math.min(...topLine(x0, x1).map((p) => p[1]));
 
   const ids = wallIds(raw, f.id, w).openings;
   const openings = w.ops.map((op, i) => {
     const r = resolveOpening(op, f), a = xOf(axisPoint(r.a)), b = xOf(axisPoint(r.b));
-    return { id: ids[i]?.id ?? `${w.src}.openings[${i}]`, kind: op.kind, x0: Math.min(a, b), x1: Math.max(a, b), z0: r.sill, z1: Math.min(r.head, top), leaf: r.leaf,
+    return { id: ids[i]?.id ?? `${w.src}.openings[${i}]`, kind: op.kind, x0: Math.min(a, b), x1: Math.max(a, b), z0: r.sill, z1: Math.min(r.head, top, lowTop(Math.min(a, b), Math.max(a, b))), leaf: r.leaf,
       outline: op.outline?.map(([c, z]) => [xOf(axisPoint(c)), z] as P2) };
-  });
+  }).filter((o) => o.z1 > o.z0 + 0.01);
   const points = (f.electrical ?? []).filter((p) => p.wall === w.src && dot(p.normal, n) > .5)
     .map((p) => ({ id: p.id, type: p.type, gang: p.gang, label: pointLabel(p), x: xOf([p.at[0], p.at[1]]), z: p.height }))
     .sort((p, q) => p.x - q.x);
@@ -127,7 +146,7 @@ export function elevationSvg(house: House, raw: unknown, wallId: string, opts: E
   const bands = (w.bands?.[side] ?? []).map((b) => {
     const a = b.a ?? null, e = b.b ?? null;
     const xa = a === null ? 0 : xOf(axisPoint(a)), xb = e === null ? length : xOf(axisPoint(e));
-    return { material: b.material, x0: Math.max(0, Math.min(xa, xb)), x1: Math.min(length, Math.max(xa, xb)), z0: b.z0 ?? 0, z1: Math.min(top, b.z1 ?? top) };
+    return { material: b.material, x0: Math.max(0, Math.min(xa, xb)), x1: Math.min(length, Math.max(xa, xb)), z0: b.z0 ?? 0, z1: Math.min(top, b.z1 ?? top, lowTop(Math.max(0, Math.min(xa, xb)), Math.min(length, Math.max(xa, xb)))) };
   });
 
   // --- the sheet ---
@@ -146,7 +165,7 @@ export function elevationSvg(house: House, raw: unknown, wallId: string, opts: E
   // the floor under the face: a hatched band, and the face itself
   const slab = box(-0.15, length + 0.15, -0.2, 0);
   S.poly(slab, { fill: '#fff' }); S.hatch(slab, 1.6, -45); S.line([X(-0.15), Y(0)], [X(length + 0.15), Y(0)], LW.cut);
-  S.poly(box(0, length, 0, top), { fill: '#f6f3ec', stroke: INK, w: .35, data: `data-face="${esc(id)}"` });
+  S.poly([toSheet(0, 0), toSheet(length, 0), ...topLine(0, length).reverse().map(([x, z]) => toSheet(x, z))], { fill: '#f6f3ec', stroke: INK, w: .35, data: `data-face="${esc(id)}"` });
   for (const b of bands) S.poly(box(b.x0, b.x1, b.z0, b.z1), { fill: '#e7eef0', stroke: THIN, w: LW.ext, data: `data-band="${esc(b.material)}"` });
   for (const b of bands) if (b.x1 - b.x0 > .4) S.text([X((b.x0 + b.x1) / 2), Y(b.z1) + 2.4], b.material, 1.8, { fill: THIN });
   // openings: holes in the face; a door's leaf
@@ -189,6 +208,7 @@ export function elevationSvg(house: House, raw: unknown, wallId: string, opts: E
     openings: openings.map((o) => ({ id: o.id, kind: o.kind, x0: r3(o.x0), x1: r3(o.x1), z0: r3(o.z0), z1: r3(o.z1) })),
     points: points.map((p) => ({ id: p.id, type: p.type, x: r3(p.x), z: r3(p.z) })),
     items: items.map((i) => ({ ...i, x0: r3(i.x0), x1: r3(i.x1), z0: r3(i.z0), z1: r3(i.z1) })),
+    outline: topLine(0, length).map(([x, z]) => [r3(x), r3(z)] as [number, number]),
     notes, toSheet,
   };
 }

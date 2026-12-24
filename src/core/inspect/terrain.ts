@@ -8,6 +8,8 @@ import { roomGeometry } from '../../geom/room-geometry.ts';
 import { groundAt, solveTerrain } from '../../geom/terrain.ts';
 import { terrainHoles } from '../../geom/terrain-mesh.ts';
 import { stackOf } from '../outbuild.ts';
+import { pathProfile } from '../../geom/path-profile.ts';
+import { showLength } from '../display-units.ts';
 import { finding } from './items.ts';
 import type { Finding, InspectSeverity } from './types.ts';
 
@@ -16,6 +18,8 @@ const STEP = 0.5;
 const THROUGH = 0.05;
 /** A lowest floor this far above the ground under it floats. */
 const FLOAT = 0.6;
+/** A path this far from a pad's height where it crosses the pad dips or bumps. */
+const PAD_TOL = 0.05;
 
 function inPoly(p: P2, poly: P2[]): boolean {
   let inside = false;
@@ -35,11 +39,39 @@ function samples(room: Floor['rooms'][number]): P2[] {
   return out.length ? out : [g.label];
 }
 
+/** A path or driveway crossing a flat pad whose height differs from the path's profile there (#528): the pad holds the ground
+ *  at its own height, so the path dips or bumps where it crosses. One finding per path and pad, at the worst place. */
+export function padPathFindings(house: House): Finding[] {
+  const pads = (house.site.terrain?.lines ?? []).filter((l) => l.flat && l.closed && !l.derived);
+  const out: Finding[] = [];
+  if (!pads.length) return out;
+  for (const f of house.site.features ?? []) {
+    if ((f.type !== 'path' && f.type !== 'driveway') || !f.profile) continue;
+    let rows;
+    try { rows = pathProfile(f, undefined, 0.25).rows.filter((r) => r.source !== 'terrain' && r.source !== 'flat'); } catch { continue; }
+    for (const pad of pads) {
+      let worst = 0, at: (typeof rows)[number] | null = null;
+      for (const r of rows) {
+        if (!inPoly([r.x, r.y], pad.points)) continue;
+        const d = Math.abs(r.z - pad.h);
+        if (d > worst) { worst = d; at = r; }
+      }
+      if (!at || worst <= PAD_TOL) continue;
+      const severity: InspectSeverity = worst >= 0.2 ? 'high' : 'medium';
+      const g = house.site.grade, dir = at.z > pad.h ? 'bump' : 'dip';
+      out.push(finding('terrain', severity, worst, { ref: f.uid, place: f.src, floor: house.floors[0]?.id ?? '', ids: [f.uid, pad.uid], what: `pad:${pad.uid}`,
+        reason: `${f.type} ${f.name || f.uid} is ${showLength(worst)} ${at.z > pad.h ? 'above' : 'below'} the flat pad ${pad.name || pad.uid} where it crosses it, ${showLength(at.s)} along the path (a ${dir}: the pad holds the ground at ${showLength(pad.h)}, the path's profile is ${showLength(at.z)})`,
+        box: [at.x - 1, at.y - 1, g + Math.min(at.z, pad.h) - 0.3, at.x + 1, at.y + 1, g + Math.max(at.z, pad.h) + 0.5], interior: false }));
+    }
+  }
+  return out;
+}
+
 export function terrainFindings(house: House): Finding[] {
   const grid = house.site.terrain ? solveTerrain(house.site) : null;
   const ground = (x: number, y: number) => (grid ? groundAt(grid, x, y) : house.site.grade);
   const holes = grid ? terrainHoles(house) as P2[][] : [];
-  const out: Finding[] = [];
+  const out: Finding[] = padPathFindings(house);
   const piered = house.foundation && ['piers', 'raised', 'walkout'].includes(house.foundation.type);
   for (const f of house.floors) {
     const lowest = stackOf(house.floors, f).reduce((a, b) => (b.z < a.z ? b : a), f) === f;

@@ -144,6 +144,21 @@ describe('validation names the place', () => {
     expect(p.find((l) => l.startsWith('opening_styles.c:'))).toContain('{like');
     expect(p.find((l) => l.startsWith('opening_styles.d.kind:'))).toContain('door or window');
   });
+  test('a garage door\'s overhead: keys override the base one by one; bad values and bands with it are refused', () => {
+    const r = resolveStyles({ a: { like: 'up-and-over', overhead: { ribs: 0.3 } }, b: { like: 'sectional', overhead: { windows: 3 } },
+      c: { kind: 'door', overhead: { sections: 2 } }, d: { like: 'sectional', overhead: null } });
+    expect(r.problems).toEqual([]);
+    expect((r.styles.a as DoorStyle).overhead).toEqual({ sections: 1, windows: 0, ribs: 0.3 });
+    expect((r.styles.b as DoorStyle).overhead).toEqual({ sections: 4, windows: 3, ribs: 0 });
+    expect((r.styles.c as DoorStyle).overhead).toEqual({ sections: 2, windows: 0, ribs: 0 });
+    expect((r.styles.d as DoorStyle).overhead).toBeUndefined();
+    const p = problems({ e: { like: 'sectional', overhead: { sections: 0 } }, f: { like: 'sectional', overhead: { ribs: 0.01 } },
+      g: { like: 'sectional', overhead: { panels: 2 } }, h: { like: 'panel', overhead: { sections: 3 } } });
+    expect(p.find((l) => l.startsWith('opening_styles.e.overhead.sections:'))).toContain('whole number');
+    expect(p.find((l) => l.startsWith('opening_styles.f.overhead.ribs:'))).toContain('0.05');
+    expect(p.find((l) => l.startsWith('opening_styles.g.overhead'))).toContain('not a key');
+    expect(p.find((l) => l.startsWith('opening_styles.h.overhead:'))).toContain('no bands');
+  });
   test('a strip together with bands', () => {
     expect(problems({ a: { like: 'half-glass', strip: { at: 0.5, width: 0.1, bottom: 0.3, top: 0.2 } } })[0]).toMatch(/^opening_styles\.a\.strip: a strip goes in a leaf without bands/);
   });
@@ -170,12 +185,12 @@ describe('validation names the place', () => {
 describe('normalizing and building with house styles', () => {
   test('the house carries its resolved styles, and only when it has some', () => {
     const h = normalize(raw0());
-    expect(Object.keys(h.openingStyles!)).toEqual(['front', 'wide-transom']);
+    expect(Object.keys(h.openingStyles!)).toEqual(['front', 'wide-transom', 'garage-lites']);
     expect(h.openingStyles!.front).toMatchObject({ kind: 'door', label: 'Front door', strip: { at: 0.65, width: 0.12 } });
     expect(h.openingStyles!['wide-transom']).toMatchObject({ kind: 'window', cols: 3, transom: { height: 0.3 } });
     const none = raw0();
     delete none.opening_styles;
-    for (const f of none.floors) for (const w of f.walls) for (const o of w.openings ?? []) if (o.style === 'front' || o.style === 'wide-transom') delete o.style;
+    for (const f of none.floors) for (const w of f.walls) for (const o of w.openings ?? []) if (['front', 'wide-transom', 'garage-lites'].includes(o.style)) delete o.style;
     expect('openingStyles' in normalize(none)).toBe(false);
   });
 
@@ -195,6 +210,13 @@ describe('normalizing and building with house styles', () => {
     const top = (n: SceneNode) => Math.max(...triangles(n).flatMap((t) => t.p.map((p) => p[2]))) * Number(n.extras?.stretch ?? 1);
     expect(top(node('Door Transom door'))).toBeLessThan(1.7);
     expect(top(node('Door Strip door'))).toBeGreaterThan(2.0);
+  });
+
+  test('the garage door (#527): its lites in the house glass, its grooves in a darker shade of the door', async () => {
+    const { nodes } = await built();
+    const t = triangles(nodes.find((q) => q.name === 'Door Garage')!);
+    expect(new Set(t.filter((x) => x.material === 'glass').map((x) => Math.round(x.p[0][1] * 10))).size).toBeGreaterThan(1);
+    expect(t.some((x) => /^shade:.*:0\.7$/.test(x.material))).toBe(true);
   });
 
   test('the transom door has its fixed light in the wall\'s window glass, over the leaf, not on the swinging leaf', async () => {

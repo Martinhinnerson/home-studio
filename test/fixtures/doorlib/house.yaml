@@ -25,6 +25,9 @@ opening_styles:
     like: transom
     cols: 3
     transom: {height: 0.3, bar: 0.04}
+  garage-lites:              # a sectional garage door with three lites (#527)
+    like: sectional
+    overhead: {windows: 3}
 
 floors:
   - id: ground
@@ -54,7 +57,7 @@ floors:
           - {type: window, offset: 3.9, width: 0.5, style: transom}
           - {type: window, offset: 4.4, width: 0.5, style: wide-transom, sill: 0.6, head: 2.1}
       - {from: [9, 5], to: [0, 5], outer: true, openings: [{type: window, offset: 3.5, width: 1.2}]}
-      - {from: [0, 5], to: [0, 0], outer: true}
+      - {from: [0, 5], to: [0, 0], outer: true, openings: [{type: door, offset: 1.2, width: 2.5, style: garage-lites, door: {name: Garage, opens: w}}]}
     rooms:
       - {key: hall, name: Hall, rects: [[0, 0, 9, 5]]}
   - id: upper

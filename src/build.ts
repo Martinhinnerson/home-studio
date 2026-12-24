@@ -117,6 +117,12 @@ export async function build(house: House, opts: BuildOptions): Promise<BuildResu
   const below = mainFloors(house.floors).filter((f) => f.z < base.z - 1e-6);
   const ground = buildGround(house, base, below, mats);
   if (ground) base.objects.push(ground);
+  // a deck or terrace held at a floor's level belongs to that floor (#524): the floor views below it leave it out, as
+  // they leave out that floor's balconies, instead of showing it over what is under it
+  for (const n of [...base.objects]) {
+    const to = n.extras?.role === 'deck' ? floors.find((f, k) => !house.floors[k].building && f.key === n.extras!.level) : undefined;
+    if (to && to !== base) { base.objects.splice(base.objects.indexOf(n), 1); to.objects.push(n); }
+  }
   const gctx: ThingContext = { house, floor: house.floors[bi], z: base.z, zBase: house.site.grade - base.z, ground: true, mats, readFile: opts.readFile };
   // the plantings' plants (#254) are grown here, from their seed, and built like garden trees and bushes
   for (const it of [...house.site.outdoor, ...plantingItems(house)]) {

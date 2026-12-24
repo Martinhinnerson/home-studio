@@ -566,7 +566,22 @@ export function sectionSvg(house: House, cut: SectionCut, opts: SectionOptions =
     clip(sOf(p2), sOf(q2), 0, L);
     if (t1 - t0 < 1e-6) continue;
     const pt = (t: number): Pt => toSheet(sOf(p2) + (sOf(q2) - sOf(p2)) * t, g.p[2] + (g.q[2] - g.p[2]) * t);
-    S.line(pt(t0), pt(t1), g.w, g.c);
+    // not what a cut piece or a nearer wall hides (an opening shows what is behind it)
+    const ds = dOf(p2), dq = dOf(q2), ps = sOf(p2), qs = sOf(q2);
+    const sAt = (t: number): P2 => [ps + (qs - ps) * t, g.p[2] + (g.q[2] - g.p[2]) * t];
+    const hidden = (t: number): boolean => {
+      const pnt = sAt(t), d = ds + (dq - ds) * t;
+      if (pieces.some((c) => pnt[0] >= c.s0 && pnt[0] <= c.s1 && pnt[1] >= c.z0 && pnt[1] <= c.z1 && inPoly(pnt, c.pts))) return true;
+      return beyond.some((b) => b.distance < d - 1e-3 && pnt[0] >= b.s0 && pnt[0] <= b.s1 && pnt[1] >= b.z0 && inPoly(pnt, [[b.s0, b.z0], [b.s1, b.z0], ...[...b.top].reverse()])
+        && !b.ops.some((o) => pnt[0] > o.s0 && pnt[0] < o.s1 && pnt[1] > o.z0 && pnt[1] < o.z1));
+    };
+    const len = Math.hypot(qs - ps, g.q[2] - g.p[2]) * (t1 - t0), n = Math.max(1, Math.min(400, Math.ceil(len / 0.01)));
+    let start = -1;
+    for (let k = 0; k <= n; k++) {
+      const vis = k < n && !hidden(t0 + (t1 - t0) * (k + 0.5) / n);
+      if (vis && start < 0) start = k;
+      if (!vis && start >= 0) { S.line(pt(t0 + (t1 - t0) * start / n), pt(t0 + (t1 - t0) * k / n), g.w, g.c); start = -1; }
+    }
   }
   S.push('</g>');
 

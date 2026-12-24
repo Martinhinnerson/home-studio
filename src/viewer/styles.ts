@@ -30,7 +30,7 @@ const ROLE_CATEGORY: Readonly<Record<string, MeshCategory>> = {
   balcony: 'structure', door: 'structure', retaining: 'structure',
   roof: 'roof',
   floor: 'floor', base_slab: 'floor', floor_layer: 'floor', stairs: 'floor',
-  ground: 'ground', ground_item: 'ground',
+  ground: 'ground', ground_item: 'ground', deck: 'ground',
   window: 'glass',
 };
 /** The category of a glTF role (or name-derived role); no role is furniture and fittings. */

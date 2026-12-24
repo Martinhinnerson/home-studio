@@ -9,8 +9,8 @@ import type { Floor, House, Rect, Roof } from '../core/spec.ts';
 import { DORMER_WALL, dormerFrame, slopeOf } from './dormer.ts';
 import { roofWindowFrames } from './roofwin.ts';
 import { buildFeatures, groundCuts } from './site-features.ts';
-import { buildingHoles, retainingFaces, terrainGround, terrainHoles, terrainOf } from './terrain-mesh.ts';
-import { areaMinus, type P } from './site-shape.ts';
+import { buildingHoles, gridAt, retainingFaces, terrainGround, terrainHoles, terrainOf } from './terrain-mesh.ts';
+import { areaMinus, ccw, inside, type P } from './site-shape.ts';
 import { mainFloors } from '../core/outbuild.ts';
 import { rampCuts } from './outbuild.ts';
 import { foundationMesh } from './foundation.ts';
@@ -210,7 +210,88 @@ export function buildGround(house: House, base: FloorBuild, below: Floor[], mats
   // flat ground: the building's footprint is cut out too, else the plate's top (at grade) shares its plane with the
   // base floor's top and the two z-fight (#447)
   else groundWithCuts(mesh, site.plot, holes, [...ponds, ...buildingHoles(house)], g, m);
+  const em = earth(house, base.z, below, grid ? (x, y) => gridAt(grid, x, y) - base.z : () => g, m, mats.get('soil'));
+  // its own object (the ground's surroundings role, so it shows wherever the ground does): the plate stays the plate
+  if (em) (base.objects ??= []).push({ name: 'Earth', mesh: em, loc: [0, 0, base.z], extras: { role: 'ground' } });
   return { name: 'Ground', mesh, loc: [0, 0, base.z], extras: { role: 'ground' } };
+}
+
+/** The cut earth round the floors below grade (#523), so a basement's floor view (cut walls, the ground round them)
+ *  shows no sky between them: a face of soil from the ground down to each such floor along the outside of its
+ *  footprint (a hair outside the façade, facing the house), and the ground carried on, a little under the base
+ *  floor's slab, over the part of the house's hole no floor below fills (a ground floor reaching past the basement).
+ *  Hidden from outside: it is under the ground and the house. `top(x, y)`: the ground's height, base floor relative. */
+function earth(house: House, baseZ: number, below: Floor[], top: (x: number, y: number) => number,
+               ground: import('./materials.ts').Material, soil: import('./materials.ts').Material): Mesh | null {
+  const mesh = new Mesh();
+  const rect = (q: number[]): P[] => [[q[0], q[1]], [q[2], q[1]], [q[2], q[3]], [q[0], q[3]]];
+  const prints = (f: Floor): P[][] => [
+    ...f.walls.filter((w) => w.outer).map((w) => rect(w.rect)),
+    ...f.rooms.flatMap((r) => (r.points?.length ? [ccw(r.points as P[])] : r.rects.map(rect))),
+  ];
+  const deep = below.filter((f) => prints(f).length);
+  if (!deep.length) return null;
+  const all = deep.flatMap(prints);
+  // the hole's part over no floor below: ground just under the base slab (its pieces are the sweep's trapezoids)
+  for (const q of areaMinus(buildingHoles(house), all)) {
+    const z = Math.min(0, ...q.map(([x, y]) => top(x, y))) - 0.06;
+    mesh.face(q.map(([x, y]) => [x, y, z] as [number, number, number]), ground);
+  }
+  for (const f of deep) {
+    const z0 = f.z - baseZ - 0.05;
+    for (const [a, b] of outline(prints(f), all)) {
+      const dx = b[0] - a[0], dy = b[1] - a[1], l = Math.hypot(dx, dy), o = 0.01;
+      const nx = (dy / l) * o, ny = (-dx / l) * o;                        // outward (to the right of a ccw edge)
+      const A: P = [a[0] + nx, a[1] + ny], B: P = [b[0] + nx, b[1] + ny];
+      const ta = top(...A), tb = top(...B);
+      if (Math.max(ta, tb) <= z0 + 1e-3) continue;
+      mesh.face([[B[0], B[1], z0], [A[0], A[1], z0], [A[0], A[1], Math.max(ta, z0)], [B[0], B[1], Math.max(tb, z0)]], soil);   // facing the house
+    }
+  }
+  return mesh;
+}
+
+/** The outer boundary of the union of `polys` (each counter-clockwise) as segments, each running counter-clockwise
+ *  round the union (the outside on its right): every edge split where another polygon's edge crosses or touches it,
+ *  and the pieces whose outside lies in one of `all` dropped. */
+function outline(polys: P[][], all: P[][]): [P, P][] {
+  const out: [P, P][] = [];
+  const cross = (a: P, b: P, c: P, d: P): number | null => {
+    const rx = b[0] - a[0], ry = b[1] - a[1], sx = d[0] - c[0], sy = d[1] - c[1], den = rx * sy - ry * sx;
+    if (Math.abs(den) < 1e-12) return null;
+    const t = ((c[0] - a[0]) * sy - (c[1] - a[1]) * sx) / den, u = ((c[0] - a[0]) * ry - (c[1] - a[1]) * rx) / den;
+    return t > 1e-9 && t < 1 - 1e-9 && u >= -1e-9 && u <= 1 + 1e-9 ? t : null;
+  };
+  const onEdge = (a: P, b: P, p: P): number | null => {
+    const dx = b[0] - a[0], dy = b[1] - a[1], l2 = dx * dx + dy * dy;
+    const t = ((p[0] - a[0]) * dx + (p[1] - a[1]) * dy) / l2;
+    if (t <= 1e-9 || t >= 1 - 1e-9) return null;
+    return Math.hypot(a[0] + t * dx - p[0], a[1] + t * dy - p[1]) < 1e-6 ? t : null;
+  };
+  for (const raw of polys) {
+    const p = ccw(raw);
+    for (let i = 0; i < p.length; i++) {
+      const a = p[i], b = p[(i + 1) % p.length];
+      const ts = [0, 1];
+      for (const q of all) for (let k = 0; k < q.length; k++) {
+        const c = q[k], d = q[(k + 1) % q.length];
+        const t = cross(a, b, c, d) ?? onEdge(a, b, c);
+        if (t !== null) ts.push(t);
+        const t2 = onEdge(a, b, d);
+        if (t2 !== null) ts.push(t2);
+      }
+      ts.sort((x, y) => x - y);
+      const l = Math.hypot(b[0] - a[0], b[1] - a[1]);
+      const nx = (b[1] - a[1]) / l, ny = -(b[0] - a[0]) / l;
+      for (let k = 1; k < ts.length; k++) {
+        if (ts[k] - ts[k - 1] < 1e-9) continue;
+        const at = (t: number): P => [a[0] + t * (b[0] - a[0]), a[1] + t * (b[1] - a[1])];
+        const m = at((ts[k] + ts[k - 1]) / 2), probe: P = [m[0] + nx * 1e-3, m[1] + ny * 1e-3];
+        if (!all.some((q) => inside(probe, q))) out.push([at(ts[k - 1]), at(ts[k])]);
+      }
+    }
+  }
+  return out;
 }
 
 /** The ground plate as a polygon sweep: the plot minus the house's holes and the ponds on top, its

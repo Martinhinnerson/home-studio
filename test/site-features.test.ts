@@ -272,7 +272,8 @@ describe('building features', () => {
     const feats = objs.filter((n) => n.extras?.feature);
     expect(feats.filter((n) => n.extras!.feature !== 'gate')).toHaveLength(h.site.features!.length);
     expect(feats.filter((n) => n.extras!.feature === 'gate').map((n) => n.name)).toEqual(['Front gate', 'Garden gate']);
-    expect(feats.every((n) => n.extras!.role === 'ground_item')).toBe(true);
+    // a deck or terrace held at a floor's level is role deck (#524); everything else is the garden
+    expect(feats.every((n) => n.extras!.role === (n.extras!.level ? 'deck' : 'ground_item'))).toBe(true);
     for (const n of feats) expect(tris(n)).toBeGreaterThan(0);
     expect(r.stats.triangles).toBeLessThan(40000);
   });

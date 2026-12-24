@@ -1,0 +1,87 @@
+// The ground round a basement (#523): its floor view (cut walls, the ground round them) shows no sky between the
+// walls and the ground's hole. Soil faces run from the ground down to the basement along its outside; where the
+// ground floor reaches past the basement, the ground goes on under it.
+
+import { describe, expect, test } from 'bun:test';
+import { HouseDocument, normalize } from '../src/core/index.ts';
+import { build } from '../src/build.ts';
+import type { SceneNode } from '../src/geom/scene.ts';
+import { hitsAt, triangles } from './model-helpers.ts';
+
+const HOUSE = `house: Basement
+site: {plot: [-8, -8, 22, 16]}
+floors:
+  - id: basement
+    z: -1.8
+    height: 2.4
+    walls:
+      - {from: [0, 0], to: [10, 0], outer: true}
+      - {from: [10, 0], to: [10, 8], outer: true}
+      - {from: [10, 8], to: [0, 8], outer: true}
+      - {from: [0, 8], to: [0, 0], outer: true}
+    rooms:
+      - {key: store, name: Store, rects: [[0, 0, 10, 8]]}
+  - id: ground
+    z: 0.6
+    height: 2.5
+    walls:
+      - {from: [0, 0], to: [14, 0], outer: true}
+      - {from: [14, 0], to: [14, 8], outer: true}
+      - {from: [14, 8], to: [0, 8], outer: true}
+      - {from: [0, 8], to: [0, 0], outer: true}
+    rooms:
+      - {key: living, name: Living, rects: [[0, 0, 10, 8]]}
+      - {key: garage, name: Garage, rects: [[10, 0, 14, 8]]}
+`;
+
+/** The ground plate and the earth (its own object, shown wherever the ground is). */
+async function ground(text: string): Promise<SceneNode[]> {
+  const n = await nodes(text);
+  const earth = n.find((q) => q.name === 'Earth');
+  if (earth) expect(earth.extras?.role).toBe('ground');
+  return [n.find((q) => q.name === 'Ground')!, ...(earth ? [earth] : [])];
+}
+const tris = (ns: SceneNode[]) => ns.flatMap(triangles);
+const hits = (ns: SceneNode[], x: number, y: number) => ns.flatMap((n) => hitsAt(n, x, y));
+
+async function nodes(text: string): Promise<SceneNode[]> {
+  const r = await build(normalize(HouseDocument.parse(text).raw()), { readFile: async () => { throw Error('no models'); }, now: new Date(0) });
+  const all: SceneNode[] = [];
+  const walk = (n: SceneNode) => { all.push(n); n.children?.forEach(walk); };
+  r.nodes.forEach(walk);
+  return all;
+}
+
+describe('the ground round a basement (#523)', () => {
+  test('soil from the ground down to the basement floor all round its outside, facing the house', async () => {
+    const soil = tris(await ground(HOUSE)).filter((t) => t.material === 'soil');
+    const outer = 0.15 + 0.01;                                 // half an outer wall's thickness and the hair outside it
+    const zs = soil.flatMap((t) => t.p.map((p) => p[2]));
+    expect(Math.min(...zs)).toBeCloseTo(-1.85, 3);
+    expect(Math.max(...zs)).toBeCloseTo(0, 3);                 // up to the grade
+    // every side of the basement has its face, just outside the walls
+    const near = (x: number | null, y: number | null) => soil.filter((t) => t.p.every((p) => (x === null || Math.abs(p[0] - x) < 0.02) && (y === null || Math.abs(p[1] - y) < 0.02)));
+    for (const [x, y] of [[null, -outer], [null, 8 + outer], [-outer, null], [10 + outer, null]] as const) expect(near(x, y).length).toBeGreaterThan(0);
+    // the face on the south side faces north, into the hole
+    const [a, b, c] = near(null, -outer)[0].p;
+    const ny = (b[2] - a[2]) * (c[0] - a[0]) - (b[0] - a[0]) * (c[2] - a[2]);
+    expect(ny).toBeGreaterThan(0);
+  });
+
+  test('where the ground floor reaches past the basement, the ground goes on just under its slab', async () => {
+    const g = await ground(HOUSE);
+    expect(hits(g, 12, 4).map((z) => Math.round(z * 100) / 100)).toEqual([-0.06]);                  // 6 cm under the grade
+    expect(hits(g, 5, 4)).toEqual([]);                       // over the basement: open
+  });
+
+  test('on terrain too', async () => {
+    const soil = tris(await ground(HOUSE.replace('site: {plot: [-8, -8, 22, 16]}', 'site: {plot: [-8, -8, 22, 16], terrain: {}}'))).filter((t) => t.material === 'soil');
+    expect(soil.length).toBeGreaterThan(0);
+    expect(Math.max(...soil.flatMap((t) => t.p.map((p) => p[2])))).toBeCloseTo(0, 2);
+  });
+
+  test('a house without a floor below the ground floor gets no soil', async () => {
+    const flat = HOUSE.replace(/  - id: basement[\s\S]*?(?=  - id: ground)/, '');
+    expect(tris(await ground(flat)).some((t) => t.material === 'soil')).toBe(false);
+  });
+});

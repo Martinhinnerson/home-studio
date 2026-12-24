@@ -999,7 +999,8 @@ class FloorBuilder {
    *  glass in the house's glass (so the viewer's glazing applies), the handle in steel. Laid out at its full
    *  height and pressed into h (the leaf under the cut), so the outside view's stretch gives it back true. */
   styledLeaf(mesh: Mesh, st: DoorStyle, width: number, fullH: number, h: number, leaf: Material): void {
-    const mat = { leaf, panel: leaf, frame: leaf, glass: this.m_glass, handle: this.M.get('steel') };
+    // recessed panels a touch darker and grooves darker still, so a styled leaf reads without shadows (#527)
+    const mat = { leaf, panel: this.M.shade(leaf, 0.92), frame: leaf, groove: this.M.shade(leaf, 0.7), glass: this.m_glass, handle: this.M.get('steel') };
     const k = h / fullH;
     for (const q of doorLeaf(st, width, fullH)) {
       if (q.part === 'leaf' && q.u1 - q.u0 >= width - 1e-6 && q.z1 - q.z0 >= fullH - 1e-6) roundedBox(mesh, q.u0, q.v0, q.u1, q.v1, 0, h, leaf, 0.008);

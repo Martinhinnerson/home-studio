@@ -27,6 +27,9 @@ Per model it writes `library/models/<id>/model.glb` and `model.json`, then `libr
   `keep_materials: false`, then the roles are painted with the house's materials like any library model.
 * A `Glow` material takes the name of the item's `lamp: light.x` link when placed, so the glow works for any light
   entity (a model colour that is not warm white, the blue globe, is kept). Without a link it is a plain colour.
+* `library:build` gives every model (generated or imported) a `footprint` in `model.json` and the index when its
+  plan is not its bounding box (a corner sofa, a pond): boxes, as fractions of the plan box, of what is below 1.2 m on a
+  10 cm grid (src/geom/footprint.ts). The clipping, door, walkway, seat and appliance checks use it (#529).
 * `facing: n` for all of them: they are as built into the house (front toward +y at rot 0). Turn with `rot`.
 * Weight: 1.6 MB for all 48 models, the largest model is 133 KB, no more than 7,700 triangles (a test keeps it
   under 200 KB and 10,000 triangles).

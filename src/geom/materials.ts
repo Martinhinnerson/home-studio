@@ -173,6 +173,20 @@ export class Materials {
     return [...this.cache.values()];
   }
 
+  /** `m` in a darker (factor < 1) or lighter shade, the rest of it kept: a door's grooves and recessed panels, so
+   *  they read in flat light. Cached, so the same shade is the same Material. */
+  shade(m: Material, factor: number): Material {
+    if (!/^#[0-9a-f]{6}$/i.test(m.color)) return m;
+    const key = `shade:${m.key}:${factor}`;
+    let s = this.cache.get(key);
+    if (!s) {
+      const c = (i: number) => Math.max(0, Math.min(255, Math.round(parseInt(m.color.slice(i, i + 2), 16) * factor))).toString(16).padStart(2, '0');
+      s = { ...m, key, name: `${m.name} shade ${factor}`, color: '#' + c(1) + c(3) + c(5), extras: { ...m.extras } };
+      this.cache.set(key, s);
+    }
+    return s;
+  }
+
   /** A lamp's glowing material: a viewer finds it by its name ("Glow <entity>") and lights it. */
   glow(entity: string): Material {
     const key = 'glow:' + entity;

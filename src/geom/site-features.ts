@@ -2,7 +2,8 @@
 // on the ground with rounded bends, kerbs, fences with posts, rails and pickets (and gates the viewer
 // can swing), hedges as soft blocks, garden walls with a coping, lawns (the ground minus everything
 // on it), paving in its pattern, decks, beds, ponds (cut into the ground) and raised terraces with
-// steps. Every node is `role: ground_item`, so the viewer counts it as the garden.
+// steps. Every node is `role: ground_item`, so the viewer counts it as the garden; a deck or terrace held at a floor's
+// `level` is `role: deck` with that `level`, and build.ts hangs it on that floor (#524): a floor below does not show it.
 
 import { Mesh, faceNormal, type V3 } from './mesh.ts';
 import type { Material, Materials } from './materials.ts';
@@ -15,7 +16,7 @@ import { groundAt, solveTerrain, type TerrainGrid } from './terrain.ts';
 import { centreLine, widthAt } from './path-profile.ts';
 import { drape, highestUnder, lowestOnOutline, meshAt } from './terrain-drape.ts';
 import {
-  type P, areaMinus, between, ccw, fillet, lengthOf, mitres, pointAt, runs, stripQuads,
+  type P, areaMinus, between, ccw, fillet, inside, lengthOf, mitres, pointAt, runs, stripQuads,
 } from './site-shape.ts';
 
 const DIRS: Record<Side, P> = { n: [0, 1], s: [0, -1], e: [1, 0], w: [-1, 0] };
@@ -390,8 +391,23 @@ export function buildFeatures(house: House, mats: Materials): SceneNode[] {
   return out;
 }
 
+const DECK_SLAB = 0.25;
+
+/** Whether a deck at `top` lies over a room of a floor below it (headroom under it): sampled on a 0.5 m grid. */
+function overRoom(house: House, outline: P[], top: number): boolean {
+  const rooms = house.floors.filter((x) => x.z < top - 1.5).flatMap((x) => x.rooms);
+  if (!rooms.length) return false;
+  const xs = outline.map((p) => p[0]), ys = outline.map((p) => p[1]);
+  for (let x = Math.min(...xs) + 0.25; x < Math.max(...xs); x += 0.5) for (let y = Math.min(...ys) + 0.25; y < Math.max(...ys); y += 0.5) {
+    if (!inside([x, y], outline)) continue;
+    if (rooms.some((r) => (r.points?.length ? inside([x, y], r.points as P[]) : r.rects.some((q) => x > q[0] && x < q[2] && y > q[1] && y < q[3])))) return true;
+  }
+  return false;
+}
+
 function extrasOf(f: SiteFeature): Record<string, unknown> {
-  const x: Record<string, unknown> = { role: 'ground_item', src: f.src, uid: f.uid, feature: f.type };
+  const held = (f.type === 'deck' || f.type === 'terrace') && f.level;
+  const x: Record<string, unknown> = { role: held ? 'deck' : 'ground_item', ...(held ? { level: f.level } : {}), src: f.src, uid: f.uid, feature: f.type };
   if (f.entity) { x.entity_id = f.entity; x.kind = f.kind ?? 'running'; }
   else if (f.kind) x.kind = f.kind;
   if (f.alert !== undefined) x.alert = f.alert;
@@ -490,8 +506,10 @@ export function buildFeature(house: House, f: SiteFeature, mats: Materials, k = 
       const sides = f.sides ? mats.get(f.sides) : m;
       // a deck or terrace held at a floor's level may lie below grade (a walk-out terrace): then it is a thin slab at
       // its level, never inverted or dropped (the ground over it is not cut away)
-      const bot = top - (base - 0.05) > 0.02 ? base - 0.05 : top - 0.1, bot0 = bot === base - 0.05 ? base : bot + 0.05;
-      if (grid) {
+      // a deck over a room of a floor below (a carport under the ground floor's deck, #524) is a slab, not a block to the ground
+      const over = f.level && overRoom(house, line, top);
+      const bot = over ? top - DECK_SLAB : top - (base - 0.05) > 0.02 ? base - 0.05 : top - 0.1, bot0 = bot === base - 0.05 ? base : bot + 0.05;
+      if (grid && !over) {
         // the top keeps its level; the bottom of the sides and of the steps runs down onto the ground
         const flat = new Mesh();
         flat.slab(line, bot, top, sides, m);

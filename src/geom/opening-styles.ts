@@ -8,8 +8,8 @@
 export interface StyleBox {
   u0: number; u1: number; v0: number; v1: number; z0: number; z1: number;
   /** leaf: the leaf's own material; panel: a recessed panel in it; glass: the house's glass; handle: steel;
-   *  frame: a window's frame material */
-  part: 'leaf' | 'panel' | 'glass' | 'handle' | 'frame';
+   *  frame: a window's frame material; groove: a joint or rib line, a darker shade of the leaf (it reads in flat light) */
+  part: 'leaf' | 'panel' | 'glass' | 'handle' | 'frame' | 'groove';
 }
 
 /** One band of a door leaf between its rails, bottom to top. */
@@ -39,7 +39,12 @@ export interface DoorStyle {
   strip?: DoorStrip;
   /** a fixed light over the leaf: the leaf is that much lower, the light fills the rest of the hole */
   transom?: Transom;
+  /** a garage door (#527): `sections` horizontal panels with grooves between them (1: one panel, an up-and-over
+   *  door), `windows` lites in a row in the top section (0: none), vertical `ribs` that far apart (0: none) */
+  overhead?: Overhead;
 }
+
+export interface Overhead { sections: number; windows: number; ribs: number }
 
 export interface DoorStrip { at: number; width: number; bottom: number; top: number }
 /** A fixed light over a window's sashes or a door's leaf: `height` of glass over a `bar` wide cross bar. */
@@ -71,6 +76,9 @@ export const OPENING_STYLES: Readonly<Record<string, OpeningStyle>> = {
   panel: { kind: 'door', label: 'Panel door', stile: 0.12, rail: 0.12, bottom: 0.2, bands: [{ fill: 'panel', share: 1 }, { fill: 'panel', share: 1 }, { fill: 'panel', share: 1 }], handle: true },
   'glass-strip': { kind: 'door', label: 'Door with glass strip', stile: 0, rail: 0, bottom: 0, bands: [], handle: true, strip: { at: 0.4, width: 0.14, bottom: 0.3, top: 0.25 } },
   'transom-door': { kind: 'door', label: 'Door with transom', stile: 0.12, rail: 0.12, bottom: 0.2, bands: [{ fill: 'panel', share: 1 }, { fill: 'glass', share: 1 }], handle: true, transom: { height: 0.4, bar: 0.05 } },
+  sectional: { kind: 'door', label: 'Sectional garage door', stile: 0, rail: 0, bottom: 0, bands: [], handle: true, overhead: { sections: 4, windows: 0, ribs: 0 } },
+  'sectional-windows': { kind: 'door', label: 'Sectional garage door with windows', stile: 0, rail: 0, bottom: 0, bands: [], handle: true, overhead: { sections: 4, windows: 4, ribs: 0 } },
+  'up-and-over': { kind: 'door', label: 'Up-and-over garage door', stile: 0, rail: 0, bottom: 0, bands: [], handle: true, overhead: { sections: 1, windows: 0, ribs: 0.12 } },
   fixed: { kind: 'window', label: 'Fixed window', frame: 0.05, depth: 0.1, cols: 1, rows: 1, mullion: 0, sash: 0 },
   casement: { kind: 'window', label: 'Casement window', frame: 0.05, depth: 0.1, cols: 1, rows: 1, mullion: 0, sash: 0.05 },
   'two-pane': { kind: 'window', label: 'Two-pane window', frame: 0.05, depth: 0.1, cols: 2, rows: 1, mullion: 0.06, sash: 0.045 },
@@ -103,7 +111,7 @@ export function styleProblem(style: unknown, kind: string, shaped = false, local
 // `like` starts from another style (the house's own or a built-in); the other keys override its fields. A null
 // removes an optional field (strip, transom). The house's id wins over a built-in one of the same name.
 
-const DOOR_KEYS = ['stile', 'rail', 'bottom', 'bands', 'handle', 'strip', 'transom'];
+const DOOR_KEYS = ['stile', 'rail', 'bottom', 'bands', 'handle', 'strip', 'transom', 'overhead'];
 const WINDOW_KEYS = ['frame', 'depth', 'cols', 'rows', 'mullion', 'sash', 'transom'];
 /** The keys an `opening_styles` entry may have, by kind (for the schema check). */
 export const STYLE_KEYS = { door: DOOR_KEYS, window: WINDOW_KEYS, common: ['like', 'kind', 'label'] } as const;
@@ -142,6 +150,13 @@ function fieldValue(key: string, v: unknown, at: string): { ok: true; v: unknown
     if (!isObj(v)) why = 'strip is {at, width, bottom, top}';
     else why = objKeys(v, ['at', 'width', 'bottom', 'top'], at) ?? num(v.at, 0, 1, `${at}.at`) ?? num(v.width, 0.05, 0.6, `${at}.width`)
       ?? num(v.bottom, 0, 1.5, `${at}.bottom`) ?? num(v.top, 0, 1, `${at}.top`);
+  } else if (key === 'overhead') {
+    if (!isObj(v)) why = 'overhead is {sections, windows, ribs}';
+    else {
+      why = objKeys(v, ['sections', 'windows', 'ribs'], at) ?? (v.sections === undefined ? null : count(v.sections, `${at}.sections`))
+        ?? (v.windows === undefined || v.windows === 0 ? null : count(v.windows, `${at}.windows`))
+        ?? (v.ribs === undefined || v.ribs === 0 ? null : num(v.ribs, 0.05, 1, `${at}.ribs`));
+    }
   } else if (key === 'transom') {
     if (!isObj(v)) why = 'transom is {height, bar}';
     else why = objKeys(v, ['height', 'bar'], at) ?? num(v.height, 0.1, 1.2, `${at}.height`) ?? num(v.bar, 0, 0.15, `${at}.bar`);
@@ -197,9 +212,14 @@ export function resolveStyles(raw: unknown): { styles: Record<string, OpeningSty
         continue;
       }
       if (!known.includes(k)) { problems.push(`${at}.${k}: not a ${kind} style key (${[...known, 'like', 'label'].join(', ')})`); ok = false; continue; }
-      if (v === null && (k === 'strip' || k === 'transom')) { delete out[k]; continue; }
+      if (v === null && (k === 'strip' || k === 'transom' || k === 'overhead')) { delete out[k]; continue; }
       const r = fieldValue(k, v, `${at}.${k}`);
-      if (r.ok) out[k] = r.v; else { problems.push(r.why); ok = false; }
+      // an overhead's keys override the base style's one by one (like: up-and-over, overhead: {ribs: 0.3})
+      if (r.ok) out[k] = k === 'overhead' ? { sections: 4, windows: 0, ribs: 0, ...(out.overhead as object | undefined), ...(r.v as object) } : r.v; else { problems.push(r.why); ok = false; }
+    }
+    if (ok && kind === 'door' && out.overhead && ((out.bands as unknown[]).length || out.strip)) {
+      problems.push(`${at}.overhead: a garage door has no bands or strip (set bands: [] and strip: null, or overhead: null)`);
+      ok = false;
     }
     if (ok && kind === 'door' && out.strip && (out.bands as unknown[]).length) {
       problems.push(`${at}.strip: a strip goes in a leaf without bands (set bands: [] or strip: null)`);
@@ -228,13 +248,15 @@ export function doorLeaf(style: DoorStyle, width: number, h: number): StyleBox[]
   const box = (u0: number, u1: number, z0: number, z1: number, part: StyleBox['part'], t = LEAF) => {
     if (u1 - u0 > 1e-6 && z1 - z0 > 1e-6) out.push({ u0, u1, v0: -t, v1: t, z0, z1, part });
   };
+  if (style.overhead) overheadLeaf(style.overhead, width, h, box);
   const { stile: st, rail, bottom } = style;
-  const bands = style.bands;
+  const bands = style.overhead ? [] : style.bands;
   const avail = h - bottom - rail * bands.length;
   const sp = style.strip;
   const sz0 = sp ? sp.bottom : 0, sz1 = sp ? h - sp.top : 0;
   const su0 = sp ? Math.max(0.05, width * sp.at - sp.width / 2) : 0, su1 = sp ? Math.min(width - 0.05, width * sp.at + sp.width / 2) : 0;
-  if (!bands.length && sp && su1 - su0 >= 0.05 && sz1 - sz0 >= 0.3) {
+  if (style.overhead) { /* built above */ }
+  else if (!bands.length && sp && su1 - su0 >= 0.05 && sz1 - sz0 >= 0.3) {
     // a flush leaf with a vertical glass strip: leaf round it, glass in it
     box(0, su0, 0, h, 'leaf');
     box(su1, width, 0, h, 'leaf');
@@ -257,13 +279,22 @@ export function doorLeaf(style: DoorStyle, width: number, h: number): StyleBox[]
       for (const [u0, u1] of us) for (const [za, zb] of zs) {
         box(u0, u1, za, zb, b.fill === 'glass' ? 'glass' : 'panel', b.fill === 'glass' ? PANE : PANEL);
         // a panel's raised field, so it reads in flat light: the recess shows as a groove round it
-        if (b.fill === 'panel' && u1 - u0 > 2 * FIELD + 0.05 && zb - za > 2 * FIELD + 0.05) box(u0 + FIELD, u1 - FIELD, za + FIELD, zb - FIELD, 'panel', LEAF - 0.004);
+        if (b.fill === 'panel' && u1 - u0 > 2 * FIELD + 0.05 && zb - za > 2 * FIELD + 0.05) box(u0 + FIELD, u1 - FIELD, za + FIELD, zb - FIELD, 'leaf', LEAF - 0.004);
       }
       box(st, width - st, z1, z1 + rail, 'leaf');   // the rail over the band (the top rail over the last)
       z = z1 + rail;
     }
   }
-  if (style.handle && width >= 0.4 && h >= 1.2) {
+  if (style.handle && style.overhead && width >= 0.8 && h >= 1.2) {
+    // a garage door's grip in the middle: low on a sectional door (its bottom section), at hand height on a one-panel one
+    const n = style.overhead.sections, hz = n > 1 ? Math.min(0.5, h / n / 2) : Math.min(1.0, h / 2), c = width / 2;
+    for (const s of [1, -1]) {
+      const v = (a: number, b: number) => (s > 0 ? [a, b] : [-b, -a]) as [number, number];
+      const add = (u0: number, u1: number, [v0, v1]: [number, number], z0: number, z1: number) => out.push({ u0, u1, v0, v1, z0, z1, part: 'handle' });
+      add(c - 0.1, c + 0.1, v(LEAF, LEAF + 0.006), hz - 0.03, hz + 0.03);     // the plate
+      add(c - 0.08, c + 0.08, v(LEAF + 0.006, 0.05), hz - 0.012, hz + 0.012);  // the grip
+    }
+  } else if (style.handle && width >= 0.4 && h >= 1.2) {
     const hz = Math.min(1.0, h / 2), e = width;
     for (const s of [1, -1]) {
       const v = (a: number, b: number) => (s > 0 ? [a, b] : [-b, -a]) as [number, number];
@@ -274,6 +305,49 @@ export function doorLeaf(style: DoorStyle, width: number, h: number): StyleBox[]
     }
   }
   return out;
+}
+
+/** A garage door's leaf (#527): sections stacked bottom to top with a recessed groove between them and a finer line
+ *  across each tall section, a row of lites in the top section, vertical ribs over it. */
+function overheadLeaf(o: Overhead, width: number, h: number, box: (u0: number, u1: number, z0: number, z1: number, part: StyleBox['part'], t?: number) => void): void {
+  const n = Math.max(1, Math.min(o.sections, Math.floor(h / 0.25))), G = 0.022, line = 0.008;
+  const secs = cells(0, h, n, G);
+  for (let k = 1; k < n; k++) box(0, width, secs[k - 1][1], secs[k][0], 'groove', LEAF - 0.008);
+  const lites = o.windows > 0 && width >= 1 ? Math.min(o.windows, Math.floor(width / 0.35)) : 0;
+  secs.forEach(([z0, z1], k) => {
+    const top = k === n - 1;
+    // the lites: a row in the top section, the leaf round them
+    let ga = 0, gb = 0;
+    if (top && lites && z1 - z0 >= 0.3) {
+      const m = Math.max(0.15, width * 0.06), gap = Math.max(0.12, (width - 2 * m) * 0.04);
+      const us = cells(m, width - m, lites, gap);
+      ga = z0 + (z1 - z0) * 0.3; gb = z1 - (z1 - z0) * 0.3;
+      box(0, width, z0, ga, 'leaf'); box(0, width, gb, z1, 'leaf');
+      box(0, us[0][0], ga, gb, 'leaf'); box(us[us.length - 1][1], width, ga, gb, 'leaf');
+      for (let i = 1; i < us.length; i++) box(us[i - 1][1], us[i][0], ga, gb, 'leaf');
+      for (const [u0, u1] of us) {
+        box(u0, u1, ga, gb, 'glass', PANE);
+        box(u0 - 0.015, u1 + 0.015, ga - 0.015, ga, 'groove', LEAF + 0.003);   // a dark frame round the lite
+        box(u0 - 0.015, u1 + 0.015, gb, gb + 0.015, 'groove', LEAF + 0.003);
+        box(u0 - 0.015, u0, ga, gb, 'groove', LEAF + 0.003);
+        box(u1, u1 + 0.015, ga, gb, 'groove', LEAF + 0.003);
+      }
+    } else if (n > 1 && z1 - z0 >= 0.4) {
+      // a finer line across the middle of a tall section, as on a ribbed sectional panel
+      const zm = (z0 + z1) / 2;
+      box(0, width, z0, zm - line / 2, 'leaf'); box(0, width, zm + line / 2, z1, 'leaf');
+      box(0, width, zm - line / 2, zm + line / 2, 'groove', LEAF - 0.004);
+    } else box(0, width, z0, z1, 'leaf');
+  });
+  if (o.ribs > 0) {
+    // vertical ribs standing a little proud of the leaf, evenly spread with a margin at each side
+    const count = Math.floor((width - 0.2) / o.ribs);
+    const first = (width - (count - 1) * o.ribs) / 2;
+    for (let i = 0; i < count; i++) {
+      const u = first + i * o.ribs;
+      box(u - 0.006, u + 0.006, 0.05, h - 0.05, 'groove', LEAF + 0.002);
+    }
+  }
 }
 
 /** A styled window filling a..b along the wall and sill..head, centred on the wall's middle (v = 0), with its sill board. */

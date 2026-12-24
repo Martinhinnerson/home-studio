@@ -1,5 +1,6 @@
 // Missing surfaces (H10, #269):
-//  - a room without a floor (`floor: null`) or with nothing over it: neither the floor above's slab nor a roof;
+//  - a room without a floor (`floor: null`) or with nothing over it: neither the floor above's slab, a roof, nor a deck,
+//    terrace or balcony above it (a carport under the ground floor's deck, #524);
 //  - a stretch of a room's edge with no wall on it and no room beyond (a hole in the envelope; an opening is part
 //    of its wall, so a door or window never counts; a floor opening beside it is an open side too), and the near-misses where two walls almost meet.
 import type { Floor, House, P2, Rect } from '../spec.ts';
@@ -7,6 +8,8 @@ import { roomGeometry } from '../../geom/room-geometry.ts';
 import { analyzeWalls, wallSegment, nearestOnSeg } from '../../geom/wall-graph.ts';
 import { baseSlabRects } from '../../geom/base-slab.ts';
 import { stackOf } from '../outbuild.ts';
+import { levels, shapeOf } from '../../geom/site-features.ts';
+import { inside, type P } from '../../geom/site-shape.ts';
 import { finding } from './items.ts';
 import type { Finding, InspectSeverity } from './types.ts';
 
@@ -62,6 +65,14 @@ export function surfaceFindings(house: House): Finding[] {
     const geoms = f.rooms.map(r => { try { return roomGeometry(r); } catch { return null; } });
     const above = stackOf(house.floors, f).filter(o => o.z > f.z + 0.5).sort((a, b) => a.z - b.z)[0];
     const slab = above ? [...baseSlabRects({ walls: above.walls, rooms: above.rooms, wells: [] }), ...(above.wells ?? []).flatMap(w => w.rects)] : [];
+    // decks, terraces and balconies whose top is above this floor: a roof over what is under them (#524)
+    const decks: P[][] = [
+      // the floor above's rooms (their floors; not one with floor: null) and outer walls: a slab over this floor
+      ...(above ? [...above.rooms.filter(r => r.floor !== null).flatMap(r => (r.points?.length ? [r.points as P[]] : r.rects.map(([a, c, d, e]) => [[a, c], [d, c], [d, e], [a, e]] as P[]))),
+                   ...above.walls.filter(w => w.outer).map(w => { const [a, c, d, e] = w.rect; return [[a, c], [d, c], [d, e], [a, e]] as P[]; })] : []),
+      ...(house.site.features ?? []).filter(x => (x.type === 'deck' || x.type === 'terrace') && levels(x, house).top > f.z + 0.5).map(x => shapeOf(x)),
+      ...stackOf(house.floors, f).filter(o => o.z > f.z + 0.5).flatMap(o => (o.balconies ?? []).map(b => { const [a, c, d, e] = b.rect; return [[a, c], [d, c], [d, e], [a, e]] as P[]; })),
+    ].filter(q => q.length >= 3);
     f.rooms.forEach((room, ri) => {
       const g = geoms[ri];
       if (!g) return;
@@ -73,13 +84,13 @@ export function surfaceFindings(house: House): Finding[] {
       let open = 0;
       for (let x = x0 + STEP / 2; x < x1; x += STEP) for (let y = y0 + STEP / 2; y < y1; y += STEP) {
         const p: P2 = [x, y];
-        if (!g.contains(p) || slab.some(r => inRect(p, r)) || roofs.some(r => inRect(p, r))) continue;
+        if (!g.contains(p) || slab.some(r => inRect(p, r)) || roofs.some(r => inRect(p, r)) || decks.some(q => inside(p, q))) continue;
         open += STEP * STEP;
       }
       if (open >= MIN_AREA) {
         const severity: InspectSeverity = open >= g.area * 0.5 ? 'high' : 'medium';
         out.push(finding('surfaces', severity, Math.sqrt(open), { ref, place: room.src, floor: f.id, ids: [ref, room.key], what: 'ceiling',
-          reason: `${name} is open to the sky over ${open.toFixed(1)} m² (no floor above and no roof)`, box: roomBox, interior: false }));
+          reason: `${name} is open to the sky over ${open.toFixed(1)} m² (no floor, roof, deck or balcony above)`, box: roomBox, interior: false }));
       }
       // its edges: each stretch on a wall, or open to another room
       for (const [a, b] of edges(room)) {

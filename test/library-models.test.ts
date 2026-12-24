@@ -3,7 +3,7 @@
 import { describe, expect, test } from 'bun:test';
 import { readFile } from 'node:fs/promises';
 import { join } from 'node:path';
-import { buildAll, generator, glbOf, ids, importedIds, infoOf, MODELS, sizeOf } from '../tools/library/build.ts';
+import { buildAll, footprintOfGlb, generator, glbOf, ids, importedIds, infoOf, MODELS, sizeOf } from '../tools/library/build.ts';
 import { readGlb } from '../src/io/glb-read.ts';
 import { buildThing, type ThingContext } from '../src/geom/furniture.ts';
 import { Materials } from '../src/geom/materials.ts';
@@ -33,7 +33,8 @@ describe('library models', async () => {
         expect(info.size).toEqual(size);
         expect(info.licence).toBe('CC0-1.0');
         expect(info.id).toBe(id);
-        expect(info).toEqual(JSON.parse(JSON.stringify(infoOf(g, size))));
+        const { footprint: _, ...rest } = info;                          // the footprint comes from model.glb (below)
+        expect(rest).toEqual(JSON.parse(JSON.stringify(infoOf(g, size))));
       });
 
       test('model.glb is what the generator makes now (run bun run library:build)', async () => {
@@ -54,6 +55,18 @@ describe('library models', async () => {
       });
     });
   }
+
+  test('every model\'s footprint in model.json and the index is what its model.glb gives (run bun run library:build, #529)', async () => {
+    const index = JSON.parse(await readFile(join(MODELS, 'index.json'), 'utf8')) as { models: { id: string; footprint?: unknown }[] };
+    for (const id of [...all, ...await importedIds()]) {
+      const fp = footprintOfGlb(new Uint8Array(await readFile(join(MODELS, id, 'model.glb'))), id) ?? undefined;
+      const info = JSON.parse(await readFile(join(MODELS, id, 'model.json'), 'utf8'));
+      expect([id, info.footprint]).toEqual([id, fp]);
+      expect([id, index.models.find(m => m.id === id)?.footprint]).toEqual([id, fp]);
+    }
+    const sofa = JSON.parse(await readFile(join(MODELS, 'sofa-jattebo', 'model.json'), 'utf8'));
+    expect(sofa.footprint.length).toBeGreaterThan(1);                  // a corner sofa is not its box
+  });
 
   test('library --json lists them under the Library category', async () => {
     const lib = await listed();

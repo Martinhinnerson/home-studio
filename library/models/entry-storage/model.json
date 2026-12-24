@@ -46,5 +46,13 @@
   "author": "home-studio",
   "generator": "import-glb.ts (tools/library)",
   "imported": true,
-  "triangles": 4336
+  "triangles": 4336,
+  "footprint": [
+    [0.295, 0, 0.523, 0.278],
+    [0.591, 0, 0.659, 0.056],
+    [0.727, 0.611, 1, 1],
+    [0, 0.667, 0.182, 1],
+    [0.295, 0.778, 0.727, 1],
+    [0.182, 0.944, 0.295, 1]
+  ]
 }

@@ -72,7 +72,7 @@ site:
         flat: true
         h: -1.42
       - name: Orchard bench
-        points: [[12.75, -2.4], [21.8, -2.4], [21.8, 4.4], [12.75, 4.4]]
+        points: [[12.75, -2.4], [21.8, -2.4], [21.8, 3.9], [12.75, 3.9]]
         closed: true
         flat: true
         h: -0.35

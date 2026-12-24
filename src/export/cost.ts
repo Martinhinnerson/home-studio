@@ -51,7 +51,7 @@ export function categoryOf(extras: Record<string, unknown>, name: string): Categ
   if (role === 'lamp') return 'lamps';
   if (role === 'furniture') return 'furniture';
   if (/:(tree|hedge|bush|shrub)[:]/.test(uid) || /^(tree|hedge|bush|shrub|träd|häck|buske)/i.test(name) || /\btree\b/i.test(name)) return 'trees';
-  if (['ground', 'ground_item', 'retaining', 'terrain'].includes(role) || uid.startsWith('site:')) return 'site';
+  if (['ground', 'ground_item', 'deck', 'retaining', 'terrain'].includes(role) || uid.startsWith('site:')) return 'site';
   if (['walls', 'wall_upper', 'facade', 'door', 'window', 'trim', 'floor', 'floor_layer', 'ceiling', 'ceiling_low', 'stairs', 'roof',
        'balcony', 'base_slab'].includes(role) || extras.room !== undefined) return 'walls';
   return 'other';

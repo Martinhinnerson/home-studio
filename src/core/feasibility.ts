@@ -12,7 +12,7 @@ import { parseOpeningRef } from './edit-ops.ts';
 import { stageCommands } from '../app/commands.ts';
 import type { EditCommand } from '../app/commands.ts';
 import { CATALOGUE } from '../app/catalogue.ts';
-import { floorScene, penetration, polyDistance, rotatedRect, TOL, type Poly } from '../geom/clearance.ts';
+import { floorScene, footprint, penetration, polyDistance, rotatedRect, TOL, type Poly } from '../geom/clearance.ts';
 import { openPassages } from '../geom/spatial.ts';
 import { roomGeometry, type RoomGeometry } from '../geom/room-geometry.ts';
 import { DEFAULT_LIMITS, openingSpan, resolveOpening, solidSpans, wallFrame } from '../geom/openings.ts';
@@ -116,12 +116,12 @@ export function checkIsland(source: string, o: IslandOptions): IslandResult {
   const ce = o.endClearance ?? c;
   if (!(c >= 0) || !(ce >= 0) || !Number.isFinite(c + ce)) fail('invalid_input', 'clearances must be >= 0');
   const ref = findRoomRef(house, o.room, o.floor);
-  const sc = floorScene(ref.floor, { nominal });
+  const sc = floorScene(ref.floor, { nominal, models: house.models });
   const room = ref.geom;
 
   const obstacles: Obstacle[] = [];
   sc.pieces.forEach(p => obstacles.push({ id: p.wall.id, kind: 'wall', poly: p.body }));
-  for (const b of sc.bodies) if (!b.covering && b.z0 < 0.9) obstacles.push({ id: b.id, kind: b.kind, poly: b.shape });
+  for (const b of sc.bodies) if (!b.covering && b.z0 < 0.9) for (const poly of footprint(b)) obstacles.push({ id: b.id, kind: b.kind, poly });   // a U-shaped sofa's pieces
   for (const z of sc.doors) { obstacles.push({ id: `${z.id}:swing`, kind: 'door-swing', poly: z.swing }); obstacles.push({ id: `${z.id}:passage`, kind: 'door-passage', poly: z.passage }); }
   for (const p of openPassages(ref.floor)) obstacles.push({ id: p.id, kind: 'open-passage', poly: p.poly });
 
@@ -131,8 +131,11 @@ export function checkIsland(source: string, o: IslandOptions): IslandResult {
     for (let j = 1; j < n; j++) if (!room.contains([v[0] + (u[0] - v[0]) * j / n, v[1] + (u[1] - v[1]) * j / n])) return false;
     return true;
   });
-  const neighbours = (fp: Poly, max = 3): Neighbour[] => obstacles.map(ob => ({ id: ob.id, kind: ob.kind, gap: r3(polyDistance(fp, ob.poly)) }))
-    .sort((p, q) => p.gap - q.gap || (p.id < q.id ? -1 : 1)).slice(0, max);
+  const neighbours = (fp: Poly, max = 3): Neighbour[] => {
+    const near = new Map<string, Neighbour>();                     // one per obstacle id: its nearest piece
+    for (const ob of obstacles) { const gap = r3(polyDistance(fp, ob.poly)); if (!((near.get(ob.id)?.gap ?? Infinity) <= gap)) near.set(ob.id, { id: ob.id, kind: ob.kind, gap }); }
+    return [...near.values()].sort((p, q) => p.gap - q.gap || (p.id < q.id ? -1 : 1)).slice(0, max);
+  };
 
   const [x0, y0, x1, y1] = room.bounds;
   const rots = Math.abs(w - d) < 1e-9 && Math.abs(c - ce) < 1e-9 ? [0] : [0, 90];

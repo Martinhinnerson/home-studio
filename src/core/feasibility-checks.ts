@@ -45,9 +45,18 @@ const NOT_HABITABLE = /bath|wc|toilet|shower|hall|corridor|entr|lobby|stor|close
 export const isHabitable = (key: string, name: string) => !NOT_HABITABLE.test(key) && !NOT_HABITABLE.test(name);
 
 interface Ob { id: string; kind: string; poly: Poly; z0?: number }
-const hitsOf = (zone: Poly, obs: Ob[], skip: (o: Ob) => boolean = () => false): Hit[] =>
-  obs.filter(o => !skip(o)).map(o => ({ o, d: penetration(zone, o.poly) })).filter(x => x.d != null && x.d > TOL)
-    .map(x => ({ id: x.o.id, kind: x.o.kind, depth: r3(x.d!) })).sort((a, b) => b.depth - a.depth || (a.id < b.id ? -1 : 1));
+/** What reaches into the zone, deepest first: one hit per obstacle id (a U-shaped sofa is several pieces, #529). */
+const hitsOf = (zone: Poly, obs: Ob[], skip: (o: Ob) => boolean = () => false): Hit[] => {
+  const best = new Map<string, Hit>();
+  for (const o of obs) {
+    if (skip(o)) continue;
+    const d = penetration(zone, o.poly);
+    if (d != null && d > TOL && !((best.get(o.id)?.depth ?? -1) >= r3(d))) best.set(o.id, { id: o.id, kind: o.kind, depth: r3(d) });
+  }
+  return [...best.values()].sort((a, b) => b.depth - a.depth || (a.id < b.id ? -1 : 1));
+};
+/** A body as obstacles: one per piece of its footprint. */
+const piecesOf = (b: Body, z0?: boolean): Ob[] => footprint(b).map(poly => ({ id: b.id, kind: b.kind, poly, ...(z0 ? { z0: b.z0 } : {}) }));
 
 function closestOn(poly: Poly, p: P2): P2 {
   let best: P2 = poly[0], bd = Infinity;
@@ -100,22 +109,22 @@ export function doorConflicts(floor: Floor, sc: FloorScene = floorScene(floor, {
 function seatConflicts(sc: FloorScene, pullOut: number): SeatConflict[] {
   const out: SeatConflict[] = [];
   const seats = sc.bodies.filter(b => standing(b) && SEAT.test(b.type)), surfaces = sc.bodies.filter(b => standing(b) && SURFACE.test(b.type));
-  const obs: Ob[] = [...walls(sc), ...sc.bodies.filter(b => standing(b) && b.z0 < 0.5 && !SEAT.test(b.type)).map(b => ({ id: b.id, kind: b.kind, poly: b.shape })),
+  const obs: Ob[] = [...walls(sc), ...sc.bodies.filter(b => standing(b) && b.z0 < 0.5 && !SEAT.test(b.type)).flatMap(b => piecesOf(b)),
     ...sc.doors.map(z => ({ id: `${z.id}:swing`, kind: 'door-swing', poly: z.swing }))];
   for (const s of seats) {
     // the surface it belongs to: the nearest one within 0.35 m
-    let at: Body | undefined, edge: P2 | undefined, gap = Infinity;
-    for (const t of surfaces) {
-      const inside = insidePoly(t.shape, s.at), q = inside ? t.at : closestOn(t.shape, s.at);
+    let at: Body | undefined, edge: P2 | undefined, gap = Infinity, piece: Poly | undefined;
+    for (const t of surfaces) for (const p of footprint(t)) {      // an L-shaped counter: the piece the seat is at
+      const inside = insidePoly(p, s.at), q = inside ? t.at : closestOn(p, s.at);
       const d = inside ? 0 : Math.hypot(s.at[0] - q[0], s.at[1] - q[1]) - Math.min(s.size[0], s.size[1]) / 2;
-      if (d < gap) { gap = d; at = t; edge = q; }
+      if (d < gap) { gap = d; at = t; edge = q; piece = p; }
     }
-    if (!at || !edge || gap > 0.35) continue;
+    if (!at || !edge || !piece || gap > 0.35) continue;
     let dir: P2 = [s.at[0] - edge[0], s.at[1] - edge[1]];
     const len = Math.hypot(dir[0], dir[1]);
     if (len < 1e-6) continue;
     dir = [dir[0] / len, dir[1] / len];
-    const start: P2 = insidePoly(at.shape, s.at) ? s.at : [s.at[0] - dir[0] * len, s.at[1] - dir[1] * len];   // the table edge in line with the seat
+    const start: P2 = insidePoly(piece, s.at) ? s.at : [s.at[0] - dir[0] * len, s.at[1] - dir[1] * len];   // the table edge in line with the seat
     const zone = strip(start, dir, Math.min(s.size[0], s.size[1]), pullOut);
     const by = hitsOf(zone, obs, o => o.id === at!.id);
     if (by.length) out.push({ seat: s.id, at: at.id, need: pullOut, free: freeAlong(zone, start, dir, pullOut, by, obs), by });
@@ -125,7 +134,7 @@ function seatConflicts(sc: FloorScene, pullOut: number): SeatConflict[] {
 
 function applianceConflicts(sc: FloorScene): ApplianceConflict[] {
   const out: ApplianceConflict[] = [];
-  const obs: Ob[] = [...walls(sc), ...sc.bodies.filter(standing).map(b => ({ id: b.id, kind: b.kind, poly: b.shape, z0: b.z0 })),
+  const obs: Ob[] = [...walls(sc), ...sc.bodies.filter(standing).flatMap(b => piecesOf(b, true)),
     ...sc.doors.map(z => ({ id: `${z.id}:swing`, kind: 'door-swing', poly: z.swing }))];
   for (const b of sc.bodies) {
     const rule = APPLIANCE.find(([re]) => re.test(b.type));
@@ -157,7 +166,7 @@ export function windowChecks(floor: Floor, sc: FloorScene, habitable: (k: string
         const zone = strip([mid[0] + dir[0] * t / 2, mid[1] + dir[1] * t / 2], dir, s.width, 0.3), area = s.width * 0.3;
         for (const b of sc.bodies) {
           if (!standing(b) || b.kind !== 'furniture' || b.z1 <= ro.sill + 0.05 || b.z0 >= ro.head) continue;
-          const cover = overlapArea(b.shape, zone) / area;
+          const cover = footprint(b).reduce((t, p) => t + overlapArea(p, zone), 0) / area;
           if (cover >= 0.25) blocked.push({ window: `${wallId(w)}:window@${r3(s.from)}`, room: rid, by: b.id, covers: r3(Math.min(1, cover)), height: r3(b.z1), width: r3(s.width), at: [r3(mid[0]), r3(mid[1])] });
         }
       }
@@ -171,7 +180,7 @@ export function windowChecks(floor: Floor, sc: FloorScene, habitable: (k: string
 export function assess(house: House, o: CheckOptions = {}): Assessment {
   const a: Assessment = { doors: [], seating: [], appliances: [], windows: { blocked: [], dark: [], perRoom: {} }, items: {} };
   for (const f of house.floors) {
-    const sc = floorScene(f, { nominal });
+    const sc = floorScene(f, { nominal, models: house.models });
     a.doors.push(...doorConflicts(f, sc));
     a.seating.push(...seatConflicts(sc, o.pullOut ?? 0.75));
     a.appliances.push(...applianceConflicts(sc));

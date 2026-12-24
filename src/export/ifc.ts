@@ -503,6 +503,7 @@ export function writeIfc(house: House, built: Pick<BuildResult, 'nodes' | 'build
     furniture: { t: 'IFCFURNISHINGELEMENT' },
     lamp: { t: 'IFCLIGHTFIXTURE', p: en('NOTDEFINED') },
     ground_item: { t: 'IFCBUILDINGELEMENTPROXY', p: en('NOTDEFINED') },
+    deck: { t: 'IFCBUILDINGELEMENTPROXY', p: en('NOTDEFINED') },
     roof: { t: 'IFCROOF', p: en('NOTDEFINED') },
     facade: { t: 'IFCCOVERING', p: en('CLADDING') },
   };

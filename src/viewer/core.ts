@@ -1989,7 +1989,7 @@ export class HouseCore {
     const F = this._site.footprint;
     const box = new THREE.Box3(), p = new THREE.Vector3();
     const outside = (o) => {
-      if (o.userData.role === 'ground_item') return true;   // the builder marks everything in the garden
+      if (o.userData.role === 'ground_item' || o.userData.role === 'deck') return true;   // the builder marks everything in the garden
       box.setFromObject(o);
       if (box.isEmpty()) { o.getWorldPosition(p); return !inside(p.x, p.z); }
       const { min: a, max: b } = box;

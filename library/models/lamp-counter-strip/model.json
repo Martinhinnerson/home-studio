@@ -29,5 +29,9 @@
   "author": "home-studio",
   "generator": "import-glb.ts (tools/library)",
   "imported": true,
-  "triangles": 1016
+  "triangles": 1016,
+  "footprint": [
+    [0, 0, 0.2, 1],
+    [0.8, 0, 1, 1]
+  ]
 }

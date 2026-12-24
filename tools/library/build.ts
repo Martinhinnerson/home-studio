@@ -1,5 +1,6 @@
 // bun run library:build [id ...]: regenerates every library model (library/models/<id>/model.ts) into
-// model.glb (committed) and model.json (its metadata, with the measured size), and library/models/index.json.
+// model.glb (committed) and model.json (its metadata, with the measured size), and library/models/index.json. Every
+// model, imported ones too, gets its floor footprint (#529, src/geom/footprint.ts) in model.json and the index.
 // Plain TypeScript on the home-studio mesh kernel: no Sculta, no Node.
 import { readdir, writeFile } from 'node:fs/promises';
 import { dirname, join, resolve } from 'node:path';
@@ -7,6 +8,9 @@ import { fileURLToPath } from 'node:url';
 import { writeGlb } from '../../src/export/glb.ts';
 import type { Mesh } from '../../src/geom/mesh.ts';
 import type { ModelMeta } from './types.ts';
+import { readGlb } from '../../src/io/glb-read.ts';
+import { Mesh as MeshOf } from '../../src/geom/mesh.ts';
+import { meshFootprint, type FootBox } from '../../src/geom/footprint.ts';
 
 export const MODELS = resolve(dirname(fileURLToPath(import.meta.url)), '../../library/models');
 const r3 = (v: number) => Math.round(v * 1000) / 1000;
@@ -59,6 +63,44 @@ export function infoOf(g: Generator, size: [number, number, number]) {
   };
 }
 
+/** The floor footprint of a model.glb as the builder reads it (#529): null when its plan box is its footprint. */
+export function footprintOfGlb(bytes: Uint8Array, id: string): FootBox[] | null {
+  const m = readGlb(bytes, { name: id }), mesh = new MeshOf();
+  for (const n of m.nodes) mesh.add(n.mesh);
+  return meshFootprint(mesh);
+}
+
+/** JSON, two-space indented, with a footprint's boxes one to a line. */
+const jsonOf = (v: unknown) => JSON.stringify(v, (k, x) => (k === 'footprint' && Array.isArray(x) ? x.map((b: number[]) => `@box[${b.join(', ')}]`) : x), 2)
+  .replace(/"@box(\[[^"]*\])"/g, '$1');
+
+/** model.json with its footprint set (or taken away): rewritten only when it changes. */
+async function withFootprint(id: string): Promise<FootBox[] | null> {
+  const dir = join(MODELS, id), fp = footprintOfGlb(new Uint8Array(await Bun.file(join(dir, 'model.glb')).arrayBuffer()), id);
+  const text = await Bun.file(join(dir, 'model.json')).text(), info = JSON.parse(text);
+  delete info.footprint;
+  const next = jsonOf(fp ? { ...info, footprint: fp } : info) + '\n';
+  if (next !== text) await writeFile(join(dir, 'model.json'), next);
+  return fp;
+}
+
+/** The Kenney kit's floor footprints (#530): library/kenney/footprints.json, only the models whose footprint is not their
+ *  plan box. `size` is the model file's own size; kit models are always turned half round (facing s). */
+export const KENNEY = resolve(dirname(fileURLToPath(import.meta.url)), '../../library/kenney');
+export async function kenneyFootprints(): Promise<Record<string, { size: number[]; footprint: FootBox[] }>> {
+  const out: Record<string, { size: number[]; footprint: FootBox[] }> = {};
+  for (const f of (await readdir(KENNEY)).filter(f => f.endsWith('.glb')).sort()) {
+    const m = readGlb(new Uint8Array(await Bun.file(join(KENNEY, f)).arrayBuffer()), { name: f }), mesh = new MeshOf();
+    for (const n of m.nodes) mesh.add(n.mesh);
+    const footprint = meshFootprint(mesh), bb = mesh.bounds();
+    if (footprint && bb) out[f.slice(0, -4)] = { size: [0, 1, 2].map(k => Math.round((bb.max[k] - bb.min[k]) * 1000) / 1000), footprint };
+  }
+  return out;
+}
+export const kenneyJson = (models: Awaited<ReturnType<typeof kenneyFootprints>>) =>
+  jsonOf({ about: 'Floor footprints of the Kenney kit models that are not their plan box; written by `bun run library:build` (#530)',
+    models: Object.fromEntries(Object.entries(models).map(([k, m]) => [k, { size: `@box[${m.size.join(', ')}]`, footprint: m.footprint }])) }) + '\n';
+
 export async function buildAll(only: string[] = []): Promise<string[]> {
   const done: string[] = [], index: Record<string, unknown>[] = [];
   for (const id of await ids()) {
@@ -70,16 +112,20 @@ export async function buildAll(only: string[] = []): Promise<string[]> {
       await writeFile(join(MODELS, id, 'model.json'), JSON.stringify(info, null, 2) + '\n');
       done.push(id);
     }
+    const footprint = await withFootprint(id);
     index.push({ id: info.id, name: info.name, category: info.category, size: info.size, facing: info.facing, model: 'lib:' + id,
-      thumb: `models/${id}/thumb.webp`, roles: info.roles, licence: info.licence, measured: info.measured });
+      thumb: `models/${id}/thumb.webp`, roles: info.roles, licence: info.licence, measured: info.measured, ...(footprint ? { footprint } : {}) });
   }
   for (const id of await importedIds()) {
+    const footprint = await withFootprint(id);
     const info = JSON.parse(await Bun.file(join(MODELS, id, 'model.json')).text());
     index.push({ id, name: info.name, category: info.category, size: info.size, facing: info.facing, model: 'lib:' + id,
-      thumb: `models/${id}/thumb.webp`, roles: info.roles, licence: info.licence, measured: info.measured, ...(info.keep_materials ? { keep_materials: true } : {}) });
+      thumb: `models/${id}/thumb.webp`, roles: info.roles, licence: info.licence, measured: info.measured, ...(info.keep_materials ? { keep_materials: true } : {}), ...(footprint ? { footprint } : {}) });
   }
   index.sort((a, b) => String(a.id).localeCompare(String(b.id)));
-  await writeFile(join(MODELS, 'index.json'), JSON.stringify({ about: 'The open model library (CC0); written by `bun run library:build`', models: index }, null, 2) + '\n');
+  const kenney = kenneyJson(await kenneyFootprints());
+  if (kenney !== await Bun.file(join(KENNEY, 'footprints.json')).text().catch(() => '')) await writeFile(join(KENNEY, 'footprints.json'), kenney);
+  await writeFile(join(MODELS, 'index.json'), jsonOf({ about: 'The open model library (CC0); written by `bun run library:build`', models: index }) + '\n');
   return done;
 }
 

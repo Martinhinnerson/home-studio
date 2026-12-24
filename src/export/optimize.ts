@@ -21,7 +21,7 @@ export interface OptimizeReport {
 /** Extras keys a static part may carry; anything else (entity_id, kind, room, element ...) keeps it apart. */
 const STATIC_KEYS = new Set(['role', 'src', 'uid', 'upper', 'shell']);
 /** Roles the merge may touch: furniture, garden things. Walls, doors, windows, floors, lamps, roofs stay as built. */
-const MERGE_ROLES = new Set(['furniture', 'ground_item']);
+const MERGE_ROLES = new Set(['furniture', 'ground_item', 'deck']);
 
 function isStatic(n: SceneNode, named: Set<string>): boolean {
   const x = n.extras ?? {};

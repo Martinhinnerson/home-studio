@@ -89,7 +89,7 @@ export interface Door {
   outer: boolean;
   material: string;
   glass?: [number, number] | null;   // a glass strip, metres from the hinge
-  style?: string;          // the leaf's style from the openings library (#357): flush, half-glass, full-glass, panel
+  style?: string;          // the leaf's style from the openings library (#357): flush, half-glass, full-glass, panel, sectional, up-and-over ...
   entity?: string | null;  // pass-through for Home Assistant
   src: string;
 }

@@ -74,12 +74,32 @@ describe('the parametric boxes', () => {
     for (const b of two.filter((q) => q.v1 < 0.1)) expect(b.u0 >= 1 - 1e-9 && b.u1 <= 2.2 + 1e-9 && b.z0 >= 0.9 - 1e-9 && b.z1 <= 2.1 + 1e-9).toBe(true);
   });
 
+  test('garage doors (#527): sections split by grooves, lites in the top one, ribs on a one-panel door, a grip in the middle', () => {
+    const w = 2.5, h = 2.1;
+    const sec = doorLeaf(door('sectional'), w, h);
+    const grooves = sec.filter((b) => b.part === 'groove' && b.u0 === 0 && b.u1 === w);
+    expect(grooves.length).toBeGreaterThanOrEqual(3);                          // three joints and the finer lines
+    expect(sec.filter((b) => b.part === 'glass')).toEqual([]);
+    const grip = sec.filter((b) => b.part === 'handle');
+    expect(grip.length).toBe(4);
+    for (const b of grip) { expect((b.u0 + b.u1) / 2).toBeCloseTo(w / 2); expect(b.z1).toBeLessThan(h / 4 + 0.05); }
+    // the leaf and grooves cover the whole face once: no box hides inside another (it would not show)
+    const area = sec.filter((b) => b.part === 'leaf' || b.part === 'groove').reduce((s, b) => s + (b.u1 - b.u0) * (b.z1 - b.z0), 0);
+    expect(area).toBeCloseTo(w * h, 6);
+    const lit = doorLeaf(door('sectional-windows'), w, h).filter((b) => b.part === 'glass');
+    expect(lit.length).toBe(4);
+    for (const b of lit) expect(b.z0).toBeGreaterThan(h * 0.75);
+    const uo = doorLeaf(door('up-and-over'), 2.4, h);
+    expect(uo.filter((b) => b.part === 'groove' && b.z1 - b.z0 > h - 0.2).length).toBeGreaterThan(10);   // vertical ribs
+    expect(uo.find((b) => b.part === 'handle')!.z0).toBeGreaterThan(0.9);
+  });
+
   test('a narrow two-pane window keeps one pane', () => {
     expect(windowBoxes(win('two-pane'), 0, 0.35, 1, 2).filter((b) => b.part === 'glass').length).toBe(1);
   });
 
   test('styleProblem names the styles a kind takes', () => {
-    expect(styleIds('door')).toEqual(['flush', 'half-glass', 'full-glass', 'panel', 'glass-strip', 'transom-door']);
+    expect(styleIds('door')).toEqual(['flush', 'half-glass', 'full-glass', 'panel', 'glass-strip', 'transom-door', 'sectional', 'sectional-windows', 'up-and-over']);
     expect(styleIds('window')).toEqual(['fixed', 'casement', 'two-pane', 'transom']);
     expect(styleProblem('half-glass', 'door')).toBeNull();
     expect(styleProblem('two-pane', 'door')).toContain('is a window style');

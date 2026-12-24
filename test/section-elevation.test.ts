@@ -176,3 +176,51 @@ test('#512 a cut up the stair shows its treads stepping up and the slab open ove
   expect(Math.max(...parts.map((p) => p.z1))).toBeGreaterThan(2.7 + 2.4);
   expect(dm.svg).toContain('data-cut="dormer"');
 });
+
+test('#522 an interior elevation under the roof slope follows the ceiling; the note is gone; openings stay under it', () => {
+  const text = `house: Gable
+floors:
+  - id: upper
+    z: 0
+    height: 2.4
+    ceiling: {knee: 1.0}
+    walls:
+      - {from: [0, 0], to: [8, 0], outer: true, ops: [{kind: window, at: 4, width: 1, sill: 0.4, head: 2.0}]}
+      - {from: [8, 0], to: [8, 6], outer: true}
+      - {from: [8, 6], to: [0, 6], outer: true}
+      - {from: [0, 6], to: [0, 0], outer: true}
+    rooms:
+      - {key: r, name: R, rects: [[0, 0, 8, 6]]}
+  - id: roof
+    kind: roof
+    roofs:
+      - {name: Roof, type: gable, ridge: x, pitch: 40, overhang: 0.4}
+`;
+  const { house, raw: rw } = load(text);
+  const side = elevationSvg(house, rw, 'upper.walls[1]', { date: '' });     // the gable end: top follows the slope
+  expect(side.notes.join(' ')).not.toMatch(/drawn flat/);
+  const ys = side.outline.map((p) => p[1]);
+  expect(Math.min(...ys)).toBeCloseTo(1.0 + 0.15 * Math.tan(40 * Math.PI / 180), 1);
+  expect(Math.max(...ys)).toBeCloseTo(2.4, 2);
+  expect(side.outline.length).toBeGreaterThan(3);
+  const south = elevationSvg(house, rw, 'upper.walls[0]', { date: '' });   // the eave wall: low under the slope
+  expect(Math.max(...south.outline.map((p) => p[1]))).toBeLessThan(1.3);
+  expect(south.openings.every((o) => o.z1 <= 1.3)).toBe(true);
+});
+
+test('#522 a section does not draw the lines seen behind a cut wall or slab', () => {
+  const cut = { ...across(1.5), look: 'right' as const };
+  const d = sectionSvg(loft, cut, { date: '2026-12-24' });
+  const body = d.svg.split('data-seen=""')[1].split('</g>')[0];
+  const lines = [...body.matchAll(/<line x1="([-\d.]+)" y1="([-\d.]+)" x2="([-\d.]+)" y2="([-\d.]+)"/g)].map((m) => m.slice(1).map(Number));
+  expect(lines.length).toBeGreaterThan(0);                                   // the stair's railing and the like are still seen
+  const polys = d.pieces.map((p) => ({ p, box: [d.toSheet(p.s0, p.z0), d.toSheet(p.s1, p.z1)] }));
+  for (const [x1, y1, x2, y2] of lines) {                                      // no seen line runs through the middle of a cut piece
+    const mx = (x1 + x2) / 2, my = (y1 + y2) / 2;
+    for (const { p, box } of polys) {
+      if (p.kind !== 'slab' && p.kind !== 'wall') continue;
+      const inX = mx > Math.min(box[0][0], box[1][0]) + 0.3 && mx < Math.max(box[0][0], box[1][0]) - 0.3, inY = my > Math.min(box[0][1], box[1][1]) + 0.3 && my < Math.max(box[0][1], box[1][1]) - 0.3;
+      expect(inX && inY).toBe(false);
+    }
+  }
+});

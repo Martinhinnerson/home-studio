@@ -14,6 +14,7 @@ import { isMarker, type Door, type Floor, type Item, type P2, type Wall } from '
 import { openingSpan, wallFrame } from './openings.ts';
 import type { ModelSpec } from '../core/model-spec.ts';
 import { partBoxes } from './model-build.ts';
+import { FACING_TURN, kitFootprint, libraryFootprint, type ModelFootprint } from './footprint.ts';
 import { wallId, wallSegment, type WallRef } from './wall-graph.ts';
 
 /** Contact tolerance, metres: touching or penetrating by no more than this is contact, not a collision. */
@@ -147,7 +148,8 @@ export interface Body {
   /** a flat covering (a rug): never collides */
   covering: boolean;
   flags: ApproxFlag[];
-  /** a hollow or L/U-shaped piece (a model drawn from parts): its parts' footprints, whose union is the real footprint.
+  /** a hollow or L/U-shaped piece (a house model drawn from parts, or a library model with a footprint in its metadata):
+   *  its pieces' footprints, whose union is the real footprint.
    *  Absent: `shape` is the footprint. */
   parts?: Poly[];
 }
@@ -171,16 +173,42 @@ export interface BodyOptions {
   nominal?: (type: string) => number[] | undefined;
   /** The house's own models (`house:<id>`): items that use one get their parts as a footprint. */
   models?: Record<string, ModelSpec>;
+  /** Library models' footprints (`lib:<id>`): the library's index unless given (tests). */
+  footprints?: (model: string) => ModelFootprint | undefined;
 }
 
-const partsOf = (item: Item, at: P2, w: number, d: number, rot: number, models: Record<string, ModelSpec> | undefined): Poly[] | undefined => {
-  const m = typeof item.model === 'string' && item.model.startsWith('house:') ? models?.[item.model.slice(6)] : undefined;
-  if (!m) return undefined;
-  const boxes = partBoxes(m);
-  if (boxes.length < 2) return undefined;
-  const sx = w / (m.size[0] || w), sy = d / (m.size[1] || d), a = rot * Math.PI / 180, c = Math.cos(a), s = Math.sin(a);
+/** Boxes [x0, y0, x1, y1] in item coordinates at rot 0 (metres from its middle) -> footprint pieces on the plan. */
+const placeBoxes = (boxes: [number, number, number, number][], at: P2, rot: number): Poly[] => {
+  const a = rot * Math.PI / 180, c = Math.cos(a), s = Math.sin(a);
   return boxes.map(([x0, y0, x1, y1]) => ([[x0, y0], [x1, y0], [x1, y1], [x0, y1]] as P2[]).map(([x, y]) =>
-    [at[0] + x * sx * c - y * sy * s, at[1] + x * sx * s + y * sy * c] as P2));
+    [at[0] + x * c - y * s, at[1] + x * s + y * c] as P2));
+};
+
+const partsOf = (item: Item, at: P2, w: number, d: number, rot: number, opts: BodyOptions): Poly[] | undefined => {
+  if (typeof item.model !== 'string') return undefined;
+  if (item.model.startsWith('house:')) {
+    const m = opts.models?.[item.model.slice(6)];
+    if (!m) return undefined;
+    const boxes = partBoxes(m);
+    if (boxes.length < 2) return undefined;
+    const sx = w / (m.size[0] || w), sy = d / (m.size[1] || d);
+    return placeBoxes(boxes.map(([x0, y0, x1, y1]) => [x0 * sx, y0 * sy, x1 * sx, y1 * sy]), at, rot);
+  }
+  // a library model (`lib:<id>`) or a kit model (`loungeSofaCorner`; the builder always turns those half round, whatever `facing` says):
+  // its footprint boxes are fractions of the file's own plan box, turned as the builder turns it
+  const lib = item.model.startsWith('lib:');
+  if (!lib && /\.(glb|gltf)$/i.test(item.model)) return undefined;
+  const fp = lib ? (opts.footprints ?? libraryFootprint)(item.model) : (opts.footprints ?? kitFootprint)(item.model);
+  if (!fp?.boxes.length) return undefined;
+  const raw = item as Record<string, unknown>;
+  const turn = FACING_TURN[lib && typeof raw.facing === 'string' ? raw.facing : fp.facing ?? 's'] ?? 180;
+  const quarter = ((turn % 180) + 180) % 180 === 90, [sx, sy] = quarter ? [d, w] : [w, d];
+  const a = turn * Math.PI / 180, c = Math.round(Math.cos(a)), s = Math.round(Math.sin(a));
+  return placeBoxes(fp.boxes.map(([u0, v0, u1, v1]) => {
+    const xs = [(u0 - 0.5) * sx, (u1 - 0.5) * sx], ys = [(v0 - 0.5) * sy, (v1 - 0.5) * sy];
+    const px = [xs[0] * c - ys[0] * s, xs[1] * c - ys[1] * s], py = [xs[0] * s + ys[0] * c, xs[1] * s + ys[1] * c];
+    return [Math.min(...px), Math.min(...py), Math.max(...px), Math.max(...py)] as [number, number, number, number];
+  }), at, rot);
 };
 
 // Lamps that hang or sit in the ceiling take no room; the others stand on the floor or a surface.
@@ -198,6 +226,8 @@ export function bodyOf(item: Item, kind: BodyKind, floor: string, opts: BodyOpti
   const rect = Array.isArray(item.rect) && item.rect.length === 4 ? item.rect : undefined;
   const sz = Array.isArray(item.size) ? item.size.filter(num) : [];
   const nominal = opts.nominal?.(item.type);
+  // a library model with no size is drawn at its own size (furniture.ts), which the library's index has
+  const own = !sz.length && typeof item.model === 'string' && item.model.startsWith('lib:') ? (opts.footprints ?? libraryFootprint)(item.model)?.size : undefined;
   let at: P2, w: number, d: number, h: number | undefined = sz[2];
   let rot = num(item.rot) ? item.rot : 0;
   let shape: Poly | undefined;
@@ -215,10 +245,11 @@ export function bodyOf(item: Item, kind: BodyKind, floor: string, opts: BodyOpti
     at = [item.at[0], item.at[1]];
     if (num(raw.r)) { w = d = raw.r * 2; shape = circlePoly(at, raw.r); }
     else if (sz.length >= 2) { w = sz[0]; d = sz[1]; }
+    else if (own) { w = own[0]; d = own[1]; h = own[2]; }
     else if (sz.length === 1) { w = sz[0]; d = nominal?.[1] ?? 0.5; flags.push('depth-assumed'); }
     else if (nominal) { w = nominal[0]; d = nominal[1]; flags.push('size-nominal'); }
     else { w = d = 0.5; flags.push('size-default'); }
-    if (item.model && !sz.length && !num(raw.r)) flags.push('model-bounds');
+    if (item.model && !sz.length && !num(raw.r) && !own) flags.push('model-bounds');
   } else return null;
 
   if (h == null) {
@@ -232,7 +263,7 @@ export function bodyOf(item: Item, kind: BodyKind, floor: string, opts: BodyOpti
   const id = (raw.id as string | undefined) || item.uid;
   return { id, uid: item.uid, src: item.src, kind, type: item.type, floor, at, rot, size: [w, d, h], shape: shape ?? rotatedRect(at, w, d, rot),
     z0, z1: z0 + h, covering: h <= COVERING_HEIGHT || FLAT_TYPES.has(item.type), flags: [...new Set(flags)],
-    ...(shape || rect || kind === 'lamp' ? {} : (() => { const parts = partsOf(item, at, w, d, rot, opts.models); return parts ? { parts } : {}; })()) };
+    ...(shape || rect || kind === 'lamp' ? {} : (() => { const parts = partsOf(item, at, w, d, rot, opts); return parts ? { parts } : {}; })()) };
 }
 
 // ---- body against body ----------------------------------------------------------------------------
