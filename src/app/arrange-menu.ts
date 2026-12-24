@@ -1,0 +1,123 @@
+// The Arrange button beside the Selection menu (#422): align, space out and mirror a selection of several things.
+// What each button does is arrange() in selection-actions.ts.
+import type { Editor } from './editor.ts';
+import { icon } from './icons.ts';
+import { t } from './i18n.ts';
+import { arrange, arrangeable, type Arrangement } from './selection-actions.ts';
+
+const el = (tag: string, cls = '', text = '') => { const e = document.createElement(tag); if (cls) e.className = cls; if (text) e.textContent = text; return e; };
+
+export class ArrangeMenu {
+  private open = el('button') as HTMLButtonElement;
+  private menu = el('div', 'menu');
+  private copy = el('input') as HTMLInputElement;
+  private buttons: { b: HTMLButtonElement; off: (n: { free: number; copies: number }) => boolean }[] = [];
+
+  /** `after` is the bar button this one stands beside. */
+  constructor(private ed: Editor, after: HTMLElement) {
+    this.open.type = 'button';
+    this.open.id = 'arrange-button';
+    this.open.hidden = true;
+    this.open.title = t('Align, space out or mirror the selected things');
+    this.open.setAttribute('aria-label', t('Arrange'));
+    this.open.setAttribute('aria-haspopup', 'dialog');
+    this.open.setAttribute('aria-controls', 'arrange-menu');
+    this.open.setAttribute('aria-expanded', 'false');
+    this.open.append(icon('arrange'), el('span', '', t('Arrange')));
+    this.open.onclick = () => this.show(!!this.menu.hidden);
+    after.after(this.open);
+
+    this.menu.id = 'arrange-menu';
+    this.menu.setAttribute('role', 'dialog');
+    this.menu.setAttribute('aria-label', t('Arrange'));
+    this.menu.hidden = true;
+    this.copy.type = 'checkbox';
+    this.copy.id = 'arrange-copy';
+    this.copy.onchange = () => this.update();
+    const keep = el('label');
+    keep.append(this.copy, t('Keep a copy'));
+    this.menu.append(
+      this.row(t('Align'), [
+        this.align('left', t('Align left edges')), this.align('centre-x', t('Align centres in a column')), this.align('right', t('Align right edges')),
+        this.align('top', t('Align top edges')), this.align('centre-y', t('Align centres in a row')), this.align('bottom', t('Align bottom edges')),
+      ], 'align'),
+      this.row(t('Space out'), [
+        this.button('space-x', t('Space out evenly, left to right (three or more)'), () => ({ op: 'select.distribute', axis: 'x' }), (n) => n.free < 3),
+        this.button('space-y', t('Space out evenly, top to bottom (three or more)'), () => ({ op: 'select.distribute', axis: 'y' }), (n) => n.free < 3),
+      ]),
+      this.row(t('Mirror|verb'), [
+        this.mirror('x', t('Mirror left to right')), this.mirror('y', t('Mirror top to bottom')), keep,
+      ]),
+    );
+    ed.vp.el.append(this.menu);
+    this.menu.addEventListener('keydown', (e) => this.key(e));
+    document.addEventListener('pointerdown', (e) => {
+      if (!this.menu.hidden && !this.menu.contains(e.target as Node) && !this.open.contains(e.target as Node)) this.show(false);
+    }, true);
+  }
+
+  private row(label: string, things: HTMLElement[], cls = ''): HTMLElement {
+    const row = el('div', 'row'), set = el('div', 'set ' + cls);
+    row.setAttribute('role', 'group');
+    row.setAttribute('aria-label', label);
+    set.append(...things);
+    row.append(el('span', 'head', label), set);
+    return row;
+  }
+  private button(name: string, label: string, what: () => Arrangement, off: (n: { free: number; copies: number }) => boolean): HTMLButtonElement {
+    const b = el('button') as HTMLButtonElement;
+    b.type = 'button';
+    b.dataset.arrange = name;
+    b.title = label;
+    b.setAttribute('aria-label', label);
+    b.append(icon(name));
+    b.onclick = () => arrange(this.ed, what());
+    this.buttons.push({ b, off });
+    return b;
+  }
+  private align(edge: 'left' | 'right' | 'top' | 'bottom' | 'centre-x' | 'centre-y', label: string): HTMLButtonElement {
+    return this.button('align-' + edge, label, () => ({ op: 'select.align', edge }), (n) => n.free < 2);
+  }
+  private mirror(axis: 'x' | 'y', label: string): HTMLButtonElement {
+    return this.button('mirror-' + axis, label, () => ({ op: 'select.mirror', axis, copy: this.copy.checked }), (n) => (this.copy.checked ? !n.copies : !n.free));
+  }
+
+  private update(): void {
+    const n = arrangeable(this.ed);
+    for (const { b, off } of this.buttons) b.disabled = off(n);
+  }
+
+  private show(on: boolean): void {
+    if (on === !this.menu.hidden) return;
+    const focused = this.menu.contains(document.activeElement);
+    this.menu.hidden = !on;
+    this.open.setAttribute('aria-expanded', String(on));
+    if (!on) { if (focused && !this.open.hidden) this.open.focus(); return; }
+    this.update();
+    // above its button, inside the view
+    const v = this.ed.vp.el.getBoundingClientRect(), b = this.open.getBoundingClientRect();
+    this.menu.style.left = Math.max(8, Math.min(b.left - v.left, v.width - this.menu.offsetWidth - 8)) + 'px';
+    this.menu.style.bottom = v.bottom - b.top + 6 + 'px';
+    this.menu.style.maxHeight = Math.max(120, b.top - v.top - 14) + 'px';
+    this.menu.querySelector<HTMLButtonElement>('button:not(:disabled)')?.focus();
+  }
+
+  private key(e: KeyboardEvent): void {
+    const step = { ArrowRight: 1, ArrowDown: 1, ArrowLeft: -1, ArrowUp: -1 }[e.key];
+    // only the panel's own keys stop here (the arrows would nudge the selection); undo and the rest still work
+    if (!step && !['Escape', 'Enter', ' '].includes(e.key)) return;
+    e.stopPropagation();
+    if (e.key === 'Escape') { e.preventDefault(); this.show(false); return; }
+    if (!step) return;
+    e.preventDefault();
+    const all = [...this.menu.querySelectorAll<HTMLElement>('button:not(:disabled), input')], i = all.indexOf(document.activeElement as HTMLElement);
+    all[(i + step + all.length) % all.length]?.focus();
+  }
+
+  /** Shown while several things are selected with the Select tool. */
+  render(on: boolean): void {
+    this.open.hidden = !on;
+    if (!on) this.show(false);
+    else if (!this.menu.hidden) this.update();
+  }
+}

@@ -29,6 +29,7 @@ import { editRefusal, keepFocus, numberField, textField, watchFocus, type Number
 import { mountHaField } from './ha-picker.ts';
 import { describe, fmt, openingTitle } from './inspector.ts';
 import { openingPresets } from './tool-opening-presets.ts';
+import { keepCentred } from './panel-rules.ts';
 import { flipDoor } from './door-flip.ts';
 import { featureSections, isFeaturePath, siteOverview } from './panel-site.ts';
 import { terrainSections } from './panel-terrain.ts';
@@ -322,6 +323,7 @@ export class Panel {
         v.type !== 'door' && this.row(t('Sill'), this.num([...p, 'sill'], v.sill, 'm', fmt(v.type === 'open' ? 0 : defs.sill ?? 0.9))),
         this.row(t('Head'), this.num([...p, 'head'], v.head, 'm', fmt(v.type === 'door' ? defs.door_height ?? 2.05 : defs.head ?? 2.1))));
       add(t('Position'), this.row(t('From the start'), this.num([...p, 'offset'], v.offset, 'm', '0')));
+      this.el.append(keepCentred(ed, s));      // #438
       this.el.append(openingPresets(ed, s));   // #49: type, width, height, sill presets and centre on wall
       if (door) add(t('Door'),
         this.row(t('Name'), this.text([...p, 'door', 'name'], door.name, t('Door'))),

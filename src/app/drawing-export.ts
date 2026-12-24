@@ -54,7 +54,7 @@ export async function downloadDrawing(house: House, opts: DrawingExportOptions =
 }
 
 const LAYER_LABELS: [DrawingLayer, string][] = [
-  ['furniture', t('Furniture')], ['rooms', t('Room fills')], ['walls', t('Walls, doors and windows')], ['labels', t('Room names')], ['areas', t('Room areas')],
+  ['furniture', t('Furniture')], ['rooms', t('Room fills')], ['walls', t('Walls, doors and windows')], ['labels', t('Room names')], ['areas', t('Room areas')], ['sizes', t('Room inner sizes')],
   ['dims', t('Outer dimensions')], ['openings', t('Opening widths')], ['codes', t('Door and window codes')], ['grid', t('Grid (1 m)')],
   ['north', t('North arrow')], ['scalebar', t('Scale bar')],
 ];

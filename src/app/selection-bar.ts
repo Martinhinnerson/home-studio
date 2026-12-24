@@ -1,6 +1,7 @@
 // The Selection menu in the floating tool bar and the notice that says what is hidden or locked, with the
 // buttons that bring it back (#209). The notice stays on screen in every tool and view for as long as
 // anything is hidden or locked. What the entries do is in selection-actions.ts.
+import { ArrangeMenu } from './arrange-menu.ts';
 import type { Editor } from './editor.ts';
 import { keyText } from './shortcuts.ts';
 import * as actions from './selection-actions.ts';
@@ -20,6 +21,7 @@ export class SelectionBar {
   private open = button(t('Selection'), () => this.show(!!this.menu.hidden));
   private menu = el('div', 'menu');
   private notice = el('div', 'float pill');
+  private arrange: ArrangeMenu;
   /** where the last click was, for "Next object underneath" (a floor point: it stays right when the view moves) */
   private last: [number, number] | null = null;
 
@@ -37,6 +39,7 @@ export class SelectionBar {
     const bar = document.getElementById('context-bar')!;
     bar.insertBefore(this.open, document.getElementById('tool-options'));
     ed.vp.el.append(this.menu, this.notice);
+    this.arrange = new ArrangeMenu(ed, this.open);
     this.menu.addEventListener('keydown', (e) => this.key(e));
     document.addEventListener('pointerdown', (e) => {
       if (!this.menu.hidden && !this.menu.contains(e.target as Node) && !this.open.contains(e.target as Node)) this.show(false);
@@ -133,6 +136,7 @@ export class SelectionBar {
     const { ed } = this, tool = this.tool();
     this.open.hidden = !ed.selection || tool !== 'select';
     if (this.open.hidden) this.show(false);
+    this.arrange.render(!this.open.hidden && ed.selected.length > 1);
     const { hidden, locked, isolated } = ed.states;
     this.notice.hidden = !hidden && !locked;
     const text = `${hidden}|${locked}|${isolated}`;

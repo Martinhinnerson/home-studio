@@ -9,3 +9,18 @@
 #object-states button { background: #fff; border: 1px solid #d98a3a; border-radius: 12px; padding: 3px 10px; color: inherit; }
 #object-states button:hover { background: #ffe6cb; }
 .rendering #object-states, .no-house #object-states { display: none; }
+/* #422: Arrange (arrange-menu.ts) */
+#arrange-button { flex: none; display: flex; align-items: center; gap: 6px; padding: 3px 12px; }
+#arrange-button[hidden] { display: none; }
+#arrange-button .i { width: 16px; height: 16px; }
+#arrange-menu { gap: 8px; padding: 10px; overflow-y: auto; box-sizing: border-box; max-width: calc(100% - 16px); }
+#arrange-menu[hidden] { display: none; }
+#arrange-menu .row { display: flex; align-items: flex-start; gap: 10px; }
+#arrange-menu .head { flex: none; width: 68px; padding: 10px 0 0; }
+#arrange-menu .set { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; }
+#arrange-menu .set.align { display: grid; grid-template-columns: repeat(3, 36px); }
+#arrange-menu button { display: grid; place-items: center; width: 36px; height: 36px; padding: 0; }
+#arrange-menu button:disabled { opacity: .35; }
+#arrange-menu .i { width: 22px; height: 22px; }
+#arrange-menu label { display: flex; align-items: center; gap: 5px; margin-left: 6px; white-space: nowrap; }
+@media (max-width: 700px) { #arrange-button span { display: none; } }

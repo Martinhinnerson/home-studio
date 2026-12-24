@@ -381,6 +381,14 @@ details.adv .path { font-size: 12px; }
 .sheet-dialog::backdrop { background:#102a2355; }
 .sheet-dialog label { display:flex; gap:1em; justify-content:space-between; margin-block:8px; align-items:center; }
 .sheet-dialog [role=alert] { color:#a32b25; max-width:32em; }
+.drawing-set-dialog { box-sizing:border-box; width:min(420px, calc(100vw - 24px)); max-width:none; max-height:calc(100dvh - 24px); overflow:auto; }
+.drawing-set-dialog h2 { margin-top:0; }
+.drawing-set-dialog label { min-height:32px; }
+.drawing-set-dialog fieldset { border:1px solid var(--line); border-radius:8px; margin:12px 0 0; min-width:0; }
+.drawing-set-dialog :is([role=alert], [role=status] p):empty { display:none; }
+.drawing-set-dialog ul { padding-left:18px; overflow-wrap:anywhere; }
+.drawing-set-dialog .acts { display:flex; flex-wrap:wrap; justify-content:flex-end; gap:8px; margin-top:16px; }
+.drawing-set-dialog .acts button { min-height:36px; }
 .element-info { margin: 10px 0; }
 .model-size { font-variant-numeric: tabular-nums; margin: 6px 0; }
 .element-info summary { color: var(--btn-on); cursor: pointer; }
@@ -743,3 +751,6 @@ dialog.underlay-save button { margin-right: 8px; min-height: 40px; }
 .render-map-credit { position: absolute; left: 6px; bottom: 6px; z-index: 6; padding: 1px 6px; border-radius: 4px; font-size: 11px; color: #333; background: #ffffffd9; }
 .render-map-credit a { color: inherit; }
 @container vp (max-width: 700px) { .render-map-credit { bottom: calc(45% + 18px); left: 12px; } }
+.keep-centred { display:flex; align-items:center; gap:6px; margin:8px 0; }
+[data-rules] .rule { display:flex; align-items:center; justify-content:space-between; gap:8px; margin:4px 0; }
+[data-rules] .rule span { overflow-wrap:anywhere; }

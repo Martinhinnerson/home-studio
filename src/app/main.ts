@@ -1320,3 +1320,10 @@ $('#export-drawing').onclick = async () => {
   const { drawingDialog } = await import('./drawing-export.ts');
   drawingDialog(ed.house, ed.floorId);
 };
+$('#export-drawing-set').onclick = async () => {
+  if (!panel.commitPending()) return;
+  if (!ed.doc) return ed.toast(t('Open a house first.'));
+  const { drawingSetDialog } = await import('./drawing-set-export.ts');
+  fileButton.focus();      // the menu item is hidden by now: closing the dialog returns focus here
+  drawingSetDialog(() => ({ house: ed.doc!.house({ dir: '.' }), raw: ed.raw }), (m) => ed.toast(m));
+};

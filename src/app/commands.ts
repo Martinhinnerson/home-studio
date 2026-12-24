@@ -18,6 +18,7 @@ import * as wellOps from '../core/ops/stairwell.ts';
 import * as underlayOps from '../core/ops/underlay.ts';
 import * as itemOps from '../core/ops/item.ts';
 import * as groupOps from '../core/ops/group.ts';
+import * as selectOps from '../core/ops/select.ts';
 import * as settings from '../core/ops/settings.ts';
 import * as materialOps from '../core/ops/material.ts';
 import * as modelOps from '../core/ops/model.ts';
@@ -48,6 +49,7 @@ export type EditCommand = Base & (
   | { op: 'item.copy'; id: string; at?: Pt; by?: Pt; drop_refs?: boolean }
   | { op: 'item.delete'; id: string; drop_refs?: boolean }
   | groupOps.GroupCommand
+  | selectOps.SelectCommand
   | { op: 'item.add'; floor?: string; site?: boolean; type?: string; model?: string; at?: Pt; rect?: Len[]; rot?: number; z?: Len; size?: Len[]; material?: string; name?: string; id?: string; entity?: string; [style: string]: unknown }
   | { op: 'item.set'; id: string; at?: Pt; rot?: number | null; z?: Len | null; size?: Len[] | null; material?: string | null; name?: string | null; entity?: string | null; drop_refs?: boolean; [style: string]: unknown }
   | { op: 'house.init'; name: string; language?: 'en' | 'sv'; defaults?: Record<string, unknown> }
@@ -175,6 +177,7 @@ export const COMMANDS: { op: string; fields: string[]; summary: string; example:
   ...rampOps.RAMP_COMMANDS,
   ...terrainOps.TERRAIN_COMMANDS,
   ...groupOps.GROUP_COMMANDS,
+  ...selectOps.SELECT_COMMANDS,
   ...certaintyOps.CERTAINTY_COMMANDS,
 ];
 
@@ -434,6 +437,11 @@ class Run {
         for (const p of r.pins) this.changes.push({ ...p });
         this.aliases.clear();      // places have shifted: name things again
         return;
+      }
+      case 'select.align': case 'select.distribute': case 'select.mirror': case 'select.move': {      // #210, #422
+        const p = selectOps.planSelect(raw(), c, `select${this.changes.length}_`);
+        for (const o of p.ops) this.run(o as Record<string, any>);
+        return push(c.op, { ...p.notes, ...(p.skipped ? { skipped: p.skipped } : {}) });
       }
       case 'house.init': {
         const r = ops.initHouse(doc, c.name);

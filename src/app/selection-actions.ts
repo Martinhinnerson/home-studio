@@ -3,6 +3,8 @@
 // stay where they are, and the message says how many did.
 import { applyCommands, type EditCommand } from './commands.ts';
 import { HouseDocument } from './document.ts';
+import { groupTarget } from '../core/ops/group.ts';
+import { planSelect, type Edge } from '../core/ops/select.ts';
 import type { Editor, Selection } from './editor.ts';
 import { visibleObjects } from './selection-draw.ts';
 import { inRoom, insidePoly, refOf, roomUnder, type P, type PlanObject } from './selection-set.ts';
@@ -151,6 +153,70 @@ export function splitAtJoints(ed: Editor): void {
   const why = skipped.length ? tn(skipped.length, '{n} joint left whole: {why}', '{n} joints left whole: {why}', { why: skipped[0]!.why }) : '';
   const done = n ? t('{what} split into {parts}', { what: refs.length === 1 ? t('Wall') : tn(refs.length, '{n} wall', '{n} walls'), parts: n + refs.length }) : why ? '' : t('Nothing to split: no other wall meets it between its ends');
   ed.toast([done, why].filter(Boolean).join(' · '));
+}
+
+// --- align, space out, mirror (#422; the rules are src/core/ops/select.ts, #210) --------------------
+
+export type Arrangement =
+  | { op: 'select.align'; edge: Edge }
+  | { op: 'select.distribute'; axis: 'x' | 'y' }
+  | { op: 'select.mirror'; axis: 'x' | 'y'; copy: boolean };
+
+/** Something with a place of its own: furniture and other items, a door or window, a sensor with a point. */
+const placed = (ed: Editor, s: Selection) => s.kind === 'opening' || (s.kind === 'item' && !!s.uid)
+  || (/\.(motion|leaks|power)\[\d+\]$/.test(refOf(s)) && Array.isArray((ed.doc?.get(s.path) as any)?.at));
+/** How many selected things a button can work on. A mirrored copy takes items only, and leaves a locked original be. */
+export function arrangeable(ed: Editor): { free: number; copies: number } {
+  return { free: unlocked(ed).free.filter((s) => placed(ed, s)).length, copies: ed.selected.filter((s) => s.kind === 'item' && !!s.uid).length };
+}
+
+/** The core's reasons, in the editor's words. */
+function plain(why: string): string {
+  if (/leave its wall/.test(why)) return t('a door or window stays on its wall');
+  if (/^a (wall|room) /.test(why)) return t('walls and rooms stay where they are');
+  if (/not copied by a mirror/.test(why)) return t('doors, windows and sensors are not copied');
+  if (/stands in its room|no position/.test(why)) return t('it has no place of its own');
+  return why === 'cannot be aligned, spaced or mirrored' ? t('it cannot be arranged') : why;
+}
+const names = (ed: Editor, ref: string) => { try { groupTarget(ed.raw, ref); return true; } catch { return false; } };
+
+/** Align, space out or mirror the selection: one undo step. The same things stay selected; after a mirrored copy, the copies. */
+export function arrange(ed: Editor, what: Arrangement): boolean {
+  if (!ed.doc) return false;
+  const copy = what.op === 'select.mirror' && what.copy;
+  const refs = ed.selected.map(refOf);
+  const { free, locked } = copy ? { free: ed.selected, locked: 0 } : unlocked(ed);
+  const ids = free.map(refOf).filter((ref) => names(ed, ref));
+  const left: { why: string }[] = Array.from({ length: free.length - ids.length }, () => ({ why: 'cannot be aligned, spaced or mirrored' }));
+  if (!ids.length) { ed.toast(locked ? t('Everything selected is locked.') : t('This selection cannot be arranged.')); return false; }
+  let cmd: EditCommand = { ...what, ids };
+  try {
+    if (what.op === 'select.distribute') {
+      // even gaps between them, as they look; when they overlap there are none to give, so even centres
+      const gaps: EditCommand = { ...what, ids, mode: 'gap' };
+      try { planSelect(ed.raw, gaps); cmd = gaps; } catch { cmd = { ...what, ids, mode: 'centres' }; }
+    } else if (what.op === 'select.mirror' && what.copy) {
+      // the copies go beside the originals (to the right, or below), not on top of them
+      const items = ed.selected.filter((s) => s.kind === 'item' && !!s.uid).map(refOf);
+      const edge = Number(planSelect(ed.raw, { op: 'select.align', ids: items, edge: what.axis === 'x' ? 'right' : 'bottom' }).notes!.at);
+      cmd = { ...what, ids, pivot: what.axis === 'x' ? [edge, 0] : [0, edge] };
+    }
+  } catch (e) { ed.toast((e as Error).message); return false; }
+  const before = ed.doc.toString();
+  const changes = runAll(ed, [cmd]);
+  if (!changes) return false;
+  const done = changes.find((c) => c.op === what.op)!;
+  const copies: string[] = changes.filter((c) => c.op === 'item.copy').map((c) => String(c.id));
+  selectObjects(ed, (copies.length ? copies : refs).map((ref) => ({ ref })));
+  const skipped: { why: string }[] = [...left, ...(done.skipped ?? [])];
+  const unbound = changes.reduce((n, c) => n + (c.op === 'item.copy' ? c.refs?.length ?? 0 : 0), 0);
+  const out: string[] = [];
+  if (!skipped.length && !locked && ed.doc.toString() === before) out.push(t('Nothing to move: they are already like that.'));
+  if (locked) out.push(t('{n} locked, left in place', { n: locked }));
+  if (skipped.length) out.push(t('{n} left out ({why})', { n: skipped.length, why: [...new Set(skipped.map((s) => plain(s.why)))].slice(0, 2).join('; ') }));
+  if (unbound) out.push(tn(unbound, '{n} Home Assistant link not copied', '{n} Home Assistant links not copied'));
+  if (out.length) ed.toast(out.join(' · '));
+  return true;
 }
 
 // --- copy, paste, duplicate (#360) -----------------------------------------------------------------

@@ -6,6 +6,7 @@ import type { Editor } from './editor.ts';
 import { editRefusal, numberField, textField, type Field, type Refusal } from './controls.ts';
 import { h } from './panel.ts';
 import { placeSection } from './panel-place.ts';
+import { rulesSection } from './panel-rules.ts';
 import { DEFAULT_KEYS, LANGUAGE_WARNING } from '../core/ops/settings.ts';
 import { lang, t } from './i18n.ts';
 
@@ -101,6 +102,8 @@ export function houseSection(ed: Editor, confirmFn: (m: string) => boolean = (m)
     }, placeholder);
   ['x0', 'y0', 'x1', 'y1'].forEach((a, i) => ss.append(coord(t('Plot {a}', { a }), `site-plot-${a}`, 'plot', 4, i)));
   ['x', 'y'].forEach((a, i) => ss.append(coord(t('Centre {a}', { a }), `site-center-${a}`, 'center', 2, i, '0')));
+  const rules = rulesSection(ed);
+  if (rules) root.append(rules);
   root.append(ss, placeSection(ed));                        // latitude, longitude, north, the point (#406)
   return root;
 }

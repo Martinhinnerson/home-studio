@@ -13,6 +13,7 @@ export const SUITES: Suite[] = [
   { name: 'static', script: 'static', secs: 2, smoke: true, paths: ['src/app/build-worker.ts', 'src/app/index.html', 'src/app/main.ts'] },
   { name: 'dev-start', script: 'dev-start', secs: 6, smoke: true, paths: ['src/app/server.ts', 'test/browser/dev-start.ts'] },   // as `bun run dev` serves it
   // the rest, by what they cover
+  { name: 'drawing-export', script: 'drawing-export', secs: 6, paths: ['src/app/{drawing-set-export,drawing-export}.ts', 'src/export/{drawing-set,drawing,pdf}.ts', 'src/app/{index.html,main.ts}', 'test/browser/drawing-export.ts'] },
   { name: 'demo', script: 'demo', secs: 8, paths: ['tools/site.ts', 'examples/**', 'src/app/{index.html,files.ts,main.ts,palette-picker.ts,server.ts}', 'test/browser/demo.ts'] },
   { name: 'editor', script: 'editor', secs: 18, paths: [APP, 'src/core/**', 'src/geom/**', 'test/fixtures/editor/**', 'test/browser/devices.ts', 'test/browser/editor.ts'] },
   { name: 'settings', script: 'settings', secs: 6, paths: ['src/app/panel.ts', 'src/core/ops/settings.ts', 'src/app/commands.ts', 'test/browser/settings.ts'] },
@@ -34,6 +35,7 @@ export const SUITES: Suite[] = [
   { name: 'tool-chips', script: 'tool-chips', secs: 8, paths: ['src/app/{tool-walls,tool-rooms,tool-openings,tool-stair,option-bar}.ts', 'test/browser/tool-chips.ts'] },
   { name: 'guides', script: 'guides', secs: 8, paths: ['src/app/{guides,guide-layer,tool-guides,tool-base,tool-walls,tool-rooms,snap}.ts', 'test/browser/guides.ts'] },
   { name: 'proposal-review', script: 'proposal-review', secs: 6, paths: ['src/app/{proposal-review,proposals,house-track}.ts', 'src/core/certainty.ts', 'test/browser/proposal-review*.ts'] },
+  { name: 'align', script: 'align', secs: 10, paths: ['src/app/{arrange-menu,selection-actions,selection-bar,icons,commands}.ts', 'src/app/selection.css', 'src/core/ops/select.ts', 'test/browser/align.ts'] },
   { name: 'selection', script: 'selection', secs: 10, paths: ['src/app/{selection-*,object-states,tool-group,tool-move,tools,editor,shortcuts,main}.ts', 'src/app/selection.css', 'src/core/ops/group.ts', 'test/browser/selection.ts'] },
   { name: 'selection-highlight', script: 'selection-highlight', secs: 12, paths: ['src/app/{highlight,selection-draw,overlay,viewport,cutaway,tools,tool-site,editor,main}.ts', 'test/browser/selection-highlight.ts'] },
   { name: 'certainty', script: 'certainty', secs: 6, paths: ['src/app/editor.ts', 'src/core/certainty*.ts', 'src/core/ops/certainty.ts', 'test/browser/certainty.ts'] },
@@ -88,6 +90,7 @@ export const SUITES: Suite[] = [
   { name: 'ao', script: 'ao', secs: 4, paths: ['src/viewer/ao.ts', 'src/app/viewport.ts', 'src/app/index.html', 'src/app/main.ts', 'test/browser/ao.ts'] },
   { name: 'layers', script: 'layers', secs: 60, limit: 240, weight: 2, paths: ['src/viewer/**', 'src/app/render-mode.ts', 'src/core/capabilities.ts', 'test/browser/layers.ts', 'test/viewer-layers.test.ts'] },
   { name: 'ai-furniture', script: 'ai-furniture', secs: 20, paths: ['src/app/{ai-furniture,ai-task,my-models,model-view,library,library-api,agent-api,place,catalogue}*', 'src/agent/{link,fake,task-protocol}.ts', 'src/agent/tasks/**', 'src/geom/{model-build,furniture-library}.ts', 'src/core/model-spec*.ts', 'test/browser/ai-furniture.ts'] },
+  { name: 'rules', script: 'rules', secs: 12, paths: ['src/app/{panel-rules,panel-house,panel,editor}.ts', 'src/core/constraints*.ts', 'test/browser/rules.ts'] },
   { name: 'realistic', script: 'realistic', secs: 60, limit: 270, weight: 2, paths: ['src/app/realistic*', 'src/app/{viewport,look,main}.ts', 'src/app/index.html', 'src/viewer/ao.ts', 'test/browser/realistic.ts'] },
   { name: 'swedish', script: 'swedish', secs: 10, paths: ['src/app/i18n.ts', 'src/app/lang/**', 'src/app/{index.html,main.ts,room-dialog.ts,lesson.ts,panel.ts}', 'test/browser/swedish.ts'] },
   { name: 'views-panel', script: 'views-panel', secs: 8, paths: ['src/app/views-*', 'src/core/ops/view.ts', 'src/core/views.ts', 'src/app/{index.html,main.ts}', 'test/browser/views-panel.ts'] },

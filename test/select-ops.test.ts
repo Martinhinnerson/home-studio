@@ -162,6 +162,19 @@ describe('one batch', () => {
   });
 });
 
+describe('the shared command layer (the editor\'s buttons, #422)', () => {
+  test('a select op applied there gives what edit plans, and reports what it left out', () => {
+    for (const op of [
+      { op: 'select.align', ids: ['cab-a', 'cab-b', 'main.walls[1]'], edge: 'left' },
+      { op: 'select.mirror', ids: ['sofa', 'cab-c'], axis: 'y', pivot: [0, 2], copy: true },
+    ]) {
+      const direct = stageCommands(HOUSE, [op] as any), planned = run([op]);
+      expect(direct.document.toString()).toBe(planned.text);
+      expect((direct.changes.find((c) => c.op === op.op) as any).skipped).toEqual((planned.selected[0] as any).skipped);
+    }
+  });
+});
+
 describe('edit (CLI and MCP path)', () => {
   test('a select op in an edit batch is planned and written as one revision', async () => {
     const dir = await mkdtemp(join(tmpdir(), 'hs-select-'));

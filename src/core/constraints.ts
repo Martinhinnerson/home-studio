@@ -336,6 +336,19 @@ function gaps(doc: HouseDocument, before: Snap | null, list: Extract<Constraint,
   }
 }
 
+/** The state before an edit that enforceConstraints needs, or null when the house has no constraints. */
+export const constraintSnap = (doc: HouseDocument): Snap | null => (readConstraints(doc.raw()).length ? snap(doc) : null);
+
+/** Remove the constraints whose opening, room, item or floor this edit took away; the ones removed. For an editor, where
+ *  deleting a thing is a plain wish; the command line refuses instead (enforceConstraints). */
+export function releaseGone(doc: HouseDocument, before: Snap): Constraint[] {
+  const old = new Set(checkConstraints(before.raw).map((p) => p.id));
+  const gone = new Set(checkConstraints(doc.raw()).filter((p) => p.code === 'broken' && !old.has(p.id)).map((p) => p.id));
+  const out = readConstraints(doc.raw()).filter((c) => gone.has(c.id));
+  for (const c of out) runConstraintOp(doc, { op: 'constraint.remove', id: c.id });
+  return out;
+}
+
 /** Hooks for applyCommands (src/app/commands.ts): each op's change is followed by the constraints' fix-up,
  *  inside the same batch (one undo step). Cheap when the house has no constraints. */
 export function constraintHooks() {

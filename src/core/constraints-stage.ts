@@ -1,7 +1,7 @@
 // Edit batches that honour the house's constraints (A2, #213): applyCommands with the constraint hooks, plus
 // constraint.add / constraint.remove run in their place in the batch. `home-studio edit` and the MCP edit tool
-// stage through here; the editor gets the same once its command table lists the two ops (runConstraintOp) and
-// its applyCommands calls pass constraintHooks(). The batch stays one change on one document: one undo step.
+// stage through here; the editor does the same for every edit, command or not, in Editor.edit
+// (src/app/editor.ts, #438). The batch stays one change on one document: one undo step.
 import { applyCommands, CommandError, type CommandHooks, type EditCommand } from '../app/commands.ts';
 import { assertCertainty, parseUnlock, type Unlock } from './certainty.ts';
 import { HouseDocument } from './document.ts';

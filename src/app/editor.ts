@@ -20,6 +20,7 @@ import { anchor, follow, refOf, type SelectionAnchor } from './selection-set.ts'
 import { showSelection } from './selection-draw.ts';
 import { ObjectStates } from './object-states.ts';
 import { applyUnlocks, assertCertainty, parseUnlock, takeGrantedUnlocks } from '../core/certainty.ts';
+import { ConstraintError, constraintSnap, enforceConstraints, releaseGone } from '../core/constraints.ts';
 import type { Viewport } from './viewport.ts';
 import { t, tn } from './i18n.ts';
 
@@ -210,8 +211,11 @@ export class Editor {
     if (!this.doc) return false;
     const before = this.doc.toString();
     const original = this.raw;
+    let released = 0;
     try {
+      const rules = constraintSnap(this.doc);   // relationships that hold (#213, #438): the same step moves what follows
       fn(this.doc);
+      if (rules) { released = releaseGone(this.doc, rules).length; enforceConstraints(this.doc, rules); }
       this.states.guard(this.raw);
       // confirmed measurements (#362): whatever changed the document (a command batch, the inspector's doc.set, a
       // removal) may not change a confirmed quantity unless a batch in this edit unlocked it
@@ -219,10 +223,11 @@ export class Editor {
       applyUnlocks(this.doc, assertCertainty(original, this.raw, unlocks));
     } catch (e) {
       this.doc = HouseDocument.parse(before);
-      this.refusal = (e as Error).message;
-      this.toast((e as Error).message);
+      this.refusal = e instanceof ConstraintError && e.code === 'driven' ? t('A rule keeps this in place. To move it, remove the rule under House, Rules.') : (e as Error).message;
+      this.toast(this.refusal);
       return false;
     }
+    if (released) this.toast(tn(released, 'A rule about something that is gone was removed.', '{n} rules about things that are gone were removed.'));
     if (this.doc.toString() === before) return true;
     this.history.push(before, describeChange(original, this.raw));
     this.changed(original);
