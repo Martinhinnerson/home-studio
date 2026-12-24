@@ -2,14 +2,16 @@
 // by a drag, a hatch by two clicks and an L by corners; the plan says void/hatch and labels the net area; the Select
 // tool selects, drags (only once selected, #483) and nudges, the inspector edits, Delete removes: each one undo step.
 // Refusals read in plain words. Last, Swedish on a phone by touch.
-// Run with bun test/browser/voids.ts (installed Chrome or CHROME_PATH). Screenshots: VOIDS_SHOTS (default a temporary folder).
+// Handles (#494): a selected rectangle and L are resized by their corners and sides, live, one step, Escape and
+// refusals; in the Stairs tool too; and in 3D a hatch is picked by clicking its hole.
+// Run with bun test/browser/voids.ts (installed Chrome or CHROME_PATH). Screenshots: SHOTS (default a temporary folder).
 import { strict as assert } from 'node:assert';
 import { mkdir, mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { chromium, serveEditor } from './guard.ts';
 
-const shots = process.env.VOIDS_SHOTS ?? await mkdtemp(join(tmpdir(), 'voids-shots-'));
+const shots = process.env.SHOTS ?? process.env.VOIDS_SHOTS ?? await mkdtemp(join(tmpdir(), 'voids-shots-'));
 await mkdir(shots, { recursive: true });
 const houses = await mkdtemp(join(tmpdir(), 'voids-houses-'));
 const walls = '[{from: [0, 0], to: [8, 0]}, {from: [8, 0], to: [8, 6]}, {from: [8, 6], to: [0, 6]}, {from: [0, 6], to: [0, 0]}]';
@@ -160,6 +162,123 @@ try {
   // the first void becomes a hatch (refusals are plain at their source since #484; app-refusals tests the Swedish side)
   await page.evaluate(() => (window as any).studio.ed.edit((d: any) => d.set(['floors', 1, 'voids', 0, 'kind'], 'hatch')));
 
+  // --- handles (#494) --------------------------------------------------------------------------
+  const L = [[4, 1], [7, 1], [7, 3], [5.5, 3], [5.5, 2], [4, 2]];
+  await page.evaluate((points) => {
+    const { ed } = (window as any).studio;
+    ed.select(null);
+    ed.edit((d: any) => d.set(['floors', 1, 'voids'], [{ rect: [1, 1, 3, 4] }, { points }, { kind: 'hatch', rect: [1, 4.5, 2, 5.5] }, { kind: 'hatch', rect: [6, 0.2, 7, 0.8] }]));
+  }, L);
+  await ready();
+  /** Handles are placed with the next frame drawn. */
+  const handles = async (n: number) => {
+    await page.waitForFunction((n) => [...document.querySelectorAll<HTMLElement>('.void-handle')].filter((e) => !e.hidden).length === n, n, { timeout: 5000 });
+    return n;
+  };
+  const tagText = () => page.evaluate(() => [...document.querySelectorAll('.tool-labels div, .tool-labels span')].map((e) => e.textContent ?? '').join(' | '));
+  const rectOf = async (k: number) => (await voids())[k].rect as number[];
+  const pointsOf = async (k: number) => (await voids())[k].points as number[][];
+  await handles(0);                                  // nothing selected
+  await click(2, 2.5);
+  assert.equal(await selected(), 'upper.voids[0]');
+  await handles(8);                                  // four corners and four sides
+  await page.screenshot({ path: join(shots, '10-rect-handles.png') });
+
+  await oneStep('its east side', () => drag([3, 2.5], [3.5, 2.5]));
+  assert.deepEqual(await rectOf(0), [1, 1, 3.5, 4]);
+  await oneStep('a corner', () => drag([3.5, 4], [3, 3.5]));
+  assert.deepEqual(await rectOf(0), [1, 1, 3, 3.5]);
+  await page.keyboard.down('Shift');                // a Shift-press is the selection box's: press first, then Shift
+  await page.keyboard.up('Shift');
+  await oneStep('a corner kept on an axis', async () => {
+    await move(3, 3.5);
+    await page.mouse.down();
+    await page.keyboard.down('Shift');
+    await move(4, 3.8);
+    await page.mouse.up();
+    await page.keyboard.up('Shift');
+  });
+  assert.deepEqual(await rectOf(0), [1, 1, 4, 3.5]);
+  await oneStep('a side without snapping (Alt)', async () => {
+    await move(4, 2.25);
+    await page.mouse.down();
+    await page.keyboard.down('Alt');
+    await move(3.013, 2.25);
+    await page.mouse.up();
+    await page.keyboard.up('Alt');
+  });
+  assert.ok(Math.abs((await rectOf(0))[2]! - 3.013) < 0.01, `unsnapped: ${(await rectOf(0))[2]}`);
+  await page.evaluate(() => (window as any).studio.ed.undo());
+  await page.evaluate(() => (window as any).studio.ed.undo());
+  await ready();
+  assert.deepEqual(await rectOf(0), [1, 1, 3, 3.5]);
+
+  // live while dragged, and Escape puts it back
+  let before = await text(), count = await steps();
+  const tagBefore = await roomTag();
+  await move(3, 2.25);
+  await page.mouse.down();
+  await move(3.8, 2.25);
+  await page.waitForFunction((was) => ![...document.querySelectorAll('.room-tag, .label, [class*=label]')].some((e) => e.textContent === was), tagBefore, { timeout: 5000 });
+  assert.equal(await text(), before, 'the house does not change before the release');
+  assert.match(await tagText(), /2\.80.*2\.50/, 'the size is said while dragging');
+  await page.screenshot({ path: join(shots, '11-rect-dragging.png') });
+  await page.keyboard.press('Escape');
+  await page.mouse.up();
+  await ready();
+  assert.equal(await text(), before, 'Escape restores');
+  assert.equal(await steps(), count);
+  await page.waitForFunction((was) => [...document.querySelectorAll('.room-tag, .label, [class*=label]')].some((e) => e.textContent === was), tagBefore, { timeout: 5000 });
+
+  // refused: to nothing
+  await move(3, 2.25);
+  await page.mouse.down();
+  await move(1, 2.25);
+  assert.match(await tagText(), /more than 5 cm/, 'why, while dragging');
+  await page.screenshot({ path: join(shots, '12-rect-refused.png') });
+  await page.mouse.up();
+  await ready();
+  assert.equal(await text(), before, 'a refused size is not committed');
+  assert.equal(await steps(), count);
+
+  // the L
+  await click(6.2, 1.5);
+  assert.equal(await selected(), 'upper.voids[1]');
+  await handles(12);
+  await page.screenshot({ path: join(shots, '13-l-handles.png') });
+  await oneStep('the notch side', () => drag([5.5, 2.5], [5, 2.5]));
+  assert.deepEqual(await pointsOf(1), [[4, 1], [7, 1], [7, 3], [5, 3], [5, 2], [4, 2]]);
+  await oneStep('an outer corner', () => drag([7, 3], [7.5, 3.5]));
+  assert.deepEqual(await pointsOf(1), [[4, 1], [7.5, 1], [7.5, 3.5], [5, 3.5], [5, 2], [4, 2]]);
+  await page.screenshot({ path: join(shots, '14-l-resized.png') });
+  before = await text(); count = await steps();
+  await move(4.5, 2);
+  await page.mouse.down();
+  await move(4.5, 0.5);
+  assert.match(await tagText(), /crosses itself/);
+  await page.screenshot({ path: join(shots, '15-l-refused.png') });
+  await page.mouse.up();
+  await ready();
+  assert.equal(await text(), before, 'a crossing outline is not committed');
+  assert.equal(await steps(), count);
+
+  // locked: no handles
+  await page.evaluate(() => { const { ed } = (window as any).studio; ed.states.lock(ed.raw, [ed.selection]); ed.select(ed.selection); ed.vp.requestRender(); });
+  await page.waitForFunction(() => ![...document.querySelectorAll<HTMLElement>('.void-handle')].some((e) => !e.hidden), null, { timeout: 5000 });
+  await page.evaluate(() => { const { ed } = (window as any).studio; ed.states.unlockAll(); ed.select(null); });
+
+  // the Stairs tool's "Floor opening" mode
+  await page.keyboard.press('u');
+  assert.equal(await page.locator('#stair-cuts button[data-value=void][aria-pressed=true], #stair-cuts button[data-value=void].active').count() > 0, true, 'the mode is remembered');
+  await click(2, 2.25);
+  assert.equal(await selected(), 'upper.voids[0]');
+  await page.waitForFunction(() => [...document.querySelectorAll<HTMLElement>('.void-handle')].filter((e) => !e.hidden).length === 8, null, { timeout: 5000 });
+  await oneStep('a side with the Stairs tool', () => drag([2, 3.5], [2, 4]));
+  assert.deepEqual(await rectOf(0), [1, 1, 3, 4]);
+  assert.equal((await voids()).length, 4, 'nothing new is drawn by the handle');
+  await page.screenshot({ path: join(shots, '16-stairs-tool.png') });
+  await page.keyboard.press('v');
+
   // --- 3D ------------------------------------------------------------------------------------
   await page.evaluate(() => (window as any).studio.ed.select(null));
   await page.keyboard.press('3');
@@ -167,6 +286,27 @@ try {
   await page.evaluate(() => { const { ed } = (window as any).studio; ed.select(ed.selectionFrom({ src: 'upper.voids[1]' })); });
   await page.waitForTimeout(600);
   await page.screenshot({ path: join(shots, '6-3d.png') });
+  // a click in the hole picks a hatch: it has no mesh
+  await page.evaluate(() => (window as any).studio.ed.select(null));
+  await click(1.5, 5);
+  assert.equal(await selected(), 'upper.voids[2]', 'the hatch, by its hole');
+  await page.waitForFunction(() => [...document.querySelectorAll<HTMLElement>('.void-handle')].filter((e) => !e.hidden).length === 8, null, { timeout: 5000 });
+  await page.screenshot({ path: join(shots, '17-3d-hatch.png') });
+  // behind a nearer wall the wall is picked, and beside a hole the floor's room
+  await page.evaluate(() => (window as any).studio.ed.select(null));
+  await click(6.5, 0.5);
+  assert.notEqual(await selected(), 'upper.voids[3]', 'the wall in front wins');
+  assert.match((await selected()) ?? '', /walls/);
+  await page.evaluate(() => (window as any).studio.ed.select(null));
+  await click(3, 5);
+  assert.doesNotMatch((await selected()) ?? '', /voids/);
+  // and its handles work there
+  await page.evaluate(() => (window as any).studio.ed.select(null));
+  await click(1.5, 5);
+  await oneStep('a hatch side in 3D', () => drag([2, 5], [2.5, 5]));
+  const h3 = await rectOf(2);
+  assert.ok(Math.abs(h3[2]! - 2.5) < 0.11 && h3[0] === 1 && h3[1] === 4.5 && h3[3] === 5.5, JSON.stringify(h3));
+  await page.screenshot({ path: join(shots, '18-3d-resized.png') });
 
   // --- Swedish on a phone, by touch ----------------------------------------------------------
   const phone = await browser.newContext({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true, deviceScaleFactor: 2 });
@@ -198,6 +338,24 @@ try {
     await m.waitForTimeout(400);
   }
   await m.screenshot({ path: join(shots, '9-sv-390-inspector.png') });
+  // a corner by a finger
+  await m.goto(url);
+  await ready(m);
+  await m.evaluate(() => { const { ed } = (window as any).studio; ed.edit((d: any) => d.set(['floors', 1, 'voids'], [{ rect: [2, 2, 5, 4] }])); });
+  await ready(m);
+  await m.evaluate(() => { const { ed } = (window as any).studio; ed.select(ed.selectionFrom({ src: 'upper.voids[0]' })); });
+  await m.waitForFunction(() => [...document.querySelectorAll<HTMLElement>('.void-handle')].filter((e) => !e.hidden).length === 8, null, { timeout: 5000 });
+  const cdp = await phone.newCDPSession(m);
+  const send = (type: 'touchStart' | 'touchMove' | 'touchEnd', q?: { x: number; y: number }) => cdp.send('Input.dispatchTouchEvent', { type, touchPoints: q ? [{ x: q.x, y: q.y, id: 1 }] : [] });
+  const corner = await at(5, 4, m), goal = await at(6, 5, m);
+  await send('touchStart', { x: corner.x + 12, y: corner.y - 8 });       // off the dot, within a finger's reach
+  for (let i = 1; i <= 8; i++) await send('touchMove', { x: corner.x + (goal.x - corner.x) * i / 8, y: corner.y + (goal.y - corner.y) * i / 8 });
+  await m.screenshot({ path: join(shots, '19-sv-390-dragging.png') });
+  await send('touchEnd');
+  await ready(m);
+  const after = (await voids(m))[0].rect as number[];
+  assert.ok(Math.abs(after[2]! - 6) < 0.15 && Math.abs(after[3]! - 5) < 0.15 && after[0] === 2 && after[1] === 2, JSON.stringify(after));
+  await m.screenshot({ path: join(shots, '20-sv-390-resized.png') });
   assert.deepEqual(errors, []);
-  console.log('Floor openings: draw by drag, two clicks and corners, net area, plan texts, select/drag/nudge/inspect/delete one step each, plain refusals, 3D, Swedish phone passed');
+  console.log('Floor openings: draw by drag, two clicks and corners, net area, plan texts, select/drag/nudge/inspect/delete one step each, plain refusals, handles on a rectangle and an L, Stairs tool, 3D hole pick and drag, Swedish phone passed');
 } finally { await browser.close(); server.stop(true); await rm(houses, { recursive: true }); }

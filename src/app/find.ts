@@ -6,6 +6,8 @@ import { addCollection, newId, savedFind } from './collection-data.ts';
 import { collectionsOf } from '../core/collections.ts';
 import { parseQuery, runFilter, type Element, type Filter, type Match, type Parsed, type Question } from '../core/spatial-filter.ts';
 import { questionKey, settle, type Ask } from './find-query.ts';
+import { roomsToIsolate } from './room-isolation.ts';
+import { isolateRoom } from './room-view.ts';
 import { elementName, elements, floorName, haStates, placeOf, roomName, setHooks, showMany, showOne, usesStates, type FindHooks } from './find-select.ts';
 import type { Editor } from './editor.ts';
 import type { House } from '../core/spec.ts';
@@ -120,6 +122,12 @@ class FindBox {
     if (!now) return this.note(t('The house file has an error. Fix it or undo first.'));
     const { house, els } = now, text = this.text.trim();
     if (!text) return this.note(t('Type what to look for: a kind of thing, a room, a floor, a direction.'));
+    // #345: "isolate kitchen", or a room's name: show only that room
+    const rooms = roomsToIsolate(text, house.floors.flatMap((f) => f.rooms.map((r) => ({ src: r.src, name: String(r.name || r.key), floor: f.name }))));
+    if (rooms.rooms.length) this.out.append(h('div', { class: 'find-actions' }, ...rooms.rooms.slice(0, 12).map((r) => this.button(
+      house.floors.length > 1 ? t('Isolate room {name} · {floor}', { name: r.name, floor: r.floor }) : t('Isolate room {name}', { name: r.name }),
+      () => { const room = this.ed.selectionFrom({ src: r.src }); this.close(); if (room) isolateRoom(this.ed, room); }, { 'data-isolate': r.src }))));
+    if (rooms.asked) return rooms.rooms.length ? undefined : this.note(t('No matches.'), 'find-note find-none');
     const parsed: Parsed = parseQuery(text, house, this.ed.raw, els);
     const floors = house.floors.map((f) => f.id);
     const { filter, open } = settle(parsed, this.answers, els, floors);

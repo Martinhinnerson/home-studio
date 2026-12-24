@@ -129,23 +129,27 @@ export function roomsSchedule(raw: any, h: House, cx = context(raw, h)): Schedul
 }
 
 export function finishesSchedule(raw: any, h: House, cx = context(raw, h)): Schedule {
-  interface Acc { floor: number; wall: number; rooms: Set<string>; fm: Mark[]; wm: Mark[] }
+  interface Acc { floor: number; open: number; wall: number; rooms: Set<string>; fm: Mark[]; wm: Mark[] }
   const acc = new Map<string, Acc>();
-  const get = (m: string) => acc.get(m) ?? acc.set(m, { floor: 0, wall: 0, rooms: new Set(), fm: [], wm: [] }).get(m)!;
+  const get = (m: string) => acc.get(m) ?? acc.set(m, { floor: 0, open: 0, wall: 0, rooms: new Set(), fm: [], wm: [] }).get(m)!;
   h.floors.forEach((f, fi) => {
     for (const { room, label, geo } of cx.roomsOf(fi)) if (room.floor && geo) {
-      const e = get(room.floor); e.floor += geo.area; e.rooms.add(label); e.fm.push(markIn(cx.at.get(pathKey(fi, 'rooms', cx.roomsOf(fi).findIndex((r) => r.room === room))), ['area']));
+      const e = get(room.floor); e.floor += geo.area; e.open += roomFloorArea(f, room).open; e.rooms.add(label); e.fm.push(markIn(cx.at.get(pathKey(fi, 'rooms', cx.roomsOf(fi).findIndex((r) => r.room === room))), ['area']));
     }
     for (const x of wallFaces(cx, fi)) { const e = get(x.material); e.wall += x.area; e.rooms.add(x.room); e.wm.push(x.mark); }
   });
+  // `Floor m²` stays the rooms' outlines; where a void or hatch takes some of it (#475), one more column says what is left
+  const cut = [...acc.values()].some((e) => e.open > 0.005);
   const rows = [...acc].sort((p, q) => q[1].floor + q[1].wall - p[1].floor - p[1].wall).map(([m, e]) =>
-    [c(m), c(e.floor ? r2(e.floor) : '', weakest(e.fm)), c(e.wall ? r2(e.wall) : '', weakest(e.wm)), c([...e.rooms].join(', '))]);
+    [c(m), c(e.floor ? r2(e.floor) : '', weakest(e.fm)), c(e.wall ? r2(e.wall) : '', weakest(e.wm)), c([...e.rooms].join(', ')),
+      ...(cut ? [c(e.floor ? r2(e.floor - e.open) : '', weakest(e.fm))] : [])]);
   const sum = (i: number) => r2(rows.reduce((s, r) => s + (typeof r[i].v === 'number' ? (r[i].v as number) : 0), 0));
   return {
     id: 'finishes', title: 'Finishes schedule',
-    columns: [{ label: 'Material' }, { label: 'Floor m²', num: true }, { label: 'Wall m²', num: true }, { label: 'Rooms' }],
-    rows, totals: [c('Total'), c(sum(1)), c(sum(2)), c('')],
-    note: 'Wall area is the faces that look into a room, net of door and window openings. Outer faces are not counted.',
+    columns: [{ label: 'Material' }, { label: 'Floor m²', num: true }, { label: 'Wall m²', num: true }, { label: 'Rooms' }, ...(cut ? [{ label: 'Floor net m²', num: true }] : [])],
+    rows, totals: [c('Total'), c(sum(1)), c(sum(2)), c(''), ...(cut ? [c(sum(4))] : [])],
+    note: 'Wall area is the faces that look into a room, net of door and window openings. Outer faces are not counted.'
+      + (cut ? ' Floor area is the rooms’ outlines; floor net leaves out floor voids and hatches.' : ''),
   };
 }
 

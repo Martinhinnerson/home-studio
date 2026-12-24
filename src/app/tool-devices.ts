@@ -1,4 +1,5 @@
 import { DEVICE_KINDS, LAMP_KINDS, LINE_LAMPS, POINT_LAMPS } from '../core/edit-ops.ts';
+import { RESTING_LAMPS, restCommands, surfaceUnder } from '../core/ops/rest.ts';
 import type { EditCommand } from './commands.ts';
 import type { Selection } from './editor.ts';
 import type { P } from './snap.ts';
@@ -135,7 +136,10 @@ export class DevicesTool extends Tool {
       return;
     }
     const at = moved && this.snap(ev)?.p;
-    if (grab && at) this.commit([{ op: 'move', id: grab.id, at: [at[0] + grab.offset[0], at[1] + grab.offset[1]] }]);
+    if (grab && at) {
+      const to: P = [at[0] + grab.offset[0], at[1] + grab.offset[1]];
+      this.commit([{ op: 'move', id: grab.id, at: to }, ...restCommands(this.ed.raw, [{ id: grab.id, at: to }]) as unknown as EditCommand[]]);
+    }
   }
 
   cancel(): void { this.grabbed = null; }
@@ -175,7 +179,8 @@ export class DevicesTool extends Tool {
         this.ov.note(kind === 'strip' ? t('Click the other end of the strip.') : t('Click the other end of the string lights.'), 'info');
         return;
       }
-      cmd = { op: 'lamp.add', floor, kind, ...(POINT_LAMPS.includes(kind) ? { points: this.first ? [this.first, at] : [at] } : { at }) };
+      const on = RESTING_LAMPS.includes(kind) ? surfaceUnder(this.ed.raw, this.ed.raw.floors.find((f: any) => String(f.id) === floor), at) : null;
+      cmd = { op: 'lamp.add', floor, kind, ...(on ? { z: on.top } : {}), ...(POINT_LAMPS.includes(kind) ? { points: this.first ? [this.first, at] : [at] } : { at }) };
     } else if (this.category === 'device') cmd = { op: 'device.add', floor, kind, at };
     else cmd = { op: 'sensor.add', floor, kind: this.category as 'motion' | 'leak' | 'power', at };
     const id = this.commit([cmd])?.[0]?.id;

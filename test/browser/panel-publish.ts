@@ -74,17 +74,20 @@ try {
   page.on('console', (m) => { if (m.type() === 'warning') warnings.push(m.text()); });
 
   /** Opens `text` as the draft in the panel, publishes it, and returns what Home Assistant stored. */
-  const publish = async (text: string) => {
+  const publish = async (text: string, unbuilt = false) => {
     ha.studio.draft = { text, revision: ha.studio.draft.revision + 1 };
     await page.goto(`http://127.0.0.1:${server.port}/`);
     const frame = page.frameLocator('#f');
     await frame.locator('.ha-host-status', { hasText: 'Draft in Home Assistant' }).waitFor();
     const before = ha.studio.versions.size;
-    await frame.getByRole('button', { name: 'Publish', exact: true }).click();
+    const button = frame.getByRole('button', { name: 'Publish', exact: true });
+    // `unbuilt`: pressed before the editor's first build, as right after opening
+    if (unbuilt) await button.evaluate((b) => { (window as any).studio.ed.house = null; (b as HTMLButtonElement).click(); });
+    else await button.click();
     const status = frame.locator('.ha-host-status', { hasText: /^Publish(ed|ing failed| failed)/ });
     await status.waitFor();
     const said = await status.textContent() ?? '';
-    assert(said.startsWith('Published '), said);
+    if (!said.startsWith('Published ')) assert.fail(`${said}: ${await frame.locator('#toast').textContent().catch(() => '')}`);
     assert.equal(ha.studio.versions.size, Math.min(before + 1, 3));
     const files = ha.studio.versions.get(ha.studio.active!.version)!.files;
     return { said, files, names: [...files.keys()].sort() };
@@ -98,8 +101,9 @@ try {
   const timeless = ({ computed_at: _c, valid_until: _v, ...t }: Record<string, unknown>) => t;
 
   const all = await publish(sensorHouse());
-  assert.deepEqual(all.names, ['derived-entities.json', 'house.glb', 'house.yaml', 'sun.json', 'twin.json']);
+  assert.deepEqual(all.names, ['building.json', 'derived-entities.json', 'house.glb', 'house.yaml', 'sun.json', 'twin.json']);
   const want = await cli(sensorHouse());
+  assert.deepEqual(all.files.get('building.json'), new Uint8Array(want.get('building.json')!), 'building.json as the CLI sends it');
   assert.deepEqual(json(all.files.get('derived-entities.json')!), json(want.get('derived-entities.json')!));
   assert.deepEqual(timeless(json(all.files.get('sun.json')!)), timeless(json(want.get('sun.json')!)));
   assert.equal(json(all.files.get('sun.json')!).revision, json(all.files.get('twin.json')!).build.id);
@@ -110,8 +114,8 @@ try {
   assert.equal(json(nowhere.files.get('sun.json')!).available, false);
   assert(nowhere.said.includes('until the house has a location'), nowhere.said);
 
-  const none = await publish(sensorHouse({ entities: '' }));
-  assert.deepEqual(none.names, ['house.glb', 'house.yaml', 'twin.json'], 'nothing left over from the version before');
+  const none = await publish(sensorHouse({ entities: '' }), true);
+  assert.deepEqual(none.names, ['building.json', 'house.glb', 'house.yaml', 'twin.json'], 'nothing left over from the version before');
 
   drop = 'sun.json';
   const lost = await publish(sensorHouse());
@@ -119,5 +123,5 @@ try {
 
   assert(!warnings.some((w) => w.includes('on the page instead')), 'built in the worker: ' + warnings.join('\n'));
   assert.deepEqual(errors, []);
-  console.log('Panel publish sends the sensor files the CLI makes');
+  console.log('Panel publish sends building.json and the sensor files the CLI makes');
 } finally { await browser.close(); server.stop(true); ha.stop(); }

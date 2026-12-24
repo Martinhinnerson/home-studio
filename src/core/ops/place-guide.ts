@@ -7,6 +7,7 @@ import type { GuideEntry } from '../placement-guide.ts';
 import { DEVICE_KINDS, LINE_LAMPS, OpError, POINT_LAMPS } from '../edit-ops.ts';
 import { suggestLooks, type Look } from '../device-looks.ts';
 import { uidKey, uids } from '../normalize.ts';
+import { surfaceUnder } from './rest.ts';
 import { roomAt } from '../../ha/match.ts';
 
 export interface PlaceTarget {
@@ -22,7 +23,7 @@ export interface PlaceTarget {
   reach?: number;
 }
 /** Where the placed thing stands: what the editor's ghost draws. */
-export interface PlacedBox { at: P2; rot: number; size: [number, number, number]; z: number; to?: P2 }
+export interface PlacedBox { at: P2; rot: number; size: [number, number, number]; z: number; to?: P2; /** The name of what it stands on. */ on?: string }
 export interface Placement {
   box?: PlacedBox;
   /** Apply these as one batch (the editor's command list, or `edit`). */
@@ -143,22 +144,24 @@ function placeLook(raw: any, f: any, floor: string, entry: GuideEntry, look: Loo
   if (light && !f) throw new PlaceError('a lamp goes on a floor, not in the garden', 'floor', 'floor');
   const named = { entity: entry.entity, name: entry.name };
   const face = look.wall && f && target.reach ? wallFace(raw, f, p, target.reach) : null;
-  const z = baseOf(raw, f, look);
+  const under = (q: P2) => (look.rest && f ? surfaceUnder(raw, f, q) : null);
   if (look.lamp) {
     const line = LINE_LAMPS.includes(look.lamp);
     const at: P2 = face ? [r3(face.at[0]), r3(face.at[1])] : p;
     const to: P2 | undefined = line ? (target.to ? [r3(target.to[0]), r3(target.to[1])] : [r3(at[0] + 0.5), at[1]]) : undefined;
+    const on = under(at), z = on?.top ?? baseOf(raw, f, look);
     const from: P2 = line && !target.to ? [r3(at[0] - 0.5), at[1]] : at;
     const where = to ? { points: [from, to] } : POINT_LAMPS.includes(look.lamp) ? { points: [at] } : { at };
     return {
-      commands: [{ op: 'lamp.add', floor, kind: look.lamp, ...where, ...(face ? { out: side(...face.n) } : {}), ...named }],
-      box: { at: from, rot: face ? wrap(Math.atan2(-face.n[0], face.n[1]) * 180 / Math.PI) : 0, size: look.size, z, ...(to ? { to } : {}) },
+      commands: [{ op: 'lamp.add', floor, kind: look.lamp, ...where, ...(on ? { z } : {}), ...(face ? { out: side(...face.n) } : {}), ...named }],
+      box: { at: from, rot: face ? wrap(Math.atan2(-face.n[0], face.n[1]) * 180 / Math.PI) : 0, size: look.size, z, ...(to ? { to } : {}), ...(on ? { on: on.name } : {}) },
     };
   }
   const at: P2 = face ? [r3(face.at[0] + face.n[0] * look.size[1] / 2), r3(face.at[1] + face.n[1] * look.size[1] / 2)] : p;
   const rot = face ? wrap(Math.atan2(-face.n[0], face.n[1]) * 180 / Math.PI) : 0;
+  const on = under(at), z = on?.top ?? baseOf(raw, f, look);
   const shape = { type: look.type ?? 'box', ...(look.model ? { model: look.model } : {}), at, ...(rot ? { rot } : {}), ...(look.sized ? { size: look.size } : {}), ...(z ? { z } : {}) };
-  const box = { at, rot, size: look.size, z };
+  const box = { at, rot, size: look.size, z, ...(on ? { on: on.name } : {}) };
   if (light) {
     // the model is the fitting (tapped, it is the light) and a light without a fitting of its own shines in it
     return {
@@ -179,11 +182,13 @@ export function changeLookCommand(raw: any, floor: any, id: string, list: 'lamps
     const at = item.at ?? item.points?.[0];
     const line = LINE_LAMPS.includes(look.lamp!);
     const face = look.wall && !item.out && Array.isArray(at) ? wallFace(raw, floor, [+at[0], +at[1]], 6) : null;
-    return { op: 'lamp.set', id, kind: look.lamp, z: null,
+    const on = look.rest && Array.isArray(at) ? surfaceUnder(raw, floor, [+at[0], +at[1]], new Set([id])) : null;
+    return { op: 'lamp.set', id, kind: look.lamp, z: on?.top ?? null,
       ...(line && !(item.points?.length >= 2) && Array.isArray(at) ? { points: [[r3(at[0] - 0.5), at[1]], [r3(at[0] + 0.5), at[1]]] } : {}),
       ...(face ? { out: side(...face.n) } : {}) };
   }
-  const z = baseOf(raw, floor, look);
+  const on = look.rest && Array.isArray(item.at) ? surfaceUnder(raw, floor, [+item.at[0], +item.at[1]], new Set([id])) : null;
+  const z = on?.top ?? baseOf(raw, floor, look);
   return { op: 'device.set', id, kind: look.kind ?? item.kind, type: look.type ?? 'box', model: look.model ?? null,
     size: look.sized ? look.size : null, z: z || null };
 }

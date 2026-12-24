@@ -14,6 +14,7 @@ import { taskProviders } from './ai-task.ts';
 import { openFurnitureAI } from './ai-furniture.ts';
 import { modelPicture } from './model-view.ts';
 import { categoryName, hasLibrary, loadMyModels, myModels, onMyModels } from './my-models.ts';
+import { addRecent, availableRecent, parseRecent, recentKey, type Recent } from './recent-furniture.ts';
 
 export type PlaceItem = (type: string, extra?: Record<string, unknown>, piece?: { id: string; spec: ModelSpec }) => void;
 let canCreate = false;
@@ -38,14 +39,13 @@ const RECENT_KEY = 'home-studio:recent-furniture';
 let query = '';
 let category = 'All';
 
-function recent(): string[] {
-  try { return (JSON.parse(localStorage.getItem(RECENT_KEY) ?? '[]') as string[]).filter(t => CATALOGUE.some(c => c.type === t)); }
-  catch { return []; }
+function recent(): Recent[] {
+  try { return parseRecent(localStorage.getItem(RECENT_KEY)); } catch { return []; }
 }
 
-/** Remember a placed type for the "Recently placed" row (the last three). */
-export function rememberPlaced(type: string): void {
-  try { localStorage.setItem(RECENT_KEY, JSON.stringify([type, ...recent().filter(t => t !== type)].slice(0, 3))); } catch { /* private mode */ }
+/** Remember a finished placement for the "Recently placed" row (#341): the type, its model and size, or the own piece. */
+export function rememberPlaced(type: string, extra?: Record<string, unknown>, piece?: string): void {
+  try { localStorage.setItem(RECENT_KEY, JSON.stringify(addRecent(recent(), type, extra, piece))); } catch { /* private mode */ }
 }
 
 const m = (n: number) => String(Math.round(n * 100) / 100);
@@ -157,17 +157,23 @@ function libraryCard(lm: LibraryModel, place: (type: string, extra?: Record<stri
   return b;
 }
 
-/** One of the person's own pieces: click places it, the pencil changes or deletes it. */
-function myCard(e: LibraryEntry, place: PlaceItem): HTMLElement {
-  const wrap = el('div', 'my-card'), b = el('button', 'card'), edit = el('button', 'my-edit');
-  b.type = edit.type = 'button';
-  b.dataset.mine = e.id;
+function myButton(e: LibraryEntry, place: PlaceItem): HTMLButtonElement {
+  const b = el('button', 'card');
+  b.type = 'button';
   b.title = `${e.spec.name} · ${sizes(e.spec.size)}`;
   const url = modelPicture(e.spec);
   let pic: HTMLElement = el('div', 'pic noimg', t('no picture'));
   if (url) { const img = el('img', 'pic'); img.src = url; img.alt = ''; img.draggable = false; pic = img; }
   b.append(pic, el('b', '', e.spec.name), el('small', '', sizes(e.spec.size.slice(0, 2))));
   b.onclick = () => place('box', undefined, { id: e.id, spec: e.spec });
+  return b;
+}
+
+/** One of the person's own pieces: click places it, the pencil changes or deletes it. */
+function myCard(e: LibraryEntry, place: PlaceItem): HTMLElement {
+  const wrap = el('div', 'my-card'), b = myButton(e, place), edit = el('button', 'my-edit');
+  b.dataset.mine = e.id;
+  edit.type = 'button';
   edit.append(icon('pencil'));
   edit.title = t('Change or delete');
   edit.setAttribute('aria-label', t('Change or delete {name}', { name: e.spec.name }));
@@ -175,6 +181,34 @@ function myCard(e: LibraryEntry, place: PlaceItem): HTMLElement {
   wrap.append(b, edit);
   return wrap;
 }
+
+/** A "Recently placed" card: the picture and name of where it comes from; a click places the same model and size. */
+function recentCard(r: ReturnType<typeof recentPlaceable>[number], place: PlaceItem, raw?: any): HTMLButtonElement {
+  const { entry } = r;
+  const again = () => place(entry.type, entry.model ? { model: entry.model, ...(entry.size ? { size: entry.size } : {}) } : undefined);
+  let b: HTMLButtonElement;
+  if (r.kind === 'mine') b = myButton(r.piece, place);
+  else if (r.kind === 'type') b = card(CATALOGUE.find(c => c.type === entry.type)!, place);
+  else {
+    if (r.kind === 'library') b = libraryCard(r.model, again);
+    else {
+      const spec = entry.model!.startsWith(HOUSE_MODEL) ? raw?.models?.[entry.model!.slice(HOUSE_MODEL.length)] : null;
+      const m = (r.kind === 'house' ? r.used : undefined) ?? { type: entry.type, model: entry.model!, count: 0,
+        name: typeof spec?.name === 'string' && spec.name ? spec.name : modelName(entry.model!) };
+      b = houseCard(m, again, raw);
+    }
+    b.onclick = again;
+    // the size it was placed at, which need not be the model's own
+    if (entry.size) b.querySelector('small')!.textContent = sizes(entry.size.slice(0, 2));
+  }
+  b.dataset.recent = recentKey(entry);
+  return b;
+}
+
+const recentPlaceable = (raw?: any) => availableRecent(recent(), {
+  types: new Set(CATALOGUE.map(c => c.type)), library: LIBRARY_MODELS, models: raw?.models ?? {}, used: houseModels(raw),
+  mine: hasLibrary() ? myModels() : [], kit: (model) => !!thumbUrl('kenney:' + model),
+});
 
 /** The Furniture tab's content. */
 export function furnitureLibrary(place: PlaceItem, raw?: any): HTMLElement {
@@ -249,8 +283,12 @@ export function furnitureLibrary(place: PlaceItem, raw?: any): HTMLElement {
       if (libFound.length) results.append(head(t('Library · {n}', { n: libFound.length }), t('measured models')), libGrid());
       return;
     }
-    const last = recent().map(t => CATALOGUE.find(c => c.type === t)!).filter(Boolean);
-    if (last.length) results.append(head(t('Recently placed')), grid(last));
+    const last = recentPlaceable(raw);
+    if (last.length) {
+      const g = el('div', 'grid');
+      for (const r of last) g.append(recentCard(r, place, raw));
+      results.append(head(t('Recently placed')), g);
+    }
     let first = true;
     for (const c of cats.slice(1)) {
       const items = found.filter(e => e.category === c);
@@ -293,8 +331,14 @@ export function houseModels(raw: any): { type: string; model: string; size?: num
     const hit = seen.get(k);
     if (hit) { hit.count++; continue; }
     const own = it.model.startsWith(HOUSE_MODEL) ? raw.models?.[it.model.slice(HOUSE_MODEL.length)]?.name : null;
-    const base = typeof own === 'string' && own ? own : it.model.split(/[/:]/).pop()!.replace(/\.glb$/i, '').replace(/[-_]+/g, ' ');
-    seen.set(k, { type: it.type, model: it.model, size: Array.isArray(it.size) ? it.size : undefined, name: base[0].toUpperCase() + base.slice(1), count: 1 });
+    const name = typeof own === 'string' && own ? own[0].toUpperCase() + own.slice(1) : modelName(it.model);
+    seen.set(k, { type: it.type, model: it.model, size: Array.isArray(it.size) ? it.size : undefined, name, count: 1 });
   }
   return [...seen.values()];
+}
+
+/** A readable name from a `model:` value. */
+function modelName(model: string): string {
+  const base = model.split(/[/:]/).pop()!.replace(/\.glb$/i, '').replace(/[-_]+/g, ' ');
+  return base.charAt(0).toUpperCase() + base.slice(1);
 }

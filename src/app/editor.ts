@@ -46,6 +46,9 @@ export function refusalWords(e: unknown): string {
   return e instanceof ConstraintError && e.code === 'driven' ? t('A rule keeps this in place. To move it, remove the rule under House, Rules.') : (e as Error).message;
 }
 
+/** One gesture's edits: the house before its step of undo, and as it left it. */
+export interface EditGroup { start?: string; after?: string }
+
 export class Editor {
   doc: HouseDocument | null = null;
   house: House | null = null;
@@ -212,6 +215,23 @@ export class Editor {
     this.emit('status');
   }
 
+  private group: EditGroup | null = null;
+
+  /** Run `fn`, whose edits belong to one gesture (a held key, a wheel burst, #334): all runs with the same
+   *  `group` are one step of undo, unless something else changed the house in between. */
+  inGroup(group: EditGroup, fn: () => void): void {
+    this.group = group;
+    try { fn(); } finally { this.group = null; }
+  }
+
+  /** Take back the gesture's step, leaving nothing to redo. False: it has none that is still the newest. */
+  cancelGroup(group: EditGroup): boolean {
+    if (!this.doc || group.start === undefined || group.after !== this.doc.toString() || this.history.top !== group.start) return false;
+    this.history.drop();
+    this.restore(group.start);
+    return true;
+  }
+
   /** Why the last refused edit was refused. */
   refusal = '';
 
@@ -241,7 +261,15 @@ export class Editor {
     }
     if (released) this.toast(tn(released, 'A rule about something that is gone was removed.', '{n} rules about things that are gone were removed.'));
     if (this.doc.toString() === before) return true;
-    if (!opts.amend) this.history.push(before, describeChange(original, this.raw));
+    const group = this.group, joins = !!group && group.after === before && this.history.top === group.start;
+    if (!opts.amend && !joins) {
+      this.history.push(before, describeChange(original, this.raw));
+      if (group) group.start = before;
+    }
+    if (group) {
+      group.after = this.doc.toString();
+      if (joins && group.after === group.start) this.history.drop();      // back where it began: nothing to undo
+    }
     this.changed(original);
     return true;
   }
@@ -311,8 +339,9 @@ export class Editor {
     this.again = false;
     this.error = null;
     this.engine = this.lastBuild ? t('Updating · previous model') : t('Building…');
+    if (this.rebuildTimer && this.group && !now) return;      // a held key must not put the model off until it is let go
     if (this.rebuildTimer) clearTimeout(this.rebuildTimer);
-    this.rebuildTimer = setTimeout(() => void this.runBuild(), now ? 0 : 80);
+    this.rebuildTimer = setTimeout(() => { this.rebuildTimer = null; void this.runBuild(); }, now ? 0 : 80);
   }
 
   // --- what is dragged, drawn where it would land (#487) -----------------------------------------
@@ -633,8 +662,21 @@ export class Editor {
     if (!this.ready) return null;
     if (this.vp.drafting) return this.selectionFromPlan(this.planPick(ev, opts));
     const hit = this.vp.pick(ev, this.vp.roof ? (x) => roofIndexOfSrc(String(x.src ?? '')) !== null : undefined);
+    const hole = this.holeUnder(ev, hit?.point);
+    if (hole) return this.selectionFrom({ src: hole });
     if (!hit) return null;
     return this.selectionFrom(hit.extras, hit.point);
+  }
+
+  /** The floor opening the pointer looks into in 3D (#494): where its ray crosses the viewed floor's level
+   *  inside one, unless something of that floor is in front. A hole has no mesh, and none is added. */
+  private holeUnder(ev: { clientX: number; clientY: number }, hit?: [number, number, number]): string | null {
+    const f = this.vp.site || this.vp.roof ? null : this.shownHouse?.floors[this.floorIndex];
+    if (!f?.voids?.length) return null;
+    const p = this.vp.floorPoint(ev);
+    if (!p || (hit && this.vp.eyeDistance(hit) < this.vp.eyeDistance([p[0], p[1], this.vp.floorZ()]) - 0.005)) return null;
+    const v = f.voids.find((x) => !this.states.hides(x.src) && x.rects.some(([x0, y0, x1, y1]) => p[0] >= x0 && p[0] <= x1 && p[1] >= y0 && p[1] <= y1));
+    return v?.src ?? null;
   }
 
 

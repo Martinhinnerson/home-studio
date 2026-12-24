@@ -22,6 +22,8 @@ export interface Look {
   ceiling?: boolean;
   /** Against a wall, facing into the room: snapped to the nearest one. */
   wall?: boolean;
+  /** Stands on the furniture under it, when there is some (core/ops/rest.ts); `z` is for where there is none. */
+  rest?: boolean;
   /** Catalogue thumbnail id (library/thumbs), when one shows it. */
   thumb?: string;
 }
@@ -38,11 +40,11 @@ const DEFS: Record<string, LookDef> = {
   'lamp:chandelier': lamp('chandelier', [0.6, 0.6, 0.3], { z: 1.6 }),
   'lamp:crystal': lamp('crystal', [0.54, 0.54, 0.44], { z: 1.55 }),
   'lamp:floor': lamp('floor', [0.3, 0.3, 1.62], { z: 0, thumb: 'kenney:lampRoundFloor' }),
-  'lamp:table': lamp('table', [0.26, 0.26, 0.34], { z: 0.75, thumb: 'kenney:lampRoundTable' }),
-  'lamp:mushroom': lamp('mushroom', [0.24, 0.24, 0.24], { z: 0.5, thumb: 'lib:lamp-mushroom' }),
-  'lamp:ball': lamp('ball', [0.24, 0.24, 0.24], { z: 0.6, thumb: 'lib:lamp-globe' }),
+  'lamp:table': lamp('table', [0.26, 0.26, 0.34], { z: 0.75, rest: true, thumb: 'kenney:lampRoundTable' }),
+  'lamp:mushroom': lamp('mushroom', [0.24, 0.24, 0.24], { z: 0.5, rest: true, thumb: 'lib:lamp-mushroom' }),
+  'lamp:ball': lamp('ball', [0.24, 0.24, 0.24], { z: 0.6, rest: true, thumb: 'lib:lamp-globe' }),
   'lamp:window': lamp('window', [0.22, 0.22, 0.22], { z: 1.24, thumb: 'lib:lamp-window-dome' }),
-  'lamp:candles': lamp('candles', [0.44, 0.07, 0.23], { z: 0.9, thumb: 'lib:lamp-candlestick' }),
+  'lamp:candles': lamp('candles', [0.44, 0.07, 0.23], { z: 0.9, rest: true, thumb: 'lib:lamp-candlestick' }),
   'lamp:wall': lamp('wall', [0.18, 0.08, 0.2], { z: 1.7, wall: true, thumb: 'lib:lamp-wall-small' }),
   'lamp:lantern': lamp('lantern', [0.13, 0.13, 0.24], { z: 1.85, wall: true }),
   'lamp:bollard': lamp('bollard', [0.17, 0.17, 0.96], { z: 0 }),
@@ -51,17 +53,17 @@ const DEFS: Record<string, LookDef> = {
   'lamp:strip': lamp('strip', [1, 0.03, 0.02], { ceiling: true }),
 
   'device:tv': device({ kind: 'screen', type: 'tv', size: [1.2, 0.06, 0.675], z: 1, wall: true, thumb: 'tv' }),
-  'device:tv-stand': device({ kind: 'screen', type: 'tv', model: 'televisionModern', size: [1.37, 0.26, 0.91], sized: true, z: 0.5, wall: true, thumb: 'kenney:televisionModern' }),
-  'device:tv-old': device({ kind: 'screen', type: 'tv', model: 'televisionVintage', size: [0.62, 0.4, 0.4], sized: true, z: 0.6, thumb: 'kenney:televisionVintage' }),
-  'device:monitor': device({ kind: 'screen', type: 'box', model: 'computerScreen', size: [0.59, 0.16, 0.44], sized: true, z: 0.74, thumb: 'kenney:computerScreen' }),
-  'device:speaker': device({ kind: 'speaker', type: 'speaker', size: [0.12, 0.12, 0.18], z: 0.75, thumb: 'speaker' }),
-  'device:speaker-shelf': device({ kind: 'speaker', type: 'speaker', model: 'speakerSmall', size: [0.18, 0.16, 0.36], sized: true, z: 0.75, thumb: 'kenney:speakerSmall' }),
+  'device:tv-stand': device({ kind: 'screen', type: 'tv', model: 'televisionModern', size: [1.37, 0.26, 0.91], sized: true, z: 0.5, rest: true, wall: true, thumb: 'kenney:televisionModern' }),
+  'device:tv-old': device({ kind: 'screen', type: 'tv', model: 'televisionVintage', size: [0.62, 0.4, 0.4], sized: true, z: 0.6, rest: true, thumb: 'kenney:televisionVintage' }),
+  'device:monitor': device({ kind: 'screen', type: 'box', model: 'computerScreen', size: [0.59, 0.16, 0.44], sized: true, z: 0.74, rest: true, thumb: 'kenney:computerScreen' }),
+  'device:speaker': device({ kind: 'speaker', type: 'speaker', size: [0.12, 0.12, 0.18], z: 0.75, rest: true, thumb: 'speaker' }),
+  'device:speaker-shelf': device({ kind: 'speaker', type: 'speaker', model: 'speakerSmall', size: [0.18, 0.16, 0.36], sized: true, z: 0.75, rest: true, thumb: 'kenney:speakerSmall' }),
   'device:speaker-floor': device({ kind: 'speaker', type: 'speaker', model: 'speaker', size: [0.24, 0.24, 1.02], sized: true, z: 0, thumb: 'kenney:speaker' }),
-  'device:soundbar': device({ kind: 'speaker', type: 'speaker', size: [0.9, 0.1, 0.07], sized: true, z: 0.6, wall: true }),
-  'device:radio': device({ kind: 'speaker', type: 'box', model: 'radio', size: [0.41, 0.13, 0.3], sized: true, z: 0.75, thumb: 'kenney:radio' }),
-  'device:media-box': device({ type: 'box', size: [0.1, 0.1, 0.035], sized: true, z: 0.6 }),
-  'device:receiver': device({ kind: 'speaker', type: 'box', size: [0.43, 0.32, 0.15], sized: true, z: 0.6 }),
-  'device:turntable': device({ kind: 'turntable', type: 'box', size: [0.45, 0.36, 0.12], sized: true, z: 0.75 }),
+  'device:soundbar': device({ kind: 'speaker', type: 'speaker', size: [0.9, 0.1, 0.07], sized: true, z: 0.6, rest: true, wall: true }),
+  'device:radio': device({ kind: 'speaker', type: 'box', model: 'radio', size: [0.41, 0.13, 0.3], sized: true, z: 0.75, rest: true, thumb: 'kenney:radio' }),
+  'device:media-box': device({ type: 'box', size: [0.1, 0.1, 0.035], sized: true, z: 0.6, rest: true }),
+  'device:receiver': device({ kind: 'speaker', type: 'box', size: [0.43, 0.32, 0.15], sized: true, z: 0.6, rest: true }),
+  'device:turntable': device({ kind: 'turntable', type: 'box', size: [0.45, 0.36, 0.12], sized: true, z: 0.75, rest: true }),
 
   'device:camera': device({ kind: 'camera', type: 'box', size: [0.09, 0.12, 0.09], sized: true, z: 2.2, wall: true }),
   'device:doorbell': device({ kind: 'camera', type: 'box', size: [0.05, 0.03, 0.13], sized: true, z: 1.2, wall: true }),
@@ -76,9 +78,9 @@ const DEFS: Record<string, LookDef> = {
   'device:washer': device({ kind: 'running', type: 'washer', size: [0.6, 0.6, 0.85], z: 0, thumb: 'washer' }),
   'device:dryer': device({ kind: 'running', type: 'washer', model: 'dryer', size: [0.6, 0.6, 0.85], sized: true, z: 0, thumb: 'kenney:dryer' }),
   'device:dishwasher': device({ kind: 'running', type: 'box', model: 'lib:dishwasher-front', size: [0.608, 0.041, 0.76], z: 0, wall: true, thumb: 'lib:dishwasher-front' }),
-  'device:coffee': device({ kind: 'running', type: 'box', model: 'kitchenCoffeeMachine', size: [0.28, 0.36, 0.27], sized: true, z: 0.9, thumb: 'kenney:kitchenCoffeeMachine' }),
-  'device:microwave': device({ kind: 'running', type: 'box', model: 'kitchenMicrowave', size: [0.49, 0.39, 0.31], sized: true, z: 0.9, thumb: 'kenney:kitchenMicrowave' }),
-  'device:kettle': device({ kind: 'running', type: 'box', model: 'lib:kettle', size: [0.185, 0.15, 0.21], z: 0.9, thumb: 'lib:kettle' }),
+  'device:coffee': device({ kind: 'running', type: 'box', model: 'kitchenCoffeeMachine', size: [0.28, 0.36, 0.27], sized: true, z: 0.9, rest: true, thumb: 'kenney:kitchenCoffeeMachine' }),
+  'device:microwave': device({ kind: 'running', type: 'box', model: 'kitchenMicrowave', size: [0.49, 0.39, 0.31], sized: true, z: 0.9, rest: true, thumb: 'kenney:kitchenMicrowave' }),
+  'device:kettle': device({ kind: 'running', type: 'box', model: 'lib:kettle', size: [0.185, 0.15, 0.21], z: 0.9, rest: true, thumb: 'lib:kettle' }),
   'device:fridge': device({ kind: 'fridge', type: 'fridge', size: [0.6, 0.62, 1.85], z: 0, thumb: 'fridge' }),
   'device:ceiling-fan': device({ type: 'box', model: 'ceilingFan', size: [1.14, 1.31, 0.33], sized: true, ceiling: true, thumb: 'kenney:ceilingFan' }),
   'device:fan': device({ type: 'cylinder', size: [0.35, 0.35, 1], sized: true, z: 0 }),

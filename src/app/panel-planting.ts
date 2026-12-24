@@ -1,6 +1,7 @@
 // The inspector for a planting (#448): which plants and how many of each, how close, the brush width, sizes; and
 // the plantings in the Site level's overview. Every change is planting.set (one undo step each).
 
+import { collapsible } from './panel-layout.ts';
 import { applyCommands, type EditCommand } from './commands.ts';
 import type { SiteUi } from './panel-site.ts';
 import type { Editor, Selection } from './editor.ts';
@@ -19,6 +20,7 @@ export function plantingSections(ui: SiteUi, s: Selection, v: any): boolean {
   const num = (key: string, label: string, value: number | undefined, unit: string, min: number, max: number, commit: (x: number) => void, placeholder = '') =>
     ui.row(label, ...textField<number>({
       id: `planting-${key}`, label, value: value === undefined ? '' : String(value), placeholder,
+      step: unit === 'm' ? 'm' : 'count', min, max,
       parse: (typed) => {
         const x = Number(typed.replace(',', '.'));
         return Number.isFinite(x) && x >= min && x <= max ? { ok: true, value: x } : { ok: false, message: t('A number from {min} to {max}', { min, max }) };
@@ -44,7 +46,7 @@ export function plantingSections(ui: SiteUi, s: Selection, v: any): boolean {
     if (mix.length) set(mixFields(mix)); else ed.toast(t('A planting keeps at least one kind of plant.'));
   }));
   const own = h('details', {}, h('summary', {}, t('Shares of each kind')), ...rows) as HTMLDetailsElement;
-  own.open = !now;
+  collapsible(own, 'planting-shares', !now);
   ui.add(t('Mix'), ui.row(t('Plants'), select), own);
 
   ui.add(t('Layout'),

@@ -40,10 +40,12 @@ import { icon } from './icons.ts';
 import { editRefusal, keepFocus, numberField, textField, watchFocus, type NumberRule, type Refusal } from './controls.ts';
 import { mountHaField } from './ha-picker.ts';
 import { describe, fmt, openingTitle } from './inspector.ts';
+import { collapsible } from './panel-layout.ts';
 import { openFrontView } from './section-view.ts';
 import { openingPresets } from './tool-opening-presets.ts';
 import { keepCentred } from './panel-rules.ts';
 import { flipDoor } from './door-flip.ts';
+import { exitRoom, isIsolated, isolateRoom } from './room-view.ts';
 import { featureSections, isFeaturePath, siteOverview } from './panel-site.ts';
 import { plantingSections } from './panel-planting.ts';
 import { isPlantingPath } from './planting-logic.ts';
@@ -101,7 +103,6 @@ export class Panel {
   private shown: Selection | null = null;
   private rejected = false;
   private fieldId = 0;
-  private advancedOpen: string | null = null;
 
   // Native blur commits through the same change handlers as Tab, synchronously,
   // while the keyboard gesture can still open the browser's file picker.
@@ -182,9 +183,6 @@ export class Panel {
     }
     const paint = document.getElementById('paint-options');
     if (paint) paint.hidden = this.tab !== 'properties';
-    // an opened Advanced stays open over a re-render of the same entry, so its field can keep the focus
-    const adv = this.el.querySelector<HTMLDetailsElement>('details.adv');
-    this.advancedOpen = adv?.open ? adv.dataset.path! : null;
     this.el.innerHTML = '';
     this.fieldId = 0;                        // the same ids after a re-render: keepFocus finds the field
     if (!ed.doc) return;
@@ -234,7 +232,8 @@ export class Panel {
     // Advanced: the file's own keys, as they are written, with "add a key" and × to remove a key.
     const adv = h('details', { class: 'adv' }) as HTMLDetailsElement;
     adv.dataset.path = s.path.join('.');
-    adv.open = !friendly || this.advancedOpen === adv.dataset.path;
+    if (friendly) collapsible(adv, 'advanced');
+    else adv.open = true;                        // all there is to edit
     adv.append(h('summary', {}, t('Advanced · file keys')), h('div', { class: 'sub path' }, s.path.join(' › ')));
     const elevation = s.kind === 'item' && !!itemElevation(doc, s.path);
     if (obj) this.fields(adv, s.path, elevation ? Object.fromEntries(Object.entries(obj).filter(([k]) => k !== 'z')) : obj, s);
@@ -247,6 +246,11 @@ export class Panel {
       act.append(iconBtn('turn', t('Turn 90°'), () => ed.edit((d) => applyCommands(d, [{op:'turn',id:s.uid!,deg:90}]))), btn(t('Turn −90°'), () => ed.edit((d) => applyCommands(d, [{op:'turn',id:s.uid!,deg:-90}]))));
     }
     if (s.kind === 'wall') act.append(btn(t('Front view'), () => openFrontView(ed, s)));
+    if (s.kind === 'room' && s.path[0] === 'floors' && ed.selected.length === 1) {   // #345: only this room, and back
+      const only = isIsolated(ed, s), b = btn(only ? t('Show whole house') : t('Isolate room'), () => { only ? exitRoom(ed) : isolateRoom(ed, s); });
+      b.dataset.act = 'isolate-room';
+      act.append(b);
+    }
     if (s.kind === 'room' && this.actions.splitRoom && s.path[0] === 'floors') {
       const split = btn(t('Split room'), () => this.actions.splitRoom!()), merge = btn(t('Merge with…'), () => this.actions.mergeRoom!());
       split.dataset.act = 'split-room';

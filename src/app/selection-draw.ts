@@ -135,7 +135,8 @@ function markOf(ed: Editor, s: Selection, strokes: Group): Mark | null {
   // a floor opening is its outline, with the balustrade round it where there is one (#486)
   if (s.kind === 'void') {
     const at = footprints(ed, [s]).get(refOf(s)), floor = vp.floorZ() + 0.01;
-    const meshes = [...meshesOf(objs), ...(at ?? []).map((p) => solid(p, floor, floor))];
+    // the plan has only the outline: the model's balustrade would stand where it was while a handle is dragged (#494)
+    const meshes = [...(vp.drafting ? [] : meshesOf(objs)), ...(at ?? []).map((p) => solid(p, floor, floor))];
     return meshes.length ? { meshes } : null;
   }
   // a room is its floor, not the unseen plate over it

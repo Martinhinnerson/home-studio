@@ -1,4 +1,5 @@
 import { displayUnits, lengthsIn, showLength } from '../core/display-units.ts';
+import { restCommands, standingOn } from '../core/ops/rest.ts';
 import { groundAt, solveTerrain } from '../geom/terrain.ts';
 // Moving, turning and copying furniture (F07), part of the Select tool since #360 (tools.ts): drag furniture in the plan or in 3D on the plane through the grabbed point,
 // snapping its footprint to wall faces and to other items' edges and centres (snapFootprint, ranked
@@ -34,6 +35,8 @@ interface Member {
   size: [number, number];
   /** a rect without `at`: quarter turns only */
   rect: boolean;
+  /** not selected: it stands on something that is, and moves with it */
+  carried?: boolean;
   objs: { o: THREE.Object3D; x: number; y: number; z: number; q: THREE.Quaternion }[];
 }
 
@@ -157,6 +160,13 @@ export abstract class MoveTool extends Tool {
     };
   }
 
+  /** The items with what stands on them (a table's lamp), which comes along; `carried` ones are not copied with them. */
+  private membersOf(uids: string[]): Member[] {
+    const known = new Set([...uids, ...tiedTo(this.ed.raw, uids)]);
+    const on = standingOn(this.ed.raw, uids).filter((u) => !known.has(u) && !this.ed.states.isLocked(this.ed.doc!.findItem(u)!.path));
+    return [...uids.map((u) => this.member(u)), ...on.map((u) => { const m = this.member(u); return m && { ...m, carried: true }; })].filter((m): m is Member => !!m);
+  }
+
   private outdoor(uid: string): boolean { return this.ed.doc?.findItem(uid)?.path[0] === 'site'; }
 
   /** The floor's other items as footprints, for snapping. */
@@ -214,7 +224,7 @@ export abstract class MoveTool extends Tool {
       }
     }
     if (this.onRing(ev)) {
-      const members = this.free(this.selected).map((u) => this.member(u)).filter((m): m is Member => !!m);
+      const members = this.membersOf(this.free(this.selected));
       if (!members.length) return false;
       const pivot = members[0].at, p = this.vp.floorPoint(ev, this.fz)!;
       this.drag0 = { mode: 'turn', members, pivot, a0: Math.atan2(p[1] - pivot[1], p[0] - pivot[0]), z: this.fz, deg: 0 };
@@ -241,7 +251,7 @@ export abstract class MoveTool extends Tool {
     this.held = uids.length;
     uids = uids.filter((u) => !this.ed.states.isLocked(this.ed.doc!.findItem(u)!.path));
     this.held -= uids.length;
-    const members = uids.map((u) => this.member(u)).filter((m): m is Member => !!m);
+    const members = this.membersOf(uids);
     if (!members.length) return false;
     // the plane through the grabbed point: no jump on raised things (3D)
     const outdoor = this.outdoor(sel.uid);
@@ -356,7 +366,7 @@ export abstract class MoveTool extends Tool {
       if (moved && d.deg !== 0) cmds = this.turnCommands(d.members, d.pivot, d.deg);
     } else if (moved) {
       const by: P = [r3(d.to[0] - d.members[0].at[0]), r3(d.to[1] - d.members[0].at[1])];
-      if (Math.hypot(...by) >= 1e-4 || d.copy) cmds = d.copy ? this.copyCommands(d.members.map((m) => m.uid), by) : this.moveCommands(d.members, by);
+      if (Math.hypot(...by) >= 1e-4 || d.copy) cmds = d.copy ? this.copyCommands(d.members.filter((m) => !m.carried).map((m) => m.uid), by) : this.moveCommands(d.members, by);
     }
     const changes = cmds.length ? this.commitRefs(cmds, d.mode === 'move' && d.copy ? 'copy' : 'move') : null;
     this.restorePreview();
@@ -422,12 +432,17 @@ export abstract class MoveTool extends Tool {
       if (mixed) moveSelection(this.ed, by); else this.moveBy(uids, by);
       return true;
     }
-    if (e.key.toLowerCase() === 'r' && uids.length > 1) {
-      const ms = this.free(uids).map((u) => this.member(u)).filter((m): m is Member => !!m);
-      if (ms.length) this.commitRefs(this.turnCommands(ms, ms[0].at, e.shiftKey ? -90 : 90), 'move');
+    if (e.key.toLowerCase() === 'r' && (uids.length > 1 || standingOn(this.ed.raw, uids).length)) {
+      this.turnSelected(e.shiftKey ? -90 : 90);
       return true;
     }
     return false;
+  }
+
+  /** Turn the selected furniture, and what stands on it, about the leading one (R, the context menu). */
+  turnSelected(deg: number): void {
+    const ms = this.membersOf(this.free(this.selected));
+    if (ms.length) this.commitRefs(this.turnCommands(ms, ms[0].at, deg), 'move');
   }
 
   /** Delete the selected furniture; one with an HA entity asks for a second press. */
@@ -497,7 +512,7 @@ export abstract class MoveTool extends Tool {
     this.ov.clear('mv-typed');
     const lead = this.selected[0] && this.member(this.selected[0]);
     if (!lead || !t || 'error' in t) return this.follows.clear();
-    this.follows.show(this.moveCommands(this.selected.map((u) => this.member(u)).filter((m): m is Member => !!m), t.by));
+    this.follows.show(this.moveCommands(this.membersOf(this.selected), t.by));
     for (const m of this.selected.map((u) => this.member(u))) {
       if (!m) continue;
       const fp = footprintCorners({ id: m.uid, at: [m.at[0] + t.by[0], m.at[1] + t.by[1]], size: m.size, rot: m.rot });
@@ -518,16 +533,13 @@ export abstract class MoveTool extends Tool {
   // --- commands --------------------------------------------------------------------------------
 
   private moveBy(uids: string[], by: P): void {
-    const cmds: EditCommand[] = [];
-    for (const u of this.free(uids)) {
-      const m = this.member(u);
-      if (m) cmds.push({ op: 'move', id: u, at: [r3(m.at[0] + by[0]), r3(m.at[1] + by[1])] });
-    }
+    const cmds = this.moveCommands(this.membersOf(this.free(uids)), by);
     if (cmds.length && Math.hypot(...by) >= 1e-4) this.commitRefs(cmds, 'move');
   }
 
   private moveCommands(ms: Member[], by: P): EditCommand[] {
-    return ms.map((m) => ({ op: 'move' as const, id: m.uid, at: [r3(m.at[0] + by[0]), r3(m.at[1] + by[1])] as [number, number] }));
+    const moves = ms.map((m) => ({ op: 'move' as const, id: m.uid, at: [r3(m.at[0] + by[0]), r3(m.at[1] + by[1])] as [number, number] }));
+    return [...moves, ...restCommands(this.ed.raw, moves) as unknown as EditCommand[]];      // a lamp dragged onto a table stands on it
   }
 
   private turnCommands(ms: Member[], pivot: P, deg: number): EditCommand[] {
@@ -537,7 +549,7 @@ export abstract class MoveTool extends Tool {
         const at = rotate(m.at, pivot, deg);
         out.push({ op: 'move', id: m.uid, at: [r3(at[0]), r3(at[1])] });
       }
-      out.push({ op: 'turn', id: m.uid, deg });
+      if (!m.carried || this.ed.doc?.findItem(m.uid)?.path[2] !== 'lamps') out.push({ op: 'turn', id: m.uid, deg });     // a lamp looks the same from every side
     }
     return out;
   }
@@ -574,6 +586,7 @@ export abstract class MoveTool extends Tool {
   // --- previews ------------------------------------------------------------------------------
 
   private previewMove(ms: Member[], by: P, copy: boolean): void {
+    if (copy && ms.some((m) => m.carried)) { this.previewMove(ms.filter((m) => m.carried), [0, 0], false); ms = ms.filter((m) => !m.carried); }
     const site = this.ed.house?.site;
     const grid = this.vp.mode !== 'plan' && site?.terrain && solveTerrain(site);
     for (const m of ms) {

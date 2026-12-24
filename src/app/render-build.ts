@@ -18,7 +18,7 @@ export interface Pair {
   buildId: string;
   ms: number;
   engine: 'worker' | 'page';
-  /** derived-entities.json and sun.json, when asked for (the panel's Publish). */
+  /** building.json and, when the house opts in, derived-entities.json and sun.json; when asked for (the panel's Publish). */
   ha?: HaExtraFiles;
 }
 
@@ -75,7 +75,7 @@ export class PairBuilder {
   }
 
   /** house.glb and twin.json of this house, with the build id both carry. `ha` (the house file's text and the
-   *  time) also asks for the files Home Assistant makes sensors from. */
+   *  time) also asks for the other files a publish sends (src/export/ha-files.ts). */
   async build(house: House, readFile: ReadFile, ha?: { text: string; now: string }): Promise<Pair> {
     this.started++;
     this.readFile = readFile;
@@ -96,7 +96,7 @@ export class PairBuilder {
     const r = await build(house, { readFile, lenient: true });
     const twin = JSON.parse(JSON.stringify(r.twin)) as Twin;
     const glb = writeHouseGlb(r);
-    const extras = ha ? await haExtraFiles(house, HouseDocument.parse(ha.text).raw(), { readFile, now: ha.now }) : undefined;
+    const extras = ha ? await haExtraFiles(house, HouseDocument.parse(ha.text).raw(), { readFile, now: ha.now, building: r.building }) : undefined;
     return { glb, twin, buildId: String(twin.build?.id ?? ''), ms: performance.now() - t0, engine: 'page', ...(extras ? { ha: extras } : {}) };
   }
 

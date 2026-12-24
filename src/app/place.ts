@@ -98,7 +98,7 @@ export class PlaceTool extends Tool {
       const extra = this.piece ? { ...this.extra, model: putInHouse(d, this.piece.id, this.piece.spec), size: this.piece.spec.size } : this.extra;
       uid = insertFurniture(d, this.vp.site ? 'site' : this.vp.floor, this.item.type, p, this.rotation, this.z, extra, this.piece?.spec.name);
     })) return;
-    if (!this.piece) rememberPlaced(this.item.type);
+    rememberPlaced(this.item.type, this.extra, this.piece?.id);   // only a finished placement (#341)
     this.ed.select(this.ed.selectionFrom({ uid }));
     if (!this.repeat) this.finish();
   }

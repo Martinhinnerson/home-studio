@@ -59,6 +59,8 @@ import * as THREE from 'three';
 import { icon, mountIcons } from './icons.ts';
 import { describe } from './inspector.ts';
 import { openHaSettings } from './ha-settings.ts';
+import { mountFieldStepping } from './field-step.ts';
+import { mountPanelDivider } from './panel-layout.ts';
 import { onToolNote, currentToolNote } from './tool-ui.ts';
 import { mountCanvasKeys } from './canvas-keys.ts';
 import { barFieldKeys } from './option-bar.ts';
@@ -69,6 +71,9 @@ import { UnderlayTool } from './underlay.ts';
 import { keepUnderlayImages } from './underlay-save.ts';
 import { type Clip, copySelection, deleteSelection, keepVisible, pasteClip } from './selection-actions.ts';
 import { SelectionBar } from './selection-bar.ts';
+import { mountContextMenu, type ContextMenu } from './context-menu.ts';
+import { exitRoom, frameRoom, mountRoomView } from './room-view.ts';
+import type { OpeningTool } from './tool-openings.ts';
 import { installPaletteDrop } from './palette-import.ts';
 import { mountAgentPanel } from './agent-panel.ts';
 import { mountFirstRoomCard } from './room-dialog.ts';
@@ -209,6 +214,8 @@ document.addEventListener('pointerdown', e => { if (!settingsMenu.hidden && !(e.
 document.addEventListener('keydown', e => {
   if (e.key === 'Escape' && !settingsMenu.hidden) { e.stopPropagation(); showSettings(false); settingsButton.focus(); }
 }, true);
+const resetPanelLayout = mountPanelDivider($('main'), $('#panel-divider'));      // #348, #336
+$('#reset-panel-layout').onclick = () => { resetPanelLayout(); panel.render(); showSettings(false); settingsButton.focus(); };
 const LAYER_NAMES: Record<PlanLayer, string> = { walls: t('Walls'), openings: t('Doors & windows'), rooms: t('Rooms'), items: t('Furniture'), stairs: t('Stairs'), devices: t('Devices'), electrical: t('Electrical') };
 const layerMenu = $('#plan-layers .layer-menu');
 function setLayer(layer: PlanLayer, on: boolean): void {
@@ -337,7 +344,7 @@ vp.onRender = () => {
 };
 ed.on(what => { if (what === 'selection' || what === 'model') showDims(); });
 ed.onLive.add(() => {
-  if (vp.mode === 'plan') showRooms();
+  if (vp.mode === 'plan') ed.asDrawn(showRooms);   // net areas as the dragged opening would leave them (#494)
   if (ed.selection?.kind !== 'opening') ed.asDrawn(showDims);     // a sliding opening shows its own (tool-opening-drag.ts)
 });
 
@@ -372,6 +379,7 @@ function fitView(): void {
 }
 function setSite(): void {
   if (vp.site || !ed.doc) return;
+  exitRoom(ed);
   cancelPointer();
   vp.setRoof(false);
   const keep = ['select', 'paint', 'measure'].includes(tool.name) ? tool.name : 'select';
@@ -537,6 +545,7 @@ function setView(mode: ViewMode): void {
     vp.setMode(mode);
     if (ao.checked && wasPlan !== (mode === 'plan')) applyAO();
     tool.activate();
+    frameRoom(ed);                   // an isolated room is framed in either view
   }
   status();
   showRooms();
@@ -581,13 +590,16 @@ $('#whole').onclick = () => {
   vp.updateVisibility();
   ed.drawSelection();
 };
+function setSurroundings(on: boolean): void {
+  vp.showContext = on;
+  $('#site').classList.toggle('on', on);
+  $('#site').setAttribute('aria-pressed', String(on));
+  vp.updateVisibility();
+}
 $('#site').onclick = () => {
   cancelPointer();
-  vp.showContext = !vp.showContext;
-  if (!vp.showContext) ed.select(null);
-  $('#site').classList.toggle('on', vp.showContext);
-  $('#site').setAttribute('aria-pressed', String(vp.showContext));
-  vp.updateVisibility();
+  if (vp.showContext) ed.select(null);
+  setSurroundings(!vp.showContext);
 };
 $('#frame').onclick = (e) => e.shiftKey ? void fitSelection() : fitView();
 $('#zoom-in').onclick = () => vp.zoomBy(1.25);
@@ -626,6 +638,7 @@ function fitSelection(): boolean {
 
 function setFloor(i: number): void {
   if (i < 0 || i >= vp.floors.length) return;
+  exitRoom(ed);
   cancelPointer();
   if (vp.site) {
     const keep = SITE_TOOLS.includes(tool.name) ? 'select' : tool.name;
@@ -744,8 +757,10 @@ finish.onclick = () => drawingAction('Enter');
 cancel.onclick = () => drawingAction('Escape');
 $('#tool-options').addEventListener('change', updateGuide);
 barFieldKeys($('#tool-options'));
+mountFieldStepping(ed, [$('#panel'), $('#tool-options')]);      // #334
 
 function status(): void {
+  contextMenu?.sync();
   canvasKeys?.label();
   selectionBar.render();
   updateGuide();
@@ -791,6 +806,30 @@ const canvasKeys = mountCanvasKeys(ed, {
   busy: () => !!downAt?.dragging,
   openProperties: () => panel.setTab('properties'),
 });
+// #332: the canvas context menu (right click, Menu key, the tool bar's "more"); #345: room isolation
+mountRoomView(ed, { goToFloor: (i) => goToFloor(i), setLayer, setSurroundings });
+const contextMenu: ContextMenu = mountContextMenu(ed, {
+  ready: () => tool.name === 'select' && !downAt && !spaceHeld && !render.active && !tool.guidance && !typeLength(ed).isOpen,
+  tool: () => tool.name,
+  thingAt: (ev) => (tools.select as SelectTool).thingAt(ev),
+  duplicate: () => void clipboardKey('d'),
+  turn: (deg) => (tools.select as SelectTool).turnSelected(deg),
+  remove: removeSelection,
+  fit: fitView,
+  fitSelection: () => void fitSelection(),
+  canPaste: () => !!clip,
+  paste: (at) => { if (at) hovered = at; clipboardKey('v'); },
+  measure: () => setTool('measure'),
+  properties: () => panel.setTab('properties'),
+  mergeRoom: () => {
+    const s = ed.selection, room: any = s?.kind === 'room' ? ed.doc?.get(s.path) : null;
+    if (room) mergeWith(ed, String(ed.raw.floors[Number(s!.path[1])].id), String(room.key));
+  },
+  splitRoom: () => setTool('room-split'),
+  addOpening: (kind, at) => (tools.openings as OpeningTool).addAt(kind, at),
+  selectionAction: (name) => selectionBar.run(name),
+});
+selectionBar.menuAt = (from) => contextMenu.openAt(from);
 onToolNote(() => status());
 ed.on((what) => {
   if (what === 'model') { renderFloors(); showRooms(); }
@@ -846,6 +885,16 @@ function holdSpace(on: boolean): void {
     spaceLeft = null;
   }
 }
+
+// A tap on the drawing can move the bars over it (the tool bar grows with a selection), and the browser then clicks
+// what has come under the finger: a press that began on the drawing never presses a button (#503).
+let pressedDrawing = false;
+window.addEventListener('pointerdown', (ev) => { pressedDrawing = ev.target === canvas; }, true);
+window.addEventListener('click', (ev) => {
+  if (!pressedDrawing || !ev.detail || ev.target === canvas) return;      // detail 0: the keyboard, or a script
+  ev.preventDefault();
+  ev.stopImmediatePropagation();
+}, true);
 
 vpEl.addEventListener('pointerdown', (ev) => {
   if (replaying || ev.target !== canvas || !ed.doc || ed.error) return;
@@ -1107,7 +1156,7 @@ window.addEventListener('keydown', (e) => {
     return;
   }
   if (e.key === 'Delete' || e.key === 'Backspace') { e.preventDefault(); removeSelection(); return; }
-  if (e.key === 'Escape') { ed.select(null); return; }
+  if (e.key === 'Escape') { if (!ed.selection) exitRoom(ed); else ed.select(null); return; }
   if (e.key === 'PageUp') { if (!vp.site && vp.floor === vp.floors.length - 1 && ed.house?.roofLevel) setRoof(); else setFloor(vp.site ? vp.floors.length - 1 : vp.floor + 1); return; }
   if (e.key === 'PageDown') { if (vp.roof) setFloor(vp.floor); else if (!vp.site && vp.floor === 0) setSite(); else setFloor(vp.floor - 1); return; }
   if (e.key === 'Home') return vp.frame(vp.modelBox());

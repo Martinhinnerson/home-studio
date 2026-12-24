@@ -15,7 +15,7 @@ import { buffers, wireRoots, type WireRoot } from './wire.ts';
 export type ToWorker =
   | { type: 'build'; id: number; house: House }
   /** Render (#79): the matching pair, house.glb bytes and twin.json text, from one house. With `ha`, also the
-   *  files Home Assistant makes sensors from (#490), for the panel's Publish. */
+   *  other files a publish sends (building.json, the sensor files, #490), for the panel's Publish. */
   | { type: 'pair'; id: number; house: House; ha?: { text: string; now: string } }
   | { type: 'reset' }
   /** "Fit an island" (#462): the core's search takes seconds, so it runs here (fits-search.ts). */
@@ -70,7 +70,7 @@ scope.onmessage = (e) => {
         const r = await build(m.house, { readFile, lenient: true });
         const glb = writeHouseGlb(r);
         const buildId = String((r.twin as { build?: { id?: string } }).build?.id ?? '');
-        const ha = m.ha ? await haExtraFiles(m.house, HouseDocument.parse(m.ha.text).raw(), { readFile, now: m.ha.now }) : undefined;
+        const ha = m.ha ? await haExtraFiles(m.house, HouseDocument.parse(m.ha.text).raw(), { readFile, now: m.ha.now, building: r.building }) : undefined;
         scope.postMessage({ type: 'paired', id: m.id, glb, twin: JSON.stringify(r.twin), buildId, ms: performance.now() - t0, ...(ha ? { ha } : {}) }, [glb.buffer as ArrayBuffer]);
       } catch (err) {
         scope.postMessage({ type: 'failed', id: m.id, error: (err as Error).message ?? String(err) });

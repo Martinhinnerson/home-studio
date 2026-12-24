@@ -8,7 +8,7 @@ import { join } from 'node:path';
 const config = mkdtempSync(join(tmpdir(), 'hs-ai-'));
 process.env.HOME_STUDIO_CONFIG = config;
 const { chromium, serveEditor } = await import('./guard.ts');
-const shots = process.env.SHOT_DIR;
+const shots = process.env.SHOT_DIR ?? process.env.SHOTS;
 if (shots) mkdirSync(shots, { recursive: true });
 const house = join(import.meta.dir, '../fixtures/editor');
 const server = serveEditor(() => new Map([['house', house]]), 0, true, undefined, false, { agent: { fake: true, claude: { bin: join(config, 'none') } } });
@@ -94,6 +94,15 @@ try {
   for (const at of [[2, 2], [3, 3]] as const) { await page.click('#panel-tabs [data-tab=furniture]'); await page.click('[data-mine=hall-shelf]'); await put(at[0], at[1]); }
   assert.deepEqual((await state()).models, ['hall-shelf']);
   assert.equal((await state()).items.length, 2);
+  // #341: the own piece is in "Recently placed" once, with its name, and places again from there
+  await page.click('#panel-tabs [data-tab=furniture]');
+  const lately = page.locator('[data-recent="mine:hall-shelf"]');
+  assert.equal(await lately.count(), 1);
+  assert.equal(await lately.locator('b').textContent(), 'Hall shelf');
+  await shot('4b-recent');
+  await lately.click();
+  await put(1.5, 1.5);
+  assert.equal((await state()).items.length, 3);
   await page.click('#views [data-view=floor]');
   await page.waitForTimeout(500);
   await shot('5-in-3d');
@@ -107,6 +116,7 @@ try {
   await dialog.locator('button', { hasText: 'Delete' }).click();
   await page.locator('.my-card').waitFor({ state: 'detached' });
   assert.deepEqual(readdirSync(join(config, 'library')), []);
+  assert.equal(await page.locator('[data-recent="mine:hall-shelf"]').count(), 0, 'a deleted piece leaves the row');
 
   // a phone: nothing wider than the screen
   await page.setViewportSize({ width: 375, height: 760 });

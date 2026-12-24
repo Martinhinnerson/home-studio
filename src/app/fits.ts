@@ -1,6 +1,7 @@
 // "Does it fit?" (#462), the UI for the feasibility checks (#266, #394): a room's "Fit an island…", a door's "Make it
 // wider…", House's "Check the layout" and the table beside a design alternative. Read only until "Place it here" or
 // "Widen the door", each one undo step of the core's own proposed ops. Plain words: fits-logic.ts.
+import { collapsible } from './panel-layout.ts';
 import * as THREE from 'three';
 import { Line2 } from 'three/examples/jsm/lines/Line2.js';
 import { LineGeometry } from 'three/examples/jsm/lines/LineGeometry.js';
@@ -289,7 +290,6 @@ export function openWiden(ed: Editor, s: Selection): void {
 
 // ---- check the layout (House) --------------------------------------------------------------------------------
 
-let open = false;
 /** the last answer: the House tab is drawn again far more often than the house changes */
 let checked: { text: string; list: Finding[] } | null = null;
 const HEADINGS: Record<Finding['check'], () => string> = {
@@ -310,10 +310,10 @@ function showFinding(ed: Editor, f: Finding): void {
 export function layoutSection(ed: Editor, rerender: () => void): HTMLElement | null {
   if (!ed.doc) return null;
   const box = h('details', { class: 'layout-check' }) as HTMLDetailsElement;
-  box.open = open;
+  const open = collapsible(box, 'layout-check').open;
   const summary = h('summary', {}, t('Check the layout'));
   box.append(summary);
-  box.ontoggle = () => { if (box.open !== open) { open = box.open; rerender(); } };
+  box.ontoggle = () => { if (box.open !== open) rerender(); };
   if (!open) return box;
   let list: Finding[];
   try {

@@ -10,6 +10,41 @@ import { roomFloorArea } from '../../geom/stairwell.ts';
 const r3 = (v: number) => Math.round(v * 1000) / 1000 + 0;
 const isObj = (v: unknown): v is Record<string, any> => !!v && typeof v === 'object' && !Array.isArray(v);
 export const VOID_KEYS = ['id', 'name', 'kind', 'rect', 'points', 'guard'] as const;
+type Pt = [number, number];
+
+/** An outline without repeated points and without points in the middle of a straight side. One that turns
+ *  back on itself keeps that point, so that `outlineProblem` finds it. */
+export function tidyOutline(points: readonly (readonly number[])[]): Pt[] {
+  const out = points.map((p) => [p[0]!, p[1]!] as Pt);
+  const same = (a: Pt, b: Pt) => Math.abs(a[0] - b[0]) < 5e-4 && Math.abs(a[1] - b[1]) < 5e-4;
+  for (let i = 0; out.length > 2 && i < out.length;) {
+    const a = out[(i + out.length - 1) % out.length]!, p = out[i]!, b = out[(i + 1) % out.length]!;
+    const straight = [0, 1].some((k) => Math.abs(a[k]! - p[k]!) < 5e-4 && Math.abs(b[k]! - p[k]!) < 5e-4
+      && (p[1 - k]! - a[1 - k]!) * (b[1 - k]! - p[1 - k]!) > 0);
+    if (same(p, b) || straight) { out.splice(i, 1); i = Math.max(0, i - 1); } else i++;
+  }
+  return out;
+}
+
+/** Why an outline along x and y cannot be an opening (the command's refusal), or null: too small, or sides
+ *  that cross, touch or lie on each other. */
+export function outlineProblem(points: readonly (readonly number[])[]): string | null {
+  const p = tidyOutline(points), xs = p.map((q) => q[0]), ys = p.map((q) => q[1]);
+  if (!(Math.max(...xs) - Math.min(...xs) > 0.05 && Math.max(...ys) - Math.min(...ys) > 0.05)) return 'the rect must be more than 5 cm each way';
+  const n = p.length, box = (i: number) => {
+    const a = p[i]!, b = p[(i + 1) % n]!;
+    return [Math.min(a[0], b[0]), Math.min(a[1], b[1]), Math.max(a[0], b[0]), Math.max(a[1], b[1])] as const;
+  };
+  for (let i = 0; i < n; i++) for (let j = i + 1; j < n; j++) {
+    const a = box(i), b = box(j);
+    const w = Math.min(a[2], b[2]) - Math.max(a[0], b[0]), h = Math.min(a[3], b[3]) - Math.max(a[1], b[1]);
+    if (w < -5e-4 || h < -5e-4) continue;
+    const next = j === i + 1 || (i === 0 && j === n - 1);
+    if (!next || w > 5e-4 || h > 5e-4) return 'the outline crosses itself';     // neighbours share only their corner
+  }
+  return null;
+}
+
 export type VoidCommand = { op: string; [k: string]: unknown };
 export type VoidTarget = { kind: 'void'; fi: number; k: number };
 type Aliases = Map<string, { kind: string; [k: string]: unknown }>;
@@ -59,7 +94,12 @@ export function voidCommand(doc: HouseDocument, c: VoidCommand, aliases: Aliases
   }
   if (given.points != null) {
     if (!Array.isArray(given.points) || given.points.length < 4 || !given.points.every((p) => Array.isArray(p) && p.length === 2)) throw new OpError('points is a list of at least four [x, y], each edge along x or y', 'points');
-    given.points = (given.points as unknown[][]).map((p) => p.map((v) => r3(len(v, 'points', true))));
+    const points = (given.points as unknown[][]).map((p) => p.map((v) => r3(len(v, 'points', true))));
+    // a slanted side is refused by the file's own rules below, with its own words
+    const square = points.every((p, i) => { const q = points[(i + 1) % points.length]!; return p[0] === q[0] || p[1] === q[1]; });
+    const problem = square ? outlineProblem(points) : null;
+    if (problem) throw new OpError(problem, 'points');
+    given.points = points;
   }
   if (given.kind != null && given.kind !== 'void' && given.kind !== 'hatch') throw new OpError('kind is void or hatch', 'kind');
   if (given.guard != null && typeof given.guard !== 'boolean') throw new OpError('guard is true or false (null: the default, a void yes, a hatch no)', 'guard');

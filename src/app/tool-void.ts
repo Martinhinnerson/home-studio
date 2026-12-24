@@ -54,6 +54,11 @@ export class VoidDraw extends Tool {
     guard.el.title = t('A balustrade along the open edges, not along walls');
   }
 
+  /** A rectangle or an outline is under way: handles would be in its way. */
+  get drawing(): boolean { return !!(this.start || this.from || this.pts.length); }
+  /** Nothing under the pointer: it is over a handle. */
+  showNothing(): void { this.showSnap(null); }
+
   reset(): void {
     this.start = this.from = this.to = null;
     this.pts = [];

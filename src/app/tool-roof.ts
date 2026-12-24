@@ -482,6 +482,7 @@ export function roofSection(ed: Editor, s: Selection, done: () => void): HTMLEle
   const run = (cmd: Record<string, unknown>) => { ed.edit((d) => { applyCommands(d, [cmd as EditCommand]); }); done(); };
   const num = (label: string, value: number | null | undefined, unit: string, onSet: (v: number | null) => void) => {
     const i = el('input', { type: 'text', inputmode: 'decimal', 'aria-label': label, value: value === null || value === undefined ? '' : String(r2(value)) }) as HTMLInputElement;
+    i.dataset.step = unit === '°' ? '°' : 'm';          // these show metres whatever the units
     i.onchange = () => { const x = i.value.trim(); if (!x) return onSet(null); const v = Number(x.replace(',', '.')); if (Number.isFinite(v)) onSet(v); };
     return row(label, el('span', { class: 'unit' }, i, el('i', {}, unit)));
   };

@@ -101,6 +101,37 @@ describe('IFC export', () => {
     expect(b.ifc).toBe(a.ifc);
   });
 
+  test('space areas: the net leaves out voids and hatches, the gross is the outline (#502)', async () => {
+    const walls = `walls: [{from: [0, 0], to: [8, 0], outer: true}, {from: [8, 0], to: [8, 6], outer: true}, {from: [8, 6], to: [0, 6], outer: true}, {from: [0, 6], to: [0, 0], outer: true}]`;
+    const { house } = loadHouse(`house: Void test
+floors:
+  - id: ground
+    z: 0
+    ${walls}
+    rooms: [{key: living, rects: [[0, 0, 8, 6]]}]
+  - id: upper
+    z: 2.7
+    ${walls}
+    rooms: [{key: gallery, rects: [[0, 0, 8, 6]]}]
+    voids: [{rect: [0, 0, 3, 4]}, {kind: hatch, rect: [6, 4, 7, 5]}]
+`, { dir: '/', lenient: true });
+    const r = await build(house, { readFile: reader('/'), now: new Date(0) });
+    const { ents } = parse(writeIfc(house, r, { name: 'test', now: new Date(0) }));
+    // the quantities of each space, through IfcRelDefinesByProperties -> IfcElementQuantity
+    const areas = new Map<string, Record<string, number>>();
+    for (const rel of ents.values()) {
+      if (rel.type !== 'IFCRELDEFINESBYPROPERTIES') continue;
+      const [owner, def] = refs(rel.args).slice(-2).map((id) => ents.get(id)!);
+      if (owner.type !== 'IFCSPACE' || def.type !== 'IFCELEMENTQUANTITY') continue;
+      expect(def.args).toContain("'Qto_SpaceBaseQuantities'");
+      const q = refs(def.args).map((id) => ents.get(id)!).filter((e) => e.type === 'IFCQUANTITYAREA');
+      areas.set(/'(gallery|living)'/i.exec(owner.args)![1].toLowerCase(),
+        Object.fromEntries(q.map((e) => [e.args.split(',')[0].replace(/'/g, ''), Number(e.args.split(',')[3])])));
+    }
+    expect(areas.get('gallery')).toEqual({ GrossFloorArea: 48, NetFloorArea: 35 });
+    expect(areas.get('living')).toEqual({ GrossFloorArea: 48, NetFloorArea: 48 });
+  });
+
   const ex = join(homedir(), 'Projects/ha-house3d/examples');
   for (const name of ['small-villa', 'bungalow']) {
     const p = join(ex, name, 'house.yaml');

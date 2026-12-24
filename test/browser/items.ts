@@ -8,7 +8,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { chromium, serveEditor } from './guard.ts';
 
-const shots = process.env.ITEMS_SHOTS ?? await mkdtemp(join(tmpdir(), 'items-shots-'));
+const shots = process.env.ITEMS_SHOTS ?? process.env.SHOTS ?? await mkdtemp(join(tmpdir(), 'items-shots-'));
 await mkdir(shots, { recursive: true });
 const server = serveEditor(() => new Map([['workshop', join(import.meta.dir, '../fixtures/editor')]]));
 const errors: string[] = [];
@@ -69,6 +69,46 @@ try {
   assert.equal(cab.type, 'box');
   assert(Array.isArray(cab.size) && cab.size.length === 3, 'measured size');
   await page.screenshot({ path: join(shots, '1-placed.png') });
+
+  // #341 Recently placed: what was really placed (the Library model at its size, not a plain box), newest first,
+  // once each; a cancelled placement is not remembered; a click places the same again.
+  const recent = async () => {
+    await page.click('#panel-tabs [data-tab=furniture]');
+    return page.locator('.library [data-recent]').evaluateAll((l) => l.map((b) => (b as HTMLElement).dataset.recent!));
+  };
+  const cabKey = `box|lib:cabinet-blue|${cab.size.join('x')}`;
+  assert.deepEqual(await recent(), [cabKey, 'sofa||']);
+  await page.click('[data-place="bed"]');
+  await page.keyboard.press('Escape');
+  assert.deepEqual(await recent(), [cabKey, 'sofa||'], 'a cancelled placement is not remembered');
+  const card = page.locator(`[data-recent="${cabKey}"]`);
+  assert.equal(await card.locator('b').textContent(), await page.locator('.card[data-model="lib:cabinet-blue"]:not([data-recent]) b').last().textContent(), 'its Library name');
+  assert.equal(await card.locator('img').count(), 1, 'its own picture');
+  await card.scrollIntoViewIfNeeded();
+  await page.screenshot({ path: join(shots, '7-recent.png') });
+  const before = (await furniture()).length;
+  await page.click('[data-recent="sofa||"]');
+  p = await point(1.5, 1.5);
+  await page.mouse.click(p.x, p.y);
+  await ready();
+  assert.deepEqual(await recent(), ['sofa||', cabKey], 'the last placed is first, once');
+  await card.click();
+  p = await point(4.5, 2.5);
+  await page.mouse.click(p.x, p.y);
+  await page.waitForFunction((n) => (window as any).studio.ed.raw.floors[0].furniture.length === n, before + 2);
+  const again = (await furniture()).at(-1);
+  assert.deepEqual([again.type, again.model, again.size], ['box', 'lib:cabinet-blue', cab.size]);
+  await page.evaluate(() => { const { ed } = (window as any).studio; ed.undo(); ed.undo(); });
+  await ready();
+  // an old list of type names still works, an entry that is gone is left out, a broken value breaks nothing
+  const store = (v: string) => page.evaluate((v) => localStorage.setItem('home-studio:recent-furniture', v), v);
+  const reopen = async () => { await page.click('#panel-tabs [data-tab=properties]'); return recent(); };
+  await store(JSON.stringify(['bed', 'gone-type', { type: 'box', model: 'lib:gone' }, { type: 'box', piece: 'gone' }]));
+  assert.deepEqual(await reopen(), ['bed||']);
+  await store('{broken');
+  assert.deepEqual(await reopen(), []);
+  assert(await page.locator('[data-place="sofa"]').count(), 'the tab still lists furniture');
+  await page.evaluate(() => (window as any).studio.ed.select((window as any).studio.ed.selectionFrom({ uid: (window as any).studio.ed.raw.floors[0].furniture.find((f: any) => f.model === 'lib:cabinet-blue').id })));
 
   // Properties: size and colour of the (selected) library model go through item.set.
   const uid = await page.evaluate(() => (window as any).studio.ed.selection?.uid as string);

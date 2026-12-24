@@ -16,6 +16,7 @@ import { r3, type P } from './snap.ts';
 import { Tool } from './tool-base.ts';
 import { t } from './i18n.ts';
 import { VoidDraw } from './tool-void.ts';
+import { VoidHandles } from './tool-void-handles.ts';
 
 export type StairKind = 'straight' | 'landing' | 'l' | 'u';
 const DIRS: Record<Side, V2> = { n: [0, 1], s: [0, -1], e: [1, 0], w: [-1, 0] };
@@ -79,6 +80,9 @@ export class StairTool extends Tool {
   /** What is drawn: a stair, or an opening without one. */
   mode: 'stair' | 'void' = 'stair';
   private readonly voids = new VoidDraw(this.ed);
+  private active = false;
+  /** The selected opening's corners and sides (#494), while none is being drawn. */
+  private readonly openings = new VoidHandles(this.ed, () => this.active && this.mode === 'void' && !this.voids.drawing);
   kind: StairKind = 'straight';
   turn: 'left' | 'right' = 'right';
   width = 1.0;
@@ -109,6 +113,7 @@ export class StairTool extends Tool {
         this.cancel(); this.reset(); this.voids.reset(); this.current = null; this.clearHandles();
         this.mode = v as StairTool['mode'];
         this.options(el);
+        this.vp.requestRender();
         bar.hint(this.hint);
         el.dispatchEvent(new Event('change', { bubbles: true }));      // the drawing guide follows the mode
       } });
@@ -165,12 +170,15 @@ export class StairTool extends Tool {
 
   activate(): void {
     super.activate();
+    this.active = true;
+    this.vp.requestRender();
     const s = this.ed.selection;
     this.current = s?.kind === 'stair' && s.path[1] === this.vp.floor ? Number(s.path[3]) : null;
     if (this.mode === 'stair') this.showHandles();
   }
-  deactivate(): void { this.voids.reset(); this.reset(); this.current = null; this.clearHandles(); super.deactivate(); }
+  deactivate(): void { this.active = false; this.openings.cancel(); this.vp.requestRender(); this.voids.reset(); this.reset(); this.current = null; this.clearHandles(); super.deactivate(); }
   cancel(): void {
+    this.openings.cancel();
     this.voids.cancel();
     if (this.grab) { this.grab = null; this.showHandles(); }
   }
@@ -227,7 +235,11 @@ export class StairTool extends Tool {
   dblclick(): void { if (this.mode === 'void') this.voids.dblclick(); }
 
   hover(ev: PointerEvent): void {
-    if (this.mode === 'void') return this.voids.hover(ev);
+    if (this.mode === 'void') {
+      if (this.openings.hovering(ev)) return this.voids.showNothing();
+      this.vp.el.style.cursor = '';
+      return this.voids.hover(ev);
+    }
     if (this.grab) return;
     const s = this.lock(this.snap(ev), ev, this.foot ?? undefined);
     this.showSnap(s);
@@ -354,7 +366,7 @@ export class StairTool extends Tool {
   }
 
   down(ev: PointerEvent): boolean {
-    if (this.mode === 'void') return this.voids.down(ev);
+    if (this.mode === 'void') return this.openings.down(ev) || this.voids.down(ev);
     if (this.foot) return false;
     const h = this.handleAt(ev);
     const st = this.stair();
@@ -365,7 +377,7 @@ export class StairTool extends Tool {
     return true;
   }
   drag(ev: PointerEvent): void {
-    if (this.mode === 'void') return this.voids.drag(ev);
+    if (this.mode === 'void') return this.openings.dragging ? this.openings.drag(ev) : this.voids.drag(ev);
     const g = this.grab, st = this.stair(), p = this.pointerPoint(ev);
     if (!g || !st || !p) return;
     const f = this.dragged(g.handle, g.frame, p);
@@ -382,7 +394,7 @@ export class StairTool extends Tool {
     return Object.keys(cmd).length > 2 ? cmd as EditCommand : null;
   }
   up(ev: PointerEvent, moved: boolean): void {
-    if (this.mode === 'void') return this.voids.up(ev, moved);
+    if (this.mode === 'void') return this.openings.dragging ? this.openings.up(ev, moved) : this.voids.up(ev, moved);
     const g = this.grab, f = this.draft, st = this.stair();
     this.grab = null;
     this.vp.el.style.cursor = '';

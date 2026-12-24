@@ -194,6 +194,9 @@ export function optionBar(el: HTMLElement): OptionBar {
       }
       const unitText = unit === 'm' ? fieldUnit() || undefined : unit;
       input.style.width = width;
+      input.dataset.step = unit === 'm' ? 'length' : unit === '°' ? '°' : 'count';
+      if (min !== undefined) input.dataset.min = String(min);
+      if (max !== undefined) input.dataset.max = String(max);
       input.setAttribute('aria-label', unitText ? `${label} (${unitText})` : label);
       const error = inlineError(input);
       const read = () => readNumber(input.value, { min, max, required, ...(converted ? { unit: 'm' } : {}) });

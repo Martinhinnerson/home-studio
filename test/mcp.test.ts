@@ -1,8 +1,9 @@
 // `home-studio mcp` (#238): the server as a process, spoken to over stdio. Results are compared with the CLI's.
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test';
-import { copyFile, mkdir, mkdtemp, readdir, readFile, rm, symlink, writeFile } from 'node:fs/promises';
+import { copyFile, mkdir, mkdtemp, readdir, readFile, realpath, rm, symlink, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
+import { runJob } from '../src/cli/mcp/job.ts';
 
 const MAIN = resolve(import.meta.dir, '../src/cli/main.ts');
 const FIXTURE = resolve(import.meta.dir, 'fixtures/semantic/house.yaml');   // public
@@ -67,6 +68,9 @@ async function cliIn(input: string, ...args: string[]) {
 const textOf = (r: any) => r.content.filter((c: any) => c.type === 'text').map((c: any) => c.text).join('\n');
 const json = (r: any) => JSON.parse(r.content.find((c: any) => c.type === 'text').text);
 const house = () => join(project, 'house.yaml');
+/** A call's refusal without the process the server starts for it: runJob is all that process runs (job.ts). For many
+ *  refusals at once, beside a real call per tool (#505). */
+const refusal = async (dir: string, tool: string, args: Record<string, any>) => json(await runJob({ tool, args, root: await realpath(dir) })).error?.code;
 
 describe('protocol', () => {
   test('version negotiation, ping, order and the 2026-07-28 probe', async () => {
@@ -376,9 +380,11 @@ describe('proposals', () => {
       await mkdir(resolve(dir, link, '..'), { recursive: true });
       await symlink(name === 'dot' ? elsewhere : name === 'sub' ? join(elsewhere, 'proposals') : name === 'file' ? join(elsewhere, 'stolen') : join(base, 'nowhere'), join(dir, link));
       const c = await start(dir, '--write').init();
+      // creating through the server, the rest as the server's process runs them
+      expect([name, json(await c.call('proposal', { ...create, expect: revision })).error?.code]).toEqual([name, 'path_refused']);
       for (const args of [{ ...create, expect: revision }, { action: 'list' }, { action: 'show', id }, { action: 'check', id, rebase: true },
         { action: 'accept', id, expect: revision }, { action: 'reject', id }, { action: 'undo', id }]) {
-        expect([name, args.action, json(await c.call('proposal', args)).error?.code]).toEqual([name, args.action, 'path_refused']);
+        expect([name, args.action, await refusal(dir, 'proposal', args)]).toEqual([name, args.action, 'path_refused']);
       }
       expect((await readFile(file)).equals(before)).toBe(true);
       await c.close();
@@ -515,14 +521,16 @@ describe('the project folder is the limit', () => {
     const c = await start(project, '--write').init();
     const revision = json(await c.call('inspect')).revision;   // the same bytes as the secret: only the path refuses it
     const ops = [{ op: 'move', id: 'sofa', at: [2, 1] }];
+    const tools = [['inspect', {}], ['query', { command: 'violations' }], ['health', {}], ['preview', {}],
+      ['dry_run', { ops }], ['apply', { ops, expect: revision }], ['proposal', { action: 'list' }]] as const;
     for (const name of ['../outside/secret.yaml', join(outside, 'secret.yaml'), 'sub/../../outside/secret.yaml', '../outside/none.yaml',
       'link.yaml', 'linkdir/secret.yaml', 'notes.txt', '/etc/hosts']) {
-      await Promise.all(([['inspect', {}], ['query', { command: 'violations' }], ['health', {}], ['preview', {}],
-        ['dry_run', { ops }], ['apply', { ops, expect: revision }], ['proposal', { action: 'list' }]] as const).map(async ([tool, args]) => {
-        const r = await c.call(tool, { ...args, house: name });
-        expect([name, tool, json(r).error?.code]).toEqual([name, tool, 'path_refused']);
-      }));
+      for (const [tool, args] of tools) expect([name, tool, await refusal(project, tool, { ...args, house: name })]).toEqual([name, tool, 'path_refused']);
     }
+    // and every tool through the server
+    await Promise.all(tools.map(async ([tool, args]) => {
+      expect([tool, json(await c.call(tool, { ...args, house: 'linkdir/secret.yaml' })).error?.code]).toEqual([tool, 'path_refused']);
+    }));
     expect(await readFile(join(outside, 'secret.yaml'), 'utf8')).toBe(secret);
     // a link inside the folder reads, but is not written through (as `edit` refuses it)
     expect(json(await c.call('inspect', { house: 'alias.yaml' })).revision).toBe(revision);

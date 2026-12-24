@@ -7,6 +7,7 @@ import { elements, showOne } from './find-select.ts';
 import { CATEGORY_NAMES, missingFromTwin, type Entry } from './missing-rows.ts';
 import { loadTwinSnapshot, onTwinSnapshot, twinSnapshot } from './twin-data.ts';
 import { h } from './panel.ts';
+import { collapsible } from './panel-layout.ts';
 import { t } from './i18n.ts';
 
 let open = false, watching = false;
@@ -17,7 +18,9 @@ export function missingSection(ed: Editor, rerender: () => void): HTMLElement | 
   if (!watching) { watching = true; onTwinSnapshot(() => { if (open) rerender(); }); }
   const m = missingFromTwin(now.house, ed.raw, twinSnapshot());
   const box = h('details', { class: 'missing' }) as HTMLDetailsElement;
-  box.open = open;
+  collapsible(box, 'ha-missing');
+  if (box.open && !open) void loadTwinSnapshot();
+  open = box.open;
   box.append(h('summary', {}, t('Not linked to Home Assistant · {n}', { n: m.missing })));
   box.ontoggle = () => {
     if (box.open === open) return;

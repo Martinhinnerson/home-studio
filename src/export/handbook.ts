@@ -14,6 +14,7 @@ import { instanceInfo } from '../core/inventory.ts';
 import { exportFilter, type ObjectRecord, type Records } from '../core/records.ts';
 import type { Renovation } from '../core/renovation.ts';
 import { roomGeometry } from '../geom/room-geometry.ts';
+import { roomFloorArea } from '../geom/stairwell.ts';
 import { Materials } from '../geom/materials.ts';
 import { drawingSet } from './drawing-set.ts';
 import { sheetSet } from './sheets.ts';
@@ -126,12 +127,17 @@ export function handbook(input: HandbookInput): Handbook {
   const rooms = roomsSchedule(raw, h);
   const area = rooms.totals?.[2]?.v;
   const geo = raw?.site?.geo ?? (raw?.site?.latitude != null ? { lat: raw.site.latitude, lon: raw.site.longitude } : null);
+  // rooms with a void or hatch in their floor (#475): the areas here are what is left, said as the inspector does
+  const opened = h.floors.flatMap((f) => f.rooms.flatMap((room) => {
+    const a = roomFloorArea(f, room);
+    return a.open > 0.005 ? [`${f.name || f.id}, ${room.name || room.key}: ${a.area.toFixed(2)} m² outline, less ${a.open.toFixed(2)} m² open (voids and hatches).`] : [];
+  }));
   const cover: Fact[] = [
     ...(input.address ? [{ label: 'Address', value: val(input.address, ['location']) }] : []),
     ...(geo?.lat != null ? [{ label: 'Position', value: val(`${geo.lat}, ${geo.lon}`, ['location']) }] : []),
     { label: 'Floors', value: val(h.floors.map((f) => f.name || f.id).join(', ')) },
     { label: 'Rooms', value: val(rooms.rows.length) },
-    { label: 'Floor area', value: val(`${area} m²`) },
+    { label: 'Floor area', value: val(`${area} m²${opened.length ? ' (floor voids and hatches left out)' : ''}`) },
   ];
 
   // plans
@@ -148,7 +154,7 @@ export function handbook(input: HandbookInput): Handbook {
   // rooms and finishes, a wall face at a time
   if (want.has('rooms')) {
     const roomTable: Table = { title: 'Rooms', columns: ['Floor', 'Room', 'Area m²', 'Perimeter m', 'Ceiling m', 'Floor finish'], num: [2, 3, 4],
-      rows: rooms.rows.map((r) => ({ cells: [val(r[0].v), val(r[1].v), val(r[2].v), val(r[3].v), val(r[4].v), val(r[5].v === '—' ? '—' : matName(String(r[5].v)))] })), note: rooms.note };
+      rows: rooms.rows.map((r) => ({ cells: [val(r[0].v), val(r[1].v), val(r[2].v), val(r[3].v), val(r[4].v), val(r[5].v === '—' ? '—' : matName(String(r[5].v)))] })), note: [rooms.note, ...opened].join(' ') };
     const faces: Row[] = [];
     h.floors.forEach((f, fi) => f.walls.forEach((w) => {
       const { origin: a, u, length, thickness } = wallAxis(w);
@@ -296,10 +302,10 @@ export function handbook(input: HandbookInput): Handbook {
     const rows: Row[] = ids.map((id) => {
       const m = mats.get(id), spec = (raw?.materials?.[id] ?? {}) as any, u = used.get(id), p = spec.paint;
       return { cells: [val(m.name, undefined, { swatch: m.color }), val(id), val(m.color), val(spec.pattern ?? spec.like ?? ''), val(p ? `${p.vendor} ${p.code}${p.name ? ` ${p.name}` : ''}` : ''), val(p?.ncs ?? ''),
-        val(u?.[1].v ?? ''), val(u?.[2].v ?? ''), val(u?.[3].v ?? '')] };
+        val(u?.[4]?.v ?? u?.[1].v ?? ''), val(u?.[2].v ?? ''), val(u?.[3].v ?? '')] };
     });
     sections.push({ id: 'materials', title: 'Materials and paint', intro: 'Every material the rooms use or the house defines, with its paint where one is named.', facts: [],
-      tables: [{ title: 'Materials', columns: ['Material', 'Id', 'Colour', 'Pattern', 'Paint', 'NCS', 'Floor m²', 'Wall m²', 'Rooms'], num: [6, 7], rows, note: fin.note }], figures: [] });
+      tables: [{ title: 'Materials', columns: ['Material', 'Id', 'Colour', 'Pattern', 'Paint', 'NCS', 'Floor m²', 'Wall m²', 'Rooms'], num: [6, 7], rows, note: fin.columns.length > 4 ? 'Wall area is the faces that look into a room, net of door and window openings. Outer faces are not counted. Floor area leaves out floor voids and hatches.' : fin.note }], figures: [] });
   }
 
   // photos: images the house file names, and (owner) the records' photos

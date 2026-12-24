@@ -82,6 +82,8 @@
         <label class="r">Theme <select id="theme-choice"><option value="system">System</option><option value="light">Light</option><option value="dark">Dark</option></select></label>
         <label class="r">Language <select id="language-choice"><option value="en">English</option><option value="sv">Svenska</option></select></label>
         <label class="r">Units <select id="units-choice"><option value="m">Metres</option><option value="cm">Centimetres</option><option value="mm">Millimetres</option><option value="ft-in">Feet and inches</option><option value="ft">Feet, decimals</option></select></label>
+        <div class="head">Side panel</div>
+        <button type="button" id="reset-panel-layout">Reset panel layout</button>
       </div>
     </div>
   </header>
@@ -182,6 +184,7 @@
     </section>
     </div>
     <aside id="panel">
+      <div id="panel-divider" role="separator" aria-orientation="vertical" tabindex="0" aria-label="Width of the side panel" title="Drag to resize the side panel; double-click resets"></div>
       <div id="panel-head">
       <div id="panel-tabs" role="tablist" aria-label="Panel">
         <button role="tab" data-tab="properties" aria-selected="false">Properties</button>

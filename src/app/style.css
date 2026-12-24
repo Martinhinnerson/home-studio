@@ -233,7 +233,12 @@ svg.i.caret { width: 14px; height: 14px; }
 #file-button[aria-expanded=true], #tools #tools-more[aria-expanded=true]:not(.on) { background: var(--soft); }
 
 /* main: the tool rail | the context bar over the viewport | the panel */
-main { grid-template-columns: 64px minmax(0, 1fr) 320px; }
+main { grid-template-columns: 64px minmax(0, 1fr) var(--panel-w, 320px); }
+/* the divider that resizes the side panel (#348, panel-layout.ts); the phone's sheet has none */
+#panel { position: relative; }
+#panel-divider { position: absolute; top: 0; bottom: 0; left: 0; width: 7px; z-index: 5; cursor: col-resize; touch-action: none; }
+#panel-divider:hover, #panel-divider.dragging, #panel-divider:focus-visible { background: color-mix(in srgb, var(--btn-on) 45%, transparent); outline: none; }
+@media (max-width: 820px) { #panel-divider { display: none; } }
 #tools { background: var(--panel); border-right: 1px solid var(--line); display: flex; flex-direction: column; align-items: center; gap: 2px; padding: 8px 0; overflow-y: auto; }
 #tools button { position: relative; width: 54px; display: flex; flex-direction: column; align-items: center; gap: 2px; padding: 7px 0 5px; border: 0; background: transparent; border-radius: 10px; font-size: 11px; line-height: 1.2; color: var(--fg); text-align: center; flex: none; }
 #tools button svg.i { width: 21px; height: 21px; }

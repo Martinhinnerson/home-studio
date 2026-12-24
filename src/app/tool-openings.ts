@@ -154,6 +154,21 @@ export class OpeningTool extends Tool {
     this.add(h.wall.src, { centre: +this.slider.centreAt(h.wall, h.t, width, ev.altKey, this.tol(10)).toFixed(3) }, width, h.side);
   }
 
+  /** A door or window where the pointer is, from the canvas menu (#332): as a click with this tool. Returns why not. */
+  addAt(kind: 'door' | 'window', ev: PointerEvent): string | null {
+    const h = wallHit(this.ed, ev, this.walls);
+    if (!h) return t('There is no wall here.');
+    const raw = this.ed.doc!.get(this.ed.doc!.pathOf(h.wall.src)) as any;
+    if (openingAt(raw, h.t) >= 0) return t('There is already an opening here.');
+    const was = this.kind;
+    this.kind = kind;
+    const width = Math.min(this.widthFor(kind), dist(h.wall.from, h.wall.to));
+    this.ov.clearNote();
+    const ok = this.add(h.wall.src, { centre: +this.slider.centreAt(h.wall, h.t, width, false, this.tol(10)).toFixed(3) }, width, h.side);
+    this.kind = was;
+    return ok ? null : this.ov.noteText ?? t('the change was refused');
+  }
+
   private add(src: string, at: OffsetAt, width: number, side = 0): boolean {
     const cmd = { op: 'opening.add', wall: src, kind: this.kind, width: +width.toFixed(3), ...at } as EditCommand;
     // a door opens towards the side it was added from

@@ -1,3 +1,4 @@
+import { collapsible } from './panel-layout.ts';
 import { displayUnits, showLength } from '../core/display-units.ts';
 import { Box3, Vector3 } from 'three';
 import type { Editor, Selection } from './editor.ts';
@@ -53,7 +54,7 @@ export function infoSection(ed: Editor, path: Path, raw: any, s: Selection | nul
   const details = document.createElement('details');
   const summary = document.createElement('summary');
   summary.textContent = t('Properties, links & notes');
-  details.open = !!raw.info;
+  collapsible(details, 'info', !!raw.info);
   details.append(summary);
   section.append(details);
   const root = [...path,'info'];

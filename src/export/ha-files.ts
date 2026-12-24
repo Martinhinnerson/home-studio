@@ -1,8 +1,9 @@
-// The files beside house.glb and twin.json that make Home Assistant create sensors: derived-entities.json (K8,
-// #285) and sun.json (K10, #287). One function for `home-studio publish` (src/cli/publish.ts) and for Publish in
-// the Home Assistant panel (#490: the build worker, or the page without one), so both send the same files under the
-// same conditions. Each exists only when the house opts in; the integration keeps every version in a folder of its
-// own, so a house that stops opting in publishes a version without the file.
+// The files beside house.glb and twin.json that a publish sends: building.json (the building data per floor, for
+// drawings; always, #497), and those that make Home Assistant create sensors: derived-entities.json (K8, #285) and
+// sun.json (K10, #287). One function for `home-studio publish` (src/cli/publish.ts) and for Publish in the Home
+// Assistant panel (#490: the build worker, or the page without one), so both send the same files under the same
+// conditions. The sensor files exist only when the house opts in; the integration keeps every version in a folder
+// of its own, so a house that stops opting in publishes a version without the file.
 import { neighbours } from '../build.ts';
 import { derivedPayload, DERIVED_FILE } from '../core/derived-entities.ts';
 import type { House } from '../core/spec.ts';
@@ -24,13 +25,17 @@ export interface HaExtraOptions {
   readFile: ReadFile;
   /** When the sun table is computed (ISO). */
   now: string;
+  /** build()'s `building`: building.json. */
+  building: Record<string, unknown>;
 }
+
+export const BUILDING_FILE = 'building.json';
 
 const json = (v: unknown) => new TextEncoder().encode(JSON.stringify(v, null, 1));
 
 /** `raw` is the house file as parsed (HouseDocument.raw()), `house` the normalized house the build is made of. */
 export async function haExtraFiles(house: House, raw: unknown, o: HaExtraOptions): Promise<HaExtraFiles> {
-  const out: HaExtraFiles = { files: new Map(), unresolved: [] };
+  const out: HaExtraFiles = { files: new Map([[BUILDING_FILE, json(o.building)]]), unresolved: [] };
   // deterministic (no clock), so it never changes a version alone
   if (house.ha_entities || house.ha_sensors?.some((d) => d.publish)) out.files.set(DERIVED_FILE, json(derivedPayload(house, raw, { draft: true })));
   if (house.ha_entities?.sun?.length) {

@@ -30,7 +30,7 @@ try {
     await page.reload();
     await page.waitForFunction(() => (window as any).studio?.vp.ao?.rt.width > 1);
     // the sky must not change with AO on: a patch of it, mean colour, within a few levels
-    await menu.click();                       // close the Settings menu
+    assert(!(await page.locator('#settings-menu').isVisible()));     // closed after the reload
     await page.locator('#site').click();      // surroundings off, then on again: the view changes, the sky must not
     await page.locator('#site').click();
     await page.waitForTimeout(500);

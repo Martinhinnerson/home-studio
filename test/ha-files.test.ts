@@ -1,4 +1,5 @@
-// The files that make Home Assistant sensors (#490): the panel's Publish gets the same ones as `home-studio publish`.
+// The files beside house.glb and twin.json (building.json #497, the sensor files #490): the panel's Publish gets the
+// same ones as `home-studio publish`.
 // Here the page's own path (no worker); test/browser/panel-publish.ts goes through the build worker.
 import { afterAll, expect, test } from 'bun:test';
 import { mkdtempSync, rmSync, statSync, writeFileSync } from 'node:fs';
@@ -13,7 +14,7 @@ import { sensorHouse } from './ha-files-fixture.ts';
 const tmp: string[] = [];
 afterAll(() => tmp.forEach((d) => rmSync(d, { recursive: true, force: true })));
 const dec = (b: Uint8Array) => new TextDecoder().decode(b);
-const EXTRA = ['derived-entities.json', 'sun.json'];
+const EXTRA = ['building.json', 'derived-entities.json', 'sun.json'];
 // a square east of the south window, 30 m high
 const NEIGHBOURS = JSON.stringify({ type: 'FeatureCollection', features: [{ type: 'Feature', properties: { height: 30 },
   geometry: { type: 'Polygon', coordinates: [[[18.1002, 59.2999], [18.1004, 59.2999], [18.1004, 59.3001], [18.1002, 59.3001], [18.1002, 59.2999]]] } }] });
@@ -36,9 +37,9 @@ for (const [what, text, expected] of [
   ['with a location and every opt-in', sensorHouse(), EXTRA],
   ['with neighbours that shade', sensorHouse({ context: true }), EXTRA],
   ['without a location', sensorHouse({ geo: false }), EXTRA],
-  ['with room sensors only', sensorHouse({ entities: 'ha_entities:\n  room: [area]\n' }), ['derived-entities.json']],
-  ['with a published spatial sensor only', sensorHouse({ entities: 'ha_sensors:\n  - {id: open, name: Open windows, kind: count, select: {element: window}, publish: true}\n' }), ['derived-entities.json']],
-  ['without any opt-in', sensorHouse({ entities: '' }), []],
+  ['with room sensors only', sensorHouse({ entities: 'ha_entities:\n  room: [area]\n' }), ['building.json', 'derived-entities.json']],
+  ['with a published spatial sensor only', sensorHouse({ entities: 'ha_sensors:\n  - {id: open, name: Open windows, kind: count, select: {element: window}, publish: true}\n' }), ['building.json', 'derived-entities.json']],
+  ['without any opt-in', sensorHouse({ entities: '' }), ['building.json']],
 ] as const) {
   test(`the page makes the same files as the CLI, ${what}`, async () => {
     const r = await both(text);
@@ -47,7 +48,7 @@ for (const [what, text, expected] of [
     for (const n of r.names) {
       expect(dec(r.pair.ha!.files.get(n)!)).toBe(dec(r.cli.files.get(n)!));
       expect((HA_PUBLISH_FILES as readonly string[]).includes(n)).toBe(true);
-      expect(JSON.parse(dec(r.pair.ha!.files.get(n)!)).revision).toBe(r.pair.buildId);
+      if (n !== 'building.json') expect(JSON.parse(dec(r.pair.ha!.files.get(n)!)).revision).toBe(r.pair.buildId);
     }
     expect(r.pair.buildId).toBe(r.cli.manifest.buildId);
   });

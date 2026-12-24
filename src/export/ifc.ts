@@ -19,6 +19,7 @@ import type { BimFloor, BimWall, BuildResult, SceneNode } from '../geom/scene.ts
 import { faceNormal, type V3 } from '../geom/mesh.ts';
 import { triangulate } from '../geom/triangulate.ts';
 import { makeElements, makeWalls, pyRound } from './elements.ts';
+import { roomFloorArea } from '../geom/stairwell.ts';
 
 export interface IfcOptions {
   name: string;                  // the project / file name
@@ -394,13 +395,16 @@ export function writeIfc(house: House, built: Pick<BuildResult, 'nodes' | 'build
     }
 
     // rooms
+    const floor = house.floors.find((f) => f.id === key);
     for (const r of fl.rooms) {
       const id = `room:${key}:${r.key}`;
       const prisms = r.points && r.points.length >= 3 ? [m.prism(r.points, 0, ceiling)]
         : r.rects.map(([x0, y0, x1, y1]) => m.box(x0, y0, x1, y1, 0, ceiling));
       const sp = m.root('IFCSPACE', id, r.label, null, null, m.place(place), m.shape(prisms), r.label, en('ELEMENT'), en('INTERNAL'), null);
       const area = r.points && r.points.length >= 3 ? polyArea(r.points) : r.rects.reduce((s, [x0, y0, x1, y1]) => s + (x1 - x0) * (y1 - y0), 0);
-      m.area(sp, id, 'Qto_SpaceBaseQuantities', { NetFloorArea: pyRound(area, 2) });
+      // net leaves out the floor's voids and hatches (#502); stairwells stay in, as in the editor's room areas
+      const open = floor ? roomFloorArea(floor, r).open : 0;
+      m.area(sp, id, 'Qto_SpaceBaseQuantities', { GrossFloorArea: pyRound(area, 2), NetFloorArea: pyRound(area - open, 2) });
       props(sp, id, { ElementId: id, FloorElementId: `floor:${key}:${r.key}`, Source: r.src, HAArea: r.area ?? undefined,
         AreaWithHeadroom190: r.area_190 !== undefined ? { kind: 'IFCAREAMEASURE', v: r.area_190 } : undefined });
       m.root('IFCRELAGGREGATES', `${id}/agg`, null, null, st.ref, [sp]);

@@ -13,6 +13,11 @@ export class History<T = unknown> {
     this.redoStack = [];
   }
 
+  /** The version the next undo goes back to. */
+  get top(): string | undefined { return this.undoStack.at(-1)?.text; }
+  /** Forget the newest step without keeping it for redo: a gesture that was taken back. */
+  drop(): void { this.undoStack.pop(); }
+
   get changes() { return this.undoStack.map(step => step.change).reverse(); }
 
   undo(current: string, count = 1): string | null {

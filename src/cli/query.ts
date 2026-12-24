@@ -14,6 +14,7 @@ import { spatialQuery, spatialHelp, SPATIAL_SUBS, SPATIAL_FLAGS } from './spatia
 import type { Floor, House, Item, P2, Site, Terrain } from '../core/spec.ts';
 import { CATALOGUE } from '../app/catalogue.ts';
 import { roomGeometry, type RoomGeometry } from '../geom/room-geometry.ts';
+import { roomFloorArea } from '../geom/stairwell.ts';
 import { groundAt, solveTerrain } from '../geom/terrain.ts';
 import { pointAt, wallFrame } from '../geom/openings.ts';
 import {
@@ -214,7 +215,9 @@ function contents(ctx: Ctx, target: string, floor?: string) {
         openings.push({ id: src, type: o.type, offset: r3(o.offset), width: r3(o.width), also: also.length ? also : undefined, certainty: certaintyField(ctx.marks.get(src)) });
       });
     });
-    matches.push({ floor: fid, room: room.key, name: room.name, area: room.area, bounds: room.bounds, items, openings });
+    // `area` stays the outline's; a floor with a void or hatch in this room also says what is left (#475)
+    const own = f.rooms.find(r => r.key === want), cut = own && roomFloorArea(f, own);
+    matches.push({ floor: fid, room: room.key, name: room.name, area: room.area, ...(cut && cut.open > 0.005 ? { open: r3(cut.open), net: r3(cut.net) } : {}), bounds: room.bounds, items, openings });
   }
   if (!matches.length) throw new QueryError(`no room ${target}. Rooms: ${[...ctx.rooms].flatMap(([f, rs]) => rs.map(r => f + '/' + r.key)).join(', ')}`, 4);
   return { matches };
@@ -367,7 +370,7 @@ function textBody(command: string, r: any): string {
   const out: string[] = [];
   for (const m of r.matches) {
     if (command === 'contents') {
-      out.push(`${m.floor}/${m.room} "${m.name}" ${m.area ?? '?'} m² [${m.bounds?.map(f2).join(',')}]`);
+      out.push(`${m.floor}/${m.room} "${m.name}" ${m.area ?? '?'} m²${m.open ? ` (net ${m.net} m², less ${m.open} open)` : ''} [${m.bounds?.map(f2).join(',')}]`);
       for (const i of m.items) out.push(`  ${i.id} ${i.kind} ${i.type} @${pt(i.at)}${sg(i, 'position')}${i.rot ? ' rot' + i.rot + sg(i, 'rot') : ''}${i.size ? ' ' + f2(i.size[0]) + 'x' + f2(i.size[1]) + 'x' + f2(i.size[2]) + sg(i, 'size') : ''}${i.z ? ' z' + f2(i.z) : ''}${i.boundary ? ' also ' + i.boundary.join(',') : ''}${tilde(i.approx)}`);
       for (const o of m.openings) out.push(`  ${o.id} ${o.type} off ${f2(o.offset)}${sg(o, 'offset')} w ${f2(o.width)}${sg(o, 'width')}${o.also ? ' also ' + o.also.join(',') : ''}`);
       if (!m.items.length && !m.openings.length) out.push('  (empty)');

@@ -523,6 +523,31 @@ export class Viewport {
     this.controls.update();
   }
 
+  /** Where the camera is, and the other view's saved one, to come back to (#345). */
+  keepCamera() {
+    const pose = () => ({ target: this.controls.target.clone(), position: this.camera.position.clone(), floorZ: this.floorZ(), fov: this.persp.fov });
+    return { mode: this.mode, pose: pose(), views: new Map(this.views), ortho: { top: this.ortho.top, bottom: this.ortho.bottom, zoom: this.ortho.zoom } };
+  }
+
+  /** False when there is nothing saved for the view shown now (it was not visited before). */
+  restoreCamera(kept: ReturnType<Viewport['keepCamera']>): boolean {
+    this.glide = null;
+    this.views.clear();
+    for (const [k, v] of kept.views) this.views.set(k, v);
+    Object.assign(this.ortho, kept.ortho);
+    this.fitOrtho();
+    if (kept.mode !== this.mode) this.views.set(kept.mode, kept.pose);
+    const to = kept.mode === this.mode ? kept.pose : this.views.get(this.mode);
+    if (!to) return false;
+    const dy = this.floorZ() - to.floorZ;
+    this.controls.target.copy(to.target).y += dy;
+    this.camera.position.copy(to.position).y += dy;
+    if (this.mode !== 'plan') { this.persp.fov = to.fov; this.persp.updateProjectionMatrix(); }
+    this.controls.update();
+    this.requestRender();
+    return true;
+  }
+
   /** Choose the Site level (on) or go back to the floor looked at (off). */
   /** Choose the roof level (#423): the floor under it stays the viewed floor, the house shows whole with its roofs. */
   setRoof(on: boolean): void {
@@ -813,6 +838,11 @@ export class Viewport {
     }
     ray.at((near + far) / 2, p);
     return [p.x, -p.z];
+  }
+
+  /** How far a house point is from the camera. */
+  eyeDistance(p: [number, number, number]): number {
+    return this.camera.position.distanceTo(new THREE.Vector3(p[0], p[2], -p[1]));
   }
 
   /** The nearest visible object under the pointer that tells what it is (src or uid, or a wall's or

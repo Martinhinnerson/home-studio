@@ -16,6 +16,7 @@ import { dist, type P } from './snap.ts';
 import { Tool } from './tool-base.ts';
 import { WallTool } from './tool-walls.ts';
 import { WallHandles } from './tool-wall-handles.ts';
+import { VoidHandles } from './tool-void-handles.ts';
 import { OpeningTool } from './tool-openings.ts';
 import { RoomTool } from './tool-rooms.ts';
 import { PaintTool } from './tool-paint.ts';
@@ -43,12 +44,15 @@ export class SelectTool extends MoveTool {
   readonly box = new BoxSelect(this.ed);
   /** A selected wall's ends and middle drag (#354). */
   private readonly handles = new WallHandles(this.ed, (cmds) => this.commit(cmds));
+  /** A selected floor opening's corners and sides (#494). */
+  private readonly openings = new VoidHandles(this.ed, () => this.handling);
+  private handling = false;
   /** What was selected before the press: an Alt-click goes on from there. */
   private before: Selection[] = [];
   /** The pointer's last place, waiting for the next frame to be outlined. */
   private over: PointerEvent | null = null;
 
-  activate(): void { super.activate(); this.points.activate(); this.handles.show(true); }
+  activate(): void { super.activate(); this.points.activate(); this.handles.show(true); this.handling = true; }
 
   /** A floor or the ground is not a thing to the Select tool (#366), except at the Site level, or a room when the
    *  plan's layers say rooms are picked first. */
@@ -59,6 +63,9 @@ export class SelectTool extends MoveTool {
     if (s && !this.passes(s) && !(s.kind === 'void' && room)) return s;     // a room's name over an opening is the room's
     return room ? this.ed.selectionFrom({ src: room }) : null;
   }
+
+  /** What a right click takes (#332): as a click, but a floor or the ground too. */
+  thingAt(ev: MouseEvent): Selection | null { return this.vp.roof ? this.ed.pickSelection(ev) : this.target(ev as PointerEvent) ?? this.ed.pickSelection(ev); }
 
   private isSelected(s: Selection): boolean {
     return this.ed.selected.some((x) => refOf(x) === refOf(s));
@@ -87,7 +94,7 @@ export class SelectTool extends MoveTool {
   }
   hover(ev: PointerEvent): void {
     if (this.vp.roof) return this.ed.hover(this.ed.pickSelection(ev));
-    if (this.handles.hover(ev)) return this.leave();
+    if (this.handles.hover(ev) || this.openings.hovering(ev)) return this.leave();
     super.hover(ev);
     // once a frame: in 3D each look under the pointer casts a ray through the model
     if (!this.over) requestAnimationFrame(() => {
@@ -112,6 +119,7 @@ export class SelectTool extends MoveTool {
     if (ev.shiftKey || this.box.armed) return this.box.begin(ev);
     // a floor or the ground selected from a floor view does not move with a drag: that moves the view (#366)
     this.points.bodyDrags = !this.passes(this.ed.selection);
+    if (this.openings.down(ev)) return true;
     this.grabbing = this.points.down(ev);
     if (this.grabbing || this.handles.down(ev) || this.pressHandle(ev)) return true;
     // an end of the selected section line (#439)
@@ -137,6 +145,7 @@ export class SelectTool extends MoveTool {
     if (sectionLines(this.ed)?.dragging) sectionLines(this.ed)!.drag(ev);
     else if (autoDims(this.ed)?.dragging) autoDims(this.ed)!.drag(ev);
     else if (this.handles.dragging) this.handles.drag(ev);
+    else if (this.openings.dragging) this.openings.drag(ev);
     else if (this.grabbing) this.points.drag(ev);
     else if (this.box.active) this.box.move(ev);
     else super.drag(ev);
@@ -145,12 +154,13 @@ export class SelectTool extends MoveTool {
     if (sectionLines(this.ed)?.dragging) { sectionLines(this.ed)!.up(moved); return this.showSnap(null); }
     if (autoDims(this.ed)?.dragging) return autoDims(this.ed)!.up(moved);
     if (this.handles.dragging) { this.handles.up(ev, moved); if (!moved && ev.altKey) this.click(ev); return; }
+    if (this.openings.dragging) { this.openings.up(ev, moved); if (!moved && ev.altKey) this.click(ev); return; }
     if (this.grabbing) { this.grabbing = false; return this.points.up(ev, moved); }
     if (this.box.active) { if (moved) return this.box.end(); this.box.cancel(); return this.click(ev); }
     super.up(ev, moved);
   }
-  cancel(): void { this.grabbing = false; this.handles.cancel(); this.box.cancel(); this.points.cancel(); autoDims(this.ed)?.cancel(); sectionLines(this.ed)?.cancel(); super.cancel(); }
-  deactivate(): void { typeLength(this.ed).close(); this.leave(); this.handles.show(false); this.grabbing = this.box.armed = false; this.box.cancel(); this.points.deactivate(); autoDims(this.ed)?.select(null); sectionLines(this.ed)?.select(null); super.deactivate(); }
+  cancel(): void { this.grabbing = false; this.handles.cancel(); this.openings.cancel(); this.box.cancel(); this.points.cancel(); autoDims(this.ed)?.cancel(); sectionLines(this.ed)?.cancel(); super.cancel(); }
+  deactivate(): void { typeLength(this.ed).close(); this.leave(); this.handles.show(false); this.handling = false; this.openings.cancel(); this.grabbing = this.box.armed = false; this.box.cancel(); this.points.deactivate(); autoDims(this.ed)?.select(null); sectionLines(this.ed)?.select(null); super.deactivate(); }
   click(ev: PointerEvent): void {
     if (this.vp.roof) return this.ed.select(this.ed.pickSelection(ev));
     if (ev.altKey) {

@@ -10,14 +10,12 @@ import { addEarlier, applyList, applyReplacement, cancelReplacement, checkReplac
 import { provenanceRows, provenanceTarget, setProvenance, type Target } from './provenance-logic.ts';
 import { t, tn } from './i18n.ts';
 import { h } from './panel.ts';
+import { collapsible } from './panel-layout.ts';
 
-/** The sections opened by hand: the panel is drawn again after every edit, and they stay open. */
-const opened = new Set<string>();
+/** A section folded until opened; how it was left is remembered (#336). */
 export function folded(id: string, title: string): HTMLDetailsElement {
-  const el = h('details', { class: 'history-sec', 'data-history': id, ...(opened.has(id) ? { open: '' } : {}) }) as HTMLDetailsElement;
-  const summary = h('summary', {}, title);
-  summary.addEventListener('click', () => { if (el.open) opened.delete(id); else opened.add(id); });
-  el.append(summary);
+  const el = collapsible(h('details', { class: 'history-sec', 'data-history': id }) as HTMLDetailsElement, `history:${id}`);
+  el.append(h('summary', {}, title));
   return el;
 }
 

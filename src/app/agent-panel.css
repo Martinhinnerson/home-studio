@@ -1,7 +1,7 @@
 /* The chat dock (agent-panel.ts): a column beside the canvas, the panel's place on a narrower window, a sheet on a phone. */
 #chat { display: flex; flex-direction: column; min-width: 0; min-height: 0; background: var(--panel); border-left: 1px solid var(--line); }
 #toolbar #chat-button.on { background: var(--soft); color: var(--accent-text); border-color: var(--line); }
-main.chat-open { grid-template-columns: 64px minmax(0, 1fr) 320px 340px; }
+main.chat-open { grid-template-columns: 64px minmax(0, 1fr) var(--panel-w, 320px) 340px; }
 body.rendering #chat { display: none !important; }
 body.rendering > main.chat-open { grid-template-columns: 64px minmax(0, 1fr); }
 

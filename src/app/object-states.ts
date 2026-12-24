@@ -43,6 +43,7 @@ class Marks {
     this.list.push({ path, floor: path[0] === 'floors' ? String(raw.floors[path[1]]?.id) : null, id: isObj(value) && value.id != null && value.id !== '' ? String(value.id) : null,
       value: structuredClone(value), host: hostOf(raw, path), label, present: true });
   }
+  clone(): Marks { const m = new Marks(); m.list = this.list.map(k => ({ ...k })); return m; }
   delete(path: Path): void { const p = key(path); this.list = this.list.filter(k => key(k.path) !== p); }
 
   /** The places where this kind of thing can be, now. */
@@ -98,6 +99,11 @@ export class ObjectStates {
   private hiddenMarks = new Marks();
   private lockedMarks = new Marks();
   private hiddenRefs = new Set<string>();
+  /** the isolated room (#345): what it hides, and what was hidden before it, to put back */
+  private roomMarks = new Marks();
+  private saved: { marks: Marks; isolated: boolean } | null = null;
+  room: { src: string; name: string } | null = null;
+  private raw: any = null;
   /** the last hide was "show only the selection" */
   isolated = false;
   /** counts changes of what is hidden, for caches made from it */
@@ -105,7 +111,7 @@ export class ObjectStates {
 
   get hidden(): number { return this.hiddenMarks.present.length; }
   get locked(): number { return this.lockedMarks.present.length; }
-  clear(): void { this.hiddenMarks = new Marks(); this.lockedMarks = new Marks(); this.hiddenRefs.clear(); this.isolated = false; this.version++; }
+  clear(): void { this.hiddenMarks = new Marks(); this.roomMarks = new Marks(); this.saved = null; this.room = null; this.lockedMarks = new Marks(); this.hiddenRefs.clear(); this.isolated = false; this.version++; }
 
   /** Hide things. A door or window belongs to its wall: it is not hidden alone. Returns how many were hidden. */
   hide(raw: any, sels: Selection[]): number {
@@ -125,7 +131,27 @@ export class ObjectStates {
     this.isolated = true;
     this.refresh(raw);
   }
-  showAll(): void { this.hiddenMarks = new Marks(); this.hiddenRefs.clear(); this.isolated = false; this.version++; }
+  showAll(): void { this.hiddenMarks = new Marks(); this.isolated = false; this.refresh(this.raw); }
+
+  /** Hide `paths` for an isolated room, on top of what is hidden already. Hides made while it lasts are dropped by
+   *  showHouse(), which brings back exactly what was hidden before. */
+  isolateRoom(raw: any, paths: Path[], room: { src: string; name: string }): void {
+    if (this.saved) this.hiddenMarks = this.saved.marks.clone();
+    else this.saved = { marks: this.hiddenMarks.clone(), isolated: this.isolated };
+    this.roomMarks = new Marks();
+    for (const p of paths) this.roomMarks.add(raw, p, '');
+    this.room = room;
+    this.refresh(raw);
+  }
+  showHouse(): void {
+    if (!this.saved) return;
+    this.hiddenMarks = this.saved.marks;
+    this.isolated = this.saved.isolated;
+    this.saved = null;
+    this.roomMarks = new Marks();
+    this.room = null;
+    this.refresh(this.raw);
+  }
 
   lock(raw: any, sels: Selection[]): void { for (const s of sels) this.lockedMarks.add(raw, s.path, s.label); }
   unlock(sels: Selection[]): void { for (const s of sels) this.lockedMarks.delete(s.path); }
@@ -151,7 +177,9 @@ export class ObjectStates {
     if (hit.length) throw new LockedError(hit.length > 1 ? t('{what} and {n} more are locked. Unlock to change them.', { what: hit[0].label || t('An object'), n: hit.length - 1 }) : t('{what} is locked. Unlock to change it.', { what: hit[0].label || t('An object') }));
   }
   sync(raw: any, before: any): void {
-    if (!this.hiddenMarks.list.length && !this.lockedMarks.list.length) return;
+    if (!this.hiddenMarks.list.length && !this.lockedMarks.list.length && !this.room) return;
+    this.roomMarks.sync(raw, before);
+    this.saved?.marks.sync(raw, before);
     this.hiddenMarks.sync(raw, before);
     this.lockedMarks.sync(raw, before);
     this.refresh(raw);
@@ -159,10 +187,12 @@ export class ObjectStates {
 
   private refresh(raw: any): void {
     this.version++;
+    this.raw = raw;
     this.hiddenRefs.clear();
-    if (!this.hiddenMarks.list.length) { this.isolated = false; return; }
+    if (!this.hiddenMarks.list.length) this.isolated = false;
+    if (!this.hiddenMarks.list.length && !this.roomMarks.list.length) return;
     const ids = uids(raw);
-    for (const { path: p } of this.hiddenMarks.present) {
+    for (const { path: p } of [...this.hiddenMarks.present, ...this.roomMarks.present]) {
       const sec = p[0] === 'site' ? 'site' : String(raw.floors[p[1]].id), [list, i] = p[0] === 'site' ? p.slice(1) : p.slice(2);
       this.hiddenRefs.add(i === undefined ? `${sec}.${list}` : `${sec}.${list}[${i}]`);
       const uid = ids.get(uidKey(sec, String(list), Number(i)));

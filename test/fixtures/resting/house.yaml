@@ -1,0 +1,17 @@
+# A made-up house for the "things stand on furniture" browser test (#492): two tables of different heights.
+house: Resting fixture
+site: {ground: false}
+floors:
+  - id: ground
+    name: Ground floor
+    z: 0
+    walls:
+      - {from: [0, 0], to: [8, 0]}
+      - {from: [8, 0], to: [8, 6]}
+      - {from: [8, 6], to: [0, 6]}
+      - {from: [0, 6], to: [0, 0]}
+    rooms:
+      - {key: living, name: Living room, rects: [[0, 0, 8, 6]], floor: wood_floor}
+    furniture:
+      - {id: dining, type: table, at: [2, 2], name: Dining table}
+      - {id: low, type: table, model: tableCoffee, size: [1, 0.6, 0.4], at: [5.5, 2], name: Coffee table}

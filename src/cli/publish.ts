@@ -58,7 +58,6 @@ export async function makeDraft(housePath: string, opts: { viewer?: string; at?:
   const files = new Map<string, Uint8Array>();
   files.set('house.glb', writeHouseGlb(r));
   files.set('twin.json', new TextEncoder().encode(JSON.stringify(r.twin, null, 1)));
-  files.set('building.json', new TextEncoder().encode(JSON.stringify(r.building, null, 1)));
   const missing: string[] = [], skipped: string[] = [];
   for (const d of referencedFiles(HouseDocument.parse(text).raw())) {
     const f = join(base, d.path);
@@ -67,9 +66,9 @@ export async function makeDraft(housePath: string, opts: { viewer?: string; at?:
     const to = `assets/${project.kind === 'folder' ? d.path.replace(/^assets\//, '') : d.path}`;
     if (existsSync(f)) files.set(to, new Uint8Array(await readFile(f))); else missing.push(d.path);
   }
-  // derived-entities.json and sun.json (shared with the panel's Publish, #490); computed at the house file's time
-  // (not the clock) for the same reason
-  const extras = await haExtraFiles(house, HouseDocument.parse(text).raw(), { now: (await stat(file)).mtime.toISOString(), readFile: exportReader(file, fileReader(base)) });
+  // building.json, derived-entities.json and sun.json (shared with the panel's Publish, #490); computed at the house
+  // file's time (not the clock) for the same reason
+  const extras = await haExtraFiles(house, HouseDocument.parse(text).raw(), { building: r.building, now: (await stat(file)).mtime.toISOString(), readFile: exportReader(file, fileReader(base)) });
   for (const u of extras.unresolved) console.warn(`ha_entities.sun: ${u} names no outer window or terrace; left out`);
   if (extras.sunUnavailable) console.warn(`sun table unavailable: ${extras.sunUnavailable}`);
   for (const [name, bytes] of extras.files) files.set(name, bytes);

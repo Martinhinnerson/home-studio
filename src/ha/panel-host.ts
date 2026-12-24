@@ -7,8 +7,8 @@
 //   else a starter house.
 // - Save (the editor's own Save, Ctrl+S): the draft goes to Home Assistant with the revision it was read
 //   at (home_studio/studio/save); a save from a stale tab is refused and says so.
-// - Publish: saves, builds house.glb, twin.json and, when the house opts in, derived-entities.json and sun.json
-//   in the browser (the editor's build worker; src/export/ha-files.ts) and posts them with house.yaml and the
+// - Publish: saves, builds house.glb, twin.json, building.json and, when the house opts in, derived-entities.json
+//   and sun.json in the browser (the editor's build worker; src/export/ha-files.ts) and posts them with house.yaml and the
 //   draft revision; the integration switches to the new version only when
 //   everything was stored, so a failed publish keeps the last good one. Versions lists them, with Use to
 //   go back to an earlier one.
@@ -199,7 +199,8 @@ export async function startPanelHost(): Promise<void> {
         const outcome = await ed.save();
         if (outcome !== 'written') throw new Error(outcome === 'busy' ? t('a save is running, try again') : t('the draft was not saved ({outcome})', { outcome }));
       }
-      if (!ed.house) throw new Error(ed.error ? t('the house file has an error: {error}', { error: ed.error }) : t('the house has not built yet'));
+      // published right after opening, before the editor's first build: it is built below, from its text
+      if (ed.error) throw new Error(t('the house file has an error: {error}', { error: ed.error }));
       say(t('Building…'));
       // one house, its text and its revision, all taken now: an edit while it builds is not half published
       // (the house comes from the text: ed.house is the last one built, and lags behind an edit by a moment)
@@ -211,7 +212,8 @@ export async function startPanelHost(): Promise<void> {
         'twin.json': new Blob([JSON.stringify(pair.twin)], { type: 'application/json' }),
         'house.yaml': new Blob([text], { type: 'text/yaml' }),
       };
-      // derived-entities.json and sun.json, when the house opts in (the same files `home-studio publish` sends)
+      // building.json, and derived-entities.json and sun.json when the house opts in (the files `home-studio publish`
+      // sends). Inventory records next to the house are not read here, so twin.json has no public `records` (#497).
       for (const [name, bytes] of pair.ha!.files) files[name] = new Blob([bytes as BlobPart], { type: 'application/json' });
       const r = await request<{ version: string }>('publish', { files, fields: { revision: String(revision) } }, 300_000);
       const notes = await publishNotes(r.version, Object.keys(files), pair.ha!);

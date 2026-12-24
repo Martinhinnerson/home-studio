@@ -6,6 +6,7 @@ import { ArrangeMenu } from './arrange-menu.ts';
 import type { Editor } from './editor.ts';
 import { keyText } from './shortcuts.ts';
 import { wallActions } from './tool-wall-edit.ts';
+import { exitRoom, isolatedRoom } from './room-view.ts';
 import * as actions from './selection-actions.ts';
 import type { SelectTool } from './tools.ts';
 import { msg, t, tn } from './i18n.ts';
@@ -25,6 +26,9 @@ export class SelectionBar {
   private notice = el('div', 'float pill');
   private arrange: ArrangeMenu;
   private walls: HTMLElement;     // offset, extend, trim of one selected wall (#433)
+  private more = button('⋯', () => this.menuAt?.(this.more));     // the canvas menu by touch (#332)
+  /** main.ts gives this: open the context menu at the button */
+  menuAt: ((from: HTMLElement) => void) | null = null;
   /** where the last click was, for "Next object underneath" (a floor point: it stays right when the view moves) */
   private last: [number, number] | null = null;
 
@@ -46,6 +50,11 @@ export class SelectionBar {
     this.walls.hidden = true;
     this.open.after(this.walls);
     this.arrange = new ArrangeMenu(ed, this.open);
+    this.more.id = 'more-actions';
+    this.more.title = t('More actions');
+    this.more.setAttribute('aria-label', t('More actions'));
+    this.more.setAttribute('aria-haspopup', 'menu');
+    this.open.after(this.more);
     this.menu.addEventListener('keydown', (e) => this.key(e));
     document.addEventListener('pointerdown', (e) => {
       if (!this.menu.hidden && !this.menu.contains(e.target as Node) && !this.open.contains(e.target as Node)) this.show(false);
@@ -142,14 +151,17 @@ export class SelectionBar {
     const { ed } = this, tool = this.tool();
     this.open.hidden = !ed.selection || tool !== 'select';
     if (this.open.hidden) this.show(false);
+    this.more.hidden = this.open.hidden;
     this.walls.hidden = this.open.hidden || ed.selected.length !== 1 || ed.selection!.kind !== 'wall';
     this.arrange.render(!this.open.hidden && ed.selected.length > 1);
     const { hidden, locked, isolated } = ed.states;
-    this.notice.hidden = !hidden && !locked;
-    const text = `${hidden}|${locked}|${isolated}`;
+    const room = isolatedRoom(ed);
+    this.notice.hidden = !hidden && !locked && !room;
+    const text = `${hidden}|${locked}|${isolated}|${room}`;
     if (this.notice.dataset.state === text) return;
     this.notice.dataset.state = text;
     this.notice.replaceChildren();
+    if (room) this.notice.append(el('span', '', t('Showing only {name}', { name: room })), button(t('Show whole house'), () => { exitRoom(ed); }));
     if (hidden) this.notice.append(el('span', '', isolated ? t('Showing only a selection · {hidden} hidden', { hidden }) : t('{hidden} hidden', { hidden })), button(t('Show all'), () => actions.showAll(ed)));
     if (locked) this.notice.append(el('span', '', t('{locked} locked', { locked })), button(t('Unlock all'), () => actions.unlockAll(ed)));
   }

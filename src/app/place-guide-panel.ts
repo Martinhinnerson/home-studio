@@ -311,7 +311,7 @@ export class PlaceGuideView {
     const poly = box.to
       ? footprint(centre, [Math.hypot(box.to[0] - box.at[0], box.to[1] - box.at[1]), d, h], Math.atan2(box.to[1] - box.at[1], box.to[0] - box.at[0]) * 180 / Math.PI)
       : footprint(centre, [w, d, h], box.rot);
-    this.drawGhost({ poly, z, top: z + h, label: lookName(look), at: centre });
+    this.drawGhost({ poly, z, top: z + h, label: box.on ? t('{what} on {name}', { what: lookName(look), name: box.on }) : lookName(look), at: centre });
   }
 
   private drawGhost(g: { poly: P[]; z: number; top: number; label: string; at: P } | null): void {

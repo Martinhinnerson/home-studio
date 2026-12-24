@@ -9,6 +9,7 @@ import { plainRefusal } from './refusals.ts';
 import { confirmedRefusal } from '../core/certainty.ts';
 import { t } from './i18n.ts';
 import { lengthInput } from './length-input.ts';
+import type { StepKind } from './field-step.ts';
 
 /** Several values that differ (multiple selection). */
 export const MIXED: unique symbol = Symbol('mixed');
@@ -80,6 +81,8 @@ export interface FieldOptions<T> {
   id?: string; name?: string; label: string; value: FieldValue; placeholder?: string; unit?: string;
   inputMode?: string; size?: number;
   parse: (text: string) => Parsed<T>;
+  /** Step it with the arrow keys and the wheel (field-step.ts); min and max are its limits there. */
+  step?: StepKind; min?: number; max?: number;
   /** Apply a valid value. A returned refusal shows beside the field. */
   commit: (value: T, text: string) => Refusal | void;
 }
@@ -104,6 +107,11 @@ export function textField<T>(o: FieldOptions<T>): Field {
   input.setAttribute('aria-label', o.label);
   if (o.inputMode) input.inputMode = o.inputMode;
   if (o.size) input.size = o.size;
+  if (o.step) {
+    input.dataset.step = o.step;
+    if (o.min !== undefined) input.dataset.min = String(o.min);
+    if (o.max !== undefined) input.dataset.max = String(o.max);
+  }
   const shown = (v: FieldValue) => lengthText(v, o.unit);
   const s = fieldState(shown(o.value), shown(o.placeholder) as string | undefined);
   input.value = s.text;
@@ -142,7 +150,8 @@ export function textField<T>(o: FieldOptions<T>): Field {
 
 /** A number with a unit ("m", "°", ""). Empty commits null, unless `required`. */
 export function numberField(o: Omit<FieldOptions<number | null>, 'parse'> & NumberRule): Field {
-  return textField({ inputMode: 'decimal', ...o, parse: (t) => readNumber(t, o) });
+  const step: StepKind = o.unit === 'm' ? 'length' : o.unit === '°' ? '°' : 'count';
+  return textField({ inputMode: 'decimal', step, ...o, parse: (t) => readNumber(t, o) });
 }
 
 /** A colour chip for a material. Mixed is striped, none is dashed. */

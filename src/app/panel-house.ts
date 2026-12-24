@@ -5,19 +5,16 @@ import { applyCommands, type EditCommand } from './commands.ts';
 import type { Editor } from './editor.ts';
 import { editRefusal, numberField, textField, type Field, type Refusal } from './controls.ts';
 import { h } from './panel.ts';
+import { collapsible } from './panel-layout.ts';
 import { placeSection } from './panel-place.ts';
 import { rulesSection } from './panel-rules.ts';
 import { DEFAULT_KEYS, LANGUAGE_WARNING } from '../core/ops/settings.ts';
 import { lang, t } from './i18n.ts';
 
-/** The groups opened by hand: the panel is drawn again after every edit, and they stay open. */
-const opened = new Set<string>();
+/** A group folded until opened; how it was left is remembered (#336). */
 function folded(id: string, title: string): HTMLDetailsElement {
-  const el = h('details', { class: 'house-more', 'data-house-more': id, ...(opened.has(id) ? { open: '' } : {}) }) as HTMLDetailsElement;
-  const summary = h('summary', {}, title);
-  // on the click (Enter and Space click too), not the later toggle event: the panel may be drawn again in between
-  summary.addEventListener('click', () => { if (el.open) opened.delete(id); else opened.add(id); });
-  el.append(summary);
+  const el = collapsible(h('details', { class: 'house-more', 'data-house-more': id }) as HTMLDetailsElement, `house:${id}`);
+  el.append(h('summary', {}, title));
   return el;
 }
 
@@ -52,7 +49,8 @@ export function houseSection(ed: Editor, confirmFn: (m: string) => boolean = (m)
   /** Run one command; why it was refused, or nothing. */
   const refusal = (c: Record<string, unknown>) => editRefusal(ed, ed.edit((d) => { applyCommands(d, [c as EditCommand]); }));
   const run = (c: Record<string, unknown>): boolean => refusal(c) === undefined;
-  const root = h('details', { class: 'room-list house-site', 'data-house-site': '', open: '' });
+  const root = h('details', { class: 'room-list house-site', 'data-house-site': '' }) as HTMLDetailsElement;
+  collapsible(root, 'house-site', true);
   root.append(h('summary', {}, t('House & site')));
   const row = (label: string, ...c: Node[]) => { const r = h('div', { class: 'row' }); const l = h('label', {}, label); const v = h('div', { class: 'vals' }); v.append(...c); r.append(l, v); return { r, l }; };
   const fieldRow = (label: string, f: Field) => { const { r, l } = row(label, ...f.nodes); l.setAttribute('for', f.input.id); return r; };
