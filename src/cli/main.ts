@@ -73,6 +73,7 @@ const USAGE = `usage:
   home-studio suggest-walls <house.yaml> [--max-slope PCT] [--accept id|all] [--json]  (steep ground beside pads/paths: suggested retaining walls, preview by default)
   home-studio foundation <house.yaml> [--compare slab,piers] [--json]  (house meets sloping ground: exposed height, cut/fill, door thresholds, piers)
   home-studio automation <house.yaml> <list|new|show|explain|resolve|simulate|install> [name]  (automations drafted by place; automation --help)
+  home-studio scenario <house.yaml> [name|file] [--automations f.yaml] [--json] | --list  (automations vs synthetic arrival, leak, outage...; simulated)
   home-studio schedule <house.yaml> [rooms|finishes|openings|items|all] [--csv f] [--html f]  (room, finish, opening and item schedules, printable page, schedule --help)
   home-studio hidden <house.yaml> list [--floor F]|at <wall-id> <along> <height> [--clearance m]|section <wall-id> [--json]  (hidden wiring, pipes, studs; drill check)
   home-studio sun     <house.yaml> [--date YYYY-MM-DD] [--lat N --lon E] [--north DEG] [--json]  (hours of direct sun per window)
@@ -186,6 +187,7 @@ async function main() {
   if (cmd === 'runoff') { process.exitCode = (await import('./runoff.ts')).runRunoff(rest); return; }
   if (cmd === 'suggest-walls') { process.exitCode = await (await import('./suggest-walls.ts')).runSuggestWalls(rest); return; }
   if (cmd === 'foundation') { process.exitCode = (await import('./foundation.ts')).runFoundation(rest); return; }
+  if (cmd === 'scenario') { process.exitCode = await (await import('./scenario.ts')).runScenarioCli(rest); return; }
   if (cmd === 'automation') { process.exitCode = await (await import('./automation.ts')).runAutomation(rest); return; }
   if (cmd === 'materials') { process.exitCode = await (await import('./materials.ts')).runMaterials(rest); return; }
   if (cmd === 'schedule') { process.exitCode = (await import('./schedule.ts')).runSchedule(rest); return; }

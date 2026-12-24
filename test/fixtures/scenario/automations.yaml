@@ -1,0 +1,24 @@
+# Exported Home Assistant automations (fictional) for the scenario simulator tests (#327).
+- id: leak_alarm
+  alias: Leak alarm
+  triggers: [{trigger: state, entity_id: binary_sensor.kitchen_leak, to: "on"}]
+  actions:
+    - {action: notify.mobile_app_phone, data: {title: Leak, message: Water in the kitchen}}
+    - {action: valve.close_valve, target: {entity_id: valve.water_main}}
+- id: door_left_open
+  alias: Front door left open
+  triggers: [{trigger: state, entity_id: binary_sensor.front_door, to: "on", for: "00:10:00"}]
+  actions: [{action: notify.mobile_app_phone, data: {message: The front door has been open for 10 minutes}}]
+- id: sensor_lost
+  alias: Sensor lost
+  triggers: [{trigger: state, entity_id: [binary_sensor.hall_motion, binary_sensor.front_door], to: unavailable, for: "00:05:00"}]
+  actions: [{action: notify.mobile_app_phone, data: {message: A sensor went offline}}]
+- id: bedtime_off
+  alias: Bedtime lights off
+  triggers: [{trigger: time, at: "23:15:00"}]
+  conditions: [{condition: numeric_state, entity_id: zone.home, above: 0}]
+  actions: [{action: light.turn_off, target: {entity_id: [light.hall_ceiling, light.living_ceiling]}}]
+- id: templated
+  alias: Templated rule
+  triggers: [{trigger: template, value_template: "{{ is_state('sun.sun', 'below_horizon') }}"}]
+  actions: [{action: light.turn_on, target: {entity_id: light.hall_ceiling}}]

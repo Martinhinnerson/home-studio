@@ -64,6 +64,40 @@ and lists what happens when: blocked by which condition, calls, waits, restarts.
 Or a recorded `{"history": {entity: [{"state", "at"}]}}` as `GET /api/ha/history` answers. Times are local, without a
 zone; without `sun` it assumes 06:00 and 18:00 and says so. Calls change the simulated states but do not re-trigger.
 
+## Scenarios (Q5, #327)
+
+`home-studio scenario <house> [name|file.yaml] [--automations automations.yaml] [--date D] [--json]` runs every draft,
+and the exported Home Assistant automations given, together against a scenario: a timeline of synthetic state
+changes and the events expected to follow. Without a name it runs the six built-ins and the project's
+`scenarios/*.yaml`; `scenario [<house>] --list` lists them. Exit 1 when an expectation fails.
+
+```yaml
+title: A guest at the door
+start: "18:00"          # HH:MM (a time before the start is the next day) or YYYY-MM-DDTHH:MM; date: from --date
+until: "18:30"
+states: {zone.home: 1, binary_sensor.hall_motion: off, light.hall_ceiling: off}
+timeline:
+  - {at: "18:05", set: {binary_sensor.hall_motion: on}, note: a guest walks in}
+expect:
+  - {by: "18:06", service: light.turn_on, target: light.hall_ceiling}   # also light.* or *
+  - {by: "18:30", state: {light.hall_ceiling: off}}
+  - {after: "18:00", by: "18:10", notify: guest, not: true}            # notify.* or persistent_notification
+```
+
+Built-ins come from the house's bindings: `arrival` (an hour after the site's sunset: home, the entrance door, motion;
+the entrance light comes on), `bedtime` (lights outside bedrooms off by 23:30), `door-left-open` and `device-loss`
+(a notification within 15 minutes), `leak` (a notification, and a bound valve closes), `outage` (light, switch,
+media_player, cover, ... entities unavailable for half an hour; motion works the light again after). One the house
+cannot support is skipped with the reason. Sunrise and sunset come from `site.latitude/longitude` (UTC offset from the
+longitude) unless the scenario gives `sun`.
+
+The evaluator is the simulate subset plus numeric_state triggers, `not` and weekday conditions, inline condition and
+`stop` actions, parallel mode and any service call (on/off/toggle, open/close, lock/unlock change the simulated state;
+a call to an unavailable entity is reported lost). Calls may trigger other rules. A rule using anything else
+(templates in triggers or conditions, choose, queued mode, area targets, ...) is listed unsupported and does not run.
+It is isolated: `src/core/scenario.ts` and `src/cli/scenario.ts` import nothing from `src/ha` and no network API
+(test/scenario.test.ts checks the imports and runs every built-in with `fetch` and `WebSocket` made to throw).
+
 ## Install is a separate, reviewed step
 
 `install <name> --reviewed <hash>` writes the rule only when it has no errors and still has the hash the owner reviewed

@@ -5,7 +5,7 @@
 //
 // Times are local wall-clock "YYYY-MM-DDTHH:MM[:SS]" without a zone. Sunrise and sunset are the input's (the same
 // each day), else 06:00 and 18:00, which the report says. Calls change the simulated states but do not trigger
-// the automation again.
+// the automation again. checkCondition is shared with the scenario simulator (core/scenario.ts, #327).
 import { clock, hhmmss, seconds, spoken } from './automation-draft.ts';
 
 export interface SimEvent { at: string; entity_id?: string; thing?: string; state: string | number }
@@ -32,9 +32,59 @@ const toSec = (s: string, day?: string): number => {
   if (day && Number.isFinite(clock(v))) return Date.parse(`${day}T00:00:00Z`) / 1000 + clock(v);
   throw new SimError(`'${String(s).slice(0, 40)}' is not a local time YYYY-MM-DDTHH:MM[:SS] (no zone)${day ? ' or HH:MM' : ''}`);
 };
-const fmt = (sec: number) => new Date(sec * 1000).toISOString().slice(0, 19);
-const tod = (sec: number) => ((sec % 86400) + 86400) % 86400;
-const list = (v: unknown): any[] => (v === undefined || v === null ? [] : Array.isArray(v) ? v : [v]);
+export const fmt = (sec: number) => new Date(sec * 1000).toISOString().slice(0, 19);
+export const tod = (sec: number) => ((sec % 86400) + 86400) % 86400;
+export const list = (v: unknown): any[] => (v === undefined || v === null ? [] : Array.isArray(v) ? v : [v]);
+
+/** What a condition reads: the time, the states, the day's sunrise and sunset (seconds after midnight) and names. */
+export interface CondContext { t: number; states: Map<string, string>; sunrise: number; sunset: number; nm?: (e: string) => string }
+const WEEKDAYS = ['sun', 'mon', 'tue', 'wed', 'thu', 'fri', 'sat'];
+/** Whether a Home Assistant condition holds, and if not, why (in words). The subset: state, numeric_state, sun, time
+ *  (with weekday), and, or, not. Throws SimError for any other kind. */
+export function checkCondition(c: any, x: CondContext): { ok: boolean; why?: string } {
+  const { t, states, sunrise, sunset } = x;
+  const nm = x.nm ?? ((e: string) => e);
+  const kind = c?.condition;
+  const edge = (w: string) => (w === 'sunrise' ? sunrise : sunset);
+  if (kind === 'and' || kind === 'or') {
+    const rs = list(c.conditions).map((y) => checkCondition(y, x));
+    const ok = kind === 'and' ? rs.every((r) => r.ok) : rs.some((r) => r.ok);
+    return ok ? { ok } : { ok, why: rs.filter((r) => !r.ok).map((r) => r.why).join(kind === 'and' ? '; ' : ' and ') };
+  }
+  if (kind === 'not') {
+    const rs = list(c.conditions).map((y) => checkCondition(y, x));
+    return rs.some((r) => r.ok) ? { ok: false, why: 'a negated condition holds' } : { ok: true };
+  }
+  if (kind === 'sun') {
+    const d = tod(t);
+    const ok = (c.after === undefined || d >= edge(c.after) + (c.after_offset ? seconds(c.after_offset) : 0))
+      && (c.before === undefined || d < edge(c.before) + (c.before_offset ? seconds(c.before_offset) : 0));
+    return ok ? { ok: true } : { ok: false, why: `it is ${fmt(t).slice(11, 16)}, not ${[c.after && `after ${c.after}`, c.before && `before ${c.before}`].filter(Boolean).join(' and ')}` };
+  }
+  if (kind === 'time') {
+    const d = tod(t), a = c.after === undefined ? undefined : clock(c.after), b = c.before === undefined ? undefined : clock(c.before);
+    const day = WEEKDAYS[new Date(t * 1000).getUTCDay()];
+    if (c.weekday !== undefined && !list(c.weekday).includes(day)) return { ok: false, why: `it is a ${day}, not ${list(c.weekday).join(' or ')}` };
+    const ok = a !== undefined && b !== undefined ? (a <= b ? d >= a && d < b : d >= a || d < b) : (a === undefined || d >= a) && (b === undefined || d < b);
+    return ok ? { ok: true } : { ok: false, why: `it is ${fmt(t).slice(11, 16)}, not ${[c.after && `after ${c.after.slice(0, 5)}`, c.before && `before ${c.before.slice(0, 5)}`].filter(Boolean).join(' and ')}` };
+  }
+  if (kind === 'state') {
+    const want = list(c.state).map(String);
+    for (const e of list(c.entity_id)) if (!want.includes(states.get(e) ?? 'unknown')) return { ok: false, why: `${nm(e)} is ${states.get(e) ?? 'unknown'}, not ${want.join(' or ')}` };
+    return { ok: true };
+  }
+  if (kind === 'numeric_state') {
+    for (const e of list(c.entity_id)) {
+      const v = Number(states.get(e));
+      const label = e === 'zone.home' ? 'people home' : nm(e);
+      if (!states.has(e) || !Number.isFinite(v)) return { ok: false, why: `${label} is ${states.get(e) ?? 'unknown'} (no number)` };
+      if (c.above !== undefined && !(v > c.above)) return { ok: false, why: `${label} is ${v}, not above ${c.above}` };
+      if (c.below !== undefined && !(v < c.below)) return { ok: false, why: `${label} is ${v}, not below ${c.below}` };
+    }
+    return { ok: true };
+  }
+  throw new SimError(`the simulation does not cover ${kind} conditions`);
+}
 
 /** Run `automation` (a Home Assistant config as resolveDraft makes it) over `input`. `things` maps a model id to its
  *  entity, for events that name a thing instead of an entity; `names` names entities in the report. */
@@ -79,44 +129,7 @@ export function simulate(automation: Record<string, any>, input: SimInput, opts:
     for (let day = start - tod(start); day <= until; day += 86400) if (day + at >= start && day + at <= until) timers.push({ t: day + at, seq: seq++, fire: n });
   }
 
-  const sunCheck = (t: number, c: any) => {
-    const x = tod(t);
-    const edge = (w: string) => (w === 'sunrise' ? sunrise : sunset);
-    return (c.after === undefined || x >= edge(c.after) + (c.after_offset ? seconds(c.after_offset) : 0))
-      && (c.before === undefined || x < edge(c.before) + (c.before_offset ? seconds(c.before_offset) : 0));
-  };
-  const timeCheck = (t: number, c: any) => {
-    const x = tod(t), a = c.after === undefined ? undefined : clock(c.after), b = c.before === undefined ? undefined : clock(c.before);
-    if (a !== undefined && b !== undefined) return a <= b ? x >= a && x < b : x >= a || x < b;
-    return (a === undefined || x >= a) && (b === undefined || x < b);
-  };
-  /** Whether a condition holds, and if not, why (in words). */
-  const holds = (t: number, c: any): { ok: boolean; why?: string } => {
-    const kind = c.condition;
-    if (kind === 'and' || kind === 'or') {
-      const rs = list(c.conditions).map((x) => holds(t, x));
-      const ok = kind === 'and' ? rs.every((r) => r.ok) : rs.some((r) => r.ok);
-      return ok ? { ok } : { ok, why: rs.filter((r) => !r.ok).map((r) => r.why).join(kind === 'and' ? '; ' : ' and ') };
-    }
-    if (kind === 'sun') return sunCheck(t, c) ? { ok: true } : { ok: false, why: `it is ${fmt(t).slice(11, 16)}, not ${[c.after && `after ${c.after}`, c.before && `before ${c.before}`].filter(Boolean).join(' and ')}` };
-    if (kind === 'time') return timeCheck(t, c) ? { ok: true } : { ok: false, why: `it is ${fmt(t).slice(11, 16)}, not ${[c.after && `after ${c.after.slice(0, 5)}`, c.before && `before ${c.before.slice(0, 5)}`].filter(Boolean).join(' and ')}` };
-    if (kind === 'state') {
-      const want = list(c.state).map(String);
-      for (const e of list(c.entity_id)) if (!want.includes(states.get(e) ?? 'unknown')) return { ok: false, why: `${nm(e)} is ${states.get(e) ?? 'unknown'}, not ${want.join(' or ')}` };
-      return { ok: true };
-    }
-    if (kind === 'numeric_state') {
-      for (const e of list(c.entity_id)) {
-        const v = Number(states.get(e));
-        const label = e === 'zone.home' ? 'people home' : nm(e);
-        if (!states.has(e) || !Number.isFinite(v)) return { ok: false, why: `${label} is ${states.get(e) ?? 'unknown'} (no number)` };
-        if (c.above !== undefined && !(v > c.above)) return { ok: false, why: `${label} is ${v}, not above ${c.above}` };
-        if (c.below !== undefined && !(v < c.below)) return { ok: false, why: `${label} is ${v}, not below ${c.below}` };
-      }
-      return { ok: true };
-    }
-    throw new SimError(`the simulation does not cover ${kind} conditions`);
-  };
+  const holds = (t: number, c: any) => checkCondition(c, { t, states, sunrise, sunset, nm });
 
   let run = 0, runs = 0, blocked = 0, calls = 0;
   let active = null as { id: number; step: number } | null;
