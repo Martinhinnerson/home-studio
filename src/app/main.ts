@@ -1,5 +1,6 @@
 import { showChanges } from './changes.ts';
 import './theme.ts';
+import { AutoDims } from './plan-autodims.ts';
 import { showAssets } from './assets-panel.ts';
 import { isDeviceSelection } from './tool-devices.ts';
 import { placeGuideView } from './place-guide-panel.ts';
@@ -100,6 +101,7 @@ const panel = new Panel($('#properties'), ed, {
   tool: () => tool.name,
 });
 (window as any).studio = { ed, vp, tools };     // for debugging and headless checks
+new AutoDims(ed, $<HTMLInputElement>('#auto-dims'), $<HTMLButtonElement>('#auto-dims-show'));   // the plan's automatic dimensions (#434)
 const realistic = new RealisticView(ed, vp, $<HTMLButtonElement>('#realistic'));   // the 3D view with Render's light (#415)
 (window as any).studio.realistic = realistic;
 

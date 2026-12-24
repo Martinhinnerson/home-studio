@@ -92,6 +92,7 @@ export const SUITES: Suite[] = [
   { name: 'assets-panel', script: 'assets-panel', secs: 6, paths: ['src/app/assets-panel.ts', 'src/io/asset-inventory.ts', 'src/app/{index.html,style.css,main.ts}', 'test/browser/assets-panel.ts'] },
   { name: 'header', script: 'header', secs: 4, paths: ['src/app/{index.html,style.css,main.ts}', 'test/browser/header.ts'] },
   { name: 'ao', script: 'ao', secs: 4, paths: ['src/viewer/ao.ts', 'src/app/viewport.ts', 'src/app/index.html', 'src/app/main.ts', 'test/browser/ao.ts'] },
+  { name: 'plan-dims', script: 'plan-dims', secs: 12, paths: ['src/app/plan-autodims*.ts', 'src/core/auto-dims.ts', 'src/core/dims-settings.ts', 'src/app/tools.ts', 'src/app/style.css', 'test/browser/plan-dims.ts'] },
   { name: 'layers', script: 'layers', secs: 60, limit: 240, weight: 2, paths: ['src/viewer/**', 'src/app/render-mode.ts', 'src/core/capabilities.ts', 'test/browser/layers.ts', 'test/viewer-layers.test.ts'] },
   { name: 'ai-furniture', script: 'ai-furniture', secs: 20, paths: ['src/app/{ai-furniture,ai-task,my-models,model-view,library,library-api,agent-api,place,catalogue}*', 'src/agent/{link,fake,task-protocol}.ts', 'src/agent/tasks/**', 'src/geom/{model-build,furniture-library}.ts', 'src/core/model-spec*.ts', 'test/browser/ai-furniture.ts'] },
   { name: 'rules', script: 'rules', secs: 12, paths: ['src/app/{panel-rules,panel-house,panel,editor}.ts', 'src/core/constraints*.ts', 'test/browser/rules.ts'] },

@@ -2,6 +2,7 @@ import { afterEach, beforeEach, expect, test } from 'bun:test';
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
 import { copyFileSync, mkdtempSync, readFileSync, rmSync, existsSync } from 'node:fs';
+import { loadSnapshot, MAX_SNAPSHOTS, saveSnapshot } from '../src/cli/revision-store.ts';
 
 const fixture = join(import.meta.dir, 'fixtures/editor/house.yaml');
 const main = join(import.meta.dir, '../src/cli/main.ts');
@@ -57,9 +58,18 @@ test('unknown, expired and foreign revisions fall back to a full refresh', () =>
   copyFileSync(fixture, other);
   const rev2 = edit(hs(['inspect', other]).json.revision, [{ op: 'move', id: 'cabinet', at: [1, 1] }], other).json.revision;
   expect(hs(['inspect', file, '--since', rev2]).json.result).toMatchObject({ mode: 'full', reason: 'foreign' });
-  // expired: push 30 distinct revisions through the store
-  let rev = base;
-  for (let i = 0; i < 30; i++) rev = edit(rev, [{ op: 'move', id: 'cabinet', at: [1 + i / 100, 1] }]).json.revision;
+  // expired: a real edit, the store filled up in this process (30 more launches took over 30 s on a busy machine),
+  // then a real edit that pushes the oldest revision out
+  const rev1 = edit(base, [{ op: 'move', id: 'cabinet', at: [1.1, 1] }]).json.revision;
+  const before = process.env.HOME_STUDIO_CACHE;
+  process.env.HOME_STUDIO_CACHE = env.HOME_STUDIO_CACHE;
+  try {
+    for (let i = 0; i < MAX_SNAPSHOTS - 2; i++) saveSnapshot({ revision: `filler-${i}`, file, rows: {}, rooms: {}, warnings: [] });
+    expect(loadSnapshot(file, base)).toHaveProperty('found');
+  } finally {
+    if (before === undefined) delete process.env.HOME_STUDIO_CACHE; else process.env.HOME_STUDIO_CACHE = before;
+  }
+  const rev = edit(rev1, [{ op: 'move', id: 'cabinet', at: [1.2, 1] }]).json.revision;
   expect(hs(['inspect', file, '--since', base]).json.result).toMatchObject({ mode: 'full', reason: 'expired' });
   expect(hs(['inspect', file, '--since', rev]).json.result.mode).toBe('delta');
   expect(existsSync(join(dir, 'cache', 'index.json'))).toBe(true);

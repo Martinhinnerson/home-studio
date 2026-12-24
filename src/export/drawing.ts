@@ -366,7 +366,7 @@ class Sheet {
 
 /** The building (walls, rooms, stairs) with the furniture drawn at or next to it. Outdoor lamps, garden items and the
  *  like far from the walls would only shrink the plan on the sheet (planBounds counts devices and their symbols too). */
-function buildingBounds(f: Floor): Rect {
+export function buildingBounds(f: Floor): Rect {
   const core = [...f.walls.map((w) => w.rect), ...f.rooms.flatMap((r) => r.rects ?? []), ...f.stairs.map((s) => s.rect)];
   if (!core.length) return planBounds(f);
   const u = (bs: Rect[]): Rect => [Math.min(...bs.map((b) => b[0])), Math.min(...bs.map((b) => b[1])), Math.max(...bs.map((b) => b[2])), Math.max(...bs.map((b) => b[3]))];

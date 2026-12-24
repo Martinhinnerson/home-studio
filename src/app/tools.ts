@@ -23,6 +23,7 @@ import { BoxSelect } from './tool-group.ts';
 import { cycleAt, toggle } from './selection-actions.ts';
 import { isSurface } from './selection-draw.ts';
 import { refOf } from './selection-set.ts';
+import { autoDims } from './plan-autodims.ts';
 import { t } from './i18n.ts';
 
 export { MoveTool, Tool, WallTool, OpeningTool, RoomTool, PaintTool };
@@ -79,11 +80,14 @@ export class SelectTool extends MoveTool {
     if (!this.over) requestAnimationFrame(() => {
       const at = this.over;
       this.over = null;
-      if (at) this.ed.hover(this.target(at));
+      if (!at) return;
+      const object = this.target(at);
+      this.ed.hover(object);
+      if (autoDims(this.ed)?.hover(object ? null : at)) this.vp.el.style.cursor = 'pointer';
     });
     this.over = ev;
   }
-  leave(): void { this.over = null; this.ed.hover(null); }
+  leave(): void { this.over = null; this.ed.hover(null); autoDims(this.ed)?.hover(null); }
 
   down(ev: PointerEvent): boolean {
     if (this.vp.roof) return false;          // the roof level: a tap takes a roof, a drag moves the view (the Roof tool has the handles)
@@ -96,6 +100,8 @@ export class SelectTool extends MoveTool {
     this.points.bodyDrags = !this.passes(this.ed.selection);
     this.grabbing = this.points.down(ev);
     if (this.grabbing || this.handles.down(ev) || this.pressHandle(ev)) return true;
+    // an automatic dimension (#434), only where no object is: walls, things and name tags go first
+    if (autoDims(this.ed)?.visible && !this.target(ev) && autoDims(this.ed)!.down(ev)) return true;
     const s = this.pressed(ev);
     // a floor or the ground is never dragged: the drag moves the view (in a box selection it takes the group along)
     if (!s || (this.passes(s) && this.ed.selected.length <= 1) || !this.grabs(s, ev)) return false;
@@ -112,32 +118,41 @@ export class SelectTool extends MoveTool {
     return false;
   }
   drag(ev: PointerEvent): void {
-    if (this.handles.dragging) this.handles.drag(ev);
+    if (autoDims(this.ed)?.dragging) autoDims(this.ed)!.drag(ev);
+    else if (this.handles.dragging) this.handles.drag(ev);
     else if (this.grabbing) this.points.drag(ev);
     else if (this.box.active) this.box.move(ev);
     else super.drag(ev);
   }
   up(ev: PointerEvent, moved: boolean): void {
+    if (autoDims(this.ed)?.dragging) return autoDims(this.ed)!.up(moved);
     if (this.handles.dragging) { this.handles.up(ev, moved); if (!moved && ev.altKey) this.click(ev); return; }
     if (this.grabbing) { this.grabbing = false; return this.points.up(ev, moved); }
     if (this.box.active) { if (moved) return this.box.end(); this.box.cancel(); return this.click(ev); }
     super.up(ev, moved);
   }
-  cancel(): void { this.grabbing = false; this.handles.cancel(); this.box.cancel(); this.points.cancel(); super.cancel(); }
-  deactivate(): void { this.leave(); this.handles.show(false); this.grabbing = this.box.armed = false; this.box.cancel(); this.points.deactivate(); super.deactivate(); }
+  cancel(): void { this.grabbing = false; this.handles.cancel(); this.box.cancel(); this.points.cancel(); autoDims(this.ed)?.cancel(); super.cancel(); }
+  deactivate(): void { this.leave(); this.handles.show(false); this.grabbing = this.box.armed = false; this.box.cancel(); this.points.deactivate(); autoDims(this.ed)?.select(null); super.deactivate(); }
   click(ev: PointerEvent): void {
     if (this.vp.roof) return this.ed.select(this.ed.pickSelection(ev));
     if (ev.altKey) {
       this.ed.select(this.before[0] ?? null, this.before.slice(1));      // the press may have selected the thing on top
       return cycleAt(this.ed, ev);
     }
-    if (!ev.shiftKey) return this.ed.select(this.target(ev));
+    if (!ev.shiftKey) {
+      const object = this.target(ev);
+      if (object) autoDims(this.ed)?.select(null);
+      else if (autoDims(this.ed)?.click(ev)) return;
+      return this.ed.select(object);
+    }
     const s = this.ed.pickSelection(ev);        // adding is deliberate: floors and ground too
     if (s) toggle(this.ed, s);
   }
+  key(e: KeyboardEvent): boolean { return autoDims(this.ed)?.key(e) || super.key(e); }
   dblclick(ev: MouseEvent): void {
     if (this.vp.roof) return;
     if (ev.shiftKey || ev.altKey) return;
+    if (!this.target(ev) && autoDims(this.ed)?.click(ev as PointerEvent)) return;
     const s = this.ed.pickSelection(ev as PointerEvent);
     if (s && this.passes(s)) this.ed.select(s);
   }
