@@ -58,6 +58,8 @@ export interface HealthInput {
   drift?: { code: string; message: string; ids?: string[]; action: string; severity: Severity }[];
   /** O3 twin completeness (core/completeness.ts completenessHealth); only given with a snapshot. */
   completeness?: { code: string; message: string; ids?: string[]; action: string; severity: Severity }[];
+  /** stairwellProblems() (core/overlay.ts, #226): a stair and its opening on the floor above out of line. */
+  stairwells?: { stair: string; floor: string; upper: string; offset: number; message: string }[];
   /** Publishing readiness: no check exists yet, so the CLI passes nothing. */
   publish?: { code: string; message: string; ids?: string[]; action: string; severity: Severity }[];
 }
@@ -115,6 +117,8 @@ export function healthReport(input: HealthInput): HealthReport {
     add('geometry', 'warning', 'path-too-steep', `${vs[0].type} ${vs[0].name} is steeper than its ${vs[0].limit} % limit: ${parts.join('; ')}`, [id],
       'Move its stations (profile.stations), lengthen the path, or add a landing; details: query <house> profile <id>.', { kind: 'id', id });
   }
+
+  for (const s of input.stairwells ?? []) add('geometry', 'warning', 'stairwell-misaligned', s.message, [s.stair, s.upper], 'Move the stair, or the opening in the rooms of the floor above, until their edges line up.', { kind: 'id', id: s.stair, floor: s.floor });
 
   const inv = input.inventory;
   if (inv) {

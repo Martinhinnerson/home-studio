@@ -8,6 +8,7 @@ import { dirname, extname, resolve } from 'node:path';
 import { loadHouse, problemText } from '../core/index.ts';
 import type { House } from '../core/spec.ts';
 import { defaultLayers, DRAWING_LAYERS, DrawingFitError, drawingSvg, measurementCsv, measurementList, type DrawingLayer, type DrawingOptions } from '../export/drawing.ts';
+import { parseOverlay } from '../core/overlay.ts';
 import { svgToPdf } from '../export/pdf.ts';
 import { PRESET_NAMES, overrideLayers, presetOptions } from '../export/presets.ts';
 import { findFont, rasterise } from './render-plan.ts';
@@ -27,6 +28,7 @@ const HELP = `usage: home-studio drawing <house.yaml> --out FILE.svg|.png|.pdf [
                          widths), --no-north, --no-scalebar, --no-rooms, --no-walls, --grid (1 m grid),
                          --codes (door and window codes D1, W1 ... as in the list). Also --furniture off|on.
   --units mm|m           the figures on the dimensions (default mm)
+  --overlay above:0.3    another level as a faint reference (above, below, floor id; :opacity)
   --levels               the title block also gives the floor's level and height
   --note TEXT            a free line in the title block
   --date TEXT            the title block's date (default today)
@@ -101,6 +103,9 @@ export async function runDrawing(argv: string[]) {
   if (opt.units) {
     if (opt.units !== 'mm' && opt.units !== 'm') { console.error('--units: mm or m'); process.exit(1); }
     o.units = opt.units;
+  }
+  if (opt.overlay) {
+    try { o.overlay = parseOverlay(opt.overlay); } catch (e) { console.error(`--overlay: ${(e as Error).message}`); process.exit(1); }
   }
   if (opt.levels) o.levels = true;
   if (opt.note) o.note = opt.note;

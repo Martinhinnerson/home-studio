@@ -7,6 +7,7 @@
 import type { House } from '../core/spec.ts';
 import type { SheetSpec, SheetViewSpec } from '../core/sheets.ts';
 import { SHEETS, drawingSvg, textWidth, type DrawingScale, type Units } from './drawing.ts';
+import { parseOverlay } from '../core/overlay.ts';
 import { presetOf, presetOptions } from './presets.ts';
 import { sectionSvg } from './section.ts';
 import { elevationSvg } from './elevation.ts';
@@ -34,7 +35,7 @@ function drawView(house: House, raw: unknown, v: SheetViewSpec, o: SheetOptions)
   const scale = v.scale as DrawingScale;
   if (v.view === 'plan') {
     const p = presetOptions(v.preset ?? 'drawing', v.layers);
-    const d = drawingSvg(house, { ...p, floor: v.floor, scale, bare: true, units: o.units });
+    const d = drawingSvg(house, { ...p, floor: v.floor, scale, bare: true, units: o.units, ...(v.overlay ? { overlay: parseOverlay(v.overlay) } : {}) });
     const label = presetOf(p.preset!).id === 'drawing' || p.electrical ? '' : ` · ${presetOf(p.preset!).label}`;
     return { svg: d.svg, w: d.width, h: d.height, name: d.floorName + label, toSheet: (x, y) => d.toSheet([x, y]) as Pt, preset: p.preset };
   }

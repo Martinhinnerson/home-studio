@@ -23,6 +23,7 @@ import { audioLayer } from './audio-plan.ts';
 import { parcelLayer } from './parcel-plan.ts';
 import type { PhaseMarks } from '../core/renovation.ts';
 import type { DrawingStyle } from './presets.ts';
+import { overlayGeometry, type OverlayGeometry, type OverlaySpec } from '../core/overlay.ts';
 import { OUTSIDE as PAPER_OUTSIDE } from '../app/plan-style.ts';
 
 export type SheetSize = 'A4' | 'A3' | 'A2' | 'A1';
@@ -67,6 +68,9 @@ export interface DrawingOptions {
   /** Only the plan and what is on it at `scale` (required), on a sheet just its size: no frame, title block,
    *  north arrow, scale bar or legend. For placing views on a composed sheet (#230). */
   bare?: boolean;
+  /** Other levels as a faint reference under this floor (B2, #226): `above` / `below` / a floor id, each with its own
+   *  opacity 0..1. Walls, openings and stairs in a distinct dashed grey, never in the room fill; listed in the legend. */
+  overlay?: OverlaySpec[];
 }
 
 export interface Drawing {
@@ -134,6 +138,36 @@ function dateText(d: Date | string | undefined): string {
   if (typeof d === 'string') return d;
   const t = d ?? new Date();
   return `${t.getFullYear()}-${String(t.getMonth() + 1).padStart(2, '0')}-${String(t.getDate()).padStart(2, '0')}`;
+}
+
+const OVERLAY = '#7d8a96';
+/** The reference floors of an overlay request; `above` / `below` with no such floor are skipped, an unknown id is an error. */
+function overlays(house: House, floor: Floor, specs: OverlaySpec[] | undefined) {
+  const out: { geo: OverlayGeometry; opacity: number }[] = [];
+  for (const s of specs ?? []) {
+    if (!(s.opacity >= 0 && s.opacity <= 1)) throw Error(`Overlay opacity ${s.opacity}: use 0..1`);
+    const geo = overlayGeometry(house, floor.id, s.floor);
+    if (!geo) {
+      if (s.floor === 'above' || s.floor === 'below') continue;
+      if (!house.floors.some((f) => f.id === s.floor)) throw Error(`Overlay: no floor '${s.floor}'; floors: ${house.floors.map((f) => f.id).join(', ')}`);
+      continue;   // the floor itself
+    }
+    out.push({ geo, opacity: s.opacity });
+  }
+  return out;
+}
+/** The reference geometry as one group in plan metres (y up, like planLayers): dashed grey outlines, no fill. */
+function overlaySvg(geo: OverlayGeometry, opacity: number): string {
+  const q = (n: number) => Math.round(n * 1e4) / 1e4, pt = (p: readonly number[]) => `${q(p[0])} ${q(p[1])}`;
+  const parts: string[] = [];
+  for (const s of geo.segments) {
+    if (s.kind === 'wall') {
+      const L = Math.hypot(s.b[0] - s.a[0], s.b[1] - s.a[1]) || 1, h = (s.thickness ?? .1) / 2, nx = -(s.b[1] - s.a[1]) / L * h, ny = (s.b[0] - s.a[0]) / L * h;
+      parts.push(`<path data-overlay-wall="${esc(s.src)}" d="M${pt([s.a[0] + nx, s.a[1] + ny])} L${pt([s.b[0] + nx, s.b[1] + ny])} L${pt([s.b[0] - nx, s.b[1] - ny])} L${pt([s.a[0] - nx, s.a[1] - ny])} Z" stroke-width=".02" stroke-dasharray=".14 .08"/>`);
+    } else if (s.kind === 'opening') parts.push(`<path data-overlay-opening="${esc(s.src)}" d="M${pt(s.a)} L${pt(s.b)}" stroke-width="${q((s.thickness ?? .1) * .7)}" stroke-opacity=".45"/>`);
+    else parts.push(`<path data-overlay-stair="${esc(s.src)}" d="M${pt(s.a)} L${pt(s.b)}" stroke-width=".02" stroke-dasharray=".08 .05"/>`);
+  }
+  return `<g transform="scale(1 -1)"><g data-layer="overlay" data-overlay-floor="${esc(geo.floor)}" data-overlay-opacity="${opacity}" opacity="${opacity}" fill="none" stroke="${OVERLAY}">${parts.join('')}</g></g>`;
 }
 
 interface Reserve { n: number; e: number; s: number; w: number }
@@ -589,7 +623,7 @@ export function drawingSvg(house: House, opts: DrawingOptions = {}): Drawing {
 
   if (!bare) S.push(`<rect width="${W}" height="${H}" fill="#fff"/>`);
   // the plan, in house metres: each layer its own group (data-layer), rooms under furniture under walls
-  let body: string;
+  let body: string, overlayLegend: { label: string; opacity: number; floor: string }[] = [];
   if (site) body = `<g data-layer="site">${sitePlanSvg(house, { house: layers.has('rooms') || layers.has('walls'), items: layers.has('furniture'), labels: false })}</g>`;
   else {
     const f = opts.phase?.view === 'demolition' ? withoutRemovedDoors(floor!, opts.phase.marks) : floor!;
@@ -607,10 +641,22 @@ export function drawingSvg(house: House, opts: DrawingOptions = {}): Drawing {
       const heavier = (svg: string) => svg.replace(/stroke-width="([\d.]+)"/g, (_, w) => `stroke-width="${Math.round(Number(w) * style.weight * 1e5) / 1e5}"`);
       walls = heavier(walls); furniture = heavier(furniture);
     }
-    body = rooms + furniture + walls;
+    const refs = overlays(house, floor!, opts.overlay);
+    overlayLegend = refs.map((r) => ({ label: r.geo.label, opacity: r.opacity, floor: r.geo.floor }));
+    body = rooms + refs.map((r) => overlaySvg(r.geo, r.opacity)).join('') + furniture + walls;
   }
   S.push(`<g data-plan="${site ? 'site' : floor!.id}" transform="translate(${f2(ox)} ${f2(oy)}) scale(${K})">${body}</g>`);
   if (!site && opts.phase) phaseOverlay(S, floor!, opts.phase, toSheet);
+  if (!bare && overlayLegend.length) {
+    let y = FRAME + 9 + (opts.phase ? 7 : 0);
+    S.push('<g data-overlay-legend="">');
+    for (const l of overlayLegend) {
+      S.line([FRAME + 3, y - .8], [FRAME + 12, y - .8], .3, OVERLAY, ` stroke-dasharray="1.6 1" stroke-opacity="${l.opacity}"`);
+      S.text([FRAME + 14, y], `${l.label} (${l.floor}, ${Math.round(l.opacity * 100)} %)`, 2.4, { anchor: 'start', fill: THIN });
+      y += 4;
+    }
+    S.push('</g>');
+  }
 
   // under a sloping ceiling, a dashed line where the headroom is 1.9 m (with the rooms' areas, below)
   const headroom = !site && layers.has('areas') ? headroomOf(floor!, house) : null;

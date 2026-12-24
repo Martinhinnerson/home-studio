@@ -12,6 +12,7 @@ export interface SheetViewSpec {
   face?: 'inner' | 'outer' | 'left' | 'right';
   preset?: string;         // plan: a drawing preset (default drawing)
   layers?: string;         // plan: `+dims,-furniture` on top of the preset
+  overlay?: string;        // plan: another level as a faint reference, `above:0.3,below:0.2` (#226)
   scale: SheetScale;
   at?: [number, number];   // the view's top-left corner, mm from the sheet's top-left; default: next free place
   title?: string;          // under the view; default the floor's, section's or face's name
@@ -52,7 +53,7 @@ function viewOf(v: unknown, at: string): SheetViewSpec {
     if (!Array.isArray(v.at) || v.at.length !== 2 || !v.at.every((n: unknown) => typeof n === 'number' && Number.isFinite(n))) throw new Error(`${at}.at must be [x, y] in mm from the sheet's top-left`);
     out.at = [v.at[0], v.at[1]];
   }
-  for (const k of ['floor', 'section', 'wall', 'preset', 'layers', 'title'] as const) { const s = str(v[k], `${at}.${k}`); if (s !== undefined) out[k] = s; }
+  for (const k of ['floor', 'section', 'wall', 'preset', 'layers', 'overlay', 'title'] as const) { const s = str(v[k], `${at}.${k}`); if (s !== undefined) out[k] = s; }
   if (v.face !== undefined) {
     if (!['inner', 'outer', 'left', 'right'].includes(v.face)) throw new Error(`${at}.face is inner, outer, left or right`);
     out.face = v.face;

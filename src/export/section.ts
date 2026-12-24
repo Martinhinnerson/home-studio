@@ -46,7 +46,7 @@ type Iv = [number, number];
 const EPS = 1e-9;
 
 /** The part of segment a-b inside a convex polygon, as fractions [t0, t1], or null. */
-function clipConvex(a: P2, b: P2, poly: P2[]): Iv | null {
+export function clipConvex(a: P2, b: P2, poly: P2[]): Iv | null {
   let t0 = 0, t1 = 1;
   const d: P2 = [b[0] - a[0], b[1] - a[1]];
   let area = 0;
@@ -75,7 +75,7 @@ function inPoly(p: P2, pts: readonly (readonly number[])[]): boolean {
 }
 
 /** The parts of segment a-b inside any polygon (not necessarily convex), as fractions. */
-function clipAny(a: P2, b: P2, poly: P2[]): Iv[] {
+export function clipAny(a: P2, b: P2, poly: P2[]): Iv[] {
   const ts = [0, 1];
   for (let i = 0; i < poly.length; i++) {
     const p = poly[i], q = poly[(i + 1) % poly.length];

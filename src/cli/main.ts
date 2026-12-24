@@ -6,6 +6,7 @@
 //   convert <house3d.yaml> [--out house.yaml]     an ha-house3d house file -> format 1
 
 import { mkdir, readFile, writeFile } from 'node:fs/promises';
+import { stairwellProblems } from '../core/overlay.ts';
 import { unknownMaterials, unknownMaterialText } from '../core/ops/material.ts';
 import { unrecognized } from '../core/unrecognized.ts';
 import { dirname, join, resolve } from 'node:path';
@@ -62,6 +63,7 @@ const USAGE = `usage:
   home-studio annotations <house.yaml> [list|show <id>] [--all] [--json]  (the owner's circles, arrows and notes with their targets, annotations --help)
   home-studio electrical <house.yaml> [--max-points 10] [--json]  (circuits: points, lamps, switch links; warnings; plan: drawing --electrical)
   home-studio section|elevation <house.yaml> <id|wall> [-o f.pdf] [--scale 1:50]  (measured section, wall elevation)
+  home-studio profile <house.yaml> --from x,y --to x,y [-o f.svg]  (ground height along a line: paths, walls, buildings)
   home-studio sheets  <house.yaml> -o set.pdf  (the sheets: list, views at fixed scales; sheets --help)
   home-studio handbook <house.yaml> -o DIR [--pdf f.pdf] [--copy contractor]  (house handbook, HTML + PDF)
   home-studio lighting <house.yaml> [--floor F] [--room R] [--plane 0.8] [--json]  (room lux min/avg/max/uniformity from lamps with lumens, advisory targets)
@@ -217,6 +219,7 @@ async function main() {
   if (cmd === 'drawing') return (await import('./drawing.ts')).runDrawing(rest);
   if (cmd === 'section') { process.exitCode = await (await import('./section.ts')).runSection(rest); return; }
   if (cmd === 'elevation') { process.exitCode = await (await import('./section.ts')).runElevation(rest); return; }
+  if (cmd === 'profile') { process.exitCode = await (await import('./profile.ts')).runProfile(rest); return; }
   if (cmd === 'handbook') { process.exitCode = await (await import('./handbook.ts')).runHandbook(rest); return; }
   if (cmd === 'sheets') { process.exitCode = await (await import('./sheets.ts')).runSheets(rest); return; }
   if (cmd === 'drawings') { process.exitCode = await (await import('./drawings.ts')).runDrawings(rest); return; }
@@ -233,7 +236,9 @@ async function main() {
     }
     const L = house.roofLevel;
     if (L) console.log(`${L.id.padEnd(10)} ${L.name.padEnd(16)} z ${L.z.toFixed(2).padStart(6)}  roof level: ${house.site.roofs.length} roof(s)${L.src ? '' : ' (site.roofs: home-studio migrate moves them here)'}`);
-    console.log(`site: ${house.site.outdoor.length} outdoor things; ok`);
+    const sw = stairwellProblems(house);
+    for (const p of sw) console.log(`warning: ${p.message}`);
+    console.log(`site: ${house.site.outdoor.length} outdoor things; ${sw.length ? sw.length + ' warning(s)' : 'ok'}`);
     return;
   }
 

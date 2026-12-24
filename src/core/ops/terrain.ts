@@ -7,6 +7,7 @@ import { normalize } from '../normalize.ts';
 import type { Terrain } from '../spec.ts';
 import { OpError } from '../edit-ops.ts';
 import { TERRAIN_DEFAULTS, TERRAIN_LIMITS } from '../terrain.ts';
+import { evalLength } from '../length-expr.ts';
 
 export type TerrainCommand = { op: string; [k: string]: unknown };
 export type TerrainTarget = { kind: 'terrain.point' | 'terrain.line'; i: number };
@@ -39,6 +40,9 @@ export const TERRAIN_COMMANDS = [
   { op: 'terrain.line.set', fields: ['line', ...TERRAIN_LINE_FIELDS.filter((k) => k !== 'id')],
     summary: 'change a contour line (its uid, name, "site.terrain.lines[i]" or alias): points, h, closed, flat, name; null removes a key (closed and flat back to false)',
     example: '{"op":"terrain.line.set","line":"Bank top","h":0.7}' },
+  { op: 'terrain.set-height', fields: ['handle', 'z', 'expression'],
+    summary: 'move a spot height or contour line vertically (a profile handle: its uid or name): z is its new absolute height in metres, expression a relative one such as "+30 cm" (one undo)',
+    example: '{"op":"terrain.set-height","handle":"Knoll","expression":"+30 cm"}' },
   { op: 'terrain.line.delete', fields: ['line'], summary: 'delete a contour line', example: '{"op":"terrain.line.delete","line":"Bank top"}' },
 ];
 
@@ -179,7 +183,44 @@ function setTerrain(doc: HouseDocument, c: TerrainCommand, len: Len): Record<str
   return { fields: out, terrain: t ? { corners: t.corners, step: t.step, tension: t.tension, points: t.points.length, lines: t.lines.filter((l) => !l.derived).length } : null };
 }
 
+/** terrain.set-height: the handle's absolute height (site.grade + h) becomes z, or the expression worked on its current height. */
+function setHeight(doc: HouseDocument, c: TerrainCommand, aliases: Aliases, len: Len): { change: Record<string, unknown>; target: TerrainTarget } {
+  const key = c.handle;
+  if (typeof key !== 'string' || !key) fail('handle is a spot height or contour line: its uid or name', 'handle');
+  const t = normalized(doc, 'handle');
+  const grade = normalize(doc.raw()).site.grade;
+  const pi = t?.points.findIndex((p) => p.uid === key || p.name === key) ?? -1;
+  const li = pi >= 0 ? -1 : t?.lines.findIndex((l) => l.uid === key || l.name === key) ?? -1;
+  if (pi < 0 && li < 0) {
+    if (typeof key === 'string' && (key.startsWith('@') || key.startsWith('site.terrain.'))) {
+      const list: List = key.includes('lines') ? 'lines' : key.startsWith('@') && aliases.get(key)?.kind === 'terrain.line' ? 'lines' : 'points';
+      const i = at(doc, list, key, aliases);
+      return apply(doc, list, i, c, len, grade);
+    }
+    return fail(`there is no spot height or contour line '${key}'`, 'handle');
+  }
+  return apply(doc, pi >= 0 ? 'points' : 'lines', pi >= 0 ? pi : li, c, len, grade);
+}
+
+function apply(doc: HouseDocument, list: List, i: number, c: TerrainCommand, len: Len, grade: number) {
+  const cur = listOf(doc.raw(), list)[i];
+  if (!isObj(cur)) fail('the handle is not in the file (a derived pad is not editable)', 'handle');
+  const abs = grade + (cur.h as number);
+  const v = c.expression ?? c.z;
+  if (v === undefined || v === null) fail('give z (metres) or expression (e.g. "+30 cm")', 'z');
+  let z: number;
+  if (typeof v === 'string') {
+    const r = evalLength(v, { signed: true, current: abs });
+    if (!r.ok) return fail(`${c.expression !== undefined ? 'expression' : 'z'}: ${r.message}`, 'z');
+    z = r.metres;
+  } else z = len(v, 'z', true);
+  const h = r3(z - grade);
+  doc.set(['site', 'terrain', list, i, 'h'], h);
+  return { change: { ...report(doc, list, i, 'z'), z: r3(grade + h) }, target: { kind: KIND[list], i } };
+}
+
 export function terrainCommand(doc: HouseDocument, c: TerrainCommand, aliases: Aliases, len: Len): { change: Record<string, unknown>; target?: TerrainTarget } {
+  if (c.op === 'terrain.set-height') return setHeight(doc, c, aliases, len);
   if (c.op === 'terrain.set') return { change: setTerrain(doc, c, len) };
   const m = /^terrain\.(point|line)\.(add|set|delete)$/.exec(c.op);
   if (!m) return fail(`unknown op ${c.op}`, 'op');
