@@ -217,6 +217,16 @@ export type TwinLayer = 'lighting' | 'temperature' | 'availability';
 /** How the house is drawn (#259, G4). 'material' is as built. (1.6) */
 export type ViewerStyle = 'material' | 'white' | 'clay' | 'xray' | 'exploded';
 
+/** A simulated season (1.10, #326): a season (its default day this year, at noon), a date, or both. */
+export interface SeasonSpec { season?: 'spring' | 'summer' | 'autumn' | 'winter'; date?: string | number | Date; badge?: boolean }
+/** What a simulated season shows (1.10): always `simulated: true`; `label` is the picture's label. */
+export interface SeasonInfo {
+  simulated: true; season: 'spring' | 'summer' | 'autumn' | 'winter'; date: string; label: string;
+  place: { latitude: number; longitude: number };
+  autumn: number; winter: number; bare: number; snow: number; frost: number; temperature: number;
+  sun: { elevation: number; azimuth: number }; lightsOn: boolean; grown: number;
+}
+
 export interface MountOptions {
   model: ModelSource;
   /** The layers on at start (1.4); absent: ['lighting'] plus whatever the host remembered. Unknown ids are ignored. */
@@ -251,6 +261,8 @@ export interface MountOptions {
    *  provider sees which area is shown (and the viewer's address). `attribution` is shown in a corner (default for
    *  openstreetmap.org: "© OpenStreetMap contributors"). */
   map?: { tiles: string; radius?: number; zoom?: number; opacity?: number; attribution?: string };
+  /** A simulated season at start (1.10, #326); absent: off (the default look). See HouseViewer.setSeason. */
+  season?: SeasonSpec;
 }
 
 export interface HouseViewer {
@@ -288,6 +300,14 @@ export interface HouseViewer {
   setDryRun?(on: boolean): void;
   /** The rendering profile in use and why (1.9, #272). Change it by mounting again with `profile`. */
   getProfile?(): ProfileInfo;
+  /** Show a simulated season (1.10, #326): deciduous foliage (autumn tints, bare in winter), snow and frost on the
+   *  ground and roofs (a layer on the materials, never new objects), plants with a `planted` date grown to that date,
+   *  exterior lights on after sunset and the sun at that date and time at the house's place. While on, no observed
+   *  state is shown (the weather entity's included) and the picture is labelled "Simulated: … — not observed weather"
+   *  (unless `badge: false`). null turns it off and restores the live view. The camera is never touched. */
+  setSeason?(spec: SeasonSpec | null): void;
+  /** The simulated season shown, or null (1.10). */
+  getSeason?(): SeasonInfo | null;
   on<K extends keyof ViewerEvents>(type: K, cb: (e: ViewerEvents[K]) => void): () => void;
   /** Ask for a frame (after the host changed something the viewer cannot see). */
   invalidate(): void;

@@ -128,6 +128,7 @@ import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
 import { NightSky, makeHalo } from './sky.ts';
+import { growthScale, leafSeason, resolveSeason, seasonLabel, seasonState } from './season.ts';
 import { t as tr, num as fnum, locale, weatherName, compass, monthShort } from './i18n.ts';
 import { View } from './view.ts';
 import { actionAllowed, checkPair, ViewerError } from './contract.ts';
@@ -525,6 +526,7 @@ function patchCover(m, u, leaf) {
     sh.uniforms.uCoverGrain = u.grain;
     sh.uniforms.uCoverGlow = COVER_GLOW;
     if (u.litter) sh.uniforms.uLitter = u.litter;
+    if (u.bare) sh.uniforms.uBare = u.bare;
     if (u.yard) Object.assign(sh.uniforms, YARD);
     if (u.wet) { sh.uniforms.uCoverWet = u.wet; sh.uniforms.uCoverSky = u.sky; sh.uniforms.uCoverRain = u.rain; }
     if (leaf) sh.uniforms.uLeafAutumn = u.season;
@@ -553,6 +555,7 @@ uniform vec3 uCoverColor;
 uniform float uCoverGrain;
 uniform float uCoverGlow;
 ${u.litter ? 'uniform vec3 uLitter;' : ''}
+${u.bare ? 'uniform vec3 uBare;' : ''}
 ${u.yard ? 'uniform int uYardN;\nuniform vec4 uYardP[12];\nuniform vec3 uYardC[12];' : ''}
 float cCoverM = 0.0;
 float cHash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
@@ -562,7 +565,9 @@ float cNoise(vec2 p) {
   return mix(mix(cHash(i), cHash(i + vec2(1.0, 0.0)), f.x), mix(cHash(i + vec2(0.0, 1.0)), cHash(i + vec2(1.0, 1.0)), f.x), f.y);
 }
 void main() {`)
-      .replace('#include <map_fragment>', `#include <map_fragment>
+      .replace('#include <map_fragment>', `#include <map_fragment>${u.bare ? `
+// a simulated season (#326): deciduous crowns thin out leaf clump by leaf clump as their leaves fall (uBare.z 0-1)
+if (uBare.z > 0.001 && fract(sin(dot(floor(vCoverPos * 7.0), vec3(12.9898, 78.233, 37.719))) * 43758.5453) < uBare.z) discard;` : ''}
 //LEAF${u.litter ? `
 // autumn: fallen leaves lie scattered on the lawn, in drifts, under any snow
 if (uLitter.x > 0.01) {
@@ -645,7 +650,7 @@ vec3 lBump = (vec3(lNoise(lP + 7.0), lNoise(lP + 19.0), lNoise(lP + 31.0)) - 0.5
            + (vec3(lNoise(lP2 + 7.0), lNoise(lP2 + 19.0), lNoise(lP2 + 31.0)) - 0.5) * 0.6 * (1.0 - lFar2);
 normal = normalize(normal + (viewMatrix * vec4(lBump, 0.0)).xyz * 1.1);`);
   };
-  m.customProgramCacheKey = () => (leaf ? 'leaf' : u.wet ? 'puddle' : 'cover') + (u.litter ? 'litter' : '') + (u.yard ? 'yard' : '') + (chained ? prevKey.call(m) : '');
+  m.customProgramCacheKey = () => (leaf ? 'leaf' : u.wet ? 'puddle' : 'cover') + (u.litter ? 'litter' : '') + (u.bare ? 'bare' : '') + (u.yard ? 'yard' : '') + (chained ? prevKey.call(m) : '');
   m.needsUpdate = true;
 }
 
@@ -1315,6 +1320,7 @@ export class HouseCore {
     if (this._view) { this._view.applySaved(); if (this._viewUi) this._view.build(this._viewUi.cfg, this._viewUi.tools, this._viewUi.close); }
     if (this._opts.camera) this._setCam(this._opts.camera, false);
     this._applyStates(true);
+    if (this._seasonWant !== undefined) this.setSeason(this._seasonWant);   // asked for before the model was there
     this._readyRes();
     this._emit('ready', { buildId: this._pair ? this._pair.buildId : null, floors: this._explodeOrder() });
     this._afterReady();                                 // the card: dashboard, poster, devices, energy, info, edits
@@ -3000,8 +3006,8 @@ export class HouseCore {
   }
 
   // --------------------------------------------------------------- states
-  _applyStates(instant) {
-    const hass = this._simHass();
+  _applyStates(instant, given) {
+    const hass = given || this._simHass();
     if (!hass || !this._ready) return;
     this._alarmHook(hass);
     if (typeof this._config.eave_lights === 'string') this._eaveLights();
@@ -3646,9 +3652,11 @@ export class HouseCore {
           if (leaf) u.season = sheds ? this._seasonU : { value: new THREE.Vector3() };   // hedges and conifers stay green
           if (leaf) u.sway = this._swayU;
           if (kind === 'grass' && this._config.leaves !== false) u.litter = this._seasonU;   // fallen leaves in autumn
+          if (sheds) u.bare = this._seasonU;           // a simulated winter thins them (#326)
           patchCover(m, u, leaf);
           this._groundMats.push({ m, u, kind, base: m.color.clone(), rough: m.roughness ?? null, sheds: sheds && !leaf });
         }
+        if (/^(Leaves|Löv)/.test(m.name) && !(this._leafMeshes ||= []).includes(o)) this._leafMeshes.push(o);
       }
     });
     for (const g of this._ground) {                   // the unlit night ground gets the same cover
@@ -3683,6 +3691,7 @@ export class HouseCore {
   // The states the card shows: the live ones, or the replayed moment's, or the simulation's; while
   // Replay collects the entities the card reads, every lookup is noted
   _simHass() {
+    if (this._seasonSim) return this._seasonStates();   // simulated season (#326): no observed state at all
     let hass = this._hass;
     if (!hass) return hass;
     if (this._replay && this._replay.ready) hass = this._replay.hass(hass);
@@ -3695,7 +3704,110 @@ export class HouseCore {
   }
 
   // What time the house shows: the replayed moment, the simulated one, or now
-  _now() { return (this._replay && this._replay.date) || (this._sim && this._simDate) || this._clock(); }
+  _now() { return (this._seasonSim && this._seasonSim.date) || (this._replay && this._replay.date) || (this._sim && this._simDate) || this._clock(); }
+
+  // ------------------------------------------------------------ simulated seasons (#326)
+  // setSeason({season, date}) shows the house as a season would: foliage, snow and frost, garden growth, exterior
+  // lights by the sun, and the sun itself, for that date at the house's place (season.ts). Simulated, never observed:
+  // while it is on, no live or replayed state is shown (the weather entity's included), the picture is labelled
+  // "Simulated: …" and nothing is added to the house (snow is a layer on its materials; the date's extras, the
+  // snowman, the sleigh, fireworks, birds and the like, stay away). null turns it off and restores everything.
+  _seasonPlace() {
+    const cfg = (this._hass && this._hass.config) || {}, p = this._place || {};
+    const lat = Number(cfg.latitude ?? p.latitude ?? this._site.latitude), lon = Number(cfg.longitude ?? p.longitude ?? this._site.longitude);
+    return { latitude: Number.isFinite(lat) ? lat : 52, longitude: Number.isFinite(lon) ? lon : 0 };
+  }
+
+  setSeason(spec) {
+    if (!this._ready) { this._seasonWant = spec || null; return; }
+    const EXTRAS = ['snowman', 'sleigh', 'fireworks', 'fireflies', 'aurora', 'meteors', 'rainbow', 'birds'];
+    if (!spec) {
+      if (!this._seasonSim) return;
+      const S = this._seasonSim;
+      this._seasonSim = null;
+      for (const [k, v] of Object.entries(S.config)) { if (v === undefined) delete this._config[k]; else this._config[k] = v; }
+      for (const g of S.grown) g.node.scale.copy(g.base);
+      if (this._seasonEl) { this._seasonEl.remove(); this._seasonEl = null; }
+      this._wxKey = null; this._sunEl = undefined;
+      this._season();
+      this._applyStates(true, this._simHass() ? undefined : { states: {}, config: {} });   // no source: the default sun, no cover
+      this._settleCover();
+      return;
+    }
+    const place = this._seasonPlace(), { season, date } = resolveSeason(spec, this._clock(), place);
+    const prev = this._seasonSim;
+    const config = prev ? prev.config : Object.fromEntries(EXTRAS.map((k) => [k, this._config[k]]));
+    for (const k of EXTRAS) this._config[k] = false;
+    if (this._snowmanNode) { this._snowmanNode.removeFromParent(); this._snowmanNode = null; }
+    const state = seasonState(date, place, season);
+    this._seasonSim = { season, date, place, state, label: seasonLabel(season, date, undefined, date.getFullYear() !== this._clock().getFullYear()), badge: spec.badge !== false, config, grown: prev ? prev.grown : this._plants() };
+    this._growPlants();
+    this._seasonBadge();
+    this._wxKey = null; this._sunEl = undefined;     // apply the simulated sun and cover even when they look unchanged
+    this._applyStates(true);
+    this._season();
+    this._settleCover();
+  }
+
+  getSeason() {
+    const S = this._seasonSim;
+    if (!S) return null;
+    return { simulated: true, season: S.season, date: S.date.toISOString(), label: S.label, place: { ...S.place }, ...S.state,
+      sun: { ...S.state.sun }, grown: S.grown.filter((g) => g.k !== 1).length };
+  }
+
+  // the snow and frost lie at once (no fade-in), and the shadows follow
+  _settleCover() {
+    if (this._wx) { this._wx.g = { ...this._wx.gTo }; this._paintGround(); }
+    this._shadowDirty = true;
+    this._invalidate();
+  }
+
+  // the garden things with a planting date (twin extras `planted`, `mature`), at their size now
+  _plants() {
+    const out = [];
+    if (this._model) this._model.traverse((o) => { if (o.userData && o.userData.planted != null) out.push({ node: o, base: o.scale.clone(), planted: o.userData.planted, mature: Number(o.userData.mature) || 15, k: 1 }); });
+    return out;
+  }
+
+  _growPlants() {
+    const S = this._seasonSim, now = this._clock();
+    for (const g of S.grown) { g.k = growthScale(g.planted, S.date, now, g.mature); g.node.scale.copy(g.base).multiplyScalar(g.k); }
+    if (S.grown.length) this._model.updateMatrixWorld(true);
+  }
+
+  _seasonBadge() {
+    const S = this._seasonSim;
+    if (!S.badge) { if (this._seasonEl) { this._seasonEl.remove(); this._seasonEl = null; } return; }
+    if (!this._seasonEl && this._wrap) {
+      const d = (this._seasonEl = document.createElement('div'));
+      d.className = 'hv-season';
+      d.style.cssText = 'position:absolute;left:10px;top:10px;padding:3px 10px;border-radius:999px;background:rgba(40,40,90,0.85);' +
+        'color:#fff;font:500 12px sans-serif;pointer-events:none;z-index:4';
+      this._wrap.appendChild(d);
+    }
+    if (this._seasonEl) this._seasonEl.textContent = '🧪 ' + S.label;
+  }
+
+  // An exterior lamp: the twin says so (lamps[].outdoor), or every light of it stands outside the house's walls
+  _outdoorLamp(lamp) {
+    if (lamp.def.outdoor !== undefined) return !!lamp.def.outdoor;
+    const fp = this._site.footprint, E = 0.05;
+    return lamp.parts.every((p) => (p.def.points || []).every(([x, y]) => x < fp.x0 - E || x > fp.x1 + E || -y < fp.z0 - E || -y > fp.z1 + E));
+  }
+
+  // The states a simulated season shows: the sun, a clear sky, the ground cover and the exterior lamps, nothing observed
+  _seasonStates() {
+    const S = this._seasonSim, st = S.state, base = this._hass || {}, iso = S.date.toISOString(), states = {};
+    const put = (entity_id, state, attributes) => { states[entity_id] = { entity_id, state, attributes, last_changed: iso, last_updated: iso }; };
+    put('sun.sun', st.sun.elevation > 0 ? 'above_horizon' : 'below_horizon', { elevation: st.sun.elevation, azimuth: st.sun.azimuth });
+    const cfg = this._config.weather;
+    if (cfg !== false) put(cfg && cfg !== 'auto' ? cfg : 'weather.forecast_home', st.sun.elevation > -2 ? 'sunny' : 'clear-night',
+      { cloud_coverage: 0, wind_speed: 0, wind_speed_unit: 'm/s', wind_bearing: 0, temperature: st.temperature, simulated: true });
+    put(this._config.ground || SIM_GROUND, st.snow > 0.2 ? 'snow' : st.frost > 0.3 ? 'frost' : 'dry', { snow: st.snow, frost: st.frost, wet: 0 });
+    for (const [eid, lamp] of Object.entries(this._lamps || {})) if (this._outdoorLamp(lamp)) put(eid, st.lightsOn ? 'on' : 'off', st.lightsOn ? { brightness: 255 } : {});
+    return { ...base, states, config: { ...(base.config || {}), latitude: S.place.latitude, longitude: S.place.longitude } };
+  }
 
   _simStates() {
     const hass = this._hass;
@@ -3733,7 +3845,7 @@ export class HouseCore {
     const a = (st && st.attributes) || {};
     const cond = st ? st.state : '';
     const ms = Number(a.wind_speed) * (TO_MS[a.wind_speed_unit] ?? 1 / 3.6) || 0;
-    const gid = this._config.ground || (this._sim ? SIM_GROUND : null);
+    const gid = this._config.ground || (this._sim || this._seasonSim ? SIM_GROUND : null);
     const gs = gid && hass.states[gid];
     const ga = gs && !['unavailable', 'unknown'].includes(gs.state) ? gs.attributes : null;
     const key = [cond, a.cloud_coverage, ms.toFixed(1), a.wind_bearing, a.temperature, gs && gs.state,
@@ -3765,6 +3877,7 @@ export class HouseCore {
     const dir = compass(Math.round((Number(a.wind_bearing) || 0) / 45));
     const icon = cond === 'exceptional' ? 'mdi:alert-circle-outline' : cond === 'partlycloudy' ? 'mdi:weather-partly-cloudy'
       : cond === 'clear-night' ? (this._sky && this._sky.moonDir.y > 0 ? 'mdi:moon-' + this._sky.phase : 'mdi:weather-night') : 'mdi:weather-' + cond;
+    if (this._seasonSim) { this._wxChip.textContent = '🧪 ' + this._seasonSim.label; this._wxChip.style.display = 'flex'; return; }
     this._wxChip.innerHTML = `<ha-icon icon="${icon}"></ha-icon>${this._sim ? '🧪 ' : ''}${weatherName(cond)}` +
       (Number.isFinite(temp) ? ` · ${fnum(temp, 1)}°` : '') +
       (ms >= 0.5 ? ` · ${Math.round(ms)} m/s ${dir}` : '') +
@@ -3864,12 +3977,20 @@ export class HouseCore {
 
   // How far into autumn and winter the leaves are, for the date (the simulator's too) and the hemisphere
   _season() {
-    if (!this._seasonU || this._config.seasons === false) return;
-    const d = this._now(), cfg = (this._hass && this._hass.config) || {};
-    const south = Number(cfg.latitude ?? this._site.latitude) < 0;
-    const m = (d.getMonth() + d.getDate() / 31 + (south ? 6 : 0)) % 12;                       // 0 = New Year, 8 = 1 September
-    const autumn = smooth(8.5, 9.4, m) * (1 - smooth(10.2, 10.9, m)), winter = m > 6 ? smooth(10.2, 10.9, m) : 1 - smooth(3.2, 4.2, m);
-    this._seasonU.value.set(autumn, winter, 0);
+    if (!this._seasonU) return;
+    const S = this._seasonSim;
+    if (S) this._seasonU.value.set(S.state.autumn, S.state.winter, S.state.bare);   // a simulated season (#326): bare in winter
+    else if (this._config.seasons === false) this._seasonU.value.set(0, 0, 0);
+    else {
+      const cfg = (this._hass && this._hass.config) || {}, { autumn, winter } = leafSeason(this._now(), Number(cfg.latitude ?? this._site.latitude) || 0);
+      this._seasonU.value.set(autumn, winter, 0);
+    }
+    // bare crowns (the shader drops their leaves) cast no leafy shadow either
+    const gone = this._seasonU.value.z > 0.9;
+    for (const o of this._leafMeshes || []) {
+      if (o.userData.leafShadow === undefined) o.userData.leafShadow = o.castShadow;
+      o.castShadow = gone ? false : o.userData.leafShadow;
+    }
   }
 
   _lightSky() {

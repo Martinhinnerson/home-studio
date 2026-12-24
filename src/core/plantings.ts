@@ -18,6 +18,13 @@ export const SPECIES: Record<string, { type: 'tree' | 'bush'; shape: string; r: 
   column: { type: 'bush', shape: 'column', r: 0.3 },
 };
 
+/** Years a plant takes from planting to its species' mature size (#326's simulated growth; a guess per kind, overridden
+ *  by an item's `mature_years`). Keyed by species, garden shape or type. */
+export const MATURE_YEARS: Record<string, number> = {
+  tree: 25, round: 25, birch: 20, conifer: 30, shrub: 5, clump: 5, boxwood: 8, ball: 8, grass: 2, column: 10, bush: 5, hedge: 8,
+};
+export function matureYears(type: string, shape?: string): number { return MATURE_YEARS[shape ?? ''] ?? MATURE_YEARS[type] ?? 15; }
+
 export interface PlantingOverride { removed?: true; at?: P2; scale?: number; species?: string }
 
 export interface Planting {
@@ -32,10 +39,12 @@ export interface Planting {
   seed: number;
   jitter: number;           // 0-1: how far a plant may stray from its grid place, in spacings (0.35)
   scale_range: [number, number];
+  /** When it was planted (a year or YYYY-MM-DD): a simulated season grows it from then (#326). */
+  planted?: string;
   overrides: Record<number, PlantingOverride>;
 }
 
-export const PLANTING_KEYS = ['id', 'name', 'species', 'mix', 'area', 'spacing', 'density', 'seed', 'jitter', 'scale_range', 'overrides'];
+export const PLANTING_KEYS = ['id', 'name', 'species', 'mix', 'area', 'spacing', 'density', 'seed', 'jitter', 'scale_range', 'overrides', 'planted'];
 
 const isObj = (v: unknown): v is Record<string, any> => !!v && typeof v === 'object' && !Array.isArray(v);
 const isNum = (v: unknown): v is number => typeof v === 'number' && Number.isFinite(v);
@@ -90,6 +99,10 @@ export function planting(e: unknown, src: string, fail0: (m: string) => never): 
     const s = e.scale_range;
     if (!Array.isArray(s) || s.length !== 2 || !isNum(s[0]) || !isNum(s[1]) || s[0] <= 0 || s[1] < s[0]) fail('scale_range is [min, max], 0 < min <= max');
     out.scale_range = [s[0], s[1]];
+  }
+  if (e.planted !== undefined && e.planted !== null) {
+    if (!/^\d{4}(-\d\d(-\d\d)?)?$/.test(String(e.planted))) fail('planted is a year or a date YYYY-MM-DD');
+    out.planted = String(e.planted);
   }
   if (e.overrides !== undefined && e.overrides !== null) {
     if (!isObj(e.overrides)) fail('overrides is a mapping {<index>: {removed: true} | {at, scale, species}}');

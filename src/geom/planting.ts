@@ -141,7 +141,7 @@ export function plantingItems(house: House, warn?: (m: string) => void): Item[] 
     if (r.warning) warn?.(r.warning);
     for (const g of r.instances) {
       const sp = SPECIES[g.species];
-      out.push({ uid: `${p.id}:${g.index}`, src: `${p.src}#${g.index}`, type: sp.type, name: `${p.name ?? p.id} ${g.index}`, at: g.at, rot: g.rot, r: g.r, shape: sp.shape, seed: g.index, planting: p.id });
+      out.push({ uid: `${p.id}:${g.index}`, src: `${p.src}#${g.index}`, type: sp.type, name: `${p.name ?? p.id} ${g.index}`, at: g.at, rot: g.rot, r: g.r, shape: sp.shape, seed: g.index, planting: p.id, ...(p.planted ? { planted: p.planted } : {}) });
     }
   }
   return out;

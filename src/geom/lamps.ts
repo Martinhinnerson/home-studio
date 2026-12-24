@@ -41,7 +41,7 @@ export function buildLamp(spec: Item, ctx: ThingContext): { nodes: SceneNode[]; 
     const pts = ((spec.points ?? []) as number[][]).map((p) => [r3(Number(p[0])), r3(Number(p[1])), r3(Z + (p.length > 2 ? Number(p[2]) : 2.2))]);
     const aimed = (spec.light === 'SPOT' && Array.isArray(spec.aim)) ? { aim: (spec.aim as unknown[]).map((v) => r3(Number(v))) } : {};
     return { nodes: [], twinLamps: !e ? [] : [{ entity: e, floor: floor.id, uid: spec.uid ?? null, kind: (spec.light as string | undefined) ?? 'POINT',
-      watts: num(watts0, 60), color: colorOut, points: pts, ...aimed }] };
+      watts: num(watts0, 60), color: colorOut, points: pts, ...aimed, ...(spec.outdoor === true ? { outdoor: true } : {}) }] };
   }
   const M = ctx.mats;
   const kind = (spec.kind as string | undefined) ?? 'ceiling';
@@ -268,6 +268,8 @@ export function buildLamp(spec: Item, ctx: ThingContext): { nodes: SceneNode[]; 
     twin.halo_size = haloSize;
   }
   if (aim) twin.aim = aim;
+  // an exterior light (#326: a simulated season turns these on after sunset); `outdoor` on the lamp overrides
+  if (spec.outdoor !== undefined ? spec.outdoor === true : exterior || ['lantern', 'bollard', 'string', 'spot'].includes(kind)) twin.outdoor = true;
   if (spec.beam) twin.beam = Number(spec.beam);   // a spot's full beam angle, degrees (#257); the viewer sets the cone from it
   let twinLamps = e ? [twin] : [];
   if (e2) {                                         // a two-light fitting: the upper light keeps `entity`, the lower is its own lamp

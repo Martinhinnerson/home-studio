@@ -23,6 +23,7 @@ import { drape } from './terrain-drape.ts';
 import { groundAt, type TerrainGrid } from './terrain.ts';
 import { load, place, placeSpec } from './furniture-library.ts';
 import { HOUSE_MODEL, type ModelSpec } from '../core/model-spec.ts';
+import { matureYears } from '../core/plantings.ts';
 
 export { TYPES, GROUND_TYPES } from './furniture-shapes.ts';
 
@@ -193,6 +194,11 @@ export async function buildThing(item: Item, ctx: ThingContext): Promise<{ nodes
   if (it.uid) extras.uid = it.uid;
   // what it is to the viewer, when it is more than a thing (a model of stairs or of a window, a part above the cut)
   for (const k of VIEWER_KEYS) if (!OWN_OPTIONS[t]?.includes(k) && it[k] !== undefined && it[k] !== null && it[k] !== false) extras[k] = it[k];
+  // a plant with a planting date grows in a simulated season (#326): when, and years to its mature size
+  if ((t === 'tree' || t === 'bush' || t === 'hedge') && it.planted !== undefined && it.planted !== null) {
+    extras.planted = String(it.planted);
+    extras.mature = Number(it.mature_years ?? matureYears(t, it.shape as string | undefined));
+  }
   // a lamp's fitting of its own (`lamp: light.x`, no device): tapped, it is that light
   const link = lampLink(it.lamp);
   if (!it.entity && link) extras.entity_id = link;

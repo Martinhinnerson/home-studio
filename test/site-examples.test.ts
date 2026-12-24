@@ -92,7 +92,9 @@ for (const [name, how, load] of cases) {
     });
 
     test('twin lamps', () => {
-      expect(lamps).toEqual(ref.lamps);
+      // `outdoor` (#326: exterior lamps for simulated seasons) is Studio's own addition to the Blender twin
+      expect(lamps.map(({ outdoor: _, ...l }) => l)).toEqual(ref.lamps);
+      expect(lamps.some((l) => l.outdoor === true)).toBe(true);
     });
 
     test('the roof for rain', () => {
