@@ -69,6 +69,7 @@ export interface MaterialFieldOptions { id: string; label: string; value: string
 export function materialField(ed: Editor, o: MaterialFieldOptions): Field {
   return searchMenu({
     ...o,
+    named: true,
     items: () => materialItems(ed.raw?.materials ?? {}),
     check: (t) => (!t || /^#[0-9a-f]{6}$/i.test(t) ? '' : `No material "${t}": pick one or type #rrggbb`),
   });

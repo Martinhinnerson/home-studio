@@ -163,7 +163,26 @@ export interface SearchMenuOptions {
   items: MenuItem[] | (() => MenuItem[]);
   /** Refuse typed text that is not an item (a message), or accept it (''). Default: items only. */
   check?: (text: string) => string;
+  /** Show an item by its label, not its value. Its value can still be typed; `commit` always gets the value. */
+  named?: boolean;
   commit: (value: string) => Refusal | void;
+}
+
+/** What a named field shows for a value: the item's label, with the value after it when the label alone could mean
+ *  another item. A value that is no item (a colour) shows as it is. */
+export function itemText(items: MenuItem[], value: string): string {
+  const item = items.find((i) => i.value === value);
+  if (!item) return value;
+  const l = item.label.toLowerCase();
+  const shared = items.some((i) => i !== item && (i.label.toLowerCase() === l || i.value.toLowerCase() === l));
+  return shared ? `${item.label} (${value})` : item.label;
+}
+
+/** The value behind a text in a named field: an item's value, or its shown text in any case; else the text. */
+export function itemValue(items: MenuItem[], text: string): string {
+  if (items.some((i) => i.value === text)) return text;
+  const q = text.toLowerCase();
+  return items.find((i) => itemText(items, i.value).toLowerCase() === q)?.value ?? text;
 }
 
 /** A field with a list that filters as you type: arrows move, Enter picks, Escape closes (ARIA combobox). */
@@ -176,14 +195,21 @@ export function searchMenu(o: SearchMenuOptions): Field {
   list.hidden = true;
   const items = () => (typeof o.items === 'function' ? o.items() : o.items);
   const known = (t: string) => items().some((i) => i.value === t);
+  const textOf = (v: string) => (o.named ? itemText(items(), v) : v);
+  const valueOf = (text: string) => (o.named ? itemValue(items(), text.trim()) : text.trim());
   const field = textField<string>({
-    id: o.id, label: o.label, value: o.value, size: o.size, placeholder: o.placeholder,
+    id: o.id, label: o.label, value: typeof o.value === 'string' ? textOf(o.value) : o.value, size: o.size, placeholder: o.placeholder,
     parse: (typed) => {
-      const v = typed.trim();
+      const v = valueOf(typed);
       const message = known(v) ? '' : o.check ? o.check(v) : t('No such choice: "{v}"', { v });
       return message ? { ok: false, message } : { ok: true, value: v };
     },
-    commit: (v) => o.commit(v),
+    commit: (v) => {
+      const typed = input.value, refused = o.commit(v);
+      // a typed key becomes the name, unless the commit itself set the field
+      if (o.named && !refused && input.value === typed) field.set(textOf(v));
+      return refused;
+    },
   });
   const input = field.input;
   input.setAttribute('role', 'combobox');
@@ -221,11 +247,12 @@ export function searchMenu(o: SearchMenuOptions): Field {
   };
   const pick = (value: string) => {
     close();
-    input.value = value;
+    input.value = textOf(value);
     input.onchange!(new Event('change'));
   };
   const open = (query: string) => {
     shown = filterItems(items(), query);
+    const current = valueOf(input.value);
     list.replaceChildren(...shown.map((item, i) => {
       const li = document.createElement('li');
       li.id = `${o.id}-opt-${i}`;
@@ -238,7 +265,7 @@ export function searchMenu(o: SearchMenuOptions): Field {
         hint.textContent = item.hint;
         li.append(hint);
       }
-      if (item.value === input.value) li.classList.add('current');
+      if (item.value === current) li.classList.add('current');
       li.onclick = () => pick(item.value);
       return li;
     }));
@@ -255,7 +282,7 @@ export function searchMenu(o: SearchMenuOptions): Field {
     place();
     addEventListener('scroll', place, true);
     addEventListener('resize', place);
-    active = query ? (shown.length ? 0 : -1) : shown.findIndex((i) => i.value === input.value);
+    active = query ? (shown.length ? 0 : -1) : shown.findIndex((i) => i.value === current);
     mark();
   };
 
@@ -287,7 +314,7 @@ export function searchMenu(o: SearchMenuOptions): Field {
   const wrap = document.createElement('span');
   wrap.className = 'ctl-menu';
   wrap.append(input, list);
-  return { input, nodes: [wrap, ...field.nodes.slice(1)], error: field.error, set: field.set };
+  return { input, nodes: [wrap, ...field.nodes.slice(1)], error: field.error, set: (v) => field.set(textOf(v)) };
 }
 
 // --- keyboard focus across a re-render -----------------------------------------------------------------

@@ -102,7 +102,7 @@ try {
   });
   await page.mouse.click(floor.x, floor.y);
   assert.equal(await sample.getAttribute('aria-pressed'), 'false');
-  assert.equal(await page.locator('#paint-mat').inputValue(), 'wood_floor');
+  assert.equal(await page.locator('#paint-mat').inputValue(), 'Wood floor');
   assert.equal(await page.evaluate(() => (window as any).studio.ed.doc.toString()), originalYaml);
   const hex = page.locator('#paint-mat');
   await hex.fill('#nope');

@@ -134,6 +134,7 @@ try {
     await page.keyboard.press('Enter');
     await ready();
     assert.equal(await value(), 'brick');
+    assert.equal(await input.inputValue(), 'Brick', 'the field shows the name, the file has the key (#417)');
     // and it can be changed again, then a plain colour typed
     await input.click();
     await input.locator('xpath=..').locator('[data-value=my_blue]').click();
@@ -166,7 +167,7 @@ try {
     if (shots) await page.screenshot({ path: join(shots, `material-${tool}.png`) });
     await page.keyboard.type('brick');
     await page.keyboard.press('Enter');
-    assert.equal(await page.inputValue(id), 'brick');
+    assert.equal(await page.inputValue(id), 'Brick', 'the name, not the key (#417)');
   }
   await page.click('#tools [data-tool=select]');
   await page.click('#panel-tabs [data-tab=house]');

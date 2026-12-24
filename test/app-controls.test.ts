@@ -1,6 +1,6 @@
 // #207: the pure parts of the shared controls and the theme choice.
 import { expect, test } from 'bun:test';
-import { MIXED, editRefusal, fieldState, filterItems, readNumber } from '../src/app/controls.ts';
+import { MIXED, editRefusal, fieldState, filterItems, itemText, itemValue, readNumber } from '../src/app/controls.ts';
 import { readThickness } from '../src/app/panel-buildup.ts';
 import { resolveTheme, themeChoice } from '../src/app/theme.ts';
 
@@ -53,4 +53,20 @@ test('the theme follows the system unless one is chosen', () => {
   expect(resolveTheme(themeChoice('nonsense'), false)).toBe('light');
   expect(resolveTheme(themeChoice('light'), true)).toBe('light');
   expect(resolveTheme(themeChoice('dark'), false)).toBe('dark');
+});
+
+test('a named field shows labels and commits values (#417)', () => {
+  const items = [
+    { value: 'wood_floor', label: 'Wood floor' }, { value: 'oak', label: 'Oak' }, { value: 'oak_2', label: 'oak' },
+    { value: 'mine', label: 'Oak_2' },
+  ];
+  expect(itemText(items, 'wood_floor')).toBe('Wood floor');
+  expect(itemText(items, '#336699')).toBe('#336699');
+  expect(itemText(items, '')).toBe('');
+  // a shared name, or a name that is another's key, says which one it is
+  expect(items.slice(1).map((i) => itemText(items, i.value))).toEqual(['Oak (oak)', 'oak (oak_2)', 'Oak_2 (mine)']);
+  for (const i of items) expect(itemValue(items, itemText(items, i.value))).toBe(i.value);
+  expect(itemValue(items, 'WOOD FLOOR')).toBe('wood_floor');
+  expect(itemValue(items, 'wood_floor')).toBe('wood_floor');
+  expect(itemValue(items, 'nope')).toBe('nope');
 });
