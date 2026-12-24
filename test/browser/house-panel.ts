@@ -23,7 +23,22 @@ try {
   await page.click('#panel-tabs [data-tab=house]');
   const sec = page.locator('[data-house-site]');
   await sec.waitFor();
+  await page.click('[data-house-more=site] > summary');   // folded until opened, and open through the edits (#416)
 
+  // a redraw right after the click keeps what was opened, and what was closed (#416)
+  const clickAndRedraw = () => page.evaluate(() => {
+    const more = () => document.querySelector<HTMLDetailsElement>('[data-house-more=defaults]')!;
+    const before = more();
+    before.querySelector('summary')!.click();
+    const ed = (window as any).studio.ed;
+    ed.edit((d: any) => d.set(['house'], ed.raw.house + '!'));
+    return { redrawn: more() !== before, open: more().open };
+  });
+  assert.deepEqual(await clickAndRedraw(), { redrawn: true, open: true });
+  await settle();
+  assert.deepEqual(await clickAndRedraw(), { redrawn: true, open: false });
+  await settle();
+  for (let i = 0; i < 2; i++) { await page.evaluate(() => (window as any).studio.ed.undo()); await settle(); }
   await sec.getByLabel('Name', { exact: true }).fill('Barn');
   await sec.getByLabel('Name', { exact: true }).blur();
   await settle();

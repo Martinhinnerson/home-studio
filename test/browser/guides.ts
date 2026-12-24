@@ -65,7 +65,7 @@ try {
 
   // ---- pull: dragged, typed beside the pointer, typed in the bar, off the angled wall -------------------
   await tool('guides');
-  assert.equal(await page.locator('#ctx-tool').innerText(), 'Guides · temporary');
+  assert.equal(await page.locator('#ctx-tool').innerText(), 'Guides');
   await drag([4, 0.1], [4, 1.6]);
   assert.deepEqual((await layer()).offsets, [1.5], 'dragged 1.5 m off the wall face');
   await page.keyboard.type('1,25');

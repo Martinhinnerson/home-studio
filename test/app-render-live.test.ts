@@ -10,9 +10,9 @@ test('Live is offered only with a configured connection, and says why not', asyn
   expect(off.ok).toBe(false);
   expect(!off.ok && off.why).toMatch(/needs a Home Assistant connection/);
   const stat = await haAvailability(answer(404, 'not found'));
-  expect(!stat.ok && stat.why).toMatch(/dev server/);
+  expect(!stat.ok && stat.why).toMatch(/no connection to Home Assistant/);
   const down = await haAvailability((async () => { throw new TypeError('offline'); }) as unknown as typeof fetch);
-  expect(!down.ok && down.why).toMatch(/dev server/);
+  expect(!down.ok && down.why).toMatch(/no connection to Home Assistant/);
 });
 
 test('the house key is the example or house folder name', () => {

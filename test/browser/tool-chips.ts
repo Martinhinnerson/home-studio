@@ -107,7 +107,7 @@ try {
 
   // ---- Openings: kind chips and width presets ---------------------------------------------------
   await tool('openings');
-  assert.equal(await pressed('op-kinds'), 'window');
+  assert.equal(await pressed('op-kinds'), 'door');
   let ops = (await floor()).walls.reduce((n: number, w: any) => n + (w.openings ?? []).length, 0);
   const total = async () => (await floor()).walls.reduce((n: number, w: any) => n + (w.openings ?? []).length, 0);
   for (const [kind, x] of [['door', 9], ['window', 1.5], ['open', 4.5]] as const) {

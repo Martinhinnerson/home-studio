@@ -472,11 +472,8 @@ export class RenderMode {
     this.q('.render-panel').setAttribute('aria-label', live ? t('Live states') : t('Simulated states'));
     const info = this.q('.render-info');
     info.replaceChildren();
-    if (this.buildInfo) {
-      info.append(this.buildInfo);
-      if (live && this.ha?.ok) info.append(h('span', { class: 'render-address', title: this.ha.url }, t('Live from {url}', { url: this.ha.url })));
-      else info.append(t(' · Simulated'));
-    }
+    info.title = this.buildInfo;                        // which build this is, for whoever looks for it
+    if (this.buildInfo && live && this.ha?.ok) info.append(h('span', { class: 'render-address', title: this.ha.url }, t('Live from {url}', { url: this.ha.url })));
     const box = this.q('.render-controls');
     if (live && this.live) box.replaceChildren(this.live.panel);
     else if (this.sim && this.viewer) box.replaceChildren(this.simEl ??= this.makeSimPanel(this.sim));

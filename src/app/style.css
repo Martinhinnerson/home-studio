@@ -573,6 +573,10 @@ dialog.changes { width: min(520px, 94vw); max-height: 75vh; padding: 14px; }
 }
 @media (max-width: 820px) { #viewport:has(#drawing-guide:not([hidden])) #floors { bottom: 96px; max-height: 32%; } }
 #panel .house-site .sub { word-break: normal; overflow-wrap: break-word; }
+#panel .house-more { margin: 6px 0; }
+/* a unit written after a field, not the box a field sits in */
+#panel span.unit:not(:has(input)) { border: 0; background: none; color: var(--muted); font-size: 12px; }
+#engine:not(.warn) { display: none; }
 #panel .house-site summary { cursor: pointer; font-weight: 600; margin: 4px 0; }
 
 /* Settings (top bar, right end): a menu of render settings */

@@ -20,12 +20,12 @@ export type HaAvailability = { ok: true; url: string } | { ok: false; why: strin
 export async function haAvailability(doFetch: typeof fetch = fetch): Promise<HaAvailability> {
   try {
     const r = await doFetch('/api/ha/status', { cache: 'no-store' });
-    if (!r.ok) return { ok: false, why: t('Live needs the Home Studio dev server (bun run dev); this build has no Home Assistant connection.') };
+    if (!r.ok) return { ok: false, why: t('Live shows your real home. This version of the page has no connection to Home Assistant.') };
     const d: any = await r.json();
     if (!d?.configured || typeof d.url !== 'string') return { ok: false, why: t('Live needs a Home Assistant connection: set it up under File ▸ Home Assistant…') };
     return { ok: true, url: d.url };
   } catch {
-    return { ok: false, why: t('Live needs the Home Studio dev server (bun run dev); this build has no Home Assistant connection.') };
+    return { ok: false, why: t('Live shows your real home. This version of the page has no connection to Home Assistant.') };
   }
 }
 

@@ -77,7 +77,7 @@ export class RoomTool extends Tool {
     bar.button({ id: 'room-by-size', label: t('By size…'), title: t('Add room by dimensions: name, width and depth'), onClick: () => openRoomDialog(this.ed) });
     bar.toggle({ id: 'room-walls', label: t('Walls'), checked: this.withWalls, onChange: (on) => { this.withWalls = on; } });
     const f = el.appendChild(Object.assign(document.createElement('label'), { id: 'room-floor-l', textContent: `${t('floor')} ` }));
-    const field = materialField(this.ed, { id: 'room-floor', label: t('Floor material'), value: this.material, size: 8,
+    const field = materialField(this.ed, { id: 'room-floor', label: t('Floor material'), value: this.material, size: 11,
       commit: (v) => { this.material = v || 'wood_floor'; if (!v) field.set(this.material); } });
     field.input.style.maxWidth = '8em';
     f.append(...field.nodes);

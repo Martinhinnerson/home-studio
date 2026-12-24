@@ -49,8 +49,8 @@ type Kind = 'window' | 'door' | 'open';
 
 export class OpeningTool extends Tool {
   readonly name = 'openings';
-  readonly hint = t('Click a wall to add a window, door or opening (a door opens towards the side you point at); drag one along its wall. It snaps to the grid and the wall\'s middle. Type an offset (1.2 from the start, 0.8 e from the end, 2 c centre). X flips a door\'s hinge, Shift+X its swing. Roof window: click a roof\'s slope. Alt: no snapping.');
-  private kind: Kind = 'window';
+  readonly hint = t('Click a wall to place it; drag one along its wall. A door opens towards the side you point at. It snaps to the grid and the wall\'s middle. Type an offset (1.2 from the start, 0.8 e from the end, 2 c centre). X flips a door\'s hinge, Shift+X its swing. Roof window: click a roof\'s slope. Alt: no snapping.');
+  private kind: Kind = 'door';
   private width = '';
   readonly slider = new OpeningSlider(this.ed, (cmds) => this.commit(cmds));
   /** The last free place hovered (a typed offset adds there when nothing is selected). */

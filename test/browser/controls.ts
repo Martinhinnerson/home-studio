@@ -24,6 +24,7 @@ try {
   await page.evaluate(() => { const { ed } = (window as any).studio; ed.load(ed.doc.toString().replace('site: {ground: false}', '# keep me\nsite: {ground: false}'), ed.source); });
   await ready();
   await page.click('#panel-tabs [data-tab=house]');
+  await page.click('[data-house-more=site] > summary');   // folded until opened, and open through the edits (#416)
 
   // an unreadable value shows beside the field and changes nothing
   const before = await yaml();

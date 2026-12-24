@@ -9,6 +9,17 @@ import { placeSection } from './panel-place.ts';
 import { DEFAULT_KEYS, LANGUAGE_WARNING } from '../core/ops/settings.ts';
 import { lang, t } from './i18n.ts';
 
+/** The groups opened by hand: the panel is drawn again after every edit, and they stay open. */
+const opened = new Set<string>();
+function folded(id: string, title: string): HTMLDetailsElement {
+  const el = h('details', { class: 'house-more', 'data-house-more': id, ...(opened.has(id) ? { open: '' } : {}) }) as HTMLDetailsElement;
+  const summary = h('summary', {}, title);
+  // on the click (Enter and Space click too), not the later toggle event: the panel may be drawn again in between
+  summary.addEventListener('click', () => { if (el.open) opened.delete(id); else opened.add(id); });
+  el.append(summary);
+  return el;
+}
+
 export const DEFAULT_LENGTHS = DEFAULT_KEYS.filter((k) => k !== 'furniture');
 const LABELS: Record<string, string> = { wall: t('Inner wall'), outer_wall: t('Outer wall'), sill: t('Window sill'), head: t('Head height'), door_height: t('Door height'), door_width: t('Door width'), window_width: t('Window width'), height: t('Ceiling height'), cut: t('Plan cut height') };
 
@@ -69,7 +80,7 @@ export function houseSection(ed: Editor, confirmFn: (m: string) => boolean = (m)
   root.append(hs);
 
   const defs = raw.defaults && typeof raw.defaults === 'object' ? raw.defaults : {};
-  const ds = h('fieldset'); ds.append(h('legend', {}, t('defaults')));
+  const ds = folded('defaults', t('Usual sizes'));
   const furn = h('select', { name: 'default-furniture', id: 'hs-default-furniture', 'aria-label': t('Furniture') }) as HTMLSelectElement;
   for (const [v, label] of [['', t('Default')], ['library', t('Library')], ['simple', t('Simple')]]) furn.append(h('option', { value: v }, label));
   furn.value = defs.furniture === 'library' || defs.furniture === 'simple' ? defs.furniture : '';
@@ -81,7 +92,7 @@ export function houseSection(ed: Editor, confirmFn: (m: string) => boolean = (m)
   }
   root.append(ds);
 
-  const ss = h('fieldset'); ss.append(h('legend', {}, t('site|group')));
+  const ss = folded('site', t('Plot and ground'));
   ss.append(num(t('Grade'), 'site-grade', site.grade, 'm', (v) => refusal({ op: 'site.set', grade: v }), '0'));
   const coord = (label: string, name: string, key: 'plot' | 'center', size: number, i: number, placeholder = '') =>
     num(label, name, Array.isArray(site[key]) ? site[key][i] : undefined, 'm', (v) => {
