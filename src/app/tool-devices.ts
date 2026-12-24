@@ -5,6 +5,7 @@ import type { P } from './snap.ts';
 import { deviceSymbols } from './plan-devices.ts';
 import { coverageView } from './coverage-overlay.ts';
 import { lightingView } from './lighting-overlay.ts';
+import { placeGuideView } from './place-guide-panel.ts';
 import { Tool } from './tool-base.ts';
 import { t } from './i18n.ts';
 
@@ -39,7 +40,16 @@ export class DevicesTool extends Tool {
     const light = lightingView(this.ed);
     el.append(light.toggle(t('Show light levels')));
     light.setTool(true);
+    el.append(this.guide.button());
   }
+
+  /** Home Assistant's devices that are not on the plan yet (#420). */
+  private get guide() {
+    const view = placeGuideView(this.ed);
+    view.commit = (cmds) => this.commit(cmds);
+    return view;
+  }
+  activate(): void { super.activate(); this.guide.setTool(true); }
 
   hover(ev: PointerEvent): void {
     this.ov.track(ev);
@@ -47,7 +57,7 @@ export class DevicesTool extends Tool {
   }
 
   down(ev: PointerEvent): boolean {
-    if (this.first) return false;
+    if (this.first || this.guide.armed) return false;
     const selection = this.ed.pickSelection(ev, { only: ['devices'] });
     if (!selection || !isDeviceSelection(selection)) return false;
     const id = selection.uid ?? selection.src;
@@ -74,14 +84,20 @@ export class DevicesTool extends Tool {
 
   cancel(): void { this.grabbed = null; }
   key(e: KeyboardEvent): boolean {
+    if (e.key === 'Escape' && this.guide.armed) { this.guide.stop(); return true; }
     if (e.key !== 'Escape' || !this.first) return false;
     this.first = null;
     this.ov.clearNote();
     return true;
   }
-  deactivate(): void { this.cancel(); this.first = null; coverageView(this.ed).setTool(false); lightingView(this.ed).setTool(false); super.deactivate(); }
+  deactivate(): void { this.cancel(); this.first = null; coverageView(this.ed).setTool(false); lightingView(this.ed).setTool(false); this.guide.setTool(false); super.deactivate(); }
 
   click(ev: PointerEvent): void {
+    if (this.guide.armed) {
+      const at = this.snap(ev)?.p;
+      if (at) this.guide.place(at);
+      return;
+    }
     const selection = !this.first && this.ed.pickSelection(ev, { only: ['devices'] });
     if (selection && isDeviceSelection(selection)) { this.ed.select(selection); return; }
     const at = this.snap(ev)?.p;

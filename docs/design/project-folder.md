@@ -238,7 +238,7 @@ Save
   and `house?` (relative path) so "Unsaved drafts" can show the project name and, on reopening that project, offer
   its draft first. The project id only finds candidate drafts: the editor offers a draft first only when its base
   text also matches the opened house.yaml (editor session). Drafts are never written into the project folder by autosave; N3 checkpoints (#306) are written
-  to `history/` only on explicit events (before import, agent apply, publish) when the folder is writable.
+  to `history/` only on explicit events (before import, agent apply, publish, and the editor's Save, #424: `before-save`, at most one per 10 minutes) when the folder is writable.
 - Recent files (new): IndexedDB store `recent` of `{projectId?, name, kind, handle}` (directory or file handles are
   structured-cloneable in Chromium), max 10; reopening calls `requestPermission`. Safari: no recent list.
 - Dev server: `houseFolders`/`hasHouse` accept a folder with project.yaml (house = manifest.house); `houseRaw` and

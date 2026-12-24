@@ -2,6 +2,7 @@ import { showChanges } from './changes.ts';
 import './theme.ts';
 import { showAssets } from './assets-panel.ts';
 import { isDeviceSelection } from './tool-devices.ts';
+import { placeGuideView } from './place-guide-panel.ts';
 // home-studio's editor in the browser: the toolbar, the viewport, the panel and the keys.
 
 import { planDrawing } from './plan.ts';
@@ -56,6 +57,7 @@ import { mountDraftOffer } from './draft-offer.ts';
 import { mountRecent } from './recent-ui.ts';
 import { rememberRecent } from './recent.ts';
 import { saveProjectDialog } from './save-project-ui.ts';
+import { beforeSave } from './versions-store.ts';
 import { canImportFolder, importFolder } from './folder-import.ts';
 import { askPosition, exportArchive, hasPosition } from './project-export.ts';
 import { lang, t, chooseLanguage, translatePage, type Lang } from './i18n.ts';
@@ -1177,9 +1179,11 @@ async function save(as = false, overwriteVersion?: string): Promise<void> {
   if (!panel.commitPending()) return;
   const source = ed.source;
   const doc = ed.doc;
+  const keepVersion = as ? null : beforeSave(source, overwriteVersion);      // #424
   try {
     const outcome = await ed.save(as, overwriteVersion === undefined ? undefined :
       (s, text) => files.save(s, text, false, { download: files.download, overwriteVersion }));
+    if (outcome === 'written') keepVersion?.();
     if (source && (outcome === 'written' || outcome === 'downloaded')) void keepUnderlayImages(ed, source, outcome).catch((e) => ed.toast(t('Could not check the plan image: {n}', { n: (e as Error).message })));
     // saved under a new file: that is now the one to reopen
     if (source && outcome === 'written' && ed.source && ed.source.handle !== source.handle && source.label !== PRACTICE_LABEL) void rememberRecent(ed.source).then(recent.fillStart).catch(console.warn);
@@ -1223,6 +1227,16 @@ async function save(as = false, overwriteVersion?: string): Promise<void> {
 }
 $('#save').onclick = () => void save();
 $('#save-as').onclick = () => void save(true);
+$('#menu-versions').onclick = () => {
+  if (!panel.commitPending()) return;
+  if (!ed.doc) return ed.toast(t('Open a house first.'));
+  fileButton.focus();      // closing the dialog returns focus here
+  void import('./versions.ts').then((m) => m.versionsDialog(ed, (text, source) => {
+    if (!confirmDiscard() || !loadText(text, source, 'plan', true)) return false;
+    ed.drafts.update(ed.doc!.toString(), ed.source);      // the copy is unsaved work: closing the tab keeps it
+    return true;
+  }));
+};
 $('#menu-assets').onclick = () => { if (panel.commitPending()) void showAssets(ed); };
 $('#changes').onclick = () => {
   cancelPointer();
@@ -1284,6 +1298,7 @@ document.addEventListener('visibilitychange', () => { if (document.hidden) void 
 window.addEventListener('beforeunload', (e) => { if (ed.dirty) e.preventDefault(); });
 
 initViews({ ed, vp, setView, setFloor, setSite });
+placeGuideView(ed).setFloor = setFloor;    // "Place devices" (#420) shows the floor a device is suggested on
 mountFirstRoomCard(ed);                    // "Add your first room" on an empty floor (#402)
 mountLesson({ ed, setTool, setView, furniture: openFurniture,
   open: (text, label) => confirmDiscard() && loadText(text, { name: 'practice.yaml', label, handle: null, readFile: async (p) => { throw new Error(`no file ${p}`); } }, 'plan') });

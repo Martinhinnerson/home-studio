@@ -5,7 +5,7 @@
 import { parse } from 'yaml';
 import { diffElements, type Change } from './alternatives.ts';
 
-export const SNAPSHOT_REASONS = ['manual', 'before-import', 'before-agent', 'before-publish', 'before-migrate', 'before-adopt'] as const;
+export const SNAPSHOT_REASONS = ['manual', 'before-import', 'before-agent', 'before-publish', 'before-migrate', 'before-adopt', 'before-save'] as const;
 export type SnapshotReason = (typeof SNAPSHOT_REASONS)[number];
 export const SNAPSHOT_FORMAT = 'home-studio-snapshots';
 
@@ -41,6 +41,12 @@ export function snapshotId(at: Date | string, reason: SnapshotReason, taken: Ite
   return id;
 }
 
+/** The index entry of a new snapshot, the same whoever writes it (CLI, dev server, editor). A name makes it `named`. */
+export function newEntry(index: SnapshotIndex, o: { name?: string; reason: SnapshotReason; now: Date; revision: string; manifest: SnapshotManifest }): SnapshotEntry {
+  const name = o.name?.trim();
+  return { id: snapshotId(o.now, o.reason, index.snapshots.map((s) => s.id)), name: name || o.reason, named: !!name, at: o.now.toISOString(), reason: o.reason, revision: o.revision, alts: Object.keys(o.manifest.alts).length, assets: Object.keys(o.manifest.assets).length };
+}
+
 /** The snapshot an id (full, unique prefix, or exact name) names; throws with the choices when unclear. */
 export function findSnapshot(index: SnapshotIndex, key: string): SnapshotEntry {
   const all = index.snapshots;
@@ -62,6 +68,9 @@ export function pruneSelect(index: SnapshotIndex, keep: number): SnapshotEntry[]
   const unnamed = index.snapshots.filter((s) => !s.named).sort((a, b) => (a.at < b.at ? 1 : a.at > b.at ? -1 : a.id < b.id ? 1 : -1));
   return unnamed.slice(keep);
 }
+
+/** The manifest as it is written to `<id>.json`. */
+export const manifestJson = (m: SnapshotManifest) => JSON.stringify(m, null, 1) + '\n';
 
 /** The folder a restored copy goes to: `Name (restored 2026-12-24).hstudio`, beside the project. */
 export const restoredName = (name: string, at: Date | string) => `${name} (restored ${(typeof at === 'string' ? at : at.toISOString()).slice(0, 10)}).hstudio`;

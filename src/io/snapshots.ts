@@ -7,7 +7,7 @@ import { existsSync, mkdirSync, readFileSync, readdirSync, renameSync, rmSync, s
 import { basename, dirname, join, resolve } from 'node:path';
 import { HouseDocument } from '../core/document.ts';
 import {
-  diffSnapshots, emptyIndex, findSnapshot, indexText, parseIndex, pruneSelect, restoredName, snapshotId, throttled,
+  diffSnapshots, emptyIndex, findSnapshot, indexText, parseIndex, pruneSelect, restoredName, manifestJson, newEntry, throttled,
   type SnapshotDiff, type SnapshotEntry, type SnapshotIndex, type SnapshotManifest, type SnapshotReason,
 } from '../core/snapshots.ts';
 import { dependencyPaths } from './project-deps.ts';
@@ -43,28 +43,32 @@ const manifestPath = (house: string, id: string) => join(historyDir(house), `${i
 export function loadManifest(house: string, id: string): SnapshotManifest {
   return JSON.parse(readFileSync(manifestPath(house, id), 'utf8'));
 }
-const readObject = (house: string, h: string): Buffer => {
+export const readObject = (house: string, h: string): Buffer => {
   const b = readFileSync(objectPath(house, h));
   if (sha(b) !== h) throw new ProjectError(`snapshot file ${h.slice(0, 12)} is damaged (its hash no longer matches)`);
   return b;
 };
 
-export interface CreateOptions { name?: string; reason?: SnapshotReason; now?: Date }
+export interface CreateOptions {
+  name?: string; reason?: SnapshotReason; now?: Date;
+  text?: string;                          // the house text to keep instead of the file's (the editor's open house, #424)
+  allow?: (file: string) => boolean;      // which alternatives and referenced files may be read (the dev server)
+}
 /** Snapshot the house, its alternatives and the files it references. Never touches the house. */
 export function createSnapshot(housePath: string, o: CreateOptions = {}): SnapshotEntry {
   const project = openProject(housePath), house = project.housePath;
-  const bytes = readFileSync(house), text = bytes.toString('utf8');
+  const bytes = o.text === undefined ? readFileSync(house) : Buffer.from(o.text), text = bytes.toString('utf8');
+  const may = o.allow ?? (() => true);
   const base = dirname(resolve(house));
   const manifest: SnapshotManifest = { house: store(house, bytes), alts: {}, assets: {} };
   const altDir = project.paths.alts;
-  if (existsSync(altDir)) for (const n of readdirSync(altDir).sort()) if (/\.ya?ml$/i.test(n) && isFile(join(altDir, n))) manifest.alts[n] = store(house, readFileSync(join(altDir, n)));
+  if (existsSync(altDir)) for (const n of readdirSync(altDir).sort()) if (/\.ya?ml$/i.test(n) && isFile(join(altDir, n)) && may(join(altDir, n))) manifest.alts[n] = store(house, readFileSync(join(altDir, n)));
   let raw: unknown = null;
   try { raw = HouseDocument.parse(text).raw(); } catch { /* an unparsable house is still worth keeping; just no assets */ }
-  for (const p of dependencyPaths(raw)) { const f = join(base, p); if (isFile(f)) manifest.assets[p] = store(house, readFileSync(f)); }
+  for (const p of dependencyPaths(raw)) { const f = join(base, p); if (isFile(f) && may(f)) manifest.assets[p] = store(house, readFileSync(f)); }
   const index = loadIndex(house), now = o.now ?? new Date(), reason = o.reason ?? 'manual';
-  const id = snapshotId(now, reason, index.snapshots.map((s) => s.id));
-  put(manifestPath(house, id), JSON.stringify(manifest, null, 1) + '\n');   // manifest first: an index entry always has one
-  const entry: SnapshotEntry = { id, name: o.name?.trim() || reason, named: !!o.name?.trim(), at: now.toISOString(), reason, revision: revisionOf(bytes), alts: Object.keys(manifest.alts).length, assets: Object.keys(manifest.assets).length };
+  const entry = newEntry(index, { name: o.name, reason, now, revision: revisionOf(bytes), manifest });
+  put(manifestPath(house, entry.id), manifestJson(manifest));   // manifest first: an index entry always has one
   index.snapshots.push(entry);
   saveIndex(house, index);
   return entry;

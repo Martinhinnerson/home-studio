@@ -25,7 +25,7 @@ export async function gatherProject(source: Source, text: string): Promise<Gathe
     if (!wanted(p) || !p.includes('/')) continue;
     const top = p.split('/')[0]!;
     if (top === 'assets' || (PROJECT_DIRS as readonly string[]).includes(top)) paths.add(p);
-    else if (top === 'alts' && source.project) alts.push(p);
+    else if (top === 'alts' && (source.project || source.restored)) alts.push(p);
   }
   const out: Gathered = { assets: new Map(), alts: new Map(), missing: [...new Set(referencedFiles(raw).filter((d) => !d.safe).map((d) => d.path))] };
   const taken = new Map<string, Uint8Array>();     // models/a.glb and assets/models/a.glb end up as one file

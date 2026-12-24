@@ -23,6 +23,11 @@ export interface Placement {
   entity: string;
 }
 
+/** Why a device cannot go there; the message is for the CLI, `reason` for the editor's own words. */
+export class PlaceError extends OpError {
+  constructor(message: string, field: string, readonly reason: 'floor' | 'no-room' | 'no-door' | 'window' | 'has-contact' | 'has-temperature' | 'has-humidity') { super(message, field); }
+}
+
 /** How far a click may be from a door for its contact (metres). */
 export const DOOR_REACH = 1.2;
 
@@ -69,7 +74,7 @@ export function placeCommands(raw: any, entry: GuideEntry, target: PlaceTarget):
   const roomKey = room ? String(room.key) : null;
   const p = [r3(at[0]), r3(at[1])];
   const base = { floor, room: roomKey, entity: entry.entity };
-  const onFloor = (what: string) => { if (site) throw new OpError(`a ${what} goes on a floor, not in the garden`, 'floor'); };
+  const onFloor = (what: string) => { if (site) throw new PlaceError(`a ${what} goes on a floor, not in the garden`, 'floor', 'floor'); };
 
   switch (entry.kind) {
     case 'lamp': {
@@ -79,25 +84,25 @@ export function placeCommands(raw: any, entry: GuideEntry, target: PlaceTarget):
     }
     case 'motion': case 'leak': case 'power': {
       onFloor(entry.label);
-      if (entry.kind === 'motion' && !roomKey) throw new OpError(`no room at ${p.join(', ')}: a motion sensor belongs to a room`, 'at');
+      if (entry.kind === 'motion' && !roomKey) throw new PlaceError(`no room at ${p.join(', ')}: a motion sensor belongs to a room`, 'at', 'no-room');
       return { ...base, commands: [{ op: 'sensor.add', floor, kind: entry.kind, at: p, entity: entry.entity, ...(entry.kind === 'power' ? { label: entry.name } : {}) }] };
     }
     case 'contact': {
       onFloor('door contact');
       const door = nearestDoor(f, at);
-      if (!door || door.d > DOOR_REACH) throw new OpError(`no door within ${DOOR_REACH} m of ${p.join(', ')}: click on the door the contact is on`, 'at');
-      if (door.type !== 'door') throw new OpError(`the nearest opening (${door.src}) is a ${door.type}: a window's contact is written in the file by hand (entity: on the opening) for now`, 'at');
-      if (door.entity) throw new OpError(`${door.src} already has a contact (${door.entity})`, 'at');
+      if (!door || door.d > DOOR_REACH) throw new PlaceError(`no door within ${DOOR_REACH} m of ${p.join(', ')}: click on the door the contact is on`, 'at', 'no-door');
+      if (door.type !== 'door') throw new PlaceError(`the nearest opening (${door.src}) is a ${door.type}: a window's contact is written in the file by hand (entity: on the opening) for now`, 'at', 'window');
+      if (door.entity) throw new PlaceError(`${door.src} already has a contact (${door.entity})`, 'at', 'has-contact');
       return { ...base, commands: [{ op: 'opening.set', opening: door.src, door: { entity: entry.entity } }] };
     }
     case 'room-climate': {
       onFloor('room sensor');
-      if (!room) throw new OpError(`no room at ${p.join(', ')}: a temperature sensor is the room's`, 'at');
+      if (!room) throw new PlaceError(`no room at ${p.join(', ')}: a temperature sensor is the room's`, 'at', 'no-room');
       const temp = entry.entity !== entry.humidity ? entry.entity : null, hum = entry.humidity ?? null;
       const fields: Record<string, string> = {};
-      if (temp) { if (room.temperature) throw new OpError(`room ${roomKey} already reads its temperature from ${room.temperature}`, 'at'); fields.temperature = temp; }
+      if (temp) { if (room.temperature) throw new PlaceError(`room ${roomKey} already reads its temperature from ${room.temperature}`, 'at', 'has-temperature'); fields.temperature = temp; }
       if (hum && !room.humidity) fields.humidity = hum;
-      if (!Object.keys(fields).length) throw new OpError(`room ${roomKey} already reads its humidity from ${room.humidity}`, 'at');
+      if (!Object.keys(fields).length) throw new PlaceError(`room ${roomKey} already reads its humidity from ${room.humidity}`, 'at', 'has-humidity');
       return { ...base, commands: [{ op: 'room.set', room: roomKey, floor, ...fields }] };
     }
     default:

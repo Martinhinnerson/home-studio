@@ -19,3 +19,6 @@ tasks/files/
 
 # proposals beside a house file (docs/agent-guide.md) can hold its data
 .home-studio/
+
+# versions of the bundled examples kept by the dev server (#424)
+*.history/

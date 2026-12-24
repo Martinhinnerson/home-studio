@@ -21,6 +21,7 @@ export interface Source {
   writeFile?: (path: string, bytes: Uint8Array) => Promise<void>;   // only where the house's folder is open (#224)
   held?: Record<string, string>;        // underlay images only in this page's memory (#224): path -> the picked file's name
   example?: string;                     // the name of the house on the dev server: its folder holds palettes/ (#205)
+  restored?: boolean;                   // a copy of an earlier version (#424): held in memory, its alternatives come along
   project?: ProjectInfo & { root?: FileSystemDirectoryHandle; text?: string };   // a project folder's manifest (#398); text: project.yaml where there is no root
 }
 
@@ -40,6 +41,9 @@ export async function readHouse(handle: FileSystemFileHandle, accept?: (text: st
   if (!accept || accept(text)) baselines.set(handle, text);
   return text;
 }
+
+/** The file's text as it was last read or written here: what a save is about to replace. */
+export const lastText = (handle: FileSystemFileHandle): string | undefined => baselines.get(handle);
 
 export class DiskConflict extends Error {
   constructor(readonly diskText: string) {
