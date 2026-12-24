@@ -26,8 +26,23 @@ export interface PublishPlan {
   bindings: { added: string[]; removed: string[] };
   bytes: { total: number; delta: number; upload: number };
   compat: { status: Compat; requires: ViewerRef; deployedViewer: ViewerRef | null; reason: string };
+  /** Bindings checked against Home Assistant's states before apply (#378), when the target could tell. */
+  live?: LiveCheck;
   blocked: boolean;
   warnings: string[];
+}
+
+export interface LiveCheck { checked: number; missing: string[]; unavailable: string[] }
+
+/** Which bound entities Home Assistant does not have, or has as `unavailable`, right now. */
+export function liveCheck(bindings: string[], states: { entity_id: string; state: string }[]): LiveCheck {
+  const by = new Map(states.map((s) => [s.entity_id, s.state]));
+  const missing: string[] = [], unavailable: string[] = [];
+  for (const e of [...new Set(bindings)].sort()) {
+    const st = by.get(e);
+    if (st === undefined) missing.push(e); else if (st === 'unavailable') unavailable.push(e);
+  }
+  return { checked: new Set(bindings).size, missing, unavailable };
 }
 
 export const sha256 = (b: Uint8Array | string): string => createHash('sha256').update(b).digest('hex');
@@ -53,7 +68,7 @@ export function compatibility(draft: BuildManifest, deployed: BuildManifest | nu
   return { status: 'ok', requires, deployedViewer: dv, reason: `deployed viewer ${dv.version} reads this data.` };
 }
 
-export function planPublish(draft: BuildManifest, deployed: BuildManifest | null): PublishPlan {
+export function planPublish(draft: BuildManifest, deployed: BuildManifest | null, extra: { live?: LiveCheck; warnings?: string[] } = {}): PublishPlan {
   const old = new Map((deployed?.files ?? []).map((f) => [f.path, f]));
   const now = new Map(draft.files.map((f) => [f.path, f]));
   const added: PublishFile[] = [], changed: PublishPlan['files']['changed'] = [], removed: PublishFile[] = [];
@@ -68,15 +83,18 @@ export function planPublish(draft: BuildManifest, deployed: BuildManifest | null
   const compat = compatibility(draft, deployed);
   const warnings: string[] = [];
   for (const m of draft.missing ?? []) warnings.push(`missing asset: ${m} is referenced by the house but not found.`);
-  if (deployed && deployed.version === draft.version) warnings.push('the draft is identical to the deployed version; nothing to publish.');
+  if (deployed && !added.length && !changed.length && !removed.length) warnings.push('the draft is identical to the deployed version; nothing to publish.');
   if (deployed && [...ob].some((e) => !nb.has(e))) warnings.push('some entity ids are no longer bound; dashboards that use them will show nothing for them.');
+  if (extra.live?.missing.length) warnings.push(`bound but not in Home Assistant: ${extra.live.missing.join(', ')}; the dashboard shows nothing for them.`);
+  if (extra.live?.unavailable.length) warnings.push(`bound and unavailable in Home Assistant now: ${extra.live.unavailable.join(', ')}.`);
+  warnings.push(...extra.warnings ?? []);
   return {
     draft: { version: draft.version, buildId: draft.buildId, files: draft.files.length, bytes: sum(draft.files) },
     deployed: deployed ? { version: deployed.version, buildId: deployed.buildId, files: deployed.files.length, bytes: sum(deployed.files) } : null,
     files: { added, changed, removed, same },
     bindings: { added: [...nb].filter((e) => !ob.has(e)).sort(), removed: [...ob].filter((e) => !nb.has(e)).sort() },
     bytes: { total: sum(draft.files), delta: sum(draft.files) - sum(deployed?.files ?? []), upload: sum(draft.files) },
-    compat, blocked: compat.status === 'blocked', warnings,
+    compat, ...(extra.live ? { live: extra.live } : {}), blocked: compat.status === 'blocked', warnings,
   };
 }
 
@@ -96,6 +114,7 @@ export function planText(plan: PublishPlan): string {
   for (const e of plan.bindings.added) L.push(`  binding + ${e}`);
   for (const e of plan.bindings.removed) L.push(`  binding - ${e}`);
   if (!plan.bindings.added.length && !plan.bindings.removed.length) L.push('  bindings unchanged');
+  if (plan.live) L.push(`  live check: ${plan.live.checked} bound, ${plan.live.missing.length} not in Home Assistant, ${plan.live.unavailable.length} unavailable`);
   L.push(`viewer: ${plan.compat.status}${plan.blocked ? ' (BLOCKED)' : ''}: ${plan.compat.reason}`);
   for (const w of plan.warnings) L.push(`warning: ${w}`);
   L.push(`plan hash: ${planHash(plan)}`);

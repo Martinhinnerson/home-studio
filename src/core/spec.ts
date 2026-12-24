@@ -289,6 +289,16 @@ export interface Roof {
   src: string;
 }
 
+/** The roof level (#368): the last entry of `floors` (`kind: roof`), holding every roof (site.roofs is
+ *  them, normalized; each roof's src is "<id>.roofs[i]"). Not one of House.floors: it has no walls. */
+export interface RoofLevel {
+  id: string;
+  name: string;            // default Roof
+  z: number;               // where it starts: the top of the house's top floor (its z + height)
+  on: string;              // that floor's id (a roof's default floor)
+  src: string | null;      // "floors[k]"; null: an old file (site.roofs) that has no roof level written yet
+}
+
 /** A gate in a fence, garden wall or hedge: a gap at `at` metres along the line (its middle) with a
  *  leaf hinged at one end. With an `entity` (a contact sensor) the viewer swings it open. */
 export interface Gate {
@@ -475,9 +485,11 @@ export interface House {
   hiddenExport?: boolean;    // `hidden_export: true`: public exports may carry the hidden runs (#268)
   foundation?: Foundation;   // only when the file has one (#248)
   materials: Record<string, import('../geom/materials.ts').MaterialSpec>;
-  floors: Floor[];         // bottom up
+  floors: Floor[];         // bottom up (without the roof level)
+  roofLevel?: RoofLevel;   // the roof level (#368): when the file has one, or roofs the old way (site.roofs)
   views?: import('../viewer/contract.ts').SavedView[];   // saved views, project scope (#258); only when the file has any
   paths?: import('./views.ts').WalkPath[];               // walkthroughs over them (#258)
+  ha_sensors?: import('./spatial-sensors.ts').SensorDef[];   // user-defined spatial aggregate sensors (O5, #320); absent: none
   ha_entities?: import('./derived-entities.ts').HaEntitiesSpec;   // opt-in model-derived HA entities (K8, #285); absent: none
   grid?: Record<string, unknown> | null;     // pass-through: the fuse box (HA)
   car?: Record<string, unknown> | null;      // pass-through

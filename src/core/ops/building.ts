@@ -4,6 +4,7 @@
 // then on the floor takes every floor command (wall.add, opening.add, roof.add with floor: <its id> ...)
 // and the editor's tools, as any floor does. building.set renames it or moves a floor in or out of it;
 // building.delete removes its floors and the roofs on them.
+import { rawRoofs, roofLevelIndex, roofsPath } from '../roof-level.ts';
 import type { HouseDocument } from '../document.ts';
 import { normalize, slug } from '../normalize.ts';
 import type { P2 } from '../spec.ts';
@@ -87,7 +88,7 @@ export function addBuilding(doc: HouseDocument, c: BuildingCommand, len: Len) {
     if (c.facade !== false && (typeof c.facade !== 'string' || !c.facade)) fail('facade is a material id, "#rrggbb" or false', 'facade');
     entry.facade = c.facade;
   }
-  const fi = floorsOf(raw).length;
+  const lk = roofLevelIndex(raw), fi = lk >= 0 ? lk : floorsOf(raw).length;   // under the roof level, which stays last (#368)
   doc.insert(['floors'], fi, { ...entry, walls: [{ x: 0 }] });
   doc.remove(['floors', fi, 'walls']);
   // the walls' centre lines, half a wall in from the outside
@@ -145,9 +146,10 @@ export function deleteBuilding(doc: HouseDocument, c: BuildingCommand) {
   if (c.drop_refs !== true && list.some((fi) => refs(raw.floors[fi]))) fail(`building ${b} has Home Assistant entities: give drop_refs: true to lose them`, 'drop_refs');
   if (list.length === floorsOf(raw).length) fail('the house needs at least one floor of its own', 'building');
   // the roofs on its floors go with it (from the back, so the indexes stay right)
-  const roofs: any[] = Array.isArray(raw.site?.roofs) ? raw.site.roofs : [];
+  const roofs: any[] = rawRoofs(raw), base = roofsPath(raw);
   const gone = roofs.flatMap((r, i) => (isObj(r) && ids.includes(String(r.floor)) ? [i] : []));
-  for (const i of [...gone].reverse()) doc.remove(['site', 'roofs', i]);
+  if (gone.length && gone.length === roofs.length) doc.remove(base);
+  else for (const i of [...gone].reverse()) doc.remove([...base, i]);
   for (const fi of [...list].reverse()) doc.remove(['floors', fi]);
   check(doc);
   return { change: { building: b, floors: ids, roofs: gone.length } };

@@ -1,12 +1,12 @@
 // Canopies as commands (#122): canopy.add puts a roof on posts over open ground (a porch roof, a
-// carport): a site.roofs entry made by roof.add (src/core/ops/roof.ts, so every roof key works and
+// carport): a roof on the roof level (#368) made by roof.add (src/core/ops/roof.ts, so every roof key works and
 // roof.set/roof.delete change it afterwards) with a `posts` key. canopy.set changes the posts.
 import type { HouseDocument } from '../document.ts';
 import { normalize } from '../normalize.ts';
 import { OpError } from '../edit-ops.ts';
 import { Materials } from '../../geom/materials.ts';
 import { buildOutbuild } from '../../geom/outbuild.ts';
-import { addRoof, ROOF_FIELDS, type RoofTarget } from './roof.ts';
+import { addRoof, ROOF_FIELDS, roofAt as pathAt, roofIndex, roofsOf, roofSrc, type RoofTarget } from './roof.ts';
 
 export type CanopyCommand = { op: string; [k: string]: unknown };
 type Aliases = Map<string, { kind: string } & Record<string, any>>;
@@ -23,22 +23,12 @@ export const CANOPY_COMMANDS = [
     summary: 'add a canopy: a roof on posts over open ground (a porch roof against the house, a carport). Every roof.add key (rect or points is needed; type gable by default, no gutters unless given, against: the side on the house wall, eave above the floor, pitch or ridge_height), and posts: true (under its free corners, at most 3 m apart; the default) or a list of [x, y]; post_size (0.12), post_material (white), post_base (their foot above the floor; default the garden\'s level). Roof name and alias as roof.add; roof.set and roof.delete change it afterwards',
     example: '{"op":"canopy.add","name":"Porch roof","floor":"ground","rect":[4.85,8.89,7.5,10.09],"ridge":"y","against":"s","eave":2.4,"ridge_height":3.0,"overhang":0.15,"post_base":0}' },
   { op: 'canopy.set', fields: ['roof', ...POST_FIELDS],
-    summary: 'change a canopy\'s posts (the roof by name, "site.roofs[0]" or alias): posts true|[[x, y] ...]|false (none: an ordinary roof), post_size, post_material, post_base; null removes a key',
+    summary: 'change a canopy\'s posts (the roof by name, "roof.roofs[0]" or alias): posts true|[[x, y] ...]|false (none: an ordinary roof), post_size, post_material, post_base; null removes a key',
     example: '{"op":"canopy.set","roof":"Porch roof","post_size":0.15,"post_material":"#2b2b2b"}' },
 ];
 
 function roofAt(doc: HouseDocument, v: unknown, aliases: Aliases): number {
-  const list: any[] = Array.isArray(doc.raw().site?.roofs) ? doc.raw().site.roofs : [];
-  if (typeof v !== 'string' || !v) return fail('roof is a roof\'s name, "site.roofs[0]" or an alias', 'roof');
-  if (v.startsWith('@')) {
-    const t = aliases.get(v);
-    if (!t || t.kind !== 'roof' || t.k !== undefined) fail(`${v} is not a roof alias from this batch`, 'roof');
-    return t!.i as number;
-  }
-  const m = /^site\.roofs\[(\d+)\]$/.exec(v);
-  const i = m ? Number(m[1]) : list.findIndex((r) => isObj(r) && r.name === v);
-  if (!isObj(list[i])) fail(`there is no roof '${v}'${list.length ? `; the roofs are ${list.map((r) => r?.name).join(', ')}` : ''}`, 'roof');
-  return i;
+  return roofIndex(doc, v, aliases);
 }
 
 /** The posts value to write, from the command's post keys over the one there. */
@@ -74,10 +64,10 @@ function check(doc: HouseDocument, field: string): void {
 }
 
 function writePosts(doc: HouseDocument, i: number, v: unknown): void {
-  const cur = doc.raw().site.roofs[i];
-  if (v === null) { if (cur.posts !== undefined) doc.remove(['site', 'roofs', i, 'posts']); return; }
-  if (cur.posts !== undefined) doc.remove(['site', 'roofs', i, 'posts']);
-  doc.set(['site', 'roofs', i, 'posts'], v);
+  const cur = roofsOf(doc.raw())[i];
+  if (v === null) { if (cur.posts !== undefined) doc.remove(pathAt(doc, i, 'posts')); return; }
+  if (cur.posts !== undefined) doc.remove(pathAt(doc, i, 'posts'));
+  doc.set(pathAt(doc, i, 'posts'), v);
 }
 
 function report(doc: HouseDocument, i: number, change: Record<string, unknown>): Record<string, unknown> {
@@ -100,10 +90,10 @@ export function canopyCommand(doc: HouseDocument, c: CanopyCommand, aliases: Ali
   if (c.op === 'canopy.set') {
     const i = roofAt(doc, c.roof, aliases);
     if (!POST_FIELDS.some((k) => c[k] !== undefined)) fail(`give a field to set: ${POST_FIELDS.join(', ')}`, 'roof');
-    const cur = doc.raw().site.roofs[i];
+    const cur = roofsOf(doc.raw())[i];
     writePosts(doc, i, postsValue(c, cur.posts, len));
     check(doc, POST_FIELDS.find((k) => c[k] !== undefined)!);
-    return { change: report(doc, i, { id: cur.name, src: `site.roofs[${i}]` }), target: { kind: 'roof', i } };
+    return { change: report(doc, i, { id: cur.name, src: roofSrc(doc, i) }), target: { kind: 'roof', i } };
   }
   return fail(`unknown op ${c.op}`, 'op');
 }

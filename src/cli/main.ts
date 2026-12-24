@@ -12,7 +12,7 @@ import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { HouseDocument, loadHouse, problemText } from '../core/index.ts';
 import { stripLocation } from '../io/project-format.ts';
-import { build, writeHouseGlb } from '../build.ts';
+import { build, neighbours, writeHouseGlb } from '../build.ts';
 import { stringify } from 'yaml';
 import { exportReader, houseArgs, openProject } from '../io/project.ts';
 
@@ -35,10 +35,13 @@ const USAGE = `usage:
   home-studio project migrate <house.yaml> [--to Name.hstudio] [--dry-run] [--move] | unmigrate <Name.hstudio> [--to DIR]
   home-studio pack    <house.yaml|folder> [--out x.hstudio] [--private] [--history]  /  unpack <x.hstudio> [--out DIR] [--force]
   home-studio assets  <house.yaml> [--json]  /  relink <house.yaml> --from X --to Y [--dry-run]
+  home-studio sensors <house.yaml> list|preview [--snapshot f.json] [--json]  (user-defined spatial sensors, O5)
+  home-studio cost    <house.yaml|house.glb> [--profile phone|tablet|desktop] [--compare] [--json] [--frame]  (draw calls, triangles, textures vs device budgets; cost --help)
   home-studio entities <house.yaml> [--snapshot f.json] [--target dir:<path>] [--json]  (opt-in HA entities the house exposes, K8)
   home-studio publish <house.yaml> plan|apply --approve HASH|rollback|status --target dir:<path>  (matched model + viewer; publish --help)
   home-studio measure <house.yaml> start|next|record <target> <value>|skip|status|apply [--dry-run]  (guided measurement session in <house>.measure.yaml)
   home-studio certainty <house.yaml> [--floor F] [--json]  (confirmed / guessed / unmarked measurements; what to measure next)
+  home-studio confidence <house.yaml> [--floor F] [--top N] [--json]  (share of wall lengths/heights/openings confirmed or measured, with denominators; most uncertain geometry)
   home-studio confirm|guess|unmark <house.yaml> <id> <q,q|all> [--dry-run]  (mark how sure a measurement is; certainty --help)
   home-studio records <house.yaml> list|show <id>|set <id> key=value...|orphans [--json]  (private object records in <house>.records.yaml)
   home-studio mcp     <project folder> [--write]  (MCP server on stdio, docs/mcp.md)
@@ -66,9 +69,10 @@ const USAGE = `usage:
   home-studio investigate <house.yaml> --history f.json [--traces f.json] why <entity> [--at ISO] | room <R> --from ISO --to ISO [--json]  (K7: recorded vs inferred causes)
   home-studio playback <history.json> [--at TIME] [--tz ZONE] [--changes] [--json]  (read-only replay, playback --help)
   home-studio check   <house.yaml> [--strict]
-  home-studio build   <house.yaml> [--out DIR] [--register register.json] [--strict] [--ifc] [--share]
+  home-studio build   <house.yaml> [--out DIR] [--register register.json] [--strict] [--ifc] [--share] [--profile phone|tablet]   (+ sun.json with ha_entities.sun)
   home-studio library [--json]   (materials and furniture types, for ha-house3d)
   home-studio convert <house3d.yaml> [--out house.yaml]
+  home-studio migrate <house.yaml> [--write]   (an older file to the current form: the roofs onto the roof level; prints it without --write)
 A project folder (Name.hstudio/ with project.yaml) can stand wherever <house.yaml> does.`;
 
 function args(argv: string[]) {
@@ -77,6 +81,7 @@ function args(argv: string[]) {
     if (argv[i] === '--strict') opt.strict = '';
     else if (argv[i] === '--ifc') opt.ifc = '';
     else if (argv[i] === '--share') opt.share = '';
+    else if (argv[i] === '--write') opt.write = '';
     else if (argv[i].startsWith('--')) opt[argv[i].slice(2)] = argv[++i] ?? '';
     else pos.push(argv[i]);
   }
@@ -132,9 +137,12 @@ async function main() {
   if (cmd === 'project') { process.exitCode = await (await import('./project.ts')).runProject(rest); return; }
   if (cmd === 'pack' || cmd === 'unpack') { process.exitCode = await (await import('./archive.ts')).runArchive(cmd, rest); return; }
   if (cmd === 'assets' || cmd === 'relink') { process.exitCode = await (await import('./assets.ts')).runAssets(cmd, rest); return; }
+  if (cmd === 'sensors') { process.exitCode = await (await import('./sensors.ts')).runSensors(rest); return; }
+  if (cmd === 'cost') { process.exitCode = await (await import('./cost.ts')).runCost(rest); return; }
   if (cmd === 'entities') { process.exitCode = await (await import('./entities.ts')).runEntities(rest); return; }
   if (cmd === 'publish') { process.exitCode = await (await import('./publish.ts')).runPublish(rest); return; }
   if (cmd === 'measure') { process.exitCode = await (await import('./measure.ts')).runMeasure(rest); return; }
+  if (cmd === 'confidence') { process.exitCode = await (await import('./confidence.ts')).runConfidence(rest); return; }
   if (cmd === 'certainty') { process.exitCode = await (await import('./certainty.ts')).runCertainty(rest); return; }
   if (cmd === 'confirm' || cmd === 'guess' || cmd === 'unmark') { process.exitCode = await (await import('./certainty.ts')).runMark(cmd, rest); return; }
   if (cmd === 'records') { process.exitCode = await (await import('./records.ts')).runRecords(rest); return; }
@@ -177,7 +185,9 @@ async function main() {
       console.log(`${f.id.padEnd(10)} ${f.name.padEnd(16)} z ${f.z.toFixed(2).padStart(6)}  ${f.walls.length} walls, ${f.doors.length} doors, ` +
         `${f.rooms.length} rooms, ${f.furniture.length + f.devices.length} things, ${f.lamps.length} lamps`);
     }
-    console.log(`site: ${house.site.roofs.length} roof(s), ${house.site.outdoor.length} outdoor things; ok`);
+    const L = house.roofLevel;
+    if (L) console.log(`${L.id.padEnd(10)} ${L.name.padEnd(16)} z ${L.z.toFixed(2).padStart(6)}  roof level: ${house.site.roofs.length} roof(s)${L.src ? '' : ' (site.roofs: home-studio migrate moves them here)'}`);
+    console.log(`site: ${house.site.outdoor.length} outdoor things; ok`);
     return;
   }
 
@@ -191,22 +201,53 @@ async function main() {
     const register = opt.register ? JSON.parse(await readFile(opt.register, 'utf8')) : null;
     const base = dirname(file);
     const t0 = performance.now();
-    const r = await build(house, { readFile: exportReader(file, fileReader(base)), register });
+    let r = await build(house, { readFile: exportReader(file, fileReader(base)), register });
+    if (opt.profile) {   // a lighter house.glb for a dashboard device (#309): static parts merged, trees simplified
+      const { DEVICE_PROFILES, namedIn } = await import('../export/cost.ts');
+      const p = DEVICE_PROFILES[opt.profile];
+      if (!p) { console.error(`unknown profile "${opt.profile}" (${Object.keys(DEVICE_PROFILES).join(', ')})`); process.exit(1); }
+      const o = (await import('../export/optimize.ts')).optimizeScene(r.nodes, p, namedIn(r.twin, r.building));
+      let triangles = 0, objects = 0;
+      const walk = (n: (typeof o.nodes)[number]) => { objects++; if (n.mesh) triangles += n.mesh.triangles(); (n.children ?? []).forEach(walk); };
+      o.nodes.forEach(walk);
+      r = { ...r, nodes: o.nodes, stats: { triangles, objects } };
+      console.log(`profile ${opt.profile}: merged ${o.report.merged.parts} static parts into ${o.report.merged.into}, ` +
+        `simplified ${o.report.simplified.nodes} trees and hedges (${o.report.simplified.before} -> ${o.report.simplified.after} triangles)`);
+    }
     await mkdir(out, { recursive: true });
     const glb = writeHouseGlb(r);
     await writeFile(join(out, 'house.glb'), glb);
     await writeFile(join(out, 'twin.json'), JSON.stringify(r.twin, null, 1));
     await writeFile(join(out, 'building.json'), JSON.stringify(r.building, null, 1));
+    // K10 (#287): the sun table for HA beside the build, when the house opts in (not for sharing: that drops the location)
+    if (house.ha_entities?.sun?.length && !('share' in opt)) {
+      const { sunTable, SUN_FILE } = await import('../core/sun-table.ts');
+      const t = sunTable(house, HouseDocument.parse(await readFile(file, 'utf8')).raw(), { neighbours: await neighbours(house, exportReader(file, fileReader(base))) });
+      if (t) await writeFile(join(out, SUN_FILE), JSON.stringify(t, null, 1));
+    }
     if ('ifc' in opt) await writeFile(join(out, 'house.ifc'), (await import('../export/ifc.ts')).writeIfc(house, r, { name: house.name || 'house' }));
     console.log(`built ${house.floors.length} floors, ${r.stats.objects} objects, ${r.stats.triangles} triangles, ` +
       `${Math.round(glb.byteLength / 1024)} kB in ${Math.round(performance.now() - t0)} ms -> ${out}`);
     return;
   }
 
+  if (cmd === 'migrate') {
+    // an older file to the current form: the roofs from site.roofs (or site.roof) onto the roof level (#368)
+    const { migrateRoofLevel } = await import('../migrate/roof-level.ts');
+    const before = await readFile(file, 'utf8');
+    const { text, moved } = migrateRoofLevel(before);
+    if (!moved) { console.log(`${file}: nothing to migrate (already the current form)`); return; }
+    HouseDocument.parse(text).house();   // it still loads
+    if ('write' in opt) { await writeFile(file, text); console.log(`${file}: moved ${moved} roof${moved === 1 ? '' : 's'} from site to the roof level (floors, kind: roof)`); }
+    else { process.stdout.write(text); console.error(`(dry run: --write rewrites ${file}; ${moved} roof${moved === 1 ? '' : 's'} to the roof level)`); }
+    return;
+  }
+
   if (cmd === 'convert') {
     const { convertHouse3d } = await import('../migrate/house3d.ts');
     const raw = HouseDocument.parse(await readFile(file, 'utf8')).raw();
-    const text = stringify(convertHouse3d(raw), { lineWidth: 140, flowCollectionPadding: false });
+    const { migrateRoofLevel } = await import('../migrate/roof-level.ts');
+    const text = migrateRoofLevel(stringify(convertHouse3d(raw), { lineWidth: 140, flowCollectionPadding: false })).text;   // the roofs on the roof level (#368)
     if (opt.out) { await writeFile(opt.out, text); console.log(`wrote ${opt.out}`); } else process.stdout.write(text);
     return;
   }

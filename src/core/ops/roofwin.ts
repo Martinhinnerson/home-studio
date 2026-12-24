@@ -1,16 +1,16 @@
 // Roof windows as commands (#123, #202): roof_window.add, roof_window.set and roof_window.remove (the older
-// names roofwin.add/set/delete do the same) on site.roofs[i].windows.
+// names roofwin.add/set/delete do the same) on the roofs' windows (the roof level's, #368).
 // A window lies in a roof's slope: `side` (the slope, by the way it faces), `at` (its middle along the
 // ridge), `up` (metres up the slope from the wall line to its lower edge), `width`, `height` (along the
 // slope), optional `frame` (the sash's material) and `entity` (the twin lists it). The roof builder cuts
 // the slope (and the sloping ceiling under it) and draws flashing, frame and glass. Each op is checked by the
 // normalizer and the roof builder (a window past the ridge or the walls is refused with its message).
-// Identity: "site.roofs[0].windows[1]", "<roof name>.windows[1]" or an alias.
+// Identity: "roof.roofs[0].windows[1]" ("site.roofs[0].windows[1]" too), "<roof name>.windows[1]" or an alias.
 import type { HouseDocument } from '../document.ts';
 import { normalize } from '../normalize.ts';
 import { parseLength } from '../units.ts';
 import { OpError } from '../edit-ops.ts';
-import { checkRoofs, migrateRoofs, roofIndex, roofInfo, roofNameAt, roofsOf, type RoofTarget } from './roof.ts';
+import { checkRoofs, migrateRoofs, roofAt, roofIndex, roofInfo, roofNameAt, roofsOf, roofSrc, type RoofTarget } from './roof.ts';
 
 export const ROOFWIN_FIELDS = ['side', 'at', 'up', 'width', 'height', 'frame', 'entity'];
 const ORDER = ['side', 'at', 'up', 'width', 'height', 'frame', 'entity'];
@@ -42,7 +42,7 @@ function keysOf(c: RoofWinCommand): Record<string, unknown> {
 }
 
 function windowIndex(doc: HouseDocument, v: unknown, aliases: Aliases): { i: number; k: number } {
-  if (typeof v !== 'string' || !v) return fail('window is "site.roofs[0].windows[0]", "<roof name>.windows[0]" or an alias', 'window');
+  if (typeof v !== 'string' || !v) return fail('window is "roof.roofs[0].windows[0]", "<roof name>.windows[0]" or an alias', 'window');
   let i: number, k: number;
   if (v.startsWith('@')) {
     const t = aliases.get(v);
@@ -50,7 +50,7 @@ function windowIndex(doc: HouseDocument, v: unknown, aliases: Aliases): { i: num
     ({ i, k } = t as unknown as { i: number; k: number });
   } else {
     const m = /^(.+)\.windows\[(\d+)\]$/.exec(v);
-    if (!m) return fail(`expected a roof window like "site.roofs[0].windows[0]" or "Main.windows[0]", not '${v}'`, 'window');
+    if (!m) return fail(`expected a roof window like "roof.roofs[0].windows[0]" or "Main.windows[0]", not '${v}'`, 'window');
     i = roofIndex(doc, m[1], aliases, 'window');
     k = Number(m[2]);
   }
@@ -59,7 +59,7 @@ function windowIndex(doc: HouseDocument, v: unknown, aliases: Aliases): { i: num
 }
 
 export type RoofWinTarget = { kind: 'roofwin'; i: number; k: number };
-const idOf = (i: number, k: number) => `site.roofs[${i}].windows[${k}]`;
+const idOf = (doc: HouseDocument, i: number, k: number) => `${roofSrc(doc, i)}.windows[${k}]`;
 
 export function addRoofWindow(doc: HouseDocument, c: RoofWinCommand, aliases: Aliases = new Map()): { change: Record<string, unknown>; target: RoofWinTarget } {
   migrateRoofs(doc);
@@ -87,10 +87,10 @@ export function addRoofWindow(doc: HouseDocument, c: RoofWinCommand, aliases: Al
   for (const k of ORDER) if (entry[k] !== undefined) ordered[k] = entry[k];
   const ws = roofsOf(doc.raw())[i].windows;
   const k = Array.isArray(ws) ? ws.length : 0;
-  if (Array.isArray(ws)) doc.insert(['site', 'roofs', i, 'windows'], k, ordered);
-  else { if (ws !== undefined) doc.remove(['site', 'roofs', i, 'windows']); doc.insert(['site', 'roofs', i, 'windows'], 0, ordered); }
+  if (Array.isArray(ws)) doc.insert(roofAt(doc, i, 'windows'), k, ordered);
+  else { if (ws !== undefined) doc.remove(roofAt(doc, i, 'windows')); doc.insert(roofAt(doc, i, 'windows'), 0, ordered); }
   checkRoofs(doc, 'side');
-  return { change: { id: idOf(i, k), roof: roofNameAt(roofsOf(doc.raw()), i), side, at, up, width, height }, target: { kind: 'roofwin', i, k } };
+  return { change: { id: idOf(doc, i, k), roof: roofNameAt(roofsOf(doc.raw()), i), side, at, up, width, height }, target: { kind: 'roofwin', i, k } };
 }
 
 export function setRoofWindow(doc: HouseDocument, c: RoofWinCommand, aliases: Aliases = new Map()): { change: Record<string, unknown>; target: RoofWinTarget } {
@@ -99,27 +99,27 @@ export function setRoofWindow(doc: HouseDocument, c: RoofWinCommand, aliases: Al
   const keys = keysOf(c);
   if (!Object.keys(keys).length) fail(`give a field to set: ${ROOFWIN_FIELDS.join(', ')}`, 'window');
   for (const f of ['side', 'at', 'up', 'width', 'height']) if (keys[f] === null) fail(`a roof window keeps its ${f}`, f);
-  const path = ['site', 'roofs', i, 'windows', k];
+  const path = roofAt(doc, i, 'windows', k);
   const cur = roofsOf(doc.raw())[i].windows[k];
   for (const [f, v] of Object.entries(keys)) {
     if (v === null) { if (cur[f] !== undefined) doc.remove([...path, f]); } else doc.set([...path, f], v);
   }
   checkRoofs(doc, Object.keys(keys)[0]);
-  return { change: { id: idOf(i, k), fields: Object.keys(keys) }, target: { kind: 'roofwin', i, k } };
+  return { change: { id: idOf(doc, i, k), fields: Object.keys(keys) }, target: { kind: 'roofwin', i, k } };
 }
 
 export function deleteRoofWindow(doc: HouseDocument, c: RoofWinCommand, aliases: Aliases = new Map()): Record<string, unknown> {
   migrateRoofs(doc);
   const { i, k } = windowIndex(doc, c.window, aliases);
   const ws = roofsOf(doc.raw())[i].windows;
-  if (ws.length === 1) doc.remove(['site', 'roofs', i, 'windows']);
-  else doc.remove(['site', 'roofs', i, 'windows', k]);
+  if (ws.length === 1) doc.remove(roofAt(doc, i, 'windows'));
+  else doc.remove(roofAt(doc, i, 'windows', k));
   checkRoofs(doc);
   for (const [a, t] of aliases) {
     if (t.kind !== 'roofwin' || t.i !== i) continue;
     if (t.k === k) aliases.delete(a); else if (t.k > k) aliases.set(a, { ...t, k: t.k - 1 });
   }
-  return { id: idOf(i, k) };
+  return { id: idOf(doc, i, k) };
 }
 
 export function roofWinCommand(doc: HouseDocument, c: RoofWinCommand, aliases: Aliases): { change: Record<string, unknown>; target?: RoofWinTarget } {
@@ -136,7 +136,7 @@ export type { RoofTarget };
 
 export const ROOFWIN_COMMANDS: { op: string; fields: string[]; summary: string; example: string }[] = [
   { op: 'roof_window.add', fields: ['roof', ...ROOFWIN_FIELDS], summary: 'add a roof window in a roof\'s slope: side (the way the slope faces; default s, e on a ridge along y, a shed roof\'s low side), at (its middle along the ridge; default the middle), up (metres up the slope from the wall line to its lower edge; default centred), width (0.78), height (1.18, along the slope), frame (the sash\'s material, default frame), entity (a contact sensor: the twin lists it). The slope and the sloping ceiling under it are cut, and flashing, frame and glass drawn. Refused where it would stick out past the ridge, the walls or a hip. Alias names it', example: '{"op":"roof_window.add","roof":"Roof","side":"n","at":5.5,"up":1.6,"width":0.78,"height":1.18,"as":"rw1"}' },
-  { op: 'roof_window.set', fields: ['window', ...ROOFWIN_FIELDS], summary: 'change a roof window ("site.roofs[0].windows[0]", "<roof>.windows[0]" or alias); null removes an optional key', example: '{"op":"roof_window.set","window":"Roof.windows[0]","at":6.1}' },
+  { op: 'roof_window.set', fields: ['window', ...ROOFWIN_FIELDS], summary: 'change a roof window ("roof.roofs[0].windows[0]", "<roof>.windows[0]" or alias); null removes an optional key', example: '{"op":"roof_window.set","window":"Roof.windows[0]","at":6.1}' },
   { op: 'roof_window.remove', fields: ['window'], summary: 'remove a roof window', example: '{"op":"roof_window.remove","window":"Roof.windows[0]"}' },
   { op: 'roofwin.add', fields: ['roof', ...ROOFWIN_FIELDS], summary: 'the older name of roof_window.add', example: '{"op":"roofwin.add","roof":"Roof","side":"n","at":5.5}' },
   { op: 'roofwin.set', fields: ['window', ...ROOFWIN_FIELDS], summary: 'the older name of roof_window.set', example: '{"op":"roofwin.set","window":"Roof.windows[0]","at":6.1}' },

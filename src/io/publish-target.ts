@@ -1,9 +1,11 @@
-// Publish targets (E7, #245): where a build pair is uploaded. A local folder and an in-memory fake;
-// a real Home Assistant target is not implemented (needs the owner's approval).
+// Publish targets (E7, #245): where a build pair is uploaded. A local folder, an in-memory fake, and Home
+// Assistant with the Home Studio integration (#378, `--target ha`), which stores versions itself (#409).
 import { existsSync } from 'node:fs';
 import { mkdir, readdir, readFile, rename, rm, writeFile } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
-import type { BuildManifest } from '../core/publish-plan.ts';
+import type { BuildManifest, ViewerRef } from '../core/publish-plan.ts';
+import { loadConfig, normalizeUrl, type HaConfigOptions } from '../ha/config.ts';
+import { HaConnection } from '../ha/client.ts';
 
 export interface ActivePointer { version: string; previous?: string; at: string }
 
@@ -112,7 +114,87 @@ export function interruptAfter(t: PublishTarget, n: number): PublishTarget {
   });
 }
 
-export function parseTarget(spec: string): PublishTarget {
+// --- Home Assistant (#378) -------------------------------------------------------------------------------
+// The integration (ha-house3d custom_components/home_studio/studio.py, #409) keeps versions under
+// <config>/home_studio/versions/<version>/, switches active.json in one step and keeps the previous one. It
+// names the version itself and takes only these files. The same calls as the sidebar panel's Publish and
+// Versions (src/ha/panel-host.ts), made with a long-lived token instead of the panel's session.
+
+export const HA_PUBLISH_FILES = ['house.glb', 'twin.json', 'building.json', 'house.yaml'] as const;
+export interface HaVersion { version: string; at: string | null; revision: number | null; files: Record<string, { size: number; sha256: string }> }
+export interface HaVersions { active: string | null; previous: string | null; versions: HaVersion[] }
+export interface HaPointer { version: string; previous?: string; at: string; pruned?: string[] }
+export interface HaDraftInfo { text: string | null; revision: number; source: 'draft' | 'published' | 'none' }
+
+export class HaTargetError extends Error {
+  constructor(message: string, readonly status?: number) { super(message); }
+}
+
+/** Home Assistant with the Home Studio integration. The token is only sent to `url`; it is never printed,
+ *  stored or put into an error message. */
+export class HaTarget {
+  readonly kind = 'ha' as const;
+  readonly url: string;
+  readonly #token: string;
+  constructor(o: { url: string; token: string }) { this.url = normalizeUrl(o.url); this.#token = o.token; }
+
+  private async ws<T>(fn: (c: HaConnection) => Promise<T>): Promise<T> {
+    const c = new HaConnection(this.url, this.#token);
+    try { await c.connect(); return await fn(c); } finally { c.close(); }
+  }
+  versions(): Promise<HaVersions> { return this.ws((c) => c.studioRequest('home_studio/studio/versions')); }
+  /** Makes a stored version the active one (what the panel's Versions → Use does). */
+  activate(version: string): Promise<HaPointer> { return this.ws((c) => c.studioRequest('home_studio/studio/activate', { version })); }
+  draft(): Promise<HaDraftInfo> { return this.ws((c) => c.studioRequest('home_studio/studio/draft')); }
+  states(): Promise<{ entity_id: string; state: string }[]> { return this.ws((c) => c.states()); }
+
+  /** POST /api/home_studio/publish: stored, checked and switched by the integration; a failure keeps the active one. */
+  async publish(files: Record<string, Uint8Array>, revision?: number): Promise<HaPointer> {
+    const form = new FormData();
+    for (const [name, bytes] of Object.entries(files)) {
+      if (!(HA_PUBLISH_FILES as readonly string[]).includes(name)) throw new HaTargetError(`Home Assistant does not take ${name}`);
+      form.append(name, new Blob([bytes as BlobPart]), name);
+    }
+    if (revision !== undefined) form.append('revision', String(revision));
+    let r: Response;
+    try { r = await fetch(`${this.url}/api/home_studio/publish`, { method: 'POST', body: form, headers: { authorization: `Bearer ${this.#token}` } }); }
+    catch (e) { throw new HaTargetError(`cannot reach Home Assistant at ${this.url}: ${(e as Error).message}`); }
+    const body = await r.json().catch(() => ({})) as Record<string, unknown>;
+    if (!r.ok) {
+      const why = r.status === 401 ? 'the token was refused' : r.status === 404 ? 'the Home Studio integration is not set up there (or is older than its Publish)' : String(body.message ?? r.statusText);
+      throw new HaTargetError(`Home Assistant refused the publish (${r.status}): ${why}`, r.status);
+    }
+    return body as unknown as HaPointer;
+  }
+
+  /** A file of the active version, as the card reads it (GET /home_studio_house/<name>, no token needed). */
+  async houseFile(name: 'twin.json' | 'house.glb' | 'building.json'): Promise<Uint8Array | null> {
+    const r = await fetch(`${this.url}/home_studio_house/${name}`).catch(() => null);
+    return r?.ok ? new Uint8Array(await r.arrayBuffer()) : null;
+  }
+
+  /** The viewer the integration serves to dashboards (its vendored house-viewer.js), or null when unreadable. */
+  async viewer(): Promise<ViewerRef | null> {
+    const r = await fetch(`${this.url}/home_studio_card/vendor/house-viewer.js`).catch(() => null);
+    if (!r?.ok) return null;
+    const js = await r.text();
+    const api = /\bVIEWER_API\s*=\s*(\d+)/.exec(js), v = /\bvar version\s*=\s*["'](\d+\.\d+\.\d+)["']/.exec(js);
+    return api && v ? { apiVersion: Number(api[1]), version: v[1] } : null;
+  }
+}
+
+export type AnyTarget = PublishTarget | HaTarget;
+export const isHaTarget = (t: AnyTarget): t is HaTarget => (t as HaTarget).kind === 'ha';
+
+/** `dir:<path>`, or `ha` (the Home Assistant saved in the editor's settings or HA_URL/HA_TOKEN), or `ha:<url>`
+ *  (only when that is the configured instance: the token is never sent anywhere else). */
+export function parseTarget(spec: string, o: HaConfigOptions = {}): AnyTarget {
   if (spec.startsWith('dir:') && spec.length > 4) return new LocalTarget(spec.slice(4));
-  throw new Error(`unknown target '${spec}': use dir:<path> (a real Home Assistant target is not available yet)`);
+  if (spec === 'ha' || spec.startsWith('ha:')) {
+    const cfg = loadConfig(o);
+    if (!cfg) throw new Error('no Home Assistant is configured: save the URL and a token in the editor\'s Home Assistant settings, or set HA_URL and HA_TOKEN');
+    if (spec.startsWith('ha:') && normalizeUrl(spec.slice(3)) !== cfg.url) throw new Error(`${spec.slice(3)} is not the configured Home Assistant (${cfg.url}); the token is only sent there`);
+    return new HaTarget(cfg);
+  }
+  throw new Error(`unknown target '${spec}': use dir:<path> or ha`);
 }

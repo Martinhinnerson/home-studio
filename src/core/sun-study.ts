@@ -54,14 +54,14 @@ function hits(o: [number, number, number], d: [number, number, number], b: Box):
 }
 
 /** The ray from `o` towards `d` against a wall: an angled wall is tested in its own frame (along, across). */
-function wallHits(o: [number, number, number], d: [number, number, number], w: Wall, z0: number, z1: number): boolean {
+export function wallHits(o: [number, number, number], d: [number, number, number], w: Wall, z0: number, z1: number): boolean {
   if (w.angle == null || !w.origin || w.length == null) return hits(o, d, [w.rect[0], w.rect[1], z0, w.rect[2], w.rect[3], z1]);
   const a = w.angle * Math.PI / 180, c = Math.cos(a), s = Math.sin(a), half = (w.thickness ?? 0.2) / 2;
   const x = o[0] - w.origin[0], y = o[1] - w.origin[1];
   return hits([x * c + y * s, y * c - x * s, o[2]], [d[0] * c + d[1] * s, d[1] * c - d[0] * s, d[2]], [0, -half, z0, w.length, half, z1]);
 }
 
-function inPoly(x: number, y: number, poly: [number, number][]): boolean {
+export function inPoly(x: number, y: number, poly: [number, number][]): boolean {
   let inside = false;
   for (let i = 0, j = poly.length - 1; i < poly.length; j = i++) {
     const [ax, ay] = poly[i], [bx, by] = poly[j];
@@ -71,7 +71,7 @@ function inPoly(x: number, y: number, poly: [number, number][]): boolean {
 }
 
 /** Does the ray cross a roof slope? */
-function roofHits(o: [number, number, number], d: [number, number, number], f: Face): boolean {
+export function roofHits(o: [number, number, number], d: [number, number, number], f: Face): boolean {
   const den = d[2] - f.plane.a * d[0] - f.plane.b * d[1];
   if (Math.abs(den) < 1e-9) return false;
   const t = (zAt(f.plane, o[0], o[1]) - o[2]) / den;
@@ -79,7 +79,7 @@ function roofHits(o: [number, number, number], d: [number, number, number], f: F
 }
 
 /** The room a point lies in, or null. */
-function roomAt(f: Floor, p: P2): string | null {
+export function roomAt(f: Floor, p: P2): string | null {
   return f.rooms.find((r) => r.points ? inPoly(p[0], p[1], r.points) : r.rects.some(([x0, y0, x1, y1]) => p[0] >= x0 && p[0] <= x1 && p[1] >= y0 && p[1] <= y1))?.name ?? null;
 }
 

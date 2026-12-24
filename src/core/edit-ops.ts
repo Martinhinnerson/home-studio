@@ -22,6 +22,7 @@ import { backsEdge, followRooms, roomRing, signedArea, type WallMove } from './o
 import { generatedDoorName, referenceImpact, type RefImpact } from './references.ts';
 import { ensureStableId, findStable, newStableId, type StableHit, type StableKind } from './stable-ids.ts';
 import { roomAt } from '../ha/match.ts';
+import { roofLevelIndex } from './roof-level.ts';
 import modelIndex from '../../library/models/index.json';
 
 export class OpError extends Error {
@@ -1070,7 +1071,7 @@ export function copyItem(doc: HouseDocument, uid: string, to: { at: P2 } | { by:
   }
   const copy: Record<string, any> = structuredClone(item);
   for (const r of blocking) delete copy[r.at.slice(r.at.lastIndexOf('.') + 1)];
-  delete copy.confirmed; delete copy.guessed;   // a copy is a new thing nobody has measured (#362): unmarked
+  delete copy.confirmed; delete copy.guessed; delete copy.provenance;   // a copy is a new thing nobody has measured (#362): unmarked
   if (copy.id !== undefined && copy.id !== null && copy.id !== '') {
     const taken = new Set(uids(doc.raw()).values());
     const base = String(copy.id).replace(/_\d+$/, '');
@@ -1488,9 +1489,10 @@ export function addFloor(doc: HouseDocument, f: { id: string; z?: number; height
   const floors: any[] = Array.isArray(raw.floors) ? raw.floors : [];
   if (typeof f.id !== 'string' || !/^[A-Za-z][\w-]{0,40}$/.test(f.id)) throw new OpError('a floor id is a short id: a letter, then letters, digits, _ or -', 'id');
   if (floors.some((x) => String(x?.id) === f.id)) throw new OpError(`floor '${f.id}' already exists`, 'id');
+  const lk = roofLevelIndex(raw), at = lk >= 0 ? lk : floors.length;   // under the roof level, which stays last (#368)
   let z = f.z;
   if (z === undefined) {
-    const last = floors.at(-1);
+    const last = floors[at - 1];
     z = last ? r3((+last.z || 0) + (+(last.height ?? raw.defaults?.height ?? DEFAULTS.height))) : 0;
   }
   const entry: Record<string, unknown> = { id: f.id };
@@ -1498,8 +1500,8 @@ export function addFloor(doc: HouseDocument, f: { id: string; z?: number; height
   entry.z = z;
   if (f.height !== undefined) entry.height = f.height;
   // inserted with a list so it is written as a block map; the list goes again
-  doc.insert(['floors'], floors.length, { ...entry, walls: [{ x: 0 }] });
-  doc.remove(['floors', floors.length, 'walls']);
+  doc.insert(['floors'], at, { ...entry, walls: [{ x: 0 }] });
+  doc.remove(['floors', at, 'walls']);
   return { id: f.id, z };
 }
 

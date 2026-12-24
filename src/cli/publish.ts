@@ -2,30 +2,34 @@
 import { existsSync } from 'node:fs';
 import { readFile, stat, writeFile } from 'node:fs/promises';
 import { dirname, join, resolve } from 'node:path';
-import { build, writeHouseGlb } from '../build.ts';
+import { build, neighbours, writeHouseGlb } from '../build.ts';
 import { HouseDocument, loadHouse } from '../core/index.ts';
 import { drift, driftSummary } from '../core/drift.ts';
 import { modelFromHouse } from '../core/home-graph-model.ts';
 import { planHash, planPreviewHtml, planText, sha256, type BuildManifest } from '../core/publish-plan.ts';
 import { referencedFiles } from '../io/project-deps.ts';
 import { exportReader, isPrivatePath, openProject, privateMatch } from '../io/project.ts';
-import { applyPlan, makePlan, PublishError, rollback, status, type Draft } from '../io/publish-flow.ts';
+import { applyPlan, makePlan, PublishError, rollback, status, twinBindings, type Draft } from '../io/publish-flow.ts';
 import { parseTarget } from '../io/publish-target.ts';
 import { VIEWER_API } from '../viewer/contract.ts';
 import { version as VIEWER_VERSION } from '../viewer/index.ts';
 import { derivedPayload, DERIVED_FILE } from '../core/derived-entities.ts';
+import { SUN_FILE, sunTable } from '../core/sun-table.ts';
 import { fileURLToPath } from 'node:url';
 
 const LIBRARY = resolve(dirname(fileURLToPath(import.meta.url)), '../../library');
 const fileReader = (dir: string) => async (p: string) => new Uint8Array(await readFile(p.startsWith('library:') ? join(LIBRARY, p.slice(8)) : resolve(dir, p)));
 
 const HELP = `usage:
-  home-studio publish <house.yaml> plan     --target dir:<path> [--viewer house-viewer.js] [--preview plan.html] [--json]
-  home-studio publish <house.yaml> apply    --target dir:<path> --approve <plan hash> [--viewer F] [--keep N]
-  home-studio publish <house.yaml> rollback --target dir:<path>
-  home-studio publish <house.yaml> status   --target dir:<path> [--snapshot f.json]   (with a snapshot: drift summary)
-plan builds the draft in memory and compares it with what the target serves; it writes nothing (except --preview). apply refuses
-without the exact hash the plan printed. Versions go to <target>/versions/<id>/, <target>/active.json points at the live one.`;
+  home-studio publish <house.yaml> plan     --target T [--viewer house-viewer.js] [--preview plan.html] [--json]
+  home-studio publish <house.yaml> apply    --target T --approve <plan hash> [--viewer F] [--keep N]
+  home-studio publish <house.yaml> rollback --target T
+  home-studio publish <house.yaml> status   --target T [--snapshot f.json]   (with a snapshot: drift summary)
+T is dir:<path> (versions go to <path>/versions/<id>/, <path>/active.json points at the live one) or ha: the Home
+Assistant saved in the editor's settings (or HA_URL and HA_TOKEN), through the Home Studio integration's Publish, as
+its sidebar panel does; it keeps the versions, the viewer comes with it (no --viewer, no --keep), and the plan checks
+the bound entities against Home Assistant's states. plan builds the draft in memory and compares it with what the
+target serves; it writes nothing (except --preview). apply refuses without the exact hash the plan printed.`;
 
 /** Oldest viewer that reads this twin: 1.2 terrain, 1.3 floor build-up, else 1.0. */
 export function requiredViewer(twin: Record<string, unknown>): string {
@@ -57,12 +61,23 @@ export async function makeDraft(housePath: string, opts: { viewer?: string; at?:
     if (existsSync(f)) files.set(to, new Uint8Array(await readFile(f))); else missing.push(d.path);
   }
   // K8 (#285): only an opt-in house ships the derived-entity list, deterministic (no clock) so it never changes the version alone
-  if (house.ha_entities) files.set(DERIVED_FILE, new TextEncoder().encode(JSON.stringify(derivedPayload(house, HouseDocument.parse(text).raw(), { draft: true }), null, 1)));
+  if (house.ha_entities || house.ha_sensors?.some((d) => d.publish)) files.set(DERIVED_FILE, new TextEncoder().encode(JSON.stringify(derivedPayload(house, HouseDocument.parse(text).raw(), { draft: true }), null, 1)));
+  // K10 (#287): the sun table of the windows and terraces ha_entities.sun selects; no coordinates in it, and computed at the
+  // house file's time (not the clock) for the same reason
+  if (house.ha_entities?.sun?.length) {
+    const mtime = (await stat(file)).mtime.toISOString();
+    const table = sunTable(house, HouseDocument.parse(text).raw(), { now: mtime, neighbours: await neighbours(house, exportReader(file, fileReader(base))) });
+    if (table) {
+      for (const u of table.unresolved ?? []) console.warn(`ha_entities.sun: ${u} names no outer window or terrace; left out`);
+      if (!table.available) console.warn(`sun table unavailable: ${table.reason}`);
+      files.set(SUN_FILE, new TextEncoder().encode(JSON.stringify(table, null, 1)));
+    }
+  }
   if (opts.viewer) files.set('house-viewer.js', new Uint8Array(await readFile(resolve(opts.viewer))));
   const twin = r.twin as unknown as Record<string, unknown>;
   const list = [...files].sort(([a], [b]) => a.localeCompare(b)).map(([path, b]) => ({ path, size: b.length, sha256: sha256(b) }));
   const buildId = (twin.build as { id: string }).id;
-  const bindings = [...new Set(((twin.devices ?? []) as { entity?: string }[]).map((d) => d.entity).concat(((twin.lamps ?? []) as { entity?: string }[]).map((l) => l.entity)).filter(Boolean) as string[])].sort();
+  const bindings = twinBindings(twin);   // every entity id the twin refers to (#378; was lamps and devices only)
   const manifest: BuildManifest = {
     format: 'home-studio-publish', buildId, at: opts.at ?? new Date().toISOString(), files: list, bindings,
     version: `${buildId}-${sha256(JSON.stringify(list)).slice(0, 6)}`,
@@ -70,7 +85,7 @@ export async function makeDraft(housePath: string, opts: { viewer?: string; at?:
     ...(opts.viewer ? { viewer: { apiVersion: VIEWER_API, version: VIEWER_VERSION } } : {}),
     ...(missing.length ? { missing } : {}),
   };
-  return { manifest, files, ...(skipped.length ? { skipped } : {}) };
+  return { manifest, files, houseText: text, ...(skipped.length ? { skipped } : {}) };
 }
 
 export async function runPublish(argv: string[]): Promise<number> {

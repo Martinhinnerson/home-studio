@@ -31,12 +31,13 @@ Metres. x runs east, y north, z up. Put the origin at the house's south-west cor
 | `house` | the house's name |
 | `language` | `en` (default) or `sv`: the language of the names the builder gives windows, floors and door leaves ("Window Kitchen north", "Fönster Kök norr"), and of the element ids the viewer's register is keyed by (`window:ground:kitchen:e1`, `window:ground:kok:o1`). Pick it once: changing it later changes the ids. |
 | `defaults` | `furniture` (`library` or `simple`, see Furniture), `wall` (inner wall thickness, 0.12), `outer_wall` (0.3), `sill` (0.9), `head` (2.1, top of windows and doors), `door_height` (2.05), `door_width` (0.9), `window_width` (1.2), `height` (ceiling height, 2.5), `cut` (1.25: plan views cut the walls at this height, like a plan drawing) |
-| `site` | the garden and the roofs, see below |
-| `floors` | the floors, from the bottom up |
+| `site` | the garden, see below |
+| `floors` | the floors, from the bottom up, and last the roof level (the roofs, see Roofs) |
 | `materials` | your own materials: `{id: {color: "#rrggbb", rough, alpha, metal, name, like, pattern, scale, cover, paint}}` (see Materials) |
 | `grid` | *(viewer)* the main fuse box, for the power-flow overlay: `{sensor, at: [x, y, z], floor, street, entry}` |
 | `car` | *(viewer)* extra data for a car device: `{name, charger_mode, presence, windows, doors, label: [x, y, z], cable: [[x, y, z], ...], floor}` |
-| `ha_entities` | opt-in model-derived Home Assistant sensors, default none: `{room: [area, volume, ceiling_height, open_windows], floor: [area, open_windows], house: [floor_area, open_windows, model_freshness]}` (any subset). See agent-guide, K8. |
+| `ha_entities` | opt-in model-derived Home Assistant sensors, default none: `{room: [area, volume, ceiling_height, open_windows], floor: [area, open_windows], house: [floor_area, open_windows, model_freshness]}` (any subset); `sun: [windows, terraces, <opening ref>, <terrace id or name>]` gives those elements a sun sensor (K10). See agent-guide, K8 and K10. |
+| `ha_sensors` | user-defined spatial aggregate sensors (O5), default none: list of `{id, name, kind, select, filter, when, minutes, any, unit, device_class, publish}`. `kind`: `count`, `average`, `min`, `max`, `sum`, `over_time`. `select`: `{floor, room, outside, element, domain, role}` (`element`: window, door, lamp, device, furniture, motion, leak, power, outdoor, any; `room` is `<floor>/<key>` or a bare key; `outside` = site things). `filter: occupied` keeps rooms whose bound motion/presence entity is on. `count`/`over_time` test `when` (default on/open/opening); `over_time` needs `minutes` and `any: true` gives on/off. Unbound or unavailable inputs are listed; no usable input gives unavailable, never 0. `publish: true` ships it in `derived-entities.json` (`attributes.spatial.inputs`). `home-studio sensors <house> list\|preview [--snapshot f]`. |
 | `twin` | *(viewer)* other data for the viewer, passed through as it is |
 
 ## Site
@@ -46,17 +47,13 @@ site:
   grade: -0.3                  # the garden's level relative to the ground floor
   plot: [x0, y0, x1, y1]       # the ground plate (default: 10 m round the house)
   ground: grass                # the ground plate's material, or false for none
-  roofs:
-    - {name: Main roof, type: gable, ridge: x, pitch: 35, overhang: 0.4, material: roof_tiles, gables: brick,
-       chimney: {at: [7.6, 5.4], size: [0.6, 0.6]}}
-    - {name: Bay, type: shed, floor: ground, rect: [2, -1.2, 5, 0], eave: 2.45, low: s, pitch: 12, material: roof_seam}
   geo: {lat: 59.32507, lon: 18.07078, north_deg: 12}   # where it is on the earth (see Place on the map)
   context: house.context.geojson   # neighbouring buildings, for context only
   outdoor: [...]               # trees, paving, hedges ... (see Furniture; `at` in house coordinates)
   features: [...]              # paths, roads, fences, lawns, ponds ... drawn as lines and areas (see Garden features)
 ```
 
-Optional, for the viewer: `center` (`[x, y]`, the middle of the house it turns round), `outdoor_center` (`[x, y]`, the same for the garden view) and `lift` (how high it looks at, metres). `rain` (`{axis, ridge, half, eave, slope, low}`, a gable) says by hand where rain stops; without it, it is worked out from the main roof in `roofs`. It is needed when the roof is a model of its own.
+Optional, for the viewer: `center` (`[x, y]`, the middle of the house it turns round), `outdoor_center` (`[x, y]`, the same for the garden view) and `lift` (how high it looks at, metres). `rain` (`{axis, ridge, half, eave, slope, low}`, a gable) says by hand where rain stops; without it, it is worked out from the main roof. It is needed when the roof is a model of its own.
 
 ### Place on the map
 
@@ -85,7 +82,22 @@ The map under the house in the viewer is a viewer setting, not part of the house
 
 ### Roofs
 
-`site.roofs` is a list of roofs, each over its own rectangle and floor:
+The roofs are a level of their own, the **roof level** (#368, docs/design/roof-level.md): the last entry of `floors`, with `kind: roof` and a list of `roofs`, each over its own rectangle and resting on its own floor. It is the roof plan: every roof of the house (and of its detached buildings) seen from above. It holds roofs only (`id`, `name`, `kind`, `roofs`; no `z`, walls or rooms) and sits on the floor below: its level is the top of the house's top floor.
+
+```yaml
+floors:
+  - {id: ground, z: 0, walls: [...]}
+  - {id: upper, z: 2.8, walls: [...]}
+  - id: roof
+    name: Roof
+    kind: roof
+    roofs:
+      - {name: Main roof, type: gable, ridge: x, pitch: 35, overhang: 0.4, material: roof_tiles, gables: brick,
+         chimney: {at: [7.6, 5.4], size: [0.6, 0.6]}}
+      - {name: Bay, type: shed, floor: ground, rect: [2, -1.2, 5, 0], eave: 2.45, low: s, pitch: 12, material: roof_seam}
+```
+
+A roof's keys:
 
 | Key | Meaning |
 |---|---|
@@ -135,7 +147,7 @@ dormers:
 
 **Roof windows** (`windows:` on a roof; gable, hip and shed roofs) are rectangles lying in a slope: the slope is cut through, and so is a sloping ceiling under it (lined up to the roof where the ceiling runs flat), with a metal flashing collar, a frame and glass. `{side, at, up, width, height, frame, entity}`: `side` is the slope by the way it faces, `at` the middle along the ridge (the eave), `up` metres up the slope from the wall line to the lower edge, `height` along the slope (defaults: width 0.78, height 1.18, up 1), `frame` the sash's material (default `frame`), `entity` a contact sensor (or cover): the twin lists the window as a device of kind `window`. Commands `roof_window.add/set/remove` (older names `roofwin.add/set/delete`), e.g. `{"op":"roof_window.add","roof":"Main","side":"s","at":3,"up":1.2,"entity":"binary_sensor.attic_roof_window"}`. The Openings tool's **Roof window** choice places one on the roof under the pointer; Properties edits it. A window past the ridge, the walls or (hip roof) the hips is an error naming it. A file with no roof windows builds exactly as before.
 
-A floor under that roof gets a flat ceiling at the dormer's eaves inside it. A dormer that would reach past the ridge, stick out past the walls, or whose window doesn't fit its front is an error that names it (`site.roofs[0].dormers[1]: ...`).
+A floor under that roof gets a flat ceiling at the dormer's eaves inside it. A dormer that would reach past the ridge, stick out past the walls, or whose window doesn't fit its front is an error that names it (`roof.roofs[0].dormers[1]: ...`).
 
 ```yaml
 roofs:
@@ -147,7 +159,7 @@ roofs:
 
 The roof for rain in the viewer is still worked out from the main roof (the largest gable or hip roof) and its eaves' overhang.
 
-The old single `site.roof: {...}` still works: it is read as `roofs` with that one roof. Give one or the other, not both.
+The roofs' old place still loads: `site.roofs` (a list) or the single `site.roof: {...}` is read as the roof level with those roofs (their `src` stays `site.roofs[i]`), and the roof commands change them where they are. `home-studio migrate house.yaml --write` moves them onto a roof level (without `--write` it prints the result). A file with both a roof level and `site.roofs` is an error. The roof commands name a roof by its name, `roof.roofs[0]` (the level's id) or `site.roofs[0]` (the same index), and put a new roof on the roof level when the file has one (an empty one is `- {id: roof, kind: roof}`), else in `site.roofs`.
 
 **A floor under the roof** (an attic or a room in the roof) takes `ceiling: {knee: 1.0}`: the roof then rests on its outer walls at that height (the knee walls), and its ceiling follows the roof's slope up to the floor's `height`, flat above that. Walls, the façade and windows stop under the sloping ceiling (a window that no longer fits is left out). The roof's gables then start at the floor's height: below it the floor's own gable walls stand, with their windows. A sloping ceiling can also be given on its own: `ceiling: {knee, slope, across: x|y, from, to, flat: [[x0, y0, x1, y1] ...]}` (the height is `knee` at `from` and `to` along `across`, rising by `slope` per metre inwards; flat inside the `flat` rectangles, such as a dormer).
 
@@ -728,14 +740,35 @@ floors:
 
 Edit ops: `confirm`, `guess`, `unmark` (`{"op":"confirm","id":"w-south","quantities":["length"]}`; confirming a wall or opening without an `id` gives it one, a short-form wall becomes a mapping) and `unlock` (`{"op":"unlock","quantities":["w-south:length"],"reconfirm":true}`: for the whole batch; the changed quantity becomes unmarked, or stays confirmed with its new value with `reconfirm`). Taking the mark off a confirmed quantity (`guess`, `unmark`) needs the same unlock. Deleting an element is allowed; the edit's `changes` lists the confirmed quantities that went with it (`{"op":"certainty","deleted":[…]}`). A copy (`item.copy`, `group.copy`) is unmarked. CLI: `certainty <house>` (what is confirmed, guessed, and what to measure next), `confirm|guess|unmark <house> <id> <q,q|all>`, `edit --unlock id:qty [--reconfirm]`. `measure apply` marks what a manual or laser reading settled as confirmed. See docs/agent-guide.md, "Certainty".
 
+### Provenance (#317)
+
+`provenance:` says where a quantity's value comes from, next to the marks above (same elements, same quantity names): a kind, or a mapping with `kind` and optional `source` (text) and `date` (`YYYY-MM-DD`).
+
+```yaml
+walls:
+  - {from: [0, 0], to: [6.2, 0], id: w-south, confirmed: [length], provenance: {length: {kind: measured, source: "laser", date: 2026-05-01}, height: specified}}
+```
+
+| Kind | Meaning |
+|---|---|
+| `measured` | taken with a tape, laser or scan on site |
+| `imported` | came in through a capture or plan import (`source` is the file) |
+| `specified` | read from a drawing or spec |
+| `estimated` | drawn by eye; the default for a quantity with no entry (also what `guessed` says) |
+| `calculated` | derived from other values (a room's `area`: the default for it) |
+| `confirmed` | the owner checked it on site (what `confirmed:` says) |
+| `live` | read from Home Assistant |
+
+`provenance` never protects a value: only `confirmed:` does (the edit guard). A quantity in `confirmed:` reads as `confirmed`, or as the `measured`/`specified`/`live` kind its entry names. Edit: `confirm`, `guess` and `unmark` take `provenance` (kind, or `null` to remove), `source` and `date`. Copies drop it. Capture import marks what it writes `imported` with the file as `source`. `home-studio confidence <house> [--floor F] [--top N] [--json]` reports the share of wall lengths, wall heights and opening widths/heights that are confirmed or measured (verified), imported/specified/live (sourced) or estimated, per floor and overall, each percentage with its denominator ("12 of 30 wall lengths, counting outer and inner walls with length > 0.3 m …"), and lists the longest unverified walls and the rooms whose boundary rests on them. Code: `provenanceOf` in `src/core/provenance.ts` (for the editor), `confidenceReport` in `src/core/confidence.ts`.
+
 ## Where things are: `src`
 
-Every wall, door, room, stair and movable thing in the built model knows where it comes from in the house file, as a short path: `ground.walls[3]` (the fourth wall of the floor with id `ground`), `ground.walls[3].openings[0]`, `ground.rooms[1]`, `ground.furniture[4]`, `site.outdoor[2]`, `site.features[1]` (`site.features[1].gates[0]`), `site.roofs[0]` (`site.roof` for the old single roof). The editor finds the lines to change by it.
+Every wall, door, room, stair and movable thing in the built model knows where it comes from in the house file, as a short path: `ground.walls[3]` (the fourth wall of the floor with id `ground`), `ground.walls[3].openings[0]`, `ground.rooms[1]`, `ground.furniture[4]`, `site.outdoor[2]`, `site.features[1]` (`site.features[1].gates[0]`), `roof.roofs[0]` (a roof on the roof level `roof`; `site.roofs[0]` in an older file). The editor finds the lines to change by it.
 
 ## Changes from the ha-house3d house file
 
 - `format: 1` at the top (optional; a file without it is format 1).
-- `site.roofs: [...]`: several roofs, each over its own rectangle and floor, and the `shed` type, `rect`, `floor`, `eave`, `gutters`, `low` and `name` keys. The old single `site.roof` is read as a one-roof list.
+- Several roofs, each over its own rectangle and floor, on the roof level (the last entry of `floors`, `kind: roof`), and the `shed` type, `rect`, `floor`, `eave`, `gutters`, `low` and `name` keys. ha-house3d's single `site.roof` (and home-studio's older `site.roofs`) is read as the roof level; `home-studio migrate` rewrites it.
 - A wall face's `finish` can be a list with bands (`{material, z, offset, width}`); `left`/`right` finishes on walls at an angle are built (ha-house3d left them out).
 - Stairs: `z`, `shape` (`straight`, `l`, `u`), `turn`, `width` and `landing`; `railing` (`left`, `right`, `both`, `none`) and `railing_material`.
 - Openings: `shape` (`round`, `hex`, `arch` with `rise`, `polygon` with `points`).

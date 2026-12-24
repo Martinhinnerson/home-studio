@@ -30,7 +30,7 @@ export interface BuildOptions {
 /** site.context (#406): the neighbours' footprints from the GeoJSON file next to the house, in model metres, for the
  *  viewer. Context only: never part of the model. A file that cannot be read (the editor without the folder) or a house
  *  without site.geo gives none, with a console note. */
-async function neighbours(house: House, readFile: ReadFile): Promise<ContextBuilding[] | null> {
+export async function neighbours(house: House, readFile: ReadFile): Promise<ContextBuilding[] | null> {
   const { context, geo, plot } = house.site;
   if (!context) return null;
   if (!geo) { console.warn(`site.context ${context}: needs site.geo to place it; left out`); return null; }

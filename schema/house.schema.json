@@ -96,7 +96,7 @@
      "items": {
       "$ref": "#/$defs/roof"
      },
-     "description": "the roofs, each over its own rectangle and floor"
+     "description": "the old place of the roofs, read as the roof level (floors, kind: roof); home-studio migrate moves them there"
     },
     "latitude": {
      "type": "number"
@@ -130,7 +130,7 @@
       ],
       "properties": {
        "confirmed": {"$ref": "#/$defs/certainty", "description": "quantities a person measured or confirmed (#362): the truth, never changed without unlock"},
-       "guessed": {"$ref": "#/$defs/certainty", "description": "quantities that are rough estimates (#362): to be corrected when better information appears"},
+       "guessed": {"$ref": "#/$defs/certainty", "description": "quantities that are rough estimates (#362): to be corrected when better information appears"}, "provenance": {"$ref": "#/$defs/provenance"},
        "type": {
         "type": "string",
         "description": "box; cylinder; parts; sofa; armchair; rug; sideboard; bookcase; piano; plant; tv; speaker; table; round_table; chair; desk; wardrobe; closet; bed; kitchen; island; fridge; toilet; washbasin; bathtub; shower; washer; radiator; car; tree; bush; hedge; paving; pergola; fence; water; flowerbed; planter; shed; parasol; trampoline; mailbox; lamppost; stones",
@@ -506,12 +506,14 @@
    "items": {
     "type": "object",
     "required": [
-     "id",
-     "z"
+     "id"
     ],
+    "anyOf": [{"required": ["z"]}, {"required": ["kind"]}],
     "properties": {
+     "kind": {"enum": ["roof"], "description": "roof: the roof level (#368), the last entry of floors: no z, walls or rooms; its roofs rest on the floors below (each roof's floor, default the top floor)"},
+     "roofs": {"type": "array", "items": {"$ref": "#/$defs/roof"}, "description": "the roof level's roofs (kind: roof)"},
      "confirmed": {"$ref": "#/$defs/certainty", "description": "quantities a person measured or confirmed (#362): the truth, never changed without unlock"},
-     "guessed": {"$ref": "#/$defs/certainty", "description": "quantities that are rough estimates (#362): to be corrected when better information appears"},
+     "guessed": {"$ref": "#/$defs/certainty", "description": "quantities that are rough estimates (#362): to be corrected when better information appears"}, "provenance": {"$ref": "#/$defs/provenance"},
      "id": {
       "type": "string",
       "description": "any key; the card's floor buttons go bottom to top"
@@ -616,7 +618,7 @@
          ],
          "properties": {
           "confirmed": {"$ref": "#/$defs/certainty", "description": "quantities a person measured or confirmed (#362): the truth, never changed without unlock"},
-          "guessed": {"$ref": "#/$defs/certainty", "description": "quantities that are rough estimates (#362): to be corrected when better information appears"},
+          "guessed": {"$ref": "#/$defs/certainty", "description": "quantities that are rough estimates (#362): to be corrected when better information appears"}, "provenance": {"$ref": "#/$defs/provenance"},
           "from": {
            "type": "array",
            "items": {
@@ -706,7 +708,7 @@
             ],
             "properties": {
              "confirmed": {"$ref": "#/$defs/certainty", "description": "quantities a person measured or confirmed (#362): the truth, never changed without unlock"},
-             "guessed": {"$ref": "#/$defs/certainty", "description": "quantities that are rough estimates (#362): to be corrected when better information appears"},
+             "guessed": {"$ref": "#/$defs/certainty", "description": "quantities that are rough estimates (#362): to be corrected when better information appears"}, "provenance": {"$ref": "#/$defs/provenance"},
              "id": {
               "type": "string",
               "pattern": "^[A-Za-z][\\w-]{0,40}$",
@@ -866,7 +868,7 @@
        ],
        "properties": {
         "confirmed": {"$ref": "#/$defs/certainty", "description": "quantities a person measured or confirmed (#362): the truth, never changed without unlock"},
-        "guessed": {"$ref": "#/$defs/certainty", "description": "quantities that are rough estimates (#362): to be corrected when better information appears"},
+        "guessed": {"$ref": "#/$defs/certainty", "description": "quantities that are rough estimates (#362): to be corrected when better information appears"}, "provenance": {"$ref": "#/$defs/provenance"},
         "key": {
          "type": "string"
         },
@@ -1140,7 +1142,7 @@
        ],
        "properties": {
         "confirmed": {"$ref": "#/$defs/certainty", "description": "quantities a person measured or confirmed (#362): the truth, never changed without unlock"},
-        "guessed": {"$ref": "#/$defs/certainty", "description": "quantities that are rough estimates (#362): to be corrected when better information appears"},
+        "guessed": {"$ref": "#/$defs/certainty", "description": "quantities that are rough estimates (#362): to be corrected when better information appears"}, "provenance": {"$ref": "#/$defs/provenance"},
         "type": {
          "type": "string",
          "description": "box; cylinder; parts; sofa; armchair; rug; sideboard; bookcase; piano; plant; tv; speaker; table; round_table; chair; desk; wardrobe; bed; kitchen; island; fridge; toilet; washbasin; bathtub; shower; washer; radiator; car; tree; bush; hedge; paving; pergola; fence; water; flowerbed; planter; shed; parasol; trampoline; mailbox; lamppost; stones",
@@ -1476,7 +1478,7 @@
        ],
        "properties": {
         "confirmed": {"$ref": "#/$defs/certainty", "description": "quantities a person measured or confirmed (#362): the truth, never changed without unlock"},
-        "guessed": {"$ref": "#/$defs/certainty", "description": "quantities that are rough estimates (#362): to be corrected when better information appears"},
+        "guessed": {"$ref": "#/$defs/certainty", "description": "quantities that are rough estimates (#362): to be corrected when better information appears"}, "provenance": {"$ref": "#/$defs/provenance"},
         "type": {
          "type": "string",
          "description": "box; cylinder; parts; sofa; armchair; rug; sideboard; bookcase; piano; plant; tv; speaker; table; round_table; chair; desk; wardrobe; bed; kitchen; island; fridge; toilet; washbasin; bathtub; shower; washer; radiator; car; tree; bush; hedge; paving; pergola; fence; water; flowerbed; planter; shed; parasol; trampoline; mailbox; lamppost; stones",
@@ -1731,7 +1733,7 @@
        "type": "object",
        "properties": {
         "confirmed": {"$ref": "#/$defs/certainty", "description": "quantities a person measured or confirmed (#362): the truth, never changed without unlock"},
-        "guessed": {"$ref": "#/$defs/certainty", "description": "quantities that are rough estimates (#362): to be corrected when better information appears"},
+        "guessed": {"$ref": "#/$defs/certainty", "description": "quantities that are rough estimates (#362): to be corrected when better information appears"}, "provenance": {"$ref": "#/$defs/provenance"},
         "entity": {
          "description": "the light it follows; may be left out until it is bound",
          "type": "string",
@@ -2325,7 +2327,42 @@
    "properties": {
     "room": {"type": "array", "uniqueItems": true, "items": {"enum": ["area", "volume", "ceiling_height", "open_windows"]}},
     "floor": {"type": "array", "uniqueItems": true, "items": {"enum": ["area", "open_windows"]}},
-    "house": {"type": "array", "uniqueItems": true, "items": {"enum": ["floor_area", "open_windows", "model_freshness"]}}
+    "house": {"type": "array", "uniqueItems": true, "items": {"enum": ["floor_area", "open_windows", "model_freshness"]}},
+    "sun": {"type": "array", "uniqueItems": true, "items": {"type": "string", "minLength": 1}, "description": "windows and terraces that get a sun sensor (K10, #287): `windows`, `terraces` (every one), or an element: an opening reference (its id, or floor.walls[i].openings[j]) or a terrace's id or name"}
+   }
+  },
+  "ha_sensors": {
+   "type": "array",
+   "description": "user-defined spatial aggregate sensors (O5, #320): count, average/min/max/sum or time threshold over the entities bound to things in a floor, room or outside; publish: true ships it in the derived file",
+   "items": {
+    "type": "object",
+    "required": ["id", "kind", "select"],
+    "additionalProperties": false,
+    "properties": {
+     "id": {"type": "string"},
+     "name": {"type": "string"},
+     "kind": {"enum": ["count", "average", "min", "max", "sum", "over_time"]},
+     "select": {
+      "type": "object",
+      "required": ["element"],
+      "additionalProperties": false,
+      "properties": {
+       "floor": {"anyOf": [{"type": "string"}, {"type": "array", "items": {"type": "string"}}]},
+       "room": {"anyOf": [{"type": "string"}, {"type": "array", "items": {"type": "string"}}]},
+       "outside": {"type": "boolean"},
+       "element": {"enum": ["window", "door", "lamp", "device", "furniture", "motion", "leak", "power", "outdoor", "any"]},
+       "domain": {"anyOf": [{"type": "string"}, {"type": "array", "items": {"type": "string"}}]},
+       "role": {"type": "string"}
+      }
+     },
+     "filter": {"enum": ["occupied"]},
+     "when": {"anyOf": [{"type": "string"}, {"type": "array", "items": {"type": "string"}}]},
+     "minutes": {"type": "number"},
+     "any": {"type": "boolean"},
+     "unit": {"type": ["string", "null"]},
+     "device_class": {"type": ["string", "null"]},
+     "publish": {"type": "boolean"}
+    }
    }
   },
   "twin": {
@@ -2335,6 +2372,7 @@
  },
  "additionalProperties": false,
  "$defs": {
+  "provenance": {"description": "where each quantity's value comes from (#317): quantity -> kind, or {kind, source, date}. Kinds: measured, imported, specified, estimated, calculated, confirmed, live. Does not protect a value; `confirmed` does", "type": "object", "additionalProperties": {"anyOf": [{"enum": ["measured", "imported", "specified", "estimated", "calculated", "confirmed", "live"]}, {"type": "object", "required": ["kind"], "additionalProperties": false, "properties": {"kind": {"enum": ["measured", "imported", "specified", "estimated", "calculated", "confirmed", "live"]}, "source": {"type": "string"}, "date": {"type": "string"}}}]}},
   "certainty": {"description": "how sure the file is of an element's measurements (#362): `all` or a list of quantity names (wall: length, height, thickness, position, angle; opening: width, height, sill, offset; floor: z, height; item: size, position, rot; garden feature: position, width, height; room: size, area)", "anyOf": [{"const": "all"}, {"type": "array", "items": {"enum": ["length", "height", "thickness", "position", "angle", "width", "sill", "offset", "z", "size", "rot", "area"]}}]},
   "xyz": {"type": "array", "minItems": 3, "maxItems": 3, "items": {"type": "number"}, "description": "x east, y north, z up, metres"},
   "buildup": {
@@ -2781,7 +2819,7 @@
    "additionalProperties": false,
    "properties": {
     "confirmed": {"$ref": "#/$defs/certainty", "description": "quantities a person measured or confirmed (#362): the truth, never changed without unlock"},
-    "guessed": {"$ref": "#/$defs/certainty", "description": "quantities that are rough estimates (#362): to be corrected when better information appears"},
+    "guessed": {"$ref": "#/$defs/certainty", "description": "quantities that are rough estimates (#362): to be corrected when better information appears"}, "provenance": {"$ref": "#/$defs/provenance"},
     "type": {
      "enum": [
       "path",

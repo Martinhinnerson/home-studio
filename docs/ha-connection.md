@@ -86,6 +86,15 @@ Errors are `{error, code}`: `not-configured` (503), `auth` (401, the token was r
 Entities in the area of the thing's room come first. An entity the house already uses elsewhere is marked
 with where (`ground.lamps[0].entity`).
 
+## Publishing from the computer
+
+`home-studio publish <house.yaml> plan|apply|rollback|status --target ha` (#378) uses the same saved URL and token to
+publish through the Home Studio integration (ha-house3d) the way its sidebar panel does: `POST /api/home_studio/publish`
+with the token as a Bearer header, and the websocket commands `home_studio/studio/versions`, `home_studio/studio/activate`
+and `home_studio/studio/draft` (`STUDIO_COMMANDS` in `src/ha/client.ts`, sent only by `studioRequest`; the read-only
+allow-list above is unchanged). The plan also reads `get_states` to list bound entities Home Assistant lacks or reports
+`unavailable`. Nothing is written without `apply --approve <plan hash>`. See docs/agent-guide.md (Publish).
+
 ## Live states
 
 `GET /api/ha/live` streams the states of the entities a house binds (`houseEntities(raw)` in `src/app/ha-live.ts`,

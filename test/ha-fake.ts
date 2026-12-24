@@ -112,10 +112,84 @@ export interface FakeHa {
   /** answers these message types (or `subscribe_events:<event_type>`) with an 'unauthorized' error from now on */
   deny(types: string[]): void;
   stop(): void;
+  /** The Home Studio integration's publish (#409), with `startFakeHa(token, { studio: true })`. */
+  studio: FakeStudio;
 }
 
-export function startFakeHa(token = FAKE_TOKEN, o: { live?: boolean; full?: boolean; deny?: string[] } = {}): FakeHa {
+/** The integration's side (ha-house3d studio.py), in memory: versions, active.json, the draft and its revision. */
+export interface FakeStudio {
+  versions: Map<string, { at: string; revision: number | null; files: Map<string, Uint8Array> }>;
+  active: { version: string; previous?: string; at: string } | null;
+  draft: { text: string | null; revision: number };
+  /** the viewer version served at /home_studio_card/vendor/house-viewer.js; null: not served */
+  viewer: string | null;
+  /** 'fail': the next publishes answer 500 before switching (a failed store); null: normal */
+  fail: 'fail' | null;
+  /** POSTs that reached the publish endpoint, with their auth outcome (the token itself is not kept) */
+  posts: { authorized: boolean; fields: Record<string, string> }[];
+}
+
+const STUDIO_FILES = ['house.glb', 'twin.json', 'building.json', 'house.yaml'];
+const hex = async (b: Uint8Array) => new Bun.CryptoHasher('sha256').update(b).digest('hex');
+
+export function startFakeHa(token = FAKE_TOKEN, o: { live?: boolean; full?: boolean; deny?: string[]; studio?: boolean } = {}): FakeHa {
   const received: any[] = [];
+  const studio: FakeStudio = { versions: new Map(), active: null, draft: { text: null, revision: 0 }, viewer: '1.8.0', fail: null, posts: [] };
+  let clock = 0;
+  const studioVersions = async () => {
+    const versions = [];
+    for (const [version, v] of studio.versions) {
+      const files: Record<string, { size: number; sha256: string }> = {};
+      for (const [n, b] of v.files) files[n] = { size: b.length, sha256: await hex(b) };
+      versions.push({ version, at: v.at, revision: v.revision, files });
+    }
+    versions.sort((a, b) => b.at.localeCompare(a.at) || b.version.localeCompare(a.version));
+    return { active: studio.active?.version ?? null, previous: studio.active?.previous ?? null, versions };
+  };
+  const activate = (version: string, at: string) => {
+    const old = studio.active;
+    studio.active = { version, at, ...(old && old.version !== version ? { previous: old.version } : old?.previous ? { previous: old.previous } : {}) };
+    return { ...studio.active };
+  };
+  const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json' } });
+  async function studioPublish(req: Request): Promise<Response> {
+    const authorized = req.headers.get('authorization') === `Bearer ${token}`;
+    const form = await req.formData().catch(() => null);
+    const fields: Record<string, string> = {}, files = new Map<string, Uint8Array>();
+    for (const [k, v] of form ?? []) {
+      if (typeof v === 'string') fields[k] = v;
+      else files.set(v.name || k, new Uint8Array(await v.arrayBuffer()));
+    }
+    studio.posts.push({ authorized, fields });
+    if (!authorized) return json({ message: '401: Unauthorized' }, 401);
+    const bad = [...files.keys()].find((n) => !STUDIO_FILES.includes(n));
+    if (bad) return json({ message: `Unexpected file '${bad}'` }, 400);
+    if (!files.has('house.glb') || !files.has('twin.json')) return json({ message: 'Both house.glb and twin.json are needed' }, 400);
+    if (new TextDecoder().decode(files.get('house.glb')!.slice(0, 4)) !== 'glTF') return json({ message: 'house.glb is not a binary glTF file' }, 400);
+    let twin: any;
+    try { twin = JSON.parse(new TextDecoder().decode(files.get('twin.json')!)); } catch { return json({ message: 'twin.json is not valid JSON' }, 400); }
+    delete twin.example;
+    files.set('twin.json', new TextEncoder().encode(JSON.stringify(twin)));        // re-written, like json.dumps
+    const revision = fields.revision?.trim() ? Number(fields.revision) : null;
+    if (revision !== null && revision !== studio.draft.revision) return json({ message: `This build is of draft revision ${revision}, but the draft is at ${studio.draft.revision}.` }, 409);
+    if (studio.fail) return json({ message: 'could not store the new version; the last version stays published' }, 500);
+    const at = new Date(Date.UTC(2026, 11, 24, 12, 0, clock++)).toISOString();
+    const digest = (await hex(new TextEncoder().encode((await Promise.all([...files.keys()].sort().map((n) => hex(files.get(n)!)))).join('')))).slice(0, 8);
+    const version = `${at.replace(/[-:]/g, '').slice(0, 15)}-${digest}`;
+    studio.versions.set(version, { at, revision, files });
+    const pointer = activate(version, at);
+    const all = (await studioVersions()).versions, keep = new Set([studio.active!.version, studio.active!.previous]);
+    const pruned = all.filter((v, i) => i >= 3 && !keep.has(v.version)).map((v) => v.version);
+    pruned.forEach((v) => studio.versions.delete(v));
+    return json({ ...pointer, pruned, url: '/home_studio_house' });
+  }
+  function studioGet(path: string): Response {
+    if (path === '/home_studio_card/vendor/house-viewer.js')
+      return studio.viewer ? new Response(`var VIEWER_API = 1;\n// ...\nvar version = "${studio.viewer}";\n`) : new Response('not found', { status: 404 });
+    const name = path.slice('/home_studio_house/'.length);
+    const b = studio.active ? studio.versions.get(studio.active.version)?.files.get(name) : undefined;
+    return b && name !== 'house.yaml' ? new Response(b as BodyInit) : new Response('not found', { status: 404 });
+  }
   let denied = new Set(o.deny ?? []);
   const registry = (o.full ? FULL_REGISTRY : REGISTRY).map((r) => ({ ...r }));
   const states: any[] = [...STATES, ...(o.live ? LIVE_STATES : []), ...(o.full ? FULL_STATES : [])].map((x) => ({ ...x, attributes: { ...x.attributes }, last_changed: '2026-12-21T10:00:00+00:00', last_updated: '2026-12-21T10:00:00+00:00' }));
@@ -128,7 +202,10 @@ export function startFakeHa(token = FAKE_TOKEN, o: { live?: boolean; full?: bool
     hostname: '127.0.0.1',
     port: 0,
     fetch(req, srv) {
-      if (new URL(req.url).pathname === '/api/websocket' && srv.upgrade(req, { data: { authed: false } })) return undefined;
+      const path = new URL(req.url).pathname;
+      if (path === '/api/websocket' && srv.upgrade(req, { data: { authed: false } })) return undefined;
+      if (o.studio && req.method === 'POST' && path === '/api/home_studio/publish') return studioPublish(req);
+      if (o.studio && req.method === 'GET' && (path.startsWith('/home_studio_house/') || path.startsWith('/home_studio_card/'))) return studioGet(path);
       return new Response('not found', { status: 404 });
     },
     websocket: {
@@ -184,6 +261,21 @@ export function startFakeHa(token = FAKE_TOKEN, o: { live?: boolean; full?: bool
             setState(data.entity_id, on ? 'on' : 'off', attributes);
             return ok({ context: { id: 'ctx' } });
           }
+          case 'home_studio/studio/versions': return o.studio ? void studioVersions().then(ok) : unknown();
+          case 'home_studio/studio/draft':
+            if (!o.studio) return unknown();
+            if (studio.draft.text !== null) return ok({ text: studio.draft.text, revision: studio.draft.revision, saved_at: 'x', source: 'draft' });
+            { const y = studio.active && studio.versions.get(studio.active.version)?.files.get('house.yaml');
+              return ok({ text: y ? new TextDecoder().decode(y) : null, revision: studio.draft.revision, saved_at: null, source: y ? 'published' : 'none' }); }
+          case 'home_studio/studio/save':
+            if (!o.studio) return unknown();
+            if (m.revision !== studio.draft.revision) return void ws.send(JSON.stringify({ id: m.id, type: 'result', success: false, error: { code: 'stale', message: 'The draft was saved elsewhere' } }));
+            studio.draft = { text: m.text, revision: studio.draft.revision + 1 };
+            return ok({ revision: studio.draft.revision, saved_at: 'x' });
+          case 'home_studio/studio/activate':
+            if (!o.studio) return unknown();
+            if (!studio.versions.has(m.version)) return void ws.send(JSON.stringify({ id: m.id, type: 'result', success: false, error: { code: 'not_found', message: `no version '${m.version}'` } }));
+            return ok(activate(m.version, new Date(Date.UTC(2026, 11, 24, 12, 0, clock++)).toISOString()));
           case 'subscribe_events': subs.add({ ws, id: m.id, type: String(m.event_type ?? '*') }); return ok(null);
           default: ws.send(JSON.stringify({ id: m.id, type: 'result', success: false, error: { code: 'unknown_command', message: 'Unknown command.' } }));
         }
@@ -201,6 +293,7 @@ export function startFakeHa(token = FAKE_TOKEN, o: { live?: boolean; full?: bool
     for (const s of subs) if (s.type === event_type) s.ws.send(JSON.stringify({ id: s.id, type: 'event', event: { event_type, data } }));
   };
   return {
+    studio,
     calls,
     controlMode(m) { mode = m; },
     state(id) { return states.find((x) => x.entity_id === id); },

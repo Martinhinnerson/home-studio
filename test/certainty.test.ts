@@ -233,7 +233,7 @@ describe('report and measurement', () => {
     const raw = HouseDocument.parse(HOUSE).raw();
     const sug = (dims: any[]): Suggestion => ({ id: 'c1', kind: 'wall', action: 'update', label: '', source: [], confidence: 0.9, data: { ref: 'south' }, dims });
     expect(markOpsOf(sug([{ id: 'c1.length', what: 'wall.length', value: 6.01, model: 6, delta: 0.01, status: 'tolerance' }]), raw)).toEqual([]);
-    expect(markOpsOf({ ...sug([{ id: 'c1.length', what: 'wall.length', value: 4.01, model: 4, delta: 0.01, status: 'tolerance' }]), data: { ref: 'north' } }, raw)).toEqual([{ op: 'guess', id: 'north', quantities: ['length'] }]);
+    expect(markOpsOf({ ...sug([{ id: 'c1.length', what: 'wall.length', value: 4.01, model: 4, delta: 0.01, status: 'tolerance' }]), data: { ref: 'north' } }, raw)).toEqual([{ op: 'guess', id: 'north', quantities: ['length'], provenance: 'imported', date: expect.any(String) }]);
     expect(markOpsOf({ ...sug([{ id: 'c1.length', what: 'wall.length', value: 4.3, model: 4, delta: 0.3, status: 'needs_confirmation', confirmed: { by: 'user', value: 4.2, at: '' } }]), data: { ref: 'north' } }, raw)).toEqual([{ op: 'confirm', id: 'north', quantities: ['length'] }]);
   });
 });

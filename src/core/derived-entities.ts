@@ -9,6 +9,7 @@ import { modelFromHouse } from './home-graph-model.ts';
 import { roomGeometry } from '../geom/room-geometry.ts';
 import { buildId } from '../export/twin.ts';
 import type { HaSnapshotV1 } from '../ha/snapshot.ts';
+import { resolveSensor, evaluateSensor, statesOf } from './spatial-sensors.ts';
 
 export const DERIVED_SCHEMA = 'home-studio/derived-entities';
 export const DERIVED_VERSION = 1;
@@ -20,7 +21,9 @@ export const QUANTITIES = {
   house: ['floor_area', 'open_windows', 'model_freshness'],
 } as const;
 export type Scope = keyof typeof QUANTITIES;
-export type HaEntitiesSpec = { [S in Scope]?: string[] };
+/** `sun:` (K10, #287) lists the windows and terraces that get a sun sensor: `windows`, `terraces` (every one), or an
+ *  element: an opening reference (its id, or `floor.walls[i].openings[j]`) or a terrace's id or name. See sun-table.ts. */
+export type HaEntitiesSpec = { [S in Scope]?: string[] } & { sun?: string[] };
 
 /** Read and check `ha_entities:` (default: none). Lists are de-duplicated and sorted so the result is stable. */
 export function haEntitiesOf(v: unknown): HaEntitiesSpec | undefined {
@@ -28,7 +31,13 @@ export function haEntitiesOf(v: unknown): HaEntitiesSpec | undefined {
   if (typeof v !== 'object' || Array.isArray(v)) throw new HouseError('ha_entities must be a mapping of room/floor/house to a list of quantities');
   const out: HaEntitiesSpec = {};
   for (const [scope, list] of Object.entries(v as Record<string, unknown>)) {
-    if (!(scope in QUANTITIES)) throw new HouseError(`ha_entities.${scope}: unknown scope (room, floor, house)`);
+    if (scope === 'sun') {
+      if (!Array.isArray(list) || list.some((x) => typeof x !== 'string' || !x.trim())) throw new HouseError('ha_entities.sun must be a list of windows, terraces or element references');
+      const uniq = [...new Set((list as string[]).map((x) => x.trim()))].sort();
+      if (uniq.length) out.sun = uniq;
+      continue;
+    }
+    if (!(scope in QUANTITIES)) throw new HouseError(`ha_entities.${scope}: unknown scope (room, floor, house, sun)`);
     const allowed = QUANTITIES[scope as Scope] as readonly string[];
     if (!Array.isArray(list)) throw new HouseError(`ha_entities.${scope} must be a list of: ${allowed.join(', ')}`);
     for (const q of list) if (typeof q !== 'string' || !allowed.includes(q)) throw new HouseError(`ha_entities.${scope}: unknown quantity ${JSON.stringify(q)} (${allowed.join(', ')})`);
@@ -73,8 +82,8 @@ const OPEN = new Set(['on', 'open', 'opening']), CLOSED = new Set(['off', 'close
 interface Win { entity: string; floor: string; room: string | null }
 
 export function deriveEntities(house: House, raw: any, opts: DeriveOptions = {}): DerivedEntity[] {
-  const spec = house.ha_entities;
-  if (!spec) return [];
+  const spec: HaEntitiesSpec = house.ha_entities ?? {}, shipped = (house.ha_sensors ?? []).filter((d) => d.publish);
+  if (!house.ha_entities && !shipped.length) return [];
   const draft = !!opts.draft, now = opts.now ?? new Date().toISOString(), cur = buildId(house);
   const pub = opts.published ?? null;
   const prov: Provenance = {
@@ -150,6 +159,18 @@ export function deriveEntities(house: House, raw: any, opts: DeriveOptions = {})
     mk('house:model_freshness', 'Model published', { device_class: 'timestamp', unit_of_measurement: null, state_class: null, state: have ? pub.at : null,
       availability: have ? ok : { available: false, reason: draft ? 'known only once published' : 'the model is unpublished' } },
       { current_build_id: cur, ...(have ? { published_build_id: pub.buildId, in_sync: pub.buildId === cur } : {}) });
+  }
+  // O5 (#320): spatial sensors with `publish: true`; the draft carries the inputs for the consumer to evaluate
+  const snapOk = !!snap && !snap.stale && snap.connection?.status === 'connected';
+  for (const def of shipped) {
+    const rs = resolveSensor(house, raw, def);
+    const v = draft || !snapOk ? null : evaluateSensor(rs, statesOf(snap), now);
+    const why = draft ? 'live value: read from the inputs by the consumer' : !snap ? 'no snapshot of the bound entities' : !snapOk ? 'snapshot is stale' : v!.reason ?? 'unavailable';
+    const bin = def.kind === 'over_time' && def.any;
+    mk(`sensor:${def.id}`, def.name, { device_class: def.device_class ?? null, unit_of_measurement: def.unit ?? null, state_class: def.kind === 'count' || def.kind === 'average' || def.kind === 'min' || def.kind === 'max' || def.kind === 'sum' ? 'measurement' : null,
+      state: v?.available ? v.state : null, availability: v?.available ? ok : { available: false, reason: why } },
+      { spatial: { kind: def.kind, formula: rs.formula, binary: bin, when: def.when ?? null, minutes: def.minutes ?? null, inputs: rs.inputs.map((i) => i.entity), input_rooms: Object.fromEntries(rs.inputs.map((i) => [i.entity, i.room])), filter: def.filter ?? null,
+        filter_inputs: rs.filterInputs, unbound: rs.unbound, unbound_rooms: rs.unboundRooms }, ...(v ? { used: v.used, missing: v.missing } : {}) });
   }
   return out.sort((a, b) => (a.unique_id < b.unique_id ? -1 : a.unique_id > b.unique_id ? 1 : 0));
 }

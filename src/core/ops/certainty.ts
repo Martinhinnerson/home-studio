@@ -9,23 +9,24 @@
 import type { HouseDocument } from '../document.ts';
 import { OpError } from '../edit-ops.ts';
 import { findMarked, writeMarks, type MarkedElement } from '../certainty.ts';
-import { MarkError, parseMarkList, QUANTITIES } from '../certainty-format.ts';
+import { MarkError, parseMarkList, parseProvenance, provenanceValue, PROVENANCE_KINDS, QUANTITIES } from '../certainty-format.ts';
 import { ensureStableId } from '../stable-ids.ts';
 
 export type CertaintyCommand =
-  | { op: 'confirm' | 'guess' | 'unmark'; id: string; quantities: string[] | string; as?: string }
+  | { op: 'confirm' | 'guess' | 'unmark'; id: string; quantities: string[] | string; provenance?: string | null; source?: string; date?: string; as?: string }
   | { op: 'unlock'; quantities: string[] | string; reconfirm?: boolean; as?: string };
 
 const TABLE = Object.entries(QUANTITIES).map(([k, qs]) => `${k}: ${qs.join(', ')}`).join('; ');
 
 /** For COMMANDS in src/app/commands.ts (edit --help). */
 export const CERTAINTY_COMMANDS = [
-  { op: 'confirm', fields: ['id', 'quantities'], summary: `mark quantities a person measured or confirmed (the truth; later edits that change them are refused without unlock): quantities is a list or "all" (${TABLE}). Gives a wall or opening without an id one`, example: '{"op":"confirm","id":"w1","quantities":["length","height"]}' },
-  { op: 'guess', fields: ['id', 'quantities'], summary: 'mark quantities as rough estimates, to be corrected when better information appears (a confirmed one needs unlock)', example: '{"op":"guess","id":"main.walls[2]","quantities":"all"}' },
-  { op: 'unmark', fields: ['id', 'quantities'], summary: 'take the confirmed/guessed mark off quantities (a confirmed one needs unlock)', example: '{"op":"unmark","id":"cabinet","quantities":["size"]}' },
+  { op: 'confirm', fields: ['id', 'quantities', 'provenance', 'source', 'date'], summary: `mark quantities a person measured or confirmed (the truth; later edits that change them are refused without unlock): quantities is a list or "all" (${TABLE}). Gives a wall or opening without an id one`, example: '{"op":"confirm","id":"w1","quantities":["length","height"]}' },
+  { op: 'guess', fields: ['id', 'quantities', 'provenance', 'source', 'date'], summary: 'mark quantities as rough estimates, to be corrected when better information appears (a confirmed one needs unlock)', example: '{"op":"guess","id":"main.walls[2]","quantities":"all"}' },
+  { op: 'unmark', fields: ['id', 'quantities', 'provenance', 'source', 'date'], summary: `take the confirmed/guessed mark off quantities (a confirmed one needs unlock). confirm, guess and unmark can also record where the value comes from (#317): provenance (${PROVENANCE_KINDS.join(', ')}; null removes it), source (text) and date (YYYY-MM-DD)`, example: '{"op":"unmark","id":"cabinet","quantities":["size"]}' },
   { op: 'unlock', fields: ['quantities', 'reconfirm'], summary: 'for the whole batch, allow changing confirmed quantities, ["<id>:<quantity>" or "<id>:all", ...] (CLI: edit --unlock). Only with the owner\'s say-so. A changed one becomes unmarked, or stays confirmed with its new value with reconfirm:true', example: '{"op":"unlock","quantities":["w1:length"],"reconfirm":true}' },
 ];
 
+const isObjV = (v: unknown): v is Record<string, any> => !!v && typeof v === 'object' && !Array.isArray(v);
 const list = (v: unknown): string[] => (Array.isArray(v) ? v : [v]) as string[];
 
 /** Runs confirm, guess or unmark (unlock is read by the batch, see applyCommands). */
@@ -61,7 +62,20 @@ export function certaintyCommand(doc: HouseDocument, c: CertaintyCommand) {
     else { confirmed.delete(q); guessed.delete(q); }
   }
   writeMarks(doc, el, confirmed, guessed);
-  return { change: { id: refind(doc, el).id, kind: el.kind, [c.op === 'confirm' ? 'confirmed' : c.op === 'guess' ? 'guessed' : 'unmarked']: qs } };
+  let provenance: string | undefined;
+  if (c.provenance !== undefined) {
+    const cur: Record<string, any> = { ...(isObjV(el.value.provenance) ? el.value.provenance : {}) };
+    for (const q of qs) {
+      if (c.provenance === null) { delete cur[q]; continue; }
+      const parsed = parseProvenance({ [q]: { kind: c.provenance, ...(c.source !== undefined ? { source: c.source } : {}), ...(c.date !== undefined ? { date: c.date } : {}) } }, el.kind, 'provenance');
+      cur[q] = provenanceValue(parsed[q]);
+    }
+    try { parseProvenance(cur, el.kind, 'provenance'); } catch (e) { if (e instanceof MarkError) throw new OpError(e.message, 'provenance'); throw e; }
+    const now = refind(doc, el);
+    if (Object.keys(cur).length) doc.set([...el.path, 'provenance'], cur); else if (now.value.provenance !== undefined) doc.remove([...el.path, 'provenance']);
+    provenance = c.provenance ?? 'removed';
+  }
+  return { change: { id: refind(doc, el).id, kind: el.kind, [c.op === 'confirm' ? 'confirmed' : c.op === 'guess' ? 'guessed' : 'unmarked']: qs, ...(provenance ? { provenance } : {}) } };
 }
 
 function refind(doc: HouseDocument, el: MarkedElement): MarkedElement {

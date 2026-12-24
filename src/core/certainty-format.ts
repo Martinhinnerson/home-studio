@@ -36,6 +36,42 @@ export const KEY_QUANTITIES: Partial<Record<CertaintyKind, readonly string[]>> =
 
 export class MarkError extends Error {}
 
+// ---- provenance (#317): where a quantity's value comes from -------------------------------------------
+//   provenance: {length: measured, height: {kind: specified, source: "drawing A-101", date: 2026-05-01}}
+// A kind, or a mapping with `kind` and optional `source` (text) and `date` (YYYY-MM-DD). `confirmed:`/`guessed:` stay the
+// guard's marks; provenance only says where a value came from. A quantity with no entry is `confirmed` when in `confirmed:`,
+// else `estimated` (`calculated` for a room's area).
+export const PROVENANCE_KINDS = ['measured', 'imported', 'specified', 'estimated', 'calculated', 'confirmed', 'live'] as const;
+export type ProvenanceKind = (typeof PROVENANCE_KINDS)[number];
+export interface Provenance { kind: ProvenanceKind; source?: string; date?: string }
+
+/** A `provenance:` value as {quantity: Provenance}. Throws MarkError with `where` in it. */
+export function parseProvenance(v: unknown, kind: CertaintyKind, where: string): Record<string, Provenance> {
+  const out: Record<string, Provenance> = {};
+  if (v === undefined || v === null) return out;
+  if (!isObj(v)) throw new MarkError(`${where}: provenance is a mapping of quantity to a kind (${PROVENANCE_KINDS.join(', ')}) or {kind, source, date}`);
+  for (const [q, e] of Object.entries(v)) {
+    if (!QUANTITIES[kind].includes(q)) throw new MarkError(`${where} provenance: ${JSON.stringify(q)} is not a ${kind} quantity; use ${QUANTITIES[kind].join(', ')}`);
+    const k = isObj(e) ? e.kind : e;
+    if (typeof k !== 'string' || !(PROVENANCE_KINDS as readonly string[]).includes(k)) throw new MarkError(`${where} provenance ${q}: kind must be one of ${PROVENANCE_KINDS.join(', ')}`);
+    const p: Provenance = { kind: k as ProvenanceKind };
+    if (isObj(e)) {
+      for (const key of Object.keys(e)) if (!['kind', 'source', 'date'].includes(key)) throw new MarkError(`${where} provenance ${q}: unknown key ${key} (kind, source, date)`);
+      if (e.source !== undefined && e.source !== null) { if (typeof e.source !== 'string') throw new MarkError(`${where} provenance ${q}: source is text`); p.source = e.source; }
+      if (e.date !== undefined && e.date !== null) {
+        const d = e.date instanceof Date ? e.date.toISOString().slice(0, 10) : e.date;
+        if (typeof d !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(d)) throw new MarkError(`${where} provenance ${q}: date is YYYY-MM-DD`);
+        p.date = d;
+      }
+    }
+    out[q] = p;
+  }
+  return out;
+}
+
+/** The compact YAML form of a Provenance: the bare kind when it has no source or date. */
+export const provenanceValue = (p: Provenance): string | Provenance => (p.source === undefined && p.date === undefined ? p.kind : p);
+
 const isObj = (v: unknown): v is Record<string, any> => !!v && typeof v === 'object' && !Array.isArray(v);
 
 /** A `confirmed:` or `guessed:` value as quantity names (`all` expanded). Throws MarkError with `where` in it. */
@@ -95,7 +131,7 @@ export function markablePlaces(raw: any): MarkedPlace[] {
 
 /** Checks every `confirmed:`/`guessed:` in a raw house (names per kind, no quantity in both). Throws MarkError. */
 export function checkMarks(raw: any): void {
-  for (const p of markablePlaces(raw)) marksOf(p.value, p.kind, p.where);
+  for (const p of markablePlaces(raw)) { marksOf(p.value, p.kind, p.where); parseProvenance(p.value?.provenance, p.kind, p.where); }
 }
 
 /** Writes a set of quantities the short way: `all` when it holds every quantity of the kind, else the list in table order. */

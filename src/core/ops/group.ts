@@ -156,7 +156,7 @@ export function copyGroup(doc: HouseDocument, refs: unknown, floor: unknown, by:
     const src: any = doc.get(t.path);
     if (t.list === 'walls') { copyWall(t, src); continue; }
     const e: Record<string, any> = { ...unbound(src, dropped) };
-    delete e.confirmed; delete e.guessed;   // a copy is unmarked (#362)
+    delete e.confirmed; delete e.guessed; delete e.provenance;   // a copy is unmarked (#362)
     const moved = translated(e, by);
     if (!moved) { skipped.push({ ref: t.ref, why: t.list === 'motion' ? 'stands in its room, without a place of its own' : 'has no position to copy' }); continue; }
     Object.assign(e, moved);
@@ -198,11 +198,11 @@ export function copyGroup(doc: HouseDocument, refs: unknown, floor: unknown, by:
       const { id: _id, ...rest } = src;
       const e = unbound(rest, dropped);
       e.from = [x0, y0]; e.to = [x1, y1];
-      delete e.confirmed; delete e.guessed;   // a copy is unmarked (#362)
+      delete e.confirmed; delete e.guessed; delete e.provenance;   // a copy is unmarked (#362)
       const names = new Set<string>(now.floors.flatMap((f: any) => (f.walls ?? []).flatMap((w: any) => (Array.isArray(w) ? [] : w?.openings ?? []).flatMap((o: any) => [o?.door?.name, o?.name].filter(Boolean).map(String)))));
       for (const o of e.openings ?? []) {
         if (!isObj(o)) continue;
-        delete o.id; delete o.confirmed; delete o.guessed;
+        delete o.id; delete o.confirmed; delete o.guessed; delete o.provenance;
         for (const h of [o, o.door]) if (isObj(h) && typeof h.name === 'string') { if (names.has(h.name)) h.name = freshName(h.name.replace(/ \d+$/, ''), names, ' '); names.add(h.name); }
       }
       doc.insert(['floors', to, 'walls'], n, e);

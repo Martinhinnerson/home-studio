@@ -1,12 +1,14 @@
 // Roofs, dormers and chimneys as commands (#117): roof.add, roof.set, roof.delete, dormer.add, dormer.set
-// and dormer.delete on site.roofs. The command layer (src/app/commands.ts) hands each command here;
+// and dormer.delete on the roof level's roofs (#368; an old file's site.roofs in place). The command layer (src/app/commands.ts) hands each command here;
 // these functions parse it, change the file through the document (comments and order stay) and check
 // the result with the normalizer and the roof builder itself (a dormer past the ridge or a hip, on the
 // wrong slope, or a window that does not fit is refused with the builder's message). They throw OpError
 // with the field, leaving the caller to drop the staged text.
 //
 // Identity: a roof is its name (unique; written on add, so it stays put when roofs are added),
-// "site.roofs[i]" or an alias; a dormer "site.roofs[i].dormers[k]", "<roof name>.dormers[k]" or an alias.
+// "roof.roofs[i]" (the roof level's id), "site.roofs[i]" (the same i: the editor's and older batches'
+// name) or an alias; a dormer "<roof>.dormers[k]" or an alias. The roofs are changed where the file
+// keeps them: on its roof level (src/core/roof-level.ts), else in site.roofs (until `home-studio migrate`).
 // The old single `site.roof` becomes a one-roof `site.roofs` on the first roof command.
 import type { HouseDocument } from '../document.ts';
 import { normalize } from '../normalize.ts';
@@ -17,6 +19,7 @@ import { buildRoofs } from '../../geom/roof.ts';
 import { ceilingOf, outerBox, topFloor } from '../../geom/site.ts';
 import { Materials } from '../../geom/materials.ts';
 import type { FloorBuild } from '../../geom/scene.ts';
+import { rawRoofs, roofLevelIndex, roofsPath, roofSrcPrefix } from '../roof-level.ts';
 
 export const ROOF_TYPES = ['gable', 'hip', 'shed', 'flat'] as const;
 export type RoofType = typeof ROOF_TYPES[number];
@@ -66,7 +69,18 @@ function rectOf(v: unknown, field = 'rect'): Rect {
 
 // ---- reading the roofs --------------------------------------------------------------------------
 
-const roofsOf = (raw: any): any[] => (Array.isArray(raw?.site?.roofs) ? raw.site.roofs : []);
+const roofsOf = (raw: any): any[] => rawRoofs(raw);
+/** The path of roof i (and below it) in the file. */
+const roofPathOf = (doc: HouseDocument, i?: number, ...rest: (string | number)[]): (string | number)[] => [...roofsPath(doc.raw()), ...(i === undefined ? [] : [i]), ...rest];
+/** Roof i's src: "roof.roofs[i]" (or "site.roofs[i]" in an old file). */
+const srcOf = (doc: HouseDocument, i: number): string => `${roofSrcPrefix(doc.raw())}[${i}]`;
+
+/** Removes the whole roofs list (to write it again as a block list); an empty site goes too. */
+function dropList(doc: HouseDocument): void {
+  doc.remove(roofPathOf(doc));
+  const site = doc.raw().site;
+  if (roofLevelIndex(doc.raw()) < 0 && isObj(site) && !Object.keys(site).length) doc.remove(['site']);   // else `site: {}` would make it all one line
+}
 /** The roof's name as the normalizer gives it (an unnamed one: Roof, or Roof 1, Roof 2 … among several). */
 const nameAt = (list: any[], i: number): string => (isObj(list[i]) && list[i].name ? String(list[i].name) : list.length > 1 ? `Roof ${i + 1}` : 'Roof');
 
@@ -83,18 +97,19 @@ function migrate(doc: HouseDocument): void {
 /** Unnamed roofs get the name they have now written down, so adding or removing one renames none. */
 function pinNames(doc: HouseDocument): void {
   const list = roofsOf(doc.raw());
-  list.forEach((r, i) => { if (isObj(r) && !r.name) doc.set(['site', 'roofs', i, 'name'], nameAt(list, i)); });
+  list.forEach((r, i) => { if (isObj(r) && !r.name) doc.set(roofPathOf(doc, i, 'name'), nameAt(list, i)); });
 }
 
 function roofIndex(doc: HouseDocument, v: unknown, aliases: Aliases, field = 'roof'): number {
-  if (typeof v !== 'string' || !v) return fail(`${field} is a roof's name, "site.roofs[0]" or an alias`, field);
+  if (typeof v !== 'string' || !v) return fail(`${field} is a roof's name, "roof.roofs[0]" or an alias`, field);
   const list = roofsOf(doc.raw());
   if (v.startsWith('@')) {
     const t = aliases.get(v);
     if (!t || t.kind !== 'roof' || t.k !== undefined) fail(`${v} is not a roof alias from this batch`, field);
     return t!.i;
   }
-  let m = /^site\.roofs\[(\d+)\]$/.exec(v);
+  const k = roofLevelIndex(doc.raw());
+  let m = /^site\.roofs\[(\d+)\]$/.exec(v) ?? (k >= 0 ? new RegExp(`^${String(doc.raw().floors[k].id).replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}\\.roofs\\[(\\d+)\\]$`).exec(v) : null);
   if (v === 'site.roof') m = ['', '0'] as unknown as RegExpExecArray;
   if (m) {
     const i = Number(m[1]);
@@ -107,7 +122,7 @@ function roofIndex(doc: HouseDocument, v: unknown, aliases: Aliases, field = 'ro
 }
 
 function dormerIndex(doc: HouseDocument, v: unknown, aliases: Aliases): { i: number; k: number } {
-  if (typeof v !== 'string' || !v) return fail('dormer is "site.roofs[0].dormers[0]", "<roof name>.dormers[0]" or an alias', 'dormer');
+  if (typeof v !== 'string' || !v) return fail('dormer is "roof.roofs[0].dormers[0]", "<roof name>.dormers[0]" or an alias', 'dormer');
   let i: number, k: number;
   if (v.startsWith('@')) {
     const t = aliases.get(v);
@@ -115,7 +130,7 @@ function dormerIndex(doc: HouseDocument, v: unknown, aliases: Aliases): { i: num
     ({ i, k } = t as unknown as { i: number; k: number });
   } else {
     const m = /^(.+)\.dormers\[(\d+)\]$/.exec(v);
-    if (!m) return fail(`expected a dormer like "site.roofs[0].dormers[0]" or "Main.dormers[0]", not '${v}'`, 'dormer');
+    if (!m) return fail(`expected a dormer like "roof.roofs[0].dormers[0]" or "Main.dormers[0]", not '${v}'`, 'dormer');
     i = roofIndex(doc, m[1], aliases, 'dormer');
     k = Number(m[2]);
   }
@@ -244,27 +259,24 @@ function chimneyValue(v: unknown, old: any, info: RoofInfo | null): Record<strin
 function writeRoof(doc: HouseDocument, i: number, keys: Record<string, unknown>): void {
   const cur = roofsOf(doc.raw())[i] ?? {};
   for (const [k, v] of Object.entries(keys)) {
-    if (v === null || v === undefined) { if (cur[k] !== undefined) doc.remove(['site', 'roofs', i, k]); continue; }
-    if (k === 'overhang' && isObj(cur[k]) !== isObj(v) && cur[k] !== undefined) doc.remove(['site', 'roofs', i, k]);
-    if (k === 'against' && Array.isArray(cur[k]) !== Array.isArray(v) && cur[k] !== undefined) doc.remove(['site', 'roofs', i, k]);
-    if (k === 'chimney' && cur[k] !== undefined) doc.remove(['site', 'roofs', i, k]);
+    if (v === null || v === undefined) { if (cur[k] !== undefined) doc.remove(roofPathOf(doc, i, k)); continue; }
+    if (k === 'overhang' && isObj(cur[k]) !== isObj(v) && cur[k] !== undefined) doc.remove(roofPathOf(doc, i, k));
+    if (k === 'against' && Array.isArray(cur[k]) !== Array.isArray(v) && cur[k] !== undefined) doc.remove(roofPathOf(doc, i, k));
+    if (k === 'chimney' && cur[k] !== undefined) doc.remove(roofPathOf(doc, i, k));
   }
   // rebuild the entry in order when a key is new (the document appends new keys at the end otherwise)
   const now = roofsOf(doc.raw())[i] ?? {};
   const adds = Object.entries(keys).filter(([k, v]) => v !== null && v !== undefined && now[k] === undefined);
-  for (const [k, v] of Object.entries(keys)) if (v !== null && v !== undefined && now[k] !== undefined) doc.set(['site', 'roofs', i, k], v);
+  for (const [k, v] of Object.entries(keys)) if (v !== null && v !== undefined && now[k] !== undefined) doc.set(roofPathOf(doc, i, k), v);
   if (!adds.length) return;
   const merged: Record<string, unknown> = { ...roofsOf(doc.raw())[i], ...Object.fromEntries(adds) };
   const ordered: Record<string, unknown> = {};
   for (const k of ROOF_ORDER) if (merged[k] !== undefined) ordered[k] = merged[k];
   for (const [k, v] of Object.entries(merged)) if (ordered[k] === undefined) ordered[k] = v;
   // (the only entry: the whole list goes, so the new one is written as a block list again, not `[]`)
-  if (roofsOf(doc.raw()).length === 1) {
-    doc.remove(['site', 'roofs']);
-    const site = doc.raw().site;
-    if (isObj(site) && !Object.keys(site).length) doc.remove(['site']);   // else `site: {}` would make it all one line
-  } else doc.remove(['site', 'roofs', i]);
-  doc.insert(['site', 'roofs'], i, ordered);
+  if (roofsOf(doc.raw()).length === 1) dropList(doc);
+  else doc.remove(roofPathOf(doc, i));
+  doc.insert(roofPathOf(doc), i, ordered);
 }
 
 function chimneyInside(house: House, i: number): void {
@@ -284,7 +296,7 @@ function pitchFor(house: House, i: number, height: number): number {
 
 function report(house: House, i: number): Record<string, unknown> {
   const info = roofInfo(house, i), roof = house.site.roofs[i];
-  return { id: roof.name, src: `site.roofs[${i}]`, type: roof.type, ...(info ? { rect: info.rect, ridge: info.axis, eave: r3(info.eave), ridge_height: r3(info.ridgeHeight) } : {}), pitch: roof.pitch };
+  return { id: roof.name, src: roof.src, type: roof.type, ...(info ? { rect: info.rect, ridge: info.axis, eave: r3(info.eave), ridge_height: r3(info.ridgeHeight) } : {}), pitch: roof.pitch };
 }
 
 // ---- the operations -----------------------------------------------------------------------------
@@ -292,7 +304,9 @@ function report(house: House, i: number): Record<string, unknown> {
 export function addRoof(doc: HouseDocument, c: RoofCommand, aliases: Aliases = new Map()): { change: Record<string, unknown>; target: RoofTarget } {
   migrate(doc);
   const raw = doc.raw();
-  const floors: any[] = Array.isArray(raw.floors) ? raw.floors : [];
+  const lk = roofLevelIndex(raw);
+  if (lk >= 0 && c.floor === String(raw.floors[lk].id)) c = { ...c, floor: undefined };   // "on the roof level": on its default floor
+  const floors: any[] = Array.isArray(raw.floors) ? raw.floors.filter((_: unknown, k: number) => k !== lk) : [];
   if (!floors.length) fail('add a floor first', 'floor');
   if (c.floor !== undefined && (typeof c.floor !== 'string' || !floors.some((f) => String(f?.id) === c.floor))) {
     fail(`there is no floor '${c.floor}'; floors are ${floors.map((f) => f?.id).join(', ')}`, 'floor');
@@ -313,12 +327,17 @@ export function addRoof(doc: HouseDocument, c: RoofCommand, aliases: Aliases = n
   let name = keys.name as string | undefined;
   if (name && names.includes(name)) fail(`the roof name '${name}' is taken`, 'name');
   if (!name) { name = 'Roof'; for (let n = 2; names.includes(name); n++) name = `Roof ${n}`; }
-  const entry: Record<string, unknown> = { name, floor: floorId, type };
+  // the roofs go where the file keeps them: on the roof level (where a roof on the top floor, the
+  // default, leaves floor out), else site.roofs (an older file, or one without a roof level yet)
+  const onLevel = lk >= 0 && c.floor === undefined && !shape.floor;
+  const entry: Record<string, unknown> = onLevel ? { name, type } : { name, floor: floorId, type };
   if (shape.rect) entry.rect = shape.rect;
   for (const k of ROOF_ORDER) if (keys[k] !== undefined && keys[k] !== null && entry[k] === undefined) entry[k] = keys[k];
   const i = list.length;
-  if (raw.site?.roofs !== undefined && !Array.isArray(raw.site.roofs)) doc.remove(['site', 'roofs']);
-  doc.insert(['site', 'roofs'], i, entry);
+  const path = roofPathOf(doc);
+  if (lk < 0 && raw.site?.roofs !== undefined && !Array.isArray(raw.site.roofs)) doc.remove(['site', 'roofs']);
+  if (lk >= 0 && raw.floors[lk].roofs !== undefined && !Array.isArray(raw.floors[lk].roofs)) doc.remove(path);
+  doc.insert(path, i, entry);
   let house = check(doc);
   if (c.ridge_height !== undefined) {
     writeRoof(doc, i, { pitch: pitchFor(house, i, len(c.ridge_height, 'ridge_height')) });
@@ -347,7 +366,11 @@ export function setRoof(doc: HouseDocument, c: RoofCommand, aliases: Aliases = n
   const keys = roofKeys(c, type);
   if (c.floor !== undefined) {
     if (c.floor === null) keys.floor = null;
-    else { const raw = doc.raw(); if (typeof c.floor !== 'string' || !raw.floors?.some((f: any) => String(f?.id) === c.floor)) fail(`there is no floor '${c.floor}'`, 'floor'); keys.floor = c.floor; }
+    else {
+      const raw = doc.raw(), lk = roofLevelIndex(raw);
+      if (typeof c.floor !== 'string' || !raw.floors?.some((f: any, k: number) => k !== lk && String(f?.id) === c.floor)) fail(`there is no floor '${c.floor}'`, 'floor');
+      keys.floor = c.floor;
+    }
   }
   const shape = outline(doc, c, (keys.floor as string | undefined) ?? cur.floor ?? null);
   if (shape.rect !== undefined) keys.rect = shape.rect;
@@ -361,7 +384,7 @@ export function setRoof(doc: HouseDocument, c: RoofCommand, aliases: Aliases = n
   if (keys.type === 'flat' && cur.pitch !== undefined && c.pitch === undefined) keys.pitch = null;
   writeRoof(doc, i, keys);
   if (keys.name && keys.name !== oldName) {
-    roofsOf(doc.raw()).forEach((r, k) => { if (isObj(r) && r.joins === oldName) doc.set(['site', 'roofs', k, 'joins'], keys.name); });
+    roofsOf(doc.raw()).forEach((r, k) => { if (isObj(r) && r.joins === oldName) doc.set(roofPathOf(doc, k, 'joins'), keys.name); });
   }
   let house = check(doc, given[0]);
   if (c.ridge_height !== undefined) {
@@ -385,15 +408,16 @@ export function deleteRoof(doc: HouseDocument, c: RoofCommand, aliases: Aliases 
   const name = nameAt(list, i);
   const by = list.filter((r, k) => k !== i && isObj(r) && r.joins === name).map((r) => r.name);
   if (by.length) fail(`'${by.join("', '")}' joins it: delete that roof first, or set its joins to null`, 'roof');
-  if (list.length === 1) doc.remove(['site', 'roofs']);
-  else doc.remove(['site', 'roofs', i]);
+  const src = srcOf(doc, i);
+  if (list.length === 1) dropList(doc);   // the roof level stays, empty
+  else doc.remove(roofPathOf(doc, i));
   check(doc);
   // aliases of this roof go; those after it shift
   for (const [k, t] of aliases) {
     if (t.kind !== 'roof') continue;
     if (t.i === i) aliases.delete(k); else if (t.i > i) aliases.set(k, { ...t, i: t.i - 1 });
   }
-  return { id: name, src: `site.roofs[${i}]` };
+  return { id: name, src };
 }
 
 /** The dormer keys a command gives (null removes the key, window false: none). */
@@ -441,8 +465,8 @@ export function addDormer(doc: HouseDocument, c: RoofCommand, aliases: Aliases =
   for (const k of DORMER_ORDER) if (entry[k] === undefined && keys[k] !== undefined && keys[k] !== null) entry[k] = keys[k];
   const ds = roofsOf(doc.raw())[i].dormers;
   const k = Array.isArray(ds) ? ds.length : 0;
-  if (Array.isArray(ds)) doc.insert(['site', 'roofs', i, 'dormers'], k, entry);
-  else { if (ds !== undefined) doc.remove(['site', 'roofs', i, 'dormers']); doc.insert(['site', 'roofs', i, 'dormers'], 0, entry); }
+  if (Array.isArray(ds)) doc.insert(roofPathOf(doc, i, 'dormers'), k, entry);
+  else { if (ds !== undefined) doc.remove(roofPathOf(doc, i, 'dormers')); doc.insert(roofPathOf(doc, i, 'dormers'), 0, entry); }
   try { check(doc, 'side'); } catch (e) {
     // the default dormer is too tall for this roof (a small or flat-ish one): when its size was not given,
     // the first smaller one that fits (narrower, flatter, lower eaves), else the builder's message
@@ -451,7 +475,7 @@ export function addDormer(doc: HouseDocument, c: RoofCommand, aliases: Aliases =
     if (!fit) throw e;
     Object.assign(entry, fit);
   }
-  return { change: { id: `site.roofs[${i}].dormers[${k}]`, roof: roof.name, side, at, width: entry.width, ...(entry.eave !== undefined ? { eave: entry.eave } : {}) }, target: { kind: 'roof', i, k } };
+  return { change: { id: `${srcOf(doc, i)}.dormers[${k}]`, roof: roof.name, side, at, width: entry.width, ...(entry.eave !== undefined ? { eave: entry.eave } : {}) }, target: { kind: 'roof', i, k } };
 }
 
 /** The first smaller dormer that fits roof i (written in place of dormer k), or null (the entry is left as it was). */
@@ -459,7 +483,7 @@ function smallerDormer(doc: HouseDocument, i: number, k: number, entry: Record<s
   const slope = Math.tan((roof.pitch * Math.PI) / 180), tp = 0.12 / Math.cos((roof.pitch * Math.PI) / 180);
   const setback = typeof entry.setback === 'number' ? entry.setback : 0.5;
   const front = info.eave + setback * slope + tp;          // the roof's top at the dormer's front
-  const path = ['site', 'roofs', i, 'dormers', k];
+  const path = roofPathOf(doc, i, 'dormers', k);
   for (const rise of [1.2, 1.0, 0.8, 0.6]) {
     for (const width of [1.6, 1.2, 1.0, 0.8]) {
       for (const pitch of [35, 25, 15]) {
@@ -482,28 +506,28 @@ export function setDormer(doc: HouseDocument, c: RoofCommand, aliases: Aliases =
   const keys = dormerKeys(c);
   if (!Object.keys(keys).length) fail(`give a field to set: ${DORMER_FIELDS.join(', ')}`, 'dormer');
   for (const f of ['side', 'at', 'width', 'type']) if (keys[f] === null) fail(`a dormer keeps its ${f}`, f);
-  const path = ['site', 'roofs', i, 'dormers', k];
+  const path = roofPathOf(doc, i, 'dormers', k);
   const cur = roofsOf(doc.raw())[i].dormers[k];
   for (const [f, v] of Object.entries(keys)) {
     if (v === null) { if (cur[f] !== undefined) doc.remove([...path, f]); }
     else { if (isObj(cur[f]) !== isObj(v) && cur[f] !== undefined) doc.remove([...path, f]); doc.set([...path, f], v); }
   }
   check(doc, Object.keys(keys)[0]);
-  return { change: { id: `site.roofs[${i}].dormers[${k}]`, fields: Object.keys(keys) }, target: { kind: 'roof', i, k } };
+  return { change: { id: `${srcOf(doc, i)}.dormers[${k}]`, fields: Object.keys(keys) }, target: { kind: 'roof', i, k } };
 }
 
 export function deleteDormer(doc: HouseDocument, c: RoofCommand, aliases: Aliases = new Map()): Record<string, unknown> {
   migrate(doc);
   const { i, k } = dormerIndex(doc, c.dormer, aliases);
   const ds = roofsOf(doc.raw())[i].dormers;
-  if (ds.length === 1) doc.remove(['site', 'roofs', i, 'dormers']);
-  else doc.remove(['site', 'roofs', i, 'dormers', k]);
+  if (ds.length === 1) doc.remove(roofPathOf(doc, i, 'dormers'));
+  else doc.remove(roofPathOf(doc, i, 'dormers', k));
   check(doc);
   for (const [a, t] of aliases) {
     if (t.kind !== 'roof' || t.i !== i || t.k === undefined) continue;
     if (t.k === k) aliases.delete(a); else if (t.k > k) aliases.set(a, { ...t, k: t.k - 1 });
   }
-  return { id: `site.roofs[${i}].dormers[${k}]` };
+  return { id: `${srcOf(doc, i)}.dormers[${k}]` };
 }
 
 /** Run one roof or dormer command (the command layer's switch hands these over). */
@@ -524,12 +548,12 @@ export const ROOF_OPS = ['roof.add', 'roof.set', 'roof.delete', 'dormer.add', 'd
 /** The commands' help (COMMANDS in src/app/commands.ts). */
 export const ROOF_COMMANDS: { op: string; fields: string[]; summary: string; example: string }[] = [
   { op: 'roof.add', fields: ROOF_FIELDS, summary: 'add a roof: type gable|hip|shed|flat over its floor\'s outer walls, or over rect, the walls it rests on (their outer faces) or a rectangular outline of points; pitch or ridge_height (above the floor), overhang (metres or {eaves, gables}), eave, ridge x|y, low (shed), against, joins, materials (fascia, barge, ridge_cap, gables, gutters: false for none), chimney {at, size, material} or true. Default name Roof, Roof 2 …; alias names it', example: '{"op":"roof.add","floor":"upper","type":"gable","ridge":"x","pitch":38,"overhang":{"eaves":0.45,"gables":0.3},"chimney":{"at":[6,3.6]},"as":"roof"}' },
-  { op: 'roof.set', fields: ['roof', ...ROOF_FIELDS], summary: 'change a roof (by name, "site.roofs[0]" or alias); null removes a key (rect null: back over the outer walls); renaming renames joins; chimney merges ({at} moves it), null removes it', example: '{"op":"roof.set","roof":"Roof","pitch":30,"overhang":0.5}' },
+  { op: 'roof.set', fields: ['roof', ...ROOF_FIELDS], summary: 'change a roof (by name, "roof.roofs[0]" (its index on the roof level; "site.roofs[0]" too) or alias); null removes a key (rect null: back over the outer walls); renaming renames joins; chimney merges ({at} moves it), null removes it', example: '{"op":"roof.set","roof":"Roof","pitch":30,"overhang":0.5}' },
   { op: 'roof.delete', fields: ['roof'], summary: 'delete a roof with its dormers and chimney (refused while another roof joins it)', example: '{"op":"roof.delete","roof":"Roof 2"}' },
   { op: 'dormer.add', fields: ['roof', ...DORMER_FIELDS], summary: 'add a dormer to a roof\'s slope: side (the way the slope faces; default s, or e on a ridge along y, a shed roof\'s low side), at (its middle along the ridge; default the middle), width, type gable|shed, setback, eave, pitch, overhang, material, walls, window {width, sill, head} or false. Refused where the builder would fail (past the ridge, a hip or the walls). Alias names it', example: '{"op":"dormer.add","roof":"Roof","side":"s","at":5.4,"width":3.5,"pitch":27,"window":{"width":1.3}}' },
-  { op: 'dormer.set', fields: ['dormer', ...DORMER_FIELDS], summary: 'change a dormer ("site.roofs[0].dormers[0]", "<roof>.dormers[0]" or alias); null removes a key', example: '{"op":"dormer.set","dormer":"Roof.dormers[0]","at":4.8}' },
+  { op: 'dormer.set', fields: ['dormer', ...DORMER_FIELDS], summary: 'change a dormer ("roof.roofs[0].dormers[0]", "<roof>.dormers[0]" or alias); null removes a key', example: '{"op":"dormer.set","dormer":"Roof.dormers[0]","at":4.8}' },
   { op: 'dormer.delete', fields: ['dormer'], summary: 'delete a dormer', example: '{"op":"dormer.delete","dormer":"Roof.dormers[0]"}' },
 ];
 
 /** What roofwin.ts (roof windows) needs of the roof ops. */
-export { roofIndex, check as checkRoofs, migrate as migrateRoofs, pinNames as pinRoofNames, roofsOf, nameAt as roofNameAt };
+export { roofIndex, check as checkRoofs, migrate as migrateRoofs, pinNames as pinRoofNames, roofsOf, nameAt as roofNameAt, roofPathOf as roofAt, srcOf as roofSrc };

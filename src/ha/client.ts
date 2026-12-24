@@ -23,6 +23,10 @@ export const CONTROL_SERVICES: Record<string, Record<string, readonly string[]>>
 };
 export const CONTROL_TIMEOUT_MS = 5000;
 
+/** The Home Studio integration's publish commands (#409, ha-house3d studio.py), sent only by `studioRequest` for
+ *  `home-studio publish --target ha` (#378). `activate` switches the published house; nothing else here writes. */
+export const STUDIO_COMMANDS = new Set(['home_studio/studio/versions', 'home_studio/studio/activate', 'home_studio/studio/draft']);
+
 export class HaError extends Error {
   /** `haCode`: Home Assistant's own error code when it refused a request, e.g. 'unauthorized' or 'unknown_command'. */
   constructor(message: string, readonly code: 'auth' | 'connect' | 'timeout' | 'protocol', readonly haCode?: string) { super(message); }
@@ -173,6 +177,20 @@ export class HaConnection {
       try { await this.call('subscribe_events', { event_type: 'state_changed' }); } catch (e) { this.subscription = 0; throw e; }
     }
     return states ?? [];
+  }
+
+  /** One command of STUDIO_COMMANDS (the publish path, #378) with a time limit; every other type is refused. */
+  async studioRequest(type: string, extra: Record<string, any> = {}, timeoutMs = 30000): Promise<any> {
+    if (!STUDIO_COMMANDS.has(type)) throw new HaError(`refused to send '${type}': not a Home Studio publish command`, 'protocol');
+    if (!this.open) throw new HaError('not connected to Home Assistant', 'connect');
+    const id = this.next++;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const answer = new Promise<any>((ok, fail) => {
+      this.pending.set(id, { ok, fail });
+      this.ws!.send(JSON.stringify({ id, type, ...extra }));
+    });
+    const timeout = new Promise<never>((_, fail) => { timer = setTimeout(() => { this.pending.delete(id); fail(new HaError(`Home Assistant did not answer '${type}' in time`, 'timeout')); }, timeoutMs); });
+    try { return await Promise.race([answer, timeout]); } finally { clearTimeout(timer); }
   }
 
   /** One read-only request (READ_ONLY) with a time limit. Rejects with HaError; a refusal by HA carries `haCode`. */

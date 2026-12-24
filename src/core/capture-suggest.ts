@@ -3,6 +3,7 @@
 // confidence is below the threshold or the value differs from the model by more than the tolerance; small differences within the
 // tolerance are `tolerance` (confirmed by it). Adoption (a #260 alternative) is refused while any dimension still needs confirmation;
 // a confirmation is `capture confirm` or a guided measurement (#262) of the same target. Pure: no files here.
+import { basename } from 'node:path';
 import { DEFAULTS, ITEM_TYPES_FALLBACK } from './capture-defaults.ts';
 import { stableIdAt } from './stable-ids.ts';
 import { findMarked } from './certainty.ts';
@@ -250,13 +251,22 @@ export function markOpsOf(s: Suggestion, raw?: any): Record<string, unknown>[] {
   if (typeof id !== 'string' || !id) return [];
   let held = new Set<string>();
   if (raw) { try { held = findMarked(raw, id)?.confirmed ?? held; } catch { /* not there yet */ } }
-  const confirmed: string[] = [], guessed: string[] = [];
+  const confirmed: string[] = [], guessed: string[] = [], pending: string[] = [];
   for (const d of s.dims) {
     const q = d.what.split('.')[1];
     if (d.confirmed) confirmed.push(q);
-    else if (d.status !== 'needs_confirmation' && !held.has(q)) guessed.push(q);
+    else if (held.has(q)) continue;
+    else if (d.status !== 'needs_confirmation') guessed.push(q);
+    else pending.push(q);
   }
-  return [...(confirmed.length ? [{ op: 'confirm', id, quantities: confirmed }] : []), ...(guessed.length ? [{ op: 'guess', id, quantities: guessed }] : [])];
+  // what the scan or plan gave is marked `imported` (#317), with the file as its source
+  const file = s.source[0]?.file;
+  const imported = { provenance: 'imported', ...(file ? { source: basename(file) } : {}), date: new Date().toISOString().slice(0, 10) };
+  return [
+    ...(confirmed.length ? [{ op: 'confirm', id, quantities: confirmed }] : []),
+    ...(guessed.length ? [{ op: 'guess', id, quantities: guessed, ...imported }] : []),
+    ...(pending.length ? [{ op: 'unmark', id, quantities: pending, ...imported }] : []),
+  ];
 }
 export const allOps = (set: CaptureSet, raw?: any) => set.suggestions.flatMap((s) => [...opsOf(s), ...markOpsOf(s, raw)]);
 

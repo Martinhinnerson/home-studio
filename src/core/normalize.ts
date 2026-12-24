@@ -10,7 +10,7 @@ import { lightingProblem } from '../geom/photometry.ts';
 import { addWells } from '../geom/stairwell.ts';
 import { soilWarnings } from '../geom/settle.ts';
 import type {
-  Defaults, Door, FinishBand, Floor, House, Item, Opening, P2, Rect, Roof, Room, Side, Site, Stair, Underlay, Wall,
+  Defaults, Door, FinishBand, Floor, House, Item, Opening, P2, Rect, Roof, RoofLevel, Room, Side, Site, Stair, Underlay, Wall,
 } from './spec.ts';
 import { paintProblem, type MaterialSpec } from '../geom/materials.ts';
 import { outlineOf, selfCrossing } from '../geom/opening-shapes.ts';
@@ -20,9 +20,11 @@ import { buildingOf, mainFloors, postsOf, ramps } from './outbuild.ts';
 import { terrain } from './terrain.ts';
 import { pathsOf, viewsOf } from './views.ts';
 import { haEntitiesOf } from './derived-entities.ts';
+import { haSensorsOf } from './spatial-sensors.ts';
 import { outlineProblem } from '../geom/setbacks.ts';
 import { bearing, geoProblem, type SiteGeo } from './geo.ts';
 import { buildupOf, buildupWarnings, zonesOf } from './buildup.ts';
+import { freeLevelId, isRoofLevel, ROOF_LEVEL_KEYS } from './roof-level.ts';
 
 export class HouseError extends Error {
   constructor(message: string) {
@@ -936,8 +938,23 @@ export function normalize(raw: unknown, opts: NormalizeOptions = {}): House {
   if (has(house, 'defaults') && house.defaults !== null && !isObj(house.defaults)) throw new HouseError('defaults must be a mapping');
   const d: FloorDefaults = { ...DEFAULTS, ...(house.defaults || {}) };
   const site0: Record<string, any> = isObj(house.site) ? { ...house.site } : {};
-  const floors = house.floors;
-  if (!Array.isArray(floors) || floors.length === 0) throw new HouseError('the house needs at least one floor');
+  const allFloors = house.floors;
+  if (!Array.isArray(allFloors) || allFloors.length === 0) throw new HouseError('the house needs at least one floor');
+  // the roof level (#368): the last entry of floors, `kind: roof`, holding the roofs (src/core/roof-level.ts)
+  allFloors.forEach((fl: any, k: number) => {
+    if (!isObj(fl) || !has(fl, 'kind')) return;
+    const id = has(fl, 'id') ? pyStr(fl.id) : `${k + 1}`;
+    if (fl.kind !== 'roof') throw new HouseError(`floor ${id} kind: 'roof' (the roof level) or left out (a floor)`);
+    if (k !== allFloors.length - 1) throw new HouseError(`floor ${id}: the roof level comes last in floors (one roof level holds every roof)`);
+    for (const key of Object.keys(fl)) {
+      if (!(ROOF_LEVEL_KEYS as readonly string[]).includes(key)) throw new HouseError(`floor ${id}: the roof level holds roofs only (id, name, kind, roofs), not ${key}`);
+    }
+    if (has(fl, 'roofs') && fl.roofs !== null && !Array.isArray(fl.roofs)) throw new HouseError(`floor ${id} roofs: a list of roofs`);
+  });
+  const levelRaw: any = isRoofLevel(allFloors.at(-1)) ? allFloors.at(-1) : null;
+  if (levelRaw && !has(levelRaw, 'id')) throw new HouseError(`floor ${allFloors.length}: the roof level needs an id (roof)`);
+  const floors = levelRaw ? allFloors.slice(0, -1) : allFloors;
+  if (floors.length === 0) throw new HouseError('the house needs at least one floor under the roof level');
   const ids = uids(house);
   try { checkMarks(house); } catch (e) { if (e instanceof MarkError) throw new HouseError(e.message); throw e; }   // confirmed:/guessed: (#362)
   const { styles: localStyles, problems: styleProblems } = resolveStyles(house.opening_styles);   // the house's own door and window styles (#357)
@@ -1012,12 +1029,18 @@ export function normalize(raw: unknown, opts: NormalizeOptions = {}): House {
   }
   const fp: Rect = [Math.min(...outer.map((r) => r[0])), Math.min(...outer.map((r) => r[1])), Math.max(...outer.map((r) => r[2])), Math.max(...outer.map((r) => r[3]))];
 
-  // roofs: site.roofs, or the old single site.roof
+  // roofs: the roof level's, or the old site.roofs / single site.roof (read as the roof level)
   if (has(site0, 'roof') && has(site0, 'roofs') && truthy(site0.roof) && truthy(site0.roofs)) {
     throw new HouseError('site: give site.roofs (a list) or the old site.roof, not both');
   }
+  if (levelRaw && (truthy(site0.roofs) || truthy(site0.roof))) {
+    throw new HouseError(`the roofs go on the roof level (floor ${pyStr(levelRaw.id)}), not in site.roofs: move them there (home-studio migrate)`);
+  }
   let roofs: Roof[] = [];
-  if (truthy(site0.roofs)) {
+  const levelId = levelRaw ? pyStr(levelRaw.id) : null;
+  if (levelRaw) {
+    roofs = (Array.isArray(levelRaw.roofs) ? levelRaw.roofs : []).map((r: unknown, i: number) => roof(r, `${levelId}.roofs[${i}]`, floorIds));
+  } else if (truthy(site0.roofs)) {
     if (!Array.isArray(site0.roofs)) throw new HouseError('site.roofs must be a list of roofs');
     roofs = site0.roofs.map((r: unknown, i: number) => roof(r, `site.roofs[${i}]`, floorIds));
   } else if (truthy(site0.roof)) {
@@ -1037,7 +1060,7 @@ export function normalize(raw: unknown, opts: NormalizeOptions = {}): House {
     if (to.joins === r.name) throw new HouseError(`${r.src}.joins: '${r.name}' and '${to.name}' run into each other: only the lower one joins the higher`);
   }
   // a canopy's posts (#122): under its free corners by default, standing on the garden
-  const rawRoofs: any[] = truthy(site0.roofs) ? site0.roofs : truthy(site0.roof) ? [site0.roof] : [];
+  const rawRoofs: any[] = levelRaw ? (Array.isArray(levelRaw.roofs) ? levelRaw.roofs : []) : truthy(site0.roofs) ? site0.roofs : truthy(site0.roof) ? [site0.roof] : [];
   roofs.forEach((r, i) => {
     if (!isObj(rawRoofs[i]) || !has(rawRoofs[i], 'posts')) return;
     const fz = outFloors.find((f) => f.id === r.floor)?.z ?? null;
@@ -1089,6 +1112,19 @@ export function normalize(raw: unknown, opts: NormalizeOptions = {}): House {
     site.rain = out;
   }
 
+  // the roof level as the editor lists it: on the house's top floor; an old file's roofs make one that is not in the file yet
+  let roofLevel: RoofLevel | null = null;
+  if (levelRaw || roofs.length) {
+    const top = mainFloors(outFloors).reduce((m, f) => (f.z > m.z ? f : m));
+    roofLevel = {
+      id: levelId ?? freeLevelId({ floors }),
+      name: levelRaw && truthy(levelRaw.name) ? String(levelRaw.name) : 'Roof',
+      z: round(top.z + top.height, 3),
+      on: top.id,
+      src: levelRaw ? `floors[${allFloors.length - 1}]` : null,
+    };
+  }
+
   const mats: Record<string, MaterialSpec> = {};
   if (house.materials !== undefined && house.materials !== null && !isObj(house.materials)) throw new HouseError('materials must be a mapping of id to {color ...}');
   for (const [k, v] of Object.entries(house.materials || {})) {
@@ -1100,7 +1136,7 @@ export function normalize(raw: unknown, opts: NormalizeOptions = {}): House {
   const foundation = has(house, 'foundation') && house.foundation !== null ? foundationOf(house.foundation) : null;
   let views: ReturnType<typeof viewsOf> = [], paths: ReturnType<typeof pathsOf> = [];
   try { views = viewsOf(house.views); paths = pathsOf(house.paths, views); } catch (e) { throw new HouseError((e as Error).message); }
-  const haEnt = haEntitiesOf(house.ha_entities);
+  const haEnt = haEntitiesOf(house.ha_entities), haSens = haSensorsOf(house.ha_sensors);
   const result: House = {
     format: 1,
     name: truthy(house.house) ? String(house.house) : truthy(house.name) ? String(house.name) : 'House',
@@ -1110,11 +1146,13 @@ export function normalize(raw: unknown, opts: NormalizeOptions = {}): House {
     ...(foundation ? { foundation } : {}),
     materials: mats,
     floors: outFloors,
+    ...(roofLevel ? { roofLevel } : {}),
     ...(house.hidden_export === true ? { hiddenExport: true } : {}),
     ...(Object.keys(localStyles).length ? { openingStyles: localStyles } : {}),
     ...(views.length ? { views } : {}),
     ...(paths.length ? { paths } : {}),
     ...(haEnt ? { ha_entities: haEnt } : {}),
+    ...(haSens ? { ha_sensors: haSens } : {}),
     grid: house.grid ?? null,
     car: house.car ?? null,
     extra: house.extra ?? house.twin ?? null,

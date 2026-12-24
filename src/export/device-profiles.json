@@ -1,0 +1,11 @@
+{
+  "about": "Budgets for the Home Assistant 3D card (#309). Rules of thumb for three.js on each class of device, to be replaced by measured values (home-studio cost --frame): a draw call costs CPU time on the main thread, triangles and texture memory cost GPU time and memory. maxTexture: the largest texture side worth sending. build: what --profile does to the build.",
+  "profiles": {
+    "phone": { "label": "phone (mid-range, 2020+)", "drawCalls": 150, "triangles": 250000, "materials": 80, "textureMB": 48, "maxTexture": 1024,
+      "build": { "merge": true, "simplifyMinTriangles": 300, "simplifyCell": 0.12 } },
+    "tablet": { "label": "wall tablet (budget Android / old iPad)", "drawCalls": 250, "triangles": 400000, "materials": 120, "textureMB": 96, "maxTexture": 2048,
+      "build": { "merge": true, "simplifyMinTriangles": 500, "simplifyCell": 0.08 } },
+    "desktop": { "label": "desktop or laptop", "drawCalls": 1500, "triangles": 3000000, "materials": 400, "textureMB": 512, "maxTexture": 4096,
+      "build": { "merge": false, "simplifyMinTriangles": 0, "simplifyCell": 0 } }
+  }
+}
