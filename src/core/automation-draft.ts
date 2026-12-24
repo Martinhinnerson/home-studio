@@ -7,11 +7,11 @@
 //
 // Pure and read-only: a normalized house and its raw document go in, plain data comes out. Nothing here reads or
 // writes files or talks to Home Assistant; installing is a separate, reviewed step (cli/automation.ts).
-import { createHash } from 'node:crypto';
 import { stringify } from 'yaml';
 import type { House } from './spec.ts';
 import { modelFromHouse } from './home-graph-model.ts';
 import type { ModelNode } from './home-graph.ts';
+import { sha256Hex } from './sha256.ts';
 
 export const DRAFT_FORMAT = 'home-studio-automation';
 export const NAME_RE = /^[a-z0-9][a-z0-9-]{0,63}$/;
@@ -416,7 +416,7 @@ export function resolveDraft(house: House, raw: any, draft: Draft, ix = modelInd
     triggers, conditions, actions,
   };
   for (const tr of triggers) for (const e of list(tr.entity_id) as string[]) label(e);
-  const review = createHash('sha256').update(JSON.stringify(automation)).digest('hex').slice(0, 12);
+  const review = sha256Hex(JSON.stringify(automation)).slice(0, 12);
   return { name: d.name, title, automation, problems, explain, names, review, ok: !errors.length };
 }
 

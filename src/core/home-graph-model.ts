@@ -47,15 +47,15 @@ export function modelFromHouse(house: House, raw: any, revision: string): GraphM
   const things = (floor: string, list: Item[], type: string) => {
     for (const it of list) {
       const c = centre(it);
-      nodes.push({ id: it.uid, kind: 'item', name: it.name ?? it.uid, type: it.type === 'lamp' || type === 'lamp' ? 'lamp' : type, parent: roomAt(floor, c) ?? (floor === 'site' ? undefined : 'floor:' + floor),
+      nodes.push({ id: it.uid, kind: 'item', name: it.name ?? it.uid, type: it.type === 'lamp' || type === 'lamp' ? 'lamp' : it.kind === 'listening' ? 'listening' : type, parent: roomAt(floor, c) ?? (floor === 'site' ? undefined : 'floor:' + floor),
         entities: itemBindings(it), ...noHa(it), src: it.src });
     }
   };
   for (const f of house.floors) {
     things(f.id, f.furniture, 'furniture'); things(f.id, f.devices, 'device'); things(f.id, f.lamps, 'lamp');
-    f.motion.forEach((m, i) => nodes.push({ id: `${f.id}:motion:${i}`, kind: 'item', type: 'motion', name: m.entity ?? `motion ${i + 1}`, parent: `${f.id}/${m.room}`, entities: isEntityId(m.entity) ? [{ entity: m.entity }] : [], src: `${f.id}.motion[${i}]` }));
-    f.leaks.forEach((m, i) => nodes.push({ id: `${f.id}:leak:${i}`, kind: 'item', type: 'leak', name: m.entity ?? `leak ${i + 1}`, parent: roomAt(f.id, m.at as P2) ?? 'floor:' + f.id, entities: isEntityId(m.entity) ? [{ entity: m.entity }] : [], src: `${f.id}.leaks[${i}]` }));
-    f.power.forEach((m, i) => nodes.push({ id: `${f.id}:power:${i}`, kind: 'item', type: 'power', name: m.label ?? m.sensor ?? `power ${i + 1}`, parent: roomAt(f.id, m.at as P2) ?? 'floor:' + f.id, entities: isEntityId(m.sensor) ? [{ entity: m.sensor }] : [], src: `${f.id}.power[${i}]` }));
+    f.motion.forEach((m, i) => nodes.push({ id: `${f.id}:motion:${i}`, kind: 'item', type: 'motion', name: m.entity ?? `motion ${i + 1}`, parent: `${f.id}/${m.room}`, entities: isEntityId(m.entity) ? [{ entity: m.entity }] : [], ...noHa(m), src: `${f.id}.motion[${i}]` }));
+    f.leaks.forEach((m, i) => nodes.push({ id: `${f.id}:leak:${i}`, kind: 'item', type: 'leak', name: m.entity ?? `leak ${i + 1}`, parent: roomAt(f.id, m.at as P2) ?? 'floor:' + f.id, entities: isEntityId(m.entity) ? [{ entity: m.entity }] : [], ...noHa(m), src: `${f.id}.leaks[${i}]` }));
+    f.power.forEach((m, i) => nodes.push({ id: `${f.id}:power:${i}`, kind: 'item', type: 'power', name: m.label ?? m.sensor ?? `power ${i + 1}`, parent: roomAt(f.id, m.at as P2) ?? 'floor:' + f.id, entities: isEntityId(m.sensor) ? [{ entity: m.sensor }] : [], ...noHa(m), src: `${f.id}.power[${i}]` }));
   }
   things('site', house.site.outdoor, 'outdoor');
 

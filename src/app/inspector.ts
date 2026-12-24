@@ -80,6 +80,7 @@ export function describe(ed: Editor, s: Selection): Described {
   if (s.path[0] === 'floors') {
     const list = String(s.path[2]);
     const titles: Record<string, string> = { lamps: t('Lamp'), devices: t('Device'), motion: t('Motion sensor'), leaks: t('Leak sensor'), power: t('Power sensor') };
+    if (value?.kind === 'listening') titles.devices = t('Listening place');
     if (titles[list]) return { icon: 'layers', title: String(value?.name || value?.label || value?.entity || value?.sensor || titles[list]), where: join(titles[list], floor) };
   }
   if (s.kind === 'item') {

@@ -24,6 +24,7 @@ import { cycleAt, toggle } from './selection-actions.ts';
 import { isSurface } from './selection-draw.ts';
 import { refOf } from './selection-set.ts';
 import { autoDims } from './plan-autodims.ts';
+import { typeLength } from './type-length.ts';
 import { sectionLines } from './section-line.ts';
 import { SectionTool } from './tool-section.ts';
 import { t } from './i18n.ts';
@@ -86,7 +87,7 @@ export class SelectTool extends MoveTool {
       const object = this.target(at);
       this.ed.hover(object);
       const line = sectionLines(this.ed)?.hover(object ? null : at);
-      if (autoDims(this.ed)?.hover(object || line ? null : at) || line) this.vp.el.style.cursor = 'pointer';
+      if (autoDims(this.ed)?.hover(object || line ? null : at) || line || this.tagAt(at)) this.vp.el.style.cursor = 'pointer';
     });
     this.over = ev;
   }
@@ -139,7 +140,7 @@ export class SelectTool extends MoveTool {
     super.up(ev, moved);
   }
   cancel(): void { this.grabbing = false; this.handles.cancel(); this.box.cancel(); this.points.cancel(); autoDims(this.ed)?.cancel(); sectionLines(this.ed)?.cancel(); super.cancel(); }
-  deactivate(): void { this.leave(); this.handles.show(false); this.grabbing = this.box.armed = false; this.box.cancel(); this.points.deactivate(); autoDims(this.ed)?.select(null); sectionLines(this.ed)?.select(null); super.deactivate(); }
+  deactivate(): void { typeLength(this.ed).close(); this.leave(); this.handles.show(false); this.grabbing = this.box.armed = false; this.box.cancel(); this.points.deactivate(); autoDims(this.ed)?.select(null); sectionLines(this.ed)?.select(null); super.deactivate(); }
   click(ev: PointerEvent): void {
     if (this.vp.roof) return this.ed.select(this.ed.pickSelection(ev));
     if (ev.altKey) {
@@ -147,6 +148,8 @@ export class SelectTool extends MoveTool {
       return cycleAt(this.ed, ev);
     }
     if (!ev.shiftKey) {
+      const type = this.tagAt(ev);              // a length of the selection: type a new one (#453)
+      if (type) return type();
       const object = this.target(ev);
       // section lines and dimensions only where no object is
       if (object) { autoDims(this.ed)?.select(null); sectionLines(this.ed)?.select(null); }
@@ -157,10 +160,13 @@ export class SelectTool extends MoveTool {
     const s = this.ed.pickSelection(ev);        // adding is deliberate: floors and ground too
     if (s) toggle(this.ed, s);
   }
+  private tagAt(ev: { clientX: number; clientY: number; pointerType?: string }): (() => void) | null {
+    return this.ed.overlay.clickAt(ev.clientX, ev.clientY, ev.pointerType === 'touch' ? 12 : 2);
+  }
   key(e: KeyboardEvent): boolean { return sectionLines(this.ed)?.key(e) || autoDims(this.ed)?.key(e) || super.key(e); }
   dblclick(ev: MouseEvent): void {
     if (this.vp.roof) return;
-    if (ev.shiftKey || ev.altKey) return;
+    if (ev.shiftKey || ev.altKey || this.tagAt(ev)) return;
     if (!this.target(ev) && autoDims(this.ed)?.click(ev as PointerEvent)) return;
     const s = this.ed.pickSelection(ev as PointerEvent);
     if (s && this.passes(s)) this.ed.select(s);

@@ -50,6 +50,8 @@ try {
     await shown(page);
   };
   const probed = () => page.waitForFunction(() => (window as any).studio.render.viewer.getProfile().firstFramesMs !== null);
+  // a simulated season (#455) is kept through every new mount
+  await page.locator('[data-sim=season]').selectOption('winter');
   const before = await state();
   const want = {
     Low: { profile: 'draft', requested: 'draft', ao: false, shadowMap: 0 },
@@ -63,6 +65,8 @@ try {
     await probed();
     if (p.ao) await page.waitForFunction(() => (window as any).studio.render.viewer.core._ao);
     assert.deepEqual(await state(), { ...before, mounts: before.mounts + ++i });
+    assert.equal(await page.evaluate(() => (window as any).studio.render.viewer.getSeason()?.season), 'winter', `${choice} keeps the season`);
+    assert.equal(await page.locator('[data-sim=season]').inputValue(), 'winter');
     assert.deepEqual(await pipeline(), p, choice);
     assert.equal(await quality.innerText(), `In use: ${choice}`);
     assert.equal(await quality.getAttribute('data-profile'), p.profile);

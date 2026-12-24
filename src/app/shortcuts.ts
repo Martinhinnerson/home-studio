@@ -54,6 +54,8 @@ export const SHORTCUTS: Shortcut[] = [
   { id: 'fit-selection', group: 'View', label: t('Fit the selection'), show: '[Shift] [F]', key: 'f', shift: true },
   { id: 'fit-house', group: 'View', label: t('Fit the whole house'), show: '[Home]' },
 
+  { id: 'look:back', group: 'View', label: t('Back to what you looked at'), show: '[,]', key: ',' },     // #316
+  { id: 'look:forward', group: 'View', label: t('Forward again'), show: '[.]', key: '.' },
   { id: 'cam:pan', group: 'Move the camera', label: t('Pan (arrows: with nothing selected)'), show: t('[W] [A] [S] [D] · arrows') },
   { id: 'cam:fast', group: 'Move the camera', label: t('Pan faster'), show: t('hold [Shift]') },
   { id: 'cam:orbit', group: 'Move the camera', label: t('Orbit (3D)'), show: t('[Q] [E] · drag') },

@@ -105,7 +105,12 @@ It is isolated: `src/core/scenario.ts` and `src/cli/scenario.ts` import nothing 
 `automations.yaml` and reload). It does not call Home Assistant; `installResolved(resolved, hash, adapter)` takes any
 `InstallAdapter` (the tests use a fake). MCP has no install.
 
-## Editor hooks (for the UI session)
+## In the editor (#429)
+
+Render ▸ Automation draft (`src/app/render-automation.ts`): write or pick a draft, try it in the simulated house, copy or
+download the HA YAML, save or open draft files (the CLI's and the MCP's too). It never installs or contacts Home Assistant.
+
+## Editor hooks
 
 Pure functions the editor can call with the open house: `modelIndex(house, raw)`, `findPlace(ix, text)` (picker →
 id), `readDraft(value)`, `canonicalize(draft, ix)`, `resolveDraft(house, raw, draft, ix)` → `{automation, problems,

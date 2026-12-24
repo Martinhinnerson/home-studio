@@ -13,7 +13,7 @@ export const DRAW = '#1769e0';
 
 export class Overlay {
   private layers = new Map<string, THREE.Object3D>();
-  private labels = new Map<string, { el: HTMLDivElement; at: [number, number, number]; span?: [P3, P3] }>();
+  private labels = new Map<string, { el: HTMLDivElement; at: [number, number, number]; span?: [P3, P3]; onClick?: () => void }>();
   private labelBox: HTMLDivElement;
 
   constructor(private vp: Viewport) {
@@ -46,7 +46,7 @@ export class Overlay {
 
   /** A text tag at a house point. A dimension tag (className 'dim') is centred on its point and,
    *  given the span it measures, hidden when it doesn't fit along it or would cover an earlier tag. */
-  label(name: string, text: string | null, at?: [number, number, number], opts: { className?: string; span?: [P3, P3] } = {}): void {
+  label(name: string, text: string | null, at?: [number, number, number], opts: { className?: string; span?: [P3, P3]; onClick?: () => void } = {}): void {
     let l = this.labels.get(name);
     if (!text || !at) {
       if (l) { l.el.remove(); this.labels.delete(name); }
@@ -69,6 +69,8 @@ export class Overlay {
     } else l.el.textContent = text;
     l.at = at;
     l.span = opts.span;
+    l.onClick = opts.onClick;
+    l.el.classList.toggle('editable', !!opts.onClick);
     this.vp.requestRender();
   }
 
@@ -83,6 +85,17 @@ export class Overlay {
 
   clearRoomLabels(): void {
     for (const k of [...this.labels.keys()]) if (k.startsWith('room:')) this.label(k, null);
+  }
+
+  /** What a click on the tag under a client point does (#453), or null. The tags take no pointer events
+   *  themselves: handles, drags and tools work through them, and the Select tool asks here on a click. */
+  clickAt(x: number, y: number, slack = 2): (() => void) | null {
+    for (const { el, onClick } of this.labels.values()) {
+      if (!onClick || el.style.visibility === 'hidden') continue;
+      const r = el.getBoundingClientRect();
+      if (x >= r.left - slack && x <= r.right + slack && y >= r.top - slack && y <= r.bottom + slack) return onClick;
+    }
+    return null;
   }
 
   /** The room (its src) whose name tag is under a client point, or null. */

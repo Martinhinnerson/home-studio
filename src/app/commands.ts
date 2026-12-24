@@ -3,7 +3,7 @@
 // operation throws CommandError (with its index), and the caller drops the staged text, so a batch is
 // all or nothing. Wall, opening and room operations live in src/core/edit-ops.ts.
 import { HouseDocument, normalize, validate, problemText } from '../core/index.ts';
-import { parseLength } from '../core/units.ts';
+import { lengthInput } from './length-input.ts';
 import type { P2 } from '../core/spec.ts';
 import * as ops from '../core/edit-ops.ts';
 import * as stableIds from '../core/stable-ids.ts';
@@ -26,6 +26,10 @@ import * as settings from '../core/ops/settings.ts';
 import * as materialOps from '../core/ops/material.ts';
 import * as modelOps from '../core/ops/model.ts';
 import * as roomOps from '../core/ops/room.ts';
+import { setHa } from '../core/ops/ha-none.ts';
+
+/** A set command that only marks or unmarks `ha` (#318): the rest of the thing stays as it is. */
+const onlyHa = (c: Record<string, unknown>, target: string[]) => Object.keys(c).every((k) => k === 'op' || k === 'as' || k === 'ha' || target.includes(k));
 import * as buildingOps from '../core/ops/building.ts';
 import * as canopyOps from '../core/ops/canopy.ts';
 import * as rampOps from '../core/ops/ramp.ts';
@@ -80,16 +84,16 @@ export type EditCommand = Base & (
   | { op: 'room.reshape'; room: string; floor?: string; rect?: Len[]; rects?: Len[][]; points?: Pt[]; from_click?: Pt }
   | { op: 'room.move-side'; room: string; floor?: string; side?: string | number; by?: Len; sides?: { side: string | number; by: Len }[]; keep_walls?: boolean }
   | { op: 'room.rename'; room: string; floor?: string; name: string }
-  | { op: 'room.set'; room: string; floor?: string; name?: string; material?: string | null; area?: string | null; temperature?: string | null; humidity?: string | null }
+  | { op: 'room.set'; room: string; floor?: string; name?: string; material?: string | null; area?: string | null; temperature?: string | null; humidity?: string | null; ha?: 'none' | null }
   | { op: 'room.delete'; room: string; floor?: string; drop_refs?: boolean }
   | { op: 'lamp.add'; floor: string; kind?: string; at?: Pt; points?: Pt[]; entity?: string; z?: Len; out?: string; name?: string; watts?: number; color?: number[]; sag?: number; mesh?: false; light?: string; entity_down?: string; aim?: number[]; h?: number; lumens?: number; lm_m?: number; kelvin?: number; beam?: number; profile?: string | [number, number][]; dir?: string }
-  | { op: 'lamp.set'; id: string; kind?: string; at?: Pt; points?: Pt[]; entity?: string | null; z?: Len | null; out?: string | null; name?: string | null; watts?: number | null; drop_refs?: boolean; color?: number[] | null; sag?: number | null; mesh?: false | null; light?: string | null; entity_down?: string | null; aim?: number[] | null; h?: number | null; lumens?: number | null; lm_m?: number | null; kelvin?: number | null; beam?: number | null; profile?: string | [number, number][] | null; dir?: string | null }
+  | { op: 'lamp.set'; id: string; kind?: string; at?: Pt; points?: Pt[]; entity?: string | null; z?: Len | null; out?: string | null; name?: string | null; watts?: number | null; drop_refs?: boolean; ha?: 'none' | null; color?: number[] | null; sag?: number | null; mesh?: false | null; light?: string | null; entity_down?: string | null; aim?: number[] | null; h?: number | null; lumens?: number | null; lm_m?: number | null; kelvin?: number | null; beam?: number | null; profile?: string | [number, number][] | null; dir?: string | null }
   | { op: 'lamp.delete'; id: string; drop_refs?: boolean }
   | { op: 'device.add'; floor: string; kind: string; type?: string; model?: string; at: Pt; rot?: number; entity?: string; name?: string; size?: Len[]; z?: Len; [extra: string]: unknown }
   | { op: 'device.set'; id: string; kind?: string; type?: string; model?: string | null; at?: Pt; rot?: number | null; entity?: string | null; name?: string | null; size?: Len[] | null; z?: Len | null; drop_refs?: boolean; [extra: string]: unknown }
   | { op: 'device.delete'; id: string; drop_refs?: boolean }
   | { op: 'sensor.add'; floor: string; kind: 'motion' | 'leak' | 'power'; at?: Pt; room?: string; entity?: string; z?: Len; fov?: number; range?: Len; facing?: number }
-  | { op: 'sensor.set'; sensor: Ref; kind?: string | null; at?: Pt; room?: string; entity?: string | null; z?: Len | null; fov?: number | null; range?: Len | null; facing?: number | null; drop_refs?: boolean }
+  | { op: 'sensor.set'; sensor: Ref; kind?: string | null; at?: Pt; room?: string; entity?: string | null; z?: Len | null; fov?: number | null; range?: Len | null; facing?: number | null; drop_refs?: boolean; ha?: 'none' | null }
   | { op: 'sensor.delete'; sensor: Ref; drop_refs?: boolean }
   | { op: 'stair.add' | 'stair.set' | 'stair.delete'; floor?: string; stair?: string; [field: string]: unknown }
   | { op: 'stairwell.set'; stair?: string; [field: string]: unknown }
@@ -134,7 +138,7 @@ export const COMMANDS: { op: string; fields: string[]; summary: string; example:
   { op: 'item.copy', fields: ['id', 'at', 'by', 'drop_refs'], summary: 'copy an item to `at` or `by` from it; an HA entity or sensor is refused unless drop_refs (then the copy has none). Alias names the copy', example: '{"op":"item.copy","id":"cabinet","by":[1,0],"as":"c2"}' },
   { op: 'item.delete', fields: ['id', 'drop_refs'], summary: 'delete an item (drop_refs to lose its HA entity or sensor)', example: '{"op":"item.delete","id":"cabinet"}' },
   { op: 'item.add', fields: ['floor', 'site', ...itemOps.ITEM_ADD_FIELDS], summary: 'add furniture on a floor, or a garden thing with site:true: a catalogue type (sofa, bed, tree ...) and/or a model (lib:<id>, house:<id>, a kit name or a .glb; lib: and house: give their size when none is given); at [x, y] or rect; rot, z (base), size [w, d, h], material (id or #rrggbb), name, id, entity (HA binding), and the style keys of the format (frame, fabric, r, shape ...). Without an id the uid is floor:type:name. Alias names it', example: '{"op":"item.add","floor":"ground","type":"sofa","at":[3,2],"rot":90,"size":[2.2,0.95,0.8],"material":"#6b7a8f","name":"Sofa","as":"sofa"}' },
-  { op: 'item.set', fields: ['id', ...itemOps.ITEM_SET_FIELDS, 'drop_refs'], summary: 'change furniture or a garden thing: model (its size comes with it; null removes), at, rot, z, size, material, name, entity and the style keys; null removes a key (removing its entity needs drop_refs). A rename changes a derived uid', example: '{"op":"item.set","id":"ground:sofa:sofa","size":[2.4,1,0.8],"material":"#336699"}' },
+  { op: 'item.set', fields: ['id', ...itemOps.ITEM_SET_FIELDS, 'drop_refs', 'ha'], summary: 'ha "none": no Home Assistant entity (null removes); change furniture or a garden thing: model (its size comes with it; null removes), at, rot, z, size, material, name, entity and the style keys; null removes a key (removing its entity needs drop_refs). A rename changes a derived uid', example: '{"op":"item.set","id":"ground:sofa:sofa","size":[2.4,1,0.8],"material":"#336699"}' },
   { op: 'house.init', fields: ['name', 'language', 'defaults'], summary: 'start an empty file, optionally with its language (en|sv) and defaults', example: '{"op":"house.init","name":"Cabin","language":"sv","defaults":{"height":2.4}}' },
   { op: 'house.set', fields: ['name', 'language', 'defaults'], summary: 'rename the house, set its language (renames element ids) or defaults (merged; null removes a key)', example: '{"op":"house.set","defaults":{"cut":"1.1 m","furniture":"simple"}}' },
   { op: 'floor.set', fields: ['floor', ...Object.keys(settings.FLOOR_FIELDS)], summary: 'set a floor\'s name, z, height, facade (material, #rrggbb or false), facade_from (plinth start), cut, ceiling (knee height or {knee, slope, across, from, to, flat}), buildup (layers [{name, thickness, material}] top-down), buildup_zones ([{name, rect or points, buildup}]) and wall/door/window defaults; null removes a key', example: '{"op":"floor.set","floor":"ground","facade":"brick","facade_from":"1.8 m","ceiling":{"knee":0.85}}' },
@@ -153,22 +157,22 @@ export const COMMANDS: { op: string; fields: string[]; summary: string; example:
   { op: 'wall.delete', fields: ['wall', 'drop_refs'], summary: 'delete a wall and its openings (drop_refs to lose a door sensor)', example: '{"op":"wall.delete","wall":"ground.walls[3]"}' },
   { op: 'opening.add', fields: ['wall', 'kind', 'width', 'centre', 'from_start', 'from_end', 'sill', 'head', 'frame', 'door', 'shape', 'rise', 'points', 'style'], summary: 'add a door, window or open passage; exactly one of centre, from_start (near edge, metres from the wall\'s `from`), from_end (from its `to`); a window or hole may have shape round|hex|arch (rise: the arch\'s height) or polygon (points: [[along, height], ...] from its offset and above the floor, at least three, inside its width and height; no width, sill or head); style: a door or window style from the library or the house\'s opening_styles', example: '{"op":"opening.add","wall":"ground.walls[0]","kind":"window","width":1.2,"centre":3,"sill":0.9,"head":2.1,"as":"win"}' },
   { op: 'opening.move', fields: ['opening', 'centre', 'from_start', 'from_end', 'by'], summary: 'slide an opening along its wall', example: '{"op":"opening.move","opening":"ground.walls[0].openings[0]","from_end":1}' },
-  { op: 'opening.set', fields: ['opening', 'kind', 'width', 'anchor', 'sill', 'head', 'frame', 'door', 'flip', 'drop_refs', 'shape', 'rise', 'points', 'style'], summary: 'change kind, width (anchor start|centre|end), sill, head, shape (rect|round|hex|arch|polygon, null: rect), rise (an arch\'s), points (a polygon\'s [[along, height], ...]), door {name, entity, hinge, opens, swing ...}; flip "hinge", "swing" or both; style: a door\'s flush|half-glass|full-glass|panel or a window\'s fixed|casement|two-pane (null removes)', example: '{"op":"opening.set","opening":"ground.walls[2].openings[0]","flip":["hinge","swing"]}' },
+  { op: 'opening.set', fields: ['opening', 'kind', 'width', 'anchor', 'sill', 'head', 'frame', 'door', 'flip', 'drop_refs', 'shape', 'rise', 'points', 'style', 'ha'], summary: 'ha "none": it has no Home Assistant entity (null removes); change kind, width (anchor start|centre|end), sill, head, shape (rect|round|hex|arch|polygon, null: rect), rise (an arch\'s), points (a polygon\'s [[along, height], ...]), door {name, entity, hinge, opens, swing ...}; flip "hinge", "swing" or both; style: a door\'s flush|half-glass|full-glass|panel or a window\'s fixed|casement|two-pane (null removes)', example: '{"op":"opening.set","opening":"ground.walls[2].openings[0]","flip":["hinge","swing"]}' },
   { op: 'opening.delete', fields: ['opening', 'drop_refs'], summary: 'delete an opening', example: '{"op":"opening.delete","opening":"ground.walls[0].openings[0]"}' },
   { op: 'room.add', fields: ['floor', 'key', 'name', 'rect', 'rects', 'points', 'from_click', 'material', 'area', 'temperature', 'humidity'], summary: 'add a room from rect(s), points, or from_click [x, y] inside walls (fails with the leak position)', example: '{"op":"room.add","floor":"ground","name":"Living room","from_click":[3,2]}' },
   { op: 'room.move-side', fields: ['room', 'floor', 'side', 'by', 'sides', 'keep_walls'], summary: 'move a side of a room by metres (positive outward): the walls along it, and those carrying on its straight line, move and every room follows. side is n, e, s, w or an edge index (edge i runs from corner i to i+1; a rect is (x0,y0),(x1,y0),(x1,y1),(x0,y1)); sides [{side, by}, ...] drags a corner; keep_walls reshapes this room only', example: '{"op":"room.move-side","room":"kitchen","side":"e","by":0.5}' },
   { op: 'room.reshape', fields: ['room', 'floor', 'rect', 'rects', 'points', 'from_click'], summary: 'new outline; keeps rects or points as the room had them', example: '{"op":"room.reshape","room":"living_room","rect":[0,0,5,4]}' },
   { op: 'room.rename', fields: ['room', 'floor', 'name'], summary: 'change the display name (key and HA area stay)', example: '{"op":"room.rename","room":"living_room","name":"Lounge"}' },
-  { op: 'room.set', fields: ['room', 'floor', ...roomOps.ROOM_SET_FIELDS], summary: 'change a room\'s name, floor material, HA area, temperature and humidity entities, and buildup (its floor layers [{name, thickness, material}] top-down, over the floor\'s) (null removes all but name)', example: '{"op":"room.set","room":"living_room","material":"oak","area":"living_room"}' },
+  { op: 'room.set', fields: ['room', 'floor', ...roomOps.ROOM_SET_FIELDS], summary: 'ha "none": no Home Assistant area (null removes); change a room\'s name, floor material, HA area, temperature and humidity entities, and buildup (its floor layers [{name, thickness, material}] top-down, over the floor\'s) (null removes all but name)', example: '{"op":"room.set","room":"living_room","material":"oak","area":"living_room"}' },
   { op: 'room.delete', fields: ['room', 'floor', 'drop_refs'], summary: 'delete a room (drop_refs to lose its area, sensors and motion entries)', example: '{"op":"room.delete","room":"living_room"}' },
   { op: 'lamp.add', fields: ['floor', 'kind', 'at', 'points', 'entity', 'z', 'out', 'name', 'watts', ...ops.LAMP_EXTRA_KEYS], summary: `add a lamp: kind ${ops.LAMP_KINDS.join('|')}; at [x, y], or points for ${ops.POINT_LAMPS.join(', ')}; out (n|s|e|w) for ${ops.FACING_LAMPS.join(', ')}; entity a light (may come later); color [r,g,b] 0-1; sag (string); entity_down: the lower light of a ${ops.TWO_LIGHT_LAMPS.join('/')} fitting (entity is the upper); mesh false: only the light (no kind; points [x,y,z], light POINT|SPOT, aim); spot: a garden spike spotlight (h, aim); strip: an LED strip along points. Light output: lumens (each fitting), kelvin, beam (degrees) or profile; a strip lm_m, dir up|down|out (dir out faces the side in out). Alias names it`, example: '{"op":"lamp.add","floor":"ground","kind":"ceiling","at":[3,2],"entity":"light.living_room","as":"lamp"}' },
-  { op: 'lamp.set', fields: ['id', 'kind', 'at', 'points', 'entity', 'z', 'out', 'name', 'watts', 'drop_refs', ...ops.LAMP_EXTRA_KEYS], summary: 'change a lamp (the keys of lamp.add; null removes a key; removing its entity needs drop_refs). Changing kind between at and points kinds converts them', example: '{"op":"lamp.set","id":"ground:lamp:living_room","kind":"pendant","z":1.6}' },
+  { op: 'lamp.set', fields: ['id', 'kind', 'at', 'points', 'entity', 'z', 'out', 'name', 'watts', 'drop_refs', 'ha', ...ops.LAMP_EXTRA_KEYS], summary: 'ha "none": no Home Assistant entity (null removes); change a lamp (the keys of lamp.add; null removes a key; removing its entity needs drop_refs). Changing kind between at and points kinds converts them', example: '{"op":"lamp.set","id":"ground:lamp:living_room","kind":"pendant","z":1.6}' },
   { op: 'lamp.delete', fields: ['id', 'drop_refs'], summary: 'delete a lamp (drop_refs to lose its light)', example: '{"op":"lamp.delete","id":"ground:lamp:living_room","drop_refs":true}' },
   { op: 'device.add', fields: ['floor', 'kind', 'type', 'model', 'at', 'rot', 'entity', 'name', 'size', 'z', ...ops.DEVICE_EXTRA_KEYS], summary: `add a device (model lib:<id> or a .glb draws it with that model instead): kind ${ops.DEVICE_KINDS.join('|')}; type the furniture it is drawn as (default from the kind: ${Object.entries(ops.DEVICE_TYPE).map(([k, t]) => k + ' ' + t).join(', ')}, else box); the viewer's keys of its kind (alert, remaining, status, steam, presence, lock, tap, boost, supply, hot_water, label, lift, slide ...) and its paint (material, frame ...). A camera takes fov (degrees), range (m) and facing (degrees ccw from east)`, example: '{"op":"device.add","floor":"ground","kind":"screen","at":[3,0.2],"entity":"media_player.tv","as":"tv"}' },
-  { op: 'device.set', fields: ['id', 'kind', 'type', 'model', 'at', 'rot', 'entity', 'name', 'size', 'z', 'drop_refs', ...ops.DEVICE_EXTRA_KEYS], summary: 'change a device (model lib:<id> or a .glb; the keys of device.add; null removes a key; removing its entity needs drop_refs)', example: '{"op":"device.set","id":"ground:tv:tv","entity":"media_player.living_room"}' },
+  { op: 'device.set', fields: ['id', 'kind', 'type', 'model', 'at', 'rot', 'entity', 'name', 'size', 'z', 'drop_refs', 'ha', ...ops.DEVICE_EXTRA_KEYS], summary: 'ha "none": no Home Assistant entity (null removes); change a device (model lib:<id> or a .glb; the keys of device.add; null removes a key; removing its entity needs drop_refs)', example: '{"op":"device.set","id":"ground:tv:tv","entity":"media_player.living_room"}' },
   { op: 'device.delete', fields: ['id', 'drop_refs'], summary: 'delete a device (drop_refs to lose its entity)', example: '{"op":"device.delete","id":"ground:tv:tv","drop_refs":true}' },
   { op: 'sensor.add', fields: ['floor', 'kind', 'at', 'room', 'entity', 'z', 'fov', 'range', 'facing'], summary: 'add a motion sensor (in the room under `at`, or `room`), a leak sensor or a power sensor; entity may come later. A motion sensor takes fov (degrees), range (m) and facing (degrees ccw from east) for coverage. Alias @a names it', example: '{"op":"sensor.add","floor":"ground","kind":"motion","at":[2,1],"entity":"binary_sensor.hall_motion"}' },
-  { op: 'sensor.set', fields: ['sensor', 'kind', 'at', 'room', 'entity', 'z', 'fov', 'range', 'facing', 'drop_refs'], summary: 'move or rebind a sensor; a motion sensor moved into another room takes that room. A motion sensor takes kind pir|mmwave|presence, fov (degrees), range (m) and facing (degrees ccw from east); null removes one', example: '{"op":"sensor.set","sensor":"ground.leaks[0]","at":[9.3,6.4]}' },
+  { op: 'sensor.set', fields: ['sensor', 'kind', 'at', 'room', 'entity', 'z', 'fov', 'range', 'facing', 'drop_refs', 'ha'], summary: 'ha "none": no Home Assistant entity (null removes); move or rebind a sensor; a motion sensor moved into another room takes that room. A motion sensor takes kind pir|mmwave|presence, fov (degrees), range (m) and facing (degrees ccw from east); null removes one', example: '{"op":"sensor.set","sensor":"ground.leaks[0]","at":[9.3,6.4]}' },
   { op: 'sensor.delete', fields: ['sensor', 'drop_refs'], summary: 'delete a sensor (drop_refs to lose its entity)', example: '{"op":"sensor.delete","sensor":"ground.motion[0]","drop_refs":true}' },
   ...wallEdit.WALL_EDIT_COMMANDS,
   ...stairOps.STAIR_COMMANDS,
@@ -240,7 +244,7 @@ class Run {
 
   len(v: unknown, field: string, signed = false): number {
     if (typeof v === 'number') { if (!Number.isFinite(v) || (!signed && v < 0)) this.fail(`${field} must be a ${signed ? '' : 'non-negative '}length in metres`, field); return v; }
-    if (typeof v === 'string') { const r = parseLength(v, { signed }); if (!r.ok) this.fail(`${field}: ${r.message}`, field); return r.metres; }
+    if (typeof v === 'string') { const r = lengthInput(v, { signed }); if (!r.ok) this.fail(`${field}: ${r.message}`, field); return r.metres; }
     return this.fail(`${field} must be a length: metres or text like "90 cm"`, field);
   }
   optLen(v: unknown, field: string, signed = false) { return v === undefined ? undefined : this.len(v, field, signed); }
@@ -433,6 +437,10 @@ class Run {
       }
       case 'item.set': {
         const id = this.itemId(c.id);
+        if (c.ha !== undefined) {
+          const r = setHa(doc, doc.findItem(id)!.path, c.ha);
+          if (onlyHa(c, ['id'])) { push(c.op, { id, ...r }); return this.bind(c, { kind: 'item', id }); }
+        }
         const r = itemOps.setItem(doc, id, { ...this.itemFields(c, true), dropRefs: this.bool(c.drop_refs, 'drop_refs') });
         push(c.op, r);
         this.rebind(r.from, r.id);
@@ -604,6 +612,10 @@ class Run {
       }
       case 'opening.set': {
         const t = this.opening(c.opening);
+        if (c.ha !== undefined) {
+          const r = setHa(doc, ['floors', t.fi, 'walls', t.wi, 'openings', t.j], c.ha);
+          if (onlyHa(c, ['opening'])) { push(c.op, r); return this.bind(c, { kind: 'opening', ...t }); }
+        }
         if (c.kind !== undefined && !['door', 'window', 'open'].includes(c.kind)) this.fail('kind is door, window or open', 'kind');
         if (c.anchor !== undefined && !['start', 'centre', 'end'].includes(c.anchor)) this.fail('anchor is start, centre or end', 'anchor');
         const flip = c.flip === undefined ? [] : Array.isArray(c.flip) ? c.flip : [c.flip];
@@ -652,7 +664,7 @@ class Run {
         return this.bind(c, { kind: 'room', fi: t.fi, key: t.key });
       }
       case 'room.rename': { const t = this.room(c); push(c.op, ops.renameRoom(doc, t, c.name)); this.stamp('room', t); return this.bind(c, { kind: 'room', fi: t.fi, key: t.key }); }
-      case 'room.set': { const t = this.room(c); const { op: _o, as: _a, room: _r, floor: _f, ...fields } = c; push(c.op, roomOps.setRoom(doc, t, fields)); this.stamp('room', t); return this.bind(c, { kind: 'room', fi: t.fi, key: t.key }); }
+      case 'room.set': { const t = this.room(c); const { op: _o, as: _a, room: _r, floor: _f, ...fields } = c; push(c.op, roomOps.setRoom(doc, t, fields)); if (!onlyHa(c, ['room', 'floor'])) this.stamp('room', t); return this.bind(c, { kind: 'room', fi: t.fi, key: t.key }); }
       case 'room.delete': { const t = this.room(c); return push(c.op, ops.deleteRoom(doc, t, this.bool(c.drop_refs, 'drop_refs'))); }
       case 'lamp.add': {
         const fi = ops.floorIndex(raw(), this.str(c.floor, 'floor'));
@@ -662,6 +674,10 @@ class Run {
         return this.bind(c, { kind: 'item', id: r.id });
       }
       case 'lamp.set': {
+        if (c.ha !== undefined) {
+          const id = this.itemOrAlias(c.id), r = setHa(doc, doc.findItem(id)!.path, c.ha);
+          if (onlyHa(c, ['id'])) { push(c.op, { id, ...r }); return this.bind(c, { kind: 'item', id }); }
+        }
         const r = ops.setLamp(doc, this.itemOrAlias(c.id), { kind: c.kind === undefined ? undefined : this.str(c.kind, 'kind'), at: this.optPt(c.at, 'at'), points: lampPoints(c) ?? this.pts(c.points, 'points'),
           entity: this.optStr(c.entity, 'entity'), z: this.optNullLen(c.z, 'z', true), out: this.optStr(c.out, 'out'), name: this.optStr(c.name, 'name'), watts: this.optNullLen(c.watts, 'watts'), ...lampExtra(c), dropRefs: this.bool(c.drop_refs, 'drop_refs') });
         push(c.op, r);
@@ -683,6 +699,10 @@ class Run {
         return this.bind(c, { kind: 'item', id: r.id });
       }
       case 'device.set': {
+        if (c.ha !== undefined) {
+          const id = this.itemOrAlias(c.id), r = setHa(doc, doc.findItem(id)!.path, c.ha);
+          if (onlyHa(c, ['id'])) { push(c.op, { id, ...r }); return this.bind(c, { kind: 'item', id }); }
+        }
         if (c.rot !== undefined && c.rot !== null && !Number.isFinite(c.rot)) this.fail('rot is degrees', 'rot');
         const r = ops.setDevice(doc, this.itemOrAlias(c.id), { kind: c.kind === undefined ? undefined : this.str(c.kind, 'kind'), type: c.type === undefined ? undefined : this.str(c.type, 'type'), model: this.optStr(c.model, 'model'),
           at: this.optPt(c.at, 'at'), rot: c.rot, entity: this.optStr(c.entity, 'entity'), name: this.optStr(c.name, 'name'), size: c.size === undefined || c.size === null ? c.size : this.size(c.size),
@@ -701,6 +721,10 @@ class Run {
       }
       case 'sensor.set': {
         const t = this.sensor(c.sensor);
+        if (c.ha !== undefined) {
+          const r = setHa(doc, ['floors', t.fi, t.list, t.k], c.ha);
+          if (onlyHa(c, ['sensor'])) { push(c.op, { id: ops.sensorSrc(raw(), t), ...r }); return this.bind(c, { kind: 'sensor', ...t }); }
+        }
         if (c.label !== undefined) ops.setSensor(doc, t, { label: c.label === null ? null : this.str(c.label, 'label') });
         push(c.op, ops.setSensor(doc, t, { fov: c.fov as number | null | undefined, range: this.optNullLen(c.range, 'range'), facing: c.facing as number | null | undefined, kind: c.kind === undefined || c.kind === null ? c.kind : this.str(c.kind, 'kind'), at: this.optPt(c.at, 'at'), room: c.room === undefined ? undefined : this.str(c.room, 'room'), entity: this.optStr(c.entity, 'entity'),
           z: this.optNullLen(c.z, 'z', true), dropRefs: this.bool(c.drop_refs, 'drop_refs') }));

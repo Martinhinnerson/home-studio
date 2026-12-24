@@ -85,6 +85,33 @@ async function control(page: Page, house: string, name: string, act: () => Promi
   console.log(`  ${name}: ${(d * 100).toFixed(2)} % of pixels changed`);
 }
 
+/** The simulated season (#455): the date moves with it, the weather and devices step aside, Off restores. */
+async function seasons(page: Page, house: string): Promise<void> {
+  await page.click('.render-floors [data-floor=outdoor]');
+  const season = page.locator('[data-sim=season]'), label = page.locator('[data-season=label]'), date = page.locator('[data-sim=date]');
+  const info = () => page.evaluate(() => (window as any).studio.render.viewer.getSeason());
+  assert.equal(await season.inputValue(), 'off');
+  assert.equal(await info(), null);
+  await date.fill('2026-06-20');                                  // whatever today is, start in summer
+  await control(page, house, 'season-winter', () => season.selectOption('winter').then(() => {}));
+  assert.match(await label.innerText(), /^Simulated: winter, 15 Jan .* not observed weather$/);
+  assert.match(await date.inputValue(), /-01-15$/);
+  assert.equal((await info()).season, 'winter');
+  assert(await page.locator('[data-sim="weather:rain"]').isDisabled() && await page.locator('[data-sim=lamps-on]').isDisabled(), 'weather and lamps step aside');
+  await page.screenshot({ path: join(shots, `${house}-render-winter.png`) });
+  // the time of day stays in charge, and a date in another season is followed
+  await page.locator('[data-sim=time]').evaluate((el: HTMLInputElement) => { el.value = '1380'; el.dispatchEvent(new Event('input', { bubbles: true })); });
+  await page.waitForFunction(() => (window as any).studio.render.viewer.getSeason().lightsOn);
+  await date.fill(`${(await date.inputValue()).slice(0, 4)}-07-01`);
+  await page.waitForFunction(() => (window as any).studio.render.viewer.getSeason().season === 'summer');
+  assert.equal(await season.inputValue(), 'date');
+  assert.match(await label.innerText(), /summer, 1 Jul/);
+  await control(page, house, 'season-autumn', () => season.selectOption('autumn').then(() => {}));
+  await season.selectOption('off');
+  assert.equal(await info(), null);
+  assert(await label.isHidden() && !(await page.locator('[data-sim=lamps-on]').isDisabled()), 'Off restores the controls');
+}
+
 async function example(browser: Browser, url: string, house: string, errors: string[]): Promise<void> {
   const context = await browser.newContext({ viewport: { width: 1400, height: 860 } });
   const page = await context.newPage();
@@ -166,6 +193,7 @@ async function example(browser: Browser, url: string, house: string, errors: str
     await control(page, house, 'temperature', () => set('[data-sim^="temp:"] >> nth=0', '30'), 0.00002);
     await control(page, house, 'leak', () => page.locator('[data-sim^="leak:"]').first().check(), 0.00002);
     await page.screenshot({ path: join(shots, `${house}-render-ground.png`) });
+    await seasons(page, house);
 
     // leave: the editor exactly as it was, the viewer gone
     await page.click('#render-button');

@@ -64,12 +64,12 @@ export function keepDistance(ed: Editor): boolean {
   if (!ed.edit((d) => { id = String(runConstraintOp(d, cmd).id); })) return false;
   ed.select(byRef(ed, a), [byRef(ed, b)].filter((s): s is Selection => !!s));
   const rule = readConstraints(ed.raw).find((c) => c.id === id);
-  if (rule) ed.toast(t('{rule}. Listed under House, Rules.', { rule: words(ed, rule) }));
+  if (rule) ed.toast(t('{rule}. Listed under House, Rules.', { rule: ruleWords(ed, rule) }));
   return true;
 }
 
 /** One rule in plain words; one that cannot be read is shown as the core says it. */
-function words(ed: Editor, c: Constraint): string {
+export function ruleWords(ed: Editor, c: Constraint): string {
   const item = (uid: string) => { const it: any = ed.doc?.findItem(uid)?.item; return String(it?.name ?? it?.type ?? uid); };
   const floor = (id: string) => { const f = (ed.raw?.floors ?? []).find((x: any) => String(x?.id) === id); return String(f?.name ?? id); };
   const cm = (v: number) => String(Math.round(v * 1000) / 10);
@@ -92,7 +92,7 @@ export function rulesSection(ed: Editor): HTMLElement | null {
   if (!rules.length) return null;
   const el = h('fieldset', { 'data-rules': '' }, h('legend', {}, t('Rules')));
   for (const c of rules) {
-    const text = words(ed, c), b = h('button', { type: 'button', 'aria-label': t('Remove the rule: {rule}', { rule: text }) }, t('Remove')) as HTMLButtonElement;
+    const text = ruleWords(ed, c), b = h('button', { type: 'button', 'aria-label': t('Remove the rule: {rule}', { rule: text }) }, t('Remove')) as HTMLButtonElement;
     b.onclick = () => remove(ed, c.id);
     el.append(h('div', { class: 'rule' }, h('span', {}, text), b));
   }

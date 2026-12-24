@@ -654,6 +654,8 @@ rooms:
 | `area` | *(viewer)* The Home Assistant area id: its temperature and humidity sensors label the room. |
 | `temperature`, `humidity` | *(viewer)* Sensors that override the area's. |
 
+`ha: none` on a room, opening, piece of furniture, device, lamp or motion, leak or power entry says it has no Home Assistant entity or area, so completeness does not count it as missing; nothing else reads it.
+
 `room.set` changes `name`, `material` (the `floor` key), `area`, `temperature` and `humidity` of a room after `room.add` (`null` removes all but the name).
 
 ### Stairs

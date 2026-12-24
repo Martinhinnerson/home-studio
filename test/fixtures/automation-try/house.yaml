@@ -1,0 +1,24 @@
+house: Trying   # keep me
+site: {ground: false, latitude: 58, longitude: 15}
+floors:
+  - id: ground
+    name: Ground floor
+    z: 0
+    height: 2.5
+    walls:
+      - {from: [0, 0], to: [8, 0], outer: true, openings: [{type: door, offset: 5.8, width: 0.9, door: {name: Front door, entity: binary_sensor.made_up_front_door}}]}
+      - {from: [8, 0], to: [8, 6], outer: true}
+      - {from: [8, 6], to: [0, 6], outer: true}
+      - {from: [0, 6], to: [0, 0], outer: true}
+      - {from: [5, 0], to: [5, 6]}
+    rooms:
+      - {key: kitchen, name: Kitchen, rects: [[0, 0, 5, 6]]}
+      - {key: hall, name: Hall, rects: [[5, 0, 8, 6]]}
+    lamps:
+      - {id: kitchen_a, name: Ceiling lamp, kind: ceiling, entity: light.made_up_kitchen, at: [2.5, 3]}
+      - {id: hall_lamp, name: Ceiling lamp, kind: ceiling, entity: light.made_up_hall, at: [6.5, 3]}
+      - {id: spare, name: Spare lamp, kind: ceiling, at: [6.5, 5]}
+    motion:
+      - {entity: binary_sensor.made_up_hall_motion, room: hall}
+    furniture:
+      - {type: box, name: Light sensor, entity: sensor.made_up_hall_illuminance, at: [6, 1], size: [0.1, 0.1, 0.1]}

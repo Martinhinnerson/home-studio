@@ -5,8 +5,8 @@
 // An invalid value is never committed: it stays in the field with the message beside it.
 
 import { confirmedRefusal } from '../core/certainty.ts';
-import { parseLength } from '../core/units.ts';
 import { t } from './i18n.ts';
+import { lengthInput } from './length-input.ts';
 
 /** Several values that differ (multiple selection). */
 export const MIXED: unique symbol = Symbol('mixed');
@@ -40,7 +40,7 @@ export function readNumber(text: string, o: NumberRule = {}): Parsed<number | nu
   if (!s0) return o.required ? { ok: false, message: t('Enter a number') } : { ok: true, value: null };
   let n: number;
   if (o.unit === 'm') {
-    const r = parseLength(s0, { signed: true, ambiguousAbove: o.ambiguousAbove });
+    const r = lengthInput(s0, { signed: true, ambiguousAbove: o.ambiguousAbove });
     if (!r.ok) return { ok: false, message: r.message };
     n = r.metres;
   } else {

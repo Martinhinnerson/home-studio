@@ -20,13 +20,21 @@ function check(label: string, sim: string, on: boolean, change: (on: boolean) =>
   return h('label', { class: 'r' }, box, ' ', label);
 }
 
-/** The panel's element (`sun`: the Sun and time section, render-sun.ts); rebuild it when the source changes (a new build of the draft). */
-export function simPanel(src: SimulatedStates, sun: HTMLElement): HTMLElement {
+/** The panel's element (`sun`: the Sun and time section, render-sun.ts; `season`: render-season.ts); rebuild it when the
+ *  source changes (a new build of the draft). The rest sits in .render-states, which a season
+ *  turns off. */
+/** The boxes follow states something else changed (an automation try-out, render-automation.ts). */
+export function syncBoxes(panel: HTMLElement, src: SimulatedStates): void {
+  for (const box of panel.querySelectorAll<HTMLInputElement>('.render-states input[type=checkbox]')) {
+    const entity = box.dataset.sim?.replace(/^[a-z]+:/, '');
+    if (entity) box.checked = src.state(entity)?.state === 'on';
+  }
+}
+
+export function simPanel(src: SimulatedStates, sun: HTMLElement, season: HTMLElement, automation: HTMLElement): HTMLElement {
   const s = src.settings, e = src.entities;
   const isOn = (id: string) => src.state(id)?.state === 'on';
-  const root = h('div', { class: 'render-sim' });
-
-  root.append(sun);
+  const root = h('fieldset', { class: 'render-states' });
 
   // weather
   const wx = h('div', { class: 'seg', role: 'radiogroup', 'aria-label': t('Weather') });
@@ -92,5 +100,5 @@ export function simPanel(src: SimulatedStates, sun: HTMLElement): HTMLElement {
   }
   for (const l of e.leaks) rooms.append(check(`${l.label}: water`, `leak:${l.entity}`, isOn(l.entity), (on) => src.toggle(l.entity, on)));
   if (rooms.children.length) root.append(section(t('Rooms and sensors'), rooms));
-  return root;
+  return h('div', { class: 'render-sim' }, season, sun, automation, root);
 }

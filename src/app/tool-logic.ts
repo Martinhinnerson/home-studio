@@ -1,6 +1,6 @@
 // The tools' pure logic: numeric draft input (G07), segment checks (W02), opening offsets (W04) and
 // room handles (R05). No DOM, no house document: tested in test/tool-logic.test.ts.
-import { parseLength } from '../core/units.ts';
+import { lengthInput } from './length-input.ts';
 import { t } from './i18n.ts';
 
 export type P = [number, number];
@@ -48,7 +48,7 @@ export function parseDraft(text: string, from: P, toward: P | null): Draft {
       if (axis !== 'x' && axis !== 'y') return { ok: false, message: t('"{word}": use x and y, as in x 2 y 1', { word: flat[i]! }) };
       if (d[axis] !== undefined) return { ok: false, message: `${axis} given twice` };
       if (flat[i + 1] === undefined) return { ok: false, message: t('{axis} needs a distance', { axis: axis! }) };
-      const v = parseLength(flat[i + 1], { signed: true });
+      const v = lengthInput(flat[i + 1], { signed: true });
       if (!v.ok) return { ok: false, message: `${axis}: ${v.message}` };
       d[axis] = v.metres;
     }
@@ -56,7 +56,7 @@ export function parseDraft(text: string, from: P, toward: P | null): Draft {
   }
   const parts = parts0.filter((s) => s !== '<');
   if (parts.length > 2 || (parts0.includes('<') && parts.length !== 2)) return { ok: false, message: t('type a length and at most an angle: 3.5 < 90') };
-  const len = parseLength(parts[0]);
+  const len = lengthInput(parts[0]);
   if (!len.ok) return { ok: false, message: len.message };
   if (parts.length === 2) {
     const deg = Number(parts[1].replace(',', '.'));
@@ -90,7 +90,7 @@ export function parseOffset(text: string): { ok: true; at: OffsetAt } | { ok: fa
   const which = (pre?.[1] ?? post?.[2] ?? 's').toLowerCase()[0];
   const rest = (pre?.[2] ?? post?.[1] ?? text).trim();
   if (!rest) return { ok: false, message: t('type an offset: 1.2 (from the start), 0.8 e (from the end) or 2.4 c (centre)') };
-  const v = parseLength(rest);
+  const v = lengthInput(rest);
   if (!v.ok) return { ok: false, message: v.message };
   return { ok: true, at: which === 'e' ? { from_end: v.metres } : which === 'c' || which === 'm' ? { centre: v.metres } : { from_start: v.metres } };
 }

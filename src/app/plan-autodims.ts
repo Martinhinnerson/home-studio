@@ -13,6 +13,10 @@ import type { LinkedDim } from '../core/linked-dims.ts';
 import type { Floor } from '../core/spec.ts';
 import { applyCommands } from './commands.ts';
 import type { Editor } from './editor.ts';
+import { floorWalls } from './edits.ts';
+import { planScene } from './plan-pick.ts';
+import { typeLength } from './type-length.ts';
+import { chainSpan, linkedSpan, type SpanOr } from './type-length-logic.ts';
 import { t } from './i18n.ts';
 import { changeDimensions, dimAt, layoutDims, ROW, TIER, FONT, type Box, type DimChange, type DimItem } from './plan-autodims-layout.ts';
 import { lengthLabel } from './plan-dims.ts';
@@ -37,7 +41,7 @@ export class AutoDims {
   private stale = true;
   private selected: string | null = null;
   private over: string | null = null;
-  private press: { key: string; x: number; y: number; item: DimItem; offset: number; patch: { offset?: number; at?: number } | null } | null = null;
+  private press: { key: string; type: boolean; figure: number | null; x: number; y: number; item: DimItem; offset: number; patch: { offset?: number; at?: number } | null } | null = null;
   /** "Link again" in a broken dimension's bar (the Dimension tool takes it from here, main.ts). */
   relink: (id: string) => void = () => {};
   private text = document.createElement('canvas').getContext('2d')!;
@@ -141,6 +145,10 @@ export class AutoDims {
     const above = cy - h - 22;
     this.bar.style.left = clamp(cx - w / 2, W - w) + 'px';
     this.bar.style.top = clamp((item.side === 's' && cy + 14 + h < H - 60) || above < 56 ? cy + 14 : above, H - h) + 'px';
+    const field = typeLength(this.ed).rect;
+    const left = parseFloat(this.bar.style.left), top = parseFloat(this.bar.style.top);
+    if (field && left < field.right && left + w > field.left && top < field.bottom && top + h > field.top)
+      this.bar.style.top = clamp(field.bottom + 8 + h < H ? field.bottom + 8 : field.top - h - 8, H - h) + 'px';
   }
 
   private fillBar(item: DimItem): void {
@@ -241,7 +249,7 @@ export class AutoDims {
     const item = this.at(ev);
     if (!item || (savedOnly && item.kind !== 'linked') || (ev.pointerType === 'touch' && this.selected !== item.key)) return false;
     const offset = item.kind === 'linked' ? item.offset! : this.plan!.chains.find((c) => c.key === item.key)!.offset;
-    this.press = { key: item.key, x: ev.clientX, y: ev.clientY, item, offset, patch: null };
+    this.press = { key: item.key, type: !savedOnly, figure: this.figureAt(ev, item), x: ev.clientX, y: ev.clientY, item, offset, patch: null };
     return true;
   }
   get dragging(): boolean { return !!this.press; }
@@ -278,7 +286,10 @@ export class AutoDims {
       if (p.item.kind === 'linked') this.command({ op: 'dimension.set', id: p.key, offset: p.patch.offset });
       else this.change({ move: p.key, patch: p.patch });
     }
-    else { this.stale = true; this.ed.select(null); this.select(p.key); }
+    else {
+      this.stale = true; this.ed.select(null); this.select(p.key);
+      if (p.type && p.figure !== null) this.type(p.item, p.figure);
+    }
     this.ed.vp.requestRender();
   }
 
@@ -294,7 +305,36 @@ export class AutoDims {
     const item = this.at(ev);
     if (item) this.ed.select(null);
     this.select(item?.key ?? null);
+    const figure = item && this.figureAt(ev, item);
+    if (item && figure !== null) this.type(item, figure);
     return !!item;
+  }
+
+  /** The segment of the number under the pointer, or null (on a line only). */
+  private figureAt(ev: { clientX: number; clientY: number; pointerType?: string }, item: DimItem): number | null {
+    const p = this.ed.vp.floorPoint(ev);
+    if (!p) return null;
+    const x = p[0] / this.built.mpp, y = -p[1] / this.built.mpp, slack = ev.pointerType === 'touch' ? 10 : 3;
+    const i = item.figures.findIndex((f) => x >= f.box[0] - slack && x <= f.box[2] + slack && y >= f.box[1] - slack && y <= f.box[3] + slack);
+    return i < 0 ? null : item.figures[i]!.seg ?? 0;
+  }
+
+  /** Type a new length in the number's place (#453). */
+  private type(item: DimItem, seg: number): void {
+    const vp = this.ed.vp, floor = this.built.floor;
+    if (!floor || item.broken) return;
+    let span: SpanOr | null = null;
+    if (item.kind === 'linked') {
+      const d = this.saved(floor).find((x) => x.id === item.key);
+      if (d?.p) span = linkedSpan(d.id, item.length, d.p[0], d.p[1]);
+    } else {
+      const chain = this.plan?.chains.find((c) => c.key === item.key);
+      if (chain) span = chainSpan(chain, seg, item.across, String(this.ed.raw.floors[vp.floor].id), floorWalls(this.ed.raw, vp.floor), planScene(this.ed.raw, null, vp.floor).openings);
+    }
+    if (!span) return;
+    if ('refused' in span) return this.ed.toast(span.refused);
+    typeLength(this.ed).open(span, () => this.select(null));
+    vp.requestRender();
   }
 
   key(e: KeyboardEvent): boolean {

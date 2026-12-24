@@ -3,7 +3,7 @@
 import * as THREE from 'three';
 import type { Underlay } from '../core/spec.ts';
 import { UNDERLAY_OPACITY, alignLine, corners, moveBy, scaleByPoints, underlayPathProblem, type Placement, type Pt } from '../core/underlay.ts';
-import { parseLength } from '../core/units.ts';
+import { lengthInput } from './length-input.ts';
 import { applyCommands } from './commands.ts';
 import { planBounds } from './plan.ts';
 import { ACCENT, marker, polyline } from './overlay.ts';
@@ -221,7 +221,7 @@ export class UnderlayTool extends Tool {
     form.append(label, apply);
     form.onsubmit = (e) => {
       e.preventDefault();
-      const r = parseLength(input.value);
+      const r = lengthInput(input.value);
       if (!r.ok || !(r.metres > 0)) return this.ed.toast(r.ok ? t('The distance must be more than 0.') : r.message);
       this.calibrate((p) => scaleByPoints(p, this.pts[0], this.pts[1], r.metres));
     };

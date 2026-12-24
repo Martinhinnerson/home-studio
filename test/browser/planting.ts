@@ -197,8 +197,26 @@ try {
   const view = () => phone.page.evaluate(() => { const { vp } = (window as any).studio; return [...vp.toScreen([0, 0, 0])] as number[]; });
   const still = await view();
   await phone.page.screenshot({ path: join(shots, 'phone-tool-sv.png') });
+  // the option box folds by hand (#454), and steps off the plan while a stroke is painted
+  const box = phone.page.locator('#context-bar'), height = async () => (await box.boundingBox())!.height;
+  const open390 = await height();
+  await phone.page.locator('#plant-fold').tap();
+  assert.equal(await phone.page.locator('#plant-fold').getAttribute('aria-expanded'), 'false');
+  assert.ok(await phone.page.locator('#plant-kind').isHidden() && await height() < open390, `folded: ${await height()} < ${open390}`);
+  await phone.page.screenshot({ path: join(shots, 'phone-folded-sv.png') });
+  await phone.page.locator('#plant-fold').tap();
+  assert.ok(await phone.page.locator('#plant-kind').isVisible());
+  const from = await phone.at(-6, 14), to = await phone.at(6, 14);
+  const hold = (type: string, p?: [number, number]) => cdp.send('Input.dispatchTouchEvent', { type: type as 'touchStart', touchPoints: p ? [{ x: p[0], y: p[1] }] : [] });
+  await hold('touchStart', from);
+  await hold('touchMove', to);
+  await box.waitFor({ state: 'hidden' });
+  await phone.page.screenshot({ path: join(shots, 'phone-painting-sv.png') });
+  await hold('touchCancel');
+  await box.waitFor({ state: 'visible' });
   await finger([[-6, 14], [6, 14]]);
   await phone.ready();
+  await box.waitFor({ state: 'visible' });
   assert.equal((await phone.list()).length, 1);
   const moved = await view();
   assert.ok(Math.hypot(moved[0]! - still[0]!, moved[1]! - still[1]!) <= 3, `the view did not pan: ${still} -> ${moved}`);

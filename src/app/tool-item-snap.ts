@@ -1,7 +1,7 @@
 // Pure helpers of the furniture tool (F07): snap a footprint with the ranked snap (bestSnap's
 // candidates for each corner, side middle and the centre), the clearance to the nearest wall on each
 // side (as the old HA card's gizmo showed it), a typed clearance, and the turn steps.
-import { parseLength } from '../core/units.ts';
+import { lengthInput } from './length-input.ts';
 import { footprintCorners, project, snapCandidates, type P, type SnapCandidate, type SnapContext, type SnapItem, type WallLine } from './snap.ts';
 import { t } from './i18n.ts';
 
@@ -159,7 +159,7 @@ export function parseClearance(text: string): { d: number; side?: Side } | { err
   const m = /^\s*(.*?)\s*(?:\b([nsewNSEW]))?\s*$/.exec(text);
   const len = (m?.[1] ?? '').trim();
   if (!len) return { error: t('type a distance to a wall: 0.5, 50 cm w, 1.2 n') };
-  const r = parseLength(len);
+  const r = lengthInput(len);
   if (!r.ok) return { error: r.message };
   return m?.[2] ? { d: r.metres, side: m[2].toLowerCase() as Side } : { d: r.metres };
 }

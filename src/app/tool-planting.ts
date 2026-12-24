@@ -25,6 +25,9 @@ export class PlantingTool extends Tool {
   private density = 0.7;
   /** The stroke being painted: the pointer's samples, and what the house keeps plants off (read once). */
   private stroke: { samples: P2[]; obs: Obstacles } | null = null;
+  /** A small screen: the option box folded by hand (#454), and the element it is built in. */
+  private folded = false;
+  private box: HTMLElement | null = null;
 
   get hint(): string {
     return this.mode === 'erase' ? t('Drag over plants to remove them.')
@@ -38,6 +41,7 @@ export class PlantingTool extends Tool {
 
   options(el: HTMLElement): void {
     const bar = optionBar(el);
+    this.box = el;
     bar.chips({ id: 'plant-mode', label: t('Brush'), value: this.mode,
       options: [{ value: 'plant', label: t('Paint plants'), id: 'plant-paint' }, { value: 'erase', label: t('Erase|plants'), id: 'plant-erase' }],
       onPick: (v) => { this.mode = v as 'plant' | 'erase'; sync(); } });
@@ -50,15 +54,31 @@ export class PlantingTool extends Tool {
       kind.el.hidden = density.el.hidden = this.mode === 'erase';
       bar.hint(this.hint + ' ' + t('Space-drag pans.'));
     };
+    // shown on a small screen only, where the box covers the plan (style.css)
+    const fold = bar.button({ id: 'plant-fold', label: '', onClick: () => { this.folded = !this.folded; draw(); } }).el;
+    const draw = () => {
+      el.classList.toggle('phone-folded', this.folded);
+      fold.textContent = this.folded ? t('Show options') : t('Hide options');
+      fold.setAttribute('aria-expanded', String(!this.folded));
+    };
+    draw();
     sync();
   }
 
+  /** While a stroke is painted the box steps off a small screen's plan (#454). */
+  private aside(on: boolean): void {
+    document.getElementById('context-bar')?.classList.toggle('phone-painting', on);
+  }
+
   deactivate(): void {
+    this.aside(false);
+    this.box?.classList.remove('phone-folded');
     this.stroke = null;
     super.deactivate();
   }
 
   cancel(): void {
+    this.aside(false);
     this.stroke = null;
     this.ov.clear('plant-');
   }
@@ -100,6 +120,7 @@ export class PlantingTool extends Tool {
     if (!house || !p) return false;
     this.ov.clearNote();
     this.stroke = { samples: [p], obs: obstacles(house) };
+    this.aside(true);
     this.show(ev, p);
     return true;
   }
@@ -128,6 +149,7 @@ export class PlantingTool extends Tool {
   up(ev: PointerEvent): void {
     const s = this.stroke, house = houseNow(this.ed);
     this.stroke = null;
+    this.aside(false);
     this.ov.clear('plant-');
     if (!s || !house) return;
     const points = strokePoints(s.samples);

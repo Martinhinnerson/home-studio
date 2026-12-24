@@ -32,10 +32,15 @@ export interface SunSection {
   el: HTMLElement;
   /** The floor on screen ('all' and 'outdoor' list every floor). */
   setFloor(floor: string): void;
+  /** Show another date (a season was chosen). */
+  setDate(date: string): void;
+  /** Show the source's own date and time again (an automation try-out moved them). */
+  sync(): void;
 }
 
 /** `located` is false when the house file gives no latitude or longitude and the place is assumed. */
-export function sunSection(src: SimulatedStates, house: House | null, located: boolean): SunSection {
+export function sunSection(src: SimulatedStates, house: House | null, located: boolean,
+  changed: (what: 'date' | 'time') => void = () => {}): SunSection {
   const { latitude, longitude, timeZone } = src.place;
   const north = house?.site.geo?.north ?? 0;         // the bearing of +y (#406)
   let floor = 'all';
@@ -108,13 +113,15 @@ export function sunSection(src: SimulatedStates, house: House | null, located: b
     showWindows();
   };
 
-  time.oninput = () => { src.update({ minutes: Number(time.value) }); showSun(); };
-  date.onchange = () => { if (date.value) { src.update({ date: date.value }); showSun(); restudy(); } };
+  time.oninput = () => { src.update({ minutes: Number(time.value) }); showSun(); changed('time'); };
+  const useDate = (d: string) => { src.update({ date: d }); showSun(); restudy(); };
+  date.onchange = () => { if (date.value) { useDate(date.value); changed('date'); } };
   showSun();
   restudy();
 
   const el = h('section', { class: 'render-sec sun' }, h('h5', {}, t('Sun and time')),
     h('div', { class: 'row' }, date, readout), time, track, marks, low,
     h('details', { open: '' }, h('summary', {}, h('h5', {}, t('Direct sun by window'))), windows), about);
-  return { el, setFloor: (f) => { if (f !== floor) { floor = f; showWindows(); } } };
+  return { el, setFloor: (f) => { if (f !== floor) { floor = f; showWindows(); } }, setDate: (d) => { date.value = d; useDate(d); },
+    sync: () => { time.value = String(src.settings.minutes); if (date.value !== src.settings.date) { date.value = src.settings.date; restudy(); } showSun(); } };
 }

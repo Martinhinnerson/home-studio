@@ -72,7 +72,9 @@ try {
   await page.keyboard.press('Escape');
   await frames(page);
   assert(await page.locator('#autodim-bar').isHidden());
-  await page.mouse.click(...await figure(page, 'overall:s'));
+  // the line beside the number: the number itself opens the length field (#453), which keeps the keys
+  const [nx, ny] = await figure(page, 'overall:s');
+  await page.mouse.click(nx + 70, ny + 8);
   await page.keyboard.press('Delete');
   await ready(page);
   assert.equal(await page.locator(dim('overall:s')).count(), 0);

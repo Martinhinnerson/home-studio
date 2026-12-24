@@ -3,6 +3,12 @@ import './theme.ts';
 import { AutoDims } from './plan-autodims.ts';
 import { SectionLines, sectionLines } from './section-line.ts';
 import { initFind } from './find.ts';
+import { elements, showOne } from './find-select.ts';
+import { identify, LookHistory, resolve } from './look-history.ts';
+import { refOf } from './selection-set.ts';
+import { elementRef } from './collection-data.ts';
+import { audioLayer } from '../export/audio-plan.ts';
+import type { Floor } from '../core/spec.ts';
 import { showAssets } from './assets-panel.ts';
 import { isDeviceSelection } from './tool-devices.ts';
 import { deletePoints, electricalMarkup, isPointSelection } from './electrical-view.ts';
@@ -21,6 +27,8 @@ import { makeTerrainTool } from './tool-terrain.ts';
 import { isTerrainPath } from './terrain-edit.ts';
 import { PLAN_LAYERS, planScene, type PlanLayer } from './plan-pick.ts';
 import { alongWall, lengthLabel, scaleBar, wallDims } from './plan-dims.ts';
+import { typeLength } from './type-length.ts';
+import { wallLengthSpan, wallPieceSpan, type SpanOr } from './type-length-logic.ts';
 import { floorWalls } from './edits.ts';
 import { linkAgain, showDimensions } from './tool-dimension.ts';
 import { guideLayer } from './guide-layer.ts';
@@ -137,7 +145,9 @@ document.body.append(typeList);
 for (const { type } of CATALOGUE) typeList.append(h('option', { value: type }));
 
 // --- display options (plan layers, labels, terrain, grid) and the Settings menu (ambient occlusion) ---
-let labelsOn = true, dimsOn = true;
+let labelsOn = true, dimsOn = true, audioOn = false;
+/** The audio layer (#325) over the plan: its sheet units are centimetres, y down. */
+const planAudio = (floor: Floor) => `<g class="plan-audio" transform="scale(.01 -.01)">${audioLayer(floor, (p) => [p[0] * 100, -p[1] * 100], 9)}</g>`;
 const labelToggle = $('#room-labels') as HTMLInputElement;
 const dimToggle = $('#dim-labels') as HTMLInputElement;
 const ao = document.querySelector<HTMLInputElement>('#ambient-occlusion')!;
@@ -216,6 +226,10 @@ function renderLayers(): void {
     layerMenu.append(h('span', {}, LAYER_NAMES[layer]), shown, first);
   }
   layerMenu.append(...(sectionLines(ed)?.layerRow() ?? []));
+  const audio = h('input', { type: 'checkbox', 'data-audio-layer': '', 'aria-label': t('Show {layer}', { layer: t('Audio') }) }) as HTMLInputElement;
+  audio.checked = audioOn;
+  audio.onchange = () => { audioOn = audio.checked; showRooms(); };
+  layerMenu.append(h('span', {}, t('Audio')), audio, h('span', {}));
   layerMenu.append(h('span', { class: 'muted' }, t('The active tool\'s layer')), h('span', {}), auto);
 }
 renderLayers();
@@ -241,7 +255,7 @@ function showRooms(): void {
   $('#show-terrain').hidden = !(vp.site && vp.drafting && ed.house?.site.terrain);
   $('#site').hidden = vp.mode !== 'floor' || vp.site || vp.roof;
   const shown = ed.shownHouse, floor = shown?.floors[vp.floor];      // without the hidden objects (#209)
-  vp.setDrawing(vp.site && vp.drafting && shown ? sitePlanSvg(shown, { contours: contourToggle.checked, relief: reliefToggle.checked }) : floor && shown && vp.drafting ? vp.roof ? roofPlanSvg(shown, floor) : underlay.markup() + planDrawing(floor) + (vp.hiddenLayers.has('electrical') ? '' : electricalMarkup(shown, floor)) + (shown.roofLevel?.on === floor.id ? roofOutlinesSvg(shown) : '') : '');
+  vp.setDrawing(vp.site && vp.drafting && shown ? sitePlanSvg(shown, { contours: contourToggle.checked, relief: reliefToggle.checked }) : floor && shown && vp.drafting ? vp.roof ? roofPlanSvg(shown, floor) : underlay.markup() + planDrawing(floor) + (vp.hiddenLayers.has('electrical') ? '' : electricalMarkup(shown, floor)) + (audioOn ? planAudio(floor) : '') + (shown.roofLevel?.on === floor.id ? roofOutlinesSvg(shown) : '') : '');
   ed.overlay.clearRoomLabels();
   if (!labelsOn || vp.mode !== 'plan' || vp.site || !ed.doc || (vp.drafting && vp.hiddenLayers.has('rooms'))) return;
   if (vp.roof) {
@@ -269,21 +283,28 @@ function showDims(): void {
   if (!dimsOn || vp.mode !== 'plan' || !src || !ed.doc || ed.floorOfSrc(src) !== vp.floor) return;
   const walls = floorWalls(ed.raw, vp.floor), w = walls.find(x => x.src === src);
   if (!w) return;
-  const d = wallDims(w, walls, planScene(ed.raw, null, vp.floor).openings);
+  const openings = planScene(ed.raw, null, vp.floor).openings;
+  const d = wallDims(w, walls, openings);
+  // a number here opens the field where a new length is typed (#453)
+  const type = (span: () => SpanOr) => () => {
+    if (tool.name !== 'select') return;
+    const s = span();
+    if ('refused' in s) ed.toast(s.refused); else typeLength(ed).open(s);
+  };
   const mpp = dimsScale = vp.metresPerPixel(), z = vp.floorZ() + 0.03, tick = 5 * mpp;
   const g = new THREE.Group();
   let n = 0;
-  const dim = (a: [number, number], b: [number, number], text: string, color: string, cls = 'dim', side = 0) => {
+  const dim = (a: [number, number], b: [number, number], text: string, color: string, cls = 'dim', side = 0, onClick?: () => void) => {
     const dx = b[0] - a[0], dy = b[1] - a[1], L = Math.hypot(dx, dy) || 1, nx = -dy / L * tick, ny = dx / L * tick;
     g.add(polyline([[a[0], a[1], z], [b[0], b[1], z]], color));
     for (const p of [a, b]) g.add(polyline([[p[0] - nx, p[1] - ny, z], [p[0] + nx, p[1] + ny, z]], color));
     const mid: [number, number, number] = [(a[0] + b[0]) / 2 + Math.sign(side) * nx * 2, (a[1] + b[1]) / 2 + Math.sign(side) * ny * 2, z];
-    ed.overlay.label('dim:' + n++, text, mid, { className: cls, span: [[a[0], a[1], z], [b[0], b[1], z]] });
+    ed.overlay.label('dim:' + n++, text, mid, { className: cls, span: [[a[0], a[1], z], [b[0], b[1], z]], ...(onClick ? { onClick } : {}) });
   };
   const near = w.thickness / 2 + 16 * mpp, far = w.thickness / 2 + 38 * mpp;
-  dim(alongWall(w, 0, -near), alongWall(w, d.centre, -near), t('centre {length}', { length: lengthLabel(d.centre) }), '#4f5f59', 'dim', -1);
-  dim(alongWall(w, d.start, far), alongWall(w, d.end, far), t('clear {length}', { length: lengthLabel(d.clear) }), '#a0561a', 'dim clear', 1);
-  if (d.chain.length > 1) for (const c of d.chain) dim(alongWall(w, c.a, near), alongWall(w, c.b, near), lengthLabel(c.b - c.a), c.opening === undefined ? '#4f5f59' : '#2c6f80', 'dim', 1);
+  dim(alongWall(w, 0, -near), alongWall(w, d.centre, -near), t('centre {length}', { length: lengthLabel(d.centre) }), '#4f5f59', 'dim', -1, type(() => wallLengthSpan(w, walls, false)));
+  dim(alongWall(w, d.start, far), alongWall(w, d.end, far), t('clear {length}', { length: lengthLabel(d.clear) }), '#a0561a', 'dim clear', 1, type(() => wallLengthSpan(w, walls, true)));
+  if (d.chain.length > 1) for (const c of d.chain) dim(alongWall(w, c.a, near), alongWall(w, c.b, near), lengthLabel(c.b - c.a), c.opening === undefined ? '#4f5f59' : '#2c6f80', 'dim', 1, type(() => wallPieceSpan(w, openings, c.a, c.b)));
   for (const o of d.offsets) dim(o.a, o.b, lengthLabel(o.length), '#4f5f59');
   ed.overlay.set('dims', g);
 }
@@ -940,6 +961,7 @@ function run(id: string, e?: KeyboardEvent): void {
   if (id === 'fit-selection') return void fitSelection();
   if (kind === 'sel') return selectionBar.run(arg);
   if (id === 'help') return toggleHelp();
+  if (id === 'look:back' || id === 'look:forward') return lookStep(id === 'look:back' ? -1 : 1);
   if (id === 'furniture') return openFurniture();
   if (id === 'surroundings') { if (vp.mode === 'floor') $('#site').click(); return; }
   if (id === 'zoom-in') return vp.zoomBy(1.25);
@@ -1067,6 +1089,7 @@ function loadText(text: string, source: files.Source, view: ViewMode = 'floor', 
     tool.deactivate();
     tool.activate();
     ed.load(text, source, { dirty });
+    looked.reset();
     draftOffer.hide();
     guideLayer(ed).clear();
     // Merely opening an example must not overwrite an existing recovery draft.
@@ -1307,6 +1330,40 @@ function showInHouse(s: Selection): void {
   ed.select(s);
   fitSelection();
 }
+// --- back and forward through what has been looked at (#316): never the undo history ---------------------
+const looked = new LookHistory();
+const isThere = (id: string) => !!ed.doc && !!resolve(ed.raw, id, (uid) => !!ed.doc!.findItem(uid));
+function lookStep(dir: -1 | 1): void {
+  const step = ed.doc ? looked.peek(dir, !!ed.selection, isThere) : null;
+  if (!step) return;
+  const place = resolve(ed.raw, step.id, (uid) => !!ed.doc!.findItem(uid))!;
+  const s = ed.selectionFrom(place);
+  if (!s) return;
+  looked.take(step, s.path);
+  const e = elements(ed)?.els.find((x) => elementRef(ed.doc!, x) === refOf(s));
+  if (e) showOne(ed, e); else showInHouse(s);
+}
+function lookButtons(): void {
+  for (const [sel, dir] of [['#look-back', -1], ['#look-forward', 1]] as const) $<HTMLButtonElement>(sel).disabled = !ed.doc || !looked.peek(dir, !!ed.selection, isThere);
+}
+let lookQueued = false;
+ed.on((what) => {
+  if ((what !== 'selection' && what !== 'model') || lookQueued) return;
+  lookQueued = true;
+  // after the whole change: a delete clears the selection only after the model says it changed
+  queueMicrotask(() => {
+    lookQueued = false;
+    const s = ed.selection;
+    if (ed.doc && tool.name !== 'place') {
+      if (!s) looked.look(null);
+      else if (ed.selected.length === 1) looked.look({ id: identify(ed.raw, s), path: s.path });
+    }
+    lookButtons();
+  });
+});
+$('#look-back').onclick = () => lookStep(-1);
+$('#look-forward').onclick = () => lookStep(1);
+lookButtons();
 $('#changes').onclick = () => {
   cancelPointer();
   showChanges(ed, showInHouse);

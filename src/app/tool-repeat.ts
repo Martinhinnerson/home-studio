@@ -1,4 +1,4 @@
-import { parseLength } from '../core/units.ts';
+import { lengthInput } from './length-input.ts';
 import { r3, type P } from './snap.ts';
 import { t } from './i18n.ts';
 
@@ -47,7 +47,7 @@ export function openRepeat(
 
   let positions: P[] = [];
   const update = () => {
-    const length = parseLength(spacing.value, { min: 0.001 });
+    const length = lengthInput(spacing.value, { min: 0.001 });
     const copies = count.valueAsNumber;
     const validCount = Number.isInteger(copies) && copies >= 1 && copies <= MAX_COPIES;
     alert.textContent = !length.ok ? length.message : validCount ? '' : t('Enter 1 to {max} additional copies.', { max: MAX_COPIES });

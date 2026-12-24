@@ -1,4 +1,6 @@
 import { wallActions } from './tool-wall-edit.ts';
+import { relatedSection } from './related-panel.ts';
+import { missingSection } from './missing-panel.ts';
 import { DEVICE_KINDS, DEVICE_TYPE, FACING_LAMPS, LAMP_KINDS, POWER_KINDS } from '../core/edit-ops.ts';
 import { FLOOR_FIELDS } from '../core/ops/settings.ts';
 import { isDeviceSelection } from './tool-devices.ts';
@@ -232,6 +234,7 @@ export class Panel {
     if (obj) this.fields(adv, s.path, elevation ? Object.fromEntries(Object.entries(obj).filter(([k]) => k !== 'z')) : obj, s);
     else this.field(adv, s.path, s.kind === 'wall' ? 'line' : String(s.path[s.path.length - 1]), value);
     if (obj) this.addKey(adv, s.path);
+    if (ed.selected.length === 1) this.el.append(relatedSection(ed, s, this.actions.show, () => this.render()) ?? '');
     this.el.append(adv);
     const act = h('div', { class: 'actions' });
     if (s.kind === 'item' && s.uid && itemPlace(value)) {
@@ -278,7 +281,7 @@ export class Panel {
       };
       const choose = (label: string, values: readonly string[], value: string, onChange: (choice: string) => void) => {
         const input = h('select', { 'aria-label': label }) as HTMLSelectElement;
-        input.replaceChildren(...[...new Set([value, ...values])].map(k => new Option(k, k)));
+        input.replaceChildren(...[...new Set([value, ...values])].map(k => new Option(k === 'listening' ? t('Listening place') : k, k)));
         input.value = value;
         input.onchange = () => onChange(input.value);
         return this.row(label, input);
@@ -292,6 +295,10 @@ export class Panel {
       }
       if (list === 'motion') add(t('Position'), this.row(t('Room'), String(v.room ?? '')),
         this.row(t('Height'), this.num([...p, 'z'], v.z, 'm')));
+      if (isDevice && v.kind === 'listening') {      // a plan annotation (#325): nothing to bind or model
+        this.el.append(h('p', { class: 'sub listening-note' }, t('Shown on the plan only: it is not part of the 3D house.')));
+        return true;
+      }
       const view = sensorViewSection(ed, s, v, update);   // field of view, range, direction (#392)
       if (view) this.el.append(view);
       if (isLamp) add(t('Mounting'), this.row(t('Height'), this.num([...p, 'z'], v.z, 'm')));
@@ -763,6 +770,7 @@ export class Panel {
       list.append(b);
     }
     this.el.append(list, collectionsSection(ed));
+    this.el.append(missingSection(ed, () => this.render()) ?? '');
     const circuits = circuitsSection(ed);
     if (circuits) this.el.append(circuits);
     const settle = settleSection(ed, f);                  // sit on the ground, pad, soil warnings (#158)

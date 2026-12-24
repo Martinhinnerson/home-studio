@@ -140,6 +140,25 @@ main { display: grid; grid-template-columns: minmax(0, 1fr) 320px; min-height: 0
 .autodim.broken path { stroke: #c62828; stroke-dasharray: 4 3; }
 .autodim.broken text { fill: #c62828; font-weight: 700; }
 .autodim.own text { font-style: italic; text-decoration: underline dotted; }
+.autodim.would-change path { stroke: #c2560a; stroke-width: 2; }
+.autodim.would-change text { fill: #a34600; }
+/* #453: a length typed on the plan (type-length.ts) */
+#type-length { position: absolute; z-index: 6; display: flex; flex-direction: column; gap: 5px; box-sizing: border-box; width: 270px; max-width: calc(100% - 16px); padding: 8px 10px; border-radius: 12px; background: var(--panel); color: var(--fg); border: 1px solid var(--line); box-shadow: 0 6px 22px #1c2a2244; font-size: 12.5px; }
+#type-length[hidden], .tl-pin[hidden] { display: none; }
+#type-length.docked { left: 8px; right: 8px; top: 8px; width: auto; }
+#type-length .tl-title { font-weight: 600; }
+#type-length .tl-row { display: flex; gap: 6px; }
+#type-length input { flex: 1; min-width: 0; font: inherit; font-size: 16px; padding: 5px 8px; border: 1px solid #1769e0; border-radius: 8px; background: #fff; color: #1d2329; }
+#type-length input[aria-invalid=true] { border-color: #c62828; }
+#type-length button { min-width: 36px; min-height: 32px; border-radius: 8px; }
+#type-length .tl-echo { font-family: ui-monospace, monospace; white-space: pre-wrap; }
+#type-length .tl-echo:empty, #type-length .tl-msg:empty { display: none; }
+#type-length .tl-echo mark { background: #c62828; color: #fff; border-radius: 2px; }
+#type-length .tl-msg.error { color: #c62828; }
+#type-length .tl-keeps { display: flex; flex-wrap: wrap; gap: 4px; }
+#type-length .tl-keeps button { flex: 1; font-size: 12px; }
+#type-length .tl-keeps button[aria-pressed=true] { background: var(--btn-on); color: #fff; }
+.tl-pin { position: absolute; left: -12px; top: -23px; z-index: 5; pointer-events: none; }
 .autodim:is(.over, .selected) path { stroke: #c2560a; }
 .autodim.selected path { stroke-width: 2; }
 .autodim:is(.over, .selected) text { fill: #a34600; }
@@ -533,6 +552,33 @@ details.adv .path { font-size: 12px; }
 .render-sec input[type=range] { width: 100%; accent-color: var(--btn-on); }
 .render-sec .row input[type=range] { width: auto; flex: 1; min-width: 80px; }
 .render-sec .row button { padding: 3px 10px; border-radius: 8px; }
+.render-season select { width: 100%; }
+/* the viewer's own "Simulated" pill: clear of the floor buttons and the view switcher */
+.render-canvas .hv-season { top: auto !important; bottom: 12px; max-width: calc(100% - 330px); }
+.render-season p { margin: 4px 0; font-size: 12px; }
+.render-season-label { font-weight: 600; }
+/* everything a simulated season leaves out (#455): weather and device states */
+.render-states { border: 0; margin: 0; padding: 0; min-width: 0; }
+.render-states:disabled { opacity: .45; }
+/* automation drafts (#429) */
+.render-auto summary { cursor: pointer; }
+.render-auto summary h5 { display: inline-block; }
+.render-auto h6 { margin: 10px 0 2px; font-size: 12px; }
+.render-auto p { margin: 4px 0; font-size: 12px; }
+.auto-field { display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 3fr); align-items: center; gap: 6px; margin: 4px 0; font-size: 12px; }
+.auto-field input, .auto-field select { width: 100%; min-width: 0; box-sizing: border-box; }
+.auto-row { display: flex; flex-direction: column; margin: 4px 0; }
+.auto-row > button, .render-auto > div > button { align-self: flex-start; }
+.auto-row + .auto-row { border-top: 1px solid var(--line); padding-top: 4px; }
+.auto-ask { display: flex; flex-wrap: wrap; gap: 4px; margin: 4px 0; }
+.auto-ask p { flex: 1 0 100%; font-weight: 600; }
+.auto-problems { margin: 6px 0; padding-left: 18px; font-size: 12px; color: #a15c00; }
+.auto-result .auto-row { flex-direction: row; flex-wrap: wrap; gap: 4px; }
+.auto-result .auto-row + .auto-row, .auto-result p + .auto-row { border-top: 0; }
+.auto-lines { list-style: none; margin: 6px 0; padding: 0; display: grid; gap: 2px; }
+.auto-lines button { width: 100%; text-align: left; font-size: 12px; font-variant-numeric: tabular-nums; }
+.auto-lines button.on { background: var(--btn-on); color: #fff; }
+.auto-yaml { width: 100%; box-sizing: border-box; font: 11px monospace; }
 .render-list { display: grid; gap: 1px; }
 .render-list .r { display: flex; align-items: center; gap: 6px; padding: 3px 2px; border-radius: 6px; }
 .render-list .r:hover { background: var(--btn); }
@@ -552,7 +598,7 @@ details.adv .path { font-size: 12px; }
 .sun-windows ul { list-style: none; margin: 0; padding: 0; }
 .sun-windows li { display: grid; grid-template-columns: 1fr auto; column-gap: 8px; padding: 2px; }
 .sun-windows li small { grid-column: 1 / -1; font-size: 11px; }
-@container vp (max-width: 700px) { .render-panel { top: auto; left: 12px; width: auto; height: 45%; } .render-floors { top: 64px; } }
+@container vp (max-width: 700px) { .render-panel { top: auto; left: 12px; width: auto; height: 45%; } .render-floors { top: 64px; } .render-canvas .hv-season { bottom: calc(45% + 20px); max-width: calc(100% - 24px); } }
 /* Render · Live (#81) and control (#82): status, the stale flag and control badge on the view, the inspector, the enable dialog */
 .render-live-why { font-size: 11px; margin: 4px 0; }
 .render-live-status { margin: 4px 0; line-height: 1.35; }
@@ -839,6 +885,13 @@ dialog.underlay-save button { margin-right: 8px; min-height: 40px; }
 [data-rules] .rule { display:flex; align-items:center; justify-content:space-between; gap:8px; margin:4px 0; }
 [data-rules] .rule span { overflow-wrap:anywhere; }
 @media (max-width: 820px) { #tool-options .phone-aside { display: none; } }   /* a small screen shows the plan instead (#435) */
+/* the planting brush (#454): on a small screen its box folds by hand, and steps off the plan while a stroke is painted */
+#tool-options #plant-fold { display: none; }
+@media (max-width: 820px) {
+  #tool-options #plant-fold { display: inline-block; }
+  #tool-options.phone-folded > :not(#plant-fold) { display: none; }
+  #context-bar.phone-painting { visibility: hidden; }
+}
 /* electrical points and circuits in the panel (#435) */
 #panel .electrical .sub { word-break: normal; }
 .electrical .elec-check { display: flex; gap: 6px; align-items: center; margin: 4px 0; }
@@ -954,3 +1007,24 @@ dialog.underlay-save button { margin-right: 8px; min-height: 40px; }
 #room-ask .acts { justify-content: flex-end; }
 body:has(#room-ask) #toast { bottom: auto; top: 58px; }
 @media (max-width: 820px) { #room-ask { left: 8px; right: 8px; width: auto; bottom: 64px; max-height: 52dvh; } #room-ask button { min-height: 40px; } }
+
+/* back and forward beside the tabs, the Related list and what is missing from the twin (#316, #318) */
+#panel-head { display: flex; align-items: stretch; min-width: 0; }
+#panel-head #panel-tabs { flex: 1; min-width: 0; padding-left: 6px; padding-right: 0; gap: 0; }
+#panel-head #panel-tabs button { padding: 7px 5px; }
+#look-nav svg { width: 16px; height: 16px; }
+#look-nav { display: flex; align-items: center; border-bottom: 1px solid var(--line); padding-right: 4px; }
+#look-nav button { border: 0; background: transparent; padding: 3px 2px; min-width: 0; }
+#look-nav button:disabled { opacity: .35; cursor: default; }
+.rel-group { display: grid; grid-template-columns: 92px minmax(0, 1fr); gap: 6px; margin: 4px 0; align-items: start; }
+.rel-kind { color: var(--muted); padding-top: 3px; }
+.rel-list { display: grid; gap: 2px; min-width: 0; justify-items: start; }
+.rel-row { display: flex; flex-wrap: wrap; gap: 0 8px; align-items: baseline; text-align: left; padding: 3px 7px; min-width: 0; overflow-wrap: anywhere; }
+.rel-row small { color: var(--muted); }
+.missing { border-top: 1px solid var(--line); padding: 10px 0 6px; }
+.missing summary { cursor: pointer; font-weight: 600; }
+.missing h5 { margin: 10px 0 2px; font-size: 13px; }
+.missing .sub { word-break: normal !important; }
+.missing-row { display: flex; gap: 6px; align-items: center; margin: 3px 0; }
+.missing-row .rel-row { flex: 1; }
+.missing-mark { flex: none; font-size: 12px; }

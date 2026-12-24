@@ -734,6 +734,7 @@
              "offset"
             ],
             "properties": {
+             "ha": {"enum": ["none"], "description": "none: it has no Home Assistant entity or area, so completeness does not count it as missing (#318)"},
              "confirmed": {"$ref": "#/$defs/certainty", "description": "quantities a person measured or confirmed (#362): the truth, never changed without unlock"},
              "guessed": {"$ref": "#/$defs/certainty", "description": "quantities that are rough estimates (#362): to be corrected when better information appears"}, "provenance": {"$ref": "#/$defs/provenance"},
              "id": {
@@ -918,6 +919,7 @@
         "key"
        ],
        "properties": {
+        "ha": {"enum": ["none"], "description": "none: it has no Home Assistant entity or area, so completeness does not count it as missing (#318)"},
         "confirmed": {"$ref": "#/$defs/certainty", "description": "quantities a person measured or confirmed (#362): the truth, never changed without unlock"},
         "guessed": {"$ref": "#/$defs/certainty", "description": "quantities that are rough estimates (#362): to be corrected when better information appears"}, "provenance": {"$ref": "#/$defs/provenance"},
         "key": {
@@ -1192,6 +1194,7 @@
         "type"
        ],
        "properties": {
+        "ha": {"enum": ["none"], "description": "none: it has no Home Assistant entity or area, so completeness does not count it as missing (#318)"},
         "confirmed": {"$ref": "#/$defs/certainty", "description": "quantities a person measured or confirmed (#362): the truth, never changed without unlock"},
         "guessed": {"$ref": "#/$defs/certainty", "description": "quantities that are rough estimates (#362): to be corrected when better information appears"}, "provenance": {"$ref": "#/$defs/provenance"},
         "type": {
@@ -1528,6 +1531,7 @@
       "items": {
        "type": "object",
        "properties": {
+        "ha": {"enum": ["none"], "description": "none: it has no Home Assistant entity or area, so completeness does not count it as missing (#318)"},
         "confirmed": {"$ref": "#/$defs/certainty", "description": "quantities a person measured or confirmed (#362): the truth, never changed without unlock"},
         "guessed": {"$ref": "#/$defs/certainty", "description": "quantities that are rough estimates (#362): to be corrected when better information appears"}, "provenance": {"$ref": "#/$defs/provenance"},
         "type": {
@@ -1785,6 +1789,7 @@
       "items": {
        "type": "object",
        "properties": {
+        "ha": {"enum": ["none"], "description": "none: it has no Home Assistant entity or area, so completeness does not count it as missing (#318)"},
         "confirmed": {"$ref": "#/$defs/certainty", "description": "quantities a person measured or confirmed (#362): the truth, never changed without unlock"},
         "guessed": {"$ref": "#/$defs/certainty", "description": "quantities that are rough estimates (#362): to be corrected when better information appears"}, "provenance": {"$ref": "#/$defs/provenance"},
         "installs": {"$ref": "#/$defs/installs"},
@@ -1971,6 +1976,7 @@
         "room"
        ],
        "properties": {
+        "ha": {"enum": ["none"], "description": "none: it has no Home Assistant entity or area, so completeness does not count it as missing (#318)"},
         "installs": {"$ref": "#/$defs/installs"},
         "entity": {
          "type": "string",
@@ -2023,6 +2029,7 @@
         "at"
        ],
        "properties": {
+        "ha": {"enum": ["none"], "description": "none: it has no Home Assistant entity or area, so completeness does not count it as missing (#318)"},
         "installs": {"$ref": "#/$defs/installs"},
         "entity": {
          "type": "string",
@@ -2044,6 +2051,7 @@
       "items": {
        "type": "object",
        "properties": {
+        "ha": {"enum": ["none"], "description": "none: it has no Home Assistant entity or area, so completeness does not count it as missing (#318)"},
         "sensor": {
          "type": "string",
          "pattern": "^[a-z_]+\\.[a-z0-9_]+$"

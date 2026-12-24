@@ -1,0 +1,23 @@
+// Length fields that take sums and units (#453): everything parseLength accepted means what it did (signs,
+// decimal comma, unit suffix, the "150 is probably cm" refusal); what it refused as not one number is worked
+// out by evalLength ("3.2+0.15", "1 m 20 cm", 2'6"). Same result shape as parseLength. DOM-free.
+import { evalLength } from '../core/length-expr.ts';
+import { formatLength, parseLength, type ParseOptions, type ParseResult } from '../core/units.ts';
+
+export function lengthInput(text: string, opts: ParseOptions = {}): ParseResult {
+  const one = parseLength(text, opts);
+  if (one.ok || (one.code !== 'syntax' && one.code !== 'unknown-unit' && one.code !== 'ambiguous-separator')) return one;
+  let s = text.replace(/\u2212/g, '-').trim().replace(/^=\s*/, '');
+  if (/^[+-]/.test(s)) s = '0' + s;      // a sign here is the number's own, not "change the value by"
+  const unitless = !/[a-z'"′″]/i.test(s);
+  if (unitless && opts.defaultUnit && opts.defaultUnit !== 'm') return one;
+  const r = evalLength(s, { signed: true, min: -Infinity, max: Infinity });
+  // keep parseLength's words where the text was not an attempt at a sum
+  if (!r.ok) return /[+*/()'"]|\d\s*-/.test(s) ? { ok: false, code: r.code === 'unknown-unit' ? 'unknown-unit' : 'syntax', message: r.message } : one;
+  const m = r.metres;
+  if (m < 0 && !opts.signed) return { ok: false, code: 'negative', message: 'a negative length is not allowed here' };
+  if (unitless && Math.abs(m) > (opts.ambiguousAbove ?? 50)) return { ok: false, code: 'ambiguous-unit', message: `"${text}" is ambiguous: write the unit (cm, mm or m)` };
+  const min = opts.min ?? -1000, max = opts.max ?? 1000;
+  if (m < min || m > max) return { ok: false, code: 'out-of-range', message: `${formatLength(m)} is outside ${formatLength(min)} .. ${formatLength(max)}` };
+  return { ok: true, metres: m, unit: null };
+}

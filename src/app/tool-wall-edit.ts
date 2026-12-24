@@ -11,7 +11,7 @@ import { chainOf, trimConflicts, type Conflict } from '../core/ops/wall-edit.ts'
 import { assertCertainty, takeGrantedUnlocks } from '../core/certainty.ts';
 import type { RoomChange } from '../core/room-repair.ts';
 import { constraintSnap, enforceConstraints, releaseGone } from '../core/constraints.ts';
-import { parseLength } from '../core/units.ts';
+import { lengthInput } from './length-input.ts';
 import { floorWalls } from './edits.ts';
 import { extendedWallPlan, planNeedsAsk, trimmedWallPlan } from './room-choices.ts';
 import { roomsFollow } from './room-ask.ts';
@@ -504,13 +504,13 @@ export class WallEditTool extends Tool {
     if (this.op === 'offset' && !e.ctrlKey && !e.metaKey && !e.altKey && /^[0-9.,]$/.test(e.key)) {
       this.input ??= new FloatInput(this.vp.el, t('distance, e.g. 1.2 or 80 cm'), {
         input: (text) => {
-          const r = text.trim() ? parseLength(text, { min: 0.01 }) : null;
+          const r = text.trim() ? lengthInput(text, { min: 0.01 }) : null;
           this.input?.error(r && !r.ok ? r.message : null);
           this.distance = r?.ok ? r.metres : null;
           if (this.field) this.field.input.value = this.distance === null ? '' : String(this.distance);
           this.refresh();
         },
-        enter: (text) => { const r = parseLength(text, { min: 0.01 }); if (r.ok) this.apply(); else this.input?.error(r.message); return false; },
+        enter: (text) => { const r = lengthInput(text, { min: 0.01 }); if (r.ok) this.apply(); else this.input?.error(r.message); return false; },
         close: () => {},
       }, 'wall-offset');
       this.input.open(e.key, this.lastEv);

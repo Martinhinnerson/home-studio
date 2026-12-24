@@ -6,7 +6,7 @@ import { HouseDocument } from '../core/document.ts';
 import { mainFloors } from '../core/outbuild.ts';
 import type { House } from '../core/spec.ts';
 import { planHouse, TemplateError, templates, type TemplateInfo, type TemplateParam } from '../core/templates.ts';
-import { parseLength } from '../core/units.ts';
+import { lengthInput } from './length-input.ts';
 import { inlineError, readNumber, type Parsed } from './controls.ts';
 import { h } from './panel.ts';
 import { planSvg } from './plan.ts';
@@ -45,7 +45,7 @@ export function readParam(p: TemplateParam, text: string): Parsed<number | strin
   let n: number;
   if (p.unit === 'm') {
     // any size is read, a big plot too: the parameter's own limits say what is too much
-    const r = parseLength(s, { signed: true, ambiguousAbove: Infinity, min: -Infinity, max: Infinity });
+    const r = lengthInput(s, { signed: true, ambiguousAbove: Infinity, min: -Infinity, max: Infinity });
     if (!r.ok) return { ok: false, message: t('"{text}" is not a number', { text: s }) };
     n = r.metres;
   } else {

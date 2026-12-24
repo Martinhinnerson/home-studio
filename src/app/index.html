@@ -171,11 +171,17 @@
     </section>
     </div>
     <aside id="panel">
+      <div id="panel-head">
       <div id="panel-tabs" role="tablist" aria-label="Panel">
         <button role="tab" data-tab="properties" aria-selected="false">Properties</button>
         <button role="tab" data-tab="furniture" aria-selected="false">Furniture</button>
         <button role="tab" data-tab="materials" aria-selected="false">Materials</button>
         <button role="tab" data-tab="house" aria-selected="true">House</button>
+      </div>
+      <div id="look-nav" role="group" aria-label="What you have looked at">
+        <button id="look-back" class="ghost icon-btn" title="Back to what you looked at (,)" aria-label="Back to what you looked at" disabled><svg class="i" viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></svg></button>
+        <button id="look-forward" class="ghost icon-btn" title="Forward again (.)" aria-label="Forward again" disabled><svg class="i" viewBox="0 0 24 24"><path d="M9 5l7 7-7 7"/></svg></button>
+      </div>
       </div>
       <div id="panel-body"><section id="paint-options"></section><section id="properties" role="tabpanel"></section></div>
     </aside>

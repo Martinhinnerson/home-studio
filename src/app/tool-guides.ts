@@ -8,7 +8,7 @@ import { ACCENT, polyline } from './overlay.ts';
 import { project, r3, wallAt, type P } from './snap.ts';
 import { Tool } from './tool-base.ts';
 import { FloatInput } from './tool-input.ts';
-import { parseLength } from '../core/units.ts';
+import { lengthInput } from './length-input.ts';
 import { msg, t } from './i18n.ts';
 
 const REACH = 8;      // screen pixels to a wall's edge or a guide
@@ -187,7 +187,7 @@ export class GuideTool extends Tool {
 
   /** Give the selected guide, or a new one from the clicked edge, a typed distance; why not, or null. */
   private setDistance(text: string): string | null {
-    const target = this.target, r = parseLength(text);
+    const target = this.target, r = lengthInput(text);
     if (!r.ok) return r.message;
     if (target) this.put({ id: target.id, spec: { ...target.spec, offset: r3(r.metres) } });
     return null;
@@ -196,7 +196,7 @@ export class GuideTool extends Tool {
   private get inp(): FloatInput {
     this.input ??= new FloatInput(this.vp.el, t('distance: 1.25 · 80 cm'), {
       input: (text) => {
-        const target = this.target, r = parseLength(text);
+        const target = this.target, r = lengthInput(text);
         this.input?.error(null);
         this.preview(target && r.ok ? { ...target.spec, offset: r3(r.metres) } : null);
       },

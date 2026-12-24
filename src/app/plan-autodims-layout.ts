@@ -11,7 +11,7 @@ import { lengthLabel } from './plan-dims.ts';
 
 /** Screen pixels: x to the right, y down, from the house's origin. */
 export type Box = [number, number, number, number];
-export interface DimFigure { x: number; y: number; text: string; rot: 0 | -90; box: Box }
+export interface DimFigure { x: number; y: number; text: string; rot: 0 | -90; box: Box; /** which segment of its chain */ seg?: number }
 export interface DimItem {
   key: string;
   kind: DimChain['kind'] | 'linked';
@@ -101,7 +101,7 @@ export function layoutDims(plan: PlanDims, ext: Rect, linked: LinkedDim[], o: La
       const f = figureAt(horiz ? x : x - LIFT, horiz ? y - LIFT : y, text, horiz ? 0 : -90);
       if (!free(f.box)) continue;
       taken.push(f.box);
-      item.figures.push(f);
+      item.figures.push({ ...f, seg: i });
     }
     out.push(item);
   }
@@ -119,7 +119,7 @@ export function layoutDims(plan: PlanDims, ext: Rect, linked: LinkedDim[], o: La
       const line: Box = [Math.min(a[0], b[0]) - 1, Math.min(a[1], b[1]) - 1, Math.max(a[0], b[0]) + 1, Math.max(a[1], b[1]) + 1];
       const figures = texts.map((text, i) => {
         const [x, y] = Q((c.pts[i] + c.pts[i + 1]) / 2);
-        return figureAt(horiz ? x : x - LIFT, horiz ? y - LIFT : y, text, horiz ? 0 : -90);
+        return { ...figureAt(horiz ? x : x - LIFT, horiz ? y - LIFT : y, text, horiz ? 0 : -90), seg: i };
       });
       if (!c.fixed && ((o.avoid ?? []).some((t) => hits(t, line)) || !figures.every((f) => free(f.box)))) continue;
       taken.push(...figures.map((f) => f.box));

@@ -1,0 +1,206 @@
+// Trying an automation draft out in the house (#429, over K9 #286), without a page: the places a draft can name in
+// plain words, what a typed name means, ready-made starts, the made-up events that try a trigger, and the report as
+// lines a person reads with what each line does to the simulated house. The rule itself is core's: resolveDraft
+// makes it and simulate runs it. Nothing here contacts Home Assistant.
+
+import { findPlace, seconds, type Draft, type ModelIndex, type Problem, type Resolved, type Thing } from '../core/automation-draft.ts';
+import { checkCondition, fmt, type SimInput, type SimReport } from '../core/automation-sim.ts';
+import { t } from './i18n.ts';
+
+export type Field = 'motion' | 'contact' | 'button' | 'dark' | 'target';
+export interface Entry { id: string; label: string }
+
+const domain = (e: string) => e.slice(0, e.indexOf('.'));
+const nice = (entity: string) => entity.replace(/^[a-z_]+\./, '').replace(/_/g, ' ').replace(/^./, (c) => c.toUpperCase());
+/** A name the model made up from where the thing stands in the file (an id), not one somebody gave it. */
+const unnamed = (x: Thing) => x.name === x.id || /(\.walls\[|\[\d+\]|:[a-z]+:\d+$)/.test(x.name);
+const isMotion = (x: Thing) => x.type === 'motion' || x.entities.some((e) => /^binary_sensor\..*(motion|occupancy|presence)/.test(e));
+const isLux = (e: string) => /^sensor\..*(illuminance|lux|light_level)/.test(e);
+const isPlace = (x: Thing) => x.kind === 'room' || x.kind === 'floor';
+const switchable = (x: Thing) => x.type === 'lamp' || x.entities.some((e) => /^(light|switch|fan|input_boolean|media_player)\./.test(e));
+
+function roomOf(ix: ModelIndex, x: Thing): Thing | undefined {
+  let p = x.parent ? ix.things.get(x.parent) : undefined;
+  for (let i = 0; p && p.kind !== 'room' && p.kind !== 'floor' && i < 6; i++) p = p.parent ? ix.things.get(p.parent) : undefined;
+  return p;
+}
+
+/** Every place and thing a draft can name, each with words of its own (never an id). */
+export function catalogue(ix: ModelIndex): Map<string, string> {
+  const base = new Map<string, { name: string; where: string }>();
+  for (const x of ix.things.values()) {
+    if (x.kind === 'building') continue;
+    const where = x.kind === 'floor' ? '' : roomOf(ix, x)?.name ?? '';
+    let name = x.name;
+    if (x.type === 'motion') name = t('Motion sensor');
+    else if (unnamed(x)) name = x.entities[0] ? nice(x.entities[0]) : x.kind === 'opening' ? (x.type === 'door' ? t('Door') : t('Window')) : x.type === 'lamp' ? t('Lamp') : t('Thing');
+    base.set(x.id, { name, where: where === name ? '' : where });
+  }
+  const count = new Map<string, number>();
+  for (const v of base.values()) count.set(v.name, (count.get(v.name) ?? 0) + 1);
+  const out = new Map<string, string>(), used = new Map<string, number>();
+  for (const [id, v] of base) {
+    let label = v.where && (count.get(v.name)! > 1 || ix.things.get(id)!.type === 'motion') ? `${v.name} (${v.where})` : v.name;
+    const n = (used.get(label) ?? 0) + 1;
+    used.set(label, n);
+    if (n > 1) label = `${label} ${n}`;
+    out.set(id, label);
+  }
+  return out;
+}
+
+/** What a field can name. */
+export function choices(ix: ModelIndex, cat: Map<string, string>, field: Field): Entry[] {
+  const inside = (x: Thing, ok: (y: Thing) => boolean) => ix.inside(x.id).some(ok);
+  const fits: Record<Field, (x: Thing) => boolean> = {
+    motion: (x) => (isPlace(x) ? inside(x, (y) => isMotion(y) && y.entities.length > 0) : isMotion(x) && x.entities.length > 0),
+    contact: (x) => (isPlace(x) ? inside(x, (y) => y.kind === 'opening' && y.entities.length > 0) : x.entities.some((e) => /^(binary_sensor|cover|lock)\./.test(e)) && !isMotion(x)),
+    button: (x) => !isPlace(x) && x.entities.some((e) => /^(event|binary_sensor|input_boolean|switch)\./.test(e)) && !isMotion(x) && x.kind === 'item',
+    dark: (x) => (isPlace(x) ? inside(x, (y) => y.entities.some(isLux)) : x.entities.some((e) => domain(e) === 'sensor')),
+    target: (x) => (isPlace(x) ? inside(x, (y) => y.type === 'lamp' && y.entities.length > 0) : switchable(x) && x.entities.length > 0),
+  };
+  const order = (x: Thing) => (x.kind === 'room' ? 0 : x.kind === 'floor' ? 1 : 2);
+  return [...ix.things.values()].filter((x) => x.kind !== 'building' && fits[field](x))
+    .sort((a, b) => order(a) - order(b) || cat.get(a.id)!.localeCompare(cat.get(b.id)!)).map((x) => ({ id: x.id, label: cat.get(x.id)! }));
+}
+
+export type Picked = { id: string } | { ask: Entry[] } | { none: Entry[] };
+
+/** What a typed name means for a field: one thing, a question (several), or nothing (with what is close). */
+export function pick(ix: ModelIndex, cat: Map<string, string>, field: Field, text: string): Picked {
+  const low = text.trim().toLowerCase();
+  const list = choices(ix, cat, field);
+  const entry = (id: string) => ({ id, label: cat.get(id)! });
+  const exact = list.filter((e) => e.label.toLowerCase() === low);
+  if (exact.length === 1) return { id: exact[0]!.id };
+  const named = list.filter((e) => ix.things.get(e.id)!.name.toLowerCase() === low);
+  if (named.length === 1) return { id: named[0]!.id };
+  if (named.length > 1) return { ask: named };
+  const found = findPlace(ix, text);
+  if ('id' in found) return cat.has(found.id) ? { id: found.id } : { none: [] };
+  if (found.error === 'ambiguous') return { ask: found.candidates.filter((id) => cat.has(id)).map(entry) };
+  const near = low ? list.filter((e) => e.label.toLowerCase().includes(low)).slice(0, 6) : [];
+  return near.length ? { ask: near } : { none: list.slice(0, 6) };
+}
+
+export const slug = (title: string): string => title.normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 64) || 'automation';
+
+export const emptyDraft = (): Draft => ({ format: 'home-studio-automation', version: 1, name: 'automation', trigger: [{ motion: '' }], conditions: [], actions: [{ turn_on: '' }] });
+
+/** Ready-made starts, from what this house has. */
+export function examples(ix: ModelIndex, cat: Map<string, string>): { label: string; draft: Draft }[] {
+  const out: { label: string; draft: Draft }[] = [];
+  const make = (label: string, trigger: Record<string, unknown>, target: string, conditions: Record<string, unknown>[] = [], wait?: string) =>
+    out.push({ label, draft: { ...emptyDraft(), title: label, name: slug(label), trigger: [trigger], conditions, actions: [{ turn_on: target, ...(wait ? { for: wait } : {}) }] } });
+  const rooms = choices(ix, cat, 'target').filter((e) => ix.things.get(e.id)!.kind === 'room');
+  const motion = new Set(choices(ix, cat, 'motion').map((e) => e.id));
+  const room = rooms.find((e) => motion.has(e.id));
+  if (room) make(t('Lights on motion: {place}', { place: room.label }), { motion: room.id }, room.id, [], '5m');
+  const door = choices(ix, cat, 'contact').find((e) => ix.things.get(e.id)!.type === 'door');
+  if (door && rooms.length) {
+    const near = ix.things.get(door.id)!.parent, target = rooms.find((r) => r.id === near) ?? rooms[0]!;
+    make(t('Lights when a door opens: {place}', { place: door.label }), { opened: door.id }, target.id, [{ between: ['sunset', 'sunrise'] }], '5m');
+  }
+  if (rooms[0]) make(t('Lights at sunset: {place}', { place: rooms[0].label }), { sun: 'sunset' }, rooms[0].id, [{ someone_home: true }]);
+  return out;
+}
+
+/** What is wrong, in words. `name` is what the reference is called. */
+export function problemText(p: Problem, name: string): string {
+  switch (p.code) {
+    case 'removed': return t('{name} is no longer in the house.', { name });
+    case 'unbound': return p.severity === 'warning' ? t('{name} has no Home Assistant entity, so it is left out.', { name }) : t('{name}: nothing here has a Home Assistant entity.', { name });
+    case 'empty': return t('{name} has nothing that fits.', { name });
+    case 'no-sensor': return t('{name} has no light level sensor.', { name });
+    case 'unsupported': return p.severity === 'warning' ? t('{name}: some of it cannot be used this way.', { name }) : t('{name} cannot be used this way.', { name });
+    default: return t('Something is missing or has a value that does not work.');
+  }
+}
+
+// ---- trying it out -----------------------------------------------------------------------------------
+
+export interface Situation {
+  date: string; minutes: number;                      // the panel's "Sun and time"
+  sunrise: string; sunset: string;
+  home: boolean;
+  lux: number;
+  /** Which trigger to try (they are alternatives). */
+  trigger: number;
+}
+
+const stamp = (date: string, minutes: number) => Date.parse(`${date}T00:00:00Z`) / 1000 + minutes * 60;
+const clockSec = (s: string) => Number(s.slice(0, 2)) * 3600 + Number(s.slice(3, 5)) * 60;
+
+/** The made-up events that set the chosen trigger off, at the panel's time (a clock or sun trigger: at its own). */
+export function scenario(rule: Record<string, any>, s: Situation): SimInput {
+  const triggers = rule.triggers as any[], tr = triggers[Math.min(s.trigger, triggers.length - 1)];
+  const states: Record<string, string | number> = { 'zone.home': s.home ? 1 : 0 };
+  for (const c of rule.conditions as any[]) if (c.condition === 'numeric_state') for (const e of [c.entity_id].flat()) if (e !== 'zone.home') states[e] = s.lux;
+  const longest = (rule.actions as any[]).reduce((sum, a) => sum + (a.delay !== undefined ? seconds(a.delay) : 0), 0);
+  const wait = tr.for ? seconds(tr.for) : 0;
+  let at = stamp(s.date, s.minutes), start = at;
+  const events: SimInput['events'] = [];
+  if (tr.trigger === 'state') {
+    const entity = tr.entity_id[0] as string;
+    const to = tr.to === undefined ? 'pressed' : String(tr.to);
+    const back = to === 'on' ? 'off' : to === 'off' ? 'on' : to === 'open' ? 'closed' : to === 'closed' ? 'open' : to === 'locked' ? 'unlocked' : to === 'unlocked' ? 'locked' : 'idle';
+    states[entity] = back;
+    events.push({ at: fmt(at), entity_id: entity, state: to });
+    // a sensor lets go a minute later (after any "for"); "no motion" and "closed" stay as they are
+    if (to === 'on' || to === 'open' || to === 'unlocked') events.push({ at: fmt(at + wait + 60), entity_id: entity, state: back });
+  } else {
+    const base = tr.trigger === 'time' ? clockSec(tr.at) : clockSec(tr.event === 'sunrise' ? s.sunrise : s.sunset) + (tr.offset ? seconds(tr.offset) : 0);
+    at = stamp(s.date, 0) + base;
+    start = at - 60;
+  }
+  return { start: fmt(start), until: fmt(at + wait + longest + 300), sun: { sunrise: s.sunrise, sunset: s.sunset }, states, events };
+}
+
+export interface Switch { entity: string; on: boolean; brightness?: number }
+export interface Line { at: string; kind: 'event' | 'trigger' | 'blocked' | 'call' | 'wait'; text: string; switches: Switch[] }
+
+const hm = (at: string) => at.slice(11, 19).replace(/:00$/, '');
+
+/** A condition of the draft in words (`name` gives a reference's words). */
+export function conditionText(c: Record<string, any>, name: (ref: string) => string): string {
+  const end = (x: string) => (x === 'sunset' ? t('sunset') : x === 'sunrise' ? t('sunrise') : x);
+  if (c.between) return t('it is between {from} and {to}', { from: end(c.between[0]), to: end(c.between[1]) });
+  if (c.dark !== undefined) return t('{name} is darker than {lux} lx', { name: name(c.sensor ?? c.dark), lux: c.below });
+  return c.nobody_home ? t('nobody is home') : t('someone is home');
+}
+
+/** The report in time order, in words, with what each line switches. `names`: entity → words. */
+export function timeline(report: SimReport, input: SimInput, r: Resolved, draft: Draft, names: (entity: string) => string, ref: (id: string) => string): Line[] {
+  const out: Line[] = [];
+  const line = (at: string, kind: Line['kind'], text: string, switches: Switch[] = []) => out.push({ at, kind, text: `${hm(at)}  ${text}`, switches });
+  const state = new Map(Object.entries(input.states ?? {}).map(([k, v]) => [k, String(v)]));
+  const sun = { sunrise: clockSec(input.sun!.sunrise!), sunset: clockSec(input.sun!.sunset!) };
+  const words = (v: string) => (v === 'on' ? t('on') : v === 'off' ? t('off') : v === 'open' ? t('open') : v === 'closed' ? t('closed') : v === 'pressed' ? t('pressed') : v);
+  for (const s of report.steps) {
+    if (s.kind === 'event') {
+      const e = s.entities![0]!, to = s.text.slice(s.text.lastIndexOf('→') + 1).trim();
+      state.set(e, to);
+      line(s.at, 'event', `${names(e)}: ${words(to)}`, [{ entity: e, on: to === 'on' || to === 'open' }]);
+    } else if (s.kind === 'trigger') line(s.at, 'trigger', (r.automation.conditions as any[]).length ? t('The automation starts: the conditions hold.') : t('The automation starts.'));
+    else if (s.kind === 'restart') line(s.at, 'trigger', t('Triggered again: the wait starts over.'));
+    else if (s.kind === 'ignored') line(s.at, 'blocked', t('Triggered again while it runs: ignored.'));
+    else if (s.kind === 'blocked') {
+      const failed = (r.automation.conditions as any[]).flatMap((c, i) => (checkCondition(c, { t: Date.parse(s.at + 'Z') / 1000, states: state, ...sun }).ok ? [] : [conditionText(draft.conditions[i]!, ref)]));
+      line(s.at, 'blocked', t('Nothing happens: not true that {what}.', { what: failed.join(t(' and ')) }));
+    } else if (s.kind === 'call') {
+      const service = /\.(turn_on|turn_off|toggle)\)$/.exec(s.text)![1]!, brightness = / at (\d+)% \(/.exec(s.text)?.[1];
+      const switches = s.entities!.map((e) => {
+        const on = service === 'turn_on' || (service === 'toggle' && state.get(e) !== 'on');
+        state.set(e, on ? 'on' : 'off');
+        return { entity: e, on, ...(on && brightness ? { brightness: Number(brightness) } : {}) };
+      });
+      const list = s.entities!.map(names).join(', ');
+      line(s.at, 'call', switches.every((x) => x.on) ? (brightness ? t('Turns on {list} at {pct}%', { list, pct: brightness }) : t('Turns on {list}', { list }))
+        : switches.every((x) => !x.on) ? t('Turns off {list}', { list }) : t('Toggles {list}', { list }), switches);
+    } else if (s.kind === 'wait') {
+      const until = /until (\d\d:\d\d(:\d\d)?)/.exec(s.text)![1]!;
+      line(s.at, 'wait', t('Waits until {time}', { time: until.replace(/:00$/, '') }));
+    }
+  }
+  return out;
+}

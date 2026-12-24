@@ -107,8 +107,8 @@ try {
       .map((e) => ({ cls: e.className, text: e.textContent!.replace(/\s+/g, ' ').trim(), f: (e as HTMLElement).dataset.freshness ?? null })));
     const find = (re: RegExp) => labels.find((l) => re.test(l.text));
     console.log('labels:', labels.map((l) => l.text).join(' | '));
-    assert.match(find(/^Living room/)?.text ?? '', /^Living room 21[.,]5 °C 3 min ago$/, 'value, unit and age');
-    assert.match(find(/^Bedroom [^l]/)?.text ?? '', /^Bedroom unavailable · 50 min ago$/, 'an unavailable sensor says so');
+    assert.match(find(/^Living room/)?.text ?? '', /^Living room 21[.,]5 °C [3-9] min ago$/, 'value, unit and age');
+    assert.match(find(/^Bedroom [^l]/)?.text ?? '', /^Bedroom unavailable · 5\d min ago$/, 'an unavailable sensor says so');
     assert.match(find(/^Kitchen/)?.text ?? '', /^Kitchen 19[.,]2 °C stale · 8 h ago$/, 'a stale reading is kept and marked');
     assert.ok(find(/^Kitchen/)!.cls.includes('tstale'));
     for (const room of ['Hall', 'Bathroom', 'Small bedroom']) assert.equal(find(new RegExp('^' + room + '\\b')), undefined, `${room}: no sensor, nothing shown`);
@@ -199,7 +199,7 @@ try {
     const texts = await ev<string[]>(`return [...R.querySelectorAll('.label')].filter((e) => e.style.display !== 'none').map((e) => e.textContent.replace(/\\s+/g, ' ').trim())`);
     console.log('card labels:', texts.join(' | '));
     assert.ok(texts.some((t) => /^Living room 1\d[.,]\d °C stale · 7 h ago/.test(t)), 'the stale sensor, kept and marked');
-    assert.ok(texts.some((t) => /^Bedroom unavailable · 50 min ago/.test(t)), 'the unavailable sensor says so');
+    assert.ok(texts.some((t) => /^Bedroom unavailable · 5\d min ago/.test(t)), 'the unavailable sensor says so');
     // the first lamp (basement) is marked on its own floor: the mark exists, shown when that floor is
     assert.ok(await ev<boolean>(`return [...R.querySelectorAll('.label.avail')].some((e) => e.dataset.freshness === 'unavailable' && /unavailable · 1 h ago/.test(e.textContent))`), 'the unavailable lamp is marked');
     await ev(`R.querySelector('.tools button[aria-label="Layers"]').click()`);

@@ -3,8 +3,9 @@
 import type { HouseDocument } from '../document.ts';
 import { OpError, type RoomT } from '../edit-ops.ts';
 import { buildupRaw } from '../buildup.ts';
+import { setHa } from './ha-none.ts';
 
-export const ROOM_SET_FIELDS = ['name', 'material', 'area', 'temperature', 'humidity', 'buildup'] as const;
+export const ROOM_SET_FIELDS = ['name', 'material', 'area', 'temperature', 'humidity', 'buildup', 'ha'] as const;
 
 export function setRoom(doc: HouseDocument, t: RoomT, f: Record<string, unknown>) {
   const given = Object.keys(f).filter((k) => f[k] !== undefined);
@@ -22,6 +23,7 @@ export function setRoom(doc: HouseDocument, t: RoomT, f: Record<string, unknown>
       changed[k] = null;
       continue;
     }
+    if (k === 'ha') { setHa(doc, path, v); changed[k] = v; continue; }
     if (k === 'buildup') {                               // its own floor build-up (#37), over the floor's
       const b = buildupRaw(v, 'buildup', (m) => { throw new OpError(m, k); });
       doc.set([...path, k], b);

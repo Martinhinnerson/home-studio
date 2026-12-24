@@ -15,8 +15,10 @@ import { buildId } from '../export/twin.ts';
 import { h } from './panel.ts';
 import { PairBuilder, type Pair } from './render-build.ts';
 import { SimulatedStates } from './render-sim.ts';
-import { simPanel } from './render-panel.ts';
+import { simPanel, syncBoxes } from './render-panel.ts';
+import { AutomationTry } from './render-automation.ts';
 import { sunPlace, sunSection, type SunSection } from './render-sun.ts';
+import { choiceForDate, seasonDate, seasonSection, seasonSpec, type SeasonChoice, type SeasonSection } from './render-season.ts';
 import { viewerModule, viewerKind } from './render-viewer.ts';
 import { GRAPHICS, graphicsFrom, graphicsOptions, levelInUse, loweredBecause, type Graphics } from './render-graphics.ts';
 import { LiveSession, haAvailability, houseKey, type HaAvailability } from './render-live.ts';
@@ -81,6 +83,13 @@ export class RenderMode {
   private focusBack: Element | null = null;
   /** The twin layers on (#242); kept across rebuilds while Render is open. */
   layers: TwinLayer[] = ['lighting'];
+  /** The simulated season (#455); kept across rebuilds while Render is open. */
+  season: SeasonChoice = 'off';
+  private seasonUi: SeasonSection | null = null;
+  private seasonFrame = 0;
+  /** The automation draft (#429); kept while Render is open. */
+  private automation: AutomationTry | null = null;
+  private automationHouse = '';
 
   constructor(private host: RenderHost) {
     // a change to the draft while Render is shown (an autosave restore, a script): build again
@@ -130,6 +139,7 @@ export class RenderMode {
     this.floor = 'all';
     this.mounts = 0;
     this.source = 'simulated';
+    this.season = 'off';
     this.ha = null;
     this.focusBack = document.activeElement;
     for (const s of INERT) document.querySelector(s)?.setAttribute('inert', '');
@@ -151,6 +161,9 @@ export class RenderMode {
     this.viewer?.dispose();
     this.viewer = null;
     this.sim = null;
+    cancelAnimationFrame(this.seasonFrame);
+    this.automation?.dispose();
+    this.automation = null;
     this.builder?.dispose();
     this.builder = null;
     if (this.url) URL.revokeObjectURL(this.url);
@@ -368,6 +381,7 @@ export class RenderMode {
     this.url = URL.createObjectURL(new Blob([pair.glb as BlobPart], { type: 'model/gltf-binary' }));
     const site = this.host.ed.house?.site;
     const place = sunPlace(site);
+    this.automation?.reset();                            // the states copied over are the person's, not a try-out's
     const prev = this.sim;
     const sim = new SimulatedStates(pair.twin, place);
     if (prev) {
@@ -410,6 +424,7 @@ export class RenderMode {
     this.shownView = view;
     this.shownPair = pair;
     this.message(null);
+    this.applySeason();
     this.buildInfo = t('Draft build {expect} · {ms} ms', { expect, ms: Math.round(pair.ms) }) + (this.kind === 'stub' ? t(' · preview renderer') : '');
     this.drawQuality();
     this.drawSource();
@@ -444,6 +459,7 @@ export class RenderMode {
     if (!this.active || !this.stage) return;
     if (to === 'live' && !this.ha?.ok) return;
     if (to === this.source && (to === 'simulated' || this.live)) return;
+    this.automation?.reset();                            // a try-out is of simulated states only
     this.closeLive();
     this.source = to;
     if (to === 'live' && this.ha?.ok) {
@@ -460,7 +476,39 @@ export class RenderMode {
     }
     this.viewer?.setStates(this.live ? this.live.states : this.sim);
     this.viewer?.setActions(null);
+    this.applySeason();                                  // a season is simulated only: Live shows the real states
     this.drawSource(notice);
+  }
+
+  // --- the simulated season (#455) ----------------------------------------------------------------------
+  /** Choose a season. A named one moves "Sun and time" to a date in that season. */
+  setSeasonChoice(choice: SeasonChoice): void {
+    if (choice !== 'off') this.automation?.reset();
+    this.season = choice;
+    const sim = this.sim;
+    if (sim) {
+      const date = seasonDate(choice, sim.settings.date, sim.place.latitude);
+      if (date !== sim.settings.date) this.sun?.setDate(date);
+    }
+    this.applySeason();
+  }
+
+  private dateChanged(what: 'date' | 'time'): void {
+    this.automation?.timeChosen();
+    if (what === 'date') this.season = choiceForDate(this.season, this.sim!.settings.date, this.sim!.place.latitude);
+    if (this.season === 'off') return;
+    // a dragged time slider: once a frame is enough
+    cancelAnimationFrame(this.seasonFrame);
+    this.seasonFrame = requestAnimationFrame(() => this.applySeason());
+  }
+
+  private applySeason(): void {
+    const v = this.viewer, sim = this.sim;
+    const spec = sim && this.source === 'simulated' ? seasonSpec(this.season, sim.now()) : null;
+    if (v && (spec || v.getSeason?.())) v.setSeason?.(spec);
+    this.seasonUi?.draw(this.season, v?.getSeason?.() ?? null);
+    const states = this.stage?.querySelector<HTMLFieldSetElement>('.render-states');
+    if (states) states.disabled = !!spec;
   }
 
   private closeLive(): void {
@@ -489,14 +537,24 @@ export class RenderMode {
     if (live && this.live) box.replaceChildren(this.live.panel);
     else if (this.sim && this.viewer) box.replaceChildren(this.simEl ??= this.makeSimPanel(this.sim));
     else box.replaceChildren();
+    this.applySeason();                                  // the panel may be new
     if (notice) box.prepend(h('p', { class: 'render-live-notice', 'data-live': 'notice' }, notice));
   }
 
   private makeSimPanel(sim: SimulatedStates): HTMLElement {
     const site = this.host.ed.house?.site;
-    this.sun = sunSection(sim, this.host.ed.house ?? null, site?.latitude != null && site.longitude != null);
+    this.sun = sunSection(sim, this.host.ed.house ?? null, site?.latitude != null && site.longitude != null, (what) => this.dateChanged(what));
     this.sun.setFloor(this.floor);
-    return simPanel(sim, this.sun.el);
+    this.seasonUi = seasonSection((choice) => this.setSeasonChoice(choice));
+    // the draft stays through rebuilds of the same house; another house starts an empty one
+    if (this.automation && this.automationHouse !== this.houseKey()) { this.automation.dispose(); this.automation = null; }
+    this.automationHouse = this.houseKey();
+    this.automation ??= new AutomationTry({
+      ed: this.host.ed, sim: () => (this.source === 'simulated' ? this.sim : null),
+      starting: () => { if (this.season !== 'off') this.setSeasonChoice('off'); },
+      changed: () => { if (this.simEl && this.sim) syncBoxes(this.simEl, this.sim); this.sun?.sync(); },
+    });
+    return simPanel(sim, this.sun.el, this.seasonUi.el, this.automation.el);
   }
 
   private floors(floors: Record<string, { name?: string }>, v: HouseViewer): void {

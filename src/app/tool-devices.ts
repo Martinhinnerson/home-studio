@@ -41,7 +41,7 @@ export class DevicesTool extends Tool {
         return;
       }
       const kinds = this.category === 'lamp' ? LAMP_KINDS : this.category === 'device' ? DEVICE_KINDS : [];
-      kind.replaceChildren(...kinds.map(k => new Option(t(k), k)));
+      kind.replaceChildren(...kinds.map(k => new Option(k === 'listening' ? t('Listening place') : t(k), k)));
       kind.parentElement!.hidden = !kinds.length;
       kind.value = kinds.some(k => k === this.kind) ? this.kind : kinds[0] ?? '';
       this.kind = kind.value;
@@ -174,6 +174,7 @@ export class DevicesTool extends Tool {
     } else if (this.category === 'device') cmd = { op: 'device.add', floor, kind, at };
     else cmd = { op: 'sensor.add', floor, kind: this.category as 'motion' | 'leak' | 'power', at };
     const id = this.commit([cmd])?.[0]?.id;
+    if (id && this.category === 'device' && kind === 'listening' && this.vp.mode !== 'plan') this.ov.note(t('A listening place is shown in Plan only, not in 3D.'), 'info');
     if (id) {
       this.first = null;
       this.ed.select(this.ed.selectionFrom(cmd.op === 'sensor.add' ? { src: id } : { uid: id }));
