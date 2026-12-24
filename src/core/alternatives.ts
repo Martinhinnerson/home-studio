@@ -19,6 +19,11 @@ export interface Alternative {
   adopted?: { at: string; revision: string };
   partial?: { at: string; revision: string; adopted: string[] };   // some elements adopted (--only); the rest remain, rebased on that revision
   trial?: { set: string; layout: string };   // one layout of a trial set (P3, #312): adopted only onto its own base revision
+  // Q6 (#328) · its place on the physical timeline: `done` (built on `date`, already in the house file), or a future
+  // phase `scheduled`, `approved` or `proposed` for `planned`. Without `status` it is a design idea, not on the timeline.
+  status?: 'done' | 'scheduled' | 'approved' | 'proposed';
+  date?: string;               // YYYY, YYYY-MM or YYYY-MM-DD: when it was built (status done)
+  planned?: string;            // the same: when it is planned (a future phase)
 }
 export const ALT_NAME = /^[A-Za-z0-9][\w.-]{0,60}$/;
 export class AltError extends Error { constructor(message: string, readonly code: 'invalid_input' | 'not_found' | 'exists' | 'stale' | 'conflict') { super(message); } }

@@ -1044,6 +1044,39 @@ removed walls, openings, rooms and items are demolished, added ones new, changed
 its build or its Home Assistant bindings changes until the alternative is adopted. See `renovation` and
 `drawing --phase` in docs/agent-guide.md.
 
+### Physical timeline (Q6, #328)
+
+The house file is the present. Its dated history and future come from three places, nothing guessed:
+
+```yaml
+timeline:
+  built: 1974                                   # original construction: YYYY, YYYY-MM or YYYY-MM-DD
+  events:
+    - {date: 2010-04, note: kitchen refitted}   # a change known only as a note (no geometry)
+```
+
+- An alternative (`<house>.alts/<name>.yaml`) goes on the timeline with `status` and a date: `status: done` with
+  `date` (built then, and already adopted into the house file), or `status: scheduled|approved|proposed` with
+  `planned`. An alternative without `status` is a design idea, not on the timeline.
+  `home-studio timeline <house> mark <alt> --status done --date 2019-05` (or `--planned 2031-04`) sets them;
+  `home-studio timeline <house> built 1974` sets `timeline.built`.
+- `installs:` histories (#319) say which device was in each place when.
+
+`houseAt(text, phases, at)` (`src/core/timeline.ts`) is the house at the end of `at`: every done alternative dated after
+it taken back (its change merged back, alt -> base, latest first), each place's device then installed made current, and
+every future phase planned by then taken on in date order. What it cannot know it lists in `unknowns` and does not
+invent: a done change edited again later (the reconstruction stops there), a note-only event after `at`, a place
+with no device recorded yet, a phase that conflicts, a done alternative without a date. Anything not recorded is
+assumed to have stood since `built`. Every element a future phase adds is tagged by its mark id (`tags`: phase, status,
+planned); the ones only `proposed` (not approved or scheduled) are also in `proposals`, which `drawing` draws dashed
+and pale (`phase.proposals`, `data-proposal="1"`). Nothing is written: the house file, its build and what is published
+stay byte-identical.
+
+```
+home-studio timeline <house> [--json]                                   # events, oldest first
+home-studio timeline <house> --at 2031-06 [-o plan.svg|png|glb] [--floor F] [--json]
+```
+
 ## Where things are: `src`
 
 Every wall, door, room, stair and movable thing in the built model knows where it comes from in the house file, as a short path: `ground.walls[3]` (the fourth wall of the floor with id `ground`), `ground.walls[3].openings[0]`, `ground.rooms[1]`, `ground.furniture[4]`, `site.outdoor[2]`, `site.features[1]` (`site.features[1].gates[0]`), `roof.roofs[0]` (a roof on the roof level `roof`; `site.roofs[0]` in an older file). The editor finds the lines to change by it.

@@ -2720,6 +2720,26 @@
   "twin": {
    "type": "object",
    "description": "extra data passed through to the viewer (House.extra)"
+  },
+  "timeline": {
+   "type": "object",
+   "description": "the dated physical history of the house (Q6, #328): when it was built and past changes not recorded as alternatives",
+   "properties": {
+    "built": {"anyOf": [{"type": "string", "pattern": "^\\d{4}(-\\d{2}(-\\d{2})?)?$"}, {"type": "integer"}], "description": "original construction: YYYY, YYYY-MM or YYYY-MM-DD"},
+    "events": {
+     "type": "array",
+     "items": {
+      "type": "object",
+      "properties": {
+       "date": {"anyOf": [{"type": "string", "pattern": "^\\d{4}(-\\d{2}(-\\d{2})?)?$"}, {"type": "integer"}]},
+       "note": {"type": "string"}
+      },
+      "required": ["date", "note"],
+      "additionalProperties": false
+     }
+    }
+   },
+   "additionalProperties": false
   }
  },
  "additionalProperties": false,

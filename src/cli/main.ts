@@ -79,6 +79,7 @@ const USAGE = `usage:
   home-studio capture <house.yaml> import <scan.json|plan.csv>|list|confirm <id> [value]|adopt  (assisted capture: suggestions from a room scan or measured plan, adopted as an alternative)
   home-studio snapshot <house> [create --name N|list|diff <id>|restore <id> [--to P]|prune --keep N]  (named snapshots, restore as a copy)
   home-studio alt create|list|compare|adopt|apply-preview <house.yaml> ...  (design alternatives against a base revision, compare, adopt)
+  home-studio timeline <house.yaml> [--at 2031-06 [-o plan.png|.glb]]  (dated past and planned changes; the house at a date; timeline --help)
   home-studio trial run|compare|list|adopt|propose|discard <house.yaml> <set> ...  (isolated layout trials from one revision: compare clearance, collisions, storage, structure)
   home-studio coverage <house.yaml> [--floor F] [--kind motion|camera] [--json]  (sensor/camera coverage per room, candidate positions)
   home-studio task    <list|show|add|take|note|done|drop|next> ...  (task --help)
@@ -203,6 +204,7 @@ async function main() {
   if (cmd === 'constraints') { process.exitCode = await (await import('./constraints.ts')).runConstraints(rest); return; }
   if (cmd === 'collection') { process.exitCode = await (await import('./collection.ts')).runCollection(rest); return; }
   if (cmd === 'inspect') return (await import('./inspect.ts')).runInspect(rest);
+  if (cmd === 'timeline') { process.exitCode = await (await import('./timeline.ts')).runTimeline(rest); return; }   // Q6 (#328)
   if (cmd === 'renovation') { process.exitCode = await (await import('./renovation.ts')).runRenovation(rest); return; }
   if (cmd === 'drawing') return (await import('./drawing.ts')).runDrawing(rest);
   if (cmd === 'section') { process.exitCode = await (await import('./section.ts')).runSection(rest); return; }

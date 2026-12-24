@@ -53,8 +53,9 @@ export interface DrawingOptions {
   date?: Date | string;      // the title block's date (default today)
   electrical?: boolean;      // the electrical plan (#232): points, lamps, switch links, circuits legend (floors only)
   /** A renovation phase (#231): 'demolition' marks what is demolished (cross-hatched, dashed outline), 'proposed'
-   *  what is new (hatched, heavy solid outline). The marks are on this house's ids (src/core/renovation.ts). */
-  phase?: { view: 'demolition' | 'proposed'; marks: PhaseMarks };
+   *  what is new (hatched, heavy solid outline). The marks are on this house's ids (src/core/renovation.ts).
+   *  `proposals` (Q6, #328): the new elements that are only proposed, not approved: dashed outline, paler fill. */
+  phase?: { view: 'demolition' | 'proposed'; marks: PhaseMarks; proposals?: PhaseMarks };
   /** The preset this look came from (#228; src/export/presets.ts resolves one into layers and style). */
   preset?: string;
   /** Room fill and wall and furniture tone (#228); default the plan's own. */
@@ -414,10 +415,12 @@ function phaseOverlay(S: Sheet, f: Floor, ph: NonNullable<DrawingOptions['phase'
     return { L, at: (s: number, v: number): P => [l.from[0] + u[0] * s + n[0] * v, l.from[1] + u[1] * s + n[1] * v] };
   };
   // a band across a wall from s0 to s1 along it, hatched at 45°, one way or both
-  const band = (l: WallLine, s0: number, s1: number, data: string, fill: string, both: boolean, cross = false) => {
+  const pr = ph.proposals, tentative = (list: keyof PhaseMarks, id: string) => !demo && !!pr?.[list].includes(id);
+  const PDASH = ' stroke-dasharray="2 1"';
+  const band = (l: WallLine, s0: number, s1: number, data: string, fill: string, both: boolean, cross = false, prop = false) => {
     const { at } = local(l), h = l.thickness / 2 + (cross ? .05 : 0);
-    S.push(`<g data-phase="${kind}" ${data}>`);
-    S.push(`<polygon points="${pts([at(s0, -h), at(s1, -h), at(s1, h), at(s0, h)])}" fill="${fill}" stroke="${col}" stroke-width="${demo ? .35 : .5}"${dash}/>`);
+    S.push(`<g data-phase="${kind}" ${data}${prop ? ' data-proposal="1"' : ''}>`);
+    S.push(`<polygon points="${pts([at(s0, -h), at(s1, -h), at(s1, h), at(s0, h)])}" fill="${prop ? '#eef4fa' : fill}" stroke="${col}" stroke-width="${demo ? .35 : .5}"${prop ? PDASH : dash}/>`);
     const step = .12, span = 2 * h;
     for (const dir of both ? [1, -1] : [1]) {
       for (let u = s0 - span; u < s1; u += step) {
@@ -430,7 +433,7 @@ function phaseOverlay(S: Sheet, f: Floor, ph: NonNullable<DrawingOptions['phase'
     if (cross) { S.line(toSheet(at(s0, -h)), toSheet(at(s1, h)), .25, col); S.line(toSheet(at(s0, h)), toSheet(at(s1, -h)), .25, col); }
     S.push('</g>');
   };
-  for (const l of lines) if (walls.has(l.src)) band(l, 0, local(l).L, `data-wall="${esc(l.src)}"`, demo ? '#fff' : '#dbe8f5', demo);
+  for (const l of lines) if (walls.has(l.src)) band(l, 0, local(l).L, `data-wall="${esc(l.src)}"`, demo ? '#fff' : '#dbe8f5', demo, false, tentative('walls', l.src));
   for (const op of planOpenings(f.walls, lines)) {
     const id = `${op.wall}:${op.index}`;
     if (!opens.has(id) || (!demo && walls.has(op.wall))) continue;   // a new wall's openings are part of it
@@ -438,20 +441,23 @@ function phaseOverlay(S: Sheet, f: Floor, ph: NonNullable<DrawingOptions['phase'
     if (demo) band(l, op.a, op.b, `data-opening="${esc(id)}"`, 'none', false, true);
     else {
       const { at } = local(l), h = l.thickness / 2 + .06;
-      S.push(`<polygon data-phase="new" data-opening="${esc(id)}" points="${pts([at(op.a, -h), at(op.b, -h), at(op.b, h), at(op.a, h)])}" fill="none" stroke="${NEW}" stroke-width=".6"/>`);
+      const prop = tentative('openings', id);
+      S.push(`<polygon data-phase="new" data-opening="${esc(id)}"${prop ? ' data-proposal="1"' : ''} points="${pts([at(op.a, -h), at(op.b, -h), at(op.b, h), at(op.a, h)])}" fill="none" stroke="${NEW}" stroke-width=".6"${prop ? PDASH : ''}/>`);
     }
   }
   const rooms = new Set(ph.marks.rooms);
   for (const r of f.rooms) {
     if (!rooms.has(`${f.id}/${r.key}`)) continue;
     const outlines: P[][] = r.points ? [r.points as P[]] : r.rects.map(([x, y, u, v]) => [[x, y], [u, y], [u, v], [x, v]] as P[]);
-    for (const q of outlines) S.push(`<polygon data-phase="${kind}" data-room-phase="${esc(r.key)}" points="${pts(q)}" fill="none" stroke="${col}" stroke-width="${demo ? .3 : .45}"${demo ? ' stroke-dasharray="3 1.5"' : ''}/>`);
+    const prop = tentative('rooms', `${f.id}/${r.key}`);
+    for (const q of outlines) S.push(`<polygon data-phase="${kind}" data-room-phase="${esc(r.key)}"${prop ? ' data-proposal="1"' : ''} points="${pts(q)}" fill="${prop ? '#eef4fa' : 'none'}"${prop ? ' fill-opacity=".5"' : ''} stroke="${col}" stroke-width="${demo ? .3 : .45}"${demo ? ' stroke-dasharray="3 1.5"' : prop ? PDASH : ''}/>`);
   }
   const items = new Set(ph.marks.items);
   for (const it of f.furniture) {
     if (!items.has(it.src)) continue;
     const b: Rect | undefined = it.rect ?? (it.at ? [it.at[0] - .3, it.at[1] - .3, it.at[0] + .3, it.at[1] + .3] : undefined);
-    if (b) S.push(`<polygon data-phase="${kind}" data-item="${esc(it.src)}" points="${pts([[b[0], b[1]], [b[2], b[1]], [b[2], b[3]], [b[0], b[3]]])}" fill="none" stroke="${col}" stroke-width=".3"${dash}/>`);
+    const prop = tentative('items', it.src);
+    if (b) S.push(`<polygon data-phase="${kind}" data-item="${esc(it.src)}"${prop ? ' data-proposal="1"' : ''} points="${pts([[b[0], b[1]], [b[2], b[1]], [b[2], b[3]], [b[0], b[3]]])}" fill="none" stroke="${col}" stroke-width=".3"${prop ? PDASH : dash}/>`);
   }
   // the legend, top left inside the frame
   const x = FRAME + 3, y = FRAME + 9;
@@ -462,6 +468,10 @@ function phaseOverlay(S: Sheet, f: Floor, ph: NonNullable<DrawingOptions['phase'
     if (demo) S.line([x + i * 2, y - 2.6], [x + i * 2 + 1.6, y + .8], .15, col);
   }
   S.text([x + 11, y], demo ? 'To be demolished (dashed, cross-hatched); new work not shown' : 'New (heavy outline, hatched); demolished work not shown', 2.4, { anchor: 'start', fill: INK });
+  if (pr && Object.values(pr).some((l) => l.length)) {
+    S.push(`<rect x="${x}" y="${y + 2.4}" width="9" height="3.4" fill="#eef4fa" stroke="${col}" stroke-width=".5"${PDASH}/>`);
+    S.text([x + 11, y + 5], 'Proposal, not approved (dashed, pale)', 2.4, { anchor: 'start', fill: INK });
+  }
   S.push('</g>');
 }
 
