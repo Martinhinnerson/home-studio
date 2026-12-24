@@ -74,6 +74,7 @@ export async function build(house: House, opts: BuildOptions): Promise<BuildResu
     });
     const ctx: ThingContext = { house, floor: fs, z: fs.z, zBase: 0, ground: false, mats, readFile: opts.readFile };
     for (const it of [...fs.furniture, ...fs.devices]) {
+      if (it.kind === 'listening') continue;   // a listening position is a plan/CLI annotation (#325), never a 3D object
       const r = await buildThing(it, ctx);
       fb.objects.push(...r.nodes);
       if (r.exterior) fb.exterior.push(...r.exterior);

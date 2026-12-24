@@ -442,6 +442,10 @@ A `path` or `driveway` may carry a vertical profile: `profile: {stations: [{at: 
 `bun src/cli/main.ts query <house.yaml> profile <path id|name> [--step 1] [--json]` prints chainage, z, slope % and violations (rows at every `--step` m and at each station, landing and point). Outside the first and last station the path follows the solved terrain.
 With `site.terrain` the graded stretch is also a ground control (the centre line and both edges, so the ground is level across the path) and the terrain meets it with side slopes. Not yet: edit ops for `profile`, cross-slope, editor UI, retaining walls generated beside a path. Code: `src/geom/path-profile.ts`.
 
+## Spatial audio (`audio`, Q3 #325, first slice)
+
+`bun src/cli/main.ts audio <house.yaml> [--floor F] [--room R] [--states f.json] [--json]`: speakers are devices (or furniture) with `kind: speaker`, listening positions are devices with `kind: listening` (see docs/format.md, Devices). Per listening position, for the speakers in its room: distance (3-D), angle from its facing (positive left), the speaker's off-axis angle, and blocked paths (a wall, naming its `src`; a door/open passage is clear, a window is not; or an item taller than 1.2 m, naming it). Per stereo `pair`: included angle (ideal ~60°), L/R distance difference, time offset (ms at 343 m/s) and level difference (dB, inverse distance). All of it is labelled an estimate. `--states` reads media_player states (a map, a list of `{entity_id, state, attributes}` or `{states: [...]}`) and prints them in a separate "Reported by Home Assistant" section (`reported` in JSON), never mixed in. Plan overlay: `drawing <house> --floor F --audio --out x.png` (layer `audio`, off by default). Code: `src/core/audio.ts`, `src/cli/audio.ts`, `src/export/audio-plan.ts`.
+
 ## Sensor coverage (`coverage`, H5 #264, first slice)
 
 `bun src/cli/main.ts coverage <house.yaml> [--floor F] [--kind motion|camera] [--threshold PCT] [--cell M] [--json]` reports per room the share of floor

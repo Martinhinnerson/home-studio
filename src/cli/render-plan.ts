@@ -91,7 +91,7 @@ function union(rs: Rect[]): Rect | undefined {
 function audit(f: Floor, layers: Layer[]) {
   const omitted: Note[] = [], approximate: Note[] = [];
   if (layers.includes('furniture') || layers.includes('devices')) {
-    const items = [...(layers.includes('furniture') ? f.furniture : []), ...(layers.includes('devices') ? f.devices : [])];
+    const items = [...(layers.includes('furniture') ? f.furniture : []), ...(layers.includes('devices') ? f.devices.filter(d => d.kind !== 'listening') : [])];
     for (const it of items) {
       const id = it.uid, footprint = floorItemFootprint(it);
       if (!footprint) omitted.push({ kind: 'item', id, reason: 'no position or size' });
@@ -138,7 +138,7 @@ export function planLayers(f: Floor, layers: Layer[]): string {
   }
   const furniture = has('furniture') || has('devices') ? itemSvg({
     ...f, furniture: has('furniture') ? f.furniture : [], stairs: has('furniture') ? f.stairs : [], wells: has('furniture') ? f.wells : [],
-    devices: has('devices') ? f.devices : [],
+    devices: has('devices') ? f.devices.filter(d => d.kind !== 'listening') : [],
   }) : '';
   const walls = has('walls') ? wallSvg(f) : '';
   return `<g transform="scale(1 -1)">${rooms.join('')}${furniture}${walls}${has('devices') ? devicesSvg(f) : ''}${names.join('')}</g>`;

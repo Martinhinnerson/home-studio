@@ -1123,7 +1123,7 @@ export const LAMP_EXTRA_KEYS = ['color', 'sag', 'mesh', 'light', 'entity_down', 
 /** Does a lamp of this kind face a side? A strip does (`dir: out`). */
 const faces = (kind: string) => FACING_LAMPS.includes(kind) || kind === 'strip';
 export const LIGHT_TYPES = ['POINT', 'SPOT', 'AREA', 'SUN'];
-export const DEVICE_KINDS = ['screen', 'speaker', 'running', 'heat', 'fridge', 'meter', 'turntable', 'water', 'charger', 'car', 'lift', 'heatpump', 'mower', 'slide', 'camera'] as const;
+export const DEVICE_KINDS = ['screen', 'speaker', 'running', 'heat', 'fridge', 'meter', 'turntable', 'water', 'charger', 'car', 'lift', 'heatpump', 'mower', 'slide', 'camera', 'listening'] as const;
 /** The viewer's extra keys of a device (DEVICE_KEYS in geom/furniture.ts) and its paint, which device.add and device.set pass on. */
 export const DEVICE_EXTRA_KEYS = ['presence', 'lock', 'navigate', 'tap', 'boost', 'hot_water', 'supply', 'label', 'activity', 'location', 'tilt',
   'alert', 'alert_text', 'steam', 'remaining', 'status', 'lift', 'slide', 'dir', 'charging', 'fov', 'range', 'material', 'facing', 'frame', 'soft', 'metal', 'dark', 'glass'] as const;

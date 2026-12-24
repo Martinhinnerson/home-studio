@@ -782,7 +782,8 @@ Devices are furniture with an `entity` and a `kind` *(viewer)*. A device may hav
 | kind | entity | the viewer shows |
 |---|---|---|
 | `screen` | media_player | the screen glows while playing (use `type: tv`) |
-| `speaker` | media_player | rings of sound while playing |
+| `speaker` | media_player | rings of sound while playing. For the audio planner (#325) it also takes `height` (acoustic centre, m; default 1.0), `facing` (degrees ccw from east; else `rot`), `pair` (an id shared by a stereo pair) and `role` (`left`, `right`, `center`, `sub`, `surround`) |
+| `listening` | none | a listening position for the audio planner (`at`, `height` default 1.1 m, `facing`, optional `room`); it needs no `type`. It is never built in 3D and nothing is exported |
 | `running` | binary_sensor / switch | a status light while on; `steam: true` also sends up steam; `remaining: sensor.…` (minutes left) and `status: sensor.…` (its programme's state) |
 | `heat` | climate | a warm glow while heating (`type: radiator`) |
 | `fridge`, `meter` | any | tap for details |

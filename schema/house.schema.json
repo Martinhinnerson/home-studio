@@ -305,7 +305,8 @@
          "lift",
          "heatpump",
          "mower",
-         "camera"
+         "camera",
+         "listening"
         ]
        },
        "r": {
@@ -1368,7 +1369,8 @@
           "lift",
           "heatpump",
           "mower",
-          "camera"
+          "camera",
+          "listening"
          ]
         },
         "r": {
@@ -1525,9 +1527,6 @@
       "type": "array",
       "items": {
        "type": "object",
-       "required": [
-        "type"
-       ],
        "properties": {
         "confirmed": {"$ref": "#/$defs/certainty", "description": "quantities a person measured or confirmed (#362): the truth, never changed without unlock"},
         "guessed": {"$ref": "#/$defs/certainty", "description": "quantities that are rough estimates (#362): to be corrected when better information appears"}, "provenance": {"$ref": "#/$defs/provenance"},
@@ -1705,7 +1704,8 @@
           "lift",
           "heatpump",
           "mower",
-          "camera"
+          "camera",
+          "listening"
          ]
         },
         "r": {

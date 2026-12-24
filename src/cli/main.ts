@@ -83,6 +83,7 @@ const USAGE = `usage:
   home-studio timeline <house.yaml> [--at 2031-06 [-o plan.png|.glb]]  (dated past and planned changes; the house at a date; timeline --help)
   home-studio trial run|compare|list|adopt|propose|discard <house.yaml> <set> ...  (isolated layout trials from one revision: compare clearance, collisions, storage, structure)
   home-studio coverage <house.yaml> [--floor F] [--kind motion|camera] [--json]  (sensor/camera coverage per room, candidate positions)
+  home-studio audio <house.yaml> [--room R] [--states f.json] [--json]  (speakers and listening positions: angles, distances, blocked paths)
   home-studio task    <list|show|add|take|note|done|drop|next> ...  (task --help)
   home-studio investigate <house.yaml> --history f.json [--traces f.json] why <entity> [--at ISO] | room <R> --from ISO --to ISO [--json]  (K7: recorded vs inferred causes)
   home-studio playback <history.json> [--at TIME] [--tz ZONE] [--changes] [--json]  (read-only replay, playback --help)
@@ -198,6 +199,7 @@ async function main() {
   if (cmd === 'alt') { process.exitCode = await (await import('./alt.ts')).runAlt(rest); return; }
   if (cmd === 'trial') { process.exitCode = await (await import('./trial.ts')).runTrial(rest); return; }
   if (cmd === 'coverage') { process.exitCode = await (await import('./coverage.ts')).runCoverage(rest); return; }
+  if (cmd === 'audio') { process.exitCode = await (await import('./audio.ts')).runAudio(rest); return; }
   if (cmd === 'task') return (await import('./task.ts')).runTaskCli(rest);
   if (cmd === 'library') return (await import('./library.ts')).runLibrary(rest);
   if (cmd === 'query') return (await import('./query.ts')).runQuery(rest);

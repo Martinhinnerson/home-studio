@@ -31,14 +31,14 @@ export interface FloorCoverage { floor: string; cell: number; threshold: number;
 export const UNCOVERED_CAP = 200;
 
 type Quad = P2[];
-interface Piece { quad: Quad; box: [number, number, number, number] }
+export interface Piece { quad: Quad; box: [number, number, number, number] }
 
 const D2R = Math.PI / 180;
 const num = (v: unknown): number | null => (typeof v === 'number' && Number.isFinite(v) ? v : null);
 const quadBox = (q: Quad): Piece['box'] => [Math.min(...q.map(p => p[0])), Math.min(...q.map(p => p[1])), Math.max(...q.map(p => p[0])), Math.max(...q.map(p => p[1]))];
 
 /** The solid parts of a wall: its footprint minus the gaps of doors and open passages. */
-function wallPieces(w: Wall): Piece[] {
+export function wallPieces(w: Wall): Piece[] {
   const gaps = (w.ops ?? []).filter(o => o.kind !== 'window').map(o => [o.a, o.b] as [number, number]).sort((a, b) => a[0] - b[0]);
   const make = (u0: number, u1: number, quadOf: (a: number, b: number) => Quad): Piece[] => {
     const out: Piece[] = [];
@@ -62,7 +62,7 @@ function wallPieces(w: Wall): Piece[] {
     : make(y0, y1, (a, b) => [[x0, a], [x0, b], [x1, b], [x1, a]]);
 }
 
-const inQuad = (p: P2, q: Quad, eps = 1e-6): boolean => {
+export const inQuad = (p: P2, q: Quad, eps = 1e-6): boolean => {
   let sign = 0;
   for (let i = 0; i < q.length; i++) {
     const a = q[i], b = q[(i + 1) % q.length];
@@ -77,7 +77,7 @@ const inQuad = (p: P2, q: Quad, eps = 1e-6): boolean => {
 };
 
 /** Does the open segment p..c cross the edge a..b? */
-function crosses(p: P2, c: P2, a: P2, b: P2): boolean {
+export function crosses(p: P2, c: P2, a: P2, b: P2): boolean {
   const d1x = c[0] - p[0], d1y = c[1] - p[1], d2x = b[0] - a[0], d2y = b[1] - a[1];
   const den = d1x * d2y - d1y * d2x;
   if (Math.abs(den) < 1e-12) return false;
@@ -105,7 +105,7 @@ function inPoly(p: P2, pts: P2[]): boolean {
   }
   return ins;
 }
-const inRoom = (p: P2, r: Room) => (r.points && r.points.length >= 3 ? inPoly(p, r.points) : r.rects.some(x => inRect(p, x)));
+export const inRoom = (p: P2, r: Room) => (r.points && r.points.length >= 3 ? inPoly(p, r.points) : r.rects.some(x => inRect(p, x)));
 
 interface Cam { at: P2; facing: number; fov: number; range: number }
 function sees(s: Cam, c: P2, pieces: Piece[]): boolean {

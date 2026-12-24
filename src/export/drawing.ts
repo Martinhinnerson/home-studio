@@ -19,6 +19,7 @@ import { roomGeometry } from '../geom/room-geometry.ts';
 import { itemFootprint } from '../geom/site-features.ts';
 import { headroomOf } from './headroom.ts';
 import { electricalLayer } from './electrical-plan.ts';
+import { audioLayer } from './audio-plan.ts';
 import type { PhaseMarks } from '../core/renovation.ts';
 import type { DrawingStyle } from './presets.ts';
 import { OUTSIDE as PAPER_OUTSIDE } from '../app/plan-style.ts';
@@ -35,10 +36,10 @@ export type Units = 'mm' | 'm';
  *  dims: the outer dimension chains; openings: widths of the inner openings; codes: door/window codes
  *  (D1, W1, as in the measurement list); grid: a metre grid under the plan; north: the north arrow;
  *  scalebar: the scale bar; sizes: a rectangular room's inner width x depth under its area (off by default). The frame and the title block are always there. */
-export type DrawingLayer = 'rooms' | 'walls' | 'furniture' | 'labels' | 'areas' | 'dims' | 'openings' | 'codes' | 'grid' | 'north' | 'scalebar' | 'sizes';
-export const DRAWING_LAYERS: DrawingLayer[] = ['rooms', 'walls', 'furniture', 'labels', 'areas', 'dims', 'openings', 'codes', 'grid', 'north', 'scalebar', 'sizes'];
+export type DrawingLayer = 'rooms' | 'walls' | 'furniture' | 'labels' | 'areas' | 'dims' | 'openings' | 'codes' | 'grid' | 'north' | 'scalebar' | 'sizes' | 'audio';
+export const DRAWING_LAYERS: DrawingLayer[] = ['rooms', 'walls', 'furniture', 'labels', 'areas', 'dims', 'openings', 'codes', 'grid', 'north', 'scalebar', 'sizes', 'audio'];
 /** On unless asked for: the grid and the codes are extras. */
-export const DEFAULT_LAYERS: DrawingLayer[] = DRAWING_LAYERS.filter((l) => l !== 'grid' && l !== 'codes' && l !== 'sizes');
+export const DEFAULT_LAYERS: DrawingLayer[] = DRAWING_LAYERS.filter((l) => l !== 'grid' && l !== 'codes' && l !== 'sizes' && l !== 'audio');
 
 export interface DrawingOptions {
   floor?: string;            // a floor id, or 'site'; default the first floor
@@ -733,6 +734,8 @@ export function drawingSvg(house: House, opts: DrawingOptions = {}): Drawing {
   // the electrical plan's symbols over the plan; its legend goes in the bottom band, after the scale bar
   const elecLayer = elec ? electricalLayer(house, floor!, toSheet, ts) : null;
   if (elecLayer) S.push(`<g data-layer="electrical">${elecLayer.plan}</g>`);
+  // the audio plan (#325): speakers, listening positions, paths and the stereo angle; estimates, off unless asked for
+  if (!site && layers.has('audio')) { const a = audioLayer(floor!, toSheet, ts); if (a) S.push(`<g data-layer="audio">${a}</g>`); }
 
   // the dimension chains: outside ones in their tiers, then the rooms' inside, clear of the labels
   const dimSize = 2.1 * ts;
