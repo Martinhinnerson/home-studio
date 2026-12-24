@@ -10,6 +10,8 @@ import { deployedManifest } from '../io/publish-flow.ts';
 import { parseTarget } from '../io/publish-target.ts';
 import { makeDraft } from './publish.ts';
 
+import { defaultLinksFile } from '../io/project.ts';
+
 const HELP = `usage: home-studio drift <house.yaml> --snapshot f.json [--previous f.json] [--links f.json] [--target dir:<path> | --manifest m.json] [--json]
 Compares the house's bindings (and confirmed --links) with a Home Assistant snapshot, and the house with the deployed build.
 HA side: ok, renamed (same registry id or unique_id, new entity_id; --previous gives the old identity), removed, new (unbound entity in
@@ -35,7 +37,8 @@ export async function runDrift(argv: string[]): Promise<number> {
     const loaded = loadHouse(bytes.toString('utf8'), { dir: dirname(file), lenient: true });
     if (loaded.problems.length) { console.error(`${file}: ${problemText(loaded.problems)}`); return 2; }
     const model = modelFromHouse(loaded.house, loaded.document.raw(), createHash('sha256').update(bytes).digest('base64url'));
-    const l = o.links ? await readJson(o.links) : [];
+    const linksFile = o.links || defaultLinksFile(file);
+    const l = linksFile ? await readJson(linksFile) : [];
     const links: DriftLink[] = Array.isArray(l) ? l : l?.links ?? [];
     let deployed: BuildManifest | null | undefined, draft: BuildManifest | null | undefined;
     if (o.target) deployed = await deployedManifest(parseTarget(o.target));

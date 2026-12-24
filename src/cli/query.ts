@@ -2,6 +2,7 @@
 // Compact text by default, `--json` for machines. The geometry is src/geom/clearance.ts.
 import { certaintyField, LEGEND, MARK_SIGN, markedElements, type Mark, type MarkedElement } from '../core/certainty.ts';
 import { readFile } from 'node:fs/promises';
+import { defaultLinksFile } from '../io/project.ts';
 import { createHash } from 'node:crypto';
 import { dirname } from 'node:path';
 import { loadHouse, HouseError } from '../core/index.ts';
@@ -95,7 +96,7 @@ function parse(args: string[]) {
     const stray = Object.keys(opts).find((k) => !['json', 'links', 'now', ...(asking ? finds : ['floor', 'limit'])].includes(k));
     if (stray) throw new QueryError(`graph ${target} does not take --${stray}`);
     return { file, command, target, points: [] as P2[], floor: undefined, radius: undefined, limit: 0, json: 'json' in opts, fail: false,
-      graph: { sub: target, arg: extra[0], snapshots, links: opts.links, now: opts.now,
+      graph: { sub: target, arg: extra[0], snapshots, links: opts.links ?? defaultLinksFile(file), now: opts.now,
         ...(asking ? { ask: { floor: opts.floor, room: opts.room, rel: opts.rel, answer: opts.answer, fresh: opts.fresh, fields: opts.fields, cursor: opts.cursor,
           limit: opts.limit === undefined ? undefined : Number(opts.limit) } } : {}) } };
   }

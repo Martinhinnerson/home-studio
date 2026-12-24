@@ -51,7 +51,7 @@ function files(dir: string, rel = '', out: string[] = []): string[] {
 const noLink = (p: string) => { if (existsSync(p) && lstatSync(p).isSymbolicLink()) throw new ProjectError(`${p} is a symbolic link; migrate copies only plain files`); };
 
 /** Reference rewrites as a value map (`models/x.glb` -> `assets/models/x.glb`) applied to any text with those refs. */
-function remap(text: string, map: Map<string, string>): string {
+export function remap(text: string, map: Map<string, string>): string {
   let raw: unknown;
   try { raw = parse(text); } catch { return text; }
   const changes: RelinkChange[] = [];
@@ -62,19 +62,29 @@ function remap(text: string, map: Map<string, string>): string {
   return out.text;
 }
 
+/** Edit ops with every string that is exactly a moved file path replaced (the ops name files in model/texture fields). */
+function relinkOps<T>(v: T, map?: Map<string, string>): T {
+  if (!map || !map.size) return v;
+  const walk = (x: unknown): unknown => typeof x === 'string' ? (map.get(x) ?? x)
+    : Array.isArray(x) ? x.map(walk)
+    : x && typeof x === 'object' ? Object.fromEntries(Object.entries(x).map(([k, y]) => [k, walk(y)])) : x;
+  return walk(v) as T;
+}
+
 /** An alternative file with its base and snapshot texts rewritten and its base revision kept in step. */
-function altText(text: string, rewrite: (t: string) => string, dir: 'in' | 'out'): string {
+export function altText(text: string, rewrite: (t: string) => string, dir: 'in' | 'out', refs?: Map<string, string>): string {
   const a = parseAlt(text) as ReturnType<typeof parseAlt> & { migrated_from?: string };
   const base = rewrite(a.base.text);
   const out: any = { ...a, base: { ...a.base, text: base }, ...(a.text !== undefined ? { text: rewrite(a.text) } : {}) };
+  if (Array.isArray(a.ops)) out.ops = relinkOps(a.ops, refs);
   if (dir === 'in') {
     if (base !== a.base.text) { out.migrated_from = a.base.revision; if (a.base.revision === sha(a.base.text)) out.base.revision = sha(base); }
   } else if (a.migrated_from) { out.base.revision = a.migrated_from; delete out.migrated_from; }
   return stringifyAlt(out);
 }
 
-const SIDE_FILES = ['records', 'measure', 'links', 'annotations'] as const;
-const SIDE_DIRS = ['measureDir', 'capture', 'attachments', 'history'] as const;
+export const SIDE_FILES = ['records', 'measure', 'links', 'annotations'] as const;
+export const SIDE_DIRS = ['measureDir', 'capture', 'attachments', 'history'] as const;
 
 /** Sidecar pairs (loose absolute, folder absolute) that exist on the `from` side. */
 function sidecars(from: ProjectPaths, to: ProjectPaths): { from: string; to: string }[] {
@@ -132,7 +142,7 @@ export function planMigration(houseArg: string, opts: { to?: string; name?: stri
   for (const f of files(lp.alts)) {
     const from = join(lp.alts, f), t = readFileSync(from, 'utf8');
     let out = t;
-    if (/\.ya?ml$/.test(f)) { try { out = altText(t, (x) => remap(x, map), 'in'); } catch { /* not an alternative: copied as is */ } }
+    if (/\.ya?ml$/.test(f)) { try { out = altText(t, (x) => remap(x, map), 'in', map); } catch { /* not an alternative: copied as is */ } }
     add(from, `alts/${f}`, te.encode(out), out !== t);
     alts++;
   }
@@ -236,7 +246,7 @@ function unmigrate(folder: string, opt: Record<string, string>): number {
   for (const f of files(p.paths.alts)) {
     const t = readFileSync(join(p.paths.alts, f), 'utf8');
     let o = t;
-    if (/\.ya?ml$/.test(f)) { try { o = altText(t, rewrite, 'out'); } catch { /* copied as is */ } }
+    if (/\.ya?ml$/.test(f)) { try { o = altText(t, rewrite, 'out', back); } catch { /* copied as is */ } }
     out.set(join(loosePaths(house).alts, f), te.encode(o));
   }
   for (const f of files(p.paths.assets)) out.set(join(to, f), new Uint8Array(readFileSync(join(p.paths.assets, f))));

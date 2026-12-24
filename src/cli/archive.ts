@@ -5,11 +5,14 @@ import { parse } from 'yaml';
 import { ARCHIVE_EXT, ArchiveError, packArchive, unpackArchive } from '../io/archive.ts';
 import { dependencyPaths, isCredentialPath } from '../io/project-deps.ts';
 import { MANIFEST as PROJECT_MANIFEST, parseManifest, PROJECT_FOLDERS, projectName, stripAnyLocation } from '../io/project-format.ts';
-import { openProject, privateMatch } from '../io/project.ts';
+import { nodeWriter, folderPaths, loosePaths, openProject, privateMatch } from '../io/project.ts';
+import { altText, remap, SIDE_DIRS, SIDE_FILES } from './project.ts';
+import { projectFiles, relinkAssets, writeProjectFiles, type ProjectFile } from '../io/project-format.ts';
+import { posix as pp } from 'node:path';
 
 const HELP = `usage:
   home-studio pack   <house.yaml | folder> [--out Name-YYYY-MM-DD.hstudio] [--private] [--history] [--location]
-  home-studio unpack <Name.hstudio> [--out DIR] [--force]
+  home-studio unpack <Name.hstudio> [--out DIR] [--force] [--project]
 A .hstudio archive is a zip of the project (a Name.hstudio/ project folder, or a loose house with its models,
 textures, palettes/, references/, views/) and a hstudio.json manifest. Credentials, dot-folders, out/, locks and *.tmp
 are never packed. Private files (a project folder's private/; a loose house's records, measuring log and photos,
@@ -17,7 +20,9 @@ links, annotations) are left out unless --private, history unless --history; pac
 Exact coordinates identify a home: site.geo, site.latitude/longitude and site.context (and its file) are left out
 unless --location (the house and every alternative lose their position). Alternatives are packed. The archive is named Name-<date>.hstudio beside the source unless --out.
 Unpacking checks everything before it writes; a project archive becomes Name.hstudio/ (its project name), and unpack
-never writes over the archive itself.`;
+never writes over the archive itself.
+unpack --project turns a loose archive into a project folder Name.hstudio/: alternatives into alts/, private sidecars into
+private/, every other file into assets/, with file references rewritten (alternatives' edit ops too).`;
 
 /** Every file of the folder as relative paths, minus dot-folders, archives and credentials. */
 function walk(dir: string, rel = '', out: string[] = []): string[] {
@@ -33,6 +38,7 @@ export async function runArchive(cmd: 'pack' | 'unpack', argv: string[]): Promis
   const pos: string[] = [], opt: Record<string, string> = {};
   for (let i = 0; i < argv.length; i++) {
     if (argv[i] === '--force') opt.force = '1';
+    else if (argv[i] === '--project') opt.project = '1';
     else if (argv[i] === '--private') opt.private = '1';
     else if (argv[i] === '--history') opt.history = '1';
     else if (argv[i] === '--location') opt.location = '1';
@@ -42,7 +48,7 @@ export async function runArchive(cmd: 'pack' | 'unpack', argv: string[]): Promis
   }
   if (!pos[0]) { console.error(HELP); return 1; }
   try {
-    return cmd === 'pack' ? await pack(resolve(pos[0]), opt.out, !!opt.private, !!opt.history, !!opt.location) : await unpack(resolve(pos[0]), opt.out, !!opt.force);
+    return cmd === 'pack' ? await pack(resolve(pos[0]), opt.out, !!opt.private, !!opt.history, !!opt.location) : await unpack(resolve(pos[0]), opt.out, !!opt.force, !!opt.project);
   } catch (e) {
     console.error(`${cmd}: ${e instanceof Error ? e.message : e}`);
     return 2;
@@ -91,12 +97,48 @@ async function pack(src: string, out?: string, priv = false, history = false, lo
   return 0;
 }
 
-async function unpack(src: string, out: string | undefined, force: boolean): Promise<number> {
+/** The files of a project folder made from a loose archive's files (paths relative to the archive root). */
+export function looseToProject(name: string, house: string, files: Map<string, Uint8Array>): ProjectFile[] {
+  const dir = pp.dirname(house) === '.' ? '' : pp.dirname(house) + '/';
+  const rel = (p: string) => (dir && p.startsWith(dir) ? p.slice(dir.length) : p);
+  const lp = loosePaths(rel(house)), fp = folderPaths('.');
+  const norm = (p: string) => p.split('\\').join('/').replace(/^\.\//, '');
+  const td = new TextDecoder(), te = new TextEncoder();
+  const side = new Map<string, string>();   // loose relative path (or folder prefix, ending /) -> project path
+  for (const k of SIDE_FILES) side.set(norm(lp[k]), norm(fp[k]));
+  const dirs = SIDE_DIRS.map((k) => [norm(lp[k]) + '/', norm(fp[k]) + '/'] as const);
+  const altsLoose = norm(lp.alts) + '/';
+  const assets = new Map<string, Uint8Array>(), extra: [string, Uint8Array][] = [], alts: [string, Uint8Array][] = [];
+  for (const [p, b] of files) {
+    if (p === MANIFEST_NAME || p === house) continue;
+    const r = rel(p);
+    const d = dirs.find(([l]) => r.startsWith(l));
+    if (side.has(r)) extra.push([side.get(r)!, b]);
+    else if (d) extra.push([d[1] + r.slice(d[0].length), b]);
+    else if (r.startsWith(altsLoose)) alts.push([r.slice(altsLoose.length), b]);
+    else assets.set(r, b);
+  }
+  const houseText = td.decode(files.get(house)!);
+  const rl = relinkAssets(houseText, 'in', (p) => assets.has(p));
+  const map = new Map(rl.changes.map((c) => [c.from, c.to]));
+  const out = projectFiles({ name, houseText, assets });
+  const last = out.pop()!;   // house.yaml goes last
+  for (const [p, b] of extra) out.push({ path: p, bytes: b });
+  for (const [f, b] of alts) {
+    let t = td.decode(b);
+    if (/\.ya?ml$/.test(f)) { try { t = altText(t, (x) => remap(x, map), 'in', map); } catch { /* not an alternative: kept as is */ } }
+    out.push({ path: `alts/${f}`, bytes: /\.ya?ml$/.test(f) ? te.encode(t) : b });
+  }
+  return [...out, last];
+}
+const MANIFEST_NAME = 'hstudio.json';
+async function unpack(src: string, out: string | undefined, force: boolean, asProject = false): Promise<number> {
   const { manifest, files } = await unpackArchive(new Uint8Array(readFileSync(src)));   // all checks pass before any write
   let name = basename(src).replace(/\.hstudio$/i, '').replace(/-\d{4}-\d{2}-\d{2}$/, '') || 'project';
   const pf = manifest.project !== undefined ? files.get(manifest.project) : undefined;
   if (pf) { try { name = parseManifest(new TextDecoder().decode(pf), name).manifest.name.replace(/[/\\:]/g, '-') || name; } catch { /* keep the file name */ } }
-  const to = resolve(out || (pf ? `${name}${ARCHIVE_EXT}` : name));
+  const toProject = !!pf || asProject;
+  const to = resolve(out || (toProject ? `${name}${ARCHIVE_EXT}` : name));
   if (to === src) throw new ArchiveError(`${to} is the archive itself; unpack into another place with --out DIR`);
   if (existsSync(to) && !statSync(to).isDirectory()) throw new ArchiveError(`${to} exists and is a file; use --out DIR`);
   if (existsSync(to) && !force && readdirSync(to).length) throw new ArchiveError(`${to} is not empty (use --out DIR, or --force to replace it)`);
@@ -104,6 +146,13 @@ async function unpack(src: string, out: string | undefined, force: boolean): Pro
   if (manifest.history) console.warn('note: this archive carries history snapshots (packed with --history)');
   const tmp = `${to}.unpack-${process.pid}`;
   try {
+    if (!pf && asProject) {
+      await writeProjectFiles(looseToProject(name, manifest.house, files), nodeWriter(tmp));
+      if (existsSync(to)) rmSync(to, { recursive: true });
+      renameSync(tmp, to);
+      console.log(`unpacked ${files.size - 1} files (${manifest.house}) -> project folder ${to}`);
+      return 0;
+    }
     for (const [p, data] of files) {
       const f = join(tmp, p);
       mkdirSync(dirname(f), { recursive: true });

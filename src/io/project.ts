@@ -165,6 +165,11 @@ export function exportReader(house: string, read: (p: string) => Promise<Uint8Ar
   };
 }
 
+/** The project's confirmed-links file when it exists (private/links.json, or a loose house's `<stem>.links.json`), else undefined. */
+export function defaultLinksFile(houseOrFolder: string): string | undefined {
+  try { const l = openProject(houseOrFolder).paths.links; return existsSync(l) ? l : undefined; } catch { return undefined; }
+}
+
 /** True when `path` (relative to the project root, or absolute) must never be exported, packed or served. */
 export const isPrivatePath = (project: Project | string, path: string): boolean => privateMatch(project, path) !== null;
 
