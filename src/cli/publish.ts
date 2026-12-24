@@ -16,6 +16,7 @@ import { version as VIEWER_VERSION } from '../viewer/index.ts';
 import { derivedPayload, DERIVED_FILE } from '../core/derived-entities.ts';
 import { SUN_FILE, sunTable } from '../core/sun-table.ts';
 import { fileURLToPath } from 'node:url';
+import { autoSnapshot } from '../io/snapshots.ts';
 
 const LIBRARY = resolve(dirname(fileURLToPath(import.meta.url)), '../../library');
 const fileReader = (dir: string) => async (p: string) => new Uint8Array(await readFile(p.startsWith('library:') ? join(LIBRARY, p.slice(8)) : resolve(dir, p)));
@@ -92,7 +93,7 @@ export async function runPublish(argv: string[]): Promise<number> {
   const opt: Record<string, string | true> = {}, pos: string[] = [];
   for (let i = 0; i < argv.length; i++) {
     const a = argv[i];
-    if (a === '--json') opt.json = true;
+    if (a === '--json' || a === '--no-snapshot') opt[a.slice(2)] = true;
     else if (a.startsWith('--')) opt[a.slice(2)] = argv[++i];
     else pos.push(a);
   }
@@ -129,6 +130,8 @@ export async function runPublish(argv: string[]): Promise<number> {
       return plan.blocked ? 3 : 0;
     }
     if (sub === 'apply') {
+      const snap = opt.approve && !opt['no-snapshot'] ? autoSnapshot(house, 'before-publish') : {};   // only a real apply; --no-snapshot for tests
+      if (snap.error) console.warn(`snapshot before publish failed: ${snap.error}`);
       const r = await applyPlan(t, draft, typeof opt.approve === 'string' ? opt.approve : undefined, { keep: opt.keep ? Number(opt.keep) : undefined });
       console.log(`published ${r.version}: ${r.uploaded} uploaded, ${r.resumed} resumed${r.pruned.length ? `, pruned ${r.pruned.join(', ')}` : ''}`);
       return 0;

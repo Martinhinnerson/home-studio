@@ -3,7 +3,7 @@
 // Each issue: a stable id (to tell new from old), severity, the affected ids, a suggested action and a Go-to target.
 
 export type Severity = 'error' | 'warning' | 'info';
-export type HealthSource = 'load' | 'strict' | 'geometry' | 'clearance' | 'asset' | 'terrain' | 'ha' | 'troubleshoot' | 'publish' | 'drift';
+export type HealthSource = 'load' | 'strict' | 'geometry' | 'clearance' | 'asset' | 'terrain' | 'ha' | 'troubleshoot' | 'publish' | 'drift' | 'completeness';
 /** Where the editor or an agent should look: an item/wall/room id, a floor, a file, or a YAML path. */
 export interface GoTo { kind: 'id' | 'floor' | 'file' | 'yaml'; id?: string; floor?: string; path?: string }
 export interface HealthIssue {
@@ -54,6 +54,8 @@ export interface HealthInput {
   parcel?: { building: string | null; status: 'ok' | 'setback' | 'outside'; minDistance: number; nearestEdge: number; short: number; setback: number }[];
   /** K12 drift findings (core/drift.ts driftHealth); only given with a snapshot. */
   drift?: { code: string; message: string; ids?: string[]; action: string; severity: Severity }[];
+  /** O3 twin completeness (core/completeness.ts completenessHealth); only given with a snapshot. */
+  completeness?: { code: string; message: string; ids?: string[]; action: string; severity: Severity }[];
   /** Publishing readiness: no check exists yet, so the CLI passes nothing. */
   publish?: { code: string; message: string; ids?: string[]; action: string; severity: Severity }[];
 }
@@ -157,6 +159,7 @@ export function healthReport(input: HealthInput): HealthReport {
   // a binding the graph already reports as missing (ha-unknown-entity) is not reported again as drift-removed.
   const missingAll = new Set(out.filter(i => i.code === 'ha-unknown-entity').flatMap(i => i.ids));
   for (const p of input.drift ?? []) if (!(p.code === 'drift-removed' && (p.ids ?? []).some(x => missingAll.has(x)))) add('drift', p.severity, p.code, p.message, p.ids ?? [], p.action, { kind: 'id', id: p.ids?.[0] });
+  for (const p of input.completeness ?? []) add('completeness', p.severity, p.code, p.message, p.ids ?? [], p.action, { kind: 'id', id: p.ids?.[0] });
   for (const p of input.publish ?? []) add('publish', p.severity, p.code, p.message, p.ids ?? [], p.action, { kind: 'id', id: p.ids?.[0] });
 
   const seenId = new Set<string>();

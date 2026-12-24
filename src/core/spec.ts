@@ -491,6 +491,7 @@ export interface House {
   paths?: import('./views.ts').WalkPath[];               // walkthroughs over them (#258)
   ha_sensors?: import('./spatial-sensors.ts').SensorDef[];   // user-defined spatial aggregate sensors (O5, #320); absent: none
   ha_entities?: import('./derived-entities.ts').HaEntitiesSpec;   // opt-in model-derived HA entities (K8, #285); absent: none
+  installs?: import('./installs.ts').InstallRecord[];   // installation histories (#319); only when the file has any
   grid?: Record<string, unknown> | null;     // pass-through: the fuse box (HA)
   car?: Record<string, unknown> | null;      // pass-through
   extra?: Record<string, unknown> | null;    // pass-through card data (old `twin:`)

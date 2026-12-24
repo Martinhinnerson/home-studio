@@ -1,0 +1,27 @@
+# Synthetic house for the automation draft tests (#286; no real entities).
+house: Automation fixture
+site: {ground: false}
+floors:
+  - id: ground
+    z: 0
+    walls:
+      - {from: [0, 0], to: [10, 0]}
+      - {from: [10, 0], to: [10, 5]}
+      - {from: [10, 5], to: [0, 5], openings: [{type: door, id: front-door, offset: 2, width: 0.9, door: {name: Front door, entity: binary_sensor.front_door}}]}
+      - {from: [0, 5], to: [0, 0]}
+      - {from: [5, 0], to: [5, 5], openings: [{type: door, offset: 2, width: 0.9}]}
+    rooms:
+      - {key: living, name: Living room, area: living_room, rects: [[0, 0, 5, 5]]}
+      - {key: hall, name: Hall, area: hall, rects: [[5, 0, 10, 5]]}
+    motion:
+      - {entity: binary_sensor.hall_motion, room: hall, at: [9.5, 4.5]}
+    lamps:
+      - {id: hall-ceiling, entity: light.hall_ceiling, kind: ceiling, at: [7.5, 2.5], name: Hall ceiling}
+      - {id: hall-wall, entity: light.hall_wall, kind: wall, at: [9.8, 1], name: Hall wall lamp}
+      - {id: hall-mirror, entity: light.hall_mirror, kind: wall, at: [5.2, 1], name: Hall mirror light}
+      - {id: hall-spare, kind: ceiling, at: [6, 4], name: Hall spare}
+      - {id: living-ceiling, entity: light.living_ceiling, kind: ceiling, at: [2.5, 2.5], name: Living ceiling}
+    furniture:
+      - {id: hall-lux, type: box, name: Hall light sensor, at: [9.5, 0.5], size: [0.05, 0.05, 0.05], entity: sensor.hall_illuminance}
+      - {id: hall-button, type: box, name: Hall button, at: [5.3, 4.5], size: [0.05, 0.05, 0.05], entity: event.hall_button}
+      - {id: tv, type: tv, kind: screen, at: [1, 4], entity: media_player.tv}

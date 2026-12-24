@@ -118,13 +118,13 @@ describe('protocol', () => {
   test('the tool list is small, and apply exists only with --write', async () => {
     const readOnly = await start().init(), writing = await start(project, '--write').init();
     const list = (await readOnly.request('tools/list')).result, all = (await writing.request('tools/list')).result;
-    expect(list.tools.map((t: any) => t.name)).toEqual(['inspect', 'query', 'health', 'preview', 'dry_run', 'proposal', 'recipe', 'trial', 'knowledge']);
-    expect(all.tools.map((t: any) => t.name)).toEqual(['inspect', 'query', 'health', 'preview', 'dry_run', 'proposal', 'recipe', 'trial', 'knowledge', 'apply']);
+    expect(list.tools.map((t: any) => t.name)).toEqual(['inspect', 'query', 'health', 'preview', 'dry_run', 'proposal', 'recipe', 'trial', 'knowledge', 'place_guide', 'automation']);
+    expect(all.tools.map((t: any) => t.name)).toEqual(['inspect', 'query', 'health', 'preview', 'dry_run', 'proposal', 'recipe', 'trial', 'knowledge', 'place_guide', 'automation', 'apply']);
     // proposal and recipe store files of their own, so they never claim to be read-only; with --write they also change the house
-    expect(list.tools.filter((t: any) => !t.annotations.readOnlyHint).map((t: any) => [t.name, t.annotations.destructiveHint])).toEqual([['proposal', false], ['recipe', false], ['trial', false]]);
-    expect(all.tools.filter((t: any) => !t.annotations.readOnlyHint).map((t: any) => [t.name, t.annotations.destructiveHint])).toEqual([['proposal', true], ['recipe', true], ['trial', true], ['apply', true]]);
-    expect(JSON.stringify(list).length).toBeLessThan(5850);    // every agent session pays for this
-    expect(JSON.stringify(all).length).toBeLessThan(6450);
+    expect(list.tools.filter((t: any) => !t.annotations.readOnlyHint).map((t: any) => [t.name, t.annotations.destructiveHint])).toEqual([['proposal', false], ['recipe', false], ['trial', false], ['place_guide', false], ['automation', false]]);
+    expect(all.tools.filter((t: any) => !t.annotations.readOnlyHint).map((t: any) => [t.name, t.annotations.destructiveHint])).toEqual([['proposal', true], ['recipe', true], ['trial', true], ['place_guide', true], ['automation', false], ['apply', true]]);
+    expect(JSON.stringify(list).length).toBeLessThan(7150);    // every agent session pays for this (measured 7001 with place_guide, automation, knowledge completeness/find)
+    expect(JSON.stringify(all).length).toBeLessThan(7900);    // measured 7727
     const before = await readFile(house(), 'utf8');
     const r = await readOnly.request('tools/call', { name: 'apply', arguments: { ops: [], expect: 'x' } });
     expect(r.error).toEqual({ code: -32602, message: 'unknown tool: apply' });
@@ -244,7 +244,7 @@ describe('writing', () => {
     const id = c.send('tools/call', { name: 'apply', arguments: { ops, expect: semantic.revision } });
     c.notify('notifications/cancelled', { requestId: id });
     expect(json((await c.response(id)).result).dryRun).toBe(false);
-    expect((await readdir(dir)).sort()).toEqual(['house.yaml']);   // no lock or temporary file left
+    expect((await readdir(dir)).sort()).toEqual(['house.history', 'house.yaml']);   // the snapshot before the agent's change (#306); no lock or temporary file left
     await c.close();
   });
 });
@@ -434,6 +434,20 @@ describe('recipes and house knowledge', () => {
     expect(broken).not.toContain('SECRET');
     expect(broken).not.toContain(dir);
     expect(json(await c.call('knowledge', { ask: 'batteries', room: '--write' })).error.code).toBe('invalid_input');
+    await c.close();
+  });
+
+  test('knowledge find (O6): a phrase or a filter, questions before running', async () => {
+    const FIND = resolve(import.meta.dir, 'fixtures/find');
+    const dir = await folder('find', { 'house.yaml': join(FIND, 'house.yaml'), 'snap.json': join(FIND, 'snap.json') });
+    const c = await start(dir).init();
+    const got = json(await c.call('knowledge', { ask: 'find', text: 'west-facing open windows', snapshot: ['snap.json'] }));
+    expect(got.result.rows.map((r: any) => r.id)).toEqual(['ground.walls[3].openings[0]', 'upper.walls[3].openings[1]']);
+    const asked = json(await c.call('knowledge', { ask: 'find', text: 'lamps in the bedroom' }));
+    expect([asked.result.ran, asked.result.questions[0].options.length]).toEqual([false, 3]);
+    expect(json(await c.call('knowledge', { ask: 'find', filter: { kind: ['lamp'], near: { target: 'entrance' } } })).result.total).toBe(1);
+    expect(json(await c.call('knowledge', { ask: 'find' })).error.code).toBe('invalid_input');
+    expect(json(await c.call('knowledge', { ask: 'find', text: 'windows', snapshot: ['../outside/snap.json'] })).error.code).toBe('path_refused');
     await c.close();
   });
 });

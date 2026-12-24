@@ -8,19 +8,26 @@ import { join } from 'node:path';
 import { CliFailure } from '../failure.ts';
 import { inspect, inspectFailure } from '../inspect.ts';
 import { query, queryFailure } from '../query.ts';
+import { find, findFailure } from '../find.ts';
 import { healthOf } from '../health.ts';
+import { completenessOf } from '../completeness.ts';
 import { runPreview } from '../preview.ts';
 import { editHouse } from '../edit.ts';
 import { doHouse, DO_HELP, VALUE_FLAGS } from '../do.ts';
 import { COMMANDS } from '../../app/commands.ts';
+import { SELECT_COMMANDS } from '../../core/ops/select.ts';
 import { dispatch, parseArgs, proposalFailure } from '../propose.ts';
 import { withPhotoRules } from '../../agent/photos.ts';
 import { AgentFailure } from '../../agent/provider.ts';
 import { recipeFailure, recipeRun } from '../recipe.ts';
 import { recipeInfo, recipeList } from '../../core/recipes/index.ts';
 import { adoptTrial, compareTrialSet, discardTrials, listTrialSets, parseLayouts, proposeTrial, runTrials, trialFailure, trialReportText } from '../trial.ts';
-import { checkAltDir, checkProposalDir, dataPath, housePath, imagePath } from './paths.ts';
+import { placeGuide, type PlaceGuideAction } from '../place-guide.ts';
+import { checkAltDir, checkAutomationDir, checkProposalDir, dataPath, housePath, imagePath } from './paths.ts';
+import { explainOf, HELP as AUTOMATION_HELP, listDrafts, loadFor, readStored, saveDraft, simulateDraft } from '../automation.ts';
+import { automationYaml, draftYaml, resolveDraft } from '../../core/automation-draft.ts';
 import { browses, CHANGE, invalid, writes } from './tools.ts';
+import { autoSnapshot } from '../../io/snapshots.ts';
 
 export type Content = { type: 'text'; text: string } | { type: 'image'; data: string; mimeType: 'image/png' };
 export interface Result { content: Content[]; isError?: boolean }
@@ -63,8 +70,9 @@ async function image(make: (out: string) => Promise<object>): Promise<Content[]>
 
 function help(topic: string): string {
   if (topic === 'do') return DO_HELP;
-  if (topic === 'ops') return 'Operations (dry_run {help: "<op>"} shows an example). A target may be "#7" from a marked preview, with legends=[its legend or a *.marks.json]:\n' + COMMANDS.map((c) => `${c.op}: ${c.fields.join(',')}`).join('\n');
-  const c = COMMANDS.find((x) => x.op === topic);
+  const all = [...COMMANDS, ...SELECT_COMMANDS.filter((c) => !COMMANDS.some((x) => x.op === c.op))];   // select ops (#210) are planned by edit
+  if (topic === 'ops') return 'Operations (dry_run {help: "<op>"} shows an example). A target may be "#7" from a marked preview, with legends=[its legend or a *.marks.json]:\n' + all.map((c) => `${c.op}: ${c.fields.join(',')}`).join('\n');
+  const c = all.find((x) => x.op === topic);
   if (!c) throw invalidInput(`no op '${topic}'. help: "ops" lists them`);
   return `${c.op}: ${c.summary}\nfields: ${c.fields.join(', ')}\n${c.example}`;
 }
@@ -109,6 +117,7 @@ async function change(job: Job): Promise<Content[]> {
   if (args.ops !== undefined && Buffer.byteLength(JSON.stringify(args.ops)) > 65536) throw invalidInput('batch exceeds 64 KiB');
   if (args.floor !== undefined && !args.preview) throw invalidInput('floor needs preview');
   const file = await housePath(root, args.house, write), refs = await legendFiles(job);
+  if (write) autoSnapshot(file, 'before-agent');   // at most one per 10 minutes; a failure never blocks the change
   const rest = write ? `The change is written; do not repeat it. inspect {"since": "${args.expect}"} shows it.` : undefined;
   let done: any, ops = args.ops;
   if (args.do) {
@@ -179,6 +188,7 @@ async function recipes(args: Record<string, any>, root: string): Promise<Content
   if (action !== 'dry_run' && !expect) throw invalidInput(`${action} needs expect: the current revision from inspect`);
   const file = await housePath(root, args.house, action === 'apply');
   if (action === 'propose') await checkProposalDir(root, file);
+  if (action === 'apply') autoSnapshot(file, 'before-agent');
   const { out } = await recipeRun({ file, name, params, expect, write: action === 'apply', stage: action === 'propose' });
   return page(out, args.offset, action === 'dry_run' ? undefined : `It is done; do not repeat it. ${action === 'apply' ? `inspect {"since": "${expect}"}` : 'proposal {"action": "list"}'} shows the result.`);
 }
@@ -211,6 +221,39 @@ async function trials(args: Record<string, any>, root: string): Promise<Content[
   }
 }
 
+/** `home-studio automation`: drafts only. Nothing here talks to Home Assistant, and there is no install over MCP. */
+async function automations(args: Record<string, any>, root: string): Promise<Content[]> {
+  const { action, name } = args;
+  if (action === 'help') return page(AUTOMATION_HELP.replace(/^usage:.*\n/, '') + DRAFT_HELP, args.offset);
+  if (action !== 'list' && !name) throw invalidInput(`${action} needs name, the draft's name (hall-motion-lights)`);
+  if ((args.draft !== undefined) !== (action === 'draft')) throw invalidInput('draft, and only draft, takes draft');
+  if ((args.events !== undefined) !== (action === 'simulate')) throw invalidInput('simulate, and only simulate, takes events');
+  if (args.draft !== undefined && Buffer.byteLength(JSON.stringify(args.draft)) > 65536) throw invalidInput('draft exceeds 64 KiB');
+  if (args.events !== undefined && Buffer.byteLength(JSON.stringify(args.events)) > 1 << 20) throw invalidInput('events exceed 1 MiB');
+  const file = await housePath(root, args.house);
+  await checkAutomationDir(root, file);
+  const l = loadFor(file);
+  const out = (value: object) => page({ version: 1, ...value }, args.offset);
+  if (action === 'list') return out({ drafts: listDrafts(l) });
+  if (action === 'show') return page(draftYaml(readStored(l, name)), args.offset);
+  if (action === 'explain') return out(explainOf(l, name));
+  if (action === 'draft') {
+    const { draft, resolved: r } = saveDraft(l, args.draft, name, args.force === true);
+    return page({ version: 1, name, ok: r.ok, explain: r.explain, problems: r.problems, draft }, args.offset, 'It is saved; do not repeat it.');
+  }
+  if (action === 'resolve') {
+    const r = resolveDraft(l.house, l.raw, readStored(l, name), l.ix);
+    return page(`# ${r.ok ? 'ready' : 'NOT READY'} · review ${r.review}${r.problems.map((p) => `\n# ${p.severity} ${p.code} ${p.at}: ${p.message}`).join('')}\n# Installing is the owner's reviewed step (CLI: automation install --reviewed ${r.review}), not available here.\n${automationYaml(r)}`, args.offset);
+  }
+  const { resolved, report } = simulateDraft(l, name, args.events);
+  return out({ name, ok: resolved.ok, problems: resolved.problems, ...report });
+}
+const DRAFT_HELP = `
+Over MCP: draft {name, draft: {title?, trigger: [{motion: "Hall"}], conditions: [{between: ["sunset", "23:00"]}, {dark: "Hall", below: 30}, "someone_home"],
+  actions: [{turn_on: "Hall", for: "5m"}]}} stores it (places may be names; they are stored as model ids), then explain, resolve, simulate {events}.
+Triggers: motion, occupied, vacant (for), opened, closed (for), pressed, sun (offset), time. Conditions: between, dark (below, sensor), someone_home, nobody_home.
+Actions: turn_on, turn_off, toggle (a thing, a room or floor = its lamps, or a list; only: lamp|any, for, brightness 1-100).`;
+
 /** The real paths of the snapshot and links files a call names, each inside the folder. */
 async function dataFiles(root: string, names: string[]): Promise<string[]> {
   if (names.length > 4) throw invalidInput('at most 4 snapshots');
@@ -228,16 +271,57 @@ function unreadable(e: unknown, real: string[], names: string[]): void {
 /** `query <house> graph find`, with snapshot and links files only from inside the folder. */
 async function knowledge(args: Record<string, any>, root: string): Promise<Content[]> {
   const file = await housePath(root, args.house);
+  if (args.ask === 'find') return findThings(args, root, file);
+  if (args.text !== undefined || args.filter !== undefined) throw invalidInput('text and filter are for ask "find"');
   const snaps: string[] = args.snapshot ?? [];
   const names = [...snaps, ...(args.links === undefined ? [] : [args.links])];
   if (snaps.length > 4) throw invalidInput('at most 4 snapshots');
   const real = await dataFiles(root, names.slice(0, snaps.length));
+  if (args.ask === 'completeness') {
+    if (!snaps.length) throw invalidInput('completeness needs a snapshot');
+    return page(JSON.stringify(await completenessOf(file, real[0]).catch((e) => { unreadable(e, real, names); throw e; }), null, 1), 0);
+  }
   if (args.links !== undefined) real.push(await dataPath(root, args.links));
   const argv = [file, 'graph', 'find', args.ask, ...flags(args, ['floor', 'room', 'rel', 'answer', 'fresh', 'fields', 'limit', 'cursor']), '--json',
     ...real.flatMap((path, i) => [i < snaps.length ? '--snapshot' : '--links', path])];
   const r = await query(argv).catch((e) => {
     const failure = queryFailure(e);
     unreadable(e, real, names);
+    throw failure;
+  });
+  return page(r.envelope, 0);
+}
+
+/** `home-studio place-guide`, from the same function. The snapshot is a file inside the folder; place needs --write. */
+async function guide(args: Record<string, any>, root: string): Promise<Content[]> {
+  const place = args.action === 'place';
+  if (place && !args.expect) throw invalidInput('place needs expect: the current revision from inspect');
+  if (!place && (args.at !== undefined || args.floor !== undefined || args.expect !== undefined)) throw invalidInput('at, floor and expect go with place');
+  let at: [number, number] | undefined;
+  if (args.at !== undefined) {
+    const p = String(args.at).split(',').map(Number);
+    if (p.length !== 2 || !p.every(Number.isFinite)) throw invalidInput('at is "x,y" in metres');
+    at = [p[0], p[1]];
+  }
+  const file = await housePath(root, args.house, place), names = [args.snapshot], snaps = await dataFiles(root, names);
+  const only = args.only === undefined ? undefined : String(args.only).split(',').map((s) => s.trim()).filter(Boolean);
+  const r = await placeGuide({ file, snapshot: snaps[0], action: args.action as PlaceGuideAction, id: args.id, at, floor: args.floor, only, expect: args.expect })
+    .catch((e) => { unreadable(e, snaps, names); throw e; });
+  return page(r, args.offset, writes('place_guide', args) ? 'It is done; do not repeat it. place_guide {"action": "next"} shows the next device.' : undefined);
+}
+
+/** `find` (O6): a phrase or a structured filter; questions come back as a result (ran: false), not as an error. */
+async function findThings(args: Record<string, any>, root: string, file: string): Promise<Content[]> {
+  if ((args.text === undefined) === (args.filter === undefined)) throw invalidInput('find needs text or filter (one of them)');
+  const stray = ['links', 'floor', 'room', 'rel', 'answer', 'fresh', 'fields', 'cursor'].find((k) => args[k] !== undefined);
+  if (stray) throw invalidInput(`find does not take ${stray}: say it in text or filter`);
+  const snaps: string[] = args.snapshot ?? [];
+  const real = await dataFiles(root, snaps);
+  const argv = [file, ...(args.text !== undefined ? [String(args.text)] : ['--filter', JSON.stringify(args.filter)]), '--json',
+    ...(args.limit !== undefined ? ['--limit', String(args.limit)] : []), ...real.flatMap((path) => ['--snapshot', path])];
+  const r = await find(argv).catch((e) => {
+    const failure = findFailure(e);
+    unreadable(e, real, snaps);
     throw failure;
   });
   return page(r.envelope, 0);
@@ -280,6 +364,8 @@ export async function runJob(job: Job, signal?: AbortSignal): Promise<Result> {
     if (tool === 'recipe') return { content: await recipes(args, root) };
     if (tool === 'trial') return { content: await trials(args, root) };
     if (tool === 'knowledge') return { content: await knowledge(args, root) };
+    if (tool === 'place_guide') return { content: await guide(args, root) };
+    if (tool === 'automation') return { content: await automations(args, root) };
     const file = await housePath(root, args.house);
     if (tool === 'inspect') {
       const argv = [file, ...flags(args, ['floor', 'kind', 'id', 'fields', 'bounds', 'limit', 'cursor', 'since'])];

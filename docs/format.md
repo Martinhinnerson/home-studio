@@ -19,6 +19,26 @@ Keys marked *(viewer)* are not used to build the model: they are passed through 
 (default 3; `0` cuts) and to pause on it (default 1). A change of `floor` is always a cut, and a view reached by a
 cut is shown for at least 1 s. The viewer and `paths:` ignore both. Walkthrough paths: docs/agent-guide.md.
 
+## Collections
+
+`collections:` holds saved filters (O7, #322): `{id, name?, filter, text?, members?, authorized?}`.
+`filter` is the O6 filter of `find` (docs/mcp.md, "Find things by description"); `home-studio collection <house> save
+<id> "outdoor lights"` reads the phrase once, stores the filter and the phrase as `text`, and snapshots the matches as
+`members`, the ids the owner confirmed. Membership is always computed from the filter against the house; `members` is
+only what was confirmed. `collection <house> preview <id> [--snapshot ha.json]` shows the matches now against `members`:
+elements added and removed, with why. `confirm <id>` makes the current matches the members.
+
+`authorized: true` marks a collection an action may target (scenes, automations). Such a collection never grows by
+itself: its effective target is `members` ∩ current matches. A new matching lamp is listed as "pending, confirm to
+include" and is not targeted until `confirm`; an element that was removed or stopped matching drops out at once. An
+authorized collection with no `members` targets nothing. A collection without `authorized` is a live query.
+
+Decorations: a light filter leaves decorative lights out unless it says `decorative: true` (`false` for none at all).
+A lamp is decorative when its `kind` is `string` (festoon lights) or it has `decoration: true` (`decoration: false`
+makes it an ordinary light). A lamp is outdoors (`place: outside`) when its `kind` is `lantern`, `bollard`, `string` or
+`spot`, or it has `outdoor: true` (`false` overrides). So "outdoor lights" is the porch lantern and path posts, not the
+string lights.
+
 ## Coordinates
 
 Metres. x runs east, y north, z up. Put the origin at the house's south-west corner. Heights inside a floor are measured from that floor's level. Walls usually run east–west or north–south; see Walls for walls at an angle.
@@ -34,6 +54,7 @@ Metres. x runs east, y north, z up. Put the origin at the house's south-west cor
 | `site` | the garden, see below |
 | `floors` | the floors, from the bottom up, and last the roof level (the roofs, see Roofs) |
 | `materials` | your own materials: `{id: {color: "#rrggbb", rough, alpha, metal, name, like, pattern, scale, cover, paint}}` (see Materials) |
+| `collections` | saved dynamic collections, see Collections |
 | `grid` | *(viewer)* the main fuse box, for the power-flow overlay: `{sensor, at: [x, y, z], floor, street, entry}` |
 | `car` | *(viewer)* extra data for a car device: `{name, charger_mode, presence, windows, doors, label: [x, y, z], cable: [[x, y, z], ...], floor}` |
 | `ha_entities` | opt-in model-derived Home Assistant sensors, default none: `{room: [area, volume, ceiling_height, open_windows], floor: [area, open_windows], house: [floor_area, open_windows, model_freshness]}` (any subset); `sun: [windows, terraces, <opening ref>, <terrace id or name>]` gives those elements a sun sensor (K10). See agent-guide, K8 and K10. |
@@ -686,6 +707,55 @@ power:  [{sensor: sensor.washer_power, label: Washer, kind: appliance, at: [9.6,
 A motion entry may say what it can see, for the sensor coverage planner: `kind: pir|mmwave|presence` (default `pir`), `fov` (degrees, up to 360), `range` (metres, up to 100) and `facing` (degrees counter-clockwise from east; default: the middle of its room). A device of `kind: camera` takes `fov`, `range` and a numeric `facing` the same way (without one, its `rot`; `facing: n|s|e|w` still only turns a model). None of these go into the Home Assistant export.
 
 Each `power` item is a consumer in the power-flow overlay, with a line from the fuse box (`grid`) to it. Its `label` is the short text shown beside it in the plan and in the viewer (twin.json `power[].label`; the entity when none). Set it with `sensor.add` / `sensor.set` `label` (null removes). `kind` sets its colour: `heat`, `water`, `car`, `appliance` or `cold`.
+
+### Installation history (`installs`)
+
+Task #319. The place in the model (a ceiling lamp point, a wall socket, a thermostat spot) is the identity; the device in
+that place and its Home Assistant entity change over time. Any element that binds an `entity` (a lamp, a device, a door
+or opening, a motion or leak sensor, a gate, a roof window) may carry an `installs:` list:
+
+```yaml
+lamps:
+  - name: hall
+    kind: ceiling
+    at: [3, 2]
+    installs:
+      - {entity: light.hall, to: 2026-03-02}                                     # installed before the history was kept
+      - {entity: light.hall_2, device: Hue E27, from: 2026-03-02, note: new bulb, confirmed: false}
+```
+
+| Key | |
+|---|---|
+| `entity` | the entity of that device (required) |
+| `device` | the HA device id or a free name, optional |
+| `from`, `to` | `YYYY-MM-DD`: installed and removed. No `from`: before the history was kept. No `to`: still there |
+| `note` | free text |
+| `confirmed` | `false`: a replacement waiting for confirmation. Default `true` |
+
+**The current binding is the latest confirmed entry without `to`.** It is what the element's `entity` holds; the
+commands keep the two in step, and when they disagree the history wins. An unconfirmed replacement is no binding: until it
+is confirmed the place is bound to **nothing** (the replacement closed the old device, which is gone). So the twin has no
+light there, the live stream does not follow either entity, and live controls (`controllableEntities`) refuse both: live
+controls only ever target a confirmed replacement. Past entries are history only: they are no bindings anywhere (entity
+picker, drift, live, controls). An element with only `entity:` works as before.
+
+```
+home-studio replace <house> ground:lamp:hall --entity light.hall_2 [--date 2026-03-02] [--note "new bulb"] [--device D]
+home-studio confirm <house> ground:lamp:hall      # with no quantities: confirms the waiting replacement
+home-studio history <house> ground:lamp:hall [--json]
+```
+
+`replace` sets `to` (default today) on the current install and adds the new one with `confirmed: false`; a second
+`replace` before `confirm` drops the waiting one. A lamp with neither `id` nor `name` gets the `name` its uid came
+from, so the place keeps its uid when the entity changes. The element is a uid or a place in the file
+(`ground.lamps[0]`; an opening's binding is on its `door:`). The same edits are `install.replace` and `install.confirm`
+in `src/core/ops/install.ts` (`installCommand`, `INSTALL_COMMANDS`) for the editor's command layer.
+
+twin.json carries `installs: [{uid, src, entity, pending, since, replaced, history}]` for every element with a history,
+so the dashboard can show "bulb replaced 2026-03-02". `drift` and `ha sync` suggest a replacement when a bound entity
+disappears and one new entity of the same domain (and device class) appears in the same HA area: a `removed` finding
+gets `replacement`, `driftProposals` a `replace` command and the registry reconciliation a `replace` proposal. They are
+suggestions; nothing applies them.
 
 ## Materials
 

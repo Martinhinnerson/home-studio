@@ -46,7 +46,9 @@ args = ["/path/to/home-studio/src/cli/main.ts", "mcp", "/path/to/project"]
 | `proposal` | Edits staged for the owner to review, see [Proposals](#proposals) | `propose` |
 | `recipe` | [Modelling recipes](#recipes): list, show, dry run, propose, apply | `recipe` |
 | `trial` | [Design trials](#design-trials): run, compare, list, propose; `adopt` and `discard` with `--write` | `trial` |
-| `knowledge` | [Questions about the house and Home Assistant](#house-knowledge), from snapshot files | `query graph find` |
+| `knowledge` | [Questions about the house and Home Assistant](#house-knowledge), from snapshot files; `find` turns a phrase into a filter | `query graph find`, `find` |
+| `place_guide` | The [HA placement guide](ha-connection.md#placement-guide) on a `snapshot` file: `list`, `next`, `skip`, `unskip` (a private file); `place` (`id`, `at` "x,y", `floor`, `expect`) only with `--write` | `place-guide` |
+| `automation` | [Home Assistant automation drafts by place](automations.md): `help`, `draft`, `list`, `show`, `explain`, `resolve`, `simulate`. Drafts only: no install, no live effects | `automation` |
 | `apply` | The same, written. Only with `--write`, and only with the current revision in `expect` | `edit --write`, `do --write` |
 
 Every tool takes `house`, a file in the project folder (default `house.yaml`). The edit operations are not listed in
@@ -195,6 +197,33 @@ who says so (`model`, `ha`, `confirmed` or `inferred`). Entity states are not re
 {"name": "knowledge", "arguments": {"ask": "batteries", "floor": "upstairs", "answer": "present", "snapshot": ["ha.json"]}}
 ```
 
+### Find things by description
+
+`ask: "find"` takes `text`, a phrase in English or Swedish, or `filter`, the same thing as structured JSON, and
+returns the matching windows, doors, lamps, sensors, rooms, devices and furniture, each with `why` it matched. CLI:
+`find house.yaml "<text>" [--snapshot f.json] --json` (or `--filter '<json>'`). Nothing here guesses with a language
+model: fixed word lists read the phrase, every matched term is listed in `terms` with what it means, defaults are
+listed in `assumptions` ("near" with no distance means within 2 m), and anything it cannot settle comes back in
+`questions` or `unknown` with `ran: false` and no rows. Answer by rephrasing, or send the `filter` with the choice made.
+
+| Filter key | Meaning |
+| --- | --- |
+| `kind` | any of: `window`, `door`, `opening`, `lamp`, `sensor` (and `temperature`, `humidity`, `motion`, `leak`, `smoke`), `room`, `device`, `furniture`, `outdoor`, or an item type such as `sofa` |
+| `floor`, `room` | floor ids; room ids `<floor>/<key>` |
+| `facing` | `{dir: "N"…"NW", tolerance}`: the outward side of the wall, turned by `site.geo` north; ±45° for N/E/S/W, ±22.5° otherwise |
+| `state` | `open`, `closed`, `on`, `off`, `unavailable`, `available`, from the snapshot files; unbound things never match, and `notes` counts them |
+| `near` | `{target: "entrance" or an element id or room, distance}`: the entrance is the exterior door named like a front or main door (or the only one) |
+| `place` | `inside`, `outside` (the garden) or `facade` (openings in exterior walls) |
+| `name` | parts of names or ids |
+| `decorative` | `true`: only decorations; `false`: none; unset: lights leave decorations out (string lights, `decoration: true`) |
+| `with`, `without` | rooms holding (or not holding) something that matches a filter |
+
+```json
+{"name": "knowledge", "arguments": {"ask": "find", "text": "west-facing open windows", "snapshot": ["ha.json"]}}
+{"name": "knowledge", "arguments": {"ask": "find", "text": "fönster mot väster på övervåningen"}}
+{"name": "knowledge", "arguments": {"ask": "find", "filter": {"kind": ["room"], "without": {"kind": ["temperature"]}}}}
+```
+
 The answers go to your agent and so to whatever model provider it uses, including names of rooms, devices and
 entities. A snapshot file also holds states, and the other tools' folder rules let an agent with file access read it:
 put one in the project folder only if that is all right.
@@ -208,7 +237,7 @@ put one in the project folder only if that is all right.
   inside the folder (16 MiB at most), with the same refusals.
 - This limits what the tools will open. It is not a sandbox: your agent may have other ways to read files, and it does
   not guard against another program swapping links while a call runs.
-- No Home Assistant control, no publishing and no live connection. No elevation preview, no `build` and no other
+- No Home Assistant control, no publishing and no live connection. `automation` stores drafts in the project's private automations folder and never installs them. No elevation preview, no `build` and no other
   `query graph` commands; use the CLI for those.
 - Like the CLI, `inspect` and edits remember revision summaries in `$HOME_STUDIO_CACHE` or the temporary folder.
 - Each call starts a Bun process, about 0.4 s on a current Mac.

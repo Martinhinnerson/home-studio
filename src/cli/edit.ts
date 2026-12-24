@@ -7,7 +7,9 @@ import { recordRevision } from './inspect.ts';
 import { CliFailure } from './failure.ts';
 import { loadLegends, resolveBatch, type Resolved } from './mark-refs.ts';
 import { MarkError } from './marks.ts';
-import { CommandError, commandHelp, stageCommands } from '../app/commands.ts';
+import { CommandError, COMMANDS, commandHelp, stageCommands } from '../app/commands.ts';
+import { HouseDocument } from '../core/index.ts';
+import { expandSelectBatch, SELECT_COMMANDS, SelectError } from '../core/ops/select.ts';
 
 const help = `home-studio edit <house.yaml> [--expect REV] [--dry-run | --write]
   [--preview OUT.png [--view plan|3d] [--floor ID]] [--unlock ID:QTY[,ID:QTY...] [--reconfirm]]
@@ -37,6 +39,7 @@ changed ids (changed items highlighted in AFTER). Dry run only; the file is neve
 no Chrome; 3d uses headless Chrome. OUT must not exist. JSON gains a "preview" summary.
 Commands:
 ${commandHelp()}
+${selectHelp()}
 Example:
   echo '[{"op":"move","id":"cabinet","at":[3,2],"as":"x"},{"op":"turn","id":"@x","deg":90}]' | home-studio edit house.yaml --dry-run
 JSON v1: revision, changes, warnings. Error index is zero-based (-1 for batch).
@@ -85,8 +88,24 @@ export async function editHouse({ file, expected, write = false, preview, view =
     const marked = await loadLegends(legends, image);
     ({ commands, resolved } = resolveBatch(commands, marked, revision) as { commands: typeof commands; resolved: Resolved[] });
     if (unlock?.length && Array.isArray(commands)) commands = [...commands, { op: 'unlock', quantities: unlock, ...(reconfirm ? { reconfirm: true } : {}) } as any];
-    const { document, changes, warnings } = // a legend that matched proves which revision a dry run's index and derived ids belong to; --write needs --expect anyway
-    stageCommands(bytes.toString('utf8'), commands, !expected && !resolved.length);
+    // a legend that matched proves which revision a dry run's index and derived ids belong to; --write needs --expect anyway
+    const explicit = !expected && !resolved.length;
+    const text = bytes.toString('utf8');
+    // select ops (#210) are planned into ordinary ops against the state the ops before them leave, in this one batch
+    const back = (e: unknown, planned: unknown[], origin: number[]) => e instanceof CommandError && e.index >= 0 && e.index < origin.length && planned !== commands
+      ? new CommandError(origin[e.index], e.target, selectedOp(planned, e.index) + e.message, e.field) : e;
+    let expanded;
+    try {
+      expanded = expandSelectBatch(commands, (prefix, origin) => {
+        if (!prefix.length) return HouseDocument.parse(text).raw();
+        try { return stageCommands(text, prefix, explicit).document.raw(); } catch (e) { throw back(e, prefix, origin); }
+      });
+    } catch (e) { throw e instanceof SelectError ? new CommandError(e.index, '', e.message, e.field) : e; }
+    const { ops: planned, origin, selected } = expanded;
+    let staged;
+    if (!planned.length && selected.length) staged = { document: HouseDocument.parse(text), changes: [], warnings: [] as string[] };   // the select ops found nothing to do
+    else try { staged = stageCommands(text, planned, explicit); } catch (e) { throw back(e, planned, origin); }
+    const { document, changes, warnings } = staged;
     let resultRevision = revision;
     if (write) {
       status = 1;
@@ -100,11 +119,18 @@ export async function editHouse({ file, expected, write = false, preview, view =
       status = 1;
       summary = await renderEditPreview(changes, document, { out: preview, view: view as 'plan'|'3d', floor, source: bytes.toString('utf8'), dir: dirname(file) });
     }
-    return {version:1, revision:resultRevision, dryRun:!write, units:'m', changes, warnings:warnings.slice(0,5), ...(resolved.length ? {resolved} : {}), ...(summary ? {preview:{...summary, sourceBytes:bytes.length}} : {})};
+    return {version:1, revision:resultRevision, dryRun:!write, units:'m', changes, warnings:warnings.slice(0,5), ...(resolved.length ? {resolved} : {}), ...(selected.length ? {selected} : {}), ...(summary ? {preview:{...summary, sourceBytes:bytes.length}} : {})};
   } catch (e) {
     throw await failure(e, status, file);
   }
 }
+
+/** The select ops, unless the shared command layer lists them itself (then they run there). */
+function selectHelp(): string {
+  // compact: the whole text is in docs/agent-guide.md and the MCP help topic of each op
+  return SELECT_COMMANDS.filter((c) => !COMMANDS.some((x) => x.op === c.op)).map((c) => `  ${c.op} {${c.fields.join(', ')}}: ${c.summary.split(':')[0]} (planned into ordinary ops)\n    ${c.example}`).join('\n');
+}
+const selectedOp = (planned: unknown[], i: number) => { const op = (planned[i] as any)?.op; return typeof op === 'string' ? `(planned ${op}) ` : ''; };
 
 async function readBatch() {
   const chunks: Buffer[] = [];

@@ -47,7 +47,7 @@ test('core: severity, ids, action and goto for each source; duplicates are folde
 test('cli: the fixture with known failures; --json and text agree; HA only with a snapshot', () => {
   const j = JSON.parse(hs(['health', file, '--snapshot', snap, '--json']).out);
   const codes = j.issues.map((i: any) => i.code).sort();
-  expect(codes).toEqual(['asset-missing', 'drift-new', 'drift-new', 'ha-device-problem', 'ha-graph-warning', 'ha-unknown-entity', 'ha-unknown-entity', 'outside-rooms', 'overlap', 'terrain-warning', 'unknown-material']);
+  expect(codes).toEqual(['asset-missing', 'drift-new', 'drift-new', 'ha-device-problem', 'ha-graph-warning', 'ha-unknown-entity', 'ha-unknown-entity', 'outside-rooms', 'overlap', 'terrain-warning', 'twin-completeness', 'unknown-material']);
   expect(j.counts).toMatchObject({ error: 2, warning: 6 });
   const text = hs(['health', file, '--snapshot', snap]);
   expect(text.status).toBe(2);

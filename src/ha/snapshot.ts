@@ -39,6 +39,8 @@ export interface SnapLabel { label_id: string; name: string; color: string | nul
 export interface SnapDevice {
   id: string; name: string; name_by_user: string | null; manufacturer: string | null; model: string | null;
   area_id: string | null; labels: string[]; via_device_id: string | null; disabled: boolean;
+  /** HA's `entry_type`, only when set: 'service' marks a device that is no physical thing (an integration's own). */
+  entry_type?: string;
 }
 export interface SnapEntity {
   entity_id: string;
@@ -133,7 +135,7 @@ export function buildSnapshot(raw: RawHaData, meta: SnapshotMeta): HaSnapshotV1 
   const devices: SnapDevice[] = (raw.devices ?? []).map((d) => ({
     id: String(d.id), name: String(d.name_by_user ?? d.name ?? d.id), name_by_user: str(d.name_by_user),
     manufacturer: str(d.manufacturer), model: str(d.model), area_id: str(d.area_id), labels: strs(d.labels),
-    via_device_id: str(d.via_device_id), disabled: !!d.disabled_by,
+    via_device_id: str(d.via_device_id), disabled: !!d.disabled_by, ...(str(d.entry_type) ? { entry_type: String(d.entry_type) } : {}),
   })).sort(byKey('id'));
   const devArea = new Map(devices.map((d) => [d.id, d.area_id]));
   const reg = new Map<string, any>((raw.entities ?? []).map((r) => [String(r.entity_id), r]));

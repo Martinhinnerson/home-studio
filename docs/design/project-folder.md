@@ -48,7 +48,7 @@ Villa.hstudio/
     capture/          raw capture files imported for #261 (scans, room-plan JSON)
     attachments/      #268 hidden-infrastructure photos and receipts
     tasks/            per-project owner notes/tasks and their screenshots (later, §5)
-  history/          N3 #306 recovery snapshots: <iso-time>-<reason>.yaml (+ index.json)
+  history/          N3 #306 snapshots: index.json, <id>.json manifests, objects/<sha256> (house, alts, assets stored once); built: src/core/snapshots.ts, src/io/snapshots.ts, `snapshot` CLI
   .home-studio/     machine-local state, already a convention: proposals/ (D4 #236), caches
   out/              `build` output (default, as today: <house dir>/out)
   .gitignore        generated (§4)

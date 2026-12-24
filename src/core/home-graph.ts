@@ -22,6 +22,10 @@ export interface ModelNode {
   area?: string;                 // a room's HA area id
   entities?: { entity: string; instance?: string; role?: string }[];   // what the house file binds
   src?: string;                  // where it is in the house file
+  uninstrumented?: boolean;      // `ha: none` in the house file: known to have no HA entity or area (O3, core/completeness.ts)
+  wall?: string;                 // an opening's wall (its src without the opening index)
+  rooms?: string[];              // an opening's rooms on both sides of its wall (model ids)
+  adjacent?: { room: string; wall: string; via: string[] }[];   // a room's neighbours over a shared wall, and the openings in it
 }
 export interface GraphModel { revision: string; nodes: ModelNode[] }
 
@@ -77,6 +81,7 @@ export interface GraphNode {
   id: string; side: 'model' | 'ha'; kind: ModelKind | HaKindName; name?: string;
   type?: string; instance?: string; unknown?: boolean;
   availability?: 'ok' | 'unavailable' | 'disabled'; deviceClass?: string; src?: string;
+  wall?: string; rooms?: string[]; adjacent?: { room: string; wall: string; via: string[] }[];
 }
 export interface HomeGraph {
   revision: string;
@@ -124,7 +129,8 @@ export function buildGraph(model: GraphModel, snapshots: HaGraphSnapshot[] = [],
   // model nodes
   const known = new Set(model.nodes.map(n => n.id));
   for (const n of model.nodes) {
-    nodes.set(modelId(n.id), { id: modelId(n.id), side: 'model', kind: n.kind, name: n.name, type: n.type, src: n.src });
+    nodes.set(modelId(n.id), { id: modelId(n.id), side: 'model', kind: n.kind, name: n.name, type: n.type, src: n.src,
+      ...(n.wall ? { wall: n.wall } : {}), ...(n.rooms ? { rooms: n.rooms } : {}), ...(n.adjacent ? { adjacent: n.adjacent } : {}) });
     if (n.parent) {
       if (known.has(n.parent)) addEdge({ from: modelId(n.parent), to: modelId(n.id), type: 'contains', kind: 'model', source: 'house:' + (n.src ?? n.id), freshness: modelFresh });
       else warnings.push(`${n.id}: parent ${n.parent} is not in the model`);

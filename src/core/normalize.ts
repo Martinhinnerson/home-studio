@@ -25,6 +25,7 @@ import { outlineProblem } from '../geom/setbacks.ts';
 import { bearing, geoProblem, type SiteGeo } from './geo.ts';
 import { buildupOf, buildupWarnings, zonesOf } from './buildup.ts';
 import { freeLevelId, isRoofLevel, ROOF_LEVEL_KEYS } from './roof-level.ts';
+import { installProblems, resolveInstalls } from './installs.ts';
 
 export class HouseError extends Error {
   constructor(message: string) {
@@ -932,7 +933,9 @@ export interface NormalizeOptions {
 /** The normalized house (src/core/spec.ts) from a house file read as plain data. Throws HouseError. */
 export function normalize(raw: unknown, opts: NormalizeOptions = {}): House {
   if (!isObj(raw)) throw new HouseError('the house file must be a mapping');
-  const house = raw;
+  const badInstalls = installProblems(raw);   // installation history (#319)
+  if (badInstalls.length) throw new HouseError(badInstalls.join('\n'));
+  const { raw: house, records: installs } = resolveInstalls(raw);   // each element bound to its current confirmed install
   const warn = (m: string) => opts.warnings?.push(m);
   if (has(house, 'format') && house.format !== 1) throw new HouseError(`format ${JSON.stringify(house.format)} is not known here (this program reads format 1)`);
   if (has(house, 'defaults') && house.defaults !== null && !isObj(house.defaults)) throw new HouseError('defaults must be a mapping');
@@ -956,6 +959,7 @@ export function normalize(raw: unknown, opts: NormalizeOptions = {}): House {
   const floors = levelRaw ? allFloors.slice(0, -1) : allFloors;
   if (floors.length === 0) throw new HouseError('the house needs at least one floor under the roof level');
   const ids = uids(house);
+  for (const r of installs) { const m = /^([^.[\]]+)\.(\w+)\[(\d+)\]$/.exec(r.src), u = m ? ids.get(uidKey(m[1], m[2], Number(m[3]))) : undefined; if (u) r.uid = u; }
   try { checkMarks(house); } catch (e) { if (e instanceof MarkError) throw new HouseError(e.message); throw e; }   // confirmed:/guessed: (#362)
   const { styles: localStyles, problems: styleProblems } = resolveStyles(house.opening_styles);   // the house's own door and window styles (#357)
   if (styleProblems.length) throw new HouseError(styleProblems.join('\n'));
@@ -1153,6 +1157,7 @@ export function normalize(raw: unknown, opts: NormalizeOptions = {}): House {
     ...(paths.length ? { paths } : {}),
     ...(haEnt ? { ha_entities: haEnt } : {}),
     ...(haSens ? { ha_sensors: haSens } : {}),
+    ...(installs.length ? { installs } : {}),
     grid: house.grid ?? null,
     car: house.car ?? null,
     extra: house.extra ?? house.twin ?? null,

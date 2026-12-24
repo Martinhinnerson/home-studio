@@ -9,6 +9,7 @@
 import type { ConfirmedLink, GraphModel } from './home-graph.ts';
 import { planPublish, type BuildManifest, type PublishPlan } from './publish-plan.ts';
 import { STALE_AFTER_MS } from './troubleshoot.ts';
+import { replacementFor } from './installs.ts';
 
 export type DriftCategory = 'ok' | 'renamed' | 'removed' | 'new' | 'stale' | 'temporarily-unavailable' | 'unpublished-model-change';
 export type DriftTarget = 'health' | 'commission' | 'publish';
@@ -24,6 +25,9 @@ export interface DriftFinding {
   entity: string;
   /** renamed: the new entity_id. */
   to?: string;
+  /** removed: a new entity of the same kind in the same HA area that may be the device now in its place (#319). Only a
+   *  suggestion: `home-studio replace`, then `confirm`, applies it. */
+  replacement?: { entity: string; reason: string };
   role?: string;
   source: DriftSource;
   evidence: string[];
@@ -143,6 +147,24 @@ export function drift(inp: DriftInput): DriftReport {
     counts.ok++;
   }
 
+  // removed: a new entity of the same kind in the same area may be a replaced device (#319), never applied here
+  if (registryRead) {
+    const nodes = new Map(inp.model.nodes.map((n) => [n.id, n]));
+    const areaOf = (id: string) => { let n = nodes.get(id); while (n && n.kind !== 'room') n = n.parent ? nodes.get(n.parent) : undefined; return n?.area ?? null; };
+    const fresh = ent(snap).filter((e) => !bound.has(String(e.entity_id)) && (!inp.previous || !prevBy.has(String(e.entity_id))));
+    const used = new Set<string>();
+    for (const f of findings) {
+      if (f.category !== 'removed' || !f.subject || f.source === 'deployed') continue;
+      const old = prevBy.get(f.entity);
+      const r = replacementFor({ entity: f.entity, area: old?.area_id ?? areaOf(f.subject), device_class: old?.device_class ?? old?.original_device_class ?? null }, fresh.filter((e) => !used.has(e.entity_id)));
+      if (!r) continue;
+      used.add(r.entity);
+      f.replacement = { entity: r.entity, reason: r.reason };
+      f.evidence.push(r.reason);
+      f.action = { target: 'commission', text: `Possibly replaced: \`home-studio replace <house> ${f.subject} --entity ${r.entity}\`, then \`confirm\` once checked. Or rebind or unbind ${f.subject}.` };
+    }
+  }
+
   // a deployed binding the house no longer holds, and that Home Assistant no longer has: published cards show nothing
   if (registryRead) for (const b of deployedBind) {
     if (bound.has(b) || cur.has(b) || states.has(b)) continue;
@@ -208,14 +230,17 @@ export function driftHealth(r: DriftReport): { code: string; message: string; id
 }
 
 /** Rebind proposals for renamed and removed bindings, as E2's edit commands (commission.bindingOps format). */
-export interface DriftProposal { subject: string; kind: 'rename' | 'remove'; from: string; to?: string; ops: Record<string, unknown>[]; undo: Record<string, unknown>[]; note?: string }
+export interface DriftProposal { subject: string; kind: 'rename' | 'remove'; from: string; to?: string; ops: Record<string, unknown>[]; undo: Record<string, unknown>[]; note?: string;
+  /** A removed binding whose device may have been replaced (#319): the install command to run, never applied here. */
+  replace?: { entity: string; command: Record<string, unknown> } }
 export function driftProposals(r: DriftReport, model: GraphModel): DriftProposal[] {
   const nodes = new Map(model.nodes.map((n) => [n.id, n]));
   const out: DriftProposal[] = [];
   for (const f of r.findings) {
     if ((f.category !== 'renamed' && f.category !== 'removed') || !f.subject) continue;
     const kind = f.category === 'renamed' ? 'rename' : 'remove';
-    const base = { subject: f.subject, kind, from: f.entity, ...(f.to ? { to: f.to } : {}) } as const;
+    const base = { subject: f.subject, kind, from: f.entity, ...(f.to ? { to: f.to } : {}),
+      ...(f.replacement ? { replace: { entity: f.replacement.entity, command: { op: 'install.replace', id: f.subject, entity: f.replacement.entity } } } : {}) } as const;
     const n = nodes.get(f.subject);
     if (f.source === 'link' || !n || f.role) { out.push({ ...base, ops: [], undo: [], note: f.source === 'link' ? 'a confirmed link: replace it in the links file, not in the house' : 'only the primary entity of a lamp, device or door has an edit command yet' }); continue; }
     const set = (entity: string | null) => n.type === 'lamp' ? { op: 'lamp.set', id: n.id, entity } : n.type === 'door' && n.src ? { op: 'opening.set', opening: n.src, door: { entity } } : n.kind === 'item' && n.type === 'device' ? { op: 'device.set', id: n.id, entity } : null;
@@ -228,7 +253,7 @@ export function driftProposals(r: DriftReport, model: GraphModel): DriftProposal
 
 export function driftText(r: DriftReport): string {
   const L = [driftSummary(r).text];
-  for (const f of r.findings) L.push(`${f.severity.toUpperCase().padEnd(7)} ${f.category}: ${f.entity || 'model'}${f.to ? ` -> ${f.to}` : ''}${f.subject ? `  (${f.subject})` : ''}\n          ${f.evidence.join('; ')}\n          -> [${f.action.target}] ${f.action.text}`);
+  for (const f of r.findings) L.push(`${f.severity.toUpperCase().padEnd(7)} ${f.category}: ${f.entity || 'model'}${f.to ? ` -> ${f.to}` : ''}${f.replacement ? ` (replaced by ${f.replacement.entity}?)` : ''}${f.subject ? `  (${f.subject})` : ''}\n          ${f.evidence.join('; ')}\n          -> [${f.action.target}] ${f.action.text}`);
   for (const n of r.notes) L.push(`note: ${n}`);
   return L.join('\n');
 }

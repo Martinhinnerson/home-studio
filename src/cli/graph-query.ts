@@ -19,7 +19,8 @@ const readJson = async (path: string, what: string) => {
 const short = (id: string) => id.replace(/^model:/, '').replace(/^ha:/, '');
 const mark = (e: GraphEdge) => `${e.kind}${e.ambiguity ? ' AMBIGUOUS' : ''}${e.unresolved ? ' UNKNOWN-ID' : ''}${e.freshness.stale ? ' stale' : ''}`;
 
-export async function graphQuery(house: House, raw: any, revision: string, a: GraphArgs): Promise<{ result: any; text: string }> {
+/** The graph of a house with the snapshot and link files given (shared by graph and related). Never opens a connection. */
+export async function buildHouseGraph(house: House, raw: any, revision: string, a: { snapshots: string[]; links?: string; now?: string }): Promise<HomeGraph> {
   const snaps: HaGraphSnapshot[] = [];
   for (const f of a.snapshots) {
     const s = await readJson(f, 'snapshot');
@@ -28,9 +29,13 @@ export async function graphQuery(house: House, raw: any, revision: string, a: Gr
   }
   let links: ConfirmedLink[] = [];
   if (a.links) { const l = await readJson(a.links, 'links'); links = Array.isArray(l) ? l : l?.links ?? []; }
+  return buildGraph(modelFromHouse(house, raw, revision), snaps, { now: a.now, links });
+}
+
+export async function graphQuery(house: House, raw: any, revision: string, a: GraphArgs): Promise<{ result: any; text: string }> {
   // a bounded question judges freshness against the clock: an old snapshot must not pass for a current one
   const now = a.now ?? (a.sub === 'find' ? new Date().toISOString() : undefined);
-  const g = buildGraph(modelFromHouse(house, raw, revision), snaps, { now, links });
+  const g = await buildHouseGraph(house, raw, revision, { snapshots: a.snapshots, links: a.links, now });
   const need = (what: string) => { if (!a.arg) throw new GraphArgError(`graph ${a.sub} needs ${what}`); return a.arg; };
 
   if (a.sub === 'find') {

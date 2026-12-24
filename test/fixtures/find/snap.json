@@ -1,0 +1,10 @@
+{"instance": "main", "fetchedAt": "2026-12-24T12:00:00Z", "connected": true,
+ "entities": [
+  {"entity_id": "binary_sensor.front_door", "state": "off", "device_class": "door"},
+  {"entity_id": "binary_sensor.kitchen_window", "state": "on", "device_class": "window"},
+  {"entity_id": "binary_sensor.living_window", "state": "on", "device_class": "window"},
+  {"entity_id": "binary_sensor.bed1_window", "state": "off", "device_class": "window"},
+  {"entity_id": "binary_sensor.bed2_window", "state": "on", "device_class": "window"},
+  {"entity_id": "light.porch_inside", "state": "on"},
+  {"entity_id": "light.living", "state": "off"},
+  {"entity_id": "light.kitchen", "state": "unavailable"}]}

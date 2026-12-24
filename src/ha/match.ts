@@ -1,3 +1,5 @@
+import { boundEntity } from '../core/installs.ts';
+
 // Home Assistant entity matching for the editor's entity picker: what fits a field, fuzzy search, ranking,
 // which entities the house already uses, and which field a house-file path is. Pure: no DOM, no network.
 
@@ -154,16 +156,23 @@ export function entityIdProblem(s: string, kind: HaKind = 'any'): string | null 
 
 export type Path = (string | number)[];
 
-/** Every entity id the house refers to, with where (path). Map keys count too (`alert: {entity: text}`). */
+/** Every entity id the house refers to, with where (path). Map keys count too (`alert: {entity: text}`).
+ *  An element with an installation history (#319) binds only its current confirmed install, at its `entity` path:
+ *  past devices and a replacement waiting for confirmation are no bindings (not followed live, not controllable). */
 export function usedEntities(raw: unknown): Map<string, Path[]> {
   const out = new Map<string, Path[]>();
   const add = (id: string, p: Path) => { const l = out.get(id); if (l) l.push(p); else out.set(id, [p]); };
   const walk = (v: unknown, p: Path) => {
     if (isEntityId(v)) add(v, p);
     else if (Array.isArray(v)) v.forEach((x, i) => walk(x, [...p, i]));
-    else if (v && typeof v === 'object') for (const [k, x] of Object.entries(v)) {
-      if (isEntityId(k)) add(k, [...p, k]);
-      walk(x, [...p, k]);
+    else if (v && typeof v === 'object') {
+      const hist = Array.isArray((v as any).installs) && (v as any).installs.length;
+      for (const [k, x] of Object.entries(v)) {
+        if (k === 'installs' || (hist && k === 'entity')) continue;
+        if (isEntityId(k)) add(k, [...p, k]);
+        walk(x, [...p, k]);
+      }
+      if (hist) { const e = boundEntity(v); if (isEntityId(e)) add(e, [...p, 'entity']); }
     }
   };
   walk(raw, []);

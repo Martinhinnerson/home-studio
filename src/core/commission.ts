@@ -68,6 +68,7 @@ function targetsOf(model: GraphModel): { targets: Target[]; nodes: Map<string, M
   const roomOf = (n: ModelNode) => (n.parent && nodes.get(n.parent)?.kind === 'room' ? nodes.get(n.parent)! : undefined);
   const floorOf = (id: string) => id.split(/[/:.]/)[0];
   for (const n of model.nodes) {
+    if (n.uninstrumented) continue;   // `ha: none`: known to have no entity, never proposed
     if (n.kind === 'room') {
       if (n.area) continue;
       out.push({ id: n.id, kind: 'room', name: n.name ?? n.id, src: n.src, floor: floorOf(n.id), applicable: true, candidates: [] });

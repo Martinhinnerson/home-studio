@@ -1,0 +1,80 @@
+# Automations drafted by place (K9, #286)
+
+`home-studio automation <house> <command> [name]` drafts Home Assistant automations by choosing things in the model, not
+entity ids: "when there is motion in the Hall between sunset and 23:00 and the Hall is dark, turn on the lamps in the Hall
+for 5 minutes". The draft names model ids; `resolve` turns it into an ordinary HA automation with the entity ids the
+model binds. Nothing here contacts Home Assistant. Code: `src/core/automation-draft.ts` (read, canonicalize, resolve,
+explain), `src/core/automation-sim.ts` (simulate), `src/cli/automation.ts` (store, CLI, install step).
+
+## Where drafts live
+
+Private files of the project (`ProjectPaths.automations`): `private/automations/<name>.yaml` in a project folder,
+`<house>.automations/<name>.yaml` beside a loose house. They are never exported, packed or served; `project migrate` moves
+them. `install` writes `<name>.ha.yaml` there (or `--out`).
+
+## The draft
+
+```yaml
+format: home-studio-automation
+version: 1
+name: hall-motion-lights
+title: Hall lights on motion
+trigger:                       # any of them starts it
+  - motion: ground/hall        # a room or floor: its motion sensors; or one sensor
+conditions:                    # all must hold
+  - between: [sunset, "23:00"] # sunset, sunrise or HH:MM; a window across midnight becomes an `or`
+  - dark: ground/hall          # the room's light sensors (sensor.*illuminance|lux|light_level), or sensor: <thing>
+    below: 30
+  - someone_home: true         # zone.home above 0 (nobody_home: below 1)
+actions:
+  - turn_on: ground/hall       # a thing, a room or floor (= its lamps; only: any adds switches), or a list
+    for: 5m                    # then turn them off again; the rule runs in restart mode
+names: {ground/hall: Hall}     # what each reference was called, so a removed one is still named
+```
+
+Triggers: `motion`, `occupied` (`for`), `vacant` (`for`), `opened`, `closed` (`for`; door and window contacts, covers,
+locks), `pressed` (a button: `event.*` fires on any new state, a binary sensor on `on`), `sun` (`offset`), `time`.
+Actions: `turn_on` (`brightness` 1–100 for lights), `turn_off`, `toggle` on light, switch, fan, input_boolean and
+media_player entities. `new` and the MCP `draft` accept names and room keys ("Hall", "Front door") and store ids.
+
+## Checks
+
+| Code | Severity | Meaning |
+| --- | --- | --- |
+| `removed` | error | the draft names a thing or room the model no longer has (named by its stored name) |
+| `unbound` | warning / error | a thing has no entity: left out; an error when nothing bound remains |
+| `unsupported` | error | an action or trigger Studio does not offer, or an entity that cannot be switched |
+| `empty`, `no-sensor` | error | a place without lamps, motion sensors or light sensors |
+| `invalid`, `not-found`, `ambiguous` | error | malformed draft; a name that matches nothing or several things (at `new`) |
+
+`resolve` and `explain` exit 2 when there is an error. `resolve` prints a **review hash** of the generated rule.
+
+## Simulate
+
+`simulate <name> --events f.json` runs the generated rule itself (state, sun and time triggers, `for`; state,
+numeric_state, sun, time, and/or conditions; service calls and delays; restart and single modes) over state changes,
+and lists what happens when: blocked by which condition, calls, waits, restarts. No live effects.
+
+```json
+{"sun": {"sunrise": "08:40", "sunset": "14:50"}, "states": {"sensor.hall_illuminance": 5, "zone.home": 1},
+ "events": [{"at": "2026-12-24T17:00", "thing": "ground:motion:0", "state": "on"},
+            {"at": "2026-12-24T17:03", "entity_id": "binary_sensor.hall_motion", "state": "off"}]}
+```
+
+Or a recorded `{"history": {entity: [{"state", "at"}]}}` as `GET /api/ha/history` answers. Times are local, without a
+zone; without `sun` it assumes 06:00 and 18:00 and says so. Calls change the simulated states but do not re-trigger.
+
+## Install is a separate, reviewed step
+
+`install <name> --reviewed <hash>` writes the rule only when it has no errors and still has the hash the owner reviewed
+(a changed model or draft changes it), then prints how to add it in Home Assistant (paste in *Edit in YAML*, or
+`automations.yaml` and reload). It does not call Home Assistant; `installResolved(resolved, hash, adapter)` takes any
+`InstallAdapter` (the tests use a fake). MCP has no install.
+
+## Editor hooks (for the UI session)
+
+Pure functions the editor can call with the open house: `modelIndex(house, raw)`, `findPlace(ix, text)` (picker →
+id), `readDraft(value)`, `canonicalize(draft, ix)`, `resolveDraft(house, raw, draft, ix)` → `{automation, problems,
+explain, review, names, ok}` (problems carry `at` like `actions[0]` and `ref` = the model id to highlight),
+`automationYaml(r)`, `draftYaml(d)`, `simulate(r.automation, input, {names, things})` → `{steps, runs, calls, blocked}`.
+A dev-server route would read and write drafts through `ProjectPaths.automations` like the CLI's `saveDraft`.

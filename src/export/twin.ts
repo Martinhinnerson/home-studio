@@ -444,6 +444,7 @@ export function makeTwin(house: House, floors: FloorBuild[],
     if (!(k in twin)) twin[k] = v;
   const bim: Record<string, BimFloor> = {};
   for (const f of floors) bim[f.key] = f.bim;
+  if (house.installs?.length) twin.installs = house.installs;   // installation histories (#319): "bulb replaced 2026-03-02"
   const hid = exportHidden(house);   // only with `hidden_export: true`, never attachments (#268)
   if (hid) twin.hidden = hid;
   twin.elements = makeElements(bim, house.language || 'en');

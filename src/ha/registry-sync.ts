@@ -12,12 +12,15 @@ import type { HaSnapshotV1, SnapEntity } from './snapshot.ts';
 import type { GraphModel, ModelNode } from '../core/home-graph.ts';
 import { buildGraph, findProblems, fromHaSnapshotV1, graphDigest, type HomeGraph } from '../core/home-graph.ts';
 import { commission } from '../core/commission.ts';
+import { replacementFor } from '../core/installs.ts';
 
 export interface RenamedEntity { from: string; to: string; by: 'registry-id' | 'unique-id'; registryId: string | null; uniqueId: string | null }
 export interface MovedEntity { entity: string; area: { from: string | null; to: string | null }; device: { from: string | null; to: string | null } }
 export interface MovedDevice { device: string; name: string; area: { from: string | null; to: string | null } }
 export interface StateChange { entity: string; from: string | null; to: string | null }
-export type ProposalKind = 'rebind' | 'flag-removed' | 'review-area';
+/** replace (#319): a removed binding and a new entity of the same kind in the same area: perhaps the device was replaced.
+ *  Its `ops` hold the install command (`install.replace`, then `install.confirm` once checked); never applied here. */
+export type ProposalKind = 'rebind' | 'flag-removed' | 'review-area' | 'replace';
 export interface Proposal {
   id: string; kind: ProposalKind; target: string; entity: string; to?: string; reason: string;
   /** E2 edit commands (never applied here). Empty when the format cannot write this binding yet (`note` says why). */
@@ -98,6 +101,7 @@ export function reconcile(prev: HaSnapshotV1, next: HaSnapshotV1, model?: GraphM
   // proposals and discovery
   const proposals: Proposal[] = [];
   const nodes = new Map((model?.nodes ?? []).map(n => [n.id, n]));
+  const suggested = new Set<string>(), boundNow = new Set((model?.nodes ?? []).flatMap(n => (n.entities ?? []).map(b => b.entity)));
   const roomAreaOf = (n: ModelNode) => { let p = n.parent ? nodes.get(n.parent) : undefined; while (p && p.kind !== 'room') p = p.parent ? nodes.get(p.parent) : undefined; return p?.area; };
   for (const n of model?.nodes ?? []) for (const b of n.entities ?? []) {
     const r = renamed.find(x => x.from === b.entity);
@@ -106,7 +110,18 @@ export function reconcile(prev: HaSnapshotV1, next: HaSnapshotV1, model?: GraphM
       proposals.push({ id: `${n.id}=${r.to}`, kind: 'rebind', target: n.id, entity: b.entity, to: r.to, ...w, reason: `${b.entity} was renamed to ${r.to} (same ${r.by === 'registry-id' ? 'registry id' : 'unique_id'})` });
       continue;
     }
-    if (removed.includes(b.entity)) { proposals.push({ id: `${n.id}!${b.entity}`, kind: 'flag-removed', target: n.id, entity: b.entity, ops: [], undo: [], reason: `${b.entity} no longer exists in Home Assistant: rebind or unbind it` }); continue; }
+    if (removed.includes(b.entity)) {
+      proposals.push({ id: `${n.id}!${b.entity}`, kind: 'flag-removed', target: n.id, entity: b.entity, ops: [], undo: [], reason: `${b.entity} no longer exists in Home Assistant: rebind or unbind it` });
+      const old = P.get(b.entity);
+      const r = replacementFor({ entity: b.entity, area: old?.area_id ?? roomAreaOf(n) ?? null, device_class: old?.device_class ?? null },
+        fresh.filter(e => added.includes(e.entity_id) && !suggested.has(e.entity_id) && !boundNow.has(e.entity_id)));
+      if (r) {
+        suggested.add(r.entity);
+        proposals.push({ id: `${n.id}~${r.entity}`, kind: 'replace', target: n.id, entity: b.entity, to: r.entity, reason: `possibly replaced: ${r.reason}`,
+          ops: [{ op: 'install.replace', id: n.id, entity: r.entity }], undo: [], note: `a suggestion: \`home-studio replace <house> ${n.id} --entity ${r.entity}\`, then \`confirm\` once checked` });
+      }
+      continue;
+    }
     const m = moved.find(x => x.entity === b.entity), area = roomAreaOf(n);
     if (m && area && m.area.to !== area) proposals.push({ id: `${n.id}?${b.entity}`, kind: 'review-area', target: n.id, entity: b.entity, ops: [], undo: [], reason: `${b.entity} moved to area ${m.area.to ?? '(none)'}, but ${n.id} is in a room of area ${area}` });
   }

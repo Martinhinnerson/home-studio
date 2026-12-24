@@ -12,6 +12,7 @@ import { CaptureError, parseCapture, parseControl, type Align } from '../io/capt
 import { isUnits, type Units } from '../io/registration.ts';
 import { adoptAlt, createAlt, listAlts, loadAlt } from './alt.ts';
 import { parseLength } from '../core/units.ts';
+import { autoSnapshot } from '../io/snapshots.ts';
 
 const HELP = `usage:
   home-studio capture <house.yaml> import <file.json|file.csv> [--align rotate=DEG,dx=M,dy=M | --control sx,sy=px,py ...] [--threshold 0.7] [--tolerance 0.05]
@@ -92,6 +93,8 @@ export async function runCapture(argv: string[]): Promise<number> {
   try {
     if (sub === 'import') {
       if (!arg) throw new CaptureError('capture import needs a scan or plan file');
+      const snap = autoSnapshot(house, 'before-import');
+      if (snap.error) console.warn(`snapshot before import failed: ${snap.error}`);
       const text = await readFile(arg, 'utf8');
       const units = flags.units as Units | undefined;
       if (units && !isUnits(units)) throw new CaptureError(`--units ${units} is not m, mm, cm or ft`);

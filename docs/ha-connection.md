@@ -139,7 +139,7 @@ which sends only the registered services of `CONTROL_SERVICES` (today `light.tog
 **Checks, in this order.** The grant exists, is for this house, and was used in the last 30 minutes (use extends it). It
 lives in the server's memory only, so a restart ends it. `id` is 1–64 characters. `kind` is registered and the entity
 belongs to its domain. The entity is bound by a **lamp or device `entity`** in the house file as it is on disk now
-(`controllableEntities`, over `usedEntities`). The action has no other fields, and brightness only on `turn_on`. The live
+(`controllableEntities`, over `usedEntities`); for an element with an installation history, only its current confirmed install, never a past device or a replacement waiting for confirmation ([format](format.md#installation-history-installs), #319). The action has no other fields, and brightness only on `turn_on`. The live
 stream for that house is connected, not stale. Only then is the command sent, once. Refused requests send nothing to
 Home Assistant. The grant is random and unrelated to the HA token; no response carries the token.
 
@@ -173,3 +173,29 @@ actions are added to `CONTROL_SERVICES` with a test, one domain at a time.
 
 Limits: dev server only; one session per house; sessions are not shared between server processes; `done` is HA's
 acceptance of the command, not a check that the lamp changed (the live state shows that).
+
+## Placement guide
+
+Task #367. Which Home Assistant devices are not in the house yet, one at a time, room by room. `src/core/placement-guide.ts`
+(`buildGuide(raw, snapshot, {skipped, only})`, pure) groups a K1 snapshot's entities by device and leaves out what is no
+thing in the house: disabled, hidden, config and diagnostic entities, helpers (`input_*`, `template`, `group`, ...),
+automations, scripts, weather and the like, devices of `entry_type: service`, and devices with only class-less sensors.
+A device is placed once the house binds any of its entities. Each waiting device has a suggested room (the room with its
+HA area, else a room named like the area, else a room its name mentions), a kind and the entity it binds; the queue runs
+in the house's room order, then by name. Progress is "placed of total".
+
+Placing (`src/core/ops/place-guide.ts`, `placeCommands`) is one batch of ordinary edit commands, one undo step:
+
+| HA device | becomes |
+|---|---|
+| light | `lamp.add` (ceiling; spots, pendant, floor, table or wall lamp by its name) |
+| media_player | `device.add` screen (a TV) or speaker |
+| camera, climate, lawn mower, valve, switch/fan/vacuum, garage door | `device.add` camera, heat, mower, water, running, lift |
+| motion, moisture, power sensor | `sensor.add` motion (in the room under the point), leak, power |
+| door contact | `opening.set` on the door clicked near (within 1.2 m); a window's contact is still bound in the file by hand |
+| temperature/humidity sensor | `room.set` temperature and humidity of the room under the point |
+| anything else | `device.add` meter (tap for details) |
+
+Skipped devices are kept per project in `private/placement.json` (a loose house: `<house>.placement.json`), never exported.
+CLI: `home-studio place-guide <house> --snapshot f.json list [--only id,id] | next | skip <id> | unskip <id> | place <id> --at x,y [--floor f] [--dry-run]`;
+MCP: the `place_guide` tool. Ids are HA device ids, or `entity:<entity_id>` for an entity without a device.

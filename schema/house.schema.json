@@ -284,6 +284,7 @@
         "items": {"type": "integer", "minimum": 1},
         "description": "closet: the sliding doors (1-based from the left, seen from the front) that `entity` (a binary_sensor) opens; each slides one door width towards its left neighbour, the first to the right"
        },
+       "installs": {"$ref": "#/$defs/installs"},
        "entity": {
         "type": "string",
         "pattern": "^[a-z_]+\\.[a-z0-9_]+$"
@@ -408,6 +409,7 @@
         "material": {"type": "string"},
         "sides": {"enum": ["both", "left", "right"]}
        }}]},
+       "installs": {"$ref": "#/$defs/installs"},
        "entity": {"type": "string"},
        "kind": {"type": "string"}
       }
@@ -736,6 +738,7 @@
              "name": {
               "description": "a door's name when door.name is not given"
              },
+             "installs": {"$ref": "#/$defs/installs"},
              "entity": {
               "description": "(viewer) the opening's contact sensor; door.entity wins"
              },
@@ -748,6 +751,7 @@
                "name": {
                 "type": "string"
                },
+               "installs": {"$ref": "#/$defs/installs"},
                "entity": {
                 "type": "string",
                 "pattern": "^[a-z_]+\\.[a-z0-9_]+$"
@@ -1297,6 +1301,7 @@
          "items": {"type": "integer", "minimum": 1},
          "description": "closet: the sliding doors (1-based from the left, seen from the front) that `entity` (a binary_sensor) opens; each slides one door width towards its left neighbour, the first to the right"
         },
+        "installs": {"$ref": "#/$defs/installs"},
         "entity": {
          "type": "string",
          "pattern": "^[a-z_]+\\.[a-z0-9_]+$"
@@ -1374,6 +1379,7 @@
             "maxItems": 2,
             "description": "what it turns around; default the middle of its footprint"
            },
+           "installs": {"$ref": "#/$defs/installs"},
            "entity": {
             "type": "string",
             "pattern": "^[a-z_]+\\.[a-z0-9_]+$",
@@ -1632,6 +1638,7 @@
          "items": {"type": "integer", "minimum": 1},
          "description": "closet: the sliding doors (1-based from the left, seen from the front) that `entity` (a binary_sensor) opens; each slides one door width towards its left neighbour, the first to the right"
         },
+        "installs": {"$ref": "#/$defs/installs"},
         "entity": {
          "type": "string",
          "pattern": "^[a-z_]+\\.[a-z0-9_]+$"
@@ -1734,6 +1741,7 @@
        "properties": {
         "confirmed": {"$ref": "#/$defs/certainty", "description": "quantities a person measured or confirmed (#362): the truth, never changed without unlock"},
         "guessed": {"$ref": "#/$defs/certainty", "description": "quantities that are rough estimates (#362): to be corrected when better information appears"}, "provenance": {"$ref": "#/$defs/provenance"},
+        "installs": {"$ref": "#/$defs/installs"},
         "entity": {
          "description": "the light it follows; may be left out until it is bound",
          "type": "string",
@@ -1917,6 +1925,7 @@
         "room"
        ],
        "properties": {
+        "installs": {"$ref": "#/$defs/installs"},
         "entity": {
          "type": "string",
          "pattern": "^[a-z_]+\\.[a-z0-9_]+$"
@@ -1968,6 +1977,7 @@
         "at"
        ],
        "properties": {
+        "installs": {"$ref": "#/$defs/installs"},
         "entity": {
          "type": "string",
          "pattern": "^[a-z_]+\\.[a-z0-9_]+$"
@@ -2311,6 +2321,17 @@
    "description": "saved views, project scope (#258): camera, floor, cutaway and layers to recall",
    "items": {"type": "object", "required": ["id", "camera"], "additionalProperties": false, "properties": {"id": {"type": "string", "minLength": 1}, "name": {"type": "string"}, "camera": {"type": "object", "required": ["position", "target"], "additionalProperties": false, "properties": {"position": {"$ref": "#/$defs/xyz"}, "target": {"$ref": "#/$defs/xyz"}, "fov": {"type": "number", "description": "vertical field of view, degrees"}, "ortho": {"type": "number", "description": "orthographic view: visible height, m"}}}, "floor": {"type": "string", "description": "a floor id, outdoor or all"}, "cutaway": {"type": "boolean", "description": "true: walls near the camera cut away"}, "layers": {"type": "array", "items": {"enum": ["lighting", "temperature", "availability"]}, "description": "exactly these twin layers on"}, "travel": {"type": "number", "minimum": 0, "maximum": 60, "description": "seconds the editor's tour flies here from the view before; 0 cuts (default 3)"}, "hold": {"type": "number", "minimum": 0, "maximum": 60, "description": "seconds the editor's tour pauses here (default 1)"}}}
   },
+  "collections": {
+   "type": "array",
+   "description": "saved dynamic collections (O7, #322): a saved spatial filter plus the confirmed members. An authorized one targets members that still match; new matches wait for `collection confirm`",
+   "items": {"type": "object", "required": ["id", "filter"], "additionalProperties": false, "properties": {
+    "id": {"type": "string", "minLength": 1}, "name": {"type": "string"},
+    "text": {"type": "string", "description": "the phrase the filter was saved from"},
+    "filter": {"$ref": "#/$defs/spatialFilter"},
+    "members": {"type": "array", "items": {"type": "string"}, "description": "element ids confirmed by the owner"},
+    "authorized": {"type": "boolean", "description": "actions may target it; effective target = members that still match"}
+   }}
+  },
   "paths": {
    "type": "array",
    "description": "walkthroughs (#258): the views in order (views: ids) or own keyframes, over `duration` seconds",
@@ -2374,6 +2395,15 @@
  "$defs": {
   "provenance": {"description": "where each quantity's value comes from (#317): quantity -> kind, or {kind, source, date}. Kinds: measured, imported, specified, estimated, calculated, confirmed, live. Does not protect a value; `confirmed` does", "type": "object", "additionalProperties": {"anyOf": [{"enum": ["measured", "imported", "specified", "estimated", "calculated", "confirmed", "live"]}, {"type": "object", "required": ["kind"], "additionalProperties": false, "properties": {"kind": {"enum": ["measured", "imported", "specified", "estimated", "calculated", "confirmed", "live"]}, "source": {"type": "string"}, "date": {"type": "string"}}}]}},
   "certainty": {"description": "how sure the file is of an element's measurements (#362): `all` or a list of quantity names (wall: length, height, thickness, position, angle; opening: width, height, sill, offset; floor: z, height; item: size, position, rot; garden feature: position, width, height; room: size, area)", "anyOf": [{"const": "all"}, {"type": "array", "items": {"enum": ["length", "height", "thickness", "position", "angle", "width", "sill", "offset", "z", "size", "rot", "area"]}}]},
+  "installs": {"type": "array", "description": "installation history (#319): the fixture position is the identity; each entry is a device that was in this place. The current binding is the latest confirmed entry without `to`; an element with only `entity` works as before", "items": {"type": "object", "required": ["entity"], "additionalProperties": false, "properties": {"entity": {"type": "string", "description": "the HA entity of this device"}, "device": {"type": "string", "description": "the HA device id or a free name (bulb model)"}, "from": {"type": "string", "pattern": "^\\d{4}-\\d{2}-\\d{2}", "description": "installed, YYYY-MM-DD; absent: before the history was kept"}, "to": {"type": "string", "pattern": "^\\d{4}-\\d{2}-\\d{2}", "description": "removed or replaced, YYYY-MM-DD"}, "note": {"type": "string"}, "confirmed": {"type": "boolean", "description": "false: a replacement waiting for confirmation; live controls and the twin do not use it yet (default true)"}}}},
+  "spatialFilter": {"type": "object", "additionalProperties": false, "description": "the O6 filter (docs/mcp.md, Find things by description); every key narrows, a list means any of", "properties": {
+   "kind": {"type": "array", "items": {"type": "string"}}, "floor": {"type": "array", "items": {"type": "string"}}, "room": {"type": "array", "items": {"type": "string"}},
+   "facing": {"type": "object", "required": ["dir"], "additionalProperties": false, "properties": {"dir": {"enum": ["N", "NE", "E", "SE", "S", "SW", "W", "NW"]}, "tolerance": {"type": "number"}}},
+   "state": {"type": "array", "items": {"enum": ["open", "closed", "on", "off", "unavailable", "available"]}},
+   "near": {"type": "object", "required": ["target"], "additionalProperties": false, "properties": {"target": {"type": "string"}, "distance": {"type": "number"}}},
+   "place": {"enum": ["inside", "outside", "facade"]}, "name": {"type": "array", "items": {"type": "string"}},
+   "decorative": {"type": "boolean", "description": "true: only decorations; false: none; unset: lights leave decorations out"},
+   "with": {"$ref": "#/$defs/spatialFilter"}, "without": {"$ref": "#/$defs/spatialFilter"}}},
   "xyz": {"type": "array", "minItems": 3, "maxItems": 3, "items": {"type": "number"}, "description": "x east, y north, z up, metres"},
   "buildup": {
    "type": "array",
@@ -2631,6 +2661,7 @@
     "width": {"type": "number", "description": "default 0.78"},
     "height": {"type": "number", "description": "along the slope; default 1.18"},
     "frame": {"type": "string", "description": "the sash's material (default frame)"},
+    "installs": {"$ref": "#/$defs/installs"},
     "entity": {"type": "string", "description": "a contact sensor (or cover) for it: the twin lists it as a window device"}
    }
   },
@@ -2802,6 +2833,7 @@
     "name": {
      "type": "string"
     },
+    "installs": {"$ref": "#/$defs/installs"},
     "entity": {
      "type": "string",
      "pattern": "^[a-z_]+\\.[a-z0-9_]+$",
@@ -3114,6 +3146,7 @@
      ],
      "description": "a deck or terrace: a railing (fence styles) on its free sides"
     },
+    "installs": {"$ref": "#/$defs/installs"},
     "entity": {
      "type": "string",
      "pattern": "^[a-z_]+\\.[a-z0-9_]+$"

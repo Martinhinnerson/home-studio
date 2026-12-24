@@ -52,9 +52,28 @@ const trial = (write: boolean): Tool => ({
 const REFS: Record<string, Schema> = { legends: { type: 'array', items: S }, image: S };
 
 /** Read-only questions about the model joined to Home Assistant snapshot files (core/home-knowledge.ts). */
-const knowledge = read('knowledge', 'Model + HA snapshot files: window contacts, batteries, links. answer: present|absent|unknown.',
-  object({ ask: { type: 'string', enum: ['windows', 'batteries', 'links'] }, snapshot: SNAPSHOTS, links: S,
-    floor: S, room: S, rel: S, answer: S, fresh: S, fields: S, limit: I, cursor: S }, ['ask']));
+const knowledge = read('knowledge', 'Model + HA snapshot files: window contacts, batteries, links, completeness (twin score + next steps), find (text or filter). answer: present|absent|unknown.',
+  object({ ask: { type: 'string', enum: ['windows', 'batteries', 'links', 'completeness', 'find'] }, snapshot: SNAPSHOTS, links: S,
+    floor: S, room: S, rel: S, answer: S, fresh: S, fields: S, limit: I, cursor: S, text: S, filter: { type: 'object' } }, ['ask']));
+
+/** The HA placement guide (#367, cli/place-guide.ts); skip/unskip keep a private file, place (--write) edits the house. */
+export const GUIDE_ACTIONS = ['list', 'next', 'skip', 'unskip'];
+const guide = (write: boolean): Tool => ({
+  name: 'place_guide',
+  description: `HA devices to place, room by room${write ? '. place: id, at "x,y", expect' : ''}.`,
+  inputSchema: object({ action: { type: 'string', enum: write ? [...GUIDE_ACTIONS, 'place'] : GUIDE_ACTIONS }, snapshot: S, id: S, only: S, ...(write ? { at: S, floor: S, expect: S } : {}), offset: I }, ['action', 'snapshot']),
+  annotations: { readOnlyHint: false, destructiveHint: write },
+});
+
+/** Automation drafts by place (#286, cli/automation.ts). `draft` stores a file in the project's private automations
+ *  folder, never the house and never Home Assistant, so it is allowed read-only and is never readOnlyHint. */
+export const AUTOMATION_ACTIONS = ['help', 'list', 'show', 'draft', 'explain', 'resolve', 'simulate'];
+const automation: Tool = {
+  name: 'automation',
+  description: 'HA automation drafts by place, never live: help (format first), draft (name, draft), list, show, explain, resolve (HA YAML), simulate (events).',
+  inputSchema: object({ action: { type: 'string', enum: AUTOMATION_ACTIONS }, name: S, draft: { type: 'object' }, force: B, events: { type: 'object' }, offset: I }, ['action']),
+  annotations: { readOnlyHint: false, destructiveHint: false },
+};
 
 /** Whether a call starts Chrome (the 3D preview): such a process is asked to stop, so that it can close Chrome. */
 export const browses = (tool: string, args: Record<string, unknown>) => tool === 'preview' && args.view === 'iso';
@@ -63,6 +82,8 @@ export const browses = (tool: string, args: Record<string, unknown>) => tool ===
 export const writes = (tool: string, args: Record<string, unknown>) => tool === 'apply'
   || (tool === 'recipe' && (args.action === 'propose' || args.action === 'apply'))
   || (tool === 'trial' && args.action !== 'compare' && args.action !== 'list')
+  || (tool === 'place_guide' && args.action !== 'list' && args.action !== 'next')
+  || (tool === 'automation' && args.action === 'draft')
   || (tool === 'proposal' && !(args.action === 'list' || args.action === 'show' || (args.action === 'check' && !args.rebase)));
 
 // It stores files of its own even without --write, so it is never readOnlyHint.
@@ -91,6 +112,8 @@ export function tools(write: boolean): Tool[] {
     recipe(write),
     trial(write),
     knowledge,
+    guide(write),
+    automation,
     ...(write ? [{
       name: 'apply', description: 'Write a change, as in dry_run; expect = current revision.',
       // `do` is checked against the full schema above, without paying for it twice

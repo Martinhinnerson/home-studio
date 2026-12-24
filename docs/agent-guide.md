@@ -179,6 +179,17 @@ or `"floor":"ground"`. Each part keeps openings, finishes and bands; the first k
 **Move / turn furniture:** `{"op":"move","id":"…","at":[x,y]}`, `{"op":"turn","id":"…","deg":90}` (counter-clockwise).
 Things standing on it (cushions, books) don't follow; move them in the same batch. Check `query clearance <id>` before and after.
 
+**Align, space out, mirror a selection (#210):** `select.align {ids, edge: left|right|top|bottom|centre-x|centre-y, to?}`
+(`to`: `bounds` (default), `first`, `last` or `{"x":…}`/`{"y":…}`; top is +y), `select.distribute {ids, axis: x|y, mode?: centres|gap, gap?}`
+(the outer two stay; with `gap` the first stays), `select.mirror {ids, axis: "x"|"y" (with `pivot`, default the selection's centre)
+| {"line":[[x,y],[x,y]]}, copy?}` and `select.move {ids, dx, dy}` (= `group.move`). `edit` plans each into ordinary ops
+(`move`, `turn`, `opening.move`, `opening.set` flip, `item.copy` …) against the state the ops before it leave, so the batch
+stays one undo step; the reply's `selected` lists per select op how many ops it planned, `notes` and `skipped`. Items,
+sensors, and doors/windows along their own wall (one that would leave it is skipped); walls and rooms are skipped for now.
+Mirroring keeps ids, turns rotations (`"x"`: rot → -rot), facings and a lamp's `out`, and flips a door's hinge and/or swing as
+the mirror reverses them, so mirroring twice gives the file back; `copy:true` adds mirrored copies with new ids and no HA
+binding. Example: `{"op":"select.distribute","ids":["cab-a","cab-b","cab-c"],"axis":"x","mode":"gap"}`. Code: `src/core/ops/select.ts`.
+
 **Don't:** read or rewrite the YAML by hand (comments, HA bindings and ids are preserved by `edit`); drop an HA binding
 without `"drop_refs":true` and the owner's say-so; write to a house you were not given.
 
@@ -516,6 +527,10 @@ Not yet: card integration (presets/`views`, #298), fov/ortho in the viewer, per-
 **Maths** (`src/geom/photometry.ts`, pure): E = I(θ)·cos α / d². I(θ) comes from the profile (linear table, rescaled to the lumens), else cosine power I0·cos^n θ with I(beam/2) = I0/2 (the lower-cost fallback, also the viewer's SpotLight cone), else isotropic. A strip is split into 10 cm Lambertian pieces for the room grids. Direct light only: no reflections (so `dir: up` coves give no lux yet), no daylight.
 **Targets (advisory, average lux on the work plane, typical values not a standard)**: kitchen 300-500, bathroom 200-300, office/study 300-500, living 100-150, dining 150-200, bedroom 100-150, hallway 100-150, utility/garage 100-200; `low` below the range, `high` above 1.5x its top. Rooms are matched by key or name (English and Swedish words); others are `no-target`.
 Not yet: indirect/cove light via surface reflection, wall washing on walls (vertical planes in the report), daylight vs night comparison, outdoor beams, emissive-material lighting, IES files, asymmetric profiles, shadows from furniture and blocks, a live HA door state. Code: `src/geom/photometry.ts`, `src/geom/light-blocking.ts`, `src/core/lighting.ts`, `src/cli/lighting.ts`, `src/app/{lighting-overlay,panel-lighting}.ts`.
+
+## Twin completeness (`completeness`, O3 #318)
+`hs completeness house.yaml --snapshot f.json [--json]` (MCP: `knowledge` with `ask: completeness`, one snapshot). Per category (lamps, motion, leak, climate, switches, media, cameras, windows, doors, rooms, areas, devices): modelled, bound, unbound, unresolved (bound to something the snapshot lacks), excluded, HA-only (unplaced), ambiguous; an overall score `(bound+excluded)/(modelled+HA-only)` and the top 5 next steps. `health --snapshot` adds one info line (source `completeness`).
+Mark a room, window, door, lamp or device that has no HA twin with `ha: none` in the house file (`{id: w-hall, type: window, ha: none}`): it counts as complete and commission stops proposing for it. Unbound without the mark is missing; a binding to a missing entity is unresolved. Code: `src/core/completeness.ts`, `src/cli/completeness.ts`.
 
 ## Drift between model, Home Assistant and the published build (`drift`, K12 #289, first slice)
 `hs drift house.yaml --snapshot f.json [--previous old.json] [--links links.json] [--target dir:<path> | --manifest m.json] [--json]`. Never writes. Exit 2 when there is a warning.

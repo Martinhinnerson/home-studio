@@ -12,6 +12,7 @@ import { applyRelink, assetRefs, type RelinkChange } from '../io/asset-inventory
 import { dependencyPaths, isCredentialPath, isPrivateName, PROJECT_DIRS } from '../io/project-deps.ts';
 import { projectFiles, projectName, relinkAssets, type ProjectFile } from '../io/project-format.ts';
 import { createProject, folderPaths, loosePaths, openProject, privateMatch, ProjectError, stemPath, type ProjectPaths } from '../io/project.ts';
+import { autoSnapshot } from '../io/snapshots.ts';
 
 const HELP = `usage:
   home-studio project new <Name.hstudio> [--name NAME] [--from house.yaml]   a new project folder (an empty lot, or a copy of a loose house)
@@ -84,7 +85,7 @@ export function altText(text: string, rewrite: (t: string) => string, dir: 'in' 
 }
 
 export const SIDE_FILES = ['records', 'measure', 'links', 'annotations'] as const;
-export const SIDE_DIRS = ['measureDir', 'capture', 'attachments', 'history'] as const;
+export const SIDE_DIRS = ['measureDir', 'capture', 'attachments', 'history', 'automations'] as const;
 
 /** Sidecar pairs (loose absolute, folder absolute) that exist on the `from` side. */
 function sidecars(from: ProjectPaths, to: ProjectPaths): { from: string; to: string }[] {
@@ -207,6 +208,8 @@ function migrate(house: string, opt: Record<string, string>): number {
   for (const m of plan.missing) console.warn(`  referenced file not found, left as is: ${m}`);
   say(`  ${plan.privateFiles} private file(s), ${plan.alts} alternative(s), ${plan.proposals} proposal(s)`);
   if ('dry-run' in opt) return 0;
+  const snap = autoSnapshot(plan.house, 'before-migrate');
+  if (snap.error) console.warn(`snapshot before migrate failed: ${snap.error}`);
   writeAll(plan.target, plan.files);
   if ('move' in opt) {
     const bad = verify(plan);
@@ -214,7 +217,7 @@ function migrate(house: string, opt: Record<string, string>): number {
     const src = dirname(plan.house), assets = new Set(plan.log.files.filter((f) => f.to.startsWith('assets/')).map((f) => f.from));
     for (const f of plan.log.files) if (!assets.has(f.from)) rmSync(join(src, f.from), { force: true });
     const lp = loosePaths(plan.house);
-    for (const d of [lp.alts, lp.measureDir, lp.capture, lp.attachments, lp.history]) if (existsSync(d) && !files(d).length) rmSync(d, { recursive: true });
+    for (const d of [lp.alts, lp.measureDir, lp.capture, lp.attachments, lp.history, lp.automations]) if (existsSync(d) && !files(d).length) rmSync(d, { recursive: true });
     const log = { ...plan.log, moved: true };
     writeFileSync(join(plan.target, LOG), JSON.stringify(log, null, 1) + '\n');
     say(`moved: the loose house and its sidecars are removed; ${assets.size} asset file(s) stay in place (other houses may use them)`);

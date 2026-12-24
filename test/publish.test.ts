@@ -131,7 +131,7 @@ describe('cli', () => {
       expect(await runPublish([house, 'plan', '--target', target, '--json'])).toBe(0);
       const plan = JSON.parse(logs.pop()!);
       expect(await runPublish([house, 'apply', '--target', target])).toBe(3);
-      expect(await runPublish([house, 'apply', '--target', target, '--approve', plan.hash])).toBe(0);
+      expect(await runPublish([house, 'apply', '--target', target, '--approve', plan.hash, '--no-snapshot'])).toBe(0);
       expect(await runPublish([house, 'status', '--target', target])).toBe(0);
       expect(logs.pop()).toContain(plan.draft.version);
       expect(await runPublish([house, 'rollback', '--target', target])).toBe(3);   // nothing before

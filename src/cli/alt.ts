@@ -15,6 +15,7 @@ import { commitHouse, CommitConflict } from './commit.ts';
 import { recordRevision } from './inspect.ts';
 import { violationsOf } from './query.ts';
 import { pending } from '../core/capture-suggest.ts';
+import { autoSnapshot } from '../io/snapshots.ts';
 
 const HELP = `usage:
   home-studio alt create <house.yaml> <name> [--from git:REV] [--ops ops.json|-] [--text changed.yaml] [--json]
@@ -124,6 +125,8 @@ export async function adoptAlt(house: string, name: string, write = true, o: Ado
   if (cert.unlocked.length) { const d = HouseDocument.parse(text); applyUnlocks(d, cert); text = d.toString(); }
   loadHouse(text, { dir: dirname(house), lenient: true });
   if (!write) return { ...base, written: false, dryRun: true };
+  const snap = autoSnapshot(house, 'before-adopt');
+  if (snap.error) console.warn(`snapshot before adopt failed: ${snap.error}`);
   const day = new Date().toISOString().slice(0, 10);
   let keep = `original-${day}`;
   for (let n = 2; existsSync(altPath(house, keep)); n++) keep = `original-${day}-${n}`;

@@ -1,0 +1,40 @@
+# Fictional two-floor house for the O7 collection tests (#322), from the O6 one (#321). No real entities.
+house: Find fixture
+site: {ground: false}
+floors:
+  - id: ground
+    name: Ground floor
+    z: 0
+    walls:
+      - {from: [0, 0], to: [10, 0], outer: true, openings: [{type: door, offset: 1, width: 1, door: {name: Front door, entity: binary_sensor.front_door}}, {type: window, offset: 6, width: 1.2}]}
+      - {from: [10, 0], to: [10, 8], outer: true, openings: [{type: window, offset: 2, width: 1.2, entity: binary_sensor.kitchen_window}]}
+      - {from: [10, 8], to: [0, 8], outer: true, openings: [{type: door, offset: 2, width: 0.9, door: {name: Back door}}]}
+      - {from: [0, 8], to: [0, 0], outer: true, openings: [{type: window, offset: 2, width: 1.2, entity: binary_sensor.living_window}]}
+      - {from: [4, 0], to: [4, 8], openings: [{type: door, offset: 1, width: 0.9}]}
+    rooms:
+      - {key: living, name: Living room, rects: [[0, 0, 4, 8]], temperature: sensor.living_temp}
+      - {key: kitchen, name: Kitchen, rects: [[4, 0, 10, 8]]}
+    lamps:
+      - {entity: light.porch_inside, kind: ceiling, at: [1.5, 1.2], name: Hall lamp}
+      - {entity: light.living, kind: ceiling, at: [2, 6], name: Living lamp}
+      - {entity: light.kitchen, kind: spots, at: [7, 4], name: Kitchen spots}
+      - {entity: light.porch, kind: lantern, at: [1.5, -0.2], out: s, name: Porch lantern}
+      - {entity: light.path, kind: bollard, points: [[3, -2], [5, -2]], name: Path posts}
+      - {entity: light.festoon, kind: string, points: [[0, -3], [6, -3]], z: 2.5, name: Festoon}
+      - {entity: light.fairy, kind: bollard, points: [[8, -2]], decoration: true, name: Fairy posts}
+  - id: upper
+    name: Upper floor
+    z: 2.8
+    walls:
+      - {from: [0, 0], to: [10, 0], outer: true}
+      - {from: [10, 0], to: [10, 8], outer: true, openings: [{type: window, offset: 5, width: 1}]}
+      - {from: [10, 8], to: [0, 8], outer: true}
+      - {from: [0, 8], to: [0, 0], outer: true, openings: [{type: window, offset: 1, width: 1, entity: binary_sensor.bed1_window}, {type: window, offset: 5, width: 1, entity: binary_sensor.bed2_window}]}
+      - {from: [4, 0], to: [4, 8]}
+      - {from: [0, 4], to: [4, 4]}
+    rooms:
+      - {key: bed1, name: Bedroom 1, rects: [[0, 4, 4, 8]]}
+      - {key: bed2, name: Bedroom 2, rects: [[0, 0, 4, 4]]}
+      - {key: bed3, name: Bedroom 3, rects: [[4, 0, 10, 8]], temperature: sensor.bed3_temp}
+    lamps:
+      - {entity: light.bed3, kind: ceiling, at: [7, 4], name: Bedroom 3 lamp}

@@ -30,8 +30,8 @@ export function isCredentialPath(p: string): boolean {
 }
 
 // Private files of a project (#398): a folder's private/ and history/, and loose sidecars of any house beside it.
-export const PRIVATE_FILE = /\.(records\.ya?ml|measure\.ya?ml|links\.json|annotations\.json)$/;
-export const PRIVATE_DIR = /\.(measure|capture|attachments|history)$/;
+export const PRIVATE_FILE = /\.(records\.ya?ml|measure\.ya?ml|links\.json|annotations\.json|placement\.json)$/;
+export const PRIVATE_DIR = /\.(measure|capture|attachments|history|automations)$/;
 /** Lexical, case-insensitive: a relative path names a private file. src/io/project.ts isPrivatePath also follows links. */
 export function isPrivateName(p: string): boolean {
   const segs = p.toLowerCase().split('/');
