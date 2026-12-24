@@ -1,6 +1,8 @@
 // What can be done with a selection of several things (#209): widen it, hide, isolate or lock it, move it,
 // copy it to another floor, delete it. Each change is one command batch, so one undo step. Locked things
 // stay where they are, and the message says how many did.
+import { goneWallPlan } from './room-choices.ts';
+import { roomsFollow } from './room-ask.ts';
 import { applyCommands, type EditCommand } from './commands.ts';
 import { HouseDocument } from './document.ts';
 import { groupTarget } from '../core/ops/group.ts';
@@ -291,11 +293,15 @@ export function deleteSelection(ed: Editor): void {
     if (!bound) return ed.toast((e as Error).message);
   }
   if (bound && !confirm(t('Delete {what} and remove the links to {bound}?', { what: count(refs.length), bound }))) return;
+  // the rooms along deleted walls follow, into the same undo step (#451)
+  const walls = free.flatMap((s) => (s.kind === 'wall' && s.path[0] === 'floors'
+    ? [{ floor: String(ed.raw.floors[Number(s.path[1])].id), wall: structuredClone(ed.doc!.get(s.path)) }] : []));
   const r = run(ed, { op: 'group.delete', refs, ...(bound ? { drop_refs: true } : {}) });
   if (!r) return;
   const left = ed.selected.filter((s) => ed.states.isLocked(s.path));
   ed.select(left[0] ?? null, left.slice(1));
   ed.toast(report(refs.length, 'deleted', locked, []));
+  if (walls.length) roomsFollow(ed, walls.map((w) => () => goneWallPlan(ed.doc!, w.floor, w.wall)));
 }
 
 // --- overlapping objects --------------------------------------------------------------------------

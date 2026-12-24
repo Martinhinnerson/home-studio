@@ -17,6 +17,42 @@ export function drawnWallPlan(doc: HouseDocument, floor: string, points: P2[], c
   return { ...plan, split: plan.split.filter((s) => !before.has(s.key)) };
 }
 
+/** What running a wall on to `at` (wall.extend) does: the wall as it will run, drawn as a new one. */
+export function extendedWallPlan(doc: HouseDocument, floor: string, from: P2, at: P2): RoomChange | null {
+  try { return roomChangeFor(doc, { op: 'wall.add', floor, from, to: at }); } catch { return null; }
+}
+
+/** What cutting away the piece `gone` of a wall (wall.trim) does: that piece deleted, on a copy. */
+export function trimmedWallPlan(doc: HouseDocument, floor: string, wall: number, gone: [P2, P2]): RoomChange | null {
+  return pieceGonePlan(doc, floor, { from: gone[0], to: gone[1] }, wall);
+}
+
+/** What deleting a wall that is already gone does: the wall put back on a copy, and deleted there. Used to
+ *  go through several deleted walls one after another, on the rooms as the earlier answers left them. */
+export function goneWallPlan(doc: HouseDocument, floor: string, wall: any): RoomChange | null {
+  return pieceGonePlan(doc, floor, wall, null);
+}
+
+function pieceGonePlan(doc: HouseDocument, floor: string, wall: any, at: number | null): RoomChange | null {
+  try {
+    const trial = HouseDocument.parse(doc.toString());
+    const fi = (trial.raw().floors ?? []).findIndex((f: any) => String(f?.id) === floor);
+    const n = trial.raw().floors[fi].walls?.length ?? 0;
+    const i = at ?? n;
+    const { openings: _, id: __, ...bare } = Array.isArray(wall) ? { from: [wall[0], wall[1]], to: [wall[2], wall[3]], thickness: wall[4] } as any : wall;
+    const entry = Object.fromEntries(Object.entries(bare).filter(([k, v]) => v !== undefined && (at === null || k === 'from' || k === 'to')));
+    if (at === null) {
+      if (n) trial.insert(['floors', fi, 'walls'], n, entry); else trial.set(['floors', fi, 'walls'], [entry]);
+    } else for (const [k, v] of Object.entries(entry)) trial.set(['floors', fi, 'walls', i, k], v);
+    return deletedWallPlan(trial, `${floor}.walls[${i}]`);
+  } catch { return null; }
+}
+
+/** Some part of the plan is a question: an unclear split or merge, or more than a name would be dropped. */
+export function planNeedsAsk(doc: HouseDocument, plan: RoomChange): boolean {
+  return plan.split.some((s) => s.ambiguous) || plan.merge.some((m) => mergeNeedsAsk(doc, m));
+}
+
 /** What deleting a wall does to the rooms; asked before the wall is gone. Null when it cannot be told. */
 export function deletedWallPlan(doc: HouseDocument, wall: string): RoomChange | null {
   try { return roomChangeFor(doc, { op: 'wall.delete', wall }); } catch { return null; }

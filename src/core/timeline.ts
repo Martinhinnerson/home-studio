@@ -13,7 +13,7 @@ import { parse } from 'yaml';
 import { diffElements, elements, mergeAlt } from './alternatives.ts';
 import { HouseDocument, type Path } from './document.ts';
 import { loadHouse, problemText } from './index.ts';
-import { dateOf, installsOf } from './installs.ts';
+import { UNKNOWN_DATE, dateOf, installsOf } from './installs.ts';
 import { LISTS } from './normalize.ts';
 import { renovation, type PhaseMarks } from './renovation.ts';
 import type { House } from './spec.ts';
@@ -115,7 +115,7 @@ export function timelineEvents(text: string, phases: TimelinePhase[]): TimelineE
     const src = pathText(raw, path), list = installsOf(el.installs);
     for (const i of list) {
       if (i.from) out.push({ date: i.from, kind: 'install', status: 'done', src, entity: i.entity, what: `${src}: ${i.device ?? i.entity} installed${i.confirmed === false ? ' (not confirmed)' : ''}` });
-      if (i.to && !list.some((j) => j !== i && j.from === i.to)) out.push({ date: i.to, kind: 'removed', status: 'done', src, entity: i.entity, what: `${src}: ${i.device ?? i.entity} removed` });
+      if (i.to && !list.some((j) => j !== i && j.from === i.to)) out.push({ date: i.to === UNKNOWN_DATE ? null : i.to, kind: 'removed', status: 'done', src, entity: i.entity, what: `${src}: ${i.device ?? i.entity} removed` });
     }
   }
   const key = (e: TimelineEvent) => (e.date == null ? '~' : start(e.date));
@@ -131,7 +131,9 @@ function installsAt(text: string, at: string, unknowns: Unknown[]): string {
     const list = installsOf(el.installs);
     if (!list.length) continue;
     const then = list.filter((i) => !i.from || by(i.from, at));
-    const live = then.filter((i) => !(i.to && by(i.to, at))).sort((a, b) => (start(a.from ?? '') < start(b.from ?? '') ? -1 : 1)).at(-1);
+    // one removed at an unknown date gives way to any that is not
+    const ended = (i: { to?: string }) => (i.to === UNKNOWN_DATE ? 0 : 1);
+    const live = then.filter((i) => !(i.to && i.to !== UNKNOWN_DATE && by(i.to, at))).sort((a, b) => ended(a) - ended(b) || (start(a.from ?? '') < start(b.from ?? '') ? -1 : 1)).at(-1);
     const next = then.map((i) => {
       const o: Obj = { ...i };
       if (i === live) { delete o.to; delete o.confirmed; }

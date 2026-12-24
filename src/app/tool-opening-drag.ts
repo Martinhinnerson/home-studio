@@ -12,6 +12,7 @@ import { alongWallFromRay, slideCentre } from './tool-logic.ts';
 import { ERROR, toolOverlay, type ToolOverlay } from './tool-overlay.ts';
 import { offsetsOf, openingHost, settleOffset, type OpeningHost, type OpeningValidation } from '../geom/openings.ts';
 import type { House } from '../core/spec.ts';
+import { followersOf } from './follow-preview.ts';
 import { t } from './i18n.ts';
 
 export type OpeningKind = 'window' | 'door' | 'open';
@@ -182,6 +183,10 @@ export class OpeningSlider {
     s.centre = this.centreAt(w, t - s.grab, s.width, ev.altKey, ev.altKey ? 0 : tol);
     const o = this.ed.doc!.get([...this.ed.doc!.pathOf(s.src), 'openings', s.j]) as any;
     this.preview(w, s.centre, s.width, s.kind, s.ops, 0, o);
+    // a rule that holds it says so while it is slid, not only on release
+    const held = Math.abs(s.centre - (s.start + s.width / 2)) < 0.0005 ? null
+      : followersOf(this.ed.raw, [{ op: 'opening.move', opening: `${s.src}.openings[${s.j}]`, centre: +s.centre.toFixed(3) }])?.refusal;
+    if (held) this.ov.note(held, 'error');
   }
 
   /** The release: commit the slide when it moved; true when it changed the house. */

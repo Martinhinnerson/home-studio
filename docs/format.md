@@ -854,7 +854,7 @@ lamps:
 |---|---|
 | `entity` | the entity of that device (required) |
 | `device` | the HA device id or a free name, optional |
-| `from`, `to` | `YYYY-MM-DD`: installed and removed. No `from`: before the history was kept. No `to`: still there |
+| `from`, `to` | `YYYY-MM-DD`, `YYYY-MM` or `YYYY`: installed and removed. No `from`: not known. No `to`: still there. `to: unknown`: removed, date not known |
 | `note` | free text |
 | `confirmed` | `false`: a replacement waiting for confirmation. Default `true` |
 

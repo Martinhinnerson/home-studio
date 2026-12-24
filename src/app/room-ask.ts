@@ -154,24 +154,36 @@ export function askMerge(ed: Editor, plan: RoomChange, merge: RoomMerge, way: Wa
   focusLeave(el, way.left);
 }
 
-/** After a wall was drawn or deleted (its own undo step): the rooms follow into that step. */
-export function roomsFollow(ed: Editor, plan: RoomChange | null): void {
+/** After a wall was drawn or deleted (its own undo step): the rooms follow into that step. Several deleted walls
+ *  give one plan each, worked out when its turn comes, on the rooms as the answers before it left them. */
+export function roomsFollow(ed: Editor, plans: RoomChange | null | (() => RoomChange | null)[]): void {
   closeRoomAsk();
-  if (!plan) return;
-  const queue: ({ split: RoomSplit } | { merge: RoomMerge })[] = [...plan.split.map((split) => ({ split })), ...plan.merge.map((merge) => ({ merge }))];
-  const said: string[] = plan.notes.some((n) => n.endsWith('they stay apart')) ? [t('The rooms make no single outline, so they stay apart.')] : [];
+  const later = Array.isArray(plans) ? [...plans] : [() => plans];
+  type Item = { plan: RoomChange } & ({ split: RoomSplit } | { merge: RoomMerge });
+  const queue: Item[] = [], said: string[] = [], left = new Set<string>();
   const tell = () => { if (said.length) ed.toast(said.splice(0).join(' · ')); };
   const next = (): void => {
-    const item = queue.shift();
-    if (!item) return tell();
-    const way: Way = { amend: true, done: (s) => { said.push(s); next(); }, left: next };
+    let item = queue.shift();
+    while (!item) {
+      const make = later.shift();
+      if (!make) return tell();
+      const plan = make();
+      if (!plan) continue;
+      const apart = t('The rooms make no single outline, so they stay apart.');
+      if (plan.notes.some((n) => n.endsWith('they stay apart')) && !said.includes(apart)) said.push(apart);
+      queue.push(...plan.split.map((split) => ({ plan, split })), ...plan.merge.map((merge) => ({ plan, merge })));
+      item = queue.shift();
+    }
+    const { plan } = item, way: Way = { amend: true, done: (s) => { said.push(s); next(); }, left: next };
     if ('split' in item) {
       if (item.split.ambiguous) { tell(); return askSplit(ed, plan, item.split, way); }
       const s = doSplit(ed, plan, item.split, true);
       if (s) said.push(s);
     } else {
-      if (mergeNeedsAsk(ed.doc!, item.merge)) { tell(); return askMerge(ed, plan, item.merge, way); }
-      const s = doMerge(ed, plan, item.merge, true);
+      const m = item.merge, key = [...m.keys].sort().join('|');
+      if (left.has(key)) return next();      // already answered: keep them
+      if (mergeNeedsAsk(ed.doc!, m)) { tell(); return askMerge(ed, plan, m, { ...way, left: () => { left.add(key); next(); } }); }
+      const s = doMerge(ed, plan, m, true);
       if (s) said.push(s);
     }
     next();

@@ -5,17 +5,17 @@
 //   {"op":"install.confirm","id":"ground:lamp:hall"}
 import type { HouseDocument, Path } from '../document.ts';
 import { uids } from '../normalize.ts';
-import { ENTITY, InstallError, currentIndex, installsOf, isConfirmed, isOpen as open, pendingIndex, record, srcOf, type Install, type InstallRecord } from '../installs.ts';
+import { ENTITY, InstallError, UNKNOWN_DATE, currentIndex, dateAfter, isInstallDate, installsOf, isConfirmed, isOpen as open, pendingIndex, record, srcOf, type Install, type InstallRecord } from '../installs.ts';
 
 const isObj = (v: unknown): v is Record<string, any> => !!v && typeof v === 'object' && !Array.isArray(v);
 
 export type InstallCommand =
-  | { op: 'install.replace'; id: string; entity: string; date?: string; note?: string; device?: string }
+  | { op: 'install.replace'; id: string; entity: string; date?: string | null; note?: string; device?: string }
   | { op: 'install.confirm'; id: string };
 
 /** For COMMANDS in src/app/commands.ts (edit --help). */
 export const INSTALL_COMMANDS = [
-  { op: 'install.replace', fields: ['id', 'entity', 'date', 'note', 'device'], summary: 'a new device in the place of a lamp, device or bound element: closes the current install (to: date, default today) and adds the new entity unconfirmed. Until install.confirm nothing is bound there (twin, live states and controls skip it)', example: '{"op":"install.replace","id":"ground:lamp:hall","entity":"light.hall_2","date":"2026-03-02","note":"new bulb"}' },
+  { op: 'install.replace', fields: ['id', 'entity', 'date', 'note', 'device'], summary: 'a new device in the place of a lamp, device or bound element: closes the current install (to: date, a day, month or year; default today; null: not known) and adds the new entity unconfirmed. Until install.confirm nothing is bound there (twin, live states and controls skip it)', example: '{"op":"install.replace","id":"ground:lamp:hall","entity":"light.hall_2","date":"2026-03-02","note":"new bulb"}' },
   { op: 'install.confirm', fields: ['id'], summary: 'confirm the replacement waiting at an element: it becomes the binding', example: '{"op":"install.confirm","id":"ground:lamp:hall"}' },
 ];
 
@@ -54,7 +54,7 @@ const writeList = (l: Install[]) => l.map((i) => {
   return o;
 });
 
-function checkDate(d: string) { if (!/^\d{4}-\d{2}-\d{2}$/.test(d)) throw new InstallError(`'${d}' is not a date like 2026-03-02`); }
+function checkDate(d: string) { if (!isInstallDate(d)) throw new InstallError(`'${d}' is not a date like 2026-03-02, 2026-03 or 2026`); }
 
 /** The history so far, starting one from a plain `entity:` (installed: unknown) when there is none. */
 function historyOf(el: Record<string, any>): Install[] {
@@ -79,14 +79,15 @@ function write(doc: HouseDocument, b: Bound, list: Install[]) {
   else if (doc.get([...b.path, 'entity']) !== undefined) doc.remove([...b.path, 'entity']);
 }
 
-export interface ReplaceOptions { entity: string; date?: string; note?: string; device?: string }
+/** `date`: when it was replaced; left out is today, null is not known (nothing is invented). */
+export interface ReplaceOptions { entity: string; date?: string | null; note?: string; device?: string }
 
 /** A new device in the place of `ref`: closes the current install (`to: date`) and adds the new one unconfirmed. Until
  *  `confirmInstall`, the element is bound to nothing. A replacement that is still waiting is dropped for the new one. */
 export function replaceInstall(doc: HouseDocument, ref: string, o: ReplaceOptions) {
   if (typeof o.entity !== 'string' || !ENTITY.test(o.entity)) throw new InstallError(`'${o.entity}' is not an entity id like light.hall`);
-  const date = o.date ?? today();
-  checkDate(date);
+  const date = o.date === null ? null : o.date ?? today();
+  if (date !== null) checkDate(date);
   const b = findBound(doc, ref);
   let list = historyOf(b.el);
   const dropped = list.filter((i) => !isConfirmed(i) && open(i)).map((i) => i.entity);
@@ -95,10 +96,10 @@ export function replaceInstall(doc: HouseDocument, ref: string, o: ReplaceOption
   if (k >= 0 && list[k].entity === o.entity) throw new InstallError(`${b.src} is already bound to ${o.entity}`);
   const closed = k >= 0 ? list[k].entity : null;
   if (k >= 0) {
-    if (list[k].from && list[k].from! > date) throw new InstallError(`${closed} was installed on ${list[k].from}, after ${date}`);
-    list[k] = { ...list[k], to: date };
+    if (date !== null && list[k].from && dateAfter(list[k].from!, date)) throw new InstallError(`${closed} was installed on ${list[k].from}, after ${date}`);
+    list[k] = { ...list[k], to: date ?? UNKNOWN_DATE };
   }
-  list.push({ entity: o.entity, ...(o.device ? { device: o.device } : {}), from: date, ...(o.note ? { note: o.note } : {}), confirmed: false });
+  list.push({ entity: o.entity, ...(o.device ? { device: o.device } : {}), ...(date !== null ? { from: date } : {}), ...(o.note ? { note: o.note } : {}), confirmed: false });
   pinIdentity(doc, b);
   write(doc, b, list);
   return { element: b.uid ?? b.src, src: b.src, closed, pending: o.entity, date, ...(dropped.length ? { dropped } : {}) };
@@ -113,6 +114,33 @@ export function confirmInstall(doc: HouseDocument, ref: string) {
   list[k] = rest;
   write(doc, b, list);
   return { element: b.uid ?? b.src, src: b.src, entity: rest.entity, from: rest.from ?? null };
+}
+
+/** Writes a corrected history for `ref` (an entry added, changed or removed); an empty list removes `installs:` and the
+ *  binding. One added or removed entry leaves the others, and their comments, as they are. */
+export function setHistory(doc: HouseDocument, ref: string, list: Install[]) {
+  for (const i of list) {
+    if (!ENTITY.test(i.entity)) throw new InstallError(`'${i.entity}' is not an entity id like light.hall`);
+    if (i.from !== undefined) checkDate(i.from);
+    if (i.to !== undefined && i.to !== UNKNOWN_DATE) checkDate(i.to);
+  }
+  const b = findBound(doc, ref);
+  pinIdentity(doc, b);
+  if (!list.length) {
+    for (const k of ['installs', 'entity']) if (doc.get([...b.path, k]) !== undefined) doc.remove([...b.path, k]);
+    return;
+  }
+  const at = [...b.path, 'installs'], next = writeList(list);
+  const old = Array.isArray(b.el.installs) ? writeList(installsOf(b.el.installs)) : null;
+  const same = (x: unknown, y: unknown) => JSON.stringify(x) === JSON.stringify(y);
+  if (old && old.length === b.el.installs.length && Math.abs(old.length - next.length) === 1) {
+    const [long, short] = old.length > next.length ? [old, next] : [next, old];
+    const k = long.findIndex((x, i) => !same(x, short[i]));
+    if (same(long.toSpliced(k, 1), short)) {
+      if (next.length > old.length) doc.insert(at, k, next[k]); else doc.remove([...at, k]);
+    }
+  }
+  write(doc, b, list);
 }
 
 /** The history of `ref`, oldest first, with the current binding and any waiting replacement. */

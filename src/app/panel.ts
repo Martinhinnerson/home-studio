@@ -20,6 +20,7 @@ import { roomSummary } from './room-list.ts';
 import { settleSection } from './panel-settle.ts';
 import { buildupSection } from './panel-buildup.ts';
 import { houseSection } from './panel-house.ts';
+import { historyOwns, houseSources, installSection, provenanceSection } from './panel-history.ts';
 import { collectionsSection } from './collection-list.ts';
 import { infoSection, modelSize } from './element-info.ts';
 import { TYPE_OPTIONS } from './catalogue.ts';
@@ -221,6 +222,7 @@ export class Panel {
       if (s.path.every((p, i) => u.at[i] === p)) this.el.append(h('div', { class: 'err', 'data-bad-material': u.id }, unknownMaterialText(u)));
     }
     const friendly = obj ? this.sections(s, obj) : false;
+    if (ed.selected.length === 1) for (const sec of [installSection(ed, s, () => this.render()), provenanceSection(ed, s)]) if (sec) this.el.append(sec);   // #430
     // Advanced: the file's own keys, as they are written, with "add a key" and × to remove a key.
     const adv = h('details', { class: 'adv' }) as HTMLDetailsElement;
     adv.dataset.path = s.path.join('.');
@@ -485,6 +487,11 @@ export class Panel {
     input.dataset.ha = kind;
     if (domain) input.dataset.domain = domain;
     input.classList.add('ha-field');
+    if (historyOwns(this.ed, path)) {       // the history decides the link (#430)
+      input.readOnly = true;
+      input.title = t('This place keeps a history. Change the device under Installation history.');
+      return input;
+    }
     // Mounted on first focus: the list is fetched from Home Assistant only when someone wants it.
     input.addEventListener('focus', () => { if (mountHaField(input, () => this.ed.raw, path)) input.dispatchEvent(new FocusEvent('focus')); }, { once: true });
     return input;
@@ -739,6 +746,8 @@ export class Panel {
     this.el.append(h('h3', {}, String(ed.raw?.house ?? t('House'))));
     if (ed.error) this.el.append(h('div', { class: 'err' }, ed.error));
     if (ed.raw) this.el.append(houseSection(ed));        // house name, language, defaults, site scalars (#129)
+    const sources = houseSources(ed, fi);                // how much of the house is checked (#430)
+    if (sources) this.el.append(sources);
     if (!f) return;
     this.el.append(h('div', { class: 'sub' }, String(f.name ?? f.id)));
     const rooms = Array.isArray(f.rooms) ? f.rooms : [];

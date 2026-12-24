@@ -311,6 +311,8 @@ try {
   assert.match(dialogs[0]!, /light\.living/);
   assert.deepEqual([s.raw.floors[0].furniture.map((f: any) => f.id), s.raw.floors[0].walls.length, s.undo], [['bed'], 4, 2]);
 
+  assert.equal(s.raw.floors[0].rooms.length, 1, 'the rooms the deleted wall kept apart are one (#451)');
+
   // --- a phone: the menu fits, and a box can be drawn without Shift
   await page.setViewportSize({ width: 375, height: 700 });
   await page.keyboard.press('Escape');
@@ -324,7 +326,7 @@ try {
   await shot('phone');
   await page.click('#selection-menu [data-action="box"]');
   await (await drag([8.4, 5.4], [-0.4, -0.4]))();
-  assert.equal((await state()).refs.length, 4 + 2 + 1);
+  assert.equal((await state()).refs.length, 4 + 1 + 1);   // walls, the one merged room, the bed
   assert.deepEqual(errors, []);
   console.log('Chrome passed box, type, room, overlap, group move, lock, hide, isolate, copy to floor and group delete.');
 } finally {

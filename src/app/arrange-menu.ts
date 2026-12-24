@@ -2,6 +2,7 @@
 // What each button does is arrange() in selection-actions.ts.
 import type { Editor } from './editor.ts';
 import { icon } from './icons.ts';
+import { gapPair, keepDistance } from './panel-rules.ts';
 import { t } from './i18n.ts';
 import { arrange, arrangeable, type Arrangement } from './selection-actions.ts';
 
@@ -11,6 +12,8 @@ export class ArrangeMenu {
   private open = el('button') as HTMLButtonElement;
   private menu = el('div', 'menu');
   private copy = el('input') as HTMLInputElement;
+  /** two pieces: "Keep this distance" (#441) */
+  private distance!: HTMLElement;
   private buttons: { b: HTMLButtonElement; off: (n: { free: number; copies: number }) => boolean }[] = [];
 
   /** `after` is the bar button this one stands beside. */
@@ -48,6 +51,7 @@ export class ArrangeMenu {
       this.row(t('Mirror|verb'), [
         this.mirror('x', t('Mirror left to right')), this.mirror('y', t('Mirror top to bottom')), keep,
       ]),
+      this.distance = this.row(t('Rule'), [this.gap()], 'words'),
     );
     ed.vp.el.append(this.menu);
     this.menu.addEventListener('keydown', (e) => this.key(e));
@@ -82,7 +86,17 @@ export class ArrangeMenu {
     return this.button('mirror-' + axis, label, () => ({ op: 'select.mirror', axis, copy: this.copy.checked }), (n) => (this.copy.checked ? !n.copies : !n.free));
   }
 
+  private gap(): HTMLButtonElement {
+    const b = el('button', '', t('Keep this distance')) as HTMLButtonElement;
+    b.type = 'button';
+    b.dataset.arrange = 'keep-distance';
+    b.title = t('The two stay this far apart: when one is moved, the other follows');
+    b.onclick = () => { if (keepDistance(this.ed)) this.show(false); };
+    return b;
+  }
+
   private update(): void {
+    this.distance.hidden = !gapPair(this.ed);
     const n = arrangeable(this.ed);
     for (const { b, off } of this.buttons) b.disabled = off(n);
   }

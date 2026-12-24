@@ -13,6 +13,7 @@ import { Tool, type ToolSnap } from './tool-base.ts';
 import { drawnWallPlan } from './room-choices.ts';
 import { roomsFollow } from './room-ask.ts';
 import { dryRun } from './tool-dry.ts';
+import { FollowPreview, followersOf } from './follow-preview.ts';
 import { FloatInput } from './tool-input.ts';
 import { parseDraft, roomChanges, segmentProblem, type Draft } from './tool-logic.ts';
 import { ERROR, OK, WARN } from './tool-overlay.ts';
@@ -50,6 +51,7 @@ export class WallTool extends Tool {
   private lastEv: PointerEvent | null = null;
   private input: FloatInput | null = null;
   private timer: ReturnType<typeof setTimeout> | undefined;
+  readonly follows = new FollowPreview(this.ed, 'follow-wall');
 
   options(el: HTMLElement): void {
     const bar = optionBar(el);
@@ -89,6 +91,7 @@ export class WallTool extends Tool {
 
   cancel(): void {
     this.grab = null;
+    this.follows.clear();
     this.preview = null;
     clearTimeout(this.timer);
     this.ov.clear('move');
@@ -404,6 +407,7 @@ export class WallTool extends Tool {
     this.ov.tag('move-len', label + (g.detach ? t(' · on its own') : ''), this.at3([(f[0] + to[0]) / 2, (f[1] + to[1]) / 2]), 'dim');
     clearTimeout(this.timer);
     const cmd = this.moveCmd(g);
+    this.follows.show([cmd]);
     this.timer = setTimeout(() => { if (this.grab === g) this.previewMove(g, cmd, w0); }, 30);
   }
 
@@ -412,16 +416,19 @@ export class WallTool extends Tool {
     const zero = g.kind === 'end' ? dist(g.to, w0[g.end]) < 1e-6 : Math.hypot(g.by[0], g.by[1]) < 1e-6;
     if (zero) { this.ov.clear('move-'); this.ov.note(null); return; }
     const r = dryRun(this.ed.doc!.toString(), [cmd]);
-    if (!r.ok) {
+    const ruled = r.ok ? followersOf(this.ed.raw, [cmd]) : null;
+    if (!r.ok || ruled?.refusal) {
+      const message = r.ok ? ruled!.refusal! : r.message;
       const own = this.ov;
       own.set('move-follow', null);
       own.set('move-openings', null);
       own.clear('move-room');
-      own.note(r.message, 'error');
+      own.note(message, 'error');
       own.tag('move-state', 'refused', this.at3(g.kind === 'end' ? g.to : w0.from, 0.1), 'error');
       return;
     }
     const raw = r.doc.raw(), fi = this.vp.floor;
+    for (const o of ruled?.openings ?? []) { const at = raw.floors[o.floor]?.walls?.[o.wall]?.openings?.[o.index]; if (at) at.offset = o.offset; }
     const moved: string[] = r.changes[0].moved ?? [];
     const after = floorWalls(raw, fi);
     const follow = new THREE.Group(), ops = new THREE.Group();
@@ -465,6 +472,7 @@ export class WallTool extends Tool {
     this.grab = null;
     this.preview = null;
     clearTimeout(this.timer);
+    this.follows.clear();
     this.ov.clear('move');
     this.ov.tag('snap', null);
     this.ed.overlay.set('tool-snap', null);

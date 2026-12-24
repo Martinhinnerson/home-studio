@@ -20,6 +20,7 @@ import { OK } from './tool-overlay.ts';
 import { openRepeat } from './tool-repeat.ts';
 import { OpeningSlider } from './tool-opening-drag.ts';
 import { GroupMover, isMixed } from './tool-group.ts';
+import { FollowPreview, tiedTo } from './follow-preview.ts';
 import { byRef, moveSelection } from './selection-actions.ts';
 import { refOf } from './selection-set.ts';
 import { LISTS, uidKey, uids } from '../core/normalize.ts';
@@ -54,6 +55,8 @@ export abstract class MoveTool extends Tool {
   /** locked items of the selection that a drag leaves behind */
   private held = 0;
   private moveCtx: SnapContext | null = null;
+  /** what a rule drags along, drawn while dragging (#441) */
+  readonly follows = new FollowPreview(this.ed, 'follow-move');
   private axis: 'x' | 'y' | null = null;
   private input: FloatInput | null = null;
   private repeatButton?: HTMLButtonElement;
@@ -283,7 +286,8 @@ export abstract class MoveTool extends Tool {
     d.snap = null;
     if (!ev.altKey) {
       const ids = d.members.map((m) => m.uid);
-      this.moveCtx ??= this.outdoor(lead.uid) ? buildSnapContext({ grid: this.ed.gridStep }) : this.itemContext(ids);
+      // what a rule drags along is not snapped to where it stands now
+      this.moveCtx ??= this.outdoor(lead.uid) ? buildSnapContext({ grid: this.ed.gridStep }) : this.itemContext([...ids, ...tiedTo(this.ed.raw, ids)]);
       d.snap = snapFootprint({ id: lead.uid, at, size: lead.size, rot: lead.rot }, this.moveCtx, { tolerance: this.tol(12), exclude: ids });
       at = d.snap.at;
     }
@@ -294,6 +298,8 @@ export abstract class MoveTool extends Tool {
     d.to = [r3(at[0]), r3(at[1])];
     d.copy = ev.ctrlKey || ev.metaKey;
     this.previewMove(d.members, [d.to[0] - lead.at[0], d.to[1] - lead.at[1]], d.copy);
+    if (d.copy) this.follows.clear();
+    else this.follows.show(this.moveCommands(d.members, [d.to[0] - lead.at[0], d.to[1] - lead.at[1]]));
     this.showGuides(d.snap);
     this.showClearances({ id: lead.uid, at: d.to, size: lead.size, rot: lead.rot }, d.z);
     const dx = d.to[0] - lead.at[0], dy = d.to[1] - lead.at[1];
@@ -324,6 +330,8 @@ export abstract class MoveTool extends Tool {
     deg = quarter ? Math.round(deg / 90) * 90 : snapTurn(deg, free);
     d.deg = Math.round(deg * 10) / 10 + 0;
     this.previewTurn(d.members, d.pivot, d.deg);
+    if (d.deg === 0) this.follows.clear();
+    else this.follows.show(this.turnCommands(d.members, d.pivot, d.deg));
     const lead = d.members[0];
     this.drawRing(lead, d.z, true);
     this.ov.tag('mv-angle', `${d.deg > 0 ? '+' : ''}${d.deg}° · ${r3(((lead.rot + d.deg + 540) % 360) - 180)}°`, [d.pivot[0], d.pivot[1] + this.ringOf(lead).R + 0.2, d.z + 0.05], 'plain');
@@ -347,7 +355,7 @@ export abstract class MoveTool extends Tool {
       if (moved && d.deg !== 0) cmds = this.turnCommands(d.members, d.pivot, d.deg);
     } else if (moved) {
       const by: P = [r3(d.to[0] - d.members[0].at[0]), r3(d.to[1] - d.members[0].at[1])];
-      if (Math.hypot(...by) >= 1e-4 || d.copy) cmds = d.copy ? this.copyCommands(d.members.map((m) => m.uid), by) : d.members.map((m) => ({ op: 'move' as const, id: m.uid, at: [r3(m.at[0] + by[0]), r3(m.at[1] + by[1])] as [number, number] }));
+      if (Math.hypot(...by) >= 1e-4 || d.copy) cmds = d.copy ? this.copyCommands(d.members.map((m) => m.uid), by) : this.moveCommands(d.members, by);
     }
     const changes = cmds.length ? this.commitRefs(cmds, d.mode === 'move' && d.copy ? 'copy' : 'move') : null;
     this.restorePreview();
@@ -466,7 +474,7 @@ export abstract class MoveTool extends Tool {
       this.input = new FloatInput(this.vp.el, t('to a wall: 0.5 · 50 cm w'), {
         input: (t) => this.previewTyped(t),
         enter: (t) => this.enterTyped(t),
-        close: () => { this.ov.clear('mv-typed'); this.showIdle(); },
+        close: () => { this.ov.clear('mv-typed'); this.follows.clear(); this.showIdle(); },
       }, 'move-input');
     }
     this.input.open(seed, this.lastEv);
@@ -487,7 +495,8 @@ export abstract class MoveTool extends Tool {
     this.input?.error(t && 'error' in t ? t.error : null);
     this.ov.clear('mv-typed');
     const lead = this.selected[0] && this.member(this.selected[0]);
-    if (!lead || !t || 'error' in t) return;
+    if (!lead || !t || 'error' in t) return this.follows.clear();
+    this.follows.show(this.moveCommands(this.selected.map((u) => this.member(u)).filter((m): m is Member => !!m), t.by));
     for (const m of this.selected.map((u) => this.member(u))) {
       if (!m) continue;
       const fp = footprintCorners({ id: m.uid, at: [m.at[0] + t.by[0], m.at[1] + t.by[1]], size: m.size, rot: m.rot });
@@ -514,6 +523,10 @@ export abstract class MoveTool extends Tool {
       if (m) cmds.push({ op: 'move', id: u, at: [r3(m.at[0] + by[0]), r3(m.at[1] + by[1])] });
     }
     if (cmds.length && Math.hypot(...by) >= 1e-4) this.commitRefs(cmds, 'move');
+  }
+
+  private moveCommands(ms: Member[], by: P): EditCommand[] {
+    return ms.map((m) => ({ op: 'move' as const, id: m.uid, at: [r3(m.at[0] + by[0]), r3(m.at[1] + by[1])] as [number, number] }));
   }
 
   private turnCommands(ms: Member[], pivot: P, deg: number): EditCommand[] {
@@ -598,6 +611,7 @@ export abstract class MoveTool extends Tool {
       for (const { o, x, y, z, q } of m.objs) { o.position.set(x, y, z); o.quaternion.copy(q); }
     }
     this.drag0 = null;
+    this.follows.clear();
     this.ov.clear('mv-');
     this.ed.drawSelection();
     this.vp.requestRender();

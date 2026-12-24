@@ -26,7 +26,18 @@ export interface InstallRecord {
 export class InstallError extends Error {}
 
 const isObj = (v: unknown): v is Record<string, any> => !!v && typeof v === 'object' && !Array.isArray(v);
-const DATE = /^\d{4}-\d{2}-\d{2}/;
+const DATE = /^\d{4}(-\d{2}(-\d{2}([T ][\d:.]+(Z|[+-][\d:]+)?)?)?)?$/;      // a day may carry a time, as before #430
+/** A removed device whose removal date nobody knows: `to: unknown`. */
+export const UNKNOWN_DATE = 'unknown';
+/** Whether `d` is certainly after `e`; dates are a year, a month or a day, compared as far as both say. */
+export const dateAfter = (d: string, e: string) => { const n = Math.min(d.length, e.length); return d.slice(0, n) > e.slice(0, n); };
+/** A YYYY, YYYY-MM or YYYY-MM-DD that exists in the calendar. */
+export function isInstallDate(d: string): boolean {
+  if (!DATE.test(d)) return false;
+  const [y, m = 1, day = 1] = d.slice(0, 10).split('-').map(Number) as [number, number?, number?];
+  const x = new Date(Date.UTC(y, m - 1, day));
+  return x.getUTCMonth() === m - 1 && x.getUTCDate() === day;
+}
 export const ENTITY = /^[a-z_]+\.[a-z0-9_]+$/;
 export const isOpen = (i: Install) => i.to === undefined || i.to === null || i.to === '';
 export const isConfirmed = (i: Install) => i.confirmed !== false;
@@ -63,7 +74,7 @@ export function boundEntity(el: unknown): string | null {
 
 export function record(el: Record<string, any>, src: string): InstallRecord {
   const history = installsOf(el.installs), c = currentIndex(history), p = pendingIndex(history);
-  const tos = history.map((i) => i.to).filter((t): t is string => !!t).sort();
+  const tos = history.map((i) => i.to).filter((t): t is string => !!t && t !== UNKNOWN_DATE).sort();
   return { src, entity: c < 0 ? null : history[c].entity, pending: p < 0 ? null : history[p].entity,
     since: c < 0 ? null : history[c].from ?? null, replaced: tos.at(-1) ?? null, history };
 }
@@ -115,7 +126,7 @@ export function installProblems(raw: unknown): string[] {
       if (!Array.isArray(x)) { out.push(`${where} is a list of {entity, from, to, note, confirmed}`); continue; }
       x.forEach((e, i) => {
         if (!isObj(e) || typeof e.entity !== 'string' || !ENTITY.test(e.entity)) out.push(`${where}[${i}] needs an entity id like light.hall`);
-        else for (const d of ['from', 'to']) { const s = dateOf(e[d]); if (s !== undefined && !DATE.test(s)) out.push(`${where}[${i}].${d} is a date like 2026-03-02`); }
+        else for (const d of ['from', 'to']) { const s = dateOf(e[d]); if (s !== undefined && !isInstallDate(s) && !(d === 'to' && s === UNKNOWN_DATE)) out.push(`${where}[${i}].${d} is a date like 2026-03-02`); }
       });
       const l = installsOf(x);
       if (l.filter((i) => !isConfirmed(i) && open(i)).length > 1) out.push(`${where}: more than one replacement waits for confirmation`);

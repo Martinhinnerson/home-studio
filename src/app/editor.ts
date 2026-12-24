@@ -39,6 +39,11 @@ export interface Selection {
   index?: number;         // an opening: its index in the wall's openings
 }
 
+/** Why an edit was refused, as the user is told. */
+export function refusalWords(e: unknown): string {
+  return e instanceof ConstraintError && e.code === 'driven' ? t('A rule keeps this in place. To move it, remove the rule under House, Rules.') : (e as Error).message;
+}
+
 export class Editor {
   doc: HouseDocument | null = null;
   house: House | null = null;
@@ -228,7 +233,7 @@ export class Editor {
       applyUnlocks(this.doc, assertCertainty(original, this.raw, unlocks));
     } catch (e) {
       this.doc = HouseDocument.parse(before);
-      this.refusal = e instanceof ConstraintError && e.code === 'driven' ? t('A rule keeps this in place. To move it, remove the rule under House, Rules.') : (e as Error).message;
+      this.refusal = refusalWords(e);
       this.toast(this.refusal);
       return false;
     }

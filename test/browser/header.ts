@@ -32,5 +32,14 @@ try {
   assert.equal(name, 'ellipsis', 'the house name shrinks with an ellipsis');
   if (shot) await page.screenshot({ path: shot });
   console.log(`top bar fits ${WIDTH} px with unsaved changes (scrollWidth ${scroll})`);
+  // the development server's own buttons (Tasks with a count, Chat) as well
+  await page.evaluate(() => { for (const id of ['tasks-button', 'chat-button']) document.getElementById(id)!.hidden = false;
+    document.getElementById('tasks-button')!.append(Object.assign(document.createElement('span'), { className: 'task-count', textContent: '156' })); });
+  for (const width of [WIDTH, 390, 430, 431, 520, 521, 600]) {
+    await page.setViewportSize({ width, height: 740 });
+    const right = await page.evaluate(() => Math.max(...[...document.querySelectorAll('#toolbar button')].filter((b) => !b.closest('.menu')).map((b) => b.getBoundingClientRect().right)));
+    assert(right <= width + 0.5, `Tasks and Chat too: every button is on screen at ${width} px (rightmost ends at ${right})`);
+    for (const id of ['#find-button', '#help-button', '#settings-button']) assert((await page.locator(id).boundingBox())!.width > 0, `${id} is there at ${width} px`);
+  }
   await page.close();
 } finally { await browser.close(); server.stop(); }

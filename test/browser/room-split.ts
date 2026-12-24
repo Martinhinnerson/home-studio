@@ -82,6 +82,26 @@ try {
   await s.undo();
   assert.equal(await s.text(), start, 'one undo takes back the wall and the split');
 
+  // --- several walls deleted: one question after another, one undo step (#451) -----------------------------------
+  await page.evaluate(() => (window as any).studio.ed.edit((d: any) => d.set(['floors', 0, 'rooms', 2, 'area'], 'porch')));
+  await s.ready();
+  const both = await s.text();
+  await s.tool('select');
+  await page.evaluate(() => { const { ed } = (window as any).studio; ed.select(ed.selectionFrom({ src: 'ground.walls[4]' }), [ed.selectionFrom({ src: 'ground.walls[1]' })]); });
+  await page.keyboard.press('Delete');
+  await card.waitFor();
+  assert.match(await card.innerText(), /Merge Kitchen \+ Hall\?/);
+  await s.answer('apply');
+  await card.waitFor();
+  assert.match(await card.innerText(), /Merge Kitchen \+ Porch\?/);
+  await page.screenshot({ path: join(shots, 'desktop-second-question.png') });
+  await s.answer('apply');
+  assert.deepEqual(await s.keys(), ['kitchen']);
+  await s.undo();
+  assert.equal(await s.text(), both, 'one undo takes back both walls and both merges');
+  await s.undo();
+  assert.equal(await s.text(), start);
+
   // --- an unclear split asks; Undo is free, and leaving keeps the rooms -------------------------------------------
   await s.draw([0, 3], [5, 3]);
   await card.waitFor();

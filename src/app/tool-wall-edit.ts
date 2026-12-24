@@ -9,9 +9,12 @@ import { HouseDocument } from './document.ts';
 import type { Editor } from './editor.ts';
 import { chainOf, trimConflicts, type Conflict } from '../core/ops/wall-edit.ts';
 import { assertCertainty, takeGrantedUnlocks } from '../core/certainty.ts';
+import type { RoomChange } from '../core/room-repair.ts';
 import { constraintSnap, enforceConstraints, releaseGone } from '../core/constraints.ts';
 import { parseLength } from '../core/units.ts';
 import { floorWalls } from './edits.ts';
+import { extendedWallPlan, planNeedsAsk, trimmedWallPlan } from './room-choices.ts';
+import { roomsFollow } from './room-ask.ts';
 import { ACCENT, polyline, prismEdges, wallPoly } from './overlay.ts';
 import { optionBar, type Field } from './option-bar.ts';
 import { dist, project, r3, wallAt, type P, type WallLine } from './snap.ts';
@@ -81,6 +84,8 @@ interface Plan {
   refusal: string | null;
   /** what the trim takes away, or where a refused offset would go */
   ghost: [P, P][];
+  /** what an extend or trim does to the rooms */
+  rooms?: RoomChange | null;
 }
 
 /** A wall part as a see-through area: it reads over the selection's outline, which hides a line drawn along it. */
@@ -305,6 +310,7 @@ export class WallEditTool extends Tool {
     plan.tagAt = change.at;
     const others = (change.moved?.length ?? 1) - 1;
     if (others > 0) plan.says.push(tn(others, '{n} joined wall follows', '{n} joined walls follow'));
+    plan.rooms = extendedWallPlan(this.ed.doc!, this.floorId, end === 'to' ? w.from : w.to, change.at);
     return plan;
   }
 
@@ -336,6 +342,7 @@ export class WallEditTool extends Tool {
     const length = dist(...gone);
     const plan: Plan = { ...this.blank([(gone[0][0] + gone[1][0]) / 2, (gone[0][1] + gone[1][1]) / 2]), cmd, trial, bound, tag: `−${length.toFixed(2)} m`, ghost: [gone] };
     if (!trial.ok) return { ...plan, refusal: plainRefusal(trial.message) };
+    plan.rooms = trimmedWallPlan(this.ed.doc!, this.floorId, w.index, gone);
     try { plan.lost = trimConflicts(this.ed.doc!, { fi: this.vp.floor, wi: w.index }, { fi: this.vp.floor, wi: cut.o.index }, keep); } catch { /* the trial speaks for itself */ }
     if (plan.lost.length) plan.says.push(t('Removed with that part: {list}', { list: openingList(plan.lost) }));
     if (bound) plan.says.push(t('Also removes the links to {bound}: you are asked first.', { bound }));
@@ -343,6 +350,9 @@ export class WallEditTool extends Tool {
     if (stay) plan.says.push(tn(stay, '{n} wall joined to the removed part stays where it is', '{n} walls joined to the removed part stay where they are'));
     return plan;
   }
+
+  /** The rooms are a question here: asked after the wall is changed (#451). */
+  private asks(plan: Plan): boolean { return !!plan.rooms && planNeedsAsk(this.ed.doc!, plan.rooms); }
 
   /** What the rooms do, in words. */
   private roomSays(change: Record<string, any>): string[] {
@@ -386,7 +396,7 @@ export class WallEditTool extends Tool {
       for (const [a, b] of plan.ghost) g.add(area(wallPoly(a, b, w.thickness + 0.04), z + 0.09, ERROR), outline(a, b, w.thickness + 0.04, ERROR, 0.08));
       this.ov.set('edit-ghost', g);
     }
-    const says = plan.trial?.ok ? [...plan.says, ...this.roomSays(plan.trial.change)] : plan.says;
+    const says = plan.trial?.ok ? [...plan.says, ...this.roomSays(plan.trial.change), ...(this.asks(plan) ? [t('You are asked what the rooms keep.')] : [])] : plan.says;
     if (plan.trial?.ok && !plan.refusal) this.showResult(plan.trial.raw);
     this.ov.tag('edit-tag', plan.tag || null, this.at3(plan.tagAt, 0.1), plan.refusal ? 'error' : 'dim');
     this.ov.note(plan.refusal ?? (says.join(' · ') || null), plan.refusal ? 'error' : plan.lost.length || plan.bound ? 'warning' : 'info');
@@ -469,11 +479,13 @@ export class WallEditTool extends Tool {
       const what = [plan.lost.length ? openingList(plan.lost) : '', plan.bound ? t('the links to {bound}', { bound: plan.bound }) : ''].filter(Boolean).join(', ');
       if (!confirm(t('Cut away this part and remove {what}?', { what }))) return;
     }
-    const says = [...plan.says.filter((s) => s !== t('Doors and windows are not copied.')), ...this.roomSays(plan.trial.change)];
+    const ask = this.asks(plan) ? plan.rooms! : null;
+    const says = [...plan.says.filter((s) => s !== t('Doors and windows are not copied.')), ...(ask ? [] : this.roomSays(plan.trial.change))];
     const copies: string[] = plan.trial.change.new ?? [];
     const own = this.chain && copies.length ? chainOf(this.ed.raw, this.vp.floor, w.index).walls.findIndex((x) => x.wi === w.index) : 0;
     this.active = false;                  // the changes below are this action's own
-    const done = this.commit([plan.cmd]);
+    // when the rooms are a question the wall changes on its own, and the answers go into the same undo step
+    const done = this.commit([ask ? { ...plan.cmd, rooms: false } as EditCommand : plan.cmd]);
     this.active = true;
     if (!done) return this.refresh();
     this.input?.close();
@@ -483,6 +495,7 @@ export class WallEditTool extends Tool {
     this.setTool('select');
     if (sel) this.ed.select(sel);
     if (says.length) this.ed.toast(says.join(' · '));
+    if (ask) roomsFollow(this.ed, ask);
   }
 
   key(e: KeyboardEvent): boolean {

@@ -21,6 +21,8 @@
 #arrange-menu .set.align { display: grid; grid-template-columns: repeat(3, 36px); }
 #arrange-menu button { display: grid; place-items: center; width: 36px; height: 36px; padding: 0; }
 #arrange-menu button:disabled { opacity: .35; }
+#arrange-menu .row[hidden] { display: none; }
+#arrange-menu .set.words button { width: auto; padding: 0 12px; white-space: nowrap; }
 #arrange-menu .i { width: 22px; height: 22px; }
 #arrange-menu label { display: flex; align-items: center; gap: 5px; margin-left: 6px; white-space: nowrap; }
 @media (max-width: 700px) { #arrange-button span { display: none; } }

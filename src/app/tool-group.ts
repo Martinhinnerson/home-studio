@@ -10,6 +10,7 @@ import { moveSelection, selectObjects, unlocked } from './selection-actions.ts';
 import { inBox, refOf, type P } from './selection-set.ts';
 import { onAxis } from './tool-base.ts';
 import { toolOverlay } from './tool-overlay.ts';
+import { FollowPreview } from './follow-preview.ts';
 import { t } from './i18n.ts';
 
 const r3 = (v: number) => Math.round(v * 1000) / 1000 + 0;
@@ -65,7 +66,9 @@ export class GroupMover {
   private start: P | null = null;
   private by: P = [0, 0];
   private shapes: P[][] = [];
-  constructor(private ed: Editor) {}
+  private refs: string[] = [];
+  readonly follows: FollowPreview;
+  constructor(private ed: Editor) { this.follows = new FollowPreview(ed, 'follow-group'); }
 
   get active(): boolean { return !!this.start; }
 
@@ -83,6 +86,7 @@ export class GroupMover {
     this.axis = null;
     // a door or window rides on its wall: only what really moves is drawn moving
     const refs = new Set(free.map(refOf));
+    this.refs = [...refs];
     this.shapes = [...footprints(this.ed, free.filter((s) => s.kind !== 'opening' || refs.has(s.wall!))).values()].flat();
     return true;
   }
@@ -96,6 +100,8 @@ export class GroupMover {
     const z = this.ed.vp.floorZ() + 0.05, group = new Group();
     for (const s of this.shapes) group.add(polyline(s.map(([x, y]): [number, number, number] => [x + this.by[0], y + this.by[1], z]), ACCENT, true));
     this.ed.overlay.set('group-move', group);
+    if (Math.hypot(...this.by) < 1e-4) this.follows.clear();
+    else this.follows.show([{ op: 'group.move', refs: this.refs, by: this.by, fixed: this.ed.states.fixedWalls(this.ed.raw) }]);
     toolOverlay(this.ed.vp).tag('group-move', t('moved {d} m', { d: Math.hypot(...this.by).toFixed(2) }) + ` (${this.by[0].toFixed(2)}, ${this.by[1].toFixed(2)})`, [p[0], p[1], z], 'plain');
   }
   end(moved: boolean): void {
@@ -106,6 +112,7 @@ export class GroupMover {
   cancel(): void {
     this.start = null;
     this.shapes = [];
+    this.follows.clear();
     this.ed.overlay.set('group-move', null);
     toolOverlay(this.ed.vp).clear('group-move');
   }

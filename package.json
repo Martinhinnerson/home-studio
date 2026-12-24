@@ -31,6 +31,7 @@
     "test:assets-panel": "bun test/browser/assets-panel.ts",
     "test:controls": "bun test/browser/controls.ts",
     "test:find": "bun test/browser/find.ts",
+    "test:install-history": "bun test/browser/install-history.ts",
     "test:planting": "bun test/browser/planting.ts",
     "test:room-split": "bun test/browser/room-split.ts",
     "test:renovation-view": "bun test/browser/renovation-view.ts",

@@ -2,7 +2,7 @@
 import { describe, expect, test } from 'bun:test';
 import { HouseDocument } from '../src/core/document.ts';
 import { neighbourRooms } from '../src/core/room-repair.ts';
-import { applyMerge, applySplit, deletedWallPlan, drawnWallPlan, lineSplit, mergeLosses, mergeNeedsAsk, mergePlan, roomsByKey } from '../src/app/room-choices.ts';
+import { applyMerge, applySplit, deletedWallPlan, drawnWallPlan, lineSplit, mergeLosses, mergeNeedsAsk, mergePlan, goneWallPlan, planNeedsAsk, trimmedWallPlan, extendedWallPlan, roomsByKey } from '../src/app/room-choices.ts';
 
 const house = (rooms: string) => HouseDocument.parse(`house: T # keep me
 floors:
@@ -62,5 +62,16 @@ describe('room choices', () => {
     expect(rooms.size).toBe(3);
     expect(rooms.get('a')).toMatchObject({ area: 'kitchen', floor: 'wood_floor' });
     expect([...rooms.values()].map((r) => r.name)).toContain('Nook');
+  });
+
+  test('a wall already deleted, a trimmed piece and an extended wall give the same plans as a delete or a drawn wall', () => {
+    const doc = house(TWO), wall = doc.raw().floors[0].walls[4], was = deletedWallPlan(doc, 'main.walls[4]')!;
+    expect(planNeedsAsk(doc, was)).toBe(true);
+    expect(trimmedWallPlan(doc, 'main', 4, [[4, 0], [4, 4]])!.merge[0]!.keys).toEqual(was.merge[0]!.keys);
+    doc.remove(['floors', 0, 'walls', 4]);
+    const now = doc.toString();
+    expect(goneWallPlan(doc, 'main', wall)!.merge).toEqual(was.merge);
+    expect(doc.toString()).toBe(now);                            // worked out on a copy
+    expect(extendedWallPlan(doc, 'main', [2, 0], [2, 4])!.split.map((s) => s.key)).toEqual(['a']);
   });
 });

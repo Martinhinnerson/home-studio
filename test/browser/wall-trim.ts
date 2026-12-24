@@ -177,6 +177,47 @@ try {
   assert.equal(await yaml(), file);
   await page.keyboard.press('Escape');
 
+  // #451: an unclear split or merge is asked after the wall is changed, in the same undo step
+  const change = (fn: string) => page.evaluate((src) => (window as any).studio.ed.edit(new Function('d', src)), fn);
+  const rooms = () => page.evaluate(() => (window as any).studio.ed.raw.floors[0].rooms.map((r: any) => r.key) as string[]);
+  const card = page.locator('#room-ask');
+  await change("d.set(['floors',0,'walls',4,'from'],[4,0]); d.set(['floors',0,'walls',4,'to'],[4,3]); d.set(['floors',0,'rooms',0,'area'],'hall')");
+  await ready();
+  let before = await yaml();
+  await action(4, 'extend');
+  await hover(4, 2.5);
+  assert.match((await preview()).note!, /You are asked what the rooms keep/);
+  await click(4, 2.5);
+  await card.waitFor();
+  assert.match(await card.innerText(), /Split Hall\?/);
+  assert.deepEqual(await rooms(), ['hall']);
+  await shot('05b-extend-ask');
+  await card.locator('[data-act=apply]').click();
+  await ready();
+  assert.deepEqual(await rooms(), ['hall', 'hall_2']);
+  await undo();
+  assert.equal(await yaml(), before, 'wall and split are one step');
+  await undo();
+  assert.equal(await yaml(), file);
+  await change("d.set(['floors',0,'walls',4,'from'],[4,0]); d.set(['floors',0,'walls',4,'to'],[4,5]); d.set(['floors',0,'walls',6,'from'],[0,2]); d.set(['floors',0,'walls',6,'to'],[8,2]); d.set(['floors',0,'rooms'],[{key:'west',name:'West',area:'west',rects:[[0,0,4,5]]},{key:'east',name:'East',area:'east',rects:[[4,0,8,5]]}])");
+  await ready();
+  before = await yaml();
+  await action(4, 'trim');
+  await hover(4, 4);
+  assert.match((await preview()).note!, /You are asked what the rooms keep/);
+  await click(4, 4);
+  await card.waitFor();
+  assert.match(await card.innerText(), /Merge (West \+ East|East \+ West)\?/);
+  assert.deepEqual((await walls())[4], [4, 0, 4, 2]);
+  await shot('05c-trim-ask');
+  await card.locator('[data-act=apply]').click();
+  await ready();
+  assert.equal((await rooms()).length, 1);
+  await undo();
+  assert.equal(await yaml(), before);
+  await undo();
+  assert.equal(await yaml(), file);
+
   // trim: a middle piece is refused; the door's piece is named, asked about, and goes
   await action(5, 'trim');
   await hover(13, 1);
