@@ -392,6 +392,23 @@ export function roomChangeFor(doc: HouseDocument, change: BoundaryChange): RoomC
   return out(t.fi, { reshaped });
 }
 
+/** The merge of these rooms of a floor, without changing anything (the editor's "Merge with"); null when
+ *  their outlines make no single ring. */
+export function roomMergeFor(doc: HouseDocument, floor: string, keys: string[]): RoomMerge | null {
+  const raw = doc.raw(), fi = floorIndex(raw, floor);
+  const rooms = ringsOf(raw, fi, []).filter((r) => keys.includes(String(r.room.key)));
+  if (rooms.length !== keys.length || keys.length < 2) return null;
+  const m = planMerge(raw, fi, rooms);
+  return 'note' in m ? null : m;
+}
+
+/** The keys of the rooms that touch room `key` along an edge, so the two make one outline. */
+export function neighbourRooms(doc: HouseDocument, floor: string, key: string): string[] {
+  const raw = doc.raw(), rooms = ringsOf(raw, floorIndex(raw, floor), []);
+  const own = rooms.find((r) => String(r.room.key) === key);
+  return own ? rooms.filter((r) => r !== own && unionRings([own.ring, r.ring])).map((r) => String(r.room.key)) : [];
+}
+
 // ---- making the change --------------------------------------------------------------------------
 
 function roomIndex(raw: any, fi: number, key: string): number {

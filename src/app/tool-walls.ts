@@ -10,6 +10,8 @@ import { optionBar } from './option-bar.ts';
 import { guideLayer } from './guide-layer.ts';
 import { axisOnGuide } from './guides.ts';
 import { Tool, type ToolSnap } from './tool-base.ts';
+import { drawnWallPlan } from './room-choices.ts';
+import { roomsFollow } from './room-ask.ts';
 import { dryRun } from './tool-dry.ts';
 import { FloatInput } from './tool-input.ts';
 import { parseDraft, roomChanges, segmentProblem, type Draft } from './tool-logic.ts';
@@ -244,6 +246,7 @@ export class WallTool extends Tool {
     const c = changes[0];
     const sel = this.ed.selectionFrom({ src: c.id });
     if (sel) this.ed.select(sel);
+    roomsFollow(this.ed, drawnWallPlan(this.ed.doc!, this.floorId, [...this.chain, b]));     // rooms follow, same undo step (#421)
     this.typed = null;
     if (dist(this.chain[0], b) < 0.02) { this.finish(); return true; }     // closed
     this.chain.push(b);
@@ -271,6 +274,7 @@ export class WallTool extends Tool {
       if (notes.length) this.ov.note(notes.join('; '), 'warning', 5000);
       const sel = changes ? this.ed.selectionFrom({ src: changes[0].id }) : null;
       if (sel) this.ed.select(sel);
+      if (changes) roomsFollow(this.ed, drawnWallPlan(this.ed.doc!, this.floorId, ring, true));
       return;
     }
     if (this.block) {

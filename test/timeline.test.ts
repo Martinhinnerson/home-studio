@@ -110,6 +110,18 @@ describe('physical timeline (Q6, #328)', () => {
     expect(svg).toContain('Proposal, not approved');
   });
 
+  test('a later phase that takes out a wall does not give the earlier phase\'s things to the wrong phase', () => {
+    const mid = "      - {id: w-mid, from: [4, 0], to: [4, 5], thickness: 0.1}\n";
+    const study = HOUSE.replace(mid, mid + "      - {id: w-study, from: [4, 2], to: [8, 2], thickness: 0.1}\n");
+    const moved = HOUSE.replace(mid, "      - {id: w-moved, from: [3, 0], to: [3, 5], thickness: 0.1}\n");
+    for (const [first, second] of [['approved', 'proposed'], ['proposed', 'approved']] as const) {
+      const t = houseAt(HOUSE, [{ name: 'study', status: first, planned: '2030', base: HOUSE, text: study }, { name: 'moved', status: second, planned: '2031', base: HOUSE, text: moved }], '2032');
+      const at = (y: number) => t.house.floors[0]!.walls.find((w) => JSON.stringify(w.line?.slice(0, 2)) === (y === 2 ? '[[4,2],[8,2]]' : '[[3,0],[3,5]]'))!.src;
+      expect([t.tags[at(2)]!.alt, t.tags[at(3)]!.alt]).toEqual(['study', 'moved']);
+      expect(t.proposals.walls).toEqual([first === 'proposed' ? at(2) : at(3)]);
+    }
+  });
+
   test('a done change that was edited again later: the earlier state is unknown, not invented', async () => {
     const { house } = await setup();
     const text = readFileSync(house, 'utf8').replace('to: [11, 5], thickness: 0.2', 'to: [12, 5], thickness: 0.2');

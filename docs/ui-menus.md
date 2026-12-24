@@ -1,6 +1,8 @@
 # Menus and controls: audit and proposal
 
 Tasks #20 (rework the menus), #19 (pictures in the furniture menu), #22 (view toggles apart from the view switcher), #23 (WASD and arrow keys move the camera), and #21 (where outdoor planning goes).
+**Update (#449): the Materials tab is a library.** Search (name, kind, paint code, a #rrggbb finds near colours), stars (☆, kept in the house file, listed first), 1 × 1 m swatches and a "Used in this house" chip. "Where used" lists the places by room and surface (choosing one selects it); "Replace…" previews what changes and what stays (whole house, a floor or a room), then does it as one undo step. A card still arms Paint.
+
 **Update (tasks #170, #171, #172, #174, 2026-12-22): the view controls changed.** The sections below describe the audit as it was; the current controls are:
 
 - **Top centre:** `3D · Plan` and Render. There is no Outside view. 3D shows its surroundings (the garden, site, terrain, and the floors below as context) by default; the **Surroundings** toggle (`#site`, C) turns them off to see the floor alone. The whole house with every floor (roofs, upper floors) is the **Site** level at the bottom of the floor switcher, or key **1**. An old `?view=outside` link opens the Site level.

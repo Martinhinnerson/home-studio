@@ -915,3 +915,41 @@ dialog.underlay-save button { margin-right: 8px; min-height: 40px; }
   #viewport:has(#context-bar[data-tool=wall-edit])[style*="--ctx-h"] :is(#nav, #floors) { bottom: calc(var(--ctx-h) + 18px); }
   #viewport:has(#context-bar[data-tool=wall-edit])[style*="--ctx-h"] #display-options { bottom: calc(var(--ctx-h) + 68px); }
 }
+
+/* Materials tab (#449): stars, where used, replace */
+.library .card-wrap { position: relative; }
+#panel .library .card-wrap .star { position: absolute; top: 8px; right: 8px; width: 26px; height: 26px; padding: 0; border-radius: 50%; line-height: 1; font-size: 15px; background: #ffffffd9; color: #5b665e; }
+#panel .library .star[aria-pressed=true] { color: #9a6b00; }
+#panel .library .card-wrap .uses { padding: 2px 0; font-size: 11px; border-radius: 8px; background: var(--btn); }
+.library .scale-note { font-size: 11px; margin: 0; }
+.material-uses .uses-head { display: flex; gap: 10px; align-items: center; margin: 8px 0; }
+.material-uses .uses-head .pic { width: 76px; flex: none; }
+.material-uses .uses-head div { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.material-uses .uses-head h4 { margin: 0; }
+#panel .material-uses .uses-head .star { flex: none; width: 32px; height: 32px; padding: 0; font-size: 18px; }
+.material-uses .also { margin: 16px 0 0; font-size: 12px; color: var(--muted); }
+.places h5 { margin: 10px 0 3px; font-size: 12px; }
+.places ul { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 3px; }
+.places .place, #panel .places button.place { display: flex; justify-content: space-between; align-items: center; gap: 8px; width: 100%; margin: 0; padding: 5px 8px; font-size: 12px; text-align: left; border-radius: 8px; }
+.places small { color: var(--muted); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.places small.why { display: block; white-space: normal; padding: 0 8px; }
+#replace-material { width: min(420px, 94vw); box-sizing: border-box; }
+#replace-material .replace-with { display: flex; gap: 1em; justify-content: space-between; align-items: center; margin-block: 8px; }
+#replace-material .replace-preview { max-height: 40vh; overflow: auto; }
+#replace-material h4 { margin: 12px 0 0; font-size: 13px; }
+#replace-material .actions { display: flex; gap: 8px; }
+
+/* a question about the rooms after a wall change (#421): not modal, the plan and Undo stay usable */
+#room-ask { position: fixed; left: 76px; bottom: 76px; z-index: 9; box-sizing: border-box; width: min(340px, calc(100vw - 24px)); max-height: 60dvh; overflow: auto; padding: 14px 16px; background: var(--surface); color: var(--fg); border: 1px solid var(--line); border-radius: 14px; box-shadow: 0 6px 24px #0003; }
+#room-ask h3 { margin: 0 0 6px; font-size: 15px; }
+#room-ask p { margin: 6px 0; }
+#room-ask .note, #room-ask .lost { color: var(--muted); font-size: 12px; overflow-wrap: anywhere; }
+#room-ask fieldset { border: 0; margin: 8px 0; padding: 0; }
+#room-ask legend { padding: 0; font-size: 12px; color: var(--muted); }
+#room-ask .choice { display: flex; gap: 8px; align-items: center; min-height: 32px; overflow-wrap: anywhere; }
+#room-ask .field { display: flex; flex-direction: column; gap: 3px; }
+#room-ask .field input { font: inherit; padding: 6px 8px; }
+#room-ask .acts, #room-ask .neighbours { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; }
+#room-ask .acts { justify-content: flex-end; }
+body:has(#room-ask) #toast { bottom: auto; top: 58px; }
+@media (max-width: 820px) { #room-ask { left: 8px; right: 8px; width: auto; bottom: 64px; max-height: 52dvh; } #room-ask button { min-height: 40px; } }

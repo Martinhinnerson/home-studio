@@ -1,0 +1,43 @@
+/* Renovation and timeline (#436, #450): a view-only dialog over the editor. */
+.renovation-dialog { box-sizing:border-box; width:min(960px, calc(100vw - 16px)); max-width:none; height:calc(100dvh - 16px); max-height:none; padding:0; background:var(--surface); overflow:hidden; }
+.renovation-dialog[open] { display:flex; flex-direction:column; }
+.renovation-dialog header { display:flex; justify-content:space-between; align-items:flex-start; gap:12px; padding:14px 20px 8px; border-bottom:1px solid var(--line); }
+.renovation-dialog header button { flex:none; }
+.renovation-dialog h2 { margin:0; font-size:20px; }
+.renovation-dialog h3 { margin:12px 0 4px; font-size:14px; }
+.renovation-dialog p { margin:6px 0; }
+.renovation-dialog .reno-viewonly { color:var(--muted); }
+.renovation-dialog .reno-body { display:flex; flex-direction:column; gap:8px; overflow:auto; min-height:0; flex:1; padding:12px 20px 18px; }
+.renovation-dialog .reno-body > * { flex:none; }
+.renovation-dialog .reno-seg { display:flex; flex-wrap:wrap; gap:6px; }
+.renovation-dialog .reno-seg[hidden], .renovation-dialog .reno-tools[hidden], .renovation-dialog .reno-plan[hidden] { display:none; }
+.renovation-dialog [aria-pressed=true] { border-color:var(--btn-on); box-shadow:inset 0 0 0 1px var(--btn-on); background:var(--soft); font-weight:600; }
+.renovation-dialog .reno-controls { display:flex; flex-wrap:wrap; gap:8px 16px; align-items:center; }
+.renovation-dialog .reno-pick { margin:0; min-width:0; max-width:100%; }
+.renovation-dialog .reno-pick select { min-width:0; max-width:100%; }
+.renovation-dialog input[type=range] { flex:1 1 100%; min-width:0; margin:0; min-height:28px; }
+.renovation-dialog .reno-date { font-weight:600; font-variant-numeric:tabular-nums; }
+.renovation-dialog .reno-ticks { display:flex; gap:6px; justify-content:space-between; flex:1 1 100%; min-width:0; overflow-x:auto; padding:2px; }
+.renovation-dialog .reno-ticks button { flex:none; font-variant-numeric:tabular-nums; }
+.renovation-dialog .reno-standing { display:inline-block; margin:2px 8px 2px 0; padding:3px 10px; border:1px solid var(--line); border-radius:999px; font-weight:600; }
+.renovation-dialog [data-standing=idea], .renovation-dialog [data-standing=proposed] { border-style:dashed; border-width:2px; }
+.renovation-dialog .reno-note:empty { display:none; }
+.renovation-dialog .reno-legend { display:flex; flex-wrap:wrap; gap:4px 18px; margin:0; padding:0; list-style:none; }
+.renovation-dialog .reno-legend li { display:flex; align-items:center; gap:6px; }
+.renovation-dialog .reno-legend span { display:flex; background:#fff; border-radius:3px; }
+.renovation-dialog .reno-legend small { color:var(--muted); }
+.renovation-dialog .reno-tools { display:flex; justify-content:space-between; gap:8px; align-items:center; }
+.renovation-dialog .reno-tools > .reno-seg:last-child { margin-left:auto; }
+.renovation-dialog .reno-tools > .reno-seg:last-child button { min-width:36px; }
+.renovation-dialog .reno-plan { height:min(520px, 55dvh); overflow:auto; border:1px solid var(--line); border-radius:8px; background:#fff; }
+.renovation-dialog .reno-figure { min-width:100%; min-height:100%; }
+.renovation-dialog .reno-figure svg { display:block; }
+.renovation-dialog .reno-facts ul { margin:0; padding-left:20px; overflow-wrap:anywhere; }
+@media (max-width:600px) {
+  .renovation-dialog { width:100vw; height:100dvh; border:0; border-radius:0; }
+  .renovation-dialog header { padding:10px 12px 6px; }
+  .renovation-dialog h2 { font-size:17px; }
+  .renovation-dialog .reno-body { padding:10px 12px 16px; }
+  .renovation-dialog .reno-plan { height:48dvh; }
+}
+#file-menu .menu-note { padding:6px 12px; max-width:240px; white-space:normal; color:var(--muted); font-size:12px; }

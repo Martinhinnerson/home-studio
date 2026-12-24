@@ -14,6 +14,7 @@ import { diffElements, elements, mergeAlt } from './alternatives.ts';
 import { HouseDocument, type Path } from './document.ts';
 import { loadHouse, problemText } from './index.ts';
 import { dateOf, installsOf } from './installs.ts';
+import { LISTS } from './normalize.ts';
 import { renovation, type PhaseMarks } from './renovation.ts';
 import type { House } from './spec.ts';
 
@@ -155,6 +156,21 @@ function load(text: string, dir?: string): House {
   return l.house;
 }
 
+/** A mark ("g.walls[4]", "g.walls[4]:0", "g.lamps[2]") as what it stands for, by geometry or uid: a mark holds a place in
+ *  a list, and the places shift when a later phase takes something out. */
+function sameThing(house: House): (mark: string) => string {
+  const by = new Map<string, string>();
+  for (const f of house.floors) {
+    for (const w of f.walls) {
+      const wall = JSON.stringify([f.id, w.line ?? w.rect, w.origin ?? null, w.angle ?? null, w.length ?? null, w.material, w.top ?? null]);
+      by.set(w.src, wall);
+      w.ops.forEach((o, i) => by.set(`${w.src}:${i}`, wall + JSON.stringify([o.a, o.b, o.kind, o.sill ?? null, o.head ?? null])));
+    }
+    for (const l of LISTS) for (const it of ((f as any)[l] ?? []) as any[]) by.set(it.src, `item ${it.uid}`);
+  }
+  return (mark) => by.get(mark) ?? mark;
+}
+
 /** The house as it physically was or will be at `at` (YYYY, YYYY-MM or YYYY-MM-DD: the end of that period). */
 export function houseAt(text: string, phases: TimelinePhase[], at: string, opts: { dir?: string } = {}): HouseAt {
   at = timelineDate(at, 'at');
@@ -191,18 +207,19 @@ export function houseAt(text: string, phases: TimelinePhase[], at: string, opts:
   // the future: take on every planned phase dated by `at`, oldest first
   const future = phases.filter((p) => p.status && p.status !== 'done' && phaseDate(p) && by(phaseDate(p)!, at))
     .sort((a, b) => (start(phaseDate(a)!) < start(phaseDate(b)!) ? -1 : 1));
-  const before = cur, applied: Tag[] = [], steps: { p: TimelinePhase; added: PhaseMarks }[] = [];
+  const before = cur, applied: Tag[] = [], steps: { p: TimelinePhase; added: Record<keyof PhaseMarks, Set<string>> }[] = [];
   for (const p of future) {
     const m = mergeAlt(p.base, p.text, cur);
     if (m.mode === 'conflict' || m.text == null) { unknowns.push({ date: phaseDate(p)!, what: `${p.name}: conflicts with the house as it then stands (${m.conflicts.map((c) => c.key).join(', ')}): left out` }); continue; }
-    steps.push({ p, added: renovation(cur, m.text, opts).added });
+    const step = renovation(cur, m.text, opts), same = sameThing(step.proposed);
+    steps.push({ p, added: { walls: new Set(step.added.walls.map(same)), openings: new Set(step.added.openings.map(same)), rooms: new Set(step.added.rooms), items: new Set(step.added.items.map(same)) } });
     cur = m.text; applied.push({ alt: p.name, status: p.status as Tag['status'], planned: phaseDate(p)! });
   }
   if (!applied.length) return result({ text: cur, undone });
-  const r = renovation(before, cur, opts), tags: Record<string, Tag> = {}, proposals = empty();
+  const r = renovation(before, cur, opts), tags: Record<string, Tag> = {}, proposals = empty(), same = sameThing(r.proposed);
   for (const kind of ['walls', 'openings', 'rooms', 'items'] as const) {
     for (const id of r.added[kind]) {
-      const s = [...steps].reverse().find((x) => x.added[kind].includes(id)) ?? steps.find((x) => x.p.status === 'proposed') ?? steps.at(-1)!;
+      const s = [...steps].reverse().find((x) => x.added[kind].has(kind === 'rooms' ? id : same(id))) ?? steps.find((x) => x.p.status === 'proposed') ?? steps.at(-1)!;
       tags[id] = { alt: s.p.name, status: s.p.status as Tag['status'], planned: phaseDate(s.p)! };
       if (s.p.status === 'proposed') proposals[kind].push(id);
     }

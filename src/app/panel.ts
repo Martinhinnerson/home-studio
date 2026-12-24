@@ -70,10 +70,15 @@ export type PanelTab = 'properties' | 'furniture' | 'materials' | 'house';
 
 export interface PanelActions {
   remove: () => void;
+  /** A selected room's "Split room" and "Merge with…" (#421). */
+  splitRoom?: () => void;
+  mergeRoom?: () => void;
   place: PlaceItem;
   /** Arm the Paint tool with a material (the Materials tab); `armed` is what it paints with now. */
   paint: (material: string) => void;
   armed: () => string;
+  /** Show and select an element of the house (the Materials tab's places). */
+  show: (s: Selection) => void;
   /** The active tool's name: the place and paint tools keep their tab. */
   tool: () => string;
 }
@@ -173,7 +178,7 @@ export class Panel {
     this.fieldId = 0;                        // the same ids after a re-render: keepFocus finds the field
     if (!ed.doc) return;
     if (this.tab === 'furniture') return this.renderLibrary();
-    if (this.tab === 'materials') return void this.el.append(materialsLibrary(ed, m => { this.actions.paint(m); this.render(); }, this.actions.armed, () => this.render()));
+    if (this.tab === 'materials') return void this.el.append(materialsLibrary(ed, m => { this.actions.paint(m); this.render(); }, this.actions.armed, () => this.render(), x => { this.actions.show(x); this.setTab('materials'); }));
     if (this.tab === 'house') return this.renderHouse();
     if (!s) {
       if (tool !== 'paint') {
@@ -229,6 +234,12 @@ export class Panel {
       act.append(iconBtn('turn', t('Turn 90°'), () => ed.edit((d) => applyCommands(d, [{op:'turn',id:s.uid!,deg:90}]))), btn(t('Turn −90°'), () => ed.edit((d) => applyCommands(d, [{op:'turn',id:s.uid!,deg:-90}]))));
     }
     if (s.kind === 'wall') act.append(btn(t('Front view'), () => openFrontView(ed, s)));
+    if (s.kind === 'room' && this.actions.splitRoom && s.path[0] === 'floors') {
+      const split = btn(t('Split room'), () => this.actions.splitRoom!()), merge = btn(t('Merge with…'), () => this.actions.mergeRoom!());
+      split.dataset.act = 'split-room';
+      merge.dataset.act = 'merge-room';
+      act.append(split, merge);
+    }
     if (s.kind === 'opening') act.append(btn(t('Select wall'), () => ed.select(ed.selectionFrom({ src: s.wall }))));
     const del = iconBtn('trash', t('Delete {what}', { what: (s.kind === 'opening' || (s.kind === 'roof' && (roofAt(s.path)?.w ?? roofAt(s.path)?.k) !== undefined) ? d.title : isPointSelection(s) ? t('Point') : KIND_WORD[s.kind] ?? t('this')).toLowerCase() }), () => this.actions.remove());
     del.classList.add('danger');

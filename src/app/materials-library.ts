@@ -1,25 +1,32 @@
 // The Materials tab (#50): a picture grid of the builder's materials and the house's own, with search and
 // categories. A card's picture is a swatch drawn by the same code as the views (patterns.ts). Choosing one
-// arms the Paint tool. "New material…" writes the house file's `materials:` section.
+// arms the Paint tool. "New material…" writes the house file's `materials:` section. Stars, "Used in this house",
+// the where-used page and Replace (#449) come from the catalogue (core) and material-uses.ts.
 
 import { LIBRARY, type MaterialSpec, type PaintRef } from '../geom/materials.ts';
 import { palettePicker } from './palette-picker.ts';
+import { catalogue, colourDistance, type CatalogueEntry } from '../core/material-catalogue.ts';
+import { swatchSvg } from '../core/material-swatch.ts';
+import { materialPlaces, placeList, replaceDialog, selectionAt } from './material-uses.ts';
 import { PATTERN_DEFS, patternCanvas, patternDef, patternFor } from './patterns.ts';
 import type { Doc } from './edits.ts';
-import type { Editor } from './editor.ts';
+import type { Editor, Selection } from './editor.ts';
 import { searchMenu, type Field, type MenuItem, type Refusal } from './controls.ts';
 import { icon } from './icons.ts';
 import { applyCommands, type EditCommand } from './commands.ts';
 import { MATERIAL_COVERS, materialUses } from '../core/ops/material.ts';
 import type { HouseDocument } from '../core/document.ts';
-import { t, tn } from './i18n.ts';
+import { msg, t, tn } from './i18n.ts';
 
 export const MATERIAL_CATEGORIES = ['floor', 'wall', 'façade', 'roof', 'outdoor'] as const;
 export type MaterialCategory = (typeof MATERIAL_CATEGORIES)[number];
 
 export interface MaterialEntry {
-  id: string; name: string; color: string; category: MaterialCategory;
-  pattern?: string; scale?: number; paint?: PaintRef; source: 'library' | 'house';
+  id: string; name: string; color: string;
+  /** Missing on what only the house's use of it brings in (a plain colour, a furniture material). */
+  category?: MaterialCategory;
+  pattern?: string; scale?: number; paint?: PaintRef; source: 'library' | 'house' | 'colour';
+  kind?: string; tags?: string[]; rough?: number; metal?: number; favourite?: boolean; used?: boolean;
 }
 
 // which library materials belong where (plain colours for furniture, plants and the like are left out)
@@ -48,10 +55,40 @@ export function materialEntries(custom: Record<string, MaterialSpec> = {}): Mate
   return [...own, ...lib.filter(e => !custom[e.id])];
 }
 
+const KINDS: Record<string, string> = {
+  paint: msg('paint|kind'), tile: msg('tile|kind'), wood: msg('wood|kind'), laminate: msg('laminate|kind'), stone: msg('stone|kind'),
+  brick: msg('brick|kind'), concrete: msg('concrete|kind'), plaster: msg('plaster|kind'), metal: msg('metal|kind'), glass: msg('glass|kind'),
+  fabric: msg('fabric|kind'), carpet: msg('carpet|kind'), roofing: msg('roofing|kind'), cladding: msg('cladding|kind'),
+  ground: msg('ground|kind'), plant: msg('plant|kind'), colour: msg('colour|kind'),
+};
+
+/** The tab's list for a house: materialEntries with the catalogue's kind, tags, star and use, and after them whatever
+ *  else the house uses or has starred (plain colours, furniture materials). */
+export function houseEntries(raw: any): MaterialEntry[] {
+  const known = new Map<string, CatalogueEntry>(catalogue(raw).map((c) => [c.id, c]));
+  // walls without a material of their own show the builder's `wall`
+  const plain = (raw?.floors ?? []).some((f: any) => (f.walls ?? []).some((w: any) => Array.isArray(w) || !w?.material));
+  const extend = (e: MaterialEntry): MaterialEntry => {
+    const c = known.get(e.id);
+    return c ? { ...e, kind: c.kind, tags: c.tags, rough: c.rough, metal: c.metal, favourite: c.favourite, used: c.uses > 0 || (e.id === 'wall' && plain) } : e;
+  };
+  const listed = materialEntries(raw?.materials ?? {});
+  const ids = new Set(listed.map((e) => e.id));
+  const rest: MaterialEntry[] = [...known.values()].filter((c) => !ids.has(c.id) && (c.uses > 0 || c.favourite)).map((c) => ({
+    id: c.id, name: c.source === 'colour' ? t('Colour {hex}', { hex: c.color }) : c.name, color: c.color, pattern: c.pattern, source: c.source,
+  }));
+  return [...listed, ...rest].map(extend);
+}
+
+/** All words must appear (id, name, kind, category, colour, paint maker and code, tags); a #rrggbb also finds
+ *  materials of nearly that colour. */
 export function searchMaterials(all: MaterialEntry[], query: string): MaterialEntry[] {
-  const words = query.toLowerCase().trim().split(/\s+/).filter(Boolean);
+  const q = query.toLowerCase().trim();
+  if (/^#[0-9a-f]{6}$/.test(q)) return all.filter(e => colourDistance(e.color, q) <= 0.08).sort((a, b) => colourDistance(a.color, q) - colourDistance(b.color, q));
+  const words = q.split(/\s+/).filter(Boolean);
   return all.filter(e => {
-    const hay = `${e.id} ${e.name} ${e.pattern ?? ''} ${e.category} ${e.color} ${e.paint ? `paint ${e.paint.vendor} ${e.paint.code} ${e.paint.name ?? ''} ${e.paint.ncs ?? ''}` : ''}`.toLowerCase().replaceAll('_', ' ');
+    const kind = e.kind && KINDS[e.kind] ? `${e.kind} ${t(KINDS[e.kind]!)}` : '';
+    const hay = `${e.id} ${e.name} ${e.pattern ?? ''} ${e.category ? `${e.category} ${t(e.category)}` : ''} ${kind} ${e.tags?.join(' ') ?? ''} ${e.color} ${e.paint ? `paint ${e.paint.vendor} ${e.paint.code} ${e.paint.name ?? ''} ${e.paint.ncs ?? ''}` : ''}`.toLowerCase().replaceAll('_', ' ');
     return words.every(w => hay.includes(w));
   });
 }
@@ -122,8 +159,23 @@ export function swatchUrl(e: Pick<MaterialEntry, 'color' | 'pattern'>): string {
   return url;
 }
 
+/** A piece of the surface, 1 × 1 m, drawn at true scale: every card shows the same size, so tiles and boards compare. */
+function trueSwatch(e: MaterialEntry, pxPerM: number, bar = false): string {
+  const k = `true|${pxPerM}|${bar}|${e.pattern ?? ''}|${e.color}|${e.scale ?? 1}|${e.rough}|${e.metal}`;
+  let url = swatches.get(k);
+  if (!url) {
+    const { svg } = swatchSvg({ color: e.color, pattern: patternFor(e.pattern, e.color) ?? undefined, scale: e.scale, rough: e.rough, metal: e.metal, pxPerM, bar });
+    url = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(svg);
+    swatches.set(k, url);
+  }
+  return url;
+}
+
 let query = '';
 let category = 'All';
+let usedOnly = false;
+/** The material whose where-used page is open. */
+let detail: string | null = null;
 let hover: HTMLElement | null = null;
 const hideHover = () => { hover?.remove(); hover = null; };
 
@@ -133,7 +185,7 @@ function card(e: MaterialEntry, armed: string, choose: (id: string) => void): HT
   b.dataset.material = e.id;
   b.setAttribute('aria-pressed', String(e.id === armed));
   const img = el('img', 'pic');
-  img.src = swatchUrl(e); img.alt = ''; img.draggable = false;
+  img.src = trueSwatch(e, 160); img.alt = ''; img.draggable = false;
   b.append(img, el('b', '', e.name), el('small', '', e.paint ? `${e.paint.vendor} ${e.paint.code}` : e.pattern ? PATTERN_DEFS[e.pattern]?.name ?? e.pattern : t('Plain colour')));
   b.title = `${e.name} · ${e.paint ? `${e.paint.vendor} ${e.paint.code}` : e.pattern ?? t('plain')} · ${e.color}`;
   b.onclick = () => { hideHover(); choose(e.id); };
@@ -141,12 +193,12 @@ function card(e: MaterialEntry, armed: string, choose: (id: string) => void): HT
     hideHover();
     const box = el('div', 'lib-preview');
     box.setAttribute('role', 'tooltip');
-    const big = el('img', 'big'); big.src = swatchUrl(e); big.alt = '';
+    const big = el('img', 'big'); big.src = trueSwatch(e, 256, true); big.alt = '';
     const dl = el('dl');
     const row = (k: string, v: string) => dl.append(el('dt', '', k), el('dd', '', v));
     row(t('Pattern'), e.pattern ? PATTERN_DEFS[e.pattern]?.name ?? e.pattern : t('none'));
     row(t('Colour'), e.color);
-    row(t('Category'), t(e.category));
+    if (e.category) row(t('Category'), t(e.category));
     if (e.paint) {
       row(t('Paint|colour'), `${e.paint.vendor} ${e.paint.code}`);
       if (e.paint.name) row(t('Paint name'), e.paint.name);
@@ -167,9 +219,61 @@ function card(e: MaterialEntry, armed: string, choose: (id: string) => void): HT
   return b;
 }
 
-/** The Materials tab: `arm(id)` arms the Paint tool; `armed()` is the material it paints with. */
-export function materialsLibrary(ed: Editor, arm: (id: string) => void, armed: () => string, changed: () => void): HTMLElement {
+/** The star on a card or the where-used page: kept in the house file (material.favourite). */
+function star(ed: Editor, e: MaterialEntry, changed: () => void): HTMLButtonElement {
+  const b = el('button', 'star', e.favourite ? '★' : '☆');
+  b.type = 'button';
+  b.dataset.star = e.id;
+  b.title = e.favourite ? t('Remove from favourites') : t('Add to favourites');
+  b.setAttribute('aria-label', `${t('Favourite')} ${e.name}`);
+  b.setAttribute('aria-pressed', String(!!e.favourite));
+  b.onclick = () => { hideHover(); if (ed.edit(d => { applyCommands(d, [{ op: 'material.favourite', id: e.id, on: !e.favourite }]); })) changed(); };
+  return b;
+}
+
+/** Where one material is used: each place selects it in the house; Replace puts another there. */
+function usesPage(ed: Editor, e: MaterialEntry, arm: (id: string) => void, armed: () => string, show: (s: Selection) => void, changed: () => void): HTMLElement {
+  const root = el('section', 'catalogue library materials material-uses');
+  root.dataset.uses = e.id;
+  const back = el('button', 'link back', t('← All materials'));
+  back.type = 'button';
+  back.onclick = () => { detail = null; changed(); };
+  const head = el('div', 'uses-head');
+  const img = el('img', 'pic');
+  img.src = trueSwatch(e, 160); img.alt = '';
+  const title = el('div');
+  title.append(el('h4', '', e.name), el('small', 'muted', [e.kind && KINDS[e.kind] ? capital(t(KINDS[e.kind]!)) : '', e.paint ? `${e.paint.vendor} ${e.paint.code}` : '', e.color].filter(Boolean).join(' · ')));
+  head.append(img, title, star(ed, e, changed));
+  const { surfaces, others } = materialPlaces(ed.doc!, e.id);
+  const paint = el('button', armed() === e.id ? 'on' : '', t('Paint with it'));
+  paint.type = 'button';
+  paint.onclick = () => arm(e.id);
+  const replace = el('button', 'replace', t('Replace…'));
+  replace.type = 'button';
+  replace.disabled = !surfaces.length;
+  replace.onclick = () => replaceDialog(ed, e.id, e.name, changed);
+  const adds = el('div', 'add-row');
+  adds.append(paint, replace);
+  const n = surfaces.length + others.length;
+  root.append(back, head, adds, el('p', 'muted count', n ? tn(n, 'Used in {n} place. Choose it to select it.', 'Used in {n} places. Choose one to select it.') : t('Not used in this house.')));
+  const choose = (p: Parameters<typeof selectionAt>[1]) => {
+    const s = selectionAt(ed, p);
+    return s ? () => show(s) : null;
+  };
+  if (surfaces.length) root.append(placeList(surfaces, choose));
+  if (others.length) {
+    root.append(el('h4', 'also', t('Also used by (Replace leaves these)')), placeList(others, choose));
+  }
+  return root;
+}
+
+/** The Materials tab: `arm(id)` arms the Paint tool; `armed()` is the material it paints with; `show` selects a place. */
+export function materialsLibrary(ed: Editor, arm: (id: string) => void, armed: () => string, changed: () => void, show: (s: Selection) => void): HTMLElement {
   hideHover();
+  const all = houseEntries(ed.raw);
+  const open = detail && all.find(e => e.id === detail);
+  if (open) return usesPage(ed, open, arm, armed, show, changed);
+  detail = null;
   const root = el('section', 'catalogue library materials');
   const searchBox = el('div', 'search');
   const search = el('input');
@@ -195,47 +299,59 @@ export function materialsLibrary(ed: Editor, arm: (id: string) => void, armed: (
       b.onclick = () => { category = c; drawChips(); update(); };
       chips.append(b);
     }
+    const used = el('button', usedOnly ? 'on' : '', t('Used in this house'));
+    used.type = 'button'; used.setAttribute('aria-pressed', String(usedOnly)); used.dataset.filter = 'used';
+    used.onclick = () => { usedOnly = !usedOnly; drawChips(); update(); };
+    chips.append(used);
   };
   const grid = (items: MaterialEntry[]) => {
     const g = el('div', 'grid');
     for (const e of items) {
-      const c = card(e, armed(), arm);
-      if (e.source !== 'house') { g.append(c); continue; }
       const wrap = el('div', 'card-wrap');
-      wrap.dataset.own = e.id;
-      const bar = el('div', 'mat-actions');
-      const act = (label: string, key: string, fn: () => void) => {
-        const b = el('button', '', label); b.type = 'button'; b.dataset.act = key; b.setAttribute('aria-label', `${label} ${e.name}`);
-        b.onclick = fn; return b;
-      };
-      bar.append(act(t('Edit'), 'edit', () => materialDialog(ed, { id: e.id }, changed)),
-        act(t('Copy'), 'copy', () => materialDialog(ed, { copyOf: e.id }, changed)),
-        act(t('Delete'), 'delete', () => deleteDialog(ed, e.id, changed)));
-      wrap.append(c, bar);
+      wrap.append(card(e, armed(), arm), star(ed, e, changed));
+      if (e.used) {
+        const b = el('button', 'uses', t('Where used'));
+        b.type = 'button'; b.dataset.where = e.id; b.setAttribute('aria-label', `${t('Where used')} ${e.name}`);
+        b.onclick = () => { hideHover(); detail = e.id; changed(); };
+        wrap.append(b);
+      }
+      if (e.source === 'house') {
+        wrap.dataset.own = e.id;
+        const bar = el('div', 'mat-actions');
+        const act = (label: string, key: string, fn: () => void) => {
+          const b = el('button', '', label); b.type = 'button'; b.dataset.act = key; b.setAttribute('aria-label', `${label} ${e.name}`);
+          b.onclick = fn; return b;
+        };
+        bar.append(act(t('Edit'), 'edit', () => materialDialog(ed, { id: e.id }, changed)),
+          act(t('Copy'), 'copy', () => materialDialog(ed, { copyOf: e.id }, changed)),
+          act(t('Delete'), 'delete', () => deleteDialog(ed, e.id, changed)));
+        wrap.append(bar);
+      }
       g.append(wrap);
     }
     return g;
   };
   const head = (t: string) => { const x = el('div', 'lib-h'); x.append(el('h4', '', t)); return x; };
+  const section = (title: string, items: MaterialEntry[]) => { if (items.length) results.append(head(`${title} · ${items.length}`), grid(items)); };
   const update = () => {
     hideHover();
     query = search.value;
     results.replaceChildren();
-    const found = searchMaterials(materialEntries(ed.raw?.materials ?? {}), query).filter(e => category === 'All' || (category === 'paint' ? !!e.paint : e.category === category));
+    const found = searchMaterials(all, query).filter(e => (category === 'All' || (category === 'paint' ? !!e.paint : e.category === category))
+      && (usedOnly ? e.used : e.category || e.favourite));
     if (!found.length) { results.append(el('p', 'muted', t('No matching materials'))); return; }
-    const own = found.filter(e => e.source === 'house');
-    if (own.length) results.append(head(`${category === 'paint' ? t('Paint|colour') : t('This house')} · ${own.length}`), grid(own));
+    section(t('Favourites'), found.filter(e => e.favourite));
+    const rest = found.filter(e => !e.favourite);
+    if (usedOnly) return section(t('Used in this house'), rest);
+    section(category === 'paint' ? t('Paint|colour') : t('This house'), rest.filter(e => e.source === 'house'));
     if (category === 'paint') return;   // the "This house" group above is the Paint list
-    for (const c of MATERIAL_CATEGORIES) {
-      const items = found.filter(e => e.source === 'library' && e.category === c);
-      if (items.length) results.append(head(`${capital(t(c))} · ${items.length}`), grid(items));
-    }
+    for (const c of MATERIAL_CATEGORIES) section(capital(t(c)), rest.filter(e => e.source === 'library' && e.category === c));
   };
   search.oninput = update;
   drawChips(); update();
   const adds = el('div', 'add-row');
   adds.append(add, fromPalette);
-  root.append(searchBox, adds, chips, results);
+  root.append(searchBox, adds, chips, el('p', 'muted scale-note', t('Each swatch shows 1 × 1 m.')), results);
   return root;
 }
 

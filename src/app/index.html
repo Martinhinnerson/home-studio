@@ -22,6 +22,7 @@
   <link rel="stylesheet" href="./realistic.css">
   <link rel="stylesheet" href="./ai-furniture.css">
   <link rel="stylesheet" href="./find.css">
+  <link rel="stylesheet" href="./renovation.css">
 </head>
 <body>
   <header id="toolbar">
@@ -41,6 +42,8 @@
         <button id="save-as" role="menuitem"><svg class="i"><use href="#i-open"/></svg>Save as / download…<kbd data-shortcut="Shift+S">Ctrl+Shift+S</kbd></button>
         <button id="menu-save-project" role="menuitem" hidden title="Make a new project folder with the house, its models and images"><svg class="i"><use href="#i-file"/></svg>Save as project…</button>
         <button id="menu-versions" role="menuitem" title="Saved versions of this house: look at one and restore it as a copy"><svg class="i"><use href="#i-list"/></svg>Earlier versions…</button>
+        <button id="menu-renovation" role="menuitem" hidden title="Existing, demolition and proposed plans, and the house at a date. View only."><svg class="i"><use href="#i-plan"/></svg>Renovation and timeline…</button>
+        <div id="menu-renovation-why" class="menu-note" hidden></div>
         <button id="export-archive" role="menuitem" title="Download the house with its models, textures and palettes as one .hstudio file"><svg class="i"><use href="#i-save"/></svg>Export project archive…</button>
         <button id="export-drawing" role="menuitem"><svg class="i"><use href="#i-plan"/></svg>Export drawing…</button>
         <button id="export-drawing-set" role="menuitem" title="One PDF with a page per floor"><svg class="i"><use href="#i-plan"/></svg>Export drawing set…</button>

@@ -209,8 +209,9 @@ export class Editor {
 
   /** Make one edit; it becomes one step of undo. False (and nothing changed) when it failed. A change to a measurement
    *  marked confirmed (#362) is refused unless `unlock` names it ("w1:length", "w1:all"; the owner's say-so) or a command
-   *  batch in `fn` unlocked it; an unlocked quantity stays confirmed with `reconfirm`, else it becomes unmarked. */
-  edit(fn: (doc: HouseDocument) => void, opts: { unlock?: string[]; reconfirm?: boolean } = {}): boolean {
+   *  batch in `fn` unlocked it; an unlocked quantity stays confirmed with `reconfirm`, else it becomes unmarked.
+   *  `amend` adds the change to the last step instead of making a new one (rooms following the wall just drawn, #421). */
+  edit(fn: (doc: HouseDocument) => void, opts: { unlock?: string[]; reconfirm?: boolean; amend?: boolean } = {}): boolean {
     if (!this.doc) return false;
     const before = this.doc.toString();
     const original = this.raw;
@@ -232,7 +233,7 @@ export class Editor {
     }
     if (released) this.toast(tn(released, 'A rule about something that is gone was removed.', '{n} rules about things that are gone were removed.'));
     if (this.doc.toString() === before) return true;
-    this.history.push(before, describeChange(original, this.raw));
+    if (!opts.amend) this.history.push(before, describeChange(original, this.raw));
     this.changed(original);
     return true;
   }

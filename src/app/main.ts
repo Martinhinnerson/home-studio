@@ -25,11 +25,14 @@ import { guideLayer } from './guide-layer.ts';
 import { polyline } from './overlay.ts';
 import { PlaceTool } from './place.ts';
 import { WallEditTool } from './tool-wall-edit.ts';
+import { RoomSplitTool } from './tool-room-split.ts';
+import { mergeWith, roomsFollow } from './room-ask.ts';
+import { deletedWallPlan } from './room-choices.ts';
 import { DRAG_TYPE, startMyFurniture } from './library.ts';
 import { CATALOGUE } from './catalogue.ts';
 import { spacingLabel } from './grid.ts';
 import { roomGeometry } from '../geom/room-geometry.ts';
-import { Editor } from './editor.ts';
+import { Editor, type Selection } from './editor.ts';
 import { applyCommands } from './commands.ts';
 import { flipDoor, selectedDoor } from './door-flip.ts';
 import { removeAt } from './edits.ts';
@@ -85,6 +88,7 @@ const tools = makeTools(ed);
 const place = new PlaceTool(ed, () => setTool('select'));
 tools.place = place;
 tools['wall-edit'] = new WallEditTool(ed, setTool);     // #433: from a selected wall's actions
+tools['room-split'] = new RoomSplitTool(ed, setTool);   // #421: from a selected room's actions
 Object.assign(tools, makeSiteTools(ed));      // the Site level's tools (tool-site.ts)
 Object.assign(tools, makeTerrainTool(ed));    // and its Terrain tool (tool-terrain.ts, #154)
 const underlay = new UnderlayTool(ed, () => showRooms(), () => setView('plan'));   // plan image to trace over (#224)
@@ -92,6 +96,11 @@ tools.underlay = underlay;
 let tool: Tool = tools.select;
 const panel = new Panel($('#properties'), ed, {
   remove: removeSelection,
+  splitRoom: () => setTool('room-split'),
+  mergeRoom: () => {
+    const s = ed.selection, room: any = s?.kind === 'room' ? ed.doc?.get(s.path) : null;
+    if (room) mergeWith(ed, String(ed.raw.floors[Number(s!.path[1])].id), String(room.key));
+  },
   place: (type, extra, piece) => {
     place.choose(type, extra, piece);
     setTool('place');
@@ -104,6 +113,7 @@ const panel = new Panel($('#properties'), ed, {
   },
   armed: () => tool.name === 'paint' ? (tool as unknown as { material: string }).material : '',
   tool: () => tool.name,
+  show: showInHouse,
 });
 (window as any).studio = { ed, vp, tools };     // for debugging and headless checks
 new AutoDims(ed, $<HTMLInputElement>('#auto-dims'), $<HTMLButtonElement>('#auto-dims-show'))   // the plan's automatic dimensions (#434)
@@ -295,7 +305,7 @@ ed.on(what => { if (what === 'selection' || what === 'model') showDims(); });
 const SITE_TOOLS = ['paths', 'fences', 'areas', 'terrain'], FLOOR_TOOLS = ['dimension', 'walls', 'openings', 'rooms', 'place', 'furniture', 'devices', 'stairs'];
 FLOOR_TOOLS.push('roof');                       // the Roof tool (tool-roof.ts) puts roofs on a floor's walls
 FLOOR_TOOLS.push('underlay');
-FLOOR_TOOLS.push('wall-edit');
+FLOOR_TOOLS.push('wall-edit', 'room-split');
 FLOOR_TOOLS.push('guides');                     // construction guides (tool-guides.ts, #211)
 FLOOR_TOOLS.push('section');                    // section lines (tool-section.ts, #439)
 const DRAWING_LAYERS: Partial<Record<string, PlanLayer>> = {
@@ -367,14 +377,14 @@ function setTool(name: string): void {
   // The hidden place tool belongs to the Furniture button, so a tool is always lit.
   $('#tools-more').setAttribute('aria-expanded', 'false');
   $('#tools-more').classList.toggle('on', name === 'paint' || name === 'measure' || name === 'dimension' || name === 'underlay' || name === 'guides' || name === 'section');
-  const lit = name === 'place' ? 'furniture' : name === 'wall-edit' ? 'select' : name;
+  const lit = name === 'place' ? 'furniture' : name === 'wall-edit' || name === 'room-split' ? 'select' : name;
   for (const b of document.querySelectorAll<HTMLButtonElement>('#tools [data-tool]')) {
     b.classList.toggle('on', b.dataset.tool === lit);
     b.setAttribute('aria-pressed', String(b.dataset.tool === lit));
   }
   const tb = document.querySelector<HTMLButtonElement>(`#tools [data-tool="${lit}"]`);
   $('#ctx-tool').replaceChildren(...(tb ? [icon(tb.dataset.icon ?? ''), tb.querySelector('.txt')!.textContent!] : []));
-  $('#ctx-tool').hidden = name === 'place' || name === 'wall-edit';      // their options name what they do
+  $('#ctx-tool').hidden = name === 'place' || name === 'wall-edit' || name === 'room-split';      // their options name what they do
   const opts = $('#tool-options');
   opts.innerHTML = '';
   const paint = $('#paint-options');
@@ -458,7 +468,9 @@ function removeSelection(): void {
     if (ed.edit(d => applyCommands(d, [{ op: 'roof_window.remove', window: `${roofRef(ed.house!, at.i)}.windows[${at.w}]` }]))) ed.select(null);
     return;
   }
-  if (ed.edit((d) => removeAt(d, s.path))) ed.select(null);
+  // a wall between two rooms: they merge, at once or after a question, in the same undo step (#421)
+  const rooms = s.kind === 'wall' && s.path[0] === 'floors' ? deletedWallPlan(ed.doc, `${ed.raw.floors[Number(s.path[1])].id}.walls[${s.path[3]}]`) : null;
+  if (ed.edit((d) => removeAt(d, s.path))) { ed.select(null); roomsFollow(ed, rooms); }
 }
 
 // Several things at once (#209): the Selection menu in the tool bar and the hidden / locked notice.
@@ -1101,7 +1113,7 @@ for (const hint of fileMenu.querySelectorAll<HTMLElement>('[data-shortcut]')) {
 function showFileMenu(open = fileMenu.hidden): void {
   fileMenu.hidden = !open;
   fileButton.setAttribute('aria-expanded', String(open));
-  if (open) { void fillDraftMenu(); void recent.fillMenu(); (fileMenu.querySelector('button:not([hidden])') as HTMLElement | null)?.focus(); }
+  if (open) { void fillRenovationMenu(); void fillDraftMenu(); void recent.fillMenu(); (fileMenu.querySelector('button:not([hidden])') as HTMLElement | null)?.focus(); }
 }
 fileButton.onclick = () => showFileMenu();
 // Any choice closes the menu; so do a click elsewhere and Escape.
@@ -1257,15 +1269,39 @@ $('#menu-versions').onclick = () => {
     return true;
   }));
 };
+// Renovation and timeline (#436, #450): offered when the house has an alternative or dates, else a line saying why not.
+let renovationAsked = 0;
+async function fillRenovationMenu(): Promise<void> {
+  const button = $('#menu-renovation'), why = $('#menu-renovation-why'), asked = ++renovationAsked;
+  button.hidden = why.hidden = true;
+  const source = ed.source;
+  if (!ed.doc || !source) return;
+  const [{ hasDates }, { alternativeFiles }] = await Promise.all([import('./renovation-logic.ts'), import('./renovation-source.ts')]);
+  const has = hasDates(ed.raw) || (await alternativeFiles(source).catch(() => [])).length > 0;
+  if (asked !== renovationAsked) return;
+  button.hidden = !has;
+  why.hidden = has;
+  why.textContent = source.handle && !source.dir && !source.project?.root
+    ? t('Renovation view: open the house’s folder to see its design alternatives. This file has no dates of its own.')
+    : t('Renovation view: this house has no design alternative or dates yet.');
+}
+$('#menu-renovation').onclick = () => {
+  if (!panel.commitPending() || !ed.doc) return;
+  cancelPointer();
+  fileButton.focus();      // closing the view returns focus here
+  void import('./renovation-view.ts').then((m) => m.renovationDialog(ed));
+};
 $('#menu-assets').onclick = () => { if (panel.commitPending()) void showAssets(ed); };
+/** Go to where an element is (its floor, the site or the roof), select and frame it. */
+function showInHouse(s: Selection): void {
+  if (s.path[0] === 'site') setSite(); else if (s.path[0] === 'floors') goToFloor(Number(s.path[1])); else setRoof();
+  setTool('select');
+  ed.select(s);
+  fitSelection();
+}
 $('#changes').onclick = () => {
   cancelPointer();
-  showChanges(ed, s => {
-    if (s.path[0] === 'site') setSite(); else goToFloor(Number(s.path[1]));
-    setTool('select');
-    ed.select(s);
-    fitSelection();
-  });
+  showChanges(ed, showInHouse);
 };
 $('#undo').onclick = () => ed.undo();
 $('#redo').onclick = () => ed.redo();
