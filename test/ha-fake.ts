@@ -129,7 +129,7 @@ export interface FakeStudio {
   posts: { authorized: boolean; fields: Record<string, string> }[];
 }
 
-const STUDIO_FILES = ['house.glb', 'twin.json', 'building.json', 'house.yaml'];
+const STUDIO_FILES = ['house.glb', 'twin.json', 'building.json', 'house.yaml', 'sun.json', 'derived-entities.json'];
 const hex = async (b: Uint8Array) => new Bun.CryptoHasher('sha256').update(b).digest('hex');
 
 export function startFakeHa(token = FAKE_TOKEN, o: { live?: boolean; full?: boolean; deny?: string[]; studio?: boolean } = {}): FakeHa {

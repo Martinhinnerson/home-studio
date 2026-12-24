@@ -120,7 +120,11 @@ export function interruptAfter(t: PublishTarget, n: number): PublishTarget {
 // names the version itself and takes only these files. The same calls as the sidebar panel's Publish and
 // Versions (src/ha/panel-host.ts), made with a long-lived token instead of the panel's session.
 
-export const HA_PUBLISH_FILES = ['house.glb', 'twin.json', 'building.json', 'house.yaml'] as const;
+/** The single list of files Home Assistant takes. MUST match PUBLISH_FILES in ha-house3d
+ *  custom_components/home_studio/studio.py (a separate repo, so no test can compare them: change both together).
+ *  sun.json and derived-entities.json exist only when the house asks for them (`ha_entities:`); without them the
+ *  integration creates no sun or derived sensors. Everything here is uploaded when the build produced it. */
+export const HA_PUBLISH_FILES = ['house.glb', 'twin.json', 'building.json', 'house.yaml', 'sun.json', 'derived-entities.json'] as const;
 export interface HaVersion { version: string; at: string | null; revision: number | null; files: Record<string, { size: number; sha256: string }> }
 export interface HaVersions { active: string | null; previous: string | null; versions: HaVersion[] }
 export interface HaPointer { version: string; previous?: string; at: string; pruned?: string[] }

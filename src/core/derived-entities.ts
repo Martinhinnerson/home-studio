@@ -138,7 +138,7 @@ export function deriveEntities(house: House, raw: any, opts: DeriveOptions = {})
       const where = { floor: f.id, room: r.key };
       const q = spec.room ?? [];
       if (q.includes('area')) mk(`room:${id}:area`, `${r.name} area`, { device_class: 'area', unit_of_measurement: 'm²', state_class: 'measurement', state: area === null ? null : r2(area), availability: area === null ? why : ok }, where);
-      if (q.includes('volume')) mk(`room:${id}:volume`, `${r.name} volume`, { device_class: 'volume', unit_of_measurement: 'm³', state_class: 'measurement', state: area === null ? null : r2(area * f.height), availability: area === null ? why : ok }, { ...where, ceiling_height: f.height });
+      if (q.includes('volume')) mk(`room:${id}:volume`, `${r.name} volume`, { device_class: 'volume', unit_of_measurement: 'm³', state_class: null, state: area === null ? null : r2(area * f.height), availability: area === null ? why : ok }, { ...where, ceiling_height: f.height });
       if (q.includes('ceiling_height')) mk(`room:${id}:ceiling_height`, `${r.name} ceiling height`, { device_class: 'distance', unit_of_measurement: 'm', state_class: 'measurement', state: r3(f.height), availability: ok }, where);
       if (q.includes('open_windows')) windows(`room:${id}:open_windows`, `${r.name} open windows`, wins.filter((w) => w.room === id), where);
     }

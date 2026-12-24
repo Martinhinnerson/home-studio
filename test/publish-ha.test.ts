@@ -117,4 +117,17 @@ describe('publish --target ha', () => {
     expect(out.join('\n')).not.toContain(FAKE_TOKEN);
     expect(JSON.stringify(parseTarget('ha'))).not.toContain(FAKE_TOKEN);
   });
+
+  test('sun.json and derived-entities.json are uploaded when the build makes them, with no "not uploaded" warning', async () => {
+    const t = target();
+    writeFileSync(house, readFileSync(house, 'utf8').replace(/\nfloors:/, '\nha_entities:\n  room: [volume, area]\n  sun: [windows]\nfloors:'));
+    const d = await makeDraft(house);
+    const made = ['sun.json', 'derived-entities.json'].filter((f) => d.files.has(f));
+    expect(made).toContain('derived-entities.json');
+    const plan = await makePlan(t, d);
+    expect(plan.warnings.join('\n')).not.toContain('not uploaded');
+    const r = await applyPlan(t, d, planHash(plan));
+    const stored = [...ha.studio.versions.get(r.version)!.files.keys()];
+    for (const f of d.files.keys()) expect(stored).toContain(f);
+  });
 });
