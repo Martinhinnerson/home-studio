@@ -190,13 +190,17 @@ Placing (`src/core/ops/place-guide.ts`, `placeCommands`) is one batch of ordinar
 
 | HA device | becomes |
 |---|---|
-| light | `lamp.add` (ceiling; spots, pendant, floor, table or wall lamp by its name) |
-| media_player | `device.add` screen (a TV) or speaker |
-| camera, climate, lawn mower, valve, switch/fan/vacuum, garage door | `device.add` camera, heat, mower, water, running, lift |
+| light | `lamp.add` of the kind its name suggests (English and Swedish; ceiling when nothing matches) |
+| media_player | `device.add` screen or speaker, drawn as what its class and name suggest: a wall TV, small speaker, soundbar, receiver, media box … |
+| camera, climate, lawn mower, valve, switch/fan/vacuum | `device.add` camera, heat, mower, water, running, drawn and put at a height to suit (a switch with nothing else said is a smart plug) |
+| garage door | `device.add` lift |
 | motion, moisture, power sensor | `sensor.add` motion (in the room under the point), leak, power |
 | door contact | `opening.set` on the door clicked near (within 1.2 m); a window's contact is still bound in the file by hand |
 | temperature/humidity sensor | `room.set` temperature and humidity of the room under the point |
 | anything else | `device.add` meter (tap for details) |
+
+The looks and the suggestion are `src/core/device-looks.ts` (#459). `item.add` and `item.set` take `kind`, so furniture
+already drawn (a TV) can be bound as a screen.
 
 Skipped devices are kept per project in `private/placement.json` (a loose house: `<house>.placement.json`), never exported.
 CLI: `home-studio place-guide <house> --snapshot f.json list [--only id,id] | next | skip <id> | unskip <id> | place <id> --at x,y [--floor f] [--dry-run]`;

@@ -4,7 +4,7 @@ import { readFile, stat, writeFile } from 'node:fs/promises';
 import { dirname, join, resolve } from 'node:path';
 import { publicView, mergePublic } from '../core/inventory.ts';
 import { parseRecords } from '../core/records.ts';
-import { build, neighbours, writeHouseGlb } from '../build.ts';
+import { build, writeHouseGlb } from '../build.ts';
 import { HouseDocument, loadHouse } from '../core/index.ts';
 import { drift, driftSummary } from '../core/drift.ts';
 import { modelFromHouse } from '../core/home-graph-model.ts';
@@ -15,8 +15,7 @@ import { applyPlan, makePlan, PublishError, rollback, status, twinBindings, type
 import { parseTarget } from '../io/publish-target.ts';
 import { VIEWER_API } from '../viewer/contract.ts';
 import { version as VIEWER_VERSION } from '../viewer/index.ts';
-import { derivedPayload, DERIVED_FILE } from '../core/derived-entities.ts';
-import { SUN_FILE, sunTable } from '../core/sun-table.ts';
+import { haExtraFiles } from '../export/ha-files.ts';
 import { fileURLToPath } from 'node:url';
 import { autoSnapshot } from '../io/snapshots.ts';
 
@@ -68,19 +67,12 @@ export async function makeDraft(housePath: string, opts: { viewer?: string; at?:
     const to = `assets/${project.kind === 'folder' ? d.path.replace(/^assets\//, '') : d.path}`;
     if (existsSync(f)) files.set(to, new Uint8Array(await readFile(f))); else missing.push(d.path);
   }
-  // K8 (#285): only an opt-in house ships the derived-entity list, deterministic (no clock) so it never changes the version alone
-  if (house.ha_entities || house.ha_sensors?.some((d) => d.publish)) files.set(DERIVED_FILE, new TextEncoder().encode(JSON.stringify(derivedPayload(house, HouseDocument.parse(text).raw(), { draft: true }), null, 1)));
-  // K10 (#287): the sun table of the windows and terraces ha_entities.sun selects; no coordinates in it, and computed at the
-  // house file's time (not the clock) for the same reason
-  if (house.ha_entities?.sun?.length) {
-    const mtime = (await stat(file)).mtime.toISOString();
-    const table = sunTable(house, HouseDocument.parse(text).raw(), { now: mtime, neighbours: await neighbours(house, exportReader(file, fileReader(base))) });
-    if (table) {
-      for (const u of table.unresolved ?? []) console.warn(`ha_entities.sun: ${u} names no outer window or terrace; left out`);
-      if (!table.available) console.warn(`sun table unavailable: ${table.reason}`);
-      files.set(SUN_FILE, new TextEncoder().encode(JSON.stringify(table, null, 1)));
-    }
-  }
+  // derived-entities.json and sun.json (shared with the panel's Publish, #490); computed at the house file's time
+  // (not the clock) for the same reason
+  const extras = await haExtraFiles(house, HouseDocument.parse(text).raw(), { now: (await stat(file)).mtime.toISOString(), readFile: exportReader(file, fileReader(base)) });
+  for (const u of extras.unresolved) console.warn(`ha_entities.sun: ${u} names no outer window or terrace; left out`);
+  if (extras.sunUnavailable) console.warn(`sun table unavailable: ${extras.sunUnavailable}`);
+  for (const [name, bytes] of extras.files) files.set(name, bytes);
   if (opts.viewer) files.set('house-viewer.js', new Uint8Array(await readFile(resolve(opts.viewer))));
   const twin = r.twin as unknown as Record<string, unknown>;
   const list = [...files].sort(([a], [b]) => a.localeCompare(b)).map(([path, b]) => ({ path, size: b.length, sha256: sha256(b) }));

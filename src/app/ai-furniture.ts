@@ -23,8 +23,9 @@ const cm = (m: number) => String(Math.round(m * 1000) / 10);
 
 export interface AskedPiece { entry: LibraryEntry; place: boolean }
 
-/** Open the window; `entry`: a piece of the person's own to change. `kept` is told what was saved. */
-export async function openFurnitureAI(kept: (p: AskedPiece) => void, entry?: LibraryEntry): Promise<void> {
+/** Open the window; `entry`: a piece of the person's own to change, `words`: what the description starts as.
+ *  `kept` is told what was saved. */
+export async function openFurnitureAI(kept: (p: AskedPiece) => void, entry?: LibraryEntry, words = ''): Promise<void> {
   if (document.querySelector('.ai-dialog')) return;
   const providers = await taskProviders();
   if (document.querySelector('.ai-dialog') || (!providers.length && !entry)) return;
@@ -35,6 +36,7 @@ export async function openFurnitureAI(kept: (p: AskedPiece) => void, entry?: Lib
 
   // --- what is wanted -------------------------------------------------------------------------------------
   const text = h('textarea', { id: 'ai-text', rows: '3', maxlength: String(TASK_LIMITS.text) }) as HTMLTextAreaElement;
+  text.value = words;
   const textLabel = h('label', { for: 'ai-text' });
   const file = h('input', { type: 'file', accept: 'image/*', multiple: '', hidden: '', id: 'ai-files' }) as HTMLInputElement;
   const add = h('button', { type: 'button', class: 'ai-add' }, icon('camera'), h('span', {}, t('Add pictures')));

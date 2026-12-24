@@ -4,7 +4,9 @@
 // Pure: reads the raw house, writes nothing.
 import type { P2 } from '../spec.ts';
 import type { GuideEntry } from '../placement-guide.ts';
-import { OpError } from '../edit-ops.ts';
+import { DEVICE_KINDS, LINE_LAMPS, OpError, POINT_LAMPS } from '../edit-ops.ts';
+import { suggestLooks, type Look } from '../device-looks.ts';
+import { uidKey, uids } from '../normalize.ts';
 import { roomAt } from '../../ha/match.ts';
 
 export interface PlaceTarget {
@@ -12,8 +14,17 @@ export interface PlaceTarget {
   at: P2;
   /** Floor id, or 'site' for the garden; default: the suggested room's floor, else the first floor. */
   floor?: string;
+  /** How it is to look (core/device-looks.ts); default: the best suggestion for the device. */
+  look?: Look;
+  /** The other end of a strip or a string of lights (default: a metre across `at`). */
+  to?: P2;
+  /** A look that hangs on a wall goes to the nearest one within this (metres); default 0: exactly at `at`. */
+  reach?: number;
 }
+/** Where the placed thing stands: what the editor's ghost draws. */
+export interface PlacedBox { at: P2; rot: number; size: [number, number, number]; z: number; to?: P2 }
 export interface Placement {
+  box?: PlacedBox;
   /** Apply these as one batch (the editor's command list, or `edit`). */
   commands: Record<string, unknown>[];
   floor: string;
@@ -32,17 +43,6 @@ export class PlaceError extends OpError {
 export const DOOR_REACH = 1.2;
 
 const r3 = (v: number) => Math.round(v * 1000) / 1000 + 0;
-
-/** The lamp kind a light's name suggests (point lamps get the point as their only point). */
-function lampKind(name: string): string {
-  const n = name.toLowerCase();
-  if (/spot/.test(n)) return 'spots';
-  if (/pendant|pendel/.test(n)) return 'pendant';
-  if (/floor lamp|golvlampa|standing/.test(n)) return 'floor';
-  if (/table|bordslampa|desk/.test(n)) return 'table';
-  if (/wall|vägg|sconce/.test(n)) return 'wall';
-  return 'ceiling';
-}
 
 /** The nearest door opening of a floor to a point, with its distance. */
 function nearestDoor(floor: any, at: P2): { src: string; d: number; type: string; entity: unknown } | null {
@@ -76,12 +76,10 @@ export function placeCommands(raw: any, entry: GuideEntry, target: PlaceTarget):
   const base = { floor, room: roomKey, entity: entry.entity };
   const onFloor = (what: string) => { if (site) throw new PlaceError(`a ${what} goes on a floor, not in the garden`, 'floor', 'floor'); };
 
+  const look = target.look ?? suggestLooks(entry)[0];
+  if (look) return { ...base, ...placeLook(raw, f, floor, entry, look, p as P2, target) };
+
   switch (entry.kind) {
-    case 'lamp': {
-      onFloor('lamp');
-      const kind = lampKind(entry.name);
-      return { ...base, commands: [{ op: 'lamp.add', floor, kind, ...(kind === 'spots' ? { points: [p] } : { at: p }), entity: entry.entity, name: entry.name }] };
-    }
     case 'motion': case 'leak': case 'power': {
       onFloor(entry.label);
       if (entry.kind === 'motion' && !roomKey) throw new PlaceError(`no room at ${p.join(', ')}: a motion sensor belongs to a room`, 'at', 'no-room');
@@ -108,4 +106,131 @@ export function placeCommands(raw: any, entry: GuideEntry, target: PlaceTarget):
     default:
       return { ...base, commands: [{ op: 'device.add', floor, kind: entry.kind, at: p, entity: entry.entity, name: entry.name }] };
   }
+}
+
+const wrap = (deg: number) => r3(((deg % 360) + 360) % 360);
+const side = (x: number, y: number) => (Math.abs(x) >= Math.abs(y) ? (x > 0 ? 'e' : 'w') : y > 0 ? 'n' : 's');
+
+/** The wall face nearest a point, on the point's side of it, and the way the face looks. */
+function wallFace(raw: any, floor: any, p: P2, reach: number): { at: P2; n: P2 } | null {
+  let best: { at: P2; n: P2; d: number } | null = null;
+  for (const w of floor?.walls ?? []) {
+    const from = Array.isArray(w) ? w.slice(0, 2) : w?.from, to = Array.isArray(w) ? w.slice(2, 4) : w?.to;
+    if (!Array.isArray(from) || !Array.isArray(to)) continue;
+    const [x0, y0, x1, y1] = [+from[0]!, +from[1]!, +to[0]!, +to[1]!], len = Math.hypot(x1 - x0, y1 - y0);
+    if (!(len > 0.05)) continue;
+    const ux = (x1 - x0) / len, uy = (y1 - y0) / len;
+    const along = Math.min(len, Math.max(0, (p[0] - x0) * ux + (p[1] - y0) * uy));
+    const cx = x0 + ux * along, cy = y0 + uy * along, d = Math.hypot(p[0] - cx, p[1] - cy);
+    if (d > reach || (best && d >= best.d)) continue;
+    const s = (p[0] - x0) * -uy + (p[1] - y0) * ux >= 0 ? 1 : -1, n: P2 = [-uy * s, ux * s];
+    const outer = w.outer === true, half = (Number(w.thickness ?? (outer ? raw?.defaults?.outer_wall ?? 0.3 : raw?.defaults?.wall ?? 0.12)) || 0.12) / 2;
+    best = { at: [cx + n[0] * half, cy + n[1] * half], n, d };
+  }
+  return best;
+}
+
+const roomHeight = (raw: any, f: any) => Number(f?.height ?? raw?.defaults?.height ?? 2.5) || 2.5;
+/** A look's base above the floor, and the height its command writes (none for the floor or the lamp kind's own). */
+function baseOf(raw: any, f: any, look: Look): number {
+  return look.ceiling && f ? Math.max(0, r3(roomHeight(raw, f) - look.size[2])) : look.z ?? 0;
+}
+
+/** The commands for a device drawn as `look`: a lamp of a kind, a device, or (a light drawn as a model) the model
+ *  with a light in it. */
+function placeLook(raw: any, f: any, floor: string, entry: GuideEntry, look: Look, p: P2, target: PlaceTarget): { commands: Record<string, unknown>[]; box: PlacedBox } {
+  const light = !!look.lamp || entry.kind === 'lamp';
+  if (light && !f) throw new PlaceError('a lamp goes on a floor, not in the garden', 'floor', 'floor');
+  const named = { entity: entry.entity, name: entry.name };
+  const face = look.wall && f && target.reach ? wallFace(raw, f, p, target.reach) : null;
+  const z = baseOf(raw, f, look);
+  if (look.lamp) {
+    const line = LINE_LAMPS.includes(look.lamp);
+    const at: P2 = face ? [r3(face.at[0]), r3(face.at[1])] : p;
+    const to: P2 | undefined = line ? (target.to ? [r3(target.to[0]), r3(target.to[1])] : [r3(at[0] + 0.5), at[1]]) : undefined;
+    const from: P2 = line && !target.to ? [r3(at[0] - 0.5), at[1]] : at;
+    const where = to ? { points: [from, to] } : POINT_LAMPS.includes(look.lamp) ? { points: [at] } : { at };
+    return {
+      commands: [{ op: 'lamp.add', floor, kind: look.lamp, ...where, ...(face ? { out: side(...face.n) } : {}), ...named }],
+      box: { at: from, rot: face ? wrap(Math.atan2(-face.n[0], face.n[1]) * 180 / Math.PI) : 0, size: look.size, z, ...(to ? { to } : {}) },
+    };
+  }
+  const at: P2 = face ? [r3(face.at[0] + face.n[0] * look.size[1] / 2), r3(face.at[1] + face.n[1] * look.size[1] / 2)] : p;
+  const rot = face ? wrap(Math.atan2(-face.n[0], face.n[1]) * 180 / Math.PI) : 0;
+  const shape = { type: look.type ?? 'box', ...(look.model ? { model: look.model } : {}), at, ...(rot ? { rot } : {}), ...(look.sized ? { size: look.size } : {}), ...(z ? { z } : {}) };
+  const box = { at, rot, size: look.size, z };
+  if (light) {
+    // the model is the fitting (tapped, it is the light) and a light without a fitting of its own shines in it
+    return {
+      box,
+      commands: [
+        { op: 'item.add', floor, ...shape, name: entry.name, ...(entry.entity.startsWith('light.') ? { lamp: entry.entity } : {}) },
+        { op: 'lamp.add', floor, mesh: false, points: [[...at, r3(z + look.size[2] * 0.75)]], ...named },
+      ],
+    };
+  }
+  const kind = look.kind ?? ((DEVICE_KINDS as readonly string[]).includes(entry.kind) ? entry.kind : 'meter');
+  return { box, commands: [{ op: 'device.add', floor, kind, ...shape, ...named }] };
+}
+
+/** The command that draws a placed lamp or device as `look`, where it stands and with its entity. */
+export function changeLookCommand(raw: any, floor: any, id: string, list: 'lamps' | 'devices', item: any, look: Look): Record<string, unknown> {
+  if (list === 'lamps') {
+    const at = item.at ?? item.points?.[0];
+    const line = LINE_LAMPS.includes(look.lamp!);
+    const face = look.wall && !item.out && Array.isArray(at) ? wallFace(raw, floor, [+at[0], +at[1]], 6) : null;
+    return { op: 'lamp.set', id, kind: look.lamp, z: null,
+      ...(line && !(item.points?.length >= 2) && Array.isArray(at) ? { points: [[r3(at[0] - 0.5), at[1]], [r3(at[0] + 0.5), at[1]]] } : {}),
+      ...(face ? { out: side(...face.n) } : {}) };
+  }
+  const z = baseOf(raw, floor, look);
+  return { op: 'device.set', id, kind: look.kind ?? item.kind, type: look.type ?? 'box', model: look.model ?? null,
+    size: look.sized ? look.size : null, z: z || null };
+}
+
+/** Something already drawn that a queued device can be bound to instead of placing a new thing. */
+export interface LinkTarget {
+  /** The thing's uid. */
+  id: string;
+  floor: string; room: string | null; roomName: string | null;
+  name: string;
+  command: Record<string, unknown>;
+}
+
+/** The lamps, devices and furniture without an entity that could be this device, the suggested room's first. */
+export function linkTargets(raw: any, entry: GuideEntry): LinkTarget[] {
+  const looks = suggestLooks(entry);
+  if (!looks.length) return [];
+  const light = entry.kind === 'lamp';
+  const lamps = light || looks[0]!.lamp !== undefined;
+  const best = looks[0]!;
+  // furniture that is drawn as one of the suggested things (a plain box says nothing about what it is)
+  const shapes = looks.filter((l) => !l.lamp && (l.model || (l.type !== 'box' && l.type !== 'cylinder')));
+  const drawnAs = (i: any) => shapes.some((l) => (l.model ? i.model === l.model : i.type === l.type && !i.model))
+    || (entry.kind === 'screen' && i.type === 'tv') || (entry.kind === 'speaker' && i.type === 'speaker');
+  const kind = (DEVICE_KINDS as readonly string[]).includes(entry.kind) ? entry.kind : best.kind;
+  const ids = uids(raw);
+  const out: LinkTarget[] = [];
+  for (const f of raw?.floors ?? []) {
+    const floor = String(f?.id);
+    const add = (list: string, i: number, item: any, command: (id: string) => Record<string, unknown>) => {
+      const id = ids.get(uidKey(floor, list, i));
+      if (!id) return;
+      const room = roomAt(f, item.at ?? item.points?.[0]);
+      out.push({ id, floor, room: room ? String(room.key) : null, roomName: room ? String(room.name ?? room.key) : null,
+        name: String(item.name ?? item.kind ?? item.type ?? id), command: command(id) });
+    };
+    if (lamps) (f?.lamps ?? []).forEach((x: any, i: number) => {
+      if (x && !x.entity && x.mesh !== false) add('lamps', i, x, (id) => ({ op: 'lamp.set', id, entity: entry.entity }));
+    });
+    if (light) continue;
+    (f?.devices ?? []).forEach((x: any, i: number) => {
+      if (x && !x.entity && x.kind === kind) add('devices', i, x, (id) => ({ op: 'device.set', id, entity: entry.entity }));
+    });
+    (f?.furniture ?? []).forEach((x: any, i: number) => {
+      if (x && !x.entity && !x.lamp && drawnAs(x)) add('furniture', i, x, (id) => ({ op: 'item.set', id, entity: entry.entity, ...(kind ? { kind } : {}) }));
+    });
+  }
+  const here = (t: LinkTarget) => (t.floor === entry.suggest?.floor ? (t.room === entry.suggest?.room ? 0 : 1) : 2);
+  return out.sort((a, b) => here(a) - here(b));
 }

@@ -7,8 +7,9 @@
 //   else a starter house.
 // - Save (the editor's own Save, Ctrl+S): the draft goes to Home Assistant with the revision it was read
 //   at (home_studio/studio/save); a save from a stale tab is refused and says so.
-// - Publish: saves, builds house.glb and twin.json in the browser (the editor's build worker) and posts
-//   them with house.yaml and the draft revision; the integration switches to the new version only when
+// - Publish: saves, builds house.glb, twin.json and, when the house opts in, derived-entities.json and sun.json
+//   in the browser (the editor's build worker; src/export/ha-files.ts) and posts them with house.yaml and the
+//   draft revision; the integration switches to the new version only when
 //   everything was stored, so a failed publish keeps the last good one. Versions lists them, with Use to
 //   go back to an earlier one.
 //
@@ -18,6 +19,7 @@
 
 import { PairBuilder } from '../app/render-build.ts';
 import type { Source } from '../app/files.ts';
+import type { HaExtraFiles } from '../export/ha-files.ts';
 import { t } from '../app/i18n.ts';
 
 type Reply = { hs: 'res'; id: number; ok: boolean; result?: any; error?: { code: string; message: string } };
@@ -133,6 +135,22 @@ function open(studio: Studio, text: string, handle: HaDraftHandle): void {
   document.getElementById('restore')?.classList.add('hidden');
 }
 
+/** What a successful publish still did not do, in the user's words. */
+async function publishNotes(version: string, sent: string[], extras: HaExtraFiles): Promise<string[]> {
+  const notes: string[] = [];
+  // an integration (or its panel) that does not pass a file on would drop it without a word: ask what it stored
+  try {
+    const v = await ws<{ versions: { version: string; files?: Record<string, unknown> }[] }>({ type: 'home_studio/studio/versions' });
+    const stored = v.versions.find((x) => x.version === version)?.files;
+    const lost = stored ? sent.filter((name) => !(name in stored)) : [];
+    if (lost.length) notes.push(t('Home Assistant did not store {files}; update the Home Studio integration.', { files: lost.join(', ') }));
+  } catch { /* published all the same; the Versions button says more */ }
+  if (extras.sunUnavailable) notes.push(t('Sun sensors stay unavailable until the house has a location.'));
+  if (extras.unresolved.length) notes.push(t('No sun sensor for {names}: no outer window or terrace is called that.', { names: extras.unresolved.join(', ') }));
+  if (extras.contextLeftOut) notes.push(t('The sun sensors do not count the shade of the neighbours: {path} was not read.', { path: extras.contextLeftOut }));
+  return notes;
+}
+
 // --- the bar: where the draft is, Publish and Versions ---------------------------------------------
 
 function el<K extends keyof HTMLElementTagNameMap>(tag: K, props: Partial<HTMLElementTagNameMap[K]> = {}, ...kids: (Node | string)[]) {
@@ -183,18 +201,22 @@ export async function startPanelHost(): Promise<void> {
       }
       if (!ed.house) throw new Error(ed.error ? t('the house file has an error: {error}', { error: ed.error }) : t('the house has not built yet'));
       say(t('Building…'));
-      const pair = await builder.build(ed.house, ed.source?.readFile ?? readFile);
+      // one house, its text and its revision, all taken now: an edit while it builds is not half published
+      // (the house comes from the text: ed.house is the last one built, and lags behind an edit by a moment)
+      const text: string = ed.doc.toString(), house = ed.doc.house({ dir: '.' }), revision = handle.revision;
+      const pair = await builder.build(house, ed.source?.readFile ?? readFile, { text, now: new Date().toISOString() });
       say(t('Publishing…'));
-      const r = await request<{ version: string }>('publish', {
-        files: {
-          'house.glb': new Blob([pair.glb as BlobPart], { type: 'model/gltf-binary' }),
-          'twin.json': new Blob([JSON.stringify(pair.twin)], { type: 'application/json' }),
-          'house.yaml': new Blob([ed.doc.toString()], { type: 'text/yaml' }),
-        },
-        fields: { revision: String(handle.revision) },
-      }, 300_000);
-      say(t('Published {version}', { version: r.version }));
-      ed.toast(t('Published: the dashboards show this house on their next load.'));
+      const files: Record<string, Blob> = {
+        'house.glb': new Blob([pair.glb as BlobPart], { type: 'model/gltf-binary' }),
+        'twin.json': new Blob([JSON.stringify(pair.twin)], { type: 'application/json' }),
+        'house.yaml': new Blob([text], { type: 'text/yaml' }),
+      };
+      // derived-entities.json and sun.json, when the house opts in (the same files `home-studio publish` sends)
+      for (const [name, bytes] of pair.ha!.files) files[name] = new Blob([bytes as BlobPart], { type: 'application/json' });
+      const r = await request<{ version: string }>('publish', { files, fields: { revision: String(revision) } }, 300_000);
+      const notes = await publishNotes(r.version, Object.keys(files), pair.ha!);
+      say([t('Published {version}', { version: r.version }), ...notes].join(' · '));
+      ed.toast([t('Published: the dashboards show this house on their next load.'), ...notes].join(' '));
     } catch (e) {
       say(t('Publish failed; the last published house stays'));
       ed.toast(t('Could not publish: {message}', { message: (e as Error).message }));

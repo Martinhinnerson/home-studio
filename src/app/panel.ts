@@ -11,6 +11,7 @@ import { isDeviceSelection } from './tool-devices.ts';
 import { isPointSelection } from './electrical-view.ts';
 import { circuitsSection, pointSection } from './panel-electrical.ts';
 import { sensorViewSection } from './panel-coverage.ts';
+import { lookSection } from './look-chooser.ts';
 import { lampLightSection } from './panel-lighting.ts';
 // The properties panel: the selected entry's keys from the house file, editable in place (numbers,
 // lists of numbers, materials as a picker of library ids and colours, true/false, text). With
@@ -307,6 +308,8 @@ export class Panel {
         add(t('Device'),
           choose(t('Kind'), kinds, current, kind => update({ kind, ...(isDevice && v.type === (DEVICE_TYPE[current] ?? 'box') ? { type: DEVICE_TYPE[kind] ?? 'box' } : {}) })),
           isLamp && FACING_LAMPS.includes(current) && choose(t('Faces'), ['n', 'e', 's', 'w'], v.out ?? 's', out => update({ out })));
+        const look = lookSection(ed, s, v, () => this.render());   // #459: how it looks, with pictures
+        if (look) this.el.append(look);
       }
       if (list === 'motion') add(t('Position'), this.row(t('Room'), String(v.room ?? '')),
         this.row(t('Height'), this.num([...p, 'z'], v.z, 'm')));

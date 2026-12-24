@@ -1,0 +1,123 @@
+// Publish in the Home Assistant panel (#409, #490): the built editor in the panel's iframe, a stand-in for the
+// panel page around it, and the fake HA behind it. The files sent are the ones `home-studio publish` makes.
+// bun test/browser/panel-publish.ts (installed Chrome or CHROME_PATH). Never a real Home Assistant.
+import { strict as assert } from 'node:assert';
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { makeDraft } from '../../src/cli/publish.ts';
+import { HaTarget } from '../../src/io/publish-target.ts';
+import { sensorHouse } from '../ha-files-fixture.ts';
+import { FAKE_TOKEN, startFakeHa } from '../ha-fake.ts';
+import { chromium, track } from './guard.ts';
+
+const root = join(import.meta.dir, '../..');
+const out = mkdtempSync(join(tmpdir(), 'hs-panel-'));
+track(() => rmSync(out, { recursive: true, force: true }));
+// the studio folder as release:viewer builds it (tools/viewer/release.ts)
+const built = Bun.spawnSync([process.execPath, 'build', 'src/app/index.html', 'src/app/build-worker.ts', 'src/ha/panel-host.ts', '--outdir', join(out, 'studio'),
+  '--target', 'browser', '--splitting', '--entry-naming', '[name].[ext]'], { cwd: root });
+assert.equal(built.exitCode, 0, built.stderr.toString());
+
+const ha = track(startFakeHa(FAKE_TOKEN, { studio: true }));
+const target = new HaTarget({ url: ha.url, token: FAKE_TOKEN });
+let drop: string | null = null;    // a file an older panel would not pass on
+
+// the panel's side of the protocol: {hs: 'req', id, op, ...} answered with {hs: 'res', id, ok, result | error}
+const PANEL = `<!doctype html><title>panel</title><iframe id="f" src="/studio/index.html?host=ha" style="width:1200px;height:800px"></iframe><script>
+const f = document.getElementById('f');
+addEventListener('message', async (e) => {
+  const m = e.data;
+  if (e.source !== f.contentWindow || m?.hs !== 'req') return;
+  let r;
+  if (m.op === 'publish') {
+    const form = new FormData();
+    for (const [name, blob] of Object.entries(m.files)) form.append(name, blob, name);
+    for (const [k, v] of Object.entries(m.fields)) form.append(k, v);
+    r = await fetch('/panel/publish', { method: 'POST', body: form });
+  } else r = await fetch('/panel/ws', { method: 'POST', body: JSON.stringify(m.msg) });
+  const body = await r.json();
+  e.source.postMessage({ hs: 'res', id: m.id, ok: r.ok, ...(r.ok ? { result: body } : { error: { code: String(r.status), message: body.message } }) }, location.origin);
+});
+</script>`;
+
+const server = track(Bun.serve({
+  port: 0, hostname: '127.0.0.1',
+  async fetch(req) {
+    const path = decodeURIComponent(new URL(req.url).pathname);
+    if (path === '/') return new Response(PANEL, { headers: { 'content-type': 'text/html' } });
+    if (path === '/panel/ws') {
+      const msg = await req.json() as { type: string };
+      if (msg.type === 'home_studio/studio/draft') return Response.json({ ...ha.studio.draft, saved_at: null, source: 'draft' });
+      if (msg.type === 'home_studio/studio/versions') return Response.json(await target.versions());
+      return Response.json({ message: `not faked: ${msg.type}` }, { status: 400 });
+    }
+    if (path === '/panel/publish') {
+      const form = await req.formData();
+      if (drop) form.delete(drop);
+      return fetch(`${ha.url}/api/home_studio/publish`, { method: 'POST', body: form, headers: { authorization: `Bearer ${FAKE_TOKEN}` } });
+    }
+    if (path.includes('..') || !path.startsWith('/studio/')) return new Response('not found', { status: 404 });
+    const file = Bun.file(join(out, path));
+    if (!(await file.exists())) return new Response('not found', { status: 404 });
+    // the integration loads panel-host.js beside the editor's bundle
+    if (path === '/studio/index.html') return new Response((await file.text()).replace('</body>', '<script type="module" src="panel-host.js"></script></body>'), { headers: { 'content-type': 'text/html' } });
+    return new Response(file);
+  },
+}));
+
+const browser = await chromium.launch({ args: ['--enable-unsafe-swiftshader'] });
+try {
+  const page = await browser.newPage();
+  const errors: string[] = [], warnings: string[] = [];
+  page.on('pageerror', (e) => errors.push(e.message));
+  page.on('console', (m) => { if (m.type() === 'warning') warnings.push(m.text()); });
+
+  /** Opens `text` as the draft in the panel, publishes it, and returns what Home Assistant stored. */
+  const publish = async (text: string) => {
+    ha.studio.draft = { text, revision: ha.studio.draft.revision + 1 };
+    await page.goto(`http://127.0.0.1:${server.port}/`);
+    const frame = page.frameLocator('#f');
+    await frame.locator('.ha-host-status', { hasText: 'Draft in Home Assistant' }).waitFor();
+    const before = ha.studio.versions.size;
+    await frame.getByRole('button', { name: 'Publish', exact: true }).click();
+    const status = frame.locator('.ha-host-status', { hasText: /^Publish(ed|ing failed| failed)/ });
+    await status.waitFor();
+    const said = await status.textContent() ?? '';
+    assert(said.startsWith('Published '), said);
+    assert.equal(ha.studio.versions.size, Math.min(before + 1, 3));
+    const files = ha.studio.versions.get(ha.studio.active!.version)!.files;
+    return { said, files, names: [...files.keys()].sort() };
+  };
+  const json = (b: Uint8Array) => JSON.parse(new TextDecoder().decode(b));
+  const cli = async (text: string) => {
+    const file = join(out, 'house.yaml');
+    writeFileSync(file, text);
+    return (await makeDraft(file)).files;
+  };
+  const timeless = ({ computed_at: _c, valid_until: _v, ...t }: Record<string, unknown>) => t;
+
+  const all = await publish(sensorHouse());
+  assert.deepEqual(all.names, ['derived-entities.json', 'house.glb', 'house.yaml', 'sun.json', 'twin.json']);
+  const want = await cli(sensorHouse());
+  assert.deepEqual(json(all.files.get('derived-entities.json')!), json(want.get('derived-entities.json')!));
+  assert.deepEqual(timeless(json(all.files.get('sun.json')!)), timeless(json(want.get('sun.json')!)));
+  assert.equal(json(all.files.get('sun.json')!).revision, json(all.files.get('twin.json')!).build.id);
+  assert.equal(json(all.files.get('sun.json')!).available, true);
+  assert(!all.said.includes('·'), all.said);
+
+  const nowhere = await publish(sensorHouse({ geo: false }));
+  assert.equal(json(nowhere.files.get('sun.json')!).available, false);
+  assert(nowhere.said.includes('until the house has a location'), nowhere.said);
+
+  const none = await publish(sensorHouse({ entities: '' }));
+  assert.deepEqual(none.names, ['house.glb', 'house.yaml', 'twin.json'], 'nothing left over from the version before');
+
+  drop = 'sun.json';
+  const lost = await publish(sensorHouse());
+  assert(lost.said.includes('Home Assistant did not store sun.json'), lost.said);
+
+  assert(!warnings.some((w) => w.includes('on the page instead')), 'built in the worker: ' + warnings.join('\n'));
+  assert.deepEqual(errors, []);
+  console.log('Panel publish sends the sensor files the CLI makes');
+} finally { await browser.close(); server.stop(true); ha.stop(); }

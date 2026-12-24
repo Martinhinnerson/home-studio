@@ -18,6 +18,8 @@ import { categoryName, hasLibrary, loadMyModels, myModels, onMyModels } from './
 export type PlaceItem = (type: string, extra?: Record<string, unknown>, piece?: { id: string; spec: ModelSpec }) => void;
 let canCreate = false;
 let refreshTab = () => {};
+/** An AI that can make furniture is connected (#418). */
+export const canCreateFurniture = (): boolean => canCreate;
 /** Ask once what this server offers: the person's own pieces, and an AI to make them (#418). */
 export function startMyFurniture(): void {
   onMyModels(() => refreshTab());

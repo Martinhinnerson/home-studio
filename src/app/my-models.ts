@@ -64,13 +64,19 @@ function sorted(v: unknown): unknown {
   return v;
 }
 
-/** The house's `model:` for this piece. Its description goes into the document unless the house has it already; a
+/** The house's `model:` for this piece and, when the house does not have it yet, the command that puts it there. A
  *  different piece of the same name keeps its own. */
-export function putInHouse(doc: HouseDocument, id: string, spec: ModelSpec): string {
-  const have: Record<string, unknown> = doc.raw().models ?? {};
+export function houseModelFor(raw: any, id: string, spec: ModelSpec): { model: string; add: EditCommand | null } {
+  const have: Record<string, unknown> = raw.models ?? {};
   const known = Object.keys(have).find((k) => same(have[k], spec));
-  if (known) return HOUSE_MODEL + known;
+  if (known) return { model: HOUSE_MODEL + known, add: null };
   const free = freeId(id, Object.keys(have));
-  applyCommands(doc, [{ op: 'model.add', id: free, spec } as unknown as EditCommand]);
-  return HOUSE_MODEL + free;
+  return { model: HOUSE_MODEL + free, add: { op: 'model.add', id: free, spec } as unknown as EditCommand };
+}
+
+/** The house's `model:` for this piece; its description goes into the document unless the house has it already. */
+export function putInHouse(doc: HouseDocument, id: string, spec: ModelSpec): string {
+  const { model, add } = houseModelFor(doc.raw(), id, spec);
+  if (add) applyCommands(doc, [add]);
+  return model;
 }

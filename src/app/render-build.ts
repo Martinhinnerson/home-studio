@@ -4,7 +4,9 @@
 // Nothing here writes to the house file, the history or the autosave.
 
 import { build, writeHouseGlb } from '../build.ts';
+import { HouseDocument } from '../core/document.ts';
 import type { House } from '../core/spec.ts';
+import { haExtraFiles, type HaExtraFiles } from '../export/ha-files.ts';
 import type { ReadFile } from '../io/contracts.ts';
 import type { Twin } from '../viewer/contract.ts';
 import type { FromWorker, FromWorkerPair, ToWorker } from './build-worker.ts';
@@ -16,6 +18,8 @@ export interface Pair {
   buildId: string;
   ms: number;
   engine: 'worker' | 'page';
+  /** derived-entities.json and sun.json, when asked for (the panel's Publish). */
+  ha?: HaExtraFiles;
 }
 
 type Pending = { resolve: (p: Pair) => void; reject: (e: Error) => void };
@@ -66,12 +70,13 @@ export class PairBuilder {
     const p = this.pending.get(m.id);
     if (!p) return;
     this.pending.delete(m.id);
-    if (m.type === 'paired') p.resolve({ glb: m.glb, twin: JSON.parse(m.twin) as Twin, buildId: m.buildId, ms: m.ms, engine: 'worker' });
+    if (m.type === 'paired') p.resolve({ glb: m.glb, twin: JSON.parse(m.twin) as Twin, buildId: m.buildId, ms: m.ms, engine: 'worker', ...(m.ha ? { ha: m.ha } : {}) });
     else if (m.type === 'failed') p.reject(new Error(m.error));
   }
 
-  /** house.glb and twin.json of this house, with the build id both carry. */
-  async build(house: House, readFile: ReadFile): Promise<Pair> {
+  /** house.glb and twin.json of this house, with the build id both carry. `ha` (the house file's text and the
+   *  time) also asks for the files Home Assistant makes sensors from. */
+  async build(house: House, readFile: ReadFile, ha?: { text: string; now: string }): Promise<Pair> {
     this.started++;
     this.readFile = readFile;
     const w = this.start();
@@ -80,7 +85,7 @@ export class PairBuilder {
       try {
         return await new Promise<Pair>((resolve, reject) => {
           this.pending.set(id, { resolve, reject });
-          w.postMessage({ type: 'pair', id, house } satisfies ToWorker);
+          w.postMessage({ type: 'pair', id, house, ...(ha ? { ha } : {}) } satisfies ToWorker);
         });
       } catch (e) {
         if (!(e as { workerFailed?: boolean }).workerFailed) throw e;
@@ -90,7 +95,9 @@ export class PairBuilder {
     const t0 = performance.now();
     const r = await build(house, { readFile, lenient: true });
     const twin = JSON.parse(JSON.stringify(r.twin)) as Twin;
-    return { glb: writeHouseGlb(r), twin, buildId: String(twin.build?.id ?? ''), ms: performance.now() - t0, engine: 'page' };
+    const glb = writeHouseGlb(r);
+    const extras = ha ? await haExtraFiles(house, HouseDocument.parse(ha.text).raw(), { readFile, now: ha.now }) : undefined;
+    return { glb, twin, buildId: String(twin.build?.id ?? ''), ms: performance.now() - t0, engine: 'page', ...(extras ? { ha: extras } : {}) };
   }
 
   dispose(): void {

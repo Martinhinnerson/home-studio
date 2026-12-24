@@ -86,7 +86,12 @@ export class DevicesTool extends Tool {
 
   hover(ev: PointerEvent): void {
     this.ov.track(ev);
-    if (this.guide.armed || (this.category !== 'electrical' && !this.grabbed?.point)) { this.showSnap(this.snap(ev)); return; }
+    if (this.guide.armed || (this.category !== 'electrical' && !this.grabbed?.point)) {
+      const snapped = this.snap(ev);
+      this.showSnap(snapped);
+      if (this.guide.armed) this.guide.ghost(snapped?.p ?? null, this.unsnapped(ev));
+      return;
+    }
     const face = this.face(ev, this.grabbed?.point?.height);
     this.showSnap(face && !face.why ? { p: face.at, kind: 'face' } : null);
   }
@@ -146,7 +151,7 @@ export class DevicesTool extends Tool {
   click(ev: PointerEvent): void {
     if (this.guide.armed) {
       const at = this.snap(ev)?.p;
-      if (at) this.guide.place(at);
+      if (at) this.guide.place(at, this.floorId, { pointed: true, unsnapped: this.unsnapped(ev) });
       return;
     }
     const selection = !this.first && this.ed.pickSelection(ev, { only: ['devices', 'electrical'] });

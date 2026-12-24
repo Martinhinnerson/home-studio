@@ -7,13 +7,16 @@
 
 import { build, writeHouseGlb } from '../build.ts';
 import type { House } from '../core/spec.ts';
+import { HouseDocument } from '../core/document.ts';
+import { haExtraFiles, type HaExtraFiles } from '../export/ha-files.ts';
 import { checkIsland, type IslandOptions, type IslandResult } from '../core/feasibility.ts';
 import { buffers, wireRoots, type WireRoot } from './wire.ts';
 
 export type ToWorker =
   | { type: 'build'; id: number; house: House }
-  /** Render (#79): the matching pair, house.glb bytes and twin.json text, from one house. */
-  | { type: 'pair'; id: number; house: House }
+  /** Render (#79): the matching pair, house.glb bytes and twin.json text, from one house. With `ha`, also the
+   *  files Home Assistant makes sensors from (#490), for the panel's Publish. */
+  | { type: 'pair'; id: number; house: House; ha?: { text: string; now: string } }
   | { type: 'reset' }
   /** "Fit an island" (#462): the core's search takes seconds, so it runs here (fits-search.ts). */
   | { type: 'island'; id: number; source: string; options: IslandOptions }
@@ -25,7 +28,7 @@ export type FromWorker =
   | { type: 'failed'; id: number; error: string };
 
 /** The answer to 'pair' (Render, #79); only a worker that asked for a pair gets one. */
-export type FromWorkerPair = { type: 'paired'; id: number; glb: Uint8Array; twin: string; buildId: string; ms: number };
+export type FromWorkerPair = { type: 'paired'; id: number; glb: Uint8Array; twin: string; buildId: string; ms: number; ha?: HaExtraFiles };
 
 /** The answer to 'island' (#462). */
 export type FromWorkerIsland = { type: 'islanded'; id: number; result: IslandResult };
@@ -67,7 +70,8 @@ scope.onmessage = (e) => {
         const r = await build(m.house, { readFile, lenient: true });
         const glb = writeHouseGlb(r);
         const buildId = String((r.twin as { build?: { id?: string } }).build?.id ?? '');
-        scope.postMessage({ type: 'paired', id: m.id, glb, twin: JSON.stringify(r.twin), buildId, ms: performance.now() - t0 }, [glb.buffer as ArrayBuffer]);
+        const ha = m.ha ? await haExtraFiles(m.house, HouseDocument.parse(m.ha.text).raw(), { readFile, now: m.ha.now }) : undefined;
+        scope.postMessage({ type: 'paired', id: m.id, glb, twin: JSON.stringify(r.twin), buildId, ms: performance.now() - t0, ...(ha ? { ha } : {}) }, [glb.buffer as ArrayBuffer]);
       } catch (err) {
         scope.postMessage({ type: 'failed', id: m.id, error: (err as Error).message ?? String(err) });
       }

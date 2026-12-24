@@ -3,10 +3,17 @@
 // the right panel, opened from the Devices tool's options. The queue is built here from the server's snapshot
 // (core/placement-guide.ts); placing is ordinary edit commands, one batch and so one undo step. Skipped devices are
 // kept by the server for its own houses, else only until the page is reloaded. Nothing is written to Home Assistant.
+// Each device shows how it will look (#459, core/device-looks.ts), can be given another look before it is placed, or
+// be linked to something already drawn.
 import type { Editor } from './editor.ts';
 import type { EditCommand } from './commands.ts';
 import { buildGuide, type Guide, type GuideEntry, type GuideKind } from '../core/placement-guide.ts';
-import { PlaceError, placeCommands } from '../core/ops/place-guide.ts';
+import { linkTargets, PlaceError, placeCommands, type LinkTarget, type PlacedBox } from '../core/ops/place-guide.ts';
+import { suggestLooks } from '../core/device-looks.ts';
+import { LINE_LAMPS } from '../core/edit-ops.ts';
+import { lookChooser, lookInHouse, lookName, lookPicture, type ChosenLook } from './look-chooser.ts';
+import { footprint } from './catalogue.ts';
+import { DRAW, polyline, prismEdges } from './overlay.ts';
 import { roomAt } from '../ha/match.ts';
 import type { HaSnapshotV1 } from '../ha/snapshot.ts';
 import { isRoofLevel } from '../core/roof-level.ts';
@@ -49,6 +56,11 @@ export class PlaceGuideView {
   private load = 0;
   private opener: HTMLButtonElement | null = null;
   private targetChoice = '';
+  /** The looks chosen instead of the suggested one, the open chooser, and a line lamp's first end. */
+  private looks = new Map<string, ChosenLook>();
+  private choosing: { id: string; el: HTMLElement } | null = null;
+  private first: P | null = null;
+  private linkChoice = '';
   private section: HTMLElement | null = null;
   private body!: HTMLElement;
   private status!: HTMLElement;
@@ -96,6 +108,8 @@ export class PlaceGuideView {
   private close(): void {
     this.open = false;
     this.armedId = null;
+    this.choosing = null;
+    this.clearGhost();
     this.opener?.setAttribute('aria-expanded', 'false');
     this.hide();
     if (this.opener?.isConnected) this.opener.focus();
@@ -120,6 +134,7 @@ export class PlaceGuideView {
   }
 
   private hide(): void {
+    this.clearGhost();
     this.section?.remove();
     document.getElementById('panel')?.classList.remove('guiding');
   }
@@ -131,6 +146,8 @@ export class PlaceGuideView {
     this.house = this.houseKey();
     this.armedId = null;
     this.skipped = new Set();
+    this.looks = new Map();
+    this.choosing = null;
     this.say('');
     if (this.open) void this.fetch(); else this.snapshot = null;
   }
@@ -219,7 +236,8 @@ export class PlaceGuideView {
   // --- choosing and placing ----------------------------------------------------------------------
   private arm(entry: GuideEntry, before = ''): void {
     this.armedId = entry.id;
-    this.targetChoice = '';
+    this.targetChoice = this.linkChoice = '';
+    this.clearGhost();
     const i = entry.suggest ? (this.ed.raw.floors ?? []).findIndex((f: any) => String(f.id) === entry.suggest!.floor) : -1;
     if (i >= 0 && i !== this.ed.floorIndex) this.setFloor(i);
     const ask = entry.kind === 'contact' ? t('Click the door {name} is on.', { name: entry.name }) : t('Click where {name} goes.', { name: entry.name });
@@ -232,29 +250,125 @@ export class PlaceGuideView {
 
   stop(): void {
     this.armedId = null;
+    this.clearGhost();
     this.say('');
     this.render();
   }
 
+  // --- how it looks ------------------------------------------------------------------------------
+  private lookOf(entry: GuideEntry): ChosenLook | undefined { return this.looks.get(entry.id) ?? suggestLooks(entry)[0]; }
+
+  private closeChooser(): void {
+    const id = this.choosing?.id;
+    this.choosing = null;
+    this.render();
+    if (id) this.body.querySelector<HTMLElement>(`[data-looks="${CSS.escape(id)}"]`)?.focus();
+  }
+
+  private toggleChooser(entry: GuideEntry): void {
+    if (this.choosing?.id === entry.id) return this.closeChooser();
+    const el = lookChooser({
+      family: entry.kind === 'lamp' ? 'lamp' : 'device', suggested: suggestLooks(entry), current: this.lookOf(entry)!,
+      label: t('Look for {name}', { name: entry.name }),
+      pick: (look) => {
+        this.looks.set(entry.id, look);
+        this.clearGhost();
+        this.say(t('{name} will look like: {look}.', { name: entry.name, look: lookName(look) }));
+        this.closeChooser();
+      },
+      close: () => this.closeChooser(),
+    });
+    this.choosing = { id: entry.id, el };
+    this.render();
+    (el.querySelector<HTMLElement>('[aria-pressed=true]') ?? el.querySelector<HTMLElement>('button'))?.focus();
+    el.scrollIntoView({ block: 'nearest' });
+  }
+
+  // --- placing -----------------------------------------------------------------------------------
+  /** The commands for the armed device at a point, as it would be placed now. */
+  private placement(entry: GuideEntry, at: P, floor: string, reach: number, to?: P) {
+    const chosen = this.lookOf(entry);
+    const { before, look } = chosen ? lookInHouse(this.ed.raw, chosen) : { before: [], look: undefined };
+    const p = placeCommands(this.ed.raw, entry, { at, floor, look, reach, to });
+    return { before, place: p, commands: [...before, ...p.commands as unknown as EditCommand[]] };
+  }
+
+  /** How far a click may be from a wall for a look that hangs on one. */
+  private reach(entry: GuideEntry, unsnapped: boolean): number { return unsnapped ? 0 : this.lookOf(entry)?.lamp ? 2.5 : 1; }
+
+  /** The outline of what a click would place, under the pointer. */
+  ghost(at: P | null, unsnapped = false): void {
+    const entry = at && this.armed ? this.entry(this.armedId) : undefined;
+    const look = entry && this.lookOf(entry);
+    let box: PlacedBox | undefined;
+    if (entry && look) {
+      try { box = this.placement(entry, this.first ?? at!, this.ed.floorId, this.reach(entry, unsnapped), this.first ? at! : undefined).place.box; }
+      catch { /* the click will say why */ }
+    }
+    if (!look || !box) return this.drawGhost(null);
+    const z = this.ed.vp.floorZ() + box.z, [w, d, h] = box.size;
+    const centre: P = box.to ? [(box.at[0] + box.to[0]) / 2, (box.at[1] + box.to[1]) / 2] : box.at;
+    const poly = box.to
+      ? footprint(centre, [Math.hypot(box.to[0] - box.at[0], box.to[1] - box.at[1]), d, h], Math.atan2(box.to[1] - box.at[1], box.to[0] - box.at[0]) * 180 / Math.PI)
+      : footprint(centre, [w, d, h], box.rot);
+    this.drawGhost({ poly, z, top: z + h, label: lookName(look), at: centre });
+  }
+
+  private drawGhost(g: { poly: P[]; z: number; top: number; label: string; at: P } | null): void {
+    if (!g) {
+      this.ed.overlay?.set('tool-place', null);
+      this.ed.overlay?.label('tool-pos', null);
+      return;
+    }
+    const ghost = prismEdges(g.poly, g.z, g.top, DRAW);
+    ghost.add(polyline([g.poly[2]!, g.poly[3]!].map(([x, y]) => [x, y, g.top] as [number, number, number])));   // its front
+    this.ed.overlay.set('tool-place', ghost);
+    this.ed.overlay.label('tool-pos', g.label, [g.at[0], g.at[1], g.top]);
+  }
+
+  private clearGhost(): void {
+    this.first = null;
+    this.drawGhost(null);
+  }
+
   /** Put the chosen device at a point of a floor (default: the floor shown), then go on to the next one. */
-  place(at: P, floor = this.ed.floorId): void {
+  place(at: P, floor = this.ed.floorId, o: { pointed?: boolean; unsnapped?: boolean } = {}): void {
     const entry = this.entry(this.armedId);
     if (!entry) return this.stop();
-    let commands: EditCommand[], room: string | null;
-    try {
-      const p = placeCommands(this.ed.raw, entry, { at, floor });
-      commands = p.commands as unknown as EditCommand[];
-      room = p.room;
-    } catch (e) { return this.say(refusal(e), true); }
+    // a strip or a string of lights: two clicks, its ends
+    if (o.pointed && !this.first && LINE_LAMPS.includes(this.lookOf(entry)?.lamp ?? '')) {
+      this.first = at;
+      return this.say(t('Click the other end of {name}.', { name: entry.name }));
+    }
+    let made: ReturnType<PlaceGuideView['placement']>;
+    try { made = this.placement(entry, this.first ?? at, floor, o.pointed ? this.reach(entry, !!o.unsnapped) : 8, this.first ? at : undefined); }
+    catch (e) { return this.say(refusal(e), true); }
     const next = this.after(entry.id);
-    const changes = this.commit(commands) as Record<string, any>[] | null;
+    const changes = this.commit(made.commands) as Record<string, any>[] | null;
     if (!changes) return this.say(currentToolNote()?.text ?? (this.ed.refusal || t('the change was refused')), true);
-    const id = changes[0]?.id;
-    if (id) this.ed.select(this.ed.selectionFrom(commands[0]!.op === 'sensor.add' ? { src: id } : { uid: id }));
+    this.clearGhost();
+    const first = made.place.commands[0]!, id = changes[made.before.length]?.id;
+    if (id) this.ed.select(this.ed.selectionFrom(first.op === 'sensor.add' ? { src: id } : { uid: id }));
+    this.done(entry, next, made.place.room, false);
+  }
+
+  /** Bind the device to something already drawn instead of placing a new thing. */
+  private link(entry: GuideEntry, target: LinkTarget): void {
+    const next = this.after(entry.id);
+    const changes = this.commit([target.command as unknown as EditCommand]) as Record<string, any>[] | null;
+    if (!changes) return this.say(currentToolNote()?.text ?? (this.ed.refusal || t('the change was refused')), true);
+    const i = (this.ed.raw.floors ?? []).findIndex((f: any) => String(f.id) === target.floor);
+    if (i >= 0 && i !== this.ed.floorIndex) this.setFloor(i);
+    this.ed.select(this.ed.selectionFrom({ uid: changes[0]?.id ?? target.id }));
+    this.done(entry, next, target.room, true);
+  }
+
+  private done(entry: GuideEntry, next: GuideEntry | null, room: string | null, linked: boolean): void {
     const name = room && this.ed.raw.floors?.flatMap((f: any) => f.rooms ?? []).find((r: any) => String(r.key) === room)?.name;
-    const done = name ? t('Placed {name} in {room}.', { name: entry.name, room: name }) : t('Placed {name}.', { name: entry.name });
-    if (next) this.arm(next, done);
-    else { this.armedId = null; this.say(`${done} ${t('All devices are placed or skipped.')}`); this.render(); }
+    const said = linked ? t('Linked {name} to what was drawn.', { name: entry.name })
+      : name ? t('Placed {name} in {room}.', { name: entry.name, room: name }) : t('Placed {name}.', { name: entry.name });
+    if (next) this.arm(next, said);
+    else { this.armedId = null; this.say(`${said} ${t('All devices are placed or skipped.')}`); this.render(); }
   }
 
   /** The rooms (for a contact: the doors without one) a device can be put in without pointing. */
@@ -294,12 +408,15 @@ export class PlaceGuideView {
   private render(): void {
     if (!this.section || !this.visible) return;
     const focused = this.section.contains(document.activeElement) ? (document.activeElement as HTMLElement) : null;
-    const key = focused?.dataset.entry ? `[data-entry="${CSS.escape(focused.dataset.entry)}"]` : focused?.dataset.k ? `[data-k="${focused.dataset.k}"]` : null;
+    // the open chooser is kept as it is (its search too); everything else is drawn anew
+    const inside = focused && this.choosing?.el.contains(focused) ? focused : null;
+    const key = inside ? null : (['entry', 'looks', 'link', 'k'] as const).map((k) => (focused?.dataset[k] ? `[data-${k}="${CSS.escape(focused.dataset[k]!)}"]` : null)).find(Boolean);
     const kept = this.body.querySelector('details')?.open ?? false;
     this.body.replaceChildren(...this.content());
     const details = this.body.querySelector('details');
     if (details) details.open = kept;
     if (key) this.body.querySelector<HTMLElement>(key)?.focus({ preventScroll: true });
+    else inside?.focus({ preventScroll: true });
   }
 
   private content(): (Node | string)[] {
@@ -337,10 +454,24 @@ export class PlaceGuideView {
       const b = h('button', { type: 'button', 'data-entry': e.id, 'aria-pressed': String(e.id === this.armedId) },
         h('span', { class: 'guide-name' }, e.name), h('span', { class: 'sub' }, t(KINDS[e.kind]) + (e.unavailable ? ` · ${t('unavailable')}` : '')));
       b.onclick = () => this.arm(e);
-      return b;
+      const look = this.lookOf(e), extra: Node[] = [];
+      if (look) {
+        const open = this.choosing?.id === e.id;
+        const pick = h('button', { type: 'button', class: 'guide-look', 'data-looks': e.id, 'aria-expanded': String(open), title: t('Change how {name} looks', { name: e.name }) },
+          lookPicture(look), h('span', {}, lookName(look)));
+        pick.onclick = () => this.toggleChooser(e);
+        const actions = h('div', { class: 'guide-row' }, pick);
+        if (linkTargets(this.ed.raw, e).length) {
+          const link = h('button', { type: 'button', class: 'guide-link', 'data-link': e.id, title: t('Link {name} to something already drawn', { name: e.name }) }, t('Use a drawn one…'));
+          link.onclick = () => { this.choosing = null; this.arm(e); this.body.querySelector<HTMLElement>('[data-k="link-target"]')?.focus(); };
+          actions.append(link);
+        }
+        extra.push(actions, ...(open ? [this.choosing!.el] : []));
+      }
+      return h('li', {}, b, ...extra);
     };
     for (const [name, entries] of this.groups(g)) {
-      out.push(h('h4', {}, name), h('ul', { class: 'guide-list', 'aria-label': name }, ...entries.map((e) => h('li', {}, item(e)))));
+      out.push(h('h4', {}, name), h('ul', { class: 'guide-list', 'aria-label': name }, ...entries.map(item)));
     }
     if (g.skipped.length) {
       const rows = g.skipped.map((e) => {
@@ -365,6 +496,17 @@ export class PlaceGuideView {
     select.value = String(chosen >= 0 ? chosen : fallback);
     select.onchange = () => { this.targetChoice = targets[+select.value]!.label; };
     const where = entry.kind === 'contact' ? t('Or choose the door') : t('Or choose the room');
+    const drawn = linkTargets(this.ed.raw, entry), already: Node[] = [];
+    if (drawn.length) {
+      const which = h('select', { 'data-k': 'link-target' }) as HTMLSelectElement;
+      for (const x of drawn) which.add(new Option(x.roomName ? `${x.name} (${x.roomName})` : x.name, x.id));
+      if (drawn.some((x) => x.id === this.linkChoice)) which.value = this.linkChoice;
+      which.onchange = () => { this.linkChoice = which.value; };
+      already.push(h('label', {}, t('Or use one already drawn'), which), button(t('Link to it'), 'link', () => {
+        const x = drawn.find((d) => d.id === which.value);
+        if (x) this.link(entry, x);
+      }));
+    }
     return h('div', { class: 'guide-card', role: 'group', 'aria-label': entry.name },
       h('strong', {}, entry.name), h('div', { class: 'sub' }, [t(KINDS[entry.kind]), entry.manufacturer, entry.model, entry.entity].filter(Boolean).join(' · ')),
       ...(targets.length ? [h('label', {}, where, select), button(t('Place there'), 'place', () => {
@@ -373,6 +515,7 @@ export class PlaceGuideView {
         if (i >= 0 && i !== this.ed.floorIndex) this.setFloor(i);
         this.place(x.at, x.floor);
       })] : [h('div', { class: 'sub' }, entry.kind === 'contact' ? t('No door without a contact.') : t('No rooms yet: click on the drawing.'))]),
+      ...already,
       button(t('Skip'), 'skip', () => void this.setSkip(entry, true)),
       button(t('Stop placing'), 'stop', () => this.stop()));
   }

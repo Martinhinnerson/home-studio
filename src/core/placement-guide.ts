@@ -35,6 +35,10 @@ export interface GuideEntry {
   entity: string;
   /** room-climate: its humidity entity (the same as `entity` when it reads no temperature). */
   humidity?: string;
+  /** The bound entity's device class and, when it differs from the device's name, its own name: what it looks
+   *  like is suggested from them (core/device-looks.ts). */
+  deviceClass?: string;
+  entityName?: string;
   /** Every physical entity of the device (the bound one first). */
   entities: string[];
   /** All of them unavailable right now. */
@@ -186,6 +190,8 @@ export function buildGuide(raw: any, snap: HaSnapshotV1, opts: GuideOptions = {}
       id, name, manufacturer: d?.manufacturer ?? null, model: d?.model ?? null, area, suggest: s ? suggest as GuideSuggestion : null,
       kind: c.kind, label: LABELS[c.kind], entity: c.entity.entity_id, ...(c.humidity ? { humidity: c.humidity.entity_id } : {}),
       entities: ordered.map((e) => e.entity_id),
+      ...(c.entity.device_class ? { deviceClass: c.entity.device_class } : {}),
+      ...(c.entity.name && c.entity.name !== name ? { entityName: c.entity.name } : {}),
       unavailable: es.every((e) => !e.has_state || stateOf.get(e.entity_id) === 'unavailable'),
       order,
     });
