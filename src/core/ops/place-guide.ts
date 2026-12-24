@@ -7,7 +7,7 @@ import type { GuideEntry } from '../placement-guide.ts';
 import { DEVICE_KINDS, LINE_LAMPS, OpError, POINT_LAMPS } from '../edit-ops.ts';
 import { suggestLooks, type Look } from '../device-looks.ts';
 import { uidKey, uids } from '../normalize.ts';
-import { surfaceUnder } from './rest.ts';
+import { lampPairs, surfaceUnder } from './rest.ts';
 import { roomAt } from '../../ha/match.ts';
 
 export interface PlaceTarget {
@@ -191,6 +191,35 @@ export function changeLookCommand(raw: any, floor: any, id: string, list: 'lamps
   const z = on?.top ?? baseOf(raw, floor, look);
   return { op: 'device.set', id, kind: look.kind ?? item.kind, type: look.type ?? 'box', model: look.model ?? null,
     size: look.sized ? look.size : null, z: z || null };
+}
+
+/** The commands that draw a lamp as `look` (#493): a kind, a library model or a piece of one's own, from any of them to
+ *  any other. The light's entry stays, and with it the entity, the brightness and the colour; only what is seen is
+ *  put in, taken out or swapped. `at`: which command's id is the thing to select afterwards. */
+export function changeLampLook(raw: any, floor: any, id: string, look: Look): { commands: Record<string, unknown>[]; at: number } {
+  const pair = lampPairs(raw).get(id);
+  const lampId = pair?.lampId ?? id, i = (floor.lamps ?? []).findIndex((_: any, n: number) => uids(raw).get(uidKey(String(floor.id), 'lamps', n)) === lampId);
+  const item = floor.lamps?.[i];
+  if (!item) throw new OpError(`there is no lamp '${id}'`, 'id');
+  const gone = pair ? [{ op: 'item.delete', id: pair.itemId, drop_refs: true }] : [];
+  if (look.lamp) {
+    const { points: _, ...bare } = item, q = item.points?.[0];
+    const from = pair ? { ...bare, at: [q[0], q[1]] } : item;
+    const cmd = changeLookCommand(raw, floor, lampId, 'lamps', from, look);
+    // a table lamp's place under itself is no surface to stand on
+    return { commands: [...gone, { ...cmd, ...(item.mesh === false ? { mesh: null, ...(cmd.points || !POINT_LAMPS.includes(look.lamp) ? {} : { points: [[q[0], q[1]]] }) } : {}) }], at: gone.length };
+  }
+  const ends: number[][] = item.points ?? [item.at], mid = [0, 1].map((k) => r3(ends.reduce((sum, e) => sum + Number(e[k]), 0) / ends.length)) as P2;
+  const entry = { kind: 'lamp', entity: String(item.entity ?? ''), name: item.name } as GuideEntry;
+  const [fitting, light] = placeLook(raw, floor, String(floor.id), entry, look, mid, { at: mid, reach: look.wall ? 2.5 : 0 }).commands as [Record<string, unknown>, Record<string, any>];
+  const name = fitting.name ?? item.name ?? pair?.item.name;
+  if (!item.name && !item.entity) light.name = name ?? 'Lamp';                   // what ties the two together
+  return {
+    commands: [...gone, { ...fitting, name: name ?? (item.entity ? undefined : 'Lamp'), ...(pair?.item.rot && fitting.rot === undefined ? { rot: pair.item.rot } : {}) },
+      { op: 'lamp.set', id: lampId, mesh: false, points: light.points, ...(light.name && !item.name ? { name: light.name } : {}) }]
+      .map((c) => Object.fromEntries(Object.entries(c).filter(([, v]) => v !== undefined))),
+    at: gone.length,
+  };
 }
 
 /** Something already drawn that a queued device can be bound to instead of placing a new thing. */

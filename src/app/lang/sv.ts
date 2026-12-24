@@ -344,6 +344,8 @@ export const words: Record<string, string> = {
   'drag to slide · select it, then X flips': 'dra för att flytta · markera, sedan vänder X',
   'drag to slide': 'dra för att flytta',
   'No other view to go to': 'Ingen annan vy att gå till',
+  'Light and Home Assistant…': 'Ljus och Home Assistant…',
+  'Select the lamp': 'Markera lampan',
   '{name} is in the wall': '{name} står i väggen',
   '{n} things are in the wall': '{n} saker står i väggen',
   '{name} is now in a wall': '{name} står nu i en vägg',

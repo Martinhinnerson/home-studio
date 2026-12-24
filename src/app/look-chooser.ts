@@ -3,7 +3,8 @@
 // them with a search, and "Create with AI…" when an AI is connected. Nothing is changed here: the chooser only says
 // what was picked.
 import { deviceLooks, lampLooks, LOOKS, suggestLooks, type Look } from '../core/device-looks.ts';
-import { changeLookCommand } from '../core/ops/place-guide.ts';
+import { lampPairs } from '../core/ops/rest.ts';
+import { changeLampLook, changeLookCommand } from '../core/ops/place-guide.ts';
 import type { GuideKind } from '../core/placement-guide.ts';
 import type { Editor, Selection } from './editor.ts';
 import type { ModelSpec } from '../core/model-spec.ts';
@@ -117,13 +118,18 @@ export function currentLook(raw: any, list: 'lamps' | 'devices', item: any): Cho
   return same.find((l) => l.kind === item.kind) ?? same[0] ?? allLooks('device').find((l) => (model ? l.model === model : l.id === `type:${type}`)) ?? null;
 }
 
+/** The library model or own piece a lamp is drawn as. */
+function modelLook(raw: any, item: any): ChosenLook | null {
+  const model = String(item.model ?? '');
+  if (model.startsWith(HOUSE_MODEL)) return currentLook(raw, 'devices', item);
+  return allLooks('lamp').find((l) => !l.lamp && l.model === model) ?? currentLook(raw, 'devices', item);
+}
+
 export interface ChooserOptions {
   family: 'lamp' | 'device';
   /** The looks that suit it, best first; "More…" holds the rest. */
   suggested: ChosenLook[];
   current: ChosenLook | null;
-  /** What "More…" holds instead of everything of the family; then nothing new can be made here either. */
-  only?: ChosenLook[];
   /** What the chooser is for, as a screen reader says it. */
   label: string;
   pick(look: ChosenLook): void;
@@ -141,10 +147,12 @@ const openFor = new WeakMap<Editor, string>();
 /** Properties: how a placed lamp or device looks, and "Change look…", which keeps its place and its entity. */
 export function lookSection(ed: Editor, s: Selection, item: any, redraw: () => void): HTMLElement | null {
   const list = s.path[2] as 'lamps' | 'devices', id = s.uid;
-  if (!id || (list !== 'lamps' && list !== 'devices') || (list === 'lamps' && item.mesh === false)) return null;
-  const kind = list === 'lamps' ? 'lamp' : GUIDE_KIND[String(item.kind)];
+  const pair = id && (s.path[2] === 'furniture' || (list === 'lamps' && item.mesh === false)) ? lampPairs(ed.raw).get(id) : undefined;     // a lamp drawn as a model
+  if (!id || (!pair && ((list !== 'lamps' && list !== 'devices') || (list === 'lamps' && item.mesh === false)))) return null;
+  const lamp = !!pair || list === 'lamps', kind = lamp ? 'lamp' : GUIDE_KIND[String(item.kind)];
   if (!kind) return null;
-  const current = currentLook(ed.raw, list, item);
+  const current = pair ? modelLook(ed.raw, pair.item) : currentLook(ed.raw, list, item);
+  if (pair) item = pair.lamp;
   const open = openFor.get(ed) === id;
   const change = h('button', { type: 'button', class: 'look-change', 'data-k': 'look-change', 'aria-expanded': String(open) }, t('Change look…')) as HTMLButtonElement;
   const again = () => { redraw(); document.querySelector<HTMLElement>('[data-k="look-change"]')?.focus(); };
@@ -152,19 +160,24 @@ export function lookSection(ed: Editor, s: Selection, item: any, redraw: () => v
   change.onclick = () => { if (open) return close(); openFor.set(ed, id); redraw(); document.querySelector<HTMLElement>('.look-section .look-choice, .look-section button.look-more')?.focus(); };
   const section = h('div', { class: 'sec look-section' }, h('h4', {}, t('Look')),
     h('div', { class: 'look-now' }, ...(current ? [lookPicture(current), h('span', {}, lookName(current))] : []), change));
+  if (pair) {           // what is seen and the light in it are two entries: the way from one to the other
+    const other = id === pair.itemId ? pair.lampId : pair.itemId;
+    const go = h('button', { type: 'button', class: 'look-light' }, id === pair.itemId ? t('Light and Home Assistant…') : t('Select the lamp')) as HTMLButtonElement;
+    go.onclick = () => ed.select(ed.selectionFrom({ uid: other }));
+    section.append(h('div', { class: 'actions' }, go));
+  }
   if (open) {
     const suggested = suggestLooks({ kind, name: String(item.name ?? ''), entity: String(item.entity ?? '') });
     section.append(lookChooser({
-      family: list === 'lamps' ? 'lamp' : 'device', suggested, current, label: t('Look'),
-      ...(list === 'lamps' ? { only: lampLooks() } : {}),
+      family: lamp ? 'lamp' : 'device', suggested, current, label: t('Look'),
       close,
       pick: (chosen) => {
         const { before, look } = lookInHouse(ed.raw, chosen);
         const floor = ed.raw.floors?.[s.path[1] as number];
-        const cmd = changeLookCommand(ed.raw, floor, id, list, item, look) as unknown as EditCommand;
+        const change = lamp ? changeLampLook(ed.raw, floor, id, look) : { commands: [changeLookCommand(ed.raw, floor, id, 'devices', item, look)], at: 0 };
         openFor.delete(ed);
         let now: unknown;
-        if (ed.edit((d) => { now = applyCommands(d, [...before, cmd])[before.length]?.id; }) && typeof now === 'string' && now !== id) ed.select(ed.selectionFrom({ uid: now }));
+        if (ed.edit((d) => { now = applyCommands(d, [...before, ...change.commands as unknown as EditCommand[]])[before.length + change.at]?.id; }) && typeof now === 'string' && now !== id) ed.select(ed.selectionFrom({ uid: now }));
         again();
       },
     }));
@@ -188,7 +201,7 @@ export function lookChooser(o: ChooserOptions): HTMLElement {
     near.hidden = open;
     more.setAttribute('aria-expanded', String(open));
     if (!open) return;
-    const list = o.only ?? allLooks(o.family);
+    const list = allLooks(o.family);
     const search = h('input', { type: 'search', class: 'look-search', placeholder: t('Search'), 'aria-label': t('Search looks') }) as HTMLInputElement;
     const grid = h('div', { class: 'look-grid' });
     const none = h('p', { class: 'sub', role: 'status' });
@@ -205,7 +218,7 @@ export function lookChooser(o: ChooserOptions): HTMLElement {
     search.focus();
   };
   const actions = h('div', { class: 'actions' }, more);
-  if (!o.only && canCreateFurniture()) {
+  if (canCreateFurniture()) {
     const ai = h('button', { type: 'button', class: 'look-ai' }, t('Create with AI…'));
     // only what kind of thing it is goes into the words, which the person sees and can change before sending
     ai.onclick = () => void openFurnitureAI((kept) => o.pick(myLook(kept.entry.id, kept.entry.spec)), undefined, lookName(o.current ?? o.suggested[0]!));

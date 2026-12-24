@@ -428,6 +428,8 @@ export class Panel {
     }
     if (s.kind === 'item') {
       add(t('Item'), this.row(t('Name'), this.text([...p, 'name'], v.name, String(v.type ?? ''))), this.row(t('Type'), h('span', { class: 'ro' }, String(v.type ?? '—'))));
+      const look = lookSection(ed, s, v, () => this.render());      // a lamp drawn as a model (#493)
+      if (look) this.el.append(look);
       const pos = this.el.appendChild(h('div', { class: 'sec' }, h('h4', {}, t('Position'))));
       if (Array.isArray(v.at)) pos.append(this.row(t('At'), this.num([...p, 'at', 0], v.at[0], 'x'), this.num([...p, 'at', 1], v.at[1], 'y')),
         this.row(t('Turned'), this.num([...p, 'rot'], v.rot, '°', '0')));

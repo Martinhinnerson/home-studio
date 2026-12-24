@@ -1,5 +1,5 @@
 import { DEVICE_KINDS, LAMP_KINDS, LINE_LAMPS, POINT_LAMPS } from '../core/edit-ops.ts';
-import { RESTING_LAMPS, restCommands, surfaceUnder } from '../core/ops/rest.ts';
+import { lampPairs, RESTING_LAMPS, restCommands, surfaceUnder } from '../core/ops/rest.ts';
 import type { EditCommand } from './commands.ts';
 import type { Selection } from './editor.ts';
 import type { P } from './snap.ts';
@@ -105,7 +105,8 @@ export class DevicesTool extends Tool {
 
   private moveCommands(grab: { id: string; offset: P }, at: P): EditCommand[] {
     const to: P = [at[0] + grab.offset[0], at[1] + grab.offset[1]];
-    return [{ op: 'move', id: grab.id, at: to }, ...restCommands(this.ed.raw, [{ id: grab.id, at: to }]) as unknown as EditCommand[]];
+    const model = lampPairs(this.ed.raw).get(grab.id)?.itemId;           // a lamp drawn as a model: both
+    return [{ op: 'move', id: grab.id, at: to }, ...(model ? [{ op: 'move' as const, id: model, at: to }] : []), ...restCommands(this.ed.raw, [{ id: grab.id, at: to }]) as unknown as EditCommand[]];
   }
   private pointMove(point: Parameters<typeof pointRef>[0], face: { wall: string; offset: number; side: unknown }): EditCommand {
     return { op: 'electrical.set', ...pointRef(point), wall: face.wall, offset: face.offset, side: face.side } as EditCommand;

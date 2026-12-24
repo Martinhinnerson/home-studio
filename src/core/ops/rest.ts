@@ -86,13 +86,36 @@ function* small(raw: any, ids: Map<string, string>): Generator<Small> {
 }
 const standsAt = (t: Small, top: number): boolean => { const z = num(t.it.z); return z !== undefined && z > 0 && Math.abs(z - top) <= TOUCH; };
 
-/** The lamps, devices and furniture that stand on these things and are not among them. */
+export interface LampPair { floor: any; item: any; itemId: string; lamp: any; lampId: string }
+/** A lamp drawn as a model (#459) is two entries: the piece that is seen, and at the same place a light without a
+ *  fitting (`mesh: false`). The pairs of a house, by either's uid. */
+export function lampPairs(raw: any, ids = uids(raw)): Map<string, LampPair> {
+  const out = new Map<string, LampPair>();
+  for (const floor of raw?.floors ?? []) for (const [i, lamp] of (floor?.lamps ?? []).entries()) {
+    const q = lamp?.mesh === false && lamp.points?.length === 1 ? lamp.points[0] : null;
+    if (!q) continue;
+    const k = (floor.furniture ?? []).findIndex((it: any) => Array.isArray(it?.at) && Math.hypot(it.at[0] - q[0], it.at[1] - q[1]) <= 0.02
+      && ((it.lamp && it.lamp === lamp.entity) || (it.name && it.name === lamp.name)));
+    const itemId = k < 0 ? undefined : ids.get(uidKey(String(floor.id), 'furniture', k)), lampId = ids.get(uidKey(String(floor.id), 'lamps', i));
+    if (!itemId || !lampId || out.has(itemId)) continue;
+    const pair = { floor, item: floor.furniture[k], itemId, lamp, lampId };
+    out.set(itemId, pair).set(lampId, pair);
+  }
+  return out;
+}
+
+/** The lamps, devices and furniture that stand on these things and are not among them, and the light in a
+ *  lamp drawn as a model: what goes along when they move. */
 export function standingOn(raw: any, things: readonly string[]): string[] {
-  const ids = uids(raw), set = new Set(things), out: string[] = [];
+  const ids = uids(raw), set = new Set(things), out: string[] = [], pairs = lampPairs(raw, ids);
   for (const t of small(raw, ids)) {
     if (set.has(t.id)) continue;
     const s = surfaceUnder(raw, t.floor, t.at, new Set([t.id]), ids);
     if (s && set.has(s.id) && standsAt(t, s.top)) out.push(t.id);
+  }
+  for (const id of [...things, ...out]) {
+    const light = pairs.get(id)?.lampId;
+    if (light && !set.has(light) && !out.includes(light)) out.push(light);
   }
   return out;
 }
@@ -111,6 +134,8 @@ export function restCommands(raw: any, moves: readonly { id: string; at: P2 }[])
     const top = surfaceUnder(raw, t.floor, at, moved, ids)?.top;
     if (top === undefined || top === num(t.it.z)) continue;
     out.push({ op: t.list === 'lamps' ? 'lamp.set' : t.list === 'devices' ? 'device.set' : 'item.set', id: t.id, z: top });
+    const pair = t.list === 'furniture' ? lampPairs(raw, ids).get(t.id) : undefined, z = num(pair?.lamp.points[0][2]);
+    if (pair && z !== undefined) out.push({ op: 'lamp.set', id: pair.lampId, points: [[...at, r3(z + top - (num(t.it.z) ?? 0))]] });       // the light in it
   }
   return out;
 }

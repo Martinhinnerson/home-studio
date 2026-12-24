@@ -163,10 +163,14 @@ export abstract class Tool {
 
   /** Commit a batch through the command layer: one undo step. A refused batch changes nothing and its
    *  message shows beside the pointer (and, for something new, as a toast); returns the changes, or null. */
+  /** Why the last commit was refused, as the command said it (the note shows it in plain words, #484). */
+  protected refusal = '';
   protected commit(cmds: EditCommand[]): Record<string, any>[] | null {
+    this.refusal = '';
     // asked first on a copy: a refused change to something there shows once, beside the pointer
     const dry = this.ed.doc ? dryRun(this.ed.doc.toString(), cmds) : null;
     if (dry && !dry.ok) {
+      this.refusal = dry.message;
       if (cmds.some((c) => c.op.endsWith('.add'))) this.refused(dry.message);
       else this.ov.note(dry.message, 'error', 6000);
       return null;
@@ -175,7 +179,7 @@ export abstract class Tool {
     const ok = this.ed.edit((d) => {
       try { changes = applyCommands(d, cmds); } catch (e) { error = e as Error; throw e; }
     });
-    if (!ok) { this.ov.note((error as Error | null)?.message ?? (this.ed.refusal || t('the change was refused')), 'error', 6000); return null; }
+    if (!ok) { this.refusal = (error as Error | null)?.message ?? this.ed.refusal; this.ov.note((error as Error | null)?.message ?? (this.ed.refusal || t('the change was refused')), 'error', 6000); return null; }
     this.ov.clearNote();
     return changes;
   }

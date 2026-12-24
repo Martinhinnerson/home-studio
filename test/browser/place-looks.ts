@@ -61,6 +61,7 @@ const at = async (page: Page, x: number, y: number) => page.evaluate(([x, y]) =>
   const r = vp.el.getBoundingClientRect(), [u, v] = vp.toScreen([x!, y!, vp.floorZ()]);
   return { x: u + r.left, y: v + r.top };
 }, [x, y]);
+const move = async (page: Page, x: number, y: number) => { const p = await at(page, x, y); await page.mouse.move(p.x, p.y, { steps: 5 }); };
 const clickPlan = async (page: Page, x: number, y: number) => { const p = await at(page, x, y); await page.mouse.click(p.x, p.y); await ready(page); };
 const hover = async (page: Page, x: number, y: number) => { const p = await at(page, x, y); await page.mouse.move(p.x, p.y); };
 const entryRow = (page: Page, name: string) => page.locator('#place-guide .guide-list li', { hasText: name });
@@ -166,6 +167,52 @@ try {
   assert.equal(await page.evaluate(() => (document.activeElement as HTMLElement).dataset.k), 'look-change');
   await undo(page);
   assert.equal((await floor(page)).lamps.at(-1).kind, 'table');
+
+  // a library model instead of a kind, and back (#493); the light goes along with its model
+  await page.locator('.look-change').click();
+  await page.locator('.look-section .look-more').click();
+  await page.locator('.look-section .look-all .look-choice[data-look="lib:lamp-globe"]').first().click();
+  await ready(page);
+  let now = await floor(page);
+  assert.match(now.furniture.at(-1).model, /^lib:lamp-globe/);
+  assert.deepEqual([now.lamps.at(-1).mesh, now.lamps.at(-1).entity], [false, 'light.b_desk']);
+  assert.equal(await page.locator('.look-section').count(), 1, 'the model says what it looks like');
+  await shot(page, 'desktop-lamp-model');
+  await page.locator('#tools [data-tool=select]').click();
+  await page.locator('.look-light').click();
+  assert.equal(await page.evaluate(() => (window as any).studio.ed.selection.path[2]), 'lamps');
+  await clickPlan(page, 2, 3);
+  assert.equal(await page.evaluate(() => (window as any).studio.ed.selection.path[2]), 'furniture', 'a click takes the lamp, not the light in it');
+  await move(page, 2, 3);
+  await page.mouse.down();
+  await move(page, 2.6, 2.6);
+  await move(page, 3, 2.5);
+  await page.mouse.up();
+  await ready(page);
+  now = await floor(page);
+  assert.notDeepEqual(now.furniture.at(-1).at, [2, 3]);
+  assert.deepEqual(now.lamps.at(-1).points[0].slice(0, 2), now.furniture.at(-1).at, 'the light is where its model is');
+  await page.locator('.look-change').click();
+  await page.locator('.look-section .look-more').click();
+  await page.locator('.look-section .look-all .look-choice[data-look="lamp:pendant"]').click();
+  await ready(page);
+  now = await floor(page);
+  assert.equal(now.lamps.at(-1).kind, 'pendant');
+  assert.ok(!now.furniture.some((x: any) => /^lib:lamp-globe/.test(x.model ?? '')));
+  await undo(page);
+  // deleted: its light goes too
+  await clickPlan(page, 3, 2.5);
+  const lamps = (await floor(page)).lamps.length;
+  await page.keyboard.press('Delete');
+  await page.getByText(/press Delete again/).waitFor({ timeout: 5000 });          // it is linked to Home Assistant
+  await page.keyboard.press('Delete');
+  await page.waitForFunction((n) => { const { ed } = (window as any).studio; return ed.raw.floors[ed.floorIndex].lamps.length === n - 1; }, lamps);
+  await ready(page);
+  assert.ok(!(await floor(page)).furniture.some((x: any) => /^lib:lamp-globe/.test(x.model ?? '')));
+  for (let i = 0; i < 3; i++) await undo(page);
+  assert.equal((await floor(page)).lamps.at(-1).kind, 'table');
+
+  await page.locator('#tools [data-tool=devices]').click();
 
   // Create with AI: the words are the kind of thing, seen and editable; the piece becomes the look
   await page.locator('.place-guide-open').click();

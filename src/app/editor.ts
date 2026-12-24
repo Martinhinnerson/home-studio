@@ -8,6 +8,7 @@ import type { ReadFile } from '../io/contracts.ts';
 import type { House } from '../core/spec.ts';
 import { HouseDocument, type Path } from './document.ts';
 import { applyCommands, type EditCommand } from './commands.ts';
+import { lampPairs } from '../core/ops/rest.ts';
 import { unknownMaterials, unknownMaterialText } from '../core/ops/material.ts';
 import { roofIndexOfSrc } from '../core/roof-level.ts';
 import { roofPick } from './plan-roof.ts';
@@ -676,12 +677,21 @@ export class Editor {
   /** The selection from a pointer event over the viewport. */
   pickSelection(ev: { clientX: number; clientY: number }, opts: Partial<PlanPickOptions> = {}): Selection | null {
     if (!this.ready) return null;
-    if (this.vp.drafting) return this.selectionFromPlan(this.planPick(ev, opts));
+    if (this.vp.drafting) {
+      const s = this.selectionFromPlan(this.planPick(ev, opts));
+      return opts.only ? s : this.fitting(s);
+    }
     const hit = this.vp.pick(ev, this.vp.roof ? (x) => roofIndexOfSrc(String(x.src ?? '')) !== null : undefined);
     const hole = this.holeUnder(ev, hit?.point);
     if (hole) return this.selectionFrom({ src: hole });
     if (!hit || this.onlyShown(hit.extras)) return null;
     return this.selectionFrom(hit.extras, hit.point);
+  }
+  /** The light in a lamp drawn as a model has no look of its own: a click on it takes the lamp (#493). */
+  private fitting(s: Selection | null): Selection | null {
+    if (!s?.uid || s.path[2] !== 'lamps' || (this.doc!.get(s.path) as any)?.mesh !== false) return s;
+    const pair = lampPairs(this.raw).get(s.uid);
+    return pair ? this.selectionFrom({ uid: pair.itemId }) ?? s : s;
   }
   /** Drawn by the trial under the pointer, not in the house: nothing to select (#495). */
   private onlyShown(x: Record<string, any>): boolean {

@@ -1,6 +1,6 @@
 import { displayUnits, lengthsIn, showLength } from '../core/display-units.ts';
 import { wallClash } from './wall-clash.ts';
-import { restCommands, standingOn } from '../core/ops/rest.ts';
+import { restCommands, lampPairs, standingOn } from '../core/ops/rest.ts';
 import { groundAt, solveTerrain } from '../geom/terrain.ts';
 // Moving, turning and copying furniture (F07), part of the Select tool since #360 (tools.ts): drag furniture in the plan or in 3D on the plane through the grabbed point,
 // snapping its footprint to wall faces and to other items' edges and centres (snapFootprint, ranked
@@ -148,7 +148,8 @@ export abstract class MoveTool extends Tool {
 
   private member(uid: string): Member | null {
     const hit = this.ed.doc?.findItem(uid);
-    const place = hit && itemPlace(hit.item);
+    const point = hit?.item.points?.length === 1 ? hit.item.points[0] : null;       // one light, as in a lamp drawn as a model (#493)
+    const place = hit && (itemPlace(hit.item) ?? (point && { at: [+point[0], +point[1]] as P, rot: 0 }));
     if (!hit || !place) return null;
     const nominal = CATALOGUE.find((c) => c.type === hit.item.type)?.size;
     const size: [number, number] = nominal && !hit.item.rect && !hit.item.size && hit.item.r === undefined ? [nominal[0], nominal[1]] : itemSize(hit.item);
@@ -448,8 +449,9 @@ export abstract class MoveTool extends Tool {
 
   /** Delete the selected furniture; one with an HA entity asks for a second press. */
   deleteItems(): void {
-      const uids = this.free(this.selected);
+      const uids = this.free(this.selected), pairs = lampPairs(this.ed.raw);
       if (!uids.length) return;
+      for (const id of [...uids]) { const light = pairs.get(id)?.lampId; if (light && !uids.includes(light)) uids.push(light); }      // no light left where a lamp was (#493)
       // Delete back-to-front so removing duplicate names cannot renumber a later target.
       const indices = new Map(uids.map(id => [id, Number(this.ed.doc?.findItem(id)?.path.at(-1))]));
       uids.sort((a,b) => indices.get(b)! - indices.get(a)!);
@@ -568,8 +570,8 @@ export abstract class MoveTool extends Tool {
     this.pending = null;
     const batch = again ? cmds.map((c) => ({ ...c, drop_refs: true })) as EditCommand[] : cmds;
     const changes = this.commit(batch);
-    if (!changes && !again && /drop_refs/.test(this.ov.noteText ?? '')) {
-      const ents = (this.ov.noteText ?? '').match(/[a-z_]+\.[\w-]+/g) ?? [];
+    if (!changes && !again && /drop_refs/.test(this.refusal)) {
+      const ents = this.refusal.match(/[a-z_]+\.[\w-]+/g) ?? [];
       this.pending = { key, until: Date.now() + 10000 };
       this.ov.note(what === 'copy'
         ? t('{what} is linked to this item: Ctrl/⌘-drag again to copy it without the link.', { what: ents.join(', ') || t('an HA entity') })
