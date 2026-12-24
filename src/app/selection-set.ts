@@ -6,6 +6,7 @@ import { findStable, srcOf, type StableKind } from '../core/stable-ids.ts';
 import { DEVICE_SYMBOL_RADIUS, deviceSymbols } from './plan-devices.ts';
 import type { HouseDocument } from './document.ts';
 import type { Selection } from './editor.ts';
+import { isPointPath } from './electrical-mark.ts';
 import { floorWalls } from './edits.ts';
 import { itemFootprint } from './plan-items.ts';
 import { planScene, type PlanLayer } from './plan-pick.ts';
@@ -32,7 +33,7 @@ export interface SelectionAnchor {
 export function anchor(doc: HouseDocument, s: Selection): SelectionAnchor {
   const floor = s.path[0] === 'floors' ? doc.get(['floors', s.path[1], 'id']) : null;
   const explicit = !!s.uid && doc.get([...s.path, 'id']) === s.uid;
-  const own = s.kind === 'wall' || s.kind === 'opening' || s.kind === 'room' ? doc.get([...s.path, 'id']) : null;
+  const own = s.kind === 'wall' || s.kind === 'opening' || s.kind === 'room' || isPointPath(s.path) ? doc.get([...s.path, 'id']) : null;
   const durable = typeof own === 'string' && own ? own : null;
   const lists: SelectionAnchor['lists'] = [];
   if (!explicit && !durable) s.path.forEach((index, i) => {
@@ -57,9 +58,24 @@ function samePosition(before: SelectionAnchor, after: SelectionAnchor): boolean 
   });
 }
 
+function pointWith(raw: any, id: string): { path: (string | number)[]; src: string } | null {
+  for (const [fi, f] of (raw.floors ?? []).entries()) for (const [wi, w] of (f?.walls ?? []).entries()) {
+    const k = Array.isArray(w?.electrical) ? w.electrical.findIndex((p: any) => p?.id === id) : -1;
+    if (k >= 0) return { path: ['floors', fi, 'walls', wi, 'electrical', k], src: `${f.id ?? `floor${fi}`}.walls[${wi}].electrical[${k}]` };
+  }
+  return null;
+}
+
 /** Points `s` at the same thing in the document as it is now; false when that can't be told. */
 export function follow(doc: HouseDocument, s: Selection, previous: SelectionAnchor): boolean {
   try {
+    if (previous.durable && isPointPath(s.path)) {     // an electrical point, on whichever wall it is now
+      const hit = pointWith(doc.raw(), previous.durable);
+      if (!hit) return false;
+      s.path = hit.path;
+      s.src = hit.src;
+      return true;
+    }
     if (previous.durable) {
       // its own id, wherever it is now; gone or on two entries (ambiguous): no selection, never a neighbour
       const hit = findStable(doc.raw(), previous.durable, s.kind as StableKind);

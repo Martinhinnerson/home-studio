@@ -87,13 +87,23 @@ export class Viewport {
   }
 
   /** Plan layers hidden by the user: not drawn, never picked. */
-  readonly hiddenLayers = new Set<PlanLayer>();
+  readonly hiddenLayers = new Set<PlanLayer>(['electrical']);   // the sockets and switches: only when wanted (#435)
+  /** Layers a tool is showing while it works; they go away with it unless the user has chosen since. */
+  private lent = new Set<PlanLayer>();
+  onLayers: () => void = () => {};
+  lendLayer(layer: PlanLayer, on: boolean): void {
+    if (on ? !this.hiddenLayers.has(layer) : !this.lent.has(layer)) return;
+    this.setLayerVisible(layer, on);
+    if (on) this.lent.add(layer);
+    this.onLayers();
+  }
   /** The layer picked first: the user's choice, else the tool's (autoLayer). */
   activeLayer: PlanLayer | null = null;
   autoLayer: PlanLayer | null = null;
   get pickLayer(): PlanLayer | null { return this.activeLayer ?? this.autoLayer; }
 
   setLayerVisible(layer: PlanLayer, on: boolean): void {
+    this.lent.delete(layer);
     if (on) this.hiddenLayers.delete(layer); else this.hiddenLayers.add(layer);
     this.el.classList.toggle('hide-' + layer, !on);
     this.requestRender();

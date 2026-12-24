@@ -9,6 +9,7 @@ import { roofAt } from '../core/roof-level.ts';
 import { boxRing, roofShapes } from './plan-roof.ts';
 import type { Mark } from './highlight.ts';
 import { selectionPrism, wallPoly } from './overlay.ts';
+import { isPointPath, SYMBOL_R } from './electrical-mark.ts';
 import { deviceSymbols } from './plan-devices.ts';
 import { floorObjects, refOf, siteObjects, type P, type PlanObject } from './selection-set.ts';
 
@@ -84,6 +85,15 @@ function markOf(ed: Editor, s: Selection, strokes: Group): Mark | null {
     return null;
   }
   const floor = ed.house?.floors[ed.floorIndex];
+  if (vp.drafting && floor && isPointPath(s.path)) {      // a socket or switch: a ring round its symbol
+    const q = vp.hiddenLayers.has('electrical') ? undefined : floor.electrical?.find((p) => p.src === s.src);
+    if (q) {
+      const c = [q.at[0] + q.normal[0] * SYMBOL_R * 1.6, q.at[1] + q.normal[1] * SYMBOL_R * 1.6];
+      const ring = Array.from({ length: 24 }, (_, i): [number, number] => [c[0]! + SYMBOL_R * 1.8 * Math.cos(i * Math.PI / 12), c[1]! + SYMBOL_R * 1.8 * Math.sin(i * Math.PI / 12)]);
+      strokes.add(selectionPrism(ring, floor.z + 0.02, floor.z + 0.02));
+    }
+    return null;
+  }
   if (vp.drafting && floor && s.path[0] === 'floors' && s.path[1] === ed.floorIndex) {
     const symbol = deviceSymbols(floor).find(d => s.uid ? d.uid === s.uid : s.src && d.src === s.src);
     if (symbol) {

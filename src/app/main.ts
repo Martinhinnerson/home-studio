@@ -3,6 +3,7 @@ import './theme.ts';
 import { AutoDims } from './plan-autodims.ts';
 import { showAssets } from './assets-panel.ts';
 import { isDeviceSelection } from './tool-devices.ts';
+import { deletePoints, electricalMarkup, isPointSelection } from './electrical-view.ts';
 import { placeGuideView } from './place-guide-panel.ts';
 // home-studio's editor in the browser: the toolbar, the viewport, the panel and the keys.
 
@@ -162,7 +163,7 @@ document.addEventListener('pointerdown', e => { if (!settingsMenu.hidden && !(e.
 document.addEventListener('keydown', e => {
   if (e.key === 'Escape' && !settingsMenu.hidden) { e.stopPropagation(); showSettings(false); settingsButton.focus(); }
 }, true);
-const LAYER_NAMES: Record<PlanLayer, string> = { walls: t('Walls'), openings: t('Doors & windows'), rooms: t('Rooms'), items: t('Furniture'), stairs: t('Stairs'), devices: t('Devices') };
+const LAYER_NAMES: Record<PlanLayer, string> = { walls: t('Walls'), openings: t('Doors & windows'), rooms: t('Rooms'), items: t('Furniture'), stairs: t('Stairs'), devices: t('Devices'), electrical: t('Electrical') };
 const layerMenu = $('#plan-layers .layer-menu');
 function setLayer(layer: PlanLayer, on: boolean): void {
   vp.setLayerVisible(layer, on);
@@ -170,7 +171,7 @@ function setLayer(layer: PlanLayer, on: boolean): void {
   if (!on && vp.drafting && ed.selected.length > 1) keepVisible(ed);
   const s = ed.selection;
   if (!on && vp.drafting && s && (layer === 'devices' ? isDeviceSelection(s) : layer === 'items' ? s.kind === 'item' && !isDeviceSelection(s) : layer === 'openings' ? s.kind === 'opening'
-    : layer === 'walls' ? s.kind === 'wall' : layer === 'rooms' ? s.kind === 'room' : s.kind === 'stair')) ed.select(null);
+    : layer === 'walls' ? s.kind === 'wall' : layer === 'rooms' ? s.kind === 'room' : layer === 'electrical' ? isPointSelection(s) : s.kind === 'stair')) ed.select(null);
   renderLayers();
   showRooms();
 }
@@ -192,6 +193,7 @@ function renderLayers(): void {
   layerMenu.append(h('span', { class: 'muted' }, t('The active tool\'s layer')), h('span', {}), auto);
 }
 renderLayers();
+vp.onLayers = () => { renderLayers(); showRooms(); ed.drawSelection(); };
 const drawing = $('#drawing');
 drawing.onclick = () => {
   cancelPointer();
@@ -213,7 +215,7 @@ function showRooms(): void {
   $('#show-terrain').hidden = !(vp.site && vp.drafting && ed.house?.site.terrain);
   $('#site').hidden = vp.mode !== 'floor' || vp.site || vp.roof;
   const shown = ed.shownHouse, floor = shown?.floors[vp.floor];      // without the hidden objects (#209)
-  vp.setDrawing(vp.site && vp.drafting && shown ? sitePlanSvg(shown, { contours: contourToggle.checked, relief: reliefToggle.checked }) : floor && shown && vp.drafting ? vp.roof ? roofPlanSvg(shown, floor) : underlay.markup() + planDrawing(floor) + (shown.roofLevel?.on === floor.id ? roofOutlinesSvg(shown) : '') : '');
+  vp.setDrawing(vp.site && vp.drafting && shown ? sitePlanSvg(shown, { contours: contourToggle.checked, relief: reliefToggle.checked }) : floor && shown && vp.drafting ? vp.roof ? roofPlanSvg(shown, floor) : underlay.markup() + planDrawing(floor) + (vp.hiddenLayers.has('electrical') ? '' : electricalMarkup(shown, floor)) + (shown.roofLevel?.on === floor.id ? roofOutlinesSvg(shown) : '') : '');
   ed.overlay.clearRoomLabels();
   if (!labelsOn || vp.mode !== 'plan' || vp.site || !ed.doc || (vp.drafting && vp.hiddenLayers.has('rooms'))) return;
   if (vp.roof) {
@@ -419,6 +421,7 @@ function clipboardKey(k: string): boolean {
 function removeSelection(): void {
   const s = ed.selection;
   if (!s || !ed.doc) return;
+  if (ed.selected.every(isPointSelection)) return deletePoints(ed);
   if (ed.selected.length > 1) return deleteSelection(ed);
   if (isDeviceSelection(s)) {
     const value = ed.doc.get(s.path) as { entity?: string; sensor?: string };

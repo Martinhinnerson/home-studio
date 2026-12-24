@@ -7,6 +7,11 @@ import { coverageView } from './coverage-overlay.ts';
 import { lightingView } from './lighting-overlay.ts';
 import { placeGuideView } from './place-guide-panel.ts';
 import { Tool } from './tool-base.ts';
+import { POINT_TYPES } from '../core/electrical.ts';
+import type { ElectricalPoint, ElectricalType } from '../core/spec.ts';
+import { isPointSelection, pointOf, pointRef, typeName } from './electrical-view.ts';
+import { noWall, PointPlacer } from './electrical-place.ts';
+import { toggle } from './selection-actions.ts';
 import { t } from './i18n.ts';
 
 export const DEVICE_LISTS = ['lamps', 'devices', 'motion', 'leaks', 'power'];
@@ -14,16 +19,27 @@ export const isDeviceSelection = (s: Selection) => s.path[0] === 'floors' && DEV
 
 export class DevicesTool extends Tool {
   readonly name = 'devices';
-  readonly hint = t('Click to place. In Plan, drag a lamp, device or sensor to move it. For string lights and strips, click both ends. Alt disables snapping.');
+  readonly hint = t('Click to place. In Plan, drag what you placed to move it. For string lights and strips, click both ends. Alt disables snapping.');
   private category = 'lamp';
   private kind = 'ceiling';
   private first: P | null = null;
-  private grabbed: { id: string; offset: P } | null = null;
+  private grabbed: { id: string; offset: P; point?: ElectricalPoint } | null = null;
+  private readonly points = new PointPlacer(this.ed);
 
   options(el: HTMLElement): void {
-    el.innerHTML = `<label>${t('Place')} <select aria-label="${t('Device category')}"><option value="lamp">${t('Lamp')}</option><option value="device">${t('Device')}</option><option value="motion">${t('Motion sensor')}</option><option value="leak">${t('Leak sensor')}</option><option value="power">${t('Power sensor')}</option></select></label><label>${t('Kind')} <select aria-label="${t('Placement kind')}"></select></label>`;
+    el.innerHTML = `<label>${t('Place')} <select aria-label="${t('Device category')}"><option value="lamp">${t('Lamp')}</option><option value="device">${t('Device')}</option><option value="motion">${t('Motion sensor')}</option><option value="leak">${t('Leak sensor')}</option><option value="power">${t('Power sensor')}</option><option value="electrical">${t('Electrical point')}</option></select></label><label>${t('Kind')} <select aria-label="${t('Placement kind')}"></select></label>`;
     const [category, kind] = el.querySelectorAll('select');
+    const height = this.points.heightField(el);
     const sync = () => {
+      for (const box of el.querySelectorAll('input[type=checkbox]')) box.closest('label')?.classList.toggle('phone-aside', this.category === 'electrical');
+      height.sync(this.category === 'electrical');
+      this.lend(this.category === 'electrical');
+      if (this.category === 'electrical') {
+        kind.replaceChildren(...POINT_TYPES.map(k => new Option(typeName(k), k)));
+        kind.parentElement!.hidden = false;
+        kind.value = this.points.type;
+        return;
+      }
       const kinds = this.category === 'lamp' ? LAMP_KINDS : this.category === 'device' ? DEVICE_KINDS : [];
       kind.replaceChildren(...kinds.map(k => new Option(t(k), k)));
       kind.parentElement!.hidden = !kinds.length;
@@ -32,8 +48,10 @@ export class DevicesTool extends Tool {
     };
     category.value = this.category;
     category.onchange = () => { this.category = category.value; this.first = null; sync(); };
-    kind.onchange = () => { this.kind = kind.value; this.first = null; };
-    sync();
+    kind.onchange = () => {
+      if (this.category === 'electrical') { this.points.type = kind.value as ElectricalType; height.sync(true, true); return; }
+      this.kind = kind.value; this.first = null;
+    };
     const coverage = coverageView(this.ed);
     el.append(coverage.toggle(t('Show coverage')));
     coverage.setTool(true);
@@ -41,6 +59,22 @@ export class DevicesTool extends Tool {
     el.append(light.toggle(t('Show light levels')));
     light.setTool(true);
     el.append(this.guide.button());
+    sync();
+  }
+
+  private lend(on: boolean): void { this.ed.vp.lendLayer?.('electrical', on); }
+  activate(): void { super.activate(); this.lend(this.category === 'electrical'); this.guide.setTool(true); }
+
+  /** Where the pointer is, or the wall face a point would take. */
+  private face(ev: PointerEvent, height = this.points.height) {
+    const p = this.pointerPoint(ev);
+    return p ? this.points.face(p, this.tolAt(p, 24), ev.altKey, height) : null;
+  }
+
+  private commitPoint(cmd: EditCommand): void {
+    const change = this.commit([cmd])?.[0];
+    const src = change?.place ?? (change?.id ? this.points.srcOf(String(change.id)) : undefined);
+    if (src) this.ed.select(this.ed.selectionFrom({ src }));
   }
 
   /** Home Assistant's devices that are not on the plan yet (#420). */
@@ -49,16 +83,24 @@ export class DevicesTool extends Tool {
     view.commit = (cmds) => this.commit(cmds);
     return view;
   }
-  activate(): void { super.activate(); this.guide.setTool(true); }
 
   hover(ev: PointerEvent): void {
     this.ov.track(ev);
-    this.showSnap(this.snap(ev));
+    if (this.guide.armed || (this.category !== 'electrical' && !this.grabbed?.point)) { this.showSnap(this.snap(ev)); return; }
+    const face = this.face(ev, this.grabbed?.point?.height);
+    this.showSnap(face && !face.why ? { p: face.at, kind: 'face' } : null);
   }
 
   down(ev: PointerEvent): boolean {
     if (this.first || this.guide.armed) return false;
-    const selection = this.ed.pickSelection(ev, { only: ['devices'] });
+    const selection = this.ed.pickSelection(ev, { only: ['devices', 'electrical'] });
+    if (selection && isPointSelection(selection)) {
+      const point = pointOf(this.ed.house, selection.src);
+      if (!point || ev.shiftKey) return false;
+      this.ed.select(selection);
+      this.grabbed = { id: point.id, offset: [0, 0], point };
+      return true;
+    }
     if (!selection || !isDeviceSelection(selection)) return false;
     const id = selection.uid ?? selection.src;
     const floor = this.ed.house?.floors[this.vp.floor];
@@ -78,6 +120,15 @@ export class DevicesTool extends Tool {
   up(ev: PointerEvent, moved: boolean): void {
     const grab = this.grabbed;
     this.grabbed = null;
+    if (grab?.point) {
+      this.ov.clear('snap');
+      this.ed.overlay.set('tool-snap', null);
+      const face = moved ? this.face(ev, grab.point.height) : null;
+      if (moved && this.ed.states.isLocked(this.ed.selection!.path)) this.ov.note(t('This is locked. Unlock it to change it.'), 'error', 6000);
+      else if (moved && (!face || face.why)) this.ov.note(face?.why ?? noWall(), 'error', 6000);
+      else if (face) this.commitPoint({ op: 'electrical.set', ...pointRef(grab.point), wall: face.wall, offset: face.offset, side: face.side });
+      return;
+    }
     const at = moved && this.snap(ev)?.p;
     if (grab && at) this.commit([{ op: 'move', id: grab.id, at: [at[0] + grab.offset[0], at[1] + grab.offset[1]] }]);
   }
@@ -90,7 +141,7 @@ export class DevicesTool extends Tool {
     this.ov.clearNote();
     return true;
   }
-  deactivate(): void { this.cancel(); this.first = null; coverageView(this.ed).setTool(false); lightingView(this.ed).setTool(false); this.guide.setTool(false); super.deactivate(); }
+  deactivate(): void { this.cancel(); this.first = null; this.lend(false); coverageView(this.ed).setTool(false); lightingView(this.ed).setTool(false); this.guide.setTool(false); super.deactivate(); }
 
   click(ev: PointerEvent): void {
     if (this.guide.armed) {
@@ -98,8 +149,17 @@ export class DevicesTool extends Tool {
       if (at) this.guide.place(at);
       return;
     }
-    const selection = !this.first && this.ed.pickSelection(ev, { only: ['devices'] });
+    const selection = !this.first && this.ed.pickSelection(ev, { only: ['devices', 'electrical'] });
+    if (selection && isPointSelection(selection)) { if (ev.shiftKey) toggle(this.ed, selection); else this.ed.select(selection); return; }
     if (selection && isDeviceSelection(selection)) { this.ed.select(selection); return; }
+    if (this.category === 'electrical') {
+      this.ov.track(ev);
+      const face = this.face(ev);
+      if (!face || face.why) { this.ov.note(face?.why ?? noWall(), 'error', 6000); return; }
+      this.commitPoint({ op: 'electrical.add', wall: face.wall, type: this.points.type, offset: face.offset, side: face.side,
+        ...(this.points.typed === null ? {} : { height: this.points.typed }) });
+      return;
+    }
     const at = this.snap(ev)?.p;
     if (!at) return;
     const floor = this.floorId, kind = this.kind;

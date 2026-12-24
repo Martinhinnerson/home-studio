@@ -1,6 +1,8 @@
 import { DEVICE_KINDS, DEVICE_TYPE, FACING_LAMPS, LAMP_KINDS, POWER_KINDS } from '../core/edit-ops.ts';
 import { FLOOR_FIELDS } from '../core/ops/settings.ts';
 import { isDeviceSelection } from './tool-devices.ts';
+import { isPointSelection } from './electrical-view.ts';
+import { circuitsSection, pointSection } from './panel-electrical.ts';
 import { sensorViewSection } from './panel-coverage.ts';
 import { lampLightSection } from './panel-lighting.ts';
 // The properties panel: the selected entry's keys from the house file, editable in place (numbers,
@@ -224,7 +226,7 @@ export class Panel {
       act.append(iconBtn('turn', t('Turn 90°'), () => ed.edit((d) => applyCommands(d, [{op:'turn',id:s.uid!,deg:90}]))), btn(t('Turn −90°'), () => ed.edit((d) => applyCommands(d, [{op:'turn',id:s.uid!,deg:-90}]))));
     }
     if (s.kind === 'opening') act.append(btn(t('Select wall'), () => ed.select(ed.selectionFrom({ src: s.wall }))));
-    const del = iconBtn('trash', t('Delete {what}', { what: (s.kind === 'opening' || (s.kind === 'roof' && (roofAt(s.path)?.w ?? roofAt(s.path)?.k) !== undefined) ? d.title : KIND_WORD[s.kind] ?? t('this')).toLowerCase() }), () => this.actions.remove());
+    const del = iconBtn('trash', t('Delete {what}', { what: (s.kind === 'opening' || (s.kind === 'roof' && (roofAt(s.path)?.w ?? roofAt(s.path)?.k) !== undefined) ? d.title : isPointSelection(s) ? t('Point') : KIND_WORD[s.kind] ?? t('this')).toLowerCase() }), () => this.actions.remove());
     del.classList.add('danger');
     del.title = t('Delete (Del)');
     del.append(h('kbd', {}, t('Del')));
@@ -239,6 +241,10 @@ export class Panel {
       const kids = rows.filter(Boolean) as HTMLElement[];
       if (kids.length) this.el.append(h('div', { class: 'sec' }, h('h4', {}, title), ...kids));
     };
+    if (isPointSelection(s)) {      // a socket or switch, and the circuits (#435)
+      this.el.append(pointSection(ed, s), circuitsSection(ed) ?? '');
+      return true;
+    }
     if (isDeviceSelection(s)) {
       const list = p[2];
       const isLamp = list === 'lamps', isDevice = list === 'devices', isPower = list === 'power';
@@ -726,6 +732,8 @@ export class Panel {
       list.append(b);
     }
     this.el.append(list);
+    const circuits = circuitsSection(ed);
+    if (circuits) this.el.append(circuits);
     const settle = settleSection(ed, f);                  // sit on the ground, pad, soil warnings (#158)
     if (settle) this.el.append(settle);
     const fs = h('fieldset');

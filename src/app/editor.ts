@@ -370,7 +370,7 @@ export class Editor {
   /** What a pick in the viewport points at in the house file. */
   selectionFrom(extras: Record<string, any>, point?: [number, number, number]): Selection | null {
     if (!this.doc) return null;
-    if (extras.uid) {
+    if (extras.uid && extras.role !== 'electrical') {
       const uid = String(extras.uid);
       const hit = this.doc.findItem(uid) ?? (uid.includes('/') ? this.doc.findItem(uid.split('/')[0]) : null);
       if (hit) return { kind: 'item', path: hit.path, uid: this.doc.findItem(uid) ? uid : uid.split('/')[0], label: String(hit.item?.name ?? hit.item?.type ?? hit.item?.entity ?? t('Item')) };
@@ -388,6 +388,7 @@ export class Editor {
       }
       return { kind: 'wall', path, src, label: t('Wall {src}', { src }) };
     }
+    if (/\.electrical\[\d+\]$/.test(src)) return { kind: 'entry', path, src, label: String((this.doc.get(path) as any)?.id ?? src) };
     if (/\.walls\[\d+\]\.openings\[\d+\]$/.test(src)) {
       const m = src.match(/^(.*\.walls\[\d+\])\.openings\[(\d+)\]$/)!;
       return this.openingSel(m[1], Number(m[2]));

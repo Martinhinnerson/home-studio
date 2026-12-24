@@ -81,6 +81,7 @@
     "test:views": "bun test/browser/views.ts",
     "test:coverage": "bun test/browser/coverage.ts",
     "test:lighting": "bun test/browser/lighting.ts",
+    "test:electrical": "bun test/browser/electrical.ts",
     "test:runoff": "bun test/browser/runoff.ts",
     "test:sun": "bun test/browser/sun.ts",
     "test:styles": "bun test/browser/styles.ts",

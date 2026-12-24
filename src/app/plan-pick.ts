@@ -7,12 +7,13 @@ import { deviceSymbols, DEVICE_SYMBOL_RADIUS } from './plan-devices.ts';
 
 import type { Floor } from '../core/spec.ts';
 import { floorSetting, floorWalls } from './edits.ts';
+import { SYMBOL_R } from './electrical-mark.ts';
 import { itemFootprint } from './plan-items.ts';
 import { project, type P, type WallLine } from './snap.ts';
 
-export const PLAN_LAYERS = ['walls', 'openings', 'rooms', 'items', 'stairs', 'devices'] as const;
+export const PLAN_LAYERS = ['walls', 'openings', 'rooms', 'items', 'stairs', 'devices', 'electrical'] as const;
 export type PlanLayer = typeof PLAN_LAYERS[number];
-const ORDER: PlanLayer[] = ['devices', 'openings', 'walls', 'items', 'stairs', 'rooms'];
+const ORDER: PlanLayer[] = ['electrical', 'devices', 'openings', 'walls', 'items', 'stairs', 'rooms'];
 
 /** An opening along its wall: a..b metres from the wall's `from`. */
 export interface PlanOpening { wall: string; index: number; a: number; b: number; type: string }
@@ -109,6 +110,11 @@ export function planPicks(scene: PlanScene, p: P, opts: PlanPickOptions): PlanHi
     add({ layer: 'openings', wall: o.wall, index: o.index, src: o.wall, d: Math.hypot(out, Math.max(0, o.a - t, t - o.b)), t, side });
   }
   const f = scene.floor;
+  // a point's symbol reaches from its wall face out into the room
+  if (f && on('electrical')) for (const q of f.electrical ?? []) {
+    const end: P = [q.at[0] + q.normal[0] * SYMBOL_R * 2.6, q.at[1] + q.normal[1] * SYMBOL_R * 2.6];
+    add({ layer: 'electrical', src: q.src, d: Math.max(0, segDist(p, [q.at[0], q.at[1]], end) - SYMBOL_R) });
+  }
   if (f && on('devices')) for (const symbol of deviceSymbols(f)) {
     for (const q of symbol.points) add({ layer: 'devices', uid: symbol.uid, src: symbol.src, d: Math.max(0, Math.hypot(p[0] - q[0], p[1] - q[1]) - DEVICE_SYMBOL_RADIUS) });
   }

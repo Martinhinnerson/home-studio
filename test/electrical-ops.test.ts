@@ -73,3 +73,22 @@ test('one batch is one undo, and the electrical summary shows the edits', () => 
   expect(text).toContain('points: o-garage');
   expect(h.undo(r.document.toString())).toBe(source);
 });
+
+test('a point moved to another wall keeps its binding, and one named only by its place gets an id its circuit follows', () => {
+  const text = `house: T
+floors:
+  - id: ground
+    z: 0
+    walls:
+      - {from: [0, 0], to: [6, 0], electrical: [{type: outlet, offset: 1, entity: switch.kettle}]}
+      - {from: [6, 0], to: [6, 4]}
+    rooms: []
+circuits:
+  - {id: W1, fuse: 10, points: ['ground.walls[0].electrical[0]']}
+`;
+  const h = load(stage([{ op: 'electrical.set', place: 'ground.walls[0].electrical[0]', wall: 'ground.walls[1]', offset: 2 }], text).document.toString());
+  const [p] = allPoints(h);
+  expect(p).toMatchObject({ wall: 'ground.walls[1]', offset: 2, entity: 'switch.kettle' });
+  expect(p!.id).not.toContain('.');
+  expect(circuitReport(h).circuitOf[p!.id]).toBe('W1');
+});

@@ -4,6 +4,7 @@
 import type { Editor, Selection } from './editor.ts';
 import { roofAt } from '../core/roof-level.ts';
 import { isTerrainPath } from './terrain-edit.ts';
+import { isPointPath, typeName } from './electrical-view.ts';
 import { wallLine } from './edits.ts';
 import { t } from './i18n.ts';
 
@@ -46,6 +47,7 @@ export function describe(ed: Editor, s: Selection): Described {
   const floor = floorName(ed, s);
   const fi = s.path[0] === 'floors' ? Number(s.path[1]) : -1;
   const join = (...parts: string[]) => parts.filter(Boolean).join(' · ');
+  if (isPointPath(s.path)) return { icon: 'layers', title: String(value?.name || typeName(String(value?.type))), where: join(value?.name ? typeName(String(value.type)) : String(value?.id ?? ''), floor) };
   if (s.kind === 'wall') {
     const outer = !Array.isArray(value) && value?.outer;
     return { icon: 'wall', title: wallTitle(value), where: join(floor, outer ? wallSide(ed, fi, value) + ' side' : '') };

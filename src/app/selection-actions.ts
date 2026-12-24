@@ -6,6 +6,7 @@ import { HouseDocument } from './document.ts';
 import { groupTarget } from '../core/ops/group.ts';
 import { planSelect, type Edge } from '../core/ops/select.ts';
 import type { Editor, Selection } from './editor.ts';
+import { copyPoints, isPointSelection, pastePoints, type PointClip } from './electrical-view.ts';
 import { visibleObjects } from './selection-draw.ts';
 import { inRoom, insidePoly, refOf, roomUnder, type P, type PlanObject } from './selection-set.ts';
 import { t, tn } from './i18n.ts';
@@ -222,7 +223,7 @@ export function arrange(ed: Editor, what: Arrangement): boolean {
 // --- copy, paste, duplicate (#360) -----------------------------------------------------------------
 
 /** What Ctrl/⌘+C took: names, not contents, so a paste copies the things as they are by then. */
-export interface Clip { floor: number; things: { ref: string; site: boolean; was: string }[]; center: P | null; pastes: number }
+export interface Clip { points?: PointClip[]; floor: number; things: { ref: string; site: boolean; was: string }[]; center: P | null; pastes: number }
 
 const at = (ed: Editor, s: Selection) => JSON.stringify(ed.doc!.get(s.path) ?? null);
 /** The middle of what is selected, on the ground. */
@@ -234,6 +235,11 @@ function centreOf(ed: Editor, sels: Selection[]): P | null {
 }
 
 export function copySelection(ed: Editor, quiet = false): Clip | null {
+  if (ed.selected.length && ed.selected.every(isPointSelection)) {    // sockets and switches (#435)
+    const points = copyPoints(ed);
+    if (!quiet) ed.toast(`${count(points.length)} copied`);
+    return { floor: ed.vp.floor, things: [], points, center: null, pastes: 0 };
+  }
   const sels = ed.selected.filter(nameable), walls = new Set(sels.filter((s) => s.kind === 'wall').map(refOf));
   const own = sels.filter((s) => s.kind !== 'opening' || walls.has(s.wall!));
   if (!own.length) {
@@ -248,6 +254,11 @@ export function copySelection(ed: Editor, quiet = false): Clip | null {
  *  Home Assistant links are never copied. */
 export function pasteClip(ed: Editor, clip: Clip, to: P | null): boolean {
   if (!ed.doc) return false;
+  if (clip.points) {
+    if (!pastePoints(ed, clip.points, clip.floor === ed.vp.floor || to ? to : null, clip.pastes)) return false;
+    clip.pastes++;
+    return true;
+  }
   // a place in a list ("ground.walls[2]") may name another thing by now
   const here = clip.things.filter((t) => { const s = byRef(ed, t.ref); return !!s && (!/\]$/.test(t.ref) || at(ed, s) === t.was); });
   if (!here.length) { ed.toast(t('What was copied is no longer in the house.')); return false; }

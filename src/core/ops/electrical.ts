@@ -131,7 +131,7 @@ function removePoint(doc: HouseDocument, p: PointAt) {
 const order = (e: Record<string, unknown>) => {
   const o: Record<string, unknown> = {};
   for (const k of ['id', 'type', 'offset', 'height', 'side', 'gang', 'dimmer', 'usb', 'outdoor', 'name']) if (e[k] !== undefined) o[k] = e[k];
-  return o;
+  return { ...o, ...Object.fromEntries(Object.entries(e).filter(([k]) => !(k in o))) };   // a binding (entity) stays
 };
 
 export type ElectricalCommand = { op: string; [k: string]: unknown };
@@ -172,8 +172,9 @@ export function electricalCommand(doc: HouseDocument, c: ElectricalCommand, len:
     for (const [k, v] of Object.entries(f)) { if (v === null) delete entry[k]; else entry[k] = v; }
     if (typeof f.id === 'string' && f.id !== id) scrub(doc, id, f.id);
     if (moveTo && (moveTo.fi !== p.t.fi || moveTo.wi !== p.t.wi)) {
+      // a point named only by its place gets an id: the place changes, and circuits must follow
+      if (typeof entry.id !== 'string') { entry.id = freeId(raw, String(entry.type)); scrub(doc, id, entry.id as string); }
       removePoint(doc, p);
-      entry.id ??= id;   // a point that moves keeps its name even when it had only a place
       insertPoint(doc, moveTo, order(entry));
     } else {
       for (const [k, v] of Object.entries(f)) {
