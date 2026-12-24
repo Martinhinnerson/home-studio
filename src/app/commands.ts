@@ -11,6 +11,7 @@ import * as stairOps from '../core/ops/stair.ts';
 import * as roofOps from '../core/ops/roof.ts';
 import * as roofWinOps from '../core/ops/roofwin.ts';
 import * as balconyOps from '../core/ops/balcony.ts';
+import * as electricalOps from '../core/ops/electrical.ts';
 import * as blockOps from '../core/ops/block.ts';
 import * as gardenOps from '../core/ops/garden.ts';
 import * as wellOps from '../core/ops/stairwell.ts';
@@ -95,6 +96,7 @@ export type EditCommand = Base & (
   | { op: 'dormer.delete'; dormer: string }
   | { op: 'roof_window.add' | 'roof_window.set' | 'roof_window.remove' | 'roofwin.add' | 'roofwin.set' | 'roofwin.delete'; roof?: string; window?: string; [field: string]: unknown }
   | { op: 'balcony.add' | 'balcony.set' | 'balcony.delete'; floor?: string; balcony?: string; [field: string]: unknown }
+  | { op: 'electrical.add' | 'electrical.set' | 'electrical.delete' | 'circuit.add' | 'circuit.set' | 'circuit.delete' | 'circuit.assign' | 'circuit.link' | 'circuit.unlink'; [field: string]: unknown }
   | { op: 'block.add' | 'block.set' | 'block.delete'; floor?: string; block?: string; [field: string]: unknown }
   | { op: 'material.add' | 'material.set'; id: string; [field: string]: unknown }
   | { op: 'material.delete'; id: string; replace_with?: string }
@@ -163,6 +165,7 @@ export const COMMANDS: { op: string; fields: string[]; summary: string; example:
   ...roofOps.ROOF_COMMANDS,
   ...roofWinOps.ROOFWIN_COMMANDS,
   ...balconyOps.BALCONY_COMMANDS,
+  ...electricalOps.ELECTRICAL_COMMANDS,
   ...blockOps.BLOCK_COMMANDS,
   ...gardenOps.GARDEN_COMMANDS,
   ...materialOps.MATERIAL_COMMANDS,
@@ -712,6 +715,12 @@ class Run {
         const r = balconyOps.balconyCommand(doc, c as balconyOps.BalconyCommand, this.aliases as any, (v, f, signed) => this.len(v, f, signed));
         push(c.op, r.change);
         return r.target && this.bind(c, r.target);
+      }
+      case 'electrical.add': case 'electrical.set': case 'electrical.delete': case 'circuit.add': case 'circuit.set': case 'circuit.delete':
+      case 'circuit.assign': case 'circuit.link': case 'circuit.unlink': {   // #432
+        const r = electricalOps.electricalCommand(doc, c as electricalOps.ElectricalCommand, (v, f, signed) => this.len(v, f, signed), (v, f) => this.wall(v, f));
+        push(c.op, r.change);
+        return;
       }
       case 'block.add': case 'block.set': case 'block.delete': {
         const r = blockOps.blockCommand(doc, c as blockOps.BlockCommand, this.aliases as any, (v, f, signed) => this.len(v, f, signed));
