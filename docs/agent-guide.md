@@ -203,6 +203,15 @@ Mirroring keeps ids, turns rotations (`"x"`: rot → -rot), facings and a lamp's
 the mirror reverses them, so mirroring twice gives the file back; `copy:true` adds mirrored copies with new ids and no HA
 binding. Example: `{"op":"select.distribute","ids":["cab-a","cab-b","cab-c"],"axis":"x","mode":"gap"}`. Code: `src/core/ops/select.ts`.
 
+**Keep relationships (#213):** `constraint.add {kind: centre, opening, on: wall | room-side, room?, side?}` keeps a door or
+window centred on its wall or on a room's side; `{kind: gap, a, b, axis?: x|y, distance?}` keeps two items' clear gap (the
+partner of a moved item follows, on along a chain); `{kind: offset, terrace, floor, dz?}` keeps a deck's or terrace's top
+`dz` above a floor's level (`distance` and `dz` default to what they are now). Each is applied at once, then after every
+later op in the same batch, so an edit and its fix-up are one undo step. Sliding a centred window or raising a held
+terrace is refused (release first: `constraint.remove {id}`), as are two constraints that cannot both hold and a gap that
+closes a loop. `home-studio constraints <house>` lists them with whether each holds. Ops between two constraint ops cannot
+use each other's `as` aliases. Code: `src/core/constraints.ts`.
+
 **Don't:** read or rewrite the YAML by hand (comments, HA bindings and ids are preserved by `edit`); drop an HA binding
 without `"drop_refs":true` and the owner's say-so; write to a house you were not given.
 

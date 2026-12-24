@@ -75,7 +75,7 @@ function openingWidth(raw: any, o: any): number {
 }
 
 /** An item's footprint corners: a rect, a turned `at` + size (or r), a point group, or just its point. */
-function itemCorners(e: any): P2[] | null {
+export function itemCorners(e: any): P2[] | null {
   if (Array.isArray(e?.rect) && e.rect.length === 4 && e.rect.every(num)) {
     const [a, b, c, d] = e.rect;
     const cx = (a + c) / 2, cy = (b + d) / 2, w = Math.abs(c - a), h = Math.abs(d - b);

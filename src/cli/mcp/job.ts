@@ -16,6 +16,7 @@ import { editHouse } from '../edit.ts';
 import { doHouse, DO_HELP, VALUE_FLAGS } from '../do.ts';
 import { COMMANDS } from '../../app/commands.ts';
 import { SELECT_COMMANDS } from '../../core/ops/select.ts';
+import { CONSTRAINT_COMMANDS } from '../../core/constraints.ts';
 import { dispatch, parseArgs, proposalFailure } from '../propose.ts';
 import { withPhotoRules } from '../../agent/photos.ts';
 import { AgentFailure } from '../../agent/provider.ts';
@@ -70,7 +71,7 @@ async function image(make: (out: string) => Promise<object>): Promise<Content[]>
 
 function help(topic: string): string {
   if (topic === 'do') return DO_HELP;
-  const all = [...COMMANDS, ...SELECT_COMMANDS.filter((c) => !COMMANDS.some((x) => x.op === c.op))];   // select ops (#210) are planned by edit
+  const all = [...COMMANDS, ...[...SELECT_COMMANDS, ...CONSTRAINT_COMMANDS].filter((c) => !COMMANDS.some((x) => x.op === c.op))];   // select ops (#210) are planned by edit; constraint ops (#213) run there
   if (topic === 'ops') return 'Operations (dry_run {help: "<op>"} shows an example). A target may be "#7" from a marked preview, with legends=[its legend or a *.marks.json]:\n' + all.map((c) => `${c.op}: ${c.fields.join(',')}`).join('\n');
   const c = all.find((x) => x.op === topic);
   if (!c) throw invalidInput(`no op '${topic}'. help: "ops" lists them`);

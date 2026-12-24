@@ -39,6 +39,31 @@ makes it an ordinary light). A lamp is outdoors (`place: outside`) when its `kin
 `spot`, or it has `outdoor: true` (`false` overrides). So "outdoor lights" is the porch lantern and path posts, not the
 string lights.
 
+## Constraints
+
+`constraints:` holds relationships that hold while geometry moves (A2, #213). Each edit (`home-studio edit`, the MCP
+edit tool) fixes up what they drive after every op, in the same batch, so the change and its fix-up are one undo step.
+
+```yaml
+constraints:
+  - {id: c1, kind: centre, opening: o-3k9x2a, on: wall}                     # stays centred on its wall
+  - {id: c2, kind: centre, opening: hall-window, on: room-side, room: hall, side: n}
+  - {id: c3, kind: gap, a: desk, b: shelf, axis: x, distance: 0.3}          # clear gap between footprints
+  - {id: c4, kind: offset, terrace: site:terrace:terrace, floor: ground, dz: -0.15}
+```
+
+| Kind | Keys | Kept |
+|---|---|---|
+| `centre` | `opening` (its id; `constraint.add` gives it one), `on: wall`, or `on: room-side` with `room` and `side` (`n`, `e`, `s`, `w`) | the opening's middle at the middle of its wall's centre line, or of the room's side where it runs along the wall. A change to the wall, the room or the opening's width re-centres it. |
+| `gap` | `a`, `b` (item uids; an item without `id` is given its uid), `axis` (`x`, `y`), `distance` (m) | the clear gap between their footprints along `axis`. The one that moved drags the other (by its move, then along `axis` to the gap), on along a chain. |
+| `offset` | `terrace` (a terrace's or deck's uid), `floor`, `dz` (m) | the terrace's top at the floor's `z` + `dz`: a new floor level moves the terrace's `z`. |
+
+Editing a driven value directly (sliding a centred window, raising a held terrace) is refused; release the constraint
+first. Two constraints that cannot both hold (one opening centred twice, one terrace held twice, two gaps between one
+pair on one axis) and a gap that closes a loop are refused when added and listed by `home-studio constraints <house>`;
+in a file, a constraint with such a problem is left out until fixed. An edit that deletes something a constraint names
+is refused. Ops: `constraint.add {kind, ...}` (applied at once), `constraint.remove {id}` (the geometry stays).
+
 ## Coordinates
 
 Metres. x runs east, y north, z up. Put the origin at the house's south-west corner. Heights inside a floor are measured from that floor's level. Walls usually run east–west or north–south; see Walls for walls at an angle.

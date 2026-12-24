@@ -2599,6 +2599,19 @@
     "authorized": {"type": "boolean", "description": "actions may target it; effective target = members that still match"}
    }}
   },
+  "constraints": {
+   "type": "array",
+   "description": "relationships kept while geometry moves (A2, #213): every edit fixes up what they drive in the same batch. Add and release with the edit ops constraint.add / constraint.remove; list with `home-studio constraints`",
+   "items": {"type": "object", "required": ["id", "kind"], "properties": {
+    "id": {"type": "string", "minLength": 1, "description": "c1, c2 ... unless given"},
+    "kind": {"enum": ["centre", "gap", "offset"]}
+   }, "oneOf": [
+    {"additionalProperties": false, "required": ["opening", "on"], "properties": {"id": true, "kind": {"const": "centre"}, "opening": {"type": "string", "description": "the opening's id (or its place)"}, "on": {"const": "wall"}}},
+    {"additionalProperties": false, "required": ["opening", "on", "room", "side"], "properties": {"id": true, "kind": {"const": "centre"}, "opening": {"type": "string"}, "on": {"const": "room-side"}, "room": {"type": "string", "description": "a room key or id"}, "side": {"enum": ["n", "e", "s", "w"]}}},
+    {"additionalProperties": false, "required": ["a", "b", "axis", "distance"], "properties": {"id": true, "kind": {"const": "gap"}, "a": {"type": "string", "description": "an item's uid"}, "b": {"type": "string"}, "axis": {"enum": ["x", "y"]}, "distance": {"type": "number", "description": "the clear gap between their footprints along axis, metres"}}},
+    {"additionalProperties": false, "required": ["terrace", "floor", "dz"], "properties": {"id": true, "kind": {"const": "offset"}, "terrace": {"type": "string", "description": "a terrace's or deck's uid (site.features)"}, "floor": {"type": "string"}, "dz": {"type": "number", "description": "its top above the floor's level, metres"}}}
+   ]}
+  },
   "paths": {
    "type": "array",
    "description": "walkthroughs (#258): the views in order (views: ids) or own keyframes, over `duration` seconds",

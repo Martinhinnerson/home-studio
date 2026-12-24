@@ -10,6 +10,8 @@ import { MarkError } from './marks.ts';
 import { CommandError, COMMANDS, commandHelp, stageCommands } from '../app/commands.ts';
 import { HouseDocument } from '../core/index.ts';
 import { expandSelectBatch, SELECT_COMMANDS, SelectError } from '../core/ops/select.ts';
+import { CONSTRAINT_COMMANDS } from '../core/constraints.ts';
+import { stageWithConstraints } from '../core/constraints-stage.ts';
 
 const help = `home-studio edit <house.yaml> [--expect REV] [--dry-run | --write]
   [--preview OUT.png [--view plan|3d] [--floor ID]] [--unlock ID:QTY[,ID:QTY...] [--reconfirm]]
@@ -98,13 +100,13 @@ export async function editHouse({ file, expected, write = false, preview, view =
     try {
       expanded = expandSelectBatch(commands, (prefix, origin) => {
         if (!prefix.length) return HouseDocument.parse(text).raw();
-        try { return stageCommands(text, prefix, explicit).document.raw(); } catch (e) { throw back(e, prefix, origin); }
+        try { return stageWithConstraints(text, prefix, explicit).document.raw(); } catch (e) { throw back(e, prefix, origin); }
       });
     } catch (e) { throw e instanceof SelectError ? new CommandError(e.index, '', e.message, e.field) : e; }
     const { ops: planned, origin, selected } = expanded;
     let staged;
     if (!planned.length && selected.length) staged = { document: HouseDocument.parse(text), changes: [], warnings: [] as string[] };   // the select ops found nothing to do
-    else try { staged = stageCommands(text, planned, explicit); } catch (e) { throw back(e, planned, origin); }
+    else try { staged = stageWithConstraints(text, planned, explicit); } catch (e) { throw back(e, planned, origin); }
     const { document, changes, warnings } = staged;
     let resultRevision = revision;
     if (write) {
@@ -128,7 +130,7 @@ export async function editHouse({ file, expected, write = false, preview, view =
 /** The select ops, unless the shared command layer lists them itself (then they run there). */
 function selectHelp(): string {
   // compact: the whole text is in docs/agent-guide.md and the MCP help topic of each op
-  return SELECT_COMMANDS.filter((c) => !COMMANDS.some((x) => x.op === c.op)).map((c) => `  ${c.op} {${c.fields.join(', ')}}: ${c.summary.split(':')[0]} (planned into ordinary ops)\n    ${c.example}`).join('\n');
+  return [...SELECT_COMMANDS, ...CONSTRAINT_COMMANDS].filter((c) => !COMMANDS.some((x) => x.op === c.op)).map((c) => `  ${c.op} {${c.fields.join(', ')}}: ${c.summary.split(':')[0]}${c.op.startsWith('select.') ? ' (planned into ordinary ops)' : ''}\n    ${c.example}`).join('\n');
 }
 const selectedOp = (planned: unknown[], i: number) => { const op = (planned[i] as any)?.op; return typeof op === 'string' ? `(planned ${op}) ` : ''; };
 
