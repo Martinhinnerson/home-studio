@@ -5,17 +5,18 @@
 // Built for ha-house3d with `bun run build:viewer` (out/viewer/house-viewer.js, three external).
 
 import { VIEWER_API, ViewerError, type ActionAdapter, type CameraState, type HouseViewer, type HTMLElementLike,
-  type MountOptions, type SavedView, type StateSource, type TwinLayer, type ViewerEvents, type ViewerStyle, type ViewerModule, type Waypoint } from './contract.ts';
+  type MountOptions, type ProfileInfo, type SavedView, type StateSource, type TwinLayer, type ViewerEvents, type ViewerStyle, type ViewerModule, type Waypoint } from './contract.ts';
 import { fromOrbit, pathAt, tweenCamera, toOrbit, transitionMs } from './view-tween.ts';
 import { HouseCore, internals } from './core.ts';
 import { BareHost } from './host.ts';
 import { CORE_NAMES, HOST_NAMES } from './host-names.ts';
 import { layerList } from './layers.ts';
 import { styleName } from './styles.ts';
+import { PROFILES } from './profiles.ts';
 import { addWords, languageFromHass, setLanguage } from './i18n.ts';
 
 export const apiVersion = VIEWER_API;
-export const version = '1.8.0';   // 1.2: site.terrain (#159); 1.3: floor build-up lifted apart (#37); 1.4: twin layers (#242); 1.5: saved views and paths (#258); 1.6: styles (#259); 1.7: dry run (#407); 1.8: map and neighbours (#406)
+export const version = '1.9.0';   // 1.2: site.terrain (#159); 1.3: floor build-up lifted apart (#37); 1.4: twin layers (#242); 1.5: saved views and paths (#258); 1.6: styles (#259); 1.7: dry run (#407); 1.8: map and neighbours (#406); 1.9: rendering profiles (#272)
 
 /** The user's reduced-motion setting: views then jump instead of moving. */
 function reducedMotion(): boolean {
@@ -66,6 +67,7 @@ class Viewer implements HouseViewer {
     if (s) this.core.setStyle(s, opts.reducedMotion ?? reducedMotion());
   }
   getStyle(): ViewerStyle { this.live(); return this.core.style(); }
+  getProfile(): ProfileInfo { this.live(); return this.core.profileInfo(); }
   getView(): SavedView {
     this.live();
     const c = this.core, cam = c._getCam();
@@ -133,7 +135,7 @@ export function mount(el: HTMLElementLike, opts: MountOptions): HouseViewer {
 }
 
 /** Not part of HouseViewer v1: what ha-house3d's card needs to stay the viewer's host (docs section 6). */
-export const ext = { HOST_NAMES, CORE_NAMES, internals, addWords, languageFromHass, setLanguage };
+export const ext = { HOST_NAMES, CORE_NAMES, internals, addWords, languageFromHass, setLanguage, PROFILES };
 
 const mod: ViewerModule = { apiVersion, version, mount };
 export default mod;

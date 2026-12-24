@@ -111,6 +111,7 @@ export const SUITES: Suite[] = [
   { name: 'designer', script: 'designer', secs: 30, limit: 170, paths: ['src/app/designer*', 'test/browser/designer.ts', 'test/presets.test.ts', 'test/fixtures/rounds/**'] },
   { name: 'parity', script: 'parity', secs: 60, limit: 240, weight: 2, paths: ['src/viewer/**', 'src/app/render-*.ts', 'src/ha/**', 'test/browser/parity.ts', 'test/ha-fake.ts', 'test/fixtures/viewer/**'] },
   // the slow one (software-rendered WebGL, ~100 s): runs when the viewer itself changes, or with --browser=all
+  { name: 'profiles', script: 'profiles', secs: 30, limit: 300, weight: 2, paths: ['src/viewer/{profiles,core,index,contract}.ts', 'src/cli/preview.ts', 'test/browser/profiles.ts'] },
   { name: 'viewer', script: 'viewer', secs: 105, limit: 300, weight: 4, paths: ['src/viewer/**', 'test/fixtures/viewer/**', 'test/browser/viewer.ts'] },
 ];
 

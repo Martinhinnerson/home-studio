@@ -24,7 +24,7 @@ const USAGE = `usage:
   home-studio register <house.yaml> --control "x,y=E,N" ...   |   import-parcel <house.yaml> <outline>  (register --help)
   home-studio geo     <house.yaml> <show|set|from-registration|fetch-context>  (place it on the map; geo --help)
   home-studio terrain import <house.yaml> <file> --origin E,N  (terrain --help)
-  home-studio preview <house.yaml> --out view.png [--floor ID] [--focus UID] [--view iso|plan] [--fast]
+  home-studio preview <house.yaml> --out view.png [--floor ID] [--focus UID] [--view iso|plan] [--fast] [--profile draft|studio|presentation]
   home-studio marks   <legend.marks.json...> [--house house.yaml] [N...]  (what the numbers on a marked preview are)
   home-studio inspect <house.yaml> [filters]  (inspect --help for examples)
   home-studio query   <house.yaml> <contents|near|clearance|violations|ground|profile> ...  (query --help)

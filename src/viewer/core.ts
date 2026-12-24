@@ -37,6 +37,8 @@
 //                                     its browser storage, key house3d-quality). ⚙ → Graphics shows
 //                                     what is rendered (pixels, shadows, AO, GPU) and lets the viewer
 //                                     pick quality and resolution for that browser (key house3d-graphics)
+//   profile: draft | studio | presentation  (rendering profiles, src/viewer/profiles.ts and docs/rendering-profiles.md;
+//            wins over quality, whose low and high are draft and studio)
 //   ao:      false turns off ambient occlusion (soft contact shadows in corners and under
 //            furniture; on in high quality, and the first thing dropped on a slow device; off on a
 //            poster unless ao: true)
@@ -135,6 +137,7 @@ import { grassFor } from '../geom/grass-colour.ts';
 import { groundFn, isTwinTerrain } from './terrain.ts';
 import { latLonToTile, modelToLatLon, tilesAround, tileUrl, zoomFor } from '../core/geo.ts';
 import { categoryOf, explodedOffsets, overrideFor, isTransparent } from './styles.ts';
+import { PROFILES, profileName, fitCaps, firstFramesVerdict, pixelRatioFor, stepDown, cameraFov, CAMERA } from './profiles.ts';
 import { DRY_RUN_KEY, dryRunNote, dryRunState, guardAction } from './dry-run.ts';
 import { age, availabilityMarks, DEFAULT_LAYERS, lampReading, layerList, roomTemperatures, STALE_AFTER_MS } from './layers.ts';
 
@@ -1023,6 +1026,7 @@ export class HouseCore {
   // ported from the card, run unchanged.
   constructor(el, opts, host) {
     this._opts = opts || {};
+    this._t0 = performance.now();                      // time to first frame (#272)
     this._modelSrc = this._opts.model;
     this._strict = !!this._opts.strict;
     this._nowFn = typeof this._opts.now === 'function' ? this._opts.now : null;
@@ -1203,35 +1207,48 @@ export class HouseCore {
   // ---------------------------------------------------------------- start
   async _start() {
     const pref = this._config.poster || this._config.explicitGraphics ? {} : gfxPrefs();
-    const q = ['auto', 'high', 'low'].includes(pref.quality) ? pref.quality : this._config.quality;
-    this._low = q === 'low' || (q === 'auto' && autoQuality() === 'low');
-    this._auto = q === 'auto';
+    // Rendering profile (#272, profiles.ts): MountOptions.profile (card config `profile`) wins, then this browser's
+    // Graphics choice, then the old `quality` (low → draft, high → studio, auto → by device).
+    const asked = profileName(this._opts.profile) || profileName(this._config.profile);
+    const q = asked ? asked : ['auto', 'high', 'low'].includes(pref.quality) ? pref.quality : this._config.quality;
+    this._auto = !asked && q === 'auto';
+    const req = asked || (this._auto ? (autoQuality() === 'low' ? 'draft' : 'studio') : profileName(q) || 'studio');
+    this._profReq = req;
+    this._prof = PROFILES[req];
+    this._profWhy = null;
+    // the first-frames watch steps down when asked (profileFallback), and always for auto
+    this._profWatch = this._opts.profileFallback ?? this._auto;
+    this._low = this._prof.name === 'draft';
     this._res = GFX_RES.includes(Number(pref.res)) ? Number(pref.res) : 0;   // 0: the quality decides
     // the start view per device type and the saved view (view.ts)
     const viewMod = this._config.poster ? null : Promise.resolve({ View });
     if (this._config.poster && await this._posterStart()) return;   // the card's poster: stills first (house-3d-poster.js)
     try {
-      this._renderer = new THREE.WebGLRenderer({ antialias: !this._low, alpha: true, powerPreference: 'high-performance' });
+      this._renderer = new THREE.WebGLRenderer({ antialias: this._prof.antialias, alpha: true, powerPreference: 'high-performance' });
     } catch (err) {
       this._fail('webgl', err);
       return this._fallback();
     }
     if (this._disposed) return this._renderer.dispose();
     const r = this._renderer;
+    // a GPU without what the profile needs (shadow map size, float targets for SSAO) gets the next one down
+    const fit = fitCaps(this._prof.name, { maxTextureSize: r.capabilities.maxTextureSize, maxAnisotropy: r.capabilities.getMaxAnisotropy(),
+      floatTargets: r.capabilities.isWebGL2 ? r.extensions.has('EXT_color_buffer_float') || r.extensions.has('EXT_color_buffer_half_float') : r.extensions.has('EXT_color_buffer_half_float') });
+    if (fit.reason) this._stepProfile(fit.profile, fit.reason, true);
     // a poster is rendered rarely, so it can afford more pixels than the screen has (sharper edges)
     this._setPR(this._poster ? Math.min(2, Math.max(1.5, window.devicePixelRatio || 1)) * (Number(this._config.scale) || 1)
-                : this._res || (this._low ? 1 : Math.min(window.devicePixelRatio || 1, 2)));
+                : this._res || pixelRatioFor(this._prof, window.devicePixelRatio || 1, 0, 0));
     this._pr0 = this._prWant;
     r.outputColorSpace = THREE.SRGBColorSpace;
     r.toneMapping = THREE.ACESFilmicToneMapping;
     r.toneMappingExposure = 1.0;
-    r.shadowMap.enabled = !this._low;
-    r.shadowMap.type = THREE.PCFSoftShadowMap;
+    r.shadowMap.enabled = this._prof.shadows !== 'off';
+    r.shadowMap.type = this._prof.shadows === 'basic' ? THREE.PCFShadowMap : THREE.PCFSoftShadowMap;
     r.shadowMap.autoUpdate = false;
     this._wrap.insertBefore(r.domElement, this._wrap.firstChild);
 
     this._scene = new THREE.Scene();
-    this._camera = new THREE.PerspectiveCamera(25, 1, 0.1, 200);
+    this._camera = new THREE.PerspectiveCamera(CAMERA.fov, 1, CAMERA.near, CAMERA.far);
     this._controls = new OrbitControls(this._camera, r.domElement);
     // Zoom (wheel or pinch) goes towards the pointer, so you can zoom straight into a room; pan
     // (right-drag or two fingers) slides along the ground. Floor buttons reset the view.
@@ -1254,7 +1271,7 @@ export class HouseCore {
     // Soft light from all around (a neutral studio room, pre-filtered): materials get depth, gloss
     // and reflections instead of the flat look of hemisphere light alone. Its strength follows the
     // daylight (_lightSky). Not on low quality: the pre-filtering costs a moment on slow GPUs.
-    if (!this._low) {
+    if (this._prof.environment) {
       const pm = new THREE.PMREMGenerator(r), room = new RoomEnvironment();
       this._envRT = pm.fromScene(room, 0.04);           // (kept to be released by dispose())
       this._scene.environment = this._envRT.texture;
@@ -1263,8 +1280,8 @@ export class HouseCore {
     }
     this._hemi = new THREE.HemisphereLight(0xdfeaff, 0x8a8478, 0.9);
     this._sun = new THREE.DirectionalLight(0xfff2e0, 3);
-    this._sun.castShadow = !this._low;
-    this._sun.shadow.mapSize.set(2048, 2048);
+    this._sun.castShadow = this._prof.shadows !== 'off';
+    this._sun.shadow.mapSize.set(this._prof.shadowMapSize || 2048, this._prof.shadowMapSize || 2048);
     this._sun.shadow.bias = -0.0005;
     this._sun.shadow.normalBias = 0.03;
     Object.assign(this._sun.shadow.camera, { left: -16, right: 16, top: 16, bottom: -16, near: 1, far: 80 });
@@ -1411,7 +1428,11 @@ export class HouseCore {
       if (!o.material.map && differsFromPattern(p, own)) { p = recolor(p, own); key = name + '|' + own.getHexString(); }
       // grass and lawn: the base, patches and specks take the material's colour (the same as the editor's, #148)
       if (p.draw === 'grass' && !o.material.map) { const q = grassFor(p, '#' + own.getHexString()); if (q !== p) { p = q; key = name + '|' + own.getHexString(); } }
-      const tex = textures[key] || (textures[key] = patternTexture(p, !this._low));
+      let tex = textures[key];
+      if (!tex) {
+        tex = textures[key] = patternTexture(p, !this._low);
+        tex.anisotropy = Math.min(this._prof.anisotropy, this._renderer ? this._renderer.capabilities.getMaxAnisotropy() : 1);
+      }
       const pos = o.geometry.attributes.position, nor = o.geometry.attributes.normal, uv = new Float32Array(pos.count * 2);
       const [mw, mh] = tex.userData.metres;
       for (let i = 0; i < pos.count; i++) {
@@ -4823,7 +4844,7 @@ void main() {
   _setPR(pr) {
     if (pr) this._prWant = pr;
     const w = this._wrap.clientWidth, h = this._wrap.clientHeight, want = this._prWant || 1;
-    const cap = this._poster || !w || !h ? want : Math.max(0.75, Math.sqrt((this._low ? 2e6 : 4e6) / (w * h)));
+    const cap = this._poster || !w || !h ? want : Math.max(0.75, Math.sqrt(this._prof.pixelBudget / (w * h)));
     const p = Math.min(want, cap);
     if (Math.abs(this._renderer.getPixelRatio() - p) > 1e-3) this._renderer.setPixelRatio(p);
   }
@@ -4835,7 +4856,7 @@ void main() {
     this._renderer.setSize(w, h, false);
     this._camera.aspect = w / h;
     // keep the whole house in view on narrow (phone) screens
-    this._camera.fov = Math.min(70, Math.max(25, THREE.MathUtils.radToDeg(2 * Math.atan(0.31 / (w / h)))));
+    this._camera.fov = cameraFov(w / h);                // shared camera semantics (profiles.ts)
     if (this._game && this._game.cam === 'first') this._camera.fov = Math.max(72, this._camera.fov);   // a wide view in first person
     this._camera.updateProjectionMatrix();
     // turned (a phone or tablet rotated) or resized a lot: frame the view again for the new shape, as
@@ -4863,7 +4884,7 @@ void main() {
   // and contact areas from that depth (so walls the cutaway hides don't cast any), and the
   // output pass tone-maps it to the screen. The modules load only when it's used.
   async _setupAO() {
-    if (this._low || this._config.ao === false) return;
+    if (!this._prof.ssao || this._config.ao === false) return;
     // not on a poster unless asked for (ao: true): it forces high quality and renders at up to 2x,
     // and the extra multisampled half-float targets were too much for a wall tablet's GPU
     if (this._poster && this._config.ao !== true) return;
@@ -4906,8 +4927,9 @@ void main() {
     if (this._poster && !this._posterOpen) return;              // a poster renders only when it's due
     // at most 60 frames a second, also on 120 and 144 Hz screens: a frame that comes too soon waits for the next
     const go = (t) => {
+      const step = 1000 / ((this._prof && this._prof.maxFps) || 60);   // the profile's frame-rate target
       if (t < (this._nextT || 0) - 1) { this._raf = requestAnimationFrame(go); return; }
-      this._nextT = t - (this._nextT || 0) > 1000 / 60 ? t + 1000 / 60 : this._nextT + 1000 / 60;
+      this._nextT = t - (this._nextT || 0) > step ? t + step : this._nextT + step;
       this._raf = 0;
       this._frame(t);
     };
@@ -4916,6 +4938,7 @@ void main() {
 
   _frame(t) {
     this._adapt(t);
+    if (this._probe !== null && this._profWatch) this._probeFrame(t);
     const dt = Math.min(0.1, this._last ? (t - this._last) / 1000 : this._lastAny ? (t - this._lastAny) / 1000 : 0.016);
     this._lastAny = t;
     this._last = t;
@@ -5112,10 +5135,11 @@ void main() {
     }
     const wxNext = this._weatherFrame(t);
     if (this._sky) this._sky.frame(this._camera, this._renderer.getPixelRatio());
-    if (!this._low && (this._shadowDirty || moving)) { this._renderer.shadowMap.needsUpdate = true; this._shadowDirty = false; }
+    if (this._renderer.shadowMap.enabled && (this._shadowDirty || moving)) { this._renderer.shadowMap.needsUpdate = true; this._shadowDirty = false; }
     if (this._info) this._info.frame();
     if (this._cutFrame(dt)) moving = true;
     this._draw();
+    if (this._ttff == null) this._ttff = Math.round(performance.now() - this._t0);   // time to first frame (#272)
     this._placeLabels();
     this._last = moving ? t : 0;
     if (this._poster) { if (this._poster.frame(moving)) this._invalidate(); return; }   // no background animation
@@ -5126,6 +5150,59 @@ void main() {
       clearTimeout(this._ambientTimer);
       this._ambientTimer = setTimeout(() => { this._timerFrame = true; this._invalidate(); }, Math.min(ambient ? 80 : 1e9, wxNext || 1e9));
     }
+  }
+
+  // The first frames after the house shows (#272), only while the watch is on (auto, or MountOptions.profileFallback):
+  // frames drawn back to back; the first WARM gaps are warm-up (shaders compile, textures upload) and not counted, the
+  // average of the next PROBE is. Over the profile's budget (firstFramesVerdict) steps down one profile.
+  _probeFrame(t) {
+    const WARM = 3, PROBE = 10;
+    const p = this._probe || (this._probe = { n: 0, t: 0, gaps: [] });
+    if (p.n) p.gaps.push(t - p.t);
+    p.t = t;
+    if (++p.n <= WARM + PROBE) { this._invalidate(); return; }
+    this._probe = null;
+    const g = p.gaps.slice(WARM);
+    this._firstFramesMs = Math.round((g.reduce((a, b) => a + b, 0) / g.length) * 10) / 10;
+    this._probeGaps = p.gaps.map((x) => Math.round(x));
+    const why = this._profWatch && firstFramesVerdict(this._prof.name, this._firstFramesMs);
+    if (why) this._stepProfile(stepDown(this._prof.name), why, false);
+  }
+
+  // Switch to a lower profile: before the scene exists (caps) only the settings change; while running, the
+  // costly parts are dropped as _adapt does (SSAO, then shadows, environment and pixels). Materials stay as they
+  // are until the next start. Reported as a `profile` event and a console note.
+  _stepProfile(name, reason, early) {
+    const from = this._prof.name;
+    if (name === from) return;
+    this._prof = PROFILES[name];
+    this._profWhy = reason;
+    if (early) this._low = name === 'draft';
+    else {
+      const r = this._renderer, p = this._prof;
+      if (!p.ssao) this._dropAO();
+      if (p.shadows === 'off' && r.shadowMap.enabled) {
+        r.shadowMap.enabled = false;
+        this._sun.castShadow = false;
+        this._scene.traverse((o) => { if (o.material) for (const m of [].concat(o.material)) m.needsUpdate = true; });
+      } else if (p.shadowMapSize && this._sun.shadow.mapSize.x !== p.shadowMapSize) {
+        this._sun.shadow.mapSize.set(p.shadowMapSize, p.shadowMapSize);
+        if (this._sun.shadow.map) { this._sun.shadow.map.dispose(); this._sun.shadow.map = null; }
+        this._shadowDirty = true;
+      }
+      if (!p.environment && this._scene.environment) { this._scene.environment = null; if (this._envRT) { this._envRT.dispose(); this._envRT = null; } }
+      if (!this._res && !this._poster) this._setPR(pixelRatioFor(p, window.devicePixelRatio || 1, 0, 0));
+      if (this._auto && name === 'draft') try { localStorage.setItem(QUALITY_KEY, 'low'); } catch (e) { /* no storage */ }
+      this._resize();
+    }
+    console.info(`house viewer: rendering profile ${from} -> ${name}: ${reason}`);
+    this._emit('profile', this.profileInfo());
+  }
+
+  /** The rendering profile in use (#272): name, what was asked for, why it differs, and the first frames' timings. */
+  profileInfo() {
+    return { profile: this._prof ? this._prof.name : this._profReq || 'studio', requested: this._profReq || 'studio', reason: this._profWhy || null,
+      firstFrameMs: this._ttff ?? null, firstFramesMs: this._firstFramesMs ?? null };
   }
 
   // With quality: auto, watch the frame rate while the view moves (dragging, fades): if it

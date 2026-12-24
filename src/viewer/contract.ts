@@ -184,7 +184,17 @@ export interface ViewerEvents {
   layers: { layers: TwinLayer[] };
   /** Dry run switched on or off, or at start. `pinned`: the switch must be disabled. (1.7) */
   dryrun: { on: boolean; pinned: boolean };
+  /** The rendering profile changed by itself: a GPU without what it needs, or first frames over budget (1.9, #272). */
+  profile: ProfileInfo;
 }
+
+/** Rendering profiles (1.9, #272; src/viewer/profiles.ts): draft (fast, reproducible), studio (the everyday look,
+ *  the old quality 'high'), presentation (stills). */
+export type RenderProfileName = 'draft' | 'studio' | 'presentation';
+/** The profile in use, what the host asked for, why they differ (null: as asked), time to first frame (ms from
+ *  mount until it is drawn) and the first frames' average gap (ms; only measured while the step-down watch is on). */
+export interface ProfileInfo { profile: RenderProfileName; requested: RenderProfileName; reason: string | null;
+  firstFrameMs: number | null; firstFramesMs: number | null }
 
 // ------------------------------------------------------------------------------------------------
 // mount and the viewer
@@ -217,6 +227,11 @@ export interface MountOptions {
   camera?: Partial<CameraState>;
   features?: ViewerFeatures;
   quality?: 'auto' | 'low' | 'high';
+  /** Rendering profile (1.9, #272); wins over `quality` (whose low/high are aliases of draft/studio). A GPU that lacks
+   *  what it needs steps down at start; absent with quality auto, slow first frames step down too. */
+  profile?: RenderProfileName;
+  /** Step down one profile when the first frames are over the profile's budget (default: only with quality auto). */
+  profileFallback?: boolean;
   /** Where and when: HA's config.latitude/longitude/time_zone; Studio: the house file's site. */
   place?: { latitude?: number; longitude?: number; timeZone?: string };
   /** BCP 47 language for the viewer's few words (labels); default the document's. */
@@ -271,6 +286,8 @@ export interface HouseViewer {
   /** Dry run now (1.7, #407). setDryRun is ignored while pinned (option or `?dry_run=1`). Stored per browser. */
   getDryRun?(): { on: boolean; pinned: boolean };
   setDryRun?(on: boolean): void;
+  /** The rendering profile in use and why (1.9, #272). Change it by mounting again with `profile`. */
+  getProfile?(): ProfileInfo;
   on<K extends keyof ViewerEvents>(type: K, cb: (e: ViewerEvents[K]) => void): () => void;
   /** Ask for a frame (after the host changed something the viewer cannot see). */
   invalidate(): void;

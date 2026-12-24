@@ -13,11 +13,14 @@ import { DEFAULT_MARK_KINDS, DEFAULT_MAX_MARKS, MARK_KINDS, SITE_MARK_KINDS, idM
 import { ISO_MARK_KINDS, isoTargets, markIso, seenInPage } from './render-iso-marks.ts';
 import { elevationPreview } from './render-elevation.ts';
 import type { MarkLegend } from './marks.ts';
+import { PROFILES, profileName } from '../viewer/profiles.ts';
 import type { Floor, Rect, Side } from '../core/spec.ts';
 
 const LIBRARY = resolve(dirname(fileURLToPath(import.meta.url)), '../../library');
 const help = `home-studio preview house.yaml --out FILE [--floor ID] [--focus ID] [--view iso|plan] [--fast] [--pixels N] [--layers LIST]
-  iso (default): one floor from the built scene in a fixed camera, no shadows, no app chrome; FILE is .png (needs Chrome).
+  iso (default): one floor from the built scene in a fixed camera, no app chrome; FILE is .png (needs Chrome).
+  --profile draft|studio|presentation (iso; default draft): draft has no shadows and a fixed pixel ratio, so the same
+    house gives the same image; studio adds sun shadows; presentation also draws at 2x and scales down (smoother edges)
   plan: FILE is .svg or .png (PNG is rasterised headless by resvg-wasm; no Chrome).
   --floor site (plan only): the site plan: the plot, the house's footprint, garden features (site.features) and outdoor things
   --focus  an item id/uid (plan also: room key, wall or sensor src; site: a feature or outdoor thing); picks its floor and frames it
@@ -61,7 +64,7 @@ export async function runPreview(args: string[], emit: (summary: object) => void
     out: { type: 'string' }, fast: { type: 'boolean' }, help: { type: 'boolean' },
     pixels: { type: 'string' }, layers: { type: 'string' }, width: { type: 'string' },
     marks: { type: 'boolean' }, 'mark-kinds': { type: 'string' }, 'max-marks': { type: 'string' }, legend: { type: 'string' },
-    idmap: { type: 'string' }, bounds: { type: 'string' }, wall: { type: 'string' }, side: { type: 'string' },
+    idmap: { type: 'string' }, profile: { type: 'string' }, bounds: { type: 'string' }, wall: { type: 'string' }, side: { type: 'string' },
   } });
   if (values.help) return console.log(help);
   const out = values.out?.toLowerCase() ?? '';
@@ -75,6 +78,7 @@ export async function runPreview(args: string[], emit: (summary: object) => void
   };
   only(['idmap', 'bounds'], plan, '--view plan');
   only(['wall', 'side'], elevation, '--view elevation');
+  only(['profile'], !plan && !elevation, '--view iso');
   only(['mark-kinds', 'max-marks'], !elevation, '--view plan or iso');
   only(['mark-kinds', 'max-marks'], !!values.marks, '--marks');
   only(['legend'], !!(values.marks || values.idmap), '--marks or --idmap');
@@ -214,6 +218,8 @@ export async function runPreview(args: string[], emit: (summary: object) => void
   const { launchChrome, closeChrome } = await import('./chrome.ts');
   const { serveEditor } = await import('../app/server.ts');
   const width = Math.round(widthArg ?? (values.fast ? 720 : 1280)), height = Math.round(width * 0.75);
+  const prof = PROFILES[profileName(values.profile ?? 'draft') ?? (() => { throw Error('--profile is draft, studio or presentation'); })()];
+  const look = { shadows: prof.shadows !== 'off', pixelRatio: prof.name === 'presentation' ? 2 : 1 };
   // Only serve editor code. Supply the document and local models privately to this tab.
   const server = serveEditor(() => new Map());
   try {
@@ -236,10 +242,11 @@ export async function runPreview(args: string[], emit: (summary: object) => void
       });
       await page.goto(server.url + '?view=' + (values.view === 'plan' ? 'plan' : 'floor'));
       await page.addStyleTag({ content: '#viewport {position:fixed;inset:0;z-index:100} #viewport > :not(canvas) {display:none!important}' });
-      await page.evaluate(({ text, floor, fast }) => {
+      await page.evaluate(({ text, floor, fast, look }) => {
         const { ed, vp } = (window as any).studio;
         vp.drawing = false;
-        vp.renderer.shadowMap.enabled = false;   // previews are shadowless: faster, and the same every time
+        vp.renderer.shadowMap.enabled = look.shadows;   // draft (the default) is shadowless: faster, and the same every time
+        vp.renderer.setPixelRatio(look.pixelRatio);     // fixed, whatever the screen (rendering profiles, #272)
         vp.gridOverride = false;
         vp.resize();
         ed.load(text, { name: 'preview', label: 'preview', handle: null, readFile: async (name: string) => {
@@ -248,7 +255,7 @@ export async function runPreview(args: string[], emit: (summary: object) => void
           return new Uint8Array(await r.arrayBuffer());
         }});
         vp.floor = ed.raw.floors.findIndex((f: any) => f.id === floor);
-      }, { text, floor, fast: values.fast });
+      }, { text, floor, fast: values.fast, look });
       await page.waitForFunction(() => {
         const { ed } = (window as any).studio;
         return ed.ready || ed.error;
@@ -280,7 +287,7 @@ export async function runPreview(args: string[], emit: (summary: object) => void
           ...(fr ? { focusWidth: m(fr[2]-fr[0]), focusDepth: m(fr[3]-fr[1]) } : {}) },
         floorBoundsMetres: fb.map(m), focusBoundsMetres: fr?.map(m), viewCornersOnFloorMetres: bounds,
         ...(marked ? { revision: revisionOf(text), legend: legendFile, marks: marked.marks, unlabelled: marked.unlabelled, hidden: marked.hidden } : {}),
-        missingModels, shadows: false, ms: Math.round(performance.now() - t0), warnings: warnings.slice(0, 3) });
+        missingModels, profile: prof.name, shadows: look.shadows, ms: Math.round(performance.now() - t0), warnings: warnings.slice(0, 3) });
     } finally { signal?.removeEventListener('abort', close); await close(); }
   } finally { server.stop(true); }
 }
