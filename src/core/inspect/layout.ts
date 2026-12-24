@@ -7,7 +7,7 @@
 //  - placement  furniture standing outside every room, or through a wall (part of it in the next room or outdoors).
 // Severity: a blocked entrance door is high, another blocked door or walkway medium, a covered window low.
 import type { Floor, House, Item, P2 } from '../spec.ts';
-import { floorScene, penetration, rotatedRect, type Body, type BodyOptions, type FloorScene, type Poly } from '../../geom/clearance.ts';
+import { floorScene, footprint, penetration, rotatedRect, type Body, type BodyOptions, type FloorScene, type Poly } from '../../geom/clearance.ts';
 import { roomGeometry, type RoomGeometry } from '../../geom/room-geometry.ts';
 import { openingSpan, pointAt, wallFrame } from '../../geom/openings.ts';
 import { wallId } from '../../geom/wall-graph.ts';
@@ -198,7 +198,7 @@ interface Ob { id: string; item: boolean; label?: string; poly: Poly; bb: number
 function obstacles(c: Ctx): Ob[] {
   const rect = (r: number[]): Poly => [[r[0], r[1]], [r[2], r[1]], [r[2], r[3]], [r[0], r[3]]];
   const obs: Ob[] = c.sc.pieces.map(p => ({ id: p.wall.id, item: false, poly: p.body, bb: [] }));
-  for (const b of c.sc.bodies) if (!b.covering && b.kind !== 'lamp' && b.z0 < 1.0 && b.z1 > 0.1) obs.push({ id: b.id, item: true, label: thingName(c, b.id), poly: b.shape, bb: [] });
+  for (const b of c.sc.bodies) if (!b.covering && b.kind !== 'lamp' && b.z0 < 1.0 && b.z1 > 0.1) for (const poly of footprint(b)) obs.push({ id: b.id, item: true, label: thingName(c, b.id), poly, bb: [] });   // a U-shaped sofa's parts, not its box
   for (const k of c.f.blocks ?? []) obs.push({ id: k.src, item: false, label: k.name ? `the ${lowerFirst(k.name)}` : 'the built-in block', poly: k.points as Poly, bb: [] });
   for (const st of c.f.stairs) obs.push({ id: st.src, item: false, label: 'the stairs', poly: rect(st.rect.map(Number)), bb: [] });
   for (const w of c.f.wells ?? []) if (w.kind !== 'hatch') for (const r of w.rects)
@@ -343,7 +343,7 @@ function placementFindings(c: Ctx): Finding[] {
 export function layoutFindings(house: House, opts: BodyOptions = {}): Finding[] {
   const out: Finding[] = [];
   for (const f of house.floors) {
-    const sc = floorScene(f, { ...opts, passageDepth: PASSAGE });
+    const sc = floorScene(f, { models: house.models, ...opts, passageDepth: PASSAGE });
     const rooms: Room[] = [];
     for (const r of f.rooms) try { rooms.push({ key: r.key, name: r.name || r.key, g: roomGeometry(r) }); } catch { /* an invalid outline */ }
     const c: Ctx = { f, sc, rooms, items: new Map([...f.furniture, ...f.devices, ...f.lamps].map(i => [i.uid, i])), bodies: new Map(sc.bodies.map(b => [b.id, b])) };

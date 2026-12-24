@@ -158,3 +158,14 @@ export function modelProblems(spec: ModelSpec): string[] {
   if (triangles > TRIANGLES) out.push(`${triangles} triangles is heavy (over ${TRIANGLES}): use fewer repeats or simpler shapes`);
   return out.slice(0, 20);
 }
+
+/** The plan footprint of each solid of a model (repeats, mirrors and turns applied): [x0, y0, x1, y1] on the model's
+ *  own axes, centred on 0, 0. A hollow piece (a U-shaped sofa) shows its hollow here, where its bounding box does not. */
+export function partBoxes(spec: ModelSpec): [number, number, number, number][] {
+  const out: [number, number, number, number][] = [];
+  for (const s of solids(spec)) {
+    const bb = s.mesh.bounds();
+    if (bb) out.push([bb.min[0], bb.min[1], bb.max[0], bb.max[1]]);
+  }
+  return out;
+}

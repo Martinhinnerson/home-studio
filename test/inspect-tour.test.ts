@@ -76,6 +76,39 @@ test('the CLI text run: ranked lines, --max, exit 2 on a high finding', async ()
   expect(lines[1]).toStartWith('0 finding(s)');
 });
 
+test('things hung from the ceiling are not floating (#525)', () => {
+  const house = load(fx('chairs.yaml'));
+  const f = house.floors[0] as any;
+  f.furniture = [
+    { ...f.furniture[0], id: 'rail', uid: 'u-rail', type: 'spot_rail', size: [1.5, 0.05, 0.1], z: f.height - 0.1 },
+    { ...f.furniture[0], id: 'fan', uid: 'u-fan', type: 'ceiling_fan', at: [3, 2.5], size: [1, 1, 0.3], z: 1 },
+    { ...f.furniture[0], id: 'hung', uid: 'u-hung', type: 'box', at: [5, 2.5], size: [0.3, 0.3, 0.3], z: 1, mount: 'ceiling' },
+    { ...f.furniture[0], id: 'real', uid: 'u-real', type: 'chair', at: [6.5, 1], size: [0.4, 0.4, 0.9], z: 0.4 },
+  ];
+  const r = inspectHouse(house);
+  expect(r.findings.filter(x => x.detector === 'floating').map(x => x.ref)).toEqual(['real']);
+});
+
+test('a table inside a U-shaped sofa made of parts does not clip it (#526)', () => {
+  const part = (at: number[], size: number[]) => ({ shape: 'box', material: 'a', at, size });
+  const models = { usofa: { name: 'U sofa', category: 'Living', size: [3, 3, 0.8], materials: { a: { color: '#336699', role: 'fabric' } },
+    parts: [part([0, -1.25, 0], [3, 0.5, 0.8]), part([-1.25, 0.25, 0], [0.5, 2.5, 0.8]), part([1.25, 0.25, 0], [0.5, 2.5, 0.8])] } };
+  const house = load(fx('chairs.yaml'));
+  const f = house.floors[0] as any;
+  const base = { ...f.furniture[0], z: 0 };
+  f.furniture = [
+    { ...base, id: 'sofa', uid: 'u-sofa', type: 'sofa', model: 'house:usofa', at: [4, 2.5], size: [3, 3, 0.8] },
+    { ...base, id: 'table', uid: 'u-table', type: 'table', at: [4, 3], size: [1, 1, 0.4] },
+    { ...base, id: 'bump', uid: 'u-bump', type: 'table', at: [2.6, 2.5], size: [0.6, 0.6, 0.4] },
+  ];
+  (house as any).models = models;
+  const plain = structuredClone(house) as any;
+  delete plain.models;
+  const clips = inspectHouse(house).findings.filter(x => x.detector === 'clipping').map(x => x.ids.sort().join('+'));
+  expect(clips).toEqual(['bump+sofa']);
+  expect(inspectHouse(plain).counts.folded).toBe(1);   // the table clips the plain box too (folded with the bump)
+});
+
 test('a plant on an island with no height given is supported, in inspectHouse and the tour alike (#519)', async () => {
   // the island builds 0.91 m high (its nominal size); read as 0.5 m the plant on it floated 41 cm
   const text = readFileSync(fx('chairs.yaml'), 'utf8').replace(/      - \{id: chair-[\s\S]*$/, `      - {id: island, type: island, at: [4, 2.5], size: [2.0, 0.85]}\n      - {id: herbs, type: plant, at: [4, 2.5], size: [0.3, 0.3, 0.4], z: 0.91}\n`);
@@ -105,4 +138,19 @@ ${voids}    rooms:
   expect(edges(text('')).length).toBeGreaterThan(0);                                    // without the void, the open side is a hole
   expect(edges(text('    voids:\n      - {rect: [0, 3, 3, 4]}\n'))).toEqual([]);          // along the void: fine, with or without a railing
   expect(edges(text('    voids:\n      - {rect: [0, 3, 3, 4], guard: false}\n'))).toEqual([]);
+});
+
+test('a door standing in the hollow of a U-shaped sofa are not blocked (#526)', () => {
+  const part = (at: number[], size: number[]) => ({ shape: 'box', material: 'a', at, size });
+  const models = { usofa: { name: 'U sofa', category: 'Living', size: [3, 3, 0.8], materials: { a: { color: '#336699', role: 'fabric' } },
+    parts: [part([0, -1.25, 0], [3, 0.5, 0.8]), part([-1.25, 0.25, 0], [0.5, 2.5, 0.8]), part([1.25, 0.25, 0], [0.5, 2.5, 0.8])] } };
+  const house = load(fx('chairs.yaml')) as any;
+  const f = house.floors[0];
+  f.furniture = [{ ...f.furniture[0], id: 'sofa', uid: 'u-sofa', type: 'sofa', model: 'house:usofa', at: [4, 2.5], size: [3, 3, 0.8], z: 0 }];
+  f.doors = [{ ...(f.doors[0] ?? {}), src: 'main.doors[0]', name: 'Door', hinge: [3.6, 3.6], free: [4.4, 3.6], opens: 'n', height: 2.1, swing: 80, uid: 'd1' }];
+  const plain = structuredClone(house);
+  house.models = models;
+  const blocked = (h: any) => inspectHouse(h).findings.filter(x => x.detector === 'doors' && String(x.reason).includes('blocked')).length;
+  expect(blocked(plain)).toBe(1);   // the plain box blocks the door
+  expect(blocked(house)).toBe(0);
 });

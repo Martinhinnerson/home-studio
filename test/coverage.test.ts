@@ -131,3 +131,10 @@ test('a facing far outside 0..360 is the same direction', () => {
   expect(y(45 - 720)).toBe(y(45));
   expect(y(45 + 720)).toBe(y(45));
 });
+
+test('a camera\'s rot 0 faces north, rot turns counter-clockwise; an explicit facing wins (#516)', () => {
+  const facing = (extra: string) => cov(house(`    devices:\n      - {kind: camera, type: box, at: [2, 2], ${extra}}\n`), { kind: 'camera' }).sensors[0].facing;
+  expect(facing('rot: 0')).toBeCloseTo(90, 6);
+  expect(facing('rot: 90')).toBeCloseTo(180, 6);   // turned counter-clockwise: faces west
+  expect(facing('rot: 90, facing: 10')).toBeCloseTo(10, 6);
+});

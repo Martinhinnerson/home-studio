@@ -7,7 +7,7 @@
 //   windows    tall furniture in front of a window; habitable rooms without any window
 import type { Floor, House, P2 } from './spec.ts';
 import { CATALOGUE } from '../app/catalogue.ts';
-import { floorScene, overlapArea, penetration, rotatedRect, TOL, type Body, type DoorZone, type FloorScene, type Poly } from '../geom/clearance.ts';
+import { floorScene, footprint, overlapArea, penetration, rotatedRect, TOL, type Body, type DoorZone, type FloorScene, type Poly } from '../geom/clearance.ts';
 import { roomGeometry, type RoomGeometry } from '../geom/room-geometry.ts';
 import { openingSpan, pointAt, resolveOpening, wallFrame } from '../geom/openings.ts';
 import { wallIndexOf } from '../geom/clearance.ts';
@@ -82,7 +82,7 @@ export function doorConflicts(floor: Floor, sc: FloorScene = floorScene(floor, {
     for (const b of sc.bodies) {
       if (!standing(b) || b.z0 >= z.height) continue;
       for (const zone of ['swing', 'passage'] as const) {
-        const d = penetration(b.shape, z[zone]);
+        const d = footprint(b).reduce<number | null>((m, sh) => { const k = penetration(sh, z[zone]); return k != null && (m == null || k > m) ? k : m; }, null);
         if (d != null && d > TOL) out.push({ door: z.id, name: z.name, zone, by: { id: b.id, kind: b.kind, depth: r3(d) } });
       }
     }

@@ -192,7 +192,7 @@ export function floorCoverage(floor: Floor, opts: CoverageOptions = {}): FloorCo
     const def = SENSOR_DEFAULTS[kind], assumed: string[] = [];
     const fov = num(raw.fov) ?? (assumed.push('fov'), def.fov), range = num(raw.range) ?? (assumed.push('range'), def.range);
     let facing = num(raw.facing);
-    if (facing == null && kind === 'camera') facing = num(raw.rot);
+    if (facing == null && kind === 'camera' && num(raw.rot) != null) facing = 90 + raw.rot;   // rot 0 faces north, turns counter-clockwise (like audio.ts)
     if (facing == null) {
       assumed.push('facing');
       const rc = rooms.find(r => r.room.key === (roomKey ?? roomAt(at)?.key));

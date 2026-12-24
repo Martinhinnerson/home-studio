@@ -861,7 +861,7 @@ leaks:  [{entity: binary_sensor.bathroom_leak, at: [9.3, 6.4]}]     # a puddle w
 power:  [{sensor: sensor.washer_power, label: Washer, kind: appliance, at: [9.6, 7.55, 0.9]}]
 ```
 
-A motion entry may say what it can see, for the sensor coverage planner: `kind: pir|mmwave|presence` (default `pir`), `fov` (degrees, up to 360), `range` (metres, up to 100) and `facing` (degrees counter-clockwise from east; default: the middle of its room). A device of `kind: camera` takes `fov`, `range` and a numeric `facing` the same way (without one, its `rot`; `facing: n|s|e|w` still only turns a model). None of these go into the Home Assistant export.
+A motion entry may say what it can see, for the sensor coverage planner: `kind: pir|mmwave|presence` (default `pir`), `fov` (degrees, up to 360), `range` (metres, up to 100) and `facing` (degrees counter-clockwise from east; default: the middle of its room). A device of `kind: camera` takes `fov`, `range` and a numeric `facing` the same way (without one, its `rot`, where rot 0 faces north and turns counter-clockwise like every item, so facing = 90 + rot; `facing: n|s|e|w` still only turns a model). None of these go into the Home Assistant export.
 
 Each `power` item is a consumer in the power-flow overlay, with a line from the fuse box (`grid`) to it. Its `label` is the short text shown beside it in the plan and in the viewer (twin.json `power[].label`; the entity when none). Set it with `sensor.add` / `sensor.set` `label` (null removes). `kind` sets its colour: `heat`, `water`, `car`, `appliance` or `cold`.
 

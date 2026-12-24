@@ -12,6 +12,8 @@
 // whose bounds are only the catalogue's).
 import { isMarker, type Door, type Floor, type Item, type P2, type Wall } from '../core/spec.ts';
 import { openingSpan, wallFrame } from './openings.ts';
+import type { ModelSpec } from '../core/model-spec.ts';
+import { partBoxes } from './model-build.ts';
 import { wallId, wallSegment, type WallRef } from './wall-graph.ts';
 
 /** Contact tolerance, metres: touching or penetrating by no more than this is contact, not a collision. */
@@ -145,12 +147,41 @@ export interface Body {
   /** a flat covering (a rug): never collides */
   covering: boolean;
   flags: ApproxFlag[];
+  /** a hollow or L/U-shaped piece (a model drawn from parts): its parts' footprints, whose union is the real footprint.
+   *  Absent: `shape` is the footprint. */
+  parts?: Poly[];
+}
+
+/** The convex pieces that make up a body's footprint. */
+export const footprint = (b: Pick<Body, 'shape' | 'parts'>): Poly[] => b.parts ?? [b.shape];
+/** How deep two bodies' footprints overlap (null when they only touch or are apart), over their parts. */
+export function bodyPenetration(a: Body, b: Body): number | null {
+  if (!a.parts && !b.parts) return penetration(a.shape, b.shape);
+  if (penetration(a.shape, b.shape) == null) return null;           // bounding shapes apart: cheap exit
+  let best: number | null = null;
+  for (const p of footprint(a)) for (const q of footprint(b)) {
+    const d = penetration(p, q);
+    if (d != null && (best == null || d > best)) best = d;
+  }
+  return best;
 }
 
 export interface BodyOptions {
   /** Nominal [w, d, h] by type (the catalogue). */
   nominal?: (type: string) => number[] | undefined;
+  /** The house's own models (`house:<id>`): items that use one get their parts as a footprint. */
+  models?: Record<string, ModelSpec>;
 }
+
+const partsOf = (item: Item, at: P2, w: number, d: number, rot: number, models: Record<string, ModelSpec> | undefined): Poly[] | undefined => {
+  const m = typeof item.model === 'string' && item.model.startsWith('house:') ? models?.[item.model.slice(6)] : undefined;
+  if (!m) return undefined;
+  const boxes = partBoxes(m);
+  if (boxes.length < 2) return undefined;
+  const sx = w / (m.size[0] || w), sy = d / (m.size[1] || d), a = rot * Math.PI / 180, c = Math.cos(a), s = Math.sin(a);
+  return boxes.map(([x0, y0, x1, y1]) => ([[x0, y0], [x1, y0], [x1, y1], [x0, y1]] as P2[]).map(([x, y]) =>
+    [at[0] + x * sx * c - y * sy * s, at[1] + x * sx * s + y * sy * c] as P2));
+};
 
 // Lamps that hang or sit in the ceiling take no room; the others stand on the floor or a surface.
 const LAMP_BODY: Record<string, [number, number]> = { floor: [0.35, 1.6], table: [0.25, 0.4], mushroom: [0.25, 0.4], ball: [0.3, 0.3], candles: [0.15, 0.2], bollard: [0.2, 0.6] };
@@ -200,7 +231,8 @@ export function bodyOf(item: Item, kind: BodyKind, floor: string, opts: BodyOpti
   const z0 = num(item.z) ? item.z : 0;
   const id = (raw.id as string | undefined) || item.uid;
   return { id, uid: item.uid, src: item.src, kind, type: item.type, floor, at, rot, size: [w, d, h], shape: shape ?? rotatedRect(at, w, d, rot),
-    z0, z1: z0 + h, covering: h <= COVERING_HEIGHT || FLAT_TYPES.has(item.type), flags: [...new Set(flags)] };
+    z0, z1: z0 + h, covering: h <= COVERING_HEIGHT || FLAT_TYPES.has(item.type), flags: [...new Set(flags)],
+    ...(shape || rect || kind === 'lamp' ? {} : (() => { const parts = partsOf(item, at, w, d, rot, opts.models); return parts ? { parts } : {}; })()) };
 }
 
 // ---- body against body ----------------------------------------------------------------------------
@@ -232,9 +264,9 @@ export interface PairResult {
 
 /** Compare two bodies on one floor. Null when their footprints do not meet. */
 export function comparePair(a: Body, b: Body): PairResult | null {
-  const depth = penetration(a.shape, b.shape);
+  const depth = bodyPenetration(a, b);
   if (depth == null) return null;
-  const area = overlapArea(a.shape, b.shape);
+  const area = a.parts || b.parts ? footprint(a).reduce((t, p) => t + footprint(b).reduce((u, q) => u + overlapArea(p, q), 0), 0) : overlapArea(a.shape, b.shape);
   const vertical = Math.min(a.z1, b.z1) - Math.max(a.z0, b.z0);
   const approx = [...new Set([...a.flags, ...b.flags])];
   const base = { a: a.id, b: b.id, depth, area, vertical, approx };
@@ -249,7 +281,7 @@ export function comparePair(a: Body, b: Body): PairResult | null {
 }
 
 /** Shortest gap between two footprints in plan, 0 when they meet. */
-export const gap = (a: Body, b: Body): number => polyDistance(a.shape, b.shape);
+export const gap = (a: Body, b: Body): number => Math.min(...footprint(a).flatMap(p => footprint(b).map(q => polyDistance(p, q))));
 
 // ---- walls ----------------------------------------------------------------------------------------------
 
@@ -313,10 +345,11 @@ export function wallDistances(shape: Poly, pieces: readonly WallPiece[], radius 
 export interface InWall { wall: WallRef; /** the shortest push out of the wall, metres */ depth: number }
 
 /** The walls a footprint stands inside, by more than TOL. */
-export function wallIntrusions(shape: Poly, pieces: readonly WallPiece[]): InWall[] {
+export function wallIntrusions(shape: Poly | readonly Poly[], pieces: readonly WallPiece[]): InWall[] {
   const best = new Map<number, InWall>();
+  const shapes: readonly Poly[] = typeof shape[0]?.[0] === 'number' ? [shape as Poly] : (shape as readonly Poly[]);
   for (const p of pieces) {
-    const depth = penetration(shape, p.body);
+    const depth = shapes.reduce<number | null>((m, sh) => { const d = penetration(sh, p.body); return d != null && (m == null || d > m) ? d : m; }, null);
     if (depth == null || depth <= TOL) continue;
     const cur = best.get(p.wall.index);
     if (!cur || depth > cur.depth) best.set(p.wall.index, { wall: p.wall, depth });
@@ -385,7 +418,7 @@ export function doorHits(body: Body, zones: readonly DoorZone[]): DoorHit[] {
   for (const z of zones) {
     if (body.z0 >= z.height) continue;
     for (const zone of ['swing', 'passage'] as const) {
-      const depth = penetration(body.shape, z[zone]);
+      const depth = footprint(body).reduce<number | null>((m, sh) => { const d = penetration(sh, z[zone]); return d != null && (m == null || d > m) ? d : m; }, null);
       if (depth != null && depth > TOL) out.push({ door: z.id, name: z.name, zone, depth, approx: body.flags });
     }
   }
@@ -450,7 +483,7 @@ export function bodyClearance(scene: FloorScene, body: Body, radius = 1.5): Body
   const others = scene.bodies.filter(b => b !== body);
   const pairs = others.map(o => comparePair(body, o)).filter((p): p is PairResult => !!p).map(p => (p.a === body.id ? p : { ...p, a: p.b, b: p.a }));
   const neighbours = others.map(o => ({ id: o.id, gap: gap(body, o) })).filter(n => n.gap > 0 && n.gap <= radius).sort((a, b) => a.gap - b.gap || (a.id < b.id ? -1 : 1));
-  return { body: body.id, walls: wallDistances(body.shape, scene.pieces, radius), inWalls: wallIntrusions(body.shape, scene.pieces), pairs, neighbours,
+  return { body: body.id, walls: wallDistances(body.shape, scene.pieces, radius), inWalls: wallIntrusions(footprint(body), scene.pieces), pairs, neighbours,
     doors: doorHits(body, scene.doors) };
 }
 

@@ -1,9 +1,9 @@
 // Floating and clipping items (H10, #269), from the clearance geometry `query violations` uses (geom/clearance.ts):
 //  - floating: a thing whose bottom is more than 2 cm above its floor with nothing under it (another thing, a
-//    block) and no wall within 6 cm to hang on. Lamps and devices hang by design and are left out.
+//    block) and no wall within 6 cm to hang on, and not hung from the ceiling (top near the ceiling, `mount: ceiling`). Lamps and devices hang by design and are left out.
 //  - clipping: two things that collide (not stacked, tucked or touching), or a thing inside a wall, beyond 3 cm.
 import type { Floor, House, Item } from '../spec.ts';
-import { comparePair, findPairs, floorScene, overlapArea, penetration, wallDistances, wallIntrusions, type Body, type BodyOptions, type Poly } from '../../geom/clearance.ts';
+import { bodyPenetration, comparePair, findPairs, footprint, floorScene, overlapArea, penetration, wallDistances, wallIntrusions, type Body, type BodyOptions, type Poly } from '../../geom/clearance.ts';
 import { openingSpan, wallFrame } from '../../geom/openings.ts';
 import { r3, WEIGHT, type Box3, type Finding, type InspectSeverity } from './types.ts';
 
@@ -11,6 +11,16 @@ import { r3, WEIGHT, type Box3, type Finding, type InspectSeverity } from './typ
 export const FLOAT_GAP = 0.02;
 /** A thing this close to a wall face may hang on it. */
 const HANG = 0.06;
+/** A top this close to the ceiling (or a ceiling mount / kind) is hung from it, not floating. */
+const CEILING_TOUCH = 0.05;
+const CEILING_WORDS = new Set(['ceiling', 'pendant', 'chandelier', 'spot_rail', 'spot-rail', 'spotrail', 'track', 'ceiling_fan', 'ceiling-fan', 'fan', 'smoke_detector', 'smoke-detector', 'smoke_alarm', 'detector']);
+function ceilingHung(item: Item | undefined, b: Body, ceilingH: number): boolean {
+  const raw = (item ?? {}) as Record<string, unknown>;
+  const words = [raw.mount, raw.kind, b.type].map(v => String(v ?? '').toLowerCase());
+  if (String(raw.mount ?? '').toLowerCase() === 'ceiling') return true;
+  if (words.slice(1).some(w => CEILING_WORDS.has(w))) return true;
+  return b.z1 >= ceilingH - CEILING_TOUCH;
+}
 /** Overlaps up to this deep are drawing tolerance, not clipping. */
 export const CLIP_TOL = 0.03;
 
@@ -52,7 +62,7 @@ function inWindow(f: Floor, index: number, b: Body): boolean {
 export function itemFindings(house: House, opts: BodyOptions = {}): Finding[] {
   const out: Finding[] = [];
   for (const f of house.floors) {
-    const scene = floorScene(f, opts);
+    const scene = floorScene(f, { models: house.models, ...opts });
     const items = new Map<string, Item>([...f.furniture, ...f.devices, ...f.lamps].map(i => [i.uid, i]));
     const blocks = blockShapes(f);
 
@@ -63,11 +73,12 @@ export function itemFindings(house: House, opts: BodyOptions = {}): Finding[] {
       let under = 0;
       let stacked = false;
       for (const o of scene.bodies) {
-        if (o === b || penetration(b.shape, o.shape) == null) continue;
+        if (o === b || bodyPenetration(b, o) == null) continue;
         if (o.z1 <= b.z0 + FLOAT_GAP) under = Math.max(under, o.z1);
         else if (o.z0 < b.z0) { const p = comparePair(b, o); if (p?.kind === 'stacked' && p.above === b.id) stacked = true; }   // set into it (a toaster on a kitchen run)
       }
       if (stacked) continue;
+      if (ceilingHung(items.get(b.uid), b, f.height)) continue;
       for (const k of blocks) if (k.top <= b.z0 + FLOAT_GAP && penetration(b.shape, k.shape) != null) under = Math.max(under, k.top);
       const gap = b.z0 - under;
       if (gap <= FLOAT_GAP) continue;
@@ -96,7 +107,7 @@ export function itemFindings(house: House, opts: BodyOptions = {}): Finding[] {
     // clipping: things into walls (a window's wall included, as `query violations` counts it)
     for (const b of scene.bodies) {
       if (b.covering) continue;
-      for (const w of wallIntrusions(b.shape, scene.pieces)) {
+      for (const w of wallIntrusions(footprint(b), scene.pieces)) {
         if (w.depth <= CLIP_TOL || inWindow(f, w.wall.index, b)) continue;
         const severity = sure(w.depth >= 0.15 ? 'high' : w.depth >= 0.06 ? 'medium' : 'low', [b], true);
         out.push(finding('clipping', severity, w.depth, {
