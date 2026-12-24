@@ -70,7 +70,7 @@ describe('moving one part of a straight line', () => {
     expect(lines(stage(cross, { op: 'wall.move', wall: 'main.walls[1]', by: [0, 0.5] }).walls)).toEqual([[0, 4, 3, 4], [3, 4.5, 7, 4.5], [3, 0, 3, 8]]);
     const both = wrap([w(0, 4, 3, 4), w(3, 4, 7, 4), w(3, 0, 3, 4), w(3, 4, 3, 8)]);
     expect(lines(stage(both, { op: 'wall.move', wall: 'main.walls[1]', by: [0, 0.5] }).walls)).toEqual([[0, 4, 3, 4], [3, 4.5, 7, 4.5], [3, 0, 3, 4.5], [3, 4.5, 3, 8]]);
-    expect(() => stage(both, { op: 'wall.move', wall: 'main.walls[1]', by: [0, 4] })).toThrow('zero length');
+    expect(() => stage(both, { op: 'wall.move', wall: 'main.walls[1]', by: [0, 4] })).toThrow('no length');
   });
 
   test('a short crossing wall ahead is lengthened, unless other walls are joined at its end', () => {
@@ -149,7 +149,7 @@ describe('wall.add with split', () => {
     expect(s.change.split).toEqual([]);
     expect(s.change.skipped).toEqual([{ wall: 'main.walls[0]', at: [5, 4], why: expect.stringContaining('inside the open') }]);
     // a window in the way of a new wall is refused as before
-    expect(() => stage(PLAIN, { op: 'wall.add', floor: 'main', from: [1.5, 0], to: [1.5, 8], split: true })).toThrow('strand');
+    expect(() => stage(PLAIN, { op: 'wall.add', floor: 'main', from: [1.5, 0], to: [1.5, 8], split: true })).toThrow('inside another wall');
   });
 });
 
@@ -275,7 +275,7 @@ describe('the sample houses, split everywhere', () => {
           let r;
           try { r = stageCommands(cut, [{ op: 'wall.move', wall: `${f.id}.walls[${wi}]`, by: [(-(by! - ay!) / L) * d, ((bx! - ax!) / L) * d] }]); } catch (e) {
             // a move that would strand an opening or close a room is refused
-            expect((e as Error).message).toMatch(/strand|close the room|zero length|past the end/);
+            expect((e as Error).message).toMatch(/another wall|overlap|stick out|no longer fit|close the room|no length|past the end|run past|off the end/);
             refused++;
             continue;
           }

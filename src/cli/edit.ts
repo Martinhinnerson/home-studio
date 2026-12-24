@@ -67,7 +67,8 @@ async function failure(e: unknown, status: number, file?: string): Promise<CliFa
   // A stale write names the current revision so the agent can retry without another inspect.
   let current: string | undefined;
   if (status === 3 && file) current = await readFile(file).then(b => createHash('sha256').update(b).digest('base64url'), () => undefined);
-  return new CliFailure(status, {code,...details,...(current ? {revision:current} : {}),message:String((e as Error).message).slice(0,320)});
+  const detail = (e as { detail?: string }).detail;   // exact refs and coordinates for agents
+  return new CliFailure(status, {code,...details,...(current ? {revision:current} : {}),message:String((e as Error).message).slice(0,320),...(detail ? {detail:detail.slice(0,400)} : {})});
 }
 
 /** Stage a batch on a house file, and commit it with `write`. Throws CliFailure. */

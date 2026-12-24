@@ -25,10 +25,12 @@ import { roomAt } from '../ha/match.ts';
 import { HOUSE_MODEL } from './model-spec.ts';
 import { houseModel } from './ops/model.ts';
 import { roofLevelIndex } from './roof-level.ts';
+import { len, wallRef, wallSpan, openingRef, roomLabel, floorLabel } from './human.ts';
 import modelIndex from '../../library/models/index.json';
 
+/** A refusal. `message` is plain language for people (toasts); `detail` has the exact refs and coordinates for agents. */
 export class OpError extends Error {
-  constructor(message: string, readonly field?: string) { super(message); }
+  constructor(message: string, readonly field?: string, readonly detail?: string) { super(message); }
 }
 
 export interface WallT { fi: number; wi: number }
@@ -72,7 +74,7 @@ export function wallById(raw: any, s: string): WallT | null {
 export function checkWallId(raw: any, v: unknown, except?: WallT) {
   if (typeof v !== 'string' || !/^[A-Za-z][\w-]{0,40}$/.test(v)) throw new OpError('a wall id is a short name: a letter, then letters, digits, _ or -', 'id');
   const other = wallById(raw, v);
-  if (other && !(except && other.fi === except.fi && other.wi === except.wi)) throw new OpError(`wall id '${v}' is taken by ${wallSrc(raw, other)}`, 'id');
+  if (other && !(except && other.fi === except.fi && other.wi === except.wi)) throw new OpError(`Another wall already uses the name '${v}' (${wallRef(raw, other.fi, other.wi)}).`, 'id', `wall id '${v}' is taken by ${wallSrc(raw, other)}`);
   if ((raw?.floors ?? []).some((f: any) => String(f?.id) === v)) throw new OpError(`'${v}' is a floor id: give the wall another id`, 'id');
 }
 
@@ -109,7 +111,7 @@ export function findRoom(raw: any, key: string, floor?: string): RoomT {
     (f?.rooms ?? []).forEach((r: any, ri: number) => { if (String(r?.key) === key) hits.push({ fi, ri, key }); });
   });
   if (floor !== undefined) floorIndex(raw, floor);
-  if (!hits.length) throw new OpError(`there is no room '${key}'${floor ? ` on floor ${floor}` : ''}`, 'room');
+  if (!hits.length) throw new OpError(`There is no room '${key}'${floor ? ` on floor ${floor}` : ''}.`, 'room');
   if (hits.length > 1) throw new OpError(`room '${key}' is on floors ${hits.map((h) => fid(raw, h.fi)).join(', ')}: give floor`, 'floor');
   return hits[0];
 }
@@ -127,7 +129,7 @@ function rawOpenings(raw: any, t: WallT): any[] {
 function house(doc: HouseDocument): House {
   try { return doc.house(); } catch (e) {
     const m = (e as Error).message;
-    throw new OpError(/does not fit/.test(m) ? `this would strand an opening: ${m}` : m);
+    throw /does not fit/.test(m) ? new OpError('A door or window would no longer fit in its wall.', undefined, m) : new OpError(m);
   }
 }
 function heights(h: House, fi: number): FloorHeights {
@@ -182,7 +184,11 @@ export function guard(doc: HouseDocument, before: Issues, fi: number) {
       if (!STRAND.includes(code) || old?.has(code)) continue;
       const [wi, j] = k.split(':').map(Number);
       const o = rawOpenings(raw, { fi, wi })[j];
-      throw new OpError(`this would strand the ${o?.type ?? 'window'} ${openingSrc(raw, { fi, wi, j })}: ${msg}`);
+      const what = openingRef(raw, fi, wi, j);
+      const human = code === 'outside-host' ? `That would push ${what} off the end of its wall.`
+        : code === 'blocked' ? `That would put ${what} inside another wall.`
+        : `That would make ${what} overlap another door or window.`;
+      throw new OpError(human, undefined, `this would strand the ${o?.type ?? 'window'} ${openingSrc(raw, { fi, wi, j })}: ${msg}`);
     }
   }
 }
@@ -209,7 +215,7 @@ export function applyEnds(doc: HouseDocument, fi: number, moves: Map<number, End
     const w = raw.floors[fi].walls[wi];
     const [a, b] = line(w);
     const na = rp(m.from ?? a), nb = rp(m.to ?? b);
-    if (dist(na, nb) < 0.01) throw new OpError(`${src} would have zero length`);
+    if (dist(na, nb) < 0.01) throw new OpError(`That would leave ${wallRef(raw, fi, wi)} with no length.`, undefined, `${src} would have zero length`);
     const ops = rawOpenings(raw, t);
     if (m.from && !m.keep && ops.length) {
       const L = dist(a, b), dir: P2 = [(b[0] - a[0]) / L, (b[1] - a[1]) / L];
@@ -238,11 +244,11 @@ export function addWalls(doc: HouseDocument, fi: number, points: P2[], opts: Wal
   if (opts.closed && pts.length > 2) segs.push([pts.at(-1)!, pts[0]]);
   const same = (p: [P2, P2], q: [P2, P2]) => (dist(p[0], q[0]) < 0.001 && dist(p[1], q[1]) < 0.001) || (dist(p[0], q[1]) < 0.001 && dist(p[1], q[0]) < 0.001);
   segs.forEach((s, k) => {
-    if (dist(s[0], s[1]) < 0.01) throw new OpError(`segment ${k + 1} has zero length: a wall needs two different points`, 'points');
+    if (dist(s[0], s[1]) < 0.01) throw new OpError('A wall needs two different points: this one would have no length.', 'points', `segment ${k + 1} has zero length`);
     const dup = existing.findIndex((e) => same(e, s));
-    if (dup >= 0) throw new OpError(`segment ${k + 1} ${fmt(s[0])}-${fmt(s[1])} is a duplicate of ${id}.walls[${dup}]`, 'points');
+    if (dup >= 0) throw new OpError(`A wall is already there, ${wallSpan(raw, fi, dup)}.`, 'points', `segment ${k + 1} ${fmt(s[0])}-${fmt(s[1])} is a duplicate of ${id}.walls[${dup}]`);
     const own = segs.slice(0, k).findIndex((e) => same(e, s));
-    if (own >= 0) throw new OpError(`segment ${k + 1} is a duplicate of segment ${own + 1}`, 'points');
+    if (own >= 0) throw new OpError('Two of the walls you are drawing are the same wall.', 'points', `segment ${k + 1} is a duplicate of segment ${own + 1}`);
   });
   const before: Issues = existing.length ? floorIssues(house(doc), raw, fi) : new Map();
   const n0 = existing.length;
@@ -381,7 +387,7 @@ function stretchJoint(walls: [P2, P2][], at: P2, by: P2, skip: Set<number>, move
   const behind = hits.some((h) => h.end < 0 || reach(h.l[1 - h.end]) < 0);
   const set = (k: number, end: number) => moves.set(k, { ...moves.get(k), [end ? 'to' : 'from']: to });
   const extend = (k: number, l: [P2, P2], end: number) => {
-    if (walls.some((o, i) => i !== k && !skip.has(i) && o.some((p) => dist(p, l[end]) < 0.005))) throw new OpError(`the wall would move past the end of ${src(k)}, where other walls are joined`);
+    if (walls.some((o, i) => i !== k && !skip.has(i) && o.some((p) => dist(p, l[end]) < 0.005))) throw new OpError(`The wall cannot move that far: it would run past the end of ${src(k)}, where other walls join.`, undefined, `the wall would move past the end of ${src(k)}, where other walls are joined`);
     set(k, end);
   };
   for (const { k, l, end } of hits) {
@@ -455,7 +461,7 @@ export function moveWalls(doc: HouseDocument, fi: number, wis: number[], by: P2,
   if (slide) for (const [k, m] of moves) {               // a neighbour that slid past its other end would turn round
     if (own.has(k) || !(m.from && m.to ? false : m.from || m.to)) continue;
     const [p, q] = lines[k], np = m.from ?? p, nq = m.to ?? q;
-    if ((nq[0] - np[0]) * (q[0] - p[0]) + (nq[1] - np[1]) * (q[1] - p[1]) < 0) throw new OpError(`the wall would move past the far end of ${wallSrc(raw, { fi, wi: k })}`);
+    if ((nq[0] - np[0]) * (q[0] - p[0]) + (nq[1] - np[1]) * (q[1] - p[1]) < 0) throw new OpError(`The wall cannot move that far: it would pass the far end of ${wallRef(raw, fi, k)}.`, undefined, `the wall would move past the far end of ${wallSrc(raw, { fi, wi: k })}`);
   }
   applyEnds(doc, fi, moves);
   guard(doc, before, fi);
@@ -625,13 +631,13 @@ export function splitWall(doc: HouseDocument, t: WallT, at: number) {
   const path = wallPath(t);
   const [a, b] = line(raw.floors[t.fi].walls[t.wi]);
   const L = dist(a, b);
-  if (!(at > 0.05 && at < L - 0.05)) throw new OpError(`at must be between 0.05 and ${r3(L - 0.05)} m from the wall's from`, 'at');
+  if (!(at > 0.05 && at < L - 0.05)) throw new OpError(`Cut the wall at least 5 cm from either end (it is ${len(L)} long).`, 'at', `at must be between 0.05 and ${r3(L - 0.05)} m from the wall's from`);
   const ops0 = rawOpenings(raw, t);
   const side = ops0.map((o, j) => {
     const lo = +o.offset, hi = lo + widthOf(raw, o);
     if (hi <= at + 1e-6) return 0;
     if (lo >= at - 1e-6) return 1;
-    throw new OpError(`${openingSrc(raw, { ...t, j })} is across the cut at ${r3(at)} m: move it or cut elsewhere`, 'at');
+    throw new OpError(`Cannot cut here: ${openingRef(raw, t.fi, t.wi, j)} is in the way. Move it or cut elsewhere.`, 'at', `${openingSrc(raw, { ...t, j })} is across the cut at ${r3(at)} m`);
   });
   const floor = fid(raw, t.fi);
   const doors = ops0.map((o, j) => ({ name: generatedDoorName(o, floor, t.wi, j), entity: o?.door?.entity ?? o?.entity }));
@@ -711,9 +717,15 @@ function checkShape(kind: Opening['kind'], shape: OpeningFields['shape'], rise: 
   return shaped;
 }
 
+/** An opening problem's text for people: the geometry's sentences speak in metres already; only a wall's `floor.walls[n]` ref is
+ *  swapped for words. The unedited text goes in the detail. */
+const humanIssue = (i: OpeningIssue): string => {
+  const t = i.message.replace(/\b[\w-]+\.walls\[\d+\](\.openings\[\d+\])?/g, 'another wall');
+  return t[0].toUpperCase() + t.slice(1) + (/[.!?]$/.test(t) ? '' : '.');
+};
 function issueError(issues: OpeningIssue[]) {
   const errs = issues.filter((i) => i.severity === 'error');
-  if (errs.length) throw new OpError(errs.map((i) => i.message).join('; '), errs[0].field === 'position' ? 'at' : errs[0].field);
+  if (errs.length) throw new OpError(errs.map(humanIssue).join(' '), errs[0].field === 'position' ? 'at' : errs[0].field, errs.map((i) => i.message).join('; '));
   return issues.filter((i) => i.severity === 'warning').map((i) => i.message);
 }
 const spanOut = (s: { from: number; to: number; width: number }) => ({ from: r3(s.from), to: r3(s.to), width: r3(s.width) });
@@ -912,15 +924,16 @@ function rectPoints(r: number[]): P2[] { return [[r[0], r[1]], [r[2], r[1]], [r[
 function resolveShape(doc: HouseDocument, fi: number, shape: Shape): { rects: number[][] } | { points: P2[]; rect: number[] | null } {
   if ('click' in shape) {
     const fl = house(doc).floors[fi], walls = [...fl.walls, ...blockWalls(fl.blocks, fl.walls)];   // a solid block is a boundary (#87)
-    if (inBlock(fl.blocks, shape.click)) throw new OpError(`no room at ${fmt(shape.click)}: the point is inside a solid block`, 'from_click');
+    if (inBlock(fl.blocks, shape.click)) throw new OpError('There is no room here: this spot is inside a solid block.', 'from_click', `no room at ${fmt(shape.click)}: the point is inside a solid block`);
     const e = findEnclosure(walls, shape.click, { ignoreIslands: true });
     if (e.status === 'leak') {
       const l = e.leaks ?? [];
-      throw new OpError(`the walls round ${fmt(shape.click)} leak: ${l.slice(0, 3).map((k) => `gap ${r3(k.width)} m at ${fmt(k.at)} (from ${fmt(k.from)} to ${fmt(k.to)})`).join('; ') || 'no gap found'}. Close it with wall.add`, 'from_click');
+      throw new OpError(`The walls round this spot are not closed: ${l.length ? `there is a gap of ${len(l[0].width)}` : 'there is a gap'}. Close it with a wall first.`, 'from_click', `the walls round ${fmt(shape.click)} leak: ${l.slice(0, 3).map((k) => `gap ${r3(k.width)} m at ${fmt(k.at)} (from ${fmt(k.from)} to ${fmt(k.to)})`).join('; ') || 'no gap found'}. Close it with wall.add`);
     }
     if (e.status !== 'enclosed' || !e.boundary) {
       const why = e.status === 'on-wall' ? 'the point is inside a wall' : e.status === 'exterior' ? 'the point is outside every closed ring of walls' : e.issues.map((i) => i.message).join('; ');
-      throw new OpError(`no room at ${fmt(shape.click)}: ${why}`, 'from_click');
+      const human = e.status === 'on-wall' ? 'There is no room here: this spot is on a wall.' : e.status === 'exterior' ? 'There is no room here: this spot is outside every closed ring of walls.' : 'There is no room here: the walls round this spot do not form a closed room.';
+      throw new OpError(human, 'from_click', `no room at ${fmt(shape.click)}: ${why}`);
     }
     const pts: P2[] = [];
     // edges under 1 cm (a chimney block touching a wall) are not rooms' edges: the points merge
@@ -938,7 +951,7 @@ function resolveShape(doc: HouseDocument, fi: number, shape: Shape): { rects: nu
     const rects = shape.rects.map((r, k) => {
       if (!Array.isArray(r) || r.length !== 4 || !r.every(Number.isFinite)) throw new OpError(`rect ${k + 1} is [x0, y0, x1, y1] in metres`, 'rects');
       const q = [Math.min(r[0], r[2]), Math.min(r[1], r[3]), Math.max(r[0], r[2]), Math.max(r[1], r[3])].map(r3);
-      if (q[2] - q[0] < 0.05 || q[3] - q[1] < 0.05) throw new OpError(`rect ${k + 1} is too small (under 5 cm a side)`, 'rects');
+      if (q[2] - q[0] < 0.05 || q[3] - q[1] < 0.05) throw new OpError('That room is too small: each side must be at least 5 cm.', 'rects', `rect ${k + 1} is too small (under 5 cm a side)`);
       return q;
     });
     return { rects };
@@ -962,7 +975,7 @@ export function addRoom(doc: HouseDocument, fi: number, shape: Shape, f: RoomFie
   let key = f.key;
   if (key !== undefined) {
     if (!/^[A-Za-z][\w-]{0,40}$/.test(key)) throw new OpError('a room key is a short id: a letter, then letters, digits, _ or -', 'key');
-    if (keys.has(key)) throw new OpError(`room '${key}' already exists on floor ${fid(raw, fi)}`, 'key');
+    if (keys.has(key)) throw new OpError(`There is already a room called '${key}' on ${floorLabel(raw, fi)}.`, 'key', `room '${key}' already exists on floor ${fid(raw, fi)}`);
   } else {
     const base = (f.name ?? 'room').toLowerCase().normalize('NFD').replace(/[^a-z0-9]+/g, '_').replace(/^_+|_+$/g, '') || 'room';
     const b = /^[a-z]/.test(base) ? base : 'room_' + base;
@@ -1011,7 +1024,7 @@ export function moveRoomSide(doc: HouseDocument, t: RoomT, sides: SideMove[], ke
   const raw = doc.raw();
   const room = raw.floors[t.fi].rooms[t.ri];
   const ring = roomRing(room);
-  if (!ring) throw new OpError(`room '${t.key}' has rects that make no single outline: reshape it first`, 'room');
+  if (!ring) throw new OpError(`${roomLabel(raw.floors[t.fi].rooms?.[t.ri])} is made of pieces that do not form one outline: reshape it first.`, 'room', `room '${t.key}' has rects that make no single outline`);
   const turn = signedArea(ring) < 0 ? -1 : 1;
   const edges = ring.map((a, i) => {
     const b = ring[(i + 1) % ring.length], L = dist(a, b) || 1;
@@ -1030,7 +1043,7 @@ export function moveRoomSide(doc: HouseDocument, t: RoomT, sides: SideMove[], ke
       if (hits.length !== 1) throw new OpError(`${hits.length ? 'more than one edge' : 'no edge'} of room '${t.key}' faces ${side}: give the edge index`, 'side');
       i = hits[0];
     }
-    if (taken.has(i)) throw new OpError('the two sides are the same edge', 'sides');
+    if (taken.has(i)) throw new OpError('Pick two different sides of the room.', 'sides', 'the two sides are the same edge');
     taken.add(i);
     return { ...edges[i], by: [edges[i].out[0] * by, edges[i].out[1] * by] as P2 };
   });
@@ -1508,7 +1521,7 @@ export function addFloor(doc: HouseDocument, f: { id: string; z?: number; height
   const raw = doc.raw();
   const floors: any[] = Array.isArray(raw.floors) ? raw.floors : [];
   if (typeof f.id !== 'string' || !/^[A-Za-z][\w-]{0,40}$/.test(f.id)) throw new OpError('a floor id is a short id: a letter, then letters, digits, _ or -', 'id');
-  if (floors.some((x) => String(x?.id) === f.id)) throw new OpError(`floor '${f.id}' already exists`, 'id');
+  if (floors.some((x) => String(x?.id) === f.id)) throw new OpError(`There is already a floor called '${f.id}'.`, 'id');
   const lk = roofLevelIndex(raw), at = lk >= 0 ? lk : floors.length;   // under the roof level, which stays last (#368)
   let z = f.z;
   if (z === undefined) {

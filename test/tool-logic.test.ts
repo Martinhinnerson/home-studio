@@ -154,7 +154,7 @@ describe('dryRun', () => {
   test('reports the command error and its field', () => {
     const r = dryRun(text, [{ op: 'wall.add', floor: 'g', from: [0, 0], to: [4, 0] }]);
     expect(r.ok).toBe(false);
-    if (!r.ok) { expect(r.message).toMatch(/duplicate/); expect(r.field).toBe('points'); }
+    if (!r.ok) { expect(r.message).toMatch(/already there/); expect(r.field).toBe('points'); }
   });
   test('caches the last answer for the same batch', () => {
     const cmds = [{ op: 'wall.move-end', wall: 'g.walls[0]', end: 'to', at: [5, 0] }] as any;

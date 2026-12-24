@@ -65,7 +65,7 @@ test('walls take a stable id that every op accepts as the wall', () => {
   const text = r.document.toString();
   expect(() => stageCommands(text, [{ op: 'wall.set', wall: 'divider', material: 'brick' }] as any, true)).not.toThrow();
   fails([{ op: 'wall.set', wall: 'divider', id: 'other' }, { op: 'wall.set', wall: 'divider', thickness: 0.1 }], /wall/, text);
-  fails([{ op: 'wall.add', floor: 'ground', from: [1, 0], to: [1, 3], id: 'divider' }], /taken/, text);
+  fails([{ op: 'wall.add', floor: 'ground', from: [1, 0], to: [1, 3], id: 'divider' }], /already uses the name/, text);
   fails([{ op: 'wall.add', floor: 'ground', from: [1, 0], to: [1, 3], id: 'ground' }], /floor id/, text);
   fails([{ op: 'wall.add', floor: 'ground', points: [[1, 0], [1, 3], [3, 3]], id: 'two' }], /one wall/, text);
 });

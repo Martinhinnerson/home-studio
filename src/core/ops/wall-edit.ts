@@ -7,6 +7,7 @@
 import { HouseDocument } from '../document.ts';
 import type { P2 } from '../spec.ts';
 import { ensureStableId } from '../stable-ids.ts';
+import { wallRef } from '../human.ts';
 import {
   OpError, applyEnds, cutFinish, deleteOpening, floorIssues, followWalls, guard, line, moveWall, moveWallEnd,
   openingSrc, splitWall, wallSegments, wallSrc, widthOf, type EndMove, type Pin, type WallT,
@@ -69,16 +70,17 @@ function endsAt(raw: any, fi: number, p: P2, skip: number): number[] {
 
 export interface TrimOptions { dropOpenings?: boolean; dropRefs?: boolean }
 
+const cap = (t: string) => t[0].toUpperCase() + t.slice(1);
 /** Where wall `t` is cut by `at`: the point and its distance from t's from. */
 function cutBy(raw: any, t: WallT, at: WallT): { p: P2; u: number; L: number } {
-  if (at.fi !== t.fi) throw new OpError(`${wallSrc(raw, at)} is on another floor`, 'at');
-  if (at.wi === t.wi) throw new OpError('a wall cannot cut itself', 'at');
+  if (at.fi !== t.fi) throw new OpError(`${cap(wallRef(raw, at.fi, at.wi))} is on another floor.`, 'at', `${wallSrc(raw, at)} is on another floor`);
+  if (at.wi === t.wi) throw new OpError('A wall cannot be trimmed by itself.', 'at', 'a wall cannot cut itself');
   const [a, b] = wallLine(raw, t), [c, d] = wallLine(raw, at);
   const p = meet(a, b, c, d);
-  if (!p) throw new OpError(`${wallSrc(raw, at)} runs parallel to ${wallSrc(raw, t)}: they never meet`, 'at');
+  if (!p) throw new OpError(`${cap(wallRef(raw, at.fi, at.wi))} runs parallel to ${wallRef(raw, t.fi, t.wi)}, so they never meet.`, 'at', `${wallSrc(raw, at)} runs parallel to ${wallSrc(raw, t)}: they never meet`);
   const L = dist(a, b), u = r3(dot(sub(p, a), unit(sub(b, a))));
-  if (!within(p, c, d)) throw new OpError(`${wallSrc(raw, at)} does not reach ${wallSrc(raw, t)}: their lines meet at ${fmt(p)}`, 'at');
-  if (!(u > 0.05 && u < L - 0.05)) throw new OpError(`${wallSrc(raw, at)} meets ${wallSrc(raw, t)} at ${fmt(p)}, not inside it: nothing to trim (wall.extend runs a wall on)`, 'at');
+  if (!within(p, c, d)) throw new OpError(`${cap(wallRef(raw, at.fi, at.wi))} does not reach ${wallRef(raw, t.fi, t.wi)}.`, 'at', `${wallSrc(raw, at)} does not reach ${wallSrc(raw, t)}: their lines meet at ${fmt(p)}`);
+  if (!(u > 0.05 && u < L - 0.05)) throw new OpError(`${cap(wallRef(raw, at.fi, at.wi))} meets ${wallRef(raw, t.fi, t.wi)} at its end, not along it: there is nothing to trim.`, 'at', `${wallSrc(raw, at)} meets ${wallSrc(raw, t)} at ${fmt(p)}, not inside it: nothing to trim (wall.extend runs a wall on)`);
   return { p: rp(p), u, L };
 }
 

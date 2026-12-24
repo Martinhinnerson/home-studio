@@ -129,7 +129,7 @@ test('invalid values and edits that break something are refused with a reason', 
   bad({ wall: 'main.walls[0]', value: '/0' }, /division by zero/);
   bad({ wall: 'main.walls[0]', value: '5 cm' }, /at least 0.1 m/);
   bad({ opening: 'main.walls[0].openings[0]', measure: 'offset', value: '7.5 m' }, /past the end of (its|the)/);
-  bad({ wall: 'main.walls[0]', value: '1.5 m', keep: 'end' }, /strand|off|outside/);   // the window would leave the wall
+  bad({ wall: 'main.walls[0]', value: '1.5 m', keep: 'end' }, /fit|off|outside|inside another wall/);   // the window would leave the wall
   bad({ opening: 'main.walls[1].openings[0]', measure: 'sill', value: '1 m' }, /only a window has a sill/);
   bad({ wall: 'main.walls[0]', room: 'hall', value: '1 m' }, /give one of/);
   const held = edit(YAML, [{ op: 'constraint.add', kind: 'centre', opening: 'main.walls[0].openings[0]', on: 'wall' }]);

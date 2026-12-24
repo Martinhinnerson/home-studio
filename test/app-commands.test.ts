@@ -40,8 +40,8 @@ describe('walls', () => {
 
   test('wall.add rejects zero length and exact duplicates (either direction), leaving the text', () => {
     fails([{ op: 'wall.add', floor: 'main', from: [1, 1], to: [1, 1] }], /zero length|two different points/);
-    fails([{ op: 'wall.add', floor: 'main', from: [6, 0], to: [0, 0] }], /duplicate.*main\.walls\[0\]/);
-    fails([{ op: 'wall.add', floor: 'main', points: [[0, 6], [2, 6], [0, 6]] }], /duplicate/);
+    fails([{ op: 'wall.add', floor: 'main', from: [6, 0], to: [0, 0] }], /A wall is already there/);
+    fails([{ op: 'wall.add', floor: 'main', points: [[0, 6], [2, 6], [0, 6]] }], /same wall/);
     fails([{ op: 'wall.add', floor: 'nowhere', from: [0, 0], to: [1, 0] }], /floor/);
   });
 
@@ -130,8 +130,8 @@ describe('openings', () => {
     expect(ops[1]).toMatchObject({ type: 'door', offset: 0.55, width: 0.9, door: { name: 'Door 1' } });
     expect(r.changes[1]).toMatchObject({ op: 'opening.add', id: 'main.walls[1].openings[1]', offset: 0.55, width: 0.9 });
     expect((r.changes[1] as any).spans.after.width).toBeCloseTo(1.25, 6);
-    fails([{ op: 'opening.add', wall: 'main.walls[1]', kind: 'window', width: 1, centre: 3.9 }], /past the end|clearance/);
-    fails([{ op: 'opening.add', wall: 'main.walls[0]', kind: 'door', centre: 1.5 }], /overlaps/, withOpenings);
+    fails([{ op: 'opening.add', wall: 'main.walls[1]', kind: 'window', width: 1, centre: 3.9 }], /past the end|clearance|too close/);
+    fails([{ op: 'opening.add', wall: 'main.walls[0]', kind: 'door', centre: 1.5 }], /[Oo]verlaps/, withOpenings);
     fails([{ op: 'opening.add', wall: 'main.walls[0]', kind: 'window', width: 1, centre: 3, from_start: 1 }], /exactly one/);
     fails([{ op: 'opening.add', wall: 'main.walls[0]', kind: 'window', width: 1, centre: 3, sill: 2, head: 1.9 }], /head/);
   });
@@ -145,7 +145,7 @@ describe('openings', () => {
     expect(op).toEqual({ type: 'door', offset: 0.95, width: 1, door: { entity: 'binary_sensor.front', name: 'Front', hinge: 'end', opens: 's' } });
     const back = stage([{ op: 'opening.set', opening: 'main.walls[2].openings[0]', flip: 'hinge' }], r.document.toString());
     expect(walls(back)[2].openings[0].door.hinge).toBe('start');
-    fails([{ op: 'opening.move', opening: 'main.walls[2].openings[0]', centre: 5.9 }], /past the end|clearance/, withOpenings);
+    fails([{ op: 'opening.move', opening: 'main.walls[2].openings[0]', centre: 5.9 }], /past the end|clearance|too close/, withOpenings);
     fails([{ op: 'opening.set', opening: 'main.walls[0].openings[0]', flip: 'hinge' }], /door/, withOpenings);
     fails([{ op: 'opening.move', opening: 'main.walls[0].openings[3]', centre: 1 }], /no opening/, withOpenings);
   });
@@ -175,7 +175,7 @@ describe('rooms', () => {
 
   test('room.add from_click reports a leak with its position', () => {
     const t = stage([{ op: 'wall.add', floor: 'upper', points: [[0, 0], [4, 0], [4, 3], [0, 3], [0, 0.5]] }]).document.toString();
-    const e = fails([{ op: 'room.add', floor: 'upper', from_click: [2, 1] }], /leak.*\[0, 0\.5\]|leak.*0\.25/, t);
+    const e = fails([{ op: 'room.add', floor: 'upper', from_click: [2, 1] }], /not closed.*gap/, t);
     expect(e.field).toBe('from_click');
   });
 

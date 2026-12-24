@@ -157,10 +157,8 @@ try {
   assert.ok(said.includes(`${net} m²`) && /48\.00 m² outline, less [\d.]+ m² open/.test(said), said.slice(0, 300));
   await page.screenshot({ path: join(shots, '5-room.png') });
 
-  // a refusal from elsewhere, plain too (#484)
+  // the first void becomes a hatch (refusals are plain at their source since #484; app-refusals tests the Swedish side)
   await page.evaluate(() => (window as any).studio.ed.edit((d: any) => d.set(['floors', 1, 'voids', 0, 'kind'], 'hatch')));
-  await page.evaluate(() => (window as any).studio.ed.toast('segment 1 [0, 0]-[8, 0] is a duplicate of upper.walls[0]'));
-  assert.equal(await page.evaluate(() => document.querySelector('#toast')!.textContent), 'A wall is already there');
 
   // --- 3D ------------------------------------------------------------------------------------
   await page.evaluate(() => (window as any).studio.ed.select(null));

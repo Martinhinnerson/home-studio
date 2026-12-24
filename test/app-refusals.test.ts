@@ -35,17 +35,18 @@ const CASES: [Record<string, unknown>[], string][] = [
   [[roof, { op: 'dormer.add', roof: 'site.roofs[0]', side: 'e', at: 1 }], 'The dormer does not fit on the roof there'],
 ];
 
-test('common refusals are shown in plain words, in both languages', () => {
+test('common refusals are plain English from the command, and Swedish in the editor', () => {
   for (const [cmds, plain] of CASES) {
     const precise = refusal(...cmds);
-    expect([precise, plainRefusal(precise)]).toEqual([precise, plain]);
+    expect(precise).not.toMatch(/walls\[|\bsegment \d|\[-?[\d.]+, -?[\d.]+\]/);
     expect(words[plain]).toBeTruthy();
+    expect(plainRefusal(precise, true)).toBe(plain);   // Swedish side maps to the canned key (t() translates it)
     expect(plainRefusal(plain)).toBe(plain);
   }
 });
 
 test('the command keeps its precise message, and an unmapped one shows as it is', () => {
-  expect(refusal(...CASES[0]![0])).toContain('duplicate of main.walls[0]');
+  expect(refusal(...CASES[0]![0])).toBe('A wall is already there, between 0 m and 6 m along the south side of Studio.');
   expect(plainRefusal('something nobody listed [1, 2]')).toBe('something nobody listed [1, 2]');
   expect(plainRefusal('')).toBe('');
 });

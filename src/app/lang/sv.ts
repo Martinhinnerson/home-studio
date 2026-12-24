@@ -3023,6 +3023,9 @@ export const words: Record<string, string> = {
   'Link to it': 'Koppla till den',
   // floor openings without a stair and plain refusals (#486, #484)
   'A wall is already there': 'Där finns redan en vägg',
+  'Two of the walls you are drawing are the same wall': 'Två av väggarna du ritar är samma vägg',
+  'Cut the wall at least 5 cm from either end': 'Dela väggen minst 5 cm från varje ände',
+  'Another wall already uses that name': 'En annan vägg använder redan det namnet',
   'A wall would have no length there': 'En vägg skulle få längden noll där',
   'The wall cannot move past the end of a wall joined to it': 'Väggen kan inte flyttas förbi änden på en anslutande vägg',
   'There is already a door or window there': 'Där finns redan en dörr eller ett fönster',

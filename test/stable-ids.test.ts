@@ -150,8 +150,8 @@ test('wall.split: the wall keeps its id and place, the new wall is appended, ope
   const after = stage([{ op: 'opening.set', opening: 'main.walls[0].openings[1]', door: { swing: 90 } }, { op: 'wall.split', wall: 'main.walls[0]', at: 3 }], house).document.raw();
   expect(findStable(after, before)?.path).toEqual(['floors', 0, 'walls', 4, 'openings', 0]);
   // across an opening, or out of the wall: refused
-  expect(() => stage([{ op: 'wall.split', wall: 'main.walls[0]', at: 1.5 }], house)).toThrow('across the cut');
-  expect(() => stage([{ op: 'wall.split', wall: 'main.walls[0]', at: 8 }], house)).toThrow('between');
+  expect(() => stage([{ op: 'wall.split', wall: 'main.walls[0]', at: 1.5 }], house)).toThrow('is in the way');
+  expect(() => stage([{ op: 'wall.split', wall: 'main.walls[0]', at: 8 }], house)).toThrow('5 cm');
   expect(stage([{ op: 'wall.split', wall: 'main.walls[1]', point: [8.1, 2] }], house).document.raw().floors[0].walls[1].to).toEqual([8, 2]);
 });
 

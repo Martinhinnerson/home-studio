@@ -132,7 +132,7 @@ export type EditCommand = Base & (
 );
 
 export class CommandError extends Error {
-  constructor(readonly index: number, readonly target: string, message: string, readonly field?: string) {
+  constructor(readonly index: number, readonly target: string, message: string, readonly field?: string, readonly detail?: string) {
     super(message);
   }
 }
@@ -1008,7 +1008,7 @@ export function applyCommands(doc: HouseDocument, batch: readonly EditCommand[],
       if (tree) tree = nextTree(tree, doc.raw(), String(i)).tree;
     } catch (e) {
       if (e instanceof ItemError) throw new CommandError(i, e.target, e.message, e.field);
-      if (e instanceof ops.OpError) throw new CommandError(i, target, e.message, e.field === 'at' && c.at === undefined ? (['centre', 'from_start', 'from_end'].find((k) => c[k] !== undefined) ?? e.field) : e.field);
+      if (e instanceof ops.OpError) throw new CommandError(i, target, e.message, e.field === 'at' && c.at === undefined ? (['centre', 'from_start', 'from_end'].find((k) => c[k] !== undefined) ?? e.field) : e.field, e.detail);
       throw new CommandError(i, target, (e as Error).message);
     }
   });
