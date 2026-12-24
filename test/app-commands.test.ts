@@ -2,6 +2,7 @@ import { expect, test, describe } from 'bun:test';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { stageCommands, COMMANDS, commandHelp } from '../src/app/commands.ts';
+import { allOps, opFamily, opList, opTopic } from '../src/cli/op-help.ts';
 import { loadHouse } from '../src/core/index.ts';
 import { referenceImpact } from '../src/core/references.ts';
 import { stripIds, stripIdText } from './stable-id-strip.ts';
@@ -236,10 +237,19 @@ floors:
 
   test('every command is in the help with an example that parses', () => {
     const help = commandHelp();
-    for (const c of COMMANDS) {
-      expect(help).toContain(c.op);
+    // edit --help lists op names by family (#443); the family help has each op's fields, summary and example
+    const list = opList();
+    for (const c of allOps()) {
+      expect(list.split(/\s+/)).toContain(c.op);
+      const family = opTopic(opFamily(c.op))!;
+      expect(family).toContain(`${c.op} {${c.fields.join(', ')}}: ${c.summary}`);
+      expect(family).toContain(c.example);
+      expect(opTopic(c.op)).toContain(c.example);
       expect(() => JSON.parse(c.example)).not.toThrow();
     }
+    for (const c of COMMANDS) expect(help).toContain(c.op);
+    expect(opTopic('no-such-op')).toBeUndefined();
+    expect(opTopic('gate')).toBe(opTopic('garden'));
     for (const op of ['move', 'turn', 'house.init', 'floor.add', 'wall.add', 'wall.move-end', 'wall.move', 'wall.set', 'wall.delete',
       'opening.add', 'opening.move', 'opening.set', 'opening.delete', 'room.add', 'room.reshape', 'room.rename', 'room.delete']) {
       expect(COMMANDS.map((c) => c.op)).toContain(op);

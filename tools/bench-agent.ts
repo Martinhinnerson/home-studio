@@ -367,7 +367,8 @@ async function stairsRecipeRun(byHand: boolean) {
   if (byHand) {
     await s.inspect('--kind', 'wall', '--fields', 'ref,id,bounds');
     await s.inspect('--kind', 'opening', '--fields', 'id,offset,width,sill,head');
-    await s.hs(['edit', '--help']);
+    await s.hs(['edit', '--help']);   // op names by family (#443)
+    await s.hs(['edit', '--help', 'stair.add']);   // its fields
     const spans = await s.query('spans', 'living', '--depth', '0.9', '--height', '2.8');
     s.expect('spans answered', spans.status === 0);
     const ops = [{ op: 'stair.add', floor: 'ground', rect: [2.79, 4.95, 6.95, 5.85], up: 'w', steps: 16, railing: 'left' }];

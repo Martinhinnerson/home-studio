@@ -14,9 +14,7 @@ import { completenessOf } from '../completeness.ts';
 import { runPreview } from '../preview.ts';
 import { editHouse } from '../edit.ts';
 import { doHouse, DO_HELP, VALUE_FLAGS } from '../do.ts';
-import { COMMANDS } from '../../app/commands.ts';
-import { SELECT_COMMANDS } from '../../core/ops/select.ts';
-import { CONSTRAINT_COMMANDS } from '../../core/constraints.ts';
+import { opList, opTopic } from '../op-help.ts';
 import { dispatch, parseArgs, proposalFailure } from '../propose.ts';
 import { withPhotoRules } from '../../agent/photos.ts';
 import { AgentFailure } from '../../agent/provider.ts';
@@ -71,11 +69,11 @@ async function image(make: (out: string) => Promise<object>): Promise<Content[]>
 
 function help(topic: string): string {
   if (topic === 'do') return DO_HELP;
-  const all = [...COMMANDS, ...[...SELECT_COMMANDS, ...CONSTRAINT_COMMANDS].filter((c) => !COMMANDS.some((x) => x.op === c.op))];   // select ops (#210) are planned by edit; constraint ops (#213) run there
-  if (topic === 'ops') return 'Operations (dry_run {help: "<op>"} shows an example). A target may be "#7" from a marked preview, with legends=[its legend or a *.marks.json]:\n' + all.map((c) => `${c.op}: ${c.fields.join(',')}`).join('\n');
-  const c = all.find((x) => x.op === topic);
-  if (!c) throw invalidInput(`no op '${topic}'. help: "ops" lists them`);
-  return `${c.op}: ${c.summary}\nfields: ${c.fields.join(', ')}\n${c.example}`;
+  // two levels (#443): "ops" lists the op names by family; "ops <family|op>" (or just the family or op) the details
+  const t = topic.replace(/^ops\b\s*/, '');
+  const detail = t ? opTopic(t) : undefined;
+  if (detail) return detail;
+  return (t ? `no op or family '${t.slice(0, 64)}'. ` : '') + 'Operations by family; help "ops <family|op>" (e.g. "ops wall", "stair.add") gives fields, summaries and examples. A target may be "#7" from a marked preview, with legends=[its legend or a *.marks.json]:\n' + opList('');
 }
 
 function doOptions(spec: Record<string, any>, expect?: string): Record<string, string> {

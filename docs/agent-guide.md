@@ -2,7 +2,9 @@
 
 Short loop: **inspect → query → plan → preview → write → verify**. Every output below is real, taken from a copy of
 `small-villa` (`cp ../ha-house3d/examples/small-villa/house.yaml v.yaml`) and trimmed with `…`.
-Run `bun src/cli/main.ts <command> --help` for details. Never edit the owner's house; work on a copy unless told otherwise.
+Run `bun src/cli/main.ts <command> --help` for details. `edit --help` lists the edit ops by family (names only);
+`edit --help wall` (a family) or `edit --help stair.add` (an op) gives fields, summaries and examples. Over MCP: dry_run
+`help: "ops"`, then `help: "ops wall"` or an op name. Never edit the owner's house; work on a copy unless told otherwise.
 Outputs are JSON (inspect, edit, preview) or compact text (query). Metres and degrees.
 The house is 24.8 KB; the whole loop below costs about 2 KB of output.
 
@@ -409,7 +411,7 @@ Recipes against the same job by hand (by hand is given the right coordinates wit
 | Job | Calls by hand / recipe | Response bytes by hand / recipe |
 | --- | --- | --- |
 | Kitchen run and fridge | 7 / 4 | 2943 / 4035 |
-| Stairs with opening | 8 / 4 | 31175 / 4172 (27914 of the by-hand bytes are `edit --help`) |
+| Stairs with opening | 9 / 4 | 8831 / 4172 (4760 + 810 of the by-hand bytes are `edit --help` and `edit --help stair.add`; 42817 before the family help, #443) |
 
 A recipe saves calls and the geometry work, not always bytes: `recipe show` (about 2 kB) and the reply's notes add some.
 

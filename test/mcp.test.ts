@@ -159,8 +159,13 @@ describe('same results as the CLI', () => {
     expect(textOf(await c.call('dry_run', { do: { command: 'against', target: 'sofa', options: { facing: 'tv', clear: 1 } } })))
       .toBe((await cli('do', house(), 'against', 'sofa', '--facing', 'tv', '--clear', '1')).out);
     const help = textOf(await c.call('dry_run', { help: 'ops' }));
-    expect(help).toContain('opening.add:');
+    expect(help).toContain('opening: opening.add opening.move');   // op names by family (#443)
+    expect(help.length).toBeLessThan(4000);
+    expect(textOf(await c.call('dry_run', { help: 'ops opening' }))).toContain('opening.add {wall, kind');
+    expect(textOf(await c.call('dry_run', { help: 'wall' }))).toContain('wall.split {');
     expect(textOf(await c.call('dry_run', { help: 'move' }))).toContain('{"op":"move"');
+    expect(textOf(await c.call('dry_run', { help: 'ops move' }))).toContain('{"op":"move"');
+    expect(textOf(await c.call('dry_run', { help: 'nope' }))).toContain("no op or family 'nope'. Operations by family");
     expect(await readFile(house(), 'utf8')).toBe(before);
   });
 

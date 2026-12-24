@@ -7,10 +7,10 @@ import { recordRevision } from './inspect.ts';
 import { CliFailure } from './failure.ts';
 import { loadLegends, resolveBatch, type Resolved } from './mark-refs.ts';
 import { MarkError } from './marks.ts';
-import { CommandError, COMMANDS, commandHelp, stageCommands } from '../app/commands.ts';
+import { CommandError, stageCommands } from '../app/commands.ts';
+import { opList, opTopic } from './op-help.ts';
 import { HouseDocument } from '../core/index.ts';
-import { expandSelectBatch, SELECT_COMMANDS, SelectError } from '../core/ops/select.ts';
-import { CONSTRAINT_COMMANDS } from '../core/constraints.ts';
+import { expandSelectBatch, SelectError } from '../core/ops/select.ts';
 import { stageWithConstraints } from '../core/constraints-stage.ts';
 
 const help = `home-studio edit <house.yaml> [--expect REV] [--dry-run | --write]
@@ -39,9 +39,9 @@ unmarked, or stays confirmed with its new value with --reconfirm.
 --preview stages the batch in memory and writes OUT.png: BEFORE | AFTER side by side, same framing around the
 changed ids (changed items highlighted in AFTER). Dry run only; the file is never touched. plan (default) needs
 no Chrome; 3d uses headless Chrome. OUT must not exist. JSON gains a "preview" summary.
-Commands:
-${commandHelp()}
-${selectHelp()}
+Operations by family (op names only):
+${opList()}
+home-studio edit --help <family|op> for fields, summaries and examples (e.g. edit --help wall, edit --help stair.add).
 Example:
   echo '[{"op":"move","id":"cabinet","at":[3,2],"as":"x"},{"op":"turn","id":"@x","deg":90}]' | home-studio edit house.yaml --dry-run
 JSON v1: revision, changes, warnings. Error index is zero-based (-1 for batch).
@@ -127,11 +127,6 @@ export async function editHouse({ file, expected, write = false, preview, view =
   }
 }
 
-/** The select ops, unless the shared command layer lists them itself (then they run there). */
-function selectHelp(): string {
-  // compact: the whole text is in docs/agent-guide.md and the MCP help topic of each op
-  return [...SELECT_COMMANDS, ...CONSTRAINT_COMMANDS].filter((c) => !COMMANDS.some((x) => x.op === c.op)).map((c) => `  ${c.op} {${c.fields.join(', ')}}: ${c.summary.split(':')[0]}${c.op.startsWith('select.') ? ' (planned into ordinary ops)' : ''}\n    ${c.example}`).join('\n');
-}
 const selectedOp = (planned: unknown[], i: number) => { const op = (planned[i] as any)?.op; return typeof op === 'string' ? `(planned ${op}) ` : ''; };
 
 async function readBatch() {
@@ -147,6 +142,13 @@ async function readBatch() {
 
 export async function runEdit(args: string[]) {
   if (args.length === 1 && args[0] === '--help') return console.log(help);
+  if (args.length === 2 && args[0] === '--help') {
+    const detail = opTopic(args[1]);
+    if (detail) return console.log(detail);
+    console.log(JSON.stringify(new CliFailure(2, {code:'invalid_input',message:`no op or family '${args[1].slice(0,64)}'. Families:\n${opList()}`}).body));
+    process.exitCode = 2;
+    return;
+  }
   let file: string | undefined;
   try {
     let expected: string | undefined, dry = false, write = false;

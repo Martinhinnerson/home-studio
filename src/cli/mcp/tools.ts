@@ -106,7 +106,7 @@ export function tools(write: boolean): Tool[] {
     read('preview', 'Floor plan PNG; view "iso" is 3D. floor "site" = garden; focus frames.',
       object({ view: { type: 'string', enum: ['plan', 'iso'] }, floor: S, focus: S, layers: d(S, 'comma list: rooms,walls,furniture,devices,labels,ids,relief'), pixels: I,
         bounds: d(S, 'crop x0,y0,x1,y1'), marks: d({ type: 'boolean' }, 'number objects; ops take "#7" with legends') })),
-    read('dry_run', 'Try a change, not written. First call help="ops" (or an op name, or "do"). preview=true: before/after plan.',
+    read('dry_run', 'Try a change, not written. First call help="ops" (op families), then help="ops wall" (a family or op: fields), or "do". preview=true: before/after plan.',
       object({ ...CHANGE, ...REFS, expect: d(S, 'for ids like main.walls[0]'), preview: B, floor: S, help: S, offset: I })),
     proposal(write),
     recipe(write),

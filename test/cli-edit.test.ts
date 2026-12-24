@@ -89,3 +89,17 @@ test('--json is accepted as a no-op and bad flags are named', () => {
   expect(bad.error.message).toContain('--bogus');
   expect(run(batch,'--expect').error.message).toContain('--expect');
 });
+
+test('edit --help lists op families; --help <family|op> gives the details (#443)', () => {
+  const help = (...a: string[]) => Bun.spawnSync([process.execPath, join(import.meta.dir, '../src/cli/main.ts'), 'edit', '--help', ...a]);
+  const list = help().stdout.toString();
+  expect(list).toContain('  wall: wall.add wall.move-end');
+  expect(list).toContain('edit --help <family|op>');
+  expect(list).not.toContain('{"op":"wall.add"');
+  expect(list.length).toBeLessThan(8000);
+  expect(help('wall').stdout.toString()).toContain('{"op":"wall.add"');
+  expect(help('stair.add').stdout.toString()).toMatch(/^stair\.add \{floor, rect/);
+  const bad = help('nope');
+  expect(bad.exitCode).toBe(2);
+  expect(JSON.parse(bad.stdout.toString()).error.message).toContain('garden: feature.add');
+});
