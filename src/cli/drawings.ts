@@ -7,9 +7,11 @@ import { loadHouse, problemText } from '../core/index.ts';
 import { SCALES, SHEETS, type DrawingScale, type SheetSize } from '../export/drawing.ts';
 import { drawingSet } from '../export/drawing-set.ts';
 
-const HELP = `usage: home-studio drawings <house.yaml> --pdf OUT.pdf [--paper A3|A4] [--scale 50] [--site] [--schedules] [--units mm|m] [--date TEXT]
+const HELP = `usage: home-studio drawings <house.yaml> --pdf OUT.pdf [--paper A3|A4] [--scale 50] [--site] [--schedules] [--units mm|m] [--date TEXT] [--alt NAME] [--no-electrical]
 One PDF, a page per floor (then the site plan with --site, the schedules with --schedules), each with a title
 block (house, floor, scale, date, north arrow) and every room's name, area and, if rectangular, inner width x depth.
+When the house has electrical points or circuits, an electrical plan per floor follows the floor pages
+(--no-electrical leaves them out). With --alt NAME, also a demolition and a proposed page for each floor the alternative changes (#231).
 Default A3 at 1:50. A floor that does not fit takes the most detailed scale that does, and the reason is printed.`;
 
 export async function runDrawings(argv: string[]): Promise<number> {
@@ -17,7 +19,7 @@ export async function runDrawings(argv: string[]): Promise<number> {
   for (let i = 0; i < argv.length; i++) {
     const a = argv[i];
     if (a === '--help' || a === '-h') { console.log(HELP); return 0; }
-    if (a === '--site' || a === '--schedules') flags.add(a.slice(2));
+    if (a === '--site' || a === '--schedules' || a === '--no-electrical') flags.add(a.slice(2));
     else if (a.startsWith('--')) opt[a.slice(2)] = argv[++i] ?? '';
     else pos.push(a);
   }
@@ -29,7 +31,11 @@ export async function runDrawings(argv: string[]): Promise<number> {
   const file = resolve(pos[0]);
   const loaded = loadHouse(await readFile(file, 'utf8'), { dir: dirname(file), lenient: true });
   if (loaded.problems.length) { console.error(`${file}: ${problemText(loaded.problems)}`); return 2; }
-  const set = drawingSet(loaded.house, { paper, scale, site: flags.has('site'), schedules: flags.has('schedules'), raw: loaded.document.raw(),
+  let renovation;
+  if (opt.alt) {
+    try { renovation = await (await import('./renovation.ts')).renovationFor(file, opt.alt); } catch (e) { console.error((e as Error).message); return 2; }
+  }
+  const set = drawingSet(loaded.house, { renovation, paper, scale, site: flags.has('site'), schedules: flags.has('schedules'), ...(flags.has('no-electrical') ? { electrical: false } : {}), raw: loaded.document.raw(),
     date: opt.date, units: opt.units as 'mm' | 'm' | undefined });
   await writeFile(resolve(opt.pdf), set.pdf);
   for (const [i, p] of set.pages.entries()) console.log(`page ${i + 1}: ${p.name}${p.scale ? ` 1:${p.scale}` : ''}${p.reason ? ` (${p.reason})` : ''}`);

@@ -59,3 +59,25 @@ test('outdoor lamps far from the walls do not shrink a floor page', () => {
   const l = loadHouse(y, { lenient: true });
   expect(drawingSet(l.house).pages[0].scale).toBe(50);
 });
+
+test('floor pages carry the automatic dimensions: outside chains and room chains', () => {
+  const set = drawingSet(loaded.house);
+  const main = set.svgs[0];
+  expect(main).toContain('data-key="overall:s"');
+  expect(main).toContain('data-key="room:a:w"');
+});
+
+test('a house with electrical points gets an electrical page per wired floor, unless turned off', async () => {
+  const { readFileSync } = await import('node:fs');
+  const text = readFileSync(new URL('./fixtures/electrical/house.yaml', import.meta.url), 'utf8');
+  const h = loadHouse(text, { lenient: true }).house;
+  const set = drawingSet(h, { date: '2026-12-24' });
+  const kinds = set.pages.map((p) => p.kind);
+  expect(kinds.filter((k) => k === 'electrical').length).toBe(h.floors.filter((f) => f.electrical?.length || f.lamps.length).length);
+  expect(kinds.indexOf('electrical')).toBeGreaterThan(kinds.lastIndexOf('floor'));
+  const page = set.svgs[kinds.indexOf('electrical')];
+  expect(page).toContain('Electrical');
+  expect(page).not.toContain('data-dim=');            // the electrical sheet is not dimensioned
+  expect(drawingSet(h, { electrical: false }).pages.some((p) => p.kind === 'electrical')).toBe(false);
+  expect(drawingSet(loaded.house).pages.some((p) => p.kind === 'electrical')).toBe(false);   // nothing wired: none
+});

@@ -29,6 +29,7 @@ import * as terrainOps from '../core/ops/terrain.ts';
 import * as certaintyOps from '../core/ops/certainty.ts';
 import { CertaintyError, certaintyChange, certaintyGuard, parseUnlock, type Unlock } from '../core/certainty.ts';
 import { splitJoints } from '../core/ops/wall-split.ts';
+import * as wallEdit from '../core/ops/wall-edit.ts';
 import * as viewOps from '../core/ops/view.ts';
 import { setElevation } from './elevation.ts';
 import { itemPlace, moveItem, turnItem } from './edits.ts';
@@ -59,7 +60,8 @@ export type EditCommand = Base & (
   | { op: 'wall.move'; wall: Ref; by: Pt; detach?: boolean; keep_rooms?: boolean }
   | { op: 'wall.set'; wall: Ref; [field: string]: unknown }
   | { op: 'wall.delete'; wall: Ref; drop_refs?: boolean }
-  | { op: 'wall.split'; wall: Ref; at?: Len; point?: Pt }
+  | { op: 'wall.split'; wall: Ref; at?: Len; point?: Pt; preview?: boolean }
+  | { op: 'wall.offset' | 'wall.extend' | 'wall.trim'; wall: Ref; [field: string]: unknown }
   | { op: 'wall.split-joints'; wall?: Ref; floor?: string }
   | { op: 'wall.paint'; wall: Ref; side: string; material: string; at?: Len }
   | { op: 'opening.add'; wall: Ref; kind: 'door' | 'window' | 'open'; width?: Len; centre?: Len; from_start?: Len; from_end?: Len; sill?: Len; head?: Len; frame?: boolean; door?: Record<string, unknown>; shape?: 'rect' | 'round' | 'hex' | 'arch' | 'polygon'; rise?: Len; points?: unknown[]; style?: string }
@@ -131,7 +133,7 @@ export const COMMANDS: { op: string; fields: string[]; summary: string; example:
   { op: 'wall.move', fields: ['wall', 'by', 'detach', 'keep_rooms'], summary: 'translate a wall; joined walls and T-stems stretch, its openings go along, the rooms along it follow (detach: none of the others; keep_rooms: rooms stay)', example: '{"op":"wall.move","wall":"ground.walls[1]","by":[0.5,0]}' },
   { op: 'wall.set', fields: ['wall', ...ops.WALL_FIELDS], summary: 'set thickness, outer, material, facade, plinth, top, out, extend, finish {side: material, a list of bands [{material, z: [from, to], offset, width}] or null}; null removes', example: '{"op":"wall.set","wall":"ground.walls[0]","thickness":0.3,"finish":{"n":"wall_tiles"}}' },
   { op: 'wall.paint', fields: ['wall', 'side', 'material', 'at'], summary: 'paint a wall face; with `at` (metres from the wall\'s `from`) only the segment holding it, bounded by wall junctions and opening edges, as a full-height finish band; repainting replaces it, equal neighbours merge', example: '{"op":"wall.paint","wall":"ground.walls[3]","side":"s","material":"#c8d6e5","at":6}' },
-  { op: 'wall.split', fields: ['wall', 'at', 'point'], summary: 'split a wall at `at` (metres from its from) or the `point` [x, y] nearest on it: it keeps its id and the openings before the cut; a new wall (appended, with its own id) takes the rest. Every opening keeps its id. Alias @a names the new wall', example: '{"op":"wall.split","wall":"ground.walls[0]","at":2.5}' },
+  { op: 'wall.split', fields: ['wall', 'at', 'point', 'preview'], summary: 'split a wall at `at` (metres from its from) or the `point` [x, y] nearest on it: it keeps its id and the openings before the cut; a new wall (appended, with its own id) takes the rest. Every opening keeps its id. Alias @a names the new wall', example: '{"op":"wall.split","wall":"ground.walls[0]","at":2.5}' },
   { op: 'wall.split-joints', fields: ['wall', 'floor'], summary: 'split a `wall`, or every wall of a `floor`, where other walls end on it or cross it: each piece is a wall of its own, keeping openings, finishes and ids. Reports split, and skipped with why (a joint inside a door or window, a confirmed length without unlock)', example: '{"op":"wall.split-joints","wall":"ground.walls[0]"}' },
   { op: 'wall.delete', fields: ['wall', 'drop_refs'], summary: 'delete a wall and its openings (drop_refs to lose a door sensor)', example: '{"op":"wall.delete","wall":"ground.walls[3]"}' },
   { op: 'opening.add', fields: ['wall', 'kind', 'width', 'centre', 'from_start', 'from_end', 'sill', 'head', 'frame', 'door', 'shape', 'rise', 'points', 'style'], summary: 'add a door, window or open passage; exactly one of centre, from_start (near edge, metres from the wall\'s `from`), from_end (from its `to`); a window or hole may have shape round|hex|arch (rise: the arch\'s height) or polygon (points: [[along, height], ...] from its offset and above the floor, at least three, inside its width and height; no width, sill or head); style: a door or window style from the library or the house\'s opening_styles', example: '{"op":"opening.add","wall":"ground.walls[0]","kind":"window","width":1.2,"centre":3,"sill":0.9,"head":2.1,"as":"win"}' },
@@ -153,6 +155,7 @@ export const COMMANDS: { op: string; fields: string[]; summary: string; example:
   { op: 'sensor.add', fields: ['floor', 'kind', 'at', 'room', 'entity', 'z', 'fov', 'range', 'facing'], summary: 'add a motion sensor (in the room under `at`, or `room`), a leak sensor or a power sensor; entity may come later. A motion sensor takes fov (degrees), range (m) and facing (degrees ccw from east) for coverage. Alias @a names it', example: '{"op":"sensor.add","floor":"ground","kind":"motion","at":[2,1],"entity":"binary_sensor.hall_motion"}' },
   { op: 'sensor.set', fields: ['sensor', 'kind', 'at', 'room', 'entity', 'z', 'fov', 'range', 'facing', 'drop_refs'], summary: 'move or rebind a sensor; a motion sensor moved into another room takes that room. A motion sensor takes kind pir|mmwave|presence, fov (degrees), range (m) and facing (degrees ccw from east); null removes one', example: '{"op":"sensor.set","sensor":"ground.leaks[0]","at":[9.3,6.4]}' },
   { op: 'sensor.delete', fields: ['sensor', 'drop_refs'], summary: 'delete a sensor (drop_refs to lose its entity)', example: '{"op":"sensor.delete","sensor":"ground.motion[0]","drop_refs":true}' },
+  ...wallEdit.WALL_EDIT_COMMANDS,
   ...stairOps.STAIR_COMMANDS,
   ...wellOps.STAIRWELL_COMMANDS,
   ...underlayOps.UNDERLAY_COMMANDS,
@@ -511,6 +514,11 @@ class Run {
           if (Math.abs((p[0] - a[0]) * d[1] - (p[1] - a[1]) * d[0]) > 0.5) this.fail(`point [${p}] is not on or next to the wall`, 'point');
           at = Math.round(((p[0] - a[0]) * d[0] + (p[1] - a[1]) * d[1]) * 1000) / 1000;
         }
+        if (this.bool(c.preview, 'preview')) {          // a dry run: the conflicts at the cut, nothing changes (#212)
+          const conflicts = wallEdit.splitConflicts(doc, t, at);
+          try { return push(c.op, { preview: true, ok: true, conflicts, would: ops.splitWall(HouseDocument.parse(doc.toString()), t, at).change }); }
+          catch (e) { if (!(e instanceof ops.OpError)) throw e; return push(c.op, { preview: true, ok: false, conflicts, error: e.message }); }
+        }
         const r = ops.splitWall(doc, t, at);
         push(c.op, r.change);
         for (const p of r.pins) this.changes.push({ ...p });
@@ -525,6 +533,14 @@ class Run {
         for (const p of r.pins) this.changes.push({ ...p });
         if (t) this.bind(c, { kind: 'wall', ...t });
         return;
+      }
+      case 'wall.offset': case 'wall.extend': case 'wall.trim': {   // #212
+        const r = wallEdit.wallEditCommand(doc, c, this);
+        push(c.op, r.change);
+        for (const p of r.pins) this.changes.push({ ...p });
+        if (r.change.preview) return;
+        if (c.op !== 'wall.offset' || r.change.new === undefined) this.stamp('wall', { fi: r.fi, wi: r.wis[0] });
+        return this.bind(c, r.wis.map((wi) => ({ kind: 'wall' as const, fi: r.fi, wi })));
       }
       case 'wall.delete': {
         const t = this.wall(c.wall);

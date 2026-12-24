@@ -7,6 +7,7 @@ import type { House } from '../core/spec.ts';
 import { schedules, SCHEDULE_IDS, type Schedule } from '../core/schedules.ts';
 import { DEFAULT_LAYERS, DrawingFitError, SHEETS, drawingSvg, textWidth, type DrawingLayer, type DrawingScale, type SheetSize } from './drawing.ts';
 import { svgsToPdf } from './pdf.ts';
+import type { PhaseMarks, Renovation } from '../core/renovation.ts';
 
 export interface DrawingSetOptions {
   paper?: SheetSize;         // default A3
@@ -17,9 +18,14 @@ export interface DrawingSetOptions {
   date?: string;
   title?: string;
   units?: 'mm' | 'm';
+  /** Also a demolition and a proposed page for each floor the renovation touches (#231), after the floor pages. */
+  renovation?: Renovation;
+  /** An electrical plan page per floor (#232), after the floor pages. Default: on when the house has electrical
+   *  points or circuits; a floor with neither points nor lamps gets none. */
+  electrical?: boolean;
 }
-export interface SetPage { kind: 'floor' | 'site' | 'schedules'; name: string; scale?: DrawingScale; reason?: string }
-export interface DrawingSet { pdf: Uint8Array; pages: SetPage[] }
+export interface SetPage { kind: 'floor' | 'site' | 'schedules' | 'demolition' | 'proposed' | 'electrical'; name: string; scale?: DrawingScale; reason?: string }
+export interface DrawingSet { pdf: Uint8Array; pages: SetPage[]; svgs: string[] }   // svgs: each page's SVG, in page order
 
 const esc = (s: string) => s.replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;');
 
@@ -59,26 +65,43 @@ function schedulePages(list: Schedule[], paper: SheetSize, title: string, date: 
   return pages;
 }
 
+/** Under an electrical plan: the rooms, walls and names, as `drawing --electrical` draws it. */
+const ELECTRICAL_LAYERS: DrawingLayer[] = ['rooms', 'walls', 'labels', 'north', 'scalebar'];
+
 export function drawingSet(house: House, o: DrawingSetOptions = {}): DrawingSet {
   const paper = o.paper ?? 'A3', want = o.scale ?? 50;
   const layers: DrawingLayer[] = [...DEFAULT_LAYERS, 'sizes'];
   const date = o.date ?? new Date().toISOString().slice(0, 10);
   const svgs: string[] = [], pages: SetPage[] = [];
-  const ids: { id: string; kind: 'floor' | 'site' }[] = [...house.floors.map((f) => ({ id: f.id, kind: 'floor' as const })), ...(o.site ? [{ id: 'site', kind: 'site' as const }] : [])];
-  for (const { id, kind } of ids) {
-    const base = { floor: id, sheet: paper, layers, title: o.title, date, units: o.units, levels: kind === 'floor' };
+  type Page = { id: string; kind: SetPage['kind']; house: House; phase?: { view: 'demolition' | 'proposed'; marks: PhaseMarks } };
+  const ids: Page[] = house.floors.map((f) => ({ id: f.id, kind: 'floor' as const, house }));
+  const wired = house.floors.some((f) => f.electrical?.length) || !!house.circuits?.length;
+  if (o.electrical ?? wired) {
+    for (const f of house.floors) if (f.electrical?.length || f.lamps.length) ids.push({ id: f.id, kind: 'electrical', house });
+  }
+  if (o.site) ids.push({ id: 'site', kind: 'site', house });
+  const r = o.renovation;
+  if (r) {
+    const touches = (m: PhaseMarks, id: string) => [...m.walls, ...m.openings, ...m.items].some((s) => s.startsWith(id + '.')) || m.rooms.some((s) => s.startsWith(id + '/'));
+    for (const f of r.existing.floors) if (touches(r.demolish, f.id)) ids.push({ id: f.id, kind: 'demolition', house: r.existing, phase: { view: 'demolition', marks: r.demolish } });
+    for (const f of r.proposed.floors) if (touches(r.added, f.id)) ids.push({ id: f.id, kind: 'proposed', house: r.proposed, phase: { view: 'proposed', marks: r.added } });
+  }
+  for (const { id, kind, house: h, phase } of ids) {
+    const elec = kind === 'electrical';
+    const base = { floor: id, sheet: paper, layers: elec ? ELECTRICAL_LAYERS : layers, title: o.title, date, units: o.units, levels: kind !== 'site', phase, electrical: elec };
     let reason: string | undefined, d;
-    try { d = drawingSvg(house, { ...base, scale: want }); }
+    try { d = drawingSvg(h, { ...base, scale: want }); }
     catch (e) {
       if (!(e instanceof DrawingFitError)) throw e;
-      d = drawingSvg(house, base);          // the most detailed scale that fits
+      d = drawingSvg(h, base);          // the most detailed scale that fits
       reason = `${e.message} Drawn at 1:${d.scale}.`;
     }
-    svgs.push(d.svg); pages.push({ kind, name: d.floorName, scale: d.scale, ...(reason ? { reason } : {}) });
+    const name = phase ? `${d.floorName} · ${phase.view}` : d.floorName;
+    svgs.push(d.svg); pages.push({ kind, name, scale: d.scale, ...(reason ? { reason } : {}) });
   }
   if (o.schedules) {
     const list = schedules(o.raw, house, SCHEDULE_IDS);
     for (const s of schedulePages(list, paper, o.title ?? (house.name || 'House'), date)) { svgs.push(s); pages.push({ kind: 'schedules', name: 'Schedules' }); }
   }
-  return { pdf: svgsToPdf(svgs, { title: `${o.title ?? (house.name || 'House')} · drawing set` }), pages };
+  return { pdf: svgsToPdf(svgs, { title: `${o.title ?? (house.name || 'House')} · drawing set` }), pages, svgs };
 }

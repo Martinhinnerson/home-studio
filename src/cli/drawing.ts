@@ -6,6 +6,7 @@
 import { readFile, writeFile } from 'node:fs/promises';
 import { dirname, extname, resolve } from 'node:path';
 import { loadHouse, problemText } from '../core/index.ts';
+import type { House } from '../core/spec.ts';
 import { DEFAULT_LAYERS, DRAWING_LAYERS, DrawingFitError, drawingSvg, measurementCsv, measurementList, type DrawingLayer, type DrawingOptions } from '../export/drawing.ts';
 import { svgToPdf } from '../export/pdf.ts';
 import { findFont, rasterise } from './render-plan.ts';
@@ -26,6 +27,13 @@ const HELP = `usage: home-studio drawing <house.yaml> --out FILE.svg|.png|.pdf [
   --levels               the title block also gives the floor's level and height
   --note TEXT            a free line in the title block
   --date TEXT            the title block's date (default today)
+  --electrical           the electrical plan: switches, outlets and other points with mounting heights (mm) and
+                         circuit ids, lamps, switch -> lamp links, the fuse box and a circuits legend; by default
+                         only the rooms, walls, room names, north arrow and scale bar under it (--layers to change)
+  --phase existing|demolition|proposed   a renovation phase of alternative --alt NAME (#231): existing is the house
+                         as it stands; demolition marks what the alternative demolishes (cross-hatched, dashed);
+                         proposed draws the house with the alternative taken on and marks what is new
+  --alt NAME             the alternative for --phase (see alt list)
   --list FILE.csv        also write the measurement list: every door, window and room with its size, and empty
                          columns for what you measure on site (all floors; with --floor only that one)
 The sheet is in real millimetres: print at 100 % (no fit-to-page) and measure with a ruler.`;
@@ -38,16 +46,30 @@ export async function runDrawing(argv: string[]) {
     if (a.startsWith('--') && DRAWING_LAYERS.includes(name as DrawingLayer)) {   // --furniture, --no-furniture, --furniture off
       const next = argv[i + 1], word = next && /^(on|off|true|false|yes|no)$/.test(next) ? argv[++i] : '';
       toggles.set(name as DrawingLayer, !a.startsWith('--no-') && !/^(off|false|no)$/.test(word));
-    } else if (a === '--levels') opt.levels = /^(off|false|no)$/.test(argv[i + 1] ?? '') ? (i++, '') : 'on';
+    } else if (a === '--electrical') opt.electrical = 'on';
+    else if (a === '--levels') opt.levels = /^(off|false|no)$/.test(argv[i + 1] ?? '') ? (i++, '') : 'on';
     else if (a.startsWith('--')) opt[a.slice(2)] = argv[++i] ?? '';
     else pos.push(argv[i]);
   }
   if (!pos[0] || !opt.out) { console.error(HELP); process.exit(1); }
   const file = resolve(pos[0]), out = resolve(opt.out), ext = extname(out).toLowerCase();
   if (!['.svg', '.png', '.pdf'].includes(ext)) { console.error(`--out: use a .svg, .png or .pdf file, not '${ext || out}'`); process.exit(1); }
+  const phase = opt.phase;
+  if (phase && !['existing', 'demolition', 'proposed'].includes(phase)) { console.error('--phase: existing, demolition or proposed'); process.exit(1); }
+  if ((phase === 'demolition' || phase === 'proposed') && !opt.alt) { console.error(`--phase ${phase}: name the alternative with --alt NAME (see alt list)`); process.exit(1); }
+  let phaseOpt: DrawingOptions['phase'], phaseHouse: House | undefined;
+  if (phase === 'demolition' || phase === 'proposed') {
+    try {
+      const r = await (await import('./renovation.ts')).renovationFor(file, opt.alt);
+      phaseOpt = phase === 'demolition' ? { view: 'demolition', marks: r.demolish } : { view: 'proposed', marks: r.added };
+      phaseHouse = phase === 'demolition' ? r.existing : r.proposed;
+    } catch (e) { console.error((e as Error).message); process.exit(2); }
+  }
   const loaded = loadHouse(await readFile(file, 'utf8'), { dir: dirname(file), lenient: true });
   if (loaded.problems.length) { console.error(`${file}: ${problemText(loaded.problems)}`); process.exit(2); }
-  const o: DrawingOptions = { floor: opt.floor, title: opt.title };
+  const house = phaseHouse ?? loaded.house;
+  const o: DrawingOptions = { floor: opt.floor, title: opt.title, phase: phaseOpt };
+  if (phase === 'existing' && !opt.note) opt.note = 'Existing';
   if (opt.sheet) o.sheet = opt.sheet.toUpperCase() as DrawingOptions['sheet'];
   if (opt.scale) o.scale = Number(opt.scale.replace(/^1:/, '')) as DrawingOptions['scale'];
   if (opt.orientation) {
@@ -59,6 +81,11 @@ export async function runDrawing(argv: string[]) {
     const bad = ls.filter((l) => !DRAWING_LAYERS.includes(l as DrawingLayer));
     if (bad.length) { console.error(`--layers: unknown ${bad.join(', ')}; use ${DRAWING_LAYERS.join(', ')}`); process.exit(1); }
     o.layers = ls as DrawingLayer[];
+  }
+  if (opt.electrical) {
+    if (opt.floor === 'site') { console.error('--electrical: a floor, not the site'); process.exit(1); }
+    o.electrical = true;
+    o.layers ??= ['rooms', 'walls', 'labels', 'north', 'scalebar'];
   }
   if (toggles.size) {
     const on = new Set<DrawingLayer>(o.layers ?? DEFAULT_LAYERS);
@@ -73,13 +100,13 @@ export async function runDrawing(argv: string[]) {
   if (opt.note) o.note = opt.note;
   if (opt.date) o.date = opt.date;
   let d;
-  try { d = drawingSvg(loaded.house, o); }
+  try { d = drawingSvg(house, o); }
   catch (e) {
     if (e instanceof DrawingFitError) { console.error(e.message); process.exit(3); }
     throw e;
   }
   if (opt.list) {
-    try { await writeFile(resolve(opt.list), measurementCsv(measurementList(loaded.house, opt.floor))); }
+    try { await writeFile(resolve(opt.list), measurementCsv(measurementList(house, opt.floor))); }
     catch (e) { console.error((e as Error).message); process.exit(1); }
   }
   let what = '';

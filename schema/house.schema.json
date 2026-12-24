@@ -572,6 +572,24 @@
      "cut": {
       "type": "number"
      },
+     "dimensions": {
+      "type": "object",
+      "description": "manual changes to the automatic plan dimensions (#229): generated chains are keyed overall:<side>, ext:<side>, open:walls.i (or open:<wall id>), room:<key>:w and room:<key>:d",
+      "additionalProperties": false,
+      "properties": {
+       "hide": {"type": "array", "items": {"type": "string"}, "description": "chain keys not to draw"},
+       "adjust": {"type": "object", "additionalProperties": {"type": "object", "additionalProperties": false, "properties": {
+        "tier": {"type": "integer", "minimum": 0, "maximum": 9, "description": "outside chains: the tier, 0 nearest the building"},
+        "offset": {"type": "number", "description": "metres further out (outside chains) or across (inside chains)"},
+        "at": {"type": "number", "description": "inside chains: where the line is across its run, metres"}}},
+        "description": "chain key -> {tier, offset, at}"},
+       "chains": {"type": "array", "description": "chains of one's own", "items": {"type": "object", "required": ["points"], "additionalProperties": false, "properties": {
+        "key": {"type": "string"},
+        "points": {"type": "array", "minItems": 2, "items": {"type": "array", "items": {"type": "number"}, "minItems": 2, "maxItems": 2}},
+        "side": {"enum": ["n", "s", "e", "w"], "description": "stand outside the building on this side, in its tiers"},
+        "offset": {"type": "number"}}}}
+      }
+     },
      "underlay": {
       "type": "object",
       "description": "a plan image or scan to trace over in the editor. Never part of the built model or exported drawings.",
@@ -857,6 +875,28 @@
            "type": "string",
            "pattern": "^[A-Za-z][\\w-]{0,40}$",
            "description": "a stable name for the wall: commands take it wherever they take a wall like ground.walls[3] (#128). Unique in the house"
+          },
+          "electrical": {
+           "type": "array",
+           "description": "wall-hosted electrical and low-voltage points (B9, #232): switches, outlets, sensors, network, TV and thermostats, placed like openings",
+           "items": {
+            "type": "object",
+            "required": ["type", "offset"],
+            "additionalProperties": false,
+            "properties": {
+             "id": {"type": "string", "pattern": "^[A-Za-z][\\w-]{0,40}$", "description": "a stable name, unique in the house; circuits list points by it (default: its place, ground.walls[3].electrical[0])"},
+             "type": {"enum": ["switch", "outlet", "sensor", "data", "tv", "thermostat"]},
+             "offset": {"type": "number", "description": "metres along the wall from its `from` point to the point's middle"},
+             "height": {"type": "number", "minimum": 0, "description": "mounting height of its middle above the floor (default by type)"},
+             "side": {"enum": ["left", "right", "n", "s", "e", "w"], "description": "the face it is on (default: the inside, or the outside for an outdoor outlet)"},
+             "gang": {"enum": [1, 2], "description": "switch: 1- or 2-gang; outlet: single (1) or double (2)"},
+             "dimmer": {"type": "boolean", "description": "a switch that dims"},
+             "usb": {"type": "boolean", "description": "an outlet with USB"},
+             "outdoor": {"type": "boolean", "description": "an outdoor (IP44) outlet"},
+             "name": {"type": "string"},
+             "entity": {"type": "string", "description": "optional Home Assistant entity; separate from circuits"}
+            }
+           }
           }
          }
         }
@@ -2503,6 +2543,25 @@
      },
      "minItems": 2,
      "maxItems": 3
+    }
+   }
+  },
+  "circuits": {
+   "type": "array",
+   "description": "the fuse box's circuits (B9, #232): which points and lamps each feeds and which switch works which lamps. Independent of Home Assistant bindings",
+   "items": {
+    "type": "object",
+    "required": ["id"],
+    "additionalProperties": false,
+    "properties": {
+     "id": {"type": "string", "pattern": "^[A-Za-z0-9][\\w-]{0,40}$"},
+     "name": {"type": "string"},
+     "fuse": {"type": "number", "minimum": 0, "description": "the fuse, A"},
+     "rcd": {"type": "boolean", "description": "behind a residual-current device"},
+     "phase": {"type": "string", "description": "L1, L2, L3 or 3-phase"},
+     "points": {"type": "array", "items": {"type": "string"}, "description": "ids of electrical points"},
+     "lamps": {"type": "array", "items": {"type": "string"}, "description": "lamps by uid, name or entity"},
+     "switches": {"type": "object", "additionalProperties": {"type": "array", "items": {"type": "string"}}, "description": "{switch point id: [lamps it works]}"}
     }
    }
   },

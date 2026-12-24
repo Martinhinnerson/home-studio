@@ -8,6 +8,7 @@ import { DEFAULTS } from '../normalize.ts';
 import { bearing, geoProblem } from '../geo.ts';
 import { parseLength } from '../units.ts';
 import { buildupRaw, zonesRaw } from '../buildup.ts';
+import { dimensionsRaw } from '../dims-settings.ts';
 
 const isObj = (v: unknown): v is Record<string, any> => !!v && typeof v === 'object' && !Array.isArray(v);
 const r3 = (v: number) => Math.round(v * 1000) / 1000 + 0;
@@ -55,9 +56,9 @@ function put(doc: HouseDocument, path: (string | number)[], value: unknown) {
 // ---- floors ---------------------------------------------------------------------------------------
 
 /** The scalar keys a floor takes besides its lists: [key, kind]. */
-export const FLOOR_FIELDS: Record<string, 'text' | 'z' | 'height' | 'len' | 'facade' | 'facade_from' | 'ceiling' | 'cut' | 'buildup' | 'zones'> = {
+export const FLOOR_FIELDS: Record<string, 'text' | 'z' | 'height' | 'len' | 'facade' | 'facade_from' | 'ceiling' | 'cut' | 'buildup' | 'zones' | 'dims'> = {
   name: 'text', z: 'z', height: 'height', facade: 'facade', facade_from: 'facade_from', ceiling: 'ceiling', cut: 'cut',
-  buildup: 'buildup', buildup_zones: 'zones',
+  buildup: 'buildup', buildup_zones: 'zones', dimensions: 'dims',
   wall: 'len', outer_wall: 'len', sill: 'len', head: 'len', door_height: 'len', door_width: 'len', window_width: 'len',
 };
 
@@ -110,6 +111,7 @@ export function setFloor(doc: HouseDocument, floorId: string, fields: Record<str
       case 'cut': next = len(v, k, { min: 0.1, max: 20 }); break;
       case 'ceiling': next = ceiling(v, heightNow); break;
       case 'buildup': next = buildupRaw(v, 'buildup', (m) => { throw new OpError(m, k); }); break;   // #37
+      case 'dims': next = dimensionsRaw(v, (m) => { throw new OpError(m, k); }); break;   // #229
       case 'zones': next = zonesRaw(v, String(f.id), (m) => { throw new OpError(m, k); }); break;
       default: next = len(v, k, { min: 0.01, max: 20 });
     }

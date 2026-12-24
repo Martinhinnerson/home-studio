@@ -10,12 +10,15 @@ import type { Door, Floor, House, Rect, Side, Wall } from '../core/spec.ts';
 import { planLayers, type Layer } from '../cli/render-plan.ts';
 import { planBounds } from '../app/plan.ts';
 import { featureBounds as featureBox, labelPoint, siteBounds, sitePlanSvg } from '../app/plan-site.ts';
-import { alongWall, wallDims } from '../app/plan-dims.ts';
+import { alongWall } from '../app/plan-dims.ts';
 import type { PlanOpening } from '../app/plan-pick.ts';
 import { project, wallLinesFromWalls, type P, type WallLine } from '../app/snap.ts';
+import { planDimensions, planOpenings, type DimChain, type PlanDims } from '../core/auto-dims.ts';
 import { roomGeometry } from '../geom/room-geometry.ts';
 import { itemFootprint } from '../geom/site-features.ts';
 import { headroomOf } from './headroom.ts';
+import { electricalLayer } from './electrical-plan.ts';
+import type { PhaseMarks } from '../core/renovation.ts';
 
 export type SheetSize = 'A4' | 'A3';
 export type Orientation = 'landscape' | 'portrait';
@@ -45,6 +48,10 @@ export interface DrawingOptions {
   levels?: boolean;          // the title block also gives the floor level and ceiling height (floors)
   note?: string;             // a free line in the title block (e.g. 'Drawn from the model, not measured')
   date?: Date | string;      // the title block's date (default today)
+  electrical?: boolean;      // the electrical plan (#232): points, lamps, switch links, circuits legend (floors only)
+  /** A renovation phase (#231): 'demolition' marks what is demolished (cross-hatched, dashed outline), 'proposed'
+   *  what is new (hatched, heavy solid outline). The marks are on this house's ids (src/core/renovation.ts). */
+  phase?: { view: 'demolition' | 'proposed'; marks: PhaseMarks };
 }
 
 export interface Drawing {
@@ -60,6 +67,12 @@ export interface Drawing {
   fileName: string;          // without extension: house-floor-1-50-a3
   /** House metres (x east, y north) to sheet millimetres (y down). */
   toSheet(p: P): P;
+  /** The automatic dimensions of the floor (with the floor's `dimensions:` applied), when drawn. */
+  dims?: PlanDims;
+  /** Chains not drawn for want of room on the sheet (a small room at a small scale). */
+  dimsDropped?: string[];
+  /** Every figure and label written on the plan, sheet mm, and what it is. */
+  boxes: { what: string; box: Rect }[];
 }
 
 /** The chosen scale leaves the drawing too big for the sheet. `fitsAt`: the most detailed standard
@@ -76,8 +89,8 @@ const FRAME = 10;            // the frame's inset from the sheet edge
 const PAD = 5;               // between the frame and the drawing
 const TB: [number, number] = [100, 30];   // the title block
 const STRIP = TB[1];         // the band along the bottom: title block, scale bar, north arrow
-const ROW1 = 7, ROW2 = 13;   // dimension chains, mm out from the drawing
-const CHAIN_ROOM = 18;       // what the chains take on a side
+const ROW1 = 7, TIER = 6;    // dimension chains: the first tier, mm out from the drawing, and each next one
+const LABEL_ROOM = 5;        // past the outermost chain, for its figures
 const INK = '#1d2321', THIN = '#56605c', DIM = '#1d2321', OPEN = '#0b4f8a', HEAD = '#b5651d';
 
 const f2 = (n: number) => String(Math.round(n * 100) / 100);
@@ -108,15 +121,15 @@ function area(sheet: SheetSize, o: Orientation) {
   return { W, H, x0: FRAME + PAD, y0: FRAME + PAD, x1: W - FRAME - PAD, y1: H - FRAME - STRIP - PAD };
 }
 
-function fits(ext: Rect, r: Reserve, sheet: SheetSize, o: Orientation, scale: number): boolean {
-  const K = 1000 / scale, a = area(sheet, o);
+function fits(ext: Rect, rs: Reserve | ((scale: number) => Reserve), sheet: SheetSize, o: Orientation, scale: number): boolean {
+  const K = 1000 / scale, a = area(sheet, o), r = typeof rs === 'function' ? rs(scale) : rs;
   return (ext[2] - ext[0]) * K + r.w + r.e <= a.x1 - a.x0 && (ext[3] - ext[1]) * K + r.n + r.s <= a.y1 - a.y0;
 }
 
-function choose(ext: Rect, r: Reserve, o: DrawingOptions, sheet: SheetSize, what: string): { scale: DrawingScale; orientation: Orientation } {
+function choose(ext: Rect, rs: (scale: number) => Reserve, o: DrawingOptions, sheet: SheetSize, what: string): { scale: DrawingScale; orientation: Orientation } {
   const orients: Orientation[] = o.orientation ? [o.orientation] : ['landscape', 'portrait'];
   const first = (scales: DrawingScale[], os: Orientation[]) => {
-    for (const s of scales) for (const or of os) if (fits(ext, r, sheet, or, s)) return { scale: s, orientation: or };
+    for (const s of scales) for (const or of os) if (fits(ext, rs, sheet, or, s)) return { scale: s, orientation: or };
     return null;
   };
   if (o.scale) {
@@ -124,7 +137,7 @@ function choose(ext: Rect, r: Reserve, o: DrawingOptions, sheet: SheetSize, what
     const hit = first([o.scale], orients);
     if (hit) return hit;
     const better = first(SCALES.filter((s) => s > o.scale!), orients) ?? (o.orientation ? first(SCALES.filter((s) => s >= o.scale!), ['landscape', 'portrait']) : null);
-    const K = 1000 / o.scale, a = area(sheet, orients[0]);
+    const K = 1000 / o.scale, a = area(sheet, orients[0]), r = rs(o.scale);
     const need = `${Math.round((ext[2] - ext[0]) * K + r.w + r.e)} x ${Math.round((ext[3] - ext[1]) * K + r.n + r.s)} mm`;
     const room = `${Math.round(a.x1 - a.x0)} x ${Math.round(a.y1 - a.y0)} mm`;
     throw new DrawingFitError(`${what} does not fit ${sheet} ${orients.join(' or ')} at 1:${o.scale}: it needs ${need} with its dimensions, ` +
@@ -148,21 +161,6 @@ function inPoly(p: P, pts: readonly (readonly number[])[]): boolean {
 }
 function inRoom(f: Floor, p: P): boolean {
   return f.rooms.some((r) => r.points ? inPoly(p, r.points) : r.rects.some(([x, y, u, v]) => p[0] > x && p[0] < u && p[1] > y && p[1] < v));
-}
-
-/** Each wall's openings as the plan's PlanOpening (metres along the wall line from its `from`). */
-function planOpenings(walls: Wall[], lines: WallLine[]): PlanOpening[] {
-  const out: PlanOpening[] = [];
-  for (const l of lines) {
-    const w = walls[l.index];
-    w.ops.forEach((op, index) => {
-      const at = (u: number): P => w.angle != null ? [w.origin![0] + Math.cos(w.angle * Math.PI / 180) * u, w.origin![1] + Math.sin(w.angle * Math.PI / 180) * u]
-        : w.horiz ? [u, (w.rect[1] + w.rect[3]) / 2] : [(w.rect[0] + w.rect[2]) / 2, u];
-      const ta = project(at(op.a), l).t, tb = project(at(op.b), l).t;
-      out.push({ wall: l.src, index, a: Math.min(ta, tb), b: Math.max(ta, tb), type: op.kind });
-    });
-  }
-  return out;
 }
 
 const SIDES: Record<Side, P> = { n: [0, 1], s: [0, -1], e: [1, 0], w: [-1, 0] };
@@ -261,54 +259,6 @@ class Sheet {
   }
 }
 
-interface Chain { side: Side; row1: number[]; row2: [number, number] }
-
-/** Outer dimension chains of a floor: on each side, the walls seen from that side with their openings
- *  (row 1) and the overall length (row 2); positions along x (n, s) or y (e, w). */
-function floorChains(f: Floor, chained: Set<string>): Chain[] {
-  const straight = f.walls.filter((w) => w.angle == null);
-  const outer = straight.some((w) => w.outer) ? straight.filter((w) => w.outer) : straight;
-  const all = f.walls.some((w) => w.outer) ? f.walls.filter((w) => w.outer) : f.walls;
-  if (!all.length) return [];
-  const lines = wallLinesFromWalls(f.walls), ops = planOpenings(f.walls, lines);
-  const lineOf = new Map(lines.map((l) => [l.index, l]));
-  const ext: Rect = [Math.min(...all.map((w) => w.rect[0])), Math.min(...all.map((w) => w.rect[1])), Math.max(...all.map((w) => w.rect[2])), Math.max(...all.map((w) => w.rect[3]))];
-  const out: Chain[] = [];
-  for (const side of ['s', 'n', 'w', 'e'] as Side[]) {
-    const horiz = side === 's' || side === 'n';
-    const sign = side === 's' || side === 'w' ? -1 : 1;
-    const ax = horiz ? 0 : 1;                 // the axis the chain runs along
-    const cand = outer.filter((w) => w.horiz === horiz);
-    const pos = (w: Wall) => horiz ? (w.rect[1] + w.rect[3]) / 2 : (w.rect[0] + w.rect[2]) / 2;
-    const span = (w: Wall): [number, number] => [w.rect[ax], w.rect[ax + 2]];
-    const seen = cand.filter((w) => {
-      const [a, b] = span(w);
-      let hidden = 0;
-      for (const o of cand) {
-        if (o === w || (pos(o) - pos(w)) * sign <= 1e-3) continue;
-        const [c, d] = span(o);
-        hidden = Math.max(hidden, Math.min(b, d) - Math.max(a, c));
-      }
-      return hidden < (b - a) * 0.5;
-    });
-    const pts: number[] = [ext[ax], ext[ax + 2]];
-    for (const w of seen) {
-      pts.push(...span(w));
-      const l = lineOf.get(f.walls.indexOf(w));
-      if (!l) continue;
-      for (const piece of wallDims(l, lines, ops).chain) {
-        if (piece.opening == null) continue;
-        chained.add(l.src);
-        pts.push(alongWall(l, piece.a)[ax], alongWall(l, piece.b)[ax]);
-      }
-    }
-    pts.sort((p, q) => p - q);
-    const row1 = pts.filter((p, i) => i === 0 || p - pts[i - 1] > 0.004);
-    out.push({ side, row1: row1.length > 2 ? row1 : [], row2: [ext[ax], ext[ax + 2]] });
-  }
-  return out;
-}
-
 /** The building (walls, rooms, stairs) with the furniture drawn at or next to it. Outdoor lamps, garden items and the
  *  like far from the walls would only shrink the plan on the sheet (planBounds counts devices and their symbols too). */
 function buildingBounds(f: Floor): Rect {
@@ -325,6 +275,90 @@ function buildingBounds(f: Floor): Rect {
   return u(boxes);
 }
 
+// --- renovation phases (#231) ------------------------------------------------------------------
+const DEMO = '#b3261e', NEW = '#0b4f8a';
+
+/** Marks of a renovation phase over the plan, in sheet mm. Demolition: walls cross-hatched with a dashed outline,
+ *  removed openings a dashed box with a cross, removed rooms a dashed outline. Proposed: walls hatched one way with a
+ *  heavy solid outline and a light fill, new openings a heavy box, new rooms a heavy outline. The hatching and the
+ *  line style carry the meaning without the colour; a legend says which is which. */
+function phaseOverlay(S: Sheet, f: Floor, ph: NonNullable<DrawingOptions['phase']>, toSheet: (p: P) => P) {
+  const demo = ph.view === 'demolition', col = demo ? DEMO : NEW, kind = demo ? 'demolish' : 'new';
+  const dash = demo ? ' stroke-dasharray="1.2 .8"' : '';
+  const pts = (q: P[]) => q.map((p) => toSheet(p).map(f2).join(',')).join(' ');
+  const lines = wallLinesFromWalls(f.walls), walls = new Set(ph.marks.walls), opens = new Set(ph.marks.openings);
+  const local = (l: WallLine) => {
+    const L = Math.hypot(l.to[0] - l.from[0], l.to[1] - l.from[1]) || 1, u: P = [(l.to[0] - l.from[0]) / L, (l.to[1] - l.from[1]) / L], n: P = [-u[1], u[0]];
+    return { L, at: (s: number, v: number): P => [l.from[0] + u[0] * s + n[0] * v, l.from[1] + u[1] * s + n[1] * v] };
+  };
+  // a band across a wall from s0 to s1 along it, hatched at 45°, one way or both
+  const band = (l: WallLine, s0: number, s1: number, data: string, fill: string, both: boolean, cross = false) => {
+    const { at } = local(l), h = l.thickness / 2 + (cross ? .05 : 0);
+    S.push(`<g data-phase="${kind}" ${data}>`);
+    S.push(`<polygon points="${pts([at(s0, -h), at(s1, -h), at(s1, h), at(s0, h)])}" fill="${fill}" stroke="${col}" stroke-width="${demo ? .35 : .5}"${dash}/>`);
+    const step = .12, span = 2 * h;
+    for (const dir of both ? [1, -1] : [1]) {
+      for (let u = s0 - span; u < s1; u += step) {
+        const a = Math.max(0, (s0 - u) / span), b = Math.min(1, (s1 - u) / span);
+        if (b <= a) continue;
+        const p = (t: number) => at(u + t * span, dir * (t * span - h));
+        S.line(toSheet(p(a)), toSheet(p(b)), .15, col);
+      }
+    }
+    if (cross) { S.line(toSheet(at(s0, -h)), toSheet(at(s1, h)), .25, col); S.line(toSheet(at(s0, h)), toSheet(at(s1, -h)), .25, col); }
+    S.push('</g>');
+  };
+  for (const l of lines) if (walls.has(l.src)) band(l, 0, local(l).L, `data-wall="${esc(l.src)}"`, demo ? '#fff' : '#dbe8f5', demo);
+  for (const op of planOpenings(f.walls, lines)) {
+    const id = `${op.wall}:${op.index}`;
+    if (!opens.has(id) || (!demo && walls.has(op.wall))) continue;   // a new wall's openings are part of it
+    const l = lines.find((x) => x.src === op.wall)!;
+    if (demo) band(l, op.a, op.b, `data-opening="${esc(id)}"`, 'none', false, true);
+    else {
+      const { at } = local(l), h = l.thickness / 2 + .06;
+      S.push(`<polygon data-phase="new" data-opening="${esc(id)}" points="${pts([at(op.a, -h), at(op.b, -h), at(op.b, h), at(op.a, h)])}" fill="none" stroke="${NEW}" stroke-width=".6"/>`);
+    }
+  }
+  const rooms = new Set(ph.marks.rooms);
+  for (const r of f.rooms) {
+    if (!rooms.has(`${f.id}/${r.key}`)) continue;
+    const outlines: P[][] = r.points ? [r.points as P[]] : r.rects.map(([x, y, u, v]) => [[x, y], [u, y], [u, v], [x, v]] as P[]);
+    for (const q of outlines) S.push(`<polygon data-phase="${kind}" data-room-phase="${esc(r.key)}" points="${pts(q)}" fill="none" stroke="${col}" stroke-width="${demo ? .3 : .45}"${demo ? ' stroke-dasharray="3 1.5"' : ''}/>`);
+  }
+  const items = new Set(ph.marks.items);
+  for (const it of f.furniture) {
+    if (!items.has(it.src)) continue;
+    const b: Rect | undefined = it.rect ?? (it.at ? [it.at[0] - .3, it.at[1] - .3, it.at[0] + .3, it.at[1] + .3] : undefined);
+    if (b) S.push(`<polygon data-phase="${kind}" data-item="${esc(it.src)}" points="${pts([[b[0], b[1]], [b[2], b[1]], [b[2], b[3]], [b[0], b[3]]])}" fill="none" stroke="${col}" stroke-width=".3"${dash}/>`);
+  }
+  // the legend, top left inside the frame
+  const x = FRAME + 3, y = FRAME + 9;
+  S.push(`<g data-phase-legend="${ph.view}">`);
+  S.push(`<rect x="${x}" y="${y - 2.6}" width="9" height="3.4" fill="${demo ? '#fff' : '#dbe8f5'}" stroke="${col}" stroke-width="${demo ? .35 : .5}"${dash}/>`);
+  for (let i = 0; i < 5; i++) {
+    S.line([x + i * 2, y + .8], [x + i * 2 + 1.6, y - 2.6], .15, col);
+    if (demo) S.line([x + i * 2, y - 2.6], [x + i * 2 + 1.6, y + .8], .15, col);
+  }
+  S.text([x + 11, y], demo ? 'To be demolished (dashed, cross-hatched); new work not shown' : 'New (heavy outline, hatched); demolished work not shown', 2.4, { anchor: 'start', fill: INK });
+  S.push('</g>');
+}
+
+/** The floor without the door leaves and swings of the openings a demolition removes (#231): those are drawn as a
+ *  dashed crossed box by phaseOverlay, not as a working door. The wall keeps its gap, as it stands today. */
+function withoutRemovedDoors(f: Floor, marks: PhaseMarks): Floor {
+  const removed = new Set([...marks.openings, ...marks.walls.flatMap((src) => (f.walls.find((w) => w.src === src)?.ops ?? []).map((_, i) => `${src}:${i}`))]);
+  if (!removed.size) return f;
+  const lines = wallLinesFromWalls(f.walls), ops = planOpenings(f.walls, lines).filter((o) => removed.has(`${o.wall}:${o.index}`));
+  const doors = f.doors.filter((d) => {
+    const wallSrc = d.src.slice(0, d.src.lastIndexOf('.openings['));
+    const l = lines.find((x) => x.src === wallSrc);
+    if (!l) return true;
+    const mid: P = [(d.hinge[0] + d.free[0]) / 2, (d.hinge[1] + d.free[1]) / 2], t = project(mid, l).t;
+    return !ops.some((o) => o.wall === wallSrc && t >= o.a - 1e-3 && t <= o.b + 1e-3);
+  });
+  return doors.length === f.doors.length ? f : { ...f, doors };
+}
+
 export function drawingSvg(house: House, opts: DrawingOptions = {}): Drawing {
   const sheet = opts.sheet ?? 'A3';
   if (!SHEETS[sheet]) throw Error(`Sheet '${sheet}': use A4 or A3`);
@@ -334,26 +368,41 @@ export function drawingSvg(house: House, opts: DrawingOptions = {}): Drawing {
   const site = opts.floor === 'site';
   const floor = site ? undefined : opts.floor ? house.floors.find((f) => f.id === opts.floor) : house.floors[0];
   if (!site && !floor) throw Error(`No floor '${opts.floor}'; floors: ${house.floors.map((f) => f.id).join(', ')}, site`);
-  const floorName = site ? 'Site plan' : floor!.name || floor!.id;
+  const elec = !site && !!opts.electrical;
+  const floorName = site ? 'Site plan' : (floor!.name || floor!.id) + (elec ? ' · Electrical' : '');
   const title = opts.title ?? (house.name || 'House');
 
   // what has to fit, metres, and the room the chains take round it, mm
   const dims = layers.has('dims');
-  const chained = new Set<string>();
-  let ext: Rect, chains: Chain[] = [];
+  let ext: Rect, plan: PlanDims | null = null, chains: DimChain[] = [];
   if (site) {
     ext = siteBounds(house);
     const [px0, py0, px1, py1] = house.site.plot, fp = house.site.footprint;
     const xs = [px0, fp[0], fp[2], px1].sort((a, b) => a - b), ys = [py0, fp[1], fp[3], py1].sort((a, b) => a - b);
-    if (dims) chains = [{ side: 's', row1: xs, row2: [px0, px1] }, { side: 'w', row1: ys, row2: [py0, py1] }];
+    if (dims) chains = [
+      { key: 'site:s', kind: 'exterior', axis: 0, pts: xs, side: 's', tier: 0, offset: 0, source: [] },
+      { key: 'site:overall:s', kind: 'overall', axis: 0, pts: [px0, px1], side: 's', tier: 1, offset: 0, source: [] },
+      { key: 'site:w', kind: 'exterior', axis: 1, pts: ys, side: 'w', tier: 0, offset: 0, source: [] },
+      { key: 'site:overall:w', kind: 'overall', axis: 1, pts: [py0, py1], side: 'w', tier: 1, offset: 0, source: [] },
+    ];
   } else {
     ext = buildingBounds(floor!);
-    if (dims) chains = floorChains(floor!, chained);
+    if (dims) { plan = planDimensions(floor!); chains = plan.chains; }
   }
-  const has = (s: Side) => chains.some((c) => c.side === s);
-  const reserve: Reserve = { n: has('n') ? CHAIN_ROOM : 4, e: has('e') ? CHAIN_ROOM : 4, s: has('s') ? CHAIN_ROOM : 4, w: has('w') ? CHAIN_ROOM : 4 };
+  const chained = plan?.chained ?? new Set<string>();
+  const outside = chains.filter((c) => c.side);
+  // each side: its tiers, and the furthest offset a person gave a chain there
+  const reserveAt = (scale: number): Reserve => {
+    const r = { n: 4, e: 4, s: 4, w: 4 };
+    for (const c of outside) {
+      const need = ROW1 + TIER * c.tier! + Math.max(0, c.offset) * 1000 / scale + LABEL_ROOM + 1;
+      r[c.side!] = Math.max(r[c.side!], need);
+    }
+    return r;
+  };
   const what = site ? 'The site' : `Floor '${floor!.id}'`;
-  const { scale, orientation } = choose(ext, reserve, opts, sheet, what);
+  const { scale, orientation } = choose(ext, reserveAt, opts, sheet, what);
+  const reserve = reserveAt(scale);
   const K = 1000 / scale;
   const a = area(sheet, orientation), W = a.W, H = a.H;
   // centre the plan and its chains in the drawing area
@@ -361,6 +410,18 @@ export function drawingSvg(house: House, opts: DrawingOptions = {}): Drawing {
   const left = (a.x0 + a.x1 - bw) / 2 + reserve.w, top = (a.y0 + a.y1 - bh) / 2 + reserve.n;
   const ox = left - ext[0] * K, oy = top + ext[3] * K;
   const toSheet = (p: P): P => [ox + p[0] * K, oy - p[1] * K];
+  // what is written on the sheet so far, mm: figures and chains keep clear of it
+  const boxes: { what: string; box: Rect }[] = [];
+  const clear = (b: Rect, lines = true) => !boxes.some(({ what, box: r }) => (lines || !what.startsWith('line ')) && r[0] < b[2] && b[0] < r[2] && r[1] < b[3] && b[1] < r[3]);
+  const textBox = (at: P, s: string, size: number, rot = 0, anchor: 'middle' | 'start' = 'middle', bold = false): Rect => {
+    const w = textWidth(s, size, bold), x0 = anchor === 'middle' ? -w / 2 : 0;
+    // baseline at `at`; the box from the cap height to a little under the baseline
+    const r: Rect = [x0, -size * .75, x0 + w, size * .22];
+    if (!rot) return [at[0] + r[0], at[1] + r[1], at[0] + r[2], at[1] + r[3]];
+    const c = Math.cos(rot * Math.PI / 180), sn = Math.sin(rot * Math.PI / 180);
+    const ps = [[r[0], r[1]], [r[2], r[1]], [r[0], r[3]], [r[2], r[3]]].map(([x, y]) => [at[0] + x * c - y * sn, at[1] + x * sn + y * c]);
+    return [Math.min(...ps.map((p) => p[0])), Math.min(...ps.map((p) => p[1])), Math.max(...ps.map((p) => p[0])), Math.max(...ps.map((p) => p[1]))];
+  };
   const S = new Sheet();
   const ts = scale <= 50 ? 1 : scale <= 100 ? .85 : .75;     // text a little smaller at smaller scales
 
@@ -368,8 +429,9 @@ export function drawingSvg(house: House, opts: DrawingOptions = {}): Drawing {
   // the plan, in house metres
   const planLayer = (['rooms', 'walls', 'furniture'] as Layer[]).filter((l) => layers.has(l as DrawingLayer));
   const body = site ? sitePlanSvg(house, { house: layers.has('rooms') || layers.has('walls'), items: layers.has('furniture'), labels: false })
-    : planLayers(floor!, planLayer);
+    : planLayers(opts.phase?.view === 'demolition' ? withoutRemovedDoors(floor!, opts.phase.marks) : floor!, planLayer);
   S.push(`<g data-plan="${site ? 'site' : floor!.id}" transform="translate(${f2(ox)} ${f2(oy)}) scale(${K})">${body}</g>`);
+  if (!site && opts.phase) phaseOverlay(S, floor!, opts.phase, toSheet);
 
   // under a sloping ceiling, a dashed line where the headroom is 1.9 m (with the rooms' areas, below)
   const headroom = !site && layers.has('areas') ? headroomOf(floor!, house) : null;
@@ -409,6 +471,7 @@ export function drawingSvg(house: House, opts: DrawingOptions = {}): Drawing {
       const at = toSheet([mid[0] + n[0] * side * off, mid[1] + n[1] * side * off]);
       let rot = -Math.atan2(l.to[1] - l.from[1], l.to[0] - l.from[0]) * 180 / Math.PI;
       if (rot <= -90) rot += 180; if (rot > 90) rot -= 180;
+      boxes.push({ what: `opening ${op.wall}:${op.index}`, box: textBox(at, lengthText(op.b - op.a, units), size, rot) });
       S.text(at, lengthText(op.b - op.a, units), size, { fill: OPEN, rot, halo: true, data: `data-opening="${esc(op.wall)}:${op.index}"` });
     }
   }
@@ -423,6 +486,7 @@ export function drawingSvg(house: House, opts: DrawingOptions = {}): Drawing {
       const l = lines.find((x) => x.src === op.wall)!, mid = alongWall(l, (op.a + op.b) / 2), at = toSheet(mid);
       let rot = -Math.atan2(l.to[1] - l.from[1], l.to[0] - l.from[0]) * 180 / Math.PI;
       if (rot <= -90) rot += 180; if (rot > 90) rot -= 180;
+      boxes.push({ what: `code ${code}`, box: textBox([at[0], at[1] + size * .35], code, size, rot, 'middle', true) });
       S.text([at[0], at[1] + size * .35], code, size, { weight: 700, fill: OPEN, rot, halo: true, data: `data-code="${code}"` });
     }
   }
@@ -442,6 +506,7 @@ export function drawingSvg(house: House, opts: DrawingOptions = {}): Drawing {
         const plate = Math.max(names ? textWidth(name, size, true) : 0, areas ? textWidth(areaText, size * .8) : 0, textWidth(usableText, size * .7), textWidth(sizeText, size * .7)) + 2;
         const top = names ? at[1] - size * 1.05 : at[1] - size * .5, h = (names && areas ? size * 2.35 : names ? size * 1.4 : size * 1.1) + (sizeText ? size * .9 : 0) + (usableText ? size * .9 : 0);
         S.push(`<rect x="${f2(at[0] - plate / 2)}" y="${f2(top)}" width="${f2(plate)}" height="${f2(h)}" rx=".6" fill="#fff" fill-opacity=".85"/>`);
+        boxes.push({ what: `room ${room.key}`, box: [at[0] - plate / 2, top, at[0] + plate / 2, top + h] });
         if (names) S.text([at[0], at[1] - size * .1], name, size, { weight: 700, halo: true, data: `data-room="${esc(room.key)}"` });
         if (areas) S.text([at[0], at[1] + (names ? size * 1.05 : size * .3)], areaText, size * .8, { halo: true, data: `data-area="${esc(room.key)}"` });
         const sizeY = at[1] + (names ? size * 1.95 : size * 1.2);
@@ -456,6 +521,7 @@ export function drawingSvg(house: House, opts: DrawingOptions = {}): Drawing {
         const w = textWidth(name, sz, !!weight) + 1, box: Rect = [at[0] - w / 2, at[1] - sz, at[0] + w / 2, at[1] + sz * .35];
         if (placed.some((r) => r[0] < box[2] && box[0] < r[2] && r[1] < box[3] && box[1] < r[3])) return;
         placed.push(box);
+        boxes.push({ what: `label ${name}`, box });
         S.text(at, name, sz, { weight, halo: true, fill: weight ? INK : '#2f4a3c' });
       };
       const fp = house.site.footprint;
@@ -476,39 +542,92 @@ export function drawingSvg(house: House, opts: DrawingOptions = {}): Drawing {
     }
   }
 
-  // the dimension chains
+  // the electrical plan's symbols over the plan; its legend goes in the bottom band, after the scale bar
+  const elecLayer = elec ? electricalLayer(house, floor!, toSheet, ts) : null;
+  if (elecLayer) S.push(elecLayer.plan);
+
+  // the dimension chains: outside ones in their tiers, then the rooms' inside, clear of the labels
   const dimSize = 2.1 * ts;
-  for (const ch of chains) {
-    const horiz = ch.side === 's' || ch.side === 'n';
-    const edge = ch.side === 's' ? toSheet([0, ext[1]])[1] : ch.side === 'n' ? toSheet([0, ext[3]])[1] : ch.side === 'w' ? toSheet([ext[0], 0])[0] : toSheet([ext[2], 0])[0];
-    const out = ch.side === 's' || ch.side === 'e' ? 1 : -1;
-    for (const [row, pts, kind] of [[ROW1, ch.row1, 'chain'], [ROW2, ch.row2, 'overall']] as [number, number[], string][]) {
-      if (pts.length < 2) continue;
-      const off = edge + out * row;
-      const P2 = (t: number): P => horiz ? [toSheet([t, 0])[0], off] : [off, toSheet([0, t])[1]];
-      S.push(`<g data-dim="${kind}" data-side="${ch.side}">`);
-      S.line(P2(pts[0]), P2(pts[pts.length - 1]), .18, DIM);
-      for (const t of pts) {
-        const p = P2(t);
-        const e0 = edge + out * (row === ROW1 ? 2 : ROW1 + 1.5), e1 = off + out * 1.5;
-        S.line(horiz ? [p[0], e0] : [e0, p[1]], horiz ? [p[0], e1] : [e1, p[1]], .13, THIN);
-        S.line([p[0] - .9, p[1] + .9], [p[0] + .9, p[1] - .9], .35, DIM);      // a 45° tick
+  const tick = (p: P) => S.line([p[0] - .9, p[1] + .9], [p[0] + .9, p[1] - .9], .35, DIM);      // a 45° tick
+  const attrs = (c: DimChain) => `data-dim="${c.kind === 'openings' || c.kind === 'exterior' ? 'chain' : c.kind}" data-key="${esc(c.key)}"${c.tier !== undefined ? ` data-tier="${c.tier}"` : ''}`;
+  /** The figures of a chain whose line runs from P2(pts[0]) to P2(pts[last]); `nearSide` is the side of
+   *  the line its figures go first (-1 above / left). Each one where it is clear of what is there. */
+  const figures = (c: DimChain, P2: (t: number) => P, horiz: boolean, nearSide: 1 | -1) => {
+    for (let i = 0; i + 1 < c.pts.length; i++) {
+      const len = c.pts[i + 1] - c.pts[i], p = P2(c.pts[i]), q = P2(c.pts[i + 1]);
+      const room = Math.abs(horiz ? q[0] - p[0] : q[1] - p[1]), label = lengthText(len, units);
+      const m: P = [(p[0] + q[0]) / 2, (p[1] + q[1]) / 2], w = textWidth(label, dimSize) + 1;
+      const weight = c.kind === 'overall' ? 700 : undefined;
+      // above the line where the piece has room for it, else beside; then pushed along, past a neighbour
+      const fits = w <= room;
+      const acrossOf = (sd: number) => sd < 0 ? -.8 : dimSize + .7;
+      const tries: [number, number][] = [];
+      for (const sd of fits ? [nearSide, -nearSide] : [-nearSide, nearSide]) tries.push([sd, 0]);
+      for (const k of [1, -1, 2, -2]) for (const sd of [-nearSide, nearSide]) tries.push([sd, k * (Math.max(w, room) / 2 + w / 2 + .3)]);
+      let pick: { at: P; box: Rect } | null = null;
+      for (const [sd, along] of tries) {
+        const across = acrossOf(sd);
+        const at: P = horiz ? [m[0] + along, m[1] + across] : [m[0] + across, m[1] - along];
+        const box = textBox(at, label, dimSize, horiz ? 0 : -90, 'middle', !!weight);
+        if (clear(box)) { pick = { at, box }; break; }
+        pick ??= { at, box };
       }
-      let prevOut = false;
-      for (let i = 0; i + 1 < pts.length; i++) {
-        const len = pts[i + 1] - pts[i], p = P2(pts[i]), q = P2(pts[i + 1]);
-        const room = Math.abs(horiz ? q[0] - p[0] : q[1] - p[1]), label = lengthText(len, units);
-        const m: P = [(p[0] + q[0]) / 2, (p[1] + q[1]) / 2];
-        // too short for its figure: on the line's other side, unless the short piece before it is there
-        const beside: boolean = textWidth(label, dimSize) + 1 > room && !prevOut;
-        prevOut = beside;
-        const across = beside ? dimSize + .7 : -.8;           // below / right of the line, else above / left
-        const data = `data-len="${Math.round(len * 1000)}"`, weight = kind === 'overall' ? 700 : undefined;
-        if (horiz) S.text([m[0], m[1] + across], label, dimSize, { weight, data });
-        else S.text([m[0] + across, m[1]], label, dimSize, { weight, rot: -90, data });
-      }
-      S.push('</g>');
+      boxes.push({ what: `dim ${c.key}`, box: pick!.box });
+      S.text(pick!.at, label, dimSize, { weight, rot: horiz ? undefined : -90, data: `data-len="${Math.round(len * 1000)}"` });
     }
+  };
+  for (const c of outside.sort((p, q) => p.tier! - q.tier!)) {
+    const side = c.side!, horiz = side === 's' || side === 'n';
+    const edge = side === 's' ? toSheet([0, ext[1]])[1] : side === 'n' ? toSheet([0, ext[3]])[1] : side === 'w' ? toSheet([ext[0], 0])[0] : toSheet([ext[2], 0])[0];
+    const out = side === 's' || side === 'e' ? 1 : -1;
+    const row = ROW1 + TIER * c.tier! + c.offset * K;
+    const off = edge + out * row;
+    const P2 = (t: number): P => horiz ? [toSheet([t, 0])[0], off] : [off, toSheet([0, t])[1]];
+    S.push(`<g ${attrs(c)} data-side="${side}">`);
+    S.line(P2(c.pts[0]), P2(c.pts[c.pts.length - 1]), .18, DIM);
+    const e0 = edge + out * (c.tier === 0 ? 2 : ROW1 + TIER * (c.tier! - 1) + 1.5), e1 = off + out * 1.5;
+    for (const t of c.pts) {
+      const p = P2(t);
+      S.line(horiz ? [p[0], e0] : [e0, p[1]], horiz ? [p[0], e1] : [e1, p[1]], .13, THIN);
+      tick(p);
+    }
+    figures(c, P2, horiz, -1);
+    S.push('</g>');
+  }
+  const dropped: string[] = [];
+  for (const c of chains.filter((x) => !x.side)) {
+    const horiz = c.axis === 0, len = (c.pts[c.pts.length - 1] - c.pts[0]) * K;
+    const label = lengthText(c.pts[c.pts.length - 1] - c.pts[0], units);
+    if (c.kind === 'room' && textWidth(label, dimSize) + 2 > len) { dropped.push(c.key); continue; }   // too small a room on this sheet
+    // where across the room: the chain's own place, else the first that is clear of the labels
+    const lo = c.range?.[0] ?? c.at!, hi = c.range?.[1] ?? c.at!;
+    const cands = c.fixed || !c.range ? [c.at! + c.offset]
+      : [.25, .75, .15, .85, .4, .6, .1, .9].map((k) => horiz ? hi - (hi - lo) * k : lo + (hi - lo) * k);
+    let done = false;
+    for (const at of cands) {
+      const P2 = (t: number): P => toSheet(horiz ? [t, at] : [at, t]);
+      const a0 = P2(c.pts[0]), a1 = P2(c.pts[c.pts.length - 1]);
+      const lineBox: Rect = [Math.min(a0[0], a1[0]) - .9, Math.min(a0[1], a1[1]) - .9, Math.max(a0[0], a1[0]) + .9, Math.max(a0[1], a1[1]) + .9];
+      const mids = c.pts.slice(1).map((t, i) => P2((t + c.pts[i]) / 2));
+      const labelBoxes = c.pts.slice(1).map((t, i) => {
+        const fig = lengthText(t - c.pts[i], units), m = mids[i];
+        return textBox(horiz ? [m[0], m[1] - .8] : [m[0] - .8, m[1]], fig, dimSize, horiz ? 0 : -90);
+      });
+      if (!c.fixed && (!clear(lineBox, false) || !labelBoxes.every((b) => clear(b)))) continue;
+      S.push(`<g ${attrs(c)}>`);
+      S.line(a0, a1, .15, DIM);
+      for (const t of c.pts) tick(P2(t));
+      c.pts.slice(1).forEach((t, i) => {
+        const m = mids[i], fig = lengthText(t - c.pts[i], units);
+        boxes.push({ what: `dim ${c.key}`, box: labelBoxes[i] });
+        S.text(horiz ? [m[0], m[1] - .8] : [m[0] - .8, m[1]], fig, dimSize, { rot: horiz ? undefined : -90, halo: true, data: `data-len="${Math.round((t - c.pts[i]) * 1000)}"` });
+      });
+      boxes.push({ what: `line ${c.key}`, box: lineBox });
+      S.push('</g>');
+      done = true;
+      break;
+    }
+    if (!done) dropped.push(c.key);
   }
 
   // the frame and the title block
@@ -524,7 +643,8 @@ export function drawingSvg(house: House, opts: DrawingOptions = {}): Drawing {
   S.text([tx + 3, ty + 7.4], title, tsz, { weight: 700, anchor: 'start', data: 'data-tb="title"' });
   S.text([tx + 3, ty + 17], floorName, 3.4, { weight: 600, anchor: 'start', data: 'data-tb="floor"' });
   S.text([tx + 61, ty + 17], `Scale 1:${scale}`, 3.2, { weight: 600, anchor: 'start', data: 'data-tb="scale"' });
-  const extra = [opts.levels && floor ? `Level ${floor.z >= 0 ? '+' : ''}${floor.z.toFixed(2)} m · height ${floor.height.toFixed(2)} m` : '', opts.note ?? ''].filter(Boolean).join(' · ');
+  const phaseNote = opts.phase ? (opts.phase.view === 'demolition' ? 'Demolition plan' : 'Proposed plan') : '';
+  const extra = [phaseNote, opts.levels && floor ? `Level ${floor.z >= 0 ? '+' : ''}${floor.z.toFixed(2)} m · height ${floor.height.toFixed(2)} m` : '', opts.note ?? ''].filter(Boolean).join(' · ');
   S.text([tx + 3, extra ? ty + 24.4 : ty + 26.5], dateText(opts.date), 2.6, { anchor: 'start', data: 'data-tb="date"' });
   if (extra) {
     let nsz = 2.2;
@@ -559,9 +679,14 @@ export function drawingSvg(house: House, opts: DrawingOptions = {}): Drawing {
     S.text([sx, sy + 6], `1:${scale}`, 2.4, { anchor: 'start', weight: 600 });
   }
 
+  if (elecLayer) {
+    const lx = FRAME + 22 + (scale === 50 ? 3 : 5) * (({ 50: 1, 100: 1, 200: 2, 500: 5 } as Record<number, number>)[scale] * K) + 12;
+    S.push(elecLayer.legend(lx, H - FRAME - STRIP, tx - 3 - lx, STRIP));
+  }
+
   const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${W}mm" height="${H}mm" viewBox="0 0 ${W} ${H}" font-family="sans-serif" ` +
     `data-scale="${scale}" data-sheet="${sheet}" data-orientation="${orientation}">\n` +
     `<title>${esc(`${title} · ${floorName} · 1:${scale}`)}</title>\n${S.parts.join('\n')}\n</svg>\n`;
-  const fileName = [slug(title) || 'house', slug(site ? 'site' : floor!.id) || 'floor', '1', String(scale), sheet.toLowerCase()].join('-');
-  return { svg, width: W, height: H, sheet, orientation, scale, floor: site ? 'site' : floor!.id, floorName, title, fileName, toSheet };
+  const fileName = [slug(title) || 'house', slug(site ? 'site' : floor!.id) || 'floor', ...(elec ? ['electrical'] : []), '1', String(scale), sheet.toLowerCase()].join('-');
+  return { svg, width: W, height: H, sheet, orientation, scale, floor: site ? 'site' : floor!.id, floorName, title, fileName, toSheet, boxes, ...(plan ? { dims: plan, dimsDropped: dropped } : {}) };
 }

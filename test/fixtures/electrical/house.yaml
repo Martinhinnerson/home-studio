@@ -1,0 +1,65 @@
+# A fictional cottage for the electrical layout (#232): points on walls, lamps, circuits.
+house: Electric Cottage
+site: {ground: false}
+grid: {at: [0.6, 0.4, 1.6], floor: ground}
+floors:
+  - id: ground
+    z: 0
+    walls:
+      - from: [0, 0]
+        to: [8, 0]
+        outer: true
+        out: s
+        openings:
+          - {type: door, offset: 1.2, width: 0.9}
+          - {type: window, offset: 4.5, width: 1.4}
+        electrical:
+          - {id: sw-hall, type: switch, offset: 2.4, gang: 2}
+          - {id: o-hall, type: outlet, offset: 3.4}
+          - {id: o-porch, type: outlet, offset: 0.6, outdoor: true, height: 0.6}
+          - {id: o-kitchen1, type: outlet, offset: 6.6, gang: 2, height: 1.1, usb: true}
+      - from: [8, 0]
+        to: [8, 6]
+        outer: true
+        out: e
+        electrical:
+          - {id: th-kitchen, type: thermostat, offset: 1.0}
+          - {id: o-kitchen2, type: outlet, offset: 2.2, gang: 2, height: 1.1}
+      - from: [8, 6]
+        to: [0, 6]
+        outer: true
+        out: n
+        openings:
+          - {type: window, offset: 2.0, width: 1.6}
+        electrical:
+          - {id: o-sofa, type: outlet, offset: 4.4, gang: 2}
+          - {id: tv-living, type: tv, offset: 6.2}
+          - {id: net-living, type: data, offset: 6.6, gang: 2}
+          - {id: o-tv, type: outlet, offset: 5.8, gang: 2}
+      - from: [0, 6]
+        to: [0, 0]
+        outer: true
+        out: w
+        electrical:
+          - {id: o-reading, type: outlet, offset: 2.5}
+          - {id: pir-hall, type: sensor, offset: 5.0}
+      - from: [5, 0]
+        to: [5, 6]
+        openings:
+          - {type: open, offset: 2.6, width: 1.0}
+        electrical:
+          - {id: sw-kitchen, type: switch, offset: 2.3, side: e, dimmer: true}
+          - {id: sw-living, type: switch, offset: 3.8, side: w, dimmer: true}
+          - {id: o-desk, type: outlet, offset: 5.0, side: w}
+    rooms:
+      - {key: living, name: Living room, rects: [[0, 0, 5, 6]]}
+      - {key: kitchen, name: Kitchen, rects: [[5, 0, 8, 6]]}
+    lamps:
+      - {entity: light.living_ceiling, kind: ceiling, at: [2.5, 3.5]}
+      - {entity: light.hall, kind: ceiling, at: [1.6, 1.0]}
+      - {entity: light.kitchen_spots, kind: spots, points: [[6.0, 2.0], [7.0, 2.0], [6.0, 4.0], [7.0, 4.0]]}
+      - {entity: light.porch, kind: lantern, at: [0.6, -0.2], out: s, z: 2.0}
+circuits:
+  - {id: W1, name: Living room, fuse: 10, rcd: true, phase: L1, points: [o-sofa, o-tv, o-reading, o-desk, o-hall], lamps: [living_ceiling, hall], switches: {sw-living: [living_ceiling], sw-hall: [hall, porch]}}
+  - {id: W2, name: Kitchen, fuse: 16, rcd: true, phase: L2, points: [o-kitchen1, o-kitchen2, th-kitchen, sw-kitchen], lamps: [light.kitchen_spots], switches: {sw-kitchen: [kitchen_spots]}}
+  - {id: W3, name: Outdoor, fuse: 10, phase: L3, points: [o-porch], lamps: [porch]}

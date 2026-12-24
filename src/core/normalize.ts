@@ -4,8 +4,10 @@
 // uids, slug): the same uids, the same `src` strings, the same defaults. Runs in Bun and the browser.
 
 import { HiddenError, parseHidden } from './hidden.ts';
+import { ElectricalError, parseCircuits, parsePoints } from './electrical.ts';
 import { checkMarks, MarkError } from './certainty-format.ts';
 import { underlayPathProblem, UNDERLAY_OPACITY } from './underlay.ts';
+import { dimsSettings } from './dims-settings.ts';
 import { lightingProblem } from '../geom/photometry.ts';
 import { addWells } from '../geom/stairwell.ts';
 import { soilWarnings } from '../geom/settle.ts';
@@ -190,6 +192,26 @@ function defaultName(entry: Record<string, any>, lst: string): string {
 
 function hiddenOf(list: unknown, floor: string, seen: Set<string>) {
   try { return parseHidden(list, floor, seen); } catch (e) { if (e instanceof HiddenError) throw new HouseError(e.message); throw e; }
+}
+
+/** A floor's wall-hosted electrical points (#232); ids unique across the house. */
+function electricalOf(rawWalls: unknown, walls: Wall[], floor: string, height: number, seen: Map<string, string>) {
+  if (!Array.isArray(rawWalls)) return [];
+  try {
+    return rawWalls.flatMap((w: any, i: number) => {
+      if (!isObj(w) || w.electrical === undefined || w.electrical === null) return [];
+      const pts = parsePoints(w.electrical, walls[i], { id: floor, height });
+      for (const p of pts) {
+        if (seen.has(p.id)) throw new HouseError(`${p.src}: id '${p.id}' is given twice (also ${seen.get(p.id)})`);
+        seen.set(p.id, p.src);
+      }
+      return pts;
+    });
+  } catch (e) { if (e instanceof ElectricalError) throw new HouseError(e.message); throw e; }
+}
+
+function circuitsOf(raw: unknown) {
+  try { return parseCircuits(raw); } catch (e) { if (e instanceof ElectricalError) throw new HouseError(e.message); throw e; }
 }
 
 /** The key of one movable thing in uids(): "<section>|<list>|<index>". */
@@ -967,6 +989,7 @@ export function normalize(raw: unknown, opts: NormalizeOptions = {}): House {
   if (styleProblems.length) throw new HouseError(styleProblems.join('\n'));
 
   const hiddenSeen = new Set<string>();
+  const pointSeen = new Map<string, string>();
   const outFloors: Floor[] = floors.map((fl: any, k: number) => {
     if (!isObj(fl)) throw new HouseError(`floor ${k + 1} must be a mapping`);
     if (!has(fl, 'id')) throw new HouseError(`floor ${k + 1} needs an id (basement, ground, upper ...)`);
@@ -974,6 +997,7 @@ export function normalize(raw: unknown, opts: NormalizeOptions = {}): House {
     const fd: FloorDefaults = { ...d };
     for (const x of ['wall', 'outer_wall', 'sill', 'head', 'door_height', 'cut', 'height'] as const) if (has(fl, x)) (fd as any)[x] = fl[x];
     const built = (Array.isArray(fl.walls) ? fl.walls : []).map((w: unknown, i: number) => wall(w, i, id, fd, localStyles));
+    const electrical = electricalOf(fl.walls, built.map((b: [Wall, Door[]]) => b[0]), id, num(fd.height, `floor ${id} height`), pointSeen);
     const z = num(get(fl, 'z', 0), `floor ${id} z`);
     const building = buildingOf(fl, id);           // a detached building's floor (#122): it has a façade down to the garden
     let facade = has(fl, 'facade') ? fl.facade : z >= (building ? Number(site0.grade ?? 0) - 1e-6 : 0) ? get(house, 'facade', 'brick') : false;
@@ -998,10 +1022,12 @@ export function normalize(raw: unknown, opts: NormalizeOptions = {}): House {
       ...(Array.isArray(fl.balconies) && fl.balconies.length ? { balconies: fl.balconies.map((b: unknown, i: number) => balcony(b, i, id)) } : {}),
       ...(Array.isArray(fl.blocks) && fl.blocks.length ? { blocks: fl.blocks.map((b: unknown, i: number) => block(b, i, id)) } : {}),
       ...(has(fl, 'underlay') && fl.underlay !== null ? { underlay: underlayOf(fl.underlay, id) } : {}),
+      ...(has(fl, 'dimensions') && fl.dimensions !== null ? { dimensions: dimsSettings(fl.dimensions, (Array.isArray(fl.walls) ? fl.walls : []).map((w: any) => isObj(w) && typeof w.id === 'string' ? w.id : undefined), (m) => { throw new HouseError(`floor ${id}: ${m}`); }) } : {}),
       ...(has(fl, 'buildup') && fl.buildup !== null ? { buildup: buildupOf(fl.buildup, `floor ${id} buildup`, (m) => { throw new HouseError(m); }) } : {}),
       ...(has(fl, 'buildup_zones') && fl.buildup_zones !== null && !(Array.isArray(fl.buildup_zones) && !fl.buildup_zones.length)
         ? { buildup_zones: zonesOf(fl.buildup_zones, id, (m) => { throw new HouseError(m); }) } : {}),
       ...(Array.isArray(fl.hidden) && fl.hidden.length ? { hidden: hiddenOf(fl.hidden, id, hiddenSeen) } : {}),
+      ...(electrical.length ? { electrical } : {}),
       furniture: items(fl.furniture, id, 'furniture', ids, `${id}.furniture`),
       devices: items(fl.devices, id, 'devices', ids, `${id}.devices`),
       lamps: items(fl.lamps, id, 'lamps', ids, `${id}.lamps`),
@@ -1174,6 +1200,7 @@ export function normalize(raw: unknown, opts: NormalizeOptions = {}): House {
     ...(haSens ? { ha_sensors: haSens } : {}),
     ...(installs.length ? { installs } : {}),
     grid: house.grid ?? null,
+    ...(Array.isArray(house.circuits) && house.circuits.length ? { circuits: circuitsOf(house.circuits) } : {}),
     car: house.car ?? null,
     extra: house.extra ?? house.twin ?? null,
   };

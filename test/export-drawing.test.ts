@@ -33,9 +33,9 @@ test('a 5 m wall measures 100 mm on the sheet at 1:50', () => {
   expect(d.toSheet([0, 4])[1] - a[1]).toBeCloseTo(-80, 6);       // north is up
   expect(d.svg).toContain('scale(20)');                            // the plan group: 20 mm a metre
   // the overall chain along the south side: from x = the wall's outer face to the other, figure in mm
-  const overall = d.svg.match(/<g data-dim="overall" data-side="s">\s*<line x1="([\d.]+)"[^>]*x2="([\d.]+)"/)!;
+  const overall = d.svg.match(/<g data-dim="overall"[^>]*data-side="s">\s*<line x1="([\d.]+)"[^>]*x2="([\d.]+)"/)!;
   const len = Number(overall[2]) - Number(overall[1]);
-  const fig = Number(d.svg.match(/<g data-dim="overall" data-side="s">[\s\S]*?data-len="(\d+)"/)![1]);
+  const fig = Number(d.svg.match(/<g data-dim="overall"[^>]*data-side="s">[\s\S]*?data-len="(\d+)"/)![1]);
   expect(len).toBeCloseTo(fig / 1000 * 20, 1);
   expect(fig).toBeGreaterThanOrEqual(5000);
   // the scale bar's unit is 1 m = 20 mm
@@ -73,8 +73,8 @@ test('dimensions: chains, room names and areas, opening widths', () => {
   // the inner door is labelled; the outer openings are in the chains
   expect(d.svg).toMatch(/data-opening="main.walls\[4\]:0"[^>]*>800</);
   expect(d.svg).not.toContain('data-opening="main.walls[0]');
-  expect(d.svg).toMatch(/data-dim="chain" data-side="s"[\s\S]*?data-len="900"/);
-  expect(d.svg).toMatch(/data-dim="chain" data-side="n"[\s\S]*?data-len="1200"/);
+  expect(d.svg).toMatch(/data-dim="chain"[^>]*data-side="s"[\s\S]*?data-len="900"/);
+  expect(d.svg).toMatch(/data-dim="chain"[^>]*data-side="n"[\s\S]*?data-len="1200"/);
   expect(mmText(12.345)).toBe('12 345');
   const bare = drawingSvg(house(), { scale: 50, date: DATE, layers: ['walls'] }).svg;
   expect(bare).not.toContain('data-dim');
@@ -100,8 +100,8 @@ test('the site sheet: plot, house and setbacks', () => {
   expect(d.floor).toBe('site');
   expect(d.svg).toContain('data-plan="site"');
   expect(d.svg).toContain('data-tb="floor">Site plan<');
-  expect(d.svg).toMatch(/data-dim="overall" data-side="s"[\s\S]*?data-len="25000"/);   // the plot, -10..15
-  expect(d.svg).toMatch(/data-dim="overall" data-side="w"[\s\S]*?data-len="24000"/);
+  expect(d.svg).toMatch(/data-dim="overall"[^>]*data-side="s"[\s\S]*?data-len="25000"/);   // the plot, -10..15
+  expect(d.svg).toMatch(/data-dim="overall"[^>]*data-side="w"[\s\S]*?data-len="24000"/);
   expect(() => drawingSvg(house(), { floor: 'nope' })).toThrow(/No floor 'nope'/);
 });
 
@@ -203,7 +203,7 @@ test('units: figures in m or mm', () => {
   expect(m).toMatch(/data-opening="main.walls\[4\]:0"[^>]*>0\.80</);
   expect(mm).toContain('Dimensions in mm');
   expect(m).toContain('Dimensions in m');
-  expect(m).toMatch(/data-dim="overall" data-side="s"[\s\S]*?>5\.\d\d</);
+  expect(m).toMatch(/data-dim="overall"[^>]*data-side="s"[\s\S]*?>5\.\d\d</);
 });
 
 test('title block: title, levels and a note', () => {

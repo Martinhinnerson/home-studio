@@ -200,14 +200,49 @@ export interface Floor {
   buildup?: BuildupLayer[];         // the layers the floor is built of, top-down (#37)
   buildup_zones?: BuildupZone[];    // parts with a build-up of their own (#37)
   underlay?: Underlay;     // drafting aid (#224)
+  dimensions?: import('./dims-settings.ts').DimSettings;   // manual changes to the automatic plan dimensions (#229)
   wells?: Well[];          // stair openings over this floor (from the stairs below; derived, not in the file)
   hidden?: import('./hidden.ts').HiddenRun[];   // wiring, pipes, studs behind walls (H9, #268); private unless house.hiddenExport
+  electrical?: ElectricalPoint[];   // wall-hosted switches, outlets, sensors ... from the walls' `electrical:` (B9, #232); only when any
   furniture: Item[];
   devices: Item[];
   lamps: Item[];
   motion: { entity?: string; room: string; at?: number[]; z?: number }[];   // entity: left out until bound (#38)
   leaks: { entity?: string; at: number[] }[];
   power: { sensor?: string; label?: string; kind?: string; at: number[] }[];
+}
+
+export type ElectricalType = 'switch' | 'outlet' | 'sensor' | 'data' | 'tv' | 'thermostat';
+
+/** A wall-hosted electrical or low-voltage point (B9, #232, src/core/electrical.ts), placed like an opening. */
+export interface ElectricalPoint {
+  id: string;              // its `id`, else its place (src)
+  type: ElectricalType;
+  gang: 1 | 2;             // switch: 1- or 2-gang; outlet: single or double
+  dimmer?: boolean; usb?: boolean; outdoor?: boolean;   // outdoor: an IP44 outlet
+  offset: number;          // metres along the wall from its `from` point (the middle)
+  height: number;          // the middle's height above the floor
+  side: 'left' | 'right';  // the face it is on, seen from the wall's `from`
+  at: P3;                  // x, y on the face; z = height above the floor
+  normal: P2;              // out of the face
+  wall: string;            // the wall's src
+  floor: string;
+  name?: string;
+  entity?: string | null;  // pass-through for Home Assistant, separate from circuits
+  src: string;             // "ground.walls[3].electrical[0]"
+}
+
+/** A fuse box circuit (B9, #232): the points and lamps it feeds and which switch works which lamps. */
+export interface Circuit {
+  id: string;
+  name: string;
+  fuse?: number;           // A
+  rcd: boolean;
+  phase?: string;
+  points: string[];        // point ids
+  lamps: string[];         // lamp uid, name or entity
+  switches: Record<string, string[]>;   // switch point id -> lamps
+  src: string;
 }
 
 /** A solid block (#87): a chimney or closet core. Cut at the floor view's height like a wall (a filled top), a boundary for rooms. */
@@ -495,6 +530,7 @@ export interface House {
   ha_entities?: import('./derived-entities.ts').HaEntitiesSpec;   // opt-in model-derived HA entities (K8, #285); absent: none
   installs?: import('./installs.ts').InstallRecord[];   // installation histories (#319); only when the file has any
   grid?: Record<string, unknown> | null;     // pass-through: the fuse box (HA)
+  circuits?: Circuit[];                      // the fuse box's circuits (B9, #232); only when the file has any
   car?: Record<string, unknown> | null;      // pass-through
   extra?: Record<string, unknown> | null;    // pass-through card data (old `twin:`)
   openingStyles?: Record<string, import('../geom/opening-styles.ts').OpeningStyle>;   // the house's own door and window styles, resolved (#357); only when it has any

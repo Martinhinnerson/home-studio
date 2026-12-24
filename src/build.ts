@@ -10,6 +10,7 @@ import { buildGround, ceilingOf } from './geom/site.ts';
 import { buildRoofs } from './geom/roof.ts';
 import { buildThing, type ThingContext } from './geom/furniture.ts';
 import { buildLamp } from './geom/lamps.ts';
+import { buildElectrical } from './geom/electrical.ts';
 import { buildId, floorRoots, makeBuilding, makeTwin } from './export/twin.ts';
 import { writeGlb } from './export/glb.ts';
 import { contextBuildings, type ContextBuilding } from './core/geo.ts';
@@ -82,6 +83,7 @@ export async function build(house: House, opts: BuildOptions): Promise<BuildResu
       if (r.exterior) fb.exterior.push(...r.exterior);
       fb.twin.lamps.push(...r.twinLamps);
     }
+    fb.objects.push(...buildElectrical(fs, mats));   // switches, outlets ... on the walls (#232)
     floors.push(fb);
   }
 

@@ -116,7 +116,7 @@ export function findRoom(raw: any, key: string, floor?: string): RoomT {
 
 // ---- reading -----------------------------------------------------------------------------------
 
-function line(w: any): [P2, P2] {
+export function line(w: any): [P2, P2] {
   if (Array.isArray(w)) return [[+w[0], +w[1]], [+w[2], +w[3]]];
   return [[+w.from[0], +w.from[1]], [+w.to[0], +w.to[1]]];
 }
@@ -134,7 +134,7 @@ function heights(h: House, fi: number): FloorHeights {
   const f = h.floors[fi];
   return { height: f.height, sill: f.sill, head: f.head, door_height: f.door_height };
 }
-function widthOf(raw: any, o: any): number {
+export function widthOf(raw: any, o: any): number {
   if (Array.isArray(o?.points)) return Math.max(...o.points.map((p: any) => +p[0]));   // a polygon's width is its points' reach
   const d = { ...DEFAULTS, ...(raw.defaults ?? {}) } as any;
   const kind = o?.type ?? 'window';
@@ -153,9 +153,9 @@ function yamlWall(h: House, raw: any, t: WallT) {
   return { wall: { ...w, ops } as Wall, frame, ops };
 }
 
-type Issues = Map<string, Map<string, string>>;
+export type Issues = Map<string, Map<string, string>>;
 const STRAND = ['outside-host', 'blocked', 'overlap'];
-function floorIssues(h: House, raw: any, fi: number): Issues {
+export function floorIssues(h: House, raw: any, fi: number): Issues {
   const out: Issues = new Map();
   const walls = h.floors[fi].walls;
   if (!walls.some((_, wi) => rawOpenings(raw, { fi, wi }).length)) return out;
@@ -173,7 +173,7 @@ function floorIssues(h: House, raw: any, fi: number): Issues {
   return out;
 }
 /** Throws when the change added an outside-host, blocked or overlap error to an opening on floor fi. */
-function guard(doc: HouseDocument, before: Issues, fi: number) {
+export function guard(doc: HouseDocument, before: Issues, fi: number) {
   const raw = doc.raw();
   const after = floorIssues(house(doc), raw, fi);
   for (const [k, codes] of after) {
@@ -200,9 +200,9 @@ function endsAt(raw: any, fi: number, p: P2, except: Set<number>): { wi: number;
   return out;
 }
 
-type EndMove = { from?: P2; to?: P2; keep?: boolean };
+export type EndMove = { from?: P2; to?: P2; keep?: boolean };
 /** Moves wall ends; when `from` slides along its own line, openings keep their place in the plan. */
-function applyEnds(doc: HouseDocument, fi: number, moves: Map<number, EndMove>) {
+export function applyEnds(doc: HouseDocument, fi: number, moves: Map<number, EndMove>) {
   for (const [wi, m] of moves) {
     const raw = doc.raw();
     const t = { fi, wi }, src = wallSrc(raw, t);
@@ -594,7 +594,7 @@ function refuse(refs: RefImpact[], what: string) {
 
 /** A wall's finish on one side of a cut `at` metres from its `from` (0: before it, 1: after): colours stay,
  *  bands keep their place on the wall. */
-function cutFinish(finish: Record<string, unknown>, at: number, half: 0 | 1): Record<string, unknown> {
+export function cutFinish(finish: Record<string, unknown>, at: number, half: 0 | 1): Record<string, unknown> {
   const out: Record<string, unknown> = {};
   for (const [side, v] of Object.entries(finish)) {
     if (!Array.isArray(v)) { out[side] = v; continue; }

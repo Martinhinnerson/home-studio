@@ -56,7 +56,8 @@ Metres. x runs east, y north, z up. Put the origin at the house's south-west cor
 | `floors` | the floors, from the bottom up, and last the roof level (the roofs, see Roofs) |
 | `materials` | your own materials: `{id: {color: "#rrggbb", rough, alpha, metal, name, like, pattern, scale, cover, paint}}` (see Materials) |
 | `collections` | saved dynamic collections, see Collections |
-| `grid` | *(viewer)* the main fuse box, for the power-flow overlay: `{sensor, at: [x, y, z], floor, street, entry}` |
+| `grid` | *(viewer)* the main fuse box, for the power-flow overlay: `{sensor, at: [x, y, z], floor, street, entry}`. Passed through untyped; the electrical plan draws the box at `at`. Its circuits are `circuits` (see Electrical) |
+| `circuits` | the fuse box's circuits: `{id, name, fuse, rcd, phase, points, lamps, switches}` (see Electrical) |
 | `car` | *(viewer)* extra data for a car device: `{name, charger_mode, presence, windows, doors, label: [x, y, z], cable: [[x, y, z], ...], floor}` |
 | `ha_entities` | opt-in model-derived Home Assistant sensors, default none: `{room: [area, volume, ceiling_height, open_windows], floor: [area, open_windows], house: [floor_area, open_windows, model_freshness]}` (any subset); `sun: [windows, terraces, <opening ref>, <terrace id or name>]` gives those elements a sun sensor (K10). See agent-guide, K8 and K10. |
 | `ha_sensors` | user-defined spatial aggregate sensors (O5), default none: list of `{id, name, kind, select, filter, when, minutes, any, unit, device_class, publish}`. `kind`: `count`, `average`, `min`, `max`, `sum`, `over_time`. `select`: `{floor, room, outside, element, domain, role}` (`element`: window, door, lamp, device, furniture, motion, leak, power, outdoor, any; `room` is `<floor>/<key>` or a bare key; `outside` = site things). `filter: occupied` keeps rooms whose bound motion/presence entity is on. `count`/`over_time` test `when` (default on/open/opening); `over_time` needs `minutes` and `any: true` gives on/off. Unbound or unavailable inputs are listed; no usable input gives unavailable, never 0. `publish: true` ships it in `derived-entities.json` (`attributes.spatial.inputs`). `home-studio sensors <house> list\|preview [--snapshot f]`. |
@@ -758,6 +759,44 @@ disappears and one new entity of the same domain (and device class) appears in t
 gets `replacement`, `driftProposals` a `replace` command and the registry reconciliation a `replace` proposal. They are
 suggestions; nothing applies them.
 
+### Electrical
+
+Switches, outlets and other low-voltage points sit on a wall like its openings, in the wall's `electrical:` list; the fuse box's circuits are the top-level `circuits:`. Circuits say what is wired together, apart from any Home Assistant binding (a point's optional `entity` stays separate).
+
+```yaml
+walls:
+  - from: [0, 0]
+    to: [8, 0]
+    outer: true
+    out: s
+    electrical:
+      - {id: sw-hall, type: switch, offset: 2.4, gang: 2}             # 1.0 m high by default
+      - {id: o-porch, type: outlet, offset: 0.6, outdoor: true}       # IP44, on the outside face
+      - {id: o-kitchen, type: outlet, offset: 6.6, gang: 2, usb: true, height: 1.1}
+      - {id: sw-kitchen, type: switch, offset: 7.2, dimmer: true, side: n}
+circuits:
+  - {id: W1, name: Living room, fuse: 10, rcd: true, phase: L1, points: [o-kitchen, sw-kitchen], lamps: [living_ceiling],
+     switches: {sw-hall: [living_ceiling, porch]}}
+```
+
+| Key | Meaning |
+|---|---|
+| `type` | `switch`, `outlet`, `sensor`, `data` (network point), `tv` (TV/antenna) or `thermostat` |
+| `offset` | metres along the wall from its `from` point to the point's middle (as an opening's offset, so it moves with the wall) |
+| `height` | the middle's mounting height above the floor; default switch 1.0, outlet, data and TV 0.2, thermostat 1.5, sensor 2.2 |
+| `side` | the face: `left`/`right` seen from `from`, or `n`/`s`/`e`/`w`. Default the inside (away from the wall's `out`), or the outside for an outdoor outlet; `left` on a wall without `out` |
+| `gang` | 1 or 2: a 1- or 2-gang switch, a single or double outlet, a single or double data point |
+| `dimmer`, `usb`, `outdoor` | a dimmer switch; an outlet with USB; an outdoor (IP44) outlet |
+| `id` | a stable name, unique in the house; circuits list points by it. Default: its place, `ground.walls[3].electrical[0]` |
+| `name`, `entity` | optional; `entity` *(viewer)* is a Home Assistant binding, unrelated to the circuit |
+
+A circuit is `{id, name, fuse (A), rcd: true|false, phase, points: [point ids], lamps: [lamps], switches: {switch id: [lamps it works]}}`. A lamp is named by its uid (`ground:lamp:hall`), its name or its entity (`light.hall` or `hall`). A switch listed under a circuit's `switches` counts as on that circuit.
+
+The builder puts a small plate on the wall face for each point (a node with extras `{role: electrical, uid, src, electrical: <type>}`), and twin.json gets `electrical: {points: [{id, type, floor, at, normal, height, circuit, ...}], circuits: [{id, name, fuse, rcd, phase}]}`.
+
+`home-studio electrical <house> [--max-points 10] [--json]` lists each circuit's points, lamps and switch links and warns: `no_circuit` (a switch, outlet or thermostat on no circuit; data, TV and sensors are low voltage and need none), `too_many_points`, `outdoor_no_rcd`, `unknown_point`, `unknown_lamp`, `two_circuits`, `not_a_switch`. `home-studio drawing <house> --electrical --floor F --out plan.pdf` draws the electrical plan: a symbol per point with its circuit id and mounting height in mm, a luminaire at each lamp, dashed arcs from each switch to its lamps, the fuse box (`grid.at`) and a legend of the symbols and circuits (id, name, fuse, RCD, phase, counts). Colour marks each circuit, and its id is written beside every symbol.
+`home-studio drawings` adds such an electrical page for each floor with points or lamps, after the floor pages, when the house has any electrical points or circuits (`--no-electrical` leaves them out; `DrawingSetOptions.electrical`).
+
 ## Materials
 
 You can name a material by its id, or give a plain `#rrggbb` colour. Patterns (planks, tiles, brick, roof tiles, boards …) are drawn on the patterned materials. Give one of them your own colour under `materials:` and the pattern takes that colour, for example red brick. A material of your own can take another one's pattern and weather (`like`), or name them (`pattern`, `cover`):
@@ -874,6 +913,14 @@ walls:
 | `live` | read from Home Assistant |
 
 `provenance` never protects a value: only `confirmed:` does (the edit guard). A quantity in `confirmed:` reads as `confirmed`, or as the `measured`/`specified`/`live` kind its entry names. Edit: `confirm`, `guess` and `unmark` take `provenance` (kind, or `null` to remove), `source` and `date`. Copies drop it. Capture import marks what it writes `imported` with the file as `source`. `home-studio confidence <house> [--floor F] [--top N] [--json]` reports the share of wall lengths, wall heights and opening widths/heights that are confirmed or measured (verified), imported/specified/live (sourced) or estimated, per floor and overall, each percentage with its denominator ("12 of 30 wall lengths, counting outer and inner walls with length > 0.3 m …"), and lists the longest unverified walls and the rooms whose boundary rests on them. Code: `provenanceOf` in `src/core/provenance.ts` (for the editor), `confidenceReport` in `src/core/confidence.ts`.
+
+## Renovation phases
+
+The house file has no `phase:` key. A renovation is an alternative (`alt create`, kept beside the house, never in it): the
+file as it stands is the existing state, the alternative is the proposed one, and phases follow from the difference —
+removed walls, openings, rooms and items are demolished, added ones new, changed ones both. Nothing in the house file,
+its build or its Home Assistant bindings changes until the alternative is adopted. See `renovation` and
+`drawing --phase` in docs/agent-guide.md.
 
 ## Where things are: `src`
 

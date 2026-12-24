@@ -5,6 +5,7 @@
 // centre, lift, the roof for rain) is worked out from the house here.
 
 import { exportHidden } from '../core/hidden.ts';
+import { twinElectrical } from '../core/electrical.ts';
 import type { House, Roof } from '../core/spec.ts';
 import type { ContextBuilding } from '../core/geo.ts';
 import type { BimBuildup, BimFloor, FloorBuild, SceneNode } from '../geom/scene.ts';
@@ -447,6 +448,8 @@ export function makeTwin(house: House, floors: FloorBuild[],
   if (house.installs?.length) twin.installs = house.installs;   // installation histories (#319): "bulb replaced 2026-03-02"
   const hid = exportHidden(house);   // only with `hidden_export: true`, never attachments (#268)
   if (hid) twin.hidden = hid;
+  const elec = twinElectrical(house);   // wall-hosted points and circuits (#232); left out without any
+  if (elec) twin.electrical = elec;
   twin.elements = makeElements(bim, house.language || 'en');
   twin.walls = makeWalls(bim);
   return twin;
