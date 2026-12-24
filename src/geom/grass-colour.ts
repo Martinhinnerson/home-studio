@@ -41,3 +41,12 @@ export function grassFor<T extends Grass>(p: T, color: string): T {
   const far = Math.abs(a[0] - b[0]) + Math.abs(a[1] - b[1]) + Math.abs(a[2] - b[2]) > 0.3;
   return far ? recolorGrass(p, color) : p;
 }
+
+/** Does a material's colour (linear rgb, as three.js holds it) differ from the pattern's main colour at all (#400)?
+ *  Any visible difference counts, so asphalt grey on a brown paver pattern is not ignored; the pattern's own colour
+ *  keeps the default look. One rule for the editor and the viewer (#437). */
+export function differsFromPattern(p: { colors?: string[] }, own: { r: number; g: number; b: number }): boolean {
+  if (!p.colors) return false;
+  const base = hexRgb(p.colors[0]!).map(toLinear);
+  return Math.abs(own.r - base[0]!) + Math.abs(own.g - base[1]!) + Math.abs(own.b - base[2]!) > 0.004;
+}

@@ -4,11 +4,12 @@
 // The plan keeps the flat, untoned look: setMode('plan') switches all of it off. viewport.ts only calls
 // createLook, look.setMode, look.fit and look.sync; every number lives here.
 
+import { CAMERA } from '../viewer/profiles.ts';
 import * as THREE from 'three';
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
 
 export const LOOK = {
-  fov: 25,                          // the card's camera (the editor had 45°)
+  fov: CAMERA.fov,                  // the card's camera (the editor had 45°)
   exposure: 0.8,
   envIntensity: 0.18,               // 0.01 + 0.17 · day²  at full day
   envBlur: 0.04,

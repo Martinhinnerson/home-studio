@@ -134,6 +134,7 @@ import { actionAllowed, checkPair, ViewerError } from './contract.ts';
 import { forwardNames, disposeTree, disposeAny } from './host.ts';
 import { HOST_NAMES } from './host-names.ts';
 import { grassFor } from '../geom/grass-colour.ts';
+import { differsFromPattern } from '../geom/grass-colour.ts';   // #400, shared with the editor (#437)
 import { groundFn, isTwinTerrain } from './terrain.ts';
 import { latLonToTile, modelToLatLon, tilesAround, tileUrl, zoomFor } from '../core/geo.ts';
 import { categoryOf, explodedOffsets, overrideFor, isTransparent } from './styles.ts';
@@ -319,14 +320,6 @@ function patternTexture(p, fine) {
   t.anisotropy = fine ? 8 : 4;
   t.userData = { metres: p.draw === 'herringbone' ? p.metres.map((v) => v * 4) : p.metres };
   return t;
-}
-
-// Does the material's colour differ from the pattern's main colour at all (#400)? Any visible difference
-// counts, so asphalt grey on a brown paver pattern is not ignored; the pattern's own colour keeps the default look.
-function differsFromPattern(p, own) {
-  if (!p.colors) return false;
-  const base = new THREE.Color(p.colors[0]);
-  return Math.abs(own.r - base.r) + Math.abs(own.g - base.g) + Math.abs(own.b - base.b) > 0.004;
 }
 
 // A pattern in another colour: every colour of it moved by how the material's colour differs from

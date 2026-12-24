@@ -526,6 +526,7 @@ details.adv .path { font-size: 12px; }
 .render-panel .seg button { flex: 1; border: 0; background: transparent; border-radius: 8px; padding: 5px 6px; }
 .render-panel .seg button.on, .render-panel .seg button[aria-checked=true] { background: var(--btn-on); color: #fff; }
 .render-info { font-size: 11px; margin: 4px 0 2px; overflow-wrap: anywhere; }
+.render-quality { font-size: 11px; margin: 4px 0 2px; }
 .render-info .render-address { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .render-sec h5 { margin: 12px 0 5px; font-size: 11px; color: var(--muted); text-transform: uppercase; letter-spacing: .4px; }
 .render-sec .row { display: flex; align-items: center; gap: 6px; margin: 4px 0; flex-wrap: wrap; }

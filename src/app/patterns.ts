@@ -5,7 +5,7 @@
 // The same drawing makes library swatches and surface textures.
 
 import * as THREE from 'three';
-import { grassFor, hexRgb, rgbHex, toLinear, toSrgb } from '../geom/grass-colour.ts';
+import { differsFromPattern, grassFor, hexRgb, rgbHex, toLinear, toSrgb } from '../geom/grass-colour.ts';
 
 export { recolorGrass } from '../geom/grass-colour.ts';
 
@@ -79,16 +79,15 @@ export function recolorDef(p: PatternDef, target: string): PatternDef {
   return { ...p, colors: p.colors.map(move), gap: p.gap ? move(p.gap) : p.gap };
 }
 
-/** Is the material's colour clearly another than the pattern's (red brick, a black fence): draw the pattern again in it. */
+/** The pattern a material shows: drawn again in the material's colour when that differs from the pattern's own at all,
+ *  as the viewer and the card do (differsFromPattern). Grass keeps its own rule (grassFor), also shared. */
 export function patternFor(id: string | number | undefined, color: string): PatternDef | undefined {
   const p = patternDef(id);
   if (!p) return undefined;
   if (!/^#[0-9a-f]{6}$/i.test(color)) return p;
   if (p.draw === 'grass') return grassFor(p, color);
-  if (!p.colors) return p;
-  const a = hexRgb(p.colors[0]).map(toLinear), b = hexRgb(color).map(toLinear);
-  const far = Math.abs(a[0] - b[0]) + Math.abs(a[1] - b[1]) + Math.abs(a[2] - b[2]) > 0.3;
-  return far ? recolorDef(p, color) : p;
+  const [r, g, b] = hexRgb(color).map(toLinear);
+  return differsFromPattern(p, { r: r!, g: g!, b: b! }) ? recolorDef(p, color) : p;
 }
 
 /** Texture coordinates for house-coordinate positions (z up): floors by x and y, upright patterns

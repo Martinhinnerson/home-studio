@@ -1,5 +1,6 @@
 import { test, expect } from 'bun:test';
 import * as THREE from 'three';
+import { internals } from '../src/viewer/core.ts';
 import { PATTERNS, Materials } from '../src/geom/materials.ts';
 import { PATTERN_DEFS, patternDef, patternFor, recolorDef, patternUvs, patternMetres } from '../src/app/patterns.ts';
 import { MaterialCache, meshGeometry } from '../src/app/three-scene.ts';
@@ -80,4 +81,18 @@ test('no colour of its own, or the library colour: the pattern is exactly as bef
   expect(patternFor('grass', '#8fb070')).toBe(PATTERN_DEFS.grass);   // the library's grass material
   expect(patternFor('grass', '#a3c088')).toBe(PATTERN_DEFS.grass);
   expect(patternFor('wood_floor', '#c99b6a')).toBe(PATTERN_DEFS.wood_floor);
+});
+
+test('any visibly different colour is drawn, by the same rule as the viewer (#437)', () => {
+  const { differsFromPattern } = internals as any;
+  for (const [id, p] of Object.entries(PATTERN_DEFS)) {
+    if (!p.colors) continue;
+    const n = parseInt(p.colors[0]!.slice(1), 16), near = '#' + (n ^ 0x060606).toString(16).padStart(6, '0');
+    for (const color of [p.colors[0]!, near, '#4a4d52']) {
+      const drawn = patternFor(id, color)!;
+      expect(drawn !== p, `${id} ${color}`).toBe(differsFromPattern(p, new THREE.Color(color)));
+      expect(drawn.colors!.length).toBe(p.colors.length);
+    }
+    expect(patternFor(id, near)!.colors![0]!.toLowerCase()).toBe(near);
+  }
 });

@@ -18,26 +18,21 @@ import { SimulatedStates } from './render-sim.ts';
 import { simPanel } from './render-panel.ts';
 import { sunPlace, sunSection, type SunSection } from './render-sun.ts';
 import { viewerModule, viewerKind } from './render-viewer.ts';
+import { GRAPHICS, graphicsFrom, graphicsOptions, levelInUse, loweredBecause, type Graphics } from './render-graphics.ts';
 import { LiveSession, haAvailability, houseKey, type HaAvailability } from './render-live.ts';
 import { houseEntities } from './ha-live.ts';
 import { mapCredit, surroundingsKey, surroundingsOptions, surroundingsSection } from './render-map.ts';
 import { t } from './i18n.ts';
 
-const GRAPHICS = {
-  Auto: { quality: 'auto', features: {} },
-  Low: { quality: 'low', features: { ao: false } },
-  Medium: { quality: 'high', features: { ao: false } },
-  High: { quality: 'high', features: { ao: true } },
-} as const;
-type Graphics = keyof typeof GRAPHICS;
 const GRAPHICS_KEY = 'home-studio:render-graphics';
 
 function graphicsPreference(): Graphics {
-  try {
-    const value = localStorage.getItem(GRAPHICS_KEY);
-    if (value && Object.hasOwn(GRAPHICS, value)) return value as Graphics;
-  } catch { /* storage unavailable */ }
-  return 'Auto';
+  try { return graphicsFrom(localStorage.getItem(GRAPHICS_KEY)); } catch { return 'Auto'; }
+}
+
+/** A Graphics choice in words. */
+function graphicsName(g: Graphics): string {
+  return { Auto: () => t('Auto'), Low: () => t('Low'), Medium: () => t('Medium'), High: () => t('High'), Presentation: () => t('Presentation') }[g]();
 }
 
 /** The editor's controls Render makes inert while it is shown (it never edits). */
@@ -187,7 +182,7 @@ export class RenderMode {
     const back = h('button', { type: 'button', class: 'render-back', title: t('Back to editing (Esc)') }, t('Back to editing'));
     back.onclick = () => this.leave();
     const graphics = h('select', { 'aria-label': t('Graphics') }) as HTMLSelectElement;
-    graphics.replaceChildren(...Object.keys(GRAPHICS).map(value => new Option(t(value), value)));
+    graphics.replaceChildren(...Object.keys(GRAPHICS).map(value => new Option(graphicsName(value as Graphics), value)));
     graphics.value = this.graphics;
     graphics.onchange = () => {
       this.graphics = graphics.value as Graphics;
@@ -203,6 +198,7 @@ export class RenderMode {
         h('p', { class: 'render-live-why muted', hidden: '' }, ''),
         h('p', { class: 'render-info muted' }, ''),
         h('label', { class: 'r' }, t('Graphics'), graphics),
+        h('p', { class: 'render-quality muted', role: 'status', hidden: '' }, ''),
         this.layerButtons(),
         h('div', { class: 'render-surroundings' }),
         h('div', { class: 'render-controls' })),
@@ -269,6 +265,23 @@ export class RenderMode {
       b.classList.toggle('on', on);
       b.setAttribute('aria-pressed', String(on));
     }
+  }
+
+  /** The picture quality really drawn (the viewer may lower it), under the Graphics menu. */
+  private drawQuality(): void {
+    if (!this.stage) return;
+    const p = this.q('.render-quality'), info = this.viewer?.getProfile?.();
+    const why = info ? loweredBecause(info) : null;
+    const name = info ? graphicsName(levelInUse(info, this.graphics)) : '';
+    const text = !info ? ''
+      : why === 'slow' ? t('This computer is slow at this setting, so the picture was lowered to {name}.', { name })
+      : why === 'unable' ? t('This computer cannot draw this setting, so the picture was lowered to {name}.', { name })
+      : t('In use: {name}', { name });
+    if (info) p.dataset.profile = info.profile; else delete p.dataset.profile;
+    p.classList.toggle('muted', !why);
+    p.classList.toggle('render-live-notice', !!why);
+    if (p.textContent !== text) p.textContent = text;
+    p.hidden = !text;
   }
 
   private message(text: string | null, error = false): void {
@@ -350,6 +363,7 @@ export class RenderMode {
       old.dispose();
     }
     this.viewer = null;
+    this.drawQuality();
     if (this.url) URL.revokeObjectURL(this.url);
     this.url = URL.createObjectURL(new Blob([pair.glb as BlobPart], { type: 'model/gltf-binary' }));
     const site = this.host.ed.house?.site;
@@ -368,7 +382,7 @@ export class RenderMode {
     const canvas = this.q('.render-canvas');
     canvas.replaceChildren();
     const view = this.viewKey(), around = surroundingsOptions(this.host.ed.house ?? undefined);
-    const look = GRAPHICS[this.graphics];
+    const look = graphicsOptions(this.graphics);
     const v = viewerModule().mount(canvas, {
       ...look, features: { ...look.features, ...(around.neighbours === false && { neighbours: false }) }, map: around.map,
       model: { glbUrl: this.url, twin: pair.twin, buildId: expect },
@@ -379,6 +393,7 @@ export class RenderMode {
     this.viewer = v;
     this.mounts++;
     v.on('layers', (e) => { if (this.viewer === v) { this.layers = e.layers; this.drawLayers(); } });
+    v.on('profile', () => { if (this.viewer === v) this.drawQuality(); });
     live?.attach(v);
     try {
       await v.ready;
@@ -396,6 +411,7 @@ export class RenderMode {
     this.shownPair = pair;
     this.message(null);
     this.buildInfo = t('Draft build {expect} · {ms} ms', { expect, ms: Math.round(pair.ms) }) + (this.kind === 'stub' ? t(' · preview renderer') : '');
+    this.drawQuality();
     this.drawSource();
     this.drawSurroundings();
     this.floors(pair.twin.floors as Record<string, { name?: string }>, v);

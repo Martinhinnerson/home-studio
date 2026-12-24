@@ -77,6 +77,6 @@ Draft against studio is the big step (shadows, SSAO, PBR, environment light). Pr
 
 ## Not yet
 
-- Studio's editor viewport (`src/app/viewport.ts`) has its own renderer set-up; Render's Graphics menu (`src/app/render-mode.ts`) still passes `quality` + `features.ao`. Both should take `profile` (see the task log).
+- Render's Graphics menu (`src/app/render-graphics.ts`) passes `profile` with `profileFallback`: Low is draft, Medium and High are studio (without and with SSAO), Presentation is presentation; it shows the profile in use and says when it was lowered. Studio's editor viewport (`src/app/viewport.ts`) keeps its own, lighter renderer set-up and shares only the pixel-ratio cap, the field of view and the framing (`frameBox`).
 - `frameBox` is not yet used by the editor's `focusBox` or the CLI framing (same maths, separate code).
 - Memory budgets are checked by measurement, not enforced at run time; no budget yet for a phone-sized device.

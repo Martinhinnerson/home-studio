@@ -16,6 +16,7 @@ import type { PlanLayer } from './plan-pick.ts';
 import { Cutaway, type CutWall } from './cutaway.ts';
 import { Highlight } from './highlight.ts';
 import { LOOK, createLook, type Look } from './look.ts';
+import { PROFILES, frameBox, orbitPosition } from '../viewer/profiles.ts';
 
 export type ViewMode = 'floor' | 'plan';
 /** The realistic view (realistic.ts): lights the scene before a frame and draws it. */
@@ -136,7 +137,7 @@ export class Viewport {
   setFilming(filming: Viewport['filming']): void {
     this.filming = filming;
     this.overlay.visible = !filming;
-    this.renderer.setPixelRatio(filming?.size ? 1 : Math.min(2, window.devicePixelRatio || 1));
+    this.renderer.setPixelRatio(filming?.size ? 1 : Math.min(PROFILES.studio.pixelRatioCap, window.devicePixelRatio || 1));
     this.resize();
   }
   readonly look: Look;
@@ -150,7 +151,7 @@ export class Viewport {
 
   constructor(readonly el: HTMLElement) {
     this.renderer = new THREE.WebGLRenderer({ alpha: true, antialias: true, preserveDrawingBuffer: true });
-    this.renderer.setPixelRatio(Math.min(2, window.devicePixelRatio || 1));
+    this.renderer.setPixelRatio(Math.min(PROFILES.studio.pixelRatioCap, window.devicePixelRatio || 1));
     this.grid = new MetricGrid(this.renderer.getPixelRatio());
     this.renderer.shadowMap.enabled = true;
     this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
@@ -760,23 +761,13 @@ export class Viewport {
   focusBox(min: number[], max: number[]): void {
     const box = new THREE.Box3(new THREE.Vector3(...min), new THREE.Vector3(...max)).expandByScalar(0.35);
     if (this.mode === 'plan') return this.frame(box);
-    const c = box.getCenter(new THREE.Vector3()), size = box.getSize(new THREE.Vector3());
     this.persp.fov = LOOK.fov;
     this.persp.updateProjectionMatrix();
-    const back = new THREE.Vector3(-0.32, 1.36, 1).normalize();
-    const right = new THREE.Vector3().crossVectors(this.persp.up, back).normalize();
-    const up = new THREE.Vector3().crossVectors(back, right);
-    const tan = Math.tan(THREE.MathUtils.degToRad(this.persp.fov / 2));
-    let distance = 0;
-    // house (x, y, z) is world (x, z, -y): the corners as offsets from the centre, in world axes
-    for (const x of [-1, 1]) for (const y of [-1, 1]) for (const z of [-1, 1]) {
-      const p = new THREE.Vector3(x * size.x, z * size.z, y * size.y).multiplyScalar(0.5);
-      const span = Math.max(Math.abs(p.dot(right)) / this.persp.aspect, Math.abs(p.dot(up)));
-      distance = Math.max(distance, p.dot(back) + span / tan);
-    }
-    const centre = new THREE.Vector3(c.x, c.z, -c.y);
-    this.controls.target.copy(centre);
-    this.persp.position.copy(centre).addScaledVector(back, distance * 1.04);
+    // the viewer's framing (house metres, z up); house (x, y, z) is world (x, z, -y)
+    const view = frameBox(box.min.toArray(), box.max.toArray(), this.persp.aspect, { fov: this.persp.fov });
+    const world = ([x, y, z]: [number, number, number]) => new THREE.Vector3(x, z, -y);
+    this.controls.target.copy(world(view.target));
+    this.persp.position.copy(world(orbitPosition(view)));
     this.controls.update();
     this.requestRender();
   }

@@ -87,6 +87,7 @@ export const SUITES: Suite[] = [
   { name: 'material-library', script: 'material-library', secs: 6, paths: ['src/app/{materials-library,material-uses}.ts', 'src/core/{material-catalogue,material-swatch}.ts', 'src/core/ops/material-replace.ts', 'test/browser/material-library.ts'] },
   { name: 'sun', script: 'sun', secs: 15, paths: ['src/core/{solar,sun-study}.ts', 'src/app/render-{sim,sun,panel,mode}.ts', 'test/browser/sun.ts'] },
   { name: 'render', script: 'render', secs: 18, paths: ['src/app/render-*.ts', 'src/viewer/**', 'src/app/viewport.ts', 'test/fixtures/viewer/**'] },
+  { name: 'render-graphics', script: 'render-graphics', secs: 30, limit: 240, weight: 2, paths: ['src/app/{render-graphics,render-mode}.ts', 'src/viewer/{profiles,core,host}.ts', 'test/browser/render-graphics.ts'] },
   { name: 'live', script: 'live', secs: 20, paths: ['src/ha/**', 'src/app/ha-*.ts', 'src/app/render-live.ts', 'src/viewer/**', 'test/ha-fake.ts', 'test/fixtures/live/**'] },
   { name: 'ha', script: 'ha', secs: 2, paths: ['src/ha/**', 'src/app/ha-*.ts', 'test/ha-fake.ts', 'test/fixtures/ha/**'] },
   { name: 'place-devices', script: 'place-devices', secs: 10, paths: ['src/app/{place-guide-panel,place-guide-api,tool-devices}.ts', 'src/core/placement-guide.ts', 'src/core/ops/place-guide.ts', 'src/io/placement-state.ts', 'test/browser/place-devices.ts', 'test/fixtures/place-guide/**'] },
