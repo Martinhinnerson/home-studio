@@ -144,6 +144,7 @@ export function createHaApi(opts: HaApiOptions = {}) {
   const control = createControl({
     houseEntities: (house) => { let raw: unknown; try { raw = opts.houseRaw?.(house) ?? null; } catch { return null; } return raw ? controllableEntities(raw) : null; },
     live: (house) => hub.liveFor(house),
+    deviceClass: (entity) => hub.deviceClass(entity),
     send: (domain, service, data, ms) => hub.callService(domain, service, data, ms),
     ...opts.control,
   });

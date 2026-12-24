@@ -252,8 +252,13 @@ export function startFakeHa(token = FAKE_TOKEN, o: { live?: boolean; full?: bool
             if (mode === 'silent') return;
             const data = m.service_data ?? {};
             const target = states.find((x) => x.entity_id === data.entity_id);
-            if (mode === 'fail' || !target || m.domain !== 'light') return void ws.send(JSON.stringify({ id: m.id, type: 'result', success: false, error: { code: 'service_error', message: 'cannot run it' } }));
+            if (mode === 'fail' || !target || (m.domain !== 'light' && m.domain !== 'cover')) return void ws.send(JSON.stringify({ id: m.id, type: 'result', success: false, error: { code: 'service_error', message: 'cannot run it' } }));
             calls.push({ domain: m.domain, service: m.service, data });
+            if (m.domain === 'cover') {                  // open and close run at once; stop leaves it where it is
+              const at = m.service === 'open_cover' ? 100 : m.service === 'close_cover' ? 0 : Number(target.attributes.current_position ?? 50);
+              setState(data.entity_id, at > 0 ? 'open' : 'closed', { ...target.attributes, current_position: at });
+              return ok({ context: { id: 'ctx' } });
+            }
             const on = m.service === 'toggle' ? target.state !== 'on' : m.service === 'turn_on';
             const attributes = { ...target.attributes };
             if (on && data.brightness !== undefined) attributes.brightness = data.brightness;

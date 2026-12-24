@@ -1,3 +1,4 @@
+import { ENTRY_COVERS } from '../core/capabilities.ts';
 // Render · Live (#81) and its device controls (#82's UI). The draft in the shared viewer with Home
 // Assistant's real states from the dev server's live stream (ha-live.ts): lamps, doors and windows,
 // occupancy, temperatures, power, sun and weather. The page never sees the token: the stream and the
@@ -43,6 +44,8 @@ export interface LiveHost {
   stage: HTMLElement;
   /** the lamps the draft binds (from its twin), for the enable dialog */
   lamps(): LiveLamp[];
+  /** the window coverings' cover entities (#479): what may also be moved */
+  covers(): string[];
   /** control turned on or off: the host passes `adapter` to the viewer (or null) */
   controlChanged(on: boolean): void;
 }
@@ -187,7 +190,7 @@ export class LiveSession {
       t('{n} entities followed', { n }) + (miss.length ? t(' · {count} unknown to Home Assistant: {list}', { count: miss.length, list: miss.slice(0, 4).join(', ') + (miss.length > 4 ? '…' : '') }) : ''));
     const dry = this.dry;
     const observe = h('p', { class: 'muted' }, this.actions.enabled
-      ? dry.on ? t('Dry run: taps show what would be sent. Nothing reaches Home Assistant.') : t('Taps on a bound light switch it. Other taps open the inspector.')
+      ? dry.on ? t('Dry run: taps show what would be sent. Nothing reaches Home Assistant.') : this.host.covers().length ? t('Taps on a bound light switch it, on a window covering move it. Other taps open the inspector.') : t('Taps on a bound light switch it. Other taps open the inspector.')
       : t('Observing only: taps select and inspect, nothing is sent to Home Assistant.'));
     const ctl = h('section', { class: 'render-sec' }, h('h5', {}, t('Control')), observe);
     if (this.actions.enabled) {
@@ -282,6 +285,7 @@ export class LiveSession {
   private controls(id: string, s: EntityState | undefined): Node[] {
     const allowed = this.adapter.allowed;
     const toggle = { domain: 'light', service: 'toggle', data: { entity_id: id } };
+    if (this.host.covers().includes(id)) return this.coverControls(id, s);
     if (!id.startsWith('light.')) return [];
     if (!this.actions.enabled) return [h('p', { class: 'muted', 'data-live': 'inspect-observe' }, t('Observing only. Enable control to switch it.'))];
     if (!actionAllowed(allowed, toggle)) return [h('p', { class: 'muted' }, t('Not controllable: bind it as a lamp in the saved house file, with a live connection.'))];
@@ -301,6 +305,22 @@ export class LiveSession {
     return out;
   }
 
+  private coverControls(id: string, s: EntityState | undefined): Node[] {
+    if (!this.actions.enabled) return [h('p', { class: 'muted', 'data-live': 'inspect-observe' }, t('Observing only. Enable control to move it.'))];
+    const act = (service: string) => ({ domain: 'cover', service, data: { entity_id: id } });
+    if (ENTRY_COVERS.includes(String(s?.attributes?.device_class ?? ''))) return [h('p', { class: 'muted' }, t('Garage doors and gates are not moved from here.'))];
+    if (!actionAllowed(this.adapter.allowed, act('open_cover'))) return [h('p', { class: 'muted' }, t('Not controllable: bind it to a window in the saved house file, with a live connection.'))];
+    const last = [...this.log].reverse().find((x) => x.entity === id);
+    const button = (service: string, label: string) => {
+      const b = h('button', { type: 'button', 'data-live': `inspect-${service}` }, label) as HTMLButtonElement;
+      b.disabled = !s || s.state === 'unavailable';
+      b.onclick = () => void this.adapter.perform(act(service));
+      return b;
+    };
+    return [h('div', { class: 'row' }, button('open_cover', t('Open|cover')), button('stop_cover', t('Stop|cover')), button('close_cover', t('Close|cover')),
+      last ? h('span', { class: `render-outcome o-${last.outcome}`, 'data-live': 'inspect-outcome' }, outcomeText(last.outcome)) : '')];
+  }
+
   // --- the enable dialog ---------------------------------------------------------------------------------
   async openDialog(): Promise<void> {
     if (this.closed || this.actions.enabled) return;
@@ -309,18 +329,22 @@ export class LiveSession {
     try { info = await (await fetch(`/api/ha/control?${new URLSearchParams({ house: this.house })}`, { cache: 'no-store' })).json(); } catch { /* shown below */ }
     if (this.closed) return;
     const instance = typeof info.instance === 'string' ? info.instance : this.instance;
-    const lamps = this.host.lamps(), snap = this.states.snapshot();
+    const lamps = this.host.lamps(), covers = this.host.covers(), snap = this.states.snapshot();
     const input = h('input', { type: 'text', 'data-live': 'confirm', autocomplete: 'off', spellcheck: 'false', placeholder: instance, 'aria-label': t('Instance address') }) as HTMLInputElement;
     const err = h('p', { class: 'render-dialog-err', 'data-live': 'confirm-error', role: 'alert' });
     const ok = h('button', { type: 'submit', class: 'primary', 'data-live': 'confirm-enable' }, t('Enable control')) as HTMLButtonElement;
     const cancel = h('button', { type: 'button', 'data-live': 'confirm-cancel' }, t('Cancel'));
     const form = h('form', { method: 'dialog' },
-      h('h3', {}, t('Control lights in Home Assistant?')),
+      h('h3', {}, covers.length ? t('Control lights and window coverings in Home Assistant?') : t('Control lights in Home Assistant?')),
       h('p', {}, t('Instance: '), h('code', { 'data-live': 'instance' }, instance)),
       h('p', {}, t('For this page only, a tap on a bound light switches it in that instance. It turns off when you leave Live or Render, switch house, reload or lose the connection.')),
       h('h5', {}, t('Bound lamps ({length})', { length: lamps.length })),
       h('ul', { class: 'render-dialog-lamps' }, ...lamps.map((l) => h('li', {}, h('code', {}, l.entity), ` ${snap[l.entity]?.state ?? t('unknown to Home Assistant')}`))),
-      h('p', { class: 'muted' }, t('Only lamps bound in the saved house file can be switched.')),
+      ...(covers.length ? [h('h5', {}, t('Bound window coverings ({length})', { length: covers.length })),
+        h('ul', { class: 'render-dialog-lamps' }, ...covers.map((id) => h('li', {}, h('code', {}, id), ` ${snap[id]?.state ?? t('unknown to Home Assistant')}`))),
+        h('p', {}, t('A tap on a window covering opens, closes or stops it. Garage doors and gates are never moved.')),
+        h('p', { class: 'muted' }, t('Only lamps and window coverings bound in the saved house file can be controlled.'))]
+        : [h('p', { class: 'muted' }, t('Only lamps bound in the saved house file can be switched.'))]),
       h('label', {}, t('Type the instance address to confirm'), input), err,
       h('div', { class: 'row' }, cancel, ok));
     const dlg = h('dialog', { class: 'render-dialog', 'data-live': 'dialog', 'aria-label': t('Enable control') }, form) as HTMLDialogElement;

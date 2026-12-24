@@ -1,0 +1,20 @@
+# A made-up room with one covering of each kind on its north wall, and a garage door on a cover entity (#479).
+house: Coverings
+site: {ground: false, latitude: 55, longitude: 13}
+floors:
+  - id: main
+    z: 0
+    walls:
+      - {from: [0, 4], to: [10, 4], outer: true, openings: [
+          {type: window, offset: 0.5, width: 1.2, covering: {type: venetian, entity: cover.test_venetian}},
+          {type: window, offset: 2.4, width: 1.2, covering: {type: roller, material: "#b9553f", entity: cover.test_roller}},
+          {type: window, offset: 4.4, width: 1.2, covering: {type: curtain, entity: cover.test_curtain}},
+          {type: window, offset: 6.4, width: 1.2, covering: {type: shutter, entity: cover.test_shutter}},
+          {type: window, offset: 8.3, width: 1.2, covering: {type: pleated, side: in, entity: cover.test_pleated}}]}
+      - {from: [10, 4], to: [10, 0], outer: true}
+      - {from: [10, 0], to: [0, 0], outer: true}
+      - {from: [0, 0], to: [0, 4], outer: true}
+    rooms:
+      - {key: studio, name: Studio, rects: [[0, 0, 10, 4]], floor: wood_floor}
+    furniture:
+      - {type: box, kind: lift, name: Garage door, entity: cover.test_garage, at: [9.75, 2], size: [0.05, 2.4, 2.1], lift: 2.0, material: garage_panel}

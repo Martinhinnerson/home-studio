@@ -21,6 +21,8 @@ export interface VisualState {
   /** 0..1 strength (light brightness, how open, how active). The `unknownLevel` of the kind when not usable. */
   level: number;
   freshness: Freshness;
+  /** 0 closed .. 1 level slats, covers with a tilt only. */
+  tilt?: number;
   /** rgb 0..1, lights only. */
   color?: [number, number, number];
   /** Measured temperature in the entity's own unit, climate only. */
@@ -91,12 +93,13 @@ export const CAPABILITIES: Record<DeviceKind, Capability> = {
     kind: 'cover', domains: ['cover'], visuals: ['open', 'opening', 'closing', 'closed'], unknownLevel: 0,
     wantedActions: ['cover.open_cover', 'cover.close_cover', 'cover.stop_cover', 'cover.set_cover_position'],
     fallback: { icon: 'mdi:window-shutter', badge: 'state-text', hint: 'Show state and position percent as text' },
-    // current_position 0..100 (100 = fully open); without it open = 1, closed = 0.
+    // current_position 0..100 (100 = fully open); without it open = 1, closed = 0. current_tilt_position (100 = level).
     read(state, a) {
-      const p = num(a.current_position);
+      const p = num(a.current_position), t = num(a.current_tilt_position);
       const level = p != null ? clamp01(p / 100) : state === 'closed' ? 0 : 1;
-      if (state === 'opening' || state === 'closing') return { visual: state, level };
-      return state === 'closed' || level === 0 ? { visual: 'closed', level: 0 } : state === 'open' ? { visual: 'open', level } : { visual: 'unknown', level: 0 };
+      const tilt = t != null ? { tilt: clamp01(t / 100) } : {};
+      if (state === 'opening' || state === 'closing') return { visual: state, level, ...tilt };
+      return state === 'closed' || level === 0 ? { visual: 'closed', level: 0, ...tilt } : state === 'open' ? { visual: 'open', level, ...tilt } : { visual: 'unknown', level: 0 };
     },
   },
   climate: {
@@ -116,6 +119,30 @@ export const CAPABILITIES: Record<DeviceKind, Capability> = {
 };
 
 export const DEVICE_KINDS = Object.keys(CAPABILITIES) as DeviceKind[];
+
+/** How a cover is to be drawn: `open` 0 closed .. 1 fully open and, when reported, the slats' `tilt`
+ *  (1 level). `known` false: no usable state, so the drawing keeps its resting pose and says so. */
+export function coverDrawing(raw: RawState, o: NormaliseOptions = {}): { known: boolean; open?: number; tilt?: number } {
+  const v = normalise('cover', raw, o);
+  if ((v.freshness !== 'ok' && v.freshness !== 'stale') || v.visual === 'unknown') return { known: false };
+  const moving = v.visual === 'opening' || v.visual === 'closing';
+  // moving without a reported position: somewhere in between, not at either end
+  const open = moving && num(raw?.attributes?.current_position) === undefined ? 0.5 : v.level;
+  return { known: true, open, ...(v.tilt !== undefined ? { tilt: v.tilt } : {}) };
+}
+
+/** Covers that are a way into the home: shown, never moved from here. */
+export const ENTRY_COVERS: readonly string[] = ['garage', 'gate', 'door'];
+
+/** What a tap on a window covering asks for: stop while it moves, else the other end; null (only show details)
+ *  when its state is not a usable one, or when it is a garage, gate or door (those are not moved by a tap). */
+export function coverTap(raw: RawState): 'open_cover' | 'close_cover' | 'stop_cover' | null {
+  if (ENTRY_COVERS.includes(String(raw?.attributes?.device_class ?? ''))) return null;
+  const v = normalise('cover', raw);
+  if (v.freshness !== 'ok' || v.visual === 'unknown') return null;
+  if (v.visual === 'opening' || v.visual === 'closing') return 'stop_cover';
+  return v.visual === 'closed' ? 'open_cover' : 'close_cover';
+}
 
 /** Which kind covers this entity, or null (not yet in the catalogue: use no fallback beyond a plain state row). */
 export function kindOf(entityId: string, attrs?: Record<string, any> | null): DeviceKind | null {

@@ -131,6 +131,8 @@ import { NightSky, makeHalo } from './sky.ts';
 import { growthScale, leafSeason, resolveSeason, seasonLabel, seasonState } from './season.ts';
 import { t as tr, num as fnum, locale, weatherName, compass, monthShort } from './i18n.ts';
 import { View } from './view.ts';
+import { coverDrawing, coverTap } from '../core/capabilities.ts';
+import { posePart, restPose } from '../geom/coverings.ts';
 import { actionAllowed, checkPair, ViewerError } from './contract.ts';
 import { forwardNames, disposeTree, disposeAny } from './host.ts';
 import { HOST_NAMES } from './host-names.ts';
@@ -1545,6 +1547,8 @@ export class HouseCore {
       });
     });
 
+    this._setupCovers(model, floorOf);
+
     // Lamps: lights and an easy-to-hit invisible ball per light source
     this._lamps = {};
     const hitMat = new THREE.MeshBasicMaterial({ transparent: true, opacity: 0, depthWrite: false });
@@ -1608,6 +1612,7 @@ export class HouseCore {
         if (d) this._doors.push(d);
       }
     });
+    for (const d of this._doors) if (d.entity && d.entity.startsWith('cover.')) this._ownMats(d.node);   // greyed when unknown
     this._doors.forEach((d, i) => {
       d.floor = floorOf(d.node);
       const el = d.node.userData.element && (twin.elements || []).find((e) => e.id === d.node.userData.element);
@@ -3022,10 +3027,18 @@ export class HouseCore {
     const isOn = (e) => hass.states[e] && hass.states[e].state === 'on';
     for (const d of this._doors) {
       if (!d.entity) continue;
+      if (d.entity.startsWith('cover.')) {             // a garage door on a cover: as far open as it says, closed and grey without a state
+        const v = coverDrawing(hass.states[d.entity], fresh), to = v.known ? v.open : 0;
+        this._greyOut(d.node, !v.known);
+        if (instant || to !== d.sensed) { d.to = d.sensed = to; }
+        if (instant) d.cur = d.to;
+        continue;
+      }
       const on = isOn(d.entity);
       if (instant || on !== d.sensed) { d.to = on ? 1 : 0; d.sensed = on; }   // a tapped door keeps its way until the sensor changes
       if (instant) d.cur = d.to;
     }
+    this._applyCovers(hass, fresh, instant);
     for (const r of Object.values(this._rooms)) {
       r.to = r.sensors.some(isOn) ? 1 : 0;
       if (instant) r.cur = r.to;
@@ -5120,6 +5133,12 @@ void main() {
         d.node.position.copy(d.baseP).add(new THREE.Vector3(d.amount * d.cur, 0, 0));
       }
     }
+    for (const c of this._covers) {
+      const open = ease(c.cur.open, c.to.open, 3), tilt = ease(c.cur.tilt, c.to.tilt, 3);
+      if (open === c.cur.open && tilt === c.cur.tilt) continue;
+      c.cur = { open, tilt };
+      this._poseCover(c);
+    }
     if (this._wr) this._wr.group.visible = this._wr.on && this._wr.door.cur < 0.05;
     if (this._eave) this._eave.pts.visible = this._eave.on && (this._day ?? 1) < 0.5;   // the eave lights come on at dusk   // the wreath goes while the front door is open
     for (const r of Object.values(this._rooms)) {
@@ -6185,7 +6204,7 @@ void main() {
       this._ceil = {};
       const own = new Set(this._uppers.filter((u) => u.ceiling).map((u) => u.floor));
       for (const u of this._uppers) {
-        if (u.ext || own.has(u.floor)) continue;
+        if (u.ext || u.node.userData.cover || own.has(u.floor)) continue;
         const c = this._ceil[u.floor] || (this._ceil[u.floor] = { box: new THREE.Box3() });
         c.box.union(u.box);
       }
@@ -6587,6 +6606,70 @@ void main() {
     if (!on) this._invalidate();
   }
 
+  // Window coverings on cover entities (#479): their moving parts, posed as Home Assistant reports them
+  _setupCovers(model, floorOf) {
+    this._covers = [];
+    model.traverse((o) => {
+      const u = o.userData;
+      if (!u.cover || !u.entity_id) return;
+      const c = { node: o, entity: u.entity_id, floor: floorOf(o), size: { type: u.cover, h: u.cover_h, n: u.cover_n }, top: u.cover_top, parts: [] };
+      o.traverse((p) => { if (p.userData.cover_part) c.parts.push({ node: p, part: p.userData.cover_part, i: p.userData.cover_i || 0 }); });
+      const rest = restPose(u.cover);
+      c.cur = { ...rest };
+      c.to = { ...rest };
+      this._ownMats(o);
+      this._covers.push(c);
+    });
+  }
+
+  // own material copies, so one thing can be greyed without the others that share its material
+  _ownMats(root) {
+    root.traverse((m) => { if (m.isMesh) m.material = Array.isArray(m.material) ? m.material.map((x) => x.clone()) : m.material.clone(); });
+  }
+
+  // no usable state: the colour fades to grey, so the resting pose doesn't read as a measurement
+  _greyOut(root, grey) {
+    root.traverse((m) => {
+      if (!m.isMesh) return;
+      for (const x of [].concat(m.material)) {
+        if (!x.color) continue;
+        if (x.userData.ownColour === undefined) x.userData.ownColour = x.color.getHex();
+        x.color.setHex(x.userData.ownColour);
+        if (grey) x.color.lerp(new THREE.Color(0x77797c), 0.8);
+      }
+    });
+  }
+
+  _applyCovers(hass, fresh, instant) {
+    for (const c of this._covers) {
+      const v = coverDrawing(hass.states[c.entity], fresh), rest = restPose(c.size.type);
+      c.to = v.known ? { open: v.open, tilt: v.tilt ?? rest.tilt } : rest;
+      this._greyOut(c.node, !v.known);
+      if (instant) { c.cur = { ...c.to }; this._poseCover(c); }
+    }
+  }
+
+  _poseCover(c) {
+    for (const p of c.parts) {
+      const q = posePart(c.size, p.part, p.i, c.cur.open, c.cur.tilt), n = p.node;
+      if (q.z !== undefined) n.position.y = c.top + q.z;
+      if (q.hide) n.scale.setScalar(0.0001);
+      else n.scale.set(q.sx ?? 1, q.sz ?? 1, 1);
+      if (q.tilt !== undefined) n.rotation.x = q.tilt;
+    }
+    this._shadowDirty = true;                          // a closed one keeps the sun out
+  }
+
+  // A tap on a covering: stop while it moves, else run it to the other end, through the host's actions only.
+  // Without a usable state, or where this action isn't allowed, its details instead.
+  _tapCover(entity) {
+    const service = coverTap(this._hass.states[entity]);
+    const act = { domain: 'cover', service, data: { entity_id: entity } };
+    if (!service || (!this._dry.on && !(this._actions && actionAllowed(this._actions.allowed, act)))) return this._request({ type: 'more-info', entityId: entity });
+    this._buzz();
+    this._perform('cover', service, { entity_id: entity });
+  }
+
   // Use a thing: lamps and switches toggle, the car opens its `navigate` path, the rest show their details
   _activate(entity) {
     if (!this._hass) return;
@@ -6594,6 +6677,7 @@ void main() {
     if (nav) {
       this._request({ type: 'navigate', path: nav });
     } else if (domain === 'light' || domain === 'switch') { this._buzz(); this._perform(domain, 'toggle', { entity_id: entity }); }
+    else if (this._covers.some((c) => c.entity === entity)) this._tapCover(entity);
     else this._request({ type: 'more-info', entityId: entity });
   }
 

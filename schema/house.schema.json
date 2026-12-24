@@ -828,6 +828,41 @@
              "leaf": {
               "type": "boolean"
              },
+             "covering": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+               "type"
+              ],
+              "description": "a window's blind, curtain or roller shutter (#479)",
+              "properties": {
+               "type": {
+                "enum": [
+                 "venetian",
+                 "roller",
+                 "curtain",
+                 "shutter",
+                 "pleated"
+                ]
+               },
+               "side": {
+                "enum": [
+                 "in",
+                 "out"
+                ],
+                "description": "indoors or outdoors (default: a shutter out, the rest in; a curtain only in)"
+               },
+               "material": {
+                "type": "string",
+                "description": "a material id or \"#rrggbb\""
+               },
+               "entity": {
+                "type": "string",
+                "pattern": "^cover\\.[a-z0-9_]+$",
+                "description": "(viewer) drawn from its current_position and current_tilt_position"
+               }
+              }
+             },
              "style": {
               "type": "string",
               "description": "a style from the openings library (#357): a door's flush, half-glass, full-glass, panel, glass-strip or transom-door; a window's fixed, casement, two-pane or transom; or one of the house's own opening_styles (not a shaped window). Without it the opening builds as before"

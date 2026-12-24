@@ -11,7 +11,7 @@ import { didYouMean } from '../core/unrecognized.ts';
 import { CliFailure } from './failure.ts';
 import { loadSnapshot, saveSnapshot, type Lookup, type Snapshot, type RowSig } from './revision-store.ts';
 
-const fields = ['id','kind','floor','type','name','at','size','z','rot','bounds','approx','ref','material','offset','width','src','certainty','dims'];
+const fields = ['id','kind','floor','type','name','at','size','z','rot','bounds','approx','ref','material','offset','width','src','certainty','dims','covering'];
 const kinds = ['furniture','devices','lamps','outdoor','room','wall','opening','stair'];
 const flags = ['floor','kind','id','fields','bounds','limit','cursor','since'];
 export const inspectHelp = `home-studio inspect <house.yaml> [--floor ID] [--kind KIND] [--id ID]
@@ -73,7 +73,7 @@ function parse(args: string[]) {
   if (pos.length !== 1) throw new QueryError('expected one house file. See inspect --help');
   if (opts.since && Object.keys(opts).some(k => k !== 'since' && k !== 'limit')) throw new QueryError('--since only combines with --limit');
   if (opts.kind) opts.kind = normalizeKinds(opts.kind);
-  const select = opts.fields?.split(',') ?? ['id','kind','floor','type','name','at','bounds','approx','certainty'];
+  const select = opts.fields?.split(',') ?? ['id','kind','floor','type','name','at','bounds','approx','certainty','covering'];
   if (select.some(k => !fields.includes(k))) throw new QueryError('unknown field. See inspect --help');
   const limit = Number(opts.limit ?? 20);
   if (!Number.isInteger(limit) || limit < 1 || limit > 100) throw new QueryError('limit must be 1..100');
@@ -131,7 +131,7 @@ function* rows({ house, document }: Loaded, revision: string) {
       const wall = f!.walls[ref.wall], src = wall.src + '.openings[' + ref.index + ']';
       const wid = stableIdAt(raw, path.slice(0, -2));
       yield { ref, floor, kind: ref.kind, id: ref.id ?? (wid ? `${wid}.openings[${ref.index}]` : src), src, type: value.type,
-        offset: value.offset, width: value.width, bounds: wall.rect, approx: true, ...mark(path) };
+        offset: value.offset, width: value.width, ...(value.covering ? { covering: value.covering } : {}), bounds: wall.rect, approx: true, ...mark(path) };
     }
   }
   // stairs (#120): "<floor>.stairs[k]", for stair.set and stair.delete

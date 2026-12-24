@@ -33,6 +33,16 @@ export interface Opening {
   shape?: 'round' | 'hex' | 'arch' | 'polygon';
   outline?: P2[];
   style?: string;          // a window's or door's style from the openings library (#357): how its frame, sashes and glass are built
+  covering?: Covering;     // a window's blind, curtain or shutter (#479)
+}
+
+export type CoveringType = 'venetian' | 'roller' | 'curtain' | 'shutter' | 'pleated';
+/** What hangs at a window (#479). `side`: indoors or outdoors (default: a shutter out, the rest in). */
+export interface Covering {
+  type: CoveringType;
+  side?: 'in' | 'out';
+  material?: string;       // a material id or "#rrggbb"
+  entity?: string;         // cover.x: the viewer draws it as Home Assistant reports it
 }
 
 /** A band of a wall face's finish: a material over part of the face (tiles from 0.91 m to 1.5 m

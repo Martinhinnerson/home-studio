@@ -13,7 +13,7 @@ import { lightingProblem } from '../geom/photometry.ts';
 import { addWells, outlineRects } from '../geom/stairwell.ts';
 import { soilWarnings } from '../geom/settle.ts';
 import type {
-  Defaults, Door, FinishBand, Floor, House, Item, Opening, P2, Rect, Roof, RoofLevel, Room, Side, Site, Stair, Underlay, Wall,
+  Defaults, Door, FinishBand, Floor, House, Item, Covering, Opening, P2, Rect, Roof, RoofLevel, Room, Side, Site, Stair, Underlay, Wall,
 } from './spec.ts';
 import { paintProblem, type MaterialSpec } from '../geom/materials.ts';
 import { HOUSE_MODEL, MODEL_ID, type ModelSpec } from './model-spec.ts';
@@ -348,7 +348,36 @@ function openings(w: Record<string, any>, where: string): unknown[] {
   return w.openings;
 }
 
+/** A window's `covering` (#479), checked. */
+function coveringSpec(o: Record<string, any>, ow: string, kind: Opening['kind']): Covering | null {
+  const c = o.covering;
+  if (c === undefined || c === null) return null;
+  const at = `${ow} covering`;
+  if (kind !== 'window') throw new HouseError(`${at}: only a window has a covering (a glazed door to the garden: type: window)`);
+  if (has(o, 'shape') && o.shape !== null && o.shape !== 'rect') throw new HouseError(`${at}: a ${o.shape} window takes no covering (only a rectangular one)`);
+  if (!isObj(c)) throw new HouseError(`${at}: a mapping {type, side, material, entity}`);
+  for (const key of Object.keys(c)) if (!['type', 'side', 'material', 'entity'].includes(key)) throw new HouseError(`${at}: '${key}' is not a covering's key (type, side, material, entity)`);
+  if (!['venetian', 'roller', 'curtain', 'shutter', 'pleated'].includes(c.type)) throw new HouseError(`${at}: type must be venetian, roller, curtain, shutter or pleated`);
+  const out: Covering = { type: c.type };
+  if (c.side !== undefined && c.side !== null) {
+    if (c.side !== 'in' && c.side !== 'out') throw new HouseError(`${at}: side must be in or out`);
+    if (c.type === 'curtain' && c.side === 'out') throw new HouseError(`${at}: a curtain hangs indoors (side: in)`);
+    out.side = c.side;
+  }
+  if (c.material !== undefined && c.material !== null) {
+    if (typeof c.material !== 'string' || !c.material.trim()) throw new HouseError(`${at}: material is a material id or "#rrggbb"`);
+    out.material = c.material;
+  }
+  if (c.entity !== undefined && c.entity !== null) {
+    if (typeof c.entity !== 'string' || !/^cover\.[a-z0-9_]+$/.test(c.entity)) throw new HouseError(`${at}: entity is a cover entity like cover.kitchen_blind, not ${JSON.stringify(c.entity)}`);
+    out.entity = c.entity;
+  }
+  return out;
+}
+
 function windowExtra(op: Opening, o: Record<string, any>, ow: string) {
+  const covering = coveringSpec(o, ow, op.kind);
+  if (covering) op.covering = covering;
   if (op.kind === 'door' && o.style != null) op.style = String(o.style);   // its transom is built with the wall
   if (op.kind !== 'window') return;
   for (const k of ['sill', 'head'] as const) if (has(o, k)) op[k] = num(o[k], `${ow} ${k}`);

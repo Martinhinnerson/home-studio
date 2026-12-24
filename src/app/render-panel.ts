@@ -89,6 +89,26 @@ export function simPanel(src: SimulatedStates, sun: HTMLElement, season: HTMLEle
     root.append(section(t('Doors and windows'), h('div', { class: 'row' }, open, shut), list));
   } else root.append(section(t('Doors and windows'), h('p', { class: 'muted' }, t('No door or window has a sensor bound.'))));
 
+  // window coverings (#479): closed ones keep the sun out
+  if (e.covers.length) {
+    const sliders: { entity: string; input: HTMLInputElement; out: HTMLElement }[] = [];
+    const list = h('div', { class: 'render-list' });
+    for (const c of e.covers) {
+      const at = Number(src.state(c.entity)?.attributes?.current_position ?? 100);
+      const input = h('input', { type: 'range', min: '0', max: '100', step: '5', 'data-sim': `cover:${c.entity}`, 'aria-label': t('{name}: how far open', { name: c.label }) }) as HTMLInputElement;
+      input.value = String(at);
+      const out = h('span', { class: 'muted' }, `${at} %`);
+      input.oninput = () => { src.setCover(c.entity, Number(input.value)); out.textContent = `${input.value} %`; };
+      sliders.push({ entity: c.entity, input, out });
+      list.append(h('label', { class: 'r num', title: c.entity }, h('span', {}, c.label), input, out));
+    }
+    const all = (to: number) => { for (const s of sliders) { src.setCover(s.entity, to); s.input.value = String(to); s.out.textContent = `${to} %`; } };
+    const open = h('button', { type: 'button', 'data-sim': 'covers-open' }, t('Open all')), shut = h('button', { type: 'button', 'data-sim': 'covers-close' }, t('Close all'));
+    open.onclick = () => all(100);
+    shut.onclick = () => all(0);
+    root.append(section(t('Blinds and curtains'), h('div', { class: 'row' }, open, shut), list));
+  }
+
   // rooms: occupancy and sensors
   const rooms = h('div', { class: 'render-list' });
   for (const m of e.motion) rooms.append(check(`${m.label} occupied`, `motion:${m.entity}`, isOn(m.entity), (on) => src.toggle(m.entity, on)));

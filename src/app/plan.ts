@@ -3,6 +3,7 @@ import type { Floor, Rect } from '../core/spec.ts';
 import { roomGeometry } from '../geom/room-geometry.ts';
 import { placeRoomLabels } from '../geom/plan-labels.ts';
 import { itemSvg } from './plan-items.ts';
+import { coveringSvg } from '../geom/plan-coverings.ts';
 import { wallSvg } from './plan-walls.ts';
 import { LABEL, OUTSIDE, PAPER, ROOM } from './plan-style.ts';
 
@@ -47,7 +48,7 @@ export function planDrawing(f: Floor, labels = false): string {
       names.push(roomLabelSvg(room.name || room.key, pl.x, pl.y, area, pl.scale, pl.area));
     }
   }
-  return `<g transform="scale(1 -1)">${rooms.join('')}${itemSvg(f)}${wallSvg(f)}${devicesSvg(f)}${names.join('')}</g>`;
+  return `<g transform="scale(1 -1)">${rooms.join('')}${itemSvg(f)}${wallSvg(f)}${coveringSvg(f)}${devicesSvg(f)}${names.join('')}</g>`;
 }
 
 export function planSvg(f: Floor): string {

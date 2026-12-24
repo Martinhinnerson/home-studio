@@ -187,6 +187,8 @@ export function createLiveHub(o: LiveOptions) {
     liveFor(house: string): boolean {
       return !!conn?.open && (status === 'connected' || status === 'resynced') && !stale && [...clients.values()].some((c) => c.house === house);
     },
+    /** An entity's device class as reported now: '' without one, undefined when it has no state. */
+    deviceClass(entity: string): string | undefined { const s = states.get(entity); return s ? String(s.attributes?.device_class ?? '') : undefined; },
     /** Sends one registered control command over the live socket; see HaConnection.callService. Never retried. */
     callService(domain: string, service: string, data: { entity_id: string; brightness?: number }, timeoutMs?: number): Promise<void> {
       if (!conn?.open) return Promise.reject(new HaError('not connected to Home Assistant', 'connect'));

@@ -48,6 +48,7 @@ import { terrainSections } from './panel-terrain.ts';
 import { isTerrainPath } from './terrain-edit.ts';
 import { docHouse, roofSection } from './tool-roof.ts';
 import { roofAt, roofLevelIndex, roofRef } from '../core/roof-level.ts';
+import { COVERING_COLOURS } from '../geom/coverings.ts';
 import { t } from './i18n.ts';
 
 const KIND_WORD: Record<string, string> = { wall: t('Wall'), room: t('Room'), item: t('Item'), stair: t('Stairs'), roof: t('Roof') };
@@ -363,7 +364,11 @@ export class Panel {
     }
     if (s.kind === 'opening') {
       const door = v.door && typeof v.door === 'object' ? v.door : null;
-      add(t('Kind'), this.row(t('Kind'), this.seg([['window', t('Window')], ['door', t('Door')], ['open', t('Opening')]], v.type ?? 'window', k => this.set([...p, 'type'], k))));
+      add(t('Kind'), this.row(t('Kind'), this.seg([['window', t('Window')], ['door', t('Door')], ['open', t('Opening')]], v.type ?? 'window', k => {
+        // only a window has a covering (#479): changing the kind takes it off, in the same step
+        if (k === 'window' || !v.covering) this.set([...p, 'type'], k);
+        else this.outcome(ed.edit((d) => { d.remove([...p, 'covering']); d.set([...p, 'type'], k); }));
+      })));
       add(t('Size'),
         this.row(t('Width'), this.num([...p, 'width'], v.width, 'm', fmt(v.type === 'door' ? defs.door_width ?? 0.9 : defs.window_width ?? 1.2))),
         v.type !== 'door' && this.row(t('Sill'), this.num([...p, 'sill'], v.sill, 'm', fmt(v.type === 'open' ? 0 : defs.sill ?? 0.9))),
@@ -377,6 +382,7 @@ export class Panel {
         this.row(t('Opens to'), this.text([...p, 'door', 'opens'], door.opens, 'side')),
         this.flipRow());
       if (v.type === 'door') add(t('Home Assistant'), this.row(t('Sensor'), this.ha([...p, 'door', 'entity'], door?.entity, 'entity', 'binary_sensor')));
+      if ((v.type ?? 'window') === 'window') this.covering(p, v, add);
       return true;
     }
     if (s.kind === 'room') {
@@ -455,6 +461,29 @@ export class Panel {
       return b;
     };
     return this.row(t('Flip'), one(t('Hinge'), 'hinge', t('Hang the door on the other end of its gap (X)')), one(t('Swing'), 'swing', t('Open the door to the other side of the wall (Shift+X)')));
+  }
+
+  /** A window's blind, curtain or shutter (#479). Every change is one step. */
+  private covering(p: Path, v: any, add: (title: string, ...rows: (HTMLElement | null | false)[]) => void): void {
+    if (v.shape && v.shape !== 'rect') { add(t('Covering'), h('small', {}, t('A shaped window takes no covering.'))); return; }
+    const c = v.covering && typeof v.covering === 'object' ? v.covering : null, path = [...p, 'covering'];
+    const types: [string, string][] = [['', t('None|covering')], ['venetian', t('Venetian blind')], ['roller', t('Roller blind')], ['curtain', t('Curtains')],
+      ['shutter', t('Roller shutter')], ['pleated', t('Pleated blind')]];
+    const type = h('select', { 'data-covering': 'type' }, ...types.map(([k, label]) => h('option', { value: k }, label))) as HTMLSelectElement;
+    type.value = String(c?.type ?? '');
+    type.onchange = () => {
+      const k = type.value;
+      if (!k) this.unset(path);
+      else if (!c) this.set(path, { type: k });
+      else if (k === 'curtain' && c.side === 'out') this.outcome(this.ed.edit((d) => { d.remove([...path, 'side']); d.set([...path, 'type'], k); }));
+      else this.set([...path, 'type'], k);
+    };
+    const side = c?.side ?? (c?.type === 'shutter' ? 'out' : 'in');
+    add(t('Covering'),
+      this.row(t('Type|covering'), type),
+      c && c.type !== 'curtain' && this.row(t('Side|covering'), this.seg([['in', t('Indoors')], ['out', t('Outdoors')]], side, (k) => this.set([...path, 'side'], k))),
+      c && this.row(t('Material|covering'), ...this.mat([...path, 'material'], c.material, '', COVERING_COLOURS[c.type as keyof typeof COVERING_COLOURS])),
+      c && this.row(t('Cover entity'), this.ha([...path, 'entity'], c.entity, 'entity', 'cover')));
   }
 
   private row(label: string, ...controls: (Node | string)[]): HTMLElement {

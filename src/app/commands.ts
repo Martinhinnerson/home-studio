@@ -166,9 +166,9 @@ export const COMMANDS: { op: string; fields: string[]; summary: string; example:
   { op: 'wall.split', fields: ['wall', 'at', 'point', 'preview'], summary: 'split a wall at `at` (metres from its from) or the `point` [x, y] nearest on it: it keeps its id and the openings before the cut; a new wall (appended, with its own id) takes the rest. Every opening keeps its id. Alias @a names the new wall', example: '{"op":"wall.split","wall":"ground.walls[0]","at":2.5}' },
   { op: 'wall.split-joints', fields: ['wall', 'floor'], summary: 'split a `wall`, or every wall of a `floor`, where other walls end on it or cross it: each piece is a wall of its own, keeping openings, finishes and ids. Reports split, and skipped with why (a joint inside a door or window, a confirmed length without unlock)', example: '{"op":"wall.split-joints","wall":"ground.walls[0]"}' },
   { op: 'wall.delete', fields: ['wall', 'drop_refs'], summary: 'delete a wall and its openings (drop_refs to lose a door sensor)', example: '{"op":"wall.delete","wall":"ground.walls[3]"}' },
-  { op: 'opening.add', fields: ['wall', 'kind', 'width', 'centre', 'from_start', 'from_end', 'sill', 'head', 'frame', 'door', 'shape', 'rise', 'points', 'style'], summary: 'add a door, window or open passage; exactly one of centre, from_start (near edge, metres from the wall\'s `from`), from_end (from its `to`); a window or hole may have shape round|hex|arch (rise: the arch\'s height) or polygon (points: [[along, height], ...] from its offset and above the floor, at least three, inside its width and height; no width, sill or head); style: a door or window style from the library or the house\'s opening_styles', example: '{"op":"opening.add","wall":"ground.walls[0]","kind":"window","width":1.2,"centre":3,"sill":0.9,"head":2.1,"as":"win"}' },
+  { op: 'opening.add', fields: ['wall', 'kind', 'width', 'centre', 'from_start', 'from_end', 'sill', 'head', 'frame', 'door', 'shape', 'rise', 'points', 'style', 'covering'], summary: 'add a door, window or open passage; exactly one of centre, from_start (near edge, metres from the wall\'s `from`), from_end (from its `to`); a window or hole may have shape round|hex|arch (rise: the arch\'s height) or polygon (points: [[along, height], ...] from its offset and above the floor, at least three, inside its width and height; no width, sill or head); style: a door or window style from the library or the house\'s opening_styles', example: '{"op":"opening.add","wall":"ground.walls[0]","kind":"window","width":1.2,"centre":3,"sill":0.9,"head":2.1,"as":"win"}' },
   { op: 'opening.move', fields: ['opening', 'centre', 'from_start', 'from_end', 'by'], summary: 'slide an opening along its wall', example: '{"op":"opening.move","opening":"ground.walls[0].openings[0]","from_end":1}' },
-  { op: 'opening.set', fields: ['opening', 'kind', 'width', 'anchor', 'sill', 'head', 'frame', 'door', 'flip', 'drop_refs', 'shape', 'rise', 'points', 'style', 'ha'], summary: 'ha "none": it has no Home Assistant entity (null removes); change kind, width (anchor start|centre|end), sill, head, shape (rect|round|hex|arch|polygon, null: rect), rise (an arch\'s), points (a polygon\'s [[along, height], ...]), door {name, entity, hinge, opens, swing ...}; flip "hinge", "swing" or both; style: a door\'s flush|half-glass|full-glass|panel or a window\'s fixed|casement|two-pane (null removes)', example: '{"op":"opening.set","opening":"ground.walls[2].openings[0]","flip":["hinge","swing"]}' },
+  { op: 'opening.set', fields: ['opening', 'kind', 'width', 'anchor', 'sill', 'head', 'frame', 'door', 'flip', 'drop_refs', 'shape', 'rise', 'points', 'style', 'ha', 'covering'], summary: 'ha "none": it has no Home Assistant entity (null removes); change kind, width (anchor start|centre|end), sill, head, shape (rect|round|hex|arch|polygon, null: rect), rise (an arch\'s), points (a polygon\'s [[along, height], ...]), door {name, entity, hinge, opens, swing ...}; flip "hinge", "swing" or both; style: a door\'s flush|half-glass|full-glass|panel or a window\'s fixed|casement|two-pane (null removes); covering: a window\'s {type venetian|roller|curtain|shutter|pleated, side in|out, material, entity cover.x}, keys given are changed, null removes', example: '{"op":"opening.set","opening":"ground.walls[2].openings[0]","flip":["hinge","swing"]}' },
   { op: 'opening.delete', fields: ['opening', 'drop_refs'], summary: 'delete an opening', example: '{"op":"opening.delete","opening":"ground.walls[0].openings[0]"}' },
   { op: 'room.add', fields: ['floor', 'key', 'name', 'rect', 'rects', 'points', 'from_click', 'material', 'area', 'temperature', 'humidity'], summary: 'add a room from rect(s), points, or from_click [x, y] inside walls (fails with the leak position)', example: '{"op":"room.add","floor":"ground","name":"Living room","from_click":[3,2]}' },
   { op: 'room.move-side', fields: ['room', 'floor', 'side', 'by', 'sides', 'keep_walls'], summary: 'move a side of a room by metres (positive outward): the walls along it, and those carrying on its straight line, move and every room follows. side is n, e, s, w or an edge index (edge i runs from corner i to i+1; a rect is (x0,y0),(x1,y0),(x1,y1),(x0,y1)); sides [{side, by}, ...] drags a corner; keep_walls reshapes this room only', example: '{"op":"room.move-side","room":"kitchen","side":"e","by":0.5}' },
@@ -606,13 +606,14 @@ class Run {
         const t = this.wall(c.wall);
         if (!['door', 'window', 'open'].includes(c.kind)) this.fail('kind is door, window or open', 'kind');
         if (c.door !== undefined && (c.kind !== 'door' || typeof c.door !== 'object' || Array.isArray(c.door) || c.door === null)) this.fail('door {name, entity, hinge, opens, swing ...} is for a door', 'door');
+        if (c.covering !== undefined && (c.kind !== 'window' || typeof c.covering !== 'object' || Array.isArray(c.covering) || c.covering === null)) this.fail('covering {type, side, material, entity} is for a window', 'covering');
         if (c.style !== undefined) {   // #357: checked before the opening goes in
           const why = styleOps.openingStyleProblem(doc, c.style, c.kind, !!c.shape && c.shape !== 'rect');
           if (why) this.fail(why, 'style');
         }
         const r = ops.addOpening(doc, t, c.kind, this.position(c) as ops.At, {
           width: this.optLen(c.width, 'width'), sill: this.optLen(c.sill, 'sill', true), head: this.optLen(c.head, 'head', true), frame: this.bool(c.frame, 'frame'), door: c.door,
-          shape: c.shape, rise: this.optLen(c.rise, 'rise'), points: c.points,
+          shape: c.shape, rise: this.optLen(c.rise, 'rise'), points: c.points, covering: c.covering,
         });
         const { j, ...change } = r;
         if (c.style !== undefined) styleOps.setOpeningStyle(doc, { ...t, j }, c.style);
@@ -637,13 +638,14 @@ class Run {
         const flip = c.flip === undefined ? [] : Array.isArray(c.flip) ? c.flip : [c.flip];
         if (!flip.every((f: unknown) => f === 'hinge' || f === 'swing')) this.fail('flip is "hinge", "swing" or both', 'flip');
         if (c.door !== undefined && c.door !== null && (typeof c.door !== 'object' || Array.isArray(c.door))) this.fail('door is a mapping (null removes it)', 'door');
+        if (c.covering !== undefined && c.covering !== null && (typeof c.covering !== 'object' || Array.isArray(c.covering))) this.fail('covering is a mapping (null removes it)', 'covering');
         const nul = (k: string) => (c[k] === null ? null : this.optLen(c[k], k, true));
         // #357 opening styles: the old style off first and the new one on after the rest, so a kind change and its style go together
         if (c.style === null || (c.style !== undefined && c.kind !== undefined)) styleOps.setOpeningStyle(doc, t, null);
         push(c.op, ops.setOpening(doc, t, {
           kind: c.kind, width: this.optLen(c.width, 'width'), anchor: c.anchor, sill: nul('sill'), head: nul('head'),
           frame: c.frame === null ? null : this.bool(c.frame, 'frame'), door: c.door, flip, dropRefs: this.bool(c.drop_refs, 'drop_refs'),
-          shape: c.shape as ops.OpeningFields['shape'], rise: nul('rise'), points: c.points,
+          shape: c.shape as ops.OpeningFields['shape'], rise: nul('rise'), points: c.points, covering: c.covering,
         }));
         if (c.style !== undefined && c.style !== null) styleOps.setOpeningStyle(doc, t, c.style);
         this.stamp('opening', t);

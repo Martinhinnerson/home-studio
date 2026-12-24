@@ -21,7 +21,7 @@ export interface HaSnapshot { entities: HaEntity[]; areas: HaArea[]; fetchedAt: 
 /** What a field takes. 'area' picks an HA area id, the rest entity ids. */
 export type HaKind =
   | 'light' | 'contact' | 'temperature' | 'humidity' | 'motion' | 'moisture' | 'power' | 'media' | 'running'
-  | 'climate' | 'water' | 'sensor' | 'battery' | 'lift' | 'binary' | 'presence' | 'lock' | 'mower' | 'area' | 'any';
+  | 'climate' | 'water' | 'sensor' | 'battery' | 'lift' | 'cover' | 'binary' | 'presence' | 'lock' | 'mower' | 'area' | 'any';
 
 /** 0: fits the field; 1: could fit (shown after); null: does not fit. */
 export function fit(kind: HaKind, e: Pick<HaEntity, 'domain' | 'device_class'>): 0 | 1 | null {
@@ -46,6 +46,7 @@ export function fit(kind: HaKind, e: Pick<HaEntity, 'domain' | 'device_class'>):
     case 'binary': return d === 'binary_sensor' ? 0 : d === 'switch' || d === 'input_boolean' ? 1 : null;
     case 'presence': return d === 'device_tracker' || d === 'person' ? 0 : d === 'binary_sensor' && c === 'presence' ? 1 : null;
     case 'lock': return d === 'lock' ? 0 : null;
+    case 'cover': return d === 'cover' ? (c === 'garage' || c === 'gate' || c === 'door' ? 1 : 0) : null;
     case 'mower': return d === 'lawn_mower' || d === 'sensor' ? 0 : d === 'vacuum' ? 1 : null;
     case 'area': return null;
     case 'any': return 0;
@@ -252,6 +253,7 @@ export function haFieldFor(raw: any, path: Path): { kind: HaKind; area: string |
     if (key === 'temperature' || key === 'humidity') return r(key, areaOf(parent));
     return null;
   }
+  if (floor && list === 'walls' && path.at(-2) === 'covering' && key === 'entity') return r('cover');
   // a door or window contact (an opening has no point of its own to find its room by)
   if (floor && list === 'walls' && path.includes('openings') && key === 'entity') return r('contact');
   if (path.includes('gates') && key === 'entity') return r('contact');

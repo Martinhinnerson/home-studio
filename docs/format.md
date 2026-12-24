@@ -620,6 +620,17 @@ Commands, friction round B (#128):
 
 A shaped window or hole under a sloping ceiling (a floor with `ceiling: {knee}`) is cut flat 5 cm under the ceiling's lowest point over its width, as a plain window's head is, so a round window on a knee wall becomes a round window with its top cut off. If less than 0.3 m is left it is left out, like a plain window. An outline that is not convex (a polygon with a notch) and sticks out cannot be cut honestly: the build stops with an error naming the opening; lower it or use a convex outline.
 
+**Window coverings** (#479). `covering:` on a window says what hangs there, for example `covering: {type: roller, side: in, material: "#b9553f", entity: cover.x}`. Only windows without a `shape` take one.
+
+| Key | Meaning |
+|---|---|
+| `type` | `venetian`, `roller`, `curtain`, `shutter` or `pleated` (required). |
+| `side` | `in` or `out`. Default `out` for a shutter, else `in`. A curtain only hangs inside. |
+| `material` | A material name or a colour. Each type has its own default colour. |
+| `entity` | *(viewer)* A `cover.*` entity. It follows `current_position` (0 closed, 100 open) and `current_tilt_position`; without one it is drawn at rest. An unknown or unavailable cover is drawn at rest and greyed. |
+
+In the viewer the covering moves with its entity; a closed one stops the direct sun through that window (its shadow; sky light is not dimmed). It is hidden with the upper part of the walls when they are cut. With control switched on, a tap opens, closes or stops it (never a `garage`, `gate` or `door` device class). `opening.set {opening, covering: {...}}` changes the keys given, `null` removes a key, `covering: null` removes it all. A file without `covering` builds exactly as before.
+
 A wall can also run at an angle (`from: [8.4, 0]`, `to: [10, 1.6]`, a corner cut off): it is built along its own axis and turned into place. A door in it opens `left` or `right` (seen from `from` towards `to`).
 
 A door opening gets a door leaf, unless you set `leaf: false`. The leaf takes these settings (under `door:`):
@@ -813,7 +824,7 @@ Devices are furniture with an `entity` and a `kind` *(viewer)*. A device may hav
 | `water` | switch / valve | sprays while on (a garden tap) |
 | `charger` | sensor (charger mode) | glows while charging |
 | `car` | sensor (battery %) | shown while `presence` is home; `lock` |
-| `lift` | binary_sensor | a garage door that opens with its sensor |
+| `lift` | binary_sensor or cover | a garage door that opens with its sensor, or follows a `cover.*` entity's position; Studio never moves it |
 | `slide` | binary_sensor | a sliding door (a wardrobe's) that slides `slide` metres along its width (negative: the other way) while the sensor is on |
 | `heatpump` | binary_sensor (heating) | pipes glow; `tap`, `boost`, `hot_water`, `supply`, `label` |
 | `mower` | sensor (activity) | drives its zone while mowing; `location` |

@@ -67,7 +67,9 @@ describe('normalise', () => {
 describe('actions', () => {
   test('linked to CONTROL_SERVICES, not duplicated', () => {
     expect(allowedActions('light').sort()).toEqual(['light.toggle', 'light.turn_off', 'light.turn_on']);
-    for (const k of ['contact', 'cover', 'climate'] as const) expect(allowedActions(k)).toEqual([]);   // wanted, not registered
+    for (const k of ['contact', 'climate'] as const) expect(allowedActions(k)).toEqual([]);   // wanted, not registered
+    // #479: a tap on a window covering; setting a position is wanted but not registered
+    expect(allowedActions('cover').sort()).toEqual(['cover.close_cover', 'cover.open_cover', 'cover.stop_cover']);
     expect(allowedActions('cover', { cover: { open_cover: [] } })).toEqual(['cover.open_cover']);
     expect(unclaimedActions()).toEqual([]);                                   // every registered service has a kind
     expect(unclaimedActions({ ...CONTROL_SERVICES, lock: { unlock: [] } })).toEqual(['lock.unlock']);

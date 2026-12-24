@@ -15,6 +15,7 @@ export const SUITES: Suite[] = [
   // the rest, by what they cover
   { name: 'floor-chip', script: 'floor-chip', secs: 10, paths: ['src/app/floor-chip.ts', 'src/app/{index.html,main.ts,style.css}', 'test/browser/floor-chip.ts'] },
   { name: 'drawing-export', script: 'drawing-export', secs: 6, paths: ['src/app/{drawing-set-export,drawing-export}.ts', 'src/export/{drawing-set,drawing,pdf}.ts', 'src/app/{index.html,main.ts}', 'test/browser/drawing-export.ts'] },
+  { name: 'coverings', script: 'coverings', secs: 60, limit: 260, weight: 2, paths: ['src/geom/{coverings,floor}.ts', 'src/core/capabilities.ts', 'src/ha/control.ts', 'src/viewer/core.ts', 'src/app/render-{live,mode,panel,sim}.ts', 'src/app/panel.ts', 'test/browser/coverings.ts', 'test/fixtures/coverings/**'] },
   { name: 'demo', script: 'demo', secs: 8, paths: ['tools/site.ts', 'examples/**', 'src/app/{index.html,files.ts,main.ts,palette-picker.ts,server.ts}', 'test/browser/demo.ts'] },
   { name: 'editor', script: 'editor', secs: 18, paths: [APP, 'src/core/**', 'src/geom/**', 'test/fixtures/editor/**', 'test/browser/devices.ts', 'test/browser/editor.ts'] },
   { name: 'settings', script: 'settings', secs: 6, paths: ['src/app/panel.ts', 'src/core/ops/settings.ts', 'src/app/commands.ts', 'test/browser/settings.ts'] },

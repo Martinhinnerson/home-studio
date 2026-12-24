@@ -15,12 +15,13 @@
 //
 // Node meshes are relative to the floor's level: every node's loc z is the floor's z.
 
-import type { Door, FinishBand, Floor, House, Side, Wall } from '../core/spec.ts';
+import type { Covering, Door, FinishBand, Floor, House, Side, Wall } from '../core/spec.ts';
 import type { BimFloor, BimWall, FloorBuild, SceneNode } from './scene.ts';
 import { Mesh, type V2, type V3 } from './mesh.ts';
 import type { Material, Materials } from './materials.ts';
 import { editNew, roundedBox, snapshot, type Snapshot } from './floor-mesh.ts';
 import { between, clipOutline, cutAt, inset } from './opening-shapes.ts';
+import { buildCovering, coverPlace } from './coverings.ts';
 import { doorLeaf, lookupStyle, transomBoxes, windowBoxes, type DoorStyle, type OpeningStyle, type Transom, type WindowStyle } from './opening-styles.ts';
 import { bar, minusRect } from './roof-faces.ts';
 import { stairLayout } from './stair-layout.ts';
@@ -55,7 +56,7 @@ export const OVERLAP = 0.003;
 export const DOOR_WORD: Record<string, string> = { sv: 'Dörr' };
 
 type Kind = 'window' | 'door' | 'open';
-interface Op { a: number; b: number; kind: Kind; sill?: number; head?: number; frame?: boolean; shape?: string; outline?: V2[]; style?: string }
+interface Op { a: number; b: number; kind: Kind; sill?: number; head?: number; frame?: boolean; shape?: string; outline?: V2[]; style?: string; covering?: Covering }
 /** A wall as the builder works on it: a copy (the mitre shortens it), with its mitred ends. */
 type W = Omit<Wall, 'rect'> & { rect: [number, number, number, number]; mitre: [number | null, number | null] };
 type Ceil = (x: number, y: number) => number;
@@ -253,6 +254,21 @@ class FloorBuilder {
     this.done(this.F, { role: 'window', shell: 1 });
     this.done(this.G, { role: 'window', shell: 1 });
     for (const b of [this.FU, this.GU]) if (b) this.done(b, { upper: UPPER_STAYS, role: 'window', shell: 1 });
+    this.coverings();
+  }
+
+  /** The windows' blinds, curtains and shutters (#479), each its own object so the viewer can move it.
+   *  One that reaches above the cut counts as a window part there: shown with whole walls. */
+  coverings(): void {
+    let k = 0;
+    for (const w of this.walls) for (const op of this.ops(w, w.angle == null)) {
+      if (!op.covering) continue;
+      const sill = op.sill ?? this.SILL, head = op.head ?? this.HEAD;
+      this.objects.push(buildCovering({
+        covering: op.covering, place: coverPlace(this.s, w, op), sill, head, z: this.Z, M: this.M, name: `Covering ${this.key} ${++k}`,
+        extras: { role: 'window', src: w.src, ...(head > this.H ? { upper: UPPER_STAYS } : {}), ...(w.outer ? { shell: 1 } : {}) },
+      }));
+    }
   }
 
   /** A box from a to b along a wall (v0..v1 across it), from z0 to z1, cut off under a sloping
@@ -397,6 +413,7 @@ class FloorBuilder {
       if (o.frame != null) op.frame = o.frame;
       if (o.shape && o.outline) { op.shape = o.shape; op.outline = o.outline; }
       if (o.style) op.style = o.style;
+      if (o.covering) op.covering = o.covering;
       return op;
     });
     const ceil = this.ceil;

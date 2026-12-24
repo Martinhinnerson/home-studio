@@ -4,6 +4,7 @@
 // refuses anything that is not a registered action on an entity the house binds, and everything while the
 // live stream is down. Nothing is queued or retried; a repeated id is answered, never sent twice.
 
+import { ENTRY_COVERS } from '../core/capabilities.ts';
 import { randomBytes } from 'node:crypto';
 import { CONTROL_SERVICES } from './client.ts';
 import { isEntityId, usedEntities } from './match.ts';
@@ -19,13 +20,16 @@ const MAX_IDS = 200;
 /** The registry as action kinds: `light.toggle`, `light.turn_on`, `light.turn_off`. */
 export const actionKinds = (): string[] => Object.entries(CONTROL_SERVICES).flatMap(([d, s]) => Object.keys(s).map((x) => `${d}.${x}`));
 
-/** The entities of a house file that the dashboard may control: bound by a lamp or a device (`entity`). */
+/** The entities of a house file that the dashboard may control: bound by a lamp or a device (`entity`), and
+ *  covers only as a window's covering (`covering.entity`): never a garage door or a gate. */
 export function controllableEntities(raw: unknown): string[] {
   const out = new Set<string>();
   for (const [id, paths] of usedEntities(raw)) {
     const domain = id.slice(0, id.indexOf('.'));
     if (!CONTROL_SERVICES[domain]) continue;
-    if (paths.some((p) => p.length >= 3 && p[p.length - 1] === 'entity' && (p.includes('lamps') || p.includes('devices')))) out.add(id);
+    const bound = (p: (string | number)[]) => p.length >= 3 && p[p.length - 1] === 'entity'
+      && (domain === 'cover' ? p[p.length - 2] === 'covering' && p.includes('openings') : p.includes('lamps') || p.includes('devices'));
+    if (paths.some(bound)) out.add(id);
   }
   return [...out].sort();
 }
@@ -44,6 +48,8 @@ export interface ControlOptions {
   houseEntities(house: string): string[] | null;
   /** Is the live stream for this house connected right now? */
   live(house: string): boolean;
+  /** The device class Home Assistant gives an entity ('' without one); undefined when it has no state now. */
+  deviceClass(entity: string): string | undefined;
   send(domain: string, service: string, data: { entity_id: string; brightness?: number }, timeoutMs: number): Promise<void>;
   now?: () => number;
   idleMs?: number;
@@ -114,6 +120,12 @@ export function createControl(o: ControlOptions) {
       const dup = g.ids.get(id);
       if (dup) return { ...(await dup), id };                                    // a double send: answered, not sent again
       if (!o.live(g.house)) return denied('not connected to Home Assistant: live state is down, so nothing is sent', id);
+      if (p.domain === 'cover') {
+        // whatever the house file says: a way into the home is never moved from here (#479)
+        const cls = o.deviceClass(p.data.entity_id);
+        if (cls === undefined) return denied('Home Assistant has no state for this cover, so nothing is sent', id);
+        if (ENTRY_COVERS.includes(cls)) return denied(`this cover is a ${cls}: it is not moved from here`, id);
+      }
       const run = (async (): Promise<Answer> => {
         try { await o.send(p.domain, p.service, p.data, timeoutMs); return { outcome: 'done', id }; }
         catch (e) { return (e as any)?.code === 'timeout' ? { outcome: 'timeout', reason: 'Home Assistant did not answer in time', id } : denied('Home Assistant refused or could not run the command', id); }

@@ -20,6 +20,8 @@ export interface SimEntities {
   motion: { entity: string; label: string; floor: string }[];
   temperatures: { entity: string; label: string; floor: string }[];
   leaks: { entity: string; label: string; floor: string }[];
+  /** window coverings on cover entities (#479) */
+  covers: { entity: string; label: string; floor: string }[];
 }
 
 type Row = Record<string, unknown>;
@@ -39,6 +41,7 @@ export function simEntities(twin: Twin): SimEntities {
     temperatures: once(rows(twin.rooms).filter((r) => typeof r.temperature === 'string')
       .map((r) => ({ entity: str(r.temperature), label: str(r.label) || str(r.key), floor: str(r.floor) }))),
     leaks: once(rows(twin.leaks).map((l) => ({ entity: str(l.entity), label: nice(str(l.entity)), floor: str(l.floor) }))),
+    covers: once(rows(twin.devices).filter((d) => d.kind === 'covering').map((d) => ({ entity: str(d.entity), label: nice(str(d.entity)), floor: str(d.floor) }))),
   };
 }
 
@@ -75,6 +78,7 @@ export class SimulatedStates extends FakeStateSource {
     for (const m of e.motion) this.set(m.entity, 'off', { friendly_name: m.label, device_class: 'motion' });
     for (const t of e.temperatures) this.set(t.entity, 21, { friendly_name: t.label, unit_of_measurement: '°C', device_class: 'temperature' });
     for (const l of e.leaks) this.set(l.entity, 'off', { friendly_name: l.label, device_class: 'moisture' });
+    for (const c of e.covers) this.setCover(c.entity, 100, c.label);
     this.applySky();
   }
 
@@ -102,6 +106,11 @@ export class SimulatedStates extends FakeStateSource {
     const cond = w === 'clear' ? (elevation > -2 ? 'sunny' : 'clear-night') : w === 'rain' ? 'rainy' : w === 'snow' ? 'snowy' : 'cloudy';
     this.set(WEATHER, cond, { cloud_coverage: wx.cloud, temperature: wx.temp, temperature_unit: '°C', wind_speed: this.settings.wind,
       wind_speed_unit: 'm/s', wind_bearing: this.settings.bearing, friendly_name: 'Simulated weather' }, iso);
+  }
+
+  /** Move a window covering: `position` 0 closed .. 100 open; its slats close and open with it. */
+  setCover(entity: string, position: number, name = this.snapshot()[entity]?.attributes?.friendly_name): void {
+    this.set(entity, position > 0 ? 'open' : 'closed', { friendly_name: name, current_position: position, current_tilt_position: position });
   }
 
   /** Turn one entity (a lamp, door, window, motion or leak sensor) on or off. */

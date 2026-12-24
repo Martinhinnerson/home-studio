@@ -698,7 +698,9 @@ const compactRef = (r: RefImpact) => ({ kind: r.kind, ref: r.ref, effect: r.effe
 
 export type At = { centre: number } | { fromStart: number } | { fromEnd: number };
 export interface OpeningFields { kind?: Opening['kind']; width?: number; sill?: number | null; head?: number | null; frame?: boolean | null; door?: Record<string, unknown> | null;
-  shape?: 'rect' | 'round' | 'hex' | 'arch' | 'polygon' | null; rise?: number | null; points?: unknown }
+  shape?: 'rect' | 'round' | 'hex' | 'arch' | 'polygon' | null; rise?: number | null; points?: unknown;
+  /** a window's blind, curtain or shutter (#479): keys given are changed (null removes one); null removes it all */
+  covering?: Record<string, unknown> | null }
 
 /** A window's or hole's shape from a command (rect or null: a plain rectangle); a door has none, rise is an arch's. */
 function checkShape(kind: Opening['kind'], shape: OpeningFields['shape'], rise: number | null | undefined) {
@@ -775,6 +777,7 @@ export function addOpening(doc: HouseDocument, t: WallT, kind: Opening['kind'], 
   const entry: Record<string, unknown> = poly ? { type: kind, offset } : { type: kind, offset, width: r3(width) };
   if (kind === 'window' && !poly) { if (typeof f.sill === 'number') entry.sill = f.sill; if (typeof f.head === 'number') entry.head = f.head; }
   if (f.frame === false) entry.frame = false;
+  if (f.covering) entry.covering = Object.fromEntries(Object.entries(f.covering).filter(([, v]) => v !== null && v !== undefined));
   if (shaped) entry.shape = f.shape;
   if (typeof f.rise === 'number') { if (entry.shape !== 'arch') throw new OpError('rise is the height of an arch (shape arch)', 'rise'); entry.rise = f.rise; }
   if (poly) entry.points = res.points;
@@ -841,6 +844,16 @@ export function setOpening(doc: HouseDocument, t: OpeningT, f: OpeningFields & {
     if (f.head !== undefined) set('head', f.head);
   } else for (const k of ['width', 'sill', 'head']) if (o[k] !== undefined) doc.remove([...path, k]);
   if (f.frame !== undefined) set('frame', f.frame === false ? false : null);
+  // a covering is a window's: a door or hole drops it
+  if (kind !== 'window') { if (o.covering !== undefined) doc.remove([...path, 'covering']); }
+  else if (f.covering === null) set('covering', null);
+  else if (f.covering !== undefined) {
+    if (!isObj(o.covering)) doc.set([...path, 'covering'], Object.fromEntries(Object.entries(f.covering).filter(([, v]) => v !== null && v !== undefined)));
+    else for (const [k, v] of Object.entries(f.covering)) {
+      if (v === null) { if (o.covering[k] !== undefined) doc.remove([...path, 'covering', k]); }
+      else if (v !== undefined && v !== o.covering[k]) doc.set([...path, 'covering', k], v);
+    }
+  }
   if (shapeNow !== (o.shape ?? null)) set('shape', shapeNow);
   if (poly) { if (f.points !== undefined && f.points !== null) doc.set([...path, 'points'], res.points); else if (o.shape !== 'polygon') doc.set([...path, 'points'], res.points); }
   else if (o.points !== undefined) doc.remove([...path, 'points']);

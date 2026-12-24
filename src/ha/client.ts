@@ -1,7 +1,7 @@
 // A Home Assistant WebSocket client for the dev server. It authenticates, reads the states and the area,
 // device and entity registries, and follows state_changed: `send` refuses every message type outside
 // READ_ONLY. The one exception is `callService`, a separate explicit path that sends only the registered
-// light services of CONTROL_SERVICES (task #82); src/ha/control.ts decides when it may be used.
+// services of CONTROL_SERVICES (lights, task #82; window coverings, #479); src/ha/control.ts decides when it may be used.
 
 import type { HaArea, HaEntity, HaSnapshot } from './match.ts';
 
@@ -20,6 +20,7 @@ export const READ_EVENTS = new Set(['state_changed', 'area_registry_updated', 'd
  *  the service names and the data each may carry (besides entity_id). Everything else is refused. */
 export const CONTROL_SERVICES: Record<string, Record<string, readonly string[]>> = {
   light: { toggle: [], turn_on: ['brightness'], turn_off: [] },
+  cover: { open_cover: [], close_cover: [], stop_cover: [] },   // window coverings only (control.ts)
 };
 export const CONTROL_TIMEOUT_MS = 5000;
 

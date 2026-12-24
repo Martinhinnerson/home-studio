@@ -21,7 +21,9 @@ const HOUSE = {
     devices: [{ type: 'tv', entity: 'media_player.living_room_tv', kind: 'screen' }],
     furniture: [{ type: 'sofa', entity: 'light.hall' }], motion: [{ entity: 'binary_sensor.hall_motion' }] }],
 };
-const URL_HOUSES: Record<string, unknown> = { villa: HOUSE, other: { floors: [{ lamps: [{ entity: 'light.hall' }] }] } };
+const URL_HOUSES: Record<string, unknown> = { villa: HOUSE, other: { floors: [{ lamps: [{ entity: 'light.hall' }] }] },
+  // made-up covers, all tied to windows: one of them is really a garage door
+  blinds: { floors: [{ walls: [{ from: [0, 0], to: [5, 0], openings: ['blind', 'garage', 'gone'].map((n, i) => ({ type: 'window', offset: i, covering: { type: 'roller', entity: `cover.${n}` } })) }] }] } };
 
 let ha: FakeHa;
 let apis: ReturnType<typeof createHaApi>[] = [];
@@ -189,6 +191,20 @@ describe('control: perform', () => {
     expect(ha.received.filter((m) => m.type === 'call_service').map((m) => m.domain + '.' + m.service)).toEqual(['light.toggle', 'light.turn_off']);
   });
 
+  test('a window covering moves; a garage door tied to a window, or a cover without a state, does not (#479)', async () => {
+    ha.push('cover.blind', 'closed', { device_class: 'blind', current_position: 0 });
+    ha.push('cover.garage', 'closed', { device_class: 'garage' });
+    const a = make();
+    await openStream(a, 'blinds');
+    const { grant } = await enable(a, 'blinds');
+    for (const service of ['open_cover', 'close_cover', 'stop_cover']) {
+      expect(await perform(a, grant, { kind: `cover.${service}`, entity_id: 'cover.garage' })).toMatchObject({ outcome: 'denied', reason: expect.stringContaining('garage') });
+      expect(await perform(a, grant, { kind: `cover.${service}`, entity_id: 'cover.gone' })).toMatchObject({ outcome: 'denied', reason: expect.stringContaining('no state') });
+    }
+    expect(ha.calls).toEqual([]);
+    expect(await perform(a, grant, { kind: 'cover.open_cover', entity_id: 'cover.blind' })).toMatchObject({ outcome: 'done' });
+    expect(ha.calls.map((c) => `${c.domain}.${c.service} ${c.data.entity_id}`)).toEqual(['cover.open_cover cover.blind']);
+  });
   test('brightness is passed through, 0 to 255', async () => {
     const a = make();
     await openStream(a);

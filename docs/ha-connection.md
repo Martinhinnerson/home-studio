@@ -5,7 +5,7 @@ This page describes the current connection. See the [runtime plan](plan.md#share
 The development editor (`bun run dev`) can read a Home Assistant instance, so that the house's entity fields
 (a lamp's light, a door's contact, a room's area and sensors, a device's entity) are chosen from a list of the
 real entities with fuzzy search, instead of typed by hand. **It only reads, until you switch controls on for a session (see
-[Controlling bound lights](#controlling-bound-lights)): it never calls a service otherwise.** Without a connection every field stays a plain text field that checks the
+[Controlling bound lights and window coverings](#controlling-bound-lights-and-window-coverings)): it never calls a service otherwise.** Without a connection every field stays a plain text field that checks the
 entity id's format.
 
 ## Setup
@@ -123,12 +123,12 @@ adapter clears the old states first. The browser adapter `src/app/ha-live.ts` im
 `src/viewer/contract.ts` (`live`, `stale` or `disconnected`; never simulated) and reads the stream with fetch.
 Limits: a page switch briefly reopens the HA socket; weather forecasts and entity registry rows are not streamed.
 
-## Controlling bound lights
+## Controlling bound lights and window coverings
 
 Task #82. Off by default and never persistent. The read connection above still sends only its allow-list
 (`READ_ONLY` in `src/ha/client.ts` refuses `call_service`); controls use a separate method, `HaConnection.callService`,
 which sends only the registered services of `CONTROL_SERVICES` (today `light.toggle`, `light.turn_on` with an optional
-`brightness` 0–255, `light.turn_off`) and nothing else.
+`brightness` 0–255, `light.turn_off`, and `cover.open_cover`, `cover.close_cover`, `cover.stop_cover`) and nothing else.
 
 | Route | |
 |---|---|
@@ -139,7 +139,8 @@ which sends only the registered services of `CONTROL_SERVICES` (today `light.tog
 
 **Checks, in this order.** The grant exists, is for this house, and was used in the last 30 minutes (use extends it). It
 lives in the server's memory only, so a restart ends it. `id` is 1–64 characters. `kind` is registered and the entity
-belongs to its domain. The entity is bound by a **lamp or device `entity`** in the house file as it is on disk now
+belongs to its domain. The entity is bound by a **lamp or device `entity`** (a cover: only by a window's
+`covering.entity`, so never a garage door bound as a device) in the house file as it is on disk now
 (`controllableEntities`, over `usedEntities`); for an element with an installation history, only its current confirmed install, never a past device or a replacement waiting for confirmation ([format](format.md#installation-history-installs), #319). The action has no other fields, and brightness only on `turn_on`. The live
 stream for that house is connected, not stale. Only then is the command sent, once. Refused requests send nothing to
 Home Assistant. The grant is random and unrelated to the HA token; no response carries the token.
@@ -166,8 +167,8 @@ Leaving Live or Render, a house switch, a lost connection or a reload turns cont
 
 ### Unsupported dashboard actions
 
-Only the three light actions above are supported. The HA dashboard card can do more through `hass.callService`; Studio does
-not: switches, covers, climate (set point, mode), media players (play, volume, source), locks, fans, scenes, scripts and
+Only the light and window covering actions above are supported (no `set_cover_position`). The HA dashboard card can do more through `hass.callService`; Studio does
+not: switches, other covers (garage doors, gates), climate (set point, mode), media players (play, volume, source), locks, fans, scenes, scripts and
 automations, `more-info` dialogs (a host request that Studio answers with its own panels), colour and colour
 temperature, transitions, and groups or areas as targets. Any of these answers `denied` ("not registered"). Further
 actions are added to `CONTROL_SERVICES` with a test, one domain at a time.

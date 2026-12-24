@@ -466,6 +466,7 @@ export class RenderMode {
       this.liveHouse = this.houseKey();
       this.live = new LiveSession(this.liveHouse, this.entities(), this.ha.url, {
         stage: this.stage,
+        covers: () => (Array.isArray(this.twin?.devices) ? this.twin!.devices as { entity?: string; kind?: string }[] : []).filter((d) => d.kind === 'covering').flatMap((d) => (d.entity ? [d.entity] : [])),
         lamps: () => {
           const ls = Array.isArray(this.twin?.lamps) ? this.twin!.lamps as { entity?: string }[] : [];
           return [...new Set(ls.map((l) => l.entity).filter((x): x is string => !!x))].map((entity) => ({ entity, label: entity }));
