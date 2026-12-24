@@ -329,6 +329,32 @@ Each feature is one object in the model named by its `name`, with `role: ground_
 
 **Commands.** `feature.add {type, points, ...}` (types: path, road, driveway, kerb, edging, fence, hedge, wall, rail, lawn, paving, deck, bed, water, terrace, pool), `feature.set {feature, ...}` (null removes a key), `feature.delete {feature}`, `gate.add {feature, at, width ...}`, `gate.set {gate, ...}`, `gate.delete {gate}` and `ground.add {surface: grass|gravel, points}` (a lawn, or paving in gravel) change `site.features` through `home-studio edit` and the editor's Site tools (one undo step each). A feature is named by its uid, its name, `site.features[i]` or an alias (`as`); a gate by `<feature>.gates[k]`. The normalizer's messages above are the commands' errors; see `edit --help`.
 
+### Plantings
+
+`site.plantings` are areas planted with a brush (#254). The plants are not in the file: they are grown when the house is built, from the planting's seed, so the same file always gives the same garden.
+
+```yaml
+site:
+  plantings:
+    - {id: border, mix: [{species: shrub, weight: 3}, {species: grass, weight: 1}], area: {stroke: [[-2, -3], [-2, 7.5], [14, 7.5]], width: 2.2}, spacing: 1.0, density: 0.9, seed: 4}
+    - {id: grove, species: birch, area: [[-3, 8], [15, 8], [15, 15], [-3, 15]], spacing: 2.6, density: 0.8, seed: 11,
+       overrides: {40: {removed: true}, 41: {at: [4, 12], scale: 1.3, species: conifer}}}
+```
+
+| Key | Meaning |
+|---|---|
+| `id` | Required, unique. Overrides and commands name the planting by it. |
+| `species` or `mix` | One of `tree`, `birch`, `conifer`, `shrub`, `boxwood`, `grass`, `column` (built as the garden's `tree` and `bush` things), or `[{species, weight}]` picked at random by weight. |
+| `area` | An outline `[[x, y] ...]`, or a brush stroke `{stroke: [[x, y] ...], width}` (everything within `width / 2` of the line). |
+| `spacing` | Metres between plants (default: about the largest species' spread). Places lie on a hexagonal grid this far apart. |
+| `density` | 0 to 1 (1): the share of places that get a plant. |
+| `seed`, `jitter`, `scale_range` | The random seed (0), how far a plant strays from its place in spacings (0.35), and its size range (`[0.85, 1.15]`). |
+| `overrides` | Single plants by their index: `{removed: true}`, or `at`, `scale`, `species`. |
+
+A plant is left out where it would stand on the house or another building (with 20 cm to spare beyond its spread), on a path, road, driveway, paving, deck, terrace, pond, pool, garden wall, hedge, fence, kerb or ramp, outside the plot, or under a tree or bush placed by hand in `site.outdoor` (which is never moved). Each place has its own random stream, so its index and plant stay the same when something else changes. More than 400 plants in one planting are thinned by widening the spacing, with a warning.
+
+**Commands.** `planting.add {species | mix, area | stroke + width, spacing, density, seed, id}` (without an id: `planting-1` ...; without a seed one is made from the id), `planting.set {id, ...}` (null removes a key), `planting.erase {id, at, radius}` (the eraser: marks the plants within `radius` of `at` removed), `planting.override {id, index, removed, at, scale, species}` (`reset: true` drops the plant's override) and `planting.delete {id}`; one undo step each.
+
 ### Ramps
 
 `site.ramps` are drives sloping down to a garage door below the garden, between retaining walls:
@@ -908,6 +934,10 @@ Edit them with the commands `material.add`, `material.set` and `material.delete`
 materials:
   facade_paint: {name: Facade, color: "#e9e6dc", paint: {vendor: jotun, code: "0000", name: Example, ncs: "S 0502-Y"}}
 ```
+
+**Catalogue (#256).** `kind` (one of `paint`, `tile`, `wood`, `laminate`, `stone`, `brick`, `concrete`, `plaster`, `metal`, `glass`, `fabric`, `carpet`, `roofing`, `cladding`, `ground`, `plant`, `other`; inferred from `paint`, `pattern` or `like` when left out) and `tags: [words]` are for search only and change nothing that renders. The top-level `material_favourites: [id ...]` lists starred materials (the command `material.favourite {id, on}`; deleting a material unstars it). `home-studio materials <house>` lists and searches the catalogue (`--search`, `--kind`, `--vendor`, `--code`, `--color #hex`, `--tag`, `--favourites`, `--used`), `--usage ID` gives the rooms with their floor and wall areas (net of openings) and every place in the file, and `--swatch ID -o f.png|f.svg` draws a piece at real scale (`--size 1x1` m, `--ppm`, `--angle` for the grain, `--tile`, `--grout width,#hex`).
+
+`material.replace {from, to, scope, surfaces, preview}` puts `to` where `from` is the finish of wall faces (finish, bands, the wall's colour; with a house or floor scope also façade and plinth) and room floors. `from` is an id, `#rrggbb` or `{vendor, code}`; only exact matches change, so two paints with the same name and different codes stay apart: the result's `skipped` lists each lookalike and why. `scope` is `house` (default), `{floor}` (`"floor:id"`) or `{rooms: [key or name]}` (`"rooms:a,b"`); in a room scope a wall whose colour also shows in another room keeps it and the faces in scope get a finish of their own, and a face shared with a room outside the scope is skipped. `surfaces`: `walls`, `floors`, `ceilings` (none carry a material yet) or `all`. `preview: true` returns the changes without writing. One undo step.
 
 | Group | Materials |
 |---|---|

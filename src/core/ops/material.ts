@@ -5,10 +5,12 @@
 import type { HouseDocument } from '../document.ts';
 import { OpError } from '../edit-ops.ts';
 import { LIBRARY, PATTERNS, paintProblem } from '../../geom/materials.ts';
+import { MATERIAL_KINDS } from '../material-kinds.ts';
+import { favouriteMaterial, replaceMaterial } from './material-replace.ts';
 
 const isObj = (v: unknown): v is Record<string, any> => !!v && typeof v === 'object' && !Array.isArray(v);
 
-export const MATERIAL_FIELDS = ['name', 'color', 'rough', 'metal', 'alpha', 'like', 'pattern', 'scale', 'cover', 'paint'] as const;
+export const MATERIAL_FIELDS = ['name', 'color', 'rough', 'metal', 'alpha', 'like', 'pattern', 'scale', 'cover', 'paint', 'kind', 'tags'] as const;
 export const MATERIAL_COVERS = ['grass', 'leaf', 'roof', 'paved'];
 const ID = /^[a-z0-9][a-z0-9_]*$/;
 /** Keys whose text is a name or an identity, never a material reference. */
@@ -38,6 +40,11 @@ function field(doc: HouseDocument, id: string, k: string, v: unknown): unknown {
       if (why) throw new OpError(why, k);
       const p = v as Record<string, string>;
       return { vendor: p.vendor, code: p.code, ...(p.name ? { name: p.name.trim() } : {}), ...(p.ncs ? { ncs: p.ncs.trim() } : {}) };
+    }
+    case 'kind': if (typeof v !== 'string' || !(MATERIAL_KINDS as readonly string[]).includes(v)) throw new OpError(`kind is one of ${MATERIAL_KINDS.join(', ')}`, k); return v;
+    case 'tags': {
+      if (!Array.isArray(v) || !v.every((x) => typeof x === 'string' && x.trim())) throw new OpError('tags is a list of words', k);
+      return [...new Set(v.map((x: string) => x.trim().toLowerCase()))];
     }
     case 'cover': if (typeof v !== 'string' || !MATERIAL_COVERS.includes(v)) throw new OpError(`cover is ${MATERIAL_COVERS.join(', ')}`, k); return v;
   }
@@ -93,7 +100,7 @@ export function materialUses(raw: any, id: string): (string | number)[][] {
     if (typeof v === 'string') { if (v === id && !NOT_REFS.has(key)) found.push(path); return; }
     if (Array.isArray(v)) v.forEach((x, i) => walk(x, [...path, i], key));
     else if (isObj(v)) for (const [k, x] of Object.entries(v)) {
-      if (path.length === 0 && k === 'models') continue;        // a model's parts name its own materials
+      if (path.length === 0 && (k === 'models' || k === 'material_favourites')) continue;   // a model's parts name its own materials; favourites are no use
       if (path.length === 0 && k === 'materials') {
         for (const [mid, m] of Object.entries(x as Record<string, any>)) if (isObj(m) && m.like === id) found.push(['materials', mid, 'like']);
         continue;
@@ -127,20 +134,29 @@ export function deleteMaterial(doc: HouseDocument, id: string, replaceWith?: unk
   }
   doc.remove(['materials', id]);
   if (!Object.keys(doc.raw().materials ?? {}).length) doc.remove(['materials']);
+  const fav = doc.raw().material_favourites;
+  if (Array.isArray(fav) && fav.includes(id)) {
+    const rest = fav.filter((x: unknown) => x !== id);
+    if (rest.length) doc.set(['material_favourites'], rest); else doc.remove(['material_favourites']);
+  }
   return { id, replaced, replace_with: replaced ? replaceWith : undefined };
 }
 
 export const MATERIAL_COMMANDS: { op: string; fields: string[]; summary: string; example: string }[] = [
-  { op: 'material.add', fields: ['id', ...MATERIAL_FIELDS], summary: 'add a material of the house: id (a-z, 0-9, _), color #rrggbb (required), name, rough, metal, alpha (0 to 1), like (a builder or house material whose pattern and weather it takes), pattern (brick, herringbone, floor_tiles …), scale (pattern size, 1 = real), cover (grass|leaf|roof|paved), paint ({vendor a-z0-9_, code, name?, ncs?}: which paint maker the color is). Then use the id anywhere a material goes', example: '{"op":"material.add","id":"fasad","name":"Light brick","color":"#d9cfc0","pattern":"brick","scale":1.2}' },
+  { op: 'material.add', fields: ['id', ...MATERIAL_FIELDS], summary: 'add a material of the house: id (a-z, 0-9, _), color #rrggbb (required), name, rough, metal, alpha (0 to 1), like (a builder or house material whose pattern and weather it takes), pattern (brick, herringbone, floor_tiles …), scale (pattern size, 1 = real), cover (grass|leaf|roof|paved), paint ({vendor a-z0-9_, code, name?, ncs?}: which paint maker the color is), kind and tags (catalogue search). Then use the id anywhere a material goes', example: '{"op":"material.add","id":"fasad","name":"Light brick","color":"#d9cfc0","pattern":"brick","scale":1.2}' },
   { op: 'material.set', fields: ['id', ...MATERIAL_FIELDS], summary: 'change fields of one of the house\'s materials; null removes a field (not the color; paint:null drops the paint record)', example: '{"op":"material.set","id":"fasad","color":"#cfc3b0","rough":0.9}' },
+  { op: 'material.replace', fields: ['from', 'to', 'scope', 'surfaces', 'preview'], summary: 'replace a finish on walls/floors: from (id, #rrggbb or {vendor, code}; exact matches only, lookalikes are skipped and listed), to, scope house|floor:id|rooms:a,b, surfaces walls|floors|ceilings|all, preview lists changes', example: '{"op":"material.replace","from":"wall","to":"jotun_white","scope":{"rooms":["kitchen"]},"surfaces":"walls"}' },
+  { op: 'material.favourite', fields: ['id', 'on'], summary: 'star (on, default true) or unstar a material in the catalogue', example: '{"op":"material.favourite","id":"oak"}' },
   { op: 'material.delete', fields: ['id', 'replace_with'], summary: 'delete a house material; refused while something uses it unless replace_with (a material id or #rrggbb) takes its place everywhere', example: '{"op":"material.delete","id":"fasad","replace_with":"brick"}' },
 ];
 
-export type MaterialCommand = { op: 'material.add' | 'material.set' | 'material.delete'; id?: unknown; replace_with?: unknown; [field: string]: unknown };
+export type MaterialCommand = { op: 'material.add' | 'material.set' | 'material.delete' | 'material.replace' | 'material.favourite'; id?: unknown; replace_with?: unknown; [field: string]: unknown };
 
 /** One material command. */
 export function materialCommand(doc: HouseDocument, c: MaterialCommand): Record<string, unknown> {
   const { op, id, replace_with: _r, as: _a, ...fields } = c as Record<string, unknown>;
+  if (op === 'material.replace') return { ...replaceMaterial(doc, c) };
+  if (op === 'material.favourite') return { op, ...favouriteMaterial(doc, id, c.on) };
   if (op === 'material.add') return { op, ...addMaterial(doc, id, fields) };
   if (typeof id !== 'string' || !id) throw new OpError('id is the material\'s id', 'id');
   if (op === 'material.set') return { op, ...setMaterial(doc, id, fields) };

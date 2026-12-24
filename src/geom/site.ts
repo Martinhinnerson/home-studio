@@ -9,7 +9,7 @@ import type { Floor, House, Rect, Roof } from '../core/spec.ts';
 import { DORMER_WALL, dormerFrame, slopeOf } from './dormer.ts';
 import { roofWindowFrames } from './roofwin.ts';
 import { buildFeatures, groundCuts } from './site-features.ts';
-import { retainingFaces, terrainGround, terrainHoles, terrainOf } from './terrain-mesh.ts';
+import { buildingHoles, retainingFaces, terrainGround, terrainHoles, terrainOf } from './terrain-mesh.ts';
 import { areaMinus, type P } from './site-shape.ts';
 import { mainFloors } from '../core/outbuild.ts';
 import { rampCuts } from './outbuild.ts';
@@ -204,8 +204,9 @@ export function buildGround(house: House, base: FloorBuild, below: Floor[], mats
     const wall = retainingFaces(house, -base.z, mats.get('stone'));     // where a sunk terrace is cut out of higher ground (#179)
     if (wall) base.objects.push({ name: 'Terrace retaining edge', mesh: wall, loc: [0, 0, base.z], extras: { role: 'retaining' } });
   }
-  else if (ponds.length) groundWithCuts(mesh, site.plot, holes, ponds, g, m);
-  else for (const q of without(site.plot, holes)) mesh.box(q[0], q[1], q[2], q[3], g - 0.2, g, m);
+  // flat ground: the building's footprint is cut out too, else the plate's top (at grade) shares its plane with the
+  // base floor's top and the two z-fight (#447)
+  else groundWithCuts(mesh, site.plot, holes, [...ponds, ...buildingHoles(house)], g, m);
   return { name: 'Ground', mesh, loc: [0, 0, base.z], extras: { role: 'ground' } };
 }
 

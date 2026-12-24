@@ -18,6 +18,7 @@ import { mainFloors } from './core/outbuild.ts';
 import { buildOutbuild } from './geom/outbuild.ts';
 import { riseAt } from './geom/terrain-drape.ts';
 import { solveTerrain } from './geom/terrain.ts';
+import { plantingItems } from './geom/planting.ts';
 
 export interface BuildOptions {
   /** Reads a model: a path relative to the house file, or "library:<path>" in home-studio's library/. */
@@ -97,7 +98,8 @@ export async function build(house: House, opts: BuildOptions): Promise<BuildResu
   const ground = buildGround(house, base, below, mats);
   if (ground) base.objects.push(ground);
   const gctx: ThingContext = { house, floor: house.floors[bi], z: base.z, zBase: house.site.grade - base.z, ground: true, mats, readFile: opts.readFile };
-  for (const it of house.site.outdoor) {
+  // the plantings' plants (#254) are grown here, from their seed, and built like garden trees and bushes
+  for (const it of [...house.site.outdoor, ...plantingItems(house)]) {
     // on a sloped ground a garden thing stands on the ground at its middle (#155)
     const at = it.at ? it.at.map(Number) : it.rect ? [(Number(it.rect[0]) + Number(it.rect[2])) / 2, (Number(it.rect[1]) + Number(it.rect[3])) / 2] : null;
     const rise = at ? riseAt(house.site, at[0], at[1]) : null;

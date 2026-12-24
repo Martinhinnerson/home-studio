@@ -21,6 +21,7 @@ import { parseModelSpec } from './model-spec-parse.ts';
 import { outlineOf, selfCrossing } from '../geom/opening-shapes.ts';
 import { resolveStyles, styleProblem, type StyleLib } from '../geom/opening-styles.ts';
 import { balconyRailing, features, poolPads } from './site-features.ts';
+import { plantings } from './plantings.ts';
 import { buildingOf, mainFloors, postsOf, ramps } from './outbuild.ts';
 import { terrain } from './terrain.ts';
 import { pathsOf, viewsOf } from './views.ts';
@@ -1122,6 +1123,7 @@ export function normalize(raw: unknown, opts: NormalizeOptions = {}): House {
   delete (site as any).card;
   delete (site as any).features;
   delete (site as any).ramps;
+  delete (site as any).plantings;
   delete (site as any).terrain;
   delete (site as any).parcel;
   delete (site as any).registration;
@@ -1130,6 +1132,7 @@ export function normalize(raw: unknown, opts: NormalizeOptions = {}): House {
   const tr = terrain(site0.terrain, site.plot, (m) => { throw new HouseError(m); }, warn);
   if (tr) site.terrain = tr;
   if (has(site0, 'ramps') && site0.ramps !== null) site.ramps = ramps(site0.ramps, (m) => { throw new HouseError(m); });
+  if (has(site0, 'plantings') && site0.plantings !== null) { const ps = plantings(site0.plantings, (m) => { throw new HouseError(m); }); if (ps.length) site.plantings = ps; }
   if (has(site0, 'features') && site0.features !== null) {
     site.features = features(site0.features, (i) => ids.get(uidKey('site', 'features', i))!, floorIds, (m) => { throw new HouseError(m); });
   }

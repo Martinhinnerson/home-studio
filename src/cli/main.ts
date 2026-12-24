@@ -33,6 +33,7 @@ const USAGE = `usage:
   home-studio dimensions <house.yaml> [--json]  (saved dimensions on walls, openings, rooms; broken ones flagged; edit ops dimension.add/set/remove)
   home-studio collection <house.yaml> list|save|show|preview|confirm|authorize   saved dynamic collections (collection --help)
   home-studio palette <import|list|search|remove> ...  (palette --help)
+  home-studio materials <house.yaml> [--search q] [--kind K] [--used] [--usage ID] [--swatch ID -o f.png]  (catalogue; materials --help)
   home-studio new     <Name.hstudio|house.yaml> [--template villa] [--width 10 --depth 8 --storeys 2 --roof gable --bedrooms 3 ...]  (new --help)
   home-studio templates [--json]  (villa, two-storey, hillside, apartment, cottage, garage, empty and their parameters)
   home-studio project new <Name.hstudio> [--name N] [--from house.yaml] | info <path> [--json]  (a project folder; project --help)
@@ -185,6 +186,7 @@ async function main() {
   if (cmd === 'suggest-walls') { process.exitCode = await (await import('./suggest-walls.ts')).runSuggestWalls(rest); return; }
   if (cmd === 'foundation') { process.exitCode = (await import('./foundation.ts')).runFoundation(rest); return; }
   if (cmd === 'automation') { process.exitCode = await (await import('./automation.ts')).runAutomation(rest); return; }
+  if (cmd === 'materials') { process.exitCode = await (await import('./materials.ts')).runMaterials(rest); return; }
   if (cmd === 'schedule') { process.exitCode = (await import('./schedule.ts')).runSchedule(rest); return; }
   if (cmd === 'hidden') { process.exitCode = await (await import('./hidden.ts')).runHidden(rest); return; }
   if (cmd === 'sun') { process.exitCode = await (await import('./sun.ts')).runSun(rest); return; }

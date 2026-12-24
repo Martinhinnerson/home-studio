@@ -482,6 +482,7 @@ export interface Site {
   outdoor: Item[];
   features?: SiteFeature[];   // paths, roads, fences, hedges, lawns, paving ... (site.features)
   ramps?: Ramp[];          // driveway ramps with retaining walls (site.ramps, #122)
+  plantings?: import('./plantings.ts').Planting[];   // brush-planted areas, grown at build time (site.plantings, #254)
   registration?: SiteRegistration;   // survey control points (site.registration, #255)
   parcel?: Parcel;         // the property outline and setbacks (site.parcel, #253)
   terrain?: Terrain;       // sloped ground (site.terrain, #151); absent: flat at grade

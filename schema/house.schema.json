@@ -2512,9 +2512,16 @@
        "name": {"type": "string"},
        "ncs": {"type": "string"}
       }
-     }
+     },
+     "kind": {"type": "string", "description": "the catalogue's kind (paint, tile, wood, laminate, stone ...; #256), for search only"},
+     "tags": {"type": "array", "items": {"type": "string"}, "description": "words to find it by in the catalogue (#256)"}
     }
    }
+  },
+  "material_favourites": {
+   "type": "array",
+   "description": "material ids (the builder's, the house's or #rrggbb) starred in the catalogue (#256)",
+   "items": {"type": "string"}
   },
   "grid": {
    "type": "object",

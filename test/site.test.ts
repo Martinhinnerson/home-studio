@@ -175,4 +175,25 @@ describe('the ground', () => {
     expect(inside).toBe(0);
     expect(buildGround({ ...h, site: { ...h.site, ground: false } }, fb(g), [base], new Materials())).toBeNull();
   });
+
+  test('flat ground at the base floor\'s level is cut out under the building, no coplanar plate over the floor (#447)', () => {
+    const g = floor('ground', 0, box(0, 0, 10, 8), { rooms: [{ key: 'r', name: 'R', rects: [[0, 0, 10, 8]] } as Floor['rooms'][number]] });
+    const h = house([g], []);
+    h.site.grade = 0;
+    const n = buildGround(h, fb(g), [], new Materials())!;
+    // no triangle of the plate covers a point inside the room (vertices alone miss a big triangle)
+    const covers = (x: number, y: number): number => {
+      let c = 0;
+      for (const gr of n.mesh!.groups.values()) for (let i = 0; i < gr.pos.length; i += 9) {
+        const P = [0, 3, 6].map((k) => [gr.pos[i + k], gr.pos[i + k + 1]]);
+        const s = (a: number[], b: number[]) => (b[0] - a[0]) * (y - a[1]) - (b[1] - a[1]) * (x - a[0]);
+        const d = [s(P[0], P[1]), s(P[1], P[2]), s(P[2], P[0])];
+        if (d.every((v) => v >= 0) || d.every((v) => v <= 0)) c++;
+      }
+      return c;
+    };
+    expect(covers(5, 4)).toBe(0);
+    expect(covers(1, 1)).toBe(0);
+    expect(covers(-5, -5)).toBeGreaterThan(0);
+  });
 });

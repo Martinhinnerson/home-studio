@@ -15,6 +15,7 @@ import * as electricalOps from '../core/ops/electrical.ts';
 import * as dimensionOps from '../core/ops/dimension.ts';
 import * as blockOps from '../core/ops/block.ts';
 import * as gardenOps from '../core/ops/garden.ts';
+import * as plantingOps from '../core/ops/planting.ts';
 import * as wellOps from '../core/ops/stairwell.ts';
 import * as underlayOps from '../core/ops/underlay.ts';
 import * as itemOps from '../core/ops/item.ts';
@@ -105,10 +106,13 @@ export type EditCommand = Base & (
   | { op: 'dimension.add' | 'dimension.set' | 'dimension.remove'; [field: string]: unknown }
   | { op: 'material.add' | 'material.set'; id: string; [field: string]: unknown }
   | { op: 'material.delete'; id: string; replace_with?: string }
+  | { op: 'material.replace'; from: unknown; to: string; scope?: unknown; surfaces?: unknown; preview?: boolean }
+  | { op: 'material.favourite'; id: string; on?: boolean }
   | modelOps.ModelCommand
   | { op: 'building.add' | 'building.set' | 'building.delete' | 'building.settle' | 'building.pad'; building?: string | null; [field: string]: unknown }
   | { op: 'canopy.add' | 'canopy.set'; roof?: string; [field: string]: unknown }
   | { op: 'ramp.add' | 'ramp.set' | 'ramp.delete'; ramp?: string; [field: string]: unknown }
+  | { op: 'planting.add' | 'planting.set' | 'planting.erase' | 'planting.override' | 'planting.delete'; [field: string]: unknown }
   | { op: 'terrain.set' | 'terrain.point.add' | 'terrain.point.set' | 'terrain.point.delete' | 'terrain.line.add' | 'terrain.line.set' | 'terrain.line.delete'; [field: string]: unknown }
 );
 
@@ -175,6 +179,7 @@ export const COMMANDS: { op: string; fields: string[]; summary: string; example:
   ...dimensionOps.DIMENSION_COMMANDS,
   ...blockOps.BLOCK_COMMANDS,
   ...gardenOps.GARDEN_COMMANDS,
+  ...plantingOps.PLANTING_COMMANDS,
   ...materialOps.MATERIAL_COMMANDS,
   ...modelOps.MODEL_COMMANDS,
   ...buildingOps.BUILDING_COMMANDS,
@@ -710,7 +715,7 @@ class Run {
         push(c.op, r.change);
         return this.bind(c, r.target);
       }
-      case 'material.add': case 'material.set': case 'material.delete':
+      case 'material.add': case 'material.set': case 'material.delete': case 'material.replace': case 'material.favourite':
         return push(c.op, materialOps.materialCommand(doc, c as materialOps.MaterialCommand));
       case 'model.add': case 'model.set': case 'model.rename': case 'model.remove':
         return push(c.op, modelOps.modelCommand(doc, c as modelOps.ModelCommand));
@@ -719,6 +724,8 @@ class Run {
         push(c.op, r.change);
         return r.target && this.bind(c, r.target);
       }
+      case 'planting.add': case 'planting.set': case 'planting.erase': case 'planting.override': case 'planting.delete':
+        return push(c.op, plantingOps.plantingCommand(doc, c as plantingOps.PlantingCommand, (v, f, signed) => this.len(v, f, signed)));
       case 'roof_window.add': case 'roof_window.set': case 'roof_window.remove':
       case 'roofwin.add': case 'roofwin.set': case 'roofwin.delete': {
         const r = roofWinOps.roofWinCommand(doc, c as roofWinOps.RoofWinCommand, this.aliases);

@@ -25,6 +25,8 @@ export interface MaterialSpec {
   cover?: string;
   scale?: number;          // a pattern's size: 2 = twice as large (default 1)
   paint?: PaintRef;        // which maker's paint this colour is (label only; `color` is what renders)
+  kind?: string;           // the catalogue's kind (paint, tile, wood ...; #256): for search only
+  tags?: string[];         // the catalogue's own words (#256): for search only
 }
 
 /** A paint maker's colour a material stands for (#185). Metadata only: the house renders from `color`. */
