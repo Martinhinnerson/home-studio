@@ -274,8 +274,9 @@ export function createCodexProvider(opt: CodexOptions = {}): Provider {
       if (c.error) return { ...base, destination: destination(c.model), available: false, ...(c.version ? { version: c.version } : {}), note: c.error };
       const problem = await loginProblem(b);
       if (problem) return { ...base, destination: destination(c.model), available: false, version: c.version, note: problem };
-      return { ...base, destination: destination(c.model), available: true, photos: true, version: c.version,
-        note: 'It can read the draft and propose changes for you to review; it has no shell, files or web, and cannot save, publish or reach Home Assistant.' };
+      // no one-shot tasks (#418): verifyTools requires Codex's script runner over an MCP server, and a task has none
+      return { ...base, destination: destination(c.model), available: true, photos: true, tasks: false, version: c.version,
+        note: 'It can read the draft and propose changes for you to review; it has no shell, files or web, and cannot save, publish or reach Home Assistant. Making furniture and other one-off requests need Claude Code.' };
     },
 
     async turn(req: TurnRequest, emit: (e: ProviderEvent) => void): Promise<TurnResult> {

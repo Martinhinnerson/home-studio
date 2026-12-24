@@ -2,6 +2,7 @@
 // prompt, streams what it says and does, and returns the session to continue from. src/agent/sessions.ts owns folders,
 // limits and proposals; providers only talk to their agent.
 import type { AgentErrorCode, Photo, ProviderId, ProviderInfo } from './protocol.ts';
+import type { FurnitureInput } from './task-protocol.ts';
 
 export interface TurnRequest {
   /** the conversation's folder: house/house.yaml is the draft, the provider may keep its own files beside it */
@@ -32,10 +33,29 @@ export type ProviderEvent =
   | { type: 'session'; session: string };
 export interface TurnResult { session?: string; usage?: { inputTokens: number; outputTokens: number; costUsd?: number } }
 
+/** One question of a one-shot task (#418, src/agent/tasks/): no house, no tools, the task's own system prompt. */
+export interface TaskTurnRequest {
+  /** a private temporary folder of this task: where the provider runs; removed when the task ends */
+  folder: string;
+  systemPrompt: string;
+  prompt: string;
+  /** sent with the first question only */
+  images?: TaskImage[];
+  /** the session of the answer that is being asked for again */
+  resume?: string;
+  signal: AbortSignal;
+  /** what the person sent (the fake provider answers from it) */
+  input: FurnitureInput;
+}
+export interface TaskImage { type: 'image/jpeg' | 'image/png' | 'image/webp'; data: string }
+export interface TaskTurnResult extends TurnResult { /** the whole answer */ text: string }
+
 export interface Provider {
   id: ProviderId;
   info(): Promise<ProviderInfo>;
   turn(req: TurnRequest, emit: (e: ProviderEvent) => void): Promise<TurnResult>;
+  /** one question without tools, for tasks; a provider that cannot do that safely leaves it out */
+  task?(req: TaskTurnRequest): Promise<TaskTurnResult>;
   /** removes what the provider kept outside the folder for a conversation in it (a transcript, say) */
   forget?(folder: string): void | Promise<void>;
 }

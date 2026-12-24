@@ -220,7 +220,7 @@
        },
        "model": {
         "type": "string",
-        "description": "a library model (lib:<id>), a Kenney Furniture Kit model name, or a .glb path relative to the house file"
+        "description": "a library model (lib:<id>), a model of the house (house:<id>, see models), a Kenney Furniture Kit model name, or a .glb path relative to the house file"
        },
        "facing": {
         "description": "n, s, e or w turns a model; a camera: the direction it points, degrees counter-clockwise from east",
@@ -1237,7 +1237,7 @@
         },
         "model": {
          "type": "string",
-         "description": "a library model (lib:<id>), a Kenney Furniture Kit model name, or a .glb path relative to the house file"
+         "description": "a library model (lib:<id>), a model of the house (house:<id>, see models), a Kenney Furniture Kit model name, or a .glb path relative to the house file"
         },
         "facing": {
          "description": "n, s, e or w turns a model; a camera: the direction it points, degrees counter-clockwise from east",
@@ -1574,7 +1574,7 @@
         },
         "model": {
          "type": "string",
-         "description": "a library model (lib:<id>), a Kenney Furniture Kit model name, or a .glb path relative to the house file"
+         "description": "a library model (lib:<id>), a model of the house (house:<id>, see models), a Kenney Furniture Kit model name, or a .glb path relative to the house file"
         },
         "facing": {
          "description": "n, s, e or w turns a model; a camera: the direction it points, degrees counter-clockwise from east",
@@ -2202,6 +2202,214 @@
         "type": "number",
         "minimum": 0,
         "maximum": 0.15
+       }
+      }
+     }
+    }
+   }
+  },
+  "models": {
+   "type": "object",
+   "description": "the house's own furniture models described as parts, used as model: house:<id> (docs/format.md, Models)",
+   "propertyNames": {
+    "pattern": "^[a-z0-9][a-z0-9-]{0,47}$"
+   },
+   "additionalProperties": {
+    "type": "object",
+    "required": [
+     "name",
+     "category",
+     "size",
+     "materials",
+     "parts"
+    ],
+    "properties": {
+     "name": {
+      "type": "string"
+     },
+     "category": {
+      "enum": [
+       "Living",
+       "Dining",
+       "Office",
+       "Bedroom",
+       "Kitchen",
+       "Bathroom",
+       "Outdoor",
+       "Lighting",
+       "Storage",
+       "Other"
+      ]
+     },
+     "size": {
+      "type": "array",
+      "items": {
+       "type": "number"
+      },
+      "minItems": 3,
+      "maxItems": 3,
+      "description": "width, depth, height in metres"
+     },
+     "note": {
+      "type": "string"
+     },
+     "materials": {
+      "type": "object",
+      "additionalProperties": {
+       "type": "object",
+       "required": [
+        "color",
+        "role"
+       ],
+       "properties": {
+        "color": {
+         "type": "string",
+         "pattern": "^#[0-9a-fA-F]{6}$"
+        },
+        "role": {
+         "enum": [
+          "frame",
+          "frame_dark",
+          "fabric",
+          "fabric_dark",
+          "soft",
+          "metal",
+          "soft_metal",
+          "dark",
+          "glass",
+          "plant",
+          "lamp"
+         ]
+        },
+        "rough": {
+         "type": "number"
+        },
+        "metal": {
+         "type": "number"
+        }
+       }
+      }
+     },
+     "parts": {
+      "type": "array",
+      "minItems": 1,
+      "maxItems": 80,
+      "items": {
+       "type": "object",
+       "required": [
+        "shape",
+        "material",
+        "at"
+       ],
+       "properties": {
+        "shape": {
+         "enum": [
+          "box",
+          "cylinder",
+          "ellipsoid",
+          "turned",
+          "panel"
+         ]
+        },
+        "material": {
+         "type": "string"
+        },
+        "at": {
+         "type": "array",
+         "items": {
+          "type": "number"
+         },
+         "minItems": 3,
+         "maxItems": 3
+        },
+        "rot": {
+         "type": "array",
+         "items": {
+          "type": "number"
+         },
+         "minItems": 3,
+         "maxItems": 3
+        },
+        "repeat": {
+         "type": "object",
+         "required": [
+          "count",
+          "step"
+         ],
+         "properties": {
+          "count": {
+           "type": "integer",
+           "minimum": 1
+          },
+          "step": {
+           "type": "array",
+           "items": {
+            "type": "number"
+           },
+           "minItems": 3,
+           "maxItems": 3
+          }
+         }
+        },
+        "mirror": {
+         "enum": [
+          "x",
+          "y",
+          "xy"
+         ]
+        },
+        "size": {
+         "type": "array",
+         "items": {
+          "type": "number"
+         },
+         "minItems": 3,
+         "maxItems": 3
+        },
+        "round": {
+         "type": "number",
+         "minimum": 0
+        },
+        "top": {
+         "type": "number",
+         "minimum": 0
+        },
+        "profile": {
+         "type": "array",
+         "items": {
+          "type": "array",
+          "items": {
+           "type": "number"
+          },
+          "minItems": 2,
+          "maxItems": 2
+         },
+         "minItems": 2,
+         "maxItems": 64
+        },
+        "plane": {
+         "enum": [
+          "xy",
+          "xz",
+          "yz"
+         ]
+        },
+        "points": {
+         "type": "array",
+         "items": {
+          "type": "array",
+          "items": {
+           "type": "number"
+          },
+          "minItems": 2,
+          "maxItems": 2
+         },
+         "minItems": 3,
+         "maxItems": 64
+        },
+        "thick": {
+         "type": "number"
+        }
        }
       }
      }

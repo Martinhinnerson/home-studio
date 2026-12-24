@@ -6,6 +6,27 @@ import { CATALOGUE, LIBRARY_MODELS, searchCatalogue, searchLibraryModels, librar
 import { thumbUrl } from './thumbs.ts';
 import { icon } from './icons.ts';
 import { t } from './i18n.ts';
+import type { LibraryEntry } from '../agent/task-protocol.ts';
+import { HOUSE_MODEL, type ModelSpec } from '../core/model-spec.ts';
+import { parseModelSpec } from '../core/model-spec-parse.ts';
+import { taskProviders } from './ai-task.ts';
+import { openFurnitureAI } from './ai-furniture.ts';
+import { modelPicture } from './model-view.ts';
+import { categoryName, hasLibrary, loadMyModels, myModels, onMyModels } from './my-models.ts';
+
+export type PlaceItem = (type: string, extra?: Record<string, unknown>, piece?: { id: string; spec: ModelSpec }) => void;
+let canCreate = false;
+let refreshTab = () => {};
+/** Ask once what this server offers: the person's own pieces, and an AI to make them (#418). */
+export function startMyFurniture(): void {
+  onMyModels(() => refreshTab());
+  void fetch('api/features').then(r => r.ok ? r.json() : null).then(async f => {
+    if (f?.library !== true) return;
+    await loadMyModels();
+    canCreate = (await taskProviders()).length > 0;
+    refreshTab();
+  }).catch(e => console.warn('Your furniture could not be read', e));
+}
 
 export const DRAG_TYPE = 'application/x-home-studio-furniture';
 type Entry = (typeof CATALOGUE)[number];
@@ -97,16 +118,18 @@ function card(e: Entry, place: (type: string) => void): HTMLButtonElement {
   return b;
 }
 
-function houseCard(m: ReturnType<typeof houseModels>[number], place: (type: string, extra?: Record<string, unknown>) => void): HTMLButtonElement {
+const size = m;   // houseCard's own `m` is the model
+function houseCard(m: ReturnType<typeof houseModels>[number], place: (type: string, extra?: Record<string, unknown>) => void, raw?: any): HTMLButtonElement {
+  const own = m.model.startsWith(HOUSE_MODEL) ? parseModelSpec(raw?.models?.[m.model.slice(HOUSE_MODEL.length)]) : null;
   const e = CATALOGUE.find(c => c.type === m.type);
   const b = el('button', 'card');
   b.type = 'button';
   b.dataset.model = m.model;
   b.title = t('{name} · {model} · used {count}×', { name: m.name, model: m.model, count: m.count });
-  const url = thumbUrl('kenney:' + m.model);
+  const url = own?.ok ? modelPicture(own.spec) : thumbUrl('kenney:' + m.model);
   const img = el('img', 'pic');
   if (url) { img.src = url; img.alt = ''; img.loading = 'lazy'; img.draggable = false; }
-  b.append(url ? img : e ? picture(e, 'pic') : el('div', 'pic noimg', t('model')), el('b', '', m.name), el('small', '', m.model.startsWith('lib:') ? t('Library model') : m.model.endsWith('.glb') ? t('Own model file') : t('Kit model')));
+  b.append(url ? img : e ? picture(e, 'pic') : el('div', 'pic noimg', t('model')), el('b', '', m.name), el('small', '', own?.ok ? `${size(own.spec.size[0])} × ${size(own.spec.size[1])} m` : m.model.startsWith('lib:') ? t('Library model') : m.model.endsWith('.glb') ? t('Own model file') : t('Kit model')));
   b.onclick = () => place(m.type, { model: m.model, ...(m.size ? { size: m.size } : {}) });
   return b;
 }
@@ -129,8 +152,27 @@ function libraryCard(lm: LibraryModel, place: (type: string, extra?: Record<stri
   return b;
 }
 
+/** One of the person's own pieces: click places it, the pencil changes or deletes it. */
+function myCard(e: LibraryEntry, place: PlaceItem): HTMLElement {
+  const wrap = el('div', 'my-card'), b = el('button', 'card'), edit = el('button', 'my-edit');
+  b.type = edit.type = 'button';
+  b.dataset.mine = e.id;
+  b.title = `${e.spec.name} · ${e.spec.size.map(m).join(' × ')} m`;
+  const url = modelPicture(e.spec);
+  let pic: HTMLElement = el('div', 'pic noimg', t('no picture'));
+  if (url) { const img = el('img', 'pic'); img.src = url; img.alt = ''; img.draggable = false; pic = img; }
+  b.append(pic, el('b', '', e.spec.name), el('small', '', `${m(e.spec.size[0])} × ${m(e.spec.size[1])} m`));
+  b.onclick = () => place('box', undefined, { id: e.id, spec: e.spec });
+  edit.append(icon('pencil'));
+  edit.title = t('Change or delete');
+  edit.setAttribute('aria-label', t('Change or delete {name}', { name: e.spec.name }));
+  edit.onclick = () => void openFurnitureAI(k => { if (k.place) place('box', undefined, k.entry); }, e);
+  wrap.append(b, edit);
+  return wrap;
+}
+
 /** The Furniture tab's content. */
-export function furnitureLibrary(place: (type: string, extra?: Record<string, unknown>) => void, raw?: any): HTMLElement {
+export function furnitureLibrary(place: PlaceItem, raw?: any): HTMLElement {
   hidePreview();
   const root = el('section', 'catalogue library');
   const searchBox = el('div', 'search');
@@ -145,6 +187,10 @@ export function furnitureLibrary(place: (type: string, extra?: Record<string, un
   chips.setAttribute('aria-label', t('Categories'));
   const results = el('div', 'lib-results');
   const cats = ['All', ...new Set(CATALOGUE.map(c => c.category)), ...(LIBRARY_MODELS.length ? ['Library'] : [])];
+  const create = el('button', 'ai-create');
+  create.type = 'button';
+  create.append(icon('sparkle'), el('span', '', t('Create with AI')));
+  create.onclick = () => void openFurnitureAI(k => { if (k.place) place('box', undefined, k.entry); });
   const drawChips = () => {
     chips.replaceChildren();
     for (const c of cats) {
@@ -175,7 +221,7 @@ export function furnitureLibrary(place: (type: string, extra?: Record<string, un
     const own = category !== 'All' ? [] : houseModels(raw).filter(m => words.every(w => (m.name + ' ' + m.type + ' ' + m.model).toLowerCase().includes(w)));
     const ownGrid = () => {
       const g = el('div', 'grid');
-      for (const m of own) g.append(houseCard(m, place));
+      for (const m of own) g.append(houseCard(m, place, raw));
       return g;
     };
     const libFound = category === 'All' || category === 'Library' ? searchLibraryModels(query) : [];
@@ -184,7 +230,14 @@ export function furnitureLibrary(place: (type: string, extra?: Record<string, un
       for (const lm of libFound) g.append(libraryCard(lm, place));
       return g;
     };
-    if (!found.length && !own.length && !libFound.length) { results.append(el('p', 'muted', t('No matching items'))); return; }
+    create.hidden = !canCreate;
+    const mine = category !== 'All' || !hasLibrary() ? [] : myModels().filter(e => words.every(w => `${e.spec.name} ${e.spec.category} ${categoryName(e.spec.category)}`.toLowerCase().includes(w)));
+    if (mine.length) {
+      const g = el('div', 'grid');
+      for (const e of mine) g.append(myCard(e, place));
+      results.append(head(t('My furniture · {n}', { n: mine.length })), g);
+    }
+    if (!found.length && !own.length && !libFound.length && !mine.length) { results.append(el('p', 'muted', t('No matching items'))); return; }
     if (own.length) results.append(head(t('This house · {n}', { n: own.length }), t('own models')), ownGrid());
     if (query.trim() || category !== 'All') {
       if (found.length) results.append(grid(found));
@@ -221,7 +274,8 @@ export function furnitureLibrary(place: (type: string, extra?: Record<string, un
   });
   drawChips();
   update();
-  root.append(searchBox, chips, results);
+  refreshTab = () => { if (root.isConnected) update(); };
+  root.append(searchBox, create, chips, results);
   return root;
 }
 
@@ -233,7 +287,8 @@ export function houseModels(raw: any): { type: string; model: string; size?: num
     const k = it.type + '|' + it.model;
     const hit = seen.get(k);
     if (hit) { hit.count++; continue; }
-    const base = it.model.split(/[/:]/).pop()!.replace(/\.glb$/i, '').replace(/[-_]+/g, ' ');
+    const own = it.model.startsWith(HOUSE_MODEL) ? raw.models?.[it.model.slice(HOUSE_MODEL.length)]?.name : null;
+    const base = typeof own === 'string' && own ? own : it.model.split(/[/:]/).pop()!.replace(/\.glb$/i, '').replace(/[-_]+/g, ' ');
     seen.set(k, { type: it.type, model: it.model, size: Array.isArray(it.size) ? it.size : undefined, name: base[0].toUpperCase() + base.slice(1), count: 1 });
   }
   return [...seen.values()];

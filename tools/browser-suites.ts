@@ -87,6 +87,7 @@ export const SUITES: Suite[] = [
   { name: 'header', script: 'header', secs: 4, paths: ['src/app/{index.html,style.css,main.ts}', 'test/browser/header.ts'] },
   { name: 'ao', script: 'ao', secs: 4, paths: ['src/viewer/ao.ts', 'src/app/viewport.ts', 'src/app/index.html', 'src/app/main.ts', 'test/browser/ao.ts'] },
   { name: 'layers', script: 'layers', secs: 60, limit: 240, weight: 2, paths: ['src/viewer/**', 'src/app/render-mode.ts', 'src/core/capabilities.ts', 'test/browser/layers.ts', 'test/viewer-layers.test.ts'] },
+  { name: 'ai-furniture', script: 'ai-furniture', secs: 20, paths: ['src/app/{ai-furniture,ai-task,my-models,model-view,library,library-api,agent-api,place,catalogue}*', 'src/agent/{link,fake,task-protocol}.ts', 'src/agent/tasks/**', 'src/geom/{model-build,furniture-library}.ts', 'src/core/model-spec*.ts', 'test/browser/ai-furniture.ts'] },
   { name: 'realistic', script: 'realistic', secs: 60, limit: 270, weight: 2, paths: ['src/app/realistic*', 'src/app/{viewport,look,main}.ts', 'src/app/index.html', 'src/viewer/ao.ts', 'test/browser/realistic.ts'] },
   { name: 'swedish', script: 'swedish', secs: 10, paths: ['src/app/i18n.ts', 'src/app/lang/**', 'src/app/{index.html,main.ts,room-dialog.ts,lesson.ts,panel.ts}', 'test/browser/swedish.ts'] },
   { name: 'views-panel', script: 'views-panel', secs: 8, paths: ['src/app/views-*', 'src/core/ops/view.ts', 'src/core/views.ts', 'src/app/{index.html,main.ts}', 'test/browser/views-panel.ts'] },

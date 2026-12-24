@@ -12,6 +12,10 @@ export interface ProviderInfo {
   note?: string;
   /** it can look at photos attached to a message (#403) */
   photos?: boolean;
+  /** it can do one-shot tasks (#418, task-protocol.ts) */
+  tasks?: boolean;
+  /** where a task goes, in words for the person (a task sends no draft and no house) */
+  taskDestination?: string;
 }
 /** GET /api/agent */
 export interface AgentInfo { providers: ProviderInfo[] }

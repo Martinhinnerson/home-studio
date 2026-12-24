@@ -2,6 +2,8 @@
 // stdin to $FAKE_CLAUDE_LOG and prints the event shapes Claude Code 2.1 prints. The message chooses what happens:
 //   "hang" never answers (to test Stop and timeouts), "error" ends with an error result, "crash" exits 3 without one,
 //   "propose" stores a proposal in the MCP folder the way the proposal tool would.
+// Without --mcp-config it is a one-shot task (#418): the answer is $FAKE_CLAUDE_ANSWER; "bad" answers wrongly until
+// resumed, "offers-a-tool" lists one at start.
 import { readFileSync, appendFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { propose } from '../../../src/cli/proposal-store.ts';
@@ -16,7 +18,13 @@ const session = resume ?? 'fake-session-1';
 const out = (m: object) => process.stdout.write(JSON.stringify({ ...m, session_id: session }) + '\n');
 const delta = (text: string) => out({ type: 'stream_event', parent_tool_use_id: null, event: { type: 'content_block_delta', index: 0, delta: { type: 'text_delta', text } } });
 
-out({ type: 'system', subtype: 'init', tools: ['mcp__home-studio__inspect'] });
+const task = !argv.includes('--mcp-config');
+out({ type: 'system', subtype: 'init', tools: task ? (stdin.includes('offers-a-tool') ? ['Bash'] : []) : ['mcp__home-studio__inspect'] });
+if (task && !stdin.includes('crash') && !stdin.includes('hang') && !stdin.includes('error')) {
+  if (stdin.includes('offers-a-tool')) await new Promise(() => setInterval(() => {}, 1000));
+  out({ type: 'result', subtype: 'success', is_error: false, result: stdin.includes('bad') && !resume ? 'Here you go: {}' : process.env.FAKE_CLAUDE_ANSWER ?? '{}', total_cost_usd: 0.5, usage: { input_tokens: 10, output_tokens: 3 } });
+  process.exit(0);
+}
 if (stdin.includes('crash')) { process.stderr.write('something broke\n'); process.exit(3); }
 if (stdin.includes('hang')) { delta('Thinking'); await new Promise(() => setInterval(() => {}, 1000)); }
 if (stdin.includes('error')) { out({ type: 'result', subtype: 'success', is_error: true, result: 'Not logged in' }); process.exit(1); }

@@ -20,7 +20,8 @@ import haHarness from './ha-harness.html';
 import designer from './designer.html';
 import { handleCard } from './designer-api.ts';
 import { isPrivatePath, openProject } from '../io/project.ts';
-import { createAgentApi, type AgentApiOptions } from './agent-api.ts';
+import { createAgentApi, isLoopbackHost, type AgentApiOptions } from './agent-api.ts';
+import { handleLibrary } from './library-api.ts';
 
 const LIBRARY = resolve(import.meta.dir, '../../library');
 const EXAMPLES = resolve(process.env.HOME_STUDIO_EXAMPLES ?? join(homedir(), 'Projects', 'ha-house3d', 'examples'));
@@ -120,6 +121,8 @@ export function serveEditor(houses: () => Map<string, string>, port = 0, dev = f
     const dir = houses().get(name);
     return dir ? parseYaml(readFileSync(join(dir, 'house.yaml'), 'utf8')) : null;
   }, ...liveTimings() }) : null;
+  // the person's own furniture library (#418): development only, this computer only; needs no AI
+  const library = dev && isLoopbackHost(options.agent?.host ?? process.env.HOME_STUDIO_HOST ?? '127.0.0.1');
   const houseDirOf = (req: Request) => {
     const name = new URL(req.url).searchParams.get('house');
     return name ? houses().get(name) : undefined;
@@ -147,7 +150,7 @@ export function serveEditor(houses: () => Map<string, string>, port = 0, dev = f
       },
       // Features of this server, so the page can ask without provoking a failed request.
       '/api/project-files': (req: Request) => handleProjectFiles(req, houseDirOf(req)),   // names of palettes/, models/ ... for .hstudio export (#304)
-      '/api/features': () => Response.json({ tasks: dev, ha: dev, agent: !!agent?.enabled }),
+      '/api/features': () => Response.json({ tasks: dev, ha: dev, agent: !!agent?.enabled, library }),
       // The task list is a development tool: no routes in a production run.
       '/api/tasks': (req: Request) => dev ? handleTasks(req, tasksDir) : new Response('not found', { status: 404 }),
       '/api/tasks/*': (req: Request) => dev ? handleTasks(req, tasksDir) : new Response('not found', { status: 404 }),
@@ -159,6 +162,10 @@ export function serveEditor(houses: () => Map<string, string>, port = 0, dev = f
       // The editor chat with a local agent (#274): loopback, same-origin, development only.
       '/api/agent': (req: Request, srv: any) => agent ? agent.handle(req, srv) : new Response('not found', { status: 404 }),
       '/api/agent/chat': (req: Request, srv: any) => agent ? agent.handle(req, srv) : new Response('not found', { status: 404 }),
+      '/api/agent/task': (req: Request, srv: any) => agent ? agent.handle(req, srv) : new Response('not found', { status: 404 }),
+      // The person's own library of pieces (<config>/library), shared by their houses (#418).
+      '/api/library/models': (req: Request, srv: any) => library ? handleLibrary(req, srv) : new Response('not found', { status: 404 }),
+      '/api/library/models/*': (req: Request, srv: any) => library ? handleLibrary(req, srv) : new Response('not found', { status: 404 }),
       '/dev/ha': dev ? haHarness : new Response('not found', { status: 404 }),   // a test page for the entity picker
       // The dashboard designer (L9): saved views previewed in the card at phone, tablet and desktop sizes. Development only.
       '/designer': dev ? designer : new Response('not found', { status: 404 }),

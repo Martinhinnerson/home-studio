@@ -21,7 +21,8 @@ import { B, GROUND_TYPES, TYPES, sz } from './furniture-shapes.ts';
 import { closetSensorNodes } from './furniture-built-in.ts';
 import { drape } from './terrain-drape.ts';
 import { groundAt, type TerrainGrid } from './terrain.ts';
-import { load, place } from './furniture-library.ts';
+import { load, place, placeSpec } from './furniture-library.ts';
+import { HOUSE_MODEL, type ModelSpec } from '../core/model-spec.ts';
 
 export { TYPES, GROUND_TYPES } from './furniture-shapes.ts';
 
@@ -81,12 +82,43 @@ export function capitalize(s: string): string {
   return s ? s[0].toUpperCase() + s.slice(1).toLowerCase() : s;
 }
 
+/** The item's paint per role: its `material` (the main role) and its role keys. */
+function paintOf(it: Item, role: string, base: Record<string, string> = {}): Record<string, string> {
+  const paint: Record<string, string> = { ...base };
+  if (it.material !== undefined) paint[role] = String(it.material);
+  for (const r of PAINT_KEYS) if (it[r] !== undefined && !(r === 'lamp' && lampLink(it[r]))) paint[r] = String(it[r]);   // e.g. frame: walnut, fabric: "#556677"
+  if (it.bedding !== undefined) paint.soft = String(it.bedding);
+  if (it.legs !== undefined) paint.frame = paint.metal = String(it.legs);          // a chair's or sofa's legs, wood or metal
+  return paint;
+}
+
+/** `model: house:<id>` (#418). A model the house does not have (or that is not valid: normalize warns) is drawn as a
+ *  magenta box of the item's size, so the rest of the house still builds. */
+function houseModel(mesh: Mesh, it: Item, t: string, model: string, ctx: ThingContext): void {
+  const id = model.slice(HOUSE_MODEL.length);
+  const models = ctx.house.models ?? {};
+  const spec: ModelSpec | undefined = Object.hasOwn(models, id) ? models[id] : undefined;
+  if (!spec) {
+    console.warn(`${it.src}: this house has no valid model '${id}' under models:; drawn as a magenta box`);
+    const [w, d, h] = sz(it, 0.5, 0.5, 0.5);
+    mesh.box(-w / 2, -d / 2, w / 2, d / 2, 0, h ?? 0.5, ctx.mats.get('#ff00ff'));
+    return;
+  }
+  const [w, d, h0] = sz(it, spec.size[0], spec.size[1], spec.size[2]);
+  const h = h0 ?? (w / spec.size[0]) * spec.size[2];
+  // `material` paints the type's main role when the model has it, else the role of its first part
+  const roles = new Set(Object.values(spec.materials).map((m) => m.role));
+  const main = LIB[t]?.[2], role = main && roles.has(main as never) ? main : spec.materials[spec.parts[0].material].role;
+  placeSpec(mesh, spec, [w, d, h], paintOf(it, role), ctx.mats, it.keep_materials !== false, lampLink(it.lamp) ?? undefined);
+}
+
 /** Draw the item with a model (from LIB or its own `model`) into `mesh`; false when it has none. For a
  *  house's own model file: where the file's origin is, in the item's coordinates (else null). */
 async function library(mesh: Mesh, it: Item, t: string, ctx: ThingContext): Promise<false | V3 | null> {
   const entry = LIB[t];
   let model: Pick | undefined = (it.model as string | undefined) || entry?.[0];
   if (!model) return false;
+  if (typeof model === 'string' && model.startsWith(HOUSE_MODEL)) { houseModel(mesh, it, t, model, ctx); return null; }
   let size: V3 | null = entry?.[1] ?? null;
   const role = entry?.[2] ?? 'frame';
   if (t === 'plant' && !it.size) {
@@ -102,11 +134,7 @@ async function library(mesh: Mesh, it: Item, t: string, ctx: ThingContext): Prom
   if (typeof model === 'function') model = model(w, d);
   const l = await load(model, ctx.readFile);
   const h = h0 ?? (w / (l.ext[0] || 1)) * l.ext[2];              // keep the model's proportions
-  const paint: Record<string, string> = { ...(entry?.[3] ?? {}) };
-  if (it.material !== undefined) paint[role] = String(it.material);
-  for (const r of PAINT_KEYS) if (it[r] !== undefined && !(r === 'lamp' && lampLink(it[r]))) paint[r] = String(it[r]);   // e.g. frame: walnut, fabric: "#556677"
-  if (it.bedding !== undefined) paint.soft = String(it.bedding);
-  if (it.legs !== undefined) paint.frame = paint.metal = String(it.legs);          // a chair's or sofa's legs, wood or metal
+  const paint = paintOf(it, role, entry?.[3]);
   const ownFile = /\.(glb|gltf)$/i.test(model) && !model.startsWith('lib:');
   // a library model that came in with its own materials (model.json: keep_materials) keeps them unless the item says `keep_materials: false`;
   // its plain "Glow" material becomes the glow of the item's `lamp: light.x`

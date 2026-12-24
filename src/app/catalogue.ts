@@ -61,16 +61,17 @@ export function footprint(at: P2, [w,d]: P3, rot: number): P2[] {
 
 /** Place furniture from the Furniture tab: one `item.add` through the command layer (so one undo step). The
  *  id and name are numbered here (sofa-1, "Sofa 1"); `extra` is a library or house model (`model`, `size`). */
-export function insertFurniture(doc: HouseDocument, target: number | 'site', type: string, at: P2, rot: number, z: number, extra?: Record<string, unknown>) {
+export function insertFurniture(doc: HouseDocument, target: number | 'site', type: string, at: P2, rot: number, z: number, extra?: Record<string, unknown>, name?: string) {
   const raw = doc.raw(), floor = target === 'site' ? null : raw.floors[target];
   const entry = CATALOGUE.find(item => item.type === type);
   if (!entry || (target !== 'site' && !floor) || ![...at,rot,z].every(Number.isFinite)) throw new Error('Invalid furniture placement');
   const existing = new Set(uids(raw).values());
   const names = new Set(((target === 'site' ? raw.site?.outdoor : floor?.furniture) ?? []).map((item: any) => item.name));
+  const called = name ?? entry.name;
   let n = 1;
-  while (existing.has(type + '-' + n) || names.has(entry.name + ' ' + n)) n++;
+  while (existing.has(type + '-' + n) || names.has(called + ' ' + n)) n++;
   const id = type + '-' + n;
-  const added = applyCommands(doc, [{ op: 'item.add', ...(target === 'site' ? { site: true } : { floor: String(floor.id) }), type, id, name: entry.name + ' ' + n, at: at.map(r3) as [number, number], rot, z: r3(z), ...PLACE_DEFAULTS[type], ...extra } as EditCommand]);
+  const added = applyCommands(doc, [{ op: 'item.add', ...(target === 'site' ? { site: true } : { floor: String(floor.id) }), type, id, name: called + ' ' + n, at: at.map(r3) as [number, number], rot, z: r3(z), ...PLACE_DEFAULTS[type], ...extra } as EditCommand]);
   return String(added[0].id);
 }
 

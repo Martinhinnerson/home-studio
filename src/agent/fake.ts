@@ -5,11 +5,15 @@
 //   "slow"     streams for about ten seconds, so Stop and timeouts can be tested
 //   "fail"     ends with provider_failed
 //   photos + "propose"  proposes a sofa from the photos, under the photo rules (#403)
+// One-shot tasks (#418) answer with a shelf of the given size; "bad" answers wrongly once and then well, "never" always
+// wrongly; "slow" and "fail" as above.
 import { readFile } from 'node:fs/promises';
 import { parse as parseYaml } from 'yaml';
 import { propose } from '../cli/proposal-store.ts';
 import { withPhotoRules } from './photos.ts';
-import { AgentFailure, toolSummary, type Provider, type ProviderEvent, type TurnRequest, type TurnResult } from './provider.ts';
+import { AgentFailure, toolSummary, type Provider, type ProviderEvent, type TaskTurnRequest, type TaskTurnResult, type TurnRequest, type TurnResult } from './provider.ts';
+import type { FurnitureInput } from './task-protocol.ts';
+import type { ModelSpec } from '../core/model-spec.ts';
 
 const pause = (ms: number, signal: AbortSignal) => new Promise<void>((done, fail) => {
   if (signal.aborted) return fail(signal.reason);
@@ -18,12 +22,37 @@ const pause = (ms: number, signal: AbortSignal) => new Promise<void>((done, fail
   signal.addEventListener('abort', stop, { once: true });
 });
 
+/** A plain open shelf unit: two sides, a back and four shelves. */
+export function fakeShelf(input: FurnitureInput): ModelSpec {
+  const given = input.size ?? {}, base = input.change?.size ?? [0.8, 0.3, 1.2];
+  const w = given.width ?? base[0], d = given.depth ?? base[1], h = given.height ?? base[2];
+  const t = Math.min(0.02, w / 6, h / 8), round = (n: number) => Math.round(n * 1000) / 1000;
+  return {
+    name: 'Shelf', category: 'Storage', size: [w, d, h], note: 'A scripted shelf, for tests.',
+    materials: { wood: { color: '#a5754a', role: 'frame' } },
+    parts: [
+      { shape: 'box', material: 'wood', size: [t, d, h], at: [round((w - t) / 2), 0, 0], mirror: 'x' },
+      { shape: 'box', material: 'wood', size: [round(w - 2 * t), t, h], at: [0, round((t - d) / 2), 0] },
+      { shape: 'box', material: 'wood', size: [round(w - 2 * t), d, t], at: [0, 0, 0], repeat: { count: 4, step: [0, 0, round((h - t) / 3)] } },
+    ],
+  };
+}
+
 export function createFakeProvider(opt: { delayMs?: number } = {}): Provider {
   const delay = opt.delayMs ?? 5;
   return {
     id: 'fake',
     async info() {
-      return { id: 'fake', label: 'Test answers', available: true, photos: true, destination: 'Nowhere: scripted answers from this server, for tests', version: '1', note: 'Development only.' };
+      return { id: 'fake', label: 'Test answers', available: true, photos: true, tasks: true, destination: 'Nowhere: scripted answers from this server, for tests', version: '1', note: 'Development only.' };
+    },
+    async task(req: TaskTurnRequest): Promise<TaskTurnResult> {
+      const msg = req.input.text.toLowerCase();
+      await pause(delay, req.signal);
+      if (msg.includes('fail')) throw new AgentFailure('provider_failed', 'the fake provider was asked to fail');
+      if (msg.includes('slow')) await pause(10_000, req.signal);
+      const wrong = msg.includes('never') || (msg.includes('bad') && !req.resume);
+      return { text: wrong ? '{"name":"Broken"}' : JSON.stringify(fakeShelf(req.input)), session: 'fake-task',
+        usage: { inputTokens: 100, outputTokens: 20, costUsd: 0 } };
     },
     async turn(req: TurnRequest, emit: (e: ProviderEvent) => void): Promise<TurnResult> {
       const turn = req.resume?.startsWith('fake-') ? Number(req.resume.slice(5)) + 1 : 1;

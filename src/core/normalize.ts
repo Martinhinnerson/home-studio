@@ -13,6 +13,8 @@ import type {
   Defaults, Door, FinishBand, Floor, House, Item, Opening, P2, Rect, Roof, RoofLevel, Room, Side, Site, Stair, Underlay, Wall,
 } from './spec.ts';
 import { paintProblem, type MaterialSpec } from '../geom/materials.ts';
+import { HOUSE_MODEL, MODEL_ID, type ModelSpec } from './model-spec.ts';
+import { parseModelSpec } from './model-spec-parse.ts';
 import { outlineOf, selfCrossing } from '../geom/opening-shapes.ts';
 import { resolveStyles, styleProblem, type StyleLib } from '../geom/opening-styles.ts';
 import { balconyRailing, features, poolPads } from './site-features.ts';
@@ -1136,6 +1138,18 @@ export function normalize(raw: unknown, opts: NormalizeOptions = {}): House {
     if (has(v, 'paint')) { const why = paintProblem(v.paint); if (why) throw new HouseError(`material ${k}: ${why}`); }
     mats[k] = v as MaterialSpec;
   }
+  // the house's own furniture models (#418): a bad one is left out with a warning, so the house still opens
+  const models: Record<string, ModelSpec> = {};
+  if (house.models !== undefined && house.models !== null && !isObj(house.models)) throw new HouseError('models must be a mapping of id to a model {name, category, size, materials, parts}');
+  for (const [k, v] of Object.entries(house.models || {})) {
+    const r = MODEL_ID.test(k) ? parseModelSpec(v) : { ok: false as const, problems: ['the id is lowercase letters, digits and -, at most 48'] };
+    if (r.ok) models[k] = r.spec;
+    else warn(`models.${k}: ${r.problems.join('; ')}`);
+  }
+  for (const it of [...outFloors.flatMap((f) => [...f.furniture, ...f.devices, ...f.lamps]), ...((site.outdoor ?? []) as Item[])]) {
+    const m = typeof it.model === 'string' && it.model.startsWith(HOUSE_MODEL) ? it.model.slice(HOUSE_MODEL.length) : null;
+    if (m !== null && !Object.hasOwn(models, m)) warn(`${it.src}: this house has no valid model '${m}' under models:`);
+  }
   const language = get(house, 'language', 'en');
   const foundation = has(house, 'foundation') && house.foundation !== null ? foundationOf(house.foundation) : null;
   let views: ReturnType<typeof viewsOf> = [], paths: ReturnType<typeof pathsOf> = [];
@@ -1149,6 +1163,7 @@ export function normalize(raw: unknown, opts: NormalizeOptions = {}): House {
     site,
     ...(foundation ? { foundation } : {}),
     materials: mats,
+    ...(Object.keys(models).length ? { models } : {}),
     floors: outFloors,
     ...(roofLevel ? { roofLevel } : {}),
     ...(house.hidden_export === true ? { hiddenExport: true } : {}),

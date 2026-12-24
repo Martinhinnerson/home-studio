@@ -5,7 +5,7 @@ import { realpathSync, rmSync } from 'node:fs';
 import { writeFile } from 'node:fs/promises';
 import { homedir } from 'node:os';
 import { join, resolve } from 'node:path';
-import { AgentFailure, PHOTO_RULES_ENV, toolSummary, type Provider, type ProviderEvent, type TurnRequest, type TurnResult } from './provider.ts';
+import { AgentFailure, PHOTO_RULES_ENV, toolSummary, type Provider, type ProviderEvent, type TaskTurnRequest, type TaskTurnResult, type TurnRequest, type TurnResult } from './provider.ts';
 import type { ProviderInfo } from './protocol.ts';
 
 const MAIN = resolve(import.meta.dir, '../cli/main.ts');
@@ -49,6 +49,24 @@ export function claudeArgs(o: { bin: string; model: string; mcpConfig: string; r
     '--disable-slash-commands',
     '--no-chrome',
     '--system-prompt', o.systemPrompt ?? SYSTEM_PROMPT,
+    ...(o.resume ? ['--resume', o.resume] : []),
+  ];
+}
+
+/** The command line of a one-shot task (#418): as claudeArgs, but with no MCP server at all (--strict-mcp-config with
+ *  no --mcp-config), so there is no tool of any kind. */
+export function claudeTaskArgs(o: { bin: string; model: string; systemPrompt: string; resume?: string; images?: boolean }): string[] {
+  return [
+    o.bin, '-p',
+    '--model', o.model,
+    '--output-format', 'stream-json', '--verbose',
+    ...(o.images ? ['--input-format', 'stream-json'] : []),
+    '--strict-mcp-config',
+    '--tools', '',
+    '--setting-sources', '',
+    '--disable-slash-commands',
+    '--no-chrome',
+    '--system-prompt', o.systemPrompt,
     ...(o.resume ? ['--resume', o.resume] : []),
   ];
 }
@@ -115,7 +133,7 @@ export function createClaudeProvider(opt: ClaudeOptions = {}): Provider {
       if (!b) return { ...base, available: false, note: 'Install Claude Code and sign in (claude), then reload.' };
       const v = await probe(b);
       if (v.error) return { ...base, available: false, note: v.error };
-      return { ...base, available: true, photos: true, version: v.version, note: 'It can read the draft and propose changes for you to review; it cannot save, publish or reach Home Assistant.' };
+      return { ...base, available: true, photos: true, tasks: true, taskDestination: `Claude Code on this computer, model ${model()}: it goes to Anthropic with your Claude login`, version: v.version, note: 'It can read the draft and propose changes for you to review; it cannot save, publish or reach Home Assistant.' };
     },
 
     async turn(req: TurnRequest, emit: (e: ProviderEvent) => void): Promise<TurnResult> {
@@ -125,24 +143,9 @@ export function createClaudeProvider(opt: ClaudeOptions = {}): Provider {
       await writeFile(config, JSON.stringify(mcpConfig(join(req.folder, 'house'), undefined, undefined, req.photoRules ? { ...PHOTO_RULES_ENV } : undefined)), { mode: 0o600 });
       const images = req.images?.length ? req.images : undefined;
       const argv = claudeArgs({ bin: b, model: model(), mcpConfig: config, resume: req.resume, images: !!images });
-      const proc = Bun.spawn(argv, { cwd: req.folder, stdin: 'pipe', stdout: 'pipe', stderr: 'pipe', env: childEnv(req.folder) });
-      let killTimer: Timer | undefined;
-      const stop = () => {
-        proc.kill('SIGTERM');
-        killTimer = setTimeout(() => proc.kill('SIGKILL'), opt.killMs ?? 3_000);
-      };
-      if (req.signal.aborted) stop(); else req.signal.addEventListener('abort', stop, { once: true });
-      try {
-        proc.stdin.write(images ? imageMessage(req.prompt, images) : req.prompt);
-        await proc.stdin.end();
-      } catch { /* it ended already; its status says why */ }
-
-      let session: string | undefined, result: any, stderr = '', told = false;
+      let session: string | undefined, told = false;
       const tools = new Set<string>();
-      const take = (line: string) => {
-        let m: any;
-        try { m = JSON.parse(line); } catch { return; }
-        if (!m || typeof m !== 'object') return;
+      const take = (m: any) => {
         if (typeof m.session_id === 'string') session = m.session_id;
         if (m.parent_tool_use_id) return;   // no subagents are possible; ignore them all the same
         // the model has begun, so the transcript has the message and --resume will find it (at init it may not yet)
@@ -159,26 +162,68 @@ export function createClaudeProvider(opt: ClaudeOptions = {}): Provider {
           }
         } else if (m.type === 'user') {
           if ((m.message?.content ?? []).some?.((c: any) => c?.type === 'tool_result')) emit({ type: 'tool_done' });
-        } else if (m.type === 'result') result = m;
+        }
+      };
+      const result = await ask(argv, req.folder, images ? imageMessage(req.prompt, images) : req.prompt, req.signal, take);
+      return { session: result.session_id ?? session, usage: usageOf(result) };
+    },
+
+    async task(req: TaskTurnRequest): Promise<TaskTurnResult> {
+      const b = bin();
+      if (!b) throw new AgentFailure('unavailable', 'Claude Code is not installed');
+      const images = req.images?.length ? req.images : undefined;
+      const argv = claudeTaskArgs({ bin: b, model: model(), systemPrompt: req.systemPrompt, resume: req.resume, images: !!images });
+      const result = await ask(argv, req.folder, images ? imageMessage(req.prompt, images) : req.prompt, req.signal, (m, stop) => {
+        // no tool may exist here; should Claude Code offer or call one all the same, the question ends
+        const offered = m.type === 'system' && m.subtype === 'init' && Array.isArray(m.tools) && m.tools.length > 0;
+        const called = m.type === 'assistant' && (m.message?.content ?? []).some?.((c: any) => c?.type === 'tool_use');
+        if (offered || called) stop(new AgentFailure('provider_failed', 'Claude Code offered a tool where none is allowed, so it was stopped'));
+      });
+      return { text: String(result.result ?? ''), session: result.session_id, usage: usageOf(result) };
+    },
+  };
+
+  /** Runs one `claude -p`: the input on stdin, each line of its stream to `take`, the successful result back. */
+  async function ask(argv: string[], cwd: string, input: string, signal: AbortSignal, take: (m: any, stop: (why: AgentFailure) => void) => void): Promise<any> {
+      const proc = Bun.spawn(argv, { cwd, stdin: 'pipe', stdout: 'pipe', stderr: 'pipe', env: childEnv(cwd) });
+      let killTimer: Timer | undefined, broken: AgentFailure | undefined;
+      const stop = () => {
+        proc.kill('SIGTERM');
+        killTimer ??= setTimeout(() => proc.kill('SIGKILL'), opt.killMs ?? 3_000);
+      };
+      if (signal.aborted) stop(); else signal.addEventListener('abort', stop, { once: true });
+      try {
+        proc.stdin.write(input);
+        await proc.stdin.end();
+      } catch { /* it ended already; its status says why */ }
+
+      let result: any, stderr = '';
+      const line = (text: string) => {
+        let m: any;
+        try { m = JSON.parse(text); } catch { return; }
+        if (!m || typeof m !== 'object' || broken) return;
+        if (m.type === 'result') result = m;
+        take(m, (why) => { broken = why; stop(); });
       };
       const errDone = lines(proc.stderr as ReadableStream<Uint8Array>, (l) => { stderr = (stderr + l + '\n').slice(-600); });
-      await lines(proc.stdout as ReadableStream<Uint8Array>, take);
+      await lines(proc.stdout as ReadableStream<Uint8Array>, line);
       const status = await proc.exited;
       await errDone;
       clearTimeout(killTimer);
-      req.signal.removeEventListener('abort', stop);
-      if (req.signal.aborted) throw req.signal.reason ?? new AgentFailure('provider_failed', 'stopped');
+      signal.removeEventListener('abort', stop);
+      if (broken) throw broken;
+      if (signal.aborted) throw signal.reason ?? new AgentFailure('provider_failed', 'stopped');
       if (!result) throw new AgentFailure('provider_failed', `claude ended with status ${status} and no answer${stderr.trim() ? `: ${stderr.trim().split('\n').pop()!.slice(0, 200)}` : ''}`);
       if (result.is_error || result.subtype !== 'success') {
         throw new AgentFailure('provider_failed', `claude: ${String(result.result ?? result.subtype ?? 'failed').slice(0, 300)}`);
       }
-      const u = result.usage ?? {};
-      const n = (v: unknown) => (typeof v === 'number' && Number.isFinite(v) ? v : 0);
-      return {
-        session: result.session_id ?? session,
-        usage: { inputTokens: n(u.input_tokens) + n(u.cache_creation_input_tokens) + n(u.cache_read_input_tokens), outputTokens: n(u.output_tokens),
-          ...(typeof result.total_cost_usd === 'number' ? { costUsd: result.total_cost_usd } : {}) },
-      };
-    },
-  };
+      return result;
+  }
+}
+
+function usageOf(result: any): NonNullable<TurnResult['usage']> {
+  const u = result.usage ?? {};
+  const n = (v: unknown) => (typeof v === 'number' && Number.isFinite(v) ? v : 0);
+  return { inputTokens: n(u.input_tokens) + n(u.cache_creation_input_tokens) + n(u.cache_read_input_tokens), outputTokens: n(u.output_tokens),
+    ...(typeof result.total_cost_usd === 'number' ? { costUsd: result.total_cost_usd } : {}) };
 }

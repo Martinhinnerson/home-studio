@@ -18,7 +18,7 @@ import { showDimensions } from './tool-dimension.ts';
 import { guideLayer } from './guide-layer.ts';
 import { polyline } from './overlay.ts';
 import { PlaceTool } from './place.ts';
-import { DRAG_TYPE } from './library.ts';
+import { DRAG_TYPE, startMyFurniture } from './library.ts';
 import { CATALOGUE } from './catalogue.ts';
 import { spacingLabel } from './grid.ts';
 import { roomGeometry } from '../geom/room-geometry.ts';
@@ -81,8 +81,8 @@ tools.underlay = underlay;
 let tool: Tool = tools.select;
 const panel = new Panel($('#properties'), ed, {
   remove: removeSelection,
-  place: (type, extra) => {
-    place.choose(type, extra);
+  place: (type, extra, piece) => {
+    place.choose(type, extra, piece);
     setTool('place');
   },
   // the Materials tab (#50): choosing a material arms Paint with it and keeps the tab open
@@ -1060,6 +1060,7 @@ async function fillDraftMenu(): Promise<void> {
     }
   } catch { /* no local storage: no drafts */ }
 }
+startMyFurniture();              // the person's own furniture and "Create with AI" (#418)
 // The chat dock (#273): only where the server offers an agent.
 void mountAgentPanel(ed, vp, {
   commit: () => panel.commitPending(),

@@ -162,7 +162,7 @@ export interface Item {
   z?: number;
   material?: string;
   sensor_doors?: number[]; // closet: its sliding doors (1-based from the left, seen from the front) that `entity` (a binary_sensor) slides open
-  model?: string;          // a library model ("lib:<id>"), a kit model name, or a .glb path relative to the house file
+  model?: string;          // a library model ("lib:<id>"), a house model ("house:<id>"), a kit model name, or a .glb path relative to the house file
   [key: string]: unknown;
 }
 
@@ -485,6 +485,8 @@ export interface House {
   hiddenExport?: boolean;    // `hidden_export: true`: public exports may carry the hidden runs (#268)
   foundation?: Foundation;   // only when the file has one (#248)
   materials: Record<string, import('../geom/materials.ts').MaterialSpec>;
+  /** the house's own furniture models (`model: house:<id>`, #418); only the valid ones */
+  models?: Record<string, import('./model-spec.ts').ModelSpec>;
   floors: Floor[];         // bottom up (without the roof level)
   roofLevel?: RoofLevel;   // the roof level (#368): when the file has one, or roofs the old way (site.roofs)
   views?: import('../viewer/contract.ts').SavedView[];   // saved views, project scope (#258); only when the file has any

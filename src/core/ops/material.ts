@@ -93,6 +93,7 @@ export function materialUses(raw: any, id: string): (string | number)[][] {
     if (typeof v === 'string') { if (v === id && !NOT_REFS.has(key)) found.push(path); return; }
     if (Array.isArray(v)) v.forEach((x, i) => walk(x, [...path, i], key));
     else if (isObj(v)) for (const [k, x] of Object.entries(v)) {
+      if (path.length === 0 && k === 'models') continue;        // a model's parts name its own materials
       if (path.length === 0 && k === 'materials') {
         for (const [mid, m] of Object.entries(x as Record<string, any>)) if (isObj(m) && m.like === id) found.push(['materials', mid, 'like']);
         continue;
@@ -167,7 +168,7 @@ export function unknownMaterials(raw: any): UnknownMaterial[] {
       return;
     }
     for (const [k, x] of Object.entries(v)) {
-      if (at.length === 0 && k === 'materials') continue;
+      if (at.length === 0 && (k === 'materials' || k === 'models')) continue;
       walk(x, [...at, k], k, inFinish || k === 'finish');
     }
   };

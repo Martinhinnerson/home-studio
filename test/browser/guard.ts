@@ -47,7 +47,11 @@ export function track<T extends { stop(force?: boolean): unknown } | (() => unkn
   return s;
 }
 // Hot reload is always off in tests: a file event from the checkout (macOS delivers them late) would reload the page mid-test.
-export const serveEditor = ((houses: Parameters<typeof serve>[0], port = 0, dev = false, tasksDir?: string) => track(serve(houses, port, dev, tasksDir, false))) as typeof serve;
+// No browser test may ask a real AI (it costs the owner's usage and leaves this computer): Claude and Codex are off
+// unless a test gives its own options, and claude then still needs a `bin` of the test's own.
+const NO_CLAUDE = { bin: '/nonexistent/claude' };
+export const serveEditor = ((houses: Parameters<typeof serve>[0], port = 0, dev = false, tasksDir?: string, _hmr?: boolean, options: Parameters<typeof serve>[5] = {}) =>
+  track(serve(houses, port, dev, tasksDir, false, { ...options, agent: { codex: false, ...options.agent, claude: { ...NO_CLAUDE, ...options.agent?.claude } } }))) as typeof serve;
 
 async function cleanup(): Promise<void> {
   if (closing) return;

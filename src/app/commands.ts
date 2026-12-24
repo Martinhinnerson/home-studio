@@ -19,6 +19,7 @@ import * as itemOps from '../core/ops/item.ts';
 import * as groupOps from '../core/ops/group.ts';
 import * as settings from '../core/ops/settings.ts';
 import * as materialOps from '../core/ops/material.ts';
+import * as modelOps from '../core/ops/model.ts';
 import * as roomOps from '../core/ops/room.ts';
 import * as buildingOps from '../core/ops/building.ts';
 import * as canopyOps from '../core/ops/canopy.ts';
@@ -95,6 +96,7 @@ export type EditCommand = Base & (
   | { op: 'block.add' | 'block.set' | 'block.delete'; floor?: string; block?: string; [field: string]: unknown }
   | { op: 'material.add' | 'material.set'; id: string; [field: string]: unknown }
   | { op: 'material.delete'; id: string; replace_with?: string }
+  | modelOps.ModelCommand
   | { op: 'building.add' | 'building.set' | 'building.delete' | 'building.settle' | 'building.pad'; building?: string | null; [field: string]: unknown }
   | { op: 'canopy.add' | 'canopy.set'; roof?: string; [field: string]: unknown }
   | { op: 'ramp.add' | 'ramp.set' | 'ramp.delete'; ramp?: string; [field: string]: unknown }
@@ -114,8 +116,8 @@ export const COMMANDS: { op: string; fields: string[]; summary: string; example:
   { op: 'setBase', fields: ['id','z'], summary: 'set furniture base relative to its floor or garden grade', example: '{"op":"setBase","id":"cabinet","z":"12 cm"}' },
   { op: 'item.copy', fields: ['id', 'at', 'by', 'drop_refs'], summary: 'copy an item to `at` or `by` from it; an HA entity or sensor is refused unless drop_refs (then the copy has none). Alias names the copy', example: '{"op":"item.copy","id":"cabinet","by":[1,0],"as":"c2"}' },
   { op: 'item.delete', fields: ['id', 'drop_refs'], summary: 'delete an item (drop_refs to lose its HA entity or sensor)', example: '{"op":"item.delete","id":"cabinet"}' },
-  { op: 'item.add', fields: ['floor', 'site', ...itemOps.ITEM_ADD_FIELDS], summary: 'add furniture on a floor, or a garden thing with site:true: a catalogue type (sofa, bed, tree ...) and/or a model (lib:<id>, a kit name or a .glb); at [x, y] or rect; rot, z (base), size [w, d, h], material (id or #rrggbb), name, id, entity (HA binding), and the style keys of the format (frame, fabric, r, shape ...). Without an id the uid is floor:type:name. Alias names it', example: '{"op":"item.add","floor":"ground","type":"sofa","at":[3,2],"rot":90,"size":[2.2,0.95,0.8],"material":"#6b7a8f","name":"Sofa","as":"sofa"}' },
-  { op: 'item.set', fields: ['id', ...itemOps.ITEM_SET_FIELDS, 'drop_refs'], summary: 'change furniture or a garden thing: at, rot, z, size, material, name, entity and the style keys; null removes a key (removing its entity needs drop_refs). A rename changes a derived uid', example: '{"op":"item.set","id":"ground:sofa:sofa","size":[2.4,1,0.8],"material":"#336699"}' },
+  { op: 'item.add', fields: ['floor', 'site', ...itemOps.ITEM_ADD_FIELDS], summary: 'add furniture on a floor, or a garden thing with site:true: a catalogue type (sofa, bed, tree ...) and/or a model (lib:<id>, house:<id>, a kit name or a .glb; lib: and house: give their size when none is given); at [x, y] or rect; rot, z (base), size [w, d, h], material (id or #rrggbb), name, id, entity (HA binding), and the style keys of the format (frame, fabric, r, shape ...). Without an id the uid is floor:type:name. Alias names it', example: '{"op":"item.add","floor":"ground","type":"sofa","at":[3,2],"rot":90,"size":[2.2,0.95,0.8],"material":"#6b7a8f","name":"Sofa","as":"sofa"}' },
+  { op: 'item.set', fields: ['id', ...itemOps.ITEM_SET_FIELDS, 'drop_refs'], summary: 'change furniture or a garden thing: model (its size comes with it; null removes), at, rot, z, size, material, name, entity and the style keys; null removes a key (removing its entity needs drop_refs). A rename changes a derived uid', example: '{"op":"item.set","id":"ground:sofa:sofa","size":[2.4,1,0.8],"material":"#336699"}' },
   { op: 'house.init', fields: ['name', 'language', 'defaults'], summary: 'start an empty file, optionally with its language (en|sv) and defaults', example: '{"op":"house.init","name":"Cabin","language":"sv","defaults":{"height":2.4}}' },
   { op: 'house.set', fields: ['name', 'language', 'defaults'], summary: 'rename the house, set its language (renames element ids) or defaults (merged; null removes a key)', example: '{"op":"house.set","defaults":{"cut":"1.1 m","furniture":"simple"}}' },
   { op: 'floor.set', fields: ['floor', ...Object.keys(settings.FLOOR_FIELDS)], summary: 'set a floor\'s name, z, height, facade (material, #rrggbb or false), facade_from (plinth start), cut, ceiling (knee height or {knee, slope, across, from, to, flat}), buildup (layers [{name, thickness, material}] top-down), buildup_zones ([{name, rect or points, buildup}]) and wall/door/window defaults; null removes a key', example: '{"op":"floor.set","floor":"ground","facade":"brick","facade_from":"1.8 m","ceiling":{"knee":0.85}}' },
@@ -161,6 +163,7 @@ export const COMMANDS: { op: string; fields: string[]; summary: string; example:
   ...blockOps.BLOCK_COMMANDS,
   ...gardenOps.GARDEN_COMMANDS,
   ...materialOps.MATERIAL_COMMANDS,
+  ...modelOps.MODEL_COMMANDS,
   ...buildingOps.BUILDING_COMMANDS,
   ...canopyOps.CANOPY_COMMANDS,
   ...rampOps.RAMP_COMMANDS,
@@ -676,6 +679,8 @@ class Run {
       }
       case 'material.add': case 'material.set': case 'material.delete':
         return push(c.op, materialOps.materialCommand(doc, c as materialOps.MaterialCommand));
+      case 'model.add': case 'model.set': case 'model.rename': case 'model.remove':
+        return push(c.op, modelOps.modelCommand(doc, c as modelOps.ModelCommand));
       case 'feature.add': case 'feature.set': case 'feature.delete': case 'gate.add': case 'gate.set': case 'gate.delete': case 'ground.add': {
         const r = gardenOps.gardenCommand(doc, c as gardenOps.GardenCommand, this.aliases as any, (v, f, signed) => this.len(v, f, signed));
         push(c.op, r.change);
@@ -740,7 +745,7 @@ class Run {
   itemFields(c: Record<string, any>, set = false): itemOps.ItemFields {
     const f: itemOps.ItemFields = {};
     if (c.type !== undefined) f.type = this.str(c.type, 'type');
-    if (c.model !== undefined) f.model = this.str(c.model, 'model');
+    if (c.model !== undefined) f.model = (set ? this.optStr(c.model, 'model') : this.str(c.model, 'model')) as string;
     if (c.id !== undefined && !set) f.id = this.str(c.id, 'id');
     if (c.at !== undefined) f.at = this.pt(c.at, 'at');
     if (c.rect !== undefined) {

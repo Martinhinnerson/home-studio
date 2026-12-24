@@ -18,6 +18,9 @@ const WALL = FLOOR.walls.items.oneOf.find((s: any) => s.properties).properties; 
 const OPENING = WALL.openings.items.properties;
 const DOOR = OPENING.door.properties;
 const ROOM = FLOOR.rooms.items.properties;
+const MODEL = (HOUSE_SCHEMA.properties.models.additionalProperties as any).properties;
+const MODEL_MATERIAL = MODEL.materials.additionalProperties.properties;
+const MODEL_PART = MODEL.parts.items.properties;
 
 /** Edits between two words; letters swapped with their neighbour count as one. */
 function distance(a: string, b: string): number {
@@ -72,5 +75,11 @@ export function unrecognized(raw: any): string[] {
     things(floor.devices, ['floors', f, 'devices']);
   });
   things(raw?.site?.outdoor, ['site', 'outdoor']);
+  for (const [id, model] of Object.entries(isObj(raw?.models) ? raw.models : {})) {
+    keys(model, MODEL, ['models', id]);
+    if (!isObj(model)) continue;
+    for (const [k, m] of Object.entries(isObj(model.materials) ? model.materials : {})) keys(m, MODEL_MATERIAL, ['models', id, 'materials', k]);
+    list(model.parts).forEach((p, i) => keys(p, MODEL_PART, ['models', id, 'parts', i]));
+  }
   return out;
 }

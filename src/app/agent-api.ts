@@ -2,6 +2,8 @@
 //   GET    /api/agent                          providers, whether each is available and where a message goes
 //   POST   /api/agent/chat                     one turn (application/json ChatRequest), answered as NDJSON AgentEvents
 //   DELETE /api/agent/chat?conversation=ID     forgets a conversation and its folder
+//   POST   /api/agent/task                     one request for one thing (TaskRequest), answered as NDJSON TaskEvents;
+//                                              docs/agent-tasks.md
 // Only this computer may ask: the peer is a loopback address, Host names a loopback host (no DNS rebinding), Origin is
 // this server (no cross-site requests) and a POST is JSON (so a plain form cannot send one). When HOME_STUDIO_HOST is
 // not a loopback address the chat is off. Bodies, messages and drafts are never logged.
@@ -11,6 +13,9 @@ import { createFakeProvider } from '../agent/fake.ts';
 import { AgentFailure, type Provider } from '../agent/provider.ts';
 import { AgentSessions, CONVERSATION, parseChatRequest, type SessionsOptions } from '../agent/sessions.ts';
 import { LIMITS, type AgentErrorCode, type AgentEvent, type AgentInfo } from '../agent/protocol.ts';
+import { parseTaskRequest, type TaskDeps } from '../agent/tasks/index.ts';
+import { runTask } from '../agent/tasks/run.ts';
+import { TASK_LIMITS, type TaskEvent } from '../agent/task-protocol.ts';
 
 export interface AgentApiOptions {
   /** the address the server listens on (default HOME_STUDIO_HOST or 127.0.0.1) */
@@ -26,12 +31,16 @@ export interface AgentApiOptions {
   sessions?: Omit<SessionsOptions, 'providers'>;
   /** the folder of a served house, so the agent gets its model files */
   houseDir?: SessionsOptions['houseDir'];
+  /** one-shot tasks (#418): the answer checks, the link reader's network and the time limit (tests) */
+  tasks?: Partial<TaskDeps>;
 }
 /** The peer and listener, as Bun's server gives them. */
-interface Peer { requestIP(req: Request): { address: string } | null; port?: number }
+interface Peer { requestIP(req: Request): { address: string } | null; port?: number; timeout?(req: Request, seconds: number): void }
 
 // bytes: UTF-8 and JSON escapes make a draft longer than its characters; photos are base64 (4 characters for 3 bytes)
 const MAX_BODY = LIMITS.draft * 4 + Math.ceil(LIMITS.photosBytes / 3) * 4 + 65_536;
+// a task has no draft: its words, link, photos and perhaps a piece to change
+const MAX_TASK_BODY = Math.ceil(LIMITS.photosBytes / 3) * 4 + 512_000;
 const STATUS: Record<AgentErrorCode, number> = { invalid_input: 400, unavailable: 503, busy: 409, timeout: 504, provider_failed: 502 };
 
 export function isLoopbackAddress(a: string | undefined | null): boolean {
@@ -58,14 +67,14 @@ export function refuse(req: Request, srv: Peer | undefined): string | null {
   return null;
 }
 
-async function readBody(req: Request): Promise<string> {
+async function readBody(req: Request, max = MAX_BODY): Promise<string> {
   const length = Number(req.headers.get('content-length') ?? 0);
-  if (length > MAX_BODY) throw new AgentFailure('invalid_input', 'the request is too large');
+  if (length > max) throw new AgentFailure('invalid_input', 'the request is too large');
   if (!req.body) return '';
   const chunks: Uint8Array[] = []; let size = 0;
   for await (const chunk of req.body as unknown as AsyncIterable<Uint8Array>) {
     size += chunk.byteLength;
-    if (size > MAX_BODY) throw new AgentFailure('invalid_input', 'the request is too large');
+    if (size > max) throw new AgentFailure('invalid_input', 'the request is too large');
     chunks.push(chunk);
   }
   return new TextDecoder('utf-8', { fatal: true }).decode(Buffer.concat(chunks));
@@ -85,28 +94,49 @@ export function createAgentApi(opt: AgentApiOptions = {}) {
     return { providers: i.providers.map((p) => ({ ...p, available: false, note: 'The chat is off: this server listens beyond this computer (HOME_STUDIO_HOST).' })) };
   }
 
-  async function chat(req: Request): Promise<Response> {
+  /** The request's JSON, or the refusal. */
+  async function json(req: Request, max?: number): Promise<{ body: unknown } | Response> {
     if (!(req.headers.get('content-type') ?? '').toLowerCase().startsWith('application/json')) return fail('invalid_input', 'send application/json', 415);
-    let body: unknown;
-    try { body = JSON.parse(await readBody(req)); } catch (e) {
+    try { return { body: JSON.parse(await readBody(req, max)) }; } catch (e) {
       return e instanceof AgentFailure ? fail(e.code, e.message, 413) : fail('invalid_input', 'the body is not JSON');
     }
-    let turn;
-    try { turn = await sessions.start(parseChatRequest(body, sessions.ids())); } catch (e) {
-      if (e instanceof AgentFailure) return fail(e.code, e.message);
-      return fail('provider_failed', 'the chat could not start');
-    }
+  }
+  const refused = (e: unknown, what: string) => (e instanceof AgentFailure ? fail(e.code, e.message) : fail('provider_failed', `${what} could not start`));
+
+  /** One event per line; aborting the request or cancelling the stream stops the work. The work's own time limits
+   *  apply, not Bun's ten idle seconds: an answer can take minutes without a line. */
+  function stream(req: Request, srv: Peer | undefined, run: (emit: (e: AgentEvent | TaskEvent) => void, signal: AbortSignal) => Promise<void>): Response {
+    srv?.timeout?.(req, 0);
     const ac = new AbortController(), enc = new TextEncoder();
-    req.signal?.addEventListener('abort', () => ac.abort(), { once: true });
+    if (req.signal?.aborted) ac.abort(); else req.signal?.addEventListener('abort', () => ac.abort(), { once: true });
     let open = true;
-    const stream = new ReadableStream<Uint8Array>({
+    const out = new ReadableStream<Uint8Array>({
       start(controller) {
-        const emit = (e: AgentEvent) => { if (open) try { controller.enqueue(enc.encode(JSON.stringify(e) + '\n')); } catch { open = false; } };
-        void turn.run(emit, ac.signal).finally(() => { if (open) { open = false; try { controller.close(); } catch { /* cancelled */ } } });
+        const emit = (e: AgentEvent | TaskEvent) => { if (open) try { controller.enqueue(enc.encode(JSON.stringify(e) + '\n')); } catch { open = false; } };
+        void run(emit, ac.signal).finally(() => { if (open) { open = false; try { controller.close(); } catch { /* cancelled */ } } });
       },
       cancel() { open = false; ac.abort(); },
     });
-    return new Response(stream, { headers: { 'content-type': 'application/x-ndjson; charset=utf-8', 'cache-control': 'no-store', 'x-content-type-options': 'nosniff' } });
+    return new Response(out, { headers: { 'content-type': 'application/x-ndjson; charset=utf-8', 'cache-control': 'no-store', 'x-content-type-options': 'nosniff' } });
+  }
+
+  async function chat(req: Request, srv?: Peer): Promise<Response> {
+    const got = await json(req);
+    if (got instanceof Response) return got;
+    let turn: Awaited<ReturnType<AgentSessions['start']>>;
+    try { turn = await sessions.start(parseChatRequest(got.body, sessions.ids())); } catch (e) { return refused(e, 'the chat'); }
+    return stream(req, srv, (emit, signal) => turn.run(emit, signal));
+  }
+
+  async function task(req: Request, srv?: Peer): Promise<Response> {
+    const got = await json(req, MAX_TASK_BODY);
+    if (got instanceof Response) return got;
+    try {
+      const request = parseTaskRequest(got.body, sessions.ids(), opt.tasks);
+      const provider = providers.find((p) => p.id === request.provider)!;
+      const slot = await sessions.reserve();
+      return stream(req, srv, (emit, signal) => runTask({ turnMs: TASK_LIMITS.turnMs, ...opt.tasks }, provider, request, slot, emit, signal));
+    } catch (e) { return refused(e, 'the request'); }
   }
 
   return {
@@ -119,9 +149,10 @@ export function createAgentApi(opt: AgentApiOptions = {}) {
       if (path === '/api/agent') {
         return req.method === 'GET' ? Response.json(await info(), { headers: { 'cache-control': 'no-store' } }) : fail('invalid_input', 'GET only', 405);
       }
-      if (path !== '/api/agent/chat') return fail('invalid_input', 'not found', 404);
+      if (path !== '/api/agent/chat' && path !== '/api/agent/task') return fail('invalid_input', 'not found', 404);
       if (!enabled) return fail('unavailable', 'The chat is off: this server listens beyond this computer (HOME_STUDIO_HOST).', 403);
-      if (req.method === 'POST') return chat(req);
+      if (path === '/api/agent/task') return req.method === 'POST' ? task(req, srv) : fail('invalid_input', 'POST only', 405);
+      if (req.method === 'POST') return chat(req, srv);
       if (req.method === 'DELETE') {
         const id = new URL(req.url).searchParams.get('conversation') ?? '';
         if (!CONVERSATION.test(id)) return fail('invalid_input', 'conversation is 8 to 64 of a-z, 0-9 and -');

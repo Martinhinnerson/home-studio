@@ -179,6 +179,10 @@ or `"floor":"ground"`. Each part keeps openings, finishes and bands; the first k
 **Move / turn furniture:** `{"op":"move","id":"…","at":[x,y]}`, `{"op":"turn","id":"…","deg":90}` (counter-clockwise).
 Things standing on it (cushions, books) don't follow; move them in the same batch. Check `query clearance <id>` before and after.
 
+**A piece nothing in the library has:** describe it as parts with `model.add {id, spec}` (docs/format.md, Models), then
+`{"op":"item.add","floor":"ground","model":"house:<id>","at":[x,y]}` in the same batch. Read `hints` in the change (wrong
+size, floating parts) and fix them with `model.set`; look with `preview --focus`.
+
 **Align, space out, mirror a selection (#210):** `select.align {ids, edge: left|right|top|bottom|centre-x|centre-y, to?}`
 (`to`: `bounds` (default), `first`, `last` or `{"x":…}`/`{"y":…}`; top is +y), `select.distribute {ids, axis: x|y, mode?: centres|gap, gap?}`
 (the outer two stay; with `gap` the first stays), `select.mirror {ids, axis: "x"|"y" (with `pivot`, default the selection's centre)

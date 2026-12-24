@@ -20,6 +20,8 @@ import { Mesh, type V3 } from './mesh.ts';
 import type { Material, Materials } from './materials.ts';
 import type { Model, ReadFile } from '../io/contracts.ts';
 import { readGlb } from '../io/glb-read.ts';
+import type { ModelSpec } from '../core/model-spec.ts';
+import { buildModel } from './model-build.ts';
 
 export const LIBRARY = 'library:';
 
@@ -222,4 +224,33 @@ export function place(out: Mesh, l: Loaded, model: string, box: [number, number,
   }
   out.add(centred, [cx, cy, z0], turn, [sx, sy, sz], (p) => mat(l.roles.get(p) ?? 'frame'));
   return origin;
+}
+
+// The house's own models (`model: house:<id>`, #418). Kept per spec object: a changed house is normalised into new
+// objects, so a changed spec is always drawn anew.
+const drawn = new WeakMap<ModelSpec, Mesh>();
+const houseMaterials = new WeakMap<Materials, Map<string, Material>>();
+
+/** Add a house model to `out`, stretched from its `size` to `size`, standing on z = 0 and facing north. The model's
+ *  own colours stay unless the item paints a role (keep false: every role is painted, as other models are).
+ *  glow: a light entity; the `lamp` parts become that light's glow material. */
+export function placeSpec(out: Mesh, spec: ModelSpec, size: V3, paint: Record<string, string>, M: Materials, keep = true, glow?: string): void {
+  let mesh = drawn.get(spec);
+  if (!mesh) drawn.set(spec, (mesh = buildModel(spec)));
+  let made = houseMaterials.get(M);
+  if (!made) houseMaterials.set(M, (made = new Map()));
+  const material = (own: Material): Material => {
+    const { role } = spec.materials[own.key];
+    const base = role.endsWith('_dark') ? role.slice(0, -5) : null;
+    if (paint[role] !== undefined) return M.get(paint[role]);
+    if (base && paint[base] !== undefined) return shadeOnce(M.get(paint[base]));
+    if (role === 'lamp' && glow) return glowOf(M, glow, own);
+    if (!keep) return base ? shadeOnce(M.get(ROLE_DEFAULT[base])) : M.get(ROLE_DEFAULT[role]);
+    const glass = role === 'glass';
+    const key = `model:${own.color} ${own.rough} ${own.metal}${glass ? ' glass' : ''}`;
+    let m = made!.get(key);                                     // one material per look, shared by every piece
+    if (!m) made!.set(key, (m = { ...own, key, name: (glass ? 'Glass ' : 'Colour ') + own.color + ` (${own.rough}, ${own.metal})`, extras: glass ? { glass: 1 } : {} }));
+    return m;
+  };
+  out.add(mesh, [0, 0, 0], 0, [size[0] / spec.size[0], size[1] / spec.size[1], size[2] / spec.size[2]], material);
 }

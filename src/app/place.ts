@@ -4,6 +4,8 @@ import { Tool } from './tools.ts';
 import { CATALOGUE, footprint, insertFurniture } from './catalogue.ts';
 import { snapGrid, snapToWalls, r3, type P } from './snap.ts';
 import { rememberPlaced } from './library.ts';
+import { putInHouse } from './my-models.ts';
+import type { ModelSpec } from '../core/model-spec.ts';
 import { prismEdges, polyline, DRAW } from './overlay.ts';
 import { t } from './i18n.ts';
 
@@ -16,12 +18,16 @@ export class PlaceTool extends Tool {
   private pointer: PointerEvent | null = null;
   private repeat = false;
   private extra: Record<string, unknown> | undefined;
+  private piece: { id: string; spec: ModelSpec } | null = null;
 
   constructor(ed: Editor, private finish: () => void) { super(ed); }
 
-  choose(type: string, extra?: Record<string, unknown>): void {
+  /** `piece`: one of the person's own (#418); its description goes into the house with the first one placed. */
+  choose(type: string, extra?: Record<string, unknown>, piece: { id: string; spec: ModelSpec } | null = null): void {
     this.extra = extra;
+    this.piece = piece;
     this.item = CATALOGUE.find(x => x.type === type) ?? CATALOGUE[0];
+    if (piece) this.item = { ...this.item, name: piece.spec.name, size: piece.spec.size };
     this.pointer = null;
     this.rotation = this.z = 0;
     this.repeat = false;
@@ -87,8 +93,11 @@ export class PlaceTool extends Tool {
     const p = this.point(ev);
     if (!p) return;
     let uid = '';
-    if (!this.ed.edit(d => { uid = insertFurniture(d, this.vp.site ? 'site' : this.vp.floor, this.item.type, p, this.rotation, this.z, this.extra); })) return;
-    rememberPlaced(this.item.type);
+    if (!this.ed.edit(d => { 
+      const extra = this.piece ? { ...this.extra, model: putInHouse(d, this.piece.id, this.piece.spec), size: this.piece.spec.size } : this.extra;
+      uid = insertFurniture(d, this.vp.site ? 'site' : this.vp.floor, this.item.type, p, this.rotation, this.z, extra, this.piece?.spec.name);
+    })) return;
+    if (!this.piece) rememberPlaced(this.item.type);
     this.ed.select(this.ed.selectionFrom({ uid }));
     if (!this.repeat) this.finish();
   }

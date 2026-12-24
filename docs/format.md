@@ -51,6 +51,7 @@ Metres. x runs east, y north, z up. Put the origin at the house's south-west cor
 | `house` | the house's name |
 | `language` | `en` (default) or `sv`: the language of the names the builder gives windows, floors and door leaves ("Window Kitchen north", "Fönster Kök norr"), and of the element ids the viewer's register is keyed by (`window:ground:kitchen:e1`, `window:ground:kok:o1`). Pick it once: changing it later changes the ids. |
 | `defaults` | `furniture` (`library` or `simple`, see Furniture), `wall` (inner wall thickness, 0.12), `outer_wall` (0.3), `sill` (0.9), `head` (2.1, top of windows and doors), `door_height` (2.05), `door_width` (0.9), `window_width` (1.2), `height` (ceiling height, 2.5), `cut` (1.25: plan views cut the walls at this height, like a plan drawing) |
+| `models` | your own furniture, described as parts (see Models) |
 | `site` | the garden, see below |
 | `floors` | the floors, from the bottom up, and last the roof level (the roofs, see Roofs) |
 | `materials` | your own materials: `{id: {color: "#rrggbb", rough, alpha, metal, name, like, pattern, scale, cover, paint}}` (see Materials) |
@@ -623,7 +624,7 @@ furniture:
 | `material` | A material id or `#rrggbb`. |
 | `name` | The thing's name. |
 | `id` | Optional: the thing's stable id (also on devices, lamps and `site.outdoor` entries). Without one it is made from the floor, type and name (`ground:sofa:sofa`; a second sofa named the same on that floor is `ground:sofa:sofa-2`; a garden thing's starts with `site:`), so adding or removing other entries doesn't change it, but renaming does. Ids must be unique in the house. |
-| `model` | Draw it with a model, stretched to `size`: `lib:<id>`, a model from home-studio's model library; a [Kenney Furniture Kit](https://kenney.nl/assets/furniture-kit) name (`loungeSofaCorner`, `bedBunk`, `kitchenStove` …); or your own `.glb` file (a path relative to the house file). |
+| `model` | Draw it with a model, stretched to `size`: `lib:<id>`, a model from home-studio's model library; `house:<id>`, one of the house's own `models:` (see Models); a [Kenney Furniture Kit](https://kenney.nl/assets/furniture-kit) name (`loungeSofaCorner`, `bedBunk`, `kitchenStove` …); or your own `.glb` file (a path relative to the house file). |
 | `facing` | For your own `.glb`: the side its front faces in the file (`s`, the glTF convention, by default). |
 | `style` | `simple` draws the plain built-in shape instead of the library model. |
 | `frame`, `fabric`, `soft`, `metal`, `legs`, `bedding` | Materials for a library model's parts: wood, upholstery, sheets and porcelain, metal. `material` paints the main part. |
@@ -784,6 +785,49 @@ materials:
 | Outside | `decking`, `decking_grey`, `pavers`, `slabs`, `gravel`, `grass`, `lawn`, `fence`, `lattice` |
 
 Plain colours: `wall`, `render`, `concrete`, `carpet`, `oak`, `walnut`, `white`, `black`, `grey`, `steel`, `brass`, `fabric`, `fabric_light`, `fabric_warm`, `cushion`, `bedding`, `rug`, `cabinet`, `worktop`, `plant`, `pot`, `shade`, `porcelain`, `leaves`, `hedge`, `trunk`, `water`, `asphalt`, `plinth`, `conifer`, `birch_bark`, `soil`, `bark_mulch`, `stone`, `roof_metal`, `timber`, `shrub_dark`, `shrub_red`, `grass_tall`, `door`, `door_inner`, `door_dark`, `chimney`. Window frames use `frame`; give it a colour under `materials:` for black frames. The list is in `src/geom/materials.ts`.
+
+## Models
+
+A piece of furniture can be described as measured parts and kept in the house file, by hand or by an AI. A thing uses it with `model: house:<id>`. It is data only: nothing in it is run and it names no file or address.
+
+```yaml
+house: Example
+models:
+  side-table:
+    name: Side table
+    category: Living
+    size: [0.5, 0.5, 0.55]                                   # width, depth, height
+    materials:
+      oak: {color: "#b08d62", role: frame}
+      black: {color: "#222426", role: metal, rough: 0.5}
+    parts:
+      - {shape: cylinder, material: oak, at: [0, 0, 0.52], size: [0.5, 0.5, 0.03]}
+      - {shape: cylinder, material: black, at: [0.15, 0.15, 0], size: [0.03, 0.03, 0.52], mirror: xy}
+floors:
+  - id: ground
+    z: 0
+    walls: [[0, 0, 4, 0]]
+    furniture:
+      - {type: box, model: "house:side-table", at: [2, 1], size: [0.5, 0.5, 0.55]}
+```
+
+Metres; x is the width, y the depth, z up. The piece stands on z = 0, centred on x = 0 and y = 0, and its front faces +y. `category` is one of Living, Dining, Office, Bedroom, Kitchen, Bathroom, Outdoor, Lighting, Storage, Other; `note` (optional) says what it is or what was assumed.
+
+Each material has a `color` (`#rrggbb`), a `role` (`frame`, `frame_dark`, `fabric`, `fabric_dark`, `soft`, `metal`, `soft_metal`, `dark`, `glass`, `plant`, `lamp`) and optionally `rough` and `metal` (0 to 1). Every part has a `shape`, a `material` (a key of the model's `materials`) and `at`, the middle of its underside:
+
+| `shape` | Its own keys |
+|---|---|
+| `box` | `size: [w, d, h]`; `round`: the radius of its edges |
+| `cylinder` | `size`; `top`: the top's width as a share of the bottom's (a tapered leg; `0` a cone) |
+| `ellipsoid` | `size` |
+| `turned` | `profile: [[radius, height], ...]` from the bottom up, as turned on a lathe |
+| `panel` | `plane` (`xy`, `xz` or `yz`), `points: [[a, b], ...]` (a simple outline, concave too, relative to `at`) and `thick`. The thickness is centred on `at`, so a 4 cm top whose upper face is at 0.74 has `at` z 0.72 |
+
+Any part may also have `rot: [x, y, z]` (degrees, about x, then y, then z, round the part's own middle), `repeat: {count, step: [x, y, z]}` and `mirror` (`x`, `y` or `xy`: also on the other side of x = 0, of y = 0, or both). At most 80 parts (400 after repeat and mirror), 12 materials, 64 points in an outline, 12 m a side.
+
+The thing is stretched from the model's `size` to its own `size`. The model's colours are kept unless the thing paints a role (`material` for the main part, or `frame`, `fabric`, `soft`, `metal`, `legs`, `lamp` ...); `keep_materials: false` paints every role as for library models. `lamp: light.x` makes the `lamp` parts glow. Ids are lowercase letters, digits and `-`. A model that is missing or not valid is drawn as a magenta box, `check` warns and `check --strict` fails.
+
+Commands: `model.add {id, spec}`, `model.set {id, spec}`, `model.rename {id, name}` (the display name) and `model.remove {id}` (refused while something uses it). `item.add` and `item.set` take `model: house:<id>` and use its size when none is given.
 
 ## Confirmed and guessed measurements
 

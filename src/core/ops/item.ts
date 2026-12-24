@@ -9,6 +9,8 @@ import type { P2 } from '../spec.ts';
 import { HOUSE_SCHEMA } from '../validate.ts';
 import { OpError } from '../edit-ops.ts';
 import { referenceImpact } from '../references.ts';
+import { HOUSE_MODEL } from '../model-spec.ts';
+import { houseModel } from './model.ts';
 import modelIndex from '../../../library/models/index.json';
 
 const r3 = (v: number) => Math.round(v * 1000) / 1000 + 0;
@@ -22,7 +24,7 @@ export const ITEM_EXTRA_KEYS = ['facing', 'style', 'frame', 'fabric', 'soft', 'm
   'units', 'handle', 'worktop', 'doors', 'door_style', 'sensor_doors'] as const;
 /** Every field item.add takes besides the target (`floor` or `site`). */
 export const ITEM_ADD_FIELDS = ['type', 'model', 'at', 'rect', 'rot', 'z', 'size', 'material', 'name', 'id', 'entity', ...ITEM_EXTRA_KEYS] as const;
-export const ITEM_SET_FIELDS = ['at', 'rot', 'z', 'size', 'material', 'name', 'entity', ...ITEM_EXTRA_KEYS] as const;
+export const ITEM_SET_FIELDS = ['model', 'at', 'rot', 'z', 'size', 'material', 'name', 'entity', ...ITEM_EXTRA_KEYS] as const;
 
 /** The furniture and garden types the schema lists. */
 export const ITEM_TYPES: string[] = (HOUSE_SCHEMA.properties?.floors?.items?.properties?.furniture?.items?.properties?.type?.examples ?? []) as string[];
@@ -30,8 +32,21 @@ export const ITEM_TYPES: string[] = (HOUSE_SCHEMA.properties?.floors?.items?.pro
 interface LibModel { id: string; size: number[]; model: string }
 const libraryModel = (id: string): LibModel | undefined => (modelIndex.models as LibModel[]).find((m) => m.model === id);
 
+/** Checks a `model:` value and gives the model's own size, when it is one that has a size (lib:, house:). */
+function modelSize(doc: HouseDocument, model: unknown, type: unknown): number[] | undefined {
+  if (typeof model !== 'string' || !model) throw new OpError('model is lib:<id>, house:<id>, a kit name or a .glb path', 'model');
+  if (model.startsWith('lib:')) {
+    const lib = libraryModel(model);
+    if (!lib) throw new OpError(`there is no library model '${model}' (see \`library list\`)`, 'model');
+    return lib.size;
+  }
+  if (!model.startsWith(HOUSE_MODEL)) return undefined;
+  if (type === 'import') throw new OpError('type import brings in a .glb file; give a house model another type (or none)', 'model');
+  return houseModel(doc.raw(), model).size;
+}
+
 export interface ItemFields {
-  type?: string; model?: string; at?: P2; rect?: number[]; rot?: number | null; z?: number | null; size?: number[] | null;
+  type?: string; model?: string | null; at?: P2; rect?: number[]; rot?: number | null; z?: number | null; size?: number[] | null;
   material?: string | null; name?: string | null; id?: string; entity?: string | null; extra?: Record<string, unknown>;
 }
 
@@ -50,9 +65,7 @@ const checkAt = (at: unknown) => {
 /** Add furniture to a floor (`fi`) or a garden thing to the site (`'site'`). Returns the new item's uid. */
 export function addItem(doc: HouseDocument, target: number | 'site', f: ItemFields) {
   checkCommon(f);
-  if (f.model !== undefined && (typeof f.model !== 'string' || !f.model)) throw new OpError('model is lib:<id>, a kit name or a .glb path', 'model');
-  const lib = f.model?.startsWith('lib:') ? libraryModel(f.model) : undefined;
-  if (f.model?.startsWith('lib:') && !lib) throw new OpError(`there is no library model '${f.model}' (see \`library list\`)`, 'model');
+  const own = f.model === undefined ? undefined : modelSize(doc, f.model, f.type);
   const type = f.type ?? (f.model ? 'box' : undefined);
   if (!type) throw new OpError('give a type (or a model)', 'type');
   if (ITEM_TYPES.length && !ITEM_TYPES.includes(type)) throw new OpError(`unknown type '${type}'; types are ${ITEM_TYPES.join(', ')}`, 'type');
@@ -72,7 +85,7 @@ export function addItem(doc: HouseDocument, target: number | 'site', f: ItemFiel
   if (f.rect) e.rect = f.rect.map(r3);
   if (f.rot !== undefined && f.rot !== null) e.rot = f.rot;
   if (f.z !== undefined && f.z !== null) e.z = r3(f.z);
-  const size = f.size ?? lib?.size;
+  const size = f.size ?? own;
   if (size) e.size = size.map(r3);
   if (f.material) e.material = f.material;
   if (f.entity) e.entity = f.entity;
@@ -97,7 +110,7 @@ function itemHit(doc: HouseDocument, uid: string): { path: Path; item: any } {
 }
 
 /** Change an item's fields; null removes a key. Removing its HA entity needs dropRefs. Returns the (possibly renamed) uid. */
-export function setItem(doc: HouseDocument, uid: string, f: Omit<ItemFields, 'type' | 'model' | 'rect' | 'id'> & { dropRefs?: boolean }) {
+export function setItem(doc: HouseDocument, uid: string, f: Omit<ItemFields, 'type' | 'rect' | 'id'> & { dropRefs?: boolean }) {
   checkCommon(f);
   if (f.at !== undefined) checkAt(f.at);
   const { path, item } = itemHit(doc, uid);
@@ -105,11 +118,14 @@ export function setItem(doc: HouseDocument, uid: string, f: Omit<ItemFields, 'ty
     const blocking = referenceImpact(doc.raw(), { kind: 'item', id: uid }, 'delete').filter((r) => r.blocking);
     if (blocking.length) throw new OpError(`removing the entity of '${uid}' would drop ${item.entity}; pass drop_refs: true to drop it`, 'drop_refs');
   }
+  // another model brings its own size, unless one is given
+  const own = f.model === undefined || f.model === null || f.model === item.model ? undefined : modelSize(doc, f.model, item.type);
+  if (own && f.size === undefined) f = { ...f, size: own };
   if (f.at) {
     if (!Array.isArray(item.at) && !Array.isArray(item.rect) && !Array.isArray(item.points)) throw new OpError('this item has no position to move', 'at');
     doc.moveItem(uid, f.at.map(r3));
   }
-  const keys: Record<string, unknown> = { rot: f.rot, z: f.z === null || f.z === undefined ? f.z : r3(f.z), size: f.size === null || f.size === undefined ? f.size : f.size.map(r3),
+  const keys: Record<string, unknown> = { model: f.model, rot: f.rot, z: f.z === null || f.z === undefined ? f.z : r3(f.z), size: f.size === null || f.size === undefined ? f.size : f.size.map(r3),
     material: f.material, name: f.name, entity: f.entity, ...f.extra };
   for (const [k, v] of Object.entries(keys)) {
     if (v === undefined) continue;

@@ -200,7 +200,7 @@ export async function runPreview(args: string[], emit: (summary: object) => void
   // A model file that is not there would fail the whole build: name them first.
   const missingModels: string[] = [];
   for (const i of [...f.furniture, ...f.devices]) {
-    if (!i.model) continue;
+    if (!i.model || i.model.startsWith('house:')) continue;          // drawn from the house file itself (#418)
     const g = pathOf(i.model).glb;
     const file = g.startsWith('library:') ? join(LIBRARY, g.slice(8)) : resolve(dirname(input), g);
     if (!await exists(file)) missingModels.push(`${i.uid}: ${i.model}`);

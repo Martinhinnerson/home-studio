@@ -22,6 +22,8 @@ import { backsEdge, followRooms, roomRing, signedArea, type WallMove } from './o
 import { generatedDoorName, referenceImpact, type RefImpact } from './references.ts';
 import { ensureStableId, findStable, newStableId, type StableHit, type StableKind } from './stable-ids.ts';
 import { roomAt } from '../ha/match.ts';
+import { HOUSE_MODEL } from './model-spec.ts';
+import { houseModel } from './ops/model.ts';
 import { roofLevelIndex } from './roof-level.ts';
 import modelIndex from '../../library/models/index.json';
 
@@ -1298,6 +1300,7 @@ function deviceChecks(f: DeviceFields) {
 /** `fi` is a floor index, or 'site': a garden device (site.outdoor, #126). */
 export function addDevice(doc: HouseDocument, fi: number | 'site', f: DeviceFields & { kind: string; at: P2 }) {
   deviceChecks(f);
+  if (f.model?.startsWith(HOUSE_MODEL)) houseModel(doc.raw(), f.model);
   const extra = cameraExtra(f.extra, f.kind);
   const e: Record<string, unknown> = { type: f.type ?? DEVICE_TYPE[f.kind] ?? 'box', kind: f.kind };
   if (f.model) e.model = f.model;
@@ -1322,6 +1325,7 @@ export function addDevice(doc: HouseDocument, fi: number | 'site', f: DeviceFiel
 
 export function setDevice(doc: HouseDocument, uid: string, f: DeviceFields & { dropRefs?: boolean }) {
   deviceChecks(f);
+  if (f.model?.startsWith(HOUSE_MODEL)) houseModel(doc.raw(), f.model);
   const { path, item } = itemIn(doc, uid, 'devices');
   guardEntity(item.entity, f.entity, uid, f.dropRefs);
   const extra = cameraExtra(f.extra, f.kind ?? item.kind);

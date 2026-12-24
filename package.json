@@ -84,6 +84,7 @@
     "test:tour": "bun test/browser/tour.ts",
     "test:dev-start": "bun test/browser/dev-start.ts",
     "test:realistic": "bun test/browser/realistic.ts",
+    "test:ai-furniture": "bun test/browser/ai-furniture.ts",
     "test:swedish": "bun test/browser/swedish.ts",
     "typecheck": "bun --bun tsc --noEmit"
   },

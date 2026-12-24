@@ -11,7 +11,7 @@ import { elevation as itemElevation, elevationInspector } from './elevation.ts';
 import { applyCommands, type EditCommand } from './commands.ts';
 import { ITEM_SET_FIELDS } from '../core/ops/item.ts';
 import { unknownMaterialText } from '../core/ops/material.ts';
-import { furnitureLibrary } from './library.ts';
+import { furnitureLibrary, type PlaceItem } from './library.ts';
 import { materialsLibrary, materialField } from './materials-library.ts';
 import { roomSummary } from './room-list.ts';
 import { settleSection } from './panel-settle.ts';
@@ -63,7 +63,7 @@ export type PanelTab = 'properties' | 'furniture' | 'materials' | 'house';
 
 export interface PanelActions {
   remove: () => void;
-  place: (type: string, extra?: Record<string, unknown>) => void;
+  place: PlaceItem;
   /** Arm the Paint tool with a material (the Materials tab); `armed` is what it paints with now. */
   paint: (material: string) => void;
   armed: () => string;
@@ -731,7 +731,7 @@ export class Panel {
 
   /** The Furniture tab: the picture library (library.ts). */
   private renderLibrary(): void {
-    this.el.append(furnitureLibrary((type, extra) => this.actions.place(type, extra), this.ed.raw));
+    this.el.append(furnitureLibrary((type, extra, piece) => this.actions.place(type, extra, piece), this.ed.raw));
   }
 }
 

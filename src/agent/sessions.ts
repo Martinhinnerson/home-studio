@@ -116,6 +116,15 @@ export interface SessionsOptions {
   houseDir?: (name: string) => string | undefined;
 }
 
+/** A one-shot task's share of the server: its folder, and one of the places for running turns. */
+export interface TaskSlot {
+  folder: string;
+  /** aborted when the server stops */
+  signal: AbortSignal;
+  /** removes the folder and what providers kept for it, and frees the place */
+  release(): Promise<void>;
+}
+
 export class AgentSessions {
   private conversations = new Map<string, Conversation>();
   private active = new Map<Conversation, AbortController>();
@@ -174,8 +183,7 @@ export class AgentSessions {
       if (this.conversations.size >= max) throw new AgentFailure('busy', 'too many conversations');
       const again = this.conversations.get(req.conversation);   // created while this one waited
       if (again) return this.start(req);
-      const folder = await mkdtemp(join(this.root, `home-studio-chat-${process.pid}-`));
-      if (!FOLDER.test(folder.slice(this.root.length + 1))) { await rm(folder, { recursive: true, force: true }); throw new AgentFailure('unavailable', 'could not make a private folder'); }
+      const folder = await this.makeFolder();
       await mkdir(join(folder, 'house'), { recursive: true, mode: 0o700 });
       conv = { id: req.conversation, folder, busy: false, used: Date.now(), files: new Map(), unheard: [] };
       this.conversations.set(conv.id, conv);
@@ -186,6 +194,27 @@ export class AgentSessions {
     this.active.set(c, ac);
     let ran = false;
     return { run: (emit, signal) => { if (ran) throw new Error('a turn runs once'); ran = true; return this.run(c, provider, req, ac, emit, signal); } };
+  }
+
+  /** For a one-shot task (#418): the same limit of turns at once, the same private folder and clean-up (release,
+   *  server stop, process exit, a killed server's leftovers). Its id is one no request can name. */
+  async reserve(): Promise<TaskSlot> {
+    if (this.closed) throw new AgentFailure('unavailable', 'the server is stopping');
+    if (this.active.size >= (this.opt.running ?? LIMITS.running)) throw new AgentFailure('busy', 'other requests are being answered: try again when one ends');
+    const c: Conversation = { id: `task:${randomBytes(12).toString('hex')}`, folder: '', busy: true, used: Date.now(), files: new Map(), unheard: [] };
+    const ac = new AbortController();
+    this.active.set(c, ac);   // counted before the folder is made, so requests arriving together cannot all pass
+    try { c.folder = await this.makeFolder(); } catch (e) { this.active.delete(c); throw e; }
+    this.conversations.set(c.id, c);
+    const release = async () => { this.active.delete(c); c.busy = false; await this.forget(c.id); };
+    if (this.closed) { await release(); throw new AgentFailure('unavailable', 'the server is stopping'); }
+    return { folder: c.folder, signal: ac.signal, release };
+  }
+
+  private async makeFolder(): Promise<string> {
+    const folder = await mkdtemp(join(this.root, `home-studio-chat-${process.pid}-`));
+    if (!FOLDER.test(folder.slice(this.root.length + 1))) { await rm(folder, { recursive: true, force: true }); throw new AgentFailure('unavailable', 'could not make a private folder'); }
+    return folder;
   }
 
   private async run(c: Conversation, provider: Provider, req: ChatRequest, ac: AbortController, emit: (e: AgentEvent) => void, signal: AbortSignal) {
