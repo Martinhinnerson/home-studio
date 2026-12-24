@@ -13,7 +13,7 @@ import { Materials } from '../src/geom/materials.ts';
 import type { SceneNode } from '../src/geom/scene.ts';
 import { buildFeature, fencePosts, footprint, shapeOf } from '../src/geom/site-features.ts';
 import { groundAt, solveTerrain, type TerrainGrid } from '../src/geom/terrain.ts';
-import { cellPieces, highestUnder, lowestOnOutline } from '../src/geom/terrain-drape.ts';
+import { cellPieces, highestUnder, lowestOnOutline, meshAt } from '../src/geom/terrain-drape.ts';
 import type { P } from '../src/geom/site-shape.ts';
 import { writeGlb } from '../src/export/glb.ts';
 
@@ -48,11 +48,11 @@ describe('garden features on a sloped ground', () => {
     expect(Math.max(...g.h) - Math.min(...g.h)).toBeGreaterThan(2);
   });
 
-  test("a lawn's vertices lie at the ground plus its offset", () => {
+  test("a lawn's vertices lie at the ground mesh plus its offset", () => {
     const vs = verts(node(h, 'lawn'));
     expect(vs.length).toBeGreaterThan(1000);
     let worst = 0, lo = Infinity, hi = -Infinity;
-    for (const [x, y, z] of vs) { worst = Math.max(worst, Math.abs(z - (groundAt(g, x, y) + 0.01))); lo = Math.min(lo, z); hi = Math.max(hi, z); }
+    for (const [x, y, z] of vs) { worst = Math.max(worst, Math.abs(z - (meshAt(g, x, y) + 0.01))); lo = Math.min(lo, z); hi = Math.max(hi, z); }   // on the ground mesh's triangles (#520)
     expect(worst).toBeLessThan(1e-5);
     expect(hi - lo).toBeGreaterThan(1.5);
   });
@@ -61,7 +61,7 @@ describe('garden features on a sloped ground', () => {
     const n = node(h, 'front-path'), l = n.loc!;
     let tops = 0, lo = Infinity, hi = -Infinity;
     for (const q of n.mesh!.groups.values()) for (let i = 0; i < q.pos.length; i += 3) {
-      const [x, y, z] = [q.pos[i] + l[0], q.pos[i + 1] + l[1], q.pos[i + 2] + l[2]], d = z - groundAt(g, x, y);
+      const [x, y, z] = [q.pos[i] + l[0], q.pos[i + 1] + l[1], q.pos[i + 2] + l[2]], d = z - meshAt(g, x, y);
       expect(d).toBeGreaterThan(-0.06 - 1e-5);
       expect(d).toBeLessThan(0.03 + 1e-5);
       if (q.nrm[i + 2] > 0.5) { tops++; expect(d).toBeCloseTo(0.03, 5); lo = Math.min(lo, z); hi = Math.max(hi, z); }
@@ -202,5 +202,58 @@ describe('without terrain', () => {
         }
       });
     }
+  });
+});
+
+describe('draped layers keep their order where they overlap (#520)', () => {
+  // a twisted slope: a drive's mouth runs onto a road; both drape, the drive 5 mm above the road
+  const h = loadHouse(`house: T
+site:
+  plot: [-5, -5, 30, 25]
+  terrain:
+    step: 0.5
+    corners: [0, 0.4, 2.6, 1.2]
+    points: [{at: [6, 18], h: 2.4}, {at: [14, 20], h: 1.1}, {at: [8, 12], h: 0.9}, {at: [2, 21], h: 1.4}]
+  features:
+    - {id: road, type: road, points: [[-5, 19], [30, 19]], width: 4.5}
+    - {id: drive, type: driveway, points: [[6.3, 20.5], [11.7, 10.2]], width: 3.4}
+floors:
+  - id: ground
+    z: 0
+    walls: [{from: [0, 0], to: [4, 0], outer: true}, {from: [4, 0], to: [4, 4], outer: true}, {from: [4, 4], to: [0, 4], outer: true}, {from: [0, 4], to: [0, 0], outer: true}]
+    rooms: [{key: r, name: R, rects: [[0, 0, 4, 4]]}]
+`, { lenient: true }).house;
+  /** The top faces (looking up) of a node, in house coordinates. */
+  const tops = (n: SceneNode) => {
+    const l = n.loc ?? [0, 0, 0], out: [number, number, number][][] = [];
+    for (const g of n.mesh!.groups.values()) for (let i = 0; i < g.pos.length; i += 9) {
+      if (g.nrm[i + 2] < 0.7) continue;
+      out.push([0, 1, 2].map((k) => [g.pos[i + 3 * k] + l[0], g.pos[i + 3 * k + 1] + l[1], g.pos[i + 3 * k + 2] + l[2]] as [number, number, number]));
+    }
+    return out;
+  };
+  /** The highest top face over (x, y), or null. */
+  const over = (ts: [number, number, number][][], x: number, y: number): number | null => {
+    let best: number | null = null;
+    for (const [a, b, c] of ts) {
+      const d = (b[1] - c[1]) * (a[0] - c[0]) + (c[0] - b[0]) * (a[1] - c[1]);
+      if (Math.abs(d) < 1e-12) continue;
+      const w0 = ((b[1] - c[1]) * (x - c[0]) + (c[0] - b[0]) * (y - c[1])) / d, w1 = ((c[1] - a[1]) * (x - c[0]) + (a[0] - c[0]) * (y - c[1])) / d, w2 = 1 - w0 - w1;
+      if (w0 < -1e-9 || w1 < -1e-9 || w2 < -1e-9) continue;
+      const z = w0 * a[2] + w1 * b[2] + w2 * c[2];
+      if (best === null || z > best) best = z;
+    }
+    return best;
+  };
+  test('the drive lies above the road everywhere on its mouth, never through it', () => {
+    const road = tops(node(h, 'road')), drive = tops(node(h, 'drive'));
+    let n = 0, worst = Infinity;
+    for (let x = 4; x <= 9; x += 0.07) for (let y = 16.8; y <= 21.2; y += 0.07) {
+      const r = over(road, x, y), d = over(drive, x, y);
+      if (r === null || d === null) continue;
+      n++; worst = Math.min(worst, d - r);
+    }
+    expect(n).toBeGreaterThan(500);
+    expect(worst).toBeGreaterThan(0.003);   // the road's centre marks included
   });
 });

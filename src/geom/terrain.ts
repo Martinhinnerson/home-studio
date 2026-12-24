@@ -10,6 +10,9 @@
 // - A spot height, a plot corner and every sample of a contour line (one per half step along it) is a stiff
 //   spring (weight W) between the bilinear surface at that spot and its height, so the surface meets the control
 //   itself, not only its nearest node, and a line between nodes still holds.
+// - A graded path or driveway (pathSprings) holds the ground along it, level across it. Contour samples and spot
+//   heights on it, or within two steps of its edge, are dropped (#517): two springs at different heights in one cell
+//   pull its nodes far past both, whatever the tension.
 // - A flat pad (a closed line with `flat`) fixes every node inside it and every node of a cell its outline
 //   crosses, at exactly its height: the pad stays flat up to and on its outline.
 // - A retaining wall (a garden wall with `retain`, #160) is a breakline: every node of a cell its centre line
@@ -24,7 +27,7 @@
 import type { P2, Site, Terrain } from '../core/spec.ts';
 import { fillet } from './site-shape.ts';
 import { retainAt } from '../core/site-features.ts';
-import { pathSprings } from './path-profile.ts';
+import { onGradedPath, pathSprings } from './path-profile.ts';
 
 /** The solved ground: absolute heights (site.grade + terrain), row-major, h[j*nx+i] at (x0+i*step, y0+j*step).
  *  It covers site.plot (its last row and column may lie up to a step past the plot's north and east edges).
@@ -102,11 +105,13 @@ export function solveTerrain(site: Site): TerrainGrid | null {
     ...(ws.length ? [ws] : []), ...(ps.length ? [ps, site.features!.map((f) => f.profile?.runout ?? null)] : [])]);
   const hit = cache.get(key);
   if (hit) return hit;
+  // on a graded path its own springs hold the ground: contour samples and spot heights there would fight them (#517)
+  const skip = ps.length ? onGradedPath(site.features, 2 * t.step) : undefined;
   if (ps.length && site.features!.some((f) => (f.profile?.runout ?? 0) > 0)) {
     const g0 = solve(site.plot, t, ws, []), grid0 = { x0: g0.x0, y0: g0.y0, step: g0.step, nx: g0.nx, ny: g0.ny, h: g0.h as unknown as Float32Array };
     ps = pathSprings(site.features, t.step / 2, (x, y) => groundAt(grid0, x, y));   // the run-out eases to the ground without the paths (#380)
   }
-  const g = solve(site.plot, t, ws, ps);
+  const g = solve(site.plot, t, ws, ps, skip);
   const h = new Float32Array(g.h.length);
   for (let k = 0; k < h.length; k++) h[k] = site.grade + g.h[k];
   const out: TerrainGrid = { x0: g.x0, y0: g.y0, step: g.step, nx: g.nx, ny: g.ny, h };
@@ -268,7 +273,7 @@ function samples(pts: P2[], closed: boolean, d: number): P2[] {
   return out;
 }
 
-function controls(g: Omit<Grid, 'h'>, plot: Site['plot'], t: Terrain, ws: Breakline[][], ps: number[] = []): Controls {
+function controls(g: Omit<Grid, 'h'>, plot: Site['plot'], t: Terrain, ws: Breakline[][], ps: number[] = [], skip?: (x: number, y: number) => boolean): Controls {
   const N = g.nx * g.ny;
   const sum = new Float64Array(N), cnt = new Float64Array(N);
   const springs: number[] = [];
@@ -280,10 +285,10 @@ function controls(g: Omit<Grid, 'h'>, plot: Site['plot'], t: Terrain, ws: Breakl
     const [x0, y0, x1, y1] = plot;
     ([[x0, y0], [x1, y0], [x1, y1], [x0, y1]] as P2[]).forEach(([x, y], k) => springs.push(x, y, t.corners![k], SPOT));
   }
-  for (const p of t.points) springs.push(p.at[0], p.at[1], p.h, SPOT);
+  for (const p of t.points) if (!skip?.(p.at[0], p.at[1])) springs.push(p.at[0], p.at[1], p.h, SPOT);
   for (let k = 0; k < ps.length; k += 3) springs.push(ps[k], ps[k + 1], ps[k + 2], 1);
   for (const l of t.lines) {
-    if (!(l.flat && l.closed)) { for (const [x, y] of samples(l.points, l.closed, g.step / 2)) springs.push(x, y, l.h, 1); continue; }
+    if (!(l.flat && l.closed)) { for (const [x, y] of samples(l.points, l.closed, g.step / 2)) if (!skip?.(x, y)) springs.push(x, y, l.h, 1); continue; }
     // a pad: every node inside, and every node of a cell its outline crosses
     let bx0 = Infinity, by0 = Infinity, bx1 = -Infinity, by1 = -Infinity;
     for (const [x, y] of l.points) { bx0 = Math.min(bx0, x); by0 = Math.min(by0, y); bx1 = Math.max(bx1, x); by1 = Math.max(by1, y); }
@@ -604,13 +609,13 @@ function pcg(levels: Level[], rhs: Float64Array): number {
   return steps;
 }
 
-function solve(plot: Site['plot'], t: Terrain, ws: Breakline[][], ps: number[] = []): Grid {
+function solve(plot: Site['plot'], t: Terrain, ws: Breakline[][], ps: number[] = [], skip?: (x: number, y: number) => boolean): Grid {
   const [x0, y0, x1, y1] = plot;
   const step = t.step;
   const nx = Math.max(3, Math.ceil((x1 - x0) / step - 1e-9) + 1);
   const ny = Math.max(3, Math.ceil((y1 - y0) / step - 1e-9) + 1);
   const g: Grid = { x0, y0, step, nx, ny, h: new Float64Array(nx * ny) };
-  const c = controls(g, plot, t, ws, ps);
+  const c = controls(g, plot, t, ws, ps, skip);
   // the plot's corners give a base (bilinear between them: a plane for a plain slope); the spline carries the
   // rest, the controls' heights over that base, and is 0 at the corners
   const [cx0, cy0, cx1, cy1] = plot;

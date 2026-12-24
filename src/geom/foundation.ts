@@ -34,18 +34,22 @@ export interface FoundationReport {
   floor: { min: number; max: number };
   exposed: { min: number; max: number; buriedLength: number; exposedLength: number; perimeter: number };
   cut: number; fill: number; net: number;    // m³ between the ground and the strategy's bearing surface
-  holes: { area: number; maxDepth: number; needsExcavation: boolean };
+  /** retained: a walk-out dug into the slope by design, its buried perimeter wall holding the ground (within its storey, #521);
+   *  needsExcavation is then false. */
+  holes: { area: number; maxDepth: number; needsExcavation: boolean; retained: boolean };
   doors: DoorThreshold[];
   piers: { count: number; min: number; max: number; short: number; spacing: number } | null;
   quantities: FoundationQuantities;
   warnings: string[];
 }
 /** Concrete in the foundation proper: the slab under the footprint (slab, stepped, walkout) and the perimeter wall
- *  standing above the ground (every strategy but piers). Walls below the ground (frost footing) are not counted. */
+ *  standing above the ground (every strategy but piers). Walls below the ground (frost footing) are not counted, except a
+ *  walk-out's: its perimeter wall where the ground is above the floor is a retaining basement wall (`retaining`, #521). */
 export interface FoundationQuantities {
   slab: { thickness: number; area: number; volume: number };
   wall: { length: number; height: number; maxHeight: number; thickness: number; volume: number };
-  concrete: number;                  // m³, slab + wall
+  retaining?: { length: number; height: number; maxHeight: number; thickness: number; volume: number };
+  concrete: number;                  // m³, slab + wall (+ retaining)
 }
 export interface FoundationComparison { rows: FoundationReport[]; table: string }
 
@@ -110,8 +114,13 @@ export function analyseFoundation(house: House, override?: Partial<Foundation> &
   for (let i = 0; i < poly.length; i++) edge(poly[i], poly[(i + 1) % poly.length]);
   const plen = poly.reduce((a, q, i) => { const n = poly[(i + 1) % poly.length]; return a + Math.hypot(n[0] - q[0], n[1] - q[1]); }, 0);
   const seg = plen / perim.length;
-  let emin = Infinity, emax = -Infinity, buried = 0, exp = 0, wallV = 0, wallH = 0;
-  for (const [x, y] of perim) { const e = levelAt(x, y) - ground(x, y); if (e > 0) { wallV += e * seg; wallH = Math.max(wallH, e); } emin = Math.min(emin, e); emax = Math.max(emax, e); if (e < 0) buried += seg; else exp += seg; }
+  let emin = Infinity, emax = -Infinity, buried = 0, exp = 0, wallV = 0, wallH = 0, burV = 0, burH = 0;
+  for (const [x, y] of perim) {
+    const e = levelAt(x, y) - ground(x, y);
+    if (e > 0) { wallV += e * seg; wallH = Math.max(wallH, e); }
+    else if (e < 0) { burV += -e * seg; burH = Math.max(burH, -e); }
+    emin = Math.min(emin, e); emax = Math.max(emax, e); if (e < 0) buried += seg; else exp += seg;
+  }
 
   // holes: ground above where the foundation wants to sit
   let hArea = 0, hMax = 0; const cell = 0.25;
@@ -122,8 +131,13 @@ export function analyseFoundation(house: House, override?: Partial<Foundation> &
     if (d > 1e-3) { hArea += ((x1 - x0) / nx) * ((y1 - y0) / ny); hMax = Math.max(hMax, d); }
   }
   void cell;
-  const holes = { area: r3(hArea), maxDepth: r3(hMax), needsExcavation: hArea > 0 };
-  if (holes.needsExcavation) warnings.push(`ground rises ${holes.maxDepth.toFixed(2)} m above the ${piered ? 'crawl space' : 'floor'} over ${holes.area.toFixed(1)} m²: needs excavation or a retaining wall`);
+  // a walk-out is dug in by design (#521): the ground over its floor is held by its buried perimeter wall, up to the floor above
+  const above = house.floors.filter((x) => !x.building && x.z > baseZ + 1e-6).map((x) => x.z);
+  const storeyTop = above.length ? Math.min(...above) : baseZ + base.floor.height;
+  const retained = f.type === 'walkout' && hArea > 0 && hMax + L0 <= storeyTop + 0.15;
+  const holes = { area: r3(hArea), maxDepth: r3(hMax), needsExcavation: hArea > 0 && !retained, retained };
+  if (holes.needsExcavation && f.type === 'walkout') warnings.push(`ground rises ${holes.maxDepth.toFixed(2)} m above the walk-out floor, ${(hMax + L0 - storeyTop).toFixed(2)} m past its storey: the floor above is dug in too; needs excavation or a retaining wall`);
+  else if (holes.needsExcavation) warnings.push(`ground rises ${holes.maxDepth.toFixed(2)} m above the ${piered ? 'crawl space' : 'floor'} over ${holes.area.toFixed(1)} m²: needs excavation or a retaining wall`);
 
   // doors
   const doors: DoorThreshold[] = [];
@@ -161,11 +175,12 @@ export function analyseFoundation(house: House, override?: Partial<Foundation> &
   for (const [x, y] of [...poly, ...perim]) { const l = levelAt(x, y); fmin = Math.min(fmin, l); fmax = Math.max(fmax, l); }
   const slabT = f.slab ?? SLAB_DEFAULT, wallT = f.wall ?? WALL_DEFAULT, slabArea = area(poly);
   const hasSlab = !piered, hasWall = f.type !== 'piers';
-  const slabV = hasSlab ? slabArea * slabT : 0, wv = hasWall ? wallV * wallT : 0;
+  const slabV = hasSlab ? slabArea * slabT : 0, wv = hasWall ? wallV * wallT : 0, rv = f.type === 'walkout' ? burV * wallT : 0;
   const quantities: FoundationQuantities = {
     slab: { thickness: slabT, area: r3(hasSlab ? slabArea : 0), volume: r3(slabV) },
     wall: { length: r3(hasWall ? exp : 0), height: r3(hasWall && exp > 0 ? wallV / exp : 0), maxHeight: r3(hasWall ? wallH : 0), thickness: wallT, volume: r3(wv) },
-    concrete: r3(slabV + wv),
+    ...(f.type === 'walkout' && buried > 0 ? { retaining: { length: r3(buried), height: r3(burV / buried), maxHeight: r3(burH), thickness: wallT, volume: r3(rv) } } : {}),
+    concrete: r3(slabV + wv + rv),
   };
   return {
     type: f.type, footprint: { rect: base.rect, area: r3(area(poly)) }, baseLevel: baseZ,

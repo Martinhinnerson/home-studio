@@ -13,11 +13,12 @@ function show(r: FoundationReport): string[] {
   const o = [`foundation ${r.type}: floor ${r.floor.min.toFixed(2)}..${r.floor.max.toFixed(2)} m, footprint ${r.footprint.area} m²`];
   o.push(`  exposed height ${r.exposed.min.toFixed(2)}..${r.exposed.max.toFixed(2)} m (buried ${r.exposed.buriedLength} m of ${r.exposed.perimeter} m perimeter)`);
   o.push(`  cut ${r.cut} m³, fill ${r.fill} m³, net ${r.net} m³`);
-  o.push(r.holes.needsExcavation ? `  ground above floor: ${r.holes.area} m², up to ${r.holes.maxDepth} m (needs excavation)` : '  no ground above the floor');
+  o.push(r.holes.needsExcavation ? `  ground above floor: ${r.holes.area} m², up to ${r.holes.maxDepth} m (needs excavation)`
+    : r.holes.retained ? `  ground above floor: ${r.holes.area} m², up to ${r.holes.maxDepth} m (dug in by design: the walk-out's buried wall retains it)` : '  no ground above the floor');
   for (const d of r.doors) o.push(`  door ${d.id}: ${d.kind}, rise ${d.rise.toFixed(2)} m${d.steps ? `, ${d.steps} step(s)` : ''}${d.ramp ? `, or a ${d.rampLength} m ramp` : ''}`);
   if (r.piers) o.push(`  piers ${r.piers.count} at ~${r.piers.spacing} m, height ${r.piers.min.toFixed(2)}..${r.piers.max.toFixed(2)} m${r.piers.short ? `, ${r.piers.short} too short` : ''}`);
   const q = r.quantities;
-  o.push(`  concrete ${q.concrete} m³: slab ${q.slab.area} m² × ${q.slab.thickness} m = ${q.slab.volume}; perimeter wall ${q.wall.length} m × ${q.wall.height} m avg (max ${q.wall.maxHeight}) × ${q.wall.thickness} m = ${q.wall.volume}`);
+  o.push(`  concrete ${q.concrete} m³: slab ${q.slab.area} m² × ${q.slab.thickness} m = ${q.slab.volume}; perimeter wall ${q.wall.length} m × ${q.wall.height} m avg (max ${q.wall.maxHeight}) × ${q.wall.thickness} m = ${q.wall.volume}${q.retaining ? `; retaining wall ${q.retaining.length} m × ${q.retaining.height} m avg (max ${q.retaining.maxHeight}) × ${q.retaining.thickness} m = ${q.retaining.volume}` : ''}`);
   for (const w of r.warnings) o.push(`  ! ${w}`);
   return o;
 }

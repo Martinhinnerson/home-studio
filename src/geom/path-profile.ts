@@ -158,6 +158,30 @@ export function pathSprings(features: SiteFeature[] | undefined, d: number, natu
   return out;
 }
 
+/** Whether (x, y) lies on a graded stretch of a path or driveway (between its first and last control), within half its
+ *  width plus `margin` of its centre line. The terrain drops the contour samples and spot heights there (#517): the
+ *  path's springs grade the ground, and a contour sample a few centimetres from a path edge at another height made the
+ *  spline's bilinear springs pull their cell's nodes far past both (a 1 m spike where a rounded drive crossed a verge line). */
+export function onGradedPath(features: SiteFeature[] | undefined, margin: number): (x: number, y: number) => boolean {
+  const ls: { line: Line; f: SiteFeature; s0: number; s1: number; reach: number; box: [number, number, number, number] }[] = [];
+  for (const f of features ?? []) {
+    if ((f.type !== 'path' && f.type !== 'driveway') || !f.profile) continue;
+    const line = centreLine(f), ctl = controlsOf(f, line);
+    if (!ctl.length) continue;
+    const reach = Math.max(f.width ?? 0, ...(f.widths ?? []).map((w) => w.width)) / 2 + margin;
+    let bx0 = Infinity, by0 = Infinity, bx1 = -Infinity, by1 = -Infinity;
+    for (const [x, y] of line.pts) { bx0 = Math.min(bx0, x); by0 = Math.min(by0, y); bx1 = Math.max(bx1, x); by1 = Math.max(by1, y); }
+    ls.push({ line, f, s0: ctl[0].s, s1: ctl[ctl.length - 1].s, reach, box: [bx0 - reach, by0 - reach, bx1 + reach, by1 + reach] });
+  }
+  return (x, y) => ls.some(({ line, f, s0, s1, reach, box }) => {
+    if (x < box[0] || y < box[1] || x > box[2] || y > box[3]) return false;
+    const s = chainageOf(line, [x, y]);
+    if (s < s0 - 1e-9 || s > s1 + 1e-9) return false;
+    const p = pointAt(line, s).p, d = Math.hypot(x - p[0], y - p[1]);
+    return d <= Math.min(reach, widthAt(f, line, s) / 2 + margin);
+  });
+}
+
 /** The max-slope violations of every path and driveway, for the health report (#380): the stretch's chainage range and the steepest slope found. */
 export function slopeProblems(features: SiteFeature[] | undefined, ground?: GroundFn): { id: string; name: string; type: string; from: number; to: number; slope: number; limit: number }[] {
   const out: ReturnType<typeof slopeProblems> = [];

@@ -1,8 +1,9 @@
 // H10 (#269) · the inspection tour's detectors, ranking, folding of repeats and ignore lists (no Chrome: the
 // thumbnails are tested in test/browser/inspect-tour.ts).
 import { expect, test } from 'bun:test';
-import { readFileSync } from 'node:fs';
-import { resolve } from 'node:path';
+import { mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join, resolve } from 'node:path';
 import { parse } from 'yaml';
 import { loadHouse } from '../src/core/index.ts';
 import { houseIgnore, inspectHouse } from '../src/core/inspect/index.ts';
@@ -73,6 +74,18 @@ test('the CLI text run: ranked lines, --max, exit 2 on a high finding', async ()
   expect(j.findings.length).toBe(2);
   expect(j.truncated).toBe(3);
   expect(lines[1]).toStartWith('0 finding(s)');
+});
+
+test('a plant on an island with no height given is supported, in inspectHouse and the tour alike (#519)', async () => {
+  // the island builds 0.91 m high (its nominal size); read as 0.5 m the plant on it floated 41 cm
+  const text = readFileSync(fx('chairs.yaml'), 'utf8').replace(/      - \{id: chair-[\s\S]*$/, `      - {id: island, type: island, at: [4, 2.5], size: [2.0, 0.85]}\n      - {id: herbs, type: plant, at: [4, 2.5], size: [0.3, 0.3, 0.4], z: 0.91}\n`);
+  expect(inspectHouse(load('island.yaml', text)).findings.filter(f => f.detector === 'floating')).toEqual([]);
+  const dir = mkdtempSync(join(tmpdir(), 'tour-519-')), file = join(dir, 'island.yaml');
+  writeFileSync(file, text);
+  const log = console.log, lines: string[] = [];
+  console.log = (s: string) => lines.push(s);
+  try { expect(await runTour([file, '--no-images', '--json'])).toBe(0); } finally { console.log = log; }
+  expect(JSON.parse(lines[0]).findings.filter((f: { detector: string }) => f.detector === 'floating')).toEqual([]);
 });
 
 test('a room edge along a floor void is no hole in the envelope (#515)', () => {

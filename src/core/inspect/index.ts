@@ -3,6 +3,7 @@
 // Pure: a normalized house in, findings out. The CLI (cli/tour.ts) frames and renders a thumbnail of each.
 import type { House } from '../spec.ts';
 import type { BodyOptions } from '../../geom/clearance.ts';
+import { CATALOGUE } from '../../app/catalogue.ts';
 import { itemFindings } from './items.ts';
 import { stairFindings } from './stairs.ts';
 import { terrainFindings } from './terrain.ts';
@@ -12,6 +13,11 @@ import type { Detector, Finding } from './types.ts';
 
 export type { Finding, Detector, InspectSeverity, Box3 } from './types.ts';
 export const DETECTORS: Detector[] = ['floating', 'clipping', 'stairs', 'terrain', 'surfaces', 'doors', 'windows', 'walkway', 'placement'];
+
+/** A type's nominal size (w, d, h) when the file gives none: the size the 3D builds it at (an island 0.91 m high). The
+ *  default for inspectHouse, so the API and the `tour` CLI judge the same bodies (#519): without it an island with no height
+ *  was read as 0.5 m high and the plant on it as floating. */
+export const nominalSize = (type: string): number[] | undefined => CATALOGUE.find(c => c.type === type)?.size;
 
 export interface InspectOptions extends BodyOptions {
   /** refs, ids, places, finding keys or detector names to leave out */
@@ -41,7 +47,7 @@ export function inspectHouse(house: House, opts: InspectOptions = {}): InspectRe
   const layout = layoutFindings(house, opts);
   // a thing through a wall is one finding (placement), not also its clipping into that wall
   const through = new Set(layout.filter(f => f.detector === 'placement' && f.ids.length === 2).map(f => f.ids.join('|')));
-  const items = itemFindings(house, opts).filter(f => !(f.detector === 'clipping' && through.has(f.ids.join('|'))));
+  const items = itemFindings(house, { ...opts, nominal: opts.nominal ?? nominalSize }).filter(f => !(f.detector === 'clipping' && through.has(f.ids.join('|'))));
   const all = [...items, ...stairFindings(house), ...terrainFindings(house), ...surfaceFindings(house), ...layout];
   const seen = new Set<string>();
   const unique = all.filter(f => !seen.has(f.key) && !!seen.add(f.key));

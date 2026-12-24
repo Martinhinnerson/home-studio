@@ -82,6 +82,13 @@ describe('suggestWalls', () => {
   test('nothing without terrain', () => {
     expect(suggestWalls(house(TEXT.replace(/  terrain:[\s\S]*?floors:/, 'floors:')))).toEqual([]);
   });
+
+  test('an existing wall in the band is a breakline: nothing suggested across it (#518)', () => {
+    // a wall 1.2 m south of the pad already holds its drop: the 2 m band must not read the low ground past it
+    const held = TEXT.replace('floors:', '  features:\n    - {id: south-wall, type: wall, points: [[-7, -4.2], [7, -4.2]], retain: {upper: 1.5, lower: 0}}\nfloors:');
+    const s = suggestWalls(house(held));
+    expect(s.map((w) => w.path[0][1] > 0)).toEqual([true]);   // the north edge only
+  });
 });
 
 describe('suggest-walls CLI', () => {

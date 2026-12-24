@@ -130,11 +130,11 @@ describe('building features', () => {
     const [roadTris, dashTris] = tris(straight);
     expect(roadTris).toBe(tris(none)[0]);
     expect(dashTris).toBe(5 * 12);                                   // 5 dashes x 12 triangles (a box)
-    // they are thin strips 2-6 mm over the road's surface, 10 cm wide
+    // they are thin strips 1-4 mm over the road's surface (under a driveway's mouth, #520), 10 cm wide
     const dash = [...straight.mesh!.groups.values()][1].pos;
     const zs = dash.filter((_, i) => i % 3 === 2), ys = dash.filter((_, i) => i % 3 === 1);
-    expect(Math.min(...zs)).toBeCloseTo(0.02 + 0.002, 3);
-    expect(Math.max(...zs)).toBeCloseTo(0.02 + 0.006, 3);
+    expect(Math.min(...zs)).toBeCloseTo(0.02 + 0.001, 3);
+    expect(Math.max(...zs)).toBeCloseTo(0.02 + 0.004, 3);
     expect(Math.max(...ys) - Math.min(...ys)).toBeCloseTo(0.1, 3);
     // a curved road: the dashes follow the bend, so they leave the straight line
     const curved = build({ points: [[0, -8], [10, -8], [10, 2]], radius: 4 });

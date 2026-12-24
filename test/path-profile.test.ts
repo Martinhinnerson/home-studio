@@ -126,3 +126,20 @@ describe('query profile', () => {
     expect(() => spatialQuery(h, { sub: 'profile', target: 'nope', opts: {} })).toThrow(/no path or driveway/);
   });
 });
+
+describe('a rounded graded drive across a contour line (#517)', () => {
+  // the drive falls 1.2 m to 0.6 m and bends round; a contour line at 1.2 m crosses its rounded bend. Before, the contour's
+  // samples a few centimetres from the drive's edge springs pulled their cells' nodes over a metre past both.
+  const terrain = (tension: number) => `  terrain:\n    step: 0.25\n    tension: ${tension}\n    lines: [{points: [[-5, 18.2], [40, 18.2]], h: 1.2}, {points: [[-5, 5], [40, 5]], h: 0}]\n`;
+  const drive = (r: number) => `    - {type: driveway, id: d, points: [[10, 18.0], [17, 17], [17.5, 12]], radius: ${r}, width: 3.2, profile: {stations: [{at: 0, z: 1.2}, {point: 2, z: 0.6}]}}`;
+  test('the ground stays within its controls round the bend, whatever the radius, and the drive holds its profile', () => {
+    for (const r of [0, 1.6, 4]) for (const t of [0.35, 1]) {
+      clearTerrainCache();
+      const h = load(house(drive(r), terrain(t))), g = solveTerrain(h.site)!;
+      let hi = -Infinity;
+      for (let x = 8; x <= 22; x += 0.1) for (let y = 9; y <= 21; y += 0.1) hi = Math.max(hi, groundAt(g, x, y));
+      expect(hi).toBeLessThan(t === 1 ? 1.22 : 1.25);   // the highest control is 1.2; was 1.9 with radius 4
+      for (const row of pathProfile(feat(h), (x, y) => groundAt(g, x, y)).rows) if (row.source !== 'terrain') expect(Math.abs(groundAt(g, row.x, row.y) - row.z)).toBeLessThan(0.03);
+    }
+  });
+});

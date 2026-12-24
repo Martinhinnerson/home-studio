@@ -7,7 +7,6 @@ import { mkdir, readFile, realpath, writeFile } from 'node:fs/promises';
 import { dirname, join, resolve, sep } from 'node:path';
 import { parse as parseYaml } from 'yaml';
 import { loadHouse, problemText } from '../core/index.ts';
-import { CATALOGUE } from '../app/catalogue.ts';
 import { DETECTORS, houseIgnore, inspectHouse, type Finding, type InspectReport } from '../core/inspect/index.ts';
 
 export const TOUR_HELP = `usage: home-studio tour <house.yaml> [-o DIR] [--json] [--max N] [--ignore id,id] [--no-images] [--width PX]
@@ -15,8 +14,6 @@ Defects, worst first (severity x size): ${DETECTORS.join(', ')}.
 Repeats of the same thing fold into one ("and 5 similar"). --ignore (and the house's inspect: {ignore: [...]}) takes refs, places, finding keys or detectors.
 -o DIR writes findings.json, index.html (a contact sheet) and one framed PNG per finding (one Chrome session);
 --no-images skips the PNGs. Exit 2 when a high-severity finding is left.`;
-
-const nominal = (type: string) => CATALOGUE.find(c => c.type === type)?.size;
 
 /** How high the camera looks down from, by detector: low enough to see a gap under a floating thing or a slot in a wall. */
 const ELEVATION: Record<Finding['detector'], number> = { floating: 18, clipping: 40, stairs: 30, terrain: 40, surfaces: 20, doors: 55, windows: 30, walkway: 70, placement: 45 };
@@ -216,7 +213,7 @@ export async function runTour(argv: string[]): Promise<number> {
   const text = await readFile(file, 'utf8');
   const loaded = loadHouse(text, { dir: dirname(file), lenient: true });
   if (loaded.problems.length) { console.error(`${file}: ${problemText(loaded.problems)}`); return 2; }
-  const report = inspectHouse(loaded.house, { nominal, max, ignore: [...houseIgnore(parseYaml(text)), ...ignore] });
+  const report = inspectHouse(loaded.house, { max, ignore: [...houseIgnore(parseYaml(text)), ...ignore] });
   let thumbs = new Map<string, Thumb>();
   if (out) {
     const dir = resolve(out);

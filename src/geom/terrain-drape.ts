@@ -43,6 +43,21 @@ export function groundNormal(g: TerrainGrid, x: number, y: number): V3 {
   return [n[0] / l, n[1] / l, n[2] / l];
 }
 
+/** The ground mesh's own height at (x, y): planar on the cell's triangle (the mesh splits a whole cell from its south-west
+ *  to its north-east corner, terrain-mesh.ts), the bilinear ground in a cell a retaining wall crosses. Draped features lift
+ *  their vertices by this (#520): the bilinear height off the cells' lines lies up to a few centimetres off the mesh's
+ *  triangles, so two draped layers with different vertices (a driveway's mouth over a road) crossed where only millimetres
+ *  should part them. On this they are each exactly their offset above the ground. */
+export function meshAt(g: TerrainGrid, x: number, y: number): number {
+  const { x0, y0, step, nx, ny, h } = g;
+  const fx = Math.min(Math.max((x - x0) / step, 0), nx - 1), fy = Math.min(Math.max((y - y0) / step, 0), ny - 1);
+  const i = Math.min(Math.floor(fx), nx - 2), j = Math.min(Math.floor(fy), ny - 2);
+  if (g.breaks && breaksIn(g, i, j).length) return groundAt(g, x, y);
+  const u = fx - i, v = fy - j;
+  const a = h[j * nx + i], b = h[j * nx + i + 1], c = h[(j + 1) * nx + i + 1], d = h[(j + 1) * nx + i];
+  return u >= v ? a + (b - a) * u + (c - b) * v : a + (c - d) * u + (d - a) * v;
+}
+
 /** The lowest (sign 1) or highest (sign -1) ground along the segment a-b: exact on the bilinear surface (the
  *  segment is split where it crosses the grid's lines; in each cell the ground along it is a quadratic). */
 export function extremeAlong(g: TerrainGrid, a: P, b: P, sign: 1 | -1): number {

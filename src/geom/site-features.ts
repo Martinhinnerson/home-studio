@@ -13,14 +13,14 @@ import { buildings, mainFloors } from '../core/outbuild.ts';
 import { rampCuts } from './outbuild.ts';
 import { groundAt, solveTerrain, type TerrainGrid } from './terrain.ts';
 import { centreLine, widthAt } from './path-profile.ts';
-import { drape, highestUnder, lowestOnOutline } from './terrain-drape.ts';
+import { drape, highestUnder, lowestOnOutline, meshAt } from './terrain-drape.ts';
 import {
   type P, areaMinus, between, ccw, fillet, lengthOf, mitres, pointAt, runs, stripQuads,
 } from './site-shape.ts';
 
 const DIRS: Record<Side, P> = { n: [0, 1], s: [0, -1], e: [1, 0], w: [-1, 0] };
 /** How far above the base the flat things' tops lie, so nothing lies in the same plane as another. */
-const LIFT: Record<string, number> = { lawn: 0.01, bed: 0.05, paving: 0.02, road: 0.02, driveway: 0.025, path: 0.03 };
+const LIFT: Record<string, number> = { lawn: 0.01, bed: 0.05, paving: 0.02, road: 0.02, driveway: 0.028, path: 0.03 };   // a road's centre marks reach 4 mm over it: a drive's mouth stays above them (#520)
 const CUTS_LAWN = new Set(['path', 'road', 'driveway', 'kerb', 'edging', 'hedge', 'wall', 'paving', 'deck', 'bed', 'water', 'terrace', 'pool']);
 const FLAT_ITEMS = new Set(['paving', 'water', 'flowerbed', 'stones', 'shed']);
 /** The features that drape on a sloped ground (#155): built flat at grade, then lifted onto the terrain. */
@@ -525,7 +525,7 @@ export function buildFeature(house: House, f: SiteFeature, mats: Materials, k = 
   if (ground && DRAPED.has(f.type) && !(f.type === 'wall' && f.retain)) {
     const flat = mesh;
     mesh = new Mesh();
-    drape(mesh, flat, ground, (x, y) => groundAt(ground, x, y) - G, f.type !== 'hedge' && f.type !== 'wall');
+    drape(mesh, flat, ground, (x, y) => meshAt(ground, x, y) - G, f.type !== 'hedge' && f.type !== 'wall');   // on the mesh's own triangles (#520)
   }
   const bb = mesh.bounds();
   if (bb) {
@@ -542,7 +542,7 @@ export function buildFeature(house: House, f: SiteFeature, mats: Materials, k = 
  *  1.5 m of gap (the plan's dashes) or one solid line, following the centre line round its bends. */
 function centreMarks(mesh: Mesh, f: SiteFeature, line: P[], top: number, m: Material): void {
   if (f.centre === 'none') return;
-  const L = lengthOf(line, f.closed), z0 = top + 0.002, z1 = top + 0.006;
+  const L = lengthOf(line, f.closed), z0 = top + 0.001, z1 = top + 0.004;
   const prof = rectProfile(-0.05, 0.05, z0, z1);
   if (f.centre === 'solid') { sweep(mesh, line, f.closed, prof, m); return; }
   for (let s = 0; s < L - 0.05; s += 3) {

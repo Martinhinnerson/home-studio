@@ -150,6 +150,19 @@ function nearWall(walls: P2[][], x: number, y: number, d: number): boolean {
   return false;
 }
 
+/** How far from p along the unit direction n the first existing retaining wall lies, or Infinity: the band beyond an edge
+ *  stops there (#518), as the ground breaks at a wall; what lies past it is that wall's business, not this edge's. */
+function wallAhead(walls: P2[][], p: P2, n: P2): number {
+  let best = Infinity;
+  for (const w of walls) for (let i = 1; i < w.length; i++) {
+    const a = w[i - 1], e = sub(w[i], a), den = n[0] * e[1] - n[1] * e[0];
+    if (Math.abs(den) < 1e-12) continue;
+    const q = sub(a, p), t = (q[0] * e[1] - q[1] * e[0]) / den, u = (q[0] * n[1] - q[1] * n[0]) / den;
+    if (t > 1e-9 && u >= -1e-9 && u <= 1 + 1e-9) best = Math.min(best, t);
+  }
+  return best;
+}
+
 /** Suggested retaining walls for the house's pads and graded paths, longest first. */
 export function suggestWalls(house: House, opt: SuggestOptions = {}, grid: TerrainGrid | null = solveTerrain(house.site)): WallSuggestion[] {
   if (!grid) return [];
@@ -169,14 +182,18 @@ export function suggestWalls(house: House, opt: SuggestOptions = {}, grid: Terra
     const info = st.map((s) => {
       if (nearWall(existing, s.p[0], s.p[1], offset + grid.step)) return null;
       const at = (d: number) => ground(s.p[0] + s.n[0] * d, s.p[1] + s.n[1] * d);
-      const outer = at(band);
+      // an existing wall within the band is a breakline: read the ground only up to just before it (#518)
+      const reach = Math.min(band, wallAhead(existing, s.p, s.n) - 0.05);
+      if (reach < D / 2) return null;
+      const outer = at(reach);
       if (src.levelAt) {   // a deck or ramp edge standing above the ground beside it
         const lv = src.levelAt(s.p), drop = lv - at(offset);
-        return drop > minDrop ? { level: lv, outer, slope: Math.max(0, lv - outer) / band } : null;
+        return drop > minDrop ? { level: lv, outer, slope: Math.max(0, lv - outer) / reach } : null;
       }
       const lvl = at(0);
       let slope = 0;
-      for (let d = D; d <= band + 1e-9; d += D) slope = Math.max(slope, Math.abs(at(d) - at(d - D)) / D);
+      for (let d = D; d <= reach + 1e-9; d += D) slope = Math.max(slope, Math.abs(at(d) - at(d - D)) / D);
+      if (reach < D) slope = Math.abs(at(reach) - lvl) / reach;
       return slope > maxSlope ? { level: lvl, outer, slope } : null;
     });
     // runs of consecutive steep stations (wrapping a closed edge), split where the outer height drifts

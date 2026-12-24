@@ -76,3 +76,23 @@ test('reversible: setting the strategy and removing it gives byte-identical text
   expect(doc.toString()).toBe(TEXT);
   expect(JSON.stringify(doc.house())).toBe(JSON.stringify(before));
 });
+
+test('a walk-out is dug in by design: no excavation warning, its buried perimeter wall counted as a retaining wall (#521)', () => {
+  const h = load(); h.foundation = { type: 'walkout', level: -2.7 };
+  const r = analyseFoundation(h)!;
+  expect(r.holes).toMatchObject({ needsExcavation: false, retained: true });
+  expect(r.holes.maxDepth).toBeGreaterThan(2);
+  expect(r.warnings.join(' ')).not.toMatch(/excavation/);
+  const q = r.quantities, rw = q.retaining!;
+  expect(rw.length).toBeCloseTo(r.exposed.buriedLength, 3);
+  expect(rw.maxHeight).toBeCloseTo(-r.exposed.min, 2);
+  expect(rw.volume).toBeCloseTo(rw.length * rw.height * rw.thickness, 1);
+  expect(q.concrete).toBeCloseTo(q.slab.volume + q.wall.volume + rw.volume, 2);
+  // a slab at the same level has no such wall and still needs digging out
+  expect(analyseFoundation(h, { type: 'slab' })!.quantities.retaining).toBeUndefined();
+  // dug in past its storey (the floor above lower than the ground): the floor above is buried too, which is a problem again
+  const low = load(TEXT.replace('    z: 0\n    height: 2.55', '    z: -0.5\n    height: 2.55')); low.foundation = { type: 'walkout', level: -2.7 };
+  const d = analyseFoundation(low)!;
+  expect(d.holes).toMatchObject({ needsExcavation: true, retained: false });
+  expect(d.warnings.join(' ')).toMatch(/past its storey/);
+});

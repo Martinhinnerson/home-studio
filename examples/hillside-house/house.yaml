@@ -78,7 +78,7 @@ site:
         h: -0.35
   features:
     - {id: street, type: road, name: Hillside Lane, points: [[-18, 19], [24, 19]], width: 4.5}
-    # the drive falls straight from the street to the parking space at a steady 8 %, under its 10 % limit;
+    # the drive falls straight from the street to the parking space at a steady 9.7 %, under its 10 % limit;
     # wide at the street for the turn in, one lane on the slope, wide again where it meets the parking
     - id: driveway
       type: driveway
@@ -88,7 +88,8 @@ site:
       material: pavers
       kerbs: true
       profile:
-        stations: [{at: 0, z: 2.0}, {point: 1, z: 1.31}]
+        # at the forecourt's level where it reaches the pad (7.1 m), level on to the parking: no dip where the pad holds the ground
+        stations: [{at: 0, z: 2.0}, {at: 7.1, z: 1.31}, {point: 1, z: 1.31}]
         max_slope: 10
       widths: [{at: 0, width: 4.4}, {at: 2.0, width: 3.4}, {at: 6.0, width: 3.4}, {point: 1, width: 4.4}]
     - {id: parking, type: paving, name: Parking, points: [[-7.0, 9.4], [-1.0, 9.4], [-1.0, 13.0], [-7.0, 13.0]], material: pavers, pattern: stretcher}
