@@ -9,6 +9,7 @@ import { loadHouse, problemText } from '../core/index.ts';
 import type { House } from '../core/spec.ts';
 import { DEFAULT_LAYERS, DRAWING_LAYERS, DrawingFitError, drawingSvg, measurementCsv, measurementList, type DrawingLayer, type DrawingOptions } from '../export/drawing.ts';
 import { svgToPdf } from '../export/pdf.ts';
+import { PRESET_NAMES, overrideLayers, presetOptions } from '../export/presets.ts';
 import { findFont, rasterise } from './render-plan.ts';
 
 const HELP = `usage: home-studio drawing <house.yaml> --out FILE.svg|.png|.pdf [options]
@@ -18,7 +19,9 @@ const HELP = `usage: home-studio drawing <house.yaml> --out FILE.svg|.png|.pdf [
   --orientation landscape|portrait   default landscape, else portrait when only that fits
   --title TEXT           the title block's title (default the house's name)
   --dpi N                PNG resolution (default 200)
-  --layers a,b           exactly these of ${DRAWING_LAYERS.join(', ')} (default: all but grid and codes)
+  --preset NAME          ${PRESET_NAMES.join(', ')} (default drawing): layers, fills and line weights
+  --layers a,b|+a,-b     exactly these of ${DRAWING_LAYERS.join(', ')} (default: all but grid and codes),
+                         or + / - on top of the preset; for this export only
   --<layer> / --no-<layer>   one layer on or off, from the default or from --layers: --no-furniture, --no-areas,
                          --no-labels (room names), --no-dims (outer dimension chains), --no-openings (opening
                          widths), --no-north, --no-scalebar, --no-rooms, --no-walls, --grid (1 m grid),
@@ -76,11 +79,13 @@ export async function runDrawing(argv: string[]) {
     if (opt.orientation !== 'landscape' && opt.orientation !== 'portrait') { console.error('--orientation: landscape or portrait'); process.exit(1); }
     o.orientation = opt.orientation;
   }
+  if (opt.preset) {
+    try { Object.assign(o, presetOptions(opt.preset)); } catch (e) { console.error(`--preset: ${(e as Error).message}`); process.exit(1); }
+    if (o.electrical && opt.floor === 'site') { console.error('--preset electrical: a floor, not the site'); process.exit(1); }
+  }
   if (opt.layers) {
-    const ls = opt.layers.split(',').map((s) => s.trim()).filter(Boolean);
-    const bad = ls.filter((l) => !DRAWING_LAYERS.includes(l as DrawingLayer));
-    if (bad.length) { console.error(`--layers: unknown ${bad.join(', ')}; use ${DRAWING_LAYERS.join(', ')}`); process.exit(1); }
-    o.layers = ls as DrawingLayer[];
+    try { o.layers = overrideLayers(o.layers ?? (opt.electrical ? ['rooms', 'walls', 'labels', 'north', 'scalebar'] : DEFAULT_LAYERS), opt.layers); }
+    catch (e) { console.error(`--layers: ${(e as Error).message}`); process.exit(1); }
   }
   if (opt.electrical) {
     if (opt.floor === 'site') { console.error('--electrical: a floor, not the site'); process.exit(1); }

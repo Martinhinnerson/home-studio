@@ -25,6 +25,7 @@ import { buildingOf, mainFloors, postsOf, ramps } from './outbuild.ts';
 import { terrain } from './terrain.ts';
 import { pathsOf, viewsOf } from './views.ts';
 import { sectionsOf } from './sections.ts';
+import { sheetsOf } from './sheets.ts';
 import { haEntitiesOf } from './derived-entities.ts';
 import { haSensorsOf } from './spatial-sensors.ts';
 import { outlineProblem } from '../geom/setbacks.ts';
@@ -1185,8 +1186,8 @@ export function normalize(raw: unknown, opts: NormalizeOptions = {}): House {
   }
   const language = get(house, 'language', 'en');
   const foundation = has(house, 'foundation') && house.foundation !== null ? foundationOf(house.foundation) : null;
-  let views: ReturnType<typeof viewsOf> = [], paths: ReturnType<typeof pathsOf> = [], sections: ReturnType<typeof sectionsOf> = [];
-  try { views = viewsOf(house.views); paths = pathsOf(house.paths, views); sections = sectionsOf(house.sections); } catch (e) { throw new HouseError((e as Error).message); }
+  let views: ReturnType<typeof viewsOf> = [], paths: ReturnType<typeof pathsOf> = [], sections: ReturnType<typeof sectionsOf> = [], sheets: ReturnType<typeof sheetsOf> = [];
+  try { views = viewsOf(house.views); paths = pathsOf(house.paths, views); sections = sectionsOf(house.sections); sheets = sheetsOf(house.sheets); } catch (e) { throw new HouseError((e as Error).message); }
   const haEnt = haEntitiesOf(house.ha_entities), haSens = haSensorsOf(house.ha_sensors);
   const result: House = {
     format: 1,
@@ -1204,6 +1205,7 @@ export function normalize(raw: unknown, opts: NormalizeOptions = {}): House {
     ...(views.length ? { views } : {}),
     ...(paths.length ? { paths } : {}),
     ...(sections.length ? { sections } : {}),
+    ...(sheets.length ? { sheets } : {}),
     ...(haEnt ? { ha_entities: haEnt } : {}),
     ...(haSens ? { ha_sensors: haSens } : {}),
     ...(installs.length ? { installs } : {}),

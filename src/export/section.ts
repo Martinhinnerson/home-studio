@@ -13,7 +13,7 @@ import { resolveOpening } from '../geom/openings.ts';
 import { roofFaces } from '../geom/roof.ts';
 import { siteSurface } from '../geom/cut-fill.ts';
 import type { DrawingScale, Orientation, SheetSize, Units } from './drawing.ts';
-import { CUT_FILL, EARTH, INK, Ink, LW, THIN, esc, f2, frame, levelText, place, slug, svgDoc, type Pt } from './sheet.ts';
+import { CUT_FILL, EARTH, INK, Ink, LW, THIN, esc, f2, frame, levelText, place, placeBare, slug, svgDoc, type Pt } from './sheet.ts';
 
 export interface SectionOptions {
   sheet?: SheetSize;         // default A3
@@ -23,6 +23,7 @@ export interface SectionOptions {
   date?: Date | string;
   units?: Units;             // default mm
   note?: string;
+  bare?: boolean;           // only the drawing at `scale` (required), no frame or title block (#230)
 }
 /** Something the cut passes through: metres along the cut (s, from `from`) and absolute heights (z). */
 export interface SectionPiece { kind: 'wall' | 'slab' | 'roof' | 'ramp-wall'; id: string; floor?: string; s0: number; s1: number; z0: number; z1: number }
@@ -263,7 +264,7 @@ export function sectionSvg(house: House, cut: SectionCut, opts: SectionOptions =
   const zBot = Math.min(...zs) - 0.5, zTop = Math.max(...zs) + 0.3;
   const units = opts.units ?? 'mm', sheet = opts.sheet ?? 'A3';
   const title = opts.title ?? (house.name || 'House');
-  const P = place(L, zTop - zBot, { n: 6, e: 36, s: 20, w: 22 }, { sheet, scale: opts.scale, orientation: opts.orientation }, `Section ${cut.name}`);
+  const P = opts.bare ? placeBare(L, zTop - zBot, { n: 6, e: 36, s: 20, w: 22 }, opts.scale) : place(L, zTop - zBot, { n: 6, e: 36, s: 20, w: 22 }, { sheet, scale: opts.scale, orientation: opts.orientation }, `Section ${cut.name}`);
   const K = P.k, dw = L * K, dh = (zTop - zBot) * K;
   const ox = P.x0 + 22 + ((P.x1 - P.x0) - 22 - 36 - dw) / 2, oy = P.y0 + 6 + ((P.y1 - P.y0) - 6 - 20 - dh) / 2;
   const flip = cut.look === 'right';
@@ -370,8 +371,8 @@ export function sectionSvg(house: House, cut: SectionCut, opts: SectionOptions =
 
   const name = `Section ${cut.name}`;
   const lookText = `looking ${cut.look} of ${cut.from.join(',')} to ${cut.to.join(',')}`;
-  frame(S, P, { sheet, title, subject: name, note: [lookText, ...notes, opts.note ?? ''].filter(Boolean).join(' · '), date: opts.date, units });
-  const svg = svgDoc(P, sheet, `${title} · ${name} · 1:${P.scale}`, S.parts, ` data-section="${esc(cut.id)}"`);
+  if (!opts.bare) frame(S, P, { sheet, title, subject: name, note: [lookText, ...notes, opts.note ?? ''].filter(Boolean).join(' · '), date: opts.date, units });
+  const svg = svgDoc(P, sheet, `${title} · ${name} · 1:${P.scale}`, S.parts, ` data-section="${esc(cut.id)}"`, !!opts.bare);
   const fileName = [slug(title) || 'house', 'section', slug(cut.id) || 'cut', '1', String(P.scale), sheet.toLowerCase()].join('-');
   const r3 = (n: number) => Math.round(n * 1000) / 1000;
   return {

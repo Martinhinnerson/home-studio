@@ -30,6 +30,36 @@ cut not in the file. `home-studio elevation <house> <wall> [--face inner|outer|l
 with its openings, finish bands, electrical points at their heights and things against it (footprint within 0.15 m of
 the face; their `z` and height). Edit ops `section.add`, `section.set`, `section.delete`. `drawings --sections` adds both as pages (each cut; each face with points or things).
 
+## Drawing presets and sheets
+
+**Presets** (B5, #228): `home-studio drawing <house> --preset NAME` draws a plan in one of these looks:
+`drawing` (the measured plan, default), `furnished` (furniture and room names, no dimensions), `technical`
+(dimensions, opening widths, codes and room sizes, no furniture; white rooms, heavier lines), `presentation`
+(soft room colours, names and areas, faded furniture, no dimensions) and `electrical` (the #232 plan). `--layers
++dims,-furniture` changes layers on top of the preset for that export only; nothing is written to the house.
+`drawings --preset NAME [--layers ...]` gives the set's floor pages a preset. Each layer is a `data-layer` group in
+the SVG. The editor's Rendered Plan is a 3D view and has no export preset.
+
+**Sheets** (B7, #230): `sheets:` lists composed drawing sheets, each `{number, title?, id?, size: A4|A3|A2|A1
+(default A3), orientation: landscape|portrait, views}`. A view is `{view: plan|section|elevation, scale: 1:50|1:100|
+1:200|1:500, at?: [x, y], title?}` with `floor` and `preset`/`layers` (plan), `section` (a cut's id) or `wall`,
+`face`, `floor` (elevation). `at` is the view's top-left corner in mm from the sheet's top-left (default: the next
+free place, left to right). Each view is drawn at its scale with its number, title, scale and a scale bar under
+it; the title block gives the sheet's number and `Scale 1:n` (or `Scales as shown`). `home-studio sheets <house>
+-o set.pdf [--sheet ID] [--svg DIR]` writes one PDF, a page per sheet. A view that does not fit inside the frame
+above the title block band at its scale, or overlaps another, is never shrunk: the command lists it and writes
+nothing (exit 3); `--force` writes it outlined in red.
+
+```yaml
+sheets:
+  - number: A-101
+    title: Plans
+    size: A2
+    views:
+      - {view: plan, floor: ground, preset: presentation, scale: "1:50", at: [20, 20]}
+      - {view: section, section: a, scale: "1:100", at: [300, 20]}
+```
+
 ## Collections
 
 `collections:` holds saved filters (O7, #322): `{id, name?, filter, text?, members?, authorized?}`.

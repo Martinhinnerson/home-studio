@@ -20,13 +20,15 @@ import { itemFootprint } from '../geom/site-features.ts';
 import { headroomOf } from './headroom.ts';
 import { electricalLayer } from './electrical-plan.ts';
 import type { PhaseMarks } from '../core/renovation.ts';
+import type { DrawingStyle } from './presets.ts';
+import { OUTSIDE as PAPER_OUTSIDE } from '../app/plan-style.ts';
 
-export type SheetSize = 'A4' | 'A3';
+export type SheetSize = 'A4' | 'A3' | 'A2' | 'A1';
 export type Orientation = 'landscape' | 'portrait';
 export type DrawingScale = 50 | 100 | 200 | 500;
 export const SCALES: DrawingScale[] = [50, 100, 200, 500];
 /** Landscape width x height, mm. */
-export const SHEETS: Record<SheetSize, [number, number]> = { A4: [297, 210], A3: [420, 297] };
+export const SHEETS: Record<SheetSize, [number, number]> = { A4: [297, 210], A3: [420, 297], A2: [594, 420], A1: [841, 594] };
 export type Units = 'mm' | 'm';
 /** What can be on a sheet. rooms: the floor fills; walls: walls, openings and door swings; furniture:
  *  furniture symbols (site: outdoor things); labels: room names (site: feature names); areas: room areas;
@@ -53,6 +55,13 @@ export interface DrawingOptions {
   /** A renovation phase (#231): 'demolition' marks what is demolished (cross-hatched, dashed outline), 'proposed'
    *  what is new (hatched, heavy solid outline). The marks are on this house's ids (src/core/renovation.ts). */
   phase?: { view: 'demolition' | 'proposed'; marks: PhaseMarks };
+  /** The preset this look came from (#228; src/export/presets.ts resolves one into layers and style). */
+  preset?: string;
+  /** Room fill and wall and furniture tone (#228); default the plan's own. */
+  style?: DrawingStyle;
+  /** Only the plan and what is on it at `scale` (required), on a sheet just its size: no frame, title block,
+   *  north arrow, scale bar or legend. For placing views on a composed sheet (#230). */
+  bare?: boolean;
 }
 
 export interface Drawing {
@@ -106,6 +115,14 @@ export function textWidth(s: string, size: number, bold = false): number {
   for (const c of s) w += c === ' ' ? .278 : /[il.,:;'|!]/.test(c) ? .24 : /[fjtr()\-\[\]]/.test(c) ? .32 : /[mwMW]/.test(c) ? .86 : /[A-Z]/.test(c) ? .68 : .556;
   return w * size * (bold ? 1.06 : 1);
 }
+/** A pale fill for a room in the soft style (#228), the same for the same name on every export. */
+const SOFT = ['#f3e6d3', '#e3ecdf', '#dfe8ef', '#efe0e3', '#ece9d6', '#e2e0ee', '#e6efe9', '#f1e4da'];
+function softFill(key: string): string {
+  let h = 0;
+  for (const c of key) h = (h * 31 + c.charCodeAt(0)) >>> 0;
+  return SOFT[h % SOFT.length];
+}
+
 const slug = (x: string) => x.normalize('NFKD').replace(/[\u0300-\u036f]/g, '').replace(/[^A-Za-z0-9]+/g, '-').replace(/^-|-$/g, '').toLowerCase();
 
 function dateText(d: Date | string | undefined): string {
@@ -363,6 +380,23 @@ function buildingBounds(f: Floor): Rect {
   return u(boxes);
 }
 
+/** What the floor's door swings and leaves cover, metres (as plan-walls.ts draws them), or null with no doors. */
+export function swingBounds(f: Floor): Rect | null {
+  const dirs: Record<Side, P> = { n: [0, 1], s: [0, -1], e: [1, 0], w: [-1, 0] };
+  const xs: number[] = [], ys: number[] = [];
+  for (const d of f.doors) {
+    const [x, y] = d.hinge, [u, v] = d.free, [nx, ny] = d.opens_vec ?? dirs[d.opens];
+    const dx = u - x, dy = v - y, sign = dx * ny - dy * nx > 0 ? 1 : -1;
+    const angle = Math.min(180, Math.abs(d.swing)) * Math.PI / 180;
+    xs.push(x); ys.push(y);
+    for (let i = 0; i <= 24; i++) {
+      const a = angle * i / 24, c = Math.cos(a), sn = sign * Math.sin(a);
+      xs.push(x + dx * c - dy * sn); ys.push(y + dx * sn + dy * c);
+    }
+  }
+  return xs.length ? [Math.min(...xs), Math.min(...ys), Math.max(...xs), Math.max(...ys)] : null;
+}
+
 // --- renovation phases (#231) ------------------------------------------------------------------
 const DEMO = '#b3261e', NEW = '#0b4f8a';
 
@@ -449,7 +483,7 @@ function withoutRemovedDoors(f: Floor, marks: PhaseMarks): Floor {
 
 export function drawingSvg(house: House, opts: DrawingOptions = {}): Drawing {
   const sheet = opts.sheet ?? 'A3';
-  if (!SHEETS[sheet]) throw Error(`Sheet '${sheet}': use A4 or A3`);
+  if (!SHEETS[sheet]) throw Error(`Sheet '${sheet}': use A4, A3, A2 or A1`);
   const layers = new Set(opts.layers ?? DEFAULT_LAYERS);
   const units: Units = opts.units ?? 'mm';
   if (units !== 'mm' && units !== 'm') throw Error(`Units '${units}': use mm or m`);
@@ -499,10 +533,24 @@ export function drawingSvg(house: House, opts: DrawingOptions = {}): Drawing {
     return r;
   };
   const what = site ? 'The site' : `Floor '${floor!.id}'`;
-  const { scale, orientation } = choose(ext, reserveAt, opts, sheet, what);
+  const bare = !!opts.bare;
+  if (bare && !SCALES.includes(opts.scale as DrawingScale)) throw Error(`A bare view needs a scale: one of ${SCALES.map((s) => '1:' + s).join(', ')}`);
+  const { scale, orientation } = bare ? { scale: opts.scale!, orientation: 'landscape' as Orientation } : choose(ext, reserveAt, opts, sheet, what);
   const reserve = reserveAt(scale);
   const K = 1000 / scale;
-  const a = area(sheet, orientation), W = a.W, H = a.H;
+  // a bare view is placed by its box: the door swings that open out past the walls are inside it too
+  const swings = bare && !site ? swingBounds(floor!) : null;
+  if (swings) {
+    const past = (m: number) => m > 0 ? m * K + 2 : 0;
+    reserve.w = Math.max(reserve.w, past(ext[0] - swings[0])); reserve.e = Math.max(reserve.e, past(swings[2] - ext[2]));
+    reserve.s = Math.max(reserve.s, past(ext[1] - swings[1])); reserve.n = Math.max(reserve.n, past(swings[3] - ext[3]));
+  }
+  const a = bare ? (() => {
+    const W = (ext[2] - ext[0]) * K + reserve.w + reserve.e, H = (ext[3] - ext[1]) * K + reserve.n + reserve.s;
+    return { W, H, x0: 0, y0: 0, x1: W, y1: H };
+  })() : area(sheet, orientation);
+  const W = a.W, H = a.H;
+  const style = opts.style;
   // centre the plan and its chains in the drawing area
   const bw = (ext[2] - ext[0]) * K + reserve.w + reserve.e, bh = (ext[3] - ext[1]) * K + reserve.n + reserve.s;
   const left = (a.x0 + a.x1 - bw) / 2 + reserve.w, top = (a.y0 + a.y1 - bh) / 2 + reserve.n;
@@ -523,11 +571,28 @@ export function drawingSvg(house: House, opts: DrawingOptions = {}): Drawing {
   const S = new Sheet();
   const ts = scale <= 50 ? 1 : scale <= 100 ? .85 : .75;     // text a little smaller at smaller scales
 
-  S.push(`<rect width="${W}" height="${H}" fill="#fff"/>`);
-  // the plan, in house metres
-  const planLayer = (['rooms', 'walls', 'furniture'] as Layer[]).filter((l) => layers.has(l as DrawingLayer));
-  const body = site ? sitePlanSvg(house, { house: layers.has('rooms') || layers.has('walls'), items: layers.has('furniture'), labels: false })
-    : planLayers(opts.phase?.view === 'demolition' ? withoutRemovedDoors(floor!, opts.phase.marks) : floor!, planLayer);
+  if (!bare) S.push(`<rect width="${W}" height="${H}" fill="#fff"/>`);
+  // the plan, in house metres: each layer its own group (data-layer), rooms under furniture under walls
+  let body: string;
+  if (site) body = `<g data-layer="site">${sitePlanSvg(house, { house: layers.has('rooms') || layers.has('walls'), items: layers.has('furniture'), labels: false })}</g>`;
+  else {
+    const f = opts.phase?.view === 'demolition' ? withoutRemovedDoors(floor!, opts.phase.marks) : floor!;
+    const part = (l: Layer, attrs = '') => layers.has(l as DrawingLayer) ? `<g data-layer="${l}"${attrs}>${planLayers(f, [l])}</g>` : '';
+    let rooms = part('rooms');
+    if (style && style.rooms !== 'plain' && layers.has('rooms')) {
+      const fill = (key: string) => style.rooms === 'white' ? '#ffffff' : softFill(key);
+      rooms = rooms.replace(/<path data-room-index="(\d+)" d="([^"]*)" fill="([^"]*)"\/>/g, (m, i, d, was) =>
+        was === PAPER_OUTSIDE ? m : `<path data-room-index="${i}" d="${d}" fill="${fill(f.rooms[Number(i)]?.name || f.rooms[Number(i)]?.key || i)}"/>`);
+    }
+    let walls = part('walls');
+    if (style) walls = walls.replace(/class="plan-walls" fill="[^"]*"/, `class="plan-walls" fill="${style.walls}"`);
+    let furniture = part('furniture', style && style.furniture < 1 ? ` opacity="${style.furniture}"` : '');
+    if (style && style.weight !== 1) {
+      const heavier = (svg: string) => svg.replace(/stroke-width="([\d.]+)"/g, (_, w) => `stroke-width="${Math.round(Number(w) * style.weight * 1e5) / 1e5}"`);
+      walls = heavier(walls); furniture = heavier(furniture);
+    }
+    body = rooms + furniture + walls;
+  }
   S.push(`<g data-plan="${site ? 'site' : floor!.id}" transform="translate(${f2(ox)} ${f2(oy)}) scale(${K})">${body}</g>`);
   if (!site && opts.phase) phaseOverlay(S, floor!, opts.phase, toSheet);
 
@@ -535,15 +600,15 @@ export function drawingSvg(house: House, opts: DrawingOptions = {}): Drawing {
   const headroom = !site && layers.has('areas') ? headroomOf(floor!, house) : null;
   if (headroom?.lines.length) {
     const d = headroom.lines.map((l) => 'M' + l.map((p) => toSheet(p).map(f2).join(' ')).join(' L')).join(' ');
-    S.push(`<path data-headroom="" d="${d}" fill="none" stroke="${HEAD}" stroke-width=".3" stroke-dasharray="2 1.2"/>`);
-    S.text([FRAME + 3, FRAME + 4], '- - -  headroom 1.9 m', 2.2, { anchor: 'start', fill: HEAD });
+    S.push(`<path data-headroom="" data-layer="areas" d="${d}" fill="none" stroke="${HEAD}" stroke-width=".3" stroke-dasharray="2 1.2"/>`);
+    if (!bare) S.text([FRAME + 3, FRAME + 4], '- - -  headroom 1.9 m', 2.2, { anchor: 'start', fill: HEAD });
   }
 
   // a metre grid over the plan, thin (5 m at the small scales), over what the plan covers
   if (layers.has('grid')) {
     const step = scale >= 200 ? 5 : 1, gx0 = Math.floor(ext[0] / step) * step, gx1 = Math.ceil(ext[2] / step) * step;
     const gy0 = Math.floor(ext[1] / step) * step, gy1 = Math.ceil(ext[3] / step) * step;
-    S.push(`<g data-grid="${step}">`);
+    S.push(`<g data-grid="${step}" data-layer="grid">`);
     for (let x = gx0; x <= gx1; x += step) S.line(toSheet([x, gy0]), toSheet([x, gy1]), .1, '#9aa5a0');
     for (let y = gy0; y <= gy1; y += step) S.line(toSheet([gx0, y]), toSheet([gx1, y]), .1, '#9aa5a0');
     S.push('</g>');
@@ -552,6 +617,7 @@ export function drawingSvg(house: House, opts: DrawingOptions = {}): Drawing {
   if (!site && layers.has('openings')) {
     const f = floor!, lines = wallLinesFromWalls(f.walls), ops = planOpenings(f.walls, lines);
     const size = 1.9 * ts;
+    S.push('<g data-layer="openings">');
     for (const op of ops) {
       const l = lines.find((x) => x.src === op.wall)!;
       if (chained.has(op.wall)) continue;          // the outer chains give these
@@ -572,12 +638,14 @@ export function drawingSvg(house: House, opts: DrawingOptions = {}): Drawing {
       boxes.push({ what: `opening ${op.wall}:${op.index}`, box: textBox(at, lengthText(op.b - op.a, units), size, rot) });
       S.text(at, lengthText(op.b - op.a, units), size, { fill: OPEN, rot, halo: true, data: `data-opening="${esc(op.wall)}:${op.index}"` });
     }
+    S.push('</g>');
   }
 
   // door and window codes, on the openings, as in the measurement list
   if (!site && layers.has('codes')) {
     const f = floor!, lines = wallLinesFromWalls(f.walls), ops = planOpenings(f.walls, lines);
     const codes = openingCodes(f, floorLetters(house).get(f.id)!, ops), size = 1.7 * ts;
+    S.push('<g data-layer="codes">');
     for (const op of ops) {
       const code = codes.get(`${op.wall}:${op.index}`);
       if (!code) continue;
@@ -587,12 +655,16 @@ export function drawingSvg(house: House, opts: DrawingOptions = {}): Drawing {
       boxes.push({ what: `code ${code}`, box: textBox([at[0], at[1] + size * .35], code, size, rot, 'middle', true) });
       S.text([at[0], at[1] + size * .35], code, size, { weight: 700, fill: OPEN, rot, halo: true, data: `data-code="${code}"` });
     }
+    S.push('</g>');
   }
 
   // room names and areas (floors), feature and thing names (site)
   if (layers.has('labels') || layers.has('areas') || layers.has('sizes')) {
     if (!site) {
       const names = layers.has('labels'), areas = layers.has('areas'), sizes = layers.has('sizes');
+      // each in its layer's group; the white plates go with the first group drawn
+      const plates: string[] = [], groups: Record<'labels' | 'areas' | 'sizes', string[]> = { labels: [], areas: [], sizes: [] };
+      const into = (g: string[]) => (t: () => void) => { const n = S.parts.length; t(); g.push(...S.parts.splice(n)); };
       for (const room of floor!.rooms) {
         const g = roomGeometry(room), at = toSheet(g.label as P);
         const name = room.name || room.key, roomW = (g.bounds[2] - g.bounds[0]) * K - 2, areaText = `${g.area.toFixed(1)} m²`;
@@ -603,13 +675,19 @@ export function drawingSvg(house: House, opts: DrawingOptions = {}): Drawing {
         const usable = headroom?.areas.get(room.key), usableText = usable === undefined ? '' : `≥ 1.9 m: ${usable.toFixed(1)} m²`;
         const plate = Math.max(names ? textWidth(name, size, true) : 0, areas ? textWidth(areaText, size * .8) : 0, textWidth(usableText, size * .7), textWidth(sizeText, size * .7)) + 2;
         const top = names ? at[1] - size * 1.05 : at[1] - size * .5, h = (names && areas ? size * 2.35 : names ? size * 1.4 : size * 1.1) + (sizeText ? size * .9 : 0) + (usableText ? size * .9 : 0);
-        S.push(`<rect x="${f2(at[0] - plate / 2)}" y="${f2(top)}" width="${f2(plate)}" height="${f2(h)}" rx=".6" fill="#fff" fill-opacity=".85"/>`);
+        plates.push(`<rect x="${f2(at[0] - plate / 2)}" y="${f2(top)}" width="${f2(plate)}" height="${f2(h)}" rx=".6" fill="#fff" fill-opacity=".85"/>`);
         boxes.push({ what: `room ${room.key}`, box: [at[0] - plate / 2, top, at[0] + plate / 2, top + h] });
-        if (names) S.text([at[0], at[1] - size * .1], name, size, { weight: 700, halo: true, data: `data-room="${esc(room.key)}"` });
-        if (areas) S.text([at[0], at[1] + (names ? size * 1.05 : size * .3)], areaText, size * .8, { halo: true, data: `data-area="${esc(room.key)}"` });
+        if (names) into(groups.labels)(() => S.text([at[0], at[1] - size * .1], name, size, { weight: 700, halo: true, data: `data-room="${esc(room.key)}"` }));
+        if (areas) into(groups.areas)(() => S.text([at[0], at[1] + (names ? size * 1.05 : size * .3)], areaText, size * .8, { halo: true, data: `data-area="${esc(room.key)}"` }));
         const sizeY = at[1] + (names ? size * 1.95 : size * 1.2);
-        if (sizeText) S.text([at[0], sizeY], sizeText, size * .7, { halo: true, data: `data-size="${esc(room.key)}"` });
-        if (usableText) S.text([at[0], sizeY + (sizeText ? size * .9 : 0)], usableText, size * .7, { halo: true, data: `data-headroom-area="${esc(room.key)}"` });
+        if (sizeText) into(groups.sizes)(() => S.text([at[0], sizeY], sizeText, size * .7, { halo: true, data: `data-size="${esc(room.key)}"` }));
+        if (usableText) into(groups.areas)(() => S.text([at[0], sizeY + (sizeText ? size * .9 : 0)], usableText, size * .7, { halo: true, data: `data-headroom-area="${esc(room.key)}"` }));
+      }
+      let first = true;
+      for (const l of ['labels', 'areas', 'sizes'] as const) {
+        if (!layers.has(l)) continue;
+        S.push(`<g data-layer="${l}">${first ? plates.join('') : ''}${groups[l].join('')}</g>`);
+        first = false;
       }
     } else if (layers.has('labels')) {
       // names that fit: the house first, then the larger features and things; a name that would
@@ -636,16 +714,19 @@ export function drawingSvg(house: House, opts: DrawingOptions = {}): Drawing {
         const r = Number(it.r ?? (it.type === 'tree' ? 1.5 : it.type === 'bush' ? .5 : 0)), big = r ? Math.PI * r * r : areaOf(q);
         if (at && it.name && big >= 2) names.push({ at: [Number(at[0]), Number(at[1])], name: String(it.name), big });
       }
+      S.push('<g data-layer="labels">');
       for (const x of names.sort((p, q) => q.big - p.big)) put(toSheet(x.at), x.name, size);
+      S.push('</g>');
     }
   }
 
   // the electrical plan's symbols over the plan; its legend goes in the bottom band, after the scale bar
   const elecLayer = elec ? electricalLayer(house, floor!, toSheet, ts) : null;
-  if (elecLayer) S.push(elecLayer.plan);
+  if (elecLayer) S.push(`<g data-layer="electrical">${elecLayer.plan}</g>`);
 
   // the dimension chains: outside ones in their tiers, then the rooms' inside, clear of the labels
   const dimSize = 2.1 * ts;
+  if (dims) S.push('<g data-layer="dims">');
   const tick = (p: P) => S.line([p[0] - .9, p[1] + .9], [p[0] + .9, p[1] - .9], .35, DIM);      // a 45° tick
   const attrs = (c: DimChain) => `data-dim="${c.kind === 'openings' || c.kind === 'exterior' ? 'chain' : c.kind}" data-key="${esc(c.key)}"${c.tier !== undefined ? ` data-tier="${c.tier}"` : ''}`;
   /** The figures of a chain whose line runs from P2(pts[0]) to P2(pts[last]); `nearSide` is the side of
@@ -728,63 +809,69 @@ export function drawingSvg(house: House, opts: DrawingOptions = {}): Drawing {
     if (!done) dropped.push(c.key);
   }
   if (saved.length) linkedDims(S, saved, toSheet, dimSize, units, boxes, textBox, ext, rowsAt(scale), K);   // saved ones (#227)
+  if (dims) S.push('</g>');
 
   // the frame and the title block
-  S.push(`<rect x="${FRAME}" y="${FRAME}" width="${W - 2 * FRAME}" height="${H - 2 * FRAME}" fill="none" stroke="${INK}" stroke-width=".5"/>`);
-  const tx = W - FRAME - TB[0], ty = H - FRAME - TB[1];
-  S.push(`<g data-title-block="">`);
-  S.push(`<rect x="${tx}" y="${ty}" width="${TB[0]}" height="${TB[1]}" fill="#fff" stroke="${INK}" stroke-width=".35"/>`);
-  S.line([tx, ty + 11], [tx + TB[0], ty + 11], .2);
-  S.line([tx, ty + 20.5], [tx + TB[0], ty + 20.5], .2);
-  S.line([tx + 58, ty + 11], [tx + 58, ty + TB[1]], .2);
-  let tsz = 4.6;
-  while (tsz > 2.6 && textWidth(title, tsz, true) > TB[0] - 6) tsz -= .2;
-  S.text([tx + 3, ty + 7.4], title, tsz, { weight: 700, anchor: 'start', data: 'data-tb="title"' });
-  S.text([tx + 3, ty + 17], floorName, 3.4, { weight: 600, anchor: 'start', data: 'data-tb="floor"' });
-  S.text([tx + 61, ty + 17], `Scale 1:${scale}`, 3.2, { weight: 600, anchor: 'start', data: 'data-tb="scale"' });
-  const phaseNote = opts.phase ? (opts.phase.view === 'demolition' ? 'Demolition plan' : 'Proposed plan') : '';
-  const extra = [phaseNote, opts.levels && floor ? `Level ${floor.z >= 0 ? '+' : ''}${floor.z.toFixed(2)} m · height ${floor.height.toFixed(2)} m` : '', opts.note ?? ''].filter(Boolean).join(' · ');
-  S.text([tx + 3, extra ? ty + 24.4 : ty + 26.5], dateText(opts.date), 2.6, { anchor: 'start', data: 'data-tb="date"' });
-  if (extra) {
-    let nsz = 2.2;
-    while (nsz > 1.3 && textWidth(extra, nsz) > 55) nsz -= .1;
-    S.text([tx + 3, ty + 28.4], extra, nsz, { anchor: 'start', fill: THIN, data: 'data-tb="note"' });
-  }
-  S.text([tx + 61, ty + 25], `${sheet} ${orientation}`, 2.4, { anchor: 'start', data: 'data-tb="sheet"' });
-  S.text([tx + 61, ty + 28.3], `Dimensions in ${units}`, 2.2, { anchor: 'start', fill: THIN });
-  S.text([tx + TB[0] - 2, ty + 3.6], 'home-studio', 1.8, { anchor: 'end', fill: THIN });
-  S.push('</g>');
-
-  // north arrow and scale bar, in the bottom band left of the title block
-  const by = H - FRAME - STRIP / 2;
-  const nx = FRAME + 9;
-  if (layers.has('north')) {
-    // true north on the sheet: up is the plan's +y, which points site.geo's bearing east of north (#406)
-    const north = house.site.geo?.north ?? 0, a = -north * Math.PI / 180;
-    const turn = north ? ` transform="rotate(${f2(-north)} ${nx} ${by + 1})"` : '';
-    S.push(`<g data-north=""${turn}><circle cx="${nx}" cy="${by + 1}" r="5.5" fill="none" stroke="${INK}" stroke-width=".25"/>` +
-    `<path d="M${nx} ${by - 5.5} L${nx + 2.6} ${by + 4} L${nx} ${by + 2.4} L${nx - 2.6} ${by + 4} Z" fill="${INK}"/></g>`);
-    // the letter stays upright, past the arrow's tip
-    S.text(north ? [nx + 8.2 * Math.sin(a), by + 2 - 8.2 * Math.cos(a)] : [nx, by - 7.2], 'N', 3, { weight: 700 });
-  }
-  if (layers.has('scalebar')) {
-    const unit = ({ 50: 1, 100: 1, 200: 2, 500: 5 } as Record<number, number>)[scale], n = scale === 50 ? 3 : 5;
-    const sx = FRAME + 22, sy = by - .8, seg = unit * K;
-    S.push(`<g data-scalebar="${unit}" data-scalebar-mm="${f2(seg)}">`);
-    for (let i = 0; i < n; i++) S.push(`<rect x="${f2(sx + i * seg)}" y="${sy}" width="${f2(seg)}" height="1.6" fill="${i % 2 ? '#fff' : INK}" stroke="${INK}" stroke-width=".2"/>`);
+  if (!bare) {
+    S.push(`<rect x="${FRAME}" y="${FRAME}" width="${W - 2 * FRAME}" height="${H - 2 * FRAME}" fill="none" stroke="${INK}" stroke-width=".5"/>`);
+    const tx = W - FRAME - TB[0], ty = H - FRAME - TB[1];
+    S.push(`<g data-title-block="">`);
+    S.push(`<rect x="${tx}" y="${ty}" width="${TB[0]}" height="${TB[1]}" fill="#fff" stroke="${INK}" stroke-width=".35"/>`);
+    S.line([tx, ty + 11], [tx + TB[0], ty + 11], .2);
+    S.line([tx, ty + 20.5], [tx + TB[0], ty + 20.5], .2);
+    S.line([tx + 58, ty + 11], [tx + 58, ty + TB[1]], .2);
+    let tsz = 4.6;
+    while (tsz > 2.6 && textWidth(title, tsz, true) > TB[0] - 6) tsz -= .2;
+    S.text([tx + 3, ty + 7.4], title, tsz, { weight: 700, anchor: 'start', data: 'data-tb="title"' });
+    S.text([tx + 3, ty + 17], floorName, 3.4, { weight: 600, anchor: 'start', data: 'data-tb="floor"' });
+    S.text([tx + 61, ty + 17], `Scale 1:${scale}`, 3.2, { weight: 600, anchor: 'start', data: 'data-tb="scale"' });
+    const phaseNote = opts.phase ? (opts.phase.view === 'demolition' ? 'Demolition plan' : 'Proposed plan') : '';
+    const extra = [phaseNote, opts.levels && floor ? `Level ${floor.z >= 0 ? '+' : ''}${floor.z.toFixed(2)} m · height ${floor.height.toFixed(2)} m` : '', opts.note ?? ''].filter(Boolean).join(' · ');
+    S.text([tx + 3, extra ? ty + 24.4 : ty + 26.5], dateText(opts.date), 2.6, { anchor: 'start', data: 'data-tb="date"' });
+    if (extra) {
+      let nsz = 2.2;
+      while (nsz > 1.3 && textWidth(extra, nsz) > 55) nsz -= .1;
+      S.text([tx + 3, ty + 28.4], extra, nsz, { anchor: 'start', fill: THIN, data: 'data-tb="note"' });
+    }
+    S.text([tx + 61, ty + 25], `${sheet} ${orientation}`, 2.4, { anchor: 'start', data: 'data-tb="sheet"' });
+    S.text([tx + 61, ty + 28.3], `Dimensions in ${units}`, 2.2, { anchor: 'start', fill: THIN });
+    S.text([tx + TB[0] - 2, ty + 3.6], 'home-studio', 1.8, { anchor: 'end', fill: THIN });
     S.push('</g>');
-    for (let i = 0; i <= n; i++) S.text([sx + i * seg, sy - 1.3], String(i * unit), 2.2);
-    S.text([sx + n * seg + 2, sy + 1.5], 'm', 2.4, { anchor: 'start' });
-    S.text([sx, sy + 6], `1:${scale}`, 2.4, { anchor: 'start', weight: 600 });
-  }
 
-  if (elecLayer) {
-    const lx = FRAME + 22 + (scale === 50 ? 3 : 5) * (({ 50: 1, 100: 1, 200: 2, 500: 5 } as Record<number, number>)[scale] * K) + 12;
-    S.push(elecLayer.legend(lx, H - FRAME - STRIP, tx - 3 - lx, STRIP));
+    // north arrow and scale bar, in the bottom band left of the title block
+    const by = H - FRAME - STRIP / 2;
+    const nx = FRAME + 9;
+    if (layers.has('north')) {
+      S.push('<g data-layer="north">');
+      // true north on the sheet: up is the plan's +y, which points site.geo's bearing east of north (#406)
+      const north = house.site.geo?.north ?? 0, a = -north * Math.PI / 180;
+      const turn = north ? ` transform="rotate(${f2(-north)} ${nx} ${by + 1})"` : '';
+      S.push(`<g data-north=""${turn}><circle cx="${nx}" cy="${by + 1}" r="5.5" fill="none" stroke="${INK}" stroke-width=".25"/>` +
+      `<path d="M${nx} ${by - 5.5} L${nx + 2.6} ${by + 4} L${nx} ${by + 2.4} L${nx - 2.6} ${by + 4} Z" fill="${INK}"/></g>`);
+      // the letter stays upright, past the arrow's tip
+      S.text(north ? [nx + 8.2 * Math.sin(a), by + 2 - 8.2 * Math.cos(a)] : [nx, by - 7.2], 'N', 3, { weight: 700 });
+      S.push('</g>');
+    }
+    if (layers.has('scalebar')) {
+      const unit = ({ 50: 1, 100: 1, 200: 2, 500: 5 } as Record<number, number>)[scale], n = scale === 50 ? 3 : 5;
+      const sx = FRAME + 22, sy = by - .8, seg = unit * K;
+      S.push(`<g data-layer="scalebar"><g data-scalebar="${unit}" data-scalebar-mm="${f2(seg)}">`);
+      for (let i = 0; i < n; i++) S.push(`<rect x="${f2(sx + i * seg)}" y="${sy}" width="${f2(seg)}" height="1.6" fill="${i % 2 ? '#fff' : INK}" stroke="${INK}" stroke-width=".2"/>`);
+      S.push('</g>');
+      for (let i = 0; i <= n; i++) S.text([sx + i * seg, sy - 1.3], String(i * unit), 2.2);
+      S.text([sx + n * seg + 2, sy + 1.5], 'm', 2.4, { anchor: 'start' });
+      S.text([sx, sy + 6], `1:${scale}`, 2.4, { anchor: 'start', weight: 600 });
+      S.push('</g>');
+    }
+
+    if (elecLayer) {
+      const lx = FRAME + 22 + (scale === 50 ? 3 : 5) * (({ 50: 1, 100: 1, 200: 2, 500: 5 } as Record<number, number>)[scale] * K) + 12;
+      S.push(elecLayer.legend(lx, H - FRAME - STRIP, tx - 3 - lx, STRIP));
+    }
   }
 
   const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${W}mm" height="${H}mm" viewBox="0 0 ${W} ${H}" font-family="sans-serif" ` +
-    `data-scale="${scale}" data-sheet="${sheet}" data-orientation="${orientation}">\n` +
+    `data-scale="${scale}" data-sheet="${sheet}" data-orientation="${orientation}"${opts.preset ? ` data-preset="${esc(opts.preset)}"` : ''}${bare ? ' data-bare=""' : ''}>\n` +
     `<title>${esc(`${title} · ${floorName} · 1:${scale}`)}</title>\n${S.parts.join('\n')}\n</svg>\n`;
   const fileName = [slug(title) || 'house', slug(site ? 'site' : floor!.id) || 'floor', ...(elec ? ['electrical'] : []), '1', String(scale), sheet.toLowerCase()].join('-');
   return { svg, width: W, height: H, sheet, orientation, scale, floor: site ? 'site' : floor!.id, floorName, title, fileName, toSheet, boxes, ...(plan ? { dims: plan, dimsDropped: dropped } : {}) };

@@ -13,7 +13,7 @@ import { itemFootprint } from '../app/plan-items.ts';
 import { CATALOGUE } from '../app/catalogue.ts';
 import { wallIds } from '../cli/render-marks.ts';
 import type { DrawingScale, Orientation, SheetSize, Units } from './drawing.ts';
-import { INK, Ink, LW, THIN, esc, f2, frame, place, slug, svgDoc, type Pt } from './sheet.ts';
+import { INK, Ink, LW, THIN, esc, f2, frame, place, placeBare, slug, svgDoc, type Pt } from './sheet.ts';
 
 export type Face = 'inner' | 'outer' | 'left' | 'right';
 export interface ElevationOptions {
@@ -21,6 +21,7 @@ export interface ElevationOptions {
   floor?: string;
   sheet?: SheetSize; scale?: DrawingScale; orientation?: Orientation;
   title?: string; date?: Date | string; units?: Units; note?: string;
+  bare?: boolean;            // only the drawing at `scale` (required), no frame or title block (#230)
 }
 /** x: metres from the face's left end as seen; z: metres above the floor. */
 export interface ElevationDrawing {
@@ -134,7 +135,7 @@ export function elevationSvg(house: House, raw: unknown, wallId: string, opts: E
   const units = opts.units ?? 'mm', sheet = opts.sheet ?? 'A3', title = opts.title ?? (house.name || 'House');
   const R = { n: 16, e: 30, s: 20, w: 24 };
   const name = `Elevation ${id} · ${face} face`;
-  const P = place(length, zTop - zBot, R, { sheet, scale: opts.scale, orientation: opts.orientation }, `Elevation of ${id}`);
+  const P = opts.bare ? placeBare(length, zTop - zBot, R, opts.scale) : place(length, zTop - zBot, R, { sheet, scale: opts.scale, orientation: opts.orientation }, `Elevation of ${id}`);
   const K = P.k, dw = length * K, dh = (zTop - zBot) * K;
   const ox = P.x0 + R.w + ((P.x1 - P.x0) - R.w - R.e - dw) / 2, oy = P.y0 + R.n + ((P.y1 - P.y0) - R.n - R.s - dh) / 2;
   const X = (x: number) => ox + x * K, Y = (z: number) => oy + (zTop - z) * K;
@@ -179,8 +180,8 @@ export function elevationSvg(house: House, raw: unknown, wallId: string, opts: E
   if (items.length) S.vChain([Y(0), ...items.flatMap((i) => [Y(i.z0), Y(i.z1)])], X(length) + (points.length ? 16 : 8), K, units, { from: X(length), key: 'item-heights' });
 
   const seen = { n: 'north', s: 'south', e: 'east', w: 'west' }[side];
-  frame(S, P, { sheet, title, subject: name, note: [`${f.name || f.id} · seen from the ${seen} · heights above the floor`, ...notes, opts.note ?? ''].filter(Boolean).join(' · '), date: opts.date, units });
-  const svg = svgDoc(P, sheet, `${title} · ${name} · 1:${P.scale}`, S.parts, ` data-elevation="${esc(id)}" data-face-side="${face}"`);
+  if (!opts.bare) frame(S, P, { sheet, title, subject: name, note: [`${f.name || f.id} · seen from the ${seen} · heights above the floor`, ...notes, opts.note ?? ''].filter(Boolean).join(' · '), date: opts.date, units });
+  const svg = svgDoc(P, sheet, `${title} · ${name} · 1:${P.scale}`, S.parts, ` data-elevation="${esc(id)}" data-face-side="${face}"`, !!opts.bare);
   const fileName = [slug(title) || 'house', 'elevation', slug(id) || 'wall', face, '1', String(P.scale), sheet.toLowerCase()].join('-');
   return {
     svg, width: P.W, height: P.H, sheet, orientation: P.orientation, scale: P.scale, title, name, fileName,

@@ -7,6 +7,7 @@ import type { House } from '../core/spec.ts';
 import { schedules, SCHEDULE_IDS, type Schedule } from '../core/schedules.ts';
 import { DEFAULT_LAYERS, DrawingFitError, SHEETS, drawingSvg, textWidth, type DrawingLayer, type DrawingScale, type SheetSize } from './drawing.ts';
 import { svgsToPdf } from './pdf.ts';
+import { presetOptions } from './presets.ts';
 import type { PhaseMarks, Renovation } from '../core/renovation.ts';
 import { sectionSvg } from './section.ts';
 import { elevationFaces, elevationSvg } from './elevation.ts';
@@ -28,6 +29,10 @@ export interface DrawingSetOptions {
   /** Also a page per section cut (house.sections) and per wall face with electrical points or things against it
    *  (#221), after the floor pages. Off by default. Elevations need `raw` for wall ids. */
   sections?: boolean;
+  /** The floor pages' drawing preset (#228; default the set's own: the drawing with room sizes), and `layers`
+   *  (`+dims,-furniture`) on top of it. Electrical pages use the electrical preset. */
+  preset?: string;
+  layers?: string;
 }
 export interface SetPage { kind: 'floor' | 'site' | 'schedules' | 'demolition' | 'proposed' | 'electrical' | 'section' | 'elevation'; name: string; scale?: DrawingScale; reason?: string }
 export interface DrawingSet { pdf: Uint8Array; pages: SetPage[]; svgs: string[] }   // svgs: each page's SVG, in page order
@@ -70,12 +75,10 @@ function schedulePages(list: Schedule[], paper: SheetSize, title: string, date: 
   return pages;
 }
 
-/** Under an electrical plan: the rooms, walls and names, as `drawing --electrical` draws it. */
-const ELECTRICAL_LAYERS: DrawingLayer[] = ['rooms', 'walls', 'labels', 'north', 'scalebar'];
-
 export function drawingSet(house: House, o: DrawingSetOptions = {}): DrawingSet {
   const paper = o.paper ?? 'A3', want = o.scale ?? 50;
-  const layers: DrawingLayer[] = [...DEFAULT_LAYERS, 'sizes'];
+  const look = o.preset ? presetOptions(o.preset, o.layers) : { layers: o.layers ? presetOptions('drawing', o.layers).layers : [...DEFAULT_LAYERS, 'sizes'] as DrawingLayer[] };
+  const elecLook = presetOptions('electrical');
   const date = o.date ?? new Date().toISOString().slice(0, 10);
   const svgs: string[] = [], pages: SetPage[] = [];
   type Page = { id: string; kind: SetPage['kind']; house: House; phase?: { view: 'demolition' | 'proposed'; marks: PhaseMarks } };
@@ -93,7 +96,7 @@ export function drawingSet(house: House, o: DrawingSetOptions = {}): DrawingSet 
   }
   for (const { id, kind, house: h, phase } of ids) {
     const elec = kind === 'electrical';
-    const base = { floor: id, sheet: paper, layers: elec ? ELECTRICAL_LAYERS : layers, title: o.title, date, units: o.units, levels: kind !== 'site', phase, electrical: elec };
+    const base = { ...(elec ? elecLook : look), floor: id, sheet: paper, title: o.title, date, units: o.units, levels: kind !== 'site', phase, electrical: elec || (kind !== 'site' && !!(look as { electrical?: boolean }).electrical) };
     let reason: string | undefined, d;
     try { d = drawingSvg(h, { ...base, scale: want }); }
     catch (e) {

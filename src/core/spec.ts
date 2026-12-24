@@ -527,6 +527,7 @@ export interface House {
   views?: import('../viewer/contract.ts').SavedView[];   // saved views, project scope (#258); only when the file has any
   paths?: import('./views.ts').WalkPath[];               // walkthroughs over them (#258)
   sections?: import('./sections.ts').SectionCut[];       // section cuts (A8, #221); only when the file has any
+  sheets?: import('./sheets.ts').SheetSpec[];           // drawing sheets (B7, #230); only when the file has any
   ha_sensors?: import('./spatial-sensors.ts').SensorDef[];   // user-defined spatial aggregate sensors (O5, #320); absent: none
   ha_entities?: import('./derived-entities.ts').HaEntitiesSpec;   // opt-in model-derived HA entities (K8, #285); absent: none
   installs?: import('./installs.ts').InstallRecord[];   // installation histories (#319); only when the file has any

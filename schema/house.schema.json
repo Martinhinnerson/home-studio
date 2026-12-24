@@ -2638,6 +2638,27 @@
     "depth": {"type": "number", "exclusiveMinimum": 0, "description": "how far past the cut walls are drawn in view, metres (default 4)"}
    }}
   },
+  "sheets": {
+   "type": "array",
+   "description": "drawing sheets (B7, #230): a paper size with a number and title, and views placed at a fixed scale; `home-studio sheets` exports them",
+   "items": {"type": "object", "required": ["views"], "additionalProperties": false, "properties": {
+    "id": {"type": "string", "minLength": 1}, "number": {"type": ["string", "number"]}, "title": {"type": "string"},
+    "size": {"enum": ["A4", "A3", "A2", "A1"], "description": "default A3"},
+    "orientation": {"enum": ["landscape", "portrait"], "description": "default landscape"},
+    "views": {"type": "array", "items": {"type": "object", "required": ["view", "scale"], "additionalProperties": false, "properties": {
+     "view": {"enum": ["plan", "section", "elevation"]},
+     "floor": {"type": "string", "description": "plan: a floor id or site; elevation: the wall's floor"},
+     "section": {"type": "string", "description": "section: the cut's id in sections"},
+     "wall": {"type": "string", "description": "elevation: a wall id or place"},
+     "face": {"enum": ["inner", "outer", "left", "right"]},
+     "preset": {"enum": ["drawing", "furnished", "technical", "presentation", "electrical"], "description": "plan: the drawing preset (#228), default drawing"},
+     "layers": {"type": "string", "description": "plan: layer overrides on the preset, e.g. +dims,-furniture"},
+     "scale": {"type": ["string", "number"], "description": "1:50, 1:100, 1:200 or 1:500"},
+     "at": {"type": "array", "items": {"type": "number"}, "minItems": 2, "maxItems": 2, "description": "the view's top-left corner, mm from the sheet's top-left"},
+     "title": {"type": "string"}
+    }}}
+   }}
+  },
   "ha_entities": {
    "type": "object",
    "description": "opt-in model-derived Home Assistant sensors (K8, #285); default none. Which values Studio computes for the HA integration",

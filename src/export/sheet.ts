@@ -116,6 +116,13 @@ export function place(w: number, h: number, r: Reserve, o: { sheet: SheetSize; s
   return { ...hit, ...areaOf(o.sheet, hit.orientation), k: 1000 / hit.scale };
 }
 
+/** A bare view (#230): a sheet exactly the drawing's size at `scale`, with `r` mm round it. */
+export function placeBare(w: number, h: number, r: Reserve, scale: DrawingScale | undefined): Placement {
+  if (!scale || !SCALES.includes(scale)) throw Error(`A bare view needs a scale: one of ${SCALES.map((s) => '1:' + s).join(', ')}`);
+  const k = 1000 / scale, W = w * k + r.w + r.e, H = h * k + r.n + r.s;
+  return { scale, orientation: 'landscape', W, H, x0: 0, y0: 0, x1: W, y1: H, k };
+}
+
 function dateText(d: Date | string | undefined): string {
   if (typeof d === 'string') return d;
   const t = d ?? new Date();
@@ -123,7 +130,9 @@ function dateText(d: Date | string | undefined): string {
 }
 
 /** The frame, the title block and the scale bar, as on the plan sheets. */
-export function frame(S: Ink, p: Placement, o: { sheet: SheetSize; title: string; subject: string; note?: string; date?: Date | string; units: Units }) {
+export function frame(S: Ink, p: Placement, o: { sheet: SheetSize; title: string; subject: string; note?: string; date?: Date | string; units: Units;
+  /** the sheet's number, top right of the title block (#230) */ number?: string;
+  /** instead of `Scale 1:n`, e.g. 'Scales as shown'; with it no scale bar (each view has its own) */ scaleText?: string }) {
   const { W, H, scale } = p;
   S.push(`<rect x="${FRAME}" y="${FRAME}" width="${W - 2 * FRAME}" height="${H - 2 * FRAME}" fill="none" stroke="${INK}" stroke-width=".5"/>`);
   const tx = W - FRAME - TB[0], ty = H - FRAME - TB[1];
@@ -132,13 +141,15 @@ export function frame(S: Ink, p: Placement, o: { sheet: SheetSize; title: string
   S.line([tx, ty + 11], [tx + TB[0], ty + 11], .2);
   S.line([tx, ty + 20.5], [tx + TB[0], ty + 20.5], .2);
   S.line([tx + 58, ty + 11], [tx + 58, ty + TB[1]], .2);
+  const numW = o.number ? textWidth(o.number, 5, true) + 4 : 0;
+  if (o.number) S.text([tx + TB[0] - 3, ty + 8], o.number, 5, { weight: 700, anchor: 'end', data: 'data-tb="number"' });
   let tsz = 4.6;
-  while (tsz > 2.6 && textWidth(o.title, tsz, true) > TB[0] - 6) tsz -= .2;
+  while (tsz > 2.6 && textWidth(o.title, tsz, true) > TB[0] - 6 - numW) tsz -= .2;
   S.text([tx + 3, ty + 7.4], o.title, tsz, { weight: 700, anchor: 'start', data: 'data-tb="title"' });
   let ssz = 3.4;
   while (ssz > 2 && textWidth(o.subject, ssz, true) > 53) ssz -= .1;
   S.text([tx + 3, ty + 17], o.subject, ssz, { weight: 600, anchor: 'start', data: 'data-tb="subject"' });
-  S.text([tx + 61, ty + 17], `Scale 1:${scale}`, 3.2, { weight: 600, anchor: 'start', data: 'data-tb="scale"' });
+  S.text([tx + 61, ty + 17], o.scaleText ?? `Scale 1:${scale}`, o.scaleText ? 2.8 : 3.2, { weight: 600, anchor: 'start', data: 'data-tb="scale"' });
   S.text([tx + 3, o.note ? ty + 24.4 : ty + 26.5], dateText(o.date), 2.6, { anchor: 'start', data: 'data-tb="date"' });
   if (o.note) {
     let nsz = 2.2;
@@ -147,22 +158,28 @@ export function frame(S: Ink, p: Placement, o: { sheet: SheetSize; title: string
   }
   S.text([tx + 61, ty + 25], `${o.sheet} ${p.orientation}`, 2.4, { anchor: 'start', data: 'data-tb="sheet"' });
   S.text([tx + 61, ty + 28.3], `Dimensions in ${o.units}`, 2.2, { anchor: 'start', fill: THIN });
-  S.text([tx + TB[0] - 2, ty + 3.6], 'home-studio', 1.8, { anchor: 'end', fill: THIN });
+  if (!o.number) S.text([tx + TB[0] - 2, ty + 3.6], 'home-studio', 1.8, { anchor: 'end', fill: THIN });
   S.push('</g>');
   // the scale bar, in the bottom band left of the title block
-  const by = H - FRAME - STRIP / 2;
+  if (!o.scaleText) scaleBar(S, FRAME + 8, H - FRAME - STRIP / 2 - .8, scale);
+}
+
+/** A scale bar for 1:`scale` with its left end at sheet mm (x, y): 3 or 5 segments of 1, 2 or 5 m, the
+ *  figures over it, `1:n` under it (`label` instead when given). Returns its width, mm. */
+export function scaleBar(S: Ink, sx: number, sy: number, scale: DrawingScale, label?: string): number {
   const unit = ({ 50: 1, 100: 1, 200: 2, 500: 5 } as Record<number, number>)[scale], n = scale === 50 ? 3 : 5;
-  const sx = FRAME + 8, sy = by - .8, seg = unit * p.k;
+  const seg = unit * 1000 / scale;
   S.push(`<g data-scalebar="${unit}" data-scalebar-mm="${f2(seg)}">`);
-  for (let i = 0; i < n; i++) S.push(`<rect x="${f2(sx + i * seg)}" y="${sy}" width="${f2(seg)}" height="1.6" fill="${i % 2 ? '#fff' : INK}" stroke="${INK}" stroke-width=".2"/>`);
+  for (let i = 0; i < n; i++) S.push(`<rect x="${f2(sx + i * seg)}" y="${f2(sy)}" width="${f2(seg)}" height="1.6" fill="${i % 2 ? '#fff' : INK}" stroke="${INK}" stroke-width=".2"/>`);
   S.push('</g>');
   for (let i = 0; i <= n; i++) S.text([sx + i * seg, sy - 1.3], String(i * unit), 2.2);
   S.text([sx + n * seg + 2, sy + 1.5], 'm', 2.4, { anchor: 'start' });
-  S.text([sx, sy + 6], `1:${scale}`, 2.4, { anchor: 'start', weight: 600 });
+  if (label !== '') S.text([sx, sy + 6], label ?? `1:${scale}`, 2.4, { anchor: 'start', weight: 600 });
+  return n * seg + 5;
 }
 
-export function svgDoc(p: Placement, sheet: SheetSize, title: string, body: string[], data = ''): string {
-  return `<svg xmlns="http://www.w3.org/2000/svg" width="${p.W}mm" height="${p.H}mm" viewBox="0 0 ${p.W} ${p.H}" font-family="sans-serif" ` +
-    `data-scale="${p.scale}" data-sheet="${sheet}" data-orientation="${p.orientation}"${data}>\n<title>${esc(title)}</title>\n` +
-    `<rect width="${p.W}" height="${p.H}" fill="#fff"/>\n${body.join('\n')}\n</svg>\n`;
+export function svgDoc(p: Placement, sheet: SheetSize, title: string, body: string[], data = '', bare = false): string {
+  return `<svg xmlns="http://www.w3.org/2000/svg" width="${f2(p.W)}mm" height="${f2(p.H)}mm" viewBox="0 0 ${f2(p.W)} ${f2(p.H)}" font-family="sans-serif" ` +
+    `data-scale="${p.scale}" data-sheet="${sheet}" data-orientation="${p.orientation}"${data}${bare ? ' data-bare=""' : ''}>\n<title>${esc(title)}</title>\n` +
+    (bare ? '' : `<rect width="${p.W}" height="${p.H}" fill="#fff"/>\n`) + `${body.join('\n')}\n</svg>\n`;
 }
