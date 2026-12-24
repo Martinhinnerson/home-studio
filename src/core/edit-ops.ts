@@ -324,7 +324,7 @@ export function moveWall(doc: HouseDocument, t: WallT, by: P2, detach = false, k
   const raw = doc.raw();
   const segments = detach || keepRooms ? null : wallSegments(doc, t.fi);
   let moved = [t.wi];
-  if (!detach) moved = moveWalls(doc, t.fi, [t.wi], by);
+  if (!detach) moved = moveWalls(doc, t.fi, [t.wi], acrossIfJoined(raw.floors[t.fi].walls ?? [], t.wi, by), [], true);
   else {
     const [a, b] = line(raw.floors[t.fi].walls[t.wi]);
     const before = floorIssues(house(doc), raw, t.fi);
@@ -392,8 +392,11 @@ function stretchJoint(walls: [P2, P2][], at: P2, by: P2, skip: Set<number>, move
 
 /** Translate several walls of a floor together (#209). Joints between them stay closed; the ends of other
  *  walls joined to them follow, and stems on them follow across. Walls in `fixed` never change (a locked
- *  wall): their joints open. A straight line of walls stays straight (heldJoints). */
-export function moveWalls(doc: HouseDocument, fi: number, wis: number[], by: P2, fixed: Iterable<number> = []) {
+ *  wall): their joints open. A straight line of walls stays straight (heldJoints). With `slide` (#397)
+ *  the walls keep the line they move to, and a neighbour keeps its direction: a joint slides along the
+ *  neighbour's line (or a host's) and a stem's end slides along the stem, so a diagonal wall slants
+ *  nothing. Without it everything joined is translated by `by` (group.move). */
+export function moveWalls(doc: HouseDocument, fi: number, wis: number[], by: P2, fixed: Iterable<number> = [], slide = false) {
   const raw = doc.raw();
   const walls: any[] = raw.floors[fi].walls ?? [];
   const before = floorIssues(house(doc), raw, fi);
@@ -403,19 +406,39 @@ export function moveWalls(doc: HouseDocument, fi: number, wis: number[], by: P2,
   const moves = new Map<number, EndMove>();
   const add = (p: P2, d: P2): P2 => [p[0] + d[0], p[1] + d[1]];
   for (const wi of own) { const [a, b] = line(walls[wi]); moves.set(wi, { from: add(a, by), to: add(b, by), keep: true }); }
+  // with slide: where each moved end goes when it slides along the neighbours' line instead
+  const slid = new Map<string, P2>();
+  if (slide) for (const wi of own) {
+    const [a, b] = lines[wi];
+    for (const [end, e] of [['from', a], ['to', b]] as const) {
+      const at = slideJoint(lines, own, wi, e, by, held);
+      if (at) { slid.set(String(e), at); moves.set(wi, { ...moves.get(wi), [end]: at }); }
+    }
+  }
   const stems = new Map<string, () => void>();
   for (const wi of own) {
     const [a, b] = line(walls[wi]);
     const L = dist(a, b), dir: P2 = [(b[0] - a[0]) / L, (b[1] - a[1]) / L];
     const across = by[0] * -dir[1] + by[1] * dir[0], shift: P2 = [-dir[1] * across, dir[0] * across];
+    const moved: [P2, P2] = [add(a, by), add(b, by)];
     walls.forEach((w, k) => {
       if (stay.has(k)) return;
       const [p, q] = line(w);
       for (const [end, e] of [['from', p], ['to', q]] as const) {
         const set = (d: P2) => moves.set(k, { ...moves.get(k), [end]: add(e, d) });
-        if (dist(e, a) < 0.005 || dist(e, b) < 0.005) { if (!held.some((h) => dist(h, e) < 0.005)) set(by); stems.delete(`${k}:${end}`); continue; }
+        const to = (at: P2) => moves.set(k, { ...moves.get(k), [end]: at });
+        if (dist(e, a) < 0.005 || dist(e, b) < 0.005) {
+          const s = slid.get(String(dist(e, a) < 0.005 ? a : b));
+          if (s) to(s); else if (!held.some((h) => dist(h, e) < 0.005)) set(by);
+          stems.delete(`${k}:${end}`);
+          continue;
+        }
         const u = (e[0] - a[0]) * dir[0] + (e[1] - a[1]) * dir[1], d = Math.abs((e[0] - a[0]) * dir[1] - (e[1] - a[1]) * dir[0]);
-        if (d < 0.005 && u > 0.005 && u < L - 0.005 && !moves.get(k)?.[end]) stems.set(`${k}:${end}`, () => set(shift));
+        if (d < 0.005 && u > 0.005 && u < L - 0.005 && !moves.get(k)?.[end]) {
+          // a stem keeps its direction: its end goes along it to the wall's new line
+          const along = slide ? meet(e, unitOf([p, q]), moved[0], dir) : null;
+          stems.set(`${k}:${end}`, () => (along ? to(along) : set(shift)));
+        }
       }
     });
   }
@@ -426,9 +449,49 @@ export function moveWalls(doc: HouseDocument, fi: number, wis: number[], by: P2,
     const [p, q] = line(walls[k]);
     if (dist([m.from[0] - p[0], m.from[1] - p[1]], [m.to[0] - q[0], m.to[1] - q[1]]) < 1e-6) m.keep = true;
   }
+  if (slide) for (const [k, m] of moves) {               // a neighbour that slid past its other end would turn round
+    if (own.has(k) || !(m.from && m.to ? false : m.from || m.to)) continue;
+    const [p, q] = lines[k], np = m.from ?? p, nq = m.to ?? q;
+    if ((nq[0] - np[0]) * (q[0] - p[0]) + (nq[1] - np[1]) * (q[1] - p[1]) < 0) throw new OpError(`the wall would move past the far end of ${wallSrc(raw, { fi, wi: k })}`);
+  }
   applyEnds(doc, fi, moves);
   guard(doc, before, fi);
   return [...moves.keys()];
+}
+
+const unitOf = (l: [P2, P2]): P2 => { const L = dist(l[0], l[1]) || 1; return [(l[1][0] - l[0][0]) / L, (l[1][1] - l[0][1]) / L]; };
+const crossOf = (u: P2, v: P2) => u[0] * v[1] - u[1] * v[0];
+/** Where the line through p along d meets the line through q along e (unit directions); null when they
+ *  are near parallel (under about 6 degrees). */
+function meet(p: P2, d: P2, q: P2, e: P2): P2 | null {
+  const s = crossOf(d, e);
+  if (Math.abs(s) < 0.1) return null;
+  const t = ((q[0] - p[0]) * e[1] - (q[1] - p[1]) * e[0]) / s;
+  return [p[0] + d[0] * t, p[1] + d[1] * t];
+}
+
+/** Where end `at` of moving wall `wi` goes so its neighbours keep their direction (#397): on the wall's
+ *  new line where it meets the line of the walls joined there (or the wall it stands on). Null (translate
+ *  by `by`) when it slides along itself, the joint is held, another moving wall turns there, or the
+ *  neighbours there do not lie on one line. */
+function slideJoint(lines: [P2, P2][], own: Set<number>, wi: number, at: P2, by: P2, held: P2[]): P2 | null {
+  if (runsAlong(lines[wi], by) || held.some((h) => dist(h, at) < 0.005)) return null;
+  const d0 = unitOf(lines[wi]);
+  if ([...own].some((k) => k !== wi && lines[k].some((p) => dist(p, at) < 0.005) && Math.abs(crossOf(d0, unitOf(lines[k]))) > 0.01)) return null;
+  const dirs = lines.flatMap((l, k) => (!own.has(k) && (l.some((p) => dist(p, at) < 0.005) || touches(l, at)) ? [unitOf(l)] : []));
+  if (!dirs.length || dirs.some((d) => Math.abs(crossOf(d, dirs[0])) > 0.01)) return null;
+  return meet([at[0] + by[0], at[1] + by[1]], d0, at, dirs[0]);
+}
+
+/** A wall dragged by `by` that is joined to others moves only across itself (#397): the part along it
+ *  would pull its neighbours askew. A free wall moves as dragged. */
+function acrossIfJoined(walls: any[], wi: number, by: P2): P2 {
+  const lines: [P2, P2][] = walls.map(line), l = lines[wi];
+  if (runsAlong(l, by)) return by;
+  const joined = lines.some((o, k) => k !== wi && (l.some((p) => touches(o, p)) || o.some((p) => touches(l, p))));
+  if (!joined) return by;
+  const d = unitOf(l), n: P2 = [-d[1], d[0]], s = by[0] * n[0] + by[1] * n[1];
+  return [n[0] * s, n[1] * s];
 }
 
 
@@ -961,7 +1024,7 @@ export function moveRoomSide(doc: HouseDocument, t: RoomT, sides: SideMove[], ke
     return { wis, by: e.by };
   });
   const moved = new Set<number>();
-  for (const s of steps) if (s.wis.length) for (const wi of moveWalls(doc, t.fi, s.wis, s.by)) moved.add(wi);
+  for (const s of steps) if (s.wis.length) for (const wi of moveWalls(doc, t.fi, s.wis, s.by, [], true)) moved.add(wi);
   // keepWalls: this room's own lines only. Otherwise the moved walls, and the open sides as lines.
   const changed = keepWalls ? writeRooms(doc, t.fi, open, undefined, t.ri) : writeRooms(doc, t.fi, [...wallMoves(doc, t.fi, segments), ...open]);
   return { id: t.key, walls: [...moved].sort((a, b) => a - b).map((wi) => wallSrc(raw, { fi: t.fi, wi })), rooms: [], ...changed };

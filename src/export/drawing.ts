@@ -28,11 +28,11 @@ export type Units = 'mm' | 'm';
  *  furniture symbols (site: outdoor things); labels: room names (site: feature names); areas: room areas;
  *  dims: the outer dimension chains; openings: widths of the inner openings; codes: door/window codes
  *  (D1, W1, as in the measurement list); grid: a metre grid under the plan; north: the north arrow;
- *  scalebar: the scale bar. The frame and the title block are always there. */
-export type DrawingLayer = 'rooms' | 'walls' | 'furniture' | 'labels' | 'areas' | 'dims' | 'openings' | 'codes' | 'grid' | 'north' | 'scalebar';
-export const DRAWING_LAYERS: DrawingLayer[] = ['rooms', 'walls', 'furniture', 'labels', 'areas', 'dims', 'openings', 'codes', 'grid', 'north', 'scalebar'];
+ *  scalebar: the scale bar; sizes: a rectangular room's inner width x depth under its area (off by default). The frame and the title block are always there. */
+export type DrawingLayer = 'rooms' | 'walls' | 'furniture' | 'labels' | 'areas' | 'dims' | 'openings' | 'codes' | 'grid' | 'north' | 'scalebar' | 'sizes';
+export const DRAWING_LAYERS: DrawingLayer[] = ['rooms', 'walls', 'furniture', 'labels', 'areas', 'dims', 'openings', 'codes', 'grid', 'north', 'scalebar', 'sizes'];
 /** On unless asked for: the grid and the codes are extras. */
-export const DEFAULT_LAYERS: DrawingLayer[] = DRAWING_LAYERS.filter((l) => l !== 'grid' && l !== 'codes');
+export const DEFAULT_LAYERS: DrawingLayer[] = DRAWING_LAYERS.filter((l) => l !== 'grid' && l !== 'codes' && l !== 'sizes');
 
 export interface DrawingOptions {
   floor?: string;            // a floor id, or 'site'; default the first floor
@@ -309,6 +309,22 @@ function floorChains(f: Floor, chained: Set<string>): Chain[] {
   return out;
 }
 
+/** The building (walls, rooms, stairs) with the furniture drawn at or next to it. Outdoor lamps, garden items and the
+ *  like far from the walls would only shrink the plan on the sheet (planBounds counts devices and their symbols too). */
+function buildingBounds(f: Floor): Rect {
+  const core = [...f.walls.map((w) => w.rect), ...f.rooms.flatMap((r) => r.rects ?? []), ...f.stairs.map((s) => s.rect)];
+  if (!core.length) return planBounds(f);
+  const u = (bs: Rect[]): Rect => [Math.min(...bs.map((b) => b[0])), Math.min(...bs.map((b) => b[1])), Math.max(...bs.map((b) => b[2])), Math.max(...bs.map((b) => b[3]))];
+  const c = u(core), M = 1;
+  const near = (b: Rect) => b[0] >= c[0] - M && b[1] >= c[1] - M && b[2] <= c[2] + M && b[3] <= c[3] + M;
+  const boxes = [...core];
+  for (const i of f.furniture) {
+    const b: Rect | undefined = i.rect ?? (i.at ? [i.at[0] - .5, i.at[1] - .5, i.at[0] + .5, i.at[1] + .5] : undefined);
+    if (b && near(b)) boxes.push(b);
+  }
+  return u(boxes);
+}
+
 export function drawingSvg(house: House, opts: DrawingOptions = {}): Drawing {
   const sheet = opts.sheet ?? 'A3';
   if (!SHEETS[sheet]) throw Error(`Sheet '${sheet}': use A4 or A3`);
@@ -331,7 +347,7 @@ export function drawingSvg(house: House, opts: DrawingOptions = {}): Drawing {
     const xs = [px0, fp[0], fp[2], px1].sort((a, b) => a - b), ys = [py0, fp[1], fp[3], py1].sort((a, b) => a - b);
     if (dims) chains = [{ side: 's', row1: xs, row2: [px0, px1] }, { side: 'w', row1: ys, row2: [py0, py1] }];
   } else {
-    ext = planBounds(floor!);
+    ext = buildingBounds(floor!);
     if (dims) chains = floorChains(floor!, chained);
   }
   const has = (s: Side) => chains.some((c) => c.side === s);
@@ -412,21 +428,25 @@ export function drawingSvg(house: House, opts: DrawingOptions = {}): Drawing {
   }
 
   // room names and areas (floors), feature and thing names (site)
-  if (layers.has('labels') || layers.has('areas')) {
+  if (layers.has('labels') || layers.has('areas') || layers.has('sizes')) {
     if (!site) {
-      const names = layers.has('labels'), areas = layers.has('areas');
+      const names = layers.has('labels'), areas = layers.has('areas'), sizes = layers.has('sizes');
       for (const room of floor!.rooms) {
         const g = roomGeometry(room), at = toSheet(g.label as P);
         const name = room.name || room.key, roomW = (g.bounds[2] - g.bounds[0]) * K - 2, areaText = `${g.area.toFixed(1)} m²`;
+        const bw = g.bounds[2] - g.bounds[0], bh = g.bounds[3] - g.bounds[1];
+        const sizeText = sizes && Math.abs(bw * bh - g.area) < 0.005 * Math.max(1, g.area) ? `${lengthText(bw, units)} × ${lengthText(bh, units)}` : '';
         let size = 3 * ts;
         while (size > 1.6 && textWidth(name, size, true) > roomW) size -= .1;
         const usable = headroom?.areas.get(room.key), usableText = usable === undefined ? '' : `≥ 1.9 m: ${usable.toFixed(1)} m²`;
-        const plate = Math.max(names ? textWidth(name, size, true) : 0, areas ? textWidth(areaText, size * .8) : 0, textWidth(usableText, size * .7)) + 2;
-        const top = names ? at[1] - size * 1.05 : at[1] - size * .5, h = (names && areas ? size * 2.35 : names ? size * 1.4 : size * 1.1) + (usableText ? size * .9 : 0);
+        const plate = Math.max(names ? textWidth(name, size, true) : 0, areas ? textWidth(areaText, size * .8) : 0, textWidth(usableText, size * .7), textWidth(sizeText, size * .7)) + 2;
+        const top = names ? at[1] - size * 1.05 : at[1] - size * .5, h = (names && areas ? size * 2.35 : names ? size * 1.4 : size * 1.1) + (sizeText ? size * .9 : 0) + (usableText ? size * .9 : 0);
         S.push(`<rect x="${f2(at[0] - plate / 2)}" y="${f2(top)}" width="${f2(plate)}" height="${f2(h)}" rx=".6" fill="#fff" fill-opacity=".85"/>`);
         if (names) S.text([at[0], at[1] - size * .1], name, size, { weight: 700, halo: true, data: `data-room="${esc(room.key)}"` });
         if (areas) S.text([at[0], at[1] + (names ? size * 1.05 : size * .3)], areaText, size * .8, { halo: true, data: `data-area="${esc(room.key)}"` });
-        if (usableText) S.text([at[0], at[1] + (names ? size * 1.95 : size * 1.2)], usableText, size * .7, { halo: true, data: `data-headroom-area="${esc(room.key)}"` });
+        const sizeY = at[1] + (names ? size * 1.95 : size * 1.2);
+        if (sizeText) S.text([at[0], sizeY], sizeText, size * .7, { halo: true, data: `data-size="${esc(room.key)}"` });
+        if (usableText) S.text([at[0], sizeY + (sizeText ? size * .9 : 0)], usableText, size * .7, { halo: true, data: `data-headroom-area="${esc(room.key)}"` });
       }
     } else if (layers.has('labels')) {
       // names that fit: the house first, then the larger features and things; a name that would

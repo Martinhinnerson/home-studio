@@ -29,6 +29,8 @@ const USAGE = `usage:
   home-studio inspect <house.yaml> [filters]  (inspect --help for examples)
   home-studio query   <house.yaml> <contents|near|clearance|violations|ground|profile> ...  (query --help)
   home-studio palette <import|list|search|remove> ...  (palette --help)
+  home-studio new     <Name.hstudio|house.yaml> [--template villa] [--width 10 --depth 8 --storeys 2 --roof gable --bedrooms 3 ...]  (new --help)
+  home-studio templates [--json]  (villa, two-storey, hillside, apartment, cottage, garage, empty and their parameters)
   home-studio project new <Name.hstudio> [--name N] [--from house.yaml] | info <path> [--json]  (a project folder; project --help)
   home-studio project migrate <house.yaml> [--to Name.hstudio] [--dry-run] [--move] | unmigrate <Name.hstudio> [--to DIR]
   home-studio pack    <house.yaml|folder> [--out x.hstudio] [--private] [--history]  /  unpack <x.hstudio> [--out DIR] [--force]
@@ -109,7 +111,7 @@ async function load(path: string, strict = false) {
 }
 
 /** Commands that take a folder as a folder; every other command reads a project folder argument as its house file. */
-const FOLDER_AWARE = new Set(['mcp', 'pack', 'unpack', 'task', 'library', 'project']);
+const FOLDER_AWARE = new Set(['mcp', 'pack', 'unpack', 'task', 'library', 'project', 'new', 'templates']);
 
 async function main() {
   const [cmd, ...rest] = process.argv.slice(2);
@@ -125,6 +127,8 @@ async function main() {
   if (cmd === 'marks') { process.exitCode = await (await import('./mark-refs.ts')).runMarks(rest); return; }
   if (cmd === 'preview') return (await import('./preview.ts')).runPreview(rest);
   if (cmd === 'palette') { process.exitCode = await (await import('./palette.ts')).runPalette(rest); return; }
+  if (cmd === 'new') { process.exitCode = await (await import('./new.ts')).runNew(rest); return; }
+  if (cmd === 'templates') { process.exitCode = (await import('./new.ts')).runTemplates(rest); return; }
   if (cmd === 'project') { process.exitCode = await (await import('./project.ts')).runProject(rest); return; }
   if (cmd === 'pack' || cmd === 'unpack') { process.exitCode = await (await import('./archive.ts')).runArchive(cmd, rest); return; }
   if (cmd === 'assets' || cmd === 'relink') { process.exitCode = await (await import('./assets.ts')).runAssets(cmd, rest); return; }
@@ -161,6 +165,7 @@ async function main() {
   if (cmd === 'query') return (await import('./query.ts')).runQuery(rest);
   if (cmd === 'inspect') return (await import('./inspect.ts')).runInspect(rest);
   if (cmd === 'drawing') return (await import('./drawing.ts')).runDrawing(rest);
+  if (cmd === 'drawings') { process.exitCode = await (await import('./drawings.ts')).runDrawings(rest); return; }
   if (cmd === '--help') return console.log(USAGE);
   const { pos, opt } = args(rest);
   if (!cmd || !pos[0]) { console.log(USAGE); process.exit(cmd ? 1 : 0); }

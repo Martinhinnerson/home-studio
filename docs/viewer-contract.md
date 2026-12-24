@@ -109,6 +109,7 @@ A floor with build-up layers (a floor's, a room's or a zone's `buildup`, docs/fo
 
 ## 3. Versioning
 
+- **Current version: 1.8.0** (API 1). `bun run release:viewer` fails when this line and `src/viewer/index.ts` disagree: bump both together.
 - `VIEWER_API` (now 1) is the contract's major version. Removing or renaming a member, changing what it means or changing the shape of an event bumps it. A host checks `mod.apiVersion === 1` and shows a clear error otherwise.
 - Additions such as a new optional option, feature, event or status are minor. They must be safe to ignore: unknown options are ignored, and hosts ignore unknown events.
 - `version` is the module's semver: minor for additions, patch for fixes. `twin.json` keys may only grow. A removed key bumps the API.
@@ -138,6 +139,8 @@ A floor with build-up layers (a floor's, a room's or a zone's `buildup`, docs/fo
 - `viewer.core` (the `HouseCore`) and `ext` (`HOST_NAMES`, `CORE_NAMES`, `internals`: icons, floor labels, `siteFrom`, graphics prefs; `addWords`, `languageFromHass`) are the extension point. It is for ha-house3d only and is not versioned by `VIEWER_API`; Studio and tests use only v1. A panel that needs something new from the scene uses a core name; a new name in the ported code goes into one of the two lists (regenerate them with the split's `names.ts`, or edit by hand).
 
 **The card's adapters.** States: `HassStates` over `hass.states` (an event per new `hass`, `changed` by object identity; `live`, `disconnected` on the connection's events, `simulated` when `hass.simulated` is set, as preview.html does). Actions: `light.toggle` and `switch.toggle` through the card's `_callService` (view-only → `denied`). Register: over the info panel's `house3d/*` register once it loads. Requests: `hass-more-info` and `location-changed`. `place` from `hass.config`; the composed hass also carries `callWS`, `user` and `config` from the real one (`_hassBase`), for the panels. The card never disposes its viewer (as before: a card taken off the page only stops drawing).
+
+**Release.** `bun run release:viewer` builds the viewer and the editor into `out/release/` with `manifest.json` (viewerVersion, apiVersion, contract, editorCommit, sha256 per file). ha-house3d takes that folder with `card/vendor.py` (checks apiVersion, copies, keeps the previous release for `--rollback`). The older two-step below still works.
 
 **Build and vendoring.** `bun run build:viewer` → `out/viewer/house-viewer.js` (one ES module, `three` and `three/*` external). `bun tools/viewer/vendor.ts <ha-house3d>/custom_components/home_studio/frontend/vendor` rewrites the imports to `./three.module.min.js` and `./GLTFLoader.js`-style add-ons, writes `house-viewer.js` and the README section (commit, version, apiVersion, sha256).
 

@@ -318,6 +318,14 @@ function patternTexture(p, fine) {
   return t;
 }
 
+// Does the material's colour differ from the pattern's main colour at all (#400)? Any visible difference
+// counts, so asphalt grey on a brown paver pattern is not ignored; the pattern's own colour keeps the default look.
+function differsFromPattern(p, own) {
+  if (!p.colors) return false;
+  const base = new THREE.Color(p.colors[0]);
+  return Math.abs(own.r - base.r) + Math.abs(own.g - base.g) + Math.abs(own.b - base.b) > 0.004;
+}
+
 // A pattern in another colour: every colour of it moved by how the material's colour differs from
 // the pattern's main colour (in linear light, per channel), so the shades between tiles stay.
 function recolor(p, target) {
@@ -1399,9 +1407,8 @@ export class HouseCore {
       let p = FLOOR_PATTERNS[name], key = name;
       // a material clearly another colour than its pattern's (red brick, terracotta tiles, a black fence ...):
       // the pattern is drawn again in that colour
-      const own = o.material.color, base = new THREE.Color(p.colors ? p.colors[0] : '#ffffff');
-      const far = !o.material.map && p.colors && Math.abs(own.r - base.r) + Math.abs(own.g - base.g) + Math.abs(own.b - base.b) > 0.3;
-      if (far) { p = recolor(p, own); key = name + '|' + own.getHexString(); }
+      const own = o.material.color;
+      if (!o.material.map && differsFromPattern(p, own)) { p = recolor(p, own); key = name + '|' + own.getHexString(); }
       // grass and lawn: the base, patches and specks take the material's colour (the same as the editor's, #148)
       if (p.draw === 'grass' && !o.material.map) { const q = grassFor(p, '#' + own.getHexString()); if (q !== p) { p = q; key = name + '|' + own.getHexString(); } }
       const tex = textures[key] || (textures[key] = patternTexture(p, !this._low));
@@ -6540,4 +6547,4 @@ void main() {
 }
 
 // what the card (its DOM and settings code, which stay in ha-house3d) uses from here
-export const internals = { THREE, ICONS, icon, FLOOR_LABELS, floorLabel, WX, TO_MS, siteFrom, b2t, OVERLAY_KEY, QUALITY_KEY, GFX_KEY, GFX_RES, gfxPrefs, autoQuality };
+export const internals = { THREE, ICONS, icon, FLOOR_LABELS, floorLabel, WX, TO_MS, siteFrom, b2t, OVERLAY_KEY, QUALITY_KEY, GFX_KEY, GFX_RES, gfxPrefs, autoQuality, recolor, differsFromPattern };

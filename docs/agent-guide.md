@@ -37,6 +37,15 @@ must only name files inside the folder: build and publish refuse others ("… is
 into assets/"). `pack` writes `Name-<date>.hstudio` and leaves `private/` and `history/` out unless `--private` /
 `--history`.
 
+**Templates (#308).** `hs new Name.hstudio --template villa [--width 14 --depth 9 --storeys 1 --storey-height 2.5
+--roof hip --pitch 22 --bedrooms 3 --plot-width 32 --plot-depth 30]` makes a project folder (a `.yaml` name: a loose
+file) from a starter: `villa`, `two-storey`, `hillside` (`--slope`, a terrain pad), `apartment` (no site, a balcony),
+`cottage`, `garage` (a detached garage and driveway, `--cars 1|2`) or `empty`. `hs templates [--json]` lists them with
+their parameters, defaults and ranges. Rooms sit either side of a corridor with a door each, windows on the outer
+walls, a U stair in the hall for more storeys; walls and openings get stable ids, nothing is bound to Home Assistant.
+What had to change to fit (a deeper house for the stair, fewer bedrooms) is printed as a note. The generator is
+`src/core/templates.ts` (`templates()`, `makeHouse(id, params, {name})`, `planHouse` with notes), node-free.
+
 ## 1. Inspect
 Start with the summary, never the file. It also gives the **revision** you need for every write.
 

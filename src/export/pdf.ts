@@ -226,7 +226,19 @@ function unitMm(v: string | undefined): number | null {
 export interface PdfOptions { title?: string }
 
 /** The SVG as a one-page vector PDF of the same physical size. */
-export function svgToPdf(svg: string, opt: PdfOptions = {}): Uint8Array {
+export function svgToPdf(svg: string, opt: PdfOptions = {}): Uint8Array { return svgsToPdf([svg], opt); }
+
+/** Several SVGs as one PDF, a page each (every page the size of its SVG). */
+export function svgsToPdf(svgs: string[], opt: PdfOptions = {}): Uint8Array {
+  if (!svgs.length) throw Error('svgsToPdf: no pages');
+  const gs = new Map<string, string>();     // alpha key -> name, shared by the pages
+  const pages = svgs.map((svg) => pageContent(svg, gs));
+  return assemble(pages, gs, opt);
+}
+
+interface PageOut { content: string; Wp: number; Hp: number }
+
+function pageContent(svg: string, gs: Map<string, string>): PageOut {
   const root = parseXml(svg).kids.find((k): k is El => typeof k !== 'string' && k.tag === 'svg');
   if (!root) throw Error('svgToPdf: no <svg> element');
   const vb = nums(root.attrs.viewBox ?? '');
@@ -237,7 +249,6 @@ export function svgToPdf(svg: string, opt: PdfOptions = {}): Uint8Array {
   const index = (e: El) => { if (e.attrs.id) ids.set(e.attrs.id, e); for (const k of e.kids) if (typeof k !== 'string') index(k); };
   index(root);
 
-  const gs = new Map<string, string>();     // alpha key -> name
   const alpha = (ca: number, CA: number) => {
     const key = `${n(ca)}/${n(CA)}`;
     if (!gs.has(key)) gs.set(key, `GS${gs.size}`);
@@ -364,20 +375,25 @@ export function svgToPdf(svg: string, opt: PdfOptions = {}): Uint8Array {
   };
   for (const k of root.kids) if (typeof k !== 'string') render(k, styled(DEFAULT, root.attrs));
 
-  // the file
-  const content = out.join('\n');
+  return { content: out.join('\n'), Wp, Hp };
+}
+
+function assemble(pageOuts: PageOut[], gs: Map<string, string>, opt: PdfOptions): Uint8Array {
   const objs: string[] = [];
   const add = (s: string) => { objs.push(s); return objs.length; };
-  const catalog = add(''), pages = add(''), page = add('');
+  const catalog = add(''), pages = add('');
   const f1 = add('<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding >>');
   const f2 = add('<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica-Bold /Encoding /WinAnsiEncoding >>');
   const gsDict = [...gs.entries()].map(([k, name]) => { const [ca, CA] = k.split('/'); return `/${name} << /Type /ExtGState /ca ${ca} /CA ${CA} >>`; }).join(' ');
-  const stream = add(`<< /Length ${content.length} >>\nstream\n${content}\nendstream`);
+  const res = `/Resources << /Font << /F1 ${f1} 0 R /F2 ${f2} 0 R >>${gsDict ? ` /ExtGState << ${gsDict} >>` : ''} >>`;
+  const pageIds: number[] = [];
+  for (const p of pageOuts) {
+    const stream = add(`<< /Length ${p.content.length} >>\nstream\n${p.content}\nendstream`);
+    pageIds.push(add(`<< /Type /Page /Parent ${pages} 0 R /MediaBox [0 0 ${n(p.Wp)} ${n(p.Hp)}] /Contents ${stream} 0 R ${res} >>`));
+  }
   const info = add(`<< /Producer (home-studio)${opt.title ? ' /Title ' + pdfStr(winAnsi(opt.title)) : ''} >>`);
   objs[catalog - 1] = `<< /Type /Catalog /Pages ${pages} 0 R >>`;
-  objs[pages - 1] = `<< /Type /Pages /Kids [${page} 0 R] /Count 1 >>`;
-  objs[page - 1] = `<< /Type /Page /Parent ${pages} 0 R /MediaBox [0 0 ${n(Wp)} ${n(Hp)}] /Contents ${stream} 0 R ` +
-    `/Resources << /Font << /F1 ${f1} 0 R /F2 ${f2} 0 R >>${gsDict ? ` /ExtGState << ${gsDict} >>` : ''} >> >>`;
+  objs[pages - 1] = `<< /Type /Pages /Kids [${pageIds.map((i) => `${i} 0 R`).join(' ')}] /Count ${pageIds.length} >>`;
   let pdf = '%PDF-1.4\n%\xe2\xe3\xcf\xd3\n';
   const offsets: number[] = [];
   objs.forEach((o, i) => { offsets.push(pdf.length); pdf += `${i + 1} 0 obj\n${o}\nendobj\n`; });

@@ -19,6 +19,7 @@
     "check": "bun src/cli/main.ts check",
     "build:app": "bun build src/app/index.html src/app/build-worker.ts --outdir out/app --target browser --splitting --entry-naming '[name].[ext]'",
     "build:site": "bun tools/site.ts",
+    "release:viewer": "bun tools/viewer/release.ts",
     "build:viewer": "bun build src/viewer/index.ts --format esm --target browser --external three --external 'three/*' --outfile out/viewer/house-viewer.js",
     "dev": "bun --hot src/app/server.ts",
     "studio": "HOME_STUDIO_HMR=0 PORT=${PORT:-5180} bun src/app/server.ts",
