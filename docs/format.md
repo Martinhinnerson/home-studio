@@ -74,6 +74,9 @@ itself: its effective target is `members` ∩ current matches. A new matching la
 include" and is not targeted until `confirm`; an element that was removed or stopped matching drops out at once. An
 authorized collection with no `members` targets nothing. A collection without `authorized` is a live query.
 
+A fixed list, such as a selection saved in the editor, is `filter: {ids: [...]}`: exactly those element ids, decorations
+included.
+
 Decorations: a light filter leaves decorative lights out unless it says `decorative: true` (`false` for none at all).
 A lamp is decorative when its `kind` is `string` (festoon lights) or it has `decoration: true` (`decoration: false`
 makes it an ordinary light). A lamp is outdoors (`place: outside`) when its `kind` is `lantern`, `bollard`, `string` or
@@ -514,7 +517,7 @@ plan_dimensions:
 
 The endpoints are distinct fixed coordinates in metres. The signed perpendicular offset is positive to the left when facing from `a` toward `b`. Moving a wall leaves these points in place. The editor saves the annotations with the house and omits them from the physical model and twin.
 
-Choose **Dimension**, click the endpoints and click again to place the line. Drag the line to adjust its offset, or select it with Dimension and press Delete. **Measure** remains temporary.
+Choose **Dimension**, click the endpoints and click again to place the line. Drag the line to adjust its offset, or select it with Dimension and press Delete. **Measure** remains temporary. When both clicks land on something a saved dimension can name (below), the tool saves a linked dimension instead, and `plan_dimensions` is left alone.
 
 ### Saved dimensions (associative)
 

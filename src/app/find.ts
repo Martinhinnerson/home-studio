@@ -1,0 +1,209 @@
+// Find in the house (#427): Ctrl/⌘+K or the magnifier in the top bar. A typed phrase ("lamps in the kitchen") shows
+// how it was read, asks when it is ambiguous, and lists the matches; choosing one selects it and brings it into view.
+// Rule-based matching (core/spatial-filter.ts, English and Swedish words): no AI, nothing is sent anywhere. The box
+// is where the action search (#217) can grow.
+import { addCollection, newId, savedFind } from './collection-data.ts';
+import { collectionsOf } from '../core/collections.ts';
+import { parseQuery, runFilter, type Element, type Filter, type Match, type Parsed, type Question } from '../core/spatial-filter.ts';
+import { questionKey, settle, type Ask } from './find-query.ts';
+import { elementName, elements, floorName, haStates, placeOf, roomName, setHooks, showMany, showOne, usesStates, type FindHooks } from './find-select.ts';
+import type { Editor } from './editor.ts';
+import type { House } from '../core/spec.ts';
+import { h } from './panel.ts';
+import { t, tn } from './i18n.ts';
+
+const MANY = 100;   // rows listed; "Select all" still takes every match
+
+const KINDS: Record<string, string> = {
+  window: t('Windows'), door: t('Doors'), opening: t('Openings'), lamp: t('Lamps'), sensor: t('Sensors'), room: t('Rooms'), device: t('Devices'),
+  furniture: t('Furniture'), outdoor: t('Outdoor things'), temperature: t('Temperature sensors'), humidity: t('Humidity sensors'),
+  motion: t('Motion sensors'), leak: t('Leak sensors'), smoke: t('Smoke alarms'),
+};
+const DIRS: Record<string, string> = { N: t('north'), NE: t('northeast'), E: t('east'), SE: t('southeast'), S: t('south'), SW: t('southwest'), W: t('west'), NW: t('northwest') };
+const STATE: Record<string, string> = { open: t('open|state'), closed: t('closed|state'), on: t('on|state'), off: t('off|state'), unavailable: t('unavailable|state'), available: t('available|state') };
+const ASKS: Record<Ask, string> = {
+  floor: t('Which floor?'), room: t('Which room?'), near: t('Near what?'), thing: t('Near which one?'), direction: t('Which direction?'),
+  rooms: t('“With” and “without” ask about rooms'), what: t('This part cannot be settled. Say it another way.'),
+};
+
+/** The filter in the app's words, one chip per part. */
+export function understood(ed: Editor, f: Filter, els: Element[]): string[] {
+  const named = (id: string) => { const e = els.find((x) => x.id === id); return !e ? id : e.kind === 'room' ? e.name : elementName(ed, e); };
+  const parts = (x: Filter): string[] => [
+    ...(x.kind ? [x.kind.map((k) => KINDS[k] ?? k.replace(/_/g, ' ')).join(', ')] : []),
+    ...(x.room ? [t('Room: {name}', { name: x.room.map((r) => roomName(els, r)).join(', ') })] : []),
+    ...(x.floor ? [t('Floor: {name}', { name: x.floor.map((r) => floorName(ed, r)).join(', ') })] : []),
+    ...(x.facing ? [t('Facing {dir}', { dir: DIRS[x.facing.dir]! })] : []),
+    ...(x.state ? [t('State: {state}', { state: x.state.map((s) => STATE[s]!).join(', ') })] : []),
+    ...(x.place ? [x.place === 'outside' ? t('Outside') : x.place === 'inside' ? t('Inside') : t('On the façade')] : []),
+    ...(x.name ? [t('Named {name}', { name: x.name.join(', ') })] : []),
+    ...(x.near ? [t('Within {distance} m of {what}', { distance: x.near.distance ?? 2, what: x.near.target === 'entrance' ? t('the entrance') : named(x.near.target) })] : []),
+    ...(x.with ? [t('Rooms with: {what}', { what: parts(x.with).join(', ') })] : []),
+    ...(x.without ? [t('Rooms without: {what}', { what: parts(x.without).join(', ') })] : []),
+  ];
+  return parts(f);
+}
+
+class FindBox {
+  private box: HTMLElement | null = null;
+  private opener: HTMLElement | null = null;
+  private input!: HTMLInputElement;
+  private out!: HTMLElement;
+  private answers = new Map<string, string>();
+  private skipUnknown = false;
+  private naming = false;
+  private found: Element[] = [];
+  private text = '';
+
+  constructor(private ed: Editor) {
+    ed.on((what) => { if (what === 'doc' && this.box) this.run(); });
+    window.addEventListener('keydown', (e) => {
+      if ((e.ctrlKey || e.metaKey) && !e.shiftKey && !e.altKey && e.key.toLowerCase() === 'k') { e.preventDefault(); e.stopPropagation(); this.open(); }
+    }, true);
+    const button = document.getElementById('find-button');
+    if (button) button.onclick = () => (this.box ? this.close() : this.open());
+  }
+
+  open(): void {
+    if (!this.ed.doc || document.querySelector('.rendering, dialog[open], #help')) return;
+    if (this.box) return this.input.select();
+    this.opener = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+    this.input = h('input', { type: 'search', id: 'find-input', autocomplete: 'off', spellcheck: 'false',
+      placeholder: t('Lamps in the kitchen'), 'aria-label': t('Find in the house') }) as HTMLInputElement;
+    this.input.value = this.text;
+    this.input.oninput = () => { this.text = this.input.value; this.answers.clear(); this.skipUnknown = this.naming = false; this.run(); };
+    const close = h('button', { type: 'button', id: 'find-close' }, t('Close'));
+    close.onclick = () => this.close();
+    this.out = h('div', { id: 'find-out', 'aria-live': 'polite' });
+    this.box = h('div', { id: 'find', role: 'dialog', 'aria-label': t('Find in the house') }, h('div', { class: 'find-head' }, this.input, close), this.out);
+    // the editor's one-letter keys stay quiet while the box has the focus
+    this.box.addEventListener('keydown', (e) => this.key(e));
+    document.body.append(this.box);
+    this.run();
+    this.input.select();
+  }
+
+  close(): void {
+    if (!this.box) return;
+    const had = this.box.contains(document.activeElement);
+    this.box.remove();
+    this.box = null;
+    if (had) this.opener?.focus();
+  }
+
+  private key(e: KeyboardEvent): void {
+    if (e.ctrlKey || e.metaKey) return;
+    e.stopPropagation();
+    if (e.key === 'Escape') { e.preventDefault(); return this.close(); }
+    const rows = [...this.out.querySelectorAll<HTMLButtonElement>('.find-row')];
+    const i = rows.indexOf(document.activeElement as HTMLButtonElement);
+    if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+      e.preventDefault();
+      const next = i < 0 ? (e.key === 'ArrowDown' ? 0 : -1) : i + (e.key === 'ArrowDown' ? 1 : -1);
+      (next < 0 ? this.input : rows[Math.min(next, rows.length - 1)])?.focus();
+    } else if (e.key === 'Enter' && e.target === this.input) { e.preventDefault(); rows[0]?.click(); }
+  }
+
+  private button(label: string, fn: () => void, attrs: Record<string, string> = {}): HTMLButtonElement {
+    const b = h('button', { type: 'button', ...attrs }, label) as HTMLButtonElement;
+    b.onclick = fn;
+    return b;
+  }
+
+  private note(text: string, cls = 'find-note'): void { this.out.append(h('p', { class: cls }, text)); }
+
+  private run(): void {
+    if (!this.box) return;
+    this.out.replaceChildren();
+    this.found = [];
+    const now = elements(this.ed);
+    if (!now) return this.note(t('The house file has an error. Fix it or undo first.'));
+    const { house, els } = now, text = this.text.trim();
+    if (!text) return this.note(t('Type what to look for: a kind of thing, a room, a floor, a direction.'));
+    const parsed: Parsed = parseQuery(text, house, this.ed.raw, els);
+    const floors = house.floors.map((f) => f.id);
+    const { filter, open } = settle(parsed, this.answers, els, floors);
+    const chips = understood(this.ed, filter, els);
+    if (chips.length) this.out.append(h('div', { class: 'find-chips' }, h('span', {}, t('Understood as:')), ...chips.map((c) => h('span', { class: 'find-chip' }, c))));
+    if (!chips.length && !open.some((x) => x.q.options.length)) return this.note(t('Nothing in that was understood. Try a kind of thing, a room or a floor.'));
+    for (const x of open) this.question(x.q, x.ask, els);
+    if (parsed.unknown.length && !this.skipUnknown) {
+      this.note(t('Not understood: {words}', { words: parsed.unknown.join(', ') }));
+      if (chips.length && !open.length) this.out.append(this.button(t('Search without those words'), () => { this.skipUnknown = true; this.run(); this.input.focus(); }, { id: 'find-skip' }));
+      return;
+    }
+    if (open.length) return;
+    this.results(filter, house, els, text);
+  }
+
+  private question(q: Question, ask: Ask, els: Element[]): void {
+    const group = h('div', { class: 'find-question', role: 'group', 'aria-label': ASKS[ask] }, h('p', {}, ask === 'what' ? ASKS[ask] : `${ASKS[ask]} (“${q.term}”)`));
+    for (const o of ask === 'what' ? [] : q.options) {
+      const e = els.find((x) => x.id === o);
+      const label = o === 'entrance' ? t('The entrance') : o === 'rooms' ? t('Look at rooms') : ask === 'floor' ? floorName(this.ed, o) : ask === 'direction' ? DIRS[o]!
+        : e ? `${e.kind === 'room' ? e.name : elementName(this.ed, e)} · ${placeOf(this.ed, els, e) || floorName(this.ed, e.floor)}` : o;
+      group.append(this.button(label, () => { this.answers.set(questionKey(q), o); this.run(); this.input.focus(); }, { 'data-option': o }));
+    }
+    this.out.append(group);
+  }
+
+  private results(filter: Filter, house: House, els: Element[], text: string): void {
+    const states = usesStates(filter) ? haStates(() => this.run()) : undefined;
+    let rows: Match[];
+    try { rows = runFilter(filter, house, this.ed.raw, states, els).rows; } catch (e) {
+      // "which entrance?" comes from running: the options become the next question
+      const options = (e as { options?: string[] }).options;
+      if (options?.length && filter.near?.target === 'entrance') return this.question({ term: t('the entrance'), message: 'entrance', options }, 'thing', els);
+      return this.note(filter.near?.target === 'entrance' ? t('The house has no entrance door to search near.') : (e as Error).message);
+    }
+    if (usesStates(filter) && !states) this.note(t('States come from Home Assistant, and there is no connection: nothing matches a state.'));
+    if (filter.kind?.includes('lamp') && filter.decorative === undefined) {
+      const left = runFilter({ ...filter, decorative: true }, house, this.ed.raw, states, els).total;
+      if (left) this.note(tn(left, '{n} decorative light is left out.', '{n} decorative lights are left out.'));
+    }
+    const byId = new Map(els.map((e) => [e.id, e] as const));
+    this.found = rows.map((r) => byId.get(r.id)!);
+    if (!rows.length) return this.note(t('No matches.'), 'find-note find-none');
+    this.out.append(h('p', { class: 'find-count' }, tn(rows.length, '{n} match', '{n} matches')));
+    const actions = h('div', { class: 'find-actions' },
+      this.button(t('Select all'), () => { const all = this.found; this.close(); showMany(this.ed, all); }, { id: 'find-all' }),
+      this.button(t('Save as collection'), () => { this.naming = true; this.run(); (this.out.querySelector('#find-name') as HTMLInputElement | null)?.select(); }, { id: 'find-save' }));
+    this.out.append(actions);
+    if (this.naming) this.out.append(this.nameForm(filter, text));
+    const list = h('div', { class: 'find-list' });
+    for (const e of this.found.slice(0, MANY)) {
+      const row = this.button('', () => { this.close(); showOne(this.ed, e); }, { class: 'find-row', 'data-id': e.id });
+      row.append(h('span', {}, elementName(this.ed, e)), h('small', {}, placeOf(this.ed, els, e)));
+      list.append(row);
+    }
+    if (rows.length > MANY) list.append(h('p', { class: 'find-note' }, t('{n} more are not listed.', { n: rows.length - MANY })));
+    this.out.append(list);
+  }
+
+  private nameForm(filter: Filter, text: string): HTMLElement {
+    const name = h('input', { type: 'text', id: 'find-name', 'aria-label': t('Collection name') }) as HTMLInputElement;
+    name.value = text.slice(0, 1).toUpperCase() + text.slice(1);
+    const form = h('form', { class: 'find-name' }, name, h('button', { type: 'submit' }, t('Save|collection')));
+    form.onsubmit = (ev) => {
+      ev.preventDefault();
+      const n = name.value.trim();
+      if (!n) return name.focus();
+      const members = this.found.map((e) => e.id);
+      let saved = false;
+      try {
+        const id = newId(n, collectionsOf(this.ed.raw).map((c) => c.id));
+        this.naming = false;
+        saved = this.ed.edit((d) => addCollection(d, savedFind(id, n, filter, text, members)));
+      } catch (e) { this.ed.toast((e as Error).message); }
+      if (saved) { this.ed.toast(t('Saved “{name}”. It is listed under House ▸ Collections and follows the search.', { name: n })); this.input.focus(); }
+    };
+    return form;
+  }
+}
+
+let box: FindBox | null = null;
+export function initFind(ed: Editor, h: FindHooks): void {
+  setHooks(h);
+  box = new FindBox(ed);
+}
+export const openFind = (): void => box?.open();

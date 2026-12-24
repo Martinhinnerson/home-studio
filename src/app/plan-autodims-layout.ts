@@ -26,6 +26,10 @@ export interface DimItem {
   lines: Box[];
   figures: DimFigure[];
   broken?: boolean;
+  /** A saved dimension: its stored offset, the direction it grows in (house x, y) and its own text. */
+  offset?: number;
+  normal?: [number, number];
+  own?: boolean;
 }
 
 export const ROW = 24, TIER = 18, FONT = 11;
@@ -55,6 +59,28 @@ export function layoutDims(plan: PlanDims, ext: Rect, linked: LinkedDim[], o: La
     return { x, y, text, rot, box: [x - bw / 2, y - bh / 2, x + bw / 2, y + bh / 2] };
   };
   const tick = ([x, y]: [number, number]): Box => [x - TICK, y + TICK, x + TICK, y - TICK];
+
+  // saved dimensions (#227) first, so that the chains' figures keep clear of theirs
+  let lost = 0;
+  for (const d of linked) {
+    // nothing left to stand on: a short stub above the building's north west corner, so it can be taken care of
+    const at: [number, number] = d.p || d.anchor ? [0, 0] : [ext[0], ext[3] + 0.4 + 0.35 * lost++];
+    const [a, b] = d.p ?? (d.anchor ? [d.anchor.at, [d.anchor.at[0] + d.anchor.dir[0], d.anchor.at[1] + d.anchor.dir[1]] as [number, number]] : [at, [at[0] + 1, at[1]] as [number, number]]);
+    const offset = d.p || d.anchor ? d.offset : 0;
+    const L = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1;
+    const u: [number, number] = [(b[0] - a[0]) / L, (b[1] - a[1]) / L], n: [number, number] = [-u[1], u[0]];
+    const qa = P(a[0] + n[0] * offset, a[1] + n[1] * offset), qb = P(b[0] + n[0] * offset, b[1] + n[1] * offset);
+    const axis: 0 | 1 = Math.abs(u[0]) >= Math.abs(u[1]) ? 0 : 1;
+    const text = !d.p ? '?' : d.text ?? lengthLabel(d.value!);
+    let rot = Math.atan2(-u[1], u[0]) * 180 / Math.PI;
+    rot = d.p && Math.abs(rot) > 45 && Math.abs(rot) < 135 ? -90 : 0;      // a broken one's "?" stays upright
+    // beside the middle, else further along where another figure or a room name leaves room
+    const places = [.5, .3, .7, .15, .85].map((s) => figureAt(qa[0] + (qb[0] - qa[0]) * s - (rot ? LIFT : 0), qa[1] + (qb[1] - qa[1]) * s - (rot ? 0 : LIFT), text, rot as 0 | -90));
+    const f = places.find((p) => free(p.box)) ?? places[0]!;
+    out.push({ key: d.id, kind: 'linked', axis, across: 0, length: d.value ?? 0, broken: !d.p, offset, normal: n, own: d.text !== undefined,
+      lines: [[...qa, ...qb], [...P(a[0], a[1]), ...qa], ...(d.p ? [[...P(b[0], b[1]), ...qb] as Box] : []), tick(qa), ...(d.p ? [tick(qb)] : [])], figures: [f] });
+    taken.push(f.box);
+  }
 
   for (const c of plan.chains.filter((x) => x.side).sort((a, b) => a.tier! - b.tier!)) {
     const side = c.side!, horiz = side === 's' || side === 'n', sign = side === 's' || side === 'w' ? -1 : 1;
@@ -102,23 +128,6 @@ export function layoutDims(plan: PlanDims, ext: Rect, linked: LinkedDim[], o: La
       break;
     }
   }
-
-  // saved dimensions (#227): shown as they will be drawn (they replace chains), not edited here
-  for (const d of linked) {
-    const ends = d.p ?? (d.anchor ? [d.anchor.at, [d.anchor.at[0] + d.anchor.dir[0], d.anchor.at[1] + d.anchor.dir[1]]] as const : null);
-    if (!ends) continue;
-    const [a, b] = ends, L = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1;
-    const u: [number, number] = [(b[0] - a[0]) / L, (b[1] - a[1]) / L], n: [number, number] = [-u[1], u[0]];
-    const qa = P(a[0] + n[0] * d.offset, a[1] + n[1] * d.offset), qb = P(b[0] + n[0] * d.offset, b[1] + n[1] * d.offset);
-    const axis: 0 | 1 = Math.abs(u[0]) >= Math.abs(u[1]) ? 0 : 1;
-    const text = !d.p ? '?' : d.text ?? lengthLabel(d.value!);
-    let rot = Math.atan2(-u[1], u[0]) * 180 / Math.PI;
-    rot = Math.abs(rot) > 45 && Math.abs(rot) < 135 ? -90 : 0;
-    const f = figureAt((qa[0] + qb[0]) / 2 - (rot ? LIFT : 0), (qa[1] + qb[1]) / 2 - (rot ? 0 : LIFT), text, rot as 0 | -90);
-    out.push({ key: d.id, kind: 'linked', axis, across: 0, length: d.value ?? 0, broken: !d.p,
-      lines: [[...P(a[0], a[1]), ...qa], ...(d.p ? [[...P(b[0], b[1]), ...qb] as Box] : []), [...qa, ...qb], tick(qa), ...(d.p ? [tick(qb)] : [])], figures: free(f.box) ? [f] : [] });
-    taken.push(f.box);
-  }
   return out;
 }
 
@@ -128,13 +137,12 @@ function segDist(x: number, y: number, [ax, ay, bx, by]: Box): number {
   return Math.hypot(x - ax - t * dx, y - ay - t * dy);
 }
 
-/** The automatic chain under a point (px, as laid out): a figure first, else a line within `tol`. */
+/** The dimension under a point (px, as laid out): a figure first, else a line within `tol`. */
 export function dimAt(items: DimItem[], x: number, y: number, tol: number): DimItem | null {
-  const own = items.filter((i) => i.kind !== 'linked');
-  const figure = own.find((i) => i.figures.some((f) => x >= f.box[0] - tol / 2 && x <= f.box[2] + tol / 2 && y >= f.box[1] - tol / 2 && y <= f.box[3] + tol / 2));
+  const figure = items.find((i) => i.figures.some((f) => x >= f.box[0] - tol / 2 && x <= f.box[2] + tol / 2 && y >= f.box[1] - tol / 2 && y <= f.box[3] + tol / 2));
   if (figure) return figure;
   let best: DimItem | null = null, d = tol;
-  for (const i of own) for (const l of i.lines) { const e = segDist(x, y, l); if (e <= d) { best = i; d = e; } }
+  for (const i of items) for (const l of i.lines) { const e = segDist(x, y, l); if (e <= d) { best = i; d = e; } }
   return best;
 }
 

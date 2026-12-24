@@ -20,6 +20,7 @@ import { roomSummary } from './room-list.ts';
 import { settleSection } from './panel-settle.ts';
 import { buildupSection } from './panel-buildup.ts';
 import { houseSection } from './panel-house.ts';
+import { collectionsSection } from './collection-list.ts';
 import { infoSection, modelSize } from './element-info.ts';
 import { TYPE_OPTIONS } from './catalogue.ts';
 import YAML from 'yaml';
@@ -714,7 +715,7 @@ export class Panel {
 
   private renderHouse(): void {
     const ed = this.ed;
-    if (ed.vp.site) return siteOverview(this.el, ed);
+    if (ed.vp.site) { siteOverview(this.el, ed); return void this.el.append(collectionsSection(ed)); }
     if (ed.vp.roof) return this.renderRoofLevel();
     const fi = ed.floorIndex;
     const f = ed.raw?.floors?.[fi];
@@ -735,7 +736,7 @@ export class Panel {
       b.append(h('span', {}, room.name), h('span', { class: room.error ? 'err' : '' }, room.measured));
       list.append(b);
     }
-    this.el.append(list);
+    this.el.append(list, collectionsSection(ed));
     const circuits = circuitsSection(ed);
     if (circuits) this.el.append(circuits);
     const settle = settleSection(ed, f);                  // sit on the ground, pad, soil warnings (#158)

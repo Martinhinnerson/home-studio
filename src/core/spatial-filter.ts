@@ -25,6 +25,7 @@ export interface Filter {
   near?: { target: string; distance?: number };      // 'entrance' or an element id; distance in metres (2)
   place?: (typeof PLACES)[number];         // inside the house, outside in the garden, on the façade (exterior openings)
   name?: string[];                         // parts of the name or id, any case
+  ids?: string[];                          // exactly these element ids, decorations included
   decorative?: boolean;                    // true: only decorations; false: none. Unset: lights leave decorations out (string lights, `decoration: true`)
   with?: Filter;                           // rooms holding something that matches
   without?: Filter;                        // rooms holding nothing that matches
@@ -177,14 +178,14 @@ const STATE_TEST: Record<(typeof STATES)[number], (entity: string, s: string) =>
 
 // ---- running a filter --------------------------------------------------------------------------------------------
 
-const FILTER_KEYS = ['kind', 'floor', 'room', 'facing', 'state', 'near', 'place', 'name', 'with', 'without', 'decorative'];
+const FILTER_KEYS = ['kind', 'floor', 'room', 'facing', 'state', 'near', 'place', 'name', 'ids', 'with', 'without', 'decorative'];
 
 /** Checks a filter that came from outside (JSON); returns it typed. */
 export function checkFilter(f: unknown, where = 'filter'): Filter {
   if (!f || typeof f !== 'object' || Array.isArray(f)) throw new FilterError(`${where} must be an object with: ${FILTER_KEYS.join(', ')}`);
   const o = f as Record<string, any>;
   for (const k of Object.keys(o)) if (!FILTER_KEYS.includes(k)) throw new FilterError(`${where}.${k.slice(0, 40)}: unknown. Keys: ${FILTER_KEYS.join(', ')}`);
-  for (const k of ['kind', 'floor', 'room', 'state', 'name']) if (o[k] !== undefined && (!Array.isArray(o[k]) || o[k].some((v: unknown) => typeof v !== 'string'))) throw new FilterError(`${where}.${k} must be a list of strings`);
+  for (const k of ['kind', 'floor', 'room', 'state', 'name', 'ids']) if (o[k] !== undefined && (!Array.isArray(o[k]) || o[k].some((v: unknown) => typeof v !== 'string'))) throw new FilterError(`${where}.${k} must be a list of strings`);
   if (o.decorative !== undefined && typeof o.decorative !== 'boolean') throw new FilterError(`${where}.decorative must be true or false`);
   const bad = o.state?.find((s: string) => !(STATES as readonly string[]).includes(s));
   if (bad) throw new FilterError(`${where}.state '${bad.slice(0, 30)}': one of ${STATES.join(', ')}`);
@@ -228,7 +229,8 @@ function test(e: Element, f: Filter, ctx: { els: Element[]; states?: Map<string,
     if (!k) return null;
     why.push(k === e.kind ? e.kind : `${k} (${e.kind})`);
   }
-  if (e.decorative !== undefined && (f.decorative ?? false) !== e.decorative) return null;
+  if (f.ids) { if (!f.ids.includes(e.id)) return null; why.push('listed'); }
+  if (e.decorative !== undefined && !(f.ids && f.decorative === undefined) && (f.decorative ?? false) !== e.decorative) return null;
   if (f.decorative && e.decorative) why.push('decoration');
   if (f.floor?.length) { if (!f.floor.includes(e.floor)) return null; why.push(`on ${e.floor}`); }
   if (f.room?.length) { if (!e.room || !f.room.includes(e.room)) return null; if (e.kind !== 'room') why.push(`in ${e.room}`); }
@@ -283,7 +285,7 @@ function test(e: Element, f: Filter, ctx: { els: Element[]; states?: Map<string,
 /** A filter in a few words, for reasons and summaries. */
 export function describe(f: Filter): string {
   const parts = [f.state?.join('/'), f.facing ? `${f.facing.dir}-facing` : undefined, f.kind?.join('/') ?? 'thing',
-    f.floor ? `on ${f.floor.join('/')}` : undefined, f.room ? `in ${f.room.join('/')}` : undefined, f.place, f.name ? `named ${f.name.join('/')}` : undefined, f.decorative === undefined ? undefined : f.decorative ? 'decorative' : 'not decorative',
+    f.floor ? `on ${f.floor.join('/')}` : undefined, f.room ? `in ${f.room.join('/')}` : undefined, f.place, f.name ? `named ${f.name.join('/')}` : undefined, f.ids ? `listed (${f.ids.length})` : undefined, f.decorative === undefined ? undefined : f.decorative ? 'decorative' : 'not decorative',
     f.near ? `within ${f.near.distance ?? DEFAULT_NEAR} m of ${f.near.target}` : undefined,
     f.with ? `with ${describe(f.with)}` : undefined, f.without ? `without ${describe(f.without)}` : undefined];
   return parts.filter(Boolean).join(' ');
@@ -316,7 +318,7 @@ export function runFilter(filter: Filter, house: House, raw: any, states?: Map<s
     const none = els.filter((e) => e.facing === undefined && test(e, { ...filter, facing: undefined }, { els, states, near }));
     if (none.length && filter.kind?.some((k) => ['window', 'door', 'opening'].includes(k))) notes.push(`${none.length} on inside walls face no compass direction`);
   }
-  const decor = els.filter((e) => e.decorative && filter.decorative === undefined && test({ ...e, decorative: undefined }, filter, { els, states, near }));
+  const decor = els.filter((e) => e.decorative && filter.decorative === undefined && !filter.ids && test({ ...e, decorative: undefined }, filter, { els, states, near }));
   if (decor.length) notes.push(`${decor.length} decorative light${decor.length > 1 ? 's' : ''} left out (${decor.slice(0, 4).map((e) => e.id).join(', ')}${decor.length > 4 ? ', …' : ''}); decorative: true includes them`);
   if (near) notes.push(`near: ${near.at.id} (${near.at.name}), within ${near.distance} m ${near.at.bounds ? 'of its outline (box)' : 'centre to centre'}`);
   return { total: rows.length, rows, notes };

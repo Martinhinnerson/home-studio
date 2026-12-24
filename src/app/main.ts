@@ -2,6 +2,7 @@ import { showChanges } from './changes.ts';
 import './theme.ts';
 import { AutoDims } from './plan-autodims.ts';
 import { SectionLines, sectionLines } from './section-line.ts';
+import { initFind } from './find.ts';
 import { showAssets } from './assets-panel.ts';
 import { isDeviceSelection } from './tool-devices.ts';
 import { deletePoints, electricalMarkup, isPointSelection } from './electrical-view.ts';
@@ -19,7 +20,7 @@ import { isTerrainPath } from './terrain-edit.ts';
 import { PLAN_LAYERS, planScene, type PlanLayer } from './plan-pick.ts';
 import { alongWall, lengthLabel, scaleBar, wallDims } from './plan-dims.ts';
 import { floorWalls } from './edits.ts';
-import { showDimensions } from './tool-dimension.ts';
+import { linkAgain, showDimensions } from './tool-dimension.ts';
 import { guideLayer } from './guide-layer.ts';
 import { polyline } from './overlay.ts';
 import { PlaceTool } from './place.ts';
@@ -105,8 +106,15 @@ const panel = new Panel($('#properties'), ed, {
   tool: () => tool.name,
 });
 (window as any).studio = { ed, vp, tools };     // for debugging and headless checks
-new AutoDims(ed, $<HTMLInputElement>('#auto-dims'), $<HTMLButtonElement>('#auto-dims-show'));   // the plan's automatic dimensions (#434)
+new AutoDims(ed, $<HTMLInputElement>('#auto-dims'), $<HTMLButtonElement>('#auto-dims-show'))   // the plan's automatic dimensions (#434)
+  .relink = (id) => { linkAgain(ed, id); setTool('dimension'); };
 new SectionLines(ed);   // section lines on the plan (#439)
+// Find in the house (#427): Ctrl/⌘+K
+initFind(ed, { setTool, shownFloor: () => (vp.site ? 'site' : vp.floors[vp.floor]?.id), goTo: (id) => {
+  if (id === 'site') return setSite();
+  const i = vp.floors.findIndex((f) => f.id === id);
+  if (i >= 0 && (vp.site || vp.roof || i !== vp.floor)) setFloor(i);
+} });
 const realistic = new RealisticView(ed, vp, $<HTMLButtonElement>('#realistic'));   // the 3D view with Render's light (#415)
 (window as any).studio.realistic = realistic;
 

@@ -86,6 +86,7 @@ export const SHORTCUTS: Shortcut[] = [
   { id: 'save', group: 'File', label: t('Save · Save as'), show: t('[Ctrl] [S] · [Ctrl] [Shift] [S]') },
   { id: 'undo', group: 'File', label: t('Undo · Redo'), show: t('[Ctrl] [Z] · [Ctrl] [Shift] [Z]') },
 
+  { id: 'find', group: 'Help', label: t('Find in the house'), show: t('[Ctrl] [K]') },     // find.ts
   { id: 'help', group: 'Help', label: t('This sheet'), show: '[?]', key: '?' },
   { id: 'task', group: 'Help', label: t('Add a task (development)'), show: '[N]', key: 'n' },
 ];

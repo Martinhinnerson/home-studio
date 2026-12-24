@@ -2,11 +2,14 @@
 // plan-autodims-layout.ts from the same chains and `dimensions` settings as the exported drawing. Off by default.
 // With the Select tool, where no object is under the pointer: click a dimension to select it, drag it further
 // out or in, hide it; hidden ones come back. Each change is one floor.set, one undo step.
+// Saved dimensions that follow the house (#440, core/linked-dims.ts) are shown here whether the automatic ones
+// are on or not: drag the offset, change offset and text in the bar, delete, or link a broken one again.
 
 import { planDimensions, type PlanDims } from '../core/auto-dims.ts';
 import { buildingBounds } from '../export/drawing.ts';
 import { roomGeometry } from '../geom/room-geometry.ts';
 import type { DimSettings } from '../core/dims-settings.ts';
+import type { LinkedDim } from '../core/linked-dims.ts';
 import type { Floor } from '../core/spec.ts';
 import { applyCommands } from './commands.ts';
 import type { Editor } from './editor.ts';
@@ -35,6 +38,8 @@ export class AutoDims {
   private selected: string | null = null;
   private over: string | null = null;
   private press: { key: string; x: number; y: number; item: DimItem; offset: number; patch: { offset?: number; at?: number } | null } | null = null;
+  /** "Link again" in a broken dimension's bar (the Dimension tool takes it from here, main.ts). */
+  relink: (id: string) => void = () => {};
   private text = document.createElement('canvas').getContext('2d')!;
 
   constructor(private ed: Editor, private toggle: HTMLInputElement, private restore: HTMLButtonElement) {
@@ -56,11 +61,13 @@ export class AutoDims {
     vp.onRender = () => { before?.(); this.render(); };
   }
 
-  /** Shown now: switched on, in the drawn plan of a floor. */
+  /** Shown now: in the drawn plan of a floor, switched on or with saved dimensions on it. */
   get visible(): boolean {
-    const vp = this.ed.vp;
-    return this.on && vp.drafting && !vp.site && !vp.roof && !vp.filming && !!this.ed.house?.floors[vp.floor];
+    const vp = this.ed.vp, floor = this.ed.house?.floors[vp.floor];
+    return vp.drafting && !vp.site && !vp.roof && !vp.filming && !!floor && (this.on || !!floor.dimensions?.linked?.length);
   }
+
+  private saved(floor: Floor | null): LinkedDim[] { return (floor?.dimensions?.linked ?? []) as LinkedDim[]; }
 
   private render(): void {
     const vp = this.ed.vp;
@@ -68,6 +75,7 @@ export class AutoDims {
     if (!this.visible) {
       this.svg.style.display = 'none';
       this.bar.hidden = this.restore.hidden = true;
+      this.group.replaceChildren();
       this.items = [];
       this.selected = this.over = this.press = null;
       this.stale = true;
@@ -85,7 +93,7 @@ export class AutoDims {
   private settings(floor: Floor): DimSettings {
     const s = floor.dimensions ?? { hide: [], adjust: {}, chains: [] };
     const p = this.press;
-    return p?.patch ? { ...s, adjust: { ...s.adjust, [p.key]: { ...s.adjust[p.key], ...(p.patch.at !== undefined ? { offset: 0 } : {}), ...p.patch } } } : s;
+    return p?.patch && p.item.kind !== 'linked' ? { ...s, adjust: { ...s.adjust, [p.key]: { ...s.adjust[p.key], ...(p.patch.at !== undefined ? { offset: 0 } : {}), ...p.patch } } } : s;
   }
 
   private layout(floor: Floor, mpp: number, names: boolean): void {
@@ -102,15 +110,18 @@ export class AutoDims {
       const w = Math.max(width(room.name || room.key) * 1.2, width('00.00 m²')) / 2 + 3;
       return [x / mpp - w, -y / mpp - 16, x / mpp + w, -y / mpp + 16];
     }) : [];
-    this.items = this.plan.ext ? layoutDims(this.plan, buildingBounds(floor), floor.dimensions?.linked ?? [], { mpp, width, avoid }) : [];
+    const p = this.press;
+    const linked = this.saved(floor).map((d) => p?.patch && p.key === d.id ? { ...d, offset: p.patch.offset! } : d);
+    const ext = buildingBounds(floor);
+    this.items = layoutDims(this.on && this.plan.ext ? this.plan : { ...this.plan, chains: [] }, ext.every(Number.isFinite) ? ext : [0, 0, 0, 0], linked, { mpp, width, avoid });
     if (this.selected && !this.items.some((i) => i.key === this.selected)) this.selected = null;
-    this.restore.hidden = !this.plan.hidden.length;
+    this.restore.hidden = !this.on || !this.plan.hidden.length;
     this.draw();
   }
 
   private draw(): void {
     this.group.innerHTML = this.items.map((i) => {
-      const cls = (i.broken ? ' broken' : '') + (i.kind === 'linked' ? ' linked' : '') + (i.key === this.selected ? ' selected' : i.key === this.over ? ' over' : '');
+      const cls = (i.broken ? ' broken' : '') + (i.own ? ' own' : '') + (i.kind === 'linked' ? ' linked' : '') + (i.key === this.selected ? ' selected' : i.key === this.over ? ' over' : '');
       const d = i.lines.map(([a, b, c, e]) => `M${r(a)} ${r(b)}L${r(c)} ${r(e)}`).join('');
       const figures = i.figures.map((f) => `<text x="${r(f.x)}" y="${r(f.y)}"${f.rot ? ` transform="rotate(${f.rot} ${r(f.x)} ${r(f.y)})"` : ''}>${escape(f.text)}</text>`).join('');
       return `<g class="autodim${cls}" data-key="${escape(i.key)}" data-kind="${i.kind}"><path d="${d}"/>${figures}</g>`;
@@ -135,17 +146,61 @@ export class AutoDims {
   private fillBar(item: DimItem): void {
     const button = (text: string, run: () => void, id: string) => {
       const b = document.createElement('button');
+      b.type = 'button';
       b.textContent = text;
       b.dataset.act = id;
       b.onclick = run;
       return b;
     };
     const name = document.createElement('span');
-    name.textContent = t('Dimension {length}', { length: lengthLabel(item.length) });
     this.bar.dataset.key = item.key;
+    if (item.kind === 'linked') return this.fillSaved(item, name, button);
+    name.textContent = t('Dimension {length}', { length: lengthLabel(item.length) });
     this.bar.replaceChildren(name, button(t('Hide'), () => this.change({ hide: item.key, dropped: this.plan!.dropped }), 'hide'));
     if (this.built.floor?.dimensions?.adjust[item.key]) this.bar.append(button(t('Reset position'), () => this.change({ reset: item.key }), 'reset'));
     if (this.plan?.hidden.length) this.bar.append(button(t('Show hidden dimensions'), () => this.change({ showAll: true }), 'show'));
+  }
+
+  private fillSaved(item: DimItem, name: HTMLSpanElement, button: (text: string, run: () => void, id: string) => HTMLButtonElement): void {
+    const d = this.saved(this.built.floor).find((x) => x.id === item.key);
+    if (!d) return;
+    const remove = button(t('Delete'), () => this.command({ op: 'dimension.remove', id: d.id }), 'delete');
+    if (item.broken) {
+      // the end that no longer resolves, by what it named
+      const ref = d.broken?.startsWith('b') ? d.b : d.a, gone = d.broken?.includes('gone');
+      name.textContent = !gone ? t('Broken: what it measured has changed.') : 'wall' in ref ? t('Broken: the wall it measured is gone.')
+        : 'opening' in ref ? t('Broken: the opening it measured is gone.') : t('Broken: the room it measured is gone.');
+      return this.bar.replaceChildren(name, button(t('Link again'), () => this.relink(d.id), 'relink'), remove);
+    }
+    const length = lengthLabel(item.length);
+    name.textContent = d.text === undefined ? t('Dimension {length}', { length }) : t('Own text, measured {length}', { length });
+    const field = (label: string, input: HTMLInputElement) => {
+      const l = document.createElement('label');
+      l.append(label, input);
+      return l;
+    };
+    const text = document.createElement('input');
+    text.type = 'text';
+    text.dataset.act = 'text';
+    text.value = d.text ?? '';
+    text.placeholder = length;
+    text.onchange = () => this.command({ op: 'dimension.set', id: d.id, text: text.value.trim() || null });
+    const offset = document.createElement('input');
+    offset.type = 'number';
+    offset.step = '0.05';
+    offset.dataset.act = 'offset';
+    offset.value = String(d.offset);
+    offset.onchange = () => { if (Number.isFinite(offset.valueAsNumber)) this.command({ op: 'dimension.set', id: d.id, offset: offset.valueAsNumber }); };
+    this.bar.replaceChildren(name, field(t('Text'), text), field(t('Offset (m)'), offset));
+    if (d.text !== undefined) this.bar.append(button(t('Show measured value'), () => this.command({ op: 'dimension.set', id: d.id, text: null }), 'measured'));
+    this.bar.append(remove);
+  }
+
+  /** One dimension.set or dimension.remove, one undo step. */
+  private command(command: { op: 'dimension.set' | 'dimension.remove'; [field: string]: unknown }): void {
+    if (command.op === 'dimension.remove') this.select(null);
+    this.ed.edit((d) => { applyCommands(d, [command]); });
+    this.ed.vp.requestRender();
   }
 
   private change(change: DimChange): void {
@@ -182,11 +237,11 @@ export class AutoDims {
   }
 
   /** Take the drag from here? By touch only once it is selected, so a drag can still move the view. */
-  down(ev: PointerEvent): boolean {
+  down(ev: PointerEvent, savedOnly = false): boolean {
     const item = this.at(ev);
-    if (!item || (ev.pointerType === 'touch' && this.selected !== item.key)) return false;
-    const chain = this.plan!.chains.find((c) => c.key === item.key)!;
-    this.press = { key: item.key, x: ev.clientX, y: ev.clientY, item, offset: chain.offset, patch: null };
+    if (!item || (savedOnly && item.kind !== 'linked') || (ev.pointerType === 'touch' && this.selected !== item.key)) return false;
+    const offset = item.kind === 'linked' ? item.offset! : this.plan!.chains.find((c) => c.key === item.key)!.offset;
+    this.press = { key: item.key, x: ev.clientX, y: ev.clientY, item, offset, patch: null };
     return true;
   }
   get dragging(): boolean { return !!this.press; }
@@ -197,7 +252,11 @@ export class AutoDims {
     const mpp = this.ed.vp.metresPerPixel(), i = p.item;
     const d = i.axis === 0 ? (p.y - ev.clientY) * mpp : (ev.clientX - p.x) * mpp;   // across the line, house metres
     const step = (v: number) => Math.round(v * 20) / 20;
-    if (i.side) {
+    if (i.kind === 'linked') {
+      if (i.broken) return;                                      // nothing to measure from: link it again first
+      const across = (ev.clientX - p.x) * mpp * i.normal![0] + (p.y - ev.clientY) * mpp * i.normal![1];
+      p.patch = { offset: step(p.offset + across) };
+    } else if (i.side) {
       const out = i.side === 'n' || i.side === 'e' ? d : -d;
       const tier = this.plan!.chains.find((c) => c.key === p.key)!.tier!;
       p.patch = { offset: step(Math.max(-(ROW + TIER * tier - 8) * mpp, Math.min(20, p.offset + out))) };
@@ -215,7 +274,10 @@ export class AutoDims {
     if (!p) return;
     this.press = null;
     // moved: the preview stays on screen until the rebuilt house is laid out
-    if (moved && p.patch) this.change({ move: p.key, patch: p.patch });
+    if (moved && p.patch) {
+      if (p.item.kind === 'linked') this.command({ op: 'dimension.set', id: p.key, offset: p.patch.offset });
+      else this.change({ move: p.key, patch: p.patch });
+    }
     else { this.stale = true; this.ed.select(null); this.select(p.key); }
     this.ed.vp.requestRender();
   }
@@ -239,7 +301,8 @@ export class AutoDims {
     if (!this.selected || !this.visible) return false;
     if (e.key === 'Escape') { this.select(null); return true; }
     if (e.key !== 'Delete' && e.key !== 'Backspace') return false;
-    this.change({ hide: this.selected, dropped: this.plan!.dropped });
+    if (this.items.find((i) => i.key === this.selected)?.kind === 'linked') this.command({ op: 'dimension.remove', id: this.selected });
+    else this.change({ hide: this.selected, dropped: this.plan!.dropped });
     return true;
   }
 }

@@ -1,0 +1,100 @@
+// What Find and the collections share (#427): names for things as people read them, Home Assistant's states, and
+// selecting a list of element ids on screen. Selecting never edits the house.
+import { Box3, Vector3 } from 'three';
+import type { House } from '../core/spec.ts';
+import { houseElements, snapshotStates, type Element, type Filter } from '../core/spatial-filter.ts';
+import { elementRef } from './collection-data.ts';
+import type { Editor, Selection } from './editor.ts';
+import { haEntities } from './ha-data.ts';
+import { byRef } from './selection-actions.ts';
+import { refOf } from './selection-set.ts';
+import { docHouse } from './tool-roof.ts';
+import { t, tn } from './i18n.ts';
+
+/** What main.ts does for Find: show a floor ('site': the garden) and take a tool. */
+export interface FindHooks { goTo: (floor: string) => void; shownFloor: () => string | undefined; setTool: (name: string) => void }
+export let hooks: FindHooks;
+export const setHooks = (h: FindHooks): void => { hooks = h; };
+
+/** The house as it is now (ed.house is the last built one) and its elements. */
+export function elements(ed: Editor): { house: House; els: Element[] } | null {
+  const house = docHouse(ed);
+  return house ? { house, els: houseElements(house, ed.raw) } : null;
+}
+
+export const usesStates = (f: Filter): boolean => !!f.state?.length || (!!f.with && usesStates(f.with)) || (!!f.without && usesStates(f.without));
+
+let states: Map<string, string> | undefined, asked = false;
+/** Entity states from the server's entity list, when there is one. `loaded` runs once they arrive. */
+export function haStates(loaded: () => void): Map<string, string> | undefined {
+  if (!asked) {
+    asked = true;
+    void haEntities().then((snapshot) => { if (snapshot) { states = snapshotStates([snapshot]); loaded(); } });
+  }
+  return states;
+}
+
+export const floorName = (ed: Editor, id: string): string => (id === 'site' ? t('Site') : String(docHouse(ed)?.floors.find((f) => f.id === id)?.name ?? id));
+export const roomName = (els: Element[], id: string): string => els.find((e) => e.id === id)?.name ?? id;
+
+const KIND: Record<string, string> = { window: t('Window'), door: t('Door'), opening: t('Opening'), lamp: t('Lamp'), room: t('Room'), sensor: t('Sensor'), device: t('Device') };
+/** A thing's own name, else its type, else what it is. */
+export function elementName(ed: Editor, e: { id: string; kind: string; name: string }): string {
+  const item = ed.doc?.findItem(e.id)?.item as { name?: string; type?: string; kind?: string } | undefined;
+  if (item) return String(item.name ?? (e.kind === 'lamp' ? KIND.lamp : String(item.kind ?? item.type ?? e.id).replace(/_/g, ' ')));
+  return e.name === e.id ? KIND[e.kind] ?? e.id : e.name;
+}
+/** "Kitchen · Ground floor" */
+export const placeOf = (ed: Editor, els: Element[], e: { id: string; floor: string; room?: string }): string =>
+  [e.room && e.room !== e.id ? roomName(els, e.room) : undefined, floorName(ed, e.floor)].filter(Boolean).join(' · ');
+
+function selectionOf(ed: Editor, e: Element): Selection | null {
+  if (!ed.doc) return null;
+  // a room's own temperature or humidity binding shows as its room
+  const ref = elementRef(ed.doc, e) ?? e.src?.replace(/(\.rooms\[\d+\])\..*$/, '$1');
+  return ref ? byRef(ed, ref) : null;
+}
+
+/** The selected things as element ids, and how many of them a collection cannot hold (walls, stairs, roofs…). */
+export function selectedIds(ed: Editor, els: Element[]): { ids: string[]; other: number } {
+  const byKey = new Map<string, string>();
+  for (const e of els) { const ref = ed.doc && elementRef(ed.doc, e); if (ref) byKey.set(ref, e.id); }
+  const ids: string[] = [];
+  let other = 0;
+  for (const s of ed.selected) { const id = byKey.get(refOf(s)); if (id) ids.push(id); else other++; }
+  return { ids, other };
+}
+
+function take(ed: Editor, sels: Selection[]): void {
+  hooks.setTool('select');
+  ed.select(sels[0] ?? null, sels.slice(1));
+}
+
+/** Show the thing's floor, select it and frame it with some of the house around it. */
+export function showOne(ed: Editor, e: Element): void {
+  hooks.goTo(e.floor);
+  const sel = selectionOf(ed, e);
+  if (!sel) return ed.toast(t('That cannot be selected on screen.'));
+  take(ed, [sel]);
+  const z = ed.vp.floorZ(), [x, y] = e.at;
+  ed.vp.frame(new Box3(new Vector3(x - 3, y - 3, z), new Vector3(x + 3, y + 3, z + 1)));
+}
+
+/** A normal multiple selection of those on the shown floor; says how many are elsewhere. With none here, the floor
+ *  with the most of them is shown first. */
+export function showMany(ed: Editor, list: Element[]): void {
+  if (!list.length) return ed.toast(t('There is nothing to select.'));
+  let floor = hooks.shownFloor(), moved = false;
+  if (!list.some((e) => e.floor === floor)) {
+    const count = (f: string) => list.filter((e) => e.floor === f).length;
+    floor = list.map((e) => e.floor).sort((a, b) => count(b) - count(a))[0]!;
+    moved = true;
+  }
+  hooks.goTo(floor!);
+  const here = list.filter((e) => e.floor === floor), sels = here.map((e) => selectionOf(ed, e)).filter((s): s is Selection => !!s);
+  take(ed, sels);
+  const away = list.length - here.length;
+  const said = [moved ? t('{n} selected on {floor}', { n: sels.length, floor: floorName(ed, floor!) }) : t('{n} selected', { n: sels.length })];
+  if (away) said.push(tn(away, '{n} is on other floors', '{n} are on other floors'));
+  ed.toast(said.join(' · '));
+}
