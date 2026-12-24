@@ -461,7 +461,10 @@ export interface Terrain {
  *  (edge i runs from point i to point i+1). Guides and checks only; nothing is built from it. */
 export interface Parcel {
   outline: P2[];
-  setbacks: { default: number; edges: Record<number, number> };
+  /** count_eaves: the roofs' overhang counts as part of the building for the setbacks (default: the walls only) */
+  setbacks: { default: number; edges: Record<number, number>; count_eaves?: boolean };
+  /** The outline as last imported (#385): reimport keeps vertices that now differ from it (hand edits). */
+  imported?: P2[];
 }
 
 /** Survey registration (site.registration, #255): control points tying project-local coordinates to survey/world ones.

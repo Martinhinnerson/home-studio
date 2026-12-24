@@ -160,9 +160,10 @@ function parcelOf(v: unknown): import('./spec.ts').Parcel {
   if (why) throw new HouseError(`site.parcel.outline ${why}`);
   const dist = (x: unknown, where: string) => { const d = num(x, where); if (d < 0) throw new HouseError(`${where}: a distance of 0 m or more`); return d; };
   const sb = v.setbacks;
-  let def = 0; const edges: Record<number, number> = {};
+  let def = 0, eaves = false; const edges: Record<number, number> = {};
   if (typeof sb === 'number' || typeof sb === 'string') def = dist(sb, 'site.parcel.setbacks');
   else if (isObj(sb)) {
+    if (has(sb, 'count_eaves')) { if (typeof sb.count_eaves !== 'boolean') throw new HouseError('site.parcel.setbacks.count_eaves: true or false'); eaves = sb.count_eaves; }
     if (has(sb, 'default')) def = dist(sb.default, 'site.parcel.setbacks.default');
     if (has(sb, 'edges') && sb.edges !== null) {
       if (!isObj(sb.edges)) throw new HouseError('site.parcel.setbacks.edges must be a mapping of edge number to distance');
@@ -172,8 +173,10 @@ function parcelOf(v: unknown): import('./spec.ts').Parcel {
         edges[i] = dist(d, `site.parcel.setbacks.edges.${k}`);
       }
     }
-  } else if (sb !== undefined && sb !== null) throw new HouseError('site.parcel.setbacks must be a distance or {default, edges}');
-  return { outline: outline.map((p) => [round(p[0], 3), round(p[1], 3)] as P2), setbacks: { default: def, edges } };
+  } else if (sb !== undefined && sb !== null) throw new HouseError('site.parcel.setbacks must be a distance or {default, edges, count_eaves}');
+  const rd = (p: P2) => [round(p[0], 3), round(p[1], 3)] as P2;
+  const imported = Array.isArray(v.imported) && v.imported.length === outline.length ? v.imported.map((p, i) => rd(pt(p, `site.parcel.imported[${i}]`) as P2)) : undefined;
+  return { outline: outline.map(rd), setbacks: { default: def, edges, ...(eaves ? { count_eaves: true } : {}) }, ...(imported ? { imported } : {}) };
 }
 
 /** Python's slug: lower case, å/ä/ö/é/ü/ø/æ folded, anything else not a-z0-9 a single dash. */

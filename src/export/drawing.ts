@@ -20,6 +20,7 @@ import { itemFootprint } from '../geom/site-features.ts';
 import { headroomOf } from './headroom.ts';
 import { electricalLayer } from './electrical-plan.ts';
 import { audioLayer } from './audio-plan.ts';
+import { parcelLayer } from './parcel-plan.ts';
 import type { PhaseMarks } from '../core/renovation.ts';
 import type { DrawingStyle } from './presets.ts';
 import { OUTSIDE as PAPER_OUTSIDE } from '../app/plan-style.ts';
@@ -36,10 +37,12 @@ export type Units = 'mm' | 'm';
  *  dims: the outer dimension chains; openings: widths of the inner openings; codes: door/window codes
  *  (D1, W1, as in the measurement list); grid: a metre grid under the plan; north: the north arrow;
  *  scalebar: the scale bar; sizes: a rectangular room's inner width x depth under its area (off by default). The frame and the title block are always there. */
-export type DrawingLayer = 'rooms' | 'walls' | 'furniture' | 'labels' | 'areas' | 'dims' | 'openings' | 'codes' | 'grid' | 'north' | 'scalebar' | 'sizes' | 'audio';
-export const DRAWING_LAYERS: DrawingLayer[] = ['rooms', 'walls', 'furniture', 'labels', 'areas', 'dims', 'openings', 'codes', 'grid', 'north', 'scalebar', 'sizes', 'audio'];
+export type DrawingLayer = 'rooms' | 'walls' | 'furniture' | 'labels' | 'areas' | 'dims' | 'openings' | 'codes' | 'grid' | 'north' | 'scalebar' | 'sizes' | 'audio' | 'parcel';
+export const DRAWING_LAYERS: DrawingLayer[] = ['rooms', 'walls', 'furniture', 'labels', 'areas', 'dims', 'openings', 'codes', 'grid', 'north', 'scalebar', 'sizes', 'audio', 'parcel'];
 /** On unless asked for: the grid and the codes are extras. */
-export const DEFAULT_LAYERS: DrawingLayer[] = DRAWING_LAYERS.filter((l) => l !== 'grid' && l !== 'codes' && l !== 'sizes' && l !== 'audio');
+export const DEFAULT_LAYERS: DrawingLayer[] = DRAWING_LAYERS.filter((l) => l !== 'grid' && l !== 'codes' && l !== 'sizes' && l !== 'audio' && l !== 'parcel');
+/** The default layers of a page: a site page also has the parcel (outline, setbacks); a floor plan does not. */
+export const defaultLayers = (site: boolean): DrawingLayer[] => site ? [...DEFAULT_LAYERS, 'parcel'] : [...DEFAULT_LAYERS];
 
 export interface DrawingOptions {
   floor?: string;            // a floor id, or 'site'; default the first floor
@@ -495,7 +498,7 @@ function withoutRemovedDoors(f: Floor, marks: PhaseMarks): Floor {
 export function drawingSvg(house: House, opts: DrawingOptions = {}): Drawing {
   const sheet = opts.sheet ?? 'A3';
   if (!SHEETS[sheet]) throw Error(`Sheet '${sheet}': use A4, A3, A2 or A1`);
-  const layers = new Set(opts.layers ?? DEFAULT_LAYERS);
+  const layers = new Set(opts.layers ?? defaultLayers(opts.floor === 'site'));
   const units: Units = opts.units ?? 'mm';
   if (units !== 'mm' && units !== 'm') throw Error(`Units '${units}': use mm or m`);
   const site = opts.floor === 'site';
@@ -510,6 +513,8 @@ export function drawingSvg(house: House, opts: DrawingOptions = {}): Drawing {
   let ext: Rect, plan: PlanDims | null = null, chains: DimChain[] = [];
   if (site) {
     ext = siteBounds(house);
+    const pc = layers.has('parcel') ? house.site.parcel : undefined;
+    if (pc) ext = [Math.min(ext[0], ...pc.outline.map((p) => p[0])), Math.min(ext[1], ...pc.outline.map((p) => p[1])), Math.max(ext[2], ...pc.outline.map((p) => p[0])), Math.max(ext[3], ...pc.outline.map((p) => p[1]))];
     const [px0, py0, px1, py1] = house.site.plot, fp = house.site.footprint;
     const xs = [px0, fp[0], fp[2], px1].sort((a, b) => a - b), ys = [py0, fp[1], fp[3], py1].sort((a, b) => a - b);
     if (dims) chains = [
@@ -735,6 +740,7 @@ export function drawingSvg(house: House, opts: DrawingOptions = {}): Drawing {
   const elecLayer = elec ? electricalLayer(house, floor!, toSheet, ts) : null;
   if (elecLayer) S.push(`<g data-layer="electrical">${elecLayer.plan}</g>`);
   // the audio plan (#325): speakers, listening positions, paths and the stereo angle; estimates, off unless asked for
+  if (layers.has('parcel')) { const pl = parcelLayer(house, toSheet, ts, (m) => lengthText(m, units)); if (pl) S.push(`<g data-layer="parcel">${pl}</g>`); }
   if (!site && layers.has('audio')) { const a = audioLayer(floor!, toSheet, ts); if (a) S.push(`<g data-layer="audio">${a}</g>`); }
 
   // the dimension chains: outside ones in their tiers, then the rooms' inside, clear of the labels

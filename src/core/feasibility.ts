@@ -4,7 +4,8 @@
 // edit system runs, so a caller can stage them or later wrap them as an alternative.
 //
 // Checks: `checkIsland` (a free-standing island with working clearance) and `checkWidenDoor` (a wider opening).
-// Not yet: layouts that reuse existing furniture (see docs/agent-guide.md, "Renovation feasibility").
+// The layout checks (door swings, seating, appliances, windows) are in feasibility-checks.ts. Not yet: layouts that reuse
+// existing furniture, structure/load-bearing (see docs/agent-guide.md, "Renovation feasibility").
 import type { Floor, House, P2 } from './spec.ts';
 import { loadHouse, problemText } from './index.ts';
 import { parseOpeningRef } from './edit-ops.ts';
@@ -16,6 +17,7 @@ import { openPassages } from '../geom/spatial.ts';
 import { roomGeometry, type RoomGeometry } from '../geom/room-geometry.ts';
 import { DEFAULT_LIMITS, openingSpan, resolveOpening, solidSpans, wallFrame } from '../geom/openings.ts';
 import { wallSegment, wallId } from '../geom/wall-graph.ts';
+import { doorConflicts, type DoorConflict } from './feasibility-checks.ts';
 
 export type FeasibilityCode = 'invalid_input' | 'not_found' | 'ambiguous';
 export class FeasibilityError extends Error {
@@ -278,6 +280,8 @@ export interface WidenResult {
   /** proposed, not applied; staged against the source to check they apply */
   ops: EditCommand[];
   verified?: boolean;
+  /** a door's leaf and passage re-checked at the new width (staged ops): what it would hit that it does not hit now */
+  swing?: { checked: boolean; clear: boolean; conflicts: DoorConflict[]; before: number };
   notes: string[];
 }
 
@@ -343,20 +347,30 @@ export function checkWidenDoor(source: string, o: WidenOptions): WidenResult {
   // ops: widen first on the anchor that stays valid, then slide to the final place; staged against the source to be sure
   const move: EditCommand = { op: 'opening.move', opening: o.opening, from_start: r3(nf) };
   const widenOnly = Math.abs(centreShift) < 1e-6;
-  let ops: EditCommand[] = [], verified = false, why = '';
+  let ops: EditCommand[] = [], verified = false, why = '', staged = '';
   for (const anchor of ['centre', 'start', 'end'] as const) {
     const cand: EditCommand[] = [{ op: 'opening.set', opening: o.opening, width: W, anchor }, ...(widenOnly && anchor === 'centre' ? [] : [move])];
-    try { stageCommands(source, cand); ops = cand; verified = true; break; } catch (e) { why = (e as Error).message; if (!ops.length) ops = cand; }
+    try { staged = stageCommands(source, cand).document.toString(); ops = cand; verified = true; break; } catch (e) { why = (e as Error).message; if (!ops.length) ops = cand; }
+  }
+  // the wider leaf: its swing and passage against furniture, walls and other doors' swings, before and after
+  const src = `${floor.id}.walls[${t.wi}].openings[${t.j}]`, key = (c: DoorConflict) => `${c.zone}|${c.by.id}`;
+  let swing: WidenResult['swing'];
+  if (op.kind === 'door') {
+    const before = doorConflicts(floor, undefined, new Set([src]));
+    const after = verified ? (() => { try { const h = loadHouse(staged, { lenient: true }).house; return doorConflicts(h.floors[t.fi], undefined, new Set([src])); } catch { return null; } })() : null;
+    const fresh = after ? after.filter(c => !before.some(b => key(b) === key(c))) : [];
+    swing = { checked: !!after, clear: !!after && !fresh.length, conflicts: fresh, before: before.length };
   }
   const notes = [
     `${op.kind === 'door' ? 'door' : op.kind} ${r3(w0)} -> ${W} m: ${widenOnly ? 'stays centred' : `shift ${centreShift > 0 ? '+' : ''}${centreShift} m along the wall (away from ${centreShift > 0 ? name(right.lim) : name(left.lim)})`}`,
     ...(wall.outer ? ['outer wall: check the structure, a wider hole needs a lintel and may need an engineer'] : []),
     'a load-bearing wall is not detected; lintel length assumes 0.2 m bearing each side',
-    'door leaf swing and furniture near the door are not re-checked for the wider leaf',
+    ...(swing && !swing.checked ? ['the wider leaf\'s swing was not re-checked (the ops did not stage)'] : []),
+    ...(swing?.conflicts.length ? [`the wider leaf hits: ${swing.conflicts.map(c => `${c.by.id} (${c.by.kind}, ${c.zone} ${c.by.depth} m)`).join(', ')}; move it or choose the other hinge side`] : []),
     ...(verified ? [] : [`the proposed ops did not stage: ${why}`]),
   ];
-  return { ...base, feasible: true, move: { by: centreShift, from: r3(nf), newSpan: [r3(nf), r3(nt)] }, quantities, ops, verified, notes,
-    summary: `${o.opening} can be ${W} m wide${widenOnly ? ' in place' : `, shifted ${centreShift > 0 ? '+' : ''}${centreShift} m`}: remove ${quantities.removeLength} m of wall (${quantities.removeArea} m2)${quantities.infillLength > 0 ? `, fill ${quantities.infillLength} m` : ''}, lintel ${quantities.lintelLength} m` };
+  return { ...base, feasible: true, move: { by: centreShift, from: r3(nf), newSpan: [r3(nf), r3(nt)] }, quantities, ops, verified, ...(swing ? { swing } : {}), notes,
+    summary: `${o.opening} can be ${W} m wide${widenOnly ? ' in place' : `, shifted ${centreShift > 0 ? '+' : ''}${centreShift} m`}: remove ${quantities.removeLength} m of wall (${quantities.removeArea} m2)${quantities.infillLength > 0 ? `, fill ${quantities.infillLength} m` : ''}, lintel ${quantities.lintelLength} m${swing?.conflicts.length ? `; the wider leaf would hit ${[...new Set(swing.conflicts.map(c => c.by.id))].join(', ')}` : ''}` };
 }
 
 export function islandText(r: IslandResult): string {
@@ -375,6 +389,7 @@ export function widenText(r: WidenResult): string {
   const lines = [r.summary, `  wall ${r.wall}: ${e.wallLength} m long, ${e.thickness} m thick; opening ${e.span[0]}..${e.span[1]} m; allowed ${e.allowed[0]}..${e.allowed[1]} m (jamb ${e.jamb} m)`,
     ...e.limiters.map(l => `  ${l.side}: ${l.kind} ${l.id} at ${l.at} m, ${l.gap} m of wall now`)];
   if (r.quantities) { const q = r.quantities; lines.push(`  quantities: remove ${q.removeLength} m x ${q.height} m = ${q.removeArea} m2 (${q.removeVolume} m3); infill ${q.infillLength} m (${q.infillArea} m2); lintel span ${q.lintelSpan} m, length ${q.lintelLength} m`); }
+  if (r.swing?.checked) lines.push(`  wider leaf: ${r.swing.clear ? 'swing and passage clear' : `hits ${r.swing.conflicts.map(c => `${c.by.id} (${c.zone} ${c.by.depth} m)`).join(', ')}`}${r.swing.before ? ` (${r.swing.before} already now)` : ''}`);
   if (r.ops.length) lines.push('  proposed ops' + (r.verified ? ' (staged OK)' : ' (NOT verified)') + ': ' + JSON.stringify(r.ops));
   for (const n of r.notes) lines.push('  - ' + n);
   return lines.join('\n');

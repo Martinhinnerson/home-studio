@@ -5,16 +5,18 @@ import { HouseDocument } from '../core/document.ts';
 import { normalize } from '../core/normalize.ts';
 import type { P2 } from '../core/spec.ts';
 import { commitHouse, CommitConflict } from './commit.ts';
-import { fromSpec, importParcel, isUnits, parsePoints, previewImport, register, registrationToData, residualsOf, UNIT_FACTOR, type ControlPoint, type Registration, type Units } from '../io/registration.ts';
+import { fromSpec, importParcel, isUnits, parseControlCsv, parsePoints, previewImport, register, registrationToData, residualsOf, UNIT_FACTOR, type ControlPoint, type Registration, type Units } from '../io/registration.ts';
 
 const help = `home-studio register <house.yaml> [--control "x,y[,z]=E,N[,h]" ...] [--units m|mm|cm|ft] [--rigid] [--datum H]
-  [--points file.csv|.geojson] [--max-residual 0.25] [--dry | --write]
-home-studio import-parcel <house.yaml> <outline.csv|.geojson> [--units U] [--default-setback M] [--dry | --write]
+  [--controls file.csv] [--points file.csv|.geojson] [--max-residual 0.25] [--dry | --write]
+home-studio import-parcel <house.yaml> <outline.csv|.geojson> [--units U] [--default-setback M] [--replace] [--dry | --write]
 register fits project-local <- survey coordinates from >=2 control points (least squares: rotation, translation, scale),
   prints per-point residuals and RMS and, with --points, the detected units, raw and transformed bounds and warnings.
   --datum sets the vertical offset (project z = survey height - H); else it is fitted from controls with both heights.
+  --controls reads control points from a CSV: name,x,y,east,north[,z,h] (header optional; , ; or tab; decimal comma with ; or tab).
   Without --control the stored site.registration is used. --write stores it (control points only) as site.registration.
-import-parcel replaces site.parcel.outline through the registration and keeps existing setbacks and per-edge overrides.
+import-parcel replaces site.parcel.outline through the registration and keeps existing setbacks and per-edge overrides
+  and hand-moved corners (vs the stored site.parcel.imported copy); --replace overwrites them.
 Both are dry runs unless --write is given.`;
 
 const nums = (s: string, n: number[], what: string): number[] => {
@@ -32,7 +34,7 @@ function parseControl(s: string, i: number): ControlPoint {
 export async function runRegister(argv: string[], cmd: 'register' | 'import-parcel' = 'register'): Promise<number> {
   try {
     const { values, positionals } = parseArgs({ args: argv, allowPositionals: true, options: {
-      control: { type: 'string', multiple: true }, units: { type: 'string' }, rigid: { type: 'boolean' }, datum: { type: 'string' }, points: { type: 'string' },
+      control: { type: 'string', multiple: true }, units: { type: 'string' }, rigid: { type: 'boolean' }, datum: { type: 'string' }, points: { type: 'string' }, controls: { type: 'string' }, replace: { type: 'boolean' },
       'max-residual': { type: 'string' }, 'default-setback': { type: 'string' }, dry: { type: 'boolean' }, write: { type: 'boolean' }, help: { type: 'boolean', short: 'h' },
     } });
     if (values.help || !positionals.length) { console.log(help); return values.help ? 0 : 1; }
@@ -46,8 +48,9 @@ export async function runRegister(argv: string[], cmd: 'register' | 'import-parc
     const num = (k: 'datum' | 'max-residual' | 'default-setback') => { const x = values[k]; if (x === undefined) return undefined; const n = Number(x); if (!x.trim() || !Number.isFinite(n)) throw new Error(`--${k} must be a number`); return n; };
 
     let reg: Registration | null = null, stored = false;
-    if (values.control?.length) {
-      reg = register(values.control.map(parseControl), { units: values.units as Units | undefined, rigid: values.rigid, datum: num('datum') });
+    const controls = [...(values.controls ? parseControlCsv((await readFile(values.controls)).toString('utf8')) : []), ...(values.control ?? []).map(parseControl)];
+    if (controls.length) {
+      reg = register(controls, { units: values.units as Units | undefined, rigid: values.rigid, datum: num('datum') });
     } else if (house.site.registration) { reg = fromSpec(house.site.registration); stored = true; }
     else if (cmd === 'register') throw new Error('no control points: pass --control "x,y=E,N" twice or more');
     else warnings.push('no registration: outline coordinates are used as project-local after unit conversion');
@@ -64,10 +67,11 @@ export async function runRegister(argv: string[], cmd: 'register' | 'import-parc
       const file = positionals[1];
       const pts = parsePoints((await readFile(file)).toString('utf8'), file);
       const preview = previewImport(pts, reg, { units: values.units, plot: house.site.plot, maxResidual: num('max-residual') });
-      const r = importParcel(house.site.parcel, pts, reg, { defaultSetback: num('default-setback'), units: values.units });
+      const r = importParcel(house.site.parcel, pts, reg, { defaultSetback: num('default-setback'), units: values.units, replace: values.replace });
       doc.set(['site', 'parcel', 'outline'], r.parcel.outline);
+      doc.set(['site', 'parcel', 'imported'], r.parcel.imported);
       if (!house.site.parcel) doc.set(['site', 'parcel', 'setbacks'], r.parcel.setbacks.default);
-      out = { version: 1, command: 'import-parcel', dryRun: !values.write, mode: r.mode, corners: r.parcel.outline.length, outline: r.parcel.outline, setbacks: r.parcel.setbacks, preview, warnings: [...warnings, ...r.warnings] };
+      out = { version: 1, command: 'import-parcel', dryRun: !values.write, mode: r.mode, corners: r.parcel.outline.length, keptCorners: r.kept, updatedCorners: r.updated, outline: r.parcel.outline, setbacks: r.parcel.setbacks, preview, warnings: [...warnings, ...r.warnings] };
     }
     if (values.write) await commitHouse(housePath, source, doc.toString());
     console.log(JSON.stringify(out));

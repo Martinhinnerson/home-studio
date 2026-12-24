@@ -74,3 +74,19 @@ NODATA_value -9999
   expect(() => gridFeatures(grid, [-2, -2, 2, 2], [105, 205], 1,
     (e, n) => [e - 105, n - 205], ([x, y]) => [x + 105, y + 205])).toThrow('supply --datum');
 });
+
+test('terrain import --dry prints counts and extent and writes nothing', async () => {
+  const dir = await mkdtemp(join(tmpdir(), 'terrain-dry-'));
+  try {
+    const house = join(dir, 'house.yaml'), survey = join(dir, 's.geojson');
+    const original = await readFile(fixture, 'utf8');
+    await writeFile(house, original);
+    await writeFile(survey, JSON.stringify({ type: 'FeatureCollection', features: [{ type: 'Feature', geometry: { type: 'Point', coordinates: [100, 200] }, properties: { elev: 42 } }] }));
+    const r = Bun.spawnSync(['bun', 'src/cli/main.ts', 'terrain', 'import', house, survey, '--origin', '100,200', '--dry']);
+    expect(r.stderr.toString()).toBe('');
+    const out = JSON.parse(r.stdout.toString());
+    expect(out.dryRun).toBe(true);
+    expect(out.summary).toMatchObject({ points: 1, lines: 0, vertices: 1, extent: [0, 0, 0, 0] });
+    expect(await readFile(house, 'utf8')).toBe(original);
+  } finally { await rm(dir, { recursive: true, force: true }); }
+});

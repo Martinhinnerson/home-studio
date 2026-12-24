@@ -7,11 +7,12 @@ import { normalize } from '../core/normalize.ts';
 import type { P2, Rect } from '../core/spec.ts';
 import { gridFeatures, readAsciiGrid, type SurveyFeature } from './terrain-grid.ts';
 import { readGeoTiff } from './terrain-tiff.ts';
+import { boundsOf, fromSpec, residualsOf } from '../io/registration.ts';
 import { commitHouse, CommitConflict } from './commit.ts';
 
 const help = `home-studio terrain import <house.yaml> <survey.asc|survey.tif|contours.geojson> --origin E,N
-  [--rotate DEG] [--interval 0.25] [--field elev] [--datum H] [--preview | --write] [--replace]
-Imports local metric coordinates with no reprojection. Preview is the default.
+  [--rotate DEG] [--interval 0.25] [--field elev] [--datum H] [--dry | --write] [--replace]
+Imports local metric coordinates with no reprojection. Dry run (alias --preview) is the default: prints counts, extent and registration fit, writes nothing.
 Without --datum the grid height or closest GeoJSON feature at the house origin sets the datum.`;
 
 const num = (x: unknown, name: string) => {
@@ -134,12 +135,12 @@ export async function runTerrainImport(args: string[]) {
     const { values, positionals } = parseArgs({
       args: normalizedArgs, allowPositionals: true, options: {
         origin: { type: 'string' }, rotate: { type: 'string' }, datum: { type: 'string' }, interval: { type: 'string' }, field: { type: 'string' },
-        preview: { type: 'boolean' }, write: { type: 'boolean' }, replace: { type: 'boolean' },
+        preview: { type: 'boolean' }, dry: { type: 'boolean' }, write: { type: 'boolean' }, replace: { type: 'boolean' },
       },
     });
     const [command, housePath, surveyPath] = positionals;
     if (command !== 'import' || positionals.length !== 3 || !values.origin) throw new Error('expected a house, a survey file and --origin E,N. See terrain --help');
-    if (values.preview && values.write) throw new Error('choose either --preview or --write');
+    if ((values.preview || values.dry) && values.write) throw new Error('choose either --dry or --write');
     const origin = values.origin.split(',');
     if (origin.length !== 2) throw new Error('origin must be E,N');
     const east = argNum(origin[0], 'origin east'), north = argNum(origin[1], 'origin north');
@@ -200,7 +201,17 @@ export async function runTerrainImport(args: string[]) {
     batch.push(...additions);
     const { document, changes, warnings } = stageCommands(source.toString('utf8'), batch);
     if (values.write) await commitHouse(housePath, source, document.toString());
-    console.log(JSON.stringify({ version: 1, dryRun: !values.write, datum, changes, warnings, ...(values.write ? {} : { operations: batch }) }));
+    let summary: object | undefined;
+    if (!values.write) {
+      const pts = additions.flatMap(a => a.op === 'terrain.point.add' ? [a.at as P2] : a.op === 'terrain.line.add' ? (a.points as P2[]) : []);
+      const reg = normalize(raw).site.registration;
+      summary = {
+        points: additions.filter(a => a.op === 'terrain.point.add').length, lines: additions.filter(a => a.op === 'terrain.line.add').length, vertices: pts.length,
+        replaced: batch.length - additions.length, extent: boundsOf(pts),
+        ...(reg ? { registration: { rms: fromSpec(reg).rms, residuals: residualsOf(fromSpec(reg)) } } : {}),
+      };
+    }
+    console.log(JSON.stringify({ version: 1, dryRun: !values.write, datum, ...(summary ? { summary } : {}), changes, warnings, ...(values.write ? {} : { operations: batch }) }));
   } catch (e) {
     console.error((e as Error).message);
     process.exitCode = e instanceof CommitConflict ? 3 : 2;

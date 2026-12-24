@@ -7,7 +7,7 @@ import type { House } from '../core/spec.ts';
 import { schedules, SCHEDULE_IDS, type Schedule } from '../core/schedules.ts';
 import { DEFAULT_LAYERS, DrawingFitError, SHEETS, drawingSvg, textWidth, type DrawingLayer, type DrawingScale, type SheetSize } from './drawing.ts';
 import { svgsToPdf } from './pdf.ts';
-import { presetOptions } from './presets.ts';
+import { overrideLayers, presetOptions } from './presets.ts';
 import type { PhaseMarks, Renovation } from '../core/renovation.ts';
 import { sectionSvg } from './section.ts';
 import { elevationFaces, elevationSvg } from './elevation.ts';
@@ -96,7 +96,8 @@ export function drawingSet(house: House, o: DrawingSetOptions = {}): DrawingSet 
   }
   for (const { id, kind, house: h, phase } of ids) {
     const elec = kind === 'electrical';
-    const base = { ...(elec ? elecLook : look), floor: id, sheet: paper, title: o.title, date, units: o.units, levels: kind !== 'site', phase, electrical: elec || (kind !== 'site' && !!(look as { electrical?: boolean }).electrical) };
+    const siteLayers = (): DrawingLayer[] => { const b = [...(o.preset ? presetOptions(o.preset).layers! : o.layers ? presetOptions('drawing').layers! : [...DEFAULT_LAYERS, 'sizes'] as DrawingLayer[]), 'parcel' as DrawingLayer]; return o.layers ? overrideLayers(b, o.layers) : b; };
+    const base = { ...(elec ? elecLook : kind === 'site' ? { ...look, layers: siteLayers() } : look), floor: id, sheet: paper, title: o.title, date, units: o.units, levels: kind !== 'site', phase, electrical: elec || (kind !== 'site' && !!(look as { electrical?: boolean }).electrical) };
     let reason: string | undefined, d;
     try { d = drawingSvg(h, { ...base, scale: want }); }
     catch (e) {

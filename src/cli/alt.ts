@@ -151,7 +151,7 @@ export async function adoptAlt(house: string, name: string, write = true, o: Ado
   return { ...base, written: true, newRevision: newRev, original: keep };
 }
 
-async function metricsFor(house: string, text: string, costs?: Costs) {
+export async function metricsFor(house: string, text: string, costs?: Costs) {
   const loaded = loadHouse(text, { dir: dirname(house), lenient: true });
   const v = violationsOf(loaded).reduce((s, m) => s + (m.overlaps?.length ?? 0) + (m.doors?.length ?? 0) + (m.outside?.length ?? 0) + (m.inWalls?.length ?? 0) + (m.walls?.length ?? 0), 0);
   return metricsOf(loaded.house, v, costs);

@@ -1465,6 +1465,7 @@ export const words: Record<string, string> = {
   'North arrow': 'Norrpil',
   'Scale bar': 'Skalstock',
   'Speakers and listening places': 'Högtalare och lyssningsplatser',
+  'Parcel outline and setbacks': 'Tomtgräns och avstånd till gräns',
   'Site plan': 'Situationsplan',
   'The relink could not be applied.': 'Det gick inte att länka om.',
   'Assets': 'Resurser',

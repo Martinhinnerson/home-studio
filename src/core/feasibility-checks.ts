@@ -1,0 +1,194 @@
+// Renovation feasibility assistant (#394): the checks a layout must pass, run on a loaded house. Pure: house in,
+// findings with evidence (ids, measured depths) out. Used by `feasible --compare` (one run per alternative) and by
+// `checkWidenDoor` (the wider leaf's swing).
+//   doors      a door's swing or passage blocked by furniture, its swing by another wall or another door's swing
+//   seating    chairs and stools at a table/desk/island/counter need pull-out room behind them
+//   appliances fridge, dishwasher, oven, washer and dryer doors need opening room in front
+//   windows    tall furniture in front of a window; habitable rooms without any window
+import type { Floor, House, P2 } from './spec.ts';
+import { CATALOGUE } from '../app/catalogue.ts';
+import { floorScene, overlapArea, penetration, rotatedRect, TOL, type Body, type DoorZone, type FloorScene, type Poly } from '../geom/clearance.ts';
+import { roomGeometry, type RoomGeometry } from '../geom/room-geometry.ts';
+import { openingSpan, pointAt, resolveOpening, wallFrame } from '../geom/openings.ts';
+import { wallIndexOf } from '../geom/clearance.ts';
+import { wallId } from '../geom/wall-graph.ts';
+
+const r3 = (v: number) => Math.round(v * 1e3) / 1e3 + 0;
+const nominal = (type: string) => CATALOGUE.find(c => c.type === type)?.size;
+
+export interface Hit { id: string; kind: string; /** how far it reaches into the zone, metres */ depth: number }
+export interface DoorConflict { door: string; name: string; zone: 'swing' | 'passage'; by: Hit }
+export interface SeatConflict { seat: string; at: string; /** pull-out room needed from the surface's edge, metres */ need: number; /** about how much is free */ free: number; by: Hit[] }
+export interface ApplianceConflict { item: string; type: string; need: number; free: number; by: Hit[] }
+export interface WindowBlock { window: string; room: string; by: string; /** share of the window's width covered */ covers: number; height: number }
+export interface DarkRoom { room: string; name: string }
+export interface Assessment {
+  doors: DoorConflict[];
+  seating: SeatConflict[];
+  appliances: ApplianceConflict[];
+  windows: { blocked: WindowBlock[]; dark: DarkRoom[]; perRoom: Record<string, number> };
+  /** furniture by id: where it stands (for "moves" between layouts) */
+  items: Record<string, { type: string; at: P2; rot: number }>;
+}
+export interface CheckOptions { pullOut?: number; habitable?: (key: string, name: string) => boolean }
+
+export const SEAT = /^(chair|stool|bar_?stool|dining_?chair|office_?chair)/i;
+export const SURFACE = /^(table|round_table|dining_?table|desk|island|kitchen|counter|bar)/i;
+/** Appliance door reach in front of it (m): a side-hinged fridge door reaches its own width. */
+const APPLIANCE: [RegExp, (w: number) => number][] = [
+  [/^(fridge|refrigerator|freezer)/i, w => Math.max(0.6, w)],
+  [/^(dishwasher|oven|range|stove|cooker)/i, () => 0.6],
+  [/^(washer|washing_?machine|dryer|tumble_?dryer)/i, () => 0.6],
+];
+/** Rooms nobody lives in: no window required. English and Swedish words. */
+const NOT_HABITABLE = /bath|wc|toilet|shower|hall|corridor|entr|lobby|stor|closet|wardrobe|utility|laundry|garage|cellar|basement|boiler|pantry|stair|sauna|porch|balcon|terrace|tech|badrum|dusch|förråd|tvätt|klädkammare|kapprum|pannrum|trapp|groventr|garderob/i;
+export const isHabitable = (key: string, name: string) => !NOT_HABITABLE.test(key) && !NOT_HABITABLE.test(name);
+
+interface Ob { id: string; kind: string; poly: Poly; z0?: number }
+const hitsOf = (zone: Poly, obs: Ob[], skip: (o: Ob) => boolean = () => false): Hit[] =>
+  obs.filter(o => !skip(o)).map(o => ({ o, d: penetration(zone, o.poly) })).filter(x => x.d != null && x.d > TOL)
+    .map(x => ({ id: x.o.id, kind: x.o.kind, depth: r3(x.d!) })).sort((a, b) => b.depth - a.depth || (a.id < b.id ? -1 : 1));
+
+function closestOn(poly: Poly, p: P2): P2 {
+  let best: P2 = poly[0], bd = Infinity;
+  poly.forEach((a, i) => {
+    const b = poly[(i + 1) % poly.length], dx = b[0] - a[0], dy = b[1] - a[1], l2 = dx * dx + dy * dy;
+    const t = l2 ? Math.max(0, Math.min(1, ((p[0] - a[0]) * dx + (p[1] - a[1]) * dy) / l2)) : 0;
+    const q: P2 = [a[0] + dx * t, a[1] + dy * t], d = Math.hypot(p[0] - q[0], p[1] - q[1]);
+    if (d < bd) { bd = d; best = q; }
+  });
+  return best;
+}
+const insidePoly = (poly: Poly, v: P2) => poly.every((a, i) => { const b = poly[(i + 1) % poly.length]; return (b[0] - a[0]) * (v[1] - a[1]) - (b[1] - a[1]) * (v[0] - a[0]) >= 0; });
+/** A w x depth strip starting at `from` and running along unit `dir`. */
+const strip = (from: P2, dir: P2, w: number, depth: number): Poly =>
+  rotatedRect([from[0] + dir[0] * depth / 2, from[1] + dir[1] * depth / 2], w, depth, Math.atan2(dir[1], dir[0]) * 180 / Math.PI - 90);
+
+/** How far from `from` along `dir` the nearest of the hit obstacles starts: the room actually free. */
+const freeAlong = (zone: Poly, from: P2, dir: P2, need: number, by: Hit[], obs: Ob[]) => r3(Math.max(0, Math.min(need, ...obs
+  .filter(o => by.some(h => h.id === o.id) && (penetration(zone, o.poly) ?? 0) > TOL)
+  .map(o => Math.min(...o.poly.map(v => (v[0] - from[0]) * dir[0] + (v[1] - from[1]) * dir[1]))))));
+
+const standing = (b: Body) => !b.covering && b.kind !== 'lamp';
+const walls = (sc: FloorScene): Ob[] => sc.pieces.map(p => ({ id: p.wall.id, kind: 'wall', poly: p.body }));
+
+/** Doors on a floor whose swing or passage is blocked. `only` limits it to those door sources. */
+export function doorConflicts(floor: Floor, sc: FloorScene = floorScene(floor, { nominal }), only?: Set<string>): DoorConflict[] {
+  const out: DoorConflict[] = [];
+  const pieces = walls(sc);
+  sc.doors.forEach((z, i) => {
+    if (only && !only.has(z.id)) return;
+    const own = wallIndexOf(z.id);
+    for (const b of sc.bodies) {
+      if (!standing(b) || b.z0 >= z.height) continue;
+      for (const zone of ['swing', 'passage'] as const) {
+        const d = penetration(b.shape, z[zone]);
+        if (d != null && d > TOL) out.push({ door: z.id, name: z.name, zone, by: { id: b.id, kind: b.kind, depth: r3(d) } });
+      }
+    }
+    for (const h of hitsOf(z.swing, pieces, o => sc.pieces.find(p => p.wall.id === o.id)?.wall.index === own))
+      out.push({ door: z.id, name: z.name, zone: 'swing', by: h });
+    sc.doors.forEach((o: DoorZone, j) => {
+      if (j === i) return;
+      const d = penetration(z.swing, o.swing);
+      if (d != null && d > TOL) out.push({ door: z.id, name: z.name, zone: 'swing', by: { id: o.id, kind: 'door-swing', depth: r3(d) } });
+    });
+  });
+  return out;
+}
+
+function seatConflicts(sc: FloorScene, pullOut: number): SeatConflict[] {
+  const out: SeatConflict[] = [];
+  const seats = sc.bodies.filter(b => standing(b) && SEAT.test(b.type)), surfaces = sc.bodies.filter(b => standing(b) && SURFACE.test(b.type));
+  const obs: Ob[] = [...walls(sc), ...sc.bodies.filter(b => standing(b) && b.z0 < 0.5 && !SEAT.test(b.type)).map(b => ({ id: b.id, kind: b.kind, poly: b.shape })),
+    ...sc.doors.map(z => ({ id: `${z.id}:swing`, kind: 'door-swing', poly: z.swing }))];
+  for (const s of seats) {
+    // the surface it belongs to: the nearest one within 0.35 m
+    let at: Body | undefined, edge: P2 | undefined, gap = Infinity;
+    for (const t of surfaces) {
+      const inside = insidePoly(t.shape, s.at), q = inside ? t.at : closestOn(t.shape, s.at);
+      const d = inside ? 0 : Math.hypot(s.at[0] - q[0], s.at[1] - q[1]) - Math.min(s.size[0], s.size[1]) / 2;
+      if (d < gap) { gap = d; at = t; edge = q; }
+    }
+    if (!at || !edge || gap > 0.35) continue;
+    let dir: P2 = [s.at[0] - edge[0], s.at[1] - edge[1]];
+    const len = Math.hypot(dir[0], dir[1]);
+    if (len < 1e-6) continue;
+    dir = [dir[0] / len, dir[1] / len];
+    const start: P2 = insidePoly(at.shape, s.at) ? s.at : [s.at[0] - dir[0] * len, s.at[1] - dir[1] * len];   // the table edge in line with the seat
+    const zone = strip(start, dir, Math.min(s.size[0], s.size[1]), pullOut);
+    const by = hitsOf(zone, obs, o => o.id === at!.id);
+    if (by.length) out.push({ seat: s.id, at: at.id, need: pullOut, free: freeAlong(zone, start, dir, pullOut, by, obs), by });
+  }
+  return out;
+}
+
+function applianceConflicts(sc: FloorScene): ApplianceConflict[] {
+  const out: ApplianceConflict[] = [];
+  const obs: Ob[] = [...walls(sc), ...sc.bodies.filter(standing).map(b => ({ id: b.id, kind: b.kind, poly: b.shape, z0: b.z0 })),
+    ...sc.doors.map(z => ({ id: `${z.id}:swing`, kind: 'door-swing', poly: z.swing }))];
+  for (const b of sc.bodies) {
+    const rule = APPLIANCE.find(([re]) => re.test(b.type));
+    if (!rule || !standing(b)) continue;
+    const need = r3(rule[1](b.size[0])), a = b.rot * Math.PI / 180, dir: P2 = [-Math.sin(a), Math.cos(a)];   // front: +y at rot 0
+    const front: P2 = [b.at[0] + dir[0] * b.size[1] / 2, b.at[1] + dir[1] * b.size[1] / 2], zone = strip(front, dir, b.size[0], need);
+    const by = hitsOf(zone, obs, o => o.id === b.id || (o.z0 != null && o.z0 >= b.z1));
+    if (by.length) out.push({ item: b.id, type: b.type, need, free: freeAlong(zone, front, dir, need, by, obs), by });
+  }
+  return out;
+}
+
+function windowChecks(floor: Floor, sc: FloorScene, habitable: (k: string, n: string) => boolean) {
+  const rooms: { key: string; name: string; g: RoomGeometry }[] = [];
+  for (const r of floor.rooms) try { rooms.push({ key: r.key, name: r.name, g: roomGeometry(r) }); } catch { /* invalid outline */ }
+  const perRoom: Record<string, number> = Object.fromEntries(rooms.map(r => [`${floor.id}/${r.key}`, 0]));
+  const blocked: WindowBlock[] = [];
+  floor.walls.forEach((w, wi) => {
+    const f = wallFrame(w, wi), t = f.seg.thickness, n: P2 = [-f.seg.dir[1], f.seg.dir[0]];
+    w.ops.forEach((op) => {
+      if (op.kind !== 'window') return;
+      const s = openingSpan(f, op), mid = pointAt(f, (s.from + s.to) / 2), ro = resolveOpening(op, floor);
+      for (const sg of [1, -1]) {
+        const dir: P2 = [n[0] * sg, n[1] * sg], probe: P2 = [mid[0] + dir[0] * (t / 2 + 0.15), mid[1] + dir[1] * (t / 2 + 0.15)];
+        const room = rooms.find(r => r.g.contains(probe));
+        if (!room) continue;
+        const rid = `${floor.id}/${room.key}`;
+        perRoom[rid]++;
+        const zone = strip([mid[0] + dir[0] * t / 2, mid[1] + dir[1] * t / 2], dir, s.width, 0.3), area = s.width * 0.3;
+        for (const b of sc.bodies) {
+          if (!standing(b) || b.kind !== 'furniture' || b.z1 <= ro.sill + 0.05 || b.z0 >= ro.head) continue;
+          const cover = overlapArea(b.shape, zone) / area;
+          if (cover >= 0.25) blocked.push({ window: `${wallId(w)}:window@${r3(s.from)}`, room: rid, by: b.id, covers: r3(Math.min(1, cover)), height: r3(b.z1) });
+        }
+      }
+    });
+  });
+  const dark = rooms.filter(r => habitable(r.key, r.name) && !perRoom[`${floor.id}/${r.key}`]).map(r => ({ room: `${floor.id}/${r.key}`, name: r.name }));
+  return { blocked, dark, perRoom };
+}
+
+/** Every check on every floor of a house. */
+export function assess(house: House, o: CheckOptions = {}): Assessment {
+  const a: Assessment = { doors: [], seating: [], appliances: [], windows: { blocked: [], dark: [], perRoom: {} }, items: {} };
+  for (const f of house.floors) {
+    const sc = floorScene(f, { nominal });
+    a.doors.push(...doorConflicts(f, sc));
+    a.seating.push(...seatConflicts(sc, o.pullOut ?? 0.75));
+    a.appliances.push(...applianceConflicts(sc));
+    const w = windowChecks(f, sc, o.habitable ?? isHabitable);
+    a.windows.blocked.push(...w.blocked); a.windows.dark.push(...w.dark); Object.assign(a.windows.perRoom, w.perRoom);
+    for (const b of sc.bodies) if (b.kind === 'furniture' || b.kind === 'device') a.items[b.id] = { type: b.type, at: [r3(b.at[0]), r3(b.at[1])], rot: b.rot };
+  }
+  return a;
+}
+
+/** Each failed check as one line of evidence. */
+export function findingLines(a: Assessment): { check: string; text: string }[] {
+  return [
+    ...a.doors.map(d => ({ check: 'doors', text: `${d.door} ${d.zone} hits ${d.by.id} (${d.by.kind}, ${d.by.depth} m)` })),
+    ...a.seating.map(s => ({ check: 'seating', text: `${s.seat} at ${s.at}: ${s.free} of ${s.need} m pull-out free, blocked by ${s.by.map(h => h.id).join(', ')}` })),
+    ...a.appliances.map(s => ({ check: 'appliances', text: `${s.item} (${s.type}) door: ${s.free} of ${s.need} m free, blocked by ${s.by.map(h => h.id).join(', ')}` })),
+    ...a.windows.blocked.map(w => ({ check: 'windows', text: `${w.window} in ${w.room} blocked by ${w.by} (${w.height} m tall, ${Math.round(w.covers * 100)}% of its width)` })),
+    ...a.windows.dark.map(d => ({ check: 'windows', text: `${d.room} (${d.name}) has no window` })),
+  ];
+}

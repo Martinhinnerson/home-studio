@@ -64,7 +64,7 @@ const USAGE = `usage:
   home-studio sheets  <house.yaml> -o set.pdf  (the sheets: list, views at fixed scales; sheets --help)
   home-studio handbook <house.yaml> -o DIR [--pdf f.pdf] [--copy contractor]  (house handbook, HTML + PDF)
   home-studio lighting <house.yaml> [--floor F] [--room R] [--plane 0.8] [--json]  (room lux min/avg/max/uniformity from lamps with lumens, advisory targets)
-  home-studio feasible <house.yaml> island --room R --size 2.0x0.9 [--clearance 1.1] | widen-door <opening id> --width 1.0 [--json]  (renovation feasibility, proposed ops, feasible --help)
+  home-studio feasible <house.yaml> island --room R --size 2.0x0.9 [--clearance 1.1] | widen-door <opening id> --width 1.0 | --compare altA,altB [--json]  (renovation feasibility, feasible --help)
   home-studio cutfill <from.yaml> <to.yaml> [--boundary "x,y;..."] [--step M] [--json]  (cut and fill m³, cutfill --help)
   home-studio ha sync <house.yaml> --from old.json --to new.json [--json]  (renamed/moved/removed/new HA entities, proposed rebinds; ha sync --help)
   home-studio place-guide <house.yaml> --snapshot f list|next|skip <id>|unskip <id>|place <id> --at x,y [--floor f]  (HA devices not yet in the house, room by room; place-guide --help)
@@ -175,7 +175,7 @@ async function main() {
   if (cmd === 'troubleshoot') { process.exitCode = await (await import('./troubleshoot.ts')).runTroubleshoot(rest); return; }
   if (cmd === 'views') { process.exitCode = await (await import('./views.ts')).runViews(rest); return; }
   if (cmd === 'annotations') { process.exitCode = await (await import('./annotations.ts')).runAnnotations(rest); return; }
-  if (cmd === 'feasible') { process.exitCode = await (await import('./feasible.ts')).runFeasible(rest); return; }
+  if (cmd === 'feasible' || cmd === 'feasibility') { process.exitCode = await (await import('./feasible.ts')).runFeasible(rest); return; }
   if (cmd === 'electrical') { process.exitCode = await (await import('./electrical.ts')).runElectrical(rest); return; }
   if (cmd === 'lighting') { process.exitCode = await (await import('./lighting.ts')).runLighting(rest); return; }
   if (cmd === 'cutfill') { process.exitCode = (await import('./cutfill.ts')).runCutFill(rest); return; }

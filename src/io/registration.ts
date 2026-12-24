@@ -127,6 +127,43 @@ function geoJsonPoints(g: any): P2[] {
   if (g?.type === 'Point') return [pt(g.coordinates)];
   throw new Error('expected GeoJSON Polygon, LineString, Point or a Feature/FeatureCollection of them');
 }
+/** Control points from a CSV: columns name,x,y,east,north (optional z, h). A header row (any order; x/y are project-local,
+ *  east/north survey, z/h heights) is detected; without one the order is [name,]x,y,east,north[,z,h]. Separator `;`, tab or `,`;
+ *  with `;`/tab a decimal comma is accepted. Errors name the line. */
+export function parseControlCsv(text: string): ControlPoint[] {
+  const rows = text.replace(/^\uFEFF/, '').split(/\r?\n/).map((l, i) => ({ l: l.trim(), n: i + 1 })).filter(r => r.l && !r.l.startsWith('#'));
+  if (!rows.length) throw new Error('control file is empty');
+  const cells = (l: string): string[] => {
+    const sep = l.includes(';') ? ';' : l.includes('\t') ? '\t' : ',';
+    return l.split(sep).map(c => c.trim().replace(/^"|"$/g, ''));
+  };
+  const numOf = (c: string | undefined) => (c === undefined || c === '' ? NaN : Number(c.replace(',', '.')));
+  const first = cells(rows[0].l);
+  const alias: Record<string, string> = { name: 'name', id: 'name', x: 'x', y: 'y', z: 'z', local_x: 'x', local_y: 'y', local_z: 'z', east: 'e', e: 'e', easting: 'e', north: 'n', n: 'n', northing: 'n', h: 'h', height: 'h', survey_z: 'h' };
+  const named = first.map(c => alias[c.toLowerCase()]);
+  const hasHeader = named.filter(Boolean).length >= 3 && first.some(c => Number.isNaN(numOf(c)));
+  let cols: (string | undefined)[], data = rows;
+  if (hasHeader) {
+    cols = named; data = rows.slice(1);
+    for (const k of ['x', 'y', 'e', 'n']) if (!cols.includes(k)) throw new Error(`line ${rows[0].n}: header lacks column "${k === 'e' ? 'east' : k === 'n' ? 'north' : k}" (expected name,x,y,east,north)`);
+  } else {
+    const w = first.length, named1 = Number.isNaN(numOf(first[0]));
+    const base = named1 ? ['name', 'x', 'y', 'e', 'n', 'z', 'h'] : ['x', 'y', 'e', 'n', 'z', 'h'];
+    if (w < base.indexOf('n') + 1) throw new Error(`line ${rows[0].n}: expected ${named1 ? 'name,' : ''}x,y,east,north, got ${w} column(s)`);
+    cols = base;
+  }
+  const out: ControlPoint[] = [];
+  for (const { l, n } of data) {
+    const c = cells(l), g = (k: string) => { const i = cols.indexOf(k); return i < 0 ? undefined : c[i]; };
+    const v = (k: string, label: string) => { const x = numOf(g(k)); if (!Number.isFinite(x)) throw new Error(`line ${n}: ${label} "${g(k) ?? ''}" is not a number`); return x; };
+    const z = g('z'), h = g('h');
+    const cp: ControlPoint = { name: g('name') || `C${out.length + 1}`, local: [v('x', 'x'), v('y', 'y')], survey: [v('e', 'east'), v('n', 'north')] };
+    if (z !== undefined && z !== '' && h !== undefined && h !== '') { cp.localZ = v('z', 'z'); cp.surveyZ = v('h', 'height'); }
+    out.push(cp);
+  }
+  if (out.length < 2) throw new Error('control file needs at least 2 control points');
+  return out;
+}
 /** An outline without a repeated closing point. */
 export const openRing = (p: P2[]): P2[] => (p.length > 1 && p[0][0] === p[p.length - 1][0] && p[0][1] === p[p.length - 1][1] ? p.slice(0, -1) : p);
 
@@ -169,7 +206,7 @@ export function previewImport(points: P2[], reg: Registration | null, opts: { un
  *  so manual edits survive. Edge overrides whose number no longer exists in the new outline are dropped with a warning;
  *  when the corner count changes a warning says edge numbers may now refer to different edges. First import: setbacks
  *  `defaultSetback` (default 0). */
-export function importParcel(existing: Parcel | undefined, survey: P2[], reg: Registration | null, opts: { defaultSetback?: number; units?: string } = {}): { parcel: Parcel; warnings: string[]; mode: 'create' | 'reimport' } {
+export function importParcel(existing: Parcel | undefined, survey: P2[], reg: Registration | null, opts: { defaultSetback?: number; units?: string; replace?: boolean } = {}): { parcel: Parcel; warnings: string[]; mode: 'create' | 'reimport'; kept: number[]; updated: number } {
   const warnings: string[] = [];
   const units = reg ? reg.units : detectUnits(survey, opts.units).units;
   const f = UNIT_FACTOR[units];
@@ -184,9 +221,27 @@ export function importParcel(existing: Parcel | undefined, survey: P2[], reg: Re
       else warnings.push(`setback override for edge ${k} dropped: the new outline has only ${pts.length} edges`);
     }
     if (existing.outline.length !== pts.length && Object.keys(existing.setbacks.edges).length) warnings.push(`corner count changed ${existing.outline.length} -> ${pts.length}: check that the per-edge setbacks still match the right edges`);
-    setbacks = { default: existing.setbacks.default, edges };
+    setbacks = { default: existing.setbacks.default, edges, ...(existing.setbacks.count_eaves ? { count_eaves: true } : {}) };
   }
-  return { parcel: { outline: pts, setbacks }, warnings, mode: existing ? 'reimport' : 'create' };
+  // Hand-edited corners: those that differ from the copy stored at the last import are kept (same corner count only).
+  const imported = pts.map(p => [...p] as P2);
+  const kept: number[] = [];
+  let outline = pts;
+  if (existing && !opts.replace) {
+    const prev = existing.imported;
+    if (!prev) warnings.push('no last-imported copy stored: hand edits cannot be told apart, the whole outline is replaced (reimport once to start tracking)');
+    else if (existing.outline.length !== pts.length) warnings.push(`corner count changed ${existing.outline.length} -> ${pts.length}: the whole outline is replaced`);
+    else {
+      outline = pts.map((p, i) => {
+        const e = existing.outline[i];
+        if (Math.hypot(e[0] - prev[i][0], e[1] - prev[i][1]) > 0.0005) { kept.push(i); return e; }
+        return p;
+      });
+      if (kept.length) warnings.push(`kept ${kept.length} hand-edited corner(s): ${kept.join(', ')} (--replace overwrites them)`);
+    }
+  }
+  const updated = existing ? outline.filter((p, i) => !existing.outline[i] || p[0] !== existing.outline[i][0] || p[1] !== existing.outline[i][1]).length : outline.length;
+  return { parcel: { outline, setbacks, imported }, warnings, mode: existing ? 'reimport' : 'create', kept, updated };
 }
 
 /** YAML form of site.registration. Only the inputs are stored (the file rounds numbers to mm, which would blur a scale of

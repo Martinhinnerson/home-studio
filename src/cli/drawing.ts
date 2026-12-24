@@ -7,7 +7,7 @@ import { readFile, writeFile } from 'node:fs/promises';
 import { dirname, extname, resolve } from 'node:path';
 import { loadHouse, problemText } from '../core/index.ts';
 import type { House } from '../core/spec.ts';
-import { DEFAULT_LAYERS, DRAWING_LAYERS, DrawingFitError, drawingSvg, measurementCsv, measurementList, type DrawingLayer, type DrawingOptions } from '../export/drawing.ts';
+import { defaultLayers, DRAWING_LAYERS, DrawingFitError, drawingSvg, measurementCsv, measurementList, type DrawingLayer, type DrawingOptions } from '../export/drawing.ts';
 import { svgToPdf } from '../export/pdf.ts';
 import { PRESET_NAMES, overrideLayers, presetOptions } from '../export/presets.ts';
 import { findFont, rasterise } from './render-plan.ts';
@@ -20,7 +20,7 @@ const HELP = `usage: home-studio drawing <house.yaml> --out FILE.svg|.png|.pdf [
   --title TEXT           the title block's title (default the house's name)
   --dpi N                PNG resolution (default 200)
   --preset NAME          ${PRESET_NAMES.join(', ')} (default drawing): layers, fills and line weights
-  --layers a,b|+a,-b     exactly these of ${DRAWING_LAYERS.join(', ')} (default: all but grid and codes),
+  --layers a,b|+a,-b     exactly these of ${DRAWING_LAYERS.join(', ')} (default: all but grid and codes; the site page also has parcel),
                          or + / - on top of the preset; for this export only
   --<layer> / --no-<layer>   one layer on or off, from the default or from --layers: --no-furniture, --no-areas,
                          --no-labels (room names), --no-dims (outer dimension chains), --no-openings (opening
@@ -81,10 +81,11 @@ export async function runDrawing(argv: string[]) {
   }
   if (opt.preset) {
     try { Object.assign(o, presetOptions(opt.preset)); } catch (e) { console.error(`--preset: ${(e as Error).message}`); process.exit(1); }
+    if (opt.floor === 'site' && o.layers) o.layers = DRAWING_LAYERS.filter((l) => l === 'parcel' || o.layers!.includes(l));
     if (o.electrical && opt.floor === 'site') { console.error('--preset electrical: a floor, not the site'); process.exit(1); }
   }
   if (opt.layers) {
-    try { o.layers = overrideLayers(o.layers ?? (opt.electrical ? ['rooms', 'walls', 'labels', 'north', 'scalebar'] : DEFAULT_LAYERS), opt.layers); }
+    try { o.layers = overrideLayers(o.layers ?? (opt.electrical ? ['rooms', 'walls', 'labels', 'north', 'scalebar'] : defaultLayers(opt.floor === 'site')), opt.layers); }
     catch (e) { console.error(`--layers: ${(e as Error).message}`); process.exit(1); }
   }
   if (opt.electrical) {
@@ -93,7 +94,7 @@ export async function runDrawing(argv: string[]) {
     o.layers ??= ['rooms', 'walls', 'labels', 'north', 'scalebar'];
   }
   if (toggles.size) {
-    const on = new Set<DrawingLayer>(o.layers ?? DEFAULT_LAYERS);
+    const on = new Set<DrawingLayer>(o.layers ?? defaultLayers(opt.floor === 'site'));
     for (const [l, v] of toggles) v ? on.add(l) : on.delete(l);
     o.layers = DRAWING_LAYERS.filter((l) => on.has(l));
   }

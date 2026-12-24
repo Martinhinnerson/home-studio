@@ -8,9 +8,9 @@ import { msg, t } from './i18n.ts';
 export const LAYER_WORDS: Record<DrawingLayer, string> = {
   furniture: msg('Furniture'), rooms: msg('Room fills'), walls: msg('Walls, doors and windows'), labels: msg('Room names'), areas: msg('Room areas'),
   sizes: msg('Room inner sizes'), dims: msg('Outer dimensions'), openings: msg('Opening widths'), codes: msg('Door and window codes'),
-  grid: msg('Grid (1 m)'), north: msg('North arrow'), scalebar: msg('Scale bar'), audio: msg('Speakers and listening places'),
+  grid: msg('Grid (1 m)'), north: msg('North arrow'), scalebar: msg('Scale bar'), audio: msg('Speakers and listening places'), parcel: msg('Parcel outline and setbacks'),
 };
-export const LAYER_ORDER: DrawingLayer[] = ['furniture', 'rooms', 'walls', 'labels', 'areas', 'sizes', 'dims', 'openings', 'codes', 'grid', 'north', 'scalebar', 'audio'];
+export const LAYER_ORDER: DrawingLayer[] = ['furniture', 'rooms', 'walls', 'labels', 'areas', 'sizes', 'dims', 'openings', 'codes', 'grid', 'north', 'scalebar', 'audio', 'parcel'];
 
 export const PRESET_WORDS: Record<PresetName, string> = {
   drawing: msg('Measured drawing'), furnished: msg('Furnished'), technical: msg('Technical'), presentation: msg('Presentation'), electrical: msg('Electrical'),

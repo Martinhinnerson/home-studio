@@ -170,6 +170,12 @@ Every command is a dry run without `--write`. `from-registration` converts the r
 
 The map under the house in the viewer is a viewer setting, not part of the house file: `map: {tiles: "https://tile.openstreetmap.org/{z}/{x}/{y}.png"}` (see docs/viewer-contract.md, 1.8). It is off by default. Privacy: once it is on, the tile server learns which area is being looked at (from the tile coordinates) and the viewer's IP address.
 
+### Parcel and setbacks
+
+`site.parcel: {outline: [[x, y], ...], setbacks: 4 | {default: 4, edges: {0: 6}, count_eaves: true}}`: the property outline (edge i runs from point i to i+1) and the distance buildings keep from it. Each building (the house, a detached `building:`) is checked by the real outline of its outer walls, an L stays an L. `count_eaves: true` adds the roofs' overhang (and verge) to the building; default false (walls only). Check with `query <house> setbacks`.
+
+The `parcel` drawing layer draws the outline (dash-dot), the setback guide (thin dashed, distance on each edge) and a building corner inside a setback in red with its shortfall. On for site pages, off for floor plans; `drawing --layers +parcel` or `-parcel`.
+
 ### Balconies
 
 `balconies:` on a floor: `{rect: [x0, y0, x1, y1], against: w, railing: true, thickness: 0.18, material: concrete}`: a slab level with the floor (top 2 cm under it) outside an outer wall, `against` the side of the rect on the house's wall, with a 1 m glass railing on the other three sides (`railing: false`: none). `railing` can also be an object, `{style, height, material}`, like a deck's railing (`style`: `picket`, `board`, `panel`, `mesh`, `glass` or `bars`, metal bars on two rails; `bars` and `mesh` default to steel); `true` stays the glass default, so old files look the same. Set it with `balcony.set`. Doors to it are ordinary openings in that wall. `balcony.add` takes `wall`, `offset` (from the wall's low end), `width` and `depth` instead of the rect. Basement windows are ordinary openings too (`sill` high on the wall, under the grade); window wells are not modelled.

@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test';
-import { applyTransform, detectUnits, fitSimilarity, fromSpec, heightToLocal, importParcel, parsePoints, previewImport, register, registrationToData, toLocal, UNIT_FACTOR } from '../src/io/registration.ts';
+import { parseControlCsv, applyTransform, detectUnits, fitSimilarity, fromSpec, heightToLocal, importParcel, parsePoints, previewImport, register, registrationToData, toLocal, UNIT_FACTOR } from '../src/io/registration.ts';
 import { normalize } from '../src/core/normalize.ts';
 import { HouseDocument } from '../src/core/document.ts';
 import type { P2, Parcel } from '../src/core/spec.ts';
@@ -127,5 +127,74 @@ describe('cli', () => {
     expect(h.parcel!.outline[2]).toEqual([10, 8]);
     expect(h.parcel!.setbacks).toEqual({ default: 3, edges: { 1: 6 } });
     expect(h.registration!.controls).toHaveLength(2);
+  });
+});
+
+describe('control csv', () => {
+  test('header, semicolons and decimal commas', () => {
+    const c = parseControlCsv('name;x;y;east;north\nA;0;0;100,5;200,25\nB;10;0;110,5;200,25\n');
+    expect(c).toHaveLength(2);
+    expect(c[0]).toEqual({ name: 'A', local: [0, 0], survey: [100.5, 200.25] });
+  });
+  test('comma header in any order, heights, no header', () => {
+    const c = parseControlCsv('name,east,north,x,y,z,h\nA,100,200,0,0,0,50\nB,110,200,10,0,0,50\n');
+    expect(c[1]).toMatchObject({ local: [10, 0], survey: [110, 200], localZ: 0, surveyZ: 50 });
+    expect(parseControlCsv('0,0,100,200\n10,0,110,200')[1].name).toBe('C2');
+    expect(parseControlCsv('P1,0,0,100,200\nP2,10,0,110,200')[0].name).toBe('P1');
+  });
+  test('row-level errors', () => {
+    expect(() => parseControlCsv('name,x,y,east,north\nA,0,0,100,200\nB,1,x,110,200')).toThrow(/line 3: y "x" is not a number/);
+    expect(() => parseControlCsv('name,x,y,east\nA,0,0,1')).toThrow(/lacks column "north"/);
+    expect(() => parseControlCsv('0,0,1\n')).toThrow(/line 1/);
+    expect(() => parseControlCsv('0,0,100,200\n')).toThrow(/at least 2/);
+    expect(() => parseControlCsv('')).toThrow(/empty/);
+  });
+});
+
+describe('reimport keeps hand-edited corners', () => {
+  const reg = register(pairs);
+  const ring = [[0, 0], [10, 0], [10, 8], [0, 8]].map(l => survey(l as P2));
+  test('moved corner kept, others updated, --replace overwrites', () => {
+    const first = importParcel(undefined, ring, reg).parcel;
+    expect(first.imported).toEqual(first.outline);
+    const edited: Parcel = { ...first, outline: first.outline.map((p, i) => (i === 2 ? [10.5, 8.5] : p) as P2) };
+    const ring2 = [[0, 0], [11, 0], [11, 8], [0, 8]].map(l => survey(l as P2));
+    const r = importParcel(edited, ring2, reg);
+    expect(r.kept).toEqual([2]);
+    expect(r.parcel.outline).toEqual([[0, 0], [11, 0], [10.5, 8.5], [0, 8]]);
+    expect(r.parcel.imported![2]).toEqual([11, 8]);
+    expect(r.warnings.join()).toMatch(/kept 1 hand-edited/);
+    const rep = importParcel(edited, ring2, reg, { replace: true });
+    expect(rep.kept).toEqual([]);
+    expect(rep.parcel.outline[2]).toEqual([11, 8]);
+  });
+  test('without a stored copy everything is replaced with a warning', () => {
+    const r = importParcel({ outline: [[0, 0], [1, 0], [1, 1], [0, 1]], setbacks: { default: 0, edges: {} } }, ring, reg);
+    expect(r.kept).toEqual([]);
+    expect(r.warnings.join()).toMatch(/no last-imported copy/);
+  });
+  test('cli: --controls file and --dry writes nothing', async () => {
+    const { mkdtempSync, writeFileSync, readFileSync } = await import('node:fs');
+    const dir = mkdtempSync('/tmp/reg2-'), f = dir + '/h.yaml';
+    const src = `house: T\nsite:\n  plot: [-10, -10, 30, 30]\n${fl}`;
+    writeFileSync(f, src);
+    writeFileSync(dir + '/c.csv', 'name;x;y;east;north\nA;0;0;100,0;200,0\nB;10;0;110,0;200,0\nC;0;10;100,0;210,0\n');
+    writeFileSync(dir + '/p.csv', 'E,N\n100,200\n110,200\n110,208\n100,208\n');
+    const { runRegister } = await import('../src/cli/register.ts');
+    const log = console.log; let last = '';
+    console.log = (x: string) => { last = x; };
+    try {
+      expect(await runRegister([f, '--controls', dir + '/c.csv', '--dry'])).toBe(0);
+      expect(JSON.parse(last)).toMatchObject({ dryRun: true, rms: expect.any(Number) });
+      expect(await runRegister([f, dir + '/p.csv', '--controls', dir + '/c.csv', '--write'], 'import-parcel')).toBe(0);
+      expect(readFileSync(f, 'utf8')).toContain('imported');
+      const doc = HouseDocument.parse(readFileSync(f, 'utf8'));
+      doc.set(['site', 'parcel', 'outline'], [[0, 0], [10, 0], [10.5, 8.5], [0, 8]]);
+      writeFileSync(f, doc.toString());
+      expect(await runRegister([f, dir + '/p.csv', '--controls', dir + '/c.csv', '--dry'], 'import-parcel')).toBe(0);
+      expect(JSON.parse(last)).toMatchObject({ dryRun: true, keptCorners: [2], updatedCorners: 0 });
+      expect(await runRegister([f, dir + '/p.csv', '--controls', dir + '/c.csv', '--replace', '--dry'], 'import-parcel')).toBe(0);
+      expect(JSON.parse(last)).toMatchObject({ keptCorners: [], updatedCorners: 1 });
+    } finally { console.log = log; }
   });
 });
