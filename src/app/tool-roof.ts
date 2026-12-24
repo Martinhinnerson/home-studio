@@ -9,7 +9,9 @@ import * as THREE from 'three';
 import { ROOF_PITCH_LIMIT, ROOF_TYPES, roofInfo, type RoofInfo, type RoofType } from '../core/ops/roof.ts';
 import { HouseDocument } from '../core/document.ts';
 import type { House, Roof } from '../core/spec.ts';
-import { rawRoofs, roofAt, roofRef } from '../core/roof-level.ts';
+import { rawRoofs, roofAt, roofRef, roofsPath } from '../core/roof-level.ts';
+import { inherited, summarize } from '../core/inherit.ts';
+import { mark } from './inherited-field.ts';
 import { roofPick } from './plan-roof.ts';
 import { outerBox } from '../geom/site.ts';
 import { applyCommands, type EditCommand } from './commands.ts';
@@ -532,11 +534,25 @@ export function roofSection(ed: Editor, s: Selection, done: () => void): HTMLEle
   }
   const set = (f: Record<string, unknown>) => run({ op: 'roof.set', roof: name, ...f });
   const raw = rawRoofs(ed.raw)[target.i];
+  // pitch and overhang, when left out, are the built-in ones (#346): shown as such, with a reset when written
+  const own = (label: string, key: 'pitch' | 'overhang', unit: string, onSet: (v: number | null) => void, reset: () => void) => {
+    const info = inherited(ed.raw, [...roofsPath(ed.raw), target.i], key);
+    const line = num(label, info && !info.set ? null : roof[key], unit, onSet);
+    if (!info) return line;
+    const input = line.querySelector('input')!;
+    if (!info.set) input.placeholder = String(info.value);
+    mark({ row: line, label, key, raw: ed.raw, vals: line.querySelector<HTMLElement>('.vals')!, inputs: [input], summary: summarize([info]), reset });
+    return line;
+  };
+  const eaves = (v: number | null) => set({ overhang: v === null ? null : raw && typeof raw.overhang === 'object' ? { ...raw.overhang, eaves: v } : v });
   const rows = [
     choose(t('Type'), ROOF_TYPES.map((x) => [x, t(x)] as [string, string]), roof.type, (v) => set({ type: v })),
-    roof.type !== 'flat' && num(t('Pitch'), roof.pitch, '°', (v) => v !== null && set({ pitch: v })),
+    roof.type !== 'flat' && own(t('Pitch'), 'pitch', '°', (v) => v !== null && set({ pitch: v }), () => set({ pitch: null })),
     roof.type !== 'flat' && info && num(t('Ridge height'), info.ridgeHeight, 'm', (v) => v !== null && set({ ridge_height: v })),
-    num(t('Overhang'), roof.overhang, 'm', (v) => set({ overhang: v === null ? null : raw && typeof raw.overhang === 'object' ? { ...raw.overhang, eaves: v } : v })),
+    own(t('Overhang'), 'overhang', 'm', eaves, () => {   // the gables' own overhang stays
+      const verge = (raw?.overhang as { gables?: number } | undefined)?.gables;
+      set({ overhang: verge === undefined ? null : { gables: verge } });
+    }),
     roof.type === 'gable' && num(t('Gable overhang'), roof.verge ?? null, 'm', (v) => set({ overhang: v === null ? roof.overhang : { eaves: roof.overhang, gables: v } })),
     num(t('Eaves height'), roof.eave ?? info?.eave ?? null, 'm', (v) => set({ eave: v })),
     (roof.type === 'gable' || roof.type === 'hip') && choose(t('Ridge'), [['', t('along the long side')], ['x', t('along x')], ['y', t('along y')]], roof.ridge && raw?.ridge ? roof.ridge : '', (v) => set({ ridge: v || null })),

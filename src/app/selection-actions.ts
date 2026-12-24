@@ -8,7 +8,7 @@ import { HouseDocument } from './document.ts';
 import { groupTarget } from '../core/ops/group.ts';
 import { planSelect, type Edge } from '../core/ops/select.ts';
 import type { Editor, Selection } from './editor.ts';
-import { copyPoints, isPointSelection, pastePoints, type PointClip } from './electrical-view.ts';
+import { copyPoints, isPointSelection, pastePoints, pointPasteCommands, type PointClip } from './electrical-view.ts';
 import { visibleObjects } from './selection-draw.ts';
 import { inRoom, insidePoly, refOf, roomUnder, type P, type PlanObject } from './selection-set.ts';
 import { t, tn } from './i18n.ts';
@@ -143,13 +143,21 @@ export function copyToFloor(ed: Editor, floor: string): string[] {
   return r.copies.map((c: { id: string }) => c.id);
 }
 
+/** What splitAtJoints() runs, for the menus to preview too (#340). */
+export function splitPlan(ed: Editor): { refs: string[]; cmds: EditCommand[] } | { why: string } {
+  const walls = unlocked(ed, ed.selected.filter((s) => s.kind === 'wall'));
+  if (!walls.free.length) return { why: walls.locked ? t('The wall is locked.') : t('Select a wall first.') };
+  const refs = walls.free.map(refOf);
+  return { refs, cmds: refs.map((wall) => ({ op: 'wall.split-joints', wall })) };
+}
+
 /** Split the selected walls where other walls meet them (#363), one undo step. */
 export function splitAtJoints(ed: Editor): void {
-  const walls = unlocked(ed, ed.selected.filter((s) => s.kind === 'wall'));
-  if (!walls.free.length) return ed.toast(walls.locked ? t('The wall is locked.') : t('Select a wall first.'));
-  const refs = walls.free.map(refOf);
+  const plan = splitPlan(ed);
+  if ('why' in plan) return ed.toast(plan.why);
+  const { refs, cmds } = plan;
   const before = ed.selected.map(refOf);
-  const changes = runAll(ed, refs.map((wall) => ({ op: 'wall.split-joints', wall })));
+  const changes = runAll(ed, cmds);
   if (!changes) return;
   selectObjects(ed, before.map((ref) => ({ ref })));      // splitting appends walls: every place stays
   const n = changes.reduce((a, c) => a + (c.split?.length ?? 0), 0), skipped: { why: string }[] = changes.flatMap((c) => c.skipped ?? []);
@@ -183,15 +191,14 @@ function plain(why: string): string {
 }
 const names = (ed: Editor, ref: string) => { try { groupTarget(ed.raw, ref); return true; } catch { return false; } };
 
-/** Align, space out or mirror the selection: one undo step. The same things stay selected; after a mirrored copy, the copies. */
-export function arrange(ed: Editor, what: Arrangement): boolean {
-  if (!ed.doc) return false;
+/** What arrange() runs, for the panel to preview too (#340), or why it cannot. */
+export function arrangePlan(ed: Editor, what: Arrangement): { cmd: EditCommand; refs: string[]; locked: number; left: { why: string }[] } | { why: string } {
   const copy = what.op === 'select.mirror' && what.copy;
   const refs = ed.selected.map(refOf);
   const { free, locked } = copy ? { free: ed.selected, locked: 0 } : unlocked(ed);
   const ids = free.map(refOf).filter((ref) => names(ed, ref));
   const left: { why: string }[] = Array.from({ length: free.length - ids.length }, () => ({ why: 'cannot be aligned, spaced or mirrored' }));
-  if (!ids.length) { ed.toast(locked ? t('Everything selected is locked.') : t('This selection cannot be arranged.')); return false; }
+  if (!ids.length) return { why: locked ? t('Everything selected is locked.') : t('This selection cannot be arranged.') };
   let cmd: EditCommand = { ...what, ids };
   try {
     if (what.op === 'select.distribute') {
@@ -204,7 +211,16 @@ export function arrange(ed: Editor, what: Arrangement): boolean {
       const edge = Number(planSelect(ed.raw, { op: 'select.align', ids: items, edge: what.axis === 'x' ? 'right' : 'bottom' }).notes!.at);
       cmd = { ...what, ids, pivot: what.axis === 'x' ? [edge, 0] : [0, edge] };
     }
-  } catch (e) { ed.toast((e as Error).message); return false; }
+  } catch (e) { return { why: (e as Error).message }; }
+  return { cmd, refs, locked, left };
+}
+
+/** Align, space out or mirror the selection: one undo step. The same things stay selected; after a mirrored copy, the copies. */
+export function arrange(ed: Editor, what: Arrangement): boolean {
+  if (!ed.doc) return false;
+  const plan = arrangePlan(ed, what);
+  if ('why' in plan) { ed.toast(plan.why); return false; }
+  const { cmd, refs, locked, left } = plan;
   const before = ed.doc.toString();
   const changes = runAll(ed, [cmd]);
   if (!changes) return false;
@@ -242,14 +258,43 @@ export function copySelection(ed: Editor, quiet = false): Clip | null {
     if (!quiet) ed.toast(`${count(points.length)} copied`);
     return { floor: ed.vp.floor, things: [], points, center: null, pastes: 0 };
   }
+  const clip = clipOf(ed);
+  if ('why' in clip) { ed.toast(clip.why); return null; }
+  if (!quiet) ed.toast(`${count(clip.things.length)} copied`);
+  return clip;
+}
+function clipOf(ed: Editor): Clip | { why: string } {
   const sels = ed.selected.filter(nameable), walls = new Set(sels.filter((s) => s.kind === 'wall').map(refOf));
   const own = sels.filter((s) => s.kind !== 'opening' || walls.has(s.wall!));
-  if (!own.length) {
-    ed.toast(sels.length ? t('A door or window copies with its wall: select the wall.') : ed.selected.length ? t('This cannot be copied.') : t('Select something to copy first.'));
-    return null;
-  }
-  if (!quiet) ed.toast(`${count(own.length)} copied`);
+  if (!own.length) return { why: sels.length ? t('A door or window copies with its wall: select the wall.') : ed.selected.length ? t('This cannot be copied.') : t('Select something to copy first.') };
   return { floor: ed.vp.floor, things: own.map((s) => ({ ref: refOf(s), site: s.path[0] === 'site', was: at(ed, s) })), center: centreOf(ed, own), pastes: 0 };
+}
+
+/** What Ctrl/⌘+D runs, for the menus to preview (#340); null when there is nothing to copy. */
+export function duplicateCommands(ed: Editor): EditCommand[] | null {
+  if (ed.selected.length && ed.selected.every(isPointSelection)) return pointPasteCommands(ed, copyPoints(ed), null, 0);
+  const clip = clipOf(ed);
+  return 'why' in clip ? null : pasteCommands(ed, clip, null);
+}
+/** What pasteClip() runs, for the menus to preview; null when it would not. */
+export function pasteCommands(ed: Editor, clip: Clip, to: P | null): EditCommand[] | null {
+  if (clip.points) return pointPasteCommands(ed, clip.points, clip.floor === ed.vp.floor || to ? to : null, clip.pastes);
+  const plan = pastePlan(ed, clip, to);
+  return 'why' in plan ? null : plan.cmds;
+}
+function pastePlan(ed: Editor, clip: Clip, to: P | null): { cmds: EditCommand[]; here: number } | { why: string } {
+  // a place in a list ("ground.walls[2]") may name another thing by now
+  const here = clip.things.filter((t) => { const s = byRef(ed, t.ref); return !!s && (!/\]$/.test(t.ref) || at(ed, s) === t.was); });
+  if (!here.length) return { why: t('What was copied is no longer in the house.') };
+  const inside = here.filter((t) => !t.site), outside = here.filter((t) => t.site);
+  if (inside.length && ed.vp.site) return { why: t('Open a floor to paste this.') };
+  const g = ed.gridStep, snap = (v: number) => Math.round((g ? Math.round(v / g) * g : v) * 1000) / 1000 + 0;
+  const aside = 0.5 * (clip.pastes + 1);
+  const by: P = to && clip.center ? [snap(to[0] - clip.center[0]), snap(to[1] - clip.center[1])]
+    : inside.length && clip.floor !== ed.vp.floor ? [0.5 * clip.pastes + 0, -0.5 * clip.pastes + 0] : [aside, -aside];
+  const cmds: EditCommand[] = outside.map((t) => ({ op: 'item.copy', id: t.ref, by, drop_refs: true }));
+  if (inside.length) cmds.push({ op: 'group.copy', refs: inside.map((t) => t.ref), floor: String(ed.raw.floors[ed.vp.floor].id), by });
+  return { cmds, here: here.length };
 }
 
 /** Paste with the middle at `to`, else a step beside the original (on another floor: at the same place). One undo step;
@@ -261,47 +306,47 @@ export function pasteClip(ed: Editor, clip: Clip, to: P | null): boolean {
     clip.pastes++;
     return true;
   }
-  // a place in a list ("ground.walls[2]") may name another thing by now
-  const here = clip.things.filter((t) => { const s = byRef(ed, t.ref); return !!s && (!/\]$/.test(t.ref) || at(ed, s) === t.was); });
-  if (!here.length) { ed.toast(t('What was copied is no longer in the house.')); return false; }
-  const inside = here.filter((t) => !t.site), outside = here.filter((t) => t.site);
-  if (inside.length && ed.vp.site) { ed.toast(t('Open a floor to paste this.')); return false; }
-  const g = ed.gridStep, snap = (v: number) => Math.round((g ? Math.round(v / g) * g : v) * 1000) / 1000 + 0;
-  const aside = 0.5 * (clip.pastes + 1);
-  const by: P = to && clip.center ? [snap(to[0] - clip.center[0]), snap(to[1] - clip.center[1])]
-    : inside.length && clip.floor !== ed.vp.floor ? [0.5 * clip.pastes + 0, -0.5 * clip.pastes + 0] : [aside, -aside];
-  const cmds: EditCommand[] = outside.map((t) => ({ op: 'item.copy', id: t.ref, by, drop_refs: true }));
-  if (inside.length) cmds.push({ op: 'group.copy', refs: inside.map((t) => t.ref), floor: String(ed.raw.floors[ed.vp.floor].id), by });
+  const plan = pastePlan(ed, clip, to);
+  if ('why' in plan) { ed.toast(plan.why); return false; }
+  const { cmds } = plan;
   const changes = runAll(ed, cmds);
   if (!changes) return false;
   clip.pastes++;
   const group = changes.find((c) => c.copies) ?? { copies: [] };
   const ids: string[] = [...changes.filter((c) => c.op === 'item.copy').map((c) => String(c.id)), ...group.copies.map((c: { id: string }) => c.id)];
   selectObjects(ed, ids.map((ref) => ({ ref })));
-  const gone = clip.things.length - here.length, lost = group.dropped?.length ?? 0;
+  const gone = clip.things.length - plan.here, lost = group.dropped?.length ?? 0;
   if (gone || lost || group.skipped) ed.toast(report(ids.length, 'pasted', 0, group.skipped ?? []) + (gone ? t(' · {gone} no longer in the house', { gone }) : '') + (lost ? tn(lost, ' · {n} Home Assistant link not copied', ' · {n} Home Assistant links not copied') : ''));
   return true;
 }
 
 export function deleteSelection(ed: Editor): void {
-  const { free, locked } = unlocked(ed), refs = free.filter(nameable).map(refOf);
-  if (!refs.length) return ed.toast(locked ? t('Everything selected is locked.') : t('This selection cannot be deleted together.'));
-  // asked on a copy first: links to Home Assistant are lost only after a yes
-  let bound = '';
-  try { applyCommands(HouseDocument.parse(ed.doc!.toString()), [{ op: 'group.delete', refs }]); } catch (e) {
-    bound = /would drop (.*); pass drop_refs/.exec((e as Error).message)?.[1] ?? '';
-    if (!bound) return ed.toast((e as Error).message);
-  }
+  const plan = groupDeletion(ed);
+  if ('why' in plan) return ed.toast(plan.why);
+  const { refs, locked, bound, walls } = plan;
   if (bound && !confirm(t('Delete {what} and remove the links to {bound}?', { what: count(refs.length), bound }))) return;
-  // the rooms along deleted walls follow, into the same undo step (#451)
-  const walls = free.flatMap((s) => (s.kind === 'wall' && s.path[0] === 'floors'
-    ? [{ floor: String(ed.raw.floors[Number(s.path[1])].id), wall: structuredClone(ed.doc!.get(s.path)) }] : []));
-  const r = run(ed, { op: 'group.delete', refs, ...(bound ? { drop_refs: true } : {}) });
+  const r = run(ed, plan.cmd);
   if (!r) return;
   const left = ed.selected.filter((s) => ed.states.isLocked(s.path));
   ed.select(left[0] ?? null, left.slice(1));
   ed.toast(report(refs.length, 'deleted', locked, []));
   if (walls.length) roomsFollow(ed, walls.map((w) => () => goneWallPlan(ed.doc!, w.floor, w.wall)));
+}
+
+/** What deleteSelection() does, for the menus to preview too (#340). `bound`: the Home Assistant links it asks about. */
+export function groupDeletion(ed: Editor): { cmd: EditCommand; refs: string[]; locked: number; bound: string; walls: { floor: string; wall: unknown }[] } | { why: string } {
+  const { free, locked } = unlocked(ed), refs = free.filter(nameable).map(refOf);
+  if (!refs.length) return { why: locked ? t('Everything selected is locked.') : t('This selection cannot be deleted together.') };
+  // asked on a copy first: links to Home Assistant are lost only after a yes
+  let bound = '';
+  try { applyCommands(HouseDocument.parse(ed.doc!.toString()), [{ op: 'group.delete', refs }]); } catch (e) {
+    bound = /would drop (.*); pass drop_refs/.exec((e as Error).message)?.[1] ?? '';
+    if (!bound) return { why: (e as Error).message };
+  }
+  // the rooms along deleted walls follow, into the same undo step (#451)
+  const walls = free.flatMap((s) => (s.kind === 'wall' && s.path[0] === 'floors'
+    ? [{ floor: String(ed.raw.floors[Number(s.path[1])].id), wall: structuredClone(ed.doc!.get(s.path)) }] : []));
+  return { cmd: { op: 'group.delete', refs, ...(bound ? { drop_refs: true } : {}) }, refs, locked, bound, walls };
 }
 
 // --- overlapping objects --------------------------------------------------------------------------

@@ -55,6 +55,31 @@ export const DEFAULTS: Defaults = {
   furniture: 'library',
 };
 
+/** The sizes a floor may set over the house's `defaults` for what is built on it. (A floor's door_width and
+ *  window_width are not among them: an opening without a width takes the house's.) */
+export const FLOOR_OVERRIDES = ['wall', 'outer_wall', 'sill', 'head', 'door_height', 'cut', 'height'] as const;
+/** What a floor is built with: the built-in sizes, the house's `defaults` over them, the floor's own over those. */
+export function floorDefaults(house: unknown, floor?: unknown): FloorDefaults {
+  const h = isObj(house) ? house : {};
+  const out: FloorDefaults = { ...DEFAULTS, ...(h.defaults || {}) };
+  if (isObj(floor)) for (const x of FLOOR_OVERRIDES) if (has(floor, x)) (out as any)[x] = floor[x];
+  return out;
+}
+/** The default an opening of this kind takes its width from. */
+export const openingWidthKey = (kind: unknown): 'door_width' | 'window_width' => (kind === 'door' ? 'door_width' : 'window_width');
+/** The default a wall takes its thickness from. */
+export const thicknessKey = (outer: unknown): 'outer_wall' | 'wall' => (truthy(outer) ? 'outer_wall' : 'wall');
+/** The façade of a floor that says nothing of its own: the house's (brick), none below ground. */
+export function houseFacade(house: unknown, floor: unknown): unknown {
+  const h = isObj(house) ? house : {}, fl = isObj(floor) ? floor : {};
+  const site: Record<string, any> = isObj(h.site) ? h.site : {};
+  const z = Number(get(fl, 'z', 0));
+  return z >= (buildingOf(fl, String(fl.id)) ? Number(site.grade ?? 0) - 1e-6 : 0) ? get(h, 'facade', 'brick') : false;
+}
+/** A wall face and a room floor that name no material. */
+export const WALL_MATERIAL = 'wall';
+export const ROOM_FLOOR = 'wood_floor';
+
 /** Roof defaults when the house file leaves them out. */
 export const ROOF_DEFAULTS = { type: 'gable', pitch: { gable: 35, hip: 35, shed: 10, flat: 0 }, overhang: 0.4, material: 'roof_tiles', gutters: 'roof_metal', chimney: { size: [0.6, 0.6] as P2, material: 'chimney' } } as const;
 
@@ -284,7 +309,7 @@ function opening(o: any, ow: string, d: FloorDefaults, styles?: StyleLib): { kin
   if (!isObj(o)) throw new HouseError(`${ow}: an opening is a mapping ({type, offset, width ...})`);
   const kind = get(o, 'type', 'window');
   if (!['window', 'door', 'open'].includes(kind)) throw new HouseError(`${ow}: type must be window, door or open`);
-  const width = num(get(o, 'width', kind === 'door' ? d.door_width : d.window_width), `${ow} width`);
+  const width = num(get(o, 'width', d[openingWidthKey(kind)]), `${ow} width`);
   if (!has(o, 'offset')) throw new HouseError(`${ow}: needs offset (metres from the wall's \`from\` point to the opening's near edge)`);
   if (o.style != null) {                                   // a style from the openings library (#357)
     const why = styleProblem(o.style, kind, has(o, 'shape') && o.shape !== null && o.shape !== 'rect', styles);
@@ -484,7 +509,7 @@ function wall(w0: unknown, i: number, flId: string, d: FloorDefaults, styles?: S
   if (Math.abs(a[0] - b[0]) > 1e-6 && Math.abs(a[1] - b[1]) > 1e-6) return diagonalWall(w, i, flId, d, a, b, where, styles);
   const horiz = Math.abs(a[1] - b[1]) < 1e-6;
   const outer = truthy(get(w, 'outer', false));
-  const t = num(get(w, 'thickness', outer ? d.outer_wall : d.wall), `${where} thickness`);
+  const t = num(get(w, 'thickness', d[thicknessKey(outer)]), `${where} thickness`);
   const ext = truthy(get(w, 'extend', true)) ? t / 2 : 0;          // walls run on by half their thickness, so corners close
   let r: number[];
   if (horiz) {
@@ -538,7 +563,7 @@ function wall(w0: unknown, i: number, flId: string, d: FloorDefaults, styles?: S
     horiz,
     ops: ops.sort((p, q) => p.a - q.a),
     outer,
-    material: get(w, 'material', 'wall'),
+    material: get(w, 'material', WALL_MATERIAL),
     facade: w.facade ?? null,
     plinth: w.plinth ?? null,
     top: w.top ?? null,
@@ -558,7 +583,7 @@ function wall(w0: unknown, i: number, flId: string, d: FloorDefaults, styles?: S
  *  place. Its rect is the bounding box. */
 function diagonalWall(w: Record<string, any>, i: number, flId: string, d: FloorDefaults, a: number[], b: number[], where: string, styles?: StyleLib): [Wall, Door[]] {
   const outer = truthy(get(w, 'outer', false));
-  const t = num(get(w, 'thickness', outer ? d.outer_wall : d.wall), `${where} thickness`);
+  const t = num(get(w, 'thickness', d[thicknessKey(outer)]), `${where} thickness`);
   const dx = b[0] - a[0];
   const dy = b[1] - a[1];
   const length = Math.hypot(dx, dy);
@@ -611,7 +636,7 @@ function diagonalWall(w: Record<string, any>, i: number, flId: string, d: FloorD
     horiz: true,
     ops: ops.sort((p, q) => p.a - q.a),
     outer,
-    material: get(w, 'material', 'wall'),
+    material: get(w, 'material', WALL_MATERIAL),
     facade: w.facade ?? null,
     plinth: w.plinth ?? null,
     top: w.top ?? null,
@@ -1057,13 +1082,12 @@ export function normalize(raw: unknown, opts: NormalizeOptions = {}): House {
     if (!isObj(fl)) throw new HouseError(`floor ${k + 1} must be a mapping`);
     if (!has(fl, 'id')) throw new HouseError(`floor ${k + 1} needs an id (basement, ground, upper ...)`);
     const id = pyStr(fl.id);
-    const fd: FloorDefaults = { ...d };
-    for (const x of ['wall', 'outer_wall', 'sill', 'head', 'door_height', 'cut', 'height'] as const) if (has(fl, x)) (fd as any)[x] = fl[x];
+    const fd = floorDefaults(house, fl);
     const built = (Array.isArray(fl.walls) ? fl.walls : []).map((w: unknown, i: number) => wall(w, i, id, fd, localStyles));
     const electrical = electricalOf(fl.walls, built.map((b: [Wall, Door[]]) => b[0]), id, num(fd.height, `floor ${id} height`), pointSeen);
     const z = num(get(fl, 'z', 0), `floor ${id} z`);
     const building = buildingOf(fl, id);           // a detached building's floor (#122): it has a façade down to the garden
-    let facade = has(fl, 'facade') ? fl.facade : z >= (building ? Number(site0.grade ?? 0) - 1e-6 : 0) ? get(house, 'facade', 'brick') : false;
+    let facade = has(fl, 'facade') ? fl.facade : houseFacade(house, fl) as string | false | null;
     if (facade === null || facade === undefined) facade = false;
     return {
       id,

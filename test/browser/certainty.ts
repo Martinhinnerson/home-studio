@@ -62,9 +62,9 @@ try {
   await page.evaluate(() => (window as any).studio.ed.select(null));
   const panel = page.locator('#properties');
   const field = (name: string) => panel.getByLabel(name, { exact: true });
-  await panel.getByText('height', { exact: true }).first().click();
+  const height = panel.locator('#prop-floors-0-height');   // the floor's sizes (#346)
   await clearToast();
-  await field('height').fill('2.7');
+  await height.fill('2.7');
   await page.keyboard.press('Enter');
   await ready();
   assert.match(await toast(), /Floor main height is confirmed \(2\.50 m\); unlock to change/);
@@ -76,7 +76,7 @@ try {
     assert.equal(await input.getAttribute('aria-invalid'), null, 'what it shows is the file\'s value');
     assert.deepEqual(await state(), original);
   };
-  await refusedAt(field('height'), '2.5', /^Floor main height is confirmed \(2\.50 m\); unlock to change$/);
+  await refusedAt(height, '2.50', /^Floor main height is confirmed \(2\.50 m\); unlock to change$/);
   // the sections of a wall (a raw set) and of an item (item.set)
   await page.evaluate(() => { const { ed } = (window as any).studio; ed.select(ed.selectionFrom({ src: 'main.walls[0]' })); });
   await field('End x').fill('10');

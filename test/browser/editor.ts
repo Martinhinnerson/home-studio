@@ -609,7 +609,7 @@ async function menuKeys(browser: import('playwright-core').Browser, errors: stri
       ed.select(ed.selectionFrom({src:'main.walls[0]'}));
     });
     await ready();
-    assert.equal(await page.locator('.f input[placeholder="wall"]').count(), 1);
+    assert.equal(await page.locator('.f input[placeholder="Wall"]').count(), 1);
     assert.deepEqual(await page.locator('.f input[type=color]').evaluateAll(els => els.map(el => (el as HTMLInputElement).value)), ['#f1ede6','#e6e2da']);
     assert(await page.locator('input[placeholder="next floor"]').evaluate(el => el.clientWidth >= 90));
     assert.deepEqual(errors, []);

@@ -212,7 +212,7 @@ const partsOf = (item: Item, at: P2, w: number, d: number, rot: number, opts: Bo
 };
 
 // Lamps that hang or sit in the ceiling take no room; the others stand on the floor or a surface.
-const LAMP_BODY: Record<string, [number, number]> = { floor: [0.35, 1.6], table: [0.25, 0.4], mushroom: [0.25, 0.4], ball: [0.3, 0.3], candles: [0.15, 0.2], bollard: [0.2, 0.6] };
+export const LAMP_BODY: Record<string, [number, number]> = { floor: [0.35, 1.6], table: [0.25, 0.4], mushroom: [0.25, 0.4], ball: [0.3, 0.3], candles: [0.15, 0.2], bollard: [0.2, 0.6] };
 
 /** A kitchen run's base-unit height (worktop), metres. */
 const KITCHEN_BASE_HEIGHT = 0.9;

@@ -23,6 +23,7 @@ import { editNew, roundedBox, snapshot, type Snapshot } from './floor-mesh.ts';
 import { between, clipOutline, cutAt, inset } from './opening-shapes.ts';
 import { buildCovering, coverPlace } from './coverings.ts';
 import { doorLeaf, lookupStyle, transomBoxes, windowBoxes, type DoorStyle, type OpeningStyle, type Transom, type WindowStyle } from './opening-styles.ts';
+import { ROOM_FLOOR } from '../core/normalize.ts';
 import { bar, minusRect } from './roof-faces.ts';
 import { stairLayout } from './stair-layout.ts';
 import { minusWells, railLine } from './stairwell.ts';
@@ -1049,7 +1050,7 @@ class FloorBuilder {
     this.buildup();
     const glow = this.M.get('room_glow');
     for (const r of this.s.rooms) {
-      const floorRef = r.floor === undefined ? 'wood_floor' : r.floor;
+      const floorRef = r.floor === undefined ? ROOM_FLOOR : r.floor;
       if (floorRef) {
         const fl = new Part('Floor ' + r.name, r.src);
         const fm = this.M.get(floorRef);

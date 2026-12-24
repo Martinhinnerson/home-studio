@@ -156,10 +156,10 @@ function markOf(ed: Editor, s: Selection, strokes: Group): Mark | null {
 }
 
 /** Outline the selection and what the pointer is over. */
-export function showSelection(ed: Editor): void {
+export function showSelection(ed: Editor, bare = false): void {
   const strokes = new Group(), marks: Mark[] = [];
   let hover: Mark | null = null;
-  if (ed.doc) {
+  if (ed.doc && !bare) {
     for (const s of ed.selected) { const m = markOf(ed, s, strokes); if (m) marks.push(m); }
     const m = ed.hovered && markOf(ed, ed.hovered, new Group());
     if (m) hover = { ...m, hover: true };

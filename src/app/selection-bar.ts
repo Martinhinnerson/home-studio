@@ -3,7 +3,9 @@
 // anything is hidden or locked. What the entries do is in selection-actions.ts.
 import { isRoofLevel } from '../core/roof-level.ts';
 import { ArrangeMenu } from './arrange-menu.ts';
-import type { Editor } from './editor.ts';
+import type { Draft, Editor } from './editor.ts';
+import { menuPreview } from './menu-preview.ts';
+import { hideDraft } from './removal.ts';
 import { keyText } from './shortcuts.ts';
 import { wallActions } from './tool-wall-edit.ts';
 import { exitRoom, isolatedRoom } from './room-view.ts';
@@ -29,6 +31,7 @@ export class SelectionBar {
   private more = button('⋯', () => this.menuAt?.(this.more));     // the canvas menu by touch (#332)
   /** main.ts gives this: open the context menu at the button */
   menuAt: ((from: HTMLElement) => void) | null = null;
+  private unpreview: () => void;
   /** where the last click was, for "Next object underneath" (a floor point: it stays right when the view moves) */
   private last: [number, number] | null = null;
 
@@ -56,6 +59,7 @@ export class SelectionBar {
     this.more.setAttribute('aria-haspopup', 'menu');
     this.open.after(this.more);
     this.menu.addEventListener('keydown', (e) => this.key(e));
+    this.unpreview = menuPreview(ed, this.menu, (b) => this.preview(b.dataset.action));
     document.addEventListener('pointerdown', (e) => {
       if (!this.menu.hidden && !this.menu.contains(e.target as Node) && !this.open.contains(e.target as Node)) this.show(false);
       if (e.target === ed.vp.renderer.domElement) this.last = ed.doc ? ed.vp.floorPoint(e) : null;
@@ -98,8 +102,16 @@ export class SelectionBar {
     actions.cycleAt(this.ed, { clientX: x + r.left, clientY: y + r.top });
   }
 
+  /** What the menu's entry would do to the house (#340). */
+  private preview(name: string | undefined): Draft | null {
+    if (name === 'hide') return hideDraft(this.ed);
+    const split = name === 'split' ? actions.splitPlan(this.ed) : null;
+    return split && !('why' in split) ? split.cmds : null;
+  }
+
   private show(on: boolean): void {
     if (on === !this.menu.hidden) return;
+    if (!on) this.unpreview();
     const focused = this.menu.contains(document.activeElement);
     if (on) this.fill();
     this.menu.hidden = !on;

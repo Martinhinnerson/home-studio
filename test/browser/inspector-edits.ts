@@ -26,14 +26,15 @@ try {
   });
   await ready();
   const panel = page.locator('#properties');
-  const field = (name: string) => panel.getByLabel(name, { exact: true });
+  // the floor's height is among its sizes, open since the file writes it (#346)
+  const field = (name: string) => (name === 'height' ? panel.locator('#prop-floors-0-height') : panel.getByLabel(name, { exact: true }));
   const state = () => page.evaluate(() => {
     const { ed } = (window as any).studio;
     return { text: ed.doc.toString(), dirty: ed.dirty, writes: (window as any).writes, undo: ed.history.canUndo };
   });
   const initial = await state();
   for (const key of ['id', 'name', 'z', 'height']) {
-    await panel.getByText(key, { exact: true }).first().click();
+    await (key === 'height' ? panel.locator('[data-house-more="floor-sizes"] label[for="prop-floors-0-height"]') : panel.getByText(key, { exact: true }).first()).click();
     assert(await field(key).evaluate(el => el === document.activeElement), key);
   }
   await field('name').fill('Cancelled');
@@ -42,23 +43,23 @@ try {
   assert.deepEqual(await state(), initial);
   // an unusable number is named beside the field and changes nothing; Escape puts the file's value back
   const message = async (input: ReturnType<typeof field>) => page.locator(`#${await input.getAttribute('aria-describedby')}`).textContent();
-  await field('height').fill('');
+  await field('height').fill('tall');   // (emptying it takes the floor's own height away: the house's applies, #346)
   await page.keyboard.press('Tab');
   assert.equal(await field('height').getAttribute('aria-invalid'), 'true');
-  assert.equal(await message(field('height')), 'Enter a number');
+  assert.equal(await message(field('height')), '"tall" has no digits');
   assert.deepEqual(await state(), initial);
   await field('height').focus();
   await page.keyboard.press('Escape');
-  assert.equal(await field('height').inputValue(), '2.5');
+  assert.equal(await field('height').inputValue(), '2.50');
   assert.equal(await field('height').getAttribute('aria-invalid'), null);
-  for (const value of ['', '-1']) {
+  for (const value of ['tall', '-1']) {
     await field('height').fill(value);
     await page.keyboard.press('Control+s');
     assert.deepEqual(await state(), initial);
   }
   await field('height').fill('3');
   await page.keyboard.press('Enter');
-  assert.equal(await field('height').inputValue(), '3');
+  assert.equal(await field('height').inputValue(), '3.00');
   await page.click('#undo');
   assert.deepEqual(await state(), initial);
   await field('name').fill('Renamed');

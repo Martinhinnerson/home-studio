@@ -8,6 +8,9 @@ import { blockersFor, floorBlockers, insideSolid, rayBlocked } from '../geom/lig
 import { advise, candelaFunction, illuminancePoint, roomTarget, sceneEmitters, type Advice, type PointSource, type Scene, type StripSource, type V3 } from '../geom/photometry.ts';
 
 export const LIGHT_EFFICACY = 90;   // lm/W assumed for a lamp that gives watts but no lumens
+export const SPOTS_BEAM = 60;        // recessed spots with neither beam nor profile
+/** The output a lamp with watts and no lumens is counted with, per fitting. */
+export const lumensFromWatts = (watts: number): number => watts * LIGHT_EFFICACY;
 const OUT: Record<string, [number, number]> = { n: [0, 1], s: [0, -1], e: [1, 0], w: [-1, 0] };
 
 export class LightingError extends Error {
@@ -47,13 +50,13 @@ export function lampScene(l: Item, floor: Floor): { scene: Scene; lumens: number
     for (let i = 0; i + 1 < pts.length; i++) len += Math.hypot(pts[i + 1][0] - pts[i][0], pts[i + 1][1] - pts[i][1]);
     return { scene, lumens: lmPerM * len, at: pts.map((p) => [p[0], p[1]] as P2), notes };
   }
-  const each = l.lumens !== undefined ? Number(l.lumens) : watts !== undefined ? watts * LIGHT_EFFICACY : undefined;
+  const each = l.lumens !== undefined ? Number(l.lumens) : watts !== undefined ? lumensFromWatts(watts) : undefined;
   if (each === undefined) return null;
   if (l.lumens === undefined) notes.push(`lumens from ${watts} W at ${LIGHT_EFFICACY} lm/W`);
   const recessed = kind === 'spots';
   const z = l.z !== undefined && !recessed ? Number(l.z) : recessed ? ceil - 0.07 : ['ceiling', 'pendant', 'chandelier', 'crystal'].includes(kind) ? ceil - 0.3 : 1.5;
   const aim: V3 = [0, 0, -1];
-  const cd = candelaFunction({ lumens: each, beam: l.beam !== undefined ? Number(l.beam) : recessed && l.profile === undefined ? 60 : undefined, profile: l.profile as any });
+  const cd = candelaFunction({ lumens: each, beam: l.beam !== undefined ? Number(l.beam) : recessed && l.profile === undefined ? SPOTS_BEAM : undefined, profile: l.profile as any });
   let total = 0;
   for (const p of pts) { scene.points.push({ pos: [p[0], p[1], z], aim, candela: cd } as PointSource); total += each; }
   return { scene, lumens: total, at: pts.map((p) => [p[0], p[1]] as P2), notes };

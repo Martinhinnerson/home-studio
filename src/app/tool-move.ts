@@ -1,3 +1,4 @@
+import { sizeLabels } from './size-labels.ts';
 import { displayUnits, lengthsIn, showLength } from '../core/display-units.ts';
 import { wallClash } from './wall-clash.ts';
 import { restCommands, lampPairs, standingOn } from '../core/ops/rest.ts';
@@ -443,19 +444,28 @@ export abstract class MoveTool extends Tool {
 
   /** Turn the selected furniture, and what stands on it, about the leading one (R, the context menu). */
   turnSelected(deg: number): void {
+    const cmds = this.turnedCommands(deg);
+    if (cmds.length) this.commitRefs(cmds, 'move');
+  }
+  /** What turnSelected() does, for the menus to preview too (#340). */
+  turnedCommands(deg: number): EditCommand[] {
     const ms = this.membersOf(this.free(this.selected));
-    if (ms.length) this.commitRefs(this.turnCommands(ms, ms[0].at, deg), 'move');
+    return ms.length ? this.turnCommands(ms, ms[0].at, deg) : [];
   }
 
   /** Delete the selected furniture; one with an HA entity asks for a second press. */
   deleteItems(): void {
-      const uids = this.free(this.selected), pairs = lampPairs(this.ed.raw);
-      if (!uids.length) return;
-      for (const id of [...uids]) { const light = pairs.get(id)?.lampId; if (light && !uids.includes(light)) uids.push(light); }      // no light left where a lamp was (#493)
-      // Delete back-to-front so removing duplicate names cannot renumber a later target.
-      const indices = new Map(uids.map(id => [id, Number(this.ed.doc?.findItem(id)?.path.at(-1))]));
-      uids.sort((a,b) => indices.get(b)! - indices.get(a)!);
-      if (this.commitRefs(uids.map((id) => ({ op: 'item.delete' as const, id })), 'delete')) { const left = this.ed.selected.filter((s) => this.ed.states.isLocked(s.path)); this.ed.select(left[0] ?? null, left.slice(1)); }
+      const cmds = this.deletedCommands();
+      if (cmds.length && this.commitRefs(cmds, 'delete')) { const left = this.ed.selected.filter((s) => this.ed.states.isLocked(s.path)); this.ed.select(left[0] ?? null, left.slice(1)); }
+  }
+  /** What deleteItems() does; a linked item is refused until it is asked for again. */
+  deletedCommands(): EditCommand[] {
+    const uids = this.free(this.selected), pairs = lampPairs(this.ed.raw);
+    for (const id of [...uids]) { const light = pairs.get(id)?.lampId; if (light && !uids.includes(light)) uids.push(light); }      // no light left where a lamp was (#493)
+    // Delete back-to-front so removing duplicate names cannot renumber a later target.
+    const indices = new Map(uids.map(id => [id, Number(this.ed.doc?.findItem(id)?.path.at(-1))]));
+    uids.sort((a,b) => indices.get(b)! - indices.get(a)!);
+    return uids.map((id) => ({ op: 'item.delete' as const, id }));
   }
 
   /** One arrow press on the ground: a snap step (Shift: ten, Alt: 1 cm), along the axis nearest the key on the screen. */
@@ -604,6 +614,8 @@ export abstract class MoveTool extends Tool {
     }
     this.ed.drawSelection();
     this.vp.requestRender();
+    if (!copy) sizeLabels(this.ed).pose(ms.map((m) => [m.uid, { at: [m.at[0] + by[0], m.at[1] + by[1]], rot: m.rot }]));
+    else sizeLabels(this.ed).pose([]);
     this.clash(ms, (m) => [m.at[0] + by[0], m.at[1] + by[1]], 0);
   }
 
@@ -621,6 +633,7 @@ export abstract class MoveTool extends Tool {
     }
     this.ed.drawSelection();
     this.vp.requestRender();
+    sizeLabels(this.ed).pose(ms.map((m) => [m.uid, { at: rotate(m.at, pivot, deg) as P, rot: m.rot + deg }]));
     this.clash(ms, (m) => rotate(m.at, pivot, deg) as P, deg);
   }
 
@@ -636,6 +649,7 @@ export abstract class MoveTool extends Tool {
       for (const { o, x, y, z, q } of m.objs) { o.position.set(x, y, z); o.quaternion.copy(q); }
     }
     this.drag0 = null;
+    sizeLabels(this.ed).pose([]);
     this.follows.clear();
     this.ov.clear('mv-');
     this.ed.drawSelection();

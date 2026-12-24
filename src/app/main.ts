@@ -26,22 +26,21 @@ import { runoffView } from './runoff-overlay.ts';
 import { heightAbove } from './plan-terrain.ts';
 import { makeSiteTools } from './tool-site.ts';
 import { PlantingTool } from './tool-planting.ts';
-import { isPlantingPath } from './planting-logic.ts';
 import { makeTerrainTool } from './tool-terrain.ts';
-import { isTerrainPath } from './terrain-edit.ts';
 import { PLAN_LAYERS, planScene, type PlanLayer } from './plan-pick.ts';
 import { alongWall, lengthLabel, scaleBar, wallDims } from './plan-dims.ts';
 import { typeLength } from './type-length.ts';
 import { wallLengthSpan, wallPieceSpan, type SpanOr } from './type-length-logic.ts';
 import { floorWalls } from './edits.ts';
+import { deletionDraft, deviceDeletion, partDeletion, wallRooms } from './removal.ts';
 import { linkAgain, showDimensions } from './tool-dimension.ts';
+import { sizeLabels } from './size-labels.ts';
 import { guideLayer } from './guide-layer.ts';
 import { polyline } from './overlay.ts';
 import { PlaceTool } from './place.ts';
 import { WallEditTool } from './tool-wall-edit.ts';
 import { RoomSplitTool } from './tool-room-split.ts';
 import { mergeWith, roomsFollow } from './room-ask.ts';
-import { deletedWallPlan } from './room-choices.ts';
 import { DRAG_TYPE, startMyFurniture } from './library.ts';
 import { CATALOGUE } from './catalogue.ts';
 import { spacingLabel } from './grid.ts';
@@ -70,7 +69,7 @@ import { RenderMode } from './render-mode.ts';
 import { RealisticView } from './realistic.ts';
 import { UnderlayTool } from './underlay.ts';
 import { keepUnderlayImages } from './underlay-save.ts';
-import { type Clip, copySelection, deleteSelection, keepVisible, pasteClip } from './selection-actions.ts';
+import { type Clip, copySelection, deleteSelection, keepVisible, pasteClip, pasteCommands } from './selection-actions.ts';
 import { SelectionBar } from './selection-bar.ts';
 import { wallClash } from './wall-clash.ts';
 import { mountContextMenu, type ContextMenu } from './context-menu.ts';
@@ -80,7 +79,7 @@ import { installPaletteDrop } from './palette-import.ts';
 import { mountAgentPanel } from './agent-panel.ts';
 import { mountFirstRoomCard } from './room-dialog.ts';
 import { mountLesson } from './lesson.ts';
-import { isRoofLevel, roofAt, roofLevelIndex, roofRef } from '../core/roof-level.ts';
+import { isRoofLevel, roofLevelIndex } from '../core/roof-level.ts';
 import { roofOutlinesSvg, roofPlanSvg, roofShapes } from './plan-roof.ts';
 import { PRACTICE_LABEL } from './lesson-steps.ts';
 import { mountDraftOffer } from './draft-offer.ts';
@@ -303,9 +302,10 @@ function showDims(): void {
   ed.overlay.clearLabels('dim:');
   dimsScale = showDimensions(ed, dimsOn);
   guideLayer(ed).draw();
+  sizeLabels(ed).draw(dimsOn && tool.name === 'select');      // the selection's own size (#344)
   const s = ed.selection;
   const src = s?.kind === 'wall' ? s.src : s?.kind === 'opening' ? s.wall : undefined;
-  if (!dimsOn || vp.mode !== 'plan' || !src || !ed.doc || ed.floorOfSrc(src) !== vp.floor) return;
+  if (!dimsOn || vp.mode !== 'plan' || !src || !ed.doc || ed.bare || ed.floorOfSrc(src) !== vp.floor) return;
   const walls = floorWalls(ed.raw, vp.floor), w = walls.find(x => x.src === src);
   if (!w) return;
   const openings = planScene(ed.raw, null, vp.floor).openings;
@@ -449,6 +449,7 @@ function setTool(name: string): void {
   vp.showGrid = ['walls', 'rooms', 'measure', 'dimension', 'openings', 'paths', 'fences', 'areas', 'terrain', 'devices', 'stairs', 'guides', 'section'].includes(name);
   vp.autoLayer = ({ walls: 'walls', openings: 'openings', rooms: 'rooms', devices: 'devices' } as Record<string, PlanLayer>)[name] ?? null;
   vp.updateVisibility();
+  showDims();                                   // the selection's size is shown with the Select tool only
   status();
 }
 for (const b of document.querySelectorAll<HTMLButtonElement>('#tools [data-tool]')) {
@@ -493,9 +494,13 @@ function clipboardKey(k: string): boolean {
   }
   if (!clip) return false;
   if (vp.roof) setFloor(vp.floor);
-  const p = hovered && (vp.site ? vp.sitePoint(hovered, ed.house?.site) : vp.floorPoint(hovered));
-  if (pasteClip(ed, clip, p ? [p[0], p[1]] : null) && tool.name !== 'select') setTool('select');
+  if (pasteClip(ed, clip, pasteTo(hovered)) && tool.name !== 'select') setTool('select');
   return true;
+}
+/** The point of the floor or ground under the pointer, where a paste goes. */
+function pasteTo(at: PointerEvent | null): [number, number] | null {
+  const p = at && (vp.site ? vp.sitePoint(at, ed.house?.site) : vp.floorPoint(at));
+  return p ? [p[0], p[1]] : null;
 }
 
 function removeSelection(): void {
@@ -504,36 +509,15 @@ function removeSelection(): void {
   if (ed.selected.every(isPointSelection)) return deletePoints(ed);
   if (ed.selected.length > 1) return deleteSelection(ed);
   if (isDeviceSelection(s)) {
-    const value = ed.doc.get(s.path) as { entity?: string; sensor?: string };
-    const binding = value.entity ?? value.sensor;
+    const { binding, cmds } = deviceDeletion(ed, s);
     if (binding && !confirm(t('Delete this entry and remove its binding to {binding}?', { binding }))) return;
-    if (ed.edit(d => applyCommands(d, [s.uid
-      ? { op: 'item.delete', id: s.uid, drop_refs: !!binding }
-      : { op: 'sensor.delete', sensor: s.src!, drop_refs: !!binding }]))) ed.select(null);
+    if (ed.edit(d => applyCommands(d, cmds))) ed.select(null);
     return;
   }
   if (s.kind === 'item' && s.uid && tool instanceof SelectTool && tool.selected.length) return tool.deleteItems();
-  if (isTerrainPath(s.path)) {      // a spot height or a contour line: its command (tidies an empty terrain away)
-    const point = s.path[2] === 'points', src = `site.terrain.${s.path[2]}[${s.path[3]}]`;
-    if (ed.edit(d => applyCommands(d, [point ? { op: 'terrain.point.delete', point: src } : { op: 'terrain.line.delete', line: src }]))) ed.select(null);
-    return;
-  }
-  if (s.kind === 'void') {           // a floor opening: its command (#486)
-    if (ed.edit(d => applyCommands(d, [{ op: 'void.delete', void: s.src! } as unknown as EditCommand]))) ed.select(null);
-    return;
-  }
-  if (isPlantingPath(s.path)) {      // a planting: its command (drops an empty site.plantings)
-    const id = (ed.doc.get(s.path) as { id: string }).id;
-    if (ed.edit(d => applyCommands(d, [{ op: 'planting.delete', id }]))) ed.select(null);
-    return;
-  }
-  const at = s.kind === 'roof' ? roofAt(s.path) : null;
-  if (at?.w !== undefined) {   // a roof window: its command (#202)
-    if (ed.edit(d => applyCommands(d, [{ op: 'roof_window.remove', window: `${roofRef(ed.house!, at.i)}.windows[${at.w}]` }]))) ed.select(null);
-    return;
-  }
-  // a wall between two rooms: they merge, at once or after a question, in the same undo step (#421)
-  const rooms = s.kind === 'wall' && s.path[0] === 'floors' ? deletedWallPlan(ed.doc, `${ed.raw.floors[Number(s.path[1])].id}.walls[${s.path[3]}]`) : null;
+  const cmds = partDeletion(ed, s);
+  if (cmds) { if (ed.edit(d => applyCommands(d, cmds))) ed.select(null); return; }
+  const rooms = wallRooms(ed, s);
   if (ed.edit((d) => removeAt(d, s.path))) { ed.select(null); roomsFollow(ed, rooms); }
 }
 
@@ -749,7 +733,10 @@ const cancel = h('button', {}, t('Cancel')) as HTMLButtonElement;
 guide.append(step, finish, cancel);
 $('#context-bar').append(guide);   // #142: the step text and Finish/Cancel live in the floating tool bar
 // #92: the bar's height, so the floor switcher above it clears it when it wraps onto more rows
-new ResizeObserver(() => $('#viewport').style.setProperty('--ctx-h', `${$('#context-bar').offsetHeight}px`)).observe($('#context-bar'));
+new ResizeObserver(() => {
+  $('#viewport').style.setProperty('--ctx-h', `${$('#context-bar').offsetHeight}px`);
+  vp.requestRender();                      // the floating controls moved: labels keep clear of them (#344)
+}).observe($('#context-bar'));
 function updateGuide() {
   const state = ed.doc && tool.guidance;
   const text = [revealedLayer, state ? state.step : ''].filter(Boolean).join(' ');
@@ -842,6 +829,10 @@ const contextMenu: ContextMenu = mountContextMenu(ed, {
   splitRoom: () => setTool('room-split'),
   addOpening: (kind, at) => (tools.openings as OpeningTool).addAt(kind, at),
   selectionAction: (name) => selectionBar.run(name),
+  // what the entries would do, previewed on hover (#340)
+  turned: (deg) => (tools.select as SelectTool).turnedCommands(deg),
+  deletion: () => deletionDraft(ed, () => (tool instanceof SelectTool && tool.selected.length ? tool.deletedCommands() : [])),
+  pasted: (at) => (clip && !vp.roof ? pasteCommands(ed, clip, pasteTo(at ?? hovered)) : null),
 });
 selectionBar.menuAt = (from) => contextMenu.openAt(from);
 /** House ▸ Not linked to Home Assistant, opened (#217: "unbound lights"). */

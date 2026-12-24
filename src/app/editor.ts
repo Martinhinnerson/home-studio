@@ -51,7 +51,14 @@ export function refusalWords(e: unknown): string {
 export interface EditGroup { start?: string; after?: string }
 
 /** What a drag or a click here would do: commands, or a function that changes a copy (`key`: the same key, the same result). */
-export type Draft = readonly EditCommand[] | { key: string; apply: (doc: HouseDocument) => unknown };
+export type Draft = readonly EditCommand[] | {
+  key: string;
+  apply: (doc: HouseDocument) => unknown;
+  /** things shown as hidden (a menu's preview, #340) */
+  hide?: Selection[];
+  /** draw no selection marks: the places the selection is named by are not the same in this house */
+  bare?: boolean;
+};
 
 export class Editor {
   doc: HouseDocument | null = null;
@@ -362,7 +369,7 @@ export class Editor {
   // --- what is dragged, drawn where it would land (#487) -----------------------------------------
   // The release's own commands, tried on a copy: the plan and the 3D model show the copy while the drag lasts. The
   // document, undo and `house` stay as they are until the release commits, so tools go on measuring from there.
-  private trial: { doc: HouseDocument; house: House } | null = null;
+  private trial: { doc: HouseDocument; house: House; bare?: boolean } | null = null;
   private liveKey = '';
   private liveNext: Draft | null = null;
   private liveFrame = 0;
@@ -410,7 +417,7 @@ export class Editor {
     this.liveNext = this.trial = null;
   }
   /** A copy of the house with `cmds` and the rules applied, as edit() would; null when it would be refused. */
-  private tryOut(cmds: Draft): { doc: HouseDocument; house: House } | null {
+  private tryOut(cmds: Draft): { doc: HouseDocument; house: House; bare?: boolean } | null {
     try {
       const doc = HouseDocument.parse(this.doc!.toString()), rules = constraintSnap(doc);
       if ('apply' in cmds) cmds.apply(doc);
@@ -418,9 +425,16 @@ export class Editor {
       if (rules) { releaseGone(doc, rules); enforceConstraints(doc, rules); }
       this.states.guard(doc.raw());
       assertCertainty(this.raw, doc.raw(), takeGrantedUnlocks(doc));
-      return { doc, house: doc.house({ dir: '.' }) };
+      const house = doc.house({ dir: '.' });
+      if (!('apply' in cmds)) return { doc, house };
+      if (!cmds.hide) return { doc, house, bare: cmds.bare };
+      const states = new ObjectStates();
+      states.hide(doc.raw(), cmds.hide);
+      return { doc, house: states.shown(house), bare: cmds.bare };
     } catch { return null; }
   }
+  /** While true the selection's marks and measurements would name the wrong things: draw none. */
+  get bare(): boolean { return !!this.trial?.bare; }
   /** What the plan draws: the house, or while something is dragged the trial, without the hidden objects. */
   get drawnHouse(): House | null { return this.trial ? this.states.shown(this.trial.house) : this.shownHouse; }
 
@@ -603,7 +617,7 @@ export class Editor {
   }
 
   /** Outline the selection (and what the pointer is over). */
-  drawSelection(): void { this.asDrawn(() => showSelection(this)); }
+  drawSelection(): void { this.asDrawn(() => showSelection(this, this.bare)); }
 
   /** Run `draw` with the house as it is drawn now: while something is dragged, the trial. For marks only, never edits. */
   asDrawn(draw: () => void): void {

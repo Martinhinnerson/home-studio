@@ -93,6 +93,24 @@ function paintOf(it: Item, role: string, base: Record<string, string> = {}): Rec
   return paint;
 }
 
+/** The size an item drawn from a model has when it writes none (or only some of its numbers), and where that
+ *  comes from. `libSize`: a library model's real size (its model.json), when `model` is lib:. */
+export function defaultSize(t: string, it: { model?: unknown; r?: unknown; size?: unknown }, libSize?: ArrayLike<unknown> | null): { size: V3; from: 'catalogue' | 'model' | 'built-in' } {
+  if (typeof it.model === 'string' && it.model.startsWith('lib:') && !it.size && libSize) return { size: Array.from(libSize, Number) as V3, from: 'model' };
+  if (t === 'plant' && !it.size) {
+    const r = Number(it.r ?? 0.16);
+    return { size: [r * 2.4, r * 2.4, r * 4.6], from: 'catalogue' };
+  }
+  const own = LIB[t]?.[1];
+  return own ? { size: own, from: 'catalogue' } : { size: [1.0, 0.5, 0.8], from: 'built-in' };
+}
+
+/** Whether an item is drawn from a model (LIB, or its own `model`) and not as a built-in shape. */
+export function drawnFromModel(it: { type?: unknown; model?: unknown; style?: unknown }, houseStyle?: unknown): boolean {
+  const style = (it.style as string | undefined) ?? (houseStyle as string | undefined) ?? 'library';
+  return Boolean(it.model) || (style === 'library' && String(it.type || 'box') in LIB);
+}
+
 /** `model: house:<id>` (#418). A model the house does not have (or that is not valid: normalize warns) is drawn as a
  *  magenta box of the item's size, so the rest of the house still builds. */
 function houseModel(mesh: Mesh, it: Item, t: string, model: string, ctx: ThingContext): void {
@@ -120,17 +138,9 @@ async function library(mesh: Mesh, it: Item, t: string, ctx: ThingContext): Prom
   let model: Pick | undefined = (it.model as string | undefined) || entry?.[0];
   if (!model) return false;
   if (typeof model === 'string' && model.startsWith(HOUSE_MODEL)) { houseModel(mesh, it, t, model, ctx); return null; }
-  let size: V3 | null = entry?.[1] ?? null;
   const role = entry?.[2] ?? 'frame';
-  if (t === 'plant' && !it.size) {
-    const r = Number(it.r ?? 0.16);
-    size = [r * 2.4, r * 2.4, r * 4.6];
-  }
-  if (typeof model === 'string' && model.startsWith('lib:') && !it.size) {
-    const info = (await load(model, ctx.readFile)).info;
-    if (info?.size) size = info.size.map(Number) as V3;          // a library model's real size
-  }
-  size = size ?? [1.0, 0.5, 0.8];
+  const libSize = typeof model === 'string' && model.startsWith('lib:') && !it.size ? (await load(model, ctx.readFile)).info?.size : undefined;
+  const { size } = defaultSize(t, it, libSize);
   const [w, d, h0] = sz(it, size[0], size[1], size[2]);
   if (typeof model === 'function') model = model(w, d);
   const l = await load(model, ctx.readFile);
@@ -167,8 +177,7 @@ export async function buildThing(item: Item, ctx: ThingContext): Promise<{ nodes
   const name = (it.name as string | undefined) || capitalize(t.replace(/_/g, ' '));
   const exterior = Boolean(it.exterior ?? t === 'pergola');
   const mesh = new Mesh();
-  const style = (it.style as string | undefined) ?? ctx.house.defaults?.furniture ?? 'library';
-  const useLib = Boolean(it.model) || (style === 'library' && t in LIB);
+  const useLib = drawnFromModel(it, ctx.house.defaults?.furniture);
   const drawn = useLib ? await library(mesh, it, t, ctx) : false;
   if (drawn === false) TYPES[t](new B(mesh, ctx.mats), it);
   const at = (it.at ?? [0, 0]) as number[];

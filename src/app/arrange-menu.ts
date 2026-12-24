@@ -4,7 +4,8 @@ import type { Editor } from './editor.ts';
 import { icon } from './icons.ts';
 import { gapPair, keepDistance } from './panel-rules.ts';
 import { t } from './i18n.ts';
-import { arrange, arrangeable, type Arrangement } from './selection-actions.ts';
+import { menuPreview } from './menu-preview.ts';
+import { arrange, arrangeable, arrangePlan, type Arrangement } from './selection-actions.ts';
 
 const el = (tag: string, cls = '', text = '') => { const e = document.createElement(tag); if (cls) e.className = cls; if (text) e.textContent = text; return e; };
 
@@ -15,6 +16,9 @@ export class ArrangeMenu {
   /** two pieces: "Keep this distance" (#441) */
   private distance!: HTMLElement;
   private buttons: { b: HTMLButtonElement; off: (n: { free: number; copies: number }) => boolean }[] = [];
+  /** what each arranging button asks for, to run and to preview (#340) */
+  private whats = new Map<HTMLElement, () => Arrangement>();
+  private unpreview!: () => void;
 
   /** `after` is the bar button this one stands beside. */
   constructor(private ed: Editor, after: HTMLElement) {
@@ -54,6 +58,10 @@ export class ArrangeMenu {
       this.distance = this.row(t('Rule'), [this.gap()], 'words'),
     );
     ed.vp.el.append(this.menu);
+    this.unpreview = menuPreview(ed, this.menu, (b) => {
+      const what = this.whats.get(b), plan = what && arrangePlan(ed, what());
+      return plan && !('why' in plan) ? [plan.cmd] : null;
+    });
     this.menu.addEventListener('keydown', (e) => this.key(e));
     document.addEventListener('pointerdown', (e) => {
       if (!this.menu.hidden && !this.menu.contains(e.target as Node) && !this.open.contains(e.target as Node)) this.show(false);
@@ -76,6 +84,7 @@ export class ArrangeMenu {
     b.setAttribute('aria-label', label);
     b.append(icon(name));
     b.onclick = () => arrange(this.ed, what());
+    this.whats.set(b, what);
     this.buttons.push({ b, off });
     return b;
   }
@@ -104,6 +113,7 @@ export class ArrangeMenu {
   private show(on: boolean): void {
     if (on === !this.menu.hidden) return;
     const focused = this.menu.contains(document.activeElement);
+    if (!on) this.unpreview();
     this.menu.hidden = !on;
     this.open.setAttribute('aria-expanded', String(on));
     if (!on) { if (focused && !this.open.hidden) this.open.focus(); return; }

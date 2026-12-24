@@ -1,6 +1,8 @@
 // The "House & site" group at the top of the House tab (#129): the house's name, language and defaults through
 // house.set, and the site's grade, plot, centre and location through site.set. Each edit is one command, one undo step.
 // Nothing here writes the file directly; an empty field removes the setting (null).
+import { inherited, summarize } from '../core/inherit.ts';
+import { mark } from './inherited-field.ts';
 import { applyCommands, type EditCommand } from './commands.ts';
 import type { Editor } from './editor.ts';
 import { editRefusal, numberField, textField, type Field, type Refusal } from './controls.ts';
@@ -19,7 +21,7 @@ function folded(id: string, title: string): HTMLDetailsElement {
 }
 
 export const DEFAULT_LENGTHS = DEFAULT_KEYS.filter((k) => k !== 'furniture');
-const LABELS: Record<string, string> = { wall: t('Inner wall'), outer_wall: t('Outer wall'), sill: t('Window sill'), head: t('Head height'), door_height: t('Door height'), door_width: t('Door width'), window_width: t('Window width'), height: t('Ceiling height'), cut: t('Plan cut height') };
+export const SIZE_LABELS: Record<string, string> = { wall: t('Inner wall'), outer_wall: t('Outer wall'), sill: t('Window sill'), head: t('Head height'), door_height: t('Door height'), door_width: t('Door width'), window_width: t('Window width'), height: t('Ceiling height'), cut: t('Plan cut height') };
 
 /** A field's text as a command value: empty removes (null), a number stays a number, other text goes through as typed ("1.2 m"). */
 export function fieldValue(text: string): unknown {
@@ -45,7 +47,6 @@ export function languageMessage(to: string): string {
 export function houseSection(ed: Editor, confirmFn: (m: string) => boolean = (m) => confirm(m)): HTMLElement {
   const raw = ed.raw ?? {};
   const site = raw.site && typeof raw.site === 'object' ? raw.site : {};
-  const eff = ed.house?.defaults as Record<string, unknown> | undefined;
   /** Run one command; why it was refused, or nothing. */
   const refusal = (c: Record<string, unknown>) => editRefusal(ed, ed.edit((d) => { applyCommands(d, [c as EditCommand]); }));
   const run = (c: Record<string, unknown>): boolean => refusal(c) === undefined;
@@ -87,7 +88,19 @@ export function houseSection(ed: Editor, confirmFn: (m: string) => boolean = (m)
   const fr = row(t('Furniture'), furn); fr.l.setAttribute('for', furn.id);
   ds.append(fr.r);
   for (const k of DEFAULT_LENGTHS) {
-    ds.append(num(LABELS[k] ?? k, `default-${k}`, defs[k], 'm', (v) => refusal({ op: 'house.set', defaults: { [k]: v } }), eff?.[k] !== undefined ? String(eff[k]) : ''));
+    const label = SIZE_LABELS[k] ?? k, unset = () => refusal({ op: 'house.set', defaults: { [k]: null } });
+    const info = inherited(raw, ['defaults'], k);      // from the file as it is now (the built house lags an edit)
+    const row = num(label, `default-${k}`, defs[k], 'm', (v) => refusal({ op: 'house.set', defaults: { [k]: v } }), info && !info.set ? String(info.value) : '');
+    if (info) {
+      const input = row.querySelector('input')!, error = row.querySelector('.ctl-error')!;
+      mark({ row, label, key: k, raw, vals: row.querySelector<HTMLElement>('.vals')!, inputs: [input], summary: summarize([info]),
+        reset: () => {
+          const why = unset();
+          if (why) error.textContent = typeof why === 'string' ? why : why.message;
+          else document.getElementById(input.id)?.focus();
+        } });
+    }
+    ds.append(row);
   }
   root.append(ds);
 

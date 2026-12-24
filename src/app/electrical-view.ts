@@ -122,14 +122,20 @@ export function runCommands(ed: Editor, cmds: EditCommand[]): Record<string, any
 }
 
 export function deletePoints(ed: Editor): void {
+  const plan = pointDeletion(ed);
+  if (!plan) return ed.toast(t('This is locked. Unlock it to change it.'));
+  if (plan.bound.length && !confirm(t('Delete this entry and remove its binding to {binding}?', { binding: plan.bound.join(', ') }))) return;
+  if (runCommands(ed, plan.cmds)) ed.select(null);
+}
+/** What deletePoints() does (null: all locked), and the links it asks about. */
+export function pointDeletion(ed: Editor): { cmds: EditCommand[]; bound: string[] } | null {
   const all = selectedPoints(ed), free = all.filter((x) => !ed.states.isLocked(x.s.path));
-  if (!free.length) return ed.toast(t('This is locked. Unlock it to change it.'));
+  if (!free.length) return null;
   const bound = free.flatMap((x) => (x.p.entity ? [x.p.entity] : []));
-  if (bound.length && !confirm(t('Delete this entry and remove its binding to {binding}?', { binding: bound.join(', ') }))) return;
   // the last on its wall first: a point without an id is named by its place, which the ones before it keep
   const place = (src: string | undefined) => Number(/\[(\d+)\]$/.exec(src ?? '')?.[1] ?? 0);
   const ids = free.sort((a, b) => place(b.s.src) - place(a.s.src)).map((x) => x.p.id);
-  if (runCommands(ed, ids.map((id) => ({ op: 'electrical.delete', id })))) ed.select(null);
+  return { cmds: ids.map((id) => ({ op: 'electrical.delete', id })), bound };
 }
 
 /** What copy takes of a point: what it is and where, not its name in the house or its Home Assistant link. */
@@ -147,15 +153,24 @@ export function copyPoints(ed: Editor): PointClip[] {
 
 /** Paste at the wall face under `to` (keeping their spacing), else a step along from where they were; one undo step. */
 export function pastePoints(ed: Editor, clip: PointClip[], to: P | null, pastes: number): boolean {
+  const cmds = pointPasteCommands(ed, clip, to, pastes, (why) => ed.toast(why));
+  const changes = cmds && runCommands(ed, cmds);
+  if (!changes) return false;
+  const sels = changes.map((ch) => ed.selectionFrom({ src: ch.place })).filter((s): s is Selection => !!s);
+  ed.select(sels[0] ?? null, sels.slice(1));
+  return true;
+}
+/** What pastePoints() runs; null when what was copied is gone. */
+export function pointPasteCommands(ed: Editor, clip: PointClip[], to: P | null, pastes: number, refused?: (why: string) => void): EditCommand[] | null {
   const house = documentHouse(ed);
-  if (!house || !clip.length) return false;
+  if (!house || !clip.length) return null;
   const there = to ? faceAt(ed, to, 0.3, ed.gridStep) : null;
   const circuits = new Set((house.circuits ?? []).map((c) => c.id));
   const cmds: EditCommand[] = [];
   for (const c of clip) {
     const wall = there?.wall ?? c.wall;
     const found = house.floors.flatMap((fl) => fl.walls).find((w) => w.src === wall);
-    if (!found) { ed.toast(t('What was copied is no longer in the house.')); return false; }
+    if (!found) { refused?.(t('What was copied is no longer in the house.')); return null; }
     const { length } = wallAxis(found);
     const step = 0.3 * (pastes + 1);
     let offset = there ? there.offset + c.offset - clip[0]!.offset : c.offset + step;
@@ -163,9 +178,5 @@ export function pastePoints(ed: Editor, clip: PointClip[], to: P | null, pastes:
     cmds.push({ op: 'electrical.add', ...c.fields, ...(there ? { side: there.side } : {}), wall, offset: r3(Math.max(0, Math.min(length, offset))),
       ...(c.circuit && circuits.has(c.circuit) ? { circuit: c.circuit } : {}) });
   }
-  const changes = runCommands(ed, cmds);
-  if (!changes) return false;
-  const sels = changes.map((ch) => ed.selectionFrom({ src: ch.place })).filter((s): s is Selection => !!s);
-  ed.select(sels[0] ?? null, sels.slice(1));
-  return true;
+  return cmds;
 }

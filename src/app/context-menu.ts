@@ -2,12 +2,15 @@
 // (touch: a long press already drags). Right dragging still moves the view. Which entries apply is in
 // context-entries.ts; every one of them runs the action the rest of the editor uses.
 import { menuEntries, placeMenu, typeAhead, type Entry, type MenuContext } from './context-entries.ts';
-import { flipDoor } from './door-flip.ts';
-import type { Editor, Selection } from './editor.ts';
+import type { EditCommand } from './commands.ts';
+import { flipCommands, flipDoor } from './door-flip.ts';
+import type { Draft, Editor, Selection } from './editor.ts';
 import { itemPlace } from './edits.ts';
 import { MOVE_PX } from './gesture.ts';
 import { isPointSelection } from './electrical-view.ts';
+import { menuPreview } from './menu-preview.ts';
 import { isPlantingPath } from './planting-logic.ts';
+import { hideDraft } from './removal.ts';
 import { exitRoom, isIsolated, isolateRoom } from './room-view.ts';
 import * as actions from './selection-actions.ts';
 import { visibleObjects } from './selection-draw.ts';
@@ -36,12 +39,17 @@ export interface MenuDeps {
   /** a door or window on the wall under the pointer; returns why not */
   addOpening: (kind: 'door' | 'window', at: PointerEvent) => string | null;
   selectionAction: (name: string) => void;
+  /** what turn, Delete and Paste would run, previewed while the entry is pointed at (#340) */
+  turned: (deg: number) => EditCommand[];
+  deletion: () => Draft | null;
+  pasted: (at: PointerEvent | null) => EditCommand[] | null;
 }
 
 const mac = () => /Mac|iPhone|iPad|iPod/.test(navigator.platform);
 const chord = (k: string) => (mac() ? `⌘ ${k}` : `Ctrl ${k}`);
 
-interface Action { label: string; key?: string; run: () => void }
+/** `preview`: what running it would do, for an entry that changes geometry, at once and undoably (#340) */
+interface Action { label: string; key?: string; run: () => void; preview?: () => Draft | null }
 
 export interface ContextMenu {
   /** close when the tool, view, floor or selection is not what the menu was opened on */
@@ -62,12 +70,15 @@ export function mountContextMenu(ed: Editor, deps: MenuDeps): ContextMenu {
   menu.setAttribute('aria-label', t('Actions'));
   menu.hidden = true;
   document.body.append(menu);
+  let pointed: PointerEvent | null = null;       // the click the menu was opened at
+  const unpreview = menuPreview(ed, menu, (b) => action(b.dataset.action!, pointed).preview?.() ?? null);
   let opened = '', byPointer = false, typed = '', typedAt = 0;
 
   const signature = () => [deps.tool(), ed.vp.mode, ed.vp.floor, ed.vp.site, ed.vp.roof, ed.session, ...ed.selected.map(refOf)].join('|');
 
   function close(focus = menu.contains(document.activeElement)): void {
     if (menu.hidden) return;
+    unpreview();
     menu.hidden = true;
     menu.replaceChildren();
     if (focus) {
@@ -102,9 +113,11 @@ export function mountContextMenu(ed: Editor, deps: MenuDeps): ContextMenu {
   function action(id: string, at: PointerEvent | null): Action {
     const s = ed.selection!;
     const turn = (deg: number) => () => deps.turn(deg);
+    const flip = (what: 'hinge' | 'swing') => () => flipCommands(ed, what);
+    const split = () => { const p = actions.splitPlan(ed); return 'why' in p ? null : p.cmds; };
     const opening = (kind: 'door' | 'window') => () => { const why = deps.addOpening(kind, at!); if (why) ed.toast(why); };
     switch (id) {
-      case 'paste': return { label: t('Paste'), key: chord('V'), run: () => deps.paste?.(at) };
+      case 'paste': return { label: t('Paste'), key: chord('V'), run: () => deps.paste?.(at), preview: () => deps.pasted(at) };
       case 'fit': return { label: ed.vp.site ? t('Fit the site') : t('Fit the floor'), key: 'F', run: deps.fit };
       case 'show-all': return { label: t('Show all'), run: () => actions.showAll(ed) };
       case 'whole-house': return { label: t('Show whole house'), key: 'Esc', run: () => { exitRoom(ed); } };
@@ -118,15 +131,15 @@ export function mountContextMenu(ed: Editor, deps: MenuDeps): ContextMenu {
       case 'offset': return { label: t('Offset|wall'), run: () => startWallEdit(ed, 'offset') };
       case 'extend': return { label: t('Extend|wall'), run: () => startWallEdit(ed, 'extend') };
       case 'trim': return { label: t('Trim|wall'), run: () => startWallEdit(ed, 'trim') };
-      case 'split-joints': return { label: t('Split at joints'), run: () => deps.selectionAction('split') };
-      case 'flip-hinge': return { label: t('Flip hinge'), key: 'X', run: () => { flipDoor(ed, 'hinge'); } };
-      case 'flip-swing': return { label: t('Flip swing'), key: 'Shift X', run: () => { flipDoor(ed, 'swing'); } };
+      case 'split-joints': return { label: t('Split at joints'), run: () => deps.selectionAction('split'), preview: split };
+      case 'flip-hinge': return { label: t('Flip hinge'), key: 'X', run: () => { flipDoor(ed, 'hinge'); }, preview: flip('hinge') };
+      case 'flip-swing': return { label: t('Flip swing'), key: 'Shift X', run: () => { flipDoor(ed, 'swing'); }, preview: flip('swing') };
       case 'select-wall': return { label: t('Select wall'), run: () => ed.select(ed.selectionFrom({ src: s.wall })) };
-      case 'turn': return { label: t('Turn 90°'), key: 'R', run: turn(90) };
-      case 'turn-back': return { label: t('Turn −90°'), key: 'Shift R', run: turn(-90) };
-      case 'duplicate': return { label: t('Duplicate'), key: chord('D'), run: deps.duplicate };
-      case 'delete': return { label: t('Delete'), key: 'Del', run: deps.remove };
-      case 'hide': return { label: t('Hide'), key: 'Shift H', run: () => deps.selectionAction('hide') };
+      case 'turn': return { label: t('Turn 90°'), key: 'R', run: turn(90), preview: () => deps.turned(90) };
+      case 'turn-back': return { label: t('Turn −90°'), key: 'Shift R', run: turn(-90), preview: () => deps.turned(-90) };
+      case 'duplicate': return { label: t('Duplicate'), key: chord('D'), run: deps.duplicate, preview: () => actions.duplicateCommands(ed) };
+      case 'delete': return { label: t('Delete'), key: 'Del', run: deps.remove, preview: deps.deletion };
+      case 'hide': return { label: t('Hide'), key: 'Shift H', run: () => deps.selectionAction('hide'), preview: () => hideDraft(ed) };
       case 'isolate': return { label: t('Show only this'), key: 'Shift I', run: () => deps.selectionAction('isolate') };
       case 'lock': return { label: t('Lock'), key: 'Shift L', run: () => deps.selectionAction('lock') };
       case 'unlock': return { label: t('Unlock'), key: 'Shift L', run: () => deps.selectionAction('lock') };
@@ -169,6 +182,7 @@ export function mountContextMenu(ed: Editor, deps: MenuDeps): ContextMenu {
       menu.append(item(e, at));
     }
     byPointer = pointer;
+    pointed = at;
     opened = signature();
     typed = '';
     menu.hidden = false;

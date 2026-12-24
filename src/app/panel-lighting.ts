@@ -8,7 +8,9 @@ import { t } from './i18n.ts';
 
 const DIR_WORDS: Record<string, string> = { down: t('Down'), up: t('Up (cove)'), out: t('Out to one side') };
 
-export function lampLightSection(ed: Editor, v: any, update: (fields: Record<string, unknown>) => void): HTMLElement {
+export function lampLightSection(ed: Editor, v: any, update: (fields: Record<string, unknown>) => void,
+  /** the field with where its value comes from (#346), when it has something to fall back to */
+  inherit?: (key: string, label: string, unit: string, min: number, max: number) => HTMLElement | null): HTMLElement {
   const strip = v.kind === 'strip';
   const sec = document.createElement('div');
   sec.className = 'sec lamp-light';
@@ -26,6 +28,8 @@ export function lampLightSection(ed: Editor, v: any, update: (fields: Record<str
     sec.append(line);
   };
   const number = (key: 'lumens' | 'lm_m' | 'kelvin' | 'beam', label: string, unit: string, placeholder: string, min: number, max: number) => {
+    const own = inherit?.(key, label, unit, min, max);
+    if (own) { sec.append(own); return; }
     const id = `lamp-${key}`;
     const field = numberField({ id, label, unit, placeholder, min, max, value: typeof v[key] === 'number' ? v[key] : undefined,
       commit: (value) => update({ [key]: value }) });

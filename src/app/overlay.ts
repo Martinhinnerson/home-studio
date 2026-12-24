@@ -13,7 +13,7 @@ export const DRAW = '#1769e0';
 
 export class Overlay {
   private layers = new Map<string, THREE.Object3D>();
-  private labels = new Map<string, { el: HTMLDivElement; at: [number, number, number]; span?: [P3, P3]; onClick?: () => void }>();
+  private labels = new Map<string, { el: HTMLDivElement; at: [number, number, number]; span?: [P3, P3]; onClick?: () => void; beside?: Beside; sub?: string }>();
   private labelBox: HTMLDivElement;
 
   constructor(private vp: Viewport) {
@@ -46,7 +46,7 @@ export class Overlay {
 
   /** A text tag at a house point. A dimension tag (className 'dim') is centred on its point and,
    *  given the span it measures, hidden when it doesn't fit along it or would cover an earlier tag. */
-  label(name: string, text: string | null, at?: [number, number, number], opts: { className?: string; span?: [P3, P3]; onClick?: () => void } = {}): void {
+  label(name: string, text: string | null, at?: [number, number, number], opts: { className?: string; span?: [P3, P3]; onClick?: () => void; title?: string; sub?: string } & Beside = {}): void {
     let l = this.labels.get(name);
     if (!text || !at) {
       if (l) { l.el.remove(); this.labels.delete(name); }
@@ -67,6 +67,10 @@ export class Overlay {
       if (rest.length) { const small = document.createElement('small'); small.textContent = rest.join('\n'); l.el.append(small); }
       l.el.classList.toggle('tiny', rest.length > 0 && parseFloat(rest[0]) <= 0.5);
     } else l.el.textContent = text;
+    l.el.title = opts.title ?? '';
+    l.sub = opts.sub;
+    if (opts.sub) { const small = document.createElement('small'); small.textContent = opts.sub; l.el.append(small); }
+    l.beside = opts.sides || opts.around ? opts : undefined;
     l.at = at;
     l.span = opts.span;
     l.onClick = opts.onClick;
@@ -108,6 +112,25 @@ export class Overlay {
     return null;
   }
 
+  /** Where such a label of this size could go, best first. */
+  private besideSpots({ sides, from, around, nearest, widest }: Beside, w: number, h: number): [number, number][] {
+    if (around) {
+      const pts = around.map((p) => this.vp.toScreen(p)), xs = pts.map((p) => p[0]), ys = pts.map((p) => p[1]);
+      const x = Math.min(Math.max((Math.min(...xs) + Math.max(...xs)) / 2, w / 2 + 4), this.vp.el.clientWidth - w / 2 - 4);
+      return [[x, Math.max(...ys) + h / 2 + 8], [x, Math.min(...ys) - h / 2 - 8]];
+    }
+    const c = this.vp.toScreen(from!);
+    let pts = sides!.map((p) => this.vp.toScreen(p));
+    if (widest) pts = [...pts].sort((a, b) => Math.abs(b[0] - c[0]) - Math.abs(a[0] - c[0]));
+    // of the front and the back, the one nearer the viewer is the lower on the screen
+    else if (nearest) pts = pts.map((p, i) => ({ p, i })).sort((a, b) => Math.floor(a.i / 2) - Math.floor(b.i / 2) || b.p[1] - a.p[1]).map((x) => x.p);
+    return pts.map(([x, y]) => {
+      const dx = x - c[0], dy = y - c[1], l = Math.hypot(dx, dy) || 1, nx = dx / l, ny = dy / l;
+      const out = Math.abs(nx) * w / 2 + Math.abs(ny) * h / 2 + 6;
+      return [x + nx * out, y + ny * out];
+    });
+  }
+
   private placeLabels(): void {
     const placed: {x: number; y: number; w: number; h: number}[] = [];
     const dims: {x: number; y: number; w: number; h: number}[] = [];
@@ -116,8 +139,8 @@ export class Overlay {
       list.some(p => Math.abs(x - p.x) < (w + p.w) / 2 + gap && Math.abs(y - p.y) < (h + p.h) / 2 + gap);
     // Dimensions first (they describe the selection), then room tags around them.
     const all = [...this.labels.values()];
-    for (const { el, at, span } of all) {
-      if (!el.classList.contains('dim')) continue;
+    for (const { el, at, span, beside } of all) {
+      if (!el.classList.contains('dim') || beside) continue;
       const [x, y] = this.vp.toScreen(at);
       const w = el.offsetWidth, h = el.offsetHeight;
       let fits = x > -w && x < W + w && y > -h && y < H + h;
@@ -131,6 +154,35 @@ export class Overlay {
       el.style.visibility = fits ? 'visible' : 'hidden';
       if (fits) dims.push({ x, y, w, h });
       el.style.transform = `translate(${x}px, ${y}px) translate(-50%, -50%)`;
+    }
+    // The sizes of the selection last (#344): they give way to every measurement, to the far side or out of sight.
+    // They also keep from under the controls that float over the view.
+    if (all.some((l) => l.beside)) {
+      const view = this.vp.el.getBoundingClientRect();
+      for (const f of this.vp.el.querySelectorAll('.float')) {
+        const r = f.getBoundingClientRect();
+        if (r.width && r.height) dims.push({ x: r.left + r.width / 2 - view.left, y: r.top + r.height / 2 - view.top, w: r.width, h: r.height });
+      }
+      // and off a tool's own tags (the height handle's, what a drag says), which stand above their points
+      for (const { el, at } of all) {
+        if (el.classList.contains('dim') || el.classList.contains('room-tag')) continue;
+        const [x, y] = this.vp.toScreen(at);
+        dims.push({ x, y: y - el.offsetHeight * .8, w: el.offsetWidth, h: el.offsetHeight });
+      }
+    }
+    for (const { el, beside, sub } of all) {
+      if (!beside) continue;
+      const small = el.querySelector('small');
+      let spot: [number, number] | null = null;
+      // with the small line if there is room, else without it
+      for (const whole of sub ? [true, false] : [true]) {
+        if (small) small.hidden = !whole;
+        const w = el.offsetWidth, h = el.offsetHeight;
+        spot = this.besideSpots(beside, w, h).find(([x, y]) => x - w / 2 >= 2 && x + w / 2 <= W - 2 && y - h / 2 >= 2 && y + h / 2 <= H - 2 && !hits(dims, x, y, w, h, 2)) ?? null;
+        if (spot) { dims.push({ x: spot[0], y: spot[1], w, h }); break; }
+      }
+      el.style.visibility = spot ? 'visible' : 'hidden';
+      if (spot) el.style.transform = `translate(${spot[0]}px, ${spot[1]}px) translate(-50%, -50%)`;
     }
     for (const { el, at } of all) {
       if (el.classList.contains('dim')) continue;
@@ -149,6 +201,10 @@ export class Overlay {
 }
 
 type P3 = [number, number, number];
+
+/** A label beside something: at one of `sides` (points on its edges), pushed away from `from` (its middle), or
+ *  below or above all of `around`. `nearest`: the edge nearest the viewer first; `widest`: the outermost first. */
+interface Beside { sides?: P3[]; from?: P3; around?: P3[]; nearest?: boolean; widest?: boolean }
 
 const lineMat = (color: string, opacity = 1) => new THREE.LineBasicMaterial({ color, depthTest: false, transparent: true, opacity });
 

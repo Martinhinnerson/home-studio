@@ -28,6 +28,26 @@ const num = (v: unknown, d: number): number => (v === undefined || v === null ? 
 /** Python's `x or d`: a missing or zero value takes the default */
 const or = (v: unknown, d: number): number => (v ? Number(v) : d);
 
+/** The height a lamp of this kind has when it writes no `z`: under the ceiling `ceil`, or on the garden
+ *  level `ground` (both above the floor). null: the kind has no height of its own (ceiling, spots). */
+export function lampZ(kind: string, ceil: number, ground: number): number | null {
+  switch (kind) {
+    case 'strip': return ceil - 0.1;
+    case 'bollard': case 'spot': return ground;
+    case 'string': return 2.3;
+    case 'pendant': case 'crystal': return ceil - 0.85;
+    case 'chandelier': return ceil - 0.8;
+    case 'table': return 0.75;
+    case 'mushroom': return 0.5;
+    case 'ball': return 0.6;
+    case 'window': return 1.35;
+    case 'candles': return 0.9;
+    case 'wall': return 1.8;
+    case 'lantern': return 1.85;
+    default: return null;
+  }
+}
+
 export function buildLamp(spec: Item, ctx: ThingContext): { nodes: SceneNode[]; twinLamps: Record<string, unknown>[]; exterior?: SceneNode[] } {
   const floor = ctx.floor;
   if (!floor) throw new Error(`${spec.src}: a lamp belongs to a floor`);
@@ -50,6 +70,7 @@ export function buildLamp(spec: Item, ctx: ThingContext): { nodes: SceneNode[]; 
   const name = (spec.name as string | undefined) || capitalize(e ? e.split('.').slice(1).join('.').replace(/_/g, ' ') : kind + ' lamp');
   const b = new Mesh();
   const ceil = floor.height;
+  const lz = lampZ(kind, ceil, ctx.house.site.grade - Z);
   const points: V3[] = [], halo: V3[] = [];
   let haloSize = 0.5;
   let light = 'POINT', watts: number;
@@ -66,7 +87,7 @@ export function buildLamp(spec: Item, ctx: ThingContext): { nodes: SceneNode[]; 
     light = 'SPOT';
     watts = num(watts0, spec.lumens ? Number(spec.lumens) / 90 : 35);   // lumens (#257): about 90 lm/W, when no watts
   } else if (kind === 'strip') {                      // an LED strip along `points` (#257): a thin glowing bar, a few lights along it
-    const z0 = num(spec.z, ceil - 0.1), w = 0.012;
+    const z0 = num(spec.z, lz!), w = 0.012;
     const pts = ((spec.points ?? []) as number[][]).map((p) => [Number(p[0]), Number(p[1])]);
     if (pts.length < 2) throw new Error(`lamp ${e}: a strip needs at least 2 points`);
     let total = 0;
@@ -91,7 +112,7 @@ export function buildLamp(spec: Item, ctx: ThingContext): { nodes: SceneNode[]; 
     }
     watts = num(watts0, spec.lm_m ? (Number(spec.lm_m) * total) / 90 : 8 * total);
   } else if (kind === 'bollard') {
-    const z0 = num(spec.z, ctx.house.site.grade - Z);
+    const z0 = num(spec.z, lz!);
     const h = num(spec.h, 0.75);
     const post = M.get((spec.material as string | undefined) ?? 'black');
     for (const [x, y] of (spec.points ?? []) as number[][]) {
@@ -105,7 +126,7 @@ export function buildLamp(spec: Item, ctx: ThingContext): { nodes: SceneNode[]; 
     watts = num(watts0, 12);
   } else if (kind === 'string') {                     // hangs from a pergola: only the outside view shows it
     exterior = true;
-    const z0 = num(spec.z, 2.3), sag = num(spec.sag, 0.18);
+    const z0 = num(spec.z, lz!), sag = num(spec.sag, 0.18);
     const wire = M.get('black');
     const pts = ((spec.points ?? []) as number[][]).map((p) => [Number(p[0]), Number(p[1])]);
     for (let k = 0; k + 1 < pts.length; k++) {
@@ -142,13 +163,13 @@ export function buildLamp(spec: Item, ctx: ThingContext): { nodes: SceneNode[]; 
       b.cyl(x, y, 0.20, ceil - 0.08, ceil, g, 32);
       z = ceil - 0.21; w = 140;
     } else if (kind === 'pendant') {
-      const zz = or(z0, ceil - 0.85);
+      const zz = or(z0, lz!);
       b.cyl(x, y, 0.006, zz + 0.15, ceil, shade, 32);
       b.cyl(x, y, 0.17, zz + 0.03, zz + 0.15, shade, 32);
       b.ball(x, y, zz + 0.03, 0.08, g);
       z = zz - 0.12; w = 90;
     } else if (kind === 'chandelier') {
-      const zz = or(z0, ceil - 0.8);
+      const zz = or(z0, lz!);
       b.cyl(x, y, 0.008, zz, ceil, shade, 32);
       b.cyl(x, y, 0.05, zz - 0.04, zz + 0.06, shade, 32);
       for (let k = 0; k < 6; k++) {
@@ -164,7 +185,7 @@ export function buildLamp(spec: Item, ctx: ThingContext): { nodes: SceneNode[]; 
       }
       z = zz - 0.15; w = 110;
     } else if (kind === 'crystal') {
-      const zz = or(z0, ceil - 0.85);
+      const zz = or(z0, lz!);
       const brass = M.get('brass');
       b.cyl(x, y, 0.008, zz + 0.42, ceil, brass, 10);
       b.cyl(x, y, 0.06, zz + 0.38, zz + 0.44, brass, 16);
@@ -177,27 +198,27 @@ export function buildLamp(spec: Item, ctx: ThingContext): { nodes: SceneNode[]; 
       b.cyl(x, y, 0.15, 1.38, 1.62, g, 32);
       z = 1.5; w = 60;
     } else if (kind === 'table') {
-      const zz = num(z0, 0.75), r = num(spec.r, 0.13);
+      const zz = num(z0, lz!), r = num(spec.r, 0.13);
       b.cyl(x, y, r * 0.55, zz, zz + 0.03, shade, 32);
       b.ball(x, y, zz + r * 0.8, r, g, 0.8);
       z = zz + r * 2.6; w = 35;
     } else if (kind === 'mushroom') {
-      const zz = num(z0, 0.5);
+      const zz = num(z0, lz!);
       b.cyl(x, y, 0.035, zz, zz + 0.16, M.get('white'), 32);
       b.ball(x, y, zz + 0.17, 0.12, g, 0.6);
       z = zz + 0.38; w = 20;
     } else if (kind === 'ball') {
-      const zz = num(z0, 0.6);
+      const zz = num(z0, lz!);
       b.ball(x, y, zz + 0.12, 0.12, g);
       z = zz + 0.34; w = 30;
     } else if (kind === 'window') {
-      const zz = or(z0, 1.35);
+      const zz = or(z0, lz!);
       b.cyl(x, y, 0.005, zz + 0.1, floor.head, shade, 32);
       b.ball(x, y, zz, 0.11, g);
       z = zz - 0.22; w = 30;
     } else if (kind === 'candles') {                  // a candle bridge on a sill, along the window that faces `out`
       const [ox, oy] = OUT[(spec.out as string | undefined) ?? 's'] ?? OUT.s;
-      const zz = num(z0, 0.9);
+      const zz = num(z0, lz!);
       const n = Math.trunc(num(spec.n, 7)), half = num(spec.w, 0.44) / 2;
       const [ux, uy] = ox ? [0, 1] : [1, 0];
       const wood = M.get((spec.material as string | undefined) ?? 'white');
@@ -215,7 +236,7 @@ export function buildLamp(spec: Item, ctx: ThingContext): { nodes: SceneNode[]; 
       x -= ox * 0.15; y -= oy * 0.15;                // the light a little into the room
     } else if (kind === 'wall' || kind === 'lantern') {
       const [ox, oy] = OUT[(spec.out as string | undefined) ?? 's'] ?? OUT.s;
-      const zz = or(z0, kind === 'lantern' ? 1.85 : 1.8);
+      const zz = or(z0, lz!);
       let lx: number, ly: number;
       if (kind === 'wall') {
         const hw = 0.09;
@@ -239,7 +260,7 @@ export function buildLamp(spec: Item, ctx: ThingContext): { nodes: SceneNode[]; 
       }
       x = lx; y = ly;
     } else if (kind === 'spot') {                     // a spike in the ground with a small lamp head
-      const zg = num(z0, ctx.house.site.grade - Z), h = num(spec.h, 0.22);
+      const zg = num(z0, lz!), h = num(spec.h, 0.22);
       const post = M.get((spec.material as string | undefined) ?? 'black');
       b.cyl(x, y, 0.012, zg, zg + h, post, 8);
       b.cyl(x, y, 0.04, zg + h, zg + h + 0.07, post, 12);
