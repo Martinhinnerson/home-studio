@@ -3,7 +3,7 @@ import { describe, expect, test } from 'bun:test';
 import { applyCommands } from '../src/app/commands.ts';
 import { floorWalls } from '../src/app/edits.ts';
 import { houseSteps, PRACTICE_HOUSE } from '../src/app/lesson-steps.ts';
-import { addRoomBySize, planRoom, SIDES, type RoomRequest } from '../src/app/room-by-size.ts';
+import { addRoomBySize, planRect, planRoom, SIDES, type Rect, type RoomRequest } from '../src/app/room-by-size.ts';
 import { HouseDocument } from '../src/core/document.ts';
 import { normalize } from '../src/core/normalize.ts';
 import { findEnclosure } from '../src/geom/enclosure.ts';
@@ -108,4 +108,39 @@ test('the lesson steps read the house', () => {
     { op: 'item.add', floor: 'ground', type: 'sofa', at: [0, 0] },
   ]);
   expect(houseSteps(doc.raw())).toEqual({ room: true, second: true, door: true, window: true, furniture: true });
+});
+
+describe('a room dragged out with the Rooms tool (#413)', () => {
+  const drag = (doc: HouseDocument, rect: Rect) => {
+    const p = planRect(doc.raw(), 0, rect);
+    if (!p.ok) throw new Error(p.message);
+    addRoomBySize(doc, { floor: 0, name: 'Room', walls: true }, p.plan);
+  };
+  test('gets four outer walls; the next one shares the wall between them, also when drawn a little off it', () => {
+    const doc = HouseDocument.parse(PRACTICE_HOUSE);
+    drag(doc, [0, 0, 4, 3]);
+    expect(walls(doc)).toHaveLength(4);
+    drag(doc, [4.1, 0, 7, 3]);
+    expect(walls(doc)).toHaveLength(7);
+    expect(doubled(doc)).toBe(false);
+    expect(walls(doc).filter((w) => !w.outer)).toHaveLength(1);
+    expect((doc.raw() as any).floors[0].rooms[1].rects[0]).toEqual([4, 0, 7, 3]);
+  });
+  test('beside a shorter and a longer room only the shared stretch turns into an inner wall', () => {
+    const doc = HouseDocument.parse(PRACTICE_HOUSE);
+    drag(doc, [0, 0, 4, 3]);
+    drag(doc, [4, 0, 7, 5]);
+    expect(doubled(doc)).toBe(false);
+    const inner = walls(doc).filter((w) => !w.outer);
+    expect(inner).toHaveLength(1);
+    expect(inner[0]!.from[0]).toBe(4);
+    expect(Math.abs(inner[0]!.from[1]! - inner[0]!.to[1]!)).toBeCloseTo(3, 3);
+    expect(clear(doc, 1)).toBeGreaterThan(11);
+  });
+  test('over a room or with a wall through it: refused, with the reason', () => {
+    const doc = HouseDocument.parse(PRACTICE_HOUSE);
+    drag(doc, [0, 0, 4, 3]);
+    expect(planRect(doc.raw(), 0, [2, 1, 6, 5])).toMatchObject({ ok: false });
+    expect(planRect(doc.raw(), 0, [0, 5, 0.4, 9])).toMatchObject({ ok: false });
+  });
 });

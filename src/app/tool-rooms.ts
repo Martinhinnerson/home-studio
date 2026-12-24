@@ -1,6 +1,6 @@
-// The room tool (R04, R05): click inside walls for a room from their enclosure (room.add from_click,
-// previewed with its outline and area, or the gaps where the walls leak), drag a rectangle, or click
-// corners (Backspace removes the last, Enter or a double click finishes). A selected room shows
+// The room tool (R04, R05, #413): drag a rectangle for a room with its walls (room-by-size.ts: walls already there
+// are shared), click inside walls for a room from their enclosure (room.add from_click, previewed with its
+// outline and area, or the gaps where the walls leak), or click corners (Backspace removes the last, Enter or a double click finishes). A selected room shows
 // handles: drag a corner or an edge, Alt-drag an edge to insert a corner, Delete removes the corner
 // under the pointer. An edge (and a corner of a one-rect room) takes its walls and the rooms on them
 // along (room.move-side); the rest reshape only this room (room.reshape). The change is previewed from a
@@ -10,6 +10,7 @@ import type { Editor } from './editor.ts';
 import type { EditCommand } from './commands.ts';
 import { floorWalls } from './edits.ts';
 import { optionBar } from './option-bar.ts';
+import { addRoomBySize, planRect, type Rect } from './room-by-size.ts';
 import { openRoomDialog } from './room-dialog.ts';
 import { roomOutline } from '../geom/room-geometry.ts';
 import { findEnclosure, type Enclosure } from '../geom/enclosure.ts';
@@ -42,13 +43,16 @@ const m2 = (a: number) => `${a.toFixed(2)} m²`;
 export class RoomTool extends Tool {
   get guidance() {
     const n = this.pts.length;
-    return { step: this.mode === 'detect' ? t('Click inside walls.') : this.mode === 'rect' ? t('Drag a rectangle.') :
+    return { step: this.mode === 'detect' ? (floorWalls(this.ed.raw, this.vp.floor).length ? t('Drag out a room, or click inside walls.') : t('Drag out a room.')) :
       n < 3 ? t('Pick corner {n} of 3 or more.', { n: n + 1 }) : t('{n} corners · Add another or finish.', { n }),
       finish: n >= 3, cancel: n > 0 };
   }
   readonly name = 'rooms';
-  readonly hint = t('Click inside walls to add a room there, or drag a rectangle. Outline: click corners, Backspace removes the last, Enter or double-click finishes. A selected room has handles: drag corners and edges (an edge takes its walls along), Alt-drag an edge to add a corner, Delete removes the corner under the pointer.');
-  private mode: 'detect' | 'rect' | 'outline' = 'detect';
+  readonly hint = t('Drag out a room with its walls, or click inside walls to add a room there. Points: click corners, Backspace removes the last, Enter or double-click finishes. A selected room has handles: drag corners and edges (an edge takes its walls along), Alt-drag an edge to add a corner, Delete removes the corner under the pointer.');
+  private mode: 'detect' | 'outline' = 'detect';
+  private withWalls = true;
+  /** The room just dragged out: selected, but its handles wait for a click, so the next room can start at its corner. */
+  private fresh: string | null = null;
   private material = 'wood_floor';
   private start: P | null = null;
   private end: P | null = null;
@@ -67,10 +71,11 @@ export class RoomTool extends Tool {
   options(el: HTMLElement): void {
     const bar = optionBar(el);
     bar.chips({ id: 'room-modes', label: t('Room tool'), value: this.mode, native: { id: 'room-mode', label: 'mode' },
-      options: [{ value: 'detect', label: t('Enclosure'), title: t('Click inside walls') }, { value: 'rect', label: t('Rectangle'), title: t('Drag a rectangle') },
+      options: [{ value: 'detect', label: t('Room'), title: t('Drag out a room, or click inside walls.') },
         { value: 'outline', label: t('Points'), title: t('Click corners; Enter or double-click finishes') }],
       onPick: (v) => { this.mode = v as RoomTool['mode']; this.reset(); } });
     bar.button({ id: 'room-by-size', label: t('By size…'), title: t('Add room by dimensions: name, width and depth'), onClick: () => openRoomDialog(this.ed) });
+    bar.toggle({ id: 'room-walls', label: t('Walls'), checked: this.withWalls, onChange: (on) => { this.withWalls = on; } });
     const f = el.appendChild(Object.assign(document.createElement('label'), { id: 'room-floor-l', textContent: `${t('floor')} ` }));
     const field = materialField(this.ed, { id: 'room-floor', label: t('Floor material'), value: this.material, size: 8,
       commit: (v) => { this.material = v || 'wood_floor'; if (!v) field.set(this.material); } });
@@ -79,7 +84,7 @@ export class RoomTool extends Tool {
   }
 
   activate(): void { super.activate(); this.active = true; this.drawHandles(); }
-  deactivate(): void { this.active = false; this.reset(); this.hd = null; super.deactivate(); }
+  deactivate(): void { this.active = false; this.fresh = null; this.reset(); this.hd = null; super.deactivate(); }
 
   cancel(): void {
     if (this.hd) { this.hd = null; clearTimeout(this.timer); this.ov.clear('room-drag'); this.ov.note(null); this.drawHandles(); }
@@ -106,7 +111,8 @@ export class RoomTool extends Tool {
   private selectedRoom(): RoomRef | null {
     const s = this.ed.selection;
     if (s?.kind !== 'room' || s.path[0] !== 'floors' || s.path[1] !== this.vp.floor) return null;
-    return this.rooms().find((r) => r.ri === s.path[3]) ?? null;
+    const room = this.rooms().find((r) => r.ri === s.path[3]) ?? null;
+    return room && room.key === this.fresh ? null : room;
   }
 
   private selectRoom(key: string): void {
@@ -217,11 +223,12 @@ export class RoomTool extends Tool {
       this.ov.clear('room-find');
       return true;
     }
-    if (this.mode !== 'rect' || this.pts.length) return false;
+    if (this.mode !== 'detect' || this.pts.length) return false;
     const s = this.snap(ev);
     if (!s) return false;
     this.start = s.p;
     this.end = null;
+    this.ov.clear('room-find');
     return true;
   }
 
@@ -239,10 +246,16 @@ export class RoomTool extends Tool {
     }
     if (!this.start) return;
     this.end = s.p;
-    const a = this.start, b = s.p;
-    this.ov.set('room-draft', this.ring([[a[0], a[1]], [b[0], a[1]], [b[0], b[1]], [a[0], b[1]]], DRAW));
-    const w = Math.abs(b[0] - a[0]), d = Math.abs(b[1] - a[1]);
-    this.ov.tag('room-draft-area', `${w.toFixed(2)} × ${d.toFixed(2)} m · ${m2(w * d)}`, this.at3([(a[0] + b[0]) / 2, (a[1] + b[1]) / 2]), 'dim');
+    const drawn = box(this.start, s.p), plan = this.withWalls ? planRect(this.ed.raw, this.vp.floor, drawn) : null;
+    const [x0, y0, x1, y1] = plan?.ok ? plan.plan.rect : drawn, mid = this.at3([(x0 + x1) / 2, (y0 + y1) / 2]);
+    this.ov.set('room-draft', this.ring([[x0, y0], [x1, y0], [x1, y1], [x0, y1]], plan && !plan.ok ? ERROR : DRAW));
+    const g = new THREE.Group();
+    for (const w of plan?.ok ? plan.plan.segments : []) g.add(prismEdges(wallPoly(w.from, w.to, w.thickness), this.fz, this.fz + 0.06, OK));
+    this.ov.set('room-draft-walls', g.children.length ? g : null);
+    // too small may still grow: only what is in the way is said while dragging
+    const small = x1 - x0 < 0.8 || y1 - y0 < 0.8;
+    this.ov.note(plan && !plan.ok && !small ? plan.message : null, 'error');
+    this.ov.tag('room-draft-area', `${(x1 - x0).toFixed(2)} × ${(y1 - y0).toFixed(2)} m · ${m2((x1 - x0) * (y1 - y0))}`, mid, 'dim');
   }
 
   /** The dragged outline at once; then what the command would really do (a dry run): this room, the
@@ -308,8 +321,20 @@ export class RoomTool extends Tool {
     this.reset();
     if (!moved) return this.click(ev);
     if (!a || !b) return;
+    if (this.withWalls) return this.addWithWalls(box(a, b));
     const changes = this.commit([{ op: 'room.add', floor: this.floorId, rect: [a[0], a[1], b[0], b[1]], material: this.material }]);
     if (changes) this.selectRoom(changes[0].id);
+  }
+
+  /** The room and the walls it still needs, as one edit. */
+  private addWithWalls(rect: Rect): void {
+    const fi = this.vp.floor, planned = planRect(this.ed.raw, fi, rect);
+    if (!planned.ok) { this.ov.note(planned.message, 'error', 5000); return; }
+    let key = '';
+    const done = this.ed.edit((doc) => {
+      key = addRoomBySize(doc, { floor: fi, name: t('Room {n}', { n: this.rooms().length + 1 }), walls: true, material: this.material }, planned.plan);
+    });
+    if (done) { this.fresh = key; this.selectRoom(key); }
   }
 
   click(ev: PointerEvent): void {
@@ -325,8 +350,8 @@ export class RoomTool extends Tool {
     const p = this.vp.floorPoint(ev);
     if (!p) return;
     const inRoom = this.rooms().find((r) => insideShape(r.shape, p));
-    if (inRoom) return this.selectRoom(inRoom.key);
-    if (this.mode === 'rect') return;
+    this.fresh = null;
+    if (inRoom) { this.selectRoom(inRoom.key); this.drawHandles(); return; }
     this.lastEnc = null;
     this.ov.clear('room-find');
     const changes = this.commit([{ op: 'room.add', floor: this.floorId, from_click: [+p[0].toFixed(3), +p[1].toFixed(3)], material: this.material }]);
@@ -366,6 +391,9 @@ export class RoomTool extends Tool {
     return false;
   }
 }
+
+/** Two opposite corners as [x0, y0, x1, y1]. */
+const box = (a: P, b: P): Rect => [Math.min(a[0], b[0]), Math.min(a[1], b[1]), Math.max(a[0], b[0]), Math.max(a[1], b[1])];
 
 /** The centre-line outline of an enclosure, as room.add from_click stores it. */
 function centreOutline(e: Enclosure): P[] {

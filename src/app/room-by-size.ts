@@ -40,9 +40,10 @@ export interface RoomPlan {
   rect: Rect;
   /** The wall pieces to draw: what existing walls do not already cover. */
   segments: { from: Pt; to: Pt; thickness: number; outer: boolean }[];
-  /** The stretch shared with the room beside: `axis` 0 is a wall along y at x = line, 1 along x at y = line. */
-  shared?: { axis: 0 | 1; line: number; from: number; to: number };
+  /** The stretches shared with rooms beside: `axis` 0 is a wall along y at x = line, 1 along x at y = line. */
+  shared?: { axis: 0 | 1; line: number; from: number; to: number }[];
 }
+type Shared = NonNullable<RoomPlan['shared']>[number];
 export type Planned = { ok: true; plan: RoomPlan } | { ok: false; message: string };
 
 const r3 = (v: number) => Math.round(v * 1000) / 1000 + 0;
@@ -155,7 +156,7 @@ export function planRoom(raw: any, req: RoomRequest): Planned {
   const outer = setting(raw, fi, 'outer_wall'), thick = req.walls ? outer : 0;
   const size = [req.width + thick, req.depth + thick] as const;
   let rect: Rect;
-  let shared: RoomPlan['shared'], sharedWall: { thickness: number; outer: boolean } | null = null;
+  let shared: Shared | undefined, sharedWall: { thickness: number; outer: boolean } | null = null;
 
   if (req.beside) {
     const room = floor.rooms?.[req.beside.room];
@@ -212,12 +213,45 @@ export function planRoom(raw: any, req: RoomRequest): Planned {
       }
     }
   }
-  return { ok: true, plan: { rect, segments, shared } };
+  return { ok: true, plan: { rect, segments, ...(shared ? { shared: [shared] } : {}) } };
+}
+
+/** A room drawn as a rectangle on wall centre lines (the Rooms tool), with the walls it still needs. A side drawn
+ *  on or beside an existing wall takes that wall's line. */
+export function planRect(raw: any, fi: number, drawn: Rect): Planned {
+  const walls = floorWalls(raw, fi), all = runs(walls), outer = setting(raw, fi, 'outer_wall');
+  const rect = [...drawn] as Rect;
+  for (const [i, axis] of [[0, 0], [2, 0], [1, 1], [3, 1]] as const) {
+    const [a, b] = axis === 0 ? [drawn[1], drawn[3]] : [drawn[0], drawn[2]];
+    rect[i] = r3(wallAtEdge(all, axis, drawn[i]!, a, b)?.line ?? drawn[i]!);
+  }
+  const least = 0.5 + outer;
+  if (rect[2] - rect[0] < least || rect[3] - rect[1] < least) return { ok: false, message: t('A room is at least 0.5 m each way.') };
+  const why = blocked(raw, fi, all, walls, rect, outer);
+  if (why) return { ok: false, message: why };
+  const segments: RoomPlan['segments'] = [], shared: Shared[] = [];
+  const beside = (raw.floors[fi].rooms ?? []).flatMap(rings).flatMap((ring: Pt[]) => ring.map((p, i) => [p, ring[(i + 1) % ring.length]!] as const));
+  for (const e of edges(rect)) {
+    const o = 1 - e.axis, cover = all.filter((r) => r.axis === e.axis && Math.abs(r.line - e.line) < ON);
+    for (const [p, q] of beside) {
+      if (Math.abs(p[e.axis]! - e.line) > ON || Math.abs(q[e.axis]! - e.line) > ON) continue;
+      const from = Math.max(e.a, Math.min(p[o]!, q[o]!)), to = Math.min(e.b, Math.max(p[o]!, q[o]!));
+      if (to - from > 0.05) shared.push({ axis: e.axis, line: r3(e.line), from: r3(from), to: r3(to) });
+    }
+    // a room beside without a wall there: the new wall between them is an inner one
+    const inner = shared.filter((s) => s.axis === e.axis && Math.abs(s.line - e.line) < ON).map((s) => [s.from, s.to] as [number, number]);
+    const missing = uncovered(e.a, e.b, cover.map((r) => [r.a, r.b]));
+    for (const [a, b] of missing) {
+      for (const [c, d] of uncovered(a, b, inner)) segments.push({ from: at(e.axis, e.line, c), to: at(e.axis, e.line, d), thickness: outer, outer: true });
+      for (const [c, d] of inner) if (Math.min(b, d) - Math.max(a, c) > 0.01) segments.push({ from: at(e.axis, e.line, Math.max(a, c)), to: at(e.axis, e.line, Math.min(b, d)), thickness: setting(raw, fi, 'wall'), outer: false });
+    }
+  }
+  return { ok: true, plan: { rect, segments, ...(shared.length ? { shared } : {}) } };
 }
 
 /** The room and its walls on `doc` (inside one edit, so one undo takes them all). Returns the room's key.
  *  Throws when a command refuses, such as a change to a confirmed measurement. */
-export function addRoomBySize(doc: HouseDocument, req: RoomRequest, plan: RoomPlan): string {
+export function addRoomBySize(doc: HouseDocument, req: Pick<RoomRequest, 'floor' | 'name' | 'walls' | 'height' | 'material'>, plan: RoomPlan): string {
   const fi = req.floor, floor = floorId(doc.raw(), fi);
   const cmds: EditCommand[] = [];
   if (req.height !== undefined) cmds.push({ op: 'floor.set', floor, height: req.height });
@@ -230,8 +264,7 @@ export function addRoomBySize(doc: HouseDocument, req: RoomRequest, plan: RoomPl
   const changes = applyCommands(doc, cmds);
   const key = String(changes.find((c) => c.op === 'room.add')!.id);
   // the shared stretch now has a room on each side: an inner wall, as thick as it was
-  const s = plan.shared;
-  if (s && req.walls) {
+  if (req.walls) for (const s of plan.shared ?? []) {
     const inner: EditCommand[] = runs(floorWalls(doc.raw(), fi))
       .filter((r) => r.wall.outer && r.axis === s.axis && Math.abs(r.line - s.line) < ON && r.a >= s.from - ON && r.b <= s.to + ON)
       .map((r) => ({ op: 'wall.set', wall: r.wall.src, outer: null, thickness: r.wall.thickness }));

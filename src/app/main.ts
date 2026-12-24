@@ -901,7 +901,9 @@ window.addEventListener('keyup', (e) => {
   holdSpace(false);
 });
 window.addEventListener('keydown', (e) => {
-  const typing = (e.target as HTMLElement)?.closest?.('input, select, textarea');
+  // a checkbox in the option bar takes only Space: after a click on it the shortcuts still work (#413)
+  const ticked = (e.target as HTMLElement)?.matches?.('#tool-options input[type=checkbox]');
+  const typing = !ticked && (e.target as HTMLElement)?.closest?.('input, select, textarea');
   const mod = e.ctrlKey || e.metaKey;
   const k = e.key.toLowerCase();
   if (helpOpen()) {
@@ -916,6 +918,7 @@ window.addEventListener('keydown', (e) => {
     if (mod || e.key === 'Delete' || e.key === 'Backspace' || k === 'r') cancelPointer();
   }
   if (guide.contains(e.target as Node) && (e.key === 'Enter' || e.code === 'Space')) return;
+  if (e.code === 'Space' && ticked) return;
   if (e.code === 'Space' && !typing && !mod) {
     // Hold Space and drag to pan, in every view and tool; it never draws (or presses a focused button).
     e.preventDefault();

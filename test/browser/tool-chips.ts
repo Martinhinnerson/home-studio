@@ -77,19 +77,28 @@ try {
   assert(await page.locator('#wall-modes').isVisible());
   await page.screenshot({ path: join(shots, 'walls-1280.png') });
 
-  // ---- Rooms: Enclosure / Rectangle / Points ----------------------------------------------------
+  // ---- Rooms: drag or click / Points ----------------------------------------------------
   await tool('rooms');
   assert.equal(await pressed('room-modes'), 'detect');
   let rooms = await count('rooms');
   await click(13, 1);                                      // inside the rectangle of walls (12,0)-(14,2)
   assert.equal(await count('rooms'), rooms + 1, 'enclosure: click inside walls');
-  await chip('room-modes', 'rect');
   rooms = await count('rooms');
+  const before = await count('walls');
   await drag([8, 5], [10, 7]);
-  assert.equal(await count('rooms'), rooms + 1, 'rectangle: a drag');
+  assert.equal(await count('rooms'), rooms + 1, 'a drag makes a room');
+  assert.equal(await count('walls'), before + 4, 'with its walls');
+  await page.keyboard.press('ControlOrMeta+z');
+  assert.deepEqual([await count('rooms'), await count('walls')], [rooms, before], 'one undo takes both');
+  await drag([8, 5], [10, 7]);
+  // the next room starts at the corner of the one just drawn: a room of its own, sharing the wall (#413)
+  const first = (await page.evaluate(() => (window as any).studio.ed.raw.floors[(window as any).studio.vp.floor].rooms.at(-1).rects));
+  await drag([10, 5], [12, 7]);
+  assert.deepEqual([await count('rooms'), await count('walls')], [rooms + 2, before + 7]);
+  assert.deepEqual(await page.evaluate(() => (window as any).studio.ed.raw.floors[(window as any).studio.vp.floor].rooms.at(-2).rects), first, 'the first room keeps its shape');
   await chip('room-modes', 'outline');
   rooms = await count('rooms');
-  for (const [x, y] of [[12, 5], [14, 5], [14, 7]]) await click(x, y);
+  for (const [x, y] of [[12, 8], [14, 8], [14, 10]]) await click(x, y);
   await page.keyboard.press('Enter');
   assert.equal(await count('rooms'), rooms + 1, 'points: three corners and Enter');
   await page.selectOption('#room-mode', 'detect');

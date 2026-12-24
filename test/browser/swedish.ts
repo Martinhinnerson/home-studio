@@ -67,7 +67,7 @@ try {
   assert.deepEqual(await cut(page), [], 'no label is cut off at 1280 px');
   await shot(page, '02-plan-room');
   await page.locator('#tools [data-tool=rooms]').click();
-  assert.match(await text(page, '#tool-options'), /Omslutet[\s\S]*Med mått…/);
+  assert.match(await text(page, '#tool-options'), /Rum[\s\S]*Med mått…/);
   await shot(page, '03-rooms-tool');
   await page.locator('#views [data-view=floor]').click();
   await page.waitForTimeout(1200);

@@ -132,11 +132,12 @@ try {
   assert.equal((await layer()).count, 3, 'undo leaves the guides');
 
   await tool('rooms');
-  await page.click('#room-modes button[data-value=rect]');
+  await page.uncheck('#room-walls');                      // the bare outline
   await drag([0.5, 0.5], [5.93, 1.38]);
   await ready();
   const rect = (await floor()).rooms[0].rects[0];
   assert.deepEqual(rect.slice(2), [5.9, 1.35], 'a room corner on the crossing');
+  await click([2, 0.8]); await ready();                   // a click gives the new room its handles (#413)
   // its top edge dragged away and back: grabbed a little beside the edge, it still lands on the guide itself
   await drag([4.5, 1.35], [4.5, 2.5]); await ready();
   const away = (await floor()).rooms[0].rects[0][3];
