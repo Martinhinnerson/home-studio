@@ -4,7 +4,7 @@ import { mkdtempSync, mkdirSync, readFileSync, realpathSync, symlinkSync, writeF
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { houseArg, isPrivatePath, manifestText, openProject, parseManifest, ProjectError } from '../src/io/project.ts';
-import { sidecarPath as recordsPath } from '../src/core/records.ts';
+import { sidecarPath as recordsPath } from '../src/io/records-path.ts';
 import { sidecarPath as measurePath } from '../src/core/measure.ts';
 import { altDir } from '../src/core/alternatives.ts';
 import { photosDir } from '../src/core/measure-photos.ts';

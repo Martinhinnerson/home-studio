@@ -24,6 +24,7 @@ import { createAgentApi, isLoopbackHost, type AgentApiOptions } from './agent-ap
 import { handleLibrary } from './library-api.ts';
 import { handlePlaceGuide } from './place-guide-api.ts';
 import { handleVersions, type VersionsHouses } from './versions-api.ts';
+import { handleRecords } from './records-api.ts';
 
 const LIBRARY = resolve(import.meta.dir, '../../library');
 const EXAMPLES = resolve(process.env.HOME_STUDIO_EXAMPLES ?? join(homedir(), 'Projects', 'ha-house3d', 'examples'));
@@ -158,7 +159,7 @@ export function serveEditor(houses: () => Map<string, string>, port = 0, dev = f
       },
       // Features of this server, so the page can ask without provoking a failed request.
       '/api/project-files': (req: Request) => handleProjectFiles(req, houseDirOf(req)),   // names of palettes/, models/ ... for .hstudio export (#304)
-      '/api/features': () => Response.json({ tasks: dev, ha: dev, agent: !!agent?.enabled, library, versions: library }),
+      '/api/features': () => Response.json({ tasks: dev, ha: dev, agent: !!agent?.enabled, library, versions: library, records: library }),
       // The task list is a development tool: no routes in a production run.
       '/api/tasks': (req: Request) => dev ? handleTasks(req, tasksDir) : new Response('not found', { status: 404 }),
       '/api/tasks/*': (req: Request) => dev ? handleTasks(req, tasksDir) : new Response('not found', { status: 404 }),
@@ -176,6 +177,7 @@ export function serveEditor(houses: () => Map<string, string>, port = 0, dev = f
       // The person's own library of pieces (<config>/library), shared by their houses (#418).
       '/api/library/models': (req: Request, srv: any) => library ? handleLibrary(req, srv) : new Response('not found', { status: 404 }),
       '/api/library/models/*': (req: Request, srv: any) => library ? handleLibrary(req, srv) : new Response('not found', { status: 404 }),
+      '/api/records': (req: Request, srv: any) => library ? handleRecords(req, srv, houseDirOf(req)) : new Response('not found', { status: 404 }),
       '/api/versions': (req: Request, srv: any) => library ? handleVersions(req, srv, versioned) : new Response('not found', { status: 404 }),
       '/api/versions/*': (req: Request, srv: any) => library ? handleVersions(req, srv, versioned) : new Response('not found', { status: 404 }),
       '/dev/ha': dev ? haHarness : new Response('not found', { status: 404 }),   // a test page for the entity picker

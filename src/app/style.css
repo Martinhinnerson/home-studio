@@ -1021,10 +1021,10 @@ body:has(#room-ask) #toast { bottom: auto; top: 58px; }
 .rel-list { display: grid; gap: 2px; min-width: 0; justify-items: start; }
 .rel-row { display: flex; flex-wrap: wrap; gap: 0 8px; align-items: baseline; text-align: left; padding: 3px 7px; min-width: 0; overflow-wrap: anywhere; }
 .rel-row small { color: var(--muted); }
-.missing { border-top: 1px solid var(--line); padding: 10px 0 6px; }
-.missing summary { cursor: pointer; font-weight: 600; }
-.missing h5 { margin: 10px 0 2px; font-size: 13px; }
-.missing .sub { word-break: normal !important; }
+:is(.missing, .layout-check) { border-top: 1px solid var(--line); padding: 10px 0 6px; }
+:is(.missing, .layout-check) summary { cursor: pointer; font-weight: 600; }
+:is(.missing, .layout-check) h5 { margin: 10px 0 2px; font-size: 13px; }
+:is(.missing, .layout-check) .sub { word-break: normal !important; }
 .missing-row { display: flex; gap: 6px; align-items: center; margin: 3px 0; }
 .missing-row .rel-row { flex: 1; }
 .missing-mark { flex: none; font-size: 12px; }

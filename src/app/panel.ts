@@ -1,6 +1,8 @@
 import { wallActions } from './tool-wall-edit.ts';
 import { relatedSection } from './related-panel.ts';
+import { inventoryOverview, inventorySection } from './panel-records.ts';
 import { missingSection } from './missing-panel.ts';
+import { layoutSection, openIsland, openWiden } from './fits.ts';
 import { DEVICE_KINDS, DEVICE_TYPE, FACING_LAMPS, LAMP_KINDS, POWER_KINDS } from '../core/edit-ops.ts';
 import { FLOOR_FIELDS } from '../core/ops/settings.ts';
 import { isDeviceSelection } from './tool-devices.ts';
@@ -224,7 +226,7 @@ export class Panel {
       if (s.path.every((p, i) => u.at[i] === p)) this.el.append(h('div', { class: 'err', 'data-bad-material': u.id }, unknownMaterialText(u)));
     }
     const friendly = obj ? this.sections(s, obj) : false;
-    if (ed.selected.length === 1) for (const sec of [installSection(ed, s, () => this.render()), provenanceSection(ed, s)]) if (sec) this.el.append(sec);   // #430
+    if (ed.selected.length === 1) for (const sec of [installSection(ed, s, () => this.render()), provenanceSection(ed, s), inventorySection(ed, s, () => this.render())]) if (sec) this.el.append(sec);   // #430
     // Advanced: the file's own keys, as they are written, with "add a key" and × to remove a key.
     const adv = h('details', { class: 'adv' }) as HTMLDetailsElement;
     adv.dataset.path = s.path.join('.');
@@ -246,6 +248,16 @@ export class Panel {
       split.dataset.act = 'split-room';
       merge.dataset.act = 'merge-room';
       act.append(split, merge);
+    }
+    if (s.kind === 'room' && s.path[0] === 'floors' && ed.selected.length === 1) {   // #462: does it fit?
+      const b = btn(t('Fit an island…'), () => openIsland(ed, s));
+      b.dataset.act = 'fit-island';
+      act.append(b);
+    }
+    if (s.kind === 'opening' && value?.type === 'door' && ed.selected.length === 1) {
+      const b = btn(t('Make it wider…'), () => openWiden(ed, s));
+      b.dataset.act = 'widen-door';
+      act.append(b);
     }
     if (s.kind === 'opening') act.append(btn(t('Select wall'), () => ed.select(ed.selectionFrom({ src: s.wall }))));
     const del = iconBtn('trash', t('Delete {what}', { what: (s.kind === 'opening' || (s.kind === 'roof' && (roofAt(s.path)?.w ?? roofAt(s.path)?.k) !== undefined) ? d.title : isPointSelection(s) ? t('Point') : isPlantingPath(s.path) ? t('Planting') : KIND_WORD[s.kind] ?? t('this')).toLowerCase() }), () => this.actions.remove());
@@ -770,7 +782,9 @@ export class Panel {
       list.append(b);
     }
     this.el.append(list, collectionsSection(ed));
+    this.el.append(layoutSection(ed, () => this.render()) ?? '');    // #462
     this.el.append(missingSection(ed, () => this.render()) ?? '');
+    this.el.append(inventoryOverview(ed, () => this.render()) ?? '');   // #461
     const circuits = circuitsSection(ed);
     if (circuits) this.el.append(circuits);
     const settle = settleSection(ed, f);                  // sit on the ground, pad, soil warnings (#158)

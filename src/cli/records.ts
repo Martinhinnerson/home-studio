@@ -3,7 +3,8 @@ import { existsSync } from 'node:fs';
 import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import { dirname, resolve } from 'node:path';
 import { parse } from 'yaml';
-import { instanceIds, orphans, parseRecords, setField, sidecarPath, writeRecords, RecordsError, type ObjectRecord } from '../core/records.ts';
+import { instanceIds, orphans, parseRecords, setField, writeRecords, RecordsError, type ObjectRecord } from '../core/records.ts';
+import { sidecarPath } from '../io/records-path.ts';
 
 const HELP = `usage:
   home-studio records <house.yaml> list [--json]

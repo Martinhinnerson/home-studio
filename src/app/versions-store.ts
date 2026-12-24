@@ -151,7 +151,7 @@ function serverStore(house: string): VersionStore {
 }
 
 /** A house opened as a folder that can be written, with its file in it. */
-async function inFolder(source: Source): Promise<boolean> {
+export async function inFolder(source: Source): Promise<boolean> {
   return !!source.dir && !!source.handle && !!source.writeFile && (await source.dir.resolve(source.handle))?.length === 1;
 }
 

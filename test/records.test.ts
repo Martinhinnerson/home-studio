@@ -5,7 +5,8 @@ import { join } from 'node:path';
 import { parse } from 'yaml';
 import { loadHouse } from '../src/core/index.ts';
 import { build, writeHouseGlb } from '../src/build.ts';
-import { exportFilter, orphans, parseRecords, setField, sidecarPath, writeRecords } from '../src/core/records.ts';
+import { exportFilter, orphans, parseRecords, setField, writeRecords } from '../src/core/records.ts';
+import { sidecarPath } from '../src/io/records-path.ts';
 import { runRecords } from '../src/cli/records.ts';
 
 const HOUSE = `house: T\nfloors:

@@ -2,10 +2,10 @@
 // history, HA mapping) live in a sidecar next to the house file, `<house>.records.yaml`, keyed by the instance's stable id
 // (the uid of normalize.ts: an explicit `id:` or the derived one). The house file never holds them and no build or export
 // reads the sidecar except through exportFilter() / publicView() (inventory.ts), which keep private fields out.
+// Pure (the editor uses it too, #461); where the file is: src/io/records-path.ts.
 import { isMap, parseDocument, Document, YAMLMap } from 'yaml';
 import { uids } from './normalize.ts';
 import { hiddenIds } from './hidden.ts';
-import { openProject } from '../io/project.ts';
 
 export interface Size { w: number; d: number; h: number }
 export interface Purchase { date?: string; shop?: string; price?: number; currency?: string }
@@ -37,9 +37,6 @@ export const PUBLIC_FIELDS = ['model', 'maker', 'size', 'manuals', 'installed'] 
 export const DATA_FIELDS = ['model', 'maker', 'serial', 'size', 'purchase', 'warranty_until', 'manuals', 'spares', 'service', 'service_every', 'ha', 'notes', 'photos', 'receipts', 'installed'] as const;
 export const FIELDS = [...DATA_FIELDS, 'private', 'field_private'] as const;
 export type ExportTarget = 'house' | 'glb' | 'viewer' | 'snapshot' | 'twin' | (string & {});
-
-/** `<house>.records.yaml` beside a loose house; private/records.yaml in a project folder (#398). */
-export const sidecarPath = (house: string): string => openProject(house).paths.records;
 
 export class RecordsError extends Error {}
 
@@ -158,4 +155,43 @@ export function setField(rec: ObjectRecord, assign: string): ObjectRecord {
     r[head] = plus ? [...(r[head] ?? []), ...items] : items;
   } else r[head] = value;
   return r as ObjectRecord;
+}
+
+// ---- one record at a time (the editor, #461) ----------------------------------------------------------------------------
+
+const DAY = /^\d{4}-\d{2}-\d{2}$/, SPAN = /^\d{1,4}\s*[dwmy]$/i;
+const isText = (v: unknown, max = 2000): boolean => typeof v === 'string' && v.length <= max;
+const isDay = (v: unknown): boolean => typeof v === 'string' && DAY.test(v) && !Number.isNaN(Date.parse(`${v}T00:00:00Z`)) && new Date(`${v}T00:00:00Z`).toISOString().startsWith(v);
+const only = (v: unknown, checks: Record<string, (x: unknown) => boolean>): boolean => isObj(v) && Object.entries(v).every(([k, x]) => Object.hasOwn(checks, k) && checks[k]!(x));
+const listOf = (ok: (x: unknown) => boolean) => (v: unknown): boolean => Array.isArray(v) && v.length <= 500 && v.every((x) => ok(x));
+const amount = (v: unknown): boolean => typeof v === 'number' && Number.isFinite(v) && v >= 0;
+const bool = (v: unknown): boolean => typeof v === 'boolean';
+const CHECKS: Record<(typeof FIELDS)[number], (v: unknown) => boolean> = {
+  model: isText, maker: isText, serial: isText, notes: (v) => isText(v, 20000),
+  size: (v) => only(v, { w: amount, d: amount, h: amount }),
+  purchase: (v) => only(v, { date: isDay, shop: isText, price: amount, currency: isText }),
+  warranty_until: isDay, installed: isDay, service_every: (v) => typeof v === 'string' && SPAN.test(v),
+  manuals: listOf(isText), spares: listOf(isText), photos: listOf(isText), receipts: listOf(isText),
+  service: listOf((x) => only(x, { date: isDay, note: isText })),
+  ha: (v) => only(v, { entity_id: isText, device_id: isText }),
+  private: bool, field_private: (v) => isObj(v) && Object.entries(v).every(([k, x]) => (DATA_FIELDS as readonly string[]).includes(k) && bool(x)),
+};
+/** The first field whose value is not of its kind, or null. */
+export function recordProblem(r: unknown): string | null {
+  if (!isObj(r)) return 'record';
+  for (const [k, v] of Object.entries(r)) if (!Object.hasOwn(CHECKS, k) || !CHECKS[k as keyof typeof CHECKS](v)) return k;
+  return null;
+}
+
+export class RecordsConflict extends RecordsError {}
+/** The file's text with one record set (or, for null, removed). `base` is the record as the caller read it (null: none);
+ *  when the file holds another by now, RecordsConflict and nothing changes. */
+export function putRecord(text: string, id: string, record: ObjectRecord | null, base: ObjectRecord | null): string {
+  const bad = record && recordProblem(record);
+  if (bad) throw new RecordsError(`record '${id}': ${bad} has a value that does not fit`);
+  if (!id || id.length > 300) throw new RecordsError('a record needs the id of its thing');
+  const file = parseRecords(text), now = Object.hasOwn(file.records, id) ? file.records[id]! : null;
+  if (JSON.stringify(now) !== JSON.stringify(base)) throw new RecordsConflict('this record was changed somewhere else');
+  const next = Object.fromEntries(Object.entries(file.records).filter(([k]) => k !== id));
+  return writeRecords(file, record && Object.keys(record).length ? { ...next, [id]: record } : next);
 }

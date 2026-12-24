@@ -5,7 +5,8 @@ import { dirname, resolve } from 'node:path';
 import { parse } from 'yaml';
 import { loadHouse } from '../core/index.ts';
 import { behind, drillCheck, HiddenError, wallSection, type BehindItem } from '../core/hidden.ts';
-import { parseRecords, sidecarPath } from '../core/records.ts';
+import { parseRecords } from '../core/records.ts';
+import { sidecarPath } from '../io/records-path.ts';
 
 const HELP = `usage:
   home-studio hidden <house.yaml> list [--floor F] [--json]

@@ -7,6 +7,7 @@
 
 import { build, writeHouseGlb } from '../build.ts';
 import type { House } from '../core/spec.ts';
+import { checkIsland, type IslandOptions, type IslandResult } from '../core/feasibility.ts';
 import { buffers, wireRoots, type WireRoot } from './wire.ts';
 
 export type ToWorker =
@@ -14,6 +15,8 @@ export type ToWorker =
   /** Render (#79): the matching pair, house.glb bytes and twin.json text, from one house. */
   | { type: 'pair'; id: number; house: House }
   | { type: 'reset' }
+  /** "Fit an island" (#462): the core's search takes seconds, so it runs here (fits-search.ts). */
+  | { type: 'island'; id: number; source: string; options: IslandOptions }
   | { type: 'file'; rid: number; data?: Uint8Array; error?: string };
 
 export type FromWorker =
@@ -24,7 +27,10 @@ export type FromWorker =
 /** The answer to 'pair' (Render, #79); only a worker that asked for a pair gets one. */
 export type FromWorkerPair = { type: 'paired'; id: number; glb: Uint8Array; twin: string; buildId: string; ms: number };
 
-const scope = self as unknown as { postMessage(m: FromWorker | FromWorkerPair, transfer?: Transferable[]): void; onmessage: ((e: MessageEvent<ToWorker>) => void) | null };
+/** The answer to 'island' (#462). */
+export type FromWorkerIsland = { type: 'islanded'; id: number; result: IslandResult };
+
+const scope = self as unknown as { postMessage(m: FromWorker | FromWorkerPair | FromWorkerIsland, transfer?: Transferable[]): void; onmessage: ((e: MessageEvent<ToWorker>) => void) | null };
 const sent = new Map<string, string>();
 const reads = new Map<number, { resolve: (d: Uint8Array) => void; reject: (e: Error) => void }>();
 let rid = 0;
@@ -48,6 +54,12 @@ scope.onmessage = (e) => {
     if (r) m.data ? r.resolve(m.data) : r.reject(new Error(m.error ?? 'no file'));
   } else if (m.type === 'reset') {
     sent.clear();
+  } else if (m.type === 'island') {
+    try {
+      scope.postMessage({ type: 'islanded', id: m.id, result: checkIsland(m.source, m.options) });
+    } catch (err) {
+      scope.postMessage({ type: 'failed', id: m.id, error: (err as Error).message ?? String(err) });
+    }
   } else if (m.type === 'pair') {
     queue = queue.then(async () => {
       const t0 = performance.now();

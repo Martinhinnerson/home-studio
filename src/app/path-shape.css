@@ -1,0 +1,31 @@
+/* "Shape along its length" (#460): the side view and its list of points, in the inspector. */
+.path-shape { display: flex; flex-direction: column; align-items: flex-start; gap: 6px; min-width: 0; }
+.path-shape > svg, .path-shape > .shape-points, .path-shape > .shape-parts { align-self: stretch; }
+.path-shape > svg { width: 100%; height: auto; touch-action: none; user-select: none; background: var(--surface); border: 1px solid var(--line); border-radius: 8px; }
+.path-shape svg text { fill: var(--muted); font-size: 10px; pointer-events: none; }
+.path-shape svg text.slope { fill: var(--fg); }
+.path-shape svg text.slope.steep { fill: var(--danger); font-weight: 600; }
+.path-shape svg path { fill: none; }
+.path-shape svg .grid { stroke: var(--line); stroke-width: 1; }
+.path-shape svg path.soil { fill: #8a6a3a2e; }
+.path-shape svg path.ground { stroke: #8a6a3a; stroke-width: 1.5; stroke-dasharray: 4 3; }
+.path-shape svg path.way { stroke: var(--link); stroke-width: 2.5; }
+.path-shape svg path.steep { stroke: var(--danger); stroke-width: 3; }
+.path-shape svg .pt { cursor: grab; }
+.path-shape svg .pt .hit { fill: transparent; }
+.path-shape svg .pt .dot { fill: var(--surface); stroke: var(--link); stroke-width: 2; }
+.path-shape svg .pt.on .dot { fill: #ff7a1a; stroke: #ff7a1a; }
+#panel .path-shape .sub { margin: 0; word-break: normal; }
+.path-shape .readout:empty { display: none; }
+.path-shape .err { white-space: normal; }
+.path-shape h5 { margin: 4px 0 0; font-size: 12px; color: var(--muted); }
+.shape-points { list-style: none; margin: 0; padding: 0; }
+.shape-point { display: flex; flex-wrap: wrap; gap: 3px 6px; align-items: center; padding: 3px 2px; border-radius: 6px; }
+.shape-point.on { background: var(--soft); }
+.shape-point label, .shape-limit { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; color: var(--muted); }
+.shape-point input, .shape-limit input { width: 52px; text-align: right; }
+.shape-point > button { margin-left: auto; padding: 3px 7px; }
+.shape-actions { display: flex; flex-wrap: wrap; gap: 6px; }
+.shape-parts { margin: 0; padding: 0 0 0 16px; }
+.shape-parts li.steep { color: var(--danger); font-weight: 600; }
+.path-shape svg text.slope { paint-order: stroke; stroke: var(--surface); stroke-width: 3px; stroke-linejoin: round; }

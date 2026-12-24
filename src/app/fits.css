@@ -1,0 +1,26 @@
+/* "Does it fit?" (#462): the floating card (fits.ts), over the properties panel so the plan stays in sight. */
+#fits { position: fixed; z-index: 8; top: 54px; right: 8px; width: min(320px, calc(100vw - 16px)); max-height: calc(100dvh - 90px); display: flex; flex-direction: column; background: var(--panel); color: var(--fg); border: 1px solid var(--line); border-radius: 14px; box-shadow: 0 10px 34px #1c2a2240; }
+#fits:focus { outline: none; }
+#fits header { display: flex; justify-content: space-between; align-items: center; gap: 8px; padding: 8px 8px 6px 14px; border-bottom: 1px solid var(--line); }
+#fits h3 { margin: 0; font-size: 15px; overflow-wrap: anywhere; }
+#fits button { min-height: 34px; min-width: 34px; }
+.fits-scroll { overflow: auto; min-height: 0; padding: 8px 14px 12px; }
+#fits p { margin: 6px 0; }
+#fits .sub, .fits-note { color: var(--muted); }
+.fits-note { font-size: 12px; }
+.fits-row { display: grid; grid-template-columns: 1fr minmax(0, 130px); gap: 8px; align-items: center; margin: 4px 0; }
+.fits-row > div { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; }
+.fits-row input { flex: 1; min-width: 0; width: 6em; }
+.fits-step { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.fits-gaps { margin: 6px 0; padding-left: 18px; }
+.fits-actions { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
+.fits-warn { color: #b3261e; }
+.fits-busy { color: var(--muted); }
+.rendering #fits { display: none; }
+@media (max-width: 640px) { #fits { top: auto; bottom: 0; left: 0; right: 0; width: auto; max-height: 46dvh; border-radius: 14px 14px 0 0; } }
+
+#panel .layout-check .rel-row span { text-align: left; white-space: normal; overflow-wrap: anywhere; }
+
+.fits-compare table { border-collapse: collapse; width: 100%; max-width: 620px; }
+.fits-compare th, .fits-compare td { border-bottom: 1px solid var(--line); padding: 4px 8px 4px 0; text-align: left; vertical-align: top; }
+.fits-compare td { font-variant-numeric: tabular-nums; }

@@ -13,7 +13,7 @@ import { h } from './panel.ts';
 
 /** The sections opened by hand: the panel is drawn again after every edit, and they stay open. */
 const opened = new Set<string>();
-function folded(id: string, title: string): HTMLDetailsElement {
+export function folded(id: string, title: string): HTMLDetailsElement {
   const el = h('details', { class: 'history-sec', 'data-history': id, ...(opened.has(id) ? { open: '' } : {}) }) as HTMLDetailsElement;
   const summary = h('summary', {}, title);
   summary.addEventListener('click', () => { if (el.open) opened.delete(id); else opened.add(id); });

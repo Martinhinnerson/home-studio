@@ -13,6 +13,7 @@ import { msg, t } from './i18n.ts';
 import { h } from './panel.ts';
 import { hasDates, localDay, phasePlan, standingOf, timelinePhases, timelineStops, undecided, type Standing } from './renovation-logic.ts';
 import { readAlternatives } from './renovation-source.ts';
+import { comparisonTable } from './fits.ts';
 
 const STANDING: Record<Standing, string> = {
   idea: msg('Design idea: not decided'), proposed: msg('Proposal: not decided'), approved: msg('Approved: not built yet'),
@@ -181,6 +182,7 @@ export async function renovationDialog(ed: Editor): Promise<void> {
       const x = r.totals;
       facts.prepend(h('p', { class: 'reno-totals' }, t('Walls demolished {a} m, new {b} m. Openings removed {c}, added {d}.', {
         a: meters(x.wallsDemolished.length), b: meters(x.wallsNew.length), c: x.openingsRemoved, d: x.openingsAdded })));
+      facts.append(comparisonTable(text, a, r) ?? '');   // #462: the same layout checks, now and in the alternative
       draw(view === 'existing' ? { house: r.existing, frame: both }
         : view === 'demolition' ? { house: r.existing, frame: both, phase: { view: 'demolition', marks: r.demolish } }
         : { house: r.proposed, frame: both, phase: { view: 'proposed', marks: r.added, ...(idea ? { proposals: r.added } : {}) } });
