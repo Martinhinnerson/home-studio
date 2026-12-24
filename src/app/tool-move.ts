@@ -1,4 +1,5 @@
 import { displayUnits, lengthsIn, showLength } from '../core/display-units.ts';
+import { wallClash } from './wall-clash.ts';
 import { restCommands, standingOn } from '../core/ops/rest.ts';
 import { groundAt, solveTerrain } from '../geom/terrain.ts';
 // Moving, turning and copying furniture (F07), part of the Select tool since #360 (tools.ts): drag furniture in the plan or in 3D on the plane through the grabbed point,
@@ -601,6 +602,7 @@ export abstract class MoveTool extends Tool {
     }
     this.ed.drawSelection();
     this.vp.requestRender();
+    this.clash(ms, (m) => [m.at[0] + by[0], m.at[1] + by[1]], 0);
   }
 
   private previewTurn(ms: Member[], pivot: P, deg: number): void {
@@ -617,9 +619,16 @@ export abstract class MoveTool extends Tool {
     }
     this.ed.drawSelection();
     this.vp.requestRender();
+    this.clash(ms, (m) => rotate(m.at, pivot, deg) as P, deg);
+  }
+
+  /** Say when the dragged furniture is in a wall (#361). */
+  private clash(ms: Member[], at: (m: Member) => P, deg: number): void {
+    wallClash(this.ed).moved(ms.filter((m) => !this.outdoor(m.uid)).map((m) => ({ id: m.uid, ring: footprintCorners({ id: m.uid, at: at(m), size: m.size, rot: m.rot + deg }) as P[] })));
   }
 
   private restorePreview(): void {
+    wallClash(this.ed).moved([]);
     for (const m of this.drag0?.members ?? []) {
       this.vp.moveSymbol(m.uid, 0, 0);
       for (const { o, x, y, z, q } of m.objs) { o.position.set(x, y, z); o.quaternion.copy(q); }

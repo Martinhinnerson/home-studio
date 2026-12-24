@@ -113,29 +113,49 @@ export class SelectionBar {
     this.menu.querySelector('button')?.focus();
   }
 
+  /** The Selection menu's entries, also listed by the command palette (#217). */
+  items(): { name: string; label: string; key: string; on: boolean }[] {
+    const ed = this.ed;
+    const item = (label: string, name: string, on = true) =>
+      ({ name, label, key: ({ type: 'Shift T', room: 'Shift G', hide: 'Shift H', isolate: 'Shift I', lock: 'Shift L', next: 'Alt-click', box: 'Shift-drag' } as Record<string, string>)[name] ?? keyText(name), on });
+    return [item(t('All of this type'), 'type'), item(t('Everything in this room'), 'room', !!ed.selection && !!actions.selectionRoom(ed)),
+      item(t('Add with a box'), 'box', ed.vp.mode === 'plan'), item(t('Next object underneath'), 'next', !!this.last),
+      item(t('Hide'), 'hide'), item(t('Show only this'), 'isolate'), item(ed.selection && actions.allLocked(ed) ? t('Unlock') : t('Lock'), 'lock'),
+      ...(ed.selected.some((s) => s.kind === 'wall') ? [item(t('Split at joints'), 'split')] : [])];
+  }
+
+  /** The other floors the selection can be copied to. */
+  copyFloors(): { id: string; name: string; run: () => void }[] {
+    const ed = this.ed, floors = (ed.raw?.floors ?? []).filter((f: unknown) => !isRoofLevel(f)) as { id: unknown; name?: string }[];
+    if (floors.length < 2 || ed.vp.site || ed.vp.roof) return [];
+    return floors.flatMap((f, i) => (i === ed.vp.floor ? [] : [{ id: String(f.id), name: String(f.name ?? f.id), run: () => { this.show(false); actions.copyToFloor(ed, String(f.id)); } }]));
+  }
+
+  /** Align, space out and mirror, while several things are selected. */
+  arrangements() { return this.arrange.items(); }
+
   private fill(): void {
-    const ed = this.ed, floors = (ed.raw.floors ?? []).filter((f: unknown) => !isRoofLevel(f)) as { id: unknown; name?: string }[];
-    const item = (label: string, name: string, on = true) => {
-      const keys = { type: 'Shift T', room: 'Shift G', hide: 'Shift H', isolate: 'Shift I', lock: 'Shift L', next: 'Alt-click', box: 'Shift-drag' }[name] ?? keyText(name);
-      const b = button(label, () => this.run(name), keys);
+    const entry = (i: { name: string; label: string; key: string; on: boolean }) => {
+      const b = button(i.label, () => this.run(i.name), i.key);
       b.setAttribute('role', 'menuitem');
-      b.dataset.action = name;
-      b.disabled = !on;
+      b.dataset.action = i.name;
+      b.disabled = !i.on;
       return b;
     };
-    this.menu.replaceChildren(el('div', 'head', t('Select')), item(t('All of this type'), 'type'), item(t('Everything in this room'), 'room', !!actions.selectionRoom(ed)),
-      item(t('Add with a box'), 'box', ed.vp.mode === 'plan'), item(t('Next object underneath'), 'next', !!this.last),
-      el('hr'), item(t('Hide'), 'hide'), item(t('Show only this'), 'isolate'), item(actions.allLocked(ed) ? t('Unlock') : t('Lock'), 'lock'));
-    if (ed.selected.some((s) => s.kind === 'wall')) this.menu.append(el('hr'), item(t('Split at joints'), 'split'));
-    if (floors.length > 1 && !ed.vp.site && !ed.vp.roof) {
+    this.menu.replaceChildren(el('div', 'head', t('Select')));
+    for (const i of this.items()) {
+      if (i.name === 'hide' || i.name === 'split') this.menu.append(el('hr'));
+      this.menu.append(entry(i));
+    }
+    const floors = this.copyFloors();
+    if (floors.length) {
       this.menu.append(el('hr'), el('div', 'head', t('Copy to floor')));
-      floors.forEach((f, i) => {
-        if (i === ed.vp.floor) return;
-        const b = button(String(f.name ?? f.id), () => { this.show(false); actions.copyToFloor(ed, String(f.id)); });
+      for (const f of floors) {
+        const b = button(f.name, f.run);
         b.setAttribute('role', 'menuitem');
-        b.dataset.floor = String(f.id);
+        b.dataset.floor = f.id;
         this.menu.append(b);
-      });
+      }
     }
   }
 

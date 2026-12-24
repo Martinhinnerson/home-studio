@@ -71,6 +71,7 @@ export abstract class Tool {
     guideLayer(this.ed).highlight([]);
     this.ov.clear();
     this.ov.clearNote();
+    this.ed.live?.(null);             // what a click would have placed (#495)
   }
   options(_el: HTMLElement): void {}
 

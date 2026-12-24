@@ -40,6 +40,7 @@ import { icon } from './icons.ts';
 import { editRefusal, keepFocus, numberField, textField, watchFocus, type NumberRule, type Refusal } from './controls.ts';
 import { mountHaField } from './ha-picker.ts';
 import { describe, fmt, openingTitle } from './inspector.ts';
+import { beyondTrail, trail } from './trail-view.ts';
 import { collapsible } from './panel-layout.ts';
 import { openFrontView } from './section-view.ts';
 import { openingPresets } from './tool-opening-presets.ts';
@@ -90,6 +91,8 @@ export interface PanelActions {
   /** Arm the Paint tool with a material (the Materials tab); `armed` is what it paints with now. */
   paint: (material: string) => void;
   armed: () => string;
+  /** Show this floor (the trail's first step). */
+  floor?: (i: number) => void;
   /** Show and select an element of the house (the Materials tab's places). */
   show: (s: Selection) => void;
   /** The active tool's name: the place and paint tools keep their tab. */
@@ -206,16 +209,11 @@ export class Panel {
     const value: any = doc.get(s.path);
     const d = describe(ed, s);
     const room = s.kind === 'room' ? roomSummary(value, ed.house?.floors[Number(s.path[1])]) : null;
-    if (room) {
-      const crumbs = h('div', { class: 'crumbs' });
-      const house = btn(t('House'), () => { ed.select(null); this.setTab('house'); });
-      house.className = 'link';
-      crumbs.append(house, t(' › Rooms › '), room.name);
-      this.el.append(crumbs);
-    }
     const ic = h('span', { class: 'ic' });
     ic.append(icon(d.icon));
-    this.el.append(h('div', { class: 'ihead' }, ic, h('div', {}, h('h3', {}, d.title), h('div', { class: 'where' }, d.where))));
+    this.el.append(h('div', { class: 'ihead' }, ic, h('div', {}, h('h3', {}, d.title),
+      h('div', { class: 'where' }, trail(ed, s, (fi) => { ed.select(null); if (fi !== null) this.actions.floor?.(fi); this.setTab('house'); }),
+        h('span', { class: 'more' }, beyondTrail(ed, s, d.where))))));
     if (room) {
       this.el.append(h('div', { class: 'room-details' },
         h('strong', {}, room.measured),

@@ -35,6 +35,7 @@ test('placement stays transient until click, rotates, snaps and exits', () => {
   const ed = {
     vp: { floor: 0, floorZ: () => 0, floorPoint: () => [2.41,3.8], metresPerPixel: () => .01 },
     overlay: { set() {}, label() {} }, raw: doc.raw(), gridStep: .5,
+    live() {},
     edit(fn: (d: HouseDocument) => void) { fn(doc); return true; },
     selectionFrom: ({uid}: {uid:string}) => uid, select(uid: string) { selected = uid; },
     states: { hides: () => false, version: 0 },

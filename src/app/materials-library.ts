@@ -5,7 +5,7 @@
 
 import { LIBRARY, type MaterialSpec, type PaintRef } from '../geom/materials.ts';
 import { palettePicker } from './palette-picker.ts';
-import { catalogue, colourDistance, type CatalogueEntry } from '../core/material-catalogue.ts';
+import { favourites, catalogue, colourDistance, type CatalogueEntry } from '../core/material-catalogue.ts';
 import { swatchSvg } from '../core/material-swatch.ts';
 import { materialPlaces, placeList, replaceDialog, selectionAt } from './material-uses.ts';
 import { PATTERN_DEFS, patternCanvas, patternDef, patternFor } from './patterns.ts';
@@ -78,6 +78,11 @@ export function houseEntries(raw: any): MaterialEntry[] {
     id: c.id, name: c.source === 'colour' ? t('Colour {hex}', { hex: c.color }) : c.name, color: c.color, pattern: c.pattern, source: c.source,
   }));
   return [...listed, ...rest].map(extend);
+}
+
+/** Starred materials the house and the library no longer have (#342): shown as missing until removed. */
+export function missingFavourites(raw: any): string[] {
+  return favourites(raw).filter(id => !/^#[0-9a-f]{6}$/i.test(id) && !Object.hasOwn(LIBRARY, id) && !Object.hasOwn(raw?.materials ?? {}, id));
 }
 
 /** All words must appear (id, name, kind, category, colour, paint maker and code, tags); a #rrggbb also finds
@@ -331,6 +336,17 @@ export function materialsLibrary(ed: Editor, arm: (id: string) => void, armed: (
     }
     return g;
   };
+  const goneCard = (id: string) => {
+    const box = el('div', 'card missing');
+    box.dataset.missing = id;
+    box.title = t('{name} is not in the library or this house now', { name: id });
+    const remove = el('button', 'remove', t('Remove'));
+    remove.type = 'button';
+    remove.setAttribute('aria-label', t('Remove {name} from favourites', { name: id }));
+    remove.onclick = () => { if (ed.edit(d => { applyCommands(d, [{ op: 'material.favourite', id, on: false }]); })) changed(); };
+    box.append(el('div', 'pic noimg', t('Missing')), el('b', '', id), remove);
+    return box;
+  };
   const head = (t: string) => { const x = el('div', 'lib-h'); x.append(el('h4', '', t)); return x; };
   const section = (title: string, items: MaterialEntry[]) => { if (items.length) results.append(head(`${title} · ${items.length}`), grid(items)); };
   const update = () => {
@@ -339,8 +355,14 @@ export function materialsLibrary(ed: Editor, arm: (id: string) => void, armed: (
     results.replaceChildren();
     const found = searchMaterials(all, query).filter(e => (category === 'All' || (category === 'paint' ? !!e.paint : e.category === category))
       && (usedOnly ? e.used : e.category || e.favourite));
-    if (!found.length) { results.append(el('p', 'muted', t('No matching materials'))); return; }
-    section(t('Favourites'), found.filter(e => e.favourite));
+    const gone = !query.trim() && category === 'All' && !usedOnly ? missingFavourites(ed.raw) : [];
+    if (!found.length && !gone.length) { results.append(el('p', 'muted', t('No matching materials'))); return; }
+    const starredHere = found.filter(e => e.favourite);
+    if (starredHere.length + gone.length) {
+      const g = grid(starredHere);
+      for (const id of gone) g.append(goneCard(id));
+      results.append(head(`${t('Favourites')} · ${starredHere.length + gone.length}`), g);
+    }
     const rest = found.filter(e => !e.favourite);
     if (usedOnly) return section(t('Used in this house'), rest);
     section(category === 'paint' ? t('Paint|colour') : t('This house'), rest.filter(e => e.source === 'house'));

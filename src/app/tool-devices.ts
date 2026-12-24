@@ -87,14 +87,28 @@ export class DevicesTool extends Tool {
 
   hover(ev: PointerEvent): void {
     this.ov.track(ev);
-    if (this.guide.armed || (this.category !== 'electrical' && !this.grabbed?.point)) {
-      const snapped = this.snap(ev);
+    const grab = this.grabbed;
+    if (this.guide.armed || (this.category !== 'electrical' && !grab?.point)) {
+      const snapped = this.snap(ev), at = snapped?.p;
       this.showSnap(snapped);
-      if (this.guide.armed) this.guide.ghost(snapped?.p ?? null, this.unsnapped(ev));
-      return;
+      if (this.guide.armed) { this.guide.ghost(at ?? null, this.unsnapped(ev)); return this.ed.live(at ? this.guide.trial(at, this.unsnapped(ev)) : []); }
+      if (grab) return at ? this.ed.live(this.moveCommands(grab, at)) : undefined;
+      // the first end of a strip has nothing to show yet; over something already there a click selects that
+      const ends = this.category === 'lamp' && LINE_LAMPS.includes(this.kind) && !this.first;
+      return this.ed.live(at && !ends && !this.existing(ev) ? [this.command(at)] : []);
     }
-    const face = this.face(ev, this.grabbed?.point?.height);
-    this.showSnap(face && !face.why ? { p: face.at, kind: 'face' } : null);
+    const face = this.face(ev, grab?.point?.height), ok = face && !face.why;
+    this.showSnap(ok ? { p: face.at, kind: 'face' } : null);
+    if (grab?.point) { if (ok) this.ed.live([this.pointMove(grab.point, face)]); return; }
+    this.ed.live(ok && !this.existing(ev) ? [this.pointCommand(face)] : []);
+  }
+
+  private moveCommands(grab: { id: string; offset: P }, at: P): EditCommand[] {
+    const to: P = [at[0] + grab.offset[0], at[1] + grab.offset[1]];
+    return [{ op: 'move', id: grab.id, at: to }, ...restCommands(this.ed.raw, [{ id: grab.id, at: to }]) as unknown as EditCommand[]];
+  }
+  private pointMove(point: Parameters<typeof pointRef>[0], face: { wall: string; offset: number; side: unknown }): EditCommand {
+    return { op: 'electrical.set', ...pointRef(point), wall: face.wall, offset: face.offset, side: face.side } as EditCommand;
   }
 
   down(ev: PointerEvent): boolean {
@@ -132,14 +146,11 @@ export class DevicesTool extends Tool {
       const face = moved ? this.face(ev, grab.point.height) : null;
       if (moved && this.ed.states.isLocked(this.ed.selection!.path)) this.ov.note(t('This is locked. Unlock it to change it.'), 'error', 6000);
       else if (moved && (!face || face.why)) this.ov.note(face?.why ?? noWall(), 'error', 6000);
-      else if (face) this.commitPoint({ op: 'electrical.set', ...pointRef(grab.point), wall: face.wall, offset: face.offset, side: face.side });
+      else if (face) this.commitPoint(this.pointMove(grab.point, face));
       return;
     }
     const at = moved && this.snap(ev)?.p;
-    if (grab && at) {
-      const to: P = [at[0] + grab.offset[0], at[1] + grab.offset[1]];
-      this.commit([{ op: 'move', id: grab.id, at: to }, ...restCommands(this.ed.raw, [{ id: grab.id, at: to }]) as unknown as EditCommand[]]);
-    }
+    if (grab && at) this.commit(this.moveCommands(grab, at));
   }
 
   cancel(): void { this.grabbed = null; }
@@ -152,37 +163,51 @@ export class DevicesTool extends Tool {
   }
   deactivate(): void { this.cancel(); this.first = null; this.lend(false); coverageView(this.ed).setTool(false); lightingView(this.ed).setTool(false); this.guide.setTool(false); super.deactivate(); }
 
+  /** What a click at `at` adds. */
+  private command(at: P): EditCommand {
+    const floor = this.floorId, kind = this.kind;
+    if (this.category === 'lamp') {
+      const on = RESTING_LAMPS.includes(kind) ? surfaceUnder(this.ed.raw, this.ed.raw.floors.find((f: any) => String(f.id) === floor), at) : null;
+      return { op: 'lamp.add', floor, kind, ...(on ? { z: on.top } : {}), ...(POINT_LAMPS.includes(kind) ? { points: this.first ? [this.first, at] : [at] } : { at }) } as EditCommand;
+    }
+    if (this.category === 'device') return { op: 'device.add', floor, kind, at } as EditCommand;
+    return { op: 'sensor.add', floor, kind: this.category as 'motion' | 'leak' | 'power', at };
+  }
+  private pointCommand(face: { wall: string; offset: number; side: unknown }): EditCommand {
+    return { op: 'electrical.add', wall: face.wall, type: this.points.type, offset: face.offset, side: face.side,
+      ...(this.points.typed === null ? {} : { height: this.points.typed }) } as EditCommand;
+  }
+  /** What a press here takes instead of placing something. */
+  private existing(ev: PointerEvent) {
+    const s = this.first ? null : this.ed.pickSelection(ev, { only: ['devices', 'electrical'] });
+    return s && (isPointSelection(s) || isDeviceSelection(s)) ? s : null;          // in 3D the pick may be the floor
+  }
+
   click(ev: PointerEvent): void {
     if (this.guide.armed) {
       const at = this.snap(ev)?.p;
       if (at) this.guide.place(at, this.floorId, { pointed: true, unsnapped: this.unsnapped(ev) });
       return;
     }
-    const selection = !this.first && this.ed.pickSelection(ev, { only: ['devices', 'electrical'] });
+    const selection = this.existing(ev);
     if (selection && isPointSelection(selection)) { if (ev.shiftKey) toggle(this.ed, selection); else this.ed.select(selection); return; }
     if (selection && isDeviceSelection(selection)) { this.ed.select(selection); return; }
     if (this.category === 'electrical') {
       this.ov.track(ev);
       const face = this.face(ev);
       if (!face || face.why) { this.ov.note(face?.why ?? noWall(), 'error', 6000); return; }
-      this.commitPoint({ op: 'electrical.add', wall: face.wall, type: this.points.type, offset: face.offset, side: face.side,
-        ...(this.points.typed === null ? {} : { height: this.points.typed }) });
+      this.commitPoint(this.pointCommand(face));
       return;
     }
     const at = this.snap(ev)?.p;
     if (!at) return;
-    const floor = this.floorId, kind = this.kind;
-    let cmd: EditCommand;
-    if (this.category === 'lamp') {
-      if (LINE_LAMPS.includes(kind) && !this.first) {
-        this.first = at;
-        this.ov.note(kind === 'strip' ? t('Click the other end of the strip.') : t('Click the other end of the string lights.'), 'info');
-        return;
-      }
-      const on = RESTING_LAMPS.includes(kind) ? surfaceUnder(this.ed.raw, this.ed.raw.floors.find((f: any) => String(f.id) === floor), at) : null;
-      cmd = { op: 'lamp.add', floor, kind, ...(on ? { z: on.top } : {}), ...(POINT_LAMPS.includes(kind) ? { points: this.first ? [this.first, at] : [at] } : { at }) };
-    } else if (this.category === 'device') cmd = { op: 'device.add', floor, kind, at };
-    else cmd = { op: 'sensor.add', floor, kind: this.category as 'motion' | 'leak' | 'power', at };
+    const kind = this.kind;
+    if (this.category === 'lamp' && LINE_LAMPS.includes(kind) && !this.first) {
+      this.first = at;
+      this.ov.note(kind === 'strip' ? t('Click the other end of the strip.') : t('Click the other end of the string lights.'), 'info');
+      return;
+    }
+    const cmd = this.command(at);
     const id = this.commit([cmd])?.[0]?.id;
     if (id && this.category === 'device' && kind === 'listening' && this.vp.mode !== 'plan') this.ov.note(t('A listening place is shown in Plan only, not in 3D.'), 'info');
     if (id) {

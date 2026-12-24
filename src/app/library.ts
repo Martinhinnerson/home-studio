@@ -15,6 +15,7 @@ import { openFurnitureAI } from './ai-furniture.ts';
 import { modelPicture } from './model-view.ts';
 import { categoryName, hasLibrary, loadMyModels, myModels, onMyModels } from './my-models.ts';
 import { addRecent, availableRecent, parseRecent, recentKey, type Recent } from './recent-furniture.ts';
+import { isPinned, parsePinned, pinnedRows, pinOf, togglePin, type Pin } from './pinned-furniture.ts';
 
 export type PlaceItem = (type: string, extra?: Record<string, unknown>, piece?: { id: string; spec: ModelSpec }) => void;
 let canCreate = false;
@@ -39,13 +40,21 @@ const RECENT_KEY = 'home-studio:recent-furniture';
 let query = '';
 let category = 'All';
 
-function recent(): Recent[] {
-  try { return parseRecent(localStorage.getItem(RECENT_KEY)); } catch { return []; }
+const PINNED_KEY = 'home-studio:pinned-furniture';
+
+// The lists this browser keeps. No storage (private mode) or a broken value reads as empty.
+function stored<T>(key: string, parse: (text: string | null) => T): T {
+  try { return parse(localStorage.getItem(key)); } catch { return parse(null); }
 }
+function store(key: string, value: unknown): void {
+  try { localStorage.setItem(key, JSON.stringify(value)); } catch { /* private mode */ }
+}
+const recent = (): Recent[] => stored(RECENT_KEY, parseRecent);
+const pinned = (): Pin[] => stored(PINNED_KEY, parsePinned);
 
 /** Remember a finished placement for the "Recently placed" row (#341): the type, its model and size, or the own piece. */
 export function rememberPlaced(type: string, extra?: Record<string, unknown>, piece?: string): void {
-  try { localStorage.setItem(RECENT_KEY, JSON.stringify(addRecent(recent(), type, extra, piece))); } catch { /* private mode */ }
+  store(RECENT_KEY, addRecent(recent(), type, extra, piece));
 }
 
 const m = (n: number) => String(Math.round(n * 100) / 100);
@@ -169,9 +178,40 @@ function myButton(e: LibraryEntry, place: PlaceItem): HTMLButtonElement {
   return b;
 }
 
+/** The star that pins a card's thing to the top of the tab (#342). */
+function star(e: Recent, name: string, changed: (key: string, from: HTMLElement) => void): HTMLButtonElement {
+  const pin = pinOf(e, LIBRARY_MODELS), on = isPinned(pinned(), pin);
+  const b = el('button', 'star', on ? '★' : '☆');
+  b.type = 'button';
+  b.dataset.pin = recentKey(pin);
+  b.title = on ? t('Unpin') : t('Pin to the top');
+  b.setAttribute('aria-label', t('Pin {name}', { name }));
+  b.setAttribute('aria-pressed', String(on));
+  b.onclick = () => { hidePreview(); store(PINNED_KEY, togglePin(pinned(), pin, name)); changed(recentKey(pin), b); };
+  return b;
+}
+
+/** What a card places, for its star. */
+const houseEntry = (m: ReturnType<typeof houseModels>[number]): Recent => ({ type: m.type, model: m.model, ...(m.size ? { size: m.size } : {}) });
+const libraryEntry = (lm: LibraryModel): Recent => { const p = libraryPlacement(lm); return { type: p.type, ...(p.extra as { model: string; size: number[] }) }; };
+
+/** A pinned thing whose model is gone: greyed, not placeable, until the person removes it or it comes back. */
+function missingCard(p: Pin, removed: () => void): HTMLElement {
+  const name = p.name ?? (p.model ? modelName(p.model) : p.type);
+  const box = el('div', 'card missing');
+  box.dataset.missing = recentKey(p);
+  box.title = t('{name} is not in the library or this house now', { name });
+  const remove = el('button', 'remove', t('Remove'));
+  remove.type = 'button';
+  remove.setAttribute('aria-label', t('Remove {name} from pinned', { name }));
+  remove.onclick = () => { store(PINNED_KEY, togglePin(pinned(), p, name)); removed(); };
+  box.append(el('div', 'pic noimg', t('Missing')), el('b', '', name), remove);
+  return box;
+}
+
 /** One of the person's own pieces: click places it, the pencil changes or deletes it. */
 function myCard(e: LibraryEntry, place: PlaceItem): HTMLElement {
-  const wrap = el('div', 'my-card'), b = myButton(e, place), edit = el('button', 'my-edit');
+  const wrap = el('div', 'my-card card-wrap'), b = myButton(e, place), edit = el('button', 'my-edit');
   b.dataset.mine = e.id;
   edit.type = 'button';
   edit.append(icon('pencil'));
@@ -182,22 +222,22 @@ function myCard(e: LibraryEntry, place: PlaceItem): HTMLElement {
   return wrap;
 }
 
-/** A "Recently placed" card: the picture and name of where it comes from; a click places the same model and size. */
-function recentCard(r: ReturnType<typeof recentPlaceable>[number], place: PlaceItem, raw?: any): HTMLButtonElement {
+/** A "Recently placed" or "Pinned" card: the picture and name of where it comes from; a click places the same model and size. */
+function recentCard(r: ReturnType<typeof availableRecent<LibraryModel, ReturnType<typeof houseModels>[number], LibraryEntry>>[number], place: PlaceItem, raw?: any): HTMLButtonElement {
   const { entry } = r;
   const again = () => place(entry.type, entry.model ? { model: entry.model, ...(entry.size ? { size: entry.size } : {}) } : undefined);
   let b: HTMLButtonElement;
   if (r.kind === 'mine') b = myButton(r.piece, place);
   else if (r.kind === 'type') b = card(CATALOGUE.find(c => c.type === entry.type)!, place);
   else {
-    if (r.kind === 'library') b = libraryCard(r.model, again);
+    if (r.kind === 'library') b = libraryCard(r.model, entry.size ? again : place);
     else {
       const spec = entry.model!.startsWith(HOUSE_MODEL) ? raw?.models?.[entry.model!.slice(HOUSE_MODEL.length)] : null;
       const m = (r.kind === 'house' ? r.used : undefined) ?? { type: entry.type, model: entry.model!, count: 0,
         name: typeof spec?.name === 'string' && spec.name ? spec.name : modelName(entry.model!) };
       b = houseCard(m, again, raw);
     }
-    b.onclick = again;
+    if (r.kind !== 'library' || entry.size) b.onclick = again;   // a Library model without a size keeps its own
     // the size it was placed at, which need not be the model's own
     if (entry.size) b.querySelector('small')!.textContent = sizes(entry.size.slice(0, 2));
   }
@@ -205,9 +245,9 @@ function recentCard(r: ReturnType<typeof recentPlaceable>[number], place: PlaceI
   return b;
 }
 
-const recentPlaceable = (raw?: any) => availableRecent(recent(), {
+const sources = (raw?: any) => ({
   types: new Set(CATALOGUE.map(c => c.type)), library: LIBRARY_MODELS, models: raw?.models ?? {}, used: houseModels(raw),
-  mine: hasLibrary() ? myModels() : [], kit: (model) => !!thumbUrl('kenney:' + model),
+  mine: hasLibrary() ? myModels() : [], kit: (model: string) => !!thumbUrl('kenney:' + model),
 });
 
 /** The Furniture tab's content. */
@@ -240,9 +280,23 @@ export function furnitureLibrary(place: PlaceItem, raw?: any): HTMLElement {
       chips.append(b);
     }
   };
+  // Redraw after a star or "Remove", keeping the keyboard on the same thing.
+  const starred = (key: string, from: HTMLElement) => {
+    const had = document.activeElement === from, inPinned = !!from.closest('.pinned-grid');
+    update();
+    if (!had) return;
+    const same = [...results.querySelectorAll<HTMLElement>('[data-pin]')].filter(x => x.dataset.pin === key);
+    const next = same.find(x => !!x.closest('.pinned-grid') === inPinned) ?? (inPinned ? results.querySelector<HTMLElement>('.pinned-grid [data-pin]') : null) ?? same[0];
+    next?.focus();
+  };
+  const wrap = (b: HTMLButtonElement, e: Recent, name = b.querySelector('b')!.textContent!) => {
+    const w = el('div', 'card-wrap');
+    w.append(b, star(e, name, starred));
+    return w;
+  };
   const grid = (items: Entry[]) => {
     const g = el('div', 'grid');
-    for (const e of items) g.append(card(e, place));
+    for (const e of items) g.append(wrap(card(e, place), { type: e.type }));
     return g;
   };
   const head = (title: string, right = '') => {
@@ -260,33 +314,48 @@ export function furnitureLibrary(place: PlaceItem, raw?: any): HTMLElement {
     const own = category !== 'All' ? [] : houseModels(raw).filter(m => words.every(w => (m.name + ' ' + m.type + ' ' + m.model).toLowerCase().includes(w)));
     const ownGrid = () => {
       const g = el('div', 'grid');
-      for (const m of own) g.append(houseCard(m, place, raw));
+      for (const m of own) g.append(wrap(houseCard(m, place, raw), houseEntry(m)));
       return g;
     };
     const libFound = category === 'All' || category === 'Library' ? searchLibraryModels(query) : [];
     const libGrid = () => {
       const g = el('div', 'grid');
-      for (const lm of libFound) g.append(libraryCard(lm, place));
+      for (const lm of libFound) g.append(wrap(libraryCard(lm, place), libraryEntry(lm)));
       return g;
     };
     create.hidden = !canCreate;
     const mine = category !== 'All' || !hasLibrary() ? [] : myModels().filter(e => words.every(w => `${e.spec.name} ${e.spec.category} ${categoryName(e.spec.category)}`.toLowerCase().includes(w)));
+    // Pinned comes first of all, when nothing is searched or filtered.
+    const pins = query.trim() || category !== 'All' ? [] : pinnedRows(pinned(), sources(raw));
+    if (pins.length) {
+      const g = el('div', 'grid pinned-grid');
+      for (const r of pins) {
+        if (r.kind === 'missing') g.append(missingCard(r.entry, () => { update(); (results.querySelector<HTMLElement>('.pinned-grid button') ?? search).focus(); }));
+        else g.append(wrap(recentCard(r, place, raw), r.entry));
+      }
+      for (const b of g.querySelectorAll<HTMLElement>('[data-recent]')) { b.dataset.pinned = b.dataset.recent; delete b.dataset.recent; }
+      results.append(head(t('Pinned')), g);
+    }
     if (mine.length) {
       const g = el('div', 'grid');
-      for (const e of mine) g.append(myCard(e, place));
+      for (const e of mine) {
+        const c = myCard(e, place);
+        c.append(star({ type: 'box', piece: e.id }, e.spec.name, starred));
+        g.append(c);
+      }
       results.append(head(t('My furniture · {n}', { n: mine.length })), g);
     }
-    if (!found.length && !own.length && !libFound.length && !mine.length) { results.append(el('p', 'muted', t('No matching items'))); return; }
+    if (!found.length && !own.length && !libFound.length && !mine.length && !pins.length) { results.append(el('p', 'muted', t('No matching items'))); return; }
     if (own.length) results.append(head(t('This house · {n}', { n: own.length }), t('own models')), ownGrid());
     if (query.trim() || category !== 'All') {
       if (found.length) results.append(grid(found));
       if (libFound.length) results.append(head(t('Library · {n}', { n: libFound.length }), t('measured models')), libGrid());
       return;
     }
-    const last = recentPlaceable(raw);
+    const last = availableRecent(recent(), sources(raw));
     if (last.length) {
       const g = el('div', 'grid');
-      for (const r of last) g.append(recentCard(r, place, raw));
+      for (const r of last) g.append(wrap(recentCard(r, place, raw), r.entry));
       results.append(head(t('Recently placed')), g);
     }
     let first = true;
@@ -300,13 +369,14 @@ export function furnitureLibrary(place: PlaceItem, raw?: any): HTMLElement {
   };
   search.oninput = update;
   search.onkeydown = e => {
-    if (e.key === 'Enter' && !e.isComposing) { e.preventDefault(); results.querySelector<HTMLButtonElement>('.card')?.click(); }
-    if (e.key === 'ArrowDown') { e.preventDefault(); results.querySelector<HTMLButtonElement>('.card')?.focus(); }
+    if (e.key === 'Enter' && !e.isComposing) { e.preventDefault(); results.querySelector<HTMLButtonElement>('button.card')?.click(); }
+    if (e.key === 'ArrowDown') { e.preventDefault(); results.querySelector<HTMLButtonElement>('button.card')?.focus(); }
   };
   // Arrows move through the cards (three to a row); they never reach the camera keys.
   results.addEventListener('keydown', e => {
-    const cards = [...results.querySelectorAll<HTMLButtonElement>('.card')];
-    const i = cards.indexOf(document.activeElement as HTMLButtonElement);
+    const cards = [...results.querySelectorAll<HTMLButtonElement>('button.card')];
+    const at = document.activeElement?.closest('.card-wrap')?.querySelector('button.card') ?? document.activeElement;   // from a star too
+    const i = cards.indexOf(at as HTMLButtonElement);
     if (i < 0) return;
     const by = ({ ArrowRight: 1, ArrowLeft: -1, ArrowDown: 3, ArrowUp: -3 } as Record<string, number>)[e.key];
     if (!by) return;

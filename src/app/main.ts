@@ -5,7 +5,8 @@ import { roomFloorArea } from '../geom/stairwell.ts';
 import './theme.ts';
 import { AutoDims } from './plan-autodims.ts';
 import { SectionLines, sectionLines } from './section-line.ts';
-import { initFind } from './find.ts';
+import { initFind, useCommands } from './find.ts';
+import { commandList } from './command-list.ts';
 import { elements, showOne } from './find-select.ts';
 import { identify, LookHistory, resolve } from './look-history.ts';
 import { refOf } from './selection-set.ts';
@@ -71,6 +72,7 @@ import { UnderlayTool } from './underlay.ts';
 import { keepUnderlayImages } from './underlay-save.ts';
 import { type Clip, copySelection, deleteSelection, keepVisible, pasteClip } from './selection-actions.ts';
 import { SelectionBar } from './selection-bar.ts';
+import { wallClash } from './wall-clash.ts';
 import { mountContextMenu, type ContextMenu } from './context-menu.ts';
 import { exitRoom, frameRoom, mountRoomView } from './room-view.ts';
 import type { OpeningTool } from './tool-openings.ts';
@@ -88,6 +90,8 @@ import { rememberRecent } from './recent.ts';
 import { saveProjectDialog } from './save-project-ui.ts';
 import { beforeSave } from './versions-store.ts';
 import { watchDisk } from './disk-watch.ts';
+import { mountCameraBack } from './camera-back.ts';
+import { HistoryFlash } from './history-flash.ts';
 import { canImportFolder, importFolder } from './folder-import.ts';
 import { askPosition, exportArchive, hasPosition } from './project-export.ts';
 import { lang, t, chooseLanguage, translatePage, type Lang } from './i18n.ts';
@@ -138,6 +142,7 @@ const panel = new Panel($('#properties'), ed, {
   armed: () => tool.name === 'paint' ? (tool as unknown as { material: string }).material : '',
   tool: () => tool.name,
   show: showInHouse,
+  floor: (i) => { if (vp.site || vp.roof || vp.floor !== i) goToFloor(i); },
 });
 (window as any).studio = { ed, vp, tools };     // for debugging and headless checks
 new AutoDims(ed, $<HTMLInputElement>('#auto-dims'), $<HTMLButtonElement>('#auto-dims-show'))   // the plan's automatic dimensions (#434)
@@ -343,6 +348,7 @@ vp.onRender = () => {
   if (dimsScale && Math.abs(mpp / dimsScale - 1) > 0.04) queueMicrotask(showDims);
 };
 ed.on(what => { if (what === 'selection' || what === 'model') showDims(); });
+wallClash(ed);                      // furniture a drag puts into a wall is outlined and named (#361)
 ed.onLive.add(() => {
   if (vp.mode === 'plan') ed.asDrawn(showRooms);   // net areas as the dragged opening would leave them (#494)
   if (ed.selection?.kind !== 'opening') ed.asDrawn(showDims);     // a sliding opening shows its own (tool-opening-drag.ts)
@@ -724,6 +730,14 @@ function renderFloors(): void {
   updateFloorChip();
 }
 
+/** 'site', 'roof' or a floor's id (#339, #347). */
+function goToLevel(level: string): void {
+  if (level === 'site') return setSite();
+  if (level === 'roof') return setRoof();
+  const i = vp.floors.findIndex((f) => f.id === level);
+  if (i >= 0 && (vp.site || vp.roof || i !== vp.floor)) setFloor(i);
+}
+
 /** The two labels the editor gives a source itself; a file's or a folder's name is shown as it is. */
 const sourceLabel = (l: string) => l === PRACTICE_LABEL ? t('practice house') : l === 'new house' ? t('new house') : l;
 
@@ -830,6 +844,24 @@ const contextMenu: ContextMenu = mountContextMenu(ed, {
   selectionAction: (name) => selectionBar.run(name),
 });
 selectionBar.menuAt = (from) => contextMenu.openAt(from);
+/** House ▸ Not linked to Home Assistant, opened (#217: "unbound lights"). */
+function showMissing(): void {
+  if (vp.site || vp.roof) setFloor(vp.floor);
+  setTool('select');
+  ed.select(null);
+  panel.setTab('house');
+  const summary = document.querySelector<HTMLElement>('#properties details.missing > summary');
+  if (summary && !(summary.parentElement as HTMLDetailsElement).open) summary.click();
+  summary?.focus();
+  summary?.scrollIntoView({ block: 'start' });
+}
+// the command palette (#217): the same box as Find
+useCommands({
+  ed,
+  list: () => commandList({ ed, tool: () => tool.name, setSite, setRoof, setFloor, setTool, fit: fitView, clipboard: clipboardKey,
+    canPaste: () => !!clip && !vp.roof, showMissing, context: contextMenu, selectionBar }),
+  opened: (redraw) => void fillRenovationMenu().then(redraw),
+});
 onToolNote(() => status());
 ed.on((what) => {
   if (what === 'model') { renderFloors(); showRooms(); }
@@ -978,7 +1010,11 @@ vpEl.addEventListener('pointermove', (ev) => {
 }, true);
 // Alt suspends snapping, Shift keeps to an axis, Ctrl/⌘ copies: show it at once, without waiting for the pointer to move (#211, #360).
 let hovered: PointerEvent | null = null;
-vpEl.addEventListener('pointerleave', () => { hovered = null; if (tool instanceof SelectTool) tool.leave(); });
+vpEl.addEventListener('pointerleave', () => {
+  hovered = null;
+  if (tool instanceof SelectTool) tool.leave();
+  if (!downAt) ed.live([]);         // what a click would place is only shown under the pointer (#495)
+});
 for (const type of ['keydown', 'keyup'] as const) window.addEventListener(type, e => {
   if (!['Shift', 'Alt', 'Control', 'Meta'].includes(e.key) || e.repeat || !ed.doc || ed.error) return;
   const now = (at: { clientX: number; clientY: number }) => new PointerEvent('pointermove', { clientX: at.clientX, clientY: at.clientY, pointerType: 'mouse',
@@ -1058,6 +1094,7 @@ function run(id: string, e?: KeyboardEvent): void {
   if (id === 'help') return toggleHelp();
   if (id === 'look:back' || id === 'look:forward') return lookStep(id === 'look:back' ? -1 : 1);
   if (id === 'furniture') return openFurniture();
+  if (id === 'view-back' || id === 'view-forward') return cameraBack.step(id === 'view-back' ? -1 : 1);
   if (id === 'surroundings') { if (vp.mode === 'floor') $('#site').click(); return; }
   if (id === 'zoom-in') return vp.zoomBy(1.25);
   if (id === 'zoom-out') return vp.zoomBy(1 / 1.25);
@@ -1523,6 +1560,10 @@ document.addEventListener('visibilitychange', () => { if (document.hidden) void 
 window.addEventListener('beforeunload', (e) => { if (ed.dirty) e.preventDefault(); });
 
 initViews({ ed, vp, setView, setFloor, setSite });
+const historyFlash = new HistoryFlash(ed, { goTo: goToLevel, frame: (box) => vp.frame(box) });     // #339
+const cameraBack = mountCameraBack(ed, $<HTMLButtonElement>('#camera-back'), $<HTMLButtonElement>('#camera-forward'),     // #347
+  { setView, goTo: goToLevel, rendering: () => render.active });
+Object.assign((window as any).studio, { historyFlash, cameraBack });
 placeGuideView(ed).setFloor = setFloor;    // "Place devices" (#420) shows the floor a device is suggested on
 mountFirstRoomCard(ed);                    // "Add your first room" on an empty floor (#402)
 mountLesson({ ed, setTool, setView, furniture: openFurniture,

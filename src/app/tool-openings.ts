@@ -82,6 +82,7 @@ export class OpeningTool extends Tool {
   }
 
   private clearHover(): void {
+    this.ed.live([]);
     this.slider.clear();
     this.ed.overlay.set('tool-ghost', null);
     this.ed.overlay.label('tool-off', null);
@@ -109,6 +110,7 @@ export class OpeningTool extends Tool {
     if (j >= 0) {
       // an opening already there: show where it stands; drag to slide it
       this.spot = null;
+      this.ed.live([]);
       const o = raw.openings[j], kind = (o.type ?? 'window') as Kind, width = +(o.width ?? this.widthFor(kind));
       this.slider.preview(h.wall, +(o.offset ?? 0) + width / 2, width, kind, this.slider.opsIndex(h.wall.src, j), 0, o);
       this.ov.tag('op-at', kind === 'door' ? t('drag to slide · select it, then X flips') : t('drag to slide'), this.at3(h.wall.from, 0.1), 'plain');
@@ -120,6 +122,8 @@ export class OpeningTool extends Tool {
     const centre = this.slider.centreAt(h.wall, h.t, width, ev.altKey, this.tol(10));
     this.spot = { src: h.wall.src, centre, side: h.side };
     this.preview(h.wall, centre, width, this.kind, undefined, h.side);
+    // in 3D the outline is enough: a hole under the pointer would leave no wall to point at (#495)
+    if (this.vp.mode === 'plan') this.ed.live([this.addCommand(h.wall.src, { centre: +centre.toFixed(3) }, width, h.side)]);
   }
 
   down(ev: PointerEvent): boolean {
@@ -169,7 +173,7 @@ export class OpeningTool extends Tool {
     return ok ? null : this.ov.noteText ?? t('the change was refused');
   }
 
-  private add(src: string, at: OffsetAt, width: number, side = 0): boolean {
+  private addCommand(src: string, at: OffsetAt, width: number, side: number): EditCommand {
     const cmd = { op: 'opening.add', wall: src, kind: this.kind, width: +width.toFixed(3), ...at } as EditCommand;
     // a door opens towards the side it was added from
     const w = this.walls.find((x) => x.src === src);
@@ -178,6 +182,11 @@ export class OpeningTool extends Tool {
       const n: [number, number] = [-(w.to[1] - w.from[1]) / L, (w.to[0] - w.from[0]) / L];
       (cmd as any).door = { opens: faceSide([mid[0] + n[0] * side, mid[1] + n[1] * side], w) };
     }
+    return cmd;
+  }
+
+  private add(src: string, at: OffsetAt, width: number, side = 0): boolean {
+    const cmd = this.addCommand(src, at, width, side);
     const changes = this.commit([cmd]);
     const j = Number(/openings\[(\d+)\]$/.exec(String(changes?.[0]?.id ?? ''))?.[1]);
     if (!changes || !Number.isInteger(j)) return false;

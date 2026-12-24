@@ -14,7 +14,7 @@ export interface Described { icon: string; title: string; where: string }
 
 const KIND_NAMES: Record<string, string> = { window: t('Window'), door: t('Door'), open: t('Opening') };
 
-function floorName(ed: Editor, s: Selection): string {
+export function floorName(ed: Editor, s: Selection): string {
   const fi = s.path[0] === 'floors' ? Number(s.path[1]) : -1;
   const f = ed.raw?.floors?.[fi];
   return f ? String(f.name ?? f.id ?? t('Floor ') + (fi + 1)) : s.path[0] === 'site' ? t('Site') : '';

@@ -12,7 +12,7 @@ const sizeOf = (v: unknown): number[] | undefined =>
   Array.isArray(v) && v.length === 3 && v.every((n) => typeof n === 'number' && Number.isFinite(n) && n > 0) ? [...v] : undefined;
 
 /** One entry as stored; a plain string is the old form (a type). */
-function entry(v: unknown): Recent | null {
+export function entry(v: unknown): Recent | null {
   if (typeof v === 'string') return v ? { type: v } : null;
   if (!v || typeof v !== 'object') return null;
   const { type, model, size, piece } = v as Record<string, unknown>;
@@ -60,19 +60,22 @@ export interface RecentSources<L, H, M> {
 export type Placeable<L, H, M> = { entry: Recent } & (
   | { kind: 'type' } | { kind: 'library'; model: L } | { kind: 'house'; used?: H } | { kind: 'kit' } | { kind: 'mine'; piece: M });
 
+/** Where an entry comes from now, or null when its model, piece or type is gone. */
+export function locate<L extends { model: string }, H extends { model: string }, M extends { id: string }>(
+  r: Recent, have: RecentSources<L, H, M>): Placeable<L, H, M> | null {
+  if (r.piece) { const piece = have.mine.find((e) => e.id === r.piece); return piece ? { entry: r, kind: 'mine', piece } : null; }
+  if (!have.types.has(r.type)) return null;
+  const m = r.model;
+  if (!m) return { entry: r, kind: 'type' };
+  if (m.startsWith('lib:')) { const model = have.library.find((x) => x.model === m); return model ? { entry: r, kind: 'library', model } : null; }
+  const used = have.used.find((x) => x.model === m);
+  if (m.startsWith(HOUSE_MODEL)) return Object.hasOwn(have.models, m.slice(HOUSE_MODEL.length)) ? { entry: r, kind: 'house', used } : null;
+  if (used) return { entry: r, kind: 'house', used };
+  return have.kit(m) ? { entry: r, kind: 'kit' } : null;
+}
+
 /** The entries that can be placed now, at most `max`, each with where it comes from. */
 export function availableRecent<L extends { model: string }, H extends { model: string }, M extends { id: string }>(
   list: Recent[], have: RecentSources<L, H, M>, max = RECENT_SHOWN): Placeable<L, H, M>[] {
-  const find = (r: Recent): Placeable<L, H, M> | null => {
-    if (r.piece) { const piece = have.mine.find((e) => e.id === r.piece); return piece ? { entry: r, kind: 'mine', piece } : null; }
-    if (!have.types.has(r.type)) return null;
-    const m = r.model;
-    if (!m) return { entry: r, kind: 'type' };
-    if (m.startsWith('lib:')) { const model = have.library.find((x) => x.model === m); return model ? { entry: r, kind: 'library', model } : null; }
-    const used = have.used.find((x) => x.model === m);
-    if (m.startsWith(HOUSE_MODEL)) return Object.hasOwn(have.models, m.slice(HOUSE_MODEL.length)) ? { entry: r, kind: 'house', used } : null;
-    if (used) return { entry: r, kind: 'house', used };
-    return have.kit(m) ? { entry: r, kind: 'kit' } : null;
-  };
-  return list.flatMap((r) => find(r) ?? []).slice(0, max);
+  return list.flatMap((r) => locate(r, have) ?? []).slice(0, max);
 }

@@ -128,6 +128,14 @@ export class ArrangeMenu {
     all[(i + step + all.length) % all.length]?.focus();
   }
 
+  /** The panel's buttons, for the command palette (#217): their names and whether each can run now. */
+  items(): { name: string; label: string; on: boolean; run: () => void }[] {
+    this.update();
+    const keep = this.distance.querySelector('button')!;
+    return [...this.buttons.map(({ b }) => ({ name: b.dataset.arrange!, label: b.title, on: !b.disabled, run: () => b.click() })),
+      { name: 'keep-distance', label: keep.textContent!, on: !this.distance.hidden, run: () => keep.click() }];
+  }
+
   /** Shown while several things are selected with the Select tool. */
   render(on: boolean): void {
     this.open.hidden = !on;

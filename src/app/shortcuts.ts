@@ -17,6 +17,8 @@ export interface Shortcut {
   show: string;
   /** The key (KeyboardEvent.key, lower case) that runs it, when it is a single key. */
   key?: string;
+  /** Or the key's place on the keyboard (KeyboardEvent.code), with Shift held. */
+  code?: string;
   /** Shift must be held (true) or must not be (false); undefined: either. */
   shift?: boolean;
 }
@@ -54,6 +56,9 @@ export const SHORTCUTS: Shortcut[] = [
   { id: 'fit-selection', group: 'View', label: t('Fit the selection'), show: '[Shift] [F]', key: 'f', shift: true },
   { id: 'fit-house', group: 'View', label: t('Fit the whole house'), show: '[Home]' },
 
+  // the camera's own history (#347); by the key's place, as Shift + comma types ; or < by layout
+  { id: 'view-back', group: 'View', label: t('Camera back · forward'), show: t('[Shift] [,] · [Shift] [.]'), code: 'Comma' },
+  { id: 'view-forward', group: 'View', label: '', show: '', code: 'Period' },
   { id: 'look:back', group: 'View', label: t('Back to what you looked at'), show: '[,]', key: ',' },     // #316
   { id: 'look:forward', group: 'View', label: t('Forward again'), show: '[.]', key: '.' },
   { id: 'cam:pan', group: 'Move the camera', label: t('Pan (arrows: with nothing selected)'), show: t('[W] [A] [S] [D] · arrows') },
@@ -91,7 +96,7 @@ export const SHORTCUTS: Shortcut[] = [
   { id: 'save', group: 'File', label: t('Save · Save as'), show: t('[Ctrl] [S] · [Ctrl] [Shift] [S]') },
   { id: 'undo', group: 'File', label: t('Undo · Redo'), show: t('[Ctrl] [Z] · [Ctrl] [Shift] [Z]') },
 
-  { id: 'find', group: 'Help', label: t('Find in the house'), show: t('[Ctrl] [K]') },     // find.ts
+  { id: 'find', group: 'Help', label: t('Find things and run commands'), show: t('[Ctrl] [K]') },     // find.ts
   { id: 'help', group: 'Help', label: t('This sheet'), show: '[?]', key: '?' },
   { id: 'task', group: 'Help', label: t('Add a task (development)'), show: '[N]', key: 'n' },
 ];
@@ -108,7 +113,7 @@ export function barKeyPressed(e: KeyboardEvent): boolean {
 export function shortcutFor(e: KeyboardEvent): Shortcut | undefined {
   if (e.ctrlKey || e.metaKey || e.altKey) return undefined;
   const k = e.key.length === 1 ? e.key.toLowerCase() : e.key;
-  return SHORTCUTS.find(s => s.key === k && (s.shift === undefined || s.shift === e.shiftKey));
+  return SHORTCUTS.find(s => (s.code ? s.code === e.code && e.shiftKey : s.key === k && (s.shift === undefined || s.shift === e.shiftKey)));
 }
 
 /** The keys as plain text, for a tooltip ("L", "Shift F"). */

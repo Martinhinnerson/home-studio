@@ -314,6 +314,13 @@ export class PlaceGuideView {
     this.drawGhost({ poly, z, top: z + h, label: box.on ? t('{what} on {name}', { what: lookName(look), name: box.on }) : lookName(look), at: centre });
   }
 
+  /** The commands of a click at `at`, to show it as it would stand; none when it would be refused. */
+  trial(at: P, unsnapped = false): readonly EditCommand[] {
+    const entry = this.armed ? this.entry(this.armedId) : undefined, look = entry && this.lookOf(entry);
+    if (!entry || (!this.first && LINE_LAMPS.includes(look?.lamp ?? ''))) return [];
+    try { return this.placement(entry, this.first ?? at, this.ed.floorId, this.reach(entry, unsnapped), this.first ? at : undefined).commands; } catch { return []; }
+  }
+
   private drawGhost(g: { poly: P[]; z: number; top: number; label: string; at: P } | null): void {
     if (!g) {
       this.ed.overlay?.set('tool-place', null);

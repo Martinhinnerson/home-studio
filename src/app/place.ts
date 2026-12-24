@@ -1,5 +1,6 @@
 import { displayUnits, showLength } from '../core/display-units.ts';
 import { groundAt, solveTerrain } from '../geom/terrain.ts';
+import type { HouseDocument } from './document.ts';
 import type { Editor } from './editor.ts';
 import { Tool } from './tools.ts';
 import { CATALOGUE, footprint, insertFurniture } from './catalogue.ts';
@@ -77,7 +78,8 @@ export class PlaceTool extends Tool {
   hover(ev: PointerEvent): void {
     this.pointer = ev;
     const p = this.point(ev);
-    if (!p) return this.ed.overlay.clearTool();
+    if (!p) { this.ed.live([]); return this.ed.overlay.clearTool(); }
+    this.ed.live({ key: `place ${this.vp.site ? 'site' : this.floorId} ${this.item.type} ${this.piece?.id ?? ''} ${p} ${this.rotation} ${this.z} ${JSON.stringify(this.extra ?? {})}`, apply: (d) => this.insert(d, p) });
     const site = this.vp.site ? this.ed.house?.site : undefined;
     const grid = this.vp.mode !== 'plan' && site?.terrain && solveTerrain(site);
     const z = (grid ? groundAt(grid, ...p) : this.fz) + this.z;
@@ -90,14 +92,16 @@ export class PlaceTool extends Tool {
     this.ed.overlay.label('tool-pos', this.item.name + ' · ' + this.rotation + '° · ' + (displayUnits() === 'm' ? p.join(', ') + ' m' : p.map((v) => showLength(v)).join(', ')), [p[0],p[1],top]);
   }
 
+  private insert(d: HouseDocument, p: P): string {
+    const extra = this.piece ? { ...this.extra, model: putInHouse(d, this.piece.id, this.piece.spec), size: this.piece.spec.size } : this.extra;
+    return insertFurniture(d, this.vp.site ? 'site' : this.vp.floor, this.item.type, p, this.rotation, this.z, extra, this.piece?.spec.name);
+  }
+
   click(ev: PointerEvent): void {
     const p = this.point(ev);
     if (!p) return;
     let uid = '';
-    if (!this.ed.edit(d => { 
-      const extra = this.piece ? { ...this.extra, model: putInHouse(d, this.piece.id, this.piece.spec), size: this.piece.spec.size } : this.extra;
-      uid = insertFurniture(d, this.vp.site ? 'site' : this.vp.floor, this.item.type, p, this.rotation, this.z, extra, this.piece?.spec.name);
-    })) return;
+    if (!this.ed.edit(d => { uid = this.insert(d, p); })) return;
     rememberPlaced(this.item.type, this.extra, this.piece?.id);   // only a finished placement (#341)
     this.ed.select(this.ed.selectionFrom({ uid }));
     if (!this.repeat) this.finish();

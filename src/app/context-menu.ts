@@ -49,6 +49,8 @@ export interface ContextMenu {
   close(): void;
   /** at a button (the tool bar's "more"), for the selection */
   openAt(el: HTMLElement): void;
+  /** the same actions for the command palette (#217): which apply to the selection now, and which a lock holds */
+  commands(ids: string[]): { id: string; label: string; key?: string; run: () => void; applies: boolean; held: boolean }[];
 }
 
 export function mountContextMenu(ed: Editor, deps: MenuDeps): ContextMenu {
@@ -252,6 +254,13 @@ export function mountContextMenu(ed: Editor, deps: MenuDeps): ContextMenu {
   return {
     sync: () => { if (!menu.hidden && (signature() !== opened || !deps.ready())) close(); },
     close: () => close(),
+    commands: (ids) => {
+      const entries = ed.doc && ed.selection ? menuEntries(context('selection', null)) : [];
+      return ids.map((id) => {
+        const e = entries.find((x) => x.id === id);
+        return { id, ...action(id, null), applies: !!e, held: !!e?.held };
+      });
+    },
     openAt: (el) => {
       if (!menu.hidden) return close(true);
       if (!ed.selection || !deps.ready()) return;

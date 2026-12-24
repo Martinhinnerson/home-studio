@@ -49,6 +49,9 @@ export function refusalWords(e: unknown): string {
 /** One gesture's edits: the house before its step of undo, and as it left it. */
 export interface EditGroup { start?: string; after?: string }
 
+/** What a drag or a click here would do: commands, or a function that changes a copy (`key`: the same key, the same result). */
+export type Draft = readonly EditCommand[] | { key: string; apply: (doc: HouseDocument) => unknown };
+
 export class Editor {
   doc: HouseDocument | null = null;
   house: House | null = null;
@@ -279,14 +282,25 @@ export class Editor {
     const disk = this.history.changes.slice(0, count).some((c) => c?.disk);
     const text = this.history.undo(this.doc.toString(), count);
     if (text === null) return;
-    this.restore(text);
+    this.stepTo(text);
     if (disk) this.toast(t('This took back what changed in the file. Saving now replaces it.'));
   }
 
   redo(): void {
     if (!this.doc) return;
     const t = this.history.redo(this.doc.toString());
-    if (t !== null) this.restore(t);
+    if (t !== null) this.stepTo(t);
+  }
+
+  /** Told of an undo or redo (#339): the house file before and after, and the house as it was built before. */
+  onHistory: ((before: any, after: any, oldHouse: () => House | null) => void) | null = null;
+
+  private stepTo(text: string): void {
+    const before = this.raw, was = this.doc!, built = this.ready ? this.house : null;
+    this.restore(text);
+    this.onHistory?.(before, this.raw, () => {
+      try { return built ?? was.house({ dir: '.' }); } catch { return null; }
+    });
   }
 
   private restore(text: string): void {
@@ -349,7 +363,7 @@ export class Editor {
   // document, undo and `house` stay as they are until the release commits, so tools go on measuring from there.
   private trial: { doc: HouseDocument; house: House } | null = null;
   private liveKey = '';
-  private liveNext: readonly EditCommand[] | null = null;
+  private liveNext: Draft | null = null;
   private liveFrame = 0;
   /** Told when what is drawn during a drag changes; apart from on(), whose listeners redraw panels. */
   readonly onLive = new Set<() => void>();
@@ -357,7 +371,7 @@ export class Editor {
 
   /** Show the house as `cmds` would leave it; null: as it is. What the commands refuse is not drawn: the last place
    *  that was allowed stays, and the tool says why. At most one trial per frame. */
-  live(cmds: readonly EditCommand[] | null): void {
+  live(cmds: Draft | null): void {
     if (!cmds) {
       const shown = this.trial;
       this.endLive();
@@ -365,7 +379,8 @@ export class Editor {
       if (this.liveModel) { this.liveModel = false; this.rebuild(true); }
       return;
     }
-    const key = JSON.stringify(cmds);
+    if (!('apply' in cmds) && !cmds.length && !this.trial && !this.liveNext) { this.liveKey = ''; return; }      // nothing to put back
+    const key = 'apply' in cmds ? cmds.key : JSON.stringify(cmds);
     if (key === this.liveKey) return;
     this.liveKey = key;
     this.liveNext = cmds;
@@ -394,10 +409,11 @@ export class Editor {
     this.liveNext = this.trial = null;
   }
   /** A copy of the house with `cmds` and the rules applied, as edit() would; null when it would be refused. */
-  private tryOut(cmds: readonly EditCommand[]): { doc: HouseDocument; house: House } | null {
+  private tryOut(cmds: Draft): { doc: HouseDocument; house: House } | null {
     try {
       const doc = HouseDocument.parse(this.doc!.toString()), rules = constraintSnap(doc);
-      applyCommands(doc, cmds);
+      if ('apply' in cmds) cmds.apply(doc);
+      else if (cmds.length) applyCommands(doc, cmds);      // none: back where it was
       if (rules) { releaseGone(doc, rules); enforceConstraints(doc, rules); }
       this.states.guard(doc.raw());
       assertCertainty(this.raw, doc.raw(), takeGrantedUnlocks(doc));
@@ -664,8 +680,13 @@ export class Editor {
     const hit = this.vp.pick(ev, this.vp.roof ? (x) => roofIndexOfSrc(String(x.src ?? '')) !== null : undefined);
     const hole = this.holeUnder(ev, hit?.point);
     if (hole) return this.selectionFrom({ src: hole });
-    if (!hit) return null;
+    if (!hit || this.onlyShown(hit.extras)) return null;
     return this.selectionFrom(hit.extras, hit.point);
+  }
+  /** Drawn by the trial under the pointer, not in the house: nothing to select (#495). */
+  private onlyShown(x: Record<string, any>): boolean {
+    if (!this.trial || !x.src) return false;
+    try { const path = this.doc!.pathOf(String(x.src)); return this.doc!.get(path) === undefined && this.trial.doc.get(path) !== undefined; } catch { return false; }
   }
 
   /** The floor opening the pointer looks into in 3D (#494): where its ray crosses the viewed floor's level
@@ -683,13 +704,20 @@ export class Editor {
   // --- messages ------------------------------------------------------------------------------
 
   private toastTimer: ReturnType<typeof setTimeout> | null = null;
-  toast(msg: string): void {
+  toast(msg: string, action?: { label: string; run: () => void }): void {
     if (typeof document === 'undefined') return;
     const el = document.getElementById('toast');
     if (!el) return;
     el.textContent = plainRefusal(msg);
+    if (action) {
+      const button = document.createElement('button');
+      button.type = 'button';
+      button.textContent = action.label;
+      button.onclick = () => { el.classList.add('hidden'); action.run(); };
+      el.append(' ', button);
+    }
     el.classList.remove('hidden');
     if (this.toastTimer) clearTimeout(this.toastTimer);
-    this.toastTimer = setTimeout(() => el.classList.add('hidden'), 3500);
+    this.toastTimer = setTimeout(() => el.classList.add('hidden'), action ? 6000 : 3500);
   }
 }

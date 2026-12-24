@@ -31,3 +31,16 @@
 .collection-new input { flex: 1 1 120px; }
 /* the magnifier joined the top bar: on a narrow phone the buttons close up so Settings stays on screen */
 @media (max-width: 430px) { #toolbar { gap: 1px; } #toolbar .icon-btn { padding-inline: 5px; } }
+
+/* #217: the commands in the same box */
+.cmd-list { display: grid; gap: 4px; margin-bottom: 8px; }
+.cmd-list h4 { margin: 4px 0 0; color: var(--muted); font-size: 12px; font-weight: 600; }
+.cmd-item { display: flex; gap: 4px; align-items: stretch; }
+.cmd-row { flex: 1; min-width: 0; display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 10px; padding: 8px 10px; text-align: left; background: var(--panel); }
+.cmd-label { flex: 1 1 auto; min-width: 0; overflow-wrap: anywhere; }
+.cmd-group { color: var(--muted); }
+.cmd-row kbd { white-space: nowrap; }
+.cmd-row[aria-disabled] .cmd-label, .cmd-row[aria-disabled] kbd { color: var(--muted); }
+.cmd-why { flex: 1 0 100%; color: var(--muted); }
+#find .cmd-pin { flex: 0 0 36px; padding: 0; color: var(--muted); background: var(--panel); }
+#find .cmd-pin[aria-pressed=true] { color: var(--fg); }
