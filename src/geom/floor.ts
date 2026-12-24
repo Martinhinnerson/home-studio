@@ -34,6 +34,7 @@ import { stackOf } from '../core/outbuild.ts';
 import { plinthGround } from './terrain-mesh.ts';
 
 export interface FloorOptions {
+  flushAbove?: boolean;   // a floor above has its level at this one's top: its walking surface is flush with the wall tops (#491)
   skinTop: number;        // how high the façade reaches: the next floor's level minus this one's, or its height
   isBase: boolean;        // the lowest floor at or above ground
   plinth: boolean;        // its façade runs down to the garden as a plinth
@@ -51,6 +52,8 @@ export const LIFT = 0.006;
 /** The parts of walls and trims above the cut reach this far into the part below: meeting exactly
  *  at the cut left hairline cracks, seen as a dark seam. */
 export const OVERLAP = 0.003;
+/** Thickness of the room floor slab laid under each floor's level (see rooms()). */
+export const FLOOR_SLAB = 0.04;
 
 /** What a door leaf is called in the house's language. */
 export const DOOR_WORD: Record<string, string> = { sv: 'Dörr' };
@@ -103,6 +106,7 @@ export function floorOptions(house: House, i: number): FloorOptions {
   const above = zs.filter((z) => z > fs.z + 1e-6);
   const isBase = Math.abs(fs.z - baseZ) < 1e-6;
   return {
+    flushAbove: above.length > 0 && Math.abs(above[0] - fs.z - fs.height) < 1e-3,
     skinTop: above.length ? above[0] - fs.z : fs.height,     // the façade reaches the next floor
     isBase,
     // the base floor's façade runs down to the garden as a plinth, unless a basement has a façade of its own
@@ -538,7 +542,12 @@ class FloorBuilder {
     const stop = last === "tee" ? hi - 0.001 : hi;
     // Recessing both walls at an L would leave a hole at the outer corner.
     // Keep their full lengths and drop only the two coplanar end faces.
+    // An inner wall whose top is flush with the walking surface of the floor above (floor.add stacks
+    // floors exactly that way) would z-fight with that floor: it stops at the floor's underside (#491).
+    const cap = !w.outer && this.o.flushAbove ? this.FULL - FLOOR_SLAB : Infinity;
     const piece = (part: Part, a: number, b: number, z0: number, z1: number, top: Material | null, openBottom = false) => {
+      z1 = Math.min(z1, cap);
+      if (z1 - z0 < 1e-4) return;
       const omitStart = first === "corner" && Math.abs(a - lo) < 1e-6;
       const omitEnd = last === "corner" && Math.abs(b - hi) < 1e-6;
       const before = omitStart || omitEnd ? snapshot(part.mesh) : null;

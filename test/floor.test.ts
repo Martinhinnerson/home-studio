@@ -43,7 +43,9 @@ function pair(ours: RefObject[], theirs: RefObject[]) {
 function boxDist(a: RefObject, b: RefObject): number {
   if (!isFinite(a.min[0]) || !isFinite(b.min[0])) return isFinite(a.min[0]) === isFinite(b.min[0]) ? 0 : 1e9;
   let d = 0;
-  for (let k = 0; k < 3; k++) d = Math.max(d, Math.abs(a.min[k] - b.min[k]), Math.abs(a.max[k] - b.max[k]));
+  // an inner wall flush with the floor above stops 4 cm lower than Blender's (#491, no z-fighting)
+  const drop = a.name.startsWith('Wall') && Math.abs(b.max[2] - a.max[2] - 0.04) < 1e-6 ? 0.04 : 0;
+  for (let k = 0; k < 3; k++) d = Math.max(d, Math.abs(a.min[k] - b.min[k]), Math.abs(a.max[k] + (k === 2 ? drop : 0) - b.max[k]));
   return d;
 }
 

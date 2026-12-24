@@ -6,7 +6,7 @@ import { readFile, writeFile } from 'node:fs/promises';
 import { basename, join, resolve } from 'node:path';
 import { parse } from 'yaml';
 import { AltError, altDir, stringifyAlt, type Alternative } from '../core/alternatives.ts';
-import { allOps, confirm, pending, suggest, syncMeasurements, type CaptureSet, type Dim } from '../core/capture-suggest.ts';
+import { allOps, confirm, diffSets, pending, suggestAll, syncMeasurements, type CaptureChange, type CaptureSet, type Dim } from '../core/capture-suggest.ts';
 import { loadSession } from '../core/measure.ts';
 import { CaptureError, parseCapture, parseControl, type Align } from '../io/capture-import.ts';
 import { isUnits, type Units } from '../io/registration.ts';
@@ -16,16 +16,19 @@ import { autoSnapshot } from '../io/snapshots.ts';
 
 const HELP = `usage:
   home-studio capture <house.yaml> import <file.json|file.csv> [--align rotate=DEG,dx=M,dy=M | --control sx,sy=px,py ...] [--threshold 0.7] [--tolerance 0.05]
-                                          [--floor ID] [--units m|mm|cm|ft] [--name NAME] [--json]
+                                          [--floor ID] [--units m|mm|cm|ft] [--name NAME] [--over ALT] [--write] [--json]
   home-studio capture <house.yaml> list [--alt NAME] [--json]
   home-studio capture <house.yaml> confirm <id> [value] [--alt NAME] [--json]
   home-studio capture <house.yaml> adopt [--alt NAME] [--json]
-'import' reads a room-scan JSON (schema: docs/agent-guide.md) or a measured-plan CSV (x1,y1,x2,y2[,thickness[,confidence]]), registers it
+'import' reads an Apple RoomPlan export (CapturedRoom/CapturedStructure JSON: walls squared and joined, rooms from closed walls, ceiling
+height, one floor per storey), a room-scan JSON (schema: docs/agent-guide.md) or a measured-plan CSV (x1,y1,x2,y2[,thickness[,confidence]]), registers it
 into the house's coordinates, and stores walls, openings and objects as suggestions (each with source file+index and confidence) in the
 alternative <house>.alts/capture-<date>.yaml. A value is 'needs_confirmation' when its confidence is below --threshold or it differs from the
 house by more than --tolerance m. 'confirm <id>' accepts a suggestion (c3) or one dimension (c3.width), optionally with a corrected value
 (metres, or 5cm / 900mm); a guided measurement (#262) of the same element confirms it too. 'adopt' is refused (exit 3) while anything is
-unconfirmed; otherwise it adopts the alternative like 'alt adopt' (the previous house is kept as original-<date>). Exit 2 invalid input, 3 unconfirmed or stale.`;
+unconfirmed; otherwise it adopts the alternative like 'alt adopt' (the previous house is kept as original-<date>). Importing a file again (same
+name, or --over ALT) is a re-import: a dry run listing what changed since that capture and what the house keeps (confirmed values, room
+names); --write saves it as a new alternative, carrying confirmations over. Exit 2 invalid input, 3 unconfirmed or stale.`;
 
 const get = (a: Alternative): CaptureSet | undefined => (a as any).capture;
 const altFile = (house: string, name: string) => join(altDir(house), name + '.yaml');
@@ -38,7 +41,7 @@ async function captureAlts(house: string): Promise<Alternative[]> {
 }
 async function pick(house: string, name?: string): Promise<Alternative> {
   if (name) { const a = await loadAlt(house, name); if (!get(a)) throw new CaptureError(`'${name}' is not a capture alternative`); return a; }
-  const all = (await captureAlts(house)).filter((a) => !a.adopted);
+  const all = (await captureAlts(house)).filter((a) => !a.adopted && !get(a)!.supersededBy);
   if (!all.length) throw new CaptureError('no capture to work on: run capture import first');
   return all.sort((x, y) => x.created < y.created ? 1 : -1)[0];
 }
@@ -52,11 +55,12 @@ async function refresh(house: string, a: Alternative): Promise<{ set: CaptureSet
 
 const dimText = (d: Dim) => `${d.id} ${d.what.split('.')[1]} ${d.value} m${d.model !== null ? ` (house ${d.model}, ${d.delta! >= 0 ? '+' : ''}${d.delta})` : ''} ${d.confirmed ? `CONFIRMED ${d.confirmed.value} by ${d.confirmed.by}` : d.status}${d.reason && !d.confirmed ? ': ' + d.reason : ''}`;
 export function describe(set: CaptureSet): string {
-  const lines = [`${set.file}: ${set.suggestions.length} suggestion(s), threshold ${set.threshold}, tolerance ${set.tolerance} m, floor ${set.floor}`];
+  const lines = [`${set.file}: ${set.suggestions.length} suggestion(s), threshold ${set.threshold}, tolerance ${set.tolerance} m, floor${set.floors && set.floors.length > 1 ? 's ' + set.floors.join(', ') : ' ' + set.floor}`];
   for (const s of set.suggestions) {
     lines.push(`  ${s.id.padEnd(4)} ${s.action.padEnd(6)} ${s.label}  [${s.source.map((r) => `${basename(r.file)}:${r.kind}[${r.index}]`).join(', ')}] confidence ${s.confidence}`);
     for (const d of s.dims) if (d.status !== 'ok' || d.confirmed) lines.push(`         ${dimText(d)}`);
   }
+  for (const k of set.kept ?? []) lines.push(`  kept: ${k}`);
   for (const w of set.warnings) lines.push(`  warning: ${w}`);
   const p = pending(set);
   lines.push(p.length ? `${p.length} dimension(s) need confirmation before adoption: ${p.map((d) => d.id).join(', ')}` : 'nothing needs confirmation: ready to adopt');
@@ -79,8 +83,9 @@ export async function runCapture(argv: string[]): Promise<number> {
   for (let i = 0; i < argv.length; i++) {
     const a = argv[i];
     if (a === '--json') continue;
+    if (a === '--write') { flags.write = '1'; continue; }
     if (a === '--help') { console.log(HELP); return 0; }
-    if (['--align', '--threshold', '--tolerance', '--floor', '--units', '--name', '--alt'].includes(a)) flags[a.slice(2)] = argv[++i] ?? '';
+    if (['--align', '--threshold', '--tolerance', '--floor', '--units', '--name', '--alt', '--over'].includes(a)) flags[a.slice(2)] = argv[++i] ?? '';
     else if (a === '--control') controls.push(argv[++i] ?? '');
     else if (a.startsWith('--')) { console.error(`unknown flag ${a}. See capture --help`); return 2; }
     else pos.push(a);
@@ -104,7 +109,20 @@ export async function runCapture(argv: string[]): Promise<number> {
       const cap = parseCapture(text, { file: resolve(arg), units, align });
       const raw = parse(await readFile(house, 'utf8'));
       let set: CaptureSet;
-      try { set = suggest(raw, cap, { threshold: num('threshold', 0, 1), tolerance: num('tolerance', 0, 5), floor: flags.floor }); } catch (e) { throw new CaptureError((e as Error).message); }
+      try { set = suggestAll(raw, cap, { threshold: num('threshold', 0, 1), tolerance: num('tolerance', 0, 5), floor: flags.floor }); } catch (e) { throw new CaptureError((e as Error).message); }
+      // a re-import: the newest capture of a file of the same name (or --over ALT)
+      const earlier = flags.over ? await pick(house, flags.over) : (await captureAlts(house)).filter((a) => basename(get(a)!.file) === basename(arg) && !get(a)!.supersededBy).sort((x, y) => x.created < y.created ? 1 : -1)[0];
+      let diff: { changes: CaptureChange[]; carried: string[] } | null = null;
+      if (earlier) {
+        diff = diffSets(get(earlier)!, set);
+        const text = `re-import over ${earlier.name}${earlier.adopted ? ' (adopted)' : ''}: ${diff.changes.length} change(s)\n` + diff.changes.map((c) => `  ${c.change.padEnd(7)} ${c.id.padEnd(4)} ${c.label}: ${c.detail}`).join('\n')
+          + (set.kept?.length ? '\n' + set.kept.map((k) => `  kept    ${k}`).join('\n') : '') + (diff.carried.length ? `\n  confirmations carried over: ${diff.carried.join('; ')}` : '');
+        if (!flags.write) {
+          show({ dryRun: true, over: earlier.name, changes: diff.changes, kept: set.kept ?? [], carried: diff.carried, suggestions: set.suggestions, pending: pending(set).map((d) => d.id) }, text + '\ndry run: nothing written; --write saves it as a new alternative');
+          return 0;
+        }
+        console.error(text);
+      }
       const ops = allOps(set, raw);
       if (!ops.length) { show({ suggestions: set.suggestions.length, ops: 0 }, describe(set) + '\nnothing to change: the house already matches the capture'); return 0; }
       let name = flags.name ?? `capture-${new Date().toISOString().slice(0, 10)}`;
@@ -113,8 +131,9 @@ export async function runCapture(argv: string[]): Promise<number> {
       const a = await loadAlt(house, name);
       (a as any).capture = set;
       await save(house, a);
+      if (earlier && !earlier.adopted) { get(earlier)!.supersededBy = name; await save(house, earlier); }
       const p = pending(set);
-      show({ alternative: name, suggestions: set.suggestions, pending: p.map((d) => d.id), warnings: set.warnings }, `alternative ${name} (${ops.length} op(s))\n` + describe(set));
+      show({ alternative: name, suggestions: set.suggestions, pending: p.map((d) => d.id), warnings: set.warnings, ...(set.kept ? { kept: set.kept } : {}), ...(diff ? { over: earlier!.name, changes: diff.changes, carried: diff.carried } : {}) }, `alternative ${name} (${ops.length} op(s))\n` + describe(set));
     } else if (sub === 'list') {
       const a = await pick(house, flags.alt);
       const { set, measured } = await refresh(house, a);

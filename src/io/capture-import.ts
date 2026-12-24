@@ -1,15 +1,22 @@
 // H2 (#261) · Assisted reality capture, first slice: read a supported scan and register it into project coordinates.
 // Supported: a room-scan JSON (schema in docs/agent-guide.md "Assisted reality capture") and a plain measured-plan CSV of
-// wall segments. Pure: text in, `Capture` out; nothing touches the house here. Images and other scan formats are not read yet.
+// wall segments; an Apple RoomPlan CapturedRoom/CapturedStructure JSON (src/io/roomplan.ts, #389). Pure: text in, `Capture` out; nothing touches the house here. Images and other scan formats are not read yet.
 import { fitSimilarity, isUnits, UNIT_FACTOR, type Units } from './registration.ts';
+import { isRoomPlan, parseRoomPlan } from './roomplan.ts';
 
 export type P2 = [number, number];
 export class CaptureError extends Error {}
 export interface Src { file: string; kind: 'wall' | 'opening' | 'object'; index: number }
-export interface CapWall { from: P2; to: P2; height?: number; thickness?: number; confidence: number; src: Src }
-export interface CapOpening { type: 'door' | 'window' | 'open'; wall: number; /** centre, project coordinates */ at: P2; width: number; height?: number; sill?: number; confidence: number; src: Src }
-export interface CapObject { category: string; at: P2; size: [number, number, number]; rot: number; confidence: number; src: Src }
-export interface Capture { file: string; format: 'room-scan' | 'plan-csv'; floor?: string; walls: CapWall[]; openings: CapOpening[]; objects: CapObject[]; warnings: string[]; alignment: { rotate: number; translate: P2; scale: number; rms?: number } }
+/** `story`: the scan's storey (RoomPlan; 0 the lowest scanned), mapped to a house floor by suggestAll */
+export interface CapWall { from: P2; to: P2; height?: number; thickness?: number; confidence: number; story?: number; src: Src }
+export interface CapOpening { type: 'door' | 'window' | 'open'; wall: number; /** centre, project coordinates */ at: P2; width: number; height?: number; sill?: number; confidence: number; story?: number; src: Src }
+/** `up`: for stairs, the plan direction (degrees) one walks up */
+export interface CapObject { category: string; at: P2; size: [number, number, number]; rot: number; up?: number; confidence: number; story?: number; src: Src }
+/** A labelled place in the scan (RoomPlan `sections`: livingRoom, bedroom, ...) that names the room around it. */
+export interface CapSection { label: string; at: P2; story?: number }
+export interface Capture { file: string; format: 'room-scan' | 'plan-csv' | 'roomplan'; floor?: string; sections?: CapSection[];
+  /** per storey, the height of its floor in the scan (RoomPlan: the lowest wall bottom), metres: the vertical pitch between storeys */
+  levels?: Record<number, number>; walls: CapWall[]; openings: CapOpening[]; objects: CapObject[]; warnings: string[]; alignment: { rotate: number; translate: P2; scale: number; rms?: number } }
 export interface Align { rotate?: number; dx?: number; dy?: number; controls?: { scan: P2; project: P2 }[] }
 export interface ImportOptions { file?: string; units?: Units; align?: Align }
 
@@ -33,7 +40,9 @@ const conf = (v: unknown, what: string, dflt: number, warnings: string[]): numbe
 export function parseCapture(text: string, opts: ImportOptions = {}): Capture {
   const file = opts.file ?? 'scan';
   const t = text.trim();
-  const cap = t.startsWith('{') ? parseScan(t, file, opts) : parsePlan(t, file, opts);
+  let j: unknown;
+  if (t.startsWith('{')) try { j = JSON.parse(t); } catch { /* parseScan reports it */ }
+  const cap = isRoomPlan(j) ? parseRoomPlan(t, { file }) : t.startsWith('{') ? parseScan(t, file, opts) : parsePlan(t, file, opts);
   if (!cap.walls.length) bad(file, 'has no walls');
   return register(cap, opts.align);
 }
@@ -41,7 +50,7 @@ export function parseCapture(text: string, opts: ImportOptions = {}): Capture {
 function parseScan(t: string, file: string, opts: ImportOptions): Capture {
   let j: any;
   try { j = JSON.parse(t); } catch (e) { return bad(file, `is not valid JSON (${(e as Error).message})`); }
-  if (!isObj(j) || j.format !== 'room-scan') bad(file, 'is not a room-scan file (needs "format": "room-scan")');
+  if (!isObj(j) || j.format !== 'room-scan') bad(file, 'is neither a room-scan file ("format": "room-scan") nor an Apple RoomPlan export');
   if (j.version !== undefined && j.version !== 1) bad(file, `room-scan version ${j.version} is not supported (1)`);
   const units = j.units ?? opts.units ?? 'm';
   if (!isUnits(units)) bad('units', `${units} is not m, mm, cm or ft`);
@@ -126,7 +135,8 @@ function register(cap: Capture, align: Align = {}): Capture {
   const f = (p: P2): P2 => [r4(c * p[0] - s * p[1] + translate[0]), r4(s * p[0] + c * p[1] + translate[1])];
   for (const w of cap.walls) { w.from = f(w.from); w.to = f(w.to); }
   for (const o of cap.openings) o.at = f(o.at);
-  for (const o of cap.objects) { o.at = f(o.at); o.rot = r4(o.rot + rotate); }
+  for (const o of cap.objects) { o.at = f(o.at); o.rot = r4(o.rot + rotate); if (o.up !== undefined) o.up = r4(o.up + rotate); }
+  for (const x of cap.sections ?? []) x.at = f(x.at);
   cap.alignment = { rotate: r4(rotate), translate: [r4(translate[0]), r4(translate[1])], scale: r4(scale), ...(rms !== undefined ? { rms } : {}) };
   return cap;
 }

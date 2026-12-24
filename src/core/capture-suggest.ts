@@ -9,8 +9,10 @@ import { stableIdAt } from './stable-ids.ts';
 import { findMarked } from './certainty.ts';
 import type { Session } from './measure.ts';
 import type { Capture, CapOpening, CapWall, P2, Src } from '../io/capture-import.ts';
+import { centroid, inPoly, polyArea, roomName, wallLoops } from './capture-rooms.ts';
+import { showArea, showLength } from './display-units.ts';
 
-export type DimWhat = 'wall.length' | 'opening.width' | 'opening.height' | 'opening.sill' | 'opening.offset' | 'object.size';
+export type DimWhat = 'wall.length' | 'opening.width' | 'opening.height' | 'opening.sill' | 'opening.offset' | 'object.size' | 'floor.height';
 export interface Dim {
   id: string; what: DimWhat; value: number; model: number | null; delta: number | null;
   status: 'ok' | 'tolerance' | 'needs_confirmation'; reason?: string;
@@ -19,14 +21,25 @@ export interface Dim {
   confirmed?: { by: 'user' | 'measurement'; value: number; at: string };
 }
 export interface Suggestion {
-  id: string; kind: 'wall' | 'opening' | 'object'; action: 'update' | 'new' | 'match'; label: string;
+  id: string; kind: 'wall' | 'opening' | 'object' | 'room' | 'floor'; action: 'update' | 'new' | 'match'; label: string;
   source: Src[]; confidence: number; data: Record<string, any>; dims: Dim[];
 }
 export interface CaptureSet {
   version: 1; file: string; created: string; threshold: number; tolerance: number; floor: string;
   alignment: Capture['alignment']; warnings: string[]; suggestions: Suggestion[];
+  /** every floor the set touches (a multi-storey scan), the first one is `floor` */
+  floors?: string[];
+  /** what the house keeps over the scan: confirmed (marked) measurements, names people gave (#389) */
+  kept?: string[];
+  /** a later re-import of the same capture replaced this one (its alternative's name) */
+  supersededBy?: string;
 }
-export interface SuggestOptions { threshold?: number; tolerance?: number; floor?: string; now?: Date; snap?: number }
+export interface SuggestOptions { threshold?: number; tolerance?: number; floor?: string; now?: Date; snap?: number;
+  /** number suggestions from c<idStart+1> (one set over several floors) */ idStart?: number;
+  /** the floor is new: suggest floor.add first (at z when the scan gives the storey's level) */ newFloor?: { id: string; name: string; z?: number };
+  /** suggest rooms (closed wall loops) and the ceiling height (from wall heights); on for RoomPlan */ rooms?: boolean;
+  /** a floor above this one exists or comes with the scan (stairs climb to it) */ above?: boolean;
+  /** ids already given out (new walls, room keys) by earlier floors of the same set; added to */ taken?: Set<string> }
 
 const r3 = (v: number) => Math.round(v * 1e3) / 1e3 + 0;
 const isObj = (v: unknown): v is Record<string, any> => !!v && typeof v === 'object' && !Array.isArray(v);
@@ -79,9 +92,12 @@ export function tidyWalls(walls: CapWall[], snap = 0.05): Seg[] {
 
 const OBJECT_TYPES: Record<string, string> = { couch: 'sofa', sofa: 'sofa', loveseat: 'sofa', armchair: 'armchair', chair: 'chair', stool: 'chair', table: 'table', 'dining table': 'table', 'coffee table': 'table', desk: 'desk',
   bed: 'bed', wardrobe: 'wardrobe', closet: 'closet', cabinet: 'sideboard', sideboard: 'sideboard', shelf: 'bookcase', bookcase: 'bookcase', tv: 'tv', television: 'tv', refrigerator: 'fridge', fridge: 'fridge',
-  toilet: 'toilet', sink: 'washbasin', washbasin: 'washbasin', bathtub: 'bathtub', tub: 'bathtub', shower: 'shower', washer: 'washer', 'washing machine': 'washer', stove: 'kitchen', oven: 'kitchen', kitchen: 'kitchen', radiator: 'radiator', plant: 'plant', piano: 'piano', rug: 'rug' };
+  toilet: 'toilet', sink: 'washbasin', washbasin: 'washbasin', bathtub: 'bathtub', tub: 'bathtub', shower: 'shower', washer: 'washer', 'washing machine': 'washer', stove: 'kitchen', oven: 'kitchen', kitchen: 'kitchen', radiator: 'radiator', plant: 'plant', piano: 'piano', rug: 'rug',
+  // Apple RoomPlan object categories (lowercased)
+  storage: 'sideboard', dishwasher: 'kitchen', washerdryer: 'washer', fireplace: 'box', stairs: 'stair' };
 export const objectType = (category: string): { type: string; mapped: boolean } => {
   const t = OBJECT_TYPES[category.toLowerCase()];
+  if (t === 'stair' || (t === 'box' && category.toLowerCase() === 'fireplace')) return { type: t, mapped: true };
   return t && ITEM_TYPES_FALLBACK.includes(t) ? { type: t, mapped: true } : { type: 'box', mapped: false };
 };
 
@@ -92,7 +108,9 @@ export function suggest(raw: any, cap: Capture, o: SuggestOptions = {}): Capture
   if (fi < 0 || !floors[fi]) throw new Error(`there is no floor '${o.floor ?? cap.floor}' in the house`);
   const fl = floors[fi], floor = String(fl.id), d = { ...DEFAULTS, ...(raw.defaults ?? {}) } as typeof DEFAULTS;
   const out: Suggestion[] = [], warnings = [...cap.warnings];
-  let n = 0; const nid = () => `c${++n}`;
+  let n = o.idStart ?? 0; const nid = () => `c${++n}`;
+  const kept: string[] = [];
+  const held = (ref: string): Set<string> => { try { return findMarked(raw, ref)?.confirmed ?? new Set(); } catch { return new Set(); } };
   const needs = (c: number) => c < threshold;
 
   const mk = (id: string, what: DimWhat, value: number, model: number | null, conf: number, target?: Dim['target'], shift?: number): Dim => {
@@ -104,6 +122,26 @@ export function suggest(raw: any, cap: Capture, o: SuggestOptions = {}): Capture
     else if (mag > 0.005 && mag !== Infinity) { dim.status = 'tolerance'; dim.reason = `differs from the house by ${r3(mag)} m, within ${tol} m`; }
     return dim;
   };
+
+  // the ceiling: the floor's height from the scan's wall heights (their median), and floor.add for a floor the house lacks
+  let floorSg: Suggestion | null = null;
+  if (o.rooms || o.newFloor) {
+    const hs = cap.walls.map((w) => w.height).filter((h): h is number => typeof h === 'number' && h > 0).sort((a, b) => a - b);
+    const cs = cap.walls.map((w) => w.confidence).sort((a, b) => a - b), conf = cs.length ? cs[cs.length >> 1] : 0.5;
+    const id = nid(), model = typeof fl.height === 'number' ? fl.height : d.height;
+    floorSg = { id, kind: 'floor', action: o.newFloor ? 'new' : 'match', label: o.newFloor ? `new floor ${floor}` : `floor ${floor} height`, source: [], confidence: conf, data: { floor, ...(o.newFloor ? { name: o.newFloor.name, ...(o.newFloor.z !== undefined ? { z: o.newFloor.z } : {}) } : {}) }, dims: [] };
+    if (hs.length) {
+      const h = hs.length % 2 ? hs[hs.length >> 1] : (hs[hs.length / 2 - 1] + hs[hs.length / 2]) / 2;
+      floorSg.source = cap.walls.filter((w) => w.height).map((w) => w.src).slice(0, 1);
+      if (!o.newFloor && held(floor).has('height') && Math.abs(h - model) > 0.0005) kept.push(`floor ${floor}: height ${model} m is confirmed in the house (the scan says ${r3(h)} m)`);
+      else {
+        const dim = mk(`${id}.height`, 'floor.height', h, o.newFloor ? null : model, conf, o.newFloor ? undefined : { id: floor, what: 'floor.height' });
+        floorSg.dims.push(dim);
+        if (!o.newFloor && Math.abs(h - model) > 0.005) floorSg.action = 'update';
+      }
+    }
+    out.push(floorSg);
+  }
 
   // walls
   const house = (fl.walls ?? []).map((w: any, wi: number) => {
@@ -127,7 +165,8 @@ export function suggest(raw: any, cap: Capture, o: SuggestOptions = {}): Capture
   const segHouse = new Map<number, (typeof house)[number]>(), used = new Set<number>();
   for (const c of cands) if (!segHouse.has(c.si) && !used.has(c.h.wi)) { segHouse.set(c.si, c.h); used.add(c.h.wi); }
   const wallOf = new Map<number, Suggestion>();
-  let newId = 0; const existingIds = new Set<string>(floors.flatMap((f) => (f.walls ?? []).map((w: any) => isObj(w) ? w.id : null)).filter(Boolean));
+  let newId = 0; const existingIds = o.taken ?? new Set<string>();
+  for (const f of floors) for (const w of f.walls ?? []) if (isObj(w) && w.id) existingIds.add(String(w.id));
   segs.forEach((s, si) => {
     const h = segHouse.get(si), id = nid();
     let from = s.from, to = s.to;
@@ -137,10 +176,16 @@ export function suggest(raw: any, cap: Capture, o: SuggestOptions = {}): Capture
     if (h) {
       const dev = Math.max(dist(from, h.a), dist(to, h.b));
       sg.action = dev > 0.005 ? 'update' : 'match';
+      const lock = [...held(h.ref)].filter((q) => ['length', 'position', 'angle'].includes(q));
+      if (sg.action === 'update' && lock.length) {
+        kept.push(`wall ${h.ref}: ${lock.join(', ')} confirmed in the house; the scan's ${r3(dev)} m move is not taken`);
+        sg.action = 'match'; sg.data.kept = lock; from = h.a; to = h.b;
+      }
       sg.label = `wall ${h.ref}`; Object.assign(sg.data, { ref: h.ref, houseFrom: h.a, houseTo: h.b });
       sg.dims.push(mk(`${id}.length`, 'wall.length', length, dist(h.a, h.b), s.confidence, { id: h.target, what: 'wall.length' }, dev));
     } else {
       let wid: string; do { wid = `scan-w${++newId}`; } while (existingIds.has(wid));
+      existingIds.add(wid);
       sg.label = `new wall ${wid}`; Object.assign(sg.data, { id: wid, ...(s.thickness ? { thickness: r3(s.thickness) } : {}) });
       sg.dims.push(mk(`${id}.length`, 'wall.length', length, null, s.confidence));
     }
@@ -156,7 +201,7 @@ export function suggest(raw: any, cap: Capture, o: SuggestOptions = {}): Capture
     const { si, t } = best as { si: number; t: number; d: number };
     const w = wallOf.get(si)!, id = nid(), kindName = op.type;
     const conf = Math.min(op.confidence, 1);
-    const sg: Suggestion = { id, kind: 'opening', action: 'new', label: '', source: [op.src], confidence: conf, data: { floor, wall: w.data.ref ?? w.data.id, newWall: w.action === 'new', kind: kindName, centre: r3(t) }, dims: [] };
+    const sg: Suggestion = { id, kind: 'opening', action: 'new', label: '', source: [op.src], confidence: conf, data: { floor, wall: w.data.ref ?? w.data.id, newWall: w.action === 'new', kind: kindName, centre: r3(t), at: [r3(op.at[0]), r3(op.at[1])] }, dims: [] };
     const h = segHouse.get(si);
     let ex: { ref: string; target: string; width: number; sill: number; height: number; centre: number; door: any } | null = null;
     if (h) {
@@ -189,14 +234,103 @@ export function suggest(raw: any, cap: Capture, o: SuggestOptions = {}): Capture
   const items: any[] = (fl.furniture ?? []).filter((x: any) => isObj(x) && Array.isArray(x.at));
   cap.objects.forEach((ob) => {
     const { type, mapped } = objectType(ob.category), id = nid();
-    const hit = items.find((x) => (x.type === type) && dist(x.at as P2, ob.at) < 0.5);
+    const stairs: any[] = type === 'stair' ? (fl.stairs ?? []).filter((x: any) => isObj(x) && Array.isArray(x.rect)) : [];
+    const hit = type === 'stair' ? stairs.find((x) => dist([(x.rect[0] + x.rect[2]) / 2, (x.rect[1] + x.rect[3]) / 2], ob.at) < 0.5) : items.find((x) => (x.type === type) && dist(x.at as P2, ob.at) < 0.5);
     const conf = ob.confidence;
     const sg: Suggestion = { id, kind: 'object', action: hit ? 'match' : 'new', label: `${hit ? '' : 'new '}${ob.category}${mapped ? '' : ' (no library type: a box)'}`, source: [ob.src], confidence: conf,
-      data: { floor, type, name: ob.category, at: [r3(ob.at[0]), r3(ob.at[1])], rot: r3(ob.rot), size: ob.size[2] ? ob.size.map(r3) : ob.size.slice(0, 2).map(r3), category: ob.category }, dims: [] };
+      data: { floor, type, name: ob.category, at: [r3(ob.at[0]), r3(ob.at[1])], rot: r3(ob.rot), size: ob.size[2] ? ob.size.map(r3) : ob.size.slice(0, 2).map(r3), category: ob.category,
+        ...(type === 'stair' ? { up: 'eswn'[((Math.round((ob.up ?? ob.rot) / 90) % 4) + 4) % 4], ...(o.above ? {} : { rise: r3(ob.size[2]) }) } : {}) }, dims: [] };
     if (!hit) sg.dims.push(mk(`${id}.size`, 'object.size', ob.size[0], null, conf));
     out.push(sg);
   });
-  return { version: 1, file: cap.file, created: (o.now ?? new Date()).toISOString(), threshold, tolerance: tol, floor, alignment: cap.alignment, warnings, suggestions: out };
+  // rooms: closed loops of the tidied walls, named from RoomPlan sections or their objects; a house room under one keeps its name
+  if (o.rooms) {
+    const houseRooms = (fl.rooms ?? []).filter(isObj).map((r: any) => ({ r, polys: roomPolys(r) })).filter((x: any) => x.polys.length);
+    const names = new Set<string>([...(fl.rooms ?? []).filter(isObj).map((r: any) => String(r.name ?? ''))]);
+    const keys = existingIds;
+    for (const f of floors) for (const r of (f.rooms ?? []).filter(isObj)) keys.add(String(r.key ?? r.id ?? ''));
+    const used = new Set<any>();
+    for (const poly of wallLoops(segs)) {
+      const id = nid(), c = centroid(poly), area = r3(polyArea(poly));
+      const { name: want, from: named } = roomName(poly, cap.sections ?? [], cap.objects);
+      const hit = houseRooms.find((x: any) => !used.has(x.r) && x.polys.some((p: P2[]) => inPoly(c, p)));
+      const sg: Suggestion = { id, kind: 'room', action: 'new', label: '', source: [], confidence: Math.min(...segs.filter((s) => poly.some((p) => dist(p, s.from) < 0.05 || dist(p, s.to) < 0.05)).map((s) => s.confidence), 1),
+        data: { floor, points: poly, area, name: want, named }, dims: [] };
+      if (hit) {
+        used.add(hit.r);
+        const key = String(hit.r.key ?? hit.r.id), had = String(hit.r.name ?? key);
+        const hp = hit.polys.length === 1 ? hit.polys[0] : null, harea = hit.polys.reduce((s: number, p: P2[]) => s + Math.abs(polyArea(p)), 0);
+        const same = Math.abs(harea - area) <= tol * 2 && (!hp || (hp.length === poly.length && poly.every((p) => hp.some((q: P2) => dist(p, q) <= tol))));
+        Object.assign(sg.data, { ref: key, name: had, houseArea: r3(harea) });
+        sg.label = `room ${key} (${had})`;
+        if (had !== want && named !== 'default') kept.push(`room ${key}: keeps its name '${had}' (the scan suggests '${want}')`);
+        if (!same) {
+          const lock = [...held(key)].filter((q) => q === 'size' || q === 'area');
+          if (lock.length) kept.push(`room ${key}: ${lock.join(', ')} confirmed in the house; its outline is kept`);
+          else sg.action = 'update';
+        } else sg.action = 'match';
+      } else {
+        let name = want; for (let k = 2; names.has(name); k++) name = `${want} ${k}`;
+        names.add(name);
+        const slug = name.toLowerCase().replace(/[^a-z0-9]+/g, '_').replace(/^_|_$/g, '') || 'room';
+        let key = slug; for (let k = 2; keys.has(key); k++) key = `${slug}_${k}`;
+        keys.add(key);
+        Object.assign(sg.data, { key, name });
+        sg.label = `new room ${name}`;
+      }
+      out.push(sg);
+    }
+  }
+  if (floorSg && floorSg.action === 'match' && !floorSg.dims.length && !o.newFloor) out.splice(out.indexOf(floorSg), 1);
+  return { version: 1, file: cap.file, created: (o.now ?? new Date()).toISOString(), threshold, tolerance: tol, floor, alignment: cap.alignment, warnings, suggestions: out, ...(kept.length ? { kept } : {}) };
+}
+
+/** A house room's outline(s): its points, or each of its rects. */
+function roomPolys(r: any): P2[][] {
+  if (Array.isArray(r.points) && r.points.length >= 3) return [r.points.map((p: any) => [+p[0], +p[1]] as P2)];
+  const rects = Array.isArray(r.rects) ? r.rects : Array.isArray(r.rect) ? [r.rect] : [];
+  return rects.filter((q: any) => Array.isArray(q) && q.length === 4).map(([x0, y0, x1, y1]: number[]) => [[x0, y0], [x1, y0], [x1, y1], [x0, y1]] as P2[]);
+}
+
+/** A capture over one or more storeys (RoomPlan `story`): each storey goes to a house floor, from `o.floor` (or the lowest) up
+ *  the stack; a storey above the top floor becomes a new floor (floor.add). One set, numbered c1.. across them. */
+export function suggestAll(raw: any, cap: Capture, o: SuggestOptions = {}): CaptureSet {
+  const rooms = o.rooms ?? cap.format === 'roomplan';
+  const stories = [...new Set([...cap.walls, ...cap.openings, ...cap.objects].map((x) => x.story ?? 0))].sort((a, b) => a - b);
+  if (stories.length <= 1 && !rooms) return suggest(raw, cap, o);
+  const floors: any[] = Array.isArray(raw?.floors) ? raw.floors : [];
+  const stack = floors.map((f, i) => ({ f, i })).sort((a, b) => (+a.f.z || 0) - (+b.f.z || 0) || a.i - b.i).map((x) => x.f);
+  const want = o.floor ?? cap.floor;
+  let base = want ? stack.findIndex((f) => String(f.id) === want) : 0;
+  if (want && base < 0) throw new Error(`there is no floor '${want}' in the house`);
+  if (stories.length === 1 && !want) base = Math.max(0, stack.findIndex((f) => (f.walls ?? []).length));
+  let doc = raw, set: CaptureSet | null = null, prev: { story: number; z: number; height: number } | null = null;
+  const ids = new Set(floors.map((f) => String(f.id))), taken = new Set<string>();
+  stories.forEach((story, k) => {
+    const part: Capture = { ...cap, walls: cap.walls.filter((w) => (w.story ?? 0) === story), openings: [], objects: cap.objects.filter((x) => (x.story ?? 0) === story),
+      sections: (cap.sections ?? []).filter((x) => (x.story ?? 0) === story), warnings: k ? [] : cap.warnings };
+    // openings keep their wall index into this storey's walls
+    const map = new Map<number, number>(); cap.walls.forEach((w, i) => { if ((w.story ?? 0) === story) map.set(i, map.size); });
+    part.openings = cap.openings.filter((x) => (x.story ?? 0) === story && map.has(x.wall)).map((x) => ({ ...x, wall: map.get(x.wall)! }));
+    let fl = stack[base + k], newFloor: SuggestOptions['newFloor'];
+    if (!fl) {
+      let id = `scan-f${story}`; for (let q = 2; ids.has(id); q++) id = `scan-f${story}-${q}`;
+      // the scan's storey levels give the pitch from the storey below (wall height plus the slab); without them floor.add stacks it
+      const lv = cap.levels, pitch = prev && lv && lv[story] !== undefined && lv[prev.story] !== undefined ? lv[story] - lv[prev.story] : undefined;
+      const z = prev && pitch !== undefined && pitch >= prev.height - 0.005 ? r3(prev.z + pitch) : undefined;
+      if (prev && pitch !== undefined && z === undefined) set?.warnings.push(`storey ${story} is ${r3(pitch)} m above storey ${prev.story}, less than its wall height: stacked on top instead`);
+      ids.add(id); newFloor = { id, name: `Storey ${story + 1}`, ...(z !== undefined ? { z } : {}) };
+      fl = { id, walls: [], rooms: [], furniture: [] };
+      doc = { ...doc, floors: [...(doc.floors ?? []), fl] };
+    }
+    const s = suggest(doc, part, { ...o, floor: String(fl.id), idStart: set ? Math.max(0, ...set.suggestions.map((x) => +x.id.slice(1))) : o.idStart, newFloor, rooms, taken, above: k < stories.length - 1 || !!stack[base + k + 1] });
+    const fs = s.suggestions.find((x) => x.kind === 'floor'), hd = fs?.dims.find((x) => x.what === 'floor.height');
+    const fz = newFloor ? (newFloor.z ?? (prev ? prev.z + prev.height : 0)) : (+fl.z || 0);
+    prev = { story, z: fz, height: hd ? effective(hd) : typeof fl.height === 'number' ? fl.height : (raw.defaults?.height ?? DEFAULTS.height) };
+    if (!set) set = { ...s, floors: [s.floor] };
+    else { set.suggestions.push(...s.suggestions); set.warnings.push(...s.warnings); set.floors!.push(s.floor); if (s.kept) set.kept = [...(set.kept ?? []), ...s.kept]; }
+  });
+  return set!;
 }
 
 // ---- values, ops ---------------------------------------------------------------------------------------
@@ -237,8 +371,22 @@ export function opsOf(s: Suggestion): Record<string, unknown>[] {
     if (O && Math.abs(effective(O) - O.model!) > 0.005) ops.push({ op: 'opening.move', opening: D.existing, centre: effective(O) });
     return ops;
   }
+  if (s.kind === 'floor') {
+    const H = dimOf(s, 'floor.height'), h = H ? effective(H) : undefined;
+    if (s.action === 'new') return [{ op: 'floor.add', id: D.floor, name: D.name, ...(D.z !== undefined ? { z: D.z } : {}), ...(h !== undefined ? { height: h } : {}) }];
+    return h !== undefined && H!.model !== null && Math.abs(h - H!.model) > 0.005 ? [{ op: 'floor.set', floor: D.floor, height: h }] : [];
+  }
+  if (s.kind === 'room') {
+    if (s.action === 'new') return [{ op: 'room.add', floor: D.floor, key: D.key, name: D.name, points: D.points }];
+    return [{ op: 'room.reshape', floor: D.floor, room: D.ref, points: D.points }];
+  }
   const size = [...(D.size as number[])]; const Z = dimOf(s, 'object.size');
   if (Z) size[0] = effective(Z);
+  if (D.type === 'stair') {
+    const [w, d] = size, a = (D.rot as number) * Math.PI / 180, hx = (Math.abs(Math.cos(a)) * w + Math.abs(Math.sin(a)) * d) / 2, hy = (Math.abs(Math.sin(a)) * w + Math.abs(Math.cos(a)) * d) / 2;
+    const [x, y] = D.at as P2;
+    return [{ op: 'stair.add', floor: D.floor, rect: [r3(x - hx), r3(y - hy), r3(x + hx), r3(y + hy)], up: D.up, ...(D.rise ? { rise: D.rise } : {}) }];
+  }
   return [{ op: 'item.add', floor: D.floor, type: D.type, name: D.name, at: D.at, rot: D.rot, size }];
 }
 /** The certainty marks (#362) a suggestion leaves on the house once adopted: dimensions a person confirmed (`capture confirm`
@@ -297,4 +445,65 @@ export function syncMeasurements(set: CaptureSet, session: Session, now = new Da
     if (m) { d.confirmed = { by: 'measurement', value: r3(m.value), at: now.toISOString() }; done.push(d); }
   }
   return done;
+}
+
+// ---- re-import over an earlier capture (#389) -----------------------------------------------------------
+
+export interface CaptureChange { id: string; kind: Suggestion['kind']; label: string; change: 'new' | 'gone' | 'changed'; detail: string; was?: string }
+const mid = (s: Suggestion): P2 | null => {
+  const D = s.data;
+  if (s.kind === 'wall') return [(D.from[0] + D.to[0]) / 2, (D.from[1] + D.to[1]) / 2];
+  if (s.kind === 'room') return centroid(D.points);
+  if (Array.isArray(D.at)) return D.at as P2;
+  return null;
+};
+/** How far apart two suggestions of the same kind are (Infinity: not the same element). */
+function gap(a: Suggestion, b: Suggestion): number {
+  if (a.kind !== b.kind || a.data.floor !== b.data.floor) return Infinity;
+  if (a.kind === 'floor') return 0;
+  if (a.kind === 'wall') {
+    if (angleDiff(a.data.from, a.data.to, b.data.from, b.data.to) > 10) return Infinity;
+    const p = along(a.data.from, a.data.to, mid(b)!);
+    return p.d <= 0.6 && p.t > -0.3 && p.t < p.len + 0.3 ? p.d + Math.abs(dist(a.data.from, a.data.to) - dist(b.data.from, b.data.to)) / 10 : Infinity;
+  }
+  if (a.kind === 'room' && a.data.ref && a.data.ref === b.data.ref) return 0;
+  if (a.kind === 'opening' && a.data.kind !== b.data.kind) return Infinity;
+  if (a.kind === 'object' && a.data.type !== b.data.type) return Infinity;
+  const p = mid(a), q = mid(b);
+  if (!p || !q) return Infinity;
+  const d = dist(p, q);
+  return d <= (a.kind === 'room' ? 1.5 : 0.75) ? d : Infinity;
+}
+/** Compare a new capture set with an earlier one of the same place: what moved, changed, appeared or went. A person's
+ *  confirmation in the earlier set carries over to the same dimension when the scan's value stayed within the tolerance. */
+export function diffSets(old: CaptureSet, nu: CaptureSet): { changes: CaptureChange[]; carried: string[] } {
+  const pairs: [number, number, number][] = [];
+  nu.suggestions.forEach((s, i) => old.suggestions.forEach((t, k) => { const g = gap(s, t); if (g < Infinity) pairs.push([g, i, k]); }));
+  pairs.sort((a, b) => a[0] - b[0]);
+  const of = new Map<number, number>(), took = new Set<number>();
+  for (const [, i, k] of pairs) if (!of.has(i) && !took.has(k)) { of.set(i, k); took.add(k); }
+  const changes: CaptureChange[] = [], carried: string[] = [], tol = nu.tolerance;
+  nu.suggestions.forEach((s, i) => {
+    const k = of.get(i);
+    if (k === undefined) { changes.push({ id: s.id, kind: s.kind, label: s.label, change: 'new', detail: 'not in the earlier capture' }); return; }
+    const t = old.suggestions[k], bits: string[] = [];
+    if (s.kind === 'wall') {
+      const m = Math.max(Math.min(dist(s.data.from, t.data.from), dist(s.data.from, t.data.to)), Math.min(dist(s.data.to, t.data.to), dist(s.data.to, t.data.from)));
+      if (m > 0.005) bits.push(`an end moved ${showLength(m)}`);
+    }
+    if (s.kind === 'object' || s.kind === 'opening') { const m = dist(mid(s)!, mid(t)!); if (m > 0.005) bits.push(`moved ${showLength(m)}`); }
+    if (s.kind === 'room') {
+      if (Math.abs(s.data.area - t.data.area) > 0.01) bits.push(`area ${showArea(t.data.area)} → ${showArea(s.data.area)}`);
+      if (s.data.name !== t.data.name && !s.data.ref) bits.push(`name '${t.data.name}' → '${s.data.name}'`);
+    }
+    for (const d of s.dims) {
+      const e = t.dims.find((x) => x.what === d.what);
+      if (!e) continue;
+      if (Math.abs(d.value - e.value) > 0.005) bits.push(`${d.what.split('.')[1]} ${showLength(e.value)} → ${showLength(d.value)}`);
+      if (e.confirmed && !d.confirmed && Math.abs(d.value - e.value) <= tol) { d.confirmed = { ...e.confirmed }; carried.push(`${d.id} (was ${e.id}) ${e.confirmed.by} ${showLength(e.confirmed.value)}`); }
+    }
+    if (bits.length) changes.push({ id: s.id, kind: s.kind, label: s.label, change: 'changed', detail: bits.join(', '), was: t.id });
+  });
+  old.suggestions.forEach((t, k) => { if (!took.has(k)) changes.push({ id: t.id, kind: t.kind, label: t.label, change: 'gone', detail: 'in the earlier capture, not in this one' }); });
+  return { changes, carried };
 }

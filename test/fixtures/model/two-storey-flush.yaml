@@ -1,0 +1,25 @@
+house: Tiny
+site: {ground: false}
+floors:
+  - id: ground
+    z: 0
+    height: 2.5
+    walls:
+      - {from: [0, 0], to: [5, 0], outer: true}
+      - {from: [5, 0], to: [5, 4], outer: true}
+      - {from: [5, 4], to: [0, 4], outer: true}
+      - {from: [0, 4], to: [0, 0], outer: true}
+      - {from: [2, 0], to: [2, 4]}
+      - {from: [2, 2], to: [5, 2]}
+    rooms:
+      - {key: a, name: A, rects: [[0, 0, 5, 4]], floor: wood_floor}
+  - id: upper
+    z: 2.5
+    height: 2.5
+    walls:
+      - {from: [0, 0], to: [5, 0], outer: true}
+      - {from: [5, 0], to: [5, 4], outer: true}
+      - {from: [5, 4], to: [0, 4], outer: true}
+      - {from: [0, 4], to: [0, 0], outer: true}
+    rooms:
+      - {key: b, name: B, rects: [[0, 0, 5, 4]], floor: wood_floor}
