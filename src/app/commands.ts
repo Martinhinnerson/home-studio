@@ -13,6 +13,7 @@ import * as roofWinOps from '../core/ops/roofwin.ts';
 import * as balconyOps from '../core/ops/balcony.ts';
 import * as electricalOps from '../core/ops/electrical.ts';
 import * as dimensionOps from '../core/ops/dimension.ts';
+import { DIMENSION_EDIT_ROW, dimensionEdit } from '../core/ops/dimension-edit.ts';
 import * as blockOps from '../core/ops/block.ts';
 import * as gardenOps from '../core/ops/garden.ts';
 import * as plantingOps from '../core/ops/planting.ts';
@@ -106,7 +107,7 @@ export type EditCommand = Base & (
   | { op: 'balcony.add' | 'balcony.set' | 'balcony.delete'; floor?: string; balcony?: string; [field: string]: unknown }
   | { op: 'electrical.add' | 'electrical.set' | 'electrical.delete' | 'circuit.add' | 'circuit.set' | 'circuit.delete' | 'circuit.assign' | 'circuit.link' | 'circuit.unlink'; [field: string]: unknown }
   | { op: 'block.add' | 'block.set' | 'block.delete'; floor?: string; block?: string; [field: string]: unknown }
-  | { op: 'dimension.add' | 'dimension.set' | 'dimension.remove'; [field: string]: unknown }
+  | { op: 'dimension.add' | 'dimension.set' | 'dimension.remove' | 'dimension.edit'; [field: string]: unknown }
   | { op: 'material.add' | 'material.set'; id: string; [field: string]: unknown }
   | { op: 'material.delete'; id: string; replace_with?: string }
   | { op: 'material.replace'; from: unknown; to: string; scope?: unknown; surfaces?: unknown; preview?: boolean }
@@ -181,6 +182,7 @@ export const COMMANDS: { op: string; fields: string[]; summary: string; example:
   ...balconyOps.BALCONY_COMMANDS,
   ...electricalOps.ELECTRICAL_COMMANDS,
   ...dimensionOps.DIMENSION_COMMANDS,
+  DIMENSION_EDIT_ROW,   // #208
   ...blockOps.BLOCK_COMMANDS,
   ...gardenOps.GARDEN_COMMANDS,
   ...plantingOps.PLANTING_COMMANDS,
@@ -748,6 +750,7 @@ class Run {
         push(c.op, r.change);
         return;
       }
+      case 'dimension.edit': return push(c.op, dimensionEdit(doc, c, this));   // #208
       case 'dimension.add': case 'dimension.set': case 'dimension.remove': {   // #227
         push(c.op, dimensionOps.dimensionCommand(doc, c, this));
         return;
