@@ -2659,6 +2659,12 @@
     }}}
    }}
   },
+  "inspect": {
+   "type": "object",
+   "description": "the inspection tour (home-studio tour, H10 #269)",
+   "additionalProperties": false,
+   "properties": {"ignore": {"type": "array", "items": {"type": "string"}, "description": "findings to leave out: refs, places, finding keys or detector names"}}
+  },
   "ha_entities": {
    "type": "object",
    "description": "opt-in model-derived Home Assistant sensors (K8, #285); default none. Which values Studio computes for the HA integration",

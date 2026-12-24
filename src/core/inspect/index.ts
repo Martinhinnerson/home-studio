@@ -1,0 +1,69 @@
+// H10 (#269) · The inspection tour: every geometric defect detector over a house, ranked by severity × size, with
+// repeats folded into one finding ("and 5 similar") and an ignore list (`--ignore`, the house's `inspect: {ignore}`).
+// Pure: a normalized house in, findings out. The CLI (cli/tour.ts) frames and renders a thumbnail of each.
+import type { House } from '../spec.ts';
+import type { BodyOptions } from '../../geom/clearance.ts';
+import { itemFindings } from './items.ts';
+import { stairFindings } from './stairs.ts';
+import { terrainFindings } from './terrain.ts';
+import { surfaceFindings } from './surfaces.ts';
+import type { Detector, Finding } from './types.ts';
+
+export type { Finding, Detector, InspectSeverity, Box3 } from './types.ts';
+export const DETECTORS: Detector[] = ['floating', 'clipping', 'stairs', 'terrain', 'surfaces'];
+
+export interface InspectOptions extends BodyOptions {
+  /** refs, ids, places, finding keys or detector names to leave out */
+  ignore?: readonly string[];
+  /** the most findings to return (after folding repeats) */
+  max?: number;
+}
+
+export interface InspectReport {
+  version: 1;
+  counts: { high: number; medium: number; low: number; total: number; ignored: number; folded: number };
+  findings: Finding[];
+  /** more findings than --max */
+  truncated?: number;
+}
+
+/** The house's own ignore list: `inspect: {ignore: [...]}`. */
+export function houseIgnore(raw: unknown): string[] {
+  const v = (raw as { inspect?: { ignore?: unknown } } | null)?.inspect?.ignore;
+  return Array.isArray(v) ? v.filter((x): x is string => typeof x === 'string') : [];
+}
+
+const ignored = (f: Finding, list: Set<string>) =>
+  list.has(f.detector) || list.has(f.key) || list.has(f.ref) || (!!f.place && list.has(f.place)) || f.ids.some(i => list.has(i));
+
+export function inspectHouse(house: House, opts: InspectOptions = {}): InspectReport {
+  const all = [...itemFindings(house, opts), ...stairFindings(house), ...terrainFindings(house), ...surfaceFindings(house)];
+  const seen = new Set<string>();
+  const unique = all.filter(f => !seen.has(f.key) && !!seen.add(f.key));
+  const skip = new Set(opts.ignore ?? []);
+  const kept = unique.filter(f => !ignored(f, skip));
+  kept.sort((a, b) => b.score - a.score || (a.key < b.key ? -1 : a.key > b.key ? 1 : 0));
+  // repeats: the first (worst) of each group stands for the rest
+  const lead = new Map<string, Finding>(), out: Finding[] = [];
+  let folded = 0;
+  for (const f of kept) {
+    const g = f.group && lead.get(f.group);
+    if (g) {
+      g.similar ??= { count: 0, refs: [] };
+      g.similar.count++; g.similar.refs.push(f.ref); folded++;
+      continue;
+    }
+    const copy = { ...f };
+    if (f.group) lead.set(f.group, copy);
+    out.push(copy);
+  }
+  for (const f of out) if (f.similar) f.reason += ` (and ${f.similar.count} similar)`;
+  const n = (s: Finding['severity']) => out.filter(f => f.severity === s).length;
+  const max = opts.max ?? Infinity;
+  return {
+    version: 1,
+    counts: { high: n('high'), medium: n('medium'), low: n('low'), total: out.length, ignored: unique.length - kept.length, folded },
+    findings: out.slice(0, max),
+    ...(out.length > max ? { truncated: out.length - max } : {}),
+  };
+}

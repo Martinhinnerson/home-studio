@@ -1,0 +1,76 @@
+// H10 (#269) · the inspection tour's detectors, ranking, folding of repeats and ignore lists (no Chrome: the
+// thumbnails are tested in test/browser/inspect-tour.ts).
+import { expect, test } from 'bun:test';
+import { readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
+import { parse } from 'yaml';
+import { loadHouse } from '../src/core/index.ts';
+import { houseIgnore, inspectHouse } from '../src/core/inspect/index.ts';
+import { runTour } from '../src/cli/tour.ts';
+
+const fx = (name: string) => resolve(import.meta.dir, 'fixtures/inspect', name);
+const load = (file: string, text = readFileSync(file, 'utf8')) => {
+  const l = loadHouse(text, { lenient: true });
+  expect(l.problems).toEqual([]);
+  return l.house;
+};
+
+test('each seeded defect is found exactly once, with the right reference', () => {
+  const r = inspectHouse(load(fx('defects.yaml')));
+  const by = (d: string) => r.findings.filter(f => f.detector === d).map(f => f.ref);
+  expect(by('floating')).toEqual(['stool']);
+  expect(by('clipping')).toEqual(['crate-a']);
+  expect(by('stairs')).toEqual(['ground.stairs[0]']);
+  expect(by('terrain')).toEqual(['upper/annex']);
+  expect(by('surfaces')).toEqual(['ground/hall']);
+  expect(r.findings.length).toBe(5);
+  const clip = r.findings.find(f => f.detector === 'clipping')!;
+  expect(clip.ids).toEqual(['crate-a', 'crate-b']);
+  expect(clip.place).toBe('ground.furniture[1]');
+  for (const f of r.findings) {
+    expect(f.severity).toBe('high');
+    expect(f.reason).not.toContain('\n');
+    expect(f.box[3]).toBeGreaterThanOrEqual(f.box[0]);
+    expect(f.box[5]).toBeGreaterThan(f.box[2]);
+  }
+  // ranked: severity x size, worst first
+  expect(r.findings.map(f => f.score)).toEqual([...r.findings.map(f => f.score)].sort((a, b) => b - a));
+});
+
+test('a clean example house has no high-severity finding', () => {
+  const r = inspectHouse(load(resolve(import.meta.dir, '../examples/hillside-house/house.yaml')));
+  expect(r.findings.filter(f => f.severity === 'high')).toEqual([]);
+});
+
+test('six identical floating chairs fold into one finding', () => {
+  const r = inspectHouse(load(fx('chairs.yaml')));
+  expect(r.findings.length).toBe(1);
+  expect(r.findings[0]).toMatchObject({ detector: 'floating', similar: { count: 5 } });
+  expect(r.findings[0].reason).toContain('and 5 similar');
+  expect([r.findings[0].ref, ...r.findings[0].similar!.refs].sort()).toEqual(['chair-1', 'chair-2', 'chair-3', 'chair-4', 'chair-5', 'chair-6']);
+  expect(r.counts.folded).toBe(5);
+});
+
+test('ignore lists: by ref, by detector and the house\'s own inspect: {ignore}', () => {
+  const house = load(fx('defects.yaml'));
+  const r = inspectHouse(house, { ignore: ['stool', 'stairs', 'crate-b'] });
+  expect(r.findings.map(f => f.detector).sort()).toEqual(['surfaces', 'terrain']);
+  expect(r.counts.ignored).toBe(3);
+  const text = readFileSync(fx('chairs.yaml'), 'utf8') + 'inspect: {ignore: [floating]}\n';
+  expect(houseIgnore(parse(text))).toEqual(['floating']);
+  expect(inspectHouse(load('', text), { ignore: houseIgnore(parse(text)) }).findings).toEqual([]);
+});
+
+test('the CLI text run: ranked lines, --max, exit 2 on a high finding', async () => {
+  const lines: string[] = [];
+  const log = console.log;
+  console.log = (s: string) => lines.push(s);
+  try {
+    expect(await runTour([fx('defects.yaml'), '--no-images', '--json', '--max', '2'])).toBe(2);
+    expect(await runTour([fx('chairs.yaml'), '--ignore', 'chair-1,chair-2,chair-3,chair-4,chair-5,chair-6'])).toBe(0);
+  } finally { console.log = log; }
+  const j = JSON.parse(lines[0]);
+  expect(j.findings.length).toBe(2);
+  expect(j.truncated).toBe(3);
+  expect(lines[1]).toStartWith('0 finding(s)');
+});

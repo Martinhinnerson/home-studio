@@ -1,0 +1,48 @@
+# Fictional cabin with one seeded defect of each kind the inspection tour (H10, #269) finds:
+#   floating  stool       hangs 50 cm above the floor in the middle of the room
+#   clipping  crate-a/b   two crates pushed 30 cm into each other
+#   stairs    ground.stairs[0]  climbs 2.5 m, the upper floor is 3.2 m up
+#   terrain   upper/annex the hill rises through the annex's floor (the ground is cut only under the lowest floor)
+#   surfaces  ground/hall the south wall leaves a 1.2 m slot with no opening
+house: Seeded cabin
+site:
+  grade: 0
+  plot: [-6, -6, 18, 12]
+  ground: grass
+  roofs:
+    - {name: Roof, type: flat, rect: [0, 0, 12, 6], pitch: 0, overhang: 0.2, floor: upper}
+  terrain:
+    corners: [0, 0, 0, 0]
+    step: 0.5
+    lines:
+      - {name: Hill, points: [[8.6, 0.4], [11.4, 0.4], [11.4, 5.6], [8.6, 5.6]], closed: true, flat: true, h: 4.0}
+floors:
+  - id: ground
+    z: 0
+    height: 3.0
+    walls:
+      - {from: [0, 0], to: [3, 0]}
+      - {from: [4.2, 0], to: [8, 0]}
+      - {from: [8, 0], to: [8, 6]}
+      - {from: [8, 6], to: [0, 6]}
+      - {from: [0, 6], to: [0, 0]}
+    rooms:
+      - {key: hall, name: Hall, rects: [[0, 0, 8, 6]], floor: wood_floor}
+    stairs:
+      - {rect: [6.6, 3, 7.6, 5.8], up: n, rise: 2.5}
+    furniture:
+      - {id: stool, type: box, name: Stool, at: [2, 3], size: [0.4, 0.4, 0.45], z: 0.5}
+      - {id: crate-a, type: box, name: Crate A, at: [4.5, 3.5], size: [0.8, 0.8, 0.6]}
+      - {id: crate-b, type: box, name: Crate B, at: [5.0, 3.5], size: [0.8, 0.8, 0.6]}
+  - id: upper
+    z: 3.2
+    height: 2.6
+    walls:
+      - {from: [0, 0], to: [12, 0]}
+      - {from: [12, 0], to: [12, 6]}
+      - {from: [12, 6], to: [0, 6]}
+      - {from: [0, 6], to: [0, 0]}
+      - {from: [8, 0], to: [8, 6], outer: false}
+    rooms:
+      - {key: loft, name: Loft, rects: [[0, 0, 8, 6]], floor: wood_floor}
+      - {key: annex, name: Annex, rects: [[8, 0, 12, 6]], floor: wood_floor}

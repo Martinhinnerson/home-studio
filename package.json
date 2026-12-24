@@ -47,6 +47,7 @@
     "test:tasks": "bun test/browser/tasks.ts",
     "test:annotations": "bun test/browser/annotations.ts",
     "test:cutaway": "bun test/browser/cutaway.ts",
+    "test:inspect-tour": "bun test/browser/inspect-tour.ts",
     "test:materials": "bun test/browser/materials.ts",
     "test:badmat": "bun test/browser/badmat.ts",
     "test:house-panel": "bun test/browser/house-panel.ts",

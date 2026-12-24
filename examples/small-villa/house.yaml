@@ -217,7 +217,7 @@ floors:
       - {type: chair, at: [7.05, 1.98], rot: 180, name: Dining chair 3}
       - {type: chair, at: [7.95, 1.98], rot: 180, name: Dining chair 4}
       # hall: coat stand, a bench and a doormat
-      - {type: box, model: coatRackStanding, at: [6.2, 7.75], size: [0.45, 0.45, 1.75], name: Coat stand}
+      - {type: box, model: coatRackStanding, at: [6.2, 7.63], size: [0.4, 0.4, 1.75], name: Coat stand}
       - {type: box, model: benchCushion, at: [6.22, 6.95], rot: 90, size: [0.95, 0.38, 0.46], frame: oak, fabric: fabric, name: Hall bench}
       - {type: rug, model: rugDoormat, at: [5.1, 7.7], size: [0.95, 0.55, 0.01], frame: "#6b5a48", fabric: "#6b5a48", soft: "#6b5a48", name: Doormat}
       # office: desk under the window with a screen, bookcase, reading chair
@@ -321,7 +321,7 @@ floors:
       - {type: plant, at: [0.45, 0.45], r: 0.2}
       # kids' room: bed, desk, toys, a round rug and a bean bag
       - {type: rug, model: rugRound, at: [7.3, 2.3], size: [1.7, 1.7, 0.01], frame: "#9cc3e4", fabric: "#9cc3e4", soft: "#9cc3e4", name: Round rug}
-      - {type: bed, at: [9.0, 3.95], rot: 90, size: [0.9, 2.0], bedding: "#cfe3f2", fabric: "#f2c14e"}
+      - {type: bed, at: [8.84, 3.95], rot: 90, size: [0.9, 2.0], bedding: "#cfe3f2", fabric: "#f2c14e"}
       - {type: box, model: bear, at: [9.45, 3.95], rot: 90, z: 0.5, size: [0.3, 0.2, 0.35], frame: "#a7744a", fabric: "#a7744a", soft: "#e8d9c0", name: Teddy bear}
       - {type: desk, at: [7.6, 0.45], size: [1.2, 0.6, 0.74]}
       - {type: chair, model: chairDesk, at: [7.6, 1.05], rot: 180, size: [0.55, 0.55, 0.9], fabric: "#e07a5f", name: Kids desk chair}

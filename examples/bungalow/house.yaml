@@ -232,7 +232,7 @@ floors:
       - {type: chair, at: [6.75, 0.75], name: Dining chair 2}
       - {type: chair, at: [5.85, 2.05], rot: 180, name: Dining chair 3}
       - {type: chair, at: [6.75, 2.05], rot: 180, name: Dining chair 4}
-      - {type: plant, at: [11.0, 0.9], r: 0.25}
+      - {type: plant, at: [10.5, 1.2], r: 0.25}
       - {type: bookcase, at: [4.75, 4.2], rot: 90, size: [1.6, 0.35, 2.0]}
       # kitchen: an L of cabinets with a table by the window
       - {type: kitchen, at: [11.55, 7.2], rot: 90, size: [3.2, 0.62], material: cabinet_green, name: Kitchen east}
@@ -245,8 +245,8 @@ floors:
       - {type: rug, model: rugDoormat, at: [5.6, 8.65], size: [0.95, 0.55, 0.01], frame: "#6b5a48", fabric: "#6b5a48", soft: "#6b5a48", name: Doormat}
       # bedrooms and the bathroom
       - {type: bed, at: [2.25, 7.5], rot: 180, size: [1.6, 2.0], name: Double bed}
-      - {type: wardrobe, at: [0.35, 6.2], rot: -90, size: [1.2, 0.6, 2.1]}
-      - {type: bed, at: [1.0, 1.4], rot: 90, size: [0.9, 2.0], bedding: "#c8d7e6", name: Single bed}
+      - {type: wardrobe, at: [0.46, 6.2], rot: -90, size: [1.2, 0.6, 2.1]}
+      - {type: bed, at: [1.16, 1.4], rot: 90, size: [0.9, 2.0], bedding: "#c8d7e6", name: Single bed}
       - {type: desk, at: [3.6, 0.5], size: [1.2, 0.6], material: white}
       - {type: chair, model: chairDesk, at: [3.6, 1.1], rot: 180, size: [0.6, 0.6, 1.0], name: Desk chair}
       - {type: toilet, at: [0.45, 4.0], rot: -90}

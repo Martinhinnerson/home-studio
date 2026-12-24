@@ -54,6 +54,7 @@ const USAGE = `usage:
   home-studio completeness <house.yaml> --snapshot f.json [--json]  (how complete the model is as a twin of the home; ha: none marks uninstrumented)
   home-studio related <house.yaml> <id|name> [--snapshot f.json] [--json]  (physical, logical and automation neighbours of a room, thing, entity or device)
   home-studio health  <house.yaml> [--snapshot f] [--since REV] [--json]
+  home-studio tour    <house.yaml> [-o DIR] [--json] [--max N] [--ignore ids] [--no-images]  (ranked defects with thumbnails)
   home-studio troubleshoot <house.yaml> --snapshot f.json [--json]  (unavailable/stale/low-battery devices: where, observations, likely causes)
   home-studio views <house.yaml> list | export-path <id> [--fps 30] [--json]  (saved views and walkthrough keyframes, views --help)
   home-studio annotations <house.yaml> [list|show <id>] [--all] [--json]  (the owner's circles, arrows and notes with their targets, annotations --help)
@@ -176,6 +177,7 @@ async function main() {
   if (cmd === 'drift') { process.exitCode = await (await import('./drift.ts')).runDrift(rest); return; }
   if (cmd === 'completeness') { process.exitCode = await (await import('./completeness.ts')).runCompleteness(rest); return; }
   if (cmd === 'related') { process.exitCode = await (await import('./related.ts')).runRelated(rest); return; }
+  if (cmd === 'tour') { process.exitCode = await (await import('./tour.ts')).runTour(rest); return; }
   if (cmd === 'health') { process.exitCode = await (await import('./health.ts')).runHealth(rest); return; }
   if (cmd === 'playback') { process.exitCode = await (await import('./playback.ts')).runPlayback(rest); return; }
   if (cmd === 'investigate') { process.exitCode = await (await import('./investigate.ts')).runInvestigate(rest); return; }

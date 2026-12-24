@@ -1,0 +1,20 @@
+# Fictional room with six identical chairs all floating 40 cm up (one finding, "and 5 similar") and one table.
+house: Chair row
+site: {ground: false, roofs: [{name: Roof, type: flat, rect: [0, 0, 8, 5], pitch: 0, overhang: 0}]}
+floors:
+  - id: main
+    z: 0
+    walls:
+      - {from: [0, 0], to: [8, 0]}
+      - {from: [8, 0], to: [8, 5]}
+      - {from: [8, 5], to: [0, 5]}
+      - {from: [0, 5], to: [0, 0]}
+    rooms:
+      - {key: hall, name: Hall, rects: [[0, 0, 8, 5]]}
+    furniture:
+      - {id: chair-1, type: chair, at: [1.5, 2.5], size: [0.45, 0.5, 0.9], z: 0.4}
+      - {id: chair-2, type: chair, at: [2.5, 2.5], size: [0.45, 0.5, 0.9], z: 0.4}
+      - {id: chair-3, type: chair, at: [3.5, 2.5], size: [0.45, 0.5, 0.9], z: 0.4}
+      - {id: chair-4, type: chair, at: [4.5, 2.5], size: [0.45, 0.5, 0.9], z: 0.4}
+      - {id: chair-5, type: chair, at: [5.5, 2.5], size: [0.45, 0.5, 0.9], z: 0.4}
+      - {id: chair-6, type: chair, at: [6.5, 2.5], size: [0.45, 0.5, 0.9], z: 0.4}
