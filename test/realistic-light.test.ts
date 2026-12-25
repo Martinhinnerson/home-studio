@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'bun:test';
 import { loadHouse } from '../src/core/index.ts';
-import { daylight, houseLamps, lampLevel, lampSources, plainReason, type Lamp, LOWEST_LIGHT, MAX_LIGHTS } from '../src/app/realistic-light.ts';
+import { daylight, houseLamps, lampLevel, lampSources, plainReason, sunKey, type Lamp, LOWEST_LIGHT, MAX_LIGHTS } from '../src/app/realistic-light.ts';
 
 describe('the light of a time of day', () => {
   const noon = daylight({ elevation: 45, azimuth: 180 }), night = daylight({ elevation: -30, azimuth: 0 });
@@ -23,6 +23,57 @@ describe('the light of a time of day', () => {
   test('round sunset the light is warm', () => {
     const low = daylight({ elevation: 3, azimuth: 270 }).sun.color;
     expect(low[0]).toBeGreaterThan(low[2] * 1.5);
+  });
+});
+
+describe('the weather', () => {
+  const at = { elevation: 40, azimuth: 180 };
+  const light = (weather: 'clear' | 'cloudy') => daylight(at, 0, weather);
+  test('a clear sky is the light without weather', () => {
+    expect(light('clear')).toEqual(daylight(at));
+    expect(light('clear').sun.intensity).toBe(3);
+    expect(light('clear').hemi.intensity).toBe(0.5);
+  });
+  test('cloud dims the sun, lifts the sky light and greys the sky, as Render does', () => {
+    for (const weather of ['cloudy'] as const) {
+      const l = light(weather);
+      expect(l.sun.intensity).toBeCloseTo(3 * (1 - 0.8 * 0.9), 5);
+      expect(l.fill).toBeCloseTo(0.5 * (1 - 0.4 * 0.9), 5);
+      expect(l.hemi.intensity).toBeCloseTo(0.5 * (1 + 0.35 * 0.9), 5);
+      expect(l.skyTop).not.toBe(light('clear').skyTop);
+      expect(l.lamps).toBe(0);
+      expect(l.dir).toEqual(light('clear').dir);
+    }
+  });
+  test('an overcast sunset is less warm', () => {
+    const warm = (w: 'clear' | 'cloudy') => { const c = daylight({ elevation: 3, azimuth: 270 }, 0, w).sun.color; return c[0] - c[2]; };
+    expect(warm('cloudy')).toBeLessThan(warm('clear'));
+  });
+  test('a night keeps its own dim light', () => {
+    const night = { elevation: -30, azimuth: 0 };
+    expect(daylight(night, 0, 'cloudy').sun.intensity).toBe(daylight(night).sun.intensity);
+    expect(daylight(night, 0, 'cloudy').skyTop).toBe(daylight(night).skyTop);
+  });
+});
+
+describe('when the hours of sun are worked out again', () => {
+  const place = { latitude: 59, longitude: 18, timeZone: 'Europe/Stockholm' };
+  const house = (offset = 1, extra = '') => loadHouse(`house: K
+floors:
+  - id: main
+    z: 0
+    walls: [{from: [0, 0], to: [6, 0], outer: true, openings: [{type: window, offset: ${offset}, width: 1}]}]
+    ${extra}
+`, { dir: '.' }).house;
+  const key = (h = house(), date = '2026-06-15', at = place) => sunKey(h, date, at);
+  test('for another date, place, window or roof, not for furniture or lamps', () => {
+    expect(key(house(1, 'furniture: [{type: chair, at: [2, 2]}]\n    lamps: [{kind: ceiling, at: [1, 1]}]'))).toBe(key());
+    expect(key(house(2))).not.toBe(key());
+    expect(key(house(), '2026-06-16')).not.toBe(key());
+    expect(key(house(), '2026-06-15', { ...place, latitude: 60 })).not.toBe(key());
+    const turned = house();
+    turned.site.geo = { ...turned.site.geo, north: 90 } as typeof turned.site.geo;
+    expect(key(turned)).not.toBe(key());
   });
 });
 

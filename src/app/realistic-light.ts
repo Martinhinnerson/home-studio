@@ -4,9 +4,11 @@
 import { sunVector, type SunPos } from '../core/solar.ts';
 import type { House } from '../core/spec.ts';
 import { buildLamp } from '../geom/lamps.ts';
+import { roofFaces } from '../geom/roof.ts';
 import { Materials } from '../geom/materials.ts';
 import type { Light } from './look.ts';
 import type { Bound } from './realistic-rooms.ts';
+import { WX, SKY_GREY, cloudLight } from '../viewer/weather.ts';
 
 type RGB = [number, number, number];
 type P3 = [number, number, number];
@@ -30,10 +32,17 @@ export interface Daylight extends Omit<Light, 'sky'> {
   lamps: number;
 }
 
-/** The light for the sun at `pos`, with the house's +y axis at compass bearing `north`. */
-export function daylight(pos: SunPos, north = 0): Daylight {
+/** The skies to choose from. Rain and snow are Render's: here nothing falls or settles, so they would look as cloudy does. */
+export const SKIES = ['clear', 'cloudy'] as const;
+export type Sky = (typeof SKIES)[number];
+
+/** The light for the sun at `pos`, with the house's +y axis at compass bearing `north`. Cloud dims
+ *  the sun and greys the sky light and the sky, by the viewer's numbers (viewer/weather.ts). */
+export function daylight(pos: SunPos, north = 0, weather: Sky = 'clear'): Daylight {
   const el = pos.elevation;
-  const day = smooth(-6, 10, el), gold = smooth(-6, -1, el) * (1 - smooth(4, 16, el));
+  const [clouds = 0, rain = 0, , fog = 0] = weather === 'clear' ? [] : WX[weather]!;
+  const cloud = cloudLight(clouds);
+  const day = smooth(-6, 10, el), gold = smooth(-6, -1, el) * (1 - smooth(4, 16, el)) * (1 - 0.85 * Math.min(1, clouds + fog + rain));
   let dir: P3;
   if (el > -1) {
     const [x, y, z] = sunVector({ azimuth: pos.azimuth, elevation: Math.max(LOWEST_LIGHT, el) }, north);
@@ -41,17 +50,18 @@ export function daylight(pos: SunPos, north = 0): Daylight {
   } else dir = [0.3, 0.9, 0.3];                              // a faint glow of the sky from high up
   const up = smooth(-1, 8, el);
   const sunColor = mix(mix([0.68, 0.78, 1], [1, 0.95, 0.87], up), [1, 0.62, 0.36], 0.8 * gold);
-  const skyColor = (dayColor: number, night: number, dusk: number) =>
-    '#' + mix(mix(hex(night), hex(dayColor), day), hex(dusk), 0.7 * gold).map((v) => Math.round(v * 255).toString(16).padStart(2, '0')).join('');
+  const skyColor = (dayColor: number, grey: number, night: number, dusk: number) =>
+    '#' + mix(mix(hex(night), mix(hex(dayColor), hex(grey), clouds), day), hex(dusk), 0.7 * gold).map((v) => Math.round(v * 255).toString(16).padStart(2, '0')).join('');
   return {
     dir,
-    sun: { color: sunColor, intensity: el > -1 ? Math.max(3 * up, 1.6 * gold, 0.2) : 0.25 },
-    hemi: { sky: mix([0.45, 0.56, 0.95], mix([0.88, 0.92, 1], [1, 0.8, 0.72], 0.5 * gold), day), ground: hex(0x8a8478), intensity: lerp(0.3, 0.5, day) },
-    fill: 0.5 * day,
+    sun: { color: sunColor, intensity: el > -1 ? Math.max(3 * up * cloud.sun, 1.6 * gold, 0.2) : 0.25 },
+    hemi: { sky: mix(mix([0.45, 0.56, 0.95], mix([0.88, 0.92, 1], [1, 0.8, 0.72], 0.5 * gold), day), [0.5 + 0.4 * day, 0.5 + 0.4 * day, 0.5 + 0.4 * day], cloud.grey),
+      ground: hex(0x8a8478), intensity: lerp(0.3, 0.5, day) * cloud.hemi },
+    fill: 0.5 * day * cloud.fill,
     env: lerp(0.03, 0.24, day * day),
     exposure: lerp(1, 0.85, day),
-    skyTop: skyColor(0x84b8e6, 0x0d1524, 0x6f7fae),
-    skyBottom: skyColor(0xd6e8f6, 0x1b2536, 0xf3b07a),
+    skyTop: skyColor(0x84b8e6, SKY_GREY.top, 0x0d1524, 0x6f7fae),
+    skyBottom: skyColor(0xd6e8f6, SKY_GREY.bottom, 0x1b2536, 0xf3b07a),
     lamps: 1 - smooth(-3, 5, el),
   };
 }
@@ -64,6 +74,13 @@ export const LAMP_MODES: LampMode[] = ['time', 'on', 'off'];
 export function lampLevel(mode: LampMode, own: boolean | undefined, dusk: number): number {
   if (own !== undefined) return own ? 1 : 0;
   return mode === 'on' ? 1 : mode === 'off' ? 0 : dusk;
+}
+
+/** What the hours of direct sun per window depend on (core/sun-study.ts): the date, the place, and the walls,
+ *  openings, rooms and roofs. Another of anything else (furniture, finishes of a room, lamps) gives the same key. */
+export function sunKey(house: House, date: string, place: { latitude: number; longitude: number; timeZone: string }): string {
+  return JSON.stringify([date, place.latitude, place.longitude, place.timeZone, house.site.geo?.north ?? 0, roofFaces(house),
+    house.floors.map((f) => [f.id, f.name, f.z, f.height, f.sill, f.head, f.frame, f.walls, f.rooms.map((r) => [r.name, r.points, r.rects])])]);
 }
 
 export interface Lamp {

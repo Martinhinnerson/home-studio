@@ -28,6 +28,7 @@
 | 4 | `ground-map.ts`, `power-flow.ts` | map tiles and neighbours; the power flow's tubes and dots |
 | 5 | `garden-life.ts`, `flights.ts`, `traffic.ts`, `fireworks.ts` | smoke and fireflies; birds and the sleigh; street lamps and the passing car; rockets. The core hands them the view as `_outsideView()` |
 | 5 | `snowman.ts`, `lightning.ts` | the snowman and the spot for it; a bolt's shape |
+| #415 | `weather.ts` | the weather's numbers (cloud, rain, snow, fog by condition; what cloud does to the light; the grey sky), shared with the editor's Realistic view. Numbers only |
 | 6 | `christmas.ts` | the wreath, the eaves' bulbs, the windows' stars and candles. When they show is still the core's |
 
 ## What stays in core.ts, and why

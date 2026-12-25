@@ -6,11 +6,28 @@
 #realistic-bar .row { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; }
 #realistic-bar input[type=date] { font: inherit; font-size: 11px; border: 0; background: transparent; color: var(--muted); padding: 0; min-width: 8.5em; }
 #realistic-bar .muted { white-space: nowrap; font-variant-numeric: tabular-nums; }
-#realistic-bar .lamps { display: flex; align-items: center; gap: 4px; margin-top: 4px; }
+#realistic-bar .lamps { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; margin-top: 4px; }
 #realistic-bar .lamps .muted { margin-right: auto; }
 #realistic-bar button { font: inherit; border: 0; border-radius: 6px; padding: 3px 7px; background: transparent; color: inherit; cursor: pointer; white-space: nowrap; }
 #realistic-bar button[aria-pressed=true] { background: var(--btn-on); color: #fff; }
 #realistic-bar button[data-real=lamp] { margin-top: 2px; border: 1px solid var(--muted); }
 #realistic-bar button[hidden] { display: none; }
-@media (pointer: coarse) { #realistic-bar button, #realistic-bar input { min-height: 44px; } }
+#realistic-bar { max-height: calc(100% - 140px); overflow-y: auto; }
+#realistic-bar > * { flex: none; }
+#realistic-bar .weather { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-top: 4px; }
+#realistic-bar select { font: inherit; color: inherit; background: transparent; border: 1px solid var(--muted); border-radius: 6px; padding: 1px 4px; }
+/* direct sun by window: it scrolls inside itself, so the panel stays small */
+#realistic-bar summary { cursor: pointer; margin-top: 6px; }
+#realistic-bar .sun-windows { max-height: min(220px, 26vh); overflow-y: auto; overscroll-behavior: contain; }
+#realistic-bar .sun-list p { margin: 4px 0 0; font-size: 11px; white-space: normal; }
+#realistic-bar .sun-windows li { display: block; padding: 0; }
+#realistic-bar .sun-windows button { display: grid; grid-template-columns: 1fr auto; column-gap: 8px; width: 100%; text-align: left; white-space: normal; padding: 2px 4px; }
+#realistic-bar .sun-windows button small { grid-column: 1 / -1; font-size: 11px; }
+#realistic-bar .sun-windows button:hover, #realistic-bar .sun-windows button:focus-visible { background: color-mix(in srgb, currentColor 10%, transparent); }
+@media (pointer: coarse) {
+  #realistic-bar button, #realistic-bar input, #realistic-bar select { min-height: 44px; }
+  #realistic-bar summary { min-height: 44px; line-height: 44px; margin-top: 2px; }
+}
 @media (max-width: 820px) { #realistic-bar { width: 248px; right: 8px; } }
+/* open, the list reaches down to the view's own buttons at the right edge: stand beside them */
+#realistic-bar:has(.sun-list[open]) { right: 68px; }

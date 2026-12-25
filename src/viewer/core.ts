@@ -166,6 +166,7 @@ import { birdFlock, birdsFrame, buildSleigh, sleighFrame } from './flights.ts';
 import { lampMaterials, streetLamps, trafficCar, trafficFrame } from './traffic.ts';
 import { fireworksFrame, rocketPool } from './fireworks.ts';
 import { snowmanFigure, snowmanSpot } from './snowman.ts';
+import { WX, SKY_GREY, cloudLight } from './weather.ts';
 import { boltGeometry } from './lightning.ts';
 import { adventWindows, eaveBulbs, wreathOn } from './christmas.ts';
 
@@ -178,13 +179,6 @@ const WARM = [1.0, 0.78, 0.52];
 const BUILDUP_GAP = 0.35;      // how far apart a build-up's layers float when lifted apart (#37), metres
 const BUILDUP_BASE = 1.5;      // and how high the lowest floats over the floor: above the cut walls
 
-// Weather: condition -> [clouds, rain, snow, fog] (0-1) and thunder
-const WX = {
-  'sunny': [0.05, 0, 0, 0], 'clear-night': [0.05, 0, 0, 0], 'partlycloudy': [0.45, 0, 0, 0], 'cloudy': [0.9, 0, 0, 0],
-  'fog': [0.8, 0, 0, 1], 'rainy': [0.9, 0.5, 0, 0.2], 'pouring': [1, 1, 0, 0.35], 'snowy': [0.9, 0, 0.6, 0.25],
-  'snowy-rainy': [0.95, 0.35, 0.35, 0.25], 'hail': [0.95, 0.6, 0.25, 0.2], 'lightning': [0.95, 0, 0, 0.1, 1],
-  'lightning-rainy': [1, 0.8, 0, 0.3, 1], 'windy': [0.3, 0, 0, 0], 'windy-variant': [0.6, 0, 0, 0], 'exceptional': [0.9, 0.5, 0, 0.2],
-};
 const TO_MS = { 'km/h': 1 / 3.6, 'm/s': 1, 'mph': 0.447, 'kn': 0.514, 'ft/s': 0.305 };
 const DROP_TOP = 18;
 const SIM_GROUND = 'sensor.house3d_simulated_ground';  // stands in for the ground-cover sensor while simulating without one
@@ -3127,7 +3121,7 @@ export class HouseCore {
     this._season();
     const day = this._day ?? 1, w = this._wx || { clouds: 0, rain: 0, snow: 0, fog: 0 };
     const c = w.clouds;
-    this._sun.intensity = 3.0 * day * (1 - 0.8 * c);
+    this._sun.intensity = 3.0 * day * cloudLight(c).sun;
     // after dark the sun's light follows the moon instead, faint and cool: roof slopes and walls keep
     // their shape (they were one black silhouette) and the moon casts soft shadows
     this._keyDir = null;
@@ -3166,15 +3160,15 @@ export class HouseCore {
       this._sun.color.lerp(new THREE.Color(1, 0.6, 0.36), 0.85 * gold);
       this._sun.intensity = Math.max(this._sun.intensity, 1.8 * gold);   // a low sun still shines: a warm raking light
     }
-    this._fill.intensity = 0.9 * day * (1 - 0.4 * c);
-    this._hemiBase = (0.3 + 0.7 * day + 0.25 * (this._sky ? this._sky.moonlight : 0)) * (1 + 0.35 * c) * (this._scene.environment ? 0.85 : 1);
+    this._fill.intensity = 0.9 * day * cloudLight(c).fill;
+    this._hemiBase = (0.3 + 0.7 * day + 0.25 * (this._sky ? this._sky.moonlight : 0)) * cloudLight(c).hemi * (this._scene.environment ? 0.85 : 1);
     if (this._scene.environment) this._scene.environmentIntensity = 0.01 + 0.17 * day * day;   // next to nothing at night
     this._hemi.intensity = this._hemiBase;
     const clear = new THREE.Color().setRGB(0.45 + 0.45 * day, 0.55 + 0.38 * day, 0.9 + 0.1 * day);
-    this._hemi.color.copy(clear).lerp(new THREE.Color().setScalar(0.5 + 0.4 * day), 0.7 * c).lerp(new THREE.Color(1, 0.78, 0.7), 0.35 * gold);
+    this._hemi.color.copy(clear).lerp(new THREE.Color().setScalar(0.5 + 0.4 * day), cloudLight(c).grey).lerp(new THREE.Color(1, 0.78, 0.7), 0.35 * gold);
     // the sky behind the model: blue on a clear day, grey when overcast, dark blue at night
     const mix = (dayClear, dayGrey, night) => new THREE.Color(night).lerp(new THREE.Color(dayClear).lerp(new THREE.Color(dayGrey), c), day);
-    const top = mix('#8fbfe6', '#8d969e', '#0d1524'), bottom = mix('#d9e9f5', '#c4c9cd', '#1b2536');
+    const top = mix('#8fbfe6', SKY_GREY.top, '#0d1524'), bottom = mix('#d9e9f5', SKY_GREY.bottom, '#1b2536');
     top.lerp(new THREE.Color('#6f7fae'), 0.45 * gold);
     bottom.lerp(new THREE.Color('#f3b07a'), 0.75 * gold);
     if (this._glassSky) this._glassSky.value.copy(top).lerp(bottom, 0.4);   // what the windows reflect

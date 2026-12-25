@@ -28,6 +28,42 @@ export function sunPlace(site: { latitude?: number; longitude?: number } | undef
 export const sunText = (elevation: number, azimuth: number): string =>
   t('sun {where}, {direction}', { where: elevation > 0 ? t('{deg}° up', { deg: Math.round(elevation) }) : t('down'), direction: t(COMPASS[Math.round(azimuth / 45) % 8]!) });
 
+/** Each window's hours of direct sun on `date`, for Render and the Realistic view; null when it cannot be told. */
+export function windowStudy(house: House, date: string, place: { latitude: number; longitude: number; timeZone?: string }): DayStudy | null {
+  const { latitude, longitude, timeZone } = place;
+  try { return studyDay(house, date, { latitude, longitude, north: house.site.geo?.north ?? 0, tz: timeZone ?? 0 }); }
+  catch { return null; }
+}
+
+/** What the hours take into account. */
+export const shadeNote = (): string => t('Walls and roofs shade; terrain, trees, neighbours, balconies and weather do not.');
+
+/** The windows of the floor shown ('all' and 'outdoor': every floor), with their hours; `pick` makes each a button. */
+export function windowList(house: House | null, study: DayStudy, floor: string, pick?: (w: WindowSun) => void): HTMLElement[] {
+  const out: HTMLElement[] = [];
+  const floors = (house?.floors ?? []).filter((f) => floor === 'all' || floor === 'outdoor' || f.id === floor);
+  for (const f of floors) {
+    const list = study.windows.filter((w) => w.floor === f.id);
+    if (!list.length) continue;
+    if (floors.length > 1) out.push(h('h6', {}, f.name || f.id));
+    const seen = new Map<string, number>();
+    out.push(h('ul', {}, ...list.map((w: WindowSun) => {
+      const base = `${w.room ?? t('Window')}, ${t(w.facing)}`, n = (seen.get(base) ?? 0) + 1;
+      seen.set(base, n);
+      const cells = [h('span', {}, n > 1 ? `${base} (${n})` : base),
+        h('b', {}, `${w.hours.toFixed(1)} h`),
+        h('small', { class: 'muted' }, w.first ? t('between {first} and {last}', { first: w.first, last: w.last! }) : t('no direct sun'))];
+      const attrs = { 'data-window': w.id, title: t('{id} · faces {bearing}°', { id: w.id, bearing: w.bearing }) };
+      if (!pick) return h('li', attrs, ...cells);
+      const button = h('button', { type: 'button' }, ...cells) as HTMLButtonElement;
+      button.onclick = () => pick(w);
+      return h('li', attrs, button);
+    })));
+  }
+  if (!out.length) out.push(h('p', { class: 'muted' }, t('No windows in outer walls here.')));
+  return out;
+}
+
 export interface SunSection {
   el: HTMLElement;
   /** The floor on screen ('all' and 'outdoor' list every floor). */
@@ -57,7 +93,7 @@ export function sunSection(src: SimulatedStates, house: House | null, located: b
     t('Low sun: the 3D view draws its shadows as from {LOWEST_LIGHT}° up. The hours below use its true height.', { LOWEST_LIGHT }));
   const windows = h('div', { class: 'sun-windows', 'data-sun': 'windows' });
   const about = h('p', { class: 'sun-note muted' },
-    t('Walls and roofs shade; terrain, trees, neighbours, balconies and weather do not.') + ' ' + (north ? upFaces(north) : t('+y is north.'))
+    shadeNote() + ' ' + (north ? upFaces(north) : t('+y is north.'))
     + (timeZone ? t(' Times in {timeZone}.', { timeZone }) : '')
     + (located ? '' : t(' The house has no latitude and longitude: {lat}° N is assumed.', { lat: Math.round(latitude) })));
 
@@ -86,29 +122,11 @@ export function sunSection(src: SimulatedStates, house: House | null, located: b
   };
 
   const showWindows = () => {
-    windows.replaceChildren();
-    if (!study) return;
-    const floors = (house?.floors ?? []).filter((f) => floor === 'all' || floor === 'outdoor' || f.id === floor);
-    for (const f of floors) {
-      const list = study.windows.filter((w) => w.floor === f.id);
-      if (!list.length) continue;
-      if (floors.length > 1) windows.append(h('h6', {}, f.name || f.id));
-      const seen = new Map<string, number>();
-      windows.append(h('ul', {}, ...list.map((w: WindowSun) => {
-        const base = `${w.room ?? t('Window')}, ${t(w.facing)}`, n = (seen.get(base) ?? 0) + 1;
-        seen.set(base, n);
-        return h('li', { 'data-window': w.id, title: t('{id} · faces {bearing}°', { id: w.id, bearing: w.bearing }) },
-          h('span', {}, n > 1 ? `${base} (${n})` : base),
-          h('b', {}, `${w.hours.toFixed(1)} h`),
-          h('small', { class: 'muted' }, w.first ? t('between {first} and {last}', { first: w.first, last: w.last! }) : t('no direct sun')));
-      })));
-    }
-    if (!windows.children.length) windows.append(h('p', { class: 'muted' }, t('No windows in outer walls here.')));
+    windows.replaceChildren(...(study ? windowList(house, study, floor) : []));
   };
 
   const restudy = () => {
-    try { study = house ? studyDay(house, src.settings.date, { latitude, longitude, north, tz: timeZone ?? 0 }) : null; }
-    catch { study = null; }
+    study = house ? windowStudy(house, src.settings.date, src.place) : null;
     showMarks();
     showWindows();
   };

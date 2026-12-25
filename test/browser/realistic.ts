@@ -2,7 +2,8 @@
 // gives the same file with it on as off, day and night differ, off gives the first picture back, nothing is
 // drawn while idle, switching again and again holds no more memory, small screens keep the plain view. Lamp
 // light stays in its room, its windows glow, lamps are switched by hand without touching the house, and a drag
-// sets up no lights.
+// sets up no lights. Weather dims the light and is view only; the windows' hours of sun are Render's, worked out
+// only while their list is open, and a click selects the window.
 // Run with bun run test:realistic (installed Chrome or CHROME_PATH). SHOTS=<folder> saves screenshots.
 import { strict as assert } from 'node:assert';
 import { mkdtemp, rm } from 'node:fs/promises';
@@ -245,6 +246,52 @@ try {
   await studio((s) => { s.ed.undo(); s.ed.select(null); });
   // the undone house is built, and undo's outline of what changed (history-flash.ts) has gone: it draws once as it goes
   await p.waitForFunction(() => { const s = (window as any).studio; return s.ed.ready && !s.historyFlash.shown.changed.length && !s.historyFlash.shown.ghosts.length; });
+  await still(p);
+
+  // --- weather: a dimmer day, the view only
+  await setTime(p, 12 * 60); await still(p);
+  const clear = await picture(p);
+  for (const weather of ['cloudy']) {
+    await p.selectOption('[data-real=weather]', weather);
+    await still(p);
+    assert(difference(clear, await picture(p)) > 2, `${weather} looks different: ${difference(clear, await picture(p))}`);
+    if (process.env.SHOTS) await p.screenshot({ path: join(process.env.SHOTS, `${weather}.png`) });
+  }
+  assert.equal(await p.evaluate(() => (window as any).studio.ed.doc.toString()), sunless, 'the weather is not in the file');
+  assert.equal(await studio((s) => s.ed.dirty as boolean), dirty, 'nothing to save');
+  assert.equal(await studio((s) => localStorage.getItem('home-studio:realistic-weather')), 'cloudy', 'the choice is kept');
+  await p.selectOption('[data-real=weather]', 'clear'); await still(p);
+  assert(difference(clear, await picture(p)) < 1, 'clear again');
+
+  // --- direct sun by window: nothing is worked out until the list is opened
+  const studies = () => studio((s) => s.realistic.stats.studies as number);
+  assert.equal(await studies(), 0, 'folded: not worked out');
+  await p.click('[data-real=sun] summary');
+  await p.locator('#realistic-bar [data-window] button').first().waitFor();
+  assert.equal(await p.locator('#realistic-bar [data-window]').count(), 2);
+  assert.match(await p.locator('#realistic-bar [data-window]').first().innerText(), /Living, S\n?\s*[\d.]+ h/);
+  assert.equal(await studies(), 1);
+  await setTime(p, 15 * 60); await still(p);
+  assert.equal(await studies(), 1, 'the time of day changes no hours');
+  const crate3 = await at(p, [2.5, 2.5, 0.8]), to3 = await at(p, [3.5, 3.5, 0.8]);
+  await p.mouse.click(crate3.x, crate3.y);
+  await p.mouse.move(crate3.x, crate3.y); await p.mouse.down();
+  await p.mouse.move(to3.x, to3.y, { steps: 6 });
+  assert.equal(await studies(), 1, 'not during a drag');
+  await p.mouse.up();
+  await p.waitForFunction(() => (window as any).studio.ed.ready);
+  await still(p);
+  assert.equal(await studies(), 1, 'moving furniture changes no hours');
+  await studio((s) => { s.ed.undo(); s.ed.select(null); });
+  await p.locator('#realistic-bar [data-window] button').nth(1).click();
+  assert.deepEqual(await studio((s) => [s.ed.selection?.kind, s.ed.selection?.index]), ['opening', 1], 'the second window is selected');
+  assert.equal(await p.evaluate(() => (window as any).studio.ed.doc.toString()), sunless, 'selecting writes nothing');
+  await p.fill('[data-real=date]', '2026-12-21');
+  await p.waitForFunction(() => (window as any).studio.realistic.stats.studies === 2);
+  if (process.env.SHOTS) await p.screenshot({ path: join(process.env.SHOTS, 'sun-list.png') });
+  await setTime(p, 23 * 60 + 30);
+  await studio((s) => s.ed.select(null));
+  await p.click('[data-real=sun] summary');
   await still(p);
 
   // --- nothing is drawn while idle, and a camera move draws without contact shading first

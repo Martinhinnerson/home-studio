@@ -1,7 +1,8 @@
 // The Realistic switch (#415): the editor's own 3D view, with Render's light. Same camera, floors, cutaway,
 // selection and tools; the sun from a date and a time of day at the house's place, a matching sky, contact
 // shading (viewer/ao.ts) and the lamps lit after dark, each in its own room, with the windows of lit rooms
-// glowing from outside. The lamps can also be switched by hand: view state, never the house. The selection, handles, snap marks and ghosts are drawn
+// glowing from outside. A cloudy sky dims the light as Render's does, and the panel lists
+// each window's direct sun (realistic-sun.ts). The lamps can also be switched by hand: view state, never the house. The selection, handles, snap marks and ghosts are drawn
 // last, outside tone mapping and AO. It is a preview: nothing is written to the house file.
 // While something moves the frame is drawn without AO and shadows are drawn again only when they change.
 // Off (and in the plan, and while filming) the editor draws exactly as without it.
@@ -13,7 +14,8 @@ import { frameKey, toOwn, toSite } from '../core/frame.ts';
 import type { House } from '../core/spec.ts';
 import type { Editor } from './editor.ts';
 import { composeAO, type Realistic, type Viewport } from './viewport.ts';
-import { daylight, houseLamps, lampLevel, lampSources, plainReason, LAMP_MODES, MAX_LIGHTS, type Daylight, type Lamp, type LampMode } from './realistic-light.ts';
+import { daylight, houseLamps, lampLevel, lampSources, plainReason, LAMP_MODES, MAX_LIGHTS, SKIES, type Sky, type Daylight, type Lamp, type LampMode } from './realistic-light.ts';
+import { sunList, type SunList } from './realistic-sun.ts';
 import { areaAt, areas, insideBoxes, litRects, panes, type Area, type Bound, type ZBox } from './realistic-rooms.ts';
 import { reachOf, setBounds, withRoomShaders } from './realistic-shader.ts';
 import { hhmm, sunPlace, sunText } from './render-sun.ts';
@@ -22,6 +24,7 @@ import { t } from './i18n.ts';
 
 const KEY = 'home-studio:realistic';
 const LAMPS_KEY = 'home-studio:realistic-lamps';
+const WEATHER_KEY = 'home-studio:realistic-weather';
 /** How long after the last movement the contact shading comes back. */
 const STILL = 180;
 
@@ -38,16 +41,19 @@ export class RealisticView implements Realistic {
   date: string;
   /** How the lamps are lit (kept in this browser), and those switched by hand until the next such choice. */
   mode: LampMode = 'time';
+  /** The weather looked at (kept in this browser). */
+  weather: Sky = 'clear';
   readonly own = new Map<string, boolean>();
-  /** Frames drawn with and without contact shading, shadow maps asked for, and times the lamp lights and
-   *  window glows were set up (for tests). */
-  stats = { ao: 0, plain: 0, shadows: 0, relights: 0 };
+  /** Frames drawn with and without contact shading, shadow maps asked for, times the lamp lights and window
+   *  glows were set up, and times the windows' hours of sun were worked out (for tests). */
+  stats = { ao: 0, plain: 0, shadows: 0, relights: 0, studies: 0 };
   /** The windows now glowing. */
   glows = 0;
   /** The lamp lights now shining. */
   lit = 0;
   private bar: HTMLElement | null = null;
   private showSun: () => void = () => {};
+  private list: SunList | null = null;
   private ao?: Awaited<ReturnType<typeof createAO>>;
   private sky: THREE.CanvasTexture | null = null;
   private skyKey = '';
@@ -79,17 +85,19 @@ export class RealisticView implements Realistic {
       this.wanted = localStorage.getItem(KEY) === 'true';
       const mode = localStorage.getItem(LAMPS_KEY) as LampMode | null;
       if (mode && LAMP_MODES.includes(mode)) this.mode = mode;
+      const weather = localStorage.getItem(WEATHER_KEY) as Sky | null;
+      if (weather && SKIES.includes(weather)) this.weather = weather;
     } catch { /* storage unavailable */ }
     button.onclick = () => this.set(!this.on, true);
     vp.el.addEventListener('pointerdown', (e) => { if (e.target === vp.renderer.domElement) this.pointerDown = true; }, true);
-    const up = () => { if (this.pointerDown) { this.pointerDown = false; this.later(); } };
+    const up = () => { if (this.pointerDown) { this.pointerDown = false; this.later(); this.list?.refresh(); } };
     window.addEventListener('pointerup', up, true);
     window.addEventListener('pointercancel', up, true);
     vp.renderer.domElement.addEventListener('pointermove', () => { if (this.on) this.moved = performance.now(); }, true);
     vp.renderer.domElement.addEventListener('webglcontextrestored', () => { this.shadowsDue = true; this.skyKey = ''; });
     window.addEventListener('resize', () => { if (this.wanted && this.on !== !this.reason()) this.set(this.wanted, false); });
     ed.on((what) => {
-      if (what === 'model') this.showSun();                          // the house's place may have changed
+      if (what === 'model') { this.showSun(); this.list?.refresh(); }  // the house's place or walls may have changed
       if (what === 'model' || what === 'selection') this.showLamp();
     });
     // Every program the editor's renderer compiles while the lamps are in its scene gets their bounds, whoever
@@ -136,8 +144,9 @@ export class RealisticView implements Realistic {
     this.button.classList.toggle('on', this.on);
     this.button.setAttribute('aria-pressed', String(this.on));
     if (this.on && !this.bar) this.bar = this.makeBar();
-    else if (!this.on && this.bar) { this.bar.remove(); this.bar = null; this.showSun = () => {}; this.showLamp = () => {}; }
+    else if (!this.on && this.bar) { this.bar.remove(); this.bar = null; this.showSun = () => {}; this.showLamp = () => {}; this.list = null; }
     if (this.bar) this.bar.hidden = plan;
+    if (!plan) this.list?.refresh();
   }
 
   private async start(): Promise<void> {
@@ -351,6 +360,18 @@ export class RealisticView implements Realistic {
     this.vp.requestRender();
   }
 
+  /** The floor whose windows are listed; from outside, every one. */
+  private shownFloor(): string {
+    return this.vp.site || this.vp.roof ? 'all' : this.vp.floors[this.vp.floor]?.id ?? 'all';
+  }
+
+  /** Look at the house in another weather. */
+  setWeather(weather: Sky): void {
+    this.weather = weather;
+    try { localStorage.setItem(WEATHER_KEY, weather); } catch { /* storage unavailable */ }
+    this.vp.requestRender();
+  }
+
   /** What switches the selected lamp; none when no lamp is selected. */
   private selectedKeys(): string[] {
     const uid = this.ed.selection?.uid;
@@ -382,14 +403,15 @@ export class RealisticView implements Realistic {
   prepare(busy: boolean): boolean {
     if (!this.on || this.vp.mode === 'plan' || this.vp.filming) { this.restore(); return false; }
     const { pos, north } = this.now();
-    const key = `${pos.elevation.toFixed(2)}|${pos.azimuth.toFixed(2)}|${north}`;
-    if (key !== this.lightKey || !this.light) { this.light = daylight(pos, north); this.lightKey = key; this.shadowsDue = true; }
+    const key = `${pos.elevation.toFixed(2)}|${pos.azimuth.toFixed(2)}|${north}|${this.weather}`;
+    if (key !== this.lightKey || !this.light) { this.light = daylight(pos, north, this.weather); this.lightKey = key; this.shadowsDue = true; }
     if (!this.active) this.shadowsDue = true;
     this.active = true;
     this.busy = busy;
     const l = this.light;
     this.vp.look.light({ ...l, sky: this.skyTexture(l.skyTop, l.skyBottom) });
     this.lamps(l.lamps);
+    this.list?.follow();                                      // another floor lists other windows
     return true;
   }
 
@@ -447,7 +469,13 @@ export class RealisticView implements Realistic {
         : t(' The house has no latitude and longitude: {lat}° N is assumed.', { lat: Math.round(sunPlace(site).latitude) }).trim();
     };
     time.oninput = () => { this.minutes = Number(time.value); show(); this.vp.requestRender(); };
-    date.onchange = () => { if (date.value) { this.date = date.value; show(); this.vp.requestRender(); } };
+    date.onchange = () => { if (date.value) { this.date = date.value; show(); this.list?.refresh(); this.vp.requestRender(); } };
+    const skies: Record<Sky, string> = { clear: t('Clear'), cloudy: t('Cloudy') };
+    const weather = h('select', { 'data-real': 'weather', 'aria-label': t('Weather') }) as HTMLSelectElement;
+    weather.replaceChildren(...SKIES.map((w) => new Option(skies[w], w)));
+    weather.value = this.weather;
+    weather.onchange = () => this.setWeather(weather.value as Sky);
+    const list = sunList(this.ed, { date: () => this.date, floor: () => this.shownFloor(), held: () => this.pointerDown || this.vp.mode === 'plan' || !!this.vp.filming, count: () => this.stats.studies++ });
     const names: Record<LampMode, string> = { time: t('By time'), on: t('All on'), off: t('All off') };
     const modes = LAMP_MODES.map((m) => {
       const b = h('button', { type: 'button', 'data-real': `lamps-${m}` }, names[m]) as HTMLButtonElement;
@@ -468,10 +496,12 @@ export class RealisticView implements Realistic {
       one.textContent = on ? t('Turn this lamp off') : t('Turn this lamp on');
     };
     const bar = h('div', { id: 'realistic-bar', class: 'float pill', role: 'group', 'aria-label': t('Sun and time') }, time, h('div', { class: 'row' }, date, readout),
-      h('div', { class: 'lamps', role: 'group', 'aria-label': t('Lamps') }, h('span', { class: 'muted' }, t('Lamps')), ...modes), one);
+      h('label', { class: 'weather' }, h('span', { class: 'muted' }, t('Weather')), weather),
+      h('div', { class: 'lamps', role: 'group', 'aria-label': t('Lamps') }, h('span', { class: 'muted' }, t('Lamps')), ...modes), one, list.el);
     this.vp.el.append(bar);
     this.showSun = show;
     this.showLamp = lamps;
+    this.list = list;
     show();
     lamps();
     return bar;
