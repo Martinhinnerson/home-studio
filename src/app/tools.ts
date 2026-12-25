@@ -17,6 +17,7 @@ import { Tool } from './tool-base.ts';
 import { WallTool } from './tool-walls.ts';
 import { WallHandles } from './tool-wall-handles.ts';
 import { VoidHandles } from './tool-void-handles.ts';
+import { BlockHandles } from './tool-block-handles.ts';
 import { SizeHandles } from './tool-size-handles.ts';
 import { OpeningTool } from './tool-openings.ts';
 import { RoomTool } from './tool-rooms.ts';
@@ -49,6 +50,8 @@ export class SelectTool extends MoveTool {
   private readonly openings = new VoidHandles(this.ed, () => this.handling);
   /** The sides of selected furniture, the jambs of a selected door or window (#218). */
   private readonly sizes = new SizeHandles(this.ed, () => this.handling, this.slider);
+  /** The faces of a selected solid block (#223). */
+  private readonly blocks = new BlockHandles(this.ed, () => this.handling);
   private handling = false;
   /** What was selected before the press: an Alt-click goes on from there. */
   private before: Selection[] = [];
@@ -97,7 +100,7 @@ export class SelectTool extends MoveTool {
   }
   hover(ev: PointerEvent): void {
     if (this.vp.roof) return this.ed.hover(this.ed.pickSelection(ev));
-    if (this.handles.hover(ev) || this.openings.hovering(ev) || this.sizes.hovering(ev)) return this.leave();
+    if (this.handles.hover(ev) || this.openings.hovering(ev) || this.sizes.hovering(ev) || this.blocks.hovering(ev)) return this.leave();
     super.hover(ev);
     // once a frame: in 3D each look under the pointer casts a ray through the model
     if (!this.over) requestAnimationFrame(() => {
@@ -122,7 +125,7 @@ export class SelectTool extends MoveTool {
     if (ev.shiftKey || this.box.armed) return this.box.begin(ev);
     // a floor or the ground selected from a floor view does not move with a drag: that moves the view (#366)
     this.points.bodyDrags = !this.passes(this.ed.selection);
-    if (this.openings.down(ev) || this.sizes.down(ev)) return true;
+    if (this.openings.down(ev) || this.sizes.down(ev) || this.blocks.down(ev)) return true;
     this.grabbing = this.points.down(ev);
     if (this.grabbing || this.handles.down(ev) || this.pressHandle(ev)) return true;
     // an end of the selected section line (#439)
@@ -150,6 +153,7 @@ export class SelectTool extends MoveTool {
     else if (this.handles.dragging) this.handles.drag(ev);
     else if (this.openings.dragging) this.openings.drag(ev);
     else if (this.sizes.dragging) this.sizes.drag(ev);
+    else if (this.blocks.dragging) this.blocks.drag(ev);
     else if (this.grabbing) this.points.drag(ev);
     else if (this.box.active) this.box.move(ev);
     else super.drag(ev);
@@ -160,12 +164,13 @@ export class SelectTool extends MoveTool {
     if (this.handles.dragging) { this.handles.up(ev, moved); if (!moved && ev.altKey) this.click(ev); return; }
     if (this.openings.dragging) { this.openings.up(ev, moved); if (!moved && ev.altKey) this.click(ev); return; }
     if (this.sizes.dragging) return this.sizes.up(ev, moved);
+    if (this.blocks.dragging) return this.blocks.up(ev, moved);
     if (this.grabbing) { this.grabbing = false; return this.points.up(ev, moved); }
     if (this.box.active) { if (moved) return this.box.end(); this.box.cancel(); return this.click(ev); }
     super.up(ev, moved);
   }
-  cancel(): void { this.grabbing = false; this.handles.cancel(); this.openings.cancel(); this.sizes.cancel(); this.box.cancel(); this.points.cancel(); autoDims(this.ed)?.cancel(); sectionLines(this.ed)?.cancel(); super.cancel(); }
-  deactivate(): void { typeLength(this.ed).close(); this.leave(); this.handles.show(false); this.handling = false; this.openings.cancel(); this.sizes.cancel(); this.grabbing = this.box.armed = false; this.box.cancel(); this.points.deactivate(); autoDims(this.ed)?.select(null); sectionLines(this.ed)?.select(null); super.deactivate(); }
+  cancel(): void { this.grabbing = false; this.handles.cancel(); this.openings.cancel(); this.sizes.cancel(); this.blocks.cancel(); this.box.cancel(); this.points.cancel(); autoDims(this.ed)?.cancel(); sectionLines(this.ed)?.cancel(); super.cancel(); }
+  deactivate(): void { typeLength(this.ed).close(); this.leave(); this.handles.show(false); this.handling = false; this.openings.cancel(); this.sizes.cancel(); this.blocks.cancel(); this.grabbing = this.box.armed = false; this.box.cancel(); this.points.deactivate(); autoDims(this.ed)?.select(null); sectionLines(this.ed)?.select(null); super.deactivate(); }
   click(ev: PointerEvent): void {
     if (this.vp.roof) return this.ed.select(this.ed.pickSelection(ev));
     if (ev.altKey) {

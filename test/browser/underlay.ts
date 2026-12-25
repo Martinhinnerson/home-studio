@@ -316,6 +316,11 @@ try {
   assert.ok(await imageInView(small), 'Fit on a phone shows the whole image');
   await small.screenshot({ path: join(shots, 'phone-fit.png') });
   await small.click('[data-underlay=scale]');
+  // the options got lower: the zoom buttons above them follow a moment later, off the points clicked next
+  await small.waitForFunction(() => [[1, 2], [5, 2]].every(([x, y]) => {
+    const vp = (window as any).studio.vp, r = vp.el.getBoundingClientRect(), [u, v] = vp.toScreen([x, y, vp.floorZ()]);
+    return document.elementFromPoint(r.left + u, r.top + v)?.tagName === 'CANVAS';
+  }));
   await clickAt(small, 1, 2);
   await clickAt(small, 5, 2);
   await small.waitForSelector('[data-underlay=distance]');

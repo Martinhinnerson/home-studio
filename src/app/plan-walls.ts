@@ -1,4 +1,5 @@
-import type { Door, Floor, P2, Side } from '../core/spec.ts';
+import type { Block, Door, Floor, P2, Side } from '../core/spec.ts';
+import { sectionLoops } from '../geom/block-solid.ts';
 import { INK, PAPER, WEIGHT } from './plan-style.ts';
 import { butted } from '../geom/butt.ts';
 import { overheadDoorSvg, wallParts } from '../geom/plan-walls.ts';
@@ -21,10 +22,17 @@ function swingSvg(d: Door): string {
   return `<g class="plan-door" fill="none" stroke="${INK}"><path pathLength="14" stroke-dasharray="1" stroke-width="${WEIGHT.swing}" d="M${n(u)} ${n(v)} A${r} ${r} 0 0 ${sign > 0 ? 1 : 0} ${end}"/><path stroke-width="${WEIGHT.leaf}" d="M${n(x)} ${n(y)} L${end}"/></g>`;
 }
 
+/** A block's outline at the floor view's cut: itself, or for one with cuts what is solid there. */
+export function blockSection(b: Block, f: Floor): P2[][] {
+  return b.cuts ? sectionLoops(b.points, b.cuts, Math.min(f.cut, b.height ?? f.height) - 1e-4) : [b.points];
+}
+
 /** SVG fragment in house metres, Y up. The surrounding view flips the Y axis. */
 export function wallSvg(f: Floor): string {
   // solid blocks (#87) are drawn filled like a wall's cut
-  const blocks = (f.blocks ?? []).map(b => `<path data-src="${b.src}" d="M${b.points.map(p => `${n(p[0])} ${n(p[1])}`).join('L')}Z"/>`).join('');
+  // one with recesses or holes: as it is at the cut (#223), lower ones as seen from above
+  const loop = (pts: P2[]) => `M${pts.map(p => `${n(p[0])} ${n(p[1])}`).join('L')}Z`;
+  const blocks = (f.blocks ?? []).map(b => `<path data-src="${b.src}" d="${blockSection(b, f).map(loop).join('')}"/>`).join('');
   return `<g class="plan-walls" fill="${INK}" stroke="none">${butted(f.walls).map(w => wallParts(w,f)).join('')}${blocks}</g>` +
     f.doors.map(d => d.overhead ? overheadDoorSvg(d) : swingSvg(d)).join('');
 }

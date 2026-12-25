@@ -4,6 +4,7 @@
 // openings, not merged; a curved wall's with arc segments, #476), door swings are ARCs, labels TEXT. The same layer toggles as the SVG drawing.
 // Pure: the CLI (src/cli/drawing.ts, --format dxf) calls it. Tested in test/export-dxf.test.ts.
 
+import { blockSection } from '../app/plan-walls.ts';
 import type { Floor, House, Wall } from '../core/spec.ts';
 import { butted } from '../geom/butt.ts';
 import { overheadDoorPlan, wallSpan } from '../geom/plan-walls.ts';
@@ -139,7 +140,7 @@ function floorPlan(W: Writer, house: House, f: Floor, on: Set<DrawingLayer>, uni
         else if (op.kind === 'door') jambs('DOORS');
       }
     }
-    for (const b of f.blocks ?? []) W.poly('WALLS', b.points as P[]);
+    for (const b of f.blocks ?? []) for (const loop of blockSection(b, f)) W.poly('WALLS', loop as P[]);
     for (const d of f.doors) {            // the swing, as plan-walls draws it: leaf open at its angle, and the arc the free end sweeps
       if (d.overhead) {                   // an overhead door: the closed leaf and the raised leaf's track (#552)
         const o = overheadDoorPlan(d);

@@ -116,10 +116,13 @@ test('a keystroke in a house of 2000 things stays under 16 ms', () => {
   const built = performance.now() - t0;
   const queries = ['l', 'la', 'lamp', 'lamp room 1', 'chair 12', 'chr', 'floor 2 lamp', 'light.made', 'xyzzy'];
   for (const q of queries) search(i, q);
-  t0 = performance.now();
-  for (let k = 0; k < 5; k++) for (const q of queries) search(i, q);
-  const each = (performance.now() - t0) / (5 * queries.length);
-  console.log(`2000 things: ${i.entries.length} entries, index ${built.toFixed(0)} ms, search ${each.toFixed(2)} ms per keystroke`);
+  // the slowest of them, each at its best of five: other programs on the machine may stop any one run
+  const each = Math.max(...queries.map((q) => Math.min(...Array.from({ length: 5 }, () => {
+    t0 = performance.now();
+    search(i, q);
+    return performance.now() - t0;
+  }))));
+  console.log(`2000 things: ${i.entries.length} entries, index ${built.toFixed(0)} ms, search ${each.toFixed(2)} ms for the slowest keystroke`);
   expect(i.entries.length).toBeGreaterThan(2000);
   expect(each).toBeLessThan(16);
 });

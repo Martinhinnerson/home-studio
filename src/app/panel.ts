@@ -1,10 +1,11 @@
 import { fieldUnit, showLength, saidIn } from '../core/display-units.ts';
-import { inherited, objectClass, summarize, type Fallback, type Inherited } from '../core/inherit.ts';
+import { inherited, objectClass, summarize, type Fallback } from '../core/inherit.ts';
 import { mark, materialName, shownValue } from './inherited-field.ts';
 import { componentSection, definitionsSection, openingStyleRow } from './panel-components.ts';   // #547
 import { isHolderPath, mergedThing } from './component-logic.ts';
 import { wallActions } from './tool-wall-edit.ts';
 import { voidSections } from './panel-void.ts';
+import { blockSections } from './panel-block.ts';
 import { relatedSection } from './related-panel.ts';
 import { mountFieldCopy } from './field-copy.ts';
 import { inventoryOverview, inventorySection } from './panel-records.ts';
@@ -17,6 +18,8 @@ import { isDeviceSelection } from './tool-devices.ts';
 import { isPointSelection } from './electrical-view.ts';
 import { circuitsSection, pointSection } from './panel-electrical.ts';
 import { sensorViewSection } from './panel-coverage.ts';
+import { arrangeSections, groupOfTitle, inGroup } from './panel-sections.ts';
+import { multiSections, type Target } from './panel-multi.ts';
 import { lookSection } from './look-chooser.ts';
 import { lampLightSection } from './panel-lighting.ts';
 // The properties panel: the selected entry's keys from the house file, editable in place (numbers,
@@ -67,8 +70,6 @@ import { inBrackets } from './shortcuts.ts';
 
 /** A floor's sizes: what it may set over the house's defaults, shown with where each comes from (#346). */
 const FLOOR_SIZES = ['height', 'wall', 'outer_wall', 'sill', 'head', 'door_height', 'door_width', 'window_width', 'cut'] as const;
-/** An object a shared property field reads and writes. */
-interface Target { path: Path; uid?: string; src?: string; info: Inherited }
 
 const KIND_WORD: Record<string, string> = { wall: t('Wall'), room: t('Room'), item: t('Item'), stair: t('Stairs'), void: t('Floor opening'), roof: t('Roof') };
 const SIDES: Record<string, string> = { n: t('North face'), s: t('South face'), e: t('East face'), w: t('West face'), left: t('Left face'), right: t('Right face') };
@@ -227,9 +228,10 @@ export class Panel {
     const room = s.kind === 'room' ? roomSummary(value, ed.house?.floors[Number(s.path[1])]) : null;
     const ic = h('span', { class: 'ic' });
     ic.append(icon(d.icon));
-    this.el.append(h('div', { class: 'ihead' }, ic, h('div', {}, h('h3', {}, d.title),
+    const several = ed.selected.length > 1;      // only what they all have (panel-multi.ts)
+    this.el.append(h('div', { class: 'ihead' }, ic, h('div', {}, h('h3', {}, several ? t('Selected · {n}', { n: ed.selected.length }) : d.title),
       h('div', { class: 'where' }, trail(ed, s, (fi) => { ed.select(null); if (fi !== null) this.actions.floor?.(fi); this.setTab('house'); }),
-        h('span', { class: 'more' }, beyondTrail(ed, s, d.where))))));
+        h('span', { class: 'more' }, several ? '' : beyondTrail(ed, s, d.where))))));
     if (room) {
       this.el.append(h('div', { class: 'room-details' },
         h('strong', {}, room.measured),
@@ -237,31 +239,44 @@ export class Panel {
       if (room.error) this.el.append(h('div', { class: 'err' }, room.error));
     }
     const obj = value && typeof value === 'object' && !Array.isArray(value) ? value : null;
-    if (obj && ['opening','room','item'].includes(s.kind)) this.el.append(infoSection(ed,s.path,obj,s));
     for (const u of ed.badMaterials) {
       if (s.path.every((p, i) => u.at[i] === p)) this.el.append(h('div', { class: 'err', 'data-bad-material': u.id }, unknownMaterialText(u)));
     }
-    const friendly = obj ? this.sections(s, obj) : false;
+    const start = this.el.childElementCount;     // from here on: sorted into the five sections (#216)
+    if (obj && !several && ['opening','room','item'].includes(s.kind)) {
+      const info = infoSection(ed, s.path, obj, s);
+      inGroup(info.querySelector('.model-size'), 'geometry');
+      this.el.append(inGroup(info, 'relationships'));
+    }
+    if (several) this.el.append(...multiSections({
+      ed, row: (l, ...c) => this.row(l, ...c), targets: (key) => this.targets(s, key), inheritNum: (...a) => this.inheritNum(...a),
+      inheritMat: (...a) => this.inheritMat(...a), inheritSize: (x) => this.inheritSize(x), write: (...a) => this.write(...a),
+      mark: (...a) => this.markRow(...a), materialInput: (...a) => this.materialInput(...a) }));
+    const friendly = several || (obj ? this.sections(s, obj) : false);
     const comp = componentSection(ed, s);         // the component it follows, inherited and overridden keys (#547)
-    if (comp) this.el.append(comp);
-    if (ed.selected.length === 1) for (const sec of [installSection(ed, s, () => this.render()), provenanceSection(ed, s), inventorySection(ed, s, () => this.render())]) if (sec) this.el.append(sec);   // #430
+    if (comp && several) comp.querySelector('.comp-fields')?.remove();     // those speak for one thing
+    if (comp) this.el.append(inGroup(comp, 'relationships'));
+    if (!several) for (const [sec, group] of [[installSection(ed, s, () => this.render()), 'ha'], [provenanceSection(ed, s), 'geometry'], [inventorySection(ed, s, () => this.render()), 'relationships']] as const) if (sec) this.el.append(inGroup(sec, group));   // #430
     // Advanced: the file's own keys, as they are written, with "add a key" and × to remove a key.
     const adv = h('details', { class: 'adv' }) as HTMLDetailsElement;
     adv.dataset.path = s.path.join('.');
     if (friendly) collapsible(adv, 'advanced');
     else adv.open = true;                        // all there is to edit
-    adv.append(h('summary', {}, t('Advanced · file keys')), h('div', { class: 'sub path' }, s.path.join(' › ')));
+    adv.append(h('summary', {}, t('Advanced')), h('div', { class: 'sub path' }, s.path.join(' › ')));
     const elevation = s.kind === 'item' && !!itemElevation(doc, s.path);
     if (obj) this.fields(adv, s.path, elevation ? Object.fromEntries(Object.entries(obj).filter(([k]) => k !== 'z')) : obj, s);
     else this.field(adv, s.path, s.kind === 'wall' ? 'line' : String(s.path[s.path.length - 1]), value);
     if (obj) this.addKey(adv, s.path);
-    if (ed.selected.length === 1) this.el.append(relatedSection(ed, s, this.actions.show, () => this.render()) ?? '');
-    this.el.append(adv);
+    const related = several ? null : relatedSection(ed, s, this.actions.show, () => this.render());
+    if (related) this.el.append(inGroup(related, 'relationships'));
+    if (!several) this.el.append(adv);
+    arrangeSections(this.el, start, adv);
+    if (several) adv.remove();                   // file keys are one thing's
     const act = h('div', { class: 'actions' });
-    if (s.kind === 'item' && s.uid && itemPlace(value)) {
+    if (!several && s.kind === 'item' && s.uid && itemPlace(value)) {
       act.append(iconBtn('turn', t('Turn 90°'), () => ed.edit((d) => applyCommands(d, [{op:'turn',id:s.uid!,deg:90}]))), btn(t('Turn −90°'), () => ed.edit((d) => applyCommands(d, [{op:'turn',id:s.uid!,deg:-90}]))));
     }
-    if (s.kind === 'wall') act.append(btn(t('Front view'), () => openFrontView(ed, s)));
+    if (!several && s.kind === 'wall') act.append(btn(t('Front view'), () => openFrontView(ed, s)));
     if (s.kind === 'room' && s.path[0] === 'floors' && ed.selected.length === 1) {   // #345: only this room, and back
       const only = isIsolated(ed, s), b = btn(only ? t('Show whole house') : t('Isolate room'), () => { only ? exitRoom(ed) : isolateRoom(ed, s); });
       b.dataset.act = 'isolate-room';
@@ -283,8 +298,8 @@ export class Panel {
       b.dataset.act = 'widen-door';
       act.append(b);
     }
-    if (s.kind === 'opening') act.append(btn(t('Select wall'), () => ed.select(ed.selectionFrom({ src: s.wall }))));
-    const del = iconBtn('trash', t('Delete {what}', { what: (s.kind === 'opening' || (s.kind === 'roof' && (roofAt(s.path)?.w ?? roofAt(s.path)?.k) !== undefined) ? d.title : isPointSelection(s) ? t('Point') : isPlantingPath(s.path) ? t('Planting') : KIND_WORD[s.kind] ?? t('this')).toLowerCase() }), () => this.actions.remove());
+    if (!several && s.kind === 'opening') act.append(btn(t('Select wall'), () => ed.select(ed.selectionFrom({ src: s.wall }))));
+    const del = iconBtn('trash', several ? t('Delete selected') : t('Delete {what}', { what: (s.kind === 'opening' || (s.kind === 'roof' && (roofAt(s.path)?.w ?? roofAt(s.path)?.k) !== undefined) ? d.title : isPointSelection(s) ? t('Point') : isPlantingPath(s.path) ? t('Planting') : KIND_WORD[s.kind] ?? t('this')).toLowerCase() }), () => this.actions.remove());
     del.classList.add('danger');
     del.title = t('Delete (Del)');
     del.append(h('kbd', {}, t('Del')));
@@ -298,10 +313,12 @@ export class Panel {
     if (s.kind === 'item' && isHolderPath(p)) v = mergedThing(ed.raw, v);   // its component's keys show too (#547)
     const add = (title: string, ...rows: (HTMLElement | null | false)[]) => {
       const kids = rows.filter(Boolean) as HTMLElement[];
-      if (kids.length) this.el.append(h('div', { class: 'sec' }, h('h4', {}, title), ...kids));
+      if (kids.length) this.el.append(inGroup(h('div', { class: 'sec' }, h('h4', {}, title), ...kids), groupOfTitle(title)));
     };
     if (isPointSelection(s)) {      // a socket or switch, and the circuits (#435)
-      this.el.append(pointSection(ed, s), circuitsSection(ed) ?? '');
+      this.el.append(pointSection(ed, s));
+      const circuits = circuitsSection(ed);
+      if (circuits) this.el.append(inGroup(circuits, 'relationships'));
       return true;
     }
     if (isDeviceSelection(s)) {
@@ -330,9 +347,9 @@ export class Panel {
           choose(t('Kind'), kinds, current, kind => update({ kind, ...(isDevice && v.type === (DEVICE_TYPE[current] ?? 'box') ? { type: DEVICE_TYPE[kind] ?? 'box' } : {}) })),
           isLamp && FACING_LAMPS.includes(current) && choose(t('Faces'), ['n', 'e', 's', 'w'], v.out ?? 's', out => update({ out })));
         const look = lookSection(ed, s, v, () => this.render());   // #459: how it looks, with pictures
-        if (look) this.el.append(look);
+        if (look) this.el.append(inGroup(look, 'appearance'));
       }
-      if (list === 'motion') add(t('Position'), this.row(t('Room'), String(v.room ?? '')),
+      if (list === 'motion') add(t('Position'), inGroup(this.row(t('Room'), String(v.room ?? '')), 'relationships'),
         this.row(t('Height'), this.num([...p, 'z'], v.z, 'm')));
       if (isDevice && v.kind === 'listening') {      // a plan annotation (#325): nothing to bind or model
         this.el.append(h('p', { class: 'sub listening-note' }, t('Shown on the plan only: it is not part of the 3D house.')));
@@ -341,7 +358,7 @@ export class Panel {
       const view = sensorViewSection(ed, s, v, update);   // field of view, range, direction (#392)
       if (view) this.el.append(view);
       if (isLamp) add(t('Mounting'), this.inheritNum(t('Height'), 'z', this.targets(s, 'z')) ?? this.row(t('Height'), this.num([...p, 'z'], v.z, 'm')));
-      if (isLamp) this.el.append(lampLightSection(ed, v, update, (key, label, unit, min, max) => this.inheritNum(label, key, this.targets(s, key), { unit, id: `lamp-${key}`, min, max })));
+      if (isLamp) this.el.append(inGroup(lampLightSection(ed, v, update, (key, label, unit, min, max) => this.inheritNum(label, key, this.targets(s, key), { unit, id: `lamp-${key}`, min, max })), 'appearance'));
       const key = isPower ? 'sensor' : 'entity';
       const domain = isLamp ? 'light' : isPower ? 'sensor' : isDevice ? undefined : 'binary_sensor';
       const entity = this.ha([...p, key], v[key], 'entity', domain);
@@ -416,6 +433,7 @@ export class Panel {
       return true;
     }
     if (s.kind === 'void') return voidSections({ ed, add, row: (l, ...c) => this.row(l, ...c), seg: (...a) => this.seg(...a) }, s, v);
+    if (/\.blocks\[\d+\]$/.test(s.src ?? '')) return blockSections({ ed, add, row: (l, ...c) => this.row(l, ...c), material: () => this.row(t('Material'), ...this.mat([...p, 'material'], v.material, 'wall')) }, s, v);
     if (s.kind === 'room') {
       add(t('Room'),
         this.row(t('Name'), this.text([...p, 'name'], v.name, v.key)),
@@ -432,7 +450,7 @@ export class Panel {
         this.row(t('Temperature'), this.ha([...p, 'temperature'], v.temperature, 'entity', 'sensor')),
         this.row(t('Humidity'), this.ha([...p, 'humidity'], v.humidity, 'entity', 'sensor')));
       const bu = typeof p[1] === 'number' && typeof p[3] === 'number' ? buildupSection(ed, p[1], p[3]) : null;   // #37
-      if (bu) this.el.append(bu);
+      if (bu) this.el.append(inGroup(bu, 'appearance'));
       return true;
     }
     if (isTerrainPath(p)) {
@@ -452,7 +470,7 @@ export class Panel {
     if (s.kind === 'item') {
       add(t('Item'), this.row(t('Name'), this.text([...p, 'name'], v.name, String(v.type ?? ''))), this.row(t('Type'), h('span', { class: 'ro' }, String(v.type ?? '—'))));
       const look = lookSection(ed, s, v, () => this.render());      // a lamp drawn as a model (#493)
-      if (look) this.el.append(look);
+      if (look) this.el.append(inGroup(look, 'appearance'));
       const pos = this.el.appendChild(h('div', { class: 'sec' }, h('h4', {}, t('Position'))));
       if (Array.isArray(v.at)) pos.append(this.row(t('At'), this.num([...p, 'at', 0], v.at[0], 'x'), this.num([...p, 'at', 1], v.at[1], 'y')),
         this.row(t('Turned'), this.num([...p, 'rot'], v.rot, '°', '0')));
@@ -489,21 +507,16 @@ export class Panel {
 
   // --- inherited and set-here properties (#346): core/inherit.ts has the rules ----------------------------
 
-  /** The selected objects a field of `s` speaks for: all of the selection when it is of one kind, else `s`. */
-  private peers(s: Selection): Selection[] {
-    const all = this.ed.selected, cls = objectClass(s.path);
-    return all.length > 1 && all.every((x) => objectClass(x.path) === cls) ? all : [s];
-  }
-
   private target(path: Path, key: string, s?: Selection): Target | null {
     const info = inherited(this.ed.raw, path, key);
     return info && { path, uid: s?.uid ?? undefined, src: s?.src, info };
   }
 
-  /** Those of the peers that have the property; none when the leading one has not. */
+  /** What a field of `s` speaks for: the selected things, when they all have the property (the leading one first). */
   private targets(s: Selection, key: string): Target[] {
-    const lead = this.target(s.path, key, s);
-    return lead ? this.peers(s).map((x) => this.target(x.path, key, x)).filter((x): x is Target => !!x) : [];
+    const all = this.ed.selected.length > 1 ? [s, ...this.ed.selected.filter((x) => x !== s)] : [s];
+    const found = all.map((x) => this.target(x.path, key, x));
+    return found.every(Boolean) ? (found as Target[]) : [];
   }
 
   /** Write `key` on each target (null: take it out, so it is inherited) as one undo step. */
@@ -661,7 +674,7 @@ export class Panel {
       this.row(t('Type|covering'), type),
       c && c.type !== 'curtain' && this.row(t('Side|covering'), this.seg([['in', t('Indoors')], ['out', t('Outdoors')]], side, (k) => this.set([...path, 'side'], k))),
       c && this.row(t('Material|covering'), ...this.mat([...path, 'material'], c.material, '', COVERING_COLOURS[c.type as keyof typeof COVERING_COLOURS])),
-      c && this.row(t('Cover entity'), this.ha([...path, 'entity'], c.entity, 'entity', 'cover')));
+      c && inGroup(this.row(t('Cover entity'), this.ha([...path, 'entity'], c.entity, 'entity', 'cover')), 'ha'));
   }
 
   private row(label: string, ...controls: (Node | string)[]): HTMLElement {

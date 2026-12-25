@@ -3,6 +3,7 @@
 // A port of ha-house3d's builder/house3d_builder/spec.py (normalize, _wall, _diagonal_wall, _finish,
 // uids, slug): the same uids, the same `src` strings, the same defaults. Runs in Bun and the browser.
 
+import { cutVolumes } from '../geom/block-solid.ts';
 import { lenRaw, lenText } from './display-units.ts';
 import { HiddenError, parseHidden } from './hidden.ts';
 import { ElectricalError, parseCircuits, parsePoints } from './electrical.ts';
@@ -1114,28 +1115,51 @@ function voidOf(v: unknown, i: number, flId: string): import('./spec.ts').Void {
     ...(v.name !== undefined && v.name !== null ? { name: String(v.name) } : {}), src: `${flId}.voids[${i}]` };
 }
 
-/** One solid block: {rect | points, height, material, name}. */
-function block(b: unknown, i: number, flId: string): import('./spec.ts').Block {
+/** One solid block: {rect | points, height, material, name, cuts}. */
+function block(b: unknown, i: number, flId: string, floorHeight: number): import('./spec.ts').Block {
   const where = `floor ${flId}, blocks ${i + 1}`;
   if (!isObj(b)) throw new HouseError(`${where}: a block is {rect | points, height, material}`);
   if (has(b, 'rect') === has(b, 'points')) throw new HouseError(`${where}: give rect or points (one of them)`);
-  let r: Rect | null = null, points: P2[];
+  let r: Rect | null = null, points: P2[], outline: P2[];
   if (has(b, 'rect')) {
     r = rect(b.rect, `${where} rect`);
     if (!(r[2] - r[0] > 0.01 && r[3] - r[1] > 0.01)) throw new HouseError(`${where}: the rect must be more than 1 cm each way`);
-    points = [[r[0], r[1]], [r[2], r[1]], [r[2], r[3]], [r[0], r[3]]];
+    points = outline = [[r[0], r[1]], [r[2], r[1]], [r[2], r[3]], [r[0], r[3]]];
   } else {
     if (!Array.isArray(b.points) || b.points.length < 3) throw new HouseError(`${where}: points is a list of at least three [x, y]`);
     points = b.points.map((p: unknown, k: number) => pt(p, `${where} point ${k + 1}`) as P2);
     let a = 0;
     points.forEach((p, k) => { const q = points[(k + 1) % points.length]; a += p[0] * q[1] - q[0] * p[1]; });
     if (Math.abs(a) < 1e-4) throw new HouseError(`${where}: the outline has no area`);
+    outline = [...points];                                         // the file's order: what cuts' side numbers count
     if (a < 0) points.reverse();                                   // counter-clockwise
   }
   const height = has(b, 'height') && b.height !== null ? num(b.height, `${where} height`) : null;
   if (height !== null && !(height > 0.01)) throw new HouseError(`${where}: height must be more than 1 cm (or left out: the floor's height)`);
+  let cuts: import('../geom/block-solid.ts').CutVolume[] | undefined;
+  if (has(b, 'cuts') && b.cuts !== null) {
+    if (!Array.isArray(b.cuts)) throw new HouseError(`${where}: cuts is a list of {side, at, size, depth | hole}`);
+    const specs = b.cuts.map((c: unknown, k: number) => cutSpec(c, `${where}, cut ${k + 1}`));
+    const got = cutVolumes(outline, height ?? floorHeight, specs);
+    if (!Array.isArray(got)) throw new HouseError(`${where}, cut ${got.cut + 1}: ${got.problem}`);
+    if (got.length) cuts = got;
+  }
   return { points, ...(r ? { rect: r } : {}), height, material: String(get(b, 'material', 'wall')),
-    name: b.name === undefined || b.name === null ? null : String(b.name), src: `${flId}.blocks[${i}]` };
+    name: b.name === undefined || b.name === null ? null : String(b.name), ...(cuts ? { cuts } : {}), src: `${flId}.blocks[${i}]` };
+}
+
+/** One cut of a block: {side, at: [u, v], size: [w, h], depth} or `hole: true` (#223). */
+function cutSpec(c: unknown, where: string): import('../geom/block-solid.ts').CutSpec {
+  if (!isObj(c)) throw new HouseError(`${where}: a cut is {side, at, size, depth | hole}`);
+  const pair = (v: unknown, field: string): [number, number] => {
+    if (!Array.isArray(v) || v.length !== 2) throw new HouseError(`${where}: ${field} is two lengths`);
+    return [num(v[0], `${where} ${field}`), num(v[1], `${where} ${field}`)];
+  };
+  const side = c.side;
+  if (!(typeof side === 'number' || (typeof side === 'string' && ['n', 's', 'e', 'w', 'top'].includes(side)))) throw new HouseError(`${where}: side is a number, n, s, e, w or top`);
+  if (has(c, 'hole') && c.hole !== null && typeof c.hole !== 'boolean') throw new HouseError(`${where}: hole must be true or false`);
+  const depth = has(c, 'depth') && c.depth !== null ? num(c.depth, `${where} depth`) : null;
+  return { side: side as never, at: pair(c.at, 'at'), size: pair(c.size, 'size'), depth, hole: c.hole === true };
 }
 
 /** One balcony: {rect, against, railing, thickness, material, name}. */
@@ -1268,7 +1292,7 @@ export function normalize(raw: unknown, opts: NormalizeOptions = {}): House {
       rooms: (Array.isArray(fl.rooms) ? fl.rooms : []).map((r: unknown, i: number) => roomArcs(room(r, i, id), built.map((b: [Wall, Door[]]) => b[0]))),
       stairs: (Array.isArray(fl.stairs) ? fl.stairs : []).map((s: unknown, i: number) => stair(s, i, id)),
       ...(Array.isArray(fl.balconies) && fl.balconies.length ? { balconies: fl.balconies.map((b: unknown, i: number) => balcony(b, i, id)) } : {}),
-      ...(Array.isArray(fl.blocks) && fl.blocks.length ? { blocks: fl.blocks.map((b: unknown, i: number) => block(b, i, id)) } : {}),
+      ...(Array.isArray(fl.blocks) && fl.blocks.length ? { blocks: fl.blocks.map((b: unknown, i: number) => block(b, i, id, num(fd.height, `floor ${id} height`))) } : {}),
       ...(Array.isArray(fl.voids) && fl.voids.length ? { voids: fl.voids.map((v: unknown, i: number) => voidOf(v, i, id)) } : {}),
       ...(has(fl, 'underlay') && fl.underlay !== null ? { underlay: underlayOf(fl.underlay, id) } : {}),
       ...(has(fl, 'dimensions') && fl.dimensions !== null ? { dimensions: dimsSettings(fl.dimensions, (Array.isArray(fl.walls) ? fl.walls : []).map((w: any) => isObj(w) && typeof w.id === 'string' ? w.id : undefined), (m) => { throw new HouseError(`floor ${id}: ${m}`); }) } : {}),

@@ -224,7 +224,7 @@ Icon above a short label, shortcut letter in the corner, grouped:
 Three tabs. The panel never covers the canvas.
 - **Properties** shows the inspector for the selection. With nothing selected it shows the active tool's picker (Paint) or a short "Select something…" with a link to House.
   - Header: icon, friendly name, and where it is ("Outer wall · Ground floor · south side"; "Sofa · Living room"). The file path appears only under *Advanced*.
-  - Sections in plain words, with units: **Size** (length, thickness, height), **Position** (start, end, at, turned °, above floor), **Finish / Look** (swatches), **Doors & windows** (for a wall: a list with the offset and width of each, plus Add), **Home Assistant** (area, entity), and **Advanced · file keys** (collapsed: the raw keys, the "add a key" row, and the per-key × that removes a key).
+  - Five sections for every kind of selection, in this order, empty ones not shown, folding remembered (#216, `panel-sections.ts`): **Geometry** (size, position, kind), **Appearance** (finish, look, covering, light), **Relationships** (doors & windows, related things, notes and links, circuits, inventory), **Home Assistant** (area, entity, installation history), **Advanced** (collapsed: the raw keys, the "add a key" row, and the per-key × that removes a key). Several selected things (`panel-multi.ts`) show only the fields they all have: "Mixed" when they differ, one undo step, "Some set here" and reset.
   - Footer: the actions for this kind (Turn, Select wall, Duplicate later) and **Delete** in red.
   - Room: today's area card stays at the top. "← All rooms" becomes a breadcrumb (House › Rooms › Living room).
 - **Furniture** is the catalogue (section 4). It is always reachable, with or without a selection.

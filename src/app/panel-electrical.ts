@@ -7,6 +7,7 @@ import type { EditCommand } from './commands.ts';
 import type { Editor, Selection } from './editor.ts';
 import { documentHouse, pointOf, pointRef, runCommands, selectedPoints, typeName } from './electrical-view.ts';
 import { t, tn } from './i18n.ts';
+import { inGroup } from './panel-sections.ts';
 
 type Kids = (Node | string | null | false | undefined)[];
 function el(tag: string, attrs: Record<string, string> = {}, ...kids: Kids): HTMLElement {
@@ -97,13 +98,13 @@ export function pointSection(ed: Editor, s: Selection): HTMLElement {
     p.type === 'switch' && check(t('Dimmer'), 'point-dimmer', !!p.dimmer, (v) => { set({ dimmer: v || null }); }),
     p.type === 'outlet' && check('USB', 'point-usb', !!p.usb, (v) => { set({ usb: v || null }); }),
     p.type === 'outlet' && check(t('Outdoor'), 'point-outdoor', !!p.outdoor, (v) => { set({ outdoor: v || null }); }),
-    row(t('Circuit'), select(t('Circuit'), 'point-circuit', [['', t('None')], ...report.circuits.map((c): [string, string] => [c.id, c.name])], circuit ?? '',
+    inGroup(row(t('Circuit'), select(t('Circuit'), 'point-circuit', [['', t('None')], ...report.circuits.map((c): [string, string] => [c.id, c.name])], circuit ?? '',
       (v) => {
         // a switch is on a circuit by its links too: they go when it leaves
         const unlink: EditCommand[] = p.type === 'switch' && links.length && v !== circuit ? [{ op: 'circuit.unlink', switch: p.id }] : [];
         const relink: EditCommand[] = unlink.length && v ? [{ op: 'circuit.link', switch: p.id, lamps: links, circuit: v }] : [];
         runCommands(ed, [...unlink, { op: 'electrical.set', ...pointRef(p), circuit: v || null }, ...relink]);
-      }))));
+      })), 'relationships')));
 
   if (p.type === 'switch') {
     const lamps = lampChoices(house);
@@ -116,7 +117,7 @@ export function pointSection(ed: Editor, s: Selection): HTMLElement {
         runCommands(ed, [on ? { op: 'circuit.link', switch: p.id, lamps: [lamp.ref] } : { op: 'circuit.unlink', switch: p.id, lamps: [linked!] }]);
       }));
     }
-    sec.append(box);
+    sec.append(inGroup(box, 'relationships'));
   }
   return sec;
 }

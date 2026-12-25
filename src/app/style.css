@@ -363,7 +363,8 @@ html[lang=sv] #tool-options strong::before { content: 'Placera: '; }
 #panel .oplist button { display: flex; justify-content: space-between; gap: 8px; text-align: left; background: #fff; }
 .oplist small { color: var(--muted); font-variant-numeric: tabular-nums; }
 details.adv { margin-top: 4px; }
-details.adv summary { cursor: pointer; color: var(--muted); font-size: 12px; text-transform: uppercase; letter-spacing: .4px; padding: 10px 0 6px; border-top: 1px solid var(--line); }
+details.insp-group > summary, details.adv > summary { cursor: pointer; font-size: 13px; font-weight: 600; padding: 10px 0 6px; border-top: 1px solid var(--line); }
+details.insp-group > .sec:first-of-type { border-top: 0; padding-top: 2px; }
 details.adv .path { font-size: 12px; }
 #panel .actions .danger { color: #b3261e; }
 #panel .actions kbd { margin-left: 4px; }

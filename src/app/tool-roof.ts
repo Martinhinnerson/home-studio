@@ -21,6 +21,7 @@ import { ACCENT, DRAW, marker, polyline } from './overlay.ts';
 import type { P } from './snap.ts';
 import { Tool } from './tool-base.ts';
 import { t } from './i18n.ts';
+import { inGroup } from './panel-sections.ts';
 import { inBrackets } from './shortcuts.ts';
 import { inlineError } from './controls.ts';
 
@@ -539,8 +540,8 @@ export function roofSection(ed: Editor, s: Selection, done: () => void): HTMLEle
       num(t('Up the slope'), w.up, 'm', (v) => v !== null && set({ up: v })),
       num(t('Width'), w.width, 'm', (v) => v !== null && set({ width: v })),
       num(t('Height'), w.height, 'm', (v) => v !== null && set({ height: v })),
-      text(t('Frame'), w.frame, 'frame', (v) => set({ frame: v })),
-      text(t('Entity'), w.entity, 'binary_sensor.…', (v) => set({ entity: v })),
+      inGroup(text(t('Frame'), w.frame, 'frame', (v) => set({ frame: v })), 'appearance'),
+      inGroup(text(t('Entity'), w.entity, 'binary_sensor.…', (v) => set({ entity: v })), 'ha'),
       el('div', { class: 'actions' }, rm))];
   }
   if (target.k !== undefined) {

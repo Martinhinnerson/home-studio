@@ -119,7 +119,7 @@ export type EditCommand = Base & (
   | { op: 'roof_window.add' | 'roof_window.set' | 'roof_window.remove' | 'roofwin.add' | 'roofwin.set' | 'roofwin.delete'; roof?: string; window?: string; [field: string]: unknown }
   | { op: 'balcony.add' | 'balcony.set' | 'balcony.delete'; floor?: string; balcony?: string; [field: string]: unknown }
   | { op: 'electrical.add' | 'electrical.set' | 'electrical.delete' | 'circuit.add' | 'circuit.set' | 'circuit.delete' | 'circuit.assign' | 'circuit.link' | 'circuit.unlink'; [field: string]: unknown }
-  | { op: 'block.add' | 'block.set' | 'block.delete'; floor?: string; block?: string; [field: string]: unknown }
+  | { op: 'block.add' | 'block.set' | 'block.delete' | 'block.push' | 'block.cut.add' | 'block.cut.set' | 'block.cut.delete'; floor?: string; block?: string; [field: string]: unknown }
   | { op: 'void.add' | 'void.set' | 'void.delete'; floor?: string; void?: string; [field: string]: unknown }
   | { op: 'dimension.add' | 'dimension.set' | 'dimension.remove' | 'dimension.edit'; [field: string]: unknown }
   | { op: 'material.add' | 'material.set'; id: string; [field: string]: unknown }
@@ -805,7 +805,7 @@ class Run {
         push(c.op, dimensionOps.dimensionCommand(doc, c, this));
         return;
       }
-      case 'block.add': case 'block.set': case 'block.delete': {
+      case 'block.add': case 'block.set': case 'block.delete': case 'block.push': case 'block.cut.add': case 'block.cut.set': case 'block.cut.delete': {
         const r = blockOps.blockCommand(doc, c as blockOps.BlockCommand, this.aliases as any, (v, f, signed) => this.len(v, f, signed));
         push(c.op, r.change);
         return r.target && this.bind(c, r.target);

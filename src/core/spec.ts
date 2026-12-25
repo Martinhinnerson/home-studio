@@ -302,6 +302,7 @@ export interface Block {
   height: number | null;   // from the floor up; null: the floor's height
   material: string;        // its faces (wall)
   name?: string | null;
+  cuts?: import('../geom/block-solid.ts').CutVolume[];   // what its recesses and holes take away (#223); only when any
   src: string;
 }
 

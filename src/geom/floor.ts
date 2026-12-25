@@ -19,6 +19,7 @@ import { lenText } from '../core/display-units.ts';
 import type { Covering, Door, FinishBand, Floor, House, Side, Wall } from '../core/spec.ts';
 import type { BimFloor, BimWall, FloorBuild, SceneNode } from './scene.ts';
 import { Mesh, type V2, type V3 } from './mesh.ts';
+import { cutMesh } from './block-solid.ts';
 import type { Material, Materials } from './materials.ts';
 import { editNew, roundedBox, snapshot, type Snapshot } from './floor-mesh.ts';
 import { between, clipOutline, cutAt, inset } from './opening-shapes.ts';
@@ -1190,12 +1191,16 @@ class FloorBuilder {
       const H = this.H, top = b.height ?? this.FULL, m = this.M.get(b.material);
       const name = b.name || `Block ${i + 1}`;
       const low = new Part(name, b.src);
-      low.mesh.slab(b.points, 0, Math.min(top, H), m, top > H + 1e-6 ? this.m_cap : m);
+      if (b.cuts) cutMesh(low.mesh, b.points, b.cuts, 0, Math.min(top, H), m, { top: top > H + 1e-6 ? this.m_cap : m });
+      else low.mesh.slab(b.points, 0, Math.min(top, H), m, top > H + 1e-6 ? this.m_cap : m);
       this.done(low, { role: 'walls', block: 1 });
       if (top <= H + 1e-6) return;
       const up = new Part(`${name} upper`, b.src);
-      up.mesh.slab(b.points, H - OVERLAP, top, m);
-      editNew(up.mesh, null, (t) => (t.n[2] < -0.9 ? null : undefined));
+      if (b.cuts) cutMesh(up.mesh, b.points, b.cuts, H - OVERLAP, top, m, { openBottom: true });
+      else {
+        up.mesh.slab(b.points, H - OVERLAP, top, m);
+        editNew(up.mesh, null, (t) => (t.n[2] < -0.9 ? null : undefined));
+      }
       this.done(up, { role: 'wall_upper', upper: UPPER_FADES });
     });
   }

@@ -186,6 +186,22 @@ The `parcel` drawing layer draws the outline (dash-dot), the setback guide (thin
 
 `blocks:` on a floor: solid masses that are not rooms, such as a chimney core or a built-in closet that is solid or modelled elsewhere: `{rect: [x0, y0, x1, y1] | points: [[x, y] ...], height: 2.5, material: wall, name}`. `height` defaults to the floor's height. In the floor views a block is cut at the floor's `cut` like a wall: a solid mass with a filled top in the wall-cut colour, and the part above the cut an upper part that fades with the walls. In the plan it is filled like a wall. Rooms treat it as a boundary: `room.add` with `from_click` next to a block (against a wall or free in the room) leaves its footprint out of the outline. A block is a property of the floor, not of a wall: a wall is a straight line with openings, while a block is a closed area, so a ring of four walls with nothing inside was the wrong tool. Commands `block.add {floor, rect | points, height, material, name}`, `block.set {block, ...}` (null removes `height`) and `block.delete {block}`; a block is `<floor>.blocks[k]` or an alias. The Walls tool's "solid block" option draws one with two clicks. A house without blocks builds byte-identical.
 
+**Push and pull (#223).** `block.push {block, side, by}` moves one face `by` metres out (negative: in). `side` is the number of an outline edge (edge k runs from corner k to k + 1 of `points` as written; a `rect` is 0 south, 1 east, 2 north, 3 west), `n`/`s`/`e`/`w` (the side that faces that way) or `top` (changes `height`). An edge of `points` moves along its own normal and its neighbours keep their directions; a `rect` stays a `rect`. It is refused when the outline would cross itself or get thinner than 1 cm, and when a neighbour runs the same way as the pushed edge. In the editor, a selected block has a handle on each side (plan and 3D) and on the top (3D).
+
+**Recesses and holes (#223).** `cuts:` on a block is a list of rectangles on its faces:
+
+```yaml
+blocks:
+  - rect: [3, 1, 5, 2]
+    height: 2.2
+    cuts:
+      - {side: s, at: [0.4, 0.9], size: [0.6, 0.4], depth: 0.2}   # a recess
+      - {side: e, at: [0.3, 0.5], size: [0.3, 0.3], hole: true}   # all the way through
+      - {side: top, at: [0.2, 0.2], size: [0.5, 0.5], depth: 0.3}
+```
+
+On a side face, `at` is `[along the face from its left end seen from outside, above the floor]` and `size` `[width, height]`. On the `top`, both are measured along side 0 and in from it (a `rect`: east and north from its south-west corner). A recess has a `depth`; `hole: true` goes through everything behind it (from the top: down to the floor). Refused, with the reason: a cut outside its face, deeper than the block behind it (less than 1 cm would be left; use a hole), under 1 cm in any measure, or overlapping another cut. A push leaves cuts where they stand (`at` is rewritten); a cut on the pushed face moves with it. The floor view's cut and the plan show what the cut height crosses. Commands `block.cut.add`, `block.cut.set {block, cut: k, ...}` and `block.cut.delete {block, cut: k}`. Bevels, rounded edges and general boolean joins are not supported.
+
 ### Roofs
 
 The roofs are a level of their own, the **roof level** (#368, docs/design/roof-level.md): the last entry of `floors`, with `kind: roof` and a list of `roofs`, each over its own rectangle and resting on its own floor. It is the roof plan: every roof of the house (and of its detached buildings) seen from above. It holds roofs only (`id`, `name`, `kind`, `roofs`; no `z`, walls or rooms) and sits on the floor below: its level is the top of the house's top floor.

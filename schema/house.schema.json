@@ -1116,7 +1116,23 @@
         "points": {"type": "array", "items": {"type": "array", "items": {"type": "number"}, "minItems": 2, "maxItems": 2}, "minItems": 3, "description": "the outline [x, y] in metres, instead of rect"},
         "height": {"type": "number", "description": "from the floor up (default: the floor's height)"},
         "material": {"type": "string", "description": "its faces (wall)"},
-        "name": {"type": "string"}
+        "name": {"type": "string"},
+        "cuts": {
+         "type": "array",
+         "description": "recesses and holes (#223): a rectangle on a side face or on the top",
+         "items": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["side", "at", "size"],
+          "properties": {
+           "side": {"anyOf": [{"type": "integer", "minimum": 0}, {"enum": ["n", "s", "e", "w", "top"]}], "description": "an outline edge's number (from corner k to k + 1; a rect: 0 south, 1 east, 2 north, 3 west), the way it faces, or top"},
+           "at": {"type": "array", "items": {"type": "number"}, "minItems": 2, "maxItems": 2, "description": "[along the face from its left end seen from outside, above the floor]; top: [along side 0, in from it]"},
+           "size": {"type": "array", "items": {"type": "number"}, "minItems": 2, "maxItems": 2, "description": "[width, height] in metres"},
+           "depth": {"type": "number", "description": "how deep a recess goes"},
+           "hole": {"type": "boolean", "description": "true: it goes all the way through (no depth)"}
+          }
+         }
+        }
        }
       }
      },

@@ -37,6 +37,14 @@ const PLAIN: [RegExp, string, boolean?][] = [
   [/the rect must be more than 5 cm each way/, msg('The opening must be more than 5 cm each way')],
   [/each edge of the outline must run along x or y|edge along x or y/, msg('Every edge of the opening must be straight across or straight up')],
   [/^there is a void .* already/, msg('There is already a floor opening with that name')],
+  // solid blocks (#223)
+  [/The cut is outside the face/, msg('The cut is outside the face'), true],
+  [/The cut is deeper than the block/, msg('The cut is deeper than the block there. Make it a hole to go all the way through'), true],
+  [/A cut must be at least 1 cm each way/, msg('A cut must be at least 1 cm each way'), true],
+  [/The cut overlaps another cut/, msg('The cut overlaps another cut'), true],
+  [/The block would be thinner than 1 cm/, msg('The block would be thinner than 1 cm'), true],
+  [/The outline would cross itself/, msg('The outline would cross itself'), true],
+  [/The side next to it runs the same way/, msg('The side next to it runs the same way. Remove the extra corner first'), true],
   // roofs
   [/has no outer walls for the roof to rest on/, msg('There are no outer walls for the roof to rest on. Draw them first.')],
   [/\.windows\[\d+\]: the window .* does not fit/, msg('The roof window does not fit on the roof there')],
