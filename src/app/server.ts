@@ -32,7 +32,10 @@ import { handleMeasure } from './measure-api.ts';
 import { pdfjsFiles } from './pdfjs-server.ts';
 
 const LIBRARY = resolve(import.meta.dir, '../../library');
-const EXAMPLES = resolve(process.env.HOME_STUDIO_EXAMPLES ?? join(homedir(), 'Projects', 'ha-house3d', 'examples'));
+// ha-home-studio, or ha-house3d where the folder still has the old name
+const EXAMPLES = resolve(process.env.HOME_STUDIO_EXAMPLES
+  ?? ['ha-home-studio', 'ha-house3d'].map((r) => join(homedir(), 'Projects', r, 'examples')).find((d) => existsSync(d))
+  ?? join(homedir(), 'Projects', 'ha-home-studio', 'examples'));
 const BUNDLED_EXAMPLES = resolve(import.meta.dir, '../../examples');
 const PORT = Number(process.env.PORT ?? 5173);
 
@@ -131,7 +134,7 @@ export function serveEditor(houses: () => Map<string, string>, port = 0, dev = f
   const ha = dev ? createHaApi({ houseRaw: (name) => {     // Home Assistant: reads, plus registered light commands (docs/ha-connection.md)
     const dir = houses().get(name);
     return dir ? parseYaml(readFileSync(join(dir, 'house.yaml'), 'utf8')) : null;
-  }, ...liveTimings() }) : null;
+  }, houseDir: (name) => houses().get(name), ...liveTimings() }) : null;
   // the person's own furniture library (#418) and versions (#424): development only, this computer only; needs no AI
   const library = dev && isLoopbackHost(options.agent?.host ?? listen);
   // earlier versions of a served house (#424): history/ beside it; development only, this computer only
@@ -207,9 +210,9 @@ export function serveEditor(houses: () => Map<string, string>, port = 0, dev = f
       '/examples/*': (req: Request) => serveFile(servedHouseFile(new URL(req.url).pathname.slice('/examples/'.length), houses()), req),
     }, listen),
   });
-  if (agent) {   // stopping the server stops the chat's agents and removes their folders
+  if (agent || ha) {   // stopping the server stops the chat's agents, removes their folders, and lets go of Home Assistant
     const stop = server.stop.bind(server);
-    server.stop = async (force?: boolean) => { await agent.close(); return stop(force); };
+    server.stop = async (force?: boolean) => { ha?.close(); await agent?.close(); return stop(force); };
   }
   return server;
 }

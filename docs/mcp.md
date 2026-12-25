@@ -48,7 +48,7 @@ args = ["/path/to/home-studio/src/cli/main.ts", "mcp", "/path/to/project"]
 | `trial` | [Design trials](#design-trials): run, compare, list, propose; `adopt` and `discard` with `--write` | `trial` |
 | `knowledge` | [Questions about the house and Home Assistant](#house-knowledge), from snapshot files; `find` turns a phrase into a filter | `query graph find`, `find` |
 | `place_guide` | The [HA placement guide](ha-connection.md#placement-guide) on a `snapshot` file: `list`, `next`, `skip`, `unskip` (a private file); `place` (`id`, `at` "x,y", `floor`, `expect`) only with `--write` | `place-guide` |
-| `automation` | [Home Assistant automation drafts by place](automations.md): `help`, `draft`, `list`, `show`, `explain`, `resolve`, `simulate`. Drafts only: no install, no live effects | `automation` |
+| `automation` | [Home Assistant automation drafts by place](automations.md): `help`, `draft`, `list`, `show`, `explain`, `resolve`, `simulate`, and `scenario` (every draft against made-up scenarios, read-only). Drafts only: no install, no live effects | `automation` |
 | `apply` | The same, written. Only with `--write`, and only with the current revision in `expect` | `edit --write`, `do --write` |
 
 Every tool takes `house`, a file in the project folder (default `house.yaml`). The edit operations are not listed in

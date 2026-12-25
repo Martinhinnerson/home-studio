@@ -43,6 +43,7 @@ import { floorAboveSection } from './panel-floor-above.ts';
 import { settleSection } from './panel-settle.ts';
 import { checksSection } from './panel-checks.ts';
 import { healthSection } from './layout-health.ts';
+import { linksSection } from './panel-ha-links.ts';
 import { buildupSection } from './panel-buildup.ts';
 import { houseSection, SIZE_LABELS } from './panel-house.ts';
 import { alternativesSection } from './alternatives-panel.ts';
@@ -122,6 +123,8 @@ export interface PanelActions {
   show: (s: Selection) => void;
   /** The active tool's name: the place and paint tools keep their tab. */
   tool: () => string;
+  /** the review of a room scan, while it is on (#389): it takes the panel */
+  scan?: () => HTMLElement | null;
   /** A tab was asked for: the phone's sheet opens (#577). */
   shown?: () => void;
 }
@@ -219,6 +222,8 @@ export class Panel {
     const paint = document.getElementById('paint-options');
     if (paint) paint.hidden = this.tab !== 'properties';
     if (ed.alternative) return void this.el.replaceChildren(alternativesSection(ed, true));      // looked at, not edited (#388)
+    const scan = this.actions.scan?.();                 // the review of a room scan (#389)
+    if (scan) { if (this.el.firstChild !== scan || this.el.childElementCount > 1) this.el.replaceChildren(scan); return; }
     if (this.tab === 'tree' && ed.doc) return showNavigator(ed, this.el);
     this.el.innerHTML = '';
     this.fieldId = 0;                        // the same ids after a re-render: keepFocus finds the field
@@ -1040,6 +1045,7 @@ export class Panel {
     if (ed.raw) this.el.append(alternativesSection(ed));  // other designs of the house (#388)
     this.el.append(checksSection(ed) ?? '');              // far off things, floors in the same height (#580)
     this.el.append(healthSection(ed));                    // as last saved: blocked doors, things in walls (#584)
+    this.el.append(linksSection(ed));                     // links Home Assistant no longer matches (#289)
     if (!f) return;
     this.el.append(h('div', { class: 'sub' }, String(f.name ?? f.id)));
     const rooms = Array.isArray(f.rooms) ? f.rooms : [];

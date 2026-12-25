@@ -10,6 +10,7 @@ import type { ConfirmedLink, GraphModel } from './home-graph.ts';
 import { planPublish, type BuildManifest, type PublishPlan } from './publish-plan.ts';
 import { STALE_AFTER_MS } from './troubleshoot.ts';
 import { replacementFor } from './installs.ts';
+import { identityFinder } from './entity-identity.ts';
 
 export type DriftCategory = 'ok' | 'renamed' | 'removed' | 'new' | 'stale' | 'temporarily-unavailable' | 'unpublished-model-change';
 export type DriftTarget = 'health' | 'commission' | 'publish';
@@ -63,7 +64,6 @@ export interface DriftInput {
 }
 
 const DEVICE_DOMAINS = new Set(['light', 'cover', 'lock', 'binary_sensor', 'switch']);
-const key = (e: { platform?: string | null; unique_id?: string | null }) => (e.unique_id ? `${e.platform ?? ''}:${e.unique_id}` : null);
 const ent = (snap: any): any[] => snap?.entities ?? [];
 
 export function drift(inp: DriftInput): DriftReport {
@@ -80,8 +80,7 @@ export function drift(inp: DriftInput): DriftReport {
 
   const cur = new Map<string, any>(ent(snap).map((e) => [String(e.entity_id), e]));
   const states = new Map<string, any>((snap?.states ?? []).map((s: any) => [String(s.entity_id), s]));
-  const byRegId = new Map<string, any>(), byUnique = new Map<string, any>();
-  for (const e of cur.values()) { if (e.id) byRegId.set(String(e.id), e); const k = key(e); if (k) byUnique.set(k, e); }
+  const find = identityFinder(cur.values());
   const prevBy = new Map<string, any>(ent(inp.previous).map((e) => [String(e.entity_id), e]));
   const add = (f: Omit<DriftFinding, 'id' | 'severity'> & { severity?: 'warning' | 'info' }) => {
     const sev = f.severity ?? (f.category === 'new' || f.category === 'temporarily-unavailable' ? 'info' : 'warning');
@@ -92,10 +91,8 @@ export function drift(inp: DriftInput): DriftReport {
   /** Where did this (missing) entity_id go? Matched by registry id or unique_id, never by name. */
   const renamedTo = (entity: string, link?: DriftLink): any | null => {
     const old = prevBy.get(entity);
-    const cand = [link?.registry_id ? byRegId.get(link.registry_id) : null, old?.id ? byRegId.get(String(old.id)) : null,
-      link?.unique_id ? byUnique.get(`${link.platform ?? old?.platform ?? ''}:${link.unique_id}`) ?? [...byUnique.values()].find((e) => e.unique_id === link.unique_id && (!link.platform || e.platform === link.platform)) : null,
-      key(old ?? {}) ? byUnique.get(key(old)!) : null];
-    return cand.find((e) => e && e.entity_id !== entity) ?? null;
+    const own = link && { id: link.registry_id, unique_id: link.unique_id, platform: link.platform ?? old?.platform };
+    return [find(own), find(old)].find((m) => m && m.entity.entity_id !== entity)?.entity ?? null;
   };
   const ageText = (ms: number) => ms >= 3600e3 ? `${(ms / 3600e3).toFixed(1)} h` : `${Math.max(1, Math.round(ms / 60e3))} min`;
   const deployedBind = new Set(inp.deployed?.bindings ?? []);

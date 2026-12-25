@@ -40,13 +40,18 @@ export interface SuggestOptions { threshold?: number; tolerance?: number; floor?
   /** the floor is new: suggest floor.add first (at z when the scan gives the storey's level) */ newFloor?: { id: string; name: string; z?: number };
   /** suggest rooms (closed wall loops) and the ceiling height (from wall heights); on for RoomPlan */ rooms?: boolean;
   /** a floor above this one exists or comes with the scan (stairs climb to it) */ above?: boolean;
-  /** ids already given out (new walls, room keys) by earlier floors of the same set; added to */ taken?: Set<string> }
+  /** ids already given out (new walls, room keys) by earlier floors of the same set; added to */ taken?: Set<string>;
+  /** the scan may show only a part of the house (the editor's review): a scanned wall that lies along house walls is those
+   *  walls, and one of their ends moves only where the scan shows the same corner or goes past it */ part?: boolean;
+  /** suggest changes to confirmed measurements too, named in `data.locked`, instead of keeping them back */ offerConfirmed?: boolean;
+  /** the house floors the storeys go to, bottom up (ids); default: every floor by its height */ stack?: string[];
+  /** names for new rooms, things and storeys, in the reader's language */ say?: (word: string, n?: number) => string }
 
 const r3 = (v: number) => Math.round(v * 1e3) / 1e3 + 0;
 const isObj = (v: unknown): v is Record<string, any> => !!v && typeof v === 'object' && !Array.isArray(v);
 const lineOf = (w: any): [P2, P2] => Array.isArray(w) ? [[+w[0], +w[1]], [+w[2], +w[3]]] : [[+w.from[0], +w.from[1]], [+w.to[0], +w.to[1]]];
 const dist = (a: P2, b: P2) => Math.hypot(a[0] - b[0], a[1] - b[1]);
-const angleDiff = (a: P2, b: P2, c: P2, d: P2) => {      // between two segments, 0..90 degrees (direction ignored)
+export const angleBetween = (a: P2, b: P2, c: P2, d: P2) => {      // between two segments, 0..90 degrees (direction ignored)
   const x = Math.atan2(b[1] - a[1], b[0] - a[0]) - Math.atan2(d[1] - c[1], d[0] - c[0]);
   const m = Math.abs(((x * 180 / Math.PI) % 180 + 180) % 180);
   return Math.min(m, 180 - m);
@@ -74,7 +79,7 @@ export function tidyWalls(walls: CapWall[], snap = 0.05): Seg[] {
     again = false;
     outer: for (let i = 0; i < segs.length; i++) for (let j = i + 1; j < segs.length; j++) {
       const a = segs[i], b = segs[j];
-      if (angleDiff(a.from, a.to, b.from, b.to) > 3) continue;
+      if (angleBetween(a.from, a.to, b.from, b.to) > 3) continue;
       const pa = along(a.from, a.to, b.from), pb = along(a.from, a.to, b.to);
       if (pa.d > snap || pb.d > snap) continue;
       const lo = Math.min(pa.t, pb.t), hi = Math.max(pa.t, pb.t);
@@ -97,7 +102,7 @@ const OBJECT_TYPES: Record<string, string> = { couch: 'sofa', sofa: 'sofa', love
   // Apple RoomPlan object categories (lowercased)
   storage: 'sideboard', dishwasher: 'kitchen', washerdryer: 'washer', fireplace: 'box', stairs: 'stair' };
 export const objectType = (category: string): { type: string; mapped: boolean } => {
-  const t = OBJECT_TYPES[category.toLowerCase()];
+  const t = Object.hasOwn(OBJECT_TYPES, category.toLowerCase()) ? OBJECT_TYPES[category.toLowerCase()] : undefined;
   if (t === 'stair' || (t === 'box' && category.toLowerCase() === 'fireplace')) return { type: t, mapped: true };
   return t && ITEM_TYPES_FALLBACK.includes(t) ? { type: t, mapped: true } : { type: 'box', mapped: false };
 };
@@ -110,7 +115,7 @@ export function suggest(raw: any, cap: Capture, o: SuggestOptions = {}): Capture
   const fl = floors[fi], floor = String(fl.id), d = { ...DEFAULTS, ...(raw.defaults ?? {}) } as typeof DEFAULTS;
   const out: Suggestion[] = [], warnings = [...cap.warnings];
   let n = o.idStart ?? 0; const nid = () => `c${++n}`;
-  const kept: string[] = [];
+  const kept: string[] = [], say = o.say ?? ((w: string) => w);
   const held = (ref: string): Set<string> => { try { return findMarked(raw, ref)?.confirmed ?? new Set(); } catch { return new Set(); } };
   const needs = (c: number) => c < threshold;
 
@@ -134,7 +139,9 @@ export function suggest(raw: any, cap: Capture, o: SuggestOptions = {}): Capture
     if (hs.length) {
       const h = hs.length % 2 ? hs[hs.length >> 1] : (hs[hs.length / 2 - 1] + hs[hs.length / 2]) / 2;
       floorSg.source = cap.walls.filter((w) => w.height).map((w) => w.src).slice(0, 1);
-      if (!o.newFloor && held(floor).has('height') && Math.abs(h - model) > 0.0005) kept.push(`floor ${floor}: height ${lenRaw(model)} is confirmed in the house (the scan says ${r3(h)} m)`);
+      const lock = !o.newFloor && held(floor).has('height') && Math.abs(h - model) > 0.0005;
+      if (lock && o.offerConfirmed) floorSg.data.locked = ['height'];
+      if (lock && !o.offerConfirmed) kept.push(`floor ${floor}: height ${lenRaw(model)} is confirmed in the house (the scan says ${r3(h)} m)`);
       else {
         const dim = mk(`${id}.height`, 'floor.height', h, o.newFloor ? null : model, conf, o.newFloor ? undefined : { id: floor, what: 'floor.height' });
         floorSg.dims.push(dim);
@@ -155,7 +162,7 @@ export function suggest(raw: any, cap: Capture, o: SuggestOptions = {}): Capture
   // best matches first, each house wall once
   const cands: { si: number; h: typeof house[number]; perp: number }[] = [];
   segs.forEach((s, si) => house.forEach((h) => {
-    if (angleDiff(s.from, s.to, h.a, h.b) > 5) return;
+    if (angleBetween(s.from, s.to, h.a, h.b) > 5) return;
     const p = along(h.a, h.b, s.from), q = along(h.a, h.b, s.to);
     const mid = along(h.a, h.b, [(s.from[0] + s.to[0]) / 2, (s.from[1] + s.to[1]) / 2]);
     const lo = Math.max(0, Math.min(p.t, q.t)), hi = Math.min(p.len, Math.max(p.t, q.t));
@@ -165,6 +172,32 @@ export function suggest(raw: any, cap: Capture, o: SuggestOptions = {}): Capture
   cands.sort((x, y) => x.perp - y.perp);
   const segHouse = new Map<number, (typeof house)[number]>(), used = new Set<number>();
   for (const c of cands) if (!segHouse.has(c.si) && !used.has(c.h.wi)) { segHouse.set(c.si, c.h); used.add(c.h.wi); }
+  // a scan of one room sees a stretch of a long wall: it lies along the wall, or along several that follow each other
+  const again = new Set<number>();                              // along a wall that another scanned wall stands for
+  if (o.part) segs.forEach((s, si) => {
+    const L = dist(s.from, s.to), on = house.map((h) => {
+      const f = along(h.a, h.b, s.from), g = along(h.a, h.b, s.to), p = along(s.from, s.to, h.a).t, q = along(s.from, s.to, h.b).t;
+      return { h, off: Math.max(f.d, g.d), turned: angleBetween(s.from, s.to, h.a, h.b), lo: Math.max(0, Math.min(p, q)), hi: Math.min(L, Math.max(p, q)) };
+    }).filter((x) => x.turned <= 5 && x.off <= tol + 0.001 && x.hi - x.lo > 0.05).sort((x, y) => x.lo - y.lo);
+    let bare = 0, at = 0;
+    for (const x of on) { bare += Math.max(0, x.lo - at); at = Math.max(at, x.hi); }
+    if (!on.length || bare + L - at > 2 * tol) return;
+    const own = segHouse.get(si);
+    if (own && on.some((x) => x.h === own)) { if (on.length > 1) again.add(si); return; }
+    segHouse.set(si, on.reduce((x, y) => (y.hi - y.lo > x.hi - x.lo ? y : x)).h);
+    again.add(si);
+  });
+  /** Where the ends of a house wall go: with the scan where it shows the same corner or runs past the end, else only sideways. */
+  const partEnds = (si: number, h: (typeof house)[number], from: P2, to: P2): [P2, P2] => {
+    if (again.has(si)) return [h.a, h.b];
+    const L = dist(h.a, h.b) || 1, u: P2 = [(h.b[0] - h.a[0]) / L, (h.b[1] - h.a[1]) / L];
+    return ([[from, h.a, -1], [to, h.b, 1]] as [P2, P2, number][]).map(([p, end, way]) => {
+      const d: P2 = [p[0] - end[0], p[1] - end[1]], past = (d[0] * u[0] + d[1] * u[1]) * way, side = -d[0] * u[1] + d[1] * u[0];
+      const corner = segs.some((s, k) => { const o2 = segHouse.get(k); return k !== si && !!o2 && o2 !== h && angleBetween(s.from, s.to, from, to) > 20
+        && (dist(s.from, p) < 0.05 || dist(s.to, p) < 0.05) && (dist(o2.a, end) < 0.05 || dist(o2.b, end) < 0.05); });
+      return corner || past > tol ? p : Math.abs(side) > tol ? [r3(end[0] - u[1] * side), r3(end[1] + u[0] * side)] as P2 : end;
+    }) as [P2, P2];
+  };
   const wallOf = new Map<number, Suggestion>();
   let newId = 0; const existingIds = o.taken ?? new Set<string>();
   for (const f of floors) for (const w of f.walls ?? []) if (isObj(w) && w.id) existingIds.add(String(w.id));
@@ -172,13 +205,15 @@ export function suggest(raw: any, cap: Capture, o: SuggestOptions = {}): Capture
     const h = segHouse.get(si), id = nid();
     let from = s.from, to = s.to;
     if (h && dist(from, h.a) + dist(to, h.b) > dist(from, h.b) + dist(to, h.a)) [from, to] = [to, from];
+    if (h && o.part) [from, to] = partEnds(si, h, from, to);
     const length = dist(from, to);
     const sg: Suggestion = { id, kind: 'wall', action: 'new', label: '', source: s.src, confidence: s.confidence, data: { floor, from, to }, dims: [] };
     if (h) {
       const dev = Math.max(dist(from, h.a), dist(to, h.b));
       sg.action = dev > 0.005 ? 'update' : 'match';
       const lock = [...held(h.ref)].filter((q) => ['length', 'position', 'angle'].includes(q));
-      if (sg.action === 'update' && lock.length) {
+      if (sg.action === 'update' && lock.length && o.offerConfirmed) sg.data.locked = lock;
+      else if (sg.action === 'update' && lock.length) {
         kept.push(`wall ${h.ref}: ${lock.join(', ')} confirmed in the house; the scan's ${r3(dev)} m move is not taken`);
         sg.action = 'match'; sg.data.kept = lock; from = h.a; to = h.b;
       }
@@ -203,7 +238,10 @@ export function suggest(raw: any, cap: Capture, o: SuggestOptions = {}): Capture
     const w = wallOf.get(si)!, id = nid(), kindName = op.type;
     const conf = Math.min(op.confidence, 1);
     const sg: Suggestion = { id, kind: 'opening', action: 'new', label: '', source: [op.src], confidence: conf, data: { floor, wall: w.data.ref ?? w.data.id, newWall: w.action === 'new', kind: kindName, centre: r3(t), at: [r3(op.at[0]), r3(op.at[1])] }, dims: [] };
-    const h = segHouse.get(si);
+    // with a part scanned, the wall right under it: the scanned wall may lie along several
+    const under = !o.part ? [] : house.filter((x) => angleBetween(x.a, x.b, segs[si].from, segs[si].to) <= 5).map((x) => ({ x, p: along(x.a, x.b, op.at) })).filter(({ p }) => p.d <= 0.3 && p.t >= 0 && p.t <= p.len).sort((x, y) => x.p.d - y.p.d);
+    const h = under[0]?.x ?? segHouse.get(si);
+    if (o.part && h) Object.assign(sg.data, { wall: h.ref, newWall: false });
     let ex: { ref: string; target: string; width: number; sill: number; height: number; centre: number; door: any } | null = null;
     if (h) {
       const wall = fl.walls[h.wi];
@@ -227,6 +265,10 @@ export function suggest(raw: any, cap: Capture, o: SuggestOptions = {}): Capture
     if (op.height !== undefined) sg.dims.push(mk(`${id}.height`, 'opening.height', op.height, E ? E.height : null, conf, tg('opening.height')));
     if (op.sill !== undefined && kindName !== 'door') sg.dims.push(mk(`${id}.sill`, 'opening.sill', op.sill, E ? E.sill : null, conf, tg('opening.sill')));
     if (E) sg.dims.push(mk(`${id}.offset`, 'opening.offset', sg.data.centre, E.centre, 1));
+    if (E && o.offerConfirmed) {
+      const lock = held(E.ref), hit = sg.dims.filter((x) => lock.has(x.what.split('.')[1]) && Math.abs(x.delta ?? 0) > 0.005).map((x) => x.what.split('.')[1]);
+      if (hit.length) sg.data.locked = hit;
+    }
     if (E && sg.dims.every((x) => x.delta === 0 || x.delta === null || Math.abs(x.delta) <= 0.005)) sg.action = 'match';
     out.push(sg);
   });
@@ -239,7 +281,7 @@ export function suggest(raw: any, cap: Capture, o: SuggestOptions = {}): Capture
     const hit = type === 'stair' ? stairs.find((x) => dist([(x.rect[0] + x.rect[2]) / 2, (x.rect[1] + x.rect[3]) / 2], ob.at) < 0.5) : items.find((x) => (x.type === type) && dist(x.at as P2, ob.at) < 0.5);
     const conf = ob.confidence;
     const sg: Suggestion = { id, kind: 'object', action: hit ? 'match' : 'new', label: `${hit ? '' : 'new '}${ob.category}${mapped ? '' : ' (no library type: a box)'}`, source: [ob.src], confidence: conf,
-      data: { floor, type, name: ob.category, at: [r3(ob.at[0]), r3(ob.at[1])], rot: r3(ob.rot), size: ob.size[2] ? ob.size.map(r3) : ob.size.slice(0, 2).map(r3), category: ob.category,
+      data: { floor, type, name: say(ob.category), at: [r3(ob.at[0]), r3(ob.at[1])], rot: r3(ob.rot), size: ob.size[2] ? ob.size.map(r3) : ob.size.slice(0, 2).map(r3), category: ob.category,
         ...(type === 'stair' ? { up: 'eswn'[((Math.round((ob.up ?? ob.rot) / 90) % 4) + 4) % 4], ...(o.above ? {} : { rise: r3(ob.size[2]) }) } : {}) }, dims: [] };
     if (!hit) sg.dims.push(mk(`${id}.size`, 'object.size', ob.size[0], null, conf));
     out.push(sg);
@@ -261,19 +303,22 @@ export function suggest(raw: any, cap: Capture, o: SuggestOptions = {}): Capture
         used.add(hit.r);
         const key = String(hit.r.key ?? hit.r.id), had = String(hit.r.name ?? key);
         const hp = hit.polys.length === 1 ? hit.polys[0] : null, harea = hit.polys.reduce((s: number, p: P2[]) => s + Math.abs(polyArea(p)), 0);
-        const same = Math.abs(harea - area) <= tol * 2 && (!hp || (hp.length === poly.length && poly.every((p) => hp.some((q: P2) => dist(p, q) <= tol))));
+        // a scan sees the walls' faces, a room may be drawn to their middle: with a part scanned, a strip along the walls is no difference
+        const round = poly.reduce((n, p, i) => n + dist(p, poly[(i + 1) % poly.length]), 0);
+        const same = o.part ? Math.abs(harea - area) <= round * 0.2 : Math.abs(harea - area) <= tol * 2 && (!hp || (hp.length === poly.length && poly.every((p) => hp.some((q: P2) => dist(p, q) <= tol))));
         Object.assign(sg.data, { ref: key, name: had, houseArea: r3(harea) });
         sg.label = `room ${key} (${had})`;
         if (had !== want && named !== 'default') kept.push(`room ${key}: keeps its name '${had}' (the scan suggests '${want}')`);
         if (!same) {
           const lock = [...held(key)].filter((q) => q === 'size' || q === 'area');
-          if (lock.length) kept.push(`room ${key}: ${lock.join(', ')} confirmed in the house; its outline is kept`);
+          if (lock.length && o.offerConfirmed) { sg.data.locked = lock; sg.action = 'update'; }
+          else if (lock.length) kept.push(`room ${key}: ${lock.join(', ')} confirmed in the house; its outline is kept`);
           else sg.action = 'update';
         } else sg.action = 'match';
       } else {
-        let name = want; for (let k = 2; names.has(name); k++) name = `${want} ${k}`;
+        const own = say(want); let name = own; for (let k = 2; names.has(name); k++) name = `${own} ${k}`;
         names.add(name);
-        const slug = name.toLowerCase().replace(/[^a-z0-9]+/g, '_').replace(/^_|_$/g, '') || 'room';
+        const slug = (name === own ? want : name.replace(own, want)).toLowerCase().replace(/[^a-z0-9]+/g, '_').replace(/^_|_$/g, '') || 'room';
         let key = slug; for (let k = 2; keys.has(key); k++) key = `${slug}_${k}`;
         keys.add(key);
         Object.assign(sg.data, { key, name });
@@ -300,7 +345,7 @@ export function suggestAll(raw: any, cap: Capture, o: SuggestOptions = {}): Capt
   const stories = [...new Set([...cap.walls, ...cap.openings, ...cap.objects].map((x) => x.story ?? 0))].sort((a, b) => a - b);
   if (stories.length <= 1 && !rooms) return suggest(raw, cap, o);
   const floors: any[] = Array.isArray(raw?.floors) ? raw.floors : [];
-  const stack = floors.map((f, i) => ({ f, i })).sort((a, b) => (+a.f.z || 0) - (+b.f.z || 0) || a.i - b.i).map((x) => x.f);
+  const stack = floors.map((f, i) => ({ f, i })).sort((a, b) => (+a.f.z || 0) - (+b.f.z || 0) || a.i - b.i).map((x) => x.f).filter((f) => !o.stack || o.stack.includes(String(f.id)));
   const want = o.floor ?? cap.floor;
   let base = want ? stack.findIndex((f) => String(f.id) === want) : 0;
   if (want && base < 0) throw new Error(`there is no floor '${want}' in the house`);
@@ -320,7 +365,7 @@ export function suggestAll(raw: any, cap: Capture, o: SuggestOptions = {}): Capt
       const lv = cap.levels, pitch = prev && lv && lv[story] !== undefined && lv[prev.story] !== undefined ? lv[story] - lv[prev.story] : undefined;
       const z = prev && pitch !== undefined && pitch >= prev.height - 0.005 ? r3(prev.z + pitch) : undefined;
       if (prev && pitch !== undefined && z === undefined) set?.warnings.push(`storey ${story} is ${r3(pitch)} m above storey ${prev.story}, less than its wall height: stacked on top instead`);
-      ids.add(id); newFloor = { id, name: `Storey ${story + 1}`, ...(z !== undefined ? { z } : {}) };
+      ids.add(id); newFloor = { id, name: o.say?.('storey', base + k + 1) ?? `Storey ${story + 1}`, ...(z !== undefined ? { z } : {}) };
       fl = { id, walls: [], rooms: [], furniture: [] };
       doc = { ...doc, floors: [...(doc.floors ?? []), fl] };
     }
@@ -474,7 +519,7 @@ function gap(a: Suggestion, b: Suggestion): number {
   if (a.kind !== b.kind || a.data.floor !== b.data.floor) return Infinity;
   if (a.kind === 'floor') return 0;
   if (a.kind === 'wall') {
-    if (angleDiff(a.data.from, a.data.to, b.data.from, b.data.to) > 10) return Infinity;
+    if (angleBetween(a.data.from, a.data.to, b.data.from, b.data.to) > 10) return Infinity;
     const p = along(a.data.from, a.data.to, mid(b)!);
     return p.d <= 0.6 && p.t > -0.3 && p.t < p.len + 0.3 ? p.d + Math.abs(dist(a.data.from, a.data.to) - dist(b.data.from, b.data.to)) / 10 : Infinity;
   }

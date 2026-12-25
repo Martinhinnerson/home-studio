@@ -34,7 +34,7 @@ const confOf = (v: unknown, what: string, warnings: string[]): number => {
   if (v === undefined || v === null) { warnings.push(`${what}: no confidence, assumed medium`); return CONF.medium; }
   if (typeof v === 'number') { if (v < 0 || v > 1) bad(what + '.confidence', 'must be between 0 and 1'); return v; }
   const k = keyOf(v, what + '.confidence');
-  if (!(k in CONF)) bad(what + '.confidence', `is high, medium or low, not ${k}`);
+  if (!Object.hasOwn(CONF, k)) bad(what + '.confidence', `is high, medium or low, not ${k}`);
   return CONF[k];
 };
 /** Column-major 4x4 (flat 16, or 4 columns of 4) → plan centre, height of the centre, and the plan direction of local x. */

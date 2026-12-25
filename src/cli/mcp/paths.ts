@@ -1,4 +1,5 @@
 // `mcp` serves one project folder. Every file a tool names goes through here.
+import { scenarioDir } from '../scenario.ts';
 import { lstat, readdir, realpath } from 'node:fs/promises';
 import { dirname, isAbsolute, resolve, sep } from 'node:path';
 import { CliFailure } from '../failure.ts';
@@ -64,6 +65,8 @@ async function checkStore(root: string, dirs: string[], what: string): Promise<v
 export const checkProposalDir = (root: string, house: string) => checkStore(root, [dirname(proposalDir(house)), proposalDir(house)], 'proposals');
 /** <house>.alts, where alternatives and trial layouts are kept. */
 export const checkAltDir = (root: string, house: string) => checkStore(root, [altDir(house)], 'alternatives');
+/** The project's scenarios folder (#327). */
+export const checkScenarioDir = (root: string, house: string) => checkStore(root, [scenarioDir(house)], 'scenarios');
 /** The automation drafts folder (#286): private/automations of a project folder, `<stem>.automations` of a loose house. */
 export function checkAutomationDir(root: string, house: string): Promise<void> {
   const dir = openProject(house).paths.automations;

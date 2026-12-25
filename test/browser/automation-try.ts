@@ -38,7 +38,7 @@ async function open(size: { width: number; height: number }, language = 'en', to
   page.on('pageerror', e => errors.push(e.message));
   page.on('request', (r) => {
     const u = new URL(r.url());
-    if ((u.pathname.startsWith('/api/ha') && !(r.method() === 'GET' && ['/api/ha/status', '/api/ha/entities'].includes(u.pathname))) || (!['blob:', 'data:'].includes(u.protocol) && u.origin !== new URL(server.url).origin)) outside.push(r.url());
+    if ((u.pathname.startsWith('/api/ha') && !(r.method() === 'GET' && ['/api/ha/status', '/api/ha/entities', '/api/ha/links'].includes(u.pathname))) || (!['blob:', 'data:'].includes(u.protocol) && u.origin !== new URL(server.url).origin)) outside.push(r.url());
   });
   if (answer) asks = await answerAsks(page);
   await page.goto(server.url + '?example=trying&view=floor');
@@ -217,6 +217,16 @@ try {
   await auto(page, 'trigger-0-time').press('Tab');
   await auto(page, 'add-condition').selectOption('between');
   assert.match(await page.locator('[data-row=trigger-0] .auto-problem').innerText(), /never happens while the conditions hold/);
+  // #652: sunset to a time the sun passes during the year is within one day, says so, and shows the day's sun
+  await auto(page, 'condition-0-to-time').fill('17:00');
+  await auto(page, 'condition-0-to-time').press('Tab');
+  assert.match(await auto(page, 'sentence').innerText(), /only if it is after sunset and before 17:00 on the same day/);
+  assert.match(await page.locator('[data-row=conditions-0] .auto-problem').allInnerTexts().then((x) => x.join(' ')), /Part of the year the sun sets after 17:00\. Then this period is empty, so nothing happens\./);
+  assert.match(await auto(page, 'try-sun').innerText(), /^Sun at the house on 2026-\d\d-\d\d: sunrise \d\d:\d\d and sunset \d\d:\d\d\.$/);
+  await page.locator('[data-row=conditions-0]').scrollIntoViewIfNeeded();
+  await page.screenshot({ path: join(shots, 'desktop-sunset.png') });
+  await auto(page, 'try-sun').scrollIntoViewIfNeeded();
+  await page.screenshot({ path: join(shots, 'desktop-sunset-try.png') });
   assert.equal(await page.evaluate(() => (window as any).studio.ed.doc.toString()), houseBefore, 'none of this edited the house');
 
   // out of Render: from the lamp itself, by the menu's entry in the search
@@ -261,6 +271,18 @@ try {
   assert.match(await auto(phone, 'sentence').innerText(), /^När det är rörelse i Hall: slå på lamporna i Hall, och av igen efter 5 minuter\./);
   await phone.locator('.auto-result [data-auto=try]').click();
   await phone.locator('.auto-lines button').first().waitFor();
+  await auto(phone, 'add-condition').selectOption('between');
+  await auto(phone, 'condition-0-to-time').fill('17:00');
+  await auto(phone, 'condition-0-to-time').press('Tab');
+  assert.match(await auto(phone, 'sentence').innerText(), /det är efter solnedgången och före 17:00 samma dag|det är efter .+ och före 17:00 samma dag/);
+  await phone.locator('[data-row=conditions-0]').evaluate((el) => el.scrollIntoView());
+  assert.ok(await phone.locator('.render-panel').evaluate((el) => el.scrollWidth <= el.clientWidth + 1), 'the warning does not widen the panel');
+  await phone.screenshot({ path: join(shots, 'phone-sv-sunset.png') });
+  await auto(phone, 'try-sun').evaluate((el) => el.scrollIntoView());
+  await phone.screenshot({ path: join(shots, 'phone-sv-sunset-try.png') });
+  await auto(phone, 'remove-conditions-0').click();
+  await phone.locator('.auto-result [data-auto=try]').click();
+  await phone.locator('.auto-lines button').first().waitFor();
   await phone.locator('.auto-result').scrollIntoViewIfNeeded();
   assert.ok(await phone.evaluate(() => document.documentElement.scrollWidth) <= 390);
   assert.ok(await phone.locator('.render-panel').evaluate((el) => el.scrollWidth <= el.clientWidth + 1), 'the panel does not scroll sideways');
@@ -279,7 +301,7 @@ try {
 
   assert.deepEqual(ha.calls, [], 'no service call reached Home Assistant');
   assert.ok(!ha.received.some((m) => m.type === 'call_service'));
-  assert.deepEqual(outside, [], 'nothing sent to Home Assistant (the inspector reads the list of entities), nothing outside');
+  assert.deepEqual(outside, [], 'nothing sent to Home Assistant (the editor reads the list of entities and the links of the house), nothing outside');
   assert.deepEqual(errors, []);
   console.log('automation-try: ok, screenshots in ' + shots);
 } finally {

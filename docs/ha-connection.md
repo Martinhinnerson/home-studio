@@ -242,3 +242,19 @@ already drawn (a TV) can be bound as a screen.
 Skipped devices are kept per project in `private/placement.json` (a loose house: `<house>.placement.json`), never exported.
 CLI: `home-studio place-guide <house> --snapshot f.json list [--only id,id] | next | skip <id> | unskip <id> | place <id> --at x,y [--floor f] [--dry-run]`;
 MCP: the `place_guide` tool. Ids are HA device ids, or `entity:<entity_id>` for an entity without a device.
+
+## Links that no longer match
+
+The House tab lists the house's links that Home Assistant no longer matches (#289), under "Links to Home Assistant":
+an entity that was renamed, removed, switched off, or unavailable for more than a day. A row says how that is known,
+goes to the thing, and repairs the link in the house file in one undo step: link to the new name, choose another, or
+unlink. One folded line names the devices that are not on the plan and opens "Place devices".
+
+- A rename is recognised by the entity's registry id, else by its integration's `unique_id`, never by its name. For that
+  the server remembers who the saved house's linked entities were when last seen: `<config>/known-entities/<hash>.json`
+  (0600, next to `ha.json`; no token, no states, never in the house's folder). A link that was already broken before
+  the first look can only be reported as gone.
+- Nothing is judged without a connection. An entity without a registry entry is missing while Home Assistant starts, so
+  it counts as gone only when Home Assistant has run for 6 hours without it.
+- `GET /api/ha/links?house=<name>` gives `{snapshot, known}`; the page judges (`src/ha/house-links.ts`), so an unsaved
+  repair clears its row at once. It only reads Home Assistant. Without a server that has it, the section is absent.

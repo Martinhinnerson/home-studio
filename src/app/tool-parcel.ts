@@ -10,6 +10,7 @@ import type { EditCommand } from './commands.ts';
 import type { Editor } from './editor.ts';
 import { t } from './i18n.ts';
 import { optionBar, type OptionBar } from './option-bar.ts';
+import { bringInParcel } from './parcel-import.ts';
 import { parcelArea, sides } from './parcel-logic.ts';
 import { parcelView, type ParcelPick, type ParcelState } from './parcel-view.ts';
 import { dist, r3, snapGrid, type P } from './snap.ts';
@@ -139,6 +140,7 @@ export class ParcelTool extends Tool {
         if (!this.run(...cmds)) this.refresh();
       } });
     }
+    this.fromFile(bar);
     bar.button({ id: 'parcel-delete', label: t('Remove the line'), onClick: () => this.run({ op: 'parcel.delete' }) });
   }
 
@@ -155,7 +157,12 @@ export class ParcelTool extends Tool {
     bar.button({ id: 'parcel-next-add', label: t('Add side'), onClick: add }).el.disabled = first;
     input.disabled = first;
     bar.button({ id: 'parcel-undo', label: t('Undo corner'), onClick: () => this.pop() }).el.disabled = first;
+    this.fromFile(bar);
     note(t('No setback is set on a new line: the local rules decide.'), 'parcel-rules');
+  }
+
+  private fromFile(bar: OptionBar): void {
+    bar.button({ id: 'parcel-from-file', label: t('Bring in from a file…'), onClick: () => bringInParcel(this.ed) });
   }
 
   /** A length field that commits on change; empty is null. */

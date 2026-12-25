@@ -3,7 +3,7 @@
 //   GET /card/<house>/house.glb|twin.json   that house, built here from its house.yaml (once per server, per house)
 //   GET /card/<house>/<file>            the card's own files (ha-house3d custom_components/home_studio/frontend)
 //   GET /designer/sample.json           the public Rounds fixture (test/fixtures/rounds/states.json): made-up states
-// The card is found in HOME_STUDIO_FRONTEND, else a sibling or ~/Projects checkout of ha-house3d. Nothing is written.
+// The card is found in HOME_STUDIO_FRONTEND, else a sibling or ~/Projects checkout of ha-home-studio (or ha-house3d, its old name). Nothing is written.
 import { exportReader } from '../io/project.ts';
 import { existsSync } from 'node:fs';
 import { homedir } from 'node:os';
@@ -53,7 +53,7 @@ export async function handleCard(req: Request, houses: Map<string, string>): Pro
   const m = /^\/card\/([^/]+)\/(.+)$/.exec(path);
   if (!m) return notFound();
   const front = cardFrontend();
-  if (!front) return notFound('the card (ha-house3d) was not found: set HOME_STUDIO_FRONTEND');
+  if (!front) return notFound('the card (ha-home-studio) was not found: set HOME_STUDIO_FRONTEND');
   const name = decodeURIComponent(m[1]!), file = m[2]!, dir = houses.get(name);
   if (!dir) return notFound('no house ' + name);
   if (file === 'preview.html') {

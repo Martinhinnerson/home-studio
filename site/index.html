@@ -80,11 +80,11 @@ bun run dev ~/houses/cabin</code></pre>
     <ol class="steps">
       <li>
         <h3>Model</h3>
-        <p>Draw walls, doors, windows and rooms over a scanned plan, or describe the house to an agent. Mark which measurements you checked with a tape and which are guesses.</p>
+        <p>Draw walls, doors, windows and rooms, let the editor suggest them from a picture of your plan, or bring in a RoomPlan scan or a Live Home 3D project. Mark which measurements you checked with a tape and which are guesses.</p>
       </li>
       <li>
         <h3>Connect</h3>
-        <p>Point the editor at Home Assistant. Pick each lamp, door contact and room sensor from your real entities instead of typing ids. The connection only reads.</p>
+        <p>Point the editor at Home Assistant. Pick each lamp, door contact and room sensor from your real entities instead of typing ids. The connection only reads, until you choose to switch on controls for lamps and blinds.</p>
       </li>
       <li>
         <h3>Publish</h3>
@@ -101,8 +101,8 @@ bun run dev ~/houses/cabin</code></pre>
       <div class="feature-text">
         <p class="eyebrow">Editor</p>
         <h2>Draw the whole house, inside and out</h2>
-        <p>You work in plan or in 3D with the same tools: walls, doors and windows, rooms, stairs and roofs. Furnish from a built-in library of furniture, appliances and lamps, and paint walls, floors and items.</p>
-        <p>Outside, you shape the plot with paths, fences, lawns, decks, ponds and planting on sloping terrain. Dimensions, guides and snapping keep it measured, and undo covers every step.</p>
+        <p>You work in plan, in 3D or with both side by side: straight and curved walls, sliding, double and garage doors, rooms, stairs and roofs. Furnish from a built-in library or with your own 3D models, and paint walls, floors and items. What you drag moves live, with its measurements.</p>
+        <p>Dimensions, guides and snapping keep it measured, in metres or in feet and inches, and undo covers every step. Note where wires, pipes and studs run inside a wall, and ask what is behind a spot before you drill.</p>
         <p><a class="more" href="https://martinhinnerson.github.io/home-studio/">Open the editor</a></p>
       </div>
       <figure class="shot">
@@ -111,7 +111,21 @@ bun run dev ~/houses/cabin</code></pre>
       </figure>
     </article>
 
-    <article class="feature flip">
+    <article class="feature flip" id="plot">
+      <div class="feature-text">
+        <p class="eyebrow">Plot and garden</p>
+        <h2>Fit the house to its ground</h2>
+        <p>Shape the plot with paths, driveways, fences, lawns, decks, ponds and planting on sloping terrain. Draw your property line or bring it in from a file, set how far buildings must stay from each side, and see at once what stands too close.</p>
+        <p>Add garages and other buildings at any angle, choose how each foundation meets the slope, and get suggestions for retaining walls.</p>
+        <p><a class="more" href="https://github.com/Martinhinnerson/home-studio/blob/main/docs/site-tools.md">Site and terrain tools</a></p>
+      </div>
+      <figure class="shot">
+        <div class="frame"><span class="dots" aria-hidden="true"><i></i><i></i><i></i></span><img src="images/hillside-site.jpg" width="1280" height="800" alt="The site view of a house on a sloping plot: a road and a driveway above, a garden with trees, a pond and a terrace below, the property line drawn around it and a dashed line inside showing how close to it buildings may stand." loading="lazy"></div>
+        <figcaption>Hillside house, a fictional example, with its property line and setbacks.</figcaption>
+      </figure>
+    </article>
+
+    <article class="feature">
       <div class="feature-text">
         <p class="eyebrow">House file</p>
         <h2>Your home is a text file you can read</h2>
@@ -137,19 +151,20 @@ floors:
       </div>
     </article>
 
-    <article class="feature" id="agents">
+    <article class="feature flip" id="agents">
       <div class="feature-text">
         <p class="eyebrow">AI agents</p>
         <h2>Let an agent edit, with checks on every change</h2>
         <p>Agents change the house through the same commands the editor uses, never by rewriting the file. Every edit can run as a dry run with a before-and-after preview, is applied only against the revision the agent last read, and refuses to touch a confirmed measurement unless you unlock it.</p>
         <p>The optional MCP server gives Claude Code, Codex and other MCP clients tools to inspect, query, preview and propose changes. It runs on your computer over standard input and output, read-only unless you allow writes. Proposals wait for you to accept them.</p>
+        <p>You can also chat with Claude Code or Codex inside the editor when you run it on your computer, and see each suggestion on the plan, before and after, before you take it.</p>
         <p><a class="more" href="https://github.com/Martinhinnerson/home-studio/blob/main/docs/mcp.md">Set up the MCP server</a> · <a class="more" href="https://github.com/Martinhinnerson/home-studio/blob/main/docs/agent-guide.md">Agent guide</a></p>
       </div>
       <div class="code" role="region" aria-label="Command line examples" tabindex="0">
 <pre><code><span class="c"># what is in the living room?</span>
 home-studio query house.yaml contents living
 
-<span class="c"># place the sofa against a wall, facing the TV: a preview only</span>
+<span class="c"># place the sofa against a wall, facing the TV</span>
 home-studio do house.yaml against sofa --facing tv
 
 <span class="c"># what is measured, what is guessed, what to measure next</span>
@@ -160,12 +175,13 @@ home-studio propose house.yaml list</code></pre>
       </div>
     </article>
 
-    <article class="feature flip" id="home-assistant">
+    <article class="feature" id="home-assistant">
       <div class="feature-text">
         <p class="eyebrow">Home Assistant</p>
         <h2>See your home live, where things really are</h2>
         <p>Bind lamps, door and window contacts, room sensors and other devices to their place in the house. The editor's Render view can then follow their live state, and the companion dashboard card shows the same model as a 3D twin: lamps glow, doors open, the sun and weather move over the roof.</p>
-        <p>Because every device has a location, you can troubleshoot by place: which sensors upstairs are offline or stale, which batteries are low, and the likely cause. Drift checks compare the model, the published build and Home Assistant, and list renamed or missing entities.</p>
+        <p>Because every device has a location, you can troubleshoot by place: devices with problems are marked where they are and grouped by likely cause, such as a low battery or a lost connection. Ask why a lamp turned on and see the automation or button behind it. The editor tells you when a linked entity was renamed or removed, and offers the repair.</p>
+        <p>Draft an automation by pointing at rooms and lamps, and try it in the simulated house. Nothing is sent to Home Assistant until you install it yourself.</p>
         <p class="note">The card lives in a companion integration that is still early and has no HACS release yet.</p>
         <p><a class="more" href="https://github.com/Martinhinnerson/home-studio/blob/main/docs/ha-connection.md">Connect Home Assistant</a></p>
       </div>
@@ -175,13 +191,13 @@ home-studio propose house.yaml list</code></pre>
       </figure>
     </article>
 
-    <article class="feature" id="analysis">
+    <article class="feature flip" id="analysis">
       <div class="feature-text">
         <p class="eyebrow">Analysis</p>
         <h2>Answer questions about the house before you build</h2>
-        <p>Because the model is measured, it can tell you things. See the hours of direct sun each window gets on any date, and estimate light levels per room from your lamps. On a sloping plot, check rain runoff, doors at risk, cut and fill volumes and how a foundation meets the ground.</p>
-        <p>Try a renovation as an alternative, compare it with the current house, and adopt it only when you are happy.</p>
-        <p><a class="more" href="https://github.com/Martinhinnerson/home-studio/blob/main/docs/site-tools.md">Site and terrain tools</a></p>
+        <p>Because the model is measured, it can tell you things. See the hours of direct sun each window gets on any date, and estimate light levels, heat loss and radio coverage per room. On a sloping plot, check rain runoff, doors at risk and cut and fill volumes.</p>
+        <p>Keep other designs of the house as alternatives. Look at one in plan and 3D, compare areas and costs, and choose it only when you are happy. The house as it was is kept.</p>
+        <p><a class="more" href="https://github.com/Martinhinnerson/home-studio/blob/main/docs/agent-guide.md">Alternatives and analysis</a></p>
       </div>
       <figure class="shot">
         <div class="frame"><span class="dots" aria-hidden="true"><i></i><i></i><i></i></span><img src="images/small-villa-render.jpg" width="1280" height="800" alt="Render view of a two-storey house with a sun and time panel: a date, a time slider, sunrise and sunset, and a list of hours of direct sun for each window by room." loading="lazy"></div>
@@ -193,13 +209,13 @@ home-studio propose house.yaml list</code></pre>
       <article class="card">
         <p class="eyebrow">Export</p>
         <h3>Take the model to other tools</h3>
-        <p>Export the 3D model as GLB for viewers and game engines, or IFC for BIM software. Print scaled floor plans as PDF, SVG or PNG.</p>
+        <p>Export the 3D model as GLB for viewers and game engines, or IFC for BIM software. Print scaled drawings with sections and elevations as PDF, SVG or PNG, or take floor plans to CAD as DXF.</p>
         <p><a class="more" href="https://github.com/Martinhinnerson/home-studio/blob/main/docs/ifc.md">IFC export</a></p>
       </article>
       <article class="card">
         <p class="eyebrow">Privacy</p>
         <h3>Your house stays on your computer</h3>
-        <p>There is no account and no cloud service. Your Home Assistant token stays in the local server and never reaches the browser. Serial numbers, receipts and photos go in a separate private file that no export, build or dashboard reads.</p>
+        <p>There is no account and no cloud service. Your Home Assistant token stays in the local server and never reaches the browser. Serial numbers, receipts and photos go in a separate private file. It is left out of everything you export or publish, unless you ask for it to be included.</p>
         <p><a class="more" href="https://github.com/Martinhinnerson/home-studio/blob/main/docs/agent-guide.md">Private records</a></p>
       </article>
       <article class="card">
@@ -207,6 +223,24 @@ home-studio propose house.yaml list</code></pre>
         <h3>Everything works without a browser</h3>
         <p>Check, build, preview and query a house from scripts. The same geometry kernel runs in the editor and the command line, so their results match.</p>
         <p><a class="more" href="https://github.com/Martinhinnerson/home-studio#command-line">Command line</a></p>
+      </article>
+      <article class="card">
+        <p class="eyebrow">Share</p>
+        <h3>Send a 3D view to anyone</h3>
+        <p>Make one file that opens in a web browser: a read-only 3D view for a partner, a carpenter or an estate agent, without private details. The house handbook gathers plans, finishes and maintenance in one document.</p>
+        <p><a class="more" href="https://github.com/Martinhinnerson/home-studio#what-you-can-do">How sharing works</a></p>
+      </article>
+      <article class="card">
+        <p class="eyebrow">Offline</p>
+        <h3>Install it as an app</h3>
+        <p>After one visit the online editor also opens without a network, and your browser can install it as an app. It works with a mouse, a keyboard or touch, on a computer, tablet or phone.</p>
+        <p><a class="more" href="https://github.com/Martinhinnerson/home-studio/blob/main/docs/offline-site.md">Offline use</a></p>
+      </article>
+      <article class="card">
+        <p class="eyebrow">Measure</p>
+        <h3>Check it against the real house</h3>
+        <p>The editor walks you through what to measure next. Type the readings, paste them or send them from a laser meter, and readings that disagree are held back for you to decide.</p>
+        <p><a class="more" href="https://github.com/Martinhinnerson/home-studio/blob/main/docs/agent-guide.md">Measuring sessions</a></p>
       </article>
     </div>
 
@@ -222,9 +256,9 @@ home-studio propose house.yaml list</code></pre>
       <p><a class="more" href="https://github.com/Martinhinnerson/home-studio/blob/main/docs/product-roadmap.md">Read the roadmap</a></p>
     </div>
     <ul class="planned">
-      <li><strong>Home Assistant App.</strong> Run the editor inside Home Assistant itself.</li>
+      <li><strong>Home Assistant App.</strong> Install Home Studio in Home Assistant, with nothing to run on a computer.</li>
       <li><strong>Shared projects.</strong> Work on the same house from a desktop and from Home Assistant.</li>
-      <li><strong>Chat in the editor.</strong> Ask an agent about the selected wall or room and review its suggestion on the canvas.</li>
+      <li><strong>Augmented reality.</strong> Look at the model in place, through a phone.</li>
       <li><strong>HACS release.</strong> Install the dashboard card from the community store.</li>
     </ul>
   </div>
@@ -239,8 +273,11 @@ home-studio propose house.yaml list</code></pre>
       <li><a href="https://github.com/Martinhinnerson/home-studio/blob/main/docs/agent-guide.md"><strong>Agent guide</strong><span>Inspect, query, edit and verify</span></a></li>
       <li><a href="https://github.com/Martinhinnerson/home-studio/blob/main/docs/mcp.md"><strong>MCP server</strong><span>Tools for AI agents</span></a></li>
       <li><a href="https://github.com/Martinhinnerson/home-studio/blob/main/docs/ha-connection.md"><strong>Home Assistant</strong><span>What is read and how the token is kept</span></a></li>
+      <li><a href="https://github.com/Martinhinnerson/home-studio/blob/main/docs/automations.md"><strong>Automations</strong><span>Draft and try rules by place</span></a></li>
       <li><a href="https://github.com/Martinhinnerson/home-studio/blob/main/docs/ifc.md"><strong>IFC export</strong><span>What reaches BIM tools</span></a></li>
       <li><a href="https://github.com/Martinhinnerson/home-studio/blob/main/docs/product-roadmap.md"><strong>Roadmap</strong><span>What comes next</span></a></li>
+      <li><a href="https://github.com/Martinhinnerson/home-studio/blob/main/docs/agent-chat.md"><strong>Chat in the editor</strong><span>What the agent sees and may do</span></a></li>
+      <li><a href="https://github.com/Martinhinnerson/home-studio/blob/main/docs/offline-site.md"><strong>Offline use</strong><span>What is kept in your browser</span></a></li>
     </ul>
   </div>
 </section>

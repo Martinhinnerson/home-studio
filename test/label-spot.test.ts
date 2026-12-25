@@ -79,10 +79,12 @@ test('small-villa: every tag is clear of everything at the fitted zoom, and plac
       const g = roomGeometry(r), w = Math.max(r.name.length * 7, 50);
       return { id: r.key, prefer: g.label, bounds: g.bounds, contains: g.contains, sizes: [[w, 35], [w * .85, 30], [w, 21], [w * .85, 18]].map(([a, b]) => ({ w: a! * mpp, h: b! * mpp })) };
     });
-    placeTags(wants, floorObstacles(f));       // warm up
-    const start = performance.now();
-    const obstacles = floorObstacles(f), spots = placeTags(wants, obstacles);
-    const took = performance.now() - start;
+    let obstacles = floorObstacles(f), spots = placeTags(wants, obstacles), took = Infinity;       // warm up
+    for (let i = 0; i < 5; i++) {              // the quickest of five: one pause of a busy machine is not the code's
+      const start = performance.now();
+      obstacles = floorObstacles(f); spots = placeTags(wants, obstacles);
+      took = Math.min(took, performance.now() - start);
+    }
     for (const w of wants) {
       const s = spots.get(w.id)!;
       expect(s.free).toBe(true);

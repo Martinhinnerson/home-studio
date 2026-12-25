@@ -76,7 +76,7 @@ function simplify(p: P2[]): P2[] {
 const LABELS: Record<string, string> = { livingroom: 'Living room', bedroom: 'Bedroom', bathroom: 'Bathroom', kitchen: 'Kitchen', diningroom: 'Dining room', hallway: 'Hall', hall: 'Hall', office: 'Office', laundryroom: 'Laundry', garage: 'Garage', closet: 'Closet', toilet: 'Toilet' };
 const BY_OBJECT: [string[], string][] = [[['bathtub', 'toilet', 'shower'], 'Bathroom'], [['bed'], 'Bedroom'], [['oven', 'stove', 'refrigerator', 'dishwasher'], 'Kitchen'],
   [['washerdryer'], 'Laundry'], [['sofa', 'television', 'fireplace'], 'Living room'], [['table'], 'Dining room']];
-const pretty = (label: string) => LABELS[label.toLowerCase()] ?? label.replace(/([a-z])([A-Z])/g, '$1 $2').replace(/^./, (c) => c.toUpperCase()).replace(/ (\w)/g, (_, c) => ' ' + c.toLowerCase());
+const pretty = (label: string) => (Object.hasOwn(LABELS, label.toLowerCase()) ? LABELS[label.toLowerCase()] : undefined) ?? label.replace(/([a-z])([A-Z])/g, '$1 $2').replace(/^./, (c) => c.toUpperCase()).replace(/ (\w)/g, (_, c) => ' ' + c.toLowerCase());
 
 /** A room's suggested name: a RoomPlan section label inside it, else what its objects say (a bed: Bedroom), else Room. */
 export function roomName(poly: P2[], sections: CapSection[], objects: CapObject[]): { name: string; from: 'section' | 'objects' | 'default' } {

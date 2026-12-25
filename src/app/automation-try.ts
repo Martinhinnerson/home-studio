@@ -4,7 +4,8 @@
 // makes it and simulate runs it. Nothing here contacts Home Assistant.
 
 import { draftRefs, findPlace, seconds, SWITCHABLE, type Draft, type ModelIndex, type Problem, type Resolved, type Thing } from '../core/automation-draft.ts';
-import { checkCondition, fmt, type SimInput, type SimReport } from '../core/automation-sim.ts';
+import { checkCondition, fmt, sunClock, type SimInput, type SimReport } from '../core/automation-sim.ts';
+import { sunHhmm, type Period } from '../core/sun-day.ts';
 import { msg, t, tn } from './i18n.ts';
 
 export type Field = 'motion' | 'contact' | 'button' | 'dark' | 'target';
@@ -177,6 +178,15 @@ export function examples(ix: ModelIndex, cat: Map<string, string>): { label: str
 /** What is wrong, in words. `name` is what the reference is called. */
 export function problemText(p: Problem, name: string): string {
   switch (p.code) {
+    case 'sun-missing': return p.sun === 'sunset' ? t('At the house the sun does not set on some days of the year. On those days nothing that waits for sunset happens.') : t('At the house the sun does not rise on some days of the year. On those days nothing that waits for sunrise happens.');
+    case 'sun-season': {
+      const period = p.period!, set = period.sun === 'sunset', time = sunHhmm(period.clock);
+      // the sun is late when it passes the clock time: after it for one reading, before it for the other
+      const late = p.at.startsWith('conditions') && period.wraps !== period.starts;
+      const when = late ? (set ? t('Part of the year the sun sets after {time}.', { time }) : t('Part of the year the sun rises after {time}.', { time }))
+        : set ? t('Part of the year the sun sets before {time}.', { time }) : t('Part of the year the sun rises before {time}.', { time });
+      return `${when} ${period.wraps ? t('Then this period lasts the whole day.') : t('Then this period is empty, so nothing happens.')}`;
+    }
     case 'removed': return t('{name} is no longer in the house.', { name });
     case 'unbound': return p.severity === 'warning' ? t('{name} has no Home Assistant entity, so it is left out.', { name }) : t('{name}: nothing here has a Home Assistant entity.', { name });
     case 'empty': return t('{name} has nothing that fits.', { name });
@@ -224,9 +234,9 @@ function actionText(s: Record<string, any>, place: (ref: string) => string, room
 }
 
 /** What a draft does, in a sentence. A gap ("…") stands where nothing is chosen yet. `name`: a reference's words. */
-export function sentence(d: Draft, ix: ModelIndex, name: (ref: string) => string): string {
+export function sentence(d: Draft, ix: ModelIndex, name: (ref: string) => string, periods: (Period | undefined)[] = []): string {
   const place = (ref: string) => (ref ? name(ref) : '…'), room = (ref: string) => { if (!ref) return true; const x = ix.things.get(ref); return x ? isPlace(x) : /\/|^floor:/.test(ref); };
-  const when = joined(d.trigger.map((s) => triggerText(s, place, room)), t(' or ')), only = joined(d.conditions.map((c) => conditionText(c, place)), t(' and '));
+  const when = joined(d.trigger.map((s) => triggerText(s, place, room)), t(' or ')), only = joined(d.conditions.map((c, i) => conditionText(c, place, periods[i])), t(' and '));
   const act = joined(d.actions.map((s) => actionText(s, place, room)), t(' and '));
   const main = only ? t('When {when}, and only if {only}: {act}.', { when, only, act }) : t('When {when}: {act}.', { when, act });
   if (!d.actions.some((a) => a.for !== undefined)) return main;
@@ -247,6 +257,14 @@ export interface Situation {
 const stamp = (date: string, minutes: number) => Date.parse(`${date}T00:00:00Z`) / 1000 + minutes * 60;
 const clockSec = (s: string) => Number(s.slice(0, 2)) * 3600 + Number(s.slice(3, 5)) * 60;
 
+/** Where the try-out's sunrise and sunset come from, in words. `located`: the house has a position. */
+export function sunLine(date: string, day: { sunrise: string; sunset: string }, located: boolean): string {
+  const times = day.sunrise !== 'none' && day.sunset !== 'none' ? t('sunrise {rise} and sunset {set}', { rise: day.sunrise, set: day.sunset })
+    : day.sunset !== 'none' ? t('no sunrise and sunset {set}', { set: day.sunset }) : day.sunrise !== 'none' ? t('sunrise {rise} and no sunset', { rise: day.sunrise }) : t('no sunrise or sunset');
+  return located ? t('Sun at the house on {date}: {times}.', { date, times })
+    : t('The house has no latitude and longitude, so the try-out assumes it is at 50° N. On {date}: {times}.', { date, times });
+}
+
 /** The made-up events that set the chosen trigger off, at the panel's time (a clock or sun trigger: at its own). */
 export function scenario(rule: Record<string, any>, s: Situation): SimInput {
   const triggers = rule.triggers as any[], tr = triggers[Math.min(s.trigger, triggers.length - 1)];
@@ -265,9 +283,11 @@ export function scenario(rule: Record<string, any>, s: Situation): SimInput {
     // a sensor lets go a minute later (after any "for"); "no motion" and "closed" stay as they are
     if (to === 'on' || to === 'open' || to === 'unlocked') events.push({ at: fmt(at + wait + 60), entity_id: entity, state: back });
   } else {
-    const base = tr.trigger === 'time' ? clockSec(tr.at) : clockSec(tr.event === 'sunrise' ? s.sunrise : s.sunset) + (tr.offset ? seconds(tr.offset) : 0);
-    at = stamp(s.date, 0) + base;
-    start = at - 60;
+    const sun = tr.event === 'sunrise' ? s.sunrise : s.sunset;
+    // a day without that sunrise or sunset: nothing fires, the day is run through
+    const base = tr.trigger === 'time' ? clockSec(tr.at) : sun === 'none' ? NaN : clockSec(sun) + (tr.offset ? seconds(tr.offset) : 0);
+    if (Number.isFinite(base)) { at = stamp(s.date, 0) + base; start = at - 60; }
+    else { start = stamp(s.date, 0); at = start + 86400 - 600; }
   }
   return { start: fmt(start), until: fmt(at + wait + longest + 300), sun: { sunrise: s.sunrise, sunset: s.sunset }, states, events };
 }
@@ -278,9 +298,15 @@ export interface Line { at: string; kind: 'event' | 'trigger' | 'blocked' | 'cal
 const hm = (at: string) => at.slice(11, 19).replace(/:00$/, '');
 
 /** A condition of the draft in words (`name` gives a reference's words). */
-export function conditionText(c: Record<string, any>, name: (ref: string) => string): string {
+export function conditionText(c: Record<string, any>, name: (ref: string) => string, period?: Period): string {
   const end = (x: string) => (x === 'sunset' ? t('sunset') : x === 'sunrise' ? t('sunrise') : x);
-  if (c.between) return t('it is between {from} and {to}', { from: end(c.between[0]), to: end(c.between[1]) });
+  if (c.between) {
+    const v = { from: end(c.between[0]), to: end(c.between[1]) };
+    if (period?.season && !period.wraps) return t('it is after {from} and before {to} on the same day', v);
+    // past midnight where the two ends alone do not suggest it
+    const surprising = period?.wraps && (period.sun === 'sunset' ? period.starts && period.clock > 12 * 3600 : !period.starts && period.clock < 12 * 3600);
+    return surprising ? t('it is between {from} and {to} the next day', v) : t('it is between {from} and {to}', v);
+  }
   if (c.dark !== undefined) return t('{name} is darker than {lux} lx', { name: name(c.sensor ?? c.dark), lux: c.below || '…' });
   return c.nobody_home ? t('nobody is home') : t('someone is home');
 }
@@ -290,7 +316,7 @@ export function timeline(report: SimReport, input: SimInput, r: Resolved, draft:
   const out: Line[] = [];
   const line = (at: string, kind: Line['kind'], text: string, switches: Switch[] = []) => out.push({ at, kind, text: `${hm(at)}  ${text}`, switches });
   const state = new Map(Object.entries(input.states ?? {}).map(([k, v]) => [k, String(v)]));
-  const sun = { sunrise: clockSec(input.sun!.sunrise!), sunset: clockSec(input.sun!.sunset!) };
+  const sunAt = sunClock(input.sun);
   const words = (v: string) => (v === 'on' ? t('on') : v === 'off' ? t('off') : v === 'open' ? t('open') : v === 'closed' ? t('closed') : v === 'pressed' ? t('pressed') : v);
   for (const s of report.steps) {
     if (s.kind === 'event') {
@@ -301,7 +327,7 @@ export function timeline(report: SimReport, input: SimInput, r: Resolved, draft:
     else if (s.kind === 'restart') line(s.at, 'trigger', t('Triggered again: the wait starts over.'));
     else if (s.kind === 'ignored') line(s.at, 'blocked', t('Triggered again while it runs: ignored.'));
     else if (s.kind === 'blocked') {
-      const failed = (r.automation.conditions as any[]).flatMap((c, i) => (checkCondition(c, { t: Date.parse(s.at + 'Z') / 1000, states: state, ...sun }).ok ? [] : [conditionText(draft.conditions[i]!, ref)]));
+      const failed = (r.automation.conditions as any[]).flatMap((c, i) => (checkCondition(c, { t: Date.parse(s.at + 'Z') / 1000, states: state, ...sunAt(Date.parse(s.at + 'Z') / 1000) }).ok ? [] : [conditionText(draft.conditions[i]!, ref, r.periods[i])]));
       line(s.at, 'blocked', t('Nothing happens: not true that {what}.', { what: failed.join(t(' and ')) }));
     } else if (s.kind === 'call') {
       const service = /\.(turn_on|turn_off|toggle)\)$/.exec(s.text)![1]!, brightness = / at (\d+)% \(/.exec(s.text)?.[1];

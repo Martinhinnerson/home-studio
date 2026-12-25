@@ -1,0 +1,19 @@
+# A made-up house for "Links to Home Assistant" (#289): one link of each kind.
+house: Links fixture
+site: {ground: false}
+floors:
+  - id: ground
+    name: Ground floor
+    z: 0
+    walls:
+      - {from: [0, 0], to: [8, 0]}
+      - {from: [8, 0], to: [8, 5]}
+      - {from: [8, 5], to: [0, 5], openings: [{type: door, offset: 1.5, width: 0.9, door: {name: Front door, entity: binary_sensor.front_door}}]}
+      - {from: [0, 5], to: [0, 0]}
+      - {from: [5, 0], to: [5, 5]}
+    rooms:
+      - {key: living, name: Living room, area: living_room, rects: [[0, 0, 5, 5]], floor: wood_floor}
+      - {key: kitchen, name: Kitchen, area: kitchen, rects: [[5, 0, 8, 5]], floor: floor_tiles, temperature: sensor.kitchen_temperature}   # by the window
+    lamps:
+      - {id: ceiling, entity: light.living_room_ceiling, kind: ceiling, at: [2.5, 2.5], name: Ceiling lamp}   # the big one
+      - {id: spots, entity: light.kitchen_spots, kind: spots, points: [[6, 1], [7, 1]], name: Kitchen spots}

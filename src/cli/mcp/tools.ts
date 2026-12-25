@@ -67,11 +67,11 @@ const guide = (write: boolean): Tool => ({
 
 /** Automation drafts by place (#286, cli/automation.ts). `draft` stores a file in the project's private automations
  *  folder, never the house and never Home Assistant, so it is allowed read-only and is never readOnlyHint. */
-export const AUTOMATION_ACTIONS = ['help', 'list', 'show', 'draft', 'explain', 'resolve', 'simulate'];
+export const AUTOMATION_ACTIONS = ['help', 'list', 'show', 'draft', 'explain', 'resolve', 'simulate', 'scenario'];
 const automation: Tool = {
   name: 'automation',
-  description: 'HA automation drafts by place, never live: help (format first), draft (name, draft), list, show, explain, resolve (HA YAML), simulate (events).',
-  inputSchema: object({ action: { type: 'string', enum: AUTOMATION_ACTIONS }, name: S, draft: { type: 'object' }, force: B, events: { type: 'object' }, offset: I }, ['action']),
+  description: 'HA automation drafts by place, never live: help (format first), draft (name, draft), list, show, explain, resolve (HA YAML), simulate (events), scenario.',
+  inputSchema: object({ action: { type: 'string', enum: AUTOMATION_ACTIONS }, name: S, draft: { type: 'object' }, force: B, events: { type: 'object' }, date: S, offset: I }, ['action']),
   annotations: { readOnlyHint: false, destructiveHint: false },
 };
 

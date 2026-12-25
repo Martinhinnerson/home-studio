@@ -12,7 +12,7 @@ import { cardFrontend } from '../../src/app/designer-api.ts';
 
 deadline(170000);
 stepTimeout(60000);
-if (!cardFrontend()) { console.log('designer: skipped, ha-house3d checkout not found (set HOME_STUDIO_FRONTEND)'); process.exit(0); }
+if (!cardFrontend()) { console.log('designer: skipped, ha-home-studio checkout not found (set HOME_STUDIO_FRONTEND)'); process.exit(0); }
 const shots = process.env.KEEP_PNG ?? mkdtempSync(join(tmpdir(), 'designer-'));
 mkdirSync(shots, { recursive: true });
 const server = serveEditor(() => new Map([['small-villa', join(import.meta.dir, '../fixtures/viewer/small-villa')]]), 0, true);

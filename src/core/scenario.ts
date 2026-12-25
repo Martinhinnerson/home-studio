@@ -9,7 +9,8 @@
 // Pure: no clock, no files, no network. This module and what it imports never touch src/ha (test/scenario.test.ts
 // checks the imports and runs every built-in with the network globals made to throw).
 import { clock, seconds, spoken, type ModelIndex, type Thing } from './automation-draft.ts';
-import { checkCondition, fmt, list, SimError, tod } from './automation-sim.ts';
+import { checkCondition, fmt, list, SimError, sunClock, tod } from './automation-sim.ts';
+import type { SunDay } from './sun-day.ts';
 
 export class ScenarioError extends Error {}
 
@@ -96,7 +97,8 @@ export function readScenario(v: unknown, name: string): Scenario {
   const until = v.until !== undefined ? time(v.until, 'until') : timeline.at(-1)?.at ?? start;
   let sun: Scenario['sun'];
   if (v.sun !== undefined) {
-    if (!isObj(v.sun) || !Number.isFinite(clock(v.sun.sunrise)) || !Number.isFinite(clock(v.sun.sunset))) throw new ScenarioError(`${name}: sun is {sunrise: HH:MM, sunset: HH:MM}`);
+    const ok = (x: unknown) => x === 'none' || Number.isFinite(clock(x));
+    if (!isObj(v.sun) || !ok(v.sun.sunrise) || !ok(v.sun.sunset)) throw new ScenarioError(`${name}: sun is {sunrise: HH:MM, sunset: HH:MM}, or "none" for a day without it`);
     sun = { sunrise: v.sun.sunrise, sunset: v.sun.sunset };
   }
   if (v.date !== undefined && !/^\d{4}-\d{2}-\d{2}$/.test(String(v.date))) throw new ScenarioError(`${name}: date is YYYY-MM-DD`);
@@ -189,6 +191,8 @@ export interface RunOptions {
   date: string;
   /** Sunrise and sunset HH:MM for the scenario's day (the scenario's own `sun` wins), and where they came from. */
   sun?: { sunrise: string; sunset: string; from: string };
+  /** The house's sunrise and sunset for any date the run passes into (not used when the scenario gives `sun`). */
+  sunFor?: (date: string) => SunDay;
   /** Entity → name, for the report. */
   names?: Record<string, string>;
   /** Model id → its first entity, so a scenario may set a thing by id. */
@@ -201,7 +205,7 @@ export function runScenario(scenario: Scenario, rules: Rule[], opts: RunOptions)
   if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) throw new ScenarioError('date is YYYY-MM-DD');
   const notes = [...(scenario.notes ?? [])];
   const sun = scenario.sun ? { ...scenario.sun, from: 'the scenario' } : opts.sun ?? { sunrise: '06:00', sunset: '18:00', from: 'assumed (no site location)' };
-  const sunrise = clock(sun.sunrise), sunset = clock(sun.sunset);
+  const own = sunClock(sun, undefined), sunAt = scenario.sun || !opts.sunFor ? own : sunClock(undefined, opts.sunFor);
   const day0 = Date.parse(`${date}T00:00:00Z`) / 1000;
   const startTod = clock(scenario.start);
   /** HH:MM before the start's time of day is the next day; a full date is taken as is. */
@@ -245,8 +249,11 @@ export function runScenario(scenario: Scenario, rules: Rule[], opts: RunOptions)
   for (const L of live) L.triggers.forEach((tr, n) => {
     const kind = tr.trigger ?? tr.platform;
     if (kind !== 'time' && kind !== 'sun') return;
-    const offs = kind === 'time' ? list(tr.at).map(clock) : [(tr.event === 'sunrise' ? sunrise : sunset) + (tr.offset ? seconds(tr.offset) : 0)];
-    for (const off of offs) for (let d = start - tod(start); d <= until; d += 86400) if (d + off >= start && d + off <= until) push({ t: d + off, clock: { L, tr: n } });
+    // the days around too: an offset can carry a sun trigger past midnight
+    for (let d = start - tod(start) - 86400; d <= until + 86400; d += 86400) {
+      const offs = kind === 'time' ? list(tr.at).map(clock) : [sunAt(d)[tr.event === 'sunrise' ? 'sunrise' : 'sunset'] + (tr.offset ? seconds(tr.offset) : 0)];
+      for (const off of offs) if (d + off >= start && d + off <= until) push({ t: d + off, clock: { L, tr: n } });
+    }
   });
 
   const num = (s: string | undefined) => (s === undefined || s === '' ? NaN : Number(s));
@@ -306,7 +313,7 @@ export function runScenario(scenario: Scenario, rules: Rule[], opts: RunOptions)
       }
       if (a.stop !== undefined) { log(t, 'stop', `stop: ${a.stop}`, id); break; }
       if (a.condition !== undefined) {
-        const r = checkCondition(a, { t, states, sunrise, sunset, nm });
+        const r = checkCondition(a, { t, states, ...sunAt(t), nm });
         if (!r.ok) { log(t, 'stop', `stops: ${r.why}`, id); break; }
         continue;
       }
@@ -327,7 +334,7 @@ export function runScenario(scenario: Scenario, rules: Rule[], opts: RunOptions)
   const fire = (t: number, L: Live, why: string) => {
     const id = L.r.id;
     for (const c of L.conditions) {
-      const r = checkCondition(c, { t, states, sunrise, sunset, nm });
+      const r = checkCondition(c, { t, states, ...sunAt(t), nm });
       if (!r.ok) { log(t, 'blocked', `${why}, but ${r.why}`, id); return; }
     }
     if (L.runs.length && L.mode === 'single') { log(t, 'ignored', `${why}: already running (mode single), ignored`, id); return; }
@@ -444,7 +451,7 @@ export function builtinScenarios(ix: ModelIndex, opts: { sun?: { sunrise: string
   const entryMotion = entry ? motionIn(entry) : [];
   const light = entryLights[0] ?? allLights[0];
   const motion = entryMotion[0] ?? allMotion[0];
-  const sunset = clock(opts.sun?.sunset ?? '18:00');
+  const given = clock(opts.sun?.sunset ?? '18:00'), sunset = Number.isFinite(given) ? given : 18 * 3600;   // a day without one
   const skip = (name: (typeof BUILTINS)[number], why: string): Scenario => ({ name, title: BUILTIN_TEXT[name], start: '00:00', until: '00:00', states: {}, timeline: [], expect: [], skipped: why, source: 'built-in' });
   const dark = Object.fromEntries((entry ? luxIn(entry) : []).map((e) => [e, '5']));
   const off = (es: string[]) => Object.fromEntries(es.map((e) => [e, 'off']));

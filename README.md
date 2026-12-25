@@ -17,15 +17,18 @@ cd home-studio && bun install && bun run dev    # needs Bun 1.5 or later
 
 ## What you can do
 
-- **Draw** walls, rooms, doors, windows, stairs and roofs, in plan or in 3D.
-- **Furnish** from a built-in library of furniture, appliances and lamps, and paint walls, floors and items.
-- **Shape the garden** with paths, fences, lawns, decks, ponds and sloping terrain.
+- **Draw** straight and curved walls, rooms, doors, windows, stairs and roofs, in plan, in 3D or side by side, in metres or feet and inches.
+- **Start from what you have**: a picture of the plan that the editor suggests walls and doors from, a RoomPlan scan, or a Live Home 3D project (`.lhzd`).
+- **Furnish** from a built-in library or with your own 3D models, and paint walls, floors and items.
+- **Shape the plot** with paths, fences, lawns, decks, ponds, sloping terrain and more buildings. Draw the property line or bring it in from a file, and see what stands too close to it.
+- **Keep other designs** of the house as alternatives: show, compare and choose one, and undo it if you change your mind.
+- **Note what is in the walls**: wires, pipes and studs, and what is behind a spot before you drill.
 - **See it at any hour** in Render, with simulated sun, weather and lamps.
-- **Export** drawings as PDF, SVG or PNG, and the model as GLB or IFC for other 3D and BIM tools.
+- **Export** drawings as PDF, SVG, PNG or DXF, and the model as GLB or IFC for other 3D and BIM tools.
 - **Share a view** as one file that opens in a web browser: a read-only 3D view for a partner, a carpenter or an estate agent, without private details. To send a link instead, put the file on a web host that lets other sites read it (CORS); the link is then `https://martinhinnerson.github.io/home-studio/view.html#view=https://example.com/house-view.html`.
-- **Connect Home Assistant** (optional) to link lamps and sensors to the house and see their live state, find faulty devices by room, and spot drift between the model and HA.
-- **Let agents edit** through checked commands, dry runs and proposals, over the CLI or the optional [MCP server](docs/mcp.md). Measurements marked confirmed are protected from changes.
-- **Study the house**: hours of sun per window, room lighting, runoff, cut and fill, and design alternatives side by side.
+- **Connect Home Assistant** (optional) to link lamps and sensors to the house and see their live state, find faulty devices by place, ask why something changed, repair links to renamed or removed entities, and draft automations that you try in the simulated house first.
+- **Let agents edit** through checked commands, dry runs and proposals, over the CLI, the optional [MCP server](docs/mcp.md) or the [chat in the editor](docs/agent-chat.md). Measurements marked confirmed are protected from changes.
+- **Study the house**: hours of sun per window, room lighting, heat loss, radio coverage, runoff, and cut and fill.
 
 | Plan | Render |
 |---|---|
@@ -88,7 +91,8 @@ bun src/cli/main.ts query   examples/small-villa/house.yaml contents living   # 
 - [Project page](site/index.html) (`site/`, published as `about/` with the online editor)
 - [House file format](docs/format.md)
 - [MCP server for agents](docs/mcp.md)
-- [Home Assistant connection](docs/ha-connection.md)
+- [Home Assistant connection](docs/ha-connection.md) and [automations](docs/automations.md)
+- [Site and terrain tools](docs/site-tools.md)
 - [IFC export](docs/ifc.md)
 - [Paint palettes](docs/paint-palettes.md)
 - [Roadmap](docs/product-roadmap.md)
@@ -100,6 +104,7 @@ bun run typecheck
 bun test
 bun run test:browser   # needs Chrome
 bun run build:site     # the online version, written to out/site
+bun run site:shots     # new pictures for this page and the project page; needs Chrome
 ```
 
 Geometry is computed by the project's own TypeScript kernel in `src/geom`, and three.js draws it. [docs/testing.md](docs/testing.md) covers the test suites. `AGENTS.md` and `tasks/` hold the working notes for the coding agents that help build this.

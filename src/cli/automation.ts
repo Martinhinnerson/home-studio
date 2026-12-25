@@ -15,6 +15,7 @@ import {
 } from '../core/automation-draft.ts';
 import { simulate, SimError, simText, type SimInput, type SimReport } from '../core/automation-sim.ts';
 import type { House } from '../core/spec.ts';
+import { sunDay, sunSite } from '../core/sun-day.ts';
 
 export const HELP = `usage: home-studio automation <house.yaml> <command> [name] [options]
 Automation drafts chosen by place: the trigger is a thing in the model, the targets are things, rooms or floors.
@@ -35,12 +36,13 @@ Nothing here contacts Home Assistant.
 Places: a model id (ground/hall, hall-ceiling, ground.front-door, floor:ground), a room key or a name ("Hall").
   --when motion:<place> | occupied:<place>[,for=2m] | vacant:<place>,for=10m | opened:<door> | closed:<door>[,for=5m]
          pressed:<thing> | sun:sunset[,offset=-30m] | time:07:00
-  --if   between:sunset..23:00 | dark:<room><30 (or dark:<room>,below=30[,sensor=<thing>]) | someone-home | nobody-home
+  --if   between:sunset..23:00 (with a sun end: past midnight for "sunset..06:00", else within one day) | dark:<room><30 (or dark:<room>,below=30[,sensor=<thing>]) | someone-home | nobody-home
   --do   turn_on:<place>[+<place>][,for=5m][,brightness=80][,only=lamp|any] | turn_off:... | toggle:...
          (a room or floor means its lamps; only=any adds other switchable things)
 Events (--events): {"start"?, "until"?, "sun": {"sunrise": "08:40", "sunset": "14:50"}, "states": {entity: value},
   "events": [{"at": "2026-12-24T17:00", "entity_id": "binary_sensor.x" | "thing": "<model id>", "state": "on"}]}
-  or a recorded {"history": {entity: [{"state", "at"}]}} (GET /api/ha/history). Local times, no zone.`;
+  or a recorded {"history": {entity: [{"state", "at"}]}} (GET /api/ha/history). Local times, no zone.
+  Without "sun": the house's sunrise and sunset for each date (site latitude/longitude), else 06:00 and 18:00.`;
 
 const fail = (status: number, code: string, message: string) => new CliFailure(status, { code, message });
 
@@ -117,7 +119,8 @@ export function simulateDraft(l: Loaded, name: string, input: SimInput): { resol
   const resolved = resolveDraft(l.house, l.raw, readStored(l, name), l.ix);
   const things: Record<string, string> = {};
   for (const t of l.ix.things.values()) if (t.entities[0]) things[t.id] = t.entities[0];
-  try { return { resolved, report: simulate(resolved.automation, input, { names: resolved.names, things }) }; }
+  const place = sunSite(l.house.site), sunFor = place && ((date: string) => sunDay(place, date));
+  try { return { resolved, report: simulate(resolved.automation, input, { names: resolved.names, things, sunFor }) }; }
   catch (e) { if (e instanceof SimError) throw fail(2, 'invalid_events', e.message); throw e; }
 }
 

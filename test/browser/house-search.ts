@@ -2,6 +2,7 @@
 // identical names told apart; choosing goes there, selects and frames without an edit, shows what was hidden; a
 // material, an entity, a roof, a garden thing; 390 px in Swedish; keystroke times.
 // bun test/browser/house-search.ts   Screenshots: SHOTS.
+import { existsSync } from 'node:fs';
 import { strict as assert } from 'node:assert';
 import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
@@ -70,7 +71,9 @@ ${Array.from({ length: 150 }, (_, i) => `      - {id: c${f}_${i}, type: chair, n
     lamps:
 ${Array.from({ length: 50 }, (_, i) => `      - {id: l${f}_${i}, kind: ceiling, at: [${(i % 50) + 0.5}, ${(i % 43) + 0.5}]}`).join('\n')}`);
 await writeFile(join(dir, 'large', 'house.yaml'), `house: Large\nsite: {ground: false}\nfloors:\n${big.join('\n')}\n`);
-const examples = process.env.HOME_STUDIO_EXAMPLES ?? join(dirname(new URL('../..', import.meta.url).pathname.replace(/\/\.claude\/worktrees\/[^/]+/, '')), 'ha-house3d', 'examples');
+const beside = dirname(new URL('../..', import.meta.url).pathname.replace(/\/\.claude\/worktrees\/[^/]+/, ''));
+const examples = process.env.HOME_STUDIO_EXAMPLES
+  ?? ['ha-home-studio', 'ha-house3d'].map((r) => join(beside, r, 'examples')).find((d) => existsSync(d)) ?? join(beside, 'ha-home-studio', 'examples');
 const houses = new Map([['searching', join(dir, 'small')], ['large', join(dir, 'large')]]);
 const real = ['small-villa', 'bungalow'].filter((n) => Bun.file(join(examples, n, 'house.yaml')).size > 0);
 for (const n of real) houses.set(n, join(examples, n));

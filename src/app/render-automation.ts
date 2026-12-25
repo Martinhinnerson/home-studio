@@ -7,16 +7,15 @@
 import { parse } from 'yaml';
 import { automationYaml, canonicalize, draftRefs, draftYaml, modelIndex, readDraft, resolveDraft, type Draft, type ModelIndex, type Problem, type Resolved } from '../core/automation-draft.ts';
 import { simulate } from '../core/automation-sim.ts';
-import { sunTimes, zonedMinutes, zonedTime } from '../core/solar.ts';
+import { sunDay, sunHhmm, sunSite } from '../core/sun-day.ts';
 import type { Editor } from './editor.ts';
 import { h } from './panel.ts';
 import { docHouse } from './tool-roof.ts';
 import { download } from './files.ts';
 import type { SimulatedStates } from './render-sim.ts';
-import { catalogue, choices, compare, emptyDraft, examples, keepNames, pick, problemText, scenario, sentence, slug, startFrom, timeline, unlinked, whyNot, type Field, type Line } from './automation-try.ts';
+import { catalogue, choices, compare, emptyDraft, examples, keepNames, pick, problemText, scenario, sentence, slug, startFrom, sunLine, timeline, unlinked, whyNot, type Field, type Line } from './automation-try.ts';
 import { draftsFor, type DraftStore, type Kept } from './automation-store.ts';
 import { askConfirm, askText } from './ask-dialog.ts';
-import { hhmm } from './render-sun.ts';
 import { t, tn } from './i18n.ts';
 
 export interface AutomationHost {
@@ -288,7 +287,7 @@ export class AutomationTry {
       return row;
     });
 
-    const says = sentence(d, ix, words);
+    const says = sentence(d, ix, words, rule.periods);
     if (this.says.textContent !== says) this.says.textContent = says;
     this.body.replaceChildren(...[
       h('p', { class: 'render-live-notice', 'data-auto': 'draft-mark' }, t('A draft. Nothing is sent to Home Assistant.')),
@@ -548,6 +547,11 @@ export class AutomationTry {
     if (conditions.some((c) => c.condition === 'numeric_state' && c.entity_id !== 'zone.home')) {
       out.push(this.input('try-lux', t('Light level there (lux)'), String(s.lux), (v) => { s.lux = Number(v.replace(',', '.')) || 0; this.edited(); }, { inputmode: 'decimal' }));
     }
+    const sim = this.host.sim();
+    if (sim && (triggers.some((x) => x.trigger === 'sun') || rule.periods.some(Boolean))) {
+      const sun = this.sunOn(sim);
+      out.push(h('p', { class: 'muted', 'data-auto': 'try-sun' }, sunLine(sim.settings.date, sun, sun.located)));
+    }
     out.push(h('p', { class: 'muted' }, t('At the date and time in “Sun and time”. A clock or sun start uses its own time.')),
       h('div', { class: 'auto-row' }, this.button('try', t('Try it in the house'), () => this.play(ix, cat, rule, words)),
         ...(this.before ? [this.button('stop', t('Put the house back'), () => { this.restore(); this.draw(); })] : [])));
@@ -574,16 +578,20 @@ export class AutomationTry {
       ...(unseen.length ? [h('p', { class: 'muted' }, t('Not drawn in the house: {list}', { list: unseen.join(', ') }))] : []));
   }
 
+  /** Sunrise and sunset on the panel's date: the house's own, or as at the assumed place of "Sun and time". */
+  private sunOn(sim: SimulatedStates): { sunrise: string; sunset: string; located: boolean } {
+    const own = sunSite(docHouse(this.host.ed)?.site), { latitude, longitude, timeZone } = sim.place;
+    const day = sunDay(own ?? { latitude, longitude, tz: timeZone ?? Intl.DateTimeFormat().resolvedOptions().timeZone }, sim.settings.date);
+    return { sunrise: sunHhmm(day.sunrise), sunset: sunHhmm(day.sunset), located: !!own };
+  }
+
   private play(ix: ModelIndex, cat: Map<string, string>, rule: Resolved, words: (ref: string) => string): void {
     this.restore();
     this.host.starting();
     const sim = this.host.sim();
     if (!sim) return;
-    const { date, minutes } = sim.settings, { latitude, longitude, timeZone } = sim.place;
-    const tz = timeZone ?? Intl.DateTimeFormat().resolvedOptions().timeZone;
-    const times = sunTimes(new Date(zonedTime(date, 0, tz)), latitude, longitude);
-    const clock = (at: Date | null, or: string) => (at ? hhmm(Math.round(zonedMinutes(at.getTime(), tz))) : or);
-    const input = scenario(rule.automation, { date, minutes, sunrise: clock(times.sunrise, '06:00'), sunset: clock(times.sunset, '18:00'), ...this.situation });
+    const { date, minutes } = sim.settings, { sunrise, sunset } = this.sunOn(sim);
+    const input = scenario(rule.automation, { date, minutes, sunrise, sunset, ...this.situation });
     const report = simulate(rule.automation, input, { names: rule.names });
     this.lines = timeline(report, input, rule, this.draft, this.entityWords(ix, cat), words);
     this.before = new Map(Object.entries(sim.snapshot()).map(([id, x]) => [id, { state: x.state, attributes: x.attributes }]));

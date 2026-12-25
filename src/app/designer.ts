@@ -23,7 +23,7 @@ const coreUrl = base + 'home-studio-presets-core.js';
 let core: any = null;
 try { core = await import(/* @vite-ignore */ coreUrl); } catch { /* shown below */ }
 if (!core) {
-  $('previews').innerHTML = '<p id="missing">The Home Studio card was not found (an ha-house3d checkout beside home-studio, or HOME_STUDIO_FRONTEND).</p>';
+  $('previews').innerHTML = '<p id="missing">The Home Studio card was not found (an ha-home-studio checkout beside home-studio, or HOME_STUDIO_FRONTEND).</p>';
   throw new Error('designer: no card at ' + coreUrl);
 }
 

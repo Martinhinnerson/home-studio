@@ -13,6 +13,8 @@ import { modelFromHouse } from './home-graph-model.ts';
 import type { ModelNode } from './home-graph.ts';
 import { sha256Hex } from './sha256.ts';
 import { neverActs } from './automation-never.ts';
+import { sunHhmm, sunPeriod, sunSite, yearSun, type Period, type SunDay } from './sun-day.ts';
+import type { Zone } from './solar.ts';
 
 export const DRAFT_FORMAT = 'home-studio-automation';
 export const NAME_RE = /^[a-z0-9][a-z0-9-]{0,63}$/;
@@ -29,15 +31,16 @@ export interface Draft {
 }
 
 export type Severity = 'error' | 'warning';
-export type ProblemCode = 'invalid' | 'not-found' | 'ambiguous' | 'removed' | 'unbound' | 'unsupported' | 'empty' | 'no-sensor' | 'never';
-export interface Problem { severity: Severity; code: ProblemCode; at: string; ref?: string; message: string }
+export type ProblemCode = 'invalid' | 'not-found' | 'ambiguous' | 'removed' | 'unbound' | 'unsupported' | 'empty' | 'no-sensor' | 'never' | 'sun-season' | 'sun-missing';
+export interface Problem { severity: Severity; code: ProblemCode; at: string; ref?: string; message: string;
+  /** sun-season: the period as read; sun-missing: which sun event. */
+  period?: Period; sun?: 'sunrise' | 'sunset' }
 
 export const TRIGGERS = ['motion', 'occupied', 'vacant', 'opened', 'closed', 'pressed', 'sun', 'time'] as const;
 export const CONDITIONS = ['between', 'dark', 'someone_home', 'nobody_home'] as const;
 export const ACTIONS = ['turn_on', 'turn_off', 'toggle'] as const;
 /** Domains whose turn_on/turn_off/toggle a draft may call. */
 export const SWITCHABLE = ['light', 'switch', 'fan', 'input_boolean', 'media_player'];
-const NOMINAL = { sunrise: 6 * 60, sunset: 18 * 60 };   // minutes; only to decide whether a window crosses midnight
 
 // ---- durations and clock times ----------------------------------------------------------------------
 
@@ -247,6 +250,8 @@ export interface Resolved {
   /** Stable hash of the automation: a review names it, and install refuses any other. */
   review: string;
   ok: boolean;
+  /** How each `between` with a sun end is read, by its place in the conditions. */
+  periods: (Period | undefined)[];
 }
 
 const article = (place: Thing) => `the ${place.name}`;
@@ -257,7 +262,7 @@ const isMotion = (t: Thing) => t.type === 'motion' || t.entities.some((e) => /^b
 const isLight = (e: string) => /^sensor\..*(illuminance|lux|light_level)/.test(e);
 const isLamp = (t: Thing) => t.type === 'lamp';
 
-export function resolveDraft(house: House, raw: any, draft: Draft, ix = modelIndex(house, raw)): Resolved {
+export function resolveDraft(house: House, raw: any, draft: Draft, ix = modelIndex(house, raw), zone?: Zone): Resolved {
   const d: Draft = JSON.parse(JSON.stringify(draft));
   const problems: Problem[] = readDraft(d, d.name).problems;
   const names: Record<string, string> = {};
@@ -329,6 +334,15 @@ export function resolveDraft(house: House, raw: any, draft: Draft, ix = modelInd
     whenText.push(`the ${t.name} is pressed`);
   });
 
+  // the house's sun over a year, when it has a position: it decides how a period is read and what to warn about
+  const place = sunSite(house.site, zone), year = place && yearSun(place);
+  const periods: (Period | undefined)[] = [];
+  const noSun = (sun: 'sunrise' | 'sunset', at: string) => {
+    if (!year?.some((x) => !Number.isFinite(x[sun]))) return;
+    problems.push({ severity: 'warning', code: 'sun-missing', at, sun, message: `at the house the sun does not ${sun === 'sunset' ? 'set' : 'rise'} on some days of the year; on those days nothing that waits for ${sun} happens` });
+  };
+  d.trigger.forEach((s, i) => { if (isObj(s) && (s.sun === 'sunset' || s.sun === 'sunrise')) noSun(s.sun, `trigger[${i}]`); });
+
   // conditions
   const conditions: Record<string, any>[] = [], ifText: string[] = [];
   d.conditions.forEach((s, i) => {
@@ -342,21 +356,25 @@ export function resolveDraft(house: House, raw: any, draft: Draft, ix = modelInd
     if (k === 'between') {
       const [a, b] = s.between as string[];
       if (!Array.isArray(s.between)) return;
-      const c = betweenCondition(a, b);
-      if (c) { conditions.push(c); ifText.push(`it is between ${a.includes(':') ? hhmm(clock(a)) : a} and ${b.includes(':') ? hhmm(clock(b)) : b}`); }
+      const p = sunPeriod(a, b, clock, year) ?? undefined;
+      const c = betweenCondition(a, b, year);
+      periods[i] = p;
+      for (const end of new Set([a, b])) if (end === 'sunset' || end === 'sunrise') noSun(end, at);
+      if (p?.season) problems.push({ severity: 'warning', code: 'sun-season', at, period: p, message: seasonText(a, b, p, !!year) });
+      if (c) { conditions.push(c); ifText.push(periodText(a, b, p)); }
       return;
     }
     // dark
-    const place = typeof s.dark === 'string' ? thing(s.dark, at) : null;
+    const room = typeof s.dark === 'string' ? thing(s.dark, at) : null;
     const sensor = typeof s.sensor === 'string' ? thing(s.sensor, at) : null;
-    if (!place || (s.sensor !== undefined && !sensor)) return;
-    const from = sensor ?? place;
+    if (!room || (s.sensor !== undefined && !sensor)) return;
+    const from = sensor ?? room;
     const ents = (placeOrThing(from) ? ix.inside(from.id) : [from]).flatMap((x) => x.entities).filter((e) => isLight(e) || (!placeOrThing(from) && /^sensor\./.test(e)));
     if (!ents.length) { say('error', 'no-sensor', at, `no light sensor ${placeWord(from)} ${article(from)}: bind one (an entity like sensor.<room>_illuminance) or name it with sensor`, from.id); return; }
     if (typeof s.below !== 'number') return;
     conditions.push({ condition: 'numeric_state', entity_id: ents.length === 1 ? ents[0] : ents, below: s.below });
     ents.forEach(label);
-    ifText.push(`${placeOrThing(place) ? article(place) : `the ${place.name}`} is darker than ${s.below} lx`);
+    ifText.push(`${placeOrThing(room) ? article(room) : `the ${room.name}`} is darker than ${s.below} lx`);
   });
 
   // actions
@@ -405,7 +423,7 @@ export function resolveDraft(house: House, raw: any, draft: Draft, ix = modelInd
 
   // a rule that can never act, whatever happens (each trigger made one HA trigger, so the places agree)
   if (triggers.length === d.trigger.length && conditions.length === d.conditions.length) {
-    for (const at of neverActs({ triggers, conditions })) {
+    for (const at of neverActs({ triggers, conditions }, year)) {
       say('warning', 'never', at, at.startsWith('trigger') ? 'this never gets past the conditions, at any time of the year' : 'the conditions can never all hold at once, so nothing happens');
     }
   }
@@ -425,19 +443,32 @@ export function resolveDraft(house: House, raw: any, draft: Draft, ix = modelInd
   };
   for (const tr of triggers) for (const e of list(tr.entity_id) as string[]) label(e);
   const review = sha256Hex(JSON.stringify(automation)).slice(0, 12);
-  return { name: d.name, title, automation, problems, explain, names, review, ok: !errors.length };
+  return { name: d.name, title, automation, problems, explain, names, review, ok: !errors.length, periods };
 }
 
-/** A time window as a Home Assistant condition. A window that crosses midnight ("sunset to 06:00") is an `or`. */
-export function betweenCondition(a: string, b: string): Record<string, any> | null {
+/** A time window as a Home Assistant condition. A window that crosses midnight ("sunset to 06:00") is an `or`.
+ *  With a sun end, `year` (the house's sun) decides whether it does; see sun-day.ts. */
+export function betweenCondition(a: string, b: string, year?: SunDay[]): Record<string, any> | null {
   const isSun = (x: string) => x === 'sunset' || x === 'sunrise';
-  const minutes = (x: string) => (isSun(x) ? NOMINAL[x as 'sunset' | 'sunrise'] : clock(x) / 60);
   if (!isSun(a) && !isSun(b)) return { condition: 'time', after: hhmmss(clock(a)), before: hhmmss(clock(b)) };   // HA wraps midnight itself
   const after = isSun(a) ? { condition: 'sun', after: a } : { condition: 'time', after: hhmmss(clock(a)) };
   const before = isSun(b) ? { condition: 'sun', before: b } : { condition: 'time', before: hhmmss(clock(b)) };
-  const wraps = minutes(a) > minutes(b);
+  const { wraps } = sunPeriod(a, b, clock, year)!;
   if (isSun(a) && isSun(b) && !wraps) return { condition: 'sun', after: a, before: b };
   return wraps ? { condition: 'or', conditions: [after, before] } : { condition: 'and', conditions: [after, before] };
+}
+
+const endText = (x: string) => (x.includes(':') ? hhmm(clock(x)) : x);
+/** The period in the sentence: said so when it is not what the two ends alone suggest. */
+function periodText(a: string, b: string, p: Period | undefined): string {
+  const from = endText(a), to = endText(b);
+  if (p?.season && !p.wraps) return `it is after ${from} and before ${to} on the same day`;
+  const surprising = p?.wraps && (p.sun === 'sunset' ? p.starts && p.clock > 12 * 3600 : !p.starts && p.clock < 12 * 3600);
+  return `it is between ${from} and ${to}${surprising ? ' the next day' : ''}`;
+}
+function seasonText(a: string, b: string, p: Period, known: boolean): string {
+  const late = p.starts !== p.wraps;   // where the sun stands to the clock time when the reading goes wrong
+  return `'${endText(a)} to ${endText(b)}' is read as ${p.wraps ? 'running past midnight' : 'within one day'}. ${known ? `At the house ${p.sun} comes` : `Where ${p.sun} comes`} ${late ? 'after' : 'before'} ${sunHhmm(p.clock)}${known ? ' for part of the year' : ''}, and then ${p.wraps ? 'the period covers the whole day' : 'the period is empty, so nothing happens'}${known ? '' : ' (the house has no latitude and longitude, so it may or may not)'}`;
 }
 
 /** The Home Assistant YAML of a resolved draft (YAML 1.1 quoting, as HA reads it). */

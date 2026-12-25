@@ -22,8 +22,9 @@ import { recipeFailure, recipeRun } from '../recipe.ts';
 import { recipeInfo, recipeList } from '../../core/recipes/index.ts';
 import { adoptTrial, compareTrialSet, discardTrials, listTrialSets, parseLayouts, proposeTrial, runTrials, trialFailure, trialReportText } from '../trial.ts';
 import { placeGuide, type PlaceGuideAction } from '../place-guide.ts';
-import { checkAltDir, checkAutomationDir, checkProposalDir, dataPath, housePath, imagePath } from './paths.ts';
+import { checkAltDir, checkAutomationDir, checkScenarioDir, checkProposalDir, dataPath, housePath, imagePath } from './paths.ts';
 import { explainOf, HELP as AUTOMATION_HELP, listDrafts, loadFor, readStored, saveDraft, simulateDraft } from '../automation.ts';
+import { runScenarios } from '../scenario.ts';
 import { automationYaml, draftYaml, resolveDraft } from '../../core/automation-draft.ts';
 import { browses, CHANGE, invalid, writes } from './tools.ts';
 import { autoSnapshot } from '../../io/snapshots.ts';
@@ -224,7 +225,7 @@ async function trials(args: Record<string, any>, root: string): Promise<Content[
 async function automations(args: Record<string, any>, root: string): Promise<Content[]> {
   const { action, name } = args;
   if (action === 'help') return page(AUTOMATION_HELP.replace(/^usage:.*\n/, '') + DRAFT_HELP, args.offset);
-  if (action !== 'list' && !name) throw invalidInput(`${action} needs name, the draft's name (hall-motion-lights)`);
+  if (action !== 'list' && action !== 'scenario' && !name) throw invalidInput(`${action} needs name, the draft's name (hall-motion-lights)`);
   if ((args.draft !== undefined) !== (action === 'draft')) throw invalidInput('draft, and only draft, takes draft');
   if ((args.events !== undefined) !== (action === 'simulate')) throw invalidInput('simulate, and only simulate, takes events');
   if (args.draft !== undefined && Buffer.byteLength(JSON.stringify(args.draft)) > 65536) throw invalidInput('draft exceeds 64 KiB');
@@ -233,6 +234,13 @@ async function automations(args: Record<string, any>, root: string): Promise<Con
   await checkAutomationDir(root, file);
   const l = loadFor(file);
   const out = (value: object) => page({ version: 1, ...value }, args.offset);
+  // every draft against made-up events (#327): a built-in or a scenario of the project by name, never a path
+  if (action === 'scenario') {
+    if (name !== undefined && !/^[a-z0-9][a-z0-9_-]*$/.test(name)) throw invalidInput('name is a scenario name, such as arrival');
+    if (args.date !== undefined && !/^\d{4}-\d{2}-\d{2}$/.test(args.date)) throw invalidInput('date is YYYY-MM-DD');
+    await checkScenarioDir(root, file);
+    return out({ simulated: true, ...runScenarios(file, { name, date: args.date ?? new Date().toISOString().slice(0, 10) }) });
+  }
   if (action === 'list') return out({ drafts: listDrafts(l) });
   if (action === 'show') return page(draftYaml(readStored(l, name)), args.offset);
   if (action === 'explain') return out(explainOf(l, name));
@@ -248,6 +256,7 @@ async function automations(args: Record<string, any>, root: string): Promise<Con
   return out({ name, ok: resolved.ok, problems: resolved.problems, ...report });
 }
 const DRAFT_HELP = `
+scenario {name?, date?} runs all drafts against the built-in scenarios (arrival, bedtime, ...) and the project's, simulated.
 Over MCP: draft {name, draft: {title?, trigger: [{motion: "Hall"}], conditions: [{between: ["sunset", "23:00"]}, {dark: "Hall", below: 30}, "someone_home"],
   actions: [{turn_on: "Hall", for: "5m"}]}} stores it (places may be names; they are stored as model ids), then explain, resolve, simulate {events}.
 Triggers: motion, occupied, vacant (for), opened, closed (for), pressed, sun (offset), time. Conditions: between, dark (below, sensor), someone_home, nobody_home.

@@ -4,14 +4,15 @@
 // modes), so the preview is the rule that would be installed. Pure: no clock, no files, no Home Assistant.
 //
 // Times are local wall-clock "YYYY-MM-DDTHH:MM[:SS]" without a zone. Sunrise and sunset are the input's (the same
-// each day), else 06:00 and 18:00, which the report says. Calls change the simulated states but do not trigger
+// each day), else the house's for each date (opts.sunFor), else 06:00 and 18:00, which the report says. Calls change the simulated states but do not trigger
 // the automation again. checkCondition is shared with the scenario simulator (core/scenario.ts, #327).
 import { clock, hhmmss, seconds, spoken } from './automation-draft.ts';
+import { sunHhmm, type SunDay } from './sun-day.ts';
 
 export interface SimEvent { at: string; entity_id?: string; thing?: string; state: string | number }
 export interface SimInput {
   start?: string; until?: string;
-  sun?: { sunrise?: string; sunset?: string };
+  sun?: { sunrise?: string; sunset?: string };   // HH:MM, or "none" on a day without it
   /** States before the first event. */
   states?: Record<string, string | number>;
   events?: SimEvent[];
@@ -56,10 +57,15 @@ export function checkCondition(c: any, x: CondContext): { ok: boolean; why?: str
     return rs.some((r) => r.ok) ? { ok: false, why: 'a negated condition holds' } : { ok: true };
   }
   if (kind === 'sun') {
+    // As Home Assistant: false on a day without a sunrise or sunset it names, and "after sunset" with "before
+    // sunrise" in one condition means either.
     const d = tod(t);
-    const ok = (c.after === undefined || d >= edge(c.after) + (c.after_offset ? seconds(c.after_offset) : 0))
-      && (c.before === undefined || d < edge(c.before) + (c.before_offset ? seconds(c.before_offset) : 0));
-    return ok ? { ok: true } : { ok: false, why: `it is ${fmt(t).slice(11, 16)}, not ${[c.after && `after ${c.after}`, c.before && `before ${c.before}`].filter(Boolean).join(' and ')}` };
+    const either = c.after === 'sunset' && c.before === 'sunrise';
+    const after = c.after === undefined ? undefined : d >= edge(c.after) + (c.after_offset ? seconds(c.after_offset) : 0);
+    const before = c.before === undefined ? undefined : d < edge(c.before) + (c.before_offset ? seconds(c.before_offset) : 0);
+    const gone = [c.after, c.before].filter((w) => w !== undefined && !Number.isFinite(edge(w)));
+    const ok = !gone.length && (either ? after! || before! : after !== false && before !== false);
+    return ok ? { ok } : { ok, why: gone.length ? `there is no ${gone[0]} that day` : `it is ${fmt(t).slice(11, 16)}, not ${[c.after && `after ${c.after}`, c.before && `before ${c.before}`].filter(Boolean).join(either ? ' or ' : ' and ')}` };
   }
   if (kind === 'time') {
     const d = tod(t), a = c.after === undefined ? undefined : clock(c.after), b = c.before === undefined ? undefined : clock(c.before);
@@ -86,9 +92,28 @@ export function checkCondition(c: any, x: CondContext): { ok: boolean; why?: str
   throw new SimError(`the simulation does not cover ${kind} conditions`);
 }
 
+/** Sunrise and sunset for the day of an instant: the given ones, else the house's for that date, else 06:00 and 18:00. */
+export function sunClock(given: { sunrise?: string; sunset?: string } | undefined, sunFor?: (date: string) => SunDay): (t: number) => SunDay {
+  const read = (v: string | undefined) => {
+    if (v === undefined || v === 'none') return NaN;
+    if (!Number.isFinite(clock(v))) throw new SimError('sun.sunrise and sun.sunset are HH:MM or "none"');
+    return clock(v);
+  };
+  const rise = read(given?.sunrise), set = read(given?.sunset), days = new Map<string, SunDay>();
+  return (t) => {
+    const date = fmt(t).slice(0, 10);
+    let day = days.get(date);
+    if (!day) {
+      const own = sunFor?.(date) ?? { sunrise: 6 * 3600, sunset: 18 * 3600 };
+      days.set(date, day = { sunrise: given?.sunrise === undefined ? own.sunrise : rise, sunset: given?.sunset === undefined ? own.sunset : set });
+    }
+    return day;
+  };
+}
+
 /** Run `automation` (a Home Assistant config as resolveDraft makes it) over `input`. `things` maps a model id to its
  *  entity, for events that name a thing instead of an entity; `names` names entities in the report. */
-export function simulate(automation: Record<string, any>, input: SimInput, opts: { names?: Record<string, string>; things?: Record<string, string> } = {}): SimReport {
+export function simulate(automation: Record<string, any>, input: SimInput, opts: { names?: Record<string, string>; things?: Record<string, string>; sunFor?: (date: string) => SunDay } = {}): SimReport {
   const names = opts.names ?? {};
   const nm = (e: string) => names[e] ?? e;
   const notes: string[] = [];
@@ -105,9 +130,12 @@ export function simulate(automation: Record<string, any>, input: SimInput, opts:
   if (events.length > 20_000) throw new SimError('at most 20 000 events');
   const start = input.start ? toSec(input.start, firstDay) : events.length ? events[0].t : toSec(firstDay + 'T00:00');
   const until = input.until ? toSec(input.until, firstDay) : events.length ? Math.max(events.at(-1)!.t, start) : start + 86400;
-  const sunrise = clock(input.sun?.sunrise ?? '06:00'), sunset = clock(input.sun?.sunset ?? '18:00');
-  if (!Number.isFinite(sunrise) || !Number.isFinite(sunset)) throw new SimError('sun.sunrise and sun.sunset are HH:MM');
-  if (!input.sun?.sunrise || !input.sun?.sunset) notes.push(`assumed sunrise ${hhmmss(sunrise).slice(0, 5)} and sunset ${hhmmss(sunset).slice(0, 5)}; give sun: {sunrise, sunset} for real ones`);
+  const sunAt = sunClock(input.sun, opts.sunFor);
+  if (!input.sun?.sunrise || !input.sun?.sunset) {
+    const day = sunAt(start);
+    notes.push(opts.sunFor ? `sunrise and sunset are the house's for each date (${fmt(start).slice(0, 10)}: ${sunHhmm(day.sunrise)} and ${sunHhmm(day.sunset)})`
+      : `assumed sunrise ${hhmmss(day.sunrise).slice(0, 5)} and sunset ${hhmmss(day.sunset).slice(0, 5)}; give sun: {sunrise, sunset} for real ones`);
+  }
 
   const states = new Map<string, string>(Object.entries(input.states ?? {}).map(([k, v]) => [k, String(v)]));
   const steps: SimStep[] = [];
@@ -125,11 +153,14 @@ export function simulate(automation: Record<string, any>, input: SimInput, opts:
   for (const [n, tr] of triggers.entries()) {
     const kind = tr.trigger ?? tr.platform;
     if (kind === 'state') continue;
-    const at = kind === 'time' ? clock(tr.at) : (tr.event === 'sunrise' ? sunrise : sunset) + (tr.offset ? seconds(tr.offset) : 0);
-    for (let day = start - tod(start); day <= until; day += 86400) if (day + at >= start && day + at <= until) timers.push({ t: day + at, seq: seq++, fire: n });
+    // the days around too: an offset can carry a sun trigger past midnight
+    for (let day = start - tod(start) - 86400; day <= until + 86400; day += 86400) {
+      const at = day + (kind === 'time' ? clock(tr.at) : sunAt(day)[tr.event === 'sunrise' ? 'sunrise' : 'sunset'] + (tr.offset ? seconds(tr.offset) : 0));
+      if (at >= start && at <= until) timers.push({ t: at, seq: seq++, fire: n });
+    }
   }
 
-  const holds = (t: number, c: any) => checkCondition(c, { t, states, sunrise, sunset, nm });
+  const holds = (t: number, c: any) => checkCondition(c, { t, states, ...sunAt(t), nm });
 
   let run = 0, runs = 0, blocked = 0, calls = 0;
   let active = null as { id: number; step: number } | null;

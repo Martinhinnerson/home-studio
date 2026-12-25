@@ -141,6 +141,9 @@ function register(cap: Capture, align: Align = {}): Capture {
   return cap;
 }
 
+/** A copy of a capture turned about the origin (degrees) and then moved (metres). */
+export const placeCapture = (cap: Capture, rotate: number, dx: number, dy: number): Capture => register(structuredClone(cap), { rotate, dx, dy });
+
 /** `--control sx,sy=px,py` */
 export function parseControl(s: string): { scan: P2; project: P2 } {
   const m = /^(-?[\d.]+),(-?[\d.]+)=(-?[\d.]+),(-?[\d.]+)$/.exec(s.trim());

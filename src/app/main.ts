@@ -94,6 +94,8 @@ import { RenderMode } from './render-mode.ts';
 import { editorPlace } from './walk-mode.ts';
 import { RealisticView } from './realistic.ts';
 import { SplitView } from './split-view.ts';
+import { ScanTool } from './tool-scan.ts';
+import type { ScanFile } from './scan-open.ts';
 import { UnderlayTool } from './underlay.ts';
 import { keepUnderlayImages } from './underlay-save.ts';
 import { type Clip, copySelection, deleteSelection, keepVisible, pasteClip, pasteCommands } from './selection-actions.ts';
@@ -163,6 +165,9 @@ Object.assign(tools, makeTerrainTool(ed));    // and its Terrain tool (tool-terr
 tools.retaining = new RetainingTool(ed, setTool, () => updateGuide());   // suggested retaining walls (#383)
 const underlay = new UnderlayTool(ed, () => showRooms(), () => setView('plan'), () => updateGuide());   // plan image to trace over (#224)
 tools.underlay = underlay;
+const scanTool = new ScanTool(ed, { done: () => { setTool('select'); panel.render(); }, show: (id) => goToFloor(ed.raw.floors.findIndex((f: any) => String(f.id) === id)), panel: () => panel.render(),
+  asHouse: (scan) => void openScanAsHouse(scan, true).catch((e) => ed.toast((e as Error).message)) });   // a room scan against the house (#389)
+tools.scan = scanTool;
 let tool: Tool = tools.select;
 const panel = new Panel($('#properties'), ed, {
   remove: removeSelection,
@@ -185,6 +190,7 @@ const panel = new Panel($('#properties'), ed, {
   },
   armed: () => tool.name === 'paint' ? (tool as unknown as { material: string }).material : '',
   tool: () => tool.name,
+  scan: () => (tool === scanTool ? scanTool.panel : null),
   shown: sheetRaise,
   show: showInHouse,
   floor: (i) => { if (vp.site || vp.roof || vp.floor !== i) goToFloor(i); },
@@ -435,6 +441,7 @@ ed.onLive.add(() => {
 const SITE_TOOLS = ['building', 'paths', 'fences', 'areas', 'planting', 'terrain', 'parcel'], FLOOR_TOOLS = ['dimension', 'walls', 'openings', 'rooms', 'place', 'furniture', 'devices', 'stairs'];
 FLOOR_TOOLS.push('roof');                       // the Roof tool (tool-roof.ts) puts roofs on a floor's walls
 FLOOR_TOOLS.push('underlay');
+FLOOR_TOOLS.push('scan');                       // the review of a room scan, from File > Open file (#389)
 FLOOR_TOOLS.push('wall-edit', 'room-split');
 guideLayer(ed).mount($<HTMLInputElement>('#guides-shown'));      // shown or hidden, also with other tools (#376)
 FLOOR_TOOLS.push('guides');                     // construction guides (tool-guides.ts, #211)
@@ -520,7 +527,9 @@ function setTool(name: string): void {
   if (name === 'mirror-line') setView('plan');      // the selection stays: it is what gets mirrored
   if (name === 'guides' || name === 'section' || name === 'hidden') { setView('plan'); ed.select(null); }
   tool.deactivate();
+  const reviewed = name !== 'scan' && scanTool.end();
   tool = next;
+  if (reviewed) panel.render();                               // its list was in the panel
   const layer = DRAWING_LAYERS[name];
   if (layer && (vp.drafting || name === 'devices') && vp.hiddenLayers.has(layer)) {
     setLayer(layer, true);
@@ -537,7 +546,7 @@ function setTool(name: string): void {
   }
   const tb = document.querySelector<HTMLButtonElement>(`#tools [data-tool="${lit}"]`);
   $('#ctx-tool').replaceChildren(...(tb ? [icon(tb.dataset.icon ?? ''), tb.querySelector('.txt')!.textContent!] : []));
-  $('#ctx-tool').hidden = name === 'retaining' || name === 'place' || name === 'wall-edit' || name === 'room-split' || name === 'mirror-line';      // their options name what they do
+  $('#ctx-tool').hidden = name === 'scan' || name === 'retaining' || name === 'place' || name === 'wall-edit' || name === 'room-split' || name === 'mirror-line';      // their options name what they do
   const opts = $('#tool-options');
   opts.innerHTML = '';
   const paint = $('#paint-options');
@@ -1338,7 +1347,7 @@ window.addEventListener('keyup', (e) => {
 });
 window.addEventListener('keydown', (e) => {
   // a checkbox in the option bar takes only Space: after a click on it the shortcuts still work (#413)
-  const ticked = (e.target as HTMLElement)?.matches?.('#tool-options input[type=checkbox]');
+  const ticked = (e.target as HTMLElement)?.matches?.('#tool-options input[type=checkbox], .scan-review input[type=checkbox]');
   const typing = !ticked && (e.target as HTMLElement)?.closest?.('input, select, textarea');
   const mod = e.ctrlKey || e.metaKey;
   const k = e.key.toLowerCase();
@@ -1472,10 +1481,9 @@ const recent = mountRecent({
 }, $('#menu-recent'), $('#start-recent'));
 
 async function openFile(): Promise<void> {
-  if (!await confirmDiscard()) return;
   try {
-    const r = await files.openFile();
-    if (r && 'foreign' in r) await openForeign(r.foreign);
+    const r = await files.openFile(confirmDiscard);
+    if (r && 'foreign' in r) await openForeign(r.foreign, true);
     else if (r) openHouse(r);
   } catch (e) { ed.toast((e as Error).message); }
 }
@@ -1483,12 +1491,39 @@ async function openFile(): Promise<void> {
 /** A Live Home 3D project (#504), picked or dropped: an unsaved new house, and what became of the drawing. It is read
  *  and checked before the open house is replaced. */
 async function openForeign(file: File, ask = false): Promise<void> {
+  if (!/\.lhzd$/i.test(file.name)) return openScan(file);
   const { readForeign, foreignReport } = await import('./livehome-open.ts');
   const made = await readForeign(file);
   if (ask && !await confirmDiscard()) return;
   if (!loadText(made.text, { name: 'house.yaml', label: made.name, handle: null, readFile: async (p) => { throw new Error(`no file ${p}`); } }, 'plan', true)) return;
   ed.drafts.update(ed.doc!.toString(), ed.source, ed.base);   // closing the tab keeps it
   foreignReport(made);
+}
+/** A room scan (#389): with a house open its review beside the house, else a new house of it. */
+async function openScan(file: File): Promise<void> {
+  const { readScanFile } = await import('./scan-open.ts');
+  const scan = await readScanFile(file);
+  if (!ed.doc || ed.error) return openScanAsHouse(scan);
+  if (ed.lookOnly()) return;
+  cancelPointer();
+  render.leave();
+  exitRoom(ed);
+  if (vp.site || vp.roof) setFloor(vp.floor);
+  setView('plan');
+  ed.select(null);
+  scanTool.start(scan);
+  setTool('scan');
+  panel.render();
+  sheetRaise();
+}
+async function openScanAsHouse(scan: ScanFile, ask = false): Promise<void> {
+  const { scanHouse, scanReport } = await import('./scan-open.ts');
+  const made = scanHouse(scan);
+  if (ask && !await confirmDiscard()) return;
+  if (!loadText(made.text, { name: 'house.yaml', label: scan.name, handle: null, readFile: async (p) => { throw new Error(`no file ${p}`); } }, 'plan', true)) return;
+  setTool('select');
+  ed.drafts.update(ed.doc!.toString(), ed.source, ed.base);   // closing the tab keeps it
+  scanReport(scan, made);
 }
 // before the drawing's own drop (a .glb) and the palettes' see the file
 document.addEventListener('drop', (ev) => {

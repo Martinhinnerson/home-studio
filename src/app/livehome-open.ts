@@ -54,13 +54,18 @@ const say = (l: ReportLine) => { const [one, many] = LIVEHOME_TEXT[l.key]; retur
 /** What became of the drawing. */
 export function foreignReport(made: LiveHome): void {
   const part = (p: ReportLine['part']) => made.report.filter((l) => l.part === p).map(say);
+  importReport(t('{name} from Live Home 3D', { name: made.name }), part('in'), part('changed'), part('out'));
+}
+
+/** The dialog after another program's file opened as a new house: what came in, what was changed and what was left out. */
+export function importReport(title: string, came: string[], changed: string[], out: string[]): void {
   const list = (title: string, lines: string[]) => (lines.length ? [h('h4', {}, title), h('ul', {}, ...lines.map((s) => h('li', {}, s)))] : []);
   const close = h('button', { type: 'button', class: 'primary' }, t('Close'));
   const dialog = h('dialog', { class: 'sheet-dialog ask-dialog import-report', 'aria-labelledby': 'import-report-title' },
-    h('h3', { id: 'import-report-title' }, t('{name} from Live Home 3D', { name: made.name })),
+    h('h3', { id: 'import-report-title' }, title),
     h('p', {}, t('This is a new house and it is not saved yet. Check the measurements that matter: none of them is confirmed.')),
-    h('h4', {}, t('Brought in')), h('p', {}, part('in').join(', ')),
-    ...list(t('Changed on the way'), part('changed')), ...list(t('Left out'), part('out')),
+    h('h4', {}, t('Brought in')), h('p', {}, came.join(', ')),
+    ...list(t('Changed on the way'), changed), ...list(t('Left out'), out),
     h('div', { class: 'actions' }, close)) as HTMLDialogElement;
   close.onclick = () => dialog.close();
   dialog.onkeydown = (e) => e.stopPropagation();

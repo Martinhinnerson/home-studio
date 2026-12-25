@@ -13,6 +13,7 @@ import type { GraphModel, ModelNode } from '../core/home-graph.ts';
 import { buildGraph, findProblems, fromHaSnapshotV1, graphDigest, type HomeGraph } from '../core/home-graph.ts';
 import { commission } from '../core/commission.ts';
 import { replacementFor } from '../core/installs.ts';
+import { identityFinder } from '../core/entity-identity.ts';
 
 export interface RenamedEntity { from: string; to: string; by: 'registry-id' | 'unique-id'; registryId: string | null; uniqueId: string | null }
 export interface MovedEntity { entity: string; area: { from: string | null; to: string | null }; device: { from: string | null; to: string | null } }
@@ -64,15 +65,12 @@ export function reconcile(prev: HaSnapshotV1, next: HaSnapshotV1, model?: GraphM
   const fresh = entitiesRead ? next.entities.filter(e => !P.has(e.entity_id)) : [];
 
   const renamed: RenamedEntity[] = [], taken = new Set<string>();
-  const byReg = new Map(fresh.filter(e => e.id).map(e => [e.id!, e]));
-  const byUnique = new Map<string, SnapEntity[]>();
-  for (const e of fresh) if (e.unique_id) byUnique.set(`${e.platform}|${e.unique_id}`, [...(byUnique.get(`${e.platform}|${e.unique_id}`) ?? []), e]);
+  const find = identityFinder(fresh);
   for (const g of gone) {
-    let hit = g.id ? byReg.get(g.id) : undefined, by: RenamedEntity['by'] = 'registry-id';
-    if (!hit && g.unique_id) { const c = byUnique.get(`${g.platform}|${g.unique_id}`) ?? []; if (c.length === 1) { hit = c[0]; by = 'unique-id'; } }
+    const m = find(g), hit = m?.entity;
     if (!hit || taken.has(hit.entity_id)) continue;
     taken.add(hit.entity_id);
-    renamed.push({ from: g.entity_id, to: hit.entity_id, by, registryId: hit.id, uniqueId: hit.unique_id });
+    renamed.push({ from: g.entity_id, to: hit.entity_id, by: m!.by, registryId: hit.id, uniqueId: hit.unique_id });
   }
   const renamedFrom = new Set(renamed.map(r => r.from));
   const removed = gone.filter(g => !renamedFrom.has(g.entity_id)).map(g => g.entity_id).sort();

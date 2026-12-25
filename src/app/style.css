@@ -103,6 +103,20 @@ main { display: grid; grid-template-columns: minmax(0, 1fr) 320px; min-height: 0
 .house-health .health-row button span:first-child { white-space: normal; }
 .health-row small { display: block; color: var(--muted); font-size: 12px; }
 .room-list .health-off { flex: none; align-items: center; justify-content: center; width: 32px; padding: 0; color: var(--muted); border-color: transparent; }
+/* links to Home Assistant (#289): what is wrong, how it is known, and the repair under it */
+.house-links { grid-template-columns: minmax(0, 1fr); }
+.house-links[hidden] { display: none; }
+.link-row { display: grid; grid-template-columns: minmax(0, 1fr); gap: 4px; margin-bottom: 6px; overflow-wrap: anywhere; }
+.house-links.room-list .link-row button span { white-space: normal; min-width: 0; }
+.link-row small { display: block; color: var(--muted); font-size: 12px; font-weight: 400; }
+.link-what { display: block; margin: 3px 0; }
+.link-text { padding: 8px 10px; }
+.link-acts { display: flex; flex-wrap: wrap; gap: 4px; }
+.link-acts button, .link-new button { padding: 5px 9px; }
+.link-acts .primary { background: var(--btn-on); color: var(--on-accent); }
+.link-acts input { flex: 1 1 160px; min-width: 0; }
+.link-new summary { cursor: pointer; color: var(--muted); }
+.link-new .sub { margin: 4px 0; overflow-wrap: anywhere; }
 .room-list button span:first-child, .room-details { overflow-wrap: anywhere; }
 .room-list button span:last-child { white-space: nowrap; font-variant-numeric: tabular-nums; }
 .room-details { padding: 10px; background: var(--btn); border-radius: 8px; }
@@ -1373,6 +1387,26 @@ body:has(#room-ask) #toast { bottom: auto; top: 58px; }
 .import-report h4 { margin: 14px 0 4px; font-size: 14px; }
 .import-report ul { margin: 0; padding-left: 1.2em; color: var(--muted); }
 .import-report li { margin: 0 0 4px; }
+/* #389: the review of a room scan, in the side panel while it lies over the plan */
+.scan-review h3, .scan-review .scan-name { margin: 4px 0; overflow-wrap: anywhere; }
+.scan-review .scan-summary { margin: 0 0 8px; font-weight: 600; }
+.scan-review .scan-place { padding: 8px 10px; border: 1px solid var(--line); border-radius: 8px; }
+.scan-review .scan-place p { margin: 0 0 6px; font-size: 13px; }
+.scan-review .scan-place select { margin-left: 8px; max-width: 100%; }
+.scan-review .scan-warn { font-weight: 600; }
+.scan-review h4 { display: flex; align-items: center; gap: 8px; margin: 14px 0 0; font-size: 15px; overflow-wrap: anywhere; }
+.scan-review h4 button { margin-left: auto; font-weight: 400; }
+.scan-review h5 { margin: 10px 0 2px; font-size: 13px; }
+.scan-review ul { margin: 4px 0; padding: 0; list-style: none; font-size: 13px; }
+.scan-review li { border-radius: 6px; }
+.scan-review li:hover, .scan-review li:focus-within { background: var(--soft); }
+.scan-review li label { display: flex; align-items: flex-start; justify-content: flex-start; gap: 8px; padding: 5px 4px; overflow-wrap: anywhere; }
+.scan-review li label input { flex: none; margin: 1px 0 0; }
+.scan-review li > span { display: block; padding: 4px; }
+.scan-review li small { display: block; color: var(--muted); }
+.scan-review summary { margin-top: 8px; font-size: 13px; cursor: pointer; }
+.scan-review .scan-acts { position: sticky; bottom: 0; margin: 10px 0; padding: 8px 0; background: var(--panel); border-top: 1px solid var(--line); }
+@media (pointer: coarse) { .scan-review li label, .scan-review summary { min-height: 40px; align-items: center; box-sizing: border-box; } .scan-review button, .scan-review select { min-height: 40px; } }
 .ask-dialog .danger { background: #b3261e; border-color: #b3261e; color: #fff; }
 
 /* the display buttons' own tip (#581, display-tips.ts) */
@@ -1424,3 +1458,17 @@ body:has(> #site-note) { grid-template-rows: auto auto 1fr auto; }      /* a row
 .building-source { margin: 4px 0 6px; font-size: 12px; opacity: 0.9; overflow-wrap: anywhere; }
 .building-source-badge { display: inline-block; padding: 1px 8px; border-radius: 999px; background: #a35c00; color: #fff; font-weight: 600; }
 .building-source button { margin-left: 4px; }
+
+/* a property line from a file, before it is added (#653) */
+.parcel-import { width:min(440px, calc(100vw - 24px)); max-height:calc(100dvh - 24px); overflow:auto; box-sizing:border-box; background:var(--panel); }
+.parcel-import p { overflow-wrap:anywhere; }
+.parcel-import svg { display:block; width:100%; height:min(240px, 32dvh); margin-block:8px; border:1px solid var(--line); border-radius:8px; }
+.parcel-import svg path { fill:none; vector-effect:non-scaling-stroke; }
+.parcel-import svg path.house { fill:var(--muted); fill-opacity:.35; stroke:var(--muted); }
+.parcel-import svg path.old { stroke:var(--muted); stroke-width:2; stroke-dasharray:5 4; }
+.parcel-import svg path.new { stroke:var(--fg); stroke-width:2.5; }
+.parcel-import svg text { fill:var(--fg); stroke:var(--panel); stroke-width:.25em; paint-order:stroke; text-anchor:middle; dominant-baseline:central; }
+.parcel-import .parcel-sides { max-height:7.5em; overflow:auto; margin:8px 0; }
+.parcel-import .parcel-note { color:var(--muted); font-size:13px; }
+.parcel-import label { display:flex; align-items:center; margin-block:6px; justify-content:flex-start; gap:.6em; }
+.parcel-import select { min-width:0; max-width:100%; }

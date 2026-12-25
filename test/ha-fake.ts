@@ -107,6 +107,12 @@ export interface FakeHa {
   state(entity_id: string): any;
   /** renames an entity in the registry and tells `entity_registry_updated` subscribers (full mode) */
   rename(entity_id: string, name: string): void;
+  /** gives an entity another entity_id: the same registry entry, and its state moves (full mode) */
+  reId(entity_id: string, to: string): void;
+  /** takes an entity out of the registry, and its state with it */
+  unregister(entity_id: string): void;
+  /** a state, and since when */
+  since(entity_id: string, state: string, at: string): void;
   /** accepts only `token` from now on and closes every socket (an expired or revoked token) */
   revoke(token: string): void;
   /** answers these message types (or `subscribe_events:<event_type>`) with an 'unauthorized' error from now on */
@@ -335,6 +341,22 @@ export function startFakeHa(token = FAKE_TOKEN, o: { live?: boolean; full?: bool
       if (x) setState(entity_id, x.state, { ...x.attributes, friendly_name: name });     // HA also sends the new friendly_name
       fire('entity_registry_updated', { action: 'update', entity_id, changes: { name: null } });
     },
+    reId(id, to) {
+      const r = registry.find((x) => x.entity_id === id), x = states.find((s) => s.entity_id === id);
+      if (r) r.entity_id = to;
+      if (x) x.entity_id = to;
+      const say = (entity_id: string, new_state: unknown) => fire('state_changed', { entity_id, new_state });
+      say(id, null); if (x) say(to, x);
+      fire('entity_registry_updated', { action: 'update', entity_id: to, old_entity_id: id, changes: { entity_id: id } });
+    },
+    unregister(id) {
+      const k = registry.findIndex((x) => x.entity_id === id), i = states.findIndex((s) => s.entity_id === id);
+      if (k >= 0) registry.splice(k, 1);
+      if (i >= 0) states.splice(i, 1);
+      fire('state_changed', { entity_id: id, new_state: null });
+      fire('entity_registry_updated', { action: 'remove', entity_id: id });
+    },
+    since(id, state, at) { const x = states.find((s) => s.entity_id === id); if (!x) return; Object.assign(x, { state, last_changed: at, last_updated: at }); fire('state_changed', { entity_id: id, new_state: x }); },
     revoke(next) { token = next; for (const ws of [...open]) ws.close(); },
     deny(types) { denied = new Set(types); },
     mute(on = true) { muted = on; },

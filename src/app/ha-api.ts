@@ -15,21 +15,24 @@
 //   GET  /api/ha/history?entities=a.b,c.d&start=&end=          on-demand state history (bounded)
 //   GET  /api/ha/statistics?ids=a.b&start=&end=&period=hour    on-demand long-term statistics (bounded)
 //   GET  /api/ha/why?house=&entity=a.b&at=   why an entity's last few changes came about (src/ha/why.ts, #284): reads only, nothing kept
+//   GET  /api/ha/links?house=         {snapshot, known}: the snapshot and who the house's linked entities were when last seen (src/ha/house-links.ts, #289)
 //   POST /api/ha/settings {url, token?} saves ~/.config/home-studio/ha.json (0600; no token keeps the saved one)
 // Same-origin requests from localhost only. Read only towards Home Assistant (see src/ha/client.ts), except the
 // registered light commands of the control session (src/ha/control.ts, docs/ha-connection.md).
 
-import { HaConfigError, loadConfig, saveConfig, normalizeUrl, type HaConfig, type HaConfigOptions } from '../ha/config.ts';
+import { configDir, HaConfigError, loadConfig, saveConfig, normalizeUrl, type HaConfig, type HaConfigOptions } from '../ha/config.ts';
 import { HaConnection, HaError } from '../ha/client.ts';
 import type { HaSnapshot } from '../ha/match.ts';
 import { actionKinds, controllableEntities, createControl, specsFor } from '../ha/control.ts';
 import { createLiveHub, parseScope, type LiveEvent, type LiveOptions } from '../ha/live.ts';
-import { isEntityId } from '../ha/match.ts';
+import { isEntityId, usedEntities } from '../ha/match.ts';
 import {
   MAX_HISTORY_DAYS, MAX_HISTORY_ENTITIES, MAX_STATISTICS_DAYS, SnapshotError, createSnapshotSource, parseRange, readHistory, readStatistics,
   type SnapshotSourceOptions,
 } from '../ha/snapshot-source.ts';
 import { readWhy } from '../ha/why.ts';
+import { remember, type Known } from '../ha/house-links.ts';
+import { readKnown, writeKnown } from '../io/known-entities.ts';
 
 const LOCAL = /^(localhost|127\.0\.0\.1|\[::1\])(:\d+)?$/;
 const MAX_BODY = 16 * 1024;
@@ -70,6 +73,8 @@ export interface HaApiOptions extends HaConfigOptions {
   follow?: boolean; timeoutMs?: number; live?: Partial<LiveOptions>;
   /** The open house's raw document by name, read fresh each time; null: no such house. Without it nothing can be controlled. */
   houseRaw?: (house: string) => unknown | null;
+  /** The folder of a served house, which names what is remembered about its links. */
+  houseDir?: (house: string) => string | undefined;
   /** Control session: idle expiry and the wait for HA's answer (tests shorten them). */
   control?: { idleMs?: number; timeoutMs?: number; now?: () => number };
   /** The full snapshot source's timings (tests shorten them). */
@@ -90,6 +95,7 @@ export function createHaApi(opts: HaApiOptions = {}) {
     const q = url.searchParams;
     try {
       if (rest === 'snapshot') return json(await source.get(q.get('refresh') === '1'));
+      if (rest === 'links') { const snapshot = await source.get(); return json({ snapshot, known: knownEntities(q.get('house') ?? '', snapshot) }); }
       if (rest === 'capabilities') {
         const s = await source.get(q.get('refresh') === '1');
         return json({ instance: s.instance, revision: s.revision, connection: s.connection, stale: s.stale, capabilities: s.capabilities });
@@ -117,6 +123,21 @@ export function createHaApi(opts: HaApiOptions = {}) {
       }
       throw e;
     }
+  }
+
+  /** What is known about the house's linked entities, brought up to date from the snapshot. A house this server does not
+   *  serve has nothing remembered, and neither has one that cannot be read. */
+  function knownEntities(house: string, snapshot: Awaited<ReturnType<typeof source.get>>): Known {
+    const dir = opts.houseDir?.(house);
+    if (!dir) return {};
+    const config = configDir(opts), known = readKnown(config, dir);
+    try {
+      const raw = opts.houseRaw?.(house);
+      if (!raw) return known;
+      const next = remember(known, snapshot, usedEntities(raw).keys(), Date.now());
+      if (next !== known) writeKnown(config, dir, next);
+      return next;
+    } catch { return known; }
   }
 
   /** GET /api/ha/why (#284): what was recorded around a moment. The answer may name people: no-store, never logged. */
@@ -292,7 +313,7 @@ export function createHaApi(opts: HaApiOptions = {}) {
       if (rest === 'instance' && req.method === 'GET') return await instanceInfo();
       if (rest === 'control' || rest.startsWith('control/')) return await controlRoute(req, url, rest.slice('control'.length).replace(/^\//, ''));
       if (rest === 'live' && req.method === 'GET') return live(req, url, server);
-      if (['snapshot', 'capabilities', 'history', 'statistics'].includes(rest) && req.method === 'GET') return await snapshotRoute(rest, url);
+      if (['snapshot', 'links', 'capabilities', 'history', 'statistics'].includes(rest) && req.method === 'GET') return await snapshotRoute(rest, url);
       if (rest === 'why' && req.method === 'GET') return await whyRoute(url);
       if (rest === 'entities' && req.method === 'GET') return json(await read(url.searchParams.get('refresh') === '1'));
       if (rest === 'refresh' && req.method === 'POST') return json(await read(true));
@@ -317,7 +338,7 @@ export function createHaApi(opts: HaApiOptions = {}) {
         lastError = null;
         return json(status());
       }
-      return ['status', 'location', 'instance', 'entities', 'refresh', 'test', 'settings', 'live', 'snapshot', 'capabilities', 'history', 'statistics', 'why'].includes(rest) ? fail(405, 'method not allowed') : fail(404, 'not found');
+      return ['status', 'location', 'instance', 'entities', 'refresh', 'test', 'settings', 'live', 'snapshot', 'links', 'capabilities', 'history', 'statistics', 'why'].includes(rest) ? fail(405, 'method not allowed') : fail(404, 'not found');
     } catch (e) {
       let token: string | undefined;
       try { token = loadConfig(opts)?.token; } catch { /* invalid config: no token to hide */ }

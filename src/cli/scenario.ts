@@ -5,7 +5,7 @@ import { existsSync, lstatSync, readdirSync, readFileSync } from 'node:fs';
 import { basename, join } from 'node:path';
 import { parse } from 'yaml';
 import { resolveDraft } from '../core/automation-draft.ts';
-import { sunTimes, zonedMinutes, zonedTime } from '../core/solar.ts';
+import { sunDay, sunHhmm, sunSite } from '../core/sun-day.ts';
 import {
   BUILTIN_TEXT, BUILTINS, builtinScenarios, readAutomations, readScenario, runScenario, scenarioText, ScenarioError,
   type Rule, type Scenario, type ScenarioReport,
@@ -48,19 +48,18 @@ export function draftRules(l: Loaded): { rules: Rule[]; names: Record<string, st
     const r = resolveDraft(l.house, l.raw, readStored(l, d.name), l.ix);
     Object.assign(names, r.names);
     if (!r.ok) notes.push(`draft ${d.name} has problems; run as resolved: ${r.problems.filter((p) => p.severity === 'error').map((p) => p.message).join('; ')}`.slice(0, 300));
+    for (const p of r.problems) if (p.code === 'sun-season' || p.code === 'sun-missing') notes.push(`draft ${d.name}: ${p.message}`);
     rules.push({ id: d.name, title: r.title, source: 'draft', config: r.automation });
   }
   return { rules, names, notes };
 }
 
-/** Sunrise and sunset on `date` at the house's site (UTC offset from the longitude), or undefined without a location. */
+/** Sunrise and sunset on `date` at the house's site, or undefined without a location. */
 export function siteSun(l: Loaded, date: string): { sunrise: string; sunset: string; from: string } | undefined {
-  const { latitude: lat, longitude: lon } = l.house.site;
-  if (lat == null || lon == null || !Number.isFinite(lat) || !Number.isFinite(lon)) return undefined;
-  const tz = Math.round(lon / 15);
-  const t = sunTimes(new Date(zonedTime(date, 0, tz)), lat, lon);
-  const hm = (d: Date | null, fallback: string) => { if (!d) return fallback; const m = Math.round(zonedMinutes(d.getTime(), tz)) % 1440; return `${String(Math.floor(m / 60)).padStart(2, '0')}:${String(m % 60).padStart(2, '0')}`; };
-  return { sunrise: hm(t.sunrise, t.state === 'midnight-sun' ? '00:00' : '12:00'), sunset: hm(t.sunset, t.state === 'midnight-sun' ? '23:59' : '12:00'), from: `the site (${lat.toFixed(2)}, ${lon.toFixed(2)}, UTC${tz >= 0 ? '+' : ''}${tz})` };
+  const place = sunSite(l.house.site);
+  if (!place) return undefined;
+  const day = sunDay(place, date), zone = typeof place.tz === 'string' ? place.tz : `UTC${place.tz >= 0 ? '+' : ''}${place.tz}`;
+  return { sunrise: sunHhmm(day.sunrise), sunset: sunHhmm(day.sunset), from: `the site (${place.latitude.toFixed(2)}, ${place.longitude.toFixed(2)}, ${zone})` };
 }
 
 export interface ScenarioRun { reports: ScenarioReport[]; passed: number; failed: number; skipped: number }
@@ -75,7 +74,8 @@ export function runScenarios(houseFile: string, opts: { name?: string; automatio
     if (t.entities[0]) things[t.id] = t.entities[0];
     for (const e of t.entities) names[e] ??= l.ix.nameOf(e) ?? e;
   }
-  const sun = siteSun(l, opts.date);
+  const sun = siteSun(l, opts.date), place = sunSite(l.house.site);
+  const sunFor = place && ((date: string) => sunDay(place, date));
   const builtins = () => builtinScenarios(l.ix, { sun, rules });
   const fromFile = (f: string): Scenario => readScenario(readYaml(f), basename(f).replace(/\.ya?ml$/, ''));
   let list: Scenario[];
@@ -90,7 +90,7 @@ export function runScenarios(houseFile: string, opts: { name?: string; automatio
     list = [own ? fromFile(own) : b!];
   }
   const reports = list.map((s) => {
-    const r = runScenario(s.skipped ? s : { ...s, notes: [...(s.notes ?? []), ...notes] }, rules, { date: opts.date, sun, names, things });
+    const r = runScenario(s.skipped ? s : { ...s, notes: [...(s.notes ?? []), ...notes] }, rules, { date: opts.date, sun: s.date && s.date !== opts.date ? siteSun(l, s.date) : sun, sunFor, names, things });
     if (!sun && !s.sun) r.notes.push('assumed sunrise 06:00 and sunset 18:00: the house has no site.latitude/longitude');
     return r;
   });

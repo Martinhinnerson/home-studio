@@ -22,7 +22,7 @@ title: Hall lights on motion
 trigger:                       # any of them starts it
   - motion: ground/hall        # a room or floor: its motion sensors; or one sensor
 conditions:                    # all must hold
-  - between: [sunset, "23:00"] # sunset, sunrise or HH:MM; a window across midnight becomes an `or`
+  - between: [sunset, "23:00"] # sunset, sunrise or HH:MM (see "Periods with sunset or sunrise")
   - dark: ground/hall          # the room's light sensors (sensor.*illuminance|lux|light_level), or sensor: <thing>
     below: 30
   - someone_home: true         # zone.home above 0 (nobody_home: below 1)
@@ -52,6 +52,21 @@ media_player entities. `new` and the MCP `draft` accept names and room keys ("Ha
 
 ## Simulate
 
+### Periods with sunset or sunrise
+
+The Home Assistant rule is the same every day, so a period has one reading all year: it runs past midnight (an `or`
+in the rule) or it lies within one day (an `and`).
+
+- When the house has `site.latitude/longitude` and the two ends keep the same order all year, that order is the
+  reading: "sunset to 23:00" is within the day; where the sun always sets after 17:00, "sunset to 17:00" runs into the
+  next day. The time zone is this computer's when it fits the longitude, else the longitude's (no daylight saving).
+- When they change order during the year, or the house has no position: a morning time after sunset (to 12:00) and an
+  evening time before sunrise (from 12:00) mean the next day, as do "sunrise to 03:00 or earlier" and "23:00 or later
+  to sunset". Anything else is within one day. So "sunset to 17:00" in Stockholm is a winter afternoon and is empty in
+  summer. The editor and the CLI warn about it (`sun-season`).
+- On a day the sun does not set or rise (far north or south) Home Assistant never fires that sun trigger and a
+  condition naming it is false; the try-out does the same, and there is a warning (`sun-missing`).
+
 `simulate <name> --events f.json` runs the generated rule itself (state, sun and time triggers, `for`; state,
 numeric_state, sun, time, and/or conditions; service calls and delays; restart and single modes) over state changes,
 and lists what happens when: blocked by which condition, calls, waits, restarts. No live effects.
@@ -63,7 +78,8 @@ and lists what happens when: blocked by which condition, calls, waits, restarts.
 ```
 
 Or a recorded `{"history": {entity: [{"state", "at"}]}}` as `GET /api/ha/history` answers. Times are local, without a
-zone; without `sun` it assumes 06:00 and 18:00 and says so. Calls change the simulated states but do not re-trigger.
+zone; without `sun` it takes the house's sunrise and sunset for each date, or without a position assumes 06:00 and
+18:00, and says which. Calls change the simulated states but do not re-trigger.
 
 ## Scenarios (Q5, #327)
 
@@ -89,13 +105,15 @@ Built-ins come from the house's bindings: `arrival` (an hour after the site's su
 the entrance light comes on), `bedtime` (lights outside bedrooms off by 23:30), `door-left-open` and `device-loss`
 (a notification within 15 minutes), `leak` (a notification, and a bound valve closes), `outage` (light, switch,
 media_player, cover, ... entities unavailable for half an hour; motion works the light again after). One the house
-cannot support is skipped with the reason. Sunrise and sunset come from `site.latitude/longitude` (UTC offset from the
-longitude) unless the scenario gives `sun`.
+cannot support is skipped with the reason. Sunrise and sunset come from `site.latitude/longitude` for the date
+("none" on a day without one) unless the scenario gives `sun`; without a position 06:00 and 18:00 are assumed.
 
 The evaluator is the simulate subset plus numeric_state triggers, `not` and weekday conditions, inline condition and
 `stop` actions, parallel mode and any service call (on/off/toggle, open/close, lock/unlock change the simulated state;
 a call to an unavailable entity is reported lost). Calls may trigger other rules. A rule using anything else
 (templates in triggers or conditions, choose, queued mode, area targets, ...) is listed unsupported and does not run.
+Over MCP, `automation {action: "scenario", name?, date?}` runs the built-ins and the project's scenarios, read-only.
+
 It is isolated: `src/core/scenario.ts` and `src/cli/scenario.ts` import nothing from `src/ha` and no network API
 (test/scenario.test.ts checks the imports and runs every built-in with `fetch` and `WebSocket` made to throw).
 

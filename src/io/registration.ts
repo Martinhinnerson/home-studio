@@ -107,13 +107,39 @@ export function parsePoints(text: string, name = ''): P2[] {
   for (const [i, line] of t.split(/\r?\n/).entries()) {
     const l = line.trim();
     if (!l || l.startsWith('#')) continue;
-    const parts = l.split(/[,;\t ]+/).filter(Boolean).map(Number);
+    // with `;` or tab between the columns a comma is the decimal comma ("674001,25;6580002,50"), as in parseControlCsv
+    const cells = /[;\t]/.test(l) ? l.split(/[;\t]/).map(c => c.trim().replace(/^(-?\d+),(\d+)$/, '$1.$2')) : [];
+    const columns = cells.length > 1 && cells.slice(0, 2).every(c => c !== '' && Number.isFinite(Number(c)));
+    const parts = columns ? [Number(cells[0]), Number(cells[1])] : l.split(/[,;\t ]+/).filter(Boolean).map(Number);
     if (parts.length < 2 || !Number.isFinite(parts[0]) || !Number.isFinite(parts[1])) {
       if (out.length === 0) continue;   // header
       throw new Error(`line ${i + 1}: expected "x,y"`);
     }
     out.push([parts[0], parts[1]]);
   }
+  return out;
+}
+/** One ring of a file that may hold several parcels; `name` is what the file calls it (shown, never stored). */
+export interface FileOutline { name?: string; points: P2[] }
+const NAME_KEYS = ['name', 'designation', 'beteckning', 'fastighetsbeteckning', 'fastighet', 'label', 'id'];
+/** Every outline of a file for `parsePoints`: each GeoJSON polygon (outer ring), line or point list; a CSV is one. */
+export function parseOutlines(text: string, name = ''): FileOutline[] {
+  const t = text.replace(/^\uFEFF/, '').trim();
+  if (!(t.startsWith('{') || /\.(geo)?json$/i.test(name))) return [{ points: parsePoints(t, name) }];
+  const out: FileOutline[] = [];
+  const walk = (g: any, label: string | undefined, top: boolean) => {
+    if (g?.type === 'FeatureCollection') { for (const f of g.features ?? []) walk(f, label, false); return; }
+    if (g?.type === 'Feature') {
+      const props = g.properties ?? {}, key = NAME_KEYS.find(k => typeof props[k] === 'string' && props[k].trim());
+      if (g.geometry) walk(g.geometry, key ? String(props[key]).trim().slice(0, 80) : label, false);
+      return;
+    }
+    if (g?.type === 'MultiPolygon') { for (const c of g.coordinates ?? []) walk({ type: 'Polygon', coordinates: c }, label, false); return; }
+    if (!top && !['Polygon', 'LineString', 'MultiPoint'].includes(g?.type)) return;
+    const points = geoJsonPoints(g);
+    if (points.length >= 3) out.push({ ...(label ? { name: label } : {}), points });
+  };
+  walk(JSON.parse(t), undefined, true);
   return out;
 }
 function geoJsonPoints(g: any): P2[] {
