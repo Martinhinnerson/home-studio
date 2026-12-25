@@ -207,9 +207,13 @@ export async function writeProjectFiles(files: ProjectFile[], w: ProjectWriter):
   }
 }
 
+/** Keys of `site` that say where on the earth the house is. */
+const LOCATION_KEYS = ['geo', 'latitude', 'longitude', 'registration', 'context'] as const;
+
 /**
  * Exact coordinates identify a home (#411): leaves `site.geo` (lat, lon, anchor; the loader needs lat/lon, so north_deg
- * goes with it), `site.latitude`/`longitude` and `site.context` out of a house file's text. YAML comments elsewhere and the
+ * goes with it), `site.latitude`/`longitude`, `site.registration` (its control points are survey coordinates, #384) and
+ * `site.context` out of a house file's text. YAML comments elsewhere and the
  * formatting stay; a removed key takes its own comments with it (they may name an address). `removed` lists the dotted
  * keys taken out, `contextFile` is the exact site.context path, so callers leave out that file and no other.
  */
@@ -219,7 +223,7 @@ export function stripLocation(text: string): { text: string; removed: string[]; 
   const removed: string[] = [];
   let contextFile: string | undefined;
   if (isMap(site)) {
-    for (const key of ['geo', 'latitude', 'longitude', 'context']) {
+    for (const key of LOCATION_KEYS) {
       if (!site.has(key)) continue;
       if (key === 'context') { const c = site.get('context'); if (typeof c === 'string') contextFile = c; }
       if (site.items[0] && isScalar(site.items[0].key) && site.items[0].key.value === key) site.commentBefore = undefined;   // a note above the first key lands on the map
@@ -290,7 +294,7 @@ export function stripAltLocation(text: string): { text: string; removed: string[
   const one = (t: string) => { const s = stripLocation(t); s.removed.forEach((r) => removed.add(r)); contextFile ??= s.contextFile; return s.text; };
   a.base.text = one(a.base.text);
   if (typeof a.text === 'string') a.text = one(a.text);
-  const LOC = ['geo', 'latitude', 'longitude', 'context'];
+  const LOC = LOCATION_KEYS;
   const scrub = (v: unknown): void => {
     if (Array.isArray(v)) { v.forEach(scrub); return; }
     if (!v || typeof v !== 'object') return;

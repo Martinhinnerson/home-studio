@@ -138,6 +138,19 @@ describe('cli pack / unpack', () => {
 
 describe('location privacy (#411)', () => {
   const house = '# plan for 1 Example Street\nsite:\n  # 1 Example Street, Town\n  geo: {lat: 59.3, lon: 18.0, north_deg: 12}   # exact spot\n  context: n.context.geojson\n  plot: [0, 0, 10, 10]\nname: x\n';
+  test('survey control points say where the house is as well: they go, the outline in own metres stays (#384)', async () => {
+    const { stripAnyLocation } = await import('../src/io/project-format.ts');
+    const text = [
+      'house: H', 'site:', '  parcel: {outline: [[0, 0], [30, 0], [30, 25], [0, 25]]}   # drawn',
+      '  registration:', '    units: m', '    datum: 41.5', '    controls:',
+      '      - {name: A, local: [0, 0], survey: [500100, 6500200]}', '      - {name: B, local: [30, 0], survey: [500130, 6500200]}',
+      'floors: []', ''].join('\n');
+    const r = stripAnyLocation(text);
+    expect(r.removed).toEqual(['site.registration']);
+    expect(r.text).not.toMatch(/500100|6500200|41\.5|survey/);
+    expect((Bun.YAML.parse(r.text) as any).site).toEqual({ parcel: { outline: [[0, 0], [30, 0], [30, 25], [0, 25]] } });
+    expect(r.text).toContain('# drawn');
+  });
   test('stripLocation removes keys and their comments, reports the context file', async () => {
     const { stripLocation } = await import('../src/io/project-format.ts');
     const r = stripLocation(house);
