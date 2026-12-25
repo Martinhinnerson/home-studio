@@ -3,9 +3,10 @@
 // Everything lets go on key or pointer release, lost focus, a cancelled pointer and Escape; the viewport
 // lets go itself when the view or floor changes.
 
-import { tip } from './shortcuts.ts';
+import { combosOf } from './shortcuts.ts';
 import type { Viewport } from './viewport.ts';
-import { isXrayKey, Sources, XRAY_CODES } from './xray.ts';
+import { matches } from './keymap.ts';
+import { Sources } from './xray.ts';
 
 export interface XRayHost {
   vp: Viewport;
@@ -30,7 +31,6 @@ export function mountXray({ vp, button, usable, busy }: XRayHost): () => void {
     button.classList.toggle('on', vp.xray.on);
     button.setAttribute('aria-pressed', String(vp.xray.on));
   };
-  button.title = tip(button.title, 'xray');
 
   const typing = (target: EventTarget | null) => !!(target as HTMLElement | null)?.closest?.('input, select, textarea, [contenteditable=""], [contenteditable=true]');
   const modal = () => [...document.querySelectorAll('dialog[open], [aria-modal="true"]')].some((d) => d.getClientRects().length > 0);
@@ -44,7 +44,7 @@ export function mountXray({ vp, button, usable, busy }: XRayHost): () => void {
       if (!busy()) { e.preventDefault(); e.stopImmediatePropagation(); }     // the selection stays
       return;
     }
-    if (!isXrayKey(e) || typing(e.target) || modal() || !usable() || vp.mode === 'plan') return;
+    if (!combosOf('xray').some((c) => matches(c, e)) || typing(e.target) || modal() || !usable() || vp.mode === 'plan') return;
     e.preventDefault();
     e.stopImmediatePropagation();
     if (e.repeat) return;
@@ -52,7 +52,7 @@ export function mountXray({ vp, button, usable, busy }: XRayHost): () => void {
     sync();
   }, true);
   window.addEventListener('keyup', (e) => {
-    if (!XRAY_CODES.has(e.code) || e.code !== held.key) return;
+    if (e.code !== held.key) return;
     held.key = null;
     sync();
   }, true);

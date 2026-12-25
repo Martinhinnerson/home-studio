@@ -10,6 +10,7 @@ import { floorCoverage, visibleFan, type FloorCoverage, type PlacedSensor } from
 import type { Floor, P2 } from '../core/spec.ts';
 import type { Editor, Selection } from './editor.ts';
 import { t } from './i18n.ts';
+import { inBrackets } from './shortcuts.ts';
 
 export const COVERAGE_KEY = 'home-studio:coverage';
 const SEEN = '#10805f', UNSEEN = '#a85400';
@@ -239,7 +240,7 @@ export class CoverageView {
     for (const a of coverageAssumptions(result.cell)) list.append(el('li', a));
     about.append(el('summary', t('What this assumes')), list);
     const notes: HTMLElement[] = [];
-    if (!result.sensors.length) notes.push(el('p', t('No motion sensors or cameras on this floor. Place one with the Devices tool (B).')));
+    if (!result.sensors.length) notes.push(el('p', t('No motion sensors or cameras on this floor. Place one with the Devices tool{key}.', { key: inBrackets('tool:devices') })));
     if (result.skipped.length) notes.push(el('p', t('{length} without a position, not counted.', { length: result.skipped.length })));
     this.card.replaceChildren(head, legend, ...notes, rooms, about);
     this.card.hidden = false;

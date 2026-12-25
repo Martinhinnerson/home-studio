@@ -60,6 +60,7 @@ import { docHouse, roofSection } from './tool-roof.ts';
 import { roofAt, roofLevelIndex, roofRef } from '../core/roof-level.ts';
 import { COVERING_COLOURS } from '../geom/coverings.ts';
 import { t } from './i18n.ts';
+import { inBrackets } from './shortcuts.ts';
 
 /** A floor's sizes: what it may set over the house's defaults, shown with where each comes from (#346). */
 const FLOOR_SIZES = ['height', 'wall', 'outer_wall', 'sill', 'head', 'door_height', 'door_width', 'window_width', 'cut'] as const;
@@ -377,7 +378,7 @@ export class Panel {
           [[fmt(Number(op?.offset ?? 0)), Number(op?.offset ?? 0)], [fmt(Number(op?.width ?? 0)), Number(op?.width ?? 0)]])));
         list.append(b);
       });
-      if (!ops.length) list.append(h('div', { class: 'sub' }, t('None. Use Doors & windows (O) to add one.')));
+      if (!ops.length) list.append(h('div', { class: 'sub' }, t('None. Use Doors & windows{key} to add one.', { key: inBrackets('tool:openings') })));
       add(t('Doors & windows · ') + ops.length, list);
       return true;
     }
@@ -947,7 +948,7 @@ export class Panel {
     if (!house) return;
     const list = h('section', { class: 'room-list', 'aria-label': t('Roofs') });
     list.append(h('h4', {}, t('Roofs') + ' · ' + house.site.roofs.length));
-    if (!house.site.roofs.length) list.append(h('div', { class: 'sub' }, t('Use the Roof tool (K) to add a roof.')));
+    if (!house.site.roofs.length) list.append(h('div', { class: 'sub' }, t('Use the Roof tool{key} to add a roof.', { key: inBrackets('tool:roof') })));
     for (const [i, roof] of house.site.roofs.entries()) {
       const b = btn('', () => ed.select(ed.selectionFrom({ src: roofRef(house, i) })));
       b.append(h('span', {}, roof.name), h('span', {}, t(roof.type)));
@@ -972,7 +973,7 @@ export class Panel {
     const rooms = Array.isArray(f.rooms) ? f.rooms : [];
     const list = h('section', { class: 'room-list', 'aria-label': t('Rooms') });
     list.append(h('h4', {}, t('Rooms · ') + rooms.length));
-    if (!rooms.length) list.append(h('div', { class: 'sub' }, t('Use Rooms (G) to draw the first room.')));
+    if (!rooms.length) list.append(h('div', { class: 'sub' }, t('Use Rooms{key} to draw the first room.', { key: inBrackets('tool:rooms') })));
     for (const [i, raw] of rooms.entries()) {
       const room = roomSummary(raw);
       const src = String(f.id ?? 'floor' + fi) + '.rooms[' + i + ']';

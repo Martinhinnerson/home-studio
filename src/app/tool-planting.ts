@@ -13,6 +13,7 @@ import { optionBar } from './option-bar.ts';
 import { Tool } from './tool-base.ts';
 import { eraseStroke, houseNow, nextId, PRESETS, previewStroke, strokeCommand, strokePoints, type Brush } from './planting-logic.ts';
 import { t, tn } from './i18n.ts';
+import { inBrackets } from './shortcuts.ts';
 
 const WIDTHS = [0.8, 1.5, 3, 6];
 const DENSITIES: [string, string][] = [['0.4', t('Sparse')], ['0.7', t('Normal|density')], ['1', t('Dense')]];
@@ -32,7 +33,7 @@ export class PlantingTool extends Tool {
 
   get hint(): string {
     return this.mode === 'erase' ? t('Drag over plants to remove them.')
-      : t('Drag to paint plants; a tap plants one spot. The house, paths, decks and water stay free. Select (V) a plant to change its planting.');
+      : t('Drag to paint plants; a tap plants one spot. The house, paths, decks and water stay free. Select{key} a plant to change its planting.', { key: inBrackets('tool:select') });
   }
   get sketching(): boolean { return !!this.stroke; }
 

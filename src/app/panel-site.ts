@@ -15,6 +15,7 @@ import { laysPattern } from './plan-site.ts';
 import { hasShape, pathShape } from './panel-path-shape.ts';
 import { Materials } from '../geom/materials.ts';
 import { t } from './i18n.ts';
+import { inBrackets } from './shortcuts.ts';
 
 export interface SiteUi {
   ed: Editor;
@@ -132,7 +133,7 @@ export function siteOverview(el: HTMLElement, ed: Editor): void {
   el.append(h('h3', {}, String(ed.raw?.house ?? t('House'))), h('div', { class: 'sub' }, t('Site')));
   if (!site) return;
   const [x0, y0, x1, y1] = site.plot;
-  el.append(h('div', { class: 'sub' }, t('Plot {w} × {d} m. Draw with Paths & roads, Areas and Fences & hedges; Select (V) a feature to edit it.', { w: fmt(Math.round((x1 - x0) * 100) / 100), d: fmt(Math.round((y1 - y0) * 100) / 100) })));
+  el.append(h('div', { class: 'sub' }, t('Plot {w} × {d} m. Draw with Paths & roads, Areas and Fences & hedges; Select{key} a feature to edit it.', { key: inBrackets('tool:select'), w: fmt(Math.round((x1 - x0) * 100) / 100), d: fmt(Math.round((y1 - y0) * 100) / 100) })));
   const list = h('section', { class: 'room-list', 'aria-label': t('Garden features') });
   const features = site.features ?? [];
   list.append(h('h4', {}, t('Garden features · ') + features.length));

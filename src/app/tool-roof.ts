@@ -20,6 +20,7 @@ import { ACCENT, DRAW, marker, polyline } from './overlay.ts';
 import type { P } from './snap.ts';
 import { Tool } from './tool-base.ts';
 import { t } from './i18n.ts';
+import { inBrackets } from './shortcuts.ts';
 import { inlineError } from './controls.ts';
 
 type P3 = [number, number, number];
@@ -367,7 +368,7 @@ export class RoofTool extends Tool {
     const src = r?.[0]?.src;
     if (typeof src === 'string') {
       this.ed.select(this.ed.selectionFrom({ src }));
-      if (!this.vp.site && !this.vp.roof) this.ov.note(t('Roof added. The Site level (1) shows it built.'), 'info', 4000);
+      if (!this.vp.site && !this.vp.roof) this.ov.note(t('Roof added. The Site level{key} shows it built.', { key: inBrackets('site') }), 'info', 4000);
     }
   }
 

@@ -81,7 +81,7 @@ export const WORDS: Record<string, string> = {
   'place-devices': 'place devices|add home assistant devices|placera enheter',
   chat: 'chat|ai|assistant|agent|chatt|assistent',
   tasks: 'tasks|todo|issues|uppgifter|ärenden',
-  help: 'help|keyboard shortcuts|hjälp|kortkommandon|genvägar',
+  help: 'help|keyboard shortcuts|change shortcuts|hjälp|kortkommandon|genvägar|ändra kortkommandon',
   lesson: 'practice lesson|tutorial|övningslektion|lär dig',
   'menu-new': 'new house|nytt hus',
   open: 'open file|öppna fil',
@@ -210,14 +210,14 @@ export function commandList(deps: CommandDeps): Command[] {
   add('site', t('Floor'), t('Site'), deps.setSite, { key: key('site'), reason: noHouse });
   add('fit', t('View'), vp.site ? t('Fit the site') : t('Fit the floor'), deps.fit, { key: key('fit'), reason: noHouse });
   add('fit-house', t('View'), t('Fit the whole house'), () => vp.frame(vp.modelBox()), { key: key('fit-house'), reason: noHouse });
-  for (const [id, sel] of [['zoom-in', '#zoom-in'], ['zoom-out', '#zoom-out']] as const) add(id, t('View'), name(one(sel)!), () => one(sel)!.click(), { reason: noHouse, key: id === 'zoom-in' ? '+' : '−' });
+  for (const [id, sel] of [['zoom-in', '#zoom-in'], ['zoom-out', '#zoom-out']] as const) add(id, t('View'), name(one(sel)!), () => one(sel)!.click(), { reason: noHouse, key: key(id) });
   for (const [id, shortcut] of [['look-back', 'look:back'], ['look-forward', 'look:forward']] as const) {
     const b = one<HTMLButtonElement>(`#${id}`)!;
     add(id, t('View'), name(b), () => b.click(), { key: key(shortcut), reason: noHouse || (b.disabled ? t('Nothing looked at to go to') : '') });
   }
-  for (const [id, half] of [['camera-back', 0], ['camera-forward', 1]] as const) {
+  for (const [id, shortcut] of [['camera-back', 'view-back'], ['camera-forward', 'view-forward']] as const) {
     const b = one<HTMLButtonElement>(`#${id}`)!;
-    add(id, t('View'), name(b), () => b.click(), { key: key('view-back', half), reason: noHouse || (b.hidden ? t('No other view to go to') : '') });
+    add(id, t('View'), name(b), () => b.click(), { key: key(shortcut), reason: noHouse || (b.hidden ? t('No other view to go to') : '') });
   }
   const views = one('#views-button');
   if (views) add('saved-views', t('View'), name(views), () => views.click(), { reason: noHouse });
@@ -324,7 +324,7 @@ export function commandList(deps: CommandDeps): Command[] {
     add(id, t('Settings'), t('Turn on or off: {name}', { name: label }), () => box.click(), { words: `${label}|${WORDS[id]}`, reason: box.disabled ? t('(3D views only)') : '' });
   }
   add('reset-panel-layout', t('Settings'), name(one('#reset-panel-layout')!), () => one('#reset-panel-layout')!.click());
-  add('help', t('Help'), t('Keyboard shortcuts'), () => toggleHelp(true), { key: '?' });
+  add('help', t('Help'), t('Keyboard shortcuts'), () => toggleHelp(true), { key: key('help') });
   add('lesson', t('Help'), t('Practice lesson'), () => window.dispatchEvent(new Event('home-studio:lesson')));
   for (const id of ['chat', 'tasks']) {             // only where the server offers them
     const b = one<HTMLButtonElement>(`#${id}-button`);

@@ -1,6 +1,7 @@
 // Camera back and forward (#347): notes where the view comes to rest (after a jump, or a moment after a gesture)
 // and goes back there. Nothing is noted while a tour plays, in Render or while a room is isolated: those have
 // their own way back.
+import { shortcutFor } from './shortcuts.ts';
 import { CameraHistory, type Viewpoint } from './camera-history.ts';
 import type { Editor } from './editor.ts';
 import { cameraNow, moveCamera } from './views-camera.ts';
@@ -64,7 +65,7 @@ export function mountCameraBack(ed: Editor, back: HTMLButtonElement, forward: HT
   vp.el.addEventListener('wheel', () => { going = false; }, { capture: true, passive: true });
   // a key that jumps (F, PageUp, 2…) comes after what is still settling; the camera keys are one gesture
   window.addEventListener('keydown', (ev) => {
-    if (/^(Shift|Control|Alt|Meta)$/.test(ev.key) || /^([wasdqe+=-]|arrow\w+)$/i.test(ev.key)) going = false; else flush();
+    if (/^(Shift|Control|Alt|Meta)$/.test(ev.key) || /^([wasdqe]|arrow\w+)$/i.test(ev.key) || shortcutFor(ev)?.id.startsWith('zoom-')) going = false; else flush();
   }, true);
 
   const step = (dir: -1 | 1) => {

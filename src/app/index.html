@@ -70,7 +70,7 @@
     <button id="tasks-button" class="ghost icon-btn" hidden title="Tasks: add a task, issue or idea (development server only)"><svg class="i"><use href="#i-list"/></svg><span class="txt">Tasks</span></button>
     <button id="chat-button" class="ghost icon-btn" hidden aria-expanded="false" aria-controls="chat" title="Chat: ask an agent about this house (development server only)" aria-label="Chat"><svg class="i" viewBox="0 0 24 24"><path d="M4 5h16v11H10l-5 4v-4H4z"/></svg><span class="txt">Chat</span></button>
     <button id="find-button" class="ghost icon-btn" title="Find things and commands (Ctrl+K)" aria-label="Find in the house"><svg class="i" viewBox="0 0 24 24"><circle cx="10.5" cy="10.5" r="6"/><path d="M15 15l5 5"/></svg></button>
-    <button id="help-button" class="ghost icon-btn" title="Keyboard shortcuts (?)" aria-label="Keyboard shortcuts"><svg class="i"><use href="#i-help"/></svg></button>
+    <button id="help-button" class="ghost icon-btn" title="Keyboard shortcuts" aria-label="Keyboard shortcuts"><svg class="i"><use href="#i-help"/></svg></button>
     <div class="file-wrap settings-wrap">
       <button id="settings-button" class="ghost icon-btn" aria-haspopup="menu" aria-expanded="false" aria-controls="settings-menu" title="Settings: render quality and theme" aria-label="Settings"><svg class="i"><use href="#i-gear"/></svg></button>
       <div id="settings-menu" class="menu" role="group" aria-label="Settings" hidden>
@@ -78,6 +78,7 @@
         <label class="r"><input type="checkbox" id="ambient-occlusion"> Ambient occlusion <span class="muted ao-note"></span></label>
         <div class="head">Editing</div>
         <label class="r"><input type="checkbox" id="drag-any"> Drag without selecting first</label>
+        <button type="button" id="open-shortcuts">Keyboard shortcuts…</button>
         <div class="head">Appearance</div>
         <label class="r">Theme <select id="theme-choice"><option value="system">System</option><option value="light">Light</option><option value="dark">Dark</option></select></label>
         <label class="r">Language <select id="language-choice"><option value="en">English</option><option value="sv">Svenska</option></select></label>
@@ -137,8 +138,8 @@
         <button id="render-button" aria-pressed="false" title="Render: the unsaved draft as the dashboard shows it, with simulated sun, weather, lamps, doors and sensors. Esc goes back."><svg class="i" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M12 2.5v2M12 19.5v2M2.5 12h2M19.5 12h2M5.3 5.3l1.4 1.4M17.3 17.3l1.4 1.4M5.3 18.7l1.4-1.4M17.3 6.7l1.4-1.4"/></svg><span class="txt">Render</span></button>
       </div>
       <div id="display-options" class="float pill" role="group" aria-label="View display">
-        <button id="camera-back" hidden title="Camera back: the previous view (Shift ,)" aria-label="Camera back"><svg class="i" viewBox="0 0 24 24"><path d="M10 6l-6 6 6 6M4 12h16"/></svg></button>
-        <button id="camera-forward" hidden title="Camera forward (Shift .)" aria-label="Camera forward"><svg class="i" viewBox="0 0 24 24"><path d="M14 6l6 6-6 6M20 12H4"/></svg></button>
+        <button id="camera-back" hidden title="Camera back: the previous view" aria-label="Camera back"><svg class="i" viewBox="0 0 24 24"><path d="M10 6l-6 6 6 6M4 12h16"/></svg></button>
+        <button id="camera-forward" hidden title="Camera forward" aria-label="Camera forward"><svg class="i" viewBox="0 0 24 24"><path d="M14 6l6 6-6 6M20 12H4"/></svg></button>
         <button id="xray" class="tog" aria-pressed="false" title="X-ray: hold to see through walls, roofs and big furniture" aria-label="X-ray"><svg class="i" viewBox="0 0 24 24"><path d="M2 12s4-6 10-6 10 6 10 6-4 6-10 6-10-6-10-6z"/><circle cx="12" cy="12" r="2.5"/></svg><span class="txt">X-ray</span></button>
         <button id="whole" class="tog" aria-pressed="false" title="Whole walls: full height instead of cut" aria-label="Whole walls"><svg class="i"><use href="#i-walls-whole"/></svg><span class="txt">Whole walls</span></button>
         <button id="auto-half-walls" class="tog on" aria-pressed="true" title="Auto half walls: automatically lower walls between the camera and its target when Whole walls is on" aria-label="Auto half walls"><svg class="i" viewBox="0 0 24 24"><path d="M4 20V9l8-5 8 5v11"/><path d="M4 14h16" stroke-dasharray="2 2"/></svg><span class="txt">Auto half walls</span></button>
@@ -166,7 +167,7 @@
       <div id="nav" class="float pill" aria-label="Zoom">
         <button id="zoom-out" title="Zoom out" aria-label="Zoom out"><svg class="i"><use href="#i-minus"/></svg></button>
         <button id="zoom-in" title="Zoom in" aria-label="Zoom in"><svg class="i"><use href="#i-plus"/></svg></button>
-        <button id="frame" title="Fit the floor (F). Shift+F fits the selection, Home the whole house." aria-label="Fit"><svg class="i"><use href="#i-fit"/></svg></button>
+        <button id="frame" title="Fit the floor" aria-label="Fit"><svg class="i"><use href="#i-fit"/></svg></button>
       </div>
       <div id="empty" class="hidden">
         <div class="start-card">
@@ -196,8 +197,8 @@
         <button role="tab" data-tab="house" aria-selected="true">House</button>
       </div>
       <div id="look-nav" role="group" aria-label="What you have looked at">
-        <button id="look-back" class="ghost icon-btn" title="Back to what you looked at (,)" aria-label="Back to what you looked at" disabled><svg class="i" viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></svg></button>
-        <button id="look-forward" class="ghost icon-btn" title="Forward again (.)" aria-label="Forward again" disabled><svg class="i" viewBox="0 0 24 24"><path d="M9 5l7 7-7 7"/></svg></button>
+        <button id="look-back" class="ghost icon-btn" title="Back to what you looked at" aria-label="Back to what you looked at" disabled><svg class="i" viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></svg></button>
+        <button id="look-forward" class="ghost icon-btn" title="Forward again" aria-label="Forward again" disabled><svg class="i" viewBox="0 0 24 24"><path d="M9 5l7 7-7 7"/></svg></button>
       </div>
       </div>
       <div id="panel-body"><section id="paint-options"></section><section id="properties" role="tabpanel"></section></div>

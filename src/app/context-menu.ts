@@ -17,6 +17,7 @@ import { visibleObjects } from './selection-draw.ts';
 import { refOf } from './selection-set.ts';
 import { startWallEdit } from './tool-wall-edit.ts';
 import { t } from './i18n.ts';
+import { keyText } from './shortcuts.ts';
 
 export interface MenuDeps {
   /** the canvas takes a menu now: the Select tool, no drag, render or typed length */
@@ -118,10 +119,10 @@ export function mountContextMenu(ed: Editor, deps: MenuDeps): ContextMenu {
     const opening = (kind: 'door' | 'window') => () => { const why = deps.addOpening(kind, at!); if (why) ed.toast(why); };
     switch (id) {
       case 'paste': return { label: t('Paste'), key: chord('V'), run: () => deps.paste?.(at), preview: () => deps.pasted(at) };
-      case 'fit': return { label: ed.vp.site ? t('Fit the site') : t('Fit the floor'), key: 'F', run: deps.fit };
+      case 'fit': return { label: ed.vp.site ? t('Fit the site') : t('Fit the floor'), key: keyText('fit'), run: deps.fit };
       case 'show-all': return { label: t('Show all'), run: () => actions.showAll(ed) };
       case 'whole-house': return { label: t('Show whole house'), key: 'Esc', run: () => { exitRoom(ed); } };
-      case 'measure': return { label: t('Measure'), key: 'T', run: deps.measure };
+      case 'measure': return { label: t('Measure'), key: keyText('tool:measure'), run: deps.measure };
       case 'isolate-room': return { label: t('Isolate room'), run: () => { isolateRoom(ed, s); } };
       case 'rename': return { label: t('Rename'), run: () => { deps.properties(); const i = document.getElementById(`prop-${[...s.path, 'name'].join('-')}`) as HTMLInputElement | null; i?.focus(); i?.select(); } };
       case 'split-room': return { label: t('Split room'), run: deps.splitRoom };
@@ -139,11 +140,11 @@ export function mountContextMenu(ed: Editor, deps: MenuDeps): ContextMenu {
       case 'turn-back': return { label: t('Turn −90°'), key: 'Shift R', run: turn(-90), preview: () => deps.turned(-90) };
       case 'duplicate': return { label: t('Duplicate'), key: chord('D'), run: deps.duplicate, preview: () => actions.duplicateCommands(ed) };
       case 'delete': return { label: t('Delete'), key: 'Del', run: deps.remove, preview: deps.deletion };
-      case 'hide': return { label: t('Hide'), key: 'Shift H', run: () => deps.selectionAction('hide'), preview: () => hideDraft(ed) };
-      case 'isolate': return { label: t('Show only this'), key: 'Shift I', run: () => deps.selectionAction('isolate') };
-      case 'lock': return { label: t('Lock'), key: 'Shift L', run: () => deps.selectionAction('lock') };
-      case 'unlock': return { label: t('Unlock'), key: 'Shift L', run: () => deps.selectionAction('lock') };
-      case 'frame': return { label: t('Fit the selection'), key: 'Shift F', run: deps.fitSelection };
+      case 'hide': return { label: t('Hide'), key: keyText('sel:hide'), run: () => deps.selectionAction('hide'), preview: () => hideDraft(ed) };
+      case 'isolate': return { label: t('Show only this'), key: keyText('sel:isolate'), run: () => deps.selectionAction('isolate') };
+      case 'lock': return { label: t('Lock'), key: keyText('sel:lock'), run: () => deps.selectionAction('lock') };
+      case 'unlock': return { label: t('Unlock'), key: keyText('sel:lock'), run: () => deps.selectionAction('lock') };
+      case 'frame': return { label: t('Fit the selection'), key: keyText('fit-selection'), run: deps.fitSelection };
       default: return { label: t('Properties'), run: deps.properties };
     }
   }

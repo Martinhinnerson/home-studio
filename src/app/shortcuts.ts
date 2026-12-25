@@ -5,6 +5,9 @@
 import { TOOL_KEYS } from './tool-ui.ts';
 import { pressBarKey } from './option-bar.ts';
 import { t } from './i18n.ts';
+import { assign, claimed, effective, forId, HELD, matches, owners, parts, readKeys, refusal, reset, same, STORE, takers, writeKeys, type Combo, type Defaults, type Overrides } from './keymap.ts';
+import { keyButton, stopRecording, type KeyStore } from './shortcut-editor.ts';
+import { XRAY_CODES } from './xray.ts';
 
 export type Group = 'Tools' | 'While drawing' | 'Drawing tools' | 'View' | 'Move the camera' | 'Selection' | 'File' | 'Help';
 
@@ -21,6 +24,8 @@ export interface Shortcut {
   code?: string;
   /** Shift must be held (true) or must not be (false); undefined: either. */
   shift?: boolean;
+  /** What the sheet says after the keys: a gesture that goes with them and cannot be changed. */
+  extra?: string;
 }
 
 export const SHORTCUTS: Shortcut[] = [
@@ -33,7 +38,7 @@ export const SHORTCUTS: Shortcut[] = [
   { id: 'furniture', group: 'Tools', label: t('Furniture (opens the library)'), show: '[I]', key: 'i', shift: false },
   { id: 'tool:devices', group: 'Tools', label: t('Devices'), show: '[B]', key: 'b' },
   { id: 'tool:roof', group: 'Tools', label: t('Roof'), show: '[K]', key: 'k' },
-  { id: 'tool:paint', group: 'Tools', label: t('Paint · pick a material · whole wall line'), show: t('[P] · [Shift]-click · [Alt]-click'), key: 'p' },
+  { id: 'tool:paint', group: 'Tools', label: t('Paint · pick a material · whole wall line'), show: '[P]', key: 'p', extra: t('[Shift]-click · [Alt]-click') },
   { id: 'tool:measure', group: 'Tools', label: t('Measure (temporary)'), show: '[T]', key: 't', shift: false },
 
   { id: 'draw:finish', group: 'While drawing', label: t('Finish'), show: t('[Enter] · double-click') },
@@ -59,16 +64,16 @@ export const SHORTCUTS: Shortcut[] = [
   { id: 'fit-house', group: 'View', label: t('Fit the whole house'), show: '[Home]' },
 
   // the camera's own history (#347); by the key's place, as Shift + comma types ; or < by layout
-  { id: 'view-back', group: 'View', label: t('Camera back · forward'), show: t('[Shift] [,] · [Shift] [.]'), code: 'Comma' },
-  { id: 'view-forward', group: 'View', label: '', show: '', code: 'Period' },
+  { id: 'view-back', group: 'View', label: t('Camera back'), show: t('[Shift] [,]'), code: 'Comma' },
+  { id: 'view-forward', group: 'View', label: t('Camera forward'), show: t('[Shift] [.]'), code: 'Period' },
   { id: 'look:back', group: 'View', label: t('Back to what you looked at'), show: '[,]', key: ',' },     // #316
   { id: 'look:forward', group: 'View', label: t('Forward again'), show: '[.]', key: '.' },
   { id: 'cam:pan', group: 'Move the camera', label: t('Pan (arrows: with nothing selected)'), show: t('[W] [A] [S] [D] · arrows') },
   { id: 'cam:fast', group: 'Move the camera', label: t('Pan faster'), show: t('hold [Shift]') },
   { id: 'cam:orbit', group: 'Move the camera', label: t('Orbit (3D)'), show: t('[Q] [E] · drag') },
-  { id: 'zoom-in', group: 'Move the camera', label: t('Zoom in · out'), show: t('[+] [−] · wheel'), key: '+' },
+  { id: 'zoom-in', group: 'Move the camera', label: t('Zoom in'), show: '[+]', key: '+', extra: t('wheel') },
   { id: 'zoom-in', group: 'Move the camera', label: '', show: '', key: '=' },
-  { id: 'zoom-out', group: 'Move the camera', label: '', show: '', key: '-' },
+  { id: 'zoom-out', group: 'Move the camera', label: t('Zoom out'), show: '[−]', key: '-', extra: t('wheel') },
   { id: 'cam:mouse', group: 'Move the camera', label: t('Pan with the mouse'), show: t('[Space]-drag · right-drag') },
 
   // several things at once (#209)
@@ -76,10 +81,10 @@ export const SHORTCUTS: Shortcut[] = [
   { id: 'sel:surface', group: 'Selection', label: t('Select a floor or the ground (Select) · or a room’s name'), show: t('double-click') },
   { id: 'sel:box', group: 'Selection', label: t('Box (Select, plan): to the right inside · to the left touched'), show: t('[Shift]-drag') },
   { id: 'sel:next', group: 'Selection', label: t('Next object underneath (Select)'), show: t('[Alt]-click') },
-  { id: 'sel:type', group: 'Selection', label: t('All of this type · all in this room'), show: t('[Shift] [T] · [Shift] [G]'), key: 't', shift: true },
-  { id: 'sel:room', group: 'Selection', label: '', show: '', key: 'g', shift: true },
-  { id: 'sel:hide', group: 'Selection', label: t('Hide · show only the selection'), show: t('[Shift] [H] · [Shift] [I]'), key: 'h', shift: true },
-  { id: 'sel:isolate', group: 'Selection', label: '', show: '', key: 'i', shift: true },
+  { id: 'sel:type', group: 'Selection', label: t('All of this type'), show: t('[Shift] [T]'), key: 't', shift: true },
+  { id: 'sel:room', group: 'Selection', label: t('Everything in this room'), show: t('[Shift] [G]'), key: 'g', shift: true },
+  { id: 'sel:hide', group: 'Selection', label: t('Hide the selection'), show: t('[Shift] [H]'), key: 'h', shift: true },
+  { id: 'sel:isolate', group: 'Selection', label: t('Show only the selection'), show: t('[Shift] [I]'), key: 'i', shift: true },
   { id: 'sel:lock', group: 'Selection', label: t('Lock or unlock'), show: '[Shift] [L]', key: 'l', shift: true },
   { id: 'sel:restore', group: 'Selection', label: t('Show and unlock everything'), show: '[Shift] [U]', key: 'u', shift: true },
   // the canvas from the keyboard (#482, canvas-keys.ts); no `key`: the canvas takes them itself
@@ -106,6 +111,75 @@ export const SHORTCUTS: Shortcut[] = [
 const TOOL_NAMES: Record<string, string> = { walls: t('Walls'), openings: t('Doors & windows'), rooms: t('Rooms'), guides: t('Guides') };
 const COLUMNS: Group[][] = [['Tools', 'While drawing'], ['View', 'Move the camera', 'Help'], ['Selection', 'File', 'Drawing tools']];
 
+// --- the user's own keys (#349, keymap.ts), kept in this browser ----------------------------------------------
+
+/** The combinations of each shortcut that can be changed, as the table has them. */
+export const DEFAULT_KEYS: Defaults = {};
+for (const s of SHORTCUTS) {
+  const c: Combo | null = s.code ? { code: s.code, shift: true } : s.key ? { key: s.key, ...(s.shift === undefined ? {} : { shift: s.shift }) } : null;
+  if (c) (DEFAULT_KEYS[s.id] ??= []).push(c);
+}
+DEFAULT_KEYS[HELD] = [...XRAY_CODES].map((code) => ({ code }));
+
+function load(): Overrides {
+  try { return readKeys(DEFAULT_KEYS, globalThis.localStorage?.getItem(STORE) ?? null); } catch { return {}; }
+}
+let own = load();
+const listeners = new Set<() => void>();
+/** Called after a key has changed: what shows one writes it again. */
+export function onKeysChanged(fn: () => void): void { listeners.add(fn); }
+
+function keep(next: Overrides): void {
+  own = next;
+  try {
+    if (Object.keys(own).length) globalThis.localStorage?.setItem(STORE, writeKeys(own));
+    else globalThis.localStorage?.removeItem(STORE);
+  } catch { /* for this page only */ }
+  for (const fn of listeners) fn();
+}
+
+export const combosOf = (id: string): Combo[] => effective(DEFAULT_KEYS, own, id);
+/** Does the shortcut run by something else than the table says? */
+export function changed(id: string): boolean {
+  if (!DEFAULT_KEYS[id]) return false;
+  const usual = DEFAULT_KEYS[id]![0]!, now = combosOf(id)[0];
+  return Object.hasOwn(own, id) || !now || !same(now, usual);
+}
+
+export const isMac = (): boolean => /Mac|iPhone|iPad|iPod/.test(globalThis.navigator?.platform ?? '');
+const caps = (c: Combo): string => parts(c, isMac()).map((k) => `[${k}]`).join(' ');
+const plain = (show: string): string => show.replace(/\[([^\]]+)\]/g, '$1');
+
+// a changed shortcut shows its own keys wherever the table's `show` is read
+for (const s of SHORTCUTS) {
+  if (!s.label || !DEFAULT_KEYS[s.id]) continue;
+  const usual = s.show;
+  Object.defineProperty(s, 'show', {
+    enumerable: true,
+    get: () => {
+      if (!changed(s.id)) return usual;
+      const c = combosOf(s.id)[0];
+      return !c ? '' : s.id === HELD ? t('hold {key}', { key: caps(c) }) : caps(c);
+    },
+  });
+}
+
+const entry = (id: string) => SHORTCUTS.find((x) => x.id === id);
+
+const store: KeyStore = {
+  name: (id) => entry(id)?.label ?? id,
+  show: (id) => entry(id)?.show ?? '',
+  caps: (show) => keyCaps(show),
+  changed,
+  mac: isMac,
+  refusal,
+  note: claimed,
+  owners: (id, c) => owners(DEFAULT_KEYS, own, forId(id, c), id),
+  takers: (id) => takers(DEFAULT_KEYS, own, id),
+  set: (id, c) => keep(assign(DEFAULT_KEYS, own, id, c && forId(id, c))),
+  reset: (id) => keep(reset(DEFAULT_KEYS, own, id)),
+};
+
 /** The shortcut a key press runs (no Ctrl, Cmd or Alt), if any. */
 /** The hook main.ts runs before shortcutFor: the option bar's keys (#199). True if the key was used. */
 export function barKeyPressed(e: KeyboardEvent): boolean {
@@ -113,24 +187,39 @@ export function barKeyPressed(e: KeyboardEvent): boolean {
 }
 
 export function shortcutFor(e: KeyboardEvent): Shortcut | undefined {
-  if (e.ctrlKey || e.metaKey || e.altKey) return undefined;
-  const k = e.key.length === 1 ? e.key.toLowerCase() : e.key;
-  return SHORTCUTS.find(s => (s.code ? s.code === e.code && e.shiftKey : s.key === k && (s.shift === undefined || s.shift === e.shiftKey)));
+  let found: { id: string; rank: number } | undefined;
+  for (const id of Object.keys(DEFAULT_KEYS)) {
+    if (id === HELD) continue;                                   // held, not run: xray-ui.ts
+    for (const c of combosOf(id)) {
+      if (!matches(c, e)) continue;
+      const rank = c.code ? 3 : c.shift === undefined ? 1 : 2;   // by place, then the exact Shift
+      if (!found || rank > found.rank) found = { id, rank };
+    }
+  }
+  return found && entry(found.id);
 }
 
-/** The keys as plain text, for a tooltip ("L", "Shift F"). */
+/** The keys as plain text, for a tooltip ("L", "Shift F"); empty when it has none. */
 export function keyText(id: string): string {
-  const s = SHORTCUTS.find(x => x.id === id);
-  return s ? s.show.replace(/\[([^\]]+)\]/g, '$1') : '';
+  const s = entry(id);
+  if (!s) return '';
+  if (changed(id) && id !== HELD) { const c = combosOf(id)[0]; return c ? parts(c, isMac()).join(' ') : ''; }
+  return plain(s.show);
+}
+
+/** " (K)" for the end of a sentence about a tool; empty when it has no key. */
+export function inBrackets(id: string): string {
+  const k = keyText(id);
+  return k ? ` (${k})` : '';
 }
 
 /** "Label (keys)", for a button's title. */
 export function tip(label: string, id: string): string {
-  const k = keyText(id);
-  return k ? `${label} (${k})` : label;
+  const k = keyText(id), extra = id === 'tool:paint' ? entry(id)?.extra : '';
+  return k ? `${label} (${[k, extra && plain(extra)].filter(Boolean).join(' · ')})` : label;
 }
 
-function keys(show: string): HTMLElement {
+export function keyCaps(show: string): HTMLElement {
   const span = document.createElement('span');
   span.className = 'keys';
   for (const part of show.split(/(\[[^\]]+\])/)) {
@@ -152,6 +241,7 @@ export function helpOpen(): boolean { return !!sheet; }
 /** Show or hide the shortcut sheet: a modal that ? or Esc closes. */
 export function toggleHelp(show = !sheet): void {
   if (!show) {
+    stopRecording();
     sheet?.remove();
     sheet = null;
     opener?.focus();
@@ -171,44 +261,73 @@ export function toggleHelp(show = !sheet): void {
   head.className = 'help-head';
   const h = document.createElement('h2');
   h.textContent = t('Keyboard shortcuts');
-  const close = document.createElement('button');
-  close.type = 'button';
-  close.textContent = t('Close');
-  close.onclick = () => toggleHelp(false);
-  const lesson = document.createElement('button');        // the practice lesson (lesson.ts, #402)
-  lesson.type = 'button';
+  const button = (label: string, run: () => void) => {
+    const b = document.createElement('button');
+    b.type = 'button';
+    b.textContent = label;
+    b.onclick = run;
+    return b;
+  };
+  const close = button(t('Close'), () => toggleHelp(false));
+  const lesson = button(t('Practice lesson'), () => { toggleHelp(false); window.dispatchEvent(new Event('home-studio:lesson')); });   // #402
   lesson.id = 'help-lesson';
-  lesson.textContent = t('Practice lesson');
-  lesson.onclick = () => { toggleHelp(false); window.dispatchEvent(new Event('home-studio:lesson')); };
-  head.append(h, lesson, close);
+  const resetAll = button(t('Reset all'), () => {
+    stopRecording();
+    if (!confirm(t('Put every shortcut back to its usual key?'))) return;
+    keep({});
+    draw();
+    live.textContent = t('Every shortcut has its usual key again.');
+    close.focus();
+  });
+  resetAll.id = 'help-reset-all';
+  head.append(h, lesson, resetAll, close);
+  const note = document.createElement('p');
+  note.className = 'muted help-note';
+  note.textContent = t('A key in a box can be changed: press it, then the new keys. Your keys are kept in this browser.');
+  const live = document.createElement('div');
+  live.id = 'help-live';
+  live.className = 'sr-only';
+  live.setAttribute('role', 'status');
   const cols = document.createElement('div');
   cols.className = 'cols';
-  for (const groups of COLUMNS) {
-    const col = document.createElement('div');
-    for (const g of groups) {
-      const h4 = document.createElement('h4');
-      h4.textContent = t(g);
-      col.append(h4);
-      const rows = SHORTCUTS.filter(x => x.group === g && x.label).map(x => ({ label: x.label, show: x.show }));
-      if (g === 'Drawing tools') rows.push(...TOOL_KEYS.map(x => ({ label: (TOOL_NAMES[x.tool] ?? x.tool) + ': ' + x.label, show: x.show })));
-      for (const s of rows) {
-        const row = document.createElement('div');
-        row.className = 'k';
-        const label = document.createElement('span');
-        label.textContent = s.label;
-        row.append(label, keys(s.show));
-        col.append(row);
+  const draw = () => {
+    resetAll.hidden = !Object.keys(own).length;
+    cols.replaceChildren(...COLUMNS.map((groups) => {
+      const col = document.createElement('div');
+      for (const g of groups) {
+        const h4 = document.createElement('h4');
+        h4.textContent = t(g);
+        col.append(h4);
+        for (const s of SHORTCUTS.filter((x) => x.group === g && x.label)) {
+          if (DEFAULT_KEYS[s.id]) col.append(keyButton(store, s.id, s.extra ?? '', live, draw));
+          else col.append(row(s.label, s.show));
+        }
+        if (g === 'Drawing tools') col.append(...TOOL_KEYS.map((x) => row((TOOL_NAMES[x.tool] ?? x.tool) + ': ' + x.label, x.show)));
       }
-    }
-    cols.append(col);
-  }
-  card.append(head, cols);
+      return col;
+    }));
+  };
+  draw();
+  card.append(head, note, cols, live);
   root.append(card);
   root.onclick = e => { if (e.target === root) toggleHelp(false); };
   document.body.append(root);
   sheet = root;
+  // the focus stays in the sheet: Tab goes round its buttons
   root.addEventListener('keydown', e => {
-    if (e.key === 'Tab') { e.preventDefault(); (document.activeElement === close ? lesson : close).focus(); }
+    if (e.key !== 'Tab') return;
+    const all = [...card.querySelectorAll<HTMLButtonElement>('button:not(:disabled)')].filter((b) => !b.hidden);
+    const at = all.indexOf(document.activeElement as HTMLButtonElement);
+    if (at < 0 || (e.shiftKey ? at === 0 : at === all.length - 1)) { e.preventDefault(); all[e.shiftKey ? all.length - 1 : 0]?.focus(); }
   });
   close.focus();
+}
+
+function row(label: string, show: string): HTMLElement {
+  const el = document.createElement('div');
+  el.className = 'k';
+  const span = document.createElement('span');
+  span.textContent = label;
+  el.append(span, keyCaps(show));
+  return el;
 }

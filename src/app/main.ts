@@ -67,7 +67,8 @@ import { mountPanelDivider } from './panel-layout.ts';
 import { onToolNote, currentToolNote } from './tool-ui.ts';
 import { mountCanvasKeys } from './canvas-keys.ts';
 import { barFieldKeys } from './option-bar.ts';
-import { SHORTCUTS, barKeyPressed, helpOpen, shortcutFor, tip, toggleHelp } from './shortcuts.ts';
+import { barKeyPressed, helpOpen, inBrackets, onKeysChanged, shortcutFor, toggleHelp } from './shortcuts.ts';
+import { mountKeyLabels } from './key-labels.ts';
 import { RenderMode } from './render-mode.ts';
 import { RealisticView } from './realistic.ts';
 import { UnderlayTool } from './underlay.ts';
@@ -778,7 +779,7 @@ function status(): void {
   selectionBar.render();
   updateGuide();
   const hint = $('#hint'), note = currentToolNote();
-  hint.textContent = note?.tool === tool.name ? note.text : vp.roof && tool.name === 'select' ? t('Click a roof, dormer or roof window to select it. The Roof tool (K) adds and drags.') : vp.mode === 'plan' && tool.name === 'select'
+  hint.textContent = note?.tool === tool.name ? note.text : vp.roof && tool.name === 'select' ? t('Click a roof, dormer or roof window to select it. The Roof tool{key} adds and drags.', { key: inBrackets('tool:roof') }) : vp.mode === 'plan' && tool.name === 'select'
     ? t('Click to select, then drag to move · drag anything else to pan · Shift: along an axis · Alt: no snapping · Ctrl/⌘: copy · Shift-drag selects a box · floors: double-click or the name tag')
     : tool.hint + t(' Space-drag pans.');
   hint.title = hint.textContent;
@@ -1146,12 +1147,11 @@ function holdCamera(k: string, on: boolean): void {
 window.addEventListener('keyup', e => { fast = e.shiftKey; holdCamera(e.key.toLowerCase(), false); });
 window.addEventListener('blur', () => held.clear());
 
-// Tooltips take their keys from the same table.
-for (const b of document.querySelectorAll<HTMLButtonElement>('#tools [data-tool]')) {
-  const s = SHORTCUTS.find(x => x.id === 'tool:' + b.dataset.tool || x.id === b.dataset.tool);
-  if (s) b.title = tip(b.title.replace(/\s*\([^)]*\)\s*$/, ''), s.id);
-}
+// Tooltips and the tool rail take their keys from the same table, again when one is changed (#349).
+mountKeyLabels();
+onKeysChanged(() => { panel.render(); status(); });
 $('#help-button').onclick = () => toggleHelp();
+$('#open-shortcuts').onclick = () => { showSettings(false); settingsButton.focus(); toggleHelp(true); };
 const releaseXray = mountXray({ vp, button: $<HTMLButtonElement>('#xray'), usable: () => !!ed.doc && !ed.error && !render.active,
   busy: () => !!downAt || !!tool.guidance?.cancel });
 window.addEventListener('keyup', (e) => {
@@ -1166,8 +1166,8 @@ window.addEventListener('keydown', (e) => {
   const mod = e.ctrlKey || e.metaKey;
   const k = e.key.toLowerCase();
   if (helpOpen()) {
-    // The sheet is modal: ? or Esc closes it, nothing else runs.
-    if (e.key === 'Escape' || e.key === '?') { e.preventDefault(); toggleHelp(false); }
+    // The sheet is modal: its key (?) or Esc closes it, nothing else runs.
+    if (e.key === 'Escape' || shortcutFor(e)?.id === 'help') { e.preventDefault(); toggleHelp(false); }
     return;
   }
   if (!fileMenu.hidden || (moreTools.getAttribute('aria-expanded') === 'true' && moreTools.parentElement?.contains(document.activeElement))) return;
@@ -1190,7 +1190,12 @@ window.addEventListener('keydown', (e) => {
   if (mod && k === 'z') { e.preventDefault(); e.shiftKey ? ed.redo() : ed.undo(); return; }
   if (mod && k === 'y') { e.preventDefault(); ed.redo(); return; }
   if (mod && 'cvd'.includes(k) && !e.shiftKey && !e.altKey && ed.doc && !ed.error && clipboardKey(k)) { e.preventDefault(); return; }
-  if (mod) return;
+  // a key of the user's own with Ctrl, Cmd or Alt (#349); the table has none
+  if (mod || e.altKey) {
+    const s = shortcutFor(e);
+    if (s) { e.preventDefault(); run(s.id, e); return; }
+    if (mod) return;
+  }
   // Enter presses a focused button; it is the tool's only when nothing else has the focus
   if (!(e.key === 'Enter' && (e.target as HTMLElement)?.closest?.('button, a, summary, [role=button], [role=tab]')) && tool.key(e)) { updateGuide(); e.preventDefault(); return; }
   if (PAN_KEYS[k] || (ORBIT_KEYS[k] && vp.mode !== 'plan')) {
@@ -1204,7 +1209,7 @@ window.addEventListener('keydown', (e) => {
   if (e.key === 'PageUp') { if (!vp.site && vp.floor === vp.floors.length - 1 && ed.house?.roofLevel) setRoof(); else setFloor(vp.site ? vp.floors.length - 1 : vp.floor + 1); return; }
   if (e.key === 'PageDown') { if (vp.roof) setFloor(vp.floor); else if (!vp.site && vp.floor === 0) setSite(); else setFloor(vp.floor - 1); return; }
   if (e.key === 'Home') return vp.frame(vp.modelBox());
-  if ((k === 'r' || k === 'x') && ed.selected.length > 1) return ed.toast(k === 'r' ? t('Turn several pieces of furniture with the Select tool (V, then R).') : t('Select one door to flip it.'));
+  if ((k === 'r' || k === 'x') && ed.selected.length > 1) return ed.toast(k === 'r' ? t('Turn several pieces of furniture with the Select tool{key}, then press R.', { key: inBrackets('tool:select') }) : t('Select one door to flip it.'));
   if (k === 'x' && selectedDoor(ed)) { flipDoor(ed, e.shiftKey ? 'swing' : 'hinge'); return; }
   if (k === 'r') {
     const s = ed.selection;

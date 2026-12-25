@@ -9,6 +9,7 @@ import { roomGeometry } from '../geom/room-geometry.ts';
 import { coverageView } from './coverage-overlay.ts';
 import type { Editor } from './editor.ts';
 import { t } from './i18n.ts';
+import { inBrackets } from './shortcuts.ts';
 
 export const LIGHT_KEY = 'home-studio:light-levels';
 const PLANE = 0.8;
@@ -236,7 +237,7 @@ export class LightingView {
     about.append(el('summary', t('What this assumes')), list);
     const counted = floor.lamps.length - result.unrated.length;
     const notes: HTMLElement[] = [];
-    if (!floor.lamps.length) notes.push(el('p', t('No lamps on this floor. Place one with the Devices tool (B).')));
+    if (!floor.lamps.length) notes.push(el('p', t('No lamps on this floor. Place one with the Devices tool{key}.', { key: inBrackets('tool:devices') })));
     else if (result.unrated.length) notes.push(el('p', t('{n} of {total} lamps have no output set and are not counted. Select one and give it lumens.', { n: result.unrated.length, total: floor.lamps.length })));
     this.card.replaceChildren(head, rooms, legend, ...notes, about);   // rooms first: on a phone the card is short
     this.card.hidden = false;

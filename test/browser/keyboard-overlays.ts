@@ -34,8 +34,15 @@ try {
  await page.setViewportSize({width:375,height:800});
  await page.locator('#help-button').click();
  const close = page.getByRole('button', {name:'Close', exact:true});
- // the sheet keeps the focus: Tab goes round its two buttons, the practice lesson (#402) and Close
- for (const [key, on] of [['Tab', 'Practice lesson'], ['Tab', 'Close'], ['Shift+Tab', 'Practice lesson'], ['Shift+Tab', 'Close']]) { await page.keyboard.press(key!); assert(await page.getByRole('button', {name:on, exact:true}).evaluate(el=>el===document.activeElement)); }
+ // the sheet keeps the focus: Tab goes on through the keys that can be changed (#349) and round from the last
+ const on = async (name: string) => assert(await page.getByRole('button', {name, exact:true}).evaluate(el=>el===document.activeElement), name);
+ await page.keyboard.press('Shift+Tab'); await on('Practice lesson');
+ await page.keyboard.press('Shift+Tab');
+ assert(await page.evaluate(() => { const all = document.querySelectorAll('#help button:not([hidden])'); return document.activeElement === all[all.length - 1]; }), 'round to the last');
+ await page.keyboard.press('Tab'); await on('Practice lesson');
+ await page.keyboard.press('Tab'); await on('Close');
+ await page.keyboard.press('Tab');
+ assert(await page.evaluate(() => !!(document.activeElement as HTMLElement).dataset.keyFor), 'the first key');
  const box = await close.boundingBox(); assert(box && box.x >= 0 && box.x+box.width <= 375 && box.y+box.height <= 800);
  await close.click(); assert(await page.locator('#help-button:focus').count());
  await page.locator('#help-button').click(); await page.keyboard.press('Escape'); assert(await page.locator('#help-button:focus').count());

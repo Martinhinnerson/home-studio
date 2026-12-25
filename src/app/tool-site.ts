@@ -22,16 +22,17 @@ import { onAxis, Tool } from './tool-base.ts';
 import { sitePick } from './site-pick.ts';
 import * as THREE from 'three';
 import { t } from './i18n.ts';
+import { inBrackets } from './shortcuts.ts';
 
 export type SiteKind = 'paths' | 'fences' | 'areas';
 
 const KINDS: Record<SiteKind, { types: string[]; hint: string }> = {
   paths: { types: ['path', 'road', 'driveway', 'kerb', 'edging'],
-    hint: t('Click points to draw a path or road; Enter or double-click ends, Esc drops it. Select a feature (V) to drag its points with this tool; Alt-click a point removes it, Alt-click a segment adds one. Shift: along an axis, Alt: no snapping.') },
+    hint: t('Click points to draw a path or road; Enter or double-click ends, Esc drops it. Select a feature{key} to drag its points with this tool; Alt-click a point removes it, Alt-click a segment adds one. Shift: along an axis, Alt: no snapping.') },
   fences: { types: ['fence', 'hedge', 'wall', 'rail'],
     hint: t('Click points to draw a fence, hedge or garden wall; Enter or double-click ends. Pick Add gate, then click a segment of the selected line to add a gate. Alt-click a point removes it, Alt-click a segment adds one. Shift: along an axis, Alt: no snapping.') },
   areas: { types: ['lawn', 'paving', 'deck', 'bed', 'water', 'terrace', 'pool'],
-    hint: t('Click corners to draw a lawn, paving, deck, bed, pond, terrace or pool; Enter or double-click closes it, Esc drops it. Select an area (V) to drag its corners with this tool; Alt-click a corner removes it, Alt-click an edge adds one. Shift: along an axis, Alt: no snapping.') },
+    hint: t('Click corners to draw a lawn, paving, deck, bed, pond, terrace or pool; Enter or double-click closes it, Esc drops it. Select an area{key} to drag its corners with this tool; Alt-click a corner removes it, Alt-click an edge adds one. Shift: along an axis, Alt: no snapping.') },
 };
 
 /** #92: the chips' names for the types (the file's type names where they read well). */
@@ -49,7 +50,7 @@ const DRAW_MODES: [DrawMode, string, string][] = [
 const MODE_KEY: Record<DrawMode, string> = { points: 'j', rect: 'y', freehand: 'z' };
 const MODE_HINT: Record<DrawMode, string> = {
   points: KINDS.areas.hint,
-  rect: t('Drag from one corner to the opposite one to draw a rectangular lawn, paving, deck, bed, pond, terrace or pool. Select an area (V) to drag its corners. Shift: along an axis, Alt: no snapping.'),
+  rect: t('Drag from one corner to the opposite one to draw a rectangular lawn, paving, deck, bed, pond, terrace or pool. Select an area{key} to drag its corners. Shift: along an axis, Alt: no snapping.'),
   freehand: t('Drag to sketch the outline of a lawn, bed, pond or other area; let go to close it. It becomes a clean shape with fewer corners the further you zoom out; drag its corners after. Esc drops the sketch.'),
 };
 
@@ -112,8 +113,8 @@ export class SiteTool extends Tool {
 
   get hint(): string {
     if (this.redraw) return t('Drag to sketch the new shape of the selected feature; let go to replace its points. Esc cancels.');
-    if (this.kind === 'areas') return MODE_HINT[this.mode];
-    return this.mode === 'freehand' ? LINE_FREEHAND_HINT[this.kind] : this.baseHint;
+    const hint = this.kind === 'areas' ? MODE_HINT[this.mode] : this.mode === 'freehand' ? LINE_FREEHAND_HINT[this.kind] : this.baseHint;
+    return hint.replace('{key}', inBrackets('tool:select'));     // the Select tool's key may be the user's own (#349)
   }
   /** A freehand sketch may end where it began: the viewer must not take that for a cancelled drag. */
   get sketching(): boolean { return !!this.sketch; }
@@ -459,7 +460,7 @@ export class SiteTool extends Tool {
     const f = this.picked();
     if (this.gateMode && f && !this.pts.length) return this.addGate(f, ev);
     if (ev.altKey && !this.pts.length) {
-      if (!f) return this.ov.note(t('Select a feature (V) first, then Alt-click its points.'), 'info', 3000);
+      if (!f) return this.ov.note(t('Select a feature{key} first, then Alt-click its points.', { key: inBrackets('tool:select') }), 'info', 3000);
       const i = this.handleAt(f, ev);
       if (i >= 0) return this.removePoint(f, i);
       return this.insertPoint(f, ev);
