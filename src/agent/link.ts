@@ -13,6 +13,7 @@ import type { Duplex, Readable } from 'node:stream';
 import { checkServerIdentity, connect as tlsConnect } from 'node:tls';
 import { createBrotliDecompress, createGunzip, createInflate } from 'node:zlib';
 import { jpegProblem } from './photos.ts';
+import { cleanImage, cleanJpeg } from '../io/picture-clean.ts';
 import { TASK_LIMITS } from './task-protocol.ts';
 import type { TaskImage } from './provider.ts';
 
@@ -268,92 +269,16 @@ async function readCapped(res: LinkResponse, max: number): Promise<{ bytes: Buff
 
 /** A JPEG without Exif, XMP, comments or anything after its end; a colour profile and Adobe's colour flag stay. */
 export function stripJpeg(b: Buffer): Buffer | null {
-  if (b[0] !== 0xff || b[1] !== 0xd8) return null;
-  const out: Buffer[] = [b.subarray(0, 2)];
-  let i = 2, scan = false;
-  while (i + 1 < b.length) {
-    if (b[i] !== 0xff) {
-      if (!scan) return null;
-      let next = b.indexOf(0xff, i);
-      if (next < 0) return null;
-      out.push(b.subarray(i, next)); i = next;
-      continue;
-    }
-    const m = b[i + 1]!;
-    if (m === 0xd9) { out.push(b.subarray(i, i + 2)); const clean = Buffer.concat(out); return jpegProblem(clean) ? null : clean; }
-    if (m === 0xff) { i++; continue; }
-    if (m === 0x00 || m === 0x01 || (m >= 0xd0 && m <= 0xd8)) { out.push(b.subarray(i, i + 2)); i += 2; continue; }
-    if (i + 4 > b.length) return null;
-    const end = i + 2 + b.readUInt16BE(i + 2);
-    if (end > b.length) return null;
-    const tag = b.toString('latin1', i + 4, Math.min(i + 16, end));
-    const colour = (m === 0xe2 && tag === 'ICC_PROFILE\0') || (m === 0xee && tag.startsWith('Adobe'));
-    if (!((m >= 0xe1 && m <= 0xef) || m === 0xfe) || colour) out.push(b.subarray(i, end));
-    if (m === 0xda) scan = true;
-    i = end;
-  }
-  return null;
-}
-
-const PNG_KEEP = new Set(['IHDR', 'PLTE', 'IDAT', 'IEND', 'tRNS', 'gAMA', 'cHRM', 'sRGB', 'iCCP', 'sBIT']);
-function stripPng(b: Buffer): { bytes: Buffer; side: number } | null {
-  if (b.length < 33 || b.toString('latin1', 0, 8) !== '\x89PNG\r\n\x1a\n') return null;
-  const out: Buffer[] = [b.subarray(0, 8)];
-  let side = 0;
-  for (let i = 8; i + 12 <= b.length;) {
-    const end = i + 12 + b.readUInt32BE(i), type = b.toString('latin1', i + 4, i + 8);
-    if (end > b.length) return null;
-    if (type === 'IHDR') side = Math.max(b.readUInt32BE(i + 8), b.readUInt32BE(i + 12));
-    if (PNG_KEEP.has(type)) out.push(b.subarray(i, end));
-    if (type === 'IEND') return side ? { bytes: Buffer.concat(out), side } : null;
-    i = end;
-  }
-  return null;
-}
-
-function stripWebp(b: Buffer): { bytes: Buffer; side: number } | null {
-  if (b.length < 20 || b.toString('latin1', 0, 4) !== 'RIFF' || b.toString('latin1', 8, 12) !== 'WEBP') return null;
-  const stop = Math.min(b.length, 8 + b.readUInt32LE(4)), out: Buffer[] = [];
-  let side = 0, image = false;
-  for (let i = 12; i + 8 <= stop;) {
-    const size = b.readUInt32LE(i + 4), end = i + 8 + size + (size & 1), type = b.toString('latin1', i, i + 4);
-    if (i + 8 + size > stop) return null;
-    let chunk = b.subarray(i, Math.min(end, stop));
-    if (type === 'VP8X' && size >= 10) {
-      chunk = Buffer.from(chunk); chunk[8]! &= ~0x0c;   // says there is no Exif and no XMP
-      side = 1 + Math.max(chunk.readUIntLE(12, 3), chunk.readUIntLE(15, 3));
-    }
-    if (type === 'VP8 ' && size >= 10) { image = true; side ||= Math.max(b.readUInt16LE(i + 14) & 0x3fff, b.readUInt16LE(i + 16) & 0x3fff); }
-    if (type === 'VP8L' && size >= 5) { image = true; const v = b.readUInt32LE(i + 9); side ||= 1 + Math.max(v & 0x3fff, (v >> 14) & 0x3fff); }
-    if (type === 'ANMF') image = true;
-    if (['VP8X', 'ICCP', 'ANIM', 'ANMF', 'ALPH', 'VP8 ', 'VP8L'].includes(type)) out.push(chunk);
-    i = end;
-  }
-  if (!image || !side) return null;
-  const body = Buffer.concat(out), head = Buffer.from('RIFF\0\0\0\0WEBP', 'latin1');
-  head.writeUInt32LE(body.length + 4, 4);
-  return { bytes: Buffer.concat([head, body]), side };
-}
-
-function jpegSide(b: Buffer): number {
-  for (let i = 2; i + 9 < b.length;) {
-    if (b[i] !== 0xff) return 0;
-    const m = b[i + 1]!;
-    if (m >= 0xc0 && m <= 0xcf && m !== 0xc4 && m !== 0xc8 && m !== 0xcc) return Math.max(b.readUInt16BE(i + 5), b.readUInt16BE(i + 7));
-    if (m === 0xda) return 0;
-    i += 2 + b.readUInt16BE(i + 2);
-  }
-  return 0;
+  const clean = cleanJpeg(b);
+  return clean && !jpegProblem(clean) ? Buffer.from(clean) : null;
 }
 
 /** What the bytes are (never what the server called them), without metadata; null when that cannot be done safely. */
 export function cleanPicture(b: Buffer): TaskImage | null {
-  let type: TaskImage['type'], clean: { bytes: Buffer; side: number } | null;
-  if (b[0] === 0xff) { type = 'image/jpeg'; const bytes = stripJpeg(b); clean = bytes ? { bytes, side: jpegSide(bytes) } : null; }
-  else if (b[0] === 0x89) { type = 'image/png'; clean = stripPng(b); }
-  else { type = 'image/webp'; clean = stripWebp(b); }
-  if (!clean || !clean.side || clean.side > PASS_SIDE || clean.bytes.length > PASS_PICTURE) return null;
-  return { type, data: clean.bytes.toString('base64') };
+  const clean = cleanImage(b);
+  // a GIF is not a picture the model takes
+  if (!clean || clean.type === 'image/gif' || clean.side > PASS_SIDE || clean.bytes.length > PASS_PICTURE) return null;
+  return { type: clean.type, data: Buffer.from(clean.bytes).toString('base64') };
 }
 
 // ---- the page ----------------------------------------------------------------------------------------------------

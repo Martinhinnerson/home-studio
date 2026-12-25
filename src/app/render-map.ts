@@ -1,12 +1,13 @@
-// Render's "Surroundings" (#406): a map under the house and the neighbouring buildings. Both are choices of this
+// Render's "Surroundings" (#406): a map under the house, the neighbouring buildings and Christmas decorations (#648). All are choices of this
 // browser, never of the house file. The map is off until it is switched on, and before the first tile is asked of
 // a map service a short note says what that service learns; without that the viewer gets no `map` at all.
 import type { House } from '../core/spec.ts';
+import type { MountOptions } from '../viewer/contract.ts';
 import { h } from './panel.ts';
 import { t } from './i18n.ts';
 
 export const OSM_TILES = 'https://tile.openstreetmap.org/{z}/{x}/{y}.png';
-const KEY = 'home-studio:map', TILES_KEY = 'home-studio:map-tiles', NEIGHBOURS_KEY = 'home-studio:map-neighbours', OK_KEY = 'home-studio:map-agreed';
+const KEY = 'home-studio:map', TILES_KEY = 'home-studio:map-tiles', NEIGHBOURS_KEY = 'home-studio:map-neighbours', OK_KEY = 'home-studio:map-agreed', CHRISTMAS_KEY = 'home-studio:christmas';
 
 const read = (key: string): string | null => { try { return localStorage.getItem(key); } catch { return null; } };
 const write = (key: string, value: string | null) => {
@@ -27,18 +28,20 @@ const choice = {
   tiles: (() => { const v = read(TILES_KEY); return v && !tilesProblem(v) ? v : OSM_TILES; })(),
   neighbours: read(NEIGHBOURS_KEY) !== 'off',
   agreed: read(OK_KEY),
+  christmas: read(CHRISTMAS_KEY) === 'on',
 };
 const mapOn = () => choice.map && choice.agreed === tileHost(choice.tiles);
 
 /** The part of the viewer's mount options these choices make. No `map` key at all while the map is off. */
-export function surroundingsOptions(house: House | undefined): { map?: { tiles: string; attribution: string }; neighbours?: false } {
+export function surroundingsOptions(house: House | undefined): { map?: { tiles: string; attribution: string }; neighbours?: false; decorations?: NonNullable<MountOptions['features']>['decorations'] } {
   return {
     ...(mapOn() && house?.site.geo && { map: { tiles: choice.tiles, attribution: '' } }),     // Render writes the credit itself
     ...(!choice.neighbours && { neighbours: false as const }),
+    ...(choice.christmas && { decorations: { advent_stars: true, advent_candles: true, wreath: true, eave_lights: true } }),
   };
 }
 /** Changes when the view must be mounted again. */
-export const surroundingsKey = (): string => `${mapOn() ? choice.tiles : ''}|${choice.neighbours}`;
+export const surroundingsKey = (): string => `${mapOn() ? choice.tiles : ''}|${choice.neighbours}|${choice.christmas}`;
 
 /** The map's credit, over the view: Render's panel would cover the viewer's own corner. */
 export function mapCredit(house: House | undefined): HTMLElement | null {
@@ -77,6 +80,9 @@ export function surroundingsSection(host: SurroundingsHost): HTMLElement {
     const n = check(t('Neighbouring buildings'), 'neighbours', choice.neighbours);
     n.onchange = () => { choice.neighbours = n.checked; write(NEIGHBOURS_KEY, n.checked ? null : 'off'); host.changed(); };
   }
+  const xmas = check(t('Christmas decorations'), 'christmas', choice.christmas);
+  xmas.onchange = () => { choice.christmas = xmas.checked; write(CHRISTMAS_KEY, xmas.checked ? 'on' : null); host.changed(); };
+  if (choice.christmas) el.append(h('p', { class: 'muted' }, t('Shown from outside, from the first Sunday of Advent into January: a wreath on the front door and, after dark, stars and candles in the windows and lights along the eaves.')));
 
   /** Say what the map service learns, once per service, before anything is asked of it. */
   const agree = (tiles: string, done: (yes: boolean) => void) => {

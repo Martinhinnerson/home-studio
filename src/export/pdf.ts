@@ -3,8 +3,9 @@
 // plans use: g, path (all commands; arcs become curves), rect (rx), circle, ellipse, line, polyline,
 // polygon, text/tspan (Helvetica, Helvetica-Bold; WinAnsi), clipPath by url(#id); transform
 // (matrix, translate, scale, rotate, skewX/Y); fill, stroke, stroke-width, opacity, fill-opacity,
-// stroke-opacity, #rrggbbaa, stroke-dasharray, linecap/linejoin, fill-rule, paint-order. Anything
-// else (images, gradients, filters, CSS) is skipped. Pure: no dependencies, works in the browser.
+// stroke-opacity, #rrggbbaa, stroke-dasharray, linecap/linejoin, fill-rule, paint-order; <image> with a
+// data: JPEG, placed in its x, y, width and height as given. Anything else (other images, gradients,
+// filters, CSS) is skipped. Pure: no dependencies, works in the browser.
 // Tested in test/export-drawing.test.ts.
 
 type M = [number, number, number, number, number, number];
@@ -232,13 +233,31 @@ export function svgToPdf(svg: string, opt: PdfOptions = {}): Uint8Array { return
 export function svgsToPdf(svgs: string[], opt: PdfOptions = {}): Uint8Array {
   if (!svgs.length) throw Error('svgsToPdf: no pages');
   const gs = new Map<string, string>();     // alpha key -> name, shared by the pages
-  const pages = svgs.map((svg) => pageContent(svg, gs));
-  return assemble(pages, gs, opt);
+  const images = new Map<string, Jpeg>();   // data: address -> the image, once however often it is placed
+  const pages = svgs.map((svg) => pageContent(svg, gs, images));
+  return assemble(pages, gs, images, opt);
 }
 
 interface PageOut { content: string; Wp: number; Hp: number }
+interface Jpeg { name: string; data: string; width: number; height: number; colours: number }
 
-function pageContent(svg: string, gs: Map<string, string>): PageOut {
+/** A data: JPEG's bytes (a character each) with the size and colours its header gives; null for anything else. */
+function jpegImage(href: string, name: string): Jpeg | null {
+  const b64 = /^data:image\/jpeg;base64,([A-Za-z0-9+/=]+)$/.exec(href)?.[1];
+  if (!b64) return null;
+  const data = atob(b64), at = (i: number) => data.charCodeAt(i);
+  for (let i = 2; i + 9 < data.length && at(i) === 0xff;) {
+    const m = at(i + 1);
+    if (m >= 0xc0 && m <= 0xcf && m !== 0xc4 && m !== 0xc8 && m !== 0xcc) {
+      const colours = at(i + 9);
+      return colours === 1 || colours === 3 ? { name, data, height: at(i + 5) * 256 + at(i + 6), width: at(i + 7) * 256 + at(i + 8), colours } : null;
+    }
+    i += 2 + at(i + 2) * 256 + at(i + 3);
+  }
+  return null;
+}
+
+function pageContent(svg: string, gs: Map<string, string>, images: Map<string, Jpeg>): PageOut {
   const root = parseXml(svg).kids.find((k): k is El => typeof k !== 'string' && k.tag === 'svg');
   if (!root) throw Error('svgToPdf: no <svg> element');
   const vb = nums(root.attrs.viewBox ?? '');
@@ -356,7 +375,16 @@ function pageContent(svg: string, gs: Map<string, string>): PageOut {
     return null;
   }
 
-  const SKIP = new Set(['defs', 'clipPath', 'title', 'desc', 'metadata', 'style', 'mask', 'pattern', 'linearGradient', 'radialGradient', 'symbol', 'image', 'filter']);
+  const SKIP = new Set(['defs', 'clipPath', 'title', 'desc', 'metadata', 'style', 'mask', 'pattern', 'linearGradient', 'radialGradient', 'symbol', 'filter']);
+  const image = (e: El) => {
+    const href = e.attrs.href ?? e.attrs['xlink:href'] ?? '';
+    const got = images.get(href) ?? jpegImage(href, `Im${images.size}`);
+    const w = nums(e.attrs.width ?? '')[0] ?? 0, h = nums(e.attrs.height ?? '')[0] ?? 0;
+    if (!got || !(w > 0 && h > 0)) return;
+    images.set(href, got);
+    // the image's unit square, its top row at y: the page's y runs down here
+    out.push(`q ${n(w)} 0 0 ${n(-h)} ${n(nums(e.attrs.x ?? '0')[0] ?? 0)} ${n((nums(e.attrs.y ?? '0')[0] ?? 0) + h)} cm /${got.name} Do Q`);
+  };
   const render = (e: El, parent: Style) => {
     if (SKIP.has(e.tag) || e.attrs.display === 'none' || e.attrs.visibility === 'hidden') return;
     const s = styled(parent, e.attrs);
@@ -370,6 +398,7 @@ function pageContent(svg: string, gs: Map<string, string>): PageOut {
       const inherit = { ...s, fillOpacity: s.fillOpacity * s.opacity, strokeOpacity: s.strokeOpacity * s.opacity };
       for (const k of e.kids) if (typeof k !== 'string') render(k, inherit);
     } else if (e.tag === 'text') text(e, s);
+    else if (e.tag === 'image') image(e);
     else { const g = geometry(e); if (g) paint(s, g, e.tag === 'line'); }
     if (wrap) out.push('Q');
   };
@@ -378,14 +407,15 @@ function pageContent(svg: string, gs: Map<string, string>): PageOut {
   return { content: out.join('\n'), Wp, Hp };
 }
 
-function assemble(pageOuts: PageOut[], gs: Map<string, string>, opt: PdfOptions): Uint8Array {
+function assemble(pageOuts: PageOut[], gs: Map<string, string>, images: Map<string, Jpeg>, opt: PdfOptions): Uint8Array {
   const objs: string[] = [];
   const add = (s: string) => { objs.push(s); return objs.length; };
   const catalog = add(''), pages = add('');
   const f1 = add('<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding >>');
   const f2 = add('<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica-Bold /Encoding /WinAnsiEncoding >>');
   const gsDict = [...gs.entries()].map(([k, name]) => { const [ca, CA] = k.split('/'); return `/${name} << /Type /ExtGState /ca ${ca} /CA ${CA} >>`; }).join(' ');
-  const res = `/Resources << /Font << /F1 ${f1} 0 R /F2 ${f2} 0 R >>${gsDict ? ` /ExtGState << ${gsDict} >>` : ''} >>`;
+  const xobjects = [...images.values()].map((i) => `/${i.name} ${add(`<< /Type /XObject /Subtype /Image /Width ${i.width} /Height ${i.height} /ColorSpace /${i.colours === 1 ? 'DeviceGray' : 'DeviceRGB'} /BitsPerComponent 8 /Filter /DCTDecode /Length ${i.data.length} >>\nstream\n${i.data}\nendstream`)} 0 R`).join(' ');
+  const res = `/Resources << /Font << /F1 ${f1} 0 R /F2 ${f2} 0 R >>${gsDict ? ` /ExtGState << ${gsDict} >>` : ''}${xobjects ? ` /XObject << ${xobjects} >>` : ''} >>`;
   const pageIds: number[] = [];
   for (const p of pageOuts) {
     const stream = add(`<< /Length ${p.content.length} >>\nstream\n${p.content}\nendstream`);

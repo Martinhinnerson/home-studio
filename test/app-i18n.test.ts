@@ -16,12 +16,14 @@ function keys(): Map<string, string> {
   const out = new Map<string, string>();
   const add = (key: string, where: string) => { if (!out.has(key)) out.set(key, where); };
   // src/ha/panel-host.ts (Studio inside Home Assistant, #409) is part of the editor's text too
-  const files = [...readdirSync(APP).filter((f) => f.endsWith('.ts') && f !== 'i18n.ts').map((f) => join(APP, f)), join(APP, '../ha/panel-host.ts')];
+  const files = [...readdirSync(APP).filter((f) => f.endsWith('.ts') && f !== 'i18n.ts').map((f) => join(APP, f)), join(APP, '../ha/panel-host.ts'),
+    join(APP, '../export/handbook.ts'), join(APP, '../export/handbook-files.ts')];   // the handbook's own words (say)
   for (const path of files) {
     const file = path.slice(path.lastIndexOf('/') + 1);
     const src = readFileSync(path, 'utf8');
-    // t('…'), msg('…') and both forms of tn(n, '…', '…'); a literal picked by a condition is marked with msg()
-    for (const m of src.matchAll(new RegExp(String.raw`(?<![\w.$])(?:t|msg)\(\s*(${STR})`, 'g'))) add(unquote(m[1]!), file);
+    // t('…'), msg('…'), say('…') and both forms of tn(n, '…', '…'); a literal picked by a condition is marked with msg()
+    const call = /export[\\/]handbook/.test(path) ? 't|msg|say' : 't|msg';   // another file's say() is its own
+    for (const m of src.matchAll(new RegExp(String.raw`(?<![\w.$])(?:${call})\(\s*(${STR})`, 'g'))) add(unquote(m[1]!), file);
     for (const m of src.matchAll(new RegExp(String.raw`(?<![\w.$])tn\((?:[^'"()]|\([^()]*\))*?,\s*(${STR}),\s*(${STR})`, 'g'))) { add(unquote(m[1]!), file); add(unquote(m[2]!), file); }
   }
   const html = readFileSync(join(APP, 'index.html'), 'utf8').replace(/<!--[\s\S]*?-->|<title>[\s\S]*?<\/title>/g, '');

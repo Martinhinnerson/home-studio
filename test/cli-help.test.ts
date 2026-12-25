@@ -34,15 +34,24 @@ test('help --all lists every usage', () => {
   for (const c of registered) expect(out).toContain(`home-studio ${c}`);
 });
 
-test('help <command> and <command> --help are about that command', () => {
-  for (const c of [...NO_HELP, 'inspect', 'edit', 'pack', 'history', 'feasibility', 'certainty']) {
-    const a = run('help', c), b = run(c, '--help');
-    expect({ c, code: a.code, out: a.out }).toEqual({ c, code: 0, out: b.out });
-    expect(a.out).not.toContain('Everyday commands');
-    expect(a.out).toContain('home-studio ');
-  }
+test('help <command> and <command> --help are about that command', async () => {
+  // some 80 short commands, four pairs at a time: one after another they took too long on a busy machine
+  const start = async (...args: string[]) => {
+    const p = Bun.spawn([process.execPath, main, ...args], { stdout: 'pipe', stderr: 'ignore' });
+    const out = await new Response(p.stdout).text();
+    return { code: await p.exited, out };
+  };
+  const todo = [...NO_HELP, 'inspect', 'edit', 'pack', 'history', 'feasibility', 'certainty'];
+  await Promise.all(Array.from({ length: 4 }, async () => {
+    for (let c = todo.shift(); c; c = todo.shift()) {
+      const [a, b] = await Promise.all([start('help', c), start(c, '--help')]);
+      expect({ c, code: a.code, out: a.out }).toEqual({ c, code: 0, out: b.out });
+      expect(a.out).not.toContain('Everyday commands');
+      expect(a.out).toContain('home-studio ');
+    }
+  }));
   expect(run('help', 'edit', 'wall').out).toContain('wall.add');
-});
+}, 60000);
 
 test('an unknown command suggests near ones', () => {
   for (const a of [['chekc', 'house.yaml'], ['help', 'chekc'], ['chekc']]) {

@@ -569,7 +569,7 @@
      "kind": {"enum": ["roof"], "description": "roof: the roof level (#368), the last entry of floors: no z, walls or rooms; its roofs rest on the floors below (each roof's floor, default the top floor)"},
      "roofs": {"type": "array", "items": {"$ref": "#/$defs/roof"}, "description": "the roof level's roofs (kind: roof)"},
      "confirmed": {"$ref": "#/$defs/certainty", "description": "quantities a person measured or confirmed (#362): the truth, never changed without unlock"},
-     "guessed": {"$ref": "#/$defs/certainty", "description": "quantities that are rough estimates (#362): to be corrected when better information appears"}, "provenance": {"$ref": "#/$defs/provenance"},
+     "info": {"$ref": "#/$defs/info"}, "guessed": {"$ref": "#/$defs/certainty", "description": "quantities that are rough estimates (#362): to be corrected when better information appears"}, "provenance": {"$ref": "#/$defs/provenance"},
      "id": {
       "type": "string",
       "description": "any key; the card's floor buttons go bottom to top"
@@ -700,7 +700,7 @@
          ],
          "properties": {
           "confirmed": {"$ref": "#/$defs/certainty", "description": "quantities a person measured or confirmed (#362): the truth, never changed without unlock"},
-          "guessed": {"$ref": "#/$defs/certainty", "description": "quantities that are rough estimates (#362): to be corrected when better information appears"}, "provenance": {"$ref": "#/$defs/provenance"},
+          "info": {"$ref": "#/$defs/info"}, "guessed": {"$ref": "#/$defs/certainty", "description": "quantities that are rough estimates (#362): to be corrected when better information appears"}, "provenance": {"$ref": "#/$defs/provenance"},
           "from": {
            "type": "array",
            "items": {
@@ -795,7 +795,7 @@
             "properties": {
              "ha": {"enum": ["none"], "description": "none: it has no Home Assistant entity or area, so completeness does not count it as missing (#318)"},
              "confirmed": {"$ref": "#/$defs/certainty", "description": "quantities a person measured or confirmed (#362): the truth, never changed without unlock"},
-             "guessed": {"$ref": "#/$defs/certainty", "description": "quantities that are rough estimates (#362): to be corrected when better information appears"}, "provenance": {"$ref": "#/$defs/provenance"},
+             "info": {"$ref": "#/$defs/info"}, "guessed": {"$ref": "#/$defs/certainty", "description": "quantities that are rough estimates (#362): to be corrected when better information appears"}, "provenance": {"$ref": "#/$defs/provenance"},
              "id": {
               "type": "string",
               "pattern": "^[A-Za-z][\\w-]{0,40}$",
@@ -1021,7 +1021,7 @@
        "properties": {
         "ha": {"enum": ["none"], "description": "none: it has no Home Assistant entity or area, so completeness does not count it as missing (#318)"},
         "confirmed": {"$ref": "#/$defs/certainty", "description": "quantities a person measured or confirmed (#362): the truth, never changed without unlock"},
-        "guessed": {"$ref": "#/$defs/certainty", "description": "quantities that are rough estimates (#362): to be corrected when better information appears"}, "provenance": {"$ref": "#/$defs/provenance"},
+        "info": {"$ref": "#/$defs/info"}, "guessed": {"$ref": "#/$defs/certainty", "description": "quantities that are rough estimates (#362): to be corrected when better information appears"}, "provenance": {"$ref": "#/$defs/provenance"},
         "key": {
          "type": "string"
         },
@@ -3059,6 +3059,7 @@
  },
  "additionalProperties": false,
  "$defs": {
+  "info": {"description": "what is written about this part (docs/format.md, Element information): never geometry or a Home Assistant binding", "type": "object", "properties": {"notes": {"type": "string"}, "private": {"type": "boolean", "description": "true: the house handbook leaves out what is written about the part (#329)"}, "properties": {"type": "object"}, "links": {"type": "object"}}},
   "provenance": {"description": "where each quantity's value comes from (#317): quantity -> kind, or {kind, source, date}. Kinds: measured, imported, specified, estimated, calculated, confirmed, live. Does not protect a value; `confirmed` does", "type": "object", "additionalProperties": {"anyOf": [{"enum": ["measured", "imported", "specified", "estimated", "calculated", "confirmed", "live"]}, {"type": "object", "required": ["kind"], "additionalProperties": false, "properties": {"kind": {"enum": ["measured", "imported", "specified", "estimated", "calculated", "confirmed", "live"]}, "source": {"type": "string"}, "date": {"type": "string"}}}]}},
   "certainty": {"description": "how sure the file is of an element's measurements (#362): `all` or a list of quantity names (wall: length, height, thickness, position, angle; opening: width, height, sill, offset; floor: z, height; item: size, position, rot; garden feature: position, width, height; room: size, area)", "anyOf": [{"const": "all"}, {"type": "array", "items": {"enum": ["length", "height", "thickness", "position", "angle", "width", "sill", "offset", "z", "size", "rot", "area"]}}]},
   "installs": {"type": "array", "description": "installation history (#319): the fixture position is the identity; each entry is a device that was in this place. The current binding is the latest confirmed entry without `to`; an element with only `entity` works as before", "items": {"type": "object", "required": ["entity"], "additionalProperties": false, "properties": {"entity": {"type": "string", "description": "the HA entity of this device"}, "device": {"type": "string", "description": "the HA device id or a free name (bulb model)"}, "from": {"anyOf": [{"type": "string", "pattern": "^\\d{4}(-\\d{2}(-\\d{2}([T ][\\d:.]+(Z|[+-][\\d:]+)?)?)?)?$"}, {"type": "integer"}], "description": "installed: YYYY, YYYY-MM or YYYY-MM-DD; absent: not known"}, "to": {"anyOf": [{"type": "string", "pattern": "^(\\d{4}(-\\d{2}(-\\d{2}([T ][\\d:.]+(Z|[+-][\\d:]+)?)?)?)?|unknown)$"}, {"type": "integer"}], "description": "removed or replaced: a date like from, or unknown; absent: still there"}, "note": {"type": "string"}, "confirmed": {"type": "boolean", "description": "false: a replacement waiting for confirmation; live controls and the twin do not use it yet (default true)"}}}},

@@ -3,9 +3,10 @@
 import type { House } from '../core/spec.ts';
 import type { Alternative } from '../core/alternatives.ts';
 import type { Records } from '../core/records.ts';
-import type { Renovation } from '../core/renovation.ts';
+import { loadHouse } from '../core/index.ts';
 import { parseManifest } from '../io/project-format.ts';
-import { SECTION_IDS, type Copy, type SectionId } from '../export/handbook.ts';
+import { SECTION_IDS, type Copy, type RenovationInput, type SectionId } from '../export/handbook.ts';
+import { PICTURE_SIDE, type Picture } from '../export/handbook-files.ts';
 import { handbookBundle, leftOut, type Format } from './handbook-logic.ts';
 import { downloadBytes, type Source } from './files.ts';
 import { recordsFor } from './records-store.ts';
@@ -17,8 +18,26 @@ import { lang, msg, t } from './i18n.ts';
 const KEY = 'home-studio.handbook';
 const NAMES: Record<SectionId, string> = {
   plans: msg('Plans'), rooms: msg('Rooms and finishes'), devices: msg('Devices and lamps'), maintenance: msg('Maintenance'),
-  renovation: msg('Renovation'), electrical: msg('Electrical'), materials: msg('Materials and paint'), photos: msg('Photos'),
+  renovation: msg('Renovation'), electrical: msg('Electrical'), materials: msg('Materials and paint'), costs: msg('Costs'), photos: msg('Photos'),
 };
+
+/** A picture for the PDF: upright, at most PICTURE_SIDE on its longer side, on white, as a fresh JPEG (so without any
+ *  of what the camera wrote). */
+async function recode(bytes: Uint8Array): Promise<Picture> {
+  const bmp = await createImageBitmap(new Blob([bytes as BlobPart]), { imageOrientation: 'from-image' });
+  try {
+    const k = Math.min(1, PICTURE_SIDE / Math.max(bmp.width, bmp.height));
+    const canvas = document.createElement('canvas');
+    canvas.width = Math.max(1, Math.round(bmp.width * k)); canvas.height = Math.max(1, Math.round(bmp.height * k));
+    const g = canvas.getContext('2d')!;
+    g.fillStyle = '#fff'; g.fillRect(0, 0, canvas.width, canvas.height);
+    g.imageSmoothingQuality = 'high';
+    g.drawImage(bmp, 0, 0, canvas.width, canvas.height);
+    const blob = await new Promise<Blob | null>((done) => canvas.toBlob(done, 'image/jpeg', 0.82));
+    if (!blob) throw new Error('no JPEG');
+    return { jpeg: new Uint8Array(await blob.arrayBuffer()), width: canvas.width, height: canvas.height };
+  } finally { bmp.close(); }
+}
 
 /** The address the project's manifest gives, when the house file has none (as the command reads it). */
 async function projectAddress(source: Source | null | undefined): Promise<string | undefined> {
@@ -47,8 +66,10 @@ export function handbookDialog(draft: () => { house: House; raw: any; text?: str
   const contractor = radio('contractor', t('For a contractor'), true), owner = radio('owner', t('For yourself'), false);
   contractor.box.setAttribute('autofocus', '');
   const secret = h('input', { type: 'checkbox', name: 'include-private' }) as HTMLInputElement;
-  const secretRow = h('label', { class: 'sub' }, h('span', {}, t('Include private details: serial numbers, prices, warranty and notes')), secret);
-  const omitted = h('p', { class: 'note left-out' }, t('A contractor copy leaves out: {list}.', { list: leftOut(t) }));
+  const secretRow = h('label', { class: 'sub' }, h('span', {}, t('Include private details: serial numbers, prices, warranty and notes, also what is marked private')), secret);
+  const costs = h('input', { type: 'checkbox', name: 'include-costs' }) as HTMLInputElement;
+  const costsRow = h('label', { class: 'sub' }, h('span', {}, t('Include the cost schedule, with your prices')), costs);
+  const omitted = h('p', { class: 'note left-out' });
   const boxes = SECTION_IDS.map((id) => {
     const box = h('input', { type: 'checkbox', name: 'section', value: id }) as HTMLInputElement;
     box.checked = saved.sections?.includes(id) ?? true;
@@ -63,8 +84,8 @@ export function handbookDialog(draft: () => { house: House; raw: any; text?: str
   const go = h('button', { type: 'submit', class: 'on' }, t('Export')) as HTMLButtonElement;
   const form = h('form', {},
     h('h2', { id: 'handbook-title' }, t('House handbook')),
-    h('p', {}, t('Made from the house as it is now, unsaved changes included.') + (lang === 'en' ? '' : ' ' + t('The handbook itself is written in English.'))),
-    h('fieldset', {}, h('legend', {}, t('Which copy')), contractor.row, owner.row, secretRow, omitted),
+    h('p', {}, t('Made from the house as it is now, unsaved changes included.') + (lang === 'en' ? '' : ' ' + t('The words on the drawings are in English.'))),
+    h('fieldset', {}, h('legend', {}, t('Which copy')), contractor.row, owner.row, secretRow, costsRow, omitted),
     h('fieldset', {}, h('legend', {}, t('Sections')), ...boxes.map((b) => b.row)),
     h('label', {}, t('Format'), format), formatNote,
     status, alert,
@@ -73,8 +94,11 @@ export function handbookDialog(draft: () => { house: House; raw: any; text?: str
 
   const show = () => {
     secretRow.hidden = !owner.box.checked;
-    omitted.hidden = !contractor.box.checked;
-    formatNote.textContent = format.value === 'pdf' ? t('One file with the plans and tables. Photos and manuals are only in the web pages.')
+    costsRow.hidden = omitted.hidden = !contractor.box.checked;
+    // a contractor copy has the cost schedule only by the box of its own
+    for (const b of boxes) if (b.id === 'costs') b.row.hidden = contractor.box.checked;
+    omitted.textContent = t('A contractor copy leaves out: {list}.', { list: leftOut(t, costs.checked) });
+    formatNote.textContent = format.value === 'pdf' ? t('One file with the plans, tables and photos. Manuals are only in the web pages.')
       : t('Unzip and open index.html. Works without a connection.');
   };
   // a changed choice makes the last export's messages stale
@@ -85,11 +109,12 @@ export function handbookDialog(draft: () => { house: House; raw: any; text?: str
   form.onsubmit = async (event) => {
     event.preventDefault();
     stale();
-    const sections = boxes.filter((b) => b.box.checked).map((b) => b.id);
-    if (!sections.length) { alert.textContent = t('Choose at least one section.'); return; }
     const copy: Copy = owner.box.checked ? 'owner' : 'contractor', includePrivate = copy === 'owner' && secret.checked;
+    const chosen = boxes.filter((b) => b.box.checked).map((b) => b.id), withCosts = copy === 'contractor' && costs.checked;
+    const sections = copy === 'owner' ? chosen : SECTION_IDS.filter((id) => (id === 'costs' ? withCosts : chosen.includes(id)));
+    if (!sections.length) { alert.textContent = t('Choose at least one section.'); return; }
     const kind = format.value as Format;
-    try { localStorage.setItem(KEY, JSON.stringify({ sections, format: kind })); } catch { /* private mode */ }
+    try { localStorage.setItem(KEY, JSON.stringify({ sections: chosen, format: kind })); } catch { /* private mode */ }
     go.disabled = true;
     status.append(h('p', {}, t('Making the handbook…')));
     try {
@@ -102,23 +127,27 @@ export function handbookDialog(draft: () => { house: House; raw: any; text?: str
         else if (found) notes.push(t('Notes about your things are not in it: open the house’s folder to include them.'));
       }
       const now = draft();
-      const renovations: { name: string; r: Renovation }[] = [];
-      if (sections.includes('renovation') && source) {
+      const renovations: RenovationInput[] = [];
+      if ((sections.includes('renovation') || sections.includes('costs')) && source) {
         const alts: Alternative[] = await readAlternatives(source).then((r) => r.alts).catch(() => []);
         for (const alt of alts) {
           if (alt.adopted) continue;
           const plan = phasePlan(now.text ?? '', alt);
-          if ('renovation' in plan) renovations.push({ name: alt.name, r: plan.renovation });
+          if ('renovation' in plan) {
+            const after = loadHouse(plan.proposed, { dir: '.', lenient: true });
+            renovations.push({ name: alt.name, r: plan.renovation, proposed: { house: after.house, raw: after.document.raw() }, costs: alt.costs });
+          }
           else notes.push(t('Renovation {name} cannot be shown and is left out.', { name: alt.name }));
         }
       }
       const address = typeof now.raw?._address === 'string' ? now.raw._address : await projectAddress(source);
-      const out = await handbookBundle({ house: now.house, raw: now.raw, records, renovations, sections, copy, format: kind, includePrivate, address,
+      const out = await handbookBundle({ house: now.house, raw: now.raw, records, renovations, sections, copy, format: kind, includePrivate, address, lang, costs: withCosts, recode,
         readFile: source?.readFile ?? (async (p) => { throw new Error(p); }) });
       if (!dialog.isConnected) return;       // closed while it was being made: nothing is saved
       downloadBytes(out.name, out.bytes, out.type);
       const message = t('Exported {name}', { name: out.name });
       if (out.missing.length) notes.push(t('Could not read, so left out: {list}', { list: out.missing.join(', ') }));
+      if (out.failed.length) notes.push(t('Pictures not included, as the handbook says: {list}', { list: out.failed.map((f) => `${f.name} (${f.why})`).join(', ') }));
       if (includePrivate && out.privateLeft.length) notes.push(t('The editor does not read private files, so they are not in it.'));
       if (!notes.length) { dialog.close(); done(message); return; }
       status.replaceChildren(h('p', {}, message), h('ul', {}, ...notes.map((n) => h('li', {}, n))));

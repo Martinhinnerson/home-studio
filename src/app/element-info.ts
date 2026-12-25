@@ -67,6 +67,18 @@ export function infoSection(ed: Editor, path: Path, raw: any, s: Selection | nul
     else if (info.notes !== undefined) d.remove([...root,'notes']);
   });
   details.append(notes);
+  // left out of the house handbook (File > House handbook) unless private details are asked for
+  const secret = document.createElement('label');
+  secret.className = 'note-private';
+  const box = document.createElement('input');
+  box.type = 'checkbox';
+  box.checked = info.private === true;
+  box.onchange = () => ed.edit(d => {
+    if (box.checked) d.set([...root,'private'],true);
+    else if (info.private !== undefined) d.remove([...root,'private']);
+  });
+  secret.append(box, document.createTextNode(t('Private: left out of the house handbook')));
+  details.append(secret);
   for (const kind of ['properties','links']) {
     const links = kind === 'links';
     const entries = info[kind] ?? {};

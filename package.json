@@ -63,6 +63,7 @@
     "test:install-history": "bun test/browser/install-history.ts",
     "test:planting": "bun test/browser/planting.ts",
     "test:path-profile": "bun test/browser/path-profile.ts",
+    "test:path-slope": "bun test/browser/path-slope.ts",
     "test:room-split": "bun test/browser/room-split.ts",
     "test:renovation-view": "bun test/browser/renovation-view.ts",
     "test:dimension": "bun test/browser/dimension.ts",

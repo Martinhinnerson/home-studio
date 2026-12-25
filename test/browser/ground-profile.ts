@@ -204,7 +204,14 @@ try {
       const r = (await p.locator('#ground-profile').boundingBox())!, view = (await p.locator('#viewport').boundingBox())!;
       assert.ok(r.x >= 0 && r.x + r.width <= 390, 'inside the screen');
       assert.ok(r.height <= view.height * 0.6 && r.y - view.y >= view.height * 0.3, `a low sheet, the plan shows: ${JSON.stringify([r, view])}`);
-      const [, y0] = await at(p, 3, -7), [, y1] = await at(p, 3, 12);
+      // the plan glides up from under the panel: read where the line is once it stands still
+      let [, y0] = await at(p, 3, -7), [, y1] = await at(p, 3, 12);
+      for (let i = 0, still = 0; i < 100 && still < 3; i++) {
+        await p.waitForTimeout(100);
+        const [, a] = await at(p, 3, -7), [, b] = await at(p, 3, 12);
+        still = Math.abs(a - y0) + Math.abs(b - y1) < 0.5 ? still + 1 : 0;
+        [y0, y1] = [a, b];
+      }
       assert.ok((y0 + y1) / 2 < r.y && y1 > view.y, `the line shows above the panel: ${[y0, y1, r.y]}`);
       await shot(p, `phone-${dark ? 'dark' : 'light'}`);
       if (!dark) {

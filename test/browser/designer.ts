@@ -88,10 +88,14 @@ try {
 
   // duplicate, rename the copy, move it first
   await page.click('#duplicate');
-  await page.fill('#f-name', 'Bedtime check');
-  // on a busy machine the text may come a moment later, or never: then this says where the keyboard was
-  await page.waitForFunction(() => (window as any).designer.draft.some((v: any) => v.name === 'Bedtime check'), undefined, { timeout: 10000 })
-    .catch(async () => assert.fail('the rename did not reach the draft: ' + await page.evaluate(() => JSON.stringify({ field: (document.querySelector('#f-name') as HTMLInputElement).value, focus: document.activeElement?.outerHTML.slice(0, 80), names: (window as any).designer.draft.map((v: any) => v.name) }))));
+  // a preview that loads just then can take the keyboard between the click and the text, so it is typed again;
+  // a rename that never arrives still fails, and says where the keyboard was
+  let renamed = false;
+  for (let i = 0; i < 4 && !renamed; i++) {
+    await page.fill('#f-name', 'Bedtime check');
+    renamed = await page.waitForFunction(() => (window as any).designer.draft.some((v: any) => v.name === 'Bedtime check'), undefined, { timeout: 5000 }).then(() => true, () => false);
+  }
+  if (!renamed) assert.fail('the rename did not reach the draft: ' + await page.evaluate(() => JSON.stringify({ field: (document.querySelector('#f-name') as HTMLInputElement).value, focus: document.activeElement?.outerHTML.slice(0, 80), names: (window as any).designer.draft.map((v: any) => v.name) })));
   await page.click('#up');
   assert.deepEqual(await page.$$eval('#views li small', (s) => s.map((x) => x.textContent)), ['leaving-home-copy', 'leaving-home']);
 

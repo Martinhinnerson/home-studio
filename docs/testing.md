@@ -52,6 +52,8 @@ Every check that `checkpoint`, `land`, `test:browser` or `test:browser:all` star
 
 ## Browser tests cannot hang (`test/browser/guard.ts`)
 
+No test uses what is saved on this computer: `test/no-home.ts` (preloaded by `bunfig.toml`, and first in the guard) gives every test process an empty config folder and drops `HA_URL` and `HA_TOKEN`, so none can reach the owner's Home Assistant. A test's own temporary folder and a fake Home Assistant on localhost stay.
+
 Every browser test imports `chromium`, `serveEditor` and `track` from `./guard.ts` instead of playwright-core and the server. It adds:
 
 * an **overall deadline**, 120 s (`TEST_DEADLINE_MS`; `deadline(ms)` in a file that needs more);

@@ -174,7 +174,16 @@ async function byHand(width: number, height: number, language: string): Promise<
   await page.waitForFunction(() => (window as any).studio.ed.raw.floors[0].furniture.some((f: any) => f.type === 'sofa'));
   await tool('select');
   await page.evaluate(() => (window as any).studio.ed.select(null));
-  await tap(await at(...((await sofa())!.at.slice(0, 2) as [number, number])));
+  // the view may still be gliding after the sheet changed height: tap where the sofa is once it stands still
+  const spot = async () => at(...((await sofa())!.at.slice(0, 2) as [number, number]));
+  let there = await spot();
+  for (let i = 0, still = 0; i < 100 && still < 3; i++) {
+    await page.waitForTimeout(100);
+    const now = await spot();
+    still = Math.abs(now.x - there.x) + Math.abs(now.y - there.y) < 0.5 ? still + 1 : 0;
+    there = now;
+  }
+  await tap(there);
   await page.waitForFunction(() => (window as any).studio.ed.selection?.kind === 'item');
   await page.locator('#sheet-line').waitFor();
   assert.ok((await page.locator('#sheet-line').textContent())!.length > 3, `${what}: the low sheet names the selection`);

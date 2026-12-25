@@ -47,6 +47,7 @@ const FORBIDDEN: Record<string, string[]> = {
   'private-files': ['rating-plate', 'camera-manual'],
   'private-notes': ['spare bulbs', 'back panel loose'],
   'private-records': ['SN-SECRET', 'CAM-SECRET', '2031-05-01', 'new filter'],
+  costs: ['EUR', 'Costs per room'],
 };
 
 test('every redaction rule has forbidden fixture values, and none reaches the contractor copy', () => {

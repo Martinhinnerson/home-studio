@@ -1,4 +1,5 @@
-// "Shape along its length" (#460): the inspector's side view of a selected path, driveway or road. Distance along it
+// The "Slope" section of a selected path, driveway or road (#380): its length, steepest slope and height difference,
+// a drawing of the ground and the path's line, and "Shape along its length" (#460), the inspector's side view. Distance along it
 // runs sideways and height (or width) upwards, with the ground behind. Points are dragged in the graph or typed in the
 // list; each drag or value is one step of undo. Slopes, the limit and the "too steep" words are those of the health
 // check (geom/path-profile.ts, #380). The logic is in path-shape-logic.ts.
@@ -16,7 +17,7 @@ import { msg, t } from './i18n.ts';
 import { houseNow } from './planting-logic.ts';
 import { ACCENT, marker, polyline } from './overlay.ts';
 import { h } from './panel.ts';
-import { addPoint, clampAt, freeSpot, MIN_WIDTH, lengthIn, partsOf, pointsOf, preview, removePoint, round, setPoint, startShape, valueAt, type Doc, type Mode, type ShapePoint } from './path-shape-logic.ts';
+import { addLanding, addPoint, clampAt, figures, freeSpot, GAP, MIN_WIDTH, newLanding, removeLanding, setLanding, lengthIn, partsOf, pointsOf, preview, removePoint, round, setPoint, startShape, valueAt, type Doc, type Mode, type ShapePoint } from './path-shape-logic.ts';
 
 interface State { uid: string; open: boolean; mode: Mode; sel: number | null }
 const states = new WeakMap<Editor, State>();
@@ -101,13 +102,22 @@ function dataOf(f: SiteFeature, mode: Mode, g: { check?: GroundFn; natural: Grou
 
 const valuesOf = (d: Data) => [...d.line.map((p) => p[1]), ...d.ground.map((p) => p[1]), ...d.points.map((p) => p.value)];
 
-/** The graph's insides (the svg element stays, so a drag keeps its pointer). */
-function drawGraph(svg: SVGSVGElement, d: Data, mode: Mode, sc: Scale, sel: number | null): void {
+let hatches = 0;
+
+/** The graph's insides (the svg element stays, so a drag keeps its pointer). `points`: draw the draggable points. */
+function drawGraph(svg: SVGSVGElement, d: Data, mode: Mode, sc: Scale, sel: number | null, points = true): void {
   const out: SVGElement[] = [];
+  const hatch = svg.dataset.hatch ??= `shape-hatch-${++hatches}`;
+  if (mode === 'height' && d.report.violations.length) {
+    const defs = s_('defs'), pattern = s_('pattern', { id: hatch, width: 6, height: 6, patternUnits: 'userSpaceOnUse', patternTransform: 'rotate(45)' });
+    pattern.append(s_('line', { class: 'hatch', x1: 0, y1: 0, x2: 0, y2: 6 }));
+    defs.append(pattern);
+    out.push(defs);
+  }
   const ticks = [sc.lo, sc.hi, ...(mode === 'height' && sc.lo < 0 && sc.hi > 0 && Math.min(-sc.lo, sc.hi) > (sc.hi - sc.lo) * 0.12 ? [0] : [])];
   for (const v of ticks) {
     out.push(s_('line', { class: 'grid', x1: L, x2: W - R, y1: sc.y(v), y2: sc.y(v) }));
-    out.push(s_('text', { x: L - 4, y: sc.y(v) + 3, 'text-anchor': 'end' }, v.toFixed(1)));
+    out.push(s_('text', { x: L - 4, y: sc.y(v) + 3, 'text-anchor': 'end' }, showLength(v, () => v.toFixed(1))));
   }
   for (const s of [0, sc.length / 2, sc.length]) out.push(s_('text', { x: sc.x(s), y: H - 6, 'text-anchor': s === 0 ? 'start' : s === sc.length ? 'end' : 'middle' }, showLength(s, () => `${round(s, 0.1)} m`)));
   if (d.ground.length) {
@@ -115,21 +125,47 @@ function drawGraph(svg: SVGSVGElement, d: Data, mode: Mode, sc: Scale, sel: numb
     out.push(s_('path', { class: 'ground', d: path(sc, d.ground) }));
   }
   if (mode === 'width') out.push(s_('path', { class: 'soil', d: `${path(sc, d.line)}L${sc.x(sc.length)} ${sc.y(0)}L${sc.x(0)} ${sc.y(0)}Z` }));
+  if (mode === 'height') for (const v of d.report.violations) {
+    const under = d.line.filter(([s]) => s >= v.from - 1e-6 && s <= v.to + 1e-6);
+    out.push(s_('path', { class: 'steep-area', style: `fill: url(#${hatch})`, d: `${path(sc, under)}L${sc.x(v.to)} ${H - B}L${sc.x(v.from)} ${H - B}Z` }));
+  }
   out.push(s_('path', { class: 'way', d: path(sc, d.line) }));
   if (mode === 'height') {
     for (const v of d.report.violations) out.push(s_('path', { class: 'steep', d: path(sc, d.line.filter(([s]) => s >= v.from - 1e-6 && s <= v.to + 1e-6)) }));
     if (d.f.profile) for (const p of partsOf(d.f, d.report)) {
       if (sc.x(p.to) - sc.x(p.from) < 34) continue;
       const mid = (p.from + p.to) / 2, at = d.line.find(([s]) => s >= mid)!;
-      out.push(s_('text', { class: p.tooSteep ? 'slope steep' : 'slope', x: sc.x(mid), y: Math.max(10, sc.y(at[1]) - 7), 'text-anchor': 'middle' }, `${Math.abs(p.slope).toFixed(1)} %`));
+      const word = p.tooSteep && sc.x(p.to) - sc.x(p.from) >= 90 ? ` ${t('too steep')}` : '';
+      out.push(s_('text', { class: p.tooSteep ? 'slope steep' : 'slope', x: sc.x(mid), y: Math.max(10, sc.y(at[1]) - 7), 'text-anchor': 'middle' }, `${Math.abs(p.slope).toFixed(1)} %${word}`));
     }
   }
-  for (const p of d.points) {
+  for (const p of points ? d.points : []) {
     const g = s_('g', { class: p.k === sel ? 'pt on' : 'pt', 'data-point': p.k, transform: `translate(${sc.x(p.s).toFixed(1)} ${sc.y(p.value).toFixed(1)})` });
     g.append(s_('circle', { class: 'hit', r: 13 }), s_('circle', { class: 'dot', r: 5 }));
     out.push(g);
   }
   svg.replaceChildren(...out);
+}
+
+const percent = (v: number) => Math.abs(v).toFixed(1);
+const metres = (v: number) => showLength(v, () => `${fmt(Math.round(v * 100) / 100)} m`);
+const slopeWords = (v: number) => (v > 0.05 ? t('{slope} % uphill', { slope: percent(v) }) : v < -0.05 ? t('{slope} % downhill', { slope: percent(v) }) : t('level|slope'));
+
+/** Length, steepest slope (with "too steep" where it passes the limit) and height difference. */
+function figureList(d: Data): HTMLElement {
+  const f = figures(d.report), steep = d.report.violations.length > 0;
+  const row = (id: string, label: string, value: string, cls = '') => [h('dt', {}, label), h('dd', { 'data-figure': id, class: cls }, value)];
+  return h('dl', { class: 'shape-figures' },
+    ...row('length', t('Length'), metres(f.length)),
+    ...row('steepest', t('Steepest slope'), slopeWords(f.steepest) + (steep ? ' · ' + t('too steep') : ''), steep ? 'steep' : ''),
+    ...row('difference', t('Height difference'), metres(f.difference)));
+}
+
+/** The drawing's text alternative. */
+function described(d: Data): string {
+  const z = d.report.rows.map((r) => r.z), f = figures(d.report), steep = d.report.violations.length;
+  return t('Profile of {name}, {length} long: from {from} at the start to {to} at the end, steepest {slope}.', { name: d.f.name, length: metres(f.length), from: metres(z[0]), to: metres(z[z.length - 1]), slope: slopeWords(f.steepest) })
+    + ' ' + (steep ? t('Stretches steeper than the limit: {n}.', { n: steep }) : '');
 }
 
 /** The section's content for the feature at `at` (site.features[i]), read from the file as it is now (the built
@@ -142,14 +178,29 @@ export function pathShape(ed: Editor, at: Path): HTMLElement | null {
   render();
   return box;
 
+  function keyFor(d: Data): string {
+    const base = t('Line: the way. Shaded: the ground without it. Heights in metres above the garden\'s level.');
+    return d.report.violations.length ? `${base} ${t('Hatched: steeper than the limit.')}` : base;
+  }
+
   function render(): void {
     const heights = f.type !== 'road';
     if (!heights) st.mode = 'width';
     const toggle = h('button', { id: 'shape-toggle', 'aria-expanded': String(st.open) }, st.open ? t('Close the side view') : t('Shape along its length')) as HTMLButtonElement;
     toggle.onclick = () => { st.open = !st.open; st.sel = null; box.replaceChildren(); render(); box.querySelector<HTMLElement>('#shape-toggle')!.focus(); };
-    box.replaceChildren(toggle);
-    if (!st.open) return mark(ed, f, null);
-    const mode = st.mode, g = grounds(site, f), d = dataOf(f, mode, g), length = d.report.length;
+    const g = grounds(site, f), whole = dataOf(f, 'height', g);
+    box.replaceChildren(figureList(whole));
+    if (!st.open) {
+      // closed: the profile to read, without points
+      const still = s_('svg', { viewBox: `0 0 ${W} ${H}`, role: 'img', 'aria-label': described(whole) }) as SVGSVGElement;
+      drawGraph(still, whole, 'height', scaleOf(whole.report.length, valuesOf(whole), 'height'), null, false);
+      box.append(still, h('div', { class: 'sub key' }, keyFor(whole)));
+      if (!heights) box.append(h('div', { class: 'sub' }, t('A road follows the ground: heights cannot be set on it.')));
+      box.append(toggle);
+      return mark(ed, f, null);
+    }
+    box.append(toggle);
+    const mode = st.mode, d = mode === 'height' ? whole : dataOf(f, mode, g), length = d.report.length;
     if (heights) {
       const tabs = h('span', { class: 'seg', role: 'group', 'aria-label': t('What to shape') });
       for (const [m, label] of [['height', t('Heights')], ['width', t('Widths')]] as [Mode, string][]) {
@@ -161,9 +212,9 @@ export function pathShape(ed: Editor, at: Path): HTMLElement | null {
     }
     if (st.sel !== null && !d.points.some((p) => p.k === st.sel)) st.sel = null;
     const sc = scaleOf(length, valuesOf(d), mode);
-    const svg = s_('svg', { viewBox: `0 0 ${W} ${H}`, role: 'img', 'aria-label': mode === 'height' ? t('Side view: height along its length. The points are listed below.') : t('Width along its length. The points are listed below.') }) as SVGSVGElement;
+    const svg = s_('svg', { viewBox: `0 0 ${W} ${H}`, role: 'img', 'aria-label': mode === 'height' ? `${described(d)} ${t('The points are listed below.')}` : t('Width along its length. The points are listed below.') }) as SVGSVGElement;
     drawGraph(svg, d, mode, sc, st.sel);
-    box.append(svg, h('div', { class: 'sub key' }, mode === 'height' ? t('Line: the way. Shaded: the ground without it. Heights in metres above the garden\'s level.') : t('Width in metres along its length.')));
+    box.append(svg, h('div', { class: 'sub key' }, mode === 'height' ? keyFor(d) : t('Width in metres along its length.')));
     if (mode === 'height' && !site.terrain) box.append(h('div', { class: 'sub' }, t('This plot has no terrain, so the 3D view keeps the way flat. The heights are still saved and checked.')));
 
     const change = (fn: (doc: Doc) => void) => ed.edit((doc) => { fn(doc); doc.house(); });
@@ -272,12 +323,39 @@ export function pathShape(ed: Editor, at: Path): HTMLElement | null {
       box.append(list, h('div', { class: 'shape-actions' }, more, clear));
     }
 
+    // ---- landings: flat stretches ----
+    if (mode === 'height' && f.profile) {
+      const list = h('ol', { class: 'shape-points shape-landings' });
+      f.profile.landings.forEach((l, k) => {
+        const n = k + 1;
+        const field = (key: 'at' | 'length' | 'z', label: string, value: number | undefined, rule: { min?: number; max?: number; required?: boolean; placeholder?: string }) => {
+          const fl = numberField({
+            id: `shape-landing-${key}-${k}`, label: t('Landing {n}: {what}', { n, what: label }), value: value === undefined ? '' : fmt(round(value, 0.001)), unit: 'm', ambiguousAbove: 1000, ...rule,
+            commit: (v) => editRefusal(ed, change((doc) => setLanding(doc, at, k, key, v))),
+          });
+          return h('label', {}, h('span', {}, label), ...fl.nodes);
+        };
+        const del = h('button', { id: `shape-landing-remove-${k}`, title: t('Remove this landing'), 'aria-label': t('Remove landing {n}', { n }) }, '×') as HTMLButtonElement;
+        del.onclick = () => change((doc) => removeLanding(doc, at, f, k));
+        const end = lengthIn(length);
+        list.append(h('li', { class: 'shape-point' },
+          field('at', t('Along'), l.at, { min: 0, max: round(Math.max(0, end - l.length), 0.001), required: true }),
+          field('length', t('Length'), l.length, { min: GAP, max: round(Math.max(GAP, end - l.at), 0.001), required: true }),
+          field('z', t('Height'), l.z, { placeholder: t('auto') }), del));
+      });
+      const more = h('button', { id: 'shape-landing-add' }, t('Add a landing')) as HTMLButtonElement;
+      more.onclick = () => change((doc) => addLanding(doc, at, f, newLanding(f)));
+      box.append(h('h5', {}, t('Landings')), f.profile.landings.length ? list : h('div', { class: 'sub' }, t('No landings. A landing is a flat stretch.')), more);
+    }
+
     // ---- each part's slope, and the limit ----
     if (mode === 'height' && f.profile) {
       const parts = h('ul', { class: 'shape-parts', 'aria-label': t('Slope of each part') });
-      for (const p of partsOf(f, report)) parts.append(h('li', { class: p.tooSteep ? 'steep' : '' },
-        t(p.slope > 0.05 ? msg('{from}–{to} m: {slope} % uphill') : p.slope < -0.05 ? msg('{from}–{to} m: {slope} % downhill') : msg('{from}–{to} m: level'), { from: round(p.from, 0.1), to: round(p.to, 0.1), slope: Math.abs(p.slope).toFixed(1) })
-        + (p.tooSteep ? ' · ' + t('too steep') : '')));
+      for (const p of partsOf(f, report)) {
+        const from = round(p.from, 0.1), to = round(p.to, 0.1);
+        const text = t(p.slope > 0.05 ? msg('{from}–{to} m: {slope} % uphill') : p.slope < -0.05 ? msg('{from}–{to} m: {slope} % downhill') : msg('{from}–{to} m: level'), { from: displayUnits() === 'm' ? from : showLength(from), to, slope: Math.abs(p.slope).toFixed(1) });
+        parts.append(h('li', { class: p.tooSteep ? 'steep' : '' }, saidIn(text, [[to, to]]) + (p.tooSteep ? ' · ' + t('too steep') : '')));
+      }
       const limit = numberField({
         id: 'shape-limit', label: t('Steepest allowed'), value: report.maxSlope === null ? '' : String(report.maxSlope), unit: '%', min: 0.1, placeholder: t('no limit'),
         commit: (v) => editRefusal(ed, change((doc) => { if (v !== null) doc.set([...at, 'profile', 'max_slope'], v); else if (report.maxSlope !== null) doc.remove([...at, 'profile', 'max_slope']); })),

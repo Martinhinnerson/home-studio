@@ -15,7 +15,8 @@ import { buildings, mainFloors } from '../core/outbuild.ts';
 import { rampCuts } from './outbuild.ts';
 import { rectRing, ringToSite } from '../core/frame.ts';
 import { groundAt, solveTerrain, type TerrainGrid } from './terrain.ts';
-import { centreLine, widthAt } from './path-profile.ts';
+import { centreLine } from './path-profile.ts';
+import { widened, widthQuads } from './path-outline.ts';
 import { drape, highestUnder, lowestOnOutline, meshAt } from './terrain-drape.ts';
 import {
   type P, areaMinus, between, ccw, fillet, inside, lengthOf, mitres, pointAt, runs, stripQuads,
@@ -41,13 +42,17 @@ export function shapeOf(f: SiteFeature): P[] {
   return fillet(f.points as P[], f.radius, f.closed);
 }
 
-/** The ground a feature covers, as polygons (a line: a quad per segment). */
+export { widthSides } from './path-outline.ts';
+
+/** The ground a feature covers, as polygons (a line: a quad per segment; where its width varies, per piece of its outline). */
 export function footprint(f: SiteFeature): P[][] {
   const pts = shapeOf(f);
   if (f.shape === 'area') {
     if (f.type === 'water' || f.type === 'pool') return [ccw(fillet(f.points as P[], Math.max(f.radius, 0), true))];
     return [pts];
   }
+  const varying = widthQuads(f);
+  if (varying) return varying;
   const w = f.type === 'wall' && f.rim ? (f.width ?? 0) + 0.06 : f.width ?? 0;
   return stripQuads(pts, w, f.closed);
 }
@@ -312,29 +317,6 @@ function face(mesh: Mesh, pts: V3[], want: V3, m: Material): void {
 const sweepLine = sweep;
 
 const rectProfile = (u0: number, u1: number, z0: number, z1: number): [number, number][] => [[u0, z0], [u1, z0], [u1, z1], [u0, z1]];
-
-/** The line with a point at least every half metre, and how much further out each side lies there than at the feature's own width (#380). */
-function widened(f: SiteFeature, line: P[]): { line: P[]; du: number[] } {
-  const ring = f.closed ? [...line, line[0]] : line, pts: P[] = [], cum: number[] = [];
-  let s = 0;
-  for (let i = 0; i < ring.length - 1; i++) {
-    const a = ring[i], b = ring[i + 1], l = Math.hypot(b[0] - a[0], b[1] - a[1]), k = Math.max(1, Math.ceil(l / 0.5));
-    for (let j = 0; j < k; j++) { pts.push([a[0] + ((b[0] - a[0]) * j) / k, a[1] + ((b[1] - a[1]) * j) / k]); cum.push(s + (l * j) / k); }
-    s += l;
-  }
-  if (!f.closed) { pts.push(ring[ring.length - 1]); cum.push(s); }
-  const cl = centreLine(f);
-  return { line: pts, du: cum.map((c) => (widthAt(f, cl, c) - (f.width ?? 0)) / 2) };
-}
-
-/** The two edges of a path whose width varies along it (#380), at the points the model sweeps: the plan draws
- *  this outline (#463). Null when the feature has one width. `closed` features give two rings. */
-export function widthSides(f: SiteFeature): { left: P[]; right: P[] } | null {
-  if (!f.widths?.length) return null;
-  const { line, du } = widened(f, shapeOf(f)), mit = mitres(line, f.closed), half = (f.width ?? 0) / 2;
-  const side = (k: 1 | -1): P[] => line.map((p, i) => [p[0] + mit[i][0] * k * (half + du[i]), p[1] + mit[i][1] * k * (half + du[i])]);
-  return { left: side(1), right: side(-1) };
-}
 
 /** A box along a short line from a to b (a post, a picket, a step). */
 function obox(mesh: Mesh, a: P, b: P, u0: number, u1: number, z0: number, z1: number, m: Material, top?: Material): void {

@@ -474,7 +474,7 @@ Code: `src/core/solar.ts` (NOAA position, sunrise/sunset, time zones), `src/core
 A `path` or `driveway` may carry a vertical profile: `profile: {stations: [{at: 0, z: 0}, {at: 12, z: 0.9}, {point: 3, z: 1.2}], max_slope: 8, landings: [{at: 12, length: 1.5}]}`.
 `at` is metres along the centre line (bends and rounded corners count along the curve), `point` an index of `points`; `z` is the height above `site.grade`, linear between stations; a landing is a flat stretch (z defaults to the profile's there); `max_slope` is in percent.
 `bun src/cli/main.ts query <house.yaml> profile <path id|name> [--step 1] [--json]` prints chainage, z, slope % and violations (rows at every `--step` m and at each station, landing and point). Outside the first and last station the path follows the solved terrain.
-With `site.terrain` the graded stretch is also a ground control (the centre line and both edges, so the ground is level across the path) and the terrain meets it with side slopes. Edit with `feature.add` / `feature.set` (`profile`, `widths`; `profile: null` removes it; one undo each). `profile.runout` (m, default 3 in the report): past the first/last station the path eases from the end height onto the ground, so the end is not a step or a false max_slope violation; with terrain the solver already blends the ground, so a terrain run-out is opt-in (`runout` > 0 adds easing controls). `widths: [{at|point, width}]` (path, driveway, road) varies the width along the line, linear between stations (the 3D mesh and kerb strips follow; the plan outline and footprint keep the constant width for now). `health` warns `path-too-steep` per path with each stretch and the slope found. In the editor: the inspector's "Shape along its length" (side view and list of points, #460; `src/app/panel-path-shape.ts`); landings are shown in the line but edited in the file or by command. Not yet: cross-slope, retaining walls generated beside a path. Code: `src/geom/path-profile.ts`.
+With `site.terrain` the graded stretch is also a ground control (the centre line and both edges, so the ground is level across the path) and the terrain meets it with side slopes. Edit with `feature.add` / `feature.set` (`profile`, `widths`; `profile: null` removes it; one undo each). `profile.runout` (m, default 3 in the report): past the first/last station the path eases from the end height onto the ground, so the end is not a step or a false max_slope violation; with terrain the solver already blends the ground, so a terrain run-out is opt-in (`runout` > 0 adds easing controls). `widths: [{at|point, width}]` (path, driveway, road) varies the width along the line, linear between stations (the 3D mesh, kerb strips, plan, drawings, DXF, picking, footprint, cut and fill zones and suggested retaining walls all follow: `src/geom/path-outline.ts`). `health` warns `path-too-steep` per path with each stretch and the slope found. In the editor: the inspector's Slope section (figures and profile; "Shape along its length" for the draggable side view, stations, landings and the limit, #460) and width handles on the plan (`src/app/panel-path-shape.ts`, `tool-path-width.ts`). The editor writes the same keys entry by entry, so comments stay. Not yet: cross-slope, retaining walls generated beside a path. Code: `src/geom/path-profile.ts`.
 
 ## Spatial audio (`audio`, Q3 #325, first slice)
 
@@ -587,24 +587,43 @@ Not yet: editor UI, MCP exposure, stacking alternatives, ids for site features a
 
 `quantities house.yaml [--room R]... [--alternative A[,B]] [--shopping] [--json|--csv]` measures per room: floor area per flooring material, wall area per finish material (openings cut out; paint as litres when a `coverage` is known), ceiling area, skirting length (not across doors) and furniture/devices/lamps by type, and prices them from the optional top-level `prices:` (format.md, Prices: unit, waste per cent, pack size, paint coverage/coats). `--shopping` sums over the chosen rooms, adds waste and rounds up to whole packs. `--alternative` prices an alternative as it was made with its own `prices:`; several names (`base,a,b`) give one report each, which makes variants easy to compare. Areas and lengths follow `--display-units`; prices and pack sizes stay in the units of `prices:`. A material with no entry shows its quantity only; set prices with a plain edit of `prices:` (`edit` ops on the top-level key). `alt compare --costs` stays the quick whole-house estimate; this is the per-room takeoff.
 
-## House handbook (`handbook`, Q7 #329, first slice)
-`hs handbook <house> -o DIR [--pdf f.pdf] [--copy owner|contractor] [--sections plans,rooms,devices,maintenance,renovation,electrical,materials,photos] [--address TEXT]`
+## House handbook (`handbook`, Q7 #329)
+`hs handbook <house> -o DIR [--pdf f.pdf] [--copy owner|contractor] [--sections plans,rooms,devices,maintenance,renovation,electrical,materials,costs,photos] [--address TEXT] [--lang en|sv] [--include-private] [--costs]`
 writes an offline HTML folder (index.html, a page per section, `style.css`, `assets/`; relative links only, nothing
 loaded from the network, opens from file://) and one PDF (pdf.ts; A4 text pages, wide tables landscape, plans as
-their own pages; photos only in the HTML). Content: cover (name; address from `--address`, the house's `_address` or
+their own pages; photos on A4 pages). Content: cover (name; address from `--address`, the house's `_address` or
 project.yaml `address`, and `site.geo`, owner copy only), the drawing set's floor and site plans and the `sheets:`,
 rooms with finish and every wall face's finish, paint and bands, devices and lamps per room (model and manuals from
 the records sidecar, installed date from `installs`), maintenance (install history; records' service, warranty,
 spares), each unadopted alternative as a renovation (totals, tables, demolition/proposed plans), circuits, points
 and electrical plans, materials with paint, and pictures the house file names (`_photo: assets/...`, the underlay)
-plus, owner only, records' photos. `--copy contractor` runs `redact()` (src/export/handbook.ts `CONTRACTOR_RULES`):
-location, people, HA entity ids, network (IP, MAC, host), codes (code/pin/password keys), security devices (alarm,
-camera, lock: kept as "security device" and its room), private/ files, free-text notes, and record fields outside
-`exportFilter`; then `TEXT_SCRUB` replaces any entity id, IPv4 or MAC left in any text or plan SVG. The cover lists
-what each rule removed. Not yet: photos in the PDF, per-note privacy marks (every note is dropped), cost schedules.
+plus, owner only, records' photos. The `costs` section is `quantities` (#587) with the house file's own `prices:`:
+a total as measured and in whole packs, a table per room, every line without a price and why, and for each renovation
+the change at those prices and at the rates written in the alternative (`costs:`). No price is made up.
+
+`--copy contractor` runs `redact()` (src/export/handbook.ts `CONTRACTOR_RULES`): location, people, HA entity ids,
+network (IP, MAC, host), codes (code/pin/password keys), security devices (alarm, camera, lock: kept as "security
+device" and its room), private/ files, free-text notes, record fields outside `exportFilter`, and the cost schedule
+(`--costs` puts that one back); then `TEXT_SCRUB` replaces any entity id, IPv4 or MAC left in any text or plan SVG.
+The cover lists what each rule removed.
+
+**Private marks**: a record has `private: true` (`hs records <house> set <id> private=true`; the inventory form's "Keep
+everything about this private"). What is written on a part of the house has `info.private: true` (docs/format.md, Element
+information): the box under the note in the inspector, or `{"op":"note.set","id":"boiler","text":"...","private":true}`
+with `hs edit`. It hides that part's note, its `note` keys and its install notes, not the part itself. Marked things are
+never in a contractor copy, and in the owner copy only with `--include-private`.
+
+**Pictures**: neither format carries a picture's position, time or camera data. The web pages hold the pictures
+without metadata; the PDF holds them upright, at most 1600 px on the longer side, re-encoded as JPEG, two abreast with
+captions. One that cannot be included (missing, outside the project, private, unreadable, HEIC/TIFF) is listed in the
+handbook with why, and printed by the command. The command cannot put a WebP picture in a PDF (the editor can).
+
+**Language**: `--lang en|sv` (default en). Names from the house stay as written; the words on the drawings are English.
+
 In the editor: File > House handbook... makes the same handbook in the page from the house as it is now (unsaved
-changes included), as one PDF or a zip of the HTML pages; the contractor copy is preselected. It never reads private/
-files, so an owner copy with private details lists them by name only (use the command to include them).
+changes included), as one PDF or a zip of the HTML pages, in the editor's language; the contractor copy is preselected,
+with its own box for the cost schedule. It never reads private/ files, so an owner copy with private details lists them
+by name only (use the command to include them).
 
 ## A read-only 3D view to send (`share`, #631)
 `hs share <house> --out DIR [--single-file] [--name TEXT]` writes the shared viewer and the model as a page with no editing, no Home Assistant and no requests: `DIR/index.html`, `house.js`, `share.js`, or with `--single-file` one `DIR/<name>-view.html` (or the file, when `--out` ends in `.html`). Both open from disk and from any web server. It has a floor picker, saved views, turning and zooming, whole walls on or off and walking; English or Swedish by the browser. It prints the size and warns above 25 MB. A folder that is not empty and not an earlier share is refused, and no file that share did not write is written over.

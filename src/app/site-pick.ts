@@ -6,6 +6,7 @@
 
 import type { House, SiteFeature } from '../core/spec.ts';
 import { itemFootprint, lawnPieces } from '../geom/site-features.ts';
+import { widthQuads } from '../geom/path-outline.ts';
 import { FEATURE_ORDER } from './plan-site.ts';
 
 type P = [number, number];
@@ -36,6 +37,8 @@ export function sitePick(house: House, p: P, tol: number): string | null {
   (house.site.features ?? []).forEach((f, i) => {
     const pts = f.points as P[];
     if (f.shape === 'area') { add(f.uid, 2, polyDist(p, pts), (FEATURE_ORDER[f.type] ?? 5) * 1e4 + i, f.type === 'lawn' ? f : undefined); return; }
+    const varying = widthQuads(f);                                    // a width that varies along it: its real outline
+    if (varying) { add(f.uid, 0, Math.min(...varying.map((q) => polyDist(p, q as P[])))); return; }
     let d = Infinity;
     const n = f.closed ? pts.length : pts.length - 1;
     for (let k = 0; k < n; k++) d = Math.min(d, segDist(p, pts[k], pts[(k + 1) % pts.length]));

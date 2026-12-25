@@ -1375,11 +1375,12 @@ Every wall, door, room, stair and movable thing in the built model knows where i
 
 ### Element information
 
-A floor, room, opening (including a door or window) or movable item may carry an optional `info` mapping. The editor stores notes as text, properties as named text values and links as named HTTP or HTTPS addresses. These annotations do not create Home Assistant bindings or change geometry.
+A floor, room, wall, opening (including a door or window) or movable item may carry an optional `info` mapping. The editor stores notes as text, properties as named text values and links as named HTTP or HTTPS addresses. `private: true` marks what is written about the part as private: the house handbook leaves its notes (and the part's `note` keys and install notes) out of a contractor copy always, and out of the owner's copy unless private details are asked for. These annotations do not create Home Assistant bindings or change geometry.
 
 ```yaml
 info:
   notes: Keep the spare hinges.
+  private: true
   properties: {Maker: Example, Model: "0042"}
   links: {Manual: "https://example.org/manual"}
 ```

@@ -3,6 +3,7 @@
 // than a limit, and proposes a #160 retaining wall (`retain: {upper, lower}`) along each run, offset slightly outward.
 // Each suggestion carries its height profile and a check at both ends. Insertion is `suggestionCommands`: ordinary
 // `feature.add` ops, so it goes through the edit/undo system and the caller decides which suggestions to accept.
+import { widthSides } from './path-outline.ts';
 import { lenRaw, lenText } from '../core/display-units.ts';
 import type { House, P2, Retain, SiteFeature } from '../core/spec.ts';
 import { groundAt, segInBox, solveTerrain, type TerrainGrid } from './terrain.ts';
@@ -93,10 +94,10 @@ function sources(house: House, grid: TerrainGrid): Source[] {
   }
   for (const f of house.site.features ?? []) {
     if ((f.type !== 'path' && f.type !== 'driveway') || !f.profile || f.points.length < 2) continue;
-    const w = (f.width ?? 1) / 2;
+    const w = (f.width ?? 1) / 2, varying = widthSides(f), ring = (p: P2[]) => (f.closed ? [...p, p[0]] : p);
     // each edge, walked with the path on its left: the right edge forwards, the left edge backwards
-    out.push({ id: `${f.uid}:right`, name: `${f.name || f.uid} (right edge)`, kind: 'path', pts: offsetLine(f.points, -w), closed: false });
-    out.push({ id: `${f.uid}:left`, name: `${f.name || f.uid} (left edge)`, kind: 'path', pts: offsetLine(f.points, w).reverse(), closed: false });
+    out.push({ id: `${f.uid}:right`, name: `${f.name || f.uid} (right edge)`, kind: 'path', pts: varying ? ring(varying.right as P2[]) : offsetLine(f.points, -w), closed: false });
+    out.push({ id: `${f.uid}:left`, name: `${f.name || f.uid} (left edge)`, kind: 'path', pts: (varying ? ring(varying.left as P2[]) : offsetLine(f.points, w)).reverse(), closed: false });
   }
   for (const f of house.site.features ?? []) {
     if ((f.type !== 'deck' && f.type !== 'terrace') || f.level || f.points.length < 3) continue;

@@ -8,6 +8,7 @@
 //     registered with `track()`, and exits 1. SIGINT and SIGTERM do the same cleanup.
 // Servers (Bun.serve, serveEditor, the fake HA) are registered with `track(server)`; `serveEditor` here is
 // the same function, already tracked.
+import '../no-home.ts';      // first: never the Home Assistant or settings saved on this computer
 import type { Browser, BrowserContext, LaunchOptions, Page } from 'playwright-core';
 import { closeChrome, launchChrome, terminateChromeSync } from '../../src/cli/chrome.ts';
 import { serveEditor as serve } from '../../src/app/server.ts';

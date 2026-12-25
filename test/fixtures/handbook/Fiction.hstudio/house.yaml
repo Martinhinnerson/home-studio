@@ -50,8 +50,8 @@ floors:
         electrical:
           - {id: sw-kitchen, type: switch, offset: 2.3, side: e, dimmer: true}
     rooms:
-      - {key: living, name: Living room, rects: [[0, 0, 5, 6]], floor: wood_floor}
-      - {key: kitchen, name: Kitchen, rects: [[5, 0, 8, 6]], floor: floor_tiles}
+      - {key: living, name: Living room, rects: [[0, 0, 5, 6]], floor: wood_floor, info: {notes: Keep the spare floor boards dry.}}
+      - {key: kitchen, name: Kitchen, rects: [[5, 0, 8, 6]], floor: floor_tiles, info: {notes: "Spare key behind the drawer, Robin knows", private: true}}
     devices:
       - {id: boiler, type: box, kind: running, name: Boiler, entity: binary_sensor.boiler_running, at: [7.4, 5.4], size: [0.5, 0.4, 0.8], _photo: assets/photos/boiler.png, _note: "back panel loose, ask Robin"}
       - {id: router, type: box, kind: meter, name: Router, entity: sensor.router_uptime, at: [0.4, 5.6], size: [0.3, 0.2, 0.1], _ip: 10.0.0.77, _mac: "aa:bb:cc:11:22:33"}
@@ -66,6 +66,11 @@ floors:
           - {entity: light.living_old, to: 2026-03-02}
           - {entity: light.living_ceiling, device: Example E27 bulb, from: 2026-03-02, note: "private: spare bulbs in the attic"}
       - {entity: light.kitchen_spots, kind: spots, points: [[6.0, 2.0], [7.0, 2.0], [6.0, 4.0], [7.0, 4.0]]}
+prices:
+  currency: EUR
+  materials:
+    wood_floor: {price: 41, unit: m2, waste: 10, pack: 2.2}
+    sage: {name: Quiet Sage paint, price: 23, unit: l, coverage: 10, pack: 3}
 circuits:
   - {id: W1, name: Living room, fuse: 10, rcd: true, phase: L1, points: [o-sofa, o-hall], lamps: [living], switches: {sw-hall: [living]}}
   - {id: W2, name: Kitchen, fuse: 16, rcd: true, phase: L2, points: [o-kitchen1, th-kitchen, sw-kitchen], lamps: [light.kitchen_spots], switches: {sw-kitchen: [kitchen_spots]}}

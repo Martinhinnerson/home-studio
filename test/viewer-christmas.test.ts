@@ -47,3 +47,19 @@ describe('Advent stars and candles', () => {
     expect(hang(view())._stars).toBeNull();
   });
 });
+
+describe('Light from the windows on the ground (#648)', () => {
+  const spill = (over: Record<string, unknown> = {}) => (HouseCore.prototype as any)._windowSpill.call({
+    _site: { footprint: { x0: 0, x1: 8, z0: -4.2, z1: 0 }, ground: () => 0 }, _floors: { ground: {} }, _twin: { elements: [win('window:a')] }, ...over });
+  test('a host without the information panel has the twin\'s windows, out from the wall', () => {
+    const [w, ...more] = spill({ _elementRequests: true });
+    expect(more).toEqual([]);
+    expect(w.floor).toBe('ground');
+    expect(w.at.z).toBeLessThan(-4.2);               // north of the house, on the ground
+  });
+  test('the card: its panel\'s windows, none before it has loaded', () => {
+    expect(spill()).toEqual([]);
+    expect(spill({ _info: { els: new Map([['b', win('window:b')]]) } })).toHaveLength(1);
+    expect(spill({ _info: {} })).toEqual([]);
+  });
+});

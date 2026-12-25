@@ -20,6 +20,7 @@ import { dist, project, r3, snapGrid, type P } from './snap.ts';
 import { optionBar } from './option-bar.ts';
 import { onAxis, Tool } from './tool-base.ts';
 import { sitePick } from './site-pick.ts';
+import { WidthHandles } from './tool-path-width.ts';
 import { hasTerrain, suggestRetaining } from './tool-retaining.ts';
 import * as THREE from 'three';
 import { t } from './i18n.ts';
@@ -97,6 +98,8 @@ export class SiteTool extends Tool {
   /** #196: Redraw is armed (the next drag sketches the selected feature's new points) or sketching; and the bar's refresh. */
   private redraw = false;
   private redrawing = false;
+  /** #380: the width handles of a selected path, driveway or road, made when the tool is first used. */
+  private widths: WidthHandles | null = null;
   private barSync: (() => void) | null = null;
   /** #196: the uid of the feature this tool has just drawn and selected: the chips keep choosing the next type
    *  (not retyping it) until the user picks a feature themselves (any later selection change clears it). */
@@ -191,10 +194,21 @@ export class SiteTool extends Tool {
     sync();
   }
 
-  activate(): void { super.activate(); this.live = true; this.handles(); }
+  activate(): void {
+    super.activate();
+    this.live = true;
+    if (this.kind === 'paths') this.widths ??= new WidthHandles(this.ed, () => this.live && !this.pts.length && !this.redraw);
+    this.handles();
+    this.ed.vp.requestRender?.();
+  }
+
+  /** The pointer is on a width handle (the Select tool asks for its cursor). */
+  hovering(ev: PointerEvent): boolean { return !!this.widths?.hovering(ev); }
 
   deactivate(): void {
     this.live = false;
+    this.widths?.cancel();
+    this.ed.vp.requestRender?.();
     this.redraw = this.redrawing = false;
     this.barSync = null;
     this.pts = [];
@@ -207,6 +221,7 @@ export class SiteTool extends Tool {
   }
 
   cancel(): void {
+    this.widths?.cancel();
     this.redraw = this.redrawing = false;
     this.barSync?.();
     this.grab = null;
@@ -325,6 +340,7 @@ export class SiteTool extends Tool {
   // ---- drawing -----------------------------------------------------------------------------------
 
   hover(ev: PointerEvent): void {
+    if (this.widths?.hovering(ev)) return;
     this.ov.track(ev);
     const p = this.axis(this.point(ev), ev, this.pts.at(-1));
     this.cursor = p;
@@ -345,6 +361,7 @@ export class SiteTool extends Tool {
 
   down(ev: PointerEvent): boolean {
     if (this.pts.length) return false;
+    if (this.widths?.down(ev)) return true;
     if (ev.altKey) {      // Alt on the selected feature edits its points (click); else it draws without snapping
       const f = this.picked();
       if (this.move || this.mode === 'points' || (f && (this.handleAt(f, ev) >= 0 || this.segmentAt(f, ev)))) return false;
@@ -397,6 +414,7 @@ export class SiteTool extends Tool {
   }
 
   drag(ev: PointerEvent): void {
+    if (this.widths?.dragging) return this.widths.drag(ev);
     if (this.sketch) {
       const p = this.vp.sitePoint(ev, this.ed.house?.site);
       if (p) this.sketch.push([p[0], p[1]]);
@@ -441,6 +459,7 @@ export class SiteTool extends Tool {
   private pointsCommand(f: { index: number }, points: P[]): EditCommand { return { op: 'feature.set', feature: `site.features[${f.index}]`, points } as EditCommand; }
 
   up(ev: PointerEvent, moved: boolean): void {
+    if (this.widths?.dragging) return this.widths.up(ev, moved);
     if (this.sketch || this.rect) return this.endShape(moved, ev.altKey);
     const g = this.grab, f = this.picked(), body = this.body;
     this.grab = null;
@@ -481,6 +500,7 @@ export class SiteTool extends Tool {
   key(e: KeyboardEvent): boolean {
     if (e.key === 'Enter' && this.pts.length) { this.finish(); return true; }
     if (e.key === 'Escape' && this.redraw) { this.redraw = this.redrawing = false; this.sketch = null; this.ov.clear('site-sketch'); this.barSync?.(); return true; }
+    if (e.key === 'Escape' && this.widths?.dragging) { this.widths.cancel(); return true; }
     if (e.key === 'Escape' && (this.pts.length || this.grab)) { this.pts = []; this.grab = null; this.ov.clear('site-'); this.handles(); return true; }
     if (e.key === 'Backspace' && this.pts.length) { this.pts.pop(); this.preview(); this.handles(); return true; }
     return false;

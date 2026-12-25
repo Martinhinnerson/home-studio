@@ -25,7 +25,8 @@ process.env.HA_TOKEN = FAKE_TOKEN;
 const dir = join(temp, 'house');
 cpSync(join(import.meta.dir, '../fixtures/editor'), dir, { recursive: true });
 const house = (await Bun.file(join(dir, 'house.yaml')).text())
-  .replace('site: {ground: false}', 'site:\n  # the plot\n  plot: [-6, -5, 14, 11]\n  context: house.context.geojson');
+  .replace('site: {ground: false}', 'site:\n  # the plot\n  plot: [-6, -5, 14, 11]\n  context: house.context.geojson')
+  .replace('{from: [0, 0], to: [6, 0]}', '{from: [0, 0], to: [6, 0], openings: [{type: window, offset: 1, width: 1.6, sill: 0.9, head: 2.1}]}');
 writeFileSync(join(dir, 'house.yaml'), house);
 const ring = (lat: number, lon: number) => [[lon, lat], [lon + 0.00018, lat], [lon + 0.00018, lat + 0.00009], [lon, lat + 0.00009], [lon, lat]];
 writeFileSync(join(dir, 'house.context.geojson'), JSON.stringify({ type: 'FeatureCollection', features: [[59.32535, 18.0708], [59.3248, 18.0712]]
@@ -175,6 +176,28 @@ try {
     (window as any).studio.render.viewer?.core._scene?.traverse((o: any) => { if (o.name === 'Neighbours') n++; });
     return n === 0 && !document.querySelector('.render-msg:not([hidden])');
   }, null, { timeout: 90000, polling: 250 });
+
+  // Christmas decorations (#648): off until switched on, seen after dark in Advent; lit windows light the ground
+  const night = () => page.evaluate(() => {
+    const r = (window as any).studio.render, c = r.viewer.core;
+    r.sim.update({ date: '2026-12-12', minutes: 18 * 60 });
+    r.viewer.setFloor('outdoor');
+    c._lightSky(); c._yardGlow();
+    return { stars: !!c._stars?.group.visible, eaves: !!c._eave?.on, windows: c._windowSpill().length };
+  });
+  const xmas = page.locator('[data-surround=christmas]');
+  assert.equal(await xmas.isChecked(), false);
+  const plain = await night();
+  assert.deepEqual([plain.stars, plain.eaves], [false, false], 'off by default');
+  assert.ok(plain.windows > 0, 'the windows can light the ground');
+  await xmas.click();
+  await rendered(page);
+  await page.waitForFunction(() => (window as any).studio.render.viewer?.core._config.advent_stars === true, null, { timeout: 90000, polling: 250 });
+  assert.deepEqual([(await night()).stars, (await night()).eaves], [true, true]);
+  await page.waitForTimeout(1500);
+  await shot(page, 'render-christmas');
+  await xmas.click();
+  await rendered(page);
 
   // remembered in this browser; off again asks for nothing more
   await page.reload();

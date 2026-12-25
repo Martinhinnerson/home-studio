@@ -17,13 +17,13 @@ export const standingOf = (a: Pick<Alternative, 'status' | 'adopted'>): Standing
   a.adopted || a.status === 'done' ? 'built' : a.status ?? 'idea';
 export const undecided = (s: Standing): boolean => s === 'idea' || s === 'proposed';
 
-export type PhasePlan = { renovation: Renovation } | { conflicts: string[] } | { error: string };
+export type PhasePlan = { renovation: Renovation; proposed: string } | { conflicts: string[] } | { error: string };
 /** The house as open (`existing`) and with the alternative taken onto it. Nothing is written. */
 export function phasePlan(existing: string, a: Alternative): PhasePlan {
   try {
     const m = mergeAlt(a.base.text, altHouseText(a), existing);
     if (m.mode === 'conflict' || m.text == null) return { conflicts: m.conflicts.map((c) => c.key) };
-    return { renovation: renovation(existing, m.text, { dir: '.' }) };
+    return { renovation: renovation(existing, m.text, { dir: '.' }), proposed: m.text };
   } catch (e) { return { error: (e as Error).message }; }
 }
 

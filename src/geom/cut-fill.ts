@@ -6,6 +6,7 @@
 import { lenRaw } from '../core/display-units.ts';
 import type { P2, Site, SiteFeature } from '../core/spec.ts';
 import { areaMinus, stripQuads } from './site-shape.ts';
+import { widthQuads } from './path-outline.ts';
 import { groundAt, segInBox, solveTerrain, splitAlong } from './terrain.ts';
 
 export type Surface = (x: number, y: number) => number;
@@ -160,11 +161,11 @@ export function siteBreaks(site: Site): [P2, P2][] {
 
 // ---- regions from the site's features (#381) ----------------------------------------------------------------
 
-/** A feature's ground footprint as disjoint convex pieces: an area's outline, or a line's strip at its width. */
+/** A feature's ground footprint as disjoint convex pieces: an area's outline, or a line's strip at its width (or widths). */
 function footprint(f: SiteFeature): P2[][] {
   if (f.shape === 'area') return areaMinus([f.points], []);
   if (!(f.width && f.width > 0)) throw new Error(`site feature '${f.name || f.uid}' is a ${f.type} without a width: it has no area`);
-  return areaMinus(stripQuads(f.points, f.width, f.closed), []);
+  return areaMinus(widthQuads(f) ?? stripQuads(f.points, f.width, f.closed), []);
 }
 
 /** The region of `--boundary`: 'plot', 'lawn' (all lawns), or 'feature:<id|name>' (matched on id/uid, then name, case-insensitive). */

@@ -467,7 +467,7 @@ export class RenderMode {
     const view = this.viewKey(), around = surroundingsOptions(this.host.ed.house ?? undefined);
     const look = graphicsOptions(this.graphics);
     const v = viewerModule().mount(canvas, {
-      ...look, features: { ...look.features, ...(around.neighbours === false && { neighbours: false }) }, map: around.map,
+      ...look, features: { ...look.features, ...(around.neighbours === false && { neighbours: false }), ...(around.decorations && { decorations: around.decorations }) }, map: around.map,
       model: { glbUrl: this.url, twin: pair.twin, buildId: expect },
       states: live ? live.viewStates : sim, actions: live?.controlOn ? live.adapter : undefined,
       strict: true, place, now: () => (this.source === 'live' ? new Date() : sim.now()), layers: this.layers,

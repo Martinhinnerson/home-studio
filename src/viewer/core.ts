@@ -3078,9 +3078,11 @@ export class HouseCore {
   // how much reaches the ground (less from higher up). Lamps inside are found the way _windowGlow finds them.
   _windowSpill() {
     if (this._spillAt) return this._spillAt;
-    if (!this._info || !this._info.els) return [];
+    // the card's windows are those of its information panel, once it has loaded; BareHost has the twin's (as _adventStars, #648)
+    const els = this._info ? this._info.els : this._elementRequests ? this._twin.elements : null;
+    if (!els) return [];
     const fp = this._site.footprint, mx = (fp.x0 + fp.x1) / 2, mz = (fp.z0 + fp.z1) / 2;
-    this._spillAt = [...this._info.els.values()].filter((e) => e.kind === 'window' && e.box && !(this._floors[e.floor] || {}).frame).map((e) => {
+    this._spillAt = [...els.values()].filter((e) => e.kind === 'window' && e.box && !(this._floors[e.floor] || {}).frame).map((e) => {
       const [x0, y0, z0, x1, y1] = e.box, cx = (x0 + x1) / 2, cz = -(y0 + y1) / 2, w = Math.max(x1 - x0, y1 - y0);
       const alongX = x1 - x0 > y1 - y0;
       const nx = alongX ? 0 : Math.sign(cx - mx) || 1, nz = alongX ? Math.sign(cz - mz) || 1 : 0;

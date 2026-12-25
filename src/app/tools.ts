@@ -104,7 +104,7 @@ export class SelectTool extends MoveTool {
   }
   hover(ev: PointerEvent): void {
     if (this.vp.roof) return this.ed.hover(this.ed.pickSelection(ev));
-    if (this.handles.hover(ev) || this.openings.hovering(ev) || this.sizes.hovering(ev) || this.blocks.hovering(ev)) return this.leave();
+    if (this.handles.hover(ev) || this.openings.hovering(ev) || this.sizes.hovering(ev) || this.blocks.hovering(ev) || this.points.hovering(ev)) return this.leave();
     super.hover(ev);
     // once a frame: in 3D each look under the pointer casts a ray through the model
     if (!this.over) requestAnimationFrame(() => {

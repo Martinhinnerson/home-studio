@@ -67,7 +67,7 @@ export function featureSections(ui: SiteUi, s: Selection, v: any): boolean {
     HEIGHT_TYPES.includes(type) && ui.row(type === 'deck' || type === 'terrace' ? t('Height above ground') : type === 'wall' && v.retain ? t('Parapet') : t('Height'), ui.num([...p, 'height'], v.height, 'm', fmt(Number(home?.height ?? def.height ?? 0)))),
     type === 'pool' && ui.row(t('Depth'), ui.num([...p, 'depth'], v.depth, 'm', '1.4')),
     ui.row(type === 'pool' ? t('Rim level above ground') : t('Raised by'), ui.num([...p, 'z'], v.z, 'm', '0')));
-  if (hasShape(type)) ui.add(t('Along its length'), pathShape(ui.ed, p));
+  if (hasShape(type)) ui.add(t('Slope|path'), pathShape(ui.ed, p));
   ui.add(t('Look'), ui.row(type === 'pool' ? t('Tile') : t('Material'), ...ui.mat([...p, 'material'], v.material, def.material)),
     type === 'pool' && ui.row(t('Coping'), ...ui.mat([...p, 'rim'], v.rim, 'stone')));
   // The type's own look, each choice one command (feature.set, the same op `home-studio edit` runs).
