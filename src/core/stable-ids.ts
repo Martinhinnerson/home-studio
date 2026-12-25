@@ -91,11 +91,11 @@ export function ensureStableId(doc: HouseDocument, kind: StableKind, path: Path,
   if (isObj(v) && text(v.id)) return String(v.id);
   if ((Array.isArray(v) && !expand) || (!Array.isArray(v) && !isObj(v))) return null;
   const raw = doc.raw();
-  const id = newStableId(raw, kind, doc.toString() + '|' + path.join('/'));
-  const before = doc.toString();
+  const id = newStableId(raw, kind, doc.seedText() + '|' + path.join('/'));
+  const before = doc.seedText();
   if (Array.isArray(v)) doc.set(path, { from: [v[0], v[1]], to: [v[2], v[3]], id });
   else doc.set([...path, 'id'], id);
-  if ((stableIds(doc.raw()).get(id)?.length ?? 0) !== 1) { doc.set(path, v); if (doc.toString() !== before) throw new StableRefError(`could not take back the id at ${path.join('.')}`, 'stale'); return null; }
+  if ((stableIds(doc.raw()).get(id)?.length ?? 0) !== 1) { doc.set(path, v); if (doc.seedText() !== before) throw new StableRefError(`could not take back the id at ${path.join('.')}`, 'stale'); return null; }
   return id;
 }
 

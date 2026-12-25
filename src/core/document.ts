@@ -1,7 +1,7 @@
 // The editable house file. Edits change the YAML text only where they must: everything else (comments,
 // key order, blank lines, how lists and maps are written) stays as it was, byte for byte. The `yaml`
 // package's Document API finds where each node is in the text; an edit splices new text in there and
-// the file is parsed again (a number for a number: the parsed file is patched, patchNumbers). Numbers an edit writes are rounded to millimetres; a flow-style list or map
+// the file is parsed again (a number for a number, and most entries added or removed: the parsed file is patched). Numbers an edit writes are rounded to millimetres; a flow-style list or map
 // (`[1, 2]`, `{type: sofa, at: [1, 2]}`) stays flow style, a block one block style.
 
 import {
@@ -10,6 +10,8 @@ import {
 } from 'yaml';
 import type { House } from './spec.ts';
 import { HouseError, normalize, uids, uidKey, type NormalizeOptions } from './normalize.ts';
+import { patchEntries } from './document-entries.ts';
+import { heldDiffers, HouseStateError, testHooks, YAML_CHECKED } from './document-check.ts';
 
 export type Path = (string | number)[];
 
@@ -115,8 +117,11 @@ export class HouseDocument {
   private doc!: Document.Parsed;
   private indentSeq = true;            // block lists indented under their key (`key:\n  - a`) or not (`key:\n- a`)
   private listeners = new Set<() => void>();
+  private patched = 0;                 // changes patched into `doc` since it was last held against the text (#657)
+  private lastPatch = '';
+  private lost: HouseStateError | null = null;   // set once `doc` was found wrong: nothing leaves this object again
   // What findItem and pathOf look up, made once per state of the parsed file (#561). Only strings and numbers, never
-  // parts of raw(). Whatever changes `doc` (reparse, patchNumbers: `id: 5` is a number too) must call forget().
+  // parts of raw(). Whatever changes `doc` (reparse, patchNumbers: `id: 5` is a number too; splice) must call forget().
   private floorAt: Map<string, number> | null = null;   // floor id -> its index in `floors`
   private placeOf: Map<string, string> | null = null;   // uid -> its key in uids()
   private read: House | null = null;   // normalize(raw()) of this state (#642); never handed out, only copies of it
@@ -139,12 +144,16 @@ export class HouseDocument {
     copy.text = this.text;
     copy.doc = this.doc.clone() as Document.Parsed;
     copy.indentSeq = this.indentSeq;
+    copy.patched = this.patched;
+    copy.lastPatch = this.lastPatch;
+    copy.lost = this.lost;
     copy.listeners = new Set();
     copy.forget();
     return copy;
   }
 
   private reparse(text = this.text) {
+    this.check();                      // a full parse would replace a wrong `doc` and hide what was written from it
     const doc = parseDocument(text, { uniqueKeys: true, prettyErrors: false });
     if (doc.errors.length) {
       const e = doc.errors[0];
@@ -159,6 +168,7 @@ export class HouseDocument {
     if (doc.contents !== null && !isMap(doc.contents)) throw new HouseError('the house file must be a mapping');
     this.text = text;
     this.doc = doc;
+    this.patched = 0;
     this.forget();
   }
 
@@ -196,8 +206,24 @@ export class HouseDocument {
     return found ?? true;
   }
 
+  /** The house file. Throws HouseStateError rather than give out text from a parsed file that is wrong. */
   toString(): string {
+    this.check();
     return this.text;
+  }
+
+  /** The text as it is, unchecked: only to make an id from, never to keep, write or parse. */
+  seedText(): string {
+    return this.text;
+  }
+
+  /** Holds the parsed file against a full parse of the text, when changes were patched into it (#657). */
+  check(): void {
+    if (this.lost) throw this.lost;
+    if (!this.patched) return;
+    const bad = heldDiffers(this.doc, this.text);
+    if (bad) throw (this.lost = new HouseStateError(`${bad}; ${this.patched} patched, last ${this.lastPatch}; ${this.text.length} characters; yaml ${YAML_CHECKED}`));
+    this.patched = 0;
   }
 
   /** The house file as plain data. */
@@ -464,6 +490,7 @@ export class HouseDocument {
     const by = insert.length - (end - start);
     visit(next, { Node: (_, n) => { const r = (n as Node).range; if (r) (n as Node).range = [r[0] + start, r[1] + start, r[2] + start]; } });
     next.range = [start, end + by, last + by];
+    if (old.spaceBefore) next.spaceBefore = true;               // the blank line above stays known
     if (loc.pair) loc.pair.value = next;
     else (loc.parent.items as Node[])[loc.index] = next;
     if (by) {
@@ -475,8 +502,16 @@ export class HouseDocument {
     return true;
   }
 
+  /** An entry added or removed is patched into the parsed file (#657, document-entries.ts); any other change parses
+   *  the whole new text. */
   private splice(start: number, end: number, insert: string) {
-    this.reparse(this.text.slice(0, start) + insert + this.text.slice(end));
+    const text = this.text.slice(0, start) + insert + this.text.slice(end);
+    if (!patchEntries(this.doc, this.text, start, end, insert)) return this.reparse(text);
+    this.text = text;
+    this.patched++;
+    this.lastPatch = `${end > start ? 'removal' : insert.startsWith(',') ? 'flow entry' : 'lines'} at ${start}, ${Math.max(end - start, insert.length)} long`;
+    this.forget();
+    testHooks.afterPatch?.(this.doc);
   }
 
   /** The `-` of a block list entry. */

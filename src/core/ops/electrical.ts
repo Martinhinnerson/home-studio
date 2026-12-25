@@ -6,6 +6,7 @@ import type { HouseDocument } from '../document.ts';
 import type { House } from '../spec.ts';
 import { OpError, parseWallRef, wallSrc, type WallT } from '../edit-ops.ts';
 import { POINT_TYPES, findLamp } from '../electrical.ts';
+import { isEntityId } from '../../ha/match.ts';
 
 type Len = (v: unknown, field: string, signed?: boolean) => number;
 const r3 = (v: number) => Math.round(v * 1000) / 1000 + 0;
@@ -146,7 +147,8 @@ export function electricalCommand(doc: HouseDocument, c: ElectricalCommand, len:
     const id = (f.id as string | undefined) ?? freeId(raw, f.type as string);
     if (allRaw(raw).some((p) => p.entry.id === id)) throw new OpError(`there is already a point '${id}'`, 'id');
     if (circuitRef) circuitIndex(raw, circuitRef);
-    const k = insertPoint(doc, t, order({ ...f, id }));
+    if (c.entity != null && !isEntityId(c.entity)) throw new OpError('entity is a Home Assistant entity id like switch.hall', 'entity');
+    const k = insertPoint(doc, t, order({ ...f, id, ...(c.entity != null ? { entity: c.entity } : {}) }));
     house(doc);
     if (circuitRef) putOn(doc, id, circuitRef);
     return { change: { id, place: `${wallSrc(raw, t)}.electrical[${k}]`, type: f.type, offset: f.offset, ...(circuitRef ? { circuit: circuitRef } : {}) } };
@@ -278,7 +280,7 @@ export function linkCommand(doc: HouseDocument, c: ElectricalCommand): { change:
 const S = (op: string, fields: string[], summary: string, example: string) => ({ op, fields, summary, example });
 export const ELECTRICAL_OPS = ['electrical.add', 'electrical.set', 'electrical.delete', 'circuit.add', 'circuit.set', 'circuit.delete', 'circuit.assign', 'circuit.link', 'circuit.unlink'];
 export const ELECTRICAL_COMMANDS: { op: string; fields: string[]; summary: string; example: string }[] = [
-  S('electrical.add', ['wall', 'type', 'offset', 'height', 'side', 'gang', 'dimmer', 'usb', 'outdoor', 'id', 'name', 'circuit'], 'add a switch/outlet/sensor/data/tv/thermostat point on a wall, offset m from its start', '{"op":"electrical.add","wall":"ground.walls[0]","type":"outlet","offset":2.5,"circuit":"W1"}'),
+  S('electrical.add', ['wall', 'type', 'offset', 'height', 'side', 'gang', 'dimmer', 'usb', 'outdoor', 'id', 'name', 'circuit', 'entity'], 'add a switch/outlet/sensor/data/tv/thermostat point on a wall, offset m from its start; entity: its HA binding', '{"op":"electrical.add","wall":"ground.walls[0]","type":"outlet","offset":2.5,"circuit":"W1"}'),
   S('electrical.set', ['id', 'place', 'wall', 'type', 'offset', 'height', 'side', 'gang', 'dimmer', 'usb', 'outdoor', 'name', 'circuit'], 'change or move a point (id or place; wall moves it; circuit null unassigns)', '{"op":"electrical.set","id":"o-1","offset":3}'),
   S('electrical.delete', ['id', 'place'], 'delete a point, also from circuits', '{"op":"electrical.delete","id":"o-1"}'),
   S('circuit.add', ['id', 'name', 'fuse', 'rcd', 'phase'], 'add a circuit with its fuse (A)', '{"op":"circuit.add","id":"W1","name":"Living","fuse":10,"rcd":true}'),

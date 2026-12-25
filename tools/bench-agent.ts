@@ -395,6 +395,77 @@ async function stairsRecipeRun(byHand: boolean) {
   return finish(s, before, ['floors[0].stairs'], t0);
 }
 
+/** The other adding recipes, each against the same ops by hand (by hand is given them; it reads walls and openings,
+ *  dry runs, writes and checks violations). `added` are the types or ops the file must end with. */
+const OTHERS: Record<string, { args: string[]; ops: object[]; lists: string[]; added: (raw: any) => unknown; want: unknown }> = {
+  bathroom: {
+    args: ['bathroom', '--room', 'living'],
+    ops: [['shower', [0.6, 5.4], 270, [0.9, 0.9, 2]], ['toilet', [0.46, 0.54], 270, [0.38, 0.62, 0.8]], ['washbasin', [7.625, 3.4], 90, [0.6, 0.45, 0.9]]]
+      .map(([type, at, rot, size]) => ({ op: 'item.add', floor: 'ground', type, at, rot, size })),
+    lists: ['floors[0].furniture'],
+    added: (raw) => raw.floors[0].furniture.slice(1).map((e: any) => e.type), want: ['shower', 'toilet', 'washbasin'],
+  },
+  corner: {
+    args: ['kitchen-corner', '--walls', 'north,east'],
+    ops: [
+      { op: 'item.add', floor: 'ground', type: 'kitchen', at: [6.65, 5.54], rot: 180, size: [2.4, 0.62, 2.2], units: 4, handle: 'bar', sink: false, hob: true, upper: true },
+      { op: 'item.add', floor: 'ground', type: 'kitchen', at: [7.54, 4.64], rot: 90, size: [1.18, 0.62, 2.2], units: 2, handle: 'bar', sink: true, hob: false, upper: true },
+    ],
+    lists: ['floors[0].furniture'],
+    added: (raw) => raw.floors[0].furniture.slice(1).map((e: any) => e.at), want: [[6.65, 5.54], [7.54, 4.64]],
+  },
+  terrace: {
+    args: ['terrace', '--wall', 'east'],
+    ops: [{ op: 'feature.add', type: 'terrace', name: 'Terrace', points: [[8.15, -0.15], [11.15, -0.15], [11.15, 5.85], [8.15, 5.85]], height: 0.05 }],
+    lists: ['site'],
+    added: (raw) => raw.site.features.map((e: any) => e.type), want: ['terrace'],
+  },
+  garage: {
+    args: ['garage', '--side', 'e'],
+    ops: [
+      { op: 'building.add', building: 'Garage', id: 'garage', rect: [10.15, 1.2, 16.15, 4.8], height: 2.5, thickness: 0.2, floor_material: 'concrete' },
+      { op: 'opening.add', wall: 'garage.walls[1]', kind: 'door', style: 'sectional', width: 2.5, centre: 1.7, door: { name: 'Garage door', opens: 'w' } },
+      { op: 'opening.add', wall: 'garage.walls[3]', kind: 'door', width: 0.9, centre: 1 },
+      { op: 'roof.add', floor: 'garage', type: 'gable', name: 'Garage roof', pitch: 20, ridge: 'x' },
+    ],
+    lists: ['floors', 'roofs', 'roof', 'buildings'],
+    added: (raw) => raw.floors.map((f: any) => f.id), want: ['ground', 'upper', 'garage'],
+  },
+};
+async function otherRecipe(name: string, byHand: boolean) {
+  const t0 = performance.now(), job = OTHERS[name];
+  const s = new Session(RECIPE_HOUSE());
+  const before = s.raw();
+  const rev0 = (await s.inspect()).json.revision as string;
+  let rev: string | undefined;
+  if (byHand) {
+    await s.inspect('--kind', 'wall', '--fields', 'ref,id,bounds');
+    await s.inspect('--kind', 'opening', '--fields', 'id,offset,width,sill,head');
+    const dry = await s.hs(['edit', s.file, '--expect', rev0], { stdin: job.ops });
+    const w = await s.hs(['edit', s.file, '--write', '--expect', rev0], { stdin: job.ops });
+    s.expect('dry run and write ok', dry.status === 0 && w.status === 0);
+    rev = w.json?.revision;
+    const v = await s.query('violations', '--floor', 'ground');
+    s.expect('violations answered', v.status === 0);
+  } else {
+    await s.hs(['recipe', 'show', job.args[0]]);
+    const args = ['recipe', 'run', s.file, ...job.args];
+    const dry = await s.hs(args);
+    s.expect('dry run without new problems', dry.status === 0 && dry.json.problems.length === 0);
+    s.expect('the same ops as by hand', JSON.stringify(dry.json?.ops) === JSON.stringify(job.ops));
+    const w = await s.hs([...args, '--write', '--expect', rev0]);
+    s.expect('write ok', w.status === 0);
+    s.ops += w.json?.ops.length ?? 0;
+    rev = w.json?.revision;
+  }
+  s.expect('revision advanced', !!rev && rev !== rev0);
+  s.expect('added', JSON.stringify(job.added(s.raw())) === JSON.stringify(job.want));
+  // what was there must be as it was: only new list entries and new sections
+  const after = s.raw(), had = leaves(before);
+  s.expect('nothing changed that was there', diffPaths(before, after).every((p) => !had.has(p) || /^floors\[\d+\]\.(walls|rooms)/.test(p) === false && job.lists.some((l) => p.startsWith(l))));
+  return finish(s, before, 'all', t0);
+}
+
 export const SCENARIOS: Record<string, () => Promise<Omit<Result, 'scenario'>>> = {
   'villa': () => villa(false),
   'villa-since': () => villa(true),
@@ -407,6 +478,7 @@ export const SCENARIOS: Record<string, () => Promise<Omit<Result, 'scenario'>>> 
   'kitchen-recipe': () => kitchenRecipe(false),
   'stairs-by-hand': () => stairsRecipeRun(true),
   'stairs-recipe': () => stairsRecipeRun(false),
+  ...Object.fromEntries(Object.keys(OTHERS).flatMap((n) => [[`${n}-by-hand`, () => otherRecipe(n, true)], [`${n}-recipe`, () => otherRecipe(n, false)]])),
 };
 
 export async function runScenario(name: string): Promise<Result> {

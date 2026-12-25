@@ -1087,6 +1087,7 @@ export function applyCommands(doc: HouseDocument, batch: readonly EditCommand[],
   const raw = doc.raw();
   const problems = validate(raw);
   const last = batch.length - 1;
+  doc.check();   // once a batch, dry runs too: a wrong parsed file (#657) is refused before anyone reads the answer
   if (problems.length) throw new CommandError(last, targetOf(batch[last] as any), problemText(problems));
   try { doc.house(); } catch (e) { throw new CommandError(last, targetOf(batch[last] as any), (e as Error).message); }
   // a material the house does not define, in an entry that did not use it that often before

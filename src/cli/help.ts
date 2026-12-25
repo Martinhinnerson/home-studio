@@ -37,7 +37,7 @@ export const USAGE: Record<string, string> = {
   edit: `  home-studio edit    <house.yaml> [--expect REV] [--dry-run | --write] < batch.json`,
   do: `  home-studio do      <house.yaml> <centre-window|against|match-pad> ...  (do --help)`,
   propose: `  home-studio propose <house.yaml> <create|list|show|check|accept|reject|undo> ...  (propose --help)`,
-  recipe: `  home-studio recipe  <list|show|run>  (kitchen, bathroom, stairs, terrace, garage; recipe --help)`,
+  recipe: `  home-studio recipe  <list|show|run>  (kitchen, bathroom, stairs, terrace, garage, room devices, measured floor; recipe --help)`,
   building: `  home-studio building import <house.yaml> <other.yaml | --template ID> --name NAME [--at x,y] [--rot deg] [--keep-entities] [--id-prefix p] [--building B] [--dry-run]  (building --help)
   home-studio building source <house.yaml> <building>  (the file a placed building came from: current, changed or missing)
   home-studio building refresh <house.yaml> <building> [--dry-run] [--expect REV]  (bring that file's changes in)`,

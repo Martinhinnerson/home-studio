@@ -18,8 +18,8 @@ export const fail = (code: RecipeCode, message: string, candidates?: Record<stri
 
 export interface Param {
   name: string;
-  /** length: metres, or text with a unit ("90 cm"); list: comma separated or an array */
-  type: 'length' | 'choice' | 'text' | 'list';
+  /** length: metres, or text with a unit ("90 cm"); list: comma separated or an array; json: a JSON value or its text */
+  type: 'length' | 'choice' | 'text' | 'list' | 'json';
   unit?: 'm';
   help: string;
   /** the value used when left out; absent: see help */
@@ -34,6 +34,8 @@ export interface RecipePlan {
   recipe: string;
   /** ordinary edit operations: apply them as one batch */
   ops: EditCommand[];
+  /** for an op whose failure needs words of the recipe's own: op index -> what it makes */
+  about?: Record<number, string>;
   /** what will exist afterwards, in words */
   creates: string[];
   /** what was decided and why: room, wall, position ... */
@@ -47,6 +49,8 @@ export interface Recipe {
   prerequisites: string[];
   creates: string[];
   plan(text: string, values: Values): RecipePlan;
+  /** more notes, read from the text with the ops applied */
+  report?(after: string, plan: RecipePlan): Record<string, unknown>;
 }
 
 export type Values = Record<string, any>;
@@ -74,6 +78,8 @@ export function parseParams(recipe: Pick<Recipe, 'name' | 'params'>, given: Reco
       if (!Number.isFinite(v)) fail('invalid_input', `--${p.name} is not a number`);
       if ((p.min !== undefined && v < p.min) || (p.max !== undefined && v > p.max))
         fail('invalid_input', `--${p.name} ${r3(v)} m is outside ${p.min ?? '-∞'} to ${p.max ?? '∞'} m`);
+    } else if (p.type === 'json') {
+      if (typeof v === 'string') { try { v = JSON.parse(v); } catch (e) { fail('invalid_input', `--${p.name} is not valid JSON: ${(e as Error).message}`); } }
     } else if (p.type === 'list') {
       v = (Array.isArray(v) ? v.map(String) : String(v).split(',')).map(s => s.trim()).filter(s => s && s !== 'none');
       const bad = (v as string[]).filter(s => p.choices && !p.choices.includes(s));
@@ -109,13 +115,19 @@ export function roomsOf(house: House, floorId?: string): RoomRef[] {
   }
   return out;
 }
-/** A room by key or floor/key (or on `floorId`). On several floors: ambiguous. */
+/** Does `s` name this room: its key or its written name, in any case? */
+export const namesRoom = (s: string, room: { key: string; name?: string }) => [room.key, room.name ?? ''].some(x => x.toLowerCase() === s.trim().toLowerCase());
+
+/** A room by key or name, or floor/key (or on `floorId`). Two rooms that match: ambiguous. */
 export function findRoom(house: House, s: string, floorId?: string): RoomRef {
-  const [fl, key] = s.includes('/') ? s.split('/') : [floorId, s];
-  const hits = roomsOf(house, fl).filter(r => r.key === key);
+  const slash = s.indexOf('/'), prefix = house.floors.find(f => f.id === s.slice(0, slash));
+  const [fl, what] = slash > 0 && prefix ? [prefix.id, s.slice(slash + 1)] : [floorId, s];
+  const on = roomsOf(house, fl);
+  let hits = on.filter(r => namesRoom(what, r.floor.rooms.find(x => x.key === r.key)!));
+  if (slash > 0 && prefix && hits.some(r => r.key === what)) hits = hits.filter(r => r.key === what);   // floor/key says which
   const all = () => roomsOf(house).map(r => ({ room: r.floor.id + '/' + r.key }));
   if (!hits.length) fail('not_found', `no room ${s}. Rooms: ${all().map(r => r.room).join(', ') || 'none: add one with room.add'}`, all());
-  if (hits.length > 1) fail('ambiguous', `room ${s} is on more than one floor: name it floor/key`, hits.map(r => ({ room: r.floor.id + '/' + r.key })));
+  if (hits.length > 1) fail('ambiguous', `${s} matches ${hits.length} rooms (${hits.map(r => r.floor.id + '/' + r.key).join(', ')}): name it floor/key`, hits.map(r => ({ room: r.floor.id + '/' + r.key })));
   return hits[0];
 }
 

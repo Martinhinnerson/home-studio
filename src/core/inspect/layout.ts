@@ -8,6 +8,7 @@
 // Severity: a blocked entrance door is high, another blocked door or walkway medium, a covered window low.
 import type { Floor, House, Item, P2 } from '../spec.ts';
 import { floorScene, footprint, penetration, rotatedRect, type Body, type BodyOptions, type FloorScene, type Poly } from '../../geom/clearance.ts';
+import { onDeck } from '../../geom/site-features.ts';
 import { roomGeometry, type RoomGeometry } from '../../geom/room-geometry.ts';
 import { openingSpan, pointAt, wallFrame } from '../../geom/openings.ts';
 import { wallId } from '../../geom/wall-graph.ts';
@@ -32,7 +33,7 @@ const lowerFirst = (s: string) => (/^[A-Z][a-z]/.test(s) ? s[0].toLowerCase() + 
 const list = (xs: string[]) => (xs.length <= 1 ? xs.join('') : `${xs.slice(0, -1).join(', ')} and ${xs[xs.length - 1]}`);
 
 interface Room { key: string; name: string; g: RoomGeometry }
-interface Ctx { f: Floor; sc: FloorScene; rooms: Room[]; items: Map<string, Item>; bodies: Map<string, Body> }
+interface Ctx { house: House; f: Floor; sc: FloorScene; rooms: Room[]; items: Map<string, Item>; bodies: Map<string, Body> }
 
 const thingName = (c: Ctx, id: string) => {
   const b = c.bodies.get(id), it = b && c.items.get(b.uid);
@@ -303,7 +304,7 @@ function placementFindings(c: Ctx): Finding[] {
     const name = thingName(c, b.id), Name = name[0].toUpperCase() + name.slice(1);
     const home = roomAt(c, b.at);
     if (!home) {
-      if (inBalcony(b.at)) continue;
+      if (inBalcony(b.at) || onDeck(c.house, c.f.z, b.at)) continue;
       out.push(finding('placement', 'medium', Math.min(b.size[0], b.size[1]), {
         ref: b.id, place: b.src !== b.id ? b.src : undefined, floor: c.f.id, what: 'outside', ids: [b.id], uids: [b.uid],
         reason: `${Name} stands outside every room on the ${/floor|plan|våning/i.test(c.f.name) ? lowerFirst(c.f.name) : `${c.f.name || c.f.id} floor`}`, box: boxOf(c, [b.shape], Math.max(b.z1, 1)), interior: true,
@@ -348,7 +349,7 @@ export function layoutFindings(house: House, opts: BodyOptions = {}): Finding[] 
     const sc = floorScene(f, { models: house.models, ...opts, passageDepth: PASSAGE });
     const rooms: Room[] = [];
     for (const r of f.rooms) try { rooms.push({ key: r.key, name: r.name || r.key, g: roomGeometry(r) }); } catch { /* an invalid outline */ }
-    const c: Ctx = { f, sc, rooms, items: new Map([...f.furniture, ...f.devices, ...f.lamps].map(i => [i.uid, i])), bodies: new Map(sc.bodies.map(b => [b.id, b])) };
+    const c: Ctx = { house, f, sc, rooms, items: new Map([...f.furniture, ...f.devices, ...f.lamps].map(i => [i.uid, i])), bodies: new Map(sc.bodies.map(b => [b.id, b])) };
     const d = doorFindings(c);
     out.push(...d.out, ...windowFindings(c), ...walkwayFindings(c, d.blocked), ...placementFindings(c));
   }

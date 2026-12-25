@@ -182,7 +182,8 @@ async function recipes(args: Record<string, any>, root: string): Promise<Content
   }
   const params: Record<string, unknown> = args.params ?? {};
   const scalar = (v: unknown) => typeof v === 'string' || typeof v === 'number';
-  const wrong = Object.keys(params).find((k) => !scalar(params[k]) && !(Array.isArray(params[k]) && (params[k] as unknown[]).every(scalar)));
+  const json = new Set(recipeList().some((r) => r.name === name) ? recipeInfo(name).params.filter((p) => p.type === 'json').map((p) => p.name) : []);
+  const wrong = Object.keys(params).find((k) => !json.has(k) && !scalar(params[k]) && !(Array.isArray(params[k]) && (params[k] as unknown[]).every(scalar)));
   if (wrong !== undefined) throw invalidInput(`params.${wrong.slice(0, 40)} must be a string, number or list`);
   if (Buffer.byteLength(JSON.stringify(params)) > 65536) throw invalidInput('params exceed 64 KiB');
   if (action !== 'dry_run' && !expect) throw invalidInput(`${action} needs expect: the current revision from inspect`);

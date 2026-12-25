@@ -113,6 +113,10 @@ export function commission(model: GraphModel, snap: HaSnapshotV1, opts: Commissi
     if (!bound.has(b.entity)) bound.set(b.entity, n.id);
     if (haveEntities && !byId.has(b.entity)) dead.push({ target: n.id, entity: b.entity });
   }
+  for (const b of model.bound ?? []) {
+    if (!bound.has(b.entity)) bound.set(b.entity, b.target);
+    if (haveEntities && !byId.has(b.entity)) dead.push({ target: b.target, entity: b.entity });
+  }
 
   // areas by name (and alias) -> id, for rooms
   const areas = snap.areas ?? [];

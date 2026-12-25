@@ -214,6 +214,22 @@ export function railingRuns(house: House, f: SiteFeature): P[][] {
 }
 
 /** The levels of a feature: its base and (deck, terrace) its top, absolute. */
+/** Whether a floor's thing at `at` stands on a deck or terrace at about that floor's height: garden furniture there
+ *  has a place, so it is not "outside every room" (#659). */
+export function onDeck(house: House | undefined, floorZ: number, at: readonly number[]): boolean {
+  return (house?.site?.features ?? []).some((x) => {
+    if (x.type !== 'deck' && x.type !== 'terrace') return false;
+    const q = shapeOf(x);
+    if (q.length < 3 || Math.abs(levels(x, house!).top - floorZ) > 0.5) return false;
+    let hit = false;
+    for (let i = 0, j = q.length - 1; i < q.length; j = i++) {
+      const [ax, ay] = q[i], [bx, by] = q[j];
+      if ((ay > at[1]) !== (by > at[1]) && at[0] < ((bx - ax) * (at[1] - ay)) / (by - ay) + ax) hit = !hit;
+    }
+    return hit;
+  });
+}
+
 export function levels(f: SiteFeature, house: House): { base: number; top: number } {
   const g = house.site.grade;
   const fz = (id: string) => house.floors.find((x) => x.id === id)?.z ?? g;

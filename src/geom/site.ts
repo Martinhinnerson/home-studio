@@ -241,18 +241,23 @@ function earth(house: House, baseZ: number, below: Floor[], top: (x: number, y: 
   const deep = below.filter((f) => prints(f).length);
   if (!deep.length) return null;
   const all = deep.flatMap(prints);
+  const ramps = rampCuts(house), drives = house.site.ramps ?? [];
+  // a ramp down to a basement garage opens the earth (it keeps to under the drive), and no lawn hangs over it
+  const under = (p: P): number => Math.min(top(...p), ...ramps.map((q, i) => (inside(p, q) ? rampLevel(drives[i], p) + house.site.grade - baseZ - 0.02 : Infinity)));
   // the hole's part over no floor below: ground just under the base slab (its pieces are the sweep's trapezoids)
-  for (const q of areaMinus(buildingHoles(house), all)) {
+  for (const q of areaMinus(buildingHoles(house), [...all, ...ramps])) {
     const z = Math.min(0, ...q.map(([x, y]) => top(x, y))) - 0.06;
     mesh.face(q.map(([x, y]) => [x, y, z] as [number, number, number]), ground);
   }
   for (const f of deep) {
     const z0 = f.z - baseZ - 0.05;
-    for (const [a, b] of outline(prints(f), all)) {
+    for (const [a, b] of outline(prints(f), all, ramps)) {
       const dx = b[0] - a[0], dy = b[1] - a[1], l = Math.hypot(dx, dy), o = 0.01;
       const nx = (dy / l) * o, ny = (-dx / l) * o;                        // outward (to the right of a ccw edge)
       const A: P = [a[0] + nx, a[1] + ny], B: P = [b[0] + nx, b[1] + ny];
-      const ta = top(...A), tb = top(...B);
+      const mid: P = [(A[0] + B[0]) / 2, (A[1] + B[1]) / 2];
+      const open = ramps.some((q) => inside(mid, q));                      // this whole piece is where a ramp comes in
+      const ta = open ? under(nudge(A, mid)) : top(...A), tb = open ? under(nudge(B, mid)) : top(...B);
       if (Math.max(ta, tb) <= z0 + 1e-3) continue;
       mesh.face([[B[0], B[1], z0], [A[0], A[1], z0], [A[0], A[1], Math.max(ta, z0)], [B[0], B[1], Math.max(tb, z0)]], soil);   // facing the house
     }
@@ -260,10 +265,23 @@ function earth(house: House, baseZ: number, below: Floor[], top: (x: number, y: 
   return mesh;
 }
 
+/** A ramp's drive at a point over it, relative to the grade: the level of the nearest point of its centre line. */
+function rampLevel(r: NonNullable<House['site']['ramps']>[number], [x, y]: P): number {
+  let best = Infinity, level = r.levels[0];
+  for (let i = 0; i + 1 < r.points.length; i++) {
+    const [ax, ay] = r.points[i], [bx, by] = r.points[i + 1], dx = bx - ax, dy = by - ay;
+    const t = Math.max(0, Math.min(1, ((x - ax) * dx + (y - ay) * dy) / (dx * dx + dy * dy || 1)));
+    const d = Math.hypot(ax + t * dx - x, ay + t * dy - y);
+    if (d < best) { best = d; level = r.levels[i] + t * (r.levels[i + 1] - r.levels[i]); }
+  }
+  return level;
+}
+const nudge = (p: P, to: P): P => [p[0] + (to[0] - p[0]) * 1e-4, p[1] + (to[1] - p[1]) * 1e-4];
+
 /** The outer boundary of the union of `polys` (each counter-clockwise) as segments, each running counter-clockwise
  *  round the union (the outside on its right): every edge split where another polygon's edge crosses or touches it,
- *  and the pieces whose outside lies in one of `all` dropped. */
-function outline(polys: P[][], all: P[][]): [P, P][] {
+ *  and the pieces whose outside lies in one of `all` dropped. Edges are also split where `cuts` cross them. */
+function outline(polys: P[][], all: P[][], cuts: P[][] = []): [P, P][] {
   const out: [P, P][] = [];
   const cross = (a: P, b: P, c: P, d: P): number | null => {
     const rx = b[0] - a[0], ry = b[1] - a[1], sx = d[0] - c[0], sy = d[1] - c[1], den = rx * sy - ry * sx;
@@ -282,7 +300,7 @@ function outline(polys: P[][], all: P[][]): [P, P][] {
     for (let i = 0; i < p.length; i++) {
       const a = p[i], b = p[(i + 1) % p.length];
       const ts = [0, 1];
-      for (const q of all) for (let k = 0; k < q.length; k++) {
+      for (const q of [...all, ...cuts]) for (let k = 0; k < q.length; k++) {
         const c = q[k], d = q[(k + 1) % q.length];
         const t = cross(a, b, c, d) ?? onEdge(a, b, c);
         if (t !== null) ts.push(t);

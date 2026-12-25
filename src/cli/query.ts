@@ -312,7 +312,7 @@ function violations(ctx: Ctx, floor: string | undefined, limit: number) {
   const matches = [];
   for (const fid of floorIds(ctx, floor, false)) {
     const scene = ctx.scenes.get(fid)!;
-    const { counts, overlaps, doors, outside, inWalls, walls } = floorViolations(scene, ctx.floors.get(fid), ctx.items.get(fid)!, ctx.rooms.get(fid)!);
+    const { counts, overlaps, doors, outside, inWalls, walls } = floorViolations(scene, ctx.floors.get(fid), ctx.items.get(fid)!, ctx.rooms.get(fid)!, ctx.house);
     matches.push({
       floor: fid, counts,
       unmeasured: scene.unmeasured.length ? scene.unmeasured : undefined,

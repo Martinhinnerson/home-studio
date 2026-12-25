@@ -27,7 +27,11 @@ export interface ModelNode {
   rooms?: string[];              // an opening's rooms on both sides of its wall (model ids)
   adjacent?: { room: string; wall: string; via: string[] }[];   // a room's neighbours over a shared wall, and the openings in it
 }
-export interface GraphModel { revision: string; nodes: ModelNode[] }
+export interface GraphModel {
+  revision: string; nodes: ModelNode[];
+  /** entities bound on things that are no node: switches, sockets and other wall points */
+  bound?: { target: string; entity: string }[];
+}
 
 /** The slice of an HA snapshot the graph reads (K1's snapshot satisfies it structurally). */
 export interface HaGraphSnapshot {

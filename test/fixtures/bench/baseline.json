@@ -108,5 +108,85 @@
     "ops": 1,
     "bytes": 4172,
     "previews": 0
+  },
+  "bathroom-by-hand": {
+    "correct": true,
+    "failed": [],
+    "unintended": 0,
+    "unintendedPaths": [],
+    "calls": 6,
+    "ops": 3,
+    "bytes": 2511,
+    "previews": 0
+  },
+  "bathroom-recipe": {
+    "correct": true,
+    "failed": [],
+    "unintended": 0,
+    "unintendedPaths": [],
+    "calls": 4,
+    "ops": 3,
+    "bytes": 3831,
+    "previews": 0
+  },
+  "corner-by-hand": {
+    "correct": true,
+    "failed": [],
+    "unintended": 0,
+    "unintendedPaths": [],
+    "calls": 6,
+    "ops": 2,
+    "bytes": 2419,
+    "previews": 0
+  },
+  "corner-recipe": {
+    "correct": true,
+    "failed": [],
+    "unintended": 0,
+    "unintendedPaths": [],
+    "calls": 4,
+    "ops": 2,
+    "bytes": 4005,
+    "previews": 0
+  },
+  "terrace-by-hand": {
+    "correct": true,
+    "failed": [],
+    "unintended": 0,
+    "unintendedPaths": [],
+    "calls": 6,
+    "ops": 1,
+    "bytes": 2487,
+    "previews": 0
+  },
+  "terrace-recipe": {
+    "correct": true,
+    "failed": [],
+    "unintended": 0,
+    "unintendedPaths": [],
+    "calls": 4,
+    "ops": 1,
+    "bytes": 3185,
+    "previews": 0
+  },
+  "garage-by-hand": {
+    "correct": true,
+    "failed": [],
+    "unintended": 0,
+    "unintendedPaths": [],
+    "calls": 6,
+    "ops": 4,
+    "bytes": 3607,
+    "previews": 0
+  },
+  "garage-recipe": {
+    "correct": true,
+    "failed": [],
+    "unintended": 0,
+    "unintendedPaths": [],
+    "calls": 4,
+    "ops": 4,
+    "bytes": 5844,
+    "previews": 0
   }
 }

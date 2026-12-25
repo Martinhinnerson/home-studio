@@ -152,3 +152,11 @@ test('walkway: a passage inside one room is worded as a passage within it, not "
   expect(fs.length).toBeGreaterThan(0);
   for (const f of fs) { expect(f.reason).toContain('passage within the Living room'); expect(f.reason).not.toMatch(/from the Living room.*into the Living room|opening from the Living room/); }
 });
+
+test('a thing on a deck at the floor\'s height has a place; one beside it, or on a deck far below, has not (#659)', () => {
+  const house = (top: number) => load(flat('      - {id: bench, type: box, name: Bench, at: [8, 2], size: [1, 0.5, 0.5]}\n      - {id: crate, type: box, name: Crate, at: [12, 2], size: [0.5, 0.5, 0.5]}\n')
+    .replace('site: {ground: false}', `site: {ground: false, grade: 0, features: [{type: deck, name: Deck, points: [[7, 0], [10, 0], [10, 4], [7, 4]], z: ${top}}]}`));
+  const out = (top: number) => of(layoutFindings(house(top)), 'placement').map((f) => f.ref).sort();
+  expect(out(0.05)).toEqual(['crate']);
+  expect(out(-1.5)).toEqual(['bench', 'crate']);
+});

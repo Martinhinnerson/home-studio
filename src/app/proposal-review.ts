@@ -104,7 +104,7 @@ function problems(text: string): HealthReport {
   const ctx = readHouse(text);
   const violations: NonNullable<HealthInput['violations']> = ctx.house.floors.map((f) => {
     const items = [...f.furniture.map((item) => ({ item, kind: 'furniture' as const })), ...f.devices.map((item) => ({ item, kind: 'device' as const }))];
-    return { floor: f.id, ...floorViolations(ctx.scene(f), f, items, roomsOf(ctx.house, f.id)) };
+    return { floor: f.id, ...floorViolations(ctx.scene(f), f, items, roomsOf(ctx.house, f.id), ctx.house) };
   });
   return healthReport({ warnings: loadHouse(text, { lenient: true }).warnings, violations });
 }

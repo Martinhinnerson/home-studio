@@ -709,7 +709,7 @@ export function splitWall(doc: HouseDocument, t: WallT, at: number) {
   const rest = banded ? cutFinish(w.finish, r3(at), 1) : null;
   if (rest) { if (Object.keys(rest).length) second.finish = rest; else delete second.finish; }
   if (arc) second.bulge = sagitta(L - at);
-  second.id = newStableId(raw, 'wall', doc.toString() + '|split|' + path.join('/'));
+  second.id = newStableId(raw, 'wall', doc.seedText() + '|split|' + path.join('/'));
   doc.insert(['floors', t.fi, 'walls'], ni, second);
   for (let j = ops0.length - 1; j >= 0; j--) if (side[j] === 1) doc.remove([...path, 'openings', j]);
   if (side.length && side.every((s) => s === 1)) doc.remove([...path, 'openings']);

@@ -18,6 +18,7 @@ A recipe does a common modelling job in one checked step and gives ordinary edit
 (units, defaults, limits), prerequisites and what it creates. Default is a dry run: the ops are staged in memory and
 the reply has them, the changes they make and any new clearance or collision problems. --ops prints only the ops
 array (pipe it into \`edit\`). --write --expect REV applies them as one batch (one undo step, like any edit).
+A JSON parameter (measured-floor --rooms) takes its text: --rooms "$(cat rooms.json)".
 --propose --expect REV stores the ops as a proposal for review (see \`propose\`) and leaves the house as it is.
 JSON v1: revision, dryRun, command, ops, changes, warnings, notes, creates, problems (new ones only).
 Exit 1 I/O failure, 2 invalid input, 3 stale revision, 4 not found, 5 ambiguous (error.candidates lists the choices:

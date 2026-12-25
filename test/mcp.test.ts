@@ -430,6 +430,24 @@ describe('recipes and house knowledge', () => {
     await readOnly.close(); await writing.close();
   });
 
+  test('recipe: bathroom, corner kitchen, terrace, garage, room devices and measured floor, same as the CLI', async () => {
+    const dir = await folder('recipes-more', { 'house.yaml': RECIPE_HOUSE }), file = join(dir, 'house.yaml');
+    const before = await readFile(file, 'utf8');
+    const c = await start(dir).init();
+    for (const [name, params] of [['bathroom', { room: 'living' }], ['kitchen-corner', { walls: 'north,east' }], ['terrace', { wall: 'east' }], ['garage', { side: 'e' }],
+      ['room-devices', { room: 'ground/living', devices: ['switch', 'socket:2'] }]] as const) {
+      const args = Object.entries(params).flatMap(([k, v]) => [`--${k}`, String(v)]);
+      expect(textOf(await c.call('recipe', { action: 'dry_run', name, params }))).toBe((await cli('recipe', 'run', file, name, ...args)).out);
+    }
+    // the measured floor takes its rooms as JSON objects
+    const params = { floor: 'loft', rooms: [{ name: 'Den', width: 3, depth: 2 }] };
+    const floor = json(await c.call('recipe', { action: 'dry_run', name: 'measured-floor', params }));
+    expect(floor.problems).toBeDefined();
+    expect(floor.ops.filter((o: any) => o.op === 'wall.add')).toHaveLength(4);
+    expect(await readFile(file, 'utf8')).toBe(before);
+    await c.close();
+  }, 30000);
+
   test('knowledge: the CLI answers, snapshot files only from the folder', async () => {
     const dir = await folder('graph', { 'house.yaml': join(GRAPH, 'house.yaml'), 'snap.json': join(GRAPH, 'snap-main.json'), 'links.json': join(GRAPH, 'links.json') });
     await copyFile(join(GRAPH, 'snap-main.json'), join(outside, 'snap.json'));

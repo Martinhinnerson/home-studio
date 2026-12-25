@@ -195,7 +195,7 @@ export function clearanceCount(text: string): number {
   const ctx = readHouse(text);
   return ctx.house.floors.reduce((sum, f) => {
     const items = [...f.furniture.map((item) => ({ item, kind: 'furniture' as const })), ...f.devices.map((item) => ({ item, kind: 'device' as const }))];
-    const v = floorViolations(ctx.scene(f), f, items, roomsOf(ctx.house, f.id));
+    const v = floorViolations(ctx.scene(f), f, items, roomsOf(ctx.house, f.id), ctx.house);
     return sum + (v.overlaps?.length ?? 0) + (v.doors?.length ?? 0) + (v.outside?.length ?? 0) + (v.inWalls?.length ?? 0) + (v.walls?.length ?? 0);
   }, 0);
 }

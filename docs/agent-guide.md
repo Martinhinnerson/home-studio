@@ -372,7 +372,7 @@ $ hs propose s.yaml undo brighter-living-room                        # the exact
 ## Recipes: `recipe`
 
 A recipe does a common job in one checked step and gives ordinary edit ops, so undo, proposals and the editor work
-with them. There are six: `kitchen-run`, `kitchen-corner`, `bathroom`, `stairs`, `terrace` and `garage` (`recipe list`; `recipe show <name>` for the parameters with
+with them. There are eight: `kitchen-run`, `kitchen-corner`, `bathroom`, `stairs`, `terrace`, `garage`, `room-devices` and `measured-floor` (`recipe list`; `recipe show <name>` for the parameters with
 units, defaults and limits). Like `do`, a dry run is the default, `--ops` prints the ops, `--write --expect REV`
 applies them as one batch. The reply adds `creates` (in words) and `problems` (clearance, geometry and load problems
 the change would add). On `test/fixtures/recipes/house.yaml`:
@@ -400,7 +400,33 @@ $ hs recipe run house.yaml kitchen-run --wall west --length 3
 - **garage**: a detached building (`--side`, or `--at` with `--faces`), its car opening (a sectional garage door, with `--entity` a lift device in it),
   a side door and a roof, on clear ground with a `--apron` (5 m) drive.
 
-The new recipes only add: nothing already in the file moves, so `confirmed` measurements stay.
+- **room-devices**: what one room needs, `--devices` as `kind`, `kind:count` or `kind=entity_id` (`kind:2=id+id`):
+  `lamp` (ceiling, along the longer axis), `switch` and `thermostat` (beside the door on the handle side; `--door` when
+  several), `socket` (spread over the wall 0.1 m clear of doors and windows), `smoke` (ceiling, 0.5 m from walls, drawn as
+  a small box named "Smoke alarm"), `motion` (corner farthest from the door), `leak` (at a wet fixture). Only the entity ids
+  you give are written; never make one up. `notes.unbound` lists what was placed without one and `notes.commissioning` what
+  `commission` still finds unbound in the room. `commission` does not match switches, sockets, sensors or the alarm yet.
+- **measured-floor**: a whole floor from measured rooms (inner sizes), on a new or empty floor. One wall between
+  neighbours, outer walls round the rest, room outlines on the wall centre lines (so an inner size is the outline less
+  half of each wall). No wall stands in a measured room: where a thick wall ends on a thinner one it gets `extend: false`. Each room after the first is placed by `east_of`/`west_of`/`north_of`/
+  `south_of` another (`align`, `shift`, `wall` for that wall's thickness) or by `at` (its inner south-west corner).
+  Openings are given per room: `wall` n|s|e|w (`edge` on an L shape), `at` from that wall's west or south inner corner to
+  the near side, `width`. An opening given from both sides of a wall is one opening if the numbers agree. Contradictions
+  (two places for a room, a gap that is not the wall, overlaps, a small step in one face, `--overall-width`/`--overall-depth`
+  that do not add up) are refused with the numbers. Everything is marked `guessed`; with `--measured yes` (only when the
+  owner measured the values) it is `confirmed`, except what rests on a thickness you left out (give `--inner` and `--outer`).
+
+```console
+$ hs recipe run house.yaml measured-floor --floor loft --inner 0.12 --outer 0.3 --rooms '[
+    {"name":"Living","width":4,"depth":3.6,"openings":[{"kind":"door","wall":"s","at":0.5,"width":0.9,"hinge":"w","swing":"in"}]},
+    {"name":"Bedroom","width":3,"depth":3.6,"east_of":"living"}]'
+$ hs recipe run house.yaml room-devices --room living --devices lamp=light.living,switch,socket:4,smoke
+```
+
+These recipes only add: nothing already in the file moves, so `confirmed` measurements stay.
+
+`--room`, `east_of` and the others take a room's key or its written name in any case; two rooms that match are refused.
+A house with a problem of its own is refused before anything is planned.
 
 Exit codes are those of `do`: 5 ambiguous (`error.candidates`), 6 impossible (the message says what is missing or in
 the way), 3 stale revision. Code calls `planRecipe` / `runRecipe` in `src/core/recipes/`.
@@ -502,6 +528,10 @@ Recipes against the same job by hand (by hand is given the right coordinates wit
 | Job | Calls by hand / recipe | Response bytes by hand / recipe |
 | --- | --- | --- |
 | Kitchen run and fridge | 7 / 4 | 2943 / 4035 |
+| Bathroom (three fixtures) | 6 / 4 | 2511 / 3831 |
+| Corner kitchen | 6 / 4 | 2419 / 4005 |
+| Terrace | 6 / 4 | 2487 / 3185 |
+| Garage | 6 / 4 | 3607 / 5844 |
 | Stairs with opening | 9 / 4 | 8831 / 4172 (4760 + 810 of the by-hand bytes are `edit --help` and `edit --help stair.add`; 42817 before the family help, #443) |
 
 A recipe saves calls and the geometry work, not always bytes: `recipe show` (about 2 kB) and the reply's notes add some.

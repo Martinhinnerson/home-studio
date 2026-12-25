@@ -510,6 +510,7 @@ export const words: Record<string, string> = {
   '{a} stays {n} cm above the floor {b}': '{a} hålls {n} cm över våningen {b}',
   'Remove the rule: {rule}': 'Ta bort regeln: {rule}',
   'A rule keeps this in place. To move it, remove the rule under House, Rules.': 'En regel håller det här på plats. Ta bort regeln under Hus, Regler för att flytta det.',
+  'Home Studio lost track of the house file during this change, so the change was not made. Your house is as it was just before, and you can save it. Please report this: {detail}': 'Home Studio tappade bort sig i husfilen under den här ändringen, så ändringen gjordes inte. Huset är som det var precis innan, och du kan spara det. Rapportera gärna detta: {detail}',
   'A rule about something that is gone was removed.': 'En regel om något som inte finns längre togs bort.',
   '{n} rules about things that are gone were removed.': '{n} regler om saker som inte finns längre togs bort.',
   'Clear all': 'Rensa alla',

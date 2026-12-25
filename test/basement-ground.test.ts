@@ -74,6 +74,25 @@ describe('the ground round a basement (#523)', () => {
     expect(hits(g, 5, 4)).toEqual([]);                       // over the basement: open
   });
 
+  test('a ramp down to an open garage: no soil across its opening, none missing beside it, no lawn over the ramp', async () => {
+    // the west side is open for 3 m; the ramp's end meets the basement floor there
+    const open = HOUSE.replace('{from: [0, 8], to: [0, 0], outer: true}', '{from: [0, 8], to: [0, 5.5], outer: true}\n      - {from: [0, 2.5], to: [0, 0], outer: true}')
+      .replace('site: {plot: [-8, -8, 22, 16]}', 'site: {plot: [-12, -8, 22, 16], ramps: [{name: Down, points: [[-9, 4], [0, 4]], levels: [0, -1.8], width: 3}]}');
+    const g = await ground(open);
+    const west = (y0: number, y1: number) => tris(g).filter((t) => t.material === 'soil' && t.p.every((p) => Math.abs(p[0]) < 0.2 && p[1] > y0 && p[1] < y1));
+    const high = (ts: ReturnType<typeof tris>) => Math.max(-9, ...ts.flatMap((t) => t.p.map((p) => p[2])));
+    expect(high(west(2.4, 5.6))).toBeLessThan(-1.7);         // nothing stands in the opening
+    expect(high(west(-0.3, 2.6))).toBeCloseTo(0, 3);         // the earth beside it reaches the grade
+    expect(high(west(5.4, 8.3))).toBeCloseTo(0, 3);
+    expect(hits(g, -0.05, 4)).toEqual([]);
+  });
+
+  test('a ground floor reaching out over the ramp hangs no lawn over it', async () => {
+    const g = await ground(HOUSE.replace('site: {plot: [-8, -8, 22, 16]}', 'site: {plot: [-8, -8, 30, 16], ramps: [{name: Down, points: [[24, 4], [10.2, 4]], levels: [0, -1.8], width: 3}]}'));
+    expect(hits(g, 12, 4)).toEqual([]);
+    expect(hits(g, 12, 7).length).toBe(1);                   // beside the ramp the ground goes on as before
+  });
+
   test('on terrain too', async () => {
     const soil = tris(await ground(HOUSE.replace('site: {plot: [-8, -8, 22, 16]}', 'site: {plot: [-8, -8, 22, 16], terrain: {}}'))).filter((t) => t.material === 'soil');
     expect(soil.length).toBeGreaterThan(0);

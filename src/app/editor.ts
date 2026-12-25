@@ -29,6 +29,7 @@ import { showSelection } from './selection-draw.ts';
 import { ObjectStates } from './object-states.ts';
 import { applyUnlocks, assertCertainty, parseUnlock, takeGrantedUnlocks } from '../core/certainty.ts';
 import { ConstraintError, constraintSnap, enforceConstraints, releaseGone, takePulled } from '../core/constraints.ts';
+import { HouseStateError } from '../core/document-check.ts';
 import { blockedWords } from './rule-words.ts';
 import { linkRefusal } from './link-words.ts';
 import type { Viewport } from './viewport.ts';
@@ -48,6 +49,7 @@ export interface Selection {
 
 /** Why an edit was refused, as the user is told. */
 export function refusalWords(e: unknown): string {
+  if (e instanceof HouseStateError) return t('Home Studio lost track of the house file during this change, so the change was not made. Your house is as it was just before, and you can save it. Please report this: {detail}', { detail: e.detail });
   return linkRefusal(e) ?? (e instanceof ConstraintError && e.code === 'driven' ? t('A rule keeps this in place. To move it, remove the rule under House, Rules.') : (e as Error).message);
 }
 
@@ -289,13 +291,16 @@ export class Editor {
       // removal) may not change a confirmed quantity unless a batch in this edit unlocked it
       unlocked = [...takeGrantedUnlocks(this.doc), ...(opts.unlock ?? []).map((u) => parseUnlock(u, !!opts.reconfirm))];
       applyUnlocks(this.doc, assertCertainty(original, this.raw, unlocked));
+      this.doc.check();   // inside the try: a wrong parsed file (#657) takes the edit back like any refusal
     } catch (e) {
       // name the rule only when the edit by itself would have been allowed: then it is the rule that pulls
       const pulled = takePulled(this.doc);
-      let own = !!mid;
+      const lost = e instanceof HouseStateError ? e : null;
+      if (lost) console.error(lost.message);
+      let own = !!mid && !lost;
       if (own) try { this.states.guard(mid); assertCertainty(original, mid, unlocked); } catch { own = false; }
       const blocked = own ? blockedWords(e, this.doc, pulled) : null;
-      this.doc = HouseDocument.parse(before);
+      this.doc = HouseDocument.parse(before);   // `before` was checked when it was read, so it can be saved
       this.refusal = blocked ?? refusalWords(e);
       this.toast(this.refusal);
       return false;

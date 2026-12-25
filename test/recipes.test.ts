@@ -7,7 +7,7 @@ import { applyCommands } from '../src/app/commands.ts';
 import { History } from '../src/app/history.ts';
 import { HouseDocument } from '../src/core/index.ts';
 
-const NAMES = ['kitchen-run', 'kitchen-corner', 'bathroom', 'stairs', 'terrace', 'garage'];
+const NAMES = ['kitchen-run', 'kitchen-corner', 'bathroom', 'stairs', 'terrace', 'garage', 'room-devices', 'measured-floor'];
 const fixture = join(import.meta.dir, 'fixtures/recipes/house.yaml');
 const text = readFileSync(fixture, 'utf8');
 const err = (f: () => unknown) => { try { f(); } catch (e) { if (e instanceof RecipeError) return e; throw e; } throw new Error('expected a RecipeError'); };
@@ -70,7 +70,7 @@ describe('kitchen-run', () => {
     expect(op(kitchen({ wall: 'south', length: 2.2, along: two.candidates![1].along }, pillar)).type).toBe('kitchen');
   });
   test('missing prerequisite: no room', () => {
-    const bare = 'house: Bare\nfloors:\n  - {id: main, walls: [{from: [0, 0], to: [4, 0]}]}\n';
+    const bare = 'house: Bare\nfloors:\n  - {id: main, z: 0, walls: [{from: [0, 0], to: [4, 0]}]}\n';
     expect(err(() => kitchen({}, bare)).message).toMatch(/missing: a room.*room\.add/);
   });
 });

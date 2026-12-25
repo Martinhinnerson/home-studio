@@ -217,3 +217,12 @@ test('CLI: bad input, stale expect, stale snapshot refuses the threshold', async
   expect(r.applied.skipped[0].why).toContain('stale');
   expect(readFileSync(file, 'utf8')).toBe(HOUSE);
 });
+
+test('an entity on a switch or socket is taken: it is offered to nothing else and is not in the tray', () => {
+  const wired = HOUSE.replace('- {from: [0, 5], to: [0, 0]}', '- {from: [0, 5], to: [0, 0], electrical: [{id: sw-1, type: switch, offset: 1, entity: light.living_ceiling}]}');
+  const snap = buildSnapshot(raw(), meta());
+  const run = (text: string) => { const l = loadHouse(text); return commission(modelFromHouse(l.house, l.document.raw(), 'r'), snap); };
+  const offered = (r: ReturnType<typeof run>) => [...r.targets.flatMap(t => t.candidates.map(c => c.id)), ...r.tray.map(e => e.entity_id)];
+  expect(offered(run(HOUSE))).toContain('light.living_ceiling');
+  expect(offered(run(wired))).not.toContain('light.living_ceiling');
+});

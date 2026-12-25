@@ -104,5 +104,6 @@ export function modelFromHouse(house: House, raw: any, revision: string): GraphM
         wall: src.replace(/\.openings\[\d+\]$/, ''), ...(sides.length ? { rooms: sides } : {}) });
     }));
   }
-  return { revision, nodes: nodes.filter(n => n.id).sort((a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0)) };
+  const bound = house.floors.flatMap(f => (f.electrical ?? []).filter(p => isEntityId(p.entity)).map(p => ({ target: p.id, entity: p.entity! })));
+  return { revision, nodes: nodes.filter(n => n.id).sort((a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0)), ...(bound.length ? { bound } : {}) };
 }

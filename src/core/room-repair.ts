@@ -471,7 +471,7 @@ export function splitRoom(doc: HouseDocument, t: RoomT, parts: P2[][], o: { keep
   rings.forEach((ring, i) => {
     if (i === keep) return;
     const entry: Record<string, unknown> = { key: keys[i], name: names[i] };
-    if (room.id !== undefined) entry.id = newStableId(doc.raw(), 'room', doc.toString() + '|split|' + keys[i]);
+    if (room.id !== undefined) entry.id = newStableId(doc.raw(), 'room', doc.seedText() + '|split|' + keys[i]);
     const pts = ring.map(rp);
     if (!(Array.isArray(room.points) && room.points.length) && isRect(pts)) {
       const xs = pts.map((p) => p[0]), ys = pts.map((p) => p[1]);
