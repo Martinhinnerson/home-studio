@@ -23,6 +23,9 @@ import { viewerModule, viewerKind } from './render-viewer.ts';
 import { GRAPHICS, graphicsFrom, graphicsOptions, levelInUse, loweredBecause, type Graphics } from './render-graphics.ts';
 import { LiveSession, haAvailability, houseKey, type HaAvailability } from './render-live.ts';
 import { houseEntities } from './ha-live.ts';
+import { initialState } from './live-state.ts';
+import { StatusElement } from './render-state.ts';
+import { sunPosition } from '../core/solar.ts';
 import { mapCredit, surroundingsKey, surroundingsOptions, surroundingsSection } from './render-map.ts';
 import { t } from './i18n.ts';
 
@@ -68,6 +71,9 @@ export class RenderMode {
   mounts = 0;
   private twin: Pair['twin'] | null = null;
   private liveHouse: string | null = null;
+  private liveSource: unknown = null;
+  /** The one status element (#239); on the stage as long as Render is. */
+  private status: StatusElement | null = null;
   private builder: PairBuilder | null = null;
   private stage: HTMLElement | null = null;
   private url: string | null = null;
@@ -97,7 +103,11 @@ export class RenderMode {
       if (what !== 'doc' || !this.active) return;
       // another house opened: Live (its stream and any control) ends; the person chooses Live again
       if (this.live && this.houseKey() !== this.liveHouse) this.setSource('simulated', t('Another house was opened, so Live was closed and control turned off.'));
-      else this.live?.rescope(this.entities());
+      else {
+        // the same name, but the draft was replaced by another load: control ends
+        if (this.live && host.ed.source !== this.liveSource) { this.liveSource = host.ed.source; this.live.interrupt(t('Control turned off: the house was loaded again.')); }
+        this.live?.rescope(this.entities());
+      }
       void this.rebuild();
     });
     // While Render is shown the editor's keys do nothing; Escape leaves. Keys typed into the Render
@@ -145,6 +155,9 @@ export class RenderMode {
     for (const s of INERT) document.querySelector(s)?.setAttribute('inert', '');
     document.body.classList.add('rendering');
     this.stage = this.makeStage();
+    this.status = new StatusElement();
+    this.stage.append(this.status.el);
+    this.drawStatus();
     this.host.el.append(this.stage);
     this.builder = new PairBuilder();
     void this.rebuild();
@@ -176,6 +189,7 @@ export class RenderMode {
     this.again = false;
     this.stage?.remove();
     this.stage = null;
+    this.status = null;
     for (const s of INERT) document.querySelector(s)?.removeAttribute('inert');
     document.body.classList.remove('rendering');
     (this.focusBack as HTMLElement | null)?.focus?.({ preventScroll: true });
@@ -400,7 +414,7 @@ export class RenderMode {
     const v = viewerModule().mount(canvas, {
       ...look, features: { ...look.features, ...(around.neighbours === false && { neighbours: false }) }, map: around.map,
       model: { glbUrl: this.url, twin: pair.twin, buildId: expect },
-      states: live ? live.states : sim, actions: live?.controlOn ? live.adapter : undefined,
+      states: live ? live.viewStates : sim, actions: live?.controlOn ? live.adapter : undefined,
       strict: true, place, now: () => (this.source === 'live' ? new Date() : sim.now()), layers: this.layers,
       camera: this.camera ? { ...this.camera, floor: this.floor } : this.floor !== 'all' ? { floor: this.floor } : undefined,
     });
@@ -464,6 +478,7 @@ export class RenderMode {
     this.source = to;
     if (to === 'live' && this.ha?.ok) {
       this.liveHouse = this.houseKey();
+      this.liveSource = this.host.ed.source;
       this.live = new LiveSession(this.liveHouse, this.entities(), this.ha.url, {
         stage: this.stage,
         covers: () => (Array.isArray(this.twin?.devices) ? this.twin!.devices as { entity?: string; kind?: string }[] : []).filter((d) => d.kind === 'covering').flatMap((d) => (d.entity ? [d.entity] : [])),
@@ -472,10 +487,18 @@ export class RenderMode {
           return [...new Set(ls.map((l) => l.entity).filter((x): x is string => !!x))].map((entity) => ({ entity, label: entity }));
         },
         controlChanged: (on) => { if (this.viewer && this.live) this.viewer.setActions(on ? this.live.adapter : null); },
+        changed: () => this.drawStatus(),
+        sourceChanged: () => { if (this.live) this.viewer?.setStates(this.live.viewStates); },
+        instanceChanged: (url) => { this.ha = { ok: true, url }; this.drawSource(); },
+        sunAt: (ms) => {
+          const place = sunPlace(this.host.ed.house?.site), sun = sunPosition(new Date(ms), place.latitude, place.longitude), iso = new Date(ms).toISOString();
+          return { entity_id: 'sun.sun', state: sun.elevation > 0 ? 'above_horizon' : 'below_horizon',
+            attributes: { elevation: sun.elevation, azimuth: sun.azimuth, rising: sun.azimuth < 180 }, last_changed: iso, last_updated: iso };
+        },
       });
       if (this.viewer) this.live.attach(this.viewer);
     }
-    this.viewer?.setStates(this.live ? this.live.states : this.sim);
+    this.viewer?.setStates(this.live ? this.live.viewStates : this.sim);
     this.viewer?.setActions(null);
     this.applySeason();                                  // a season is simulated only: Live shows the real states
     this.drawSource(notice);
@@ -521,8 +544,13 @@ export class RenderMode {
     this.viewer?.setActions(null);
   }
 
+  private drawStatus(): void {
+    this.status?.draw(this.live?.view() ?? { state: initialState, name: '', badge: null, flag: null, history: null, disable: () => {} });
+  }
+
   private drawSource(notice?: string): void {
     if (!this.stage) return;
+    this.drawStatus();
     const live = this.source === 'live';
     for (const b of this.stage.querySelectorAll<HTMLButtonElement>('.render-source button')) {
       const on = b.dataset.source === this.source;
@@ -535,7 +563,7 @@ export class RenderMode {
     info.title = this.buildInfo;                        // which build this is, for whoever looks for it
     if (this.buildInfo && live && this.ha?.ok) info.append(h('span', { class: 'render-address', title: this.ha.url }, t('Live from {url}', { url: this.ha.url })));
     const box = this.q('.render-controls');
-    if (live && this.live) box.replaceChildren(this.live.panel);
+    if (live && this.live) { if (this.live.panel.parentElement !== box || box.childElementCount > 1) box.replaceChildren(this.live.panel); }
     else if (this.sim && this.viewer) box.replaceChildren(this.simEl ??= this.makeSimPanel(this.sim));
     else box.replaceChildren();
     this.applySeason();                                  // the panel may be new

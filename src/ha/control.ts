@@ -48,6 +48,8 @@ export interface ControlOptions {
   houseEntities(house: string): string[] | null;
   /** Is the live stream for this house connected right now? */
   live(house: string): boolean;
+  /** The configured instance's address now. A session ends when it is no longer the one it was started on. */
+  instance?(): string | null;
   /** The device class Home Assistant gives an entity ('' without one); undefined when it has no state now. */
   deviceClass(entity: string): string | undefined;
   send(domain: string, service: string, data: { entity_id: string; brightness?: number }, timeoutMs: number): Promise<void>;
@@ -56,13 +58,14 @@ export interface ControlOptions {
   timeoutMs?: number;
 }
 
-interface Grant { house: string; lastUsed: number; ids: Map<string, Promise<Answer>> }
+interface Grant { house: string; instance: string | null; lastUsed: number; ids: Map<string, Promise<Answer>> }
 
 export function createControl(o: ControlOptions) {
   const now = o.now ?? Date.now, idleMs = o.idleMs ?? GRANT_IDLE_MS, timeoutMs = o.timeoutMs ?? 5000;
   const grants = new Map<string, Grant>();
 
-  function sweep() { for (const [k, g] of grants) if (now() - g.lastUsed >= idleMs) grants.delete(k); }
+  const instanceNow = () => o.instance?.() ?? null;
+  function sweep() { for (const [k, g] of grants) if (now() - g.lastUsed >= idleMs || g.instance !== instanceNow()) grants.delete(k); }
   /** The live grant for a token (refreshing its idle time), or null. */
   function lookup(token: unknown, touch = true): Grant | null {
     sweep();
@@ -97,7 +100,7 @@ export function createControl(o: ControlOptions) {
       if (!entities) return null;
       for (const [k, g] of grants) if (g.house === house) grants.delete(k);     // one session per house
       const grant = randomBytes(24).toString('hex');
-      grants.set(grant, { house, lastUsed: now(), ids: new Map() });
+      grants.set(grant, { house, instance: instanceNow(), lastUsed: now(), ids: new Map() });
       return { grant, house, expiresInMs: idleMs, allowed: specsFor(entities) };
     },
     disable(token: unknown): boolean { const g = lookup(token, false); if (!g) return false; grants.delete(token as string); return true; },

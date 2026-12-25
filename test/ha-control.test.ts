@@ -342,3 +342,51 @@ describe('control: the clients', () => {
     expect(ha.calls.length).toBe(before);
   });
 });
+
+describe('control: another instance (#239)', () => {
+  test('a session ends when the configured address changes: no command reaches either instance', async () => {
+    const env = { HA_URL: ha.url, HA_TOKEN: FAKE_TOKEN };
+    const a = createHaApi({ env, timeoutMs: 2000, live: FAST, houseRaw: (h) => URL_HOUSES[h] ?? null });
+    apis.push(a);
+    await openStream(a);
+    const s = await enable(a);
+    const other = startFakeHa(FAKE_TOKEN, { live: true });
+    try {
+      env.HA_URL = other.url;
+      const r = await perform(a, s.grant, toggle('light.living_room_ceiling'));
+      expect(r.outcome).toBe('denied');
+      expect(r.reason).toMatch(/session|enabled/);            // the page's adapter drops its grant on this
+      env.HA_URL = ha.url;                                    // back again: the session stays ended
+      expect((await perform(a, s.grant, toggle('light.living_room_ceiling'))).outcome).toBe('denied');
+      expect(ha.calls).toEqual([]);
+      expect(other.calls).toEqual([]);
+    } finally { other.stop(); }
+  });
+
+  test('a socket still open to an earlier address carries no command confirmed for the new one', async () => {
+    const env = { HA_URL: ha.url, HA_TOKEN: FAKE_TOKEN };
+    const a = createHaApi({ env, timeoutMs: 2000, live: FAST, houseRaw: (h) => URL_HOUSES[h] ?? null });
+    apis.push(a);
+    await openStream(a);
+    const other = startFakeHa(FAKE_TOKEN, { live: true });
+    try {
+      env.HA_URL = other.url;                                 // the settings file changed under a running server
+      const r = await a.handle(req('/api/ha/control/enable', { house: 'villa', confirm: other.url }));
+      const answer = await perform(a, (await r.json()).grant, toggle('light.living_room_ceiling'));
+      expect(answer.outcome).toBe('denied');
+      expect(ha.calls).toEqual([]);
+      expect(other.calls).toEqual([]);
+    } finally { other.stop(); }
+  });
+
+  test('saving settings tells open pages the connection broke before it comes back', async () => {
+    const a = make();
+    const statuses: string[] = [];
+    const remove = a.hub.add({ exact: new Set(['light.kitchen_spots']), domains: new Set() }, 'villa', (e) => { if (e.event === 'status') statuses.push(String((e.data as any).status)); });
+    await until(() => statuses.includes('connected'));
+    a.hub.reset();
+    await until(() => statuses.filter((s) => s === 'connected').length === 2, 4000, 'reconnect');
+    expect(statuses).toEqual(['connected', 'disconnected', 'connected']);
+    remove();
+  });
+});

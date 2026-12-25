@@ -75,7 +75,7 @@ export function createLiveHub(o: LiveOptions) {
   const heartbeatMs = o.heartbeatMs ?? 10_000, staleMs = o.staleMs ?? heartbeatMs * 2.5, deadMs = o.deadMs ?? staleMs * 2;
   const backoff = o.reconnectMs ?? [1000, 2000, 5000, 15000];
   const clients = new Map<number, LiveClient>();
-  let nextId = 1, conn: HaConnection | null = null, running = 0;     // `running` numbers the current run; a stale run is ignored
+  let nextId = 1, conn: HaConnection | null = null, connUrl: string | null = null, running = 0;     // `running` numbers the current run; a stale run is ignored
   let states = new Map<string, any>(), status: LiveStatus | 'idle' = 'idle', lastActivity = 0, stale = false, resyncs = 0;
   let hb: ReturnType<typeof setInterval> | null = null, retry: ReturnType<typeof setTimeout> | null = null, attempt = 0;
 
@@ -123,7 +123,7 @@ export function createLiveHub(o: LiveOptions) {
     try { cfg = o.config(); } catch { cfg = null; }
     if (!cfg) { lost(run, 'disconnected', 'not-configured', 5000); return; }
     const c = o.connection ? o.connection(cfg) : new HaConnection(cfg.url, cfg.token);
-    conn = c;
+    conn = c; connUrl = cfg.url;
     let ready = false;
     const opts = {
       timeoutMs: o.timeoutMs, follow: true,
@@ -181,8 +181,14 @@ export function createLiveHub(o: LiveOptions) {
       };
     },
     /** A saved setting changed: drop the socket and start over (also lifts auth-failed). */
-    reset(): void { const had = clients.size; teardown(); if (had) void start(); },
+    reset(): void {
+      const had = clients.size;
+      if (had) setStatus('disconnected', { reason: 'settings-changed' });     // pages must see the break: control ends
+      teardown(); if (had) void start();
+    },
     get clients() { return clients.size; },
+    /** The address the open socket was made for (it outlives a settings file changed by another process). */
+    get instance(): string | null { return conn ? connUrl : null; },
     /** Is the stream live right now (connected, not stale) with a page open for `house`? Commands need it. */
     liveFor(house: string): boolean {
       return !!conn?.open && (status === 'connected' || status === 'resynced') && !stale && [...clients.values()].some((c) => c.house === house);

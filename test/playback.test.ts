@@ -355,3 +355,16 @@ describe('CLI: home-studio playback', () => {
     expect(await runPlayback(['--at', 'x'], () => {})).toBe(2);
   });
 });
+
+test('derived entities (the sun) follow the shown instant (#239)', () => {
+  const at = Date.parse('2027-03-01T10:00:00Z');
+  const source = new HistoryStateSource(new Playback({ 'light.a': [{ state: 'on', at: new Date(at).toISOString() }] }, { start: at, end: at + 3600_000 }), {
+    derive: (t) => ({ 'sun.sun': { entity_id: 'sun.sun', state: 'above_horizon', attributes: { elevation: (t - at) / 60_000 }, last_changed: new Date(t).toISOString(), last_updated: new Date(t).toISOString() } }),
+  });
+  const seen: unknown[] = [];
+  source.subscribe((e) => seen.push(e.changed['sun.sun']?.attributes?.elevation));
+  source.seek(at);
+  source.seek(at + 30 * 60_000);
+  expect(seen).toEqual([0, 30]);
+  expect(source.snapshot()['light.a']?.state).toBe('on');
+});

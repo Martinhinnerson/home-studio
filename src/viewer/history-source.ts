@@ -33,6 +33,9 @@ export interface HistorySourceOptions {
   tickMs?: number;
   /** The HA instance's time zone, for `label`. */
   timeZone?: string;
+  /** Entities worked out from the shown instant instead of read from history (the sun: history carries no
+   *  attributes, and the viewer lights the house by its elevation). */
+  derive?: (at: number) => Record<string, EntityState>;
 }
 
 export type PlaybackMode = 'live' | 'history';
@@ -47,12 +50,14 @@ export class HistoryStateSource implements StateSource {
   private readonly clock: PlaybackClock;
   private readonly tickMs: number;
   readonly timeZone: string;
+  private readonly derive: HistorySourceOptions['derive'];
 
   constructor(readonly engine: Playback, opts: HistorySourceOptions = {}) {
     this.live = opts.live ?? null;
     this.clock = opts.clock ?? realClock;
     this.tickMs = opts.tickMs ?? 250;
     this.timeZone = opts.timeZone ?? 'UTC';
+    this.derive = opts.derive;
     this.unsubLive = this.live?.subscribe((e) => { if (this._mode === 'live') this.emit(e.changed, e.removed, e.status); }) ?? null;
   }
 
@@ -128,7 +133,7 @@ export class HistoryStateSource implements StateSource {
       for (const k of STATIC_ATTRIBUTES) if (k in la) attributes[k] = la[k];
       out[id] = { entity_id: id, state: s.known ? s.state : NO_DATA, attributes, last_changed: at, last_updated: at };
     }
-    return out;
+    return Object.assign(out, this.derive?.(this.engine.position));
   }
 
   private refresh(): void {

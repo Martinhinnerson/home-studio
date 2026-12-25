@@ -57,6 +57,7 @@ task list's API.
 | Route | |
 |---|---|
 | `GET /api/ha/status` | `{configured, source: env\|file, url, tokenSaved, connected, fetchedAt, count, haVersion, error}` |
+| `GET /api/ha/instance` | `{url, name, timeZone}`: the instance's own name (`get_config`), shown by Live's status |
 | `GET /api/ha/location` | `{latitude, longitude}` from Home Assistant's own configuration (`get_config`), read only when **Use Home Assistant's location** is pressed (#406); 404 when none is set |
 | `GET /api/ha/entities` | `{entities: [{entity_id, name, domain, device_class, area_id, area, device, state, unit}], areas: [{area_id, name}], fetchedAt}`; `?refresh=1` re-reads |
 | `POST /api/ha/refresh` | re-reads, answers as `/entities` |
@@ -137,7 +138,7 @@ which sends only the registered services of `CONTROL_SERVICES` (today `light.tog
 | `GET /api/ha/control?house=<id>` (header `x-control-grant`) | `{available, instance, enabled, expiresAt, connected, kinds, allowed}`; `allowed` is empty without a valid grant |
 | `POST /api/ha/control/perform {grant, action: {kind, entity_id, brightness?}, id}` | `{outcome: 'done'\|'denied'\|'timeout', reason?, id}`; HTTP 200 for every answered request |
 
-**Checks, in this order.** The grant exists, is for this house, and was used in the last 30 minutes (use extends it). It
+**Checks, in this order.** The grant exists (a grant ends when the configured address changes, and the live socket must be to that address), is for this house, and was used in the last 30 minutes (use extends it). It
 lives in the server's memory only, so a restart ends it. `id` is 1–64 characters. `kind` is registered and the entity
 belongs to its domain. The entity is bound by a **lamp or device `entity`** (a cover: only by a window's
 `covering.entity`, so never a garage door bound as a device) in the house file as it is on disk now
@@ -157,13 +158,24 @@ Browser side: `createHaActions()` in `src/app/ha-actions.ts` is the viewer's `Ac
 `perform` answers `denied` (without a request) until `enable(house, confirm)` succeeds. It keeps the grant in memory
 only, so a reload is off again.
 
-**In Render (#81).** Render offers Live when `/api/ha/status` says a connection is configured (otherwise the Live button
-is disabled with the reason). Live opens the stream for the draft's bindings under the house's dev-server name and is
-observe-only: taps select and open an inspector (entity, state, attributes). "Enable control…" shows the instance and
-the bound lamps and asks for the instance address; then a "Control on · <instance>" badge shows, a tap on a bound light
-toggles it and the inspector has a toggle and a brightness slider, each showing sending…, done, denied or timeout.
-Leaving Live or Render, a house switch, a lost connection or a reload turns control off. `src/app/render-live.ts`;
-`bun run test:live` checks it in Chrome against the fake (`HOME_STUDIO_HA_HEARTBEAT_MS` shortens the heartbeat there).
+**In Render (#81, #239).** Render offers Live when `/api/ha/status` says a connection is configured (otherwise the
+Live button is disabled with the reason). One status element on the view always names the state:
+
+| State | Means | Left by |
+|---|---|---|
+| Simulated | made-up states, no Home Assistant | choosing Live |
+| Observing | live states, nothing can be sent | Enable control, Replay, choosing Simulated, leaving Render |
+| Controls enabled | a tap acts on real devices (or, with Dry run, shows what would) | Disable, Replay, anything below |
+| Historical | the last 24 hours as recorded; nothing can be pressed | Back to live (to Observing) |
+
+It also shows the instance's name and how fresh the data is ("updated 5 s ago", "stale", "reconnecting").
+Entering Live starts in Observing. "Enable control…" shows the instance and the bound lamps and asks for the
+instance address; a tap on a bound light then toggles it and the inspector has a toggle and a brightness slider,
+each showing sending…, done, denied or timeout. Leaving Live or Render, a house switch or reload of the house, a
+lost connection, a different instance, replay or a page reload turns control off; it never turns on by itself.
+The state machine is `src/app/live-state.ts`, the element `src/app/render-state.ts`, the session
+`src/app/render-live.ts`; `bun run test:live` and `test:live-workspace` check it in Chrome against the fake
+(`HOME_STUDIO_HA_HEARTBEAT_MS` shortens the heartbeat there).
 
 ### Unsupported dashboard actions
 

@@ -128,6 +128,7 @@
     "test:render": "bun test/browser/render.ts",
     "test:render-graphics": "bun test/browser/render-graphics.ts",
     "test:live": "bun test/browser/live.ts",
+    "test:live-workspace": "bun test/browser/live-workspace.ts",
     "test:coverings": "bun test/browser/coverings.ts",
     "test:layers": "bun test/browser/layers.ts",
     "test:plan-dims": "bun test/browser/plan-dims.ts",

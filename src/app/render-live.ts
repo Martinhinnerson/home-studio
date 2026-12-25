@@ -4,14 +4,19 @@ import { ENTRY_COVERS } from '../core/capabilities.ts';
 // occupancy, temperatures, power, sun and weather. The page never sees the token: the stream and the
 // control endpoints are the dev server's. Observe-only by default: a tap selects and opens the inspect
 // popover. Control is a separate, explicit opt-in for this page's session (type the instance address);
-// it turns off on leaving Live or Render, a house switch, a disconnect or a reload, and nothing is ever
-// queued or replayed (ha-actions.ts, src/ha/control.ts).
+// it turns off on leaving Live or Render, a house switch, a disconnect, another instance, playback or a
+// reload, and nothing is ever queued or replayed (ha-actions.ts, src/ha/control.ts). Which state is shown
+// is decided in live-state.ts; playback replays HA's recorded history read-only (viewer/history-source.ts).
 
 import { DRY_RUN_KEY, dryRunState, type DryRunState } from '../viewer/dry-run.ts';
 import type { Action, ActionAdapter, ActionResult, EntityState, HouseViewer, StateEvent } from '../viewer/contract.ts';
 import { actionAllowed } from '../viewer/contract.ts';
 import { createHaLive, type HaLive } from './ha-live.ts';
 import { createHaActions, type HaActions } from './ha-actions.ts';
+import { initialState, mayControl, mayEnable, reduce, type LiveEvent, type LiveState, type Link } from './live-state.ts';
+import type { StatusView } from './render-state.ts';
+import { HistoryStateSource, playbackActions } from '../viewer/history-source.ts';
+import { Playback, type History } from '../core/playback.ts';
 import { h } from './panel.ts';
 import { t } from './i18n.ts';
 
@@ -39,8 +44,19 @@ export function houseKey(label: string | undefined, name: string | undefined): s
 export interface LiveLamp { entity: string; label: string }
 export type Outcome = ActionResult | 'pending';
 
+const HISTORY_HOURS = 24;
+const HISTORY_CHUNK = 24;                      // the server's limit of entities per read
+
 export interface LiveHost {
-  /** the stage overlays go into (badge, stale flag, popover, dialog) */
+  /** something the status element shows changed */
+  changed(): void;
+  /** the states the viewer should show changed (live or playback) */
+  sourceChanged(): void;
+  /** the dev server is now connected to another instance */
+  instanceChanged(url: string): void;
+  /** the sun at an instant, at the house's place (history carries none of its attributes) */
+  sunAt(ms: number): EntityState;
+  /** the stage overlays go into (popover, dialog) */
   stage: HTMLElement;
   /** the lamps the draft binds (from its twin), for the enable dialog */
   lamps(): LiveLamp[];
@@ -64,13 +80,19 @@ export class LiveSession {
   readonly actions: HaActions;
   /** What the viewer gets while control is on: allowed only while the stream is live; shows each outcome. */
   readonly adapter: ActionAdapter;
+  /** Observing, Controls enabled or Historical, the connection and its freshness (live-state.ts). */
+  state: LiveState;
+  /** the playback being shown, or null */
+  history: HistoryStateSource | null = null;
+  private timeZone = 'UTC';
+  private instanceName: string | null = null;
+  private loadingHistory = false;
+  private tick: ReturnType<typeof setInterval>;
   /** the outcomes shown, oldest first (tests read them) */
   readonly log: { entity: string; service: string; outcome: Outcome }[] = [];
   /** the side panel's content (status, control, outcome) */
   readonly panel: HTMLElement;
   closed = false;
-  private badge: HTMLElement;
-  private flag: HTMLElement;
   private pop: HTMLElement;
   private popEntity: string | null = null;
   private popElement: string | null = null;
@@ -81,25 +103,70 @@ export class LiveSession {
   private viewer: HouseViewer | null = null;
   private dryBox = h('input', { type: 'checkbox', 'data-live': 'dry-run' }) as HTMLInputElement;
 
-  constructor(readonly house: string, entities: string[], readonly instance: string, private host: LiveHost) {
+  constructor(readonly house: string, entities: string[], instance: string, private host: LiveHost) {
+    this.state = reduce(initialState, { type: 'enter-live', instance });
     this.states = createHaLive();
     this.actions = createHaActions();
     const self = this;
     this.adapter = {
-      get allowed() { return self.states.status === 'live' ? self.actions.allowed : []; },
-      perform: (a) => this.perform(a),
+      get allowed() { return mayControl(self.state) && self.states.status === 'live' ? self.actions.allowed : []; },
+      perform: (a) => this.history ? playbackActions(null, this.history).perform(a) : this.perform(a),
     };
     this.panel = h('div', { class: 'render-live', 'data-live': 'panel' });
-    this.badge = h('div', { class: 'render-control-badge', 'data-live': 'badge', role: 'status', hidden: '' });
-    this.flag = h('div', { class: 'render-live-flag', 'data-live': 'flag', role: 'status', hidden: '' });
     this.pop = h('div', { class: 'render-inspect', 'data-live': 'inspect', role: 'dialog', 'aria-label': t('Inspect entity'), hidden: '' });
-    host.stage.append(this.badge, this.flag, this.pop);
+    host.stage.append(this.pop);
+    this.tick = setInterval(() => this.host.changed(), 1000);
     this.offs.push(this.states.subscribe((e) => this.onStates(e)));
-    this.offs.push(this.actions.onChange(() => { this.host.controlChanged(this.actions.enabled); this.draw(); this.drawPop(); }));
+    this.offs.push(this.actions.onChange(() => { if (!this.actions.enabled) this.dispatch({ type: 'disabled' }); this.sync(); }));
     this.dryBox.onchange = () => { this.viewer?.setDryRun?.(this.dryBox.checked); this.draw(); this.drawPop(); };
     this.states.setScope(house, entities);
     void this.actions.refresh(house);
     this.draw();
+  }
+
+  /** The instance's address. */
+  get instance(): string { return this.state.instance ?? ''; }
+  /** What the viewer shows: the playback, else the live stream. */
+  get viewStates(): HaLive | HistoryStateSource { return this.history ?? this.states; }
+
+  /** Moves the state machine; anything it takes away (control, the enable dialog) goes at once. */
+  private dispatch(e: LiveEvent): void {
+    const before = this.state;
+    this.state = reduce(before, e);
+    if (this.state.epoch !== before.epoch) this.host.stage.querySelector('dialog.render-dialog')?.remove();
+    if (before.mode === 'controls' && this.state.mode !== 'controls' && this.actions.enabled) void this.actions.disable();
+  }
+
+  /** Tells the viewer, the panel, the popover and the status element what holds now. */
+  private sync(): void {
+    if (this.closed) return;
+    this.host.controlChanged(this.controlOn);
+    this.draw(); this.drawPop();
+  }
+
+  /** Control off and anything being enabled is void (the draft's house was replaced). */
+  interrupt(why: string): void {
+    if (this.controlOn) this.notice = why;
+    this.dispatch({ type: 'interrupt' });
+    this.sync();
+  }
+
+  /** After connecting or reconnecting: which instance is it, and does the server still know our session? */
+  private async verify(): Promise<void> {
+    await this.actions.refresh(this.house);
+    let d: any = null;
+    try { const r = await fetch('/api/ha/instance', { cache: 'no-store' }); d = r.ok ? await r.json() : null; } catch { /* keep what we know */ }
+    if (this.closed || typeof d?.url !== 'string') return;
+    this.instanceName = typeof d.name === 'string' && d.name ? d.name : null;
+    if (typeof d.timeZone === 'string' && d.timeZone) this.timeZone = d.timeZone;
+    if (d.url !== this.instance) {
+      if (this.controlOn) this.notice = t('Control turned off: this is another Home Assistant instance.');
+      this.history?.dispose(); this.history = null;
+      if (this.state.mode === 'historical') { this.dispatch({ type: 'back-live' }); this.host.sourceChanged(); }
+      this.dispatch({ type: 'instance', instance: d.url });
+      this.host.instanceChanged(d.url);
+    }
+    this.sync();
   }
 
   /** The draft's bindings changed (an edit while Live is shown): follow the new set. */
@@ -122,7 +189,7 @@ export class LiveSession {
     ];
   }
 
-  get controlOn(): boolean { return this.actions.enabled; }
+  get controlOn(): boolean { return this.state.mode === 'controls' && this.actions.enabled; }
 
   /** Dry run (#407): the viewer's; without a viewer, what the address or this browser asks for. */
   get dry(): DryRunState {
@@ -138,12 +205,15 @@ export class LiveSession {
     if (this.closed) return;
     this.closed = true;
     const wasOn = this.actions.enabled;
+    clearInterval(this.tick);
+    this.state = reduce(this.state, { type: 'leave' });
+    this.history?.dispose(); this.history = null;
     void this.actions.disable();
     for (const off of [...this.offs, ...this.viewerOffs]) off();
     this.offs = []; this.viewerOffs = [];
     this.states.close();
     if (wasOn) this.host.controlChanged(false);
-    this.badge.remove(); this.flag.remove(); this.pop.remove();
+    this.pop.remove();
     this.host.stage.querySelector('dialog.render-dialog')?.remove();
   }
 
@@ -158,13 +228,88 @@ export class LiveSession {
   private onStates(e: StateEvent): void {
     if (this.closed) return;
     const c = this.states.connection;
-    if (Object.keys(e.changed).length) this.lastAt = new Date().toISOString();
-    // a lost connection ends control: nothing waits for the reconnect
-    if ((c === 'disconnected' || c === 'auth-failed') && this.actions.enabled) {
-      void this.disableControl(c === 'auth-failed' ? t('Control turned off: Home Assistant refused the token.') : t('Control turned off: the connection was lost.'));
+    if (Object.keys(e.changed).length) {
+      this.lastAt = new Date().toISOString();
+      this.dispatch({ type: 'data', at: Date.now() });
     }
-    if (this.popEntity && (this.popEntity in e.changed || e.removed.includes(this.popEntity))) this.drawPop();
+    const link: Link = c === 'connected' || c === 'resynced' ? 'live' : c === 'disconnected' ? 'reconnecting' : c;
+    const was = this.state.link;
+    // a lost connection ends control: nothing waits for the reconnect
+    if ((link === 'reconnecting' || link === 'auth-failed') && this.controlOn) {
+      this.notice = link === 'auth-failed' ? t('Control turned off: Home Assistant refused the token.') : t('Control turned off: the connection was lost.');
+    }
+    this.dispatch({ type: 'link', link });
+    if (link === 'live' && was !== 'live') void this.verify();
+    if (this.popEntity && !this.history && (this.popEntity in e.changed || e.removed.includes(this.popEntity))) this.drawPop();
     this.draw();
+  }
+
+  // --- playback ------------------------------------------------------------------------------------------
+  /** Replay the last day of the followed entities. Control goes off as soon as it is asked for. */
+  async openHistory(): Promise<void> {
+    if (this.closed || this.loadingHistory || this.history) return;
+    this.loadingHistory = true;
+    this.notice = null;
+    this.dispatch({ type: 'interrupt' });
+    this.sync();
+    const epoch = this.state.epoch;
+    const ids = Object.keys(this.states.snapshot()).sort();
+    const end = Date.now(), start = end - HISTORY_HOURS * 3600_000;
+    const history: Record<string, History[string]> = {};
+    let failed = 0, why = '';
+    for (let i = 0; i < ids.length; i += HISTORY_CHUNK) {
+      const q = new URLSearchParams({ entities: ids.slice(i, i + HISTORY_CHUNK).join(','), start: new Date(start).toISOString(), end: new Date(end).toISOString() });
+      try {
+        const r = await fetch(`/api/ha/history?${q}`, { cache: 'no-store' });
+        const d: any = await r.json();
+        if (!r.ok) throw new Error(String(d.error ?? r.status));
+        Object.assign(history, d.history);
+      } catch (e) { failed++; why = (e as Error).message; }
+      if (this.closed) return;
+    }
+    this.loadingHistory = false;
+    // the connection or instance changed while reading: what came back is not shown
+    if (epoch !== this.state.epoch) { this.notice = t('History was not loaded: the connection changed. Try again.'); this.sync(); return; }
+    if (!Object.keys(history).length) { this.notice = t('No history to show: {error}', { error: why || t('nothing is followed') }); this.sync(); return; }
+    if (failed) this.notice = t('Part of the history could not be read; those entities show as unknown.');
+    const source = new HistoryStateSource(new Playback(history, { start, end }), {
+      live: this.states, timeZone: this.timeZone, derive: (at) => ({ 'sun.sun': this.host.sunAt(at) }),
+    });
+    source.seek(end);
+    this.history = source;
+    this.offs.push(source.subscribe(() => { this.drawPop(); this.host.changed(); }));
+    this.dispatch({ type: 'history' });
+    this.host.sourceChanged();
+    this.sync();
+  }
+
+  /** Back to the live states, observing. */
+  backToLive(): void {
+    if (!this.history) return;
+    this.history.dispose();
+    this.history = null;
+    this.dispatch({ type: 'back-live' });
+    this.host.sourceChanged();
+    this.sync();
+  }
+
+  /** What the status element shows. */
+  view(): StatusView {
+    const word = this.statusWord, h_ = this.history;
+    let url = this.instance;
+    try { url = new URL(this.instance).host; } catch { /* shown as it is */ }
+    const bad = word !== 'live' && word !== 'connecting';
+    return {
+      state: this.state,
+      name: this.instanceName ?? url,
+      badge: this.controlOn ? `${this.dry.on ? t('Dry run, nothing is sent') : t('Control on')} · ${this.actions.instance ?? this.instance}` : null,
+      flag: bad ? { status: word, text: this.statusText()[word] ?? word } : null,
+      history: h_ ? {
+        position: h_.position!, start: h_.engine.start, end: h_.engine.end, label: h_.label,
+        seek: (ms) => h_.seek(ms), step: (dir) => void h_.step(dir), back: () => this.backToLive(),
+      } : null,
+      disable: () => void this.disableControl(),
+    };
   }
 
   /** connecting, live, stale, disconnected or auth-failed, for the status line and tests */
@@ -173,35 +318,52 @@ export class LiveSession {
     return c === 'connected' || c === 'resynced' ? 'live' : c;
   }
 
-  private draw(): void {
-    if (this.closed) return;
-    const word = this.statusWord, reason = this.states.reason;
-    const text: Record<string, string> = {
+  private statusText(): Record<string, string> {
+    const reason = this.states.reason;
+    return {
       connecting: t('Connecting…'),
       live: this.states.connection === 'resynced' ? t('Live · resynced after a reconnect') : t('Live'),
       stale: t('Stale: no update from Home Assistant lately') + (this.lastAt ? t(' (last {time})', { time: ago(this.lastAt) }) : ''),
       disconnected: reason === 'not-configured' ? t('Disconnected: no connection set up: showing the last known states, reconnecting…') : t('Disconnected: showing the last known states, reconnecting…'),
       'auth-failed': t('Home Assistant refused the token: check File ▸ Home Assistant…'),
     };
+  }
+
+  private draw(): void {
+    if (this.closed) return;
+    const word = this.statusWord, text = this.statusText();
     const status = h('p', { class: `render-live-status s-${word}`, 'data-live': 'status', 'data-status': word },
       h('span', { class: 'dot', 'aria-hidden': 'true' }), h('span', {}, text[word] ?? word), h('br'), h('small', { class: 'muted' }, this.instance));
     const n = Object.keys(this.states.snapshot()).length, miss = this.states.missing;
     const counts = h('p', { class: 'muted render-live-count', 'data-live': 'count' },
       t('{n} entities followed', { n }) + (miss.length ? t(' · {count} unknown to Home Assistant: {list}', { count: miss.length, list: miss.slice(0, 4).join(', ') + (miss.length > 4 ? '…' : '') }) : ''));
     const dry = this.dry;
-    const observe = h('p', { class: 'muted' }, this.actions.enabled
+    const observe = h('p', { class: 'muted' }, this.history
+      ? t('Playback of recorded history: nothing can be pressed.')
+      : this.controlOn
       ? dry.on ? t('Dry run: taps show what would be sent. Nothing reaches Home Assistant.') : this.host.covers().length ? t('Taps on a bound light switch it, on a window covering move it. Other taps open the inspector.') : t('Taps on a bound light switch it. Other taps open the inspector.')
       : t('Observing only: taps select and inspect, nothing is sent to Home Assistant.'));
     const ctl = h('section', { class: 'render-sec' }, h('h5', {}, t('Control')), observe);
-    if (this.actions.enabled) {
+    if (this.history) {
+      const back = h('button', { type: 'button', 'data-live': 'back-live' }, t('Back to live'));
+      back.onclick = () => this.backToLive();
+      ctl.append(back);
+    } else if (this.controlOn) {
       const off = h('button', { type: 'button', 'data-live': 'disable' }, t('Turn control off'));
       off.onclick = () => void this.disableControl();
       ctl.append(h('p', { class: 'render-control-on' }, t('Control on · {n}', { n: this.actions.instance ?? this.instance })), off);
     } else {
       const on = h('button', { type: 'button', 'data-live': 'enable' }, t('Enable control…')) as HTMLButtonElement;
-      if (word !== 'live') { on.disabled = true; on.title = t('Control needs a live connection'); }
+      if (!mayEnable(this.state) || this.loadingHistory) { on.disabled = true; on.title = t('Control needs a live connection'); }
       on.onclick = () => void this.openDialog();
       ctl.append(on);
+    }
+    if (!this.history) {
+      const replay = h('button', { type: 'button', 'data-live': 'history', title: t('Show what was recorded. Control turns off and nothing can be pressed.') },
+        this.loadingHistory ? t('Loading history…') : t('Replay the last 24 hours')) as HTMLButtonElement;
+      replay.disabled = word !== 'live' || this.loadingHistory;
+      replay.onclick = () => void this.openHistory();
+      ctl.append(replay);
     }
     this.dryBox.checked = dry.on;
     this.dryBox.disabled = dry.pinned;
@@ -214,23 +376,13 @@ export class LiveSession {
     this.panel.replaceChildren(h('section', { class: 'render-sec' }, h('h5', {}, t('Home Assistant')), status, counts), ctl);
     if (focused) this.dryBox.focus();
 
-    // on the view: the control badge and the stale flag
-    this.badge.hidden = !this.actions.enabled;
-    if (this.actions.enabled) {
-      const off = h('button', { type: 'button', 'data-live': 'badge-disable' }, t('Disable'));
-      off.onclick = () => void this.disableControl();
-      this.badge.replaceChildren(h('span', {}, `${dry.on ? t('Dry run, nothing is sent') : t('Control on')} · ${this.actions.instance ?? this.instance}`), off);
-    }
-    const bad = word !== 'live' && word !== 'connecting';
-    this.flag.hidden = !bad;
-    this.flag.dataset.status = word;
-    this.flag.textContent = bad ? text[word] : '';
+    this.host.changed();
   }
 
   // --- actions ---------------------------------------------------------------------------------------
   private async perform(a: Action): Promise<ActionResult> {
     const entry = { entity: a.data.entity_id, service: a.service, outcome: 'pending' as Outcome };
-    if (this.closed || !this.actions.enabled || this.states.status !== 'live') return 'denied';
+    if (this.closed || !mayControl(this.state) || !this.actions.enabled || this.states.status !== 'live') return 'denied';
     if (this.dry.on) {                                       // also for the inspector's buttons, which do not go through the viewer
       entry.outcome = 'dry-run';
       this.log.push(entry);
@@ -260,7 +412,7 @@ export class LiveSession {
 
   private drawPop(): void {
     if (this.closed || (!this.popEntity && !this.popElement)) return;
-    const id = this.popEntity, s: EntityState | undefined = id ? this.states.snapshot()[id] : undefined;
+    const id = this.popEntity, s: EntityState | undefined = id ? this.viewStates.snapshot()[id] : undefined;
     const close = h('button', { type: 'button', class: 'x', title: t('Close'), 'aria-label': t('Close'), 'data-live': 'inspect-close' }, '✕');
     close.onclick = () => this.closeInspect();
     const title = (s?.attributes?.friendly_name as string | undefined) ?? (id ? nice(id) : this.popElement ?? '');
@@ -283,11 +435,12 @@ export class LiveSession {
   }
 
   private controls(id: string, s: EntityState | undefined): Node[] {
+    if (this.history) return [h('p', { class: 'muted', 'data-live': 'inspect-observe' }, t('Recorded history: nothing can be pressed.'))];
     const allowed = this.adapter.allowed;
     const toggle = { domain: 'light', service: 'toggle', data: { entity_id: id } };
     if (this.host.covers().includes(id)) return this.coverControls(id, s);
     if (!id.startsWith('light.')) return [];
-    if (!this.actions.enabled) return [h('p', { class: 'muted', 'data-live': 'inspect-observe' }, t('Observing only. Enable control to switch it.'))];
+    if (!this.controlOn) return [h('p', { class: 'muted', 'data-live': 'inspect-observe' }, t('Observing only. Enable control to switch it.'))];
     if (!actionAllowed(allowed, toggle)) return [h('p', { class: 'muted' }, t('Not controllable: bind it as a lamp in the saved house file, with a live connection.'))];
     const out: Node[] = [];
     const last = [...this.log].reverse().find((x) => x.entity === id);
@@ -306,7 +459,7 @@ export class LiveSession {
   }
 
   private coverControls(id: string, s: EntityState | undefined): Node[] {
-    if (!this.actions.enabled) return [h('p', { class: 'muted', 'data-live': 'inspect-observe' }, t('Observing only. Enable control to move it.'))];
+    if (!this.controlOn) return [h('p', { class: 'muted', 'data-live': 'inspect-observe' }, t('Observing only. Enable control to move it.'))];
     const act = (service: string) => ({ domain: 'cover', service, data: { entity_id: id } });
     if (ENTRY_COVERS.includes(String(s?.attributes?.device_class ?? ''))) return [h('p', { class: 'muted' }, t('Garage doors and gates are not moved from here.'))];
     if (!actionAllowed(this.adapter.allowed, act('open_cover'))) return [h('p', { class: 'muted' }, t('Not controllable: bind it to a window in the saved house file, with a live connection.'))];
@@ -323,11 +476,12 @@ export class LiveSession {
 
   // --- the enable dialog ---------------------------------------------------------------------------------
   async openDialog(): Promise<void> {
-    if (this.closed || this.actions.enabled) return;
+    if (this.closed || !mayEnable(this.state)) return;
+    const epoch = this.state.epoch;
     this.host.stage.querySelector('dialog.render-dialog')?.remove();
     let info: any = {};
     try { info = await (await fetch(`/api/ha/control?${new URLSearchParams({ house: this.house })}`, { cache: 'no-store' })).json(); } catch { /* shown below */ }
-    if (this.closed) return;
+    if (this.closed || epoch !== this.state.epoch) return;
     const instance = typeof info.instance === 'string' ? info.instance : this.instance;
     const lamps = this.host.lamps(), covers = this.host.covers(), snap = this.states.snapshot();
     const input = h('input', { type: 'text', 'data-live': 'confirm', autocomplete: 'off', spellcheck: 'false', placeholder: instance, 'aria-label': t('Instance address') }) as HTMLInputElement;
@@ -337,7 +491,7 @@ export class LiveSession {
     const form = h('form', { method: 'dialog' },
       h('h3', {}, covers.length ? t('Control lights and window coverings in Home Assistant?') : t('Control lights in Home Assistant?')),
       h('p', {}, t('Instance: '), h('code', { 'data-live': 'instance' }, instance)),
-      h('p', {}, t('For this page only, a tap on a bound light switches it in that instance. It turns off when you leave Live or Render, switch house, reload or lose the connection.')),
+      h('p', {}, t('For this page only, a tap on a bound light switches it in that instance. It turns off when you leave Live or Render, replay history, switch house, reload or lose the connection.')),
       h('h5', {}, t('Bound lamps ({length})', { length: lamps.length })),
       h('ul', { class: 'render-dialog-lamps' }, ...lamps.map((l) => h('li', {}, h('code', {}, l.entity), ` ${snap[l.entity]?.state ?? t('unknown to Home Assistant')}`))),
       ...(covers.length ? [h('h5', {}, t('Bound window coverings ({length})', { length: covers.length })),
@@ -359,13 +513,16 @@ export class LiveSession {
       ok.disabled = true;
       err.textContent = '';
       const r = await this.actions.enable(this.house, input.value.trim());
-      if (this.closed) return;
+      if (this.closed) { void this.actions.disable(); return; }
       ok.disabled = false;
       if (!r.ok) { err.textContent = t('Not enabled: {error}', { error: r.error }); input.select(); return; }
       this.notice = null;
+      this.dispatch({ type: 'enabled', instance: r.instance, epoch });
+      // answered after something ended this state (lost connection, playback, another instance): give it back
+      if (this.state.mode !== 'controls') { void this.actions.disable(); this.notice = t('Control was not turned on: the connection changed. Try again.'); }
       dlg.close();
       dlg.remove();
-      this.draw();
+      this.sync();
     };
     this.host.stage.append(dlg);
     dlg.showModal();

@@ -1,5 +1,6 @@
 // The Home Assistant HTTP API of the dev server (development only, like the task list):
 //   GET  /api/ha/status               configured?, where from, the URL, connected?, last error; never the token
+//   GET  /api/ha/instance             {url, name, timeZone} of the instance, for Live's status (#239)
 //   GET  /api/ha/location             {latitude, longitude} from HA's own configuration, read when asked (#406)
 //   GET  /api/ha/entities[?refresh=1] {entities, areas, fetchedAt}: the trimmed list (cached; refresh re-reads)
 //   POST /api/ha/refresh              re-reads and answers as /entities
@@ -143,7 +144,9 @@ export function createHaApi(opts: HaApiOptions = {}) {
 
   const control = createControl({
     houseEntities: (house) => { let raw: unknown; try { raw = opts.houseRaw?.(house) ?? null; } catch { return null; } return raw ? controllableEntities(raw) : null; },
-    live: (house) => hub.liveFor(house),
+    // the socket must be the one to the address the person confirmed, not one still open to an earlier one
+    live: (house) => hub.liveFor(house) && hub.instance === loadConfig(opts)?.url,
+    instance: () => { try { return loadConfig(opts)?.url ?? null; } catch { return null; } },
     deviceClass: (entity) => hub.deviceClass(entity),
     send: (domain, service, data, ms) => hub.callService(domain, service, data, ms),
     ...opts.control,
@@ -246,6 +249,20 @@ export function createHaApi(opts: HaApiOptions = {}) {
     } catch (e) { return failure(e, cfg.token); } finally { c.close(); }
   }
 
+  /** GET /api/ha/instance (#239): the connected instance's own name and time zone, for Live's status. */
+  async function instanceInfo(): Promise<Response> {
+    const cfg = loadConfig(opts);
+    if (!cfg) return fail(503, NOT_CONFIGURED, 'not-configured');
+    const c = new HaConnection(cfg.url, cfg.token);
+    let config: any = null;
+    try {
+      await c.connect({ timeoutMs: opts.timeoutMs });
+      config = await c.request('get_config', {}, opts.timeoutMs);
+    } catch { /* unnamed: the address is still right */ } finally { c.close(); }
+    const text = (v: unknown) => (typeof v === 'string' && v ? v.slice(0, 80) : null);
+    return json({ url: cfg.url, name: text(config?.location_name), timeZone: text(config?.time_zone) });
+  }
+
   async function handle(req: Request, server?: { timeout(r: Request, s: number): void }): Promise<Response> {
     const refused = haOriginProblem(req);
     if (refused) return refused;
@@ -254,6 +271,7 @@ export function createHaApi(opts: HaApiOptions = {}) {
     try {
       if (rest === 'status' && req.method === 'GET') return json(status());
       if (rest === 'location' && req.method === 'GET') return await location();
+      if (rest === 'instance' && req.method === 'GET') return await instanceInfo();
       if (rest === 'control' || rest.startsWith('control/')) return await controlRoute(req, url, rest.slice('control'.length).replace(/^\//, ''));
       if (rest === 'live' && req.method === 'GET') return live(req, url, server);
       if (['snapshot', 'capabilities', 'history', 'statistics'].includes(rest) && req.method === 'GET') return await snapshotRoute(rest, url);
@@ -280,7 +298,7 @@ export function createHaApi(opts: HaApiOptions = {}) {
         lastError = null;
         return json(status());
       }
-      return ['status', 'location', 'entities', 'refresh', 'test', 'settings', 'live', 'snapshot', 'capabilities', 'history', 'statistics'].includes(rest) ? fail(405, 'method not allowed') : fail(404, 'not found');
+      return ['status', 'location', 'instance', 'entities', 'refresh', 'test', 'settings', 'live', 'snapshot', 'capabilities', 'history', 'statistics'].includes(rest) ? fail(405, 'method not allowed') : fail(404, 'not found');
     } catch (e) {
       let token: string | undefined;
       try { token = loadConfig(opts)?.token; } catch { /* invalid config: no token to hide */ }
