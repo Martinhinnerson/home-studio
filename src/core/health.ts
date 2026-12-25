@@ -63,6 +63,10 @@ export interface HealthInput {
   stairwells?: { stair: string; floor: string; upper: string; offset: number; message: string }[];
   /** houseChecks() (core/house-checks.ts, #580): things far off, floors in the same height. */
   checks?: { code: string; message: string; ids: string[]; floor?: string }[];
+  /** openingOverlaps() (core/house-checks.ts, #625): openings in one wall that overlap in span and height. */
+  openingOverlaps?: { floor: string; wall: string; message: string; ids: string[] }[];
+  /** Layout and terrain-pad findings (what `check` prints as warnings): blocked doors, door swings that hit each other, covered windows. */
+  layout?: { message: string; ref: string }[];
   /** Publishing readiness: no check exists yet, so the CLI passes nothing. */
   publish?: { code: string; message: string; ids?: string[]; action: string; severity: Severity }[];
 }
@@ -92,6 +96,8 @@ export function healthReport(input: HealthInput): HealthReport {
     else add('load', 'warning', 'load-warning', w, [], 'Fix the key named (it is not read, or is doubtful), then run check --strict.', { kind: 'yaml', path: p }, w);
   }
   for (const c of input.checks ?? []) add('geometry', 'warning', c.code, c.message, c.ids, c.code === 'far-off' ? 'Move it back, or delete it.' : 'Raise the upper floor, or lower the height of the floor below.', c.ids[0] && c.floor ? { kind: 'id', id: c.ids[0], floor: c.floor } : { kind: 'floor', floor: c.ids[c.ids.length - 1] ?? '' }, c.message);
+  for (const o of input.openingOverlaps ?? []) add('geometry', 'error', 'opening-overlap', o.message, o.ids, 'Move or resize one of the openings, or raise one above the other.', { kind: 'id', id: o.wall, floor: o.floor }, o.message);
+  for (const l of input.layout ?? []) add('geometry', 'warning', 'layout', l.message, [l.ref], 'Move the item or door, or change the swing; all of them: home-studio tour.', { kind: 'id', id: l.ref }, l.message);
   for (const m of input.unknownMaterials ?? []) add('strict', 'error', 'unknown-material', m.text, [], 'Use a builder material id or a "#rrggbb" colour, or add the material under materials:.', { kind: 'yaml', path: m.at }, m.text);
 
   for (const v of input.violations ?? []) {

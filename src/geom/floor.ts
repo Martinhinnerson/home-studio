@@ -585,29 +585,27 @@ class FloorBuilder {
     const finBefore = new Map<Part, Snapshot>([[low, snapshot(low.mesh)]]);
     const clipped = this.ops(w, true);
     this.trims(horiz, x0, y0, x1, y1, lo, hi, clipped, low, ub, undefined, undefined, undefined, w.outer ? this.outSide(w) : null);
-    let cur = lo;
+    // the solid wall round every hole, cut along its length at every opening edge so openings that share a stretch (a window with a
+    // transom window above it) leave each their own gap and the wall between them stays (#635)
+    const gapOf = (op: Op): [number, number] => op.shape || op.kind === 'window' ? [op.sill ?? this.SILL, op.head ?? this.HEAD]
+      : op.kind === 'open' ? [0, this.openHead(op)] : [0, op.head ?? this.HEAD];
+    const around = (z0: number, z1: number, put: (a: number, b: number, z0: number, z1: number) => void) =>
+      wallAround(this.ops(w, true), lo, hi, z0, z1, gapOf, put);
+    around(0, H, solid);
     for (const op of this.ops(w, true)) {
-      solid(cur, op.a, 0, H);
       const sill = op.sill ?? this.SILL, head = op.head ?? this.HEAD;
       if (op.shape) {                                  // a shaped window or hole: the wall round its shape
-        solid(op.a, op.b, 0, sill);
-        solid(op.a, op.b, head, H);
         this.shaped(low, ub, horiz, op, horiz ? y0 : x0, horiz ? y1 : x1, m, TOP);
         if (op.kind === 'window' && (op.frame ?? true)) this.shapedWindow(horiz, op, mid);
       } else if (op.kind === 'open') {
-        solid(op.a, op.b, this.openHead(op), H);       // a header over a passage with a head (#541)
+        // (the header over a passage with a head is in around())
       } else if (op.kind === 'door') {
-        solid(op.a, op.b, head, H);
         const tr = op.style ? this.doorTransom(lookupStyle(op.style, this.house.openingStyles), head) : undefined;
         if (tr && (op.frame ?? true)) this.transomLight(horiz, op.a, op.b, mid, tr, this.F, this.G, -Infinity, H, head);
       } else if (op.kind === 'window') {
-        solid(op.a, op.b, 0, sill);
-        solid(op.a, op.b, head, H);
         if (op.frame ?? true) this.window(horiz, op.a, op.b, mid, sill, Math.min(head, H), null, null, sill, head, op.style);
       }
-      cur = op.b;
     }
-    solid(cur, hi, 0, H);
     // the part above the cut, with the lintels over doors and windows; an outer wall goes on up to
     // the next floor's level, so the outside has no gap at the floor slab
     if (facade) this.clad(w, low, ub, TOP);
@@ -620,19 +618,10 @@ class FloorBuilder {
       if (b - a < 1e-4 || z1 - z0 < 1e-3) return;
       piece(ub, a, b, z0, z1, null, Math.abs(z0 - H) < 1e-6);
     };
-    cur = lo;
+    around(H, TOP, (a, b, z0, z1) => upper(a, b, z0, z1));
     for (const op of this.ops(w, true)) {
-      upper(cur, op.a, H);
       const head = op.head ?? this.HEAD, sill = op.sill ?? this.SILL;
-      if (op.shape) {                                  // the wall round its shape above the cut is in shaped()
-        if (sill > H) upper(op.a, op.b, H, sill);
-        upper(op.a, op.b, Math.max(head, H));
-        cur = op.b;
-        continue;
-      }
-      if (op.kind === 'window' && sill > H) upper(op.a, op.b, H, sill);   // a high window: the wall under it passes the cut
-      if (op.kind === 'door' || op.kind === 'window') upper(op.a, op.b, Math.max(head, H));
-      else if (op.kind === 'open') upper(op.a, op.b, Math.max(this.openHead(op), H));   // up to the ceiling, or its head: only the slab's band above
+      if (op.shape) continue;                          // the wall round its shape above the cut is in shaped()
       if (op.kind === 'door' && op.style && head > H) {
         const tr = this.doorTransom(lookupStyle(op.style, this.house.openingStyles), head);
         if (tr) {
@@ -646,9 +635,7 @@ class FloorBuilder {
         this.GU ??= new Part('Window glass upper');
         this.window(horiz, op.a, op.b, mid, Math.max(H, sill), head, this.FU, this.GU, sill, head, op.style);
       }
-      cur = op.b;
     }
-    upper(cur, hi, H);
     this.finish(w, low, ub, finBefore);
     this.doneUpper(ub, facade);
   }
@@ -839,24 +826,12 @@ class FloorBuilder {
     // room's inside, so the façade over it starts at the ceiling, and the façade beside it stops
     // 1 mm short, inside that room's side walls (flush, the two faces flicker)
     const gap = 0.001;
-    let cur = cLo;
-    for (const op of this.ops(w, true)) {
-      const sill = op.sill ?? this.SILL, head = op.head ?? this.HEAD;
-      if (op.shape) {                                  // round its shape, as the wall
-        put(cur, op.a, zBot, TOP);
-        put(op.a, op.b, zBot, sill);
-        put(op.a, op.b, head, TOP);
-        this.shaped(low, ub, horiz, op, i0, i1, mf, TOP);
-        cur = op.b;
-        continue;
-      }
-      put(cur, op.a - (op.kind === 'open' ? gap : 0), zBot, TOP);
-      if (op.kind === 'door') { put(op.a, op.b, zBot, 0); put(op.a, op.b, head, TOP); }
-      else if (op.kind === 'window') { put(op.a, op.b, zBot, sill); put(op.a, op.b, head, TOP); }
-      else put(op.a, op.b, Math.max(this.openHead(op), H + LIFT), TOP);
-      cur = op.b + (op.kind === 'open' ? gap : 0);
-    }
-    put(cur, cHi, zBot, TOP);
+    const clipped = this.ops(w, true);
+    // (cut at every opening edge, so openings that share a stretch each keep their own gap, #635)
+    wallAround(clipped.map((o) => (o.kind === 'open' && !o.shape ? { ...o, a: o.a - gap, b: o.b + gap } : o)), cLo, cHi, zBot, TOP,
+      (op) => op.shape || op.kind === 'window' ? [op.sill ?? this.SILL, op.head ?? this.HEAD]
+        : op.kind === 'open' ? [zBot, Math.max(this.openHead(op), H + LIFT)] : [0, op.head ?? this.HEAD], put);
+    for (const op of clipped) if (op.shape) this.shaped(low, ub, horiz, op, i0, i1, mf, TOP);
   }
 
   /** Skirting boards along both faces (broken at doors and openings), casings round doors and
@@ -1403,6 +1378,24 @@ function convex(p: V2[]): boolean {
     sign = Math.sign(z);
   }
   return true;
+}
+
+/** The solid wall round the holes of `ops` between lo and hi, z0..z1: the wall is cut along its length at every opening edge, and in each
+ *  stretch the parts between the openings' gaps (a gap is [bottom, top] of one opening there) are handed to `put`. Openings that share a
+ *  stretch (a window with a transom window above it) each leave their own gap and the wall between them stays (#635). */
+export function wallAround<O extends { a: number; b: number }>(ops: readonly O[], lo: number, hi: number, z0: number, z1: number,
+    gapOf: (op: O) => [number, number], put: (a: number, b: number, z0: number, z1: number) => void): void {
+  const cuts = [...new Set([lo, hi, ...ops.flatMap((o) => [o.a, o.b]).filter((v) => v > lo && v < hi)])].sort((p, q) => p - q);
+  for (let i = 0; i + 1 < cuts.length; i++) {
+    const a = cuts[i], b = cuts[i + 1];
+    const gaps = ops.filter((o) => o.a <= a + 1e-9 && o.b >= b - 1e-9).map(gapOf).sort((p, q) => p[0] - q[0]);
+    let at = z0;
+    for (const [g0, g1] of gaps) {
+      if (g0 > at) put(a, b, at, Math.min(g0, z1));
+      at = Math.max(at, g1);
+    }
+    if (at < z1) put(a, b, at, z1);
+  }
 }
 
 const rad = (d: number) => (d * Math.PI) / 180;

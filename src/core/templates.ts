@@ -287,15 +287,18 @@ function layoutFloor(ctx: FloorCtx): Pick<FloorOut, 'walls' | 'rooms' | 'stairs'
   const walls: Wall[] = [S, E, N, Wd];
   const cs: Wall = { id: `${pre}-corr-s`, from: [0, c0], to: [W, c0], openings: [], comment: `the corridor (part of the ${hall.name.replace(/ \d+$/, '').toLowerCase()}), with a door into every room` };
   walls.push(cs);
+  // the world span of every opening from the corridor into a room: furniture keeps clear of it (#628)
+  const gates = new Map<Cell, [number, number]>();
   const doorInto = (wall: Wall, c: Cell, side: 'n' | 's', x0: number) => {
     const lo = c.x0 + half(c.x0 === 0) + 0.15, hi = c.x1 - half(c.x1 === W) - 0.15;
     if (c.kind === 'living' || c.kind === 'kitchen' || c.kind === 'family') {
       const s = span(lo, hi, c.kind === 'kitchen' ? 1.0 : 1.6, 0.8);
-      if (s) wall.openings.push({ type: 'open', offset: r2(s[0] - x0), width: r2(s[1] - s[0]), id: oid(wall.id, 'open') });
+      if (s) { wall.openings.push({ type: 'open', offset: r2(s[0] - x0), width: r2(s[1] - s[0]), id: oid(wall.id, 'open') }); gates.set(c, s); }
       return;
     }
     const width = c.kind === 'bath' || c.kind === 'storage' ? 0.8 : 0.9;
     if (hi - lo < width) return;
+    gates.set(c, [lo, r2(lo + width)]);
     wall.openings.push({ type: 'door', offset: r2(lo - x0), width, id: oid(wall.id, 'door'),
       door: { name: unique(names, `${c.name} door`), hinge: 'start', opens: side } });
   };
@@ -339,6 +342,21 @@ function layoutFloor(ctx: FloorCtx): Pick<FloorOut, 'walls' | 'rooms' | 'stairs'
   const furniture: FloorOut['furniture'] = [];
   const thing = (item: Record<string, unknown>, comment?: string) => furniture.push({ item, ...(comment ? { comment } : {}) });
   const nm = (base: string) => unique(names, base);
+  /** The centre for a thing `w` wide, as near `cx` as possible while off the room's door or opening (with 10 cm either side), within [a, b]; null if there is no such place. */
+  const offGate = (c: Cell, w: number, cx: number, a: number, b: number): number | null => {
+    const g = gates.get(c);
+    if (!g) return cx;
+    const gl = g[0] - 0.1, gr = g[1] + 0.1;
+    if (cx + w / 2 <= gl || cx - w / 2 >= gr) return cx;
+    const options = [r2(gl - w / 2), r2(gr + w / 2)].filter((x) => x - w / 2 >= a - 1e-9 && x + w / 2 <= b + 1e-9);
+    options.sort((p, q) => Math.abs(p - cx) - Math.abs(q - cx));
+    return options.length ? options[0] : null;
+  };
+  /** Like offGate, but a narrower thing (down to `min`) when the full width has no clear place: furniture moves or shrinks, it is not left out. */
+  const fit = (c: Cell, w: number, min: number, cx: number, a: number, b: number): { x: number; w: number } | null => {
+    for (let ww = w; ww >= min - 1e-9; ww = r2(ww - 0.1)) { const x = offGate(c, ww, cx, a, b); if (x !== null) return { x, w: ww }; }
+    return null;
+  };
   for (const c of [...south, ...north]) {
     const isS = south.includes(c);
     const a = c.x0 + half(c.x0 === 0), b = c.x1 - half(c.x1 === W), lo = isS ? HO : c1 + HI, hi = isS ? c0 - HI : D - HO;
@@ -347,10 +365,11 @@ function layoutFloor(ctx: FloorCtx): Pick<FloorOut, 'walls' | 'rooms' | 'stairs'
     const label = c.name.toLowerCase();
     if (c.kind === 'living') {
       const sw = r2(Math.min(2.4, wd - 1.2));
-      if (sw >= 1.6 && dp >= 2.6) {
-        thing({ type: 'rug', at: [cx, r2(hi - 1.45)], size: [r2(Math.min(2.8, wd - 1)), r2(Math.min(1.8, dp - 1.4))], material: 'rug', name: nm('Living room rug') }, `${label}: a sofa facing the garden, a coffee table, an armchair`);
-        thing({ type: 'sofa', at: [cx, r2(hi - 0.5)], rot: 180, size: [sw, 0.92], material: 'fabric', name: nm('Sofa') });
-        thing({ type: 'table', model: 'tableCoffee', at: [cx, r2(hi - 1.5)], size: [1.1, 0.6, 0.4], name: nm('Coffee table') });
+      const sf = fit(c, sw, 1.5, cx, a, b), sx = sf?.x ?? cx;
+      if (sw >= 1.6 && dp >= 2.6 && sf) {
+        thing({ type: 'rug', at: [sx, r2(hi - 1.45)], size: [r2(Math.min(2.8, wd - 1, 2 * Math.min(sx - a, b - sx))), r2(Math.min(1.8, dp - 1.4))], material: 'rug', name: nm('Living room rug') }, `${label}: a sofa facing the garden, a coffee table, an armchair`);
+        thing({ type: 'sofa', at: [sx, r2(hi - 0.5)], rot: 180, size: [sf.w, 0.92], material: 'fabric', name: nm('Sofa') });
+        thing({ type: 'table', model: 'tableCoffee', at: [sx, r2(hi - 1.5)], size: [1.1, 0.6, 0.4], name: nm('Coffee table') });
         if (wd >= 4.4) thing({ type: 'armchair', at: [r2(a + 0.55), r2(hi - 1.5)], rot: -90, material: 'fabric_light', name: nm('Armchair') });
       }
     } else if (c.kind === 'kitchen') {
@@ -365,8 +384,9 @@ function layoutFloor(ctx: FloorCtx): Pick<FloorOut, 'walls' | 'rooms' | 'stairs'
       }
     } else if (c.kind === 'bedroom') {
       const bw = wd >= 3.0 ? 1.6 : wd >= 2.2 ? 1.2 : 0.9, bl = 2.0;
-      if (dp >= bl + 0.6 && wd >= bw + 0.3) {
-        thing({ type: 'bed', at: [cx, r2(wallY + sgn * (bl / 2 + 0.02))], rot, size: [bw, bl], frame: 'oak', name: nm(`${c.name} bed`) }, label);
+      const bf = dp - bl < 1.0 ? fit(c, bw, 0.9, cx, a, b) : { x: cx, w: bw };   // the door swings over a bed that reaches too far into the room
+      if (dp >= bl + 0.6 && wd >= bw + 0.3 && bf) {
+        thing({ type: 'bed', at: [bf.x, r2(wallY + sgn * (bl / 2 + 0.02))], rot, size: [bf.w, bl], frame: 'oak', name: nm(`${c.name} bed`) }, label);
         if (dp - bl - 0.7 >= 0.6) {
           const ww = r2(Math.min(1.6, wd - 1.4));
           if (ww >= 0.8) thing({ type: 'wardrobe', at: [r2(b - ww / 2 - 0.02), r2(isS ? hi - 0.31 : lo + 0.31)], rot: isS ? 180 : 0, size: [ww, 0.6, 2.1], name: nm(`${c.name} wardrobe`) });
@@ -385,7 +405,8 @@ function layoutFloor(ctx: FloorCtx): Pick<FloorOut, 'walls' | 'rooms' | 'stairs'
       if (wd >= 1.4) thing({ type: 'washer', at: [r2(a + 0.35), r2(wallY + sgn * 0.33)], rot, name: nm('Washing machine') }, label);
     } else if (c.kind === 'family') {
       const sw = r2(Math.min(2.2, wd - 1.2));
-      if (sw >= 1.6 && dp >= 2.4) thing({ type: 'sofa', at: [cx, r2(hi - 0.5)], rot: 180, size: [sw, 0.9], material: 'fabric_light', name: nm(`${c.name} sofa`) }, label);
+      const sf = fit(c, sw, 1.5, cx, a, b);
+      if (sw >= 1.6 && dp >= 2.4 && sf) thing({ type: 'sofa', at: [sf.x, r2(hi - 0.5)], rot: 180, size: [sf.w, 0.9], material: 'fabric_light', name: nm(`${c.name} sofa`) }, label);
     } else if (c.kind === 'storage') {
       const ww = r2(Math.min(2.0, wd - 0.3));
       if (ww >= 0.8 && dp >= 1.2) thing({ type: 'wardrobe', at: [cx, r2(wallY + sgn * 0.31)], rot, size: [ww, 0.6, 2.1], name: nm(`${c.name} shelves`) }, label);

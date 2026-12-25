@@ -24,6 +24,7 @@ function args(argv: string[]) {
   const pos: string[] = [], opt: Record<string, string> = {};
   for (let i = 0; i < argv.length; i++) {
     if (argv[i] === '--strict') opt.strict = '';
+    else if (argv[i] === '--json') opt.json = '';
     else if (argv[i] === '--ifc') opt.ifc = '';
     else if (argv[i] === '--share') opt.share = '';
     else if (argv[i] === '--write') opt.write = '';
@@ -171,35 +172,47 @@ async function main() {
   const file = resolve(pos[0]);
 
   if (cmd === 'check') {
-    const { house } = await load(file, 'strict' in opt);
+    const loaded = await load(file, 'strict' in opt);
+    const { house } = loaded, json = 'json' in opt;
+    const out: string[] = [];
     for (const f of house.floors) {
-      console.log(`${f.id.padEnd(10)} ${f.name.padEnd(16)} z ${f.z.toFixed(2).padStart(6)}  ${f.walls.length} walls, ${f.doors.length} doors, ` +
+      out.push(`${f.id.padEnd(10)} ${f.name.padEnd(16)} z ${f.z.toFixed(2).padStart(6)}  ${f.walls.length} walls, ${f.doors.length} doors, ` +
         `${f.rooms.length} rooms, ${f.furniture.length + f.devices.length} things, ${f.lamps.length} lamps`);
     }
     const L = house.roofLevel;
-    if (L) console.log(`${L.id.padEnd(10)} ${L.name.padEnd(16)} z ${L.z.toFixed(2).padStart(6)}  roof level: ${house.site.roofs.length} roof(s)${L.src ? '' : ' (site.roofs: home-studio migrate moves them here)'}`);
+    if (L) out.push(`${L.id.padEnd(10)} ${L.name.padEnd(16)} z ${L.z.toFixed(2).padStart(6)}  roof level: ${house.site.roofs.length} roof(s)${L.src ? '' : ' (site.roofs: home-studio migrate moves them here)'}`);
+    const warnings: string[] = [];
     const sw = stairwellProblems(house);
-    for (const p of sw) console.log(`warning: ${p.message}`);
+    for (const p of sw) warnings.push(p.message);
     // layout (#498): blocked doors and walkways, covered windows, things through walls; all of them: home-studio tour
-    const { layoutFindings } = await import('../core/inspect/layout.ts');
-    const { CATALOGUE } = await import('../app/catalogue.ts');
-    const lay = layoutFindings(house, { nominal: (t: string) => CATALOGUE.find(c => c.type === t)?.size }).sort((a, b) => b.score - a.score);
-    for (const f of lay.slice(0, 20)) console.log(`warning: ${f.reason} [${f.ref}]`);
-    if (lay.length > 20) console.log(`warning: and ${lay.length - 20} more (home-studio tour)`);
+    const { layoutWarnings, reportOf } = await import('./health.ts');
+    const { lay, pads } = await layoutWarnings(house);
+    for (const f of lay.slice(0, 20)) warnings.push(`${f.reason} [${f.ref}]`);
+    if (lay.length > 20) warnings.push(`and ${lay.length - 20} more (home-studio tour)`);
     // a path crossing a flat terrain pad at another height dips or bumps there (#528)
-    const { padPathFindings } = await import('../core/inspect/terrain.ts');
-    const pads = padPathFindings(house);
-    for (const f of pads) console.log(`warning: ${f.reason} [${f.ref}]`);
+    for (const f of pads) warnings.push(`${f.reason} [${f.ref}]`);
     // far off the plot or house, floors in the same height (#580)
     const { houseChecks } = await import('../core/house-checks.ts');
     const checks = houseChecks(house);
-    for (const c of checks.slice(0, 20)) console.log(`warning: ${c.message}`);
-    if (checks.length > 20) console.log(`warning: and ${checks.length - 20} more`);
+    for (const c of checks.slice(0, 20)) warnings.push(c.message);
+    if (checks.length > 20) warnings.push(`and ${checks.length - 20} more`);
     const n = sw.length + lay.length + pads.length + checks.length;
-    console.log(`site: ${house.site.outdoor.length} outdoor things; ${n ? n + ' warning(s)' : 'ok'}`);
     // what the build would refuse (a dormer window under the roof, a roof with no slope there): errors, not warnings (#511)
-    const broken = structureErrors(house);
-    if (broken.length) { for (const m of broken) console.error(`error: ${m}`); console.error(`${file}: ${broken.length} build error(s)`); process.exit(2); }
+    // and every error `health` reports (a duplicate or zero-length wall, ...): the same list (#623)
+    const errors = structureErrors(house);
+    const report = await reportOf(loaded, dirname(file), '');
+    const healthErrors = report.issues.filter(i => i.severity === 'error' && i.source !== 'strict');   // strict-only findings fail under --strict, in load()
+    for (const i of healthErrors) errors.push(`${i.code}: ${i.message}`);
+    const summary = `site: ${house.site.outdoor.length} outdoor things; ${n ? n + ' warning(s)' : 'ok'}`;
+    if (json) {
+      console.log(JSON.stringify({ file, ok: !errors.length, floors: house.floors.map(f => ({ id: f.id, name: f.name, z: f.z, walls: f.walls.length, doors: f.doors.length, rooms: f.rooms.length, things: f.furniture.length + f.devices.length, lamps: f.lamps.length })), warnings, errors, healthErrors, outdoor: house.site.outdoor.length }));
+      if (errors.length) process.exitCode = 2;
+      return;
+    }
+    for (const l of out) console.log(l);
+    for (const w of warnings) console.log(`warning: ${w}`);
+    console.log(summary);
+    if (errors.length) { for (const m of errors) console.error(`error: ${m}`); console.error(`${file}: ${errors.length} build error(s)`); process.exit(2); }
     return;
   }
 

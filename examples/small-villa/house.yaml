@@ -44,6 +44,7 @@ components:
   cushion: {type: box, model: pillowBlue, size: [0.42, 0.13, 0.3]}
 
 site:
+  geo: {lat: 38.7223, lon: -9.1393, north_deg: 0}   # fictional spot in central Lisbon
   grade: -0.3
   plot: [-15, -15, 27, 25]
   ground: lawn
@@ -283,17 +284,17 @@ floors:
       - {type: fridge, entity: binary_sensor.fridge_door, kind: fridge, at: [9.54, 4.22], rot: 90}
       - {type: washer, entity: binary_sensor.washer_running, kind: running, at: [9.53, 7.5], rot: 90, remaining: sensor.washer_time_remaining, alert: binary_sensor.washer_filter, alert_text: Clean the filter}
     lamps:
-      - {entity: light.living_room_ceiling, kind: ceiling, at: [5.0, 2.0]}
-      - {entity: light.living_room_wall, kind: wall, at: [0.17, 1.1], z: 1.9, out: e}
-      - {entity: light.reading_lamp, kind: floor, at: [1.05, 0.45]}
-      - {entity: light.kitchen_spots, kind: spots, points: [[7.0, 3.7], [8.4, 3.7], [8.9, 1.2], [8.9, 2.9]]}
-      - {entity: light.dining_pendant, kind: pendant, at: [8.0, 0.4]}
-      - {entity: light.hallway, kind: ceiling, at: [5.5, 6.3]}
+      - {entity: light.living_room_ceiling, kind: ceiling, at: [5.0, 2.0], lumens: 2500, kelvin: 2700}
+      - {entity: light.living_room_wall, kind: wall, at: [0.17, 1.1], z: 1.9, out: e, lumens: 500, kelvin: 2700}
+      - {entity: light.reading_lamp, kind: floor, at: [1.05, 0.45], lumens: 800, kelvin: 2400}
+      - {entity: light.kitchen_spots, kind: spots, points: [[7.0, 3.7], [8.4, 3.7], [8.9, 1.2], [8.9, 2.9]], lumens: 600, kelvin: 3000}
+      - {entity: light.dining_pendant, kind: pendant, at: [8.0, 0.4], lumens: 1000, kelvin: 2700}
+      - {entity: light.hallway, kind: ceiling, at: [5.5, 6.3], lumens: 2000, kelvin: 2700}
       - {entity: light.terrace_string, kind: string, z: 2.15, points: [[0.45, -0.3], [3.35, -1.2], [0.45, -2.3], [3.35, -3.45]]}
       - {entity: light.garden_path, kind: bollard, points: [[4.45, 11.2], [6.35, 13.6], [4.45, 16.0], [-1.95, 8.4], [-1.95, 12.4]]}
-      - {entity: light.desk_lamp, kind: table, at: [1.15, 7.65], z: 0.74}
-      - {entity: light.front_door_lantern, kind: lantern, at: [4.65, 8.17], out: n}
-      - {entity: light.bathroom, kind: ceiling, at: [8.0, 6.3]}
+      - {entity: light.desk_lamp, kind: table, at: [1.15, 7.65], z: 0.74, lumens: 500, kelvin: 2400}
+      - {entity: light.front_door_lantern, kind: lantern, at: [4.65, 8.17], out: n, lumens: 400, kelvin: 2700}
+      - {entity: light.bathroom, kind: ceiling, at: [8.0, 6.3], lumens: 3500, kelvin: 4000}
     motion:
       - {entity: binary_sensor.hallway_motion, room: hall}
     leaks:
@@ -380,12 +381,12 @@ floors:
       - {type: washbasin, at: [7.4, 4.95]}
       - {type: box, model: bathroomMirror, at: [7.4, 4.7], z: 1.05, size: [0.6, 0.08, 0.75], name: Upstairs mirror}
     lamps:
-      - {entity: light.bedroom_ceiling, kind: ceiling, at: [7.9, 2.3]}
-      - {entity: light.bedside, kind: table, at: [6.28, 3.3], z: 0.5}
-      - {entity: light.gallery, kind: floor, at: [5.72, 1.45]}
-      - {entity: light.kids_room, kind: ceiling, at: [1.8, 6.0], color: [0.6, 0.75, 1.0]}
-      - {entity: light.landing, kind: ceiling, at: [5.5, 5.8]}
-      - {entity: light.upstairs_bathroom, kind: ceiling, at: [8.2, 6.0]}
+      - {entity: light.bedroom_ceiling, kind: ceiling, at: [7.9, 2.3], lumens: 2500, kelvin: 2700}
+      - {entity: light.bedside, kind: table, at: [6.28, 3.3], z: 0.5, lumens: 500, kelvin: 2400}
+      - {entity: light.gallery, kind: floor, at: [5.72, 1.45], lumens: 800, kelvin: 2400}
+      - {entity: light.kids_room, kind: ceiling, at: [1.8, 6.0], color: [0.6, 0.75, 1.0], lumens: 2500, kelvin: 2700}
+      - {entity: light.landing, kind: ceiling, at: [5.5, 5.8], lumens: 2500, kelvin: 2700}
+      - {entity: light.upstairs_bathroom, kind: ceiling, at: [8.2, 6.0], lumens: 3500, kelvin: 4000}
     motion:
       - {entity: binary_sensor.landing_motion, room: landing}
 
@@ -424,8 +425,8 @@ floors:
       - {type: car, at: [-4.3, 3.6], rot: 180, material: "#2b3a4f", name: Car, entity: sensor.car_battery, kind: car, presence: device_tracker.car}
       - {type: box, kind: lift, name: Garage door opener, entity: cover.garage_door, at: [-4.2, 6.35], z: 2.2, size: [0.3, 0.5, 0.15], lift: 2.0}
     lamps:
-      - {entity: light.garage, kind: ceiling, at: [-4.2, 5.4]}
-      - {entity: light.garage_lantern, kind: lantern, at: [-1.9, 6.1], out: e}
+      - {entity: light.garage, kind: ceiling, at: [-4.2, 5.4], lumens: 2500, kelvin: 4000}
+      - {entity: light.garage_lantern, kind: lantern, at: [-1.9, 6.1], out: e, lumens: 400, kelvin: 2700}
 
   - id: roof
     name: Roof

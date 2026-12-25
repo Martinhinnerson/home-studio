@@ -113,7 +113,11 @@ function centre(e: any): number[] {
 export function measureElement(raw: any, h: House, el: MarkedElement): Values {
   const v = el.value;
   switch (el.kind) {
-    case 'floor': { const f = h.floors[el.path[1] as number]; return { z: [f.z], height: [f.height] }; }
+    case 'floor': {
+      // h.floors leaves the roof level out (it has no z or height of its own: it sits on top of the floors), so look the floor up by id, never by its raw index
+      const f = h.floors.find((x) => x.id === String(el.value?.id));
+      return f ? { z: [f.z], height: [f.height] } : {};
+    }
     case 'wall': {
       const fi = el.path[1] as number, wi = el.path[3] as number;
       const [a, b] = wallLine(v);

@@ -10,7 +10,7 @@ import { readFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { loadHouse, problemText, type Loaded } from '../core/index.ts';
 import { stairwellProblems } from '../core/overlay.ts';
-import { houseChecks } from '../core/house-checks.ts';
+import { houseChecks, openingOverlaps } from '../core/house-checks.ts';
 import { healthReport, newSince, type HealthInput, type HealthIssue, type HealthReport } from '../core/health.ts';
 import { unknownMaterials, unknownMaterialText } from '../core/ops/material.ts';
 import { inventory } from '../io/asset-inventory.ts';
@@ -33,6 +33,15 @@ Publishing readiness has no check yet.`;
 
 const fmtGoto = (g: HealthIssue['goto']) => g.kind === 'id' ? `id ${g.id}${g.floor ? ` (floor ${g.floor})` : ''}` : g.kind === 'floor' ? `floor ${g.floor}` : g.kind === 'file' ? `file ${g.path}` : `yaml ${g.path}`;
 
+/** The layout and terrain-pad warnings `check` prints, one list for check and health. */
+export async function layoutWarnings(house: Loaded['house']) {
+  const { layoutFindings } = await import('../core/inspect/layout.ts');
+  const { CATALOGUE } = await import('../app/catalogue.ts');
+  const { padPathFindings } = await import('../core/inspect/terrain.ts');
+  const lay = layoutFindings(house, { nominal: (t: string) => CATALOGUE.find(c => c.type === t)?.size }).sort((a, b) => b.score - a.score);
+  return { lay, pads: padPathFindings(house) };
+}
+
 /** The health report of a loaded house (the file, or text staged in memory) whose assets live in `dir`. Writes nothing. */
 export async function reportOf(loaded: Loaded, dir: string, revision: string, snapshots: string[] = []): Promise<HealthReport> {
   const raw = loaded.document.raw();
@@ -42,6 +51,10 @@ export async function reportOf(loaded: Loaded, dir: string, revision: string, sn
   const sw = stairwellProblems(loaded.house);
   if (sw.length) input.stairwells = sw;
   input.checks = houseChecks(loaded.house).map(c => c.code === 'far-off' ? { code: c.code, message: c.message, ids: [c.id], floor: c.floor } : { code: c.code, message: c.message, ids: [c.lower, c.upper] });
+  const oo = openingOverlaps(loaded.house);
+  if (oo.length) input.openingOverlaps = oo;
+  const lw = await layoutWarnings(loaded.house);
+  input.layout = [...lw.lay.filter(f => !f.key.endsWith(':outside')), ...lw.pads].map(  /* outside-rooms already reports a thing outside every room */f => ({ message: `${f.reason}`, ref: String(f.ref) }));
   const names = walk(dir), files = new Map<string, Uint8Array>();
   for (const p of names) if (/\.(glb|gltf|png|jpe?g|webp|svg|ktx2|hdr|exr|pdf|json|csv|bin)$/i.test(p)) files.set(p, new Uint8Array(readFileSync(join(dir, p))));
   const sb = setbackReport(loaded.house);

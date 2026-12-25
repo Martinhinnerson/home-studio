@@ -40,6 +40,7 @@ foundation:
   wall: 0.3
 
 site:
+  geo: {lat: 48.2105, lon: 11.4260, north_deg: 0}   # fictional spot in open country near Munich
   grade: -1.35
   plot: [-18, -16, 24, 21]
   ground: grass
@@ -276,17 +277,17 @@ floors:
     devices:
       - {type: tv, entity: media_player.garden_room_tv, kind: screen, at: [3.75, 2.3], rot: -90, z: 0.5, size: [1.2]}
     lamps:
-      - {entity: light.west_bedroom, kind: ceiling, at: [1.8, 2.7]}
-      - {entity: light.west_bedside, kind: table, at: [0.38, 4.25], z: 0.5}
-      - {entity: light.garden_room, kind: ceiling, at: [6.0, 2.2]}
-      - {entity: light.garden_room_floor_lamp, kind: floor, at: [8.05, 3.85]}
-      - {entity: light.lower_hall, kind: ceiling, at: [4.3, 5.2]}
-      - {entity: light.utility, kind: ceiling, at: [1.8, 7.2]}
-      - {entity: light.east_bedroom, kind: ceiling, at: [10.2, 2.7]}
-      - {entity: light.east_bedside, kind: table, at: [11.62, 4.25], z: 0.5}
-      - {entity: light.bathroom, kind: ceiling, at: [10.2, 7.2]}
-      - {entity: light.terrace_lantern, kind: lantern, at: [3.6, -0.17], out: s}
-      - {entity: light.terrace_lantern_east, kind: lantern, at: [8.4, -0.17], out: s}
+      - {entity: light.west_bedroom, kind: ceiling, at: [1.8, 2.7], lumens: 2500, kelvin: 2700}
+      - {entity: light.west_bedside, kind: table, at: [0.38, 4.25], z: 0.5, lumens: 500, kelvin: 2400}
+      - {entity: light.garden_room, kind: ceiling, at: [6.0, 2.2], lumens: 2500, kelvin: 2700}
+      - {entity: light.garden_room_floor_lamp, kind: floor, at: [8.05, 3.85], lumens: 800, kelvin: 2400}
+      - {entity: light.lower_hall, kind: ceiling, at: [4.3, 5.2], lumens: 3500, kelvin: 2700}
+      - {entity: light.utility, kind: ceiling, at: [1.8, 7.2], lumens: 2500, kelvin: 4000}
+      - {entity: light.east_bedroom, kind: ceiling, at: [10.2, 2.7], lumens: 2500, kelvin: 2700}
+      - {entity: light.east_bedside, kind: table, at: [11.62, 4.25], z: 0.5, lumens: 500, kelvin: 2400}
+      - {entity: light.bathroom, kind: ceiling, at: [10.2, 7.2], lumens: 3500, kelvin: 4000}
+      - {entity: light.terrace_lantern, kind: lantern, at: [3.6, -0.17], out: s, lumens: 400, kelvin: 2700}
+      - {entity: light.terrace_lantern_east, kind: lantern, at: [8.4, -0.17], out: s, lumens: 400, kelvin: 2700}
       - {entity: light.garden_path, kind: bollard, points: [[13.2, -6.9], [17.9, -6.6], [21.3, -1.5], [21.3, 3.0]]}
   - id: entry
     name: Entry level
@@ -384,18 +385,18 @@ floors:
     devices:
       - {type: fridge, entity: binary_sensor.fridge_door, kind: fridge, at: [11.55, 6.4], rot: 90}
     lamps:
-      - {entity: light.living_room, kind: ceiling, at: [3.0, 2.3]}
-      - {entity: light.reading_lamp, kind: floor, at: [0.5, 1.2]}
-      - {entity: light.dining_pendant, kind: pendant, at: [7.4, 2.1]}
-      - {entity: light.kitchen_spots, kind: spots, points: [[9.8, 1.5], [9.8, 2.9], [11.3, 1.2], [11.3, 3.2]]}
-      - {entity: light.study, kind: ceiling, at: [1.8, 7.0]}
-      - {entity: light.desk_lamp, kind: table, at: [1.15, 8.6], z: 0.74}
-      - {entity: light.hall, kind: ceiling, at: [7.75, 7.4]}
-      - {entity: light.wc, kind: ceiling, at: [9.3, 6.0]}
-      - {entity: light.pantry, kind: ceiling, at: [11.1, 6.0]}
-      - {entity: light.boot_room, kind: ceiling, at: [10.2, 8.0]}
-      - {entity: light.front_door_lantern, kind: lantern, at: [6.95, 9.17], out: n}
-      - {entity: light.balcony, kind: wall, at: [3.4, -0.17], out: s}
+      - {entity: light.living_room, kind: ceiling, at: [3.0, 2.3], lumens: 2500, kelvin: 2700}
+      - {entity: light.reading_lamp, kind: floor, at: [0.5, 1.2], lumens: 800, kelvin: 2400}
+      - {entity: light.dining_pendant, kind: pendant, at: [7.4, 2.1], lumens: 1000, kelvin: 2700}
+      - {entity: light.kitchen_spots, kind: spots, points: [[9.8, 1.5], [9.8, 2.9], [11.3, 1.2], [11.3, 3.2]], lumens: 500, kelvin: 3000}
+      - {entity: light.study, kind: ceiling, at: [1.8, 7.0], lumens: 3500, kelvin: 2700}
+      - {entity: light.desk_lamp, kind: table, at: [1.15, 8.6], z: 0.74, lumens: 500, kelvin: 2400}
+      - {entity: light.hall, kind: ceiling, at: [7.75, 7.4], lumens: 2500, kelvin: 2700}
+      - {entity: light.wc, kind: ceiling, at: [9.3, 6.0], lumens: 2500, kelvin: 4000}
+      - {entity: light.pantry, kind: ceiling, at: [11.1, 6.0], lumens: 2500, kelvin: 4000}
+      - {entity: light.boot_room, kind: ceiling, at: [10.2, 8.0], lumens: 2500, kelvin: 4000}
+      - {entity: light.front_door_lantern, kind: lantern, at: [6.95, 9.17], out: n, lumens: 400, kelvin: 2700}
+      - {entity: light.balcony, kind: wall, at: [3.4, -0.17], out: s, lumens: 500, kelvin: 2700}
       - {entity: light.driveway, kind: bollard, points: [[-14.2, 15.9], [-11.9, 14.3], [-9.6, 12.8]]}
   - id: roof
     name: Roof

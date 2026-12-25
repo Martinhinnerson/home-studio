@@ -355,6 +355,9 @@ export function validateOpening(wall: Wall, op: Opening, ctx: OpeningContext, in
     if (i === ctx.ignore) return;
     const t = openingSpan(f, o);
     const gap = Math.max(t.from - s.to, s.from - t.to);
+    // one above the other (a transom window over a window): the heights, sill to head, do not meet, so they do not touch (#635)
+    const ro = resolveOpening(o, ctx.floor);
+    if (gap < 1e-3 && !(resolved.sill < ro.head - 1e-3 && ro.sill < resolved.head - 1e-3)) return;
     if (gap < -EPS) err('overlap', 'position', `overlaps the ${o.kind} at ${m(t.from)}..${m(t.to)}`, i);
     else if (gap < lim.jamb - EPS) err('neighbour-clearance', 'position', `only ${m(gap)} between this and the ${o.kind} next to it, need ${m(lim.jamb)}`, i);
   });

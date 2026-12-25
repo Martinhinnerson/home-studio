@@ -163,7 +163,7 @@ export function makeElements(floors: Record<string, BimFloor>, language = 'en'):
   const count = new Map<string, number>();
   for (const e of out) count.set(e.id as string, (count.get(e.id as string) ?? 0) + 1);
   const dup = [...count].filter(([, n]) => n > 1).map(([id]) => id).sort();
-  if (dup.length) throw new Error('elements with the same id (door names are unique within a building: give the doors different names): ' + dup.join(', '));
+  if (dup.length) throw new Error('elements with the same id (door names are unique within a building, room keys within a floor: rename the clashing door or room): ' + dup.join(', '));
   return out;
 }
 

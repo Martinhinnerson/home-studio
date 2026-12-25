@@ -94,3 +94,29 @@ describe('strips and lighting keys', () => {
     expect(d.toString()).toBe(before);
   });
 });
+
+describe('reflected light at the work plane (#634)', () => {
+  test('a 12 m2 room with a 2500 lm lamp lands at about 150-250 lx on average, and the default plane is 0.8 m', () => {
+    const y = `house: T
+site: {ground: false}
+floors:
+  - id: main
+    z: 0
+    height: 2.5
+    walls:
+      - {from: [0, 0], to: [4, 0], outer: true}
+      - {from: [4, 0], to: [4, 3], outer: true}
+      - {from: [4, 3], to: [0, 3], outer: true}
+      - {from: [0, 3], to: [0, 0], outer: true}
+    rooms:
+      - {key: r, name: Living room, rects: [[0.1, 0.1, 3.9, 2.9]]}
+    lamps:
+      - {entity: light.a, kind: ceiling, at: [2, 1.5], lumens: 2500}
+`;
+    const r = lightingReport(loadForLighting(y)).rooms[0];
+    expect(r.lux!.avg).toBeGreaterThan(150);
+    expect(r.lux!.avg).toBeLessThan(250);
+    const direct = lightingReport(loadForLighting(y.replace('lumens: 2500', 'lumens: 2500')), { plane: 0.8 }).rooms[0];
+    expect(direct.lux!.avg).toBeCloseTo(r.lux!.avg, 5);
+  });
+});

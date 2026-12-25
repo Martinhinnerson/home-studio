@@ -12,6 +12,7 @@ import { appendEntries, applyOps, loadSession, makeMeasurement, plan, rankTarget
 import { markOpsOf, type Suggestion } from '../src/core/capture-suggest.ts';
 import { runInspect } from '../src/cli/inspect.ts';
 import { runQuery } from '../src/cli/query.ts';
+import { planHouse } from '../src/core/templates.ts';
 
 const HOUSE = `house: T
 floors:
@@ -264,5 +265,27 @@ describe('agent-facing output', () => {
     expect(out).toContain('ground.walls[0].openings[0] window');
     expect(out).toMatch(/off 1✓ w 1\.2✓/);
     expect(out).toContain('marks: ✓ confirmed');
+  });
+});
+
+describe('houses with a roof level (#622)', () => {
+  const sane = (reports: ReturnType<typeof certaintyReport>) => {
+    expect(reports.length).toBeGreaterThan(0);
+    for (const r of reports) for (const n of [r.confirmed, r.guessed, r.unmarked]) expect(Number.isInteger(n) && n >= 0).toBe(true);
+  };
+  test('certainty report works on every example house', () => {
+    let withRoofLevel = 0;
+    for (const dir of ['bungalow', 'hillside-house', 'small-villa']) {
+      const raw = HouseDocument.parse(readFileSync(join(import.meta.dir, '..', 'examples', dir, 'house.yaml'), 'utf8')).raw();
+      if (raw.floors.some((f: any) => f.kind === 'roof')) withRoofLevel++;
+      expect(() => certaintyReport(raw)).not.toThrow();
+      sane(certaintyReport(raw));
+    }
+    expect(withRoofLevel).toBeGreaterThan(0);
+  });
+  test('certainty report works on a template house', () => {
+    const raw = HouseDocument.parse(planHouse('villa').text).raw();
+    expect(raw.floors.some((f: any) => f.kind === 'roof')).toBe(true);
+    sane(certaintyReport(raw));
   });
 });

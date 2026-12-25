@@ -45,6 +45,7 @@ components:
   bedside_table: {type: sideboard, model: cabinetBedDrawerTable, size: [0.45, 0.4, 0.5], material: oak}
 
 site:
+  geo: {lat: 59.2742, lon: 17.8913, north_deg: 0}   # fictional spot near Stockholm
   grade: -1.0                  # the bungalow stands on its basement, 1 m above the garden
   plot: [-12, -14, 26, 26]
   ground: lawn
@@ -185,11 +186,11 @@ floors:
       - {id: heat-pump, type: box, model: lib:heat-pump-ground, entity: binary_sensor.heat_pump_heating, kind: heatpump, at: [11.5, 8.5], rot: 180, size: [0.6, 0.7, 1.8], name: Heat pump}
       - {type: box, model: lib:electrical-panel, entity: sensor.house_power, kind: meter, at: [7.11, 8.2], rot: -90, z: 1.0, size: [0.6, 0.1, 0.8], name: Fuse box}
     lamps:
-      - {entity: light.hobby_room, kind: ceiling, at: [2.3, 2.75]}
-      - {entity: light.laundry, kind: ceiling, at: [2.2, 7.2]}
-      - {entity: light.basement_hall, kind: ceiling, at: [5.4, 6.8]}
-      - {entity: light.storage, kind: ceiling, at: [9.4, 2.6]}
-      - {entity: light.boiler_room, kind: ceiling, at: [9.5, 7.2]}
+      - {entity: light.hobby_room, kind: ceiling, at: [2.3, 2.75], lumens: 2500, kelvin: 4000}
+      - {entity: light.laundry, kind: ceiling, at: [2.2, 7.2], lumens: 2500, kelvin: 4000}
+      - {entity: light.basement_hall, kind: ceiling, at: [5.4, 6.8], lumens: 2500, kelvin: 4000}
+      - {entity: light.storage, kind: ceiling, at: [9.4, 2.6], lumens: 2500, kelvin: 4000}
+      - {entity: light.boiler_room, kind: ceiling, at: [9.5, 7.2], lumens: 2500, kelvin: 4000}
     motion:
       - {entity: binary_sensor.basement_hall_motion, room: stairhall}
     leaks:
@@ -363,21 +364,21 @@ floors:
       - {type: radiator, entity: climate.living_room, kind: heat, at: [8.6, 0.25]}
       - {id: fridge, type: fridge, entity: binary_sensor.fridge_door, kind: fridge, at: [7.37, 8.53], rot: 180, size: [0.6, 0.62, 1.85]}
     lamps:
-      - {entity: light.living_room_ceiling, kind: ceiling, at: [9.8, 4.25]}
-      - {entity: light.dining_pendant, kind: pendant, at: [8.6, 1.5]}
-      - {entity: light.reading_lamp, kind: floor, at: [11.62, 2.95]}
-      - {entity: light.kitchen_spots, kind: spots, points: [[8.0, 8.1], [9.2, 8.1], [10.4, 8.1], [11.4, 8.1]]}
-      - {entity: light.island_pendant, kind: pendant, at: [9.5, 6.75]}
-      - {entity: light.hallway, kind: ceiling, at: [5.75, 7.3]}
-      - {entity: light.corridor, kind: ceiling, at: [5.25, 3.9]}
-      - {entity: light.bedroom, kind: ceiling, at: [2.3, 7.2]}
-      - {entity: light.bedside_left, kind: table, at: [0.38, 6.15], z: 0.5}
-      - {entity: light.bedside_right, kind: table, at: [0.38, 8.25], z: 0.5}
-      - {entity: light.small_bedroom, kind: ceiling, at: [2.25, 1.75]}
-      - {entity: light.desk_lamp, kind: table, at: [0.4, 2.3], z: 0.74}
-      - {entity: light.bathroom, kind: ceiling, at: [2.25, 4.5]}
-      - {entity: light.front_door_lantern, kind: lantern, at: [6.55, 9.17], out: n}
-      - {entity: light.terrace_wall, kind: wall, at: [7.0, -0.17], z: 2.0, out: s}
+      - {entity: light.living_room_ceiling, kind: ceiling, at: [9.8, 4.25], lumens: 2500, kelvin: 2700}
+      - {entity: light.dining_pendant, kind: pendant, at: [8.6, 1.5], lumens: 1000, kelvin: 2700}
+      - {entity: light.reading_lamp, kind: floor, at: [11.62, 2.95], lumens: 800, kelvin: 2400}
+      - {entity: light.kitchen_spots, kind: spots, points: [[8.0, 8.1], [9.2, 8.1], [10.4, 8.1], [11.4, 8.1]], lumens: 600, kelvin: 3000}
+      - {entity: light.island_pendant, kind: pendant, at: [9.5, 6.75], lumens: 1500, kelvin: 2700}
+      - {entity: light.hallway, kind: ceiling, at: [5.75, 7.3], lumens: 1500, kelvin: 2700}
+      - {entity: light.corridor, kind: ceiling, at: [5.25, 3.9], lumens: 2500, kelvin: 2700}
+      - {entity: light.bedroom, kind: ceiling, at: [2.3, 7.2], lumens: 2500, kelvin: 2700}
+      - {entity: light.bedside_left, kind: table, at: [0.38, 6.15], z: 0.5, lumens: 500, kelvin: 2400}
+      - {entity: light.bedside_right, kind: table, at: [0.38, 8.25], z: 0.5, lumens: 500, kelvin: 2400}
+      - {entity: light.small_bedroom, kind: ceiling, at: [2.25, 1.75], lumens: 2500, kelvin: 2700}
+      - {entity: light.desk_lamp, kind: table, at: [0.4, 2.3], z: 0.74, lumens: 500, kelvin: 2400}
+      - {entity: light.bathroom, kind: ceiling, at: [2.25, 4.5], lumens: 2500, kelvin: 4000}
+      - {entity: light.front_door_lantern, kind: lantern, at: [6.55, 9.17], out: n, lumens: 400, kelvin: 2700}
+      - {entity: light.terrace_wall, kind: wall, at: [7.0, -0.17], z: 2.0, out: s, lumens: 500, kelvin: 2700}
       - {entity: light.garden_path, kind: bollard, points: [[4.8, 12.5], [6.8, 15.0], [4.8, 17.5], [12.5, 12.0]]}
     motion:
       - {entity: binary_sensor.hallway_motion, room: hall}
@@ -421,8 +422,8 @@ floors:
       - {type: car, at: [15.2, 5.6], rot: 180, material: "#7d1f24", name: Car, entity: sensor.car_battery, kind: car, presence: device_tracker.car}
       - {type: box, kind: lift, name: Garage door sensor, entity: binary_sensor.garage_door, at: [15.2, 8.4], z: 2.2, size: [0.2, 0.1, 0.1]}
     lamps:
-      - {entity: light.garage, kind: ceiling, at: [15.2, 4.4]}
-      - {entity: light.garage_lantern, kind: lantern, at: [13.8, 8.92], out: n}
+      - {entity: light.garage, kind: ceiling, at: [15.2, 4.4], lumens: 2500, kelvin: 4000}
+      - {entity: light.garage_lantern, kind: lantern, at: [13.8, 8.92], out: n, lumens: 400, kelvin: 2700}
     power:
       - {sensor: sensor.car_charger_power, label: Car charger, kind: car, at: [16.78, 6.8, 1.3]}
 

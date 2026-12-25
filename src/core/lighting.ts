@@ -1,6 +1,6 @@
 // Room lighting report (G2, #257): per room lux min/avg/max/uniformity from the lamps that state their output
-// (`lumens`, `lm_m`, or `watts` at LIGHT_EFFICACY lm/W when a lamp has neither). Direct light only, blocked by walls
-// (geom/light-blocking.ts, #386); see geom/photometry.ts. The plan overlay draws the same grids.
+// (`lumens`, `lm_m`, or `watts` at LIGHT_EFFICACY lm/W when a lamp has neither). Direct light blocked by walls
+// (geom/light-blocking.ts, #386), plus reflected light as a room average (#634), on the work plane (0.8 m); see geom/photometry.ts. The plan overlay draws the same grids.
 import { areaText, lenRaw } from './display-units.ts';
 import type { Floor, House, Item, P2 } from './spec.ts';
 import { loadHouse, problemText } from './index.ts';
@@ -57,11 +57,29 @@ export function lampScene(l: Item, floor: Floor): { scene: Scene; lumens: number
   const recessed = kind === 'spots';
   const z = l.z !== undefined && !recessed ? Number(l.z) : recessed ? ceil - 0.07 : ['ceiling', 'pendant', 'chandelier', 'crystal'].includes(kind) ? ceil - 0.3 : 1.5;
   const aim: V3 = [0, 0, -1];
-  const cd = candelaFunction({ lumens: each, beam: l.beam !== undefined ? Number(l.beam) : recessed && l.profile === undefined ? SPOTS_BEAM : undefined, profile: l.profile as any });
+  const cd = candelaFunction({ lumens: each, beam: l.beam !== undefined ? Number(l.beam) : l.profile !== undefined ? undefined : recessed ? SPOTS_BEAM : kind === 'ceiling' ? CEILING_BEAM : undefined, profile: l.profile as any });
   let total = 0;
   for (const p of pts) { scene.points.push({ pos: [p[0], p[1], z], aim, candela: cd } as PointSource); total += each; }
   return { scene, lumens: total, at: pts.map((p) => [p[0], p[1]] as P2), notes };
 }
+
+/** The plane lux is measured on, m above the floor: the work plane. */
+export const WORK_PLANE = 0.8;
+/** Surface reflectances for the reflected light (#634): ceiling, walls, floor. */
+export const REFLECTANCE = { ceiling: 0.7, walls: 0.5, floor: 0.2 };
+
+/** Reflected light in a room, lux, the same everywhere (the lumen method's indirect part): the flux of the room's
+ *  lamps lands on the surfaces and what they reflect lights the room again, E = Φ ρ / (A (1 - ρ)) with ρ the
+ *  area-weighted mean reflectance and A the area of all surfaces. */
+export function reflectedLux(lumens: number, area: number, perimeter: number, height: number): number {
+  const wallA = perimeter * height, total = 2 * area + wallA;
+  if (!(lumens > 0) || !(total > 0)) return 0;
+  const rho = (area * REFLECTANCE.ceiling + wallA * REFLECTANCE.walls + area * REFLECTANCE.floor) / total;
+  return lumens * rho / (total * (1 - rho));
+}
+
+/** A flush ceiling fitting shines down, evenly (Lambertian: I = I0 cos θ, half the intensity at 60°): a 120° beam. */
+const CEILING_BEAM = 120;
 
 export interface LightingOptions { floor?: string; room?: string; plane?: number; step?: number }
 
@@ -75,7 +93,7 @@ const FAINT = 0.005;
 
 /** Every room of a floor on a `step` m grid, `plane` m above the floor, from all the floor's rated lamps. */
 export function floorLight(f: Floor, o: { plane?: number; step?: number; room?: string } = {}): FloorLight {
-  const plane = o.plane ?? 0, step = o.step && o.step > 0 ? o.step : 0.2;
+  const plane = o.plane ?? WORK_PLANE, step = o.step && o.step > 0 ? o.step : 0.2;
   const walls = floorBlockers(f);
   const unrated: string[] = [];
   const rated = f.lamps.flatMap((l) => {
@@ -98,10 +116,13 @@ export function floorLight(f: Floor, o: { plane?: number; step?: number; room?: 
     if (o.room && ![r.key, `${f.id}/${r.key}`, r.name].includes(o.room)) continue;
     const g = roomGeometry(r);
     const cells: P2[] = [], values: number[] = [];
+    let roomLumens = 0;
+    for (const { s } of rated) if (s.at.some((p) => g.contains(p))) roomLumens += s.lumens;
+    const bounce = reflectedLux(roomLumens, g.area, g.perimeter, f.height);
     const [x0, y0, x1, y1] = g.bounds;
     for (let y = y0 + step / 2; y < y1; y += step) for (let x = x0 + step / 2; x < x1; x += step) {
       if (!g.contains([x, y]) || insideSolid([x, y], walls)) continue;
-      cells.push([x, y]); values.push(at([x, y, plane]));
+      cells.push([x, y]); values.push(at([x, y, plane]) + bounce);
     }
     let lumens = 0, lamps = 0, watts = 0, anyWatts = false;
     const notes: string[] = [];
@@ -125,7 +146,7 @@ export function floorLight(f: Floor, o: { plane?: number; step?: number; room?: 
 }
 
 export function lightingReport(house: House, o: LightingOptions = {}): LightingReport {
-  const plane = o.plane ?? 0;
+  const plane = o.plane ?? WORK_PLANE;
   const floors = o.floor ? house.floors.filter((f) => f.id === o.floor) : house.floors;
   if (o.floor && !floors.length) throw new LightingError('not_found', `no floor '${o.floor}' (${house.floors.map((f) => f.id).join(', ')})`);
   const rooms: RoomLighting[] = [], unrated: string[] = [];
@@ -134,7 +155,7 @@ export function lightingReport(house: House, o: LightingOptions = {}): LightingR
     rooms.push(...r.rooms.map(({ cells: _c, values: _v, ...room }) => room));
     unrated.push(...r.unrated);
   }
-  return { plane, rooms, unrated, notes: ['advisory: direct light only, blocked by walls and closed doors (no reflections or daylight); targets are typical values, not a standard'] };
+  return { plane, rooms, unrated, notes: ['advisory: direct light only, blocked by walls and closed doors (reflected light as a room average, no daylight); targets are typical values, not a standard'] };
 }
 
 export function loadForLighting(source: string): House {

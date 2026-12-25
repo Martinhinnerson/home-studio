@@ -342,6 +342,27 @@ function opening(o: any, ow: string, d: FloorDefaults, styles?: StyleLib, src?: 
   return { kind, width, off: num(o.offset, `${ow} offset`) };
 }
 
+/** An opening must have a positive width (#625). Overlap is a check error, not a load error (see openingOverlaps). */
+function openingSane(width: number, ow: string): void {
+  if (!(width > 0)) throw new HouseError(`${ow}: width must be greater than 0 (got ${width})`);
+}
+
+/** A wall's thickness must be positive (#625). */
+function thicknessSane(t: number, where: string): number {
+  if (!(t > 0)) throw new HouseError(`${where} thickness: must be greater than 0 (got ${t})`);
+  return t;
+}
+
+/** Warnings for walls thicker than a metre (#625). */
+export function wallThicknessWarnings(house: Pick<House, 'floors'>): string[] {
+  const out: string[] = [];
+  for (const f of house.floors) for (const w of f.walls) {
+    const t = w.line?.[2];
+    if (t != null && t > 1) out.push(`floor ${f.id}, ${w.src}: wall thickness ${t} m is implausible (over 1 m)`);
+  }
+  return out;
+}
+
 const SHAPES = ['round', 'hex', 'arch', 'polygon'] as const;
 type ShapeSpec = { shape: NonNullable<Opening['shape']>; rise: number | null; points: P2[] | null };
 
@@ -549,7 +570,7 @@ function wall(w0: unknown, i: number, flId: string, d: FloorDefaults, styles?: S
   if (arc || (Math.abs(a[0] - b[0]) > 1e-6 && Math.abs(a[1] - b[1]) > 1e-6)) return diagonalWall(w, i, flId, d, a, b, where, styles, arc);
   const horiz = Math.abs(a[1] - b[1]) < 1e-6;
   const outer = truthy(get(w, 'outer', false));
-  const t = num(get(w, 'thickness', d[thicknessKey(outer)]), `${where} thickness`);
+  const t = thicknessSane(num(get(w, 'thickness', d[thicknessKey(outer)]), `${where} thickness`), where);
   const ext = truthy(get(w, 'extend', true)) ? t / 2 : 0;          // walls run on by half their thickness, so corners close
   let r: number[];
   if (horiz) {
@@ -575,6 +596,7 @@ function wall(w0: unknown, i: number, flId: string, d: FloorDefaults, styles?: S
     if (off < -1e-6 || off + width > length + t + 1e-6) {
       throw new HouseError(`${ow}: does not fit in the wall (offset ${off.toFixed(2)} + width ${width.toFixed(2)} > length ${length.toFixed(2)})`);
     }
+    openingSane(width, ow);
     const op: Opening = { a: round(lo, 4), b: round(hi, 4), kind };
     windowExtra(op, o, ow, styles);
     if (sh) applyShape(op, sh, o, (p) => (sign > 0 ? a[axis] + off + p : a[axis] - off - p), d, ow);
@@ -639,7 +661,7 @@ function wallArcOf(w: Record<string, any>, a: number[], b: number[], d: FloorDef
     throw new HouseError(`${where}: bulge ${bulge} is more than half the distance from \`from\` to \`to\` (${(c / 2).toFixed(3)} m, a half circle); split it into two curved walls`);
   }
   const outer = truthy(get(w, 'outer', false));
-  const t = num(get(w, 'thickness', d[thicknessKey(outer)]), `${where} thickness`);
+  const t = thicknessSane(num(get(w, 'thickness', d[thicknessKey(outer)]), `${where} thickness`), where);
   const arc = arcOf(a as P2, b as P2, bulge);
   if (arc.radius - t / 2 < 0.05) throw new HouseError(`${where}: bulge ${bulge} curves the wall tighter than its thickness allows (radius ${arc.radius.toFixed(3)} m)`);
   return { bulge, radius: round(arc.radius, 6), centre: [round(arc.centre[0], 6), round(arc.centre[1], 6)], start: round(arc.start, 6), sweep: round(arc.sweep, 6), length: round(arc.length, 6) };
@@ -650,7 +672,7 @@ function wallArcOf(w: Record<string, any>, a: number[], b: number[], d: FloorDef
  *  openings along the arc. */
 function diagonalWall(w: Record<string, any>, i: number, flId: string, d: FloorDefaults, a: number[], b: number[], where: string, styles?: StyleLib, arc?: WallArc): [Wall, Door[]] {
   const outer = truthy(get(w, 'outer', false));
-  const t = num(get(w, 'thickness', d[thicknessKey(outer)]), `${where} thickness`);
+  const t = thicknessSane(num(get(w, 'thickness', d[thicknessKey(outer)]), `${where} thickness`), where);
   const dx = b[0] - a[0];
   const dy = b[1] - a[1];
   const length = Math.hypot(dx, dy);
@@ -677,6 +699,7 @@ function diagonalWall(w: Record<string, any>, i: number, flId: string, d: FloorD
     if (lo < -1e-6 || hi > along + 1e-6) {
       throw new HouseError(`${ow}: does not fit in the wall (offset ${lo.toFixed(2)} + width ${width.toFixed(2)} > length ${along.toFixed(2)}${arc ? ' along its arc' : ''})`);
     }
+    openingSane(width, ow);
     const op: Opening = { a: round(lo, 4), b: round(hi, 4), kind };
     windowExtra(op, o, ow, styles);
     if (sh) applyShape(op, sh, o, (p) => off + p, d, ow);
@@ -1345,6 +1368,14 @@ export function normalize(raw: unknown, opts: NormalizeOptions = {}): House {
     f.dimensions.linked = resolveLinked(house, fi, f, f.dimensions.linked, { door_width: num(fd.door_width, 'door_width'), window_width: num(fd.window_width, 'window_width') });
   }
   if (new Set(floorIds).size !== floorIds.length) throw new HouseError('floor ids must be different');
+  for (const f of outFloors) {                       // two rooms with one key on a floor (#624): sensors, motion and the build refer to a room by its key
+    const first = new Map<string, number>();
+    f.rooms.forEach((r: Room, i: number) => {
+      const j = first.get(r.key);
+      if (j === undefined) first.set(r.key, i);
+      else throw new HouseError(`floor ${f.id}: rooms ${j + 1} and ${i + 1} have the same key ${r.key} (give one of them another key)`);
+    });
+  }
   {                                                  // door ids (#609): unique within a building, a detached building's own where they clash
     const lang = get(house, 'language', 'en');
     const clash = assignDoorIds(outFloors, lang === null ? 'en' : String(lang));
@@ -1526,6 +1557,7 @@ export function normalize(raw: unknown, opts: NormalizeOptions = {}): House {
     extra: house.extra ?? house.twin ?? null,
   };
   if (opts.warnings && result.site.terrain) for (const m of soilWarnings(result)) warn(m);   // soil over a door or window (#158)
+  if (opts.warnings) for (const m of wallThicknessWarnings(result)) warn(m);   // implausibly thick walls (#625)
   if (opts.warnings) for (const m of buildupWarnings(result)) warn(m);   // build-up layers that do not fill the slab (#37)
   return result;
 }

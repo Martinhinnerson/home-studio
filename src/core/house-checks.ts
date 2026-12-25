@@ -1,6 +1,7 @@
 // Checks on a house that loads but cannot be what was meant (#580): a thing far off the plot (or the house), and two floors of
 // one building in the same height. Warnings, never refusals. `check`, `edit`, `health` and the editor's House tab show them.
-import type { Floor, House, P2, Rect } from './spec.ts';
+import type { Floor, House, P2, Rect, Wall } from './spec.ts';
+import { leafHeight } from '../geom/openings.ts';
 import { roomGeometry } from '../geom/room-geometry.ts';
 import { stackOf } from './outbuild.ts';
 import { boxOnSite, rectRing, ringToSite, toSite } from './frame.ts';
@@ -166,4 +167,26 @@ export function newChecks(before: () => unknown, after: unknown, dir?: string): 
   let was: string[] = [];
   try { was = of(before()); } catch { /* a seed: nothing before */ }
   return now.filter((m) => !was.includes(m));
+}
+
+/** Two openings in one wall whose spans along it AND whose heights (sill to head) overlap by more than a millimetre (#625).
+ *  Stacked windows are fine. A check error (`check`, `health`), never a load error, so the house still opens to be repaired. */
+export function openingOverlaps(house: House): { floor: string; wall: string; message: string; ids: string[] }[] {
+  const out: { floor: string; wall: string; message: string; ids: string[] }[] = [];
+  const tol = 1e-3;
+  for (const f of house.floors) for (const w of f.walls) {
+    const id = (w as { id?: string }).id ?? w.src;
+    const span = (o: Wall['ops'][number]): [number, number] => [
+      o.sill ?? (o.kind === 'window' ? f.sill : 0),
+      o.kind === 'window' ? o.head ?? f.head : o.kind === 'door' ? leafHeight(o.head, f) : o.head ?? f.door_height,
+    ];
+    w.ops.forEach((p, i) => w.ops.slice(i + 1).forEach((q, k) => {
+      if (!(p.a < q.b - tol && q.a < p.b - tol)) return;
+      const [ps, ph] = span(p), [qs, qh] = span(q);
+      if (!(ps < qh - tol && qs < ph - tol)) return;
+      const n1 = `opening ${i + 1} (${p.kind})`, n2 = `opening ${i + k + 2} (${q.kind})`;
+      out.push({ floor: f.id, wall: id, ids: [id], message: `floor ${f.id}, ${id}: ${n1} and ${n2} overlap (${p.a.toFixed(2)}..${p.b.toFixed(2)} and ${q.a.toFixed(2)}..${q.b.toFixed(2)} along the wall, heights ${ps.toFixed(2)}..${ph.toFixed(2)} and ${qs.toFixed(2)}..${qh.toFixed(2)})` });
+    }));
+  }
+  return out;
 }
