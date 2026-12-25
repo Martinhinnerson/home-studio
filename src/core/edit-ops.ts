@@ -842,6 +842,7 @@ export function addOpening(doc: HouseDocument, t: WallT, kind: Opening['kind'], 
   const res = check(doc, t, { kind, offset, width, sill: f.sill ?? undefined, head: f.head ?? undefined, poly, points: f.points });
   const entry: Record<string, unknown> = poly ? { type: kind, offset } : { type: kind, offset, width: r3(width) };
   if (kind === 'window' && !poly) { if (typeof f.sill === 'number') entry.sill = f.sill; if (typeof f.head === 'number') entry.head = f.head; }
+  else if (kind === 'open' && !poly && !shaped && typeof f.head === 'number') entry.head = f.head;   // a rectangular passage's head (#541, #557)
   if (f.frame === false) entry.frame = false;
   if (f.covering) entry.covering = Object.fromEntries(Object.entries(f.covering).filter(([, v]) => v !== null && v !== undefined));
   if (shaped) entry.shape = f.shape;

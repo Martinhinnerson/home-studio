@@ -92,4 +92,12 @@ describe('the ground round a basement (#523)', () => {
     expect(hits(g, 8, 4)).toEqual([]);                       // the unroomed part of the basement: open, no lid of grass
     expect(hits(g, 12, 4).map((z) => Math.round(z * 100) / 100)).toEqual([-0.06]);
   });
+
+  test('a space enclosed by walls not marked outer, past the ground floor, gets no cap either (#555)', async () => {
+    const inner = HOUSE.replace(/(- id: basement[\s\S]*?)(?=  - id: ground)/, (b) => b.replace(/, outer: true/g, '').replace('rects: [[0, 0, 10, 8]]', 'rects: [[0, 0, 4, 8]]')
+      .replace('    rooms:', '      - {from: [4, 0], to: [4, 8]}\n    rooms:')
+      .replace('[10, 0], to: [10, 8]', '[10, 0], to: [10, 8]')).replace('[0, 0, 10, 8]]}\n      - {key: garage', '[0, 0, 4, 8]]}\n      - {key: garage');
+    expect(hits(await ground(inner), 7, 4)).toEqual([]);
+    expect(hits(await ground(inner.replace('plot: [-8, -8, 22, 16]', 'plot: [-8, -8, 22, 16], terrain: {}')), 7, 4)).toEqual([]);
+  });
 });

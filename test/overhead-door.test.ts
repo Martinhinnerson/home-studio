@@ -52,3 +52,20 @@ describe('overhead garage door with a lift device (#537)', () => {
     expect(hinged.extras).toMatchObject({ kind: 'door' });
   });
 });
+
+describe('how far an overhead door rises (#556)', () => {
+  test('without a lift it rises its full leaf height, not the cut height', async () => {
+    const t = house('sectional', false).replace('floors:\n', 'floors:\n').replace('- id: ground\n    z: 0\n', '- id: ground\n    z: 0\n    height: 2.5\n').replace('width: 2.5,', 'width: 2.5, head: 2.5,')
+      .replace('door: {name: Garage, opens: n}', 'door: {name: Garage, opens: n, height: 3.2, entity: binary_sensor.g}');
+    const leaf = (await nodes(t)).find((q) => q.name === 'Door Garage')!;
+    expect(leaf.extras?.kind).toBe('lift');
+    expect(Number(leaf.extras?.lift)).toBeGreaterThan(2.5);
+  });
+
+  test('a door takes its own lift: key, ahead of the device\'s', async () => {
+    const own = (await nodes(house('sectional', false).replace('opens: n}', 'opens: n, entity: binary_sensor.g, lift: 1.7}'))).find((q) => q.name === 'Door Garage')!;
+    expect(own.extras).toMatchObject({ kind: 'lift', lift: 1.7 });
+    const both = (await nodes(house('sectional').replace('opens: n}', 'opens: n, lift: 1.7}'))).find((q) => q.name === 'Door Garage')!;
+    expect(both.extras).toMatchObject({ lift: 1.7 });
+  });
+});

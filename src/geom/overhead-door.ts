@@ -36,7 +36,7 @@ export function bindOverheadDoors(f: Floor, house: House): { floor: Floor; skip:
     const dev = lifts.find((it) => !skip.has(it) && (d.entity ? d.entity === it.entity : (() => { const c = centre(it); return !!c && distToLeaf(d, c) <= NEAR; })()));
     if (!dev) return d;
     skip.add(dev);
-    return { ...d, entity: String(dev.entity), ...(typeof dev.lift === 'number' ? { lift: dev.lift } : {}) };
+    return { ...d, entity: String(dev.entity), ...(typeof d.lift !== 'number' && typeof dev.lift === 'number' ? { lift: dev.lift } : {}) };
   });
   return { floor: { ...f, doors }, skip };
 }

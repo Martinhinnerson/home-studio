@@ -90,7 +90,7 @@ export function buildingHoles(house: House): P[][] {
   const rect = (q: number[]): P[] => [[q[0], q[1]], [q[2], q[1]], [q[2], q[3]], [q[0], q[3]]];
   for (const f of house.floors) {
     if (f.building ? f !== buildings(house.floors).get(f.building)![0] : f.z > baseZ + 1e-6) continue;
-    for (const q of baseSlabRects({ walls: f.walls, rooms: f.rooms, wells: [] })) out.push(rect(q));
+    for (const q of baseSlabRects({ walls: f.walls, rooms: f.rooms, wells: [] }, true)) out.push(rect(q));
   }
   return out;
 }

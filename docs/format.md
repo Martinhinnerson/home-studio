@@ -283,7 +283,7 @@ roofs:
 
 The roof for rain in the viewer is still worked out from the main roof (the largest gable or hip roof) and its eaves' overhang.
 
-The roofs' old place still loads: `site.roofs` (a list) or the single `site.roof: {...}` is read as the roof level with those roofs (their `src` stays `site.roofs[i]`), and the roof commands change them where they are. `home-studio migrate house.yaml --write` moves them onto a roof level (without `--write` it prints the result). A file with both a roof level and `site.roofs` is an error. The roof commands name a roof by its name, `roof.roofs[0]` (the level's id) or `site.roofs[0]` (the same index), and put a new roof on the roof level when the file has one (an empty one is `- {id: roof, kind: roof}`), else in `site.roofs`.
+The roofs' old place still loads: `site.roofs` (a list) or the single `site.roof: {...}` is read as the roof level with those roofs (their `src` stays `site.roofs[i]`), and the roof commands change them where they are. `home-studio migrate house.yaml --write` moves them onto a roof level (without `--write` it prints the result). The edit op `roof.level {id?}` does the same move in a batch (and gives a file with no roofs an empty roof level; it changes nothing when the file has one). A file with both a roof level and `site.roofs` is an error. The roof commands name a roof by its name, `roof.roofs[0]` (the level's id) or `site.roofs[0]` (the same index), and put a new roof on the roof level when the file has one (an empty one is `- {id: roof, kind: roof}`), else in `site.roofs`.
 
 **A floor under the roof** (an attic or a room in the roof) takes `ceiling: {knee: 1.0}`: the roof then rests on its outer walls at that height (the knee walls), and its ceiling follows the roof's slope up to the floor's `height`, flat above that. Walls, the façade and windows stop under the sloping ceiling (a window that no longer fits is left out). The roof's gables then start at the floor's height: below it the floor's own gable walls stand, with their windows. A sloping ceiling can also be given on its own: `ceiling: {knee, slope, across: x|y, from, to, flat: [[x0, y0, x1, y1] ...]}` (the height is `knee` at `from` and `to` along `across`, rising by `slope` per metre inwards; flat inside the `flat` rectangles, such as a dormer).
 
@@ -705,6 +705,7 @@ A door opening gets a door leaf, unless you set `leaf: false`. The leaf takes th
 | `outer` | Whether it is an outer door (default: whether the wall is outer). |
 | `height` | The door's height. |
 | `open` | The angle it is drawn open at when it has no sensor. |
+| `lift` | An overhead (garage) door: how far the leaf rises when open, in metres. Default its full leaf height; a lift device's own `lift` is used when the door has none. |
 
 ### Rooms
 

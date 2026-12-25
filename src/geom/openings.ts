@@ -184,7 +184,10 @@ export function resolveOpening(op: Pick<Opening, 'a' | 'b' | 'kind' | 'sill' | '
     const head = op.head ?? floor.head;
     return { ...base, sill: 0, head, height: head, leaf: leafHeight(head, floor) };
   }
-  if (op.kind === 'open') return { ...base, sill: 0, head: floor.height, height: floor.height, leaf: null };
+  if (op.kind === 'open') {   // up to the ceiling, or its own head, as the 3D build has it (#541, #558)
+    const head = typeof op.head === 'number' && op.head > 0 && op.head < floor.height ? op.head : floor.height;
+    return { ...base, sill: 0, head, height: head, leaf: null };
+  }
   const sill = op.sill ?? floor.sill, head = op.head ?? floor.head;
   return { ...base, sill, head, height: r6(head - sill), leaf: null };
 }

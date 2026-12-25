@@ -160,7 +160,7 @@ function windowFindings(c: Ctx): Finding[] {
 
 // ---- walkways ------------------------------------------------------------------------------------------------
 
-interface Entry { id: string; /** "the bedroom door"; an opening without a leaf: "" (named by the room beyond) */ label: string; outer: boolean; mid: P2; along: P2; into: P2; width: number; face: number }
+interface Entry { /** an opening between two parts of one room */ within?: boolean; id: string; /** "the bedroom door"; an opening without a leaf: "" (named by the room beyond) */ label: string; outer: boolean; mid: P2; along: P2; into: P2; width: number; face: number }
 
 /** The ways into each room: its doors and the openings without a leaf, with the direction into the room. */
 function entries(c: Ctx): Map<string, Entry[]> {
@@ -171,8 +171,9 @@ function entries(c: Ctx): Map<string, Entry[]> {
     sides.forEach(({ into, r }, k) => {
       if (!r) return;
       const beyond = sides[1 - k].r;
-      const label = e.label || (beyond ? `the opening from the ${beyond.name}` : 'the opening to the outside');
-      out.set(r.key, [...(out.get(r.key) ?? []), { ...e, label, into }]);
+      const within = !e.label && beyond?.key === r.key;   // a passage inside one room: not "from the X into the X" (#560)
+      const label = e.label || (within ? `the passage within the ${r.name}` : beyond ? `the opening from the ${beyond.name}` : 'the opening to the outside');
+      out.set(r.key, [...(out.get(r.key) ?? []), { ...e, label, into, ...(within ? { within } : {}) }]);
     });
   };
   for (const d of c.f.doors) {
@@ -270,7 +271,7 @@ function walkwayFindings(c: Ctx, blocked: Map<string, Set<string>>): Finding[] {
       let reason: string;
       if (!reached.size) {
         hit = [...front];
-        reason = `Just inside ${e.label} into the ${room.name} there is no ${cm(WALKWAY)} wide free space${why(hit)}`;
+        reason = `Just inside ${e.label}${e.within ? '' : ` into the ${room.name}`} there is no ${cm(WALKWAY)} wide free space${why(hit)}`;
       } else {
         const a = around(reached), b = around(new Set([main]));
         hit = [...a].filter(o => b.has(o));

@@ -21,6 +21,7 @@ import { reachOf } from '../../geom/roof-outline.ts';
 import { Materials } from '../../geom/materials.ts';
 import type { FloorBuild } from '../../geom/scene.ts';
 import { rawRoofs, roofLevelIndex, roofsPath, roofSrcPrefix } from '../roof-level.ts';
+import { moveRoofsToLevel } from '../../migrate/roof-level.ts';
 
 export const ROOF_TYPES = ['gable', 'hip', 'shed', 'flat'] as const;
 export type RoofType = typeof ROOF_TYPES[number];
@@ -561,12 +562,23 @@ export function deleteDormer(doc: HouseDocument, c: RoofCommand, aliases: Aliase
   return { id: `${srcOf(doc, i)}.dormers[${k}]` };
 }
 
+/** roof.level: the roofs onto a roof level of their own (what `home-studio migrate` does): site.roofs (or the old site.roof) move
+ *  to it; a file with no roofs gets an empty level; one that has a level already is left as it is (#559). */
+export function roofLevel(doc: HouseDocument, c: RoofCommand): Record<string, unknown> {
+  const raw = doc.raw();
+  if (!Array.isArray(raw?.floors) || !raw.floors.length) fail('add a floor first', 'floor');
+  if (c.id !== undefined && (typeof c.id !== 'string' || !c.id || raw.floors.some((f: any) => String(f?.id) === c.id))) fail('id is a new level id: no floor has it', 'id');
+  const r = moveRoofsToLevel(doc, { create: true, id: c.id as string | undefined });
+  return { roofLevel: r.id, moved: r.moved, created: r.created };
+}
+
 /** Run one roof or dormer command (the command layer's switch hands these over). */
 export function roofCommand(doc: HouseDocument, c: RoofCommand, aliases: Aliases): { change: Record<string, unknown>; target?: RoofTarget } {
   switch (c.op) {
     case 'roof.add': return addRoof(doc, c, aliases);
     case 'roof.set': return setRoof(doc, c, aliases);
     case 'roof.delete': return { change: deleteRoof(doc, c, aliases) };
+    case 'roof.level': return { change: roofLevel(doc, c) };
     case 'dormer.add': return addDormer(doc, c, aliases);
     case 'dormer.set': return setDormer(doc, c, aliases);
     case 'dormer.delete': return { change: deleteDormer(doc, c, aliases) };
@@ -574,13 +586,14 @@ export function roofCommand(doc: HouseDocument, c: RoofCommand, aliases: Aliases
   return fail(`unknown roof op ${c.op}`, 'op');
 }
 
-export const ROOF_OPS = ['roof.add', 'roof.set', 'roof.delete', 'dormer.add', 'dormer.set', 'dormer.delete'];
+export const ROOF_OPS = ['roof.add', 'roof.set', 'roof.delete', 'roof.level', 'dormer.add', 'dormer.set', 'dormer.delete'];
 
 /** The commands' help (COMMANDS in src/app/commands.ts). */
 export const ROOF_COMMANDS: { op: string; fields: string[]; summary: string; example: string }[] = [
   { op: 'roof.add', fields: ROOF_FIELDS, summary: 'add a roof: type gable|hip|shed|flat over its floor\'s outer walls, or over rect, the walls it rests on (their outer faces) or a rectangular outline of points; a flat or hip roof follows curved outer walls (follow: true|false says so), or covers one curved wall (wall: its id or ref); pitch or ridge_height (above the floor), overhang (metres or {eaves, gables}), eave, ridge x|y, low (shed), against, joins, materials (fascia, barge, ridge_cap, gables, gutters: false for none), chimney {at, size, material} or true. Default name Roof, Roof 2 …; alias names it', example: '{"op":"roof.add","floor":"upper","type":"gable","ridge":"x","pitch":38,"overhang":{"eaves":0.45,"gables":0.3},"chimney":{"at":[6,3.6]},"as":"roof"}' },
   { op: 'roof.set', fields: ['roof', ...ROOF_FIELDS], summary: 'change a roof (by name, "roof.roofs[0]" (its index on the roof level; "site.roofs[0]" too) or alias); null removes a key (rect null: back over the outer walls); renaming renames joins; chimney merges ({at} moves it), null removes it', example: '{"op":"roof.set","roof":"Roof","pitch":30,"overhang":0.5}' },
   { op: 'roof.delete', fields: ['roof'], summary: 'delete a roof with its dormers and chimney (refused while another roof joins it)', example: '{"op":"roof.delete","roof":"Roof 2"}' },
+  { op: 'roof.level', fields: ['id'], summary: 'put the roofs on a roof level of their own, the last entry of floors (what `home-studio migrate` does): site.roofs (or the old site.roof) move there, a file with no roofs gets an empty level; nothing changes when it has one. id: the new level\'s id (default roof)', example: '{"op":"roof.level"}' },
   { op: 'dormer.add', fields: ['roof', ...DORMER_FIELDS], summary: 'add a dormer to a roof\'s slope: side (the way the slope faces; default s, or e on a ridge along y, a shed roof\'s low side), at (its middle along the ridge; default the middle), width, type gable|shed, setback, eave, pitch, overhang, material, walls, window {width, sill, head} or false. Refused where the builder would fail (past the ridge, a hip or the walls). Alias names it', example: '{"op":"dormer.add","roof":"Roof","side":"s","at":5.4,"width":3.5,"pitch":27,"window":{"width":1.3}}' },
   { op: 'dormer.set', fields: ['dormer', ...DORMER_FIELDS], summary: 'change a dormer ("roof.roofs[0].dormers[0]", "<roof>.dormers[0]" or alias); null removes a key', example: '{"op":"dormer.set","dormer":"Roof.dormers[0]","at":4.8}' },
   { op: 'dormer.delete', fields: ['dormer'], summary: 'delete a dormer', example: '{"op":"dormer.delete","dormer":"Roof.dormers[0]"}' },

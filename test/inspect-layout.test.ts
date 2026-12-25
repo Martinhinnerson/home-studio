@@ -143,3 +143,12 @@ test('the feasibility check (and so health) agrees: an overhead door has no swin
   expect(assess(load(garage('sectional'))).doors).toEqual([]);
   expect(assess(load(garage('panel'))).doors.length).toBeGreaterThan(0);
 });
+
+test('walkway: a passage inside one room is worded as a passage within it, not "from the X into the X" (#560)', () => {
+  const one = flat('      - {id: sofa, type: sofa, name: Sofa, at: [2, 2.8], size: [4, 0.4, 0.8]}\n      - {id: shelf, type: bookcase, name: Shelf, at: [5.2, 2.8], size: [1.6, 0.4, 1]}\n',
+    { hallDoor: '{type: open, offset: 2.5, width: 0.8}' })
+    .replace("rects: [[0, 0, 6, 4]]}\n      - {key: hall, name: Hall, rects: [[0, 4, 6, 6]]}", "rects: [[0, 0, 6, 4], [0, 4, 6, 6]]}");
+  const fs = of(layoutFindings(load(one)), 'walkway').filter(f => f.ref === 'main.walls[4].openings[0]');
+  expect(fs.length).toBeGreaterThan(0);
+  for (const f of fs) { expect(f.reason).toContain('passage within the Living room'); expect(f.reason).not.toMatch(/from the Living room.*into the Living room|opening from the Living room/); }
+});

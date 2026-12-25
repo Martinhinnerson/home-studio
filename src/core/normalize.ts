@@ -453,6 +453,7 @@ function doorCommon(dd: Record<string, any>, o: Record<string, any>, outer: bool
     // a leaf not given a height keeps the floor's gap under the head: a door with its own head has a leaf as much higher or lower
     height: num(get(dd, 'height', has(o, 'head') && o.head !== null ? d.door_height - (d.head - num(o.head, `${ow} head`)) : d.door_height), `${ow} height`),
     open: num(get(dd, 'open', 0), `${ow} open`),
+    ...(has(dd, 'lift') && dd.lift !== null ? { lift: num(dd.lift, `${ow} lift`) } : {}),   // an overhead door's own rise (#556)
     src: `${flId}.walls[${i}].openings[${j}]`,
     ...(o.style != null ? { style: styleIdOf(o) } : {}),
   };

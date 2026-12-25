@@ -19,9 +19,10 @@ function inPoly(p: V2, poly: V2[]): boolean {
   return c;
 }
 
-/** The rects of enclosed floor no room, wall or stairwell opening covers; [] when there is no outer wall. */
-export function baseSlabRects(f: Pick<Floor, 'walls' | 'rooms' | 'wells'>): R[] {
-  if (!f.walls.some((w) => w.outer)) return [];
+/** The rects of enclosed floor no room, wall or stairwell opening covers; [] when there is no outer wall.
+ *  `anyWalls`: walls not marked outer enclose too (the ground over a lower floor's space is cut away, #555). */
+export function baseSlabRects(f: Pick<Floor, 'walls' | 'rooms' | 'wells'>, anyWalls = false): R[] {
+  if (!f.walls.some((w) => w.outer || anyWalls)) return [];
   const walls = flatWalls(f.walls).map((w) => w.rect as R);   // a curved wall by its chord pieces (#476), not its box
   const wells = (f.wells ?? []).flatMap((w) => w.rects as R[]);
   const xs = [...new Set(walls.flatMap((r) => [r4(r[0]), r4(r[2])]))].sort((a, b) => a - b);

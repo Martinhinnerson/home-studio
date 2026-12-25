@@ -1089,7 +1089,7 @@ class FloorBuilder {
     const props: Record<string, unknown> = { role: 'door', stretch: round(fullH / h, 4), element, shell: d.outer ? 1 : null };
     if (d.entity && st?.kind === 'door' && st.overhead) {
       // an overhead door never swings: a sectional one slides up under the ceiling, an up-and-over one tilts up (#537)
-      Object.assign(props, { entity_id: d.entity, kind: 'lift', lift: d.lift ?? round(h, 3), ...(st.overhead.sections === 1 ? { tilt: sign } : {}) });
+      Object.assign(props, { entity_id: d.entity, kind: 'lift', lift: d.lift ?? round(fullH, 3), ...(st.overhead.sections === 1 ? { tilt: sign } : {}) });
     } else if (d.entity) Object.assign(props, { entity_id: d.entity, kind: 'door', swing: sign * Math.abs(d.swing) });
     const ob = this.done(b, props, [hx, hy, 0], closed + sign * (d.open ?? 0));
     const entry = { name: d.name, object: ob.name, hinge: [round(hx, 4), round(hy, 4)] as [number, number], width: round(width, 4),

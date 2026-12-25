@@ -113,6 +113,7 @@ export type EditCommand = Base & (
   | { op: 'feature.add' | 'feature.set' | 'feature.delete' | 'gate.add' | 'gate.set' | 'gate.delete' | 'ground.add'; feature?: string; gate?: string; [field: string]: unknown }
   | { op: 'roof.add' | 'roof.set'; roof?: string; [field: string]: unknown }
   | { op: 'roof.delete'; roof: string }
+  | { op: 'roof.level'; id?: string }
   | { op: 'dormer.add'; roof: string; [field: string]: unknown }
   | { op: 'dormer.set'; dormer: string; [field: string]: unknown }
   | { op: 'dormer.delete'; dormer: string }
@@ -815,7 +816,7 @@ class Run {
         push(c.op, r.change);
         return r.target && this.bind(c, r.target);
       }
-      case 'roof.add': case 'roof.set': case 'roof.delete': case 'dormer.add': case 'dormer.set': case 'dormer.delete': {
+      case 'roof.add': case 'roof.set': case 'roof.delete': case 'roof.level': case 'dormer.add': case 'dormer.set': case 'dormer.delete': {
         const r = roofOps.roofCommand(doc, c as roofOps.RoofCommand, this.aliases);
         push(c.op, r.change);
         return r.target && this.bind(c, r.target);

@@ -160,4 +160,20 @@ describe('home-studio migrate', () => {
     expect(rawRoofs(raw)).toEqual([{ name: 'Roof', type: 'hip', pitch: 22 }]);
     expect(migrateRoofLevel(bare)).toEqual({ text: bare, moved: 0 });
   });
+
+  const stage = (cmds: unknown[], text: string) => stageCommands(text, cmds as any);
+  test('roof.level moves site.roofs onto a new roof level, as migrate does; an empty file gets an empty level (#559)', () => {
+    const r = stage([{ op: 'roof.level' }], oldForm);
+    const raw = r.document.raw();
+    expect(raw.site.roofs).toBeUndefined();
+    expect(raw.floors.at(-1)).toMatchObject({ id: 'roof', kind: 'roof' });
+    expect(rawRoofs(raw).map((q: any) => q.name)).toEqual(['Main', 'Bay']);
+    expect(r.document.toString()).toBe(migrateRoofLevel(oldForm).text);
+    expect(shapes(r.document.toString())).toEqual(shapes(oldForm));
+    const again = stage([{ op: 'roof.level' }], r.document.toString());
+    expect(again.document.toString()).toBe(r.document.toString());
+    const none = stage([{ op: 'roof.level', id: 'top' }], bare).document.raw();
+    expect(none.floors.at(-1)).toEqual({ id: 'top', name: 'Roof', kind: 'roof', roofs: [] });
+    expect(() => stage([{ op: 'roof.level', id: 'ground' }], bare)).toThrow();
+  });
 });
