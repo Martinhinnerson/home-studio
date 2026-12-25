@@ -1,6 +1,6 @@
 import { showArea as areaLabel } from '../core/display-units.ts';
 import { DEVICE_SYMBOL_RADIUS, deviceSymbols, devicesSvg } from './plan-devices.ts';
-import type { Floor, Rect } from '../core/spec.ts';
+import { isMarker, type Floor, type Rect } from '../core/spec.ts';
 import { roomFloorArea } from '../geom/stairwell.ts';
 import { placeRoomLabels } from '../geom/plan-labels.ts';
 import { itemSvg } from './plan-items.ts';
@@ -15,6 +15,7 @@ function text(s: string) {
 export function planBounds(f: Floor): Rect {
   const boxes = [...f.walls.map(w => w.rect), ...f.rooms.flatMap(r => r.rects), ...f.stairs.map(s => s.rect)];
   for (const i of [...f.furniture, ...f.devices]) {
+    if (isMarker(i)) continue;     // its symbol is counted below
     if (i.rect) boxes.push(i.rect);
     else if (i.at) {
       const [x,y] = i.at, r = Math.hypot(i.size?.[0] ?? 2, i.size?.[1] ?? 2)/2;

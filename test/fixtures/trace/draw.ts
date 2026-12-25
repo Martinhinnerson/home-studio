@@ -4,7 +4,16 @@ import { deflateSync } from 'node:zlib';
 
 export type P = [number, number];
 /** A wall along x or y in metres (y down, as drawn), centre line, with openings [from, to] along it. */
-export interface PlanWall { from: P; to: P; t: number; gaps?: { at: number; w: number; as: 'door' | 'window' | 'open' }[] }
+export interface Gap {
+  at: number; w: number; as: 'door' | 'window' | 'open' | 'sliding';
+  /** a door: which end of the gap (along the wall as listed) it hangs on, and the side it swings to (+1: down or right) */
+  hinge?: 'start' | 'end'; side?: 1 | -1;
+  /** a window: how many thin lines run across it (3) */
+  lines?: 2 | 3 | 4;
+  /** a window's lines drawn inside the wall, not at its faces */
+  inset?: boolean;
+}
+export interface PlanWall { from: P; to: P; t: number; gaps?: Gap[] }
 export interface Plan { size: P; walls: PlanWall[]; rooms: { at: P; name: string }[]; furniture: 'none' | 'some' | 'much' }
 
 const E = 0.3, I = 0.12;
@@ -38,8 +47,11 @@ export const PLANS: Record<string, Plan> = {
   ] },
 };
 
-export interface Draw { plan: Plan; mpp: number; style: 'solid' | 'lines' | 'grey'; turn?: number; noise?: number; shade?: boolean; text?: boolean; dims?: boolean; furniture?: boolean; seed?: number }
-export interface Drawn { width: number; height: number; data: Uint8Array; /** the wall pieces between openings, in the picture's pixels */ truth: { from: P; to: P; t: number }[] }
+export interface Draw { plan: Plan; mpp: number; style: 'solid' | 'lines' | 'grey' | 'hatched';
+  /** words and boxes close beside the openings */ clutter?: boolean; turn?: number; noise?: number; shade?: boolean; text?: boolean; dims?: boolean; furniture?: boolean; seed?: number }
+export interface Drawn { width: number; height: number; data: Uint8Array; /** the wall pieces between openings, in the picture's pixels */ truth: { from: P; to: P; t: number }[];
+  /** the openings drawn: the gap's middle and width (picture pixels), and for a single door its hinge jamb and open leaf tip */
+  openings: { at: P; width: number; kind: 'door' | 'window' | 'open'; sliding?: boolean; hinge?: P; tip?: P }[] }
 const MARGIN = 2.2;
 
 /** Strokes of a few capital letters on a 4 x 6 grid; other letters borrow one of these. */
@@ -67,6 +79,7 @@ export function draw(o: Draw): Drawn {
 
   // walls: filled between their openings, then the inside cleared where they are drawn with lines
   const pieces: { from: P; to: P; t: number }[] = [], blocks: [number, number, number, number][] = [];
+  const holes: { at: P; width: number; kind: 'door' | 'window' | 'open'; sliding?: boolean; hinge?: P; tip?: P }[] = [];
   for (const wall of plan.walls) {
     const along = wall.from[1] === wall.to[1] ? 0 : 1, a0 = wall.from[along], b0 = wall.to[along], c = wall.from[1 - along], L = b0 - a0;
     let at = 0;
@@ -78,12 +91,45 @@ export function draw(o: Draw): Drawn {
       const x0 = a - (at === 0 && outer(wall.from, plan) ? wall.t / 2 : 0), x1 = b + (g.w === 0 && outer(wall.to, plan) ? wall.t / 2 : 0);
       if (b - a > 0.01) blocks.push(along ? [c - wall.t / 2, x0, c + wall.t / 2, x1] : [x0, c - wall.t / 2, x1, c + wall.t / 2]);
       at = g.at + g.w;
-      if (g.as === 'window') for (const off of [-wall.t / 2 + pen / 2, 0, wall.t / 2 - pen / 2]) along ? line(c + off, b, c + off, b + g.w, 50) : line(b, c + off, b + g.w, c + off, 50);
-      if (g.as === 'door') { along ? line(c, b, c + g.w, b, 60) : line(b, c, b, c + g.w, 60); arc(along ? c : b, along ? b : c, g.w, 0, Math.PI / 2); }
+      if (!g.w) continue;
+      const q = (u: number, v: number): P => (along ? [v, u] : [u, v]), stroke = (u0: number, v0: number, u1: number, v1: number, ink: number) => line(...q(u0, v0), ...q(u1, v1), ink);
+      const hole: (typeof holes)[number] = { at: q(b + g.w / 2, c), width: g.w, kind: g.as === 'sliding' ? 'door' : g.as };
+      holes.push(hole);
+      if (g.as === 'window') {
+        const n = g.lines ?? 3, half = g.inset ? wall.t / 6 : wall.t / 2 - pen / 2;
+        for (let k = 0; k < n; k++) { const off = -half + 2 * half * k / (n - 1); stroke(b, c + off, b + g.w, c + off, 50); }
+      }
+      if (g.as === 'door') {
+        const end = g.hinge === 'end', side = g.side ?? 1, hu = end ? b + g.w : b, du = end ? -1 : 1;
+        stroke(hu, c, hu, c + side * g.w, 60);
+        const [hx, hy] = q(hu, c), [ax, ay] = q(du, 0), [bx, by] = q(0, side);
+        for (let k = 0; k < 40; k++) {
+          const p = (i: number): P => { const a = i / 40 * Math.PI / 2; return [hx + g.w * (ax * Math.cos(a) + bx * Math.sin(a)), hy + g.w * (ay * Math.cos(a) + by * Math.sin(a))]; };
+          line(...p(k), ...p(k + 1), 70);
+        }
+        hole.hinge = q(hu, c); hole.tip = q(hu, c + side * g.w);
+      }
+      if (g.as === 'sliding') {
+        hole.sliding = true;
+        const off = Math.min(wall.t / 4, 0.05);
+        stroke(b, c - off, b + g.w * 0.55, c - off, 50);
+        stroke(b + g.w * 0.45, c + off, b + g.w, c + off, 50);
+      }
     }
   }
   for (const b of blocks) rect(...b, 25);
   if (style !== 'solid') for (const [x0, y0, x1, y1] of blocks) rect(x0 + pen, y0 + pen, x1 - pen, y1 - pen, style === 'grey' ? 205 : 250);
+  // hatched: strokes at 45 degrees inside the outline, close enough to read as a filled wall
+  if (style === 'hatched') for (const [x0, y0, x1, y1] of blocks) {
+    const step = 0.07;
+    for (let y = Math.max(0, px(y0)); y < Math.min(h, px(y1)); y++) for (let x = Math.max(0, px(x0)); x < Math.min(w, px(x1)); x++) if ((x + y) % Math.round(step / fine) < Math.round(pen / fine)) sheet[y * w + x] = 60;
+  }
+  if (o.clutter) for (const [i, hole] of holes.entries()) {
+    const [x, y] = hole.at, flat = plan.walls.some((v) => v.from[1] === v.to[1] && v.from[1] === y), away = hole.width + 0.3;
+    if (x < 0.5 || y < 0.5 || x > pw - 0.5 || y > ph - 0.5) continue;
+    if (flat) { write(x - 0.4, y - away, 'DOOR 9', 0.18); if (i % 2) box(x - 0.5, y + away, x + 0.3, y + away + 0.5); }
+    else { write(x + away, y - 0.1, 'W 12', 0.18); if (i % 2) box(x - away - 0.5, y - 0.3, x - away, y + 0.5); }
+  }
 
   if (o.furniture !== false && plan.furniture !== 'none') {
     const bed = plan.furniture === 'much' ? 7 : 5.9;
@@ -118,7 +164,8 @@ export function draw(o: Draw): Drawn {
     out[y * W + x] = Math.max(0, Math.min(255, Math.round(g)));
   }
   const place = ([x, y]: P): P => { const u = (x + MARGIN) / mpp - W / 2, v = (y + MARGIN) / mpp - H / 2; return [W / 2 + u * cos - v * sin, H / 2 + u * sin + v * cos]; };
-  return { width: W, height: H, data: out, truth: pieces.map((p) => ({ from: place(p.from), to: place(p.to), t: p.t })) };
+  return { width: W, height: H, data: out, truth: pieces.map((p) => ({ from: place(p.from), to: place(p.to), t: p.t })),
+    openings: holes.map((v) => ({ ...v, at: place(v.at), width: v.width / mpp, ...(v.hinge ? { hinge: place(v.hinge), tip: place(v.tip!) } : {}) })) };
 }
 /** Two walls end here, square to each other: a corner. */
 const outer = (p: P, plan: Plan) => { const at = plan.walls.filter((w) => [w.from, w.to].some((q) => q[0] === p[0] && q[1] === p[1])); return new Set(at.map((w) => w.from[0] === w.to[0])).size === 2; };

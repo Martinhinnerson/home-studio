@@ -10,13 +10,13 @@ export type DryRun =
 let last: { text: string; key: string; result: DryRun } | null = null;
 
 /** Apply cmds to a copy of text. The last answer is kept, so asking again on every pointer move is cheap. */
-export function dryRun(text: string, cmds: readonly EditCommand[]): DryRun {
+export function dryRun(text: string, cmds: readonly EditCommand[], maxOps?: number): DryRun {
   const key = JSON.stringify(cmds);
   if (last && last.text === text && last.key === key) return last.result;
   let result: DryRun;
   try {
     const doc = HouseDocument.parse(text);
-    result = { ok: true, changes: applyCommands(doc, cmds), doc };
+    result = { ok: true, changes: applyCommands(doc, cmds, false, { maxOps }), doc };
   } catch (e) {
     result = e instanceof CommandError ? { ok: false, message: e.message, field: e.field } : { ok: false, message: (e as Error).message };
   }

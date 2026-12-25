@@ -1,12 +1,13 @@
 // The Properties panel's sound section for a speaker or a listening position (#325): direction, height, stereo pair
-// and side, written through device.set, and what the plan says about them (core/audio.ts, ESTIMATES only; what
-// Home Assistant reports about the players is not shown).
+// and side, written through device.set, and what the plan says about them (core/audio.ts, ESTIMATES). What Home
+// Assistant reports about their players is shown apart from that (audio-states.ts).
 import { DEFAULT_LISTENING_HEIGHT, DEFAULT_SPEAKER_HEIGHT, IDEAL_INCLUDED_ANGLE, pairBalance, ROLES,
   type Blocker, type FloorAudio, type ListeningEstimate, type PairEstimate, type SpeakerEstimate } from '../core/audio.ts';
 import { showLength } from '../core/display-units.ts';
 import { applyCommands, type EditCommand } from './commands.ts';
 import { numberField, type Field } from './controls.ts';
 import { audioOf, audioSelection, seatsFor } from './audio-overlay.ts';
+import { follow, isPlayer, playerFacts, playerLine, playersOf, readingLine } from './audio-states.ts';
 import type { Floor } from '../core/spec.ts';
 import type { Editor, Selection } from './editor.ts';
 import { msg, t } from './i18n.ts';
@@ -69,7 +70,7 @@ function pairLines(seat: ListeningEstimate, p: PairEstimate, name: (id: string) 
 
 function estimates(ed: Editor, floorIndex: number, audio: FloorAudio, id: string, kind: 'speaker' | 'listening'): HTMLElement {
   const box = el('div', '', 'audio-estimates'), name = names(audio);
-  box.append(el('p', t('Estimates from the plan, not measurements: straight lines, no echoes or room acoustics. What Home Assistant says the players are doing is not shown here.'), 'sub'));
+  box.append(el('p', t('Estimates from the plan, not measurements: straight lines, no echoes or room acoustics. What Home Assistant reports about the players is not part of these figures.'), 'sub'));
   const seats = seatsFor(audio, id);
   if (!seats.length) box.append(el('p', kind === 'speaker' ? t('No listening place in this room. Place one with the Devices tool to see estimates.') : t('No speakers in this room.'), 'audio-none'));
   if (kind === 'listening' && seats.length && !seats[0]!.speakers.length) box.append(el('p', t('No speakers in this room.'), 'audio-none'));
@@ -83,10 +84,59 @@ function estimates(ed: Editor, floorIndex: number, audio: FloorAudio, id: string
       row.append(el('div', t('{length} away, {where}', { length: metres(e.distance), where: side(e.angle) })));
       if (e.offAxis !== null && Math.round(e.offAxis) > 0) row.append(el('div', t('The speaker points {angle} away from the seat', { angle: degrees(e.offAxis) })));
       row.append(pathLine(ed, floorIndex, e));
+      if (kind === 'listening' && isPlayer(audio.speakers.find(x => x.id === e.speaker)?.entity)) {
+        const live = el('div', '', 'audio-live');
+        live.dataset.speaker = e.speaker;
+        row.append(live);
+      }
       box.append(row);
     }
     for (const p of seat.pairs) if (kind === 'listening' || p.left === id || p.right === id) box.append(pairLines(seat, p, name));
   }
+  if (box.querySelector('.audio-live')) seatStates(ed, box);
+  return box;
+}
+
+/** Beside each estimate at a seat, one line of what Home Assistant reports about that speaker's player. */
+function seatStates(ed: Editor, box: HTMLElement): void {
+  const age = el('p', '', 'audio-reading');
+  box.append(age);
+  follow(box, (r, now) => {
+    const players = playersOf(ed.house!, r);
+    for (const line of box.querySelectorAll<HTMLElement>('.audio-live')) {
+      const p = players.get(line.dataset.speaker!);
+      set(line, p ? t('Home Assistant: {what}', { what: playerLine(p) }) : '');
+      line.hidden = !p;
+    }
+    set(age, `${t('From Home Assistant|source')}: ${readingLine(r, now)}`);
+  });
+}
+/** Only a change touches the page, so a screen reader and a selection are left alone. */
+const set = (e: HTMLElement, text: string) => { if (e.textContent !== text) e.textContent = text; };
+
+/** A speaker's own player as Home Assistant reports it. Read only: nothing here controls it. */
+function reportedBlock(ed: Editor, id: string): HTMLElement {
+  const box = el('div', '', 'audio-reported'), age = el('p', '', 'audio-reading'), list = el('dl');
+  box.append(el('h5', t('From Home Assistant|source')), age, list);
+  let shown = '';
+  follow(box, (r, now) => {
+    set(age, readingLine(r, now));
+    const house = ed.house!, p = playersOf(house, r).get(id);
+    const byEntity = new Map<string, string>();
+    for (const floor of house.floors) {
+      const audio = audioOf(floor), name = names(audio);
+      for (const x of audio.speakers) if (x.entity) byEntity.set(x.entity, name(x.id));
+    }
+    const facts = p ? playerFacts(p, entity => byEntity.get(entity)) : [];
+    const key = JSON.stringify(facts);
+    if (key === shown) return;
+    shown = key;
+    list.replaceChildren(...facts.flatMap(f => {
+      const value = el('dd', f.value);
+      value.dataset.fact = f.key;
+      return [el('dt', f.label), value];
+    }));
+  });
   return box;
 }
 
@@ -119,6 +169,7 @@ export function audioSection(ed: Editor, s: Selection, v: any, update: (fields: 
     if (speaker) pairFields(ed, s, v, audio, at.id, row, update, rerender);
   }
   sec.append(estimates(ed, Number(s.path[1]), audio, at.id, at.kind));
+  if (speaker && isPlayer(audio.speakers.find(x => x.id === at.id)?.entity)) sec.append(reportedBlock(ed, at.id));
   return sec;
 }
 

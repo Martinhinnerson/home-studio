@@ -116,10 +116,14 @@ const byKey = <T>(k: keyof T) => (a: T, b: T) => String(a[k]).localeCompare(Stri
 export const snapshotActions = (): SnapAction[] => Object.entries(CONTROL_SERVICES).flatMap(([domain, s]) =>
   Object.entries(s).map(([service, data]) => ({ kind: `${domain}.${service}`, domain, service, data: [...data] })));
 
-/** A compact state; a camera's picture URL is left out (it carries the camera's access token). */
+/** What is playing is personal and nothing that reads the snapshot needs it (Render's live stream has its own). */
+const PLAYING_WHAT = ['media_title', 'media_artist', 'app_name', 'entity_picture'];
+
+/** A compact state; a camera's picture URL is left out (it carries the camera's access token), and what a player plays. */
 function snapState(s: any): LiveState {
   const c = compactState(s);
   if (c.entity_id.startsWith('camera.')) delete c.attributes.entity_picture;
+  if (c.entity_id.startsWith('media_player.')) for (const k of PLAYING_WHAT) delete c.attributes[k];
   return c;
 }
 

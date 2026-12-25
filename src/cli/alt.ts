@@ -46,10 +46,11 @@ export async function loadAlt(house: string, name: string): Promise<Alternative>
 export const saveAlt = async (house: string, a: Alternative) => { await mkdir(altDir(house), { recursive: true }); await writeFile(altPath(house, a.name), stringifyAlt(a)); };
 
 /** The alternative's own house text: its snapshot, or its ops replayed on its base. */
-export function altText(a: Alternative): string {
+export function altText(a: Alternative, maxOps = (a as { capture?: unknown }).capture ? a.ops?.length : undefined): string {
   if (a.text != null) return a.text;
   if (!a.ops?.length) return a.base.text;
-  try { return stageCommands(a.base.text, a.ops as any, false).document.toString(); } catch (e) { throw new AltError(`alternative '${a.name}' no longer applies to its base: ${(e as Error).message}`, 'invalid_input'); }
+  // a batch our own code built from a scan or picture may be longer than a request's (#612)
+  try { return stageCommands(a.base.text, a.ops as any, false, maxOps && maxOps > 100 ? { maxOps } : {}).document.toString(); } catch (e) { throw new AltError(`alternative '${a.name}' no longer applies to its base: ${(e as Error).message}`, 'invalid_input'); }
 }
 
 /** The house file as it was at a git revision (`git show <rev>:<path>`). */
@@ -63,7 +64,7 @@ export function houseAtGit(house: string, rev: string): string {
   return r.stdout.toString();
 }
 
-export async function createAlt(house: string, name: string, o: { from?: string; ops?: unknown[]; text?: string } = {}) {
+export async function createAlt(house: string, name: string, o: { from?: string; ops?: unknown[]; text?: string; /** for ops our own code built, never a request's */ maxOps?: number } = {}) {
   checkName(name);
   if (existsSync(altPath(house, name))) throw new AltError(`alternative '${name}' exists`, 'exists');
   const bytes = await readFile(house);
@@ -82,7 +83,7 @@ export async function createAlt(house: string, name: string, o: { from?: string;
     } catch (e) { if (e instanceof CommitConflict) throw e; stamped = 0; }
   }
   const a: Alternative = { name, created: new Date().toISOString(), base: { revision, text }, ...(o.ops ? { ops: o.ops } : {}), ...(o.text != null ? { text: stamped ? carryIds(o.text, bytes.toString('utf8'), text) : o.text } : {}) };
-  altText(a); loadHouse(altText(a), { dir: dirname(house), lenient: true });   // it must apply and load
+  loadHouse(altText(a, o.maxOps), { dir: dirname(house), lenient: true });   // it must apply and load
   recordRevision(house, text, revision);
   await saveAlt(house, a);
   return { name, base: revision, ops: o.ops?.length ?? 0, ...(git != null ? { fromGit: git } : {}), ...(stamped ? { stampedIds: true } : {}) };

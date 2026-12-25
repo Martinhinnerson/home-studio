@@ -696,7 +696,9 @@ export class Editor {
       const uid = sitePick(this.shownHouse!, p, 6 * this.vp.metresPerPixel());
       return uid ? { layer: 'items', uid, d: 0, p } : null;
     }
-    const hit = this.planPicksAt(p, opts)[0];
+    // a finger or pen takes a symbol-only thing within 22 px of its middle: 44 px across
+    const big = 'pointerType' in ev && ev.pointerType !== 'mouse';
+    const hit = this.planPicksAt(p, big ? { reach: 22 * this.vp.metresPerPixel(), ...opts } : opts)[0];
     return hit ? { ...hit, p } : null;
   }
 

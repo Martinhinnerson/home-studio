@@ -164,7 +164,7 @@ export abstract class MoveTool extends Tool {
     const point = hit?.item.points?.length === 1 ? hit.item.points[0] : null;       // one light, as in a lamp drawn as a model (#493)
     const place = hit && (itemPlace(hit.item) ?? (point && { at: [+point[0], +point[1]] as P, rot: 0 }));
     if (!hit || !place) return null;
-    const nominal = CATALOGUE.find((c) => c.type === hit.item.type)?.size;
+    const nominal = hit.item.kind === 'listening' ? undefined : CATALOGUE.find((c) => c.type === hit.item.type)?.size;
     const size: [number, number] = nominal && !hit.item.rect && !hit.item.size && hit.item.r === undefined ? [nominal[0], nominal[1]] : itemSize(hit.item);
     const own = new Set(this.vp.objectsWhere((x) => x.uid === uid || String(x.uid ?? '').startsWith(uid + '/')));
     // only the outermost of the item's objects: a part inside another moves with it
@@ -193,7 +193,7 @@ export abstract class MoveTool extends Tool {
       const uid = ids.get(uidKey(String(f.id), list, i));
       const place = itemPlace(it);
       if (!uid || !place || exclude.includes(uid) || this.ed.states.hides(uid)) return;
-      const nominal = CATALOGUE.find(c => c.type === it.type)?.size;
+      const nominal = it.kind === 'listening' ? undefined : CATALOGUE.find(c => c.type === it.type)?.size;
       const size: P = nominal && !it.rect && !it.size && it.r === undefined ? [nominal[0], nominal[1]] : itemSize(it);
       items.push({ id: uid, at: place.at, size, rot: place.rot });
     });

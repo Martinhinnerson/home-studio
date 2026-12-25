@@ -272,6 +272,7 @@ export function itemPlace(it: any): { at: P; rot: number } | null {
 
 /** An item's footprint [w, d] (unturned). */
 export function itemSize(it: any): [number, number] {
+  if (it?.kind === 'listening') return [0.22, 0.22];     // only its symbol (#325)
   if (Array.isArray(it?.rect)) return [Math.abs(it.rect[2] - it.rect[0]), Math.abs(it.rect[3] - it.rect[1])];
   if (Array.isArray(it?.size)) return [+it.size[0] || 0.5, +(it.size[1] ?? it.size[0]) || 0.5];
   if (typeof it?.r === 'number') return [it.r * 2, it.r * 2];

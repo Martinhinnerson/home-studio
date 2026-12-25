@@ -1,5 +1,6 @@
 // SVG plan symbols in the house XY plane. Rotation is about the item's centre.
 // Each glyph uses local coordinates from (0,0) at its back left to (w,d).
+import { isMarker } from '../core/spec.ts';
 import type { Floor, Item, Stair } from '../core/spec.ts';
 import { pyRound } from '../geom/floor.ts';
 import { stairLayout } from '../geom/stair-layout.ts';
@@ -92,6 +93,7 @@ export function planItemSymbol(type: string, w: number, d: number, it?: Partial<
 
 /** An item's plan footprint: centre, width, depth and rotation (degrees, counter-clockwise). */
 export function itemFootprint(it: Item): { x: number; y: number; w: number; d: number; rot: number } | null {
+  if (isMarker(it)) return null;     // a listening place has no body: the plan has only its symbol (plan-devices.ts)
   const entry = CATALOGUE.find(e => e.type === it.type);
   const r = !it.at && it.rect;
   if (!r && !it.at) return null;

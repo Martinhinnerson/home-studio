@@ -1,0 +1,9 @@
+/* The Sound section (#325): what Home Assistant reports looks different from the plan's estimates. */
+.audio-reported { margin: 10px 0 4px; padding: 6px 10px; border: 1px solid var(--line); border-left: 4px solid var(--blue); border-radius: 6px; }
+.audio-reported h5 { margin: 0; font-size: 12px; color: var(--blue); }
+.audio-reported dl { display: grid; grid-template-columns: max-content 1fr; gap: 2px 10px; margin: 4px 0 0; }
+.audio-reported dt { color: var(--muted); }
+.audio-reported dd { margin: 0; overflow-wrap: anywhere; }
+.audio-reading { margin: 2px 0; font-size: 12px; color: var(--muted); }
+.audio-live { margin-top: 2px; padding-left: 6px; border-left: 3px solid var(--blue); color: var(--blue); font-style: italic; overflow-wrap: anywhere; }
+.audio-live[hidden] { display: none; }

@@ -21,3 +21,13 @@ export function loadTwinSnapshot(): Promise<HaSnapshotV1 | null> {
     return cached;
   }).catch(() => null);
 }
+
+/** Reads the snapshot again, without redrawing the panels above (#325, the players in the Sound section). Null when
+ *  there is no connection to read it over. Nothing is read before Home Assistant has been set up. */
+export async function readTwinSnapshot(): Promise<HaSnapshotV1 | null> {
+  if (!(await haStatus())?.configured) return null;
+  try {
+    const r = await fetch('api/ha/snapshot', { cache: 'no-store' });
+    return r.ok ? cached = await r.json() as HaSnapshotV1 : null;
+  } catch { return null; }
+}

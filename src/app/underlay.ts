@@ -196,7 +196,7 @@ export class UnderlayTool extends Tool {
     else if (!this.vp.drafting) step = t('Show the plan with Drawing on to see the image.');
     else if (this.mode === 'trace') {
       const review = this.tracing?.review;
-      return { step: review ? (review.found ? t('Click a wall to keep it or leave it out.') : '') : this.tracing?.run ? t('Looking for walls in the picture…') : t('Tracing measures by the picture\'s scale, so it must be right.'),
+      return { step: review ? (review.found ? t('Click a wall, door or window to keep it or leave it out.') : '') : this.tracing?.run ? t('Looking for walls in the picture…') : t('Tracing measures by the picture\'s scale, so it must be right.'),
         finish: !!review?.count, cancel: true };
     }
     else if (u.locked) step = t('The image is locked. Unlock it to calibrate or move it.');
@@ -433,14 +433,15 @@ export class UnderlayTool extends Tool {
   private addTraced(): void {
     const review = this.tracing?.review;
     if (!review?.count) return;
-    const n = review.count, gaps = review.gaps, commands = review.commands(), kept = this.tracing;
+    const n = review.count, m = review.openings, gaps = review.gaps, commands = review.commands(), kept = this.tracing;
     this.tracing = null;                  // the change made here is not one to follow
-    if (!this.commit(commands)) { this.tracing = kept; return this.render(); }
+    if (!this.commit(commands, commands.length)) { this.tracing = kept; return this.render(); }
     review.close();
     this.reset();
     this.redraw();
     this.note = [tn(n, '{n} wall added, marked as guessed: measure it and confirm it.', '{n} walls added, marked as guessed: measure them and confirm them.'),
-      gaps ? t('Doors and windows are still gaps: draw a wall across one, then place the door or window in it.') : ''].filter(Boolean).join(' ');
+      m ? tn(m, '{n} opening is in them: check its kind and height.', '{n} openings are in them: check their kind and height.') : '',
+      gaps ? t('Gaps are left: draw a wall across one, then place the door or window in it.') : ''].filter(Boolean).join(' ');
     this.render();
   }
 

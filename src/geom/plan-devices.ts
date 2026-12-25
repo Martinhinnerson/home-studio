@@ -1,4 +1,5 @@
-import type { Floor } from '../core/spec.ts';
+import { isMarker, type Floor } from '../core/spec.ts';
+import { floorAudio } from '../core/audio.ts';
 import { roomGeometry } from './room-geometry.ts';
 
 type P = [number, number];
@@ -10,17 +11,24 @@ export interface Symbol {
   label?: string;
   kind: 'lamp' | 'device' | 'motion' | 'leak' | 'power';
   glyph?: string;             // instead of its kind's
+  marker?: boolean;           // a listening place: no body, this symbol is all of it
+  facing?: number;            // of a marker, degrees from east, when it is given or its speakers give one
 }
 
 export function deviceSymbols(f: Floor): Symbol[] {
   const symbols: Symbol[] = [];
-  const add = (kind: Symbol['kind'], points: unknown, target: { uid?: string; src?: string; label?: string; glyph?: string }) => {
+  const add = (kind: Symbol['kind'], points: unknown, target: Omit<Symbol, 'kind' | 'points'>) => {
     if (!Array.isArray(points)) return;
     const valid = points.filter(p => Array.isArray(p) && Number.isFinite(p[0]) && Number.isFinite(p[1])) as P[];
     if (valid.length) symbols.push({ kind, points: valid, ...target });
   };
   for (const lamp of f.lamps) add('lamp', lamp.points ?? [lamp.at], { uid: lamp.uid });
-  for (const device of f.devices) add('device', [device.at ?? (device.rect && [(device.rect[0] + device.rect[2]) / 2, (device.rect[1] + device.rect[3]) / 2])], { uid: device.uid, ...(device.kind === 'listening' ? { glyph: LISTENING } : {}) });
+  const seats = new Map(f.devices.some(isMarker) ? floorAudio(f).listening.map(l => [l.id, l.facing]) : []);
+  for (const device of f.devices) {
+    const facing = seats.get(device.uid);
+    add('device', [device.at ?? (device.rect && [(device.rect[0] + device.rect[2]) / 2, (device.rect[1] + device.rect[3]) / 2])],
+      { uid: device.uid, ...(isMarker(device) ? { glyph: LISTENING, marker: true, ...(facing == null ? {} : { facing }) } : {}) });
+  }
   f.motion.forEach((mo, i) => {
     const room = f.rooms.find(r => r.key === mo.room);
     add('motion', [mo.at ?? (room && roomGeometry(room).label)], { src: `${f.id}.motion[${i}]` });
@@ -39,4 +47,12 @@ export const GLYPHS: Record<Symbol['kind'], string> = {
 };
 const LISTENING = 'M-.045 0A.045 .045 0 1 0 .045 0A.045 .045 0 1 0 -.045 0M-.085 0H.085M0 -.085V.085';   // #325: a listening place
 export const DEVICE_SYMBOL_RADIUS = 0.11;
+/** The arrow from a marker's circle the way it faces, in the plan's metres (y north). */
+export function facingPath(deg: number): string {
+  const at = (r: number, turn = 0) => {
+    const a = (deg + turn) * Math.PI / 180;
+    return `${+(r * Math.cos(a)).toFixed(4)} ${+(r * Math.sin(a)).toFixed(4)}`;
+  };
+  return `M${at(0.11)}L${at(0.24)}M${at(0.18, 14)}L${at(0.24)}L${at(0.18, -14)}`;
+}
 

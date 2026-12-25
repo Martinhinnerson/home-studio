@@ -65,7 +65,7 @@ task list's API.
 | `POST /api/ha/settings` `{url, token}` | saves; no token keeps the saved one |
 
 | `GET /api/ha/live?house=<id>&entities=a.b,c.d,weather.*` | a Server-Sent Events stream of live states, see below |
-| `GET /api/ha/snapshot[?refresh=1]` | the versioned snapshot `HaSnapshotV1` (src/ha/snapshot.ts): instance, revision, connection, capabilities, floors, areas, labels, devices, entities, states, services, automations, cameras and the registered actions. Kept current by state and registry events; when the link drops the last data is served with `stale: true` and the server reconnects. `refresh=1` re-reads everything and retries a refused token |
+| `GET /api/ha/snapshot[?refresh=1]` | the versioned snapshot `HaSnapshotV1` (src/ha/snapshot.ts): instance, revision, connection, capabilities, floors, areas, labels, devices, entities, states, services, automations, cameras and the registered actions. Kept current by state and registry events; when the link drops the last data is served with `stale: true` and the server reconnects. `refresh=1` re-reads everything and retries a refused token. A `media_player`'s title, artist, app and picture are left out |
 | `GET /api/place-guide/state?house=<name>`, `POST /api/place-guide/skip?house=<name> {ids, skip}` | the devices skipped in the editor's **Place devices** (#420), with the chat's access checks (loopback, same origin); not under `/api/ha/` and never reaches Home Assistant |
 | `GET /api/ha/capabilities` | `{instance, revision, connection, stale, capabilities}` |
 | `GET /api/ha/history?entities=a.b,c.d&start=&end=` | `{start, end, history: {entity_id: [{state, at}]}}`; at most 24 entities and 7 days |

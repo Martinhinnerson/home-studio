@@ -8,7 +8,7 @@ import { basename, dirname, join, resolve } from 'node:path';
 import { parse } from 'yaml';
 import { readPng, PngError } from '../io/png-read.ts';
 import { greyOf, tracedScale, traceSuggestions, type TraceSet } from '../core/trace-suggest.ts';
-import { tracePlan, TRACE_LIKELY, TraceError, type Raster } from '../core/trace-plan.ts';
+import { openingWord, tracePlan, TRACE_LIKELY, TraceError, type Raster } from '../core/trace-plan.ts';
 import { underlayPathProblem, type Crop } from '../core/underlay.ts';
 import { AltError, altDir, stringifyAlt, type Alternative } from '../core/alternatives.ts';
 import { allOps, confirm, diffSets, pending, suggestAll, syncMeasurements, type CaptureChange, type CaptureSet, type Dim } from '../core/capture-suggest.ts';
@@ -22,7 +22,7 @@ import { autoSnapshot } from '../io/snapshots.ts';
 const HELP = `usage:
   home-studio capture <house.yaml> import <file.json|file.csv> [--align rotate=DEG,dx=M,dy=M | --control sx,sy=px,py ...] [--threshold 0.7] [--tolerance 0.05]
                                           [--floor ID] [--units m|mm|cm|ft] [--name NAME] [--over ALT] [--write] [--json]
-  home-studio capture <house.yaml> trace [--floor ID] [--scale-ok] [--min-confidence 0.5] [--skip c4,c7] [--name NAME] [--write] [--json]
+  home-studio capture <house.yaml> trace [--floor ID] [--scale-ok] [--min-confidence 0.5] [--skip c4,c7] [--no-openings] [--name NAME] [--write] [--json]
   home-studio capture <house.yaml> list [--alt NAME] [--json]
   home-studio capture <house.yaml> confirm <id> [value] [--alt NAME] [--json]
   home-studio capture <house.yaml> adopt [--alt NAME] [--json]
@@ -35,11 +35,13 @@ house by more than --tolerance m. 'confirm <id>' accepts a suggestion (c3) or on
 unconfirmed; otherwise it adopts the alternative like 'alt adopt' (the previous house is kept as original-<date>). Importing a file again (same
 name, or --over ALT) is a re-import: a dry run listing what changed since that capture and what the house keeps (confirmed values, room
 names); --write saves it as a new alternative, carrying confirmations over.
-'trace' finds the walls in a floor's underlay picture (a PNG; solid or double-line walls, mostly square to each other) and lists them with a
+'trace' finds the walls, doors and windows in a floor's underlay picture (a PNG; solid or double-line walls, mostly square to each other) and lists them with a
 confidence; nothing is written without --write, which saves the ones kept as an alternative. --skip leaves suggestions out by id, and those under
 --min-confidence are left out too. The picture must have its scale set (underlay.set width) and be locked; --scale-ok says the width is right.
 Walls the house has are never changed or doubled. Traced sizes are marked guessed; 'confirm c3.length 3.62' puts in one somebody measured.
-Doors and windows stay as gaps. Exit 2 invalid input, 3 unconfirmed or stale.`;
+A gap in a wall that shows a door (a swing arc, sliding leaves, nothing in a door's width), a window (lines across it) or a plain
+passage is suggested as an opening in one wall, with the house's own heights; --skip <its id> leaves it out (the wall is then whole),
+skipping a wall skips its openings, --no-openings suggests walls only, with every gap left open. Exit 2 invalid input, 3 unconfirmed or stale.`;
 
 const get = (a: Alternative): CaptureSet | undefined => (a as any).capture;
 const altFile = (house: string, name: string) => join(altDir(house), name + '.yaml');
@@ -80,7 +82,7 @@ export function describe(set: CaptureSet): string {
 }
 
 /** The walls in a floor's underlay picture as suggestions (#590). Reads only. */
-async function traceFloor(house: string, raw: any, floorId: string | undefined, scaleOk: boolean): Promise<TraceSet> {
+async function traceFloor(house: string, raw: any, floorId: string | undefined, scaleOk: boolean, openings: boolean): Promise<TraceSet> {
   const floors: any[] = Array.isArray(raw?.floors) ? raw.floors : [], fl = floorId ? floors.find((f) => String(f?.id) === floorId) : floors.find((f) => f?.underlay);
   if (!fl) throw new CaptureError(floorId ? `there is no floor '${floorId}' in the house` : 'no floor has an underlay picture: set one with underlay.set');
   const u = fl.underlay, floor = String(fl.id);
@@ -98,7 +100,7 @@ async function traceFloor(house: string, raw: any, floorId: string | undefined, 
     const kept: Raster = { width, height, data: new Uint8Array(width * height) };
     for (let k = 0; k < height; k++) kept.data.set(grey.data.subarray((y + k) * p.width + x, (y + k) * p.width + x + width), k * width);
     const place = { at: u.at ?? [0, 0], width: u.width, rot: u.rot ?? 0 }, pic = { width, height, aspect: p.height / p.width, crop };
-    return traceSuggestions(raw, floor, tracePlan(kept, tracedScale(place, pic)), place, pic, u.image);
+    return traceSuggestions(raw, floor, tracePlan(kept, tracedScale(place, pic)), place, pic, u.image, { openings });
   } catch (e) { if (e instanceof PngError || e instanceof TraceError) throw new CaptureError(`${u.image}: ${e.message}`); throw e; }
 }
 
@@ -118,7 +120,7 @@ export async function runCapture(argv: string[]): Promise<number> {
   for (let i = 0; i < argv.length; i++) {
     const a = argv[i];
     if (a === '--json') continue;
-    if (a === '--write' || a === '--scale-ok') { flags[a.slice(2)] = '1'; continue; }
+    if (a === '--write' || a === '--scale-ok' || a === '--no-openings') { flags[a.slice(2)] = '1'; continue; }
     if (a === '--help') { console.log(HELP); return 0; }
     if (['--align', '--threshold', '--tolerance', '--floor', '--units', '--name', '--alt', '--over', '--min-confidence', '--skip'].includes(a)) flags[a.slice(2)] = argv[++i] ?? '';
     else if (a === '--control') controls.push(argv[++i] ?? '');
@@ -172,17 +174,27 @@ export async function runCapture(argv: string[]): Promise<number> {
     } else if (sub === 'trace') {
       const raw = parse(await readFile(house, 'utf8')), least = flags['min-confidence'] === undefined ? TRACE_LIKELY : Number(flags['min-confidence']);
       if (!(least >= 0 && least <= 1)) throw new CaptureError('--min-confidence must be between 0 and 1');
-      const set = await traceFloor(house, raw, flags.floor, !!flags['scale-ok']), all = set.suggestions, skip = (flags.skip ?? '').split(',').map((x) => x.trim()).filter(Boolean);
+      const set = await traceFloor(house, raw, flags.floor, !!flags['scale-ok'], !flags['no-openings']), all = set.suggestions, skip = (flags.skip ?? '').split(',').map((x) => x.trim()).filter(Boolean);
       for (const id of skip) if (!all.some((x) => x.id === id)) throw new CaptureError(`--skip ${id}: there is no such suggestion`);
-      set.suggestions = all.filter((x) => x.confidence >= least && !skip.includes(x.id));
-      const kept = new Set(set.suggestions), row = (x: (typeof all)[number]) => `  ${kept.has(x) ? '+' : '-'} ${x.id.padEnd(4)} ${JSON.stringify(x.data.from)} to ${JSON.stringify(x.data.to)}, ${lenRaw(x.dims[0].value)} long, ${lenRaw(x.data.thickness ?? 0)} thick, confidence ${x.confidence}`;
-      const facts = `${all.length} wall(s) traced from ${set.file} on floor ${set.floor}, ${kept.size} kept (+)` + (set.trace.existing ? `; ${set.trace.existing} already in the house` : '')
+      const taken = (x: (typeof all)[number]) => x.confidence >= least && !skip.includes(x.id);
+      // an opening goes with its wall: left out when the wall is
+      set.suggestions = all.filter((x) => taken(x) && (x.kind !== 'opening' || taken(all.find((w) => w.id === x.data.on)!)));
+      const kept = new Set(set.suggestions), walls = all.filter((x) => x.kind === 'wall'), openings = all.filter((x) => x.kind === 'opening');
+      const row = (x: (typeof all)[number]) => {
+        const sure = `confidence ${x.confidence}`, mark = `  ${kept.has(x) ? '+' : '-'} ${x.id.padEnd(4)}`, D = x.data;
+        if (x.kind === 'wall') return `${mark} ${JSON.stringify(D.from)} to ${JSON.stringify(D.to)}, ${lenRaw(x.dims[0]!.value)} long, ${lenRaw(D.thickness ?? 0)} thick, ${sure}`;
+        const swing = D.swing ? `, hinge ${D.swing.hinge}, opens ${D.swing.opens}` : '';
+        return `${mark} ${D.kind} ${lenRaw(x.dims[0]!.value)} wide in ${D.on}, middle ${lenRaw(D.centre)} along it${swing}, ${sure} (${openingWord(x.confidence)})`;
+      };
+      const facts = `${walls.length} wall(s) traced from ${set.file} on floor ${set.floor}, ${walls.filter((x) => kept.has(x)).length} kept (+)` + (set.trace.existing ? `; ${set.trace.existing} already in the house` : '')
+        + (openings.length ? `; ${openings.length} opening(s) in them, ${openings.filter((x) => kept.has(x)).length} kept` : '')
         + `; ${set.trace.gaps} gap(s) left for doors and windows` + (Math.abs(set.trace.turned) >= 0.2 ? `; the picture lies ${set.trace.turned} degrees off straight, the walls are straightened` : '');
       const body = { floor: set.floor, trace: set.trace, suggestions: all.map((x) => ({ ...x, kept: kept.has(x) })) }, text = [facts, ...all.map(row)].join('\n');
       if (!flags.write || !kept.size) { show({ dryRun: true, ...body }, text + (kept.size ? '\nnothing written; --write saves the kept ones as an alternative' : '\nnothing to add')); return 0; }
       let name = flags.name ?? `trace-${set.floor}`;
       if (!flags.name) for (let n = 2; existsSync(altFile(house, name)); n++) name = `trace-${set.floor}-${n}`;
-      await createAlt(house, name, { ops: allOps(set, raw) });
+      const built = allOps(set, raw);
+      await createAlt(house, name, { ops: built, maxOps: built.length });
       const a = await loadAlt(house, name);
       (a as any).capture = set;
       await save(house, a);

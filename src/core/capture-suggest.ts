@@ -355,6 +355,8 @@ export function opsOf(s: Suggestion): Record<string, unknown>[] {
   if (s.kind === 'opening') {
     const W = dimOf(s, 'opening.width')!, H = dimOf(s, 'opening.height'), S = dimOf(s, 'opening.sill'), O = dimOf(s, 'opening.offset');
     const width = effective(W), height = H && effective(H), sill = S ? effective(S) : (D.modelSill ?? 0);
+    // read off a picture (#612): the heights are the house's own, and the swing is said only where an arc showed it
+    if (D.traced) return [{ op: 'opening.add', wall: D.wall, kind: D.kind, centre: D.centre, width, as: `traced-${s.id}`, ...(D.kind === 'door' && D.swing ? { door: { ...D.swing } } : {}) }];
     if (s.action === 'new') {
       const op: Record<string, unknown> = { op: 'opening.add', wall: D.wall, kind: D.kind, centre: D.centre, width };
       if (D.kind === 'window') { if (S) op.sill = sill; if (height !== undefined) op.head = r3(sill + height); }
@@ -396,12 +398,12 @@ export function opsOf(s: Suggestion): Record<string, unknown>[] {
  *  id yet to mark. A quantity the house (`raw`) already confirms is never guessed. Matches give none. */
 export function markOpsOf(s: Suggestion, raw?: any): Record<string, unknown>[] {
   if (s.action === 'match') return [];
-  const id = s.kind === 'wall' ? (s.action === 'new' ? s.data.id : s.data.ref) : s.kind === 'opening' && s.action === 'update' ? s.data.existing : null;
+  const id = s.kind === 'wall' ? (s.action === 'new' ? s.data.id : s.data.ref) : s.kind !== 'opening' ? null : s.action === 'update' ? s.data.existing : s.data.traced ? `@traced-${s.id}` : null;
   if (typeof id !== 'string' || !id) return [];
   if (s.data.traced) {        // read off a picture (#590): all of it an estimate, but for a length somebody measured
     const done = s.dims.filter((d) => d.confirmed).map((d) => d.what.split('.')[1]);
     const about = { provenance: 'estimated', source: basename(s.source[0].file), date: new Date().toISOString().slice(0, 10) };
-    return [{ op: 'guess', id, quantities: ['length', 'thickness', 'position', 'angle'].filter((q) => !done.includes(q)), ...about },
+    return [{ op: 'guess', id, quantities: (s.kind === 'opening' ? ['width', 'offset'] : ['length', 'thickness', 'position', 'angle']).filter((q) => !done.includes(q)), ...about },
       ...(done.length ? [{ op: 'confirm', id, quantities: done }] : [])];
   }
   let held = new Set<string>();

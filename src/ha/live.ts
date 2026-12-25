@@ -20,7 +20,7 @@ const BY_DOMAIN: Record<string, string[]> = {
   light: ['brightness', 'rgb_color', 'color_temp_kelvin', 'color_mode', 'xy_color', 'hs_color'],
   cover: ['current_position', 'position', 'current_tilt_position'],
   climate: ['hvac_action', 'temperature', 'current_temperature', 'hvac_modes', 'preset_mode'],
-  media_player: ['media_title', 'media_artist', 'app_name', 'volume_level', 'source'],
+  media_player: ['media_title', 'media_artist', 'app_name', 'volume_level', 'source', 'is_volume_muted', 'group_members'],
   weather: ['temperature', 'temperature_unit', 'humidity', 'pressure', 'wind_speed', 'wind_bearing', 'wind_gust_speed',
     'cloud_coverage', 'visibility', 'precipitation_unit', 'wind_speed_unit', 'apparent_temperature', 'dew_point', 'uv_index', 'ozone'],
   sun: ['elevation', 'azimuth', 'rising', 'next_dawn', 'next_dusk', 'next_midnight', 'next_noon', 'next_rising', 'next_setting'],

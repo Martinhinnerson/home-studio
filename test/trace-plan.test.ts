@@ -76,7 +76,7 @@ const lines = (doc: HouseDocument) => doc.raw().floors[0].walls as any[];
 const near = (p: number[], q: number[], by = 0.03) => Math.hypot(p[0] - q[0], p[1] - q[1]) < by;
 
 test('through the calibration into metres, as guessed walls added with the wall command', () => {
-  const doc = HouseDocument.parse(EMPTY), set = traceSuggestions(doc.raw(), 'main', tracePlan(picture, mpp), place, whole, 'references/plan.png');
+  const doc = HouseDocument.parse(EMPTY), set = traceSuggestions(doc.raw(), 'main', tracePlan(picture, mpp), place, whole, 'references/plan.png', { openings: false });
   expect(set.trace).toEqual({ gaps: 8, existing: 0, turned: 0 });
   expect(set.suggestions.length).toBe(15);
   applyCommands(doc, allOps(set, doc.raw()) as EditCommand[]);
@@ -98,7 +98,7 @@ test('scale, turn, crop and a slightly turned scan are followed', () => {
   const turnedPic = draw({ plan: PLANS.cottage, style: 'solid', mpp, turn: 1.2, dims: false, text: false, furniture: false });
   const doc = HouseDocument.parse(EMPTY), pic = { width: turnedPic.width, height: turnedPic.height, aspect: turnedPic.height / turnedPic.width };
   // drawn at twice the size, a quarter turn round
-  const set = traceSuggestions(doc.raw(), 'main', tracePlan(turnedPic, mpp), { at: [0, 0], width: turnedPic.width * mpp, rot: 90 }, pic, 'p.png');
+  const set = traceSuggestions(doc.raw(), 'main', tracePlan(turnedPic, mpp), { at: [0, 0], width: turnedPic.width * mpp, rot: 90 }, pic, 'p.png', { openings: false });
   expect(Math.abs(set.trace.turned + 1.2)).toBeLessThan(0.1);
   for (const s of set.suggestions) expect(s.data.from[0] === s.data.to[0] || s.data.from[1] === s.data.to[1]).toBe(true);
   const xs = set.suggestions.flatMap((s) => [s.data.from[0], s.data.to[0]]), ys = set.suggestions.flatMap((s) => [s.data.from[1], s.data.to[1]]);
@@ -110,7 +110,7 @@ test('scale, turn, crop and a slightly turned scan are followed', () => {
   for (let y = 0; y < part.h; y++) data.set(picture.data.subarray(y * picture.width, y * picture.width + part.w), y * part.w);
   const kept = { width: part.width, height: part.height, aspect: whole.aspect, crop };
   expect(tracedScale(place, kept)).toBeCloseTo(mpp, 4);
-  const left = traceSuggestions(doc.raw(), 'main', tracePlan({ width: part.w, height: part.h, data }, mpp), place, kept, 'p.png').suggestions;
+  const left = traceSuggestions(doc.raw(), 'main', tracePlan({ width: part.w, height: part.h, data }, mpp), place, kept, 'p.png', { openings: false }).suggestions;
   expect(left.some((s) => near(s.data.from, [0, 8]) && near(s.data.to, [0, 0]))).toBe(true);
   expect(left.every((s) => s.data.to[0] < 5.2)).toBe(true);
 });
@@ -145,13 +145,13 @@ test('capture trace: asks for the scale, lists without writing, leaves out what 
   expect(asks.code).toBe(2);
   expect(asks.out).toContain('is the scale right');
   writeFileSync(house, text(', locked: true'));
-  const dry = await run(house, 'trace', '--json');
+  const dry = await run(house, 'trace', '--no-openings', '--json');
   expect(dry.code).toBe(0);
   const listed = JSON.parse(dry.out);
   expect([listed.dryRun, listed.suggestions.length, listed.trace.gaps]).toEqual([true, 15, 8]);
   expect(readFileSync(house, 'utf8')).toBe(text(', locked: true'));
-  expect((await run(house, 'trace', '--skip', 'c99')).code).toBe(2);
-  expect((await run(house, 'trace', '--skip', 'c1,c2', '--write')).out).toContain('alternative trace-main');
+  expect((await run(house, 'trace', '--no-openings', '--skip', 'c99')).code).toBe(2);
+  expect((await run(house, 'trace', '--no-openings', '--skip', 'c1,c2', '--write')).out).toContain('alternative trace-main');
   expect((await run(house, 'confirm', 'c3.length', '3.61', '--alt', 'trace-main')).code).toBe(0);
   const done = await run(house, 'adopt', '--alt', 'trace-main');
   expect(done.out).not.toContain('NOT');

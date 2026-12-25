@@ -38,6 +38,8 @@ export interface PlanPickOptions {
   active?: PlanLayer | null;
   only?: Iterable<PlanLayer>;
   handles?: Iterable<string>;   // wall srcs whose ends are handles
+  /** how far from its middle a thing that is only a symbol (a listening place) is taken; for a finger or pen */
+  reach?: number;
 }
 
 /** The plan's pickable shapes on floor fi (raw: the house file; floor: its normalized floor). */
@@ -117,7 +119,8 @@ export function planPicks(scene: PlanScene, p: P, opts: PlanPickOptions): PlanHi
     add({ layer: 'electrical', src: q.src, d: Math.max(0, segDist(p, [q.at[0], q.at[1]], end) - SYMBOL_R) });
   }
   if (f && on('devices')) for (const symbol of deviceSymbols(f)) {
-    for (const q of symbol.points) add({ layer: 'devices', uid: symbol.uid, src: symbol.src, d: Math.max(0, Math.hypot(p[0] - q[0], p[1] - q[1]) - DEVICE_SYMBOL_RADIUS) });
+    const r = symbol.marker ? Math.max(DEVICE_SYMBOL_RADIUS, opts.reach ?? 0) : DEVICE_SYMBOL_RADIUS;
+    for (const q of symbol.points) add({ layer: 'devices', uid: symbol.uid, src: symbol.src, d: Math.max(0, Math.hypot(p[0] - q[0], p[1] - q[1]) - r) });
   }
   if (f) for (const [layer, items] of [['items', f.furniture], ['devices', f.devices]] as const) for (const it of on(layer) ? items : []) {
     const fp = itemFootprint(it);

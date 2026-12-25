@@ -7,7 +7,10 @@
 //      thickness apart are a wall drawn with lines. One thin line alone (a dimension, a border) is no wall, nor are
 //      three or more evenly spaced ones (stair treads, a window's panes);
 //   4. pieces in line are merged, ends brought to the centre line of the wall they meet, and each piece scored.
+//   5. the gap between two pieces in line is looked at (trace-openings.ts, #612): a door, a window, a plain opening or nothing.
 // Not found: slanting and curved walls, walls drawn as one thin line, pale fills without an outline.
+
+import { lookAtGap, type GapSeen } from './trace-openings.ts';
 
 export type Px = [number, number];
 /** 0 is black, 255 white; row by row from the top left. */
@@ -23,14 +26,30 @@ export interface TracedWall {
   /** Whether each end meets another wall (then it lies on that one's centre line); a free end is where the ink stops. */
   meets: [boolean, boolean];
 }
+/** What a gap between two walls in line shows (#612). */
+export interface TracedOpening {
+  /** the two pieces, by their place in `walls` */
+  walls: [number, number];
+  /** the gap's ends on the centre line, picture pixels */
+  from: Px; to: Px;
+  kind: GapSeen['kind'];
+  /** 0 to 1 */
+  confidence: number;
+  /** a door with one swing arc: the jamb the leaf hangs on, and where its tip stands when open */
+  hinge?: Px; swing?: Px;
+}
 export interface PlanTrace {
   walls: TracedWall[];
   /** Openings left between pieces in line, 0.5 to 3 m wide: doors and windows, or a wall that was missed. */
   gaps: number;
   /** How far the walls are turned from the picture's edges, degrees in pixel coordinates (clockwise as seen). */
   turned: number;
+  /** Gaps that look like openings; absent when none does. */
+  openings?: TracedOpening[];
 }
 export const TRACE_LIKELY = 0.5;
+/** How sure an opening is, in a word (#612). */
+export const openingWord = (confidence: number): 'clear' | 'likely' | 'unsure' => (confidence >= 0.8 ? 'clear' : confidence >= 0.6 ? 'likely' : 'unsure');
 /** The coarsest picture that can be traced: a 10 cm wall is then 2.5 pixels wide. */
 export const TRACE_MAX_MPP = 0.04;
 /** The longest side worth reading: more pixels are reduced before tracing. */
@@ -42,7 +61,7 @@ const MIN_PIECE = 0.3, MIN_SHARED = 0.25, GAP_MIN = 0.5, GAP_MAX = 3;
 
 /** The picture as worked on; `off` marks what lies outside it. */
 interface Work { width: number; height: number; data: Uint8Array; off: Uint8Array }
-interface Grid { w: number; h: number; ink: Uint8Array }
+interface Grid { w: number; h: number; ink: Uint8Array; /** the ink before the small marks are dropped */ all?: Uint8Array }
 /** A straight bar along x: columns x0..x1, rows y0..y1 (working pixels, ends exclusive). */
 interface Bar { x0: number; x1: number; y0: number; y1: number }
 /** A wall piece in metres, in the turned frame: `c` across, `a` to `b` along. */
@@ -71,11 +90,29 @@ export function tracePlan(picture: Raster, mpp: number): PlanTrace {
     const x = (u / s - grid.w / 2) * step, y = (v / s - grid.h / 2) * step;
     return [W / 2 + x * cos - y * sin, H / 2 + x * sin + y * cos];
   };
-  const walls = merged.filter((p) => p.b - p.a >= MIN_PIECE && p.score >= 0.25).map((p): TracedWall => ({
+  const sides = [{ ...grid, ink: grid.all! }, transpose({ ...grid, ink: grid.all! })];
+  let taken = merged.filter((p) => p.b - p.a >= MIN_PIECE && p.score >= 0.25);
+  const seen = gaps.flatMap(([p, q]) => {
+    // a wall standing into the gap: no opening there
+    if (taken.some((x) => x.axis !== p.axis && x.c > p.b + 0.05 && x.c < q.a - 0.05 && x.a <= p.c + p.t / 2 + 0.05 && x.b >= p.c - p.t / 2 - 0.05)) return [];
+    // and no wall as thick lies in the gap: then these two are not neighbours
+    if (taken.some((x) => x !== p && x !== q && x.axis === p.axis && Math.abs(x.c - p.c) < p.t && x.a < q.a - 0.05 && x.b > p.b + 0.05 && x.t >= Math.min(p.t, q.t) - 0.05)) return [];
+    const look = lookAtGap(sides[p.axis], s, p.c, (p.t + q.t) / 2, p.b, q.a);
+    return look && taken.includes(p) && taken.includes(q) ? [{ p, q, look }] : [];
+  });
+  // a window's own panes can read as a thin wall across it: they are the window
+  taken = taken.filter((x) => !(x.drawn === 'lines' && seen.some(({ p, q, look }) => look.kind === 'window' && x.axis === p.axis && x !== p && x !== q
+    && Math.abs(x.c - p.c) <= p.t / 4 && x.t < p.t - 0.05 && x.a >= p.b - 0.1 && x.b <= q.a + 0.1)));
+  const walls = taken.map((p): TracedWall => ({
     from: p.axis ? back(p.c, p.a) : back(p.a, p.c), to: p.axis ? back(p.c, p.b) : back(p.b, p.c),
     thickness: Math.round(p.t * 200) / 200, confidence: Math.round(p.score * 100) / 100, drawn: p.drawn, meets: [p.meetA, p.meetB],
   }));
-  return { walls, gaps, turned };
+  const found = seen.map(({ p, q, look }): TracedOpening => {
+    const at = (u: number, v: number) => (p.axis ? back(v, u) : back(u, v));
+    return { walls: [taken.indexOf(p), taken.indexOf(q)], from: at(p.b, p.c), to: at(q.a, p.c), kind: look.kind, confidence: look.confidence,
+      ...(look.hinge ? { hinge: at(...look.hinge), swing: at(...look.swing!) } : {}) };
+  });
+  return { walls, gaps: gaps.length, turned, ...(found.length ? { openings: found } : {}) };
 }
 
 const DEG = Math.PI / 180;
@@ -150,8 +187,9 @@ function inkOf(p: Work, s: number): Grid {
     const i = y * w + x, k = raw[i - w - 1] + raw[i - w] + raw[i - w + 1] + raw[i - 1] + raw[i + 1] + raw[i + w - 1] + raw[i + w] + raw[i + w + 1];
     if (raw[i] ? k < 2 : k > 5) ink[i] = raw[i] ? 0 : 1;
   }
+  const all = ink.slice();
   dropMarks(ink, w, h, s);
-  return { w, h, ink };
+  return { w, h, ink, all };
 }
 
 /** Drops separate marks smaller than 90 cm both ways (letters, figures, arrows), unless one is a solid bar. */
@@ -358,7 +396,7 @@ function align(ps: Piece[]): Piece[] {
 }
 
 /** Ends go to the centre line of the wall they meet. Groups what hangs together; returns the openings left. */
-function join(ps: Piece[]): number {
+function join(ps: Piece[]): [Piece, Piece][] {
   const parent = ps.map((_, i) => i), root = (i: number): number => (parent[i] === i ? i : (parent[i] = root(parent[i])));
   const ends = ps.map((p, i) => (['a', 'b'] as const).map((end) => {
     let best = -1, near = Infinity;
@@ -370,13 +408,13 @@ function join(ps: Piece[]): number {
     if (best >= 0) parent[root(i)] = root(best);
     return best;
   }));
-  let gaps = 0;
+  const gaps: [Piece, Piece][] = [];
   ps.forEach((p, i) => {
     const next = ps.map((q, k) => ({ q, k })).filter(({ q, k }) => k !== i && inLine(p, q) && q.a > p.b).sort((x, y) => x.q.a - y.q.a)[0];
     if (!next) return;
     const gap = next.q.a - p.b;
     if (gap > GAP_MAX) return;
-    if (gap >= GAP_MIN) gaps++;
+    if (gap >= GAP_MIN) gaps.push([p, next.q]);
     p.joinB = next.q.joinA = true;
     parent[root(i)] = root(next.k);
   });

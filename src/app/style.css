@@ -948,11 +948,16 @@ dialog.underlay-save button { margin-right: 8px; min-height: 40px; }
 .trace-list { flex: 1 1 100%; margin: 0; padding: 2px; list-style: none; display: grid; grid-template-columns: repeat(auto-fill, minmax(170px, 1fr)); gap: 0 10px; max-height: 74px; overflow-y: auto; border: 1px solid var(--line); border-radius: 6px; }
 .trace-list label { padding: 2px 4px; white-space: nowrap; }
 .trace-list small { color: var(--muted); }
+.trace-list .trace-opening { display: flex; align-items: center; gap: 4px; padding-left: 14px; min-width: 0; }
+.trace-list .trace-opening select { margin-left: auto; font-size: 12px; max-width: 100%; }
+.trace-list:has(.trace-opening) { grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); max-height: 104px; }
+.trace-list:has(.trace-opening) > li:not(.trace-opening) { grid-column: 1 / -1; }      /* its openings follow under it */
 @media (max-width: 520px) {      /* Cancel ends it, so the mode's own button gives its place to the list */
   #context-bar .underlay-options[data-mode=trace]:has(.trace-review) > .on { display: none; }
   #context-bar .underlay-options .trace-review { max-width: none; gap: 6px; }
   #context-bar .underlay-options .trace-list { grid-template-columns: repeat(2, minmax(0, 1fr)); max-height: none; overflow: visible; box-sizing: border-box; }
   #context-bar .underlay-options .trace-list label { justify-content: flex-start; font-size: 12px; gap: 6px; }
+  #context-bar .underlay-options .trace-list .trace-opening { grid-column: 1 / -1; padding-left: 10px; }
 }
 /* #477: choosing a PDF page */
 dialog.pdf-pages { box-sizing: border-box; width: min(420px, calc(100vw - 16px)); max-width: none; max-height: calc(100dvh - 16px); padding: 16px; color: var(--fg); background: var(--surface); border: 1px solid var(--line); border-radius: 12px; }
