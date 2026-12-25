@@ -123,7 +123,6 @@
 // so an idle card costs nothing.
 import { createAO } from './ao.ts';
 import * as THREE from 'three';
-import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
@@ -138,230 +137,45 @@ import { forwardNames, disposeTree, disposeAny } from './host.ts';
 import { HOST_NAMES } from './host-names.ts';
 import { grassFor } from '../geom/grass-colour.ts';
 import { differsFromPattern } from '../geom/grass-colour.ts';   // #400, shared with the editor (#437)
-import { groundFn, isTwinTerrain } from './terrain.ts';
-import { latLonToTile, modelToLatLon, tilesAround, tileUrl, zoomFor } from '../core/geo.ts';
 import { categoryOf, explodedOffsets, overrideFor, isTransparent } from './styles.ts';
 import { boxOnSite, frameOfFloor, rectRing, siteTwin, toOwn, toSite } from './frames.ts';
 import { baseOf, byHeight, floorUnder, stack, stackWith, standsBeside } from './floor-groups.ts';
 import { PROFILES, profileName, fitCaps, firstFramesVerdict, pixelRatioFor, stepDown, cameraFov, CAMERA } from './profiles.ts';
 import { DRY_RUN_KEY, dryRunNote, dryRunState, guardAction } from './dry-run.ts';
 import { age, availabilityMarks, DEFAULT_LAYERS, lampReading, layerList, roomTemperatures, STALE_AFTER_MS } from './layers.ts';
+import { b2t, smooth } from './maths.ts';
+import { esc, picSrc } from './html.ts';
+import { FLOOR_LABELS, floorLabel, icon, ICONS } from './icons.ts';
+import { CUT_ROLES, isGlass, isScreen, roleOf, setNamesSayRole, WALL_ROLES } from './roles.ts';
+import { FLOOR_PATTERNS, patternName, patternTexture, recolor } from './floor-patterns.ts';
+import { autoQuality, GFX_KEY, GFX_RES, gfxPrefs, QUALITY_KEY } from './graphics-prefs.ts';
+import './light-chunks.ts';
+import { houseOutline, houseRects, siteFrom } from './site.ts';
+import { addGlow, AUTUMN, COVER_GLOW, FAR, GLOW, glowUniforms, patchBark, patchCover, patchFar, patchGlass, WINTER, YARD } from './surface-shaders.ts';
+import { CAP, CUT, cutAmount, cutFrame, cutUniforms, patchCutaway } from './cutaway.ts';
+import { dropInnerFloorFaces } from './floor-faces.ts';
+import { buildingPlace, frameMatrix, ownBox, ownXZ } from './building-place.ts';
+import { buildNav, navAt, navOverlay, navSpawn } from './nav-map.ts';
+import { makeFigure } from './figure.ts';
+import { soilBlock, stackShadow } from './soil.ts';
+import { groundMap, neighbourBlocks } from './ground-map.ts';
+import { buildPower, powerFrame } from './power-flow.ts';
+import { chimneySmoke, fireflies, firefliesFrame, smokeFrame } from './garden-life.ts';
+import { birdFlock, birdsFrame, buildSleigh, sleighFrame } from './flights.ts';
+import { lampMaterials, streetLamps, trafficCar, trafficFrame } from './traffic.ts';
+import { fireworksFrame, rocketPool } from './fireworks.ts';
+import { snowmanFigure, snowmanSpot } from './snowman.ts';
+import { boltGeometry } from './lightning.ts';
+import { adventWindows, eaveBulbs, wreathOn } from './christmas.ts';
 
+export { esc, picSrc };
 
-// Icons from Material Design Icons (Apache 2.0, pictogrammers.com), the set Home Assistant uses; inline
-// so they also show outside Home Assistant (the preview, the stand-alone viewer)
-const ICONS = {
-  'lightbulb-outline': 'M12,2A7,7 0 0,1 19,9C19,11.38 17.81,13.47 16,14.74V17A1,1 0 0,1 15,18H9A1,1 0 0,1 8,17V14.74C6.19,13.47 5,11.38 5,9A7,7 0 0,1 12,2M9,21V20H15V21A1,1 0 0,1 14,22H10A1,1 0 0,1 9,21M12,4A5,5 0 0,0 7,9C7,11.05 8.23,12.81 10,13.58V16H14V13.58C15.77,12.81 17,11.05 17,9A5,5 0 0,0 12,4Z',
-  'alert-circle-outline': 'M11,15H13V17H11V15M11,7H13V13H11V7M12,2C6.47,2 2,6.5 2,12A10,10 0 0,0 12,22A10,10 0 0,0 22,12A10,10 0 0,0 12,2M12,20A8,8 0 0,1 4,12A8,8 0 0,1 12,4A8,8 0 0,1 20,12A8,8 0 0,1 12,20Z',
-  'cog-outline': 'M12,8A4,4 0 0,1 16,12A4,4 0 0,1 12,16A4,4 0 0,1 8,12A4,4 0 0,1 12,8M12,10A2,2 0 0,0 10,12A2,2 0 0,0 12,14A2,2 0 0,0 14,12A2,2 0 0,0 12,10M10,22C9.75,22 9.54,21.82 9.5,21.58L9.13,18.93C8.5,18.68 7.96,18.34 7.44,17.94L4.95,18.95C4.73,19.03 4.46,18.95 4.34,18.73L2.34,15.27C2.21,15.05 2.27,14.78 2.46,14.63L4.57,12.97L4.5,12L4.57,11L2.46,9.37C2.27,9.22 2.21,8.95 2.34,8.73L4.34,5.27C4.46,5.05 4.73,4.96 4.95,5.05L7.44,6.05C7.96,5.66 8.5,5.32 9.13,5.07L9.5,2.42C9.54,2.18 9.75,2 10,2H14C14.25,2 14.46,2.18 14.5,2.42L14.87,5.07C15.5,5.32 16.04,5.66 16.56,6.05L19.05,5.05C19.27,4.96 19.54,5.05 19.66,5.27L21.66,8.73C21.79,8.95 21.73,9.22 21.54,9.37L19.43,11L19.5,12L19.43,13L21.54,14.63C21.73,14.78 21.79,15.05 21.66,15.27L19.66,18.73C19.54,18.95 19.27,19.04 19.05,18.95L16.56,17.95C16.04,18.34 15.5,18.68 14.87,18.93L14.5,21.58C14.46,21.82 14.25,22 14,22H10M11.25,4L10.88,6.61C9.68,6.86 8.62,7.5 7.85,8.39L5.44,7.35L4.69,8.65L6.8,10.2C6.4,11.37 6.4,12.64 6.8,13.8L4.68,15.36L5.43,16.66L7.86,15.62C8.63,16.5 9.68,17.14 10.87,17.38L11.24,20H12.76L13.13,17.39C14.32,17.14 15.37,16.5 16.14,15.62L18.57,16.66L19.32,15.36L17.2,13.81C17.6,12.64 17.6,11.37 17.2,10.2L19.31,8.65L18.56,7.35L16.15,8.39C15.38,7.5 14.32,6.86 13.12,6.62L12.75,4H11.25Z',
-  'layers-outline': 'M12,18.54L19.37,12.8L21,14.07L12,21.07L3,14.07L4.62,12.81L12,18.54M12,16L3,9L12,2L21,9L12,16M12,4.53L6.26,9L12,13.47L17.74,9L12,4.53Z',
-  'wall': 'M3,16H12V21H3V16M2,10H8V15H2V10M9,10H15V15H9V10M16,10H22V15H16V10M13,16H21V21H13V16M3,4H11V9H3V4M12,4H21V9H12V4Z',
-  'monitor': 'M21,16H3V4H21M21,2H3C1.89,2 1,2.89 1,4V16A2,2 0 0,0 3,18H10V20H8V22H16V20H14V18H21A2,2 0 0,0 23,16V4C23,2.89 22.1,2 21,2Z',
-  'pin-outline': 'M16,12V4H17V2H7V4H8V12L6,14V16H11.2V22H12.8V16H18V14L16,12M8.8,14L10,12.8V4H14V12.8L15.2,14H8.8Z',
-  'pencil-outline': 'M14.06,9L15,9.94L5.92,19H5V18.08L14.06,9M17.66,3C17.41,3 17.15,3.1 16.96,3.29L15.13,5.12L18.88,8.87L20.71,7.04C21.1,6.65 21.1,6 20.71,5.63L18.37,3.29C18.17,3.09 17.92,3 17.66,3M14.06,6.19L3,17.25V21H6.75L17.81,9.94L14.06,6.19Z',
-  'thermometer': 'M15 13V5A3 3 0 0 0 9 5V13A5 5 0 1 0 15 13M12 4A1 1 0 0 1 13 5V8H11V5A1 1 0 0 1 12 4Z',
-  'flash-outline': 'M7,2H17L13.5,9H17L10,22V14H7V2M9,4V12H12V14.66L14,11H10.24L13.76,4H9Z',
-  'devices': 'M3 6H21V4H3C1.9 4 1 4.9 1 6V18C1 19.1 1.9 20 3 20H7V18H3V6M13 12H9V13.78C8.39 14.33 8 15.11 8 16C8 16.89 8.39 17.67 9 18.22V20H13V18.22C13.61 17.67 14 16.88 14 16S13.61 14.33 13 13.78V12M11 17.5C10.17 17.5 9.5 16.83 9.5 16S10.17 14.5 11 14.5 12.5 15.17 12.5 16 11.83 17.5 11 17.5M22 8H16C15.5 8 15 8.5 15 9V19C15 19.5 15.5 20 16 20H22C22.5 20 23 19.5 23 19V9C23 8.5 22.5 8 22 8M21 18H17V10H21V18Z',
-  'battery-alert-variant-outline': 'M14 20H6V6H14M14.67 4H13V2H7V4H5.33C4.6 4 4 4.6 4 5.33V20.67C4 21.4 4.6 22 5.33 22H14.67C15.4 22 16 21.4 16 20.67V5.33C16 4.6 15.4 4 14.67 4M21 7H19V13H21V8M21 15H19V17H21V15Z',
-  'weather-partly-cloudy': 'M12.74,5.47C15.1,6.5 16.35,9.03 15.92,11.46C17.19,12.56 18,14.19 18,16V16.17C18.31,16.06 18.65,16 19,16A3,3 0 0,1 22,19A3,3 0 0,1 19,22H6A4,4 0 0,1 2,18A4,4 0 0,1 6,14H6.27C5,12.45 4.6,10.24 5.5,8.26C6.72,5.5 9.97,4.24 12.74,5.47M11.93,7.3C10.16,6.5 8.09,7.31 7.31,9.07C6.85,10.09 6.93,11.22 7.41,12.13C8.5,10.83 10.16,10 12,10C12.7,10 13.38,10.12 14,10.34C13.94,9.06 13.18,7.86 11.93,7.3M13.55,3.64C13,3.4 12.45,3.23 11.88,3.12L14.37,1.82L15.27,4.71C14.76,4.29 14.19,3.93 13.55,3.64M6.09,4.44C5.6,4.79 5.17,5.19 4.8,5.63L4.91,2.82L7.87,3.5C7.25,3.71 6.65,4.03 6.09,4.44M18,9.71C17.91,9.12 17.78,8.55 17.59,8L19.97,9.5L17.92,11.73C18.03,11.08 18.05,10.4 18,9.71M3.04,11.3C3.11,11.9 3.24,12.47 3.43,13L1.06,11.5L3.1,9.28C3,9.93 2.97,10.61 3.04,11.3M19,18H16V16A4,4 0 0,0 12,12A4,4 0 0,0 8,16H6A2,2 0 0,0 4,18A2,2 0 0,0 6,20H19A1,1 0 0,0 20,19A1,1 0 0,0 19,18Z',
-  'history': 'M13.5,8H12V13L16.28,15.54L17,14.33L13.5,12.25V8M13,3A9,9 0 0,0 4,12H1L4.96,16.03L9,12H6A7,7 0 0,1 13,5A7,7 0 0,1 20,12A7,7 0 0,1 13,19C11.07,19 9.32,18.21 8.06,16.94L6.64,18.36C8.27,20 10.5,21 13,21A9,9 0 0,0 22,12A9,9 0 0,0 13,3Z',
-  'gamepad-variant-outline': 'M6,9H8V11H10V13H8V15H6V13H4V11H6V9M18.5,9A1.5,1.5 0 0,1 20,10.5A1.5,1.5 0 0,1 18.5,12A1.5,1.5 0 0,1 17,10.5A1.5,1.5 0 0,1 18.5,9M15.5,12A1.5,1.5 0 0,1 17,13.5A1.5,1.5 0 0,1 15.5,15A1.5,1.5 0 0,1 14,13.5A1.5,1.5 0 0,1 15.5,12M17,5A7,7 0 0,1 24,12A7,7 0 0,1 17,19C15.04,19 13.27,18.2 12,16.9C10.73,18.2 8.96,19 7,19A7,7 0 0,1 0,12A7,7 0 0,1 7,5H17M7,7A5,5 0 0,0 2,12A5,5 0 0,0 7,17C8.64,17 10.09,16.21 11,15H13C13.91,16.21 15.36,17 17,17A5,5 0 0,0 22,12A5,5 0 0,0 17,7H7Z',
-};
-const icon = (n) => `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="${ICONS[n]}"/></svg>`;
-
-const FLOOR_LABELS = { basement: 'Basement', ground: 'Ground floor', upper: 'Upper floor', outdoor: 'Outside', all: 'Exploded view' };
-const floorLabel = (k) => tr(FLOOR_LABELS[k] || k);
 const VIEW_DIR = new THREE.Vector3(-0.353, 0.788, 0.504).normalize();   // from the south-west, 52° up
 const BEARING = { n: 0, ne: 45, e: 90, se: 135, s: 180, sw: 225, w: 270, nw: 315 };
 const WARM = [1.0, 0.78, 0.52];
 
-const b2t = (p) => new THREE.Vector3(p[0], p[2], -p[1]);   // Blender (z up) -> three.js (y up)
-// the model's walls and façade (the builder's English names, or older Swedish ones), for game mode's walkable map
-// What an object is. The builder writes it into the model (glTF extras `role`): walls (the walls
-// below the cut), wall_upper, facade, window, door, trim, stairs, floor, ground_item. Older models
-// have no roles; there the object's name says it (Swedish or English).
-const NAME_ROLES = [
-  [/^((Käll?ar)?[Tt]rappa|Stairs|Basement stairs)/, 'stairs'],
-  [/^(Vägg.övre|Wall upper)/, 'wall_upper'],
-  [/^(Väggar|Trappväggar|Badrum glasvägg|Walls|Stair walls|Glass wall)/, 'walls'],
-  [/^(Fasad|Facade)/, 'facade'],
-  [/^(Fönster|Källarfönster|Window|Basement window)/, 'window'],
-  [/^(Dörr|Ytterdörr|Innerdörr|Door)/, 'door'],
-  [/^(Lister|Trim)/, 'trim'],
-];
-let namesSayRole = true;                             // false once a model with roles is loaded
-function roleOf(o) {
-  if (o.userData.role) return o.userData.role;
-  if (!namesSayRole) return null;
-  const n = (o.name || '').replace(/_/g, ' ');
-  for (const [re, r] of NAME_ROLES) if (re.test(n)) return r;
-  return null;
-}
-const WALL_ROLES = new Set(['walls', 'wall_upper', 'facade']);              // walls you can tap to keep, and that block the figure
 const BUILDUP_GAP = 0.35;      // how far apart a build-up's layers float when lifted apart (#37), metres
 const BUILDUP_BASE = 1.5;      // and how high the lowest floats over the floor: above the cut walls
-const CUT_ROLES = new Set([...WALL_ROLES, 'window', 'door', 'trim']);       // lowered with the cutaway
-const clamp01 = (v) => Math.min(1, Math.max(0, v));
-const smooth = (a, b, v) => { const t = clamp01((v - a) / (b - a)); return t * t * (3 - 2 * t); };
-
-// Floor patterns, drawn once on a canvas: [plank or tile width, height] in metres, colours
-const FLOOR_PATTERNS = {
-  'Wood floor': { draw: 'planks', metres: [4.8, 2.24], rows: 16, colors: ['#c99b6a', '#c39363', '#cfa271', '#bd8d5d', '#c6975f'], gap: '#a87f54' },
-  'Floor tiles': { size: [0.3, 0.3], rows: 12, colors: ['#d7dcdf', '#d2d7db', '#dde1e3'], gap: '#b9c0c5', offset: 0 },
-  'Stone tiles': { size: [0.6, 0.3], rows: 12, colors: ['#9aa1a6', '#949ba0', '#a0a7ab'], gap: '#80878c', offset: 0 },
-  'Decking': { draw: 'planks', metres: [8.0, 2.24], rows: 16, colors: ['#b98b5e', '#b08359', '#c09265', '#b58859'], gap: '#8a6846' },
-  'Grass': { draw: 'grass', metres: [7.0, 7.0] },
-  'Lawn': { draw: 'grass', metres: [12.0, 12.0], base: '#7ba35c', patches: ['104,144,76', '146,184,110'], specks: ['rgba(96,138,70,0.55)', 'rgba(170,204,128,0.45)', 'rgba(118,158,84,0.5)'], stripes: 8 },
-  'Slabs': { size: [0.6, 0.6], rows: 6, colors: ['#cfccc5', '#c8c5be', '#d4d1ca', '#c3c0b9'], gap: '#9e9b95', offset: 0 },
-  'Herringbone': { draw: 'herringbone', metres: [0.594, 0.594], colors: ['#c8955e', '#d2a26a', '#bf8a55', '#d8ad78', '#c4915a'], gap: '#9c7246' },
-  'Decking grey': { draw: 'planks', metres: [8.0, 2.24], rows: 16, colors: ['#8f877c', '#857d72', '#978f84', '#7f776d'], gap: '#5f5850' },
-  'Pavers': { size: [0.24, 0.16], rows: 18, colors: ['#c9c7c2', '#bfbdb8', '#d2d0cb', '#c4c1bb'], gap: '#a3a19c', offset: 0.5 },
-  'Gravel': { draw: 'gravel', metres: [1.5, 1.5] },
-  'Pavers herringbone': { draw: 'herringbone', metres: [0.6, 0.6], colors: ['#7d5a4c', '#73513f', '#86624f', '#6e4d40', '#7a5747'], gap: '#4f3a31' },
-  // walls (wall: true maps the pattern upright on vertical faces): after the user's photos
-  'Brick': { wall: true, size: [0.25, 0.075], rows: 40, colors: ['#ebe8e1', '#e3dfd7', '#efece6', '#dcd8cf'], gap: '#c3bfb6', offset: 0.5 },
-  'Roof tiles': { wall: true, size: [0.3, 0.12], rows: 32, colors: ['#2c2e31', '#323539', '#2a2b2e'], gap: '#17181a', offset: 0.5, shade: true },
-  'Fence': { wall: true, size: [0.11, 3.0], rows: 1, colors: ['#e9ebea', '#e2e4e3', '#eeefee'], gap: '#b5babd', offset: 0 },
-  'Lattice': { wall: true, draw: 'lattice', metres: [1.0, 1.0] },
-  'Wall tiles': { wall: true, size: [0.15, 0.075], rows: 40, colors: ['#f5f5f3', '#f1f1ee', '#f7f7f5'], gap: '#c9cccd', offset: 0.5 },
-  'Panel white': { wall: true, size: [0.12, 3.0], rows: 1, colors: ['#f3f3f0', '#eeeeea', '#f6f6f3'], gap: '#c8ccce', offset: 0 },
-  'Boards black': { wall: true, size: [0.14, 6.0], rows: 1, colors: ['#3a3e41', '#36393c', '#3e4245'], gap: '#1d1f21', offset: 0 },
-  'Standing seam': { wall: true, size: [0.48, 30.0], rows: 1, colors: ['#2e3134', '#2b2e31', '#303336'], gap: '#151618', offset: 0 },
-  'Boards': { wall: true, size: [0.1, 3.0], rows: 1, colors: ['#4d3d31', '#47382d', '#523f33'], gap: '#2c231c', offset: 0 },
-  'Garage panel': { wall: true, size: [4.0, 0.16], rows: 8, colors: ['#6f7a86', '#6a7581', '#75808b'], gap: '#535c66', offset: 0.3 },
-};
-
-// Older houses name their materials in Swedish: the same patterns under those names
-const MATERIAL_ALIASES = { 'Trägolv': 'Wood floor', 'Klinker': 'Floor tiles', 'Klinker entré': 'Stone tiles', 'Trall': 'Decking', 'Gräs': 'Lawn', 'Fiskben': 'Herringbone', 'Trall grå': 'Decking grey', 'Marksten': 'Pavers', 'Grus': 'Gravel', 'Marksten fiskben': 'Pavers herringbone', 'Fasad': 'Brick', 'Takpannor': 'Roof tiles', 'Staket': 'Fence', 'Spaljé': 'Lattice', 'Kakel': 'Wall tiles', 'Panel vit': 'Panel white', 'Plank': 'Boards', 'Garagepanel': 'Garage panel' };
-for (const [old, name] of Object.entries(MATERIAL_ALIASES)) FLOOR_PATTERNS[old] = FLOOR_PATTERNS[name];
-// The builder names a material's pattern in its extras (`pattern: wood_floor`, the English name in
-// snake case); older models only have the material's name.
-const PATTERN_IDS = Object.fromEntries(Object.keys(FLOOR_PATTERNS).map((k) => [k.toLowerCase().replace(/ /g, '_'), k]));
-PATTERN_IDS.roof_seam = 'Standing seam';
-const patternName = (m) => (m.userData && m.userData.pattern ? PATTERN_IDS[m.userData.pattern] : FLOOR_PATTERNS[m.name] ? m.name : null);
-// What a material is for the weather (extras `cover`: grass | leaf | roof | paved), glass and screens
-const isGlass = (m) => !!(m.userData && m.userData.glass) || m.name === 'Glas' || m.name === 'Glass';
-const isScreen = (m) => !!(m.userData && m.userData.screen) || /^(Skärm|Screen)/.test(m.name);
-
-function patternTexture(p, fine) {
-  if (!p.draw) return floorTexture(p, fine);
-  const W = p.draw === 'herringbone' && fine ? 1024 : 512, c = document.createElement('canvas');
-  c.width = c.height = W;
-  const g = c.getContext('2d');
-  let seed = 11;
-  const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
-  if (p.draw === 'planks') {                           // boards of random length, each its own shade, with a little grain
-    const rh = W / p.rows;
-    g.fillStyle = p.gap; g.fillRect(0, 0, W, W);
-    for (let r = 0; r < p.rows; r++) {
-      const joints = [rnd() * W * 0.5, W * 0.5 + rnd() * W * 0.5];          // two boards per row, wrapping round
-      for (let k = 0; k < 2; k++) {
-        const x0 = joints[k], len = k === 0 ? joints[1] - joints[0] : W - joints[1] + joints[0];
-        const col = p.colors[Math.floor(rnd() * p.colors.length)], lines = [];
-        for (let i = 0; i < 5; i++) lines.push([rnd() * (rh - 4) + 2, rnd() < 0.5 ? 'rgba(90,55,25,0.10)' : 'rgba(255,235,200,0.10)']);
-        for (const ox of [0, -W]) {
-          g.fillStyle = col; g.fillRect(x0 + ox + 1, r * rh + 1, len - 2, rh - 2);
-          for (const [y, c2] of lines) { g.fillStyle = c2; g.fillRect(x0 + ox + 1, r * rh + y, len - 2, 1); }
-        }
-      }
-    }
-  } else if (p.draw === 'herringbone') {               // parquet: planks at 45° in two mirrored columns, half a plank apart
-    // several zigzags before it repeats, each plank its own shade (the ones cut by an edge go on at the other)
-    g.fillStyle = p.gap; g.fillRect(0, 0, W, W);
-    const n = 4, cw = W / (2 * n), N = 6 * n, sh = W / N, over = Math.ceil(cw / sh) + 1, e = W / 1024;
-    for (let c = 0; c < 2 * n; c++) {
-      const x0 = c * cw, dir = c % 2 ? -1 : 1, shade = Array.from({ length: N }, () => p.colors[Math.floor(rnd() * p.colors.length)]);
-      for (let j = -over; j < N + over; j++) {
-        const y0 = j * sh + (c % 2 ? sh / 2 : 0);
-        g.fillStyle = shade[(j + N) % N];
-        g.beginPath();
-        g.moveTo(x0 + e, y0 + e); g.lineTo(x0 + cw - e, y0 + dir * cw + e);
-        g.lineTo(x0 + cw - e, y0 + dir * cw + sh - e); g.lineTo(x0 + e, y0 + sh - e);
-        g.closePath(); g.fill();
-      }
-    }
-  } else if (p.draw === 'grass') {                     // a mown lawn: soft lighter and darker patches and fine specks
-    g.fillStyle = p.base || '#a3c088'; g.fillRect(0, 0, W, W);
-    if (p.stripes) {                                   // mowing stripes: every other band a shade lighter
-      g.fillStyle = 'rgba(255,255,230,0.07)';
-      for (let k = 0; k < p.stripes; k += 2) g.fillRect(k * W / p.stripes, 0, W / p.stripes, W);
-    }
-    const pc = p.patches || ['150,186,120', '176,206,146'];
-    const sc = p.specks || ['rgba(120,160,95,0.5)', 'rgba(190,215,160,0.45)', 'rgba(140,175,110,0.5)'];
-    const wrap = (x, y, r, fn) => { for (const ox of [-W, 0, W]) for (const oy of [-W, 0, W]) if (x + ox > -r && x + ox < W + r && y + oy > -r && y + oy < W + r) fn(x + ox, y + oy); };
-    for (let i = 0; i < 70; i++) {
-      const x = rnd() * W, y = rnd() * W, r = 30 + rnd() * 70, c2 = pc[i % 2];
-      wrap(x, y, r, (px, py) => {
-        const gr = g.createRadialGradient(px, py, 0, px, py, r);
-        gr.addColorStop(0, `rgba(${c2},0.35)`); gr.addColorStop(1, `rgba(${c2},0)`);
-        g.fillStyle = gr; g.fillRect(px - r, py - r, 2 * r, 2 * r);
-      });
-    }
-    for (let i = 0; i < 5000; i++) {
-      g.fillStyle = sc[i % 3];
-      g.fillRect(rnd() * W, rnd() * W, 1.5, 2.5);
-    }
-  } else if (p.draw === 'gravel') {                           // pebbles: many small dots in earthy greys
-    g.fillStyle = '#a39a8f'; g.fillRect(0, 0, W, W);
-    const cols = ['#8c8378', '#b8afa4', '#7a7268', '#c4bcb2', '#968c80', '#ada398'];
-    for (let i = 0; i < 2600; i++) {
-      const x = rnd() * W, y = rnd() * W, r = 2 + rnd() * 4;
-      g.fillStyle = cols[i % cols.length];
-      for (const [ox, oy] of [[0, 0], [W, 0], [-W, 0], [0, W], [0, -W]]) {      // wrap at the edges
-        g.beginPath(); g.ellipse(x + ox, y + oy, r, r * 0.75, rnd() * 3, 0, 7); g.fill();
-      }
-    }
-  } else if (p.draw === 'lattice') {                   // diagonal slats over a dark gap
-    g.fillStyle = '#3a3e42'; g.fillRect(0, 0, W, W);
-    g.strokeStyle = '#aeb3b7'; g.lineWidth = 22;
-    for (let k = -4; k <= 8; k++) {
-      g.beginPath(); g.moveTo(k * 128, 0); g.lineTo(k * 128 + W, W); g.stroke();
-      g.beginPath(); g.moveTo(k * 128, W); g.lineTo(k * 128 + W, 0); g.stroke();
-    }
-  }
-  const t = new THREE.CanvasTexture(c);
-  t.wrapS = t.wrapT = THREE.RepeatWrapping;
-  t.colorSpace = THREE.SRGBColorSpace;
-  t.anisotropy = fine ? 8 : 4;
-  t.userData = { metres: p.draw === 'herringbone' ? p.metres.map((v) => v * 4) : p.metres };
-  return t;
-}
-
-// A pattern in another colour: every colour of it moved by how the material's colour differs from
-// the pattern's main colour (in linear light, per channel), so the shades between tiles stay.
-function recolor(p, target) {
-  const base = new THREE.Color(p.colors[0]);
-  const f = [target.r / Math.max(base.r, 0.01), target.g / Math.max(base.g, 0.01), target.b / Math.max(base.b, 0.01)];
-  const move = (h) => { const c = new THREE.Color(h); c.setRGB(Math.min(1, c.r * f[0]), Math.min(1, c.g * f[1]), Math.min(1, c.b * f[2])); return '#' + c.getHexString(); };
-  return { ...p, colors: p.colors.map(move), gap: p.gap ? move(p.gap) : p.gap };
-}
-
-// Tiles, bricks and boards in rows. The shades are shuffled over about 3 m: in a fixed order, or over a
-// shorter piece, they line up into stripes on a large wall. One row = boards, without joints across them.
-function floorTexture(p, fine) {
-  const W = fine ? 1024 : 512, H = W, c = document.createElement('canvas');
-  c.width = W; c.height = H;
-  const g = c.getContext('2d');
-  g.fillStyle = p.gap; g.fillRect(0, 0, W, H);
-  const cols = Math.max(1, Math.round((p.rows * p.size[1]) / p.size[0])) || 1;
-  const rh = H / p.rows, cw = W / cols, e = Math.min(1.5 * W / 1024, cw * 0.08), ey = p.rows === 1 ? 0 : e;
-  let seed = 23;
-  const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
-  for (let r = 0; r < p.rows; r++) {
-    const shift = (r % 2) * p.offset * cw, shade = Array.from({ length: cols }, () => p.colors[Math.floor(rnd() * p.colors.length)]);
-    for (let k = -1; k <= cols; k++) {
-      g.fillStyle = shade[(k + cols) % cols];          // one cut by the edge goes on at the other side
-      g.fillRect(k * cw + shift + e, r * rh + ey, cw - 2 * e, rh - 2 * ey);
-      if (p.shade) { g.fillStyle = 'rgba(0,0,0,0.28)'; g.fillRect(k * cw + shift + e, r * rh + rh * 0.62, cw - 2 * e, rh * 0.38 - ey); }
-    }
-  }
-  const t = new THREE.CanvasTexture(c);
-  t.wrapS = t.wrapT = THREE.RepeatWrapping;
-  t.colorSpace = THREE.SRGBColorSpace;
-  t.anisotropy = fine ? 8 : 4;
-  t.userData = { metres: [cols * p.size[0], p.rows * p.size[1]] };    // how many metres one texture covers
-  return t;
-}
 
 // Weather: condition -> [clouds, rain, snow, fog] (0-1) and thunder
 const WX = {
@@ -374,382 +188,6 @@ const TO_MS = { 'km/h': 1 / 3.6, 'm/s': 1, 'mph': 0.447, 'kn': 0.514, 'ft/s': 0.
 const DROP_TOP = 18;
 const SIM_GROUND = 'sensor.house3d_simulated_ground';  // stands in for the ground-cover sensor while simulating without one
 
-// Where the house stands (twin.json `site`, Blender metres), with defaults from the outer walls.
-// Returns three.js values: center/outdoor (Vector3), plot {x0, x1, z0, z1}, footprint {x0, x1, z0, z1}.
-function siteFrom(twin) {
-  const s = twin.site || {};
-  let fp = s.footprint;
-  if (!fp) {
-    const rs = Object.values(twin.walls || {}).flat().filter((w) => w.outer).map((w) => w.rect);
-    fp = rs.length ? [Math.min(...rs.map((r) => r[0])), Math.min(...rs.map((r) => r[1])), Math.max(...rs.map((r) => r[2])), Math.max(...rs.map((r) => r[3]))]
-      : [0, 0, 10, 10];
-  }
-  const plot = s.plot || [fp[0] - 12, fp[1] - 10, fp[2] + 12, fp[3] + 12];
-  const c = s.center || [(fp[0] + fp[2]) / 2, (fp[1] + fp[3]) / 2];
-  const o = s.outdoor_center || [(plot[0] + plot[2]) / 2, (plot[1] + plot[3]) / 2];
-  // the ground's height at a three.js (x, z): site.terrain's grid (#159), and past the plot its slope carried on
-  // and levelling out; flat at grade without terrain. `low`/`high`: its range over the plot.
-  const grade = s.grade ?? 0, terrain = isTwinTerrain(s.terrain), at = groundFn(s.terrain, grade);
-  const hs = terrain ? s.terrain.h.map((v) => v / 100) : [grade];
-  return {
-    footprint: { x0: fp[0], x1: fp[2], z0: -fp[3], z1: -fp[1] },
-    plot: { x0: plot[0], x1: plot[2], z0: -plot[3], z1: -plot[1] },
-    center: new THREE.Vector3(c[0], 0, -c[1]),
-    outdoor: new THREE.Vector3(o[0], 0, -o[1]),
-    grade,
-    terrain,
-    ground: (x, z) => at(x, -z),
-    low: Math.min(...hs), high: Math.max(...hs),
-    lift: s.lift ?? 4.5,
-    roof: s.roof,             // {axis: x|y (the ridge's direction), ridge (its y or x), half, eave, slope, low}
-    latitude: s.latitude, longitude: s.longitude,
-    // where it is on the earth (#406): {lat, lon, north (the bearing of +y), anchor}; the neighbours' outlines
-    geo: s.geo && Number.isFinite(Number(s.geo.lat)) && Number.isFinite(Number(s.geo.lon))
-      ? { lat: Number(s.geo.lat), lon: Number(s.geo.lon), north: Number(s.geo.north) || 0, anchor: Array.isArray(s.geo.anchor) ? s.geo.anchor : [0, 0] } : null,
-    north: (s.geo && Number(s.geo.north)) || 0,
-    context: Array.isArray(s.context) ? s.context : null,
-  };
-}
-
-// The house's outline from its outer walls (every floor), as a 10 cm grid: a cell is in the house
-// when the outside can't reach it without crossing an outer wall, so bays and L-shapes work. Grown
-// by `grow` metres, so things standing against a wall still count. Blender metres (x east, y north).
-// Without outer walls, the footprint rectangle.
-// (x, y) is on the site; the walls of a building with a place of its own (#603) are an outline of their own,
-// in its own metres, asked about the point as that building sees it.
-function houseOutline(twin, site, grow = 0.3, floor = null) {
-  const by = new Map();                            // one set of walls per frame ('' the site's)
-  for (const k of floor ? [floor] : Object.keys(twin.walls || {})) {
-    const rs = ((twin.walls || {})[k] || []).filter((w) => w.outer).map((w) => w.rect);
-    if (!rs.length) continue;
-    const frame = frameOfFloor(twin, k), key = frame ? `${frame.at},${frame.rot}` : '';
-    if (!by.has(key)) by.set(key, { frame, rs: [] });
-    by.get(key).rs.push(...rs);
-  }
-  const F = site.footprint;
-  if (!by.size) return { inside: (x, y) => x >= F.x0 - grow && x <= F.x1 + grow && y >= -F.z1 - grow && y <= -F.z0 + grow };
-  const parts = [...by.values()].map((g) => ({ frame: g.frame, grid: outlineGrid(g.rs, grow) }));
-  if (parts.length === 1 && !parts[0].frame) return parts[0].grid;
-  return { inside: (x, y) => parts.some((p) => p.grid.inside(...toOwn(p.frame, [x, y]))) };
-}
-
-function outlineGrid(rs, grow) {
-  const S = 0.1, pad = Math.ceil(grow / S) + 2;
-  const x0 = Math.min(...rs.map((r) => r[0])) - pad * S, y0 = Math.min(...rs.map((r) => r[1])) - pad * S;
-  const nx = Math.ceil((Math.max(...rs.map((r) => r[2])) - x0) / S) + pad, ny = Math.ceil((Math.max(...rs.map((r) => r[3])) - y0) / S) + pad;
-  const g = new Uint8Array(nx * ny);                 // 0 not known yet, 1 wall, 2 outside
-  for (const r of rs) {                              // a wall takes every cell it touches, so small gaps at corners close
-    for (let j = Math.floor((r[1] - y0) / S); j <= Math.floor((r[3] - y0) / S); j++)
-      for (let i = Math.floor((r[0] - x0) / S); i <= Math.floor((r[2] - x0) / S); i++) g[j * nx + i] = 1;
-  }
-  const todo = [0];
-  g[0] = 2;
-  while (todo.length) {
-    const c = todo.pop(), i = c % nx, j = (c - i) / nx;
-    for (const [di, dj] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
-      const a = i + di, b = j + dj;
-      if (a < 0 || b < 0 || a >= nx || b >= ny || g[b * nx + a]) continue;
-      g[b * nx + a] = 2;
-      todo.push(b * nx + a);
-    }
-  }
-  const k = Math.round(grow / S), house = new Uint8Array(nx * ny);
-  for (let j = 0; j < ny; j++) for (let i = 0; i < nx; i++) {
-    if (g[j * nx + i] === 2) continue;
-    for (let b = Math.max(0, j - k); b <= Math.min(ny - 1, j + k); b++)
-      for (let a = Math.max(0, i - k); a <= Math.min(nx - 1, i + k); a++) house[b * nx + a] = 1;
-  }
-  return {
-    inside: (x, y) => {
-      const i = Math.floor((x - x0) / S), j = Math.floor((y - y0) / S);
-      return i >= 0 && j >= 0 && i < nx && j < ny && house[j * nx + i] === 1;
-    },
-  };
-}
-
-// The house's outline (houseOutline) as a few rectangles in the scene's x, z (x0, z0, x1, z1), for a shader:
-// the 10 cm cells, greedily joined into the widest, then tallest runs. More than 8: the footprint instead;
-// no real notch: the box round them.
-function houseRects(plan, F) {
-  const S = 0.1, nx = Math.ceil((F.x1 - F.x0) / S) + 6, nz = Math.ceil((F.z1 - F.z0) / S) + 6, x0 = F.x0 - 3 * S, z0 = F.z0 - 3 * S;
-  const cell = new Uint8Array(nx * nz);
-  for (let j = 0; j < nz; j++) for (let i = 0; i < nx; i++) cell[j * nx + i] = plan.inside(x0 + (i + 0.5) * S, -(z0 + (j + 0.5) * S)) ? 1 : 0;
-  const out = [];
-  for (let j = 0; j < nz; j++) for (let i = 0; i < nx; i++) {
-    if (cell[j * nx + i] !== 1) continue;
-    let w = 1;
-    while (i + w < nx && cell[j * nx + i + w] === 1) w++;
-    let h = 1;
-    const full = (b) => { for (let a = i; a < i + w; a++) if (cell[b * nx + a] !== 1) return false; return true; };
-    while (j + h < nz && full(j + h)) h++;
-    for (let b = j; b < j + h; b++) for (let a = i; a < i + w; a++) cell[b * nx + a] = 2;
-    out.push([x0 + i * S, z0 + j * S, x0 + (i + w) * S, z0 + (j + h) * S]);
-  }
-  const big = out.filter((r) => (r[2] - r[0]) * (r[3] - r[1]) > 0.5);   // slivers left by the grid don't matter
-  if (!big.length || big.length > 8) return [[F.x0, F.z0, F.x1, F.z1]];
-  // each rectangle costs the garden's shaders a test per lamp (about 2 ms a frame for a second one), so
-  // only a real notch (an L, a terrace in a corner: 3 m² or more) is worth it; else the box round them
-  const box = [Math.min(...big.map((r) => r[0])), Math.min(...big.map((r) => r[1])), Math.max(...big.map((r) => r[2])), Math.max(...big.map((r) => r[3]))];
-  const gap = (box[2] - box[0]) * (box[3] - box[1]) - big.reduce((t, r) => t + (r[2] - r[0]) * (r[3] - r[1]), 0);
-  return gap < 3 ? [box] : big;
-}
-
-// Snow and frost cover, added to a material's shader: patchy (noise over the ground plane,
-// coarse patches plus fine grain) and only on surfaces that face up. uCoverAmt 0-1.
-// leaf (high quality only): trees, bushes and hedges get clumps of lighter and darker leaves and a ragged
-// edge instead of smooth balls; u.season turns the leaves of those that shed them (see _season).
-const LEAF_FNS = `uniform vec3 uLeafAutumn;
-float lHash(vec3 p) { p = fract(p * 0.3183099 + vec3(0.1, 0.2, 0.3)); p *= 17.0; return fract(p.x * p.y * p.z * (p.x + p.y + p.z)); }
-float lNoise(vec3 p) {
-  vec3 i = floor(p), f = fract(p);
-  f = f * f * (3.0 - 2.0 * f);
-  return mix(mix(mix(lHash(i), lHash(i + vec3(1, 0, 0)), f.x), mix(lHash(i + vec3(0, 1, 0)), lHash(i + vec3(1, 1, 0)), f.x), f.y),
-             mix(mix(lHash(i + vec3(0, 0, 1)), lHash(i + vec3(1, 0, 1)), f.x), mix(lHash(i + vec3(0, 1, 1)), lHash(i + vec3(1, 1, 1)), f.x), f.y), f.z);
-}
-`;
-const AUTUMN = [new THREE.Color().setRGB(0.72, 0.42, 0.07), new THREE.Color().setRGB(0.62, 0.22, 0.05)], WINTER = new THREE.Color();
-
-// Bark: furrows up the trunk, or on a birch dark dashes round the white stem
-function patchBark(m, birch) {
-  m.onBeforeCompile = (sh) => {
-    sh.vertexShader = sh.vertexShader.replace('void main() {', 'varying vec3 vBark;\nvoid main() {')
-      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvBark = (modelMatrix * vec4(position, 1.0)).xyz;');
-    sh.fragmentShader = sh.fragmentShader
-      .replace('void main() {', LEAF_FNS.replace(/^uniform.*\n/, '') + 'varying vec3 vBark;\nvoid main() {')
-      .replace('#include <map_fragment>', birch ? `#include <map_fragment>
-float bk = smoothstep(0.66, 0.74, lNoise(vBark * vec3(9.0, 34.0, 9.0))) * smoothstep(0.35, 0.6, lNoise(vBark * vec3(3.0, 5.0, 3.0)));
-bk = mix(bk, 0.12, smoothstep(0.5, 1.4, length(fwidth(vBark * 34.0))));     // too small to see from here: its average
-diffuseColor.rgb *= mix(1.0, 0.16, bk) * (0.9 + 0.15 * lNoise(vBark * 6.0));` : `#include <map_fragment>
-float bk = lNoise(vBark * vec3(38.0, 5.0, 38.0));
-bk = mix(bk, 0.5, smoothstep(0.5, 1.4, length(fwidth(vBark * 38.0))));
-diffuseColor.rgb *= 0.55 + 0.7 * bk + 0.2 * lNoise(vBark * 4.0);`);
-  };
-  m.customProgramCacheKey = () => (birch ? 'birch' : 'bark');
-  m.needsUpdate = true;
-}
-
-// after dark snow on lit surfaces (roofs, the car) gives off a little light of its own, so that it reads
-// like the moonlit snow on the unlit night lawn rather than vanishing into a black roof (_paintGround)
-const COVER_GLOW = { value: 0 };
-// The garden's lamps on the unlit night lawn (it takes no lights, so that light from indoors can't leak out
-// onto it): up to 12 pools of light, position and reach in uYardP, colour times strength in uYardC (_yardGlow)
-const YARD = { uYardN: { value: 0 }, uYardP: { value: Array.from({ length: 12 }, () => new THREE.Vector4()) },
-               uYardC: { value: Array.from({ length: 12 }, () => new THREE.Vector3()) } };
-
-function patchCover(m, u, leaf) {
-  const chained = !!(m.userData.cutPatched || m.userData.farPatched), prev = m.onBeforeCompile, prevKey = m.customProgramCacheKey;
-  m.onBeforeCompile = (sh, r) => {
-    if (chained) prev.call(m, sh, r);
-    sh.uniforms.uCoverAmt = u.amt;
-    sh.uniforms.uCoverColor = u.color;
-    sh.uniforms.uCoverGrain = u.grain;
-    sh.uniforms.uCoverGlow = COVER_GLOW;
-    if (u.litter) sh.uniforms.uLitter = u.litter;
-    if (u.bare) sh.uniforms.uBare = u.bare;
-    if (u.yard) Object.assign(sh.uniforms, YARD);
-    if (u.wet) { sh.uniforms.uCoverWet = u.wet; sh.uniforms.uCoverSky = u.sky; sh.uniforms.uCoverRain = u.rain; }
-    if (leaf) sh.uniforms.uLeafAutumn = u.season;
-    if (leaf && u.sway) {                             // trees and hedges sway with the wind (_weatherFrame)
-      sh.uniforms.uSway = u.sway;
-      sh.vertexShader = sh.vertexShader
-        .replace('void main() {', 'uniform vec4 uSway;\nvoid main() {')
-        .replace('#include <begin_vertex>', `#include <begin_vertex>
-if (dot(uSway.xy, uSway.xy) > 1e-6) {
-  vec3 sP = (modelMatrix * vec4(transformed, 1.0)).xyz;
-  float sH = max(0.0, sP.y - uSway.w - 0.3), ph = sP.x * 0.37 + sP.z * 0.53;
-  float gust = 0.55 + 0.35 * sin(uSway.z * 1.3 + ph) + 0.15 * sin(uSway.z * 3.1 + ph * 2.3);
-  vec3 sD = vec3(uSway.x, 0.0, uSway.y) * 0.0022 * pow(sH, 1.3) * gust;
-  sD.y = -0.25 * length(sD.xz) * min(1.0, sH * 0.2);                   // bending tips dip a little
-  transformed += inverse(mat3(modelMatrix)) * sD;
-}`);
-    }
-    sh.vertexShader = sh.vertexShader
-      .replace('void main() {', 'varying vec3 vCoverPos;\nvarying vec3 vCoverN;\nvoid main() {')
-      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvCoverPos = (modelMatrix * vec4(position, 1.0)).xyz;\nvCoverN = normalize(mat3(modelMatrix) * normal);');
-    sh.fragmentShader = sh.fragmentShader
-      .replace('void main() {', `varying vec3 vCoverPos;
-varying vec3 vCoverN;
-uniform float uCoverAmt;
-uniform vec3 uCoverColor;
-uniform float uCoverGrain;
-uniform float uCoverGlow;
-${u.litter ? 'uniform vec3 uLitter;' : ''}
-${u.bare ? 'uniform vec3 uBare;' : ''}
-${u.yard ? 'uniform int uYardN;\nuniform vec4 uYardP[12];\nuniform vec3 uYardC[12];' : ''}
-float cCoverM = 0.0;
-float cHash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
-float cNoise(vec2 p) {
-  vec2 i = floor(p), f = fract(p);
-  f = f * f * (3.0 - 2.0 * f);
-  return mix(mix(cHash(i), cHash(i + vec2(1.0, 0.0)), f.x), mix(cHash(i + vec2(0.0, 1.0)), cHash(i + vec2(1.0, 1.0)), f.x), f.y);
-}
-void main() {`)
-      .replace('#include <map_fragment>', `#include <map_fragment>${u.bare ? `
-// a simulated season (#326): deciduous crowns thin out leaf clump by leaf clump as their leaves fall (uBare.z 0-1)
-if (uBare.z > 0.001 && fract(sin(dot(floor(vCoverPos * 7.0), vec3(12.9898, 78.233, 37.719))) * 43758.5453) < uBare.z) discard;` : ''}
-//LEAF${u.litter ? `
-// autumn: fallen leaves lie scattered on the lawn, in drifts, under any snow
-if (uLitter.x > 0.01) {
-  vec2 lq = vCoverPos.xz;
-  float lN = cNoise(lq * 11.0) * 0.65 + cNoise(lq * 1.6) * 0.35;
-  float lM = uLitter.x * smoothstep(0.6, 0.66, lN) * smoothstep(0.7, 0.9, vCoverN.y);
-  float lH = cHash(floor(lq * 11.0));
-  // tinted from the grass's own brightness, so they darken with it (the unlit night lawn is darkened by its colour)
-  float lG = dot(diffuseColor.rgb, vec3(0.3, 0.55, 0.15));
-  diffuseColor.rgb = mix(diffuseColor.rgb, lG * 2.4 * mix(vec3(0.62, 0.27, 0.06), vec3(0.78, 0.55, 0.12), lH) * (0.75 + 0.3 * cHash(floor(lq * 23.0))), lM * 0.9);
-}` : ''}
-if (uCoverAmt > 0.001) {
-  vec2 q = vCoverPos.xz;
-  float fine = cNoise(q * 23.0);
-  float patches = cNoise(q * 0.9) * 0.6 + cNoise(q * 3.1) * 0.4;
-  float a = pow(uCoverAmt, 0.6);
-  // snow: patches that grow together; frost (uCoverGrain 1): a soft, grainy whitening
-  // (the last term closes them up when it is deep: at full depth the lowest tenth of the noise stayed bare,
-  // a black and white camouflage on a dark roof)
-  float sLo = 1.0 - a * 1.1 - 0.35 * a * a * a * a;
-  float snowM = smoothstep(sLo, sLo + 0.3, patches * 0.85 + fine * 0.15) * (0.9 + 0.1 * fine);
-  // (frost stays a whitening the grass shows through: at 0.85 it read as a thin snow)
-  float frostM = clamp(uCoverAmt * 1.2 * (0.35 + 0.65 * fine) * (0.75 + 0.5 * patches), 0.0, 0.62);
-  float m = mix(snowM, frostM, uCoverGrain) * smoothstep(0.3, 0.8, vCoverN.y);
-  diffuseColor.rgb = mix(diffuseColor.rgb, uCoverColor, m);
-  cCoverM = m;
-}${u.yard ? `
-vec3 yL = vec3(0.0);
-for (int i = 0; i < 12; i++) {
-  if (i >= uYardN) break;
-  vec3 yv = vCoverPos - uYardP[i].xyz;
-  float yd = length(yv * vec3(1.0, 0.5, 1.0)) / uYardP[i].w;      // the height counts half: a lamp up a wall still lights the grass below
-  yL += uYardC[i] * (1.0 - smoothstep(0.0, 1.0, yd)) * (1.0 - smoothstep(0.0, 1.0, yd));
-}
-diffuseColor.rgb *= 1.0 + yL;` : ''}${u.wet ? `
-// puddles on wet paving: dark, smooth patches in the hollows that mirror the sky, more at a slant
-float cPud = uCoverWet * smoothstep(0.715, 0.74, cNoise(vCoverPos.xz * 1.3) * 0.7 + cNoise(vCoverPos.xz * 4.1) * 0.3) * smoothstep(0.85, 0.97, vCoverN.y);
-diffuseColor.rgb *= 1.0 - 0.55 * cPud;
-// rain rings: drops land at random spots in the puddles and send out a ring that widens and fades
-float cRip = 0.0;
-if (uCoverRain.x > 0.01 && cPud > 0.01) {
-  vec2 rp = vCoverPos.xz * 2.5;
-  for (int i = 0; i < 3; i++) {
-    vec2 c = floor(rp), f = fract(rp) - 0.5;
-    float h = fract(sin(dot(c + float(i) * 17.0, vec2(12.9898, 78.233))) * 43758.5453);
-    float t = fract(uCoverRain.y * (0.8 + 0.4 * h) + h * 9.0);
-    float d = length(f - (vec2(fract(h * 7.0), fract(h * 13.0)) - 0.5) * 0.5), w = fwidth(d) + 0.012;
-    cRip += (1.0 - smoothstep(0.0, w, abs(d - t * 0.4))) * (1.0 - t) * step(h, 0.35 + 0.6 * uCoverRain.x);
-    rp += vec2(0.37, 0.61);
-  }
-  cRip *= cPud * min(1.0, uCoverRain.x * 2.0);
-}` : ''}`);
-    sh.fragmentShader = sh.fragmentShader.replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\ntotalEmissiveRadiance += uCoverColor * cCoverM * uCoverGlow;');
-    if (u.wet) sh.fragmentShader = sh.fragmentShader
-      .replace('void main() {', 'uniform float uCoverWet;\nuniform vec3 uCoverSky;\nuniform vec2 uCoverRain;\nvoid main() {')
-      .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\nroughnessFactor = mix(roughnessFactor, 0.05, cPud);')
-      .replace('#include <opaque_fragment>', `float cF = pow(1.0 - abs(dot(normalize(vViewPosition), normalize(normal))), 3.0);
-outgoingLight = mix(outgoingLight, uCoverSky * 0.8, cPud * (0.08 + 0.75 * cF));
-outgoingLight = mix(outgoingLight, uCoverSky, min(1.0, cRip) * 0.6);
-#include <opaque_fragment>`);
-    if (!leaf) return;
-    sh.fragmentShader = sh.fragmentShader
-      .replace('void main() {', LEAF_FNS + 'void main() {')
-      .replace('//LEAF', `// the noise's grid turned off the axes: on a clipped hedge's flat side, lined up, it showed as square pixels
-const mat3 lRot = mat3(0.788, -0.317, 0.528, 0.476, 0.858, -0.193, -0.392, 0.404, 0.827);
-vec3 lP = lRot * vCoverPos * 13.0, lP2 = lRot * lP * 2.3 + 5.0;
-float lFar = smoothstep(0.35, 1.1, length(fwidth(lP))), lFar2 = smoothstep(0.35, 1.1, length(fwidth(lP2)));   // too small to see from here: no glitter
-float lFine = mix(lNoise(lP), 0.5, lFar) * 0.7 + mix(lNoise(lP2), 0.5, lFar2) * 0.3, lClump = lNoise(lRot * vCoverPos * 3.7);
-// ragged edges, on round shapes only (a clipped hedge's flat side seen at a slant would turn to lace)
-float lRim = abs(dot(normalize(vViewPosition), normalize(vNormal)));
-if (length(fwidth(vNormal)) > 1e-4 && lRim < 0.5 * (lFine - 0.35) + 0.2 * (lClump - 0.5)) discard;
-if (uLeafAutumn.x + uLeafAutumn.y > 0.001) {                           // each tree turns in its own shade
-  float lT = lNoise(vec3(vCoverPos.x * 0.3, 3.0, vCoverPos.z * 0.3)), lum = dot(diffuseColor.rgb, vec3(0.3, 0.6, 0.1));
-  diffuseColor.rgb = mix(diffuseColor.rgb, mix(vec3(0.72, 0.42, 0.07), vec3(0.6, 0.16, 0.05), smoothstep(0.25, 0.75, lT + 0.3 * (lClump - 0.5))), uLeafAutumn.x * 0.85);
-  diffuseColor.rgb = mix(diffuseColor.rgb, vec3(1.0, 0.8, 0.5) * lum * 0.8, uLeafAutumn.y * 0.7);
-}
-diffuseColor.rgb *= 0.62 + 0.5 * lFine + 0.36 * lClump;`)
-      .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
-vec3 lBump = (vec3(lNoise(lP + 7.0), lNoise(lP + 19.0), lNoise(lP + 31.0)) - 0.5) * (1.0 - lFar)
-           + (vec3(lNoise(lP2 + 7.0), lNoise(lP2 + 19.0), lNoise(lP2 + 31.0)) - 0.5) * 0.6 * (1.0 - lFar2);
-normal = normalize(normal + (viewMatrix * vec4(lBump, 0.0)).xyz * 1.1);`);
-  };
-  m.customProgramCacheKey = () => (leaf ? 'leaf' : u.wet ? 'puddle' : 'cover') + (u.litter ? 'litter' : '') + (u.bare ? 'bare' : '') + (u.yard ? 'yard' : '') + (chained ? prevKey.call(m) : '');
-  m.needsUpdate = true;
-}
-
-// The land round the plot melts into the sky: opaque at the plot's edge, gone FAR metres out.
-// rect: the plot in three.js x/z [x0, z0, x1, z1]
-const FAR = 26;
-function patchFar(m, rect) {
-  m.transparent = true;
-  m.depthWrite = false;
-  m.onBeforeCompile = (sh) => {
-    sh.uniforms.uFarRect = { value: rect };
-    sh.vertexShader = sh.vertexShader
-      .replace('void main() {', 'varying vec2 vFarPos;\nvoid main() {')
-      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvFarPos = (modelMatrix * vec4(position, 1.0)).xz;');
-    sh.fragmentShader = sh.fragmentShader
-      .replace('void main() {', 'varying vec2 vFarPos;\nuniform vec4 uFarRect;\nvoid main() {')
-      .replace('#include <map_fragment>', `#include <map_fragment>
-float farT = clamp(1.0 - length(max(max(uFarRect.xy - vFarPos, vFarPos - uFarRect.zw), 0.0)) / ${FAR.toFixed(1)}, 0.0, 1.0);
-diffuseColor.a *= farT * farT * (3.0 - 2.0 * farT);`);
-  };
-  m.customProgramCacheKey = () => 'far';
-  m.userData.farPatched = true;
-}
-
-// Glass reflects the sky: a Fresnel term mixes the sky's colour in, more at a slant (where real glass
-// is a mirror) and less head-on (where you see through it), and makes the pane more opaque at a slant.
-// Without it the pale blue glass at 30 % let the lawn through tinted cyan, and windows read green.
-// Chains onto the smart walls' patch (window panes are wall meshes).
-// After dark, from outside, a pane glows in the colour of the lamps that are lit behind it (_windowGlow):
-// GLOW.n lamps at most, uGlowP: their place in x/y/z and their floor's level, uGlowC: colour times brightness.
-// shell: a pane with no room drawn behind it (the floors the outside view shows as shells) glows fully.
-const GLOW = { n: 24, reach: 4.2 };
-const glowUniforms = () => ({ uGlowK: { value: 0 }, uGlowN: { value: 0 },
-  uGlowP: { value: Array.from({ length: GLOW.n }, () => new THREE.Vector4()) },
-  uGlowC: { value: Array.from({ length: GLOW.n }, () => new THREE.Vector3()) } });
-function addGlow(sh, u, shell) {
-  Object.assign(sh.uniforms, u);
-  sh.vertexShader = sh.vertexShader.replace('void main() {', 'varying vec3 vGlowPos;\nvoid main() {')
-    .replace('#include <begin_vertex>', '#include <begin_vertex>\nvGlowPos = (modelMatrix * vec4(transformed, 1.0)).xyz;');
-  sh.fragmentShader = sh.fragmentShader
-    .replace('void main() {', `varying vec3 vGlowPos;
-uniform float uGlowK;
-uniform float uGlowN;
-uniform vec4 uGlowP[${GLOW.n}];
-uniform vec3 uGlowC[${GLOW.n}];
-void main() {`)
-    .replace('#include <opaque_fragment>', `if (uGlowK > 0.01) {
-  vec3 gl = vec3(0.0);
-  for (int i = 0; i < ${GLOW.n}; i++) {
-    if (float(i) >= uGlowN) break;
-    vec4 g = uGlowP[i];
-    if (vGlowPos.y < g.w || vGlowPos.y > g.w + 2.6) continue;
-    float near = 1.0 - smoothstep(0.4, ${GLOW.reach.toFixed(1)}, distance(vGlowPos, g.xyz));
-    gl += uGlowC[i] * near * near;
-  }
-  float gm = max(gl.r, max(gl.g, gl.b)), gk = uGlowK * (1.0 - exp(-2.5 * gm)) * ${shell ? '0.9' : '0.45'};
-  outgoingLight = mix(outgoingLight, gl / max(gm, 0.001) * ${shell ? '0.75' : '0.9'}, gk);
-  diffuseColor.a = mix(diffuseColor.a, 1.0, gk * ${shell ? '0.9' : '0.5'});
-}
-#include <opaque_fragment>`);
-}
-
-function patchGlass(m, sky, glow) {
-  const chained = !!m.userData.cutPatched, prev = m.onBeforeCompile, prevKey = m.customProgramCacheKey;
-  m.onBeforeCompile = (sh, r) => {
-    if (chained) prev.call(m, sh, r);
-    sh.uniforms.uGlassSky = sky;
-    sh.fragmentShader = sh.fragmentShader
-      .replace('void main() {', 'uniform vec3 uGlassSky;\nvoid main() {')
-      .replace('#include <opaque_fragment>', `float gF = pow(1.0 - abs(dot(normalize(vViewPosition), normalize(normal))), 2.0);
-outgoingLight = mix(outgoingLight, uGlassSky, 0.45 + 0.45 * gF);
-diffuseColor.a = mix(diffuseColor.a, 0.92, gF);
-#include <opaque_fragment>`);
-    addGlow(sh, glow, false);
-  };
-  m.customProgramCacheKey = () => 'glass' + (chained ? prevKey.call(m) : '');
-  m.userData.glassPatched = true;
-  m.needsUpdate = true;
-}
-
 // Temperature overlay: a diverging scale, blue (cold) - grey (the comfortable middle) - red (warm),
 // from the dataviz reference palette. Indoors centred on 21 °C (18.5 full blue, 23.5 full red);
 // outdoors its own range, centred on 10 °C (-5 full blue, 25 full red).
@@ -759,300 +197,7 @@ function tempColor(v, [mid, span]) {
   const t = THREE.MathUtils.clamp((v - mid) / span, -1, 1);
   return TEMP.mid.clone().lerp(t < 0 ? TEMP.cold : TEMP.warm, Math.abs(t));
 }
-const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
-// a picture's address from Home Assistant as a src attribute's value: http(s) (or relative to the page), blob and data:image only, else ''
-const picSrc = (u) => {
-  try { const p = new URL(u, document.baseURI); return /^(https?|blob):$/.test(p.protocol) || /^data:image\//i.test(p.href) ? esc(u) : ''; } catch { return ''; }
-};
 const OVERLAY_KEY = 'house3d-overlays2';     // v2: all overlays off by default (the first key saved temperature on)
-
-// Smart walls, two techniques (as games do it):
-// 1. Cutaway, as in The Sims (with full walls): whole wall segments that stand between the camera
-//    and what it looks at are lowered to the cut height (1.25 m, where the lower wall has its cap):
-//    outer walls whose outside faces the camera, inner walls on the camera's side of the target.
-//    The parts above are discarded in the shader (uCutLow boxes, per wall, animated), so the edge is
-//    clean and the far walls stay full height, like a dollhouse.
-// 2. Near fade: walls within 2.6 m of the camera dither away (ordered dither, no sorting, depth and
-//    shadows stay), for a camera low in a room or close to the façade in the outside view.
-// Walls that never fade: those the user tapped to keep (pins), and with the camera inside the
-// house (uCutIn) the outer walls and the façade, so you don't see out through them.
-// The same rules in JS (cutAmount) let taps go through what is gone.
-const CUT = { near: 2.6, ghost: 0.9, outs: 48, pins: 8, low: 64, gone: 16, paint: 24, h: 1.25 };   // paint: wall faces edit mode painted   // gone: walls edit mode moved or removed   // ghost 0.9 = a 10 % trace stays
-function cutUniforms() {
-  const v4 = (n) => Array.from({ length: n }, () => new THREE.Vector4());
-  return { uCutCam: { value: new THREE.Vector3() }, uCutOn: { value: 0 }, uCutIn: { value: 0 }, uCutFull: { value: 0 },
-           uCutOut: { value: v4(CUT.outs) }, uCutOutY: { value: v4(CUT.outs) }, uCutOutN: { value: 0 },
-           uCutPin: { value: v4(CUT.pins) }, uCutPinY: { value: v4(CUT.pins) }, uCutPinN: { value: 0 },
-           uCutLow: { value: v4(CUT.low) }, uCutLowY: { value: v4(CUT.low) }, uCutLowN: { value: 0 },
-           uCutGone: { value: v4(CUT.gone) }, uCutGoneY: { value: v4(CUT.gone) }, uCutGoneN: { value: 0 },
-           uPaint: { value: v4(CUT.paint) }, uPaintY: { value: v4(CUT.paint) }, uPaintC: { value: Array.from({ length: CUT.paint }, () => new THREE.Vector3()) }, uPaintN: { value: 0 } };
-}
-function cutIn(r, y, p) {                              // r: (x0, z0, x1, z1), y: (y0, y1, cos - 1, sin) in three.js
-  const x = p.x * (1 + y.z) - p.z * y.w, z = p.x * y.w + p.z * (1 + y.z);
-  return x >= r.x && x <= r.z && z >= r.y && z <= r.w && p.y >= y.x && p.y <= y.y;
-}
-// A wall box of a building with a place of its own (#603): where cutTurn() takes a point, a box given in the
-// building's own metres (three.js x/z) lies moved by dx, dz; (c, s) go in the box's y.zw.
-function cutFrame(frame) {
-  if (!frame) return { dx: 0, dz: 0, c: 0, s: 0 };
-  const a = THREE.MathUtils.degToRad(frame.rot), o = toOwn(frame, [0, 0]);
-  return { dx: -o[0], dz: o[1], c: Math.cos(a) - 1, s: Math.sin(a) };
-}
-function cutPinned(u, p) {
-  for (let i = 0; i < u.uCutPinN.value; i++) if (cutIn(u.uCutPin.value[i], u.uCutPinY.value[i], p)) return true;
-  return false;
-}
-function cutLowered(u, p) {
-  for (let i = 0; i < u.uCutLowN.value; i++) if (cutIn(u.uCutLow.value[i], u.uCutLowY.value[i], p)) return true;
-  return false;
-}
-function cutKept(u, p, ext) {                          // a wall point that does not fade near the camera
-  if (!u.uCutIn.value) return false;
-  if (ext) return true;
-  for (let i = 0; i < u.uCutOutN.value; i++) if (cutIn(u.uCutOut.value[i], u.uCutOutY.value[i], p)) return true;
-  return false;
-}
-function cutGone(u, p) {                               // a wall edit mode moved or removed (house-3d-walls.js)
-  for (let i = 0; i < u.uCutGoneN.value; i++) if (cutIn(u.uCutGone.value[i], u.uCutGoneY.value[i], p)) return true;
-  return false;
-}
-function cutAmount(u, p, ext) {                        // 0 = wall shown, 1 = gone (lowered, or faded before the ghost)
-  if (cutGone(u, p)) return 1 / CUT.ghost;
-  if (!u.uCutOn.value || cutPinned(u, p)) return 0;
-  if (cutLowered(u, p)) return 1 / CUT.ghost;
-  if (cutKept(u, p, ext)) return 0;
-  const dist = p.distanceTo(u.uCutCam.value);
-  const t = THREE.MathUtils.clamp((dist - CUT.near * 0.6) / (CUT.near * 0.4), 0, 1);
-  return 1 - t * t * (3 - 2 * t);
-}
-// Hidden faces in the floors. A floor is built of boxes (the slab, the finishes on it), and where two
-// boxes meet, or a finish sinks into the slab, their side faces stand inside the floor with their top
-// edge right under its surface. From a camera low in a room, looking along the floor, such a face is
-// seen edge on, its depth is too coarse, and its top edge shows through the surface as a dotted line
-// along the view (game mode). A side face is dropped when what is in front of it is inside the floor:
-// the nearest level face above that point faces up (the top of a box it is in), within 0.3 m.
-function dropInnerFloorFaces(meshes) {
-  const tops = [], v = [new THREE.Vector3(), new THREE.Vector3(), new THREE.Vector3()], n = new THREE.Vector3();
-  const tri = (m, i, idx) => { for (let c = 0; c < 3; c++) v[c].fromBufferAttribute(m.geometry.attributes.position, idx ? idx[i + c] : i + c).applyMatrix4(m.matrixWorld); };
-  for (const m of meshes) {
-    const idx = m.geometry.index && m.geometry.index.array, cnt = idx ? idx.length : m.geometry.attributes.position.count;
-    for (let i = 0; i < cnt; i += 3) {
-      tri(m, i, idx);
-      n.crossVectors(v[1].clone().sub(v[0]), v[2].clone().sub(v[0])).normalize();
-      if (Math.abs(n.y) > 0.99) tops.push({ a: v[0].clone(), b: v[1].clone(), c: v[2].clone(), up: n.y > 0 });
-    }
-  }
-  const ray = new THREE.Ray(new THREE.Vector3(), new THREE.Vector3(0, 1, 0)), hit = new THREE.Vector3();
-  const inside = (p) => {
-    ray.origin.copy(p);
-    let best = 0.3, up = false;
-    for (const t of tops) {
-      if (!ray.intersectTriangle(t.a, t.b, t.c, false, hit)) continue;
-      const d = hit.y - p.y;
-      if (d > 0 && d < best) { best = d; up = t.up; }
-    }
-    return up;
-  };
-  let dropped = 0;
-  for (const m of meshes) {
-    const g = m.geometry, idx = g.index && g.index.array, cnt = idx ? idx.length : g.attributes.position.count;
-    const keep = [];
-    for (let i = 0; i < cnt; i += 3) {
-      tri(m, i, idx);
-      n.crossVectors(v[1].clone().sub(v[0]), v[2].clone().sub(v[0])).normalize();
-      if (Math.abs(n.y) < 0.01) {
-        const p = v[0].clone().add(v[1]).add(v[2]).divideScalar(3).addScaledVector(n, 0.01);
-        p.x += 1.3e-4; p.z += 0.7e-4;                   // not exactly on a seam between two tops
-        if (inside(p)) { dropped++; continue; }
-      }
-      keep.push(i);
-    }
-    if (keep.length * 3 === cnt) continue;
-    const ni = [];
-    for (const i of keep) for (let c = 0; c < 3; c++) ni.push(idx ? idx[i + c] : i + c);
-    const geo = g.clone();
-    geo.setIndex(ni);
-    m.geometry = geo;
-  }
-  return dropped;
-}
-
-// Every lamp's light is in every shader, lit or not (changing their number rebuilds the shaders, which
-// stutters), and three.js works out the full shading for each of them at every pixel. Skip it where a
-// lamp is off or out of reach: the result is the same, and a frame takes a fraction of the time.
-(() => {
-  const key = 'lights_fragment_begin', call = /^([ \t]*)(RE_Direct\( directLight,.*\);)$/gm;
-  const [head, dir] = THREE.ShaderChunk[key].split('#if ( NUM_DIR_LIGHTS > 0 )');
-  if (dir === undefined) { console.warn('house-3d-card: three.js has changed, unlit lamps are not skipped'); return; }
-  let h = head.replace(call, '$1if ( directLight.visible ) { $2 }');
-  // a garden material (HOUSE_N rectangles, tested by HOUSE_IN(w, m)) takes no light from a lamp in the house
-  const shut = (v) => `\n\t\t#ifdef HOUSE_N\n\t\tif ( hOutside && directLight.visible && hInHouse( ${v}.position, 0.15 ) ) directLight.visible = false;\n\t\t#endif`;
-  const pt = 'getPointLightInfo( pointLight, geometryPosition, directLight );', sp = 'getSpotLightInfo( spotLight, geometryPosition, directLight );';
-  if (h.includes(pt) && h.includes(sp) && h.includes('vec3 geometryPosition = - vViewPosition;')) {
-    const gp = 'vec3 geometryPosition = - vViewPosition;';
-    h = h.replace(pt, pt + shut('pointLight')).replace(sp, sp + shut('spotLight'))
-      .replace(gp, gp + '\n#ifdef HOUSE_N\nbool hOutside = ! hInHouse( geometryPosition, 0.0 );\n#endif');
-    THREE.ShaderChunk.lights_pars_begin += `
-#ifdef HOUSE_N
-bool hInHouse( vec3 v, float m ) {
-  vec3 w = transpose( mat3( viewMatrix ) ) * ( v - viewMatrix[ 3 ].xyz );
-  return HOUSE_IN( w, m );
-}
-#endif
-`;
-  } else console.warn('house-3d-card: three.js has changed, indoor light reaches the garden');
-  THREE.ShaderChunk[key] = h + '#if ( NUM_DIR_LIGHTS > 0 )' + dir;
-})();
-
-// The sun's shadow map covers the plot only: shadows fade out towards its edge instead of ending in a straight line.
-(() => {
-  const key = 'shadowmap_pars_fragment', from = 'return mix( 1.0, shadow, shadowIntensity );', src = THREE.ShaderChunk[key];
-  if (!src.includes(from)) { console.warn('house-3d-card: three.js has changed, shadows end sharply at the edge'); return; }
-  THREE.ShaderChunk[key] = src.replace(from, `vec2 shEdge = min( shadowCoord.xy, 1.0 - shadowCoord.xy );
-return mix( 1.0, shadow, shadowIntensity * smoothstep( 0.0, 0.08, min( shEdge.x, shEdge.y ) ) );`);
-})();
-
-// Under a whole wall the cut face lies inside it, and its edge showed through as a row of dark dots:
-// with full walls it is drawn only where the wall above is (being) lowered, or fades near the camera.
-const CAP_OPEN = `bool cutCapOpen(vec3 p) {
-  if (uCutOn < 0.5 || cutPinned(p + vec3(0., 0.02, 0.))) return false;
-  for (int i = 0; i < ${CUT.low}; i++) {
-    if (float(i) >= uCutLowN) break;
-    vec4 b = uCutLow[i], y = uCutLowY[i];
-    vec2 q = cutTurn(y, p);
-    if (q.x >= b.x && q.x <= b.z && q.y >= b.y && q.y <= b.w && y.y > p.y && y.x > p.y - 0.1 && y.x < p.y + 2.2) return true;
-  }
-  return length(p - uCutCam) < ${CUT.near.toFixed(2)};
-}`;
-
-// upper: a wall's part above the cut. It is lowered from a little below the cut, so that its bottom edge,
-// which reaches into the part below, leaves no dashed line of stray pixels on the cut face.
-const CAP = /^(Wall cut|Vägg ?snitt)$/;     // the walls' dark cut faces
-function patchCutaway(m, u, ext, upper) {
-  m.userData.cutPatched = true;
-  const own = { uCutExt: { value: ext ? 1 : 0 }, uCutDown: { value: upper ? 0.03 : 0 } };
-  const cap = CAP.test(m.name);                       // a shader of its own: the extra test slowed every wall down     // façade and outside windows: outer by definition
-  m.onBeforeCompile = (sh) => {
-    Object.assign(sh.uniforms, u, own);
-    sh.vertexShader = sh.vertexShader
-      // centroid: with antialiasing a pixel on a wall's edge is otherwise given a position just outside the
-      // wall, so outside its box too, and the edges of lowered walls stayed behind as dotted lines in the air
-      .replace('void main() {', 'centroid varying vec3 vCutPos;\nvoid main() {')
-      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvCutPos = (modelMatrix * vec4(transformed, 1.0)).xyz;');
-    sh.fragmentShader = sh.fragmentShader
-      .replace('void main() {', `centroid varying vec3 vCutPos;
-uniform vec3 uCutCam;
-uniform float uCutOn;
-uniform float uCutIn;
-uniform vec4 uCutLow[${CUT.low}];
-uniform vec4 uCutLowY[${CUT.low}];
-uniform float uCutLowN;
-uniform float uCutDown;
-${cap ? 'uniform float uCutFull;' : ''}
-uniform float uCutExt;
-uniform vec4 uCutOut[${CUT.outs}];
-uniform vec4 uCutOutY[${CUT.outs}];
-uniform float uCutOutN;
-uniform vec4 uCutPin[${CUT.pins}];
-uniform vec4 uCutPinY[${CUT.pins}];
-uniform float uCutPinN;
-uniform vec4 uCutGone[${CUT.gone}];
-uniform vec4 uCutGoneY[${CUT.gone}];
-uniform float uCutGoneN;
-uniform vec4 uPaint[${CUT.paint}];
-uniform vec4 uPaintY[${CUT.paint}];
-uniform vec3 uPaintC[${CUT.paint}];
-uniform float uPaintN;
-// y.zw: (cos - 1, sin) of a turned building's walls (#603), whose boxes are given turned back; (0, 0) elsewhere
-vec2 cutTurn(vec4 y, vec3 p) {
-  return vec2(p.x * (1.0 + y.z) - p.z * y.w, p.x * y.w + p.z * (1.0 + y.z));
-}
-bool cutInBox(vec4 r, vec4 y, vec3 p) {
-  vec2 q = cutTurn(y, p);
-  return q.x >= r.x && q.x <= r.z && q.y >= r.y && q.y <= r.w && p.y >= y.x && p.y <= y.y;
-}
-bool cutGone(vec3 p) {
-  for (int i = 0; i < ${CUT.gone}; i++) { if (float(i) >= uCutGoneN) break; if (cutInBox(uCutGone[i], uCutGoneY[i], p)) return true; }
-  return false;
-}
-bool cutPinned(vec3 p) {
-  for (int i = 0; i < ${CUT.pins}; i++) { if (float(i) >= uCutPinN) break; if (cutInBox(uCutPin[i], uCutPinY[i], p)) return true; }
-  return false;
-}
-bool cutLowered(vec3 p) {
-  for (int i = 0; i < ${CUT.low}; i++) { if (float(i) >= uCutLowN) break; if (cutInBox(uCutLow[i], uCutLowY[i] - vec4(uCutDown, 0., 0., 0.), p)) return true; }
-  return false;
-}
-${cap ? CAP_OPEN : ''}
-bool cutKept(vec3 p) {
-  if (uCutIn < 0.5) return false;
-  if (uCutExt > 0.5) return true;
-  for (int i = 0; i < ${CUT.outs}; i++) { if (float(i) >= uCutOutN) break; if (cutInBox(uCutOut[i], uCutOutY[i], p)) return true; }
-  return false;
-}
-float cutBayer(vec2 p) {
-  const float m[16] = float[16](0., 8., 2., 10., 12., 4., 14., 6., 3., 11., 1., 9., 15., 7., 13., 5.);
-  ivec2 q = ivec2(mod(floor(p), 4.0));
-  return (m[q.x + q.y * 4] + 0.5) / 16.0;
-}
-void main() {
-if (uCutGoneN > 0.5 && cutGone(vCutPos)) discard;
-${cap ? 'if (uCutFull > 0.5 && !cutCapOpen(vCutPos)) discard;' : ''}
-if (uCutOn > 0.5 && !cutPinned(vCutPos)) {
-  if (cutLowered(vCutPos)) discard;
-  if (!cutKept(vCutPos)) {
-    float f = 1.0 - smoothstep(${(CUT.near * 0.6).toFixed(2)}, ${CUT.near.toFixed(2)}, length(vCutPos - uCutCam));
-    if (f * ${CUT.ghost.toFixed(2)} > cutBayer(gl_FragCoord.xy)) discard;
-  }
-}`);
-  };
-  // a wall face painted in edit mode (house-3d-walls.js): the faces lying in its plane (a thin slab), facing
-  // across it (yUP.zw: the face's direction), take its colour; the wall's object and material stay one
-  const ob = m.onBeforeCompile;
-  m.onBeforeCompile = (sh, r) => {
-    ob(sh, r);
-    sh.fragmentShader = sh.fragmentShader.replace('vec4 diffuseColor = vec4( diffuse, opacity );', `vec4 diffuseColor = vec4( diffuse, opacity );
-if (uPaintN > 0.5) {
-  vec3 pn = normalize(cross(dFdx(vCutPos), dFdy(vCutPos)));
-  for (int i = 0; i < ${CUT.paint}; i++) {
-    if (float(i) >= uPaintN) break;
-    if (cutInBox(uPaint[i], vec4(uPaintY[i].xy, 0.0, 0.0), vCutPos) && abs(dot(pn, vec3(uPaintY[i].z, 0.0, uPaintY[i].w))) > 0.8) diffuseColor.rgb = uPaintC[i];
-  }
-}`);
-  };
-  m.customProgramCacheKey = () => (cap ? 'cutcap' : 'cut');
-  m.needsUpdate = true;
-}
-
-// Quality for quality: auto. iPhones/iPads and Apple GPUs get full quality; Android (also
-// tablets whose browser asks for the desktop site: Linux with a touch screen) and slow or
-// software GPUs get low. A device that turned out slow (see _adapt) is remembered.
-const QUALITY_KEY = 'house3d-quality';
-function autoQuality() {
-  try { if (localStorage.getItem(QUALITY_KEY) === 'low') return 'low'; } catch (e) { /* no storage */ }
-  const ua = navigator.userAgent, touch = navigator.maxTouchPoints || 0;
-  const ios = /iPhone|iPad|iPod/.test(ua) || (/Macintosh/.test(ua) && touch > 1);
-  const android = /Android/i.test(ua) || (/Linux/.test(ua) && touch > 0);
-  let gpu = '';
-  try {
-    const gl = document.createElement('canvas').getContext('webgl');
-    const ext = gl && gl.getExtension('WEBGL_debug_renderer_info');
-    gpu = gl ? String(gl.getParameter(ext ? ext.UNMASKED_RENDERER_WEBGL : gl.RENDERER)) : '';
-    const lose = gl && gl.getExtension('WEBGL_lose_context');
-    if (lose) lose.loseContext();
-  } catch (e) { /* no WebGL info */ }
-  if (ios || /Apple/i.test(gpu)) return 'high';
-  if (android || /Mali|PowerVR|Vivante|VideoCore|SwiftShader|llvmpipe|Adreno \(TM\) [1-5]\d\d/i.test(gpu)) return 'low';
-  return (navigator.hardwareConcurrency || 8) <= 2 ? 'low' : 'high';
-}
-
-// The viewer's own graphics choice (⚙ → Graphics), per browser: {quality: auto|high|low, res: 0 (auto) | pixel ratio}.
-// It wins over the card's quality config; a poster ignores it.
-const GFX_KEY = 'house3d-graphics';
-const GFX_RES = [0, 1, 1.5, 2];
-function gfxPrefs() {
-  try { return JSON.parse(localStorage.getItem(GFX_KEY) || '{}') || {}; } catch (e) { return {}; }
-}
 
 export class HouseCore {
   // ------------------------------------------------------------------ the viewer's own (#78)
@@ -1436,7 +581,6 @@ export class HouseCore {
     this._detach();                                     // the host lets go (the bare host removes its wrap)
   }
 
-
   // a hall or entrance on a floor (by its key or name), where game mode puts the figure
   _hallOn(key) {
     const HALL = /^(entr|hall|foyer|landing|corridor|k(a|ä)llarhall)/i;
@@ -1453,7 +597,7 @@ export class HouseCore {
     this._twin = twin;
     let roles = false;
     model.traverse((o) => { if (o.userData.role) roles = true; });
-    namesSayRole = !roles;
+    setNamesSayRole(!roles);
     // Floors: the model has no texture coordinates, so map the pattern from the floor's own x/z
     const textures = {};
     model.traverse((o) => {
@@ -2462,62 +1606,12 @@ export class HouseCore {
 
   // Rebuild the tubes (after a floor change, while floors move apart, or when the watts change)
   _buildPower() {
-    const P = this._power, g = P.g;
-    const node = (k) => this._floors[k].node;
-    const W = (k, p) => node(k).localToWorld(b2t(p));
-    const floorY = (k) => this._floors[k].z + this._floors[k].lift + 0.15;
-    const box = W(g.floor, g.box), showBox = this._shows(g.floor);
-    const radius = (w) => 0.012 + 0.05 * Math.sqrt(Math.min(w, 6000) / 6000);
-    const build = (f, pts, show) => {
-      const segs = [];
-      for (let i = 1; i < pts.length; i++) if (pts[i].distanceTo(pts[i - 1]) > 0.01) segs.push(new THREE.LineCurve3(pts[i - 1], pts[i]));
-      f.mesh.visible = f.dots.visible = show && segs.length > 0 && f.w >= 1;
-      f.tag.show = f.tag.show && f.mesh.visible;
-      if (!f.mesh.visible) return;
-      const curve = new THREE.CurvePath();
-      for (const s of segs) curve.add(s);
-      f.curve = curve;
-      f.len = curve.getLength();
-      f.mesh.geometry.dispose();
-      f.mesh.geometry = new THREE.TubeGeometry(curve, Math.max(8, segs.length * 12), radius(f.w), 6, false);
-      f.built = f.w;
-    };
-    for (const f of P.flows) {
-      const k = f.def.floor, y = floorY(k), end = W(k, f.def.point), o = f.off;
-      const start = showBox ? box : new THREE.Vector3(box.x + o, y - 0.8, box.z);
-      build(f, [start, new THREE.Vector3(box.x + o, y, box.z + o), new THREE.Vector3(end.x + o, y, box.z + o),
-                new THREE.Vector3(end.x + o, y, end.z), end], this._shows(k));
-    }
-    // the feed comes in from the street (default: straight north from the fuse box to the plot's edge)
-    const gk = this._base || g.floor, S = this._site;
-    const street = W(gk, g.street || [g.box[0], -S.plot.z0, S.ground(g.box[0], S.plot.z0) - 0.05]);
-    const entry = W(gk, g.entry || [g.box[0], -S.footprint.z0 + 0.4, S.ground(g.box[0], S.footprint.z0 - 0.4) - 0.3]);
-    const fe = P.feed;
-    build(fe, [street, entry, new THREE.Vector3(box.x, entry.y, box.z), showBox ? box : new THREE.Vector3(box.x, floorY(gk), box.z)],
-          this._shows(gk) || showBox);
-    P.dirty = false;
+    buildPower(this._power, { floors: this._floors, base: this._base, site: this._site, shows: (k) => this._shows(k) });
   }
 
   _powerFrame(dt) {
-    const P = this._power;
-    if (!P || !this._powerOn) return false;
-    const moved = Object.values(this._floors).some((f) => Math.abs(f.lift - f.liftTo) > 0.001);
-    if (P.dirty || moved || [...P.flows, P.feed].some((f) => f.mesh.visible && Math.abs(f.w - f.built) > Math.max(5, 0.1 * f.built))) this._buildPower();
-    const v = new THREE.Vector3();
-    for (const f of [...P.flows, P.feed]) {
-      if (!f.mesh.visible) continue;
-      const speed = 0.35 + 2.2 * clamp01(Math.log10(1 + f.w) / 3.8);          // metres a second
-      f.phase = (f.phase + dt * speed / f.len) % 1;
-      const n = Math.min(f.n, Math.max(2, Math.ceil(f.len / 0.45))), pos = f.dots.geometry.attributes.position.array;
-      for (let i = 0; i < n; i++) {
-        f.curve.getPointAt((f.phase + i / n) % 1, v);
-        pos[i * 3] = v.x; pos[i * 3 + 1] = v.y; pos[i * 3 + 2] = v.z;
-      }
-      f.dots.geometry.setDrawRange(0, n);
-      f.dots.geometry.attributes.position.needsUpdate = true;
-      f.dots.material.size = 0.14 + 0.16 * clamp01(Math.log10(1 + f.w) / 3.8);
-    }
-    return true;
+    if (!this._power || !this._powerOn) return false;
+    return powerFrame(this._power, dt, this._floors, () => this._buildPower());
   }
 
   // Low batteries: a marker on the device (or in its room) for every battery at the threshold or less
@@ -2675,47 +1769,11 @@ export class HouseCore {
     }
   }
 
-  // A detached building's outline and box (three.js x/z), from its floors' outer walls; null without any.
-  // With a place of its own (#603): F is the upright box round it on the site, `own` its outline and box in its own metres.
-  _buildingPlace(name) {
-    const walls = {};
-    let frame;
-    for (const [k, f] of Object.entries(this._floors)) if (f.of === name) { walls[k] = ((this._twin || {}).walls || {})[k] || []; frame = f.frame || frame; }
-    const rs = Object.values(walls).flat().filter((w) => w.outer).map((w) => w.rect);
-    if (!rs.length) return null;
-    const x0 = Math.min(...rs.map((r) => r[0])), y0 = Math.min(...rs.map((r) => r[1])), x1 = Math.max(...rs.map((r) => r[2])), y1 = Math.max(...rs.map((r) => r[3]));
-    const F3 = ([a, b, c, d]) => ({ x0: a, x1: c, z0: -d, z1: -b });
-    const F = F3(boxOnSite(frame, [x0, y0, x1, y1]));
-    const plan = houseOutline({ walls, floors: (this._twin || {}).floors }, this._site);
-    return frame ? { F, plan, frame, own: { F: F3([x0, y0, x1, y1]), plan: houseOutline({ walls }, this._site) } } : { F, plan };
-  }
-
-  // The box of an object in a framed floor's own metres (three.js axes, z = -y); without a frame the world's.
-  _ownBox(o, frame, box = new THREE.Box3()) {
-    if (!frame) return box.setFromObject(o);
-    const m = new THREE.Matrix4(), v = new THREE.Vector3();
-    o.updateWorldMatrix(true, true);
-    box.makeEmpty();
-    o.traverse((c) => {
-      const pos = c.geometry && c.geometry.attributes.position;
-      if (!pos) return;
-      m.copy(c.matrixWorld);
-      for (let i = 0; i < pos.count; i++) {
-        v.fromBufferAttribute(pos, i).applyMatrix4(m);
-        const [x, z] = this._ownXZ(frame, v);
-        box.expandByPoint(v.set(x, v.y, z));
-      }
-    });
-    return box;
-  }
-
-  // A world point's [x, z] in a framed floor's own metres (the same without a frame)
-  _ownXZ(frame, p) { const q = toOwn(frame, [p.x, -p.z]); return [q[0], -q[1]]; }
-
-  // The matrix that takes a framed floor's own three.js coordinates to the site's
-  _frameMatrix(frame) {
-    return new THREE.Matrix4().makeRotationY(THREE.MathUtils.degToRad(frame.rot)).setPosition(frame.at[0], 0, -frame.at[1]);
-  }
+  // A detached building's place on the site and boxes in its own metres: building-place.ts
+  _buildingPlace(name) { return buildingPlace(name, this._floors, this._twin, this._site); }
+  _ownBox(o, frame, box) { return ownBox(o, frame, box); }
+  _ownXZ(frame, p) { return ownXZ(frame, p); }
+  _frameMatrix(frame) { return frameMatrix(frame); }
 
   // Where a floor view looks, and how far off: its own building. The house's floors as always.
   _centerOf(k) {
@@ -3525,147 +2583,17 @@ export class HouseCore {
   }
 
   _buildMap(geo, mc) {
-    const R = THREE.MathUtils.clamp(Number(mc.radius) || 150, 20, 1000), S = this._site;
-    const z = Math.min(Number(mc.zoom) || 19, zoomFor(geo.lat, R, this._low ? 16 : 36));
-    const tiles = tilesAround(geo, R, z);
-    if (!tiles.length) return;
-    const tx0 = Math.min(...tiles.map((t) => t.tile.x)), ty0 = Math.min(...tiles.map((t) => t.tile.y));
-    const nx = Math.max(...tiles.map((t) => t.tile.x)) - tx0 + 1, ny = Math.max(...tiles.map((t) => t.tile.y)) - ty0 + 1;
-    const cv = document.createElement('canvas');
-    cv.width = nx * 256; cv.height = ny * 256;
-    const cx = cv.getContext('2d');
-    cx.fillStyle = '#d8d6cf'; cx.fillRect(0, 0, cv.width, cv.height);      // plain until the tiles come
-    const tex = new THREE.CanvasTexture(cv);
-    tex.colorSpace = THREE.SRGBColorSpace;
-    tex.anisotropy = this._renderer ? Math.min(8, this._renderer.capabilities.getMaxAnisotropy()) : 1;
-    // a grid round the anchor (three.js x/z), its lines through the plot's edges, the plot cut out; on the ground
-    const P = S.plot, ax = geo.anchor[0], az = -geo.anchor[1], STEP = 6;
-    const lines = (a0, a1, e0, e1) => [...new Set([a0, a1, e0, e1].concat(Array.from({ length: Math.ceil((a1 - a0) / STEP) }, (_, i) => a0 + i * STEP)))]
-      .filter((v) => v >= a0 && v <= a1).sort((p, q) => p - q);
-    const XS = lines(ax - R, ax + R, P.x0, P.x1), ZS = lines(az - R, az + R, P.z0, P.z1), w = XS.length;
-    const pos = [], uv = [], col = [], idx = [], fade = (Number(mc.opacity) || 1);
-    for (const zz of ZS) for (const xx of XS) {
-      pos.push(xx, S.ground(xx, zz) + 0.04, zz);
-      const [la, lo] = modelToLatLon(geo, [xx, -zz]), t = latLonToTile(la, lo, z);
-      uv.push((t.x - tx0) / nx, 1 - (t.y - ty0) / ny);
-      const d = Math.hypot(xx - ax, zz - az) / R, k = THREE.MathUtils.clamp((1 - d) / 0.35, 0, 1);
-      col.push(1, 1, 1, fade * k * k * (3 - 2 * k));
-    }
-    for (let j = 0; j < ZS.length - 1; j++) for (let i = 0; i < w - 1; i++) {
-      const mx = (XS[i] + XS[i + 1]) / 2, mz = (ZS[j] + ZS[j + 1]) / 2;
-      if (mx > P.x0 && mx < P.x1 && mz > P.z0 && mz < P.z1) continue;   // the plot: the model's own ground
-      const a = j * w + i;
-      idx.push(a, a + w, a + w + 1, a, a + w + 1, a + 1);
-    }
-    const geom = new THREE.BufferGeometry();
-    geom.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
-    geom.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
-    geom.setAttribute('color', new THREE.Float32BufferAttribute(col, 4));
-    geom.setIndex(idx);
-    geom.computeVertexNormals();
-    const mat = new THREE.MeshLambertMaterial({ map: tex, vertexColors: true, transparent: true, depthWrite: false,
-      polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -2 });
-    const mesh = new THREE.Mesh(geom, mat);
-    mesh.name = 'Map';
-    mesh.renderOrder = -1;                              // over the land and the streets carried on past the plot
-    mesh.receiveShadow = true;
-    mesh.raycast = () => {};
-    this._worldGroup('Map').add(mesh);
-    this._map = { mesh, tiles: [] };
-    for (const t of tiles) {
-      const img = new Image();
-      img.crossOrigin = 'anonymous';
-      img.decoding = 'async';
-      img.onload = () => {
-        if (this._disposed) return;
-        cx.drawImage(img, (t.tile.x - tx0) * 256, (t.tile.y - ty0) * 256, 256, 256);
-        tex.needsUpdate = true;
-        this._invalidate();
-      };
-      img.src = tileUrl(mc.tiles, t.tile);
-      this._map.tiles.push(img);
-    }
-    const attr = typeof mc.attribution === 'string' ? mc.attribution : /openstreetmap/i.test(mc.tiles) ? '© OpenStreetMap contributors' : '';
-    if (attr && this._labelLayer) {
-      const el = document.createElement('div');
-      el.className = 'map-attribution';
-      el.textContent = attr;
-      el.style.cssText = 'position:absolute;right:4px;bottom:2px;padding:1px 5px;border-radius:3px;font:10px/1.4 sans-serif;'
-        + 'color:#333;background:rgba(255,255,255,0.7);pointer-events:none';
-      this._labelLayer.appendChild(el);
-      this._map.attr = el;
-    }
+    const map = groundMap(geo, mc, { site: this._site, low: this._low, renderer: this._renderer, labels: this._labelLayer,
+      add: (mesh) => this._worldGroup('Map').add(mesh), gone: () => this._disposed, redraw: () => this._invalidate() });
+    if (map) this._map = map;
   }
 
   _buildNeighbours(list) {
-    const S = this._site, parts = [];
-    for (const b of list) {
-      const p = Array.isArray(b && b.p) ? b.p.filter((q) => Array.isArray(q) && Number.isFinite(q[0]) && Number.isFinite(q[1])) : [];
-      if (p.length < 3) continue;
-      const h = THREE.MathUtils.clamp(Number(b.h) || 6, 2, 200);
-      const shape = new THREE.Shape(p.map((q) => new THREE.Vector2(q[0], q[1])));
-      const g = new THREE.ExtrudeGeometry(shape, { depth: h, bevelEnabled: false });
-      g.rotateX(-Math.PI / 2);                          // shape x/y -> three.js x/-z, the extrusion up
-      const base = Math.min(...p.map((q) => S.ground(q[0], -q[1]))) - 0.1;
-      g.translate(0, base, 0);
-      parts.push(g.index ? g.toNonIndexed() : g);
-    }
-    if (!parts.length) return;
-    const geom = mergeGeometries(parts.map((g) => { g.deleteAttribute('uv'); return g; }));
-    for (const g of parts) g.dispose();
-    if (!geom) return;
-    geom.computeVertexNormals();
-    const mesh = new THREE.Mesh(geom, new THREE.MeshLambertMaterial({ color: 0xc4c3bf }));
-    mesh.name = 'Neighbours';
-    mesh.castShadow = mesh.receiveShadow = true;
-    mesh.raycast = () => {};
-    this._worldGroup('Neighbours').add(mesh);
+    const mesh = neighbourBlocks(list, this._site);
+    if (mesh) this._worldGroup('Neighbours').add(mesh);
   }
 
-  // Street lamps along a street that runs across the plot, on its far side, every 30 m out to 45 m
-  // past the plot: a pole with an arm over the street and a head that glows after dark, and a soft
-  // pool of warm light on the asphalt below it (no real light: a lamp outside costs nothing). Children
-  // of the street, on the garden's layer; _lightSky turns them up by the dark.
-  _streetLamps(s, gb) {
-    const q = s.b, c = this._site.center, along = s.ax, across = along === 'x' ? 'z' : 'x';
-    const mid = (q.min[across] + q.max[across]) / 2, out = mid > c[across] ? 1 : -1;
-    const edge = out > 0 ? q.max[across] : q.min[across], y = q.max.y;
-    if (!this._lampMats) {
-      const dot = document.createElement('canvas');
-      dot.width = dot.height = 64;
-      const g = dot.getContext('2d'), grad = g.createRadialGradient(32, 32, 0, 32, 32, 32);
-      grad.addColorStop(0, 'rgba(255,255,255,1)'); grad.addColorStop(0.35, 'rgba(255,255,255,0.55)'); grad.addColorStop(1, 'rgba(255,255,255,0)');
-      g.fillStyle = grad; g.fillRect(0, 0, 64, 64);
-      this._lampMats = {
-        pole: new THREE.MeshStandardMaterial({ name: 'house3d street lamp pole', color: 0x3b4046, roughness: 0.6, metalness: 0.4 }),
-        head: new THREE.MeshStandardMaterial({ name: 'house3d street lamp', color: 0x5a5e63, emissive: 0xffd49a, emissiveIntensity: 0, roughness: 0.5 }),
-        pool: new THREE.MeshBasicMaterial({ name: 'house3d street lamp light', color: 0xffd9a8, map: new THREE.CanvasTexture(dot), transparent: true,
-                                            opacity: 0, blending: THREE.AdditiveBlending, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2 }),
-      };
-      this._lampMats.pool.userData.ownMat = this._lampMats.head.userData.ownMat = true;
-    }
-    const M = this._lampMats, H = 5, arm = 1.4, grp = new THREE.Group();
-    const lo = gb.min[along] - 45, hi = gb.max[along] + 45, at = c[along];
-    const yAt = s.yAt || (() => y);                    // the street's top along it (on sloping ground it follows the land)
-    this._streets.push({ along, across, mid, y, yAt, w: q.max[across] - q.min[across], lo: lo - 15, hi: hi + 15 });
-    const v = (a, b, h) => (along === 'x' ? new THREE.Vector3(a, h, b) : new THREE.Vector3(b, h, a));
-    for (let t = at - Math.floor((at - lo) / 30) * 30 + 15; t <= hi; t += 30) {
-      const base = edge + out * 0.5, head = edge - out * (arm - 0.5);
-      const mesh = (geo, mat, p) => { const m = new THREE.Mesh(geo, mat); m.position.copy(p); m.raycast = () => {}; m.layers.set(1); grp.add(m); return m; };
-      const yt = yAt(t);
-      mesh(new THREE.CylinderGeometry(0.06, 0.09, H, 8), M.pole, v(t, base, yt + H / 2)).castShadow = true;
-      const armM = mesh(new THREE.BoxGeometry(0.06, 0.06, arm + 0.1), M.pole, v(t, (base + head) / 2 + out * 0.25, yt + H - 0.05));
-      if (along === 'z') armM.rotation.y = Math.PI / 2;
-      const hd = mesh(new THREE.BoxGeometry(0.24, 0.1, 0.55), M.head, v(t, head, yt + H - 0.1));
-      if (along === 'z') hd.rotation.y = Math.PI / 2;
-      const w = Math.min(5, q.max[across] - q.min[across] + 1.5);   // on the street, longer along it
-      const pool = mesh(new THREE.PlaneGeometry(along === 'x' ? 9 : w, along === 'x' ? w : 9), M.pool, v(t, mid, yt + 0.03));
-      pool.rotation.x = -Math.PI / 2;
-      pool.renderOrder = -1;
-    }
-    s.mesh.updateWorldMatrix(true, false);
-    s.mesh.attach(grp);
-  }
+  _streetLamps(s, gb) { streetLamps(s, gb, this._site, (this._lampMats ||= lampMaterials()), this._streets); }
 
   // -------------------------------------------------------------- weather
   _setupWeather() {
@@ -4306,475 +3234,52 @@ export class HouseCore {
     }
   }
 
-  // Chimney smoke (chimney_smoke): soft puffs rise from the chimney's top, grow, drift with the wind and
-  // fade. Found by the chimney's mesh or material name (Chimney/Skorsten*): its top is the highest point
-  // and what lies level with it close by (the material may be used elsewhere too). Returns whether it is shown.
+  // What moves in the garden and over it (garden-life.ts, flights.ts, traffic.ts, fireworks.ts): the records are kept here,
+  // the frame functions take what they need to know of the view from this
+  _outsideView() {
+    return { day: this._day ?? 1, floor: this._floor, game: this._game, model: this._model, site: this._site, low: this._low, invalidate: () => this._invalidate() };
+  }
+
   _setupSmoke(map) {
     const opt = this._config.chimney_smoke;
     if (opt === false || this._config.weather === false) return;
-    const pts = [], v = new THREE.Vector3(), CH = /^(Chimney|Skorsten)/;
-    this._model.updateMatrixWorld(true);
-    this._model.traverse((o) => {
-      if (!o.isMesh) return;
-      const mats = [].concat(o.material), pos = o.geometry.attributes.position;
-      const groups = Array.isArray(o.material) ? o.geometry.groups : [{ start: 0, count: Infinity, materialIndex: 0 }];
-      const whole = CH.test(o.name) || (o.parent && CH.test(o.parent.name));
-      for (const g of groups) {
-        if (!whole && !CH.test((mats[g.materialIndex] || {}).name || '')) continue;
-        const ix = o.geometry.index, end = Math.min(g.start + g.count, ix ? ix.count : pos.count);
-        for (let i = g.start; i < end; i++) pts.push(v.fromBufferAttribute(pos, ix ? ix.getX(i) : i).applyMatrix4(o.matrixWorld).clone());
-      }
-    });
-    if (!pts.length) return;
-    const hi = pts.reduce((a, b) => (b.y > a.y ? b : a)), top = new THREE.Box3();
-    for (const q of pts) if (hi.y - q.y < 0.08 && Math.hypot(q.x - hi.x, q.z - hi.z) < 1.2) top.expandByPoint(q);
-    const at = new THREE.Vector3((top.min.x + top.max.x) / 2, top.max.y + 0.1, (top.min.z + top.max.z) / 2);
-    const puffs = [];
-    for (let i = 0; i < (this._low ? 8 : 14); i++) {
-      const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map, color: 0xdadde0, transparent: true, depthWrite: false, opacity: 0 }));
-      sp.userData.k = Math.random();
-      sp.raycast = () => {};
-      sp.visible = false;
-      this._scene.add(sp);
-      puffs.push(sp);
-    }
-    this._smoke = { at, puffs, w: THREE.MathUtils.clamp(Math.min(top.max.x - top.min.x, top.max.z - top.min.z), 0.25, 0.9), opt };
+    const smoke = chimneySmoke(this._model, map, this._low, opt, this._scene);
+    if (smoke) this._smoke = smoke;
   }
 
-  // Fireflies (fireflies): points over the lawn round the house that drift and blink, all in the shader.
-  // Scattered over the plot in a band from 1 to 9 m outside the walls, 0.3-1.6 m above the ground.
   _setupFlies() {
     if (this._config.fireflies === false || this._config.weather === false) return;
-    const { footprint: fp, plot: pl, ground } = this._site, N = this._low ? 24 : 48, pos = [], ph = [];
-    let seed = 11;
-    const rnd = () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
-    for (let tries = 0; pos.length < N * 3 && tries < 4000; tries++) {
-      const x = pl.x0 + rnd() * (pl.x1 - pl.x0), z = pl.z0 + rnd() * (pl.z1 - pl.z0);
-      const dx = Math.max(fp.x0 - x, 0, x - fp.x1), dz = Math.max(fp.z0 - z, 0, z - fp.z1), d = Math.hypot(dx, dz);
-      if (d < 1 || d > 9) continue;
-      pos.push(x, ground(x, z) + 0.3 + rnd() * 1.3, z);
-      ph.push(rnd());
-    }
-    const g = new THREE.BufferGeometry();
-    g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
-    g.setAttribute('ph', new THREE.Float32BufferAttribute(ph, 1));
-    const u = { uT: { value: 0 }, uK: { value: 0 }, uScale: { value: 400 } };
-    const m = new THREE.ShaderMaterial({
-      uniforms: u, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending,
-      vertexShader: `attribute float ph;
-uniform float uT, uScale;
-varying float vB;
-void main() {
-  float a = ph * 6.2832, t = uT;
-  vec3 p = position + vec3(sin(t * 0.23 + a * 3.0) * 0.9 + sin(t * 0.61 + a) * 0.25,
-                           sin(t * 0.37 + a * 5.0) * 0.3,
-                           cos(t * 0.19 + a * 7.0) * 0.9 + cos(t * 0.53 + a * 2.0) * 0.25);
-  // a slow blink: dark most of the time, a soft flash every few seconds, each on its own beat
-  float b = sin(t * (0.7 + 0.5 * ph) + a * 4.0);
-  vB = 0.08 + 0.92 * pow(max(b, 0.0), 6.0);
-  vec4 mv = modelViewMatrix * vec4(p, 1.0);
-  gl_Position = projectionMatrix * mv;
-  gl_PointSize = clamp(0.24 * uScale / -mv.z, 4.0, 28.0);        // at least a few pixels: from above they are far away
-}`,
-      fragmentShader: `uniform float uK;
-varying float vB;
-void main() {
-  float d = length(gl_PointCoord - 0.5) * 2.0;
-  float g = pow(max(0.0, 1.0 - d), 2.2) + 0.6 * smoothstep(0.25, 0.0, d);
-  gl_FragColor = vec4(vec3(0.78, 1.0, 0.36) * g * vB * uK, 1.0);
-}`,
-    });
-    const pts = new THREE.Points(g, m);
-    pts.frustumCulled = false;
-    pts.raycast = () => {};
-    pts.visible = false;
-    pts.renderOrder = 5;
-    this._scene.add(pts);
-    this._flies = { pts, u };
+    this._flies = fireflies(this._site, this._low);
+    this._scene.add(this._flies.pts);
   }
 
-  // Summer: late May to August (six months on south of the equator), by the date or the simulator's
-  // Birds: now and then a flock (5-9, in a loose V) crosses the sky over the house, by day in dry weather,
-  // in the outside view. Each bird is two slim dark triangles, its wings, that beat. (No shadow: it didn't show
-  // at that size, and would redraw the shadow map every frame of a flight.)
   _setupBirds() {
     if (this._config.birds === false || this._poster) return;
-    const N = 9, geo = new THREE.BufferGeometry();
-    geo.setAttribute('position', new THREE.BufferAttribute(new Float32Array(N * 6 * 3), 3));
-    const lines = new THREE.Mesh(geo, new THREE.MeshBasicMaterial({ color: 0x2a2d33, side: THREE.DoubleSide }));
-    lines.frustumCulled = false;
-    lines.visible = false;
-    lines.raycast = () => {};
-    lines.layers.set(1);
-    this._scene.add(lines);
-    this._birds = { lines, N, flight: null, nextAt: null, seed: 3 };
+    this._birds = birdFlock(this._scene);
   }
 
-  // ms until the birds need the next frame (0: not now)
-  _birdsFrame(now, w) {
-    const B = this._birds, day = this._day ?? 1;
-    const ok = this._floor === 'outdoor' && !this._game && day > 0.5 && w.rain + w.snow < 0.05 && w.fog < 0.5;
-    const rnd = () => (B.seed = (B.seed * 16807) % 2147483647) / 2147483647;
-    if (!B.flight) {
-      B.lines.visible = false;
-      if (!ok) { B.nextAt = null; return 0; }
-      if (B.nextAt == null) B.nextAt = now + 20 + rnd() * 40;
-      if (now < B.nextAt) return Math.min(30000, (B.nextAt - now) * 1000 + 20);
-      if (B.top == null) {                            // clear of the roofs and the treetops
-        B.top = -Infinity;
-        const bb = new THREE.Box3();
-        this._model.updateMatrixWorld(true);
-        this._model.traverse((o) => { if (o.isMesh && o.geometry) { if (!o.geometry.boundingBox) o.geometry.computeBoundingBox(); B.top = Math.max(B.top, bb.copy(o.geometry.boundingBox).applyMatrix4(o.matrixWorld).max.y); } });
-      }
-      const c = this._site.outdoor || this._site.center, a = rnd() * Math.PI * 2, side = (rnd() - 0.5) * 30;
-      const dir = new THREE.Vector3(Math.sin(a), 0, Math.cos(a)), across = new THREE.Vector3(dir.z, 0, -dir.x);
-      B.flight = { t0: now, n: 5 + Math.floor(rnd() * (B.N - 4)), dir, across, h: Math.max(this._site.high + 9, B.top + 1.5) + rnd() * 5,   // low enough to cross the outside view, which looks down at 52 degrees
-                  
-                   from: new THREE.Vector3(c.x, 0, c.z).addScaledVector(dir, -70).addScaledVector(across, side), v: 10, ph: rnd() * 10 };
-    }
-    const F = B.flight, t = now - F.t0, pos = B.lines.geometry.attributes.position.array;
-    if (!ok || t * F.v > 140) { B.flight = null; B.nextAt = now + 90 + rnd() * 150; B.lines.visible = false; this._invalidate(); return ok ? 1000 : 0; }
-    const p = new THREE.Vector3(), tip = new THREE.Vector3();
-    for (let i = 0; i < F.n; i++) {
-      // the V: the leader in front, the others behind on alternate sides
-      const row = Math.ceil(i / 2), s = i % 2 ? 1 : -1;
-      p.copy(F.from).addScaledVector(F.dir, t * F.v - row * 1.6).addScaledVector(F.across, s * row * 1.3);
-      p.y = F.h + Math.sin(t * 0.7 + i) * 0.3;
-      const flap = Math.sin(t * 9 + i * 1.7 + F.ph) * 0.35, j = i * 18;
-      for (const [k, sd] of [[0, -1], [9, 1]]) {           // a wing: its tip, and the body's front and back
-        tip.copy(p).addScaledVector(F.across, sd * 0.55).addScaledVector(F.dir, -0.22);
-        tip.y += flap;
-        pos[j + k] = tip.x; pos[j + k + 1] = tip.y; pos[j + k + 2] = tip.z;
-        pos[j + k + 3] = p.x + F.dir.x * 0.18; pos[j + k + 4] = p.y; pos[j + k + 5] = p.z + F.dir.z * 0.18;
-        pos[j + k + 6] = p.x - F.dir.x * 0.12; pos[j + k + 7] = p.y; pos[j + k + 8] = p.z - F.dir.z * 0.12;
-      }
-    }
-    B.lines.geometry.setDrawRange(0, F.n * 6);
-    B.lines.geometry.attributes.position.needsUpdate = true;
-    B.lines.geometry.computeBoundingSphere();
-    B.lines.visible = true;
-    this._invalidate();
-    return this._low ? 80 : 40;
-  }
+  _birdsFrame(now, w) { return birdsFrame(this._birds, now, w, this._outsideView()); }
 
-  // Christmas Eve (sleigh: false turns it off): from dusk on 24 December until six the next morning, in the
-  // outside view, now and then a sleigh pulled by six reindeer flies over the garden, the leader's red nose
-  // aglow and a trail of gold sparkles behind. Built when first needed; _sleighForce = true shows it any night.
+  // (_sleighForce = true shows it any night)
   _sleighFrame(now, w) {
-    const d = this._now(), day = this._day ?? 1;
-    const eve = this._sleighForce || (d.getMonth() === 11 && ((d.getDate() === 24 && d.getHours() >= 14) || (d.getDate() === 25 && d.getHours() < 6)));
-    const ok = eve && this._floor === 'outdoor' && !this._game && day < 0.3 && w.fog < 0.6;
-    const S = this._sleigh || (this._sleigh = { flight: null, nextAt: null, seed: 11 });
-    const rnd = () => (S.seed = (S.seed * 16807) % 2147483647) / 2147483647;
-    if (!S.flight) {
-      if (S.group) { S.group.visible = false; S.trail.visible = false; }
-      if (!ok) { S.nextAt = null; return 0; }
-      if (S.nextAt == null) S.nextAt = now + 8 + rnd() * 12;
-      if (now < S.nextAt) return Math.min(30000, (S.nextAt - now) * 1000 + 20);
-      if (!S.group) this._buildSleigh(S);
-      if (S.top == null) {                              // clear of the roofs and the treetops
-        S.top = -Infinity;
-        const bb = new THREE.Box3();
-        this._model.updateMatrixWorld(true);
-        this._model.traverse((o) => { if (o.isMesh && o.geometry) { if (!o.geometry.boundingBox) o.geometry.computeBoundingBox(); S.top = Math.max(S.top, bb.copy(o.geometry.boundingBox).applyMatrix4(o.matrixWorld).max.y); } });
-      }
-      const c = this._site.outdoor || this._site.center, a = rnd() * Math.PI * 2, side = (rnd() - 0.5) * 16;
-      const dir = new THREE.Vector3(Math.sin(a), 0, Math.cos(a)), across = new THREE.Vector3(dir.z, 0, -dir.x);
-      S.flight = { t0: now, dir, h: Math.max(this._site.high + 10, S.top + 3) + rnd() * 3, v: 9,
-                   from: new THREE.Vector3(c.x, 0, c.z).addScaledVector(dir, -70).addScaledVector(across, side) };
-      S.group.rotation.y = Math.atan2(dir.x, dir.z);
-      S.sparks.fill(-1);
-    }
-    const F = S.flight, t = now - F.t0;
-    if (!ok || t * F.v > 140) { S.flight = null; S.nextAt = now + 60 + rnd() * 120; S.group.visible = false; S.trail.visible = false; this._invalidate(); return ok ? 1000 : 0; }
-    const g = S.group;
-    g.position.copy(F.from).addScaledVector(F.dir, t * F.v);
-    g.position.y = F.h + Math.sin(t * 1.3) * 0.4;
-    g.rotation.z = Math.sin(t * 1.3 + 0.6) * 0.05;
-    S.deer.forEach((r, i) => { const k = Math.sin(t * 11 + i * 0.9); r.legs.forEach((l, j) => { l.rotation.x = (j % 2 ? 1 : -1) * k * 0.6; }); r.body.position.y = 0.05 * Math.abs(k); });
-    S.glow.material.opacity = 0.75 + 0.25 * Math.sin(t * 6);
-    // the trail: a spark left behind the sleigh every frame, fading over two seconds
-    const n = S.sparks.length / 4, pos = S.trail.geometry.attributes.position.array, col = S.trail.geometry.attributes.color.array;
-    const back = g.localToWorld(new THREE.Vector3((rnd() - 0.5) * 0.6, 0.3 + rnd() * 0.3, -1.4));
-    const k0 = S.next = ((S.next ?? 0) + 1) % n;
-    S.sparks.set([back.x, back.y, back.z, t], k0 * 4);
-    for (let i = 0; i < n; i++) {
-      const age = S.sparks[i * 4 + 3] < 0 ? 9 : t - S.sparks[i * 4 + 3], f = Math.max(0, 1 - age / 2);
-      pos[i * 3] = S.sparks[i * 4]; pos[i * 3 + 1] = S.sparks[i * 4 + 1] - age * 0.4; pos[i * 3 + 2] = S.sparks[i * 4 + 2];
-      const tw = 0.6 + 0.4 * Math.sin(i * 7.1 + t * 20);
-      col[i * 3] = f * tw; col[i * 3 + 1] = f * tw * 0.8; col[i * 3 + 2] = f * tw * 0.4;
-    }
-    S.trail.geometry.attributes.position.needsUpdate = true;
-    S.trail.geometry.attributes.color.needsUpdate = true;
-    g.visible = true; S.trail.visible = true;
-    this._invalidate();
-    return this._low ? 80 : 40;
+    this._sleigh ||= { flight: null, nextAt: null, seed: 11 };
+    return sleighFrame(this._sleigh, now, w, this._now(), { ...this._outsideView(), force: this._sleighForce, build: (S) => this._buildSleigh(S) });
   }
 
-  _buildSleigh(S) {
-    const g = new THREE.Group(), M = (c, e = 0) => new THREE.MeshStandardMaterial({ name: 'house3d sleigh', color: c, roughness: 0.6, emissive: c, emissiveIntensity: e });
-    const red = M(0xb3121d, 0.35), gold = M(0xd9a441, 0.4), brown = M(0x6b4528, 0.25), white = M(0xf2f2f2, 0.35), dark = M(0x2a1a10, 0.1);
-    const add = (geo, mat, x, y, z, parent = g) => { const m = new THREE.Mesh(geo, mat); m.position.set(x, y, z); m.raycast = () => {}; m.layers.set(1); parent.add(m); return m; };
-    // the sleigh (front +z): a body with a high back, gold runners curling up at the front, Santa and his sack
-    add(new THREE.BoxGeometry(1.0, 0.45, 1.6), red, 0, 0.45, 0);
-    add(new THREE.BoxGeometry(1.0, 0.55, 0.18), red, 0, 0.85, -0.72);
-    for (const s of [-1, 1]) {
-      add(new THREE.BoxGeometry(0.06, 0.06, 2.0), gold, 0.42 * s, 0.08, 0.1);
-      add(new THREE.TorusGeometry(0.18, 0.03, 6, 12, Math.PI), gold, 0.42 * s, 0.26, 1.1).rotation.y = Math.PI / 2;
-    }
-    add(new THREE.SphereGeometry(0.32, 12, 10), red, 0, 0.98, -0.25);                 // Santa
-    add(new THREE.SphereGeometry(0.17, 12, 10), M(0xf1c7a1, 0.3), 0, 1.38, -0.18);
-    add(new THREE.SphereGeometry(0.15, 10, 8), white, 0, 1.3, -0.07).scale.set(1, 0.8, 0.6);   // the beard
-    add(new THREE.ConeGeometry(0.15, 0.3, 10), red, 0, 1.6, -0.2);
-    add(new THREE.SphereGeometry(0.06, 8, 6), white, 0, 1.76, -0.22);
-    add(new THREE.SphereGeometry(0.36, 10, 8), M(0x7a5230, 0.25), 0, 0.92, -0.75).scale.set(1, 1.1, 0.8);   // the sack
-    // six reindeer in pairs ahead, the leader's nose glowing
-    S.deer = [];
-    for (let i = 0; i < 6; i++) {
-      const r = new THREE.Group(), row = Math.floor(i / 2), sd = i % 2 ? 1 : -1;
-      r.position.set(sd * 0.42, 0.25, 2.2 + row * 1.35);
-      g.add(r);
-      const body = add(new THREE.BoxGeometry(0.28, 0.3, 0.75), brown, 0, 0.55, 0, r);
-      add(new THREE.BoxGeometry(0.16, 0.38, 0.16), brown, 0, 0.42, 0.38, body).rotation.x = -0.5;   // the neck
-      add(new THREE.BoxGeometry(0.18, 0.18, 0.3), brown, 0, 0.62, 0.52, body);                        // the head
-      for (const a of [-1, 1]) add(new THREE.ConeGeometry(0.03, 0.32, 5), dark, a * 0.08, 0.86, 0.48, body).rotation.z = -a * 0.4;   // antlers
-      const legs = [];
-      for (const [lx, lz] of [[-0.09, 0.28], [0.09, 0.28], [-0.09, -0.28], [0.09, -0.28]]) {
-        const pivot = new THREE.Group(); pivot.position.set(lx, -0.15, lz); body.add(pivot);
-        add(new THREE.BoxGeometry(0.06, 0.4, 0.06), dark, 0, -0.2, 0, pivot);
-        legs.push(pivot);
-      }
-      S.deer.push({ body, legs });
-      if (i === 5) {                                       // the front pair's right one leads, with the red nose
-        add(new THREE.SphereGeometry(0.06, 8, 6), new THREE.MeshBasicMaterial({ color: 0xff2a20 }), 0, 0.62, 0.69, body);
-        const dot = document.createElement('canvas'); dot.width = dot.height = 64;
-        const c = dot.getContext('2d'), grd = c.createRadialGradient(32, 32, 0, 32, 32, 32);
-        grd.addColorStop(0, 'rgba(255,60,40,1)'); grd.addColorStop(0.35, 'rgba(255,40,30,0.4)'); grd.addColorStop(1, 'rgba(255,30,20,0)');
-        c.fillStyle = grd; c.fillRect(0, 0, 64, 64);
-        S.glow = new THREE.Sprite(new THREE.SpriteMaterial({ map: new THREE.CanvasTexture(dot), blending: THREE.AdditiveBlending, depthWrite: false, transparent: true, fog: false }));
-        S.glow.scale.set(1.1, 1.1, 1); S.glow.position.set(0, 0.62, 0.72); S.glow.layers.set(1); body.add(S.glow);
-      }
-    }
-    // the reins: from the sleigh's front to the leading pair
-    const reins = new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(-0.3, 0.7, 0.8), new THREE.Vector3(-0.42, 1.0, 5.3), new THREE.Vector3(0.3, 0.7, 0.8), new THREE.Vector3(0.42, 1.0, 5.3)]);
-    const rl = new THREE.LineSegments(reins, new THREE.LineBasicMaterial({ color: 0xd9a441 })); rl.layers.set(1); rl.raycast = () => {}; g.add(rl);
-    g.scale.setScalar(1.4);                               // a little larger than life, to be seen from the outside view's height
-    g.visible = false;
-    this._scene.add(g);
-    const N = 60, tg = new THREE.BufferGeometry();
-    tg.setAttribute('position', new THREE.BufferAttribute(new Float32Array(N * 3), 3));
-    tg.setAttribute('color', new THREE.BufferAttribute(new Float32Array(N * 3), 3));
-    const sp = document.createElement('canvas'); sp.width = sp.height = 32;            // a soft round spark, not a square
-    const sc = sp.getContext('2d'), sg = sc.createRadialGradient(16, 16, 0, 16, 16, 16);
-    sg.addColorStop(0, 'rgba(255,255,255,1)'); sg.addColorStop(0.3, 'rgba(255,255,255,0.6)'); sg.addColorStop(1, 'rgba(255,255,255,0)');
-    sc.fillStyle = sg; sc.fillRect(0, 0, 32, 32);
-    const trail = new THREE.Points(tg, new THREE.PointsMaterial({ size: 0.5, map: new THREE.CanvasTexture(sp), vertexColors: true, blending: THREE.AdditiveBlending,
-                                                                  depthWrite: false, transparent: true, fog: false }));
-    trail.frustumCulled = false; trail.visible = false; trail.layers.set(1); trail.raycast = () => {};
-    this._scene.add(trail);
-    Object.assign(S, { group: g, trail, sparks: new Float32Array(N * 4).fill(-1) });
-  }
+  _buildSleigh(S) { buildSleigh(S, this._scene); }
 
-  // Passing traffic (traffic: false turns it off): every minute or two in the outside view a car drives
-  // along the street beyond the plot (_surround) in its right-hand lane at 40 km/h, with its headlights,
-  // tail lights and a soft beam on the road after dark. One car, built when first needed.
-  _trafficCar() {
-    const T = this._traffic, car = new THREE.Group();
-    const add = (geo, mat, x, y, z) => { const m = new THREE.Mesh(geo, mat); m.position.set(x, y, z); m.raycast = () => {}; m.layers.set(1); car.add(m); return m; };
-    T.paint = new THREE.MeshStandardMaterial({ name: 'house3d traffic paint', color: 0x8a1c1c, roughness: 0.35, metalness: 0.5 });
-    const dark = new THREE.MeshStandardMaterial({ name: 'house3d traffic glass', color: 0x1b2026, roughness: 0.2, metalness: 0.3 });
-    T.front = new THREE.MeshStandardMaterial({ name: 'house3d traffic headlight', color: 0xdddddd, emissive: 0xfff1d6, emissiveIntensity: 0.3 });
-    T.back = new THREE.MeshStandardMaterial({ name: 'house3d traffic tail light', color: 0x661111, emissive: 0xff2a14, emissiveIntensity: 0.3 });
-    add(new THREE.BoxGeometry(4.2, 0.56, 1.78), T.paint, 0, 0.64, 0).castShadow = true;
-    // the cabin: glass all round with a sloping windscreen and rear window, under a roof in the paint
-    const cab = new THREE.Shape([[-1.45, 0], [0.75, 0], [0.2, 0.52], [-1.1, 0.52]].map(([x, y]) => new THREE.Vector2(x, y)));
-    const cabGeo = new THREE.ExtrudeGeometry(cab, { depth: 1.58, bevelEnabled: false });
-    cabGeo.translate(0, 0, -0.79);
-    add(cabGeo, dark, 0, 0.92, 0).castShadow = true;
-    add(new THREE.BoxGeometry(1.36, 0.05, 1.62), T.paint, -0.45, 1.46, 0);
-    for (const [x, y] of [[0.47, 1.18], [-1.27, 1.18]]) {                                  // pillars between the windows
-      for (const z of [-0.8, 0.8]) add(new THREE.BoxGeometry(0.09, 0.5, 0.03), T.paint, x - (x > 0 ? 0.27 : -0.17), y, z).rotation.z = x > 0 ? 0.81 : -0.81;
-    }
-    add(new THREE.BoxGeometry(3.6, 0.2, 1.6), dark, 0, 0.3, 0);                          // the sills
-    const wheel = new THREE.CylinderGeometry(0.33, 0.33, 0.22, 16);
-    for (const x of [-1.3, 1.3]) for (const z of [-0.79, 0.79]) add(wheel, dark, x, 0.33, z).rotation.x = Math.PI / 2;
-    for (const z of [-0.62, 0.62]) { add(new THREE.BoxGeometry(0.04, 0.13, 0.36), T.front, 2.11, 0.66, z); add(new THREE.BoxGeometry(0.04, 0.12, 0.3), T.back, -2.11, 0.7, z); }
-    const beam = this._lampMats.pool.clone();
-    beam.color.set(0xfff0d0);
-    T.beam = beam;
-    const b = add(new THREE.PlaneGeometry(9, 3.2), beam, 6.5, 0.04, 0);
-    b.rotation.x = -Math.PI / 2;
-    b.renderOrder = -1;
-    for (const m of [T.paint, dark, T.front, T.back, beam]) m.userData.ownMat = true;   // the outdoor snow leaves it alone
-    car.visible = false;
-    this._scene.add(car);
-    T.car = car;
-  }
+  _trafficCar() { trafficCar(this._traffic, this._lampMats, this._scene); }
 
-  _trafficFrame(now) {
-    const T = this._traffic, S = this._streets || [];
-    const ok = S.length && this._floor === 'outdoor' && !(this._game && this._game.cam === 'first');
-    const rnd = () => (T.seed = (T.seed * 16807) % 2147483647) / 2147483647;
-    if (!T.drive) {
-      if (T.car) T.car.visible = false;
-      if (!ok) { T.nextAt = null; return 0; }
-      if (T.nextAt == null) T.nextAt = now + 10 + rnd() * 30;
-      if (now < T.nextAt) return Math.min(30000, (T.nextAt - now) * 1000 + 20);
-      if (!T.car) this._trafficCar();
-      const st = S[Math.floor(rnd() * S.length)], dir = rnd() < 0.5 ? 1 : -1;
-      const d = st.along === 'x' ? new THREE.Vector3(dir, 0, 0) : new THREE.Vector3(0, 0, dir);
-      const right = new THREE.Vector3(-d.z, 0, d.x), lane = Math.min(1.6, st.w / 4);
-      const from = new THREE.Vector3().setComponent(st.along === 'x' ? 0 : 2, dir > 0 ? st.lo : st.hi).setComponent(st.along === 'x' ? 2 : 0, st.mid);
-      from.addScaledVector(right, lane).setY(st.y);
-      T.drive = { t0: now, d, from, len: st.hi - st.lo, v: 11, st, ax: st.along === 'x' ? 'x' : 'z' };
-      T.paint.color.setHSL(rnd(), 0.15 + rnd() * 0.5, 0.18 + rnd() * 0.45);
-      T.car.rotation.set(0, Math.atan2(-d.z, d.x), 0);
-    }
-    const D = T.drive, t = now - D.t0;
-    if (!ok || t * D.v > D.len) { T.drive = null; T.nextAt = now + 40 + rnd() * 110; T.car.visible = false; this._invalidate(); return ok ? 1000 : 0; }
-    const n = 1 - THREE.MathUtils.smoothstep(this._day ?? 1, 0.15, 0.55);
-    T.front.emissiveIntensity = 0.3 + 2.7 * n;
-    T.back.emissiveIntensity = 0.3 + 1.7 * n;
-    T.beam.opacity = 0.35 * n;
-    T.car.children[T.car.children.length - 1].visible = n > 0.02;
-    T.car.position.copy(D.from).addScaledVector(D.d, t * D.v);
-    if (D.st.yAt) {                                   // up and down the street with the land, nose along its slope
-      const a = T.car.position[D.ax], sgn = D.d[D.ax];
-      T.car.position.y = D.st.yAt(a);
-      T.car.rotation.z = Math.atan((D.st.yAt(a + sgn) - D.st.yAt(a - sgn)) / 2);
-    }
-    T.car.visible = true;
-    this._invalidate();
-    return this._low ? 80 : 40;
-  }
+  _trafficFrame(now) { return trafficFrame(this._traffic, this._streets || [], now, { ...this._outsideView(), build: () => this._trafficCar() }); }
 
-  // New Year's fireworks (fireworks: false turns them off): from 23:40 on New Year's Eve to 00:40,
-  // after dark in the outside view, rockets go up round the house and burst in coloured spheres that
-  // sag and fade, most often round midnight. Up to five at once; drawn only while it lasts.
-  // _fireworks = true forces them (for tests).
+  // (_fireworks = true forces them, for tests)
   _fireworksFrame(now, w) {
-    const d = this._now(), m = d.getMonth(), mins = d.getHours() * 60 + d.getMinutes();
-    const tonight = this._fireworks || (m === 11 && d.getDate() === 31 && mins >= 23 * 60 + 40) || (m === 0 && d.getDate() === 1 && mins < 40);
-    const ok = tonight && this._floor === 'outdoor' && !(this._game && this._game.cam === 'first') && (this._day ?? 1) < 0.3 && w.fog < 0.6;
-    let F = this._fw;
-    if (!ok) {
-      if (F && F.live) { for (const b of F.pool) b.pts.visible = false; F.live = false; this._invalidate(); }
-      return 0;
-    }
-    if (!F) {
-      const dot = document.createElement('canvas');
-      dot.width = dot.height = 32;
-      const g = dot.getContext('2d'), grad = g.createRadialGradient(16, 16, 0, 16, 16, 16);
-      grad.addColorStop(0, 'rgba(255,255,255,1)'); grad.addColorStop(0.3, 'rgba(255,255,255,0.8)'); grad.addColorStop(1, 'rgba(255,255,255,0)');
-      g.fillStyle = grad; g.fillRect(0, 0, 32, 32);
-      const map = new THREE.CanvasTexture(dot), N = this._low ? 70 : 140;
-      F = this._fw = { pool: [], nextAt: 0, N, seed: 777 + Math.floor(Math.random() * 1e5) };
-      for (let i = 0; i < 5; i++) {
-        const geo = new THREE.BufferGeometry();
-        geo.setAttribute('position', new THREE.BufferAttribute(new Float32Array(N * 3), 3));
-        geo.setAttribute('color', new THREE.BufferAttribute(new Float32Array(N * 3), 3));
-        const pts = new THREE.Points(geo, new THREE.PointsMaterial({ size: 0.5, map, vertexColors: true, transparent: true, depthWrite: false, fog: false }));
-        pts.frustumCulled = false; pts.visible = false; pts.raycast = () => {}; pts.layers.set(1);
-        this._scene.add(pts);
-        F.pool.push({ pts, t0: -1 });
-      }
-    }
-    F.live = true;
-    const rnd = () => (F.seed = (F.seed * 16807) % 2147483647) / 2147483647, RISE = 1.1, LIFE = 2.8;
-    if (now >= F.nextAt) {                            // a new rocket, from behind the house as seen from here
-      const b = F.pool.find((x) => x.t0 < 0 || now - x.t0 > RISE + LIFE);
-      if (b) {
-        // the view looks steeply down, so there is no sky behind the house to fill: a spot in the upper half
-        // of the picture, as high above the ground (13-22 m) as the line of sight there allows
-        const cam = this._camera.position, c0 = this._site.center, G = this._site.ground(c0.x, c0.z);
-        const ray = new THREE.Vector3(rnd() * 1.6 - 0.8, 0.4 + rnd() * 0.45, 0.5).unproject(this._camera).sub(cam).normalize();
-        const want = G + 13 + rnd() * 9, t = ray.y < -0.05 && cam.y > want + 3 ? (want - cam.y) / ray.y : 45;   // (a low view, into the sky)
-        const p = cam.clone().addScaledVector(ray, t);
-        const gp = this._site.ground(p.x, p.z);        // launched from the ground under it
-        b.at = new THREE.Vector3(p.x, gp, p.z);
-        b.h = Math.max(8, p.y - gp);
-        b.size = 0.5 * Math.max(1, cam.distanceTo(p) / 28);   // far ones (in the sky of a low view) as bold as near ones
-        b.t0 = now;
-        b.v = [];
-        for (let i = 0; i < F.N; i++) {                // evenly round a sphere, a little ragged
-          const y = 1 - 2 * (i + 0.5) / F.N, r = Math.sqrt(1 - y * y), a = i * 2.39996, sp = 6.5 + rnd() * 1.5;
-          b.v.push(new THREE.Vector3(r * Math.cos(a), y, r * Math.sin(a)).multiplyScalar(sp));
-        }
-        const col = b.pts.geometry.attributes.color.array, h1 = rnd(), h2 = rnd() < 0.4 ? (h1 + 0.3 + rnd() * 0.4) % 1 : h1, cc = new THREE.Color();
-        for (let i = 0; i < F.N; i++) { cc.setHSL(i % 3 ? h1 : h2, 1, 0.58); col.set([cc.r, cc.g, cc.b], i * 3); }
-        b.pts.geometry.attributes.color.needsUpdate = true;
-      }
-      const near = Math.abs(d.getHours() * 60 + d.getMinutes() + d.getSeconds() / 60 - (d.getHours() ? 24 * 60 : 0)) < 8;   // within minutes of midnight
-      F.nextAt = now + (near ? 0.35 + rnd() * 0.9 : 1.2 + rnd() * 3.5);
-    }
-    for (const b of F.pool) {
-      const t = now - b.t0, pos = b.pts.geometry.attributes.position.array, g = b.pts.geometry;
-      if (b.t0 < 0 || t > RISE + LIFE) { b.pts.visible = false; continue; }
-      b.pts.visible = true;
-      if (t < RISE) {                                 // the rocket: one spark climbing, slowing
-        const k = t / RISE, y = b.at.y + b.h * (1 - (1 - k) * (1 - k));
-        pos[0] = b.at.x; pos[1] = y; pos[2] = b.at.z;
-        g.setDrawRange(0, 1);
-        b.pts.material.size = b.size * 0.35;           // a small spark, not a ball
-        b.pts.material.opacity = 0.9;
-      } else {
-        const te = t - RISE, sp = (1 - Math.exp(-2.2 * te)) / 2.2, fall = 1.4 * te * te;
-        for (let i = 0; i < F.N; i++) {
-          const v = b.v[i];
-          pos[i * 3] = b.at.x + v.x * sp; pos[i * 3 + 1] = b.at.y + b.h + v.y * sp - fall; pos[i * 3 + 2] = b.at.z + v.z * sp;
-        }
-        g.setDrawRange(0, F.N);
-        b.pts.material.size = b.size;
-        const k = te / LIFE;
-        b.pts.material.opacity = (1 - k * k) * (0.75 + 0.25 * Math.sin(te * 40 + b.h));   // they twinkle as they fade
-      }
-      g.attributes.position.needsUpdate = true;
-    }
-    this._invalidate();
-    return this._low ? 60 : 33;
+    return fireworksFrame(this._fw, now, w, this._now(), { ...this._outsideView(), force: this._fireworks, camera: this._camera, build: () => (this._fw = rocketPool(this._low, this._scene)) });
   }
 
-  _fliesFrame(now, w) {
-    const F = this._flies, h = this._hass, d = this._now(), cfg = (h && h.config) || {};
-    const m = (d.getMonth() + d.getDate() / 31 + (Number(cfg.latitude ?? this._site.latitude) < 0 ? 6 : 0)) % 12;
-    const f = cfg.unit_system && cfg.unit_system.temperature === '°F', c = Number.isFinite(w.temp) ? (f ? (w.temp - 32) / 1.8 : w.temp) : 20;
-    const k = (1 - smooth(0.05, 0.3, this._day ?? 1)) * smooth(4.6, 5.0, m) * (1 - smooth(7.8, 8.2, m)) * smooth(11, 13, c)
-            * (1 - Math.min(1, (w.rain + w.snow) * 4));
-    const on = this._floor === 'outdoor' && !(this._game && this._game.cam === 'first') && k > 0.01;
-    F.pts.visible = on;
-    if (!on) return false;
-    F.u.uT.value = now;
-    F.u.uK.value = k;
-    F.u.uScale.value = this._renderer.domElement.height / (2 * Math.tan(THREE.MathUtils.degToRad(this._camera.fov) / 2));
-    return true;
-  }
+  _fliesFrame(now, w) { return firefliesFrame(this._flies, now, w, { ...this._outsideView(), h: this._hass, d: this._now(), renderer: this._renderer, camera: this._camera }); }
 
-  _smokeFrame(now, w) {
-    const S = this._smoke, h = this._hass;
-    let on = this._floor === 'outdoor';
-    if (on && typeof S.opt === 'string') {
-      const st = h && h.states[S.opt];
-      on = !!st && !['off', 'unavailable', 'unknown', 'idle', 'standby', '0'].includes(st.state);
-    } else if (on) {
-      const f = h && h.config && h.config.unit_system && h.config.unit_system.temperature === '°F';
-      on = Number.isFinite(w.temp) && (f ? (w.temp - 32) / 1.8 : w.temp) < 5;
-    }
-    const day = this._day ?? 1, N = S.puffs.length, life = 7;
-    const drift = Math.min(w.ms, 9) * 0.22 + 0.15, dir = w.ms > 0.3 ? w.wind.clone().normalize() : new THREE.Vector2(0.5, 0.3);
-    S.puffs.forEach((sp, i) => {
-      sp.visible = on;
-      if (!on) return;
-      const t = THREE.MathUtils.euclideanModulo(now / life + i / N, 1), m = sp.material, k = sp.userData.k;
-      const rise = 2.6 * Math.sqrt(t) * (1 - Math.min(0.6, w.ms / 15)), side = drift * t * life * 0.35;
-      const wob = 0.12 * Math.sin(now * 0.9 + k * 20) * t;
-      sp.position.set(S.at.x + dir.x * side + wob, S.at.y + rise + 0.2 * t, S.at.z + dir.y * side - wob);
-      const sc = S.w * (0.7 + 3.0 * t) * (0.85 + 0.3 * k);
-      sp.scale.set(sc, sc, 1);
-      m.opacity = 0.45 * Math.min(1, t * 16) * (1 - t) * (1 - t) * (0.55 + 0.45 * day);
-      m.color.setRGB(0.86, 0.87, 0.88).multiplyScalar(0.25 + 0.75 * day);
-    });
-    return on;
-  }
+  _smokeFrame(now, w) { return smokeFrame(this._smoke, now, w, { ...this._outsideView(), h: this._hass }); }
 
   // A rainbow: sun and rain at once (a shower, by the weather's own cloud cover), or just after the rain,
   // with the sun low enough that the bow (42 degrees round the point opposite it) is above the horizon.
@@ -4788,33 +3293,7 @@ void main() {
       if (k <= 0 || this._snowmanNone) return;
       const at = this._snowmanSpot();
       if (!at) { this._snowmanNone = true; return; }
-      const g = new THREE.Group(), white = new THREE.MeshStandardMaterial({ color: 0xf4f7fa, roughness: 0.95 });
-      const coal = new THREE.MeshStandardMaterial({ color: 0x1b1b1d, roughness: 0.7 });
-      const wood = new THREE.MeshStandardMaterial({ color: 0x5a3c22, roughness: 0.9 });
-      let y = 0;
-      for (const r of [0.34, 0.25, 0.18]) {
-        const b = new THREE.Mesh(new THREE.SphereGeometry(r, 24, 16), white);
-        b.position.y = y + r * 0.92; y += r * 1.75; g.add(b);
-      }
-      const head = g.children[2].position.y;
-      const nose = new THREE.Mesh(new THREE.ConeGeometry(0.035, 0.17, 10), new THREE.MeshStandardMaterial({ color: 0xe8741c, roughness: 0.6 }));
-      nose.rotation.x = Math.PI / 2; nose.position.set(0, head, 0.24); g.add(nose);
-      for (const sx of [-1, 1]) {
-        const e = new THREE.Mesh(new THREE.SphereGeometry(0.022, 8, 6), coal);
-        e.position.set(sx * 0.065, head + 0.06, 0.155); g.add(e);
-        const arm = new THREE.Mesh(new THREE.CylinderGeometry(0.012, 0.018, 0.5, 6), wood);
-        arm.position.set(sx * 0.42, g.children[1].position.y + 0.08, 0); arm.rotation.z = sx * -1.05; g.add(arm);
-      }
-      for (let i = 0; i < 3; i++) {
-        const b = new THREE.Mesh(new THREE.SphereGeometry(0.02, 8, 6), coal);
-        b.position.set(0, g.children[1].position.y + 0.12 - i * 0.11, 0.245 - Math.abs(i - 1) * 0.008); g.add(b);
-      }
-      const hat = new THREE.Group();
-      hat.add(new THREE.Mesh(new THREE.CylinderGeometry(0.17, 0.17, 0.02, 20), coal));
-      const top = new THREE.Mesh(new THREE.CylinderGeometry(0.11, 0.12, 0.18, 20), coal); top.position.y = 0.09; hat.add(top);
-      hat.position.y = head + 0.14; hat.rotation.z = 0.12; g.add(hat);
-      // on the garden's layer: the exploded view, which floats the floors in the sky, leaves it out
-      g.traverse((m) => { m.layers.set(1); if (m.isMesh) { m.castShadow = m.receiveShadow = true; m.raycast = () => {}; } });
+      const g = snowmanFigure();
       g.position.copy(at.p); g.rotation.y = at.face;
       this._scene.add(g);
       this._snowmanNode = g;
@@ -4826,54 +3305,8 @@ void main() {
   }
 
   _snowmanSpot() {
-    const fp = this._site.footprint, G = this._site.ground;
-    // seen from the usual outside view (not wherever the camera is now: a close-up, the game ...)
-    const vc = this._camera.clone(), o0 = this._site.outdoor || this._site.center;
-    const tgt = new THREE.Vector3(o0.x, G(o0.x, o0.z) + 0.2, o0.z);
-    vc.position.copy(tgt).addScaledVector(this._viewDir(), 52);
-    vc.lookAt(tgt);
-    vc.updateMatrixWorld(true);
-    const cam = vc.position;
-    const cx = (fp.x0 + fp.x1) / 2, cz = (fp.z0 + fp.z1) / 2, hx = (fp.x1 - fp.x0) / 2, hz = (fp.z1 - fp.z0) / 2;
-    const kindOf = (mat) => {
-      const gr = this._ground.find((x) => x.flat === mat);
-      const m = gr ? gr.lit : mat, s = this._groundMats.find((x) => x.m === m);
-      return s ? s.kind : null;
-    };
-    const ray = new THREE.Raycaster(), down = new THREE.Vector3(0, -1, 0), o = new THREE.Vector3();
-    const targets = [this._model, ...this._ground.map((g) => g.mesh).filter((m) => !this._isUnder(m, this._model))];
-    const grassAt = (x, z) => {
-      const gy = G(x, z);
-      ray.set(o.set(x, gy + 30, z), down);
-      const hits = [];
-      // (the mesh's own test: picking is switched off on many of them)
-      for (const t of targets) t.traverse((m) => { if (m.isMesh && m !== this._snowmanNode) THREE.Mesh.prototype.raycast.call(m, ray, hits); });
-      hits.sort((p, q) => p.distance - q.distance);
-      const h = hits[0];
-      return !!h && Math.abs(h.point.y - gy) < 0.25 && kindOf(h.object.material) === 'grass';
-    };
-    let best = null;
-    for (let a = 0; a < 32; a++) {
-      const t = (a / 32) * Math.PI * 2, dx = Math.sin(t), dz = Math.cos(t);
-      for (const d of [2.5, 3.5, 4.5, 5.5, 7]) {
-        // out from the walls along this direction (the footprint treated as an ellipse round its box)
-        const x = cx + dx * (hx + d), z = cz + dz * (hz + d);
-        if (!grassAt(x, z)) continue;
-        let ok = true, lo = Infinity, hi = -Infinity;   // grass all round, and level enough to stand on (under about 15 %)
-        for (let i = 0; i < 8 && ok; i++) {
-          const qx = x + Math.sin(i * 0.785) * 0.8, qz = z + Math.cos(i * 0.785) * 0.8, qy = G(qx, qz);
-          lo = Math.min(lo, qy); hi = Math.max(hi, qy);
-          ok = grassAt(qx, qz) && hi - lo < 0.25;
-        }
-        if (!ok) continue;
-        // well inside the picture (else the nearest spot is often at the bottom edge, cut off), then the nearest
-        const gy = G(x, z), sp = new THREE.Vector3(x, gy + 0.6, z).project(vc), inside = Math.abs(sp.x) < 0.7 && sp.y > -0.6 && sp.y < 0.6 && sp.z < 1;
-        const dist = Math.hypot(x - cam.x, z - cam.z) + (inside ? 0 : 1000);
-        if (!best || dist < best.dist) best = { p: new THREE.Vector3(x, gy, z), dist, face: Math.atan2(cam.x - x, cam.z - z) };
-        break;
-      }
-    }
-    return best;
+    return snowmanSpot({ site: this._site, camera: this._camera, viewDir: this._viewDir(), ground: this._ground, groundMats: this._groundMats, model: this._model,
+      isUnder: (o, root) => this._isUnder(o, root), snowman: this._snowmanNode });
   }
 
   // The northern lights: far enough north (or south), on a clear night in the dark half of the year,
@@ -5042,66 +3475,11 @@ void main() {
     return next;
   }
 
-  // A lightning bolt for a flash (lightning: false: the flashes only): a jagged glowing ribbon with a branch, from the
-  // clouds to the ground in the upper part of the view, turned to face the camera. A new one each flash.
+  // A new bolt for a flash (lightning.ts)
   _newBolt() {
-    const cam = this._camera, t = this._controls.target, rnd = (a, b) => a + Math.random() * (b - a);
-    const fwd = new THREE.Vector3().subVectors(t, cam.position).setY(0).normalize(), side = new THREE.Vector3(-fwd.z, 0, fwd.x);
-    // its foot: where a point of the view meets the ground, on the lawn (within 40 m of the house: further off there is
-    // no ground, and a foot out there seemed to stop in mid-air at the horizon); its top: where the line through the top of the view is
-    // 25 m up, so it strikes from above the view (a low view looking up: straight above); and a branch to one side.
-    // Up to 24 tries for one that stays off the house on the screen (from above, a bolt in front of it seemed to
-    // strike the roof), else the last.
-    const ray = this._boltRay || (this._boltRay = new THREE.Raycaster()), q = new THREE.Vector3(), tt = new THREE.Vector3(), sp = new THREE.Vector3();
-    const c0 = this._site.center, gy = this._site.ground(c0.x, c0.z), fp = this._site.footprint;   // (the foot then drops onto the ground)
-    const ground = new THREE.Plane(new THREE.Vector3(0, 1, 0), -gy), sky = new THREE.Plane(new THREE.Vector3(0, 1, 0), -(gy + 25));
+    const ray = this._boltRay || (this._boltRay = new THREE.Raycaster());
     const roof = this._boltRoof ?? (this._boltRoof = new THREE.Box3().setFromObject(this._model).max.y);
-    const scr = new THREE.Box2();                       // the house's box on the screen, a little larger
-    for (const x of [fp.x0 - 0.5, fp.x1 + 0.5]) for (const z of [fp.z0 - 0.5, fp.z1 + 0.5]) for (const y of [gy, roof + 0.5]) {
-      sp.set(x, y, z).project(cam); scr.expandByPoint(new THREE.Vector2(sp.x, sp.y));
-    }
-    const onHouse = (a, b) => { for (let i = 0; i <= 16; i++) { sp.lerpVectors(a, b, i / 16).project(cam); if (sp.z < 1 && scr.containsPoint(new THREE.Vector2(sp.x, sp.y))) return true; } return false; };
-    const strand = (a, b, n, jit) => { const pts = []; for (let i = 0; i <= n; i++) { const p = a.clone().lerp(b, i / n); if (i && i < n) p.add(new THREE.Vector3(rnd(-jit, jit), rnd(-jit, jit) * 0.4, rnd(-jit, jit))); pts.push(p); } return pts; };
-    let strands = null, front = null;
-    const c = this._site.center, cd = cam.position.distanceTo(new THREE.Vector3(c.x, gy, c.z));
-    for (let i = 0; i < 24; i++) {
-      let x = rnd(-0.85, 0.85);
-      ray.setFromCamera(new THREE.Vector2(x, rnd(-0.3, 0.6)), cam);
-      if (!ray.ray.intersectPlane(ground, q) || Math.hypot(q.x - c.x, q.z - c.z) > 40) {
-        // that point of the view is beyond the lawn (a low view): a spot on the lawn round the house instead
-        const a = rnd(0, Math.PI * 2), r = rnd(12, 38);
-        q.set(c.x + Math.cos(a) * r, gy, c.z + Math.sin(a) * r);
-        sp.copy(q).project(cam);
-        if (sp.z > 1 || Math.abs(sp.x) > 0.9 || sp.y < -0.9 || sp.y > 0.7) continue;
-        x = sp.x;
-      }
-      q.y = this._site.ground(q.x, q.z);
-      ray.setFromCamera(new THREE.Vector2(x + rnd(-0.2, 0.2), 1.1), cam);
-      if (!ray.ray.intersectPlane(sky, tt) || tt.distanceTo(q) > 60) tt.copy(q).addScaledVector(side, rnd(-6, 6)).setY(gy + 28);
-      const main = strand(tt, q, 14, 1.4), from = main[4 + Math.floor(rnd(0, 4))];
-      const end = from.clone().addScaledVector(side, rnd(-1, 1) > 0 ? 6 : -6).setY(from.y - rnd(6, 10));
-      strands = [[main, 0.0018], [strand(from, end, 6, 1.0), 0.001]];   // width per metre away: as thin on the screen near the eye as far off
-      if (!onHouse(tt, q) && !onHouse(from, end)) { front = null; break; }
-      if (!front && cam.position.distanceTo(q) < cd) front = strands;   // none clear yet: one in front of the house beats one behind it
-    }
-    if (front) strands = front;
-    if (!strands) {                                     // no spot of the lawn in view: straight down beyond the house
-      q.copy(t).addScaledVector(fwd, 25); q.y = this._site.ground(q.x, q.z); tt.copy(q).setY(q.y + 28);
-      strands = [[strand(tt, q, 14, 1.4), 0.0018]];
-    }
-    const pos = [], idx = [], v = new THREE.Vector3(), d = new THREE.Vector3(), sd = new THREE.Vector3();
-    for (const [pts, wdt] of strands) {
-      const base = pos.length / 3;
-      pts.forEach((p, i) => {
-        d.subVectors(pts[Math.min(i + 1, pts.length - 1)], pts[Math.max(i - 1, 0)]).normalize();
-        sd.crossVectors(d, v.subVectors(cam.position, p)).normalize().multiplyScalar(wdt * p.distanceTo(cam.position) * (1 - 0.5 * i / pts.length));
-        pos.push(p.x - sd.x, p.y - sd.y, p.z - sd.z, p.x + sd.x, p.y + sd.y, p.z + sd.z);
-        if (i) { const q = base + i * 2; idx.push(q - 2, q - 1, q, q - 1, q + 1, q); }
-      });
-    }
-    const g = new THREE.BufferGeometry();
-    g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
-    g.setIndex(idx);
+    const g = boltGeometry(this._camera, this._controls.target, this._site, roof, ray);
     if (!this._bolt) {
       this._bolt = new THREE.Mesh(g, new THREE.MeshBasicMaterial({ name: 'house3d lightning', color: 0xe8eeff, transparent: true, depthWrite: false,
                                                                     blending: THREE.AdditiveBlending, side: THREE.DoubleSide, fog: false }));
@@ -5775,160 +4153,23 @@ void main() {
   }
 
   // ---------------------------------------------------------------- game
-  // Game mode ("Spelläge"): a small figure walks around the house and garden. The walkable map
-  // is worked out from the model itself, per floor: a 10 cm grid with the height of the floor
-  // (or deck, step, ground) in each cell, and whether something stands in the way there.
+  // The walkable map (nav-map.ts), made once per floor
   _buildNav(key) {
     this._nav = this._nav || {};
-    if (this._nav[key]) return this._nav[key];
-    const f = this._floors[key], C = 0.1, TOL = 0.071;
-    f.node.updateMatrixWorld(true);
-    const inv = new THREE.Matrix4().copy(f.node.matrixWorld).invert(), m = new THREE.Matrix4(), v = new THREE.Vector3();
-    const tris = [];
-    // the stairs up from the floor below end on this floor, so they are walked on here too (#586)
-    const below = Object.keys(this._floors).filter((k) => this._floors[k].of === f.of && this._floors[k].z < f.z - 1)
-      .sort((a, b) => this._floors[b].z - this._floors[a].z)[0];
-    let x0 = Infinity, x1 = -Infinity, z0 = Infinity, z1 = -Infinity;
-    for (const src of this._navSrc) {
-      const up = src.floor === below && src.stairs;
-      if (src.floor !== key && !up) continue;
-      const own = up ? new THREE.Matrix4().copy(this._floors[below].node.matrixWorld).invert() : inv;
-      const pos = src.mesh.geometry.attributes.position, idx = src.mesh.geometry.index, n = idx ? idx.count : pos.count;
-      const a = new Float32Array(n * 3);
-      m.multiplyMatrices(own, src.mesh.matrixWorld);
-      for (let i = 0; i < n; i++) {
-        v.fromBufferAttribute(pos, idx ? idx.getX(i) : i).applyMatrix4(m);
-        a[i * 3] = v.x; a[i * 3 + 1] = v.y; a[i * 3 + 2] = v.z;
-        if (v.x < x0) x0 = v.x; if (v.x > x1) x1 = v.x; if (v.z < z0) z0 = v.z; if (v.z > z1) z1 = v.z;
-      }
-      tris.push({ a, stairs: src.stairs, wall: src.wall, cap: src.above ? Infinity : src.stairs ? f.z + 1.3 : f.z + 0.12 });
-    }
-    const P = this._site.plot;
-    x0 = Math.max(x0, P.x0); x1 = Math.min(x1, P.x1); z0 = Math.max(z0, P.z0); z1 = Math.min(z1, P.z1);
-    const w = Math.ceil((x1 - x0) / C), h = Math.ceil((z1 - z0) / C), cap = f.z + 0.12;
-    const H = new Float32Array(w * h).fill(-1e9), hit = new Uint8Array(w * h);
-    // every cell a triangle covers (seen from above), with the triangle's height there
-    const each = (a, o, fn) => {
-      const ax = a[o], ay = a[o + 1], az = a[o + 2], bx = a[o + 3], by = a[o + 4], bz = a[o + 5], cx = a[o + 6], cy = a[o + 7], cz = a[o + 8];
-      const i0 = Math.max(0, Math.floor((Math.min(ax, bx, cx) - TOL - x0) / C)), i1 = Math.min(w - 1, Math.floor((Math.max(ax, bx, cx) + TOL - x0) / C));
-      const j0 = Math.max(0, Math.floor((Math.min(az, bz, cz) - TOL - z0) / C)), j1 = Math.min(h - 1, Math.floor((Math.max(az, bz, cz) + TOL - z0) / C));
-      if (i1 < i0 || j1 < j0) return;
-      const nx = (by - ay) * (cz - az) - (bz - az) * (cy - ay), ny = (bz - az) * (cx - ax) - (bx - ax) * (cz - az), nz = (bx - ax) * (cy - ay) - (by - ay) * (cx - ax);
-      const up = ny > 0.5 * Math.hypot(nx, ny, nz) && ny > 1e-9;         // a surface to stand on
-      const lo = Math.min(ay, by, cy), hi = Math.max(ay, by, cy);
-      const seg = (px, pz, ux, uz, wx, wz) => {            // squared distance from a point to a segment
-        const dx = wx - ux, dz = wz - uz, l = dx * dx + dz * dz, t = l ? Math.max(0, Math.min(1, ((px - ux) * dx + (pz - uz) * dz) / l)) : 0;
-        return (px - ux - t * dx) ** 2 + (pz - uz - t * dz) ** 2;
-      };
-      for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) {
-        const px = x0 + (i + 0.5) * C, pz = z0 + (j + 0.5) * C;
-        const d1 = (bx - ax) * (pz - az) - (bz - az) * (px - ax), d2 = (cx - bx) * (pz - bz) - (cz - bz) * (px - bx), d3 = (ax - cx) * (pz - cz) - (az - cz) * (px - cx);
-        const inside = (d1 >= 0 && d2 >= 0 && d3 >= 0) || (d1 <= 0 && d2 <= 0 && d3 <= 0);
-        if (!inside && Math.min(seg(px, pz, ax, az, bx, bz), seg(px, pz, bx, bz, cx, cz), seg(px, pz, cx, cz, ax, az)) > TOL * TOL) continue;
-        if (up) { const y = Math.max(lo, Math.min(hi, ay - (nx * (px - ax) + nz * (pz - az)) / ny)); fn(j * w + i, y, y, true); }
-        else fn(j * w + i, lo, hi, false);
-      }
-    };
-    // Stairs win over whatever floor or ground lies above or below them (they pass through it)
-    const onStairs = new Uint8Array(w * h);
-    for (const { a, cap: c, stairs } of tris) if (stairs) for (let o = 0; o < a.length; o += 9) each(a, o, (k, lo, hi, up) => { if (up && lo <= c && lo > H[k]) { H[k] = lo; onStairs[k] = 1; } });
-    for (const { a, cap: c, stairs } of tris) if (!stairs) for (let o = 0; o < a.length; o += 9) each(a, o, (k, lo, hi, up) => { if (up && !onStairs[k] && lo <= c && lo > H[k]) H[k] = lo; });
-    const solid = new Uint8Array(w * h);                  // where a wall stands, floor under it or not (#586)
-    for (const { a, wall } of tris) if (wall) for (let o = 0; o < a.length; o += 9) each(a, o, (k, lo) => { if (lo < f.z + 1.0) solid[k] = 1; });
-    for (const { a, stairs } of tris) for (let o = 0; o < a.length; o += 9) each(a, o, (k, lo, hi, up) => {
-      if (up && !stairs && onStairs[k]) return;
-      if (hi > H[k] + 0.3 && lo < H[k] + 1.0) hit[k] = 1;
-    });
-    // keep the figure's body (radius 0.2 m) clear of everything
-    const block = new Uint8Array(w * h);
-    for (let j = 0; j < h; j++) for (let i = 0; i < w; i++) {
-      const k = j * w + i;
-      if (H[k] < -1e8) { block[k] = 1; continue; }
-      if (!hit[k]) continue;
-      for (let dj = -2; dj <= 2; dj++) for (let di = -2; di <= 2; di++) {
-        const ii = i + di, jj = j + dj;
-        if (di * di + dj * dj <= 5 && ii >= 0 && jj >= 0 && ii < w && jj < h) block[jj * w + ii] = 1;
-      }
-    }
-    return (this._nav[key] = { x0, z0, w, h, C, H, block, solid, cap, inv });
+    return (this._nav[key] ||= buildNav(key, this._floors, this._navSrc, this._site));
   }
 
-  // The height to stand at in (x, z), or null where the figure can't go from height `from`
-  _navAt(nav, x, z, from, step = 0.3) {
-    const i = Math.floor((x - nav.x0) / nav.C), j = Math.floor((z - nav.z0) / nav.C);
-    if (i < 0 || j < 0 || i >= nav.w || j >= nav.h) return null;
-    const k = j * nav.w + i;
-    if (nav.block[k]) return null;
-    // the snowman, built after the map: a round obstacle on the ground where it stands
-    const sm = this._snowmanNode;
-    if (sm && sm.visible) {
-      if (nav.smAt !== sm) { nav.smAt = sm; nav.sm = sm.position.clone().applyMatrix4(nav.inv); }
-      if (Math.hypot(x - nav.sm.x, z - nav.sm.z) < 0.55 && Math.abs(nav.H[k] - nav.sm.y) < 0.5) return null;
-    }
-    return from != null && Math.abs(nav.H[k] - from) > step ? null : nav.H[k];
-  }
-
-  // The free cell nearest to a point (three.js x/z) at about the floor's own level
-  _navSpawn(nav, x, z, level) {
-    for (let r = 0; r < 60; r++) for (let dj = -r; dj <= r; dj++) for (let di = -r; di <= r; di++) {
-      if (Math.max(Math.abs(di), Math.abs(dj)) !== r) continue;
-      const px = x + di * nav.C, pz = z + dj * nav.C, y = this._navAt(nav, px, pz, level);
-      if (y != null) return { x: px, z: pz, y };
-    }
-    return { x, z, y: level };
-  }
+  _navAt(nav, x, z, from, step = 0.3) { return navAt(nav, x, z, from, step, this._snowmanNode); }
+  _navSpawn(nav, x, z, level) { return navSpawn(nav, x, z, level, this._snowmanNode); }
 
   _navDebug(key) {                                     // preview: the walkable map as an overlay
-    const nav = this._buildNav(key), data = new Uint8Array(nav.w * nav.h * 4);
-    // green: reachable on foot from the floor's starting point; yellow: free but cut off; red: blocked
-    const room = this._hallOn(key);
+    const nav = this._buildNav(key), room = this._hallOn(key);
     const c = room ? b2t(room.center) : this._site.center, s = this._navSpawn(nav, c.x, c.z, this._floors[key].z);
-    const seen = new Uint8Array(nav.w * nav.h), start = Math.floor((s.z - nav.z0) / nav.C) * nav.w + Math.floor((s.x - nav.x0) / nav.C), queue = [start];
-    seen[start] = 1;
-    while (queue.length) {
-      const k = queue.pop(), i = k % nav.w;
-      for (const n of [k - 1, k + 1, k - nav.w, k + nav.w]) {
-        if (n < 0 || n >= seen.length || seen[n] || nav.block[n] || Math.abs((n % nav.w) - i) > 1 || Math.abs(nav.H[n] - nav.H[k]) > 0.3) continue;
-        seen[n] = 1; queue.push(n);
-      }
-    }
-    for (let k = 0; k < nav.w * nav.h; k++) data.set(nav.block[k] ? [255, 40, 40, 150] : seen[k] ? [40, 255, 90, 110] : [255, 230, 40, 170], k * 4);
-    const tex = new THREE.DataTexture(data, nav.w, nav.h);
-    tex.magFilter = THREE.NearestFilter; tex.needsUpdate = true;
-    const g = new THREE.BufferGeometry(), y = nav.cap + 0.05, X1 = nav.x0 + nav.w * nav.C, Z1 = nav.z0 + nav.h * nav.C;
-    g.setAttribute('position', new THREE.BufferAttribute(new Float32Array([nav.x0, y, nav.z0, X1, y, nav.z0, X1, y, Z1, nav.x0, y, Z1]), 3));
-    g.setAttribute('uv', new THREE.BufferAttribute(new Float32Array([0, 0, 1, 0, 1, 1, 0, 1]), 2));
-    g.setIndex([0, 2, 1, 0, 3, 2]);
-    const mesh = new THREE.Mesh(g, new THREE.MeshBasicMaterial({ map: tex, transparent: true, depthTest: false, side: THREE.DoubleSide }));
-    mesh.renderOrder = 9;
-    this._floors[key].node.add(mesh);
+    this._floors[key].node.add(navOverlay(nav, s));
     this._invalidate();
   }
 
-  _makeFigure(shirt, ghost) {
-    const M = (c) => this._low ? new THREE.MeshLambertMaterial({ color: c }) : new THREE.MeshStandardMaterial({ color: c, roughness: 0.75 });
-    const g = new THREE.Group(), part = (geo, mat, x, y, z) => { const o = new THREE.Mesh(geo, mat); o.position.set(x, y, z); o.castShadow = true; g.add(o); return o; };
-    const skin = M(0xf1c7a1), dark = M(0x2b2d33);
-    part(new THREE.CapsuleGeometry(0.17, 0.3, 6, 16), M(shirt), 0, 0.47, 0);
-    part(new THREE.SphereGeometry(0.2, 20, 14), skin, 0, 0.95, 0);
-    part(new THREE.SphereGeometry(0.21, 20, 10, 0, Math.PI * 2, 0, Math.PI * 0.5), M(0x5a3b24), 0, 0.97, -0.02).rotation.x = -0.25;   // hair
-    for (const s of [-1, 1]) part(new THREE.SphereGeometry(0.028, 8, 6), dark, 0.075 * s, 0.97, 0.185);                            // eyes
-    g.userData.feet = [-1, 1].map((s) => { const o = part(new THREE.SphereGeometry(0.085, 12, 8), dark, 0.09 * s, 0.07, 0.03); o.scale.set(1, 0.7, 1.5); return o; });
-    g.userData.arms = [-1, 1].map((s) => part(new THREE.SphereGeometry(0.065, 10, 8), skin, 0.2 * s, 0.5, 0));
-    const blob = new THREE.Mesh(new THREE.CircleGeometry(0.26, 24).rotateX(-Math.PI / 2),
-      new THREE.MeshBasicMaterial({ color: 0x000000, transparent: true, opacity: 0.28, depthWrite: false }));
-    blob.position.y = 0.015; blob.renderOrder = 2;
-    if (ghost) {                                        // the figure you steer shows faintly through whatever hides it
-      const see = new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.24, depthTest: false, depthWrite: false });
-      for (const o of [...g.children]) {
-        const c = new THREE.Mesh(o.geometry, see);
-        c.renderOrder = 8;
-        o.add(c);
-      }
-    }
-    g.add(blob);
-    return g;
-  }
+  _makeFigure(shirt, ghost) { return makeFigure(shirt, ghost, this._low); }
 
   _setGame(on, keepView) {
     on = !!on;
@@ -6208,133 +4449,20 @@ void main() {
     }
   }
 
-  // A blurred dark ellipse under the lowest floor (its child, so it moves down with it as the view opens)
   _makeStackShadow() {
     const ks = this._explodeOrder(), low = this._floors[ks[0]];
     if (!low) return;
     const place = (low.of && this._buildingPlace(low.of)) || {};
-    const F = (place.own || place).F || this._site.footprint, w = (F.x1 - F.x0) * 1.7, d = (F.z1 - F.z0) * 1.7;
-    const cv = document.createElement('canvas');
-    cv.width = cv.height = 128;
-    const cx = cv.getContext('2d'), g = cx.createRadialGradient(64, 64, 8, 64, 64, 64);
-    g.addColorStop(0, 'rgba(0,0,0,0.55)'); g.addColorStop(0.55, 'rgba(0,0,0,0.28)'); g.addColorStop(1, 'rgba(0,0,0,0)');
-    cx.fillStyle = g;
-    cx.fillRect(0, 0, 128, 128);
-    const m = new THREE.Mesh(new THREE.PlaneGeometry(w, d).rotateX(-Math.PI / 2),
-      new THREE.MeshBasicMaterial({ map: new THREE.CanvasTexture(cv), transparent: true, depthWrite: false }));
-    const mid = toSite(place.frame, [(F.x0 + F.x1) / 2, -(F.z0 + F.z1) / 2]);
-    m.position.set(mid[0], low.z - 0.9, -mid[1]);
-    if (place.frame) m.rotation.y = THREE.MathUtils.degToRad(place.frame.rot);
-    m.renderOrder = -1;
-    m.raycast = () => {};
-    m.visible = false;
-    low.node.add(m);
-    this._stackShadow = m;
+    this._stackShadow = stackShadow(low, place, this._site.footprint);
+    low.node.add(this._stackShadow);
   }
 
-  // The soil round a floor whose cut lies below the ground (a basement), cut at the same height as its
-  // walls: a block 3 m wider than the floor with a hole of the floor's own shape (from its outer walls),
-  // so the basement is seen in the earth rather than hanging in the sky. Made the first time it is needed.
+  // The soil round a floor whose cut lies below the ground (soil.ts). Made the first time it is needed.
   _soilFor(k) {
     this._soil = this._soil || {};
     if (k in this._soil) return this._soil[k];
-    const f = this._floors[k], ws = ((this._twin || {}).walls || {})[k] || [];
-    const rs = ws.filter((w) => w.outer).map((w) => w.rect);
-    if (!f || !rs.length) return (this._soil[k] = null);
-    const S = 0.1, M = 3;
-    const x0 = Math.min(...rs.map((r) => r[0])) - M, y0 = Math.min(...rs.map((r) => r[1])) - M;
-    const x1 = Math.max(...rs.map((r) => r[2])) + M, y1 = Math.max(...rs.map((r) => r[3])) + M;
-    // on sloping ground (#159) the floor is underground if the ground round it rises above its cut anywhere
-    // (in the building's own metres; a building with a place of its own is turned onto the site at the end, #603)
-    const at = this._site.ground, T = this._site.terrain;
-    const G = !f.frame ? at : (x, z) => { const q = toSite(f.frame, [x, -z]); return at(q[0], -q[1]); };
-    let hi = this._site.grade;
-    if (T) { hi = -Infinity; for (let y = y0; y <= y1 + 1e-6; y += 0.5) for (let x = x0; x <= x1 + 1e-6; x += 0.5) hi = Math.max(hi, G(x, -y)); }
-    if (f.z + CUT.h > hi - 0.1) return (this._soil[k] = null);
-    const plan = houseOutline({ walls: { [k]: ws } }, this._site, 0, k);
-    const nx = Math.round((x1 - x0) / S), ny = Math.round((y1 - y0) / S);
-    const hole = (i, j) => i >= 0 && j >= 0 && i < nx && j < ny && plan.inside(x0 + (i + 0.5) * S, y0 + (j + 0.5) * S);
-    // soil: outside the walls, and one cell into them, so no gap opens at their outer face (the cap hides it)
-    const soil = (i, j) => !hole(i, j) || !hole(i - 1, j) || !hole(i + 1, j) || !hole(i, j - 1) || !hole(i, j + 1);
-    const top = f.z + CUT.h - 0.012, bot = f.z - 0.4, pos = [], nor = [], col = [];
-    const quad = (a, b, c, d, n, k2) => {
-      for (const v of [a, b, c, a, c, d]) { pos.push(...v); nor.push(...n); col.push(k2, k2, k2); }
-    };
-    // on sloping ground the top follows the ground where it lies below the cut (a walk-out side), down to the floor
-    const hAt = !T ? null : (x, z) => Math.min(top, Math.max(f.z + 0.02, G(x, z) - 0.012));
-    if (T) {
-      const H = [];                                     // the corners' heights
-      for (let j = 0; j <= ny; j++) for (let i = 0; i <= nx; i++) H.push(hAt(x0 + i * S, -(y0 + j * S)));
-      const h = (i, j) => H[j * (nx + 1) + i];
-      for (let j = 0; j < ny; j++) for (let i = 0; i < nx; i++) {
-        if (!soil(i, j)) continue;
-        const xa = x0 + i * S, xb = xa + S, za = -(y0 + j * S), zb = za - S;
-        // (a sloping cell's normal is near enough straight up for soil seen from above)
-        quad([xa, h(i, j), za], [xb, h(i + 1, j), za], [xb, h(i + 1, j + 1), zb], [xa, h(i, j + 1), zb], [0, 1, 0], 1);
-      }
-      const X0 = x0, Z1 = -y0;                          // the sides, darker, up to the top along each edge
-      for (let i = 0; i < nx; i++) {
-        const xa = X0 + i * S, xb = xa + S;
-        quad([xa, bot, Z1], [xb, bot, Z1], [xb, h(i + 1, 0), Z1], [xa, h(i, 0), Z1], [0, 0, 1], 0.7);
-        const Z0 = -(y0 + ny * S);
-        quad([xb, bot, Z0], [xa, bot, Z0], [xa, h(i, ny), Z0], [xb, h(i + 1, ny), Z0], [0, 0, -1], 0.7);
-      }
-      for (let j = 0; j < ny; j++) {
-        const za = -(y0 + j * S), zb = za - S, X1 = x0 + nx * S;
-        quad([X1, bot, za], [X1, bot, zb], [X1, h(nx, j + 1), zb], [X1, h(nx, j), za], [1, 0, 0], 0.7);
-        quad([X0, bot, zb], [X0, bot, za], [X0, h(0, j), za], [X0, h(0, j + 1), zb], [-1, 0, 0], 0.7);
-      }
-    }
-    for (let j = 0; j < ny && !T; j++) {                 // the top, in runs along each row
-      for (let i = 0; i < nx;) {
-        if (!soil(i, j)) { i++; continue; }
-        let e = i;
-        while (e < nx && soil(e, j)) e++;
-        const xa = x0 + i * S, xb = x0 + e * S, za = -(y0 + j * S), zb = -(y0 + (j + 1) * S);
-        quad([xa, top, za], [xb, top, za], [xb, top, zb], [xa, top, zb], [0, 1, 0], 1);
-        i = e;
-      }
-    }
-    const X0 = x0, X1 = x0 + nx * S, Z0 = -(y0 + ny * S), Z1 = -y0;   // the block's sides, darker
-    if (!T) {
-      quad([X0, bot, Z1], [X1, bot, Z1], [X1, top, Z1], [X0, top, Z1], [0, 0, 1], 0.7);
-      quad([X1, bot, Z0], [X0, bot, Z0], [X0, top, Z0], [X1, top, Z0], [0, 0, -1], 0.7);
-      quad([X1, bot, Z1], [X1, bot, Z0], [X1, top, Z0], [X1, top, Z1], [1, 0, 0], 0.7);
-      quad([X0, bot, Z0], [X0, bot, Z1], [X0, top, Z1], [X0, top, Z0], [-1, 0, 0], 0.7);
-    }
-    const g = new THREE.BufferGeometry();
-    g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
-    g.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3));
-    g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
-    const uv = [];
-    for (let i = 0; i < pos.length; i += 3) uv.push(pos[i] / 1.5 + pos[i + 1] / 1.5, pos[i + 2] / 1.5 + pos[i + 1] / 1.5);
-    g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
-    // speckled earth: a small canvas of grains, repeated
-    const cv = document.createElement('canvas');
-    cv.width = cv.height = 256;
-    const cx = cv.getContext('2d');
-    cx.fillStyle = '#6a5542';
-    cx.fillRect(0, 0, 256, 256);
-    let seed = 7;
-    const rnd = () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
-    for (let n = 0; n < 4000; n++) {
-      const l = 30 + rnd() * 70;
-      cx.fillStyle = `hsl(${24 + rnd() * 14}, ${18 + rnd() * 20}%, ${l * 0.45}%)`;
-      cx.fillRect(rnd() * 256, rnd() * 256, 1 + rnd() * 2.5, 1 + rnd() * 2);
-    }
-    const tex = new THREE.CanvasTexture(cv);
-    tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
-    tex.colorSpace = THREE.SRGBColorSpace;
-    tex.anisotropy = 4;
-    const m = new THREE.Mesh(g, new THREE.MeshStandardMaterial({ map: tex, vertexColors: true, roughness: 1,
-      // at night it glows faintly in its own colour, like the unlit night lawn, or the basement sits in a black hole
-      emissive: 0xffffff, emissiveMap: tex, emissiveIntensity: 0.12 * (1 - (this._day ?? 1)) }));
-    if (f.frame) m.applyMatrix4(this._frameMatrix(f.frame));
-    m.material.name = 'house3d soil';
-    m.receiveShadow = true;
-    m.raycast = () => {};
-    m.visible = false;
-    this._scene.add(m);
+    const m = soilBlock(this._floors[k], k, ((this._twin || {}).walls || {})[k] || [], this._site, this._day ?? 1);
+    if (m) this._scene.add(m);
     return (this._soil[k] = m);
   }
 
@@ -6479,37 +4607,7 @@ void main() {
         return dd.kind === 'door' && el && el.outer && dd.floor === this._base && /front|entr|farstu|hall|ytterd|main/i.test(el.id + ' ' + (el.name || ''));
       });
       if (!door || door.cur > 0.05) return;            // measured shut
-      const box = new THREE.Box3().setFromObject(door.node), size = box.getSize(new THREE.Vector3()), mid = box.getCenter(new THREE.Vector3());
-      const alongX = size.x > size.z, plan = houseOutline(this._twin || {}, this._site, 0);
-      const n = alongX ? new THREE.Vector3(0, 0, 1) : new THREE.Vector3(1, 0, 0);
-      if (plan.inside(mid.x + n.x * 0.5, -(mid.z + n.z * 0.5))) n.negate();   // outwards: away from the house
-      const face = alongX ? (n.z > 0 ? box.max.z : box.min.z) : (n.x > 0 ? box.max.x : box.min.x);
-      const at = new THREE.Vector3(alongX ? mid.x : face + n.x * 0.045, box.min.y + 1.45, alongX ? face + n.z * 0.045 : mid.z);
-      const g = new THREE.Group(), M = (c, r = 0.8) => new THREE.MeshStandardMaterial({ color: c, roughness: r });
-      const green = M(0x24452c, 0.9), dark = M(0x18311f, 0.9), red = M(0xb3202a, 0.55);
-      const ring = new THREE.Mesh(new THREE.TorusGeometry(0.19, 0.055, 8, 28), green);
-      g.add(ring);
-      for (let i = 0; i < 14; i++) {                      // tufts of fir round the ring, and berries
-        const a = i / 14 * Math.PI * 2, tuft = new THREE.Mesh(new THREE.IcosahedronGeometry(0.05, 0), i % 2 ? green : dark);
-        tuft.position.set(Math.cos(a) * 0.19, Math.sin(a) * 0.19, 0.02);
-        tuft.scale.set(1.1, 0.8, 0.7);
-        tuft.rotation.z = a;
-        g.add(tuft);
-        if (i % 3 === 1) { const b = new THREE.Mesh(new THREE.SphereGeometry(0.018, 8, 6), red); b.position.set(Math.cos(a + 0.2) * 0.2, Math.sin(a + 0.2) * 0.2, 0.06); g.add(b); }
-      }
-      const bow = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.06, 0.03), red);   // the bow at the bottom, its ribbons hanging
-      bow.position.set(0, -0.2, 0.06);
-      g.add(bow);
-      for (const s of [-1, 1]) { const t = new THREE.Mesh(new THREE.BoxGeometry(0.035, 0.12, 0.012), red); t.position.set(0.035 * s, -0.28, 0.05); t.rotation.z = 0.25 * s; g.add(t); }
-      // one mesh per material (26 parts were 26 draw calls)
-      const byMat = new Map();
-      for (const o of g.children) { o.updateMatrix(); const gg = o.geometry.index ? o.geometry.toNonIndexed() : o.geometry.clone(); byMat.set(o.material, [...(byMat.get(o.material) || []), gg.applyMatrix4(o.matrix)]); }
-      g.clear();
-      for (const [mat, geos] of byMat) { const m = new THREE.Mesh(mergeGeometries(geos), mat); m.castShadow = true; m.raycast = () => {}; g.add(m); }
-      const node = this._floors[door.floor].node;
-      g.position.copy(node.worldToLocal(at.clone()));
-      g.rotation.y = Math.atan2(n.x, n.z);              // its front (+z) outwards
-      node.add(g);
+      const g = wreathOn(door, this._twin, this._site, this._floors[door.floor].node);
       this._wr = { group: g, door, on: false };
     }
     this._wr.on = on;
@@ -6529,48 +4627,8 @@ void main() {
     const on = time && this._floor === 'outdoor';
     if (!on && !this._eave) return;
     if (!this._eave) {
-      const ROOF = /^(roof tiles|roof metal|standing seam|takpannor|plåt svart)$/i, pts = [], seen = new Set();
-      const a = new THREE.Vector3(), b = new THREE.Vector3(), c = new THREE.Vector3(), p = new THREE.Vector3();
-      this._model.updateMatrixWorld(true);
-      this._model.traverse((o) => {
-        if (!o.isMesh || Array.isArray(o.material) || !ROOF.test(o.material.name || '')) return;
-        const pos = o.geometry.attributes.position, idx = o.geometry.index, n = idx ? idx.count : pos.count;
-        let low = Infinity;
-        for (let i = 0; i < pos.count; i++) low = Math.min(low, a.fromBufferAttribute(pos, i).applyMatrix4(o.matrixWorld).y);
-        const mid = new THREE.Box3().setFromObject(o).getCenter(new THREE.Vector3());   // bulbs go out past the edge, away from it
-        const at = (i) => (idx ? idx.getX(i) : i);
-        for (let t = 0; t + 2 < n; t += 3) {
-          const v = [a, b, c].map((w, k) => w.fromBufferAttribute(pos, at(t + k)).applyMatrix4(o.matrixWorld));
-          for (const [u, w] of [[v[0], v[1]], [v[1], v[2]], [v[2], v[0]]]) {
-            if (u.y > low + 0.03 || w.y > low + 0.03) continue;      // an eave: both ends at the roof's lowest
-            const len = u.distanceTo(w), k = Math.max(1, Math.round(len / 0.33));
-            if (len < 0.3) continue;
-            for (let j = 0; j <= k; j++) {
-              p.lerpVectors(u, w, j / k);
-              const key = Math.round(p.x / 0.15) + ',' + Math.round(p.z / 0.15);
-              if (seen.has(key)) continue;
-              seen.add(key);
-              // out from the edge, square to it (from above the overhang hid bulbs under it)
-              let ox = -(w.z - u.z), oz = w.x - u.x;
-              const ol = Math.hypot(ox, oz) || 1;
-              if (ox * (p.x - mid.x) + oz * (p.z - mid.z) < 0) { ox = -ox; oz = -oz; }
-              pts.push(p.x + ox / ol * 0.08, low + 0.01, p.z + oz / ol * 0.08);
-            }
-          }
-        }
-      });
-      if (!pts.length) { this._eave = { pts: new THREE.Object3D(), on: false }; return; }
-      const g = new THREE.BufferGeometry();
-      g.setAttribute('position', new THREE.Float32BufferAttribute(pts, 3));
-      const dot = document.createElement('canvas'); dot.width = dot.height = 32;
-      const cx = dot.getContext('2d'), grd = cx.createRadialGradient(16, 16, 0, 16, 16, 16);
-      grd.addColorStop(0, 'rgba(255,250,235,1)'); grd.addColorStop(0.18, 'rgba(255,225,160,0.9)'); grd.addColorStop(0.45, 'rgba(255,190,100,0.25)'); grd.addColorStop(1, 'rgba(255,170,80,0)');
-      cx.fillStyle = grd; cx.fillRect(0, 0, 32, 32);
-      const P = new THREE.Points(g, new THREE.PointsMaterial({ size: 0.45, map: new THREE.CanvasTexture(dot), blending: THREE.AdditiveBlending, depthWrite: false, transparent: true, fog: false }));
-      // drawn 30 cm towards the eye: the gutter or fascia right next to a bulb mustn't hide it (the roof in
-      // front of the far eaves still does)
-      P.material.onBeforeCompile = (sh) => { sh.vertexShader = sh.vertexShader.replace('#include <project_vertex>', '#include <project_vertex>\n  mvPosition.xyz += normalize(-mvPosition.xyz) * 0.3;\n  gl_Position = projectionMatrix * mvPosition;'); };
-      P.layers.set(1); P.raycast = () => {}; P.visible = false;
+      const P = eaveBulbs(this._model);
+      if (!P) { this._eave = { pts: new THREE.Object3D(), on: false }; return; }
       this._scene.add(P);
       this._eave = { pts: P, on: false };
     }
@@ -6590,74 +4648,8 @@ void main() {
     const on = k > 0.01 && this._floor === 'outdoor' && !(this._game && this._game.cam === 'first');
     if (!on && !this._stars) return;
     if (!this._stars) {
-      const pts = [];
-      for (let i = 0; i < 16; i++) { const a = i * Math.PI / 8 + Math.PI / 2, r = i % 2 ? 0.075 : 0.17; pts.push(new THREE.Vector2(Math.cos(a) * r, Math.sin(a) * r)); }
-      const geo = new THREE.ShapeGeometry(new THREE.Shape(pts));
-      const mat = new THREE.MeshBasicMaterial({ name: 'house3d advent star', color: 0xffc46b, transparent: true, side: THREE.DoubleSide, fog: false });
-      const dot = document.createElement('canvas');
-      dot.width = dot.height = 64;
-      const g = dot.getContext('2d'), grad = g.createRadialGradient(32, 32, 0, 32, 32, 32);
-      grad.addColorStop(0, 'rgba(255,200,120,0.9)'); grad.addColorStop(0.4, 'rgba(255,170,80,0.35)'); grad.addColorStop(1, 'rgba(255,160,60,0)');
-      g.fillStyle = grad; g.fillRect(0, 0, 64, 64);
-      const halo = new THREE.MeshBasicMaterial({ name: 'house3d advent star glow', map: new THREE.CanvasTexture(dot), transparent: true, depthWrite: false,
-                                                 blending: THREE.AdditiveBlending, side: THREE.DoubleSide, fog: false });
-      const haloGeo = new THREE.PlaneGeometry(0.9, 0.9);
-      this._stars = { group: new THREE.Group(), mat, halo };
-      const c = this._site.center, G = this._site.ground, cand = { wood: [], wax: [], flames: [], stars: [], halos: [] };
-      for (const e of this._info.els.values()) {
-        // (not on a building with a place of its own: its boxes are not square to the site, #603)
-        if (e.kind !== 'window' || !e.box || !this._floors[e.floor] || this._floors[e.floor].frame) continue;
-        const [x0, y0, z0, x1, y1, z1] = e.box;           // plan x, y and the height in the house (not on its floor)
-        if (z1 < G((x0 + x1) / 2, -(y0 + y1) / 2) + 0.5 || z1 - z0 < 0.6 || Math.max(x1 - x0, y1 - y0) < 0.45) continue;   // basement and small windows: none
-        const alongX = x1 - x0 > y1 - y0;                // the wall runs along x: the window faces -z or +z (north/south)
-        const mx = (x0 + x1) / 2, mz = -(y0 + y1) / 2, top = z1 - 0.32;
-        const n = alongX ? new THREE.Vector3(0, 0, mz > c.z ? 1 : -1) : new THREE.Vector3(mx > c.x ? 1 : -1, 0, 0);
-        // in the opening, in front of the glass: the outside view tints its windows for the rooms behind
-        // them, which it doesn't draw, so a star hung behind the glass would not show
-        const half = (alongX ? y1 - y0 : x1 - x0) / 2;
-        const p = new THREE.Vector3(mx, top, mz).addScaledVector(n, Math.min(0.06, half * 0.5));
-        if (this._config.advent_stars === true) for (const [gm, list, off] of [[geo, cand.stars, 0], [haloGeo, cand.halos, 0.01]]) {   // merged below: two draw calls for all
-          const o = new THREE.Object3D();
-          o.position.copy(p).addScaledVector(n, off);
-          o.lookAt(o.position.clone().add(n));
-          o.updateMatrix();
-          list.push(gm.clone().applyMatrix4(o.matrix));
-        }
-        // an Advent candle bridge on the sill of the base floor's taller windows (advent_candles: true):
-        // seven candles stepped up to the middle one, on a dark wooden arch, seen from outside like the star
-        if (this._config.advent_candles === true && e.floor === this._base && z1 - z0 >= 1.0) {
-          const W = Math.min(0.55, (alongX ? x1 - x0 : y1 - y0) * 0.6), sx = W / 7.5, base = [], arch = [new THREE.Vector2(-W / 2, 0)];
-          for (let i = 0; i < 7; i++) {
-            const x = (i - 3) * W / 7, b = 0.05 + (3 - Math.abs(i - 3)) * 0.035;
-            base.push([x, b]);
-            arch.push(new THREE.Vector2(x - sx / 2, b), new THREE.Vector2(x + sx / 2, b));
-          }
-          arch.push(new THREE.Vector2(W / 2, 0));
-          const place = new THREE.Object3D();
-          place.position.set(mx, z0 + 0.03, mz).addScaledVector(n, Math.min(0.06, half * 0.5));
-          place.lookAt(place.position.clone().add(n));
-          place.updateMatrix();
-          cand.wood.push(new THREE.ShapeGeometry(new THREE.Shape(arch)).applyMatrix4(place.matrix));
-          for (const [x, b] of base) {
-            const g2 = new THREE.PlaneGeometry(0.02, 0.07); g2.translate(x, b + 0.035, 0.002);
-            cand.wax.push(g2.applyMatrix4(place.matrix));
-            cand.flames.push(new THREE.Vector3(x, b + 0.085, 0.004).applyMatrix4(place.matrix));
-          }
-        }
-      }
-      for (const [list, mm] of [[cand.stars, mat], [cand.halos, halo]]) if (list.length) {
-        const o = new THREE.Mesh(mergeGeometries(list), mm);
-        o.raycast = () => {}; o.layers.set(1); o.renderOrder = 2;
-        this._stars.group.add(o);
-      }
-      if (cand.wood.length) {
-        const wood = new THREE.Mesh(mergeGeometries(cand.wood), new THREE.MeshBasicMaterial({ name: 'house3d advent candles', color: 0x2a1a12, side: THREE.DoubleSide, fog: false }));
-        const wax = new THREE.Mesh(mergeGeometries(cand.wax), new THREE.MeshBasicMaterial({ name: 'house3d advent candle', color: 0xf3ead8, transparent: true, side: THREE.DoubleSide, fog: false }));
-        const fl = new THREE.Points(new THREE.BufferGeometry().setFromPoints(cand.flames),
-                                    new THREE.PointsMaterial({ size: 0.12, map: halo.map, color: 0xffd9a0, blending: THREE.AdditiveBlending, depthWrite: false, transparent: true, fog: false }));
-        for (const o of [wood, wax, fl]) { o.raycast = () => {}; o.layers.set(1); o.renderOrder = 2; this._stars.group.add(o); }
-        Object.assign(this._stars, { wax: wax.material, flames: fl.material });
-      }
+      this._stars = adventWindows(this._info.els, { c: this._site.center, G: this._site.ground, floors: this._floors, baseFloor: this._base,
+        withStars: this._config.advent_stars === true, withCandles: this._config.advent_candles === true });
       this._scene.add(this._stars.group);
     }
     this._stars.group.visible = on;

@@ -9,7 +9,7 @@ const core = await Bun.file(join(import.meta.dir, '../src/viewer/core.ts')).text
 const lum = (h: string) => { const n = parseInt(h.slice(1), 16); return (0.3 * (n >> 16 & 255) + 0.59 * (n >> 8 & 255) + 0.11 * (n & 255)) / 255; };
 
 describe('viewer grass colour', () => {
-  // the viewer's own copy of the Lawn drawing (core.ts FLOOR_PATTERNS)
+  // the viewer's own copy of the Lawn drawing (floor-patterns.ts)
   const viewerLawn = { draw: 'grass', metres: [12.0, 12.0], base: '#7ba35c', patches: ['104,144,76', '146,184,110'], specks: ['rgba(96,138,70,0.55)', 'rgba(170,204,128,0.45)', 'rgba(118,158,84,0.5)'], stripes: 8 };
 
   test('the viewer and the editor draw a pale lawn the same way', () => {

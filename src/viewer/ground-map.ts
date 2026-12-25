@@ -1,0 +1,107 @@
+// @ts-nocheck — the card's code, moved here from core.ts unchanged (#579); see docs/viewer-core.md.
+// The map on the ground round the plot and the neighbours' houses on it (#406).
+import * as THREE from 'three';
+import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
+import { latLonToTile, modelToLatLon, tilesAround, tileUrl, zoomFor } from '../core/geo.ts';
+
+// add(mesh): puts the map in the scene; labels: the layer for its attribution; gone(): whether the viewer was
+// disposed; redraw(): asks for a frame when a tile has come. Returns { mesh, tiles, attr? }, or null without tiles.
+export function groundMap(geo, mc, { site, low, renderer, labels, add, gone, redraw }) {
+  const R = THREE.MathUtils.clamp(Number(mc.radius) || 150, 20, 1000), S = site;
+  const z = Math.min(Number(mc.zoom) || 19, zoomFor(geo.lat, R, low ? 16 : 36));
+  const tiles = tilesAround(geo, R, z);
+  if (!tiles.length) return null;
+  const tx0 = Math.min(...tiles.map((t) => t.tile.x)), ty0 = Math.min(...tiles.map((t) => t.tile.y));
+  const nx = Math.max(...tiles.map((t) => t.tile.x)) - tx0 + 1, ny = Math.max(...tiles.map((t) => t.tile.y)) - ty0 + 1;
+  const cv = document.createElement('canvas');
+  cv.width = nx * 256; cv.height = ny * 256;
+  const cx = cv.getContext('2d');
+  cx.fillStyle = '#d8d6cf'; cx.fillRect(0, 0, cv.width, cv.height);      // plain until the tiles come
+  const tex = new THREE.CanvasTexture(cv);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.anisotropy = renderer ? Math.min(8, renderer.capabilities.getMaxAnisotropy()) : 1;
+  // a grid round the anchor (three.js x/z), its lines through the plot's edges, the plot cut out; on the ground
+  const P = S.plot, ax = geo.anchor[0], az = -geo.anchor[1], STEP = 6;
+  const lines = (a0, a1, e0, e1) => [...new Set([a0, a1, e0, e1].concat(Array.from({ length: Math.ceil((a1 - a0) / STEP) }, (_, i) => a0 + i * STEP)))]
+    .filter((v) => v >= a0 && v <= a1).sort((p, q) => p - q);
+  const XS = lines(ax - R, ax + R, P.x0, P.x1), ZS = lines(az - R, az + R, P.z0, P.z1), w = XS.length;
+  const pos = [], uv = [], col = [], idx = [], fade = (Number(mc.opacity) || 1);
+  for (const zz of ZS) for (const xx of XS) {
+    pos.push(xx, S.ground(xx, zz) + 0.04, zz);
+    const [la, lo] = modelToLatLon(geo, [xx, -zz]), t = latLonToTile(la, lo, z);
+    uv.push((t.x - tx0) / nx, 1 - (t.y - ty0) / ny);
+    const d = Math.hypot(xx - ax, zz - az) / R, k = THREE.MathUtils.clamp((1 - d) / 0.35, 0, 1);
+    col.push(1, 1, 1, fade * k * k * (3 - 2 * k));
+  }
+  for (let j = 0; j < ZS.length - 1; j++) for (let i = 0; i < w - 1; i++) {
+    const mx = (XS[i] + XS[i + 1]) / 2, mz = (ZS[j] + ZS[j + 1]) / 2;
+    if (mx > P.x0 && mx < P.x1 && mz > P.z0 && mz < P.z1) continue;   // the plot: the model's own ground
+    const a = j * w + i;
+    idx.push(a, a + w, a + w + 1, a, a + w + 1, a + 1);
+  }
+  const geom = new THREE.BufferGeometry();
+  geom.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  geom.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
+  geom.setAttribute('color', new THREE.Float32BufferAttribute(col, 4));
+  geom.setIndex(idx);
+  geom.computeVertexNormals();
+  const mat = new THREE.MeshLambertMaterial({ map: tex, vertexColors: true, transparent: true, depthWrite: false,
+    polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -2 });
+  const mesh = new THREE.Mesh(geom, mat);
+  mesh.name = 'Map';
+  mesh.renderOrder = -1;                              // over the land and the streets carried on past the plot
+  mesh.receiveShadow = true;
+  mesh.raycast = () => {};
+  add(mesh);
+  const map = { mesh, tiles: [] };
+  for (const t of tiles) {
+    const img = new Image();
+    img.crossOrigin = 'anonymous';
+    img.decoding = 'async';
+    img.onload = () => {
+      if (gone()) return;
+      cx.drawImage(img, (t.tile.x - tx0) * 256, (t.tile.y - ty0) * 256, 256, 256);
+      tex.needsUpdate = true;
+      redraw();
+    };
+    img.src = tileUrl(mc.tiles, t.tile);
+    map.tiles.push(img);
+  }
+  const attr = typeof mc.attribution === 'string' ? mc.attribution : /openstreetmap/i.test(mc.tiles) ? '© OpenStreetMap contributors' : '';
+  if (attr && labels) {
+    const el = document.createElement('div');
+    el.className = 'map-attribution';
+    el.textContent = attr;
+    el.style.cssText = 'position:absolute;right:4px;bottom:2px;padding:1px 5px;border-radius:3px;font:10px/1.4 sans-serif;'
+      + 'color:#333;background:rgba(255,255,255,0.7);pointer-events:none';
+    labels.appendChild(el);
+    map.attr = el;
+  }
+  return map;
+}
+
+// One mesh of the neighbours' blocks, or null
+export function neighbourBlocks(list, site) {
+  const S = site, parts = [];
+  for (const b of list) {
+    const p = Array.isArray(b && b.p) ? b.p.filter((q) => Array.isArray(q) && Number.isFinite(q[0]) && Number.isFinite(q[1])) : [];
+    if (p.length < 3) continue;
+    const h = THREE.MathUtils.clamp(Number(b.h) || 6, 2, 200);
+    const shape = new THREE.Shape(p.map((q) => new THREE.Vector2(q[0], q[1])));
+    const g = new THREE.ExtrudeGeometry(shape, { depth: h, bevelEnabled: false });
+    g.rotateX(-Math.PI / 2);                          // shape x/y -> three.js x/-z, the extrusion up
+    const base = Math.min(...p.map((q) => S.ground(q[0], -q[1]))) - 0.1;
+    g.translate(0, base, 0);
+    parts.push(g.index ? g.toNonIndexed() : g);
+  }
+  if (!parts.length) return null;
+  const geom = mergeGeometries(parts.map((g) => { g.deleteAttribute('uv'); return g; }));
+  for (const g of parts) g.dispose();
+  if (!geom) return null;
+  geom.computeVertexNormals();
+  const mesh = new THREE.Mesh(geom, new THREE.MeshLambertMaterial({ color: 0xc4c3bf }));
+  mesh.name = 'Neighbours';
+  mesh.castShadow = mesh.receiveShadow = true;
+  mesh.raycast = () => {};
+  return mesh;
+}
