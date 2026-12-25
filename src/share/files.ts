@@ -23,7 +23,7 @@ export function scriptJson(v: unknown): string {
 
 const escapeHtml = (s: string) => s.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
 /** The bundled code, safe inside <script>: these only occur in its strings and patterns, where \/ means /. */
-const inlineScript = (js: string) => js.replace(/<\/(script)/gi, '<\\/$1').replace(/<!--/g, '<\\x21--');
+export const inlineScript = (js: string) => js.replace(/<\/(script)/gi, '<\\/$1').replace(/<!--/g, '<\\x21--');
 
 export function shareData(model: ShareModel): Record<string, unknown> {
   return {
@@ -94,10 +94,12 @@ ${body}
  *  (the viewer also sets some on its elements). `scripts` says which code may run. */
 const policy = (scripts: string) => `default-src 'none'; script-src ${scripts}; style-src 'unsafe-inline'; img-src data: blob:; connect-src blob:; base-uri 'none'; form-action 'none'`;
 
+/** The policy source that lets the inlined runtime run, and nothing else. */
+export const scriptHash = (runtime: string) => `'sha256-${base64(sha256(new TextEncoder().encode(inlineScript(runtime))))}'`;
+
 export function singleFile(model: ShareModel, runtime: string): string {
   const js = inlineScript(runtime);
-  const hash = `'sha256-${base64(sha256(new TextEncoder().encode(js)))}'`;
-  return page(model.name, policy(hash),
+  return page(model.name, policy(scriptHash(runtime)),
     `<script type="application/json" id="share-data">${scriptJson(shareData(model))}</script>\n<script>${js}</script>`);
 }
 

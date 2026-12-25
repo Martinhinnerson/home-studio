@@ -1,5 +1,6 @@
 // The "Share a view..." dialog (File menu, #631): the house as it is now as one read-only .html file, made in the page
-// (src/share/). Only the page's code comes from the local server; the house never leaves the browser.
+// (src/share/). Only the page's code comes from the server (the local app's, or a file of the published site, #645);
+// the house never leaves the browser.
 import type { House } from '../core/spec.ts';
 import type { ReadFile } from '../io/contracts.ts';
 import { shareFileName, singleFile, WARN_BYTES } from '../share/files.ts';
@@ -16,11 +17,16 @@ async function fetchLibrary(path: string): Promise<Uint8Array> {
   return new Uint8Array(await r.arrayBuffer());
 }
 
-/** The page's code from the local app's server; null where there is none (the online editor). */
+/** The published site's view page, for a link to a shared file (#645). The local app has none of its own. */
+const ONLINE_VIEWER = 'https://martinhinnerson.github.io/home-studio/view.html';
+const viewer = (): string => (document.querySelector('meta[name=home-studio-version]') ? new URL('view.html', location.href.split(/[?#]/)[0]).href : ONLINE_VIEWER);
+
+/** The page's code; null when it cannot be had. */
 async function runtime(): Promise<string | null> {
   try {
     const r = await fetch('api/share-runtime');
-    return r.ok && (r.headers.get('content-type') ?? '').includes('javascript') ? await r.text() : null;
+    // a static host does not know what this is: anything but a page is taken for the code
+    return r.ok && !(r.headers.get('content-type') ?? '').includes('html') ? await r.text() : null;
   } catch { return null; }
 }
 
@@ -37,6 +43,7 @@ export function shareDialog(house: () => House, done: (message: string) => void,
     h('p', {}, t('A read-only 3D view in one file, to send to someone who installs nothing. They open it in a web browser.')),
     h('p', {}, t('Made from the house as it is now, unsaved changes included. Nothing is uploaded.')),
     h('label', {}, t('Name shown'), name),
+    h('p', { class: 'note' }, t('To send a link instead, put the file on a web host that lets other sites read it. The link is then {link}', { link: `${viewer()}#view=https://example.com/house-view.html` })),
     h('p', { class: 'note' }, t('The names of floors, rooms and saved views are shown.')),
     h('p', { class: 'note' }, t('Never included:')),
     h('ul', { class: 'note left-out' }, ...SHARE_LEFT_OUT.map((w) => h('li', {}, t(w)))),
@@ -48,7 +55,7 @@ export function shareDialog(house: () => House, done: (message: string) => void,
   void runtime().then((js) => {
     code = js;
     if (js) go.disabled = false;
-    else alert.textContent = t('Sharing a view needs the local app. This online editor cannot make the file.');
+    else alert.textContent = t('The code for the shared page could not be loaded. Reload the editor and try again.');
   });
 
   form.onsubmit = async (event) => {

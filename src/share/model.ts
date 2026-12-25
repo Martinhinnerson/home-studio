@@ -8,8 +8,8 @@ import type { ReadFile } from '../io/contracts.ts';
 import { cleanPath, isCredentialPath, isPrivateName, safeRelativePath } from '../io/project-deps.ts';
 import type { SceneNode } from '../geom/scene.ts';
 import type { Mesh } from '../geom/mesh.ts';
-import { COVERING_TYPES } from '../geom/coverings.ts';
-import { COVER, LIBRARY, PATTERNS, type Material } from '../geom/materials.ts';
+import { PATTERNS, type Material } from '../geom/materials.ts';
+import { COVER_KINDS, COVER_PARTS, COVERS, MATERIAL_NAMES, MOVING, NODE_NAMES, NUMBERS, ROLES } from './allow.ts';
 import { sha1Hex } from '../export/twin.ts';
 import { writeGlb } from '../export/glb.ts';
 import type { SavedView } from '../viewer/contract.ts';
@@ -56,20 +56,6 @@ function shareable(house: House): { house: House; security: number } {
 
 // ---------------------------------------------------------------------------------------------
 // the model's tree
-
-/** The builder's own names (the viewer goes by some of them); anything else becomes "Part". */
-const NODE_NAMES = ['Walls outside', 'Walls', 'Wall upper outside', 'Wall upper', 'Window frames upper', 'Window glass upper',
-  'Window frames', 'Window glass', 'Ceiling low', 'Ceiling', 'Floor', 'Room', 'Stairs', 'Door', 'Lamp', 'Base slab', 'Foundation', 'Earth', 'Roof'];
-const MATERIAL_NAMES = new Set([...Object.values(LIBRARY).map((e) => e[0]), 'Leaves', 'Leaves light', 'Hedge', 'Conifer', 'Slabs', 'Stone',
-  'Trunk', 'Birch bark', 'Lawn', 'Water', 'Asphalt', 'Concrete', 'Steps', 'Concrete steps']);
-const ROLES = new Set(['walls', 'wall_upper', 'facade', 'window', 'door', 'trim', 'floor', 'stairs', 'ground', 'ground_item', 'deck',
-  'furniture', 'lamp', 'electrical', 'ceiling', 'ceiling_low', 'roof', 'foundation', 'retaining', 'base_slab', 'balcony']);
-const MOVING = new Set(['door', 'slide', 'lift']);
-const COVERS = new Set<string>(COVERING_TYPES);
-const COVER_PARTS = new Set(['panel', 'bar', 'slat', 'left', 'right']);
-const COVER_KINDS = new Set(Object.values(COVER).concat(['grass', 'leaf', 'roof', 'paved']));
-/** Extras that are numbers (or yes/no) and say only how the model looks and moves. */
-const NUMBERS = ['upper', 'shell', 'well', 'void', 'block', 'ceiling', 'stretch', 'stair_cut', 'swing', 'slide', 'lift', 'cover_h', 'cover_top', 'cover_n', 'cover_i', 'floor_z'];
 
 const num = (v: unknown): v is number => typeof v === 'number' && Number.isFinite(v);
 const numbers = (v: unknown): boolean => num(v) || (Array.isArray(v) && v.every(numbers));

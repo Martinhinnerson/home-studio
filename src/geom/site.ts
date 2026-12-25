@@ -14,7 +14,7 @@ import { areaMinus, ccw, inside, type P } from './site-shape.ts';
 import { mainFloors } from '../core/outbuild.ts';
 import { rampCuts } from './outbuild.ts';
 import { baseSlabRects } from './base-slab.ts';
-import { foundationMesh } from './foundation.ts';
+import { openCrawls } from './foundation-mesh.ts';
 
 export type CeilingFn = (x: number, y: number) => number;
 /** A hole in a sloping ceiling under a roof window (#202): its plan rectangle and the roof's underside over it. */
@@ -193,8 +193,6 @@ export function without(plot: Rect, holes: Rect[]): Rect[] {
 export function buildGround(house: House, base: FloorBuild, below: Floor[], mats: Materials): SceneNode | null {
   const site = house.site;
   if (site.features?.length) base.objects.push(...buildFeatures(house, mats));
-  const fm = foundationMesh(house, mats.get('concrete'));      // only with a `foundation:` block (#379)
-  if (fm) base.objects.push({ name: 'Foundation', mesh: fm, loc: [0, 0, base.z], extras: { role: 'foundation' } });
   if (site.ground === false) return null;
   const g = site.grade - base.z;
   const e = 0.04;                                     // inside the outer walls' faces, so the edge stays hidden
@@ -210,15 +208,16 @@ export function buildGround(house: House, base: FloorBuild, below: Floor[], mats
   const m = mats.get(site.ground || 'ground');
   const ponds = [...groundCuts(house), ...rampCuts(house)];
   const grid = terrainOf(site);
+  const open = openCrawls(house);                     // on piers: no hole in the ground under it (#639)
   // sloped ground (#152): every building's lowest floor is cut out, the façade runs down to the ground
   if (grid) {
-    terrainGround(mesh, grid, site.plot, terrainHoles(house), -base.z, m);
+    terrainGround(mesh, grid, site.plot, terrainHoles(house, open), -base.z, m);
     const wall = retainingFaces(house, -base.z, mats.get('stone'));     // where a sunk terrace is cut out of higher ground (#179)
     if (wall) base.objects.push({ name: 'Terrace retaining edge', mesh: wall, loc: [0, 0, base.z], extras: { role: 'retaining' } });
   }
   // flat ground: the building's footprint is cut out too, else the plate's top (at grade) shares its plane with the
   // base floor's top and the two z-fight (#447)
-  else groundWithCuts(mesh, site.plot, holes, [...ponds, ...shaped, ...buildingHoles(house)], g, m);
+  else groundWithCuts(mesh, site.plot, holes, [...ponds, ...shaped, ...buildingHoles(house, open)], g, m);
   const em = earth(house, base.z, below, grid ? (x, y) => gridAt(grid, x, y) - base.z : () => g, m, mats.get('soil'));
   // its own object (the ground's surroundings role, so it shows wherever the ground does): the plate stays the plate
   if (em) (base.objects ??= []).push({ name: 'Earth', mesh: em, loc: [0, 0, base.z], extras: { role: 'ground' } });

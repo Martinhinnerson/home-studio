@@ -29,7 +29,7 @@ function show(r: FoundationReport): string[] {
   for (const d of r.doors) o.push(`  door ${d.id}: ${d.kind}, rise ${lenText(d.rise)}${d.steps ? `, ${d.steps} step(s)` : ''}${d.ramp ? `, or a ${lenRaw(d.rampLength)} ramp` : ''}`);
   if (r.piers) o.push(`  piers ${r.piers.count} at ~${lenRaw(r.piers.spacing)}, height ${rangeText(r.piers.min, r.piers.max)}${r.piers.short ? `, ${r.piers.short} too short` : ''}`);
   const q = r.quantities;
-  o.push(`  concrete ${volRaw(q.concrete)}: slab ${areaRaw(q.slab.area)} × ${lenRaw(q.slab.thickness)} = ${volOnly(q.slab.volume)}; perimeter wall ${lenRaw(q.wall.length)} × ${lenRaw(q.wall.height)} avg (max ${lenOnly(q.wall.maxHeight)}) × ${lenRaw(q.wall.thickness)} = ${volOnly(q.wall.volume)}${q.retaining ? `; retaining wall ${lenRaw(q.retaining.length)} × ${lenRaw(q.retaining.height)} avg (max ${lenOnly(q.retaining.maxHeight)}) × ${lenRaw(q.retaining.thickness)} = ${volOnly(q.retaining.volume)}` : ''}`);
+  o.push(`  concrete ${volRaw(q.concrete)}: slab ${areaRaw(q.slab.area)} × ${lenRaw(q.slab.thickness)} = ${volOnly(q.slab.volume)}; perimeter wall ${lenRaw(q.wall.length)} × ${lenRaw(q.wall.height)} avg (max ${lenOnly(q.wall.maxHeight)}) × ${lenRaw(q.wall.thickness)} = ${volOnly(q.wall.volume)}${q.retaining ? `; retaining wall ${lenRaw(q.retaining.length)} × ${lenRaw(q.retaining.height)} avg (max ${lenOnly(q.retaining.maxHeight)}) × ${lenRaw(q.retaining.thickness)} = ${volOnly(q.retaining.volume)}` : ''}${q.riser ? `; step risers ${lenRaw(q.riser.length)} × ${lenRaw(q.riser.thickness)} thick, up to ${lenOnly(q.riser.maxHeight)} = ${volOnly(q.riser.volume)}` : ''}`);
   for (const w of r.warnings) o.push(`  ! ${w}`);
   return o;
 }

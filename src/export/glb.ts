@@ -198,7 +198,7 @@ export function toGltf(p: V3): V3 {
   return [p[0], p[2], -p[1]];
 }
 
-function packGlb(json: Uint8Array, bin: Uint8Array): Uint8Array {
+export function packGlb(json: Uint8Array, bin: Uint8Array): Uint8Array {
   const jsonLen = (json.byteLength + 3) & ~3, binLen = (bin.byteLength + 3) & ~3;
   const total = 12 + 8 + jsonLen + (binLen ? 8 + binLen : 0);
   const out = new Uint8Array(total);

@@ -76,6 +76,7 @@
     "test:sheets": "bun test/browser/sheets.ts",
     "test:handbook": "bun test/browser/handbook.ts",
     "test:share-view": "bun test/browser/share-view.ts",
+    "test:shared-link": "bun test/browser/shared-link.ts",
     "test:size-handles": "bun test/browser/size-handles.ts",
     "test:solids": "bun test/browser/solids.ts",
     "test:wall-curves": "bun test/browser/wall-curves.ts",

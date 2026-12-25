@@ -33,6 +33,8 @@ export function route(req: Req, scope: string, files: Pick<SiteFiles, 'shell' | 
   let path: string;
   try { path = decodeURIComponent(url.pathname.slice(base.pathname.length)); } catch { return { kind: 'pass', path: '' }; }
   if (path === '' || path === 'index.html') return { kind: 'page', path: 'index.html' };
+  // the view page (#645) opens a file from the device without a network too
+  if (path === 'view.html' && Object.hasOwn(files.shell, path)) return { kind: 'shell', path };
   if (req.mode === 'navigate') return { kind: 'pass', path };         // the project page and files opened in a tab
   if (Object.hasOwn(files.shell, path)) return { kind: 'shell', path };
   if (Object.hasOwn(files.later, path)) return { kind: 'later', path };

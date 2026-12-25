@@ -93,7 +93,7 @@ function body(ed: Editor, building: string | null): HTMLElement {
   }
 
   root.append(h('div', { class: 'sub', 'data-foundation-drawn': '' }, f
-    ? t('3D draws the slab and the wall round the edge at the floor\'s own height. Levels, steps and piers show only in the figures.')
+    ? t('3D draws the foundation as set: slabs at their levels, walls and piers. Floors keep their own height, so another level shows as a gap. Piers are not counted as concrete.')
     : t('Nothing is written in the file yet: a slab is assumed, and 3D draws no foundation until you set something here.')));
 
   if (failed) root.append(h('div', { class: 'err' }, failed));

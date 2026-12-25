@@ -4,7 +4,8 @@ import { applyCommands, stageCommands } from '../src/app/commands.ts';
 import { Editor } from '../src/app/editor.ts';
 import type { Viewport } from '../src/app/viewport.ts';
 import { loadHouse } from '../src/core/index.ts';
-import { analyseFoundation, foundationMesh } from '../src/geom/foundation.ts';
+import { analyseFoundation } from '../src/geom/foundation.ts';
+import { foundationMesh } from '../src/geom/foundation-mesh.ts';
 import { Materials } from '../src/geom/materials.ts';
 
 // a fictional L-shaped house (10 × 8 box with a 5 × 4 corner missing) on ground rising 1 m across x (the floor stands 1 m over the ground at x = 0)

@@ -12,6 +12,9 @@ import { pathOf } from '../src/geom/furniture-library.ts';
 import { iconPng } from './site-icons.ts';
 import { listExamples } from '../src/app/server.ts';
 import { copyPdfjs } from '../src/app/pdfjs-server.ts';
+import { shareRuntime } from '../src/share/bundle.ts';
+import { scriptHash } from '../src/share/files.ts';
+import { viewPage } from '../src/share/view-page.ts';
 
 const root = resolve(import.meta.dir, '..');
 
@@ -65,8 +68,8 @@ export async function siteFiles(out: string, first: ReadonlySet<string>): Promis
   return { shell, later };
 }
 
-async function script(entry: string): Promise<string> {
-  const r = await Bun.build({ entrypoints: [join(root, 'src/app', entry)], target: 'browser', minify: true, format: 'iife' });
+async function script(entry: string, dir = 'src/app'): Promise<string> {
+  const r = await Bun.build({ entrypoints: [join(root, dir, entry)], target: 'browser', minify: true, format: 'iife' });
   if (!r.success) throw new Error(r.logs.map(String).join('\n'));
   return r.outputs[0]!.text();
 }
@@ -122,6 +125,11 @@ export async function buildSite(out: string, { offline = OFFLINE, change }: { of
   answer('examples', examples);
   answer('features', { tasks: false, ha: false });
   answer('palettes', { palettes: [], warnings: [], readOnly: true });
+  // the shared read-only page's code (File > Share a view, #645), and view.html which opens a view from elsewhere
+  const runtime = await shareRuntime();
+  writeFileSync(join(out, 'api', 'share-runtime'), runtime);
+  writeFileSync(join(out, 'view.js'), await script('view.ts', 'src/share'));
+  writeFileSync(join(out, 'view.html'), viewPage(scriptHash(runtime)));
   change?.(out);
   await addApp(out, examples, offline);
 }

@@ -34,15 +34,34 @@ function tree(marker: string): number[] {
 const signal = (pids: number[], sig: NodeJS.Signals) => { for (const p of pids) try { process.kill(p, sig); } catch { /* gone */ } };
 const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
+/** Starts once more when the first start ran out of time: on a busy machine Chrome now and then does not come up in 30 s
+ *  (#649). Any other failure, and a second one, is thrown as it is. `tidy` stops what the first start left behind. */
+export async function startAgainOnTimeout<T>(start: () => Promise<T>, tidy: () => Promise<void> | void): Promise<T> {
+  try { return await start(); }
+  catch (e) {
+    if (!/Timeout \d+ ?ms exceeded/i.test(e instanceof Error ? e.message : String(e))) throw e;
+    console.error('chrome: did not start in time (a busy machine?); starting it once more');
+    await tidy();
+    return start();
+  }
+}
+
 /** Launches Chrome (CHROME_PATH or the installed `chrome` channel). Extra args and options are merged in. */
 export async function launchChrome(opts: LaunchOptions = {}): Promise<Browser> {
   // A sandboxed Codex shell has no window-server access: Chrome aborts in RegisterApplication within 50 ms and macOS shows the crash dialog.
   if (process.env.CODEX_SANDBOX === 'seatbelt' && !process.env.HS_ALLOW_SANDBOXED_CHROME)
     throw new Error('refusing to start Chrome inside the Codex seatbelt sandbox (it aborts at launch and macOS shows a crash dialog). Run this command outside the sandbox, or set HS_ALLOW_SANDBOXED_CHROME=1.');
-  const marker = `--hs-run=${randomUUID()}`;
+  let marker = '';
   const { executablePath, args = [], ...rest } = opts;
   const exe = executablePath ?? process.env.CHROME_PATH;
-  const b = await pw.launch({ ...(exe ? { executablePath: exe } : { channel: 'chrome' }), timeout: 30000, ...rest, args: [...FLAGS, ...args, marker] });
+  const b = await startAgainOnTimeout(() => {
+    marker = `--hs-run=${randomUUID()}`;
+    return pw.launch({ ...(exe ? { executablePath: exe } : { channel: 'chrome' }), timeout: 30000, ...rest, args: [...FLAGS, ...args, marker] });
+  }, async () => {
+    signal(tree(marker), 'SIGTERM');
+    for (let i = 0; i < 20 && tree(marker).length; i++) await wait(250);
+    signal(tree(marker), 'SIGKILL');
+  });
   markers.set(b, marker);
   return b;
 }

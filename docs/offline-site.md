@@ -4,7 +4,7 @@ The published site (`tools/site.ts`, GitHub Pages) can be installed, and after o
 
 | File | What it does |
 | --- | --- |
-| `tools/site.ts` | writes `manifest.webmanifest`, `icons/`, `sw.js` with the list of files, and adds `pwa.js` to the page |
+| `tools/site.ts` | writes `manifest.webmanifest`, `icons/`, `sw.js` with the list of files, and adds `pwa.js` to the page. Also `view.html`, `view.js` and `api/share-runtime` (below) |
 | `src/app/sw.ts`, `sw-logic.ts` | the service worker, and its rules |
 | `src/app/pwa.ts` | in the page: offers a new version, says what is missing offline |
 | `src/app/sw-remove.ts` | the way out (below) |
@@ -13,10 +13,14 @@ The published site (`tools/site.ts`, GitHub Pages) can be installed, and after o
 
 | | When | Size |
 | --- | --- | --- |
-| The editor, `build-worker.js`, styles, the three examples, the models they use and each furniture type's usual model | first visit | about 5.9 MB unpacked (2.4 MB compressed) |
+| The editor, `view.html`, the shared page's code, `build-worker.js`, styles, the three examples, the models they use and each furniture type's usual model | first visit | about 7.3 MB unpacked (2.8 MB compressed) |
 | Other library models, furniture pictures, the PDF reader | when first used | at most 20 MB (`LATER_LIMIT`); the files kept longest go first |
 
 `sw.js` lists every file with its hash, and only a file with that hash is kept or handed out. Requests that are not in the list are left to the browser: houses, anything a person opens, the project page, other sites. Nothing but GET requests to the site's own folder is touched. Paths under `api/` that the site does not have are answered with "not found" at once, as the site itself would.
+
+## Shared views (#645)
+
+The site publishes the shared page's code as `api/share-runtime`, so File > Share a view makes the file in the browser, also offline. `view.html#view=<address>` opens a view that lies somewhere else; without an address it takes a link or a file from the device. It is a page of its own, not `?view=` on the editor, so that none of the editor's code (and nothing that reads its storage) runs for an untrusted file, and it has its own strict `Content-Security-Policy`. The address is after `#`, so it is not sent to the site's host. See the agent guide for the checks.
 
 ## Updates
 

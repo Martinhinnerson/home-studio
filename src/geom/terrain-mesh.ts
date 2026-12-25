@@ -84,12 +84,14 @@ export function plinthGround(house: House, Z: number, face: [P, P] | null, box: 
 
 /** What every building cuts out of the sloped ground: its lowest floor's footprint (the house's floors up to its
  *  base floor, a detached building's lowest floor): outer walls, rooms, and the walled space no room covers. */
-export function buildingHoles(house: House): P[][] {
+export function buildingHoles(house: House, open?: ReadonlySet<string>): P[][] {
   const zs = mainFloors(house.floors).map((f) => f.z);
   const above = zs.filter((z) => z >= -1e-6);
   const baseZ = Math.min(...(above.length ? above : zs));
-  const out = houseHoles(house);
-  for (const f of house.floors) {
+  // `open`: buildings ('' the house) that stand on piers, whose ground runs on under them (#639)
+  const kept = open?.size ? { ...house, floors: house.floors.filter((f) => !open.has(f.building ?? '')) } : house;
+  const out = kept.floors.length ? houseHoles(kept) : [];
+  for (const f of kept.floors) {
     if (f.building ? f !== buildings(house.floors).get(f.building)![0] : f.z > baseZ + 1e-6) continue;
     for (const q of baseSlabRects({ walls: f.walls, rooms: f.rooms, wells: [] }, true)) out.push(ringToSite(f.frame, rectRing(q)));
   }
@@ -112,9 +114,9 @@ export function sunkTerraces(house: House): { outline: P[]; top: number }[] {
 
 /** Everything cut out of the sloped ground: the one list to extend (a new kind of hole is one more line). Buildings'
  *  lowest floors, ponds, ramps, sunk terraces. */
-export function terrainHoles(house: House): P[][] {
+export function terrainHoles(house: House, open?: ReadonlySet<string>): P[][] {
   return [
-    ...buildingHoles(house),
+    ...buildingHoles(house, open),
     ...groundCuts(house),
     ...rampCuts(house),
     ...sunkTerraces(house).map((t) => t.outline),

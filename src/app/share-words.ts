@@ -1,6 +1,8 @@
 // Every word of the shared read-only page (#631, src/share/) and what it leaves out, in English. Swedish is in
 // lang/sv.ts; the page carries both and follows the browser's language. No DOM: the command reads it too.
-import { msg } from './i18n.ts';
+
+// not i18n.ts's msg: the view page (src/share/view.ts) reads this file and must not read the editor's stored language
+const msg = (english: string): string => english;
 
 /** What never goes into a shared view, in plain words (the page, the command and the dialog all say this). */
 export const SHARE_LEFT_OUT: readonly string[] = [

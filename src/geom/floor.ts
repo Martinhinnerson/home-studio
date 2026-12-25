@@ -43,6 +43,7 @@ export interface FloorOptions {
   skinTop: number;        // how high the façade reaches: the next floor's level minus this one's, or its height
   isBase: boolean;        // the lowest floor at or above ground
   plinth: boolean;        // its façade runs down to the garden as a plinth
+  openCrawl?: boolean;    // on piers (#639): the plinth is not built, the crawl space stays open (drawings keep it)
   ceil?: ((x: number, y: number) => number) | null;   // a sloping ceiling
   ceilKinks?: [number[], number[]];
   ceilHoles?: { rect: [number, number, number, number]; top: (x: number, y: number) => number }[];   // under roof windows (#202)
@@ -116,6 +117,7 @@ export function floorOptions(house: House, i: number): FloorOptions {
     isBase,
     // the base floor's façade runs down to the garden as a plinth, unless a basement has a façade of its own
     plinth: isBase && !stackOf(house.floors, fs).some((o) => o.z < fs.z - 1e-6 && !!o.facade),
+    openCrawl: (fs.building ? house.buildingFoundations?.[fs.building] : house.foundation)?.type === 'piers',
   };
 }
 
@@ -815,7 +817,7 @@ class FloorBuilder {
     const put = (a: number, b: number, z0: number, z1: number) => {
       if (b - a < 1e-4) return;
       const parts: [Part, number, number, Material][] = [
-        [low, z0, Math.min(z1, 0), plinth], [low, Math.max(z0, 0), Math.min(z1, H), mf], [ub, z0 > H ? z0 : H - OVERLAP, z1, mf]];
+        [low, z0, this.o.openCrawl ? z0 : Math.min(z1, 0), plinth], [low, Math.max(z0, 0), Math.min(z1, H), mf], [ub, z0 > H ? z0 : H - OVERLAP, z1, mf]];
       for (const [bld, za, zb, mm] of parts) {
         if (zb - za < 1e-4) continue;
         const cap = bld === low && zb >= H - 1e-6 ? this.m_cap : null;

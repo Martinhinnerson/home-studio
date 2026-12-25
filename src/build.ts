@@ -7,7 +7,7 @@ import type { ReadFile } from './io/contracts.ts';
 import { Materials } from './geom/materials.ts';
 import { buildFloor, floorOptions } from './geom/floor.ts';
 import { buildGround, ceilingOf } from './geom/site.ts';
-import { addBuildingFoundations } from './geom/foundation-buildings.ts';
+import { addFoundations } from './geom/foundation-buildings.ts';
 import { buildRoofs } from './geom/roof.ts';
 import { bindOverheadDoors } from './geom/overhead-door.ts';
 import { buildThing, type ThingContext } from './geom/furniture.ts';
@@ -120,7 +120,7 @@ export async function build(house: House, opts: BuildOptions): Promise<BuildResu
   const below = mainFloors(house.floors).filter((f) => f.z < base.z - 1e-6);
   const ground = buildGround(house, base, below, mats);
   if (ground) base.objects.push(ground);
-  addBuildingFoundations(house, floors, mats);        // detached buildings' own (#640)
+  addFoundations(house, floors, mats);                // only with `foundation:` blocks (#379, #640)
   // a deck or terrace held at a floor's level belongs to that floor (#524): the floor views below it leave it out, as
   // they leave out that floor's balconies, instead of showing it over what is under it
   for (const n of [...base.objects]) {

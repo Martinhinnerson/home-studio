@@ -10,7 +10,7 @@ import { loadHouse } from '../src/core/index.ts';
 import { terrainFindings } from '../src/core/inspect/terrain.ts';
 import { runoffBarriers } from '../src/geom/runoff-barriers.ts';
 import { analyseFoundation, buildingAlone } from '../src/geom/foundation.ts';
-import { addBuildingFoundations } from '../src/geom/foundation-buildings.ts';
+import { addFoundations } from '../src/geom/foundation-buildings.ts';
 import { runFoundation } from '../src/cli/foundation.ts';
 import { build } from '../src/build.ts';
 import { Materials } from '../src/geom/materials.ts';
@@ -88,7 +88,7 @@ describe("a detached building's foundation", () => {
     expect(house(turned).buildingFoundations).toEqual(house(straight).buildingFoundations);
     expect(mine(turned).ground).not.toEqual(mine(straight).ground);
     const h = house(turned), floors = h.floors.map(() => ({ objects: [] as any[] }));
-    addBuildingFoundations(h, floors as any, new Materials(h.materials, true));
+    addFoundations(h, floors as any, new Materials(h.materials, true));
     expect(floors.map((f) => f.objects.map((o) => o.name))).toEqual([[], ['Foundation Garage']]);
     expect(floors[1]!.objects[0].mesh.triangles()).toBeGreaterThan(0);
   });

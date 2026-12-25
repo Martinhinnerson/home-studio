@@ -160,14 +160,14 @@ try {
   assert((await colours(page)) > 8);
   await page.context().close();
 
-  // a server without the page's code (the online editor) says so
+  // a server that cannot give the page's code says so
   const online = await browser.newPage({ viewport: { width: 1440, height: 900 } });
   await online.route('**/api/share-runtime', (r) => r.fulfill({ status: 404, body: 'not found' }));
   await online.goto(`${server.url}?example=villa&view=plan`);
   await online.waitForFunction(() => (window as any).studio?.ed.ready);
   await online.click('#file-button');
   await online.click('#menu-share');
-  await online.waitForFunction(() => /local app/.test(document.querySelector('.share-dialog [role=alert]')?.textContent ?? ''));
+  await online.waitForFunction(() => /could not be loaded/.test(document.querySelector('.share-dialog [role=alert]')?.textContent ?? ''));
   assert.equal(await online.locator('.share-dialog [type=submit]').isDisabled(), true);
   await online.close();
 
