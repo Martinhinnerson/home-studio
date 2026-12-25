@@ -149,7 +149,7 @@ Metres. x runs east, y north, z up. Put the origin at the house's south-west cor
 ```yaml
 site:
   grade: -0.3                  # the garden's level relative to the ground floor
-  plot: [x0, y0, x1, y1]       # the ground plate (default: 10 m round the house)
+  plot: [x0, y0, x1, y1]       # the ground plate (default: 10 m round the house; with nothing built yet, round the picture to trace or the origin)
   ground: grass                # the ground plate's material, or false for none
   geo: {lat: 59.32507, lon: 18.07078, north_deg: 12}   # where it is on the earth (see Place on the map)
   context: house.context.geojson   # neighbouring buildings, for context only

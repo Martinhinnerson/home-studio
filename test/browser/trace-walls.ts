@@ -19,6 +19,13 @@ for (const [name, more] of [['asked', ''], ['locked', ', locked: true']]) {
   writeFileSync(join(dir, 'house.yaml'), `# a comment that must survive\nhouse: Made up\nfloors:\n  - id: main\n    name: Main\n    z: 0\n    height: 2.5\n    underlay: {image: references/plan.png, at: [5, 4], width: ${width}${more}}\n    walls:\n      - {id: mine, from: [0, 0], to: [0, 8], thickness: 0.3, confirmed: [length]}\n    rooms: []\n    furniture: []\n`);
   houses.set(name!, dir);
 }
+{ // nothing built and no plot (#611): the picture alone, locked
+  const dir = join(tmp, 'bare');
+  mkdirSync(join(dir, 'references'), { recursive: true });
+  writeFileSync(join(dir, 'references/plan.png'), png(plan.width, plan.height, plan.data));
+  writeFileSync(join(dir, 'house.yaml'), `house: Bare\nfloors:\n  - id: main\n    name: Main\n    z: 0\n    height: 2.5\n    underlay: {image: references/plan.png, at: [5, 4], width: ${width}, locked: true}\n`);
+  houses.set('bare', dir);
+}
 const shots = process.env.TRACE_SHOTS ?? tmp;
 mkdirSync(shots, { recursive: true });
 const server = serveEditor(() => houses), errors: string[] = [];
@@ -127,6 +134,16 @@ try {
   await page.evaluate(() => (window as any).studio.ed.edit((d: any) => d.set(['floors', 0, 'underlay', 'width'], 9)));
   await page.waitForFunction(() => /changed. Trace the walls again/.test(document.querySelector('.underlay-note')?.textContent ?? ''));
   assert.equal(await page.$('.trace-review'), null);
+
+  // an empty house without a plot: traced and built without a wall drawn first (#611)
+  const bare = await (await browser.newContext({ viewport: { width: 1280, height: 860 } })).newPage();
+  await open(bare, 'bare');
+  await bare.click('[data-underlay=trace]');
+  await reviewed(bare);
+  await bare.click('[data-trace=add]');
+  await bare.waitForFunction(() => { const { ed } = (window as any).studio; return ed.ready && ed.house.floors[0].walls.length >= 14; });
+  assert.equal(await bare.evaluate(() => (window as any).studio.ed.error), null);
+  await bare.screenshot({ path: join(shots, 'bare-added.png') });
 
   // dark, a locked picture: straight to the review
   const dark = await (await browser.newContext({ viewport: { width: 1280, height: 860 }, colorScheme: 'dark' })).newPage();

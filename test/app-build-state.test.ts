@@ -84,7 +84,7 @@ test('a same-file edit supersedes an in-flight build even before debounce finish
   ed.load(house, null);
   await started.promise;
   const done = settled(ed);
-  ed.edit(d => d.set(['floors', 0, 'walls'], []));
+  ed.edit(d => d.set(['floors', 0, 'walls'], [{ from: [0, 0] }]));      // a wall without an end: not a house
   slow.resolve(built);
   await done;
   expect(ed.ready).toBe(false);

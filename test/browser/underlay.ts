@@ -340,6 +340,28 @@ try {
   await small.screenshot({ path: join(shots, 'phone-scale.png') });
   await small.click('[data-tool=select]');
   await small.waitForFunction(() => document.querySelector('#panel')!.getBoundingClientRect().height > 0);
+
+  // #611: a house with neither walls nor a plot opens, and a picture can be traced in it before the first wall
+  const bare = await ctx.newPage();
+  bare.on('pageerror', e => errors.push(e.message));
+  await answerAsks(bare);
+  await bare.goto(String(server.url));
+  await bare.evaluate(async () => {
+    const d = await (await navigator.storage.getDirectory()).getDirectoryHandle('house', { create: true });
+    const w = await (await d.getFileHandle('house.yaml', { create: true })).createWritable();
+    await w.write('house: Empty  # mine\nfloors:\n  - {id: ground, name: Ground floor, z: 0}\n'); await w.close();
+  });
+  await openFolder(bare);
+  assert.equal(await bare.evaluate(() => (window as any).studio.ed.error), null);
+  await openTool(bare);
+  await addImage(bare);
+  assert.ok(await imageInView(bare), 'the picture is in view');
+  const traced = await underlay(bare), [mx, my] = traced.at;
+  await bare.screenshot({ path: join(shots, 'empty-house.png') });
+  assert.ok(await bare.evaluate(([x, y]) => (window as any).studio.ed.edit((d: any) => d.set(['floors', 0, 'walls'], [{ from: [x - 2, y], to: [x + 2, y], outer: true }])), [mx!, my!]).catch(() => false) !== false);
+  await bare.waitForFunction(() => (window as any).studio.ed.ready && (window as any).studio.ed.house.floors[0].walls.length === 1);
+  assert.deepEqual(await underlay(bare), traced, 'the picture stays where it was');
+  assert.match(await text(bare), /# mine/);
   assert.deepEqual(errors, []);
   console.log('underlay: ok');
 } finally {

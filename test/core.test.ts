@@ -110,7 +110,11 @@ describe('normalize', () => {
     expect(() => normalize({ floors: [{ id: 'a', walls: [{ from: [0, 0], to: [4, 0], openings: [{ type: 'window', offset: 4 }] }] }] })).toThrow('does not fit in the wall');
     expect(() => normalize({ floors: [{ id: 'a', walls: [{ from: [0, 0], to: [4, 0], openings: [{ type: 'door', offset: 1, door: { opens: 'e' } }] }] }] })).toThrow('opens must be n or s');
     expect(() => normalize({ floors: [{ id: 'a', walls: [{ from: [0, 0], to: [4, 0], finish: { e: 'x' } }] }] })).toThrow('finish side');
-    expect(() => normalize({ floors: [{ id: 'a', walls: [] }] })).toThrow('has no walls');
+    // nothing built yet is a warning, with or without a plot (#402, #611): the first wall can be drawn or traced
+    expect(normalize({ floors: [{ id: 'a', walls: [] }] }).site.footprint).toEqual([-0.5, -0.5, 0.5, 0.5]);
+    const u = normalize({ floors: [{ id: 'a', underlay: { image: 'plan.png', at: [20, 10], width: 12 } }] }).site;
+    expect(u.footprint).toEqual([19.5, 9.5, 20.5, 10.5]);
+    expect(u.plot[0] < 14 && u.plot[2] > 26).toBe(true);
     expect(() => normalize({ floors: [{ id: 'a', walls: WALLS }, { id: 'a', walls: WALLS }] })).toThrow('floor ids must be different');
     expect(() => normalize({ floors: [{ id: 'a', walls: WALLS }], materials: { x: { rough: 1 } } })).toThrow('material x needs a color');
     expect(() => normalize({ format: 2, floors: [{ id: 'a', walls: WALLS }] })).toThrow(HouseError);

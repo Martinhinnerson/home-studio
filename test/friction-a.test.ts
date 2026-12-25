@@ -35,8 +35,8 @@ test('floors can be stacked before their walls exist, in one batch', () => {
   // an empty floor in the finished file is a warning for check --strict, not a load error
   const h = loadHouse(stage([{ op: 'house.init', name: 'T' }, { op: 'floor.add', id: 'ground' }, { op: 'floor.add', id: 'up' }, box('up')]).document.toString());
   expect(h.warnings.join()).toContain('floor ground has no walls');
-  // no walls anywhere is still refused
-  fails([{ op: 'house.init', name: 'T' }, { op: 'floor.add', id: 'ground' }], /has no walls/);
+  // no walls anywhere: a house just begun, with a warning (#611)
+  expect(loadHouse(stage([{ op: 'house.init', name: 'T' }, { op: 'floor.add', id: 'ground' }]).document.toString()).warnings.join()).toContain('nothing is built yet');
 });
 
 test('room.set changes floor material, area and climate entities; null removes', () => {

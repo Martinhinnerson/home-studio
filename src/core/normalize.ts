@@ -1366,9 +1366,11 @@ export function normalize(raw: unknown, opts: NormalizeOptions = {}): House {
   }
   if (!outer.length) {
     // an empty lot (#402): with a plot given and nothing built yet, the footprint is a spot at its middle
-    if (!has(site0, 'plot')) throw new HouseError(`floor ${base.id} has no walls`);
-    const [x0, y0, x1, y1] = rect(site0.plot, 'site.plot'), cx = (x0 + x1) / 2, cy = (y0 + y1) / 2;
-    warn(`floor ${base.id} has no walls (nothing is built on the plot yet)`);
+    // without a plot it is where the picture to trace lies, else the origin (#611): walls are drawn or traced from there
+    const u = base.underlay, plotted = has(site0, 'plot');
+    const [x0, y0, x1, y1] = plotted ? rect(site0.plot, 'site.plot') : u ? [u.at[0], u.at[1], u.at[0], u.at[1]] : [0, 0, 0, 0];
+    const cx = (x0 + x1) / 2, cy = (y0 + y1) / 2;
+    warn(`floor ${base.id} has no walls (${plotted ? 'nothing is built on the plot yet' : 'nothing is built yet'})`);
     outer = [[cx - 0.5, cy - 0.5, cx + 0.5, cy + 0.5]];
   }
   const fp: Rect = [Math.min(...outer.map((r) => r[0])), Math.min(...outer.map((r) => r[1])), Math.max(...outer.map((r) => r[2])), Math.max(...outer.map((r) => r[3]))];
