@@ -18,6 +18,7 @@ import { refOf } from './selection-set.ts';
 import { startWallEdit } from './tool-wall-edit.ts';
 import { t } from './i18n.ts';
 import { keyText } from './shortcuts.ts';
+import { canMakeComponent, makeComponentFromSelection } from './component-actions.ts';
 
 export interface MenuDeps {
   /** the canvas takes a menu now: the Select tool, no drag, render or typed length */
@@ -108,6 +109,7 @@ export function mountContextMenu(ed: Editor, deps: MenuDeps): ContextMenu {
       thisRoom: !!s && isIsolated(ed, s),
       canPaste: deps.canPaste(),
       atPoint: !!at,
+      componentable: on === 'selection' && canMakeComponent(ed),
     };
   }
 
@@ -144,6 +146,7 @@ export function mountContextMenu(ed: Editor, deps: MenuDeps): ContextMenu {
       case 'isolate': return { label: t('Show only this'), key: keyText('sel:isolate'), run: () => deps.selectionAction('isolate') };
       case 'lock': return { label: t('Lock'), key: keyText('sel:lock'), run: () => deps.selectionAction('lock') };
       case 'unlock': return { label: t('Unlock'), key: keyText('sel:lock'), run: () => deps.selectionAction('lock') };
+      case 'make-component': return { label: t('Make a component from this…'), run: () => { void makeComponentFromSelection(ed); } };
       case 'frame': return { label: t('Fit the selection'), key: keyText('fit-selection'), run: deps.fitSelection };
       default: return { label: t('Properties'), run: deps.properties };
     }

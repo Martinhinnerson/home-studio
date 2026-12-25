@@ -22,6 +22,8 @@ export interface MenuContext {
   canPaste: boolean;
   /** opened by the pointer, so "here" means something */
   atPoint: boolean;
+  /** the selection can become a component (#549): all furniture and garden things, all lamps or all stairs */
+  componentable?: boolean;
 }
 
 export interface Entry {
@@ -62,6 +64,7 @@ export function menuEntries(c: MenuContext): Entry[] {
   }
   if (c.turnable) { add(1, 'turn', any); add(1, 'turn-back', any); }
   if (c.duplicable) add(1, 'duplicate');
+  if (c.componentable) add(1, 'make-component', any);
   add(1, 'delete', all);
   // a door or window hides with its wall; a roof stays in sight
   if (c.level !== 'roof' && !c.kinds.every((k) => k === 'opening')) {

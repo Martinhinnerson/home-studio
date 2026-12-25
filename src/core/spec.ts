@@ -36,6 +36,7 @@ export interface Opening {
   covering?: Covering;     // a window's blind, curtain or shutter (#479)
   sill_board?: { depth: number; overhang: number };   // a window style's own sill board (#222), for the plan
   threshold?: { height: number; depth?: number };     // a door style's threshold (#222), for the plan
+  thermal?: Thermal;       // a window's or door's u or construction (#591), when given
 }
 
 export type CoveringType = 'venetian' | 'roller' | 'curtain' | 'shutter' | 'pleated';
@@ -80,6 +81,7 @@ export interface Wall {
   arc?: WallArc;
   /** One straight piece of a curved wall (geom/arc.ts arcPieces, for checks): never in a normalized house. */
   arcPiece?: { k: number; n: number; u0: number; u1: number };
+  thermal?: Thermal;       // its u, layers or construction (#591), when given
   src: string;             // where in the house file: "ground.walls[3]"
 }
 
@@ -132,6 +134,15 @@ export interface BuildupLayer {
   name: string;            // "Screed", "Insulation"
   thickness: number;       // metres
   material: string;        // a material id (default concrete)
+  lambda?: number;         // its thermal conductivity, W/(m·K) (#591); default: by its material (core/heat-spec.ts)
+}
+
+/** What an element is built of, for the heat-loss estimate (#591): a U-value given outright, its layers
+ *  (outside in for a wall, top-down for a roof or floor), or a named construction from `heat.constructions`. */
+export interface Thermal {
+  u?: number;              // W/(m²·K)
+  layers?: BuildupLayer[];
+  construction?: string;
 }
 
 /** A part of a floor with a build-up of its own (a renovated bathroom), over the floor's and rooms' (#37). */
@@ -248,6 +259,7 @@ export interface Floor {
   blocks?: Block[];        // solid masses that are not rooms: a chimney core, a built-in closet (#87)
   buildup?: BuildupLayer[];         // the layers the floor is built of, top-down (#37)
   buildup_zones?: BuildupZone[];    // parts with a build-up of their own (#37)
+  thermal?: Thermal;       // its floor slab's u or construction (#591; layers: its buildup), when given
   underlay?: Underlay;     // drafting aid (#224)
   dimensions?: import('./dims-settings.ts').DimSettings;   // manual changes to the automatic plan dimensions (#229)
   voids?: Void[];          // openings in this floor without a stair (#475)
@@ -381,6 +393,7 @@ export interface Roof {
   follow?: boolean;        // a flat or hip roof: along the outer walls' outline (default: when one of them is curved), not their box
   wall?: string | null;    // over one curved wall only (a bay, a round end): its id or src
   outline?: RoofOutline;   // what it covers then, worked out from the walls
+  thermal?: Thermal;       // its u, layers (top-down) or construction (#591), when given
   src: string;
 }
 
@@ -610,6 +623,7 @@ export interface House {
   sheets?: import('./sheets.ts').SheetSpec[];           // drawing sheets (B7, #230); only when the file has any
   ha_sensors?: import('./spatial-sensors.ts').SensorDef[];   // user-defined spatial aggregate sensors (O5, #320); absent: none
   ha_entities?: import('./derived-entities.ts').HaEntitiesSpec;   // opt-in model-derived HA entities (K8, #285); absent: none
+  heat?: import('./heat-spec.ts').HeatSettings;   // the heat-loss estimate's settings (#591); only when the file has `heat:`
   installs?: import('./installs.ts').InstallRecord[];   // installation histories (#319); only when the file has any
   grid?: Record<string, unknown> | null;     // pass-through: the fuse box (HA)
   circuits?: Circuit[];                      // the fuse box's circuits (B9, #232); only when the file has any

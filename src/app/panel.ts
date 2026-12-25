@@ -2,7 +2,7 @@ import { fieldUnit, showLength, saidIn } from '../core/display-units.ts';
 import { inherited, objectClass, summarize, type Fallback } from '../core/inherit.ts';
 import { mark, materialName, shownValue } from './inherited-field.ts';
 import { componentSection, definitionsSection, openingStyleRow } from './panel-components.ts';   // #547
-import { isHolderPath, mergedThing } from './component-logic.ts';
+import { holderOf, mergedThing } from './component-logic.ts';
 import { wallActions } from './tool-wall-edit.ts';
 import { voidSections } from './panel-void.ts';
 import { blockSections } from './panel-block.ts';
@@ -253,8 +253,7 @@ export class Panel {
       inheritMat: (...a) => this.inheritMat(...a), inheritSize: (x) => this.inheritSize(x), write: (...a) => this.write(...a),
       mark: (...a) => this.markRow(...a), materialInput: (...a) => this.materialInput(...a) }));
     const friendly = several || (obj ? this.sections(s, obj) : false);
-    const comp = componentSection(ed, s);         // the component it follows, inherited and overridden keys (#547)
-    if (comp && several) comp.querySelector('.comp-fields')?.remove();     // those speak for one thing
+    const comp = componentSection(ed, s);         // the component it follows, inherited and overridden keys (#547, #549: with several, they write to all)
     if (comp) this.el.append(inGroup(comp, 'relationships'));
     if (!several) for (const [sec, group] of [[installSection(ed, s, () => this.render()), 'ha'], [provenanceSection(ed, s), 'geometry'], [inventorySection(ed, s, () => this.render()), 'relationships']] as const) if (sec) this.el.append(inGroup(sec, group));   // #430
     // Advanced: the file's own keys, as they are written, with "add a key" and × to remove a key.
@@ -310,7 +309,8 @@ export class Panel {
   /** The friendly sections for a kind; false when it has none (the raw keys show instead). */
   private sections(s: Selection, v: any): boolean {
     const ed = this.ed, p = s.path;
-    if (s.kind === 'item' && isHolderPath(p)) v = mergedThing(ed.raw, v);   // its component's keys show too (#547)
+    const holder = holderOf(p);
+    if (holder && holder.kind !== 'railing') v = mergedThing(ed.raw, v, holder.kind);   // its component's keys show too (#547; a lamp's or stair's too)
     const add = (title: string, ...rows: (HTMLElement | null | false)[]) => {
       const kids = rows.filter(Boolean) as HTMLElement[];
       if (kids.length) this.el.append(inGroup(h('div', { class: 'sec' }, h('h4', {}, title), ...kids), groupOfTitle(title)));

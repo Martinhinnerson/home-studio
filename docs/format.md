@@ -130,11 +130,13 @@ Metres. x runs east, y north, z up. Put the origin at the house's south-west cor
 | `site` | the garden, see below |
 | `floors` | the floors, from the bottom up, and last the roof level (the roofs, see Roofs) |
 | `materials` | your own materials: `{id: {color: "#rrggbb", rough, alpha, metal, name, like, pattern, scale, cover, paint}}` (see Materials) |
+| `prices` | optional unit prices for `home-studio quantities`: see Prices |
 | `collections` | saved dynamic collections, see Collections |
 | `grid` | *(viewer)* the main fuse box, for the power-flow overlay: `{sensor, at: [x, y, z], floor, street, entry}`. Passed through untyped; the electrical plan draws the box at `at`. Its circuits are `circuits` (see Electrical) |
 | `circuits` | the fuse box's circuits: `{id, name, fuse, rcd, phase, points, lamps, switches}` (see Electrical) |
 | `car` | *(viewer)* extra data for a car device: `{name, charger_mode, presence, windows, doors, label: [x, y, z], cable: [[x, y, z], ...], floor}` |
 | `ha_entities` | opt-in model-derived Home Assistant sensors, default none: `{room: [area, volume, ceiling_height, open_windows], floor: [area, open_windows], house: [floor_area, open_windows, model_freshness]}` (any subset); `sun: [windows, terraces, <opening ref>, <terrace id or name>]` gives those elements a sun sensor (K10). See agent-guide, K8 and K10. |
+| `heat` | the heat-loss estimate's settings (`home-studio heatloss`, #591): design temperatures, air changes, U-values and λ. See Heat loss. |
 | `inspect` | the inspection tour (`home-studio tour`, H10): `{ignore: [...]}` leaves findings out by ref, place, finding key or detector (`floating`, `clipping`, `stairs`, `terrain`, `surfaces`). |
 | `ha_sensors` | user-defined spatial aggregate sensors (O5), default none: list of `{id, name, kind, select, filter, when, minutes, any, unit, device_class, publish}`. `kind`: `count`, `average`, `min`, `max`, `sum`, `over_time`. `select`: `{floor, room, outside, element, domain, role}` (`element`: window, door, lamp, device, furniture, motion, leak, power, outdoor, any; `room` is `<floor>/<key>` or a bare key; `outside` = site things). `filter: occupied` keeps rooms whose bound motion/presence entity is on. `count`/`over_time` test `when` (default on/open/opening); `over_time` needs `minutes` and `any: true` gives on/off. Unbound or unavailable inputs are listed; no usable input gives unavailable, never 0. `publish: true` ships it in `derived-entities.json` (`attributes.spatial.inputs`). `home-studio sensors <house> list\|preview [--snapshot f]`. |
 | `sections` | section cuts (A8): see Sections |
@@ -535,6 +537,49 @@ A floor's build-up is the layers it is built of, listed **top-down**: `buildup: 
 - The builder makes one part per layer, named `Build-up <floor, room or zone>: <layer>`, with extras `role: floor_layer`, `layer` (0 is the top), `layers`, `buildup` (`floor`, `room:<key>` or `zone:<n>`), `layer_name` and `thickness`. The room floors are built as before; the viewer hides the layers until it shows the build-up lifted apart (docs/viewer-contract.md). twin.json and building.json list them per floor. In IFC each build-up's slab carries an IfcMaterialLayerSet (a room's or zone's is a slab of its own).
 - Commands: `floor.set` takes `buildup` and `buildup_zones`, `room.set` takes `buildup` (the whole list; `null` removes it). Properties shows a floor's and a room's layers as a small editable list with the total.
 - Without any build-up, the build is byte for byte what it was.
+
+### Heat loss
+
+`home-studio heatloss <house>` estimates each heated room's heat loss at a design temperature difference (#591): transmission through every element that faces the outside, the ground or an unheated room (area × U × ΔT), plus ventilation (air changes/h × volume × 0.33 W/m³K). Everything is optional: without it every U-value is a default, flagged as assumed.
+
+```yaml
+heat:
+  outdoor: -18          # the design outdoor temperature, °C (default -18, southern Sweden)
+  indoor: 21            # every heated room, °C (default 21)
+  ach: 0.5              # air changes per hour (default 0.5)
+  ground_factor: 0.5    # the share of ΔT across a floor or wall against the ground (default 0.5)
+  unheated_factor: 0.5  # the share of ΔT into an unheated room (default 0.5)
+  lambda: {hemp_batts: 0.04}          # λ, W/(m·K), by material id, over the built-in table
+  constructions:                      # named {u} or {layers}; these names are also the defaults for their kind:
+    outer_wall: {u: 0.25}             #   outer_wall, inner_wall, roof, ground_floor, floor, window, door
+    roof: {u: 0.15}
+    window: {u: 1.2}
+    timber_frame:
+      layers:                         # outside in
+        - {name: Render, thickness: 0.02, material: render}
+        - {name: Insulation, thickness: "170 mm", material: mineral_wool}
+        - {name: Board, thickness: 0.013, material: gypsum}
+  rooms:                              # by floor/key or key
+    living: {indoor: 22}
+    store: {heated: false}
+floors:
+  - id: ground
+    u: 0.2                            # its floor slab, where it lies on the ground or over unheated space; else from buildup
+    walls:
+      - {from: [0, 0], to: [8, 0], outer: true, construction: timber_frame,
+         openings: [{type: window, offset: 1, width: 1.5, u: 0.9}]}
+      - {from: [8, 0], to: [8, 6], outer: true, layers: [{name: Brick, thickness: 0.25, material: brick}]}
+  - id: roof
+    kind: roof
+    roofs: [{name: Main, type: gable, u: 0.13}]
+```
+
+- **U-values**, in this order: the element's own `u` (W/m²K); its own `layers` (a wall outside in, a roof top-down; the same `{name, thickness, material}` as a build-up, with an optional `lambda`); its `construction` (a name in `heat.constructions`); for a floor its `buildup`; the kind's entry in `heat.constructions`; else a default (outer wall 0.3, inner wall 1.0, roof 0.2, ground floor 0.3, floor 0.3, window 1.6, door 1.5), marked assumed. Walls, roofs and floors take all three keys; windows and doors take `u` or `construction`.
+- **From layers**: U = 1 / (Rsi + Σ thickness/λ + Rse), with the surface resistances of EN ISO 6946 (a wall 0.13 + 0.04, a roof 0.10 + 0.04, a floor 0.17, on the ground nothing outside; unheated rooms: an inside film on both sides). λ is the layer's `lambda`, `heat.lambda` for its material, the built-in table (common materials in English and Swedish, matched on the material id, its words, its catalogue name, or the layer's name when its material is the default concrete), else 0.5, marked assumed. A layer of `air` is still air (R 0.18); `ventilated` adds nothing.
+- **Surfaces**, per heated room: its edges on outer walls with nothing beyond (the part below `site.grade`: against the ground), and on walls with an unheated room beyond; each window and door on the room's side of its wall, taken off that wall; over it the roof (or a cold attic: whatever has no heated room above; under a sloped ceiling the slope's area); under it the ground (the lowest floor), an unheated room or space under the floor below, or outside air (a floor over a carport). A stairwell or void shares the room above's air. Heights follow a sloped ceiling.
+- **Unheated rooms**: `heat.rooms.<room>.heated: false`; a room named garage, carport or shed (förråd, vedbod, uthus) is assumed unheated unless it says `heated: true`.
+- **Left out on purpose**: thermal bridges, roof windows and dormer fronts apart from the slope, sloping ground, solar and internal gains.
+- **The command**: `heatloss <house> [--room R] [--outdoor T] [--indoor T] [--ach N] [--history f.json] [--json]` prints W, W/m² and each element's share per room, the whole house's W, W/m² and W/K, and what was assumed. `--outdoor 0F` takes °F; `--display-units ft` shows °F and W/ft². `--history` compares with a JSON file of samples `[{t, outdoor, rooms: {room or temperature sensor: °C}, power?}]` (`power`: the heating's W): the modelled loss for those temperatures and, with power, measured ÷ modelled energy and a least-squares fit (slope, r²). It reads the file only and never contacts Home Assistant.
 
 ### Underlay (plan image)
 
@@ -1076,6 +1121,27 @@ materials:
 | Outside | `decking`, `decking_grey`, `pavers`, `slabs`, `gravel`, `grass`, `lawn`, `fence`, `lattice` |
 
 Plain colours: `wall`, `render`, `concrete`, `carpet`, `oak`, `walnut`, `white`, `black`, `grey`, `steel`, `brass`, `fabric`, `fabric_light`, `fabric_warm`, `cushion`, `bedding`, `rug`, `cabinet`, `worktop`, `plant`, `pot`, `shade`, `porcelain`, `leaves`, `hedge`, `trunk`, `water`, `asphalt`, `plinth`, `conifer`, `birch_bark`, `soil`, `bark_mulch`, `stone`, `roof_metal`, `timber`, `shrub_dark`, `shrub_red`, `grass_tall`, `door`, `door_inner`, `door_dark`, `chimney`. Window frames use `frame`; give it a colour under `materials:` for black frames. The list is in `src/geom/materials.ts`.
+
+## Prices
+
+Optional top-level `prices:` (#587) gives `home-studio quantities` unit prices, waste and pack sizes. Nothing in the build or export reads it; a house without it gets the quantities only.
+
+```yaml
+prices:
+  currency: EUR
+  coverage: 10            # default paint coverage, m² per litre per coat
+  coats: 2                # default coats
+  materials:              # material id -> price, for room floors and wall faces
+    oak: {price: 40, unit: m2, waste: 10, pack: 2.2}
+    wall_white: {name: Wall paint, price: 30, unit: l, pack: 5}
+  ceiling: {price: 25, unit: l, coverage: 12, coats: 1}
+  skirting: {price: 3, unit: m, pack: 2.4, waste: 5}
+  items: {sofa: {price: 500}}     # furniture, device and lamp types, by `type`
+```
+
+An entry is `{price, unit, waste, pack, coverage, coats, name}`: `price` per `unit` (`m2` default for surfaces, `m` for skirting, `pcs` for items, or `l` for paint, which needs a `coverage`, here or at the top: litres = area × coats ÷ coverage); `waste` is per cent extra; `pack` is the shop's pack size in `unit`; `name` is the label in the output. Money has no unit conversion: prices are in the units written here whatever `--display-units` shows.
+
+What is measured per room: the floor (`floor` material, the room's area), each wall finish's area on the faces looking into the room (finish, bands and the wall's colour; openings cut out), the ceiling (the room's area), skirting (the wall length along the room, broken at doors and openings that reach the floor) and furniture, devices and lamps by type (placed in the room that holds their `at` or the middle of their `rect`; others are under "(outside rooms)"). `home-studio quantities <house> [--room R] [--alternative A[,B]] [--shopping] [--json|--csv]` prints them with the cost of each line and room; `--shopping` groups the whole house (or the `--room`s) by material or product, adds waste and rounds up to whole packs. `--alternative` reads `<house>.alts/A.yaml` as it was made, with its own `prices:`; `base` is the house. A line without a price shows only its quantity.
 
 ## Models
 

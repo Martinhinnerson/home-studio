@@ -7,6 +7,10 @@
 //   else a starter house.
 // - Save (the editor's own Save, Ctrl+S): the draft goes to Home Assistant with the revision it was read
 //   at (home_studio/studio/save); a save from a stale tab is refused and says so.
+// - Narrow (Home Assistant's sidebar hidden): the panel tells this page so ({hs: 'host', narrow}, after a 'hello'),
+//   and the editor's toolbar gets Home Assistant's menu button in place of its logo ('menu' asks the panel to open
+//   the sidebar); a panel too old for 'hello' keeps its own bar with the button. On phones and narrow tablets
+//   the draft's status and Versions move into the File menu.
 // - Publish: saves, builds house.glb, twin.json, building.json and, when the house opts in, derived-entities.json
 //   and sun.json in the browser (the editor's build worker; src/export/ha-files.ts) and posts them with house.yaml and the
 //   draft revision; the integration switches to the new version only when
@@ -32,7 +36,7 @@ export class HostError extends Error {
 }
 
 /** One request to the panel (the parent window), answered with the HA session. */
-export function request<T = any>(op: 'ws' | 'publish' | 'user', body: Record<string, unknown> = {}, timeoutMs = 120_000): Promise<T> {
+export function request<T = any>(op: 'ws' | 'publish' | 'user' | 'hello' | 'menu', body: Record<string, unknown> = {}, timeoutMs = 120_000): Promise<T> {
   return new Promise<T>((resolve, reject) => {
     const id = nextId++;
     const timer = setTimeout(() => { pending.delete(id); reject(new HostError('timeout', t('Home Assistant did not answer ({op})', { op }))); }, timeoutMs);
@@ -41,9 +45,14 @@ export function request<T = any>(op: 'ws' | 'publish' | 'user', body: Record<str
   });
 }
 
-function onReply(e: MessageEvent<Reply>): void {
+/** The panel says whether Home Assistant is narrow (its sidebar hidden): {hs: 'host', narrow}. */
+let onHost: (m: { narrow?: boolean }) => void = () => {};
+
+function onReply(e: MessageEvent<Reply | { hs: 'host'; narrow?: boolean }>): void {
   const m = e.data;
-  if (e.source !== parent || e.origin !== location.origin || !m || m.hs !== 'res') return;
+  if (e.source !== parent || e.origin !== location.origin || !m) return;
+  if (m.hs === 'host') { onHost(m); return; }
+  if (m.hs !== 'res') return;
   const p = pending.get(m.id);
   if (!p) return;
   pending.delete(m.id);
@@ -153,6 +162,32 @@ async function publishNotes(version: string, sent: string[], extras: HaExtraFile
 
 // --- the bar: where the draft is, Publish and Versions ---------------------------------------------
 
+// The panel's own look, here so it never waits on the editor's stylesheet. Phones and narrow tablets (the editor's
+// toolbar does not wrap there, #219): the status and Versions go to the File menu, and Home Assistant's menu button
+// takes the place of the logo, so the panel needs no bar of its own above the editor.
+const STYLE = `
+.ha-host { display: inline-flex; align-items: center; gap: 6px; margin-left: 8px; font-size: 12px; opacity: .9; min-width: 0; flex: 0 1 auto; }
+.ha-host-status { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; max-width: 32ch; }
+#file-menu .ha-menu-status { white-space: normal; max-width: 260px; }
+#ha-menu { display: none; flex: none; }
+#ha-menu svg { width: 22px; height: 22px; fill: currentColor; }
+html.ha-narrow #ha-menu { display: inline-flex; align-items: center; justify-content: center; min-width: 40px; min-height: 40px; padding: 0; }
+html.ha-narrow #toolbar .brand { display: none; }
+.ha-publish svg { display: none; width: 20px; height: 20px; }
+/* 360 px phones: File and Publish as icons, so the gear stays in sight */
+@media (max-width: 400px) {
+  html.ha-narrow #file-button .txt, html.ha-narrow .ha-publish .txt { display: none; }
+  html.ha-narrow .ha-publish { min-width: 40px; min-height: 40px; padding: 0; justify-content: center; }
+  html.ha-narrow .ha-publish svg { display: block; }
+}
+@media (max-width: 820px) {
+  .ha-host { margin-left: 0; gap: 2px; }
+  .ha-host-status, .ha-host .ha-versions { display: none; }
+}
+`;
+const MENU_ICON = 'M3,6H21V8H3V6M3,11H21V13H3V11M3,16H21V18H3V16Z';
+const PUBLISH_ICON = 'M8 18H6.5a4.5 4.5 0 0 1-.4-9A6 6 0 0 1 17.6 9.6 4.2 4.2 0 0 1 17 18h-1M12 20v-8M9 15l3-3 3 3';   // a cloud with an arrow up, drawn like the editor's icons (svg.i)
+
 function el<K extends keyof HTMLElementTagNameMap>(tag: K, props: Partial<HTMLElementTagNameMap[K]> = {}, ...kids: (Node | string)[]) {
   const e = Object.assign(document.createElement(tag), props);
   e.append(...kids);
@@ -164,16 +199,37 @@ export async function startPanelHost(): Promise<void> {
   const studio = await studioReady();
   const ed = studio.ed;
   const status = el('span', { className: 'ha-host-status' });
-  const publishBtn = el('button', { className: 'ghost', title: t('Save, build and show this house on the dashboards') }, t('Publish'));
-  const versionsBtn = el('button', { className: 'ghost', title: t('Published versions; go back to an earlier one') }, t('Versions'));
+  const publishBtn = el('button', { className: 'ghost ha-publish', title: t('Save, build and show this house on the dashboards') }, el('span', { className: 'txt' }, t('Publish')));
+  publishBtn.setAttribute('aria-label', t('Publish'));
+  publishBtn.insertAdjacentHTML('afterbegin', `<svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="${PUBLISH_ICON}"/></svg>`);
+  const versionsBtn = el('button', { className: 'ghost ha-versions', title: t('Published versions; go back to an earlier one') }, t('Versions'));
   const reloadBtn = el('button', { className: 'ghost', hidden: true, title: t('Open the draft as it is in Home Assistant now') }, t('Reload draft'));
   const bar = el('span', { className: 'ha-host' }, status, reloadBtn, publishBtn, versionsBtn);
-  bar.style.cssText = 'display:inline-flex;align-items:center;gap:6px;margin-left:8px;font-size:12px;opacity:.9';
+  document.head.append(el('style', { id: 'ha-host-style', textContent: STYLE }));
   (document.getElementById('host-actions') ?? document.getElementById('toolbar') ?? document.body).append(bar);
+  // narrow: the same status and Versions in the File menu
+  const menuStatus = el('div', { className: 'head ha-menu-status' });
+  const menuVersions = el('button', { title: t('Published versions; go back to an earlier one') }, t('Published versions'));
+  menuVersions.setAttribute('role', 'menuitem');
+  const narrowOnly = [menuStatus, menuVersions, el('hr')];
+  document.getElementById('file-menu')?.prepend(...narrowOnly);
+  const narrowWindow = matchMedia('(max-width: 820px)');    // where the editor's toolbar does not wrap (src/app/style.css)
+  const syncMenu = () => { for (const x of narrowOnly) x.hidden = !narrowWindow.matches; };
+  narrowWindow.addEventListener('change', syncMenu);
+  syncMenu();
+  // Home Assistant's menu button (its sidebar is hidden when narrow); the panel answers 'menu' by opening it
+  const menuBtn = el('button', { id: 'ha-menu', className: 'ghost icon-btn', title: t('Home Assistant') });
+  menuBtn.setAttribute('aria-label', t('Home Assistant'));
+  menuBtn.innerHTML = `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="${MENU_ICON}"/></svg>`;
+  menuBtn.onclick = () => void request('menu').catch(() => {});
+  document.getElementById('toolbar')?.prepend(menuBtn);
+  onHost = (m) => document.documentElement.classList.toggle('ha-narrow', !!m.narrow);
+  // a panel that knows 'hello' hides its own bar and says when Home Assistant is narrow; an older one keeps its bar
+  void request<{ narrow?: boolean }>('hello', { features: ['menu'] }, 10_000).then(onHost, () => {});
 
   let handle: HaDraftHandle;
   let stored = false;            // is the open house the draft kept in Home Assistant (not a starter or the published copy)?
-  const say = (t: string) => { status.textContent = t; };
+  const say = (t: string) => { status.textContent = t; status.title = t; menuStatus.textContent = t; };
   const load = async () => {
     const d = await ws<Draft>({ type: 'home_studio/studio/draft' });
     handle = new HaDraftHandle(d.revision);
@@ -225,6 +281,7 @@ export async function startPanelHost(): Promise<void> {
     } finally { publishBtn.disabled = false; }
   };
 
+  menuVersions.onclick = () => versionsBtn.click();      // the File menu closes itself on a click
   versionsBtn.onclick = async () => {
     try {
       const v = await ws<{ active: string | null; previous: string | null; versions: { version: string; at: string; revision: number | null }[] }>({ type: 'home_studio/studio/versions' });

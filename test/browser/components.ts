@@ -1,7 +1,10 @@
 // Components and opening styles in the editor (#547): pick a component for a thing, see which keys it inherits
 // ("from <component>") and which it overrides, override and reset a field, make a component from a selection,
 // the House tab's definitions with use counts, rename, delete with detach, a door's style from the house's own
-// styles, each one undo step. A fictional house. Run with bun run test:components. SHOTS=<folder> saves screenshots.
+// styles, each one undo step. #549: definition keys in typed controls (a size, a checkbox, a choice, a length, kitchen
+// units), names and yes/no in the editor's own dialog, Make a component from the command search, a lamp component
+// edited over two selected lamps at once, and a deck's railing component. A fictional house. Run with
+// bun run test:components. SHOTS=<folder> saves screenshots.
 import { strict as assert } from 'node:assert';
 import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
@@ -10,9 +13,15 @@ import { chromium, deadline, serveEditor } from './guard.ts';
 
 deadline(120000);
 const HOUSE = `house: Components
+site:
+  ground: lawn
+  features:
+    - {type: deck, name: Deck, points: [[2, -3], [6, -3], [6, 0], [2, 0]], height: 0.45, railing: true}
 components:
   oak_box: {type: box, material: oak, size: [1, 0.5, 0.6]}
   soft: {material: white}
+  kit: {type: kitchen, handle: bar, sink: true, plinth: 0.12, units: [0.6, {w: 0.6, kind: drawers}]}
+  steel_rail: {type: railing, style: bars, height: 1.0, material: "#2b2f33"}
 opening_styles:
   front: {like: flush, handle: false}
 floors:
@@ -30,6 +39,9 @@ floors:
       - {type: box, name: Crate, at: [1, 2], component: oak_box}
       - {type: sofa, name: Sofa, at: [3, 4], material: grey, size: [2, 0.9, 0.8]}
       - {type: sofa, name: Sofa two, at: [6, 4], material: grey, size: [2, 0.9, 0.8]}
+    lamps:
+      - {entity: light.one, kind: ceiling, at: [2, 3], watts: 8}
+      - {entity: light.two, kind: ceiling, at: [6, 3], watts: 8}
 `;
 const folder = await mkdtemp(join(tmpdir(), 'components-'));
 await Bun.write(join(folder, 'house.yaml'), HOUSE);
@@ -43,8 +55,17 @@ try {
   const context = await browser.newContext({ viewport: { width: 1280, height: 900 }, locale: 'en' });
   const page = await context.newPage(), errors: string[] = [];
   page.on('pageerror', (e) => errors.push(e.message));
-  const answers: string[] = [];              // what the next prompt is answered; a confirm is accepted
-  page.on('dialog', (d) => void (d.type() === 'prompt' ? d.accept(answers.shift() ?? '') : d.accept()));
+  let native = 0;                            // the browser's own prompt() or confirm(): none any more (#549)
+  page.on('dialog', (d) => { native++; void d.dismiss(); });
+  /** Answer the editor's own dialog: type `text` (a name) or just press its OK. */
+  const ask = async (text?: string) => {
+    const dlg = page.locator('dialog[data-ask-dialog][open]');
+    await dlg.waitFor({ timeout: 5000 });
+    if (text !== undefined) await dlg.locator('[data-ask-input]').fill(text);
+    await shot(text === undefined ? 'confirm' : 'name', 'dialog[data-ask-dialog]');
+    await dlg.locator('[data-ask="ok"]').click();
+    await dlg.waitFor({ state: 'detached', timeout: 5000 });
+  };
   await page.goto(server.url + '?example=components&view=plan&floor=main');
   await page.waitForFunction(() => (window as any).studio?.ed.ready && !(window as any).studio.ed.building);
   const raw = () => page.evaluate(() => (window as any).studio.ed.raw);
@@ -70,7 +91,9 @@ try {
   assert.deepEqual(await sec.locator('[data-component-pick] option').allTextContents(), ['None', 'oak_box', 'soft']);
   assert.equal(await field('material').getAttribute('data-own'), 'false');
   assert.match(await field('material').textContent() ?? '', /from oak_box/);
-  assert.equal(await field('material').locator('input').inputValue(), 'oak');
+  assert.equal(await field('material').locator('input').getAttribute('data-copy-value'), 'oak');
+  assert.equal(await field('material').locator('[data-control]').getAttribute('data-control'), 'material');
+  assert.equal(await field('size').locator('[data-control]').getAttribute('data-control'), 'size');
   assert.equal(await page.locator('#panel-body .sec [data-inherit="size"]').getAttribute('data-component'), 'oak_box');
   assert.equal(await page.locator('#panel-body .sec [data-inherit="size"] input').first().getAttribute('placeholder'), '1.00');
   await shot('inherited');
@@ -104,8 +127,8 @@ try {
 
   // make a component from both sofas: their shared keys go into it and come off them
   await select(1, 2);
-  answers.push('Grey sofa');
   await sec.locator('[data-act="make-component"]').click();
+  await ask('Grey sofa');
   await page.waitForFunction(() => (window as any).studio.ed.raw.components?.grey_sofa);
   let r = await raw();
   assert.deepEqual(r.components.grey_sofa, { type: 'sofa', material: 'grey', size: [2, 0.9, 0.8] });
@@ -126,17 +149,40 @@ try {
   await def('grey_sofa').locator('[data-def-key="material"] input').fill('#3355aa');
   await def('grey_sofa').locator('[data-def-key="material"] input').press('Enter');
   await page.waitForFunction(() => (window as any).studio.ed.raw.components.grey_sofa.material === '#3355aa');
-  answers.push('lounge');
   await def('grey_sofa').locator('[data-act="rename-def"]').click();
+  await ask('lounge');
   await page.waitForFunction(() => (window as any).studio.ed.raw.components?.lounge);
   r = await raw();
   assert.deepEqual([r.floors[0].furniture[1].component, r.floors[0].furniture[2].component], ['lounge', 'lounge']);
   await def('lounge').locator('[data-act="delete-def"]').click();
+  await ask();
   await page.waitForFunction(() => !(window as any).studio.ed.raw.components?.lounge);
   r = await raw();
   assert.deepEqual([r.floors[0].furniture[1].component, r.floors[0].furniture[1].material, r.floors[0].furniture[1].size], [undefined, '#3355aa', [2, 0.9, 0.8]]);
   await undo();
   assert.equal((await raw()).floors[0].furniture[1].component, 'lounge');
+
+  // typed controls for a definition's keys (#549): a size, a choice, a checkbox, a length, a kitchen run's units
+  const key = (id: string, k: string) => def(id).locator(`[data-def-key="${k}"]`);
+  const control = async (id: string, k: string) => key(id, k).locator('[data-control]').first().getAttribute('data-control');
+  assert.deepEqual([await control('oak_box', 'size'), await control('kit', 'handle'), await control('kit', 'sink'), await control('kit', 'plinth'), await control('kit', 'units'), await control('steel_rail', 'style')],
+    ['size', 'enum', 'bool', 'length', 'units', 'enum']);
+  await shot('typed', '[data-component-def="kit"]');
+  const height = key('oak_box', 'size').locator('input').nth(2);
+  await height.fill('0.7');
+  await height.press('Enter');
+  await page.waitForFunction(() => (window as any).studio.ed.raw.components.oak_box.size[2] === 0.7);
+  assert.deepEqual((await raw()).components.oak_box.size, [1, 0.5, 0.7]);
+  await key('kit', 'handle').locator('select').selectOption('knob');
+  await page.waitForFunction(() => (window as any).studio.ed.raw.components.kit.handle === 'knob');
+  await key('kit', 'sink').locator('input[type=checkbox]').uncheck();
+  await page.waitForFunction(() => (window as any).studio.ed.raw.components.kit.sink === false);
+  await key('kit', 'units').locator('[data-unit-kind="0"]').selectOption('tall');
+  await page.waitForFunction(() => (window as any).studio.ed.raw.components.kit.units?.[0]?.kind === 'tall');
+  assert.deepEqual((await raw()).components.kit.units, [{ w: 0.6, kind: 'tall' }, { w: 0.6, kind: 'drawers' }]);
+  for (let i = 0; i < 4; i++) await undo();
+  r = await raw();
+  assert.deepEqual([r.components.oak_box.size, r.components.kit.handle, r.components.kit.sink, r.components.kit.units], [[1, 0.5, 0.6], 'bar', true, [0.6, { w: 0.6, kind: 'drawers' }]]);
 
   // a door's style: the house's own styles first, then the built-in ones
   await page.evaluate(() => { const { ed } = (window as any).studio; ed.select(ed.openingSel(ed.selectionFrom({ src: 'main.walls[0]' }).src, 0)); });
@@ -146,6 +192,62 @@ try {
   await page.waitForFunction(() => (window as any).studio.ed.raw.floors[0].walls[0].openings[0].style === 'front');
   await shot('style', '#panel-body [data-style-pick]');
   assert.equal(await page.locator('#panel-body [data-style-pick]').inputValue(), 'front');
+
+  // Make a component from the command search (#217): two lamps become a lamp component, in one undo step
+  const lamps = () => page.evaluate(() => {
+    const { ed } = (window as any).studio;
+    const all = ed.house.floors[0].lamps.map((l: any) => ed.selectionFrom({ uid: l.uid }));
+    ed.select(all[0], all.slice(1));
+    return ed.selected.length;
+  });
+  assert.equal(await lamps(), 2);
+  await page.locator('#viewport canvas, canvas').first().focus();
+  await page.keyboard.press('Control+k');
+  await page.locator('#find-input').waitFor();
+  await page.locator('#find-input').fill('make component');
+  const entry = page.locator('#find .cmd-row[data-command="make-component"]').first();
+  await entry.waitFor();
+  await shot('command-search', '#find');
+  await entry.click();
+  await ask('Ceiling light');
+  await page.waitForFunction(() => (window as any).studio.ed.raw.components?.ceiling_light);
+  r = await raw();
+  assert.equal(r.components.ceiling_light.type, 'lamp');
+  assert.equal(r.components.ceiling_light.watts, 8);
+  assert.deepEqual(r.floors[0].lamps.map((l: any) => [l.component, l.watts, l.entity]), [['ceiling_light', undefined, 'light.one'], ['ceiling_light', undefined, 'light.two']]);
+  // both lamps selected: a field of their shared component writes to both, one undo step
+  assert.equal(await lamps(), 2);
+  assert.equal(await sec.locator('[data-component-pick]').inputValue(), 'ceiling_light');
+  assert.equal(await field('kind').locator('[data-control]').getAttribute('data-control'), 'enum');
+  const watts = field('watts').locator('input');
+  await watts.fill('12');
+  await watts.press('Enter');
+  await page.waitForFunction(() => (window as any).studio.ed.raw.floors[0].lamps.every((l: any) => l.watts === 12));
+  await shot('lamps');
+  await undo();
+  assert.deepEqual((await raw()).floors[0].lamps.map((l: any) => l.watts), [undefined, undefined]);
+  await undo();
+  assert.equal((await raw()).components?.ceiling_light, undefined);
+
+  // a deck's railing component: pick it, override its height, reset, then none (it keeps its look)
+  await page.evaluate(() => { const { ed } = (window as any).studio; ed.select(ed.selectionFrom({ uid: ed.house.site.features[0].uid })); });
+  const rail = sec.locator('[data-holder="railing"]');
+  assert.deepEqual(await rail.locator('[data-railing-pick] option').allTextContents(), ['None', 'steel_rail']);
+  await rail.locator('[data-railing-pick]').selectOption('steel_rail');
+  await page.waitForFunction(() => (window as any).studio.ed.raw.site.features[0].railing?.component === 'steel_rail');
+  const railKey = (k: string) => rail.locator(`[data-component-key="${k}"]`);
+  assert.equal(await railKey('style').locator('[data-control]').getAttribute('data-control'), 'enum');
+  await railKey('height').locator('input').fill('1.2');
+  await railKey('height').locator('input').press('Enter');
+  await page.waitForFunction(() => (window as any).studio.ed.raw.site.features[0].railing?.height === 1.2);
+  assert.equal(await railKey('height').getAttribute('data-own'), 'true');
+  await shot('railing');
+  await railKey('height').locator('.comp-reset').click();
+  await page.waitForFunction(() => (window as any).studio.ed.raw.site.features[0].railing?.height === undefined);
+  await rail.locator('[data-railing-pick]').selectOption('');
+  await page.waitForFunction(() => (window as any).studio.ed.raw.site.features[0].railing?.component === undefined);
+  assert.deepEqual((await raw()).site.features[0].railing, { style: 'bars', height: 1.0, material: '#2b2f33' });
+  assert.equal(native, 0, 'no browser prompt() or confirm()');
   assert.deepEqual(errors, []);
   await context.close();
   console.log('components passed');

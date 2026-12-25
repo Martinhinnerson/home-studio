@@ -95,7 +95,7 @@ export function featureSections(ui: SiteUi, s: Selection, v: any): boolean {
   if (STEPPED.includes(type)) {
     const rail = v.railing && typeof v.railing === 'object' ? v.railing : v.railing === true ? {} : null;
     const row = [ui.row(t('Railing'), ui.seg([['', t('None')], ['on', t('On')]], rail ? 'on' : '', (k) => choose('railing', k ? (rail ?? true) : null)))];
-    if (rail) row.push(ui.row(t('Style'), ui.seg([['picket', t('Picket')], ['board', t('Board')], ['panel', t('Panel|fence')], ['mesh', t('Mesh')], ['glass', t('Glass')], ['bars', t('Bars')]], String(rail.style ?? 'picket'), (k) => choose('railing', { ...rail, style: k }))));
+    if (rail) row.push(ui.row(t('Style'), ui.seg([['picket', t('Picket')], ['board', t('Board')], ['panel', t('Panel|fence')], ['mesh', t('Mesh')], ['glass', t('Glass')], ['bars', t('Bars')]], String(rail.style ?? (home as any)?.railing?.style ?? 'picket'), (k) => choose('railing', { ...rail, style: k }))));
     ui.add(t('Railing'), ...row);
   }
   if (type === 'wall') {

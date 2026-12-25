@@ -682,6 +682,9 @@
           "outer": {
            "type": "boolean"
           },
+          "u": {"type": "number", "exclusiveMinimum": 0, "maximum": 10, "description": "its U-value, W/m²K, for the heat-loss estimate (#591)"},
+          "layers": {"$ref": "#/$defs/buildup", "description": "what it is built of, for the heat-loss estimate (#591): outside in (a wall) or top-down (a roof); U from thickness / λ plus surface resistances"},
+          "construction": {"type": "string", "minLength": 1, "description": "a named entry of heat.constructions, for the heat-loss estimate (#591)"},
           "thickness": {
            "type": "number"
           },
@@ -769,6 +772,8 @@
              "offset": {
               "type": "number"
              },
+             "u": {"type": "number", "exclusiveMinimum": 0, "maximum": 10, "description": "its U-value, W/m²K, for the heat-loss estimate (#591)"},
+             "construction": {"type": "string", "minLength": 1, "description": "a named entry of heat.constructions, for the heat-loss estimate (#591)"},
              "width": {
               "type": "number"
              },
@@ -1045,6 +1050,8 @@
       }
      },
      "buildup": {"anyOf": [{"$ref": "#/$defs/buildup"}, {"type": "null"}], "description": "the layers the floor is built of, top-down from its level (#37)"},
+     "u": {"type": "number", "exclusiveMinimum": 0, "maximum": 10, "description": "its floor slab's U-value, W/m²K, where it lies on the ground or over an unheated space or outside (heat-loss estimate, #591); else from buildup"},
+     "construction": {"type": "string", "minLength": 1, "description": "a named entry of heat.constructions, for the heat-loss estimate (#591)"},
      "hidden": {
       "type": "array",
       "description": "wiring, pipes, heating loops, drains, studs and insulation behind walls (H9, #268); private: not in public exports unless the house sets hidden_export. Photos and receipts go in the private records sidecar, keyed by id",
@@ -2700,6 +2707,52 @@
     }
    }
   },
+  "prices": {
+   "type": "object",
+   "description": "unit prices for `home-studio quantities` (#587)",
+   "properties": {
+    "currency": {"type": "string"},
+    "coverage": {"type": "number", "exclusiveMinimum": 0, "description": "default paint coverage, m² per litre per coat"},
+    "coats": {"type": "number", "exclusiveMinimum": 0},
+    "materials": {"type": "object", "description": "material id -> price: a floor or wall finish", "additionalProperties": {"type": "object", "description": "a unit price (#587)", "properties": {
+     "price": {"type": "number", "minimum": 0, "description": "per unit"},
+     "unit": {"type": "string", "enum": ["m2", "m²", "m", "pcs", "l"], "description": "what the price is per (default m2; m for skirting; pcs for items); l is paint litres and needs coverage"},
+     "waste": {"type": "number", "minimum": 0, "description": "per cent extra for cuts and spill"},
+     "pack": {"type": "number", "exclusiveMinimum": 0, "description": "the shop's pack size in unit: the shopping list rounds up to whole packs"},
+     "coverage": {"type": "number", "exclusiveMinimum": 0, "description": "paint: m² per litre per coat"},
+     "coats": {"type": "number", "exclusiveMinimum": 0, "description": "paint: coats (default 2)"},
+     "name": {"type": "string"}
+    }, "additionalProperties": false}},
+    "items": {"type": "object", "description": "furniture, device or lamp type -> price", "additionalProperties": {"type": "object", "description": "a unit price (#587)", "properties": {
+     "price": {"type": "number", "minimum": 0, "description": "per unit"},
+     "unit": {"type": "string", "enum": ["m2", "m²", "m", "pcs", "l"], "description": "what the price is per (default m2; m for skirting; pcs for items); l is paint litres and needs coverage"},
+     "waste": {"type": "number", "minimum": 0, "description": "per cent extra for cuts and spill"},
+     "pack": {"type": "number", "exclusiveMinimum": 0, "description": "the shop's pack size in unit: the shopping list rounds up to whole packs"},
+     "coverage": {"type": "number", "exclusiveMinimum": 0, "description": "paint: m² per litre per coat"},
+     "coats": {"type": "number", "exclusiveMinimum": 0, "description": "paint: coats (default 2)"},
+     "name": {"type": "string"}
+    }, "additionalProperties": false}},
+    "skirting": {"type": "object", "description": "a unit price (#587)", "properties": {
+     "price": {"type": "number", "minimum": 0, "description": "per unit"},
+     "unit": {"type": "string", "enum": ["m2", "m²", "m", "pcs", "l"], "description": "what the price is per (default m2; m for skirting; pcs for items); l is paint litres and needs coverage"},
+     "waste": {"type": "number", "minimum": 0, "description": "per cent extra for cuts and spill"},
+     "pack": {"type": "number", "exclusiveMinimum": 0, "description": "the shop's pack size in unit: the shopping list rounds up to whole packs"},
+     "coverage": {"type": "number", "exclusiveMinimum": 0, "description": "paint: m² per litre per coat"},
+     "coats": {"type": "number", "exclusiveMinimum": 0, "description": "paint: coats (default 2)"},
+     "name": {"type": "string"}
+    }, "additionalProperties": false},
+    "ceiling": {"type": "object", "description": "a unit price (#587)", "properties": {
+     "price": {"type": "number", "minimum": 0, "description": "per unit"},
+     "unit": {"type": "string", "enum": ["m2", "m²", "m", "pcs", "l"], "description": "what the price is per (default m2; m for skirting; pcs for items); l is paint litres and needs coverage"},
+     "waste": {"type": "number", "minimum": 0, "description": "per cent extra for cuts and spill"},
+     "pack": {"type": "number", "exclusiveMinimum": 0, "description": "the shop's pack size in unit: the shopping list rounds up to whole packs"},
+     "coverage": {"type": "number", "exclusiveMinimum": 0, "description": "paint: m² per litre per coat"},
+     "coats": {"type": "number", "exclusiveMinimum": 0, "description": "paint: coats (default 2)"},
+     "name": {"type": "string"}
+    }, "additionalProperties": false}
+   },
+   "additionalProperties": false
+  },
   "material_favourites": {
    "type": "array",
    "description": "material ids (the builder's, the house's or #rrggbb) starred in the catalogue (#256)",
@@ -2850,6 +2903,21 @@
     }}}
    }}
   },
+  "heat": {
+   "type": "object",
+   "description": "the heat-loss estimate's settings (home-studio heatloss, #591)",
+   "additionalProperties": false,
+   "properties": {
+    "indoor": {"type": "number", "description": "°C in every heated room (default 21)"},
+    "outdoor": {"type": "number", "description": "the design outdoor temperature, °C (default -18)"},
+    "ach": {"type": "number", "minimum": 0, "description": "air changes per hour (default 0.5)"},
+    "ground_factor": {"type": "number", "minimum": 0, "maximum": 1, "description": "the share of ΔT across a floor or wall against the ground (default 0.5)"},
+    "unheated_factor": {"type": "number", "minimum": 0, "maximum": 1, "description": "the share of ΔT into an unheated room (default 0.5)"},
+    "lambda": {"type": "object", "additionalProperties": {"type": "number", "exclusiveMinimum": 0}, "description": "λ, W/(m·K), by material id, over the built-in table"},
+    "constructions": {"type": "object", "additionalProperties": {"type": "object", "additionalProperties": false, "properties": {"u": {"type": "number", "exclusiveMinimum": 0, "maximum": 10}, "layers": {"$ref": "#/$defs/buildup"}}}, "description": "named constructions {u} or {layers}; outer_wall, inner_wall, roof, ground_floor, floor, window and door are the defaults for their kind"},
+    "rooms": {"type": "object", "additionalProperties": {"type": "object", "additionalProperties": false, "properties": {"indoor": {"type": "number"}, "ach": {"type": "number", "minimum": 0}, "heated": {"type": "boolean"}}}, "description": "per room (floor/key or key): its own indoor temperature, air changes, or heated: false"}
+   }
+  },
   "inspect": {
    "type": "object",
    "description": "the inspection tour (home-studio tour, H10 #269)",
@@ -2956,7 +3024,8 @@
     "properties": {
      "name": {"type": "string", "minLength": 1, "description": "Screed, Insulation, Joists ..."},
      "thickness": {"anyOf": [{"type": "number", "minimum": 0}, {"type": "string"}], "description": "metres, or a length such as \"5 cm\""},
-     "material": {"type": "string", "description": "a material id or #rrggbb (default concrete)"}
+     "material": {"type": "string", "description": "a material id or #rrggbb (default concrete)"},
+     "lambda": {"type": "number", "exclusiveMinimum": 0, "maximum": 500, "description": "its thermal conductivity, W/(m·K), for the heat-loss estimate (#591); default: by its material"}
     }
    }
   },
@@ -2964,6 +3033,9 @@
    "type": "object",
    "description": "a roof over the outer walls of a floor (or over rect)",
    "properties": {
+    "u": {"type": "number", "exclusiveMinimum": 0, "maximum": 10, "description": "its U-value, W/m²K, for the heat-loss estimate (#591)"},
+    "layers": {"$ref": "#/$defs/buildup", "description": "what it is built of, for the heat-loss estimate (#591): outside in (a wall) or top-down (a roof); U from thickness / λ plus surface resistances"},
+    "construction": {"type": "string", "minLength": 1, "description": "a named entry of heat.constructions, for the heat-loss estimate (#591)"},
     "name": {
      "type": "string",
      "description": "unique among the roofs (default Roof, Roof 2 ...)"

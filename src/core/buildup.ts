@@ -10,7 +10,7 @@ import { parseLength } from './units.ts';
 
 type Fail = (m: string) => never;
 const isObj = (v: unknown): v is Record<string, any> => typeof v === 'object' && v !== null && !Array.isArray(v);
-const LAYER_KEYS = ['name', 'thickness', 'material'];
+const LAYER_KEYS = ['name', 'thickness', 'material', 'lambda'];
 const ZONE_KEYS = ['name', 'rect', 'points', 'buildup'];
 /** How far a build-up's total may be off the slab it should fill before it is reported. */
 export const BUILDUP_TOLERANCE = 0.005;
@@ -36,7 +36,13 @@ export function buildupOf(v: unknown, where: string, fail: Fail): BuildupLayer[]
     if (typeof x.name !== 'string' || !x.name.trim()) fail(`${at}: a layer needs a name (Screed, Insulation ...)`);
     const material = x.material === undefined || x.material === null ? 'concrete' : x.material;
     if (typeof material !== 'string' || !material.trim()) fail(`${at}: material is a material id or #rrggbb`);
-    return { name: (x.name as string).trim(), thickness: thickness(x.thickness, at, fail), material: (material as string).trim() };
+    const out: BuildupLayer = { name: (x.name as string).trim(), thickness: thickness(x.thickness, at, fail), material: (material as string).trim() };
+    // its thermal conductivity, W/(m·K), for the heat-loss estimate (#591); default: by its material (core/heat-spec.ts)
+    if (x.lambda !== undefined && x.lambda !== null) {
+      if (typeof x.lambda !== 'number' || !(x.lambda > 0) || x.lambda > 500) fail(`${at}: lambda is a thermal conductivity in W/(m·K), more than 0 (0.037 for mineral wool)`);
+      out.lambda = x.lambda as number;
+    }
+    return out;
   });
 }
 
@@ -119,7 +125,7 @@ export function buildupWarnings(house: Pick<House, 'floors'>): string[] {
 
 /** A build-up as it is written to the house file by floor.set and room.set: checked, lengths in metres. */
 export function buildupRaw(v: unknown, where: string, fail: Fail): Record<string, unknown>[] {
-  return buildupOf(v, where, fail).map((l) => ({ name: l.name, thickness: Math.round(l.thickness * 1e6) / 1e6, material: l.material }));
+  return buildupOf(v, where, fail).map((l) => ({ name: l.name, thickness: Math.round(l.thickness * 1e6) / 1e6, material: l.material, ...(l.lambda !== undefined ? { lambda: l.lambda } : {}) }));
 }
 
 /** Zones as they are written to the house file (floor.set buildup_zones). */

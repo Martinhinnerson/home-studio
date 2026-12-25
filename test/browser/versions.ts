@@ -146,12 +146,13 @@ try {
   // saving keeps the text it replaced, once per ten minutes
   await save(page);
   await page.waitForFunction(async () => {
-    const dir = await (await navigator.storage.getDirectory()).getDirectoryHandle('cabin');
-    const file = await (await (await dir.getDirectoryHandle('house.history')).getFileHandle('index.json')).getFile();
     try {
+      const dir = await (await navigator.storage.getDirectory()).getDirectoryHandle('cabin');
+      const file = await (await (await dir.getDirectoryHandle('house.history')).getFileHandle('index.json')).getFile();
       return (await file.text()).includes('before-save');
     } catch (e) {
-      if ((e as Error).name === 'NotReadableError') return false;   // the editor wrote the file while it was read: look again
+      // the editor has not made the history yet, or wrote the file while it was read: look again
+      if (['NotReadableError', 'NotFoundError'].includes((e as Error).name)) return false;
       throw e;
     }
   });

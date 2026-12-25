@@ -1,0 +1,5 @@
+[
+  {"t": "2026-01-10T00:00:00Z", "outdoor": -5.0, "rooms": {"sensor.living_temperature": 21.2, "bedroom": 19.5}, "power": 1400},
+  {"t": "2026-01-10T01:00:00Z", "outdoor": -7.5, "rooms": {"sensor.living_temperature": 21.0, "bedroom": 19.4}, "power": 1550},
+  {"t": "2026-01-10T02:00:00Z", "outdoor": -9.0, "rooms": {"sensor.living_temperature": 20.8, "bedroom": 19.2}, "power": 1700}
+]

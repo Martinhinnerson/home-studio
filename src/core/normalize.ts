@@ -38,6 +38,7 @@ import { haSensorsOf } from './spatial-sensors.ts';
 import { outlineProblem } from '../geom/setbacks.ts';
 import { bearing, geoProblem, type SiteGeo } from './geo.ts';
 import { buildupOf, buildupWarnings, zonesOf } from './buildup.ts';
+import { heatSettingsOf, thermalOf } from './heat-spec.ts';
 import { freeLevelId, isRoofLevel, ROOF_LEVEL_KEYS } from './roof-level.ts';
 import { installProblems, resolveInstalls } from './installs.ts';
 
@@ -420,7 +421,10 @@ function coveringSpec(o: Record<string, any>, ow: string, kind: Opening['kind'])
   return out;
 }
 
+const heatFail = (m: string): never => { throw new HouseError(m); };
+
 function windowExtra(op: Opening, o: Record<string, any>, ow: string, styles?: StyleLib) {
+  if (op.kind !== 'open') { const th = thermalOf(o, ow, heatFail, false); if (th) op.thermal = th; }   // its U-value (#591)
   const covering = coveringSpec(o, ow, op.kind);
   if (covering) op.covering = covering;
   if (op.kind === 'door' && o.style != null) op.style = styleIdOf(o);   // its transom is built with the wall
@@ -609,6 +613,8 @@ function wall(w0: unknown, i: number, flId: string, d: FloorDefaults, styles?: S
     if (Object.keys(fb.bands).length) out.bands = fb.bands;
   }
   if (truthy(w.out)) out.out = w.out;
+  const th = thermalOf(w, where, heatFail);   // its U-value (#591)
+  if (th) out.thermal = th;
   return [out, doors];
 }
 
@@ -713,6 +719,7 @@ function diagonalWall(w: Record<string, any>, i: number, flId: string, d: FloorD
       return Object.keys(fb.bands).length ? { finish: fb.finish, bands: fb.bands } : { finish: fb.finish };
     })() : {}),
     ...(truthy(w.out) ? { out: w.out } : {}),
+    ...((th) => (th ? { thermal: th } : {}))(thermalOf(w, where, heatFail)),   // its U-value (#591)
   }, doors];
 }
 
@@ -974,6 +981,9 @@ function roof(r: any, src: string, floorIds: string[]): Roof {
   };
   if (r.ridge === 'x' || r.ridge === 'y') out.ridge = r.ridge;
   else delete out.ridge;
+  for (const k of ['u', 'layers', 'construction']) delete (out as unknown as Record<string, unknown>)[k];
+  const th = thermalOf(r, src, heatFail);     // its U-value (#591)
+  if (th) out.thermal = th;
   roofExtras(out, r, src, verge);
   if (t === 'shed') out.low = r.low ?? 's';
   else if (r.low) out.low = r.low;
@@ -1301,6 +1311,7 @@ export function normalize(raw: unknown, opts: NormalizeOptions = {}): House {
       ...(has(fl, 'buildup_zones') && fl.buildup_zones !== null && !(Array.isArray(fl.buildup_zones) && !fl.buildup_zones.length)
         ? { buildup_zones: zonesOf(fl.buildup_zones, id, (m) => { throw new HouseError(m); }) } : {}),
       ...(Array.isArray(fl.hidden) && fl.hidden.length ? { hidden: hiddenOf(fl.hidden, id, hiddenSeen) } : {}),
+      ...((th) => (th ? { thermal: th } : {}))(isObj(fl) ? thermalOf({ u: fl.u, construction: fl.construction }, `floor ${id}`, heatFail) : undefined),   // its slab's U-value (#591)
       ...(electrical.length ? { electrical } : {}),
       furniture: items(fl.furniture, id, 'furniture', ids, `${id}.furniture`),
       devices: items(fl.devices, id, 'devices', ids, `${id}.devices`),
@@ -1484,6 +1495,7 @@ export function normalize(raw: unknown, opts: NormalizeOptions = {}): House {
     ...(haEnt ? { ha_entities: haEnt } : {}),
     ...(haSens ? { ha_sensors: haSens } : {}),
     ...(installs.length ? { installs } : {}),
+    ...(has(house, 'heat') && house.heat !== null ? { heat: heatSettingsOf(house.heat, heatFail) } : {}),
     grid: house.grid ?? null,
     ...(Array.isArray(house.circuits) && house.circuits.length ? { circuits: circuitsOf(house.circuits) } : {}),
     car: house.car ?? null,

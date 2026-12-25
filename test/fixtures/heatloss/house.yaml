@@ -1,0 +1,47 @@
+# yaml-language-server: $schema=../../../schema/house.schema.json
+# A made-up cottage for the heat-loss estimate (#591): 8 × 6 m, one storey under a cold attic, a layered south
+# wall with a window, a front door, an unheated store against the east wall.
+house: Heat test cottage
+site: {ground: false, grade: 0}
+heat:
+  outdoor: -18
+  indoor: 21
+  ach: 0.5
+  lambda: {render: 0.8}
+  constructions:
+    outer_wall: {u: 0.25}
+    roof: {u: 0.15}
+    window: {u: 1.2}
+    timber_frame:
+      layers:
+        - {name: Render, thickness: 0.02, material: render}
+        - {name: Insulation, thickness: 0.17, material: mineral_wool}
+        - {name: Board, thickness: 0.013, material: gypsum}
+  rooms:
+    living: {indoor: 22}
+    store: {heated: false}
+floors:
+  - id: ground
+    z: 0
+    height: 2.5
+    buildup:
+      - {name: Screed, thickness: 0.05, material: screed}
+      - {name: Insulation, thickness: 0.15, material: eps}
+      - {name: Slab, thickness: 0.1, material: concrete}
+    walls:
+      - {from: [0, 0], to: [8, 0], outer: true, thickness: 0.2, construction: timber_frame,
+         openings: [{type: window, offset: 1, width: 1.5, sill: 0.9, head: 2.1, u: 0.9}]}
+      - {from: [8, 0], to: [8, 6], outer: true, thickness: 0.2}
+      - {from: [8, 6], to: [0, 6], outer: true, thickness: 0.2,
+         openings: [{type: door, offset: 5, width: 1.0}]}
+      - {from: [0, 6], to: [0, 0], outer: true, thickness: 0.2, u: 0.5}
+      - {from: [4, 0], to: [4, 6], thickness: 0.1}
+      - {from: [6, 0], to: [6, 6], thickness: 0.1}
+    rooms:
+      - {key: living, name: Living room, rects: [[0, 0, 4, 6]], temperature: sensor.living_temperature}
+      - {key: bedroom, name: Bedroom, rects: [[4, 0, 6, 6]]}
+      - {key: store, name: Store, rects: [[6, 0, 8, 6]]}
+  - id: roof
+    kind: roof
+    roofs:
+      - {name: Main, type: gable, ridge: x, pitch: 30, overhang: 0.3}

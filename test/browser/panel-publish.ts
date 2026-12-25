@@ -29,6 +29,8 @@ const f = document.getElementById('f');
 addEventListener('message', async (e) => {
   const m = e.data;
   if (e.source !== f.contentWindow || m?.hs !== 'req') return;
+  // what ha-house3d's panel answers besides: 'hello' (Home Assistant is not narrow here) and 'menu'
+  if (m.op === 'hello' || m.op === 'menu') { e.source.postMessage({ hs: 'res', id: m.id, ok: true, result: m.op === 'hello' ? { narrow: false } : null }, location.origin); return; }
   let r;
   if (m.op === 'publish') {
     const form = new FormData();
@@ -120,6 +122,15 @@ try {
   drop = 'sun.json';
   const lost = await publish(sensorHouse());
   assert(lost.said.includes('Home Assistant did not store sun.json'), lost.said);
+
+  // Home Assistant narrow (a phone, its sidebar hidden): its menu button in the editor's toolbar asks the panel to open it
+  const frame = page.frameLocator('#f');
+  assert.equal(await frame.locator('#ha-menu').isVisible(), false, 'no menu button while Home Assistant shows its sidebar');
+  await page.evaluate(() => { const f = document.getElementById('f') as HTMLIFrameElement; f.contentWindow!.postMessage({ hs: 'host', narrow: true }, location.origin); });
+  await frame.locator('#ha-menu').waitFor({ state: 'visible' });
+  const asked = page.evaluate(() => new Promise<boolean>((done) => addEventListener('message', (e) => { if (e.data?.op === 'menu') done(true); })));
+  await frame.locator('#ha-menu').click();
+  assert.equal(await asked, true);
 
   assert(!warnings.some((w) => w.includes('on the page instead')), 'built in the worker: ' + warnings.join('\n'));
   assert.deepEqual(errors, []);

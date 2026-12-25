@@ -125,6 +125,7 @@ export const WORDS: Record<string, string> = {
   lock: 'lock|lås',
   unlock: 'unlock|lås upp',
   frame: 'fit selection|zoom to selection|anpassa markering|zooma till',
+  'make-component': 'make component|new component|reusable|definition|style|skapa komponent|ny komponent|återanvändbar',
   properties: 'properties|inspector|egenskaper',
   'show-all': 'show all|unhide|visa alla',
   'unlock-all': 'unlock all|lås upp alla',
@@ -165,6 +166,7 @@ const SELECTION: [string, string][] = [
   ['turn', msg('Select one piece of furniture first')], ['turn-back', msg('Select one piece of furniture first')],
   ['duplicate', msg('Select something that can be copied')], ['delete', msg('Select something first')], ['hide', msg('Select something first')], ['isolate', msg('Select something first')],
   ['lock', msg('Select something unlocked first')], ['unlock', msg('Select something locked first')], ['frame', msg('Select something first')], ['properties', msg('Select something first')],
+  ['make-component', msg('Select furniture, lamps, stairs or garden things first.')],
 ];
 
 const LOCKED = msg('Locked. Unlock it to change it.');
