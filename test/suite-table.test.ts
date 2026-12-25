@@ -55,5 +55,5 @@ test('registering a suite runs that suite and the affected ones; a real dependen
 });
 
 test('what every browser test shares still selects every suite', () => {
-  for (const p of ['test/browser/guard.ts', 'test/browser/build.ts', 'bun.lock', 'tsconfig.json', 'package.json']) expect(select([p], false)).toHaveLength(SUITES.length);
+  for (const p of ['test/browser/guard.ts', 'test/browser/build.ts', 'bun.lock', 'tsconfig.json', 'package.json', 'src/core/document.ts', 'src/core/document-entries.ts']) expect(select([p], false)).toHaveLength(SUITES.length);
 });

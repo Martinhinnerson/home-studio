@@ -105,7 +105,7 @@ export const SUITES: Suite[] = [
   { name: 'wall-handles', script: 'wall-handles', secs: 8, paths: ['src/app/{tool-wall-handles,tool-walls,tools,tool-input,object-states}.ts', 'src/core/edit-ops.ts', 'test/browser/wall-handles.ts'] },
   { name: 'wall-trim', script: 'wall-trim', secs: 15, paths: ['src/app/{tool-wall-edit,room-choices,room-ask,selection-bar,panel,main,tool-base,option-bar,tool-input}.ts', 'src/core/ops/wall-edit.ts', 'test/browser/wall-trim.ts'] },
   { name: 'repeat-row', script: 'repeat-row', secs: 3, paths: ['src/app/tool-repeat.ts', 'src/app/tool-move.ts', 'src/app/tool-ui.ts', 'src/app/tool-base.ts'] },
-  { name: 'preview-marks', script: 'preview-marks', secs: 8, paths: ['src/cli/{preview,render-marks,render-iso-marks,marks}.ts', 'src/app/{viewport,cutaway,three-scene}.ts', 'test/browser/preview-marks.ts'] },
+  { name: 'preview-marks', script: 'preview-marks', secs: 8, paths: ['src/cli/{preview,render-marks,render-iso-marks,marks}.ts', 'src/app/{viewport,cutaway,three-scene,xray}.ts', 'test/browser/preview-marks.ts'] },
   { name: 'inspect-tour', script: 'inspect-tour', secs: 6, paths: ['src/cli/tour.ts', 'src/core/inspect/**', 'test/browser/inspect-tour.ts'] },
   { name: 'mcp-preview', script: 'mcp-preview', secs: 20, paths: ['src/cli/mcp/**', 'src/cli/{preview,chrome}.ts', 'test/browser/mcp-preview.ts'] },
   { name: 'pathpick', script: 'pathpick', secs: 8, paths: ['src/app/tools.ts', 'src/app/tool-site.ts', 'src/app/site-pick.ts', 'test/browser/pathpick.ts'] },
@@ -222,7 +222,8 @@ export const SUITES: Suite[] = [
 
 /** Paths that change what every browser test does. Of package.json only what is outside `scripts`, and of this
  *  file only the rows that changed, count when the version before is known (tools/suite-table.ts). */
-export const EVERYTHING = ['test/browser/guard.ts', 'test/browser/build.ts', 'tools/browser-suites.ts', 'package.json', 'bun.lock', 'tsconfig.json'];
+export const EVERYTHING = ['test/browser/guard.ts', 'test/browser/build.ts', 'tools/browser-suites.ts', 'package.json', 'bun.lock', 'tsconfig.json',
+  'src/core/document.ts', 'src/core/document-entries.ts', 'src/core/document-check.ts'];   // every edit goes through these
 
 const rx = (glob: string): RegExp => {
   let out = '', i = 0;

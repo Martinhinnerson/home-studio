@@ -189,7 +189,12 @@ async function main() {
     for (const p of sw) warnings.push(p.message);
     // layout (#498): blocked doors and walkways, covered windows, things through walls; all of them: home-studio tour
     const { layoutWarnings, reportOf } = await import('./health.ts');
-    const { lay, pads } = await layoutWarnings(house);
+    const found = await layoutWarnings(house);
+    // what the house sets aside (inspect.ignore) is left out as in the tour (#668); the checks below are not tour findings
+    const { houseIgnore, setAside } = await import('../core/inspect/index.ts');
+    const ignore = houseIgnore(loaded.document.raw());
+    const l = setAside(found.lay, ignore), p = setAside(found.pads, ignore);
+    const lay = l.kept, pads = p.kept, aside = l.aside + p.aside;
     for (const f of lay.slice(0, 20)) warnings.push(`${f.reason} [${f.ref}]`);
     if (lay.length > 20) warnings.push(`and ${lay.length - 20} more (home-studio tour)`);
     // a path crossing a flat terrain pad at another height dips or bumps there (#528)
@@ -208,12 +213,13 @@ async function main() {
     for (const i of healthErrors) errors.push(`${i.code}: ${i.message}`);
     const summary = `site: ${house.site.outdoor.length} outdoor things; ${n ? n + ' warning(s)' : 'ok'}`;
     if (json) {
-      console.log(JSON.stringify({ file, ok: !errors.length, floors: house.floors.map(f => ({ id: f.id, name: f.name, z: f.z, walls: f.walls.length, doors: f.doors.length, rooms: f.rooms.length, things: f.furniture.length + f.devices.length, lamps: f.lamps.length })), warnings, errors, healthErrors, outdoor: house.site.outdoor.length }));
+      console.log(JSON.stringify({ file, ok: !errors.length, floors: house.floors.map(f => ({ id: f.id, name: f.name, z: f.z, walls: f.walls.length, doors: f.doors.length, rooms: f.rooms.length, things: f.furniture.length + f.devices.length, lamps: f.lamps.length })), warnings, errors, healthErrors, setAside: aside, outdoor: house.site.outdoor.length }));
       if (errors.length) process.exitCode = 2;
       return;
     }
     for (const l of out) console.log(l);
     for (const w of warnings) console.log(`warning: ${w}`);
+    if (aside) console.log(`${aside} set aside in inspect.ignore`);
     console.log(summary);
     if (errors.length) { for (const m of errors) console.error(`error: ${m}`); console.error(`${file}: ${errors.length} build error(s)`); process.exit(2); }
     return;

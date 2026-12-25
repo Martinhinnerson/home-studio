@@ -171,7 +171,7 @@ test.skipIf(!font)('cli refuses taken names before writing and flags in the wron
   expect(run('preview', fixture, '--view', 'plan', '--marks', '--out', out).exitCode).not.toBe(0);
   expect(existsSync(out)).toBe(false);
   expect(readFileSync(join(dir, 'a.marks.json'), 'utf8')).toBe('keep');
-  for (const args of [['--marks', '--mark-kinds', 'rooms'], ['--view', 'iso', '--idmap', 'x.png'], ['--view', 'plan', '--wall', 'w'], ['--view', 'plan', '--max-marks', '3'],
+  for (const args of [['--marks', '--mark-kinds', 'rooms'], ['--view', 'iso', '--idmap', 'x.svg'], ['--view', 'iso', '--floor', 'all', '--idmap', 'x.png'], ['--view', 'plan', '--xray'], ['--view', 'plan', '--wall', 'w'], ['--view', 'plan', '--max-marks', '3'],
     ['--view', 'plan', '--bounds', '1,1,0,0'], ['--view', 'plan', '--marks', '--mark-kinds', 'nope'], ['--view', 'elevation']]) {
     expect(run('preview', fixture, ...args, '--out', join(dir, 'b.png')).exitCode).not.toBe(0);
   }

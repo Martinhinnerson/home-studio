@@ -249,7 +249,10 @@ function inWay(things: Thing[], zone: Poly[], z0: number, z1: number): { t: Thin
 }
 const parts = (hits: { t: Thing; depth: number }[]) => hits.map(h => `${h.t.name} stands ${cm(h.depth)} into the way through it`).join(', ');
 
-function doorFindings(house: House, things: Thing[], built: Built[]): Finding[] {
+const reaches = (hits: { t: Thing; depth: number }[], detail?: boolean) =>
+  detail ? { reaches: hits.map((h): [string, number] => [h.t.id, Number(h.depth.toFixed(3))]) } : {};
+
+function doorFindings(house: House, things: Thing[], built: Built[], detail?: boolean): Finding[] {
   const out: Finding[] = [];
   for (const b of built) {
     const f = b.floor, thickness = (i: number) => (f.walls[i] ? wallSegment(f.walls[i], i).thickness : undefined);
@@ -264,14 +267,14 @@ function doorFindings(house: House, things: Thing[], built: Built[]): Finding[] 
       out.push(finding('doors', car ? 'medium' : 'high', hits[0].depth, {
         ref: door.src, floor: f.id, what: 'garden', ids: [door.src, ...hits.map(h => h.t.id)], uids: hits.map(h => h.t.uid), interior: false,
         reason: `The door "${door.name}" is blocked from outside: ${parts(hits)}`,
-        box: boxOf([...zones, ...hits.flatMap(h => h.t.polys)], f.z, f.z + door.height),
+        box: boxOf([...zones, ...hits.flatMap(h => h.t.polys)], f.z, f.z + door.height), ...reaches(hits, detail),
       }));
     }
   }
   return out;
 }
 
-function gateFindings(house: House, things: Thing[], ground: (x: number, y: number) => number): Finding[] {
+function gateFindings(house: House, things: Thing[], ground: (x: number, y: number) => number, detail?: boolean): Finding[] {
   const out: Finding[] = [];
   for (const f of house.site.features ?? []) {
     if (!f.gates?.length) continue;
@@ -284,7 +287,7 @@ function gateFindings(house: House, things: Thing[], ground: (x: number, y: numb
       out.push(finding('doors', 'medium', hits[0].depth, {
         ref: f.uid, place: f.src, floor: 'site', what: `gate:${g.index}`, ids: [f.uid, ...hits.map(h => h.t.id)], uids: [f.uid, ...hits.map(h => h.t.uid)], interior: false,
         reason: `The gate in ${f.name || f.uid} is blocked: ${parts(hits)}`,
-        box: boxOf([zone, ...hits.flatMap(h => h.t.polys)], z, z + 1.8),
+        box: boxOf([zone, ...hits.flatMap(h => h.t.polys)], z, z + 1.8), ...reaches(hits, detail),
       }));
     }
   }
@@ -364,7 +367,7 @@ function plotFindings(house: House, things: Thing[]): Finding[] {
     }));
 }
 
-export function gardenFindings(house: House, opts: BodyOptions = {}): Finding[] {
+export function gardenFindings(house: House, opts: BodyOptions & { detail?: boolean } = {}): Finding[] {
   const grid = house.site.terrain ? solveTerrain(house.site) : null;
   const ground = (x: number, y: number) => (grid ? groundAt(grid, x, y) : house.site.grade);
   const floorZ = (id: string) => house.floors.find(f => f.id === id)?.z;
@@ -375,6 +378,6 @@ export function gardenFindings(house: House, opts: BodyOptions = {}): Finding[] 
   ].filter((t): t is Thing => !!t);
   if (!things.length) return [];
   const built = buildingsOf(house);
-  return [...buildingFindings(things, built), ...pairFindings(things), ...doorFindings(house, things, built),
-    ...gateFindings(house, things, ground), ...pathFindings(house, things, ground, floorZ), ...plotFindings(house, things)];
+  return [...buildingFindings(things, built), ...pairFindings(things), ...doorFindings(house, things, built, opts.detail),
+    ...gateFindings(house, things, ground, opts.detail), ...pathFindings(house, things, ground, floorZ), ...plotFindings(house, things)];
 }

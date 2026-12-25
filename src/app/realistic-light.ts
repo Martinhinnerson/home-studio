@@ -6,6 +6,7 @@ import type { House } from '../core/spec.ts';
 import { buildLamp } from '../geom/lamps.ts';
 import { Materials } from '../geom/materials.ts';
 import type { Light } from './look.ts';
+import type { Bound } from './realistic-rooms.ts';
 
 type RGB = [number, number, number];
 type P3 = [number, number, number];
@@ -55,7 +56,25 @@ export function daylight(pos: SunPos, north = 0): Daylight {
   };
 }
 
-export interface Lamp { floor: string; points: P3[]; watts: number; color: RGB }
+/** How the lamps are lit while editing: by the time of day, or all on, or all off. View state only. */
+export type LampMode = 'time' | 'on' | 'off';
+export const LAMP_MODES: LampMode[] = ['time', 'on', 'off'];
+
+/** How much a lamp shines, 0 to 1. `own`: switched on or off by itself; `dusk`: the time of day's share. */
+export function lampLevel(mode: LampMode, own: boolean | undefined, dusk: number): number {
+  if (own !== undefined) return own ? 1 : 0;
+  return mode === 'on' ? 1 : mode === 'off' ? 0 : dusk;
+}
+
+export interface Lamp {
+  floor: string; points: P3[]; watts: number; color: RGB;
+  /** The item's uid, and what switches it: its entity (lamps sharing one switch together), else the uid. */
+  uid?: string; key?: string;
+  /** A lamp for outdoors (geom/lamps.ts). */
+  outdoor?: boolean;
+  /** Each point's bound (realistic.ts); null: it shines everywhere. */
+  bounds?: (Bound | null)[];
+}
 
 /** The house's light sources, placed as Render places them (geom/lamps.ts). A lamp not yet bound to a Home
  *  Assistant light shines too: the point here is to see the room lit. */
@@ -65,22 +84,31 @@ export function houseLamps(house: House): Lamp[] {
   for (const floor of house.floors) for (const item of floor.lamps) {
     try {
       const built = buildLamp(item.entity ? item : { ...item, entity: 'light.unbound' }, { house, floor, z: floor.z, zBase: 0, ground: false, mats, readFile: async () => new Uint8Array() });
-      for (const l of built.twinLamps) out.push({ floor: floor.id, points: l.points as P3[], watts: Number(l.watts), color: l.color as RGB });
+      for (const l of built.twinLamps) out.push({ floor: floor.id, points: l.points as P3[], watts: Number(l.watts), color: l.color as RGB,
+        uid: item.uid, key: l.entity === 'light.unbound' ? item.uid : String(l.entity), outdoor: l.outdoor === true });
     } catch { /* a lamp that cannot be built gives no light */ }
   }
   return out;
 }
 
-export interface Source { at: P3; intensity: number; color: RGB }
+export interface Source { at: P3; intensity: number; color: RGB; bound?: Bound | null }
+
+/** One light for several points: bounded only when each of them is, and all the same way. */
+function together(bounds: (Bound | null)[] | undefined): Bound | null {
+  const first = bounds?.[0];
+  if (!first || !bounds!.every((b) => b && !b.out === !first.out)) return null;
+  const boxes = [...new Map(bounds!.flatMap((b) => b!.boxes).map((r) => [r.join(), r])).values()];
+  return { ...first, boxes };
+}
 
 /** At most `max` lights for the lamps: one a point; past that one a lamp; past that those nearest `near`. */
 export function lampSources(lamps: Lamp[], near: P3, max = MAX_LIGHTS): Source[] {
   const each = (l: Lamp) => l.watts / 12;                    // as the viewer
   const whole = lamps.reduce((n, l) => n + l.points.length, 0) <= max;
   const out = lamps.filter((l) => l.points.length).flatMap((l): Source[] => {
-    if (whole) return l.points.map((at) => ({ at, intensity: each(l), color: l.color }));
+    if (whole) return l.points.map((at, i) => ({ at, intensity: each(l), color: l.color, bound: l.bounds?.[i] ?? null }));
     const n = l.points.length, at = [0, 1, 2].map((k) => l.points.reduce((s, p) => s + p[k]!, 0) / n) as P3;
-    return [{ at, intensity: each(l) * (n > 1 ? Math.sqrt(n) * 1.5 : 1), color: l.color }];
+    return [{ at, intensity: each(l) * (n > 1 ? Math.sqrt(n) * 1.5 : 1), color: l.color, bound: together(l.bounds) }];
   });
   if (out.length <= max) return out;
   const far = (s: Source) => Math.hypot(s.at[0] - near[0], s.at[1] - near[1], s.at[2] - near[2]);

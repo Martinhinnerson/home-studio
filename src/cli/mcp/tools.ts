@@ -98,14 +98,14 @@ const proposal = (write: boolean): Tool => ({
 export function tools(write: boolean): Tool[] {
   return [
     read('inspect', 'House summary and revision. A filter lists elements; since=REV gives changes. Start here.',
-      object({ house: d(S, 'file in the project (default house.yaml)'), floor: S, kind: S, id: S, fields: d(S, 'comma list, e.g. id,type,at,ref'), bounds: d(S, 'xmin,ymin,xmax,ymax'), limit: I, cursor: S, since: S, offset: I })),
+      object({ house: d(S, 'file in the project (default house.yaml)'), floor: S, kind: S, id: S, fields: d(S, 'e.g. id,type,at,ref'), bounds: d(S, 'xmin,ymin,xmax,ymax'), limit: I, cursor: S, since: S, offset: I })),
     read('query', 'Spatial questions, compact text (metres). target: contents/adjacent/place=room, near=id or x,y, clearance/footprint=id, spans=wall or room, ground="x,y x,y", uses=component or door/window style id. place needs size "w,d".',
       object({ command: { type: 'string', enum: QUERY_COMMANDS }, target: S, floor: S, radius: N, limit: I, size: S, rot: S, grid: N, clear: N, width: N, depth: N, height: N, fields: S, json: { type: 'boolean' }, offset: I }, ['command'])),
     read('health', 'Load warnings, geometry, clearance, assets, terrain, HA (snapshot). since=REV: only new.',
       object({ since: S, snapshot: SNAPSHOTS, json: B, offset: I })),
-    read('preview', 'Floor plan PNG; view "iso" is 3D. floor "site" = garden; focus frames.',
-      object({ view: { type: 'string', enum: ['plan', 'iso'] }, floor: S, focus: S, layers: d(S, 'comma list: rooms,walls,furniture,devices,labels,ids,relief'), pixels: I,
-        bounds: d(S, 'crop x0,y0,x1,y1'), marks: d({ type: 'boolean' }, 'number objects; ops take "#7" with legends') })),
+    read('preview', 'Plan PNG; view "iso" is 3D; floor "site": garden; focus frames.',
+      object({ view: { type: 'string', enum: ['plan', 'iso'] }, floor: S, focus: S, layers: d(S, 'rooms,walls,furniture,devices,labels,ids,relief'), pixels: I,
+        bounds: d(S, 'crop x0,y0,x1,y1'), marks: d({ type: 'boolean' }, 'numbers for "#7" ops'), collisions: B, xray: B })),
     read('dry_run', 'Try a change, not written. First call help="ops" (op families), then help="ops wall" (a family or op: fields), or "do". preview=true: before/after plan.',
       object({ ...CHANGE, ...REFS, expect: d(S, 'for ids like main.walls[0]'), preview: B, floor: S, help: S, offset: I })),
     proposal(write),

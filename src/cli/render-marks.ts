@@ -157,7 +157,7 @@ const nameBox = ([x, y]: number[], length: number, size = .2): Rect => {
   return [x - half, y - size * 1.5, x + half, y + size * .85];
 };
 
-function labelled(plan: PlanResult, objects: PlanObject[], names: Rect[], opt: Required<Pick<MarkOptions, 'kinds'>> & MarkOptions): Marked {
+export function labelled(plan: PlanResult, objects: PlanObject[], names: Rect[], opt: Required<Pick<MarkOptions, 'kinds'>> & MarkOptions): Marked {
   const max = opt.max ?? DEFAULT_MAX_MARKS;
   const all = numbered(objects, plan.extent, opt.kinds);
   const chosen = [...all].sort((a, b) => PRIORITY[a.group] - PRIORITY[b.group] || a.n - b.n).slice(0, max);

@@ -9,7 +9,7 @@ import type { SceneNode } from '../geom/scene.ts';
 import { resolveOpening } from '../geom/openings.ts';
 import type { ReadFile } from '../io/contracts.ts';
 import { itemFootprint } from '../app/plan-items.ts';
-import { badgeSvg, placeBadges, type Mark } from './marks.ts';
+import { badgeSvg, idColour, placeBadges, type Mark } from './marks.ts';
 import { wallIds } from './render-marks.ts';
 
 export interface ElevationObject extends Mark {
@@ -26,6 +26,8 @@ export interface ElevationResult {
   objects: ElevationObject[];
   marks: Mark[];
   approximate: string[];
+  /** the same frame with the wall face and everything on it one flat colour each on black, unsmoothed (--idmap) */
+  idmap: { svg: string; background: string; colours: Record<string, { id: string; kind: string; n?: number }> };
 }
 
 const DIRS: Record<Side, P2> = { n: [0, 1], s: [0, -1], e: [1, 0], w: [-1, 0] };
@@ -175,6 +177,20 @@ export async function elevationPreview(house: House, raw: any, opt: { wall: stri
     const p = placed.get(String(o.n));
     if (p) body += badgeSvg(o.n, p, targets[o.n - 1].anchor, BADGE, opt.family);
   }
+  const colours: ElevationResult['idmap']['colours'] = {};
+  const flat = (what: { id: string; kind: string }, n?: number) => {
+    const colour = idColour(Object.keys(colours).length);
+    colours[colour] = { id: what.id, kind: what.kind, ...(n === undefined ? {} : { n }) };
+    return `fill="${colour}"`;
+  };
+  let flats = rect(0, 0, length, height, flat({ id, kind: 'wall' }));
+  // drawn in the picture's order: openings, then the things, the farthest from the wall on top
+  for (const d of [...drawn.filter(d => d.far < 0), ...drawn.filter(d => d.far >= 0).sort((p, q) => p.far - q.far || (p.id < q.id ? -1 : 1))]) {
+    const style = flat(d, placed.get(String(drawn.indexOf(d) + 1)) ? drawn.indexOf(d) + 1 : undefined);
+    flats += d.outline ? `<path d="M${d.outline.map(([u, z]) => `${X(u)} ${Y(z)}`).join('L')}Z" ${style}/>` : rect(d.left, d.z0, d.width, d.z1, style);
+  }
+  const idmap = { svg: `<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${imageHeight}" viewBox="0 0 ${width} ${imageHeight}" shape-rendering="crispEdges">` +
+    `<rect width="${width}" height="${imageHeight}" fill="#000000"/>${flats}</svg>`, background: '#000000', colours };
   objects.forEach((o, i) => {
     const name = o.name.length > 20 ? o.name.slice(0, 19) + '…' : o.name;
     body += label(12 + (i % columns) * (width / columns), drawingBottom + mb + 8 + Math.floor(i / columns) * 17,
@@ -184,5 +200,5 @@ export async function elevationPreview(house: House, raw: any, opt: { wall: stri
     width, height: imageHeight, pxPerMetre: Number(k.toFixed(2)), wall: id, side: opt.side, floor: f.id,
     face: { length: r3(length), height: r3(height) }, objects,
     marks: objects.filter(o => placed.has(String(o.n))).map(({ n, id, kind, name }) => ({ n, id, kind, name })),
-    approximate: [...approximate] };
+    approximate: [...approximate], idmap };
 }

@@ -25,11 +25,11 @@ cd home-studio && bun install && bun run dev    # needs Bun 1.5 or later
 - **Keep other designs** of the house as alternatives: show, compare and choose one, and undo it if you change your mind.
 - **Note what is in the walls**: wires, pipes and studs, and what is behind a spot before you drill.
 - **Keep the household's wishes**: what someone wants for a room or a thing, listed in the editor (run on your computer), shown on the plan, answered and ticked off.
-- **See it at any hour** in Render, with simulated sun, weather and lamps.
+- **See it at any hour**: turn on Realistic in the 3D view for sun, sky and lit lamps while you edit, or open Render to simulate weather and lamps too.
 - **Export** drawings as PDF, SVG, PNG or DXF, and the model as GLB or IFC for other 3D and BIM tools.
 - **Share a view** as one file that opens in a web browser: a read-only 3D view for a partner, a carpenter or an estate agent, without private details. To send a link instead, put the file on a web host that lets other sites read it (CORS); the link is then `https://martinhinnerson.github.io/home-studio/view.html#view=https://example.com/house-view.html`.
 - **Connect Home Assistant** (optional) to link lamps and sensors to the house and see their live state, find faulty devices by place, ask why something changed, repair links to renamed or removed entities, and draft automations that you try in the simulated house first. In Home Assistant's sidebar, Home Studio edits the house Home Assistant keeps, and Render · Live there shows it with Home Assistant's states. `home-studio ha draft <project> status|pull|push` keeps a desktop project and Home Assistant's Studio draft in step (it never publishes).
-- **Let agents edit** through checked commands, dry runs and proposals, over the CLI, the optional [MCP server](docs/mcp.md) or the [chat in the editor](docs/agent-chat.md). Measurements marked confirmed are protected from changes.
+- **Let agents edit** through checked commands, dry runs and proposals, over the CLI, the optional [MCP server](docs/mcp.md) or the [chat in the editor](docs/agent-chat.md). Measurements marked confirmed are protected from changes. Preview pictures can number every object, make the walls see-through and mark what collides, so an agent can check its own work.
 - **Study the house**: hours of sun per window, room lighting, heat loss, radio coverage, runoff, and cut and fill.
 
 | Plan | Render |
@@ -82,6 +82,7 @@ The same model builds without a browser, which suits scripts and AI agents:
 bun src/cli/main.ts check   examples/small-villa/house.yaml                   # find mistakes
 bun src/cli/main.ts build   examples/small-villa/house.yaml --out out/villa --ifc
 bun src/cli/main.ts preview examples/small-villa/house.yaml --view plan --out villa.png
+bun src/cli/main.ts preview examples/small-villa/house.yaml --floor ground --collisions --out hits.png   # what stands in the way
 bun src/cli/main.ts share   examples/small-villa/house.yaml --out out/view --single-file   # a read-only 3D view to send
 bun src/cli/main.ts query   examples/small-villa/house.yaml contents living   # what is in the living room?
 ```

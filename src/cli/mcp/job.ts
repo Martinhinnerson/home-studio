@@ -342,7 +342,9 @@ async function preview({ args, legendDir }: Job, file: string, signal?: AbortSig
   const iso = args.view === 'iso';
   const size = !iso ? [] : args.pixels === undefined ? ['--fast'] : [`--width=${Math.max(1, Math.floor(Math.sqrt(args.pixels * 4 / 3)))}`];
   const argv = ['floor', 'focus', 'layers', 'bounds', ...(iso ? [] : ['pixels'])].flatMap((k) => (args[k] === undefined ? [] : [`--${k}=${args[k]}`]));
-  if (args.marks) argv.push('--marks');
+  for (const k of ['marks', 'collisions', 'xray']) if (args[k]) argv.push(`--${k}`);
+  if (args.collisions && iso) throw invalidInput('collisions needs view "plan"');
+  if (args.xray && !iso) throw invalidInput('xray needs view "iso"');
   const limit = iso && signal ? AbortSignal.any([signal, AbortSignal.timeout(ISO_MS)]) : signal;
   return image(async (out) => {
     let summary: Record<string, any> | undefined;
@@ -355,7 +357,9 @@ async function preview({ args, legendDir }: Job, file: string, signal?: AbortSig
     if (!summary) throw invalidInput(`'${String(args.focus).slice(0, 100)}' is a room: the 3D view frames items. Use view "plan"`);
     // Keep the legend for this session: dry_run and apply read "#7" from it.
     const { legend, ...rest } = summary;
-    if (!args.marks || !legendDir || !legend) return rest;
+    if (!(args.marks || args.collisions) || !legendDir || !legend) return rest;
+    // a messy house: the first pairs here, all of them in the legend
+    if (rest.collisions?.length > 30) Object.assign(rest, { collisions: rest.collisions.slice(0, 30), moreCollisions: rest.collisions.length - 30 });
     const data = await readFile(legend, 'utf8');
     const handle = String(JSON.parse(data).image.sha256).slice(0, 12);
     await mkdir(legendDir, { recursive: true, mode: 0o700 });

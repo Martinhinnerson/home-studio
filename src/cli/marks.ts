@@ -14,8 +14,18 @@ export interface MarkLegend {
   image: { file: string; width: number; height: number; bytes: number; sha256: string };
   marks: Mark[];
   unlabelled?: Unlabelled;
+  collisions?: Collision[];         // --collisions: the marks are the things involved
   hidden?: { count: number; ids: string[] };   // iso: in the floor but not seen from the camera
   idmap?: { file: string; width: number; height: number; bytes: number; background: string; colours: Record<string, { id: string; kind: string; n?: number }> };
+}
+/** One thing overlapping or blocking another (preview --collisions). `n` are the marks of a and b (absent when not drawn). */
+export interface Collision {
+  kind: 'overlap' | 'door-swing' | 'walkway' | 'inside-wall';
+  a: string; b: string | null;      // b null: a way that is too narrow by itself
+  n: (number | null)[];
+  metres: number | null;            // how deep the one is into the other (garden walkway: how much too narrow); null indoors for a walkway
+  severity: 'high' | 'medium' | 'low';
+  reason: string;
 }
 export interface Unlabelled { count: number; ids: string[]; hint: string }
 

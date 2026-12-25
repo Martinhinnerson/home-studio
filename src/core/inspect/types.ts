@@ -31,6 +31,8 @@ export interface Finding {
   group?: string;
   /** set on the finding that stands for its repeats */
   similar?: { count: number; refs: string[] };
+  /** with `detail`: how far each of the others reaches, one [id, metres] per thing or wall in the way */
+  reaches?: [string, number][];
   /** true: a view inside the house (walls cut away); false: from outside */
   interior: boolean;
   /** the side to look from, in plan (a unit vector from the box towards the camera); default south-south-west */

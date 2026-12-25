@@ -1915,6 +1915,9 @@ export const words: Record<string, string> = {
   'Realistic: the sun at a time of day, soft shadows in corners and the house\'s lamps after dark. Editing works as usual.': 'Realistisk: solen vid en viss tid, mjuka skuggor i hörnen och husets lampor efter mörkrets inbrott. Redigeringen fungerar som vanligt.',
   'Realistic needs a larger screen, so the plain view is shown.': 'Realistisk kräver en större skärm, så den vanliga vyn visas.',
   'This device is too weak for Realistic, so the plain view is shown.': 'Den här enheten är för svag för Realistisk, så den vanliga vyn visas.',
+  'By time': 'Efter tid',
+  'Turn this lamp on': 'Tänd den här lampan',
+  'Turn this lamp off': 'Släck den här lampan',
   'Drag out a room.': 'Dra upp ett rum.',
   'Drag out a room, or click inside walls.': 'Dra upp ett rum, eller klicka innanför väggar.',
   // Create furniture with AI (#418)

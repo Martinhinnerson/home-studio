@@ -83,6 +83,8 @@ export interface XRayView {
 
 export class XRay {
   on = false;
+  /** Whether big furniture is see-through too; `preview --xray` keeps it solid (walls and roofs only). */
+  furniture = true;
   /** Called when it goes on or off, and when the view changes (the button follows). */
   onChange: () => void = () => {};
   private swapped = new Map<THREE.Mesh, THREE.Material | THREE.Material[]>();
@@ -168,7 +170,7 @@ export class XRay {
         role = String(x.role);
         if (role === 'furniture' && at.role !== 'furniture') {       // the piece as a whole, not part by part
           box.setFromObject(o).getSize(size);
-          big = isBig(size.x, size.y, size.z);
+          big = this.furniture && isBig(size.x, size.y, size.z);
         }
       }
       const mesh = o as THREE.Mesh;

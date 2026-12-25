@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'bun:test';
 import { loadHouse } from '../src/core/index.ts';
-import { daylight, houseLamps, lampSources, plainReason, type Lamp, LOWEST_LIGHT, MAX_LIGHTS } from '../src/app/realistic-light.ts';
+import { daylight, houseLamps, lampLevel, lampSources, plainReason, type Lamp, LOWEST_LIGHT, MAX_LIGHTS } from '../src/app/realistic-light.ts';
 
 describe('the light of a time of day', () => {
   const noon = daylight({ elevation: 45, azimuth: 180 }), night = daylight({ elevation: -30, azimuth: 0 });
@@ -45,12 +45,27 @@ floors:
     z: 1
     walls: [{from: [0, 0], to: [4, 0]}]
     lamps:
-      - {entity: light.a, kind: ceiling, points: [[1, 1]]}
+      - {entity: light.a, kind: ceiling, at: [1, 1]}
       - {kind: spots, points: [[2, 1], [3, 1]]}
 `, { dir: '.' }).house;
     const lamps = houseLamps(house);
     expect(lamps.map((l) => l.points.length)).toEqual([1, 2]);
     expect(lamps[0]!.points[0]![2]).toBeGreaterThan(2.5);
+    expect(lamps.map((l) => l.key)).toEqual(['light.a', lamps[1]!.uid]);     // the entity switches it, else itself
+  });
+  test('by time they follow dusk; all on, all off and a lamp switched by hand do not', () => {
+    expect(lampLevel('time', undefined, 0.4)).toBe(0.4);
+    expect(lampLevel('on', undefined, 0)).toBe(1);
+    expect(lampLevel('off', undefined, 1)).toBe(0);
+    expect(lampLevel('off', true, 0)).toBe(1);
+    expect(lampLevel('on', false, 1)).toBe(0);
+  });
+  test('one light for several points is bounded only when each of them is', () => {
+    const bound = { boxes: [[0, 0, 1, 1, 0, 2] as [number, number, number, number, number, number]], to: [1, 0, 0, 0] as [number, number, number, number] };
+    expect(lampSources([{ ...lamp(20), bounds: Array(20).fill(bound) }], [0, 0, 0])[0]!.bound!.boxes).toHaveLength(1);
+    expect(lampSources([{ ...lamp(20), bounds: [...Array(19).fill(bound), null] }], [0, 0, 0])[0]!.bound).toBeNull();
+    // nor when some are kept in their room and others out of the house
+    expect(lampSources([{ ...lamp(20), bounds: [...Array(19).fill(bound), { ...bound, out: true }] }], [0, 0, 0])[0]!.bound).toBeNull();
   });
 });
 

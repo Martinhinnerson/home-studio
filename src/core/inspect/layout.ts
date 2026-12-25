@@ -15,7 +15,7 @@ import { wallId } from '../../geom/wall-graph.ts';
 import { doorConflicts, isHabitable, windowChecks } from '../feasibility-checks.ts';
 import { showLength } from '../display-units.ts';
 import { CLIP_TOL, finding } from './items.ts';
-import type { Box3, Finding } from './types.ts';
+import { r3, type Box3, type Finding } from './types.ts';
 
 /** How far the way through a door runs on each side of the wall, metres. */
 export const PASSAGE = 0.8;
@@ -33,7 +33,7 @@ const lowerFirst = (s: string) => (/^[A-Z][a-z]/.test(s) ? s[0].toLowerCase() + 
 const list = (xs: string[]) => (xs.length <= 1 ? xs.join('') : `${xs.slice(0, -1).join(', ')} and ${xs[xs.length - 1]}`);
 
 interface Room { key: string; name: string; g: RoomGeometry }
-interface Ctx { house: House; f: Floor; sc: FloorScene; rooms: Room[]; items: Map<string, Item>; bodies: Map<string, Body> }
+interface Ctx { detail?: boolean; house: House; f: Floor; sc: FloorScene; rooms: Room[]; items: Map<string, Item>; bodies: Map<string, Body> }
 
 const thingName = (c: Ctx, id: string) => {
   const b = c.bodies.get(id), it = b && c.items.get(b.uid);
@@ -122,6 +122,7 @@ function doorFindings(c: Ctx): { out: Finding[]; blocked: Map<string, Set<string
         ref: src, floor: c.f.id, what: 'blocked', ids: [src, ...hits.map(h => h[0])], uids: hits.map(h => c.bodies.get(h[0])?.uid).filter((u): u is string => !!u),
         reason: `${name[0].toUpperCase()}${name.slice(1)}${outer ? ', a way in from outside,' : ''} is blocked: ${list(parts)}`,
         box: boxOf(c, [z.swing, z.passage, ...hits.map(h => c.bodies.get(h[0])?.shape ?? [])], z.height), interior: true,
+        ...(c.detail ? { reaches: hits.map(([id, h]): [string, number] => [id, r3(h.depth)]) } : {}),
       }));
     }
     const leaves = c.sc.doors.filter(d => d.id === src);   // a double door: a zone for each leaf
@@ -130,6 +131,7 @@ function doorFindings(c: Ctx): { out: Finding[]; blocked: Map<string, Set<string
       ref: src, floor: c.f.id, what: 'wall', ids: [src, ...walls.map(w => w.id)],
       reason: `${name[0].toUpperCase()}${name.slice(1)} hits a wall when it opens: its leaf swings ${cm(walls[0].depth)} into the wall beside it`,
       box: boxOf(c, [z.swing], z.height), interior: true,
+      ...(c.detail ? { reaches: walls.map((w): [string, number] => [w.id, r3(w.depth)]) } : {}),
     }));
     for (const k of ks.filter(k => k.by.kind === 'door-swing' && k.by.depth > 0.02)) {
       const pair = [src, k.by.id].sort().join('|');
@@ -343,13 +345,13 @@ function placementFindings(c: Ctx): Finding[] {
 }
 
 /** Every layout defect on every floor. */
-export function layoutFindings(house: House, opts: BodyOptions = {}): Finding[] {
+export function layoutFindings(house: House, opts: BodyOptions & { detail?: boolean } = {}): Finding[] {
   const out: Finding[] = [];
   for (const f of house.floors) {
     const sc = floorScene(f, { models: house.models, ...opts, passageDepth: PASSAGE });
     const rooms: Room[] = [];
     for (const r of f.rooms) try { rooms.push({ key: r.key, name: r.name || r.key, g: roomGeometry(r) }); } catch { /* an invalid outline */ }
-    const c: Ctx = { house, f, sc, rooms, items: new Map([...f.furniture, ...f.devices, ...f.lamps].map(i => [i.uid, i])), bodies: new Map(sc.bodies.map(b => [b.id, b])) };
+    const c: Ctx = { detail: opts.detail, house, f, sc, rooms, items: new Map([...f.furniture, ...f.devices, ...f.lamps].map(i => [i.uid, i])), bodies: new Map(sc.bodies.map(b => [b.id, b])) };
     const d = doorFindings(c);
     out.push(...d.out, ...windowFindings(c), ...walkwayFindings(c, d.blocked), ...placementFindings(c));
   }

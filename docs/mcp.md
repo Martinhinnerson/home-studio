@@ -41,7 +41,7 @@ args = ["/path/to/home-studio/src/cli/main.ts", "mcp", "/path/to/project"]
 | `inspect` | Summary and revision, element rows, `since` a revision | `inspect` |
 | `query` | `contents`, `near`, `clearance`, `violations`, `ground`, `spans`, `adjacent`, `place`, `footprint` | `query` |
 | `health` | Load warnings, geometry, clearance, assets, terrain; with `snapshot` files also Home Assistant bindings; `since` lists new issues | `health` |
-| `preview` | Floor or site plan as a PNG image, or the floor in 3D with `view: "iso"` (needs Chrome); `marks: true` numbers the objects | `preview` |
+| `preview` | Floor or site plan as a PNG image, or the floor in 3D with `view: "iso"` (needs Chrome); `marks: true` numbers the objects, `collisions: true` only what overlaps or blocks (plan), `xray: true` see-through walls (3D) | `preview` |
 | `dry_run` | Edit operations or a semantic command, not written; `preview: true` adds before/after | `edit`, `do` |
 | `proposal` | Edits staged for the owner to review, see [Proposals](#proposals) | `propose` |
 | `recipe` | [Modelling recipes](#recipes): list, show, dry run, propose, apply | `recipe` |

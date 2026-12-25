@@ -98,7 +98,7 @@ describe('roofs', () => {
     expect(nodes[0].loc![2]).toBe(0);
     expect(nodes[2].loc![2]).toBe(2.7);
     const garage = boundsOf(nodes[0]);
-    expect(garage.min[0]).toBeCloseTo(9.6, 5);
+    expect(garage.min[0]).toBeCloseTo(9.596, 5);   // the high side's board, 4 mm proud of the roof (#670)
     expect(garage.max[0]).toBeCloseTo(14.54, 5);   // the gutter on the low (east) side
     expect(rain).toMatchObject({ axis: 'x', ridge: 4 });
     expect(nodes[0].extras!.src).toBe('site.roofs[0]');

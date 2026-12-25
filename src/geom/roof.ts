@@ -25,6 +25,10 @@ import { frameKey } from '../core/frame.ts';
 import { roofWindowFrames, roofWindowMesh, type WinFrame } from './roofwin.ts';
 
 const T = 0.12;                                       // the roof's thickness
+// How far the edge boards (a fascia of its own, or the gutters' metal) and the ridge cap's ends stand out
+// past the roof's edges (a board also above its top edge): flush with them, the two materials would
+// flicker through each other (#667, #670).
+const PROUD = 0.004;
 const r3 = (v: number): number => { const x = Number(v.toFixed(3)); return x === 0 ? 0 : x; };
 
 interface Ctx {
@@ -101,7 +105,9 @@ const sidesOf = (axis: 'x' | 'y'): [Side, Side, Side, Side] => (axis === 'x' ? [
 /** A ridge cap along a line on top of the roof. */
 function ridgeCap(b: Mesh, c: Ctx, p: V3, q: V3): void {
   if (!c.roof.ridge_cap) return;
-  bar(b, [p[0], p[1], p[2] + 0.01], [q[0], q[1], q[2] + 0.01], 0.075, c.mats.get(c.roof.ridge_cap));
+  const l = Math.hypot(q[0] - p[0], q[1] - p[1], q[2] - p[2]) || 1;
+  const past = (a: V3, from: V3): V3 => [0, 1, 2].map((i) => a[i] + ((a[i] - from[i]) / l) * PROUD + (i === 2 ? 0.01 : 0)) as V3;
+  bar(b, past(p, q), past(q, p), 0.075, c.mats.get(c.roof.ridge_cap));
 }
 
 /** A gable roof's gable triangle across its walls a0..a1 (ridge over mid): from the eaves up, or over a
@@ -179,10 +185,10 @@ function roundHip(c: Ctx, nodes: SceneNode[], o: RoofOutline): Record<string, un
     const [p, q] = [from, to].map((d) => growOutline(edge, (i) => (i === o.against ? 0 : d)));
     edge.forEach((_, i) => { if (i !== o.against) upright(b, [p[i], q[i], q[(i + 1) % n], p[(i + 1) % n]], z0, z1, m); });
   };
-  if (c.roof.fascia) strip(-0.025, 0, lo - 0.16, lo + T, c.mats.get(c.roof.fascia));
+  if (c.roof.fascia) strip(-0.025, PROUD, lo - 0.16, lo + T + PROUD, c.mats.get(c.roof.fascia));
   const metal = gutterMat(c);
   if (metal) {
-    strip(0, 0.14, lo - 0.13, lo - 0.02, metal);
+    strip(c.roof.fascia ? PROUD : 0, 0.14, lo - 0.13, lo - 0.02, metal);   // outside the boards
     const by = growOutline(o.points, (i) => (i === o.against ? 0 : 0.09)), pipes: P2[] = [];
     for (const [x, y] of [[c.x0, c.y0], [c.x1, c.y0], [c.x1, c.y1], [c.x0, c.y1]]) {
       const p = by.reduce((m, q) => (Math.hypot(q[0] - x, q[1] - y) < Math.hypot(m[0] - x, m[1] - y) ? q : m));
@@ -205,20 +211,16 @@ function eaveEdge(b: Mesh, c: Ctx, axis: 'x' | 'y', edge: number, out: number, w
                   pipes: number[] = [w0 + c.over + 0.25, w1 - c.over - 0.25]): void {
   const metal = gutterMat(c);
   const fm = c.roof.fascia ? c.mats.get(c.roof.fascia) : null;
-  const [f0, f1] = [edge, edge - out * 0.025].sort((p, q) => p - q);
-  if (fm) {
-    if (axis === 'x') b.box(w0, f0, w1, f1, lo - 0.16, fasciaTop, fm);
-    else b.box(f0, w0, f1, w1, lo - 0.16, fasciaTop, fm);
+  const board = fm ?? metal;
+  if (board) {
+    const [f0, f1] = [edge + out * PROUD, edge - out * 0.025].sort((p, q) => p - q), v0 = w0 - PROUD, v1 = w1 + PROUD;
+    if (axis === 'x') b.box(v0, f0, v1, f1, lo - 0.16, fasciaTop + PROUD, board);
+    else b.box(f0, v0, f1, v1, lo - 0.16, fasciaTop + PROUD, board);
   }
   if (!metal) return;
   const [e0, e1] = [edge, edge + out * 0.14].sort((p, q) => p - q);
-  if (axis === 'x') {
-    b.box(w0, e0, w1, e1, lo - 0.13, lo - 0.02, metal);
-    if (!fm) b.box(w0, f0, w1, f1, lo - 0.16, fasciaTop, metal);
-  } else {
-    b.box(e0, w0, e1, w1, lo - 0.13, lo - 0.02, metal);
-    if (!fm) b.box(f0, w0, f1, w1, lo - 0.16, fasciaTop, metal);
-  }
+  if (axis === 'x') b.box(w0, e0, w1, e1, lo - 0.13, lo - 0.02, metal);
+  else b.box(e0, w0, e1, w1, lo - 0.13, lo - 0.02, metal);
   for (const wpos of pipes) {
     const [px, py] = axis === 'x' ? [wpos, wallV] : [wallV, wpos];
     b.cyl(px, py, 0.04, c.g + 0.15, lo - 0.25, metal, 12);
@@ -346,10 +348,11 @@ function hip(c: Ctx, nodes: SceneNode[]): Record<string, unknown> {
   const metal = gutterMat(c);
   if (c.roof.fascia) {
     const fm = c.mats.get(c.roof.fascia);
-    b.box(X0, Y0, X1, Y0 + 0.025, lo - 0.16, lo + T, fm);
-    b.box(X0, Y1 - 0.025, X1, Y1, lo - 0.16, lo + T, fm);
-    b.box(X0, Y0, X0 + 0.025, Y1, lo - 0.16, lo + T, fm);
-    b.box(X1 - 0.025, Y0, X1, Y1, lo - 0.16, lo + T, fm);
+    const [U0, V0, U1, V1, zt] = [X0 - PROUD, Y0 - PROUD, X1 + PROUD, Y1 + PROUD, lo + T + PROUD];
+    b.box(U0, V0, U1, Y0 + 0.025, lo - 0.16, zt, fm);
+    b.box(U0, Y1 - 0.025, U1, V1, lo - 0.16, zt, fm);
+    b.box(U0, V0, X0 + 0.025, V1, lo - 0.16, zt, fm);
+    b.box(X1 - 0.025, V0, U1, V1, lo - 0.16, zt, fm);
   }
   if (metal) {
     b.box(X0 - 0.14, Y0 - 0.14, X1 + 0.14, Y0, lo - 0.13, lo - 0.02, metal);
@@ -450,9 +453,9 @@ function shedEdges(c: Ctx, b: Mesh, G: ShedGeom, dt: number, gw0: number, gw1: n
   const metal = gutterMat(c);
   const fm = c.roof.fascia ? c.mats.get(c.roof.fascia) : metal;
   if (fm && !c.against.has(G.sHigh)) {
-    const [f0, f1] = [uh, uh - up * 0.025].sort((p, q) => p - q);
-    if (axis === 'x') b.box(w0, f0, w1, f1, hi - 0.16, hi + dt, fm);
-    else b.box(f0, w0, f1, w1, hi - 0.16, hi + dt, fm);
+    const [f0, f1] = [uh + up * PROUD, uh - up * 0.025].sort((p, q) => p - q), v0 = w0 - PROUD, v1 = w1 + PROUD;
+    if (axis === 'x') b.box(v0, f0, v1, f1, hi - 0.16, hi + dt + PROUD, fm);
+    else b.box(f0, v0, f1, v1, hi - 0.16, hi + dt + PROUD, fm);
   }
   const edge: V2[] = [[ul, lo + dt], [uh, hi + dt]];
   if (ends[0] && !c.against.has(G.sW0)) barge(b, c, edge, axis, w0, -1);

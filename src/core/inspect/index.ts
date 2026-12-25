@@ -25,6 +25,8 @@ export interface InspectOptions extends BodyOptions {
   ignore?: readonly string[];
   /** the most findings to return (after folding repeats) */
   max?: number;
+  /** every finding on its own (no folding of repeats), with `reaches` on the door findings (preview --collisions) */
+  detail?: boolean;
 }
 
 export interface InspectReport {
@@ -44,6 +46,13 @@ export function houseIgnore(raw: unknown): string[] {
 const ignored = (f: Finding, list: Set<string>) =>
   list.has(f.detector) || list.has(f.key) || list.has(f.ref) || (!!f.place && list.has(f.place)) || f.ids.some(i => list.has(i));
 
+/** The findings an ignore list leaves in, and how many (by key) it sets aside. The one rule, for the tour and `check`. */
+export function setAside(findings: readonly Finding[], ignore: readonly string[] = []): { kept: Finding[]; aside: number } {
+  const skip = new Set(ignore);
+  const kept = findings.filter(f => !ignored(f, skip));
+  return { kept, aside: new Set(findings.filter(f => ignored(f, skip)).map(f => f.key)).size };
+}
+
 export function inspectHouse(house: House, opts: InspectOptions = {}): InspectReport {
   const layout = layoutFindings(house, opts);
   // a thing through a wall is one finding (placement), not also its clipping into that wall
@@ -52,14 +61,13 @@ export function inspectHouse(house: House, opts: InspectOptions = {}): InspectRe
   const all = [...items, ...stairFindings(house), ...terrainFindings(house), ...surfaceFindings(house), ...layout, ...gardenFindings(house, { ...opts, nominal: opts.nominal ?? nominalSize })];
   const seen = new Set<string>();
   const unique = all.filter(f => !seen.has(f.key) && !!seen.add(f.key));
-  const skip = new Set(opts.ignore ?? []);
-  const kept = unique.filter(f => !ignored(f, skip));
+  const { kept, aside } = setAside(unique, opts.ignore);
   kept.sort((a, b) => b.score - a.score || (a.key < b.key ? -1 : a.key > b.key ? 1 : 0));
   // repeats: the first (worst) of each group stands for the rest
   const lead = new Map<string, Finding>(), out: Finding[] = [];
   let folded = 0;
   for (const f of kept) {
-    const g = f.group && lead.get(f.group);
+    const g = !opts.detail && f.group && lead.get(f.group);
     if (g) {
       g.similar ??= { count: 0, refs: [] };
       g.similar.count++; g.similar.refs.push(f.ref); folded++;
@@ -74,7 +82,7 @@ export function inspectHouse(house: House, opts: InspectOptions = {}): InspectRe
   const max = opts.max ?? Infinity;
   return {
     version: 1,
-    counts: { high: n('high'), medium: n('medium'), low: n('low'), total: out.length, ignored: unique.length - kept.length, folded },
+    counts: { high: n('high'), medium: n('medium'), low: n('low'), total: out.length, ignored: aside, folded },
     findings: out.slice(0, max),
     ...(out.length > max ? { truncated: out.length - max } : {}),
   };

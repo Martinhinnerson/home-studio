@@ -150,7 +150,7 @@ Metres. x runs east, y north, z up. Put the origin at the house's south-west cor
 | `car` | *(viewer)* extra data for a car device: `{name, charger_mode, presence, windows, doors, label: [x, y, z], cable: [[x, y, z], ...], floor}` |
 | `ha_entities` | opt-in model-derived Home Assistant sensors, default none: `{room: [area, volume, ceiling_height, open_windows], floor: [area, open_windows], house: [floor_area, open_windows, model_freshness]}` (any subset); `sun: [windows, terraces, <opening ref>, <terrace id or name>]` gives those elements a sun sensor (K10). See agent-guide, K8 and K10. |
 | `heat` | the heat-loss estimate's settings (`home-studio heatloss`, #591): design temperatures, air changes, U-values and λ. See Heat loss. |
-| `inspect` | the inspection tour (`home-studio tour`, H10): `{ignore: [...]}` leaves findings out by ref, place, finding key or detector (`floating`, `clipping`, `stairs`, `terrain`, `surfaces`, `doors`, `windows`, `walkway`, `placement`). |
+| `inspect` | the inspection tour (`home-studio tour`, H10): `{ignore: [...]}` leaves findings out by ref, place, finding key or detector (`floating`, `clipping`, `stairs`, `terrain`, `surfaces`, `doors`, `windows`, `walkway`, `placement`). `check` and `health` (the MCP tool too) leave the same findings out of their warnings and say how many (`N set aside in inspect.ignore`, `setAside` in `--json`); errors are never left out. |
 | `ha_sensors` | user-defined spatial aggregate sensors (O5), default none: list of `{id, name, kind, select, filter, when, minutes, any, unit, device_class, publish}`. `kind`: `count`, `average`, `min`, `max`, `sum`, `over_time`. `select`: `{floor, room, outside, element, domain, role}` (`element`: window, door, lamp, device, furniture, motion, leak, power, outdoor, any; `room` is `<floor>/<key>` or a bare key; `outside` = site things). `filter: occupied` keeps rooms whose bound motion/presence entity is on. `count`/`over_time` test `when` (default on/open/opening); `over_time` needs `minutes` and `any: true` gives on/off. Unbound or unavailable inputs are listed; no usable input gives unavailable, never 0. `publish: true` ships it in `derived-entities.json` (`attributes.spatial.inputs`). `home-studio sensors <house> list\|preview [--snapshot f]`. |
 | `sections` | section cuts (A8): see Sections |
 | `twin` | *(viewer)* other data for the viewer, passed through as it is |
@@ -259,7 +259,7 @@ A roof's keys:
 | `gutters` | The gutters' and downpipes' material. Default `roof_metal`; `false` for none. |
 | `low` | A shed roof: the side it slopes down to (`n`, `s`, `e`, `w`; default `s`). |
 | `chimney` | `{at: [x, y], size: [w, d], material}` (size 0.6 × 0.6, material `chimney` by default): it rises from inside the roof to 0.7 m above it. |
-| `fascia` | Boards along the eaves in this material. Default: the gutters' metal strip. |
+| `fascia` | Boards along the eaves in this material. Default: the gutters' metal strip. The boards (the metal ones too) and the ridge cap's ends stand 4 mm proud of the roof's edge, so they do not flicker through the roofing. |
 | `barge` | Boards along the gables' edges, in this material. Default: none. |
 | `ridge_cap` | A cap along the ridge (and down a hip roof's hips) in this material. Default: none. |
 | `gable_facade` | `false`: the gable walls (and a dormer's walls) are part of the roof, not the façade, so the card hides them in floor views like the roof. Default `true`. |

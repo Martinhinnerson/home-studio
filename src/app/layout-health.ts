@@ -1,7 +1,7 @@
 // A quiet count on the House tab, and the list behind it (#584): what the inspection tour finds in the house as it was
 // last saved (core/inspect): doors that something stands in front of, things in walls or in each other, stairs that miss
 // their floor, and the garden's things (#651). Looked at once after opening and after each save, when the page is idle, never while someone draws.
-import { inspectHouse, houseIgnore } from '../core/inspect/index.ts';
+import { inspectHouse, houseIgnore, setAside } from '../core/inspect/index.ts';
 import type { Finding } from '../core/inspect/types.ts';
 import { applyCommands, type EditCommand } from './commands.ts';
 import type { Editor, Selection } from './editor.ts';
@@ -17,9 +17,7 @@ const MOST = 12;
 
 /** What the badge counts: medium and up, of the kinds above, in the tour's order; the house's own ignore list is kept. */
 export function worthALook(findings: readonly Finding[], ignore: readonly string[] = []): Finding[] {
-  const skip = new Set(ignore);
-  return findings.filter((f) => f.severity !== 'low' && SHOWN.has(f.detector)
-    && !skip.has(f.detector) && !skip.has(f.key) && !skip.has(f.ref) && !(f.place && skip.has(f.place)) && !f.ids.some((i) => skip.has(i)));
+  return setAside(findings.filter((f) => f.severity !== 'low' && SHOWN.has(f.detector)), ignore).kept;
 }
 
 let found: { session: number; base: string; list: Finding[] } | null = null;

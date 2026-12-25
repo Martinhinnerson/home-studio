@@ -433,7 +433,7 @@ the way), 3 stale revision. Code calls `planRecipe` / `runRecipe` in `src/core/r
 
 ## The inspection tour: `hs tour house.yaml`
 
-Geometric faults, worst first: things floating or in each other, stairs that miss their floor, ground through a floor, holes in the envelope, blocked doors and walkways. `-o DIR` adds a picture of each. The House tab's "Worth a look" lists the medium and high ones. Leave one out with `inspect: {ignore: [...]}` or `--ignore`.
+Geometric faults, worst first: things floating or in each other, stairs that miss their floor, ground through a floor, holes in the envelope, blocked doors and walkways. `-o DIR` adds a picture of each. The House tab's "Worth a look" lists the medium and high ones. Leave one out with `inspect: {ignore: [...]}` or `--ignore`. `check` and `health` leave out what the house's `inspect: {ignore}` names too and print how many they set aside (`setAside` in `--json`); errors and `check --strict` are not affected.
 
 The garden is checked too (`site.outdoor` and drawn hedges, fences and garden walls; findings have floor `site`, except a blocked door, which has its own floor): a thing in an outer wall or a building, two solid things in each other, something in front of an outer door, a garage door or a gate, something wholly outside `site.parcel` (only when there is one), and something that leaves less than 60 cm of a `path` or `driveway` feature. Ordinary garden overlaps are not faults: crowns over things (only the trunk is solid), planting in planting or against walls and fences, things on paving, decks and flowerbeds, a chair at a table, a thing resting on another, parasols, pergolas, a car on a drive. Not checked: the plants of `site.plantings`, retaining walls, and paths drawn only as `paving` things. Code: `src/core/inspect/garden.ts`.
 
@@ -447,7 +447,7 @@ Measured on small-villa, moving one sofa: delta 590 B vs 13.5 KB for re-reading 
 
 ## Numbered views, ID maps and elevations
 
-Plans, site plans and elevations need no Chrome; 3D marks do. Outputs from `examples/small-villa` (trimmed with `…`); no file is overwritten.
+Plans, site plans and elevations need no Chrome; 3D pictures do. Outputs from `examples/small-villa` (trimmed with `…`); no file is overwritten.
 
 ```console
 $ hs preview house.yaml --view plan --focus kitchen --marks --idmap ids.png --out kitchen.png
@@ -494,7 +494,39 @@ things), legend `floor` is `site`, and the house is black in the ID map. MCP `pr
 In 3D (`preview --floor ground --marks`, no `--view`) `items`, `openings` and `stairs` are numbered top to bottom,
 only where the fixed camera actually sees them; the rest are counted in `hidden` (behind walls, above the cut, out of
 frame). The picture under the badges is the unmarked preview. Numbers hold for the same house, `--floor` and
-`--focus`. No ID map in 3D.
+`--focus`.
+
+`--xray` (3D) draws walls, roofs, doors and windows see-through, so the furniture behind them shows; with `--marks`
+what is behind them counts as seen. It works with `--floor all` too (without marks).
+
+`--idmap FILE` also works in 3D (`.png`) and in elevations (`.png` or `.svg`), with the same legend as the plan's:
+the same frame as the picture, each object one exact flat colour, black elsewhere, nothing smoothed or lit. In 3D it
+has `items`, `openings` and `stairs` of the floor (not the garden), only those with at least one pixel. A thing seen
+through a pane of glass has its own colour, the pane its window's where nothing is behind it (`--marks` looks through
+glass too). With `--xray` what is
+see-through (walls, and so doors and windows) has no colour. In an elevation it has the wall face, its openings and
+the things against it, drawn as the boxes the picture shows. There are no depth maps.
+
+### What overlaps or blocks what
+
+```console
+$ hs preview house.yaml --floor main --collisions --out collisions.png
+{"file":"collisions.png",…,"floor":"main","view":"plan",…,"legend":"collisions.marks.json",
+ "marks":[{"n":1,"id":"wardrobe","kind":"item","name":"box"},{"n":2,"id":"main.walls[1]","kind":"wall","name":""},…],
+ "collisions":[{"kind":"door-swing","a":"front","b":"chest","metres":0.4,"severity":"high","reason":"…","n":[6,5]},
+  {"kind":"overlap","a":"crate-a","b":"crate-b","metres":0.3,"severity":"high","reason":"…","n":[3,4]},…]}
+```
+
+The plan is faded and only the things involved are highlighted and numbered; a blocked door also shows its swing and
+way through, dashed. `--collisions` implies `--view plan` (`--floor site` works too) and takes `--focus`, `--bounds`,
+`--pixels` and `--layers`, not `--marks` or `--idmap`. Without `--focus` or `--bounds` the frame grows to hold all that
+is highlighted. The pairs are the inspection tour's findings (`tour`), so what
+`inspect: {ignore: [...]}` sets aside is left out; floating things, windows, stairs and terrain are the tour's alone.
+`kind` is `overlap`, `door-swing` (swing, way through, two doors, a leaf into a wall), `walkway` (no 60 cm free way)
+or `inside-wall`. `metres` is how deep one goes into the other; for a walkway indoors it is `null` (the reason says
+what is in the way; `b` is `null` when it is only too narrow), in the garden how much too narrow. With nothing found
+the picture is still written and says so. `"#3"` from this legend works in edits like any mark. MCP `preview` takes
+`collisions: true` and, in 3D, `xray: true`.
 
 A wall from one side, with sill, head and item heights above the floor (`z0`, `z1`) and `left` in metres from the
 left end of the face as you see it. The face includes the corners. `offset` is the opening's, from the wall's `from`.

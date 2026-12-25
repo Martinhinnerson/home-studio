@@ -12,6 +12,7 @@ import { loadHouse, problemText, type Loaded } from '../core/index.ts';
 import { stairwellProblems } from '../core/overlay.ts';
 import { houseChecks, openingOverlaps } from '../core/house-checks.ts';
 import { houseDoorFormIssues } from '../core/door-form-checks.ts';
+import { houseIgnore, setAside } from '../core/inspect/index.ts';
 import { healthReport, newSince, type HealthInput, type HealthIssue, type HealthReport } from '../core/health.ts';
 import { unknownMaterials, unknownMaterialText } from '../core/ops/material.ts';
 import { inventory } from '../io/asset-inventory.ts';
@@ -44,7 +45,7 @@ export async function layoutWarnings(house: Loaded['house']) {
 }
 
 /** The health report of a loaded house (the file, or text staged in memory) whose assets live in `dir`. Writes nothing. */
-export async function reportOf(loaded: Loaded, dir: string, revision: string, snapshots: string[] = []): Promise<HealthReport> {
+export async function reportOf(loaded: Loaded, dir: string, revision: string, snapshots: string[] = []): Promise<HealthReport & { setAside: number }> {
   const raw = loaded.document.raw();
   const input: HealthInput = { warnings: loaded.warnings };
   input.unknownMaterials = unknownMaterials(raw).map(u => ({ text: unknownMaterialText(u), at: u.at.map((p, i) => (typeof p === 'number' ? `[${p}]` : i ? `.${p}` : p)).join('') }));
@@ -57,7 +58,9 @@ export async function reportOf(loaded: Loaded, dir: string, revision: string, sn
   const oo = openingOverlaps(loaded.house);
   if (oo.length) input.openingOverlaps = oo;
   const lw = await layoutWarnings(loaded.house);
-  input.layout = [...lw.lay.filter(f => !f.key.endsWith(':outside')), ...lw.pads].map(  /* outside-rooms already reports a thing outside every room */f => ({ message: `${f.reason}`, ref: String(f.ref) }));
+  // outside-rooms already reports a thing outside every room; what the house sets aside (inspect.ignore) is left out, as in check (#671)
+  const listed = setAside([...lw.lay.filter(f => !f.key.endsWith(':outside')), ...lw.pads], houseIgnore(raw));
+  input.layout = listed.kept.map(f => ({ message: `${f.reason}`, ref: String(f.ref) }));
   const names = walk(dir), files = new Map<string, Uint8Array>();
   for (const p of names) if (/\.(glb|gltf|png|jpe?g|webp|svg|ktx2|hdr|exr|pdf|json|csv|bin)$/i.test(p)) files.set(p, new Uint8Array(readFileSync(join(dir, p))));
   const sb = setbackReport(loaded.house);
@@ -76,7 +79,7 @@ export async function reportOf(loaded: Loaded, dir: string, revision: string, sn
     try { input.drift = driftHealth(drift({ model: modelFromHouse(loaded.house, raw, revision), snapshot: JSON.parse(readFileSync(snapshots[0], 'utf8')) })); } catch { /* an unreadable snapshot is reported by the graph */ }
     try { input.completeness = completenessHealth(completeness(modelFromHouse(loaded.house, raw, revision), JSON.parse(readFileSync(snapshots[0], 'utf8')), raw)); } catch { /* an unreadable snapshot is reported by the graph */ }
   }
-  return healthReport(input);
+  return { ...healthReport(input), setAside: listed.aside };
 }
 
 /** The report as `--json` prints it, the same as text, and whether it has errors. Throws CliFailure when the house does not load. */
@@ -106,6 +109,7 @@ export async function healthOf({ file, snaps = [], since = '' }: { file: string;
   const json = { revision, ...report, issues: shown, ...(since ? { since, mode: delta ? 'delta' : 'full', ...(delta ? { resolved: delta.resolved, totalIssues: report.counts.total } : {}), ...(note ? { note } : {}) } : {}) };
   const c = report.counts;
   const lines = [`${c.error} error(s), ${c.warning} warning(s), ${c.info} info${report.strictFails ? '; check --strict would fail' : ''}${delta ? `; ${shown.length} new, ${delta.resolved} resolved since ${since}` : ''}${note ? `; ${note}` : ''}`,
+    ...(report.setAside ? [`${report.setAside} set aside in inspect.ignore`] : []),
     ...shown.map((i) => `${i.severity.toUpperCase().padEnd(7)} ${i.source.padEnd(9)} ${i.code}: ${i.message}\n          -> ${i.action}  [goto ${fmtGoto(i.goto)}]${i.ids.length ? `  ids: ${i.ids.join(', ')}` : ''}`)];
   return { json, text: lines.join('\n'), errors: c.error };
 }
