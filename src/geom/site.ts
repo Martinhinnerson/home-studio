@@ -13,6 +13,7 @@ import { buildingHoles, gridAt, retainingFaces, terrainGround, terrainHoles, ter
 import { areaMinus, ccw, inside, type P } from './site-shape.ts';
 import { mainFloors } from '../core/outbuild.ts';
 import { rampCuts } from './outbuild.ts';
+import { baseSlabRects } from './base-slab.ts';
 import { foundationMesh } from './foundation.ts';
 
 export type CeilingFn = (x: number, y: number) => number;
@@ -231,6 +232,7 @@ function earth(house: House, baseZ: number, below: Floor[], top: (x: number, y: 
   const prints = (f: Floor): P[][] => [
     ...f.walls.filter((w) => w.outer).map((w) => rect(w.rect)),
     ...f.rooms.flatMap((r) => (r.points?.length ? [ccw(r.points as P[])] : r.rects.map(rect))),
+    ...baseSlabRects(f).map(rect),                                        // a walled space no room covers is enclosed too (#538)
   ];
   const deep = below.filter((f) => prints(f).length);
   if (!deep.length) return null;

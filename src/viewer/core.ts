@@ -5124,9 +5124,12 @@ void main() {
       if (d.kind === 'door') {
         d.node.quaternion.copy(d.baseQ).premultiply(new THREE.Quaternion().setFromAxisAngle(THREE.Object3D.DEFAULT_UP,
           THREE.MathUtils.degToRad(d.amount * d.cur)));
-      } else if (d.kind === 'lift' && d.node.userData.tilt) {   // up-and-over garage door: swings in under the ceiling
+      } else if (d.kind === 'lift' && d.node.userData.tilt === true) {   // (a device's old tilt: swings in under the ceiling)
         d.node.position.copy(d.baseP).add(new THREE.Vector3(0, 0.15 * d.cur, 0.3 * d.cur));
         d.node.quaternion.copy(d.baseQ).multiply(new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(1, 0, 0), -Math.PI / 2 * d.cur));
+      } else if (d.kind === 'lift' && typeof d.node.userData.tilt === 'number') {   // up-and-over door (#537): tilts up to lie under the ceiling, toward its tilt's side
+        d.node.position.copy(d.baseP).add(new THREE.Vector3(0, d.amount * d.cur, 0));
+        d.node.quaternion.copy(d.baseQ).multiply(new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(1, 0, 0), -Math.PI / 2 * Math.sign(d.node.userData.tilt) * d.cur));
       } else if (d.kind === 'lift') {                  // a door that rises out of the opening
         d.node.position.copy(d.baseP).add(new THREE.Vector3(0, d.amount * d.cur, 0));
       } else {

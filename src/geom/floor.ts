@@ -413,6 +413,9 @@ class FloorBuilder {
 
   /** The wall's openings. clip: under a sloping ceiling a window ends 5 cm below it, and one that
    *  no longer fits (under 30 cm) is left out. */
+  /** Where a rectangular open passage ends above: its own head, else the ceiling (#541). */
+  openHead(op: Op): number { return typeof op.head === 'number' && op.head > 0 && op.head < this.FULL ? op.head : this.FULL; }
+
   ops(w: W, clip = false): Op[] {
     const ops: Op[] = w.ops.map((o) => {
       const op: Op = { a: o.a, b: o.b, kind: o.kind };
@@ -590,6 +593,8 @@ class FloorBuilder {
         solid(op.a, op.b, head, H);
         this.shaped(low, ub, horiz, op, horiz ? y0 : x0, horiz ? y1 : x1, m, TOP);
         if (op.kind === 'window' && (op.frame ?? true)) this.shapedWindow(horiz, op, mid);
+      } else if (op.kind === 'open') {
+        solid(op.a, op.b, this.openHead(op), H);       // a header over a passage with a head (#541)
       } else if (op.kind === 'door') {
         solid(op.a, op.b, head, H);
         const tr = op.style ? this.doorTransom(lookupStyle(op.style, this.house.openingStyles), head) : undefined;
@@ -626,7 +631,7 @@ class FloorBuilder {
       }
       if (op.kind === 'window' && sill > H) upper(op.a, op.b, H, sill);   // a high window: the wall under it passes the cut
       if (op.kind === 'door' || op.kind === 'window') upper(op.a, op.b, Math.max(head, H));
-      else if (op.kind === 'open') upper(op.a, op.b, Math.max(this.FULL, H));   // up to the ceiling: only the slab's band above
+      else if (op.kind === 'open') upper(op.a, op.b, Math.max(this.openHead(op), H));   // up to the ceiling, or its head: only the slab's band above
       if (op.kind === 'door' && op.style && head > H) {
         const tr = this.doorTransom(lookupStyle(op.style, this.house.openingStyles), head);
         if (tr) {
@@ -847,7 +852,7 @@ class FloorBuilder {
       put(cur, op.a - (op.kind === 'open' ? gap : 0), zBot, TOP);
       if (op.kind === 'door') { put(op.a, op.b, zBot, 0); put(op.a, op.b, head, TOP); }
       else if (op.kind === 'window') { put(op.a, op.b, zBot, sill); put(op.a, op.b, head, TOP); }
-      else put(op.a, op.b, Math.max(this.FULL, H + LIFT), TOP);
+      else put(op.a, op.b, Math.max(this.openHead(op), H + LIFT), TOP);
       cur = op.b + (op.kind === 'open' ? gap : 0);
     }
     put(cur, cHi, zBot, TOP);
@@ -1057,7 +1062,10 @@ class FloorBuilder {
     const [nx, ny] = d.opens_vec ?? ({ n: [0, 1], s: [0, -1], e: [1, 0], w: [-1, 0] } as Record<Side, V2>)[d.opens];
     const sign = -dy * nx + dx * ny > 0 ? 1 : -1;               // counter-clockwise opens towards `opens`
     const props: Record<string, unknown> = { role: 'door', stretch: round(fullH / h, 4), element, shell: d.outer ? 1 : null };
-    if (d.entity) Object.assign(props, { entity_id: d.entity, kind: 'door', swing: sign * Math.abs(d.swing) });
+    if (d.entity && st?.kind === 'door' && st.overhead) {
+      // an overhead door never swings: a sectional one slides up under the ceiling, an up-and-over one tilts up (#537)
+      Object.assign(props, { entity_id: d.entity, kind: 'lift', lift: d.lift ?? round(h, 3), ...(st.overhead.sections === 1 ? { tilt: sign } : {}) });
+    } else if (d.entity) Object.assign(props, { entity_id: d.entity, kind: 'door', swing: sign * Math.abs(d.swing) });
     const ob = this.done(b, props, [hx, hy, 0], closed + sign * (d.open ?? 0));
     const entry = { name: d.name, object: ob.name, hinge: [round(hx, 4), round(hy, 4)] as [number, number], width: round(width, 4),
                     height: tr ? fullH + tr.height + tr.bar : fullH, closed, dir: sign, dir_guess: false, outer: d.outer, entity: d.entity ?? null, src: d.src };

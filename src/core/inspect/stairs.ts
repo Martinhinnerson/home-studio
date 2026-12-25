@@ -3,6 +3,7 @@
 import { lenText, showLength } from '../display-units.ts';
 import type { Floor, House } from '../spec.ts';
 import { floorReached } from '../../geom/stairwell.ts';
+import { levels, shapeOf } from '../../geom/site-features.ts';
 import { stairLayout } from '../../geom/stair-layout.ts';
 import { finding } from './items.ts';
 import type { Box3, InspectSeverity } from './types.ts';
@@ -26,12 +27,19 @@ export function stairFindings(house: House): Finding[] {
         const at = { ref: st.src, floor: f.id, ids: [st.src], box, interior: true };
         // top
         const bi = floorReached(floors, fi, st);
-        if (bi < 0) {
+        // a deck, terrace or landing standing at the stair's top height is a floor too (#539)
+        const platform = bi < 0 && (house.site.features ?? []).some(x => {
+          if (x.type !== 'deck' && x.type !== 'terrace') return false;
+          if (Math.abs(levels(x, house).top - (f.z + top)) > 0.1) return false;
+          const q = shapeOf(x);
+          return q.length >= 3 && touches([Math.min(...q.map(a => a[0])), Math.min(...q.map(a => a[1])), Math.max(...q.map(a => a[0])), Math.max(...q.map(a => a[1]))], r, 0.3);
+        });
+        if (bi < 0 && !platform) {
           const above = floors.filter(x => x.z > f.z).sort((a, b) => a.z - b.z)[0];
           const miss = above ? Math.abs(above.z - (f.z + top)) : top;
           out.push(finding('stairs', 'high', miss, { ...at, what: 'top',
             reason: above ? `stair top at ${lenText((f.z + top), 2)} reaches no floor (${above.id} is at ${lenText(above.z, 2)})` : `stair climbs ${lenText(top, 2)} to no floor (${f.id} is the top floor)` }));
-        } else {
+        } else if (bi >= 0) {
           const B = floors[bi], d = f.z + top - B.z;
           if (Math.abs(d) > MEET) {
             const severity: InspectSeverity = Math.abs(d) >= 0.1 ? 'high' : 'medium';

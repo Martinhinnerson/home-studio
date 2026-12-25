@@ -308,7 +308,8 @@ export function comparePair(a: Body, b: Body): PairResult | null {
   const [seat, top] = SEATS.has(a.type) && SURFACES.has(b.type) ? [a, b] : SEATS.has(b.type) && SURFACES.has(a.type) ? [b, a] : [];
   if (seat && top && area <= 0.6 * overlapArea(seat.shape, seat.shape)) return { ...base, kind: 'tucked', assumed: true };
   const [hi, lo] = a.z0 >= b.z0 ? [a, b] : [b, a];
-  if (hi.z0 >= lo.z0 + 0.05 && hi.shape.every(v => inside(lo.shape, v, -TOL))) return { ...base, kind: 'stacked', above: hi.id, assumed: true };
+  // a thing raised off the floor over the other's footprint rests on or in it: a lamp on a shelf (#540, see core/ops/rest.ts)
+  if (hi.z0 >= lo.z0 + 0.05 && (hi.shape.every(v => inside(lo.shape, v, -TOL)) || (!hi.covering && hi.z1 <= lo.z1 + TOL && inside(lo.shape, hi.at)))) return { ...base, kind: 'stacked', above: hi.id, assumed: true };
   return { ...base, kind: 'collision' };
 }
 

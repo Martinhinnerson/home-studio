@@ -84,4 +84,12 @@ describe('the ground round a basement (#523)', () => {
     const flat = HOUSE.replace(/  - id: basement[\s\S]*?(?=  - id: ground)/, '');
     expect(tris(await ground(flat)).some((t) => t.material === 'soil')).toBe(false);
   });
+
+  test('an enclosed basement space with no room gets no ground cap (#538)', async () => {
+    const shaft = HOUSE.replace('rects: [[0, 0, 10, 8]]}\n  - id: ground', 'rects: [[0, 0, 6, 8]]}\n  - id: ground').replace('    rooms:\n      - {key: store',
+      '      - {from: [6, 0], to: [6, 8]}\n    rooms:\n      - {key: store');
+    const g = await ground(shaft);
+    expect(hits(g, 8, 4)).toEqual([]);                       // the unroomed part of the basement: open, no lid of grass
+    expect(hits(g, 12, 4).map((z) => Math.round(z * 100) / 100)).toEqual([-0.06]);
+  });
 });

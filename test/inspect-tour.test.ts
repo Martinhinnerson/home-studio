@@ -154,3 +154,57 @@ test('a door standing in the hollow of a U-shaped sofa are not blocked (#526)', 
   expect(blocked(plain)).toBe(1);   // the plain box blocks the door
   expect(blocked(house)).toBe(0);
 });
+
+test('the seam between a room\'s own rects is no open edge (#536)', () => {
+  const text = (rooms: string) => `house: T
+floors:
+  - id: main
+    z: 0
+    walls:
+      - {from: [0, 0], to: [6, 0], outer: true}
+      - {from: [6, 0], to: [6, 4], outer: true}
+      - {from: [6, 4], to: [0, 4], outer: true}
+      - {from: [0, 4], to: [0, 0], outer: true}
+    rooms:
+${rooms}`;
+  const edges = (t: string) => inspectHouse(load('', t), {}).findings.filter((f: any) => String(f.reason).includes('edge has no wall'));
+  expect(edges(text('      - {key: hall, name: Hall, rects: [[0, 0, 3, 4], [3, 0, 6, 4]]}\n'))).toEqual([]);
+});
+
+test('a garden stair up to a deck at its top height reaches a floor (#539)', () => {
+  const text = (deck: string) => `house: T
+site:
+  features:
+${deck}floors:
+  - id: ground
+    z: 0
+    walls:
+      - {from: [0, 0], to: [6, 0], outer: true}
+      - {from: [6, 0], to: [6, 4], outer: true}
+      - {from: [6, 4], to: [0, 4], outer: true}
+      - {from: [0, 4], to: [0, 0], outer: true}
+    rooms:
+      - {key: hall, rects: [[0, 0, 6, 4]]}
+    stairs:
+      - {rect: [7, 0.5, 8, 3], up: s, rise: 1.0}
+`;
+  const reach = (t: string) => inspectHouse(load('', t), {}).findings.filter((f: any) => String(f.reason).includes('reaches no floor') || String(f.reason).includes('to no floor'));
+  expect(reach(text('    - {type: deck, name: Porch, points: [[7, 3], [9, 3], [9, 5], [7, 5]], z: 0.8}\n')).length).toBe(0);
+  expect(reach(text('    - {type: deck, name: Porch, points: [[7, 3], [9, 3], [9, 5], [7, 5]], z: 0.4}\n')).length).toBe(1);   // wrong height
+});
+
+test('a lamp standing on a shelf of a shelving unit is not clipping with it (#540)', () => {
+  const text = (z: number) => `house: T
+floors:
+  - id: ground
+    z: 0
+    walls: [{from: [0, 0], to: [8, 0]}, {from: [8, 0], to: [8, 6]}, {from: [8, 6], to: [0, 6]}, {from: [0, 6], to: [0, 0]}]
+    rooms: [{key: living, rects: [[0, 0, 8, 6]]}]
+    furniture:
+      - {id: shelves, type: box, model: bookshelf, at: [7.8, 2], size: [0.3, 1, 0.9]}
+      - {id: lamp, type: box, model: table-lamp, name: Lamp, at: [7.8, 1.6], size: [0.3, 0.3, 0.4], z: ${z}}
+`;
+  const clips = (t: string) => inspectHouse(load('', t), {}).findings.filter((f: any) => f.detector === 'clipping');
+  expect(clips(text(0.45))).toEqual([]);          // on a shelf inside the unit
+  expect(clips(text(0)).length).toBe(1);          // on the floor inside it: really clipping
+});

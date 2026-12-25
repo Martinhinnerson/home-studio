@@ -410,6 +410,8 @@ function windowExtra(op: Opening, o: Record<string, any>, ow: string) {
   const covering = coveringSpec(o, ow, op.kind);
   if (covering) op.covering = covering;
   if (op.kind === 'door' && o.style != null) op.style = String(o.style);   // its transom is built with the wall
+  // a rectangular open passage may have a head: wall above it (#541)
+  if (op.kind === 'open' && !has(o, 'shape') && has(o, 'head')) op.head = num(o.head, `${ow} head`);
   if (op.kind === 'door' && has(o, 'head')) op.head = num(o.head, `${ow} head`);   // its own head: the floor's is only the default (#533)
   if (op.kind !== 'window') return;
   for (const k of ['sill', 'head'] as const) if (has(o, k)) op[k] = num(o[k], `${ow} ${k}`);

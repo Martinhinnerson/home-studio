@@ -1,0 +1,20 @@
+# A rectangular open passage with a head: wall above it (#541). The first has no head: open to the ceiling.
+format: 1
+house: Open head
+floors:
+  - id: ground
+    z: 0
+    height: 2.6
+    walls:
+      - {from: [0, 0], to: [8, 0], outer: true}
+      - {from: [8, 0], to: [8, 5], outer: true}
+      - {from: [8, 5], to: [0, 5], outer: true}
+      - {from: [0, 5], to: [0, 0], outer: true}
+      - from: [4, 0]
+        to: [4, 5]
+        openings:
+          - {type: open, offset: 0.5, width: 1.2}
+          - {type: open, offset: 3.0, width: 1.2, head: 2.1}
+    rooms:
+      - {key: west, rects: [[0, 0, 4, 5]]}
+      - {key: east, rects: [[4, 0, 8, 5]]}

@@ -8,6 +8,7 @@ import { Materials } from './geom/materials.ts';
 import { buildFloor, floorOptions } from './geom/floor.ts';
 import { buildGround, ceilingOf } from './geom/site.ts';
 import { buildRoofs } from './geom/roof.ts';
+import { bindOverheadDoors } from './geom/overhead-door.ts';
 import { buildThing, type ThingContext } from './geom/furniture.ts';
 import { buildLamp } from './geom/lamps.ts';
 import { buildElectrical } from './geom/electrical.ts';
@@ -81,7 +82,7 @@ export async function build(house: House, opts: BuildOptions): Promise<BuildResu
 
   const floors: FloorBuild[] = [];
   for (let i = 0; i < house.floors.length; i++) {
-    const fs = house.floors[i];
+    const { floor: fs, skip } = bindOverheadDoors(house.floors[i], house);
     const sl = ceilingOf(fs, house);
     const fb = buildFloor(fs, house, mats, {
       ...floorOptions(house, i),
@@ -93,7 +94,7 @@ export async function build(house: House, opts: BuildOptions): Promise<BuildResu
     });
     const ctx: ThingContext = { house, floor: fs, z: fs.z, zBase: 0, ground: false, mats, readFile: opts.readFile };
     for (const it of [...fs.furniture, ...fs.devices]) {
-      if (isMarker(it)) continue;   // a listening position is a plan/CLI annotation (#325), never a 3D object
+      if (isMarker(it) || skip.has(it)) continue;   // a listening position is a plan/CLI annotation (#325), never a 3D object
       const r = await buildThing(it, ctx);
       fb.objects.push(...r.nodes);
       if (r.exterior) fb.exterior.push(...r.exterior);

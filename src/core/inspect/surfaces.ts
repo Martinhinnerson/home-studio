@@ -30,7 +30,7 @@ function outline(room: Floor['rooms'][number]): P2[] {
   return [];   // several rects: their union's edges are found per rect below
 }
 
-/** Each rect's own edges less the parts another rect of the same room shares. */
+/** Each rect's own edges; the seams shared with the room's other rects are skipped sample by sample below. */
 function edges(room: Floor['rooms'][number]): [P2, P2][] {
   const o = outline(room);
   if (o.length) return o.map((p, i) => [p, o[(i + 1) % o.length]]);
@@ -105,7 +105,9 @@ export function surfaceFindings(house: House): Finding[] {
           const walled = segs.some(s => nearestOnSeg(s, p).d <= s.thickness / 2 + ON_WALL);
           // a floor opening (void, hatch, stairwell) is a room's open side too: it has its balustrade or none by choice (#515)
           const beyond = [1, -1].some(k => { const q: P2 = [p[0] + nrm[0] * 0.15 * k, p[1] + nrm[1] * 0.15 * k]; return geoms.some((o, j) => j !== ri && o?.contains(q)) || wellRects.some(r => inRect(q, r)); });
-          if (walled || beyond) { flush(i); continue; }
+          // a seam between the room's own rects: its own floor lies on both sides
+          const seam = !outline(room).length && [1, -1].every(k => g.contains([p[0] + nrm[0] * 0.15 * k, p[1] + nrm[1] * 0.15 * k]));
+          if (walled || beyond || seam) { flush(i); continue; }
           if (!run) start = t;
           run++;
         }
