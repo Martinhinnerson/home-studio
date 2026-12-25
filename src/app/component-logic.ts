@@ -205,7 +205,7 @@ export interface KeyContext { lib: 'component' | 'opening_style'; type?: string;
 const RAILING_STYLES = ['picket', 'board', 'panel', 'mesh', 'glass', 'bars'] as const;
 const FENCE_STYLES = ['picket', 'board', 'panel', 'mesh', 'glass'] as const;
 const LAMP_KINDS = ['ceiling', 'spots', 'pendant', 'chandelier', 'crystal', 'floor', 'table', 'mushroom', 'ball', 'window', 'candles', 'wall', 'lantern', 'bollard', 'string', 'spot', 'strip'] as const;
-const DEVICE_KINDS = ['screen', 'speaker', 'running', 'heat', 'fridge', 'meter', 'turntable', 'water', 'charger', 'car', 'lift', 'heatpump', 'mower', 'slide', 'camera', 'listening'] as const;
+const DEVICE_KINDS = ['screen', 'speaker', 'running', 'heat', 'fridge', 'meter', 'turntable', 'water', 'charger', 'car', 'lift', 'heatpump', 'mower', 'slide', 'camera', 'listening', 'access_point', 'router', 'coordinator', 'border_router'] as const;
 export const UNIT_KINDS = ['door', 'drawers', 'tall', 'corner'] as const;
 /** Keys that hold metres. */
 const LENGTHS = new Set(['height', 'width', 'depth', 'z', 'plinth', 'counter', 'stile', 'rail', 'bottom', 'mullion', 'sash', 'overhang', 'thickness',

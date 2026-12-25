@@ -8,7 +8,8 @@ const WALLS = [
   { from: [10, 8], to: [0, 8], outer: true },
   [0, 8, 0, 0],
 ];
-const base = (extra: Record<string, any> = {}) => ({ house: 'T', floors: [{ id: 'ground', z: 0, walls: WALLS }, { id: 'upper', z: 2.7, walls: WALLS }], ...extra });
+const UPPER = [{ ...WALLS[0], openings: [{ type: 'door', offset: 1, door: { name: 'Balcony', opens: 's' } }] }, ...WALLS.slice(1)];
+const base = (extra: Record<string, any> = {}) => ({ house: 'T', floors: [{ id: 'ground', z: 0, walls: WALLS }, { id: 'upper', z: 2.7, walls: UPPER }], ...extra });
 
 describe('slug and uids', () => {
   test('slug folds Swedish letters like Python', () => {

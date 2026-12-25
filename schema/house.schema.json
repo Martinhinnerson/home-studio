@@ -342,7 +342,11 @@
          "heatpump",
          "mower",
          "camera",
-         "listening"
+         "listening",
+         "access_point",
+         "router",
+         "coordinator",
+         "border_router"
         ]
        },
        "r": {
@@ -413,7 +417,8 @@
        "lamp": {
         "type": "string",
         "description": "light.x links the item to that light (tap toggles it); any other value is paint for the model's lamp-role parts: a material id or \"#rrggbb\""
-       }
+       },
+       "radio": {"description": "its radio(s) for the coverage estimate (#589): {tech, tx_dbm, role, power} or a list; without role a Zigbee/Thread radio on mains routes and one on battery is an end device, a Wi-Fi one is a client", "anyOf": [{"type": "object", "required": ["tech"], "additionalProperties": false, "properties": {"tech": {"enum": ["wifi24", "wifi5", "wifi6e", "zigbee", "thread"]}, "tx_dbm": {"type": "number", "minimum": -20, "maximum": 36}, "role": {"enum": ["ap", "client", "coordinator", "border_router", "router", "end_device"]}, "power": {"enum": ["mains", "battery"]}}}, {"type": "array", "minItems": 1, "items": {"type": "object", "required": ["tech"], "additionalProperties": false, "properties": {"tech": {"enum": ["wifi24", "wifi5", "wifi6e", "zigbee", "thread"]}, "tx_dbm": {"type": "number", "minimum": -20, "maximum": 36}, "role": {"enum": ["ap", "client", "coordinator", "border_router", "router", "end_device"]}, "power": {"enum": ["mains", "battery"]}}}}]}
       }
      }
     },
@@ -717,6 +722,7 @@
           "u": {"type": "number", "exclusiveMinimum": 0, "maximum": 10, "description": "its U-value, W/m²K, for the heat-loss estimate (#591)"},
           "layers": {"$ref": "#/$defs/buildup", "description": "what it is built of, for the heat-loss estimate (#591): outside in (a wall) or top-down (a roof); U from thickness / λ plus surface resistances"},
           "construction": {"type": "string", "minLength": 1, "description": "a named entry of heat.constructions, for the heat-loss estimate (#591)"},
+          "radio": {"description": "its radio attenuation for the coverage estimate (#589): a class (drywall, wood, exterior, aerated_concrete, brick, concrete, stone, glass, low_e_glass, metal, timber_floor, concrete_floor, or one of radio.materials), dB at 2.4 GHz, or {wifi24, wifi5, wifi6e} in dB", "anyOf": [{"type": "string", "minLength": 1}, {"type": "number", "minimum": 0, "maximum": 80}, {"type": "object", "minProperties": 1, "additionalProperties": false, "properties": {"wifi24": {"type": "number", "minimum": 0}, "wifi5": {"type": "number", "minimum": 0}, "wifi6e": {"type": "number", "minimum": 0}}}]},
           "thickness": {
            "type": "number"
           },
@@ -1084,6 +1090,7 @@
      "buildup": {"anyOf": [{"$ref": "#/$defs/buildup"}, {"type": "null"}], "description": "the layers the floor is built of, top-down from its level (#37)"},
      "u": {"type": "number", "exclusiveMinimum": 0, "maximum": 10, "description": "its floor slab's U-value, W/m²K, where it lies on the ground or over an unheated space or outside (heat-loss estimate, #591); else from buildup"},
      "construction": {"type": "string", "minLength": 1, "description": "a named entry of heat.constructions, for the heat-loss estimate (#591)"},
+     "radio": {"description": "its slab's radio attenuation for the coverage estimate (#589): a class (drywall, wood, exterior, aerated_concrete, brick, concrete, stone, glass, low_e_glass, metal, timber_floor, concrete_floor, or one of radio.materials), dB at 2.4 GHz, or {wifi24, wifi5, wifi6e} in dB", "anyOf": [{"type": "string", "minLength": 1}, {"type": "number", "minimum": 0, "maximum": 80}, {"type": "object", "minProperties": 1, "additionalProperties": false, "properties": {"wifi24": {"type": "number", "minimum": 0}, "wifi5": {"type": "number", "minimum": 0}, "wifi6e": {"type": "number", "minimum": 0}}}]},
      "hidden": {
       "type": "array",
       "description": "wiring, pipes, heating loops, drains, studs and insulation behind walls (H9, #268); private: not in public exports unless the house sets hidden_export. Photos and receipts go in the private records sidecar, keyed by id",
@@ -1502,7 +1509,11 @@
           "heatpump",
           "mower",
           "camera",
-          "listening"
+          "listening",
+          "access_point",
+          "router",
+          "coordinator",
+          "border_router"
          ]
         },
         "r": {
@@ -1651,7 +1662,8 @@
         "lamp": {
          "type": "string",
          "description": "light.x links the item to that light (tap toggles it); any other value is paint for the model's lamp-role parts: a material id or \"#rrggbb\""
-        }
+        },
+        "radio": {"description": "its radio(s) for the coverage estimate (#589): {tech, tx_dbm, role, power} or a list; without role a Zigbee/Thread radio on mains routes and one on battery is an end device, a Wi-Fi one is a client", "anyOf": [{"type": "object", "required": ["tech"], "additionalProperties": false, "properties": {"tech": {"enum": ["wifi24", "wifi5", "wifi6e", "zigbee", "thread"]}, "tx_dbm": {"type": "number", "minimum": -20, "maximum": 36}, "role": {"enum": ["ap", "client", "coordinator", "border_router", "router", "end_device"]}, "power": {"enum": ["mains", "battery"]}}}, {"type": "array", "minItems": 1, "items": {"type": "object", "required": ["tech"], "additionalProperties": false, "properties": {"tech": {"enum": ["wifi24", "wifi5", "wifi6e", "zigbee", "thread"]}, "tx_dbm": {"type": "number", "minimum": -20, "maximum": 36}, "role": {"enum": ["ap", "client", "coordinator", "border_router", "router", "end_device"]}, "power": {"enum": ["mains", "battery"]}}}}]}
        }
       }
      },
@@ -1843,7 +1855,11 @@
           "heatpump",
           "mower",
           "camera",
-          "listening"
+          "listening",
+          "access_point",
+          "router",
+          "coordinator",
+          "border_router"
          ]
         },
         "r": {
@@ -1914,7 +1930,8 @@
         "lamp": {
          "type": "string",
          "description": "light.x links the item to that light (tap toggles it); any other value is paint for the model's lamp-role parts: a material id or \"#rrggbb\""
-        }
+        },
+        "radio": {"description": "its radio(s) for the coverage estimate (#589): {tech, tx_dbm, role, power} or a list; without role a Zigbee/Thread radio on mains routes and one on battery is an end device, a Wi-Fi one is a client", "anyOf": [{"type": "object", "required": ["tech"], "additionalProperties": false, "properties": {"tech": {"enum": ["wifi24", "wifi5", "wifi6e", "zigbee", "thread"]}, "tx_dbm": {"type": "number", "minimum": -20, "maximum": 36}, "role": {"enum": ["ap", "client", "coordinator", "border_router", "router", "end_device"]}, "power": {"enum": ["mains", "battery"]}}}, {"type": "array", "minItems": 1, "items": {"type": "object", "required": ["tech"], "additionalProperties": false, "properties": {"tech": {"enum": ["wifi24", "wifi5", "wifi6e", "zigbee", "thread"]}, "tx_dbm": {"type": "number", "minimum": -20, "maximum": 36}, "role": {"enum": ["ap", "client", "coordinator", "border_router", "router", "end_device"]}, "power": {"enum": ["mains", "battery"]}}}}]}
        }
       }
      },
@@ -2948,6 +2965,19 @@
     "lambda": {"type": "object", "additionalProperties": {"type": "number", "exclusiveMinimum": 0}, "description": "λ, W/(m·K), by material id, over the built-in table"},
     "constructions": {"type": "object", "additionalProperties": {"type": "object", "additionalProperties": false, "properties": {"u": {"type": "number", "exclusiveMinimum": 0, "maximum": 10}, "layers": {"$ref": "#/$defs/buildup"}}}, "description": "named constructions {u} or {layers}; outer_wall, inner_wall, roof, ground_floor, floor, window and door are the defaults for their kind"},
     "rooms": {"type": "object", "additionalProperties": {"type": "object", "additionalProperties": false, "properties": {"indoor": {"type": "number"}, "ach": {"type": "number", "minimum": 0}, "heated": {"type": "boolean"}}}, "description": "per room (floor/key or key): its own indoor temperature, air changes, or heated: false"}
+   }
+  },
+  "radio": {
+   "type": "object",
+   "description": "the radio coverage estimate's settings (home-studio coverage --tech, #589)",
+   "additionalProperties": false,
+   "properties": {
+    "materials": {"type": "object", "description": "attenuation classes over the built-in table: dB at 2.4 GHz, or {wifi24, wifi5, wifi6e, ref} (ref: the thickness in m the figures are for; masonry scales with thickness)", "additionalProperties": {"anyOf": [{"type": "number", "minimum": 0}, {"type": "object", "additionalProperties": false, "properties": {"wifi24": {"type": "number", "minimum": 0}, "wifi5": {"type": "number", "minimum": 0}, "wifi6e": {"type": "number", "minimum": 0}, "ref": {"type": "number", "minimum": 0}}}]}},
+    "exponent": {"type": "number", "minimum": 1, "maximum": 6, "description": "the path-loss exponent beyond 1 m (default 2.2; walls are counted separately)"},
+    "height": {"type": "number", "minimum": 0, "maximum": 10, "description": "metres above the floor where the grid is sampled (default 1)"},
+    "tx": {"description": "default transmit power, dBm, per technology", "type": "object", "additionalProperties": false, "properties": {"wifi24": {"type": "number", "minimum": -20, "maximum": 36}, "wifi5": {"type": "number", "minimum": -20, "maximum": 36}, "wifi6e": {"type": "number", "minimum": -20, "maximum": 36}, "zigbee": {"type": "number", "minimum": -20, "maximum": 36}, "thread": {"type": "number", "minimum": -20, "maximum": 36}}},
+    "weak": {"description": "dBm under which a cell or link is weak, per technology, or wifi / mesh for all of them", "type": "object", "additionalProperties": false, "properties": {"wifi24": {"type": "number", "minimum": -110, "maximum": -20}, "wifi5": {"type": "number", "minimum": -110, "maximum": -20}, "wifi6e": {"type": "number", "minimum": -110, "maximum": -20}, "zigbee": {"type": "number", "minimum": -110, "maximum": -20}, "thread": {"type": "number", "minimum": -110, "maximum": -20}, "wifi": {"type": "number", "minimum": -110, "maximum": -20}, "mesh": {"type": "number", "minimum": -110, "maximum": -20}}},
+    "offset": {"description": "a calibration, dB, added to every modelled level of a technology (coverage --measured suggests one)", "type": "object", "additionalProperties": false, "properties": {"wifi24": {"type": "number", "minimum": -40, "maximum": 40}, "wifi5": {"type": "number", "minimum": -40, "maximum": 40}, "wifi6e": {"type": "number", "minimum": -40, "maximum": 40}, "zigbee": {"type": "number", "minimum": -40, "maximum": 40}, "thread": {"type": "number", "minimum": -40, "maximum": 40}}}
    }
   },
   "inspect": {

@@ -1,0 +1,46 @@
+# A fictional two-storey house for the radio coverage estimate (#589): a brick outer shell, stud inner walls,
+# a concrete-walled store at the east end, a Wi-Fi access point, a Zigbee mesh and a Thread border router.
+house: Radio test house
+site: {ground: false}
+radio:
+  materials:
+    drywall: {wifi24: 3}
+floors:
+  - id: ground
+    z: 0
+    height: 2.6
+    walls:
+      - {from: [0, 0], to: [14, 0], outer: true, thickness: 0.3, facade: brick, extend: false,
+         openings: [{type: window, offset: 2, width: 1.6}, {type: door, offset: 6, width: 1}]}
+      - {from: [14, 0], to: [14, 8], outer: true, thickness: 0.3, facade: brick, extend: false}
+      - {from: [14, 8], to: [0, 8], outer: true, thickness: 0.3, facade: brick, extend: false,
+         openings: [{type: window, offset: 3, width: 2}]}
+      - {from: [0, 8], to: [0, 0], outer: true, thickness: 0.3, facade: brick, extend: false}
+      - {from: [6, 0], to: [6, 8], thickness: 0.1, extend: false, openings: [{type: door, offset: 3, width: 0.9}]}
+      - {from: [10, 0], to: [10, 8], thickness: 0.2, radio: concrete, extend: false}
+    rooms:
+      - {key: living, name: Living, rects: [[0, 0, 6, 8]]}
+      - {key: hall, name: Hall, rects: [[6, 0, 10, 8]]}
+      - {key: store, name: Store, rects: [[10, 0, 14, 8]]}
+    devices:
+      - {id: ap, name: Access point, type: box, kind: access_point, at: [3, 4], z: 2.4}
+      - {id: coord, name: Coordinator, type: box, kind: coordinator, at: [5.5, 4]}
+      - {id: plug, name: Hall plug, type: box, entity: switch.hall_plug, radio: {tech: zigbee}, at: [8, 2]}
+      - {id: door_sensor, name: Front door, type: box, entity: binary_sensor.front_door, radio: {tech: zigbee}, at: [7, 0.3]}
+      - {id: freezer, name: Freezer sensor, type: box, entity: sensor.freezer_temp, radio: {tech: zigbee, tx_dbm: 0}, at: [13.6, 7.6], z: 0.2}
+  - id: upper
+    z: 2.8
+    height: 2.5
+    walls:
+      - {from: [0, 0], to: [10, 0], outer: true, thickness: 0.3, facade: brick, extend: false}
+      - {from: [10, 0], to: [10, 8], outer: true, thickness: 0.3, facade: brick, extend: false}
+      - {from: [10, 8], to: [0, 8], outer: true, thickness: 0.3, facade: brick, extend: false}
+      - {from: [0, 8], to: [0, 0], outer: true, thickness: 0.3, facade: brick, extend: false}
+      - {from: [5, 0], to: [5, 8], thickness: 0.1, extend: false}
+    rooms:
+      - {key: bed, name: Bedroom, rects: [[0, 0, 5, 8]]}
+      - {key: study, name: Study, rects: [[5, 0, 10, 8]]}
+    devices:
+      - {id: br, name: Border router, type: box, kind: border_router, at: [2, 2]}
+      - {id: bulb, name: Study lamp, type: box, entity: light.study, radio: {tech: thread}, at: [8, 6]}
+      - {id: laptop, name: Laptop, type: box, radio: {tech: wifi5, role: client}, at: [8, 6]}

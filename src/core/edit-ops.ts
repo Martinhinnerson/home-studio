@@ -29,6 +29,7 @@ import { houseModel } from './ops/model.ts';
 import { roofLevelIndex } from './roof-level.ts';
 import { componentProblem, resolveComponents } from './components.ts';
 import { len, wallRef, wallSpan, openingRef, roomLabel, floorLabel } from './human.ts';
+import { deviceRadioProblem } from './radio-spec.ts';
 import modelIndex from '../../library/models/index.json';
 
 /** A refusal. `message` is plain language for people (toasts); `detail` has the exact refs and coordinates for agents. */
@@ -1219,10 +1220,10 @@ export const LAMP_EXTRA_KEYS = ['color', 'sag', 'mesh', 'light', 'entity_down', 
 /** Does a lamp of this kind face a side? A strip does (`dir: out`). */
 const faces = (kind: string) => FACING_LAMPS.includes(kind) || kind === 'strip';
 export const LIGHT_TYPES = ['POINT', 'SPOT', 'AREA', 'SUN'];
-export const DEVICE_KINDS = ['screen', 'speaker', 'running', 'heat', 'fridge', 'meter', 'turntable', 'water', 'charger', 'car', 'lift', 'heatpump', 'mower', 'slide', 'camera', 'listening'] as const;
+export const DEVICE_KINDS = ['screen', 'speaker', 'running', 'heat', 'fridge', 'meter', 'turntable', 'water', 'charger', 'car', 'lift', 'heatpump', 'mower', 'slide', 'camera', 'listening', 'access_point', 'router', 'coordinator', 'border_router'] as const;
 /** The viewer's extra keys of a device (DEVICE_KEYS in geom/furniture.ts) and its paint, which device.add and device.set pass on. */
 export const DEVICE_EXTRA_KEYS = ['presence', 'lock', 'navigate', 'tap', 'boost', 'hot_water', 'supply', 'label', 'activity', 'location', 'tilt',
-  'alert', 'alert_text', 'steam', 'remaining', 'status', 'lift', 'slide', 'dir', 'charging', 'fov', 'range', 'material', 'facing', 'frame', 'soft', 'metal', 'dark', 'glass', 'component'] as const;
+  'alert', 'alert_text', 'steam', 'remaining', 'status', 'lift', 'slide', 'dir', 'charging', 'fov', 'range', 'material', 'facing', 'frame', 'soft', 'metal', 'dark', 'glass', 'component', 'radio'] as const;
 /** Extra keys whose value is an HA entity id. */
 const DEVICE_ENTITY_KEYS = ['presence', 'lock', 'tap', 'boost', 'hot_water', 'supply', 'remaining', 'status'];
 /** The furniture type a device kind is drawn as, unless it names one. */
@@ -1403,6 +1404,7 @@ function deviceChecks(f: DeviceFields) {
       else throw new OpError('alert is an entity id or {entity: text, ...}', k);
     }
     if (['slide', 'lift'].includes(k) && typeof v !== 'number') throw new OpError(`${k} is how far it moves, in metres`, k);
+    if (k === 'radio') { const rp = deviceRadioProblem(v); if (rp) throw new OpError(rp, k); }   // #589
   }
 }
 

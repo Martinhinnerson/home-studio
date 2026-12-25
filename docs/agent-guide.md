@@ -480,12 +480,28 @@ that motion/presence sensors and cameras see: a fan clipped by field of view and
 Rooms under the threshold (default 80 %) get the best wall/corner position for one more sensor. Sensors: `floor.motion[]` entries
 (`at`, `room`, optional `kind: pir|mmwave`, `fov`°, `range` m, `facing`°) and devices of `kind: camera` (`at`, optional `fov`, `range`, numeric `facing`, else `rot`).
 Defaults: PIR 90°/7 m, mmWave 120°/6 m, camera 100°/10 m; no facing means toward the room's middle. Angles run counter-clockwise from east.
-Output lists its assumptions (2D, no furniture/height, doors open). Not yet: lighting, wireless, contact placement, vacuum access, multi-floor.
+Output lists its assumptions (2D, no furniture/height, doors open). Not yet: lighting, contact placement, vacuum access, multi-floor. Wireless: below.
 Set them with commands, never by hand: `{"op":"sensor.set","sensor":"ground.motion[0]","kind":"mmwave","fov":120,"range":5,"facing":90}` (also on
 `sensor.add`, except `kind`, which there means motion|leak|power) and `{"op":"device.set","id":"<camera>","fov":90,"range":8,"facing":225}` (also
 `device.add`). `fov` is over 0 to 360, `range` over 0 to 100 m, `facing` is stored as 0..360; null removes a key and the default applies.
 In the editor: "Show coverage" in the Devices tool, or in a selected sensor's Coverage section, draws it on the plan (docs/ui-menus.md).
 Code: `src/core/coverage.ts`, `src/cli/coverage.ts`, `src/app/coverage-overlay.ts`.
+
+### Radio coverage (`coverage --tech`, #589)
+
+`bun src/cli/main.ts coverage <house.yaml> --tech wifi|wifi24|wifi5|wifi6e|zigbee|thread|radio [--floor F] [--cell M] [--weak DBM] [--measured f.json] [--png out.png|--svg out.svg] [--json]`
+estimates signal through walls: log-distance path loss per band plus a loss for every wall, window, door and slab on the straight line
+(classes and defaults: docs/format.md, Radio coverage). Per floor and technology: per room best/mean/worst dBm and weak share, the weakest
+cells, Wi-Fi clients' level; for Zigbee/Thread the mesh: routers by fewest hops to the coordinator/border router (ties: strongest weakest
+link), end devices on their strongest usable parent, and every device with no route above `weak` flagged (also "no coordinator").
+`--tech radio` (or `wifi`) takes every technology (band) present. `--png/--svg` draws the heat map over the plan (one technology; one file
+per floor with `-<floor>` when several). `--measured` reads a JSON file exported from Home Assistant (a list of `{device|entity, rssi?, lqi?}`,
+`{devices: [...]}` or a map by device; HA-like `{entity_id, attributes: {rssi, lqi}}` too) and prints model vs measured per device, the
+median offset per technology as `radio: {offset: {...}}` to add, outliers over 8 dB, and with 4+ samples whether walls look heavier or
+lighter than the table. LQI-only samples become a rough dBm (-95 + LQI × 55/255). It reads the file only; it never contacts Home Assistant.
+Set radios with `device.add`/`device.set` (`kind: access_point|router|coordinator|border_router`, `radio`); a wall's or slab's `radio:` is a plain file edit for now.
+Not modelled: reflections, furniture, people, interference, antenna patterns, oblique crossings. Code: `src/core/radio.ts`, `src/core/radio-spec.ts`,
+`src/export/radio-plan.ts`, `src/cli/coverage.ts`. No editor overlay yet.
 
 ## Slope and rain runoff: `runoff` (F6, #251, #382)
 `hs runoff house.yaml [--step 0.5] [--json]` samples the solved ground over the plot and reports max/mean slope (% and degrees), basins and which outer doors are at risk.

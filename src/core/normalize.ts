@@ -40,8 +40,10 @@ import { outlineProblem } from '../geom/setbacks.ts';
 import { bearing, geoProblem, type SiteGeo } from './geo.ts';
 import { buildupOf, buildupWarnings, zonesOf } from './buildup.ts';
 import { heatSettingsOf, thermalOf } from './heat-spec.ts';
+import { deviceRadioProblem, radioMaterialOf, radioSettingsOf } from './radio-spec.ts';
 import { freeLevelId, isRoofLevel, ROOF_LEVEL_KEYS } from './roof-level.ts';
 import { installProblems, resolveInstalls } from './installs.ts';
+import { assignDoorIds } from './element-ids.ts';
 
 export class HouseError extends Error {
   constructor(message: string) {
@@ -617,6 +619,8 @@ function wall(w0: unknown, i: number, flId: string, d: FloorDefaults, styles?: S
   if (truthy(w.out)) out.out = w.out;
   const th = thermalOf(w, where, heatFail);   // its U-value (#591)
   if (th) out.thermal = th;
+  const rm = radioMaterialOf(w.radio, where, heatFail);   // its radio attenuation (#589)
+  if (rm !== undefined) out.radio = rm;
   return [out, doors];
 }
 
@@ -723,6 +727,7 @@ function diagonalWall(w: Record<string, any>, i: number, flId: string, d: FloorD
     })() : {}),
     ...(truthy(w.out) ? { out: w.out } : {}),
     ...((th) => (th ? { thermal: th } : {}))(thermalOf(w, where, heatFail)),   // its U-value (#591)
+    ...((rm) => (rm !== undefined ? { radio: rm } : {}))(radioMaterialOf(w.radio, where, heatFail)),   // its radio attenuation (#589)
   }, doors];
 }
 
@@ -936,6 +941,7 @@ function items(list: unknown, sec: string, lst: string, ids: Map<string, string>
       if (!Array.isArray(d) || !d.every((k) => Number.isInteger(k) && k >= 1)) throw new HouseError(`${where}[${i}]: sensor_doors is a list of door numbers counted from the left, 1 or more (e.g. [2, 3])`);
     }
     if (lst === 'lamps') { const lp = lightingProblem(e); if (lp) throw new HouseError(`${where}[${i}]: ${lp}`); }
+    if (e.radio !== undefined) { const rp = deviceRadioProblem(e.radio); if (rp) throw new HouseError(`${where}[${i}]: ${rp}`); }   // #589
     if (type === 'kitchen' || type === 'island') {     // a kitchen run's own keys, its component's included (#222)
       const kp = kitchenProblem(e);
       if (kp) throw new HouseError(`${where}[${i}]: ${kp}${typeof e.component === 'string' ? ` (with component '${e.component}')` : ''}`);
@@ -1321,6 +1327,7 @@ export function normalize(raw: unknown, opts: NormalizeOptions = {}): House {
         ? { buildup_zones: zonesOf(fl.buildup_zones, id, (m) => { throw new HouseError(m); }) } : {}),
       ...(Array.isArray(fl.hidden) && fl.hidden.length ? { hidden: hiddenOf(fl.hidden, id, hiddenSeen) } : {}),
       ...((th) => (th ? { thermal: th } : {}))(isObj(fl) ? thermalOf({ u: fl.u, construction: fl.construction }, `floor ${id}`, heatFail) : undefined),   // its slab's U-value (#591)
+      ...((rm) => (rm !== undefined ? { radio: rm } : {}))(isObj(fl) ? radioMaterialOf(fl.radio, `floor ${id}`, heatFail) : undefined),   // its slab's radio attenuation (#589)
       ...(electrical.length ? { electrical } : {}),
       furniture: items(fl.furniture, id, 'furniture', ids, `${id}.furniture`),
       devices: items(fl.devices, id, 'devices', ids, `${id}.devices`),
@@ -1338,6 +1345,11 @@ export function normalize(raw: unknown, opts: NormalizeOptions = {}): House {
     f.dimensions.linked = resolveLinked(house, fi, f, f.dimensions.linked, { door_width: num(fd.door_width, 'door_width'), window_width: num(fd.window_width, 'window_width') });
   }
   if (new Set(floorIds).size !== floorIds.length) throw new HouseError('floor ids must be different');
+  {                                                  // door ids (#609): unique within a building, a detached building's own where they clash
+    const lang = get(house, 'language', 'en');
+    const clash = assignDoorIds(outFloors, lang === null ? 'en' : String(lang));
+    if (clash.length) throw new HouseError(clash.join('\n'));
+  }
   addWells(outFloors);                               // the openings stairs leave in the floors they climb to (#132)
 
   // the house's footprint: the outer walls of the lowest floor at or above ground
@@ -1505,6 +1517,7 @@ export function normalize(raw: unknown, opts: NormalizeOptions = {}): House {
     ...(haSens ? { ha_sensors: haSens } : {}),
     ...(installs.length ? { installs } : {}),
     ...(has(house, 'heat') && house.heat !== null ? { heat: heatSettingsOf(house.heat, heatFail) } : {}),
+    ...(has(house, 'radio') && house.radio !== null ? { radio: radioSettingsOf(house.radio, heatFail) } : {}),
     grid: house.grid ?? null,
     ...(Array.isArray(house.circuits) && house.circuits.length ? { circuits: circuitsOf(house.circuits) } : {}),
     car: house.car ?? null,

@@ -1064,7 +1064,7 @@ class FloorBuilder {
   /** A door leaf with its origin on the hinge; with an entity (a door contact) the card swings it
    *  while the sensor is on. Outer doors stretch to full height in the outside view. */
   door(d: Door): SceneNode {
-    const element = 'door:' + doorSlug(d.name);
+    const element = d.element ?? 'door:' + doorSlug(d.name);   // d.element: a detached building's own id (#609)
     const reg = this.o.registerSizes?.[element] ?? {};
     const word = DOOR_WORD[this.house.language] ?? 'Door';
     const width = reg.width ?? d.width;
@@ -1093,7 +1093,7 @@ class FloorBuilder {
     } else if (d.entity) Object.assign(props, { entity_id: d.entity, kind: 'door', swing: sign * Math.abs(d.swing) });
     const ob = this.done(b, props, [hx, hy, 0], closed + sign * (d.open ?? 0));
     const entry = { name: d.name, object: ob.name, hinge: [round(hx, 4), round(hy, 4)] as [number, number], width: round(width, 4),
-                    height: tr ? fullH + tr.height + tr.bar : fullH, closed, dir: sign, dir_guess: false, outer: d.outer, entity: d.entity ?? null, src: d.src };
+                    height: tr ? fullH + tr.height + tr.bar : fullH, closed, dir: sign, dir_guess: false, outer: d.outer, entity: d.entity ?? null, src: d.src, ...(d.element ? { element: d.element } : {}) };
     this.bim.doors.push(entry);
     return ob;
   }

@@ -105,7 +105,7 @@ export const USAGE: Record<string, string> = {
   alt: `  home-studio alt create|list|compare|adopt|apply-preview <house.yaml> ...  (design alternatives against a base revision, compare, adopt)`,
   timeline: `  home-studio timeline <house.yaml> [--at 2031-06 [-o plan.png|.glb]]  (dated past and planned changes; the house at a date; timeline --help)`,
   trial: `  home-studio trial run|compare|list|adopt|propose|discard <house.yaml> <set> ...  (isolated layout trials from one revision: compare clearance, collisions, storage, structure)`,
-  coverage: `  home-studio coverage <house.yaml> [--floor F] [--kind motion|camera] [--json]  (sensor/camera coverage per room, candidate positions)`,
+  coverage: `  home-studio coverage <house.yaml> [--floor F] [--kind motion|camera] | --tech wifi|zigbee|thread|radio [--measured f.json] [--png out] [--json]  (sensor/camera coverage; Wi-Fi/Zigbee/Thread signal through walls, mesh routes)`,
   audio: `  home-studio audio <house.yaml> [--room R] [--states f.json] [--json]  (speakers and listening positions: angles, distances, blocked paths)`,
   task: `  home-studio task    <list|show|add|take|note|done|drop|next> ...  (task --help)`,
   investigate: `  home-studio investigate <house.yaml> --history f.json [--traces f.json] why <entity> [--at ISO] | room <R> --from ISO --to ISO [--json]  (K7: recorded vs inferred causes)`,

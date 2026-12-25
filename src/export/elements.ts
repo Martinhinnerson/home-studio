@@ -4,6 +4,7 @@
 //
 // Element ids are stable as long as the house keeps its names and walls:
 //   door:<name>                     e.g. door:front-door
+//   door:<building>:<name>          a detached building's door whose name another building's door has (#609)
 //   window:<floor>:<room>:<dir><n>  e.g. window:ground:kitchen:n1 (dir n/s/e/w: the way it looks out;
 //                                   n counts west->east or south->north; room "outside" when none)
 //   floor:<floor>:<room>            a room's floor
@@ -11,6 +12,7 @@
 // the same id.
 
 import type { BimFloor, BimWall } from '../geom/scene.ts';
+import { doorBaseId, slug } from '../core/element-ids.ts';
 
 type Dir = 'n' | 's' | 'e' | 'w';
 type Rect = [number, number, number, number];
@@ -24,16 +26,15 @@ interface Words {
   outside: string;
   dirs: Record<Dir, string>;
   letters: Record<Dir, string>;
-  door: string[];
 }
 
 // Names and id letters in the house's language (house file `language`). Ids use the same words, so a
 // house keeps the ids its register was written with.
 const WORDS: Record<string, Words> = {
   en: { window: 'Window', floor: 'Floor', outside: 'outside', dirs: DIR_NAME,
-        letters: { n: 'n', s: 's', e: 'e', w: 'w' }, door: ['Door'] },
+        letters: { n: 'n', s: 's', e: 'e', w: 'w' } },
   sv: { window: 'Fönster', floor: 'Golv', outside: 'ute', dirs: { n: 'norr', s: 'söder', e: 'öster', w: 'väster' },
-        letters: { n: 'n', s: 's', e: 'o', w: 'v' }, door: ['Dörr', 'Door'] },
+        letters: { n: 'n', s: 's', e: 'o', w: 'v' } },
 };
 
 /** Python's round(x, n): to n decimals, exact halves to even. */
@@ -58,13 +59,7 @@ export function pyRound(x: number, n = 0): number {
   return Object.is(out, -0) ? 0 : out;
 }
 
-/** The ids' slug: lower case, Nordic letters folded, everything else a dash (spec.py slug). */
-export function slug(s: unknown): string {
-  let t = String(s).toLowerCase();
-  for (const [a, b] of [['å', 'a'], ['ä', 'a'], ['ö', 'o'], ['é', 'e'], ['ü', 'u'], ['ø', 'o'], ['æ', 'ae']] as const)
-    t = t.split(a).join(b);
-  return t.replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '');
-}
+export { slug };
 
 function roomAt(rooms: BimRoom[], x: number, y: number): BimRoom | null {
   for (const r of rooms)
@@ -139,9 +134,8 @@ export function makeElements(floors: Record<string, BimFloor>, language = 'en'):
         if (room) break;
       }
       const name = d.name;
-      const word = W.door.find((w) => name.startsWith(w + ' '));
       out.push({
-        id: 'door:' + slug(word !== undefined ? name.slice(word.length + 1) : name),
+        id: d.element ?? doorBaseId(name, language),   // element: a detached building's own id where the name clashes (#609)
         kind: 'door', floor: fk, name,
         object: d.object ?? name, room: room ? room.key : null, entity: d.entity ?? null,
         size: { width: r3(d.width), height: d.height ?? f.door_h ?? 2.05 }, outer: d.outer ?? false,
@@ -169,7 +163,7 @@ export function makeElements(floors: Record<string, BimFloor>, language = 'en'):
   const count = new Map<string, number>();
   for (const e of out) count.set(e.id as string, (count.get(e.id as string) ?? 0) + 1);
   const dup = [...count].filter(([, n]) => n > 1).map(([id]) => id).sort();
-  if (dup.length) throw new Error('elements with the same id (give the doors different names): ' + dup.join(', '));
+  if (dup.length) throw new Error('elements with the same id (door names are unique within a building: give the doors different names): ' + dup.join(', '));
   return out;
 }
 

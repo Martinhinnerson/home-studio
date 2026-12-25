@@ -42,23 +42,48 @@ const isObj = (v: unknown): v is Obj => !!v && typeof v === 'object' && !Array.i
 const canon = (v: unknown): string => JSON.stringify(v, (_k, x) => (isObj(x) ? Object.fromEntries(Object.entries(x).sort(([a], [b]) => (a < b ? -1 : 1))) : x));
 const same = (a: unknown, b: unknown) => canon(a) === canon(b);
 
+const SITE = '@site';
 export interface Element { value: any; path: (string | number)[]; parent?: string; list?: (string | number)[] }
-const idOf = (o: Obj, i: number) => (typeof o.key === 'string' && o.key ? o.key : typeof o.id === 'string' && o.id ? o.id : `#${i}`);   // a room's key outlives the id an edit stamps on it
+const str = (v: unknown) => (typeof v === 'string' && v ? v : undefined);
+/** Stable identity of each item of one list (#606): key (a room's key outlives the id an edit stamps on it), id, uid, then a
+ *  name that is unique in the list; the place in the list only when an item has none (old files without ids). */
+export function idsOf(list: unknown[]): string[] {
+  const names = new Map<string, number>();
+  for (const o of list) { const n = isObj(o) ? str(o.name) : undefined; if (n) names.set(n, (names.get(n) ?? 0) + 1); }
+  return list.map((o, i) => {
+    if (!isObj(o)) return `#${i}`;
+    const n = str(o.name);
+    return str(o.key) ?? str(o.id) ?? str(o.uid) ?? (n && names.get(n) === 1 ? `name:${n}` : `#${i}`);
+  });
+}
 
 /** Every element of a house, by key. Walls drop their openings (those are elements of their own). */
 export function elements(raw: any): Map<string, Element> {
   const out = new Map<string, Element>();
-  for (const [k, v] of Object.entries(isObj(raw) ? raw : {})) if (k !== 'floors') out.set(`top/${k}`, { value: v, path: [k] });
+  for (const [k, v] of Object.entries(isObj(raw) ? raw : {})) {
+    if (k !== 'site' || !isObj(v)) { if (k !== 'floors') out.set(`top/${k}`, { value: v, path: [k] }); continue; }
+    // the site's lists of mappings (roofs, features, outdoor ...) are elements of their own, so two changes to different items merge
+    const meta: Obj = {};
+    for (const [sk, sv] of Object.entries(v)) {
+      if (Array.isArray(sv) && sv.some(isObj)) {
+        const ids = idsOf(sv);
+        sv.forEach((o, i) => isObj(o) && out.set(`${SITE}/${sk}/${ids[i]}`, { value: o, path: ['site', sk, i], list: ['site', sk] }));
+      } else meta[sk] = sv;
+    }
+    out.set('top/site', { value: meta, path: ['site'] });
+  }
   (raw?.floors ?? []).forEach((f: Obj, fi: number) => {
     if (!isObj(f)) return;
     const fid = String(f.id ?? `#${fi}`), meta: Obj = {};
     for (const [k, v] of Object.entries(f)) {
       if (Array.isArray(v) && v.some(isObj)) {
+        const ids = idsOf(v);
         v.forEach((o, i) => {
           if (!isObj(o)) return;
-          const wk = `${fid}/${k}/${idOf(o, i)}`, { openings, ...rest } = o;
+          const wk = `${fid}/${k}/${ids[i]}`, { openings, ...rest } = o;
           out.set(wk, { value: k === 'walls' ? rest : o, path: ['floors', fi, k, i], list: ['floors', fi, k] });
-          if (k === 'walls' && Array.isArray(openings)) openings.forEach((p, j) => isObj(p) && out.set(`${wk}/o/${idOf(p, j)}`, { value: p, path: ['floors', fi, k, i, 'openings', j], list: ['floors', fi, k, i, 'openings'], parent: wk }));
+          const oids = k === 'walls' && Array.isArray(openings) ? idsOf(openings) : [];
+          if (k === 'walls' && Array.isArray(openings)) openings.forEach((p, j) => isObj(p) && out.set(`${wk}/o/${oids[j]}`, { value: p, path: ['floors', fi, k, i, 'openings', j], list: ['floors', fi, k, i, 'openings'], parent: wk }));
         });
       } else meta[k] = v;
     }
@@ -116,7 +141,7 @@ export function mergeAlt(baseText: string, altText: string, currentText: string,
   if (conflicts.length) return { mode: 'conflict', changes, conflicts };
   const doc = HouseDocument.parse(currentText), fresh = () => elements(parse(doc.toString()));
   const added = new Set<string>();
-  const order = (c: Change) => (c.op === 'remove' ? 0 : c.op === 'change' ? 1 : c.key.endsWith('/floor') ? 2 : 3);
+  const order = (c: Change) => (c.op === 'remove' ? 0 : c.op === 'change' ? 1 : c.key.endsWith('/floor') || c.key.startsWith('top/') ? 2 : 3);
   const idx = (k: string) => { const m = /#(\d+)$/.exec(k); return m ? +m[1] : -1; };
   // removals last index first, so positions of the earlier ones hold
   todo.sort((x, y) => order(x) - order(y) || (x.op === 'remove' ? idx(y.key) - idx(x.key) : 0));
@@ -137,6 +162,7 @@ export function mergeAlt(baseText: string, altText: string, currentText: string,
     const listFor = (key: string, e: Element): (string | number)[] | null => {
       if (e.parent) { const w = now.get(e.parent); return w ? [...w.path, 'openings'] : null; }
       if (key.startsWith('top/')) return null;
+      if (key.startsWith(`${SITE}/`)) return e.list!;
       const fid = key.split('/')[0], floor = [...now.entries()].find(([k]) => k === `${fid}/floor`);
       return floor ? [...floor[1].path, e.list![2] as string] : null;
     };

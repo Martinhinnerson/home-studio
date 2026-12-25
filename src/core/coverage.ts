@@ -2,8 +2,8 @@
 // (devices of kind camera) see a fan clipped by field of view and range and blocked by walls. Doors and open
 // passages let sight through, windows and solid wall do not. Per room: covered area, coverage %, uncovered cells,
 // and for a room under a threshold the wall/corner position that would cover most of it.
-// Angles are degrees counter-clockwise from +x (east), like wall angles. Lighting, wireless, contact placement and
-// vacuum access are not modelled yet.
+// Angles are degrees counter-clockwise from +x (east), like wall angles. Lighting, contact placement and
+// vacuum access are not modelled yet; wireless signal is core/radio.ts (#589).
 import { lenRaw } from './display-units.ts';
 import type { House, Floor, Wall, Room, P2 } from './spec.ts';
 
@@ -169,7 +169,7 @@ export function floorCoverage(floor: Floor, opts: CoverageOptions = {}): FloorCo
     'defaults when not given: PIR 90°/7 m, mmWave presence 120°/6 m, camera 100°/10 m (fov/range); a sensor with no facing looks at the middle of its room',
     'angles are degrees counter-clockwise from east (+x); a sensor inside a wall (not just on its face) is not blocked by that wall',
     `a candidate is the best wall/corner position (0.15 m inside the room, facing 8 directions) for a room under ${threshold}%; it adds to the sensors already there`,
-    'not modelled yet: lighting, wireless signal, contact placement, vacuum access, multi-floor sight',
+    'not modelled here: lighting, contact placement, vacuum access, multi-floor sight (wireless signal: coverage --tech)',
   ];
 
   // room cells

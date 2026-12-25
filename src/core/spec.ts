@@ -82,6 +82,7 @@ export interface Wall {
   /** One straight piece of a curved wall (geom/arc.ts arcPieces, for checks): never in a normalized house. */
   arcPiece?: { k: number; n: number; u0: number; u1: number };
   thermal?: Thermal;       // its u, layers or construction (#591), when given
+  radio?: import('./radio-spec.ts').RadioMaterial;   // its radio attenuation (#589), when given
   src: string;             // where in the house file: "ground.walls[3]"
 }
 
@@ -112,6 +113,7 @@ export interface Door {
   entity?: string | null;  // pass-through for Home Assistant
   overhead?: true;         // its style is an overhead (garage) door: the plan draws the raised leaf, not a swing (#552)
   lift?: number;           // an overhead (garage) door's rise when open, metres (default its height; #537)
+  element?: string;        // its element id where the name alone would clash with another building's door (#609): door:<building>:<name>
   src: string;
 }
 
@@ -261,6 +263,7 @@ export interface Floor {
   buildup?: BuildupLayer[];         // the layers the floor is built of, top-down (#37)
   buildup_zones?: BuildupZone[];    // parts with a build-up of their own (#37)
   thermal?: Thermal;       // its floor slab's u or construction (#591; layers: its buildup), when given
+  radio?: import('./radio-spec.ts').RadioMaterial;   // its slab's radio attenuation (#589), when given
   underlay?: Underlay;     // drafting aid (#224)
   dimensions?: import('./dims-settings.ts').DimSettings;   // manual changes to the automatic plan dimensions (#229)
   voids?: Void[];          // openings in this floor without a stair (#475)
@@ -625,6 +628,7 @@ export interface House {
   ha_sensors?: import('./spatial-sensors.ts').SensorDef[];   // user-defined spatial aggregate sensors (O5, #320); absent: none
   ha_entities?: import('./derived-entities.ts').HaEntitiesSpec;   // opt-in model-derived HA entities (K8, #285); absent: none
   heat?: import('./heat-spec.ts').HeatSettings;   // the heat-loss estimate's settings (#591); only when the file has `heat:`
+  radio?: import('./radio-spec.ts').RadioSettings;   // the radio coverage estimate's settings (#589); only when the file has `radio:`
   installs?: import('./installs.ts').InstallRecord[];   // installation histories (#319); only when the file has any
   grid?: Record<string, unknown> | null;     // pass-through: the fuse box (HA)
   circuits?: Circuit[];                      // the fuse box's circuits (B9, #232); only when the file has any

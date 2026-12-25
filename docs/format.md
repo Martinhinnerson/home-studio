@@ -610,6 +610,40 @@ floors:
 - **Left out on purpose**: thermal bridges, roof windows and dormer fronts apart from the slope, sloping ground, solar and internal gains.
 - **The command**: `heatloss <house> [--room R] [--outdoor T] [--indoor T] [--ach N] [--history f.json] [--json]` prints W, W/m² and each element's share per room, the whole house's W, W/m² and W/K, and what was assumed. `--outdoor 0F` takes °F; `--display-units ft` shows °F and W/ft². `--history` compares with a JSON file of samples `[{t, outdoor, rooms: {room or temperature sensor: °C}, power?}]` (`power`: the heating's W): the modelled loss for those temperatures and, with power, measured ÷ modelled energy and a least-squares fit (slope, r²). It reads the file only and never contacts Home Assistant.
 
+### Radio coverage
+
+`home-studio coverage <house> --tech wifi|wifi24|wifi5|wifi6e|zigbee|thread|radio` estimates Wi-Fi, Zigbee and Thread signal through walls (#589). Everything is optional: without it each wall gets a default by inner/outer, marked assumed.
+
+```yaml
+radio:
+  exponent: 2.2                     # path-loss exponent beyond 1 m (default 2.2; walls and slabs are counted on top)
+  height: 1.0                       # m above each floor where the grid is sampled (default 1)
+  tx: {zigbee: 10}                  # default transmit power, dBm, per technology (Wi-Fi 20, Zigbee/Thread 8)
+  weak: {wifi: -70, mesh: -85}      # dBm under which a cell or mesh link is weak (Wi-Fi -67, mesh -85); or per technology
+  offset: {zigbee: -6}              # calibration added to every modelled level (coverage --measured suggests it)
+  materials:                        # over the built-in table; dB at 2.4 GHz, or per band, ref: thickness the figures are for
+    drywall: {wifi24: 3, wifi5: 4, wifi6e: 5}
+    hempcrete: 6                    # a new class: 2.4 GHz figure, 5/6 GHz scaled ×1.5/×1.75
+floors:
+  - id: ground
+    radio: concrete_floor           # this floor's slab (between it and the floor below)
+    walls:
+      - {from: [10, 0], to: [10, 8], radio: concrete}   # or a number (dB at 2.4 GHz) or {wifi24, wifi5, wifi6e}
+    devices:
+      - {id: ap, type: box, kind: access_point, at: [3, 4], z: 2.4}             # Wi-Fi 2.4 and 5 GHz
+      - {id: zc, type: box, kind: coordinator, at: [5, 4]}                      # Zigbee coordinator
+      - {id: br, type: box, kind: border_router, at: [2, 2]}                    # Thread border router
+      - {id: plug, type: box, entity: switch.plug, radio: {tech: zigbee}, at: [8, 2]}          # mains: a router
+      - {id: door, type: box, entity: binary_sensor.door, radio: {tech: zigbee}, at: [7, 0.3]} # battery: an end device
+      - {id: mesh, type: box, radio: [{tech: wifi6e, role: ap, tx_dbm: 23}, {tech: thread, role: border_router}], at: [9, 6]}
+```
+
+- **Radios**: devices of `kind: access_point` or `router` (Wi-Fi 2.4 + 5 GHz access point), `coordinator` (Zigbee), `border_router` (Thread), or any device (also in `site.outdoor`) with `radio: {tech, tx_dbm, role, power}` or a list of them. `tech`: wifi24, wifi5, wifi6e, zigbee, thread. `role`: Wi-Fi ap or client; Zigbee coordinator, router, end_device; Thread border_router, router, end_device. Without a role a Wi-Fi radio is a client and a Zigbee/Thread one routes on `power: mains` and is an end device on `battery`; without `power`, an entity of binary_sensor, sensor, button, event or device_tracker is taken as battery, anything else as mains (marked assumed). Height: its `z` above the floor, else 2.2 m for an access point and 1 m for the rest. Set with `device.add`/`device.set` (`radio`, the kinds).
+- **Walls**: the wall's own `radio:`; else the strongest class among its `layers` (or its `construction`'s, or `heat.constructions.outer_wall`/`inner_wall`), matched on the layer's name or material (English and Swedish words: concrete/betong, brick/tegel, lättbetong, stone, gypsum/gips, steel/plåt, glass ...); else words in its construction name, façade (outer walls) or material; else `exterior` (outer, 7 dB at 2.4 GHz) or `drywall` (inner, 3 dB). Masonry classes scale with thickness (×0.5 to ×2 of `ref`). Built-in classes (2.4 / 5 / 6 GHz dB): drywall 3/4/5, wood 4/6/7, exterior 7/11/13, aerated_concrete 6/9/11 (20 cm), brick 8/12/14 (25 cm), concrete 13/20/24 (20 cm), stone 15/22/26 (30 cm), glass 2/3/4, low_e_glass 12/18/22, metal 25/32/35, door 3/4/5, open 0, timber_floor 10/14/17, concrete_floor 20/28/32 (20 cm).
+- **Openings**: where the straight line crosses a wall within an opening and between its sill and head, the opening's class counts instead: a window `glass`, a door `door` (taken as closed), an open passage nothing. Override the figures under `radio.materials`.
+- **Slabs**: a floor's own `radio:`; else `concrete_floor` when its build-up has concrete (or brick, stone), else `timber_floor`. A line between floors counts every slab of its building it passes and, in each storey, that storey's walls.
+- None of this goes into the Home Assistant export.
+
 ### Underlay (plan image)
 
 ```yaml
@@ -965,6 +999,7 @@ Devices are furniture with an `entity` and a `kind` *(viewer)*. A device may hav
 | `slide` | binary_sensor | a sliding door (a wardrobe's) that slides `slide` metres along its width (negative: the other way) while the sensor is on |
 | `heatpump` | binary_sensor (heating) | pipes glow; `tap`, `boost`, `hot_water`, `supply`, `label` |
 | `mower` | sensor (activity) | drives its zone while mowing; `location` |
+| `access_point`, `router`, `coordinator`, `border_router` | any | nothing yet; radio sources for the coverage estimate (Wi-Fi, Zigbee, Thread; see Radio coverage). Any device may carry `radio:` instead |
 
 A device can stand in the garden: an entry of `site.outdoor` with a `kind` is a device (`device.add` with `floor: site`; `device.set` and `device.delete` find it by its `site:` id). The viewer keys above (`alert`, `remaining`, `status`, `steam`, `tap`, `boost`, ...) are passed on by `device.add` / `device.set`, null removes one. The top-level `grid`, `car` and `twin` are set with `grid.set` (`sensor`, `at`, `floor`, `street`, `entry`), `car.set` (`name`, `charger_mode`, `presence`, `windows`, `doors`, `label`, `cable`, `floor`) and `twin.set` (`path`: a dotted key like `mower.zones`, `value`; null removes it); null removes a key of `grid` and `car`, and an empty one goes.
 

@@ -61,7 +61,7 @@ export interface BimFloor {
   door_h: number;
   walls: BimWall[];
   doors: { name: string; object: string; hinge: [number, number]; width: number; height: number; closed: number; dir: number;
-           outer: boolean; entity?: string | null; src: string }[];
+           outer: boolean; entity?: string | null; src: string; element?: string }[];   // element: its building-qualified id (#609)
   rooms: { key: string; area?: string | null; label: string; rects: [number, number, number, number][]; points?: [number, number][]; src: string; area_190?: number }[];
   stairs?: unknown[];
   headroom?: unknown;
