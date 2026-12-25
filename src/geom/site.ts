@@ -34,6 +34,11 @@ export function topFloor(house: House): Floor {
   return fs.reduce((a, f) => (f.z > a.z ? f : a), fs[0]);
 }
 
+/** The floor a roof sits on: its `floor`, default the house's top floor (not a detached building's). Shared by the build and the tour. */
+export function roofFloor(roof: Roof, house: House): Floor | undefined {
+  return house.floors.find((f) => f.id === (roof.floor ?? (house.floors.length ? topFloor(house).id : undefined)));
+}
+
 /** The roofs that sit on a floor (a roof's `floor`, default the top floor), largest first. */
 export function roofsOn(floor: Floor, house: House): Roof[] {
   const top = topFloor(house).id;

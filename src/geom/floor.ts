@@ -583,7 +583,7 @@ class FloorBuilder {
     const ub = new Part(facade ? 'Wall upper outside' : 'Wall upper');
     const finBefore = new Map<Part, Snapshot>([[low, snapshot(low.mesh)]]);
     const clipped = this.ops(w, true);
-    this.trims(horiz, x0, y0, x1, y1, lo, hi, clipped, low, ub);
+    this.trims(horiz, x0, y0, x1, y1, lo, hi, clipped, low, ub, undefined, undefined, undefined, w.outer ? this.outSide(w) : null);
     let cur = lo;
     for (const op of this.ops(w, true)) {
       solid(cur, op.a, 0, H);
@@ -671,8 +671,8 @@ class FloorBuilder {
     };
     local.finish = lr(w.finish as Record<string, string> | undefined);
     local.bands = lr(w.bands as Record<string, FinishBand[]> | undefined);
-    if (facade) {                                    // which side is out: away from the house's middle
-      const bx = this.boxOut!;
+    if (w.outer && this.boxOut) {                    // which side is out: away from the house's middle (the façade, a style's outside casing)
+      const bx = this.boxOut;
       const cx = (bx[0] + bx[2]) / 2, cy = (bx[1] + bx[3]) / 2;
       const r = rad(ang);
       // a curved wall: from its arc's middle, whose tangent runs along the chord
@@ -863,47 +863,68 @@ class FloorBuilder {
    *  of its own. Below the cut they are in the wall's object below the cut (low), above it in the
    *  wall's own upper part (up). */
   trims(horiz: boolean, x0: number, y0: number, x1: number, y1: number, lo: number, hi: number, ops: Op[],
-        low: Part, up: Part, T = 0.012, BB = 0.07, CW = 0.06): void {
+        low: Part, up: Part, T = 0.012, BB = 0.07, CW = 0.06, outside: Side | null = null): void {
     const m = this.M.get('trim'), H = this.H;
-    const bx = (bld: Part, u0: number, u1: number, v0: number, v1: number, z0: number, z1: number) => {
+    const bx = (bld: Part, u0: number, u1: number, v0: number, v1: number, z0: number, z1: number, mt: Material) => {
       if (u1 - u0 < 1e-4 || z1 - z0 < 1e-4) return;
-      if (horiz) bld.mesh.box(u0, v0, u1, v1, z0, z1, m);
-      else bld.mesh.box(v0, u0, v1, u1, z0, z1, m);
+      if (horiz) bld.mesh.box(u0, v0, u1, v1, z0, z1, mt);
+      else bld.mesh.box(v0, u0, v1, u1, z0, z1, mt);
     };
-    const put = (u0: number, u1: number, v0: number, v1: number, z0: number, z1: number) => {
-      bx(low, u0, u1, v0, v1, z0, Math.min(z1, H));
-      if (z1 > H && this.FULL > H) bx(up, u0, u1, v0, v1, z0 > H ? z0 : H - OVERLAP, z1);
+    const put = (u0: number, u1: number, v0: number, v1: number, z0: number, z1: number, mt = m) => {
+      bx(low, u0, u1, v0, v1, z0, Math.min(z1, H), mt);
+      if (z1 > H && this.FULL > H) bx(up, u0, u1, v0, v1, z0 > H ? z0 : H - OVERLAP, z1, mt);
     };
     const [a0, a1] = horiz ? [y0, y1] : [x0, x1];
-    for (const [v0, v1] of [[a0 - T, a0], [a1, a1 + T]]) {
+    // an opening's style may give its casings, lining and threshold (#222); without one, today's trims
+    const styleOf = (op: Op) => (op.style && (op.kind === 'door' || op.kind === 'window') ? lookupStyle(op.style, this.house.openingStyles) : undefined);
+    const faces: [number, number, Side][] = [[a0 - T, a0, horiz ? 's' : 'w'], [a1, a1 + T, horiz ? 'n' : 'e']];
+    /** The casing's width on this face (0: none), its material. */
+    const casing = (op: Op, side: Side): [number, Material] => {
+      const c = styleOf(op)?.casing;
+      if (c === undefined) return [CW, m];
+      if (c === false || (side === outside ? c.outside === false : c.inside === false)) return [0, m];
+      return [c.width ?? CW, c.material ? this.M.get(c.material) : m];
+    };
+    for (const [v0, v1, side] of faces) {
       let cur = lo;
       for (const op of ops) {
         if (op.kind === 'door' || (op.kind === 'open' && !(op.shape && (op.sill ?? 0) > 0.01))) {
-          put(cur, op.a - (op.kind === 'door' ? CW : 0), v0, v1, 0, BB);
-          cur = op.b + (op.kind === 'door' ? CW : 0);
+          const cw = op.kind === 'door' ? casing(op, side)[0] : 0;
+          put(cur, op.a - cw, v0, v1, 0, BB);
+          cur = op.b + cw;
         }
       }
       put(cur, hi, v0, v1, 0, BB);
       for (const op of ops) {
+        if (op.kind !== 'door' && !(op.kind === 'window' && !op.shape)) continue;   // (a shaped window has no casing)
+        const [cw, cm] = casing(op, side);
+        if (!cw) continue;
         if (op.kind === 'door') {
           const head = op.head ?? this.HEAD;
-          put(op.a - CW, op.a, v0, v1, 0, head + CW);
-          put(op.b, op.b + CW, v0, v1, 0, head + CW);
-          put(op.a - CW, op.b + CW, v0, v1, head, head + CW);
-        } else if (op.kind === 'window' && !op.shape) {   // (a shaped window has no casing)
+          put(op.a - cw, op.a, v0, v1, 0, head + cw, cm);
+          put(op.b, op.b + cw, v0, v1, 0, head + cw, cm);
+          put(op.a - cw, op.b + cw, v0, v1, head, head + cw, cm);
+        } else {
           const sill = op.sill ?? this.SILL, wh = op.head ?? this.HEAD;
-          put(op.a - CW, op.a, v0, v1, sill - 0.03, wh + CW);
-          put(op.b, op.b + CW, v0, v1, sill - 0.03, wh + CW);
-          put(op.a - CW, op.b + CW, v0, v1, wh, wh + CW);
+          put(op.a - cw, op.a, v0, v1, sill - 0.03, wh + cw, cm);
+          put(op.b, op.b + cw, v0, v1, sill - 0.03, wh + cw, cm);
+          put(op.a - cw, op.b + cw, v0, v1, wh, wh + cw, cm);
         }
       }
     }
     for (const op of ops) {
       if (op.kind === 'door') {
-        const head = op.head ?? this.HEAD;
-        put(op.a, op.a + 0.02, a0, a1, 0, head);
-        put(op.b - 0.02, op.b, a0, a1, 0, head);
-        put(op.a, op.b, a0, a1, head - 0.02, head);
+        const head = op.head ?? this.HEAD, st = styleOf(op);
+        const d = st?.kind === 'door' ? st : undefined;
+        const fw = d?.frame ?? 0.02, fm = d?.frame_material ? this.M.get(d.frame_material) : m;
+        const c = (a0 + a1) / 2, [l0, l1] = d?.depth === undefined ? [a0, a1] : [c - d.depth / 2, c + d.depth / 2];
+        put(op.a, op.a + fw, l0, l1, 0, head, fm);
+        put(op.b - fw, op.b, l0, l1, 0, head, fm);
+        put(op.a, op.b, l0, l1, head - fw, head, fm);
+        if (d?.threshold) {   // a threshold across the hole's foot, between the linings
+          const th = d.threshold, [t0, t1] = th.depth === undefined ? [a0, a1] : [c - th.depth / 2, c + th.depth / 2];
+          put(op.a + fw, op.b - fw, t0, t1, 0, th.height ?? 0.02, this.M.get(th.material ?? 'oak'));
+        }
       }
     }
   }
@@ -993,10 +1014,13 @@ class FloorBuilder {
   styledWindow(st: WindowStyle, horiz: boolean, a: number, b: number, c: number, z0: number, z1: number, Fp: Part, Gp: Part, s: number, h: number): void {
     const lo = z0 <= s + 1e-6 ? -Infinity : z0, hi = z1 >= h - 1e-6 ? Infinity : z1;
     const before = snapshot(Gp.mesh);
+    // a style's own frame and sill board materials (#222); without them the house's window frame
+    const fm = st.frame_material ? this.M.get(st.frame_material) : this.m_frame;
+    const sm = st.sill_board && st.sill_board.material ? this.M.get(st.sill_board.material) : fm;
     for (const q of windowBoxes(st, a, b, s, h)) {
       const za = Math.max(q.z0, lo), zb = Math.min(q.z1, hi);
       if (zb - za < 1e-5) continue;
-      const [bld, m] = q.part === 'glass' ? [Gp, this.m_glass] : [Fp, this.m_frame];
+      const [bld, m] = q.part === 'glass' ? [Gp, this.m_glass] : [Fp, q.part === 'sill' ? sm : fm];
       if (horiz) bld.mesh.box(q.u0, c + q.v0, q.u1, c + q.v1, za, zb, m);
       else bld.mesh.box(c + q.v0, q.u0, c + q.v1, q.u1, za, zb, m);
     }
@@ -1027,7 +1051,7 @@ class FloorBuilder {
    *  height and pressed into h (the leaf under the cut), so the outside view's stretch gives it back true. */
   styledLeaf(mesh: Mesh, st: DoorStyle, width: number, fullH: number, h: number, leaf: Material): void {
     // recessed panels a touch darker and grooves darker still, so a styled leaf reads without shadows (#527)
-    const mat = { leaf, panel: this.M.shade(leaf, 0.92), frame: leaf, groove: this.M.shade(leaf, 0.7), glass: this.m_glass, handle: this.M.get('steel') };
+    const mat = { leaf, panel: this.M.shade(leaf, 0.92), frame: leaf, sill: leaf, groove: this.M.shade(leaf, 0.7), glass: this.m_glass, handle: this.M.get('steel') };
     const k = h / fullH;
     for (const q of doorLeaf(st, width, fullH)) {
       if (q.part === 'leaf' && q.u1 - q.u0 >= width - 1e-6 && q.z1 - q.z0 >= fullH - 1e-6) roundedBox(mesh, q.u0, q.v0, q.u1, q.v1, 0, h, leaf, 0.008);

@@ -12,6 +12,7 @@ import { floorViolations } from '../geom/violations.ts';
 import { graphQuery, GRAPH_SUBS } from './graph-query.ts';
 import { automationQuery } from './automation-query.ts';
 import { spatialQuery, spatialHelp, SPATIAL_SUBS, SPATIAL_FLAGS } from './spatial-query.ts';
+import { definitionUses } from '../core/ops/component.ts';
 import type { Floor, House, Item, P2, Site, Terrain } from '../core/spec.ts';
 import { CATALOGUE } from '../app/catalogue.ts';
 import { roomGeometry, type RoomGeometry } from '../geom/room-geometry.ts';
@@ -28,6 +29,8 @@ export const queryHelp = `home-studio query <house.yaml> <command> [args] [--jso
   near <id|uid|x,y> [--floor ID] [--radius m] [--limit n]
                                   nearest walls and items (default radius 2 m, 5 of each)
   clearance <id|uid> [--radius m] wall distances, overlaps, neighbours and doors for one item
+  uses <component or style id>    what uses one of the house's components or door/window styles (or a built-in style):
+                                  each thing or opening, the ref the ops take, the keys it overrides, and the definitions like it
   violations [--floor ID] [--limit n] [--fail]
                                   overlaps, blocked doors, items outside rooms, items in walls, wall diagnostics
                                   --fail: exit 1 when any of those is found (stacked, touching and info do not count)
@@ -59,7 +62,7 @@ class QueryError extends Error {
 }
 
 const flags = ['floor', 'radius', 'limit', 'json', 'fail', 'snapshot', 'links', 'now', 'configs', 'traces', 'room', 'entity', 'rel', 'answer', 'fresh', 'cursor', ...SPATIAL_FLAGS];
-const COMMANDS = ['contents', 'near', 'clearance', 'violations', 'ground', 'graph', 'automations', ...SPATIAL_SUBS];
+const COMMANDS = ['contents', 'near', 'clearance', 'violations', 'ground', 'graph', 'automations', 'uses', ...SPATIAL_SUBS];
 /** A ground point lies on a spot height within this distance (m). */
 const SPOT_TOLERANCE = 0.05;
 const r3 = (v: number) => Math.round(v * 1e3) / 1e3;
@@ -110,6 +113,13 @@ function parse(args: string[]) {
       spatial: { sub: command, target, floor: opts.floor, opts } };
   }
   if (snapshots.length || opts.links || opts.now) throw new QueryError('--snapshot, --links and --now are for graph only');
+  if (command === 'uses') {   // #222
+    if (!target) throw new QueryError('uses needs a component or style id');
+    if (extra.length) throw new QueryError('too many arguments');
+    const stray = Object.keys(opts).find((k) => k !== 'json');
+    if (stray) throw new QueryError(`uses takes only an id and --json, not --${stray}`);
+    return { file, command, target, points: [] as P2[], floor: undefined, radius: undefined, limit: 0, json: 'json' in opts, fail: false };
+  }
   if (command === 'ground') {
     const points = pos.slice(2);
     if (!points.length) throw new QueryError('ground needs one or more x,y points, e.g. ground 3,4 10,-2');
@@ -425,6 +435,16 @@ export async function query(args: string[]) {
   if (SPATIAL_SUBS.includes(p.command)) {
     const g = spatialQuery(loaded.house, (p as any).spatial);
     return { json: p.json, fail: false, problems: 0, command: p.command, envelope: { version: 1, revision, units: 'm', result: g.result }, text: g.text };
+  }
+  if (p.command === 'uses') {   // #222: the things and openings that follow a component or style
+    const result = definitionUses(loaded.document.raw(), p.target!);
+    if (!result) {
+      const raw = loaded.document.raw() as any, have = [...Object.keys(raw?.components ?? {}), ...Object.keys(raw?.opening_styles ?? {})];
+      throw new QueryError(`no component or style '${p.target}'${have.length ? ` (the house has ${have.join(', ')})` : ''}`, 4);
+    }
+    const lines = [`${result.kind} ${result.id}: ${result.uses.length} use${result.uses.length === 1 ? '' : 's'}${result.likes.length ? `; like it: ${result.likes.join(', ')}` : ''}`,
+      ...result.uses.map((u) => `  ${u.ref} ${u.type}${u.name ? ` "${u.name}"` : ''}${u.ref !== u.path ? ` (${u.path})` : ''}${u.overrides.length ? ` overrides ${u.overrides.join(', ')}` : ''}`)];
+    return { json: p.json, fail: false, problems: 0, command: p.command, envelope: { version: 1, revision, units: 'm', result }, text: lines.join('\n') };
   }
   if (p.command === 'ground') {
     const result = ground(loaded.house.site, p.points);

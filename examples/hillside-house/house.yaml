@@ -3,6 +3,8 @@
 # corner. The street runs along the top of the plot; the entrance level (z 0) opens onto a forecourt cut into
 # the slope, and the lower level (z -2.7) walks out onto a terrace and the garden on the downhill side.
 # Terrain heights, path profiles and retaining walls are metres above site.grade (-1.35).
+# README.md beside this file lists the features it shows: terrain, a walk-out foundation, retaining walls, graded
+# drive and path, setbacks, plantings, opening styles, openings with their own head and components.
 format: 1
 house: Hillside House
 
@@ -21,6 +23,14 @@ materials:
   outdoor_dark: {color: "#34373b", name: Garden furniture}
   outdoor_fabric: {color: "#b9b2a4", name: Outdoor fabric}
   pond: {color: "#4d7f96", name: Pond water, rough: 0.2}
+
+# Reusable components (see docs/format.md, Components): the garden chairs, the bedside tables and the desk chairs
+# are each defined once; a thing that uses one gives only where it stands and its name
+components:
+  garden_chair: {type: chair, model: chair, size: [0.46, 0.5, 0.9], frame: outdoor_dark}
+  terrace_chair: {type: chair, like: garden_chair, z: 0.04}
+  bedside_table: {type: sideboard, model: cabinetBedDrawerTable, size: [0.45, 0.4, 0.5], material: oak}
+  desk_chair: {type: chair, model: chairDesk, size: [0.55, 0.55, 0.9]}
 
 foundation:
   # the lower floor is a walk-out: a slab on the cut terrace level, the perimeter wall holds the hill on three sides
@@ -151,10 +161,10 @@ site:
   outdoor:
     # the walk-out terrace: a table under the balcony, a lounge corner, planters (standing on the paving)
     - {type: table, at: [2.2, -2.4], z: 0.04, size: [1.9, 0.95, 0.74], frame: timber, name: Terrace table}
-    - {type: chair, model: chair, at: [1.6, -1.65], rot: 180, z: 0.04, size: [0.46, 0.5, 0.9], frame: outdoor_dark, name: Terrace chair 1}
-    - {type: chair, model: chair, at: [2.8, -1.65], rot: 180, z: 0.04, size: [0.46, 0.5, 0.9], frame: outdoor_dark, name: Terrace chair 2}
-    - {type: chair, model: chair, at: [1.6, -3.15], z: 0.04, size: [0.46, 0.5, 0.9], frame: outdoor_dark, name: Terrace chair 3}
-    - {type: chair, model: chair, at: [2.8, -3.15], z: 0.04, size: [0.46, 0.5, 0.9], frame: outdoor_dark, name: Terrace chair 4}
+    - {type: chair, component: terrace_chair, at: [1.6, -1.65], rot: 180, name: Terrace chair 1}
+    - {type: chair, component: terrace_chair, at: [2.8, -1.65], rot: 180, name: Terrace chair 2}
+    - {type: chair, component: terrace_chair, at: [1.6, -3.15], name: Terrace chair 3}
+    - {type: chair, component: terrace_chair, at: [2.8, -3.15], name: Terrace chair 4}
     - {type: sofa, model: loungeSofaCorner, at: [10.6, -2.9], rot: 90, z: 0.04, size: [1.9, 1.9, 0.75], fabric: outdoor_fabric, soft: outdoor_fabric, frame: outdoor_dark, metal: outdoor_dark, name: Lounge sofa}
     - {type: table, model: tableCoffeeSquare, at: [9.2, -3.0], z: 0.04, size: [0.75, 0.75, 0.38], frame: timber, name: Lounge table}
     - {type: planter, at: [0.45, -3.95], z: 0.04, size: [0.6, 0.6, 0.5], material: outdoor_dark, name: Terrace planter 1}
@@ -185,8 +195,9 @@ floors:
         outer: true
         openings:
           - {type: window, offset: 0.8, width: 2.0, sill: 0.9}
-          - {type: door, offset: 4.2, width: 1.0, style: full-glass, door: {name: Walk-out door, hinge: start, opens: s}}
-          - {type: window, offset: 5.2, width: 1.4, sill: 0.05, style: fixed}
+          # the walk-out door and its fixed light reach higher than the floor's doors (their own head)
+          - {type: door, offset: 4.2, width: 1.0, head: 2.3, style: full-glass, door: {name: Walk-out door, hinge: start, opens: s}}
+          - {type: window, offset: 5.2, width: 1.4, sill: 0.05, head: 2.3, style: fixed}
           - {type: window, offset: 6.8, width: 1.2, sill: 0.9}
           - {type: window, offset: 9.2, width: 2.0, sill: 0.9}
       - from: [12, 0]
@@ -229,11 +240,11 @@ floors:
       # west bedroom: bed against the west wall, wardrobe on the north wall, desk under the south window
       - {type: rug, at: [2.2, 3.2], size: [1.6, 2.2], material: rug_wool}
       - {type: bed, at: [1.15, 3.2], rot: -90, size: [1.6, 2.0], frame: oak, fabric: "#9aa6b2", name: West bed}
-      - {type: sideboard, model: cabinetBedDrawerTable, at: [0.38, 2.15], rot: -90, size: [0.45, 0.4, 0.5], material: oak, name: West bedside table 1}
-      - {type: sideboard, model: cabinetBedDrawerTable, at: [0.38, 4.25], rot: -90, size: [0.45, 0.4, 0.5], material: oak, name: West bedside table 2}
+      - {type: sideboard, component: bedside_table, at: [0.38, 2.15], rot: -90, name: West bedside table 1}
+      - {type: sideboard, component: bedside_table, at: [0.38, 4.25], rot: -90, name: West bedside table 2}
       - {type: wardrobe, at: [1.4, 5.04], rot: 180, size: [2.4, 0.6, 2.2], name: West wardrobe}
       - {type: desk, at: [1.8, 0.47], size: [1.2, 0.6], material: oak, name: West desk}
-      - {type: chair, model: chairDesk, at: [1.8, 1.05], rot: 180, size: [0.55, 0.55, 0.9], name: West desk chair}
+      - {type: chair, component: desk_chair, at: [1.8, 1.05], rot: 180, name: West desk chair}
       # garden room: TV on the west wall, sofa against the east wall, a clear way from the terrace doors to the stair
       - {type: rug, at: [6.6, 2.3], size: [2.0, 2.4], material: rug_wool, name: Garden room rug}
       - {type: sideboard, at: [3.9, 2.3], rot: -90, size: [1.6, 0.42, 0.5], material: walnut, name: TV bench}
@@ -251,11 +262,11 @@ floors:
       # east bedroom, mirrored
       - {type: rug, at: [9.8, 3.2], size: [1.6, 2.2], material: rug_wool, name: East rug}
       - {type: bed, at: [10.85, 3.2], rot: 90, size: [1.6, 2.0], frame: oak, fabric: "#c7b49a", name: East bed}
-      - {type: sideboard, model: cabinetBedDrawerTable, at: [11.62, 2.15], rot: 90, size: [0.45, 0.4, 0.5], material: oak, name: East bedside table 1}
-      - {type: sideboard, model: cabinetBedDrawerTable, at: [11.62, 4.25], rot: 90, size: [0.45, 0.4, 0.5], material: oak, name: East bedside table 2}
+      - {type: sideboard, component: bedside_table, at: [11.62, 2.15], rot: 90, name: East bedside table 1}
+      - {type: sideboard, component: bedside_table, at: [11.62, 4.25], rot: 90, name: East bedside table 2}
       - {type: wardrobe, at: [10.6, 5.04], rot: 180, size: [2.4, 0.6, 2.2], name: East wardrobe}
       - {type: desk, at: [10.2, 0.47], size: [1.2, 0.6], material: oak, name: East desk}
-      - {type: chair, model: chairDesk, at: [10.2, 1.05], rot: 180, size: [0.55, 0.55, 0.9], name: East desk chair}
+      - {type: chair, component: desk_chair, at: [10.2, 1.05], rot: 180, name: East desk chair}
       # bathroom: bath on the south wall, WC and shower on the east wall, basin on the north wall
       - {type: bathtub, at: [10.5, 5.85], size: [1.7, 0.75]}
       - {type: toilet, at: [11.53, 7.0], rot: 90}
@@ -287,10 +298,11 @@ floors:
         to: [12, 0]
         outer: true
         openings:
-          - {type: window, offset: 0.6, width: 2.8, sill: 0.45}
-          - {type: door, offset: 3.8, width: 0.9, style: full-glass, door: {name: Balcony door, hinge: start, opens: s}}
-          - {type: window, offset: 4.7, width: 1.0, sill: 0.05, style: fixed}
-          - {type: window, offset: 6.2, width: 3.0, sill: 0.45}
+          # the view: tall glazing, the balcony door and the windows up to 2.4 m (their own head)
+          - {type: window, offset: 0.6, width: 2.8, sill: 0.45, head: 2.4}
+          - {type: door, offset: 3.8, width: 0.9, head: 2.4, style: full-glass, door: {name: Balcony door, hinge: start, opens: s}}
+          - {type: window, offset: 4.7, width: 1.0, sill: 0.05, head: 2.4, style: fixed}
+          - {type: window, offset: 6.2, width: 3.0, sill: 0.45, head: 2.4}
           - {type: window, offset: 9.8, width: 1.2, sill: 0.9}
       - from: [12, 0]
         to: [12, 9]
@@ -365,8 +377,8 @@ floors:
       - {type: closet, at: [11.55, 7.9], rot: 90, size: [1.6, 0.6, 2.2], doors: 2, door_style: sliding, name: Coat closet}
       # balcony
       - {type: round_table, at: [1.6, -1.0], size: [0.7, 0.7, 0.72], material: outdoor_dark, name: Balcony table}
-      - {type: chair, model: chair, at: [1.6, -0.45], rot: 180, size: [0.46, 0.5, 0.9], frame: outdoor_dark, name: Balcony chair 1}
-      - {type: chair, model: chair, at: [2.3, -1.05], rot: 90, size: [0.46, 0.5, 0.9], frame: outdoor_dark, name: Balcony chair 2}
+      - {type: chair, component: garden_chair, at: [1.6, -0.45], rot: 180, name: Balcony chair 1}
+      - {type: chair, component: garden_chair, at: [2.3, -1.05], rot: 90, name: Balcony chair 2}
       - {type: planter, at: [5.6, -1.45], size: [0.5, 0.5, 0.45], material: outdoor_dark, name: Balcony planter}
       - {type: bush, shape: grass, at: [5.6, -1.45], z: 0.45, r: 0.25}
     devices:

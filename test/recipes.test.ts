@@ -181,9 +181,20 @@ describe('garage', () => {
     const r = run('garage', { side: 'e', cars: '2' });
     expect(r.ops.map(o => o.op)).toEqual(['building.add', 'opening.add', 'opening.add', 'roof.add']);
     expect(r.ops[0]).toMatchObject({ building: 'Garage', rect: [10.15, -0.1, 16.15, 6.1] });
-    expect(r.ops[1]).toMatchObject({ kind: 'open', width: 5 });
+    expect(r.ops[1]).toMatchObject({ kind: "door", style: "sectional", width: 5 });
     expect(r.problems).toEqual([]);
     expect(run('garage', { side: 'n' }, r.text).ops[0]).toMatchObject({ building: 'Garage 2', id: 'garage-2' });
+  });
+  test('the car opening is a sectional door opening inwards; with an entity a lift device drives it (#554)', () => {
+    const plain = run('garage', { side: 'e' });
+    expect(plain.ops.map(o => o.op)).toEqual(['building.add', 'opening.add', 'opening.add', 'roof.add']);
+    expect(plain.ops[1]).toMatchObject({ kind: 'door', style: 'sectional', door: { name: 'Garage door', opens: 'w' } });
+    expect(plain.text).toContain('style: sectional');
+    const r = run('garage', { side: 'e', entity: 'cover.garage_door' });
+    expect(r.ops.map(o => o.op)).toEqual(['building.add', 'opening.add', 'device.add', 'opening.add', 'roof.add']);
+    expect(r.ops[2]).toMatchObject({ op: 'device.add', kind: 'lift', entity: 'cover.garage_door' });
+    expect(r.problems).toEqual([]);
+    expect(r.text).toContain('cover.garage_door');
   });
   test('where it goes is asked, never guessed; occupied ground and a plot too small are refused', () => {
     expect(err(() => run('garage')).code).toBe('ambiguous');

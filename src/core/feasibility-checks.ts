@@ -85,20 +85,24 @@ const walls = (sc: FloorScene): Ob[] => sc.pieces.map(p => ({ id: p.wall.id, kin
 export function doorConflicts(floor: Floor, sc: FloorScene = floorScene(floor, { nominal }), only?: Set<string>): DoorConflict[] {
   const out: DoorConflict[] = [];
   const pieces = walls(sc);
+  // an overhead garage door has no swing: only its way through counts, and never the lift device that drives it (#551)
+  const overhead = new Map(floor.doors.filter(d => d.overhead).map(d => [d.src, d]));
+  const swings = (id: string) => !overhead.has(id);
   sc.doors.forEach((z, i) => {
     if (only && !only.has(z.id)) return;
     const own = wallIndexOf(z.id);
     for (const b of sc.bodies) {
-      if (!standing(b) || b.z0 >= z.height) continue;
+      if (!standing(b) || b.z0 >= z.height || z.drivenBy?.has(b.uid)) continue;
       for (const zone of ['swing', 'passage'] as const) {
+        if (zone === 'swing' && !swings(z.id)) continue;
         const d = footprint(b).reduce<number | null>((m, sh) => { const k = penetration(sh, z[zone]); return k != null && (m == null || k > m) ? k : m; }, null);
         if (d != null && d > TOL) out.push({ door: z.id, name: z.name, zone, by: { id: b.id, kind: b.kind, depth: r3(d) } });
       }
     }
-    for (const h of hitsOf(z.swing, pieces, o => sc.pieces.find(p => p.wall.id === o.id)?.wall.index === own))
+    if (swings(z.id)) for (const h of hitsOf(z.swing, pieces, o => sc.pieces.find(p => p.wall.id === o.id)?.wall.index === own))
       out.push({ door: z.id, name: z.name, zone: 'swing', by: h });
     sc.doors.forEach((o: DoorZone, j) => {
-      if (j === i) return;
+      if (j === i || !swings(z.id) || !swings(o.id)) return;
       const d = penetration(z.swing, o.swing);
       if (d != null && d > TOL) out.push({ door: z.id, name: z.name, zone: 'swing', by: { id: o.id, kind: 'door-swing', depth: r3(d) } });
     });

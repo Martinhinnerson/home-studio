@@ -29,8 +29,9 @@ export function shownValue(raw: any, key: string, v: Value): string {
   return showLength(v, (m) => `${fmt(m)} m`);
 }
 
-export function sourceText(from: Fallback['from'], value: string): string {
+export function sourceText(from: Fallback['from'], value: string, ref = ''): string {
   switch (from) {
+    case 'component': return t('From component {component}: {value}', { component: ref, value });
     case 'floor': return t('From the floor: {value}', { value });
     case 'house': return t('From the house: {value}', { value });
     case 'catalogue': return t('From the catalogue: {value}', { value });
@@ -40,8 +41,9 @@ export function sourceText(from: Fallback['from'], value: string): string {
   }
 }
 
-export function resetText(from: Fallback['from'], value: string): string {
+export function resetText(from: Fallback['from'], value: string, ref = ''): string {
   switch (from) {
+    case 'component': return t("Back to component {component}'s {value}", { component: ref, value });
     case 'floor': return t("Back to the floor's {value}", { value });
     case 'house': return t("Back to the house's {value}", { value });
     case 'catalogue': return t("Back to the catalogue's {value}", { value });
@@ -83,15 +85,23 @@ export function mark(m: Mark): string {
   const s = m.summary, text = (f: Fallback) => shownValue(m.raw, m.key, f.value);
   m.row.classList.add('inh', s.set === 'none' ? 'inh-inherited' : 'inh-set');
   m.row.dataset.inherit = m.key;
+  const comp = s.set === 'none' ? s.from : s.back;
+  if (comp?.from === 'component' && comp.key) {           // a small tag: which component it follows (#547)
+    m.row.dataset.component = comp.key;
+    const tag = document.createElement('small');
+    tag.className = 'comp-tag';
+    tag.textContent = s.set === 'none' ? t('from {component}', { component: comp.key }) : t('over {component}', { component: comp.key });
+    m.row.querySelector('label')?.append(' ', tag);
+  }
   const slot = document.createElement('span');
   slot.className = 'inh-slot';
   let said: string;
   if (s.set === 'none') {
-    said = s.from ? sourceText(s.from.from, text(s.from)) : t('From different places');
+    said = s.from ? sourceText(s.from.from, text(s.from), s.from.key) : t('From different places');
     const to = s.from;
     if (to && m.go && reachable(to)) slot.append(button('inh-go', 'up', t('{source}. Show where it is set', { source: said }), m.label, () => m.go!(to)));
   } else {
-    const back = s.back ? resetText(s.back.from, text(s.back)) : t('Back to what each inherits');
+    const back = s.back ? resetText(s.back.from, text(s.back), s.back.key) : t('Back to what each inherits');
     said = `${s.set === 'some' ? t('Some set here') : t('Set here')}. ${back}`;
     slot.append(button('inh-reset', 'undo', back, m.label, m.reset));
   }

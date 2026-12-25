@@ -21,6 +21,11 @@ export const overheadStyle = (d: Door, house: House): DoorStyle | undefined => {
   return st?.kind === 'door' && st.overhead ? st : undefined;
 };
 
+/** The lift devices that drive an overhead door: its own entity's, else those standing at its leaf (as bindOverheadDoors matches them). */
+export function liftDevicesOf(d: Door, f: Floor): Item[] {
+  return f.devices.filter((it) => it.kind === 'lift' && (d.entity && it.entity ? d.entity === it.entity : (() => { const c = centre(it); return !!c && distToLeaf(d, c) <= NEAR; })()));
+}
+
 /** The floor with its overhead doors given the entity of the lift device standing in them, and the devices to draw no mesh for. */
 export function bindOverheadDoors(f: Floor, house: House): { floor: Floor; skip: Set<Item> } {
   const skip = new Set<Item>();

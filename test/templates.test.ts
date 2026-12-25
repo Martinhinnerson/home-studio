@@ -80,7 +80,11 @@ describe('every template, with its defaults and two variants', () => {
           expect(loaded.house.site.roofs.length).toBe(t.id === 'apartment' ? 0 : t.id === 'garage' ? 2 : 1);
         }
         if (t.id === 'hillside') expect(raw.site.terrain.corners.length).toBe(4);
-        if (t.id === 'garage') expect(loaded.house.floors.some((f) => f.building === 'Garage')).toBe(true);
+        if (t.id === 'garage') {
+          const g = loaded.house.floors.find((f) => f.building === 'Garage')!;      // a real sectional door, no box panel (#554)
+          expect(g.doors.find((d) => d.name === 'Garage door')).toMatchObject({ style: 'sectional', overhead: true });
+          expect(g.furniture.length).toBe(0);
+        }
       });
     }
   }

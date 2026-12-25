@@ -16,7 +16,7 @@ import { Mesh, type V2, type V3 } from './mesh.ts';
 import type { Material, Materials } from './materials.ts';
 import type { FloorBuild, SceneNode } from './scene.ts';
 import type { Dormer, Floor, House, P2, Rect, Roof, RoofOutline, Side } from '../core/spec.ts';
-import { ceilingOf, outerBox, topFloor } from './site.ts';
+import { ceilingOf, outerBox, roofFloor, topFloor } from './site.ts';
 import { bar, lift, minusRect, notUnder, slab, slab3, zAt, type Face, type Plane } from './roof-faces.ts';
 import { DORMER_WALL, dormerFrame, type DormerFrame } from './dormer.ts';
 import { eavesOf, growOutline, hipFaces, hipLines } from './roof-outline.ts';
@@ -42,11 +42,10 @@ export function buildRoofs(house: House, floors: FloorBuild[], mats: Materials):
   const roofs = house.site.roofs ?? [];
   const nodes: SceneNode[] = [];
   let rain: Record<string, unknown> | null = null, best = -1;
-  const top = topFloor(house);
   const all = new Map<string, Ctx>();
   const ctxs: Ctx[] = [];
   roofs.forEach((roof) => {
-    const floor = house.floors.find((f) => f.id === (roof.floor ?? top.id));
+    const floor = roofFloor(roof, house);
     if (!floor) throw new Error(`${roof.src}: no floor '${roof.floor}'`);
     const fb = floors.find((f) => f.key === floor.id) ?? null;
     const rect = roof.rect ?? fb?.boxOut ?? outerBox(floor);
@@ -526,7 +525,7 @@ export function roofFaces(house: House): Face[] {
   const out: Face[] = [];
   const top = house.floors.length ? topFloor(house) : null;
   for (const roof of house.site.roofs ?? []) {
-    const floor = house.floors.find((f) => f.id === (roof.floor ?? top?.id));
+    const floor = roofFloor(roof, house);
     const rect = floor && (roof.rect ?? outerBox(floor));
     if (!floor || !rect) continue;
     const [x0, y0, x1, y1] = rect;

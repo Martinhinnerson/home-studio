@@ -1,6 +1,8 @@
 import { fieldUnit, showLength, saidIn } from '../core/display-units.ts';
 import { inherited, objectClass, summarize, type Fallback, type Inherited } from '../core/inherit.ts';
 import { mark, materialName, shownValue } from './inherited-field.ts';
+import { componentSection, definitionsSection, openingStyleRow } from './panel-components.ts';   // #547
+import { isHolderPath, mergedThing } from './component-logic.ts';
 import { wallActions } from './tool-wall-edit.ts';
 import { voidSections } from './panel-void.ts';
 import { relatedSection } from './related-panel.ts';
@@ -240,6 +242,8 @@ export class Panel {
       if (s.path.every((p, i) => u.at[i] === p)) this.el.append(h('div', { class: 'err', 'data-bad-material': u.id }, unknownMaterialText(u)));
     }
     const friendly = obj ? this.sections(s, obj) : false;
+    const comp = componentSection(ed, s);         // the component it follows, inherited and overridden keys (#547)
+    if (comp) this.el.append(comp);
     if (ed.selected.length === 1) for (const sec of [installSection(ed, s, () => this.render()), provenanceSection(ed, s), inventorySection(ed, s, () => this.render())]) if (sec) this.el.append(sec);   // #430
     // Advanced: the file's own keys, as they are written, with "add a key" and × to remove a key.
     const adv = h('details', { class: 'adv' }) as HTMLDetailsElement;
@@ -291,6 +295,7 @@ export class Panel {
   /** The friendly sections for a kind; false when it has none (the raw keys show instead). */
   private sections(s: Selection, v: any): boolean {
     const ed = this.ed, p = s.path;
+    if (s.kind === 'item' && isHolderPath(p)) v = mergedThing(ed.raw, v);   // its component's keys show too (#547)
     const add = (title: string, ...rows: (HTMLElement | null | false)[]) => {
       const kids = rows.filter(Boolean) as HTMLElement[];
       if (kids.length) this.el.append(h('div', { class: 'sec' }, h('h4', {}, title), ...kids));
@@ -392,7 +397,7 @@ export class Panel {
         // only a window has a covering (#479): changing the kind takes it off, in the same step
         if (k === 'window' || !v.covering) this.set([...p, 'type'], k);
         else this.outcome(ed.edit((d) => { d.remove([...p, 'covering']); d.set([...p, 'type'], k); }));
-      })));
+      })), openingStyleRow(ed, s, v));
       add(t('Size'),
         this.inheritNum(t('Width'), 'width', this.targets(s, 'width')) ?? this.row(t('Width'), this.num([...p, 'width'], v.width, 'm')),
         v.type !== 'door' && (this.inheritNum(t('Sill'), 'sill', this.targets(s, 'sill')) ?? this.row(t('Sill'), this.num([...p, 'sill'], v.sill, 'm', fmt(0)))),
@@ -995,7 +1000,7 @@ export class Panel {
       b.append(h('span', {}, room.name), h('span', { class: room.error ? 'err' : '' }, room.measured));
       list.append(b);
     }
-    this.el.append(list, collectionsSection(ed));
+    this.el.append(list, collectionsSection(ed), definitionsSection(ed));   // components and styles (#547)
     this.el.append(layoutSection(ed, () => this.render()) ?? '');    // #462
     this.el.append(missingSection(ed, () => this.render()) ?? '');
     this.el.append(inventoryOverview(ed, () => this.render()) ?? '');   // #461

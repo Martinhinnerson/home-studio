@@ -10,9 +10,11 @@ import { lampZ } from '../geom/lamps.ts';
 import { HOUSE_MODEL } from './model-spec.ts';
 import { rawRoofs } from './roof-level.ts';
 import modelIndex from '../../library/models/index.json';
+import { applyComponent, resolveComponents } from './components.ts';
 
-/** 'here': written on the object. 'model': a library or house model's own. 'watts': worked out from the lamp's watts. */
-export type Source = 'here' | 'floor' | 'house' | 'catalogue' | 'model' | 'built-in' | 'watts';
+/** 'here': written on the object. 'model': a library or house model's own. 'watts': worked out from the lamp's watts.
+ *  'component': the component the thing uses (#222, #547); the fallback's `key` is the component's id. */
+export type Source = 'here' | 'floor' | 'house' | 'catalogue' | 'model' | 'built-in' | 'watts' | 'component';
 export type Value = number | string | number[] | null;
 export interface Fallback {
   /** metres, lm, degrees, a material id or a word; null: the source has its own, with no name */
@@ -151,6 +153,23 @@ export function inherited(raw: any, path: readonly (string | number)[], key: str
   let obj = objectAt(raw, cls, path);
   if (cls === 'wall' && Array.isArray(obj)) obj = {};                             // a wall as [x0, y0, x1, y1]
   if (!isObj(obj)) return null;
+  if (cls === 'item' && typeof obj.component === 'string') {     // a thing that uses a component (#547)
+    const { defs } = resolveComponents(raw.components);
+    const r = applyComponent(obj, defs, 'item');
+    const def = defs[obj.component];
+    if ('item' in r && def) {
+      const top = key.split('.')[0];
+      if (top !== 'type' && Object.hasOwn(def, top)) {
+        const value = writtenValue(r.item, key), from = writtenValue(def, key);
+        if (from !== undefined) {
+          const back: Fallback = { value: from, from: 'component', key: obj.component };
+          const here = writtenValue(obj, key);
+          return here !== undefined ? { set: true, value: value ?? here, from: 'here', back } : { set: false, value: from, from: 'component', fromRef: { key: obj.component }, back };
+        }
+      }
+      obj = r.item;                                              // what is left falls back as for the merged thing
+    }
+  }
   const back = fallback(raw, cls, path, obj, key);
   if (!back) return null;
   const here = writtenValue(obj, key);

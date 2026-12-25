@@ -124,8 +124,8 @@ describe('normalizing', () => {
   });
 
   test('without style: no style key anywhere in the normalized house', () => {
-    // houses that use no opening styles (the Hillside House example does: glazed doors and fixed lights)
-    for (const f of ['examples/small-villa/house.yaml', 'examples/bungalow/house.yaml', 'test/fixtures/terrain/hillside-walkout.yaml']) {
+    // a house that uses no opening styles (the example houses do: glazed doors, fixed lights, garage doors)
+    for (const f of ['test/fixtures/terrain/hillside-walkout.yaml', 'test/fixtures/editor/house.yaml']) {
       const h = normalize(HouseDocument.parse(readFileSync(join(import.meta.dir, '..', f), 'utf8')).raw());
       // openings only: a balcony's or a deck's railing has a style of its own
       expect(JSON.stringify(h, (k, v) => (k === 'railing' ? undefined : v))).not.toContain('"style":"');

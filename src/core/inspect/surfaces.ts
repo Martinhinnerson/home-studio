@@ -11,6 +11,7 @@ import { baseSlabRects } from '../../geom/base-slab.ts';
 import { stackOf } from '../outbuild.ts';
 import { levels, shapeOf } from '../../geom/site-features.ts';
 import { inside, type P } from '../../geom/site-shape.ts';
+import { roofFloor } from '../../geom/site.ts';
 import { finding } from './items.ts';
 import type { Finding, InspectSeverity } from './types.ts';
 
@@ -47,7 +48,7 @@ function roofRects(house: House): Rect[] {
   return house.site.roofs.map(r => {
     let rect = r.rect ?? null;
     if (!rect) {
-      const f = house.floors.find(x => x.id === r.floor) ?? house.floors.at(-1);
+      const f = roofFloor(r, house);
       const ws = f?.walls.filter(w => w.outer) ?? [];
       if (!ws.length) return null;
       rect = [Math.min(...ws.map(w => w.rect[0])), Math.min(...ws.map(w => w.rect[1])), Math.max(...ws.map(w => w.rect[2])), Math.max(...ws.map(w => w.rect[3]))];

@@ -98,11 +98,11 @@ function walk(nodes: SceneNode[], fn: (n: SceneNode, xf: Xf, flip: boolean) => v
 
 /** One root node per floor (the viewer finds floors by the extras floor / floor_z) with its objects,
  *  and its exterior node (extras exterior: only the outside view shows it) under it. */
-export function floorRoots(floors: FloorBuild[]): SceneNode[] {
+export function floorRoots(floors: FloorBuild[], buildings: ReadonlySet<string> = new Set()): SceneNode[] {
   return floors.map((f) => {
     const children = [...f.objects];
     if (f.exterior.length) children.push({ name: 'exterior_' + f.key, extras: { exterior: f.key }, children: [...f.exterior] });
-    return { name: 'floor_' + f.key, extras: { floor: f.key, floor_z: f.z }, children };
+    return { name: 'floor_' + f.key, extras: { floor: f.key, floor_z: f.z, ...(buildings.has(f.key) ? { building: true } : {}) }, children };
   });
 }
 

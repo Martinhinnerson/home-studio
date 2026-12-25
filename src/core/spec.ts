@@ -34,6 +34,8 @@ export interface Opening {
   outline?: P2[];
   style?: string;          // a window's or door's style from the openings library (#357): how its frame, sashes and glass are built
   covering?: Covering;     // a window's blind, curtain or shutter (#479)
+  sill_board?: { depth: number; overhang: number };   // a window style's own sill board (#222), for the plan
+  threshold?: { height: number; depth?: number };     // a door style's threshold (#222), for the plan
 }
 
 export type CoveringType = 'venetian' | 'roller' | 'curtain' | 'shutter' | 'pleated';
@@ -106,6 +108,7 @@ export interface Door {
   glass?: [number, number] | null;   // a glass strip, metres from the hinge
   style?: string;          // the leaf's style from the openings library (#357): flush, half-glass, full-glass, panel, sectional, up-and-over ...
   entity?: string | null;  // pass-through for Home Assistant
+  overhead?: true;         // its style is an overhead (garage) door: the plan draws the raised leaf, not a swing (#552)
   lift?: number;           // an overhead (garage) door's rise when open, metres (default its height; #537)
   src: string;
 }

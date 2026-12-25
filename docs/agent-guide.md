@@ -88,6 +88,8 @@ ground: 4 overlap, 1 blocked door, 0 outside rooms, 5 in wall, 0 wall issue (13 
 ```
 
 `violations` exits 0 even when it finds problems: read the counts. Exit 4 means nothing matched.
+Before changing a component or a door/window style, `hs query v.yaml uses <id>` lists what follows it and which keys
+each one overrides (#222).
 The villa has pre-existing violations; compare counts before and after instead of expecting zero.
 
 ## 3. Plan, then preview
@@ -324,8 +326,8 @@ $ hs recipe run house.yaml kitchen-run --wall west --length 3
   a shower stands in a corner. One layout of the possible ones is chosen (`notes.choice`). `--floor-material` also sets the room's floor.
 - **terrace**: a `terrace` or `deck` feature against an outer wall, level with the floor, centred on the door; steps above
   0.2 m, a railing from 0.5 m. Sloped ground needs `--height`. North-south and east-west walls only.
-- **garage**: a detached building (`--side`, or `--at` with `--faces`), its car opening (an open passage: there is no overhead
-  door in the format), a side door and a roof, on clear ground with a `--apron` (5 m) drive.
+- **garage**: a detached building (`--side`, or `--at` with `--faces`), its car opening (a sectional garage door, with `--entity` a lift device in it),
+  a side door and a roof, on clear ground with a `--apron` (5 m) drive.
 
 The new recipes only add: nothing already in the file moves, so `confirmed` measurements stay.
 

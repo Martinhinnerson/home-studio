@@ -1,6 +1,6 @@
 // The garage recipe: a detached garage beside the house with its opening, a door to the house side and a roof,
-// on clear ground with a clear drive up to it. The format has no overhead garage door, so the car opening is
-// an open passage (opening.add kind: open).
+// on clear ground with a clear drive up to it. The car opening is a real door with an overhead style (sectional,
+// #527) that opens on the inside, and with an entity a lift device in it (#537) that drives the door.
 import type { P2, Side } from '../spec.ts';
 import { unknownMaterials, unknownMaterialText } from '../ops/material.ts';
 import { obstacles, type Box } from './outdoor.ts';
@@ -64,17 +64,23 @@ function plan(text: string, v: Values) {
   const len = (s: Side) => (s === 'n' || s === 's' ? q[2] - q[0] : q[3] - q[1]) - THICK;
   const ops: Record<string, unknown>[] = [
     { op: 'building.add', building: name, id, rect: q, height: v.height, thickness: THICK, floor_material: 'concrete', ...(v.facade !== undefined ? { facade: v.facade } : {}) },
-    { op: 'opening.add', wall: `${id}.walls[${WALL[faces]}]`, kind: 'open', width: door, centre: r3(len(faces) / 2) },
+    { op: 'opening.add', wall: `${id}.walls[${WALL[faces]}]`, kind: 'door', style: 'sectional', width: door, centre: r3(len(faces) / 2),
+      door: { name: 'Garage door', opens: OPPOSITE[faces] } },
   ];
+  if (v.entity !== undefined) {                       // the lift device that drives the door: a cover or contact sensor drawn in the opening
+    const cx = (q[0] + q[2]) / 2, cy = (q[1] + q[3]) / 2, along = horizontal ? [door, 0.05] : [0.05, door];
+    const edge: P2 = faces === 'n' ? [cx, q[3] - THICK - 0.04] : faces === 's' ? [cx, q[1] + THICK + 0.04] : faces === 'e' ? [q[2] - THICK - 0.04, cy] : [q[0] + THICK + 0.04, cy];
+    ops.push({ op: 'device.add', floor: id, kind: 'lift', name: 'Garage door lift', entity: v.entity, at: edge, size: [...along, 2.1], lift: 2.0 });
+  }
   // the walk-in door: on the side towards the house, else on a side wall
   const toHouse = v.side ? OPPOSITE[v.side as Side] : OPPOSITE[faces];
   const personSide: Side = toHouse !== faces ? toHouse : horizontal ? 'w' : 'n';
   if (v['side-door'] === 'yes') ops.push({ op: 'opening.add', wall: `${id}.walls[${WALL[personSide]}]`, kind: 'door', width: 0.9, centre: r3(Math.min(1, len(personSide) / 2)) });
   if (v.roof !== 'none') ops.push({ op: 'roof.add', floor: id, type: v.roof, name: `${name} roof`, ...(v.roof === 'gable' ? { pitch: 20, ridge: horizontal ? 'y' : 'x' } : {}) });
   return { recipe: 'garage', ops: ops as any,
-    creates: [`a detached ${r3(w)} x ${r3(h)} m garage (building ${name}, floor ${id}) with concrete floor`, `a ${door} m car opening facing ${faces}`,
+    creates: [`a detached ${r3(w)} x ${r3(h)} m garage (building ${name}, floor ${id}) with concrete floor`, `a ${door} m sectional garage door facing ${faces}`,
       ...(v['side-door'] === 'yes' ? [`a 0.9 m door on its ${personSide} wall`] : []), ...(v.roof !== 'none' ? [`a ${v.roof} roof`] : [])],
-    notes: { rect: q, faces, apron: v.apron ? apron(q) : null, car_opening: 'an open passage: the format has no overhead garage door', ground: house.site.terrain ? 'sloped: set on the highest ground under it; see building.pad' : 'flat' } };
+    notes: { rect: q, faces, apron: v.apron ? apron(q) : null, car_opening: 'a door with style sectional (opens on the inside)', ground: house.site.terrain ? 'sloped: set on the highest ground under it; see building.pad' : 'flat' } };
 }
 
 export const garage: Recipe = {
@@ -94,8 +100,9 @@ export const garage: Recipe = {
     { name: 'roof', type: 'choice', choices: ['gable', 'flat', 'none'], default: 'gable', help: 'roof type; a gable has a 20 degree pitch (change it with roof.set)' },
     { name: 'side-door', type: 'choice', choices: ['yes', 'no'], default: 'yes', help: 'a walk-in door' },
     { name: 'facade', type: 'text', help: 'facade material id or #rrggbb' },
+    { name: 'entity', type: 'text', help: 'the garage door\'s cover or contact sensor entity: adds a lift device in the opening' },
   ],
   prerequisites: ['a house with walls', 'clear ground for the garage and the drive: no house, building, garden feature (lawn is fine) or thing, inside the plot when one is set'],
-  creates: ['one detached building floor (building.add)', 'the car opening and side door (opening.add)', 'a roof (roof.add)'],
+  creates: ['one detached building floor (building.add)', 'the sectional garage door (opening.add, style sectional) and the side door, a lift device with --entity (device.add)', 'a roof (roof.add)'],
   plan,
 };

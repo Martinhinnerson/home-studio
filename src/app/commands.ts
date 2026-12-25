@@ -772,7 +772,7 @@ class Run {
       case 'material.add': case 'material.set': case 'material.delete': case 'material.replace': case 'material.favourite':
         return push(c.op, materialOps.materialCommand(doc, c as materialOps.MaterialCommand));
       case 'component.add': case 'component.set': case 'component.rename': case 'component.delete': case 'component.use':
-      case 'opening_style.add': case 'opening_style.set': case 'opening_style.rename': case 'opening_style.delete':   // #222
+      case 'opening_style.add': case 'opening_style.set': case 'opening_style.rename': case 'opening_style.delete': case 'opening_style.use':   // #222
         return push(c.op, componentOps.componentCommand(doc, c as componentOps.ComponentCommand));
       case 'model.add': case 'model.set': case 'model.rename': case 'model.remove':
         return push(c.op, modelOps.modelCommand(doc, c as modelOps.ModelCommand));

@@ -188,7 +188,7 @@ function partition(cells: Cell[], W: number): Cell[] {
   return cells;
 }
 
-interface Opening { type: 'window' | 'door' | 'open'; offset: number; width: number; sill?: number; head?: number; door?: Record<string, unknown>; id: string }
+interface Opening { type: 'window' | 'door' | 'open'; offset: number; width: number; sill?: number; head?: number; style?: string; door?: Record<string, unknown>; id: string }
 interface Wall { id: string; from: [number, number]; to: [number, number]; outer?: boolean; openings: Opening[]; comment?: string }
 interface RoomOut { key: string; name: string; rects: Rect[]; floor: string }
 interface FloorOut {
@@ -588,17 +588,16 @@ export function planHouse(id: string, given: Record<string, unknown> = {}, opts:
     if (def.garage) {
       const dw = cars === 2 ? 5.0 : 2.5, gx1 = r2(gx0 + gw), gy1 = r2(gy0 + gd);
       const walls: Wall[] = [
-        { id: 'gar-s', from: [gx0, gy0], to: [gx1, gy0], outer: true, openings: [], comment: 'outer walls, 20 cm; the car opening faces the street' },
+        { id: 'gar-s', from: [gx0, gy0], to: [gx1, gy0], outer: true, openings: [], comment: 'outer walls, 20 cm; the sectional garage door faces the street' },
         { id: 'gar-e', from: [gx1, gy0], to: [gx1, gy1], outer: true, openings: [] },
-        { id: 'gar-n', from: [gx1, gy1], to: [gx0, gy1], outer: true, openings: [{ id: 'gar-n-open1', type: 'open', offset: r2((gw - dw) / 2), width: dw, head: 2.1 }] },
+        { id: 'gar-n', from: [gx1, gy1], to: [gx0, gy1], outer: true, openings: [{ id: 'gar-n-door1', type: 'door', style: 'sectional', offset: r2((gw - dw) / 2), width: dw, door: { name: unique(names, 'Garage door'), opens: 's', material: 'garage_panel' } }] },
         { id: 'gar-w', from: [gx0, gy1], to: [gx0, gy0], outer: true, openings: [
           { id: 'gar-w-door1', type: 'door', offset: 1.0, width: 0.9, door: { name: unique(names, 'Garage side door'), hinge: 'start', opens: 'e' } },
           { id: 'gar-w-win1', type: 'window', offset: r2(gd - 2.2), width: 1.0, sill: 1.2 }] },
       ];
       floors.push({ id: 'garage', name: 'Garage', building: 'Garage', z: GRADE, height: 2.5, facade: def.style.facade, walls,
         rooms: [{ key: 'garage', name: 'Garage', rects: [[gx0, gy0, gx1, gy1]], floor: 'concrete' }], stairs: [], balconies: [], extra: { outer_wall: 0.2 },
-        furniture: [{ comment: 'the garage door: a panel in the car opening (the format has no overhead door)',
-          item: { type: 'box', at: [r2((gx0 + gx1) / 2), r2(gy1 - 0.06)], size: [dw, 0.05, 2.1], material: 'garage_panel', name: 'Garage door' } }] });
+        furniture: [] });
     }
   }
 

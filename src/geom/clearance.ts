@@ -16,6 +16,7 @@ import { openingSpan, wallFrame } from './openings.ts';
 import type { ModelSpec } from '../core/model-spec.ts';
 import { partBoxes } from './model-build.ts';
 import { FACING_TURN, kitFootprint, libraryFootprint, type ModelFootprint } from './footprint.ts';
+import { liftDevicesOf } from './overhead-door.ts';
 import { wallId, wallSegment, type WallRef } from './wall-graph.ts';
 
 /** Contact tolerance, metres: touching or penetrating by no more than this is contact, not a collision. */
@@ -425,8 +426,10 @@ export interface DoorZone {
   id: string;
   name: string;
   height: number;
-  swing: Poly;
+  swing: Poly;          // empty for an overhead door: it has no swing (#551)
   passage: Poly;
+  /** uids of the lift devices that drive an overhead door: they stand in its opening and are no obstacle */
+  drivenBy?: ReadonlySet<string>;
 }
 
 export interface DoorZoneOptions {
@@ -447,8 +450,8 @@ export function doorZone(door: Door, opts: DoorZoneOptions = {}): DoorZone | nul
   const open: P2 = door.opens_vec ?? SIDE[door.opens] ?? [0, 0];
   const sgn = c[0] * open[1] - c[1] * open[0] >= 0 ? 1 : -1;
   const sweep = (door.swing || 80) * Math.PI / 180;
-  const swing: Poly = [[hx, hy]];
-  const N = 12;
+  const swing: Poly = door.overhead ? [] : [[hx, hy]];
+  const N = door.overhead ? -1 : 12;
   for (let k = 0; k <= N; k++) {
     const a = sgn * sweep * k / N, ca = Math.cos(a), sa = Math.sin(a);
     swing.push([hx + len * (c[0] * ca - c[1] * sa), hy + len * (c[0] * sa + c[1] * ca)]);
@@ -477,8 +480,9 @@ export function doorHits(body: Body, zones: readonly DoorZone[]): DoorHit[] {
   if (body.covering) return [];
   const out: DoorHit[] = [];
   for (const z of zones) {
-    if (body.z0 >= z.height) continue;
+    if (body.z0 >= z.height || z.drivenBy?.has(body.uid)) continue;
     for (const zone of ['swing', 'passage'] as const) {
+      if (zone === 'swing' && !z.swing.length) continue;
       const depth = footprint(body).reduce<number | null>((m, sh) => { const d = penetration(sh, z[zone]); return d != null && (m == null || d > m) ? d : m; }, null);
       if (depth != null && depth > TOL) out.push({ door: z.id, name: z.name, zone, depth, approx: body.flags });
     }
@@ -508,6 +512,10 @@ export function floorScene(floor: Floor, opts: BodyOptions & DoorZoneOptions = {
     }
   const thickness = (i: number) => (floor.walls[i] ? wallSegment(floor.walls[i], i).thickness : undefined);
   const doors = floor.doors.map(d => doorZone(d, { thickness, ...opts })).filter((z): z is DoorZone => !!z);
+  for (const z of doors) {                           // an overhead door's own lift device (#551)
+    const d = floor.doors.find(x => x.src === z.id);
+    if (d?.overhead) z.drivenBy = new Set(liftDevicesOf(d, floor).map(it => it.uid));
+  }
   return { floor: floor.id, bodies, unmeasured, pieces: wallPieces(floor.walls), doors };
 }
 

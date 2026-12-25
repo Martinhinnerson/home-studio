@@ -5,8 +5,15 @@
 #
 # Ground floor: the hall with the stair, the office and the bathroom face the street (north); the living room
 # and the kitchen face the garden (south). The living room is open to the roof over its west half (a void), and
-# the stair climbs from the hall through it to a gallery. Upper floor: the main bedroom with a balcony on the
-# east gable, the kids' room, the bathroom and the gallery, lit by dormers.
+# the stair climbs from the hall through it to a gallery. The kitchen's dining table stands in a curved bay. Upper
+# floor: the main bedroom with a balcony on the east gable, the kids' room, the bathroom and the gallery, lit by
+# dormers. A detached garage stands at the end of the drive.
+#
+# Features it shows: a floor void with a gallery (`voids`), dormers, a curved wall (`bulge`, the dining bay) under
+# a half-cone roof that follows it (a hip roof with `wall:`), a detached building (`building: Garage`) with a
+# sectional garage door (`style: sectional-windows`) driven by a `kind: lift` device, a front door with its own
+# `head` and a transom light, reusable `components:` (garden chairs, kitchen wall cabinets, street trees, gravel,
+# cushions), window coverings, devices, lamps and sensors bound to Home Assistant, and a garden.
 house: Small villa
 
 defaults:
@@ -27,30 +34,38 @@ materials:
   pond: {color: "#4d7f96", name: Pond water, rough: 0.2}
   fence_dark: {color: "#4a4540", name: Fence}
 
+# Reusable components (see docs/format.md, Components): each thing that uses one gives only where it is and its
+# name; change the component and every one of them follows
+components:
+  garden_chair: {type: chair, model: chair, z: 0.25, size: [0.46, 0.5, 0.9], frame: outdoor_dark}
+  wall_cabinet: {type: box, model: kitchenCabinetUpperDouble, z: 1.45, size: [0.9, 0.34, 0.7], frame: kitchen_green, metal: steel}
+  street_tree: {type: tree, r: 1.3, trunk: 2.0}
+  gravel: {type: paving, material: gravel}
+  cushion: {type: box, model: pillowBlue, size: [0.42, 0.13, 0.3]}
+
 site:
   grade: -0.3
   plot: [-15, -15, 27, 25]
   ground: lawn
   outdoor:
-    # the street along the north side, the pavement with street trees, the driveway and the path to the front door
+    # the street along the north side, the pavement with street trees, the driveway to the garage and the path to
+    # the front door
     - {type: paving, rect: [-15, 18.2, 27, 23.5], material: asphalt, name: Street}
     - {type: paving, rect: [-15, 16.6, 27, 18.2], material: slabs, name: Pavement, h: 0.1}
-    - {type: tree, at: [-9.0, 17.4], r: 1.3, trunk: 2.0, name: Street tree 1}
-    - {type: tree, at: [11.5, 17.4], r: 1.3, trunk: 2.0, name: Street tree 2}
-    - {type: tree, at: [23.0, 17.4], r: 1.2, trunk: 2.0, name: Street tree 3}
-    - {type: paving, rect: [-6.2, 1.0, -2.2, 16.6], material: pavers, name: Driveway}
-    - {type: paving, rect: [-2.2, 1.0, -1.8, 16.6], material: slabs, name: Driveway edge, h: 0.06}
-    - {type: car, at: [-4.2, 6.2], rot: 180, material: "#2b3a4f", name: Car, entity: sensor.car_battery, kind: car, presence: device_tracker.car}
+    - {type: tree, component: street_tree, at: [-9.0, 17.4], name: Street tree 1}
+    - {type: tree, component: street_tree, at: [11.5, 17.4], name: Street tree 2}
+    - {type: tree, component: street_tree, at: [23.0, 17.4], r: 1.2, name: Street tree 3}
+    - {type: paving, rect: [-6.2, 6.9, -2.2, 16.6], material: pavers, name: Driveway}
+    - {type: paving, rect: [-2.2, 6.9, -1.8, 16.6], material: slabs, name: Driveway edge, h: 0.06}
     - {type: paving, rect: [4.8, 9.2, 6.0, 16.6], material: slabs, name: Path}
     - {type: paving, rect: [4.2, 8.15, 6.6, 9.2], material: stone_tiles, name: Front step, h: 0.28}
-    - {type: pergola, rect: [4.1, 8.15, 6.7, 9.6], h: 2.45, roof: solid, open: s, name: Entrance canopy}
+    - {type: pergola, rect: [4.1, 8.15, 6.7, 9.6], h: 2.8, roof: solid, open: s, name: Entrance canopy}
     - {type: mailbox, at: [6.6, 16.2], rot: 180, material: "#2b2e31"}
     # gravel round the plinth
-    - {type: paving, rect: [-0.55, 8.15, 4.2, 8.6], material: gravel, name: Gravel north 1}
-    - {type: paving, rect: [6.6, 8.15, 10.55, 8.6], material: gravel, name: Gravel north 2}
-    - {type: paving, rect: [-0.55, -0.55, -0.15, 8.15], material: gravel, name: Gravel west}
-    - {type: paving, rect: [10.15, -0.55, 10.55, 8.15], material: gravel, name: Gravel east}
-    - {type: paving, rect: [6.6, -0.55, 10.15, -0.15], material: gravel, name: Gravel south}
+    - {type: paving, component: gravel, rect: [-0.55, 8.15, 4.2, 8.6], name: Gravel north 1}
+    - {type: paving, component: gravel, rect: [6.6, 8.15, 10.55, 8.6], name: Gravel north 2}
+    - {type: paving, component: gravel, rect: [-0.55, -0.55, -0.15, 8.15], name: Gravel west}
+    - {type: paving, component: gravel, rect: [10.15, -0.55, 10.55, 8.15], name: Gravel east}
     # front garden: hedges along the street, layered beds along the house and the path
     - {type: hedge, at: [1.15, 16.1], size: [6.7, 0.7, 1.1], name: Hedge west}
     - {type: hedge, at: [16.95, 16.1], size: [20.1, 0.7, 1.1], name: Hedge east}
@@ -77,13 +92,13 @@ site:
     - {type: paving, rect: [3.6, -4.9, 5.0, -4.3], material: decking, name: Terrace step, h: 0.12}
     - {type: pergola, rect: [0.3, -3.6, 3.5, -0.15], z: 0.25, h: 2.3, open: n, name: Pergola}
     - {type: table, at: [1.9, -1.9], size: [1.7, 0.9, 0.74], z: 0.25, frame: timber, name: Garden table}
-    - {type: chair, model: chair, at: [1.45, -1.25], rot: 180, z: 0.25, size: [0.46, 0.5, 0.9], frame: outdoor_dark, name: Garden chair 1}
-    - {type: chair, model: chair, at: [2.35, -1.25], rot: 180, z: 0.25, size: [0.46, 0.5, 0.9], frame: outdoor_dark, name: Garden chair 2}
-    - {type: chair, model: chair, at: [1.45, -2.55], z: 0.25, size: [0.46, 0.5, 0.9], frame: outdoor_dark, name: Garden chair 3}
-    - {type: chair, model: chair, at: [2.35, -2.55], z: 0.25, size: [0.46, 0.5, 0.9], frame: outdoor_dark, name: Garden chair 4}
+    - {type: chair, component: garden_chair, at: [1.45, -1.25], rot: 180, name: Garden chair 1}
+    - {type: chair, component: garden_chair, at: [2.35, -1.25], rot: 180, name: Garden chair 2}
+    - {type: chair, component: garden_chair, at: [1.45, -2.55], name: Garden chair 3}
+    - {type: chair, component: garden_chair, at: [2.35, -2.55], name: Garden chair 4}
     - {type: sofa, model: loungeSofaCorner, at: [5.35, -2.4], rot: 90, z: 0.25, size: [1.9, 1.9, 0.75], fabric: outdoor_fabric, soft: outdoor_fabric, frame: outdoor_dark, metal: outdoor_dark, name: Lounge sofa}
-    - {type: box, model: pillowBlue, at: [5.95, -1.35], rot: 180, z: 0.62, size: [0.4, 0.13, 0.3], fabric: cushion_rust, soft: cushion_rust, frame: cushion_rust, name: Garden cushion 1}
-    - {type: box, model: pillowBlue, at: [6.15, -3.0], rot: 90, z: 0.62, size: [0.4, 0.13, 0.3], fabric: "#5f7d8c", soft: "#5f7d8c", frame: "#5f7d8c", name: Garden cushion 2}
+    - {type: box, component: cushion, at: [5.95, -1.35], rot: 180, z: 0.62, fabric: cushion_rust, soft: cushion_rust, frame: cushion_rust, name: Garden cushion 1}
+    - {type: box, component: cushion, at: [6.15, -3.0], rot: 90, z: 0.62, fabric: "#5f7d8c", soft: "#5f7d8c", frame: "#5f7d8c", name: Garden cushion 2}
     - {type: table, model: tableCoffeeSquare, at: [4.55, -3.2], z: 0.25, size: [0.75, 0.75, 0.38], frame: timber, name: Garden coffee table}
     - {type: plant, at: [3.2, -0.5], z: 0.25, r: 0.26}
     - {type: planter, at: [6.25, -0.5], rot: 90, z: 0.25, size: [0.6, 0.5, 0.45], material: outdoor_dark, name: Terrace planter}
@@ -149,12 +164,23 @@ floors:
     walls:
       # outer walls: south (garden), east, north (street), west
       - from: [0, 0]
-        to: [10, 0]
+        to: [6.6, 0]
         outer: true
         openings:
           - {type: window, offset: 0.6, width: 2.6, sill: 0.25, head: 2.2, covering: {type: curtain, material: linen, entity: cover.living_room_curtains}}
           - {type: door, offset: 4.7, width: 0.9, door: {name: Terrace door, entity: binary_sensor.terrace_door, hinge: end, opens: s, glass: [0.12, 0.78]}}
-          - {type: window, offset: 6.8, width: 2.0, covering: {type: venetian, material: "#d9d4ca"}}
+      # the dining bay: a curved wall (bulge) 0.9 m out into the garden, three windows bent along its arc; the
+      # kitchen's straight south edge follows the arc by itself, and the bay has a half-cone roof of its own
+      - id: dining-bay
+        from: [6.6, 0]
+        to: [9.4, 0]
+        bulge: -0.9
+        outer: true
+        openings:
+          - {type: window, offset: 0.3, width: 0.9, sill: 0.45, head: 2.2}
+          - {type: window, offset: 1.31, width: 0.9, sill: 0.45, head: 2.2}
+          - {type: window, offset: 2.32, width: 0.9, sill: 0.45, head: 2.2}
+      - {from: [9.4, 0], to: [10, 0], outer: true}
       - from: [10, 0]
         to: [10, 8]
         outer: true
@@ -165,7 +191,8 @@ floors:
         to: [0, 8]
         outer: true
         openings:
-          - {type: door, offset: 4.1, width: 1.0, door: {name: Front door, entity: binary_sensor.front_door, hinge: end, opens: n, material: timber, glass: [0.72, 0.86]}}
+          # the front door is taller than the floor's doors (its own head) with a fixed light over the leaf
+          - {type: door, offset: 4.1, width: 1.0, head: 2.35, style: transom-door, door: {name: Front door, entity: binary_sensor.front_door, hinge: end, opens: n, material: timber}}
           - {type: window, offset: 7.6, width: 1.4, covering: {type: venetian, material: "#2b2e31"}}
       - from: [0, 8]
         to: [0, 0]
@@ -199,8 +226,8 @@ floors:
       # living room: the sofa faces the TV wall, an armchair by the big window, the stove in the corner under the void
       - {type: rug, at: [1.95, 2.3], rot: 90, size: [2.6, 2.1], material: rug_wool}
       - {type: sofa, at: [3.1, 2.3], rot: 90, size: [2.4, 0.95], material: sofa_grey, name: Sofa}
-      - {type: box, model: pillowBlue, at: [3.32, 1.45], rot: 90, z: 0.42, size: [0.42, 0.13, 0.3], fabric: cushion_rust, soft: cushion_rust, frame: cushion_rust, name: Cushion 1}
-      - {type: box, model: pillowBlue, at: [3.32, 3.15], rot: 90, z: 0.42, size: [0.42, 0.13, 0.3], fabric: linen, soft: linen, frame: linen, name: Cushion 2}
+      - {type: box, component: cushion, at: [3.32, 1.45], rot: 90, z: 0.42, fabric: cushion_rust, soft: cushion_rust, frame: cushion_rust, name: Cushion 1}
+      - {type: box, component: cushion, at: [3.32, 3.15], rot: 90, z: 0.42, fabric: linen, soft: linen, frame: linen, name: Cushion 2}
       - {type: table, model: tableCoffee, at: [1.9, 2.3], rot: 90, size: [1.15, 0.65, 0.4], name: Coffee table}
       - {type: box, model: books, at: [1.9, 2.0], rot: 90, z: 0.4, size: [0.3, 0.2, 0.08], frame: "#3e5a74", soft: "#c9a86a", fabric: "#8a4b3c", name: Books}
       - {type: plant, model: plantSmall2, at: [1.85, 2.6], z: 0.4, size: [0.22, 0.22, 0.32]}
@@ -216,19 +243,19 @@ floors:
       - {type: plant, at: [0.45, 0.5], r: 0.22}
       - {type: plant, at: [4.2, 4.2], r: 0.2, name: Plant under the stair}
       # kitchen and dining: an L of worktop with the sink under the east window and the hob on the north wall,
-      # the table by the south window with a bench under it
+      # a round table in the dining bay
       - {type: kitchen, at: [9.54, 2.1], rot: 90, size: [3.6, 0.62], upper: false, hob: false, handle: bar, material: kitchen_green, name: Kitchen sink run}
       - {type: kitchen, at: [7.75, 4.23], rot: 180, size: [2.9, 0.62], upper: false, sink: false, handle: bar, material: kitchen_green, name: Kitchen hob run}
-      - {type: box, model: kitchenCabinetUpperDouble, at: [7.6, 4.37], rot: 180, z: 1.45, size: [0.9, 0.34, 0.7], frame: kitchen_green, metal: steel, name: Wall cabinet 1}
-      - {type: box, model: kitchenCabinetUpperDouble, at: [8.5, 4.37], rot: 180, z: 1.45, size: [0.9, 0.34, 0.7], frame: kitchen_green, metal: steel, name: Wall cabinet 2}
+      - {type: box, component: wall_cabinet, at: [7.6, 4.37], rot: 180, name: Wall cabinet 1}
+      - {type: box, component: wall_cabinet, at: [8.5, 4.37], rot: 180, name: Wall cabinet 2}
       - {type: box, model: hoodModern, at: [6.75, 4.29], rot: 180, z: 1.5, size: [0.7, 0.5, 0.75], soft_metal: steel, metal: steel, frame: steel, name: Cooker hood}
       - {type: box, model: kitchenCoffeeMachine, at: [9.6, 0.7], rot: 90, z: 0.91, size: [0.28, 0.32, 0.36], name: Coffee machine}
       - {type: box, model: toaster, at: [9.64, 1.15], rot: 90, z: 0.91, size: [0.28, 0.16, 0.2], name: Toaster}
       - {type: plant, model: plantSmall1, at: [9.62, 3.2], z: 0.91, size: [0.24, 0.24, 0.36]}
-      - {type: table, at: [7.4, 1.35], size: [1.6, 0.9], material: oak, name: Dining table}
-      - {type: box, model: benchCushion, at: [7.4, 0.42], size: [1.4, 0.38, 0.46], frame: oak, fabric: linen, name: Dining bench}
-      - {type: chair, at: [7.0, 2.25], rot: 180, name: Dining chair 1}
-      - {type: chair, at: [7.8, 2.25], rot: 180, name: Dining chair 2}
+      - {type: round_table, at: [8.0, 0.4], size: [1.1, 1.1, 0.74], material: oak, name: Dining table}
+      - {type: chair, at: [8.0, 1.3], rot: 180, name: Dining chair 1}
+      - {type: chair, at: [7.1, 0.35], rot: -90, name: Dining chair 2}
+      - {type: chair, at: [8.9, 0.35], rot: 90, name: Dining chair 3}
       # hall: a bench with coat hooks over it and a doormat
       - {type: box, model: benchCushion, at: [6.25, 7.2], rot: 90, size: [0.95, 0.38, 0.46], frame: oak, fabric: fabric, name: Hall bench}
       - {type: box, model: coatRack, at: [6.37, 7.2], rot: 90, z: 1.55, size: [0.9, 0.12, 0.3], name: Coat hooks}
@@ -260,10 +287,10 @@ floors:
       - {entity: light.living_room_wall, kind: wall, at: [0.17, 1.1], z: 1.9, out: e}
       - {entity: light.reading_lamp, kind: floor, at: [1.05, 0.45]}
       - {entity: light.kitchen_spots, kind: spots, points: [[7.0, 3.7], [8.4, 3.7], [8.9, 1.2], [8.9, 2.9]]}
-      - {entity: light.dining_pendant, kind: pendant, at: [7.4, 1.35]}
+      - {entity: light.dining_pendant, kind: pendant, at: [8.0, 0.4]}
       - {entity: light.hallway, kind: ceiling, at: [5.5, 6.3]}
       - {entity: light.terrace_string, kind: string, z: 2.15, points: [[0.45, -0.3], [3.35, -1.2], [0.45, -2.3], [3.35, -3.45]]}
-      - {entity: light.garden_path, kind: bollard, points: [[4.45, 11.2], [6.35, 13.6], [4.45, 16.0], [-1.95, 4.0], [-1.95, 10.0]]}
+      - {entity: light.garden_path, kind: bollard, points: [[4.45, 11.2], [6.35, 13.6], [4.45, 16.0], [-1.95, 8.4], [-1.95, 12.4]]}
       - {entity: light.desk_lamp, kind: table, at: [1.15, 7.65], z: 0.74}
       - {entity: light.front_door_lantern, kind: lantern, at: [4.65, 8.17], out: n}
       - {entity: light.bathroom, kind: ceiling, at: [8.0, 6.3]}
@@ -362,6 +389,44 @@ floors:
     motion:
       - {entity: binary_sensor.landing_motion, room: landing}
 
+  # the garage, a detached building at the end of the drive (a floor with `building:`), clad like the gables; its
+  # sectional door with a row of lites is driven by the `kind: lift` device standing in it (cover.garage_door), so
+  # the door in the 3D view rises and falls with the real one
+  - id: garage
+    name: Garage
+    building: Garage
+    z: -0.3
+    height: 2.4
+    facade: boards_black
+    outer_wall: 0.2
+    walls:
+      - {from: [-6.4, 0.8], to: [-2.0, 0.8], outer: true}
+      - from: [-2.0, 0.8]
+        to: [-2.0, 6.8]
+        outer: true
+        openings:
+          - {type: door, offset: 3.9, width: 0.9, style: glass-strip, door: {name: Garage side door, hinge: end, opens: e}}
+      - from: [-2.0, 6.8]
+        to: [-6.4, 6.8]
+        outer: true
+        openings:
+          - {type: door, offset: 0.95, width: 2.5, head: 2.1, style: sectional-windows, door: {name: Garage door, opens: n}}
+      - from: [-6.4, 6.8]
+        to: [-6.4, 0.8]
+        outer: true
+        openings:
+          - {type: window, offset: 3.0, width: 1.0, sill: 1.3, head: 1.9}
+    rooms:
+      - {key: garage, name: Garage, area: garage, rects: [[-6.4, 0.8, -2.0, 6.8]], floor: concrete}
+    furniture:
+      - {type: bookcase, at: [-6.07, 1.8], rot: -90, size: [1.6, 0.45, 2.0], material: steel, name: Garage shelves}
+    devices:
+      - {type: car, at: [-4.3, 3.6], rot: 180, material: "#2b3a4f", name: Car, entity: sensor.car_battery, kind: car, presence: device_tracker.car}
+      - {type: box, kind: lift, name: Garage door opener, entity: cover.garage_door, at: [-4.2, 6.35], z: 2.2, size: [0.3, 0.5, 0.15], lift: 2.0}
+    lamps:
+      - {entity: light.garage, kind: ceiling, at: [-4.2, 5.4]}
+      - {entity: light.garage_lantern, kind: lantern, at: [-1.9, 6.1], out: e}
+
   - id: roof
     name: Roof
     kind: roof
@@ -370,6 +435,7 @@ floors:
       # the street side for the landing, and the stove's chimney near the west gable
       - name: Roof
         type: gable
+        floor: upper
         ridge: x
         pitch: 38
         overhang: 0.45
@@ -381,6 +447,9 @@ floors:
           - {type: gable, side: s, at: 5.0, width: 1.6, setback: 0.15, eave: 2.55, window: {width: 1.1, sill: 1.35, head: 2.4}}
           - {type: gable, side: s, at: 8.0, width: 1.6, setback: 0.15, eave: 2.55, window: {width: 1.1, sill: 1.35, head: 2.4}}
           - {type: shed, side: n, at: 5.0, width: 3.4, setback: 0.15, pitch: 10, eave: 2.55, material: roof_seam, window: {width: 2.6, sill: 1.35, head: 2.4}}
+      # the dining bay's own roof: a hip roof over one curved wall is half a cone against the façade (#546)
+      - {name: Garage roof, type: gable, floor: garage, ridge: y, pitch: 30, overhang: 0.3, material: roof_seam, gables: boards_black}
+      - {name: Dining bay, type: hip, wall: dining-bay, floor: ground, pitch: 30, overhang: 0.2, material: roof_seam}
 
 sections:
   # A–A runs south to north through the void, the office and the kids' room; B–B up the stair

@@ -6,6 +6,7 @@ import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { loadHouse } from '../src/core/index.ts';
 import { inspectHouse } from '../src/core/inspect/index.ts';
+import { assess } from '../src/core/feasibility-checks.ts';
 import { layoutFindings } from '../src/core/inspect/layout.ts';
 
 // 6 x 6 m: a living room (south, 0..4) and a hall (north, 4..6); the front door in the north wall opens into the
@@ -110,4 +111,35 @@ test('check prints the layout findings as warnings', () => {
     expect(out).toContain('warning: The hall door is blocked: the shelf stands');
     expect(out).toMatch(/1 warning\(s\)/);
   } finally { rmSync(dir, { recursive: true, force: true }); }
+});
+
+// #551 · an overhead garage door has no swing, and the lift device that drives it is not an obstacle
+const garage = (style: string, extra = '') => `house: Garage
+site: {ground: false}
+floors:
+  - id: ground
+    z: 0
+    walls:
+      - {from: [0, 0], to: [6, 0], outer: true, openings: [{type: door, offset: 1.75, width: 2.5, style: ${style}, door: {name: Garage door, opens: s}}]}
+      - {from: [6, 0], to: [6, 5], outer: true}
+      - {from: [6, 5], to: [0, 5], outer: true}
+      - {from: [0, 5], to: [0, 0], outer: true}
+    rooms: [{key: garage, rects: [[0, 0, 6, 5]]}]
+    devices:
+      - {type: box, kind: lift, name: Garage panel, entity: cover.garage, at: [3, 0.3], size: [2.4, 0.05, 2.1], lift: 2.0}
+    furniture:
+${extra || '      []\n'}`;
+
+test('overhead garage door: its lift device and a thing in its swing area are no findings, a thing in the way through is', () => {
+  const doors = (style: string, extra?: string) => of(layoutFindings(load(garage(style, extra))), 'doors');
+  expect(doors('sectional')).toEqual([]);
+  expect(doors('sectional', '      - {id: shelf, type: bookcase, name: Shelf, at: [3, 2.4], size: [1, 0.4, 1.8]}\n')).toEqual([]);
+  expect(doors('sectional', '      - {id: shelf, type: bookcase, name: Shelf, at: [3, 0.6], size: [1, 0.3, 1.8]}\n')).toHaveLength(1);
+  // a hinged door still swings: the same bookcase in its swing is found
+  expect(doors('panel', '      - {id: shelf, type: bookcase, name: Shelf, at: [3, 2.4], size: [1, 0.4, 1.8]}\n').length).toBeGreaterThan(0);
+});
+
+test('the feasibility check (and so health) agrees: an overhead door has no swing and no lift obstacle', () => {
+  expect(assess(load(garage('sectional'))).doors).toEqual([]);
+  expect(assess(load(garage('panel'))).doors.length).toBeGreaterThan(0);
 });

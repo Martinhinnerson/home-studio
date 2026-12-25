@@ -1,4 +1,4 @@
-import type { Floor, Wall } from '../core/spec.ts';
+import type { Door, Floor, P2, Side, Wall } from '../core/spec.ts';
 import { INK, PAPER, WEIGHT } from './plan-style.ts';
 import { arcBand, arcPoint, arcPolyline, wallEnds } from './arc.ts';
 
@@ -58,9 +58,17 @@ export function wallParts(w: Wall, floor: Floor): string {
       parts.push(`<g class="plan-window"><rect x="${a}" y="-${y}" width="${n(b-a)}" height="${n(t)}" fill="${PAPER}"/>` +
         `<path fill="none" stroke="${INK}" stroke-width="${WEIGHT.jamb}" d="M${a} -${y} V${y} M${b} -${y} V${y}"/>` +
         `<path fill="none" stroke="${INK}" stroke-width="${WEIGHT.glass}" d="M${a} -${g} H${b} M${a} ${g} H${b}"/></g>`);
+      if (op.sill_board) {   // a style's own sill board (#222): its outline, under the cut
+        const sb = op.sill_board, sy = n(sb.depth / 2);
+        parts.push(`<rect class="plan-sill" x="${n(op.a - sb.overhang)}" y="-${sy}" width="${n(op.b - op.a + 2 * sb.overhang)}" height="${n(sb.depth)}" fill="none" stroke="${INK}" stroke-width="${WEIGHT.glass}"/>`);
+      }
     } else if (op.kind === 'door') {
       const a = n(op.a), b = n(op.b), y = n(half);
       parts.push(`<path class="plan-jamb" fill="none" stroke="${INK}" stroke-width="${WEIGHT.jamb}" d="M${a} -${y} V${y} M${b} -${y} V${y}"/>`);
+      if (op.threshold) {   // a door style's threshold (#222): a strip across the hole's foot
+        const ty = n((op.threshold.depth ?? t) / 2);
+        parts.push(`<rect class="plan-threshold" x="${a}" y="-${ty}" width="${n(op.b - op.a)}" height="${n(2 * ty)}" fill="none" stroke="${INK}" stroke-width="${WEIGHT.glass}"/>`);
+      }
     }
     start = Math.max(start, op.b);
   }
@@ -108,4 +116,21 @@ export function diagonalJoin(floor: Floor, w: Wall, px: number, py: number, dx: 
       }
     }
   }
+}
+
+const SIDE: Record<Side, P2> = { n: [0, 1], s: [0, -1], e: [1, 0], w: [-1, 0] };
+
+/** An overhead (garage) door in plan (#552): the closed leaf in its opening, and the raised leaf lying under the ceiling
+ *  on the inside as a long rectangle (door height deep, at most 3 m, the track), drawn dashed. House metres. */
+export function overheadDoorPlan(d: Door): { leaf: [P2, P2]; track: [P2, P2, P2, P2] } {
+  const [x, y] = d.hinge, [u, v] = d.free, [nx, ny] = d.opens_vec ?? SIDE[d.opens];
+  const l = Math.hypot(nx, ny) || 1, depth = Math.min(3, Math.max(0.6, d.lift ?? d.height)), ox = nx / l * depth, oy = ny / l * depth;
+  return { leaf: [[x, y], [u, v]], track: [[x, y], [x + ox, y + oy], [u + ox, v + oy], [u, v]] };
+}
+
+/** The plan symbol of an overhead door: the leaf as a line and the track a dashed rectangle on the inside. */
+export function overheadDoorSvg(d: Door): string {
+  const { leaf: [a, b], track: [p, q, r, s] } = overheadDoorPlan(d), pt = (k: P2) => `${n(k[0])} ${n(k[1])}`;
+  return `<g class="plan-door plan-door-overhead" fill="none" stroke="${INK}"><path stroke-width="${WEIGHT.leaf}" d="M${pt(a)} L${pt(b)}"/>` +
+    `<path stroke-width="${WEIGHT.swing}" stroke-dasharray="0.12 0.08" d="M${pt(p)} L${pt(q)} L${pt(r)} L${pt(s)}"/></g>`;
 }

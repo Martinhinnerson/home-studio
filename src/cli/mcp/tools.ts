@@ -17,7 +17,7 @@ const object = (properties: Record<string, Schema>, required?: string[]): Schema
   ({ type: 'object', properties: { house: S, ...properties }, ...(required ? { required } : {}), additionalProperties: false });
 const read = (name: string, description: string, inputSchema: Schema): Tool => ({ name, description, inputSchema, annotations: { readOnlyHint: true } });
 
-export const QUERY_COMMANDS = ['contents', 'near', 'clearance', 'violations', 'ground', 'spans', 'adjacent', 'place', 'footprint'];
+export const QUERY_COMMANDS = ['contents', 'near', 'clearance', 'violations', 'ground', 'spans', 'adjacent', 'place', 'footprint', 'uses'];
 
 export const CHANGE: Record<'ops' | 'do', Schema> = {
   ops: d({ type: 'array', items: { type: 'object' } }, 'edit operations'),
@@ -99,7 +99,7 @@ export function tools(write: boolean): Tool[] {
   return [
     read('inspect', 'House summary and revision. A filter lists elements; since=REV gives changes. Start here.',
       object({ house: d(S, 'file in the project (default house.yaml)'), floor: S, kind: S, id: S, fields: d(S, 'comma list, e.g. id,type,at,ref'), bounds: d(S, 'xmin,ymin,xmax,ymax'), limit: I, cursor: S, since: S, offset: I })),
-    read('query', 'Spatial questions, compact text (metres). target: contents/adjacent/place=room, near=id or x,y, clearance/footprint=id, spans=wall or room, ground="x,y x,y". place needs size "w,d".',
+    read('query', 'Spatial questions, compact text (metres). target: contents/adjacent/place=room, near=id or x,y, clearance/footprint=id, spans=wall or room, ground="x,y x,y", uses=component or door/window style id. place needs size "w,d".',
       object({ command: { type: 'string', enum: QUERY_COMMANDS }, target: S, floor: S, radius: N, limit: I, size: S, rot: S, grid: N, clear: N, width: N, depth: N, height: N, fields: S, json: { type: 'boolean' }, offset: I }, ['command'])),
     read('health', 'Load warnings, geometry, clearance, assets, terrain, HA (snapshot). since=REV: only new.',
       object({ since: S, snapshot: SNAPSHOTS, json: B, offset: I })),

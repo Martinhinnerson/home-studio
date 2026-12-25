@@ -21,6 +21,15 @@ A fictional family house set into a south-facing slope. The plot is 42 × 37 m. 
 | Parcel and setbacks (#253, #384) | The parcel has a 6 m setback on the street side and 4 m on the other sides. `home-studio query … setbacks` gives the nearest edge as 7.36 m away. The site drawing's parcel layer draws the guide. |
 | Garden | Plantings grown from a seed: a shrub and grass bank on the west side, a birch grove, a spruce screen and the forecourt bed. There are also apple and pear trees on the bench, an oak in the meadow, a rain-garden pond, a street hedge, a mesh boundary fence and bollard lights along the drive and the path. |
 
+## Other features it shows
+
+| Feature | Where |
+|---|---|
+| Opening styles (#357) | Full-glass doors to the balcony and the terrace, with fixed lights beside them. |
+| An opening's own head (#533) | The glazing on the view side is taller than the floor's other doors and windows: the entrance level's windows and balcony door reach 2.4 m, the walk-out door and its fixed light 2.3 m. |
+| Components (#222) | The garden chairs, the bedside tables and the desk chairs are each defined once under `components:`. The terrace chairs use a component that starts `like` the balcony chairs' one and stands them on the paving. Change a component and every chair or table that uses it follows. |
+| Layout checks (#498) | `check` and `tour` find no door swing or passage blocked by furniture, no window blocked and no walkway cut off. |
+
 ## Try it
 
 Run `bun run dev`, then open [Hillside House in Site view](http://localhost:5173/?example=hillside-house&view=site) on the port the server shows.

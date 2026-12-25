@@ -9,7 +9,24 @@ export interface StyleBox {
   u0: number; u1: number; v0: number; v1: number; z0: number; z1: number;
   /** leaf: the leaf's own material; panel: a recessed panel in it; glass: the house's glass; handle: steel;
    *  frame: a window's frame material; groove: a joint or rib line, a darker shade of the leaf (it reads in flat light) */
-  part: 'leaf' | 'panel' | 'glass' | 'handle' | 'frame' | 'groove';
+  part: 'leaf' | 'panel' | 'glass' | 'handle' | 'frame' | 'groove' | 'sill';
+}
+
+/** The casings (architraves) round an opening on the wall's faces (#222): `width` (default 6 cm), on the inside faces
+ *  and the outer wall's outside face unless `inside`/`outside` is false, in `material` (default the house's `trim`). */
+export interface Casing { width?: number; inside?: boolean; outside?: boolean; material?: string }
+/** A window's sill board (#222): `depth` across the wall (default 35 cm, centred on it), `overhang` past the hole's
+ *  sides (default 3 cm), `material` (default the window's frame). */
+export interface SillBoard { depth?: number; overhang?: number; material?: string }
+/** A door's threshold (#222): a strip `height` high (default 2 cm) across the hole's foot, `depth` across (default the wall's
+ *  thickness), in `material` (default oak). No threshold unless a style has one. */
+export interface Threshold { height?: number; depth?: number; material?: string }
+/** The trim keys door and window styles share (#222): unset, the opening builds as before. */
+export interface StyleTrim {
+  /** the frame's (a door's lining's) material; default: a window's `frame`, a door's `trim` */
+  frame_material?: string;
+  /** false: no casings */
+  casing?: Casing | false;
 }
 
 /** One band of a door leaf between its rails, bottom to top. */
@@ -22,8 +39,12 @@ export interface DoorBand {
   rows?: number;
 }
 
-export interface DoorStyle {
+export interface DoorStyle extends StyleTrim {
   kind: 'door';
+  /** the lining's face width along the wall (default 2 cm) and depth across it (default: the wall's thickness) */
+  frame?: number;
+  depth?: number;
+  threshold?: Threshold;
   label: string;
   /** stile width (the leaf's sides), metres */
   stile: number;
@@ -50,8 +71,10 @@ export interface DoorStrip { at: number; width: number; bottom: number; top: num
 /** A fixed light over a window's sashes or a door's leaf: `height` of glass over a `bar` wide cross bar. */
 export interface Transom { height: number; bar: number }
 
-export interface WindowStyle {
+export interface WindowStyle extends StyleTrim {
   kind: 'window';
+  /** false: no sill board */
+  sill_board?: SillBoard | false;
   label: string;
   /** the outer frame's face width and depth across the wall, metres */
   frame: number;
@@ -97,7 +120,15 @@ export const styleIds = (kind: 'door' | 'window', local?: StyleLib): string[] =>
 
 /** Why a style can't go on an opening, or null. `local`: the house's resolved styles (resolveStyles). */
 export function styleProblem(style: unknown, kind: string, shaped = false, local?: StyleLib): string | null {
-  if (typeof style !== 'string' || !style.trim()) return 'style is the id of a door or window style';
+  if (isObj(style)) {                                     // an opening's own style (#222): {like: <style>, ...keys}
+    if (kind !== 'door' && kind !== 'window') return `an open passage has no style`;
+    if (shaped) return 'a shaped window takes no style yet';
+    const { style: st, problems } = resolveInlineStyle(style, 'style', local);
+    if (!st) return problems[0] ?? 'style is the id of a door or window style or {like: <style>, ...keys}';
+    if (st.kind !== kind) return `style: ${typeof style.like === 'string' ? `"${style.like}"` : 'it'} is a ${st.kind} style; a ${kind} takes ${styleIds(kind, local).join(', ')}`;
+    return null;
+  }
+  if (typeof style !== 'string' || !style.trim()) return 'style is the id of a door or window style, or {like: <style>, ...keys} of its own';
   if (kind !== 'door' && kind !== 'window') return `an open passage has no style (style "${style}")`;
   const s = lookupStyle(style, local);
   if (!s) return `unknown ${kind} style "${style}": use one of ${styleIds(kind, local).join(', ')}`;
@@ -111,8 +142,13 @@ export function styleProblem(style: unknown, kind: string, shaped = false, local
 // `like` starts from another style (the house's own or a built-in); the other keys override its fields. A null
 // removes an optional field (strip, transom). The house's id wins over a built-in one of the same name.
 
-const DOOR_KEYS = ['stile', 'rail', 'bottom', 'bands', 'handle', 'strip', 'transom', 'overhead'];
-const WINDOW_KEYS = ['frame', 'depth', 'cols', 'rows', 'mullion', 'sash', 'transom'];
+const TRIM_KEYS = ['frame_material', 'casing'];
+const DOOR_KEYS = ['stile', 'rail', 'bottom', 'bands', 'handle', 'strip', 'transom', 'overhead', 'frame', 'depth', ...TRIM_KEYS, 'threshold'];
+const WINDOW_KEYS = ['frame', 'depth', 'cols', 'rows', 'mullion', 'sash', 'transom', ...TRIM_KEYS, 'sill_board'];
+/** Keys whose null puts the builder's default back (an optional part or a trim key). */
+const DROPPABLE = ['strip', 'transom', 'overhead', 'frame_material', 'casing', 'sill_board', 'threshold'];
+/** Object keys whose fields override the base style's one by one ({like: x, casing: {outside: false}}). */
+const MERGED = ['overhead', 'casing', 'sill_board', 'threshold'];
 /** The keys an `opening_styles` entry may have, by kind (for the schema check). */
 export const STYLE_KEYS = { door: DOOR_KEYS, window: WINDOW_KEYS, common: ['like', 'kind', 'label'] } as const;
 const RANGE: Record<string, [number, number]> = {
@@ -157,6 +193,18 @@ function fieldValue(key: string, v: unknown, at: string): { ok: true; v: unknown
         ?? (v.windows === undefined || v.windows === 0 ? null : count(v.windows, `${at}.windows`))
         ?? (v.ribs === undefined || v.ribs === 0 ? null : num(v.ribs, 0.05, 1, `${at}.ribs`));
     }
+  } else if (key === 'frame_material') {
+    why = typeof v === 'string' && v.trim() ? null : `frame_material is a material id or "#rrggbb" (got ${JSON.stringify(v)})`;
+  } else if (key === 'casing' || key === 'sill_board' || key === 'threshold') {
+    const mat = (o: Record<string, unknown>) => (o.material === undefined || (typeof o.material === 'string' && o.material.trim()) ? null : `${at}.material is a material id or "#rrggbb"`);
+    const bool = (o: Record<string, unknown>, k: string) => (o[k] === undefined || typeof o[k] === 'boolean' ? null : `${at}.${k} is true or false`);
+    const opt = (o: Record<string, unknown>, k: string, lo: number, hi: number) => (o[k] === undefined ? null : num(o[k], lo, hi, `${at}.${k}`));
+    if (v === false && key !== 'threshold') why = null;
+    else if (!isObj(v)) why = key === 'casing' ? 'casing is {width, inside, outside, material} or false (none)'
+      : key === 'sill_board' ? 'sill_board is {depth, overhang, material} or false (none)' : 'threshold is {height, depth, material}';
+    else if (key === 'casing') why = objKeys(v, ['width', 'inside', 'outside', 'material'], at) ?? opt(v, 'width', 0.02, 0.3) ?? bool(v, 'inside') ?? bool(v, 'outside') ?? mat(v);
+    else if (key === 'sill_board') why = objKeys(v, ['depth', 'overhang', 'material'], at) ?? opt(v, 'depth', 0.05, 0.8) ?? opt(v, 'overhang', 0, 0.3) ?? mat(v);
+    else why = objKeys(v, ['height', 'depth', 'material'], at) ?? opt(v, 'height', 0.005, 0.08) ?? opt(v, 'depth', 0.02, 0.8) ?? mat(v);
   } else if (key === 'transom') {
     if (!isObj(v)) why = 'transom is {height, bar}';
     else why = objKeys(v, ['height', 'bar'], at) ?? num(v.height, 0.1, 1.2, `${at}.height`) ?? num(v.bar, 0, 0.15, `${at}.bar`);
@@ -167,14 +215,16 @@ function fieldValue(key: string, v: unknown, at: string): { ok: true; v: unknown
 
 /** The house's `opening_styles` resolved (like + overrides). Every problem is returned with its place, e.g.
  *  `opening_styles.my-door.like: unknown style "x"`; a style with a problem is left out. */
-export function resolveStyles(raw: unknown): { styles: Record<string, OpeningStyle>; problems: string[] } {
+export function resolveStyles(raw: unknown, base: StyleLib = {}, place: (id: string) => string = (id) => `opening_styles.${id}`): { styles: Record<string, OpeningStyle>; problems: string[] } {
+  const baseLib = base;
   const styles: Record<string, OpeningStyle> = {}, problems: string[] = [];
   if (raw === undefined || raw === null) return { styles, problems };
   if (!isObj(raw)) return { styles, problems: ['opening_styles: a mapping of a style id to its entry ({like, ...fields})'] };
   const state = new Map<string, OpeningStyle | null>();
   const build = (id: string, chain: string[]): OpeningStyle | null => {
     if (state.has(id)) return state.get(id)!;
-    const at = `opening_styles.${id}`;
+    const at = place(id);
+    const base0 = baseLib;
     const fail = (key: string, why: string): null => { problems.push(`${at}${key ? '.' + key : ''}: ${why}`); state.set(id, null); return null; };
     const e = raw[id];
     if (!isObj(e)) return fail('', 'a style is {like: <style>, ...overrides} or {kind: door|window, ...fields}');
@@ -184,13 +234,13 @@ export function resolveStyles(raw: unknown): { styles: Record<string, OpeningSty
       if (typeof like !== 'string' || !like.trim()) return fail('like', 'like is the id of the style to start from');
       if (chain.includes(like) || like === id) {
         const loop = [...chain.slice(Math.max(0, chain.indexOf(like))), id, like];
-        problems.push(`opening_styles.${loop[0]}.like: a cycle: ${loop.join(' → ')}`);   // at the first style of the ring
+        problems.push(`${place(loop[0])}.like: a cycle: ${loop.join(' → ')}`);   // at the first style of the ring
         state.set(id, null);
         return null;
       }
       if (Object.hasOwn(raw, like)) { const b = build(like, [...chain, id]); if (!b) { state.set(id, null); return null; } base = b; }
-      else base = OPENING_STYLES[like];
-      if (!base) return fail('like', `unknown style "${like}": use one of ${[...Object.keys(raw), ...Object.keys(OPENING_STYLES)].join(', ')}`);
+      else base = lookupStyle(like, base0);
+      if (!base) return fail('like', `unknown style "${like}": use one of ${[...new Set([...Object.keys(raw).filter((k) => !k.startsWith('@')), ...Object.keys(base0), ...Object.keys(OPENING_STYLES)])].join(', ')}`);
     }
     let kind: 'door' | 'window' | undefined = base?.kind;
     if (e.kind !== undefined) {
@@ -212,10 +262,14 @@ export function resolveStyles(raw: unknown): { styles: Record<string, OpeningSty
         continue;
       }
       if (!known.includes(k)) { problems.push(`${at}.${k}: not a ${kind} style key (${[...known, 'like', 'label'].join(', ')})`); ok = false; continue; }
-      if (v === null && (k === 'strip' || k === 'transom' || k === 'overhead')) { delete out[k]; continue; }
+      if (v === null && DROPPABLE.includes(k)) { delete out[k]; continue; }
       const r = fieldValue(k, v, `${at}.${k}`);
-      // an overhead's keys override the base style's one by one (like: up-and-over, overhead: {ribs: 0.3})
-      if (r.ok) out[k] = k === 'overhead' ? { sections: 4, windows: 0, ribs: 0, ...(out.overhead as object | undefined), ...(r.v as object) } : r.v; else { problems.push(r.why); ok = false; }
+      // an overhead's (a casing's, a sill board's, a threshold's) keys override the base style's one by one
+      // (like: up-and-over, overhead: {ribs: 0.3}; like: casement, casing: {outside: false})
+      const prev = isObj(out[k]) ? out[k] as object : {};
+      if (r.ok) out[k] = k === 'overhead' ? { sections: 4, windows: 0, ribs: 0, ...prev, ...(r.v as object) }
+        : MERGED.includes(k) && isObj(r.v) ? { ...prev, ...r.v } : r.v;
+      else { problems.push(r.why); ok = false; }
     }
     if (ok && kind === 'door' && out.overhead && ((out.bands as unknown[]).length || out.strip)) {
       problems.push(`${at}.overhead: a garage door has no bands or strip (set bands: [] and strip: null, or overhead: null)`);
@@ -232,6 +286,24 @@ export function resolveStyles(raw: unknown): { styles: Record<string, OpeningSty
   };
   for (const id of Object.keys(raw)) build(id, []);
   return { styles, problems };
+}
+
+/** An opening's own style (#222): `style: {like: <style>, ...keys}` (or `{kind, ...fields}`) on one door or window,
+ *  resolved like an `opening_styles` entry over the house's styles `local`; each problem starts with `at`. Its label
+ *  is the style it is like (or its own `label`). */
+export function resolveInlineStyle(e: unknown, at: string, local?: StyleLib): { style?: OpeningStyle; problems: string[] } {
+  const { styles, problems } = resolveStyles({ '@': e }, local ?? {}, () => at);
+  const st = styles['@'];
+  if (st && isObj(e) && e.label === undefined) st.label = typeof e.like === 'string' ? lookupStyle(e.like, local)?.label ?? e.like : st.kind;
+  return { style: st, problems };
+}
+
+/** An opening's `style:` as a short text: its id, or for one of its own the style it is like and the keys it changes. */
+export function styleText(v: unknown): string {
+  if (typeof v === 'string') return v;
+  if (!isObj(v)) return '';
+  const keys = Object.keys(v).filter((k) => k !== 'like' && k !== 'kind' && k !== 'label');
+  return `${typeof v.like === 'string' ? v.like : typeof v.kind === 'string' ? v.kind : 'own'}${keys.length ? ` + ${keys.join(', ')}` : ''}`;
 }
 
 const LEAF = 0.022, PANEL = 0.01, PANE = 0.004, BAR = 0.03, FIELD = 0.04;
@@ -361,7 +433,11 @@ export function windowBoxes(style: WindowStyle, a: number, b: number, sill: numb
   box(b - f, b, sill, head, 'frame');
   box(a + f, b - f, sill, sill + f, 'frame');
   box(a + f, b - f, head - f, head, 'frame');
-  out.push({ u0: a - 0.03, u1: b + 0.03, v0: -0.175, v1: 0.175, z0: sill - 0.03, z1: sill + 0.004, part: 'frame' });   // sill board
+  const sb = style.sill_board;
+  if (sb !== false) {   // the sill board (#222: its depth, overhang past the hole's sides and material are style keys)
+    const ov = sb?.overhang ?? 0.03, hd = sb?.depth === undefined ? 0.175 : sb.depth / 2;
+    out.push({ u0: a - ov, u1: b + ov, v0: -hd, v1: hd, z0: sill - 0.03, z1: sill + 0.004, part: sb?.material ? 'sill' : 'frame' });
+  }
   const fit = (n: number, span: number) => Math.max(1, Math.min(n, Math.floor((span + style.mullion) / (0.15 + style.mullion))));
   // a transom: a fixed light across the top (glass straight in the frame), a bar under it
   let top = head - f;

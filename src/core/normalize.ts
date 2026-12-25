@@ -22,7 +22,7 @@ import { paintProblem, type MaterialSpec } from '../geom/materials.ts';
 import { HOUSE_MODEL, MODEL_ID, type ModelSpec } from './model-spec.ts';
 import { parseModelSpec } from './model-spec-parse.ts';
 import { outlineOf, selfCrossing } from '../geom/opening-shapes.ts';
-import { resolveStyles, styleProblem, type StyleLib } from '../geom/opening-styles.ts';
+import { lookupStyle, resolveInlineStyle, resolveStyles, styleProblem, type OpeningStyle, type StyleLib } from '../geom/opening-styles.ts';
 import { balconyRailing, features, poolPads } from './site-features.ts';
 import { expandComponents } from './components.ts';
 import { kitchenProblem } from '../geom/furniture-built-in.ts';
@@ -314,7 +314,12 @@ export function uidOfObject(entryUid: string, name: string): string {
 
 type FloorDefaults = Defaults & Record<string, any>;
 
-function opening(o: any, ow: string, d: FloorDefaults, styles?: StyleLib): { kind: Opening['kind']; width: number; off: number } {
+/** The style id an opening's own style (#222: `style: {like, ...keys}`) is filed under in the house's styles: its src. */
+const INLINE_STYLE = new WeakMap<object, string>();
+/** An opening's style id: its `style:`, or the id its own style was filed under. */
+const styleIdOf = (o: Record<string, any>): string => (typeof o.style === 'string' ? o.style : INLINE_STYLE.get(o) ?? String(o.style));
+
+function opening(o: any, ow: string, d: FloorDefaults, styles?: StyleLib, src?: string): { kind: Opening['kind']; width: number; off: number } {
   if (!isObj(o)) throw new HouseError(`${ow}: an opening is a mapping ({type, offset, width ...})`);
   const kind = get(o, 'type', 'window');
   if (!['window', 'door', 'open'].includes(kind)) throw new HouseError(`${ow}: type must be window, door or open`);
@@ -323,6 +328,11 @@ function opening(o: any, ow: string, d: FloorDefaults, styles?: StyleLib): { kin
   if (o.style != null) {                                   // a style from the openings library (#357)
     const why = styleProblem(o.style, kind, has(o, 'shape') && o.shape !== null && o.shape !== 'rect', styles);
     if (why) throw new HouseError(`${ow}: ${why}`);
+    if (isObj(o.style) && styles && src) {            // its own style: filed in the house's styles under its src
+      const st = resolveInlineStyle(o.style, 'style', styles).style!;
+      (styles as Record<string, OpeningStyle>)[src] = st;
+      INLINE_STYLE.set(o, src);
+    }
   }
   return { kind, width, off: num(o.offset, `${ow} offset`) };
 }
@@ -409,17 +419,24 @@ function coveringSpec(o: Record<string, any>, ow: string, kind: Opening['kind'])
   return out;
 }
 
-function windowExtra(op: Opening, o: Record<string, any>, ow: string) {
+function windowExtra(op: Opening, o: Record<string, any>, ow: string, styles?: StyleLib) {
   const covering = coveringSpec(o, ow, op.kind);
   if (covering) op.covering = covering;
-  if (op.kind === 'door' && o.style != null) op.style = String(o.style);   // its transom is built with the wall
+  if (op.kind === 'door' && o.style != null) op.style = styleIdOf(o);   // its transom is built with the wall
+  if (o.style != null) styleDetail(op, lookupStyle(styleIdOf(o), styles));
   // a rectangular open passage may have a head: wall above it (#541)
   if (op.kind === 'open' && !has(o, 'shape') && has(o, 'head')) op.head = num(o.head, `${ow} head`);
   if (op.kind === 'door' && has(o, 'head')) op.head = num(o.head, `${ow} head`);   // its own head: the floor's is only the default (#533)
   if (op.kind !== 'window') return;
   for (const k of ['sill', 'head'] as const) if (has(o, k)) op[k] = num(o[k], `${ow} ${k}`);
   if (o.frame === false) op.frame = false;                 // the window itself is in an imported model
-  if (o.style != null) op.style = String(o.style);
+  if (o.style != null) op.style = styleIdOf(o);
+}
+
+/** What the plan draws of a style's trims (#222): a window's sill board, a door's threshold, when its style sets them. */
+function styleDetail(op: Opening, st: OpeningStyle | undefined) {
+  if (st?.kind === 'window' && op.kind === 'window' && st.sill_board) op.sill_board = { depth: st.sill_board.depth ?? 0.35, overhang: st.sill_board.overhang ?? 0.03 };
+  if (st?.kind === 'door' && op.kind === 'door' && st.threshold) op.threshold = { height: st.threshold.height ?? 0.02, ...(st.threshold.depth !== undefined ? { depth: st.threshold.depth } : {}) };
 }
 
 function doorCommon(dd: Record<string, any>, o: Record<string, any>, outer: boolean, width: number, d: FloorDefaults, ow: string, flId: string, i: number, j: number) {
@@ -436,7 +453,7 @@ function doorCommon(dd: Record<string, any>, o: Record<string, any>, outer: bool
     height: num(get(dd, 'height', has(o, 'head') && o.head !== null ? d.door_height - (d.head - num(o.head, `${ow} head`)) : d.door_height), `${ow} height`),
     open: num(get(dd, 'open', 0), `${ow} open`),
     src: `${flId}.walls[${i}].openings[${j}]`,
-    ...(o.style != null ? { style: String(o.style) } : {}),
+    ...(o.style != null ? { style: styleIdOf(o) } : {}),
   };
 }
 
@@ -539,7 +556,7 @@ function wall(w0: unknown, i: number, flId: string, d: FloorDefaults, styles?: S
   const doors: Door[] = [];
   openings(w, where).forEach((o: any, j: number) => {
     const ow = `${where}, opening ${j + 1}`;
-    const { kind, width: w0, off } = opening(o, ow, d, styles);
+    const { kind, width: w0, off } = opening(o, ow, d, styles, `${flId}.walls[${i}].openings[${j}]`);
     const sh = shapeSpec(o, ow, kind);
     const width = sh?.points ? Math.max(...sh.points.map((p) => p[0])) : w0;
     const lo = sign > 0 ? a[axis] + off : a[axis] - off - width;
@@ -549,7 +566,7 @@ function wall(w0: unknown, i: number, flId: string, d: FloorDefaults, styles?: S
       throw new HouseError(`${ow}: does not fit in the wall (offset ${off.toFixed(2)} + width ${width.toFixed(2)} > length ${length.toFixed(2)})`);
     }
     const op: Opening = { a: round(lo, 4), b: round(hi, 4), kind };
-    windowExtra(op, o, ow);
+    windowExtra(op, o, ow, styles);
     if (sh) applyShape(op, sh, o, (p) => (sign > 0 ? a[axis] + off + p : a[axis] - off - p), d, ow);
     ops.push(op);
     if (kind === 'door' && truthy(get(o, 'leaf', true))) {
@@ -637,7 +654,7 @@ function diagonalWall(w: Record<string, any>, i: number, flId: string, d: FloorD
   const doors: Door[] = [];
   openings(w, where).forEach((o: any, j: number) => {
     const ow = `${where}, opening ${j + 1}`;
-    const { kind, width: w0, off } = opening(o, ow, d, styles);
+    const { kind, width: w0, off } = opening(o, ow, d, styles, `${flId}.walls[${i}].openings[${j}]`);
     const sh = shapeSpec(o, ow, kind);
     const width = sh?.points ? Math.max(...sh.points.map((p) => p[0])) : w0;
     const lo = off;
@@ -646,7 +663,7 @@ function diagonalWall(w: Record<string, any>, i: number, flId: string, d: FloorD
       throw new HouseError(`${ow}: does not fit in the wall (offset ${lo.toFixed(2)} + width ${width.toFixed(2)} > length ${along.toFixed(2)}${arc ? ' along its arc' : ''})`);
     }
     const op: Opening = { a: round(lo, 4), b: round(hi, 4), kind };
-    windowExtra(op, o, ow);
+    windowExtra(op, o, ow, styles);
     if (sh) applyShape(op, sh, o, (p) => off + p, d, ow);
     ops.push(op);
     if (kind === 'door' && truthy(get(o, 'leaf', true))) {
@@ -1237,7 +1254,7 @@ export function normalize(raw: unknown, opts: NormalizeOptions = {}): House {
       facade,
       facade_from: fl.facade_from !== undefined && fl.facade_from !== null ? num(fl.facade_from, `floor ${id} facade_from`) : null,
       walls: built.map((b: [Wall, Door[]]) => b[0]),
-      doors: built.flatMap((b: [Wall, Door[]]) => b[1]),
+      doors: built.flatMap((b: [Wall, Door[]]) => b[1]).map((d: Door) => d.style && (() => { const st = lookupStyle(d.style!, localStyles); return st?.kind === 'door' && st.overhead; })() ? { ...d, overhead: true as const } : d),
       rooms: (Array.isArray(fl.rooms) ? fl.rooms : []).map((r: unknown, i: number) => roomArcs(room(r, i, id), built.map((b: [Wall, Door[]]) => b[0]))),
       stairs: (Array.isArray(fl.stairs) ? fl.stairs : []).map((s: unknown, i: number) => stair(s, i, id)),
       ...(Array.isArray(fl.balconies) && fl.balconies.length ? { balconies: fl.balconies.map((b: unknown, i: number) => balcony(b, i, id)) } : {}),

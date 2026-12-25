@@ -35,6 +35,7 @@
     "test:units": "bun test/browser/units.ts",
     "test:inspector-layout": "bun test/browser/inspector-layout.ts",
     "test:inherited": "bun test/browser/inherited.ts",
+    "test:components": "bun test/browser/components.ts",
     "test:copy-values": "bun test/browser/copy-values.ts",
     "test:canvas-keys": "bun test/browser/canvas-keys.ts",
     "test:context-menu": "bun test/browser/context-menu.ts",

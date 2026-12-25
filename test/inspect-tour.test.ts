@@ -208,3 +208,28 @@ floors:
   expect(clips(text(0.45))).toEqual([]);          // on a shelf inside the unit
   expect(clips(text(0)).length).toBe(1);          // on the floor inside it: really clipping
 });
+
+test('a roof without `floor:` sits on the house top floor even with a detached building listed after (#550)', () => {
+  const text = `house: Roof default
+site: {grade: 0, plot: [-6, -6, 20, 12], ground: grass, roofs: [{name: Roof, type: flat, pitch: 0}]}
+floors:
+  - id: ground
+    z: 0
+    height: 3.0
+    walls: [{from: [0, 0], to: [8, 0], outer: true}, {from: [8, 0], to: [8, 6], outer: true}, {from: [8, 6], to: [0, 6], outer: true}, {from: [0, 6], to: [0, 0], outer: true}]
+    rooms: [{key: hall, name: Hall, rects: [[0, 0, 8, 6]], floor: wood_floor}]
+  - id: upper
+    z: 3.2
+    height: 2.6
+    walls: [{from: [0, 0], to: [8, 0], outer: true}, {from: [8, 0], to: [8, 6], outer: true}, {from: [8, 6], to: [0, 6], outer: true}, {from: [0, 6], to: [0, 0], outer: true}]
+    rooms: [{key: loft, name: Loft, rects: [[0, 0, 8, 6]], floor: wood_floor}]
+  - id: shed
+    building: Shed
+    z: 0
+    height: 2.4
+    walls: [{from: [12, 0], to: [16, 0], outer: true}, {from: [16, 0], to: [16, 4], outer: true}, {from: [16, 4], to: [12, 4], outer: true}, {from: [12, 4], to: [12, 0], outer: true}]
+    rooms: [{key: shedroom, name: Shed, rects: [[12, 0, 16, 4]], floor: concrete}]
+`;
+  const r = inspectHouse(load('x.yaml', text));
+  expect(r.findings.filter(f => f.detector === 'surfaces' && /Loft is open to the sky/.test(f.reason))).toEqual([]);
+});

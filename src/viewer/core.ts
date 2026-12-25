@@ -1481,7 +1481,7 @@ export class HouseCore {
     this._glow = {};            // entity -> its glowing materials (a lamp can have fittings in several places)
     this._hits = [];            // meshes that can be tapped
     model.traverse((o) => {
-      if (o.userData.floor) this._floors[o.userData.floor] = { node: o, z: o.userData.floor_z || 0, lift: 0, liftTo: 0 };
+      if (o.userData.floor) this._floors[o.userData.floor] = { node: o, z: o.userData.floor_z || 0, lift: 0, liftTo: 0, building: !!o.userData.building };
       if (o.isMesh) {
         o.castShadow = o.receiveShadow = true;
         for (const m of Array.isArray(o.material) ? o.material : [o.material]) {
@@ -1495,7 +1495,7 @@ export class HouseCore {
       }
     });
     // the base floor: the lowest one at or above the garden (z ≥ 0), else the lowest
-    const ks = this._explodeOrder(), up = ks.filter((k) => this._floors[k].z >= -0.05);
+    const ks = this._explodeOrder(), up = ks.filter((k) => this._floors[k].z >= -0.05 && !this._floors[k].building);
     this._base = up[0] || ks[0];
     // The lamps cast no shadows (too slow for many lights), so indoor light would spill onto the
     // ground outside. After dark the ground plate therefore uses a material lamps don't affect.
@@ -6136,7 +6136,7 @@ void main() {
     // furniture's parts above the cut, and ceilings. The other views show one floor, cut.
     // Övervåning stands on the ground floor (shown whole below it, with the garden round it)
     const under = this._under(this._floor);
-    for (const [k, f] of Object.entries(this._floors)) f.node.visible = full || this._floor === 'all' || this._vf(this._floor) === k || k === under;
+    for (const [k, f] of Object.entries(this._floors)) f.node.visible = full || this._floor === 'all' || this._vf(this._floor) === k || k === under || f.building;   // a detached building stands in the garden in every view (its footprint is cut out of the lawn)
     // The walls' cut faces (the top of each part below the cut) lie inside the wall while the part above
     // stands on them. In first person they are seen edge on from eye height and their dark edge shows
     // through the wall as a dotted line, so there they are hidden (by material: taps and walking still see them).

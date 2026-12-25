@@ -1,7 +1,7 @@
 import type { Door, Floor, P2, Side } from '../core/spec.ts';
 import { INK, PAPER, WEIGHT } from './plan-style.ts';
 import { butted } from '../geom/butt.ts';
-import { wallParts } from '../geom/plan-walls.ts';
+import { overheadDoorSvg, wallParts } from '../geom/plan-walls.ts';
 
 export { wallParts, diagonalJoin } from '../geom/plan-walls.ts';
 
@@ -26,5 +26,5 @@ export function wallSvg(f: Floor): string {
   // solid blocks (#87) are drawn filled like a wall's cut
   const blocks = (f.blocks ?? []).map(b => `<path data-src="${b.src}" d="M${b.points.map(p => `${n(p[0])} ${n(p[1])}`).join('L')}Z"/>`).join('');
   return `<g class="plan-walls" fill="${INK}" stroke="none">${butted(f.walls).map(w => wallParts(w,f)).join('')}${blocks}</g>` +
-    f.doors.map(swingSvg).join('');
+    f.doors.map(d => d.overhead ? overheadDoorSvg(d) : swingSvg(d)).join('');
 }

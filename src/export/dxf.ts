@@ -6,7 +6,7 @@
 
 import type { Floor, House, Wall } from '../core/spec.ts';
 import { butted } from '../geom/butt.ts';
-import { wallSpan } from '../geom/plan-walls.ts';
+import { overheadDoorPlan, wallSpan } from '../geom/plan-walls.ts';
 import { arcFrame, arcPoint } from '../geom/arc.ts';
 import { planDimensions, planOpenings, type DimChain } from '../core/auto-dims.ts';
 import { wallLinesFromWalls, type P } from '../app/snap.ts';
@@ -141,6 +141,12 @@ function floorPlan(W: Writer, house: House, f: Floor, on: Set<DrawingLayer>, uni
     }
     for (const b of f.blocks ?? []) W.poly('WALLS', b.points as P[]);
     for (const d of f.doors) {            // the swing, as plan-walls draws it: leaf open at its angle, and the arc the free end sweeps
+      if (d.overhead) {                   // an overhead door: the closed leaf and the raised leaf's track (#552)
+        const o = overheadDoorPlan(d);
+        W.line('DOORS', o.leaf[0], o.leaf[1]);
+        W.poly('DOORS', o.track);
+        continue;
+      }
       const [x, y] = d.hinge, [u, v] = d.free, [nx, ny] = d.opens_vec ?? ({ n: [0, 1], s: [0, -1], e: [1, 0], w: [-1, 0] } as const)[d.opens];
       const dx = u - x, dy = v - y, sign = dx * ny - dy * nx > 0 ? 1 : -1, ang = Math.min(180, Math.abs(d.swing)) * Math.PI / 180;
       const r = Math.hypot(dx, dy), a0 = Math.atan2(dy, dx), a1 = a0 + sign * ang;

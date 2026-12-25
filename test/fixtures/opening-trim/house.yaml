@@ -1,0 +1,43 @@
+# yaml-language-server: $schema=../../../schema/house.schema.json
+# Frames, casings, sill boards and thresholds as door and window style keys, and styles of an opening's own (#222).
+# A made-up one-room box, 10 × 4 m: its south wall has a plain casement window, a window style of the house with a
+# deep stone sill and no outside casing, a window with a style of its own (like that one, dark frame, wide casings),
+# and a door with a threshold and a wide oak lining. Public fixture; no real house.
+house: Opening trim
+
+defaults:
+  outer_wall: 0.3
+  wall: 0.12
+
+opening_styles:
+  stone_sill:
+    like: casement
+    sill_board: {depth: 0.5, overhang: 0.08, material: stone}
+    casing: {outside: false}
+  oak_door:
+    like: panel
+    frame: 0.05
+    frame_material: oak
+    casing: {width: 0.1, material: oak}
+    threshold: {height: 0.03, material: oak}
+
+floors:
+  - id: ground
+    name: Ground floor
+    z: 0
+    height: 2.5
+    facade: render
+    walls:
+      - from: [0, 0]
+        to: [10, 0]
+        outer: true
+        openings:
+          - {type: window, offset: 0.8, width: 1.2, style: casement}
+          - {type: window, offset: 3.0, width: 1.2, style: stone_sill}
+          - {type: window, offset: 5.2, width: 1.2, style: {like: stone_sill, frame_material: "#2f3437", casing: {width: 0.12}}}
+          - {type: door, offset: 7.6, width: 0.9, style: oak_door, door: {name: Front, opens: n}}
+      - {from: [10, 0], to: [10, 4], outer: true}
+      - {from: [10, 4], to: [0, 4], outer: true}
+      - {from: [0, 4], to: [0, 0], outer: true}
+    rooms:
+      - {key: hall, name: Hall, rects: [[0, 0, 10, 4]]}
