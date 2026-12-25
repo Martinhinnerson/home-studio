@@ -24,10 +24,11 @@
 // Conjugate gradients, preconditioned by one multigrid V-cycle (Gauss-Seidel smoothing, bilinear transfer,
 // Galerkin coarse levels, an exact solve on the coarsest), converge in a few tens of steps. Deterministic: no
 // randomness, a fixed order everywhere.
-import type { P2, Site, Terrain } from '../core/spec.ts';
+import type { P2, Site, Terrain, TerrainSculpt } from '../core/spec.ts';
 import { fillet } from './site-shape.ts';
 import { retainAt } from '../core/site-features.ts';
 import { onGradedPath, pathSprings } from './path-profile.ts';
+import { sculptedHeights } from './terrain-sculpt.ts';
 
 /** The solved ground: absolute heights (site.grade + terrain), row-major, h[j*nx+i] at (x0+i*step, y0+j*step).
  *  It covers site.plot (its last row and column may lie up to a step past the plot's north and east edges).
@@ -45,7 +46,7 @@ const sideAt = (s: Breakline, u: number, left: boolean) => {
 const TAPER = 1, TAPER_PIECES = 4;
 
 /** The retaining walls' centre lines as breaklines (heights above grade), in file order. */
-function walls(site: Site): Breakline[][] {
+export function walls(site: Site): Breakline[][] {
   const out: Breakline[][] = [];
   for (const f of site.features ?? []) {
     const r = f.type === 'wall' ? f.retain : null;
@@ -95,8 +96,43 @@ function walls(site: Site): Breakline[][] {
   return out;
 }
 
-/** The ground over site.plot, or null when there is no terrain (or it has no controls): flat at site.grade. */
+/** The ground over site.plot, or null when there is no terrain (or it has no controls): flat at site.grade.
+ *  The brushes' offsets (#246) are added to the surface the controls make, which is solved (and cached) apart,
+ *  so a stroke shows without solving again. */
 export function solveTerrain(site: Site): TerrainGrid | null {
+  const sculpt = site.terrain?.sculpt;
+  if (!sculpt) return solveControls(site);
+  const base = solveControls(site) ?? flatGrid(site);
+  let by = sculpted.get(base);
+  if (!by) sculpted.set(base, (by = new Map()));
+  let said = saidSculpt.get(sculpt);                  // read once per house: the build asks for the ground many times
+  if (said === undefined) saidSculpt.set(sculpt, (said = JSON.stringify(sculpt)));
+  const key = said + JSON.stringify(site.features?.filter((f) => f.type === 'wall' || f.profile) ?? []);
+  let out = by.get(key);
+  if (!out) {
+    by.set(key, (out = { ...base, h: sculptedHeights(site, base, walls(site).flat()) }));
+    if (by.size > 4) by.delete(by.keys().next().value!);
+  }
+  return out;
+}
+const sculpted = new WeakMap<TerrainGrid, Map<string, TerrainGrid>>();
+const saidSculpt = new WeakMap<TerrainSculpt, string>();
+
+/** A level grid at site.grade over the plot, for a terrain that is only sculpted. */
+function flatGrid(site: Site): TerrainGrid {
+  const [x0, y0, x1, y1] = site.plot, step = site.terrain!.step;
+  const nx = Math.max(3, Math.ceil((x1 - x0) / step - 1e-9) + 1), ny = Math.max(3, Math.ceil((y1 - y0) / step - 1e-9) + 1);
+  const key = JSON.stringify([site.plot, site.grade, step]);
+  let g = cache.get(key);
+  if (!g) {
+    cache.set(key, (g = { x0, y0, step, nx, ny, h: new Float32Array(nx * ny).fill(site.grade) }));
+    if (cache.size > 8) cache.delete(cache.keys().next().value!);
+  }
+  return g;
+}
+
+/** The surface the controls make (corners, spot heights, lines, pads, walls, graded paths), without sculpting. */
+export function solveControls(site: Site): TerrainGrid | null {
   const t = site.terrain;
   const ws = t ? walls(site) : [];
   let ps = t ? pathSprings(site.features, t.step / 2) : [];   // graded paths and driveways (#249)

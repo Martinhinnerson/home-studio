@@ -1,6 +1,6 @@
 // site.terrain (#151, docs/terrain-plan.md): reads and checks the terrain's controls (plot corners, spot heights,
 // contour lines and flat pads). Heights are above site.grade. src/geom/terrain.ts solves the surface from them.
-import type { P2, Rect, Terrain, TerrainLine, TerrainPoint } from './spec.ts';
+import type { P2, Rect, Terrain, TerrainLine, TerrainPoint, TerrainSculpt } from './spec.ts';
 import { slug } from './normalize.ts';
 import { selfCrossing } from '../geom/opening-shapes.ts';
 
@@ -8,12 +8,19 @@ type Fail = (message: string) => never;
 const isObj = (v: unknown): v is Record<string, any> => !!v && typeof v === 'object' && !Array.isArray(v);
 const isNum = (v: unknown): v is number => typeof v === 'number' && Number.isFinite(v);
 
-export const TERRAIN_KEYS = ['corners', 'points', 'lines', 'step', 'tension'];
+export const TERRAIN_KEYS = ['corners', 'points', 'lines', 'step', 'tension', 'sculpt'];
+export const TERRAIN_SCULPT_KEYS = ['cell', 'rows'];
+export const TERRAIN_SCULPT_ROW_KEYS = ['y', 'x', 'h'];
 export const TERRAIN_POINT_KEYS = ['name', 'id', 'at', 'h', 'source'];
 export const TERRAIN_LINE_KEYS = ['name', 'id', 'points', 'h', 'closed', 'flat', 'source'];
 export const TERRAIN_DEFAULTS = { step: 0.5, tension: 0.35 } as const;
 /** The finest and coarsest grid spacing, and the most grid nodes a terrain may have (a 300 x 300 m plot at 0.5 m). */
-export const TERRAIN_LIMITS = { step: [0.1, 5], nodes: 400_000 } as const;
+export const TERRAIN_LIMITS = {
+  step: [0.1, 5], nodes: 400_000,
+  /** Sculpting (#246): the largest offset either way (m), the brush's radius (m), a raise or lower stroke's
+   *  height (m), the points of one stroke, and the grid's largest size over the plot when the brush picks it. */
+  sculpt: 20, radius: [0.25, 100], raise: 5, path: 2000, sculptNodes: 40_000,
+} as const;
 const EPS = 1e-6;
 
 const inside = (p: P2, r: Rect) => p[0] >= r[0] - EPS && p[0] <= r[2] + EPS && p[1] >= r[1] - EPS && p[1] <= r[3] + EPS;
@@ -159,5 +166,41 @@ export function terrain(v: unknown, plot: Rect, fail: Fail, warn: (m: string) =>
       warn(`${lines[a].src} (${lines[a].name}, ${lines[a].h} m) and ${lines[b].src} (${lines[b].name}, ${lines[b].h} m) cross at different heights; the ground steps there`);
     }
   }
-  return { corners, points, lines, step, tension };
+  const sculpt = sculptOf(t.sculpt, plot, fail);
+  return { corners, points, lines, step, tension, ...(sculpt ? { sculpt } : {}) };
+}
+
+/** site.terrain.sculpt, normalized (null: none). */
+function sculptOf(v: unknown, plot: Rect, fail: Fail): TerrainSculpt | null {
+  if (v === undefined || v === null) return null;
+  if (!isObj(v)) fail('site.terrain.sculpt: a mapping {cell, rows}');
+  const s = v as Record<string, any>;
+  for (const k of Object.keys(s)) if (!TERRAIN_SCULPT_KEYS.includes(k)) fail(`site.terrain.sculpt: '${k}' is not a key of it (${TERRAIN_SCULPT_KEYS.join(', ')})`);
+  const [lo, hi] = TERRAIN_LIMITS.step;
+  if (!isNum(s.cell) || s.cell < lo || s.cell > hi) fail(`site.terrain.sculpt.cell: the offsets' spacing, ${lo} to ${hi} m`);
+  const cell = s.cell as number;
+  const nodes = (Math.ceil((plot[2] - plot[0]) / cell) + 1) * (Math.ceil((plot[3] - plot[1]) / cell) + 1);
+  if (nodes > TERRAIN_LIMITS.nodes) fail(`site.terrain.sculpt.cell: ${cell} m makes ${nodes} nodes over the plot, more than ${TERRAIN_LIMITS.nodes}`);
+  if (s.rows !== undefined && s.rows !== null && !Array.isArray(s.rows)) fail('site.terrain.sculpt.rows: a list of {y, x, h}');
+  const index = (x: unknown, f: string) => {
+    const k = isNum(x) ? Math.round(x / cell) : NaN;
+    if (!isNum(x) || Math.abs(k * cell - x) > 1e-3 || Math.abs(k) > 1e6) fail(`${f}: metres, a whole number of cells (${cell} m)`);
+    return k;
+  };
+  const seen = new Set<number>();
+  let total = 0;
+  const rows = ((s.rows ?? []) as unknown[]).map((e, n) => {
+    const src = `site.terrain.sculpt.rows[${n}]`;
+    if (!isObj(e)) fail(`${src}: a row is {y, x, h}`);
+    const r = e as Record<string, any>;
+    for (const k of Object.keys(r)) if (!TERRAIN_SCULPT_ROW_KEYS.includes(k)) fail(`${src}: '${k}' is not a key of a row (${TERRAIN_SCULPT_ROW_KEYS.join(', ')})`);
+    const j = index(r.y, `${src}.y`), i = index(r.x, `${src}.x`);
+    if (seen.has(j)) fail(`${src}: the row y ${r.y} is given twice`);
+    seen.add(j);
+    if (!Array.isArray(r.h) || !r.h.every((x: unknown) => isNum(x) && Math.abs(x) <= TERRAIN_LIMITS.sculpt)) fail(`${src}.h: height offsets in metres, at most ${TERRAIN_LIMITS.sculpt} either way`);
+    total += r.h.length;
+    if (total > TERRAIN_LIMITS.nodes) fail(`site.terrain.sculpt: more than ${TERRAIN_LIMITS.nodes} heights`);
+    return { i, j, h: (r.h as number[]).map(Number) };
+  });
+  return rows.length ? { cell, rows } : null;
 }

@@ -65,7 +65,7 @@ The owner's request: model terrain more advanced (slopes, terrain lines) and let
 - The YAML file stays the source of truth, and the terrain is a few readable entries: spot heights and contour lines, never a stored grid.
 - A house without `site.terrain` builds exactly as today, byte for byte. Terrain is opt-in.
 - Every edit is a command with one undo step, and the CLI `edit` takes the same commands.
-- Keep it simple: no sculpting brushes, no earthwork maths, no automatic foundations.
+- Keep it simple: no earthwork maths, no automatic foundations. Sculpting brushes were added later (#246): a grid of offsets on top of the controls, docs/format.md, Sculpting.
 
 ### How terrain is stored
 

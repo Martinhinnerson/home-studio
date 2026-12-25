@@ -114,6 +114,11 @@ export function terrainOverview(el: HTMLElement, ed: Editor): void {
     flat.onclick = () => run(ed, { op: 'terrain.set', corners: null });
     sec.append(flat);
   }
+  if (raw?.sculpt) {
+    const clear = h('button', { id: 'terrain-unsculpt', title: t('Take away what the brushes added to the ground') }, t('Remove sculpting')) as HTMLButtonElement;
+    clear.onclick = () => run(ed, { op: 'terrain.set', sculpt: null });
+    sec.append(clear);
+  }
   // the controls
   const ground = site.terrain;
   const controls = [...(ground?.points ?? []).map((c, i) => ({ src: `site.terrain.points[${i}]`, name: c.name, what: 'point', h: c.h })),

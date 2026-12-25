@@ -818,14 +818,15 @@ export class Viewport {
     return hit ? [hit.x, -hit.z] : null;
   }
 
-  /** Pointer on the Site's ground. A cutout or hidden mesh uses the continuous terrain instead. */
-  sitePoint(ev: { clientX: number; clientY: number }, site?: Site): [number, number] | null {
+  /** Pointer on the Site's ground. A cutout or hidden mesh uses the continuous terrain instead, and so does
+   *  `solved`: the ground `site` says, whatever is drawn now (a brush stroke in progress, #246). */
+  sitePoint(ev: { clientX: number; clientY: number }, site?: Site, solved = false): [number, number] | null {
     const grade = site?.grade ?? this.floorZ();
     const grid = site?.terrain && solveTerrain(site);
     if (this.mode === 'plan' || !grid) return this.floorPoint(ev, grade);
 
     this.raycaster.setFromCamera(this.ndc(ev), this.camera);
-    const ground = this.objectsWhere(x => x.role === 'ground').filter(visible);
+    const ground = solved ? [] : this.objectsWhere(x => x.role === 'ground').filter(visible);
     const hit = this.raycaster.intersectObjects(ground, false).find(h => h.face && h.face.normal.z > 0);
     if (hit) return [hit.point.x, -hit.point.z];
 

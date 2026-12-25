@@ -1,5 +1,5 @@
-// Terrain as commands (#151, docs/terrain-plan.md): terrain.set, terrain.point.add/set/delete and
-// terrain.line.add/set/delete on site.terrain (src/core/terrain.ts reads it, src/geom/terrain.ts solves it).
+// Terrain as commands (#151, docs/terrain-plan.md): terrain.set, terrain.point.add/set/delete,
+// terrain.line.add/set/delete and terrain.sculpt (the brushes, #246) on site.terrain (src/core/terrain.ts reads it, src/geom/terrain.ts solves it).
 // Heights are above site.grade. Identity: a control is its uid (site:terrain:<name>, or its id), its name,
 // "site.terrain.points[i]" / "site.terrain.lines[i]" or an alias.
 import type { HouseDocument } from '../document.ts';
@@ -8,6 +8,8 @@ import type { Terrain } from '../spec.ts';
 import { OpError } from '../edit-ops.ts';
 import { TERRAIN_DEFAULTS, TERRAIN_LIMITS } from '../terrain.ts';
 import { evalLength } from '../length-expr.ts';
+import { groundAt, solveControls, solveTerrain, walls } from '../../geom/terrain.ts';
+import { applyStroke, BRUSH_DEFAULTS, BRUSHES, offsetsOf, pinMask, rowsOf, sculptCell, type Brush } from '../../geom/terrain-sculpt.ts';
 
 export type TerrainCommand = { op: string; [k: string]: unknown };
 export type TerrainTarget = { kind: 'terrain.point' | 'terrain.line'; i: number };
@@ -19,13 +21,14 @@ const fail = (message: string, field?: string): never => { throw new OpError(mes
 const r3 = (v: number) => Math.round(v * 1000) / 1000 + 0;
 const isObj = (v: unknown): v is Record<string, any> => !!v && typeof v === 'object' && !Array.isArray(v);
 
-export const TERRAIN_SET_FIELDS = ['corners', 'step', 'tension'];
+export const TERRAIN_SET_FIELDS = ['corners', 'step', 'tension', 'sculpt'];
+export const TERRAIN_SCULPT_FIELDS = ['brush', 'points', 'radius', 'strength', 'falloff', 'height'];
 export const TERRAIN_POINT_FIELDS = ['name', 'id', 'at', 'h', 'source'];
 export const TERRAIN_LINE_FIELDS = ['name', 'id', 'points', 'h', 'closed', 'flat', 'source'];
 
 export const TERRAIN_COMMANDS = [
   { op: 'terrain.set', fields: TERRAIN_SET_FIELDS,
-    summary: `shape the ground over the plot: corners [sw, se, ne, nw] (heights above the garden's level at the plot's corners: a plain slope), step (the grid's spacing, ${TERRAIN_LIMITS.step[0]} to ${TERRAIN_LIMITS.step[1]} m, ${TERRAIN_DEFAULTS.step}), tension (0 smoothest .. 1 tight, ${TERRAIN_DEFAULTS.tension}); null removes a key, and a terrain left with nothing is removed (flat ground)`,
+    summary: `shape the ground over the plot: corners [sw, se, ne, nw] (heights above the garden's level at the plot's corners: a plain slope), step (the grid's spacing, ${TERRAIN_LIMITS.step[0]} to ${TERRAIN_LIMITS.step[1]} m, ${TERRAIN_DEFAULTS.step}), tension (0 smoothest .. 1 tight, ${TERRAIN_DEFAULTS.tension}); sculpt: null takes the brushes' work away; null removes a key, and a terrain left with nothing is removed (flat ground)`,
     example: '{"op":"terrain.set","corners":[0,0,-1.2,-1.2]}' },
   { op: 'terrain.point.add', fields: TERRAIN_POINT_FIELDS,
     summary: 'add a spot height: at [x, y] inside the plot, h (metres above the garden\'s level), name, id. Alias names it',
@@ -43,6 +46,9 @@ export const TERRAIN_COMMANDS = [
   { op: 'terrain.set-height', fields: ['handle', 'z', 'expression'],
     summary: 'move a spot height or contour line vertically (a profile handle: its uid or name): z is its new absolute height in metres, expression a relative one such as "+30 cm" (one undo)',
     example: '{"op":"terrain.set-height","handle":"Knoll","expression":"+30 cm"}' },
+  { op: 'terrain.sculpt', fields: TERRAIN_SCULPT_FIELDS,
+    summary: `one brush stroke on the ground: brush ${BRUSHES.join(', ')}; points, the path of one or more [x, y] inside the plot; radius (${TERRAIN_LIMITS.radius[0]} to ${TERRAIN_LIMITS.radius[1]} m, ${BRUSH_DEFAULTS.radius}); strength (raise and lower: the metres at the centre, ${BRUSH_DEFAULTS.raise}; smooth and flatten: 0 to 1, ${BRUSH_DEFAULTS.blend}); falloff (the share of the radius that fades out, 0 to 1, ${BRUSH_DEFAULTS.falloff}); height (flatten only: the height above the garden's level to go to; default the ground at the first point). The ground at spot heights, contour lines, pads, walls and graded paths stays where it is (docs/format.md, Sculpting)`,
+    example: '{"op":"terrain.sculpt","brush":"raise","points":[[10,9],[12,10]],"radius":3,"strength":0.4}' },
   { op: 'terrain.line.delete', fields: ['line'], summary: 'delete a contour line', example: '{"op":"terrain.line.delete","line":"Bank top"}' },
 ];
 
@@ -160,6 +166,7 @@ function setTerrain(doc: HouseDocument, c: TerrainCommand, len: Len): Record<str
   for (const k of keys) {
     const v = c[k];
     if (v === null) { out[k] = null; continue; }
+    if (k === 'sculpt') fail('sculpt: null takes the sculpting away; terrain.sculpt adds to it', k);
     if (k === 'corners') {
       if (!Array.isArray(v) || v.length !== 4) fail('corners is four heights [sw, se, ne, nw]: metres above the garden\'s level at the plot\'s corners', k);
       out[k] = (v as unknown[]).map((x) => r3(len(x, k, true)));
@@ -181,6 +188,57 @@ function setTerrain(doc: HouseDocument, c: TerrainCommand, len: Len): Record<str
   tidy(doc);
   const t = normalized(doc, keys[0]);
   return { fields: out, terrain: t ? { corners: t.corners, step: t.step, tension: t.tension, points: t.points.length, lines: t.lines.filter((l) => !l.derived).length } : null };
+}
+
+/** terrain.sculpt: one stroke, merged into the offsets the earlier ones left. */
+function sculpt(doc: HouseDocument, c: TerrainCommand, len: Len): Record<string, unknown> {
+  const brush = c.brush as Brush;
+  if (!BRUSHES.includes(brush)) fail(`brush is one of ${BRUSHES.join(', ')}`, 'brush');
+  let house;
+  try { house = normalize(doc.raw()); } catch (e) { return fail((e as Error).message, 'points'); }
+  const [x0, y0, x1, y1] = house.site.plot;
+  if (!Array.isArray(c.points) || !c.points.length || c.points.length > TERRAIN_LIMITS.path) fail(`points is the stroke's path: 1 to ${TERRAIN_LIMITS.path} [x, y] inside the plot`, 'points');
+  const points = (c.points as unknown[]).map((p) => {
+    const q = point(p, 'points', len);
+    if (q[0] < x0 - 1e-6 || q[0] > x1 + 1e-6 || q[1] < y0 - 1e-6 || q[1] > y1 + 1e-6) fail(`points [${q[0]}, ${q[1]}] is outside the plot [${house.site.plot.join(', ')}]`, 'points');
+    return q;
+  });
+  const [rmin, rmax] = TERRAIN_LIMITS.radius;
+  const radius = c.radius === undefined ? BRUSH_DEFAULTS.radius : r3(len(c.radius, 'radius'));
+  if (!(radius >= rmin && radius <= rmax)) fail(`radius is the brush's, ${rmin} to ${rmax} m`, 'radius');
+  const metres = brush === 'raise' || brush === 'lower';
+  const strength = c.strength === undefined ? (metres ? BRUSH_DEFAULTS.raise : BRUSH_DEFAULTS.blend) : metres ? r3(len(c.strength, 'strength')) : c.strength as number;
+  const most = metres ? TERRAIN_LIMITS.raise : 1;
+  if (!(typeof strength === 'number' && strength > 0 && strength <= most)) fail(metres ? `strength is the metres a stroke ${brush}s the ground, above 0 to ${most}` : 'strength is how far a stroke goes, above 0 to 1', 'strength');
+  const falloff = c.falloff === undefined ? BRUSH_DEFAULTS.falloff : c.falloff as number;
+  if (!(typeof falloff === 'number' && falloff >= 0 && falloff <= 1)) fail('falloff is a number from 0 (a hard edge) to 1 (soft from the centre)', 'falloff');
+  if (c.height !== undefined && brush !== 'flatten') fail('height goes with the flatten brush only', 'height');
+
+  const had = house.site.terrain?.sculpt;
+  const site = { ...house.site, terrain: house.site.terrain ?? { corners: null, points: [], lines: [], step: TERRAIN_DEFAULTS.step, tension: TERRAIN_DEFAULTS.tension } };
+  const cell = had?.cell ?? sculptCell(site);
+  const base = solveControls(site);
+  const ground = (x: number, y: number) => (base ? groundAt(base, x, y) - site.grade : 0);
+  const mask = pinMask(site, walls(site).flat());
+  const offsets = offsetsOf(had);
+  let height: number | undefined;
+  if (brush === 'flatten') {
+    const whole = solveTerrain(site);
+    height = c.height === undefined ? r3(whole ? groundAt(whole, points[0][0], points[0][1]) - site.grade : 0) : r3(len(c.height, 'height', true));
+    if (Math.abs(height) > 1000) fail('height is metres above the garden\'s level', 'height');
+  }
+  const nodes = applyStroke(site, offsets, cell, { brush, points, radius, strength, falloff, height }, ground, mask);
+  if (nodes) writeSculpt(doc, offsets, cell, !!had);
+  return { brush, nodes, radius, strength, ...(height === undefined ? {} : { height }) };
+}
+
+function writeSculpt(doc: HouseDocument, offsets: ReturnType<typeof offsetsOf>, cell: number, had: boolean): void {
+  const rows = rowsOf(offsets, cell);
+  if (!rows.length) { if (had) doc.remove(['site', 'terrain', 'sculpt']); tidy(doc); return; }
+  ensure(doc);
+  if (had && Array.isArray(terrainOf(doc.raw())!.sculpt?.rows)) doc.syncEntries(['site', 'terrain', 'sculpt', 'rows'], rows, 'y');
+  else doc.set(['site', 'terrain', 'sculpt'], { cell, rows });
+  normalized(doc, 'points');
 }
 
 /** terrain.set-height: the handle's absolute height (site.grade + h) becomes z, or the expression worked on its current height. */
@@ -222,6 +280,7 @@ function apply(doc: HouseDocument, list: List, i: number, c: TerrainCommand, len
 export function terrainCommand(doc: HouseDocument, c: TerrainCommand, aliases: Aliases, len: Len): { change: Record<string, unknown>; target?: TerrainTarget } {
   if (c.op === 'terrain.set-height') return setHeight(doc, c, aliases, len);
   if (c.op === 'terrain.set') return { change: setTerrain(doc, c, len) };
+  if (c.op === 'terrain.sculpt') return { change: sculpt(doc, c, len) };
   const m = /^terrain\.(point|line)\.(add|set|delete)$/.exec(c.op);
   if (!m) return fail(`unknown op ${c.op}`, 'op');
   const list: List = m[1] === 'point' ? 'points' : 'lines';

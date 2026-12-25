@@ -199,6 +199,46 @@ export class HouseDocument {
     this.changed(before);
   }
 
+  /** Makes the list of one-line entries at `path` hold `entries`, told apart and ordered by the number `key`, in
+   *  one pass over the text (a sculpted terrain's rows, #246: a stroke changes many). An entry that is as it was
+   *  keeps its text, and the comments round the others stay. A list written another way is set entry by entry. */
+  syncEntries(path: Path, entries: Record<string, unknown>[], key: string): void {
+    const seq = this.locate(path)?.node;
+    const items = seq && isSeq(seq) && !seq.flow ? (seq.items as Node[]) : null;
+    if (!items?.length || !entries.length || !items.every((n) => this.dashPos(n) >= 0 && n.range)) return this.set(path, entries);
+    const before = this.text;
+    const next = roundMm(entries) as Record<string, any>[];
+    const cur = items.map((node) => ({ node, value: (node as any).toJS(this.doc) as Record<string, any> }));
+    if (cur.some((c, k) => k && !(c.value?.[key] > cur[k - 1].value?.[key]))) return this.set(path, entries);   // not in order
+    const col0 = col(this.text, this.dashPos(items[0]));
+    const line = (v: unknown) => `${' '.repeat(col0)}- ${flowString(v)}\n`;
+    const edits: [number, number, string][] = [];
+    const after = (node: Node) => { let at = Math.max(node.range![1], node.range![2]); if (this.text[at - 1] !== '\n') at = lineEndAfter(this.text, at); return at; };
+    let n = 0, i = 0;
+    while (n < next.length || i < cur.length) {
+      const a = cur[i], b = next[n];
+      if (a && b && a.value[key] === b[key]) {
+        if (!deepEqual(a.value, b)) edits.push([a.node.range![0], a.node.range![1], flowString(b) + (this.text[a.node.range![1] - 1] === '\n' ? '\n' : '')]);
+        i++; n++;
+      } else if (b && (!a || b[key] < a.value[key])) {
+        const at = a ? lineStart(this.text, this.dashPos(a.node)) : after(cur[cur.length - 1].node);
+        const last = edits[edits.length - 1];
+        const lead = at && this.text[at - 1] !== '\n' ? '\n' : '';
+        if (last && last[0] === at && last[1] === at) last[2] += line(b);
+        else edits.push([at, at, lead + line(b)]);
+        n++;
+      } else {
+        edits.push([lineStart(this.text, this.dashPos(a.node)), after(a.node), '']);
+        i++;
+      }
+    }
+    if (!edits.length) return;
+    let text = this.text;
+    for (const [start, end, s] of edits.sort((p, q) => q[0] - p[0] || q[1] - p[1])) text = text.slice(0, start) + s + text.slice(end);
+    this.reparse(text);
+    this.changed(before);
+  }
+
   /** Removes the map key or list entry at `path` (with its comment on the same line). */
   remove(path: Path): void {
     const before = this.text;

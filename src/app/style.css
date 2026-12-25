@@ -270,6 +270,14 @@ main { grid-template-columns: 64px minmax(0, 1fr) var(--panel-w, 320px); }
 #tool-options strong::before { content: 'Place: '; }
 html[lang=sv] #tool-options strong::before { content: 'Placera: '; }
 #tool-options input[type=number] { width: 70px; }
+/* the sculpting brush's fields (#246): in the bar's own row; on a phone two by two, each name over its field */
+#sculpt-options { display: contents; }
+#sculpt-options[hidden] { display: none; }
+@media (max-width: 520px) {
+  #tool-options #sculpt-options:not([hidden]) { display: grid; grid-template-columns: 1fr 1fr; gap: 3px 8px; flex: 1 1 100%; }
+  #tool-options #sculpt-options label { flex-direction: column; align-items: flex-start; gap: 0; font-size: 11.5px; white-space: nowrap; }
+  #tool-options #sculpt-options :is(input, select) { width: 6.5em !important; box-sizing: border-box; }
+}
 #tool-options select, #tool-options input { padding: 3px 6px; }
 #tool-options button { padding: 3px 9px; }
 #hint { color: var(--muted); overflow: hidden; text-overflow: ellipsis; margin-left: auto; font-size: 12px; min-width: 0; flex: 0 1 auto; }

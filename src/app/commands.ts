@@ -131,7 +131,7 @@ export type EditCommand = Base & (
   | { op: 'canopy.add' | 'canopy.set'; roof?: string; [field: string]: unknown }
   | { op: 'ramp.add' | 'ramp.set' | 'ramp.delete'; ramp?: string; [field: string]: unknown }
   | { op: 'planting.add' | 'planting.set' | 'planting.erase' | 'planting.override' | 'planting.delete'; [field: string]: unknown }
-  | { op: 'terrain.set' | 'terrain.point.add' | 'terrain.point.set' | 'terrain.point.delete' | 'terrain.line.add' | 'terrain.line.set' | 'terrain.line.delete' | 'terrain.set-height'; [field: string]: unknown }
+  | { op: 'terrain.set' | 'terrain.point.add' | 'terrain.point.set' | 'terrain.point.delete' | 'terrain.line.add' | 'terrain.line.set' | 'terrain.line.delete' | 'terrain.sculpt' | 'terrain.set-height'; [field: string]: unknown }
 );
 
 export class CommandError extends Error {
@@ -830,7 +830,7 @@ class Run {
         push(c.op, r.change);
         return r.target && this.bind(c, r.target);
       }
-      case 'terrain.set': case 'terrain.point.add': case 'terrain.point.set': case 'terrain.point.delete': case 'terrain.line.add': case 'terrain.line.set': case 'terrain.line.delete': case 'terrain.set-height': {
+      case 'terrain.sculpt': case 'terrain.set': case 'terrain.point.add': case 'terrain.point.set': case 'terrain.point.delete': case 'terrain.line.add': case 'terrain.line.set': case 'terrain.line.delete': case 'terrain.set-height': {
         const r = terrainOps.terrainCommand(doc, c as terrainOps.TerrainCommand, this.aliases as any, (v, f, signed) => this.len(v, f, signed));
         push(c.op, r.change);
         return r.target && this.bind(c, r.target);

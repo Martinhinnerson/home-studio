@@ -420,12 +420,32 @@ site:
 | `lines` | Contour lines `{name, id, points, h, closed, flat}`: every point on the line is at `h`. Two or more points inside the plot; a `closed` line three or more, not crossing itself. A closed line with `flat: true` is a **pad**: all the ground inside it is level at `h` (a patio, a house platform). |
 | `step` | The grid's spacing, 0.1 to 5 m (0.5). Use 1 for large plots. |
 | `tension` | 0 is the smoothest surface (it may bulge past the controls), 1 the tightest (never past the highest or lowest control, but creased at them); 0.35. |
+| `sculpt` | Height offsets the sculpting brushes add to the surface (below). Absent: none. |
 
 The surface is smooth and passes through every control (a spline in tension on the grid, src/geom/terrain.ts). Ids are `id`, else `site:terrain:<name>`; unnamed controls are `Point 1`, `Line 2`, `Pad 3` by position. Errors: a control outside the plot, an unknown key, a short line, a crossing closed line, `flat` without `closed`, a step that makes too fine a grid. Lines at different heights that cross or touch give a warning: the ground steps there. **Pads must not conflict:** two flat pads at *different* heights may not nest, overlap, or pin the same grid node (pads closer than about a grid step), because a pad is level and the solver would silently average them; normalization fails with an error naming both pads and their heights. Rule: no inner-wins raised platforms inside a bigger pad; make the terrace a ring, or keep the pads apart. Pads at the same height may nest or overlap freely, and disjoint pads are unaffected. `terrain.line.add`/`set` refuse a conflicting pad.
 
 The [slope cottage fixture](../test/fixtures/terrain/house.yaml) combines four corner elevations, a spot height, a contour across the plot, a flat patio pad and an approach path. Open its folder in the editor and switch to Site to inspect the plot. A plain `home-studio inspect <file>` includes a compact `result.site.terrain` summary on houses with terrain.
 
 **Commands.** `terrain.set {corners, step, tension}` (null removes a key), `terrain.point.add {at, h, name, id, as}`, `terrain.point.set {point, ...}`, `terrain.point.delete {point}`, `terrain.line.add {points, h, closed, flat, name, id, as}`, `terrain.line.set {line, ...}` and `terrain.line.delete {line}`, one undo step each, in `home-studio edit` and the editor. A control is named by its uid, its name, `site.terrain.points[i]` / `site.terrain.lines[i]` or an alias.
+
+**Sculpting.** The brushes Raise, Lower, Smooth and Flatten (the Terrain tool's Sculpt choice, and `terrain.sculpt`) do not add controls. Their work is a grid of height offsets added to the surface the controls make:
+
+```yaml
+    sculpt:
+      cell: 0.5                     # the grid's spacing in metres, anchored at the house's origin
+      rows:                         # south to north; values run east from x, one every cell
+        - {y: 2, x: 11.5, h: [0.018, 0.095, 0.187, 0.095, 0.018]}
+        - {y: 2.5, x: 11, h: [0.018, 0.095, 0.25, 0.25, 0.246, 0.054]}
+```
+
+- A stroke changes values in the grid, so the file grows with the area sculpted, not with the number of strokes. A new grid takes the terrain's `step` as `cell`, doubled for large plots so the plot has at most 40,000 cells. An offset is at most 20 m either way. Changing `step` later keeps the grid.
+- **What you placed stays put.** On and next to corner heights, spot heights, contour lines, pads, retaining walls and graded paths the offsets count as nothing: none within 1.5 grid steps, all of them from a further 1 m (two steps, if that is more). This is applied when the ground is solved, so a control added after sculpting is met exactly too. Where controls lie close together (a survey's contour lines) there is little room to sculpt.
+- A house with no terrain can be sculpted: the flat ground at `grade` takes the offsets. Buildings, ponds, pools and ramps cut into the sculpted ground as before.
+- `terrain.sculpt {brush, points, radius, strength, falloff, height}` is one stroke and one undo step. `brush` is `raise`, `lower`, `smooth` or `flatten`; `points` the path, inside the plot; `radius` 0.25 to 100 m (2); `falloff` the share of the radius that fades out (0.7, 0 is a hard edge). `strength` is metres at the centre for raise and lower (0.25, at most 5) and 0 to 1 for smooth and flatten (0.5). `height` (flatten only) is above the garden's level; without it the stroke takes the ground at its first point. How densely the path is sampled makes no difference. `terrain.set {sculpt: null}` removes all sculpting.
+
+```sh
+home-studio edit house.yaml --write --op '{"op":"terrain.sculpt","brush":"raise","points":[[10,9],[12,10]],"radius":3,"strength":0.4}'
+```
 
 **Ground query.** `home-studio query house.yaml ground x,y [x,y ...] [--json]` reads the solved ground at points, the same sampler the builder uses. Each point gives `{x, y, z, above_grade, outside}`: `z` is the world elevation, `above_grade` is `z - site.grade`, and `outside` is true when the point lies outside `site.plot`. A point on a spot height (within 5 cm) or inside a flat pad also gives `control`, the control's name. Outside the plot the height is the ground at the nearest point of the plot's edge, so it is a clamped edge height, not an extrapolation. A plot without terrain is flat: `z` is `grade` and `above_grade` is 0. Points are in metres; the text form prints one line per point.
 

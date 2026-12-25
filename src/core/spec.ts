@@ -518,6 +518,14 @@ export interface Terrain {
   lines: TerrainLine[];
   step: number;            // grid spacing in metres (0.5)
   tension: number;         // 0 smoothest (may overshoot) .. 1 tight (no overshoot); 0.35
+  sculpt?: TerrainSculpt;  // the brushes' height offsets (#246); absent: none
+}
+
+/** What the sculpting brushes add to the surface the controls make (#246): a grid of height offsets, `cell`
+ *  metres apart and anchored at the house's origin. Row j lies at y = j * cell; its values start at x = i * cell. */
+export interface TerrainSculpt {
+  cell: number;
+  rows: { i: number; j: number; h: number[] }[];
 }
 
 /** The property outline and its setbacks (site.parcel, #253): a polygon with a default setback and per-edge overrides

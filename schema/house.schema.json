@@ -450,7 +450,18 @@
        }
       }},
       "step": {"type": "number", "minimum": 0.1, "maximum": 5, "description": "the grid's spacing in metres (0.5)"},
-      "tension": {"type": "number", "minimum": 0, "maximum": 1, "description": "0 smoothest (may overshoot) to 1 tight (no overshoot); 0.35"}
+      "tension": {"type": "number", "minimum": 0, "maximum": 1, "description": "0 smoothest (may overshoot) to 1 tight (no overshoot); 0.35"},
+      "sculpt": {"type": ["object", "null"], "description": "height offsets the sculpting brushes add to the surface (terrain.sculpt); they fade out next to every control", "required": ["cell"], "additionalProperties": false, "properties": {
+       "cell": {"type": "number", "minimum": 0.1, "maximum": 5, "description": "the offsets' spacing in metres"},
+       "rows": {"type": ["array", "null"], "description": "one row of offsets per y, south to north", "items": {
+        "type": "object", "required": ["y", "x", "h"], "additionalProperties": false,
+        "properties": {
+         "y": {"type": "number", "description": "the row, metres north; a whole number of cells"},
+         "x": {"type": "number", "description": "where its first value lies, metres east; a whole number of cells"},
+         "h": {"type": "array", "items": {"type": "number", "minimum": -20, "maximum": 20}, "description": "offsets in metres, one every cell eastwards"}
+        }
+       }}
+      }}
      }
     },
     "card": {

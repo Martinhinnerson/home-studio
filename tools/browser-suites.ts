@@ -93,6 +93,7 @@ export const SUITES: Suite[] = [
   { name: 'site', script: 'site', secs: 4, paths: ['src/app/*site*.ts', 'src/geom/site*.ts', 'src/core/site-features.ts', 'src/app/viewport.ts'] },
   { name: 'terrain-plan', script: 'terrain-plan', secs: 5, paths: ['src/app/plan-terrain.ts', 'src/app/plan-site.ts', 'src/app/main.ts', 'src/app/index.html', 'test/browser/terrain-plan.ts'] },
   { name: 'terrain', script: 'terrain', secs: 4, paths: ['src/geom/terrain*.ts', 'src/geom/site.ts', 'test/fixtures/terrain/**', 'test/browser/terrain.ts'] },
+  { name: 'sculpt', script: 'sculpt', secs: 40, paths: ['src/app/{tool-sculpt,tool-terrain}.ts', 'src/geom/terrain{,-sculpt}.ts', 'src/core/ops/terrain.ts', 'test/browser/sculpt.ts'] },
   { name: 'terrain-tools', script: 'terrain-tools', secs: 8, paths: ['src/app/tool-terrain.ts', 'src/app/{terrain-edit,panel-terrain,panel-site}.ts', 'src/core/ops/terrain.ts', 'test/fixtures/terrain/**', 'test/browser/terrain-tools.ts'] },
   { name: 'base-slab', script: 'base-slab', secs: 8, paths: ['src/geom/base-slab.ts', 'src/geom/floor.ts', 'src/geom/stairwell.ts', 'test/fixtures/model/shaft.yaml', 'test/browser/base-slab.ts'] },
   { name: 'xray', script: 'xray', secs: 8, paths: ['src/app/{xray,xray-ui,viewport,highlight,selection-draw,cutaway,shortcuts,main}.ts', 'src/app/index.html', 'test/browser/xray.ts'] },

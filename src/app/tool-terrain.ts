@@ -4,6 +4,7 @@
 //   a new height there and Enter changes the point just placed.
 // - Contour line: click points; Enter or double-click ends it. "ring" closes it.
 // - Pad: click corners; Enter or double-click closes it, flat inside.
+// - Sculpt: the brushes Raise, Lower, Smooth and Flatten (tool-sculpt.ts, #246).
 // Every control's handles show while the tool is on: drag one to move it, click one to select it, Alt-click a
 // line's vertex to remove it, Alt-click a line's segment to add one. Every change is one command (terrain.*:
 // src/core/ops/terrain.ts) through applyCommands, so one undo step, the same ops `home-studio edit` runs.
@@ -18,9 +19,10 @@ import { onAxis, Tool } from './tool-base.ts';
 import { hitSrc, isTerrainPath, terrainPick, terrainShape, type TerrainHit, type TerrainShape } from './terrain-edit.ts';
 import * as THREE from 'three';
 import { msg, t, tn } from './i18n.ts';
+import { SculptBrush } from './tool-sculpt.ts';
 
-export type TerrainMode = 'point' | 'line' | 'pad';
-const MODES: [TerrainMode, string][] = [['point', t('Point')], ['line', t('Contour line')], ['pad', t('Pad')]];
+export type TerrainMode = 'point' | 'line' | 'pad' | 'sculpt';
+const MODES: [TerrainMode, string][] = [['point', t('Point')], ['line', t('Contour line')], ['pad', t('Pad')], ['sculpt', t('Sculpt')]];
 const MUTED = '#8a6d3b';
 
 type Grab = { hit: Extract<TerrainHit, { kind: 'point' | 'line' }>; from: P; to: P };
@@ -39,17 +41,22 @@ export class TerrainTool extends Tool {
   private live = false;
   /** The spot height just placed: the height field changes it until something else is selected. */
   private placed: string | null = null;
+  readonly sculpt: SculptBrush;
 
   constructor(ed: Editor) {
     super(ed);
+    this.sculpt = new SculptBrush(ed, () => this.ov);
+    ed.onLive?.add(() => { if (this.live && this.mode === 'sculpt') this.sculpt.draw(); });
     ed.on((what) => {
       if (!this.live) return;
       if (what === 'selection' && this.placed && ed.selection?.src !== this.placed) this.placed = null;
       if (what === 'selection' || what === 'doc' || what === 'model') this.handles();
+      if (what === 'model' && this.mode === 'sculpt') this.sculpt.draw();
     });
   }
 
   get hint(): string {
+    if (this.mode === 'sculpt') return this.sculpt.hint;
     return this.mode === 'point'
       ? t('Click to place a spot height, then type its height and Enter. Drag a handle to move a point or a line\'s vertex; click one to select it; Alt-click a vertex removes it, Alt-click a line adds one. Shift: along an axis, Alt: no snapping.')
       : this.mode === 'line'
@@ -72,7 +79,8 @@ export class TerrainTool extends Tool {
     // segment buttons, and the native select on narrow screens (the style sheet shows one of them)
     el.innerHTML = `<span class="seg" role="group" aria-label="${t('Terrain tool')}" id="terrain-mode">${MODES.map(([k, l]) => `<button type="button" data-mode="${k}">${l}</button>`).join('')}</span>
       <label class="native-option">${t('make')} <select id="terrain-kind">${MODES.map(([k, l]) => `<option value="${k}">${l}</option>`).join('')}</select></label>
-      <label>${t('height')} <input type="number" id="terrain-h" step="0.05" style="width:5em" aria-label="${t('Height above the garden\'s level')}"> m</label>
+      <span id="sculpt-options" hidden></span>
+      <label id="terrain-h-l">${t('height')} <input type="number" id="terrain-h" step="0.05" style="width:5em" aria-label="${t('Height above the garden\'s level')}"> m</label>
       <label id="terrain-ring-l"><input type="checkbox" id="terrain-ring"> ${t('ring')}</label>`;
     const h = el.querySelector<HTMLInputElement>('#terrain-h')!, ring = el.querySelector<HTMLInputElement>('#terrain-ring')!;
     const kind = el.querySelector<HTMLSelectElement>('#terrain-kind')!;
@@ -80,10 +88,13 @@ export class TerrainTool extends Tool {
       for (const b of el.querySelectorAll<HTMLButtonElement>('#terrain-mode button')) { b.classList.toggle('on', b.dataset.mode === this.mode); b.setAttribute('aria-pressed', String(b.dataset.mode === this.mode)); }
       kind.value = this.mode;
       el.querySelector<HTMLElement>('#terrain-ring-l')!.hidden = this.mode !== 'line';
+      el.querySelector<HTMLElement>('#terrain-h-l')!.hidden = this.mode === 'sculpt';
+      el.querySelector<HTMLElement>('#sculpt-options')!.hidden = this.mode !== 'sculpt';
       const hint = document.getElementById('hint');
       if (hint) { hint.textContent = this.hint + ' ' + t('Space-drag pans.'); hint.title = hint.textContent; }
     };
-    const choose = (m: TerrainMode) => { this.mode = m; this.placed = null; if (this.pts.length) this.drop(); sync(); this.preview(); };
+    const choose = (m: TerrainMode) => { this.mode = m; this.placed = null; if (this.pts.length) this.drop(); this.sculpt.leave(); this.showSnap(null); sync(); this.preview(); };
+    this.sculpt.options(el.querySelector<HTMLElement>('#sculpt-options')!);
     h.value = String(this.height);
     ring.checked = this.ring;
     for (const b of el.querySelectorAll<HTMLButtonElement>('#terrain-mode button')) b.onclick = () => choose(b.dataset.mode as TerrainMode);
@@ -109,10 +120,22 @@ export class TerrainTool extends Tool {
     this.grab = null;
     this.cursor = null;
     this.placed = null;
+    this.sculpt.leave();
     super.deactivate();
   }
 
+  /** A brush stroke's end: one command, one undo step. */
+  private stroked(c: EditCommand | null): void {
+    const changes = c && this.commit([c]);
+    if (changes && !changes[0]?.nodes) this.ov.note(t('Nothing to change here: the ground under the brush is held by a control, or is already so.'), 'info', 3000);
+    this.sculpt.draw();
+  }
+
+  /** A stroke may end where it began. */
+  get sketching(): boolean { return !!this.sculpt.stroke; }
+
   cancel(): void {
+    if (this.sculpt.stroke) this.sculpt.cancel();
     this.grab = null;
     this.ov.clear('terrain-grab');
     this.handles();
@@ -182,6 +205,7 @@ export class TerrainTool extends Tool {
   // ---- drawing -----------------------------------------------------------------------------------
 
   hover(ev: PointerEvent): void {
+    if (this.mode === 'sculpt') return this.sculpt.hover(ev);
     this.ov.track(ev);
     const p = this.axis(this.point(ev), ev, this.pts.at(-1));
     this.cursor = p;
@@ -198,6 +222,7 @@ export class TerrainTool extends Tool {
   }
 
   down(ev: PointerEvent): boolean {
+    if (this.mode === 'sculpt') return this.sculpt.down(ev);
     if (this.pts.length || ev.altKey) return false;
     const hit = this.hitAt(ev, false);
     if (!hit || hit.kind === 'segment') return false;
@@ -208,6 +233,7 @@ export class TerrainTool extends Tool {
   }
 
   drag(ev: PointerEvent): void {
+    if (this.mode === 'sculpt') return this.sculpt.drag(ev);
     const g = this.grab, t = this.terrain;
     if (!g || !t) return;
     const p = this.axis(this.point(ev, g.from), ev, g.from);
@@ -230,7 +256,10 @@ export class TerrainTool extends Tool {
     return { op: 'terrain.line.set', line: src, points: t.lines[g.hit.i].points.map((q, k) => k === v ? [g.to[0], g.to[1]] : [q[0], q[1]]) };
   }
 
-  up(_ev: PointerEvent, moved: boolean): void {
+  up(ev: PointerEvent, moved: boolean): void {
+    if (this.mode === 'sculpt') {
+      return this.stroked(this.sculpt.end(ev));
+    }
     const g = this.grab, t = this.terrain;
     this.grab = null;
     this.ov.clear('terrain-grab');
@@ -245,6 +274,7 @@ export class TerrainTool extends Tool {
   }
 
   click(ev: PointerEvent): void {
+    if (this.mode === 'sculpt') return;
     if (ev.altKey && !this.pts.length) return this.altClick(ev);
     const p = this.axis(this.point(ev), ev, this.pts.at(-1));
     if (!p) return;
@@ -256,7 +286,7 @@ export class TerrainTool extends Tool {
     this.preview();
   }
 
-  dblclick(): void { this.finish(); }
+  dblclick(): void { if (this.mode !== 'sculpt') this.finish(); }
 
   key(e: KeyboardEvent): boolean {
     if (e.key === 'Enter' && this.pts.length) { this.finish(); return true; }

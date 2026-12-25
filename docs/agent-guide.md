@@ -63,7 +63,7 @@ $ hs inspect v.yaml --id ground:sofa:sofa --fields ref,bounds,approx
 Filters: `--floor`, `--kind`, `--id`, `--bounds`, `--limit` (+ `--cursor`). Ids written `floor:type:name` or `floor.walls[i]`
 are derived from the current revision, so edits that use them need `--expect`. Explicit ids in the file (like `cabinet`) don't.
 
-On sloped sites the summary includes `result.site` with grade, plot and `terrain` settings. The terrain block counts spot heights, contours and flat pads, so the summary stays small. Heights in the terrain controls are relative to the grade. Try `hs inspect test/fixtures/terrain/house.yaml` on the public slope cottage.
+On sloped sites the summary includes `result.site` with grade, plot and `terrain` settings. The terrain block counts spot heights, contours and flat pads, so the summary stays small. Heights in the terrain controls are relative to the grade. Try `hs inspect test/fixtures/terrain/house.yaml` on the public slope cottage. To reshape the ground freely use `terrain.sculpt` (raise, lower, smooth, flatten along a path; one stroke is one op; docs/format.md, Sculpting). It leaves spot heights, contour lines and pads where they are.
 
 ## 2. Query
 Questions about space, answered in a few lines. Contact is not a collision; `~flag` marks nominal sizes.

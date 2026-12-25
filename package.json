@@ -115,6 +115,7 @@
     "test:site-areas": "bun test/browser/site-areas.ts",
     "test:site-freehand": "bun test/browser/site-freehand.ts",
     "test:terrain-plan": "bun test/browser/terrain-plan.ts",
+    "test:sculpt": "bun test/browser/sculpt.ts",
     "test:new-house": "bun test/browser/new-house.ts",
     "test:static": "bun test/browser/static.ts",
     "test:panel-publish": "bun test/browser/panel-publish.ts",
