@@ -10,6 +10,7 @@ import type { House } from '../core/spec.ts';
 import { HouseDocument } from '../core/document.ts';
 import { haExtraFiles, type HaExtraFiles } from '../export/ha-files.ts';
 import { checkIsland, type IslandOptions, type IslandResult } from '../core/feasibility.ts';
+import { tracePlan, type PlanTrace, type Raster } from '../core/trace-plan.ts';
 import { buffers, wireRoots, type WireRoot } from './wire.ts';
 
 export type ToWorker =
@@ -22,6 +23,8 @@ export type ToWorker =
   | { type: 'files' }
   /** "Fit an island" (#462): the core's search takes seconds, so it runs here (fits-search.ts). */
   | { type: 'island'; id: number; source: string; options: IslandOptions }
+  /** walls in an underlay's picture (#590, trace-run.ts) */
+  | { type: 'trace'; id: number; raster: Raster; mpp: number }
   | { type: 'file'; rid: number; data?: Uint8Array; error?: string };
 
 export type FromWorker =
@@ -35,7 +38,10 @@ export type FromWorkerPair = { type: 'paired'; id: number; glb: Uint8Array; twin
 /** The answer to 'island' (#462). */
 export type FromWorkerIsland = { type: 'islanded'; id: number; result: IslandResult };
 
-const scope = self as unknown as { postMessage(m: FromWorker | FromWorkerPair | FromWorkerIsland, transfer?: Transferable[]): void; onmessage: ((e: MessageEvent<ToWorker>) => void) | null };
+/** The answer to 'trace' (#590). */
+export type FromWorkerTrace = { type: 'traced'; id: number; result: PlanTrace };
+
+const scope = self as unknown as { postMessage(m: FromWorker | FromWorkerPair | FromWorkerIsland | FromWorkerTrace, transfer?: Transferable[]): void; onmessage: ((e: MessageEvent<ToWorker>) => void) | null };
 const sent = new Map<string, string>();
 const reads = new Map<number, { resolve: (d: Uint8Array) => void; reject: (e: Error) => void }>();
 let rid = 0;
@@ -66,6 +72,12 @@ scope.onmessage = (e) => {
   } else if (m.type === 'island') {
     try {
       scope.postMessage({ type: 'islanded', id: m.id, result: checkIsland(m.source, m.options) });
+    } catch (err) {
+      scope.postMessage({ type: 'failed', id: m.id, error: (err as Error).message ?? String(err) });
+    }
+  } else if (m.type === 'trace') {
+    try {
+      scope.postMessage({ type: 'traced', id: m.id, result: tracePlan(m.raster, m.mpp) });
     } catch (err) {
       scope.postMessage({ type: 'failed', id: m.id, error: (err as Error).message ?? String(err) });
     }

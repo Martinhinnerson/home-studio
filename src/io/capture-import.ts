@@ -14,7 +14,7 @@ export interface CapOpening { type: 'door' | 'window' | 'open'; wall: number; /*
 export interface CapObject { category: string; at: P2; size: [number, number, number]; rot: number; up?: number; confidence: number; story?: number; src: Src }
 /** A labelled place in the scan (RoomPlan `sections`: livingRoom, bedroom, ...) that names the room around it. */
 export interface CapSection { label: string; at: P2; story?: number }
-export interface Capture { file: string; format: 'room-scan' | 'plan-csv' | 'roomplan'; floor?: string; sections?: CapSection[];
+export interface Capture { file: string; format: 'room-scan' | 'plan-csv' | 'roomplan' | 'plan-image'; floor?: string; sections?: CapSection[];
   /** per storey, the height of its floor in the scan (RoomPlan: the lowest wall bottom), metres: the vertical pitch between storeys */
   levels?: Record<number, number>; walls: CapWall[]; openings: CapOpening[]; objects: CapObject[]; warnings: string[]; alignment: { rotate: number; translate: P2; scale: number; rms?: number } }
 export interface Align { rotate?: number; dx?: number; dy?: number; controls?: { scan: P2; project: P2 }[] }

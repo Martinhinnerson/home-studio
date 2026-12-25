@@ -49,7 +49,7 @@ export const WORDS: Record<string, string> = {
   'tool:roof': 'roof|dormer|chimney|tak|takkupa|skorsten',
   'tool:paint': 'paint|colour|color|material|måla|färg',
   'tool:dimension': 'dimension|annotation|mått|måttsätt',
-  'tool:underlay': 'underlay|trace plan image|scan|underlag|planritning bild',
+  'tool:underlay': 'underlay|trace plan image|trace walls|scan|spåra väggar|underlag|planritning bild',
   'tool:guides': 'guides|helper lines|hjälplinjer',
   'tool:section': 'section line|cut|sektion|snittlinje',
   'tool:measure': 'measure|distance|ruler|mät|avstånd|linjal',

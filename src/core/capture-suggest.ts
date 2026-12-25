@@ -398,6 +398,12 @@ export function markOpsOf(s: Suggestion, raw?: any): Record<string, unknown>[] {
   if (s.action === 'match') return [];
   const id = s.kind === 'wall' ? (s.action === 'new' ? s.data.id : s.data.ref) : s.kind === 'opening' && s.action === 'update' ? s.data.existing : null;
   if (typeof id !== 'string' || !id) return [];
+  if (s.data.traced) {        // read off a picture (#590): all of it an estimate, but for a length somebody measured
+    const done = s.dims.filter((d) => d.confirmed).map((d) => d.what.split('.')[1]);
+    const about = { provenance: 'estimated', source: basename(s.source[0].file), date: new Date().toISOString().slice(0, 10) };
+    return [{ op: 'guess', id, quantities: ['length', 'thickness', 'position', 'angle'].filter((q) => !done.includes(q)), ...about },
+      ...(done.length ? [{ op: 'confirm', id, quantities: done }] : [])];
+  }
   let held = new Set<string>();
   if (raw) { try { held = findMarked(raw, id)?.confirmed ?? held; } catch { /* not there yet */ } }
   const confirmed: string[] = [], guessed: string[] = [], pending: string[] = [];

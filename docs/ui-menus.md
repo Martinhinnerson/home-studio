@@ -90,7 +90,7 @@ Mockups: [docs/ui-mockups/editor.html](ui-mockups/editor.html). It is one static
 | ↶ ↷ | `#undo` `#redo` | Undo and redo (Ctrl+Z, Ctrl+Shift+Z, Ctrl+Y). |
 | Select · Move · Walls · Openings · Rooms · Paint · Measure | `#tools [data-tool]` | The tools: V M W O G P T. |
 | Delete | `#delete` | Deletes the selection (Del or Backspace). |
-| (tool options) | `#tool-options` | Walls: "outer" checkbox and thickness. Openings: kind and width. Rooms: rectangle or outline, and floor material. Place: item name, Rotate, Base, Repeat, Cancel. Underlay: Add or Replace image, Set scale, Make horizontal or vertical, Move, Fade, Lock, Hide, Remove. On a phone these sit in four columns across the whole width, the properties panel is hidden while the tool is on, zoom and Fit move above the bar, and while points are picked only that mode's button shows (#377). |
+| (tool options) | `#tool-options` | Walls: "outer" checkbox and thickness. Openings: kind and width. Rooms: rectangle or outline, and floor material. Place: item name, Rotate, Base, Repeat, Cancel. Underlay: Add or Replace image, Set scale, Make horizontal or vertical, Move, Trace walls (finds the walls in the picture, to keep or leave out, #590), Fade, Lock, Hide, Remove. On a phone these sit in four columns across the whole width, the properties panel is hidden while the tool is on, zoom and Fit move above the bar, and while points are picked only that mode's button shows (#377). |
 | Snap | `#grid-step` | The snap grid: off, 1, 5, 10, 25 or 50 cm. |
 
 **Viewport floats (`#viewport .float`)**

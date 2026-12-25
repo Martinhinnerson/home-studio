@@ -12,13 +12,15 @@ import { applyCommands } from './commands.ts';
 import { planBounds } from './plan.ts';
 import { ACCENT, marker, polyline } from './overlay.ts';
 import { Tool } from './tool-base.ts';
+import { runTrace, type TraceRun } from './trace-run.ts';
+import { TraceReview } from './trace-review.ts';
 import { heldMessage, storeImage, storePdf } from './underlay-files.ts';
 import { isPdf, paperSize } from './pdf-page.ts';
 import { pickPdfPage } from './pdf-dialog.ts';
 import type { Source } from './files.ts';
 import type { ReadFile } from '../io/contracts.ts';
 import type { Editor } from './editor.ts';
-import { msg, t } from './i18n.ts';
+import { msg, t, tn } from './i18n.ts';
 
 export interface Picture { url: string; aspect: number }     // aspect: height / width
 type Loaded = Picture | 'loading' | 'missing';
@@ -69,7 +71,7 @@ async function decode(bytes: Uint8Array): Promise<Picture> {
   return { url, aspect: img.naturalHeight / img.naturalWidth };       // decode() applies the EXIF orientation
 }
 
-type Mode = 'scale' | 'horizontal' | 'vertical' | 'move' | 'crop' | 'lineup' | null;
+type Mode = 'scale' | 'horizontal' | 'vertical' | 'move' | 'crop' | 'lineup' | 'trace' | null;
 /** A crop handle: -1 left or top, 1 right or bottom, 0 neither. */
 type Handle = [-1 | 0 | 1, -1 | 0 | 1];
 const HANDLES: Handle[] = [[-1, -1], [0, -1], [1, -1], [1, 0], [1, 1], [0, 1], [-1, 1], [-1, 0]];
@@ -92,6 +94,9 @@ export class UnderlayTool extends Tool {
   private showOther = false;                  // session only, like `hidden`
   private otherId: string | null = null;      // the chosen reference floor; null: the one below, else above
   private keepScale = true;                   // a set scale is never changed without being asked
+  // tracing (#590): asking whether the scale is right, then running, then the review
+  private tracing: { floor: string; picture: string; run?: TraceRun; review?: TraceReview } | null = null;
+  private scaled = '';                        // the picture and width whose scale was set while this page is open
   private el: HTMLElement | null = null;
   private active = false;
   private hidden = false;
@@ -107,6 +112,7 @@ export class UnderlayTool extends Tool {
       if (what !== 'doc') return;
       // points picked on the picture as it lay mean nothing once the house has changed (undo, another edit)
       if (this.mode === 'lineup' && this.pts.length) { this.pts = []; this.showPoints(); this.redraw(); }
+      if (this.mode === 'trace') this.followTrace();
       this.render();
       if (this.mode === 'crop') queueMicrotask(() => this.showCrop());
     });
@@ -143,6 +149,7 @@ export class UnderlayTool extends Tool {
 
   /** The plan's underlay markup (before the drawing); '' when there is none to show. */
   markup(): string {
+    if (this.tracing && this.tracing.floor !== this.floorId) queueMicrotask(() => this.followTrace());      // another floor is shown
     const u = this.underlay, other = this.other, picking = this.pickingOther;
     let reference = '';
     if (other && (this.showOther || picking) && !this.vp.site) {
@@ -187,6 +194,11 @@ export class UnderlayTool extends Tool {
     let step: string;
     if (!u) step = t('Add a picture of a floor plan to trace over.');
     else if (!this.vp.drafting) step = t('Show the plan with Drawing on to see the image.');
+    else if (this.mode === 'trace') {
+      const review = this.tracing?.review;
+      return { step: review ? (review.found ? t('Click a wall to keep it or leave it out.') : '') : this.tracing?.run ? t('Looking for walls in the picture…') : t('Tracing measures by the picture\'s scale, so it must be right.'),
+        finish: !!review?.count, cancel: true };
+    }
     else if (u.locked) step = t('The image is locked. Unlock it to calibrate or move it.');
     else if (this.mode === 'scale') step = n === 0 ? t('Set scale: click the first end of a known distance.') : n === 1 ? t('Click the other end.') : t('Enter the real distance and press Apply.');
     else if (this.mode === 'horizontal' || this.mode === 'vertical') step = t(this.mode === 'vertical' ? (n ? msg('Make vertical: click a second point along a line that should be vertical.') : msg('Make vertical: click two points along a line that should be vertical.')) : (n ? msg('Make horizontal: click a second point along a line that should be horizontal.') : msg('Make horizontal: click two points along a line that should be horizontal.')));
@@ -224,6 +236,7 @@ export class UnderlayTool extends Tool {
 
   private reset(): void {
     this.cancel();
+    this.endTrace();
     this.mode = null;
     this.pts = [];
     this.vp.el.classList.remove('underlay-picking');
@@ -286,13 +299,14 @@ export class UnderlayTool extends Tool {
       fade.onchange = () => this.set({ opacity: Number(fade.value) });
       const fadeLabel = document.createElement('label');
       fadeLabel.append(t('Fade '), fade);
-      el.append(mode(t('Set scale'), 'scale'), mode(t('Make horizontal'), 'horizontal'), mode(t('Make vertical'), 'vertical'), mode(t('Move'), 'move'), mode(t('Crop'), 'crop'),
+      el.append(mode(t('Set scale'), 'scale'), mode(t('Make horizontal'), 'horizontal'), mode(t('Make vertical'), 'vertical'), mode(t('Move'), 'move'), mode(t('Crop'), 'crop'), this.button(t('Trace walls'), () => this.toggleTrace(), { id: 'trace', on: this.mode === 'trace', disabled: this.hidden || !this.shownPicture }),
         ...(this.other ? [mode(t('Line up with another floor'), 'lineup')] : []), fadeLabel,
         this.check(t('Lock'), 'locked', locked, (on) => { this.reset(); this.set({ locked: on }); }),
         this.check(t('Hide'), 'hidden', this.hidden, (on) => { this.reset(); this.hidden = on; this.redraw(); this.render(); }),
         this.button(t('Remove'), () => { this.reset(); this.commit([{ op: 'underlay.remove', floor: this.floorId }]); this.note = ''; this.redraw(); this.render(); }, { id: 'remove' }));
       if (this.mode === 'scale' && this.pts.length === 2) el.append(this.distanceForm());
       if (this.mode === 'crop') el.append(this.step(this.button(t('Whole picture'), () => { this.set({ crop: [...NO_CROP] }); this.showCrop(); }, { id: 'uncrop', disabled: !u.crop?.some((v) => v > 0) })));
+      if (this.mode === 'trace') el.append(this.traceStep(u));
       if (this.mode === 'lineup') el.append(this.step(...this.floorChoice(), this.check(t('Keep scale'), 'keep-scale', this.keepScale, (on) => { this.keepScale = on; })));
     }
     const other = this.other;
@@ -359,10 +373,84 @@ export class UnderlayTool extends Tool {
       e.preventDefault();
       const r = lengthInput(input.value);
       if (!r.ok || !(r.metres > 0)) return this.ed.toast(r.ok ? t('The distance must be more than 0.') : r.message);
-      this.calibrate((p) => scaleByPoints(p, this.pts[0], this.pts[1], r.metres));
+      this.calibrate((p) => { const next = scaleByPoints(p, this.pts[0], this.pts[1], r.metres); queueMicrotask(() => { this.scaled = this.scaleKey; }); return next; });
     };
     queueMicrotask(() => input.focus());
     return form;
+  }
+
+  // ---- tracing (#590) ----
+
+  private get scaleKey(): string { const u = this.underlay; return u ? `${u.image} ${u.width}` : ''; }
+  /** What a tracing was made of: another picture, scale or crop ends its review; its place and turn only move it. */
+  private get traceKey(): string { const u = this.underlay; return u ? JSON.stringify([u.image, u.width, u.crop ?? NO_CROP]) : ''; }
+
+  private toggleTrace(): void {
+    if (this.mode === 'trace') { this.reset(); this.redraw(); this.render(); return; }
+    const u = this.underlay;
+    this.reset();
+    if (!u) return;
+    this.note = '';
+    this.mode = 'trace';
+    this.tracing = { floor: this.floorId, picture: this.traceKey };
+    // a locked picture was calibrated, as the tool's own steps say; else the person is asked, never guessed for
+    if (u.locked || this.scaled === this.scaleKey) this.startTrace(); else this.render();
+  }
+
+  private startTrace(): void {
+    const u = this.underlay, pic = this.shownPicture, mine = this.tracing;
+    if (!u || !pic || !mine) return;
+    this.scaled = this.scaleKey;
+    mine.run = runTrace(u, pic.url);
+    this.render();
+    const stop = (message: string) => { if (this.tracing !== mine) return; this.reset(); this.note = message; this.render(); };
+    mine.run.done.then((traced) => {
+      const now = this.underlay;
+      if (this.tracing !== mine || !now) return;
+      mine.review = new TraceReview(this.ed, mine.floor, traced, now, (p) => this.at3(p, 0.05), () => this.addTraced(), () => this.refresh());
+      this.render();
+    }).catch((e) => stop((e as Error).message));
+  }
+
+  /** The house changed under the review, or another floor is shown. */
+  private followTrace(): void {
+    const mine = this.tracing, u = this.underlay;
+    if (!mine) return;
+    if (mine.floor !== this.floorId || !u || mine.picture !== this.traceKey) {
+      this.reset();
+      if (mine.review) this.note = t('The picture has changed. Trace the walls again.');
+      return this.render();
+    }
+    mine.review?.follow(u);
+  }
+
+  private endTrace(): void {
+    this.tracing?.run?.cancel();
+    this.tracing?.review?.close();
+    this.tracing = null;
+  }
+
+  private addTraced(): void {
+    const review = this.tracing?.review;
+    if (!review?.count) return;
+    const n = review.count, gaps = review.gaps, commands = review.commands(), kept = this.tracing;
+    this.tracing = null;                  // the change made here is not one to follow
+    if (!this.commit(commands)) { this.tracing = kept; return this.render(); }
+    review.close();
+    this.reset();
+    this.redraw();
+    this.note = [tn(n, '{n} wall added, marked as guessed: measure it and confirm it.', '{n} walls added, marked as guessed: measure them and confirm them.'),
+      gaps ? t('Doors and windows are still gaps: draw a wall across one, then place the door or window in it.') : ''].filter(Boolean).join(' ');
+    this.render();
+  }
+
+  private traceStep(u: Underlay): HTMLElement {
+    if (this.tracing?.review) return this.tracing.review.el;
+    const text = document.createElement('span');
+    text.setAttribute('role', 'status');
+    if (this.tracing?.run) { text.textContent = t('Looking for walls…'); return this.step(text); }
+    text.textContent = t('As the scale is set, the whole picture is {width} wide. Is that right?', { width: showLength(u.width) });
+    return this.step(text, this.button(t('Yes, find the walls'), () => this.startTrace(), { id: 'trace-start' }), this.button(t('Set scale'), () => this.toggle('scale'), { id: 'trace-scale' }));
   }
 
   private set(fields: Record<string, unknown>): void {
@@ -485,6 +573,7 @@ export class UnderlayTool extends Tool {
       this.reset();
       const width = drawnWidth(points, ratio);
       this.set({ width });
+      this.scaled = this.scaleKey;
       this.ed.toast(t('At 1:{n} the page is {width} wide. Check it against a known distance.', { n: ratio, width: showLength(width) }));
     } catch (e) { this.ed.toast((e as Error).message); }
   }
@@ -587,7 +676,16 @@ export class UnderlayTool extends Tool {
     this.cropping = null;
   }
 
+  hover(ev: PointerEvent): void {
+    this.tracing?.review?.hover(this.vp.floorPoint(ev), this.tol(6));
+  }
+
   click(ev: PointerEvent): void {
+    if (this.mode === 'trace') {
+      const p = this.vp.floorPoint(ev);
+      if (p) this.tracing?.review?.click(p, this.tol(ev.pointerType === 'touch' ? 20 : 8));
+      return;
+    }
     if (!this.usable() || !this.mode || this.mode === 'move' || this.mode === 'crop') return;
     let p = this.vp.floorPoint(ev);
     if (!p) return;
@@ -641,6 +739,7 @@ export class UnderlayTool extends Tool {
   }
 
   key(e: KeyboardEvent): boolean {
+    if (e.key === 'Enter' && this.tracing?.review?.count) { this.addTraced(); return true; }
     if (e.key !== 'Escape' || !this.mode) return false;
     this.reset();
     this.redraw();

@@ -4,8 +4,12 @@
 import { lenRaw } from '../core/display-units.ts';
 import { existsSync, readFileSync } from 'node:fs';
 import { readFile, writeFile } from 'node:fs/promises';
-import { basename, join, resolve } from 'node:path';
+import { basename, dirname, join, resolve } from 'node:path';
 import { parse } from 'yaml';
+import { readPng, PngError } from '../io/png-read.ts';
+import { greyOf, tracedScale, traceSuggestions, type TraceSet } from '../core/trace-suggest.ts';
+import { tracePlan, TRACE_LIKELY, TraceError, type Raster } from '../core/trace-plan.ts';
+import { underlayPathProblem, type Crop } from '../core/underlay.ts';
 import { AltError, altDir, stringifyAlt, type Alternative } from '../core/alternatives.ts';
 import { allOps, confirm, diffSets, pending, suggestAll, syncMeasurements, type CaptureChange, type CaptureSet, type Dim } from '../core/capture-suggest.ts';
 import { loadSession } from '../core/measure.ts';
@@ -18,6 +22,7 @@ import { autoSnapshot } from '../io/snapshots.ts';
 const HELP = `usage:
   home-studio capture <house.yaml> import <file.json|file.csv> [--align rotate=DEG,dx=M,dy=M | --control sx,sy=px,py ...] [--threshold 0.7] [--tolerance 0.05]
                                           [--floor ID] [--units m|mm|cm|ft] [--name NAME] [--over ALT] [--write] [--json]
+  home-studio capture <house.yaml> trace [--floor ID] [--scale-ok] [--min-confidence 0.5] [--skip c4,c7] [--name NAME] [--write] [--json]
   home-studio capture <house.yaml> list [--alt NAME] [--json]
   home-studio capture <house.yaml> confirm <id> [value] [--alt NAME] [--json]
   home-studio capture <house.yaml> adopt [--alt NAME] [--json]
@@ -29,7 +34,12 @@ house by more than --tolerance m. 'confirm <id>' accepts a suggestion (c3) or on
 (metres, or 5cm / 900mm); a guided measurement (#262) of the same element confirms it too. 'adopt' is refused (exit 3) while anything is
 unconfirmed; otherwise it adopts the alternative like 'alt adopt' (the previous house is kept as original-<date>). Importing a file again (same
 name, or --over ALT) is a re-import: a dry run listing what changed since that capture and what the house keeps (confirmed values, room
-names); --write saves it as a new alternative, carrying confirmations over. Exit 2 invalid input, 3 unconfirmed or stale.`;
+names); --write saves it as a new alternative, carrying confirmations over.
+'trace' finds the walls in a floor's underlay picture (a PNG; solid or double-line walls, mostly square to each other) and lists them with a
+confidence; nothing is written without --write, which saves the ones kept as an alternative. --skip leaves suggestions out by id, and those under
+--min-confidence are left out too. The picture must have its scale set (underlay.set width) and be locked; --scale-ok says the width is right.
+Walls the house has are never changed or doubled. Traced sizes are marked guessed; 'confirm c3.length 3.62' puts in one somebody measured.
+Doors and windows stay as gaps. Exit 2 invalid input, 3 unconfirmed or stale.`;
 
 const get = (a: Alternative): CaptureSet | undefined => (a as any).capture;
 const altFile = (house: string, name: string) => join(altDir(house), name + '.yaml');
@@ -68,6 +78,29 @@ export function describe(set: CaptureSet): string {
   return lines.join('\n');
 }
 
+/** The walls in a floor's underlay picture as suggestions (#590). Reads only. */
+async function traceFloor(house: string, raw: any, floorId: string | undefined, scaleOk: boolean): Promise<TraceSet> {
+  const floors: any[] = Array.isArray(raw?.floors) ? raw.floors : [], fl = floorId ? floors.find((f) => String(f?.id) === floorId) : floors.find((f) => f?.underlay);
+  if (!fl) throw new CaptureError(floorId ? `there is no floor '${floorId}' in the house` : 'no floor has an underlay picture: set one with underlay.set');
+  const u = fl.underlay, floor = String(fl.id);
+  if (!u) throw new CaptureError(`floor ${floor} has no underlay picture: set one with underlay.set`);
+  const problem = underlayPathProblem(u.image);
+  if (problem) throw new CaptureError(`floor ${floor} underlay: ${problem}`);
+  if (!(u.width > 0)) throw new CaptureError(`floor ${floor}: the picture has no scale: set its width in metres with underlay.set`);
+  if (u.locked !== true && !scaleOk) throw new CaptureError(`floor ${floor}: is the scale right? The picture is ${lenRaw(u.width)} wide as it is set. Check it against a known distance, then lock the picture (underlay.set locked: true) or give --scale-ok`);
+  if (!/\.png$/i.test(u.image)) throw new CaptureError(`${u.image}: only a PNG is traced here. Save the picture as a PNG, or use Trace walls in the editor's Underlay tool, which reads JPEG and WebP too`);
+  let bytes: Uint8Array;
+  try { bytes = await readFile(join(dirname(house), u.image)); } catch { throw new CaptureError(`the picture ${u.image} is not beside the house`); }
+  try {
+    const p = readPng(bytes), grey = greyOf(p.rgba, p.width, p.height), crop: Crop = Array.isArray(u.crop) ? u.crop : [0, 0, 0, 0];
+    const x = Math.round(crop[0] * p.width), y = Math.round(crop[1] * p.height), width = Math.round((1 - crop[2]) * p.width) - x, height = Math.round((1 - crop[3]) * p.height) - y;
+    const kept: Raster = { width, height, data: new Uint8Array(width * height) };
+    for (let k = 0; k < height; k++) kept.data.set(grey.data.subarray((y + k) * p.width + x, (y + k) * p.width + x + width), k * width);
+    const place = { at: u.at ?? [0, 0], width: u.width, rot: u.rot ?? 0 }, pic = { width, height, aspect: p.height / p.width, crop };
+    return traceSuggestions(raw, floor, tracePlan(kept, tracedScale(place, pic)), place, pic, u.image);
+  } catch (e) { if (e instanceof PngError || e instanceof TraceError) throw new CaptureError(`${u.image}: ${e.message}`); throw e; }
+}
+
 function parseAlign(s: string): Align {
   const a: Align = {};
   for (const kv of s.split(',')) {
@@ -84,9 +117,9 @@ export async function runCapture(argv: string[]): Promise<number> {
   for (let i = 0; i < argv.length; i++) {
     const a = argv[i];
     if (a === '--json') continue;
-    if (a === '--write') { flags.write = '1'; continue; }
+    if (a === '--write' || a === '--scale-ok') { flags[a.slice(2)] = '1'; continue; }
     if (a === '--help') { console.log(HELP); return 0; }
-    if (['--align', '--threshold', '--tolerance', '--floor', '--units', '--name', '--alt', '--over'].includes(a)) flags[a.slice(2)] = argv[++i] ?? '';
+    if (['--align', '--threshold', '--tolerance', '--floor', '--units', '--name', '--alt', '--over', '--min-confidence', '--skip'].includes(a)) flags[a.slice(2)] = argv[++i] ?? '';
     else if (a === '--control') controls.push(argv[++i] ?? '');
     else if (a.startsWith('--')) { console.error(`unknown flag ${a}. See capture --help`); return 2; }
     else pos.push(a);
@@ -135,6 +168,24 @@ export async function runCapture(argv: string[]): Promise<number> {
       if (earlier && !earlier.adopted) { get(earlier)!.supersededBy = name; await save(house, earlier); }
       const p = pending(set);
       show({ alternative: name, suggestions: set.suggestions, pending: p.map((d) => d.id), warnings: set.warnings, ...(set.kept ? { kept: set.kept } : {}), ...(diff ? { over: earlier!.name, changes: diff.changes, carried: diff.carried } : {}) }, `alternative ${name} (${ops.length} op(s))\n` + describe(set));
+    } else if (sub === 'trace') {
+      const raw = parse(await readFile(house, 'utf8')), least = flags['min-confidence'] === undefined ? TRACE_LIKELY : Number(flags['min-confidence']);
+      if (!(least >= 0 && least <= 1)) throw new CaptureError('--min-confidence must be between 0 and 1');
+      const set = await traceFloor(house, raw, flags.floor, !!flags['scale-ok']), all = set.suggestions, skip = (flags.skip ?? '').split(',').map((x) => x.trim()).filter(Boolean);
+      for (const id of skip) if (!all.some((x) => x.id === id)) throw new CaptureError(`--skip ${id}: there is no such suggestion`);
+      set.suggestions = all.filter((x) => x.confidence >= least && !skip.includes(x.id));
+      const kept = new Set(set.suggestions), row = (x: (typeof all)[number]) => `  ${kept.has(x) ? '+' : '-'} ${x.id.padEnd(4)} ${JSON.stringify(x.data.from)} to ${JSON.stringify(x.data.to)}, ${lenRaw(x.dims[0].value)} long, ${lenRaw(x.data.thickness ?? 0)} thick, confidence ${x.confidence}`;
+      const facts = `${all.length} wall(s) traced from ${set.file} on floor ${set.floor}, ${kept.size} kept (+)` + (set.trace.existing ? `; ${set.trace.existing} already in the house` : '')
+        + `; ${set.trace.gaps} gap(s) left for doors and windows` + (Math.abs(set.trace.turned) >= 0.2 ? `; the picture lies ${set.trace.turned} degrees off straight, the walls are straightened` : '');
+      const body = { floor: set.floor, trace: set.trace, suggestions: all.map((x) => ({ ...x, kept: kept.has(x) })) }, text = [facts, ...all.map(row)].join('\n');
+      if (!flags.write || !kept.size) { show({ dryRun: true, ...body }, text + (kept.size ? '\nnothing written; --write saves the kept ones as an alternative' : '\nnothing to add')); return 0; }
+      let name = flags.name ?? `trace-${set.floor}`;
+      if (!flags.name) for (let n = 2; existsSync(altFile(house, name)); n++) name = `trace-${set.floor}-${n}`;
+      await createAlt(house, name, { ops: allOps(set, raw) });
+      const a = await loadAlt(house, name);
+      (a as any).capture = set;
+      await save(house, a);
+      show({ alternative: name, ...body }, `${text}\nalternative ${name}: look with 'alt compare', take it with 'capture adopt --alt ${name}'`);
     } else if (sub === 'list') {
       const a = await pick(house, flags.alt);
       const { set, measured } = await refresh(house, a);

@@ -100,7 +100,7 @@ export const USAGE: Record<string, string> = {
   hidden: `  home-studio hidden <house.yaml> list [--floor F]|at <wall-id> <along> <height> [--clearance m]|section <wall-id> [--json]  (hidden wiring, pipes, studs; drill check)`,
   sun: `  home-studio sun     <house.yaml> [--date YYYY-MM-DD] [--lat N --lon E] [--north DEG] [--json]  (hours of direct sun per window)`,
   seasons: `  home-studio seasons <house.yaml> -o sheet.png [--all] [--date-time ISO ...]  (simulated seasons side by side, one camera)`,
-  capture: `  home-studio capture <house.yaml> import <scan.json|plan.csv>|list|confirm <id> [value]|adopt  (assisted capture: suggestions from a room scan or measured plan, adopted as an alternative)`,
+  capture: `  home-studio capture <house.yaml> import <scan.json|plan.csv>|trace|list|confirm <id> [value]|adopt  (assisted capture: suggestions from a room scan, a measured plan or the walls in an underlay picture, adopted as an alternative)`,
   snapshot: `  home-studio snapshot <house> [create --name N|list|diff <id>|restore <id> [--to P]|prune --keep N]  (named snapshots, restore as a copy)`,
   alt: `  home-studio alt create|list|compare|adopt|apply-preview <house.yaml> ...  (design alternatives against a base revision, compare, adopt)`,
   timeline: `  home-studio timeline <house.yaml> [--at 2031-06 [-o plan.png|.glb]]  (dated past and planned changes; the house at a date; timeline --help)`,

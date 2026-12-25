@@ -108,6 +108,7 @@
     "test:underlay": "bun test/browser/underlay.ts",
     "test:touch-layout": "bun test/browser/touch-layout.ts",
     "test:references": "bun test/browser/references.ts",
+    "test:trace-walls": "bun test/browser/trace-walls.ts",
     "test:underlay-pdf": "bun test/browser/underlay-pdf.ts",
     "test:tools": "bun test/browser/tools.ts",
     "test:ha": "bun test/browser/ha.ts",

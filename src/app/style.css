@@ -921,6 +921,23 @@ dialog.underlay-save { max-width: min(420px, calc(100vw - 24px)); }
 dialog.underlay-save p { overflow-wrap: anywhere; }
 dialog.underlay-save button { margin-right: 8px; min-height: 40px; }
 .underlay-note { flex: 1 1 100%; font-size: 12px; line-height: 1.3; white-space: normal; max-width: 60ch; }
+/* #590: walls found in the picture. Only the review shows while it runs; the list scrolls in the bar */
+#tool-options .underlay-options[data-mode=trace] > :not(.on, .underlay-step) { display: none; }
+.trace-review { flex: 1 1 100%; max-width: 640px; }
+.trace-review p { margin: 0; white-space: normal; }
+.trace-review .trace-summary { font-weight: 600; }
+.trace-review .trace-facts { flex: 1 1 100%; font-size: 12px; line-height: 1.3; color: var(--muted); }
+.trace-review .trace-facts:empty { display: none; }
+.trace-actions { display: flex; flex-wrap: wrap; gap: 6px; }
+.trace-list { flex: 1 1 100%; margin: 0; padding: 2px; list-style: none; display: grid; grid-template-columns: repeat(auto-fill, minmax(170px, 1fr)); gap: 0 10px; max-height: 74px; overflow-y: auto; border: 1px solid var(--line); border-radius: 6px; }
+.trace-list label { padding: 2px 4px; white-space: nowrap; }
+.trace-list small { color: var(--muted); }
+@media (max-width: 520px) {      /* Cancel ends it, so the mode's own button gives its place to the list */
+  #context-bar .underlay-options[data-mode=trace]:has(.trace-review) > .on { display: none; }
+  #context-bar .underlay-options .trace-review { max-width: none; gap: 6px; }
+  #context-bar .underlay-options .trace-list { grid-template-columns: repeat(2, minmax(0, 1fr)); max-height: none; overflow: visible; box-sizing: border-box; }
+  #context-bar .underlay-options .trace-list label { justify-content: flex-start; font-size: 12px; gap: 6px; }
+}
 /* #477: choosing a PDF page */
 dialog.pdf-pages { box-sizing: border-box; width: min(420px, calc(100vw - 16px)); max-width: none; max-height: calc(100dvh - 16px); padding: 16px; color: var(--fg); background: var(--surface); border: 1px solid var(--line); border-radius: 12px; }
 dialog.pdf-pages.choosing { width: min(760px, calc(100vw - 16px)); }
