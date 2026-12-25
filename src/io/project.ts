@@ -17,6 +17,8 @@ export interface ProjectPaths {
   capture: string; attachments: string; history: string; assets: string; palettes: string;
   /** Automation drafts (#286): private, they name the owner's devices. */
   automations: string;
+  /** Where `ha draft` (#288) keeps the last sync with Home Assistant's Studio draft: private (it names the HA address), never packed. */
+  haDraft: string;
   /** The private folder of a folder project; null for a loose house (its private sidecars are listed one by one). */
   private: string | null;
   proposals: string; out: string; tasks: string | null;
@@ -32,7 +34,7 @@ export function loosePaths(house: string): ProjectPaths {
   return {
     records: s + '.records.yaml', alts: s + '.alts', measure: s + '.measure.yaml', measureDir: s + '.measure',
     photos: join(s + '.measure', 'photos'), links: s + '.links.json', annotations: s + '.annotations.json',
-    capture: s + '.capture', attachments: s + '.attachments', history: s + '.history', automations: s + '.automations',
+    capture: s + '.capture', attachments: s + '.attachments', history: s + '.history', automations: s + '.automations', haDraft: s + '.ha-draft.json',
     assets: dir, palettes: join(dir, 'palettes'), private: null,
     proposals: join(dirname(resolve(house)), '.home-studio', 'proposals'), out: join(dir, 'out'), tasks: null,
   };
@@ -43,7 +45,7 @@ export function folderPaths(root: string): ProjectPaths {
   return {
     records: p('private', 'records.yaml'), alts: p('alts'), measure: p('private', 'measure.yaml'), measureDir: p('private', 'measure'),
     photos: p('private', 'measure', 'photos'), links: p('private', 'links.json'), annotations: p('private', 'annotations.json'),
-    capture: p('private', 'capture'), attachments: p('private', 'attachments'), history: p('history'), automations: p('private', 'automations'),
+    capture: p('private', 'capture'), attachments: p('private', 'attachments'), history: p('history'), automations: p('private', 'automations'), haDraft: p('private', 'ha-draft.json'),
     assets: p('assets'), palettes: p('assets', 'palettes'), private: p('private'),
     proposals: join(resolve(root), '.home-studio', 'proposals'), out: p('out'), tasks: p('private', 'tasks'),
   };

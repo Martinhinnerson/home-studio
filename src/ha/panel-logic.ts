@@ -40,3 +40,16 @@ export function isRefusal(e: unknown): e is { code: string; message: string; rea
 export function refusal(message: string, house: HouseCounts): { reason: string; house: HouseCounts; anyway: boolean } {
   return { reason: message.trim(), house, anyway: !isEmptyHouse(house) };
 }
+
+/** Would saving `next` as the draft in Home Assistant replace another house that is kept there (#660)? `draft` is the
+ *  house the draft holds, null when there is none. Another name is another house, and so is an empty house over one
+ *  with rooms or walls; the same house, edited, is not. */
+export function replacesOther(draft: HouseCounts | null, next: HouseCounts): boolean {
+  if (!draft) return false;
+  const name = (s: string) => s.trim().toLowerCase();
+  return name(draft.name) !== name(next.name) || (isEmptyHouse(next) && !isEmptyHouse(draft));
+}
+
+/** How long to wait before trying again to read Home Assistant's draft after `failures` failed tries (#661): 1 s,
+ *  2 s, 4 s … and at most 30 s. */
+export const retryDelay = (failures: number): number => Math.min(30_000, 1000 * 2 ** Math.max(0, failures - 1));

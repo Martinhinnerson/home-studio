@@ -128,7 +128,7 @@ export const HA_PUBLISH_FILES = ['house.glb', 'twin.json', 'building.json', 'hou
 export interface HaVersion { version: string; at: string | null; revision: number | null; files: Record<string, { size: number; sha256: string }> }
 export interface HaVersions { active: string | null; previous: string | null; versions: HaVersion[] }
 export interface HaPointer { version: string; previous?: string; at: string; pruned?: string[] }
-export interface HaDraftInfo { text: string | null; revision: number; source: 'draft' | 'published' | 'none' }
+export interface HaDraftInfo { text: string | null; revision: number; saved_at?: string | null; source: 'draft' | 'published' | 'none' }
 
 export class HaTargetError extends Error {
   constructor(message: string, readonly status?: number) { super(message); }
@@ -150,6 +150,8 @@ export class HaTarget {
   /** Makes a stored version the active one (what the panel's Versions → Use does). */
   activate(version: string): Promise<HaPointer> { return this.ws((c) => c.studioRequest('home_studio/studio/activate', { version })); }
   draft(): Promise<HaDraftInfo> { return this.ws((c) => c.studioRequest('home_studio/studio/draft')); }
+  /** Saves the Studio draft (what the panel's Save does) over `revision`; a stale one is refused (HaError haCode 'stale'). Never publishes. */
+  saveDraft(text: string, revision: number): Promise<{ revision: number; saved_at: string | null }> { return this.ws((c) => c.studioRequest('home_studio/studio/save', { text, revision })); }
   states(): Promise<{ entity_id: string; state: string }[]> { return this.ws((c) => c.states()); }
 
   /** POST /api/home_studio/publish: stored, checked and switched by the integration; a failure keeps the active one. */

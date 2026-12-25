@@ -7,6 +7,7 @@
 
 import { createHash } from 'node:crypto';
 import { HaConnection, HaError } from './client.ts';
+import { historyFrom } from './panel-live.ts';
 import type { HaConfig } from './config.ts';
 import {
   buildSnapshot, emptyCapabilities, type Capability, type CapabilityName, type CapabilityReport, type ConnectionStatus,
@@ -276,14 +277,7 @@ export function parseRange(q: URLSearchParams, maxDays: number): { start: string
 /** History of a few entities, from HA's compressed answer to {entity_id: [{state, at}]}. */
 export async function readHistory(c: HaConnection, ids: string[], start: string, end: string, timeoutMs = 10_000) {
   const r = await c.request('history/history_during_period', { start_time: start, end_time: end, entity_ids: ids, minimal_response: true, no_attributes: true }, timeoutMs);
-  const out: Record<string, { state: string; at: string }[]> = {};
-  for (const id of ids) {
-    out[id] = (Array.isArray(r?.[id]) ? r[id] : []).map((x: any) => {
-      const t = x.lu ?? x.lc ?? x.last_updated ?? x.last_changed;
-      return { state: String(x.s ?? x.state ?? ''), at: typeof t === 'number' ? new Date(t * 1000).toISOString() : String(t ?? '') };
-    });
-  }
-  return out;
+  return historyFrom(r, ids);
 }
 
 /** Long-term statistics (mean, min, max, sum) of a few statistic ids. */

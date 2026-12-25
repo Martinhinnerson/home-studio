@@ -25,7 +25,8 @@ import { viewerModule, viewerKind } from './render-viewer.ts';
 import { GRAPHICS, graphicsFrom, graphicsOptions, levelInUse, loweredBecause, type Graphics } from './render-graphics.ts';
 import { WalkMode } from './walk-mode.ts';
 import type { WalkAt } from '../viewer/walk.ts';
-import { LiveSession, haAvailability, houseKey, type HaAvailability } from './render-live.ts';
+import { LiveSession, haAvailability, houseKey, panelBackend, type HaAvailability } from './render-live.ts';
+import { inPanel } from '../ha/panel-channel.ts';
 import { houseEntities } from './ha-live.ts';
 import { initialState } from './live-state.ts';
 import { StatusElement } from './render-state.ts';
@@ -581,7 +582,7 @@ export class RenderMode {
           return { entity_id: 'sun.sun', state: sun.elevation > 0 ? 'above_horizon' : 'below_horizon',
             attributes: { elevation: sun.elevation, azimuth: sun.azimuth, rising: sun.azimuth < 180 }, last_changed: iso, last_updated: iso };
         },
-      });
+      }, inPanel() ? panelBackend(() => this.host.ed.raw) : undefined);     // inside Home Assistant's panel (#658)
       if (this.viewer) this.live.attach(this.viewer);
     }
     this.viewer?.setStates(this.live ? this.live.viewStates : this.sim);

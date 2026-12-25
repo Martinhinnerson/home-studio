@@ -10,6 +10,7 @@ import { msg, t, tn } from './i18n.ts';
 export const REASON: Record<SnapshotReason, string> = {
   manual: msg('Saved version'), 'before-save': msg('Before saving'), 'before-import': msg('Before an import'), 'before-agent': msg('Before an AI change'),
   'before-publish': msg('Before publishing'), 'before-migrate': msg('Before moving to a project folder'), 'before-adopt': msg('Before adopting an alternative'),
+  'before-ha-pull': msg('Before taking the Home Assistant draft'),
 };
 
 type Noun = [one: string, many: string];

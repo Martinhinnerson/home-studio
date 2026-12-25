@@ -1,8 +1,8 @@
 // The Home Assistant panel's decisions without a page (src/ha/panel-logic.ts): no house to edit (#646), and a publish
-// Home Assistant refused (#647).
+// Home Assistant refused (#647), a house opened over another draft (#660), and trying again while it does not answer (#661).
 import { expect, test } from 'bun:test';
 import { HouseDocument } from '../src/core/document.ts';
-import { hasHouse, houseCounts, isEmptyHouse, isRefusal, refusal } from '../src/ha/panel-logic.ts';
+import { hasHouse, houseCounts, isEmptyHouse, isRefusal, refusal, replacesOther, retryDelay } from '../src/ha/panel-logic.ts';
 import { sensorHouse } from './ha-files-fixture.ts';
 
 test('a house is opened only when Home Assistant has one (#646)', () => {
@@ -33,4 +33,19 @@ test('only a different house is a refusal that may be forced (#647)', () => {
   const empty = { name: 'New house', floors: 1, rooms: 0, walls: 0 };
   expect(refusal(' Empty house \n', empty)).toEqual({ reason: 'Empty house', house: empty, anyway: false });
   expect(refusal('Fewer rooms', { ...empty, rooms: 2, walls: 8 }).anyway).toBe(true);
+});
+
+test('saving over the draft asks only when it holds another house (#660)', () => {
+  const villa = { name: 'Villa', floors: 2, rooms: 9, walls: 40 };
+  expect(replacesOther(null, villa)).toBe(false);                                     // nothing kept there yet
+  expect(replacesOther(villa, { ...villa, rooms: 10 })).toBe(false);                  // the same house, edited
+  expect(replacesOther(villa, { ...villa, name: ' villa ' })).toBe(false);
+  expect(replacesOther(villa, { ...villa, name: 'Small villa' })).toBe(true);         // an example or another file
+  expect(replacesOther(villa, { name: 'Villa', floors: 1, rooms: 0, walls: 0 })).toBe(true);   // emptied
+  expect(replacesOther({ name: 'Villa', floors: 1, rooms: 0, walls: 0 }, { name: 'Villa', floors: 1, rooms: 0, walls: 0 })).toBe(false);
+});
+
+test('reading the draft is tried again sooner first, then every 30 s (#661)', () => {
+  expect([1, 2, 3, 4, 5, 6, 7, 20].map(retryDelay)).toEqual([1000, 2000, 4000, 8000, 16000, 30000, 30000, 30000]);
+  expect(retryDelay(0)).toBe(1000);
 });

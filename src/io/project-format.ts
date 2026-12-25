@@ -109,7 +109,7 @@ export function privatePrefixes(kind: ProjectKind, houseName = 'house.yaml'): st
   if (kind === 'folder') return ['private/', 'history/'];
   const s = houseName.replace(/\.(ya?ml)$/i, '');
   // private/ and history/ here too, as isPrivateName says everywhere else (#644)
-  return ['private/', 'history/', 'register.json', `${s}.records.yaml`, `${s}.measure.yaml`, `${s}.links.json`, `${s}.annotations.json`, `${s}.measure/`, `${s}.capture/`, `${s}.attachments/`, `${s}.history/`, `${s}.automations/`];
+  return ['private/', 'history/', 'register.json', `${s}.records.yaml`, `${s}.measure.yaml`, `${s}.links.json`, `${s}.annotations.json`, `${s}.ha-draft.json`, `${s}.measure/`, `${s}.capture/`, `${s}.attachments/`, `${s}.history/`, `${s}.automations/`];
 }
 
 /** House references to project files, moved into or out of `assets/`. */

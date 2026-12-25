@@ -158,9 +158,13 @@ export function startFakeHa(token = FAKE_TOKEN, o: { live?: boolean; full?: bool
     versions.sort((a, b) => b.at.localeCompare(a.at) || b.version.localeCompare(a.version));
     return { active: studio.active?.version ?? null, previous: studio.active?.previous ?? null, versions };
   };
+  // home_studio/house/subscribe (#663): any signed-in user hears the active version now and on every switch
+  const houseSubs = new Set<{ ws: any; id: number }>();
+  const houseEvent = (s: { ws: any; id: number }) => s.ws.send(JSON.stringify({ id: s.id, type: 'event', event: { version: studio.active?.version ?? null } }));
   const activate = (version: string, at: string) => {
     const old = studio.active;
     studio.active = { version, at, ...(old && old.version !== version ? { previous: old.version } : old?.previous ? { previous: old.previous } : {}) };
+    for (const s of houseSubs) houseEvent(s);
     return { ...studio.active };
   };
   const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json' } });
@@ -296,11 +300,17 @@ export function startFakeHa(token = FAKE_TOKEN, o: { live?: boolean; full?: bool
             if (!o.studio) return unknown();
             if (!studio.versions.has(m.version)) return void ws.send(JSON.stringify({ id: m.id, type: 'result', success: false, error: { code: 'not_found', message: `no version '${m.version}'` } }));
             return ok(activate(m.version, new Date(Date.UTC(2026, 11, 24, 12, 0, clock++)).toISOString()));
+          case 'home_studio/house/version': return o.studio ? ok({ version: studio.active?.version ?? null }) : unknown();
+          case 'home_studio/house/subscribe': {
+            if (!o.studio) return unknown();
+            const sub = { ws, id: m.id };
+            houseSubs.add(sub); ok(null); return houseEvent(sub);
+          }
           case 'subscribe_events': subs.add({ ws, id: m.id, type: String(m.event_type ?? '*') }); return ok(null);
           default: ws.send(JSON.stringify({ id: m.id, type: 'result', success: false, error: { code: 'unknown_command', message: 'Unknown command.' } }));
         }
       },
-      close(ws) { open.delete(ws); for (const s of subs) if (s.ws === ws) subs.delete(s); },
+      close(ws) { open.delete(ws); for (const s of subs) if (s.ws === ws) subs.delete(s); for (const s of houseSubs) if (s.ws === ws) houseSubs.delete(s); },
     },
   });
   /** replaces a state and tells the subscribers */

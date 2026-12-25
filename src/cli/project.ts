@@ -85,7 +85,7 @@ export function altText(text: string, rewrite: (t: string) => string, dir: 'in' 
   return stringifyAlt(out);
 }
 
-export const SIDE_FILES = ['records', 'measure', 'links', 'annotations'] as const;
+export const SIDE_FILES = ['records', 'measure', 'links', 'annotations', 'haDraft'] as const;
 export const SIDE_DIRS = ['measureDir', 'capture', 'attachments', 'history', 'automations'] as const;
 
 /** Sidecar pairs (loose absolute, folder absolute) that exist on the `from` side. */

@@ -8,6 +8,8 @@ import { t } from './i18n.ts';
 
 export interface HaActionsOptions { base?: string; fetch?: typeof fetch; waitMs?: number }
 export type EnableResult = { ok: true; instance: string; expiresInMs: number } | { ok: false; error: string };
+/** What the enable dialog shows before control is asked for: may it be enabled here, on which instance, and if not, why. */
+export interface ControlInfo { available: boolean; instance?: string; why?: string }
 
 export interface HaActions extends ActionAdapter {
   readonly enabled: boolean;
@@ -18,6 +20,8 @@ export interface HaActions extends ActionAdapter {
   disable(): Promise<void>;
   /** Re-reads the server's status: a session that expired there is dropped here. */
   refresh(house: string): Promise<void>;
+  /** Before the enable dialog: may control be enabled for this house, and on which instance? */
+  info(house: string): Promise<ControlInfo>;
   /** Called when the allowed list changes. */
   onChange(cb: () => void): () => void;
 }
@@ -61,6 +65,14 @@ export function createHaActions(o: HaActionsOptions = {}): HaActions {
         if (typeof d.instance === 'string') instance = d.instance;
         if (grant && !d.enabled) reset();
       } catch { /* unknown: leave it; perform() asks the server anyway */ }
+    },
+    async info(house) {
+      let d: any;
+      try { d = await (await doFetch(`${base}/api/ha/control?${new URLSearchParams({ house })}`, { cache: 'no-store' })).json(); }
+      catch { return { available: false, why: t('The dev server did not answer.') }; }
+      const instance = typeof d?.instance === 'string' ? d.instance : undefined;
+      if (d?.available) return { available: true, instance };
+      return { available: false, instance, why: instance === undefined ? t('The dev server did not answer.') : t('The dev server has no house "{house}" open with bound lights, so nothing here can be controlled.', { house }) };
     },
     onChange(cb) { listeners.add(cb); return () => { listeners.delete(cb); }; },
     async perform(a: Action): Promise<ActionResult> {

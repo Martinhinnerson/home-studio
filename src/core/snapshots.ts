@@ -5,7 +5,7 @@
 import { parse } from 'yaml';
 import { diffElements, type Change } from './alternatives.ts';
 
-export const SNAPSHOT_REASONS = ['manual', 'before-import', 'before-agent', 'before-publish', 'before-migrate', 'before-adopt', 'before-save'] as const;
+export const SNAPSHOT_REASONS = ['manual', 'before-import', 'before-agent', 'before-publish', 'before-migrate', 'before-adopt', 'before-save', 'before-ha-pull'] as const;
 export type SnapshotReason = (typeof SNAPSHOT_REASONS)[number];
 export const SNAPSHOT_FORMAT = 'home-studio-snapshots';
 

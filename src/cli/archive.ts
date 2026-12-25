@@ -16,7 +16,8 @@ const HELP = `usage:
 A .hstudio archive is a zip of the project (a Name.hstudio/ project folder, or a loose house with its models,
 textures, palettes/, references/, views/) and a hstudio.json manifest. Credentials, dot-folders, out/, locks and *.tmp
 are never packed. Private files (a project folder's private/; a loose house's records, measuring log and photos,
-links, annotations) are left out unless --private, history unless --history; pack lists what it left out.
+links, annotations) are left out unless --private, history unless --history; pack lists what it left out. The
+last sync with Home Assistant's draft (ha-draft.json, it names the HA address) is never packed.
 Exact coordinates identify a home: site.geo, site.latitude/longitude and site.context (and its file) are left out
 unless --location (the house and every alternative lose their position). Alternatives are packed. The archive is named Name-<date>.hstudio beside the source unless --out.
 Unpacking checks everything before it writes; a project archive becomes Name.hstudio/ (its project name), and unpack
@@ -62,9 +63,10 @@ async function pack(src: string, out?: string, priv = false, history = false, lo
   let project;
   try { project = openProject(src); } catch (e) { throw new ArchiveError(e instanceof Error ? e.message : String(e)); }
   const dir = resolve(project.root), house = relative(dir, resolve(project.housePath)).split('\\').join('/');
-  const files = new Map<string, Uint8Array>(), left = new Map<string, number>();
+  const files = new Map<string, Uint8Array>(), left = new Map<string, number>(), haSync: string[] = [];
   for (const p of walk(dir)) {
     const why = privateMatch(project, p);
+    if (/(^|[/.])ha-draft\.json$/i.test(p)) { haSync.push(p); continue; }   // names a Home Assistant address (#288): never packed, even --private
     if (why && !(isHistory(why) ? history : priv)) { left.set(why, (left.get(why) ?? 0) + 1); continue; }
     files.set(p, new Uint8Array(readFileSync(join(dir, p))));
   }
@@ -104,6 +106,7 @@ async function pack(src: string, out?: string, priv = false, history = false, lo
   console.log(`packed ${manifest.files.length} files (${bytes.length} bytes) -> ${to}`);
   for (const p of skipped) console.warn(`skipped (credentials): ${p}`);
   for (const [p, n] of left) console.log(`left out (${isHistory(p) ? 'history, --history' : 'private, --private'} packs it): ${p}${p.endsWith('/') ? ` (${n} file${n === 1 ? '' : 's'})` : ''}`);
+  if (haSync.length) console.log(`left out (Home Assistant sync state, never packed): ${haSync.join(', ')}`);
   if (stripped.length) console.log(`left out (location, --location packs it): ${stripped.join(', ')}`);
   for (const l of new Set(links)) console.log(`${linkLeftOut(l)}; --private packs it`);
   for (const p of missing) console.warn(`warning: referenced file not found, not packed: ${p}`);

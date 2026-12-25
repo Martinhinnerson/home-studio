@@ -1,0 +1,199 @@
+// Render · Live inside Home Assistant's panel (#658). There is no dev server there: the panel holds `hass` and answers
+// over the panel protocol (src/ha/panel-channel.ts; its side: src/ha/panel-live.ts and ha-home-studio's
+// home-studio-panel.js). This file gives Live the same two objects the dev server's endpoints give elsewhere:
+//
+// - createPanelLive: a state source like ha-live.ts's ({snapshot, subscribe, status} and the connection), fed by a
+//   watch of the house's entities: the snapshot, then the changes the panel pushes.
+// - createPanelActions: the control opt-in like ha-actions.ts's, with the dev server's rules run in this page
+//   (src/ha/control.ts: only registered actions on entities the open house binds, nothing while the states are not
+//   live, never a garage door or a gate, nothing queued or retried), the service sent with hass.callService by the
+//   panel. Only Home Assistant administrators may enable it; anyone else observes.
+//
+// No token ever reaches this page: the panel's session does everything.
+
+import type { ActionResult, ActionSpec, StateEvent } from '../viewer/contract.ts';
+import { compactState } from '../ha/live.ts';
+import { controllableEntities, createControl } from '../ha/control.ts';
+import { historyFrom, type HassState } from '../ha/panel-live.ts';
+import { HostError, type HostOp } from '../ha/panel-channel.ts';
+import { DASHBOARD_ENTITIES, sourceStatus, type HaLive, type HaState, type LiveStatus } from './ha-live.ts';
+import type { ControlInfo, EnableResult, HaActions } from './ha-actions.ts';
+import { t } from './i18n.ts';
+
+export type Request = <T = any>(op: HostOp, body?: Record<string, unknown>, timeoutMs?: number) => Promise<T>;
+export type OnPush = (cb: (m: any) => void) => () => void;
+
+export interface PanelLiveOptions { request: Request; onPush: OnPush; always?: string[]; retryMs?: number; timeoutMs?: number }
+
+/** Live states from the panel's watch. Same interface as createHaLive. */
+export function createPanelLive(o: PanelLiveOptions): HaLive {
+  const always = o.always ?? DASHBOARD_ENTITIES, retryMs = o.retryMs ?? 3000, timeoutMs = o.timeoutMs ?? 15_000;
+  const listeners = new Set<(e: StateEvent) => void>();
+  const tag = Math.random().toString(36).slice(2, 8);
+  let states: Record<string, HaState> = {}, missing: string[] = [];
+  let status: LiveStatus = 'connecting', reason: string | null = null;
+  let key = '', ids: string[] = [], watch: string | null = null, n = 0, closed = false;
+  let retry: ReturnType<typeof setTimeout> | null = null;
+
+  const emit = (e: StateEvent) => { for (const cb of [...listeners]) { try { cb(e); } catch { /* a listener's error is its own */ } } };
+  const setStatus = (s: LiveStatus, why?: string) => {
+    if (s === status && (why ?? null) === reason) return;
+    status = s; reason = why ?? null;
+    emit({ changed: {}, removed: [], status: sourceStatus(s) });
+  };
+  const replace = (snap: { entities?: HassState[]; missing?: string[] }) => {
+    const gone = Object.keys(states);
+    states = {};
+    for (const s of snap.entities ?? []) states[s.entity_id] = compactState(s);
+    missing = snap.missing ?? [];
+    emit({ changed: { ...states }, removed: gone.filter((id) => !states[id]), status: sourceStatus(status) });
+  };
+  const unwatch = () => {
+    if (retry) clearTimeout(retry);
+    retry = null;
+    if (watch) void o.request('unwatch', { watch }, 5000).catch(() => {});
+    watch = null;
+  };
+
+  async function open(): Promise<void> {
+    const me = watch = `${tag}-${++n}`;
+    try {
+      const snap = await o.request<{ entities: HassState[]; missing: string[] }>('watch', { watch: me, entities: ids }, timeoutMs);
+      if (me !== watch || closed) return;
+      status = 'connected'; reason = null;
+      replace(snap);
+    } catch (e) {
+      if (me !== watch || closed) return;
+      const code = (e as HostError).code;
+      // a panel too old to watch: retrying will not help (the start card says to update the integration)
+      if (code === 'unknown') { setStatus('disconnected', 'old-panel'); return; }
+      setStatus('disconnected', code === 'not_ready' ? 'not-ready' : code === 'timeout' ? 'no-answer' : 'refused');
+      retry = setTimeout(() => { retry = null; if (me === watch && !closed) void open(); }, retryMs);
+    }
+  }
+
+  const offPush = o.onPush((m) => {
+    if (m?.hs !== 'states' || !watch || m.watch !== watch || closed) return;
+    if (m.status === 'disconnected') { setStatus('disconnected', 'closed'); return; }
+    if (m.status === 'resynced') { status = 'resynced'; reason = null; replace(m.snapshot ?? {}); return; }
+    const changed: Record<string, HaState> = {};
+    for (const s of Array.isArray(m.changed) ? m.changed : []) if (typeof s?.entity_id === 'string') changed[s.entity_id] = states[s.entity_id] = compactState(s);
+    const removed: string[] = (Array.isArray(m.removed) ? m.removed : []).filter((id: unknown) => typeof id === 'string' && id in states);
+    for (const id of removed) delete states[id];
+    if (Object.keys(changed).length || removed.length) emit({ changed, removed, status: sourceStatus(status) });
+  });
+
+  return {
+    snapshot: () => ({ ...states }),
+    subscribe(cb) { listeners.add(cb); return () => { listeners.delete(cb); }; },
+    get status() { return sourceStatus(status); },
+    get connection() { return status; },
+    get reason() { return reason; },
+    get missing() { return [...missing]; },
+    setScope(house, entities) {
+      if (closed) return;
+      const next = [...new Set([...always, ...entities])].sort();
+      const k = `${house}\n${next.join(',')}`;
+      if (k === key) return;
+      key = k; ids = next;
+      unwatch();
+      if (Object.keys(states).length) {       // never the old house's or an old binding's states under the new scope
+        const gone = Object.keys(states);
+        states = {}; missing = [];
+        emit({ changed: {}, removed: gone, status: 'disconnected' });
+      }
+      status = 'connecting'; reason = null;
+      emit({ changed: {}, removed: [], status: 'disconnected' });
+      void open();
+    },
+    close() { closed = true; unwatch(); offPush(); states = {}; missing = []; status = 'disconnected'; reason = 'closed'; listeners.clear(); },
+  };
+}
+
+/** The instance address as the person may type it (no trailing slash; any case of the host). */
+function normalized(url: string): string {
+  try { const u = new URL(url.trim()); return `${u.protocol}//${u.host}${u.pathname.replace(/\/+$/, '')}`; } catch { return ''; }
+}
+
+export interface PanelActionsOptions {
+  request: Request;
+  /** the states the commands are checked against (control only while they are live) */
+  states: HaLive;
+  /** the house file as it is open in the editor now (its bindings decide what may be controlled) */
+  raw: () => unknown;
+  /** this Home Assistant's address (the page's own origin) */
+  instance: string;
+  waitMs?: number;
+}
+
+/** Control through the panel: hass.callService. Same interface as createHaActions. */
+export function createPanelActions(o: PanelActionsOptions): HaActions {
+  const listeners = new Set<() => void>();
+  let grant: string | null = null, allowed: ActionSpec[] = [];
+  let admin: boolean | null = null;
+  const entities = (): string[] => { try { return controllableEntities(o.raw()); } catch { return []; } };
+  const control = createControl({
+    houseEntities: () => entities(),
+    live: () => o.states.status === 'live',
+    instance: () => o.instance,
+    deviceClass: (id) => { const s = o.states.snapshot()[id]; return s ? String(s.attributes?.device_class ?? '') : undefined; },
+    async send(domain, service, data, timeoutMs) {
+      try { await o.request('service', { domain, service, data }, timeoutMs + 1000); }
+      catch (e) { throw (e as HostError).code === 'timeout' ? Object.assign(new Error('timeout'), { code: 'timeout' }) : e; }
+    },
+    timeoutMs: o.waitMs ?? 5000,
+  });
+  const changed = () => { for (const cb of [...listeners]) { try { cb(); } catch { /* the listener's own error */ } } };
+  const reset = () => { if (grant || allowed.length) { if (grant) control.disable(grant); grant = null; allowed = []; changed(); } };
+  const isAdmin = async (): Promise<boolean> => {
+    if (admin !== null) return admin;
+    try { admin = !!(await o.request<{ is_admin?: boolean }>('user', {}, 10_000))?.is_admin; } catch { return false; }
+    return admin;
+  };
+  const NOT_ADMIN = t('Only Home Assistant administrators can control devices from Home Studio.');
+
+  return {
+    get allowed() { return allowed; },
+    get enabled() { return !!grant; },
+    get instance() { return o.instance; },
+    async info(): Promise<ControlInfo> {
+      if (!await isAdmin()) return { available: false, instance: o.instance, why: NOT_ADMIN };
+      if (!entities().length) return { available: false, instance: o.instance, why: t('This house binds no lights or window coverings, so nothing here can be controlled.') };
+      return { available: true, instance: o.instance };
+    },
+    async enable(house, confirm): Promise<EnableResult> {
+      if (!await isAdmin()) return { ok: false, error: NOT_ADMIN };
+      if (!normalized(confirm) || normalized(confirm) !== normalized(o.instance)) return { ok: false, error: t('type the instance address to confirm: {url}', { url: o.instance }) };
+      const s = control.enable(house);
+      if (!s) return { ok: false, error: t('nothing here can be controlled') };
+      grant = s.grant; allowed = s.allowed;
+      changed();
+      return { ok: true, instance: o.instance, expiresInMs: s.expiresInMs };
+    },
+    async disable() { reset(); },
+    async refresh() { if (grant && !control.session(grant)) reset(); },
+    onChange(cb) { listeners.add(cb); return () => { listeners.delete(cb); }; },
+    async perform(a): Promise<ActionResult> {
+      if (!grant) return 'denied';
+      const action: Record<string, unknown> = { kind: `${a.domain}.${a.service}`, entity_id: a?.data?.entity_id };
+      if (a.data.brightness !== undefined) action.brightness = a.data.brightness;
+      const r = await control.perform(grant, action, globalThis.crypto.randomUUID());
+      if (r.outcome === 'denied' && /session|enabled/.test(String(r.reason ?? ''))) reset();
+      return r.outcome;
+    },
+  };
+}
+
+/** Home Assistant's name and time zone, for Live's status. */
+export async function panelInstance(request: Request, url: string): Promise<{ url: string; name: string | null; timeZone: string | null } | null> {
+  try {
+    const c = await request<{ location_name?: string; time_zone?: string }>('ws', { msg: { type: 'get_config' } }, 10_000);
+    return { url, name: c?.location_name || null, timeZone: c?.time_zone || null };
+  } catch { return { url, name: null, timeZone: null }; }
+}
+
+/** Recorded history through the panel (history/history_during_period), as GET /api/ha/history answers it. */
+export async function panelHistory(request: Request, ids: string[], start: string, end: string): Promise<Record<string, { state: string; at: string }[]>> {
+  const r = await request('ws', { msg: { type: 'history/history_during_period', start_time: start, end_time: end, entity_ids: ids, minimal_response: true, no_attributes: true } }, 30_000);
+  return historyFrom(r, ids);
+}

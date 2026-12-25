@@ -82,7 +82,7 @@ async function main() {
     return main();
   }
   if (!isCommand(cmd)) return unknown(cmd);
-  if (NO_HELP.has(cmd) && rest.includes('--help')) return console.log(usageOf(cmd));
+  if (NO_HELP.has(cmd) && rest.includes('--help') && !(cmd === 'ha' && (rest[0] === 'sync' || rest[0] === 'draft'))) return console.log(usageOf(cmd));   // ha sync/draft --help: their own
   if (!FOLDER_AWARE.has(cmd)) rest.splice(0, rest.length, ...houseArgs(rest));   // a project folder names its house (#398)
   if (cmd === 'mcp') return (await import('./mcp/server.ts')).runMcp(rest);
   if (cmd === 'terrain') return (await import('./terrain-import.ts')).runTerrainImport(rest);
@@ -115,6 +115,7 @@ async function main() {
   if (cmd === 'confirm' || cmd === 'guess' || cmd === 'unmark') { process.exitCode = await (await import('./certainty.ts')).runMark(cmd, rest); return; }
   if (cmd === 'inventory') { process.exitCode = await (await import('./inventory.ts')).runInventory(rest); return; }
   if (cmd === 'records') { process.exitCode = await (await import('./records.ts')).runRecords(rest); return; }
+  if (cmd === 'ha' && rest[0] === 'draft') { process.exitCode = await (await import('./ha-draft.ts')).runHaDraft(rest.slice(1)); return; }
   if (cmd === 'ha' && rest[0] === 'sync') { process.exitCode = await (await import('./ha-sync.ts')).runHaSync(rest.slice(1)); return; }
   if (cmd === 'place-guide') { process.exitCode = await (await import('./place-guide.ts')).runPlaceGuide(rest); return; }
   if (cmd === 'notes') { process.exitCode = await (await import('./notes.ts')).runNotes(rest); return; }

@@ -1418,7 +1418,12 @@ async function confirmDiscard(): Promise<boolean> {
   return !ed.dirty || askYes(t('Discard the changes to this house?'), t('Discard'), true);
 }
 
-(window as any).studio.open = loadText;    // a host page opens its house as the File menu does (src/ha/panel-host.ts, #409)
+// a host page opens its house as the File menu does (src/ha/panel-host.ts, #409), offering back unsaved edits of it (#662)
+(window as any).studio.open = (text: string, source: files.Source): boolean => {
+  if (!loadText(text, source)) return false;
+  void draftOffer.offer(text, source);
+  return true;
+};
 // the house file changed by something else while it is open (#473)
 let typing: EventTarget | null = null;       // a field with something typed in it that is not taken yet
 addEventListener('input', (e) => { typing = e.target; }, true);

@@ -95,9 +95,22 @@ with where (`ground.lamps[0].entity`).
 `home-studio publish <house.yaml> plan|apply|rollback|status --target ha` (#378) uses the same saved URL and token to
 publish through the Home Studio integration (ha-house3d) the way its sidebar panel does: `POST /api/home_studio/publish`
 with the token as a Bearer header, and the websocket commands `home_studio/studio/versions`, `home_studio/studio/activate`
-and `home_studio/studio/draft` (`STUDIO_COMMANDS` in `src/ha/client.ts`, sent only by `studioRequest`; the read-only
+and `home_studio/studio/draft` (with `home_studio/studio/save` for `ha draft push` below: `STUDIO_COMMANDS` in `src/ha/client.ts`, sent only by `studioRequest`; the read-only
 allow-list above is unchanged). The plan also reads `get_states` to list bound entities Home Assistant lacks or reports
 `unavailable`. Nothing is written without `apply --approve <plan hash>`. See docs/agent-guide.md (Publish).
+
+## Keeping a desktop project and Home Assistant's draft in step
+
+`home-studio ha draft <project|house.yaml> status|pull|push [--force] [--dry-run] [--json]` (#288) uses the same saved
+connection and the integration's `home_studio/studio/draft` and `home_studio/studio/save`: the house the sidebar panel
+edits. `status` says in sync, local changed, HA changed, both changed (a conflict, exit 2) or never synced, and whether HA
+holds a saved draft, only the published house, or nothing. `pull` writes HA's draft into the project (a `before-ha-pull`
+snapshot first, then the same locked write as every other command) and lists what it changes; it is refused when the
+local house changed since the last sync. `push` saves the local house over the last-synced revision, so a draft saved
+elsewhere in between is refused (Home Assistant answers `stale`). `--force` takes or sends one side anyway; `--dry-run`
+changes nothing. **Push never publishes**: the dashboard keeps its build until `publish --target ha`. The last sync is
+kept in `private/ha-draft.json` (a loose house: `<house>.ha-draft.json`): `{url, revision, hash, at}`, the sha256 of the
+text at that moment and never the token; `pack` leaves it out even with `--private`. Tests: `test/ha-draft.test.ts`.
 
 ## Live states
 
@@ -202,6 +215,31 @@ The state machine is `src/app/live-state.ts`, the element `src/app/render-state.
 `src/app/render-live.ts`; `bun run test:live` and `test:live-workspace` check it in Chrome against the fake
 (`HOME_STUDIO_HA_HEARTBEAT_MS` shortens the heartbeat there).
 
+### Live inside Home Assistant's panel (#658)
+
+In the integration's "Home Studio" sidebar panel (`?host=ha`) there is no dev server: the panel page holds `hass` and
+answers the editor over `postMessage` (`src/ha/panel-channel.ts`; the panel is ha-home-studio's
+`frontend/home-studio-panel.js`). Render offers Live when the panel answers `features` with `watch`; an older
+integration says to update it. Then:
+
+| Request / push | What it does |
+|---|---|
+| `{op: 'watch', watch, entities}` | the house's entities plus `sun.sun` and `weather.*`; answered with `{entities, missing}` (the snapshot) |
+| `{hs: 'states', watch, changed, removed}` | pushed by the panel, at most every 250 ms, each entity at its latest |
+| `{hs: 'states', watch, status: 'disconnected' \| 'resynced', snapshot?}` | Home Assistant's socket lost, and back with every state again |
+| `{op: 'unwatch', watch}` | leaving Live (the panel also stops when it is left) |
+| `{op: 'service', domain, service, data}` | `hass.callService`, admins only, only `CONTROL_SERVICES` on one watched entity |
+
+The panel finds changes by comparing `hass.states` at each `set hass` (Home Assistant replaces the object of each
+state that changed): no subscription of its own is opened. The diff and throttle are `src/ha/panel-live.ts`
+(the panel's JavaScript is a copy of it; `test/ha-panel-live.test.ts`). The editor's side is
+`src/app/ha-panel-live.ts`: the same state source and control adapter interfaces as the dev server's, with
+`src/ha/control.ts`'s rules run in the page (only bound lights and window coverings, nothing while the states are
+not live, never a garage door or gate, nothing queued). Control keeps its opt-in (type the instance address, the
+page's own origin); a user who is not an administrator only observes. Playback reads
+`history/history_during_period` through the panel; "Why did this change?" needs the dev server and is not shown.
+No token is ever passed into the iframe. `bun test/browser/ha-live-panel.ts` checks it with a stand-in panel.
+
 ### Unsupported dashboard actions
 
 Only the light and window covering actions above are supported (no `set_cover_position`). The HA dashboard card can do more through `hass.callService`; Studio does
@@ -210,7 +248,7 @@ automations, `more-info` dialogs (a host request that Studio answers with its ow
 temperature, transitions, and groups or areas as targets. Any of these answers `denied` ("not registered"). Further
 actions are added to `CONTROL_SERVICES` with a test, one domain at a time.
 
-Limits: dev server only; one session per house; sessions are not shared between server processes; `done` is HA's
+Limits: the dev server, or Home Assistant's panel (above); one session per house; sessions are not shared between server processes; `done` is HA's
 acceptance of the command, not a check that the lamp changed (the live state shows that).
 
 ## Placement guide

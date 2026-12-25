@@ -15,8 +15,8 @@ const unquote = (s: string) => s.slice(1, -1).replace(/\\u([0-9a-fA-F]{4})/g, (_
 function keys(): Map<string, string> {
   const out = new Map<string, string>();
   const add = (key: string, where: string) => { if (!out.has(key)) out.set(key, where); };
-  // src/ha/panel-host.ts (Studio inside Home Assistant, #409) is part of the editor's text too
-  const files = [...readdirSync(APP).filter((f) => f.endsWith('.ts') && f !== 'i18n.ts').map((f) => join(APP, f)), join(APP, '../ha/panel-host.ts'),
+  // src/ha/panel-host.ts and panel-channel.ts (Studio inside Home Assistant, #409, #658) are part of the editor's text too
+  const files = [...readdirSync(APP).filter((f) => f.endsWith('.ts') && f !== 'i18n.ts').map((f) => join(APP, f)), join(APP, '../ha/panel-host.ts'), join(APP, '../ha/panel-channel.ts'),
     join(APP, '../export/handbook.ts'), join(APP, '../export/handbook-files.ts')];   // the handbook's own words (say)
   for (const path of files) {
     const file = path.slice(path.lastIndexOf('/') + 1);

@@ -5,9 +5,10 @@
 // Built for ha-house3d with `bun run build:viewer` (out/viewer/house-viewer.js, three external).
 
 import { VIEWER_API, ViewerError, type ActionAdapter, type CameraState, type HouseViewer, type HTMLElementLike,
-  type MountOptions, type ProfileInfo, type SavedView, type SeasonInfo, type SeasonSpec, type StateSource, type TwinLayer, type ViewerEvents, type ViewerStyle, type ViewerModule, type Waypoint } from './contract.ts';
+  type ModelSource, type MountOptions, type ProfileInfo, type SavedView, type SeasonInfo, type SeasonSpec, type StateSource, type TwinLayer, type ViewerEvents, type ViewerStyle, type ViewerModule, type Waypoint } from './contract.ts';
 import { fromOrbit, pathAt, tweenCamera, toOrbit, transitionMs } from './view-tween.ts';
 import { HouseCore, internals } from './core.ts';
+import { loadPair } from './model-load.ts';
 import { BareHost } from './host.ts';
 import { CORE_NAMES, HOST_NAMES } from './host-names.ts';
 import { layerList } from './layers.ts';
@@ -17,7 +18,7 @@ import * as season from './season.ts';
 import { addWords, languageFromHass, setLanguage } from './i18n.ts';
 
 export const apiVersion = VIEWER_API;
-export const version = '1.13.0';   // 1.2: site.terrain (#159); 1.3: floor build-up lifted apart (#37); 1.4: twin layers (#242); 1.5: saved views and paths (#258); 1.6: styles (#259); 1.7: dry run (#407); 1.8: map and neighbours (#406); 1.9: rendering profiles (#272); 1.10: simulated seasons (#326); 1.11: window coverings (#479); 1.12: a building at an angle, floors[k].frame (#603); 1.13: the problems layer (#395)
+export const version = '1.14.0';   // 1.2: site.terrain (#159); 1.3: floor build-up lifted apart (#37); 1.4: twin layers (#242); 1.5: saved views and paths (#258); 1.6: styles (#259); 1.7: dry run (#407); 1.8: map and neighbours (#406); 1.9: rendering profiles (#272); 1.10: simulated seasons (#326); 1.11: window coverings (#479); 1.12: a building at an angle, floors[k].frame (#603); 1.13: the problems layer (#395); 1.14: reload() and why a load failed (#663, #664)
 
 /** The user's reduced-motion setting: views then jump instead of moving. */
 function reducedMotion(): boolean {
@@ -29,22 +30,62 @@ type MountExt = MountOptions & { host?: object };
 
 class Viewer implements HouseViewer {
   readonly apiVersion = VIEWER_API;
-  readonly ready: Promise<void>;
-  /** The ported card (extension point for ha-house3d's panels; not part of v1). */
-  readonly core: any;
+  get ready(): Promise<void> { return this.core._readyP; }
+  /** The ported card (extension point for ha-house3d's panels; not part of v1). Replaced by reload(). */
+  core: any;
   private gone = false;
+  private readonly host: object;
+  private loading = 0;                          // the newest reload(); an older one that finishes later gives way
 
-  constructor(el: HTMLElementLike, opts: MountExt) {
+  constructor(private readonly el: HTMLElementLike, private opts: MountExt) {
     if (!opts || !opts.model || !opts.model.glbUrl || !(opts.model.twinUrl || opts.model.twin)) {
       throw new ViewerError('load', 'mount() needs model.glbUrl and model.twinUrl or model.twin');
     }
     if (opts.language) setLanguage(opts.language);
-    const host = opts.host ?? new BareHost(el as unknown as HTMLElement, opts);
-    const core = (this.core = new (HouseCore as any)(el, opts, host));
-    this.ready = core._readyP;
+    this.host = opts.host ?? new BareHost(el as unknown as HTMLElement, opts);
+    const core = (this.core = new (HouseCore as any)(el, opts, this.host));
     core._setStates(opts.states ?? null);
     if (opts.season) core.setSeason(opts.season);
     core._start().catch((err: unknown) => core._fail('internal', err));
+  }
+
+  async reload(model: Partial<ModelSource> = {}, o: { version?: string; beforeSwap?: () => void } = {}): Promise<void> {
+    this.live();
+    const me = ++this.loading, old = this.core;
+    const src: ModelSource = { ...old._modelSrc, ...model };
+    if (model.twinUrl && !model.twin) delete src.twin;
+    const v = o.version ?? String(old._config.version || '1');
+    let pre;
+    try { pre = await loadPair(src, v, !!this.opts.strict); } catch (err) {
+      const e = err as ViewerError;
+      if (!this.gone && me === this.loading) old._emit('error', { code: e.code, message: e.message, ...(e.detail && { detail: e.detail }) });
+      throw err;
+    }
+    if (this.gone || me !== this.loading) return;
+    // what the house on show has now, for the new one
+    const shown = !!old._ready;
+    const camera = shown ? old._getCam() : this.opts.camera;
+    const layers = shown ? old.layers() : this.opts.layers;
+    const style = old.style(), dry = old.getDryRun();
+    const S = old._seasonSim, season = S ? { season: S.season, date: S.date, badge: S.badge } : old._seasonWant ?? null;
+    if (S) old.setSeason(null);                   // (puts the config back that the simulation changed)
+    const states = old._stateSrc, actions = old._actions, events = old._events;
+    o.beforeSwap?.();
+    this.stopPath();
+    old._events = new Map();                      // the listeners move to the new core
+    old._keepHost = true;
+    old.dispose();
+    this.opts = { ...this.opts, model: src, camera, layers };
+    const core = (this.core = new (HouseCore as any)(this.el, this.opts, this.host));
+    core._events = events;
+    core._preloaded = pre;
+    if (!dry.pinned) core._dry = { ...core._dry, on: dry.on };
+    core._actions = actions;
+    core._setStates(states);
+    if (style !== 'material') core._style = style;
+    if (season) core.setSeason(season);
+    core._start().catch((err: unknown) => core._fail('internal', err));
+    return core._readyP;
   }
 
   private live(): void { if (this.gone) throw new ViewerError('disposed', 'this viewer was disposed'); }

@@ -30,7 +30,8 @@ export const CONTROL_TIMEOUT_MS = 5000;
 
 /** The Home Studio integration's publish commands (#409, ha-house3d studio.py), sent only by `studioRequest` for
  *  `home-studio publish --target ha` (#378). `activate` switches the published house; nothing else here writes. */
-export const STUDIO_COMMANDS = new Set(['home_studio/studio/versions', 'home_studio/studio/activate', 'home_studio/studio/draft']);
+export const STUDIO_COMMANDS = new Set(['home_studio/studio/versions', 'home_studio/studio/activate', 'home_studio/studio/draft',
+  'home_studio/studio/save']);   // save: the draft only (`ha draft push`, #288), never a publish
 
 export class HaError extends Error {
   /** `haCode`: Home Assistant's own error code when it refused a request, e.g. 'unauthorized' or 'unknown_command'. */

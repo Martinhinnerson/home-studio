@@ -7,6 +7,8 @@ import { ENTRY_COVERS } from '../core/capabilities.ts';
 // it turns off on leaving Live or Render, a house switch, a disconnect, another instance, playback or a
 // reload, and nothing is ever queued or replayed (ha-actions.ts, src/ha/control.ts). Which state is shown
 // is decided in live-state.ts; playback replays HA's recorded history read-only (viewer/history-source.ts).
+// Inside Home Assistant's panel (#658) there is no dev server: the panel's watch, hass.callService (admins only), its
+// history and config do the same (panelBackend, ha-panel-live.ts), with the same rules.
 
 import { DRY_RUN_KEY, dryRunState, type DryRunState } from '../viewer/dry-run.ts';
 import type { Action, ActionAdapter, ActionResult, EntityState, HouseViewer, StateEvent } from '../viewer/contract.ts';
@@ -20,11 +22,21 @@ import { Playback, type History } from '../core/playback.ts';
 import { h } from './panel.ts';
 import { t } from './i18n.ts';
 import { WhyBox } from './why-ui.ts';
+import { inPanel, onPush, request } from '../ha/panel-channel.ts';
+import { createPanelActions, createPanelLive, panelHistory, panelInstance } from './ha-panel-live.ts';
 
 /** What /api/ha/status says about Live: available with the instance address, or why not. */
 export type HaAvailability = { ok: true; url: string } | { ok: false; why: string };
 
 export async function haAvailability(doFetch: typeof fetch = fetch): Promise<HaAvailability> {
+  // inside Home Assistant's panel (#658): Home Assistant itself, through the panel, when the panel can watch states
+  if (inPanel()) {
+    try {
+      const f = await request<{ features?: string[] }>('features', {}, 10_000);
+      if (f?.features?.includes('watch')) return { ok: true, url: location.origin };
+    } catch { /* an older panel answers 'unknown request' */ }
+    return { ok: false, why: t('Live needs a newer Home Studio integration in Home Assistant: update it.') };
+  }
   try {
     const r = await doFetch('/api/ha/status', { cache: 'no-store' });
     if (!r.ok) return { ok: false, why: t('Live shows your real home. This version of the page has no connection to Home Assistant.') };
@@ -67,6 +79,50 @@ export interface LiveHost {
   controlChanged(on: boolean): void;
 }
 
+/** Where Live's states, control, history and instance come from: the dev server's endpoints, or Home Assistant's
+ *  panel (#658). */
+export interface LiveBackend {
+  states: HaLive;
+  actions: HaActions;
+  /** the instance's address, name and time zone now (null: not known) */
+  instance(): Promise<{ url: string; name: string | null; timeZone: string | null } | null>;
+  /** {entity: [{state, at}]} of a few entities over a period; throws a message when it cannot be read */
+  history(ids: string[], start: string, end: string): Promise<History>;
+  /** is "Why did this change?" there (the dev server's /api/ha/why)? */
+  why: boolean;
+}
+
+/** The dev server's /api/ha/live, /control, /history and /instance. */
+export function devServerBackend(): LiveBackend {
+  return {
+    states: createHaLive(), actions: createHaActions(), why: true,
+    async instance() {
+      try {
+        const r = await fetch('/api/ha/instance', { cache: 'no-store' });
+        const d: any = r.ok ? await r.json() : null;
+        return typeof d?.url === 'string' ? { url: d.url, name: typeof d.name === 'string' && d.name ? d.name : null, timeZone: typeof d.timeZone === 'string' && d.timeZone ? d.timeZone : null } : null;
+      } catch { return null; }
+    },
+    async history(ids, start, end) {
+      const r = await fetch(`/api/ha/history?${new URLSearchParams({ entities: ids.join(','), start, end })}`, { cache: 'no-store' });
+      const d: any = await r.json();
+      if (!r.ok) throw new Error(String(d.error ?? r.status));
+      return d.history;
+    },
+  };
+}
+
+/** Home Assistant's panel (#658): its watch of the house's states, hass.callService for control (admins only), its
+ *  history and config. `raw`: the house as it is open, whose bindings say what may be controlled. */
+export function panelBackend(raw: () => unknown): LiveBackend {
+  const states = createPanelLive({ request, onPush });
+  return {
+    states, actions: createPanelActions({ request, states, raw, instance: location.origin }), why: false,
+    instance: () => panelInstance(request, location.origin),
+    history: (ids, start, end) => panelHistory(request, ids, start, end),
+  };
+}
+
 const outcomeText = (o: Outcome) => o === 'pending' ? t('sending…') : o === 'dry-run' ? t('dry run, nothing sent') : t(o);
 const ago = (iso: string | undefined) => {
   if (!iso) return '';
@@ -105,10 +161,13 @@ export class LiveSession {
   private viewer: HouseViewer | null = null;
   private dryBox = h('input', { type: 'checkbox', 'data-live': 'dry-run' }) as HTMLInputElement;
 
-  constructor(readonly house: string, entities: string[], instance: string, private host: LiveHost) {
+  private backend: LiveBackend;
+
+  constructor(readonly house: string, entities: string[], instance: string, private host: LiveHost, backend?: LiveBackend) {
     this.state = reduce(initialState, { type: 'enter-live', instance });
-    this.states = createHaLive();
-    this.actions = createHaActions();
+    this.backend = backend ?? devServerBackend();
+    this.states = this.backend.states;
+    this.actions = this.backend.actions;
     const self = this;
     this.adapter = {
       get allowed() { return mayControl(self.state) && self.states.status === 'live' ? self.actions.allowed : []; },
@@ -162,11 +221,10 @@ export class LiveSession {
   /** After connecting or reconnecting: which instance is it, and does the server still know our session? */
   private async verify(): Promise<void> {
     await this.actions.refresh(this.house);
-    let d: any = null;
-    try { const r = await fetch('/api/ha/instance', { cache: 'no-store' }); d = r.ok ? await r.json() : null; } catch { /* keep what we know */ }
-    if (this.closed || typeof d?.url !== 'string') return;
-    this.instanceName = typeof d.name === 'string' && d.name ? d.name : null;
-    if (typeof d.timeZone === 'string' && d.timeZone) this.timeZone = d.timeZone;
+    const d = await this.backend.instance();
+    if (this.closed || !d) return;
+    this.instanceName = d.name;
+    if (d.timeZone) this.timeZone = d.timeZone;
     if (d.url !== this.instance) {
       if (this.controlOn) this.notice = t('Control turned off: this is another Home Assistant instance.');
       this.history?.dispose(); this.history = null;
@@ -267,12 +325,8 @@ export class LiveSession {
     const history: Record<string, History[string]> = {};
     let failed = 0, why = '';
     for (let i = 0; i < ids.length; i += HISTORY_CHUNK) {
-      const q = new URLSearchParams({ entities: ids.slice(i, i + HISTORY_CHUNK).join(','), start: new Date(start).toISOString(), end: new Date(end).toISOString() });
       try {
-        const r = await fetch(`/api/ha/history?${q}`, { cache: 'no-store' });
-        const d: any = await r.json();
-        if (!r.ok) throw new Error(String(d.error ?? r.status));
-        Object.assign(history, d.history);
+        Object.assign(history, await this.backend.history(ids.slice(i, i + HISTORY_CHUNK), new Date(start).toISOString(), new Date(end).toISOString()));
       } catch (e) { failed++; why = (e as Error).message; }
       if (this.closed) return;
     }
@@ -333,7 +387,9 @@ export class LiveSession {
       connecting: t('Connecting…'),
       live: this.states.connection === 'resynced' ? t('Live · resynced after a reconnect') : t('Live'),
       stale: t('Stale: no update from Home Assistant lately') + (this.lastAt ? t(' (last {time})', { time: ago(this.lastAt) }) : ''),
-      disconnected: reason === 'not-configured' ? t('Disconnected: no connection set up: showing the last known states, reconnecting…') : t('Disconnected: showing the last known states, reconnecting…'),
+      disconnected: reason === 'not-configured' ? t('Disconnected: no connection set up: showing the last known states, reconnecting…')
+        : reason === 'old-panel' ? t('Disconnected: this Home Studio integration cannot show live states. Update it in Home Assistant.')
+        : t('Disconnected: showing the last known states, reconnecting…'),
       'auth-failed': t('Home Assistant refused the token: check File ▸ Home Assistant…'),
     };
   }
@@ -431,7 +487,7 @@ export class LiveSession {
       if (s) {
         kids.push(h('p', { class: 'state' }, t('State '), h('b', { 'data-live': 'inspect-state' }, String(s.state)),
           h('small', { class: 'muted' }, t(' · changed {time}', { time: ago(s.last_changed) }))));
-        kids.push(this.why.for(id));
+        if (this.backend.why) kids.push(this.why.for(id));
         const rows = Object.entries(s.attributes ?? {}).filter(([k]) => k !== 'friendly_name');
         if (rows.length) {
           kids.push(h('table', { 'data-live': 'inspect-attrs' }, ...rows.map(([k, v]) =>
@@ -491,10 +547,9 @@ export class LiveSession {
     if (this.closed || !mayEnable(this.state)) return;
     const epoch = this.state.epoch;
     this.host.stage.querySelector('dialog.render-dialog')?.remove();
-    let info: any = {};
-    try { info = await (await fetch(`/api/ha/control?${new URLSearchParams({ house: this.house })}`, { cache: 'no-store' })).json(); } catch { /* shown below */ }
+    const info = await this.actions.info(this.house);
     if (this.closed || epoch !== this.state.epoch) return;
-    const instance = typeof info.instance === 'string' ? info.instance : this.instance;
+    const instance = info.instance ?? this.instance;
     const lamps = this.host.lamps(), covers = this.host.covers(), snap = this.states.snapshot();
     const input = h('input', { type: 'text', 'data-live': 'confirm', autocomplete: 'off', spellcheck: 'false', placeholder: instance, 'aria-label': t('Instance address') }) as HTMLInputElement;
     const err = h('p', { class: 'render-dialog-err', 'data-live': 'confirm-error', role: 'alert' });
@@ -516,7 +571,7 @@ export class LiveSession {
     const dlg = h('dialog', { class: 'render-dialog', 'data-live': 'dialog', 'aria-label': t('Enable control') }, form) as HTMLDialogElement;
     if (!info.available) {
       ok.disabled = true;
-      err.textContent = info.instance === undefined ? t('The dev server did not answer.') : t('The dev server has no house "{house}" open with bound lights, so nothing here can be controlled.', { house: this.house });
+      err.textContent = info.why ?? '';
     }
     cancel.onclick = () => dlg.close();
     dlg.onclose = () => dlg.remove();

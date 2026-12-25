@@ -182,6 +182,8 @@ home-studio propose house.yaml list</code></pre>
         <p>Bind lamps, door and window contacts, room sensors and other devices to their place in the house. The editor's Render view can then follow their live state, and the companion dashboard card shows the same model as a 3D twin: lamps glow, doors open, the sun and weather move over the roof.</p>
         <p>Because every device has a location, you can troubleshoot by place: devices with problems are marked where they are and grouped by likely cause, such as a low battery or a lost connection. Ask why a lamp turned on and see the automation or button behind it. The editor tells you when a linked entity was renamed or removed, and offers the repair.</p>
         <p>Draft an automation by pointing at rooms and lamps, and try it in the simulated house. Nothing is sent to Home Assistant until you install it yourself.</p>
+        <p>Inside Home Assistant, the Home Studio sidebar panel edits the house that Home Assistant keeps, and its Render · Live shows that house with Home Assistant's real states. The token never reaches the editor.</p>
+        <p>Keep the same house on your computer and in Home Assistant: one command shows whether the desktop project or Home Assistant's draft changed, and takes or sends it, refusing when both changed. Publishing stays a separate step.</p>
         <p class="note">The card lives in a companion integration that is still early and has no HACS release yet.</p>
         <p><a class="more" href="https://github.com/Martinhinnerson/home-studio/blob/main/docs/ha-connection.md">Connect Home Assistant</a></p>
       </div>
@@ -264,7 +266,7 @@ home-studio propose house.yaml list</code></pre>
     </div>
     <ul class="planned">
       <li><strong>Home Assistant App.</strong> Install Home Studio in Home Assistant, with nothing to run on a computer.</li>
-      <li><strong>Shared projects.</strong> Work on the same house from a desktop and from Home Assistant.</li>
+      <li><strong>Shared projects.</strong> Work on the same house from a desktop and from Home Assistant, with conflicts reviewed edit by edit (the command line already keeps the draft in step).</li>
       <li><strong>Augmented reality.</strong> Look at the model in place, through a phone.</li>
       <li><strong>HACS release.</strong> Install the dashboard card from the community store.</li>
     </ul>

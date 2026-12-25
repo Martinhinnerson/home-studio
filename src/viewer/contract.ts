@@ -168,8 +168,12 @@ export type ViewerErrorCode =
   | 'disposed'      // used after dispose()
   | 'internal';
 
+/** Why a model did not load (1.14, #664): no connection (network), an HTTP status (http), a file that is no house model
+ *  (file) or a pair from two builds (pair: a publish may be switching them). `file` names the one at fault. */
+export interface LoadDetail { reason: 'network' | 'http' | 'file' | 'pair'; status?: number; file?: 'house.glb' | 'twin.json' }
+
 export class ViewerError extends Error {
-  constructor(readonly code: ViewerErrorCode, message: string) { super(message); this.name = 'ViewerError'; }
+  constructor(readonly code: ViewerErrorCode, message: string, readonly detail?: LoadDetail) { super(message); this.name = 'ViewerError'; }
 }
 
 export interface ViewerEvents {
@@ -179,7 +183,8 @@ export interface ViewerEvents {
   select: { entityId: string | null; elementId: string | null; floor: string | null; problem?: boolean };
   camera: CameraState;
   request: HostRequest;
-  error: { code: ViewerErrorCode; message: string };
+  /** `detail` (1.14) for 'load' and 'pair': why. A failed reload() emits it too, while the house shown stays. */
+  error: { code: ViewerErrorCode; message: string; detail?: LoadDetail };
   /** An action the viewer sent (a tap): 'pending' when sent, then its result. Not allowed: 'denied' only. (1.1) */
   action: { action: Action; result: 'pending' | ActionResult };
   /** The layers on now, after setLayers() or the host's own menu changed them. (1.4) */
@@ -273,8 +278,16 @@ export interface MountOptions {
 
 export interface HouseViewer {
   readonly apiVersion: typeof VIEWER_API;
-  /** Resolves when the model is shown; rejects with a ViewerError ('load', 'pair', 'webgl'). */
+  /** Resolves when the model is shown; rejects with a ViewerError ('load', 'pair', 'webgl'). After reload(): that load's. */
   readonly ready: Promise<void>;
+  /** Show another model, or the same URLs again (1.14, #663): a new version was published, or a failed load is retried.
+   *  The new pair is fetched and checked first; if that fails the promise rejects (ViewerError 'load' or 'pair', with
+   *  its detail) and the house on show stays as it was. Then the scene is rebuilt in place, keeping the camera, the
+   *  floor (when the new house has it), layers, style, simulated season, dry run, state source, actions and every
+   *  listener; 'ready' fires again. `model` is merged over the current one (give twinUrl to drop a twin object).
+   *  `version` replaces the cache-buster of both URLs, so no cache serves the old pair. `beforeSwap` runs after the
+   *  new pair loaded and right before the old scene goes, for a host to close panels that hold on to it. */
+  reload?(model?: Partial<ModelSource>, opts?: { version?: string; beforeSwap?: () => void }): Promise<void>;
   getCamera(): CameraState;
   setCamera(c: Partial<CameraState>, opts?: { animate?: boolean }): void;
   setFloor(floor: string): void;

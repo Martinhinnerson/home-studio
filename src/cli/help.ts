@@ -92,7 +92,8 @@ export const USAGE: Record<string, string> = {
   lighting: `  home-studio lighting <house.yaml> [--floor F] [--room R] [--plane 0.8] [--json]  (room lux min/avg/max/uniformity from lamps with lumens, advisory targets)`,
   feasible: `  home-studio feasible <house.yaml> island --room R --size 2.0x0.9 [--clearance 1.1] | widen-door <opening id> --width 1.0 | layouts --room R [--pick N --write|--keep NAME] | --compare altA,altB [--json]  (renovation feasibility, feasible --help)`,
   cutfill: `  home-studio cutfill <from.yaml> <to.yaml> [--boundary "x,y;..."] [--step M] [--json]  (cut and fill m³, cutfill --help)`,
-  ha: `  home-studio ha sync <house.yaml> --from old.json --to new.json [--json]  (renamed/moved/removed/new HA entities, proposed rebinds; ha sync --help)`,
+  ha: `  home-studio ha sync <house.yaml> --from old.json --to new.json [--json]  (renamed/moved/removed/new HA entities, proposed rebinds; ha sync --help)
+  home-studio ha draft <project|house.yaml> status|pull|push [--force] [--dry-run] [--json]  (keep the project and HA's Studio draft in step; never publishes; ha draft --help)`,
   'place-guide': `  home-studio place-guide <house.yaml> --snapshot f list|next|skip <id>|unskip <id>|place <id> --at x,y [--floor f]  (HA devices not yet in the house, room by room; place-guide --help)`,
   notes: `  home-studio notes   list|done <N> "text"|ask <N> "text" --register register.json | --todo todo.x  (wishes left in the viewer; notes --help)`,
   commission: `  home-studio commission <house.yaml> --snapshot f [--json] [--approve id,id|--approve-all-above 0.8] [--dry-run]  (commission --help)`,

@@ -123,7 +123,7 @@
 // so an idle card costs nothing.
 import { createAO } from './ao.ts';
 import * as THREE from 'three';
-import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
+import { loadPair } from './model-load.ts';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
 import { NightSky, makeHalo } from './sky.ts';
@@ -132,7 +132,7 @@ import { t as tr, num as fnum, weatherName, compass } from './i18n.ts';
 import { View } from './view.ts';
 import { coverDrawing, coverTap } from '../core/capabilities.ts';
 import { posePart, restPose } from '../geom/coverings.ts';
-import { actionAllowed, checkPair, ViewerError } from './contract.ts';
+import { actionAllowed, ViewerError } from './contract.ts';
 import { forwardNames, disposeTree, disposeAny } from './host.ts';
 import { HOST_NAMES } from './host-names.ts';
 import { grassFor } from '../geom/grass-colour.ts';
@@ -357,20 +357,13 @@ export class HouseCore {
 
   _clock() { return this._nowFn ? this._nowFn() : new Date(); }
 
+  // the pair: the one reload() already fetched and checked, else fetched now (model-load.ts says why one fails)
   async _load() {
-    const m = this._modelSrc || {};
-    const bust = (u) => (/^(blob|data):/.test(u) ? u : u + (u.includes('?') ? '&' : '?') + 'v=' + (this._config.version || '1'));
-    let gltf, twin;
-    try {
-      [gltf, twin] = await Promise.all([
-        new GLTFLoader().loadAsync(bust(m.glbUrl)),
-        m.twin ? Promise.resolve(m.twin) : fetch(bust(m.twinUrl)).then((res) => { if (!res.ok) throw new Error('twin.json: HTTP ' + res.status); return res.json(); }),
-      ]);
-    } catch (err) { throw new ViewerError('load', String((err && err.message) || err)); }
-    const pc = checkPair(gltf.parser.json, twin, { expect: m.buildId, strict: this._strict });
-    if (!pc.ok) throw new ViewerError('pair', pc.error);
-    for (const w of pc.warnings) console.warn('house viewer:', w);
-    this._pair = pc;
+    const pre = this._preloaded;
+    this._preloaded = null;
+    const { gltf, twin, pair } = pre || await loadPair(this._modelSrc || {}, String(this._config.version || '1'), this._strict);
+    for (const w of pair.warnings) console.warn('house viewer:', w);
+    this._pair = pair;
     return [gltf, twin];
   }
 
@@ -383,7 +376,7 @@ export class HouseCore {
       try { e = new ViewerError(code, msg); } catch { e = Object.assign(new Error(msg), { name: 'ViewerError', code }); }
     }
     if (code === 'internal') console.error('house viewer:', err);
-    this._emit('error', { code: e.code, message: e.message });
+    this._emit('error', { code: e.code, message: e.message, ...(e.detail && { detail: e.detail }) });
     this._readyRej(e);
   }
 
@@ -581,8 +574,11 @@ export class HouseCore {
     if (this._statusEl) this._statusEl.remove();
     this._problemLayer.clear();
     for (const el of this._tags || []) if (el && el.el && el.el.remove) el.el.remove();
+    // what the core put into the host's DOM (a reload keeps the host, so none of it may stay behind)
+    for (const el of [this._dryEl, this._buildupBtn, this._seasonEl, this._actEl, this._view && this._view.saveBtn,
+      this._view && this._view.forgetBtn, this._view && this._view.homeBtn]) if (el && el.remove) el.remove();
     this._events.clear();
-    this._detach();                                     // the host lets go (the bare host removes its wrap)
+    if (!this._keepHost) this._detach();                // the host lets go (the bare host removes its wrap); not on a reload
   }
 
   // a hall or entrance on a floor (by its key or name), where game mode puts the figure

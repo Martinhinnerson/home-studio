@@ -5,7 +5,6 @@
 // live stream is down. Nothing is queued or retried; a repeated id is answered, never sent twice.
 
 import { ENTRY_COVERS } from '../core/capabilities.ts';
-import { randomBytes } from 'node:crypto';
 import { CONTROL_SERVICES } from './client.ts';
 import { isEntityId, usedEntities } from './match.ts';
 
@@ -16,6 +15,9 @@ export interface ControlSpec { domain: string; service: string; entities: string
 
 export const GRANT_IDLE_MS = 30 * 60_000;
 const MAX_IDS = 200;
+
+/** 24 random bytes as hex (Web Crypto: this module also runs in the editor inside Home Assistant's panel, #658). */
+const randomHex = (): string => [...globalThis.crypto.getRandomValues(new Uint8Array(24))].map((b) => b.toString(16).padStart(2, '0')).join('');
 
 /** The registry as action kinds: `light.toggle`, `light.turn_on`, `light.turn_off`. */
 export const actionKinds = (): string[] => Object.entries(CONTROL_SERVICES).flatMap(([d, s]) => Object.keys(s).map((x) => `${d}.${x}`));
@@ -99,7 +101,7 @@ export function createControl(o: ControlOptions) {
       const entities = o.houseEntities(house);
       if (!entities) return null;
       for (const [k, g] of grants) if (g.house === house) grants.delete(k);     // one session per house
-      const grant = randomBytes(24).toString('hex');
+      const grant = randomHex();
       grants.set(grant, { house, instance: instanceNow(), lastUsed: now(), ids: new Map() });
       return { grant, house, expiresInMs: idleMs, allowed: specsFor(entities) };
     },
