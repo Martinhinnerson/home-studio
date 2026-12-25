@@ -25,6 +25,11 @@ export function roleOf(o) {
 export const WALL_ROLES = new Set(['walls', 'wall_upper', 'facade']);              // walls you can tap to keep, and that block the figure
 export const CUT_ROLES = new Set([...WALL_ROLES, 'window', 'door', 'trim']);       // lowered with the cutaway
 
+/** Whether a part of the outside (façade, roofs) stands round a floor view with whole walls: the façade and
+ *  its windows, not the roofs, nor a dormer's walls and window, which sit in the roof and stood in the rooms
+ *  as dark fins once the roof round them was gone (#680). */
+export const showsWithFloor = (o) => ['window', 'facade'].includes(roleOf(o)) && !(o.userData && o.userData.dormer);
+
 /** Whether the model's names say the roles: only where none of its objects carries one. Set as a model is read. */
 export function setNamesSayRole(v) { namesSayRole = v; }
 

@@ -273,6 +273,10 @@
         "type": "boolean",
         "description": "for a .glb or library model: true draws the file's own colours, false paints its parts with the thing's materials"
        },
+       "level": {
+        "type": "string",
+        "description": "a floor id: the thing is held at that floor's level, like a deck's `level`; the floor views below that floor leave it out (#682)"
+       },
        "facing": {
         "description": "n, s, e or w turns a model; a camera: the direction it points, degrees counter-clockwise from east",
         "anyOf": [

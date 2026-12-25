@@ -188,6 +188,35 @@ function stepsSvg([a, b]: [P, P], s: NonNullable<SiteFeature['steps']>, fill: st
   return parts.join('');
 }
 
+/** How the plan draws the garden things the 3D shapes by what they are: fill, edge and a leafy or stony rim. */
+const GARDEN_LOOK: Record<string, { fill: string; stroke: string; rim?: string; dash?: string }> = {
+  water: { fill: '#6ea8c0', stroke: '#2f5d72', rim: '#a7a49c' },
+  hedge: { fill: '#4f8a43', stroke: '#2f5d2c', dash: '.12 .06' },
+  planter: { fill: '#7a5638', stroke: '#4b3322' },
+  flowerbed: { fill: '#7a5638', stroke: '#4b3322', dash: '.05 .05' },
+};
+
+/** A pond is its oval in the box (as the 3D makes it) or its polygon with `points`; hedges, beds and planters
+ *  are their box, green or soil brown with a rim. Undefined when the thing has no place or size. */
+function gardenItemSvg(it: Item, look: { fill: string; stroke: string; rim?: string; dash?: string }, at: string): string | undefined {
+  const pts = Array.isArray(it.points) && it.points.length >= 3 ? (it.points as number[][]).map(([x, y]) => [Number(x), Number(y)] as P) : null;
+  const dash = look.dash ? ` stroke-dasharray="${look.dash}"` : '';
+  if (pts) {
+    const rim = look.rim ? `<path d="${d(pts, true)}" fill="none" stroke="${look.rim}" stroke-width=".2" stroke-linejoin="round" stroke-dasharray=".18 .12"/>` : '';
+    return `${rim}<path ${at} d="${d(pts, true)}" fill="${look.fill}" stroke="${look.stroke}" stroke-width=".04"${dash}/>`;
+  }
+  const q = itemFootprint(it) ?? (it.at ? itemFootprint({ ...it, size: [2, it.type === 'water' ? 1.4 : 1] }) : null);
+  if (!q) return;
+  if (it.type === 'water') {
+    const cx = (q[0][0] + q[2][0]) / 2, cy = (q[0][1] + q[2][1]) / 2, rx = Math.hypot(q[1][0] - q[0][0], q[1][1] - q[0][1]) / 2, ry = Math.hypot(q[3][0] - q[0][0], q[3][1] - q[0][1]) / 2;
+    const rot = Math.atan2(q[1][1] - q[0][1], q[1][0] - q[0][0]) * 180 / Math.PI, tf = rot ? ` transform="rotate(${f3(rot)} ${f3(cx)} ${f3(cy)})"` : '';
+    const rim = it.rim === false ? '' : `<ellipse cx="${f3(cx)}" cy="${f3(cy)}" rx="${f3(rx + .05)}" ry="${f3(ry + .05)}"${tf} fill="none" stroke="${look.rim}" stroke-width=".2" stroke-dasharray=".18 .12"/>`;
+    return `${rim}<ellipse ${at} cx="${f3(cx)}" cy="${f3(cy)}" rx="${f3(rx)}" ry="${f3(ry)}"${tf} fill="${look.fill}" stroke="${look.stroke}" stroke-width=".04"/>`;
+  }
+  const r = `<path ${at} d="${d(q, true)}" fill="${look.fill}" stroke="${look.stroke}" stroke-width=".06" stroke-linejoin="round"${dash}/>`;
+  return r;
+}
+
 function itemsSvg(items: Item[], col: (k: string | null | undefined, f?: string) => string): string {
   const out: string[] = [];
   for (const it of items) {
@@ -202,6 +231,11 @@ function itemsSvg(items: Item[], col: (k: string | null | undefined, f?: string)
       for (const q of it.points as number[][]) out.push(`<circle cx="${f3(q[0])}" cy="${f3(q[1])}" r=".22" fill="#a7a49c" stroke="#777" stroke-width=".02"/>`);
       continue;
     }
+    const kind = GARDEN_LOOK[it.type];
+    if (kind) {
+      const shaped = gardenItemSvg(it, kind, at);
+      if (shaped) { out.push(shaped); continue; }
+    }
     const q = itemFootprint(it) ?? (it.at ? itemFootprint({ ...it, size: [Number(it.r ?? 0.5) * 2, Number(it.r ?? 0.5) * 2] }) : null);
     if (!q) continue;
     out.push(`<path ${at} d="${d(q, true)}" fill="${col(it.material as string | undefined, '#d8d4cc')}" fill-opacity=".85" stroke="#555" stroke-width=".03"${it.model ? ' stroke-dasharray=".1 .06"' : ''}/>`);
@@ -215,7 +249,7 @@ function label(x: number, y: number, text: string, size = 0.3, fill = '#243d35',
 
 /** Places texts so that they do not cover each other: each goes where asked, or else a line or two below or above.
  *  Sizes are estimated (a sans-serif letter is about 0.55 of the font size wide); y is up, as in the house. */
-export function labelPlacer(): { take(x: number, y: number, text: string, size: number): void; place(x: number, y: number, text: string, size: number): P } {
+export function labelPlacer(): { take(x: number, y: number, text: string, size: number): void; place: { (x: number, y: number, text: string, size: number): P; (x: number, y: number, text: string, size: number, drop: boolean): P | null } } {
   const used: [number, number, number, number][] = [];
   const box = (x: number, y: number, text: string, size: number): [number, number, number, number] => {
     const w = text.length * size * 0.55 / 2;
@@ -223,11 +257,12 @@ export function labelPlacer(): { take(x: number, y: number, text: string, size: 
   };
   const free = (b: [number, number, number, number]) => used.every((u) => b[0] >= u[2] || b[2] <= u[0] || b[1] >= u[3] || b[3] <= u[1]);
   const take = (x: number, y: number, text: string, size: number) => { used.push(box(x, y, text, size)); };
-  const place = (x: number, y: number, text: string, size: number): P => {
-    const dy = [0, -1.1, 1.1, -2.2, 2.2].find((k) => free(box(x, y + k * size, text, size))) ?? 0;
+  const place = ((x: number, y: number, text: string, size: number, drop = false): P | null => {
+    const dy = [0, -1.1, 1.1, -2.2, 2.2].find((k) => free(box(x, y + k * size, text, size))) ?? (drop ? undefined : 0);
+    if (dy === undefined) return null;
     take(x, y + dy * size, text, size);
     return [x, y + dy * size];
-  };
+  }) as { (x: number, y: number, text: string, size: number): P; (x: number, y: number, text: string, size: number, drop: boolean): P | null };
   return { take, place };
 }
 
@@ -272,21 +307,21 @@ export function sitePlanSvg(house: House, opt: SitePlanOptions = {}): string {
   parts.push(outbuildSvg(house, opt.house !== false));   // detached buildings, canopies, ramps (#122)
   parts.push(terrainOverSvg(s, { contours: opt.contours, controls: opt.terrain }));   // contours and the terrain's controls (#153)
   if (opt.labels !== false || opt.ids) {
-    const names = labelPlacer(), put = (x: number, y: number, text: string, size: number, fill: string, attrs = '') => {
-      const [lx, ly] = names.place(x, y, text, size);
-      parts.push(label(lx, ly, text, size, fill, attrs));
+    const names = labelPlacer(), put = (x: number, y: number, text: string, size: number, fill: string, attrs = '', drop = false) => {
+      const at = names.place(x, y, text, size, drop);
+      if (at) parts.push(label(at[0], at[1], text, size, fill, attrs));
     };
     if (opt.terrain !== false) for (const l of controlLabels(s)) names.take(l.at[0], l.at[1], l.text, 0.3);
     for (const f of s.features ?? []) {
       if (!opt.ids && (f.type === 'kerb' || f.type === 'edging')) continue;   // thin lines: their names would only crowd the plan
       const [x, y] = labelPoint(f);
-      put(x, y, opt.ids ? f.uid : f.name, opt.ids ? 0.18 : 0.3, opt.ids ? '#7a2a1e' : '#243d35', opt.rank ? ` data-rank="${f3(extent(f))}"` : '');
+      put(x, y, opt.ids ? f.uid : f.name, opt.ids ? 0.18 : 0.3, opt.ids ? '#7a2a1e' : '#243d35', opt.rank ? ` data-rank="${f3(extent(f))}"` : '', !opt.ids && (f.type === 'rail' || f.type === 'fence'));
     }
     for (const it of s.outdoor) {
       const q = itemFootprint(it), at = it.at ?? (q ? [(q[0][0] + q[2][0]) / 2, (q[0][1] + q[2][1]) / 2] : null);
       if (!at) continue;
       const text = opt.ids ? it.uid : (it.name as string | undefined) ?? '';
-      if (text) put(Number(at[0]), Number(at[1]), text, opt.ids ? 0.18 : 0.22, opt.ids ? '#7a2a1e' : '#2f3b33');
+      if (text) put(Number(at[0]), Number(at[1]), text, opt.ids ? 0.18 : 0.22, opt.ids ? '#7a2a1e' : '#2f3b33', '', !opt.ids);   // a name that would cover another is left out
     }
     if (opt.house !== false && !opt.ids) {
       const fp = s.footprint;

@@ -5,6 +5,7 @@
 import type { SiteFrame } from '../core/frame.ts';
 import { Mesh, signedArea, type V2, type V3 } from './mesh.ts';
 import type { Material } from './materials.ts';
+import { triangulate } from './triangulate.ts';
 
 /** A plane over the plan: z = a x + b y + c. */
 export interface Plane { a: number; b: number; c: number }
@@ -69,6 +70,61 @@ export function minusRect(poly: V2[], r: [number, number, number, number]): V2[]
 
 /** The pieces of a convex polygon outside an axis-aligned rectangle (as minusRect). */
 export const outside = minusRect;
+
+/** Whether a polygon is convex (either winding; collinear points allowed). */
+export function isConvex(p: V2[]): boolean {
+  let sign = 0;
+  for (let i = 0; i < p.length; i++) {
+    const a = p[i], b = p[(i + 1) % p.length], c = p[(i + 2) % p.length];
+    const z = (b[0] - a[0]) * (c[1] - b[1]) - (b[1] - a[1]) * (c[0] - b[0]);
+    if (Math.abs(z) < 1e-9) continue;
+    if (sign && Math.sign(z) !== sign) return false;
+    sign = Math.sign(z);
+  }
+  return true;
+}
+
+/** A simple polygon (no holes, either winding) as convex pieces, counter-clockwise: the polygon itself
+ *  when it is convex, otherwise its ear-clipped triangles merged back across shared edges while the
+ *  merge stays convex (Hertel–Mehlhorn), so an L comes back as two or three pieces. */
+export function convexPieces(poly: V2[]): V2[][] {
+  const ccw = signedArea(poly) > 0 ? poly : [...poly].reverse();
+  if (ccw.length < 3) return [];
+  if (isConvex(ccw)) return [ccw];
+  let pieces: number[][] = triangulate(ccw.map(([x, y]) => [x, y, 0] as V3), [0, 0, 1]);
+  const pts = (ix: number[]) => ix.map((i) => ccw[i]);
+  for (let merged = true; merged;) {
+    merged = false;
+    search: for (let a = 0; a < pieces.length; a++) for (let b = a + 1; b < pieces.length; b++) {
+      const A = pieces[a], B = pieces[b];
+      for (let i = 0; i < A.length; i++) {
+        const u = A[i], v = A[(i + 1) % A.length];
+        const j = B.findIndex((w, k) => w === v && B[(k + 1) % B.length] === u);
+        if (j < 0) continue;
+        // A from v round to u, then B's vertices strictly between u and v
+        const join = [...A.slice(i + 1), ...A.slice(0, i + 1)];
+        for (let k = 2; k < B.length; k++) join.push(B[(j + k) % B.length]);
+        if (!isConvex(pts(join))) continue;
+        pieces = [...pieces.filter((_, k) => k !== a && k !== b), join];
+        merged = true;
+        break search;
+      }
+    }
+  }
+  return pieces.map(pts).filter((p) => Math.abs(signedArea(p)) > 1e-10);
+}
+
+/** A simple polygon without axis-aligned rectangles: the whole polygon when no rectangle reaches it,
+ *  otherwise its convex pieces each cut by every rectangle (#679: an L-shaped room over a stair). */
+export function minusRects(poly: V2[], rects: readonly (readonly number[])[]): V2[][] {
+  const xs = poly.map((p) => p[0]), ys = poly.map((p) => p[1]);
+  const [bx0, by0, bx1, by1] = [Math.min(...xs), Math.min(...ys), Math.max(...xs), Math.max(...ys)];
+  const hits = rects.filter(([x0, y0, x1, y1]) => x0 < bx1 - EPS && x1 > bx0 + EPS && y0 < by1 - EPS && y1 > by0 + EPS);
+  if (!hits.length) return [poly];
+  let pieces = convexPieces(poly);
+  for (const h of hits) pieces = pieces.flatMap((p) => minusRect(p, h as [number, number, number, number]));
+  return pieces;
+}
 
 /** A slab: the polygon lifted onto the plane (its underside) and dz higher (its top), closed round
  *  its edges. */

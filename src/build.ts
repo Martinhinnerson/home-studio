@@ -151,7 +151,10 @@ export async function build(house: House, opts: BuildOptions): Promise<BuildResu
     const rise = at ? riseAt(house.site, at[0], at[1]) : null;
     const draped = it.type === 'paving' && rise !== null && !it.model;   // paving drapes on the ground (#180)
     const r = await buildThing(it, draped ? { ...gctx, terrain: solveTerrain(house.site) ?? undefined } : rise === null ? gctx : { ...gctx, zBase: gctx.zBase + rise });
-    base.objects.push(...r.nodes);
+    // a garden thing with `level` is held at that floor like a deck (#682): the floor views below it leave it out
+    const held = typeof it.level === 'string' ? floors.find((f, k) => !house.floors[k].building && f.key === it.level) : undefined;
+    if (held) for (const n of r.nodes) n.extras = { ...n.extras, role: 'deck', level: it.level };
+    (held ?? base).objects.push(...r.nodes);
     if (r.exterior) base.exterior.push(...r.exterior);
   }
   const roofs = buildRoofs(house, floors, mats);

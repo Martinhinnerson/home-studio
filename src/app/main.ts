@@ -583,6 +583,7 @@ document.addEventListener('keydown', e => {
 /** The Furniture button and I: show the furniture library and put the cursor in its search. */
 function openFurniture(): void {
   if (!ed.doc) return;
+  if (tool.name !== 'place' && tool.name !== 'select') setTool('select');      // not the tool from before: a click on the plan must not add a door (#684)
   panel.setTab('furniture');
   const search = document.querySelector<HTMLInputElement>('#properties .catalogue input');
   search?.scrollIntoView({ block: 'nearest' });

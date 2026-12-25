@@ -323,6 +323,15 @@ async function planPicking(browser: import('playwright-core').Browser, errors: s
       const a = await pt(-0.06, 4.06), b = await pt(6.06, -0.06);
       for (const [u, v] of [[box[0], a.x], [box[1], a.y], [box[2], b.x], [box[3], b.y]]) assert(Math.abs(u - v) < 1.5, 'drawing and camera agree ' + JSON.stringify([box, a, b]));
     }
+    // #684: the Furniture button ends Doors & windows: a click on the plan adds no door
+    await page.click('[data-tool=openings]');
+    assert.equal(await page.evaluate(() => document.querySelector('#tools [data-tool].on')?.getAttribute('data-tool')), 'openings');
+    await page.click('[data-tool=furniture]');
+    assert.equal(await page.evaluate(() => document.querySelector('#tools [data-tool].on')?.getAttribute('data-tool')), 'select', 'Furniture leaves Doors & windows');
+    assert.equal(await page.locator('#tool-options').innerText().then(s => /Door|Window/.test(s)), false, 'the door options are gone');
+    await click(3, 4);
+    assert.equal(await file(), initial, 'a plan click after Furniture adds nothing');
+    await page.keyboard.press('Escape');
     // A blank floor can be drawn on in the plan.
     await page.keyboard.press('PageUp');
     await page.keyboard.press('l');

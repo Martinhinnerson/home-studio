@@ -70,21 +70,21 @@ site:
     - {type: tree, at: [-6.0, 14.0], r: 1.8, trunk: 1.8, name: Maple}
     # the raised terrace off the living room: the door at its west end, steps down to the lawn in the
     # middle, the table under the parasol at the east end, a rail round the open edges
-    - {type: paving, rect: [4.6, -3.6, 10.2, -0.15], material: decking_grey, name: Terrace, h: 0.95}
-    - {type: paving, rect: [6.4, -4.2, 8.6, -3.6], material: decking_grey, name: Terrace step 2, h: 0.63}
-    - {type: paving, rect: [6.4, -4.8, 8.6, -4.2], material: decking_grey, name: Terrace step 1, h: 0.31}
-    - {type: fence, component: terrace_rail, at: [4.6, -1.9], rot: 90, size: [3.4], name: Terrace rail west}
-    - {type: fence, component: terrace_rail, at: [10.2, -1.9], rot: 90, size: [3.4], name: Terrace rail east}
-    - {type: fence, component: terrace_rail, at: [5.5, -3.6], size: [1.8], name: Terrace rail south 1}
-    - {type: fence, component: terrace_rail, at: [9.4, -3.6], size: [1.6], name: Terrace rail south 2}
-    - {type: table, at: [8.9, -2.1], size: [1.6, 0.9, 0.74], z: 0.95, frame: outdoor_teak, material: outdoor_teak, name: Terrace table}
-    - {type: chair, component: terrace_chair, at: [8.5, -1.4], rot: 180, name: Terrace chair 1}
-    - {type: chair, component: terrace_chair, at: [9.3, -1.4], rot: 180, name: Terrace chair 2}
-    - {type: chair, component: terrace_chair, at: [8.5, -2.8], name: Terrace chair 3}
-    - {type: chair, component: terrace_chair, at: [9.3, -2.8], name: Terrace chair 4}
-    - {type: parasol, at: [8.9, -2.1], z: 0.95, r: 1.3, material: "#e8e1d2"}
-    - {type: plant, at: [4.95, -0.5], z: 0.95, r: 0.25}
-    - {type: plant, at: [4.95, -3.25], z: 0.95, r: 0.3}
+    - {type: paving, rect: [4.6, -3.6, 10.2, -0.15], material: decking_grey, name: Terrace, h: 0.95, level: ground}
+    - {type: paving, rect: [6.4, -4.2, 8.6, -3.6], material: decking_grey, name: Terrace step 2, h: 0.63, level: ground}
+    - {type: paving, rect: [6.4, -4.8, 8.6, -4.2], material: decking_grey, name: Terrace step 1, h: 0.31, level: ground}
+    - {type: fence, component: terrace_rail, at: [4.6, -1.9], rot: 90, size: [3.4], name: Terrace rail west, level: ground}
+    - {type: fence, component: terrace_rail, at: [10.2, -1.9], rot: 90, size: [3.4], name: Terrace rail east, level: ground}
+    - {type: fence, component: terrace_rail, at: [5.5, -3.6], size: [1.8], name: Terrace rail south 1, level: ground}
+    - {type: fence, component: terrace_rail, at: [9.4, -3.6], size: [1.6], name: Terrace rail south 2, level: ground}
+    - {type: table, at: [8.9, -2.1], size: [1.6, 0.9, 0.74], z: 0.95, frame: outdoor_teak, material: outdoor_teak, name: Terrace table, level: ground}
+    - {type: chair, component: terrace_chair, at: [8.5, -1.4], rot: 180, name: Terrace chair 1, level: ground}
+    - {type: chair, component: terrace_chair, at: [9.3, -1.4], rot: 180, name: Terrace chair 2, level: ground}
+    - {type: chair, component: terrace_chair, at: [8.5, -2.8], name: Terrace chair 3, level: ground}
+    - {type: chair, component: terrace_chair, at: [9.3, -2.8], name: Terrace chair 4, level: ground}
+    - {type: parasol, at: [8.9, -2.1], z: 0.95, r: 1.3, material: "#e8e1d2", level: ground}
+    - {type: plant, at: [4.95, -0.5], z: 0.95, r: 0.25, level: ground}
+    - {type: plant, at: [4.95, -3.25], z: 0.95, r: 0.3, level: ground}
     # the back garden: stepping stones from the terrace to the vegetable beds and the shed
     - {type: stones, points: [[7.5, -5.3], [6.2, -6.6], [4.4, -7.6], [2.0, -8.0], [-2.0, -8.6], [-5.6, -9.6]], name: Stepping stones}
     - {type: tree, shape: round, at: [16.5, -6.0], r: 2.2, trunk: 1.7, name: Apple tree}

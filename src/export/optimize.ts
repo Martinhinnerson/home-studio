@@ -19,7 +19,7 @@ export interface OptimizeReport {
 }
 
 /** Extras keys a static part may carry; anything else (entity_id, kind, room, element ...) keeps it apart. */
-const STATIC_KEYS = new Set(['role', 'src', 'uid', 'upper', 'shell']);
+const STATIC_KEYS = new Set(['role', 'src', 'uid', 'upper', 'shell', 'level']);
 /** Roles the merge may touch: furniture, garden things. Walls, doors, windows, floors, lamps, roofs stay as built. */
 const MERGE_ROLES = new Set(['furniture', 'ground_item', 'deck']);
 
@@ -111,7 +111,7 @@ export function optimizeScene(roots: SceneNode[], profile: Profile, named: Set<s
       if (!(c.mesh || c.children?.length) || !isStatic(c, named)) { keep.push(c); continue; }
       const e = c.extras ?? {};
       const extras: Record<string, unknown> = {};
-      for (const k of ['role', 'upper', 'shell']) if (e[k] !== undefined) extras[k] = e[k];
+      for (const k of ['role', 'upper', 'shell', 'level']) if (e[k] !== undefined) extras[k] = e[k];
       const k = JSON.stringify(extras);
       const g = groups.get(k);
       if (g) g.parts.push(c); else groups.set(k, { extras, parts: [c] });

@@ -23,6 +23,8 @@ const MATERIAL = /^(#[0-9a-fA-F]{6}|[A-Za-z][\w-]*)$/;
 /** Keys beyond the common ones that an item may carry, passed through as they are (see docs/format.md, Furniture). */
 export const ITEM_EXTRA_KEYS = ['facing', 'style', 'frame', 'fabric', 'soft', 'metal', 'legs', 'bedding', 'r', 'h', 'trunk', 'shape', 'alt', 'greens',
   'leafy', 'roof', 'rim', 'colors', 'density', 'door', 'open', 'sink', 'hob', 'upper', 'exterior', 'points', 'lamp', 'role', 'keep_materials',
+  // a garden thing held at a floor's level, like a deck's `level` (#682): the floor views below that floor leave it out
+  'level',
   // what a thing with an entity is to the viewer (screen, speaker ...), as on a device
   'kind',
   // kitchen run and closet (src/geom/furniture-built-in.ts)
@@ -60,6 +62,8 @@ export interface ItemFields {
 function checkCommon(f: ItemFields) {
   if (f.rot !== undefined && f.rot !== null && !Number.isFinite(f.rot)) throw new OpError('rot is degrees', 'rot');
   if (f.z !== undefined && f.z !== null && !Number.isFinite(f.z)) throw new OpError('z is a height in metres', 'z');
+  const lv = f.extra?.level;
+  if (lv !== undefined && lv !== null && (typeof lv !== 'string' || !lv)) throw new OpError('level is a floor id (null removes)', 'level');
   const keep = f.extra?.keep_materials;
   if (keep !== undefined && keep !== null && typeof keep !== 'boolean') throw new OpError('keep_materials is true or false (null removes)', 'keep_materials');
   if (f.size !== undefined && f.size !== null && (!Array.isArray(f.size) || (f.size.length !== 3 && f.size.length !== 2) || !f.size.every((v) => Number.isFinite(v) && v > 0))) throw new OpError('size is [width, depth, height] in metres (the height may be left out)', 'size');

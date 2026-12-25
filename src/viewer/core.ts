@@ -147,7 +147,7 @@ import { age, availabilityMarks, DEFAULT_LAYERS, lampReading, layerList, roomTem
 import { b2t, smooth } from './maths.ts';
 import { esc, picSrc } from './html.ts';
 import { FLOOR_LABELS, floorLabel, icon, ICONS } from './icons.ts';
-import { CUT_ROLES, isGlass, isScreen, roleOf, setNamesSayRole, WALL_ROLES } from './roles.ts';
+import { CUT_ROLES, isGlass, isScreen, roleOf, setNamesSayRole, showsWithFloor, WALL_ROLES } from './roles.ts';
 import { FLOOR_PATTERNS, patternName, patternTexture, recolor } from './floor-patterns.ts';
 import { autoQuality, GFX_KEY, GFX_RES, gfxPrefs, QUALITY_KEY } from './graphics-prefs.ts';
 import './light-chunks.ts';
@@ -4542,7 +4542,7 @@ export class HouseCore {
         const top = above.length ? Math.min(...above) : null;
         const bottom = this._floor === 'all' ? this._floors[e.userData.exterior].z - 0.02 : null;   // no plinth hanging below
         for (const c of e.children) {
-          c.visible = ['window', 'facade'].includes(roleOf(c));
+          c.visible = showsWithFloor(c);
           if (c.visible && (top != null || bottom != null)) this._clipFacade(c, top, bottom);     // and the windows of the floors above with it
         }
       }

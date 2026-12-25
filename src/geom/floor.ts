@@ -27,7 +27,7 @@ import { buildCovering, coverPlace } from './coverings.ts';
 import { doorFrame, LEAF_HALF, slidePanels } from './door-forms.ts';
 import { doorLeaf, lookupStyle, type StyleBox, transomBoxes, windowBoxes, type DoorStyle, type OpeningStyle, type Transom, type WindowStyle } from './opening-styles.ts';
 import { ROOM_FLOOR } from '../core/normalize.ts';
-import { bar, minusRect } from './roof-faces.ts';
+import { bar, minusRects } from './roof-faces.ts';
 import { stairLayout } from './stair-layout.ts';
 import { minusWells, railLine } from './stairwell.ts';
 import { baseSlabRects } from './base-slab.ts';
@@ -1198,14 +1198,11 @@ class FloorBuilder {
   }
 
   /** A room's floor from z0 to z1 with the stairwells of the stairs below cut away (#132). A room
-   *  drawn by points is cut where it is convex (the pieces of a hollow one stay whole). */
+   *  drawn by points is cut whatever its shape (#679). */
   laid(mesh: Mesh, r: Floor['rooms'][number], z0: number, z1: number, m: Material): void {
     const wells = this.s.wells ?? [];
     if (r.points?.length) {
-      let pieces: V2[][] = [r.points as V2[]];
-      if (wells.length && convex(r.points as V2[])) {
-        for (const w of wells) for (const h of w.rects) pieces = pieces.flatMap((p) => minusRect(p, h));
-      }
+      const pieces = minusRects(r.points as V2[], wells.flatMap((w) => w.rects));
       for (const p of pieces) if (p.length >= 3) mesh.slab(p, z0, z1, m);
       return;
     }
@@ -1438,19 +1435,6 @@ class FloorBuilder {
 }
 
 // ------------------------------------------------------------------ helpers
-
-/** Whether a polygon is convex (either winding). */
-function convex(p: V2[]): boolean {
-  let sign = 0;
-  for (let i = 0; i < p.length; i++) {
-    const a = p[i], b = p[(i + 1) % p.length], c = p[(i + 2) % p.length];
-    const z = (b[0] - a[0]) * (c[1] - b[1]) - (b[1] - a[1]) * (c[0] - b[0]);
-    if (Math.abs(z) < 1e-9) continue;
-    if (sign && Math.sign(z) !== sign) return false;
-    sign = Math.sign(z);
-  }
-  return true;
-}
 
 /** The solid wall round the holes of `ops` between lo and hi, z0..z1: the wall is cut along its length at every opening edge, and in each
  *  stretch the parts between the openings' gaps (a gap is [bottom, top] of one opening there) are handed to `put`. Openings that share a

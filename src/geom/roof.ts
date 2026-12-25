@@ -765,8 +765,10 @@ function dormer(c: Ctx, nodes: SceneNode[], d: Dormer, f: DormerFrame, k: number
     const zt = zf - o * sd;
     lbox(rm, f, uL - o, uR + o, vf - o - 0.025, vf - o, zt - 0.14, zt + dtd, fm);
   }
-  nodes.push(node(c, base, rm, 'roof', d.src));
-  nodes.push(node(c, `${base} walls`, walls, gableRole(c), d.src));
+  // every part is marked dormer: a floor view hides them with the roof they sit in, though the walls are façade (#680)
+  const mark = (n: SceneNode): SceneNode => { n.extras!.dormer = 1; return n; };
+  nodes.push(mark(node(c, base, rm, 'roof', d.src)));
+  nodes.push(mark(node(c, `${base} walls`, walls, gableRole(c), d.src)));
   if (w) {
     const win = new Mesh(), fr = 0.06, mid = vf + tw / 2;
     const frame = c.mats.get('frame'), glass = c.mats.get('glass');
@@ -775,7 +777,7 @@ function dormer(c: Ctx, nodes: SceneNode[], d: Dormer, f: DormerFrame, k: number
     lbox(win, f, w.u1 - fr, w.u1, mid - 0.05, mid + 0.05, w.sill, w.head, frame);
     lbox(win, f, w.u0 + fr, w.u1 - fr, mid - 0.05, mid + 0.05, w.sill, w.sill + fr, frame);
     lbox(win, f, w.u0 + fr, w.u1 - fr, mid - 0.05, mid + 0.05, w.head - fr, w.head, frame);
-    nodes.push(node(c, `${base} window`, win, 'window', d.src));
+    nodes.push(mark(node(c, `${base} window`, win, 'window', d.src)));
   }
 }
 

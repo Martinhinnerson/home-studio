@@ -36,7 +36,7 @@ test('layers switch off and the pixel budget bounds the size', () => {
 test('plan frames remote sensor symbols and allows a focused agent preview', () => {
   const f = floor();
   f.power.push({ at: [30, 20, 1] });
-  expect(planPreview(f).extent[2]).toBeGreaterThan(30);
+  expect(planPreview(f).extent[2]).toBeLessThan(30);        // far from the building: the site plan's (#681)
   const focus = `${f.id}.power[${f.power.length - 1}]`;
   expect(planPreview(f, { focus, layers: ['devices'] }).extent).toEqual([27.5, 17.5, 32.5, 22.5]);
 });
