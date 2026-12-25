@@ -61,7 +61,7 @@ for (const name of ['small-villa', 'bungalow']) {
   const yaml = join(HA, name, 'house.yaml');
   if (existsSync(yaml)) {
     cases.push([name, 'normalize()', async () => ({ house: loadHouse(readFileSync(yaml, 'utf8')).house, ref: (await loadFixture(name)).ref })]);
-  }
+  } else test.skip(`${name} (normalize()): needs the ha-house3d checkout`, () => {});
 }
 
 for (const [name, how, load] of cases) {

@@ -417,11 +417,24 @@ function fitView(): void {
   const [x0, y0, x1, y1] = siteBounds(ed.house);
   vp.frame(new THREE.Box3(new THREE.Vector3(x0, y0, 0), new THREE.Vector3(x1, y1, 3)));
 }
+// The Site level has a camera of its own (#569): the whole plot the first time a view mode is shown there, then as
+// it was left. The floors get theirs back on leaving, so going between levels never zooms them out (#91).
+type Camera = ReturnType<typeof vp.keepCamera>;
+let floorCamera: Camera | null = null, siteCamera: Camera | null = null;
+const siteSeen = new Set<ViewMode>();
+function forgetSiteCamera(): void { floorCamera = siteCamera = null; siteSeen.clear(); }
+/** Fit the plot if this view mode has not been shown at the Site level yet. */
+function fitSiteOnce(): void {
+  if (!vp.site || siteSeen.has(vp.mode)) return;
+  siteSeen.add(vp.mode);
+  fitView();
+}
 function setSite(): void {
   if (vp.site || !ed.doc) return;
   exitRoom(ed);
   cancelPointer();
   vp.setRoof(false);
+  floorCamera = vp.keepCamera();
   const keep = ['select', 'paint', 'measure'].includes(tool.name) ? tool.name : 'select';
   tool.deactivate();
   vp.setSite(true);
@@ -434,7 +447,7 @@ function setSite(): void {
   $('#auto-half-walls').hidden = true;
   showRooms();
   renderFloors();
-  // #91: the camera stays where it is (vp.setSite moved it with the level); Home or the fit button frames the garden
+  if (!(siteSeen.has(vp.mode) && siteCamera && vp.restoreCamera(siteCamera))) { siteSeen.delete(vp.mode); fitSiteOnce(); }
   ed.drawSelection();
   showDims();
   panel.render();
@@ -568,6 +581,7 @@ function setView(mode: ViewMode): void {
     tool.deactivate();
     const wasPlan = vp.mode === 'plan';
     vp.setMode(mode);
+    fitSiteOnce();
     if (ao.checked && wasPlan !== (mode === 'plan')) applyAO();
     tool.activate();
     frameRoom(ed);                   // an isolated room is framed in either view
@@ -674,7 +688,9 @@ function setFloor(i: number): void {
   if (vp.site) {
     const keep = SITE_TOOLS.includes(tool.name) ? 'select' : tool.name;
     tool.deactivate();
+    siteCamera = vp.keepCamera();
     vp.setSite(false);
+    if (!(floorCamera && vp.restoreCamera(floorCamera))) vp.frame();      // this view mode was never on a floor
     showToolLevel();
     tool = tools.select;
     setTool(keep);
@@ -1337,6 +1353,7 @@ function loadText(text: string, source: files.Source, view: ViewMode = 'floor', 
     cancelPointer();
     tool.deactivate();
     tool.activate();
+    forgetSiteCamera();
     ed.load(text, source, { dirty });
     disk.opened(source, dirty ? null : text);
     looked.reset();
@@ -1406,6 +1423,8 @@ for (const hint of fileMenu.querySelectorAll<HTMLElement>('[data-shortcut]')) {
 function showFileMenu(open = fileMenu.hidden): void {
   fileMenu.hidden = !open;
   fileButton.setAttribute('aria-expanded', String(open));
+  // never taller than what is below it: a short window scrolls the menu (#573)
+  if (open) fileMenu.style.maxHeight = `${innerHeight - fileMenu.getBoundingClientRect().top - 8}px`;
   if (open) { void fillRenovationMenu(); void fillDraftMenu(); void recent.fillMenu(); (fileMenu.querySelector('button:not([hidden])') as HTMLElement | null)?.focus(); }
 }
 fileButton.onclick = () => showFileMenu();

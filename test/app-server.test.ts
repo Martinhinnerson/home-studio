@@ -2,6 +2,7 @@ import { expect, test } from 'bun:test';
 import { mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
+import { isOwnHost } from '../src/app/host-check.ts';
 import { exampleFile, listExamples, serveEditor } from '../src/app/server.ts';
 
 const dir = join(import.meta.dir, '..', 'src');
@@ -35,4 +36,40 @@ test('a house folder is served without its private files, hidden files, credenti
     }
     for (const f of ['models/outside.glb', 'models/env.glb', 'house%2erecords.yaml', '%2eenv']) expect([f, await status(`loose/${f}`)]).toEqual([f, 404]);
   } finally { await server.stop(true); rmSync(root, { recursive: true, force: true }); }
+});
+
+test('a request for another name than this computer\'s is refused on every route (#565)', async () => {
+  const root = mkdtempSync(join(tmpdir(), 'hs-host-'));
+  writeFileSync(join(root, 'house.yaml'), 'house: Made up\nfloors: []\n');
+  const routes = ['/examples/made-up/house.yaml', '/api/examples', '/api/palettes?house=made-up', '/api/palettes/template.csv', '/api/project-files?house=made-up',
+    '/api/features', '/build-worker.js', '/library/none.glb', '/card/none.js', '/designer/none.js', '/api/tasks', '/api/annotations?house=made-up', '/api/ha/settings',
+    '/api/agent', '/api/library/models', '/api/records?house=made-up', '/api/versions?house=made-up', '/api/place-guide/none'];
+  try {
+    for (const dev of [false, true]) {
+      const server = serveEditor(() => new Map([['made-up', root]]), 0, dev, root, false, { agent: { codex: false, claude: { bin: '/nonexistent/claude' } } });
+      const ask = (path: string, host: string) => fetch(new URL(path, server.url), { headers: { host } });
+      try {
+        for (const path of routes) for (const host of ['evil.example', `evil.example:${server.port}`, `localhost.evil.example:${server.port}`, `192.168.1.10:${server.port}`]) {
+          const r = await ask(path, host);
+          expect([dev, path, host, r.status]).toEqual([dev, path, host, 403]);
+          expect(await r.text()).toContain('not served here');
+        }
+        for (const path of routes.slice(0, 6)) for (const host of ['localhost', '127.0.0.1', '[::1]'].map((h) => `${h}:${server.port}`)) expect([dev, path, host, (await ask(path, host)).status]).toEqual([dev, path, host, 200]);
+        expect(await (await ask(routes[0]!, `localhost:${server.port}`)).text()).toContain('Made up');
+        expect((await fetch(new URL('/api/palettes/import?house=made-up&file=a.csv', server.url), { method: 'POST', body: 'x', headers: { host: 'evil.example', 'x-home-studio': '1' } })).status).toBe(403);
+      } finally { await server.stop(true); }
+    }
+  } finally { rmSync(root, { recursive: true, force: true }); }
+});
+
+test('which names are this server\'s own: more only when it listens beyond this computer', () => {
+  const own = (host: string | null, listen: string) => isOwnHost(host, listen, 'Studio-Mac.local');
+  for (const listen of ['127.0.0.1', 'localhost', '::1', '0.0.0.0', '::', '192.168.1.10', 'studio.example']) {
+    for (const host of ['localhost', 'LOCALHOST:5173', 'localhost:9999', '127.0.0.1:5173', '127.0.0.2', '[::1]:5173', '[::1]']) expect([listen, host, own(host, listen)]).toEqual([listen, host, true]);
+    for (const host of [null, '', 'evil.example', 'evil.example:5173', 'localhost.evil.example', '127.0.0.1.evil.example', 'x@localhost', 'localhost/x', 'studio-mac.evil.example', '[::1'])
+      expect([listen, host, own(host, listen)]).toEqual([listen, host, false]);
+  }
+  const lan = ['192.168.1.10:5173', '[fd00::5]:5173', '0.0.0.0:5173', 'studio-mac.local:5173', 'Studio-Mac:5173'];
+  for (const host of lan) expect([host, own(host, '127.0.0.1'), own(host, '0.0.0.0'), own(host, '::')]).toEqual([host, false, true, true]);
+  expect([own('studio.example:5173', 'studio.example'), own('studio.example:5173', '0.0.0.0')]).toEqual([true, false]);
 });

@@ -36,6 +36,7 @@ try {
   const initial = await text();
   assert.equal((await floor()).facade, undefined);
 
+  await panel.locator('[data-house-more=floor] > summary').click();   // the floor's own fields are folded (#572)
   const menu = panel.getByLabel('Add setting', { exact: true });
   const options = await menu.locator('option').allInnerTexts();
   assert(options.some((o) => /Façade/.test(o)) && options.some((o) => /Plinth/.test(o)) && options.some((o) => /Sloped ceiling/.test(o)), options.join('|'));

@@ -686,7 +686,7 @@ export function drawingSvg(house: House, opts: DrawingOptions = {}): Drawing {
     overlayLegend = refs.map((r) => ({ label: r.geo.label, opacity: r.opacity, floor: r.geo.floor }));
     body = rooms + refs.map((r) => overlaySvg(r.geo, r.opacity)).join('') + furniture + walls;
   }
-  S.push(`<g data-plan="${site ? 'site' : floor!.id}" transform="translate(${f2(ox)} ${f2(oy)}) scale(${K})">${body}</g>`);
+  S.push(`<g data-plan="${site ? 'site' : esc(floor!.id)}" transform="translate(${f2(ox)} ${f2(oy)}) scale(${K})">${body}</g>`);
   if (!site && opts.phase) phaseOverlay(S, floor!, opts.phase, toSheet);
   if (!bare && overlayLegend.length) {
     let y = FRAME + 9 + (opts.phase ? 7 : 0);

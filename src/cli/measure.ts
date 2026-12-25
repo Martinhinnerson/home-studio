@@ -6,7 +6,7 @@ import { dirname, join, resolve } from 'node:path';
 import { mergeEntries, readOtherLog } from '../core/measure-merge.ts';
 import { copyFileSync, mkdirSync } from 'node:fs';
 import { listPhotos, photosDir, PHOTO_NAME, storePhoto } from '../core/measure-photos.ts';
-import { commitHouse } from './commit.ts';
+import { commitHouse, CommitConflict } from './commit.ts';
 import { recordRevision } from './inspect.ts';
 import { parse } from 'yaml';
 import { HouseDocument } from '../core/document.ts';
@@ -31,7 +31,8 @@ const HELP = `usage:
 <target> is a wall, opening (stable id or floor.walls[i].openings[j]) or room key, floor id for the ceiling; add :<what> when
 it has several (wall.length opening.width opening.sill opening.height room.width floor.ceiling). A bare number is metres.
 --photo copies the file to <house>.measure/photos/<sha256>.<ext>: private, never exported; pack leaves it out unless --private.
-The session is an append-only log that survives a crash; nothing changes the house until apply (without --dry-run).`;
+The session is an append-only log that survives a crash; nothing changes the house until apply (without --dry-run).
+Exit code 3: nothing written, the house changed meanwhile or another writer holds it (also apply with only conflicts).`;
 
 const WHATS: What[] = ['wall.length', 'opening.width', 'opening.sill', 'opening.height', 'room.width', 'floor.ceiling'];
 const cm = (m: number | null) => (m === null ? '-' : showLength(m, (v) => `${Math.round(v * 1000) / 10} cm`));
@@ -54,17 +55,17 @@ export async function runMeasure(argv: string[]): Promise<number> {
   const [house0, sub, ...rest] = pos, house = resolve(house0), json = !!flags.json;
   try {
     if (!existsSync(house)) throw new MeasureError(`no such house file: ${house0}`);
-    let text = readFileSync(house, 'utf8');
+    let source: Buffer = readFileSync(house), text = source.toString('utf8');   // the exact bytes read: what a write must still find
     if (sub === 'start' && !flags['no-stamp']) {
       // stable ids first, in one write through the edit path's commit (recorded as a revision: one undo step)
       const doc = HouseDocument.parse(text);
       const n = stampTargetIds(doc);
       if (n) {
-        const bytes = Buffer.from(text), updated = doc.toString();
-        recordRevision(house, text, createHash('sha256').update(bytes).digest('base64url'));
-        await commitHouse(house, bytes, updated);
+        const updated = doc.toString();
+        recordRevision(house, text, createHash('sha256').update(source).digest('base64url'));
+        await commitHouse(house, source, updated);
         recordRevision(house, updated, createHash('sha256').update(updated).digest('base64url'));
-        text = updated;
+        text = updated; source = Buffer.from(updated);
         console.log(`stamped ${n} stable id(s) on walls/openings in ${house0} (so targets survive later edits)`);
       }
     }
@@ -144,14 +145,13 @@ export async function runMeasure(argv: string[]): Promise<number> {
       if (flags['dry-run']) return 0;
       const doc = HouseDocument.parse(text);
       applyOps(doc, p.ops.map((x) => x.op), p.confirm);
-      const tmp = `${house}.${process.pid}.tmp`;
-      writeFileSync(tmp, doc.toString()); renameSync(tmp, house);
+      await commitHouse(house, source, doc.toString());   // a refusal throws, so the log below never claims it was applied
       appendEntries(house, appliedEntries(doc.raw(), p));
       console.log(`${p.ops.length} edit(s)${p.confirm.length ? ` and ${p.confirm.length} confirmed mark(s)` : ''} written to ${house0}`);
     } else { console.error(`measure: unknown command ${sub}\n${HELP}`); return 1; }
     return 0;
   } catch (e) {
     console.error(`measure: ${e instanceof Error ? e.message : e}`);
-    return e instanceof MeasureError || e instanceof OpError ? 1 : 2;
+    return e instanceof CommitConflict ? 3 : e instanceof MeasureError || e instanceof OpError ? 1 : 2;
   }
 }

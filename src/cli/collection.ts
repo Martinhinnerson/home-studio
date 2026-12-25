@@ -1,6 +1,6 @@
 // `home-studio collection <house.yaml> list | save | show | preview | confirm | authorize` (O7, #322): saved dynamic
 // collections (`collections:` in the house file, core/collections.ts). Reads snapshot files only; never contacts HA.
-import { readFile, writeFile } from 'node:fs/promises';
+import { readFile } from 'node:fs/promises';
 import { createHash } from 'node:crypto';
 import { dirname } from 'node:path';
 import { loadHouse } from '../core/index.ts';
@@ -8,6 +8,7 @@ import { checkFilter, FilterError, runFilter, snapshotStates, describe } from '.
 import { collectionOf, collectionsOf, filterFromText, findCollection, previewCollection, type Collection } from '../core/collections.ts';
 import { findFailure } from './find.ts';
 import { CliFailure } from './failure.ts';
+import { commitHouse } from './commit.ts';
 
 export const collectionHelp = `home-studio collection <house.yaml> list [--json]
 home-studio collection <house.yaml> save <id> "<text>" [--name n] [--authorized] [--snapshot ha.json]... [--json]
@@ -21,7 +22,7 @@ home-studio collection <house.yaml> authorize <id> [--off]                 allow
   Safety: an authorized collection never grows by itself. Its effective target is members ∩ current matches; new
   matches are "pending, confirm to include" until \`confirm\`. Decorative lights (string lights, \`decoration: true\`)
   are left out of light filters unless the filter says decorative: true.
-Exit codes: 0 ok, 1 read or write failure, 2 invalid input, 4 no such collection.`;
+Exit codes: 0 ok, 1 read or write failure, 2 invalid input, 3 the house changed meanwhile or another writer holds it (nothing written), 4 no such collection.`;
 
 const FLAGS = ['snapshot', 'json', 'name', 'authorized', 'filter', 'off'];
 const BOOL = ['json', 'authorized', 'off'];
@@ -68,7 +69,7 @@ export async function collection(args: string[]) {
   const doc = loaded.document, house = loaded.house, raw = doc.raw();
   const states = async () => { const s = []; for (const f of snapshots) s.push(await readJson(f, 'snapshot')); return s.length ? snapshotStates(s) : undefined; };
   const wrap = (result: unknown, t: string) => ({ envelope: { version: 1, revision, units: 'm', result }, text: t });
-  const save = async () => { await writeFile(file, doc.toString()); };
+  const save = async () => { await commitHouse(file, bytes, doc.toString()); };
   const need = () => { if (!id) throw new FilterError(`collection ${sub} needs a collection id`); return id; };
   const write = async (c: Collection) => {
     const list = collectionsOf(raw), i = list.findIndex((x) => x.id === c.id);

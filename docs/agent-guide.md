@@ -143,6 +143,9 @@ $ hs inspect v.yaml | head -c 80       # take "revision" from here
 $ hs edit v.yaml --write --expect hhabb3gw… < b1.json
 ```
 
+Exit 3 also means a lock file `<house>.home-studio.lock` is in the way; the message says so. "Safe to remove" is said only when the
+writer that made it is certainly gone: remove that file and retry. Any other lock may be live: wait, or ask.
+
 Never invent or reuse a revision; derived ids and wall/opening indexes may have shifted.
 
 ## Typical batches

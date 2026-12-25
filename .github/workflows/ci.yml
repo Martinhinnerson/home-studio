@@ -1,0 +1,34 @@
+# Typecheck and unit tests, side by side: on every push and pull request. Pushes to main run it through pages.yml,
+# which calls this file and publishes only when it passes. Browser suites are not run here (docs/testing.md).
+name: Checks
+on:
+  push:
+    branches-ignore: [main]
+  pull_request:
+  workflow_call:
+permissions:
+  contents: read
+jobs:
+  typecheck:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: 1.5.0
+      - run: bun install --frozen-lockfile
+      - run: bun run typecheck
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      # No browser checks here: the two unit tests that would start the runner's Chrome skip instead.
+      CHROME_PATH: /nonexistent
+    steps:
+      - uses: actions/checkout@v7
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: 1.5.0
+      - run: bun install --frozen-lockfile
+      - run: bun run test

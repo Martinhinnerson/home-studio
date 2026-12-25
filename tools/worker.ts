@@ -2,11 +2,13 @@
 // Everything a parallel worker needs, in one step: claims the task (shared list), makes a worktree and branch from
 // current local main, installs, and starts docs/handoffs/<id>.md from the template. Undone again if a step fails.
 // Exit codes as `task`: 1 error, 2 no such task, 3 taken, 5 needs-owner.
+// bun run worker prune [--remove] [--release-claims] [--older-than <hours>]: see tools/prune.ts (a dry run without a flag).
 import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { basename, join, resolve } from 'node:path';
 import { caseClashes, git, lines, mainCheckout, sharedTasksDir } from '../src/tasks/repo.ts';
 import { getTask, slugify, takeTask, TaskError, updateTask } from '../src/tasks/store.ts';
 import { run } from './check-tree.ts';
+import { prune } from './prune.ts';
 
 export interface StartOptions { root: string; id: number; by: string; note?: string; install?: (dir: string) => boolean; log?: (s: string) => void }
 const RESERVED = ['readme', 'current', 'template'];
@@ -63,11 +65,26 @@ Commit with: bun run checkpoint -m "..." [--browser] <paths>. The lead lands it:
   return { path, branch, note };
 }
 
-if (import.meta.main) {
+const USAGE = `usage: bun run worker start <task-id> --by <name> [--note <name>]
+       bun run worker prune [--remove] [--release-claims] [--older-than <hours>]`;
+
+async function pruneCommand(args: string[]): Promise<void> {
+  let remove = false, releaseClaims = false, hours: number | undefined;
+  for (let i = 0; i < args.length; i++) {
+    if (args[i] === '--remove') remove = true;
+    else if (args[i] === '--release-claims') releaseClaims = true;
+    else if (args[i] === '--older-than' && Number(args[i + 1]) >= 1) hours = Number(args[++i]);   // under an hour, a worker may still be at it
+    else { console.error(USAGE); process.exit(1); }
+  }
+  await prune({ root: resolve(import.meta.dir, '..'), remove, releaseClaims, hours });
+}
+
+if (import.meta.main && process.argv[2] === 'prune') await pruneCommand(process.argv.slice(3));
+else if (import.meta.main) {
   const [cmd, ...rest] = process.argv.slice(2), opt: Record<string, string> = {}, pos: string[] = [];
   for (let i = 0; i < rest.length; i++) if (rest[i] === '--by' || rest[i] === '--note') opt[rest[i].slice(2)] = rest[++i] ?? ''; else pos.push(rest[i]);
   const id = Number((pos[0] ?? '').replace(/^#/, ''));
-  if (cmd !== 'start' || pos.length !== 1 || !Number.isInteger(id) || id < 1 || !opt.by) { console.error('usage: bun run worker start <task-id> --by <name> [--note <name>]'); process.exit(1); }
+  if (cmd !== 'start' || pos.length !== 1 || !Number.isInteger(id) || id < 1 || !opt.by) { console.error(USAGE); process.exit(1); }
   try { await startWorker({ root: resolve(import.meta.dir, '..'), id, by: opt.by, note: opt.note && basename(opt.note, '.md') }); }
   catch (e) {
     if (!(e instanceof TaskError)) throw e;

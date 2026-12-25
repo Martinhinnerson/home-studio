@@ -744,6 +744,10 @@ function tempColor(v, [mid, span]) {
   return TEMP.mid.clone().lerp(t < 0 ? TEMP.cold : TEMP.warm, Math.abs(t));
 }
 const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
+// a picture's address from Home Assistant as a src attribute's value: http(s) (or relative to the page), blob and data:image only, else ''
+const picSrc = (u) => {
+  try { const p = new URL(u, document.baseURI); return /^(https?|blob):$/.test(p.protocol) || /^data:image\//i.test(p.href) ? esc(u) : ''; } catch { return ''; }
+};
 const OVERLAY_KEY = 'house3d-overlays2';     // v2: all overlays off by default (the first key saved temperature on)
 
 // Smart walls, two techniques (as games do it):
@@ -2195,12 +2199,12 @@ export class HouseCore {
         const h = rd.value != null ? fmt(lab.def.humidity, ' %', 0) : null;
         if (rd.value == null) {
           cls = 'tunk';
-          text = `${lab.def.label} <small>${tr(rd.freshness === 'unavailable' ? 'unavailable' : 'unknown')}${when ? ' · ' + when : ''}</small>`;
+          text = `${esc(lab.def.label)} <small>${tr(rd.freshness === 'unavailable' ? 'unavailable' : 'unknown')}${when ? ' · ' + when : ''}</small>`;
         } else {
           if (rd.freshness === 'stale') cls = 'tstale';
-          const v = fnum(rd.value, 1, 1) + (rd.unit.length > 1 ? ' ' : '') + rd.unit;
+          const v = fnum(rd.value, 1, 1) + (rd.unit.length > 1 ? ' ' : '') + esc(rd.unit);
           const small = [h, rd.freshness === 'stale' ? tr('stale') : '', when].filter(Boolean).join(' · ');
-          text = `${lab.def.label} ${v}${small ? ` <small>${small}</small>` : ''}`;
+          text = `${esc(lab.def.label)} ${v}${small ? ` <small>${small}</small>` : ''}`;
         }
       }
       lab.el.classList.toggle('tunk', cls === 'tunk');
@@ -2383,17 +2387,17 @@ export class HouseCore {
     const E = this._energy, D = E && E.today, day = (f) => (D && D.byFlow.get(f.def.sensor)) || null;
     const kwh = (f) => { const d = day(f); return d ? `<small>${E.kwh(d.kwh)}</small>` : ''; };
     const rows = [...P.flows].filter((f) => f.w >= 1 || (day(f) && day(f).kwh >= 0.05)).sort((a, b) => b.w - a.w)
-      .map((f) => `<div><i style="background:${f.color}"></i><span>${f.def.label}</span><b>${fmt(f.w)}</b>${D ? kwh(f) || '<small></small>' : ''}</div>`);
+      .map((f) => `<div><i style="background:${f.color}"></i><span>${esc(f.def.label)}</span><b>${fmt(f.w)}</b>${D ? kwh(f) || '<small></small>' : ''}</div>`);
     rows.push(`<div><i style="background:#777"></i><span>${tr('Other')}</span><b>${fmt(rest)}</b>${D ? '<small></small>' : ''}</div>`);
     rows.push(`<div class="tot"><i style="background:#ffd54f"></i><span>${tr('From the grid')}</span><b>${fmt(P.feed.w)}</b>${D && D.hasGrid ? `<small>${E.kwh(D.kwh)}</small>` : D ? '<small></small>' : ''}</div>`);
     if (D && D.hasGrid) {
-      rows.push(`<div class="eday"><i></i><span>${tr('Today')}</span><b>${E.kwh(D.kwh)}${D.cost != null ? ' · ' + E.money(D.cost) : ''}</b></div>`);
-      if (D.price != null) rows.push(`<div class="eday"><i></i><span>${tr('Price now')}</span><b>${E.money(D.price, true)}</b></div>`);
+      rows.push(`<div class="eday"><i></i><span>${tr('Today')}</span><b>${E.kwh(D.kwh)}${D.cost != null ? ' · ' + esc(E.money(D.cost)) : ''}</b></div>`);
+      if (D.price != null) rows.push(`<div class="eday"><i></i><span>${tr('Price now')}</span><b>${esc(E.money(D.price, true))}</b></div>`);
     }
     this._legend.innerHTML = rows.join('');
     for (const f of P.flows) {
       const d = day(f);
-      this._setTag(f.tag, `<b>${fmt(f.w)}</b> ${f.def.label}${d && d.kwh >= 0.05 ? ` <small>· ${E.kwh(d.kwh)} ${tr('today')}</small>` : ''}`, f.w >= 100);   // small ones only in the list
+      this._setTag(f.tag, `<b>${fmt(f.w)}</b> ${esc(f.def.label)}${d && d.kwh >= 0.05 ? ` <small>· ${E.kwh(d.kwh)} ${tr('today')}</small>` : ''}`, f.w >= 100);   // small ones only in the list
     }
     this._setTag(P.feed.tag, `<b>${fmt(P.feed.w)}</b> ${tr('Fuse box')}`, true);
     P.dirty = true;
@@ -2490,7 +2494,7 @@ export class HouseCore {
       const name = (st.attributes.friendly_name || '').replace(/\s*(Battery|Batteri)$/i, '');
       const t = this._addTag('bat', place.floor, place.pos.clone().add(new THREE.Vector3(0, 0.25, 0)));
       t.bat = true;
-      this._setTag(t, `🪫 ${name} ${Math.round(v)} %`, true);
+      this._setTag(t, `🪫 ${esc(name)} ${Math.round(v)} %`, true);
       this._batteries.push(t);
     }
     // a chip next to the people: how many batteries to change; a tap opens `battery_link`
@@ -3125,7 +3129,7 @@ export class HouseCore {
         const num = (e) => { const x = parseFloat(hass.states[e] && hass.states[e].state); return Number.isFinite(x) ? Math.round(x) + '°' : ''; };
         const what = tap ? `<b>${tr('hot water')}${boost ? ` (${tr('boost')})` : ''}</b> ${num(d.u.hot_water)}` : heat ? `<b>${tr('heating')}</b> ${num(d.u.supply)}` : tr('idle');
         const hw = num(d.u.hot_water);                     // the hot water's temperature, when its sensor has one
-        this._setTag(d.tag, `${d.u.label || tr('Heat pump')} · ${what}${hw && !tap ? ` <small>${tr('HW')} ${hw}</small>` : ''}`, true);
+        this._setTag(d.tag, `${esc(d.u.label || tr('Heat pump'))} · ${what}${hw && !tap ? ` <small>${tr('HW')} ${hw}</small>` : ''}`, true);
         d.to = tap ? 2 : heat ? 1 : 0;
       }
       if (d.tag && (d.rem || d.status)) {                // '42 min' (or '1 h 05') while it runs; '✓ done' when it has finished
@@ -3143,7 +3147,6 @@ export class HouseCore {
     }
     // now playing: a tag over a playing speaker with the song (or station) and artist, and over a playing TV
     // with the show (or the app); speakers playing together (a group) show it once on each floor
-    const esc = (x) => String(x).replace(/[&<>"]/g, (ch) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[ch]);
     const told = new Set();
     for (const d of this._devices) {
       if ((d.kind !== 'speaker' && d.kind !== 'screen') || !d.tag) continue;
@@ -3156,9 +3159,9 @@ export class HouseCore {
           told.add(key);
           const by = a.media_artist && a.media_artist !== title ? ` <small>${esc(a.media_artist)}</small>` : '';
           // the cover (or the show's picture) when the player has one; the note (or ▶) if it does not load
-          const pic = a.entity_picture ? (hass.hassUrl ? hass.hassUrl(a.entity_picture) : a.entity_picture) : '';
+          const pic = a.entity_picture ? picSrc(hass.hassUrl ? hass.hassUrl(a.entity_picture) : a.entity_picture) : '';
           const sym = d.kind === 'screen' ? '▶ ' : '♪ ';
-          const art = pic ? `<img class="hart" src="${esc(pic)}" alt="" onerror="this.replaceWith('${sym}')">` : sym;
+          const art = pic ? `<img class="hart" src="${pic}" alt="" onerror="this.replaceWith('${sym}')">` : sym;
           text = `${art}<b>${esc(title)}</b>${by}`;
         }
       }
@@ -3214,10 +3217,10 @@ export class HouseCore {
         const home = st.state === 'home';
         const chip = document.createElement('div');
         chip.className = 'person ' + (home ? 'home' : 'away');
-        const pic = st.attributes.entity_picture;
+        const pic = st.attributes.entity_picture ? picSrc(st.attributes.entity_picture) : '';
         const text = `${(st.attributes.friendly_name || e).split(' ')[0]} · ${home ? tr('home') : tr('away')}`;
         chip.title = text;
-        chip.innerHTML = (pic ? `<img src="${pic}">` : '<span class="dot"></span>') + `<span class="pt">${text}</span>`;
+        chip.innerHTML = (pic ? `<img src="${pic}">` : '<span class="dot"></span>') + `<span class="pt">${esc(text)}</span>`;
         this._people.appendChild(chip);
       }
       if (this._batChip) this._people.appendChild(this._batChip);
@@ -3230,7 +3233,7 @@ export class HouseCore {
       c.charging = mode === 'connected_charging';
       const lvl = parseFloat(st(c.battery));
       const lock = st(c.lock);
-      const text = c.home ? `${c.name || tr('Car')} ${Number.isFinite(lvl) ? Math.round(lvl) + ' %' : ''}` +
+      const text = c.home ? `${esc(c.name || tr('Car'))} ${Number.isFinite(lvl) ? Math.round(lvl) + ' %' : ''}` +
         (lock === 'unlocked' ? ` · <b>${tr('unlocked')}</b>` : '') +
         ((c.doors || []).some((w) => st(w) === 'on') ? ` · <b>${tr('door open')}</b>` : '') +
         ((c.windows || []).some((w) => st(w) === 'open') ? ` · <b>${tr('window open')}</b>` : '') +
@@ -3957,7 +3960,7 @@ export class HouseCore {
     const icon = cond === 'exceptional' ? 'mdi:alert-circle-outline' : cond === 'partlycloudy' ? 'mdi:weather-partly-cloudy'
       : cond === 'clear-night' ? (this._sky && this._sky.moonDir.y > 0 ? 'mdi:moon-' + this._sky.phase : 'mdi:weather-night') : 'mdi:weather-' + cond;
     if (this._seasonSim) { this._wxChip.textContent = '🧪 ' + this._seasonSim.label; this._wxChip.style.display = 'flex'; return; }
-    this._wxChip.innerHTML = `<ha-icon icon="${icon}"></ha-icon>${this._sim ? '🧪 ' : ''}${weatherName(cond)}` +
+    this._wxChip.innerHTML = `<ha-icon icon="${esc(icon)}"></ha-icon>${this._sim ? '🧪 ' : ''}${esc(weatherName(cond))}` +
       (Number.isFinite(temp) ? ` · ${fnum(temp, 1)}°` : '') +
       (ms >= 0.5 ? ` · ${Math.round(ms)} m/s ${dir}` : '') +
       (ga && Number(ga.snow) > 0.2 && !w.snow ? ` · ${tr('snow on the ground')}` : ga && Number(ga.frost) > 0.3 ? ` · ${tr('frost')}` : '');
@@ -6023,7 +6026,7 @@ void main() {
       const name = act.door ? act.door.name : (st && st.attributes.friendly_name) || (act.entity || '').split('.').pop().replace(/_/g, ' ');   // no name in Home Assistant: the id, readable
       const verb = act.door ? (act.door.to > 0.5 ? 'Close {name}' : 'Open {name}')
         : dom === 'light' || dom === 'switch' ? (st && st.state === 'on' ? 'Turn off {name}' : 'Turn on {name}') : 'Show {name}';
-      const text = (this._wrap.classList.contains('touch') ? '' : '<kbd>E</kbd>') + tr(verb, { name });
+      const text = (this._wrap.classList.contains('touch') ? '' : '<kbd>E</kbd>') + esc(tr(verb, { name }));
       if (text !== g.actText) { g.actText = text; lab.innerHTML = text; }
       const r = Math.min(1.3, Math.max(0.3, 0.5 * Math.hypot(b.max.x - b.min.x, b.max.z - b.min.z) + 0.12));
       ring.scale.setScalar(r * (1 + 0.04 * Math.sin(t / 220)));

@@ -1,4 +1,4 @@
-# Publishes the editor with the example houses on GitHub Pages (tools/site.ts).
+# Publishes the editor with the example houses on GitHub Pages (tools/site.ts), only when the checks (ci.yml) pass.
 # Needs Settings > Pages > Source: GitHub Actions, once.
 name: Online demo
 on:
@@ -11,6 +11,8 @@ concurrency:
   group: pages
   cancel-in-progress: true
 jobs:
+  checks:
+    uses: ./.github/workflows/ci.yml
   build:
     runs-on: ubuntu-latest
     steps:
@@ -25,7 +27,7 @@ jobs:
         with:
           path: out/site
   deploy:
-    needs: build
+    needs: [checks, build]
     runs-on: ubuntu-latest
     permissions:
       pages: write

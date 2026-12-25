@@ -6,8 +6,8 @@ How the checks run, how long they take, and what keeps them from hanging.
 
 | Command | What it does |
 | --- | --- |
-| `bun run typecheck` | tsc, about 1 s |
-| `bun test` | the unit tests, `--parallel=4`, about 6 s |
+| `bun run typecheck` | tsc, 4 to 10 s on a loaded machine (below) |
+| `bun test` | the unit tests, `--parallel=4`, about 3.5 min on a loaded machine (below) |
 | `bun run test:browser` | the smoke suites plus editor and bugs, side by side |
 | `bun run test:browser:all` | every browser suite (`bun tools/browser.ts name ...` for some; `--keep-going` to see every failure) |
 | `bun run test:<suite>` | one suite alone: `bun test/browser/<suite>.ts` |
@@ -17,11 +17,27 @@ How the checks run, how long they take, and what keeps them from hanging.
 
 Browser suites need installed Chrome or `CHROME_PATH`.
 
+Measured 2026-12-25 on the shared 8-core machine while other agents were testing; no idle figure was taken. Load is the one-minute average from `uptime`.
+
+| Check | Time | Load |
+| --- | --- | --- |
+| `bun run typecheck` | 4 to 5 s; 6 to 8 s; 10 s inside `checkpoint` | 25; 40; about 70 |
+| `bun test` (about 3770 tests, 383 files) | 198 to 215 s | 20 to 100 |
+| `bun test` | 301 s, one test over its 30 s limit (it passed alone) | 100 to 200 |
+
+The unit tests' limit in `checkpoint` is 600 s; it was 240 s, which a run on 2026-12-25 exceeded (240.5 s, then 190 s on its second try). A `checkpoint` also waits for a check slot: 16 minutes in all was seen.
+
+## On GitHub
+
+`.github/workflows/ci.yml` runs the typecheck and `bun run test` in two parallel jobs (Ubuntu) on every push and pull request. Pushes to main run it through `pages.yml`, and the online demo is published only when both pass. No browser suite runs there.
+
+The runner has no ha-house3d checkout, and the test job sets `CHROME_PATH=/nonexistent`. Tests that need either one are reported as **skipped**: the card cores (`liveplan`, `presets`, `rounds`), the example houses (`app-model`, `cli-query`, `export-ifc`, `floor-units`, `site-examples`) and the two Chrome renders (`cli-preview-plan`, `thumbs`). A new test that needs something the runner lacks says so with `test.skipIf`; it must not return early or loop over nothing, which looks like a pass.
+
 ## Checkpoint
 
 * Typecheck, unit tests and the browser suites run **at the same time** in the isolated copy (`CHECKPOINT_JOBS`, default 5 at once, slowest first). The first failure stops the rest.
 * `--browser` runs the **smoke suites** (keyboard-overlays, room-perimeter, inspector-edits, static; about 2 s each) plus the suites whose paths match a changed file. The table is `tools/browser-suites.ts`: one row per suite with its path globs. Add a row when you add a `test/browser/<name>.ts`. The table is read from the **isolated copy** (`tools/suite-table.ts`), not the working tree, so another worker's unfinished row does not block your commit; a row whose `test/browser/<script>.ts` is not in the copy is skipped with a printed note (`checkpoint: skipping browser suite ...`). A change to `test/browser/guard.ts`, `build.ts`, `bun.lock`, `tsconfig.json` or `package.json` selects everything, but registering a suite does not: of `package.json` the `scripts` do not count, and of `tools/browser-suites.ts` only the new or changed rows run (`suitesFor` in `tools/suite-table.ts` compares with the version before; `--as` cannot compare, so it selects everything). `--browser=all` runs every suite.
-* Each check has a **time limit** (150 s, typecheck 180 s, unit tests 240 s, viewer 300 s; `CHECKPOINT_LIMIT_S` overrides). A check over its limit gets SIGTERM, then SIGKILL after 25 s, and is reported as `TIMEOUT <name>`. The browser tests close Chrome on SIGTERM.
+* Each check has a **time limit** (150 s, typecheck 180 s, unit tests 600 s, viewer 300 s; `CHECKPOINT_LIMIT_S` overrides). A check over its limit gets SIGTERM, then SIGKILL after 25 s, and is reported as `TIMEOUT <name>`. The browser tests close Chrome on SIGTERM.
 * A check that **ran out of time** (its limit, the guard's `BROWSER TEST TIMEOUT`, or unit tests that all failed by their time limit) runs once more with every slot to itself. If it passes, the run goes on and names it at the end (`ran out of time once, passed alone: ...`): file a task when the same suite keeps showing up. A wrong result is never repeated.
 * A browser suite that **passed on exactly the same files** in the last day is skipped (`tools/passes.ts`), so a run restarted after a failure or a stop continues where it was, and `land` right after `checkpoint` repeats nothing when main has not moved. Any staged change except in `docs/handoffs/` and `tasks/` makes every suite run again. The typecheck and the unit tests always run. `CHECKPOINT_FRESH=1` runs everything.
 * The app and the viewer are built **once** into the isolated copy (`HS_APP_DIR`, `HS_VIEWER_JS`) for the suites that serve them. Run alone, a test builds into its own temporary folder (`test/browser/build.ts`); nothing writes to the shared `out/app` or `out/viewer` any more.
@@ -56,12 +72,14 @@ Moved out of the default run (so not deleted): the high-quality first frame of b
 
 ## What else moved or changed
 
-* `bun test` runs with `--parallel=4 --timeout 30000` (the default 5 s timeout failed CLI tests when browsers shared the CPU). 17 s became 6 s. No file dominates (the slowest, `ha-live.test.ts`, takes 3.6 s).
+* `bun test` runs with `--parallel=4 --timeout 30000` (the default 5 s timeout failed CLI tests when browsers shared the CPU). 17 s became 6 s (2026-12-21, 1479 tests on an idle machine; see the table above for now). No file dominates (the slowest, `ha-live.test.ts`, takes 3.6 s).
 * `test:browser` no longer runs five suites one after another; `tools`, `site`, `ha`, `repeat-row`, `tasks`, `dimension`, `cutaway`, `materials`, `render`, `live`, `static`, `viewer` are in the suite table (`dimension`, `repeat-row` and `tasks` were in no script before).
 * Fixed sleeps replaced by waits on the condition: materials (two 500 ms), site (300 ms). Remaining `waitForTimeout`s are short settling pauses inside mouse gestures (`tools`, `tools-open`, `bugs`) and animation settles (`cutaway` 900 ms, `live`); they total under 6 s per run.
 * `render.ts` and `static.ts` built the app with `bun run build:app` into the shared `out/app`; two at once corrupted each other. They use `build.ts` now.
 
 ## Timings
+
+From 2026-12-21, when the checks were made to run side by side; there are far more tests and suites now.
 
 Measured one at a time on an idle 8-core machine (before), then in one parallel run (after). "Before" is each script alone; the old `checkpoint --browser` summed typecheck, unit, `test:browser` (editor, inspector-edits, keyboard-overlays, room-perimeter, bugs), tools, site and ha: about 70 s idle, and several minutes when other agents' Chromes were running. The viewer never finished.
 

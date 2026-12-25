@@ -638,10 +638,8 @@ export class Panel {
     if (to.from === 'floor') this.actions.floor?.(to.floor!);
     this.ed.select(null);
     this.setTab('house');
-    for (const q of to.from === 'floor' ? ['[data-house-more="floor-sizes"]'] : ['[data-house-site]', '[data-house-more="defaults"]']) {
-      const d = this.el.querySelector<HTMLDetailsElement>(q);
-      if (d) d.open = true;
-    }
+    const fold = this.el.querySelector<HTMLDetailsElement>(`[data-house-more="${to.from === 'floor' ? 'floor-sizes' : 'defaults'}"]`);
+    if (fold) fold.open = true;
     const field = document.getElementById(to.from === 'floor' ? fieldIdOf(['floors', to.floor!, to.key!]) : `hs-default-${to.key}`);
     field?.focus({ preventScroll: true });
     field?.scrollIntoView({ block: 'center' });
@@ -1040,6 +1038,8 @@ export class Panel {
       if (to) sizes.append(this.inheritNum(SIZE_LABELS[k] ?? k, k, [to])!);
     }
     this.el.append(sizes);
+    const own = collapsible(h('details', { class: 'house-more', 'data-house-more': 'floor' }) as HTMLDetailsElement, 'house:floor');
+    own.append(h('summary', {}, t('Settings for this floor')));
     const fs = h('fieldset');
     fs.append(h('legend', {}, t('floor')));
     for (const [k, v] of Object.entries(f)) {
@@ -1048,7 +1048,8 @@ export class Panel {
       else if (k === 'ceiling' && !Array.isArray(v)) this.field(fs, ['floors', fi, k, 'knee'], 'ceiling knee', (v as any).knee);
     }
     this.addSetting(fs, fi);
-    this.el.append(fs, infoSection(ed,['floors',fi],f,null));
+    own.append(fs);
+    this.el.append(own, infoSection(ed,['floors',fi],f,null));
     const bu = buildupSection(ed, fi);                   // the floor's build-up layers (#37)
     if (bu) this.el.append(bu);
     const act = h('div', { class: 'actions' });

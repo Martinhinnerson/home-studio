@@ -39,30 +39,40 @@
     <div class="file-wrap">
       <button id="file-button" class="ghost icon-btn" aria-haspopup="menu" aria-expanded="false" aria-controls="file-menu" title="New, open, examples, save"><svg class="i"><use href="#i-file"/></svg><span class="txt">File</span><svg class="i caret"><use href="#i-down"/></svg></button>
       <div id="file-menu" class="menu" role="menu" hidden>
-        <button id="menu-new" role="menuitem"><svg class="i"><use href="#i-plus"/></svg>New house</button>
-        <button id="open" role="menuitem"><svg class="i"><use href="#i-open"/></svg>Open file…<kbd data-shortcut="O">Ctrl+O</kbd></button>
-        <button id="open-folder" role="menuitem" title="Open the house's folder: the house file and its models"><svg class="i"><use href="#i-file"/></svg>Open house folder…</button>
-        <button id="open-archive" role="menuitem" title="Open a .hstudio project archive: the house with its models, textures and palettes in one file"><svg class="i"><use href="#i-open"/></svg>Open project archive…</button>
-        <div id="menu-recent"></div>
-        <div class="head" id="examples-head">Examples</div>
-        <div id="examples" role="group" aria-labelledby="examples-head"></div>
-        <hr>
-        <button id="menu-save" role="menuitem"><svg class="i"><use href="#i-save"/></svg>Save<kbd data-shortcut="S">Ctrl+S</kbd></button>
-        <button id="save-as" role="menuitem"><svg class="i"><use href="#i-open"/></svg>Save as / download…<kbd data-shortcut="Shift+S">Ctrl+Shift+S</kbd></button>
-        <button id="menu-save-project" role="menuitem" hidden title="Make a new project folder with the house, its models and images"><svg class="i"><use href="#i-file"/></svg>Save as project…</button>
-        <button id="menu-versions" role="menuitem" title="Saved versions of this house: look at one and restore it as a copy"><svg class="i"><use href="#i-list"/></svg>Earlier versions…</button>
-        <button id="menu-renovation" role="menuitem" hidden title="Existing, demolition and proposed plans, and the house at a date. View only."><svg class="i"><use href="#i-plan"/></svg>Renovation and timeline…</button>
-        <div id="menu-renovation-why" class="menu-note" hidden></div>
-        <button id="export-archive" role="menuitem" title="Download the house with its models, textures and palettes as one .hstudio file"><svg class="i"><use href="#i-save"/></svg>Export project archive…</button>
-        <button id="export-drawing" role="menuitem"><svg class="i"><use href="#i-plan"/></svg>Export drawing…</button>
-        <button id="export-drawing-set" role="menuitem" title="One PDF with a page per floor"><svg class="i"><use href="#i-plan"/></svg>Export drawing set…</button>
-        <button id="menu-sheets" role="menuitem" title="Lay out several views at a scale on one page"><svg class="i"><use href="#i-plan"/></svg>Drawing sheets…</button>
-        <button id="menu-assets" role="menuitem" title="Models and textures the house uses: size, triangles, duplicates, bulk relink"><svg class="i"><use href="#i-list"/></svg>Assets…</button>
-        <button id="changes" role="menuitem"><svg class="i"><use href="#i-list"/></svg>Changes…</button>
-        <div id="menu-drafts"></div>
-        <hr class="ha-only" hidden>
-        <button id="menu-ha" role="menuitem" class="ha-only" hidden><svg class="i"><use href="#i-house"/></svg>Home Assistant…</button>
-        <button id="menu-designer" role="menuitem" class="ha-only" hidden onclick="window.open('/designer', '_blank')" title="Saved dashboard views, previewed in the card at phone, tablet and desktop sizes"><svg class="i"><use href="#i-list"/></svg>Dashboard designer…</button>
+        <div role="group" aria-labelledby="menu-head-open">
+          <div class="head" id="menu-head-open">Open</div>
+          <button id="menu-new" role="menuitem"><svg class="i"><use href="#i-plus"/></svg>New house</button>
+          <button id="open" role="menuitem"><svg class="i"><use href="#i-open"/></svg>Open file…<kbd data-shortcut="O">Ctrl+O</kbd></button>
+          <button id="open-folder" role="menuitem" title="Open the house's folder: the house file and its models"><svg class="i"><use href="#i-file"/></svg>Open house folder…</button>
+          <button id="open-archive" role="menuitem" title="Open a .hstudio project archive: the house with its models, textures and palettes in one file"><svg class="i"><use href="#i-open"/></svg>Open project archive…</button>
+          <div id="menu-recent"></div>
+          <div class="head sub-head" id="examples-head">Examples</div>
+          <div id="examples" role="group" aria-labelledby="examples-head"></div>
+          <div id="menu-drafts"></div>
+        </div>
+        <div role="group" aria-labelledby="menu-head-save">
+          <div class="head" id="menu-head-save">Save</div>
+          <button id="menu-save" role="menuitem"><svg class="i"><use href="#i-save"/></svg>Save<kbd data-shortcut="S">Ctrl+S</kbd></button>
+          <button id="save-as" role="menuitem"><svg class="i"><use href="#i-open"/></svg>Save as / download…<kbd data-shortcut="Shift+S">Ctrl+Shift+S</kbd></button>
+          <button id="menu-save-project" role="menuitem" hidden title="Make a new project folder with the house, its models and images"><svg class="i"><use href="#i-file"/></svg>Save as project…</button>
+          <button id="menu-versions" role="menuitem" title="Saved versions of this house: look at one and restore it as a copy"><svg class="i"><use href="#i-list"/></svg>Earlier versions…</button>
+        </div>
+        <div role="group" aria-labelledby="menu-head-export">
+          <div class="head" id="menu-head-export">Export</div>
+          <button id="export-archive" role="menuitem" title="Download the house with its models, textures and palettes as one .hstudio file"><svg class="i"><use href="#i-save"/></svg>Export project archive…</button>
+          <button id="export-drawing" role="menuitem"><svg class="i"><use href="#i-plan"/></svg>Export drawing…</button>
+          <button id="export-drawing-set" role="menuitem" title="One PDF with a page per floor"><svg class="i"><use href="#i-plan"/></svg>Export drawing set…</button>
+          <button id="menu-sheets" role="menuitem" title="Lay out several views at a scale on one page"><svg class="i"><use href="#i-plan"/></svg>Drawing sheets…</button>
+        </div>
+        <div role="group" aria-labelledby="menu-head-project">
+          <div class="head" id="menu-head-project">Project</div>
+          <button id="menu-renovation" role="menuitem" hidden title="Existing, demolition and proposed plans, and the house at a date. View only."><svg class="i"><use href="#i-plan"/></svg>Renovation and timeline…</button>
+          <button id="menu-assets" role="menuitem" title="Models and textures the house uses: size, triangles, duplicates, bulk relink"><svg class="i"><use href="#i-list"/></svg>Assets…</button>
+          <button id="changes" role="menuitem"><svg class="i"><use href="#i-list"/></svg>Changes…</button>
+          <button id="menu-ha" role="menuitem" class="ha-only" hidden><svg class="i"><use href="#i-house"/></svg>Home Assistant…</button>
+          <button id="menu-designer" role="menuitem" class="ha-only" hidden onclick="window.open('/designer', '_blank')" title="Saved dashboard views, previewed in the card at phone, tablet and desktop sizes"><svg class="i"><use href="#i-list"/></svg>Dashboard designer…</button>
+          <div id="menu-renovation-why" class="menu-note" hidden></div>
+        </div>
       </div>
     </div>
     <span id="house-name" class="house"></span>

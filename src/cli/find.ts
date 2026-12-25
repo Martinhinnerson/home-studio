@@ -7,6 +7,7 @@ import { dirname } from 'node:path';
 import { loadHouse, HouseError } from '../core/index.ts';
 import { checkFilter, describe, FilterError, houseElements, parseQuery, runFilter, snapshotStates, type Filter } from '../core/spatial-filter.ts';
 import { CliFailure } from './failure.ts';
+import { CommitConflict } from './commit.ts';
 
 export const findHelp = `home-studio find <house.yaml> "<text>" [--snapshot ha.json]... [--limit n] [--json] [--parse] [--now ISO]
 home-studio find <house.yaml> --filter '<json>' [--snapshot ha.json]... [--limit n] [--json]
@@ -105,6 +106,7 @@ function text(r: any): string {
 
 export function findFailure(e: unknown): CliFailure {
   if (e instanceof CliFailure) return e;
+  if (e instanceof CommitConflict) return new CliFailure(3, { code: 'stale_revision', message: e.message.slice(0, 400) });   // as edit
   const status = e instanceof FindError || e instanceof FilterError ? e.status : e instanceof HouseError ? 2 : 1;
   const options = e instanceof FilterError && e.options?.length ? { candidates: e.options } : {};
   const code = status === 4 ? 'not_found' : options.candidates ? 'ambiguous' : status === 2 ? 'invalid_input' : 'read_failed';

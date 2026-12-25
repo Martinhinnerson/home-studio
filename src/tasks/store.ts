@@ -292,6 +292,16 @@ export async function updateTask(dir: string, id: number, u: Update): Promise<Ta
   });
 }
 
+/** Opens a claim again, only while it is still the very claim that was looked at (same taker, same time). */
+export async function releaseClaim(dir: string, id: number, by: string, takenAt: string, note: string): Promise<Task> {
+  return mutate(dir, id, (t) => {
+    if (t.status !== 'taken' || t.taken_by !== by || (t.taken_at ?? '') !== takenAt) throw new TaskError(`task ${id} changed since it was looked at`, 'conflict');
+    t.status = 'open'; delete t.taken_by; delete t.taken_at;
+    log(t, 'prune', `status: open (was ${by})`);
+    log(t, 'prune', note);
+  });
+}
+
 export const addNote = (dir: string, id: number, by: string, note: string) => updateTask(dir, id, { by, note });
 
 /** Saves a PNG as files/<id>-<n>.png, returning its path relative to the task folder. */

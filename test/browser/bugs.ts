@@ -168,12 +168,24 @@ try {
       });
       await frame(page);
       const start = await cam();
+      const atSite = () => page.evaluate(() => (window as any).studio.vp.site as boolean);
+      let site: Awaited<ReturnType<typeof cam>> | null = null;
       for (const key of ['PageDown', 'PageDown', 'PageUp', 'PageUp', 'PageDown', 'PageDown', 'PageUp']) {
         await page.keyboard.press(key);
         await frame(page);
-        assert.deepEqual(await cam(), start, `${view}: ${key} keeps the camera`);
-        if (shots && key === 'PageDown' && !(await page.evaluate(() => (window as any).studio.vp.site))) await shot(page, `91-floors-${view}`);
+        if (!(await atSite())) {
+          assert.deepEqual(await cam(), start, `${view}: ${key} keeps the floors' camera`);
+          if (shots && key === 'PageDown') await shot(page, `91-floors-${view}`);
+        } else if (!site) {                        // #569: the first visit to the site frames the plot
+          const fitted = await cam();
+          assert.notDeepEqual(fitted, start, `${view}: the site is fitted on first entry`);
+          await page.evaluate(() => (window as any).studio.vp.zoomBy(1.4));   // the person's own zoom there
+          await frame(page);
+          site = await cam();
+          assert.notDeepEqual(site, fitted);
+        } else assert.deepEqual(await cam(), site, `${view}: the site keeps the zoom chosen there`);
       }
+      assert(site, `${view}: the walk reached the site`);
       await page.close();
     }
   }

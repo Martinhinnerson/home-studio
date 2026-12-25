@@ -61,7 +61,12 @@ async function open(o: { width?: number; height?: number; dark?: boolean; langua
 const shot = async (page: Page, name: string) => { if (shots) await page.screenshot({ path: join(shots, name + '.png') }); };
 const site = (page: Page) => page.evaluate(() => (window as any).studio.ed.raw.site);
 const settle = (page: Page) => page.waitForFunction(() => (window as any).studio.ed.ready);
-const houseTab = async (page: Page) => { await page.click('#panel-tabs [data-tab=house]'); await page.locator('[data-place-map]').scrollIntoViewIfNeeded(); };
+const houseTab = async (page: Page) => {
+  await page.click('#panel-tabs [data-tab=house]');
+  const fold = page.locator('[data-house-more=place]');     // folded until opened, then as it was left (#572)
+  if (await fold.getAttribute('open') === null) await fold.locator(':scope > summary').click();
+  await page.locator('[data-place-map]').scrollIntoViewIfNeeded();
+};
 const rendered = async (page: Page) => {
   await page.waitForFunction(() => {
     const r = (window as any).studio.render;

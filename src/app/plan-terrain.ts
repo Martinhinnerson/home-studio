@@ -19,7 +19,7 @@ export interface TerrainPlanOptions {
   relief?: boolean;     // hill-shade, default false
 }
 
-const esc = (s: string) => s.replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;');
+const esc = (s: string) => s.replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;').replaceAll('"', '&quot;');
 const f3 = (n: number) => Number(n.toFixed(3));
 const EPS = 1e-6;
 
@@ -218,8 +218,8 @@ export function controlsSvg(site: Site): string {
     const ring = l.closed ? [...l.points, l.points[0]] : l.points, uid = esc(l.uid);
     if (l.closed && l.flat) out.push(hatch(l.points, l.uid));
     out.push(`<path data-terrain-line="${uid}" data-uid="${uid}" d="${dPath(ring)}${l.closed ? 'Z' : ''}" fill="none" stroke="#b5532a" stroke-width=".07" stroke-linejoin="round"${l.closed ? '' : ' stroke-dasharray=".35 .2"'}/>`);
-    const m = l.closed ? { at: [(Math.min(...l.points.map((q) => q[0])) + Math.max(...l.points.map((q) => q[0]))) / 2, (Math.min(...l.points.map((q) => q[1])) + Math.max(...l.points.map((q) => q[1]))) / 2] as P2, deg: 0 } : along(ring, length(ring) / 2);
-    out.push(text(m.at[0], m.at[1] + 0.12, heightText(l.h) + (l.flat ? ' flat' : ''), 0.3, '#8f3a14', `data-terrain-label="${uid}"`, -m.deg));
+    const m = lineLabel(l);
+    out.push(text(m.at[0], m.at[1], m.text, 0.3, '#8f3a14', `data-terrain-label="${uid}"`, -m.deg));
   }
   for (const p of t.points) {
     const uid = esc(p.uid);
@@ -228,6 +228,22 @@ export function controlsSvg(site: Site): string {
     out.push(text(p.at[0], p.at[1] + 0.42, heightText(p.h), 0.3, '#8f3a14', `data-terrain-label="${uid}"`));
   }
   return `<g data-terrain-controls="">${out.join('')}</g>`;
+}
+
+type Line = NonNullable<Site['terrain']>['lines'][number];
+/** A contour line's height text and where it is written. */
+function lineLabel(l: Line): { at: P2; deg: number; text: string } {
+  const ring = l.closed ? [...l.points, l.points[0]] : l.points;
+  const mid = (k: 0 | 1) => (Math.min(...l.points.map((q) => q[k])) + Math.max(...l.points.map((q) => q[k]))) / 2;
+  const m = l.closed ? { at: [mid(0), mid(1)] as P2, deg: 0 } : along(ring, length(ring) / 2);
+  return { at: [m.at[0], m.at[1] + 0.12], deg: m.deg, text: heightText(l.h) + (l.flat ? ' flat' : '') };
+}
+
+/** The controls' height texts (size 0.3), so that names on the site plan can keep clear of them. */
+export function controlLabels(site: Site): { at: P2; text: string }[] {
+  const t = site.terrain;
+  if (!t) return [];
+  return [...t.lines.filter((l) => !l.derived).map(lineLabel), ...t.points.map((p) => ({ at: [p.at[0], p.at[1] + 0.42] as P2, text: heightText(p.h) }))];
 }
 
 /** Diagonal hatching clipped to a pad. */

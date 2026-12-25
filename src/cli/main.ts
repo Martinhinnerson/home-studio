@@ -12,6 +12,7 @@ import { unrecognized } from '../core/unrecognized.ts';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { HouseDocument, loadHouse, problemText } from '../core/index.ts';
+import { CommitConflict } from './commit.ts';
 import { stripLocation } from '../io/project-format.ts';
 import { build, neighbours, structureErrors, writeHouseGlb } from '../build.ts';
 import { stringify } from 'yaml';
@@ -241,24 +242,16 @@ async function main() {
     return;
   }
 
-  if (cmd === 'migrate') {
-    // an older file to the current form: the roofs from site.roofs (or site.roof) onto the roof level (#368)
-    const { migrateRoofLevel } = await import('../migrate/roof-level.ts');
-    const before = await readFile(file, 'utf8');
-    const { text, moved } = migrateRoofLevel(before);
-    if (!moved) { console.log(`${file}: nothing to migrate (already the current form)`); return; }
-    HouseDocument.parse(text).house();   // it still loads
-    if ('write' in opt) { await writeFile(file, text); console.log(`${file}: moved ${moved} roof${moved === 1 ? '' : 's'} from site to the roof level (floors, kind: roof)`); }
-    else { process.stdout.write(text); console.error(`(dry run: --write rewrites ${file}; ${moved} roof${moved === 1 ? '' : 's'} to the roof level)`); }
-    return;
-  }
+  if (cmd === 'migrate') { process.exitCode = await (await import('./migrate.ts')).runMigrate(file, 'write' in opt); return; }
 
   if (cmd === 'convert') {
     const { convertHouse3d } = await import('../migrate/house3d.ts');
+    const { existingFile, writeOver } = await import('./commit.ts');
+    const old = opt.out ? await existingFile(opt.out) : null;   // read first, so a change to it meanwhile is noticed
     const raw = HouseDocument.parse(await readFile(file, 'utf8')).raw();
     const { migrateRoofLevel } = await import('../migrate/roof-level.ts');
     const text = migrateRoofLevel(stringify(convertHouse3d(raw), { lineWidth: 140, flowCollectionPadding: false })).text;   // the roofs on the roof level (#368)
-    if (opt.out) { await writeFile(opt.out, text); console.log(`wrote ${opt.out}`); } else process.stdout.write(text);
+    if (opt.out) { await writeOver(opt.out, old, text); console.log(`wrote ${opt.out}`); } else process.stdout.write(text);
     return;
   }
 
@@ -271,4 +264,4 @@ function unknown(cmd: string) {
   process.exitCode = 1;
 }
 
-main().catch((e) => { console.error(e instanceof Error ? e.message : e); process.exit(1); });
+main().catch((e) => { console.error(e instanceof Error ? e.message : e); process.exit(e instanceof CommitConflict ? 3 : 1); });

@@ -25,6 +25,7 @@ try {
   await ready();
   await page.click('#panel-tabs [data-tab=house]');
   await page.click('[data-house-more=site] > summary');   // folded until opened, and open through the edits (#416)
+  await page.click('[data-house-more=place] > summary');
 
   // an unreadable value shows beside the field and changes nothing
   const before = await yaml();

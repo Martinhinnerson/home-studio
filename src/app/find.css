@@ -18,7 +18,7 @@
 #find button { min-height: 34px; }
 .rendering #find { display: none; }
 
-#panel .collections .sub { margin: 0; word-break: normal; overflow-wrap: anywhere; }
+#panel .collections .sub { margin: 0; }
 .collection { display: grid; gap: 3px; padding: 8px 10px; border: 1px solid var(--line); border-radius: 8px; }
 .collection-head { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; }
 .collection-head b { overflow-wrap: anywhere; }

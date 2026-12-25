@@ -22,6 +22,16 @@ try {
     const file = (await page.locator('#file-menu').boundingBox())!;
     assert(file.x >= 0 && file.x + file.width <= width);
     assert.equal(await page.locator('#file-menu button:visible').evaluateAll(rows => new Set(rows.map(row => row.querySelector('svg')?.getBoundingClientRect().x)).size),1);
+    // #573: four named groups, and a short window scrolls the menu instead of running off it
+    assert.deepEqual(await page.locator('#file-menu > [role=group] > .head:first-child').allTextContents(), ['Open', 'Save', 'Export', 'Project']);
+    await page.keyboard.press('Escape');
+    await page.setViewportSize({ width, height: 420 });
+    await page.keyboard.press('Enter');
+    const short = await page.locator('#file-menu').evaluate(e => ({ bottom: e.getBoundingClientRect().bottom, scrolls: e.scrollHeight > e.clientHeight }));
+    assert(short.bottom <= 420 && short.scrolls, JSON.stringify(short));
+    await page.keyboard.press('ArrowUp');          // round to the last item, which is scrolled into view
+    assert(await page.evaluate(() => { const r = document.activeElement!.getBoundingClientRect(); return r.top >= 0 && r.bottom <= 420; }));
+    await page.keyboard.press('ArrowDown');
     await page.keyboard.press('ArrowDown');
     assert(await page.locator('#open:focus').count());
     await page.keyboard.press('Escape');

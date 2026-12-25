@@ -23,6 +23,15 @@ try {
   await page.click('#panel-tabs [data-tab=house]');
   const sec = page.locator('[data-house-site]');
   await sec.waitFor();
+  // #572: the name and the next steps show; the other groups are folded until opened
+  assert.equal(await sec.locator('details[open]').count(), 0);
+  assert.equal(await sec.getByLabel('Name', { exact: true }).isVisible(), true);
+  assert.equal(await page.locator('#hs-site-latitude').isVisible(), false);
+  await page.click('[data-next-step=place]');
+  assert.equal(await page.evaluate(() => document.activeElement?.id), 'hs-site-latitude');
+  await page.click('[data-house-more=place] > summary');   // and folded again, from the keyboard
+  await page.focus('[data-house-more=language] > summary');
+  await page.keyboard.press('Enter');
   await page.click('[data-house-more=site] > summary');   // folded until opened, and open through the edits (#416)
 
   // a redraw right after the click keeps what was opened, and what was closed (#416)

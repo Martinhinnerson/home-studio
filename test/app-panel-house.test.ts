@@ -1,5 +1,5 @@
 import { expect, test } from 'bun:test';
-import { fieldValue, listCommand, languageMessage } from '../src/app/panel-house.ts';
+import { nextSteps, fieldValue, listCommand, languageMessage } from '../src/app/panel-house.ts';
 import { LANGUAGE_WARNING } from '../src/core/ops/settings.ts';
 
 test('fieldValue: empty removes, numbers parse, unit text passes through', () => {
@@ -17,4 +17,10 @@ test('listCommand edits one coordinate and keeps the rest', () => {
 
 test('the language prompt carries the ops warning', () => {
   expect(languageMessage('sv')).toContain(LANGUAGE_WARNING);
+});
+
+test('next steps name what a house still lacks (#572)', () => {
+  expect(nextSteps({ floors: [{}] })).toEqual(['rooms', 'place']);
+  expect(nextSteps({ floors: [{ rooms: [{}], walls: [{}] }] })).toEqual(['openings', 'furniture', 'place']);
+  expect(nextSteps({ floors: [{ rooms: [{}], walls: [{ openings: [{}] }], furniture: [{}] }], site: { geo: { lat: 1, lon: 2 } } })).toEqual([]);
 });

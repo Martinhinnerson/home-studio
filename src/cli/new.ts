@@ -1,12 +1,12 @@
 // `home-studio new` and `home-studio templates` (#308): a new house from a template, as a project folder
 // (Name.hstudio, through projectFiles) or a loose house file.
 
-import { existsSync } from 'node:fs';
-import { mkdir, writeFile } from 'node:fs/promises';
+import { mkdir } from 'node:fs/promises';
 import { dirname, resolve } from 'node:path';
 import { planHouse, TemplateError, templates } from '../core/templates.ts';
 import { createProject } from '../io/project.ts';
 import { projectName } from '../io/project-format.ts';
+import { CommitConflict, existingFile, writeOver } from './commit.ts';
 
 const HELP = `usage:
   home-studio new <Name.hstudio | house.yaml> [--template villa] [--name NAME] [--force] [--json]
@@ -55,10 +55,11 @@ export async function runNew(argv: string[]): Promise<number> {
   try {
     if (loose) {
       const file = resolve(target);
-      if (existsSync(file) && !('force' in opt)) { console.error(`new: ${target} already exists (--force overwrites it)`); return 2; }
+      const old = await existingFile(file);
+      if (old && !('force' in opt)) { console.error(`new: ${target} already exists (--force overwrites it)`); return 2; }
       const made = planHouse(template, params, { name: opt.name ?? projectName(target.replace(/\.ya?ml$/i, '')) });
       await mkdir(dirname(file), { recursive: true });
-      await writeFile(file, made.text);
+      await writeOver(file, old, made.text);
       report({ path: file, template, params: made.params, notes: made.notes }, 'json' in opt);
     } else {
       const folder = /\.hstudio$/i.test(target) ? target : `${target}.hstudio`;
@@ -70,7 +71,7 @@ export async function runNew(argv: string[]): Promise<number> {
     return 0;
   } catch (e) {
     console.error(`new: ${e instanceof Error ? e.message : e}`);
-    return e instanceof TemplateError ? 1 : 2;
+    return e instanceof CommitConflict ? 3 : e instanceof TemplateError ? 1 : 2;
   }
 }
 

@@ -12,7 +12,7 @@ import type { SceneNode } from '../src/geom/scene.ts';
 import { foldStairCut, fromPython, refOf, type RefObject } from './floor-ref.ts';
 
 const FIX = `${import.meta.dir}/fixtures`;
-const EXAMPLES = `${import.meta.dir}/../../ha-house3d/examples`;
+const EXAMPLES = `${require('node:os').homedir()}/Projects/ha-house3d/examples`;
 
 describe('from the house file (normalize, the roof\'s ceiling), against Blender', () => {
   const houses: [string, string][] = [['small-villa', `${EXAMPLES}/small-villa/house.yaml`],

@@ -10,13 +10,13 @@ import { wallSvg } from './plan-walls.ts';
 
 type P = [number, number];
 const f3 = (n: number) => Number(n.toFixed(3));
-const esc = (s: string) => s.replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;');
+const esc = (s: string) => s.replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;').replaceAll('"', '&quot;');
 const d = (p: P[], closed = true) => 'M' + p.map(([x, y]) => `${f3(x)} ${f3(y)}`).join(' L') + (closed ? 'Z' : '');
 const label = (x: number, y: number, text: string, size = 0.28) =>
   `<text transform="translate(${f3(x)} ${f3(y)}) scale(1 -1)" text-anchor="middle" font-family="sans-serif" font-size="${size}" stroke="white" stroke-width="${f3(size / 3)}" paint-order="stroke" fill="#3a3a3a">${esc(text)}</text>`;
 
 function colour(house: House, key: string, fallback: string): string {
-  try { return new Materials(house.materials).get(key).color; } catch { return fallback; }
+  try { return esc(String(new Materials(house.materials).get(key).color)); } catch { return fallback; }
 }
 
 function rampSvg(house: House, r: Ramp): string {

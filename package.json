@@ -131,6 +131,7 @@
     "test:demo": "bun test/browser/demo.ts",
     "test:buildings-view": "bun test/browser/buildings-view.ts",
     "test:viewer": "bun test/browser/viewer.ts",
+    "test:viewer-text": "bun test/browser/viewer-text.ts",
     "test:profiles": "bun test/browser/profiles.ts",
     "test:seasons": "bun test/browser/seasons.ts",
     "test:render": "bun test/browser/render.ts",

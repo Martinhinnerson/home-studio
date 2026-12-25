@@ -177,6 +177,7 @@ export const SUITES: Suite[] = [
   // the slow one (software-rendered WebGL, ~100 s): runs when the viewer itself changes, or with --browser=all
   { name: 'seasons', script: 'seasons', secs: 15, limit: 240, paths: ['src/viewer/{season,core,index,contract}.ts', 'src/cli/seasons.ts', 'test/browser/seasons.ts'] },
   { name: 'profiles', script: 'profiles', secs: 30, limit: 300, weight: 2, paths: ['src/viewer/{profiles,core,index,contract}.ts', 'src/cli/preview.ts', 'test/browser/profiles.ts'] },
+  { name: 'viewer-text', script: 'viewer-text', secs: 15, paths: ['src/viewer/{core,host,i18n,layers}.ts', 'test/browser/viewer-text.ts'] },
   { name: 'buildings-view', script: 'buildings-view', secs: 25, limit: 270, paths: ['src/viewer/**', 'src/export/twin.ts', 'test/fixtures/viewer/yard.ts', 'test/browser/buildings-view.ts'] },
   { name: 'viewer', script: 'viewer', secs: 105, limit: 300, weight: 4, paths: ['src/viewer/**', 'test/fixtures/viewer/**', 'test/browser/viewer.ts'] },
 ];

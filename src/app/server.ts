@@ -21,6 +21,7 @@ import designer from './designer.html';
 import { handleCard } from './designer-api.ts';
 import { isPrivatePath, openProject } from '../io/project.ts';
 import { createAgentApi, isLoopbackHost, type AgentApiOptions } from './agent-api.ts';
+import { checkHost } from './host-check.ts';
 import { handleLibrary } from './library-api.ts';
 import { handlePlaceGuide } from './place-guide-api.ts';
 import { handleVersions, type VersionsHouses } from './versions-api.ts';
@@ -121,6 +122,7 @@ function liveTimings(): { live?: { heartbeatMs: number; reconnectMs: number[] };
 /** options.agent: the editor chat (docs/agent-chat.md), development only; `{fake: true}` offers scripted answers for tests. */
 export function serveEditor(houses: () => Map<string, string>, port = 0, dev = false, tasksDir?: string, hmr = dev, options: { agent?: AgentApiOptions } = {}) {
   let worker: Promise<string> | null = null;
+  const listen = process.env.HOME_STUDIO_HOST ?? '127.0.0.1';
   let pdfjs: Map<string, string> | null = null;           // looked up when first asked for: the app starts without the package
   const agent = dev ? createAgentApi({ houseDir: (name) => houses().get(name), ...options.agent }) : null;
   const ha = dev ? createHaApi({ houseRaw: (name) => {     // Home Assistant: reads, plus registered light commands (docs/ha-connection.md)
@@ -128,7 +130,7 @@ export function serveEditor(houses: () => Map<string, string>, port = 0, dev = f
     return dir ? parseYaml(readFileSync(join(dir, 'house.yaml'), 'utf8')) : null;
   }, ...liveTimings() }) : null;
   // the person's own furniture library (#418) and versions (#424): development only, this computer only; needs no AI
-  const library = dev && isLoopbackHost(options.agent?.host ?? process.env.HOME_STUDIO_HOST ?? '127.0.0.1');
+  const library = dev && isLoopbackHost(options.agent?.host ?? listen);
   // earlier versions of a served house (#424): history/ beside it; development only, this computer only
   const versioned: VersionsHouses = (name) => {
     const dir = houses().get(name);
@@ -139,10 +141,10 @@ export function serveEditor(houses: () => Map<string, string>, port = 0, dev = f
     return name ? houses().get(name) : undefined;
   };
   const server = Bun.serve({
-    hostname: process.env.HOME_STUDIO_HOST ?? '127.0.0.1',
+    hostname: listen,
     port,
     development: dev ? { hmr } : false,
-    routes: {
+    routes: checkHost({     // every handler answers only to this server's own names (#565)
       '/': index,
       '/api/examples': () => Response.json([...houses().keys()]),
       // The user's paint palettes (read only): ~/.config/home-studio/palettes, ?q= searches them (docs/paint-palettes.md).
@@ -188,13 +190,13 @@ export function serveEditor(houses: () => Map<string, string>, port = 0, dev = f
       '/designer/*': (req: Request) => dev ? handleCard(req, houses()) : new Response('not found', { status: 404 }),
       '/card/*': (req: Request) => dev ? handleCard(req, houses()) : new Response('not found', { status: 404 }),
       // pdf.js (#477), fetched only when a PDF is opened: these files and no others
-      '/pdfjs/*': (req) => {
+      '/pdfjs/*': (req: Request) => {
         try { pdfjs ??= pdfjsFiles(); } catch { return new Response('pdfjs-dist is not installed: run bun install', { status: 503 }); }
         return serveFile(pdfjs.get(new URL(req.url).pathname.slice('/pdfjs/'.length)) ?? null, req);
       },
-      '/library/*': (req) => serveFile(exampleFile(new URL(req.url).pathname.slice('/library/'.length), LIBRARY), req),
-      '/examples/*': (req) => serveFile(servedHouseFile(new URL(req.url).pathname.slice('/examples/'.length), houses()), req),
-    },
+      '/library/*': (req: Request) => serveFile(exampleFile(new URL(req.url).pathname.slice('/library/'.length), LIBRARY), req),
+      '/examples/*': (req: Request) => serveFile(servedHouseFile(new URL(req.url).pathname.slice('/examples/'.length), houses()), req),
+    }, listen),
   });
   if (agent) {   // stopping the server stops the chat's agents and removes their folders
     const stop = server.stop.bind(server);

@@ -112,7 +112,7 @@ try {
   await page.mouse.click(...await centre(page, auto('room:kitchen:w')));
   await field(page).waitFor();
   await page.keyboard.type('4');
-  await page.mouse.click(1200, 780);
+  await page.locator('#panel h3').first().click();   // a heading: nothing happens there
   await settle(page);
   assert(await field(page).isHidden());
   assert.equal(await text(page), start);

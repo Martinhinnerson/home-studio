@@ -1,11 +1,21 @@
 // #124: the house's own materials from the Materials tab, through material.add/set/delete: create, edit with a live
 // preview, copy, delete (refused-with-replacement when in use), one undo step each, and the pickers list them.
+// #564: ids that are markup are shown as text in the dialogs, and the dialogs still work with them.
 import { strict as assert } from 'node:assert';
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { chromium, serveEditor } from './guard.ts';
+import { chromium, serveEditor, track } from './guard.ts';
+
+const IMG = '<img src=x data-hostile onerror="window.hostile=1">', QUOTE = 'q" data-hostile="1" onmouseover="window.hostile=1';
+const hostileDir = mkdtempSync(join(tmpdir(), 'hs-hostile-'));
+track(() => rmSync(hostileDir, { recursive: true, force: true }));
+writeFileSync(join(hostileDir, 'house.yaml'), readFileSync(join(import.meta.dir, '../fixtures/editor/house.yaml'), 'utf8')
+  .replace('site: {ground: false}\n', `materials:\n  '${IMG}': {color: "#aa3333"}\n  '${QUOTE}': {color: "#33aa33"}\n  plain: {color: "#3333aa"}\n`)
+  .replace('floor: wood_floor', `floor: '${IMG}'`));
 
 const shots = process.env.SHOT_DIR;
-const server = serveEditor(() => new Map([['workshop', join(import.meta.dir, '../fixtures/editor')]]));
+const server = serveEditor(() => new Map([['workshop', join(import.meta.dir, '../fixtures/editor')], ['hostile', hostileDir]]));
 const errors: string[] = [];
 const browser = await chromium.launch({
   ...(process.env.CHROME_PATH ? { executablePath: process.env.CHROME_PATH } : { channel: 'chrome' }),
@@ -104,6 +114,42 @@ try {
   await page.click('#floors [data-site]');
   await settle();
   await shot('05-outside-with-material.png');
+
+  // ids from the file that are markup (#564): text in every place, and the dialogs do their work
+  const guest = await (await browser.newContext({ viewport: { width: 1400, height: 900 } })).newPage();
+  guest.on('pageerror', e => errors.push(e.message));
+  await guest.goto(server.url + '?example=hostile&view=plan');
+  const ready = () => guest.waitForFunction(() => (window as any).studio?.ed.ready);
+  await ready();
+  const materials = () => guest.evaluate(() => (window as any).studio.ed.raw.materials);
+  const clean = async (where: string) => assert.deepEqual(await guest.evaluate(() => [document.querySelectorAll('[data-hostile]').length, (window as any).hostile ?? 0]), [0, 0], where);
+  const act = (id: string, what: string) => guest.evaluate(([id, what]) => {
+    const card = [...document.querySelectorAll<HTMLElement>('[data-own]')].find(e => e.dataset.own === id)!;
+    card.querySelector<HTMLElement>(`[data-act=${what}]`)!.click();
+  }, [id, what] as const);
+  const options = (name: string) => guest.locator(`dialog [name=${name}] option`).evaluateAll(all => all.map(o => [(o as HTMLOptionElement).value, o.textContent]));
+  await guest.click('#panel-tabs [data-tab=materials]');
+  await clean('the Materials tab');
+  await act('plain', 'edit');
+  assert.deepEqual((await options('like')).slice(1), [[IMG, IMG], [QUOTE, QUOTE]], 'Based on lists the ids as they are');
+  await clean('Based on');
+  await guest.selectOption('#new-material [name=like]', QUOTE);
+  await guest.click('#new-material [type=submit]');
+  await ready();
+  assert.equal((await materials()).plain.like, QUOTE);
+  await act('plain', 'edit');
+  assert.equal(await guest.locator('#new-material [name=like]').inputValue(), QUOTE, 'the saved choice is shown');
+  await guest.click('#new-material [data-cancel]');
+  await act(IMG, 'delete');
+  assert.equal(await guest.locator('#delete-material h3').textContent(), `Delete ${IMG}?`);
+  assert.deepEqual((await options('with')).slice(0, 2), [[QUOTE, QUOTE], ['plain', 'plain']]);
+  await clean('Delete');
+  await guest.selectOption('#delete-material [name=with]', QUOTE);
+  await guest.click('#delete-material [type=submit]');
+  await ready();
+  assert.equal(await guest.evaluate(() => (window as any).studio.ed.raw.floors[0].rooms[0].floor), QUOTE);
+  assert(!(IMG in await materials()));
+  await clean('after the replacement');
   assert.deepEqual(errors, []);
   console.log('House materials passed');
 } finally { await browser.close(); server.stop(true); }

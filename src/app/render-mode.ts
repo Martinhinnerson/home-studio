@@ -263,6 +263,8 @@ export class RenderMode {
     if (ed.vp.site) document.querySelector<HTMLButtonElement>('#floors button:not([data-site])')?.click();
     document.querySelector<HTMLButtonElement>('#panel-tabs [data-tab=house]')?.click();
     const group = document.querySelector('[data-place-map]');
+    const fold = group?.closest('details');
+    if (fold && !fold.open) fold.querySelector('summary')!.click();
     group?.scrollIntoView({ block: 'start' });
     group?.querySelector('input')?.focus({ preventScroll: true });
   }

@@ -32,6 +32,7 @@ try {
     const { ed } = (window as any).studio;
     return { text: ed.doc.toString(), dirty: ed.dirty, writes: (window as any).writes, undo: ed.history.canUndo };
   });
+  await panel.locator('[data-house-more=floor] > summary').click();   // the floor's own fields are folded (#572)
   const initial = await state();
   for (const key of ['id', 'name', 'z', 'height']) {
     await (key === 'height' ? panel.locator('[data-house-more="floor-sizes"] label[for="prop-floors-0-height"]') : panel.getByText(key, { exact: true }).first()).click();

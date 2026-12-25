@@ -90,6 +90,7 @@ try {
   await refusedAt(field('W × D × H w'), '1.20', /bench size is confirmed.*unlock to change$/);
   await page.evaluate(() => (window as any).studio.ed.select(null));
   await page.click('#panel-tabs [data-tab=house]');
+  await panel.locator('[data-house-more=floor] > summary').click();   // the floor's own fields are folded (#572)
   await panel.getByText('z', { exact: true }).first().click();
   await field('z').fill('0.1');
   await page.keyboard.press('Enter');

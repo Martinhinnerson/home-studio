@@ -28,7 +28,7 @@ export async function checkTree(o: CheckOptions): Promise<boolean> {
     else if (!run(['bun', 'install', '--frozen-lockfile'], tmp, true)) throw new Error('bun install failed (bun.lock changed)');
     const jobs: Job[] = [
       { name: 'typecheck', cmd: ['bun', 'run', 'typecheck'], secs: 5, limit: 180 },
-      { name: 'unit tests', cmd: ['bun', 'test', '--parallel=4', '--timeout', '30000'], secs: 55, limit: 240, weight: 3, first: true },
+      { name: 'unit tests', cmd: ['bun', 'test', '--parallel=4', '--timeout', '30000'], secs: 200, limit: 600, weight: 3, first: true },
     ];
     const env: Record<string, string> = {}, browser: Job[] = [];
     let passes = openPasses(null, []);

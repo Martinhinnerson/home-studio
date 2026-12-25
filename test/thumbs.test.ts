@@ -8,6 +8,8 @@ import { OUT, SIZE, chromeAvailable, entries, readIndex, renderAll, stale } from
 
 const exists = (f: string) => Bun.file(join(OUT, f)).exists();
 
+const hasChrome = await chromeAvailable();                             // starts and closes Chrome once
+
 describe('thumbnails', () => {
   test('index.json has an image for every catalogue entry and kit model, and nothing else', async () => {
     const all = await entries(), index = await readIndex();
@@ -59,8 +61,7 @@ describe('thumbnails', () => {
     expect(thumbUrl('toString')).toBeNull();
   });
 
-  test('renders one entry in Chrome (skipped without Chrome)', async () => {
-    if (!await chromeAvailable()) { console.log('skipped: no Chrome'); return; }
+  test.skipIf(!hasChrome)('renders one entry in Chrome (needs Chrome)', async () => {
     const dir = await mkdtemp(join(tmpdir(), 'thumbs-'));
     try {
       const all = await entries(), index = { version: 1 as const, size: SIZE, thumbs: {} };

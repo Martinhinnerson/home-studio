@@ -78,7 +78,7 @@ export async function runAssets(cmd: 'assets' | 'relink', argv: string[]): Promi
     let written = false;
     if (!dry && plan.changes.length) {
       try { await commitHouse(file, bytes, result.text); written = true; }
-      catch (e) { console.error(`relink: ${e instanceof CommitConflict ? 'the file changed meanwhile; nothing written' : (e as Error).message}`); return e instanceof CommitConflict ? 3 : 1; }
+      catch (e) { console.error(`relink: ${(e as Error).message}${e instanceof CommitConflict ? ' (nothing written)' : ''}`); return e instanceof CommitConflict ? 3 : 1; }
     }
     if (json) console.log(JSON.stringify({ version: 1, dryRun: !written, changes: plan.changes.map(({ at, from, to }) => ({ at, from, to })), warnings: plan.warnings }));
     else {

@@ -11,7 +11,7 @@ import { plantingItems } from '../geom/planting.ts';
 import { wallSvg } from './plan-walls.ts';
 import { mainFloors } from '../core/outbuild.ts';
 import { outbuildSvg } from './plan-outbuild.ts';
-import { terrainOverSvg, terrainUnderSvg } from './plan-terrain.ts';
+import { controlLabels, terrainOverSvg, terrainUnderSvg } from './plan-terrain.ts';
 
 export interface SitePlanOptions {
   house?: boolean;          // the base floor's rooms and walls (default true)
@@ -23,7 +23,7 @@ export interface SitePlanOptions {
   relief?: boolean;         // hill-shade of the terrain (default false)
 }
 
-const esc = (s: string) => s.replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;');
+const esc = (s: string) => s.replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;').replaceAll('"', '&quot;');
 const f3 = (n: number) => Number(n.toFixed(3));
 const d = (p: P[], closed: boolean) => 'M' + p.map(([x, y]) => `${f3(x)} ${f3(y)}`).join(' L') + (closed ? 'Z' : '');
 
@@ -61,7 +61,7 @@ function colours(house: House) {
   const mats = new Materials(house.materials);
   return (key: string | null | undefined, fallback = '#bbbbbb') => {
     if (!key) return fallback;
-    try { return mats.get(key).color; } catch { return fallback; }
+    try { return esc(String(mats.get(key).color)); } catch { return fallback; }       // the file's own text, put in an attribute (#564)
   };
 }
 
@@ -212,6 +212,24 @@ function label(x: number, y: number, text: string, size = 0.3, fill = '#243d35')
   return `<text transform="translate(${f3(x)} ${f3(y)}) scale(1 -1)" text-anchor="middle" font-family="sans-serif" font-size="${size}" stroke="white" stroke-width="${f3(size / 3)}" paint-order="stroke" fill="${fill}">${esc(text)}</text>`;
 }
 
+/** Places texts so that they do not cover each other: each goes where asked, or else a line or two below or above.
+ *  Sizes are estimated (a sans-serif letter is about 0.55 of the font size wide); y is up, as in the house. */
+export function labelPlacer(): { take(x: number, y: number, text: string, size: number): void; place(x: number, y: number, text: string, size: number): P } {
+  const used: [number, number, number, number][] = [];
+  const box = (x: number, y: number, text: string, size: number): [number, number, number, number] => {
+    const w = text.length * size * 0.55 / 2;
+    return [x - w, y - size * 0.2, x + w, y + size * 0.8];
+  };
+  const free = (b: [number, number, number, number]) => used.every((u) => b[0] >= u[2] || b[2] <= u[0] || b[1] >= u[3] || b[3] <= u[1]);
+  const take = (x: number, y: number, text: string, size: number) => { used.push(box(x, y, text, size)); };
+  const place = (x: number, y: number, text: string, size: number): P => {
+    const dy = [0, -1.1, 1.1, -2.2, 2.2].find((k) => free(box(x, y + k * size, text, size))) ?? 0;
+    take(x, y + dy * size, text, size);
+    return [x, y + dy * size];
+  };
+  return { take, place };
+}
+
 /** Where a feature's name goes: an area's middle, a line's middle point. */
 export function labelPoint(f: SiteFeature): P {
   const line = shapeOf(f);
@@ -247,20 +265,25 @@ export function sitePlanSvg(house: House, opt: SitePlanOptions = {}): string {
   parts.push(outbuildSvg(house, opt.house !== false));   // detached buildings, canopies, ramps (#122)
   parts.push(terrainOverSvg(s, { contours: opt.contours, controls: opt.terrain }));   // contours and the terrain's controls (#153)
   if (opt.labels !== false || opt.ids) {
+    const names = labelPlacer(), put = (x: number, y: number, text: string, size: number, fill: string) => {
+      const [lx, ly] = names.place(x, y, text, size);
+      parts.push(label(lx, ly, text, size, fill));
+    };
+    if (opt.terrain !== false) for (const l of controlLabels(s)) names.take(l.at[0], l.at[1], l.text, 0.3);
     for (const f of s.features ?? []) {
       if (!opt.ids && (f.type === 'kerb' || f.type === 'edging')) continue;   // thin lines: their names would only crowd the plan
       const [x, y] = labelPoint(f);
-      parts.push(label(x, y, opt.ids ? f.uid : f.name, opt.ids ? 0.18 : 0.3, opt.ids ? '#7a2a1e' : '#243d35'));
+      put(x, y, opt.ids ? f.uid : f.name, opt.ids ? 0.18 : 0.3, opt.ids ? '#7a2a1e' : '#243d35');
     }
     for (const it of s.outdoor) {
       const q = itemFootprint(it), at = it.at ?? (q ? [(q[0][0] + q[2][0]) / 2, (q[0][1] + q[2][1]) / 2] : null);
       if (!at) continue;
       const text = opt.ids ? it.uid : (it.name as string | undefined) ?? '';
-      if (text) parts.push(label(Number(at[0]), Number(at[1]), text, opt.ids ? 0.18 : 0.22, opt.ids ? '#7a2a1e' : '#2f3b33'));
+      if (text) put(Number(at[0]), Number(at[1]), text, opt.ids ? 0.18 : 0.22, opt.ids ? '#7a2a1e' : '#2f3b33');
     }
     if (opt.house !== false && !opt.ids) {
       const fp = s.footprint;
-      parts.push(label((fp[0] + fp[2]) / 2, (fp[1] + fp[3]) / 2, house.name, 0.4, '#3a3a3a'));
+      put((fp[0] + fp[2]) / 2, (fp[1] + fp[3]) / 2, house.name, 0.4, '#3a3a3a');
     }
   }
   return `<g transform="scale(1 -1)">${parts.join('')}</g>`;

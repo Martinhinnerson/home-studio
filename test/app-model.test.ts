@@ -1,7 +1,7 @@
 import { describe, expect, test } from 'bun:test';
-import { mkdtempSync, mkdirSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdtempSync, mkdirSync, writeFileSync } from 'node:fs';
 import { readFile } from 'node:fs/promises';
-import { tmpdir } from 'node:os';
+import { homedir, tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { build } from '../src/build.ts';
 import { HouseDocument } from '../src/app/document.ts';
@@ -112,8 +112,9 @@ describe('the editor on build()', () => {
     for (const n of below) expect(n.mesh!.bounds()!.max[2]).toBeLessThanOrEqual(cut + 1e-3);
   });
 
-  test('the example houses build with build()', async () => {
-    const ex = resolve(import.meta.dir, '..', '..', 'ha-house3d', 'examples');
+  // by the home folder, as elsewhere: a path beside the checkout is not there in worktrees and checkpoint's copy
+  const ex = join(homedir(), 'Projects/ha-house3d/examples');
+  test.skipIf(!existsSync(ex))('the example houses build with build() (needs the ha-house3d checkout)', async () => {
     for (const [name, dir] of houseFolders(ex)) {
       const text = await readFile(join(dir, 'house.yaml'), 'utf8');
       const r = await build(HouseDocument.parse(text).house({ dir }), { readFile: readFrom(dir) });

@@ -435,13 +435,14 @@ export function materialDialog(ed: Editor, o: { id?: string; copyOf?: string }, 
     <label>${t('Metalness')} <input name="metal" type="range" min="0" max="1" step="0.05" value="0"><output></output></label>
     <label>${t('Opacity')} <input name="alpha" type="range" min="0.05" max="1" step="0.05" value="1"><output></output></label>
     <label>${t('Weathers like')} <select name="cover"><option value="">${t('Automatic')}</option>${MATERIAL_COVERS.map(c => `<option value="${c}">${t(c)}</option>`).join('')}</select></label>
-    ${own.length ? `<label>${t('Based on')} <select name="like"><option value="">${t('Nothing')}</option>${own.map(k => `<option value="${k}">${k}</option>`).join('')}</select></label>` : ''}
+    ${own.length ? `<label>${t('Based on')} <select name="like"><option value="">${t('Nothing')}</option></select></label>` : ''}
     <div class="preview"><img alt="${t('preview')}" width="96" height="96"><span class="ball" aria-hidden="true"></span></div>
     <p role="alert"></p>
     <div class="actions"><button type="button" data-cancel>${t('Cancel')}</button><button type="submit" class="primary">${o.id ? t('Save') : t('Add to This house')}</button></div></form>`;
   const q = <T extends HTMLElement>(s: string) => dialog.querySelector<T>(s)!;
   const form = q<HTMLFormElement>('form'), preview = q<HTMLImageElement>('.preview img'), ball = q('.ball'), alert = q('[role=alert]');
   const field = (n: string) => form.elements.namedItem(n) as HTMLInputElement | HTMLSelectElement | null;
+  (field('like') as HTMLSelectElement | null)?.append(...own.map(k => new Option(k, k)));      // ids are the house file's own text: never markup (#564)
   const put = (n: string, v: unknown) => { const f = field(n); if (f && v !== undefined) f.value = String(v); };
   put('name', o.copyOf ? `${cur.name ?? src} copy` : cur.name ?? (o.id ? o.id : undefined));
   put('color', cur.color); put('pattern', cur.pattern); put('scale', cur.scale); put('rough', cur.rough);
@@ -508,12 +509,14 @@ export function deleteDialog(ed: Editor, id: string, done: () => void): void {
   const dialog = el('dialog', 'sheet-dialog');
   dialog.id = 'delete-material';
   const options = [...Object.keys(ed.raw?.materials ?? {}).filter(k => k !== id), ...Object.keys(LIBRARY)];
-  dialog.innerHTML = `<form method="dialog"><h3>${t('Delete {id}?', { id })}</h3>
+  dialog.innerHTML = `<form method="dialog"><h3></h3>
     <p>${tn(uses, '{n} place uses it. Choose what takes its place.', '{n} places use it. Choose what takes its place.')}</p>
-    <label>${t('Replace with')} <select name="with">${[...new Set(options)].map(k => `<option value="${k}">${k}</option>`).join('')}</select></label>
+    <label>${t('Replace with')} <select name="with"></select></label>
     <p role="alert"></p>
     <div class="actions"><button type="button" data-cancel>${t('Cancel')}</button><button type="submit" class="primary">${t('Replace and delete')}</button></div></form>`;
   const form = dialog.querySelector('form')!;
+  dialog.querySelector('h3')!.textContent = t('Delete {id}?', { id });                          // ids as text, never markup (#564)
+  dialog.querySelector('select')!.append(...[...new Set(options)].map(k => new Option(k, k)));
   dialog.querySelector<HTMLElement>('[data-cancel]')!.onclick = () => dialog.close();
   form.onsubmit = ev => {
     ev.preventDefault();

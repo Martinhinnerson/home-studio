@@ -5,7 +5,7 @@ import { join } from 'path';
 import { parse } from 'yaml';
 import { normalize } from '../src/core/normalize.ts';
 import { contourInterval, contourLines, heightText } from '../src/app/plan-terrain.ts';
-import { sitePlanSvg } from '../src/app/plan-site.ts';
+import { labelPlacer, sitePlanSvg } from '../src/app/plan-site.ts';
 import type { TerrainGrid } from '../src/geom/terrain.ts';
 
 const raw = () => parse(readFileSync(join(import.meta.dir, 'fixtures/terrain/house.yaml'), 'utf8'));
@@ -90,4 +90,12 @@ describe('without terrain', () => {
     expect(base).not.toContain('data-contour');
     expect(sitePlanSvg(h, { relief: true, contours: true, terrain: true })).toBe(base);
   });
+});
+
+test('names keep clear of each other and of the height texts (#569)', () => {
+  const names = labelPlacer();
+  names.take(0, 0.12, '+1.28 flat', 0.3);
+  const [, y] = names.place(0, 0, 'Entry terrace', 0.3);
+  expect(Math.abs(y - 0.12)).toBeGreaterThanOrEqual(0.3);
+  expect(names.place(10, 0, 'Entry terrace', 0.3)).toEqual([10, 0]);    // nothing near: where it was asked
 });

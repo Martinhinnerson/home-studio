@@ -15,7 +15,7 @@
 .path-shape svg .pt .hit { fill: transparent; }
 .path-shape svg .pt .dot { fill: var(--surface); stroke: var(--link); stroke-width: 2; }
 .path-shape svg .pt.on .dot { fill: #ff7a1a; stroke: #ff7a1a; }
-#panel .path-shape .sub { margin: 0; word-break: normal; }
+#panel .path-shape .sub { margin: 0; }
 .path-shape .readout:empty { display: none; }
 .path-shape .err { white-space: normal; }
 .path-shape h5 { margin: 4px 0 0; font-size: 12px; color: var(--muted); }

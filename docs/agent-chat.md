@@ -86,6 +86,10 @@ request gets through). With `HOME_STUDIO_HOST` set to anything but a loopback ad
 listed as unavailable and turns are refused. Bodies are limited (about 8 MB; `LIMITS` for each field), unknown fields
 are refused, and nothing logs a message, a draft or an answer.
 
+The whole server checks `Host` before any handler (`src/app/host-check.ts`, #565): `localhost`, `127.x.x.x` and `[::1]`
+with any port. With `HOME_STUDIO_HOST` beyond this computer also plain IP addresses, the name given there and this
+computer's own name (`name`, `name.local`); another name for it answers 403, so use the IP address.
+
 **Providers** (`src/agent/provider.ts`): `info()`, `turn(req, emit)` and `forget(folder)`.
 
 - `claude` (`src/agent/claude.ts`): `claudeArgs` is the whole command line, pinned by `test/agent.test.ts`; the message
