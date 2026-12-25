@@ -61,7 +61,7 @@ function troubleWords(x: Trouble): string {
 
 /** One line for the House tab: how many points there are and how well they agree. */
 export function surveySummary(stored: SiteRegistration | undefined): string {
-  if (!stored) return t('No survey points yet. They are needed for a property line in survey coordinates.');
+  if (!stored) return t('No survey points yet. They are needed for a property line or ground heights in survey coordinates.');
   const count = tn(stored.controls.length, '{n} survey point', '{n} survey points');
   try {
     const max = Math.max(...residualsOf(fromSpec(stored)));

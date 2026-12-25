@@ -2,18 +2,32 @@ import { open, readFile } from 'node:fs/promises';
 import { extname } from 'node:path';
 import { parseArgs } from 'node:util';
 import { stageCommands, type EditCommand } from '../app/commands.ts';
+import { assertCertainty } from '../core/certainty.ts';
 import { HouseDocument } from '../core/document.ts';
 import { normalize } from '../core/normalize.ts';
-import type { P2, Rect } from '../core/spec.ts';
-import { gridFeatures, readAsciiGrid, type SurveyFeature } from './terrain-grid.ts';
-import { readGeoTiff } from './terrain-tiff.ts';
-import { boundsOf, fromSpec, residualsOf } from '../io/registration.ts';
+import type { P2 } from '../core/spec.ts';
+import { MAX_FILE, readContours, readHeights, summaryOf } from '../io/heights-file.ts';
+import { clip, clippedLines, cutHeights, groundNow, groundRound, heightsProblem, MAX_CONTROLS, placeOf, planHeights, roundIn, unitsOfFile, writeHeights, zeroOf } from '../io/heights-place.ts';
+import { boundsOf, fromSpec, isUnits, MAX_RESIDUAL, residualsOf } from '../io/registration.ts';
+import { gridFeatures, readAsciiGrid, type SurveyFeature } from '../io/terrain-grid.ts';
+import { readGeoTiff } from '../io/terrain-tiff.ts';
 import { commitHouse, CommitConflict } from './commit.ts';
 
-const help = `home-studio terrain import <house.yaml> <survey.asc|survey.tif|contours.geojson> --origin E,N
-  [--rotate DEG] [--interval 0.25] [--field elev] [--datum H] [--dry | --write] [--replace]
-Imports local metric coordinates with no reprojection. Dry run (alias --preview) is the default: prints counts, extent and registration fit, writes nothing.
-Without --datum the grid height or closest GeoJSON feature at the house origin sets the datum.`;
+const help = `home-studio terrain import <house.yaml> <survey.asc|survey.tif|contours.geojson> [--units m|mm|cm|ft]
+  [--interval 0.25] [--field elev] [--datum H] [--dry | --write] [--replace]
+Places the file by the house's survey points (site.registration, see register): position, rotation, units and height.
+The file and the survey points must be in the same coordinate system: nothing is converted between systems.
+--datum H is the height above the sea of the garden's level (site.grade), needed when the survey points have no heights.
+The heights are clipped to the plot and thinned to at most ${MAX_CONTROLS} lines and spots (--interval chooses the distance).
+--replace takes the heights of an earlier file away; what was made by hand always stays.
+
+Without survey points, or to place the file by hand:
+home-studio terrain import <house.yaml> <file> --origin E,N [--rotate DEG] [--interval 0.25] [--field elev] [--datum H]
+  [--dry | --write] [--replace]
+Imports local metric coordinates with no reprojection. Without --datum the grid height or closest GeoJSON feature at
+the house origin sets the datum.
+
+Dry run (alias --preview) is the default: prints counts, extent and registration fit, writes nothing.`;
 
 const num = (x: unknown, name: string) => {
   if (typeof x !== 'number' || !Number.isFinite(x)) throw new Error(`${name} must be a finite number`);
@@ -21,27 +35,6 @@ const num = (x: unknown, name: string) => {
 };
 const argNum = (x: string, name: string) => num(x.trim() ? Number(x) : NaN, name);
 const distance = (a: P2, b: P2) => Math.hypot(a[0] - b[0], a[1] - b[1]);
-
-function readGeoJson(text: string, field: string, transform: (x: number, y: number) => P2): SurveyFeature[] {
-  const data = JSON.parse(text);
-  if (data?.type !== 'FeatureCollection' || !Array.isArray(data.features)) throw new Error('expected a GeoJSON FeatureCollection');
-  return data.features.map((feature: any, i: number) => {
-    const label = `feature ${i + 1}`;
-    const geometry = feature?.geometry;
-    if (feature?.type !== 'Feature' || !['Point', 'LineString'].includes(geometry?.type)) {
-      throw new Error(`${label} must be a Point or LineString Feature`);
-    }
-    const coords = geometry.type === 'Point' ? [geometry.coordinates] : geometry.coordinates;
-    if (!Array.isArray(coords) || coords.length < (geometry.type === 'Point' ? 1 : 2)) {
-      throw new Error(`${label} has missing coordinates`);
-    }
-    const points = coords.map((p: unknown) => {
-      if (!Array.isArray(p) || p.length < 2) throw new Error(`${label} needs east and north coordinates`);
-      return transform(num(p[0], label), num(p[1], label));
-    });
-    return { points, height: num(Object.hasOwn(feature.properties ?? {}, field) ? feature.properties[field] : undefined, `${label} property ${field}`) };
-  });
-}
 
 function heightNearOrigin(features: SurveyFeature[]): number {
   let nearest = Infinity, height = NaN;
@@ -59,55 +52,11 @@ function heightNearOrigin(features: SurveyFeature[]): number {
   return num(height, 'datum');
 }
 
-function clip(a: P2, b: P2, bounds: Rect): [P2, P2] | undefined {
-  let enter = 0, leave = 1;
-  for (const axis of [0, 1] as const) {
-    const delta = b[axis] - a[axis];
-    const lo = bounds[axis], hi = bounds[axis + 2];
-    if (!delta) {
-      if (a[axis] < lo || a[axis] > hi) return;
-      continue;
-    }
-    const from = (lo - a[axis]) / delta, to = (hi - a[axis]) / delta;
-    enter = Math.max(enter, Math.min(from, to));
-    leave = Math.min(leave, Math.max(from, to));
-    if (enter > leave) return;
-  }
-  const at = (t: number): P2 => [a[0] + t * (b[0] - a[0]), a[1] + t * (b[1] - a[1])];
-  return [at(enter), at(leave)];
-}
-
-function round([x, y]: P2, [left, bottom, right, top]: Rect): P2 {
-  const mm = (v: number, lo: number, hi: number) =>
-    Math.min(Math.floor(hi * 1000 + 1e-8), Math.max(Math.ceil(lo * 1000 - 1e-8), Math.round(v * 1000))) / 1000;
-  return [mm(x, left, right), mm(y, bottom, top)];
-}
-
-function clippedLines(points: P2[], bounds: Rect): P2[][] {
-  const lines: P2[][] = [];
-  let active: P2[] | undefined;
-  let previous: P2 | undefined;
-  for (let i = 1; i < points.length; i++) {
-    const segment = clip(points[i - 1], points[i], bounds);
-    if (!segment) { active = undefined; continue; }
-    const [a, b] = segment.map(p => round(p, bounds));
-    if (!active || !previous || distance(previous, a) > 0) {
-      active = [a];
-      lines.push(active);
-    }
-    previous = b;
-    // Keep vertices at least 1 cm apart after rounding to the YAML precision.
-    if (distance(active[active.length - 1], b) >= 0.0100000001) active.push(b);
-  }
-  return lines.filter(line => line.length > 1);
-}
-
 async function readSurvey(path: string) {
   const file = await open(path, 'r');
   try {
     const stat = await file.stat();
-    const limit = 16 * 1024 * 1024;
-    if (!stat.isFile() || stat.size > limit) throw new Error('survey must be a regular file of at most 16 MiB');
+    if (!stat.isFile() || stat.size > MAX_FILE) throw new Error('survey must be a regular file of at most 64 MiB');
     const data = Buffer.alloc(stat.size + 1);
     let offset = 0;
     while (offset < data.length) {
@@ -118,6 +67,49 @@ async function readSurvey(path: string) {
     if (offset !== stat.size) throw new Error('survey changed while reading');
     return data.subarray(0, offset);
   } finally { await file.close(); }
+}
+
+/** The form without --origin: placed by site.registration, with the same code as the editor (#385). */
+async function byRegistration(housePath: string, surveyPath: string, o: { units?: string; datum?: string; interval?: string; field?: string; rotate?: string; replace?: boolean; write?: boolean }) {
+  if (o.rotate) throw new Error('--rotate goes with --origin; the survey points give the rotation');
+  if (o.units !== undefined && !isUnits(o.units)) throw new Error(`unknown units "${o.units}" (m, mm, cm, ft)`);
+  const interval = o.interval === undefined ? undefined : argNum(o.interval, 'interval');
+  if (interval !== undefined && interval < 0.001) throw new Error('interval must be at least 0.001 m');
+  const source = await readFile(housePath), doc = HouseDocument.parse(source.toString('utf8')), before = doc.raw(), house = normalize(before);
+  const { site } = house;
+  if (!site.registration) throw new Error('the house has no survey points (see register): give --origin E,N, where the house origin lies in the file');
+  const reg = fromSpec(site.registration);
+  const zero = zeroOf(reg);
+  if (o.datum === undefined && zero === null) throw new Error('the survey points have no heights: give --datum H, the height above the sea of the garden\'s level (site.grade)');
+  const level = o.datum === undefined ? zero! + site.grade : argNum(o.datum, 'datum');
+  const file = await readHeights(surveyPath, await readSurvey(surveyPath), o.field), summary = summaryOf(file);
+  if (summary.metres && o.units && o.units !== 'm') throw new Error('the file says that it is in metres');
+  const units = o.units ?? unitsOfFile(summary, reg, site.plot), place = placeOf(reg, units);
+  const problem = heightsProblem(summary, place, site.plot);
+  if (problem) throw new Error({ degrees: 'the file is in latitude and longitude: expected projected coordinates in the system of the survey points',
+    unregistered: '', misfit: 'the file lands far from the plot: it is probably in another coordinate system or unit than the survey points, or has north before east',
+    beside: 'the file does not reach the plot' }[problem]);
+  const cut = cutHeights(file, place, site.plot, site.footprint, site.terrain?.step);
+  const { hand, imported } = groundNow(before);
+  if (imported && !o.replace) throw new Error(`the house already has ${imported} imported heights; add --replace to take them away`);
+  const plan = planHeights(cut, house, before, { level, interval });
+  writeHeights(doc, plan);
+  assertCertainty(before, doc.raw());
+  const warnings: string[] = [], after = normalize(doc.raw(), { warnings });
+  if (o.write) await commitHouse(housePath, source, doc.toString());
+  const r3 = (v: number) => Math.round(v * 1000) / 1000 + 0, round = groundRound(after), residuals = residualsOf(reg), worst = Math.max(...residuals);
+  if (worst > MAX_RESIDUAL) warnings.unshift(`the survey points do not agree: the heights may lie ${worst} m wrong or more`);
+  if (cut.covered < 0.98) warnings.unshift(`the file has heights for ${Math.round(cut.covered * 100)} % of the plot`);
+  console.log(JSON.stringify({
+    version: 1, dryRun: !o.write, datum: r3(level), units, ...(summary.epsg ? { epsg: summary.epsg } : {}),
+    summary: {
+      points: plan.points.length, lines: plan.lines.length, vertices: plan.vertices, interval: plan.interval, replaced: imported, kept: hand,
+      extent: boundsOf([...plan.points.map((p) => p.at), ...plan.lines.flatMap((l) => l.points)]), covered: r3(cut.covered),
+      lowest: r3(cut.lo), highest: r3(cut.hi), ...(round ? { groundAtHouse: { lowest: r3(round.lo), highest: r3(round.hi), grade: site.grade } } : {}),
+      registration: { rms: reg.rms, residuals },
+    },
+    warnings, ...(o.write ? {} : { points: plan.points, lines: plan.lines }),
+  }));
 }
 
 export async function runTerrainImport(args: string[]) {
@@ -134,13 +126,15 @@ export async function runTerrainImport(args: string[]) {
     }
     const { values, positionals } = parseArgs({
       args: normalizedArgs, allowPositionals: true, options: {
-        origin: { type: 'string' }, rotate: { type: 'string' }, datum: { type: 'string' }, interval: { type: 'string' }, field: { type: 'string' },
+        origin: { type: 'string' }, units: { type: 'string' }, rotate: { type: 'string' }, datum: { type: 'string' }, interval: { type: 'string' }, field: { type: 'string' },
         preview: { type: 'boolean' }, dry: { type: 'boolean' }, write: { type: 'boolean' }, replace: { type: 'boolean' },
       },
     });
     const [command, housePath, surveyPath] = positionals;
-    if (command !== 'import' || positionals.length !== 3 || !values.origin) throw new Error('expected a house, a survey file and --origin E,N. See terrain --help');
+    if (command !== 'import' || positionals.length !== 3) throw new Error('expected a house and a survey file. See terrain --help');
     if ((values.preview || values.dry) && values.write) throw new Error('choose either --dry or --write');
+    if (!values.origin) return await byRegistration(housePath, surveyPath, values);
+    if (values.units) throw new Error('--units goes with the survey points, not with --origin');
     const origin = values.origin.split(',');
     if (origin.length !== 2) throw new Error('origin must be E,N');
     const east = argNum(origin[0], 'origin east'), north = argNum(origin[1], 'origin north');
@@ -158,13 +152,13 @@ export async function runTerrainImport(args: string[]) {
     const explicitDatum = values.datum === undefined ? undefined : argNum(values.datum, 'datum');
     let features: SurveyFeature[], datum: number;
     if (extension === '.geojson' || extension === '.json') {
-      features = readGeoJson(data.toString('utf8'), values.field ?? 'elev', transform);
+      features = readContours(data.toString('utf8'), values.field ?? 'elev', true).map((f) => ({ ...f, points: f.points.map((p) => transform(p[0], p[1])) }));
       datum = explicitDatum ?? heightNearOrigin(features);
     } else if (['.asc', '.tif', '.tiff'].includes(extension)) {
       const interval = argNum(values.interval ?? '0.25', 'interval');
       if (interval < 0.001) throw new Error('interval must be at least 0.001 m');
       const toSurvey = ([x, y]: P2): P2 => [east + c * x - s * y, north + s * x + c * y];
-      const grid = extension === '.asc' ? readAsciiGrid(data.toString('utf8')) : readGeoTiff(data);
+      const grid = extension === '.asc' ? readAsciiGrid(data.toString('utf8')) : await readGeoTiff(data);
       ({ features, datum } = gridFeatures(grid, plot, [east, north], interval, transform, toSurvey, explicitDatum));
     } else {
       throw new Error('expected ESRI ASCII grid (.asc), GeoTIFF (.tif or .tiff), or contour GeoJSON (.geojson or .json)');
@@ -175,7 +169,7 @@ export async function runTerrainImport(args: string[]) {
       const h = height - datum;
       if (points.length === 1) {
         const [at] = points;
-        if (clip(at, at, plot)) additions.push({ op: 'terrain.point.add', at: round(at, plot), h, source: 'import' });
+        if (clip(at, at, plot)) additions.push({ op: 'terrain.point.add', at: roundIn(at, plot), h, source: 'import' });
       } else {
         for (const line of clippedLines(points, plot)) {
           vertexCount += line.length;

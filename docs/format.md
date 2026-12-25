@@ -55,6 +55,11 @@ it; the title block gives the sheet's number and `Scale 1:n` (or `Scales as show
 above the title block band at its scale, or overlaps another, is never shrunk: the command lists it and writes
 nothing (exit 3); `--force` writes it outlined in red.
 
+**Check on site** (#396): every drawing sheet's title block says "Check measurements on site" beside the date,
+"Kontrollera måtten på plats" when the house's `language` is `sv`. A note of your own (`--note`, or Note in File >
+Export drawing) takes its place; `--no-check` (`drawing`, `drawings`, `section`, `elevation`, `sheets`) or the
+dialogs' tick leaves it out. Composed sheets exported from the editor always carry it.
+
 The editor lays sheets out under File > Drawing sheets (#444). Edit ops: `sheet.add`, `sheet.set`, `sheet.delete`,
 `sheet.view.add`, `sheet.view.set`, `sheet.view.delete` (a view is named by its `index` in the sheet's list).
 
@@ -199,7 +204,7 @@ The `parcel` drawing layer draws the outline (dash-dot), the setback guide (thin
 
 ### Survey points
 
-`site.registration: {units: m|mm|cm|ft, rigid?: true, datum: 0, controls: [{name?, local: [x, y], survey: [E, N], local_z?, survey_z?}, ...]}`: at least two spots known both on the plan (`local`, metres) and in a survey such as SWEREF 99 (`survey`, east first, in `units`). Written by `home-studio register --write` or by **Survey points…** in the editor; each reads the other's. Only the points are stored, the fit is made again on every load. `rigid` keeps the survey's lengths (what the editor writes for new points); without it the fit may also change the size of what is brought in, which the editor says. The house itself is never scaled. The points say where the house is: they go when a project is shared without its location.
+`site.registration: {units: m|mm|cm|ft, rigid?: true, datum: 0, controls: [{name?, local: [x, y], survey: [E, N], local_z?, survey_z?}, ...]}`: at least two spots known both on the plan (`local`, metres) and in a survey such as SWEREF 99 (`survey`, east first, in `units`). Written by `home-studio register --write` or by **Survey points…** in the editor; each reads the other's. `datum` is the height above the sea of the house's zero (`local_z` is `survey_z - datum`), which places ground heights from a file. Only the points are stored, the fit is made again on every load. `rigid` keeps the survey's lengths (what the editor writes for new points); without it the fit may also change the size of what is brought in, which the editor says. The house itself is never scaled. The points say where the house is: they go when a project is shared without its location.
 
 ### Balconies
 
@@ -466,6 +471,8 @@ The surface is smooth and passes through every control (a spline in tension on t
 The [slope cottage fixture](../test/fixtures/terrain/house.yaml) combines four corner elevations, a spot height, a contour across the plot, a flat patio pad and an approach path. Open its folder in the editor and switch to Site to inspect the plot. A plain `home-studio inspect <file>` includes a compact `result.site.terrain` summary on houses with terrain.
 
 **Commands.** `terrain.set {corners, step, tension}` (null removes a key), `terrain.point.add {at, h, name, id, as}`, `terrain.point.set {point, ...}`, `terrain.point.delete {point}`, `terrain.line.add {points, h, closed, flat, name, id, as}`, `terrain.line.set {line, ...}` and `terrain.line.delete {line}`, one undo step each, in `home-studio edit` and the editor. A control is named by its uid, its name, `site.terrain.points[i]` / `site.terrain.lines[i]` or an alias.
+
+**Heights from a file (#385).** `source: import` on a spot height or contour line says that it came from a height file (`home-studio terrain import`, or **Bring in heights from a file…** in the editor): the next file replaces it. Moving it or changing its height drops the key, and it then stays like any other. Only heights on the plan are stored, never the file's coordinates. How the file is placed and thinned: [terrain-plan.md](terrain-plan.md#import-of-elevation-data).
 
 **Sculpting.** The brushes Raise, Lower, Smooth and Flatten (the Terrain tool's Sculpt choice, and `terrain.sculpt`) do not add controls. Their work is a grid of height offsets added to the surface the controls make:
 

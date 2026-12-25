@@ -1476,6 +1476,15 @@ body:has(> #site-note) { grid-template-rows: auto auto 1fr auto; }      /* a row
 .parcel-import .parcel-note { color:var(--muted); font-size:13px; }
 .parcel-import label { display:flex; align-items:center; margin-block:6px; justify-content:flex-start; gap:.6em; }
 .parcel-import select { min-width:0; max-width:100%; }
+/* ground heights from a file (#385) */
+.parcel-import svg path.ground { stroke:var(--fg); stroke-width:1; }
+.parcel-import svg path.covers { stroke:var(--muted); stroke-width:1.5; }
+.parcel-import svg path.line { stroke:var(--fg); stroke-width:2.5; }
+.heights-zero { margin-top:14px; }
+.heights-zero > button { margin-bottom:12px; }
+.heights-zero label { display:block; font-weight:600; }
+.heights-zero input { width:7em; }
+.heights-zero .ctl-error { display:block; }
 /* the survey points, the same spots on the plan and in the survey (#655) */
 .parcel-import svg circle { fill:var(--fg); stroke:var(--panel); vector-effect:non-scaling-stroke; }
 .survey-point { min-width:0; margin:0 0 10px; padding:6px 10px 10px; border:1px solid var(--line); border-radius:8px; }

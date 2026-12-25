@@ -9,6 +9,7 @@ import { editRefusal, numberField, readNumber, type Refusal } from './controls.t
 import type { Editor, Selection } from './editor.ts';
 import { fmt } from './inspector.ts';
 import { h } from './panel.ts';
+import { bringInHeights } from './heights-import.ts';
 import type { SiteUi } from './panel-site.ts';
 import { cornersSlope, DIR_NAMES, DIRS, slopeCorners, type Dir } from './terrain-edit.ts';
 import { suggestRetaining } from './tool-retaining.ts';
@@ -78,6 +79,9 @@ export function terrainOverview(el: HTMLElement, ed: Editor): void {
   sec.append(h('h4', {}, t('Ground')));
   const corners: number[] | null = Array.isArray(raw?.corners) && raw.corners.length === 4 ? raw.corners.map(Number) : null;
   sec.append(h('div', { class: 'sub' }, saidIn(t('Heights in metres above the garden\'s level (grade {g} m) at the plot\'s corners: a plain slope. Points, contour lines and pads: the Terrain tool.', { g: fmt(site.grade) }), [[fmt(site.grade), site.grade]])));
+  const file = h('button', { 'data-terrain-act': 'import', title: t('Heights from a survey or a map agency, placed on the plot by the survey points') }, t('Bring in heights from a file…')) as HTMLButtonElement;
+  file.onclick = () => bringInHeights(ed);
+  sec.append(file);
   // the four corners, laid out as the plot is: north above south
   const cornerField = (k: number) => {
     const [box, error] = numField(corners?.[k], t(CORNER[CORNERS[k]!]![1]), `terrain-corner-${CORNERS[k].toLowerCase()}`, (n) => {

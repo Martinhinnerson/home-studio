@@ -1,4 +1,5 @@
-// The small drawing of the plot in the property line's and the survey points' dialogs (#653, #655).
+// The small drawings of the plot in the property line's, the survey points' and the ground heights' dialogs (#653,
+// #655, #385).
 import type { House, P2 } from '../core/spec.ts';
 import { houseFootprints } from '../geom/setbacks.ts';
 import { t } from './i18n.ts';
@@ -48,5 +49,30 @@ export function plot(house: House, rings: P2[][], old: P2[] | null, points: read
     const b = ring[(i + 1) % ring.length]!;
     number([(a[0] + b[0]) / 2, (a[1] + b[1]) / 2], i + 1);
   });
+  return svg;
+}
+
+/** The plot from above with new contour lines and spot heights: buildings, the property line, the plot (dashed) and the
+ *  edge of what the file covers, where it is near. A file that lies beside the plot is shown whole. */
+export function groundPlot(house: House, covers: P2[], lines: readonly { points: P2[]; closed: boolean }[], spots: readonly P2[]): SVGSVGElement {
+  const [x0, y0, x1, y1] = house.site.plot, edge: P2[] = [[x0, y0], [x1, y0], [x1, y1], [x0, y1]], parcel = house.site.parcel?.outline;
+  const svg = plot(house, [], edge);
+  const xs = covers.map((p) => p[0]), ys = covers.map((p) => p[1]);
+  const beside = Math.min(...xs) > x1 || Math.max(...xs) < x0 || Math.min(...ys) > y1 || Math.max(...ys) < y0;
+  const all = [...edge, ...(parcel ?? []), ...(beside ? covers : [])];
+  const a = Math.min(...all.map((p) => p[0])), b = Math.max(...all.map((p) => p[0])), c = Math.min(...all.map((p) => p[1])), d = Math.max(...all.map((p) => p[1]));
+  const size = Math.max(b - a, d - c), pad = size * 0.08;
+  svg.setAttribute('viewBox', `${a - pad} ${-d - pad} ${b - a + 2 * pad} ${d - c + 2 * pad}`);
+  svg.setAttribute('aria-label', t('The new ground heights on the plot'));
+  const add = (tag: string, attrs: Record<string, string>) => {
+    const e = document.createElementNS('http://www.w3.org/2000/svg', tag);
+    for (const [k, v] of Object.entries(attrs)) e.setAttribute(k, v);
+    svg.append(e);
+  };
+  const path = (p: readonly P2[], cls: string, closed: boolean) => add('path', { d: `M${p.map((q) => `${q[0]} ${-q[1]}`).join('L')}${closed ? 'Z' : ''}`, class: cls });
+  if (parcel) path(parcel, 'line', true);
+  path(covers, 'covers', true);
+  for (const l of lines) path(l.points, 'ground', l.closed);
+  for (const p of spots) add('circle', { cx: String(p[0]), cy: String(-p[1]), r: String(size * 0.006) });
   return svg;
 }

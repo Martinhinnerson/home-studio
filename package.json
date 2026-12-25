@@ -33,6 +33,7 @@
     "test:option-bar": "bun test/browser/option-bar.ts",
     "test:property-line": "bun test/browser/property-line.ts",
     "test:parcel-import": "bun test/browser/parcel-import.ts",
+    "test:heights-import": "bun test/browser/heights-import.ts",
     "test:room-labels": "bun test/browser/room-labels.ts",
     "test:chat": "bun test/browser/chat.ts",
     "test:assets-panel": "bun test/browser/assets-panel.ts",

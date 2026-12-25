@@ -17,7 +17,7 @@ const COMMON = `  -o, --out FILE         .svg, .pdf or .png (default: <house>-<n
   --scale 1:50           50, 100, 200 or 500 (default: the most detailed that fits; one that does not fit is an error)
   --sheet A4|A3          default A3
   --orientation landscape|portrait
-  --title TEXT  --date TEXT  --note TEXT  --units mm|m  --dpi N (PNG)  --json (also print what is drawn)`;
+  --title TEXT  --date TEXT  --note TEXT  --no-check  --units mm|m  --dpi N (PNG)  --json (also print what is drawn)`;
 const SECTION_HELP = `usage: home-studio section <house.yaml> <id> [options]
 A vertical cut along a line of the house's sections: (format.md, Sections): earth, ramps, slabs (open over stairs
 and voids), walls, roof, dormers and stairs cut and hatched; sloping ceilings along the roof; walls, stairs,
@@ -37,6 +37,7 @@ function args(argv: string[]) {
   for (let i = 0; i < argv.length; i++) {
     const a = argv[i];
     if (a === '--json') opt.json = 'on';
+    else if (a === '--no-check') opt.check = 'off';
     else if (a === '-o') opt.out = argv[++i] ?? '';
     else if (a.startsWith('--')) opt[a.slice(2)] = argv[++i] ?? '';
     else pos.push(a);
@@ -45,7 +46,8 @@ function args(argv: string[]) {
 }
 
 function common(opt: Record<string, string>) {
-  const o: { sheet?: SheetSize; scale?: DrawingScale; orientation?: 'landscape' | 'portrait'; title?: string; date?: string; note?: string; units?: Units } = {};
+  const o: { sheet?: SheetSize; scale?: DrawingScale; orientation?: 'landscape' | 'portrait'; title?: string; date?: string; note?: string; units?: Units; check?: boolean } = {};
+  if (opt.check) o.check = false;
   if (opt.sheet) { const s = opt.sheet.toUpperCase() as SheetSize; if (!SHEETS[s]) throw Error('--sheet: A4 or A3'); o.sheet = s; }
   if (opt.scale) { const s = parseScale(opt.scale); if (!s) throw Error(`--scale: one of ${[...SCALES, ...IMPERIAL_SCALES].map((x) => '1:' + x).join(', ')}, or e.g. 1/4"=1'-0"`); o.scale = s; }
   if (opt.orientation) { if (opt.orientation !== 'landscape' && opt.orientation !== 'portrait') throw Error('--orientation: landscape or portrait'); o.orientation = opt.orientation; }

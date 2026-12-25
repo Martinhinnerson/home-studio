@@ -5,7 +5,7 @@ This page describes the current connection. See the [runtime plan](plan.md#share
 The development editor (`bun run dev`) can read a Home Assistant instance, so that the house's entity fields
 (a lamp's light, a door's contact, a room's area and sensors, a device's entity) are chosen from a list of the
 real entities with fuzzy search, instead of typed by hand. **It only reads, until you switch controls on for a session (see
-[Controlling bound lights and window coverings](#controlling-bound-lights-and-window-coverings)): it never calls a service otherwise.** Without a connection every field stays a plain text field that checks the
+[Controlling bound lights and window coverings](#controlling-bound-lights-and-window-coverings)): it never calls a service otherwise, except the read `todo.get_items` for the to-do list you pick for the house's wishes.** Without a connection every field stays a plain text field that checks the
 entity id's format.
 
 ## Setup
@@ -65,6 +65,8 @@ task list's API.
 | `POST /api/ha/settings` `{url, token}` | saves; no token keeps the saved one |
 
 | `GET /api/ha/live?house=<id>&entities=a.b,c.d,weather.*` | a Server-Sent Events stream of live states, see below |
+| `GET /api/ha/wishes?house=` | the to-do lists (from `get_states`) and the open items of the one chosen for this house (`todo.get_items` over REST for that entity; no other service), for the editor's Wishes list (#396). Always 200 with `{problem: "not-configured"\|"auth"\|"unreachable"}` when Home Assistant cannot be read |
+| `POST /api/ha/wishes {house, list}` | remembers which list holds the house's wishes (`""`: none) in `<config>/wish-lists/`, never in the house |
 | `GET /api/ha/snapshot[?refresh=1]` | the versioned snapshot `HaSnapshotV1` (src/ha/snapshot.ts): instance, revision, connection, capabilities, floors, areas, labels, devices, entities, states, services, automations, cameras and the registered actions. Kept current by state and registry events; when the link drops the last data is served with `stale: true` and the server reconnects. `refresh=1` re-reads everything and retries a refused token. A `media_player`'s title, artist, app and picture are left out |
 | `GET /api/place-guide/state?house=<name>`, `POST /api/place-guide/skip?house=<name> {ids, skip}` | the devices skipped in the editor's **Place devices** (#420), with the chat's access checks (loopback, same origin); not under `/api/ha/` and never reaches Home Assistant |
 | `GET /api/ha/capabilities` | `{instance, revision, connection, stale, capabilities}` |

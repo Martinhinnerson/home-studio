@@ -54,3 +54,5 @@
 .wish-actions, .wish-message { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
 .wish-add { display: grid; gap: 4px; }
 .wish-add button { justify-self: start; }
+.wish-pick { display: grid; gap: 4px; margin-top: 8px; font-size: 12px; }
+.wish-pick select { max-width: 100%; min-width: 0; font: inherit; font-size: 13px; }

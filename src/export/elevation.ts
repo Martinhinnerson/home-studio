@@ -17,6 +17,7 @@ import { itemFootprint } from '../app/plan-items.ts';
 import { CATALOGUE } from '../app/catalogue.ts';
 import { wallIds } from '../cli/render-marks.ts';
 import type { DrawingScale, Orientation, SheetSize, Units } from './drawing.ts';
+import { checkLine } from './drawing.ts';
 import { INK, Ink, LW, THIN, esc, f2, frame, place, placeBare, slug, svgDoc, type Pt } from './sheet.ts';
 
 export type Face = 'inner' | 'outer' | 'left' | 'right';
@@ -24,7 +25,7 @@ export interface ElevationOptions {
   face?: Face;               // default: inner on an outer wall, else left (seen from `from` towards `to`)
   floor?: string;
   sheet?: SheetSize; scale?: DrawingScale; orientation?: Orientation;
-  title?: string; date?: Date | string; units?: Units; note?: string;
+  title?: string; date?: Date | string; units?: Units; note?: string; check?: boolean;
   bare?: boolean;            // only the drawing at `scale` (required), no frame or title block (#230)
 }
 /** x: metres from the face's left end as seen; z: metres above the floor. */
@@ -208,7 +209,7 @@ export function elevationSvg(house: House, raw: unknown, wallId: string, opts: E
 
   const [sx, sy] = dirToSite(f.frame, COMPASS[side]);          // a turned building's side faces another way on the site (#603)
   const seen = ['north', 'northeast', 'east', 'southeast', 'south', 'southwest', 'west', 'northwest'][((Math.round(Math.atan2(sx, sy) / (Math.PI / 4)) % 8) + 8) % 8];
-  if (!opts.bare) frame(S, P, { sheet, title, subject: name, note: [`${floorTitle(f)} · seen from the ${seen} · heights above the floor`, ...notes, opts.note ?? ''].filter(Boolean).join(' · '), date: opts.date, units });
+  if (!opts.bare) frame(S, P, { sheet, title, subject: name, note: [`${floorTitle(f)} · seen from the ${seen} · heights above the floor`, ...notes, opts.note ?? ''].filter(Boolean).join(' · '), check: checkLine(opts, house.language), date: opts.date, units });
   const svg = svgDoc(P, sheet, `${title} · ${name} · 1:${P.scale}`, S.parts, ` data-elevation="${esc(id)}" data-face-side="${face}"`, !!opts.bare);
   const fileName = [slug(title) || 'house', 'elevation', slug(id) || 'wall', face, '1', String(P.scale), sheet.toLowerCase()].join('-');
   return {

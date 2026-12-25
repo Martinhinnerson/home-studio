@@ -3,7 +3,7 @@
 // 45° ticks, and hatching as plain clipped lines (pdf.ts draws no SVG patterns). Sheet millimetres, y down.
 // Pure.
 
-import { DrawingFitError, SCALES, SHEETS, lengthText, scaleBarSpec, scaleLabel, scalesFor, textWidth, unitsText, type DrawingScale, type Orientation, type SheetSize, type Units } from './drawing.ts';
+import { DrawingFitError, SCALES, SHEETS, lengthText, scaleBarSpec, scaleLabel, scalesFor, checkPlace, textWidth, unitsText, type DrawingScale, type Orientation, type SheetSize, type Units } from './drawing.ts';
 
 export type Pt = [number, number];
 export const FRAME = 10, PAD = 5, TB: [number, number] = [100, 30], STRIP = 30;
@@ -134,6 +134,7 @@ function dateText(d: Date | string | undefined): string {
 /** The frame, the title block and the scale bar, as on the plan sheets. */
 export function frame(S: Ink, p: Placement, o: { sheet: SheetSize; title: string; subject: string; note?: string; date?: Date | string; units: Units;
   /** the sheet's number, top right of the title block (#230) */ number?: string;
+  /** the check-on-site line (checkLine), beside the date */ check?: string;
   /** instead of `Scale 1:n`, e.g. 'Scales as shown'; with it no scale bar (each view has its own) */ scaleText?: string }) {
   const { W, H, scale } = p;
   S.push(`<rect x="${FRAME}" y="${FRAME}" width="${W - 2 * FRAME}" height="${H - 2 * FRAME}" fill="none" stroke="${INK}" stroke-width=".5"/>`);
@@ -152,11 +153,15 @@ export function frame(S: Ink, p: Placement, o: { sheet: SheetSize; title: string
   while (ssz > 2 && textWidth(o.subject, ssz, true) > 53) ssz -= .1;
   S.text([tx + 3, ty + 17], o.subject, ssz, { weight: 600, anchor: 'start', data: 'data-tb="subject"' });
   S.text([tx + 61, ty + 17], o.scaleText ?? `Scale ${scaleLabel(scale)}`, o.scaleText ? 2.8 : 3.2, { weight: 600, anchor: 'start', data: 'data-tb="scale"' });
-  S.text([tx + 3, o.note ? ty + 24.4 : ty + 26.5], dateText(o.date), 2.6, { anchor: 'start', data: 'data-tb="date"' });
-  if (o.note) {
+  const date = dateText(o.date), place = checkPlace(date, o.check ?? '');
+  const note = [o.note, place.fits ? '' : o.check].filter(Boolean).join(' · ');
+  const dy = note ? ty + 24.4 : ty + 26.5;
+  S.text([tx + 3, dy], date, 2.6, { anchor: 'start', data: 'data-tb="date"' });
+  if (o.check && place.fits) S.text([tx + 56, dy], o.check, place.size, { anchor: 'end', fill: THIN, data: 'data-tb="check"' });
+  if (note) {
     let nsz = 2.2;
-    while (nsz > 1.3 && textWidth(o.note, nsz) > 55) nsz -= .1;
-    S.text([tx + 3, ty + 28.4], o.note, nsz, { anchor: 'start', fill: THIN, data: 'data-tb="note"' });
+    while (nsz > 1.3 && textWidth(note, nsz) > 55) nsz -= .1;
+    S.text([tx + 3, ty + 28.4], note, nsz, { anchor: 'start', fill: THIN, data: 'data-tb="note"' });
   }
   S.text([tx + 61, ty + 25], `${o.sheet} ${p.orientation}`, 2.4, { anchor: 'start', data: 'data-tb="sheet"' });
   S.text([tx + 61, ty + 28.3], `Dimensions in ${unitsText(o.units)}`, 2.2, { anchor: 'start', fill: THIN });

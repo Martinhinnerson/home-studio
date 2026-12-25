@@ -6,7 +6,8 @@ import { existsSync } from 'node:fs';
 import { readFile } from 'node:fs/promises';
 import { registerArg, updateRegister } from '../io/register-file.ts';
 import { loadConfig, type HaConfig, type HaConfigOptions } from '../ha/config.ts';
-import { answerWish, NotesError, openWishes, placeText, todoAnswer, todoNotes, type TodoItem, type Wish } from '../core/notes.ts';
+import { getTodoItems, TodoError, updateTodoItem } from '../ha/todo.ts';
+import { answerWish, NotesError, openWishes, placeText, todoAnswer, todoNotes, type Wish } from '../core/notes.ts';
 
 const HELP = `usage: home-studio notes list [--register register.json] [--todo todo.list] [--json]
        home-studio notes done <N> "what was changed" [--register f] [--todo todo.list]
@@ -21,24 +22,6 @@ Home Assistant: HA_URL and HA_TOKEN, else the editor's saved settings. Exit 1 I/
 export interface NotesDeps { fetch?: typeof fetch; config?: HaConfigOptions; ha?: HaConfig | null; print?: (s: string) => void }
 
 class Fail extends Error { constructor(readonly status: number, message: string) { super(message); } }
-
-async function service(ha: HaConfig, f: typeof fetch, name: 'get_items' | 'update_item', data: unknown): Promise<any> {
-  const url = `${ha.url}/api/services/todo/${name}${name === 'get_items' ? '?return_response' : ''}`;
-  let r: Response;
-  try {
-    r = await f(url, { method: 'POST', body: JSON.stringify(data), signal: AbortSignal.timeout(30000),
-      headers: { authorization: `Bearer ${ha.token}`, 'content-type': 'application/json' } });
-  } catch (e) { throw new Fail(1, `can't reach Home Assistant at ${ha.url} (${e instanceof Error ? e.message : 'failed'})`); }
-  const body = await r.text();
-  if (!r.ok) throw new Fail(1, `Home Assistant said ${r.status}: ${body.slice(0, 300)}`);
-  try { return body ? JSON.parse(body) : {}; } catch { throw new Fail(1, 'Home Assistant answered something that is not JSON'); }
-}
-
-async function todoItems(ha: HaConfig, f: typeof fetch, entity: string): Promise<TodoItem[]> {
-  const r = await service(ha, f, 'get_items', { entity_id: entity, status: ['needs_action'] });
-  const items = r?.service_response?.[entity]?.items;
-  return Array.isArray(items) ? items : [];
-}
 
 async function readRegister(path: string): Promise<unknown> {
   if (!existsSync(path)) throw new Fail(1, `no register at ${path}`);
@@ -74,7 +57,7 @@ export async function runNotes(argv: string[], deps: NotesDeps = {}): Promise<nu
       const out: Record<string, unknown> = {};
       const lines: string[] = [];
       if (todo) {
-        const notes = todoNotes(await todoItems(haConf(), f, todo));
+        const notes = todoNotes(await getTodoItems(haConf(), todo, { fetch: f }));
         out.notes = notes;
         lines.push(`${notes.length} open note${notes.length === 1 ? '' : 's'} in ${todo}`);
         for (const x of notes) {
@@ -107,11 +90,12 @@ export async function runNotes(argv: string[], deps: NotesDeps = {}): Promise<nu
     if (!/^\d+$/.test(n)) throw new Fail(2, `"${n}" is neither a note number (1, 2 …) nor a wish (r1, r2 …)`);
     if (!todo) throw new Fail(2, `note ${n} is in a Home Assistant to-do list: name it with --todo`);
     const ha = haConf();
-    const { data, note } = todoAnswer(await todoItems(ha, f, todo), todo, Number(n), text, done);
-    await service(ha, f, 'update_item', data);
+    const { data, note } = todoAnswer(await getTodoItems(ha, todo, { fetch: f }), todo, Number(n), text, done);
+    await updateTodoItem(ha, data, { fetch: f });
     print(json ? JSON.stringify({ version: 1, [cmd]: note.n, uid: note.uid, summary: note.summary }) : `${done ? 'done' : 'asked on'}: ${note.summary}`);
     return 0;
   } catch (e) {
+    if (e instanceof TodoError) { console.error(`notes: ${e.message}`); return 1; }
     if (e instanceof Fail) { console.error(`notes: ${e.message}`); return e.status; }
     if (e instanceof NotesError) { console.error(`notes: ${e.message}`); return e.code === 'not-found' ? 4 : 2; }
     throw e;

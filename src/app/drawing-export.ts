@@ -84,6 +84,7 @@ export function drawingDialog(house: House, floor: string) {
     <label>${t('Dimensions in')}<select name="units"><option value="mm">mm</option><option value="m">m</option><option value="ft-in">${t('Feet and inches')}</option></select></label>
     <label>${t('Title')}<input name="title" placeholder="${t('House name')}"></label>
     <label>${t('Note')}<input name="note" placeholder="${t('Shown in the title block')}"></label>
+    <label><span>${t('“Check measurements on site” line')}</span><input type="checkbox" name="check" checked></label>
     <label><span>${t('Level and height in the title block')}</span><input type="checkbox" name="levels"></label>
     <div data-picker></div>
     <label>${t('Format')}<select name="format"><option>PDF</option><option>SVG</option><option>PNG</option></select></label>
@@ -104,6 +105,8 @@ export function drawingDialog(house: House, floor: string) {
   if (imperial()) field('units').value = 'ft-in';                 // #474: the editor's units, until a choice was saved
   for (const n of ['paper', 'orientation', 'ratio', 'units', 'format', 'title', 'note']) if (typeof saved[n] === 'string') field(n).value = saved[n] as string;
   (field('levels') as HTMLInputElement).checked = !!saved.levels;
+  const check = field('check') as HTMLInputElement;
+  check.checked = saved.check !== false;
 
   const look = () => {
     const { preset, style, electrical } = presetOptions(picker.preset || 'drawing');
@@ -114,13 +117,15 @@ export function drawingDialog(house: House, floor: string) {
     return { floor: plan.value, sheet: v('paper') as DrawingOptions['sheet'], orientation: (v('orientation') || undefined) as DrawingOptions['orientation'],
       scale: v('ratio') ? Number(v('ratio')) as DrawingOptions['scale'] : undefined, units: v('units') as Units,
       title: v('title') || undefined, note: v('note') || undefined, levels: (field('levels') as HTMLInputElement).checked,
+      check: check.checked ? undefined : false,
       ...look(), layers: picker.layers(), format: v('format').toLowerCase() as DrawingFormat };
   };
   const alert = q('[role=alert]'), img = q<HTMLImageElement>('.drawing-preview'), info = q('.drawing-info'), submit = q<HTMLButtonElement>('[type=submit]');
   let url = '';
   const preview = () => {          // the live preview: the same SVG that is downloaded
     const o = options();
-    try { localStorage.setItem(KEY, JSON.stringify({ ...o, style: undefined, electrical: undefined, floor: undefined, ratio: field('ratio').value, paper: o.sheet, orientation: field('orientation').value, format: field('format').value })); } catch { /* private mode */ }
+    check.disabled = !!o.note;                              // a note of one's own takes the line's place
+    try { localStorage.setItem(KEY, JSON.stringify({ ...o, check: check.checked, style: undefined, electrical: undefined, floor: undefined, ratio: field('ratio').value, paper: o.sheet, orientation: field('orientation').value, format: field('format').value })); } catch { /* private mode */ }
     try {
       const d = drawingSvg(house, o);
       if (url) URL.revokeObjectURL(url);

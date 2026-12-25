@@ -1,7 +1,8 @@
 // Wishes (#396): what people in the house wrote about a room or a thing, in the register `home-studio notes` works
 // through (wishes-api.ts, core/notes.ts). A section of the task drawer: the open wishes, each with what it is about;
 // show it, tick it off, answer, undo, and add one for the selected room or thing. Never edits the house. All text is
-// set as textContent. Wishes in a Home Assistant to-do list are not read here.
+// set as textContent. Wishes in a Home Assistant to-do list the person picks are listed with them, read only
+// (/api/ha/wishes), and asked for only while the section is open.
 import { Box3, Vector3 } from 'three';
 import { twinElements } from '../build.ts';
 import { selectionTarget, wishTarget, type Lookup, type Target, type TwinElement } from '../core/wish-targets.ts';
@@ -10,6 +11,7 @@ import { elementName, floorName, hooks, showRef } from './find-select.ts';
 import { fetchFeatures } from './hosted.ts';
 import { byRef } from './selection-actions.ts';
 import { docHouse } from './tool-roof.ts';
+import type { HaWishes } from './ha-api.ts';
 import type { ListedWish } from './wishes-api.ts';
 import { t } from './i18n.ts';
 
@@ -23,6 +25,15 @@ const button = (text: string, onclick: () => void, cls = '') => el('button', { t
 
 type Undo = { el: string; before: unknown; after: unknown };
 interface State { wishes: ListedWish[]; file: string; exists: boolean }
+type Place = { el: string; floor: string; at: number[] | null };
+type HaNote = NonNullable<HaWishes['notes']>[number];
+
+/** Where a to-do item's machine line says it is: the element, else the room. */
+function placeOf(meta: Record<string, string>): Place {
+  const at = meta.at?.split(',').map(Number) ?? [];
+  const el = meta.el ?? (meta.floor && meta.room ? `floor:${meta.floor}:${meta.room}` : '');
+  return { el, floor: meta.floor ?? el.split(':')[1] ?? '', at: at.length === 3 && at.every(Number.isFinite) ? at : null };
+}
 
 const OPEN = 'home-studio:wishes-open';
 const remembered = () => { try { return localStorage.getItem(OPEN) === '1'; } catch { return false; } };
@@ -38,9 +49,14 @@ export function mountWishes(ed: Editor, drawer: HTMLElement, showDrawer: () => v
   const hint = el('p', { class: 'muted wish-hint' });
   const said = el('span'), undoButton = button(t('Undo'), () => void undo());
   const message = el('div', { class: 'task-message wish-message', role: 'status' }, said, undoButton);
-  const elsewhere = el('p', { class: 'muted', textContent: t('Wishes in a Home Assistant to-do list are not shown here. Answer them in Home Assistant, or with home-studio notes --todo.') });
-  const section = el('details', { class: 'wishes', hidden: true }, summary, where, list, hint, addBox, message, elsewhere) as HTMLDetailsElement;
+  // the Home Assistant to-do list: picked here, remembered on this computer
+  const pick = el('select', { id: 'wish-list-pick' }) as HTMLSelectElement;
+  const pickBox = el('div', { class: 'wish-pick' }, el('label', { htmlFor: 'wish-list-pick', textContent: t('To-do list in Home Assistant') }), pick);
+  const haSaid = el('p', { class: 'muted wish-ha-said', role: 'status' });
+  const haBox = el('div', { class: 'wish-ha' }, pickBox, haSaid);
+  const section = el('details', { class: 'wishes', hidden: true }, summary, where, list, hint, addBox, message, haBox) as HTMLDetailsElement;
 
+  let ha: HaWishes | null = null, haGeneration = 0, options = '';
   let served = false, state: State | null = null, house = '', generation = 0, busy = false;
   const undos: Undo[] = [], replying = new Map<string, string>();      // wish key -> the reply being written
   let cache: { text: string; lookup: Lookup } | null = null;
@@ -76,15 +92,18 @@ export function mountWishes(ed: Editor, drawer: HTMLElement, showDrawer: () => v
     ed.vp.frame(new Box3(new Vector3(x - 3, y - 3, z), new Vector3(x + 3, y + 3, z + 1)));
   }
 
-  function show(w: ListedWish): void {
+  function show(w: Place): void {
     const l = lookup();
     if (!l) return;
-    const target = wishTarget(l, w.el);
+    if (!w.el && !(w.at && w.floor)) return say(t('This wish has no place in the house.'), true);
+    const target = w.el ? wishTarget(l, w.el) : null;
     const narrow = matchMedia('(max-width: 700px)').matches;
     if (!target) {
-      say(t('Not found in the house: {id}', { id: w.el }), true);
-      const floor = w.el.split(':')[1];
-      if (w.at && floor && (l.raw?.floors ?? []).some((f: any) => String(f?.id) === floor)) { hooks.goTo(floor); frameAt(w.at); }
+      say(w.el ? t('Not found in the house: {id}', { id: w.el }) : '', !!w.el);
+      if (w.at && w.floor && (l.raw?.floors ?? []).some((f: any) => String(f?.id) === w.floor)) {
+        hooks.goTo(w.floor); frameAt(w.at);
+        if (!w.el && narrow) closeDrawer();                  // a spot with no thing: show the spot
+      }
       return;
     }
     hooks.goTo(target.floor);
@@ -145,7 +164,7 @@ export function mountWishes(ed: Editor, drawer: HTMLElement, showDrawer: () => v
   function row(w: ListedWish, l: Lookup): HTMLElement {
     const target = wishTarget(l, w.el), key = keyOf(w);
     const meta = [target ? about(target) : t('Not found in the house: {id}', { id: w.el }), w.created?.replace('T', ' ').slice(0, 16), w.by].filter(Boolean).join(' · ');
-    const open = button('', () => show(w), 'wish-what');
+    const open = button('', () => show({ el: w.el, floor: w.el.split(':')[1] ?? '', at: w.at }), 'wish-what');
     open.append(el('span', { textContent: w.text }), el('small', { textContent: meta }));
     const item = el('li', { class: 'wish' + (target ? '' : ' gone') }, open, ...w.replies.map((r) => el('div', { class: 'wish-reply', textContent: r })));
     if (replying.has(key)) {
@@ -167,22 +186,56 @@ export function mountWishes(ed: Editor, drawer: HTMLElement, showDrawer: () => v
     return item;
   }
 
+  function haRow(n: HaNote, l: Lookup): HTMLElement {
+    const place = placeOf(n.meta), target = place.el ? wishTarget(l, place.el) : null;
+    const meta = [target ? about(target) : place.el ? t('Not found in the house: {id}', { id: place.el }) : t('No place given'), t('From Home Assistant')];
+    const open = button('', () => show(place), 'wish-what');
+    open.append(el('span', { textContent: n.summary }), el('small', { textContent: meta.join(' · ') }));
+    return el('li', { class: 'wish wish-from-ha' + (target ? '' : ' gone') }, open, ...n.replies.map((r) => el('div', { class: 'wish-reply', textContent: r })));
+  }
+
+  /** The picker and the one line under it. */
+  function drawHa(): void {
+    const lists = ha?.lists ?? [];
+    haBox.hidden = !ha;
+    pickBox.hidden = !lists.length;
+    const want = JSON.stringify([lists, ha?.list]);
+    if (want !== options) {                                  // made anew only when it differs: an open picker stays open
+      options = want;
+      pick.replaceChildren(el('option', { value: '', textContent: t('None|to-do list') }), ...lists.map((x) => el('option', { value: x.id, textContent: x.name })));
+      pick.value = ha?.list ?? '';
+    }
+    haSaid.textContent = !ha ? ''
+      : ha.problem === 'not-configured' ? t('Home Assistant is not set up, so no to-do list is shown.')
+      : ha.problem === 'auth' ? t('Home Assistant refused the access token.')
+      : ha.problem ? t('Home Assistant cannot be reached just now.')
+      : !lists.length ? t('Home Assistant has no to-do list.')
+      : ha.gone ? t('The to-do list {list} is no longer in Home Assistant. Pick another.', { list: ha.gone })
+      : !ha.list ? ''
+      : ha.notes?.length ? t('Answer and tick off those from Home Assistant there.') : t('No open wishes in this list.');
+    haSaid.hidden = !haSaid.textContent;
+  }
+
   const shown = () => section.open && !drawer.classList.contains('hidden');
 
   function draw(): void {
-    summary.textContent = state?.wishes.length ? t('Wishes ({n})', { n: state.wishes.length }) : t('Wishes');
+    const notes = ha?.notes ?? [], count = (state?.wishes.length ?? 0) + notes.length;
+    summary.textContent = count ? t('Wishes ({n})', { n: count }) : t('Wishes');
     if (!shown()) return;
     const alt = !!ed.alternative, l = !alt && served ? lookup() : null;
-    list.hidden = addBox.hidden = where.hidden = !l || !state;
-    elsewhere.hidden = !served;
+    list.hidden = !l || (!state && !notes.length);
+    addBox.hidden = where.hidden = !l || !state;
+    drawHa();
+    if (!l) haBox.hidden = true;
     hint.hidden = false;
     if (alt) { hint.textContent = t('Wishes are not shown while a design alternative is shown.'); return; }
     if (!served) { hint.textContent = t('Wishes are shown for a house this server serves.'); return; }
-    if (!l || !state) { hint.hidden = true; return; }
+    if (!l || !state) { hint.hidden = true; if (l) list.replaceChildren(...notes.map((n) => haRow(n, l))); return; }
     where.textContent = state.exists ? t('Kept in {file}', { file: state.file }) : t('A new wish is kept in {file}', { file: state.file });
     const active = list.contains(document.activeElement) ? document.activeElement as HTMLElement : null;
     const writing = active instanceof HTMLTextAreaElement ? { key: active.dataset.key, at: active.selectionStart } : null;
-    list.replaceChildren(...(state.wishes.length ? state.wishes.map((w) => row(w, l)) : [el('li', { class: 'muted', textContent: t('No open wishes.') })]));
+    const rows = [...state.wishes.map((w) => row(w, l)), ...notes.map((n) => haRow(n, l))];
+    list.replaceChildren(...(rows.length ? rows : [el('li', { class: 'muted', textContent: t('No open wishes.') })]));
     // the list is made anew: a reply being written keeps the cursor, a pressed button leaves it at the heading
     const box = writing && [...list.querySelectorAll('textarea')].find((x) => x.dataset.key === writing.key);
     if (box) { box.focus(); box.setSelectionRange(writing!.at, writing!.at); } else if (active) summary.focus();
@@ -193,12 +246,30 @@ export function mountWishes(ed: Editor, drawer: HTMLElement, showDrawer: () => v
     else hint.textContent = t('Select a room, a door, a window or a piece of furniture to add a wish for it.');
   }
 
+  /** Asks Home Assistant, only while the section is on screen. `choose`: remember this list first. */
+  async function refreshHa(choose?: string): Promise<void> {
+    if (!served || !shown() || ed.alternative) return;
+    const mine = ++haGeneration, of = house;
+    let data: HaWishes | null = null;
+    try {
+      const r = await fetch(`api/ha/wishes?house=${encodeURIComponent(of)}`, choose === undefined ? { cache: 'no-store' }
+        : { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ house: of, list: choose }) });
+      if (r.ok) data = await r.json();                       // no such route: the block stays away
+      else if (choose !== undefined) say(t('The choice could not be saved.'), true);
+    } catch { /* this server is not there: said by the wishes themselves */ }
+    if (mine !== haGeneration || of !== house) return;
+    ha = data;
+    draw();
+  }
+  pick.onchange = () => void refreshHa(pick.value);
+
   /** Reads the file again: it may have been changed by the command line or the card. */
   async function refresh(): Promise<void> {
     const now = example(), mine = ++generation;
-    if (now !== house) { house = now; state = null; undos.length = 0; replying.clear(); addText.value = ''; say(''); }
+    if (now !== house) { house = now; state = null; ha = null; haGeneration++; undos.length = 0; replying.clear(); addText.value = ''; say(''); }
     served = !!house;
     if (!served || drawer.classList.contains('hidden')) return draw();
+    void refreshHa();
     try {
       const data = await call();
       if (mine !== generation) return;

@@ -70,6 +70,20 @@ export function scaleBarSpec(scale: number, units: Units = 'mm'): { unit: number
 /** Landscape width x height, mm. */
 export const SHEETS: Record<SheetSize, [number, number]> = { A4: [297, 210], A3: [420, 297], A2: [594, 420], A1: [841, 594] };
 export type Units = 'mm' | 'm' | 'ft-in';
+
+/** The line every drawing sheet carries unless turned off or replaced by the person's own note. In the house's
+ *  `language` (the sheets' other words are English); Swedish when that is sv. */
+export const CHECK_LINE = { en: 'Check measurements on site', sv: 'Kontrollera måtten på plats' };
+export function checkLine(o: { check?: boolean; note?: string }, language?: string): string {
+  return o.check ?? !o.note ? CHECK_LINE[language === 'sv' ? 'sv' : 'en'] : '';
+}
+/** Where the line goes in the title block: on the date's row, right of the date, against the column rule. */
+export function checkPlace(date: string, line: string): { size: number; fits: boolean } {
+  const room = 53 - textWidth(date, 2.6) - 2;
+  let size = 2.2;
+  while (size > 1.5 && textWidth(line, size) > room) size -= .1;
+  return { size, fits: textWidth(line, size) <= room };
+}
 export const UNITS: readonly Units[] = ['mm', 'm', 'ft-in'];
 /** The units as the title block names them. */
 export const unitsText = (u: Units): string => (u === 'ft-in' ? 'feet and inches' : u);
@@ -95,6 +109,8 @@ export interface DrawingOptions {
   units?: Units;             // the figures on the dimensions: mm (default), m, or ft-in (areas then in ft²)
   levels?: boolean;          // the title block also gives the floor level and ceiling height (floors)
   note?: string;             // a free line in the title block (e.g. 'Drawn from the model, not measured')
+  /** The title block's "Check measurements on site" (checkLine). Default: on, unless there is a `note`; false: off. */
+  check?: boolean;
   date?: Date | string;      // the title block's date (default today)
   electrical?: boolean;      // the electrical plan (#232): points, lamps, switch links, circuits legend (floors only)
   /** A renovation phase (#231): 'demolition' marks what is demolished (cross-hatched, dashed outline), 'proposed'
@@ -974,8 +990,11 @@ export function drawingSvg(house: House, opts: DrawingOptions = {}): Drawing {
     S.text([tx + 3, ty + 17], floorName, 3.4, { weight: 600, anchor: 'start', data: 'data-tb="floor"' });
     S.text([tx + 61, ty + 17], `Scale ${scaleLabel(scale)}`, 3.2, { weight: 600, anchor: 'start', data: 'data-tb="scale"' });
     const phaseNote = opts.phase ? (opts.phase.view === 'demolition' ? 'Demolition plan' : 'Proposed plan') : '';
-    const extra = [phaseNote, opts.levels && floor ? `Level ${floor.z >= 0 ? '+' : ''}${units === 'ft-in' ? `${feetInchesPlain(floor.z, 16, true)} · height ${feetInchesPlain(floor.height, 16, true)}` : `${floor.z.toFixed(2)} m · height ${floor.height.toFixed(2)} m`}` : '', opts.note ?? ''].filter(Boolean).join(' · ');
-    S.text([tx + 3, extra ? ty + 24.4 : ty + 26.5], dateText(opts.date), 2.6, { anchor: 'start', data: 'data-tb="date"' });
+    const date = dateText(opts.date), check = checkLine(opts, house.language), place = checkPlace(date, check);
+    const extra = [phaseNote, opts.levels && floor ? `Level ${floor.z >= 0 ? '+' : ''}${units === 'ft-in' ? `${feetInchesPlain(floor.z, 16, true)} · height ${feetInchesPlain(floor.height, 16, true)}` : `${floor.z.toFixed(2)} m · height ${floor.height.toFixed(2)} m`}` : '', opts.note ?? '', place.fits ? '' : check].filter(Boolean).join(' · ');       // a long date of one's own: with the rest
+    const dy = extra ? ty + 24.4 : ty + 26.5;
+    S.text([tx + 3, dy], date, 2.6, { anchor: 'start', data: 'data-tb="date"' });
+    if (check && place.fits) S.text([tx + 56, dy], check, place.size, { anchor: 'end', fill: THIN, data: 'data-tb="check"' });
     if (extra) {
       let nsz = 2.2;
       while (nsz > 1.3 && textWidth(extra, nsz) > 55) nsz -= .1;

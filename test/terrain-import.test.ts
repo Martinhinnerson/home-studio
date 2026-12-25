@@ -56,7 +56,7 @@ test('terrain import previews clipped, rotated GeoJSON and replaces only importe
 });
 
 test('ASCII grid reads cell centers and north-first rows, contours across NODATA, and relative heights', async () => {
-  const { gridFeatures, readAsciiGrid } = await import('../src/cli/terrain-grid.ts');
+  const { gridFeatures, readAsciiGrid } = await import('../src/io/terrain-grid.ts');
   const grid = readAsciiGrid(`ncols 3
 nrows 3
 xllcorner 100

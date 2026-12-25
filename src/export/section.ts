@@ -22,6 +22,7 @@ import { stairLayout } from '../geom/stair-layout.ts';
 import { railLine } from '../geom/stairwell.ts';
 import { siteSurface } from '../geom/cut-fill.ts';
 import type { DrawingScale, Orientation, SheetSize, Units } from './drawing.ts';
+import { checkLine } from './drawing.ts';
 import { CUT_FILL, EARTH, INK, Ink, LW, THIN, esc, f2, frame, levelText, place, placeBare, slug, svgDoc, type Pt } from './sheet.ts';
 
 export interface SectionOptions {
@@ -32,6 +33,7 @@ export interface SectionOptions {
   date?: Date | string;
   units?: Units;             // default mm
   note?: string;
+  check?: boolean;           // checkLine (drawing.ts)
   bare?: boolean;           // only the drawing at `scale` (required), no frame or title block (#230)
 }
 /** Something the cut passes through: metres along the cut (s, from `from`) and absolute heights (z). */
@@ -682,7 +684,7 @@ export function sectionSvg(house: House, cut: SectionCut, opts: SectionOptions =
 
   const name = `Section ${cut.name}`;
   const lookText = `looking ${cut.look} of ${cut.from.join(',')} to ${cut.to.join(',')}`;
-  if (!opts.bare) frame(S, P, { sheet, title, subject: name, note: [lookText, ...notes, opts.note ?? ''].filter(Boolean).join(' · '), date: opts.date, units });
+  if (!opts.bare) frame(S, P, { sheet, title, subject: name, note: [lookText, ...notes, opts.note ?? ''].filter(Boolean).join(' · '), check: checkLine(opts, house.language), date: opts.date, units });
   const svg = svgDoc(P, sheet, `${title} · ${name} · 1:${P.scale}`, S.parts, ` data-section="${esc(cut.id)}"`, !!opts.bare);
   const fileName = [slug(title) || 'house', 'section', slug(cut.id) || 'cut', '1', String(P.scale), sheet.toLowerCase()].join('-');
   const r3 = (n: number) => Math.round(n * 1000) / 1000;

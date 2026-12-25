@@ -18,7 +18,7 @@ import { h } from './panel.ts';
 import { t, tn } from './i18n.ts';
 
 const KEY = 'home-studio.drawing-set';
-interface Choice { paper?: SheetSize; scale?: DrawingScale; site?: boolean; schedules?: boolean; electrical?: boolean; sections?: boolean; preset?: PresetName | ''; layers?: string }
+interface Choice { paper?: SheetSize; scale?: DrawingScale; site?: boolean; check?: boolean; schedules?: boolean; electrical?: boolean; sections?: boolean; preset?: PresetName | ''; layers?: string }
 const PAPERS: SheetSize[] = ['A4', 'A3', 'A2', 'A1'];
 
 /** The house's name as a file name: only what file systems refuse is replaced. */
@@ -57,6 +57,8 @@ export function drawingSetDialog(draft: () => { house: House; raw: any; text?: s
     return { name, box, row: h('label', {}, h('span', {}, label), box) };
   });
   // a saved preset keeps its ticks; without one the set draws as it always has
+  const check = h('input', { type: 'checkbox', name: 'check' }) as HTMLInputElement;
+  check.checked = saved.check !== false;
   const picker = presetPicker({ preset: saved.preset ?? '', layers: saved.layers?.split(',').filter(Boolean) as never, none: t('Standard'), hidden: ['north', 'scalebar'], fold: true,
     onChange: () => form.onchange?.(new Event('change')) });
   let alts: Alternative[] = [];
@@ -73,6 +75,7 @@ export function drawingSetDialog(draft: () => { house: House; raw: any; text?: s
     h('label', {}, t('Paper'), paper),
     h('label', {}, t('Scale'), scale),
     picker.el,
+    h('label', {}, h('span', {}, t('“Check measurements on site” line')), check),
     renovation,
     ...(boxes.length ? [h('fieldset', {}, h('legend', {}, t('Also include')), ...boxes.map((b) => b.row))] : []),
     status, alert,
@@ -86,6 +89,7 @@ export function drawingSetDialog(draft: () => { house: House; raw: any; text?: s
     form.onchange!(event);
     const choice: Choice = { paper: paper.value as SheetSize, scale: Number(scale.value) as DrawingScale };
     for (const b of boxes) choice[b.name] = b.box.checked;
+    choice.check = check.checked;
     choice.preset = picker.preset;
     // only a changed look is kept and sent: untouched, the set draws as it always has
     const layers = picker.layers(), standard = presetLayers('');
@@ -102,7 +106,7 @@ export function drawingSetDialog(draft: () => { house: House; raw: any; text?: s
         if ('error' in plan) { alert.textContent = t('This alternative cannot be shown: {n}', { n: plan.error }); return; }
         phases = plan.renovation;
       }
-      const set = drawingSet(now.house, { ...(imperial() ? { units: 'ft-in' as const } : {}), paper: choice.paper, scale: choice.scale, site: !!choice.site, schedules: !!choice.schedules,
+      const set = drawingSet(now.house, { ...(imperial() ? { units: 'ft-in' as const } : {}), paper: choice.paper, scale: choice.scale, site: !!choice.site, check: choice.check ? undefined : false, schedules: !!choice.schedules,
         // the electrical preset already is the electrical plan
         electrical: !!choice.electrical && choice.preset !== 'electrical', sections: !!choice.sections, raw: now.raw,
         preset: choice.preset || undefined, layers: choice.layers, renovation: phases });

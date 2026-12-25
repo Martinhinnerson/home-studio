@@ -12,6 +12,7 @@ import * as actions from './selection-actions.ts';
 import type { SelectionBar } from './selection-bar.ts';
 import { exitRoom } from './room-view.ts';
 import { keyText, toggleHelp } from './shortcuts.ts';
+import { bringInHeights } from './heights-import.ts';
 import { hasTerrain, suggestRetaining } from './tool-retaining.ts';
 import { msg, t } from './i18n.ts';
 
@@ -63,6 +64,7 @@ export const WORDS: Record<string, string> = {
   'tool:planting': 'planting|trees shrubs|växter|plantera|träd buskar',
   'tool:parcel': 'property line|plot boundary parcel setback|tomtgräns|fastighet tomt avstånd till gräns',
   'tool:terrain': 'terrain|ground level|terräng|marknivå',
+  'ground-heights': 'terrain import|elevation survey|contour lines|geotiff asc|importera terräng|höjddata|höjdkurvor|markhöjder',
   'suggest-retaining': 'suggest retaining walls|steep ground|slope|föreslå stödmurar|stödmur|brant mark|slänt',
   'view:floor': '3d view|3d vy|tredimensionell',
   'view:plan': 'plan view|2d|planvy|ritning',
@@ -217,6 +219,7 @@ export function commandList(deps: CommandDeps): Command[] {
     });
   }
 
+  add('ground-heights', t('Tools'), t('Bring in heights from a file…'), () => bringInHeights(ed), { reason: noHouse || (!vp.site ? t('Go to the site first') : '') });
   add('suggest-retaining', t('Tools'), t('Suggest retaining walls'), () => suggestRetaining(ed), {
     reason: noHouse || (!vp.site ? t('Go to the site first') : !hasTerrain(ed) ? t('Only on the site, where there is terrain') : '') });
 

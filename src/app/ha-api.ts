@@ -15,6 +15,8 @@
 //   GET  /api/ha/history?entities=a.b,c.d&start=&end=          on-demand state history (bounded)
 //   GET  /api/ha/statistics?ids=a.b&start=&end=&period=hour    on-demand long-term statistics (bounded)
 //   GET  /api/ha/why?house=&entity=a.b&at=   why an entity's last few changes came about (src/ha/why.ts, #284): reads only, nothing kept
+//   GET  /api/ha/wishes?house=        the to-do lists and the open items of the one chosen for this house (#396): get_states
+//                                     and todo.get_items of that list, nothing else. POST {house, list} remembers the choice.
 //   GET  /api/ha/links?house=         {snapshot, known}: the snapshot and who the house's linked entities were when last seen (src/ha/house-links.ts, #289)
 //   POST /api/ha/settings {url, token?} saves ~/.config/home-studio/ha.json (0600; no token keeps the saved one)
 // Same-origin requests from localhost only. Read only towards Home Assistant (see src/ha/client.ts), except the
@@ -33,6 +35,9 @@ import {
 import { readWhy } from '../ha/why.ts';
 import { remember, type Known } from '../ha/house-links.ts';
 import { readKnown, writeKnown } from '../io/known-entities.ts';
+import { todoNotes, type Note } from '../core/notes.ts';
+import { getTodoItems, TodoError } from '../ha/todo.ts';
+import { isTodoEntity, readWishList, writeWishList } from '../io/wish-list.ts';
 
 const LOCAL = /^(localhost|127\.0\.0\.1|\[::1\])(:\d+)?$/;
 const MAX_BODY = 16 * 1024;
@@ -81,6 +86,18 @@ export interface HaApiOptions extends HaConfigOptions {
   snapshot?: Partial<Omit<SnapshotSourceOptions, 'config'>>;
 }
 const MAX_LIVE_PAGES = 8;
+
+export interface HaWishes {
+  problem?: 'not-configured' | 'unreachable' | 'auth';
+  lists?: { id: string; name: string }[];
+  list?: string | null;                       // the chosen list, when Home Assistant has it
+  gone?: string;                              // the chosen list, when it no longer does
+  notes?: Pick<Note, 'uid' | 'summary' | 'meta' | 'replies'>[];
+}
+const cut = (s: unknown) => String(s ?? '').slice(0, 4000);
+/** What the page gets of an item: its words and where it is, nothing else of what Home Assistant keeps. */
+const listedNote = (n: Note) => ({ uid: cut(n.uid), summary: cut(n.summary), replies: n.replies.slice(0, 50).map(cut),
+  meta: Object.fromEntries(['el', 'floor', 'room', 'at'].filter((k) => Object.hasOwn(n.meta, k)).map((k) => [k, cut(n.meta[k])])) });
 
 export function createHaApi(opts: HaApiOptions = {}) {
   let conn: HaConnection | null = null, connKey = '';
@@ -273,6 +290,39 @@ export function createHaApi(opts: HaApiOptions = {}) {
     return fail(500, 'Home Assistant request failed');
   }
 
+  /** The wishes in a Home Assistant to-do list (#396), read only. A problem is an ordinary answer (200): a house without
+   *  Home Assistant is not an error, and nothing Home Assistant said is passed on. */
+  async function wishes(req: Request, url: URL): Promise<Response> {
+    const body = req.method === 'POST' ? await readJson(req) : null;
+    const house = String((body ? body.house : url.searchParams.get('house')) ?? '').slice(0, 80);
+    const dir = house ? opts.houseDir?.(house) : undefined;
+    if (!dir) return fail(404, `house '${house}' is not open on this server`, 'no-house');
+    const config = configDir(opts);
+    if (body) {
+      if (body.list !== '' && !isTodoEntity(body.list)) return fail(400, 'name a to-do list, e.g. todo.house, or none', 'invalid');
+      writeWishList(config, dir, body.list || null);
+    }
+    const answer = (a: HaWishes) => json(a);
+    const cfg = loadConfig(opts);
+    if (!cfg) return answer({ problem: 'not-configured' });
+    const c = new HaConnection(cfg.url, cfg.token);
+    try {
+      await c.connect({ timeoutMs: opts.timeoutMs });
+      const states: any[] = (await c.request('get_states', {}, opts.timeoutMs)) ?? [];
+      const lists = states.filter((s) => isTodoEntity(s?.entity_id))
+        .map((s) => ({ id: s.entity_id as string, name: cut(s.attributes?.friendly_name ?? s.entity_id) }))
+        .sort((a, b) => a.name.localeCompare(b.name));
+      const chosen = readWishList(config, dir);
+      if (!chosen) return answer({ lists, list: null, notes: [] });
+      if (!lists.some((l) => l.id === chosen)) return answer({ lists, list: null, gone: chosen, notes: [] });
+      const items = await getTodoItems(cfg, chosen, { timeoutMs: opts.timeoutMs ?? 10000 });
+      return answer({ lists, list: chosen, notes: todoNotes(items).slice(0, 200).map(listedNote) });
+    } catch (e) {
+      if (!(e instanceof HaError || e instanceof TodoError)) throw e;
+      return answer({ problem: e.code === 'auth' ? 'auth' : 'unreachable' });
+    } finally { c.close(); }
+  }
+
   /** GET /api/ha/location (#406): where HA's configuration says the home is. Read when asked, over its own
    *  connection; never cached, logged or put in an error. */
   async function location(): Promise<Response> {
@@ -310,6 +360,7 @@ export function createHaApi(opts: HaApiOptions = {}) {
     try {
       if (rest === 'status' && req.method === 'GET') return json(status());
       if (rest === 'location' && req.method === 'GET') return await location();
+      if (rest === 'wishes' && (req.method === 'GET' || req.method === 'POST')) return await wishes(req, url);
       if (rest === 'instance' && req.method === 'GET') return await instanceInfo();
       if (rest === 'control' || rest.startsWith('control/')) return await controlRoute(req, url, rest.slice('control'.length).replace(/^\//, ''));
       if (rest === 'live' && req.method === 'GET') return live(req, url, server);
@@ -338,7 +389,7 @@ export function createHaApi(opts: HaApiOptions = {}) {
         lastError = null;
         return json(status());
       }
-      return ['status', 'location', 'instance', 'entities', 'refresh', 'test', 'settings', 'live', 'snapshot', 'links', 'capabilities', 'history', 'statistics', 'why'].includes(rest) ? fail(405, 'method not allowed') : fail(404, 'not found');
+      return ['status', 'location', 'instance', 'wishes', 'entities', 'refresh', 'test', 'settings', 'live', 'snapshot', 'links', 'capabilities', 'history', 'statistics', 'why'].includes(rest) ? fail(405, 'method not allowed') : fail(404, 'not found');
     } catch (e) {
       let token: string | undefined;
       try { token = loadConfig(opts)?.token; } catch { /* invalid config: no token to hide */ }

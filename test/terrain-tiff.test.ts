@@ -3,7 +3,7 @@ import { mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { deflateSync } from 'node:zlib';
-import { readGeoTiff } from '../src/cli/terrain-tiff.ts';
+import { readGeoTiff } from '../src/io/terrain-tiff.ts';
 
 type Options = { tiled?: boolean; model?: number; unit?: number; projection?: number; raster?: number; shortBlock?: boolean; predictor?: boolean; complete?: boolean };
 function tiff({ tiled = false, model = 1, unit, projection = 3006, raster = 1, shortBlock = false, predictor = false, complete = false }: Options = {}) {
@@ -84,33 +84,33 @@ function tiff({ tiled = false, model = 1, unit, projection = 3006, raster = 1, s
   return file.slice(0, 2048 + encoded.length);
 }
 
-test('reads signed strips with area pixel centres and NODATA', () => {
-  const { values, ...grid } = readGeoTiff(tiff());
+test('reads signed strips with area pixel centres and NODATA', async () => {
+  const { values, ...grid } = await readGeoTiff(tiff());
   expect(grid).toEqual({ width: 2, height: 2, west: 101, north: 198, dx: 2, dy: 4 });
   expect([...values]).toEqual([10, -5, NaN, 14]);
 });
 
-test('reads deflated big-endian float tiles with point registration and ignores padding', () => {
-  const { values, ...grid } = readGeoTiff(tiff({ tiled: true, raster: 2, projection: 32767, unit: 9001 }));
+test('reads deflated big-endian float tiles with point registration and ignores padding', async () => {
+  const { values, ...grid } = await readGeoTiff(tiff({ tiled: true, raster: 2, projection: 32767, unit: 9001 }));
   expect(grid).toEqual({ width: 2, height: 2, west: 100, north: 200, dx: 2, dy: 4 });
   expect([...values]).toEqual([10, -5, NaN, 14]);
 });
 
-test('rejects geographic and nonmetric files', () => {
+test('rejects geographic and nonmetric files', async () => {
   for (const options of [{ model: 2 }, { unit: 9003 }, { projection: 2263 }]) {
-    expect(() => readGeoTiff(tiff(options))).toThrow('projected CRS with metre units');
+    await expect(readGeoTiff(tiff(options))).rejects.toThrow('projected CRS with metre units');
   }
 });
 
-test('rejects malformed or truncated image blocks', () => {
-  expect(() => readGeoTiff(tiff().slice(0, -1))).toThrow('truncated TIFF');
-  expect(() => readGeoTiff(tiff({ shortBlock: true }))).toThrow('unexpected strip or tile byte count');
-  expect(() => readGeoTiff(tiff({ tiled: true, shortBlock: true }))).toThrow('invalid Deflate block');
+test('rejects malformed or truncated image blocks', async () => {
+  await expect(readGeoTiff(tiff().slice(0, -1))).rejects.toThrow('truncated TIFF');
+  await expect(readGeoTiff(tiff({ shortBlock: true }))).rejects.toThrow('unexpected strip or tile byte count');
+  await expect(readGeoTiff(tiff({ tiled: true, shortBlock: true }))).rejects.toThrow('invalid Deflate block');
 });
 
-test('reverses horizontal and floating-point predictors', () => {
+test('reverses horizontal and floating-point predictors', async () => {
   for (const tiled of [false, true]) {
-    expect([...readGeoTiff(tiff({ tiled, predictor: true })).values]).toEqual([10, -5, NaN, 14]);
+    expect([...(await readGeoTiff(tiff({ tiled, predictor: true }))).values]).toEqual([10, -5, NaN, 14]);
   }
 });
 

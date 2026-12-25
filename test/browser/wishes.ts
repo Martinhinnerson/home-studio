@@ -1,12 +1,14 @@
 // Browser check of the Wishes list (#396): bun test/browser/wishes.ts (installed Chrome or CHROME_PATH).
 // A made-up register beside a copy of the small villa: the open wishes show what they are about, a click selects the
 // thing on the plan (or says it is gone); reply, done and undo write the file; a change made meanwhile is not written
-// over; a wish is added for the selected room; Swedish, dark, on a phone.
+// over; a wish is added for the selected room; Swedish, dark, on a phone. A to-do list of the fake Home Assistant: asked
+// for only with the section open, picked, listed beside the file's wishes and shown on the plan, only todo.get_items.
 import { strict as assert } from 'node:assert';
 import { cpSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
-import { chromium, serveEditor } from './guard.ts';
+import { chromium, serveEditor, track } from './guard.ts';
+import { FAKE_TOKEN, startFakeHa } from '../ha-fake.ts';
 
 const dir = mkdtempSync(join(tmpdir(), 'wishes-browser-')), file = join(dir, 'register.json');
 cpSync(join(import.meta.dir, '../../examples/small-villa/house.yaml'), join(dir, 'house.yaml'));
@@ -21,6 +23,11 @@ const read = () => JSON.parse(readFileSync(file, 'utf8'));
 const shots = process.env.SHOTS;
 if (shots) mkdirSync(shots, { recursive: true });
 
+const item = (uid: string, summary: string, description?: string) => ({ uid, summary, status: 'needs_action', ...(description ? { description } : {}) });
+const fake = track(startFakeHa(FAKE_TOKEN, { todo: { 'todo.house': { name: 'House wishes', items: [
+  item('u1', 'Black handle on the front door', 'el=door:front-door floor=ground at=1,1,1\nAgent: brass or black?'),
+  item('u2', 'More hooks <img src=x onerror="window.__bad=2">'),
+] } } }));
 const server = serveEditor(() => new Map([['villa', dir]]), 0, true, join(dir, 'tasks'));
 const errors: string[] = [];
 const browser = await chromium.launch({
@@ -30,12 +37,18 @@ const browser = await chromium.launch({
 try {
   const page = await (await browser.newContext({ viewport: { width: 1280, height: 800 } })).newPage();
   // 409: the stale change below; 503: the panel asking a server without Home Assistant for entities
+  const asked: string[] = [], sent: string[] = [];
+  page.on('request', (r) => { if (r.url().includes('/api/ha/wishes')) asked.push(r.method()); });
+  page.on('response', (r) => { if (r.url().includes('/api/ha/')) void r.text().then((x) => sent.push(x), () => {}); });
   page.on('pageerror', e => errors.push(e.message));
   page.on('console', m => { if (m.type() === 'error' && !/409|503/.test(m.text())) errors.push(m.text()); });
   await page.goto(`${server.url}?example=villa&view=plan`);
   await page.waitForFunction(() => (window as any).studio?.ed.ready);
   await page.click('#tasks-button');
+  await page.waitForSelector('.wishes summary:text("Wishes (4)")');
+  assert.deepEqual(asked, [], 'Home Assistant is not asked while the section is closed');
   await page.click('.wishes summary');
+  await page.waitForSelector('.wish-ha-said:text("Home Assistant is not set up")');
   await page.waitForSelector('.wish');
   const rows = page.locator('.wish'), row = (text: string) => rows.filter({ hasText: text });
   const selection = () => page.evaluate(() => { const s = (window as any).studio.ed.selection; return s ? [s.kind, s.src ?? s.uid ?? `${s.wall}#${s.index}`] : null; });
@@ -97,6 +110,42 @@ try {
   await page.click('#menu-wishes');
   await page.waitForSelector('#tasks-drawer:not(.hidden) .wishes[open] .wish');
 
+  // a to-do list of Home Assistant: picked, listed with the others, shown on the plan, read only
+  process.env.HA_URL = fake.url; process.env.HA_TOKEN = FAKE_TOKEN;          // the fake on this computer
+  await page.evaluate(() => window.dispatchEvent(new Event('focus')));
+  await page.waitForSelector('#wish-list-pick');
+  await page.waitForSelector('#wish-list-pick option[value="todo.house"]', { state: 'attached' });
+  assert.equal(fake.rest.length, 0);
+  await page.focus('#wish-list-pick');
+  await page.selectOption('#wish-list-pick', 'todo.house');
+  await page.waitForSelector('.wish-from-ha');
+  assert.equal(await page.textContent('.wishes summary'), 'Wishes (7)');
+  assert.match(await row('Black handle').textContent() ?? '', /Front door · Ground floor · From Home Assistant.*Agent: brass or black\?/);
+  assert.match(await row('More hooks').textContent() ?? '', /No place given · From Home Assistant/);
+  assert.equal(await page.locator('.wish-from-ha .wish-actions').count(), 0, 'nothing to tick off or answer here');
+  assert.equal(await page.evaluate(() => (window as any).__bad), undefined);
+  assert.match(await page.textContent('.wish-ha-said') ?? '', /Answer and tick off those from Home Assistant there/);
+  await page.evaluate(() => (window as any).studio.ed.select(null));
+  await row('Black handle').locator('.wish-what').focus();
+  await page.keyboard.press('Enter');
+  assert.deepEqual(await selection(), ['opening', 'ground.walls[4]#0']);
+  await row('More hooks').locator('.wish-what').click();
+  assert.match(await page.textContent('.wish-message') ?? '', /no place in the house/);
+  if (shots) await page.screenshot({ path: join(shots, 'wishes-ha-desktop.png') });
+  assert.ok(fake.rest.length && fake.rest.every((r) => r.path === '/api/services/todo/get_items?return_response' && r.body.entity_id === 'todo.house'));
+  assert.deepEqual(fake.calls, []);
+  assert.ok(!(sent.join('') + await page.content()).includes(FAKE_TOKEN), 'the token stays on the server');
+  delete fake.todo['todo.house'];
+  await page.evaluate(() => window.dispatchEvent(new Event('focus')));
+  await page.waitForSelector('.wish-ha-said:text("Home Assistant has no to-do list.")');
+  assert.equal(await page.locator('.wish-from-ha').count(), 0);
+  fake.todo['todo.other'] = { name: 'Other', items: [] };
+  await page.evaluate(() => window.dispatchEvent(new Event('focus')));
+  await page.waitForSelector('.wish-ha-said:text("todo.house is no longer in Home Assistant")');
+  fake.todo['todo.house'] = { name: 'House wishes', items: [item('u1', 'Black handle on the front door', 'el=door:front-door')] };
+  await page.evaluate(() => window.dispatchEvent(new Event('focus')));
+  await page.waitForSelector('.wish-from-ha');
+
   // Swedish, dark, on a phone: nothing wider than the drawer, and a click closes it to show the thing
   await page.evaluate(() => { localStorage.setItem('home-studio:language', 'sv'); localStorage.setItem('home-studio:theme', 'dark'); });
   await page.setViewportSize({ width: 390, height: 780 });
@@ -105,7 +154,11 @@ try {
   await page.waitForSelector('#tasks-drawer:not(.hidden)', { state: 'attached' }).catch(() => {});
   if (!await page.locator('#tasks-drawer:not(.hidden)').count()) await page.evaluate(() => (document.getElementById('tasks-button') as HTMLButtonElement).click());
   await page.waitForSelector('.wishes[open] .wish');
-  assert.match(await page.textContent('.wishes summary') ?? '', /Önskemål \(5\)/);
+  await page.waitForSelector('.wish-from-ha:has-text("Från Home Assistant")');
+  assert.match(await page.textContent('.wishes summary') ?? '', /Önskemål \(6\)/);
+  await page.locator('#wish-list-pick').scrollIntoViewIfNeeded();
+  if (shots) await page.screenshot({ path: join(shots, 'wishes-ha-phone-sv-dark.png') });
+  await row('glass strip').scrollIntoViewIfNeeded();
   assert.equal(await page.evaluate(() => { const d = document.getElementById('tasks-drawer')!; return d.scrollWidth <= d.clientWidth; }), true);
   if (shots) await page.screenshot({ path: join(shots, 'wishes-phone-sv-dark.png') });
   await row('glass strip').locator('.wish-what').click();
@@ -116,5 +169,6 @@ try {
 } finally {
   await browser.close();
   server.stop(true);
+  fake.stop();
   rmSync(dir, { recursive: true, force: true });
 }

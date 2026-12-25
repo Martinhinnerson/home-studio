@@ -272,6 +272,7 @@ function apply(doc: HouseDocument, list: List, i: number, c: TerrainCommand, len
     z = r.metres;
   } else z = len(v, 'z', true);
   const h = r3(z - grade);
+  if (h !== cur.h && cur.source !== undefined) doc.remove(['site', 'terrain', list, i, 'source']);   // the person's own from now on
   doc.set(['site', 'terrain', list, i, 'h'], h);
   return { change: { ...report(doc, list, i, 'z'), z: r3(grade + h) }, target: { kind: KIND[list], i } };
 }
@@ -293,7 +294,10 @@ export function terrainCommand(doc: HouseDocument, c: TerrainCommand, aliases: A
     case 'set': {
       const i = at(doc, list, c[m[1]], aliases);
       if (!fields.some((k) => k !== 'id' && c[k] !== undefined)) fail(`give a field to set: ${fields.filter((k) => k !== 'id').join(', ')}`, m[1]);
-      write(doc, list, i, entryOf(c, listOf(doc.raw(), list)[i], list, len), false);
+      const cur = listOf(doc.raw(), list)[i], entry = entryOf(c, cur, list, len);
+      // an imported height that is changed by hand is the person's own: the next file leaves it (#385)
+      if (c.source === undefined && ['at', 'points', 'h', 'closed', 'flat'].some((k) => JSON.stringify(entry[k]) !== JSON.stringify(cur[k]))) delete entry.source;
+      write(doc, list, i, entry, false);
       return { change: report(doc, list, i, fields.find((k) => c[k] !== undefined)), target: { kind: KIND[list], i } };
     }
     default: {

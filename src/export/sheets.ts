@@ -6,7 +6,7 @@
 
 import type { House } from '../core/spec.ts';
 import type { SheetSpec, SheetViewSpec } from '../core/sheets.ts';
-import { SHEETS, drawingSvg, scaleLabel, textWidth, type DrawingScale, type Units } from './drawing.ts';
+import { SHEETS, drawingSvg, checkLine, scaleLabel, textWidth, type DrawingScale, type Units } from './drawing.ts';
 import { parseOverlay } from '../core/overlay.ts';
 import { presetOf, presetOptions } from './presets.ts';
 import { sectionSvg } from './section.ts';
@@ -27,7 +27,7 @@ export interface PlacedView {
 }
 export interface ComposedSheet { id: string; number: string; title: string; svg: string; views: PlacedView[]; problems: string[] }
 export interface SheetSetResult { pdf: Uint8Array; sheets: ComposedSheet[]; problems: string[] }
-export interface SheetOptions { date?: string; units?: Units; title?: string }
+export interface SheetOptions { date?: string; units?: Units; title?: string; check?: boolean }
 
 interface Drawn { svg: string; w: number; h: number; name: string; toSheet(a: number, b: number): Pt; preset?: string }
 
@@ -106,7 +106,7 @@ export function composeSheet(house: House, raw: unknown, spec: SheetSpec, o: She
   }
   const scales = [...new Set(views.map((v) => v.scale))];
   const P: Placement = { scale: scales[0] ?? 50, orientation: spec.orientation, W, H, x0: area.x0, y0: area.y0, x1: area.x1, y1: area.y1, k: 1000 / (scales[0] ?? 50) };
-  frame(S, P, { sheet: spec.size, title, subject: spec.title ?? `Sheet ${spec.number}`, date: o.date, units: o.units ?? 'mm', number: spec.number,
+  frame(S, P, { check: checkLine(o, house.language), sheet: spec.size, title, subject: spec.title ?? `Sheet ${spec.number}`, date: o.date, units: o.units ?? 'mm', number: spec.number,
     scaleText: scales.length === 1 ? `Scale ${scaleLabel(scales[0])}` : 'Scales as shown' });   // each view has its own scale bar
   const svg = svgDoc(P, spec.size, `${title} · ${spec.number} ${spec.title ?? ''}`.trim(), S.parts, ` data-sheet-number="${esc(spec.number)}"`);
   return { id: spec.id, number: spec.number, title: spec.title ?? `Sheet ${spec.number}`, svg, views, problems };

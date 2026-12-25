@@ -1,20 +1,26 @@
-import { inflateSync } from 'node:zlib';
+// Heights in a GeoTIFF (docs/terrain-plan.md, Import of elevation data): the same reader in the browser and on the
+// command line, so no node imports.
+import { HeightFileError, MAX_SAMPLES, type HeightFileProblem, type SurveyGrid } from './terrain-grid.ts';
 
-export type GeoTiffGrid = {
-  width: number;
-  height: number;
-  west: number;
-  north: number;
-  dx: number;
-  dy: number;
-  values: Float64Array;
-};
-
-const maxSamples = 4_000_000;
+const maxSamples = MAX_SAMPLES;
 const typeSize: Record<number, number> = { 2: 1, 3: 2, 4: 4, 12: 8 };
 
-function fail(reason: string): never {
-  throw new Error(`GeoTIFF: ${reason}`);
+function fail(reason: string, kind: HeightFileProblem = 'format'): never {
+  throw new HeightFileError(kind, `GeoTIFF: ${reason}`);
+}
+
+/** Inflates a zlib block, stopping as soon as more than `max` bytes come out. */
+async function inflate(data: Uint8Array, max: number): Promise<Uint8Array> {
+  const reader = new Blob([data as BlobPart]).stream().pipeThrough(new DecompressionStream('deflate')).getReader();
+  const out = new Uint8Array(max);
+  let n = 0;
+  for (;;) {
+    const { done, value } = await reader.read();
+    if (done) return out.subarray(0, n);
+    if (n + value.length > max) { await reader.cancel(); throw new Error('too long'); }
+    out.set(value, n);
+    n += value.length;
+  }
 }
 
 // With no explicit unit key, recognize common projected CRSs whose axes are in metres.
@@ -25,7 +31,10 @@ function knownMetricProjection(code: number): boolean {
     || (code >= 7850 && code <= 7859) || (code >= 3007 && code <= 3018);
 }
 
-export function readGeoTiff(bytes: Uint8Array): GeoTiffGrid {
+export const readGeoTiff = async (bytes: Uint8Array): Promise<SurveyGrid> => (await parseGeoTiff(bytes)).grid;
+
+/** The grid, and the EPSG number of its coordinate system when the file gives one. */
+export async function parseGeoTiff(bytes: Uint8Array): Promise<{ grid: SurveyGrid; epsg?: number }> {
   const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
   const marker = bytes[0];
   const little = marker === 73;
@@ -34,7 +43,7 @@ export function readGeoTiff(bytes: Uint8Array): GeoTiffGrid {
   const u32 = (at: number) => view.getUint32(at, little);
   if (u16(2) !== 42) fail('expected classic TIFF');
   function bounded(offset: number, length: number) {
-    if (!Number.isSafeInteger(length) || offset > bytes.length - length) fail('truncated TIFF data');
+    if (!Number.isSafeInteger(length) || offset > bytes.length - length) fail('truncated TIFF data', 'truncated');
   }
   const ifd = u32(4);
   if (ifd < 8) fail('invalid image directory offset');
@@ -69,7 +78,8 @@ export function readGeoTiff(bytes: Uint8Array): GeoTiffGrid {
   const scalar = (id: number, fallback = 0) => numbers(id, [3, 4], 1)[0] ?? fallback;
 
   const width = scalar(256), height = scalar(257);
-  if (!width || !height || width * height > maxSamples) fail(`grid exceeds ${maxSamples} samples or has invalid dimensions`);
+  if (width * height > maxSamples) fail(`grid exceeds ${maxSamples} samples`, 'size');
+  if (!width || !height) fail(`grid exceeds ${maxSamples} samples or has invalid dimensions`);
   if (scalar(277, 1) !== 1 || scalar(284, 1) !== 1) fail('expected one sample per pixel');
   if (scalar(274, 1) !== 1 || scalar(266, 1) !== 1) fail('unsupported TIFF orientation or fill order');
   const bits = scalar(258, 1), format = scalar(339, 1), sampleBytes = bits / 8;
@@ -77,7 +87,7 @@ export function readGeoTiff(bytes: Uint8Array): GeoTiffGrid {
     fail('unsupported integer or floating-point sample size');
   }
   const compression = scalar(259, 1), predictor = scalar(317, 1);
-  if (![1, 8, 32946].includes(compression)) fail('expected uncompressed or Deflate data');
+  if (![1, 8, 32946].includes(compression)) fail('expected uncompressed or Deflate data', 'compression');
   if (!(predictor === 1 || predictor === 2 && format !== 3 || predictor === 3 && format === 3)) {
     fail('unsupported predictor for sample format');
   }
@@ -99,9 +109,9 @@ export function readGeoTiff(bytes: Uint8Array): GeoTiffGrid {
   }
   const unit = key(3076), projection = key(3072), verticalUnit = key(4099);
   if (key(1024) !== 1 || (unit === undefined ? !knownMetricProjection(projection ?? 0) : unit !== 9001)) {
-    fail('expected a projected CRS with metre units');
+    fail('expected a projected CRS with metre units', key(1024) === 2 ? 'degrees' : 'units');
   }
-  if (verticalUnit !== undefined && verticalUnit !== 9001) fail('expected elevations in metres');
+  if (verticalUnit !== undefined && verticalUnit !== 9001) fail('expected elevations in metres', 'units');
   const raster = key(1025) ?? 1;
   if (raster !== 1 && raster !== 2) fail('unsupported raster pixel interpretation');
 
@@ -161,15 +171,15 @@ export function readGeoTiff(bytes: Uint8Array): GeoTiffGrid {
     let block = bytes.subarray(offset, offset + length);
     if (compression !== 1) {
       try {
-        block = inflateSync(block, { maxOutputLength: expected });
+        block = await inflate(block, expected);
       } catch {
-        fail('invalid Deflate block or decoded size');
+        fail('invalid Deflate block or decoded size', 'truncated');
       }
     }
     if (block.length !== expected) fail('unexpected strip or tile byte count');
     readBlock(block, { columns, rows: Math.min(blockRows, height - y), x, y, width, sampleBytes, format, predictor, little, noData, values });
   }
-  return { width, height, west, north, dx, dy, values };
+  return { grid: { width, height, west, north, dx, dy, values }, ...(projection && projection < 32767 ? { epsg: projection } : {}) };
 }
 
 type Block = {

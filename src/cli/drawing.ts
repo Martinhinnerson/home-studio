@@ -31,7 +31,8 @@ const HELP = `usage: home-studio drawing <house.yaml> --out FILE.svg|.png|.pdf|.
   --units mm|m|ft-in     the figures on the dimensions (default mm); ft-in also gives areas in ft²
   --overlay above:0.3    another level as a faint reference (above, below, floor id; :opacity)
   --levels               the title block also gives the floor's level and height
-  --note TEXT            a free line in the title block
+  --note TEXT            a free line in the title block; it replaces "Check measurements on site"
+  --no-check             leave out "Check measurements on site" (on by default, in the house's language)
   --date TEXT            the title block's date (default today)
   --electrical           the electrical plan: switches, outlets and other points with mounting heights (mm) and
                          circuit ids, lamps, switch -> lamp links, the fuse box and a circuits legend; by default
@@ -52,6 +53,7 @@ export async function runDrawing(argv: string[]) {
   for (let i = 0; i < argv.length; i++) {
     if (argv[i] === '--help' || argv[i] === '-h') return console.log(HELP);
     const a = argv[i], name = a.replace(/^--(no-)?/, '');
+    if (a === '--no-check' || a === '--check') { opt.check = a === '--check' ? 'on' : 'off'; continue; }
     if (a.startsWith('--') && DRAWING_LAYERS.includes(name as DrawingLayer)) {   // --furniture, --no-furniture, --furniture off
       const next = argv[i + 1], word = next && /^(on|off|true|false|yes|no)$/.test(next) ? argv[++i] : '';
       toggles.set(name as DrawingLayer, !a.startsWith('--no-') && !/^(off|false|no)$/.test(word));
@@ -82,7 +84,7 @@ export async function runDrawing(argv: string[]) {
   if (loaded.problems.length) { console.error(`${file}: ${problemText(loaded.problems)}`); process.exit(2); }
   const house = phaseHouse ?? loaded.house;
   const o: DrawingOptions = { floor: opt.floor, title: opt.title, phase: phaseOpt };
-  if (phase === 'existing' && !opt.note) opt.note = 'Existing';
+  if (phase === 'existing' && !opt.note) { opt.note = 'Existing'; opt.check ||= 'on'; }      // not the person's own note
   if (opt.sheet) o.sheet = opt.sheet.toUpperCase() as DrawingOptions['sheet'];
   if (opt.scale) { const sc = parseScale(opt.scale); if (!sc) { console.error(`--scale: ${[...SCALES, ...IMPERIAL_SCALES].map((x) => '1:' + x).join(', ')} or e.g. 1/4"=1'-0"`); process.exit(1); } o.scale = sc; }
   if (opt.orientation) {
@@ -117,6 +119,7 @@ export async function runDrawing(argv: string[]) {
   }
   if (opt.levels) o.levels = true;
   if (opt.note) o.note = opt.note;
+  if (opt.check) o.check = opt.check === 'on';
   if (opt.date) o.date = opt.date;
   if (dxf) {
     const x = (await import('../export/dxf.ts')).drawingDxf(house, { floor: o.floor, layers: o.layers, units: o.units, electrical: o.electrical });

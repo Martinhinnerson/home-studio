@@ -120,7 +120,14 @@ export interface FakeHa {
   stop(): void;
   /** The Home Studio integration's publish (#409), with `startFakeHa(token, { studio: true })`. */
   studio: FakeStudio;
+  /** Every REST call of a service (`/api/services/...`), refused ones included. */
+  rest: { path: string; body: any; authorized: boolean }[];
+  /** the to-do lists of `startFakeHa(token, { todo })`, by entity id; delete one to remove it from Home Assistant */
+  todo: Record<string, FakeTodo>;
 }
+
+/** A made-up to-do list: its name and items, as todo.get_items answers them. */
+export interface FakeTodo { name: string; items: { uid: string; summary: string; status: string; description?: string }[] }
 
 /** The integration's side (ha-house3d studio.py), in memory: versions, active.json, the draft and its revision. */
 export interface FakeStudio {
@@ -144,7 +151,7 @@ export interface FakeRecorder { answer(m: any): { result: unknown } | undefined;
 const STUDIO_FILES = ['house.glb', 'twin.json', 'building.json', 'house.yaml', 'sun.json', 'derived-entities.json'];
 const hex = async (b: Uint8Array) => new Bun.CryptoHasher('sha256').update(b).digest('hex');
 
-export function startFakeHa(token = FAKE_TOKEN, o: { live?: boolean; full?: boolean; deny?: string[]; studio?: boolean; recorder?: FakeRecorder } = {}): FakeHa {
+export function startFakeHa(token = FAKE_TOKEN, o: { live?: boolean; full?: boolean; deny?: string[]; studio?: boolean; recorder?: FakeRecorder; todo?: Record<string, FakeTodo> } = {}): FakeHa {
   const received: any[] = [];
   const studio: FakeStudio = { versions: new Map(), active: null, draft: { text: null, revision: 0 }, viewer: '1.8.0', fail: null, refuse: null, posts: [] };
   let clock = 0;
@@ -207,6 +214,16 @@ export function startFakeHa(token = FAKE_TOKEN, o: { live?: boolean; full?: bool
     const b = studio.active ? studio.versions.get(studio.active.version)?.files.get(name) : undefined;
     return b && name !== 'house.yaml' ? new Response(b as BodyInit) : new Response('not found', { status: 404 });
   }
+  const todo = structuredClone(o.todo ?? {}), rest: FakeHa['rest'] = [];
+  async function service(req: Request, path: string): Promise<Response> {
+    const authorized = req.headers.get('authorization') === `Bearer ${token}`;
+    const body: any = await req.json().catch(() => null);
+    rest.push({ path, body, authorized });
+    if (!authorized) return json({ message: '401: Unauthorized' }, 401);
+    const list = todo[body?.entity_id];
+    if (path !== '/api/services/todo/get_items?return_response' || !list) return json({ message: 'not found' }, 404);
+    return json({ changed_states: [], service_response: { [body.entity_id]: { items: list.items.filter((i) => !body.status || body.status.includes(i.status)) } } });
+  }
   let denied = new Set(o.deny ?? []);
   const registry = (o.full ? FULL_REGISTRY : REGISTRY).map((r) => ({ ...r }));
   const states: any[] = [...STATES, ...(o.live ? LIVE_STATES : []), ...(o.full ? FULL_STATES : [])].map((x) => ({ ...x, attributes: { ...x.attributes }, last_changed: '2026-12-21T10:00:00+00:00', last_updated: '2026-12-21T10:00:00+00:00' }));
@@ -220,6 +237,7 @@ export function startFakeHa(token = FAKE_TOKEN, o: { live?: boolean; full?: bool
     port: 0,
     fetch(req, srv) {
       const path = new URL(req.url).pathname;
+      if (req.method === 'POST' && path.startsWith('/api/services/')) return service(req, path + new URL(req.url).search);
       if (path === '/api/websocket' && srv.upgrade(req, { data: { authed: false } })) return undefined;
       if (o.studio && req.method === 'POST' && path === '/api/home_studio/publish') return studioPublish(req);
       if (o.studio && req.method === 'GET' && (path.startsWith('/home_studio_house/') || path.startsWith('/home_studio_card/'))) return studioGet(path);
@@ -246,7 +264,7 @@ export function startFakeHa(token = FAKE_TOKEN, o: { live?: boolean; full?: bool
         if (recorded) return ok(recorded.result);
         switch (m.type) {
           case 'ping': return void ws.send(JSON.stringify({ id: m.id, type: 'pong' }));
-          case 'get_states': return ok(states);
+          case 'get_states': return ok([...states, ...Object.entries(todo).map(([id, l]) => st(id, String(l.items.length), { friendly_name: l.name }))]);
           case 'config/area_registry/list': return ok(o.full ? FULL_AREAS : AREAS);
           case 'config/device_registry/list': return ok(o.full ? FULL_DEVICES : DEVICES);
           case 'config/entity_registry/list': return ok(registry);
@@ -325,6 +343,8 @@ export function startFakeHa(token = FAKE_TOKEN, o: { live?: boolean; full?: bool
   return {
     studio,
     calls,
+    rest,
+    todo,
     controlMode(m) { mode = m; },
     state(id) { return states.find((x) => x.entity_id === id); },
     url: `http://127.0.0.1:${server.port}`,

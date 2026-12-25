@@ -26,7 +26,7 @@ Status: **covered**, **partial**, **missing**, **dropped** (deliberately), **sta
 | 2 | `check` (`builder/home_studio_ha/spec.py`) | `check [--strict]` (`src/cli/main.ts`, `src/core/validate.ts`) | covered | Run, table below |
 | 3 | `schema/house.schema.json` | `schema/house.schema.json` | covered | Compared: no property exists only in the legacy schema; Studio adds terrain, roofs, features, build-up, format and more |
 | 4 | Stable object ids (`spec.py` `uids`) and element ids (`elements.py`) | `src/core/spec.ts`, `src/export/elements.ts`, `src/export/twin.ts` | covered | The identical builds in row 1; `elements.py` is imported by no legacy module |
-| 5 | `drawings`: A3 1:50 SVG sheets (`drawings/plans.py`) | `drawings --pdf` (`src/cli/drawings.ts`, `src/export/drawing-set.ts`), `drawing` for one sheet | covered (#352) | A3 1:50 by default, a floor that does not fit says why; the `sizes` layer puts inner room sizes on the sheet. The legacy "drawn from the model, check on site" line is not printed by default (the title block's `note` option can carry it) |
+| 5 | `drawings`: A3 1:50 SVG sheets (`drawings/plans.py`) | `drawings --pdf` (`src/cli/drawings.ts`, `src/export/drawing-set.ts`), `drawing` for one sheet | covered (#352) | A3 1:50 by default, a floor that does not fit says why; the `sizes` layer puts inner room sizes on the sheet. Every title block says "Check measurements on site" in the house's language, as the legacy sheets did; an own note replaces it, `--no-check` or the export dialogs' tick leaves it out (`test/drawing-check-line.test.ts`) |
 | 6 | `drawings`: `plans.pdf`, all floors in one file | `drawings <house> --pdf set.pdf` | covered (#352) | A page per floor, plus site, schedules, sections and electrical pages on request |
 | 7 | `drawings`: `measurements.csv` | `drawing --list x.csv` | covered | Run: same openings and rooms, plus bungalow's angled-wall window; Studio adds heights, one row per room instead of two |
 | 8 | 1.9 m headroom line and area (`plans.py` `headroom`) | `src/export/headroom.ts` | covered (ported) | Run on a synthetic loft: both say 13.7 m² |
@@ -34,7 +34,7 @@ Status: **covered**, **partial**, **missing**, **dropped** (deliberately), **sta
 | 10 | `measure`: phone page, sketch per floor, typed sizes and dragged walls (`measure/__init__.py`, `template.html`) | `measure start|next|record|apply` (`src/cli/measure.ts`, guided session in `<house>.measure.yaml`) | partial (#262) | A guided session on the CLI and in the editor; no phone page that works offline, no reader of legacy `measurements.json`. Follow-up of #262 |
 | 11 | Applying measurements to the house (`.claude/skills/home-studio-measure`) | `measure apply` | covered (#262) | Recorded values become one edit, marked confirmed |
 | 12 | `serve`: card page with register and measure APIs | the editor's server (`bun run dev`); `publish` for the card | partial | No stand-alone card page with a register API; the card runs in Home Assistant (R2, #271) |
-| 13 | House register: properties, links, notes, zones | `build --register` reads it (`src/build.ts`); `notes` answers its wishes (`src/cli/notes.ts`); the editor's Wishes list shows, answers and adds them (`src/app/wishes-panel.ts`) | partial | Wishes are worked through outside Home Assistant (#396); properties, links and zones are still only edited in the card |
+| 13 | House register: properties, links, notes, zones | `build --register` reads it (`src/build.ts`); `notes` answers its wishes (`src/cli/notes.ts`); the editor's Wishes list shows, answers and adds them, and lists a Home Assistant to-do list's items read only (`src/app/wishes-panel.ts`) | partial | Wishes are worked through outside Home Assistant (#396); properties, links and zones are still only edited in the card |
 | 14 | `notes list/done/ask` (`notes.py`) | `notes list|done|ask` (`src/cli/notes.ts`, `src/core/notes.ts`) | covered (#396) | `test/cli-notes.test.ts`: register wishes r1… keep unknown fields; a fake HA to-do list sees only `todo.get_items` and `todo.update_item`. `--shots` (a picture per note's camera) is not ported (rows 15-16) |
 | 15 | `preview`: the card on made-up states (`preview/preview.html`) | Render mode with simulated states (`src/app/render-mode.ts`, `src/app/render-sim.ts`) | partial | Read. Studio renders its draft, not the installed card with its weather and query keys |
 | 16 | `shots`: headless pictures with a query per shot | `preview --view iso` (`src/cli/preview.ts`): no states or weather | partial | Read, not run |
@@ -62,7 +62,7 @@ Status: **covered**, **partial**, **missing**, **dropped** (deliberately), **sta
 
 ### Drawings (row 5)
 
-Legacy has one fixed layout: A3 1:50, inner size under each room name, the list and a "drawn from the model, check on site" note on the sheet. Studio picks a scale that fits and offers layers, units, A4 and a site plan. With its margins the small-villa ground floor and both bungalow floors do not fit A3 at 1:50, so they come out 1:100. Studio's inner room sizes are in the CSV only. Neither trims walls under a sloping ceiling.
+Legacy has one fixed layout: A3 1:50, inner size under each room name, the list and a "drawn from the model, check on site" note on the sheet (Studio's title block says "Check measurements on site"). Studio picks a scale that fits and offers layers, units, A4 and a site plan. With its margins the small-villa ground floor and both bungalow floors do not fit A3 at 1:50, so they come out 1:100. Studio's inner room sizes are in the CSV only. Neither trims walls under a sloping ceiling.
 
 ## Gaps by user value, with proposed tasks
 
@@ -87,16 +87,15 @@ Core or CLI, not started:
 - **Device pictures** (row 19): fetch product pictures for HA devices into the Devices layer's folder and index.json,
   against fake data only. Or the owner drops the layer's pictures.
 - **Register properties, links and zones** outside the card (row 13), with the same keep-unknown-fields rule as `notes`.
-- **The "check on site" line** on drawing sets by default (row 5): the title block's `note` exists; the line is too
-  long beside the level text at the current title-block size.
 - **Defaults file** (row 18): low value now that project folders name the house.
 - **End-to-end guide trial** (row 21): an agent builds a small public example from a supplied plan image using only
   the guide.
 
 Editor (src/app, another session):
 - Wishes: the register's are in the editor (**Tasks → Wishes**, `test/notes-panel.test.ts`, `test/browser/wishes.ts`).
-  Not there: a Home Assistant to-do list's wishes (no read route; `notes --todo` or Home Assistant), and a house opened
-  from a file or folder rather than served.
+  A Home Assistant to-do list's wishes are listed there too, read only (`GET /api/ha/wishes`, `test/wishes-todo.test.ts`);
+  answering them is done in Home Assistant or with `notes --todo`. Not there: a house opened from a file or folder
+  rather than served.
 - **Measure** offline phone page (row 10, #262's follow-up) and **publish** UI (row 17, #245's follow-up).
 
 ## Retirement gates

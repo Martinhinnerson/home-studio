@@ -20,6 +20,9 @@ export interface DrawingSetOptions {
   raw?: unknown;             // the document's raw data (the schedules need it)
   date?: string;
   title?: string;
+  /** The title blocks' own line, and the check-on-site line (drawing.ts, checkLine). */
+  note?: string;
+  check?: boolean;
   units?: Units;
   /** Also a demolition and a proposed page for each floor the renovation touches (#231), after the floor pages. */
   renovation?: Renovation;
@@ -81,6 +84,7 @@ export function drawingSet(house: House, o: DrawingSetOptions = {}): DrawingSet 
   const elecLook = presetOptions('electrical');
   const date = o.date ?? new Date().toISOString().slice(0, 10);
   const svgs: string[] = [], pages: SetPage[] = [];
+  const words = { note: o.note, check: o.check };
   type Page = { id: string; kind: SetPage['kind']; house: House; phase?: { view: 'demolition' | 'proposed'; marks: PhaseMarks } };
   const ids: Page[] = house.floors.map((f) => ({ id: f.id, kind: 'floor' as const, house }));
   const wired = house.floors.some((f) => f.electrical?.length) || !!house.circuits?.length;
@@ -97,7 +101,7 @@ export function drawingSet(house: House, o: DrawingSetOptions = {}): DrawingSet 
   for (const { id, kind, house: h, phase } of ids) {
     const elec = kind === 'electrical';
     const siteLayers = (): DrawingLayer[] => { const b = [...(o.preset ? presetOptions(o.preset).layers! : o.layers ? presetOptions('drawing').layers! : [...DEFAULT_LAYERS, 'sizes'] as DrawingLayer[]), 'parcel' as DrawingLayer]; return o.layers ? overrideLayers(b, o.layers) : b; };
-    const base = { ...(elec ? elecLook : kind === 'site' ? { ...look, layers: siteLayers() } : look), floor: id, sheet: paper, title: o.title, date, units: o.units, levels: kind !== 'site', phase, electrical: elec || (kind !== 'site' && !!(look as { electrical?: boolean }).electrical) };
+    const base = { ...words, ...(elec ? elecLook : kind === 'site' ? { ...look, layers: siteLayers() } : look), floor: id, sheet: paper, title: o.title, date, units: o.units, levels: kind !== 'site', phase, electrical: elec || (kind !== 'site' && !!(look as { electrical?: boolean }).electrical) };
     let reason: string | undefined, d;
     try { d = drawingSvg(h, { ...base, scale: want }); }
     catch (e) {
@@ -113,7 +117,7 @@ export function drawingSet(house: House, o: DrawingSetOptions = {}): DrawingSet 
       try { return { d: draw(want) }; }
       catch (e) { if (!(e instanceof DrawingFitError)) throw e; const d = draw(); return { d, reason: `${e.message}. Drawn at 1:${d.scale}.` }; }
     };
-    const base = { sheet: paper, title: o.title, date, units: o.units };
+    const base = { ...words, sheet: paper, title: o.title, date, units: o.units };
     for (const cut of house.sections ?? []) {
       const { d, reason } = fitted((scale) => sectionSvg(house, cut, { ...base, scale }));
       svgs.push(d.svg); pages.push({ kind: 'section', name: d.name, scale: d.scale, ...(reason ? { reason } : {}) });
