@@ -47,6 +47,18 @@ const NOT_A_REF = new Set(['type', 'kind', 'style', 'shape', 'role', 'pattern', 
 /** Every place that names material `id` as a material. */
 export const materialRefs = (raw: any, id: string) => materialUses(raw, id).filter((p) => !NOT_A_REF.has(String(p[p.length - 1])));
 
+/** Every string the house names in a place a material can be: the ids in use, among other values. */
+export function usedMaterialIds(raw: any): Set<string> {
+  const out = new Set<string>();
+  const walk = (v: unknown, key: string) => {
+    if (typeof v === 'string') { if (!NOT_A_REF.has(key) && !['name', 'id', 'uid', 'key', 'entity', 'label', 'area', 'src', 'text'].includes(key)) out.add(v); return; }
+    if (Array.isArray(v)) v.forEach((x) => walk(x, key));
+    else if (isObj(v)) for (const [k, x] of Object.entries(v)) if (!(v === raw && (k === 'materials' || k === 'models' || k === 'material_favourites'))) walk(x, k);
+  };
+  walk(raw, '');
+  return out;
+}
+
 /** The house's favourite material ids (`material_favourites:`), in order. */
 export const favourites = (raw: any): string[] => (Array.isArray(raw?.material_favourites) ? raw.material_favourites.filter((x: unknown) => typeof x === 'string') : []);
 

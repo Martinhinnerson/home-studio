@@ -69,13 +69,13 @@ export function commandSection(source: CommandSource, query: string, only: boole
     return h('div', { class: 'cmd-item' }, main, pin);
   };
   const section = (title: string, items: HTMLElement[]) => {
-    if (items.length) nodes.push(h('section', { class: 'cmd-list', 'aria-label': title }, h('h4', {}, title), ...items));
+    if (items.length) nodes.push(h('section', { class: 'cmd-list', role: 'group', 'aria-label': title }, h('h4', {}, title), ...items));
   };
 
   if (query) {
     const hits = rank(query, list, only);
     const shown = only ? hits : hits.slice(0, MIXED);
-    section(t('Commands'), shown.map((x) => row(x.item, x.strong)));
+    section(t('Actions'), shown.map((x) => row(x.item, x.strong)));
     if (hits.length > shown.length) nodes.push(h('p', { class: 'find-note' }, t('{n} more commands: start with > to see them all.', { n: hits.length - shown.length })));
     return { nodes, count };
   }

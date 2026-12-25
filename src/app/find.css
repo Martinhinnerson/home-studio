@@ -32,6 +32,11 @@
 /* the magnifier joined the top bar: on a narrow phone the buttons close up so Settings stays on screen */
 @media (max-width: 430px) { #toolbar { gap: 1px; } #toolbar .icon-btn { padding-inline: 5px; } }
 
+/* #331: the things of the house, by kind */
+.find-list h4 { margin: 8px 0 0; color: var(--muted); font-size: 12px; font-weight: 600; }
+.find-row { flex-wrap: wrap; }
+#find-out [data-enter] { box-shadow: inset 3px 0 0 var(--btn-on); }
+
 /* #217: the commands in the same box */
 .cmd-list { display: grid; gap: 4px; margin-bottom: 8px; }
 .cmd-list h4 { margin: 4px 0 0; color: var(--muted); font-size: 12px; font-weight: 600; }

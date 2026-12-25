@@ -26,16 +26,23 @@ function gaps(token: string, word: string): number {
   return skipped;
 }
 
+/** How well one typed word fits one word of a name; 0: not at all. */
+export function wordScore(token: string, w: string): number {
+  if (w.startsWith(token)) return 100 + (w === token ? 10 : 0);
+  if (token.length >= 3 && w.includes(token)) return 40;
+  if (token.length >= 2 && w[0] === token[0]) {
+    const g = gaps(token, w);                              // letters left out within one word
+    if (g >= 0 && g <= token.length) return 30 - g;
+  }
+  return 0;
+}
+
 /** How well one typed word fits a name's words; 0: not at all. `loose` also takes letters spread over several words. */
 function tokenScore(token: string, words: string[], loose: boolean): number {
   let best = 0;
   words.forEach((w, i) => {
-    if (w.startsWith(token)) best = Math.max(best, 100 + (w === token ? 10 : 0) + (i === 0 ? 10 : 0));
-    else if (token.length >= 3 && w.includes(token)) best = Math.max(best, 40);
-    else if (token.length >= 2 && w[0] === token[0]) {
-      const g = gaps(token, w);                              // letters left out within one word
-      if (g >= 0 && g <= token.length) best = Math.max(best, 30 - g);
-    }
+    const s = wordScore(token, w);
+    best = Math.max(best, i === 0 && s >= 100 ? s + 10 : s);
   });
   if (best || token.length < 2) return best;
   const initials = words.map((w) => w[0]).join('');

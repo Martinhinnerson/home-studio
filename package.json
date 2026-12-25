@@ -41,6 +41,7 @@
     "test:menu-preview": "bun test/browser/menu-preview.ts",
     "test:size-labels": "bun test/browser/size-labels.ts",
     "test:commands": "bun test/browser/commands.ts",
+    "test:house-search": "bun test/browser/house-search.ts",
     "test:custom-keys": "bun test/browser/custom-keys.ts",
     "test:find": "bun test/browser/find.ts",
     "test:fits": "bun test/browser/fits.ts",

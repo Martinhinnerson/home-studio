@@ -131,6 +131,8 @@ export class ObjectStates {
     this.isolated = true;
     this.refresh(raw);
   }
+  /** One hidden thing again (the search's choice, #331). */
+  show(raw: any, path: Path): void { this.hiddenMarks.delete(path); this.refresh(raw); }
   showAll(): void { this.hiddenMarks = new Marks(); this.isolated = false; this.refresh(this.raw); }
 
   /** Hide `paths` for an isolated room, on top of what is hidden already. Hides made while it lasts are dropped by

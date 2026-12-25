@@ -6,13 +6,16 @@ import { houseElements, snapshotStates, type Element, type Filter } from '../cor
 import { elementRef } from './collection-data.ts';
 import type { Editor, Selection } from './editor.ts';
 import { haEntities } from './ha-data.ts';
+import type { Entry } from './house-search.ts';
+import { exitRoom } from './room-view.ts';
 import { byRef } from './selection-actions.ts';
 import { refOf } from './selection-set.ts';
 import { docHouse } from './tool-roof.ts';
 import { t, tn } from './i18n.ts';
 
-/** What main.ts does for Find: show a floor ('site': the garden) and take a tool. */
-export interface FindHooks { goTo: (floor: string) => void; shownFloor: () => string | undefined; setTool: (name: string) => void }
+/** What main.ts does for Find: show a floor ('site': the garden, 'roof') and take a tool; switch on the plan layer of a
+ *  selection (returns what to say, or ''); list where a material is used. */
+export interface FindHooks { goTo: (floor: string) => void; shownFloor: () => string | undefined; setTool: (name: string) => void; reveal: (s: Selection) => string; material: (id: string) => void }
 export let hooks: FindHooks;
 export const setHooks = (h: FindHooks): void => { hooks = h; };
 
@@ -42,7 +45,7 @@ const KIND: Record<string, string> = { window: t('Window'), door: t('Door'), ope
 export function elementName(ed: Editor, e: { id: string; kind: string; name: string }): string {
   const item = ed.doc?.findItem(e.id)?.item as { name?: string; type?: string; kind?: string } | undefined;
   if (item) return String(item.name ?? (e.kind === 'lamp' ? KIND.lamp : String(item.kind ?? item.type ?? e.id).replace(/_/g, ' ')));
-  return e.name === e.id ? KIND[e.kind] ?? e.id : e.name;
+  return e.name === e.id || /^[a-z_]+\.[a-z0-9_]+$/.test(e.name) ? KIND[e.kind] ?? e.id : e.name;   // never an entity
 }
 /** "Kitchen · Ground floor" */
 export const placeOf = (ed: Editor, els: Element[], e: { id: string; floor: string; room?: string }): string =>
@@ -78,6 +81,36 @@ export function showOne(ed: Editor, e: Element): void {
   take(ed, [sel]);
   const z = ed.vp.floorZ(), [x, y] = e.at;
   ed.vp.frame(new Box3(new Vector3(x - 3, y - 3, z), new Vector3(x + 3, y + 3, z + 1)));
+}
+
+/** Hidden itself, or with the wall it is on. */
+export const hiddenRef = (ed: Editor, ref: string | undefined): boolean => ed.states.hides(ref) || ed.states.hides(ref?.replace(/\.(openings|electrical)\[\d+\]$/, ''));
+
+/** A search result: show its level, make it visible, select it and frame it. The house is not edited. */
+export function showEntry(ed: Editor, e: Entry): void {
+  if (e.material) return hooks.material(e.material);
+  if (!e.level || !e.ref) return;
+  hooks.goTo(e.level);
+  const sel = byRef(ed, e.ref);
+  if (!sel) return ed.toast(t('That cannot be selected on screen.'));
+  const said: string[] = [];
+  const hidden = () => hiddenRef(ed, e.ref);
+  if (hidden() && ed.states.room) { exitRoom(ed); said.push(t('The whole house is shown again.')); }
+  if (hidden()) {
+    ed.states.show(ed.raw, sel.path[4] ? sel.path.slice(0, 4) : sel.path);
+    ed.rebuild();
+    said.push(t('It was hidden and is shown again.'));
+  }
+  take(ed, [sel]);
+  said.push(hooks.reveal(sel));
+  if (e.box) {
+    // some of the house around it, more for something large
+    const [x0, y0, x1, y1] = e.box, x = (x0 + x1) / 2, y = (y0 + y1) / 2, hx = Math.max(3, (x1 - x0) / 2 + 0.6), hy = Math.max(3, (y1 - y0) / 2 + 0.6);
+    const z = ed.vp.floorZ();
+    ed.vp.frame(new Box3(new Vector3(x - hx, y - hy, z), new Vector3(x + hx, y + hy, z + (e.level === 'roof' ? 4 : 1))));
+  }
+  const text = said.filter(Boolean).join(' ');
+  if (text) ed.toast(text);
 }
 
 /** A normal multiple selection of those on the shown floor; says how many are elsewhere. With none here, the floor

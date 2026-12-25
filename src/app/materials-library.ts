@@ -277,6 +277,9 @@ function usesPage(ed: Editor, e: MaterialEntry, arm: (id: string) => void, armed
 }
 
 /** The Materials tab: `arm(id)` arms the Paint tool; `armed()` is the material it paints with; `show` selects a place. */
+/** The next drawing of the Materials tab shows where `id` is used. */
+export const showUses = (id: string): void => { detail = id; };
+
 export function materialsLibrary(ed: Editor, arm: (id: string) => void, armed: () => string, changed: () => void, show: (s: Selection) => void): HTMLElement {
   hideHover();
   const all = houseEntries(ed.raw);

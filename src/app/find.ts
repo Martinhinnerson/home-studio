@@ -2,21 +2,26 @@
 // how it was read, asks when it is ambiguous, and lists the matches; choosing one selects it and brings it into view.
 // Rule-based matching (core/spatial-filter.ts, English and Swedish words): no AI, nothing is sent anywhere. The same
 // box is the command palette (#217): matching commands are listed first (command-box.ts), ">" shows commands only.
+// Below them, things of the house by kind (#331, house-search.ts): what the phrase finds and what its words name.
 import { saidIn } from '../core/display-units.ts';
 import { commandSection, type CommandSource } from './command-box.ts';
 import { addCollection, newId, savedFind } from './collection-data.ts';
 import { collectionsOf } from '../core/collections.ts';
-import { parseQuery, runFilter, type Element, type Filter, type Match, type Parsed, type Question } from '../core/spatial-filter.ts';
+import { houseElements, parseQuery, runFilter, type Element, type Filter, type Match, type Parsed, type Question } from '../core/spatial-filter.ts';
 import { questionKey, settle, type Ask } from './find-query.ts';
 import { roomsToIsolate } from './room-isolation.ts';
 import { isolateRoom } from './room-view.ts';
-import { elementName, elements, floorName, haStates, placeOf, roomName, setHooks, showMany, showOne, usesStates, type FindHooks } from './find-select.ts';
+import { elementName, floorName, haStates, hiddenRef, placeOf, roomName, setHooks, showEntry, showMany, usesStates, type FindHooks } from './find-select.ts';
+import { haEntities } from './ha-data.ts';
+import { buildIndex, grouped, GROUPS, search, type Found, type GroupKey, type Index } from './house-search.ts';
+import { docHouse } from './tool-roof.ts';
 import type { Editor } from './editor.ts';
 import type { House } from '../core/spec.ts';
 import { h } from './panel.ts';
 import { t, tn } from './i18n.ts';
 
-const MANY = 100;   // rows listed; "Select all" still takes every match
+const HANDFUL = 5;  // rows of a group before "Show all"
+const MANY = 100;   // rows of a group at most; "Select all" still takes every match
 
 const KINDS: Record<string, string> = {
   window: t('Windows'), door: t('Doors'), opening: t('Openings'), lamp: t('Lamps'), sensor: t('Sensors'), room: t('Rooms'), device: t('Devices'),
@@ -58,6 +63,12 @@ class FindBox {
   private naming = false;
   private found: Element[] = [];
   private text = '';
+  private status!: HTMLElement;
+  private full = new Set<GroupKey>();        // groups shown in full
+  private matched = false;                   // the phrase itself found something
+  private kept = new WeakMap<House, { els: Element[]; index?: Index }>();     // per version of the house
+  private haAsked = false;
+  private haNames = new Map<string, string>();
   commands: CommandSource | null = null;
 
   constructor(private ed: Editor) {
@@ -76,11 +87,12 @@ class FindBox {
     this.input = h('input', { type: 'search', id: 'find-input', autocomplete: 'off', spellcheck: 'false',
       placeholder: t('Lamps in the kitchen, or a command'), 'aria-label': t('Find in the house') }) as HTMLInputElement;
     this.input.value = this.text;
-    this.input.oninput = () => { this.text = this.input.value; this.answers.clear(); this.skipUnknown = this.naming = false; this.run(); };
+    this.input.oninput = () => { this.text = this.input.value; this.answers.clear(); this.full.clear(); this.skipUnknown = this.naming = false; this.run(); };
     const close = h('button', { type: 'button', id: 'find-close' }, t('Close'));
     close.onclick = () => this.close();
-    this.out = h('div', { id: 'find-out', 'aria-live': 'polite' });
-    this.box = h('div', { id: 'find', role: 'dialog', 'aria-label': t('Find in the house') }, h('div', { class: 'find-head' }, this.input, close), this.out);
+    this.out = h('div', { id: 'find-out' });
+    this.status = h('p', { class: 'sr-only', role: 'status' });
+    this.box = h('div', { id: 'find', role: 'dialog', 'aria-label': t('Find in the house') }, h('div', { class: 'find-head' }, this.input, close), this.status, this.out);
     // the editor's one-letter keys stay quiet while the box has the focus
     this.box.addEventListener('keydown', (e) => this.key(e));
     document.body.append(this.box);
@@ -107,7 +119,7 @@ class FindBox {
     if (e.ctrlKey || e.metaKey) return;
     e.stopPropagation();
     if (e.key === 'Escape') { e.preventDefault(); return this.close(); }
-    const rows = [...this.out.querySelectorAll<HTMLButtonElement>('.cmd-row, .find-row')];
+    const rows = [...this.out.querySelectorAll<HTMLButtonElement>('.cmd-row, .find-row, .find-more')];
     const at = document.activeElement as HTMLElement | null;
     const pin = at?.classList.contains('cmd-pin') ? at : null;
     const i = rows.indexOf((pin ? pin.previousElementSibling : at) as HTMLButtonElement);
@@ -122,8 +134,7 @@ class FindBox {
     else if (e.key === 'ArrowLeft' && pin) { e.preventDefault(); (pin.previousElementSibling as HTMLElement).focus(); }
     else if (e.key === 'Enter' && e.target === this.input) {
       e.preventDefault();
-      // a command named by what was typed, else the first thing found in the house, else the first command
-      (this.out.querySelector<HTMLButtonElement>('.cmd-row[data-strong]:not([aria-disabled])') ?? this.out.querySelector<HTMLButtonElement>('.find-row') ?? rows[0])?.click();
+      this.out.querySelector<HTMLButtonElement>('[data-enter]')?.click();
     }
   }
 
@@ -139,39 +150,95 @@ class FindBox {
     if (!this.box) return;
     this.out.replaceChildren();
     this.found = [];
+    this.matched = false;
+    const total = this.fill();
+    // what Enter takes: a command named by what was typed, else what the phrase found, else the first command, else the first thing
+    const first = (q: string) => this.out.querySelector<HTMLElement>(q);
+    const enter = first('.cmd-row[data-strong]:not([aria-disabled])') ?? (this.matched ? first('.find-row') : null) ?? first('.cmd-row') ?? first('.find-row');
+    if (enter && this.text.trim()) enter.dataset.enter = '';
+    const said = [...this.out.querySelectorAll('.find-none, .find-question > p')].map((x) => x.textContent);
+    this.status.textContent = this.text.trim() ? [...said, ...(total ? [tn(total, '{n} result', '{n} results')] : [])].join(' ') : '';
+  }
+
+  /** The list for what is typed; how many results it has. */
+  private fill(): number {
     const text = this.text.trim(), only = text.startsWith('>');
     const commands = this.commands ? commandSection(this.commands, only ? text.slice(1).trim() : text, only, {
       close: () => this.close(true),
       redraw: () => this.run(),
     }) : null;
     if (commands) this.out.append(...commands.nodes);
-    if (only) return commands?.count ? undefined : this.note(t('No matches.'), 'find-note find-none');
-    if (!this.ed.doc) return;
-    const now = elements(this.ed);
-    if (!now) return this.note(t('The house file has an error. Fix it or undo first.'));
-    const { house, els } = now;
-    if (!text) return this.note(t('Type what to look for: a kind of thing, a room, a floor, a direction. Start with > for commands only.'));
+    const actions = commands?.count ?? 0;
+    if (only) { if (!actions) this.note(t('No matches.'), 'find-note find-none'); return actions; }
+    if (!this.ed.doc) return actions;
+    const house = docHouse(this.ed);
+    if (!house) { this.note(t('The house file has an error. Fix it or undo first.')); return actions; }
+    if (!text) { this.note(t('Type what to look for: a kind of thing, a room, a floor, a direction. Start with > for commands only.')); return actions; }
+    const kept = this.kept.get(house) ?? { els: houseElements(house, this.ed.raw) };
+    this.kept.set(house, kept);
+    const els = kept.els;
+    this.askHa();
+    const index = kept.index ??= buildIndex(house, this.ed.raw, els, this.haNames);
     // #345: "isolate kitchen", or a room's name: show only that room
     const rooms = roomsToIsolate(text, house.floors.flatMap((f) => f.rooms.map((r) => ({ src: r.src, name: String(r.name || r.key), floor: f.name }))));
     if (rooms.rooms.length) this.out.append(h('div', { class: 'find-actions' }, ...rooms.rooms.slice(0, 12).map((r) => this.button(
       house.floors.length > 1 ? t('Isolate room {name} · {floor}', { name: r.name, floor: r.floor }) : t('Isolate room {name}', { name: r.name }),
       () => { const room = this.ed.selectionFrom({ src: r.src }); this.close(); if (room) isolateRoom(this.ed, room); }, { 'data-isolate': r.src }))));
-    if (rooms.asked) return rooms.rooms.length ? undefined : this.note(t('No matches.'), 'find-note find-none');
+    if (rooms.asked) { if (!rooms.rooms.length) this.note(t('No matches.'), 'find-note find-none'); return actions + rooms.rooms.length; }
+
+    const words = search(index, text);
     const parsed: Parsed = parseQuery(text, house, this.ed.raw, els);
-    const floors = house.floors.map((f) => f.id);
-    const { filter, open } = settle(parsed, this.answers, els, floors);
+    const { filter, open } = settle(parsed, this.answers, els, house.floors.map((f) => f.id));
     const chips = understood(this.ed, filter, els);
+    const unread = parsed.unknown.length > 0 && !this.skipUnknown;
+    const asks = open.some((x) => x.q.options.length);
+    const understoodIt = (chips.length > 0 || asks) && !unread;
+    // a name the phrase rules do not read ("blue", a material, an entity): the words alone
+    if (words.length && (!understoodIt || (open.length && !chips.length))) return actions + this.list(words);
     if (chips.length) this.out.append(h('div', { class: 'find-chips' }, h('span', {}, t('Understood as:')), ...chips.map((c) => h('span', { class: 'find-chip' }, c))));
     // a command's name is no failed search
-    if (!chips.length && !open.some((x) => x.q.options.length)) return commands?.count ? undefined : this.note(t('Nothing in that was understood. Try a kind of thing, a room or a floor.'));
+    if (!chips.length && !asks) { if (!actions) this.note(t('Nothing in that was understood. Try a kind of thing, a room or a floor.'), 'find-note find-none'); return actions; }
     for (const x of open) this.question(x.q, x.ask, els);
-    if (parsed.unknown.length && !this.skipUnknown) {
-      this.note(t('Not understood: {words}', { words: parsed.unknown.join(', ') }));
+    if (unread) {
+      this.note(t('Not understood: {words}', { words: parsed.unknown.join(', ') }), 'find-note find-none');
       if (chips.length && !open.length) this.out.append(this.button(t('Search without those words'), () => { this.skipUnknown = true; this.run(); this.input.focus(); }, { id: 'find-skip' }));
-      return;
+      return actions;
     }
-    if (open.length) return;
-    this.results(filter, house, els, text);
+    if (open.length) return actions;
+    return actions + this.results(filter, house, els, text, index, words);
+  }
+
+  private askHa(): void {
+    if (this.haAsked) return;
+    this.haAsked = true;
+    void haEntities().then((snapshot) => {
+      if (!snapshot?.entities.length) return;
+      this.haNames = new Map(snapshot.entities.map((e) => [e.entity_id, e.name]));
+      this.kept = new WeakMap();
+      if (this.box && document.activeElement === this.input) this.run();
+    });
+  }
+
+  /** One section per kind, the best first; how many results there are. */
+  private list(found: Found[]): number {
+    for (const { key, rows } of grouped(found)) {
+      const all = this.full.has(key), shown = rows.slice(0, all ? MANY : HANDFUL), id = `find-group-${key}`;
+      const section = h('div', { class: 'find-list', role: 'group', 'aria-labelledby': id, 'data-group': key }, h('h4', { id }, t(GROUPS[key])));
+      for (const { entry: e } of shown) {
+        const row = this.button('', () => { this.close(); showEntry(this.ed, e); }, { class: 'find-row', 'data-id': e.id });
+        const small = [e.entity && e.entity !== e.title ? e.entity : '', e.material ? t('Where used') : e.place, hiddenRef(this.ed, e.ref) ? t('Hidden|result') : ''];
+        row.append(h('span', {}, e.title), h('small', {}, small.filter(Boolean).join(' · ')));
+        section.append(row);
+      }
+      if (!all && rows.length > HANDFUL) section.append(this.button(t('Show all {n}', { n: rows.length }), () => {
+        this.full.add(key);
+        this.run();
+        this.out.querySelectorAll<HTMLButtonElement>(`[data-group="${key}"] .find-row`)[HANDFUL]?.focus();
+      }, { class: 'find-more', 'aria-label': `${t('Show all {n}', { n: rows.length })}: ${t(GROUPS[key])}` }));
+      else if (rows.length > MANY) section.append(h('p', { class: 'find-note' }, t('{n} more are not listed.', { n: rows.length - MANY })));
+      this.out.append(section);
+    }
+    return found.length;
   }
 
   private question(q: Question, ask: Ask, els: Element[]): void {
@@ -185,14 +252,15 @@ class FindBox {
     this.out.append(group);
   }
 
-  private results(filter: Filter, house: House, els: Element[], text: string): void {
+  private results(filter: Filter, house: House, els: Element[], text: string, index: Index, words: Found[]): number {
     const states = usesStates(filter) ? haStates(() => this.run()) : undefined;
     let rows: Match[];
     try { rows = runFilter(filter, house, this.ed.raw, states, els).rows; } catch (e) {
       // "which entrance?" comes from running: the options become the next question
       const options = (e as { options?: string[] }).options;
-      if (options?.length && filter.near?.target === 'entrance') return this.question({ term: t('the entrance'), message: 'entrance', options }, 'thing', els);
-      return this.note(filter.near?.target === 'entrance' ? t('The house has no entrance door to search near.') : (e as Error).message);
+      if (options?.length && filter.near?.target === 'entrance') this.question({ term: t('the entrance'), message: 'entrance', options }, 'thing', els);
+      else this.note(filter.near?.target === 'entrance' ? t('The house has no entrance door to search near.') : (e as Error).message, 'find-note find-none');
+      return 0;
     }
     if (usesStates(filter) && !states) this.note(t('States come from Home Assistant, and there is no connection: nothing matches a state.'));
     if (filter.kind?.includes('lamp') && filter.decorative === undefined) {
@@ -201,21 +269,22 @@ class FindBox {
     }
     const byId = new Map(els.map((e) => [e.id, e] as const));
     this.found = rows.map((r) => byId.get(r.id)!);
-    if (!rows.length) return this.note(t('No matches.'), 'find-note find-none');
+    this.matched = rows.length > 0;
+    // what the words name and the phrase cannot reach (a material, a roof, a name); a filter on state or place is exact
+    const exact = !!(filter.state || filter.facing || filter.near || filter.place || filter.with || filter.without) || this.answers.size > 0;
+    const matched = new Set(rows.map((r) => r.id)), scored = new Map(words.map((w) => [w.entry.id, w]));
+    const extra = exact ? [] : words.filter((w) => !matched.has(w.entry.id) && (w.named || !byId.has(w.entry.id)));
+    if (!rows.length) {
+      if (!extra.length) this.note(t('No matches.'), 'find-note find-none');
+      return this.list(extra);
+    }
     this.out.append(h('p', { class: 'find-count' }, tn(rows.length, '{n} match', '{n} matches')));
     const actions = h('div', { class: 'find-actions' },
       this.button(t('Select all'), () => { const all = this.found; this.close(); showMany(this.ed, all); }, { id: 'find-all' }),
       this.button(t('Save as collection'), () => { this.naming = true; this.run(); (this.out.querySelector('#find-name') as HTMLInputElement | null)?.select(); }, { id: 'find-save' }));
     this.out.append(actions);
     if (this.naming) this.out.append(this.nameForm(filter, text));
-    const list = h('div', { class: 'find-list' });
-    for (const e of this.found.slice(0, MANY)) {
-      const row = this.button('', () => { this.close(); showOne(this.ed, e); }, { class: 'find-row', 'data-id': e.id });
-      row.append(h('span', {}, elementName(this.ed, e)), h('small', {}, placeOf(this.ed, els, e)));
-      list.append(row);
-    }
-    if (rows.length > MANY) list.append(h('p', { class: 'find-note' }, t('{n} more are not listed.', { n: rows.length - MANY })));
-    this.out.append(list);
+    return this.list([...rows.flatMap((r) => { const entry = index.byId.get(r.id); return entry ? [{ entry, score: scored.get(r.id)?.score ?? 0, named: true }] : []; }), ...extra]);
   }
 
   private nameForm(filter: Filter, text: string): HTMLElement {

@@ -7,6 +7,7 @@ import './theme.ts';
 import { AutoDims } from './plan-autodims.ts';
 import { SectionLines, sectionLines } from './section-line.ts';
 import { initFind, useCommands } from './find.ts';
+import { showUses } from './materials-library.ts';
 import { commandList } from './command-list.ts';
 import { elements, showOne } from './find-select.ts';
 import { identify, LookHistory, resolve } from './look-history.ts';
@@ -152,11 +153,16 @@ new AutoDims(ed, $<HTMLInputElement>('#auto-dims'), $<HTMLButtonElement>('#auto-
   .relink = (id) => { linkAgain(ed, id); setTool('dimension'); };
 new SectionLines(ed);   // section lines on the plan (#439)
 // Find in the house (#427): Ctrl/⌘+K
-initFind(ed, { setTool, shownFloor: () => (vp.site ? 'site' : vp.floors[vp.floor]?.id), goTo: (id) => {
-  if (id === 'site') return setSite();
-  const i = vp.floors.findIndex((f) => f.id === id);
-  if (i >= 0 && (vp.site || vp.roof || i !== vp.floor)) setFloor(i);
-} });
+initFind(ed, { setTool, shownFloor: () => (vp.site ? 'site' : vp.floors[vp.floor]?.id), goTo: (id) => goToLevel(id),
+  reveal: (s) => {
+    const layer: PlanLayer | undefined = s.path[0] !== 'floors' ? undefined : isPointSelection(s) ? 'electrical' : isDeviceSelection(s) ? 'devices'
+      : ({ item: 'items', opening: 'openings', wall: 'walls', room: 'rooms', stair: 'stairs', void: 'stairs' } as Partial<Record<string, PlanLayer>>)[s.kind];
+    if (!layer || !vp.hiddenLayers.has(layer) || !(vp.drafting || layer === 'electrical')) return '';
+    setLayer(layer, true);
+    return t('{layer} shown.', { layer: LAYER_NAMES[layer] });
+  },
+  material: (id) => { showUses(id); panel.setTab('materials'); },
+});
 const realistic = new RealisticView(ed, vp, $<HTMLButtonElement>('#realistic'));   // the 3D view with Render's light (#415)
 (window as any).studio.realistic = realistic;
 
