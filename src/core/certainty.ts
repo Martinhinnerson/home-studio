@@ -62,6 +62,7 @@ export function markedElements(raw: any): MarkedElement[] {
     const floor = p.path[0] === 'site' ? 'site' : String(raw.floors[p.path[1] as number].id);
     let id = p.where, positional = false, refs: string[] = [p.where];
     if (p.kind === 'floor') { id = floor; refs = [floor]; }
+    else if (p.kind === 'parcel') { id = 'parcel'; refs = ['parcel', p.where]; }
     else if (p.kind === 'room') {
       const own = typeof v.id === 'string' && v.id ? v.id : null, key = v.key !== undefined ? String(v.key) : null;
       id = own ?? key ?? p.where; refs = [...new Set([id, ...(key ? [key, `${floor}/${key}`] : []), p.where])];
@@ -153,6 +154,16 @@ export function measureElement(raw: any, h: House, el: MarkedElement): Values {
       const size = Array.isArray(v.size) ? v.size.map(Number) : Array.isArray(v.rect) ? [Math.abs(v.rect[2] - v.rect[0]), Math.abs(v.rect[3] - v.rect[1])] : [];
       return { size, position: [...centre(v), typeof v.z === 'number' ? v.z : 0], rot: [typeof v.rot === 'number' ? v.rot : 0] };
     }
+    case 'parcel': {
+      const p = h.site.parcel;
+      if (!p) return {};
+      const n = p.outline.length;
+      return {
+        position: p.outline.flatMap((q) => [q[0], q[1]]),
+        length: p.outline.map((a, i) => Math.hypot(p.outline[(i + 1) % n][0] - a[0], p.outline[(i + 1) % n][1] - a[1])),
+        setback: [...p.outline.map((_, i) => p.setbacks.edges[i] ?? p.setbacks.default), p.setbacks.count_eaves ? 1 : 0],
+      };
+    }
     case 'feature': {
       return { position: centre(v), width: [typeof v.width === 'number' ? v.width : NaN], height: [typeof v.height === 'number' ? v.height : NaN] };
     }
@@ -181,6 +192,8 @@ const tol = (q: string) => TOL[q] ?? 0.001;
 export function showValue(kind: CertaintyKind, q: string, v: number[]): string {
   if (!v.length) return '—';
   if (ANGLES.has(q)) return `${r3(v[0])}°`;
+  // the property line says no coordinates: a refusal must not spell out where someone lives (#384)
+  if (kind === 'parcel') return q === 'position' ? `${v.length / 2} corners` : (q === 'setback' ? v.slice(0, -1) : v).map((x) => showLength(x, () => `${m2(x)} m`)).join(', ');
   if (kind === 'wall' && q === 'position') return `[${r3(v[0])}, ${r3(v[1])}]–[${r3(v[2])}, ${r3(v[3])}]`;
   if (q === 'area') return areaRaw(r3(v[0]));
   if (kind === 'room' && q === 'size') return imperial() ? pairText(v[0], v[1]) : `${m2(v[0])} × ${m2(v[1])} m`;
@@ -279,7 +292,7 @@ export function certaintyCheck(before: any, after: any, unlocks: Unlock[] = []):
   return res;
 }
 
-const KIND_NAME: Record<CertaintyKind, string> = { wall: 'Wall', opening: 'Opening', floor: 'Floor', room: 'Room', item: 'Item', feature: 'Feature' };
+const KIND_NAME: Record<CertaintyKind, string> = { wall: 'Wall', opening: 'Opening', floor: 'Floor', room: 'Room', item: 'Item', feature: 'Feature', parcel: 'Property line' };
 
 const WOULD_CHANGE = '. Confirmed measurements would change: ';
 /** The short first sentence of a refusal by the guard (for beside a field); null when `message` is some other error. */
@@ -387,6 +400,7 @@ export function compactDims(raw: any, h: House, el: MarkedElement): string {
     room: [n('size', 'size'), n('area', 'area')],
     item: [n('size', 'size'), el.confirmed.has('position') || el.guessed.has('position') ? `pos${MARK_SIGN[markOf(el, 'position')]}` : '', el.confirmed.has('rot') || el.guessed.has('rot') ? `rot ${r3(v.rot[0])}${MARK_SIGN[markOf(el, 'rot')]}` : ''],
     feature: [n('width', 'w'), n('height', 'h')],
+    parcel: [el.confirmed.size || el.guessed.size ? (['position', 'length', 'setback'] as const).filter((q) => markOf(el, q) !== 'unmarked').map((q) => q + MARK_SIGN[markOf(el, q)]).join(' ') : ''],
   }[el.kind];
   return parts.filter(Boolean).join(' ');
 }

@@ -5,6 +5,7 @@ import { HouseDocument } from '../core/document.ts';
 import { normalize } from '../core/normalize.ts';
 import type { P2 } from '../core/spec.ts';
 import { commitHouse, CommitConflict } from './commit.ts';
+import { assertCertainty } from '../core/certainty.ts';
 import { fromSpec, importParcel, isUnits, parseControlCsv, parsePoints, previewImport, register, registrationToData, residualsOf, UNIT_FACTOR, type ControlPoint, type Registration, type Units } from '../io/registration.ts';
 
 const help = `home-studio register <house.yaml> [--control "x,y[,z]=E,N[,h]" ...] [--units m|mm|cm|ft] [--rigid] [--datum H]
@@ -68,9 +69,11 @@ export async function runRegister(argv: string[], cmd: 'register' | 'import-parc
       const pts = parsePoints((await readFile(file)).toString('utf8'), file);
       const preview = previewImport(pts, reg, { units: values.units, plot: house.site.plot, maxResidual: num('max-residual') });
       const r = importParcel(house.site.parcel, pts, reg, { defaultSetback: num('default-setback'), units: values.units, replace: values.replace });
+      const before = doc.raw();
       doc.set(['site', 'parcel', 'outline'], r.parcel.outline);
       doc.set(['site', 'parcel', 'imported'], r.parcel.imported);
       if (!house.site.parcel) doc.set(['site', 'parcel', 'setbacks'], r.parcel.setbacks.default);
+      assertCertainty(before, doc.raw());   // confirmed corners and lengths stay (#384)
       out = { version: 1, command: 'import-parcel', dryRun: !values.write, mode: r.mode, corners: r.parcel.outline.length, keptCorners: r.kept, updatedCorners: r.updated, outline: r.parcel.outline, setbacks: r.parcel.setbacks, preview, warnings: [...warnings, ...r.warnings] };
     }
     if (values.write) await commitHouse(housePath, source, doc.toString());

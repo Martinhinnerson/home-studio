@@ -10,11 +10,12 @@
 //   room     floors[].rooms[]                            size (its outline's width and depth), area
 //   item     floors[].furniture/devices/lamps[], site.outdoor[]   size, position (at/rect centre and z), rot
 //   feature  site.features[]                             position (its points), width, height
+//   parcel   site.parcel                                 position (every corner), length (of every side), setback
 //
 // This module only reads and checks the marks (normalize calls checkMarks); src/core/certainty.ts measures
 // the quantities and guards edits. No imports from normalize, so normalize can import this.
 
-export type CertaintyKind = 'wall' | 'opening' | 'floor' | 'room' | 'item' | 'feature';
+export type CertaintyKind = 'wall' | 'opening' | 'floor' | 'room' | 'item' | 'feature' | 'parcel';
 export type Mark = 'confirmed' | 'guessed' | 'unmarked';
 export const MARK_KEYS = ['confirmed', 'guessed'] as const;
 
@@ -25,6 +26,7 @@ export const QUANTITIES: Record<CertaintyKind, readonly string[]> = {
   room: ['size', 'area'],
   item: ['size', 'position', 'rot'],
   feature: ['position', 'width', 'height'],
+  parcel: ['position', 'length', 'setback'],
 };
 
 /** The quantities that matter most to measure first (the report's "key dimensions"). */
@@ -126,6 +128,7 @@ export function markablePlaces(raw: any): MarkedPlace[] {
   const site = isObj(raw?.site) ? raw.site : {};
   list(site.outdoor).forEach((e: any, i: number) => { if (isObj(e)) out.push({ kind: 'item', path: ['site', 'outdoor', i], where: `site.outdoor[${i}]`, value: e }); });
   list(site.features).forEach((e: any, i: number) => { if (isObj(e)) out.push({ kind: 'feature', path: ['site', 'features', i], where: `site.features[${i}]`, value: e }); });
+  if (isObj(site.parcel)) out.push({ kind: 'parcel', path: ['site', 'parcel'], where: 'site.parcel', value: site.parcel });
   return out;
 }
 

@@ -8,7 +8,7 @@ import { DEFAULT_KEYS, SHORTCUTS } from '../src/app/shortcuts.ts';
 const html = readFileSync(join(import.meta.dir, '../src/app/index.html'), 'utf8');
 const rail = html.slice(html.indexOf('<nav id="tools"'), html.indexOf('</nav>'));
 /** The site level's tools have no key and no row. */
-const SITE = ['building', 'paths', 'areas', 'fences', 'planting', 'terrain'];
+const SITE = ['building', 'paths', 'areas', 'fences', 'planting', 'terrain', 'parcel'];
 const tools = [...rail.matchAll(/data-tool="([^"]+)"/g)].map((m) => m[1]!);
 const entryOf = (tool: string) => SHORTCUTS.filter((s) => s.label && (s.id === 'tool:' + tool || s.id === tool));
 

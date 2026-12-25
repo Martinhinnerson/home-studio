@@ -178,7 +178,11 @@ The map under the house in the viewer is a viewer setting, not part of the house
 
 ### Parcel and setbacks
 
-`site.parcel: {outline: [[x, y], ...], setbacks: 4 | {default: 4, edges: {0: 6}, count_eaves: true}}`: the property outline (edge i runs from point i to i+1) and the distance buildings keep from it. Each building (the house, a detached `building:`) is checked by the real outline of its outer walls, an L stays an L. `count_eaves: true` adds the roofs' overhang (and verge) to the building; default false (walls only). Check with `query <house> setbacks`.
+`site.parcel: {outline: [[x, y], ...], setbacks: 4 | {default: 4, edges: {0: 6}, count_eaves: true}}`: the property outline (edge i runs from point i to i+1) and the distance buildings keep from it. Each building (the house, a detached `building:`) is checked by the real outline of its outer walls, an L stays an L. `count_eaves: true` adds the roofs' overhang (and verge) to the building; default false (walls only). Check with `query <house> setbacks`. A line without `setbacks` has none: no distance is assumed, the local rules decide.
+
+Like walls, the parcel takes `confirmed:`/`guessed:` marks: `position` (every corner), `length` (of every side), `setback` (the distances and `count_eaves`), named `parcel` in `confirm` and `unlock`.
+
+Privacy: the outline says where someone lives. A shared view (Share a view) leaves it out, as does publishing to Home Assistant. The house file, a project archive (with location removed it loses `geo`, `registration` and `context`, so no coordinates are left; the outline itself, in the house's own metres, stays), site drawings, drawing sets and DXF with the parcel layer include it.
 
 The `parcel` drawing layer draws the outline (dash-dot), the setback guide (thin dashed, distance on each edge) and a building corner inside a setback in red with its shortfall. On for site pages, off for floor plans; `drawing --layers +parcel` or `-parcel`.
 
@@ -1176,6 +1180,26 @@ Edit them with the commands `electrical.add|set|delete` (a point by `id` or plac
 
 `home-studio electrical <house> [--max-points 10] [--json]` lists each circuit's points, lamps and switch links and warns: `no_circuit` (a switch, outlet or thermostat on no circuit; data, TV and sensors are low voltage and need none), `too_many_points`, `outdoor_no_rcd`, `unknown_point`, `unknown_lamp`, `two_circuits`, `not_a_switch`. `home-studio drawing <house> --electrical --floor F --out plan.pdf` draws the electrical plan: a symbol per point with its circuit id and mounting height in mm, a luminaire at each lamp, dashed arcs from each switch to its lamps, the fuse box (`grid.at`) and a legend of the symbols and circuits (id, name, fuse, RCD, phase, counts). Colour marks each circuit, and its id is written beside every symbol.
 `home-studio drawings` adds such an electrical page for each floor with points or lamps, after the floor pages, when the house has any electrical points or circuits (`--no-electrical` leaves them out; `DrawingSetOptions.electrical`).
+
+## Hidden runs (`hidden`, #268)
+
+On a floor: what is inside or behind its walls, floor and ceiling. It is not drawn in the model; the editor's **In the walls** layer and `hidden at` read it.
+
+```yaml
+floors:
+  - id: ground
+    hidden:
+      - {id: wire-1, kind: wire, in_wall: {wall: w-north, points: [[1.2, 2.4], [1.2, 1.1], [2, 1.1]], depth: 0.04, side: left}, guessed: all}
+      - {id: stud-1, kind: stud, in_wall: {wall: w-north, along: 2.0}, size: 0.045}
+      - {id: loop-1, kind: heating, path: [[1, 1], [1, 4], [5, 4]], z: 0.1, size: 0.016}
+```
+
+- `kind`: `wire`, `pipe`, `heating`, `drain`, `stud`, `insulation`. `id` is unique in the house.
+- Either `path` (plan points) or `in_wall`. In a wall: `along` (metres from the wall's start, one number or `[from, to]`) with `z`, or `points` `[[along, height], ...]` for a run bent in the wall's plane (the span and, without `z`, the height range follow from them).
+- `z`: metres above the floor, a number or `[low, high]`. Without it a run in a wall goes the whole height.
+- `in_wall.depth`: metres from the face named by `side` (`left` or `right`, seen from the wall's `from` towards its `to`). Without `side` the face is not noted and the editor says so.
+- `size`: diameter or width. `confirmed` / `guessed`: `position`, `depth`, `size` or `all`. `note`: kept in the house file; private notes and photos go in the records file under the run's id.
+- `hidden_export: true` (top level) lets `twin.json` carry the runs, without notes. Nothing else exports them.
 
 ## Materials
 

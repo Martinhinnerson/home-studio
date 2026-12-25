@@ -31,8 +31,10 @@ import { refOf } from './selection-set.ts';
 import { autoDims } from './plan-autodims.ts';
 import { typeLength } from './type-length.ts';
 import { sectionLines } from './section-line.ts';
+import { parcelView } from './parcel-view.ts';
 import { siteBuildings } from './site-building.ts';
 import { SectionTool } from './tool-section.ts';
+import { HiddenTool } from './tool-hidden.ts';
 import { t } from './i18n.ts';
 import { buildingUnder } from './building-view.ts';
 
@@ -189,6 +191,9 @@ export class SelectTool extends MoveTool {
       const type = this.tagAt(ev);              // a length of the selection: type a new one (#453)
       if (type) return type();
       const object = this.target(ev);
+      // the property line lies on the ground: it wins over the ground and areas, not over things (#384)
+      const line = !object || isSurface(this.ed, object) || this.isArea(object) ? parcelView(this.ed).pick(ev) : null;
+      if (line) { this.ed.select(null); return parcelView(this.ed).open(line); }
       // section lines and dimensions only where no object is
       if (object) { autoDims(this.ed)?.select(null); sectionLines(this.ed)?.select(null); }
       else if (sectionLines(this.ed)?.click(ev)) return void autoDims(this.ed)?.select(null);
@@ -197,6 +202,10 @@ export class SelectTool extends MoveTool {
     }
     const s = this.ed.pickSelection(ev);        // adding is deliberate: floors and ground too
     if (s) toggle(this.ed, s);
+  }
+  private isArea(s: Selection): boolean {
+    const f = s.path[0] === 'site' && s.path[1] === 'features' ? this.ed.house?.site.features?.[Number(s.path[2])] : null;
+    return f?.shape === 'area';
   }
   private tagAt(ev: { clientX: number; clientY: number; pointerType?: string }): (() => void) | null {
     return this.ed.overlay.clickAt(ev.clientX, ev.clientY, ev.pointerType === 'touch' ? 12 : 2);
@@ -292,6 +301,6 @@ export class MeasureTool extends Tool {
 
 export function makeTools(ed: Editor): Record<string, Tool> {
   const list = [new SelectTool(ed), new WallTool(ed), new OpeningTool(ed), new RoomTool(ed), new PaintTool(ed), new MeasureTool(ed), new DimensionTool(ed), new DevicesTool(ed), new RoofTool(ed)];
-  (list as Tool[]).push(new StairTool(ed), new GuideTool(ed), new SectionTool(ed));
+  (list as Tool[]).push(new StairTool(ed), new GuideTool(ed), new SectionTool(ed), new HiddenTool(ed));
   return Object.fromEntries(list.map((t) => [t.name, t]));
 }

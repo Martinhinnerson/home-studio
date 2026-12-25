@@ -32,6 +32,8 @@ export interface ElevationDrawing {
   svg: string; width: number; height: number; sheet: SheetSize; orientation: Orientation; scale: DrawingScale;
   title: string; name: string; fileName: string;
   wall: string; floor: string; face: Face; side: Side; length: number; top: number;
+  /** The wall's `from` in x, which way the wall runs across the view, and which of its sides is seen (#268). */
+  wallStart: number; wallDir: 1 | -1; faceSide: 'left' | 'right';
   openings: { id: string; kind: string; x0: number; x1: number; z0: number; z1: number }[];
   points: { id: string; type: string; x: number; z: number }[];
   items: { id: string; name: string; x0: number; x1: number; z0: number; z1: number }[];
@@ -212,6 +214,7 @@ export function elevationSvg(house: House, raw: unknown, wallId: string, opts: E
   return {
     svg, width: P.W, height: P.H, sheet, orientation: P.orientation, scale: P.scale, title, name, fileName,
     wall: id, floor: f.id, face, side, length: r3(length), top: r3(top),
+    wallStart: r3(x0f), wallDir: dr < 0 ? -1 : 1, faceSide: dot(n, left) > 0 ? 'left' : 'right',
     openings: openings.map((o) => ({ id: o.id, kind: o.kind, x0: r3(o.x0), x1: r3(o.x1), z0: r3(o.z0), z1: r3(o.z1) })),
     points: points.map((p) => ({ id: p.id, type: p.type, x: r3(p.x), z: r3(p.z) })),
     items: items.map((i) => ({ ...i, x0: r3(i.x0), x1: r3(i.x1), z0: r3(i.z0), z1: r3(i.z1) })),

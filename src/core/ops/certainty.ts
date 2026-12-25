@@ -11,6 +11,7 @@ import { OpError } from '../edit-ops.ts';
 import { findMarked, writeMarks, type MarkedElement } from '../certainty.ts';
 import { MarkError, parseMarkList, parseProvenance, provenanceValue, PROVENANCE_KINDS, QUANTITIES } from '../certainty-format.ts';
 import { ensureStableId } from '../stable-ids.ts';
+import { HIDDEN_QUANTITIES, hiddenIds } from '../hidden.ts';
 
 export type CertaintyCommand =
   | { op: 'confirm' | 'guess' | 'unmark'; id: string; quantities: string[] | string; provenance?: string | null; source?: string; date?: string; as?: string }
@@ -39,6 +40,11 @@ export function certaintyCommand(doc: HouseDocument, c: CertaintyCommand) {
       const k = s.lastIndexOf(':'), id = s.slice(0, k), q = s.slice(k + 1);
       if (k <= 0 || !q) throw new OpError(`'${s}' is not "<id>:<quantity>" (e.g. "w1:length" or "w1:all")`, 'quantities');
       const el = findMarked(doc.raw(), id);
+      // a hidden run (#268) keeps its own marks: src/core/ops/hidden.ts reads the unlock
+      if (!el && hiddenIds(doc.raw()).includes(id)) {
+        if (q !== 'all' && !(HIDDEN_QUANTITIES as readonly string[]).includes(q)) throw new OpError(`unlock: ${q} is not a hidden-run quantity; use ${HIDDEN_QUANTITIES.join(', ')} or all`, 'quantities');
+        continue;
+      }
       if (!el) throw new OpError(`unlock: '${id}' is no wall, opening, floor, room, item or garden feature`, 'quantities');
       if (q !== 'all' && !QUANTITIES[el.kind].includes(q)) throw new OpError(`unlock: ${q} is not a ${el.kind} quantity; use ${QUANTITIES[el.kind].join(', ')} or all`, 'quantities');
     }

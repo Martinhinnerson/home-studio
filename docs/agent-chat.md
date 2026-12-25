@@ -6,6 +6,7 @@ A docked chat that asks a local agent about the draft you are editing (#273–#2
 - **Server** (`src/agent/`, `src/app/agent-api.ts`, development server only). Each conversation gets a temporary folder
   holding a copy of the draft as `house.yaml`. The provider runs there with `home-studio mcp <folder>`, without `--write`.
   Proposals the agent creates are read back from the folder and sent to the page. Real house files are never touched.
+  That copy is the whole house file, so hidden runs (`hidden:`) and any `note:` on them can be read there like the rest of it; the private records file is not copied.
 - **Claude Code provider**: the installed `claude` command, headless (`-p --output-format stream-json`), with
   `--mcp-config` + `--strict-mcp-config` for this server only, `--tools ""` (no shell, files or web),
   `--allowedTools mcp__home-studio`, `--setting-sources ""`, its own `--system-prompt`, and `--resume` to continue. It uses

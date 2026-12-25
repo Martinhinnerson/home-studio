@@ -7,6 +7,8 @@ import { dueList, instanceInfo, type Due } from '../core/inventory.ts';
 import { orphans, type ObjectRecord, type Records } from '../core/records.ts';
 import type { Editor, Selection } from './editor.ts';
 import type { Source } from './files.ts';
+import { kindName } from './hidden-draw.ts';
+import { hiddenLayer } from './hidden-layer.ts';
 import { elements, showOne } from './find-select.ts';
 import { t, tn } from './i18n.ts';
 import { h } from './panel.ts';
@@ -208,6 +210,7 @@ export function inventoryOverview(ed: Editor, redraw: () => void): HTMLElement |
   if (st.status === 'none' || st.status === 'loading') return null;
   if (st.status === 'error') { const el = folded('inventory-list', t('Inventory')); el.append(h('div', { class: 'err' }, st.error)); return el; }
   if (!Object.keys(st.records).length) return null;
+  const walls = hiddenLayer(ed), inWalls = walls?.noted(st.records) ?? [];
   let info: ReturnType<typeof instanceInfo>, gone: string[];
   try { info = instanceInfo(ed.raw); gone = orphans(st.records, ed.raw); } catch { return null; }
   const soon = due(st.records, '90d', ed.raw), here = Object.keys(st.records).filter((id) => info.has(id));
@@ -220,6 +223,15 @@ export function inventoryOverview(ed: Editor, redraw: () => void): HTMLElement |
   if (soon.length) el.append(h('h5', {}, t('Due within 90 days')), ...soon.map((d) => row(d.id, `${d.date} · ${dueText(d)}`, d.days < 0)));
   if (here.length) {
     el.append(h('h5', {}, t('Noted') + ' · ' + here.length), ...here.sort((a, b) => info.get(a)!.name.localeCompare(info.get(b)!.name)).map((id) => row(id, [st.records[id]!.maker, st.records[id]!.model].filter(Boolean).join(' '))));
+  }
+  if (inWalls.length) {      // runs in the walls (#268): their photos and receipts
+    el.append(h('h5', {}, t('In the walls') + ' · ' + inWalls.length));
+    for (const r of inWalls) {
+      const what = [r.photos ? tn(r.photos, '1 photo', '{n} photos') : '', r.receipts ? tn(r.receipts, '1 receipt', '{n} receipts') : ''].filter(Boolean).join(', ');
+      const b = h('button', { type: 'button', class: 'rel-row', 'data-run': r.id }, h('span', {}, `${kindName(r.kind)} (${r.id})`), h('small', {}, what));
+      b.onclick = () => { walls!.set(true); walls!.select(r.id); };
+      el.append(b);
+    }
   }
   if (gone.length) {
     el.append(h('h5', {}, t('No longer in the house') + ' · ' + gone.length));

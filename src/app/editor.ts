@@ -562,6 +562,9 @@ export class Editor {
   /** The house as it is drawn: without the hidden objects. */
   get shownHouse(): House | null { return this.house && this.states.shown(this.house); }
 
+  /** The house as something being dragged would leave it, else null. */
+  get trialHouse(): House | null { return this.trial?.house ?? null; }
+
   /** What a pick in the viewport points at in the house file. */
   selectionFrom(extras: Record<string, any>, point?: [number, number, number]): Selection | null {
     if (!this.doc) return null;

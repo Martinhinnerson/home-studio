@@ -22,7 +22,9 @@ export interface HiddenRun {
   id: string; kind: HiddenKind;
   path?: [number, number][];                  // plan points (house metres)
   z?: number | [number, number];              // metres above the floor level
-  in_wall?: { wall: string; along: number | [number, number]; depth?: number };
+  // `side` is the wall face `depth` is measured from (left or right, seen from the wall's `from` towards `to`); `points`
+  // is a run bent in the wall's plane, [[along, height], ...] (then `along` is its span, and `z` too when not given).
+  in_wall?: { wall: string; along: number | [number, number]; depth?: number; side?: 'left' | 'right'; points?: [number, number][] };
   size?: number;                              // diameter, or a stud's / insulation's width
   confirmed?: string[]; guessed?: string[];
   note?: string;
@@ -58,8 +60,16 @@ export function parseRun(raw: unknown, where: string): HiddenRun {
   if (raw.z !== undefined) run.z = range(raw.z, `${where}.z`);
   if (raw.in_wall !== undefined) {
     const w = raw.in_wall;
-    if (!isObj(w) || typeof w.wall !== 'string' || w.along === undefined) throw new HiddenError(`${where}.in_wall: {wall: <wall id>, along, depth?}`);
-    run.in_wall = { wall: w.wall, along: range(w.along, `${where}.in_wall.along`), ...(w.depth !== undefined ? { depth: Number(w.depth) } : {}) };
+    if (!isObj(w) || typeof w.wall !== 'string' || (w.along === undefined && w.points === undefined)) throw new HiddenError(`${where}.in_wall: {wall: <wall id>, along or points, depth?, side?}`);
+    let points: [number, number][] | undefined;
+    if (w.points !== undefined) {
+      if (!Array.isArray(w.points) || w.points.length < 2 || !w.points.every((p: unknown) => Array.isArray(p) && p.length === 2 && p.every(fin))) throw new HiddenError(`${where}.in_wall.points: at least two [along, height] points`);
+      points = w.points.map((p: number[]) => [p[0], p[1]] as [number, number]);
+    }
+    const span = (i: number): [number, number] => [Math.min(...points!.map((p) => p[i]!)), Math.max(...points!.map((p) => p[i]!))];
+    if (w.side !== undefined && w.side !== 'left' && w.side !== 'right') throw new HiddenError(`${where}.in_wall.side: left or right`);
+    run.in_wall = { wall: w.wall, along: points ? span(0) : range(w.along, `${where}.in_wall.along`), ...(w.depth !== undefined ? { depth: Number(w.depth) } : {}), ...(w.side ? { side: w.side } : {}), ...(points ? { points } : {}) };
+    if (points && run.z === undefined) run.z = span(1);
     if (w.depth !== undefined && (!fin(w.depth) || w.depth < 0)) throw new HiddenError(`${where}.in_wall.depth: metres from the face, 0 or more`);
   }
   if (!run.path && !run.in_wall) throw new HiddenError(`${where}: give a path (plan points) or in_wall`);
@@ -122,7 +132,7 @@ export function wallFrameOf(house: House, raw: any, wallId: string): WallFrame {
 // ---- queries ------------------------------------------------------------------------------------------------------------
 
 /** A run seen on a wall: the part of it inside the wall's plane as an along range and a height range (metres above the floor). */
-export interface WallHit { run: HiddenRun; a0: number; a1: number; z0: number; z1: number; depth: number | null; samples?: [number, number][] }
+export interface WallHit { run: HiddenRun; a0: number; a1: number; z0: number; z1: number; depth: number | null; samples?: [number, number][]; line?: [number, number][] }
 
 const zr = (r: HiddenRun, f: WallFrame): [number, number] => (r.z === undefined ? [0, f.height] : Array.isArray(r.z) ? r.z : [r.z, r.z]);
 
@@ -137,7 +147,7 @@ export function wallHits(house: House, raw: any, wallId: string): { frame: WallF
     if (run.in_wall) {
       if (!same(run.in_wall.wall)) continue;
       const al = run.in_wall.along; const [a0, a1] = Array.isArray(al) ? al : [al, al];
-      hits.push({ run, a0, a1, z0, z1, depth: run.in_wall.depth ?? null });
+      hits.push({ run, a0, a1, z0, z1, depth: run.in_wall.depth ?? null, ...(run.in_wall.points ? { line: run.in_wall.points } : {}) });
     } else if (run.path) {
       const pts: [number, number][] = [];
       for (let i = 0; i < run.path.length; i++) {
@@ -152,9 +162,19 @@ export function wallHits(house: House, raw: any, wallId: string): { frame: WallF
   return { frame, hits };
 }
 
-export interface BehindItem { id: string; kind: HiddenKind; distance: number; gap: number; size: number | null; depth: number | null; position: Confidence; depthMark: Confidence; along: [number, number]; z: [number, number]; note?: string }
+export interface BehindItem { id: string; kind: HiddenKind; distance: number; gap: number; size: number | null; depth: number | null; position: Confidence; depthMark: Confidence; along: [number, number]; z: [number, number]; note?: string; side?: 'left' | 'right' }
 const clampGap = (v: number, lo: number, hi: number) => Math.max(lo - v, 0, v - hi);
 const round = (n: number) => Math.round(n * 1e6) / 1e6;
+/** Distance from a point to a polyline, both in one plane. */
+export function lineDistance(p: [number, number], line: [number, number][]): number {
+  let best = Infinity;
+  for (let i = 0; i < line.length; i++) {
+    const a = line[i]!, b = line[i + 1] ?? a, dx = b[0] - a[0], dy = b[1] - a[1], l2 = dx * dx + dy * dy;
+    const t = l2 ? Math.max(0, Math.min(1, ((p[0] - a[0]) * dx + (p[1] - a[1]) * dy) / l2)) : 0;
+    best = Math.min(best, Math.hypot(p[0] - a[0] - t * dx, p[1] - a[1] - t * dy));
+  }
+  return best;
+}
 
 /** Runs within `radius` metres of a point on a wall face: `along` metres from the wall start, `height` above the floor.
  *  `distance` is to the run's centre line, `gap` the clear distance to its edge (distance minus half its size). Nearest first. */
@@ -162,11 +182,11 @@ export function behind(house: House, raw: any, wallId: string, along: number, he
   const { frame, hits } = wallHits(house, raw, wallId);
   const items: BehindItem[] = [];
   for (const h of hits) {
-    const distance = Math.hypot(clampGap(along, h.a0, h.a1), clampGap(height, h.z0, h.z1));
+    const distance = h.line ? lineDistance([along, height], h.line) : Math.hypot(clampGap(along, h.a0, h.a1), clampGap(height, h.z0, h.z1));
     const half = (h.run.size ?? defaultSize(h.run.kind)) / 2;
     const gap = Math.max(0, distance - half);
     if (gap > radius) continue;
-    items.push({ id: h.run.id, kind: h.run.kind, distance: round(distance), gap: round(gap), size: h.run.size ?? null, depth: h.depth, position: confidenceOf(h.run, 'position'), depthMark: confidenceOf(h.run, 'depth'), along: [h.a0, h.a1], z: [h.z0, h.z1], ...(h.run.note ? { note: h.run.note } : {}) });
+    items.push({ id: h.run.id, kind: h.run.kind, distance: round(distance), gap: round(gap), size: h.run.size ?? null, depth: h.depth, position: confidenceOf(h.run, 'position'), depthMark: confidenceOf(h.run, 'depth'), along: [h.a0, h.a1], z: [h.z0, h.z1], ...(h.run.note ? { note: h.run.note } : {}), ...(h.run.in_wall?.side ? { side: h.run.in_wall.side } : {}) });
   }
   items.sort((a, b) => a.distance - b.distance || a.id.localeCompare(b.id));
   return { frame, items };

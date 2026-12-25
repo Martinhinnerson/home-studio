@@ -34,7 +34,7 @@
   #extra-tools { display: none; }
   #tools-more[aria-expanded=true] + #extra-tools { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); position: fixed; z-index: 30; left: var(--tools-w); bottom: 6px;
     width: min(380px, calc(100vw - 120px)); max-height: calc(100dvh - 60px); overflow-y: auto; }
-  #tools #extra-tools button { flex-direction: row; justify-content: flex-start; width: 100%; gap: 10px; padding: 7px 10px; font-size: 13px; }
+  #tools #extra-tools button { flex-direction: row; justify-content: flex-start; text-align: left; width: 100%; gap: 10px; padding: 7px 10px; font-size: 13px; }
 
   /* the rail, top down: the panel, the view options, the views, the floor, fit */
   #viewport #views { flex-direction: column; left: auto; transform: none; top: 92px; right: calc(-1 * var(--rail-w) + 4px); width: 44px; box-sizing: border-box; padding: 2px; gap: 1px; }

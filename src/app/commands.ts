@@ -55,6 +55,8 @@ import { splitJoints } from '../core/ops/wall-split.ts';
 import * as wallEdit from '../core/ops/wall-edit.ts';
 import * as viewOps from '../core/ops/view.ts';
 import * as sectionOps from '../core/ops/section.ts';
+import * as parcelOps from '../core/ops/parcel.ts';
+import * as hiddenOps from '../core/ops/hidden.ts';
 import * as sheetOps from '../core/ops/sheet.ts';
 import { setElevation } from './elevation.ts';
 import { itemPlace, moveItem, turnItem } from './edits.ts';
@@ -119,6 +121,8 @@ export type EditCommand = Base & (
   | underlayOps.UnderlayCommand
   | viewOps.ViewCommand
   | sectionOps.SectionCommand
+  | parcelOps.ParcelCommand
+  | { op: 'hidden.add' | 'hidden.set' | 'hidden.delete'; [field: string]: unknown }
   | sheetOps.SheetCommand
   | { op: 'feature.add' | 'feature.set' | 'feature.delete' | 'gate.add' | 'gate.set' | 'gate.delete' | 'ground.add'; feature?: string; gate?: string; [field: string]: unknown }
   | { op: 'roof.add' | 'roof.set'; roof?: string; [field: string]: unknown }
@@ -208,6 +212,8 @@ export const COMMANDS: { op: string; fields: string[]; summary: string; example:
   ...underlayOps.UNDERLAY_COMMANDS,
   ...viewOps.VIEW_COMMANDS,
   ...sectionOps.SECTION_COMMANDS,
+  ...parcelOps.PARCEL_COMMANDS,   // #384
+  ...hiddenOps.HIDDEN_COMMANDS,
   ...sheetOps.SHEET_COMMANDS,
   ...roofOps.ROOF_COMMANDS,
   ...roofWinOps.ROOFWIN_COMMANDS,
@@ -519,7 +525,12 @@ class Run {
       case 'floor.set': { const { op: _o, as: _a, floor, ...fields } = c; return push(c.op, settings.setFloor(doc, this.str(floor, 'floor'), fields)); }
       case 'site.set': { const { op: _o, as: _a, ...fields } = c; return push(c.op, settings.setSite(doc, fields)); }
       case 'foundation.set': { const { op: _o, as: _a, ...fields } = c; return push(c.op, foundationOps.setFoundation(doc, fields)); }
+      case 'hidden.add': case 'hidden.set': case 'hidden.delete': { const { as: _a, ...rest } = c as any; return push(c.op, hiddenOps.hiddenCommand(doc, rest, { len: (v, f, signed) => this.len(v, f, signed), wall: (v, f) => this.wall(v, f), unlocks: this.unlocks }).change); }
       case 'section.add': case 'section.set': case 'section.delete': { const { as: _a, ...rest } = c as any; return push(c.op, sectionOps.sectionCommand(doc, rest as sectionOps.SectionCommand)); }
+      case 'parcel.set': case 'parcel.corner.add': case 'parcel.corner.set': case 'parcel.corner.delete': case 'parcel.side.set': case 'parcel.delete': {
+        const { as: _a, ...rest } = c as any;
+        return push(c.op, parcelOps.parcelCommand(doc, rest as parcelOps.ParcelCommand, (v, f) => this.len(v, f, true)));
+      }
       case 'sheet.add': case 'sheet.set': case 'sheet.delete': case 'sheet.view.add': case 'sheet.view.set': case 'sheet.view.delete': { const { as: _a, ...rest } = c as any; return push(c.op, sheetOps.sheetCommand(doc, rest as sheetOps.SheetCommand)); }
       case 'view.add': case 'view.set': case 'view.move': case 'view.delete': { const { as: _a, ...rest } = c; return push(c.op, viewOps.viewCommand(doc, rest as viewOps.ViewCommand)); }
       case 'floor.insert': case 'floor.delete': case 'floor.move':

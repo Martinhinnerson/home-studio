@@ -11,6 +11,8 @@ const PATHS: Record<string, string> = {
   paint: '<path d="M4 5h13v5H4zM17 7h3v5h-8v3M11 15h2v6h-2z"/>',
   dimension: '<path d="M3 4v16M21 4v16M3 12h18M6 9l-3 3 3 3M18 9l3 3-3 3"/>',
   guides: '<path d="M5 3v18"/><path d="M12 3v18M19 3v18" stroke-dasharray="3 2.5"/>',
+  // a wall with a wire going up to a socket (#268)
+  'in-walls': '<path d="M3 4h18v16H3z"/><path d="M8 20v-6h7v-2.5"/><circle cx="15" cy="8.5" r="3"/>',
   section: '<path d="M3 13h4m2 0h1m2 0h2m2 0h1m2 0h2"/><path d="M4 13V5m16 8V5M2 8l2-3 2 3m12 0 2-3 2 3"/>',
   ruler: '<path d="M3 16L16 3l5 5L8 21zM7 12l2 2M10 9l2 2M13 6l2 2"/>',
   undo: '<path d="M9 7L4 12l5 5M4 12h11a5 5 0 010 10h-2"/>',
@@ -33,6 +35,7 @@ const PATHS: Record<string, string> = {
   plant: '<path d="M12 21v-9M12 12c0-4-3-6-7-6 0 4 3 6 7 6zM12 14c0-4 3-6 7-6 0 4-3 6-7 6zM6 21h12"/>',
   lawn: '<path d="M4 6h16v12H4zM8 14c0-3 2-4 2-6M12 14c0-3 2-4 2-6M16 14c0-2 1-3 1-4"/>',
   terrain: '<path d="M2 19c3-6 5-9 8-9s4 4 7 4 3-2 5-3M5 15c2-3 3-4 5-4M14 7.5a1.5 1.5 0 11.01 0"/>',
+  parcel: '<path d="M4 6l11-2 5 9-4 7H5z" stroke-dasharray="5 2 1.5 2"/><circle cx="4" cy="6" r="1.6"/><circle cx="15" cy="4" r="1.6"/><circle cx="20" cy="13" r="1.6"/>',
   fence: '<path d="M4 20V8l2-2 2 2v12M10 20V8l2-2 2 2v12M16 20V8l2-2 2 2v12M3 12h18M3 16h18"/>',
   fit: '<path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/>',
   plus: '<path d="M12 5v14M5 12h14"/>',

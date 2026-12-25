@@ -6,6 +6,8 @@ import type { House } from '../core/spec.ts';
 import { elevationSvg, type Face } from '../export/elevation.ts';
 import { sectionSvg } from '../export/section.ts';
 import type { Editor, Selection } from './editor.ts';
+import { frontWalls, type FrontInfo } from './hidden-front.ts';
+import { sheetLower } from './phone-sheet.ts';
 import { helpOpen } from './shortcuts.ts';
 import { anchor, follow } from './selection-set.ts';
 import { t } from './i18n.ts';
@@ -15,13 +17,15 @@ interface Drawn {
   svg: string;
   /** The buttons that switch what is seen: label, chosen, and what picking it does. */
   faces?: { face: Face; label: string; on: boolean }[];
+  /** The face, for what the walls hold (hidden-front.ts). */
+  front?: FrontInfo;
 }
 /** What the view shows, redrawn from the house as it now is; null: it is gone. */
 type Source = (house: House, raw: any) => Drawn | null;
 
 let close: (() => void) | null = null;
 
-function open(ed: Editor, source: Source, pick: (face: Face) => void = () => {}): void {
+function open(ed: Editor, source: Source, pick: (face: Face) => void = () => {}, front = false): void {
   close?.();
   const session = ed.session;
   const el = document.createElement('div');
@@ -57,6 +61,8 @@ function open(ed: Editor, source: Source, pick: (face: Face) => void = () => {})
   paper.append(image);
   el.append(head, paper);
   ed.vp.el.append(el);
+  sheetLower();               // on a phone the raised properties sheet would lie over the drawing
+  const walls = front ? frontWalls(ed, el, head, zoom, paper, image) : null;
 
   const draw = () => {
     if (ed.session !== session || !ed.house) return close?.();
@@ -71,6 +77,7 @@ function open(ed: Editor, source: Source, pick: (face: Face) => void = () => {})
     if (!d) return close?.();
     title.textContent = image.alt = d.title;
     image.src = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(d.svg);
+    if (d.front) walls?.update(d.front);
     faces.replaceChildren(...(d.faces ?? []).map((f) => {
       const b = button(f.label, () => { pick(f.face); draw(); (faces.querySelector(`[data-act="${f.face}"]`) as HTMLElement | null)?.focus(); }, f.face);
       b.setAttribute('aria-pressed', String(f.on));
@@ -81,7 +88,10 @@ function open(ed: Editor, source: Source, pick: (face: Face) => void = () => {})
   // the house is built again after each edit, undo and redo
   const listener = (what: string) => { if (what === 'model') draw(); };
   const escape = (e: KeyboardEvent) => {
-    if (e.key !== 'Escape' || helpOpen() || document.querySelector('dialog[open]')) return;
+    if (helpOpen() || document.querySelector('dialog[open]')) return;
+    // what the walls layer is doing gets its keys first: a draft, a selected run
+    if (walls?.key(e)) { e.preventDefault(); e.stopPropagation(); return; }
+    if (e.key !== 'Escape') return;
     // a field being typed in elsewhere gets its own Escape first
     if (!el.contains(e.target as Node) && (e.target as HTMLElement | null)?.closest?.('input, select, textarea')) return;
     e.preventDefault();
@@ -95,6 +105,7 @@ function open(ed: Editor, source: Source, pick: (face: Face) => void = () => {})
     ed.off(listener);
     document.removeEventListener('keydown', escape, true);
     el.remove();
+    walls?.close();
   };
   draw();
 }
@@ -125,6 +136,7 @@ export function openFrontView(ed: Editor, selection: Selection): void {
     const first = draw(face, 100);
     const d = first.length <= 6 ? draw(face, 50) : first;
     const label = (f: Face) => f === 'inner' ? t('Inside') : f === 'outer' ? t('Outside') : FROM[draw(f, 100).side]!;
-    return { title: t('Front view') + ' · ' + label(face), svg: d.svg, faces: pair.map((f) => ({ face: f, label: label(f), on: f === face })) };
-  }, (f) => { face = f; });
+    return { title: t('Front view') + ' · ' + label(face), svg: d.svg, faces: pair.map((f) => ({ face: f, label: label(f), on: f === face })),
+      front: { drawing: d, wall: wall.src!, floor: house.floors.findIndex((x) => x.id === floor) } };
+  }, (f) => { face = f; }, true);
 }

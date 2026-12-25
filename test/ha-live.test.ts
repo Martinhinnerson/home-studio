@@ -300,10 +300,13 @@ describe('browser adapter over the real dev server', () => {
     const reader = r.body!.getReader();
     let text = '';
     const dec = new TextDecoder();
-    const end = Date.now() + 600;
+    // read until the snapshot is there, then 400 ms more; a read still waiting is kept, so no chunk is lost
+    let end = Date.now() + 15_000, seen = false, next = reader.read();
     while (Date.now() < end) {
-      const got = await Promise.race([reader.read(), sleep(100).then(() => null)]);
-      if (got && !got.done) text += dec.decode(got.value);
+      const got = await Promise.race([next, sleep(100).then(() => null)]);
+      if (got?.done) break;
+      if (got) { text += dec.decode(got.value, { stream: true }); next = reader.read(); }
+      if (!seen && text.includes('event: snapshot')) { seen = true; end = Date.now() + 400; }
     }
     await reader.cancel();
     expect(text).toContain('event: snapshot');

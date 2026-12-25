@@ -11,6 +11,7 @@ import { onCanvasChange } from './canvas-theme.ts';
 import { AutoDims } from './plan-autodims.ts';
 import { OtherFloors } from './other-floor.ts';
 import { SectionLines, sectionLines } from './section-line.ts';
+import { HiddenLayer, hiddenLayer } from './hidden-layer.ts';
 import { initFind, useCommands } from './find.ts';
 import { showUses } from './materials-library.ts';
 import { commandList } from './command-list.ts';
@@ -36,6 +37,8 @@ import { SiteNames } from './site-names.ts';
 import { runoffView } from './runoff-overlay.ts';
 import { heightAbove } from './plan-terrain.ts';
 import { makeSiteTools } from './tool-site.ts';
+import { ParcelTool } from './tool-parcel.ts';
+import { parcelView } from './parcel-view.ts';
 import { PlantingTool } from './tool-planting.ts';
 import { BuildingTool } from './tool-building.ts';
 import { makeTerrainTool } from './tool-terrain.ts';
@@ -151,6 +154,9 @@ tools['mirror-line'] = new MirrorLineTool(ed, () => setTool('select'));   // #21
 Object.assign(tools, makeSiteTools(ed));      // the Site level's tools (tool-site.ts)
 tools.building = new BuildingTool(ed, setTool);   // add a building: drawn, from a template or a file (#602)
 tools.planting = new PlantingTool(ed);       // the planting brush (#448)
+const parcelTool = new ParcelTool(ed);       // the property line (#384)
+tools.parcel = parcelTool;
+parcelView(ed).open = (pick) => { setTool('parcel'); parcelTool.choose(pick); };
 Object.assign(tools, makeTerrainTool(ed));    // and its Terrain tool (tool-terrain.ts, #154)
 tools.retaining = new RetainingTool(ed, setTool, () => updateGuide());   // suggested retaining walls (#383)
 const underlay = new UnderlayTool(ed, () => showRooms(), () => setView('plan'), () => updateGuide());   // plan image to trace over (#224)
@@ -187,6 +193,7 @@ new AutoDims(ed, $<HTMLInputElement>('#auto-dims'), $<HTMLButtonElement>('#auto-
   .relink = (id) => { linkAgain(ed, id); setTool('dimension'); };
 new OtherFloors(ed, $('#show-floors'));   // the floor above or below under the plan (#226)
 new SectionLines(ed);   // section lines on the plan (#439)
+new HiddenLayer(ed);    // what is in the walls (#268)
 // Find in the house (#427): Ctrl/⌘+K
 initFind(ed, { setTool, shownFloor: () => (vp.site ? 'site' : vp.floors[vp.floor]?.id), goTo: (id) => goToLevel(id),
   reveal: (s) => {
@@ -292,7 +299,7 @@ function renderLayers(): void {
     first.onchange = () => { vp.activeLayer = layer; };
     layerMenu.append(h('span', {}, LAYER_NAMES[layer]), shown, first);
   }
-  layerMenu.append(...(sectionLines(ed)?.layerRow() ?? []));
+  layerMenu.append(...(sectionLines(ed)?.layerRow() ?? []), ...(hiddenLayer(ed)?.layerRow() ?? []));
   const audio = h('input', { type: 'checkbox', 'data-audio-layer': '', 'aria-label': t('Show {layer}', { layer: t('Audio') }) }) as HTMLInputElement;
   audio.checked = audioOn;
   audio.onchange = () => { audioOn = audio.checked; showRooms(); audioView.update(); };
@@ -421,13 +428,14 @@ ed.onLive.add(() => {
 
 // --- tools ----------------------------------------------------------------------------------
 // --- the Site level: its own tools in the rail (tool-site.ts); the floor-building tools step aside -----
-const SITE_TOOLS = ['building', 'paths', 'fences', 'areas', 'planting', 'terrain'], FLOOR_TOOLS = ['dimension', 'walls', 'openings', 'rooms', 'place', 'furniture', 'devices', 'stairs'];
+const SITE_TOOLS = ['building', 'paths', 'fences', 'areas', 'planting', 'terrain', 'parcel'], FLOOR_TOOLS = ['dimension', 'walls', 'openings', 'rooms', 'place', 'furniture', 'devices', 'stairs'];
 FLOOR_TOOLS.push('roof');                       // the Roof tool (tool-roof.ts) puts roofs on a floor's walls
 FLOOR_TOOLS.push('underlay');
 FLOOR_TOOLS.push('wall-edit', 'room-split');
 guideLayer(ed).mount($<HTMLInputElement>('#guides-shown'));      // shown or hidden, also with other tools (#376)
 FLOOR_TOOLS.push('guides');                     // construction guides (tool-guides.ts, #211)
 FLOOR_TOOLS.push('section');                    // section lines (tool-section.ts, #439)
+FLOOR_TOOLS.push('hidden');                     // runs in the walls (tool-hidden.ts, #268)
 SITE_TOOLS.push('retaining');                   // from the Ground section, not the rail (tool-retaining.ts, #383)
 const DRAWING_LAYERS: Partial<Record<string, PlanLayer>> = {
   walls: 'walls', rooms: 'rooms', openings: 'openings', place: 'items', devices: 'devices', stairs: 'stairs',
@@ -447,7 +455,8 @@ function fitView(): void {
     for (const [x, y] of image) box.expandByPoint(new THREE.Vector3(x, y, vp.floorZ()));
     return vp.frame(box);
   }
-  const [x0, y0, x1, y1] = siteBounds(ed.house);
+  let [x0, y0, x1, y1] = siteBounds(ed.house);
+  for (const [x, y] of ed.house.site.parcel?.outline ?? []) [x0, y0, x1, y1] = [Math.min(x0, x), Math.min(y0, y), Math.max(x1, x), Math.max(y1, y)];
   vp.frame(new THREE.Box3(new THREE.Vector3(x0, y0, 0), new THREE.Vector3(x1, y1, 3)));
 }
 // The Site level has a camera of its own (#569): the whole plot the first time a view mode is shown there, then as
@@ -501,7 +510,7 @@ function setTool(name: string): void {
   }
   if (name === 'underlay') { setView('plan'); ed.select(null); }
   if (name === 'mirror-line') setView('plan');      // the selection stays: it is what gets mirrored
-  if (name === 'guides' || name === 'section') { setView('plan'); ed.select(null); }
+  if (name === 'guides' || name === 'section' || name === 'hidden') { setView('plan'); ed.select(null); }
   tool.deactivate();
   tool = next;
   const layer = DRAWING_LAYERS[name];
@@ -512,7 +521,7 @@ function setTool(name: string): void {
   tool.activate();
   // The hidden place tool belongs to the Furniture button, so a tool is always lit.
   $('#tools-more').setAttribute('aria-expanded', 'false');
-  $('#tools-more').classList.toggle('on', name === 'paint' || name === 'measure' || name === 'dimension' || name === 'underlay' || name === 'guides' || name === 'section');
+  $('#tools-more').classList.toggle('on', name === 'paint' || name === 'measure' || name === 'dimension' || name === 'underlay' || name === 'guides' || name === 'section' || name === 'hidden');
   const lit = name === 'place' ? 'furniture' : name === 'wall-edit' || name === 'room-split' || name === 'mirror-line' ? 'select' : name === 'retaining' ? 'terrain' : name;
   for (const b of document.querySelectorAll<HTMLButtonElement>('#tools [data-tool]')) {
     b.classList.toggle('on', b.dataset.tool === lit);
@@ -527,7 +536,7 @@ function setTool(name: string): void {
   paint.replaceChildren();
   tool.options(name === 'paint' ? paint : opts);
   if (name === 'paint') panel.setTab('properties');
-  vp.showGrid = ['walls', 'rooms', 'measure', 'dimension', 'openings', 'paths', 'fences', 'areas', 'terrain', 'devices', 'stairs', 'guides', 'section'].includes(name);
+  vp.showGrid = ['walls', 'rooms', 'measure', 'dimension', 'openings', 'paths', 'fences', 'areas', 'terrain', 'parcel', 'devices', 'stairs', 'guides', 'section', 'hidden'].includes(name);
   vp.autoLayer = ({ walls: 'walls', openings: 'openings', rooms: 'rooms', devices: 'devices' } as Record<string, PlanLayer>)[name] ?? null;
   vp.updateVisibility();
   showDims();                                   // the selection's size is shown with the Select tool only
@@ -617,7 +626,7 @@ function setView(mode: ViewMode): void {
   if (!['floor', 'plan'].includes(mode)) return;
   cancelPointer();
   if (mode !== 'plan') split.close();                     // side by side is the plan beside 3D (#220)
-  if (mode !== 'plan' && (tool.name === 'dimension' || tool.name === 'underlay' || tool.name === 'guides' || tool.name === 'section' || tool.name === 'mirror-line')) setTool('select');
+  if (mode !== 'plan' && (tool.name === 'dimension' || tool.name === 'underlay' || tool.name === 'guides' || tool.name === 'section' || tool.name === 'hidden' || tool.name === 'mirror-line')) setTool('select');
   if (vp.mode !== mode) {
     tool.deactivate();
     const wasPlan = vp.mode === 'plan';
@@ -1143,7 +1152,7 @@ vpEl.addEventListener('pointerdown', (ev) => {
         paint.sampleAt(ev);
       }, 550);
     }
-    if (finger || ['walls', 'rooms', 'dimension', 'measure', 'section', 'mirror-line'].includes(tool.name)) oneFingerPans();
+    if (finger || ['walls', 'rooms', 'dimension', 'measure', 'section', 'hidden', 'mirror-line'].includes(tool.name)) oneFingerPans();
   }
   if (taken) {
     vp.controls.enabled = false;
@@ -1182,7 +1191,7 @@ for (const type of ['keydown', 'keyup'] as const) window.addEventListener(type, 
     shiftKey: e.shiftKey, altKey: e.altKey, ctrlKey: e.ctrlKey, metaKey: e.metaKey });
   if (e.key === 'Alt' && (downAt || hovered) && !(e.target as HTMLElement)?.closest?.('input, select, textarea')) e.preventDefault();     // Windows would open the browser's menu
   if (downAt) { if (downAt.taken && downAt.dragging && !twist) downAt.owner.drag(now({ clientX: downAt.x, clientY: downAt.y })); return; }
-  if (!hovered || !['walls', 'rooms', 'openings', 'place', 'measure', 'dimension', 'section', 'building', 'paths', 'fences', 'areas', 'planting', 'terrain'].includes(tool.name)) return;
+  if (!hovered || !['walls', 'rooms', 'openings', 'place', 'measure', 'dimension', 'section', 'hidden', 'building', 'paths', 'fences', 'areas', 'planting', 'terrain', 'parcel'].includes(tool.name)) return;
   tool.hover(now(hovered));
 });
 vpEl.addEventListener('pointerup', (ev) => {

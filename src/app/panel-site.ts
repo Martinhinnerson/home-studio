@@ -11,6 +11,7 @@ import { fmt } from './inspector.ts';
 import { h } from './panel.ts';
 import { terrainOverview } from './panel-terrain.ts';
 import { plantingList } from './panel-planting.ts';
+import { parcelSection } from './panel-parcel.ts';
 import { laysPattern } from './plan-site.ts';
 import { buildingList } from './site-building.ts';
 import { hasShape, pathShape } from './panel-path-shape.ts';
@@ -147,6 +148,7 @@ export function siteOverview(el: HTMLElement, ed: Editor): void {
     list.append(b);
   }
   el.append(list);
+  el.append(parcelSection(ed));         // #384
   const detached = buildingList(ed);    // #601
   if (detached) el.append(detached);
   const planted = plantingList(ed);
