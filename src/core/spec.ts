@@ -255,6 +255,8 @@ export interface Floor {
   ceiling?: Ceiling | number | null;
   facade: string | false;  // the outer walls' outside skin
   facade_from?: number | null;
+  /** `above: closed` (#629): a slab that belongs to someone else lies over this floor (a flat), so it is never open to the sky. */
+  above?: 'closed';
   walls: Wall[];
   doors: Door[];
   rooms: Room[];

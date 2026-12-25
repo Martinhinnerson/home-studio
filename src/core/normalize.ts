@@ -357,6 +357,12 @@ function thicknessSane(t: number, where: string): number {
 }
 
 /** Warnings for walls thicker than a metre (#625). */
+/** A floor's `above:` (#629): only `closed`. */
+function aboveOf(v: unknown, id: string): 'closed' {
+  if (v !== 'closed') throw new HouseError(`floor ${id}: above must be 'closed' (a neighbour's slab lies over the floor) or left out, not ${JSON.stringify(v)}`);
+  return 'closed';
+}
+
 export function wallThicknessWarnings(house: Pick<House, 'floors'>): string[] {
   const out: string[] = [];
   for (const f of house.floors) for (const w of f.walls) {
@@ -1353,6 +1359,7 @@ export function normalize(raw: unknown, opts: NormalizeOptions = {}): House {
       door_height: num(fd.door_height, `floor ${id} door_height`),
       ceiling: fl.ceiling ?? null,
       facade,
+      ...(has(fl, 'above') && fl.above !== null ? { above: aboveOf(fl.above, id) } : {}),
       facade_from: fl.facade_from !== undefined && fl.facade_from !== null ? num(fl.facade_from, `floor ${id} facade_from`) : null,
       walls: built.map((b: [Wall, Door[]]) => b[0]),
       doors: built.flatMap((b: [Wall, Door[]]) => b[1]).map((d: Door) => d.style && (() => { const st = lookupStyle(d.style!, localStyles); return st?.kind === 'door' && st.overhead; })() ? { ...d, overhead: true as const } : d),

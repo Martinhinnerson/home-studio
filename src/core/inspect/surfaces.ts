@@ -89,7 +89,7 @@ export function surfaceFindings(house: House): Finding[] {
         if (!g.contains(p) || slab.some(r => inRect(p, r)) || roofs.some(r => inRect(p, r)) || decks.some(q => inside(p, q))) continue;
         open += STEP * STEP;
       }
-      if (open >= MIN_AREA) {
+      if (open >= MIN_AREA && f.above !== 'closed') {   // `above: closed`: a neighbour's slab lies over it (#629)
         const severity: InspectSeverity = open >= g.area * 0.5 ? 'high' : 'medium';
         out.push(finding('surfaces', severity, Math.sqrt(open), { ref, place: room.src, floor: f.id, ids: [ref, room.key], what: 'ceiling',
           reason: `${name} is open to the sky over ${areaText(open, 1)} (no floor, roof, deck or balcony above)`, box: roomBox, interior: false }));

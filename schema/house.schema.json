@@ -612,6 +612,11 @@
       "type": "string",
       "description": "a detached building (a garage): the name it belongs to. Its floors stack only among themselves; the house is the floors without one"
      },
+     "above": {
+      "type": "string",
+      "enum": ["closed"],
+      "description": "closed: a slab that belongs to someone else (a neighbour's flat) lies over this floor, so it is covered, never open to the sky"
+     },
      "facade_from": {
       "type": "number",
       "description": "metres above the floor where the façade starts (a basement under the garden: plain wall below it)"

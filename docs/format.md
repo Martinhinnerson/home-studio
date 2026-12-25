@@ -552,6 +552,7 @@ floors:
     height: 2.5                # ceiling height
     ceiling: {knee: 1.0}       # optional, for a floor under the roof (see Roofs)
     facade: brick              # the outside skin of the outer walls (a material), or false
+    above: closed              # optional: someone else's slab lies over this floor (a flat under a neighbour): never "open to the sky" in tour, health or check; the apartment template sets it. Only `closed` or left out
     facade_from: 1.8           # optional: where the skin starts, metres above the floor (a basement under the garden: plain wall below)
     walls: [...]
     rooms: [...]

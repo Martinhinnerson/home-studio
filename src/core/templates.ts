@@ -565,6 +565,7 @@ export function planHouse(id: string, given: Record<string, unknown> = {}, opts:
     // a balcony off the living room
     const bx0 = r2(living.x0 + half(living.x0 === 0) + 0.1), bx1 = r2(Math.min(living.x1 - HI - 0.1, bx0 + 4.0));
     ground.balconies.push({ rect: [bx0, -1.6, bx1, -HO], against: 'n' });
+    ground.extra = { ...ground.extra, above: 'closed' };   // a neighbour's slab lies over the flat (#629)
     site.push('# a flat: no garden and no roof (the floor above is a neighbour\'s)', 'site:', '  ground: false');
   } else {
     let PW = Number(v.plot_width), PD = Number(v.plot_depth);
